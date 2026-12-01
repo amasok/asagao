@@ -60,6 +60,7 @@ type QueryStore interface {
 	CountUnfetchedProjects(ctx context.Context, memberOnly bool) (int, error)
 	ProjectFields(ctx context.Context, projectGID string) ([]readmodel.ProjectFieldView, error)
 	ProjectGroupFields(ctx context.Context, projectGID string) ([]readmodel.GroupField, error)
+	ProjectSections(ctx context.Context, projectGID string) ([]readmodel.SectionView, error)
 
 	// Workspaces and the 402s recorded for them (the plan reads below).
 	PlanRefusedAt(ctx context.Context, feature, workspaceGID string) (time.Time, bool, error)

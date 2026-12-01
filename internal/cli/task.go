@@ -91,12 +91,14 @@ func (f *listFlags) filter(ctx context.Context, st *Local, cmd *cobra.Command, d
 func (a *app) taskListCmd() *cobra.Command {
 	var f listFlags
 	var offline bool
+	var groupBy string
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "タスクを一覧表示する（ローカルストアから。デフォルトは自分の未完了タスク。.asana.json があればそのプロジェクトの未完了タスク）",
 		Example: `  asagao task list
   asagao task list --due-before +7d
-  asagao task list --project 新居 --json`,
+  asagao task list --project 新居 --json
+  asagao task list --project 新居 --group-by ステータス`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
 			st, err := a.openStore(ctx)
@@ -122,9 +124,29 @@ func (a *app) taskListCmd() *cobra.Command {
 			if tf.ProjectGID != "" {
 				a.openProject(cmd, st, tf.ProjectGID, offline)
 			}
+			var grouping usecase.Grouping
+			if groupBy != "" {
+				if tf.ProjectGID == "" {
+					return errors.New("--group-by は --project と一緒に指定してください")
+				}
+				if grouping, err = st.App.Query().GroupBy(ctx, tf.ProjectGID, groupBy); err != nil {
+					return fmt.Errorf("--group-by: %w", err)
+				}
+			}
 			tasks, err := st.App.Query().ListTasks(ctx, tf)
 			if err != nil {
 				return err
+			}
+			if groupBy != "" {
+				groups, err := st.App.Query().GroupProjectTasks(ctx, tf.ProjectGID, grouping, tasks)
+				if err != nil {
+					return err
+				}
+				if a.json {
+					return a.printJSON(groups)
+				}
+				printGroupedTasks(cmd.OutOrStdout(), groups, len(tasks))
+				return nil
 			}
 			if a.json {
 				return a.printJSON(tasks)
@@ -134,6 +156,7 @@ func (a *app) taskListCmd() *cobra.Command {
 		},
 	}
 	f.register(cmd, "me")
+	cmd.Flags().StringVar(&groupBy, "group-by", "", `プロジェクトのタスクを分けて出す: "section"、"assignee"、または単一選択のカスタムフィールド（名前または gid。--project と併用）`)
 	cmd.Flags().BoolVar(&offline, "offline", false, "Asana に問い合わせない（タスクをまだ取得していないプロジェクトも、その場で取りにいかない）")
 	return cmd
 }
@@ -335,6 +358,32 @@ func printTaskTable(w io.Writer, tasks []readmodel.TaskSummary) {
 		fmt.Fprintln(w, "該当するタスクはありません")
 		return
 	}
+	printTable(w, taskRows(tasks))
+	fmt.Fprintf(w, "\n%d 件\n", len(tasks))
+}
+
+// printGroupedTasks prints task list --group-by: a heading per group (its name and count)
+// over its tasks, and the count of all of them.
+func printGroupedTasks(w io.Writer, groups []usecase.GroupedTasks, total int) {
+	if total == 0 && len(groups) == 0 {
+		fmt.Fprintln(w, "該当するタスクはありません")
+		return
+	}
+	for i, g := range groups {
+		if i > 0 {
+			fmt.Fprintln(w)
+		}
+		fmt.Fprintf(w, "■ %s (%d)\n", g.Name, g.Count)
+		if len(g.Tasks) == 0 {
+			fmt.Fprintln(w, "  （なし）")
+			continue
+		}
+		printTable(w, taskRows(g.Tasks))
+	}
+	fmt.Fprintf(w, "\n%d 件\n", total)
+}
+
+func taskRows(tasks []readmodel.TaskSummary) [][]string {
 	rows := make([][]string, 0, len(tasks))
 	for _, t := range tasks {
 		tags := ""
@@ -352,8 +401,7 @@ func printTaskTable(w io.Writer, tasks []readmodel.TaskSummary) {
 		}
 		rows = append(rows, []string{checkbox(t.Completed), formatDue(t), name, membershipLabel(t.Memberships), tags, t.GID})
 	}
-	printTable(w, rows)
-	fmt.Fprintf(w, "\n%d 件\n", len(tasks))
+	return rows
 }
 
 func printTaskDetail(w io.Writer, d *readmodel.TaskDetail) {

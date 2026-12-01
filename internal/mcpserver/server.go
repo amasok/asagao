@@ -92,7 +92,8 @@ func (s *Server) New() *mcp.Server {
 		Description: "List tasks from the local cache. Defaults to my incomplete tasks, ordered by due date. " +
 			"Filter by project/section, assignee, due date range, overdue, tag or completion. " +
 			"A project's or section's tasks are in Asana's order (by section), as are get_task's subtasks. " +
-			"A project whose tasks are not cached yet (unfetched in list_projects) is fetched from Asana first when online."}, s.listTasks)
+			"A project whose tasks are not cached yet (unfetched in list_projects) is fetched from Asana first when online. " +
+			"With project, group_by groups the tasks by section, assignee or a single-choice custom field."}, s.listTasks)
 	mcp.AddTool(srv, &mcp.Tool{Name: "search_tasks", Annotations: readOnly,
 		Description: "Full-text search over task names, descriptions and comments in every synced project. " +
 			"Multiple words are ANDed. Includes completed tasks unless completion is set. " +
@@ -210,6 +211,13 @@ type TaskFilterInput struct {
 	ModifiedWithinDays int `json:"modified_within_days,omitempty" jsonschema:"only tasks modified in the last N days, newest first (what changed recently)"`
 }
 
+// ListTasksInput is list_tasks' arguments: the filter, and what to group the project's
+// tasks by (#96).
+type ListTasksInput struct {
+	TaskFilterInput
+	GroupBy string `json:"group_by,omitempty" jsonschema:"group a project's tasks (requires project): \"section\", \"assignee\", or a single-choice custom field of the project (name or gid). The groups are in Asana's order (sections, the field's options; assignees by name), tasks with no value last (未設定 / 未割り当て); tasks are then in groups, not in tasks"`
+}
+
 type SearchInput struct {
 	Query string `json:"query" jsonschema:"words to search for in task names, descriptions and comments"`
 	// Remote also searches Asana (Issue #36).
@@ -228,8 +236,11 @@ type SearchOutput struct {
 }
 
 type TasksOutput struct {
+	// Tasks is null with group_by: the tasks are in Groups.
 	Tasks []readmodel.TaskSummary `json:"tasks"`
 	Count int                     `json:"count"`
+	// Groups are the tasks grouped as group_by says (list_tasks with group_by only).
+	Groups []app.GroupedTasks `json:"groups,omitempty"`
 	// Note says which tasks are not in the cache yet (a project not fetched, #54).
 	Note string `json:"note,omitempty"`
 	// Fetched is what was fetched from Asana for the project first (#54): tasks, requests.
@@ -422,18 +433,34 @@ func clampLimit(limit, def int) int {
 	return min(limit, maxLimit)
 }
 
-func (s *Server) listTasks(ctx context.Context, _ *mcp.CallToolRequest, in TaskFilterInput) (*mcp.CallToolResult, TasksOutput, error) {
-	f, err := s.filter(ctx, in, "me", ptr(false))
+func (s *Server) listTasks(ctx context.Context, _ *mcp.CallToolRequest, in ListTasksInput) (*mcp.CallToolResult, TasksOutput, error) {
+	f, err := s.filter(ctx, in.TaskFilterInput, "me", ptr(false))
 	if err != nil {
 		return nil, TasksOutput{}, err
+	}
+	if in.GroupBy != "" && f.ProjectGID == "" {
+		return nil, TasksOutput{}, errors.New("group_by requires project")
 	}
 	var note string
 	var fetched *sync.OpenResult
 	if f.ProjectGID != "" {
 		note, fetched = s.openProject(ctx, f.ProjectGID)
 	}
+	var grouping app.Grouping
+	if in.GroupBy != "" { // after openProject: its fields may have just been fetched
+		if grouping, err = s.query().GroupBy(ctx, f.ProjectGID, in.GroupBy); err != nil {
+			return nil, TasksOutput{}, fmt.Errorf("group_by: %w", err)
+		}
+	}
 	tasks, err := s.query().ListTasks(ctx, f)
-	return nil, TasksOutput{Tasks: tasks, Count: len(tasks), Note: note, Fetched: fetched}, err
+	if err != nil || in.GroupBy == "" {
+		return nil, TasksOutput{Tasks: tasks, Count: len(tasks), Note: note, Fetched: fetched}, err
+	}
+	groups, err := s.query().GroupProjectTasks(ctx, f.ProjectGID, grouping, tasks)
+	if err != nil {
+		return nil, TasksOutput{}, err
+	}
+	return nil, TasksOutput{Count: len(tasks), Groups: groups, Note: note, Fetched: fetched}, nil
 }
 
 func (s *Server) searchTasks(ctx context.Context, _ *mcp.CallToolRequest, in SearchInput) (*mcp.CallToolResult, SearchOutput, error) {

@@ -160,8 +160,8 @@ func (m *Model) sectionUnderCursor() (gid, name string) {
 	}
 	if m.boardActive() {
 		cols := m.boardColumns()
-		if m.board.col < len(cols) && cols[m.board.col].settable {
-			return cols[m.board.col].value, cols[m.board.col].name
+		if m.board.col < len(cols) && cols[m.board.col].Settable {
+			return cols[m.board.col].Value, cols[m.board.col].Name
 		}
 		return "", ""
 	}
