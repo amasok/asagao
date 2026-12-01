@@ -184,7 +184,10 @@ type Model struct {
 	cal    calendarState // calendar.go
 	tl     timelineState // timeline.go
 	detail detailState   // detailnav.go
-	cache  renderCache   // the detail's Markdown and images (markdown.go)
+	// scopesSeq counts the reads of the sidebar (loadScopes): only the last one's answer is
+	// taken, so that one started before the desk changed does not undo a newer one.
+	scopesSeq int
+	cache     renderCache // the detail's Markdown and images (markdown.go)
 
 	// overlay is the screen shown over the panes, one at a time (overlay.go)
 	overlay      overlayKind
@@ -277,6 +280,7 @@ func newInput() textinput.Model {
 
 type (
 	scopesLoadedMsg struct {
+		seq      int // as m.scopesSeq when the read started: an older read is dropped
 		projects []readmodel.ProjectView
 		inbox    readmodel.InboxState
 		unread   int
@@ -298,6 +302,7 @@ type (
 		dest      map[string]string // where the local-only tasks being sent go (desk.go)
 	}
 	detailLoadedMsg struct {
+		seq int // as m.detail.seq when the read started: an older read is dropped
 		gid string
 		d   *readmodel.TaskDetail
 		me  string // the logged-in user ("" before the first sync)
@@ -328,10 +333,11 @@ func (m *Model) Init() tea.Cmd {
 // --- commands ---
 
 func (m *Model) loadScopes() tea.Cmd {
-	st := m.deps.App
+	m.scopesSeq++
+	st, seq := m.deps.App, m.scopesSeq
 	return func() tea.Msg {
 		q := st.Query()
-		var msg scopesLoadedMsg
+		msg := scopesLoadedMsg{seq: seq}
 		// The revision first: a change made while the rest is read is read again.
 		if msg.deskOn = q.HasDesk(); msg.deskOn {
 			if msg.rev, msg.err = q.DeskRev(m.ctx); msg.err != nil {
@@ -405,7 +411,8 @@ func (m *Model) loadList() tea.Cmd {
 }
 
 func (m *Model) loadDetail(gid string) tea.Cmd {
-	st := m.deps.App
+	m.detail.seq++
+	st, seq := m.deps.App, m.detail.seq
 	return func() tea.Msg {
 		// ReadTask reads a local-only (desk:) task from the desk, the others from the cache.
 		r, err := st.Query().ReadTask(m.ctx, gid)
@@ -415,7 +422,7 @@ func (m *Model) loadDetail(gid string) tea.Cmd {
 		}
 		me, _ := st.Query().MeGID(m.ctx) // whose comments can be changed
 		offered := err == nil && (d.LocalOnly || st.Query().StartDateOffered(m.ctx, gid, m.deps.Now()))
-		return detailLoadedMsg{gid: gid, d: d, me: me, startOffered: offered, err: err}
+		return detailLoadedMsg{seq: seq, gid: gid, d: d, me: me, startOffered: offered, err: err}
 	}
 }
 
@@ -564,6 +571,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case scopesLoadedMsg:
+		if msg.seq != m.scopesSeq { // a newer read was started meanwhile
+			return m, nil
+		}
 		if msg.err != nil {
 			m.status = "プロジェクトの読み込みに失敗: " + msg.err.Error()
 			return m, nil
@@ -602,7 +612,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.setRows(msg.rows)
 
 	case detailLoadedMsg:
-		if msg.gid != m.detailGID() {
+		if msg.gid != m.detailGID() || msg.seq != m.detail.seq {
 			return m, nil
 		}
 		if msg.err != nil {

@@ -19,6 +19,8 @@ type detailState struct {
 	// startOffered: the task can be given a start date (startdate.go)
 	startOffered bool
 	fetchingFor  string // gid whose details are being fetched from Asana
+	// seq counts the reads of the detail (loadDetail): only the last one's answer is taken
+	seq int
 
 	stack          []string     // tasks opened from the detail view (subtasks); top is shown
 	cursor         int          // selected item in the detail view

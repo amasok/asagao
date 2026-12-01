@@ -326,7 +326,7 @@ func TestDeskSendingAndMaybeInAsana(t *testing.T) {
 	if s := h.screen(); !strings.Contains(s, "見積もり") || !strings.Contains(s, "Asana にあるか確かめ中") {
 		t.Errorf("a task that may be in Asana says so on its right:\n%s", s)
 	}
-	h.send(detailLoadedMsg{gid: maybe.GID, d: &readmodel.TaskDetail{TaskSummary: maybe}})
+	h.send(detailLoadedMsg{seq: h.m.detail.seq, gid: maybe.GID, d: &readmodel.TaskDetail{TaskSummary: maybe}})
 	s = strings.Join(strings.Fields(ansi.Strip(h.m.renderDetail(200))), "")
 	if !strings.Contains(s, "次の同期でAsanaにできているかを確かめています") || !strings.Contains(s, "「見積もり」のメモに移ります") {
 		t.Errorf("the detail says why:\n%s", h.screen())

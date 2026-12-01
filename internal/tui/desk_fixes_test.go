@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/domain/desk"
 )
 
 // Fixes after the TUI's review of the local-only desk (Issue #99).
@@ -74,4 +75,45 @@ func TestDeskArchiveLocalProjectOffline(t *testing.T) {
 	if n := len(h.ops()); n != 0 {
 		t.Errorf("archiving a local project queued %d", n)
 	}
+}
+
+// A read of the sidebar or the detail started before the desk changed and answered after
+// a newer one is dropped: an agent's project or name does not flicker away.
+func TestDeskStaleReadsAreDropped(t *testing.T) {
+	st := fixtureStore(t)
+	memo, task := deskNotes(t, st)
+	h := deskHarness(t, st, 160, 40)
+	h.openDeskProject("作業メモ")
+	h.selectTaskNamed("#123 を直す手順")
+	h.key("enter")
+	if d := h.m.detail.task; d == nil || d.GID != task {
+		t.Fatalf("detail %+v", d)
+	}
+	oldScopes, oldDetail := h.m.loadScopes(), h.m.loadDetail(task)
+	staleScopes, staleDetail := oldScopes(), oldDetail()
+
+	ai := newDeskWriter(t, st, "mcp:claude-code", testNow)
+	ai.project("ブログ下書き")
+	name := "#123 を直す手順（AI が直した）"
+	if _, err := ai.d.UpdateTask(context.Background(), task, desk.TaskChanges{Name: &name}); err != nil {
+		t.Fatal(err)
+	}
+	h.run(h.m.loadScopes())
+	h.run(h.m.loadDetail(task))
+	h.send(staleScopes)
+	h.send(staleDetail)
+	found := false
+	for _, s := range h.m.scopes {
+		found = found || s.local && s.name == "ブログ下書き"
+	}
+	if !found {
+		t.Errorf("an older read of the sidebar took the new project away: %+v", h.m.scopes)
+	}
+	if d := h.m.detail.task; d == nil || d.Name != name {
+		t.Errorf("an older read of the detail is shown: %+v", d)
+	}
+	if len(h.m.desk.acts) == 0 || h.m.desk.acts[0].TargetGID != task {
+		t.Errorf("the activity went back: %+v", h.m.desk.acts)
+	}
+	_ = memo
 }
