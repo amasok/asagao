@@ -1,0 +1,191 @@
+package sync
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/readmodel"
+)
+
+// What sending local-only tasks and projects to Asana (Issue #99) needs from Asana right
+// away: looking for a task a send may have made, and creating a project with the caller
+// looking for it afterwards. The application drives it (app.Desk); the sync never touches
+// the local-only data itself (archtest).
+
+// ErrNotSettled reports that a task a send may have made was not found, but so soon after
+// it was sent that Asana may not list it yet: look again later.
+var ErrNotSettled = errors.New("Asana にまだ出ていないかもしれないので、次の同期のあとにもう一度確かめます")
+
+// FindSentTask looks in Asana for the task a send may have made (q): the one task named
+// q.Name created by the user at or after q.Since (moved to Asana's clock, less clockSkew)
+// where q says, and not already the result of something else. found is false when there
+// is none; an error means it could not be told (offline, several candidates, too soon).
+func (s *Pusher) FindSentTask(ctx context.Context, q readmodel.SentTaskQuery) (string, bool, error) {
+	if s.API == nil {
+		return "", false, ErrOffline
+	}
+	if !s.API.ClockKnown() {
+		if _, err := s.API.Me(ctx); err != nil {
+			return "", false, err
+		}
+	}
+	f := finder{since: q.Since.Add(s.API.ClockOffset() - clockSkew)}
+	me, err := s.Store.SyncedMeGID(ctx)
+	if err != nil {
+		return "", false, err
+	}
+	f.me = me
+	tasks, ok, err := s.tasksCreatedUnder(ctx, q.Parent, q.Project, q.Assignee, q.Workspace, f.since)
+	if err != nil {
+		return "", false, err
+	}
+	if !ok {
+		return "", false, nil // nowhere it could be
+	}
+	used, err := s.taken(ctx, readmodel.ResultTask)
+	if err != nil {
+		return "", false, err
+	}
+	for _, g := range q.Taken {
+		used[g] = true
+	}
+	t, m := pick(tasks, func(t model.Task) bool {
+		return !used[t.GID] && t.Name == q.Name && f.recent(t.CreatedAt) && f.byMe(t.CreatedBy)
+	})
+	switch m {
+	case matched:
+		return t.GID, true, nil
+	case ambiguous:
+		return "", false, errors.New("同じ名前のタスクが Asana に複数あります")
+	}
+	if s.clock().Sub(q.Since) < settleDefault {
+		return "", false, ErrNotSettled
+	}
+	return "", false, nil
+}
+
+// FindSentTask: see Pusher.FindSentTask.
+func (s *Syncer) FindSentTask(ctx context.Context, q readmodel.SentTaskQuery) (string, bool, error) {
+	return s.Pusher().FindSentTask(ctx, q)
+}
+
+// CreateProjectUnchecked creates a project named name in team teamGID of the default
+// workspace, as CreateProject does, but does not look for it when the request fails:
+// unknown reports a failure that may have made it (a 5xx, a dropped connection), for the
+// caller to look for it since its first try (FindProjectMadeSince).
+func (s *Projects) CreateProjectUnchecked(ctx context.Context, name, teamGID string) (p *model.Project, unknown bool, err error) {
+	if s.API == nil {
+		return nil, false, ErrOffline
+	}
+	if strings.TrimSpace(name) == "" {
+		return nil, false, errors.New("プロジェクト名が空です")
+	}
+	ws, err := s.Store.DefaultWorkspace(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	p, err = s.API.CreateProject(ctx, ws, teamGID, name)
+	if err != nil {
+		return nil, !notMade(ctx, err), err
+	}
+	if p.Workspace == nil {
+		p.Workspace = &model.Ref{GID: ws}
+	}
+	return p, false, s.keepNewProject(ctx, p)
+}
+
+// keepNewProject stores a project just made in Asana, with its sections, as synced.
+func (s *Projects) keepNewProject(ctx context.Context, p *model.Project) error {
+	if err := saveProject(ctx, s.Store, p); err != nil {
+		return err
+	}
+	if secs, err := s.API.Sections(ctx, p.GID); err == nil {
+		_ = s.Store.ReplaceSections(ctx, p.GID, secs)
+	}
+	return s.Store.SetProjectTaskState(ctx, p.GID, readmodel.TasksAll)
+}
+
+// FindProjectMadeSince looks in Asana for the one project named name made at or after
+// since (this computer's clock) in the default workspace, and stores it: nil when there
+// is none; an error when it cannot be told (several, offline).
+func (s *Projects) FindProjectMadeSince(ctx context.Context, name string, since time.Time) (*model.Project, error) {
+	if s.API == nil {
+		return nil, ErrOffline
+	}
+	ws, err := s.Store.DefaultWorkspace(ctx)
+	if err != nil {
+		return nil, err
+	}
+	projects, err := s.API.Projects(ctx, ws, false)
+	if err != nil {
+		return nil, err
+	}
+	from := since.Add(s.API.ClockOffset()).Add(-clockSkew)
+	p, m := pick(projects, func(p model.Project) bool { return p.Name == name && !p.CreatedAt.Before(from) })
+	switch m {
+	case ambiguous:
+		return nil, fmt.Errorf("同じ名前のプロジェクト「%s」が Asana に複数あります。Asana で確認してください", name)
+	case notFound:
+		return nil, nil
+	}
+	if p.Workspace == nil {
+		p.Workspace = &model.Ref{GID: ws}
+	}
+	return &p, s.keepNewProject(ctx, &p)
+}
+
+// EnsureSections returns the gids of the sections named names in Asana project
+// projectGID, creating those it does not have (by name, so that sending again does not
+// make them twice), and stores the project's sections.
+func (s *Projects) EnsureSections(ctx context.Context, projectGID string, names []string) (map[string]string, error) {
+	if s.API == nil {
+		return nil, ErrOffline
+	}
+	secs, err := s.API.Sections(ctx, projectGID)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, sec := range secs {
+		if _, ok := out[sec.Name]; !ok {
+			out[sec.Name] = sec.GID
+		}
+	}
+	made := false
+	for _, n := range names {
+		if _, ok := out[n]; ok {
+			continue
+		}
+		sec, err := s.API.CreateSection(ctx, projectGID, n, "", "")
+		if err != nil {
+			return nil, err
+		}
+		out[n], made = sec.GID, true
+		secs = append(secs, *sec)
+	}
+	if made {
+		if fresh, err := s.API.Sections(ctx, projectGID); err == nil {
+			secs = fresh
+		}
+	}
+	return out, s.Store.ReplaceSections(ctx, projectGID, secs)
+}
+
+// CreateProjectUnchecked: see Projects.CreateProjectUnchecked.
+func (s *Syncer) CreateProjectUnchecked(ctx context.Context, name, teamGID string) (*model.Project, bool, error) {
+	return s.Projects().CreateProjectUnchecked(ctx, name, teamGID)
+}
+
+// FindProjectMadeSince: see Projects.FindProjectMadeSince.
+func (s *Syncer) FindProjectMadeSince(ctx context.Context, name string, since time.Time) (*model.Project, error) {
+	return s.Projects().FindProjectMadeSince(ctx, name, since)
+}
+
+// EnsureSections: see Projects.EnsureSections.
+func (s *Syncer) EnsureSections(ctx context.Context, projectGID string, names []string) (map[string]string, error) {
+	return s.Projects().EnsureSections(ctx, projectGID, names)
+}

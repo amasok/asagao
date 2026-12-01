@@ -132,6 +132,9 @@ type PushStore interface {
 	DefaultWorkspace(ctx context.Context) (string, error)
 	DiscardDeletedTask(ctx context.Context, taskGID string, reason string, now time.Time) ([]readmodel.Discard, error)
 	DiscardGoneOp(ctx context.Context, id int64, reason string, now time.Time) (readmodel.Discard, error)
+	// DiscardRejectedSend drops an entry Asana refused when it sends local-only data (it
+	// goes back there); handled is false for any other entry.
+	DiscardRejectedSend(ctx context.Context, id int64, now time.Time) (readmodel.Discard, bool, error)
 	DropNotificationMarks(ctx context.Context, also int64) (int, error)
 	EnumOptionCreateQueued(ctx context.Context, gid string) (bool, error)
 	FieldSettingQueued(ctx context.Context, taskGID string, fieldGID string) (bool, error)
@@ -396,6 +399,8 @@ type ProjectsAPI interface {
 	AddMembers(ctx context.Context, projectGID string, users []string) (*model.Project, error)
 	ClockAPI
 	CreateProject(ctx context.Context, workspaceGID string, teamGID string, name string) (*model.Project, error)
+	// CreateSection makes the sections of a local-only project sent to Asana (Issue #99).
+	CreateSection(ctx context.Context, projectGID string, name string, before string, after string) (*model.Section, error)
 	Project(ctx context.Context, gid string) (*model.Project, error)
 	Projects(ctx context.Context, workspaceGID string, archived bool) ([]model.Project, error)
 	RemoveMembers(ctx context.Context, projectGID string, users []string) (*model.Project, error)
