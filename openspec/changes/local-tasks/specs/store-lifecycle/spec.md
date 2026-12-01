@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: 未送信の変更があれば初期化しない
-初期化は、指定した番号より新しい outbox の操作があれば `ErrUnsentChanges` を返し、何も消さない (MUST)。消すときは 1 つのトランザクションで、outbox の操作を「破棄した変更」(理由は `reset`) として記録してから、キャッシュの表を消す。バックアップ付きの初期化は、先に操作と破棄の記録を JSON (0700 のフォルダ、fsync) に書き、書けなければ何も消さない。手元だけのデータ (`desk_*` の表) は初期化で消さない。TUI の初期化の確認には、手元のタスクが消えないことと、その件数を書く。
+初期化は、指定した番号より新しい outbox の操作があれば `ErrUnsentChanges` を返し、何も消さない (MUST)。消すときは 1 つのトランザクションで、outbox の操作を「破棄した変更」(理由は `reset`) として記録してから、キャッシュの表を消す。バックアップ付きの初期化は、先に操作と破棄の記録を JSON (0700 のフォルダ、fsync) に書き、書けなければ何も消さない。手元だけのデータ (`desk_*` の表) は消さない。TUI の初期化の確認には、手元のタスクが消えないことと、その件数を書く。
 根拠: internal/store/reset.go:38-130; reset_backup.go:18-110; TestResetRefusesWithUnsentChanges, TestResetDeletesOnlyConfirmedChanges, TestResetWithBackup; 手元の部分は実装で書く
 
 #### Scenario: 確認のあとに新しい操作が積まれた
@@ -14,8 +14,8 @@
 
 ## ADDED Requirements
 
-### Requirement: 手元の表を消すのは手元の処理だけ
-`internal/store` で `desk_*` の表の行を消す・書き換える SQL は、手元を扱うファイル (`desk*.go`) と、ローカル gid の付け替え (`replaceLocalTaskGID`) だけに置く (MUST)。`internal/sync` は手元の store の関数を呼ばない。archtest でこれを確かめる。
+### Requirement: 手元の表に触ってよい場所
+`desk_` を含む SQL の文字列は、`internal/store` の手元を扱うファイル (`desk*.go`)・移行 (`schema.go`)・付け替えと戻すときの呼び出し口だけに置く (MUST)。`desk_` を含む `REPLACE` と `DROP` は移行の外では書かない。`internal/sync` は手元の store の関数を呼ばない。archtest でこれを確かめ、表の名前を組み立てる SQL を見落とさないよう、同期と初期化の後に手元の行が残ることを動かして確かめるテストと組み合わせる。
 根拠: 実装で書く
 
 #### Scenario: 同期の片付けに手元の表を足してしまう

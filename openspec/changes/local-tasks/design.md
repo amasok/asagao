@@ -7,9 +7,10 @@
 | 手元 (desk) | この PC の store.db にだけあり、Asana には送らないデータ。画面では「手元」、MCP・CLI の引数と出力では `local_only`、コードと表の名前では `desk` と呼ぶ |
 | キャッシュ | Asana のデータを写したもの (今の `tasks`・`projects` など)。outbox で送る |
 | 上げる | 手元のタスクやプロジェクトを Asana に作り、手元から外す |
-| 写す / 移す | Asana のタスクを手元に作る。「移す」は写したあと Asana のタスクを消す |
+| 写す / 移す | Asana のタスクを手元に作る。「移す」は写したあと Asana のタスクを消す (TUI と CLI だけ) |
+| 上げた印 | 上げ終えた手元の行。gid・名前・行き先 (`sent_to`) だけを持ち、一覧には出ない |
 
-コードの名前を `local` にしないのは、すでに 2 つの意味で使われているため。`local:` の gid は「オフラインで作り、まだ送っていない Asana のもの」を指し、store の `*Local` メソッドは「キャッシュに反映して outbox に積む」書き込みで、入り口から呼ぶのを archtest が禁じている。app の `*Here` も「その場で送る」の意味で使われている。手元を同じ言葉にすると、push・`FetchDetails`・`--dry-run`・archtest の判定とぶつかる。
+コードの名前を `local` にしないのは、すでに 2 つの意味で使われているため。`local:` の gid は「オフラインで作り、まだ送っていない Asana のもの」(必ず Asana に届く) を指し、store の `*Local` メソッドは「キャッシュに反映して outbox に積む」書き込みで、入り口から呼ぶのを archtest が禁じている。app の `*Here` も「その場で送る」の意味で使われている。手元を同じ言葉にすると、push・`FetchDetails`・`--dry-run`・archtest の判定とぶつかる。
 
 ## 1. データの置き場所と ID
 
@@ -19,96 +20,107 @@
 
 | 表 | 主な列 |
 |---|---|
-| `desk_projects` | gid (PK), name, notes_md, color, archived, position, created_at, created_by, changed_at, changed_by, sent_to, sending_since |
-| `desk_sections` | gid (PK), project_gid (FK → desk_projects, CASCADE), name, position |
-| `desk_tasks` | gid (PK), project_gid (FK → desk_projects, CASCADE), section_gid, parent_gid, name, notes_md, completed, completed_at, due_on, start_on, position, created_at, created_by, changed_at, changed_by, sent_to, sent_at |
-| `desk_comments` | gid (PK), task_gid, text_md, created_at, created_by, changed_at |
-| `desk_activity` | id (INTEGER PK), at, by, action, target_gid, name (新しい 500 件だけ残す) |
-| `desk_meta` | key (PK), value (`rev`: 手元を変えるたびに 1 増やす) |
+| `desk_projects` | gid (PK), name, notes_md, color, archived, position, created_at, created_by, changed_at, changed_by, sent_to, sending_since, send_checks |
+| `desk_sections` | gid (PK), project_gid, name, position |
+| `desk_tasks` | gid (PK), project_gid, section_gid, parent_gid, name, notes_md, completed, completed_at, due_on, start_on, position, created_at, created_by, changed_at, changed_by, sent_to, sent_at, maybe_in_asana_since |
+| `desk_comments` | gid (PK), task_gid, text_md, created_at, created_by, changed_at, sent_to |
+| `desk_activity` | id (INTEGER PK), at, by, action, target_gid, project_gid, name (新しい 500 件だけ残す) |
+| `desk_meta` | key (PK), value (`rev`: 手元を変えるたびに 1 増やす。`default_project`: 「作業メモ」の gid) |
 
-- `parent_gid` と `desk_comments.task_gid` には `tasks` への外部キーを付けない。2 段目で Asana のタスクを親にできるようにするため (「今後」)。1 段目では、どちらも `desk:` の gid だけを入れる (store が検査する)。
+- **外部キーの動作 (CASCADE) を付けない。** 接続は `foreign_keys(1)` で開くので、CASCADE を付けると `INSERT OR REPLACE`・将来の移行での `DROP TABLE`・プロジェクトの削除で、子の行が書き残しを通らずに消える。子孫とコメントは `desk*.go` が、書き残してから明示的に消す (5 章)。
+- `parent_gid` と `desk_comments.task_gid` は `tasks` も参照しない。2 段目で Asana のタスクを親にできるようにするため (7 章)。1 段目では `desk:` の gid だけを入れる (store が検査する)。
 - 説明とコメントは Markdown のまま持つ。Asana の `html_text` にするのは上げるときだけで、変換は app が `richtext` で行う (入り口では変換しない決まりのまま)。
-- `created_by` / `changed_by` は書いた入り口: `tui`・`cli`・`mcp:<クライアント名>` (MCP の initialize の clientInfo.name。取れなければ `mcp`)。エージェントの動きを TUI で見せるのに使う。
+- `created_by` / `changed_by` は書いた入り口: `tui`・`cli`・`cli:agent`・`mcp:<クライアント名>`。`mcp:` のクライアント名は initialize の clientInfo.name (取れなければ `mcp`)。CLI は環境変数 `ASAGAO_ACTOR=agent` か、エージェントの中で動いている印 (`CLAUDECODE=1` など、docs/agents.md に一覧) があれば `cli:agent` にする。画面では `mcp:*` と `cli:agent` を「AI」と出す。
 - 手元のデータはワークスペースにもアカウントにも結び付けない (`workspace_gid` の列を持たない)。上げるときに、そのとき開いているアカウントの行き先を選ぶ。
 
-**キャッシュの表に `desk:` の行を混ぜない理由**: 今のキャッシュには行を消す経路が多い。全件同期の `PruneTasks`・`PruneProjects`・`PruneWorkspaces`、Events の `DeleteGoneTasks`、`ReplaceSections`、`upsertTask` の所属の入れ直し、push の作り物の 404 からの `dropGone`、初期化の `ResetUpTo` (28 の表を全部消す)。混ぜると、これらすべてと、これから足す消す処理すべてに除外の条件を入れ続けなければならない。別の表なら、消す処理に手元の表の名前が出てこないことを検査するだけで守れる (5 章)。
+**キャッシュの表に `desk:` の行を混ぜない理由**: 今のキャッシュには行を消す経路が多い。全件同期の `PruneTasks`・`PruneProjects`・`PruneWorkspaces`、Events の `DeleteGoneTasks`、`ReplaceSections`、`upsertTask` の所属の入れ直し、push の作り物の 404 からの `dropGone`、初期化の `ResetUpTo` (28 の表を全部消す)。混ぜると、これらすべてと、これから足す消す処理すべてに除外の条件を入れ続けなければならない。別の表なら、手元の表の名前が決まった場所の外に出てこないことを検査するだけで守れる (5 章)。
 
 **別のファイル (desk.db) にしない理由**: 上げるときに「手元の行に印を付ける」と「outbox に積む」を 1 つのトランザクションでしたい。WAL の SQLite で ATTACH した 2 つのファイルにまたがるトランザクションは、ファイルごとにしか原子的にならない。
 
 ### ID の形
 
 - `desk:` と 16 桁の 16 進数 (crypto/rand の 8 バイト)。プロジェクト・セクション・タスク・コメントで共通。Asana の gid (数字だけ) とも `local:` とも重ならない。
-- 判定は `internal/domain/gid` に `DeskPrefix`・`IsDesk` を足して行う。`IsLocal` は `desk:` に対して false のまま。
-- 上げたあと、元の `desk:` の gid は「上げた印」(tombstone) として残す (`desk_tasks.sent_to` に行き先の gid)。エージェントが覚えている古い gid で読むと、Asana のタスクに案内する (3 章)。
+- `internal/domain/gid` に `DeskPrefix`・`IsDesk`・`IsServer` (数字だけ = Asana に問い合わせてよい gid) を足す。`IsLocal` は `desk:` に対して false のまま。
+- 上げたあと、元の `desk:` の gid は上げた印として残す。エージェントが覚えている古い gid で読むと、Asana のタスクに案内する (3 章)。
 
 ### 読み取りの合わせ方
 
-- store に手元を読む関数を足し、`readmodel.TaskSummary`・`TaskDetail`・`ProjectView` を同じ形で返す。`local_only: true` (`LocalOnly`) を足す。
-- `app.Query` が gid の接頭辞と絞り込みで、キャッシュと手元のどちらを読むか、両方を合わせるかを決める。入り口は今と同じ `Query` の関数を呼ぶだけ。
+- store に手元を読む関数を足し、`readmodel.TaskSummary`・`TaskDetail`・`ProjectView` を同じ形で返す。`LocalOnly` (`local_only`)・`CreatedBy`・`ChangedBy`・`ChangedAt` を足す。
+- `app.Query` が gid の接頭辞と `where` で、キャッシュと手元のどちらを読むか、両方を合わせるかを決める。入り口は今と同じ `Query` の関数を呼ぶだけ。
 - 担当者・タグ・カスタムフィールドで絞ると、手元のタスクは出ない (それらを持たないため)。
 
 ## 2. 書き込みの経路
 
-- app に `Desk` のユースケースを足す (`CreateTask`・`UpdateTask`・`DeleteTask`・`MoveTask`・`SetParent`・`AddComment`・`UpdateComment`・`DeleteComment`・`CreateProject`・`UpdateProject`・`DeleteProject`・`CreateSection` など)。
-- 既存の `Tasks.Create`・`Tasks.Update`・`TaskOps.Delete`・`Comments.Add` などは、gid か作り先が `desk:` なら `Desk` に回す。入り口は分岐を書かない。
-- store の手元の書き込みは、名前を `*Local` で終えない (archtest の規則に掛からないよう、`DeskCreateTask` のように前に付ける)。入り口から store を直接呼べないのは今と同じ。
-- 書くたびに、同じトランザクションで `changed_at`・`changed_by`・`desk_activity`・`desk_meta.rev` を更新する。
+- app に `Desk` のユースケースを足す (タスク・コメント・プロジェクト・セクションの作成・変更・削除・移動・並べ替え・親、上げる、写す、戻す)。
+- 既存のユースケースは、gid か作り先が `desk:` なら `Desk` に回す。入り口は分岐を書かない。回すものの一覧 (入り口が使っているもの全部):
+  - タスク: `Tasks.Create`・`CreateHere`・`Update`・`UpdateHere`、`TaskOps.Delete`・`SetParent`・`Move`・`MoveAt` (ボードの `H`/`L` と並べ替えも)
+  - コメント: `Comments.Add`・`Edit`・`Delete`
+  - セクション: `Sections.Create`・`CreateHere`・`Rename`・`RenameHere`・`Move`・`MoveHere`・`Reorder`・`ReorderHere`・`Delete`・`DeleteHere`
+  - プロジェクト: `Projects.Update`・`UpdateHere` (名前・説明・色・アーカイブ)
+  - それ以外 (タグ・フォロワー・いいね・依存・カスタムフィールド・種類・承認・添付・作業時間・複製・テンプレート・ステータス更新・概要・メンバー・プロジェクトのフィールド) は、`desk:` を受け取ったら共通のエラー `ErrDeskUnsupported` にする。
+- store の手元の書き込みは、名前を `*Local` で終えない (`DeskCreateTask` のように前に付ける)。入り口から store を直接呼べないのは今と同じ。
+- 書くたびに、同じトランザクションで `changed_at`・`changed_by`・`desk_activity`・`desk_meta.rev` を更新する。上げた後の付け替えと手元に戻す処理でも同じ。
+- **同時の編集**: `Desk.UpdateTask` は、任意で「読んだときの `changed_at`」を受け取る。TUI のエディタ (`e`) はこれを渡す。保存のときに違っていたら (ほかのプロセスが先に変えていたら)、利用者の内容で保存したうえで、上書きされた側の内容を `backups/desk-overwritten.jsonl` に書き、フッターで「AI の変更を上書きしました (backups に残しました)」と知らせる。利用者に選ばせない。
 - オフラインでも、ログインしていなくても、手元は読み書きできる。
 
-### outbox に積まない保証 (二重)
+### outbox と Asana に出さない保証 (三重)
 
-1. app が `desk:` の gid を、キャッシュの書き込み (`*Local`) に渡さない。Asana のタスクを手元のプロジェクトに入れる (`move_task`・`add_projects`)、手元のタスクを Asana のタスクの親や依存にする、などは app がエラーにする。
-2. store の `saveOp` / `savePayload` (outbox に積む共通の入口) が、`task_gid`・payload・base のどこかに `desk:` を含む操作を `ErrDeskInOutbox` で断る。push も、送る前に同じ検査をして、含んでいたら送らずに失敗にする (コードの誤りの最後の守り)。
+1. **app**: `desk:` の gid を、キャッシュの書き込み (`*Local`) に渡さない。Asana のタスクを手元のプロジェクトに入れる、手元のタスクを Asana のタスクの親・依存・プロジェクトにする、などはエラーにして `send_to_asana` / `copy_to_local` を案内する。
+2. **store の outbox の入口**: `saveOp` / `savePayload` が、操作の `task_gid` と、操作の種類ごとの gid の項目 (`parent`・`project(s)`・`section`・`insert_before`/`insert_after`・`dependencies`/`dependents`・`tags`・`followers` など。`domain/outbox` に一覧を置く) に `desk:` があれば `ErrDeskInOutbox` で断る。名前・説明・コメントの本文は見ない (エージェントが本文に手元の gid を書いても止めない)。push も送る前に同じ検査をし、含んでいたら送らずに失敗にする。
+3. **sync と Asana クライアント**: sync の入口 (`FetchDetails`・`OpenProject`・`WantProject`・push の読み直しなど) は、`gid.IsServer` でない gid を `local:` と同じく問い合わせずに飛ばす。`internal/asana` のクライアントは、パスに `desk:` を含むリクエストを送らずにエラーにする (最後の守り)。テストは httptest の偽サーバーで、どのリクエストの URL にも gid の項目にも `desk:` が出ないことを確かめる。
 
 ## 3. MCP (エージェントから見た形)
 
 ### 方針
 
-- **新しいツールはなるべく作らない。** エージェントが覚える言葉を増やさないため、作る・変える・消す・一覧する・コメントは既存のツールがそのまま `desk:` の gid を扱う。gid を見れば手元かどうかが決まるので、引数で毎回「手元か」を言わなくてよい。
-- **新しく作るのは、意味が大きく違う 3 つだけ**: `send_to_asana` (ほかの人に見えるようになる)、`copy_to_local` (Asana から持ってくる。消すこともある)、`delete_project` (手元のプロジェクトだけ)。`send_to_asana` を `move_task` に混ぜないのは、「人に見せる」操作をはっきりした名前にして、instructions で「頼まれたときだけ」と言えるようにするため。
-- **手元だと言わない限り、今までどおり Asana に作る。** 既定を変えると、今の使い方 (Asana に作る) が黙って手元に入ってしまう。
+- **新しいツールはなるべく作らない。** エージェントが覚える言葉を増やさないため、作る・変える・消す・一覧する・コメント・セクションは既存のツールがそのまま `desk:` の gid を扱う。gid を見れば手元かどうかが決まる。
+- **新しく作るのは、意味が大きく違う 3 つだけ**: `send_to_asana` (ほかの人に見えるようになる)、`copy_to_local` (Asana から写す)、`delete_local_project`。`send_to_asana` を `move_task` に混ぜないのは、「人に見せる」操作をはっきりした名前にして、許可の設定と instructions で区別できるようにするため。
+- **手元だと言わない限り、今までどおり Asana に作る。** 既定を変えると、今の使い方が黙って手元に入ってしまう。そのかわり instructions で「手元に作るときは必ず `local_only: true`」と言う。
 
-### 既存のツールの変更
+### ツールごとの扱い (全部)
 
-| ツール | 変更 |
+| ツール | `desk:` のとき |
 |---|---|
-| `create_task` | `local_only` (bool) を足す。作り先の決め方は下の表 |
-| `update_task` | `desk:` の gid なら `name`・`notes`・`completed`・`due_on`・`start_on` を変える。ほかの引数を渡すとエラー |
-| `delete_task` | `desk:` の gid ならサブタスクとコメントごとすぐ消す (outbox に積まない)。`dry_run` も使える |
-| `move_task` | `desk:` のタスクを、手元のプロジェクト・セクションの間で動かす。`insert_before`/`insert_after` も使える。Asana のプロジェクトへは動かさない (エラーで `send_to_asana` を案内) |
+| `create_task` | `local_only` (bool) を足す。作り先は下の表 |
+| `update_task` | `name`・`notes`・`completed`・`due_on`・`start_on` を変える。ほかの引数はエラー (`assignee: "me"` だけは何もせず受け付ける) |
+| `delete_task` | サブタスクとコメントごとすぐ消す (outbox に積まない。消したものは backups に残し、TUI から戻せる)。`dry_run` も使える |
+| `move_task` | 手元の中で動かす。`section` (手元のセクションの gid) があればそこへ。`project` だけなら、その手元のプロジェクトの先頭のセクションへ。`insert_before`/`insert_after` も使える。Asana のプロジェクト・セクションへはエラーで `send_to_asana` を案内 |
 | `set_parent` | 手元のタスクどうしだけ |
-| `add_comment`・`update_comment`・`delete_comment` | `desk:` のタスク・コメントに使える |
-| `get_task` | `desk:` なら手元の詳細 (`local_only: true`、`created_by`・`changed_by`・`changed_at`)。上げた後の gid なら、上げた先の Asana のタスクを返し、`note` に「`desk:…` は `<gid>` として Asana に上げました」 |
-| `list_tasks` | `where` (`"local"`・`"asana"`。省くと両方) を足す。各タスクに `local_only` (手元のときだけ `true`) |
-| `search_tasks` | 手元も探す (`remote` は Asana だけに効く) |
-| `list_projects` | 手元のプロジェクトも返す (`local_only: true`、`open_tasks`)。並びは手元が先 |
+| `add_comment`・`update_comment`・`delete_comment` | 手元のタスク・コメントに使える |
+| `create_section`・`rename_section`・`move_section`・`delete_section` | 手元のプロジェクトに使える (`delete_section` は今と同じく空のときだけ) |
+| `get_task` | 手元の詳細 (`local_only: true`、`created_by`・`changed_by`・`changed_at`)。オンラインでも Asana に問い合わせない。上げた印の gid なら、上げた先を返して `note` で案内 (下の「上げた後の古い gid」) |
+| `list_tasks` | `where` を足す: `"asana"` (既定。今と同じ)・`"local"`・`"all"`。`local`/`all` では手元に担当者の既定 (`me`) を当てない。手元の行には `local_only`・`changed_by`・`changed_at` を付ける。手元のプロジェクトを渡したときは Asana を開きに行かない |
+| `search_tasks` | `where` を足す (`list_tasks` と同じ。既定は `"all"`: 名前で探すときは手元も見つけたい)。`remote` は Asana だけに効く |
+| `list_projects` | 手元のプロジェクトも返す (`local_only: true`、`open_tasks`)。並びは今の並びの後ろ |
 | `create_project` | `local_only` を足す。手元ならオフラインでも作れる |
-| `update_project` | 手元なら `name` (手元だけ)・`notes`・`color`・`archived` を変える |
-| `sync_status` | `local_only` (`{projects, tasks, open_tasks, sending}`) を足す。`sending` は上げている途中のタスク |
+| `update_project` | 手元なら `name` (手元だけ)・`notes`・`color`・`archived` |
+| `sync_status` | `local_only: {projects, tasks, open_tasks, sending, returned}` を足す。`sending` は上げている途中、`returned` は最近手元に戻ったもの (理由付き) |
+| 上の表にないツール (`duplicate_task`・`upload_attachment`・`get_attachment`・`*_time_entry`・`create_task_from_template`・`create_status_update`・`duplicate_project`・`get_project`・`get/update_project_brief`・`update_project_custom_fields`・`create_project_from_template`・`list_task_templates` など) | 共通のエラー: `<tool> works on Asana only; desk:… is local-only (send_to_asana it first)`。`get_project` だけは手元のプロジェクトの名前・セクション・件数を返す |
 
 `create_task` の作り先:
 
 | 渡したもの | 作り先 |
 |---|---|
 | `parent` が `desk:` | 手元 (親と同じプロジェクト) |
-| `project` が手元のプロジェクト (gid か名前) | 手元 |
-| `local_only: true` だけ | 手元のプロジェクト「作業メモ」(無ければ作る)。セクションは先頭 |
-| `local_only: true` と、Asana のプロジェクトか親 | エラー |
-| どれでもない | 今までどおり Asana (outbox) |
+| `local_only: true` と `project` | `project` を**手元のプロジェクトの中だけ**から解決する。Asana にしか当たらなければエラー |
+| `local_only: true` だけ | 「作業メモ」(`desk_meta.default_project` の gid。無ければ同じトランザクションで作る)。セクションは先頭 |
+| `local_only: true` と、Asana の親 | エラー |
+| `project` が手元のプロジェクトの gid (`desk:`) | 手元 |
+| どれでもない | 今までどおり Asana (名前は Asana のプロジェクトの中だけから解決する。手元に当たっても Asana の候補が無ければ「`local_only: true` を付けてください」のエラー) |
 
-- `project` の名前が手元と Asana の両方に当たるときは、今の `ErrAmbiguous` と同じく候補を挙げてエラーにする。候補には `(local only)` を付ける。間違えて Asana に作らないため。
-- 手元のタスクに使えない引数 (`assignee`・`tags`) を渡すとエラーにする。`assignee: "me"` だけは何もせずに受け付ける (エージェントの癖で付けても止めない)。
+- 名前の解決を `local_only` で分けるのは、部分一致で反対側に作ってしまうのを防ぐため (手元のつもりが Asana に作られる、を特に避ける)。
+- 「作業メモ」は名前でなく gid で覚えるので、利用者が名前を変えても増えない。最初の作成が同時に起きても、同じトランザクションの中で探して 1 つにする。
 
 ### 書き込みの返り値
 
-既存の `WriteOutput` に `local_only` (bool、手元のときだけ付く) を足す。手元の書き込みは次の形にする。
+既存の `WriteOutput` に `local_only` (bool、手元のときだけ付く) を足す。
 
 ```json
 {"task_gid": "desk:8f3a1c0e5b7d2a94", "sent": false, "local_only": true,
- "note": "kept on this computer only; never sent to Asana"}
+ "note": "local-only: kept on this computer, nothing to send to Asana"}
 ```
 
-`sent: false` は「Asana に送っていない」の意味のまま変えない (送らなかったのは事実なので)。エージェントは `local_only: true` を見て、送り直しを試みない。docs と instructions にもそう書く。
+`sent: false` は「Asana に送っていない」の意味のまま変えない。`local_only: true` のときは送るものが無いので、送り直しも同期も要らない、と instructions とツールの説明に書く。オフラインで作った Asana のタスクの `note` は「saved locally; will be sent to Asana on the next sync」(必ず Asana に届く) と、手元と取り違えない書き方にそろえる。
 
 ### 新しいツール
 
@@ -117,61 +129,86 @@
 | 引数 | 型 | 意味 |
 |---|---|---|
 | `gid` * | string | 手元のタスクかプロジェクト (`desk:`) |
-| `project` | string | 行き先の Asana のプロジェクト (gid か名前) |
-| `section` | string | 行き先のセクション (`project` と一緒に) |
+| `project` / `section` | string | 行き先の Asana のプロジェクトとセクション |
 | `parent` | string | 行き先の親タスク (Asana のタスク) |
-| `my_tasks` | bool | プロジェクトに入れず、自分のマイタスクに |
+| `my_tasks` | bool | プロジェクトに入れず、自分のマイタスクに (ワークスペースは既定のもの。ログインしていなければエラー) |
 | `team` | string | 手元のプロジェクトを上げるときのチーム |
 | `include_subtasks` | bool | 既定 true |
-| `include_comments` | bool | 既定 true |
-| `dry_run` | bool | 何を作るかだけ返す |
+| `include_comments` | bool | **既定 false** (手元のコメントには調査のメモやパスが入りやすく、利用者が見ていないものを公開しないため) |
+| `dry_run` | bool | 作るものを返すだけ。上げるタスク・サブタスクの名前と、コメントの数と各コメントの先頭 60 文字 |
 
-- タスクを上げるときは `project`・`parent`・`my_tasks` のどれか 1 つを必ず指定する。勝手な行き先 (`.asana.json` など) は使わない。人に見える場所を、エージェントが明示して選ぶため。
-- 返り値: `{"task_gid": "<上げた先の gid>", "sent": true, "note": "...", "moved": [{"from": "desk:…", "to": "123…"}], "pending": 0}`。オフラインのときは `task_gid` が `local:…`、`sent: false` で、次の同期で送る (今の作成と同じ)。`moved` で、手元の gid が何に変わったかをまとめて返す (サブタスクも)。
-- 手元のプロジェクトを上げるのはオンラインのときだけ (Asana のプロジェクトの作成がオンラインだけのため)。返り値は `{"project_gid": "...", "moved": [...]}`。
+- タスクを上げるときは `project`・`parent`・`my_tasks` のどれか 1 つを必ず指定する。`.asana.json` などから推測しない。
+- ツールの説明に「利用者に頼まれたときだけ使う。先に `dry_run` で、上げるものを利用者に見せる」と書く。
+- 返り値: `{"task_gid": "<上げた先の gid>", "sent": true, "note": "...", "moved": [{"from": "desk:…", "to": "123…"}], "kept_local": [...]}`。オフラインのときは `task_gid` が `local:…`・`sent: false` で、次の同期で送る。`moved` は手元の gid ごとの行き先 (サブタスクも)。`kept_local` は上げずに手元に残したもの (`include_subtasks: false` のサブタスク、`include_comments: false` のコメント)。
+- **2 回呼んでも 1 回だけ上げる**: 上げる権利は、書き込みのトランザクションの中の条件付き更新 (`sent_to` が空の行だけ) で取る。取れなかった (もう上げている・上げた) ときは、エラーにせず 1 回目と同じ `task_gid`・`moved` を `note: "already sent"` 付きで返す。
+- 手元のプロジェクトを上げるのはオンラインのときだけ (Asana のプロジェクトの作成がオンラインだけのため)。返り値は `{"project_gid": "...", "moved": [...], "progress": "12/12"}`。
 
-**`copy_to_local`** (書き込み)
+**`copy_to_local`** (書き込み。破壊的ではない)
 
 | 引数 | 型 | 意味 |
 |---|---|---|
 | `gid` * | string | Asana のタスク |
-| `project` | string | 写し先の手元のプロジェクト。省くと「作業メモ」 |
-| `section` | string | 写し先のセクション |
-| `remove_from_asana` | bool | 既定 false。true なら写したあと Asana のタスクの削除を outbox に積む (=移す) |
-| `include_subtasks` / `include_comments` | bool | 既定 true (キャッシュにあるものだけ) |
+| `project` / `section` | string | 写し先の手元のプロジェクト・セクション。省くと「作業メモ」 |
+| `include_subtasks` / `include_comments` | bool | 既定 true |
 
-- 返り値: `{"task_gid": "desk:…", "local_only": true, "sent": <削除を送れたか。消さないときは false>, "note": "..."}`。
-- `remove_from_asana` には、ツールの説明で「利用者に頼まれたときだけ」と書き、破壊的な操作の印を付ける (`delete_task` と同じ扱い)。
+- 返り値: `{"task_gid": "desk:…", "local_only": true, "sent": false, "dropped": ["attachments: 2", "assignee", "tags", "custom_fields"]}`。`dropped` は写せなかったもの。
+- MCP には「移す」(Asana から消す) を置かない。消したいときは、この後に今の `delete_task` (確認の流れのまま) を呼ぶ。こうすると `copy_to_local` は破壊的でなく、許可を出しやすい。
 
-**`delete_project`** (書き込み、破壊的な操作の印)
+**`delete_local_project`** (書き込み、破壊的な操作の印)
 
-- 引数: `project` * (手元のプロジェクトの gid か名前)。Asana のプロジェクトを渡すとエラー: `project "X" is an Asana project; asagao deletes only local-only projects`。
-- 中のタスクとコメントごと消す。消したものは JSON に残す (5 章)。
+- 引数: `project` * (手元のプロジェクトの gid か名前。手元の中だけから解決する)。Asana のプロジェクトはそもそも当たらない。
+- 中のタスクとコメントごと消す。消したものは backups に残す (5 章)。上げている途中のタスクを含むときは断る。
+- 名前に `local` を入れるのは、エージェントが「delete_project は安全」と覚えて、将来 Asana のプロジェクトを消す道具ができたときに取り違えないため。
+
+### 上げた後の古い gid
+
+- **読み取り** (`get_task`): 上げた先を返し、`note` に「desk:… was sent to Asana as 1209…」。上げた先がキャッシュに無い (マイタスクの片付けなどで外れた) ときは、オンラインなら Asana から取り、オフラインなら `{"moved_to": "1209…", "note": ...}` だけを返す。上げずに残したコメント (`kept_local`) は `local_comments` として一緒に返す。
+- **書き込み**: 行わず、上げた先の gid を挙げたエラーにする。手元のメモのつもりの書き込みが Asana に出るのを防ぐ。上げている途中 (`sent_to` が `local:`) も同じ。
 
 ### エラー文 (案)
 
 - `task desk:8f3a…: assignee, tags cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on); send_to_asana it first`
-- `local_only cannot be combined with Asana project "新居"; omit project to use the local project "作業メモ", or pass a local-only project (list_projects shows local_only: true)`
-- `task desk:8f3a… was sent to Asana as 1209…; it is no longer local-only. Use 1209… to change it in Asana` (上げた後の gid への書き込み。黙って Asana に書かない: 手元のメモのつもりのコメントが Asana に出るのを防ぐ)
+- `local_only: no local-only project matches "新居" (Asana project "新居" exists; local_only tasks never go to Asana). list_projects shows local-only projects with local_only: true`
+- `project "作業メモ" is local-only; pass local_only: true to create a local-only task there`
+- `task desk:8f3a… was sent to Asana as 1209…; it is no longer local-only. Use 1209… to change it in Asana`
 - `task desk:8f3a… is being sent to Asana (local:5c…); wait for sync, or use local:5c…`
 - `move_task cannot move a local-only task into Asana project "新居"; use send_to_asana`
 - `send_to_asana needs project, parent or my_tasks (get_context shows the repository's project)`
+- `duplicate_task works on Asana only; desk:8f3a… is local-only (send_to_asana it first)`
 - `sending a local-only project needs Asana: <理由>` (オフライン・未ログイン)
 
 ### instructions に足す文 (案)
 
 ```
-- Local-only tasks stay on this computer and are never sent to Asana (gid "desk:…",
-  local_only: true). Use them for your own working notes: step lists, TODOs while you work,
-  drafts the user has not approved. create_task with local_only=true puts the task in the
-  local project "作業メモ" (or pass a local-only project). update_task, delete_task,
-  move_task, add_comment, get_task and list_tasks (where="local") work on them as usual.
+- Local-only tasks stay on this computer and are never sent to Asana. Only gids starting
+  with "desk:" (local_only: true) are local-only. A "local:…" gid is different: it is an
+  Asana task waiting to be sent, and it WILL reach Asana on the next sync.
+- Use local-only tasks for your own working notes: step lists, TODOs while you work, drafts
+  the user has not approved. Always pass local_only: true when creating one; without
+  project it goes to the local project "作業メモ". update_task, delete_task, move_task,
+  add_comment, get_task, list_tasks / search_tasks (where: "local") work on them as usual.
+  You may delete local-only tasks you created as notes without asking.
+- Writes to local-only tasks return local_only: true and sent: false; there is nothing to
+  send, so do not retry or sync for them.
 - Put a task in Asana only when other people should see it, or the user asks. send_to_asana
-  moves a local-only task (with subtasks and comments) to an Asana project; do not send
-  your drafts on your own. copy_to_local copies an Asana task into a local project.
-- Writes to a local-only task return local_only: true and sent: false; that is final, do not
-  retry or sync for it.
+  moves a local-only task to Asana; show the user its dry_run first, and never send drafts
+  on your own. Comments stay local unless include_comments is true.
+- copy_to_local copies an Asana task into a local project (it does not change Asana).
 ```
+
+既存の Writes の行は「Writes to Asana tasks (create_task, …) are applied to the cache immediately and sent …」に直し、手元の例外は上の行に任せる。
+
+### `delete_task` の説明
+
+今の説明 (「頼まれたときだけ消す。先に dry_run で確かめる」) に、「例外: 自分が作業メモとして作った local-only (`desk:`) のタスクは、聞かずに消してよい (Asana には影響しない。消したものは利用者が TUI から戻せる)」を足す。
+
+### 許可の設定 (Claude Code)
+
+Claude Code の許可はツール名ごとなので、「手元への書き込みだけ確認なしで許す」はツール名だけでは書けない。docs/mcp.md に次を載せる。
+- PreToolUse フックで、`create_task` に `local_only: true`、または `update_task`・`delete_task`・`move_task`・`add_comment` の `gid` が `desk:` で始まるときだけ自動で許可する例。
+- `send_to_asana` は許可リストに入れない (毎回利用者が確かめる)。
+
+サーバーの起動の選択肢 (`asagao mcp --desk-only`: Asana への書き込みを隠し、手元だけを書ける) は「決めること」の 13。
 
 ### 手元か Asana かの目安 (instructions と docs/agents.md に書く)
 
@@ -186,26 +223,28 @@
 
 ### 呼び出しの例 (エージェントの 1 回の作業)
 
-1. `create_task {"name": "#123 を直す手順", "local_only": true}` → `desk:a1…` (「作業メモ」が無ければ同時に作る。1 回)
+1. `create_task {"name": "#123 を直す手順", "local_only": true}` → `desk:a1…` (「作業メモ」が無ければ同時に作る)
 2. `create_task {"name": "再現テストを書く", "parent": "desk:a1…"}` ×3 (`parent` が手元なので `local_only` は要らない)
 3. `update_task {"gid": "desk:b2…", "completed": true}` (進むたびに)
-4. 終わったら `delete_task {"gid": "desk:a1…"}` (サブタスクごと 1 回で消える)、または利用者に頼まれて `send_to_asana {"gid": "desk:a1…", "project": "新居"}`
+4. compact の後で見つけ直す: `list_tasks {"where": "local", "completion": "incomplete"}` (1 回。`changed_by` で自分のものが分かる)
+5. 終わったら `delete_task {"gid": "desk:a1…"}` (サブタスクごと 1 回で消える)。利用者に頼まれたら `send_to_asana {"gid": "desk:a1…", "project": "新居", "dry_run": true}` → 利用者に見せる → `dry_run` なしで呼ぶ
 
 ## 4. TUI (利用者から見た形)
 
-### サイドバー
+### サイドバーと一覧
 
 ```
- asagao  ⌂ 作業メモ  [手元だけ]                  ⌂ AI 2分前  ↑ 未送信 1 (!)  ● 同期済み 15:04
+ asagao  ⌂ 作業メモ  [未完了]                     ⌂ AI 2分  ↑ 未送信 1 (!)  ● 同期済み 15:04
 ╭──────────────────────────╮╭───────────────────────────────────────────────────────────╮
 │プロジェクト              ││⌂ 作業メモ — Asana には送りません (4)                       │
 │★ My Tasks                ││▾ 未分類                                                    │
-│✉ 受信トレイ (3)          ││☐ #123 を直す手順 ▾3                        AI 2分前   今日 │
-│⌂ 手元          (青の見出し)││  └ ☑ 再現テストを書く                      AI 5分前        │
-│⌂ 最近の手元  ●            ││  └ ☐ 直す                                  AI 2分前        │
-│⌂ 作業メモ  4  ←選択      ││  └ ☐ PR を出す                                             │
-│⌂ ブログ下書き  2          ││☐ 来週の発表の下書き                        あなた 昨日     │
-│★ お気に入り              ││⇡ API の移行案 → API 移行 (上げています)                     │
+│✉ 受信トレイ (3)          ││☐ #123 を直す手順 ▾3                           AI·2分  今日 │
+│⌂ 手元       (青の見出し) ││  └ ☑ 再現テストを書く                         AI·5分       │
+│⌂ 手元の動き ●            ││  └ ☐ 直す                                     AI·2分       │
+│⌂ 作業メモ             4  ││  └ ☐ PR を出す                                             │
+│⌂ ブログ下書き         2  ││☐ 来週の発表の下書き                                   金曜 │
+│Asana        (薄い見出し) ││⇡ API の移行案 → API 移行 (上げています)                     │
+│★ お気に入り              ││                                                            │
 │  Webサイト改修           ││                                                            │
 │開発チーム                ││                                                            │
 │  API 移行                ││                                                            │
@@ -213,65 +252,91 @@
  j/k 移動  a 追加  x 完了  e 編集  u Asana に上げる  space メニュー  ? ヘルプ
 ```
 
-- **置き場所**: マイタスク・受信トレイの下、Asana のプロジェクトの上に「⌂ 手元」の節を置く。エージェントの作業を見に行く場所なので上に置く。手元のプロジェクトが無くても「⌂ 最近の手元」の 1 行は出す (ここからプロジェクトを作れる)。ログインしていなくても出る。
-- **印と色**: 手元のものは `⌂` (家。今は使われていない印) と、新しい色 `local` (青: 明るい背景 #1565c0 / 暗い背景 #64b5f6。今のテーマに青はなく、ピンク・赤・橙・緑と区別できる) で出す。サイドバーの手元の行、手元のプロジェクトのペインの題名、検索や「最近の手元」のような混ざる一覧の行頭に付ける。手元のプロジェクトの一覧の中の行には毎行は付けない (全部手元なので、題名の「Asana には送りません」で足りる)。
-- **未送信の `↑` と区別する**: `↑` は「いずれ送る」、`⌂` は「送らない」。手元のものに `↑` は付かない。上げている途中のものは手元のプロジェクトに `⇡ 名前 → 行き先 (上げています)` と薄い字で残し、送れたら消える。
-- **だれが変えたか**: 一覧の右に、最後に変えた人と時刻 (`AI 2分前` / `あなた 昨日`) を薄い字で出す。`mcp:*` は「AI」、`cli` は「CLI」、`tui` は「あなた」。10 分以内の AI の変更は `local` の色で目立たせる。
+- **置き場所**: マイタスク・受信トレイの下、Asana のプロジェクトの上に「⌂ 手元」の節を置く。エージェントの作業を見に行く場所なので上に置く。手元のプロジェクトが無くても「⌂ 手元の動き」の 1 行は出す。ログインしていなくても出る。
+- **境目**: 手元の節があるときは、Asana 側の最初に必ず見出しを出す (チームが 1 つでも。見出しの文字は「Asana」、チームが 2 つ以上なら今の「★ お気に入り」・チーム名の見出しが続く)。
+- **印と色**: 手元のものには必ず `⌂` (家。今は使われていない印) を付け、新しい色 `local` (青: 明るい背景 #1565c0 / 暗い背景 #64b5f6) を添える。色だけに頼らない (設定の `accent` を青にした人や、Asana の青の色の点と紛れないため)。付ける場所: サイドバーの手元の行、手元のペインの題名 (一覧・ボード・タイムライン・カレンダー・狭い幅の 1 ペインのときも)、検索や「手元の動き」のような混ざる一覧の行頭。手元のプロジェクトの一覧の中の行には毎行は付けない (題名の「Asana には送りません」で足りる)。
+- **件数**: サイドバーの件数は右に寄せ、名前のほうを先に切る。
+- **未送信の `↑` と区別する**: `↑` は「いずれ送る」、`⌂` は「送らない」。手元のものに `↑` は付かない。上げている途中のものは、手元のプロジェクトに `⇡ 名前 → 行き先 (上げています)` と薄い字で残す (選べる。enter で上げた先の Asana のタスクへ移る。`x`・`e` などの変更は「Asana に上げている途中です」と断る)。送れたら消える。
+- **だれが変えたか**: 一覧の右に、最後に AI か CLI が変えたときだけ短く出す (`AI·2分`・`CLI·昨日`)。利用者自身 (`tui`) の変更は出さない。10 分以内の AI の変更は `local` の色。一覧の内側の幅が 40 桁未満なら列を出さず、詳細ペインに出す。
 
-### 最近の手元
+### 手元の動き
 
 ```
 ╭───────────────────────────────────────────────────────────╮
-│⌂ 最近の手元 (24 時間)                                     │
-│15:02 AI   完了  再現テストを書く            ⌂ 作業メモ    │
-│15:01 AI   追加  PR を出す                    ⌂ 作業メモ    │
-│14:58 AI   追加  #123 を直す手順              ⌂ 作業メモ    │
-│14:40 AI   削除  調査メモ (消したもの)        ⌂ 作業メモ    │
-│14:10 あなた 上げる API の移行案 → API 移行                 │
+│⌂ 手元の動き (24 時間)                                     │
+│15:02 AI claude  完了  再現テストを書く         作業メモ   │
+│15:01 AI claude  追加  PR を出す                 作業メモ   │
+│14:40 AI claude  削除  調査メモ    (enter で戻す) 作業メモ  │
+│14:10 あなた     上げる API の移行案 → API 移行             │
+│昨日 18:02 システム 戻す 見積もり (Asana が断った)          │
 ╰───────────────────────────────────────────────────────────╯
 ```
 
-- `desk_activity` を新しい順に出す。enter でそのタスクへ (消したものは開けない)。
-- エージェントが作っては消すメモも、ここで流れを追える。
+- `desk_activity` を新しい順に出す新しい種類の行。だれ (AI はクライアント名を短くして添える)・何を・どれを・どのプロジェクトか。今日でない行は日付を付ける。狭い幅ではプロジェクトの列を落とす。
+- enter: タスクの行はそのタスクへ。**削除の行は、`desk-deleted.jsonl` から戻す確認** (「「調査メモ」とサブタスク 2 件を戻しますか？」[やめる, 戻す])。戻すと元のプロジェクト (無ければ「作業メモ」) に、同じ gid で戻る。
+- この一覧では `x`・`a`・`u` などのタスクの操作は出さない (メニューにも出ない)。
+- サイドバーの `●` は「まだ見ていない AI の変更がある」の印。「手元の動き」を開くと消える。
 
 ### ヘッダーとフッター
 
-- ヘッダーの右に `⌂ AI 2分前` (最後の AI の手元の変更)。10 分以内なら `local` の色、それより前は薄い字、24 時間なければ出さない。
-- ほかのプロセス (MCP・CLI) が手元を変えたら、TUI は 2 秒ごとに `desk_meta.rev` を読んで気づき、開いている手元の一覧と「最近の手元」を読み直し、フッターに一時メッセージ「AI が手元のタスクを 3 件変えました」を出す。1 行を読むだけなので軽い。キャッシュ (Asana) の再読み込みの仕方は変えない。
+- ヘッダーの右に `⌂ AI 2分` (最後の AI の手元の変更)。10 分以内なら `local` の色、24 時間以内なら薄い字、それより前は出さない。
+- 狭い幅で削る順番: ① 手元のプロジェクトでの左の補足 (ペインの題名と重なるもの)、② `⌂ AI`、③ 未送信などの数。同期の状態 (`○ オフライン` など) は最後まで残す。絞り込みの表示 (`[未完了]` など) は今と同じく残す。
+- **ほかのプロセスの変更に気づく**: TUI は 2 秒ごとに `desk_meta.rev` を読み (1 行だけ)、変わっていたら、サイドバー (`loadScopes`)・開いている手元の一覧・「手元の動き」・詳細ペインが手元のタスクならその詳細を読み直す。前に見た `desk_activity.id` より新しく、`by` が `tui` でない行を、書いた入り口ごとに数え、フッターの一時メッセージが空のときだけ「AI が手元のタスクを 3 件変えました」と 5 秒出す。TUI 自身の変更は数えない。
 
 ### 操作とキー
 
 | 操作 | キー | 確認 |
 |---|---|---|
-| 手元のプロジェクトを作る | space `N` (今の「新しいプロジェクト」) で「Asana に作る / 手元に作る」を選ぶ。オフラインなら手元だけ | なし |
-| 手元のタスクを作る | `a` / `S` (手元のプロジェクトを開いているとき、そのまま手元に作る) | なし |
-| 手元のタスクを Asana に上げる | `u` (space メニューは `^`) | 行き先を選ぶ picker → 確認の picker |
-| Asana のタスクを手元に写す・移す | 同じ `u` / `^` | 確認の picker |
-| 手元のプロジェクトを上げる | サイドバーで `u` | チームを選ぶ → 確認 |
-| 手元のタスク・プロジェクトを消す | space `Z` (今の削除) / サイドバーで space `Z` | 確認の picker |
+| 手元のプロジェクトを作る | space `N`: 先に「手元に作る / Asana に作る」を選び、名前を入れる。オフラインや未ログインなら「Asana に作る」は出さない (表示名から「(オンライン)」を外す) | なし |
+| 手元のタスクを作る | `a` / `S` (手元のプロジェクトを開いているとき) | なし |
+| 手元のタスクを Asana に上げる | `u` (space メニューは `^`)。表示名は「Asana に上げる」 | 行き先 → 確認 |
+| Asana のタスクを手元に写す・移す | `u` / `^`。表示名は「手元に写す」 | 確認 |
+| 手元のプロジェクトを上げる | サイドバーで `u` | チーム → 確認 |
+| 手元のタスク・プロジェクトを消す | space `Z` / サイドバーで space `Z` | 確認 |
+| 消した手元を戻す | 「手元の動き」の削除の行で enter | 確認 |
 
-- `u` は今どの画面でも空いている (担当者は space `u` と `@`)。space メニューの英字は埋まっているので記号の `^` (上向き) にする。`config.toml` の `[keys]` で割り当て直せるのは今と同じ。
-- 上げる確認 (行き先を選んだ後):
+- `u` は既定のキーではどの画面でも空いている (担当者は space `u` と `@`)。space メニューの英字は埋まっているので記号の `^` にし、ヘルプには「^ (上向き)」と書く (Ctrl の表記と読み違えないため)。
+- action の id は 2 つ (`send_to_asana`・`copy_to_local`) に分け、`ready` で互いに重ならないようにする (選んでいる行が手元なら前者、Asana なら後者だけが出る)。`[keys]` で割り当て直せるのは今と同じ。設定を読むときに、ほかの操作とキーが重なっていたら注意を出す。
+- **手元では使えない操作は出さない**: 今の「見えるものは使える」の作りに合わせ、手元のタスク・プロジェクトを選んでいるときは、使えない操作を `ready` で隠す (メニュー・ヘルプ・フッター)。直接押すキー (`@`・`m` で Asana のセクションへ、など) だけは、隠れていても「手元のタスクには使えません。u で Asana に上げてから設定してください」と出す。詳細ペインは、担当・タグ・フォロワー・カスタムフィールド・添付・依存の項目を描かない。
+  - 手元のタスクで出す操作: `a`・`S`・`x`・`e`・期日 (`d`)・`m` (手元のセクション)・`c`・`C`・`p` (手元の親)・`Z`・`u`・`f`・`v`・`z`・`|` (セクションだけ)・折りたたみ・`V`・`*`・`E`・`n`・`K`/`J`・`H`。
+  - 手元のプロジェクトで出さない操作: `U`・`W`・`M`・`#`・`G`・`S` (複製)・`B`・`O`・`X` (アーカイブは手元のアーカイブとして出す)・`L`・`w`・`P`・`h`・`A`・`t`・`@`・`i`・`o`・`D`。
+- **印を付けたタスクに手元と Asana が混ざったとき**: 使えるものだけに当て、フッターの確認とあとの知らせに「手元の 2 件は飛ばしました」と出す (全部をやめない)。`x` (完了) と `Z` は両方に効く。
+- **クイック追加の書き方** (`a` の `@hanako`・`#タグ`): 手元では日付だけを読み、`@`・`#` は名前の一部として残し、フッターに「手元のタスクには担当とタグを付けられないので、名前に残しました」と出す。
+- **手元のサブタスクだけを上げる**: 親なしで行き先に上げる (`parent` を指定すればその下に)。手元の親はそのまま残る。
+
+### 確認の出し方
+
+今の picker は題名 1 行で、内側の幅で切れる。確認に `body []string` (折り返して描く説明の行) を足し、題名は短い問いだけにする。
+
+上げる (行き先を選んだ後):
 
 ```
-「#123 を直す手順」を Asana の「API 移行 / 未着手」に上げますか？
-サブタスク 3 件・コメント 2 件も上げます。上げると Asana のメンバーに見え、手元からは外れます。
+Asana に上げますか？
+  「#123 を直す手順」→ API 移行 / 未着手
+  サブタスク 3 件も上げます。コメント 2 件は手元に残ります。
+  上げると Asana のメンバーに見え、手元からは外れます。
   > やめる
     上げる
+    コメント 2 件も上げる
 ```
 
-- 写す・移すの確認:
+写す・移す:
 
 ```
-「請求書を送る」を手元の「作業メモ」に写しますか？
+手元に写しますか？
+  「請求書を送る」→ ⌂ 作業メモ
+  写らないもの: 添付 2 件・担当者・タグ・カスタムフィールド
+  移すと Asana から削除します (ほかのプロジェクト「経理」からも消えます)。
+  送る前なら ! で取り消せます。
   > やめる
     手元に写す (Asana にも残す)
-    手元に移す (Asana からは削除。送るまでは ! で取り消せます)
+    手元に移す (Asana からは削除)
 ```
 
-- 手元を消す確認: 「「作業メモ」とタスク 12 件を消しますか？ 手元だけのデータなので Asana には残っていません (消したものは backups/desk-deleted.jsonl に残します)」。既定は「やめる」。
-- 詳細ペインの先頭に `⌂ 手元だけ — Asana には送りません` と、作った人・最後に変えた人を出す。手元のタスクで、手元では使えない操作 (担当者・タグなど) を選ぶと「手元のタスクには使えません。u で Asana に上げてから設定してください」と出す。
+- 「移す」は、オンラインでそのタスクの詳細 (サブタスク・コメント・添付) を取り直してから出す。取り直せない (オフライン・未ログイン) ときは「写す」だけを出す。キャッシュにないサブタスクを Asana ごと消さないため。
+- 手元を消す: 題名「消しますか？」、説明に「「作業メモ」とタスク 12 件」「Asana には残っていません。消したものは「⌂ 手元の動き」から戻せます」。上げている途中のタスクを含むときは消せない (理由を出す)。既定は「やめる」。
 - 初期化 (I) の確認に「手元だけのタスク N 件は消えません」を足す。
+- 詳細ペインの先頭に `⌂ 手元だけ — Asana には送りません` と、作った人・最後に変えた人を出す。
 
 ## 5. データの安全性
 
@@ -279,50 +344,61 @@
 
 | 出来事 | 手元のデータ |
 |---|---|
-| 差分・全件の同期、Events、404/403、プロジェクトやワークスペースの片付け | 触らない (消す処理は手元の表を知らない) |
+| 差分・全件の同期、Events、404/403、プロジェクトやワークスペースの片付け、セクション・コメントの入れ直し | 触らない |
 | アカウントの切り替え (`ErrAccountChanged`)・ログアウト | 触らない。手元はアカウントに結び付かない |
-| 「ローカルデータを初期化」(I・`ResetUpTo`) | 触らない。`ResetUpTo` が消す表の一覧に手元の表を入れない |
-| 手元のタスク・プロジェクトの削除 | 消える。消す前に `<データ>/asagao/backups/desk-deleted.jsonl` (0600、追記) に中身を書き、書けなければ消さない |
-| 上げたあと、Asana で作れたと確かめた | 中身を消し、gid・名前・行き先だけを印として残す |
+| 「ローカルデータを初期化」(I・`ResetUpTo`) | 手元の表は消さない。上げている途中の作成が捨てられるときは、同じトランザクションで手元に戻す (下の「戻す」) |
+| 手元のタスク・プロジェクトの削除 | 消える。消す前に `<データ>/asagao/backups/desk-deleted.jsonl` (0600、追記、fsync) に中身を書き、書けなければ消さない。「手元の動き」から戻せる |
+| 上げ終えた | 説明を消し、gid・名前・行き先だけを印として残す。コメントは、それぞれが Asana に付け替わったときに消す。上げなかったコメントは残す |
 | store.db ごと消す | 消える。docs に「store.db には手元のデータもある。消す前に `asagao local export`」と書く |
 
-- 検査のテスト: 全件の同期・Events の 404・`ResetUpTo`・`ReplaceSections`・アカウントの切り替えの後に、手元の行が残ること。
-- 守りのテスト (archtest に足す): `internal/store` で `desk_` の表に DELETE・UPDATE を書くのは `desk*.go` と、付け替えの 1 か所 (`replaceLocalTaskGID`) だけ。`internal/sync` は手元の store の関数を呼ばない。
+- テスト: 全件の同期・Events の 404・`ResetUpTo`・`ReplaceSections`・アカウントの切り替え・`INSERT OR REPLACE INTO desk_projects` の後に、手元の行がすべて残ること。
+- archtest:
+  - `desk_` を含む文字列 (SQL) を書いてよいのは、`internal/store/desk*.go`・`schema.go` (移行)・付け替えと戻すときの呼び出し口だけ。`ResetUpTo` のように表の名前を組み立てる SQL も見落とさないよう、文字列の検査に加えて、動かして確かめるテスト (上) と組み合わせる。
+  - `desk_` を含む `REPLACE`・`DROP` は移行の外で禁じる。
+  - `internal/sync` は手元の store の関数を呼ばない (付け替え・戻す処理は store の中で呼ばれる)。
 
-### 上げる流れと、途中で止まったとき
+### 上げる流れ
 
-1. **積む** (1 つのトランザクション): 手元のタスクと、その下のサブタスクごとに、キャッシュに `local:` のタスクを作って `create_task` を outbox に積む (今の `CreateTaskLocal` の中身を、トランザクションを受け取る形で使う)。サブタスクの `parent` は親の `local:` の gid。完了しているものは `completed` を付けて作る。コメントは `add_comment` で積む。説明とコメントは app が Markdown から Asana の HTML に変える。手元の行には `sent_to = local:…` と `sent_at` を書く。どこかで失敗したら全部やめる (何も積まず、手元も変えない)。
-2. **送る**: オンラインなら、そのまま今の push で送る (`PushNow`)。オフラインなら次の同期で送る。
-3. **付け替え**: 作成が送れると、今の `replaceLocalTaskGID` が `local:` を本物の gid に書き換える。同じトランザクションで `desk_tasks.sent_to` も本物の gid に書き換え、そのタスクの手元の中身 (説明・コメント) を消して印だけにする。
-4. **片付け** (`SettleDeskSends`): push の後・起動のとき・手元を読むときに、`sent_to` が `local:` のままの手元のタスクを調べる。
-   - キャッシュにその `local:` のタスクがあり、outbox に作成がある → 送っている途中。何もしない。
-   - `sync_state` に本物の gid の対応がある (古い版の asagao が送った、など) → 3 と同じに付け替える。
-   - どちらも無い (作成を「!」で取り消した、Asana が断って捨てた) → 手元に戻す (`sent_to` を空に)。`desk_activity` に「上げられなかったので手元に戻しました」を書き、TUI はフッターに、MCP は `sync_status` の `local_only.returned` に出す。利用者には聞かない。
-   - サブタスクだけが戻ったときは、親がもう Asana にあるので、手元のプロジェクトの先頭に親なしで戻し、名前の後ろに「(親は Asana: <名前>)」を活動の記録に書く。
-5. **送ったか分からない作成** (5xx・接続切れ): 今の outbox の照合 (「照合は Asana を見て自動で決める」) がそのまま効く。手元は `local:` を指したまま 4 の「途中」に留まるので、照合の結果に従って 3 か 4 に進む。新しい判断は足さない。
-6. **ローカル gid と本物の gid の対応を残す期間**: 今の「送った記録は使われている間残す」に、「`desk_tasks.sent_to` がその `local:` を指している間」を足す (4 の 2 つ目の場合に使うため)。
+1. **権利を取る**: 書き込みのトランザクション (BEGIN IMMEDIATE) の中で、上げるタスクとサブタスクの `sent_to` が空であることを確かめる (条件付きの更新)。空でなければ、何も積まずに前の結果を返す (2 回目の呼び出し)。
+2. **積む** (同じトランザクション): 手元のタスクとサブタスクごとに、キャッシュに `local:` のタスクを作り `create_task` を outbox に積む (今の `CreateTaskLocal` の中身を、トランザクションを受け取る形で使う)。サブタスクの `parent` は親の `local:` の gid。完了しているものは `completed` を付けて作る。上げるコメントは `add_comment` で積み、`desk_comments.sent_to` にその `local:` のコメントの gid を書く。説明とコメントは app が Markdown から Asana の形に変える。手元の行には `sent_to = local:…` と `sent_at` を書く。`include_subtasks: false` のサブタスクは、同じトランザクションで親なしにして手元に残す。どこかで失敗したら全部やめる。
+3. **送る**: オンラインなら、そのまま今の push で送る (`PushNow`)。オフラインなら次の同期で送る。
+4. **付け替え**: タスクの作成が送れると、今の `replaceLocalTaskGID` が `local:` を本物の gid に書き換える。同じトランザクションで `desk_tasks.sent_to` も本物にし、説明を消して上げた印にする。コメントは `ReplaceLocalStory` (コメントの付け替え) と同じトランザクションで `desk_comments` の行を消す。
+5. **送ったか分からない作成** (5xx・接続切れ): 今の outbox の照合 (「照合は Asana を見て自動で決める」) がそのまま効く。手元は `sent_to` が `local:` のまま「途中」に留まり、照合の結果で 4 か「戻す」に進む。新しい判断は足さない。
+
+### 戻す (推測しない)
+
+「途中」かどうかは、outbox にその `local:` の作成があるか (`CreateQueued`) で決める。作成が outbox から消えるのは、送れたとき (4) か捨てられたときだけで、捨てる処理の中で戻す。
+
+- **捨てる処理から呼ぶ**: `DiscardOp`・`discardLocalTask`・`DiscardDeletedTask`・`ResetUpTo` が `create_task`・`add_comment` を捨てるとき、同じトランザクションで store の `deskReturn` を呼ぶ。`sent_to` がその `local:` を指す手元の行を戻す (`sent_to` を空に)。戻す前に、キャッシュの `local:` のタスクの名前・説明・完了・期日を手元に書き戻す (上げている間にキャッシュ側で変えた分を失わない)。`desk_activity` に「戻す (理由)」を書き、`rev` を増やす。
+- **Asana にあるかもしれないとき**: 捨てた作成が一度でも送られていた (`SentAt`・`Verify`・試した回数がある) なら、戻すと同時に `maybe_in_asana_since` に送った時刻を書く。次のオンラインの同期の後 (app の `PushNow` の後と TUI の同期の後) に、行き先で同じ名前・その時刻より後に作られたタスクを探す。見つかれば上げた印に付け替える (二重に作らない)。見つからなければ印を消す。確かめられない (オフライン・エラー) なら印を残して次の同期で確かめ直す。印がある間に上げようとしたら、先にこの照合をしてから上げる。
+- **Asana が確かに断ったとき**: 上げる作成が 404 以外の 4xx で断られ、一度も届いていない (作られていないのが確か) なら、push は記録を残して捨て (理由は `rejected`)、上の流れで手元に戻す。手元のタスクが「上げている途中」のまま止まらない。5xx の上限超えや照合待ちは今のまま outbox に残す。
+- **初期化の知らせ**: 初期化で捨てた「上げる作成」は、破棄の記録 (reason `reset`) に「手元に戻しました」と添え、「破棄しました」とだけは出さない。
+- **サブタスクだけが戻ったとき**: 親がもう Asana にあるので、手元のプロジェクトの先頭に親なしで戻し、活動の記録に「親は Asana: <名前>」と書く。
+- **片付けの見回り** (`SettleDeskSends`): 古い版の常駐プロセス (移行の前から動いている MCP・TUI) が作成を送った場合に備え、`sent_to` が `local:` のままで、`sync_state` に本物の対応がある行を付け替える。対応が無く outbox にも作成が無い行 (本来起きない) は、`maybe_in_asana_since` を付けて戻し、上の照合に任せる。`pruneResults` と同じく、読み取りのトランザクションで調べ、変えるものがあるときだけ書き込みのロックを取る (MCP の ReadOnly や busy とぶつからない)。呼ぶ場所: app の `PushNow` の後、wire の起動のとき、TUI の同期の後。
+- **送った記録 (`gid:` の対応) を残す期間**: 今の「送った記録は使われている間残す」の条件に「`desk_tasks.sent_to` がその `local:` を指している間」を足す (`resultTables` に `desk_tasks.sent_to` を足す)。
+- **途中の行は消させない**: `sent_to` が `local:` の行を含む手元のタスク・プロジェクトの削除は断る。
 
 ### 手元のプロジェクトを上げる流れ
 
-1. `desk_projects.sending_since` に今の時刻を書く。
-2. Asana にプロジェクトを作る (今の `CreateProject`。オンラインだけ)。5xx・接続切れのときは、今のテンプレートの照合と同じく、同じ名前で `sending_since` より後に作られたプロジェクトを探し、あれば使う。無ければ作り直さず、手元のままにして「次の同期のあとにもう一度試してください」と返す (`sending_since` は残すので、次に上げるときも先に探す)。
-3. 作れたら `desk_projects.sent_to` に gid を書き、セクションを名前で作り (オンラインの今の経路)、タスクを上の流れで 1 つずつ積む。
-4. タスクが全部 Asana に付け替わったら、手元のプロジェクトを印だけにしてサイドバーから外す。途中で手元に戻ったタスクがあれば、プロジェクトは手元に残す。
+1. **権利を取る**: 書き込みのトランザクションで、`sending_since` が空のときだけ今の時刻を書く (条件付きの更新)。空でなければ「上げている途中」を返す (同時に TUI と MCP が上げても 1 つだけ)。
+2. Asana にプロジェクトを作る (今の `CreateProject`。オンラインだけ)。5xx・接続切れのときは、同じ名前で `sending_since` より後に作られたプロジェクトを探し、あれば使う。無ければ作り直さず `send_checks` を 1 増やして手元のままにし、「次の同期のあとにもう一度試してください」と返す。
+3. 次に上げるときも先に探す。2 回探して無く、`sending_since` から 10 分以上たっていれば、作られていないとみなして `sending_since` を書き直して作る (「決めること」の 12)。
+4. 作れたら `desk_projects.sent_to` に gid を書き、セクションを名前で探して無いものだけ作り (やり直しても増えない)、タスクを上の流れで 1 つずつ上げる。進み具合 (3/12) をサイドバーと返り値に出す。
+5. タスクが全部 Asana に付け替わったら、手元のプロジェクトを上げた印にしてサイドバーから外す。手元に戻ったタスクがあれば、プロジェクトは手元に残る。
 
 ### 写す・移す
 
-- 1 つのトランザクションで、キャッシュにある Asana のタスク (説明は `html_notes` を Markdown に、サブタスク、コメント) を手元に作る。コメントは書いた人の名前と時刻を本文の先頭に入れる。
-- 移すときは、同じトランザクションで今の `DeleteTaskLocal` の経路で削除を outbox に積む。削除を「!」で取り消しても、手元の写しは残る (両方にある状態。何も失わない)。
-- 手元のデータは消さない向きなので、写し・移しで手元が壊れる経路は無い。
+- 1 つのトランザクションで、キャッシュにある Asana のタスク (説明は `html_notes` を Markdown に、サブタスク、コメント) を手元に作る。コメントは書いた人の名前と時刻を本文の先頭に入れる。写せないもの (添付・担当者・タグ・カスタムフィールド・フォロワー・依存) を返り値の `dropped` に入れる。
+- 移す (TUI と CLI だけ) は、オンラインで詳細を取り直したあと、同じトランザクションで写しを作り、今の `DeleteTaskLocal` の経路で削除を outbox に積む。取り直せないときは移さない。削除を「!」で取り消しても、手元の写しは残る (両方にある状態。何も失わない)。
 
 ### マイグレーション
 
 - 要る。`internal/store/schema.go` の `migrations` の末尾 (今は 26 個) の次、27 番に手元の 6 つの表を作る文を足す。既存の表は変えない (列も足さない)。並行するブランチとの番号の順はリーダーが決める。
-- 移行の前の版の asagao が 27 番の当たった store.db を開いても、手元の表を知らないだけで、キャッシュは今までどおり動く (手元の表を消すコードは古い版にも無い)。古い版が上げている途中の作成を送った場合は、片付け (4 の 2 つ目) が直す。
+- 古い版の asagao は、27 番の当たった store.db を `ErrNewerSchema` で開かない (`checkSchemaVersion`)。起こりうるのは、移行の前から開いていた古い版の常駐プロセスが動き続ける場合だけで、そのプロセスは手元の表を知らないまま outbox を送る。上げている途中の作成を古いプロセスが送ったときは、付け替えの連動が走らないので、片付けの見回り (`SettleDeskSends`) が `sync_state` の対応から直す。テストもこの形で書く。
 
 ### 書き出し
 
-- `asagao local export [--output <file>]`: 手元のプロジェクト・セクション・タスク・コメントを JSON で書き出す (既定は標準出力。ファイルは 0600)。
+- `asagao local export [--output <file>]`: 手元のプロジェクト・セクション・タスク・コメントを JSON で書き出す (既定は標準出力。ファイルは 0600)。上げた印だけの行は書き出さない。
 - 読み込み (`local import`) は今回は作らない。JSON の形は docs に書き、後で作れるようにする。
 
 ## 6. CLI
@@ -330,35 +406,42 @@
 | コマンド | 内容 |
 |---|---|
 | `task create <名前> --local-only [--project <手元>] [--section] [--parent desk:…] [--due] [--notes]` | 手元に作る。作り先の決め方は MCP と同じ。`.asana.json` の project は手元には使わない |
-| `task list --where local\|asana` | 手元・Asana で絞る。省くと両方。テキストでは手元の行頭に `⌂`、`--json` は `local_only` |
-| `task show`・`complete`・`reopen`・`move`・`parent`・`rm`・`comment add/edit/delete` | `desk:` の gid をそのまま受け付ける。`rm` の `--yes` も今と同じ |
-| `task send <desk:…> (--project <p> [--section <s>] \| --parent <gid> \| --my-tasks) [--no-subtasks] [--no-comments]` | 上げる。`--dry-run` で作るものを出す |
-| `task copy-local <gid> [--project <手元>] [--remove-from-asana --yes]` | 写す / 移す |
+| `task list --where local\|asana\|all` | 既定は `asana` (今と同じ)。テキストでは手元の行頭に `⌂`、`--json` は `local_only` |
+| `search --where ...` | 同じ (既定 `all`) |
+| `task show`・`complete`・`reopen`・`move`・`parent`・`rm`・`comment add/edit/delete`・`section ...` | `desk:` の gid と手元のプロジェクトをそのまま受け付ける。`rm` の `--yes` も今と同じ |
+| `task send <desk:…> (--project <p> [--section <s>] \| --parent <gid> \| --my-tasks) [--no-subtasks] [--with-comments]` | 上げる。`--dry-run` で作るものを出す |
+| `task copy-local <gid> [--project <手元>] [--remove-from-asana --yes]` | 写す / 移す (移すはオンラインで詳細を取り直せたときだけ) |
 | `project create <名前> --local-only` | 手元のプロジェクト (オフラインでも可) |
-| `project list` | 手元も出す (`⌂`、`--json` は `local_only`) |
+| `project list` | 手元も出す (`⌂`、`--json` は `local_only`)。今の並びの後ろ |
 | `project send <手元> [--team]` / `project rm <手元> --yes` | 上げる / 消す (手元だけ) |
 | `local export [--output <file>]` | 書き出し |
 
 - 書き込みの `--json` には `local_only` を足す。テキストは「(手元だけ。Asana には送りません)」を付ける。
-- `--dry-run` は今と同じく写しの上で動かし、手元の変更は `planned` に `{"kind": "desk_create_task", "local_only": true, ...}` のように出す (outbox の差では見えないため、手元の活動の差を使う)。
-- `agent-guide` と docs/agents.md に 3 章の目安と、`--local-only` の使い方を足す。
+- `--dry-run` は今と同じく写しの上で動かし、手元の変更は `planned` に `{"kind": "desk_create_task", "local_only": true, ...}` のように出す (outbox の差では見えないため、`desk_activity` の差を使う)。
+- `agent-guide` と docs/agents.md に 3 章の目安と、`--local-only` の使い方、`ASAGAO_ACTOR=agent` を足す。
 
 ## 7. 今後 (2 段目: Asana のタスクの下に手元のメモ)
 
 1 段目の形は 2 段目を邪魔しない。
 
-- `desk_tasks.parent_gid` と `desk_comments.task_gid` には外部キーを付けていないので、Asana のタスクの gid を入れられる。2 段目は「親が Asana」の手元のサブタスクと、Asana のタスクに付く手元のメモ (コメント) を、同じ表に置く。
-- 2 段目で考えること: 親の Asana のタスクが取り込みで消えたとき (手元は消さず「親が消えた」に出す)、親が `local:` から本物に付け替わったとき (`replaceLocalTaskGID` で手元の `parent_gid` も書き換える)、詳細ペインで Asana のサブタスクと手元のサブタスクを並べる見せ方。
+- `desk_tasks.parent_gid` と `desk_comments.task_gid` は `tasks` を参照しないので、Asana のタスクの gid を入れられる。2 段目は「親が Asana」の手元のサブタスクと、Asana のタスクに付く手元のメモを、同じ表に置く。1 段目で上げずに残したコメント (`kept_local`) は、上げた先の Asana のタスクに付く手元のメモとして、そのまま 2 段目で見せられる。
+- 2 段目で考えること: 親の Asana のタスクが取り込みで消えたとき (手元は消さず「親が消えた」に出す)、親が `local:` から本物に付け替わったとき (`replaceLocalTaskGID` で手元の `parent_gid` も書き換える)、詳細ペインで Asana のサブタスクと手元のサブタスクを並べる見せ方、`IsServer` でない親を持つ手元の行を sync が読まないこと。
 - 1 段目の手元のプロジェクト・印・色・MCP の `local_only` と `desk:` の gid はそのまま使える。
 
 ## 8. 決めること (推奨付き)
 
-1. **手元を別の表に置くか、キャッシュの表に印を付けて混ぜるか** — 推奨: 別の表 (1 章)。混ぜると読み取りのコードは減るが、今ある 8 つ以上の消す経路と、これから足す経路のすべてに除外を入れ続ける必要がある。
+1. **手元を別の表に置くか、キャッシュの表に印を付けて混ぜるか** — 推奨: 別の表 (1 章)。混ぜると、今ある 8 つ以上の消す経路と、これから足す経路のすべてに除外を入れ続ける必要がある。
 2. **gid の接頭辞** — 推奨: `desk:`。`local:` は「未送信」の意味で使われている。ほかの案は `mine:`・`pc:`。
 3. **手元のタスクをマイタスクに出すか** — 推奨: 1 段目では出さない (マイタスクは Asana の担当のまま)。期日のある手元のタスクを出したい声があれば、設定 `desk_in_my_tasks` で足す。
-4. **`create_task` の既定の手元のプロジェクト** — 推奨: 「作業メモ」1 つ。リポジトリごとに分ける (`.asana.json` に `local_project` を足す) のは、古い版の asagao が知らないキーでエラーにするので 1 段目ではしない。
-5. **上げた後の手元の gid での書き込み** — 推奨: エラーにして新しい gid を案内する (読み取りは案内付きで返す)。手元のメモのつもりの書き込みが Asana に出るのを防ぐ。
-6. **消した手元のデータの戻し方** — 推奨: 1 段目は `backups/desk-deleted.jsonl` に残すだけ (戻す画面は作らない)。
+4. **`create_task` の既定の手元のプロジェクト** — 推奨: 「作業メモ」1 つ (gid で覚える)。リポジトリごとに分ける (`.asana.json` に `local_project` を足す) のは、古い版の asagao が知らないキーでエラーにするので 1 段目ではしない。
+5. **上げた後の手元の gid での書き込み** — 推奨: エラーにして新しい gid を案内する (読み取りは案内付きで返す)。
+6. **消した手元のデータの戻し方** — 推奨: `backups/desk-deleted.jsonl` に残し、「手元の動き」の削除の行から戻せるようにする (エージェントが消したものを利用者が戻せるように)。
 7. **MCP の上げる操作の名前** — 推奨: `send_to_asana` (`upload_attachment` と紛れる `upload_task`、意味がぼやける `publish_task` を避ける)。
 8. **CLI のフラグの名前** — 推奨: `--local-only` (MCP の `local_only` とそろえる。Issue の案の `--local` は、`local:` の gid や「ローカルに保存」の文と紛れる)。
-9. **手元のコメントを上げるときの書き手と時刻** — 推奨: Asana では自分のコメントとして今の時刻で作る (API で書き手や時刻は変えられない)。本文はそのまま (前置きを付けない)。
+9. **手元のコメントを上げるときの書き手と時刻** — 推奨: Asana では自分のコメントとして今の時刻で作る (API で変えられない)。本文はそのまま。
+10. **上げるときにコメントも上げる既定** — 推奨: MCP と CLI は上げない (`include_comments`・`--with-comments` で上げる)。TUI は確認で「上げる / コメントも上げる」を選ばせる。
+11. **Asana が確かに断った上げる作成を、自動で手元に戻すか** — 推奨: 戻す (5 章)。outbox に失敗として残すと、手元のタスクが「上げている途中」で止まり続ける。
+12. **手元のプロジェクトを上げ直すまでの待ち** — 推奨: 2 回探して無く、最初の試みから 10 分以上たったら作り直す。
+13. **手元だけを書ける MCP の起動 (`asagao mcp --desk-only`)** — 推奨: 1 段目は docs のフックの例だけにし、要望があれば足す。フックで足りるうえ、起動の選択肢を増やすとツールの一覧が起動ごとに変わって説明が難しくなる。
+14. **MCP に「移す」(Asana から消す) を置くか** — 推奨: 置かない (`copy_to_local` の後に `delete_task`)。
+15. **`list_tasks` の `where` の既定** — 推奨: `asana` (今の出力を変えない)。`search_tasks` は `all`。

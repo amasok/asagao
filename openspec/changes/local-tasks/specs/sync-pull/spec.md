@@ -11,3 +11,11 @@
 #### Scenario: 別のアカウントでログインし直した
 - **WHEN** 同期が `ErrAccountChanged` で止まる
 - **THEN** 手元のタスクは一覧に出て、作る・変えることができる
+
+### Requirement: 手元の gid で Asana に問い合わせない
+sync の入口 (`FetchDetails`・`OpenProject`・`WantProject` など) は、`gid.IsServer` でない gid (`local:`・`desk:`) を問い合わせずに飛ばし、キャッシュの状態も書かない (MUST)。Asana のクライアントは、パスに `desk:` を含むリクエストを送らずにエラーにする。
+根拠: 実装で書く
+
+#### Scenario: TUI で手元のプロジェクトを開く
+- **WHEN** オンラインの TUI で手元のプロジェクトとタスクを開く
+- **THEN** 偽の Asana サーバーへのリクエストのどの URL にも `desk:` が出ず、`sync_state` に `desk:` のキーが増えない
