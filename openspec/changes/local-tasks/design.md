@@ -22,7 +22,7 @@
 |---|---|
 | `desk_projects` | gid (PK), name, notes_md, color, archived, position, created_at, created_by, changed_at, changed_by, sent_to, sending_since, send_checks |
 | `desk_sections` | gid (PK), project_gid, name, position |
-| `desk_tasks` | gid (PK), project_gid, section_gid, parent_gid, name, notes_md, completed, completed_at, due_on, start_on, position, created_at, created_by, changed_at, changed_by, sent_to, sent_at, maybe_in_asana_since |
+| `desk_tasks` | gid (PK), project_gid, section_gid, parent_gid, name, notes_md, completed, completed_at, due_on, start_on, position, created_at, created_by, changed_at, changed_by, sent_to, sent_at, send_target (行き先の JSON), sent_values (送った名前・html_notes・完了・期日の JSON), maybe_in_asana_since, returned_at, memo_for |
 | `desk_comments` | gid (PK), task_gid, text_md, created_at, created_by, changed_at, sent_to |
 | `desk_activity` | id (INTEGER PK), at, by, action, target_gid, project_gid, name (新しい 500 件だけ残す) |
 | `desk_meta` | key (PK), value (`rev`: 手元を変えるたびに 1 増やす。`default_project`: 「作業メモ」の gid) |
@@ -61,6 +61,7 @@
 - store の手元の書き込みは、名前を `*Local` で終えない (`DeskCreateTask` のように前に付ける)。入り口から store を直接呼べないのは今と同じ。
 - 書くたびに、同じトランザクションで `changed_at`・`changed_by`・`desk_activity`・`desk_meta.rev` を更新する。上げた後の付け替えと手元に戻す処理でも同じ。
 - **同時の編集**: `Desk.UpdateTask` は、任意で「読んだときの `changed_at`」を受け取る。TUI のエディタ (`e`) はこれを渡す。保存のときに違っていたら (ほかのプロセスが先に変えていたら)、利用者の内容で保存したうえで、上書きされた側の内容を `backups/desk-overwritten.jsonl` に書き、フッターで「AI の変更を上書きしました (backups に残しました)」と知らせる。利用者に選ばせない。
+- **保存できないとき**: エディタ (`e`・`C`) で書いている間に、そのタスクが消された・上げ始められた (書き込みが断られる) ときは、書いた本文を `backups/desk-overwritten.jsonl` に書き、一時ファイルも消さずに残して、フッターに「保存できませんでした (理由)。内容は <path> に残しました」と出す。消されていたなら「手元の動き」から戻して貼り直せる。
 - オフラインでも、ログインしていなくても、手元は読み書きできる。
 
 ### outbox と Asana に出さない保証 (三重)
@@ -139,7 +140,7 @@
 
 - タスクを上げるときは `project`・`parent`・`my_tasks` のどれか 1 つを必ず指定する。`.asana.json` などから推測しない。
 - ツールの説明に「利用者に頼まれたときだけ使う。先に `dry_run` で、上げるものを利用者に見せる」と書く。
-- 返り値: `{"task_gid": "<上げた先の gid>", "sent": true, "note": "...", "moved": [{"from": "desk:…", "to": "123…"}], "kept_local": [...]}`。オフラインのときは `task_gid` が `local:…`・`sent: false` で、次の同期で送る。`moved` は手元の gid ごとの行き先 (サブタスクも)。`kept_local` は上げずに手元に残したもの (`include_subtasks: false` のサブタスク、`include_comments: false` のコメント)。
+- 返り値: `{"task_gid": "<上げた先の gid>", "sent": true, "note": "...", "moved": [{"from": "desk:…", "to": "123…"}], "kept_local": [...]}`。オフラインのときは `task_gid` が `local:…`・`sent: false` で、次の同期で送る。`moved` は手元の gid ごとの行き先 (サブタスクも)。`kept_local` は上げずに手元に残したもの (`include_subtasks: false` のサブタスク、`include_comments: false` のコメント)。残したコメントは、上げ終えたときにメモのタスク (5 章「上げなかったコメント」) に移る。
 - **2 回呼んでも 1 回だけ上げる**: 上げる権利は、書き込みのトランザクションの中の条件付き更新 (`sent_to` が空の行だけ) で取る。取れなかった (もう上げている・上げた) ときは、エラーにせず 1 回目と同じ `task_gid`・`moved` を `note: "already sent"` 付きで返す。
 - 手元のプロジェクトを上げるのはオンラインのときだけ (Asana のプロジェクトの作成がオンラインだけのため)。返り値は `{"project_gid": "...", "moved": [...], "progress": "12/12"}`。
 
@@ -162,7 +163,7 @@
 
 ### 上げた後の古い gid
 
-- **読み取り** (`get_task`): 上げた先を返し、`note` に「desk:… was sent to Asana as 1209…」。上げた先がキャッシュに無い (マイタスクの片付けなどで外れた) ときは、オンラインなら Asana から取り、オフラインなら `{"moved_to": "1209…", "note": ...}` だけを返す。上げずに残したコメント (`kept_local`) は `local_comments` として一緒に返す。
+- **読み取り** (`get_task`): 上げた先を返し、`note` に「desk:… was sent to Asana as 1209…」。上げた先がキャッシュに無い (マイタスクの片付けなどで外れた) ときは、オンラインなら Asana から取り、オフラインなら `{"moved_to": "1209…", "note": ...}` だけを返す。上げずに残したコメントがあれば、それを移したメモのタスクの gid を `memo_task` で返す。
 - **書き込み**: 行わず、上げた先の gid を挙げたエラーにする。手元のメモのつもりの書き込みが Asana に出るのを防ぐ。上げている途中 (`sent_to` が `local:`) も同じ。
 
 ### エラー文 (案)
@@ -348,7 +349,7 @@ Asana に上げますか？
 | アカウントの切り替え (`ErrAccountChanged`)・ログアウト | 触らない。手元はアカウントに結び付かない |
 | 「ローカルデータを初期化」(I・`ResetUpTo`) | 手元の表は消さない。上げている途中の作成が捨てられるときは、同じトランザクションで手元に戻す (下の「戻す」) |
 | 手元のタスク・プロジェクトの削除 | 消える。消す前に `<データ>/asagao/backups/desk-deleted.jsonl` (0600、追記、fsync) に中身を書き、書けなければ消さない。「手元の動き」から戻せる |
-| 上げ終えた | 説明を消し、gid・名前・行き先だけを印として残す。コメントは、それぞれが Asana に付け替わったときに消す。上げなかったコメントは残す |
+| 上げ終えた | 説明を消し、gid・名前・行き先だけを印として残す。コメントは、それぞれが Asana に付け替わったときに消す。上げなかったコメントはメモのタスクに移す (消さない) |
 | store.db ごと消す | 消える。docs に「store.db には手元のデータもある。消す前に `asagao local export`」と書く |
 
 - テスト: 全件の同期・Events の 404・`ResetUpTo`・`ReplaceSections`・アカウントの切り替え・`INSERT OR REPLACE INTO desk_projects` の後に、手元の行がすべて残ること。
@@ -363,14 +364,18 @@ Asana に上げますか？
 2. **積む** (同じトランザクション): 手元のタスクとサブタスクごとに、キャッシュに `local:` のタスクを作り `create_task` を outbox に積む (今の `CreateTaskLocal` の中身を、トランザクションを受け取る形で使う)。サブタスクの `parent` は親の `local:` の gid。完了しているものは `completed` を付けて作る。上げるコメントは `add_comment` で積み、`desk_comments.sent_to` にその `local:` のコメントの gid を書く。説明とコメントは app が Markdown から Asana の形に変える。手元の行には `sent_to = local:…` と `sent_at` を書く。`include_subtasks: false` のサブタスクは、同じトランザクションで親なしにして手元に残す。どこかで失敗したら全部やめる。
 3. **送る**: オンラインなら、そのまま今の push で送る (`PushNow`)。オフラインなら次の同期で送る。
 4. **付け替え**: タスクの作成が送れると、今の `replaceLocalTaskGID` が `local:` を本物の gid に書き換える。同じトランザクションで `desk_tasks.sent_to` も本物にし、説明を消して上げた印にする。コメントは `ReplaceLocalStory` (コメントの付け替え) と同じトランザクションで `desk_comments` の行を消す。
-5. **送ったか分からない作成** (5xx・接続切れ): 今の outbox の照合 (「照合は Asana を見て自動で決める」) がそのまま効く。手元は `sent_to` が `local:` のまま「途中」に留まり、照合の結果で 4 か「戻す」に進む。新しい判断は足さない。
+5. **上げなかったコメント**: 4 の付け替えのとき、上げなかったコメントがあれば、同じトランザクションで手元にメモのタスク「「<名前>」のメモ」を作り (元のタスクと同じ手元のプロジェクト。プロジェクトごと上げたときは「作業メモ」)、説明に「Asana に上げたタスク: <本物の gid>」と書き、`memo_for` に元の gid を入れて、コメントをそこへ付け替える。ふつうの手元のタスクなので、一覧・書き出し・編集・消すが今の経路のまま使える。古い gid の `get_task` はこのメモのタスクを案内する。
+6. **送ったか分からない作成** (5xx・接続切れ): 今の outbox の照合 (「照合は Asana を見て自動で決める」) がそのまま効く。手元は `sent_to` が `local:` のまま「途中」に留まり、照合の結果で 4 か「戻す」に進む。新しい判断は足さない。
 
 ### 戻す (推測しない)
 
 「途中」かどうかは、outbox にその `local:` の作成があるか (`CreateQueued`) で決める。作成が outbox から消えるのは、送れたとき (4) か捨てられたときだけで、捨てる処理の中で戻す。
 
-- **捨てる処理から呼ぶ**: `DiscardOp`・`discardLocalTask`・`DiscardDeletedTask`・`ResetUpTo` が `create_task`・`add_comment` を捨てるとき、同じトランザクションで store の `deskReturn` を呼ぶ。`sent_to` がその `local:` を指す手元の行を戻す (`sent_to` を空に)。戻す前に、キャッシュの `local:` のタスクの名前・説明・完了・期日を手元に書き戻す (上げている間にキャッシュ側で変えた分を失わない)。`desk_activity` に「戻す (理由)」を書き、`rev` を増やす。
-- **Asana にあるかもしれないとき**: 捨てた作成が一度でも送られていた (`SentAt`・`Verify`・試した回数がある) なら、戻すと同時に `maybe_in_asana_since` に送った時刻を書く。次のオンラインの同期の後 (app の `PushNow` の後と TUI の同期の後) に、行き先で同じ名前・その時刻より後に作られたタスクを探す。見つかれば上げた印に付け替える (二重に作らない)。見つからなければ印を消す。確かめられない (オフライン・エラー) なら印を残して次の同期で確かめ直す。印がある間に上げようとしたら、先にこの照合をしてから上げる。
+- **捨てる処理から呼ぶ**: `DiscardOp`・`discardLocalTask`・`DiscardDeletedTask`・`ResetUpTo` が `create_task`・`add_comment` を捨てるとき、同じトランザクションで store の `deskReturn` を呼ぶ。`sent_to` がその `local:` を指す手元の行を戻す (`sent_to` を空にし、`returned_at` を書く。`send_target` は残す)。上げている間にキャッシュ側で変えた分を失わないよう、キャッシュの `local:` のタスクの値を、上げるときに持っておいた `sent_values` と比べ、**違う項目だけ**を手元に書き戻す (説明が変わっていたら store の中で `richtext` を使って Markdown に戻す)。何も変えずに取り消しただけなら、手元の `notes_md` (見出し・リンク・リスト) はそのまま残る。`desk_activity` に「戻す (理由)」を書き、`rev` を増やす。
+- **Asana にあるかもしれないとき**: 捨てた作成が一度でも送られていた (`SentAt`・`Verify`・試した回数がある) なら、戻すと同時に `maybe_in_asana_since` に送った時刻を書く。次のオンラインの同期の後 (app の `PushNow` の後と TUI の同期の後) に、`send_target` の行き先 (プロジェクト・親・マイタスク) で、同じ名前のタスクを探す。探す条件は今の作成の照合の部品をそのまま使う (Asana の時計とのずれ `ClockOffset`・`clockSkew`、自分が作ったものだけを見る `byMe`)。
+  - 見つかった: 上げた印に付け替える (二重に作らない)。戻した後に変えた行 (`changed_at` が `returned_at` より後) は、説明とコメントを消さずに、上の「上げなかったコメント」と同じメモのタスクに移してから印にする。
+  - 見つからなかった: 印を消す。
+  - 確かめられない (オフライン・エラー): 印を残して次の同期で確かめ直す。印がある間は上げるのを断り、「Asana にできているかを確かめてから上げます。次の同期のあとにもう一度試してください」と返す (二重に作らない)。
 - **Asana が確かに断ったとき**: 上げる作成が 404 以外の 4xx で断られ、一度も届いていない (作られていないのが確か) なら、push は記録を残して捨て (理由は `rejected`)、上の流れで手元に戻す。手元のタスクが「上げている途中」のまま止まらない。5xx の上限超えや照合待ちは今のまま outbox に残す。
 - **初期化の知らせ**: 初期化で捨てた「上げる作成」は、破棄の記録 (reason `reset`) に「手元に戻しました」と添え、「破棄しました」とだけは出さない。
 - **サブタスクだけが戻ったとき**: 親がもう Asana にあるので、手元のプロジェクトの先頭に親なしで戻し、活動の記録に「親は Asana: <名前>」と書く。
