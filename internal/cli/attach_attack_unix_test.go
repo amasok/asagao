@@ -15,6 +15,7 @@ import (
 // what is queued is the file's content.
 func TestTaskAttachAttackPathKinds(t *testing.T) {
 	path := relationsCLIEnv(t)
+	t.Setenv("XDG_CACHE_HOME", t.TempDir()) // the attachment copies must not land in the cache the dry-run tests check
 	dir := t.TempDir()
 	real := filepath.Join(dir, "real.txt")
 	must(t, os.WriteFile(real, []byte("content"), 0o600))
