@@ -807,3 +807,26 @@ func TestDeskCreateInDeskSection(t *testing.T) {
 	}
 	fake.noDesk(t)
 }
+
+// local export --output does not follow a symbolic link that is there: the file it
+// points at is left as it was.
+func TestDeskLocalExportRefusesSymlink(t *testing.T) {
+	deskCLIEnv(t)
+	mustRun(t, "task", "create", "メモ", "--local-only")
+	dir := t.TempDir()
+	target := filepath.Join(dir, "important.txt")
+	if err := os.WriteFile(target, []byte("大事な中身"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "desk.json")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := runCLISplit(t, "local", "export", "--output", link)
+	if err == nil || !strings.Contains(err.Error(), "シンボリックリンク") {
+		t.Errorf("export to a symlink: %v", err)
+	}
+	if b, _ := os.ReadFile(target); string(b) != "大事な中身" {
+		t.Errorf("the link's target became %q", b)
+	}
+}

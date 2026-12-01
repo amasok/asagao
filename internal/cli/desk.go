@@ -554,13 +554,28 @@ func (a *app) localCmd() *cobra.Command {
 }
 
 // writePrivateFile writes b to path, readable by the user only (0600, also when it was
-// there before with other permissions), synced.
+// there before with other permissions), synced. A symbolic link at path is refused, not
+// followed: the file it points at is not cut short. The file is opened without truncating
+// it, and cut only once it is checked to be the one at path.
 func writePrivateFile(path string, b []byte) (err error) {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if fi, err := os.Lstat(path); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("%s はシンボリックリンクです。リンク先を書き換えないよう、書き出しません（別のファイル名を指定してください）", path)
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE, 0o600)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, f.Close()) }()
+	opened, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if now, err := os.Lstat(path); err != nil || now.Mode()&os.ModeSymlink != 0 || !os.SameFile(opened, now) {
+		return fmt.Errorf("%s が書き出しの途中で別のもの（シンボリックリンクなど）に変わったため、書き出しません", path)
+	}
+	if err := f.Truncate(0); err != nil {
+		return err
+	}
 	if err := f.Chmod(0o600); err != nil {
 		return err
 	}
