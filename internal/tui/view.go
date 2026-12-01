@@ -378,7 +378,7 @@ func (m *Model) renderHelp(w, h int) string {
 		{"esc / q", "戻る / 終了"}, {"?", "このヘルプ"}})...)
 	groups := map[string][][2]string{}
 	for _, a := range m.available() {
-		keys := "space " + a.key
+		keys := "space " + helpMenuKey(a.key)
 		switch {
 		case a.key == "":
 			keys = strings.Join(a.shortcut, " / ")
@@ -396,6 +396,15 @@ func (m *Model) renderHelp(w, h int) string {
 	lines := append([]string{m.st.dim.Render("「x / space x」は x を直接押しても、space のあと x を押しても同じです。何かキーを押すと閉じます。"), ""},
 		layoutColumns(cols, w-4)...)
 	return m.pane("ヘルプ", lines, w, h, true)
+}
+
+// helpMenuKey is a menu key as the help writes it: "^ (上向き)" for ^, which reads as Ctrl
+// otherwise.
+func helpMenuKey(k string) string {
+	if k == "^" {
+		return "^ (上向き)"
+	}
+	return k
 }
 
 // --- pane contents ---

@@ -117,6 +117,11 @@ func (a *app) keysCmd() *cobra.Command {
 			for _, id := range tui.ActionIDs() {
 				fmt.Fprintln(cmd.OutOrStdout(), "  "+id)
 			}
+			if keys, err := a.cfg.KeyBindings(); err == nil {
+				for _, c := range tui.KeyConflicts(keys) {
+					fmt.Fprintln(cmd.ErrOrStderr(), "注意: "+c)
+				}
+			}
 			return nil
 		},
 	}

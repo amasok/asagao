@@ -210,6 +210,11 @@ func TestNewProjectAsksForTheTeam(t *testing.T) {
 	h.run(m.Init())
 	m.syncer = &sync.Syncer{API: api, Store: st}
 	h.key(" ", "N")
+	// with the desk, where it goes is asked first: Asana (online)
+	if m.picker == nil || len(m.picker.items) != 2 || m.picker.items[1].value != deskNewAsana {
+		t.Fatalf("where picker = %+v", m.picker)
+	}
+	h.key("j", "enter")
 	h.typeText("新規")
 	h.key("enter")
 	if m.picker == nil || m.picker.kind != pickTeam || len(m.picker.items) != 2 {

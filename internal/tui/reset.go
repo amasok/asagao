@@ -18,6 +18,7 @@ type (
 	resetAskMsg struct {
 		unsent int
 		newest int64 // the newest unsent change: the reset deletes none queued after it
+		desk   int   // the local-only tasks, which the reset keeps
 		err    error
 	}
 	resetDoneMsg struct {
@@ -30,11 +31,11 @@ func (m *Model) startReset() tea.Cmd {
 	st := m.deps.App
 	return func() tea.Msg {
 		n, newest, err := st.Query().UnsentState(m.ctx)
-		return resetAskMsg{unsent: n, newest: newest, err: err}
+		return resetAskMsg{unsent: n, newest: newest, desk: deskCountLocal(m.ctx, st), err: err}
 	}
 }
 
-func (m *Model) showResetConfirm(unsent int, newest int64) {
+func (m *Model) showResetConfirm(unsent int, newest int64, deskTasks int) {
 	title := "ローカルのデータを初期化しますか？（ログイン情報は残り、次の同期でログイン中のアカウントのデータを取り込みます）"
 	confirm := "初期化する"
 	if unsent > 0 {
@@ -42,7 +43,11 @@ func (m *Model) showResetConfirm(unsent int, newest int64) {
 			"消した変更の内容は、破棄した変更の一覧（%s）から確認できます（JSON ファイルにも自動でバックアップします）", unsent, m.actionKey("outbox"))
 		confirm = fmt.Sprintf("未送信の %d 件ごと初期化する", unsent)
 	}
-	m.picker = &picker{kind: pickReset, title: title,
+	var body []string
+	if deskTasks > 0 { // the desk is not part of the cache (design.md 5 章)
+		body = []string{fmt.Sprintf("手元だけのタスク %d 件は消えません。", deskTasks)}
+	}
+	m.picker = &picker{kind: pickReset, title: title, body: body,
 		items: []pickerItem{{label: "やめる"}, {label: confirm, value: strconv.FormatInt(newest, 10)}}}
 }
 
@@ -70,7 +75,7 @@ func (m *Model) updateReset(msg tea.Msg) (tea.Cmd, bool) {
 		if msg.err != nil {
 			m.status = "エラー: " + msg.err.Error()
 		} else {
-			m.showResetConfirm(msg.unsent, msg.newest)
+			m.showResetConfirm(msg.unsent, msg.newest, msg.desk)
 		}
 		return nil, true
 	case resetDoneMsg:

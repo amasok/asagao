@@ -200,7 +200,10 @@ type Model struct {
 	prompt   promptState  // write.go
 	search   searchState
 	bulkAsk  *bulkPlan // a change to the marked tasks waiting for y/n (bulk.go)
-	status   string    // transient message for the footer
+	// bulkDeskSkipped: the local-only tasks an Asana-only bulk change left out, until its
+	// confirmation takes it (desksend.go)
+	bulkDeskSkipped int
+	status          string // transient message for the footer
 
 	// sync and writes
 	syncer             *sync.Syncer
@@ -254,6 +257,9 @@ func New(ctx context.Context, deps Deps) *Model {
 		m.dark = false
 	}
 	m.st = newStyles(m.dark, deps.Accent)
+	if c := KeyConflicts(deps.KeyBindings); len(c) > 0 { // told once the screen is up
+		m.status = "注意: " + strings.Join(c, "。")
+	}
 	return m
 }
 

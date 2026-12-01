@@ -34,6 +34,7 @@ type promptState struct {
 	subtaskParent   string                    // promptSubtask: the parent
 	dueTask         readmodel.TaskSummary     // promptDue and promptStart: the task
 	bulkDue         []readmodel.TaskSummary   // promptDue for the marked tasks (bulk.go)
+	newProjectLocal bool                      // promptNewProject: on the desk, not in Asana (desksend.go)
 	bulkField       []readmodel.TaskSummary   // promptBulkField: the marked tasks (bulkedit.go)
 	bulkStart       []readmodel.TaskSummary   // promptBulkStart: the marked tasks (bulkedit.go)
 	tagTask         readmodel.TaskSummary     // promptNewTag: the task to tag
@@ -208,6 +209,9 @@ func (m *Model) updateWrite(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 		return m, cmd, true
 	}
 	if cmd, ok := m.updateTimeTracking(msg); ok {
+		return m, cmd, true
+	}
+	if cmd, ok := m.updateDeskSend(msg); ok {
 		return m, cmd, true
 	}
 	switch msg := msg.(type) {
@@ -435,6 +439,9 @@ func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case promptAttach:
 			return m, m.attach(value)
 		case promptNewProject:
+			if m.prompt.newProjectLocal {
+				return m, m.createLocalProject(value)
+			}
 			return m, m.createProject(value)
 		case promptTemplateProject:
 			return m, m.makeProjectFromTemplate(value)

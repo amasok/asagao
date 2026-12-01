@@ -260,7 +260,18 @@ type projectDoneMsg struct {
 	err           error
 }
 
+// newProjectLabel is space N's label: with the desk, a new project may go there too.
+func (m *Model) newProjectLabel() string {
+	if m.desk.on {
+		return "新しいプロジェクト"
+	}
+	return "新しいプロジェクト（オンライン）"
+}
+
 func (m *Model) startNewProject() tea.Cmd {
+	if m.desk.on { // on the desk, or in Asana (online only)
+		return m.chooseNewProjectPlace()
+	}
 	if _, ok := m.online(); !ok {
 		return nil
 	}

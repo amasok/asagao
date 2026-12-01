@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -81,11 +82,11 @@ func (m *Model) actions() []action {
 		{id: "complete", key: "x", shortcut: []string{"x"}, group: groupTask, label: "完了 / 未完了", ctx: ctxTask, needTask: true, bulk: true, run: orMarked((*Model).bulkComplete, func(m *Model) tea.Cmd { return m.writeKey("x") })},
 		{id: "edit", key: "e", shortcut: []string{"e"}, group: groupTask, label: "名前・説明をエディタで編集", ctx: ctxTask, needTask: true, run: func(m *Model) tea.Cmd { return m.writeKey("e") }},
 		{id: "due", key: "d", group: groupTask, label: "期日を変更", ctx: ctxTask, needTask: true, bulk: true, run: orMarked((*Model).bulkDue, (*Model).openDuePicker)},
-		{id: "assignee", key: "u", shortcut: []string{"@"}, group: groupTask, label: "担当者を変更", ctx: ctxTask, needTask: true, bulk: true, run: orMarked((*Model).bulkAssignee, (*Model).openAssigneePicker)},
+		{id: "assignee", key: "u", shortcut: []string{"@"}, group: groupTask, label: "担当者を変更", ctx: ctxTask, needTask: true, bulk: true, run: orMarked(asanaOnly((*Model).bulkAssignee), (*Model).openAssigneePicker)},
 		{id: "tags", key: "t", group: groupTask, label: "タグを付ける / 外す", ctx: ctxTask, needTask: true, run: (*Model).openTagEditor},
 		{id: "manage_tags", key: "y", group: groupTask, label: "タグの名前・色を変える / 削除", ctx: ctxAll, plan: plan.Tags, run: (*Model).openTagManager},
 		{id: "move", key: "m", shortcut: []string{"m"}, group: groupTask, label: m.moveLabel(), ctx: ctxTask, needTask: true, bulk: true, run: (*Model).moveOrRegroup},
-		{id: "edit_fields", key: "$", group: groupTask, label: "フィールドを編集", ctx: ctxTask, needTask: true, bulk: true, run: (*Model).editFields},
+		{id: "edit_fields", key: "$", group: groupTask, label: "フィールドを編集", ctx: ctxTask, needTask: true, bulk: true, run: orMarked(asanaOnly((*Model).bulkEditFields), (*Model).editFields)},
 		{id: "comment", key: "c", shortcut: []string{"c"}, group: groupTask, label: "コメント（1 行）", ctx: ctxTask, needTask: true, run: func(m *Model) tea.Cmd { return m.writeKey("c") }},
 		{id: "comment_editor", key: "C", shortcut: []string{"C"}, group: groupTask, label: "コメントをエディタで書く", ctx: ctxTask, needTask: true, run: func(m *Model) tea.Cmd { return m.writeKey("C") }},
 		{id: "like", key: "L", group: groupTask, label: "いいね / 取り消し", ctx: ctxTask, needTask: true, run: (*Model).toggleLike},
@@ -94,6 +95,10 @@ func (m *Model) actions() []action {
 		{id: "duplicate", key: "D", group: groupTask, label: "複製", ctx: ctxTask, needTask: true, run: (*Model).startDuplicate},
 		{id: "set_parent", key: "p", group: groupTask, label: "親タスクを付け替える", ctx: ctxTask, needTask: true, run: (*Model).openParentPicker},
 		{id: "delete_task", key: "Z", group: groupTask, label: "タスクを削除（確認あり）", ctx: ctxTask, needTask: true, run: (*Model).confirmDeleteTask},
+		// u (space ^): a local task (or, in the sidebar, project) goes to Asana; an Asana
+		// task comes to the desk. ready keeps the two apart (desksend.go).
+		{id: "send_to_asana", key: "^", shortcut: []string{"u"}, group: groupTask, label: "Asana に上げる", ctx: ctxTask | ctxSidebar, ready: (*Model).deskReadyToSend, run: (*Model).startDeskSend},
+		{id: "copy_to_local", key: "^", shortcut: []string{"u"}, group: groupTask, label: "手元に写す", ctx: ctxTask, needTask: true, ready: (*Model).deskReadyToCopy, run: (*Model).startDeskCopy},
 		{id: "time", key: "h", group: groupTask, label: "作業時間を見る / 記録する", ctx: ctxTask, needTask: true, plan: plan.TimeTracking, run: (*Model).openTimeEntries},
 		{id: "attach", key: "A", group: groupTask, label: "ファイルを添付", ctx: ctxTask, needTask: true, run: (*Model).startAttach},
 		{id: "images", key: "i", shortcut: []string{"i"}, group: groupTask, label: "画像を全画面で見る", ctx: ctxTask, needTask: true, run: (*Model).viewImages},
@@ -126,7 +131,8 @@ func (m *Model) actions() []action {
 		{id: "section_up", key: "K", group: groupProject, label: "セクションを上（左）へ", ctx: ctxList | ctxBoard, needProject: true, plan: plan.Sections, run: func(m *Model) tea.Cmd { return m.moveSection(-1) }},
 		{id: "section_down", key: "J", group: groupProject, label: "セクションを下（右）へ", ctx: ctxList | ctxBoard, needProject: true, plan: plan.Sections, run: func(m *Model) tea.Cmd { return m.moveSection(+1) }},
 		{id: "delete_section", key: "H", group: groupProject, label: "空のセクションを削除", ctx: ctxList | ctxBoard, needProject: true, plan: plan.Sections, run: (*Model).confirmDeleteSection},
-		{id: "new_project", key: "N", group: groupProject, label: "新しいプロジェクト（オンライン）", ctx: ctxAll, run: (*Model).startNewProject},
+		{id: "new_project", key: "N", group: groupProject, label: m.newProjectLabel(), ctx: ctxAll, run: (*Model).startNewProject},
+		{id: "delete_local_project", key: "Z", group: groupProject, label: "手元のプロジェクトを削除（確認あり）", ctx: ctxSidebar, ready: func(m *Model) bool { return m.currentScope().local }, run: (*Model).deleteLocalProject},
 		{id: "task_from_template", key: "G", group: groupProject, label: "テンプレートからタスクを作る（オンライン）", ctx: ctxList | ctxBoard, needProject: true, ready: (*Model).hasTaskTemplates, run: (*Model).startTaskFromTemplate},
 		{id: "project_from_template", key: "B", group: groupProject, label: "テンプレートからプロジェクトを作る（オンライン）", ctx: ctxAll, plan: plan.ProjectTemplates, ready: (*Model).hasProjectTemplates, run: (*Model).startProjectFromTemplate},
 		{id: "duplicate_project", key: "S", group: groupProject, label: "このプロジェクトを複製（オンライン）", ctx: ctxAll, needProject: true, run: (*Model).startDuplicateProject},
@@ -166,6 +172,36 @@ func ActionIDs() []string {
 	return ids
 }
 
+// keysShared are the actions that share their keys on purpose: ready offers one of them
+// at a time (send_to_asana for a local task, copy_to_local for an Asana one).
+var keysShared = [][2]string{{"send_to_asana", "copy_to_local"}}
+
+// KeyConflicts says which of the user's [keys] (bindings) make an action answer the same
+// key as another that may be offered at the same place: "complete と due が同じキー「d」
+// です". The default keys have none; only the pairs with an action bindings rebinds are
+// told.
+func KeyConflicts(bindings map[string][]string) []string {
+	m := &Model{deps: Deps{KeyBindings: bindings}}
+	acts := m.withBindings(m.actions())
+	var out []string
+	for i, a := range acts {
+		for _, b := range acts[i+1:] {
+			_, ra := bindings[a.id]
+			_, rb := bindings[b.id]
+			if (!ra && !rb) || a.ctx&b.ctx == 0 || a.needInbox != b.needInbox ||
+				slices.Contains(keysShared, [2]string{a.id, b.id}) || slices.Contains(keysShared, [2]string{b.id, a.id}) {
+				continue
+			}
+			for _, k := range a.shortcut {
+				if slices.Contains(b.shortcut, k) {
+					out = append(out, fmt.Sprintf("[keys] %s と %s が同じキー「%s」です（先に並ぶ %s だけが動きます）", a.id, b.id, k, a.id))
+				}
+			}
+		}
+	}
+	return out
+}
+
 // available returns the actions usable right now, in menu order.
 func (m *Model) available() []action {
 	ctx := m.keyContext()
@@ -179,7 +215,7 @@ func (m *Model) available() []action {
 		}
 		if a.ctx&ctx == 0 || (a.needTask && !hasTask && !(a.bulk && hasMarked)) || (a.needProject && m.currentProject() == "") ||
 			(a.needInbox && m.currentScope().kind != scopeInbox) || (a.plan != "" && !m.planOK(a.plan)) ||
-			(a.ready != nil && !a.ready(m)) {
+			(a.ready != nil && !a.ready(m)) || m.deskHides(a, hasMarked) {
 			continue
 		}
 		out = append(out, a)
@@ -209,9 +245,17 @@ func (m *Model) runShortcut(key string) (tea.Cmd, bool) {
 	for _, a := range m.available() {
 		for _, s := range a.shortcut {
 			if s == key {
+				if m.deskSendingRefuses(a) {
+					return nil, true
+				}
+				m.bulkDeskSkipped = 0
 				return a.run(m), true
 			}
 		}
+	}
+	if msg := m.deskHiddenKey(key); msg != "" { // not for a local task: say why, change nothing
+		m.status = msg
+		return nil, true
 	}
 	return nil, false
 }
@@ -223,6 +267,10 @@ func (m *Model) runMenuKey(key string) tea.Cmd {
 	}
 	for _, a := range m.available() {
 		if a.key == key {
+			if m.deskSendingRefuses(a) {
+				return nil
+			}
+			m.bulkDeskSkipped = 0
 			return a.run(m)
 		}
 	}
@@ -483,7 +531,11 @@ func (m *Model) footerHints() [][2]string {
 	if m.timelineActive() {
 		return append([][2]string{{"j/k", "移動"}, {"l/h", "サブタスク"}, {"[/]", "週"}, {"{/}", "幅"}, {".", "今日"}, {"enter", "詳細"}, {m.markKeys(), "印"}, {"v", "表示"}}, common...)
 	}
-	return append([][2]string{{"j/k", "移動"}, {"l/h", "サブタスク"}, {"enter", "詳細"}, {"x", "完了"}, {"a", "追加"}, {"e", "編集"}, {"/", "検索"}, {m.markKeys(), "印"}}, common...)
+	hints := [][2]string{{"j/k", "移動"}, {"l/h", "サブタスク"}, {"enter", "詳細"}, {"x", "完了"}, {"a", "追加"}, {"e", "編集"}}
+	if m.deskReadyToSend() { // a local task (desksend.go)
+		hints = append(hints, [2]string{m.actionKey("send_to_asana"), "Asana に上げる"})
+	}
+	return append(append(hints, [2]string{"/", "検索"}, [2]string{m.markKeys(), "印"}), common...)
 }
 
 // markKeys are the keys that mark tasks, for the footer: "V/J/K".

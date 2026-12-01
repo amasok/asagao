@@ -490,11 +490,6 @@ func (m *Model) openDeskActivity() tea.Cmd {
 	}
 }
 
-// restoreDeskDeleted puts back what a delete row of 手元の動き deleted. It is where the
-// confirmation of design.md 4 章 (「「調査メモ」とサブタスク 2 件を戻しますか？」) goes
-// (tasks.md 6.3); until then enter on such a row does nothing.
-func (m *Model) restoreDeskDeleted(readmodel.DeskActivity) tea.Cmd { return nil }
-
 func (m *Model) goToDeskTarget(msg deskTargetMsg) tea.Cmd {
 	if msg.err != nil {
 		m.status = msg.err.Error()

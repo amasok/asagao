@@ -231,7 +231,7 @@ func TestTUIPlanMenuReappearsAfterRecheckWithoutWrites(t *testing.T) {
 		"タグの名前・色",
 		"作業時間を見る",
 		"ゴール（期間・進み具合）",
-		"ポートフォリオ（自分がオーナーのもの）",
+		"ポートフォリオ（自分が", // (cut to the menu's column)
 		"カスタムフィールドを追加",
 	}
 
