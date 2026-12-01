@@ -857,6 +857,9 @@ func (m *Model) renderDetail(w int) string {
 		imageNo[gid] = i + 1
 	}
 	md := textMarkdown(d.HTMLNotes, d.Notes)
+	if local { // a local-only task keeps its notes in Markdown: drawn as they are
+		md = strings.TrimSpace(d.Notes)
+	}
 	if active {
 		b.WriteString("\n")
 		hint := "説明"
@@ -994,7 +997,11 @@ func (m *Model) renderDetail(w int) string {
 			} else {
 				b.WriteString(meta + "\n")
 			}
-			text := m.withImages(m.markdown(textMarkdown(c.HTMLText, c.Text), max(10, w-2)), max(10, w-2), imageNo)
+			body := textMarkdown(c.HTMLText, c.Text)
+			if local { // (Markdown, as the description)
+				body = strings.TrimSpace(c.Text)
+			}
+			text := m.withImages(m.markdown(body, max(10, w-2)), max(10, w-2), imageNo)
 			b.WriteString(indentLines(text, 2) + "\n")
 			if r := format.ReactionsLine(c.Reactions); r != "" {
 				b.WriteString("  " + m.st.dim.Render(ansi.Truncate(r, max(1, w-2), "…")) + "\n")

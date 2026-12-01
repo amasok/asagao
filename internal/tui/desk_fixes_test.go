@@ -460,3 +460,36 @@ func TestDeskBoardCardsAndEditor(t *testing.T) {
 		t.Errorf("the card looked for in Asana:\n%s", s)
 	}
 }
+
+// A local task's description and comments are Markdown: the detail draws them as such
+// (a numbered list stays one item a line), not as plain text.
+func TestDeskDetailDrawsMarkdown(t *testing.T) {
+	st := fixtureStore(t)
+	me := newDeskWriter(t, st, desk.ByTUI, testNow.Add(-time.Hour))
+	memo := me.project("作業メモ")
+	task := me.task(desk.NewTask{ProjectGID: memo, Name: "手順", NotesMD: "1. 再現する\n2. 直す\n3. 確かめる"})
+	if _, err := me.d.AddComment(context.Background(), task, "- 一つ目\n- 二つ目"); err != nil {
+		t.Fatal(err)
+	}
+	h := deskHarness(t, st, 160, 50)
+	h.openDeskProject("作業メモ")
+	h.selectTaskNamed("手順")
+	lines := strings.Split(h.screen(), "\n")
+	on := func(words ...string) int {
+		for _, l := range lines {
+			all := true
+			for _, w := range words {
+				all = all && strings.Contains(l, w)
+			}
+			if all {
+				return 1
+			}
+		}
+		return 0
+	}
+	for _, pair := range [][2]string{{"再現する", "直す"}, {"直す", "確かめる"}, {"一つ目", "二つ目"}} {
+		if on(pair[0], pair[1]) == 1 || on(pair[0]) == 0 || on(pair[1]) == 0 {
+			t.Errorf("%q and %q are not on lines of their own:\n%s", pair[0], pair[1], h.screen())
+		}
+	}
+}
