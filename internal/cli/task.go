@@ -133,11 +133,19 @@ func (a *app) taskListCmd() *cobra.Command {
 					return fmt.Errorf("--group-by: %w", err)
 				}
 			}
+			limit := tf.Limit
+			if groupBy != "" && limit > 0 {
+				tf.Limit++ // one more, to tell when the groups lack some
+			}
 			tasks, err := st.App.Query().ListTasks(ctx, tf)
 			if err != nil {
 				return err
 			}
 			if groupBy != "" {
+				if limit > 0 && len(tasks) > limit {
+					tasks = tasks[:limit]
+					fmt.Fprintf(cmd.ErrOrStderr(), "注意: --limit の %d 件だけを分けています（グループとその件数は一部です）\n", limit)
+				}
 				groups, err := st.App.Query().GroupProjectTasks(ctx, tf.ProjectGID, grouping, tasks)
 				if err != nil {
 					return err

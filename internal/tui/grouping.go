@@ -38,6 +38,9 @@ func resolveGrouping(ctx context.Context, st *app.UseCases, project string) grou
 	if err != nil || raw == "" {
 		return grouping{}
 	}
+	if g := app.StoredGrouping(raw, nil); g.Kind == groupAssignee { // needs no field
+		return g
+	}
 	fields, err := st.Query().ProjectGroupFields(ctx, project)
 	if err != nil {
 		return grouping{}

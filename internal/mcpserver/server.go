@@ -215,7 +215,7 @@ type TaskFilterInput struct {
 // tasks by (#96).
 type ListTasksInput struct {
 	TaskFilterInput
-	GroupBy string `json:"group_by,omitempty" jsonschema:"group a project's tasks (requires project): \"section\", \"assignee\", or a single-choice custom field of the project (name or gid). The groups are in Asana's order (sections, the field's options; assignees by name), tasks with no value last (未設定 / 未割り当て); tasks are then in groups, not in tasks"`
+	GroupBy string `json:"group_by,omitempty" jsonschema:"group a project's tasks (requires project): \"section\", \"assignee\", or a single-choice custom field of the project (name or gid). Without limit, up to 500 tasks are grouped. The groups are in Asana's order (sections, the field's options; assignees by name), tasks with no value last (未設定 / 未割り当て); tasks are then in groups, not in tasks"`
 }
 
 type SearchInput struct {
@@ -452,9 +452,21 @@ func (s *Server) listTasks(ctx context.Context, _ *mcp.CallToolRequest, in ListT
 			return nil, TasksOutput{}, fmt.Errorf("group_by: %w", err)
 		}
 	}
-	tasks, err := s.query().ListTasks(ctx, f)
-	if err != nil || in.GroupBy == "" {
+	if in.GroupBy == "" {
+		tasks, err := s.query().ListTasks(ctx, f)
 		return nil, TasksOutput{Tasks: tasks, Count: len(tasks), Note: note, Fetched: fetched}, err
+	}
+	// Grouped, the limit is the most there is (unless one is given), and one more task is
+	// read to tell when the groups lack some: their counts would look whole otherwise.
+	limit := clampLimit(in.Limit, maxLimit)
+	f.Limit = limit + 1
+	tasks, err := s.query().ListTasks(ctx, f)
+	if err != nil {
+		return nil, TasksOutput{}, err
+	}
+	if len(tasks) > limit {
+		tasks = tasks[:limit]
+		note = strings.TrimSpace(note + fmt.Sprintf(" Only the first %d tasks (limit) are grouped, so the groups and their counts are partial; narrow the filter (e.g. section) to see the rest.", limit))
 	}
 	groups, err := s.query().GroupProjectTasks(ctx, f.ProjectGID, grouping, tasks)
 	if err != nil {

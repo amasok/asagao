@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -155,5 +156,54 @@ func TestListTasksGroupByRefused(t *testing.T) {
 				t.Errorf("%v: error %q should not offer %s", tc.args, msg, w)
 			}
 		}
+	}
+}
+
+// When the limit cuts the tasks, the note says the groups are partial; without a limit,
+// group_by groups more than the default 100.
+func TestListTasksGroupByLimit(t *testing.T) {
+	cs := connect(t, &Server{App: wire.UseCases(seedGroupBy(t))})
+	var out groupsOut
+	res := call(t, cs, "list_tasks", map[string]any{"project": "新居", "completion": "all", "group_by": "section", "limit": 2}, &out)
+	if msg := toolError(res); msg != "" {
+		t.Fatal(msg)
+	}
+	var note struct {
+		Note string `json:"note"`
+	}
+	b, _ := json.Marshal(res.StructuredContent)
+	_ = json.Unmarshal(b, &note)
+	total := 0
+	for _, g := range out.Groups {
+		total += g.Count
+	}
+	if out.Count != 2 || total != 2 || !strings.Contains(note.Note, "partial") {
+		t.Fatalf("count %d, grouped %d, note %q", out.Count, total, note.Note)
+	}
+	// exactly the limit: nothing was cut
+	res = call(t, cs, "list_tasks", map[string]any{"project": "新居", "completion": "all", "group_by": "section", "limit": 3}, &out)
+	b, _ = json.Marshal(res.StructuredContent)
+	note.Note = ""
+	_ = json.Unmarshal(b, &note)
+	if out.Count != 3 || strings.Contains(note.Note, "partial") {
+		t.Fatalf("count %d, note %q", out.Count, note.Note)
+	}
+}
+
+func TestListTasksGroupByBeyondDefaultLimit(t *testing.T) {
+	st := seedGroupBy(t)
+	var many []asana.Task
+	for i := range 120 {
+		many = append(many, asana.Task{GID: fmt.Sprintf("m%03d", i), Name: "x", Workspace: &asana.Ref{GID: "w1"},
+			Memberships: []asana.Membership{{Project: &asana.Ref{GID: "p1"}, Section: &asana.Ref{GID: "s2"}}}})
+	}
+	if err := st.UpsertTasks(context.Background(), many); err != nil {
+		t.Fatal(err)
+	}
+	cs := connect(t, &Server{App: wire.UseCases(st)})
+	var out groupsOut
+	res := call(t, cs, "list_tasks", map[string]any{"project": "新居", "completion": "all", "group_by": "section"}, &out)
+	if msg := toolError(res); msg != "" || out.Count != 123 {
+		t.Fatalf("%s: count %d, want all 123", msg, out.Count)
 	}
 }

@@ -218,3 +218,16 @@ func TestTaskListGroupByRefused(t *testing.T) {
 		}
 	}
 }
+
+// --limit with --group-by says on stderr when the groups lack some tasks.
+func TestTaskListGroupByLimitNote(t *testing.T) {
+	groupByCLIEnv(t)
+	stdout, stderr, err := runCLISplit(t, "task", "list", "--project", "新居", "--all", "--offline", "--group-by", "assignee", "--limit", "3")
+	if err != nil || !strings.Contains(stderr, "--limit の 3 件") || !strings.Contains(stdout, "3 件") {
+		t.Fatalf("%v\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
+	}
+	_, stderr, err = runCLISplit(t, "task", "list", "--project", "新居", "--all", "--offline", "--group-by", "assignee", "--limit", "4")
+	if err != nil || strings.Contains(stderr, "--limit") {
+		t.Fatalf("nothing was cut: %v\n%s", err, stderr)
+	}
+}
