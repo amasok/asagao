@@ -4,12 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana/model"
@@ -492,4 +494,64 @@ func TestDeskDetailDrawsMarkdown(t *testing.T) {
 			t.Errorf("%q and %q are not on lines of their own:\n%s", pair[0], pair[1], h.screen())
 		}
 	}
+}
+
+// The send confirmation fits every width it is drawn at (wide and narrow characters, the
+// arrow, wrapped lines): no line is wider or narrower than the screen, nothing is lost.
+// Opening it repaints the screen from clear, since the renderer's diff from the picker
+// before could leave a row off by a cell in some terminals (vhs: "→ モバイルアプリ v2").
+func TestDeskSendConfirmWidth(t *testing.T) {
+	for w := 40; w <= 180; w++ {
+		h := newHarness(t, w, 30)
+		h.m.picker = &picker{kind: pickDesk, desk: &deskChoice{kind: deskChoiceSend}, title: "Asana に上げますか？",
+			body:  []string{"「#123 を直す手順」→ モバイルアプリ v2", "サブタスク 3 件も上げます。コメント 1 件は手元に残ります。", deskSendVisible},
+			items: []pickerItem{{label: "やめる"}, {label: "上げる", value: deskSendPlain}, {label: "コメント 1 件も上げる", value: deskSendComments}}}
+		s, joined := h.screen(), ""
+		for _, l := range strings.Split(s, "\n") {
+			if ansi.StringWidth(l) != w {
+				t.Fatalf("w=%d: a line is %d wide: %q", w, ansi.StringWidth(l), l)
+			}
+			joined += strings.Trim(l, "│ ")
+		}
+		for _, want := range []string{"モバイルアプリ", "v2", "手元に残ります。", "手元からは外れます。"} {
+			if !strings.Contains(joined, want) {
+				t.Fatalf("w=%d: %q is lost:\n%s", w, want, s)
+			}
+		}
+	}
+
+	st := fixtureStore(t)
+	deskNotes(t, st)
+	h := deskHarness(t, st, 160, 40)
+	h.openDeskProject("作業メモ")
+	h.selectTaskNamed("#123 を直す手順")
+	h.key("u")
+	h.choose("★ マイタスク") // (no section to choose)
+	h.m.picker = nil
+	_, cmd := h.m.Update(deskPreviewMsg{c: deskChoice{kind: deskChoiceDest, task: readmodel.TaskSummary{Name: "x"}, myTasks: true, projectName: "マイタスク"}})
+	if h.m.picker == nil || !clearsScreen(cmd) {
+		t.Errorf("the confirmation does not repaint the screen (picker %v)", h.m.picker != nil)
+	}
+	_, cmd = h.m.Update(tea.KeyPressMsg{Code: 'j', Text: "j"}) // moving in it does not
+	if clearsScreen(cmd) {
+		t.Error("moving in the confirmation repaints the screen")
+	}
+}
+
+// clearsScreen reports whether cmd (or a batch of it) clears the screen.
+func clearsScreen(cmd tea.Cmd) bool {
+	if cmd == nil {
+		return false
+	}
+	switch msg := cmd().(type) {
+	case tea.BatchMsg:
+		for _, c := range msg {
+			if clearsScreen(c) {
+				return true
+			}
+		}
+	default:
+		return reflect.TypeOf(msg) == reflect.TypeOf(tea.ClearScreen())
+	}
+	return false
 }

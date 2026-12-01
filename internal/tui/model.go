@@ -518,7 +518,14 @@ func (m *Model) openURL(url string) tea.Cmd {
 // Update handles a message, then keeps the detail pane's width in step with the layout and
 // sends any inline images that need (re)sending.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	before := m.picker
 	model, cmd := m.update(msg)
+	if p := m.picker; p != nil && p != before && len(p.body) > 0 {
+		// A confirmation (a picker with a body) is painted from a clear screen: the
+		// renderer's diff from the screen before could leave a row of wide characters a
+		// cell off in some terminals (seen in vhs with "→ モバイルアプリ v2").
+		cmd = tea.Batch(cmd, tea.ClearScreen)
+	}
 	if m.inDetail() != m.detail.renderedActive {
 		m.refreshDetailView() // items appear / disappear with the detail focus
 	}
