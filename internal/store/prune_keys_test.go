@@ -28,6 +28,7 @@ func TestPruneDeletesProjectAndWorkspaceKeys(t *testing.T) {
 	keys := []string{
 		keyCustomFields + "111", keyCustomFields + "222", keyCustomFields + "333",
 		keyCollapsed + "111", keyCollapsed + "222", keyCollapsed + "333",
+		keyGroupBy + "111", keyGroupBy + "222", keyGroupBy + "333",
 		keyCollapsed + "999",                                     // left behind by an older version (project already gone)
 		keyCustomFields + "999",                                  // likewise
 		keyCollapsed + "my", keyCollapsed + "inbox", "ui:layout", // not project keys
@@ -62,7 +63,7 @@ func TestPruneDeletesProjectAndWorkspaceKeys(t *testing.T) {
 	if err := st.PruneProjects(ctx, "w1", []asana.Project{{GID: "111"}}); err != nil {
 		t.Fatal(err)
 	}
-	gone := []string{keyCustomFields + "222", keyCollapsed + "222", keyCollapsed + "999", keyCustomFields + "999"}
+	gone := []string{keyCustomFields + "222", keyCollapsed + "222", keyCollapsed + "999", keyCustomFields + "999", keyGroupBy + "222"}
 	check("prune projects", gone...)
 
 	// An empty answer is not trusted: nothing is removed.
@@ -75,7 +76,7 @@ func TestPruneDeletesProjectAndWorkspaceKeys(t *testing.T) {
 	if err := st.PruneWorkspaces(ctx, []asana.Workspace{{GID: "w1"}}); err != nil {
 		t.Fatal(err)
 	}
-	gone = append(gone, keyCustomFields+"333", keyCollapsed+"333")
+	gone = append(gone, keyCustomFields+"333", keyCollapsed+"333", keyGroupBy+"333")
 	check("prune workspaces", gone...)
 	if stats, _ := st.Stats(ctx); stats.Workspaces != 1 || stats.Projects != 1 {
 		t.Fatalf("stats = %+v, want 1 workspace and 1 project", stats)

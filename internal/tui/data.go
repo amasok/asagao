@@ -12,11 +12,11 @@ import (
 // queryRows loads the tasks for the list pane and groups them:
 //   - search: one group with all hits (across every project)
 //   - My Tasks: by due date (期限切れ / 今日 / 7日以内 / それ以降 / 期日なし)
-//   - project: by section, in Asana's section order
+//   - project: by section, in Asana's section order, or by what g says (grouping.go)
 //
 // found are the tasks Asana found for query (remotesearch.go): they are listed after the
 // cache's matches, when they pass the filter.
-func queryRows(ctx context.Context, st *app.UseCases, sc scope, query string, filter filterMode, tag string, field fieldFilter, now time.Time, found []string) ([]row, error) {
+func queryRows(ctx context.Context, st *app.UseCases, sc scope, g grouping, query string, filter filterMode, tag string, field fieldFilter, now time.Time, found []string) ([]row, error) {
 	f := readmodel.TaskFilter{Query: query, Tag: tag, Field: field.field, FieldValue: field.value}
 	today := now.Format(time.DateOnly)
 	f.Completed = boolPtr(false)
@@ -82,28 +82,22 @@ func queryRows(ctx context.Context, st *app.UseCases, sc scope, query string, fi
 		if err != nil {
 			return nil, err
 		}
-		names := make([]string, 0, len(sc.sections)+1)
-		keys := make([]string, 0, len(sc.sections)+1)
-		index := map[string]int{}
-		for i, s := range sc.sections {
-			names = append(names, s.Name)
-			keys = append(keys, s.GID)
-			index[s.GID] = i
+		groups, bucket := projectGroups(sc, g, tasks)
+		names := make([]string, len(groups))
+		keys := make([]string, len(groups))
+		for i, gr := range groups {
+			names[i], keys[i] = gr.name, gr.key
 		}
-		other := len(names)
-		names = append(names, "その他")
-		keys = append(keys, "other")
-		// Empty sections are shown too (as in Asana), so they can be renamed, moved or deleted.
-		rows := groupKeyedKeep(tasks, names, keys, func(t readmodel.TaskSummary) int {
-			for _, m := range t.Memberships {
-				if m.ProjectGID == sc.project {
-					if i, ok := index[m.SectionGID]; ok {
-						return i
-					}
-				}
+		rows := groupKeyedKeep(tasks, names, keys, bucket, func(b int) bool { return groups[b].keepList })
+		color := map[string]string{}
+		for _, gr := range groups {
+			color[gr.key] = gr.color
+		}
+		for i := range rows {
+			if rows[i].isHeader() {
+				rows[i].color = color[rows[i].key]
 			}
-			return other
-		}, func(b int) bool { return b != other })
+		}
 		if !sc.fetched { // only the tasks cached otherwise (e.g. mine) are listed
 			rows = append([]row{{header: unfetchedNote, note: true}}, rows...)
 		}

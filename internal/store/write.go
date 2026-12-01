@@ -485,6 +485,7 @@ var projectKeys = []struct{ prefix, isProject string }{
 	{keyProjectTasks, "1"},
 	{keyTaskOrder, "1"},
 	{keyProjectFieldsLocked, "1"},
+	{keyGroupBy, "1"},
 	{keyCollapsed, "{gid} GLOB '[0-9]*'"}, // Asana gids are digits; "my" and "inbox" are not projects
 }
 

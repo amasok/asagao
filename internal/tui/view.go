@@ -198,13 +198,18 @@ func (m *Model) renderBody(h int) string {
 
 // pane draws a bordered box of exactly w×h with a title line and content lines.
 func (m *Model) pane(title string, lines []string, w, h int, focused bool) string {
+	return m.dotPane(title, "", lines, w, h, focused)
+}
+
+// dotPane is pane whose title starts with a dot ("● ") in the Asana color titleColor.
+func (m *Model) dotPane(title, titleColor string, lines []string, w, h int, focused bool) string {
 	inner := max(1, w-4)
 	borderColor := m.st.muted
 	if focused {
 		borderColor = m.st.accent
 	}
 	content := make([]string, 0, h-2)
-	content = append(content, m.st.paneTitle.Render(ansi.Truncate(title, inner, "…")))
+	content = append(content, withDot(m.st.paneTitle, ansi.Truncate(title, inner, "…"), titleColor))
 	for i := 0; i < h-3; i++ {
 		line := ""
 		if i < len(lines) {
@@ -240,6 +245,9 @@ func (m *Model) renderHeader() string {
 	}
 	if m.boardActive() {
 		left += "  " + m.st.headerFilter.Render("[ボード]")
+	}
+	if g := m.list.grouping; g.kind != groupSection && m.currentScope().kind == scopeProject && m.search.query == "" && !m.calendarActive() {
+		left += "  " + m.st.headerFilter.Render("[グループ: "+g.label()+"]")
 	}
 	if m.timelineActive() {
 		left += "  " + m.st.headerFilter.Render("[タイムライン]")
@@ -435,14 +443,11 @@ func (m *Model) listLines(w, h int) []string {
 			continue
 		}
 		if r.task == nil {
-			header := "▾ " + r.header
-			if r.collapsed {
-				header = fmt.Sprintf("▸ %s (%d)", r.header, r.count)
-			}
+			header := headerText(r)
 			if i == m.list.cursor {
 				lines = append(lines, m.highlight(header, w, true, m.focus == paneList))
 			} else {
-				lines = append(lines, m.st.sectionHeader.Render(header))
+				lines = append(lines, withDot(m.st.sectionHeader, ansi.Truncate(header, w, "…"), r.color))
 			}
 			continue
 		}

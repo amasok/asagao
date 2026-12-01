@@ -238,14 +238,11 @@ func (m *Model) renderTimeline(w, h int) string {
 				gutter = m.st.dim.Render("待")
 			}
 		case r.isHeader():
-			header := "▾ " + r.header
-			if r.collapsed {
-				header = fmt.Sprintf("▸ %s (%d)", r.header, r.count)
-			}
+			header := headerText(r)
 			if selected {
 				name = m.highlight(header, l.nameW, true, focused)
 			} else {
-				name = m.st.sectionHeader.Render(padRight(ansi.Truncate(header, l.nameW, "…"), l.nameW))
+				name = withDot(m.st.sectionHeader, padRight(ansi.Truncate(header, l.nameW, "…"), l.nameW), r.color)
 			}
 		}
 		line := padRight(name, l.nameW) + padRight(gutter, tlGutterW)

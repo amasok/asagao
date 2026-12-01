@@ -44,11 +44,13 @@ type ProjectOpenStore interface {
 	WantProject(ctx context.Context, projectGID string) (string, error)
 }
 
-// ViewStateStore keeps how the TUI was left: the groups folded in each list and the
-// layout of its panes.
+// ViewStateStore keeps how the TUI was left: the groups folded in each list, what each
+// project's tasks are grouped by, and the layout of its panes.
 type ViewStateStore interface {
 	CollapsedGroups(ctx context.Context, scope string) (string, error)
 	SetCollapsedGroups(ctx context.Context, scope, raw string) error
+	GroupBy(ctx context.Context, projectGID string) (string, error)
+	SetGroupBy(ctx context.Context, projectGID, raw string) error
 	LayoutState(ctx context.Context) (string, error)
 	SetLayoutState(ctx context.Context, raw string) error
 }

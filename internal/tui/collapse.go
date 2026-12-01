@@ -146,10 +146,22 @@ func (m *Model) setAllGroups(collapse bool) tea.Cmd {
 // (in a project), or the section of the selected task when it is in a single project.
 func (m *Model) sectionUnderCursor() (gid, name string) {
 	sc := m.currentScope()
+	if m.sectionsNotGroups() {
+		// grouped by a field or the assignee (grouping.go): the groups are not sections; the
+		// detail of a task has the task's section in the project
+		if t := m.actionTask(); t != nil && m.inDetail() {
+			for _, ms := range t.Memberships {
+				if ms.ProjectGID == sc.project {
+					return ms.SectionGID, ms.SectionName
+				}
+			}
+		}
+		return "", ""
+	}
 	if m.boardActive() {
 		cols := m.boardColumns()
-		if m.board.col < len(cols) {
-			return cols[m.board.col].gid, cols[m.board.col].name
+		if m.board.col < len(cols) && cols[m.board.col].settable {
+			return cols[m.board.col].value, cols[m.board.col].name
 		}
 		return "", ""
 	}
@@ -167,6 +179,10 @@ func (m *Model) sectionUnderCursor() (gid, name string) {
 
 func (m *Model) startRenameSection() tea.Cmd {
 	gid, name := m.sectionUnderCursor()
+	if gid == "" && m.sectionsNotGroups() && !m.inDetail() {
+		m.status = sectionsOnlyBySection
+		return nil
+	}
 	if gid == "" {
 		m.status = "名前を変えるセクションが決まりません（プロジェクトのリストかボードで使ってください）"
 		return nil
