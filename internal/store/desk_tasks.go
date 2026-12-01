@@ -490,3 +490,21 @@ func deskTaskSummary(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow) 
 	err := q.QueryRowContext(ctx, "SELECT count(*) FROM desk_tasks t WHERE t.parent_gid = ? AND "+deskTaskShown, t.GID).Scan(&v.NumSubtasks)
 	return v, err
 }
+
+// DeskCounts returns how many local-only projects and tasks there are (a project or task
+// sent to Asana is not counted), how many of the tasks are incomplete, and how many tasks
+// are being sent to Asana.
+func (s *Store) DeskCounts(ctx context.Context) (readmodel.DeskCounts, error) {
+	var out readmodel.DeskCounts
+	err := s.deskRead(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM desk_projects WHERE sent_to = ''").Scan(&out.Projects); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx, `SELECT
+			COALESCE(sum(CASE WHEN sent_to = '' THEN 1 ELSE 0 END), 0),
+			COALESCE(sum(CASE WHEN sent_to = '' AND completed = 0 THEN 1 ELSE 0 END), 0),
+			COALESCE(sum(CASE WHEN sent_to LIKE 'local:%' THEN 1 ELSE 0 END), 0)
+			FROM desk_tasks`).Scan(&out.Tasks, &out.OpenTasks, &out.Sending)
+	})
+	return out, err
+}

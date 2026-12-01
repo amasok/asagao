@@ -28,6 +28,7 @@ type DeskQueryStore interface {
 	DeskProjectOverview(ctx context.Context, g string) (readmodel.ProjectOverview, error)
 	DeskActivity(ctx context.Context, afterID int64, limit int) ([]readmodel.DeskActivity, error)
 	DeskRev(ctx context.Context) (int64, error)
+	DeskCounts(ctx context.Context) (readmodel.DeskCounts, error)
 }
 
 // Where says which tasks a list or a search reads: Asana's (the cache), the local-only

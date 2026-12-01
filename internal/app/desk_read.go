@@ -1,0 +1,180 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/readmodel"
+)
+
+// The reads of the desk the entry points share beyond ListTasksWhere and ReadTask: a list's
+// filter with where, what the desk holds (sync_status), a local project's overview, and
+// whether a desk gid is a task or a project (design.md 3 章).
+
+// BuildFilterWhere is BuildFilter for a list or a search that reads where: a project is
+// looked for among the local-only projects only with WhereLocal, else among Asana's and
+// then (when none matches) the local-only ones, so that a local project's name lists its
+// tasks whatever where says. For a local project, the section is one of its sections and
+// the assignee is not defaulted (as for any project). AssigneeDefaulted is set when the
+// spec's assignee is the default one, not one asked for.
+func (q Query) BuildFilterWhere(ctx context.Context, spec readmodel.FilterSpec, where Where, now time.Time) (TaskList, error) {
+	out := TaskList{Where: where, AssigneeDefaulted: spec.Assignee == ""}
+	if spec.Project == "" {
+		f, err := q.BuildFilter(ctx, spec, now)
+		out.Filter = f
+		return out, err
+	}
+	side := WhereAll
+	if where == WhereLocal {
+		side = WhereLocal
+	}
+	pg, err := q.ResolveProjectWhere(ctx, spec.Project, side)
+	if err != nil {
+		return out, err
+	}
+	if !gid.IsDesk(pg) {
+		spec.Project = pg
+		f, err := q.BuildFilter(ctx, spec, now)
+		out.Filter = f
+		return out, err
+	}
+	section := spec.Section
+	spec.Project, spec.Section = "", ""
+	if spec.Assignee == "" {
+		spec.Assignee = "any" // a project's tasks are everyone's, as BuildFilter has it
+	}
+	f, err := q.BuildFilter(ctx, spec, now)
+	if err != nil {
+		return out, err
+	}
+	f.ProjectGID = pg
+	if section != "" {
+		if f.SectionGID, err = q.deskSection(ctx, pg, section); err != nil {
+			return out, err
+		}
+	}
+	out.Filter = f
+	return out, nil
+}
+
+// deskSection resolves section (a gid or exact name) among local project p's sections.
+func (q Query) deskSection(ctx context.Context, p, section string) (string, error) {
+	if q.Desk == nil {
+		return "", errNoDesk
+	}
+	v, err := q.Desk.DeskProject(ctx, p)
+	if err != nil {
+		return "", err
+	}
+	for _, s := range v.Sections {
+		if s.GID == section || s.Name == section {
+			return s.GID, nil
+		}
+	}
+	return "", fmt.Errorf("section %q of local-only project %s: %w", section, p, readmodel.ErrNotFound)
+}
+
+// ResolveProjectSide resolves a project by gid or name as a read takes it: a desk gid is
+// local-only; a name is Asana's when an Asana project matches, else a local-only one's.
+// local reports which it is.
+func (q Query) ResolveProjectSide(ctx context.Context, arg string) (g string, local bool, err error) {
+	g, err = q.ResolveProjectWhere(ctx, arg, WhereAll)
+	return g, err == nil && gid.IsDesk(g), err
+}
+
+// DeskReturnedWithin is how far back DeskStatus lists the sends that came back.
+const DeskReturnedWithin = 7 * 24 * time.Hour
+
+// DeskStatus is what the desk holds, for sync_status: the counts, and the sends that came
+// back to the desk lately (newest first), with why.
+type DeskStatus struct {
+	readmodel.DeskCounts
+	Returned []DeskReturned `json:"returned"`
+}
+
+// DeskReturned is a send that came back to the desk: the task (as it was named then),
+// when, and why (Reason, in English for the agents).
+type DeskReturned struct {
+	GID    string `json:"gid"`
+	Name   string `json:"name"`
+	At     string `json:"at"`
+	Reason string `json:"reason"`
+}
+
+// deskReturnReasons are the reasons of the activity rows of a send that came back.
+var deskReturnReasons = map[desk.Action]string{
+	desk.ActionReturn:         "the send was discarded (by the user, or what it was sent to is gone in Asana)",
+	desk.ActionReturnReset:    "the local data was reset before it was sent",
+	desk.ActionReturnRejected: "Asana refused it",
+	desk.ActionReturnLost:     "the send was lost (nothing of it was left to send)",
+}
+
+// DeskStatus returns the desk's counts and the sends that came back since now less
+// DeskReturnedWithin (as the activity log still has them).
+func (q Query) DeskStatus(ctx context.Context, now time.Time) (DeskStatus, error) {
+	out := DeskStatus{Returned: []DeskReturned{}}
+	if q.Desk == nil {
+		return out, nil
+	}
+	var err error
+	if out.DeskCounts, err = q.Desk.DeskCounts(ctx); err != nil {
+		return out, err
+	}
+	acts, err := q.Desk.DeskActivity(ctx, 0, 0)
+	if err != nil {
+		return out, err
+	}
+	since := now.Add(-DeskReturnedWithin)
+	for _, a := range acts {
+		reason, ok := deskReturnReasons[desk.Action(a.Action)]
+		if !ok {
+			continue
+		}
+		if at, err := time.Parse(time.RFC3339Nano, a.At); err == nil && at.Before(since) {
+			continue
+		}
+		out.Returned = append(out.Returned, DeskReturned{GID: a.TargetGID, Name: a.Name, At: a.At, Reason: reason})
+	}
+	return out, nil
+}
+
+// DeskProjectDetail returns local project g as a list shows it (its sections, open tasks)
+// and its overview (notes as Markdown, color, task counts).
+func (q Query) DeskProjectDetail(ctx context.Context, g string) (readmodel.ProjectView, readmodel.ProjectOverview, error) {
+	if q.Desk == nil {
+		return readmodel.ProjectView{}, readmodel.ProjectOverview{}, errNoDesk
+	}
+	v, err := q.Desk.DeskProject(ctx, g)
+	if err != nil {
+		return v, readmodel.ProjectOverview{}, err
+	}
+	o, err := q.Desk.DeskProjectOverview(ctx, g)
+	return v, o, err
+}
+
+// What a desk gid names (DeskKind).
+const (
+	DeskKindTask    = "task"
+	DeskKindProject = "project"
+)
+
+// DeskKind tells whether desk gid g is a local-only task or project (readmodel.ErrNotFound
+// for neither).
+func (q Query) DeskKind(ctx context.Context, g string) (string, error) {
+	if q.Desk == nil {
+		return "", errNoDesk
+	}
+	if _, err := q.Desk.DeskTaskRecord(ctx, g); err == nil {
+		return DeskKindTask, nil
+	} else if !errors.Is(err, readmodel.ErrNotFound) {
+		return "", err
+	}
+	if _, err := q.Desk.DeskProject(ctx, g); err != nil {
+		return "", err
+	}
+	return DeskKindProject, nil
+}

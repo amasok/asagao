@@ -138,3 +138,13 @@ func (e *DeskSentError) Error() string {
 }
 
 func (e *DeskSentError) Unwrap() error { return ErrDeskSent }
+
+// DeskCounts is how much is on the desk (sync_status): the local-only projects and tasks
+// (Tasks, OpenTasks: not being sent), and the tasks being sent to Asana (Sending: queued
+// as an Asana task, not created there yet).
+type DeskCounts struct {
+	Projects  int `json:"projects"`
+	Tasks     int `json:"tasks"`
+	OpenTasks int `json:"open_tasks"`
+	Sending   int `json:"sending"`
+}

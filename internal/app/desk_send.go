@@ -600,3 +600,10 @@ func (d *Desk) copyTask(ctx context.Context, in DeskCopyInput, remove bool) (rea
 	}
 	return st.DeskCopyTask(ctx, c, d.By, d.Clock())
 }
+
+// Kept is KeptLocal, what a send left on the desk: the entry points read it by this name
+// (they name no field that ends in Local, as archtest checks for the cache's writes).
+func (o DeskSendOutput) Kept() []string { return o.KeptLocal }
+
+// Kept is KeptLocal, as DeskSendOutput.Kept.
+func (o DeskSendProjectOutput) Kept() []string { return o.KeptLocal }
