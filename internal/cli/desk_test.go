@@ -634,6 +634,31 @@ func TestDeskCopyLocal(t *testing.T) {
 	}
 }
 
+// copy-local of a task being sent from the desk (local:) is refused, in Japanese, naming
+// the desk task it is sent from; with --remove-from-asana too.
+func TestDeskCopyLocalBeingSent(t *testing.T) {
+	path := deskCLIEnv(t)
+	out, _ := mustRun(t, "--json", "task", "create", "上げ中", "--local-only")
+	g := decode[writeResult](t, out).TaskGID
+	out, _ = mustRun(t, "--json", "task", "send", g, "--project", "新居")
+	local := decode[sendResult](t, out).TaskGID
+	if !gid.IsLocal(local) {
+		t.Fatalf("send = %s", out)
+	}
+	for _, args := range [][]string{
+		{"task", "copy-local", local},
+		{"task", "copy-local", local, "--remove-from-asana", "--yes", "--dry-run"},
+	} {
+		_, _, err := runCLISplit(t, args...)
+		if err == nil || !strings.Contains(err.Error(), "上げている途中") || !strings.Contains(err.Error(), g) {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+	if ts := deskTasks(t, path); len(ts) != 1 {
+		t.Errorf("local tasks %d, want the one being sent", len(ts))
+	}
+}
+
 func TestDeskMoveFromAsanaOnline(t *testing.T) {
 	path, fake, run := onlineDesk(t)
 	out, errOut, err := run("--json", "task", "copy-local", "t1", "--remove-from-asana", "--yes")

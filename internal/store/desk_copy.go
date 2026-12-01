@@ -2,11 +2,14 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -63,6 +66,9 @@ func (s *Store) DeskCopyTask(ctx context.Context, in readmodel.DeskCopy, by stri
 		if err != nil {
 			return err
 		}
+		if err := w.notBeingSent(tasks); err != nil {
+			return err
+		}
 		deskOf := map[string]string{}
 		for i, t := range tasks {
 			row := readmodel.DeskTaskRow{ProjectGID: project, Name: t.name, Completed: t.completed,
@@ -111,6 +117,26 @@ func (s *Store) DeskCopyTask(ctx context.Context, in readmodel.DeskCopy, by stri
 		return readmodel.DeskCopied{}, err
 	}
 	return out, nil
+}
+
+// notBeingSent refuses tasks when one of them is being sent from the desk (a local: task
+// a desk task's sent_to points to): that desk task is still there, so a copy would make
+// it twice, and a move's delete would bring it back beside the copy.
+func (w *deskWrite) notBeingSent(tasks []cachedTask) error {
+	for _, t := range tasks {
+		if !gid.IsLocal(t.gid) {
+			continue
+		}
+		var from string
+		err := w.tx.QueryRowContext(w.ctx, "SELECT gid FROM desk_tasks WHERE sent_to = ? ORDER BY rowid LIMIT 1", t.gid).Scan(&from)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		} else if err != nil {
+			return err
+		}
+		return &readmodel.DeskCopySendingError{GID: t.gid, Desk: from}
+	}
+	return nil
 }
 
 // IsDeskGID reports whether g is a local-only (desk:) gid.

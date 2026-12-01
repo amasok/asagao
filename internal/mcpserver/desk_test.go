@@ -569,6 +569,21 @@ func TestCopyToLocal(t *testing.T) {
 	wantError(t, cs, "copy_to_local", map[string]any{"gid": out.TaskGID}, "local-only already")
 }
 
+// copy_to_local of a task being sent from the desk (local:) is refused, naming the desk
+// task it is sent from: a copy would make it twice on the desk.
+func TestCopyToLocalBeingSent(t *testing.T) {
+	st := seed(t)
+	cs := connectAs(t, deskServer(t, st), "test")
+	var w WriteOutput
+	mustCall(t, cs, "create_task", map[string]any{"name": "上げ中", "local_only": true}, &w)
+	var out SendToAsanaOutput
+	mustCall(t, cs, "send_to_asana", map[string]any{"gid": w.TaskGID, "project": "p1"}, &out)
+	if !gid.IsLocal(out.TaskGID) {
+		t.Fatalf("send = %+v", out)
+	}
+	wantError(t, cs, "copy_to_local", map[string]any{"gid": out.TaskGID}, "being sent to Asana from local-only task "+w.TaskGID)
+}
+
 // delete_local_project looks at the local projects only, tells first with dry_run, keeps
 // what it deletes, and refuses a project with a task being sent.
 func TestDeleteLocalProject(t *testing.T) {

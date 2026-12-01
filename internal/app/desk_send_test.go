@@ -1029,6 +1029,59 @@ func TestDeskMoveFromAsana(t *testing.T) {
 	}
 }
 
+// A task being sent from the desk (local:, not created in Asana yet) is still on the desk
+// as the task it is sent from: copying or moving it would make a second one there (a
+// move's delete also brings the first one back). Both are refused, naming that task; also
+// when it is a subtask of what is copied.
+func TestDeskCopyRefusesWhatIsBeingSent(t *testing.T) {
+	e := newSendEnv(t)
+	a := e.task(desk.NewTask{Name: "上げ中"})
+	e.task(desk.NewTask{ParentGID: a, Name: "上げ中の子"})
+	sent := e.send(app.DeskSendInput{GID: a, Project: "新居", IncludeSubtasks: true}) // offline: not pushed
+	b := e.task(desk.NewTask{Name: "t1 の下へ"})
+	under := e.send(app.DeskSendInput{GID: b, Parent: "t1"})
+	refused := func(err error, desk string) {
+		t.Helper()
+		var se *readmodel.DeskCopySendingError
+		if !errors.As(err, &se) || !errors.Is(err, readmodel.ErrDeskCopySending) || se.Desk != desk || !strings.Contains(err.Error(), desk) {
+			t.Fatalf("not refused naming %s: %v", desk, err)
+		}
+	}
+	whole := func(g string) app.DeskCopyInput {
+		return app.DeskCopyInput{GID: g, IncludeSubtasks: true, IncludeComments: true}
+	}
+	_, err := e.desk().Copy(e.ctx, whole(sent.TaskGID))
+	refused(err, a)
+	_, err = e.desk().Copy(e.ctx, whole(sent.Moved[1].To))
+	refused(err, sent.Moved[1].From)
+	_, err = e.desk().MoveFromAsana(e.ctx, whole(sent.TaskGID), cacheOnlyFetch{})
+	refused(err, a)
+	_, err = e.desk().Copy(e.ctx, whole("t1")) // its subtask is b, being sent
+	refused(err, b)
+	if under.TaskGID == "" {
+		t.Fatal("not sent")
+	}
+	// without its subtasks, t1 itself is copied
+	_, err = e.desk().Copy(e.ctx, app.DeskCopyInput{GID: "t1"})
+	e.must(err)
+	ts, _ := e.st.DeskTasks(e.ctx, readmodel.TaskFilter{})
+	names := map[string]int{}
+	for _, x := range ts {
+		names[x.Name]++
+	}
+	if len(ts) != 4 || names["ソファを買う"] != 1 || names["上げ中"] != 1 || names["上げ中の子"] != 1 {
+		t.Fatalf("on the desk: %v", names)
+	}
+	if e.opsOf("delete_task") != 0 {
+		t.Fatal("a delete queued")
+	}
+}
+
+// cacheOnlyFetch fetches nothing: what the cache has is moved.
+type cacheOnlyFetch struct{}
+
+func (cacheOnlyFetch) FetchDetails(context.Context, string) error { return nil }
+
 // --- 2 章: a name on both sides ---
 
 func TestDeskNameOnBothSides(t *testing.T) {

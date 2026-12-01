@@ -2,6 +2,7 @@ package readmodel
 
 import (
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -73,6 +74,23 @@ type DeskSendResult struct {
 // ErrDeskMoveWhole refuses to move an Asana task to the desk without its subtasks or its
 // comments: deleting the Asana task deletes them too, so they would be lost.
 var ErrDeskMoveWhole = errors.New("手元に移すときは、サブタスクとコメントもまとめて写します (Asana のタスクを消すと、それらも消えるため)。一部だけなら写してください")
+
+// ErrDeskCopySending refuses to copy or move to the desk a task being sent from it (a
+// local: task, not created in Asana yet): the desk task it is sent from is still there,
+// and a copy would make it twice (*DeskCopySendingError names it).
+var ErrDeskCopySending = errors.New("being sent to Asana from the desk")
+
+// DeskCopySendingError is ErrDeskCopySending for task GID, being sent from desk task Desk.
+type DeskCopySendingError struct {
+	GID, Desk string
+}
+
+func (e *DeskCopySendingError) Error() string {
+	return fmt.Sprintf("task %s is being sent to Asana from local-only task %s, which is still on the desk: use %s (or copy it after the sync)",
+		e.GID, e.Desk, e.Desk)
+}
+
+func (e *DeskCopySendingError) Unwrap() error { return ErrDeskCopySending }
 
 // ErrDeskMaybeInAsana refuses to send a task that may be in Asana already: an earlier
 // send came back without knowing whether Asana made it, and that is checked first (after

@@ -262,7 +262,7 @@ func (a *app) taskCopyLocalCmd() *cobra.Command {
 					fetch = s
 				}
 				if res, err = d.MoveFromAsana(ctx, in, fetch); err != nil {
-					return err
+					return copySendingErr(err)
 				}
 			} else {
 				if !a.dryRun { // copy what Asana has now, when it can be reached
@@ -271,7 +271,7 @@ func (a *app) taskCopyLocalCmd() *cobra.Command {
 					}
 				}
 				if res, err = d.Copy(ctx, in); err != nil {
-					return err
+					return copySendingErr(err)
 				}
 			}
 			if dr, ok := st.Store.(*dryRunStore); ok {
@@ -285,6 +285,17 @@ func (a *app) taskCopyLocalCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&remove, "remove-from-asana", false, "写したあと Asana のタスクを削除する（移す。--yes が要る）")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "確認なしで Asana のタスクを削除する（--remove-from-asana と一緒に）")
 	return a.addDryRunFlag(cmd)
+}
+
+// copySendingErr says in Japanese a copy refused because the task is being sent from the
+// desk (readmodel.DeskCopySendingError), naming the desk task it is sent from.
+func copySendingErr(err error) error {
+	var se *readmodel.DeskCopySendingError
+	if !errors.As(err, &se) {
+		return err
+	}
+	return fmt.Errorf("%s は手元のタスク %s から Asana に上げている途中です。手元にはそのまま %s があるので、それを使ってください（写すなら同期で送り終わってから）: %w",
+		se.GID, se.Desk, se.Desk, readmodel.ErrDeskCopySending)
 }
 
 // cacheOnly is the DetailsFetcher of a dry run: it fetches nothing (the cache is moved).

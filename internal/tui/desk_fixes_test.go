@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"reflect"
 	"slices"
@@ -568,5 +569,10 @@ func TestDeskSendingWordsFitTheScene(t *testing.T) {
 	}
 	if got := errText(deskDeleteErr(readmodel.ErrDeskExists)); got != errText(readmodel.ErrDeskExists) {
 		t.Errorf("another error of a delete: %q", got)
+	}
+	// copying what is being sent from the desk names the desk task it is sent from
+	copying := fmt.Errorf("copy: %w", &readmodel.DeskCopySendingError{GID: "local:01", Desk: "desk:01"})
+	if got := errText(copying); !strings.Contains(got, "上げている途中") || !strings.Contains(got, "desk:01") {
+		t.Errorf("a copy of what is being sent: %q", got)
 	}
 }

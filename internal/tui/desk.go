@@ -435,6 +435,7 @@ func deskDeleteErr(err error) error {
 func errText(err error) string {
 	var ns *app.DeskNotSavedError
 	var sent *readmodel.DeskSentError
+	var copying *readmodel.DeskCopySendingError
 	switch {
 	case errors.As(err, &ns):
 		s := "保存できませんでした (" + errText(ns.Err) + ")"
@@ -447,6 +448,8 @@ func errText(err error) string {
 			return deskSendingRefused
 		}
 		return "Asana に上げ終えています（これからは Asana のタスクとして変えてください）"
+	case errors.As(err, &copying):
+		return "手元から Asana に上げている途中のタスクです。元の手元のタスク (" + copying.Desk + ") がそのまま残っています（写すなら同期で送り終わってから）"
 	case errors.Is(err, readmodel.ErrDeskExists):
 		return "もう戻してあります（手元にあります）"
 	case errors.Is(err, readmodel.ErrDeskSending):
