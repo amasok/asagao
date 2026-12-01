@@ -28,7 +28,8 @@
 ## 4. MCP
 - [ ] 4.1 既存のツールに `local_only`・`where`・出力の `local_only` を足す
 - [ ] 4.2 `send_to_asana` (`dry_run`・`kept_local`)・`copy_to_local`・`delete_local_project`、表にないツールの共通のエラー
-- [ ] 4.3 instructions とツールの説明 (`delete_task` の例外を含む)、`changed_by` に clientInfo の名前、docs/mcp.md のフックの例
+- [ ] 4.3 instructions とツールの説明 (`delete_task` の例外を含む)、`changed_by` に clientInfo の名前
+- [ ] 4.4 `asagao hook allow-local-only` (決まった項目の前方一致、`--server`) とテスト (Asana の gid・本文の `desk:`・`send_to_asana`・別の登録名を許可しない)
 
 ## 5. CLI
 - [ ] 5.1 `--local-only`・`--where`、既存のコマンドが `desk:` を受け付ける
@@ -36,15 +37,15 @@
 - [ ] 5.3 `agent-guide` と docs/agents.md
 
 ## 6. TUI
-- [ ] 6.1 サイドバーの「⌂ 手元」の節と「Asana」の見出し、`⌂` と `local` の色、ペインの題名、行の `AI·2分`、件数を右に
+- [ ] 6.1 サイドバーの「⌂ 手元」の節と「Asana」の見出し、`⌂` と `local` の色、ペインの題名、行の `AI·2分`、件数を右に、「Asana にあるか確かめ中」の表示、印の文字を定数にまとめる
 - [ ] 6.2 「手元の動き」(削除から戻す)、ヘッダーの `⌂ AI` と削る順番、`rev` を 2 秒ごとに読んでサイドバー・一覧・詳細を読み直す、TUI 以外の変更だけを知らせる
 - [ ] 6.3 `u` / `^` で上げる・写す・移す、picker の説明の行、手元で使えない操作を隠す、直接キーの案内、混ざった印、クイック追加、space `N` の作り先の選択、エディタの同時の編集と保存できないときの書き残し、初期化の確認の文言
 
 ## 7. 文書とスクリーンショット (design.md 8 章)
 - [ ] 7.1 docs/local.md (新規。3 つの Mermaid の図、見分け方、手順を TUI・CLI・MCP で、データの安全、よくある問い)
-- [ ] 7.2 docs/tui.md (画面の構成、印と色の一覧の節、`u`・`^`・`N`、手元の動き、確認、初期化)
+- [ ] 7.2 docs/tui.md (画面の構成、印と色の一覧の節を実装から起こして場所ごとの表に、今の `▲`・`×` の誤りも直す、`u`・`^`・`N`、手元の動き、確かめ中、確認、初期化)
 - [ ] 7.3 docs/mcp.md (ツールの表、手元のタスクの節、instructions の全文、許可のフックの例、目安)
-- [ ] 7.4 docs/agents.md (作業メモの節、CLAUDE.md に貼るブロック) と `agent-guide`
+- [ ] 7.4 docs/agents.md (作業メモの節、CLAUDE.md に貼るブロック。今ある `--dry-run` と `sent` の 2 行を直し、MCP の行に `local_only`・`where`) と `agent-guide`
 - [ ] 7.5 docs/cli.md・docs/sync.md・docs/setup.md・README.md・docs/design/context-map.md・glossary.md
-- [ ] 7.6 `scripts/demodata` に手元のデータ (作業メモ・ブログ下書き・上げている途中・活動の記録) を足し、`screenshot.tape` に 3 つの場面を足して、`docs/images` を全部撮り直す
-- [ ] 7.7 テスト: 登録したツールの名前がすべて docs/mcp.md に出る、instructions の全文が docs/mcp.md にある、`TestAgentGuideInDocs`
+- [ ] 7.6 `scripts/demodata` に手元のデータ (作業メモ・ブログ下書き・上げている途中・活動の記録・一時ディレクトリの `desk-deleted.jsonl`) を足し、`screenshot.tape` の既存の場面の移動を新しいサイドバーに合わせて直し、3 つの場面を足して、`docs/images` を全部撮り直す。撮ったあと全部を目で確かめ、画像の説明文 (alt) を直す
+- [ ] 7.7 テスト: 登録したツールの名前がすべて docs/mcp.md に出る、instructions の全文が docs/mcp.md にある、TUI の印の文字がすべて docs/tui.md の一覧に出る、`TestAgentGuideInDocs` (手元の文を含む)
