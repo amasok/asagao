@@ -103,14 +103,33 @@ func takeDiscards(ctx context.Context, st *Local, w io.Writer, print bool) []rea
 	if err != nil {
 		return nil
 	}
-	if print && len(t.Announce) > 0 { // changes deleted by a reset were confirmed by the user
-		fmt.Fprintln(w, format.DiscardNotice+"（Asana で削除されていたため）:")
-		for _, d := range t.Announce {
-			printDiscard(w, d)
-		}
-		fmt.Fprintln(w, "  （あとで見るには `asagao outbox discarded`）")
+	if print { // changes deleted by a reset were confirmed by the user
+		printAnnounced(w, t.Announce)
 	}
 	return t.All
+}
+
+// printAnnounced prints the dropped changes to tell, under their headings: the changes to
+// something deleted in Asana, then the sends of local-only tasks that Asana refused (they
+// went back to the desk).
+func printAnnounced(w io.Writer, ds []readmodel.Discard) {
+	if len(ds) == 0 {
+		return
+	}
+	for _, heading := range []string{format.DiscardNotice, format.DiscardReturnedNotice} {
+		first := true
+		for _, d := range ds {
+			if format.DiscardHeading(d) != heading {
+				continue
+			}
+			if first {
+				fmt.Fprintln(w, heading+":")
+				first = false
+			}
+			printDiscard(w, d)
+		}
+	}
+	fmt.Fprintln(w, "  （あとで見るには `asagao outbox discarded`）")
 }
 
 func (a *app) reportWrite(cmd *cobra.Command, st *Local, r writeResult, done string) error {

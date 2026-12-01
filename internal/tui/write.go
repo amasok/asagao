@@ -547,7 +547,7 @@ func (m *Model) handleOutboxKey(key string) (tea.Model, tea.Cmd) {
 
 // discardStatus is the one-line notice for changes dropped by a push.
 func (m *Model) discardStatus(ds []readmodel.Discard) string {
-	s := format.DiscardNotice + ": " + format.DiscardLine(ds[0])
+	s := format.DiscardHeading(ds[0]) + ": " + format.DiscardLine(ds[0])
 	if len(ds) > 1 {
 		s += fmt.Sprintf(" ほか %d 件（%s で一覧）", len(ds)-1, m.actionKey("outbox"))
 	}
@@ -641,7 +641,7 @@ func (m *Model) outboxLines(inner int) []string {
 		}
 	}
 	if len(m.outboxView.discards) > 0 {
-		lines = append(lines, "", m.st.dim.Render("最近破棄した変更（Asana で削除されていたもの・初期化で消したもの。書いた内容は下に全文があります）"))
+		lines = append(lines, "", m.st.dim.Render("最近破棄した変更（Asana で削除されていたもの・初期化で消したもの・Asana が受け付けず手元に戻したもの。書いた内容は下に全文があります）"))
 		for _, d := range m.outboxView.discards {
 			lines = append(lines, "  "+format.DiscardLine(d)+m.st.dim.Render("  "+shortTime(d.DiscardedAt)))
 			for _, dt := range format.DiscardDetails(d, richtext.ToEditableMarkdown) {

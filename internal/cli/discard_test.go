@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -53,5 +55,28 @@ func TestPrintDiscardShowsFullText(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in:\n%s", want, out)
 		}
+	}
+}
+
+// A send of a local-only task that Asana refused went back to the desk: it is told under
+// its own heading, not as a change to something deleted in Asana.
+func TestPrintAnnouncedReturnedToDesk(t *testing.T) {
+	var b bytes.Buffer
+	printAnnounced(&b, []readmodel.Discard{
+		{Kind: outbox.KindCreateTask, TaskName: "下書き", Summary: "タスクを作成", Reason: readmodel.DiscardReasonRejected, DiscardedAt: "2026-11-13T01:00:00Z"},
+	})
+	out := b.String()
+	if strings.Contains(out, format.DiscardNotice) || !strings.Contains(out, format.DiscardReturnedNotice) || !strings.Contains(out, "下書き") {
+		t.Errorf("a refused send:\n%s", out)
+	}
+	b.Reset()
+	printAnnounced(&b, []readmodel.Discard{
+		{Kind: outbox.KindUpdateTask, TaskName: "牛乳", Summary: "名前を変更", Reason: "deleted", DiscardedAt: "2026-11-13T01:00:00Z"},
+		{Kind: outbox.KindCreateTask, TaskName: "下書き", Summary: "タスクを作成", Reason: readmodel.DiscardReasonRejected, DiscardedAt: "2026-11-13T01:00:00Z"},
+	})
+	out = b.String()
+	deleted, returned := strings.Index(out, format.DiscardNotice), strings.Index(out, format.DiscardReturnedNotice)
+	if deleted < 0 || returned < 0 || !strings.Contains(out[deleted:returned], "牛乳") || !strings.Contains(out[returned:], "下書き") || strings.Contains(out[returned:], "牛乳") {
+		t.Errorf("both kinds:\n%s", out)
 	}
 }
