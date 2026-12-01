@@ -997,7 +997,7 @@ func (s *Server) updateComment(ctx context.Context, _ *mcp.CallToolRequest, in U
 func (s *Server) deleteComment(ctx context.Context, _ *mcp.CallToolRequest, in DeleteInput) (*mcp.CallToolResult, WriteOutput, error) {
 	comments := s.usecases(ctx).Comments(s.Now)
 	if err := comments.Delete(ctx, in.GID); err != nil {
-		return nil, WriteOutput{}, err
+		return nil, WriteOutput{}, deskError(err)
 	}
 	if idgid.IsDesk(in.GID) {
 		return nil, localOnlyOutput(""), nil
