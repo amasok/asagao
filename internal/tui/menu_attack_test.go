@@ -145,7 +145,17 @@ func mustAvailable(m *Model, key string) (action, bool) {
 func TestAttackMenuKeysUnique(t *testing.T) {
 	h := openProjectList(t, fixtureStore(t))
 	seen := map[string]string{}
+	shortcuts := map[string]string{}
 	for _, a := range h.m.available() {
+		for _, s := range a.shortcut {
+			if o, dup := shortcuts[s]; dup {
+				t.Errorf("shortcut %q is both %q and %q", s, o, a.label)
+			}
+			shortcuts[s] = a.label
+		}
+		if a.key == "" { // not in the menu (only its shortcut)
+			continue
+		}
 		if o, dup := seen[a.key]; dup {
 			t.Errorf("key %q is both %q and %q", a.key, o, a.label)
 		}

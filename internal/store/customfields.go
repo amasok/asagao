@@ -633,6 +633,17 @@ func (s *Store) SetCustomFieldLocal(ctx context.Context, taskGID, fieldGID strin
 		if err != nil {
 			return err
 		}
+		if err := d.checkEnabled(value, curValue); err != nil {
+			return err
+		}
+		// A field the task cannot have (it is in no project the field is on, e.g. a subtask
+		// shown under its parent) would be refused by Asana with a 404 and dropped as if the
+		// task were deleted (#100): refused here, whichever entry point writes it.
+		if ok, err := taskCanHaveField(ctx, tx, taskGID, fieldGID); err != nil {
+			return err
+		} else if !ok {
+			return fmt.Errorf("このタスクには「%s」がありません（そのフィールドのあるプロジェクトに入っていません）", d.Name)
+		}
 		if err := applyCustomField(ctx, tx, taskGID, fieldGID, value, display); err != nil {
 			return err
 		}
@@ -730,6 +741,41 @@ func (d fieldDef) check(v any) error {
 		return bad()
 	}
 	return nil
+}
+
+// checkEnabled refuses an option that is disabled, unless the task has it already (a
+// multi_enum value keeps the disabled options it had): Asana refuses it (#100).
+func (d fieldDef) checkEnabled(value, current any) error {
+	if d.Type != CFEnum && d.Type != CFMultiEnum {
+		return nil
+	}
+	gidsOf := func(v any) []string {
+		switch x := v.(type) {
+		case string:
+			return []string{x}
+		case []string:
+			return x
+		}
+		return nil
+	}
+	cur := gidsOf(current)
+	for _, g := range gidsOf(value) {
+		if o, ok := d.option(g); ok && !o.Enabled && !slices.Contains(cur, g) {
+			return fmt.Errorf("「%s」の選択肢「%s」は無効になっているので選べません", d.Name, o.Name)
+		}
+	}
+	return nil
+}
+
+// taskCanHaveField reports whether task taskGID can have the custom field fieldGID: it has
+// a value of it, or is in a project the field is on (the rule of taskCustomFields).
+func taskCanHaveField(ctx context.Context, tx *sql.Tx, taskGID, fieldGID string) (bool, error) {
+	var n int
+	err := tx.QueryRowContext(ctx, `SELECT
+		EXISTS(SELECT 1 FROM task_custom_fields WHERE task_gid = ?1 AND field_gid = ?2) OR
+		EXISTS(SELECT 1 FROM project_custom_fields pf JOIN task_memberships m ON m.project_gid = pf.project_gid
+			WHERE m.task_gid = ?1 AND pf.field_gid = ?2)`, taskGID, fieldGID).Scan(&n)
+	return n != 0, err
 }
 
 func currentCustomField(ctx context.Context, tx *sql.Tx, taskGID, fieldGID string) (any, string, error) {

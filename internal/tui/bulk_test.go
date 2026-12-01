@@ -234,7 +234,9 @@ func TestBulkDuePickerAndPrompt(t *testing.T) {
 		}
 	}
 
-	h.markRows("t2", "t3")
+	if !reflectKeys(h.m.list.marked, "t2", "t3") {
+		t.Fatalf("the marks stay after a change: %v", h.m.list.marked)
+	}
 	h.key(" ", "d", "G", "k", "enter") // 日付を入力…
 	if h.m.prompt.mode != promptDue {
 		t.Fatal("should prompt for the date")

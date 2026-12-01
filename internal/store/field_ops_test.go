@@ -356,3 +356,36 @@ func TestProjectGroupFields(t *testing.T) {
 		t.Fatalf("another project: %+v, %v", other, err)
 	}
 }
+
+// #100: the fields the marked tasks of a project can be set to: every type attached to
+// the project, in its order, with only the enabled options; read-only ones say so.
+func TestProjectCustomFields(t *testing.T) {
+	s := setupFieldOps(t)
+	ctx := context.Background()
+	off := false
+	must(t, s.ReplaceProjectCustomFields(ctx, "p1", []asana.CustomFieldSetting{
+		{CustomField: asana.CustomField{GID: "cf4", Name: "ラベル", ResourceSubtype: CFMultiEnum, EnumOptions: []asana.EnumOption{{GID: "m1", Name: "A"}, {GID: "m2", Name: "B", Enabled: &off}}}},
+		{CustomField: asana.CustomField{GID: "cf7", Name: "承認", ResourceSubtype: CFEnum, IsValueReadOnly: true, EnumOptions: []asana.EnumOption{{GID: "y", Name: "済"}}}},
+		{CustomField: asana.CustomField{GID: "cf2", Name: "見積", ResourceSubtype: CFNumber}},
+		{CustomField: asana.CustomField{GID: "cf1", Name: "優先度", ResourceSubtype: CFEnum, EnumOptions: []asana.EnumOption{
+			{GID: "o1", Name: "高", Color: "red"}, {GID: "o3", Name: "旧", Enabled: &off}, {GID: "o2", Name: "中"}}}},
+	}))
+	got, err := s.ProjectCustomFields(ctx, "p1")
+	must(t, err)
+	if len(got) != 4 || got[0].GID != "cf4" || got[0].Type != CFMultiEnum || got[1].GID != "cf7" || got[1].Editable ||
+		got[2].GID != "cf2" || got[2].Type != CFNumber || !got[2].Editable || got[3].GID != "cf1" || !got[3].Editable {
+		t.Fatalf("fields = %+v", got)
+	}
+	if o := got[0].Options; len(o) != 1 || o[0].GID != "m1" {
+		t.Fatalf("multi options = %+v", o)
+	}
+	if o := got[3].Options; len(o) != 2 || o[0].GID != "o1" || o[0].Color != "red" || o[1].GID != "o2" {
+		t.Fatalf("options = %+v", o)
+	}
+	if got[0].Value != nil || got[3].Value != nil {
+		t.Fatalf("values = %+v", got)
+	}
+	if other, err := s.ProjectCustomFields(ctx, "p2"); err != nil || len(other) != 0 {
+		t.Fatalf("another project: %+v, %v", other, err)
+	}
+}

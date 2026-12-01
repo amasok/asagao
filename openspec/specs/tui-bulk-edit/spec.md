@@ -1,0 +1,79 @@
+# tui-bulk-edit (TUI のまとめて操作)
+
+## Purpose
+
+TUI のタスク一覧 (とタイムライン) で、印を付けた複数のタスクに同じ変更をまとめてかける操作の基準。Asana の Web の複数選択の「フィールドを編集」にあたる。印の付け方 (`V`・`J`/`K`・`ctrl+v`・`*`)、「フィールドを編集」(space `$`)、グループ分け中の `m`、確かめ (y/n) と 1 件ずつ outbox に積む流れを書く。今の実装は `internal/tui` (bulk.go、bulkedit.go、grouping.go) と、書き込みの守り (`internal/store` の customfields.go、tags.go)。Issue #100 の変更 (openspec/changes/archive/2026-12-01-bulk-edit-fields) で足した。
+
+## Requirements
+
+### Requirement: まとめて「フィールドを編集」する
+TUI の space メニューの「フィールドを編集」は、1 段目で項目 (組み込みの担当者・期日・開始日・セクション・完了 / 未完了・タグと、書き込めるカスタムフィールド) を見出しで分けて並べ、2 段目でその値を選ばせる (MUST)。印があれば印の付いたタスクすべてに効く。カスタムフィールドは対象のプロジェクト (開いているもの、または対象がみな入っている 1 つ) に付いているもの。読み取り専用・数式のフィールドと無効な選択肢は出さない。開始日はプランで使えなければ出さない。プロジェクトを決められないときのセクションとカスタムフィールドは、消さずに選べない行で理由を出す。
+根拠: tui/bulkedit.go; store/field_ops.go (ProjectCustomFields); TestEditFieldsList, TestEditFieldsNotOneProject, TestBulkChangeEnumField
+
+#### Scenario: 印の付いた 3 件の作業ステータスを変える
+- **WHEN** 作業ステータスが未着手・進行中・完了のタスク 3 件に印を付け、`space $` で「作業ステータス」、続けて「進行中」を選ぶ
+- **THEN** 下の行に「2 件の「作業ステータス」を「進行中」にします (y/n)」と出て、`y` で 2 件ぶんの `set_custom_field` が積まれる (すでに進行中の 1 件は数えない)
+
+### Requirement: 印がないときの「フィールドを編集」
+印がないときの「フィールドを編集」は、カーソルの 1 件に効き、カスタムフィールドはそのタスクの詳細に出るものを並べる (MUST)。2 段目は詳細画面と同じ選び方 (複数選択とタグは付け外しした時点で書く) をそのまま使い、確かめずに書く。
+根拠: tui/bulkedit.go (editFieldChosen); TestEditFieldsOfSelectedTask, TestBulkEditAttackNoMarksNoConfirm
+
+#### Scenario: 印がないとき
+- **WHEN** 印がない状態で `space $` から「期日」を選び「明日」を選ぶ
+- **THEN** 確かめずに、カーソルのタスクの期日だけを変える
+
+### Requirement: まとめての書き込みは 1 件ずつ、1 件のときと同じ操作で積む
+印の付いたタスクへの変更は、下の行で「N 件の…します (y/n)」と確かめてから、タスクごとに 1 件のときと同じユースケース (`Tasks.UpdateHere`・`Sections.MoveHere`・`Relations.SetFieldHere`・`Relations.SetTag`) で outbox に積む (MUST)。すでにその値のタスクは数えず (数えなかった件数を確かめに添える)、全部そうなら確かめずにそう知らせる。タグが付いているかはタグの gid で調べる。書けなかったタスクがあっても残りは積み、結果の行に件数と種類ごとの理由を出す。対象は、選んでいる間や確かめている間に一覧から見えなくなったら外し、全部見えなくなったら取り消す。
+根拠: tui/bulk.go (ask・runBulk・reasonKind・pruneMarks); TestBulkStartDate, TestBulkTags, TestReasonKind, bulkedit_attack_test.go
+
+#### Scenario: 開始日をまとめて付け、1 件が期日を持たない
+- **WHEN** 期日のある 2 件と期日のない 1 件に印を付け、「フィールドを編集」で開始日を付けて `y` を押す
+- **THEN** 2 件の開始日が積まれ、結果の行に「1 件は変更できませんでした」と理由が出る
+
+#### Scenario: 開始日の入力で期日は変わらない
+- **WHEN** 印の付いた 2 件に「フィールドを編集」の開始日から「日付を入力…」で日付を入れ、`y` を押す
+- **THEN** 2 件の `start_on` だけが積まれ、`due_on` は変わらない
+
+### Requirement: 実行のあとも印は残る
+まとめて操作を実行したあとも印は残し、`esc` で外す (MUST)。印があるあいだは、続けて別の項目を変えるたびに確かめる。
+根拠: internal/tui/bulk.go (handleBulkKey); TestBulkChangeEnumField, TestBulkDuePickerAndPrompt
+
+#### Scenario: 続けて担当者も変える
+- **WHEN** 印の付いた 3 件の作業ステータスを変えて `y` を押し、続けて `@` で担当者を選ぶ
+- **THEN** 印を付け直さずに「3 件の担当者を…にします (y/n)」と確かめが出る
+
+### Requirement: 持てないカスタムフィールドは書かない
+カスタムフィールドを書く前に、そのタスクがそのフィールドを持てるか (フィールドの値の行がある、または所属するプロジェクトにそのフィールドが付いている) を確かめ、持てなければ書かずに断る (MUST)。確かめは store の `SetCustomFieldLocal` の書き込みと同じトランザクションで行い、1 件・まとめて・グループ分け中の `m`・ボードの `H` / `L`・CLI・MCP のどこから書いてもここを通る。store は、タスクが今持っていない無効な選択肢を断る。
+根拠: internal/store/customfields.go (SetCustomFieldLocal・taskCanHaveField・checkEnabled); TestSetCustomFieldRefusesTaskWithoutField, TestSetCustomFieldRefusesDisabledOption
+
+#### Scenario: プロジェクトに入っていないサブタスク
+- **WHEN** 一覧で開いたサブタスク (プロジェクトに入っておらず、そのフィールドもない) に印を付け、そのプロジェクトのカスタムフィールドを変える
+- **THEN** そのサブタスクには何も積まず、「プロジェクトに入っていません」を理由に数える
+
+### Requirement: 複数選択のフィールドは選んだ値に置き換える
+まとめての「フィールドを編集」で複数選択のフィールドを変えるときは、選んだ選択肢に置き換え、ほかの値を外す (MUST)。確かめの文言は「…に置き換えます（ほかの値は外れます）」とする。何も選ばずに置き換えようとしたら書かずに知らせ、すべて外すのは「（未設定にする）」で行う。まとめてでは新しい選択肢や新しいタグを作らない。
+根拠: internal/tui/bulkedit.go (showBulkFieldPicker・toggleBulkOption・askField); TestBulkReplaceMultiEnumField
+
+#### Scenario: ラベルを B に置き換える
+- **WHEN** ラベルが A のタスクと、ラベルのないタスクに印を付け、ラベルで B だけを選んで置き換える
+- **THEN** 確かめに「2 件の「ラベル」を「B」に置き換えます（ほかの値は外れます）」と出て、`y` で 2 件ともラベルが B だけになる
+
+### Requirement: グループ分け中の m は基準の値を変える
+`|` で単一選択のカスタムフィールドで分けているとき、`m` とその space メニューの項目は、そのフィールドの値を変える操作になる (MUST)。選べる値は、ボードの `H` / `L` が移せる列 (有効な選択肢と「未設定」) と同じ。担当者で分けているときは担当者を変える。セクションで分けているときは今まで通りセクションを移す。印があれば印の付いたタスクに、確かめてから効く。
+根拠: internal/app/grouping.go (GroupTasks); internal/tui/grouping.go (moveOrRegroup・openGroupValuePicker・groupValueChosen); TestMoveWhileGroupedByField, TestMoveWhileGroupedByAssigneeOrSection
+
+#### Scenario: 作業ステータスで分けて m を押す
+- **WHEN** 作業ステータスで分けたリストで、印のないタスクにカーソルを置いて `m` を押し、「進行中」を選ぶ
+- **THEN** そのタスクの作業ステータスが進行中になり (セクションは変わらない)、カーソルはそのタスクについていく
+
+### Requirement: 範囲とグループで印を付ける
+リストとタイムラインで、`J` / `shift+↓` はカーソルのタスクと下に移った先のタスクに印を付け、`K` / `shift+↑` は上へ同じようにする (MUST)。すでに印のあるタスクは外さない。`ctrl+v` と space メニューの `&` は、カーソルのあるセクション (グループ) の見えているタスクすべてに印を付け、全部に付いていれば外す。折りたたんだ中のタスクには付けない。これらのキーは画面下の案内とヘルプに出す。
+根拠: internal/tui/bulk.go (markStep・toggleMarkGroup・groupRows); internal/tui/keymap.go; TestMarkRange, TestMarkGroup, TestGroupRows, TestAttackMenuKeysUnique
+
+#### Scenario: J を押し続ける
+- **WHEN** 3 件目のタスクにカーソルを置き、`J` を 2 回押してから `K` を 1 回押す
+- **THEN** 3 件目と 4 件目と 5 件目に印が付き、カーソルは 4 件目にある
+
+#### Scenario: セクションのタスクすべてに印を付ける
+- **WHEN** 「手続き」セクションのタスクにカーソルを置いて `ctrl+v` を押す
+- **THEN** 「手続き」の見えているタスクすべてに印が付き、もう一度押すとそれらの印が外れる
