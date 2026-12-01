@@ -543,7 +543,7 @@ func (m *Model) deskSendProject(c deskChoice, comments bool) tea.Cmd {
 		return nil
 	}
 	d := m.deps.App.Desk(m.deps.Now)
-	name := termsafe.String(c.localName)
+	name, key := termsafe.String(c.localName), m.actionKey("send_to_asana")
 	return func() tea.Msg {
 		res, err := d.SendProject(m.ctx, app.DeskSendProjectInput{GID: c.local, Team: c.team, IncludeComments: comments}, syncer)
 		if err != nil && res.ProjectGID == "" {
@@ -551,10 +551,16 @@ func (m *Model) deskSendProject(c deskChoice, comments bool) tea.Cmd {
 		}
 		status := fmt.Sprintf("Asana に上げました: %s（%s）", name, res.Progress)
 		if err != nil {
-			status += fmt.Sprintf("。上げられなかったタスクがあります（%s）。もう一度 %s で続きから上げます", termsafe.String(err.Error()), "u")
+			status += deskSendAgain(termsafe.String(errText(err)), key)
 		}
 		return writeDoneMsg{status: status}
 	}
+}
+
+// deskSendAgain is said after a local project was made in Asana but some of its tasks
+// could not be sent (why), naming the key that goes on.
+func deskSendAgain(why, key string) string {
+	return fmt.Sprintf("。上げられなかったタスクがあります（%s）。もう一度 %s で続きから上げます", why, key)
 }
 
 // --- deleting and putting back ---

@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 // Fixes after the TUI's review of the local-only desk (Issue #99).
@@ -398,5 +399,29 @@ func TestDeskActivityPutsBackDeletes(t *testing.T) {
 	got, err := h.m.deps.App.Query().ReadTask(ctx, task)
 	if err != nil || got.Task == nil || len(got.Task.Stories) != 2 {
 		t.Errorf("the comment is not back: %+v %v (%q)", got.Task, err, h.m.status)
+	}
+}
+
+// The footer's notice reads naturally for the sync, and counts what is not a task (a
+// project, a section) as 手元, not as tasks.
+func TestDeskNoticeWords(t *testing.T) {
+	sync := []readmodel.DeskActivity{{ID: 2, By: desk.BySystem, Action: string(desk.ActionSent), TargetGID: "a"}}
+	if got := deskNotice(sync, 0); got != "同期で手元のタスクが 1 件変わりました" {
+		t.Errorf("the sync: %q", got)
+	}
+	mixed := []readmodel.DeskActivity{
+		{ID: 4, By: desk.BySystem, Action: string(desk.ActionSendProject), TargetGID: "p"},
+		{ID: 3, By: "mcp:claude", Action: string(desk.ActionCreateProject), TargetGID: "q"},
+		{ID: 2, By: "mcp:claude", Action: string(desk.ActionCreateTask), TargetGID: "b"},
+	}
+	if got := deskNotice(mixed, 0); got != "AI が手元を 2 件変えました。同期で手元が 1 件変わりました" {
+		t.Errorf("projects: %q", got)
+	}
+}
+
+// Sending a local project again after some tasks were not sent names the key as bound.
+func TestDeskSendProjectAgainNamesTheKey(t *testing.T) {
+	if !strings.Contains(deskSendAgain("x", "U"), "もう一度 U で") {
+		t.Errorf("%q", deskSendAgain("x", "U"))
 	}
 }

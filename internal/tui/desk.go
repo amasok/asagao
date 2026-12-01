@@ -203,10 +203,12 @@ func (m *Model) noteDeskActivity() {
 }
 
 // deskNotice says what the activity after id `after` changed, by front end other than
-// the TUI: how many local-only tasks (or other things) each changed.
+// the TUI: how many local-only tasks each changed ("AI が手元のタスクを 2 件、CLI が 1 件変え
+// ました"), or how many things of the desk when some are projects or sections ("手元を"),
+// and what the sync changed ("同期で手元のタスクが 1 件変わりました").
 func deskNotice(acts []readmodel.DeskActivity, after int64) string {
-	order := []string{"AI", "CLI", "同期"}
 	targets := map[string]map[string]bool{}
+	onlyTasks := map[bool]bool{false: true, true: true} // by the sync, by the others
 	for _, a := range acts {
 		if a.ID <= after {
 			break
@@ -226,23 +228,40 @@ func deskNotice(acts []readmodel.DeskActivity, after int64) string {
 			targets[who] = map[string]bool{}
 		}
 		targets[who][a.TargetGID] = true
-	}
-	var parts []string
-	for _, who := range order {
-		n := len(targets[who])
-		if n == 0 {
-			continue
-		}
-		if len(parts) == 0 {
-			parts = append(parts, fmt.Sprintf("%s が手元のタスクを %d 件", who, n))
-		} else {
-			parts = append(parts, fmt.Sprintf("%s が %d 件", who, n))
+		if deskProjectActions[desk.Action(a.Action)] {
+			onlyTasks[who == "同期"] = false
 		}
 	}
-	if len(parts) == 0 {
-		return ""
+	noun := func(sync bool) string {
+		if onlyTasks[sync] {
+			return "手元のタスク"
+		}
+		return "手元"
 	}
-	return strings.Join(parts, "、") + "変えました"
+	var parts, sentences []string
+	for _, who := range []string{"AI", "CLI"} {
+		if n := len(targets[who]); n > 0 {
+			if len(parts) == 0 {
+				parts = append(parts, fmt.Sprintf("%s が%sを %d 件", who, noun(false), n))
+			} else {
+				parts = append(parts, fmt.Sprintf("%s が %d 件", who, n))
+			}
+		}
+	}
+	if len(parts) > 0 {
+		sentences = append(sentences, strings.Join(parts, "、")+"変えました")
+	}
+	if n := len(targets["同期"]); n > 0 {
+		sentences = append(sentences, fmt.Sprintf("同期で%sが %d 件変わりました", noun(true), n))
+	}
+	return strings.Join(sentences, "。")
+}
+
+// deskProjectActions are the activity of projects and sections (not of tasks).
+var deskProjectActions = map[desk.Action]bool{
+	desk.ActionCreateProject: true, desk.ActionUpdateProject: true, desk.ActionDeleteProject: true,
+	desk.ActionSendProject: true, desk.ActionCreateSection: true, desk.ActionRenameSection: true,
+	desk.ActionMoveSection: true, desk.ActionDeleteSection: true,
 }
 
 // expireDeskNotice takes the footer's message about the desk away once it was shown for
