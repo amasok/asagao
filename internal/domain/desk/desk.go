@@ -371,10 +371,14 @@ func checkName(name string) error {
 
 func checkNotes(md string) error { return checkLen("説明", md, MaxTextLen) }
 
+// ErrTooLong is wrapped by the errors for a name or text over its limit: nothing was
+// saved, and an entry point that removed what was typed (the editor's file) keeps it.
+var ErrTooLong = errors.New("長すぎます")
+
 // checkLen: s is at most limit characters.
 func checkLen(what, s string, limit int) error {
 	if len(s) > limit && utf8.RuneCountInString(s) > limit { // len counts bytes, never fewer
-		return fmt.Errorf("%sが長すぎます（%d 文字まで、%d 文字あります）", what, limit, utf8.RuneCountInString(s))
+		return fmt.Errorf("%sが%w（%d 文字まで、%d 文字あります）", what, ErrTooLong, limit, utf8.RuneCountInString(s))
 	}
 	return nil
 }

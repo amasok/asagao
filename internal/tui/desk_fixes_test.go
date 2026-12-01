@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -180,6 +181,45 @@ func TestDeskCommentNotSavedIsKept(t *testing.T) {
 	}
 	h.key("enter")
 	kept("一行のコメント")
+}
+
+// A comment over the limit (#115) is refused, and what was typed in the editor is kept in
+// a file (the editor's was removed before saving): rewritten, and added.
+func TestDeskCommentTooLongIsKept(t *testing.T) {
+	st := fixtureStore(t)
+	_, task := deskNotes(t, st)
+	h := deskHarness(t, st, 160, 40)
+	h.openDeskProject("作業メモ")
+	h.selectTaskNamed("#123 を直す手順")
+	h.key("l")
+	long := strings.Repeat("長", desk.MaxTextLen) + "末尾"
+	kept := func(want string) {
+		t.Helper()
+		i := strings.Index(h.m.status, "。内容は ")
+		if !strings.Contains(h.m.status, "保存できませんでした (") || !strings.Contains(h.m.status, "長すぎます") || i < 0 {
+			t.Fatalf("status %q", h.m.status)
+		}
+		path := strings.TrimSuffix(h.m.status[i+len("。内容は "):], " に残しました")
+		b, err := os.ReadFile(path)
+		if err != nil || !strings.Contains(string(b), want) {
+			t.Errorf("the file %s: %d bytes %v", path, len(b), err)
+		}
+	}
+	h.m.deps.RunEditor = fakeEditor(t, func(s string) string { return strings.Replace(s, "調べたこと", long, 1) })
+	h.cursorTo(itemComment)
+	h.key("enter")
+	h.key("enter") // 書き直す（エディタ）
+	kept("長長末尾")
+
+	path := filepath.Join(t.TempDir(), "c.md")
+	if err := os.WriteFile(path, []byte(commentTemplate+long), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.run(h.m.applyComment(commentDoneMsg{gid: task, path: path}))
+	kept("長長末尾")
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("the editor's file: %v", err)
+	}
 }
 
 // english reports whether s has an English error in it (a word of letters only).

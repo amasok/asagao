@@ -57,18 +57,6 @@ func usableCwd(cwd, home string) bool {
 	return true
 }
 
-// Check resolves path and returns the real file to upload, or why it is refused. It is
-// Open without keeping the file open: what is uploaded must be read from the file Open
-// returns, since the path may be changed after the check (#114).
-func (p UploadPolicy) Check(path string) (string, error) {
-	f, err := p.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-	return f.Name(), nil
-}
-
 var errUploadChanged = errors.New("upload_attachment: the file was changed while it was being checked; try again")
 
 // Open checks path as Check does and opens the real file, once: the checks of the file
