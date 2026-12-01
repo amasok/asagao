@@ -544,3 +544,23 @@ func TestOnlineAsanaWritesNeedTheWriter(t *testing.T) {
 		t.Errorf("ChangeMembers with an empty gid is for Asana to refuse: %v", err)
 	}
 }
+
+// A nil *sync.Syncer handed over as the writer (a typed nil, as an entry point with no
+// syncer may do) is offline, not a panic.
+func TestOnlineTypedNilWriterIsOffline(t *testing.T) {
+	e := newDeskEnv(t)
+	var w *onlineFake // a nil pointer in a non-nil interface
+	o := e.uc.Online(e.clock, w)
+	if _, _, err := o.NewProject(e.ctx, "a", "", false); err == nil || err.Error() != "Asana に接続できません" {
+		t.Errorf("NewProject with a typed nil writer: %v", err)
+	}
+	if _, err := o.ArchiveProject(e.ctx, "p1", true); err == nil {
+		t.Error("ArchiveProject with a typed nil writer")
+	}
+	if _, err := o.CopyProject(e.ctx, "p1", "z", ""); err == nil {
+		t.Error("CopyProject with a typed nil writer")
+	}
+	if _, _, err := o.NewProject(e.ctx, "手元", "", true); err != nil {
+		t.Errorf("a local project needs no writer: %v", err)
+	}
+}
