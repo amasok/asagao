@@ -24,9 +24,9 @@
 
 | コマンド | 内容 |
 |----------|------|
-| `task list [--offline]` | タスク一覧（デフォルトは自分の未完了タスク。[`.asana.json`](agents.md#asanajson) があればそのプロジェクトの未完了タスク）。`--project` のタスクをまだ取っていなければ、その場で取る（`--offline` なら取らない） |
-| `task show [<gid>] [--offline]` | タスク詳細（サブタスク・コメント込み）。オンラインなら最新を取得。gid を省くと `.asana.json` のタスク |
-| `search <キーワード>... [--remote]` | タスク名・説明・コメントを全文検索（`--remote` で Asana も。[キャッシュにないタスクを探す](sync.md#キャッシュにないタスクを探す)） |
+| `task list [--offline] [--where asana\|local\|all]` | タスク一覧（デフォルトは自分の未完了タスク。[`.asana.json`](agents.md#asanajson) があればそのプロジェクトの未完了タスク）。`--project` のタスクをまだ取っていなければ、その場で取る（`--offline` なら取らない）。`--where` で Asana のタスク（`asana`。既定）・[手元だけのタスク](local.md)（`local`）・両方（`all`）を選ぶ |
+| `task show [<gid>] [--offline]` | タスク詳細（サブタスク・コメント込み）。オンラインなら最新を取得。gid を省くと `.asana.json` のタスク。手元のタスク（`desk:…`）は Asana に問い合わせない |
+| `search <キーワード>... [--remote] [--where]` | タスク名・説明・コメントを全文検索（`--remote` で Asana も。[キャッシュにないタスクを探す](sync.md#キャッシュにないタスクを探す)）。`--where` の既定は `all`（手元も探す） |
 
 `task list` と `search` の絞り込み:
 
@@ -44,6 +44,17 @@ asagao task list --project 新居 --group-by 作業ステータス --json   # �
 
 日付は `YYYY-MM-DD` / `today` / `tomorrow` / `yesterday` / `+Nd` / `-Nd` で指定できます。
 
+手元だけのタスクは、`--where local` か `all` のときに出ます。
+
+- 手元のタスクには担当者がないので、`local` と `all` では担当者の既定（自分）を当てません（`--assignee` を指定すると、手元のタスクは出ません）。タグ・カスタムフィールドで絞ったときも出ません。
+- テキストでは行頭に `⌂` を付けます。手元のサブタスクには、入っている手元のプロジェクトの名前を出します。
+- `--json` では `local_only: true`・`changed_by`・`changed_at` が付き、手元のサブタスクには `project_name`（手元のプロジェクトの名前）が付きます。
+
+```sh
+asagao task list --where local --json      # 手元のタスクを全部（AI が compact の後で見つけ直すとき）
+asagao search 手順 --where local
+```
+
 ### タスクを変える
 
 | コマンド | 内容 |
@@ -52,6 +63,9 @@ asagao task list --project 新居 --group-by 作業ステータス --json   # �
 | `task create <名前> [--project] [--section] [--due] [--start] [--assignee] [--notes]` | タスクを作成（プロジェクト未指定なら `.asana.json` のプロジェクト、それもなければ自分に割り当て。`--start` は開始日で、`--due` が要る） |
 | `task create --quick <名前 @担当 期日 #タグ>` | 名前の末尾の担当・期日・タグを読んで作成（[クイック追加](tui.md#クイック追加)） |
 | `task create <名前> --parent <gid>` | サブタスクを作成 |
+| `task create <名前> --local-only [--project <手元>] [--section] [--parent desk:…] [--due] [--start] [--notes]` | Asana に送らない[手元だけのタスク](local.md)を作る（gid は `desk:…`。オフラインでも、ログインしていなくても作れる）。`--project` は手元のプロジェクトの中だけから探し、省くと「作業メモ」に作る（`.asana.json` のプロジェクトは使わない）。`--parent` が手元のタスクなら `--local-only` は要らない |
+| `task send <desk:…> (--project <p> [--section <s>] \| --parent <gid> \| --my-tasks) [--no-subtasks] [--with-comments]` | 手元のタスクを、サブタスクごと Asana に上げる。行き先は必ず 1 つ指定する（推測しない）。コメントは `--with-comments` のときだけ上げる。`--dry-run` で上げるタスクとコメントの先頭を確かめられる。2 回実行しても 1 回だけ上げる |
+| `task copy-local <gid> [--project <手元>] [--section] [--remove-from-asana --yes]` | Asana のタスクを、説明・サブタスク・コメントごと手元に写す（省くと「作業メモ」）。写せないもの（担当者・タグ・添付など）は `dropped` に出る。`--remove-from-asana --yes` で、写したあと Asana のタスクを削除する（移す。オンラインで取り直せたときだけ） |
 | `task move <gid> --section <セクション> [--project]` | 別のセクションへ移動 |
 | `task move <gid> [--section <セクション>] --before\|--after <gid>` | セクションの中で、指定したタスクの前 / 後に置く（キャッシュの並びもすぐ変わる） |
 | `task parent <gid> <親の gid> [--before\|--after <gid>]` / `task parent <gid> --none` | 親タスクを付け替える / 親から外す |
@@ -68,11 +82,16 @@ asagao task list --project 新居 --group-by 作業ステータス --json   # �
 | `task type <gid> <task\|milestone\|approval\|カスタムタイプ名>` | 種類を変える（プロジェクトの[カスタムタイプ](features.md#カスタムタイプ)も名前で選べる） |
 | `task status <gid> <ステータス>` | カスタムタイプのタスクのステータスを変える（選べるものは `task show` に出る） |
 
+手元のタスク（`desk:…`）には、`task show`・`complete`・`reopen`・`move`・`parent`・`rm`・`comment add` / `edit` / `delete`・`section` のコマンドが、gid と手元のプロジェクトをそのまま受け付けます。手元の書き込みは outbox に積まず、`--json` には `"local_only": true` が付き、テキストには「（手元だけ。Asana には送りません）」が付きます。`task rm` は手元のタスクをその場で消し（`--yes` が要るのは同じ）、中身を `backups/desk-deleted.jsonl` に残します。担当者・タグ・フィールドなど、手元のタスクが持たない項目を変えるコマンドは、`task send` で上げるよう案内するエラーになります。
+
+`--dry-run` は手元の書き込みでも使えます。outbox の差では見えないので、`planned` に `{"kind": "desk_create_task", "local_only": true, …}` のように `desk_` で始まる種類で出します（[AI エージェントから使う](agents.md#--dry-run)）。
+
 ### コメントと作業時間
 
 | コマンド | 内容 |
 |----------|------|
 | `comment add <gid> <コメント>` | コメントする |
+| `comment edit <コメントの gid> <コメント>` / `comment delete <コメントの gid> --yes` | 自分のコメントを書き直す / 削除する |
 | `time list <gid> [--offline]` | タスクに記録した作業時間と合計（[タイムトラッキング](features.md#タイムトラッキング)） |
 | `time add <gid> <時間> [--date 日]` / `time edit <記録の gid> [--duration] [--date]` / `time delete <記録の gid> --yes` | 作業時間を記録する / 直す / 削除する |
 
@@ -94,13 +113,16 @@ asagao task list --project 新居 --group-by 作業ステータス --json   # �
 
 | コマンド | 内容 |
 |----------|------|
-| `project list [--all] [--team チーム]` | プロジェクトとセクションの一覧（お気に入り → チームの順） |
+| `project list [--all] [--team チーム]` | プロジェクトとセクションの一覧（お気に入り → チームの順）。手元だけのプロジェクトは最後に `⌂` を付けて出す（`--team` では出ない。`--json` は `local_only: true`） |
 | `project show <プロジェクト> [--offline]` | プロジェクトの概要（説明・オーナー・期間・進み具合・最新のステータス・ブリーフ） |
 | `project edit <プロジェクト> [--notes] [--owner] [--start] [--due] [--color]` | 説明（マークダウン）・オーナー・開始日・期日・色を変える（オフラインでも積む。色は上の `tag color` と同じ名前） |
 | `project brief <プロジェクト> [--title] [--file ファイル\|-] [--edit] [--offline]` | プロジェクトブリーフを表示（マークダウン。タイトルは標準エラーに出す）。`--title`・`--file`・`--edit` で書き換える（無ければ作る。オフラインでも積む） |
 | `project brief rm <プロジェクト>` | プロジェクトブリーフを削除（オフラインでも積む） |
 | `project status <プロジェクト>` / `project status post` | ステータス更新を見る / 投稿する |
 | `project create <名前> [--team]` / `project archive <プロジェクト> [--undo]` | プロジェクトを作る / アーカイブ（オンラインのみ） |
+| `project create <名前> --local-only` | 手元だけのプロジェクトを作る（オフラインでも、ログインしていなくても作れる） |
+| `project send <手元> [--team] [--with-comments]` | 手元のプロジェクトを Asana に新しいプロジェクトとして作り、セクションとタスク（サブタスクも）を上げる（オンラインのみ）。途中で止まったら、もう一度実行すると続きから上げる。`--dry-run` で作るものを確かめられる |
+| `project rm <手元> --yes` | 手元のプロジェクトを中のセクション・タスク・コメントごと削除（Asana のプロジェクトは探さず、変えない）。消したものは `backups/desk-deleted.jsonl` に残り、TUI の「⌂ 手元の動き」から戻せる。上げている途中のタスクがあると消さない |
 | `project teams` | プロジェクトを作れるチーム |
 | `project members <プロジェクト> [--add] [--remove]` | メンバーを表示 / 追加 / 外す（変更はオンラインのみ） |
 | `project duplicate <プロジェクト> [名前] [--team]` | プロジェクトを複製（タスク・サブタスク・メンバー・日付など。名前の省略は「… のコピー」。オンラインのみ） |
@@ -135,7 +157,9 @@ asagao task list --project 新居 --group-by 作業ステータス --json   # �
 |----------|------|
 | `git scan [<コミット>\|<範囲>...]` / `git install-hook` | コミットメッセージのタスク ID でコメント・完了（[git 連携](#git-連携)） |
 | `mcp [--read-only]` | MCP サーバーとして起動（stdio。[MCP サーバー](mcp.md)） |
-| `keys` | キー設定で使える操作名の一覧 |
+| `hook allow-local-only [--server <登録名>]` | Claude Code の PreToolUse フックから呼ぶ。手元だけ（`desk:`）に効く MCP の呼び出しだけを確認なしで許可する（[許可の設定](mcp.md#許可の設定claude-code)） |
+| `local export [--output <file>]` | 手元だけのデータを JSON で書き出す（既定は標準出力。ファイルは 0600 で作り、シンボリックリンクには書かない。[データの安全](local.md#データの安全)） |
+| `keys` | キー設定（`config.toml` の `[keys]`）で使える操作名の一覧。設定したキーがほかの操作と重なっていれば注意を出す（[見た目とキーの設定](tui.md#見た目とキーの設定)） |
 | `context` | このフォルダの `.asana.json`（作業中のプロジェクト・セクション・タスク）を表示 |
 | `agent-guide` | AI エージェント向けの使い方（CLAUDE.md に貼るブロック）を表示 |
 | `api <パス> [-X メソッド] [-f/-F key=value] [--input]` | Asana の API を直接呼ぶ（[API を直接呼ぶ](#api-を直接呼ぶ)）。キャッシュと outbox を通らない |

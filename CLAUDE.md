@@ -11,6 +11,7 @@ Asana をローカルの SQLite にキャッシュして扱う Go 製ツール�
 | `internal/tui` / `internal/cli` / `internal/mcpserver` | 3 つの入り口 (Markdown⇔HTML 変換や `*Local` 直呼びは禁止、`archtest` で検証)。MCP は読み取りをキャッシュから、書き込みを outbox 経由で行う |
 | `internal/app` | ユースケース層 (入り口共通の書き込み・プラン判定・`Query` の共通の読み取り) |
 | `internal/domain` (`outbox`・`task`・`project`・`tag`・`plan`・`rich`・`gid`・`timetrack`・`commitref`) | 純粋ドメインロジック (`time.Now`・`os`・外部依存禁止、`archtest` で検証) |
+| `internal/domain/desk` | 手元だけのデータ (`desk:`、Asana に送らない) の決まり: 書き手 (`tui`・`cli:agent`・`mcp:<名前>`)、使える項目、活動の種類、作業メモ。利用者向けは docs/local.md |
 | `internal/readmodel` | store が表示用に返す DTO の型 |
 | `internal/ui/format` | 画面向けの日本語の表示名 (outbox の操作の説明など) |
 | `internal/asana` (`model`) | Asana REST クライアント (batch、events、custom fields、dependencies、レート制限と任意のリミッター)。`model` は API が返す型 |
