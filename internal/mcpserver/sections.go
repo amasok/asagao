@@ -8,6 +8,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/amasok/asagao/internal/app"
+	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/tag"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -66,26 +67,37 @@ func (s *Server) addSectionTagTools(srv *mcp.Server, write func(destructive bool
 }
 
 func (s *Server) createSection(ctx context.Context, _ *mcp.CallToolRequest, in CreateSectionInput) (*mcp.CallToolResult, WriteOutput, error) {
-	sections := s.App.Sections(s.Now)
+	sections := s.usecases(ctx).Sections(s.Now)
 	g, err := sections.Create(ctx, in.Project, in.Name, app.SectionPlace{Before: in.Before, After: in.After})
 	if err != nil {
 		return nil, WriteOutput{}, err
+	}
+	if idgid.IsDesk(g) {
+		out := localOnlyOutput("")
+		out.SectionGID = g
+		return nil, out, nil
 	}
 	return nil, s.pushTarget(ctx, app.PushTarget{SectionGID: g}), nil
 }
 
 func (s *Server) moveSection(ctx context.Context, _ *mcp.CallToolRequest, in MoveSectionInput) (*mcp.CallToolResult, WriteOutput, error) {
-	sections := s.App.Sections(s.Now)
+	sections := s.usecases(ctx).Sections(s.Now)
 	if err := sections.Reorder(ctx, in.Project, in.Section, app.SectionPlace{Before: in.Before, After: in.After}); err != nil {
 		return nil, WriteOutput{}, err
+	}
+	if s.localProject(ctx, in.Project) {
+		return nil, localOnlyOutput(""), nil
 	}
 	return nil, s.push(ctx, ""), nil
 }
 
 func (s *Server) deleteSection(ctx context.Context, _ *mcp.CallToolRequest, in DeleteSectionInput) (*mcp.CallToolResult, WriteOutput, error) {
-	sections := s.App.Sections(s.Now)
+	sections := s.usecases(ctx).Sections(s.Now)
 	if err := sections.Delete(ctx, in.Project, in.Section); err != nil {
 		return nil, WriteOutput{}, err
+	}
+	if s.localProject(ctx, in.Project) {
+		return nil, localOnlyOutput(""), nil
 	}
 	return nil, s.push(ctx, ""), nil
 }

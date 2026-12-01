@@ -1,0 +1,473 @@
+package mcpserver
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/domain/desk"
+	idgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
+)
+
+// The local-only (desk:) data of Issue #99 as the MCP tools see it (design.md 3 章): the
+// tools that create, change, delete and list tasks, comments, sections and projects take
+// desk: gids as they are (the use cases route them), the three new tools send a local task
+// to Asana, copy an Asana task to the desk and delete a local project, and every other
+// tool refuses local-only data before anything is asked of Asana.
+
+// noteLocalOnly is the note of a write to the desk: nothing is sent, so nothing is to be
+// retried or synced.
+const noteLocalOnly = "local-only: kept on this computer, nothing to send to Asana"
+
+// localOnlyOutput is the output of a write to local-only task taskGID ("" for none).
+func localOnlyOutput(taskGID string) WriteOutput {
+	return WriteOutput{TaskGID: taskGID, Sent: false, LocalOnly: true, Note: noteLocalOnly}
+}
+
+// localProject reports whether project argument arg (a gid or name) is a local-only
+// project's, as the use cases resolve it.
+func (s *Server) localProject(ctx context.Context, arg string) bool {
+	_, local, err := s.query().ResolveProjectSide(ctx, arg)
+	return err == nil && local
+}
+
+// deskError words a change to the desk that could not be saved (*app.DeskNotSavedError:
+// the task was deleted, or sent to Asana) for an agent: why, in English, and where what it
+// gave was kept.
+func deskError(err error) error {
+	var ns *app.DeskNotSavedError
+	if !errors.As(err, &ns) {
+		return err
+	}
+	if ns.Path == "" {
+		return ns.Err
+	}
+	return fmt.Errorf("%w (what was given is kept in %s)", ns.Err, ns.Path)
+}
+
+// --- who writes ---
+
+type actorKey struct{}
+
+// maxClientName bounds the client's name as the desk records it (changed_by).
+const maxClientName = 64
+
+// usecases is the use cases for the call of ctx: the desk is written as the MCP client that
+// called (mcp:<clientInfo.name>, as the middleware put it in ctx), with what it deletes
+// or overwrites kept in BackupDir.
+func (s *Server) usecases(ctx context.Context) *app.UseCases {
+	by, _ := ctx.Value(actorKey{}).(string)
+	if by == "" {
+		by = desk.ByMCP
+	}
+	return s.App.WithDesk(by, s.BackupDir)
+}
+
+// clientActor is who the client of session ss writes as: "mcp:<name>" by the name it
+// gave in initialize (clientInfo.name), "mcp" when it gave none.
+func clientActor(ss *mcp.ServerSession) string {
+	name := ""
+	if ss != nil {
+		if p := ss.InitializeParams(); p != nil && p.ClientInfo != nil {
+			name = p.ClientInfo.Name
+		}
+	}
+	name = strings.TrimSpace(termsafe.String(name))
+	if r := []rune(name); len(r) > maxClientName {
+		name = string(r[:maxClientName])
+	}
+	return desk.ByMCPClient(name)
+}
+
+// receive is the server's middleware for the calls of tools: it says who calls (the
+// client's name, for the desk's changed_by), and refuses local-only data given to a tool
+// that works on Asana only, before the tool asks Asana anything.
+func (s *Server) receive(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		call, ok := req.(*mcp.CallToolRequest)
+		if !ok {
+			return next(ctx, method, req)
+		}
+		ctx = context.WithValue(ctx, actorKey{}, clientActor(call.Session))
+		if err := s.refuseDesk(ctx, call.Params); err != nil {
+			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}, nil
+		}
+		return next(ctx, method, req)
+	}
+}
+
+// deskTools are the tools that take local-only data themselves (design.md 3 章, ツールごとの
+// 扱い); every other tool refuses it (refuseDesk).
+var deskTools = map[string]bool{
+	"create_task": true, "update_task": true, "delete_task": true, "move_task": true, "set_parent": true,
+	"add_comment": true, "update_comment": true, "delete_comment": true,
+	"create_section": true, "rename_section": true, "move_section": true, "delete_section": true,
+	"get_task": true, "get_project": true, "list_tasks": true, "search_tasks": true, "list_projects": true,
+	"create_project": true, "update_project": true, "sync_status": true,
+	"send_to_asana": true, "copy_to_local": true, "delete_local_project": true,
+}
+
+// deskGIDArgs are the arguments of the tools that name a task, a project, a section or
+// another gid: a desk: gid in one of them is refused by the tools that work on Asana
+// only. Text (names, notes, comments) is not looked at.
+var deskGIDArgs = []string{"gid", "gids", "task_gid", "task", "project", "project_gid", "parent", "section",
+	"insert_before", "insert_after", "before", "after"}
+
+// refuseDesk returns the common error for a call of a tool that works on Asana only with
+// a desk: gid, or with a project name that is a local-only project's (and no Asana
+// project's); nil otherwise.
+func (s *Server) refuseDesk(ctx context.Context, p *mcp.CallToolParamsRaw) error {
+	if p == nil || deskTools[p.Name] || len(p.Arguments) == 0 {
+		return nil
+	}
+	var args map[string]any
+	if json.Unmarshal(p.Arguments, &args) != nil {
+		return nil // the tool reports bad arguments itself
+	}
+	for _, k := range deskGIDArgs {
+		for _, v := range stringArgs(args[k]) {
+			if idgid.IsDesk(v) {
+				return &app.DeskUnsupportedError{Op: p.Name, GID: v}
+			}
+		}
+	}
+	if name, ok := args["project"].(string); ok && strings.TrimSpace(name) != "" {
+		if g, local, err := s.query().ResolveProjectSide(ctx, name); err == nil && local {
+			return &app.DeskUnsupportedError{Op: p.Name, GID: fmt.Sprintf("project %q (%s)", name, g)}
+		}
+	}
+	return nil
+}
+
+// stringArgs is an argument's strings: the string, or the strings of a list.
+func stringArgs(v any) []string {
+	switch v := v.(type) {
+	case string:
+		return []string{v}
+	case []any:
+		var out []string
+		for _, x := range v {
+			if s, ok := x.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+// --- the new tools ---
+
+func (s *Server) addDeskTools(srv *mcp.Server) {
+	mcp.AddTool(srv, &mcp.Tool{Name: "send_to_asana", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false), OpenWorldHint: ptr(true)},
+		Description: "Send a local-only (desk:) task, with its subtasks, to Asana, where other people see it; or send a local-only project " +
+			"as a new Asana project with all of its tasks (online only; team picks its team). Use it only when the user asks for it, " +
+			"and call it with dry_run first to show the user what would be sent. A task needs exactly one of project (with section), " +
+			"parent or my_tasks; nothing is guessed. Comments stay on this computer unless include_comments is true. " +
+			"moved lists where each desk: gid went (use those Asana gids from then on); kept_local what stayed on this computer. " +
+			"Calling it again returns the first send with note \"already sent\"."}, s.sendToAsana)
+	mcp.AddTool(srv, &mcp.Tool{Name: "copy_to_local", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false)},
+		Description: "Copy an Asana task, with its subtasks and comments (as Markdown), into a local-only project " +
+			"(project, default 作業メモ), e.g. to work on notes about it. Asana is not changed. Returns the new desk: gid and " +
+			"what could not be copied (dropped: attachments, assignee, tags, custom fields, ...)."}, s.copyToLocal)
+	mcp.AddTool(srv, &mcp.Tool{Name: "delete_local_project", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true), OpenWorldHint: ptr(false)},
+		Description: "Delete a local-only (desk:) project with its sections, tasks and comments, on this computer only. " +
+			"Only local-only projects are looked at (Asana projects are never matched, nor changed). Use it only when the user asks for it; " +
+			"dry_run tells what would be deleted. What is deleted is kept in a backup the user can restore in the TUI. " +
+			"A project with a task being sent to Asana is refused."}, s.deleteLocalProject)
+}
+
+type SendToAsanaInput struct {
+	GID             string `json:"gid" jsonschema:"the local-only (desk:) task or project to send"`
+	Project         string `json:"project,omitempty" jsonschema:"for a task: the Asana project (gid or name) to put it in"`
+	Section         string `json:"section,omitempty" jsonschema:"for a task: section of project (gid or exact name; default: its first)"`
+	Parent          string `json:"parent,omitempty" jsonschema:"for a task: the Asana task (gid) to make it a subtask of"`
+	MyTasks         bool   `json:"my_tasks,omitempty" jsonschema:"for a task: put it in my My Tasks (default workspace, assigned to me) instead of a project"`
+	Team            string `json:"team,omitempty" jsonschema:"for a local-only project: the team (gid or name) of the Asana project it becomes"`
+	IncludeSubtasks *bool  `json:"include_subtasks,omitempty" jsonschema:"send the task's subtasks too (default true; false keeps them on this computer)"`
+	IncludeComments bool   `json:"include_comments,omitempty" jsonschema:"send the comments too (default false: they stay on this computer)"`
+	DryRun          bool   `json:"dry_run,omitempty" jsonschema:"only tell what would be sent (the tasks, the number of comments and how each starts); change nothing"`
+}
+
+type SendToAsanaOutput struct {
+	// TaskGID is the Asana task the local task became (a local: gid until it is created
+	// in Asana); ProjectGID the Asana project a local project became.
+	TaskGID    string `json:"task_gid,omitempty"`
+	ProjectGID string `json:"project_gid,omitempty"`
+	// Sent is true when what was sent reached Asana; false while it waits for the next sync.
+	Sent bool   `json:"sent"`
+	Note string `json:"note,omitempty"`
+	// Moved is where each local task went; Kept what stayed on this computer (named so,
+	// not KeptLocal: an entry point names no field that ends in Local, see archtest).
+	Moved []readmodel.DeskMove `json:"moved"`
+	Kept  []string             `json:"kept_local"`
+	// Progress is how many of a local project's tasks are sent ("12/12").
+	Progress string               `json:"progress,omitempty"`
+	DryRun   *app.DeskSendPreview `json:"dry_run,omitempty"`
+}
+
+func (s *Server) sendToAsana(ctx context.Context, _ *mcp.CallToolRequest, in SendToAsanaInput) (*mcp.CallToolResult, SendToAsanaOutput, error) {
+	if !idgid.IsDesk(in.GID) {
+		return nil, SendToAsanaOutput{}, fmt.Errorf("send_to_asana needs a local-only (desk:) task or project; %q is not one", in.GID)
+	}
+	kind, err := s.query().DeskKind(ctx, in.GID)
+	if err != nil {
+		return nil, SendToAsanaOutput{}, err
+	}
+	if kind == app.DeskKindProject {
+		return s.sendProject(ctx, in)
+	}
+	if in.Team != "" {
+		return nil, SendToAsanaOutput{}, errors.New("team is for sending a local-only project; a task goes to project, parent or my_tasks")
+	}
+	d := s.usecases(ctx).Desk(s.Now)
+	var check app.DeskChecker // offline: nil (a typed nil would look online)
+	if !in.DryRun {
+		if syncer, err := s.getSyncer(ctx); err == nil {
+			check = syncer
+		}
+	}
+	res, err := d.Send(ctx, app.DeskSendInput{GID: in.GID, Project: in.Project, Section: in.Section, Parent: in.Parent,
+		MyTasks: in.MyTasks, IncludeSubtasks: in.IncludeSubtasks == nil || *in.IncludeSubtasks,
+		IncludeComments: in.IncludeComments, DryRun: in.DryRun}, check)
+	if err != nil {
+		return nil, SendToAsanaOutput{}, err
+	}
+	if res.DryRun != nil {
+		return nil, SendToAsanaOutput{Moved: []readmodel.DeskMove{}, Kept: []string{}, DryRun: res.DryRun,
+			Note: "dry run: nothing was sent. Show the user what would be sent before sending it"}, nil
+	}
+	out := SendToAsanaOutput{TaskGID: res.TaskGID, Moved: res.Moved, Kept: res.Kept()}
+	if out.Moved == nil {
+		out.Moved = []readmodel.DeskMove{}
+	}
+	if out.Kept == nil {
+		out.Kept = []string{}
+	}
+	if res.Already && !idgid.IsLocal(res.TaskGID) {
+		out.Sent = true
+		out.Note = fmt.Sprintf("already sent: %s is Asana task %s; use that gid", in.GID, res.TaskGID)
+		return nil, out, nil
+	}
+	s.pushSent(ctx, &out, in.GID, res.Already)
+	return nil, out, nil
+}
+
+// pushSent sends what a send queued (the tasks of out.Moved) and words it, with the Asana
+// gids in place of the local: ones once they are created.
+func (s *Server) pushSent(ctx context.Context, out *SendToAsanaOutput, from string, already bool) {
+	targets := []string{}
+	if out.TaskGID != "" {
+		targets = append(targets, out.TaskGID)
+	}
+	for _, m := range out.Moved {
+		targets = append(targets, m.To)
+	}
+	w, rep := s.pushReport(ctx, app.PushTarget{TaskGIDs: targets})
+	i := 0
+	if out.TaskGID != "" {
+		out.TaskGID, i = rep.TaskGIDs[0], 1
+	}
+	for k := range out.Moved {
+		out.Moved[k].To = rep.TaskGIDs[i+k]
+	}
+	out.Sent = w.Sent
+	var note []string
+	if already {
+		note = append(note, "already sent")
+	}
+	switch {
+	case w.Sent && out.TaskGID != "":
+		note = append(note, fmt.Sprintf("sent to Asana as %s; %s is no longer local-only, use %s from now on", out.TaskGID, from, out.TaskGID))
+	case w.Sent:
+		note = append(note, "sent to Asana; use the Asana gids in moved from now on")
+	default:
+		note = append(note, w.Note)
+	}
+	if len(out.Kept) > 0 {
+		note = append(note, fmt.Sprintf("%d item(s) stay on this computer (kept_local); comments not sent go to a local-only memo task", len(out.Kept)))
+	}
+	out.Note = strings.Join(note, "; ")
+}
+
+// sendProject is send_to_asana for a local project: made in Asana right away (online only),
+// its tasks queued and pushed.
+func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput) (*mcp.CallToolResult, SendToAsanaOutput, error) {
+	if in.Project != "" || in.Section != "" || in.Parent != "" || in.MyTasks {
+		return nil, SendToAsanaOutput{}, errors.New("project, section, parent and my_tasks are for sending a task; " +
+			"a local-only project is sent as a new Asana project (team picks its team)")
+	}
+	if in.IncludeSubtasks != nil && !*in.IncludeSubtasks {
+		return nil, SendToAsanaOutput{}, errors.New("include_subtasks: a local-only project is sent with all of its tasks and subtasks")
+	}
+	if in.DryRun {
+		tasks, err := s.query().ListTasksWhere(ctx, app.TaskList{Filter: readmodel.TaskFilter{ProjectGID: in.GID}, Where: app.WhereLocal})
+		if err != nil {
+			return nil, SendToAsanaOutput{}, err
+		}
+		p := &app.DeskSendPreview{Tasks: []app.DeskPreviewTask{}, Comments: []app.DeskPreviewComment{}, CommentsSent: in.IncludeComments}
+		for _, t := range tasks {
+			p.Tasks = append(p.Tasks, app.DeskPreviewTask{GID: t.GID, Name: t.Name})
+		}
+		return nil, SendToAsanaOutput{ProjectGID: in.GID, Moved: []readmodel.DeskMove{}, Kept: []string{}, DryRun: p,
+			Note: "dry run: nothing was sent. The project is made in Asana with these tasks (and their subtasks); show the user before sending it"}, nil
+	}
+	syncer, err := s.getSyncer(ctx)
+	if err != nil {
+		return nil, SendToAsanaOutput{}, fmt.Errorf("sending a local-only project needs Asana: %w", err)
+	}
+	team, err := s.query().TeamForNewProject(ctx, in.Team)
+	if err != nil {
+		return nil, SendToAsanaOutput{}, fmt.Errorf("team: %w", err)
+	}
+	res, err := s.usecases(ctx).Desk(s.Now).SendProject(ctx, app.DeskSendProjectInput{GID: in.GID, Team: team, IncludeComments: in.IncludeComments}, syncer)
+	if err != nil && res.ProjectGID == "" {
+		return nil, SendToAsanaOutput{}, err
+	}
+	out := SendToAsanaOutput{ProjectGID: res.ProjectGID, Moved: res.Moved, Kept: res.Kept(), Progress: res.Progress, Sent: true}
+	if len(out.Moved) > 0 {
+		s.pushSent(ctx, &out, in.GID, false)
+	} else {
+		out.Note = fmt.Sprintf("the project is Asana project %s", res.ProjectGID)
+	}
+	if err != nil {
+		out.Note += fmt.Sprintf("; not every task was sent (%v): call send_to_asana again to send the rest", err)
+	}
+	return nil, out, nil
+}
+
+type CopyToLocalInput struct {
+	GID             string `json:"gid" jsonschema:"the Asana task to copy"`
+	Project         string `json:"project,omitempty" jsonschema:"local-only project to copy it into (desk: gid or name; only local-only projects are looked at; default: 作業メモ)"`
+	Section         string `json:"section,omitempty" jsonschema:"section of that project (gid or exact name; default: its first)"`
+	IncludeSubtasks *bool  `json:"include_subtasks,omitempty" jsonschema:"copy its subtasks too (default true)"`
+	IncludeComments *bool  `json:"include_comments,omitempty" jsonschema:"copy its comments too (default true)"`
+}
+
+type CopyToLocalOutput struct {
+	TaskGID   string `json:"task_gid"`
+	LocalOnly bool   `json:"local_only"`
+	Sent      bool   `json:"sent"`
+	Note      string `json:"note,omitempty"`
+	// Tasks is how many tasks were made (the task and its subtasks), Comments how many
+	// comments were copied, Dropped what could not be copied.
+	Tasks    int      `json:"tasks"`
+	Comments int      `json:"comments"`
+	Dropped  []string `json:"dropped"`
+}
+
+func (s *Server) copyToLocal(ctx context.Context, _ *mcp.CallToolRequest, in CopyToLocalInput) (*mcp.CallToolResult, CopyToLocalOutput, error) {
+	if idgid.IsDesk(in.GID) {
+		return nil, CopyToLocalOutput{}, fmt.Errorf("copy_to_local needs an Asana task; %s is local-only already", in.GID)
+	}
+	note := noteLocalOnly
+	if err := s.fetchDetails(ctx, in.GID); err != nil { // copy what Asana has now, when it can be reached
+		note += "; copied from the local cache (Asana could not be reached: " + err.Error() + ")"
+	}
+	res, err := s.usecases(ctx).Desk(s.Now).Copy(ctx, app.DeskCopyInput{GID: in.GID, Project: in.Project, Section: in.Section,
+		IncludeSubtasks: in.IncludeSubtasks == nil || *in.IncludeSubtasks,
+		IncludeComments: in.IncludeComments == nil || *in.IncludeComments})
+	if err != nil {
+		return nil, CopyToLocalOutput{}, err
+	}
+	out := CopyToLocalOutput{TaskGID: res.TaskGID, LocalOnly: true, Note: note, Tasks: len(res.Tasks), Comments: res.Comments, Dropped: res.Dropped}
+	if out.Dropped == nil {
+		out.Dropped = []string{}
+	}
+	return nil, out, nil
+}
+
+type DeleteLocalProjectInput struct {
+	Project string `json:"project" jsonschema:"the local-only project: its desk: gid or name (only local-only projects are looked at)"`
+	DryRun  bool   `json:"dry_run,omitempty" jsonschema:"only tell what would be deleted; change nothing"`
+}
+
+type DeleteLocalProjectOutput struct {
+	ProjectGID string `json:"project_gid"`
+	Name       string `json:"name"`
+	DryRun     bool   `json:"dry_run,omitempty"`
+	// What the delete takes (or took) with the project.
+	Sections  int    `json:"sections"`
+	Tasks     int    `json:"tasks"`
+	Comments  int    `json:"comments"`
+	LocalOnly bool   `json:"local_only"`
+	Sent      bool   `json:"sent"`
+	Note      string `json:"note,omitempty"`
+}
+
+func (s *Server) deleteLocalProject(ctx context.Context, _ *mcp.CallToolRequest, in DeleteLocalProjectInput) (*mcp.CallToolResult, DeleteLocalProjectOutput, error) {
+	d := s.usecases(ctx).Desk(s.Now)
+	g, err := d.ResolveProject(ctx, in.Project)
+	if err != nil {
+		return nil, DeleteLocalProjectOutput{}, err
+	}
+	out := DeleteLocalProjectOutput{ProjectGID: g, LocalOnly: true, DryRun: in.DryRun}
+	var rows readmodel.DeskRows
+	if in.DryRun {
+		if rows, err = d.PlanDeleteProject(ctx, g); err != nil {
+			return nil, DeleteLocalProjectOutput{}, err
+		}
+		out.Note = "dry run: nothing was deleted"
+	} else {
+		del, err := d.DeleteProject(ctx, g)
+		if err != nil {
+			return nil, DeleteLocalProjectOutput{}, err
+		}
+		rows = del.Rows
+		out.Note = "deleted on this computer only (Asana is not changed); kept in " + del.BackupPath + ", the user can restore it in the TUI"
+	}
+	if len(rows.Projects) > 0 {
+		out.Name = rows.Projects[0].Name
+	}
+	out.Sections, out.Tasks, out.Comments = len(rows.Sections), len(rows.Tasks), len(rows.Comments)
+	return nil, out, nil
+}
+
+// --- local projects in the project tools ---
+
+// getDeskProject is get_project for local-only project g: its name, sections, notes
+// (Markdown), color and task counts; it has no members, status updates nor custom fields.
+func (s *Server) getDeskProject(ctx context.Context, g string) (*mcp.CallToolResult, ProjectOutput, error) {
+	v, o, err := s.query().DeskProjectDetail(ctx, g)
+	if err != nil {
+		return nil, ProjectOutput{}, err
+	}
+	return nil, ProjectOutput{Project: v, Markdown: o.Notes, Color: o.Color, Counts: o.Counts,
+		Members: []readmodel.UserRef{}, Statuses: []StatusOutput{}, CustomFields: []readmodel.ProjectFieldView{},
+		Note: "local-only project: kept on this computer only (it has no members, status updates nor custom fields)"}, nil
+}
+
+// updateDeskProject is update_project for local-only project g: name, notes, color and
+// archived, changed on this computer only; what it does not have is refused at once.
+func (s *Server) updateDeskProject(ctx context.Context, g string, in UpdateProjectInput) (*mcp.CallToolResult, ProjectWriteOutput, error) {
+	var fs []string
+	for _, f := range []struct {
+		name string
+		set  bool
+	}{
+		{"owner", in.Owner != nil}, {"start_on", in.StartOn != nil}, {"due_on", in.DueOn != nil},
+		{"members", len(in.AddMembers)+len(in.RemoveMembers) > 0},
+	} {
+		if f.set {
+			fs = append(fs, f.name)
+		}
+	}
+	if len(fs) > 0 {
+		return nil, ProjectWriteOutput{}, &app.DeskUnsupportedError{What: "project", GID: g, Fields: fs}
+	}
+	if in.Name == nil && in.Notes == nil && in.Color == nil && in.Archived == nil {
+		return nil, ProjectWriteOutput{}, errors.New("nothing to update: pass name, notes, color or archived")
+	}
+	if _, _, err := s.usecases(ctx).Projects(s.Now).Update(ctx, g, app.UpdateProjectInput{
+		Name: in.Name, Notes: in.Notes, Color: in.Color, Archived: in.Archived}); err != nil {
+		return nil, ProjectWriteOutput{}, err
+	}
+	return nil, localProjectOutput(g), nil
+}
