@@ -64,6 +64,7 @@ type deskChoice struct {
 	team, teamName   string
 	act              readmodel.DeskActivity // the delete put back
 	isProject        bool                   // deleting a project (not a task)
+	comments         int                    // the comments of the local project sent
 }
 
 const (
@@ -105,11 +106,12 @@ type (
 	}
 	// deskTeamsMsg: the teams a local project may go to (one: it is chosen).
 	deskTeamsMsg struct {
-		c     deskChoice
-		team  string
-		teams []readmodel.TeamView
-		tasks int
-		err   error
+		c        deskChoice
+		team     string
+		teams    []readmodel.TeamView
+		tasks    int
+		comments int // the project's comments (they stay on the desk unless sent too)
+		err      error
 	}
 )
 
@@ -481,24 +483,30 @@ func (m *Model) startProjectSend(sc scope) tea.Cmd {
 		return nil
 	}
 	c := deskChoice{kind: deskChoiceTeam, local: sc.project, localName: sc.name}
-	st := m.deps.App
+	st, d := m.deps.App, m.deps.App.Desk(m.deps.Now)
 	return func() tea.Msg {
 		tasks, err := st.Query().ListTasksWhere(m.ctx, app.TaskList{Filter: readmodel.TaskFilter{ProjectGID: c.local}, Where: app.WhereLocal})
 		if err != nil {
 			return deskTeamsMsg{err: err}
 		}
-		team, err := st.Query().TeamForNewProject(m.ctx, "")
-		if errors.Is(err, readmodel.ErrAmbiguous) {
-			teams, err := st.Query().ListTeams(m.ctx)
-			return deskTeamsMsg{c: c, teams: teams, tasks: len(tasks), err: err}
+		rows, err := d.PlanDeleteProject(m.ctx, c.local) // (a read: what the project holds)
+		if err != nil {
+			return deskTeamsMsg{err: err}
 		}
-		return deskTeamsMsg{c: c, team: team, tasks: len(tasks), err: err}
+		msg := deskTeamsMsg{c: c, tasks: len(tasks), comments: len(rows.Comments)}
+		msg.team, msg.err = st.Query().TeamForNewProject(m.ctx, "")
+		if errors.Is(msg.err, readmodel.ErrAmbiguous) {
+			msg.team = ""
+			msg.teams, msg.err = st.Query().ListTeams(m.ctx)
+		}
+		return msg
 	}
 }
 
 func (m *Model) showProjectTeams(msg deskTeamsMsg) {
 	c := msg.c
 	c.task.NumSubtasks = msg.tasks // (how many tasks go: for the confirmation)
+	c.comments = msg.comments
 	if msg.team != "" {
 		c.team = msg.team
 		m.showProjectSendConfirm(c)
@@ -517,15 +525,19 @@ func (m *Model) showProjectSendConfirm(c deskChoice) {
 	if c.teamName != "" {
 		dest += "（チーム: " + c.teamName + "）"
 	}
-	body := []string{markLocal + " " + c.localName + " → " + dest,
-		fmt.Sprintf("タスク %d 件を上げます。コメントは手元に残ります。", c.task.NumSubtasks), deskSendVisible}
-	m.picker = &picker{kind: pickDesk, desk: &c, title: "Asana に上げますか？", body: body,
-		items: []pickerItem{{label: "やめる"}, {label: "上げる", value: deskYes}}}
+	what := fmt.Sprintf("タスク %d 件を上げます。", c.task.NumSubtasks)
+	items := []pickerItem{{label: "やめる"}, {label: "上げる", value: deskSendPlain}}
+	if c.comments > 0 {
+		what += fmt.Sprintf("コメント %d 件は手元に残ります。", c.comments)
+		items = append(items, pickerItem{label: fmt.Sprintf("コメント %d 件も上げる", c.comments), value: deskSendComments})
+	}
+	body := []string{markLocal + " " + c.localName + " → " + dest, what, deskSendVisible}
+	m.picker = &picker{kind: pickDesk, desk: &c, title: "Asana に上げますか？", body: body, items: items}
 }
 
 // deskSendProject makes the Asana project and sends the tasks (the sync that follows
 // sends what was queued); how far it got is told ("3/12").
-func (m *Model) deskSendProject(c deskChoice) tea.Cmd {
+func (m *Model) deskSendProject(c deskChoice, comments bool) tea.Cmd {
 	syncer, ok := m.online()
 	if !ok {
 		return nil
@@ -533,7 +545,7 @@ func (m *Model) deskSendProject(c deskChoice) tea.Cmd {
 	d := m.deps.App.Desk(m.deps.Now)
 	name := termsafe.String(c.localName)
 	return func() tea.Msg {
-		res, err := d.SendProject(m.ctx, app.DeskSendProjectInput{GID: c.local, Team: c.team}, syncer)
+		res, err := d.SendProject(m.ctx, app.DeskSendProjectInput{GID: c.local, Team: c.team, IncludeComments: comments}, syncer)
 		if err != nil && res.ProjectGID == "" {
 			return writeDoneMsg{err: err}
 		}
@@ -717,7 +729,7 @@ func (m *Model) handleDeskPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 	case deskChoiceRestore:
 		return m.deskRestore(c), true
 	case deskChoiceSendProject:
-		return m.deskSendProject(c), true
+		return m.deskSendProject(c, item.value == deskSendComments), true
 	}
 	return nil, true
 }

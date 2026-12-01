@@ -704,11 +704,14 @@ func TestDeskSendProject(t *testing.T) {
 	h.key("u")
 	h.choose("開発")
 	p := h.m.picker
-	if p == nil || p.title != "Asana に上げますか？" || p.cursor != 0 || len(p.items) != 2 ||
-		!slices.Equal(p.body, []string{"⌂ 作業メモ → 新しい Asana のプロジェクト（チーム: 開発）", "タスク 2 件を上げます。コメントは手元に残ります。", deskSendVisible}) {
+	if p == nil || p.title != "Asana に上げますか？" || p.cursor != 0 || len(p.items) != 3 ||
+		!slices.Equal(p.body, []string{"⌂ 作業メモ → 新しい Asana のプロジェクト（チーム: 開発）", "タスク 2 件を上げます。コメント 2 件は手元に残ります。", deskSendVisible}) {
 		t.Fatalf("confirm = %+v", p)
 	}
-	h.choose("上げる")
+	if l := p.items[2].label; l != "コメント 2 件も上げる" {
+		t.Errorf("the third choice is %q", l)
+	}
+	h.choose("コメント 2 件も上げる")
 	if !strings.Contains(h.m.status, "Asana に上げました: 作業メモ（") {
 		t.Fatalf("status %q", h.m.status)
 	}
@@ -717,6 +720,9 @@ func TestDeskSendProject(t *testing.T) {
 	}
 	if n := len(h.opsOf(outbox.KindCreateTask)); n != 4 {
 		t.Errorf("queued %d tasks, want 4 (2 and their subtasks)", n)
+	}
+	if n := len(h.opsOf(outbox.KindAddComment)); n != 2 {
+		t.Errorf("queued %d comments, want 2", n)
 	}
 	for _, r := range *reqs {
 		if strings.Contains(r, gid.DeskPrefix) {
