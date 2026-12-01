@@ -131,11 +131,12 @@ func TestDiscardUnrecordedCopy(t *testing.T) {
 func TestCopyFileKeepsExistingDestination(t *testing.T) {
 	src := filepath.Join(t.TempDir(), "src")
 	must(t, os.WriteFile(src, []byte("new"), 0o600))
-	info, err := os.Stat(src)
+	in, err := os.Open(src)
 	must(t, err)
+	defer in.Close()
 	dst := filepath.Join(t.TempDir(), "dst")
 	must(t, os.WriteFile(dst, []byte("old"), 0o600))
-	if _, err := copyFile(src, dst, info, MaxUploadSize); err == nil {
+	if _, err := copyFile(in, dst, MaxUploadSize); err == nil {
 		t.Error("copy over an existing file should fail")
 	}
 	if b, err := os.ReadFile(dst); err != nil || string(b) != "old" {

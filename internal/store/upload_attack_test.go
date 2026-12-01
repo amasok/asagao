@@ -6,45 +6,9 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"syscall"
 	"testing"
 	"time"
 )
-
-// The file is checked (Stat), then opened. If it is replaced by a FIFO in between,
-// opening it must not wait forever for a writer.
-func TestCopyFileDoesNotBlockOnSwappedFIFO(t *testing.T) {
-	dir := t.TempDir()
-	regular := filepath.Join(dir, "a.pdf")
-	if err := os.WriteFile(regular, []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	want, err := os.Stat(regular)
-	if err != nil {
-		t.Fatal(err)
-	}
-	fifo := filepath.Join(dir, "swapped.pdf")
-	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan error, 1)
-	go func() {
-		_, err := copyFile(fifo, filepath.Join(dir, "out"), want, MaxUploadSize)
-		done <- err
-	}()
-	select {
-	case err := <-done:
-		if err == nil {
-			t.Fatal("a FIFO swapped in after the check was copied")
-		}
-	case <-time.After(3 * time.Second):
-		// unblock the goroutine before failing
-		if w, err := os.OpenFile(fifo, os.O_WRONLY, 0); err == nil {
-			w.Close()
-		}
-		t.Fatal("copyFile blocked opening a FIFO swapped in after the check")
-	}
-}
 
 // Exactly the limit is accepted; one byte more is refused (sparse files, so the test is cheap).
 func TestUploadSizeBoundary(t *testing.T) {

@@ -57,8 +57,71 @@ func usableCwd(cwd, home string) bool {
 	return true
 }
 
-// Check resolves path and returns the real file to upload, or why it is refused.
+// Check resolves path and returns the real file to upload, or why it is refused. It is
+// Open without keeping the file open: what is uploaded must be read from the file Open
+// returns, since the path may be changed after the check (#114).
 func (p UploadPolicy) Check(path string) (string, error) {
+	f, err := p.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	return f.Name(), nil
+}
+
+var errUploadChanged = errors.New("upload_attachment: the file was changed while it was being checked; try again")
+
+// Open checks path as Check does and opens the real file, once: the checks of the file
+// itself (a hard link, the same file as at the checked path) are made on the file opened,
+// and what is uploaded is read from it. So a file, or a folder above it, replaced by a
+// symlink to ~/.ssh/id_ed25519 after the path was checked is not uploaded. The caller
+// closes the file.
+func (p UploadPolicy) Open(path string) (*os.File, error) {
+	real, err := p.checkPath(path)
+	if err != nil {
+		return nil, err
+	}
+	f, err := openNoFollow(real)
+	if err != nil {
+		if _, lerr := os.Lstat(real); lerr == nil {
+			return nil, errUploadChanged // the name is a symlink now (O_NOFOLLOW refused it)
+		}
+		return nil, err
+	}
+	if err := checkOpened(f, real); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
+// checkOpened checks the file f, opened at real (a path with no symlink in it when it was
+// checked).
+func checkOpened(f *os.File, real string) error {
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	// A hard link has no symlink to resolve: a link here to ~/.ssh/id_ed25519 or to
+	// asagao's token would look like an ordinary file of this folder.
+	if info.Mode().IsRegular() && links(info) > 1 {
+		return errors.New("upload_attachment: files with more than one hard link cannot be uploaded (copy the file instead)")
+	}
+	// O_NOFOLLOW covers the last element of the path only: a folder above it replaced by
+	// a symlink between the check and the open leads somewhere else. The path must still
+	// have no symlink in it, and the file opened must be the one at it.
+	if again, err := filepath.EvalSymlinks(real); err != nil || again != real {
+		return errUploadChanged
+	}
+	if at, err := os.Lstat(real); err != nil || !os.SameFile(at, info) {
+		return errUploadChanged
+	}
+	return nil
+}
+
+// checkPath resolves path and returns the real file to upload, or why it is refused, by
+// its path: the folders it may be in, and not hidden.
+func (p UploadPolicy) checkPath(path string) (string, error) {
 	if !filepath.IsAbs(path) {
 		return "", fmt.Errorf("upload_attachment: pass an absolute path (got %q)", path)
 	}
@@ -88,11 +151,6 @@ func (p UploadPolicy) Check(path string) (string, error) {
 		}
 		if hidden(rel) {
 			return "", errors.New("upload_attachment: hidden files and files in hidden folders (names starting with \".\") cannot be uploaded")
-		}
-		// A hard link has no symlink to resolve: a link here to ~/.ssh/id_ed25519 or to
-		// asagao's token would look like an ordinary file of this folder.
-		if info, err := os.Stat(real); err == nil && info.Mode().IsRegular() && links(info) > 1 {
-			return "", errors.New("upload_attachment: files with more than one hard link cannot be uploaded (copy the file instead)")
 		}
 		return real, nil
 	}
