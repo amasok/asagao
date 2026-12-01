@@ -66,7 +66,7 @@ func (h *harness) headers() []string {
 func (h *harness) columns() []string {
 	var out []string
 	for _, c := range h.m.boardColumns() {
-		out = append(out, c.name+" "+strings.Repeat("*", len(c.tasks)))
+		out = append(out, c.Name+" "+strings.Repeat("*", len(c.tasks)))
 	}
 	return out
 }
@@ -178,7 +178,7 @@ func TestBoardMovesChangeFieldValue(t *testing.T) {
 	if v := h.fieldValue("t1", "cf"); v != nil {
 		t.Fatalf("value = %v, want cleared", v)
 	}
-	if h.selected() != "t1" || h.m.boardColumns()[h.m.board.col].name != "未設定" {
+	if h.selected() != "t1" || h.m.boardColumns()[h.m.board.col].Name != "未設定" {
 		t.Fatalf("cursor should be on 未設定 with t1: %q col %d", h.selected(), h.m.board.col)
 	}
 	h.key("L") // the last column: nothing
@@ -228,7 +228,7 @@ func TestGroupByRefusesAndFallsBack(t *testing.T) {
 	st := groupingStore(t)
 	h := projectHarness(t, st, nil)
 	h.chooseGroup("承認")
-	if !strings.Contains(h.m.status, "読み取り専用") || h.m.list.grouping.kind != groupSection {
+	if !strings.Contains(h.m.status, "読み取り専用") || h.m.list.grouping.Kind != groupSection {
 		t.Fatalf("status %q, grouping %+v", h.m.status, h.m.list.grouping)
 	}
 	if raw, _ := st.GroupBy(context.Background(), "p1"); raw != "" {
@@ -247,7 +247,7 @@ func TestGroupByRefusesAndFallsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.run(h.m.loadTasks())
-	if h.m.list.grouping.kind != groupSection || !slices.Equal(h.headers(), []string{"家具", "手続き"}) {
+	if h.m.list.grouping.Kind != groupSection || !slices.Equal(h.headers(), []string{"家具", "手続き"}) {
 		t.Fatalf("a field no longer on the project should fall back to sections: %v", h.headers())
 	}
 }

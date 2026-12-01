@@ -413,24 +413,32 @@ func (s *Store) ListProjects(ctx context.Context, memberOnly bool) ([]ProjectVie
 		return nil, err
 	}
 	for i := range projects {
-		secs, err := s.db.QueryContext(ctx, "SELECT gid, name FROM sections WHERE project_gid = ? ORDER BY position", projects[i].GID)
+		secs, err := s.ProjectSections(ctx, projects[i].GID)
 		if err != nil {
 			return nil, err
 		}
-		for secs.Next() {
-			var sec SectionView
-			if err := secs.Scan(&sec.GID, &sec.Name); err != nil {
-				secs.Close()
-				return nil, err
-			}
-			projects[i].Sections = append(projects[i].Sections, sec)
-		}
-		secs.Close()
-		if err := secs.Err(); err != nil {
-			return nil, err
-		}
+		projects[i].Sections = append(projects[i].Sections, secs...)
 	}
 	return projects, nil
+}
+
+// ProjectSections returns the sections of a project in Asana's order (archived projects
+// too; none: empty).
+func (s *Store) ProjectSections(ctx context.Context, projectGID string) ([]SectionView, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT gid, name FROM sections WHERE project_gid = ? ORDER BY position", projectGID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	secs := []SectionView{}
+	for rows.Next() {
+		var sec SectionView
+		if err := rows.Scan(&sec.GID, &sec.Name); err != nil {
+			return nil, err
+		}
+		secs = append(secs, sec)
+	}
+	return secs, rows.Err()
 }
 
 // ResolveProject finds a project by gid, exact name, or unique partial name.
