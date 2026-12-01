@@ -143,7 +143,7 @@ func (m *Model) reloadDesk() tea.Cmd {
 	if m.deskListShown() {
 		cmds = append(cmds, m.loadTasks())
 	}
-	if d := m.detail.task; d != nil && d.LocalOnly {
+	if d := m.detail.task; d != nil && d.Place.IsDesk() {
 		if g := m.detailGID(); g != "" {
 			cmds = append(cmds, m.loadDetail(g))
 		}
@@ -158,7 +158,7 @@ func (m *Model) deskListShown() bool {
 		return true
 	}
 	for _, r := range m.list.all {
-		if r.task != nil && r.task.LocalOnly {
+		if r.task != nil && r.task.Place.IsDesk() {
 			return true
 		}
 	}
@@ -701,7 +701,7 @@ func sendingDestinations(ctx context.Context, st *app.UseCases, rows []row) map[
 // that it is being looked for in Asana, or who last changed it (deskWho), styled, and its
 // width ("" and 0 for nothing, and in a list narrower than deskWhoMinWidth).
 func (m *Model) deskTaskRight(t *readmodel.TaskSummary, w int, selected bool) (string, int) {
-	if !t.LocalOnly || w < deskWhoMinWidth || t.SendingTo != "" {
+	if !t.Place.IsDesk() || w < deskWhoMinWidth || t.SendingTo != "" {
 		return "", 0
 	}
 	text, recent := "", false

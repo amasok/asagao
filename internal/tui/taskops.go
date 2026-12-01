@@ -42,7 +42,7 @@ func (m *Model) confirmDeleteTask() tea.Cmd {
 	if t == nil {
 		return nil
 	}
-	if t.LocalOnly { // kept in a backup, put back from 手元の動き (desksend.go)
+	if t.Place.IsDesk() { // kept in a backup, put back from 手元の動き (desksend.go)
 		return m.confirmDeskDelete(deskChoice{task: *t})
 	}
 	task, ops := *t, m.taskOps(m.deps.Now())

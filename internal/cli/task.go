@@ -485,7 +485,7 @@ const localMark = "⌂"
 
 func taskRows(tasks []readmodel.TaskSummary) [][]string {
 	rows := make([][]string, 0, len(tasks))
-	marked := slices.ContainsFunc(tasks, func(t readmodel.TaskSummary) bool { return t.LocalOnly })
+	marked := slices.ContainsFunc(tasks, func(t readmodel.TaskSummary) bool { return t.Place.IsDesk() })
 	for _, t := range tasks {
 		tags := ""
 		if len(t.Tags) > 0 {
@@ -501,13 +501,13 @@ func taskRows(tasks []readmodel.TaskSummary) [][]string {
 			name += " " + b
 		}
 		where := membershipLabel(t.Memberships)
-		if where == "" && t.LocalOnly { // a local-only subtask: its parent's local-only project
+		if where == "" && t.Place.IsDesk() { // a local-only subtask: its parent's local-only project
 			where = t.ProjectName
 		}
 		row := []string{checkbox(t.Completed), formatDue(t), name, where, tags, t.GID}
 		if marked { // a column of its own, only when there are local-only tasks: Asana's lists are as they were
 			mark := ""
-			if t.LocalOnly {
+			if t.Place.IsDesk() {
 				mark = localMark
 			}
 			row = append([]string{mark}, row...)
@@ -530,7 +530,7 @@ func actorLabel(by string) string {
 
 func printTaskDetail(w io.Writer, d *readmodel.TaskDetail) {
 	title := checkbox(d.Completed) + " " + d.Name
-	if d.LocalOnly {
+	if d.Place.IsDesk() {
 		title = localMark + " " + title
 	}
 	fmt.Fprintf(w, "%s\n\n", title)
@@ -539,7 +539,7 @@ func printTaskDetail(w io.Writer, d *readmodel.TaskDetail) {
 			fmt.Fprintf(w, "  %s  %s\n", runewidth.FillRight(label, 12), v)
 		}
 	}
-	if d.LocalOnly {
+	if d.Place.IsDesk() {
 		row("手元", "この PC だけのタスク（Asana には送りません。"+d.GID+"）")
 		if d.ChangedAt != "" {
 			when := d.ChangedAt
@@ -659,7 +659,7 @@ func printTaskDetail(w io.Writer, d *readmodel.TaskDetail) {
 			fmt.Fprintf(w, "  %s  [%s]\n", at.Name, at.GID)
 		}
 	}
-	if d.DetailsFetchedAt == "" && !d.LocalOnly {
+	if d.DetailsFetchedAt == "" && !d.Place.IsDesk() {
 		fmt.Fprintln(w, "\n（コメントはまだ取得していません。オンラインで再度 show すると取得します）")
 	}
 }

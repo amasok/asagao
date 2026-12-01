@@ -187,15 +187,15 @@ func TestDeskWorkingNotes(t *testing.T) {
 		t.Fatalf("list_tasks where local = %v", got)
 	}
 	for _, tk := range list.Tasks {
-		if !tk.LocalOnly || tk.ChangedBy != "mcp:claude-code" || tk.ChangedAt == "" {
-			t.Errorf("listed %s: local_only %v, changed_by %q, changed_at %q", tk.Name, tk.LocalOnly, tk.ChangedBy, tk.ChangedAt)
+		if !tk.Place.IsDesk() || tk.ChangedBy != "mcp:claude-code" || tk.ChangedAt == "" {
+			t.Errorf("listed %s: local_only %v, changed_by %q, changed_at %q", tk.Name, tk.Place.IsDesk(), tk.ChangedBy, tk.ChangedAt)
 		}
 	}
 	// The default list is Asana's, as before.
 	var asanaList TasksOutput
 	mustCall(t, cs, "list_tasks", map[string]any{}, &asanaList)
 	for _, tk := range asanaList.Tasks {
-		if tk.LocalOnly {
+		if tk.Place.IsDesk() {
 			t.Errorf("list_tasks without where lists local-only %s", tk.Name)
 		}
 	}
@@ -214,7 +214,7 @@ func TestDeskWorkingNotes(t *testing.T) {
 
 	var got GetTaskOutput
 	mustCall(t, cs, "get_task", map[string]any{"gid": subs[0]}, &got)
-	if got.Task == nil || !got.Task.LocalOnly || !got.Task.Completed || got.Task.CreatedBy != "mcp:claude-code" {
+	if got.Task == nil || !got.Task.Place.IsDesk() || !got.Task.Completed || got.Task.CreatedBy != "mcp:claude-code" {
 		t.Fatalf("get_task = %+v", got.Task)
 	}
 
@@ -233,7 +233,7 @@ func TestDeskWorkingNotes(t *testing.T) {
 	// 作業メモ is listed after the Asana projects.
 	var ps ProjectsOutput
 	mustCall(t, cs, "list_projects", map[string]any{}, &ps)
-	if n := len(ps.Projects); n < 2 || ps.Projects[n-1].Name != "作業メモ" || !ps.Projects[n-1].LocalOnly || ps.Projects[0].LocalOnly {
+	if n := len(ps.Projects); n < 2 || ps.Projects[n-1].Name != "作業メモ" || !ps.Projects[n-1].Place.IsDesk() || ps.Projects[0].Place.IsDesk() {
 		t.Errorf("list_projects = %+v", ps.Projects)
 	}
 	if ops, _ := st.ListOps(context.Background()); len(ops) != 0 {
@@ -347,7 +347,7 @@ func TestDeskSectionsProjectsComments(t *testing.T) {
 
 	var po ProjectOutput
 	mustCall(t, cs, "get_project", map[string]any{"project": "ブログ"}, &po)
-	if !po.Project.LocalOnly || len(po.Project.Sections) != 2 || po.Counts == nil || po.Counts.Tasks != 1 {
+	if !po.Project.Place.IsDesk() || len(po.Project.Sections) != 2 || po.Counts == nil || po.Counts.Tasks != 1 {
 		t.Errorf("get_project = %+v %+v", po.Project, po.Counts)
 	}
 	var pw ProjectWriteOutput

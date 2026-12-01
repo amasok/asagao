@@ -510,8 +510,8 @@ func TestDeskQueryWhere(t *testing.T) {
 				t.Errorf("got %s; want %s", got, strings.Join(tc.want, ","))
 			}
 			for _, x := range ts {
-				if x.LocalOnly != gid.IsDesk(x.GID) {
-					t.Errorf("%s: local_only %v", x.GID, x.LocalOnly)
+				if x.Place.IsDesk() != gid.IsDesk(x.GID) {
+					t.Errorf("%s: local_only %v", x.GID, x.Place.IsDesk())
 				}
 			}
 		})
@@ -531,7 +531,7 @@ func TestDeskQueryWhere(t *testing.T) {
 	// The projects: Asana's first, then the local ones.
 	ps, err := q.ProjectsWithDesk(e.ctx, false, "")
 	e.must(err)
-	if n := len(ps); n != 3 || ps[n-1].GID != p || !ps[n-1].LocalOnly || ps[0].LocalOnly || ps[n-1].OpenTasks != 2 {
+	if n := len(ps); n != 3 || ps[n-1].GID != p || !ps[n-1].Place.IsDesk() || ps[0].Place.IsDesk() || ps[n-1].OpenTasks != 2 {
 		t.Errorf("projects %+v", ps)
 	}
 	for arg, want := range map[[2]string]string{{"手元", "local"}: p, {"手元", "all"}: p, {"新居", "all"}: "p1", {p, "asana"}: p} {
@@ -546,7 +546,7 @@ func TestDeskQueryWhere(t *testing.T) {
 	// A desk gid's detail is read from the desk.
 	r, err := q.ReadTask(e.ctx, l1)
 	e.must(err)
-	if r.Task == nil || !r.Task.LocalOnly || r.Task.Name != "担当なし 1" || r.MovedTo != "" || r.Note != "" {
+	if r.Task == nil || !r.Task.Place.IsDesk() || r.Task.Name != "担当なし 1" || r.MovedTo != "" || r.Note != "" {
 		t.Errorf("ReadTask(%s) = %+v", l1, r)
 	}
 }

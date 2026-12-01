@@ -598,7 +598,7 @@ func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, s
 	if badges := format.TaskBadges(*t); badges != "" {
 		extra = " " + badges + extra
 	}
-	if t.Pending && !t.LocalOnly { // (never on the local-only: ⌂ is never sent)
+	if t.Pending && !t.Place.IsDesk() { // (never on the local-only: ⌂ is never sent)
 		extra += " " + markPending
 	}
 	if t.NumSubtasks > 0 {
@@ -625,7 +625,7 @@ func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, s
 	}
 	// In a list of more than the local-only tasks, they start with ⌂.
 	local := ""
-	if t.LocalOnly && !m.currentScope().local {
+	if t.Place.IsDesk() && !m.currentScope().local {
 		local = markLocal + " "
 	}
 	right, rightW := m.deskTaskRight(t, w, selected)
@@ -726,7 +726,7 @@ func (m *Model) renderDetail(w int) string {
 	}
 	// A local-only task has none of Asana's people, tags, fields, files or dependencies:
 	// those items are not drawn (design.md 4 章).
-	local := d.LocalOnly
+	local := d.Place.IsDesk()
 	if local {
 		b.WriteString(m.deskDetailHead(d, w))
 	}
@@ -918,7 +918,7 @@ func (m *Model) renderDetail(w int) string {
 			if s.DueOn != "" {
 				text += "  " + m.st.dim.Render(shortDue(s.DueOn, m.deps.Now()))
 			}
-			if s.Pending && !s.LocalOnly {
+			if s.Pending && !s.Place.IsDesk() {
 				text += " " + markPending
 			}
 			row(item(itemSubtask, i), ansi.Truncate(text, w, "…"))

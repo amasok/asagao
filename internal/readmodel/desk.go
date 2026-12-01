@@ -9,9 +9,9 @@ import (
 
 // The local-only (desk) data of Issue #99: projects, sections, tasks and comments kept on
 // this computer only. The store reads them as the views of the cache (TaskSummary,
-// TaskDetail, ProjectView, with LocalOnly set); the rows below are the tables as they are,
-// for what is deleted (written to backups/desk-deleted.jsonl first, to restore it) and
-// what is overwritten.
+// TaskDetail, ProjectView, with Place set to gid.PlaceDesk); the rows below are the
+// tables as they are, for what is deleted (written to backups/desk-deleted.jsonl first, to
+// restore it) and what is overwritten.
 
 // DeskProjectRow is a row of desk_projects.
 type DeskProjectRow struct {

@@ -426,7 +426,7 @@ func (m *Model) loadDetail(gid string) tea.Cmd {
 			err = readmodel.ErrNotFound
 		}
 		me, _ := st.Query().MeGID(m.ctx) // whose comments can be changed
-		offered := err == nil && (d.LocalOnly || st.Query().StartDateOffered(m.ctx, gid, m.deps.Now()))
+		offered := err == nil && (d.Place.IsDesk() || st.Query().StartDateOffered(m.ctx, gid, m.deps.Now()))
 		return detailLoadedMsg{seq: seq, gid: gid, d: d, me: me, startOffered: offered, err: err}
 	}
 }

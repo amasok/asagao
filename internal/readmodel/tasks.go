@@ -1,6 +1,9 @@
 package readmodel
 
-import "github.com/amasok/asagao/internal/asana/model"
+import (
+	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/domain/gid"
+)
 
 type MembershipView struct {
 	ProjectGID  string `json:"project_gid"`
@@ -44,14 +47,16 @@ type TaskSummary struct {
 	// CustomFields: in lists, the fields that have a value; in a task's detail, every field
 	// of the task (and of its projects), with the choices of enum fields.
 	CustomFields []CustomFieldView `json:"custom_fields,omitempty"`
-	// LocalOnly: a local-only (desk:) task, kept on this computer and never sent to Asana
-	// (Issue #99). CreatedBy and ChangedBy are the front end that wrote it ("tui", "cli",
-	// "cli:agent", "mcp:<client>"), ChangedAt when it last changed (RFC 3339); they are set
-	// for local-only tasks only.
-	LocalOnly bool   `json:"local_only,omitempty"`
-	CreatedBy string `json:"created_by,omitempty"`
-	ChangedBy string `json:"changed_by,omitempty"`
-	ChangedAt string `json:"changed_at,omitempty"`
+	// Place is where the task is (Issue #107): Asana's (the zero value), or a local-only
+	// (desk:) task, kept on this computer and never sent to Asana (Issue #99). It is
+	// written in JSON as the "local_only" flag the views have always had (gid.Place).
+	// CreatedBy and ChangedBy are the front end that wrote it ("tui", "cli", "cli:agent",
+	// "mcp:<client>"), ChangedAt when it last changed (RFC 3339); they are set for
+	// local-only tasks only.
+	Place     gid.Place `json:"local_only,omitempty"`
+	CreatedBy string    `json:"created_by,omitempty"`
+	ChangedBy string    `json:"changed_by,omitempty"`
+	ChangedAt string    `json:"changed_at,omitempty"`
 	// SendingTo is, for a local-only task being sent to Asana, the Asana task it is queued
 	// as (a "local:" gid until the sync creates it); "" otherwise.
 	SendingTo string `json:"sending_to,omitempty"`

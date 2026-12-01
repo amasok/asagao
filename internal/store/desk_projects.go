@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -165,7 +166,7 @@ func (s *Store) DeskProjectOverview(ctx context.Context, g string) (readmodel.Pr
 
 func deskProjectView(ctx context.Context, q dbQuerier, p readmodel.DeskProjectRow) (readmodel.ProjectView, error) {
 	v := readmodel.ProjectView{GID: p.GID, Name: p.Name, IsMember: true, Archived: p.Archived,
-		Sections: []readmodel.SectionView{}, LocalOnly: true,
+		Sections: []readmodel.SectionView{}, Place: gid.PlaceDesk,
 		CreatedBy: p.CreatedBy, ChangedBy: p.ChangedBy, ChangedAt: p.ChangedAt}
 	secs, err := deskSections(ctx, q, p.GID)
 	if err != nil {
