@@ -40,11 +40,11 @@ func scanDeskTask(scan func(...any) error) (readmodel.DeskTaskRow, error) {
 	return t, err
 }
 
-const deskCommentColumns = `gid, task_gid, text_md, created_at, created_by, changed_at, sent_to`
+const deskCommentColumns = `gid, task_gid, text_md, created_at, created_by, changed_at, sent_to, maybe_in_asana_since`
 
 func scanDeskComment(scan func(...any) error) (readmodel.DeskCommentRow, error) {
 	var c readmodel.DeskCommentRow
-	err := scan(&c.GID, &c.TaskGID, &c.TextMD, &c.CreatedAt, &c.CreatedBy, &c.ChangedAt, &c.SentTo)
+	err := scan(&c.GID, &c.TaskGID, &c.TextMD, &c.CreatedAt, &c.CreatedBy, &c.ChangedAt, &c.SentTo, &c.MaybeInAsanaSince)
 	return c, err
 }
 

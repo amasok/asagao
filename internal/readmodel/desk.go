@@ -74,6 +74,10 @@ type DeskCommentRow struct {
 	CreatedBy string `json:"created_by"`
 	ChangedAt string `json:"changed_at"`
 	SentTo    string `json:"sent_to"`
+	// MaybeInAsanaSince is set on a comment that came back after it was sent at least
+	// once (Asana may have added it to its task): it stays on the desk and is not sent
+	// again, so that it is not added twice.
+	MaybeInAsanaSince string `json:"maybe_in_asana_since,omitempty"`
 }
 
 // DeskRows are rows of the desk tables: what a delete removes (the store hands them to

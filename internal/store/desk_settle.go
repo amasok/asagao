@@ -167,7 +167,8 @@ func deskSettle(ctx context.Context, tx *sql.Tx, now time.Time) (int, error) {
 		n++
 	}
 	for _, local := range plan.commentsLost {
-		if err := deskReturnComment(ctx, tx, local, desk.ActionReturnLost, now); err != nil {
+		// no trace of its send: it may have been added (an older process sent it)
+		if err := deskReturnComment(ctx, tx, local, desk.ActionReturnLost, deskTime(now), now); err != nil {
 			return n, err
 		}
 		n++

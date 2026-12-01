@@ -156,7 +156,7 @@ func (s *Store) DeskSendTask(ctx context.Context, in readmodel.DeskSend, by stri
 			if c.SentTo != "" {
 				continue
 			}
-			if !in.IncludeComments {
+			if !in.IncludeComments || c.MaybeInAsanaSince != "" { // maybe added already: not twice
 				out.KeptLocal = append(out.KeptLocal, c.GID)
 				continue
 			}
@@ -266,7 +266,7 @@ func (s *Store) DeskSendRows(ctx context.Context, g string, includeSubtasks bool
 		}
 		cs, err := deskCommentsOf(ctx, tx, taskGIDs(out.Tasks))
 		for _, c := range cs {
-			if c.SentTo == "" {
+			if c.SentTo == "" && c.MaybeInAsanaSince == "" {
 				out.Comments = append(out.Comments, c)
 			}
 		}

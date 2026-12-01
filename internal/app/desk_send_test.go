@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	gosync "sync"
 	"testing"
@@ -44,8 +45,10 @@ type fakeAsana struct {
 	refuse map[string]int
 	// lose[name]: the create of a task named name is made, then answered 502.
 	lose map[string]bool
-	// refuseComments: every comment is answered 400.
+	// refuseComments: every comment is answered 400; commentStatus: answered that status
+	// (a 5xx), whether Asana added it is not told.
 	refuseComments bool
+	commentStatus  int
 	// project creation: made then the connection dropped (loseProject), answered 502
 	// without making it (failProject), or held until release is closed.
 	loseProject, failProject bool
@@ -120,6 +123,10 @@ func (f *fakeAsana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost && len(parts) == 3 && parts[0] == "tasks" && parts[2] == "stories":
 		if f.refuseComments {
 			reply(w, 400, nil)
+			return
+		}
+		if f.commentStatus != 0 {
+			reply(w, f.commentStatus, nil)
 			return
 		}
 		f.mu.Lock()
@@ -1206,5 +1213,62 @@ func TestDeskSendSettlesASubtaskFirst(t *testing.T) {
 		time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), `{"parent_desk":"`+b+`"}`, d)
 	if _, err := e.desk().Send(e.ctx, app.DeskSendInput{GID: b, Project: "新居", IncludeSubtasks: true}, nil); !errors.Is(err, readmodel.ErrDeskMaybeInAsana) {
 		t.Fatalf("offline: %v", err)
+	}
+}
+
+// A comment sent (answered 502, so Asana may have added it) and then discarded comes back
+// to the desk marked: sending its task again (here its memo task) keeps it on the desk
+// rather than adding it a second time.
+func TestDeskCommentMaybeInAsanaIsNotSentAgain(t *testing.T) {
+	e := newSendEnv(t)
+	e.fake.commentStatus = 502
+	a := e.task(desk.NewTask{Name: "コメントが消える"})
+	cg, err := e.desk().AddComment(e.ctx, a, "送ったかもしれない")
+	e.must(err)
+	e.send(app.DeskSendInput{GID: a, Project: "新居", IncludeComments: true})
+	e.push(true)
+	if r := e.record(a); r.SentTo == "" || gid.IsLocal(r.SentTo) {
+		t.Fatalf("task %+v", r)
+	}
+	ops, _ := e.st.ListOps(e.ctx)
+	var add int64
+	for _, op := range ops {
+		if op.Kind == "add_comment" {
+			add = op.ID
+		}
+	}
+	if add == 0 {
+		t.Fatalf("no add_comment left: %+v", ops)
+	}
+	e.must(e.st.DiscardOp(e.ctx, add))
+	rows, err := e.st.DeskExport(e.ctx)
+	e.must(err)
+	var kept *readmodel.DeskCommentRow
+	for i, c := range rows.Comments {
+		if c.GID == cg {
+			kept = &rows.Comments[i]
+		}
+	}
+	if kept == nil || kept.SentTo != "" || kept.MaybeInAsanaSince == "" {
+		t.Fatalf("comment %+v", kept)
+	}
+	e.fake.commentStatus = 0
+	out := e.send(app.DeskSendInput{GID: kept.TaskGID, Project: "新居", IncludeComments: true})
+	if !slices.Contains(out.KeptLocal, cg) || e.opsOf("add_comment") != 0 {
+		t.Fatalf("sent again: %+v (%d add_comment)", out, e.opsOf("add_comment"))
+	}
+	// a comment refused for sure (400 at its first try) is not marked: it can be sent again
+	e2 := newSendEnv(t)
+	e2.fake.refuseComments = true
+	b := e2.task(desk.NewTask{Name: "断られた"})
+	cg2, err := e2.desk().AddComment(e2.ctx, b, "断られた")
+	e2.must(err)
+	e2.send(app.DeskSendInput{GID: b, Project: "新居", IncludeComments: true})
+	e2.push(true)
+	rows, _ = e2.st.DeskExport(e2.ctx)
+	for _, c := range rows.Comments {
+		if c.GID == cg2 && c.MaybeInAsanaSince != "" {
+			t.Fatalf("a refused comment marked: %+v", c)
+		}
 	}
 }

@@ -589,7 +589,8 @@ CREATE TABLE desk_comments (
 	created_at TEXT NOT NULL DEFAULT '',
 	created_by TEXT NOT NULL DEFAULT '',
 	changed_at TEXT NOT NULL DEFAULT '',
-	sent_to    TEXT NOT NULL DEFAULT ''
+	sent_to    TEXT NOT NULL DEFAULT '',
+	maybe_in_asana_since TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX desk_comments_task ON desk_comments(task_gid, created_at);
 CREATE INDEX desk_comments_sent_to ON desk_comments(sent_to);

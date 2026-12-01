@@ -263,9 +263,29 @@ func deskReturnOp(ctx context.Context, tx *sql.Tx, op *Op, action desk.Action, d
 		return deskReturnSend(ctx, tx, op.TaskGID, action, definite, now)
 	case OpAddComment:
 		p, _ := outbox.BestEffortPayload[outbox.AddComment](*op)
-		return deskReturnComment(ctx, tx, p.StoryGID, action, now)
+		return deskReturnComment(ctx, tx, p.StoryGID, action, sentSince(op, definite, now), now)
 	}
 	return nil
+}
+
+// sentSince is since when what entry op sends may be in Asana, "" when it surely is not:
+// it was sent (with definite, Asana's answer to the last request said no, so only an
+// earlier one may have made it).
+func sentSince(op *Op, definite bool, now time.Time) string {
+	maybe := op.Verify || op.Attempts > 1
+	if !definite {
+		maybe = maybe || op.SentAt != "" || op.Attempts > 0
+	}
+	if !maybe {
+		return ""
+	}
+	if op.SentAt != "" {
+		return op.SentAt
+	}
+	if now.IsZero() {
+		now = time.Now()
+	}
+	return deskTime(now)
 }
 
 // deskSendOf reports whether outbox entry op sends something of the desk (a desk task's
@@ -434,8 +454,11 @@ func (w *deskWrite) returnTask(t readmodel.DeskTaskRow, cache *cachedValues, may
 
 // deskReturnComment returns to the desk the desk comment being sent as local, whose
 // add_comment is being discarded. When its task is in Asana by now, the comment goes to
-// the task's memo task.
-func deskReturnComment(ctx context.Context, tx *sql.Tx, local string, action desk.Action, now time.Time) error {
+// the task's memo task. maybeSince is set when the add_comment may have reached Asana (it
+// was sent): the comment keeps it, and is not sent again (Asana does not say which task's
+// stories a lost comment went to cheaply enough to look, and adding it twice is worse
+// than keeping it on the desk).
+func deskReturnComment(ctx context.Context, tx *sql.Tx, local string, action desk.Action, maybeSince string, now time.Time) error {
 	if !gid.IsLocal(local) {
 		return nil
 	}
@@ -455,7 +478,8 @@ func deskReturnComment(ctx context.Context, tx *sql.Tx, local string, action des
 				return err
 			}
 		}
-		if _, err := w.exec("UPDATE desk_comments SET sent_to = '', task_gid = ? WHERE gid = ?", task, c.GID); err != nil {
+		if _, err := w.exec("UPDATE desk_comments SET sent_to = '', task_gid = ?, maybe_in_asana_since = ? WHERE gid = ?",
+			task, maybeSince, c.GID); err != nil {
 			return err
 		}
 		if err := w.log(action, t.GID, t.ProjectGID, t.Name); err != nil {

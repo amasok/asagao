@@ -24,7 +24,7 @@ func init() {
 			return nil
 		}
 		// A local-only comment being sent goes back to the desk (Issue #99).
-		if err := deskReturnComment(ctx, tx, gid, desk.ActionReturn, time.Time{}); err != nil {
+		if err := deskReturnComment(ctx, tx, gid, desk.ActionReturn, sentSince(op, false, time.Time{}), time.Time{}); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM stories WHERE gid = ?", gid); err != nil {

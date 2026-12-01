@@ -23,7 +23,7 @@
 | `desk_projects` | gid (PK), name, notes_md, color, archived, position, created_at, created_by, changed_at, changed_by, sent_to, sending_since, send_checks |
 | `desk_sections` | gid (PK), project_gid, name, position |
 | `desk_tasks` | gid (PK), project_gid, section_gid, parent_gid, name, notes_md, completed, completed_at, due_on, start_on, position, created_at, created_by, changed_at, changed_by, sent_to, sent_at, send_target (行き先の JSON), sent_values (送った名前・html_notes・完了・期日の JSON), maybe_in_asana_since, returned_at, memo_for |
-| `desk_comments` | gid (PK), task_gid, text_md, created_at, created_by, changed_at, sent_to |
+| `desk_comments` | gid (PK), task_gid, text_md, created_at, created_by, changed_at, sent_to, maybe_in_asana_since |
 | `desk_activity` | id (INTEGER PK), at, by, action, target_gid, project_gid, name (新しい 500 件だけ残す) |
 | `desk_meta` | key (PK), value (`rev`: 手元を変えるたびに 1 増やす。`default_project`: 「作業メモ」の gid) |
 
@@ -387,6 +387,7 @@ Asana に上げますか？
   - 見つかった: 上げた印に付け替える (二重に作らない)。戻した後に変えた行 (`changed_at` が `returned_at` より後) は、説明とコメントを消さずに、上の「上げなかったコメント」と同じメモのタスクに移してから印にする。
   - 見つからなかった: 印を消す。
   - 確かめられない (オフライン・エラー): 印を残して次の同期で確かめ直す。印がある間は上げるのを断り、「Asana にできているかを確かめてから上げます。次の同期のあとにもう一度試してください」と返す (二重に作らない)。
+- **送ったか分からないコメント**: 一度でも送った `add_comment` (5xx・接続切れの後) を捨てたときは、戻すコメントの `maybe_in_asana_since` に送った時刻を書く。印のあるコメントは手元に残すだけで、タスクを上げ直しても (`include_comments` でも) 上げない (`kept_local` に入れる)。どのタスクのコメントに付いたかを Asana で探すのは重いので、二重に付けるより手元に残す。
 - **Asana が確かに断ったとき**: 上げる作成が 404 以外の 4xx で断られ、一度も届いていない (作られていないのが確か) なら、push は記録を残して捨て (理由は `rejected`)、上の流れで手元に戻す。手元のタスクが「上げている途中」のまま止まらない。5xx の上限超えや照合待ちは今のまま outbox に残す。
 - **初期化の知らせ**: 初期化で捨てた「上げる作成」は、破棄の記録 (reason `reset`) に「手元に戻しました」と添え、「破棄しました」とだけは出さない。
 - **サブタスクだけが戻ったとき**: 親がもう Asana にあるので、手元のプロジェクトの先頭に親なしで戻し、活動の記録に「親は Asana: <名前>」と書く。
