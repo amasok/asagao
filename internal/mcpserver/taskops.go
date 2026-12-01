@@ -2,11 +2,11 @@ package mcpserver
 
 import (
 	"context"
+	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/asana/model"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/amasok/asagao/internal/asana/model"
-	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -52,7 +52,7 @@ func (s *Server) deleteTask(ctx context.Context, _ *mcp.CallToolRequest, in Dele
 		if err != nil {
 			return nil, DeleteTaskOutput{}, err
 		}
-		return nil, DeleteTaskOutput{WriteOutput: WriteOutput{TaskGID: in.GID, LocalOnly: idgid.IsDesk(in.GID), Note: "dry run: nothing was changed"},
+		return nil, DeleteTaskOutput{WriteOutput: WriteOutput{TaskGID: in.GID, LocalOnly: app.LocalOnly(in.GID), Note: "dry run: nothing was changed"},
 			DryRun: true, Plan: plan}, nil
 	}
 	plan, r, err := ops.Delete(ctx, in.GID)

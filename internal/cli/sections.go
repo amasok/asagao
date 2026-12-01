@@ -10,7 +10,6 @@ import (
 
 	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/capability"
-	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/tag"
 )
 
@@ -52,7 +51,7 @@ func (a *app) sectionCreateCmd() *cobra.Command {
 // sectionName is the name of section gid of project projectGID: a local-only one's from the
 // local project, an Asana one's from the cache.
 func sectionName(ctx context.Context, st *Local, sections *usecase.Sections, projectGID, gid string) (string, error) {
-	if !idgid.IsDesk(gid) {
+	if !usecase.LocalOnly(gid) {
 		return sections.Store.SectionName(ctx, gid)
 	}
 	v, _, err := st.App.Query().DeskProjectDetail(ctx, projectGID)

@@ -9,7 +9,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
-	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/sync"
 	"github.com/amasok/asagao/internal/termsafe"
@@ -353,7 +352,7 @@ func (m *Model) archive(project string) tea.Cmd {
 		return nil
 	}
 	name := m.currentScope().name
-	if localgid.IsDesk(project) {
+	if app.LocalOnly(project) {
 		ps, archived := m.deps.App.Projects(m.deps.Now), true
 		return func() tea.Msg {
 			if _, err := ps.UpdateHere(m.ctx, project, app.ProjectUpdate{Archived: &archived}); err != nil {

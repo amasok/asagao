@@ -85,3 +85,12 @@ func TestWhereIsASetOfPlaces(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalOnlyAndCanFollowTheCapabilities(t *testing.T) {
+	if !LocalOnly("desk:1") || LocalOnly("123") || LocalOnly("") || LocalOnly("local:x") {
+		t.Error("only what the desk takes stays on this computer")
+	}
+	if !Can("desk:1", capability.OpEditKeepsFile) || Can("123", capability.OpEditKeepsFile) || !Can("123", capability.OpFetch) || Can("desk:1", capability.OpFetch) {
+		t.Error("Can must follow route and the table")
+	}
+}

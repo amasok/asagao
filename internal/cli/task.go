@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	usecase "github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/desk"
 	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/task"
@@ -147,7 +148,7 @@ func (a *app) taskListCmd() *cobra.Command {
 				return err
 			}
 			tf := &list.Filter
-			local := idgid.IsDesk(tf.ProjectGID)
+			local := !usecase.Can(tf.ProjectGID, capability.OpFetch)
 			if tf.ProjectGID != "" && !local { // a local-only project has nothing to fetch
 				a.openProject(cmd, st, tf.ProjectGID, offline)
 			}
@@ -232,7 +233,7 @@ func (a *app) searchCmd() *cobra.Command {
 			}
 			list.Filter.Query = strings.Join(args, " ")
 			tf := list.Filter
-			local := idgid.IsDesk(tf.ProjectGID)
+			local := !usecase.Can(tf.ProjectGID, capability.OpFetch)
 			if tf.ProjectGID != "" && !local {
 				a.openProject(cmd, st, tf.ProjectGID, offline)
 			}
@@ -338,7 +339,7 @@ func (a *app) taskShowCmd() *cobra.Command {
 				return err
 			}
 			defer st.Close()
-			if idgid.IsDesk(args[0]) {
+			if usecase.LocalOnly(args[0]) {
 				return a.showDeskTask(cmd, st, args[0], offline)
 			}
 

@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"github.com/amasok/asagao/internal/domain/capability"
 	"slices"
 	"strings"
 
@@ -10,7 +11,6 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/amasok/asagao/internal/app"
-	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/tag"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -38,7 +38,7 @@ const (
 // local project (the desk) is always grouped by its sections (its tasks have no assignee
 // or custom fields).
 func resolveGrouping(ctx context.Context, st *app.UseCases, project string) grouping {
-	if localgid.IsDesk(project) {
+	if !app.Can(project, capability.OpGroupBy) {
 		return grouping{}
 	}
 	raw, err := st.ViewState().GroupBy(ctx, project)
@@ -165,7 +165,7 @@ func (m *Model) showGroupByPicker(msg groupFieldsMsg) {
 		p.items = append(p.items, item)
 	}
 	add(pickerItem{label: "セクション", value: ""})
-	if localgid.IsDesk(msg.project) { // a local project: its sections only
+	if !app.Can(msg.project, capability.OpGroupBy) { // a local project: its sections only
 		m.picker = p
 		return
 	}

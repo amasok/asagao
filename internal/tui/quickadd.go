@@ -6,7 +6,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
-	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
@@ -21,7 +20,7 @@ import (
 // selection stays where it is (the new task is not selected).
 func (m *Model) quickCreate(line string, now time.Time, in app.CreateHereInput, defaultDue, done string, keep bool) tea.Cmd {
 	ctx, st, tasks, find := m.ctx, m.deps.App, m.tasks(now), m.nameFinder()
-	if localgid.IsDesk(in.Project) || localgid.IsDesk(in.Parent) || localgid.IsDesk(in.Section) {
+	if app.LocalOnly(in.Project) || app.LocalOnly(in.Parent) || app.LocalOnly(in.Section) {
 		return m.quickCreateOnDesk(line, now, in, defaultDue, done, keep)
 	}
 	return func() tea.Msg {

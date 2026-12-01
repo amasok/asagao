@@ -158,7 +158,7 @@ func (s *Server) refuseDesk(ctx context.Context, p *mcp.CallToolParamsRaw) error
 			continue
 		}
 		for _, v := range stringArgs(args[k]) {
-			if idgid.IsDesk(v) {
+			if app.LocalOnly(v) {
 				return &app.DeskUnsupportedError{Op: p.Name, GID: v}
 			}
 		}
@@ -239,7 +239,7 @@ type SendToAsanaOutput struct {
 }
 
 func (s *Server) sendToAsana(ctx context.Context, _ *mcp.CallToolRequest, in SendToAsanaInput) (*mcp.CallToolResult, SendToAsanaOutput, error) {
-	if !idgid.IsDesk(in.GID) {
+	if !app.LocalOnly(in.GID) {
 		return nil, SendToAsanaOutput{}, fmt.Errorf("send_to_asana needs a local-only (desk:) task or project; %q is not one", in.GID)
 	}
 	kind, err := s.query().DeskKind(ctx, in.GID)
@@ -395,7 +395,7 @@ type CopyToLocalOutput struct {
 }
 
 func (s *Server) copyToLocal(ctx context.Context, _ *mcp.CallToolRequest, in CopyToLocalInput) (*mcp.CallToolResult, CopyToLocalOutput, error) {
-	if idgid.IsDesk(in.GID) {
+	if app.LocalOnly(in.GID) {
 		return nil, CopyToLocalOutput{}, fmt.Errorf("copy_to_local needs an Asana task; %s is local-only already", in.GID)
 	}
 	note := app.NoteLocalOnly

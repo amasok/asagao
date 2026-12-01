@@ -31,6 +31,14 @@ func Capabilities(p gid.Place) capability.Table { return capability.Of(p) }
 // section's or comment's gid) can do.
 func CapabilitiesOf(g string) capability.Table { return capability.Of(route(g)) }
 
+// LocalOnly reports whether the writes to g stay on this computer: its place sends nothing
+// (it has no OpSend). The entry points ask it, not g's prefix, when what they show or
+// offer differs for local-only data.
+func LocalOnly(g string) bool { return !CapabilitiesOf(g).Can(capability.OpSend) }
+
+// Can reports whether op works in the place that takes the writes to g.
+func Can(g string, op capability.Op) bool { return CapabilitiesOf(g).Can(op) }
+
 // NoteLocalOnly is the note of a write that stays on this computer: nothing is sent, so
 // nothing is to be retried or synced (the MCP tools' and `--json`'s "note").
 const NoteLocalOnly = "local-only: kept on this computer, nothing to send to Asana"

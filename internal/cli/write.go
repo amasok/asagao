@@ -16,7 +16,7 @@ import (
 	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/auth"
-	idgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/richtext"
@@ -373,7 +373,7 @@ func (a *app) taskCreateCmd() *cobra.Command {
 			o.name = strings.Join(args, " ")
 			// .asana.json names an Asana project: not for a local-only task, nor one in a
 			// local-only section (desk:), which is in its own local-only project
-			if !cmd.Flags().Changed("project") && o.parent == "" && !o.localOnly && !idgid.IsDesk(o.section) {
+			if !cmd.Flags().Changed("project") && o.parent == "" && !o.localOnly && !usecase.LocalOnly(o.section) {
 				c, err := a.repoContext()
 				if err != nil {
 					return err
@@ -527,7 +527,7 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 		})
 	detach := a.writeCommand("detach <添付の gid> --yes", "添付を削除する（取り消せません。gid は task show で表示されます）", cobra.ExactArgs(1),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
-			if err := a.confirmDelete(cmd, "添付 "+args[0]); err != nil {
+			if err := a.confirmDelete(cmd, "添付 ", args[0]); err != nil {
 				return writeResult{}, "", err
 			}
 			copies := st.App.Copies("", time.Now)
@@ -642,7 +642,7 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			v := "approved"
 			tasks := taskUseCases(st)
-			if idgid.IsDesk(args[0]) { // refused by the use case, before the task is read from the cache
+			if usecase.LocalOnly(args[0]) { // refused by the use case, before the task is read from the cache
 				_, err := tasks.ResolveUpdateFor(cmd.Context(), args[0], usecase.UpdateTaskInput{Approval: &v})
 				return writeResult{}, "", err
 			}
@@ -843,7 +843,7 @@ func (a *app) commentCmd() *cobra.Command {
 	edit.Example = "  asagao comment edit 1209876543210 \"誤字を直しました\"   # gid は task show で表示されます"
 	del := a.writeCommand("delete <コメントの gid> --yes", "自分のコメントを削除する（取り消せません）", cobra.ExactArgs(1),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
-			if err := a.confirmDelete(cmd, "コメント "+args[0]); err != nil {
+			if err := a.confirmDelete(cmd, "コメント ", args[0]); err != nil {
 				return writeResult{}, "", err
 			}
 			c := comments(st)
@@ -855,13 +855,15 @@ func (a *app) commentCmd() *cobra.Command {
 	return cmd
 }
 
-// confirmDelete refuses a delete (what) that cannot be undone unless --yes is given; a
-// dry run, which changes nothing, needs no --yes.
-func (a *app) confirmDelete(cmd *cobra.Command, what string) error {
+// confirmDelete refuses the delete of g (what g is: "コメント ") unless --yes is given; a
+// dry run, which changes nothing, needs no --yes. What its place keeps a backup of can be
+// put back; the rest cannot be undone once sent.
+func (a *app) confirmDelete(cmd *cobra.Command, what, g string) error {
+	what += g
 	if yes, _ := cmd.Flags().GetBool("yes"); yes || a.dryRun {
 		return nil
 	}
-	if strings.Contains(what, idgid.DeskPrefix) {
+	if usecase.Can(g, capability.OpRestore) {
 		return fmt.Errorf("手元の%sを削除します。削除するには --yes を付けてください（消したものは TUI の「手元の動き」から戻せます）", what)
 	}
 	return fmt.Errorf("%sを削除します。Asana に送ったあとは取り消せません。削除するには --yes を付けてください（--dry-run で何が変わるか確かめられます）", what)

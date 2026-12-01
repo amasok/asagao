@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/amasok/asagao/internal/domain/capability"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -492,7 +493,7 @@ func (s *Server) listTasks(ctx context.Context, _ *mcp.CallToolRequest, in ListT
 	if in.GroupBy != "" && f.ProjectGID == "" {
 		return nil, TasksOutput{}, errors.New("group_by requires project")
 	}
-	local := idgid.IsDesk(f.ProjectGID)
+	local := !app.Can(f.ProjectGID, capability.OpFetch)
 	if in.GroupBy != "" && local {
 		return nil, TasksOutput{}, fmt.Errorf("group_by works on Asana projects only; %s is local-only", f.ProjectGID)
 	}
@@ -544,7 +545,7 @@ func (s *Server) searchTasks(ctx context.Context, _ *mcp.CallToolRequest, in Sea
 	}
 	list.Filter.Query = in.Query
 	f := list.Filter
-	local := idgid.IsDesk(f.ProjectGID)
+	local := !app.Can(f.ProjectGID, capability.OpFetch)
 	var note string
 	if f.ProjectGID != "" && !local {
 		note, _ = s.openProject(ctx, f.ProjectGID)
@@ -635,7 +636,7 @@ func (s *Server) filter(ctx context.Context, in TaskFilterInput, where app.Where
 }
 
 func (s *Server) getTask(ctx context.Context, _ *mcp.CallToolRequest, in GetTaskInput) (*mcp.CallToolResult, GetTaskOutput, error) {
-	if idgid.IsDesk(in.GID) {
+	if app.LocalOnly(in.GID) {
 		return s.getDeskTask(ctx, in)
 	}
 	var out GetTaskOutput
@@ -864,7 +865,7 @@ func (s *Server) updateDeskTask(ctx context.Context, in UpdateTaskInput) (*mcp.C
 // updateTask resolves and checks all of its input before writing anything, so that a bad
 // name (tag, follower, project) does not leave half of the update saved.
 func (s *Server) updateTask(ctx context.Context, _ *mcp.CallToolRequest, in UpdateTaskInput) (*mcp.CallToolResult, WriteOutput, error) {
-	if idgid.IsDesk(in.GID) {
+	if app.LocalOnly(in.GID) {
 		return s.updateDeskTask(ctx, in)
 	}
 	now := s.Now()

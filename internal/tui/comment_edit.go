@@ -1,13 +1,13 @@
 package tui
 
 import (
+	tea "charm.land/bubbletea/v2"
+	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/domain/capability"
+	"github.com/amasok/asagao/internal/domain/rich"
 	"slices"
 	"strings"
 
-	tea "charm.land/bubbletea/v2"
-
-	localgid "github.com/amasok/asagao/internal/domain/gid"
-	"github.com/amasok/asagao/internal/domain/rich"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/richtext"
 )
@@ -19,7 +19,7 @@ import (
 // isMyComment reports whether c was written by the logged-in user. Every comment of a
 // local-only task is (it is on this computer only, whoever wrote it there).
 func (m *Model) isMyComment(c readmodel.StoryView) bool {
-	if localgid.IsDesk(c.GID) {
+	if app.Can(c.GID, capability.OpAnyComment) {
 		return c.Type == "comment"
 	}
 	return c.Type == "comment" && c.CreatedBy != nil && m.detail.me != "" && c.CreatedBy.GID == m.detail.me
@@ -84,7 +84,7 @@ func (m *Model) handleItemPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 				}
 			}
 			after := "（Asana に送ったあとは取り消せません）"
-			if localgid.IsDesk(gid) {
+			if app.Can(gid, capability.OpRestore) {
 				after = "（「" + markLocal + " " + deskActivityName + "」から戻せます）"
 			}
 			m.picker = &picker{kind: pickConfirmDel, title: what + "を削除しますか？" + after,

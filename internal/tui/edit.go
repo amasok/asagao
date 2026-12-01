@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/amasok/asagao/internal/domain/capability"
 	"os"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
-	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/rich"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/richtext"
@@ -284,7 +284,7 @@ func (m *Model) applyEdit(msg editDoneMsg) tea.Cmd {
 		m.status = "編集内容を読めませんでした（" + err.Error() + "）。内容は " + msg.path + " に残っています"
 		return nil
 	}
-	if localgid.IsDesk(msg.gid) { // the file is kept until it is saved (desksend.go)
+	if app.Can(msg.gid, capability.OpEditKeepsFile) { // the file is kept until it is saved (desksend.go)
 		return m.applyDeskEdit(msg, doc)
 	}
 	os.Remove(msg.path)
