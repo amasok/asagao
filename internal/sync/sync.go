@@ -414,8 +414,8 @@ func isForbidden(err error) bool {
 // FetchDetails refreshes one task with its subtasks and stories (comments and activity).
 // Comments do not change a task's modified_at, so they are fetched on demand rather than by Run.
 func (s *Details) FetchDetails(ctx context.Context, taskGID string) error {
-	if localgid.IsLocal(taskGID) {
-		return nil // created offline; nothing on the server yet
+	if !localgid.IsServer(taskGID) {
+		return nil // created offline (nothing on the server yet), or local-only (never asked)
 	}
 	t, err := s.API.TaskDetail(ctx, taskGID)
 	if err != nil {

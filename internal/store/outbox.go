@@ -1060,7 +1060,17 @@ func getOpTx(ctx context.Context, tx *sql.Tx, id int64) (*Op, error) {
 	return op, err
 }
 
+// ErrDeskInOutbox is outbox.ErrDeskInOutbox: an entry that names a local-only (desk) gid
+// is never queued (Issue #99).
+var ErrDeskInOutbox = outbox.ErrDeskInOutbox
+
+// saveOp writes op to the outbox (a new entry when its ID is 0). Every entry is queued or
+// rewritten through here, so it refuses one that names a local-only gid (its task_gid, or
+// a gid key of its payload: outbox.DeskRefs) with ErrDeskInOutbox, whatever code built it.
 func saveOp(ctx context.Context, tx *sql.Tx, op *Op) error {
+	if err := outbox.CheckNoDesk(*op); err != nil {
+		return err
+	}
 	payload, err := json.Marshal(op.Payload)
 	if err != nil {
 		return err

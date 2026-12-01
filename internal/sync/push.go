@@ -246,6 +246,15 @@ func (s *Pusher) pushEntry(ctx context.Context, snapshot outbox.Op, first int, v
 		if op.State != outbox.StatePending || (op.Verify && verified[op.ID]) {
 			break // sent again during this push already: verify on the next one
 		}
+		// An entry naming a local-only (desk) gid is never sent (Issue #99): the store does
+		// not queue one, and one that got in anyway (an older build, a bug) fails here.
+		if derr := outbox.CheckNoDesk(*op); derr != nil {
+			if err := s.Store.MarkOpFailed(ctx, op.ID, derr); err != nil {
+				return err
+			}
+			res.Failed++
+			break
+		}
 		if held, err := s.holdUnreadable(ctx, *op); err != nil {
 			return err
 		} else if held {
