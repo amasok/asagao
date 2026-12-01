@@ -219,3 +219,35 @@ func TestAttackMilestoneWithdrawRestoresCustomType(t *testing.T) {
 		t.Fatalf("before %+v after %+v", before, after)
 	}
 }
+
+// A later edit that is a separate entry (the first one is being sent, so it is not folded
+// into): it stays queued and shown, and the withdrawal leaves it alone.
+func TestAttackWithdrawMilestoneLaterEntryStays(t *testing.T) {
+	_, _, st := setupStart(t, map[string]any{"due_on": "2026-12-10", "resource_subtype": "default_task"})
+	ctx := context.Background()
+	if err := st.UpdateTaskLocal(ctx, "t1", map[string]any{"resource_subtype": "milestone", "name": "A"}, now); err != nil {
+		t.Fatal(err)
+	}
+	ops, _ := st.ListOps(ctx)
+	if ok, err := st.BeginSend(ctx, ops[0].ID, now); !ok || err != nil {
+		t.Fatalf("begin send %v %v", ok, err)
+	}
+	if err := st.UpdateTaskLocal(ctx, "t1", map[string]any{"completed": true, "name": "B"}, now); err != nil {
+		t.Fatal(err)
+	}
+	if ops, _ := st.ListOps(ctx); len(ops) != 2 {
+		t.Fatalf("expected a separate later entry: %+v", ops)
+	}
+	rest, d, err := st.WithdrawMilestone(ctx, ops[0].ID, "r", now)
+	if err != nil || rest == nil || d.Reason != "r" {
+		t.Fatalf("rest %+v discard %+v err %v", rest, d, err)
+	}
+	got, _ := st.GetTask(ctx, "t1")
+	if got.Name != "B" || !got.Completed || got.ResourceSubtype == "milestone" || !got.Pending {
+		t.Fatalf("t1 = %+v", got)
+	}
+	ops, _ = st.ListOps(ctx)
+	if len(ops) != 2 || ops[0].State != store.OpPending {
+		t.Fatalf("ops = %+v", ops)
+	}
+}
