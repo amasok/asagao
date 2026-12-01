@@ -186,7 +186,7 @@ func TestAttackNoDeskGIDReachesTheCacheOrTheOutbox(t *testing.T) {
 						calls++
 						out := m.Func.Call(in)
 						if len(out) > 0 {
-							if err, _ := out[len(out)-1].Interface().(error); err != nil && errors.Is(err, store.ErrDeskInOutbox) {
+							if err, _ := out[len(out)-1].Interface().(error); err != nil && errors.Is(err, store.ErrNotAsanaInOutbox) {
 								gapLog = append(gapLog, name)
 							}
 						}

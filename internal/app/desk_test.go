@@ -907,7 +907,7 @@ func TestDeskGIDsInAsanaWritesStopInTheApplication(t *testing.T) {
 	e.must(err)
 	check := func(name string, err error) {
 		t.Helper()
-		if !errors.Is(err, app.ErrDeskUnsupported) || errors.Is(err, store.ErrDeskInOutbox) {
+		if !errors.Is(err, app.ErrDeskUnsupported) || errors.Is(err, store.ErrNotAsanaInOutbox) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

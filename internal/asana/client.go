@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -175,15 +176,6 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, body
 
 // doWith is do with its own choice of the statuses to retry.
 func (c *Client) doWith(ctx context.Context, method, path string, q url.Values, body, out any, retry func(status int) bool) (*envelope, error) {
-	if b, ok := body.(map[string]any); ok {
-		if actions, ok := b["actions"].([]batchAction); ok {
-			for _, a := range actions {
-				if err := model.CheckNoDeskPath(a.RelativePath); err != nil {
-					return nil, err
-				}
-			}
-		}
-	}
 	u := c.BaseURL + path
 	if len(q) > 0 {
 		u += "?" + q.Encode()
@@ -192,6 +184,11 @@ func (c *Client) doWith(ctx context.Context, method, path string, q url.Values, 
 	if body != nil {
 		var err error
 		if payload, err = json.Marshal(map[string]any{"data": body}); err != nil {
+			return nil, err
+		}
+		// Issue #107: the ids of a direct write's body (and of a batch's actions) are
+		// Asana's, as those of its path (send).
+		if err := model.CheckAsanaBody(payload); err != nil {
 			return nil, err
 		}
 	}
@@ -214,6 +211,15 @@ func (c *Client) doWith(ctx context.Context, method, path string, q url.Values, 
 	return &env, nil
 }
 
+// checkAsanaURL checks the ids of u, a URL under BaseURL (model.CheckAsanaPath): its path
+// is looked at below BaseURL, whose own path ("/api/1.0") is not an id.
+func (c *Client) checkAsanaURL(u string) error {
+	if rest, ok := strings.CutPrefix(u, strings.TrimSuffix(c.BaseURL, "/")); ok {
+		u = rest
+	}
+	return model.CheckAsanaPath(u)
+}
+
 // reply is a response as it arrived: its status and body.
 type reply struct {
 	status int
@@ -224,8 +230,9 @@ type reply struct {
 // MaxRetries times, after retryDelay) while retry says the status may be retried. Each
 // attempt first waits for Limiter cost times (see requestCost).
 func (c *Client) send(ctx context.Context, hc *http.Client, method, u string, payload []byte, cost int, retry func(status int) bool) (*reply, error) {
-	// The last guard of Issue #99: a local-only gid never reaches Asana, whatever asked.
-	if err := model.CheckNoDeskPath(u); err != nil {
+	// The last guard of Issues #99 and #107: only Asana gids reach Asana, whatever asked
+	// (an allow list: a local-only gid, or an id of another service, never does).
+	if err := c.checkAsanaURL(u); err != nil {
 		return nil, err
 	}
 	for attempt := 0; ; attempt++ {

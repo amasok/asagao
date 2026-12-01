@@ -93,6 +93,14 @@ func TestIsServer(t *testing.T) {
 		{"12?opt=1", false},   // a query
 		{"12#frag", false},    // a fragment
 		{"desk%3Aabc", false}, // an escaped prefix
+		// Issue #107: an allow list. GitHub's ids have upper-case letters.
+		{"gh:PVTI_lADOABCD", false},
+		{"PVTI_lADOABCD", false},
+		{"PR_kwDOABCD", false},
+		{"MDU6SXNzdWUx", false},
+		{"P1", false},
+		{"-1", false},
+		{"_1", false},
 	} {
 		if got := IsServer(tc.gid); got != tc.want {
 			t.Errorf("IsServer(%q) = %v, want %v", tc.gid, got, tc.want)

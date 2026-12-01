@@ -25,6 +25,9 @@ func (c *Client) Raw(ctx context.Context, method, path string, body []byte) (sta
 	if err != nil {
 		return 0, nil, err
 	}
+	if err := model.CheckAsanaBody(body); err != nil { // its path is checked by send
+		return 0, nil, err
+	}
 	hc := http.Client{}
 	if c.HTTP != nil {
 		hc = *c.HTTP

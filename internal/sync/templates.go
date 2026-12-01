@@ -305,10 +305,11 @@ func isAttachmentsError(err error) bool {
 var errNotInAsana = errors.New("Asana にまだ無いもの (オフラインで作って、まだ送っていないもの) です")
 
 // notInAsana is the error for what (a project, a template) of gid g, which Asana does
-// not have: model.ErrDeskGID for a local-only one, errNotInAsana otherwise.
+// not have: errNotInAsana for one created offline (a local gid), model.ErrNotAsanaGID
+// for anything else (a local-only one, an id of another service: Issue #107).
 func notInAsana(what, g string) error {
-	if strings.Contains(strings.ToLower(g), "desk:") {
-		return fmt.Errorf("%s %q: %w", what, g, model.ErrDeskGID)
+	if localgid.PlaceOf(g) != localgid.PlaceAsana {
+		return fmt.Errorf("%s %q: %w", what, g, model.ErrNotAsanaGID)
 	}
 	return fmt.Errorf("%s %q: %w", what, g, errNotInAsana)
 }
