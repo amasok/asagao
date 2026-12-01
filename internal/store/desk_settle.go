@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // Putting right what the outbox did to the desk without it knowing (Issue #99, design.md
@@ -312,9 +313,24 @@ func (s *Store) DeskSettleMaybe(ctx context.Context, g, real string, by string, 
 			}
 			return w.log(desk.ActionMaybeCleared, g, t.ProjectGID, t.Name)
 		}
-		changed, err1 := time.Parse(time.RFC3339Nano, t.ChangedAt)
-		returned, err2 := time.Parse(time.RFC3339Nano, t.ReturnedAt)
-		keepNotes := err1 != nil || err2 != nil || changed.After(returned)
-		return w.markSentKeeping(t, real, keepNotes)
+		return w.markSentKeeping(t, real, keptOf(t))
+	})
+}
+
+// keptOf is what desk task t, found in Asana, has that the Asana task does not: the
+// values it was sent with (sent_values) against the desk's now. A value written back
+// when the send came back (changed in the cache meanwhile) differs as much as one edited
+// on the desk since; with no sent values to compare, everything is kept.
+func keptOf(t readmodel.DeskTaskRow) string {
+	var sv readmodel.DeskSentValues
+	if err := termsafe.Unmarshal([]byte(t.SentValues), &sv); err != nil {
+		sv = readmodel.DeskSentValues{}
+	}
+	return desk.KeptNotes(desk.Kept{
+		SentName: sv.Name, Name: t.Name,
+		SentNotesMD: sv.NotesMD, NotesMD: t.NotesMD,
+		SentDueOn: sv.DueOn, DueOn: t.DueOn,
+		SentStartOn: sv.StartOn, StartOn: t.StartOn,
+		SentCompleted: sv.Completed, Completed: t.Completed,
 	})
 }

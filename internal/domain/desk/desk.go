@@ -126,6 +126,68 @@ func MemoName(name string) string { return "「" + name + "」のメモ" }
 // MemoNotes is the description of that task: where the task went.
 func MemoNotes(sentTo string) string { return "Asana に上げたタスク: " + sentTo }
 
+// Kept are the values of a task that may have been in Asana, as they were sent and as the
+// desk has them now (design.md 5 章 "Asana にあるかもしれないとき"): when it is found
+// there, the Asana task has what was sent, so what the desk changed since is kept in its
+// memo task (KeptNotes).
+type Kept struct {
+	SentName, Name           string
+	SentNotesMD, NotesMD     string
+	SentDueOn, DueOn         string
+	SentStartOn, StartOn     string
+	SentCompleted, Completed bool
+}
+
+// Changed reports whether the desk has anything the Asana task does not.
+func (k Kept) Changed() bool {
+	return k.SentName != k.Name || k.SentNotesMD != k.NotesMD || k.SentDueOn != k.DueOn ||
+		k.SentStartOn != k.StartOn || k.SentCompleted != k.Completed
+}
+
+// KeptNotes is what the memo task keeps of k: the description written on the desk, and a
+// list of the other values the desk changed ("" when nothing changed).
+func KeptNotes(k Kept) string {
+	if !k.Changed() {
+		return ""
+	}
+	var lines []string
+	value := func(s string) string {
+		if s == "" {
+			return "なし"
+		}
+		return s
+	}
+	done := func(b bool) string {
+		if b {
+			return "完了"
+		}
+		return "未完了"
+	}
+	if k.SentName != k.Name {
+		lines = append(lines, "- 名前: "+k.Name+"（Asana: "+k.SentName+"）")
+	}
+	if k.SentNotesMD != k.NotesMD && strings.TrimSpace(k.NotesMD) == "" {
+		lines = append(lines, "- 説明: 手元では消しました（Asana には上げたときの説明があります）")
+	}
+	if k.SentDueOn != k.DueOn {
+		lines = append(lines, "- 期日: "+value(k.DueOn)+"（Asana: "+value(k.SentDueOn)+"）")
+	}
+	if k.SentStartOn != k.StartOn {
+		lines = append(lines, "- 開始日: "+value(k.StartOn)+"（Asana: "+value(k.SentStartOn)+"）")
+	}
+	if k.SentCompleted != k.Completed {
+		lines = append(lines, "- 完了: "+done(k.Completed)+"（Asana: "+done(k.SentCompleted)+"）")
+	}
+	var parts []string
+	if k.SentNotesMD != k.NotesMD && strings.TrimSpace(k.NotesMD) != "" {
+		parts = append(parts, k.NotesMD)
+	}
+	if len(lines) > 0 {
+		parts = append(parts, "手元で変えた値（Asana のタスクには入っていません）:\n"+strings.Join(lines, "\n"))
+	}
+	return strings.Join(parts, "\n\n")
+}
+
 // CommentHead is the start of a comment as a send's dry run shows it: its first
 // CommentHeadRunes characters, on one line.
 func CommentHead(md string) string {

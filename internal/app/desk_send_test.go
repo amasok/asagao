@@ -910,3 +910,78 @@ func TestDeskNameOnBothSides(t *testing.T) {
 		t.Fatalf("Asana only: %s %v", g, err)
 	}
 }
+
+// Sent, the answer lost (502); the description and the due date are changed in the cache
+// while it waits; the create is discarded (written back to the desk, maybe in Asana); the
+// next sync finds it in Asana. Asana has what was sent, so what was written back stays on
+// the desk, in its memo task.
+func TestDeskSettleKeepsWhatWasWrittenBack(t *testing.T) {
+	e := newSendEnv(t)
+	e.fake.lose["書き戻す"] = true
+	a := e.task(desk.NewTask{Name: "書き戻す", NotesMD: "上げた説明 A", DueOn: "2026-12-20"})
+	out := e.send(app.DeskSendInput{GID: a, Project: "新居"})
+	e.push(true)
+	e.must(e.tasks().UpdateHere(e.ctx, out.TaskGID, app.TaskUpdate{Notes: ptr("キャッシュで書いた説明 B"), Due: ptr("2026-12-24")}))
+	ops, _ := e.st.ListOps(e.ctx)
+	var create int64
+	for _, op := range ops {
+		if op.Kind == "create_task" && op.TaskGID == out.TaskGID {
+			create = op.ID
+		}
+	}
+	if create == 0 {
+		t.Fatalf("no create: %+v", ops)
+	}
+	e.must(e.st.DiscardOp(e.ctx, create))
+	if r := e.record(a); r.MaybeInAsanaSince == "" || !strings.Contains(r.NotesMD, "キャッシュで書いた説明 B") || r.DueOn != "2026-12-24" {
+		t.Fatalf("back %+v", r)
+	}
+	delete(e.fake.lose, "書き戻す")
+	e.push(true)
+	r := e.record(a)
+	if r.SentTo == "" || gid.IsLocal(r.SentTo) || r.MaybeInAsanaSince != "" {
+		t.Fatalf("not found in Asana: %+v", r)
+	}
+	if n := len(e.fake.named("書き戻す")); n != 1 {
+		t.Fatalf("made %d times", n)
+	}
+	ts, _ := e.st.DeskTasks(e.ctx, readmodel.TaskFilter{})
+	var memo string
+	for _, x := range ts {
+		if x.Name == desk.MemoName("書き戻す") {
+			memo = x.GID
+		}
+	}
+	if memo == "" {
+		t.Fatalf("no memo: %+v", ts)
+	}
+	d, _ := e.st.DeskTask(e.ctx, memo)
+	for _, want := range []string{"キャッシュで書いた説明 B", "期日: 2026-12-24（Asana: 2026-12-20）"} {
+		if !strings.Contains(d.Notes, want) {
+			t.Fatalf("memo %q, want %q in it", d.Notes, want)
+		}
+	}
+
+	// sent, came back unchanged, found: nothing to keep, no memo
+	e.fake.lose["そのまま"] = true
+	b := e.task(desk.NewTask{Name: "そのまま", NotesMD: "変えない"})
+	out = e.send(app.DeskSendInput{GID: b, Project: "新居"})
+	e.push(true)
+	ops, _ = e.st.ListOps(e.ctx)
+	for _, op := range ops {
+		if op.Kind == "create_task" && op.TaskGID == out.TaskGID {
+			e.must(e.st.DiscardOp(e.ctx, op.ID))
+		}
+	}
+	delete(e.fake.lose, "そのまま")
+	e.push(true)
+	if r := e.record(b); r.SentTo == "" || gid.IsLocal(r.SentTo) {
+		t.Fatalf("not found in Asana: %+v", r)
+	}
+	ts, _ = e.st.DeskTasks(e.ctx, readmodel.TaskFilter{})
+	for _, x := range ts {
+		if x.Name == desk.MemoName("そのまま") {
+			t.Fatalf("a memo with nothing to keep: %+v", x)
+		}
+	}
+}

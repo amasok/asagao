@@ -1,6 +1,9 @@
 package desk
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestWho(t *testing.T) {
 	for _, tc := range []struct {
@@ -66,5 +69,25 @@ func TestCLIActor(t *testing.T) {
 		if got := CLIActor(func(k string) string { return c.env[k] }); got != c.want {
 			t.Errorf("CLIActor(%v) = %q, want %q", c.env, got, c.want)
 		}
+	}
+}
+
+func TestKeptNotes(t *testing.T) {
+	same := Kept{SentName: "a", Name: "a", SentNotesMD: "x", NotesMD: "x", SentDueOn: "2026-12-01", DueOn: "2026-12-01"}
+	if same.Changed() || KeptNotes(same) != "" {
+		t.Fatalf("nothing changed: %q", KeptNotes(same))
+	}
+	k := same
+	k.NotesMD, k.DueOn, k.Completed = "書き戻した B", "2026-12-24", true
+	got := KeptNotes(k)
+	for _, want := range []string{"書き戻した B", "期日: 2026-12-24（Asana: 2026-12-01）", "完了: 完了（Asana: 未完了）"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("KeptNotes = %q, want %q in it", got, want)
+		}
+	}
+	k = same
+	k.NotesMD, k.StartOn = "", "2026-11-30"
+	if got := KeptNotes(k); !strings.Contains(got, "手元では消しました") || !strings.Contains(got, "開始日: 2026-11-30（Asana: なし）") {
+		t.Errorf("KeptNotes = %q", got)
 	}
 }

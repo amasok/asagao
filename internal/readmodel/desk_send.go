@@ -32,6 +32,9 @@ type DeskSentValues struct {
 	Completed bool   `json:"completed"`
 	DueOn     string `json:"due_on"`
 	StartOn   string `json:"start_on"`
+	// NotesMD is the desk's description as it was sent (Markdown): a task found in Asana
+	// after it came back keeps what the desk changed since (desk.KeptNotes).
+	NotesMD string `json:"notes_md,omitempty"`
 }
 
 // DeskSend is a local-only task to send to Asana. TaskNotes and Comment convert the

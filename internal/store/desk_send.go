@@ -126,7 +126,7 @@ func (s *Store) DeskSendTask(ctx context.Context, in readmodel.DeskSend, by stri
 				return err
 			}
 			vj, err := json.Marshal(readmodel.DeskSentValues{Name: nt.Name, HTMLNotes: nt.HTMLNotes, Notes: nt.Notes,
-				Completed: t.Completed, DueOn: nt.DueOn, StartOn: nt.StartOn})
+				Completed: t.Completed, DueOn: nt.DueOn, StartOn: nt.StartOn, NotesMD: t.NotesMD})
 			if err != nil {
 				return err
 			}

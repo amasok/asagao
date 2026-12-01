@@ -203,16 +203,18 @@ func deskTaskSent(ctx context.Context, tx *sql.Tx, local, real string) error {
 // markSent makes desk task t a mark of Asana task real: what stays on the desk of it
 // (comments not sent; and with keepNotes, its description) moves to its memo task.
 func (w *deskWrite) markSent(t readmodel.DeskTaskRow, real string) error {
-	return w.markSentKeeping(t, real, false)
+	return w.markSentKeeping(t, real, "")
 }
 
-func (w *deskWrite) markSentKeeping(t readmodel.DeskTaskRow, real string, keepNotes bool) error {
+// markSentKeeping is markSent that also keeps kept (what the desk has of t that the Asana
+// task does not: desk.KeptNotes) in its memo task's description.
+func (w *deskWrite) markSentKeeping(t readmodel.DeskTaskRow, real string, kept string) error {
 	t.SentTo = real
 	var n int
 	if err := w.tx.QueryRowContext(w.ctx, "SELECT count(*) FROM desk_comments WHERE task_gid = ? AND sent_to = ''", t.GID).Scan(&n); err != nil {
 		return err
 	}
-	keepNotes = keepNotes && strings.TrimSpace(t.NotesMD) != ""
+	keepNotes := strings.TrimSpace(kept) != ""
 	if n > 0 || keepNotes {
 		memo, err := w.memoFor(t)
 		if err != nil {
@@ -223,7 +225,7 @@ func (w *deskWrite) markSentKeeping(t readmodel.DeskTaskRow, real string, keepNo
 		}
 		if keepNotes {
 			if _, err := w.exec(`UPDATE desk_tasks SET notes_md = CASE WHEN notes_md = '' THEN ?1 ELSE notes_md || char(10) || char(10) || ?1 END,
-				changed_at = ?2, changed_by = ?3 WHERE gid = ?4`, t.NotesMD, w.at, w.by, memo); err != nil {
+				changed_at = ?2, changed_by = ?3 WHERE gid = ?4`, kept, w.at, w.by, memo); err != nil {
 				return err
 			}
 		}
