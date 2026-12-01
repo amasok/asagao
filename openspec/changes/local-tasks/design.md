@@ -214,7 +214,7 @@ Claude Code の許可はツール名ごとなので、「手元への書き込�
   - `set_parent`: `gid` と `parent` の両方が `desk:` で始まる。
   - `create_section`・`rename_section`・`move_section`・`delete_section`・`update_project`: `project` が `desk:` で始まる (名前では許可しない)。
   - 一覧に無いもの (`send_to_asana`・`copy_to_local`・`delete_local_project` を含む) は判断を出さない。
-  - テストで、登録したツールのうち一覧に無いものの名前を固定しておき、ツールや一覧を変えたら気づけるようにする。
+  - テストで、MCP サーバーが登録したツールのうち一覧に無いものすべてに `gid`・`project`・`parent` を `desk:…` にした入力を渡し、どれも許可されないことを確かめる (ツールを足すと自動で検査の対象に入る)。
 - ツール名は `mcp__<登録名>__<ツール>` の形で、`<登録名>` は `claude mcp add` で付けた名前。コマンドは `--server <登録名>` で受け取り (既定 `asana`。docs の手順の名前)、違う名前のツールには判断を出さない。docs/mcp.md には settings.json の `hooks.PreToolUse` に書く例 (matcher は `mcp__asana__.*`) と、この注記を載せる。
 - `send_to_asana` は許可リストに入れない (毎回利用者が確かめる)、と docs に書く。
 - テスト: Asana の gid の `update_task`、本文 (`notes`) に `desk:` を含む Asana のタスクの `update_task`、`local_only` の無い `create_task`、`send_to_asana {"gid": "desk:…", "project": "X"}`、手元のタスクを Asana のプロジェクトへ動かす `move_task`、別の登録名のツールが、どれも許可されないこと。手元への書き込みは許可されること。
