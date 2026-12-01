@@ -254,6 +254,9 @@ func (r *Relations) SetFollower(ctx context.Context, taskGID, userGID string, fo
 	if err := deskFields("task", taskGID, "followers"); err != nil {
 		return err
 	}
+	if isDesk(userGID) {
+		return deskCross("%s is a local-only gid, not an Asana user; a follower must be an Asana user", userGID)
+	}
 	return r.Store.SetFollowerLocal(ctx, taskGID, userGID, follow, r.Clock())
 }
 

@@ -146,17 +146,19 @@ func asanaProjectMissed(ctx context.Context, d *Desk, arg string, err error) err
 	return &deskNameError{msg: fmt.Sprintf("project %q is local-only; pass local_only: true to create a local-only task there", arg)}
 }
 
-// createHereOnDesk is createOnDesk for CreateHere: a desk parent or project.
+// createHereOnDesk is createOnDesk for CreateHere: a desk parent or project. For an
+// Asana task it only refuses the desk gids it may not name (ok with the error), else ok
+// is false and the caller creates it.
 func (t *Tasks) createHereOnDesk(ctx context.Context, in CreateHereInput) (string, bool, error) {
 	parentDesk, projectDesk := gid.IsDesk(in.Parent), gid.IsDesk(in.Project)
 	if in.Parent != "" && !parentDesk {
 		if projectDesk {
 			return "", true, deskCross("parent %s is an Asana task and project %s is local-only; a task cannot be in both", in.Parent, in.Project)
 		}
-		return "", false, nil
+		return "", createHereInAsana(in) != nil, createHereInAsana(in)
 	}
 	if !parentDesk && !projectDesk {
-		return "", false, nil
+		return "", createHereInAsana(in) != nil, createHereInAsana(in)
 	}
 	d, err := needDesk(t.Desk)
 	if err != nil {
@@ -181,6 +183,24 @@ func (t *Tasks) createHereOnDesk(ctx context.Context, in CreateHereInput) (strin
 	}
 	g, err := d.CreateTask(ctx, nt)
 	return g, true, err
+}
+
+// createHereInAsana refuses the local-only gids of an Asana task's creation (its
+// section, assignee or tags), before the store's outbox check has to: a task in Asana
+// cannot refer to them. It returns nil (and the caller goes on) when there are none.
+func createHereInAsana(in CreateHereInput) error {
+	switch {
+	case gid.IsDesk(in.Section):
+		return deskCross("section %s is local-only and project %s is in Asana; a task cannot be in both", in.Section, in.Project)
+	case in.Assignee != nil && gid.IsDesk(*in.Assignee):
+		return deskCross("%s is a local-only gid, not an Asana user; the assignee must be an Asana user", *in.Assignee)
+	}
+	for _, t := range in.Tags {
+		if gid.IsDesk(t.GID) {
+			return deskCross("tag %s is a local-only gid, not an Asana tag", t.GID)
+		}
+	}
+	return nil
 }
 
 // --- changing a task ---

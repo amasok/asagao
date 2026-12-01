@@ -16,6 +16,7 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/wire"
@@ -831,5 +832,37 @@ func TestDeskExport(t *testing.T) {
 	}
 	if _, err := json.Marshal(x); err != nil {
 		t.Error(err)
+	}
+}
+
+// A desk gid in a field of an Asana write (a follower, the assignee, a section or a tag of
+// a new task) is refused by the application, as an operation across the two sides, before
+// the store's outbox check (its second guard) has to.
+func TestDeskGIDsInAsanaWritesStopInTheApplication(t *testing.T) {
+	e := newDeskEnv(t)
+	dp := e.project("手元")
+	dt := e.task(desk.NewTask{ProjectGID: dp, Name: "メモ"})
+	ds, err := e.desk().CreateSection(e.ctx, dp, "節", model.Position{})
+	e.must(err)
+	check := func(name string, err error) {
+		t.Helper()
+		if !errors.Is(err, app.ErrDeskUnsupported) || errors.Is(err, store.ErrDeskInOutbox) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	check("follower", e.relations().SetFollower(e.ctx, "t1", dt, true))
+	_, err = e.tasks().CreateHere(e.ctx, app.CreateHereInput{Name: "x", Parent: "t1", Assignee: &dt})
+	check("assignee under an Asana parent", err)
+	_, err = e.tasks().CreateHere(e.ctx, app.CreateHereInput{Name: "x", Project: "p1", Assignee: &dt})
+	check("assignee in an Asana project", err)
+	_, err = e.tasks().CreateHere(e.ctx, app.CreateHereInput{Name: "x", Project: "p1", Section: ds})
+	check("a local section of an Asana project", err)
+	_, err = e.tasks().CreateHere(e.ctx, app.CreateHereInput{Name: "x", Project: "p1", Tags: []task.TagRef{{GID: dt}}})
+	check("tag", err)
+	e.noOutbox()
+	// and an Asana task is still made as before
+	g, err := e.tasks().CreateHere(e.ctx, app.CreateHereInput{Name: "ふつう", Project: "p1"})
+	if err != nil || g == "" {
+		t.Fatalf("CreateHere = %q, %v", g, err)
 	}
 }
