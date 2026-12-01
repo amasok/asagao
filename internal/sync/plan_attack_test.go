@@ -203,7 +203,7 @@ func TestPushOtherFailuresRecordNothing(t *testing.T) {
 		clock := func() time.Time { return at }
 		sections := &app.Sections{Store: st, Clock: clock}
 		tags := &app.Tags{Store: st, Clock: clock}
-		if err := sections.ReorderHere(ctx, "s2", "s1", ""); err != nil {
+		if _, err := sections.ReorderHere(ctx, "s2", "s1", ""); err != nil {
 			t.Fatal(err)
 		}
 		if err := tags.UpdateHere(ctx, "g1", map[string]any{"name": "x"}); err != nil {
@@ -233,7 +233,7 @@ func TestPushSuccessInOtherWorkspaceKeepsRecord(t *testing.T) {
 	sections := &app.Sections{Store: st, Clock: clock}
 	tags := &app.Tags{Store: st, Clock: clock}
 	f.hook = nil
-	if err := sections.ReorderHere(ctx, "s8", "s9", ""); err != nil {
+	if _, err := sections.ReorderHere(ctx, "s8", "s9", ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := tags.UpdateHere(ctx, "g9", map[string]any{"name": "あとで2"}); err != nil {
@@ -265,10 +265,10 @@ func TestPlanChecksConcurrentWithPush(t *testing.T) {
 	clock := func() time.Time { return at }
 	sections := &app.Sections{Store: st, Clock: clock}
 	tags := &app.Tags{Store: st, Clock: clock}
-	if err := sections.ReorderHere(ctx, "s2", "s1", ""); err != nil {
+	if _, err := sections.ReorderHere(ctx, "s2", "s1", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := sections.ReorderHere(ctx, "s8", "s9", ""); err != nil {
+	if _, err := sections.ReorderHere(ctx, "s8", "s9", ""); err != nil {
 		t.Fatal(err)
 	}
 	f.hook = refuseAll(http.StatusPaymentRequired)

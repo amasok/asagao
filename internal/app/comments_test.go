@@ -98,7 +98,7 @@ func clock(reads *int) Clock {
 func TestCommentsAdd(t *testing.T) {
 	st, text, reads := newPostStore(), &fakeText{}, 0
 	c := &Comments{Store: st, Text: text, Clock: clock(&reads)}
-	gid, err := c.Add(context.Background(), "123", "**よろしく**")
+	gid, err := gidOf(c.Add(context.Background(), "123", "**よろしく**"))
 	if err != nil || gid != "local:c1" {
 		t.Fatalf("gid %q, err %v", gid, err)
 	}
@@ -121,10 +121,10 @@ func TestCommentsEditDelete(t *testing.T) {
 	st, text, reads := newPostStore(), &fakeText{}, 0
 	c := &Comments{Store: st, Text: text, Clock: clock(&reads)}
 	ctx := context.Background()
-	if err := c.Edit(ctx, "s1", "**直した**"); err != nil {
+	if _, err := c.Edit(ctx, "s1", "**直した**"); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.Delete(ctx, "s2"); err != nil {
+	if _, err := c.Delete(ctx, "s2"); err != nil {
 		t.Fatal(err)
 	}
 	if want := []string{"EditCommentLocal", "DeleteCommentLocal"}; !slices.Equal(st.calls, want) {
@@ -138,10 +138,10 @@ func TestCommentsEditDelete(t *testing.T) {
 		t.Errorf("wrote %q\nwant %q", st.wrote, want)
 	}
 	st.writeErr = errWrite
-	if err := c.Edit(ctx, "s1", "x"); !errors.Is(err, errWrite) {
+	if _, err := c.Edit(ctx, "s1", "x"); !errors.Is(err, errWrite) {
 		t.Errorf("Edit: err = %v, want the store's", err)
 	}
-	if err := c.Delete(ctx, "s1"); !errors.Is(err, errWrite) {
+	if _, err := c.Delete(ctx, "s1"); !errors.Is(err, errWrite) {
 		t.Errorf("Delete: err = %v, want the store's", err)
 	}
 }

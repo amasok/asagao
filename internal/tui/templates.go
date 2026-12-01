@@ -9,6 +9,7 @@ import (
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/plan"
+	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/sync"
 )
 
@@ -171,7 +172,7 @@ func (m *Model) showProjectTemplates(list []model.ProjectTemplate) {
 
 // makeTaskFromTemplate makes a task from the chosen template (named after it).
 func (m *Model) makeTaskFromTemplate(project, gid string) tea.Cmd {
-	syncer, ok := m.online()
+	online, ok := m.onlineWrites()
 	if !ok {
 		return nil
 	}
@@ -190,7 +191,7 @@ func (m *Model) makeTaskFromTemplate(project, gid string) tea.Cmd {
 	m.status = "「" + tmpl.Name + "」からタスクを作っています…"
 	ctx := m.ctx
 	return func() tea.Msg {
-		made, err := syncer.InstantiateTask(ctx, tmpl, "")
+		made, err := online.TaskFromTemplate(ctx, tmpl, "")
 		if made == nil {
 			return writeDoneMsg{err: err}
 		}
@@ -220,7 +221,7 @@ func (m *Model) chooseProjectTemplate(gid string) tea.Cmd {
 }
 
 func (m *Model) makeProjectFromTemplate(name string) tea.Cmd {
-	syncer, ok := m.online()
+	online, ok := m.onlineWrites()
 	tmpl := m.tmpl.chosen
 	if !ok || tmpl.GID == "" {
 		return nil
@@ -228,7 +229,7 @@ func (m *Model) makeProjectFromTemplate(name string) tea.Cmd {
 	m.status = "「" + tmpl.Name + "」からプロジェクトを作っています…"
 	ctx := m.ctx
 	return func() tea.Msg {
-		return madeProject(syncer.InstantiateProject(ctx, tmpl, sync.ProjectInput{Name: name}))
+		return madeProject(online.ProjectFromTemplate(ctx, tmpl, readmodel.ProjectInput{Name: name}))
 	}
 }
 
@@ -248,7 +249,7 @@ func (m *Model) startDuplicateProject() tea.Cmd {
 }
 
 func (m *Model) duplicateProject(name string) tea.Cmd {
-	syncer, ok := m.online()
+	online, ok := m.onlineWrites()
 	project := m.tmpl.dupProject
 	if !ok || project == "" {
 		return nil
@@ -256,7 +257,7 @@ func (m *Model) duplicateProject(name string) tea.Cmd {
 	m.status = "プロジェクトを複製しています…"
 	ctx := m.ctx
 	return func() tea.Msg {
-		return madeProject(syncer.DuplicateProject(ctx, project, name, ""))
+		return madeProject(online.CopyProject(ctx, project, name, ""))
 	}
 }
 

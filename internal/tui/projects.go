@@ -9,7 +9,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
-	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/sync"
 	"github.com/amasok/asagao/internal/termsafe"
@@ -33,6 +32,16 @@ func (m *Model) online() (*sync.Syncer, bool) {
 		return nil, false
 	}
 	return m.syncer, true
+}
+
+// onlineWrites is the use cases that write Asana at once, for operations that must reach
+// it now (false, and said so, when offline).
+func (m *Model) onlineWrites() (*app.Online, bool) {
+	syncer, ok := m.online()
+	if !ok {
+		return nil, false
+	}
+	return m.deps.App.Online(m.deps.Now, syncer), true
 }
 
 // --- status updates ---
@@ -284,7 +293,7 @@ func (m *Model) startNewProject() tea.Cmd {
 // createProject creates a project in the only team there is, or asks which team when
 // there are several (pickTeam).
 func (m *Model) createProject(name string) tea.Cmd {
-	syncer, ok := m.online()
+	online, ok := m.onlineWrites()
 	if !ok {
 		return nil
 	}
@@ -298,21 +307,21 @@ func (m *Model) createProject(name string) tea.Cmd {
 		if err != nil {
 			return projectDoneMsg{err: err}
 		}
-		return createIn(m, syncer, name, team)
+		return createIn(m, online, name, team)
 	}
 }
 
 // createProjectInTeam creates a project in the team chosen in pickTeam.
 func (m *Model) createProjectInTeam(name, team string) tea.Cmd {
-	syncer, ok := m.online()
+	online, ok := m.onlineWrites()
 	if !ok || name == "" {
 		return nil
 	}
-	return func() tea.Msg { return createIn(m, syncer, name, team) }
+	return func() tea.Msg { return createIn(m, online, name, team) }
 }
 
-func createIn(m *Model, syncer *sync.Syncer, name, team string) tea.Msg {
-	p, err := syncer.CreateProject(m.ctx, name, team)
+func createIn(m *Model, online *app.Online, name, team string) tea.Msg {
+	_, p, err := online.NewProject(m.ctx, name, team, false)
 	if err != nil {
 		return projectDoneMsg{err: err}
 	}
@@ -353,21 +362,21 @@ func (m *Model) archive(project string) tea.Cmd {
 		return nil
 	}
 	name := m.currentScope().name
-	if localgid.IsDesk(project) {
-		ps, archived := m.deps.App.Projects(m.deps.Now), true
+	if app.LocalOnly(project) { // on this computer: offline too
+		online := m.deps.App.Online(m.deps.Now, nil)
 		return func() tea.Msg {
-			if err := ps.UpdateHere(m.ctx, project, app.ProjectUpdate{Archived: &archived}); err != nil {
+			if _, err := online.ArchiveProject(m.ctx, project, true); err != nil {
 				return projectDoneMsg{err: err}
 			}
 			return projectDoneMsg{status: "アーカイブしました: " + termsafe.String(name), toMyTasks: true}
 		}
 	}
-	syncer, ok := m.online()
+	online, ok := m.onlineWrites()
 	if !ok {
 		return nil
 	}
 	return func() tea.Msg {
-		if err := syncer.SetProjectArchived(m.ctx, project, true); err != nil {
+		if _, err := online.ArchiveProject(m.ctx, project, true); err != nil {
 			return projectDoneMsg{err: err}
 		}
 		return projectDoneMsg{status: "アーカイブしました: " + name, toMyTasks: true}
@@ -429,16 +438,16 @@ func (m *Model) showMembers(msg membersMsg) {
 }
 
 func (m *Model) toggleMember(project string, item pickerItem) tea.Cmd {
-	syncer, ok := m.online()
+	online, ok := m.onlineWrites()
 	if !ok {
 		return nil
 	}
 	return func() tea.Msg {
 		var err error
 		if item.checked {
-			err = syncer.SetProjectMembers(m.ctx, project, nil, []string{item.value})
+			err = online.ChangeMembers(m.ctx, project, nil, []string{item.value})
 		} else {
-			err = syncer.SetProjectMembers(m.ctx, project, []string{item.value}, nil)
+			err = online.ChangeMembers(m.ctx, project, []string{item.value}, nil)
 		}
 		if err != nil {
 			return membersMsg{err: fmt.Errorf("メンバーを変更できませんでした: %w", err)}

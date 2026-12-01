@@ -510,7 +510,7 @@ func TestPushPaymentRequiredHidesFeature(t *testing.T) {
 	if !sections.Available(ctx) {
 		t.Fatal("not available before a 402")
 	}
-	if err := sections.ReorderHere(ctx, "s2", "s1", ""); err != nil {
+	if _, err := sections.ReorderHere(ctx, "s2", "s1", ""); err != nil {
 		t.Fatal(err)
 	}
 	if res, err := s.Push(ctx); err != nil || res.Failed != 1 {

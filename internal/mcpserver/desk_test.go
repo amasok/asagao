@@ -162,7 +162,7 @@ func TestDeskWorkingNotes(t *testing.T) {
 
 	var top WriteOutput
 	mustCall(t, cs, "create_task", map[string]any{"name": "#123 を直す手順", "local_only": true}, &top)
-	if !gid.IsDesk(top.TaskGID) || top.Sent || !top.LocalOnly || top.Note != noteLocalOnly {
+	if !gid.IsDesk(top.TaskGID) || top.Sent || !top.LocalOnly || top.Note != app.NoteLocalOnly {
 		t.Fatalf("create_task local_only = %+v, want a desk: task, not sent, with the local-only note", top)
 	}
 	var subs []string
@@ -710,7 +710,7 @@ func TestHookAllowsOnlyListedTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	listed := app.LocalOnlyHookTools()
+	listed := LocalOnlyHookTools()
 	registered := map[string]bool{}
 	desk := "desk:0123456789abcdef"
 	for _, tool := range res.Tools {
@@ -719,7 +719,7 @@ func TestHookAllowsOnlyListedTools(t *testing.T) {
 			continue
 		}
 		in := map[string]any{"gid": desk, "project": desk, "parent": desk, "section": desk, "task_gid": desk, "local_only": true}
-		if app.AllowLocalOnlyCall("asana", "mcp__asana__"+tool.Name, in) {
+		if AllowLocalOnlyCall("asana", "mcp__asana__"+tool.Name, in) {
 			t.Errorf("the hook allows %s, which it does not list", tool.Name)
 		}
 	}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/project"
@@ -121,13 +122,14 @@ func (e *DeskUnsupportedError) Error() string {
 	case e.Msg != "":
 		return e.Msg
 	case len(e.Fields) > 0:
-		what, supported := e.What, desk.TaskFields
+		what, kind := e.What, capability.Task
 		if what == "" {
 			what = "task"
 		}
 		if what == "project" {
-			supported = desk.ProjectFields
+			kind = capability.Project
 		}
+		supported := Capabilities(gid.PlaceDesk).Fields(kind)
 		return fmt.Sprintf("%s %s: %s cannot be set on a local-only %s (supported: %s); send_to_asana it first",
 			what, e.GID, strings.Join(e.Fields, ", "), what, strings.Join(supported, ", "))
 	default:
@@ -137,11 +139,12 @@ func (e *DeskUnsupportedError) Error() string {
 
 func (e *DeskUnsupportedError) Unwrap() error { return ErrDeskUnsupported }
 
-// deskOnlyAsana refuses a desk: gid given to a use case that works on Asana only (op).
-func deskOnlyAsana(op string, gids ...string) error {
+// needOp refuses a gid whose place lacks op, for a use case (named name in the error) that
+// needs it: a desk: gid given to a use case that works on Asana only.
+func needOp(op capability.Op, name string, gids ...string) error {
 	for _, g := range gids {
-		if gid.IsDesk(g) {
-			return &DeskUnsupportedError{Op: op, GID: g}
+		if !CapabilitiesOf(g).Can(op) {
+			return &DeskUnsupportedError{Op: name, GID: g}
 		}
 	}
 	return nil

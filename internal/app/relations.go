@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -160,7 +161,7 @@ func (r *Relations) ResolveFieldsAdding(ctx context.Context, taskGID string, in 
 		if len(in) == 0 {
 			return nil, nil
 		}
-		return nil, deskFields("task", taskGID, "custom_fields")
+		return nil, refuseFields(capability.Task, taskGID, capability.FieldCustomFields)
 	}
 	var out []FieldValue
 	for _, name := range slices.Sorted(maps.Keys(in)) {
@@ -200,7 +201,7 @@ func (r *Relations) Apply(ctx context.Context, taskGID string, e RelationEdit, f
 		if e.Empty() && len(fields) == 0 {
 			return nil
 		}
-		return deskFields("task", taskGID, "tags, followers, projects, dependencies, custom_fields")
+		return refuseFields(capability.Task, taskGID, capability.FieldTags, capability.FieldFollowers, capability.FieldProjects, capability.FieldDependencies, capability.FieldCustomFields)
 	}
 	if err := r.Store.ApplyTagEdit(ctx, taskGID, e.Tags, r.Clock()); err != nil {
 		return err
@@ -230,7 +231,7 @@ func (r *Relations) Apply(ctx context.Context, taskGID string, e RelationEdit, f
 
 // SetTag adds (on) or removes the tag tagGID, which exists, on task taskGID.
 func (r *Relations) SetTag(ctx context.Context, taskGID, tagGID string, on bool) error {
-	if err := deskFields("task", taskGID, "tags"); err != nil {
+	if err := refuseFields(capability.Task, taskGID, capability.FieldTags); err != nil {
 		return err
 	}
 	if on {
@@ -242,7 +243,7 @@ func (r *Relations) SetTag(ctx context.Context, taskGID, tagGID string, on bool)
 
 // AddNewTag creates a tag named name and adds it to task taskGID.
 func (r *Relations) AddNewTag(ctx context.Context, taskGID, name string) error {
-	if err := deskFields("task", taskGID, "tags"); err != nil {
+	if err := refuseFields(capability.Task, taskGID, capability.FieldTags); err != nil {
 		return err
 	}
 	_, err := r.Store.AddTagLocal(ctx, taskGID, "", name, r.Clock())
@@ -251,7 +252,7 @@ func (r *Relations) AddNewTag(ctx context.Context, taskGID, name string) error {
 
 // SetFollower adds (follow) or removes the user userGID as a follower of task taskGID.
 func (r *Relations) SetFollower(ctx context.Context, taskGID, userGID string, follow bool) error {
-	if err := deskFields("task", taskGID, "followers"); err != nil {
+	if err := refuseFields(capability.Task, taskGID, capability.FieldFollowers); err != nil {
 		return err
 	}
 	if isDesk(userGID) {
@@ -263,7 +264,7 @@ func (r *Relations) SetFollower(ctx context.Context, taskGID, userGID string, fo
 // SetProject adds task taskGID to the project projectGID (in its first section, as Asana
 // does), or removes it.
 func (r *Relations) SetProject(ctx context.Context, taskGID, projectGID string, add bool) error {
-	if err := deskFields("task", taskGID, "projects"); err != nil {
+	if err := refuseFields(capability.Task, taskGID, capability.FieldProjects); err != nil {
 		return err
 	}
 	if isDesk(projectGID) {
@@ -274,10 +275,10 @@ func (r *Relations) SetProject(ctx context.Context, taskGID, projectGID string, 
 
 // SetDependency adds (add) or removes the dependency: task waitingGID waits for blockerGID.
 func (r *Relations) SetDependency(ctx context.Context, waitingGID, blockerGID string, add bool) error {
-	if err := deskFields("task", waitingGID, "dependencies"); err != nil {
+	if err := refuseFields(capability.Task, waitingGID, capability.FieldDependencies); err != nil {
 		return err
 	}
-	if err := deskFields("task", blockerGID, "dependents"); err != nil {
+	if err := refuseFields(capability.Task, blockerGID, capability.FieldDependents); err != nil {
 		return err
 	}
 	return r.Store.SetDependencyLocal(ctx, waitingGID, blockerGID, add, r.Clock())
@@ -293,7 +294,7 @@ func (r *Relations) ParseFieldValue(ctx context.Context, fieldGID string, input 
 // SetFieldHere sets the custom field fieldGID of task taskGID to value, already in the
 // stored form (nil clears). It returns the value as text ("" when empty).
 func (r *Relations) SetFieldHere(ctx context.Context, taskGID, fieldGID string, value any) (string, error) {
-	if err := deskFields("task", taskGID, "custom_fields"); err != nil {
+	if err := refuseFields(capability.Task, taskGID, capability.FieldCustomFields); err != nil {
 		return "", err
 	}
 	return r.Store.SetCustomFieldLocal(ctx, taskGID, fieldGID, value, r.Clock())

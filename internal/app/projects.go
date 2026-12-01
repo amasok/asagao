@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/desk"
+	idgid "github.com/amasok/asagao/internal/domain/gid"
 
 	"github.com/amasok/asagao/internal/domain/project"
 )
@@ -103,21 +104,53 @@ func (p *Projects) ResolveUpdate(ctx context.Context, in UpdateProjectInput) (Pr
 // (the store's UpdateProjectLocal). An update that changes nothing writes nothing. The
 // errors are the store's, as they are (a color Asana does not have, a start date without a
 // due date or after it, a project not in the cache).
-func (p *Projects) UpdateHere(ctx context.Context, gid string, u ProjectUpdate) error {
-	if isDesk(gid) {
-		c, err := projectUpdateOnDesk(gid, u)
-		if err != nil {
-			return err
-		}
-		d, err := needDesk(p.Desk)
-		if err != nil {
-			return err
-		}
-		if c == (desk.ProjectChanges{}) {
-			return nil
-		}
-		return d.UpdateProject(ctx, gid, c)
+func (p *Projects) UpdateHere(ctx context.Context, gid string, u ProjectUpdate) (WriteResult, error) {
+	b, err := p.backend(gid)
+	if err != nil {
+		return WriteResult{}, err
 	}
+	if err := b.updateProject(ctx, gid, u); err != nil {
+		return WriteResult{}, err
+	}
+	return wroteTo(gid, gid), nil
+}
+
+// projectBackend is what one place does with a project that exists.
+type projectBackend interface {
+	updateProject(ctx context.Context, g string, u ProjectUpdate) error
+}
+
+// backend is the project backend of g's place (route).
+func (p *Projects) backend(g string) (projectBackend, error) {
+	if route(g) == idgid.PlaceDesk {
+		return deskProjects{p}, nil
+	}
+	return asanaProjects{p}, nil
+}
+
+// deskProjects changes the local-only projects (Desk).
+type deskProjects struct{ p *Projects }
+
+func (dp deskProjects) updateProject(ctx context.Context, g string, u ProjectUpdate) error {
+	c, err := projectUpdateOnDesk(g, u)
+	if err != nil {
+		return err
+	}
+	d, err := needDesk(dp.p.Desk)
+	if err != nil {
+		return err
+	}
+	if c == (desk.ProjectChanges{}) {
+		return nil
+	}
+	return d.UpdateProject(ctx, g, c)
+}
+
+// asanaProjects changes Asana's projects in the cache, queued in the outbox.
+type asanaProjects struct{ p *Projects }
+
+func (a asanaProjects) updateProject(ctx context.Context, gid string, u ProjectUpdate) error {
+	p := a.p
 	if u.Name != nil {
 		return &FieldError{Field: "name", Err: errors.New("Asana のプロジェクトの名前はここでは変えられません")}
 	}
@@ -143,14 +176,15 @@ func (p *Projects) UpdateHere(ctx context.Context, gid string, u ProjectUpdate) 
 // written when either is invalid. It returns the project's gid and the resolved update.
 //
 // A name that matches no Asana project is looked for among the local-only projects.
-func (p *Projects) Update(ctx context.Context, project string, in UpdateProjectInput) (string, ProjectUpdate, error) {
+// The result's GIDs is the project's gid.
+func (p *Projects) Update(ctx context.Context, project string, in UpdateProjectInput) (WriteResult, ProjectUpdate, error) {
 	gid, onDesk, err := resolveProjectEither(ctx, p.Desk, p.Store.ResolveProject, project)
 	if err != nil {
-		return "", ProjectUpdate{}, err
+		return WriteResult{}, ProjectUpdate{}, err
 	}
 	if onDesk { // refused before the owner is looked up: a local-only project has none
 		if _, err := projectUpdateOnDesk(gid, ProjectUpdate{Owner: in.Owner, StartOn: in.StartOn, DueOn: in.DueOn}); err != nil {
-			return "", ProjectUpdate{}, err
+			return WriteResult{}, ProjectUpdate{}, err
 		}
 	}
 	now := p.Clock()
@@ -158,7 +192,8 @@ func (p *Projects) Update(ctx context.Context, project string, in UpdateProjectI
 	once.Clock = func() time.Time { return now }
 	u, err := once.ResolveUpdate(ctx, in)
 	if err != nil {
-		return "", ProjectUpdate{}, err
+		return WriteResult{}, ProjectUpdate{}, err
 	}
-	return gid, u, once.UpdateHere(ctx, gid, u)
+	r, err := once.UpdateHere(ctx, gid, u)
+	return r, u, err
 }

@@ -202,7 +202,7 @@ func (m *Model) moveSection(by int) tea.Cmd {
 		m.board.col = j // keep the moved column selected
 	}
 	return func() tea.Msg {
-		if err := sections.ReorderHere(m.ctx, section, before, after); err != nil {
+		if _, err := sections.ReorderHere(m.ctx, section, before, after); err != nil {
 			return writeDoneMsg{err: err}
 		}
 		return writeDoneMsg{status: "セクションを動かしました: " + name}
@@ -227,7 +227,7 @@ func (m *Model) confirmDeleteSection() tea.Cmd {
 func (m *Model) deleteSection(section, name string) tea.Cmd {
 	sections := m.sections(m.deps.Now())
 	return func() tea.Msg {
-		if err := sections.DeleteHere(m.ctx, section); err != nil {
+		if _, err := sections.DeleteHere(m.ctx, section); err != nil {
 			return writeDoneMsg{err: err}
 		}
 		return writeDoneMsg{status: "セクションを削除しました: " + name}

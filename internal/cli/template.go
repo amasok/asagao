@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -151,7 +152,7 @@ func (a *app) templateNewTaskCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			made, err := s.InstantiateTask(ctx, tmpl, name)
+			made, err := st.App.Online(time.Now, s).TaskFromTemplate(ctx, tmpl, name)
 			return a.reportMade(cmd, "タスク", made, err)
 		},
 	}
@@ -208,7 +209,7 @@ func (a *app) templateNewProjectCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			made, err := s.InstantiateProject(ctx, tmpl, in)
+			made, err := st.App.Online(time.Now, s).ProjectFromTemplate(ctx, tmpl, in)
 			return a.reportMade(cmd, "プロジェクト", made, err)
 		},
 	}
@@ -259,7 +260,7 @@ func (a *app) projectDuplicateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			made, err := s.DuplicateProject(ctx, gid, name, teamGID)
+			made, err := st.App.Online(time.Now, s).CopyProject(ctx, gid, name, teamGID)
 			return a.reportMade(cmd, "プロジェクト", made, err)
 		},
 	}

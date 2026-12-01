@@ -8,7 +8,6 @@ import (
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/desk"
-	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -150,7 +149,7 @@ func (d *Desk) Send(ctx context.Context, in DeskSendInput, check DeskChecker) (D
 	if err != nil {
 		return DeskSendOutput{}, err
 	}
-	if !gid.IsDesk(in.GID) {
+	if !isDesk(in.GID) {
 		return DeskSendOutput{}, fmt.Errorf("send_to_asana needs a local-only (desk:) task, not %q", in.GID)
 	}
 	rec, err := d.Store.DeskTaskRecord(ctx, in.GID)
@@ -220,7 +219,7 @@ func (d *Desk) sendTarget(ctx context.Context, st DeskSendStore, in DeskSendInpu
 	var err error
 	switch {
 	case in.Project != "":
-		if gid.IsDesk(in.Project) {
+		if isDesk(in.Project) {
 			return t, deskCross("send_to_asana: project %s is local-only; send it to an Asana project (or send the local project itself)", in.Project)
 		}
 		if t.Project, err = st.ResolveProject(ctx, in.Project); err != nil {
@@ -235,7 +234,7 @@ func (d *Desk) sendTarget(ctx context.Context, st DeskSendStore, in DeskSendInpu
 			return t, err
 		}
 	case in.Parent != "":
-		if gid.IsDesk(in.Parent) {
+		if isDesk(in.Parent) {
 			return t, deskCross("send_to_asana: parent %s is local-only; use set_parent to put it under a local-only task", in.Parent)
 		}
 		t.Parent = in.Parent
@@ -370,7 +369,7 @@ func (d *Desk) SendProject(ctx context.Context, in DeskSendProjectInput, api Des
 	if err != nil {
 		return out, err
 	}
-	if !gid.IsDesk(in.GID) {
+	if !isDesk(in.GID) {
 		return out, fmt.Errorf("send_to_asana needs a local-only (desk:) project, not %q", in.GID)
 	}
 	if api == nil {
@@ -601,7 +600,7 @@ func (d *Desk) copyTask(ctx context.Context, in DeskCopyInput, remove bool) (rea
 	if err != nil {
 		return readmodel.DeskCopied{}, err
 	}
-	if in.GID == "" || gid.IsDesk(in.GID) {
+	if in.GID == "" || isDesk(in.GID) {
 		return readmodel.DeskCopied{}, fmt.Errorf("copy_to_local needs an Asana task, not %q (it is local-only already)", in.GID)
 	}
 	c := readmodel.DeskCopy{TaskGID: in.GID, IncludeSubtasks: in.IncludeSubtasks, IncludeComments: in.IncludeComments,
@@ -613,7 +612,7 @@ func (d *Desk) copyTask(ctx context.Context, in DeskCopyInput, remove bool) (rea
 	}
 	if in.Section != "" {
 		if c.ProjectGID == "" {
-			if !gid.IsDesk(in.Section) {
+			if !isDesk(in.Section) {
 				return readmodel.DeskCopied{}, errors.New("copy_to_local: section needs project (or a local-only section's gid)")
 			}
 			c.SectionGID = in.Section

@@ -17,7 +17,7 @@ func TestTakeDiscards(t *testing.T) {
 	ctx := context.Background()
 	st := createStore(t)
 	now := time.Date(2026, 11, 13, 10, 0, 0, 0, time.Local)
-	gid, err := createTask(ctx, localFor(st), createOpts{name: "牛乳を買う"}, now)
+	gid, err := createTaskGID(ctx, localFor(st), createOpts{name: "牛乳を買う"}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestTakeDiscards(t *testing.T) {
 	}
 
 	// --json: not printed, but returned and marked
-	gid, _ = createTask(ctx, localFor(st), createOpts{name: "パンを買う"}, now)
+	gid, _ = createTaskGID(ctx, localFor(st), createOpts{name: "パンを買う"}, now)
 	_, _ = st.DiscardDeletedTask(ctx, gid, "deleted", now)
 	if ds := takeDiscards(ctx, localFor(st), &b, false); len(ds) != 1 || b.Len() != 0 {
 		t.Fatalf("json mode: %+v %q", ds, b.String())

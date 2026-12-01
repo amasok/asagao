@@ -31,9 +31,10 @@ func newProjects() (*projectStore, *Projects) {
 
 func TestProjectUpdateResolvesEachField(t *testing.T) {
 	st, projects := newProjects()
-	gid, u, err := projects.Update(context.Background(), "新居", UpdateProjectInput{
+	r, u, err := projects.Update(context.Background(), "新居", UpdateProjectInput{
 		Notes: ptr("**目的**"), Owner: ptr("花子"), StartOn: ptr("tomorrow"), DueOn: ptr("+3d"), Color: ptr("dark-red"),
 	})
+	gid := r.GID()
 	if err != nil || gid != "p1" || u.Count() != 5 {
 		t.Fatalf("Update = %q %+v %v", gid, u, err)
 	}

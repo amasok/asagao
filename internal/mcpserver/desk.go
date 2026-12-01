@@ -24,20 +24,9 @@ import (
 // to Asana, copy an Asana task to the desk and delete a local project, and every other
 // tool refuses local-only data before anything is asked of Asana.
 
-// noteLocalOnly is the note of a write to the desk: nothing is sent, so nothing is to be
-// retried or synced.
-const noteLocalOnly = "local-only: kept on this computer, nothing to send to Asana"
-
 // localOnlyOutput is the output of a write to local-only task taskGID ("" for none).
 func localOnlyOutput(taskGID string) WriteOutput {
-	return WriteOutput{TaskGID: taskGID, Sent: false, LocalOnly: true, Note: noteLocalOnly}
-}
-
-// localProject reports whether project argument arg (a gid or name) is a local-only
-// project's, as the use cases resolve it.
-func (s *Server) localProject(ctx context.Context, arg string) bool {
-	_, local, err := s.query().ResolveProjectSide(ctx, arg)
-	return err == nil && local
+	return WriteOutput{TaskGID: taskGID, Sent: false, LocalOnly: true, Note: app.NoteLocalOnly}
 }
 
 // deskError words a change to the desk that could not be saved (*app.DeskNotSavedError:
@@ -105,6 +94,36 @@ func (s *Server) receive(next mcp.MethodHandler) mcp.MethodHandler {
 	}
 }
 
+// LocalOnlyHookRules are the tools `asagao hook allow-local-only` may allow, each with
+// the arguments that make a call of it work on the desk only (app.LocalOnlyRule). Only
+// tools of deskTools are here, and not every one of them: send_to_asana, copy_to_local and
+// delete_local_project are always asked.
+var LocalOnlyHookRules = map[string]app.LocalOnlyRule{
+	"create_task":    {Flag: "local_only", Desk: []string{"parent"}},
+	"update_task":    {Desk: []string{"gid"}},
+	"delete_task":    {Desk: []string{"gid"}},
+	"add_comment":    {Desk: []string{"gid"}},
+	"update_comment": {Desk: []string{"gid"}},
+	"delete_comment": {Desk: []string{"gid"}},
+	"move_task":      {Desk: []string{"gid"}, DeskOrAbsent: []string{"project", "section"}},
+	"set_parent":     {Desk: []string{"gid"}, DeskOrAbsent: []string{"parent"}}, // under a desk task, or top-level on the desk
+	"create_section": {Desk: []string{"project"}},
+	"rename_section": {Desk: []string{"project"}},
+	"move_section":   {Desk: []string{"project"}},
+	"delete_section": {Desk: []string{"project"}},
+	"update_project": {Desk: []string{"project"}},
+}
+
+// LocalOnlyHookTools lists the tools the hook may allow, sorted.
+func LocalOnlyHookTools() []string { return slices.Sorted(maps.Keys(LocalOnlyHookRules)) }
+
+// AllowLocalOnlyCall reports whether the call of toolName ("mcp__<server>__<tool>") with
+// input works on the desk only, so that the hook may allow it (app.AllowLocalOnlyCall
+// with LocalOnlyHookRules).
+func AllowLocalOnlyCall(server, toolName string, input map[string]any) bool {
+	return app.AllowLocalOnlyCall(LocalOnlyHookRules, server, toolName, input)
+}
+
 // deskTools are the tools that take local-only data themselves (design.md 3 章, ツールごとの
 // 扱い); every other tool refuses it (refuseDesk).
 var deskTools = map[string]bool{
@@ -139,7 +158,7 @@ func (s *Server) refuseDesk(ctx context.Context, p *mcp.CallToolParamsRaw) error
 			continue
 		}
 		for _, v := range stringArgs(args[k]) {
-			if idgid.IsDesk(v) {
+			if app.LocalOnly(v) {
 				return &app.DeskUnsupportedError{Op: p.Name, GID: v}
 			}
 		}
@@ -220,7 +239,7 @@ type SendToAsanaOutput struct {
 }
 
 func (s *Server) sendToAsana(ctx context.Context, _ *mcp.CallToolRequest, in SendToAsanaInput) (*mcp.CallToolResult, SendToAsanaOutput, error) {
-	if !idgid.IsDesk(in.GID) {
+	if !app.LocalOnly(in.GID) {
 		return nil, SendToAsanaOutput{}, fmt.Errorf("send_to_asana needs a local-only (desk:) task or project; %q is not one", in.GID)
 	}
 	kind, err := s.query().DeskKind(ctx, in.GID)
@@ -376,10 +395,10 @@ type CopyToLocalOutput struct {
 }
 
 func (s *Server) copyToLocal(ctx context.Context, _ *mcp.CallToolRequest, in CopyToLocalInput) (*mcp.CallToolResult, CopyToLocalOutput, error) {
-	if idgid.IsDesk(in.GID) {
+	if app.LocalOnly(in.GID) {
 		return nil, CopyToLocalOutput{}, fmt.Errorf("copy_to_local needs an Asana task; %s is local-only already", in.GID)
 	}
-	note := noteLocalOnly
+	note := app.NoteLocalOnly
 	if err := s.fetchDetails(ctx, in.GID); err != nil { // copy what Asana has now, when it can be reached
 		note += "; copied from the local cache (Asana could not be reached: " + err.Error() + ")"
 	}
@@ -459,20 +478,10 @@ func (s *Server) getDeskProject(ctx context.Context, g string) (*mcp.CallToolRes
 // updateDeskProject is update_project for local-only project g: name, notes, color and
 // archived, changed on this computer only; what it does not have is refused at once.
 func (s *Server) updateDeskProject(ctx context.Context, g string, in UpdateProjectInput) (*mcp.CallToolResult, ProjectWriteOutput, error) {
-	var fs []string
-	for _, f := range []struct {
-		name string
-		set  bool
-	}{
-		{"owner", in.Owner != nil}, {"start_on", in.StartOn != nil}, {"due_on", in.DueOn != nil},
-		{"members", len(in.AddMembers)+len(in.RemoveMembers) > 0},
-	} {
-		if f.set {
-			fs = append(fs, f.name)
-		}
-	}
-	if len(fs) > 0 {
-		return nil, ProjectWriteOutput{}, &app.DeskUnsupportedError{What: "project", GID: g, Fields: fs}
+	projects := s.usecases(ctx).Projects(s.Now)
+	if err := projects.RefuseUnsupported(g, app.UpdateProjectInput{Owner: in.Owner, StartOn: in.StartOn, DueOn: in.DueOn},
+		len(in.AddMembers)+len(in.RemoveMembers) > 0); err != nil {
+		return nil, ProjectWriteOutput{}, err
 	}
 	if in.Name == nil && in.Notes == nil && in.Color == nil && in.Archived == nil {
 		return nil, ProjectWriteOutput{}, errors.New("nothing to update: pass name, notes, color or archived")

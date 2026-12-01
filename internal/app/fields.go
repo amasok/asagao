@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/plan"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -79,7 +80,7 @@ type FieldOptions struct {
 
 // Addable says (nil) whether options can be added to field f of task taskGID, else why not.
 func (u *FieldOptions) Addable(ctx context.Context, taskGID string, f readmodel.CustomFieldView) error {
-	if err := deskFields("task", taskGID, "custom_fields"); err != nil {
+	if err := refuseFields(capability.Task, taskGID, capability.FieldCustomFields); err != nil {
 		return err
 	}
 	if f.Type != readmodel.CFEnum && f.Type != readmodel.CFMultiEnum {
@@ -174,7 +175,7 @@ func (u *FieldOptions) SetWithNewOption(ctx context.Context, taskGID string, f r
 // Set adds fv's new options to its field (in order) and sets field of task taskGID to its
 // value with them. It returns the value as text.
 func (u *FieldOptions) Set(ctx context.Context, taskGID string, fv FieldValue) (string, error) {
-	if err := deskFields("task", taskGID, "custom_fields"); err != nil {
+	if err := refuseFields(capability.Task, taskGID, capability.FieldCustomFields); err != nil {
 		return "", err
 	}
 	return setFieldValue(ctx, u.Store, u.Clock(), taskGID, fv)
@@ -219,7 +220,7 @@ func (u *ProjectFields) Available(ctx context.Context, workspaceGID string) bool
 // ResolveField finds the custom field arg (a gid or a name) among the project's and the
 // workspace's, as a change of the project's fields names it.
 func (u *ProjectFields) ResolveField(ctx context.Context, projectGID, arg string) (readmodel.ProjectFieldView, error) {
-	if err := deskOnlyAsana("project custom fields", projectGID); err != nil {
+	if err := needOp(capability.OpProjectFields, "project custom fields", projectGID); err != nil {
 		return readmodel.ProjectFieldView{}, err
 	}
 	return u.Store.ResolveProjectField(ctx, projectGID, arg)
@@ -227,7 +228,7 @@ func (u *ProjectFields) ResolveField(ctx context.Context, projectGID, arg string
 
 // Changeable says (nil) whether the fields of project projectGID can be changed, else why not.
 func (u *ProjectFields) Changeable(ctx context.Context, projectGID string) error {
-	if err := deskOnlyAsana("project custom fields", projectGID); err != nil {
+	if err := needOp(capability.OpProjectFields, "project custom fields", projectGID); err != nil {
 		return err
 	}
 	ws, err := u.Store.ProjectWorkspace(ctx, projectGID)
@@ -240,7 +241,7 @@ func (u *ProjectFields) Changeable(ctx context.Context, projectGID string) error
 // List returns the fields of the project named (or with the gid) project, then (all) the
 // other fields of its workspace, which can be added to it.
 func (u *ProjectFields) List(ctx context.Context, project string, all bool) (string, []readmodel.ProjectFieldView, error) {
-	if err := deskOnlyAsana("project custom fields", project); err != nil {
+	if err := needOp(capability.OpProjectFields, "project custom fields", project); err != nil {
 		return "", nil, err
 	}
 	gid, err := u.Store.ResolveProject(ctx, project)
@@ -260,7 +261,7 @@ func (u *ProjectFields) List(ctx context.Context, project string, all bool) (str
 // Set adds (add) the custom field named (or with the gid) field to the project named (or
 // with the gid) project, or removes it. It returns the field.
 func (u *ProjectFields) Set(ctx context.Context, project, field string, add bool) (readmodel.ProjectFieldView, error) {
-	if err := deskOnlyAsana("project custom fields", project); err != nil {
+	if err := needOp(capability.OpProjectFields, "project custom fields", project); err != nil {
 		return readmodel.ProjectFieldView{}, err
 	}
 	gid, err := u.Store.ResolveProject(ctx, project)

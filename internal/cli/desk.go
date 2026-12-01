@@ -61,7 +61,7 @@ func (a *app) taskSendCmd() *cobra.Command {
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			g := args[0]
-			if !idgid.IsDesk(g) {
+			if !usecase.LocalOnly(g) {
 				return fmt.Errorf("task send には手元のタスク（desk:…）を指定してください: %q", g)
 			}
 			ctx := cmd.Context()
@@ -236,7 +236,7 @@ func (a *app) taskCopyLocalCmd() *cobra.Command {
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			g := args[0]
-			if idgid.IsDesk(g) {
+			if usecase.LocalOnly(g) {
 				return fmt.Errorf("%s はもう手元のタスクです（copy-local は Asana のタスクを写します）", g)
 			}
 			if remove && !yes && !a.dryRun {

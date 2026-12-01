@@ -1,0 +1,37 @@
+package tui
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/amasok/asagao/internal/domain/gid"
+)
+
+// The actions a local-only task or project has, read from the capability table, are the
+// ones design.md 4 章 lists (the table that was kept here before Issue #108), and an Asana
+// one lacks none.
+func TestActionNeedsMatchTheDesign(t *testing.T) {
+	offered := []string{"add_task", "add_subtask", "complete", "edit", "due", "move",
+		"comment", "comment_editor", "set_parent", "delete_task", "send_to_asana", "copy_to_local"}
+	projectHidden := []string{"statuses", "write_status", "members", "project_fields", "task_from_template",
+		"duplicate_project", "project_from_template", "overview", "tag_filter", "field_filter"}
+	for _, a := range (&Model{}).actions() {
+		hidden := lacks(gid.PlaceDesk, a.id)
+		if lacks(gid.PlaceAsana, a.id) {
+			t.Errorf("%s: an Asana task or project lacks it", a.id)
+		}
+		var want bool
+		switch {
+		case a.group == groupTask:
+			want = !slices.Contains(offered, a.id)
+		default:
+			want = slices.Contains(projectHidden, a.id)
+		}
+		if a.id == "copy_to_local" {
+			continue // deskHides leaves it to its own ready
+		}
+		if hidden != want {
+			t.Errorf("%s (%v): hidden on the desk %v, want %v", a.id, a.group, hidden, want)
+		}
+	}
+}

@@ -16,7 +16,7 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/auth"
-	localgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/imageview"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/sync"
@@ -419,7 +419,7 @@ func (m *Model) loadDetail(gid string) tea.Cmd {
 		// ReadTask reads a local-only (desk:) task from the desk, the others from the cache.
 		r, err := st.Query().ReadTask(m.ctx, gid)
 		d := r.Task
-		if err == nil && r.MovedTo != "" && localgid.IsDesk(gid) {
+		if err == nil && r.MovedTo != "" && app.LocalOnly(gid) {
 			return detailLoadedMsg{seq: seq, gid: gid, d: d, movedTo: r.MovedTo}
 		}
 		if err == nil && d == nil {
@@ -637,7 +637,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status = errText(msg.err)
 			switch {
 			case !errors.Is(msg.err, readmodel.ErrNotFound):
-			case localgid.IsDesk(msg.gid):
+			case app.Can(msg.gid, capability.OpRestore):
 				m.status = "このタスクは" + deskGone + "（消したものは「" + markLocal + " " + deskActivityName + "」から戻せます）"
 			case msg.gid == m.detail.sentTo: // a local task sent to Asana, not cached yet
 				m.status = m.detail.sentNote + "。まだ取得していません（オンラインなら自動で取得します）"
@@ -1164,7 +1164,7 @@ func (m *Model) selectedTask() *readmodel.TaskSummary {
 }
 
 func (m *Model) debounceDetail(gid string) tea.Cmd {
-	if m.syncer == nil || localgid.IsDesk(gid) { // (the desk's tasks are never asked of Asana)
+	if m.syncer == nil || !app.Can(gid, capability.OpFetch) { // (the desk's tasks are never asked of Asana)
 		return nil
 	}
 	return tea.Tick(400*time.Millisecond, func(time.Time) tea.Msg { return detailDebounceMsg{gid: gid} })

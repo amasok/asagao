@@ -1097,11 +1097,11 @@ func TestDeskNameOnBothSides(t *testing.T) {
 	e.noOutbox()
 	// one side only: that one
 	e.project("ブログ")
-	g, err := e.sections().Create(e.ctx, "ブログ", "下書き", app.SectionPlace{})
+	g, err := gidOf(e.sections().Create(e.ctx, "ブログ", "下書き", app.SectionPlace{}))
 	if err != nil || !gid.IsDesk(g) {
 		t.Fatalf("local only: %s %v", g, err)
 	}
-	g, err = e.sections().Create(e.ctx, "新居", "倉庫", app.SectionPlace{})
+	g, err = gidOf(e.sections().Create(e.ctx, "新居", "倉庫", app.SectionPlace{}))
 	if err != nil || gid.IsDesk(g) {
 		t.Fatalf("Asana only: %s %v", g, err)
 	}
@@ -1187,7 +1187,7 @@ func TestDeskSettleKeepsWhatWasWrittenBack(t *testing.T) {
 // where to look after the mapping is gone; a parent never made in Asana settles it at once.
 func TestDeskSendUnderAQueuedParent(t *testing.T) {
 	e := newSendEnv(t)
-	parent, err := e.tasks().Create(e.ctx, app.CreateTaskInput{Name: "Asana の親", Project: "新居"})
+	parent, err := gidOf(e.tasks().Create(e.ctx, app.CreateTaskInput{Name: "Asana の親", Project: "新居"}))
 	e.must(err)
 	if !gid.IsLocal(parent) {
 		t.Fatalf("setup: %s", parent)
@@ -1223,7 +1223,7 @@ func TestDeskSendUnderAQueuedParent(t *testing.T) {
 	}
 
 	// sent under a parent already made: recorded by its Asana gid from the start
-	p2, err := e.tasks().Create(e.ctx, app.CreateTaskInput{Name: "もう一つの親", Project: "新居"})
+	p2, err := gidOf(e.tasks().Create(e.ctx, app.CreateTaskInput{Name: "もう一つの親", Project: "新居"}))
 	e.must(err)
 	b := e.task(desk.NewTask{Name: "後から"})
 	e.push(true)

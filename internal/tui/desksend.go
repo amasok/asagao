@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/desk"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -137,23 +138,61 @@ func (m *Model) deskOnLocal() bool {
 	return m.currentScope().local
 }
 
-// deskOffered are the actions of the task group a local task has (design.md 4 章, 手元の
-// タスクで出す操作); deskProjectHidden the actions of the project and view groups that a
-// local project does not have.
-var (
-	deskOffered = map[string]bool{
-		"add_task": true, "add_subtask": true, "complete": true, "edit": true, "due": true, "move": true,
-		"comment": true, "comment_editor": true, "set_parent": true, "delete_task": true, "send_to_asana": true,
-	}
-	deskProjectHidden = map[string]bool{
-		"statuses": true, "write_status": true, "members": true, "project_fields": true, "task_from_template": true,
-		"duplicate_project": true, "project_from_template": true, "overview": true,
-		"tag_filter": true, "field_filter": true,
-	}
-)
+// need is what an action needs of the place of what it acts on: a field of a task or a
+// project, or an operation (capability.Table). An action without one works on every place.
+type need struct {
+	kind  capability.Kind
+	field string
+	op    capability.Op
+}
 
-// deskHides reports whether a is hidden because what is selected is local-only (it is
-// not offered for it). With tasks marked, a bulk action stays: it skips the local ones.
+// can reports whether t has what n names.
+func (n need) in(t capability.Table) bool {
+	if n.field != "" {
+		return t.Has(n.kind, n.field)
+	}
+	return t.Can(n.op)
+}
+
+// actionNeeds are what the actions need of a place beyond tasks and projects themselves
+// (design.md 4 章, 手元のタスクで出す操作): those of the task group are asked of the
+// selected task's place, the others of the current project's. An action not here works
+// everywhere.
+var actionNeeds = map[string]need{
+	// the task group
+	"assignee":    {kind: capability.Task, field: capability.FieldAssignee},
+	"tags":        {kind: capability.Task, field: capability.FieldTags},
+	"manage_tags": {kind: capability.Task, field: capability.FieldTags},
+	"edit_fields": {kind: capability.Task, field: capability.FieldCustomFields},
+	"like":        {kind: capability.Task, field: capability.FieldLiked},
+	"followers":   {kind: capability.Task, field: capability.FieldFollowers},
+	"projects":    {kind: capability.Task, field: capability.FieldProjects},
+	"duplicate":   {op: capability.OpDuplicate},
+	"time":        {op: capability.OpTimeTracking},
+	"attach":      {op: capability.OpAttach},
+	"images":      {op: capability.OpAttach},
+	"browser":     {op: capability.OpWebPage},
+	// the project and view groups
+	"statuses":              {op: capability.OpStatusUpdate},
+	"write_status":          {op: capability.OpStatusUpdate},
+	"members":               {kind: capability.Project, field: capability.FieldMembers},
+	"project_fields":        {op: capability.OpProjectFields},
+	"task_from_template":    {op: capability.OpTemplates},
+	"project_from_template": {op: capability.OpTemplates},
+	"duplicate_project":     {op: capability.OpDuplicate},
+	"overview":              {op: capability.OpBrief},
+	"tag_filter":            {kind: capability.Task, field: capability.FieldTags},
+	"field_filter":          {kind: capability.Task, field: capability.FieldCustomFields},
+}
+
+// lacks reports whether the place p lacks what action id needs.
+func lacks(p localgid.Place, id string) bool {
+	n, ok := actionNeeds[id]
+	return ok && !n.in(app.Capabilities(p))
+}
+
+// deskHides reports whether a is hidden because what is selected is local-only (its place
+// lacks what a needs). With tasks marked, a bulk action stays: it skips the local ones.
 func (m *Model) deskHides(a action, hasMarked bool) bool {
 	if !m.desk.on && !m.deskOnLocal() {
 		return false
@@ -168,9 +207,10 @@ func (m *Model) deskHides(a action, hasMarked bool) bool {
 		if m.focus == paneSidebar && !m.inDetail() {
 			return false
 		}
-		return m.deskSelected() != nil && !deskOffered[a.id]
-	case deskProjectHidden[a.id]:
-		return m.currentScope().local
+		t := m.deskSelected()
+		return t != nil && lacks(t.Place, a.id)
+	case m.currentScope().local:
+		return lacks(localgid.PlaceDesk, a.id)
 	}
 	return false
 }
@@ -237,22 +277,23 @@ func (m *Model) deskReadyToCopy() bool {
 
 // --- marked tasks of both kinds ---
 
-// asanaOnly is a bulk action for Asana's tasks: the local ones marked are left out (and
-// told), and when all are local nothing is done.
-func asanaOnly(bulk func(*Model, []readmodel.TaskSummary) tea.Cmd) func(*Model, []readmodel.TaskSummary) tea.Cmd {
+// withField is a bulk action that sets field on tasks: the ones marked whose place does not
+// have it (the use cases' capability table: the local-only ones) are left out (and told),
+// and when none has it nothing is done.
+func withField(field string, bulk func(*Model, []readmodel.TaskSummary) tea.Cmd) func(*Model, []readmodel.TaskSummary) tea.Cmd {
 	return func(m *Model, tasks []readmodel.TaskSummary) tea.Cmd {
-		var asana []readmodel.TaskSummary
+		var have []readmodel.TaskSummary
 		for _, t := range tasks {
-			if !t.Place.IsDesk() {
-				asana = append(asana, t)
+			if app.Capabilities(t.Place).Has(capability.Task, field) {
+				have = append(have, t)
 			}
 		}
-		if len(asana) == 0 {
+		if len(have) == 0 {
 			m.status = fmt.Sprintf(deskKeyRefused, m.actionKey("send_to_asana"))
 			return nil
 		}
-		m.bulkDeskSkipped = len(tasks) - len(asana)
-		return bulk(m, asana)
+		m.bulkDeskSkipped = len(tasks) - len(have)
+		return bulk(m, have)
 	}
 }
 
@@ -721,12 +762,13 @@ func (m *Model) chooseNewProjectPlace() tea.Cmd {
 }
 
 func (m *Model) createLocalProject(name string) tea.Cmd {
-	d := m.deps.App.Desk(m.deps.Now)
+	online := m.deps.App.Online(m.deps.Now, nil)
 	return func() tea.Msg {
-		g, err := d.CreateProject(m.ctx, desk.NewProject{Name: name})
+		r, _, err := online.NewProject(m.ctx, name, "", true)
 		if err != nil {
 			return projectDoneMsg{err: err}
 		}
+		g := r.GID()
 		return projectDoneMsg{status: "手元のプロジェクトを作りました: " + termsafe.String(name), selectProject: g}
 	}
 }

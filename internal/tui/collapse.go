@@ -199,7 +199,7 @@ func (m *Model) startRenameSection() tea.Cmd {
 func (m *Model) renameSection(gid, name string) tea.Cmd {
 	sections := m.sections(m.deps.Now())
 	return func() tea.Msg {
-		if err := sections.RenameHere(m.ctx, gid, name); err != nil {
+		if _, err := sections.RenameHere(m.ctx, gid, name); err != nil {
 			return writeDoneMsg{err: err}
 		}
 		return writeDoneMsg{status: "セクション名を変更しました: " + name}
