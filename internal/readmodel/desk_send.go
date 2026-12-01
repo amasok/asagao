@@ -93,6 +93,14 @@ type SentTaskQuery struct {
 	Taken []string
 }
 
+// SentTask is what looking for a task a send may have made found: GID is the Asana task
+// ("" when it is not there); Several reports that more than one task of its name was made
+// by the user since the send, and GID is the earliest of them.
+type SentTask struct {
+	GID     string
+	Several bool
+}
+
 // DeskMaybe is a local-only task that may be in Asana (maybe_in_asana_since): Query is
 // where to look. Clear is set when there is no need to look: its parent came back to the
 // desk, so it cannot have been made under it.

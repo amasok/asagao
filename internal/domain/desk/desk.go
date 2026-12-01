@@ -100,11 +100,14 @@ const (
 	ActionRestore Action = "restore"
 
 	// Sending to Asana and back (Issue #99, design.md 5 章).
-	ActionSend        Action = "send"         // queued to be sent to Asana
-	ActionSent        Action = "sent"         // created in Asana: it is a mark now
-	ActionSendProject Action = "send_project" // a project created in Asana (its tasks follow)
-	ActionCopy        Action = "copy"         // copied from Asana
-	ActionMoveIn      Action = "move_in"      // moved from Asana (copied, the Asana task deleted)
+	ActionSend Action = "send" // queued to be sent to Asana
+	ActionSent Action = "sent" // created in Asana: it is a mark now
+	// ActionSentEarliest: a task that might have been in Asana was found there among
+	// several of its name, and the earliest was taken as what was sent.
+	ActionSentEarliest Action = "sent_earliest"
+	ActionSendProject  Action = "send_project" // a project created in Asana (its tasks follow)
+	ActionCopy         Action = "copy"         // copied from Asana
+	ActionMoveIn       Action = "move_in"      // moved from Asana (copied, the Asana task deleted)
 	// The send came back to the desk: discarded by the user (or its target gone), by a
 	// reset, refused by Asana, or lost (no trace of it in the outbox: SettleDeskSends).
 	ActionReturn         Action = "return"

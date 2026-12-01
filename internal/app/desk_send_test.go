@@ -687,15 +687,15 @@ func TestDeskSendComments(t *testing.T) {
 
 // A checker that answers what it is told, counting the questions.
 type fakeChecker struct {
-	real  string
-	found bool
-	err   error
-	asked []readmodel.SentTaskQuery
+	real    string
+	several bool
+	err     error
+	asked   []readmodel.SentTaskQuery
 }
 
-func (c *fakeChecker) FindSentTask(_ context.Context, q readmodel.SentTaskQuery) (string, bool, error) {
+func (c *fakeChecker) FindSentTask(_ context.Context, q readmodel.SentTaskQuery) (readmodel.SentTask, error) {
 	c.asked = append(c.asked, q)
-	return c.real, c.found, c.err
+	return readmodel.SentTask{GID: c.real, Several: c.several}, c.err
 }
 
 // Maybe in Asana: not found clears the mark; not known keeps it; a subtask waits for its
@@ -731,7 +731,7 @@ func TestDeskSettleMaybe(t *testing.T) {
 	e.sql(`UPDATE desk_tasks SET maybe_in_asana_since = ?, returned_at = '2000-01-01T00:00:00Z' WHERE gid IN (?, ?)`, since, a, c)
 	_, err = e.desk().UpdateTask(e.ctx, a, desk.TaskChanges{NotesMD: ptr("戻ってから書いた")})
 	e.must(err)
-	found := &fakeChecker{real: "777", found: true}
+	found := &fakeChecker{real: "777"}
 	_, err = e.desk().Settle(e.ctx, found)
 	e.must(err)
 	if r := e.record(a); r.SentTo != "777" || r.NotesMD != "" {
@@ -786,6 +786,26 @@ func TestDeskSettleMaybeWhereGone(t *testing.T) {
 	}
 	if n := len(e.activity(desk.ActionMaybeCleared)); n != 3 {
 		t.Fatalf("%d cleared", n)
+	}
+}
+
+// Several tasks of its name made by the user since the send: the earliest is taken as
+// what the send made (the check does not wait for ever), and the activity says so.
+func TestDeskSettleMaybeSeveral(t *testing.T) {
+	e := newSendEnv(t)
+	a := e.task(desk.NewTask{Name: "二度"})
+	since := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
+	e.sql(`UPDATE desk_tasks SET maybe_in_asana_since = ?, send_target = ? WHERE gid = ?`, since, `{"project":"p1"}`, a)
+	_, err := e.desk().Settle(e.ctx, &fakeChecker{real: "777", several: true})
+	e.must(err)
+	if r := e.record(a); r.SentTo != "777" || r.MaybeInAsanaSince != "" {
+		t.Fatalf("%+v", r)
+	}
+	if n := len(e.activity(desk.ActionSentEarliest)); n != 1 {
+		t.Fatalf("%d activity rows saying the earliest was taken", n)
+	}
+	if n := len(e.activity(desk.ActionSent)); n != 0 {
+		t.Fatalf("%d plain sent rows besides", n)
 	}
 }
 
@@ -1158,7 +1178,7 @@ func TestDeskSentValuesPassTermsafe(t *testing.T) {
 	e.sql(`UPDATE desk_tasks SET maybe_in_asana_since = ?, send_target = '{"project":"p1"}',
 		sent_values = '{"name":"制御\u001b[31m","due_on":"2026-12-01\u0007"}' WHERE gid = ?`,
 		time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), a)
-	_, err := e.desk().Settle(e.ctx, &fakeChecker{real: "555", found: true})
+	_, err := e.desk().Settle(e.ctx, &fakeChecker{real: "555"})
 	e.must(err)
 	ts, _ := e.st.DeskTasks(e.ctx, readmodel.TaskFilter{})
 	var memo string

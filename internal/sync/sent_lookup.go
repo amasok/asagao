@@ -20,18 +20,19 @@ import (
 // it was sent that Asana may not list it yet: look again later.
 var ErrNotSettled = errors.New("Asana にまだ出ていないかもしれないので、次の同期のあとにもう一度確かめます")
 
-// FindSentTask looks in Asana for the task a send may have made (q): the one task named
+// FindSentTask looks in Asana for the task a send may have made (q): the task named
 // q.Name created by the user at or after q.Since (moved to Asana's clock, less clockSkew)
-// where q says, and not already the result of something else. found is false when there
-// is none, also when where it was to go is gone from Asana (404); an error means it could
-// not be told (offline, several candidates, too soon).
-func (s *Pusher) FindSentTask(ctx context.Context, q readmodel.SentTaskQuery) (string, bool, error) {
+// where q says, and not already the result of something else. When there are several,
+// one of them is the send's (made twice, the first is what the send made): the earliest
+// is taken, with Several set. Its GID is "" when there is none, also when where it was to
+// go is gone from Asana (404); an error means it could not be told (offline, too soon).
+func (s *Pusher) FindSentTask(ctx context.Context, q readmodel.SentTaskQuery) (readmodel.SentTask, error) {
 	if s.API == nil {
-		return "", false, ErrOffline
+		return readmodel.SentTask{}, ErrOffline
 	}
 	me, err := s.whoAmI(ctx)
 	if err != nil {
-		return "", false, err
+		return readmodel.SentTask{}, err
 	}
 	f := finder{since: q.Since.Add(s.API.ClockOffset() - clockSkew), me: me}
 	tasks, ok, err := s.tasksCreatedUnder(ctx, q.Parent, q.Project, q.Assignee, q.Workspace, f.since)
@@ -39,34 +40,40 @@ func (s *Pusher) FindSentTask(ctx context.Context, q readmodel.SentTaskQuery) (s
 		// Where it was to go (the project, the parent, the workspace) is gone from Asana:
 		// what was made there went with it, so it is nowhere (design.md 5 章). A 403 is
 		// not this: the list may be there, only not shown, so it stays not known.
-		return "", false, nil
+		return readmodel.SentTask{}, nil
 	}
 	if err != nil {
-		return "", false, err
+		return readmodel.SentTask{}, err
 	}
 	if !ok {
-		return "", false, nil // nowhere it could be
+		return readmodel.SentTask{}, nil // nowhere it could be
 	}
 	used, err := s.taken(ctx, readmodel.ResultTask)
 	if err != nil {
-		return "", false, err
+		return readmodel.SentTask{}, err
 	}
 	for _, g := range q.Taken {
 		used[g] = true
 	}
-	t, m := pick(tasks, func(t model.Task) bool {
-		return !used[t.GID] && t.Name == q.Name && f.recent(t.CreatedAt) && f.byMe(t.CreatedBy)
-	})
-	switch m {
-	case matched:
-		return t.GID, true, nil
-	case ambiguous:
-		return "", false, errors.New("同じ名前のタスクが Asana に複数あります")
+	var found []model.Task
+	for _, t := range tasks {
+		if !used[t.GID] && t.Name == q.Name && f.recent(t.CreatedAt) && f.byMe(t.CreatedBy) {
+			found = append(found, t)
+		}
+	}
+	if len(found) > 0 {
+		first := found[0]
+		for _, t := range found[1:] {
+			if t.CreatedAt.Before(first.CreatedAt) {
+				first = t
+			}
+		}
+		return readmodel.SentTask{GID: first.GID, Several: len(found) > 1}, nil
 	}
 	if s.clock().Sub(q.Since) < settleDefault {
-		return "", false, ErrNotSettled
+		return readmodel.SentTask{}, ErrNotSettled
 	}
-	return "", false, nil
+	return readmodel.SentTask{}, nil
 }
 
 // whoAmI is the user's gid, to tell what they created from what others did: the synced
@@ -109,7 +116,7 @@ func whoAmI(ctx context.Context, synced func(context.Context) (string, error), c
 }
 
 // FindSentTask: see Pusher.FindSentTask.
-func (s *Syncer) FindSentTask(ctx context.Context, q readmodel.SentTaskQuery) (string, bool, error) {
+func (s *Syncer) FindSentTask(ctx context.Context, q readmodel.SentTaskQuery) (readmodel.SentTask, error) {
 	return s.Pusher().FindSentTask(ctx, q)
 }
 

@@ -305,11 +305,13 @@ func resolveLocal(ctx context.Context, q dbQuerier, g string) (string, error) {
 	return real, nil
 }
 
-// DeskSettleMaybe records what was found in Asana for desk task g that may be there: real
-// is the Asana task it was found as (it becomes a mark of it; what was changed on the desk
-// after it came back, its description and comments, moves to its memo task), "" when it
-// is not in Asana (it is simply local again).
-func (s *Store) DeskSettleMaybe(ctx context.Context, g, real string, by string, now time.Time) error {
+// DeskSettleMaybe records what was found in Asana for desk task g that may be there:
+// found.GID is the Asana task it was found as (it becomes a mark of it; what was changed
+// on the desk after it came back, its description and comments, moves to its memo task),
+// "" when it is not in Asana (it is simply local again). With found.Several, it was the
+// earliest of several, which the activity says.
+func (s *Store) DeskSettleMaybe(ctx context.Context, g string, found readmodel.SentTask, by string, now time.Time) error {
+	real := found.GID
 	return s.deskTx(ctx, by, now, func(w *deskWrite) error {
 		t, err := deskTaskRow(w.ctx, w.tx, g)
 		if err != nil {
@@ -324,7 +326,11 @@ func (s *Store) DeskSettleMaybe(ctx context.Context, g, real string, by string, 
 			}
 			return w.log(desk.ActionMaybeCleared, g, t.ProjectGID, t.Name)
 		}
-		return w.markSentKeeping(t, real, keptOf(t))
+		action := desk.ActionSent
+		if found.Several {
+			action = desk.ActionSentEarliest
+		}
+		return w.markSentKeeping(t, real, keptOf(t), action)
 	})
 }
 

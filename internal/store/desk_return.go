@@ -204,12 +204,12 @@ func deskTaskSent(ctx context.Context, tx *sql.Tx, local, real string) error {
 // markSent makes desk task t a mark of Asana task real: what stays on the desk of it
 // (comments not sent; and with keepNotes, its description) moves to its memo task.
 func (w *deskWrite) markSent(t readmodel.DeskTaskRow, real string) error {
-	return w.markSentKeeping(t, real, "")
+	return w.markSentKeeping(t, real, "", desk.ActionSent)
 }
 
 // markSentKeeping is markSent that also keeps kept (what the desk has of t that the Asana
-// task does not: desk.KeptNotes) in its memo task's description.
-func (w *deskWrite) markSentKeeping(t readmodel.DeskTaskRow, real string, kept string) error {
+// task does not: desk.KeptNotes) in its memo task's description, and logs it as action.
+func (w *deskWrite) markSentKeeping(t readmodel.DeskTaskRow, real string, kept string, action desk.Action) error {
 	t.SentTo = real
 	var n int
 	if err := w.tx.QueryRowContext(w.ctx, "SELECT count(*) FROM desk_comments WHERE task_gid = ? AND sent_to = ''", t.GID).Scan(&n); err != nil {
@@ -237,7 +237,7 @@ func (w *deskWrite) markSentKeeping(t readmodel.DeskTaskRow, real string, kept s
 	if _, err := w.exec("UPDATE desk_tasks SET sent_to = ?, notes_md = '', maybe_in_asana_since = '' WHERE gid = ?", real, t.GID); err != nil {
 		return err
 	}
-	return w.log(desk.ActionSent, t.GID, t.ProjectGID, t.Name)
+	return w.log(action, t.GID, t.ProjectGID, t.Name)
 }
 
 // deskCommentSent is called by replaceLocalStory, in its transaction: the desk comment

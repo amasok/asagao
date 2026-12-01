@@ -19,6 +19,8 @@ import (
 // time after the send.
 func TestFindSentTask(t *testing.T) {
 	created := now.Add(time.Minute).Format(time.RFC3339)
+	later := now.Add(3 * time.Minute).Format(time.RFC3339)
+	earliest := now.Add(30 * time.Second).Format(time.RFC3339)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -33,7 +35,10 @@ func TestFindSentTask(t *testing.T) {
 				{"gid":"2","name":"上げた","created_at":"` + created + `","created_by":{"gid":"someone"}},
 				{"gid":"3","name":"古い","created_at":"2020-01-01T00:00:00Z","created_by":{"gid":"me"}},
 				{"gid":"4","name":"二つ","created_at":"` + created + `"},
-				{"gid":"5","name":"二つ","created_at":"` + created + `"}]}`))
+				{"gid":"5","name":"二つ","created_at":"` + created + `"},
+				{"gid":"6","name":"三つ","created_at":"` + later + `","created_by":{"gid":"me"}},
+				{"gid":"7","name":"三つ","created_at":"` + created + `","created_by":{"gid":"me"}},
+				{"gid":"8","name":"三つ","created_at":"` + earliest + `","created_by":{"gid":"someone"}}]}`))
 		default:
 			t.Errorf("unexpected %s", r.URL)
 		}
@@ -55,25 +60,35 @@ func TestFindSentTask(t *testing.T) {
 	q := func(name string) readmodel.SentTaskQuery {
 		return readmodel.SentTaskQuery{Project: "p1", Name: name, Since: now}
 	}
-	if g, found, err := s.FindSentTask(ctx, q("上げた")); err != nil || !found || g != "1" {
-		t.Fatalf("found %q %v %v", g, found, err)
+	if f, err := s.FindSentTask(ctx, q("上げた")); err != nil || f.GID != "1" || f.Several {
+		t.Fatalf("found %+v %v", f, err)
 	}
 	taken := q("上げた")
 	taken.Taken = []string{"1"}
-	if _, found, err := s.FindSentTask(ctx, taken); err != nil || found {
-		t.Fatalf("taken: %v %v", found, err)
+	if f, err := s.FindSentTask(ctx, taken); err != nil || f.GID != "" {
+		t.Fatalf("taken: %+v %v", f, err)
 	}
-	if _, found, err := s.FindSentTask(ctx, q("古い")); err != nil || found {
-		t.Fatalf("made before the send: %v %v", found, err)
+	if f, err := s.FindSentTask(ctx, q("古い")); err != nil || f.GID != "" {
+		t.Fatalf("made before the send: %+v %v", f, err)
 	}
-	if _, _, err := s.FindSentTask(ctx, q("二つ")); err == nil {
-		t.Fatal("two candidates taken for one")
+	// several made by the user since the send: one of them is the send's, so the earliest
+	// is taken (made twice, the first is the one the send made), not left waiting for ever
+	if f, err := s.FindSentTask(ctx, q("三つ")); err != nil || f.GID != "7" || !f.Several {
+		t.Fatalf("several: %+v %v", f, err)
+	}
+	if f, err := s.FindSentTask(ctx, q("二つ")); err != nil || f.GID != "4" || !f.Several {
+		t.Fatalf("several made at once: %+v %v", f, err)
+	}
+	taken = q("三つ")
+	taken.Taken = []string{"7"}
+	if f, err := s.FindSentTask(ctx, taken); err != nil || f.GID != "6" || f.Several {
+		t.Fatalf("the other taken: %+v %v", f, err)
 	}
 	clock = now.Add(10 * time.Second) // right after the send: not found is not trusted yet
-	if _, found, err := s.FindSentTask(ctx, q("無い")); !errors.Is(err, ErrNotSettled) || found {
-		t.Fatalf("too soon: %v %v", found, err)
+	if f, err := s.FindSentTask(ctx, q("無い")); !errors.Is(err, ErrNotSettled) || f.GID != "" {
+		t.Fatalf("too soon: %+v %v", f, err)
 	}
-	if _, _, err := s.FindSentTask(ctx, readmodel.SentTaskQuery{Name: "どこにも"}); err != nil {
+	if _, err := s.FindSentTask(ctx, readmodel.SentTaskQuery{Name: "どこにも"}); err != nil {
 		t.Fatalf("nowhere to look: %v", err)
 	}
 }
@@ -116,11 +131,11 @@ func TestFindSentTaskWhereGone(t *testing.T) {
 		{Parent: "gone", Name: "上げた", Since: now},
 		{Assignee: "me", Workspace: "gone", Name: "上げた", Since: now},
 	} {
-		if g, found, err := s.FindSentTask(ctx, q); err != nil || found || g != "" {
-			t.Errorf("%+v: %q %v %v", q, g, found, err)
+		if f, err := s.FindSentTask(ctx, q); err != nil || f.GID != "" {
+			t.Errorf("%+v: %+v %v", q, f, err)
 		}
 	}
-	if _, found, err := s.FindSentTask(ctx, readmodel.SentTaskQuery{Project: "hidden", Name: "上げた", Since: now}); err == nil || found {
-		t.Errorf("403 taken as not there: %v %v", found, err)
+	if f, err := s.FindSentTask(ctx, readmodel.SentTaskQuery{Project: "hidden", Name: "上げた", Since: now}); err == nil || f.GID != "" {
+		t.Errorf("403 taken as not there: %+v %v", f, err)
 	}
 }

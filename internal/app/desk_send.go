@@ -27,7 +27,7 @@ type DeskSendStore interface {
 	DeskSendRows(ctx context.Context, g string, includeSubtasks bool) (readmodel.DeskRows, error)
 	SettleDeskSends(ctx context.Context, now time.Time) (int, error)
 	DeskMaybeSends(ctx context.Context) ([]readmodel.DeskMaybe, error)
-	DeskSettleMaybe(ctx context.Context, g, real string, by string, now time.Time) error
+	DeskSettleMaybe(ctx context.Context, g string, found readmodel.SentTask, by string, now time.Time) error
 
 	DeskClaimProjectSend(ctx context.Context, g string, by string, now time.Time) (readmodel.DeskProjectClaim, error)
 	DeskRetryProjectSend(ctx context.Context, g string, since time.Time, by string, now time.Time) (bool, error)
@@ -50,9 +50,10 @@ type DeskSendStore interface {
 }
 
 // DeskChecker looks in Asana for a task a send may have made (*sync.Syncer satisfies it):
-// found false when it is not there; an error when that cannot be told yet.
+// its GID is "" when it is not there (the earliest of several, with Several, when more
+// than one may be it); an error when that cannot be told yet.
 type DeskChecker interface {
-	FindSentTask(ctx context.Context, q readmodel.SentTaskQuery) (real string, found bool, err error)
+	FindSentTask(ctx context.Context, q readmodel.SentTaskQuery) (readmodel.SentTask, error)
 }
 
 // DeskProjectAPI is what sending a local project needs from Asana right away (*sync.Syncer
@@ -310,17 +311,15 @@ func (d *Desk) Settle(ctx context.Context, check DeskChecker) (int, error) {
 				continue
 			}
 			tried[m.GID] = true
-			real := ""
+			var found readmodel.SentTask
 			if !m.Clear {
-				g, found, err := check.FindSentTask(ctx, m.Query)
+				f, err := check.FindSentTask(ctx, m.Query)
 				if err != nil {
 					continue // not known: the mark stays for the next sync
 				}
-				if found {
-					real = g
-				}
+				found = f
 			}
-			if err := st.DeskSettleMaybe(ctx, m.GID, real, by, d.Clock()); err != nil {
+			if err := st.DeskSettleMaybe(ctx, m.GID, found, by, d.Clock()); err != nil {
 				return n, err
 			}
 			n++
