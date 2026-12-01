@@ -37,3 +37,30 @@ func TestForeignRefsAttack(t *testing.T) {
 		}
 	}
 }
+
+// The lists inside custom_fields and set_custom_field's value are of gids.
+func TestForeignRefsCustomFieldListsAttack(t *testing.T) {
+	for name, op := range map[string]Op{
+		"multi-enum list":          {Kind: KindUpdateTask, TaskGID: "1", Payload: map[string]any{"custom_fields": map[string]any{"1": []any{"2", "PVTI_x"}}}},
+		"[]string list":            {Kind: KindUpdateTask, TaskGID: "1", Payload: map[string]any{"custom_fields": map[string]any{"1": []string{"gh:x"}}}},
+		"set_custom_field list":    {Kind: KindSetCustomField, TaskGID: "1", Payload: map[string]any{"field": "2", "value": []any{"3", "desk:abc"}}},
+		"desk key":                 {Kind: KindCreateTask, TaskGID: "local:1", Payload: map[string]any{"custom_fields": map[string]any{"desk:abc": "1"}}},
+		"local key is not a field": {Kind: KindCreateTask, TaskGID: "local:1", Payload: map[string]any{"custom_fields": map[string]any{"": "1"}}},
+	} {
+		want := name != "local key is not a field" // an empty key names nothing: only checked not to panic
+		err := CheckAsanaOnly(op)
+		if want && err == nil {
+			t.Errorf("%s: not refused", name)
+		}
+	}
+	for name, op := range map[string]Op{
+		"list of gids": {Kind: KindUpdateTask, TaskGID: "1", Payload: map[string]any{"custom_fields": map[string]any{"1": []any{"2", "3"}, "4": "free PVTI_x text", "5": 12.5, "6": nil}}},
+		"value gids":   {Kind: KindSetCustomField, TaskGID: "1", Payload: map[string]any{"field": "2", "value": []any{"3"}}},
+		"value text":   {Kind: KindSetCustomField, TaskGID: "1", Payload: map[string]any{"field": "2", "value": "gh:x PVTI_y"}},
+		"value number": {Kind: KindSetCustomField, TaskGID: "1", Payload: map[string]any{"field": "2", "value": 3.5}},
+	} {
+		if err := CheckAsanaOnly(op); err != nil {
+			t.Errorf("%s: refused: %v", name, err)
+		}
+	}
+}
