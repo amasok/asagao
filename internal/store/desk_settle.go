@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"time"
 
@@ -237,12 +236,12 @@ func deskMaybeOf(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow) (rea
 		return m, true, nil // no idea since when: nothing to look for
 	}
 	var target readmodel.DeskSendTarget
-	if err := json.Unmarshal([]byte(t.SendTarget), &target); err != nil {
+	if err := termsafe.Unmarshal([]byte(t.SendTarget), &target); err != nil {
 		m.Clear = true
 		return m, true, nil
 	}
 	var sv readmodel.DeskSentValues
-	if json.Unmarshal([]byte(t.SentValues), &sv) == nil && sv.Name != "" {
+	if termsafe.Unmarshal([]byte(t.SentValues), &sv) == nil && sv.Name != "" {
 		m.Query.Name = sv.Name
 	} else {
 		m.Query.Name = t.Name

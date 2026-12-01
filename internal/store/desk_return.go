@@ -379,7 +379,7 @@ func (w *deskWrite) returnTask(t readmodel.DeskTaskRow, cache *cachedValues, may
 	}
 	if cache != nil && t.SentValues != "" {
 		var sv readmodel.DeskSentValues
-		if err := json.Unmarshal([]byte(t.SentValues), &sv); err == nil {
+		if err := termsafe.Unmarshal([]byte(t.SentValues), &sv); err == nil {
 			changed := false
 			if cache.name != sv.Name && strings.TrimSpace(cache.name) != "" {
 				set("name", cache.name)

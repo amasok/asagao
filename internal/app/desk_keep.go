@@ -9,6 +9,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // What the desk keeps (design.md 5 章 "消えないこと"): a delete writes what it removes to
@@ -178,7 +179,7 @@ func (d *Desk) Deleted(ctx context.Context) ([]DeskDeletedRecord, error) {
 	var out []DeskDeletedRecord
 	for _, l := range slices.Backward(lines) {
 		var r DeskDeletedRecord
-		if json.Unmarshal(l, &r) != nil || r.GID == "" {
+		if termsafe.Unmarshal(l, &r) != nil || r.GID == "" {
 			continue
 		}
 		out = append(out, r)

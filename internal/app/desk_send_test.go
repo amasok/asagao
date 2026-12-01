@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1082,5 +1083,36 @@ func TestDeskSendProjectIgnoresOthersProjects(t *testing.T) {
 	}
 	if e.opsOf("create_task") != 0 {
 		t.Fatal("tasks queued into the colleague's project")
+	}
+}
+
+// The JSON columns of a desk task are decoded through termsafe: a control character kept
+// as a \u escape in sent_values does not reach the memo task (nor a terminal).
+func TestDeskSentValuesPassTermsafe(t *testing.T) {
+	e := newSendEnv(t)
+	a := e.task(desk.NewTask{Name: "制御", DueOn: "2026-12-24"})
+	e.sql(`UPDATE desk_tasks SET maybe_in_asana_since = ?, send_target = '{"project":"p1"}',
+		sent_values = '{"name":"制御\u001b[31m","due_on":"2026-12-01\u0007"}' WHERE gid = ?`,
+		time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), a)
+	_, err := e.desk().Settle(e.ctx, &fakeChecker{real: "555", found: true})
+	e.must(err)
+	ts, _ := e.st.DeskTasks(e.ctx, readmodel.TaskFilter{})
+	var memo string
+	for _, x := range ts {
+		if x.Name == desk.MemoName("制御") {
+			memo = x.GID
+		}
+	}
+	if memo == "" {
+		t.Fatalf("no memo: %+v", ts)
+	}
+	// as stored (the store's reads pass termsafe too, so look at the file itself)
+	db, err := sql.Open("sqlite", e.path)
+	e.must(err)
+	defer db.Close()
+	var notes string
+	e.must(db.QueryRowContext(e.ctx, "SELECT notes_md FROM desk_tasks WHERE gid = ?", memo).Scan(&notes))
+	if strings.ContainsAny(notes, "\x1b\x07") || !strings.Contains(notes, "Asana: 2026-12-01") {
+		t.Fatalf("memo %q", notes)
 	}
 }
