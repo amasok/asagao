@@ -331,7 +331,10 @@ func (m *Model) renderHelp(w, h int) string {
 	groups := map[string][][2]string{}
 	for _, a := range m.available() {
 		keys := "space " + a.key
-		if len(a.shortcut) > 0 {
+		switch {
+		case a.key == "":
+			keys = strings.Join(a.shortcut, " / ")
+		case len(a.shortcut) > 0:
 			keys = a.shortcut[0] + " / " + keys
 		}
 		groups[a.group] = append(groups[a.group], [2]string{keys, a.label})

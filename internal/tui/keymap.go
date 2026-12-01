@@ -50,7 +50,7 @@ func (m *Model) keyContext() keyCtx {
 
 type action struct {
 	id          string   // name used in config.toml [keys] to rebind the shortcut
-	key         string   // key in the space menu
+	key         string   // key in the space menu ("": not in the menu, only its shortcut)
 	shortcut    []string // keys that work directly
 	group       string
 	label       string
@@ -84,7 +84,8 @@ func (m *Model) actions() []action {
 		{id: "assignee", key: "u", shortcut: []string{"@"}, group: groupTask, label: "担当者を変更", ctx: ctxTask, needTask: true, bulk: true, run: orMarked((*Model).bulkAssignee, (*Model).openAssigneePicker)},
 		{id: "tags", key: "t", group: groupTask, label: "タグを付ける / 外す", ctx: ctxTask, needTask: true, run: (*Model).openTagEditor},
 		{id: "manage_tags", key: "y", group: groupTask, label: "タグの名前・色を変える / 削除", ctx: ctxAll, plan: plan.Tags, run: (*Model).openTagManager},
-		{id: "move", key: "m", shortcut: []string{"m"}, group: groupTask, label: "セクションを移動", ctx: ctxTask, needTask: true, bulk: true, run: orMarked((*Model).bulkMove, func(m *Model) tea.Cmd { m.openSectionPicker(); return nil })},
+		{id: "move", key: "m", shortcut: []string{"m"}, group: groupTask, label: m.moveLabel(), ctx: ctxTask, needTask: true, bulk: true, run: (*Model).moveOrRegroup},
+		{id: "change_field", key: "$", group: groupTask, label: "カスタムフィールドを変更", ctx: ctxTask, needTask: true, bulk: true, run: (*Model).changeField},
 		{id: "comment", key: "c", shortcut: []string{"c"}, group: groupTask, label: "コメント（1 行）", ctx: ctxTask, needTask: true, run: func(m *Model) tea.Cmd { return m.writeKey("c") }},
 		{id: "comment_editor", key: "C", shortcut: []string{"C"}, group: groupTask, label: "コメントをエディタで書く", ctx: ctxTask, needTask: true, run: func(m *Model) tea.Cmd { return m.writeKey("C") }},
 		{id: "like", key: "L", group: groupTask, label: "いいね / 取り消し", ctx: ctxTask, needTask: true, run: (*Model).toggleLike},
@@ -113,6 +114,9 @@ func (m *Model) actions() []action {
 		{id: "wider", key: ">", shortcut: []string{">"}, group: groupView, label: "詳細を広く", ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.layoutKey(">") }},
 		{id: "narrower", key: "<", shortcut: []string{"<"}, group: groupView, label: "詳細を狭く", ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.layoutKey("<") }},
 		{id: "mark", key: "V", shortcut: []string{"V"}, group: groupView, label: "印を付ける / 外す（まとめて操作）", ctx: ctxList, run: (*Model).toggleMark},
+		{id: "mark_down", shortcut: []string{"J", "shift+down"}, group: groupView, label: "印を付けて下へ（押し続けると範囲に付く）", ctx: ctxList, run: func(m *Model) tea.Cmd { return m.markStep(+1) }},
+		{id: "mark_up", shortcut: []string{"K", "shift+up"}, group: groupView, label: "印を付けて上へ（押し続けると範囲に付く）", ctx: ctxList, run: func(m *Model) tea.Cmd { return m.markStep(-1) }},
+		{id: "mark_group", key: "&", shortcut: []string{"ctrl+v"}, group: groupView, label: "このグループの見えているタスクすべてに印 / 外す", ctx: ctxList, run: (*Model).toggleMarkGroup},
 		{id: "mark_all", key: "*", shortcut: []string{"*"}, group: groupView, label: "表示中のタスクすべてに印 / 外す", ctx: ctxList, run: (*Model).toggleMarkAll},
 		{id: "inbox_read", key: "R", shortcut: []string{"R"}, group: groupView, label: "通知を既読 / 未読にする", ctx: ctxList, needInbox: true, run: (*Model).toggleNotificationRead},
 		{id: "inbox_read_all", key: "Y", group: groupView, label: "通知をすべて既読にする", ctx: ctxList, needInbox: true, run: (*Model).markAllNotificationsRead},
@@ -243,7 +247,9 @@ func (m *Model) menuPages(w, maxH int) [][]string {
 	maxH = max(1, maxH)
 	groups := map[string][]action{}
 	for _, a := range m.available() {
-		groups[a.group] = append(groups[a.group], a)
+		if a.key != "" {
+			groups[a.group] = append(groups[a.group], a)
+		}
 	}
 	var lines []menuLine
 	for _, g := range groupOrder {
@@ -447,11 +453,16 @@ func (m *Model) footerHints() [][2]string {
 		return append([][2]string{{"h/l", "日"}, {"j/k", "週"}, {"n/p", "月"}, {".", "今日"}, {"enter", "その日のタスク"}, {"a", "追加"}, {"v", "表示"}}, common...)
 	}
 	if n := len(m.markedTasks()); n > 0 {
-		return append([][2]string{{fmt.Sprintf("印 %d 件:", n), ""}, {m.actionKey("complete"), "完了"}, {m.actionKey("move"), "移動"},
-			{m.actionKey("assignee"), "担当"}, {m.actionKey("due"), "期日"}, {m.actionKey("mark"), "印"}, {"esc", "印を外す"}}, common...)
+		return append([][2]string{{fmt.Sprintf("印 %d 件:", n), ""}, {m.actionKey("complete"), "完了"}, {m.actionKey("move"), m.moveHint()}, {m.actionKey("change_field"), "フィールド"},
+			{m.actionKey("assignee"), "担当"}, {m.actionKey("due"), "期日"}, {m.markKeys(), "印・範囲"}, {"esc", "印を外す"}}, common...)
 	}
 	if m.timelineActive() {
-		return append([][2]string{{"j/k", "移動"}, {"l/h", "サブタスク"}, {"[/]", "週"}, {"{/}", "幅"}, {".", "今日"}, {"enter", "詳細"}, {"v", "表示"}}, common...)
+		return append([][2]string{{"j/k", "移動"}, {"l/h", "サブタスク"}, {"[/]", "週"}, {"{/}", "幅"}, {".", "今日"}, {"enter", "詳細"}, {m.markKeys(), "印"}, {"v", "表示"}}, common...)
 	}
-	return append([][2]string{{"j/k", "移動"}, {"l/h", "サブタスク"}, {"enter", "詳細"}, {"x", "完了"}, {"a", "追加"}, {"e", "編集"}, {"/", "検索"}}, common...)
+	return append([][2]string{{"j/k", "移動"}, {"l/h", "サブタスク"}, {"enter", "詳細"}, {"x", "完了"}, {"a", "追加"}, {"e", "編集"}, {"/", "検索"}, {m.markKeys(), "印"}}, common...)
+}
+
+// markKeys are the keys that mark tasks, for the footer: "V/J/K".
+func (m *Model) markKeys() string {
+	return m.actionKey("mark") + "/" + m.actionKey("mark_down") + "/" + m.actionKey("mark_up")
 }

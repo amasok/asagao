@@ -291,6 +291,11 @@ const (
 	pickProjectTemplate
 	pickStart   // a task's start date (startdate.go)
 	pickGroupBy // what a project's tasks are grouped by (grouping.go)
+	// bulkfields.go
+	pickChangeField    // the custom field to change
+	pickBulkField      // the value of an enum field for the marked tasks
+	pickBulkFieldMulti // the values of a multi_enum field for the marked tasks: toggles
+	pickGroupValue     // the group to move to (m while grouped by a field; grouping.go)
 )
 
 type pickerItem struct {
@@ -311,6 +316,9 @@ type picker struct {
 	dependents bool
 	// bulk: the marked tasks the choice is for (pickSection, pickAssignee, pickDue; bulk.go)
 	bulk []readmodel.TaskSummary
+	// fields: the fields to choose from (pickChangeField); groups: the groups (pickGroupValue)
+	fields []readmodel.CustomFieldView
+	groups []taskGroup
 }
 
 type tagsLoadedMsg struct {
@@ -419,11 +427,16 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 			return m, m.toggleProjectField(p, item)
 		case pickFieldMulti:
 			return m, m.toggleFieldOption(p, item)
+		case pickBulkFieldMulti:
+			return m, m.toggleBulkOption(p, item)
 		}
 		if key == "space" {
 			return m, nil
 		}
 		m.picker = nil
+		if cmd, ok := m.handleChangeFieldPicker(p, item); ok {
+			return m, cmd
+		}
 		if p.bulk != nil {
 			return m, m.bulkPicked(p, item)
 		}
@@ -538,7 +551,7 @@ func (m *Model) moveCard(t readmodel.TaskSummary, g taskGroup) tea.Cmd {
 	m.list.selectAfter = t.GID // the cursor follows the card to its new column
 	switch gr := m.list.grouping; gr.Kind {
 	case groupField:
-		f := readmodel.CustomFieldView{GID: gr.Field.GID, Name: gr.Field.Name, Type: readmodel.CFEnum, Editable: true}
+		f := groupFieldView(gr)
 		var value any
 		if g.Value != "" {
 			value = g.Value

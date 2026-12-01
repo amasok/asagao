@@ -34,6 +34,7 @@ type promptState struct {
 	subtaskParent   string                    // promptSubtask: the parent
 	dueTask         readmodel.TaskSummary     // promptDue and promptStart: the task
 	bulkDue         []readmodel.TaskSummary   // promptDue for the marked tasks (bulk.go)
+	bulkField       []readmodel.TaskSummary   // promptBulkField: the marked tasks (bulkfields.go)
 	tagTask         readmodel.TaskSummary     // promptNewTag: the task to tag
 	fieldTask       readmodel.TaskSummary     // promptField, promptFieldOption: the task
 	fieldEdit       readmodel.CustomFieldView // promptField, promptFieldOption: the field
@@ -65,6 +66,7 @@ const (
 	promptDuplicateProject // name of a project's copy
 	promptFieldOption      // a new option of an enum field (projectfields.go)
 	promptStart            // a task's start date (startdate.go)
+	promptBulkField        // a custom field of the marked tasks (bulkfields.go)
 )
 
 type outboxCounts struct{ pending, conflict, failed int }
@@ -179,6 +181,9 @@ func (m *Model) afterWrite() tea.Cmd {
 }
 
 func (m *Model) updateWrite(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
+	if cmd, ok := m.updateChangeField(msg); ok {
+		return m, cmd, true
+	}
 	if cmd, ok := m.updateBulk(msg); ok {
 		return m, cmd, true
 	}
@@ -396,6 +401,9 @@ func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		if kind == promptField { // empty clears the field
 			return m, m.submitField(value)
+		}
+		if kind == promptBulkField { // empty clears the field
+			return m, m.submitBulkField(value)
 		}
 		if value == "" {
 			return m, nil

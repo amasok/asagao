@@ -60,7 +60,7 @@ func (m *Model) markedTasks() []readmodel.TaskSummary {
 // change that is being chosen or confirmed to the tasks still shown (as they are now):
 // what was marked when the key was pressed may have been hidden by a reload since.
 func (m *Model) pruneMarks() {
-	if len(m.list.marked) == 0 && m.bulkAsk == nil && m.prompt.bulkDue == nil && (m.picker == nil || m.picker.bulk == nil) {
+	if len(m.list.marked) == 0 && m.bulkAsk == nil && m.prompt.bulkDue == nil && m.prompt.bulkField == nil && (m.picker == nil || m.picker.bulk == nil) {
 		return
 	}
 	shown := m.shownTasks()
@@ -81,6 +81,15 @@ func (m *Model) pruneMarks() {
 			m.picker, m.status = nil, gone
 		} else {
 			p.title = strings.Replace(p.title, fmt.Sprintf("%d 件", n), fmt.Sprintf("%d 件", len(p.bulk)), 1)
+		}
+	}
+	if m.prompt.bulkField != nil {
+		if m.prompt.bulkField = stillShown(m.prompt.bulkField, shown); len(m.prompt.bulkField) == 0 {
+			m.prompt.bulkField, m.status = nil, gone
+			if m.prompt.mode == promptBulkField {
+				m.prompt.mode = promptNone
+				m.prompt.input.Blur()
+			}
 		}
 	}
 	if m.prompt.bulkDue != nil {
@@ -123,8 +132,12 @@ func (m *Model) showRows() {
 	m.pruneMarks()
 }
 
-// toggleMark marks (or unmarks) the selected task and moves to the next one.
+// toggleMark marks (or unmarks) the selected task and moves to the next one. On a group
+// header it marks the group's tasks (toggleMarkGroup).
 func (m *Model) toggleMark() tea.Cmd {
+	if m.list.cursor >= 0 && m.list.cursor < len(m.list.rows) && groupHeader(m.list.rows[m.list.cursor]) {
+		return m.toggleMarkGroup()
+	}
 	if m.list.cursor < 0 || m.list.cursor >= len(m.list.rows) || !markable(m.list.rows[m.list.cursor]) {
 		if m.currentScope().kind == scopeInbox {
 			m.status = "通知には印を付けられません"
@@ -141,6 +154,77 @@ func (m *Model) toggleMark() tea.Cmd {
 		m.list.marked[gid] = true
 	}
 	return m.moveList(1)
+}
+
+// markStep marks the selected task (one already marked stays marked) and moves dir rows:
+// J / K (shift+↓ / shift+↑) held down mark a range (#100).
+func (m *Model) markStep(dir int) tea.Cmd {
+	if m.list.cursor >= 0 && m.list.cursor < len(m.list.rows) && markable(m.list.rows[m.list.cursor]) {
+		if m.list.marked == nil {
+			m.list.marked = map[string]bool{}
+		}
+		m.list.marked[m.list.rows[m.list.cursor].task.GID] = true
+	} else if m.currentScope().kind == scopeInbox {
+		m.status = "通知には印を付けられません"
+	}
+	return m.moveList(dir)
+}
+
+// groupHeader reports whether r is the header of a group (a section, a field's option, an
+// assignee…), not an explanation.
+func groupHeader(r row) bool { return r.isHeader() && !r.note }
+
+// groupRows are the rows [start, end) of the group row i is in, or whose header it is.
+func groupRows(rows []row, i int) (start, end int) {
+	if i < 0 || i >= len(rows) {
+		return 0, 0
+	}
+	start = i
+	if groupHeader(rows[i]) {
+		start = i + 1
+	} else {
+		for start > 0 && !groupHeader(rows[start-1]) {
+			start--
+		}
+	}
+	end = start
+	for end < len(rows) && !groupHeader(rows[end]) {
+		end++
+	}
+	return start, end
+}
+
+// toggleMarkGroup marks every task shown in the group of the selected row (the one whose
+// header it is), or unmarks them when all are marked (#100).
+func (m *Model) toggleMarkGroup() tea.Cmd {
+	start, end := groupRows(m.list.rows, m.list.cursor)
+	var gids []string
+	all := true
+	for _, r := range m.list.rows[start:end] {
+		if markable(r) {
+			gids = append(gids, r.task.GID)
+			all = all && m.list.marked[r.task.GID]
+		}
+	}
+	if len(gids) == 0 {
+		m.status = "このグループには、見えているタスクがありません"
+		return nil
+	}
+	if all {
+		for _, gid := range gids {
+			delete(m.list.marked, gid)
+		}
+		m.status = fmt.Sprintf("このグループの %d 件の印を外しました", len(gids))
+		return nil
+	}
+	if m.list.marked == nil {
+		m.list.marked = map[string]bool{}
+	}
+	for _, gid := range gids {
+		m.list.marked[gid] = true
+	}
+	m.status = fmt.Sprintf("このグループの %d 件に印を付けました", len(gids))
+	return nil
 }
 
 // toggleMarkAll marks every task shown, or unmarks them all when all are marked.
@@ -295,18 +379,7 @@ func updateAll(u app.TaskUpdate) func(*Model, time.Time) func(context.Context, r
 // bulkMove chooses a section of the open project (or of the one project all the marked
 // tasks are in) to move the marked tasks to.
 func (m *Model) bulkMove(tasks []readmodel.TaskSummary) tea.Cmd {
-	project := ""
-	if sc := m.currentScope(); sc.kind == scopeProject {
-		project = sc.project
-	} else {
-		for i, t := range tasks {
-			if len(t.Memberships) != 1 || (i > 0 && t.Memberships[0].ProjectGID != project) {
-				project = ""
-				break
-			}
-			project = t.Memberships[0].ProjectGID
-		}
-	}
+	project := m.bulkProject(tasks)
 	if project == "" {
 		m.status = "どのプロジェクトのセクションに移動するか決められません（プロジェクトを開いてから選んでください）"
 		return nil

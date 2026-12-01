@@ -588,6 +588,43 @@ type GroupField = readmodel.GroupField
 // ProjectGroupFields returns the single-choice (enum) fields attached to a project (as
 // changed locally), in the project's order, with all their options.
 func (s *Store) ProjectGroupFields(ctx context.Context, projectGID string) ([]GroupField, error) {
+	defs, err := s.projectFieldDefs(ctx, projectGID)
+	if err != nil {
+		return nil, err
+	}
+	var out []GroupField
+	for _, d := range defs {
+		if d.Type == CFEnum {
+			out = append(out, GroupField{GID: d.GID, Name: d.Name, Editable: d.editable(), Options: slices.Clone(d.Options)})
+		}
+	}
+	return out, nil
+}
+
+// ProjectCustomFields returns the custom fields attached to a project (as changed
+// locally), of every type, in the project's order, without values: what the marked tasks
+// of the project can be set to (#100). Options are the enabled choices of an enum /
+// multi_enum field, as in a task's detail; Editable as there.
+func (s *Store) ProjectCustomFields(ctx context.Context, projectGID string) ([]CustomFieldView, error) {
+	defs, err := s.projectFieldDefs(ctx, projectGID)
+	if err != nil {
+		return nil, err
+	}
+	var out []CustomFieldView
+	for _, d := range defs {
+		f := CustomFieldView{GID: d.GID, Name: d.Name, Type: d.Type, Editable: d.editable()}
+		for _, o := range d.Options {
+			if o.Enabled {
+				f.Options = append(f.Options, o)
+			}
+		}
+		out = append(out, f)
+	}
+	return out, nil
+}
+
+// projectFieldDefs are the definitions of the fields attached to a project, in its order.
+func (s *Store) projectFieldDefs(ctx context.Context, projectGID string) ([]fieldDef, error) {
 	defs, err := loadFieldDefs(ctx, s.db)
 	if err != nil {
 		return nil, err
@@ -598,17 +635,15 @@ func (s *Store) ProjectGroupFields(ctx context.Context, projectGID string) ([]Gr
 		return nil, err
 	}
 	defer rows.Close()
-	var out []GroupField
+	var out []fieldDef
 	for rows.Next() {
 		var g string
 		if err := rows.Scan(&g); err != nil {
 			return nil, err
 		}
-		d, ok := defs[g]
-		if !ok || d.Type != CFEnum {
-			continue
+		if d, ok := defs[g]; ok {
+			out = append(out, d)
 		}
-		out = append(out, GroupField{GID: d.GID, Name: d.Name, Editable: d.editable(), Options: slices.Clone(d.Options)})
 	}
 	return out, rows.Err()
 }

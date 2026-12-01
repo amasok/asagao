@@ -287,6 +287,10 @@ func (f *fakeQueryStore) ProjectSections(_ context.Context, gid string) ([]readm
 	f.rec("ProjectSections", gid)
 	return nil, f.err
 }
+func (f *fakeQueryStore) ProjectCustomFields(_ context.Context, gid string) ([]readmodel.CustomFieldView, error) {
+	f.rec("ProjectCustomFields", gid)
+	return nil, f.err
+}
 func (f *fakeQueryStore) ProjectGroupFields(_ context.Context, gid string) ([]readmodel.GroupField, error) {
 	f.rec("ProjectGroupFields", gid)
 	return nil, f.err
