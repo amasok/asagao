@@ -99,7 +99,7 @@ func (m *Model) handleItemPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 		case "delete-comment":
 			comments := m.comments(m.deps.Now())
 			return func() tea.Msg {
-				if err := comments.Delete(m.ctx, gid); err != nil {
+				if _, err := comments.Delete(m.ctx, gid); err != nil {
 					return writeDoneMsg{err: deskDeleteErr(err)}
 				}
 				return writeDoneMsg{status: "コメントを削除しました"}
@@ -146,7 +146,7 @@ func (m *Model) applyCommentEdit(msg commentDoneMsg, text string) tea.Cmd {
 	}
 	comments, story := m.comments(m.deps.Now()), msg.story
 	return func() tea.Msg {
-		if err := comments.Edit(m.ctx, story, text); err != nil {
+		if _, err := comments.Edit(m.ctx, story, text); err != nil {
 			return writeDoneMsg{err: deskKeepTyped(err, text, "asagao-comment-*.md")}
 		}
 		return writeDoneMsg{status: "コメントを書き直しました"}

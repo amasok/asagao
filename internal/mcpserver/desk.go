@@ -24,20 +24,9 @@ import (
 // to Asana, copy an Asana task to the desk and delete a local project, and every other
 // tool refuses local-only data before anything is asked of Asana.
 
-// noteLocalOnly is the note of a write to the desk: nothing is sent, so nothing is to be
-// retried or synced.
-const noteLocalOnly = "local-only: kept on this computer, nothing to send to Asana"
-
 // localOnlyOutput is the output of a write to local-only task taskGID ("" for none).
 func localOnlyOutput(taskGID string) WriteOutput {
-	return WriteOutput{TaskGID: taskGID, Sent: false, LocalOnly: true, Note: noteLocalOnly}
-}
-
-// localProject reports whether project argument arg (a gid or name) is a local-only
-// project's, as the use cases resolve it.
-func (s *Server) localProject(ctx context.Context, arg string) bool {
-	_, local, err := s.query().ResolveProjectSide(ctx, arg)
-	return err == nil && local
+	return WriteOutput{TaskGID: taskGID, Sent: false, LocalOnly: true, Note: app.NoteLocalOnly}
 }
 
 // deskError words a change to the desk that could not be saved (*app.DeskNotSavedError:
@@ -379,7 +368,7 @@ func (s *Server) copyToLocal(ctx context.Context, _ *mcp.CallToolRequest, in Cop
 	if idgid.IsDesk(in.GID) {
 		return nil, CopyToLocalOutput{}, fmt.Errorf("copy_to_local needs an Asana task; %s is local-only already", in.GID)
 	}
-	note := noteLocalOnly
+	note := app.NoteLocalOnly
 	if err := s.fetchDetails(ctx, in.GID); err != nil { // copy what Asana has now, when it can be reached
 		note += "; copied from the local cache (Asana could not be reached: " + err.Error() + ")"
 	}

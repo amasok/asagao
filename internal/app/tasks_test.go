@@ -223,7 +223,7 @@ func TestCreateResolvesInOrder(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			st := newFake()
-			gid, err := newTasks(st, &fakeText{}).Create(context.Background(), tc.in)
+			gid, err := gidOf(newTasks(st, &fakeText{}).Create(context.Background(), tc.in))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -285,7 +285,7 @@ func TestCreateInvalidWritesNothing(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			st := newFake()
 			tc.in.Name = "a"
-			gid, err := newTasks(st, &fakeText{}).Create(context.Background(), tc.in)
+			gid, err := gidOf(newTasks(st, &fakeText{}).Create(context.Background(), tc.in))
 			if err == nil {
 				t.Fatal("no error")
 			}
@@ -326,7 +326,7 @@ func TestCreateStoreErrors(t *testing.T) {
 	// The store refuses the task: nothing is tagged.
 	st := newFake()
 	st.createErr = errors.New("タスク名が空です")
-	gid, err := newTasks(st, &fakeText{}).Create(context.Background(), CreateTaskInput{Tags: []string{"急ぎ"}})
+	gid, err := gidOf(newTasks(st, &fakeText{}).Create(context.Background(), CreateTaskInput{Tags: []string{"急ぎ"}}))
 	if err == nil || err.Error() != "タスク名が空です" || gid != "" {
 		t.Errorf("gid %q, err %v", gid, err)
 	}
@@ -337,7 +337,7 @@ func TestCreateStoreErrors(t *testing.T) {
 	// Tagging fails after the task is created: the error is returned with its gid.
 	st = newFake()
 	st.applyErr = errors.New("add tag: boom")
-	gid, err = newTasks(st, &fakeText{}).Create(context.Background(), CreateTaskInput{Name: "a", Tags: []string{"急ぎ"}})
+	gid, err = gidOf(newTasks(st, &fakeText{}).Create(context.Background(), CreateTaskInput{Name: "a", Tags: []string{"急ぎ"}}))
 	if err == nil || err.Error() != "add tag: boom" || gid != "local:1" {
 		t.Errorf("gid %q, err %v", gid, err)
 	}

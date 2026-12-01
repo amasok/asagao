@@ -356,7 +356,7 @@ func (m *Model) archive(project string) tea.Cmd {
 	if localgid.IsDesk(project) {
 		ps, archived := m.deps.App.Projects(m.deps.Now), true
 		return func() tea.Msg {
-			if err := ps.UpdateHere(m.ctx, project, app.ProjectUpdate{Archived: &archived}); err != nil {
+			if _, err := ps.UpdateHere(m.ctx, project, app.ProjectUpdate{Archived: &archived}); err != nil {
 				return projectDoneMsg{err: err}
 			}
 			return projectDoneMsg{status: "アーカイブしました: " + termsafe.String(name), toMyTasks: true}

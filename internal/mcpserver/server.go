@@ -792,7 +792,7 @@ func (s *Server) sync(ctx context.Context, _ *mcp.CallToolRequest, in SyncInput)
 
 func (s *Server) createTask(ctx context.Context, _ *mcp.CallToolRequest, in CreateTaskInput) (*mcp.CallToolResult, WriteOutput, error) {
 	tasks := s.usecases(ctx).Tasks(s.Now, finder{s})
-	gid, err := tasks.Create(ctx, app.CreateTaskInput{
+	r, err := tasks.Create(ctx, app.CreateTaskInput{
 		Name: in.Name, Parent: in.Parent, Project: in.Project, Section: in.Section,
 		Due: in.DueOn, Start: in.StartOn, Assignee: in.Assignee, Notes: in.Notes, Tags: in.Tags,
 		LocalOnly: in.LocalOnly,
@@ -810,10 +810,7 @@ func (s *Server) createTask(ctx context.Context, _ *mcp.CallToolRequest, in Crea
 	if err != nil {
 		return nil, WriteOutput{}, err
 	}
-	if idgid.IsDesk(gid) {
-		return nil, localOnlyOutput(gid), nil
-	}
-	return nil, s.push(ctx, gid), nil
+	return nil, s.written(ctx, r, r.GID()), nil
 }
 
 // refuseUnsupported refuses, all at once, the arguments of update_task that the task's
@@ -857,10 +854,11 @@ func (s *Server) updateDeskTask(ctx context.Context, in UpdateTaskInput) (*mcp.C
 		out.Note += "; assignee does not apply to a local-only task, nothing was changed"
 		return nil, out, nil
 	}
-	if err := tasks.UpdateHere(ctx, in.GID, changes); err != nil {
+	r, err := tasks.UpdateHere(ctx, in.GID, changes)
+	if err != nil {
 		return nil, WriteOutput{}, deskError(err)
 	}
-	return nil, localOnlyOutput(in.GID), nil
+	return nil, s.written(ctx, r, in.GID), nil
 }
 
 // updateTask resolves and checks all of its input before writing anything, so that a bad
@@ -914,13 +912,14 @@ func (s *Server) updateTask(ctx context.Context, _ *mcp.CallToolRequest, in Upda
 		return nil, WriteOutput{}, err // "custom_fields: …"
 	}
 
-	if err := tasks.UpdateHere(ctx, in.GID, changes); err != nil {
+	r, err := tasks.UpdateHere(ctx, in.GID, changes)
+	if err != nil {
 		return nil, WriteOutput{}, err
 	}
 	if err := relations.Apply(ctx, in.GID, edit, fields); err != nil {
 		return nil, WriteOutput{}, err
 	}
-	return nil, s.push(ctx, in.GID), nil
+	return nil, s.written(ctx, r, in.GID), nil
 }
 
 func (s *Server) moveTask(ctx context.Context, _ *mcp.CallToolRequest, in MoveTaskInput) (*mcp.CallToolResult, WriteOutput, error) {
@@ -937,58 +936,47 @@ func (s *Server) moveTask(ctx context.Context, _ *mcp.CallToolRequest, in MoveTa
 		}
 		return nil, s.push(ctx, in.GID), nil
 	}
-	if err := sections.MoveAt(ctx, in.GID, in.Project, in.Section, model.Position{Before: in.InsertBefore, After: in.InsertAfter}); err != nil {
+	r, err := sections.MoveAt(ctx, in.GID, in.Project, in.Section, model.Position{Before: in.InsertBefore, After: in.InsertAfter})
+	if err != nil {
 		return nil, WriteOutput{}, err
 	}
-	if idgid.IsDesk(in.GID) {
-		return nil, localOnlyOutput(in.GID), nil
-	}
-	return nil, s.push(ctx, in.GID), nil
+	return nil, s.written(ctx, r, in.GID), nil
 }
 
 func (s *Server) renameSection(ctx context.Context, _ *mcp.CallToolRequest, in RenameSectionInput) (*mcp.CallToolResult, WriteOutput, error) {
 	sections := s.usecases(ctx).Sections(s.Now)
-	if err := sections.Rename(ctx, in.Project, in.Section, in.Name); err != nil {
+	r, err := sections.Rename(ctx, in.Project, in.Section, in.Name)
+	if err != nil {
 		return nil, WriteOutput{}, err
 	}
-	if s.localProject(ctx, in.Project) {
-		return nil, localOnlyOutput(""), nil
-	}
-	out := s.push(ctx, "")
-	return nil, out, nil
+	return nil, s.written(ctx, r, ""), nil
 }
 
 func (s *Server) addComment(ctx context.Context, _ *mcp.CallToolRequest, in AddCommentInput) (*mcp.CallToolResult, WriteOutput, error) {
 	comments := s.usecases(ctx).Comments(s.Now)
-	if _, err := comments.Add(ctx, in.GID, in.Text); err != nil {
+	r, err := comments.Add(ctx, in.GID, in.Text)
+	if err != nil {
 		return nil, WriteOutput{}, deskError(err)
 	}
-	if idgid.IsDesk(in.GID) {
-		return nil, localOnlyOutput(in.GID), nil
-	}
-	return nil, s.push(ctx, in.GID), nil
+	return nil, s.written(ctx, r, in.GID), nil
 }
 
 func (s *Server) updateComment(ctx context.Context, _ *mcp.CallToolRequest, in UpdateCommentInput) (*mcp.CallToolResult, WriteOutput, error) {
 	comments := s.usecases(ctx).Comments(s.Now)
-	if err := comments.Edit(ctx, in.GID, in.Text); err != nil {
+	r, err := comments.Edit(ctx, in.GID, in.Text)
+	if err != nil {
 		return nil, WriteOutput{}, deskError(err)
 	}
-	if idgid.IsDesk(in.GID) {
-		return nil, localOnlyOutput(""), nil
-	}
-	return nil, s.push(ctx, ""), nil
+	return nil, s.written(ctx, r, ""), nil
 }
 
 func (s *Server) deleteComment(ctx context.Context, _ *mcp.CallToolRequest, in DeleteInput) (*mcp.CallToolResult, WriteOutput, error) {
 	comments := s.usecases(ctx).Comments(s.Now)
-	if err := comments.Delete(ctx, in.GID); err != nil {
+	r, err := comments.Delete(ctx, in.GID)
+	if err != nil {
 		return nil, WriteOutput{}, deskError(err)
 	}
-	if idgid.IsDesk(in.GID) {
-		return nil, localOnlyOutput(""), nil
-	}
-	return nil, s.push(ctx, ""), nil
+	return nil, s.written(ctx, r, ""), nil
 }
 
 func (s *Server) deleteAttachment(ctx context.Context, _ *mcp.CallToolRequest, in DeleteInput) (*mcp.CallToolResult, WriteOutput, error) {
@@ -1018,6 +1006,15 @@ func (s *Server) push(ctx context.Context, taskGID string) WriteOutput {
 }
 
 // pushTarget is push for a write that names what it made (a section, a time entry).
+// written is the output of write r to task taskGID ("" for none): when the use case
+// queued it to be sent, the push right away; when it stays on this computer, that it does.
+func (s *Server) written(ctx context.Context, r app.WriteResult, taskGID string) WriteOutput {
+	if !r.NeedsPush {
+		return localOnlyOutput(taskGID)
+	}
+	return s.push(ctx, taskGID)
+}
+
 func (s *Server) pushTarget(ctx context.Context, t app.PushTarget) WriteOutput {
 	out, _ := s.pushReport(ctx, t)
 	return out
@@ -1349,7 +1346,7 @@ type ProjectWriteOutput struct {
 
 // localProjectOutput is the output of a write to local-only project g.
 func localProjectOutput(g string) ProjectWriteOutput {
-	return ProjectWriteOutput{ProjectGID: g, Sent: ptr(false), LocalOnly: true, Note: noteLocalOnly}
+	return ProjectWriteOutput{ProjectGID: g, Sent: ptr(false), LocalOnly: true, Note: app.NoteLocalOnly}
 }
 
 func (s *Server) createProject(ctx context.Context, _ *mcp.CallToolRequest, in CreateProjectInput) (*mcp.CallToolResult, ProjectWriteOutput, error) {
@@ -1422,7 +1419,7 @@ func (s *Server) updateProject(ctx context.Context, _ *mcp.CallToolRequest, in U
 	}
 	if fields.Count() > 0 {
 		// Queued first (it works offline), then sent with the other changes.
-		if err := projects.UpdateHere(ctx, gid, fields); err != nil {
+		if _, err := projects.UpdateHere(ctx, gid, fields); err != nil {
 			return nil, ProjectWriteOutput{}, err
 		}
 		if !members && in.Archived == nil {

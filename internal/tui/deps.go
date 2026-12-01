@@ -95,7 +95,7 @@ func (m *Model) openApprovalPicker(t readmodel.TaskSummary) tea.Cmd {
 func (m *Model) updateTask(t readmodel.TaskSummary, u app.TaskUpdate, status string) tea.Cmd {
 	tasks := m.tasks(m.deps.Now())
 	return func() tea.Msg {
-		if err := tasks.UpdateHere(m.ctx, t.GID, u); err != nil {
+		if _, err := tasks.UpdateHere(m.ctx, t.GID, u); err != nil {
 			return writeDoneMsg{err: err}
 		}
 		return writeDoneMsg{status: status}

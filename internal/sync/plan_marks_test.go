@@ -158,7 +158,9 @@ func TestPushSectionsAndTags402PerWorkspace(t *testing.T) {
 	}
 	sections := &app.Sections{Store: st, Clock: clock}
 	tags := &app.Tags{Store: st, Clock: clock}
-	must(sections.ReorderHere(ctx, "s2", "s1", ""))
+	if _, err := sections.ReorderHere(ctx, "s2", "s1", ""); err != nil {
+		t.Fatal(err)
+	}
 	must(tags.UpdateHere(ctx, "g1", map[string]any{"name": "至急"}))
 	if res, err := s.Push(ctx); err != nil || res.Failed != 2 {
 		t.Fatalf("push = %+v, %v", res, err)
@@ -181,7 +183,7 @@ func TestPushSectionsAndTags402PerWorkspace(t *testing.T) {
 	if err := tags.UpdateHere(ctx, "g1", map[string]any{"name": "至急2"}); !app.IsPlanUnavailable(err) {
 		t.Errorf("tag in w1 after its 402: err = %v", err)
 	}
-	if err := sections.ReorderHere(ctx, "s8", "s9", ""); err != nil {
+	if _, err := sections.ReorderHere(ctx, "s8", "s9", ""); err != nil {
 		t.Errorf("section in w2 after a 402 in w1: %v", err)
 	}
 	if err := tags.UpdateHere(ctx, "g9", map[string]any{"name": "あとで"}); err != nil {
@@ -315,7 +317,9 @@ func TestPushCreateSectionAndDeleteTag402PerWorkspace(t *testing.T) {
 	// A delete of a section: its project's workspace too.
 	at = at.Add(plan.RecheckAfter)
 	must(st.ClearPlanRefusal(ctx, plan.Sections, "w1"))
-	must(sections.DeleteHere(ctx, "s2"))
+	if _, err := sections.DeleteHere(ctx, "s2"); err != nil {
+		t.Fatal(err)
+	}
 	if res, err := s.Push(ctx); err != nil || res.Failed != 1 {
 		t.Fatalf("push of the delete = %+v, %v", res, err)
 	}

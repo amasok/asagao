@@ -83,24 +83,24 @@ func (a *app) timeCmd() *cobra.Command {
 	add.Flags().StringVar(&day, "date", "", "記録する日（YYYY-MM-DD / today / yesterday / -Nd。省略すると今日）")
 
 	edit := a.writeCommand("edit <記録の gid> [--duration 時間] [--date 日]", "記録した作業時間・日を直す", cobra.ExactArgs(1),
-		func(cmd *cobra.Command, st *Local, args []string) (string, string, error) {
+		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			duration, _ := cmd.Flags().GetString("duration")
 			on, _ := cmd.Flags().GetString("date")
 			if duration == "" && on == "" {
-				return "", "", fmt.Errorf("--duration か --date を指定してください")
+				return writeResult{}, "", fmt.Errorf("--duration か --date を指定してください")
 			}
-			return "", "作業時間を直しました", flagError(tracking(st).Edit(cmd.Context(), args[0], duration, on))
+			return writeResult{}, "作業時間を直しました", flagError(tracking(st).Edit(cmd.Context(), args[0], duration, on))
 		})
 	edit.Flags().String("duration", "", "新しい時間（90 / 1h30m など）")
 	edit.Flags().String("date", "", "新しい日（YYYY-MM-DD / today / yesterday / -Nd）")
 	edit.Example = "  asagao time edit 1209876543210 --duration 2h   # gid は time list で表示されます"
 
 	del := a.writeCommand("delete <記録の gid> --yes", "記録した作業時間を削除する（取り消せません）", cobra.ExactArgs(1),
-		func(cmd *cobra.Command, st *Local, args []string) (string, string, error) {
+		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			if err := a.confirmDelete(cmd, "作業時間の記録 "+args[0]); err != nil {
-				return "", "", err
+				return writeResult{}, "", err
 			}
-			return "", "作業時間の記録を削除しました", tracking(st).Delete(cmd.Context(), args[0])
+			return writeResult{}, "作業時間の記録を削除しました", tracking(st).Delete(cmd.Context(), args[0])
 		})
 	del.Flags().Bool("yes", false, "確認なしで削除する")
 

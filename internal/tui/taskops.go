@@ -73,7 +73,7 @@ func deleteQuestion(p readmodel.DeletePlan) string {
 func (m *Model) deleteTask(gid string) tea.Cmd {
 	ops := m.taskOps(m.deps.Now())
 	return func() tea.Msg {
-		plan, err := ops.Delete(m.ctx, gid)
+		plan, _, err := ops.Delete(m.ctx, gid)
 		if err != nil {
 			return taskDeletedMsg{err: deskDeleteErr(err)}
 		}
@@ -150,7 +150,7 @@ func (m *Model) showParentCandidates(msg parentCandidatesMsg) {
 func (m *Model) setParent(t readmodel.TaskSummary, parent, parentName string) tea.Cmd {
 	ops := m.taskOps(m.deps.Now())
 	return func() tea.Msg {
-		if err := ops.SetParent(m.ctx, t.GID, parent, model.Position{}); err != nil {
+		if _, err := ops.SetParent(m.ctx, t.GID, parent, model.Position{}); err != nil {
 			return writeDoneMsg{err: err}
 		}
 		if parent == "" {

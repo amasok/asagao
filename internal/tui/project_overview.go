@@ -318,7 +318,7 @@ func (m *Model) applyProjectEdit(msg projectEditDoneMsg) tea.Cmd {
 	return func() tea.Msg {
 		u, err := projects.ResolveUpdate(m.ctx, in)
 		if err == nil {
-			err = projects.UpdateHere(m.ctx, gid, u)
+			_, err = projects.UpdateHere(m.ctx, gid, u)
 		}
 		if err != nil {
 			err = fieldMessage(err)

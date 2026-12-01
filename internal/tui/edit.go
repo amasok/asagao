@@ -325,7 +325,7 @@ func (m *Model) applyEdit(msg editDoneMsg) tea.Cmd {
 			}
 			moved = true
 		}
-		if err := tasks.UpdateHere(ctx, gid, u); err != nil {
+		if _, err := tasks.UpdateHere(ctx, gid, u); err != nil {
 			return writeDoneMsg{err: err}
 		}
 		if u.Count() == 0 && !moved {

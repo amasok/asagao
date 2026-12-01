@@ -50,7 +50,7 @@ func ptr[T any](v T) *T { return &v }
 
 func TestUpdateSendsEachFieldAsUpdateTaskLocalTakesIt(t *testing.T) {
 	st, tasks := newUpdate()
-	u, err := tasks.Update(context.Background(), "123", UpdateTaskInput{
+	u, _, err := tasks.Update(context.Background(), "123", UpdateTaskInput{
 		Name: ptr("新しい名前"), Notes: ptr("**説明**"), Due: ptr("tomorrow"), Assignee: ptr("花子"),
 		Subtype: ptr("承認"), Approval: ptr("approve"), Completed: ptr(true), Liked: ptr(false),
 	})
@@ -79,7 +79,7 @@ func TestUpdateSendsEachFieldAsUpdateTaskLocalTakesIt(t *testing.T) {
 
 func TestUpdateClearsWithEmptyValues(t *testing.T) {
 	st, tasks := newUpdate()
-	if _, err := tasks.Update(context.Background(), "123", UpdateTaskInput{Due: ptr(""), Assignee: ptr("")}); err != nil {
+	if _, _, err := tasks.Update(context.Background(), "123", UpdateTaskInput{Due: ptr(""), Assignee: ptr("")}); err != nil {
 		t.Fatal(err)
 	}
 	if want := map[string]any{"due_on": "", "assignee": ""}; !maps.Equal(st.changes[0], want) {
@@ -89,7 +89,7 @@ func TestUpdateClearsWithEmptyValues(t *testing.T) {
 
 func TestUpdateLeavesNilFields(t *testing.T) {
 	st, tasks := newUpdate()
-	if _, err := tasks.Update(context.Background(), "123", UpdateTaskInput{Completed: ptr(false)}); err != nil {
+	if _, _, err := tasks.Update(context.Background(), "123", UpdateTaskInput{Completed: ptr(false)}); err != nil {
 		t.Fatal(err)
 	}
 	if want := map[string]any{"completed": false}; !maps.Equal(st.changes[0], want) {
@@ -105,7 +105,7 @@ func TestUpdateLeavesNilFields(t *testing.T) {
 
 func TestUpdateWithNothingWritesNothing(t *testing.T) {
 	st, tasks := newUpdate()
-	u, err := tasks.Update(context.Background(), "123", UpdateTaskInput{})
+	u, _, err := tasks.Update(context.Background(), "123", UpdateTaskInput{})
 	if err != nil || u.Count() != 0 || len(st.calls) != 0 {
 		t.Errorf("Update({}) = %+v, %v; calls %v", u, err, st.calls)
 	}
@@ -127,7 +127,7 @@ func TestUpdateInvalidInputWritesNothing(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			st, tasks := newUpdate()
-			_, err := tasks.Update(context.Background(), "123", tc.in)
+			_, _, err := tasks.Update(context.Background(), "123", tc.in)
 			var fe *FieldError
 			if !errors.As(err, &fe) || fe.Field != tc.field {
 				t.Fatalf("err = %v, want a *FieldError for %s", err, tc.field)
@@ -140,15 +140,15 @@ func TestUpdateInvalidInputWritesNothing(t *testing.T) {
 	// The error inside is the parser's or the store's, as it is, so that an entry point
 	// that does not name the field (the CLI) can return it unchanged.
 	_, tasks := newUpdate()
-	_, err := tasks.Update(context.Background(), "1", UpdateTaskInput{Subtype: ptr("bug")})
+	_, _, err := tasks.Update(context.Background(), "1", UpdateTaskInput{Subtype: ptr("bug")})
 	if fe := (*FieldError)(nil); !errors.As(err, &fe) || fe.Err.Error() != errSubtype.Error() {
 		t.Errorf("err = %v, want %v inside", err, errSubtype)
 	}
-	_, err = tasks.Update(context.Background(), "1", UpdateTaskInput{Assignee: ptr("誰か")})
+	_, _, err = tasks.Update(context.Background(), "1", UpdateTaskInput{Assignee: ptr("誰か")})
 	if !errors.Is(err, errNotFound) || err.Error() != `assignee: user "誰か": not found in local store` {
 		t.Errorf("err = %v", err)
 	}
-	_, err = tasks.Update(context.Background(), "1", UpdateTaskInput{Due: ptr("someday")})
+	_, _, err = tasks.Update(context.Background(), "1", UpdateTaskInput{Due: ptr("someday")})
 	if _, want := ParseDue("someday", now); err.Error() != "due: "+want.Error() {
 		t.Errorf("err = %v, want due: %v", err, want)
 	}
@@ -157,7 +157,7 @@ func TestUpdateInvalidInputWritesNothing(t *testing.T) {
 func TestUpdateReturnsTheStoreErrorAsItIs(t *testing.T) {
 	st, tasks := newUpdate()
 	st.err = errors.New("タスク名が空です")
-	if _, err := tasks.Update(context.Background(), "1", UpdateTaskInput{Name: ptr("")}); err != st.err {
+	if _, _, err := tasks.Update(context.Background(), "1", UpdateTaskInput{Name: ptr("")}); err != st.err {
 		t.Errorf("err = %v, want the store's", err)
 	}
 }
@@ -178,7 +178,7 @@ func TestUpdateReadsTheDueDateFromTheClock(t *testing.T) {
 func TestUpdateHereTakesResolvedValuesAsTheyAre(t *testing.T) {
 	st, tasks := newUpdate()
 	// Not names or relative dates: nothing is looked up or read.
-	err := tasks.UpdateHere(context.Background(), "9", TaskUpdate{Due: ptr("tomorrow"), Assignee: ptr("花子"), Subtype: ptr("milestone")})
+	_, err := tasks.UpdateHere(context.Background(), "9", TaskUpdate{Due: ptr("tomorrow"), Assignee: ptr("花子"), Subtype: ptr("milestone")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,7 @@ func TestUpdateReadsTheClockOnce(t *testing.T) {
 		reads++
 		return start.AddDate(0, 0, reads-1)
 	}}
-	if _, err := tasks.Update(context.Background(), "1", UpdateTaskInput{Due: ptr("today")}); err != nil {
+	if _, _, err := tasks.Update(context.Background(), "1", UpdateTaskInput{Due: ptr("today")}); err != nil {
 		t.Fatal(err)
 	}
 	if reads != 1 {

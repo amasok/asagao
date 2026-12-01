@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/dates"
+	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/task"
 )
 
@@ -128,10 +129,19 @@ func (t *Tasks) resolveUpdate(ctx context.Context, gid string, in UpdateTaskInpu
 // approval status on a task that is not an approval, a start date without a due date or
 // after it, a start date where the plan lacks it (*ErrPlanUnavailable), a task not in the
 // cache).
-func (t *Tasks) UpdateHere(ctx context.Context, gid string, u TaskUpdate) error {
-	if isDesk(gid) {
-		return t.updateOnDesk(ctx, gid, u)
+func (t *Tasks) UpdateHere(ctx context.Context, gid string, u TaskUpdate) (WriteResult, error) {
+	b, err := t.backend(gid)
+	if err != nil {
+		return WriteResult{}, err
 	}
+	if err := b.updateTask(ctx, gid, u); err != nil {
+		return WriteResult{}, err
+	}
+	return wroteTo(gid, gid), nil
+}
+
+// updateInAsana is UpdateHere for an Asana task.
+func (t *Tasks) updateInAsana(ctx context.Context, gid string, u TaskUpdate) error {
 	changes := map[string]any{}
 	for key, v := range map[string]*string{"name": u.Name, "due_on": u.Due, "start_on": u.Start, "assignee": u.Assignee,
 		"resource_subtype": u.Subtype, "approval_status": u.Approval,
@@ -158,13 +168,41 @@ func (t *Tasks) UpdateHere(ctx context.Context, gid string, u TaskUpdate) error 
 // written when the input is invalid. It returns the resolved update, so that the entry
 // point can say what was set. The clock is read once, so that a relative due date and the
 // time of the write are on the same day.
-func (t *Tasks) Update(ctx context.Context, gid string, in UpdateTaskInput) (TaskUpdate, error) {
+func (t *Tasks) Update(ctx context.Context, gid string, in UpdateTaskInput) (TaskUpdate, WriteResult, error) {
 	now := t.Clock()
 	once := *t
 	once.Clock = func() time.Time { return now }
 	u, err := once.ResolveUpdateFor(ctx, gid, in)
 	if err != nil {
-		return TaskUpdate{}, err
+		return TaskUpdate{}, WriteResult{}, err
 	}
-	return u, once.UpdateHere(ctx, gid, u)
+	r, err := once.UpdateHere(ctx, gid, u)
+	return u, r, err
+}
+
+// taskBackend is what one place does with a task that exists: change and delete it.
+type taskBackend interface {
+	updateTask(ctx context.Context, g string, u TaskUpdate) error
+}
+
+// backend is the task backend of g's place (route).
+func (t *Tasks) backend(g string) (taskBackend, error) {
+	if route(g) == idgid.PlaceDesk {
+		return deskTasks{t}, nil
+	}
+	return asanaTasks{t}, nil
+}
+
+// asanaTasks writes Asana's tasks to the cache, queued in the outbox.
+type asanaTasks struct{ t *Tasks }
+
+func (a asanaTasks) updateTask(ctx context.Context, g string, u TaskUpdate) error {
+	return a.t.updateInAsana(ctx, g, u)
+}
+
+// deskTasks writes the local-only tasks (Desk).
+type deskTasks struct{ t *Tasks }
+
+func (d deskTasks) updateTask(ctx context.Context, g string, u TaskUpdate) error {
+	return d.t.updateOnDesk(ctx, g, u)
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -55,11 +56,21 @@ type CreateTaskInput struct {
 //   - Otherwise it goes to the default workspace and is assigned to me unless Assignee says.
 //
 // Tags are added after the task is created, in their own transaction(s). If that fails,
-// the task is still created and its gid is returned with the error.
-func (t *Tasks) Create(ctx context.Context, in CreateTaskInput) (string, error) {
+// the task is still created and its gid is returned with the error. The result says
+// where the task went (WriteResult.Place) and whether it is to be sent.
+func (t *Tasks) Create(ctx context.Context, in CreateTaskInput) (WriteResult, error) {
+	g, place, err := t.create(ctx, in)
+	if g == "" && err != nil {
+		return WriteResult{}, err
+	}
+	return wrote(place, g), err
+}
+
+// create is Create, saying where the task went.
+func (t *Tasks) create(ctx context.Context, in CreateTaskInput) (string, gid.Place, error) {
 	now := t.Clock()
 	if g, ok, err := t.createOnDesk(ctx, in, now); ok {
-		return g, err
+		return g, gid.PlaceDesk, err
 	}
 	nt := task.NewTask{Name: in.Name, ParentGID: in.Parent}
 	if in.Notes != "" {
@@ -67,13 +78,13 @@ func (t *Tasks) Create(ctx context.Context, in CreateTaskInput) (string, error) 
 	}
 	var err error
 	if nt.DueOn, err = ParseDue(in.Due, now); err != nil {
-		return "", &FieldError{Field: "due", Err: err}
+		return "", gid.PlaceAsana, &FieldError{Field: "due", Err: err}
 	}
 	if nt.StartOn, err = ParseDue(in.Start, now); err != nil {
-		return "", &FieldError{Field: "start_on", Err: err}
+		return "", gid.PlaceAsana, &FieldError{Field: "start_on", Err: err}
 	}
 	if err := task.CheckDates(nt.StartOn, nt.DueOn, false); err != nil {
-		return "", &FieldError{Field: "start_on", Err: err}
+		return "", gid.PlaceAsana, &FieldError{Field: "start_on", Err: err}
 	}
 	assignee := in.Assignee
 	switch {
@@ -81,7 +92,7 @@ func (t *Tasks) Create(ctx context.Context, in CreateTaskInput) (string, error) 
 		// workspace comes from the parent; no project or section
 	case in.Project != "":
 		if nt.ProjectGID, err = t.Store.ResolveProject(ctx, in.Project); err != nil {
-			return "", asanaProjectMissed(ctx, t.Desk, in.Project, err)
+			return "", gid.PlaceAsana, asanaProjectMissed(ctx, t.Desk, in.Project, err)
 		}
 		if in.Section != "" {
 			nt.SectionGID, err = t.Store.ResolveSection(ctx, nt.ProjectGID, in.Section)
@@ -89,31 +100,31 @@ func (t *Tasks) Create(ctx context.Context, in CreateTaskInput) (string, error) 
 			nt.SectionGID, err = t.Store.FirstSection(ctx, nt.ProjectGID)
 		}
 		if err != nil {
-			return "", err
+			return "", gid.PlaceAsana, err
 		}
 	default:
 		if nt.WorkspaceGID, err = t.Store.DefaultWorkspace(ctx); err != nil {
-			return "", err
+			return "", gid.PlaceAsana, err
 		}
 		if assignee == "" {
 			assignee = "me"
 		}
 	}
 	if nt.AssigneeGID, err = t.resolveUser(ctx, assignee); err != nil {
-		return "", &FieldError{Field: "assignee", Err: err}
+		return "", gid.PlaceAsana, &FieldError{Field: "assignee", Err: err}
 	}
 	tags, err := t.Store.ResolveTagEdit(ctx, in.Tags, nil)
 	if err != nil {
-		return "", err
+		return "", gid.PlaceAsana, err
 	}
-	gid, err := t.Store.CreateTaskLocal(ctx, nt, now)
+	g, err := t.Store.CreateTaskLocal(ctx, nt, now)
 	if err != nil {
-		return "", err
+		return "", gid.PlaceAsana, err
 	}
-	if err := t.Store.ApplyTagEdit(ctx, gid, tags, now); err != nil {
-		return gid, err
+	if err := t.Store.ApplyTagEdit(ctx, g, tags, now); err != nil {
+		return g, gid.PlaceAsana, err
 	}
-	return gid, nil
+	return g, gid.PlaceAsana, nil
 }
 
 // CreateHereInput is a task to create where the user already is, as the TUI does: Parent,

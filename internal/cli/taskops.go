@@ -9,7 +9,7 @@ import (
 
 	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana/model"
-	idgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -56,21 +56,22 @@ func (a *app) taskRemoveCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			local := idgid.IsDesk(args[0])
+			sent := usecase.CapabilitiesOf(args[0]).Can(capability.OpSend)
 			if !yes && !a.dryRun {
-				if local {
+				if !sent {
 					return fmt.Errorf("手元の%sを削除します。よろしければ --yes を付けて実行してください（消したものは TUI の「手元の動き」から戻せます）", deleteSummary(plan))
 				}
 				return fmt.Errorf("%sを削除します。よろしければ --yes を付けて実行してください（--dry-run で、積まれる変更を確かめられます）", deleteSummary(plan))
 			}
-			if _, err := ops.Delete(ctx, args[0]); err != nil {
+			_, res, err := ops.Delete(ctx, args[0])
+			if err != nil {
 				return err
 			}
 			gid := args[0]
-			if plan.Local && !local {
+			if plan.Local && res.NeedsPush {
 				gid = "" // gone: nothing to send for it
 			}
-			return a.reportWrite(cmd, st, writeResult{TaskGID: gid, LocalOnly: local}, "削除しました: "+deleteSummary(plan))
+			return a.reportWrite(cmd, st, taskWrite(gid, res), "削除しました: "+deleteSummary(plan))
 		},
 	}
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "確認なしで削除する")
@@ -104,14 +105,15 @@ func (a *app) taskParentCmd() *cobra.Command {
 				return err
 			}
 			defer st.Close()
-			if err := taskOpsUseCases(st).SetParent(ctx, args[0], parent, model.Position{Before: before, After: after}); err != nil {
+			res, err := taskOpsUseCases(st).SetParent(ctx, args[0], parent, model.Position{Before: before, After: after})
+			if err != nil {
 				return err
 			}
 			msg := "親タスクを付け替えました"
 			if parent == "" {
 				msg = "親タスクから外しました"
 			}
-			return a.reportWrite(cmd, st, writeResult{TaskGID: args[0]}, msg)
+			return a.reportWrite(cmd, st, taskWrite(args[0], res), msg)
 		},
 	}
 	cmd.Flags().BoolVar(&none, "none", false, "親タスクから外す")

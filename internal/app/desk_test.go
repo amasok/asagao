@@ -92,9 +92,13 @@ func (e *deskEnv) comments() *app.Comments   { return e.uc.Comments(e.clock) }
 func (e *deskEnv) projects() *app.Projects   { return e.uc.Projects(e.clock) }
 func (e *deskEnv) relations() *app.Relations { return e.uc.Relations(e.clock) }
 
-func (e *deskEnv) must(err error) {
+// must fails the test when the last of vals (a call's results) is an error.
+func (e *deskEnv) must(vals ...any) {
 	e.t.Helper()
-	if err != nil {
+	if len(vals) == 0 {
+		return
+	}
+	if err, ok := vals[len(vals)-1].(error); ok && err != nil {
 		e.t.Fatal(err)
 	}
 }
@@ -192,7 +196,7 @@ func TestDeskCreateDestinations(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.in.Name = "タスク " + tc.name
 			before := e.unsent()
-			g, err := e.tasks().Create(e.ctx, tc.in)
+			g, err := gidOf(e.tasks().Create(e.ctx, tc.in))
 			if tc.wantErr != nil {
 				if !errors.Is(err, tc.wantErr) || !strings.Contains(fmtErr(err), tc.errHas) {
 					t.Fatalf("Create = %q, %v; want %v with %q", g, err, tc.wantErr, tc.errHas)
@@ -222,7 +226,7 @@ func TestDeskCreateDestinations(t *testing.T) {
 	}
 
 	// Without local_only and with an Asana project's name, the task goes to Asana as before.
-	g, err := e.tasks().Create(e.ctx, app.CreateTaskInput{Name: "Asana に", Project: "新居"})
+	g, err := gidOf(e.tasks().Create(e.ctx, app.CreateTaskInput{Name: "Asana に", Project: "新居"}))
 	if err != nil || gid.IsDesk(g) || e.unsent() != 1 {
 		t.Fatalf("Create in Asana = %q, %v (outbox %d)", g, err, e.unsent())
 	}
@@ -258,7 +262,7 @@ func TestDeskDefaultProject(t *testing.T) {
 		t.Fatalf("the refused create made projects %v", ps)
 	}
 
-	g1, err := e.tasks().Create(e.ctx, app.CreateTaskInput{Name: "手順", LocalOnly: true})
+	g1, err := gidOf(e.tasks().Create(e.ctx, app.CreateTaskInput{Name: "手順", LocalOnly: true}))
 	e.must(err)
 	memo := e.record(g1).ProjectGID
 	if p := mustProject(t, e, memo); p.Name != desk.DefaultProjectName {
@@ -266,7 +270,7 @@ func TestDeskDefaultProject(t *testing.T) {
 	}
 	_, _, err = e.projects().Update(e.ctx, memo, app.UpdateProjectInput{Name: ptr("メモ")})
 	e.must(err)
-	g2, err := e.tasks().Create(e.ctx, app.CreateTaskInput{Name: "次", LocalOnly: true})
+	g2, err := gidOf(e.tasks().Create(e.ctx, app.CreateTaskInput{Name: "次", LocalOnly: true}))
 	e.must(err)
 	if e.record(g2).ProjectGID != memo {
 		t.Errorf("after the rename the task went to %s, not %s", e.record(g2).ProjectGID, memo)
@@ -284,7 +288,7 @@ func ptr[T any](v T) *T { return &v }
 func TestDeskRouting(t *testing.T) {
 	e := newDeskEnv(t)
 	p := e.project("調べもの")
-	parent, err := e.tasks().Create(e.ctx, app.CreateTaskInput{Name: "親", Project: p, Notes: "# 見出し\n\n- a"})
+	parent, err := gidOf(e.tasks().Create(e.ctx, app.CreateTaskInput{Name: "親", Project: p, Notes: "# 見出し\n\n- a"}))
 	e.must(err)
 	child, err := e.tasks().CreateHere(e.ctx, app.CreateHereInput{Name: "子", Parent: parent, Due: "2026-12-24"})
 	e.must(err)
@@ -296,7 +300,7 @@ func TestDeskRouting(t *testing.T) {
 	}
 
 	// Update: the fields a local task has, and assignee "me" taken and ignored.
-	u, err := e.tasks().Update(e.ctx, child, app.UpdateTaskInput{Name: ptr("子 2"), Completed: ptr(true), Due: ptr("2026-12-25"), Assignee: ptr("me")})
+	u, _, err := e.tasks().Update(e.ctx, child, app.UpdateTaskInput{Name: ptr("子 2"), Completed: ptr(true), Due: ptr("2026-12-25"), Assignee: ptr("me")})
 	e.must(err)
 	if u.Assignee != nil {
 		t.Errorf("assignee me resolved to %v; want nothing", *u.Assignee)
@@ -306,7 +310,7 @@ func TestDeskRouting(t *testing.T) {
 	}
 
 	// The second section, by name; moving there by MoveAt, Move and MoveHere.
-	sec, err := e.sections().Create(e.ctx, "調べもの", "あとで", app.SectionPlace{})
+	sec, err := gidOf(e.sections().Create(e.ctx, "調べもの", "あとで", app.SectionPlace{}))
 	e.must(err)
 	if !gid.IsDesk(sec) {
 		t.Fatalf("section %q", sec)
@@ -342,7 +346,7 @@ func TestDeskRouting(t *testing.T) {
 	}
 
 	// Comments.
-	c, err := e.comments().Add(e.ctx, parent, "**メモ**")
+	c, err := gidOf(e.comments().Add(e.ctx, parent, "**メモ**"))
 	e.must(err)
 	e.must(e.comments().Edit(e.ctx, c, "メモ 2"))
 	d, err := e.st.DeskTask(e.ctx, parent)
@@ -383,7 +387,7 @@ func TestDeskRouting(t *testing.T) {
 	if plan.Name != "親" || plan.Subtasks != 1 || !plan.Local {
 		t.Errorf("plan %+v", plan)
 	}
-	_, err = e.taskOps().Delete(e.ctx, parent)
+	_, _, err = e.taskOps().Delete(e.ctx, parent)
 	e.must(err)
 	if _, err := e.st.DeskTaskRecord(e.ctx, child); !errors.Is(err, readmodel.ErrNotFound) {
 		t.Errorf("the subtask is still there: %v", err)
@@ -436,12 +440,12 @@ func TestDeskUnsupported(t *testing.T) {
 	_, _, err = e.projects().Update(e.ctx, p, app.UpdateProjectInput{Owner: ptr("me"), DueOn: ptr("2026-12-31")})
 	add("project owner", err, "project "+p+": owner, due_on cannot be set on a local-only project")
 	// Across the desk and Asana.
-	add("local task into an Asana project", e.sections().MoveAt(e.ctx, g, "新居", "", model.Position{}), `cannot be moved into Asana project "新居"; use send_to_asana`)
+	add("local task into an Asana project", errOf(e.sections().MoveAt(e.ctx, g, "新居", "", model.Position{})), `cannot be moved into Asana project "新居"; use send_to_asana`)
 	add("local task into an Asana section", e.sections().MoveHere(e.ctx, g, "p1", "s1"), "use send_to_asana")
 	add("Asana task into a local project", e.sections().MoveHere(e.ctx, "t1", p, ""), "use copy_to_local")
-	add("Asana task into a local project (MoveAt)", e.sections().MoveAt(e.ctx, "t1", p, "", model.Position{}), "use copy_to_local")
-	add("local task under an Asana one", e.taskOps().SetParent(e.ctx, g, "t1", model.Position{}), "use send_to_asana")
-	add("Asana task under a local one", e.taskOps().SetParent(e.ctx, "t1", g, model.Position{}), "use copy_to_local")
+	add("Asana task into a local project (MoveAt)", errOf(e.sections().MoveAt(e.ctx, "t1", p, "", model.Position{})), "use copy_to_local")
+	add("local task under an Asana one", errOf(e.taskOps().SetParent(e.ctx, g, "t1", model.Position{})), "use send_to_asana")
+	add("Asana task under a local one", errOf(e.taskOps().SetParent(e.ctx, "t1", g, model.Position{})), "use copy_to_local")
 	_, err = e.relations().Resolve(e.ctx, "t1", app.RelationsInput{AddDependencies: []string{g}})
 	add("Asana task depending on a local one", err, "send_to_asana")
 	_, err = e.relations().Resolve(e.ctx, "t1", app.RelationsInput{AddProjects: []string{p}})
@@ -580,12 +584,12 @@ func TestDeskSentGID(t *testing.T) {
 
 	writes := map[string]func(g string) error{
 		"update": func(g string) error {
-			_, err := e.tasks().Update(e.ctx, g, app.UpdateTaskInput{Completed: ptr(true)})
+			_, _, err := e.tasks().Update(e.ctx, g, app.UpdateTaskInput{Completed: ptr(true)})
 			return err
 		},
 		"comment": func(g string) error { _, err := e.comments().Add(e.ctx, g, "あとで"); return err },
-		"move":    func(g string) error { return e.sections().MoveAt(e.ctx, g, p, "", model.Position{}) },
-		"parent":  func(g string) error { return e.taskOps().SetParent(e.ctx, g, memo, model.Position{}) },
+		"move":    func(g string) error { return errOf(e.sections().MoveAt(e.ctx, g, p, "", model.Position{})) },
+		"parent":  func(g string) error { return errOf(e.taskOps().SetParent(e.ctx, g, memo, model.Position{})) },
 	}
 	for name, w := range writes {
 		err := w(sent)
@@ -630,7 +634,7 @@ func TestDeskDeleteKeepsAndRestores(t *testing.T) {
 	parent := e.task(desk.NewTask{ProjectGID: p, Name: "調査メモ", NotesMD: "## 結果\n\n[リンク](https://example.com)"})
 	sub := e.task(desk.NewTask{ParentGID: parent, Name: "サブ"})
 	sub2 := e.task(desk.NewTask{ParentGID: sub, Name: "孫"})
-	c, err := e.comments().Add(e.ctx, sub, "コメント")
+	c, err := gidOf(e.comments().Add(e.ctx, sub, "コメント"))
 	e.must(err)
 	keep := e.record(parent)
 
@@ -722,7 +726,7 @@ func TestDeskDeleteNotKeptNotDeleted(t *testing.T) {
 	e.must(os.WriteFile(blocked, []byte("x"), 0o600))
 	bad := e.uc.WithDesk(deskBy, blocked) // a file where the folder should be
 
-	if _, err := bad.TaskOps(e.clock).Delete(e.ctx, g); err == nil || !strings.Contains(err.Error(), "消していません") {
+	if _, _, err := bad.TaskOps(e.clock).Delete(e.ctx, g); err == nil || !strings.Contains(err.Error(), "消していません") {
 		t.Errorf("delete without a backup: %v", err)
 	}
 	if _, err := bad.Desk(e.clock).DeleteProject(e.ctx, p); err == nil {
@@ -750,7 +754,7 @@ func TestDeskConcurrentEdit(t *testing.T) {
 	read := e.record(g).ChangedAt
 
 	ai := wire.UseCases(e.st).WithDesk("mcp:other", e.backup)
-	_, err := ai.Tasks(e.clock, nil).Update(e.ctx, g, app.UpdateTaskInput{Notes: ptr("AI の説明")})
+	_, _, err := ai.Tasks(e.clock, nil).Update(e.ctx, g, app.UpdateTaskInput{Notes: ptr("AI の説明")})
 	e.must(err)
 
 	saved, err := e.desk().UpdateTask(e.ctx, g, desk.TaskChanges{NotesMD: ptr("利用者の説明"), ReadChangedAt: read})

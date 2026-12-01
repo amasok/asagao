@@ -89,10 +89,10 @@ func TestSectionsMoveAndRename(t *testing.T) {
 	if err := s.MoveHere(ctx, "t1", "p1", "s1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Rename(ctx, "新居", "家具", "大型家具"); err != nil {
+	if _, err := s.Rename(ctx, "新居", "家具", "大型家具"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.RenameHere(ctx, "s2", "済み"); err != nil {
+	if _, err := s.RenameHere(ctx, "s2", "済み"); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{
@@ -115,8 +115,8 @@ func TestSectionsFailWritesNothing(t *testing.T) {
 	for name, f := range map[string]func(*Sections) error{
 		"move: no section":   func(s *Sections) error { return s.Move(ctx, "t1", "", "ない") },
 		"move: no project":   func(s *Sections) error { return s.Move(ctx, "t1", "ない", "完了") },
-		"rename: no project": func(s *Sections) error { return s.Rename(ctx, "ない", "家具", "x") },
-		"rename: no section": func(s *Sections) error { return s.Rename(ctx, "新居", "ない", "x") },
+		"rename: no project": func(s *Sections) error { _, err := s.Rename(ctx, "ない", "家具", "x"); return err },
+		"rename: no section": func(s *Sections) error { _, err := s.Rename(ctx, "新居", "ない", "x"); return err },
 	} {
 		t.Run(name, func(t *testing.T) {
 			st := &sectionStore{}
@@ -174,13 +174,13 @@ func TestSectionsCreateDeleteReorder(t *testing.T) {
 	st := &sectionStore{}
 	s := &Sections{Store: st, Clock: ticking()}
 	ctx := context.Background()
-	if gid, err := s.Create(ctx, "新居", "保留", SectionPlace{After: "家具"}); err != nil || gid != "local:new" {
+	if gid, err := gidOf(s.Create(ctx, "新居", "保留", SectionPlace{After: "家具"})); err != nil || gid != "local:new" {
 		t.Fatalf("Create = %q, %v", gid, err)
 	}
-	if err := s.Reorder(ctx, "新居", "完了", SectionPlace{Before: "家具"}); err != nil {
+	if _, err := s.Reorder(ctx, "新居", "完了", SectionPlace{Before: "家具"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Delete(ctx, "p1", "完了"); err != nil {
+	if _, err := s.Delete(ctx, "p1", "完了"); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{
@@ -215,17 +215,17 @@ func TestSectionsPlanUnavailable(t *testing.T) {
 	for name, f := range map[string]func() error{
 		"create":       func() error { _, err := s.Create(ctx, "新居", "x", SectionPlace{}); return err },
 		"here":         func() error { _, err := s.CreateHere(ctx, "p1", "x", "", ""); return err },
-		"delete":       func() error { return s.Delete(ctx, "新居", "完了") },
-		"delete here":  func() error { return s.DeleteHere(ctx, "s2") },
-		"reorder":      func() error { return s.Reorder(ctx, "新居", "完了", SectionPlace{After: "家具"}) },
-		"reorder here": func() error { return s.ReorderHere(ctx, "s2", "s1", "") },
+		"delete":       func() error { _, err := s.Delete(ctx, "新居", "完了"); return err },
+		"delete here":  func() error { _, err := s.DeleteHere(ctx, "s2"); return err },
+		"reorder":      func() error { _, err := s.Reorder(ctx, "新居", "完了", SectionPlace{After: "家具"}); return err },
+		"reorder here": func() error { _, err := s.ReorderHere(ctx, "s2", "s1", ""); return err },
 	} {
 		if err := f(); !IsPlanUnavailable(err) || !strings.Contains(err.Error(), "402") {
 			t.Errorf("%s: err = %v", name, err)
 		}
 	}
 	// Renaming and moving tasks are not part of it.
-	if err := s.Rename(ctx, "新居", "家具", "大型家具"); err != nil {
+	if _, err := s.Rename(ctx, "新居", "家具", "大型家具"); err != nil {
 		t.Errorf("rename: %v", err)
 	}
 	if w := st.writes(); len(w) != 1 {
@@ -255,7 +255,7 @@ func TestSectionsPlanPerWorkspace(t *testing.T) {
 	if _, err := s.Create(ctx, "新居", "保留", SectionPlace{}); err != nil {
 		t.Errorf("Create with a 402 in w2 only: %v", err)
 	}
-	if err := s.ReorderHere(ctx, "s2", "s1", ""); err != nil {
+	if _, err := s.ReorderHere(ctx, "s2", "s1", ""); err != nil {
 		t.Errorf("ReorderHere with a 402 in w2 only: %v", err)
 	}
 

@@ -437,7 +437,10 @@ func (m *Model) bulkComplete(tasks []readmodel.TaskSummary) tea.Cmd {
 func updateAll(u app.TaskUpdate) func(*Model, time.Time) func(context.Context, readmodel.TaskSummary) error {
 	return func(m *Model, now time.Time) func(context.Context, readmodel.TaskSummary) error {
 		tasks := m.tasks(now)
-		return func(ctx context.Context, t readmodel.TaskSummary) error { return tasks.UpdateHere(ctx, t.GID, u) }
+		return func(ctx context.Context, t readmodel.TaskSummary) error {
+			_, err := tasks.UpdateHere(ctx, t.GID, u)
+			return err
+		}
 	}
 }
 

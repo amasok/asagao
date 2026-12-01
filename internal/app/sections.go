@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/plan"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -100,24 +101,29 @@ func (s *Sections) MoveHere(ctx context.Context, taskGID, projectGID, sectionGID
 // Rename renames the section named (or with the gid) section in the project named (or
 // with the gid) project. The errors are the store's, as they are (a project or section
 // that does not resolve, an empty name), and nothing is written after one.
-func (s *Sections) Rename(ctx context.Context, project, section, name string) error {
-	_, gid, err := s.ResolveIn(ctx, project, section)
+func (s *Sections) Rename(ctx context.Context, project, section, name string) (WriteResult, error) {
+	_, g, err := s.ResolveIn(ctx, project, section)
 	if err != nil {
-		return err
+		return WriteResult{}, err
 	}
-	return s.RenameHere(ctx, gid, name)
+	return s.RenameHere(ctx, g, name)
 }
 
 // RenameHere renames the section sectionGID, which the user already is on (the TUI).
-func (s *Sections) RenameHere(ctx context.Context, sectionGID, name string) error {
+func (s *Sections) RenameHere(ctx context.Context, sectionGID, name string) (WriteResult, error) {
+	var err error
 	if isDesk(sectionGID) {
-		d, err := needDesk(s.Desk)
-		if err != nil {
-			return err
+		var d *Desk
+		if d, err = needDesk(s.Desk); err == nil {
+			err = d.RenameSection(ctx, sectionGID, name)
 		}
-		return d.RenameSection(ctx, sectionGID, name)
+	} else {
+		err = s.Store.RenameSectionLocal(ctx, sectionGID, name, s.Clock())
 	}
-	return s.Store.RenameSectionLocal(ctx, sectionGID, name, s.Clock())
+	if err != nil {
+		return WriteResult{}, err
+	}
+	return wroteTo(sectionGID, sectionGID), nil
 }
 
 // ErrPlanUnavailable is returned for a feature that Asana refused because the workspace's
@@ -173,27 +179,38 @@ func (s *Sections) resolvePlace(ctx context.Context, projectGID string, at Secti
 // Create creates a section named name in the project named (or with the gid) project, at
 // at. It returns the new section's gid (temporary until it is sent; tasks can be moved
 // to it right away).
-func (s *Sections) Create(ctx context.Context, project, name string, at SectionPlace) (string, error) {
+// The result's GIDs is the new section's gid.
+func (s *Sections) Create(ctx context.Context, project, name string, at SectionPlace) (WriteResult, error) {
+	g, place, err := s.create(ctx, project, name, at)
+	if err != nil {
+		return WriteResult{}, err
+	}
+	return wrote(place, g), nil
+}
+
+func (s *Sections) create(ctx context.Context, project, name string, at SectionPlace) (string, gid.Place, error) {
 	projectGID, onDesk, err := resolveProjectEither(ctx, s.Desk, s.Store.ResolveProject, project)
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	if onDesk {
 		d, err := needDesk(s.Desk)
 		if err != nil {
-			return "", err
+			return "", 0, err
 		}
 		pos, err := s.sectionPlaceOnDesk(ctx, d, projectGID, at)
 		if err != nil {
-			return "", err
+			return "", 0, err
 		}
-		return d.CreateSection(ctx, projectGID, name, pos)
+		g, err := d.CreateSection(ctx, projectGID, name, pos)
+		return g, gid.PlaceDesk, err
 	}
 	before, after, err := s.resolvePlace(ctx, projectGID, at)
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
-	return s.CreateHere(ctx, projectGID, name, before, after)
+	g, err := s.CreateHere(ctx, projectGID, name, before, after)
+	return g, gid.PlaceAsana, err
 }
 
 // CreateHere creates a section in projectGID next to the section gids before / after (at
@@ -232,16 +249,23 @@ func (s *Sections) ResolveIn(ctx context.Context, project, section string) (proj
 }
 
 // Delete deletes the (empty) section named (or with the gid) section of project.
-func (s *Sections) Delete(ctx context.Context, project, section string) error {
-	_, gid, err := s.ResolveIn(ctx, project, section)
+func (s *Sections) Delete(ctx context.Context, project, section string) (WriteResult, error) {
+	_, g, err := s.ResolveIn(ctx, project, section)
 	if err != nil {
-		return err
+		return WriteResult{}, err
 	}
-	return s.DeleteHere(ctx, gid)
+	return s.DeleteHere(ctx, g)
 }
 
 // DeleteHere deletes the (empty) section sectionGID.
-func (s *Sections) DeleteHere(ctx context.Context, sectionGID string) error {
+func (s *Sections) DeleteHere(ctx context.Context, sectionGID string) (WriteResult, error) {
+	if err := s.deleteHere(ctx, sectionGID); err != nil {
+		return WriteResult{}, err
+	}
+	return wroteTo(sectionGID, sectionGID), nil
+}
+
+func (s *Sections) deleteHere(ctx context.Context, sectionGID string) error {
 	if isDesk(sectionGID) {
 		d, err := needDesk(s.Desk)
 		if err != nil {
@@ -257,11 +281,18 @@ func (s *Sections) DeleteHere(ctx context.Context, sectionGID string) error {
 
 // Reorder moves the section named (or with the gid) section of project just before or
 // just after another section (exactly one of at.Before / at.After).
-func (s *Sections) Reorder(ctx context.Context, project, section string, at SectionPlace) error {
-	projectGID, gid, err := s.ResolveIn(ctx, project, section)
+func (s *Sections) Reorder(ctx context.Context, project, section string, at SectionPlace) (WriteResult, error) {
+	projectGID, g, err := s.ResolveIn(ctx, project, section)
 	if err != nil {
-		return err
+		return WriteResult{}, err
 	}
+	if err := s.reorder(ctx, projectGID, g, at); err != nil {
+		return WriteResult{}, err
+	}
+	return wroteTo(g, g), nil
+}
+
+func (s *Sections) reorder(ctx context.Context, projectGID, gid string, at SectionPlace) error {
 	if isDesk(projectGID) {
 		d, err := needDesk(s.Desk)
 		if err != nil {
@@ -271,17 +302,26 @@ func (s *Sections) Reorder(ctx context.Context, project, section string, at Sect
 		if err != nil {
 			return err
 		}
-		return s.ReorderHere(ctx, gid, pos.Before, pos.After)
+		_, err = s.ReorderHere(ctx, gid, pos.Before, pos.After)
+		return err
 	}
 	before, after, err := s.resolvePlace(ctx, projectGID, at)
 	if err != nil {
 		return err
 	}
-	return s.ReorderHere(ctx, gid, before, after)
+	_, err = s.ReorderHere(ctx, gid, before, after)
+	return err
 }
 
 // ReorderHere moves the section sectionGID just before or just after another section gid.
-func (s *Sections) ReorderHere(ctx context.Context, sectionGID, before, after string) error {
+func (s *Sections) ReorderHere(ctx context.Context, sectionGID, before, after string) (WriteResult, error) {
+	if err := s.reorderHere(ctx, sectionGID, before, after); err != nil {
+		return WriteResult{}, err
+	}
+	return wroteTo(sectionGID, sectionGID), nil
+}
+
+func (s *Sections) reorderHere(ctx context.Context, sectionGID, before, after string) error {
 	if isDesk(sectionGID) {
 		d, err := needDesk(s.Desk)
 		if err != nil {
