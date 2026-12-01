@@ -112,13 +112,21 @@ func (s *Store) AddTagLocal(ctx context.Context, taskGID, tagGID, tagName string
 				return err
 			}
 		}
-		if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO task_tags(task_gid, tag_gid) VALUES(?, ?)", taskGID, tagGID); err != nil {
+		res, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO task_tags(task_gid, tag_gid) VALUES(?, ?)", taskGID, tagGID)
+		if err != nil {
+			return err
+		}
+		added, err := res.RowsAffected()
+		if err != nil {
 			return err
 		}
 		// undoing a pending removal cancels it
 		if n, err := cancelUnsentTag(ctx, tx, OpRemoveTag, taskGID, tagGID); err != nil {
 			return fmt.Errorf("cancel unsent %s: %w", OpRemoveTag, err)
 		} else if n > 0 {
+			return nil
+		}
+		if added == 0 { // tagged already: nothing to send (#100)
 			return nil
 		}
 		return savePayload(ctx, tx, &Op{Kind: OpAddTag, TaskGID: taskGID, State: OpPending, CreatedAt: formatTime(now)},
@@ -132,13 +140,21 @@ func (s *Store) RemoveTagLocal(ctx context.Context, taskGID, tagGID string, now 
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		var name string
 		_ = tx.QueryRowContext(ctx, "SELECT name FROM tags WHERE gid = ?", tagGID).Scan(&name)
-		if _, err := tx.ExecContext(ctx, "DELETE FROM task_tags WHERE task_gid = ? AND tag_gid = ?", taskGID, tagGID); err != nil {
+		res, err := tx.ExecContext(ctx, "DELETE FROM task_tags WHERE task_gid = ? AND tag_gid = ?", taskGID, tagGID)
+		if err != nil {
+			return err
+		}
+		removed, err := res.RowsAffected()
+		if err != nil {
 			return err
 		}
 		if n, err := cancelUnsentTag(ctx, tx, OpAddTag, taskGID, tagGID); err != nil {
 			return fmt.Errorf("cancel unsent %s: %w", OpAddTag, err)
 		} else if n > 0 {
 			return nil // it was never sent
+		}
+		if removed == 0 { // not tagged: nothing to send (#100)
+			return nil
 		}
 		return savePayload(ctx, tx, &Op{Kind: OpRemoveTag, TaskGID: taskGID, State: OpPending, CreatedAt: formatTime(now)},
 			outbox.RemoveTag{Tag: tagGID, TagName: name})

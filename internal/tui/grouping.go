@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -57,6 +58,9 @@ func projectGroups(sc scope, g grouping, tasks []readmodel.TaskSummary) ([]taskG
 // sectionsNotGroups reports whether the open project's list or board is grouped by
 // something other than its sections, so its groups and columns are not sections.
 func (m *Model) sectionsNotGroups() bool {
+	if len(m.scopes) == 0 { // not started (ActionIDs)
+		return false
+	}
 	sc := m.currentScope()
 	return sc.kind == scopeProject && m.search.query == "" && m.list.saved == nil && m.list.grouping.Kind != groupSection
 }
@@ -202,4 +206,111 @@ func (m *Model) updateGrouping(msg tea.Msg) (tea.Cmd, bool) {
 		return m.loadTasks(), true
 	}
 	return nil, false
+}
+
+// --- m while grouped (#100) ---
+
+// While a project is grouped by a field or the assignee, m (and its menu entry) changes
+// what the tasks are grouped by, as H / L do on the board: the field's value (the same
+// groups as the board's columns) or the assignee. With marks it acts on the marked tasks.
+
+// moveLabel is the label of m: what it changes in the open list or board.
+func (m *Model) moveLabel() string {
+	if m.sectionsNotGroups() {
+		switch g := m.list.grouping; g.Kind {
+		case groupField:
+			return "「" + g.Field.Name + "」の値を変更（グループ分け中）"
+		case groupAssignee:
+			return "担当者を変更（グループ分け中）"
+		}
+	}
+	return "セクションを移動"
+}
+
+// moveHint is the short name of m in the footer while tasks are marked.
+func (m *Model) moveHint() string {
+	if m.sectionsNotGroups() {
+		switch m.list.grouping.Kind {
+		case groupField:
+			return truncateRunes(m.list.grouping.Field.Name, 6)
+		case groupAssignee:
+			return "担当"
+		}
+	}
+	return "移動"
+}
+
+// moveOrRegroup is m: moves to a section, or changes what the tasks are grouped by.
+func (m *Model) moveOrRegroup() tea.Cmd {
+	if m.sectionsNotGroups() {
+		switch g := m.list.grouping; g.Kind {
+		case groupAssignee:
+			return orMarked((*Model).bulkAssignee, (*Model).openAssigneePicker)(m)
+		case groupField:
+			return m.openGroupValuePicker(g)
+		}
+	}
+	return orMarked((*Model).bulkMove, func(m *Model) tea.Cmd { m.openSectionPicker(); return nil })(m)
+}
+
+// openGroupValuePicker lets the user choose the group (an option of the field g, or 未設定)
+// to move the marked tasks, or the selected one, to: the board's columns that a card can
+// be moved to with H / L.
+func (m *Model) openGroupValuePicker(g grouping) tea.Cmd {
+	tasks := m.markedTasks()
+	var task readmodel.TaskSummary
+	if len(tasks) == 0 {
+		t := m.actionTask()
+		if t == nil {
+			return nil
+		}
+		task, tasks = *t, nil
+	}
+	groups, bucket := projectGroups(m.currentScope(), g, nil)
+	title := g.Field.Name + "（" + truncateRunes(task.Name, 30) + "）"
+	if tasks != nil {
+		title = fmt.Sprintf("%d 件の%s", len(tasks), g.Field.Name)
+	}
+	p := &picker{kind: pickGroupValue, title: title, task: task, bulk: tasks}
+	current := -1
+	if tasks == nil {
+		current = bucket(task)
+	}
+	for i, gr := range groups {
+		if !gr.Settable {
+			continue
+		}
+		item := pickerItem{label: gr.Name, value: gr.Key}
+		if i == current {
+			item.hint = "現在"
+			p.cursor = len(p.items)
+		}
+		p.items = append(p.items, item)
+		p.groups = append(p.groups, gr)
+	}
+	m.picker = p
+	return nil
+}
+
+// groupValueChosen moves the tasks of p (pickGroupValue) to the group chosen: one task as
+// H / L moves its card, the marked ones after the confirmation.
+func (m *Model) groupValueChosen(p *picker, item pickerItem) tea.Cmd {
+	i := slices.IndexFunc(p.groups, func(g taskGroup) bool { return g.Key == item.value })
+	gr := m.list.grouping
+	if i < 0 || gr.Kind != groupField {
+		return nil
+	}
+	if p.bulk == nil {
+		return m.moveCard(p.task, p.groups[i])
+	}
+	var value any
+	if v := p.groups[i].Value; v != "" {
+		value = v
+	}
+	return m.askField(p.bulk, groupFieldView(gr), value, p.groups[i].Name)
+}
+
+// groupFieldView is the field grouped by, as a field to set.
+func groupFieldView(g grouping) readmodel.CustomFieldView {
+	return readmodel.CustomFieldView{GID: g.Field.GID, Name: g.Field.Name, Type: readmodel.CFEnum, Editable: g.Field.Editable}
 }

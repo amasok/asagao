@@ -86,18 +86,29 @@ Hide
 Escape
 Sleep 500ms
 
-# Marks for acting on several tasks at once.
-Type "V"
+# Marks for acting on several tasks at once: J marks the task and the next one (a range).
+Type "J"
 Sleep 300ms
-Type "V"
-Sleep 300ms
-Type "V"
+Type "J"
 Sleep 1s
 Show
 Sleep 500ms
 Screenshot "docs/images/tui-bulk.png"
 Sleep 500ms
 Hide
+
+# フィールドを編集 (space $) for the marked tasks.
+Space
+Sleep 300ms
+Type "$"
+Sleep 1s
+Show
+Sleep 500ms
+Screenshot "docs/images/tui-bulk-edit.png"
+Sleep 500ms
+Hide
+Escape
+Sleep 500ms
 Escape
 Sleep 500ms
 
