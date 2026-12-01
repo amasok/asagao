@@ -72,6 +72,8 @@ var layers = map[string]layer{
 
 	"internal/wire": layerWire,
 	"cmd/asagao":    layerWire,
+	// The made-up data for the screenshots of the documentation writes a new store directly.
+	"scripts/demodata": layerWire,
 
 	"internal/archtest": layerTest,
 

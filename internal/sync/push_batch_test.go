@@ -423,3 +423,42 @@ func TestPushBatchFails(t *testing.T) {
 		}
 	})
 }
+
+// Tasks made milestones at once, one of which got a start date in Asana since the pull
+// (#62): Asana would drop it silently, so that one's change of type is not sent (not in a
+// batch either) but dropped with the reason; the other becomes a milestone.
+func TestPushBatchMilestoneKeepsStartSetInAsana(t *testing.T) {
+	ws, _, s, st := setupPush(t)
+	ctx := context.Background()
+	gids := addBatchTasks(t, ws, st, 2)
+	for _, g := range gids {
+		ws.tasks[g].Subtype, ws.tasks[g].DueOn = "default_task", "2026-12-10"
+		if err := st.UpsertTasks(ctx, []asana.Task{{GID: g, Name: g, ResourceSubtype: "default_task", DueOn: "2026-12-10",
+			Workspace: &asana.Ref{GID: "w1"}, Memberships: []asana.Membership{{Project: &asana.Ref{GID: "p1"}, Section: &asana.Ref{GID: "s1"}}}}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.UpdateTaskLocal(ctx, g, map[string]any{"resource_subtype": "milestone"}, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ws.tasks["b1"].StartOn = "2026-12-01"
+	res, err := s.Push(ctx)
+	if err != nil || res.Failed != 0 || len(res.Discarded) != 1 || !strings.Contains(res.Discarded[0].Reason, "2026-12-01") {
+		t.Fatalf("push = %+v, %v", res, err)
+	}
+	if b1 := ws.tasks["b1"]; b1.Subtype != "default_task" || b1.StartOn != "2026-12-01" {
+		t.Fatalf("server b1 = %+v", b1)
+	}
+	if b2 := ws.tasks["b2"]; b2.Subtype != "milestone" {
+		t.Fatalf("server b2 = %+v", b2)
+	}
+	if d, _ := st.GetTask(ctx, "b1"); d.StartOn != "2026-12-01" || d.Pending || d.ResourceSubtype == "milestone" {
+		t.Fatalf("b1 = start %q pending %v type %q", d.StartOn, d.Pending, d.ResourceSubtype)
+	}
+	if d, _ := st.GetTask(ctx, "b2"); d.Pending || d.ResourceSubtype != "milestone" {
+		t.Fatalf("b2 = pending %v type %q", d.Pending, d.ResourceSubtype)
+	}
+	if ops, _ := st.ListOps(ctx); len(ops) != 0 {
+		t.Fatalf("ops = %+v", ops)
+	}
+}

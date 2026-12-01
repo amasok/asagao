@@ -199,18 +199,18 @@ func TestContextInvalid(t *testing.T) {
 	}
 }
 
-// The guide printed by agent-guide is the one in README.md.
-func TestAgentGuideInReadme(t *testing.T) {
+// The guide printed by agent-guide is the one in docs/agents.md.
+func TestAgentGuideInDocs(t *testing.T) {
 	out, err := runCLI(t, "agent-guide")
 	if err != nil || out != agentGuide {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	readme, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
+	doc, err := os.ReadFile(filepath.Join("..", "..", "docs", "agents.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(readme), agentGuide) {
-		t.Error("README.md does not have the text of agent-guide (update it from `asagao agent-guide`)")
+	if !strings.Contains(string(doc), agentGuide) {
+		t.Error("docs/agents.md does not have the text of agent-guide (update it from `asagao agent-guide`)")
 	}
 	for _, cmd := range []string{"context --json", "task list --json", "--dry-run", "comment add"} {
 		if !strings.Contains(agentGuide, cmd) {

@@ -175,20 +175,40 @@ var customTypeKeys = []string{"custom_type", "custom_type_status_option"}
 // otherwise it is put back in the queue. An entry with nothing else is removed. rest is
 // the entry to send again (nil when there is none).
 func (s *Store) WithdrawCustomType(ctx context.Context, id int64, reason string, applied bool, now time.Time) (rest *Op, d Discard, err error) {
+	// what goes: the custom type and status, and the type "custom"
+	return s.withdrawType(ctx, id, reason, applied, now, func(p, w *outbox.UpdateTask) {
+		w.CustomType, p.CustomType = p.CustomType, nil
+		w.CustomTypeStatusOption, p.CustomTypeStatusOption = p.CustomTypeStatusOption, nil
+		if outbox.Str(p.ResourceSubtype) == task.SubtypeCustom {
+			w.ResourceSubtype, p.ResourceSubtype = p.ResourceSubtype, nil
+		}
+	})
+}
+
+// WithdrawMilestone takes the change of a task into a milestone out of entry id (an
+// update_task not sent: Asana would drop the task's start date with it, #62), as
+// WithdrawCustomType does with a custom type: it is recorded as a dropped change with
+// reason, the task's local type goes back to what it was, and the rest is put back in the
+// queue (rest; nil when the entry had nothing else, and it is removed).
+func (s *Store) WithdrawMilestone(ctx context.Context, id int64, reason string, now time.Time) (rest *Op, d Discard, err error) {
+	return s.withdrawType(ctx, id, reason, false, now, func(p, w *outbox.UpdateTask) {
+		if outbox.Str(p.ResourceSubtype) == task.SubtypeMilestone {
+			w.ResourceSubtype, p.ResourceSubtype = p.ResourceSubtype, nil
+		}
+	})
+}
+
+// withdrawType is WithdrawCustomType and WithdrawMilestone: take moves the type fields
+// that go from the entry's payload p to w.
+func (s *Store) withdrawType(ctx context.Context, id int64, reason string, applied bool, now time.Time, take func(p, w *outbox.UpdateTask)) (rest *Op, d Discard, err error) {
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		op, err := getOpTx(ctx, tx, id)
 		if err != nil {
 			return err
 		}
 		withdrawn := Op{ID: op.ID, Kind: OpUpdateTask, TaskGID: op.TaskGID, Base: map[string]any{}}
-		var w outbox.UpdateTask // what goes: the custom type and status, and the type "custom"
-		if err := outbox.EditPayload(op, func(p *outbox.UpdateTask) {
-			w.CustomType, p.CustomType = p.CustomType, nil
-			w.CustomTypeStatusOption, p.CustomTypeStatusOption = p.CustomTypeStatusOption, nil
-			if outbox.Str(p.ResourceSubtype) == task.SubtypeCustom {
-				w.ResourceSubtype, p.ResourceSubtype = p.ResourceSubtype, nil
-			}
-		}); err != nil {
+		var w outbox.UpdateTask
+		if err := outbox.EditPayload(op, func(p *outbox.UpdateTask) { take(p, &w) }); err != nil {
 			return err
 		}
 		if err := outbox.SetPayload(&withdrawn, w); err != nil {
@@ -199,7 +219,7 @@ func (s *Store) WithdrawCustomType(ctx context.Context, id int64, reason string,
 			withdrawn.Base[k] = op.Base[k]
 			delete(op.Conflict, k)
 		}
-		if len(goes) == 0 { // nothing of a custom type: leave the entry as it is
+		if len(goes) == 0 { // nothing of the type: leave the entry as it is
 			rest = op
 			_, err := tx.ExecContext(ctx, "UPDATE outbox SET state = 'pending' WHERE id = ? AND state = 'sending'", id)
 			return err

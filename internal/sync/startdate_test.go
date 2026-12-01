@@ -115,6 +115,9 @@ func (f *startServer) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		if _, ok := body.Data["due_on"]; ok {
 			f.task["due_at"] = nil
 		}
+		if f.task["resource_subtype"] == "milestone" {
+			f.task["start_on"] = nil // as the real Asana: a task made a milestone loses its start date (#62)
+		}
 		answer(f.task)
 	case r.URL.Path == "/tasks" && r.Method == http.MethodPost:
 		f.created = body.Data

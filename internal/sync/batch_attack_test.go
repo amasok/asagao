@@ -43,13 +43,13 @@ func TestBatchAttackEntryForIntentAndResolvedGIDs(t *testing.T) {
 		wantSection string
 	}{
 		{
-			name: "update task milestone subtype is batchable",
+			name: "update task approval subtype is batchable",
 			op: outbox.Op{
 				Kind:    outbox.KindUpdateTask,
 				TaskGID: "t1",
-				Payload: map[string]any{"resource_subtype": "milestone", "name": "M1"},
+				Payload: map[string]any{"resource_subtype": "approval", "name": "M1"},
 			},
-			wantWrite: model.BatchUpdateTask("t1", map[string]any{"resource_subtype": "milestone", "name": "M1"}),
+			wantWrite: model.BatchUpdateTask("t1", map[string]any{"resource_subtype": "approval", "name": "M1"}),
 			wantCheck: true,
 		},
 		{
@@ -192,6 +192,8 @@ func TestBatchAttackEntryForExclusions(t *testing.T) {
 		{"TouchesCustomType custom_type", outbox.Op{Kind: outbox.KindUpdateTask, TaskGID: "t1", Payload: map[string]any{"custom_type": "ct1"}}},
 		{"TouchesCustomType custom_type_status_option", outbox.Op{Kind: outbox.KindUpdateTask, TaskGID: "t1", Payload: map[string]any{"name": "x", "custom_type_status_option": "opt1"}}},
 		{"TouchesCustomType resource_subtype custom", outbox.Op{Kind: outbox.KindUpdateTask, TaskGID: "t1", Payload: map[string]any{"resource_subtype": "custom"}}},
+		// sent alone: a start date set in Asana since the pull is kept (#62)
+		{"resource_subtype milestone", outbox.Op{Kind: outbox.KindUpdateTask, TaskGID: "t1", Payload: map[string]any{"resource_subtype": "milestone", "name": "M1"}}},
 		{"set_custom_field missing field", outbox.Op{Kind: outbox.KindSetCustomField, TaskGID: "t1", Payload: map[string]any{"type": "text", "value": "hi"}}},
 		{"set_custom_field waits for queued enum option", outbox.Op{Kind: outbox.KindSetCustomField, TaskGID: "t1", Payload: map[string]any{"field": "cf1", "type": "enum", "value": localOpt}}},
 		{"set_custom_field waits for queued field setting", outbox.Op{Kind: outbox.KindSetCustomField, TaskGID: "t1", Payload: map[string]any{"field": "cf_pending", "type": "text", "value": "hi"}}},

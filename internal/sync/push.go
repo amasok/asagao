@@ -385,6 +385,15 @@ func (s *Pusher) handleOutcome(ctx context.Context, op outbox.Op, out outcome, e
 			res.Sent++
 		}
 		return out == followUp, w.markErr // the store failing stops the push
+	case errors.As(err, new(*milestoneWithdrawn)): // a milestone would drop the start date in Asana (#62)
+		var w *milestoneWithdrawn
+		errors.As(err, &w)
+		rest, d, err := s.Store.WithdrawMilestone(ctx, op.ID, w.reason, s.clock())
+		if err != nil {
+			return false, err
+		}
+		res.Discarded = append(res.Discarded, d)
+		return rest != nil, nil
 	case errors.As(err, new(*startOnWithdrawn)): // the plan or the due date does not allow the start date
 		var w *startOnWithdrawn
 		errors.As(err, &w)

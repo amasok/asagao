@@ -7,7 +7,8 @@ import (
 )
 
 // agentGuide is the block to paste into CLAUDE.md (or AGENTS.md) so that an AI agent uses
-// asagao for the repository's Asana tasks. README.md has the same text (a test checks it).
+// asagao for the repository's Asana tasks. docs/agents.md has the same text (a test checks
+// it).
 const agentGuide = `## Asana（asagao）
 
 このリポジトリの作業は Asana で管理している。Asana の操作には ` + "`asagao`" + ` を使う。
