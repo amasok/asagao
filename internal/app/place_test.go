@@ -65,3 +65,23 @@ func TestRefuseUnsupportedProject(t *testing.T) {
 		t.Errorf("Asana: %v", err)
 	}
 }
+
+func TestWhereIsASetOfPlaces(t *testing.T) {
+	if !WhereAll.Has(gid.PlaceAsana) || !WhereAll.Has(gid.PlaceDesk) || WhereAll.Has(gid.PlaceUnknown) {
+		t.Error("all is Asana and the desk")
+	}
+	if WhereLocal.Has(gid.PlaceAsana) || !WhereLocal.Has(gid.PlaceDesk) || !WhereAsana.Has(gid.PlaceAsana) || WhereAsana.Has(gid.PlaceDesk) {
+		t.Error("local / asana")
+	}
+	if WhereOf(gid.PlaceDesk, gid.PlaceAsana) != WhereAll || !(Where{}).IsZero() || WhereAll.IsZero() {
+		t.Error("the same places are the same set")
+	}
+	if WhereOf(gid.Place(-1), gid.Place(9)).Has(gid.Place(9)) || !WhereOf(gid.Place(-1), gid.Place(9)).IsZero() {
+		t.Error("a place out of range is no member")
+	}
+	for w, s := range map[Where]string{WhereAsana: "asana", WhereLocal: "local", WhereAll: "all", {}: "", WhereOf(gid.PlaceUnknown): ""} {
+		if w.String() != s {
+			t.Errorf("%v.String() = %q, want %q", w, w.String(), s)
+		}
+	}
+}

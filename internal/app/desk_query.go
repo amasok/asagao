@@ -31,32 +31,70 @@ type DeskQueryStore interface {
 	DeskCounts(ctx context.Context) (readmodel.DeskCounts, error)
 }
 
-// Where says which tasks a list or a search reads: Asana's (the cache), the local-only
-// ones (the desk), or both.
-type Where string
+// Where is the set of places whose tasks a list or a search reads: Asana's (the cache),
+// the local-only ones (the desk), or both. A place added later is one more member. The zero
+// value is the default of the use case (ListWhere).
+type Where struct{ places uint8 }
 
-const (
-	WhereAsana Where = "asana"
-	WhereLocal Where = "local"
-	WhereAll   Where = "all"
+// WhereOf is the set of places ps.
+func WhereOf(ps ...gid.Place) Where {
+	var w Where
+	for _, p := range ps {
+		if p >= 0 && p < 8 {
+			w.places |= 1 << p
+		}
+	}
+	return w
+}
+
+// The sets the entry points name.
+var (
+	WhereAsana = WhereOf(gid.PlaceAsana)
+	WhereLocal = WhereOf(gid.PlaceDesk)
+	WhereAll   = WhereOf(gid.PlaceAsana, gid.PlaceDesk)
 )
+
+// Has reports whether w reads place p.
+func (w Where) Has(p gid.Place) bool { return p >= 0 && p < 8 && w.places&(1<<p) != 0 }
+
+// IsZero reports whether w is not set (the default).
+func (w Where) IsZero() bool { return w.places == 0 }
+
+// whereNames are the names the entry points take ("asana", "local", "all").
+var whereNames = []struct {
+	name string
+	w    Where
+}{{"asana", WhereAsana}, {"local", WhereLocal}, {"all", WhereAll}}
+
+// String names w as the entry points take it ("" for the zero value).
+func (w Where) String() string {
+	for _, n := range whereNames {
+		if n.w == w {
+			return n.name
+		}
+	}
+	return ""
+}
 
 // Defaults of where: a list shows Asana's tasks as it did before the desk (its output does
 // not change), a search finds the local-only ones too.
-const (
+var (
 	ListWhere   = WhereAsana
 	SearchWhere = WhereAll
 )
 
 // ParseWhere reads where as the entry points take it ("" is def).
 func ParseWhere(s string, def Where) (Where, error) {
-	switch w := Where(strings.ToLower(strings.TrimSpace(s))); w {
-	case "":
+	t := strings.ToLower(strings.TrimSpace(s))
+	if t == "" {
 		return def, nil
-	case WhereAsana, WhereLocal, WhereAll:
-		return w, nil
 	}
-	return "", &FieldError{Field: "where", Err: fmt.Errorf("asana, local, all のどれかです: %q", s)}
+	for _, n := range whereNames {
+		if n.name == t {
+			return n.w, nil
+		}
+	}
+	return Where{}, &FieldError{Field: "where", Err: fmt.Errorf("asana, local, all のどれかです: %q", s)}
 }
 
 // TaskList is a list or a search of tasks: the filter (as the cache reads it), where, and
@@ -75,20 +113,20 @@ type TaskList struct {
 // where says (it has no Asana tasks).
 func (q Query) ListTasksWhere(ctx context.Context, in TaskList) ([]readmodel.TaskSummary, error) {
 	f, where := in.Filter, in.Where
-	if where == "" {
+	if where.IsZero() {
 		where = ListWhere
 	}
-	if gid.IsDesk(f.ProjectGID) || gid.IsDesk(f.SectionGID) || gid.IsDesk(f.ParentGID) {
+	if isDesk(f.ProjectGID) || isDesk(f.SectionGID) || isDesk(f.ParentGID) {
 		where = WhereLocal
 	}
 	var asana, local []readmodel.TaskSummary
 	var err error
-	if where != WhereLocal {
+	if where.Has(gid.PlaceAsana) {
 		if asana, err = q.ListTasks(ctx, f); err != nil {
 			return nil, err
 		}
 	}
-	if where != WhereAsana && q.Desk != nil {
+	if where.Has(gid.PlaceDesk) && q.Desk != nil {
 		df := f
 		if in.AssigneeDefaulted {
 			df.AssigneeGID = ""

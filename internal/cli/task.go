@@ -81,7 +81,7 @@ func (f *listFlags) spec(cmd *cobra.Command, defaultAssignee string, defaultComp
 func whereFlag(s string, def usecase.Where) (usecase.Where, error) {
 	w, err := usecase.ParseWhere(s, def)
 	if err != nil {
-		return "", fmt.Errorf("--where: %w", fieldErr(err))
+		return usecase.Where{}, fmt.Errorf("--where: %w", fieldErr(err))
 	}
 	return w, nil
 }
@@ -131,7 +131,7 @@ func (a *app) taskListCmd() *cobra.Command {
 				return err
 			}
 			defer st.Close()
-			if !cmd.Flags().Changed("project") && where != usecase.WhereLocal { // .asana.json names an Asana project
+			if !cmd.Flags().Changed("project") && where.Has(idgid.PlaceAsana) { // .asana.json names an Asana project
 				c, err := a.repoContext()
 				if err != nil {
 					return err
@@ -194,7 +194,7 @@ func (a *app) taskListCmd() *cobra.Command {
 		},
 	}
 	f.register(cmd, "me")
-	cmd.Flags().StringVar(&whereArg, "where", string(usecase.ListWhere), whereHelp)
+	cmd.Flags().StringVar(&whereArg, "where", usecase.ListWhere.String(), whereHelp)
 	cmd.Flags().StringVar(&groupBy, "group-by", "", `プロジェクトのタスクを分けて出す: "section"、"assignee"、または単一選択のカスタムフィールド（名前または gid。--project と併用）`)
 	cmd.Flags().BoolVar(&offline, "offline", false, "Asana に問い合わせない（タスクをまだ取得していないプロジェクトも、その場で取りにいかない）")
 	return cmd
@@ -236,14 +236,14 @@ func (a *app) searchCmd() *cobra.Command {
 			if tf.ProjectGID != "" && !local {
 				a.openProject(cmd, st, tf.ProjectGID, offline)
 			}
-			if remote && !local && where != usecase.WhereLocal { // --remote searches Asana only
+			if remote && !local && where.Has(idgid.PlaceAsana) { // --remote searches Asana only
 				return a.searchRemote(cmd, st, list)
 			}
 			tasks, err := st.App.Query().ListTasksWhere(ctx, list)
 			if err != nil {
 				return err
 			}
-			if tf.ProjectGID == "" && where != usecase.WhereLocal {
+			if tf.ProjectGID == "" && where.Has(idgid.PlaceAsana) {
 				a.noteUnfetched(cmd, st)
 			}
 			if a.json {
@@ -254,7 +254,7 @@ func (a *app) searchCmd() *cobra.Command {
 		},
 	}
 	f.register(cmd, "any")
-	cmd.Flags().StringVar(&whereArg, "where", string(usecase.SearchWhere), whereHelp)
+	cmd.Flags().StringVar(&whereArg, "where", usecase.SearchWhere.String(), whereHelp)
 	cmd.Flags().BoolVar(&remote, "remote", false, "Asana でも探す（見つけたタスクはキャッシュに入る）")
 	cmd.Flags().BoolVar(&offline, "offline", false, "Asana に問い合わせない（--project のタスクをまだ取得していなくても、その場で取りにいかない）")
 	return cmd

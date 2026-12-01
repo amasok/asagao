@@ -549,9 +549,9 @@ func (s *Server) searchTasks(ctx context.Context, _ *mcp.CallToolRequest, in Sea
 	if f.ProjectGID != "" && !local {
 		note, _ = s.openProject(ctx, f.ProjectGID)
 	}
-	if !in.Remote || local || where == app.WhereLocal { // remote searches Asana only
+	if !in.Remote || local || !where.Has(idgid.PlaceAsana) { // remote searches Asana only
 		tasks, err := s.query().ListTasksWhere(ctx, list)
-		if f.ProjectGID == "" && where != app.WhereLocal {
+		if f.ProjectGID == "" && where.Has(idgid.PlaceAsana) {
 			note = s.unfetchedNote(ctx)
 		}
 		return nil, SearchOutput{Tasks: tasks, Count: len(tasks), Note: note}, err

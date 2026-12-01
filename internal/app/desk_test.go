@@ -539,7 +539,7 @@ func TestDeskQueryWhere(t *testing.T) {
 		t.Errorf("projects %+v", ps)
 	}
 	for arg, want := range map[[2]string]string{{"手元", "local"}: p, {"手元", "all"}: p, {"新居", "all"}: "p1", {p, "asana"}: p} {
-		if g, err := q.ResolveProjectWhere(e.ctx, arg[0], app.Where(arg[1])); err != nil || g != want {
+		if g, err := q.ResolveProjectWhere(e.ctx, arg[0], mustWhere(t, arg[1])); err != nil || g != want {
 			t.Errorf("ResolveProjectWhere(%q, %s) = %q, %v; want %s", arg[0], arg[1], g, err, want)
 		}
 	}
@@ -930,4 +930,14 @@ func TestDeskGIDsInAsanaWritesStopInTheApplication(t *testing.T) {
 	if err != nil || g == "" {
 		t.Fatalf("CreateHere = %q, %v", g, err)
 	}
+}
+
+// mustWhere is the Where an entry point reads from s.
+func mustWhere(t *testing.T, s string) app.Where {
+	t.Helper()
+	w, err := app.ParseWhere(s, app.Where{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return w
 }
