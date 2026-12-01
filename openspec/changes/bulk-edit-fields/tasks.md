@@ -31,6 +31,7 @@
 
 ## 5. 文書とテスト
 
-- [ ] docs/tui.md: まとめて操作の節、space メニューの表、shift+↑↓ が効かない端末の注
+- [ ] docs/tui.md: まとめて操作の節、space メニューの表、ボードの `H` / `L` の説明、shift+↑↓ や ctrl+v が効かない端末の注
+- [ ] docs/images/tui-bulk.png を撮り直す (scripts/demodata/screenshot.tape で `J` を使う)。「フィールドを編集」の 1 段目の画面 (tui-bulk-edit.png) を足す
 - [ ] テスト: キー操作・確かめの文言・outbox に積まれる中身 (開始日で `due_on` が変わらない、持てないフィールドを積まない、タグを二重に積まない)・一部の失敗・範囲とグループの印・印が残る
 - [ ] `go build ./... && go vet ./... && go test -race ./...`
