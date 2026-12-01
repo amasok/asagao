@@ -180,3 +180,19 @@ func (e *deskEnv) activity() []int64 {
 	}
 	return ids
 }
+
+// The numbers themselves (a change of the constants must be a decision): 1,024 characters
+// for a name, 65,000 for text.
+func TestDeskLimitsAttackLiteralNumbers(t *testing.T) {
+	e := newDeskEnv(t)
+	p := e.project("数")
+	if _, err := e.desk().CreateTask(e.ctx, desk.NewTask{ProjectGID: p, Name: strings.Repeat("a", 1024), NotesMD: strings.Repeat("b", 65000)}); err != nil {
+		t.Fatalf("1024 / 65000: %v", err)
+	}
+	if _, err := e.desk().CreateTask(e.ctx, desk.NewTask{ProjectGID: p, Name: strings.Repeat("a", 1025)}); err == nil {
+		t.Error("1025-character name accepted")
+	}
+	if _, err := e.desk().CreateTask(e.ctx, desk.NewTask{ProjectGID: p, Name: "n", NotesMD: strings.Repeat("b", 65001)}); err == nil {
+		t.Error("65001-character notes accepted")
+	}
+}
