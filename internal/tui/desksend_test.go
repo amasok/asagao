@@ -434,13 +434,13 @@ func TestDeskHidesAsanaOnlyActions(t *testing.T) {
 	h.selectTaskNamed("来週の発表")
 	ids := h.availableIDs()
 	for _, hidden := range []string{"assignee", "tags", "edit_fields", "like", "followers", "projects", "duplicate", "attach", "images",
-		"browser", "statuses", "write_status", "members", "project_fields", "overview", "archive", "duplicate_project", "tag_filter"} {
+		"browser", "statuses", "write_status", "members", "project_fields", "overview", "duplicate_project", "tag_filter"} {
 		if slices.Contains(ids, hidden) {
 			t.Errorf("%s offered on a local task", hidden)
 		}
 	}
 	for _, shown := range []string{"add_task", "add_subtask", "complete", "edit", "due", "move", "comment", "comment_editor",
-		"set_parent", "delete_task", "send_to_asana", "filter", "view", "zoom", "mark", "rename_section", "new_section"} {
+		"set_parent", "delete_task", "send_to_asana", "filter", "view", "zoom", "mark", "rename_section", "new_section", "archive"} {
 		if !slices.Contains(ids, shown) {
 			t.Errorf("%s not offered on a local task", shown)
 		}

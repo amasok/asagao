@@ -9,8 +9,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
+	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/sync"
+	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
@@ -317,25 +319,53 @@ func createIn(m *Model, syncer *sync.Syncer, name, team string) tea.Msg {
 	return projectDoneMsg{status: "プロジェクトを作りました: " + p.Name, selectProject: p.GID}
 }
 
+// archiveLabel is the label of X: a local project is archived on this computer, offline
+// too; an Asana one needs Asana.
+func (m *Model) archiveLabel() string {
+	if len(m.scopes) > 0 && m.currentScope().local {
+		return "プロジェクトをアーカイブ"
+	}
+	return "プロジェクトをアーカイブ（オンライン）"
+}
+
 func (m *Model) confirmArchive() tea.Cmd {
 	project := m.currentProject()
 	if project == "" {
 		return nil
 	}
+	name := m.currentScope().name
+	if m.currentScope().local { // on this computer only: no need of Asana
+		m.picker = &picker{kind: pickArchive, title: "「" + name + "」をアーカイブしますか？",
+			body:  []string{markLocal + " 手元のプロジェクトです（Asana には送りません）。サイドバーから外れます。", "戻すには asagao project archive --undo \"" + name + "\""},
+			items: []pickerItem{{label: "やめる"}, {label: "アーカイブする", value: project}}}
+		return nil
+	}
 	if _, ok := m.online(); !ok {
 		return nil
 	}
-	m.picker = &picker{kind: pickArchive, title: "「" + m.currentScope().name + "」をアーカイブしますか？（Asana で元に戻せます）",
+	m.picker = &picker{kind: pickArchive, title: "「" + name + "」をアーカイブしますか？（Asana で元に戻せます）",
 		items: []pickerItem{{label: "やめる"}, {label: "アーカイブする", value: project}}}
 	return nil
 }
 
 func (m *Model) archive(project string) tea.Cmd {
-	syncer, ok := m.online()
-	if !ok || project == "" {
+	if project == "" {
 		return nil
 	}
 	name := m.currentScope().name
+	if localgid.IsDesk(project) {
+		ps, archived := m.deps.App.Projects(m.deps.Now), true
+		return func() tea.Msg {
+			if err := ps.UpdateHere(m.ctx, project, app.ProjectUpdate{Archived: &archived}); err != nil {
+				return projectDoneMsg{err: err}
+			}
+			return projectDoneMsg{status: "アーカイブしました: " + termsafe.String(name), toMyTasks: true}
+		}
+	}
+	syncer, ok := m.online()
+	if !ok {
+		return nil
+	}
 	return func() tea.Msg {
 		if err := syncer.SetProjectArchived(m.ctx, project, true); err != nil {
 			return projectDoneMsg{err: err}

@@ -959,6 +959,9 @@ func (m *Model) setProjects(ps, deskPs []readmodel.ProjectView, deskOn bool) {
 	if deskOn {
 		scopes = append(scopes, scope{kind: scopeDeskActivity, name: deskActivityName})
 		for _, p := range deskPs {
+			if p.Archived { // (as Asana's archived projects are not listed)
+				continue
+			}
 			scopes = append(scopes, scope{kind: scopeProject, name: p.Name, project: p.GID, sections: p.Sections,
 				group: deskSectionTitle, fetched: true, local: true, open: p.OpenTasks})
 		}

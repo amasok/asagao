@@ -143,7 +143,7 @@ func (m *Model) actions() []action {
 		{id: "members", key: "M", group: groupProject, label: "メンバーを追加 / 外す（オンライン）", ctx: ctxAll, needProject: true, run: (*Model).openMembers},
 		{id: "goals", key: "Q", group: groupProject, label: "ゴール（期間・進み具合）", ctx: ctxAll, plan: plan.Goals, run: (*Model).openGoals},
 		{id: "portfolios", key: "l", group: groupProject, label: "ポートフォリオ（自分がオーナーのもの）", ctx: ctxAll, plan: plan.Portfolios, run: (*Model).openPortfolios},
-		{id: "archive", key: "X", group: groupProject, label: "プロジェクトをアーカイブ（オンライン）", ctx: ctxAll, needProject: true, run: (*Model).confirmArchive},
+		{id: "archive", key: "X", group: groupProject, label: m.archiveLabel(), ctx: ctxAll, needProject: true, run: (*Model).confirmArchive},
 		// other
 		{id: "sync", key: "r", shortcut: []string{"r"}, group: groupOther, label: "今すぐ同期", ctx: ctxAll, run: (*Model).syncNow},
 		{id: "reset", key: "I", group: groupOther, label: "ローカルデータを初期化（別のアカウントで使う）", ctx: ctxAll, run: (*Model).startReset},

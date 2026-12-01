@@ -145,7 +145,7 @@ var (
 	}
 	deskProjectHidden = map[string]bool{
 		"statuses": true, "write_status": true, "members": true, "project_fields": true, "task_from_template": true,
-		"duplicate_project": true, "project_from_template": true, "overview": true, "archive": true,
+		"duplicate_project": true, "project_from_template": true, "overview": true,
 		"tag_filter": true, "field_filter": true,
 	}
 )
