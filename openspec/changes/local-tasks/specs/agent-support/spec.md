@@ -27,11 +27,15 @@ MCP サーバーの instructions は、`desk:` の gid (`local_only: true`) だ�
 - **THEN** 自分が作った `desk:` のタスクは確認なしで消してよいと書かれている
 
 ### Requirement: 手元への書き込みだけを許すフック
-`asagao hook allow-local-only [--server <登録名>]` は、Claude Code の PreToolUse フックの入力を標準入力から読み、決まった項目の前方一致で手元だけに効く呼び出し (`create_task` の `local_only: true` か `desk:` の `parent`、書き込みのツールの `desk:` の `gid`、`set_parent` の両方が `desk:`、セクションと `update_project` の `desk:` の `project`) のときだけ許可を出力し、それ以外は何も出力しない (MUST)。`send_to_asana`・`copy_to_local`・`delete_local_project` と、登録名の違うツールには判断を出さない。docs/mcp.md に settings.json の例と、`send_to_asana` を許可リストに入れないことを書く。
+`asagao hook allow-local-only [--server <登録名>]` は、Claude Code の PreToolUse フックの入力を標準入力から読み、名前の一覧にあるツール (`create_task`・`update_task`・`delete_task`・`move_task`・`set_parent`・`add_comment`・`update_comment`・`delete_comment`・セクションの 4 つ・`update_project`) が、決まった項目の前方一致で手元だけに効くときだけ許可を出力し、それ以外は何も出力しない (MUST)。一覧に無いツール (`send_to_asana` を含む) と登録名の違うツールには、どんな引数でも判断を出さない。docs/mcp.md に settings.json の例と、`send_to_asana` を許可リストに入れないことを書く。
 根拠: 実装で書く
 
 #### Scenario: 本文に手元の gid がある Asana のタスク
 - **WHEN** フックに `mcp__asana__update_task` と `{"gid": "1209…", "notes": "desk:0123456789abcdef を参照"}` が渡る
+- **THEN** 何も出力せず、ふつうの確認になる
+
+#### Scenario: 手元のタスクを上げる
+- **WHEN** フックに `mcp__asana__send_to_asana` と `{"gid": "desk:0123456789abcdef", "project": "X"}` が渡る
 - **THEN** 何も出力せず、ふつうの確認になる
 
 #### Scenario: 手元に作る

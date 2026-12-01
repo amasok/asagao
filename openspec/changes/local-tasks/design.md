@@ -207,15 +207,17 @@
 
 Claude Code の許可はツール名ごとなので、「手元への書き込みだけ確認なしで許す」はツール名だけでは書けない。利用者が写して使うフックの例は穴になりやすいので、判定は asagao の中に置き、テストする。
 - `asagao hook allow-local-only`: Claude Code の PreToolUse フックの入力 (JSON) を標準入力から読み、手元だけに効く呼び出しのときだけ「許可」を出力する。それ以外は何も出力せず、ふつうの確認に任せる (拒否もしない)。
-- 判定は、決まった項目だけを前方一致で調べる (入力のどこかに `desk:` があるか、のような調べ方はしない):
+- 許可してよいツールを**名前の一覧**で持ち、一覧に無いツールには、どんな引数でも判断を出さない (これから足すツールも、一覧に足すまでは確認になる。危ない側に倒れない)。一覧と、それぞれの判定 (決まった項目だけを前方一致で調べる。入力のどこかに `desk:` があるか、のような調べ方はしない):
   - `create_task`: `local_only` が true、または `parent` が `desk:` で始まる。
-  - `update_task`・`delete_task`・`move_task`・`add_comment`・`update_comment`・`delete_comment`・`get_task` 以外の書き込みで `gid` を取るもの: `gid` が `desk:` で始まる。`move_task` はさらに `project`・`section` が無いか `desk:` で始まる。
+  - `update_task`・`delete_task`・`add_comment`・`update_comment`・`delete_comment`: `gid` が `desk:` で始まる。
+  - `move_task`: `gid` が `desk:` で始まり、`project`・`section` が無いか `desk:` で始まる。
   - `set_parent`: `gid` と `parent` の両方が `desk:` で始まる。
   - `create_section`・`rename_section`・`move_section`・`delete_section`・`update_project`: `project` が `desk:` で始まる (名前では許可しない)。
-  - `send_to_asana`・`copy_to_local`・`delete_local_project` と、それ以外のツールは判断を出さない。
+  - 一覧に無いもの (`send_to_asana`・`copy_to_local`・`delete_local_project` を含む) は判断を出さない。
+  - テストで、登録したツールのうち一覧に無いものの名前を固定しておき、ツールや一覧を変えたら気づけるようにする。
 - ツール名は `mcp__<登録名>__<ツール>` の形で、`<登録名>` は `claude mcp add` で付けた名前。コマンドは `--server <登録名>` で受け取り (既定 `asana`。docs の手順の名前)、違う名前のツールには判断を出さない。docs/mcp.md には settings.json の `hooks.PreToolUse` に書く例 (matcher は `mcp__asana__.*`) と、この注記を載せる。
 - `send_to_asana` は許可リストに入れない (毎回利用者が確かめる)、と docs に書く。
-- テスト: Asana の gid の `update_task`、本文 (`notes`) に `desk:` を含む Asana のタスクの `update_task`、`local_only` の無い `create_task`、`send_to_asana`、手元のタスクを Asana のプロジェクトへ動かす `move_task`、別の登録名のツールが、どれも許可されないこと。手元への書き込みは許可されること。
+- テスト: Asana の gid の `update_task`、本文 (`notes`) に `desk:` を含む Asana のタスクの `update_task`、`local_only` の無い `create_task`、`send_to_asana {"gid": "desk:…", "project": "X"}`、手元のタスクを Asana のプロジェクトへ動かす `move_task`、別の登録名のツールが、どれも許可されないこと。手元への書き込みは許可されること。
 
 サーバーの起動の選択肢 (`asagao mcp --desk-only`: Asana への書き込みを隠し、手元だけを書ける) は「決めること」の 13。
 
