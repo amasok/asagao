@@ -105,6 +105,7 @@ func (m *Model) actions() []action {
 		{id: "field_filter", key: "F", group: groupView, label: "カスタムフィールドで絞り込む", ctx: ctxAll, run: (*Model).openFieldFilterPicker},
 		{id: "view", key: "v", shortcut: []string{"v"}, group: groupView, label: "表示を切り替え（リスト→ボード→タイムライン→カレンダー）", ctx: ctxList | ctxBoard | ctxCalendar, run: func(m *Model) tea.Cmd { return m.viewKey("v") }},
 		{id: "zoom", key: "z", shortcut: []string{"z"}, group: groupView, label: "詳細を全画面 / 戻す", ctx: ctxTask, needTask: true, run: func(m *Model) tea.Cmd { return m.viewKey("z") }},
+		{id: "group_by", key: "|", shortcut: []string{"|"}, group: groupView, label: "グループ分けの基準（セクション・カスタムフィールド・担当者）", ctx: ctxList | ctxBoard, needProject: true, run: (*Model).openGroupByPicker},
 		{id: "collapse", key: "-", shortcut: []string{"-"}, group: groupView, label: "このセクションを折りたたむ / 開く", ctx: ctxList, run: (*Model).toggleGroup},
 		{id: "collapse_all", key: "_", shortcut: []string{"_"}, group: groupView, label: "すべて折りたたむ", ctx: ctxList, run: func(m *Model) tea.Cmd { return m.setAllGroups(true) }},
 		{id: "expand_all", key: "+", shortcut: []string{"+", "="}, group: groupView, label: "すべて開く", ctx: ctxList, run: func(m *Model) tea.Cmd { return m.setAllGroups(false) }},
@@ -416,7 +417,7 @@ func (m *Model) navHelp() [][2]string {
 		return [][2]string{{"j / k", "項目を移動（担当・期日・タグ・サブタスク…）"}, {"enter", "選んだ項目を変更 / サブタスクを開く"},
 			{"ctrl+d / u", "スクロール"}, {"backspace", "親タスクへ戻る"}, {"esc / q", "詳細を閉じる"}}
 	case ctxBoard:
-		return [][2]string{{"h / l", "列を移動"}, {"j / k", "カードを移動"}, {"H / L", "カードを左右の列へ移す"}, {"enter", "詳細を開く"}}
+		return [][2]string{{"h / l", "列を移動"}, {"j / k", "カードを移動"}, {"H / L", "カードを左右の列へ移す（セクション・フィールドの値・担当者が変わる）"}, {"enter", "詳細を開く"}}
 	case ctxSidebar:
 		return [][2]string{{"j / k", "プロジェクトを選ぶ"}, {"enter / l", "タスク一覧へ"}}
 	case ctxCalendar:

@@ -582,6 +582,37 @@ func (s *Store) ReplaceWorkspaceCustomFields(ctx context.Context, workspaceGID s
 	})
 }
 
+// GroupField is readmodel.GroupField.
+type GroupField = readmodel.GroupField
+
+// ProjectGroupFields returns the single-choice (enum) fields attached to a project (as
+// changed locally), in the project's order, with all their options.
+func (s *Store) ProjectGroupFields(ctx context.Context, projectGID string) ([]GroupField, error) {
+	defs, err := loadFieldDefs(ctx, s.db)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT field_gid FROM project_custom_fields WHERE project_gid = ?
+		ORDER BY position, field_gid`, projectGID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []GroupField
+	for rows.Next() {
+		var g string
+		if err := rows.Scan(&g); err != nil {
+			return nil, err
+		}
+		d, ok := defs[g]
+		if !ok || d.Type != CFEnum {
+			continue
+		}
+		out = append(out, GroupField{GID: d.GID, Name: d.Name, Editable: d.editable(), Options: slices.Clone(d.Options)})
+	}
+	return out, rows.Err()
+}
+
 // ProjectFields returns the custom fields of a project (attached) and then the other
 // fields of its workspace that can be added to it, by name.
 func (s *Store) ProjectFields(ctx context.Context, projectGID string) ([]ProjectFieldView, error) {

@@ -20,6 +20,7 @@ type listState struct {
 	expanded       map[string]bool // tasks whose subtasks are shown under them (subtasks.go)
 	marked         map[string]bool // gids of the tasks marked (bulk.go)
 	selectAfter    string          // gid to select after the next load (e.g. a created task)
+	grouping       grouping        // what the project's rows are grouped by (grouping.go)
 
 	// what narrows the list
 	filter      filterMode
