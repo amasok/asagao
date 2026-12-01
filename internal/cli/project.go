@@ -11,7 +11,6 @@ import (
 	"github.com/spf13/cobra"
 
 	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
-	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/project"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/sync"
@@ -376,7 +375,7 @@ func (a *app) projectCreateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			p, err := s.CreateProject(ctx, name, teamGID)
+			_, p, err := st.App.Online(time.Now, s).NewProject(ctx, name, teamGID, false)
 			if err != nil {
 				return err
 			}
@@ -404,10 +403,11 @@ type projectWriteResult struct {
 // createDeskProject is project create --local-only: made on this computer (with one
 // section), sent nowhere.
 func (a *app) createDeskProject(cmd *cobra.Command, st *Local, name string) error {
-	g, err := st.App.Desk(time.Now).CreateProject(cmd.Context(), desk.NewProject{Name: name})
+	res, _, err := st.App.Online(time.Now, nil).NewProject(cmd.Context(), name, "", true)
 	if err != nil {
 		return err
 	}
+	g := res.GID()
 	if d, ok := st.Store.(*dryRunStore); ok {
 		return a.reportDryRun(cmd, d, writeResult{})
 	}
@@ -437,7 +437,7 @@ func (a *app) projectArchiveCmd() *cobra.Command {
 			}
 			if local { // on this computer only
 				archived := !undo
-				res, err := st.App.Projects(time.Now).UpdateHere(ctx, gid, usecase.ProjectUpdate{Archived: &archived})
+				res, err := st.App.Online(time.Now, nil).ArchiveProject(ctx, gid, archived)
 				if err != nil {
 					return err
 				}
@@ -454,7 +454,7 @@ func (a *app) projectArchiveCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := s.SetProjectArchived(ctx, gid, !undo); err != nil {
+			if _, err := st.App.Online(time.Now, s).ArchiveProject(ctx, gid, !undo); err != nil {
 				return err
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), map[bool]string{true: "アーカイブを解除しました", false: "アーカイブしました"}[undo])
@@ -513,7 +513,7 @@ func (a *app) projectMembersCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				if err := s.SetProjectMembers(ctx, gid, addG, remG); err != nil {
+				if err := st.App.Online(time.Now, s).ChangeMembers(ctx, gid, addG, remG); err != nil {
 					return err
 				}
 			}

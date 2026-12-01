@@ -22,7 +22,6 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/auth"
-	"github.com/amasok/asagao/internal/domain/desk"
 	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/rich"
@@ -1355,11 +1354,11 @@ func (s *Server) createProject(ctx context.Context, _ *mcp.CallToolRequest, in C
 		if in.Team != "" {
 			return nil, ProjectWriteOutput{}, errors.New("team: a local-only project is in no team (leave out local_only to create it in Asana)")
 		}
-		g, err := s.usecases(ctx).Desk(s.Now).CreateProject(ctx, desk.NewProject{Name: in.Name})
+		r, _, err := s.usecases(ctx).Online(s.Now, nil).NewProject(ctx, in.Name, "", true)
 		if err != nil {
 			return nil, ProjectWriteOutput{}, err
 		}
-		return nil, localProjectOutput(g), nil
+		return nil, localProjectOutput(r.GID()), nil
 	}
 	syncer, err := s.getSyncer(ctx)
 	if err != nil {
@@ -1369,7 +1368,7 @@ func (s *Server) createProject(ctx context.Context, _ *mcp.CallToolRequest, in C
 	if err != nil {
 		return nil, ProjectWriteOutput{}, fmt.Errorf("team: %w", err)
 	}
-	p, err := syncer.CreateProject(ctx, in.Name, team)
+	_, p, err := s.usecases(ctx).Online(s.Now, syncer).NewProject(ctx, in.Name, team, false)
 	if err != nil {
 		return nil, ProjectWriteOutput{}, err
 	}
@@ -1436,16 +1435,17 @@ func (s *Server) updateProject(ctx context.Context, _ *mcp.CallToolRequest, in U
 		}
 		return nil, ProjectWriteOutput{}, fmt.Errorf("Asana に接続できないため変更できません: %w", err)
 	}
+	online := s.usecases(ctx).Online(s.Now, syncer)
 	type step struct {
 		name string
 		run  func() error
 	}
 	var steps []step
 	if members {
-		steps = append(steps, step{"members", func() error { return syncer.SetProjectMembers(ctx, gid, add, remove) }})
+		steps = append(steps, step{"members", func() error { return online.ChangeMembers(ctx, gid, add, remove) }})
 	}
 	if in.Archived != nil {
-		archive := step{"archive", func() error { return syncer.SetProjectArchived(ctx, gid, *in.Archived) }}
+		archive := step{"archive", func() error { _, err := online.ArchiveProject(ctx, gid, *in.Archived); return err }}
 		if *in.Archived {
 			steps = append(steps, archive) // change members before archiving
 		} else {

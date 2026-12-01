@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/amasok/asagao/internal/readmodel"
 	"net/http"
 	"regexp"
 	"strings"
@@ -31,27 +32,12 @@ import (
 // offering the feature there for plan.RecheckAfter; a list that works again
 // forgets it.
 
-// Made is what a template or a duplicate made.
-type Made struct {
-	GID  string `json:"gid"`
-	Name string `json:"name"`
-	// Pending: Asana was still making it (subtasks, tasks) when asagao stopped waiting.
-	// The rest is fetched by the next sync.
-	Pending bool `json:"pending,omitempty"`
-}
+// Made is what a template or a duplicate made (readmodel.Made: the use cases return it).
+type Made = readmodel.Made
 
-// ProjectInput is what a project made from a template is given.
-type ProjectInput struct {
-	Name    string
-	TeamGID string // "" for the template's team
-	Public  bool
-	// Dates are values for the template's requested dates, keyed by the date's gid or
-	// name; a date not given is today.
-	Dates map[string]string
-	// Roles are users (gids) for the template's requested roles, keyed by the role's gid
-	// or name; a role not given is left empty.
-	Roles map[string]string
-}
+// ProjectInput is what a project made from a template is given (readmodel.ProjectInput:
+// the use cases take it).
+type ProjectInput = readmodel.ProjectInput
 
 const (
 	// jobWait is how long a job is waited for before Made.Pending.

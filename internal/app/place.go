@@ -74,8 +74,9 @@ func (r WriteResult) GID() string {
 	return r.GIDs[0]
 }
 
-// LocalOnly reports whether the write stays on this computer: nothing to send.
-func (r WriteResult) LocalOnly() bool { return !r.NeedsPush }
+// LocalOnly reports whether the write stays on this computer: its place sends nothing.
+// (A write that reached Asana at once needs no push either, but is not local-only.)
+func (r WriteResult) LocalOnly() bool { return !capability.Of(r.Place).Can(capability.OpSend) }
 
 // --- the fields a place does not have ---
 

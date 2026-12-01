@@ -166,7 +166,7 @@ func (s *Server) createTaskFromTemplate(ctx context.Context, _ *mcp.CallToolRequ
 	if err != nil {
 		return nil, MadeOutput{}, err
 	}
-	return madeOutput(syncer.InstantiateTask(ctx, tmpl, in.Name))
+	return madeOutput(s.usecases(ctx).Online(s.Now, syncer).TaskFromTemplate(ctx, tmpl, in.Name))
 }
 
 func (s *Server) createProjectFromTemplate(ctx context.Context, _ *mcp.CallToolRequest, in ProjectFromTemplateInput) (*mcp.CallToolResult, MadeOutput, error) {
@@ -203,7 +203,7 @@ func (s *Server) createProjectFromTemplate(ctx context.Context, _ *mcp.CallToolR
 	if err != nil {
 		return nil, MadeOutput{}, err
 	}
-	return madeOutput(syncer.InstantiateProject(ctx, tmpl, pin))
+	return madeOutput(s.usecases(ctx).Online(s.Now, syncer).ProjectFromTemplate(ctx, tmpl, pin))
 }
 
 func (s *Server) duplicateProject(ctx context.Context, _ *mcp.CallToolRequest, in DuplicateProjectInput) (*mcp.CallToolResult, MadeOutput, error) {
@@ -229,5 +229,5 @@ func (s *Server) duplicateProject(ctx context.Context, _ *mcp.CallToolRequest, i
 	if err != nil {
 		return nil, MadeOutput{}, err
 	}
-	return madeOutput(syncer.DuplicateProject(ctx, gid, name, team))
+	return madeOutput(s.usecases(ctx).Online(s.Now, syncer).CopyProject(ctx, gid, name, team))
 }

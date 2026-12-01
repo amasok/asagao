@@ -723,12 +723,13 @@ func (m *Model) chooseNewProjectPlace() tea.Cmd {
 }
 
 func (m *Model) createLocalProject(name string) tea.Cmd {
-	d := m.deps.App.Desk(m.deps.Now)
+	online := m.deps.App.Online(m.deps.Now, nil)
 	return func() tea.Msg {
-		g, err := d.CreateProject(m.ctx, desk.NewProject{Name: name})
+		r, _, err := online.NewProject(m.ctx, name, "", true)
 		if err != nil {
 			return projectDoneMsg{err: err}
 		}
+		g := r.GID()
 		return projectDoneMsg{status: "手元のプロジェクトを作りました: " + termsafe.String(name), selectProject: g}
 	}
 }
