@@ -263,20 +263,26 @@ func (s *Server) sendToAsana(ctx context.Context, _ *mcp.CallToolRequest, in Sen
 // pushSent sends what a send queued (the tasks of out.Moved) and words it, with the Asana
 // gids in place of the local: ones once they are created.
 func (s *Server) pushSent(ctx context.Context, out *SendToAsanaOutput, from string, already bool) {
-	targets := []string{}
+	// slots are the gids to resolve, in the order given to the push; an empty one is left
+	// out (the push drops it), and the report's gids are used only when they line up.
+	var slots []*string
 	if out.TaskGID != "" {
-		targets = append(targets, out.TaskGID)
-	}
-	for _, m := range out.Moved {
-		targets = append(targets, m.To)
-	}
-	w, rep := s.pushReport(ctx, app.PushTarget{TaskGIDs: targets})
-	i := 0
-	if out.TaskGID != "" {
-		out.TaskGID, i = rep.TaskGIDs[0], 1
+		slots = append(slots, &out.TaskGID)
 	}
 	for k := range out.Moved {
-		out.Moved[k].To = rep.TaskGIDs[i+k]
+		if out.Moved[k].To != "" {
+			slots = append(slots, &out.Moved[k].To)
+		}
+	}
+	targets := make([]string, len(slots))
+	for i, p := range slots {
+		targets[i] = *p
+	}
+	w, rep := s.pushReport(ctx, app.PushTarget{TaskGIDs: targets})
+	if len(rep.TaskGIDs) == len(slots) {
+		for i, p := range slots {
+			*p = rep.TaskGIDs[i]
+		}
 	}
 	out.Sent = w.Sent
 	var note []string

@@ -692,3 +692,15 @@ func TestDeskCreateInDeskSection(t *testing.T) {
 	}
 	fake.noDesk(t)
 }
+
+// pushSent with a moved task whose gid is empty (or whatever leaves the push's gids
+// shorter than what was given) keeps the gids it has instead of reading past the report.
+func TestPushSentEmptyGID(t *testing.T) {
+	st := seed(t)
+	s := deskServer(t, st)
+	out := SendToAsanaOutput{TaskGID: "local:1", Moved: []readmodel.DeskMove{{From: "desk:a", To: ""}, {From: "desk:b", To: "local:2"}}}
+	s.pushSent(context.Background(), &out, "desk:a", false)
+	if out.TaskGID != "local:1" || out.Moved[0].To != "" || out.Moved[1].To != "local:2" {
+		t.Errorf("out = %+v", out)
+	}
+}
