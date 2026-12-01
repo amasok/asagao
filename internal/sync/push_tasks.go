@@ -56,6 +56,12 @@ func (s *Pusher) pushUpdate(ctx context.Context, op outbox.Op, p outbox.UpdateTa
 		s.refresh(ctx, *server)
 		return sent, &startOnWithdrawn{reason: reason}
 	}
+	if reason := milestoneDropsStart(p, server); reason != "" {
+		// Asana would take it and drop the start date without a word: not sent. The cache
+		// learns the start date, so that the next try is refused before it is queued.
+		s.refresh(ctx, *server)
+		return sent, &milestoneWithdrawn{reason: reason}
+	}
 	if reason := startOnBlocked(p, server); reason != "" {
 		return sent, &startOnWithdrawn{reason: reason}
 	}
@@ -118,6 +124,24 @@ func milestoneStartBlocked(p outbox.UpdateTask, server *model.Task) string {
 	}
 	return milestoneStartReason(start)
 }
+
+// milestoneDropsStart says why an update that makes a task a milestone, without clearing
+// its start date, is not sent when the task has a start date in Asana (set there since
+// the cache was pulled, so store.UpdateTaskLocal let it through): Asana answers 200 and
+// drops the start date silently (measured on the real Asana, #62). "" when it can be sent.
+func milestoneDropsStart(p outbox.UpdateTask, server *model.Task) string {
+	if outbox.Str(p.ResourceSubtype) != domaintask.SubtypeMilestone || p.StartOn != nil ||
+		server.ResourceSubtype == domaintask.SubtypeMilestone || server.StartOn == "" {
+		return ""
+	}
+	return fmt.Sprintf("Asana ではこのタスクに開始日 (%s) があるため、マイルストーンにしませんでした (マイルストーンにすると、Asana は開始日を消します。開始日も一緒に外せば変えられます)", server.StartOn)
+}
+
+// milestoneWithdrawn says that an update's change into a milestone was not sent, and why
+// (milestoneDropsStart): it is taken out of the entry and the rest sent (handleOutcome).
+type milestoneWithdrawn struct{ reason string }
+
+func (e *milestoneWithdrawn) Error() string { return e.reason }
 
 // startOnBlocked says why an update's start date cannot be sent when it keeps the due
 // date and the due date in Asana no longer allows it (removed, or moved before the start
@@ -499,6 +523,10 @@ func batchUpdateTask(s *Pusher, ctx context.Context, op outbox.Op, p outbox.Upda
 	if p.StartOn != nil {
 		// sent alone: with the due date it needs (withDue), and its 402 or an answer that
 		// did not keep it is handled (startOnOutcome)
+		return false, nil
+	}
+	if outbox.Str(p.ResourceSubtype) == domaintask.SubtypeMilestone {
+		// sent alone: a start date set in Asana since the pull is kept (milestoneDropsStart)
 		return false, nil
 	}
 	e.write = model.BatchUpdateTask(task, taskUpdateFields(op, p))

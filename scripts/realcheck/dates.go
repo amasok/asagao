@@ -97,6 +97,7 @@ func (c *Check) dates() {
 
 	// Last: a milestone may make asagao mark start dates as unavailable (#62).
 	c.milestoneStart()
+	c.milestoneConvert()
 }
 
 func answer(b []byte, err error) string {
