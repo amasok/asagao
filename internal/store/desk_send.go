@@ -374,7 +374,7 @@ func (s *Store) DeskProjectSendFailed(ctx context.Context, g string, since time.
 
 // DeskProjectSent records that local project g was created in Asana as real: its tasks
 // are sent next, one by one (DeskSendTask); once all of them are, the project is a mark
-// (DeskProjects leaves it out).
+// (DeskProjects leaves it out). Its memo tasks, which are never sent, move to 作業メモ.
 func (s *Store) DeskProjectSent(ctx context.Context, g, real string, by string, now time.Time) error {
 	return s.deskTx(ctx, by, now, func(w *deskWrite) error {
 		p, err := deskProjectRow(w.ctx, w.tx, g)
@@ -390,8 +390,42 @@ func (s *Store) DeskProjectSent(ctx context.Context, g, real string, by string, 
 		if _, err := w.exec("UPDATE desk_projects SET sent_to = ?, sending_since = '', send_checks = 0 WHERE gid = ?", real, g); err != nil {
 			return err
 		}
-		return w.log(desk.ActionSendProject, g, g, p.Name)
+		if err := w.log(desk.ActionSendProject, g, g, p.Name); err != nil {
+			return err
+		}
+		return w.moveMemosOut(g)
 	})
+}
+
+// moveMemosOut moves the memo tasks of local project g (sent to Asana now) with their
+// subtasks to where placeFor puts a task of a sent project (作業メモ, made when there is
+// none): a memo task is never sent, and a sent project takes no new task, so left in it
+// it would keep the project on the sidebar for ever.
+func (w *deskWrite) moveMemosOut(g string) error {
+	memos, err := deskRows(w.ctx, w.tx, scanDeskTask, "SELECT "+deskTaskColumnsOf("t")+` FROM desk_tasks t
+		WHERE t.project_gid = ? AND t.parent_gid = '' AND t.memo_for <> '' AND t.sent_to = ''
+		ORDER BY COALESCE((SELECT s.position FROM desk_sections s WHERE s.gid = t.section_gid), 0), t.position, t.rowid`, g)
+	if err != nil {
+		return err
+	}
+	for _, m := range memos {
+		project, section, err := w.placeFor(g)
+		if err != nil {
+			return err
+		}
+		if _, err := w.exec(`UPDATE desk_tasks SET project_gid = ?1, section_gid = ?2,
+			position = (SELECT COALESCE(max(position), 0) + 1 FROM desk_tasks WHERE project_gid = ?1 AND section_gid = ?2 AND parent_gid = '')
+			WHERE gid = ?3`, project, section, m.GID); err != nil {
+			return err
+		}
+		if err := w.moveDescendants(m.GID, project); err != nil {
+			return err
+		}
+		if err := w.log(desk.ActionMoveTask, m.GID, project, m.Name); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // DeskClaimProjectSections takes the right to make the sections of local project g in

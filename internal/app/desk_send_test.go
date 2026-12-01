@@ -847,6 +847,52 @@ func TestDeskSendProject(t *testing.T) {
 	}
 }
 
+// A memo task in a local project (what stayed of a task sent from it before) is never
+// sent: when the project is sent, it moves to 作業メモ, so that the sent project leaves
+// the sidebar instead of staying there with a task nothing can be added beside.
+func TestDeskSendProjectMovesMemos(t *testing.T) {
+	e := newSendEnv(t)
+	p := e.project("引っ越し")
+	a := e.task(desk.NewTask{ProjectGID: p, Name: "住所変更"})
+	_, err := e.desk().AddComment(e.ctx, a, "手元に残すコメント")
+	e.must(err)
+	e.task(desk.NewTask{ProjectGID: p, Name: "荷造り"})
+	e.send(app.DeskSendInput{GID: a, Project: "新居"}) // its comment stays, in its memo task
+	e.push(true)
+	var memo readmodel.DeskTaskRow
+	ts, _ := e.st.DeskTasks(e.ctx, readmodel.TaskFilter{})
+	for _, x := range ts {
+		if x.Name == desk.MemoName("住所変更") {
+			memo = e.record(x.GID)
+		}
+	}
+	if memo.ProjectGID != p {
+		t.Fatalf("memo %+v", memo)
+	}
+	out, err := e.desk().SendProject(e.ctx, app.DeskSendProjectInput{GID: p}, e.syncer)
+	e.must(err)
+	if out.Progress != "2/2" { // 住所変更 sent before, 荷造り now
+		t.Fatalf("%+v", out)
+	}
+	e.push(true)
+	ps, _ := e.st.DeskProjects(e.ctx)
+	for _, x := range ps {
+		if x.GID == p {
+			t.Fatalf("the sent project is still listed: %+v", x)
+		}
+	}
+	def, err := e.st.DeskDefaultProject(e.ctx, desk.BySystem, time.Now())
+	e.must(err)
+	if r := e.record(memo.GID); r.ProjectGID != def || r.MemoFor != a || r.SentTo != "" {
+		t.Fatalf("memo after the send %+v (作業メモ %s)", r, def)
+	}
+	if d, _ := e.st.DeskTask(e.ctx, memo.GID); len(d.Stories) == 0 {
+		t.Fatalf("the memo's comment is lost: %+v", d)
+	}
+	// a task can be added to 作業メモ beside it
+	e.task(desk.NewTask{Name: "次の作業"})
+}
+
 func TestDeskSendProjectAtOnce(t *testing.T) {
 	e := newSendEnv(t)
 	p := e.project("同時")
