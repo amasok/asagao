@@ -171,7 +171,7 @@ type TaskRead struct {
 // ReadTask reads the task g. A desk: gid is read from the desk only (never asked of
 // Asana); one sent to Asana reads the Asana task it became, with a note.
 func (q Query) ReadTask(ctx context.Context, g string) (TaskRead, error) {
-	if !gid.IsDesk(g) {
+	if !isDesk(g) {
 		d, err := q.GetTask(ctx, g)
 		return TaskRead{Task: d}, err
 	}
@@ -232,7 +232,7 @@ func (q Query) ProjectsWithDesk(ctx context.Context, memberOnly bool, team strin
 // name among the Asana projects (WhereAsana), the local-only ones (WhereLocal), or the
 // Asana ones and then, when none matches, the local-only ones (WhereAll).
 func (q Query) ResolveProjectWhere(ctx context.Context, arg string, where Where) (string, error) {
-	if gid.IsDesk(arg) {
+	if isDesk(arg) {
 		return arg, nil
 	}
 	if where == WhereLocal {

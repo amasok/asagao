@@ -142,7 +142,7 @@ func (e *DeskUnsupportedError) Unwrap() error { return ErrDeskUnsupported }
 // deskOnlyAsana refuses a desk: gid given to a use case that works on Asana only (op).
 func deskOnlyAsana(op string, gids ...string) error {
 	for _, g := range gids {
-		if gid.IsDesk(g) {
+		if isDesk(g) {
 			return &DeskUnsupportedError{Op: op, GID: g}
 		}
 	}

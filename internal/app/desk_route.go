@@ -56,7 +56,7 @@ func needDesk(d *Desk) (*Desk, error) {
 // createOnDesk creates the task on the desk when in says so: a desk parent, local_only, a
 // desk project, or a desk section (in its local-only project). handled is false for a task to create in Asana.
 func (t *Tasks) createOnDesk(ctx context.Context, in CreateTaskInput, now time.Time) (g string, handled bool, err error) {
-	parentDesk, projectDesk, sectionDesk := gid.IsDesk(in.Parent), gid.IsDesk(in.Project), gid.IsDesk(in.Section)
+	parentDesk, projectDesk, sectionDesk := isDesk(in.Parent), isDesk(in.Project), isDesk(in.Section)
 	if in.Parent != "" && !parentDesk { // an Asana parent
 		switch {
 		case in.LocalOnly:
@@ -114,7 +114,7 @@ func (t *Tasks) createOnDesk(ctx context.Context, in CreateTaskInput, now time.T
 			}
 		}
 	case in.Section != "":
-		if !gid.IsDesk(in.Section) {
+		if !isDesk(in.Section) {
 			return "", true, errors.New("local_only: section needs project (or a local-only section's gid)")
 		}
 		nt.SectionGID = in.Section
@@ -156,7 +156,7 @@ func asanaProjectMissed(ctx context.Context, d *Desk, arg string, err error) err
 // Asana task it only refuses the desk gids it may not name (ok with the error), else ok
 // is false and the caller creates it.
 func (t *Tasks) createHereOnDesk(ctx context.Context, in CreateHereInput) (string, bool, error) {
-	parentDesk, projectDesk := gid.IsDesk(in.Parent), gid.IsDesk(in.Project)
+	parentDesk, projectDesk := isDesk(in.Parent), isDesk(in.Project)
 	if in.Parent != "" && !parentDesk {
 		if projectDesk {
 			return "", true, deskCross("parent %s is an Asana task and project %s is local-only; a task cannot be in both", in.Parent, in.Project)
@@ -196,13 +196,13 @@ func (t *Tasks) createHereOnDesk(ctx context.Context, in CreateHereInput) (strin
 // cannot refer to them. It returns nil (and the caller goes on) when there are none.
 func createHereInAsana(in CreateHereInput) error {
 	switch {
-	case gid.IsDesk(in.Section):
+	case isDesk(in.Section):
 		return deskCross("section %s is local-only and project %s is in Asana; a task cannot be in both", in.Section, in.Project)
-	case in.Assignee != nil && gid.IsDesk(*in.Assignee):
+	case in.Assignee != nil && isDesk(*in.Assignee):
 		return deskCross("%s is a local-only gid, not an Asana user; the assignee must be an Asana user", *in.Assignee)
 	}
 	for _, t := range in.Tags {
-		if gid.IsDesk(t.GID) {
+		if isDesk(t.GID) {
 			return deskCross("tag %s is a local-only gid, not an Asana tag", t.GID)
 		}
 	}
@@ -294,7 +294,7 @@ func deskDeletePlan(g string, rows readmodel.DeskRows) readmodel.DeletePlan {
 
 // setParentOnDesk is SetParent when the task or the parent is local-only.
 func (o *TaskOps) setParentOnDesk(ctx context.Context, g, parent string, pos model.Position) (bool, error) {
-	taskDesk, parentDesk := gid.IsDesk(g), gid.IsDesk(parent)
+	taskDesk, parentDesk := isDesk(g), isDesk(parent)
 	switch {
 	case !taskDesk && !parentDesk:
 		return false, nil
@@ -318,7 +318,7 @@ func (o *TaskOps) setParentOnDesk(ctx context.Context, g, parent string, pos mod
 // naming the candidates, the local-only ones marked "(local only)"), so that a change is
 // never made on the side the user did not mean.
 func resolveProjectEither(ctx context.Context, d *Desk, resolve func(context.Context, string) (string, error), arg string) (string, bool, error) {
-	if gid.IsDesk(arg) {
+	if isDesk(arg) {
 		return arg, true, nil
 	}
 	g, err := resolve(ctx, arg)
@@ -376,10 +376,10 @@ func asanaProjectName(ctx context.Context, d *Desk, g string) string {
 func (s *Sections) deskMoveTarget(ctx context.Context, d *Desk, g, project, section string) (string, string, error) {
 	var pg string
 	switch {
-	case project == "" && gid.IsDesk(section):
+	case project == "" && isDesk(section):
 		return "", section, nil // the section's project
 	case project == "":
-		if section != "" && !gid.IsDesk(section) && gid.IsServer(section) {
+		if section != "" && !isDesk(section) && gid.IsServer(section) {
 			if _, err := s.Store.SectionName(ctx, section); err == nil {
 				return "", "", deskCross("local-only task %s cannot be moved into Asana section %s; use send_to_asana", g, section)
 			}
@@ -389,7 +389,7 @@ func (s *Sections) deskMoveTarget(ctx context.Context, d *Desk, g, project, sect
 			return "", "", err
 		}
 		pg = t.ProjectGID
-	case gid.IsDesk(project):
+	case isDesk(project):
 		pg = project
 	default:
 		dg, err := d.ResolveProject(ctx, project)
@@ -413,7 +413,7 @@ func (s *Sections) deskMoveTarget(ctx context.Context, d *Desk, g, project, sect
 // asanaMoveToDesk refuses moving Asana task g to a local-only project, section or place.
 func asanaMoveToDesk(g string, targets ...string) error {
 	for _, x := range targets {
-		if gid.IsDesk(x) {
+		if isDesk(x) {
 			return deskCross("Asana task %s cannot be moved into local-only %s; use copy_to_local", g, x)
 		}
 	}
@@ -447,7 +447,7 @@ func (s *Sections) moveAtOnDesk(ctx context.Context, g, project, section string,
 	if anchor == "" {
 		anchor = pos.After
 	}
-	if !gid.IsDesk(anchor) {
+	if !isDesk(anchor) {
 		return deskCross("local-only task %s cannot be moved next to Asana task %s; use send_to_asana", g, anchor)
 	}
 	a, err := d.Store.DeskTaskRecord(ctx, anchor)
@@ -483,7 +483,7 @@ func (s *Sections) sectionPlaceOnDesk(ctx context.Context, d *Desk, projectGID s
 // relationsOnDesk refuses the relations a local-only task does not have, and the ones of
 // an Asana task to local-only data (dependencies on it, its projects).
 func relationsOnDesk(taskGID string, in RelationsInput) error {
-	if gid.IsDesk(taskGID) {
+	if isDesk(taskGID) {
 		var fs []string
 		for _, f := range []struct {
 			name string
@@ -502,14 +502,14 @@ func relationsOnDesk(taskGID string, in RelationsInput) error {
 	}
 	for _, l := range [][]string{in.AddProjects, in.RemoveProjects} {
 		for _, p := range l {
-			if gid.IsDesk(p) {
+			if isDesk(p) {
 				return deskCross("Asana task %s cannot be put in local-only project %s; use copy_to_local", taskGID, p)
 			}
 		}
 	}
 	for _, l := range [][]string{in.AddDependencies, in.RemoveDependencies, in.AddDependents, in.RemoveDependents} {
 		for _, o := range l {
-			if gid.IsDesk(o) {
+			if isDesk(o) {
 				return deskCross("Asana task %s cannot depend on (or be depended on by) local-only task %s; send_to_asana it first", taskGID, o)
 			}
 		}

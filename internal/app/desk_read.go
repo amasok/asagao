@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/desk"
-	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -36,7 +35,7 @@ func (q Query) BuildFilterWhere(ctx context.Context, spec readmodel.FilterSpec, 
 	if err != nil {
 		return out, err
 	}
-	if !gid.IsDesk(pg) {
+	if !isDesk(pg) {
 		spec.Project = pg
 		f, err := q.BuildFilter(ctx, spec, now)
 		out.Filter = f
@@ -83,7 +82,7 @@ func (q Query) deskSection(ctx context.Context, p, section string) (string, erro
 // local reports which it is.
 func (q Query) ResolveProjectSide(ctx context.Context, arg string) (g string, local bool, err error) {
 	g, err = q.ResolveProjectWhere(ctx, arg, WhereAll)
-	return g, err == nil && gid.IsDesk(g), err
+	return g, err == nil && isDesk(g), err
 }
 
 // DeskReturnedWithin is how far back DeskStatus lists the sends that came back.

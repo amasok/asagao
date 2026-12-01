@@ -76,12 +76,17 @@ func TestEntryPointsLeavePlacesToApp(t *testing.T) {
 // placeCalls returns "file:line: gid.IsDesk" for each use of an entryPlaceCalls name in f,
 // whatever name f gives the package (a dot import of it is reported as such).
 func placeCalls(fset *token.FileSet, f *ast.File) []string {
+	return namedUses(fset, f, entryPlaceCalls)
+}
+
+// namedUses returns "file:line: gid.IsDesk" for each use of a name of banned in f.
+func namedUses(fset *token.FileSet, f *ast.File, banned map[string][]string) []string {
 	var out []string
 	pkgOf := map[string]string{} // the name in f → "internal/domain/gid"
 	for _, imp := range f.Imports {
 		path, _ := strconv.Unquote(imp.Path.Value)
 		rel, ok := strings.CutPrefix(path, modulePath)
-		if _, banned := entryPlaceCalls[rel]; !ok || !banned {
+		if _, banned := banned[rel]; !ok || !banned {
 			continue
 		}
 		name := filepath.Base(rel)
@@ -104,13 +109,40 @@ func placeCalls(fset *token.FileSet, f *ast.File) []string {
 		if !ok || shadowed[id.Name] {
 			return true
 		}
-		if rel, ok := pkgOf[id.Name]; ok && slices.Contains(entryPlaceCalls[rel], sel.Sel.Name) {
+		if rel, ok := pkgOf[id.Name]; ok && slices.Contains(banned[rel], sel.Sel.Name) {
 			pos := fset.Position(sel.Pos())
 			out = append(out, fmt.Sprintf("%s:%d: %s.%s", filepath.Base(pos.Filename), pos.Line, filepath.Base(rel), sel.Sel.Name))
 		}
 		return true
 	})
 	return out
+}
+
+// appRouteCalls are the names that, inside internal/app, only the router (route, in
+// place.go) uses: every use case asks route, so that a place added later is one branch.
+var appRouteCalls = map[string][]string{"internal/domain/gid": {"IsDesk", "PlaceOf"}}
+
+func TestUseCasesAskTheRouter(t *testing.T) {
+	g := loadModule(t)
+	p, fset := "internal/app", token.NewFileSet()
+	pkg, ok := g.pkgs[p]
+	if !ok {
+		t.Fatalf("%s not found", p)
+	}
+	var found []string
+	for _, name := range pkg.files {
+		if name == "place.go" {
+			continue
+		}
+		f, err := parser.ParseFile(fset, filepath.Join(pkg.dir, name), nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range namedUses(fset, f, appRouteCalls) {
+			found = append(found, "internal/app/"+c)
+		}
+	}
+	report(t, found, "use cases that look at a gid's prefix themselves (Issue #108: ask route / isDesk in place.go):")
 }
 
 // The check finds the prefix tests an entry point would write, under whatever name the file
