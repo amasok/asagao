@@ -12,6 +12,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -193,11 +194,52 @@ func seed(ctx context.Context, st *store.Store, now time.Time) error {
 	if err := st.UpsertTasks(ctx, tasks); err != nil {
 		return err
 	}
-	return st.ReplaceStories(ctx, top.GID, []model.Story{
+	if err := st.ReplaceStories(ctx, top.GID, []model.Story{
 		{GID: "9000000000005001", Type: "system", ResourceSubtype: "assigned", Text: "山田 花子 に割り当てました", CreatedBy: who(0), CreatedAt: created},
 		{GID: "9000000000005002", Type: "comment", ResourceSubtype: "comment_added", Text: "ヒーロー画像の 2 案を並べました。B 案が良さそうです。", HTMLText: "<body>ヒーロー画像の 2 案を並べました。B 案が良さそうです。</body>", CreatedBy: who(3), CreatedAt: now.AddDate(0, 0, -1)},
 		{GID: "9000000000005003", Type: "comment", ResourceSubtype: "comment_added", Text: "ありがとうございます。B 案で進めましょう。", HTMLText: "<body>ありがとうございます。B 案で進めましょう。</body>", CreatedBy: who(0), CreatedAt: now.Add(-3 * time.Hour)},
-	}, now)
+	}, now); err != nil {
+		return err
+	}
+	return seedOutbox(ctx, st, now, day)
+}
+
+// seedOutbox queues a few changes, as if made offline, for the screenshot of the outbox
+// (!): some waiting to be sent, one in conflict with a change made in Asana, and one that
+// Asana refused. They stay local: the screenshots run with --offline.
+func seedOutbox(ctx context.Context, st *store.Store, now time.Time, day func(int) string) error {
+	changes := []struct {
+		gid     string
+		changes map[string]any
+	}{
+		{"9000000000004020", map[string]any{"due_on": day(6)}},
+		{"9000000000004012", map[string]any{"due_on": day(3)}},
+		{"9000000000004041", map[string]any{"name": "公開のお知らせを書く"}},
+	}
+	for _, c := range changes {
+		if err := st.UpdateTaskLocal(ctx, c.gid, c.changes, now); err != nil {
+			return err
+		}
+	}
+	if _, err := st.AddCommentLocal(ctx, "9000000000004001", "実装の担当に共有しました。", store.UserRef{GID: me, Name: "山田 花子"}, now); err != nil {
+		return err
+	}
+	ops, err := st.ListOps(ctx)
+	if err != nil {
+		return err
+	}
+	for _, op := range ops {
+		switch op.TaskGID {
+		case "9000000000004012":
+			err = st.MarkOpConflict(ctx, op.ID, map[string]any{"due_on": day(2)})
+		case "9000000000004041":
+			err = st.MarkOpFailed(ctx, op.ID, errors.New("403 Forbidden: このタスクを変更する権限がありません"))
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func withDone(t model.Task, now time.Time) model.Task {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Takes docs/images/tui.png: the TUI on a store of made-up data (scripts/demodata), in a
+# Takes the screenshots in docs/images (tui.png, tui-*.png): the TUI on a store of made-up data (scripts/demodata), in a
 # temporary directory, so that no real store, setting or token is read or shown.
 #
 #	brew install vhs && brew install --cask font-udev-gothic
