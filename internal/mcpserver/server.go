@@ -1209,12 +1209,14 @@ func (s *Server) duplicateTask(ctx context.Context, _ *mcp.CallToolRequest, in D
 }
 
 func (s *Server) uploadAttachment(ctx context.Context, _ *mcp.CallToolRequest, in UploadAttachmentInput) (*mcp.CallToolResult, WriteOutput, error) {
-	path, err := s.Upload.Check(in.Path)
+	// The file checked is the file copied: Open keeps it open (#114).
+	f, err := s.Upload.Open(in.Path)
 	if err != nil {
 		return nil, WriteOutput{}, err
 	}
+	defer f.Close()
 	copies := s.App.Copies(s.CacheDir, s.Now)
-	if _, err := copies.Attach(ctx, in.TaskGID, path); err != nil {
+	if _, err := copies.AttachFile(ctx, in.TaskGID, f); err != nil {
 		return nil, WriteOutput{}, err
 	}
 	return nil, s.push(ctx, in.TaskGID), nil

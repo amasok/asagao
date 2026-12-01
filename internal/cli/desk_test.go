@@ -28,11 +28,15 @@ import (
 // The CLI on the local-only (desk:) data of Issue #99 (design.md 6 章).
 
 // deskCLIEnv is writeCLIEnv (offline, no login; t1 and t2 in 新居) for the desk: the CLI
-// writes as a person (ASAGAO_ACTOR=cli, whatever agent runs the tests).
+// writes as a person, whatever agent runs the tests: its variables (CLAUDECODE) are
+// cleared, since ASAGAO_ACTOR=cli does not override them.
 func deskCLIEnv(t *testing.T) string {
 	t.Helper()
 	path := writeCLIEnv(t)
 	t.Setenv(desk.ActorEnv, "cli")
+	for _, k := range desk.AgentEnvs {
+		t.Setenv(k, "")
+	}
 	return path
 }
 
@@ -163,6 +167,12 @@ func TestDeskActorAgent(t *testing.T) {
 	mustRun(t, "task", "complete", g)
 	if ts := deskTasks(t, path); len(ts) != 1 || ts[0].ChangedBy != desk.ByCLIAgent || !ts[0].Completed {
 		t.Errorf("CLAUDECODE=1: %+v, want changed by %s", ts, desk.ByCLIAgent)
+	}
+	// An agent asking to be a person is still an agent (#115).
+	t.Setenv(desk.ActorEnv, "human")
+	mustRun(t, "task", "reopen", g)
+	if ts := deskTasks(t, path); len(ts) != 1 || ts[0].ChangedBy != desk.ByCLIAgent || ts[0].Completed {
+		t.Errorf("CLAUDECODE=1 ASAGAO_ACTOR=human: %+v, want changed by %s", ts, desk.ByCLIAgent)
 	}
 }
 

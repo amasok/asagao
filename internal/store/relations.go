@@ -242,7 +242,21 @@ func (s *Store) DuplicateTaskLocal(ctx context.Context, gid, name string, now ti
 // UploadAttachmentLocal copies a file into the cache and queues its upload to a task.
 // It shows up as an attachment right away (and can be viewed offline).
 func (s *Store) UploadAttachmentLocal(ctx context.Context, taskGID, srcPath, cacheDir string, now time.Time) (string, error) {
-	info, err := os.Stat(srcPath)
+	// Opening a FIFO would otherwise wait for a writer; it is refused below.
+	src, err := openNoBlock(srcPath)
+	if err != nil {
+		return "", err
+	}
+	defer src.Close()
+	return s.UploadAttachmentFileLocal(ctx, taskGID, src, cacheDir, now)
+}
+
+// UploadAttachmentFileLocal is UploadAttachmentLocal for a file already open (src, named
+// by src.Name()): what is checked and what is copied are the same file, whatever happens
+// to its path meanwhile (#114). The caller closes src.
+func (s *Store) UploadAttachmentFileLocal(ctx context.Context, taskGID string, src *os.File, cacheDir string, now time.Time) (string, error) {
+	srcPath := src.Name()
+	info, err := src.Stat()
 	if err != nil {
 		return "", err
 	}
@@ -250,7 +264,7 @@ func (s *Store) UploadAttachmentLocal(ctx context.Context, taskGID, srcPath, cac
 		return "", fmt.Errorf("%s はフォルダです", srcPath)
 	}
 	// Only regular files: /dev/zero, a FIFO or a socket has size 0 and would pass the
-	// size check, then be read without end (and opening a FIFO waits for a writer).
+	// size check, then be read without end.
 	if !info.Mode().IsRegular() {
 		return "", fmt.Errorf("%s は通常のファイルではありません", srcPath)
 	}
@@ -268,7 +282,7 @@ func (s *Store) UploadAttachmentLocal(ctx context.Context, taskGID, srcPath, cac
 		}
 		return r
 	}, name))
-	size, err := copyFile(srcPath, dst, info, MaxUploadSize)
+	size, err := copyFile(src, dst, MaxUploadSize)
 	if err != nil {
 		return "", err
 	}
@@ -316,25 +330,15 @@ const MaxUploadSize = 100 << 20
 
 var errTooLarge = errors.New("100MB を超えるファイルは添付できません")
 
-// copyFile copies the regular file src (statted as want) to dst, reading at most limit
-// bytes: the file may grow, or be replaced, after it was checked.
-func copyFile(src, dst string, want os.FileInfo, limit int64) (int64, error) {
-	in, err := openNoBlock(src)
-	if err != nil {
-		return 0, err
-	}
-	defer in.Close()
-	if got, err := in.Stat(); err != nil {
-		return 0, err
-	} else if !got.Mode().IsRegular() || !os.SameFile(got, want) {
-		return 0, fmt.Errorf("%s が確認中に変わりました", src)
-	}
+// copyFile copies the open file in, from its start, to dst, reading at most limit bytes:
+// the file may grow after it was checked.
+func copyFile(in *os.File, dst string, limit int64) (int64, error) {
 	// O_EXCL: never write over (or, on failure, remove) a file that was already there.
 	out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return 0, err
 	}
-	n, err := io.Copy(out, io.LimitReader(in, limit+1))
+	n, err := io.Copy(out, io.NewSectionReader(in, 0, limit+1))
 	if err == nil && n > limit {
 		err = errTooLarge
 	}

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/amasok/asagao/internal/domain/task"
 )
@@ -42,7 +43,7 @@ func ByMCPClient(name string) string {
 }
 
 // ActorEnv is the environment variable that says who runs the CLI: "agent" makes it
-// ByCLIAgent, "cli" (or "human") ByCLI whatever else is set.
+// ByCLIAgent, "cli" (or "human") ByCLI unless an agent's variable (AgentEnvs) is set.
 const ActorEnv = "ASAGAO_ACTOR"
 
 // AgentEnvs are the environment variables an agent sets in the commands it runs
@@ -51,13 +52,16 @@ var AgentEnvs = []string{"CLAUDECODE", "GEMINI_CLI"}
 
 // CLIActor is who the CLI writes as, by the environment getenv reads (os.Getenv; the
 // caller reads it, so that this stays pure): ByCLIAgent when ActorEnv is "agent" or an
-// agent's variable (AgentEnvs) is set, else ByCLI.
+// agent's variable (AgentEnvs) is set, else ByCLI. ActorEnv "cli" (or "human") does not
+// override an agent's variable (#115): an agent cannot make what it writes look written
+// by a person just by asking.
+//
+// Who wrote is a record for the user to look back on, not a guard: a process run by an
+// agent can still clear the agent's variables, so nothing should rely on it for safety.
 func CLIActor(getenv func(string) string) string {
 	switch strings.ToLower(strings.TrimSpace(getenv(ActorEnv))) {
 	case "agent", "ai":
 		return ByCLIAgent
-	case "cli", "human", "user":
-		return ByCLI
 	}
 	for _, k := range AgentEnvs {
 		switch strings.ToLower(strings.TrimSpace(getenv(k))) {
@@ -244,9 +248,12 @@ type NewTask struct {
 	Completed  bool
 }
 
-// Check reports what is wrong with nt (its name, its dates).
+// Check reports what is wrong with nt (its name, its notes, its dates).
 func (nt NewTask) Check() error {
 	if err := checkName(nt.Name); err != nil {
+		return err
+	}
+	if err := checkNotes(nt.NotesMD); err != nil {
 		return err
 	}
 	return checkDates(nt.StartOn, nt.DueOn, false)
@@ -270,12 +277,25 @@ func (c TaskChanges) Empty() bool {
 	return c.Name == nil && c.NotesMD == nil && c.DueOn == nil && c.StartOn == nil && c.Completed == nil
 }
 
-// Check reports what is wrong with c applied to a task whose dates are startOn and dueOn.
-func (c TaskChanges) Check(startOn, dueOn string) error {
+// CheckText reports what is wrong with the name and notes of c. It needs no task, so
+// that text over the limits is refused before the task is looked up (and, when that
+// fails, kept in a backup file).
+func (c TaskChanges) CheckText() error {
 	if c.Name != nil {
 		if err := checkName(*c.Name); err != nil {
 			return err
 		}
+	}
+	if c.NotesMD != nil {
+		return checkNotes(*c.NotesMD)
+	}
+	return nil
+}
+
+// Check reports what is wrong with c applied to a task whose dates are startOn and dueOn.
+func (c TaskChanges) Check(startOn, dueOn string) error {
+	if err := c.CheckText(); err != nil {
+		return err
 	}
 	if c.StartOn != nil {
 		startOn = *c.StartOn
@@ -296,7 +316,12 @@ type NewProject struct {
 }
 
 // Check reports what is wrong with p.
-func (p NewProject) Check() error { return checkName(p.Name) }
+func (p NewProject) Check() error {
+	if err := checkName(p.Name); err != nil {
+		return err
+	}
+	return checkNotes(p.NotesMD)
+}
 
 // ProjectChanges are the fields of a local-only project to change (nil: as it is).
 type ProjectChanges struct {
@@ -309,7 +334,12 @@ type ProjectChanges struct {
 // Check reports what is wrong with c.
 func (c ProjectChanges) Check() error {
 	if c.Name != nil {
-		return checkName(*c.Name)
+		if err := checkName(*c.Name); err != nil {
+			return err
+		}
+	}
+	if c.NotesMD != nil {
+		return checkNotes(*c.NotesMD)
 	}
 	return nil
 }
@@ -317,11 +347,38 @@ func (c ProjectChanges) Check() error {
 // CheckSectionName reports what is wrong with a section's name.
 func CheckSectionName(name string) error { return checkName(name) }
 
+// CheckComment reports what is wrong with the text (Markdown) of a comment, beyond being
+// empty: whether it is too long.
+func CheckComment(md string) error { return checkLen("コメント", md, MaxTextLen) }
+
+// The longest name (of a project, section or task) and text (notes, a comment) that can
+// be written, in characters (#115). Local-only writes are allowed without asking, so an
+// agent steered by what it read could otherwise fill the store and the backup files
+// without end. The limits are about Asana's, so that what is written can be sent there.
+const (
+	MaxNameLen = 1024
+	MaxTextLen = 65000
+)
+
 var errEmptyName = errors.New("名前が空です")
 
 func checkName(name string) error {
 	if strings.TrimSpace(name) == "" {
 		return errEmptyName
+	}
+	return checkLen("名前", name, MaxNameLen)
+}
+
+func checkNotes(md string) error { return checkLen("説明", md, MaxTextLen) }
+
+// ErrTooLong is wrapped by the errors for a name or text over its limit: nothing was
+// saved, and an entry point that removed what was typed (the editor's file) keeps it.
+var ErrTooLong = errors.New("長すぎます")
+
+// checkLen: s is at most limit characters.
+func checkLen(what, s string, limit int) error {
+	if len(s) > limit && utf8.RuneCountInString(s) > limit { // len counts bytes, never fewer
+		return fmt.Errorf("%sが%w（%d 文字まで、%d 文字あります）", what, ErrTooLong, limit, utf8.RuneCountInString(s))
 	}
 	return nil
 }

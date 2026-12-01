@@ -21,6 +21,17 @@ func write(t *testing.T, path string) string {
 	return path
 }
 
+// check is Open for the tests: the real path, or why path is refused. The server reads
+// from the file Open returns; a path checked and opened again could be swapped (#114).
+func (p UploadPolicy) check(path string) (string, error) {
+	f, err := p.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	return f.Name(), nil
+}
+
 func TestUploadPolicy(t *testing.T) {
 	allowed := t.TempDir()
 	outside := t.TempDir()
@@ -56,7 +67,7 @@ func TestUploadPolicy(t *testing.T) {
 		{"asagao's own files", write(t, filepath.Join(appData, "store.db")), "asagao itself"},
 		{"missing file", filepath.Join(allowed, "nope.pdf"), "no such file"},
 	} {
-		got, err := p.Check(tc.path)
+		got, err := p.check(tc.path)
 		switch {
 		case tc.refused == "" && err != nil:
 			t.Errorf("%s: refused: %v", tc.name, err)
@@ -68,11 +79,11 @@ func TestUploadPolicy(t *testing.T) {
 	}
 	if runtime.GOOS == "darwin" { // case-insensitive file names must not slip past the deny list
 		upper := filepath.Join(allowed, "APPDATA", "store.db")
-		if _, err := p.Check(upper); err == nil || !strings.Contains(err.Error(), "asagao itself") {
+		if _, err := p.check(upper); err == nil || !strings.Contains(err.Error(), "asagao itself") {
 			t.Errorf("%s: err = %v", upper, err)
 		}
 	}
-	if _, err := (UploadPolicy{}).Check(ok); err == nil {
+	if _, err := (UploadPolicy{}).check(ok); err == nil {
 		t.Error("an empty policy must refuse everything")
 	}
 }

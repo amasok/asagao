@@ -53,6 +53,42 @@ func TestChecks(t *testing.T) {
 	}
 }
 
+// Names and texts have a limit, in characters (#115): exactly the limit is fine, one
+// more is not, for every place a name or a text is written.
+func TestChecksLimits(t *testing.T) {
+	s := func(v string) *string { return &v }
+	name, longName := strings.Repeat("名", MaxNameLen), strings.Repeat("名", MaxNameLen+1)
+	text, longText := strings.Repeat("あ", MaxTextLen), strings.Repeat("a", MaxTextLen+1)
+	for _, tc := range []struct {
+		name string
+		err  error
+		bad  bool
+	}{
+		{"task name at the limit", NewTask{Name: name}.Check(), false},
+		{"task name over", NewTask{Name: longName}.Check(), true},
+		{"task notes at the limit", NewTask{Name: "a", NotesMD: text}.Check(), false},
+		{"task notes over", NewTask{Name: "a", NotesMD: longText}.Check(), true},
+		{"renamed task over", TaskChanges{Name: s(longName)}.Check("", ""), true},
+		{"task notes changed over", TaskChanges{NotesMD: s(longText)}.Check("", ""), true},
+		{"CheckText name over", TaskChanges{Name: s(longName)}.CheckText(), true},
+		{"CheckText notes over", TaskChanges{NotesMD: s(longText)}.CheckText(), true},
+		{"CheckText at the limits", TaskChanges{Name: s(name), NotesMD: s(text)}.CheckText(), false},
+		{"project name over", NewProject{Name: longName}.Check(), true},
+		{"project notes over", NewProject{Name: "p", NotesMD: longText}.Check(), true},
+		{"renamed project over", ProjectChanges{Name: s(longName)}.Check(), true},
+		{"project notes changed over", ProjectChanges{NotesMD: s(longText)}.Check(), true},
+		{"project renamed, notes over", ProjectChanges{Name: s("p"), NotesMD: s(longText)}.Check(), true},
+		{"section over", CheckSectionName(longName), true},
+		{"section at the limit", CheckSectionName(name), false},
+		{"comment at the limit", CheckComment(text), false},
+		{"comment over", CheckComment(longText), true},
+	} {
+		if (tc.err != nil) != tc.bad {
+			t.Errorf("%s: %v", tc.name, tc.err)
+		}
+	}
+}
+
 func TestCLIActor(t *testing.T) {
 	for _, c := range []struct {
 		env  map[string]string
@@ -63,7 +99,12 @@ func TestCLIActor(t *testing.T) {
 		{map[string]string{"ASAGAO_ACTOR": " Agent "}, ByCLIAgent},
 		{map[string]string{"CLAUDECODE": "1"}, ByCLIAgent},
 		{map[string]string{"CLAUDECODE": "0"}, ByCLI},
-		{map[string]string{"CLAUDECODE": "1", "ASAGAO_ACTOR": "cli"}, ByCLI},
+		{map[string]string{"ASAGAO_ACTOR": "cli"}, ByCLI},
+		{map[string]string{"ASAGAO_ACTOR": "human"}, ByCLI},
+		// An agent cannot write as a person by asking for it (#115).
+		{map[string]string{"CLAUDECODE": "1", "ASAGAO_ACTOR": "cli"}, ByCLIAgent},
+		{map[string]string{"CLAUDECODE": "1", "ASAGAO_ACTOR": "human"}, ByCLIAgent},
+		{map[string]string{"GEMINI_CLI": "1", "ASAGAO_ACTOR": " User "}, ByCLIAgent},
 		{map[string]string{"ASAGAO_ACTOR": "something"}, ByCLI},
 	} {
 		if got := CLIActor(func(k string) string { return c.env[k] }); got != c.want {
