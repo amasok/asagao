@@ -54,9 +54,9 @@ MCP サーバーはプロンプト `standup`・`triage_overdue`・`weekly_review
 - **THEN** 本文は `project: "p1"` で list_tasks を呼ぶよう指示し、t1 の名前と gid、ステータス更新の下書きを挙げる
 
 ### Requirement: エージェント向けの使い方のブロック
-`asagao agent-guide` は、CLAUDE.md や AGENTS.md に貼る Markdown のブロックを表示する (MUST)。`context --json`・`task list --json`・`--dry-run`・`comment add` の使い方と、書き込み前に `--dry-run` で確かめること、勝手に再送や outbox の操作をしないことを含む。README には同じ文を載せる。
-根拠: internal/cli/agentguide.go; README.md (AI エージェントから使う); TestAgentGuideInReadme
+`asagao agent-guide` は、CLAUDE.md や AGENTS.md に貼る Markdown のブロックを表示する (MUST)。`context --json`・`task list --json`・`--dry-run`・`comment add` の使い方と、書き込み前に `--dry-run` で確かめること、勝手に再送や outbox の操作をしないことを含む。文書（docs/agents.md）には同じ文を載せる。
+根拠: internal/cli/agentguide.go; docs/agents.md (AI エージェントから使う); TestAgentGuideInDocs
 
 #### Scenario: CLAUDE.md に足す
 - **WHEN** `asagao agent-guide >> CLAUDE.md` を実行する
-- **THEN** README の「CLAUDE.md に貼るブロック」と同じ文が足される
+- **THEN** docs/agents.md の「CLAUDE.md に貼るブロック」と同じ文が足される
