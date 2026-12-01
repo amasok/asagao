@@ -464,5 +464,11 @@ func (m *Model) footerHints() [][2]string {
 
 // markKeys are the keys that mark tasks, for the footer: "V/J/K".
 func (m *Model) markKeys() string {
-	return m.actionKey("mark") + "/" + m.actionKey("mark_down") + "/" + m.actionKey("mark_up")
+	var keys []string
+	for _, id := range []string{"mark", "mark_down", "mark_up"} {
+		if k := m.actionKey(id); !strings.HasPrefix(k, "space") { // unbound: none
+			keys = append(keys, k)
+		}
+	}
+	return strings.Join(keys, "/")
 }

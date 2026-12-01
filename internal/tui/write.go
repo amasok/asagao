@@ -357,7 +357,7 @@ func (m *Model) openPrompt(kind promptKind) {
 	case promptDue:
 		m.prompt.input.Prompt = "期日: "
 		m.prompt.input.Placeholder = "2026-12-01 / 明日 / +3d（空欄で期日なし）"
-	case promptStart:
+	case promptStart, promptBulkStart:
 		m.prompt.input.Prompt = "開始日: "
 		m.prompt.input.Placeholder = "2026-12-01 / 明日 / +3d（空欄で開始日なし。期日より後にはできません）"
 	case promptNewTag:

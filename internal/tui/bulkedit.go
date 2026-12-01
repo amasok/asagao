@@ -420,6 +420,7 @@ func (m *Model) bulkStartChosen(p *picker, item pickerItem) tea.Cmd {
 	if item.value == "?" {
 		m.openPrompt(promptBulkStart)
 		m.prompt.bulkStart = p.bulk
+		m.prompt.input.Prompt = fmt.Sprintf("%d 件の開始日: ", len(p.bulk))
 		return m.prompt.input.Focus()
 	}
 	return m.askStart(p.bulk, item.value)

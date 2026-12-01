@@ -273,14 +273,15 @@ func TestBulkNumberField(t *testing.T) {
 // date is not touched), and a task without a due date is counted with its reason.
 func TestBulkStartDate(t *testing.T) {
 	h := projectHarness(t, bulkFieldStore(t), nil)
-	h.markRows("t1", "t2", "t4") // t4 has no due date
+	h.markRows("t1", "t2", "t4")              // t4 has no due date
+	h.key(" ", "d", "G", "k", "enter", "esc") // a due date prompt for them, left: its words must not stay
 	h.editFields("開始日")
 	if h.m.picker == nil || h.m.picker.kind != pickBulkStart {
 		t.Fatalf("picker = %+v", h.m.picker)
 	}
 	h.pickLabel("日付を入力")
-	if h.m.prompt.mode != promptBulkStart {
-		t.Fatalf("prompt = %v", h.m.prompt.mode)
+	if h.m.prompt.mode != promptBulkStart || h.m.prompt.input.Prompt != "3 件の開始日: " || !strings.Contains(h.m.prompt.input.Placeholder, "開始日なし") {
+		t.Fatalf("prompt = %v %q %q", h.m.prompt.mode, h.m.prompt.input.Prompt, h.m.prompt.input.Placeholder)
 	}
 	h.typeText("2026-11-05")
 	h.key("enter")
