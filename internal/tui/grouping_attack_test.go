@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/asana"
+	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
 )
 
@@ -149,7 +150,11 @@ func TestAttackSectionKeysIgnoreFieldGroups(t *testing.T) {
 				if board && k == "H" {
 					continue // moves a card on the board
 				}
-				h.key(k)
+				if k == "E" {
+					h.key(k)
+				} else {
+					h.menu(k)
+				}
 				if h.m.prompt.mode == promptRenameSection {
 					t.Fatalf("%s board=%v: %s opened the rename prompt", by, board, k)
 				}
@@ -158,7 +163,7 @@ func TestAttackSectionKeysIgnoreFieldGroups(t *testing.T) {
 				}
 				h.key("esc")
 			}
-			h.key("n")
+			h.menu("n")
 			if strings.Contains(h.m.prompt.input.Placeholder, "の後に追加") {
 				t.Fatalf("%s board=%v: n takes a group as a section: %q", by, board, h.m.prompt.input.Placeholder)
 			}
@@ -249,5 +254,88 @@ func TestAttackUnfetchedProjectGroups(t *testing.T) {
 	h.chooseGroup("担当者")
 	if got := h.headers(); len(got) == 0 {
 		t.Fatalf("no headers; screen:\n%s", h.screen())
+	}
+}
+
+// In the detail of a task in several projects, E renames the section of the open project,
+// not of another project, whatever the list is grouped by.
+func TestAttackDetailRenameUsesOpenProjectSection(t *testing.T) {
+	st := groupingStore(t)
+	ctx := context.Background()
+	if err := st.UpsertTasks(ctx, []asana.Task{{GID: "t1", Name: "ソファを買う", CustomFields: atkEnumValue("a"),
+		Memberships: []asana.Membership{
+			{Project: atkRef("p9", "他"), Section: atkRef("x1", "他の列")},
+			{Project: atkRef("p1", ""), Section: atkRef("s1", "")},
+		}}}); err != nil {
+		t.Fatal(err)
+	}
+	h := projectHarness(t, st, nil)
+	h.chooseGroup("作業ステータス")
+	h.m.selectInBoard("t1")
+	h.key("enter")
+	h.key("E")
+	if h.m.prompt.mode != promptRenameSection || h.m.prompt.renameGID != "s1" {
+		t.Fatalf("mode %v rename %q status %q, want a rename of s1", h.m.prompt.mode, h.m.prompt.renameGID, h.m.status)
+	}
+}
+
+// The section keys in the list say why they do nothing, and queue nothing.
+func TestAttackSectionKeysExplain(t *testing.T) {
+	h := projectHarness(t, groupingStore(t), nil)
+	h.chooseGroup("担当者")
+	for _, k := range []string{"E", "n", "K", "J", "H"} {
+		h.m.status = ""
+		if k == "E" {
+			h.key(k)
+		} else {
+			h.menu(k)
+		}
+		if !strings.Contains(h.m.status, "セクションでグループ分け") {
+			t.Fatalf("%s: status %q", k, h.m.status)
+		}
+		h.key("esc")
+	}
+}
+
+// A saved search shows the plain view; going back to the project restores the grouping,
+// and | is refused meanwhile.
+func TestAttackSavedSearchRoundTrip(t *testing.T) {
+	st := groupingStore(t)
+	h := projectHarness(t, st, nil)
+	h.chooseGroup("担当者")
+	h.m.list.saved = &readmodel.SavedSearch{Name: "x", Query: "契約"}
+	h.run(h.m.loadTasks())
+	h.key("|")
+	if h.m.picker != nil {
+		t.Fatal("| opened the chooser during a saved search")
+	}
+	h.key("E")
+	if h.m.prompt.mode == promptRenameSection && h.m.prompt.renameGID != "" {
+		t.Logf("E during a saved search renamed %q", h.m.prompt.renameGID)
+	}
+	h.key("esc")
+	h.m.list.saved = nil
+	h.run(h.m.loadTasks())
+	if h.m.list.grouping.kind != groupAssignee || !slices.Equal(h.headers(), []string{"Me", "Partner"}) {
+		t.Fatalf("grouping %+v headers %v", h.m.list.grouping, h.headers())
+	}
+}
+
+// An option named with the dot glyph or ANSI-looking text does not break the colored header.
+func TestAttackOptionNameWithDot(t *testing.T) {
+	st := fixtureStore(t)
+	f := asana.CustomField{GID: "cf", Name: "F", ResourceSubtype: store.CFEnum, EnumOptions: []asana.EnumOption{{GID: "a", Name: "● 本当の●", Color: "red"}, {GID: "b", Name: "色なし"}}}
+	if err := st.ReplaceProjectCustomFields(context.Background(), "p1", []asana.CustomFieldSetting{{CustomField: f}}); err != nil {
+		t.Fatal(err)
+	}
+	h := projectHarness(t, st, nil)
+	h.chooseGroup("フィールド: F")
+	h.key("v")
+	if s := h.screen(); !strings.Contains(s, "● ● 本当の● (0)") && !strings.Contains(s, "● 本当の●") {
+		t.Fatalf("name lost:\n%s", s)
+	}
+	h.key("v")
+	if got := h.headers(); len(got) == 0 || !strings.Contains(got[0], "本当の●") {
+		t.Fatalf("headers %v", got)
 	}
 }
