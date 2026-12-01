@@ -3,11 +3,11 @@ package app
 import (
 	"context"
 	"errors"
-	"github.com/amasok/asagao/internal/domain/capability"
 	"html"
 	"strings"
 	"time"
 
+	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/plan"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"

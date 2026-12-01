@@ -2,10 +2,10 @@ package app
 
 import (
 	"context"
-	"github.com/amasok/asagao/internal/domain/capability"
 	"time"
 
 	"github.com/amasok/asagao/internal/dates"
+	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/plan"
 	"github.com/amasok/asagao/internal/domain/timetrack"
 	"github.com/amasok/asagao/internal/readmodel"

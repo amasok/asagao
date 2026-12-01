@@ -3,10 +3,10 @@ package app
 import (
 	"context"
 	"errors"
-	"github.com/amasok/asagao/internal/domain/capability"
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/plan"
 	"github.com/amasok/asagao/internal/readmodel"

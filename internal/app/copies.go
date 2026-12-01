@@ -2,9 +2,10 @@ package app
 
 import (
 	"context"
-	"github.com/amasok/asagao/internal/domain/capability"
 	"os"
 	"time"
+
+	"github.com/amasok/asagao/internal/domain/capability"
 )
 
 // CopyStore is the part of the local cache that duplicating a task and attaching a file
