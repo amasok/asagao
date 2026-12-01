@@ -850,3 +850,17 @@ func TestDeskListSubtaskProject(t *testing.T) {
 		}
 	}
 }
+
+// An Asana task named into a local project (no --local-only) is told to use --local-only,
+// the CLI's flag, not MCP's local_only: true.
+func TestDeskCreateInLocalProjectNamesTheFlag(t *testing.T) {
+	deskCLIEnv(t)
+	mustRun(t, "project", "create", "ブログ下書き", "--local-only")
+	_, _, err := runCLISplit(t, "task", "create", "記事の構成", "--project", "ブログ下書き")
+	if err == nil || !strings.Contains(err.Error(), "--local-only") || strings.Contains(err.Error(), "local_only") {
+		t.Fatalf("err = %v", err)
+	}
+	if !errors.Is(err, readmodel.ErrNotFound) {
+		t.Errorf("not a not-found any more: %v", err)
+	}
+}

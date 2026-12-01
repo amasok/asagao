@@ -33,6 +33,19 @@ type deskNameError struct {
 func (e *deskNameError) Error() string { return e.msg }
 func (e *deskNameError) Unwrap() error { return readmodel.ErrNotFound }
 
+// DeskLocalProjectError is a project name, for a task to create in Asana, that matches a
+// local-only project only: the task was meant for the desk (it wraps
+// readmodel.ErrNotFound). Its text names MCP's argument (local_only: true); an entry point
+// whose way of asking for the desk differs says its own (the CLI: --local-only).
+type DeskLocalProjectError struct {
+	Project string
+}
+
+func (e *DeskLocalProjectError) Error() string {
+	return fmt.Sprintf("project %q is local-only; pass local_only: true to create a local-only task there", e.Project)
+}
+func (e *DeskLocalProjectError) Unwrap() error { return readmodel.ErrNotFound }
+
 // deskFields refuses fields that a local-only task (or project: what) does not have, when
 // g is a desk gid (nil otherwise, or when fields is empty).
 func deskFields(what, g string, fields ...string) error {
@@ -148,7 +161,7 @@ func asanaProjectMissed(ctx context.Context, d *Desk, arg string, err error) err
 	if _, derr := d.ResolveProject(ctx, arg); derr != nil {
 		return err
 	}
-	return &deskNameError{msg: fmt.Sprintf("project %q is local-only; pass local_only: true to create a local-only task there", arg)}
+	return &DeskLocalProjectError{Project: arg}
 }
 
 // createHereOnDesk is createOnDesk for CreateHere: a desk parent or project. For an

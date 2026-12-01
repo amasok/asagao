@@ -269,8 +269,21 @@ func createTask(ctx context.Context, st *Local, o createOpts, now time.Time) (st
 		}
 		return "", fmt.Errorf("--%s: %w", flag, fe.Err)
 	}
+	var lp *usecase.DeskLocalProjectError
+	if errors.As(err, &lp) { // (its own text names MCP's local_only: true)
+		return "", &reworded{msg: fmt.Sprintf("--project: %q は手元だけのプロジェクトです。そこに手元のタスクを作るには --local-only を付けてください", lp.Project), err: err}
+	}
 	return gid, err
 }
+
+// reworded is err said in the CLI's words (its flags), still matching what err matches.
+type reworded struct {
+	msg string
+	err error
+}
+
+func (e *reworded) Error() string { return e.msg }
+func (e *reworded) Unwrap() error { return e.err }
 
 // taskUseCases is the task use cases on st, reading the clock at each write.
 func taskUseCases(st *Local) *usecase.Tasks {
