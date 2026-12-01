@@ -15,11 +15,15 @@ const agentGuide = `## Asana（asagao）
 
 - 作業中のプロジェクト・タスクは ` + "`.asana.json`" + ` にある。最初に ` + "`asagao context --json`" + ` で確かめる。
 - 読む: ` + "`asagao task list --json`" + `（.asana.json のプロジェクトの未完了タスク）、` + "`asagao task show [<gid>] --json`" + `（gid を省くと .asana.json のタスク）、` + "`asagao search <語> --json`" + `（` + "`--remote`" + ` で Asana も探す）。
-- 書く前に、同じコマンドに ` + "`--dry-run`" + ` を付けて、何が変わるかを確かめる。` + "`--dry-run`" + ` は Asana にも outbox にも何も書かない。
+- Asana に書く前に、同じコマンドに ` + "`--dry-run`" + ` を付けて、何が変わるかを確かめる。` + "`--dry-run`" + ` は Asana にも outbox にも何も書かない。手元だけのタスク（下記）への書き込みには要らない。
 - 書く: ` + "`asagao comment add <gid> <本文>`" + `（進捗の報告）、` + "`asagao task complete <gid>`" + `、` + "`asagao task create <名前> [--due <日付>]`" + `（.asana.json のプロジェクトに作る）、` + "`asagao task move <gid> --section <セクション>`" + `。
-- 書き込みはオフラインでも受け付け、次の同期で送る。` + "`--json`" + ` の ` + "`sent`" + ` が false なら未送信。勝手に再送したり ` + "`asagao outbox`" + ` を操作したりしない。
+- 書き込みはオフラインでも受け付け、次の同期で送る。` + "`--json`" + ` の ` + "`sent`" + ` が false なら未送信。ただし ` + "`local_only`" + ` が true なら手元だけの書き込みで、送るものは無い。勝手に再送したり ` + "`asagao outbox`" + ` を操作したりしない。
+- 自分の作業メモ（手順・チェックリスト・調べたこと・ユーザーに見せる前の下書き）は、Asana に送らない手元だけのタスクにする: ` + "`asagao task create <名前> --local-only`" + `（gid は ` + "`desk:…`" + `。手元のプロジェクト「作業メモ」に入る）、サブタスクは ` + "`--parent desk:…`" + `。手元のタスクの完了・書き直し・削除（` + "`asagao task rm <desk:…> --yes`" + `）は聞かずにしてよい。compact の後は ` + "`asagao task list --where local --json`" + ` で見つけ直す。
+- Asana に置くのは、ほかの人が見る・担当する・期日を追うもの、ユーザーが「Asana に」と頼んだもの、既にある Asana のタスクへの変更だけ。迷ったら手元に置き、上げるかをユーザーに聞く（Asana の通知は取り消せない）。
+- エージェントの中で CLI を使うときは ` + "`ASAGAO_ACTOR=agent`" + ` を付けて動かす（手元のタスクに、書いたのが AI だと残る）。
+- 手元のタスクを Asana に上げる（` + "`asagao task send <desk:…> --project <プロジェクト>`" + `）のは、ユーザーに頼まれたときだけ。先に ` + "`--dry-run`" + ` の出力をユーザーに見せる。
 - プロジェクトのアーカイブ、ほかの人への割り当て、ほかの人が担当するタスクの完了は、ユーザーに頼まれたときだけ行う。
-- MCP サーバー（` + "`asagao mcp`" + `）が使えるなら、` + "`get_context`" + ` で .asana.json を読み、定型の手順はプロンプト（standup・triage_overdue・weekly_review）を使う。
+- MCP サーバー（` + "`asagao mcp`" + `）が使えるなら、` + "`get_context`" + ` で .asana.json を読み、定型の手順はプロンプト（standup・triage_overdue・weekly_review）を使う。作業メモは ` + "`create_task`" + ` に ` + "`local_only: true`" + ` を付けて作り、` + "`list_tasks`" + ` の ` + "`where: \"local\"`" + ` で見つけ直す。
 `
 
 func (a *app) agentGuideCmd() *cobra.Command {

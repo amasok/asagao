@@ -35,8 +35,8 @@ flowchart TD
 
 | コマンド | `.asana.json` があると | 使わないとき |
 |---|---|---|
-| `task create` | `--project`（と `--parent`）がないとき、`.asana.json` のプロジェクト（と、`--section` がなければセクション）に作る | `--project ""` |
-| `task list` | `--project` がないとき、`.asana.json` のプロジェクトの未完了タスク（全員の）を表示する | 全体を見るには `--project ""` |
+| `task create` | `--project`（と `--parent`）がないとき、`.asana.json` のプロジェクト（と、`--section` がなければセクション）に作る。`--local-only` のときは使わない（手元の「作業メモ」に作る） | `--project ""` |
+| `task list` | `--project` がないとき、`.asana.json` のプロジェクトの未完了タスク（全員の）を表示する。`--where local` のときは使わない | 全体を見るには `--project ""` |
 | `task show` | gid を省くと、`.asana.json` のタスクを表示する | gid を指定する |
 
 - `.asana.json` を使ったときは、エラー出力にそのファイルを書きます（`--json` の出力は変わりません）。
@@ -55,6 +55,72 @@ $ asagao task complete 1203455468597469 --dry-run
 - ローカルストアの使い捨ての写し（自分だけが読める一時フォルダ）の上で同じ処理をするので、本番と同じ検査（日付の形式、セクションの有無など）が行われます。写しは終わったら消し、Ctrl-C で止めたときも消します（強制終了で残ったものは、次の `--dry-run` が消します）。
 - Asana には何も送らず、ローカルストアや未送信の変更（outbox）、添付ファイルのキャッシュにも何も書きません。
 - `--json` では `{"dry_run": true, "planned": [{"kind": "update_task", "task_gid": "…", "description": "…", "payload": {…}}]}` を返します。取り消される未送信の変更は `cancelled` に入ります。
+- 手元だけのタスク（`desk:…`）への変更は outbox に積まないので、`planned` には `{"kind": "desk_create_task", "local_only": true, "description": "…"}` のように `desk_` で始まる種類と `local_only` を付けて出します（写しの上で作ったものの gid は出しません）。
+- `task send` / `project send` の `--dry-run` は、Asana に作るタスクと、コメントの先頭（`--with-comments` がなければ手元に残すもの）を出します。`--json` では `send` にもまとめて入ります。
+- 手元だけのタスクへの書き込みは Asana に何も送らないので、`--dry-run` で確かめなくてかまいません。
+
+## 作業メモに手元のタスクを使う
+
+エージェントが作業のあいだに使う手順やチェックリストは、Asana に送らない **手元だけのタスク**（gid が `desk:…`）に置けます。この PC の store.db にだけあり、同期しても送られません。ほかの人に通知が飛ばず、Asana のプロジェクトも散らかりません。画面での見え方やデータの安全は [手元だけのタスク](local.md) にまとめています。
+
+### 手元か Asana かの目安
+
+| 手元に置く | Asana に置く |
+|---|---|
+| 今の作業の手順・チェックリスト・調べたことのメモ | ユーザーが「Asana に」「チケットに」と頼んだもの |
+| ユーザーに見せる前の下書き（確認してから上げる） | ほかの人が見る・担当する・期日を追うもの |
+| この PC だけで意味を持つこと（ファイルの場所、試したコマンド） | 作業が終わったあとも残す記録（完了の報告はコメントで） |
+| 作っては消す、細かいもの | 既に Asana にあるタスクへの変更 |
+
+迷ったら手元に置き、上げるかをユーザーに聞きます（上げるのは後からできますが、Asana の通知は取り消せません）。
+
+### 呼び出しの例（1 回の作業）
+
+CLI:
+
+```sh
+export ASAGAO_ACTOR=agent                                  # 書き手を AI として残す
+asagao task create "#123 を直す手順" --local-only --json  # → {"task_gid": "desk:a1…", "sent": false, "local_only": true, …}
+asagao task create "再現テストを書く" --parent desk:a1…   # 親が手元なので --local-only は要らない
+asagao task complete desk:b2…                              # 進むたびに（--dry-run は要らない）
+asagao task list --where local --json                      # compact の後で見つけ直す
+asagao task rm desk:a1… --yes                              # 終わったら、サブタスクごと消す
+```
+
+ユーザーに頼まれて Asana に上げるときは、先に `--dry-run` の出力を見せてから上げます。
+
+```sh
+asagao task send desk:a1… --project 新居 --dry-run   # 作るタスクとコメントの先頭を見せる
+asagao task send desk:a1… --project 新居             # 上げる（コメントは --with-comments のときだけ）
+```
+
+MCP:
+
+1. `create_task {"name": "#123 を直す手順", "local_only": true}` → `desk:a1…`（「作業メモ」が無ければ同時に作る）
+2. `create_task {"name": "再現テストを書く", "parent": "desk:a1…"}`（`parent` が手元なので `local_only` は要らない）
+3. `update_task {"gid": "desk:b2…", "completed": true}`（進むたびに）
+4. compact の後で見つけ直す: `list_tasks {"where": "local", "completion": "incomplete"}`（`changed_by` で自分のものが分かる）
+5. 終わったら `delete_task {"gid": "desk:a1…"}`。ユーザーに頼まれたら `send_to_asana {"gid": "desk:a1…", "project": "新居", "dry_run": true}` → ユーザーに見せる → `dry_run` なしで呼ぶ
+
+### compact の後で見つけ直す
+
+会話を要約（compact）すると、作ったタスクの gid を忘れることがあります。`asagao task list --where local --json`（MCP は `list_tasks` に `"where": "local"`）で手元のタスクを全部読み直せます。手元のタスクには担当者がないので、`--where local` では担当者で絞りません。`changed_by` が `cli:agent` や `mcp:<クライアント名>` のものが、エージェントの書いたものです。
+
+- 手元への書き込みの `--json` は `"sent": false` と `"local_only": true` を返します。送るものが無いという意味で、未送信ではありません。送り直したり同期したりする必要はありません。
+- `local:…` の gid は別物です。オフラインで作った **Asana の** タスクで、次の同期で必ず Asana に届きます。
+
+### 書き手（`ASAGAO_ACTOR`）
+
+手元のタスクには、最後に書いたのが誰か（`changed_by`）を残し、TUI では AI の書いたものに「AI」と出します。CLI は次の環境変数で決めます。
+
+| 環境変数 | 値 | 書き手 |
+|---|---|---|
+| `ASAGAO_ACTOR` | `agent`（または `ai`） | `cli:agent`（AI） |
+| `ASAGAO_ACTOR` | `cli`（または `human`・`user`） | `cli`（ほかの変数より優先） |
+| `CLAUDECODE` | 空・`0`・`false`・`no` 以外 | `cli:agent`（Claude Code が自分のコマンドに付ける） |
+| `GEMINI_CLI` | 空・`0`・`false`・`no` 以外 | `cli:agent`（Gemini CLI が付ける） |
+
+どれも無ければ `cli` です。Claude Code と Gemini CLI は自分で印を付けますが、ほかのエージェントでは `ASAGAO_ACTOR=agent` を付けて動かしてください。MCP では、クライアントの名前（`mcp:claude-code` など）が書き手になります。
 
 ## CLAUDE.md に貼るブロック
 
@@ -73,9 +139,13 @@ asagao agent-guide >> CLAUDE.md
 
 - 作業中のプロジェクト・タスクは `.asana.json` にある。最初に `asagao context --json` で確かめる。
 - 読む: `asagao task list --json`（.asana.json のプロジェクトの未完了タスク）、`asagao task show [<gid>] --json`（gid を省くと .asana.json のタスク）、`asagao search <語> --json`（`--remote` で Asana も探す）。
-- 書く前に、同じコマンドに `--dry-run` を付けて、何が変わるかを確かめる。`--dry-run` は Asana にも outbox にも何も書かない。
+- Asana に書く前に、同じコマンドに `--dry-run` を付けて、何が変わるかを確かめる。`--dry-run` は Asana にも outbox にも何も書かない。手元だけのタスク（下記）への書き込みには要らない。
 - 書く: `asagao comment add <gid> <本文>`（進捗の報告）、`asagao task complete <gid>`、`asagao task create <名前> [--due <日付>]`（.asana.json のプロジェクトに作る）、`asagao task move <gid> --section <セクション>`。
-- 書き込みはオフラインでも受け付け、次の同期で送る。`--json` の `sent` が false なら未送信。勝手に再送したり `asagao outbox` を操作したりしない。
+- 書き込みはオフラインでも受け付け、次の同期で送る。`--json` の `sent` が false なら未送信。ただし `local_only` が true なら手元だけの書き込みで、送るものは無い。勝手に再送したり `asagao outbox` を操作したりしない。
+- 自分の作業メモ（手順・チェックリスト・調べたこと・ユーザーに見せる前の下書き）は、Asana に送らない手元だけのタスクにする: `asagao task create <名前> --local-only`（gid は `desk:…`。手元のプロジェクト「作業メモ」に入る）、サブタスクは `--parent desk:…`。手元のタスクの完了・書き直し・削除（`asagao task rm <desk:…> --yes`）は聞かずにしてよい。compact の後は `asagao task list --where local --json` で見つけ直す。
+- Asana に置くのは、ほかの人が見る・担当する・期日を追うもの、ユーザーが「Asana に」と頼んだもの、既にある Asana のタスクへの変更だけ。迷ったら手元に置き、上げるかをユーザーに聞く（Asana の通知は取り消せない）。
+- エージェントの中で CLI を使うときは `ASAGAO_ACTOR=agent` を付けて動かす（手元のタスクに、書いたのが AI だと残る）。
+- 手元のタスクを Asana に上げる（`asagao task send <desk:…> --project <プロジェクト>`）のは、ユーザーに頼まれたときだけ。先に `--dry-run` の出力をユーザーに見せる。
 - プロジェクトのアーカイブ、ほかの人への割り当て、ほかの人が担当するタスクの完了は、ユーザーに頼まれたときだけ行う。
-- MCP サーバー（`asagao mcp`）が使えるなら、`get_context` で .asana.json を読み、定型の手順はプロンプト（standup・triage_overdue・weekly_review）を使う。
+- MCP サーバー（`asagao mcp`）が使えるなら、`get_context` で .asana.json を読み、定型の手順はプロンプト（standup・triage_overdue・weekly_review）を使う。作業メモは `create_task` に `local_only: true` を付けて作り、`list_tasks` の `where: "local"` で見つけ直す。
 ````
