@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -369,7 +370,9 @@ func TestDeskSectionsProjectsComments(t *testing.T) {
 }
 
 // A tool that works on Asana only refuses local-only data with the common error, and asks
-// Asana nothing.
+// Asana nothing: every registered tool that deskTools does not list, with a desk: gid in
+// every string (or list of strings) argument of its input schema. A tool added later is
+// checked as soon as it is registered.
 func TestDeskAsanaOnlyToolsRefused(t *testing.T) {
 	st := seed(t)
 	fake := newDeskAsana(t)
@@ -378,31 +381,83 @@ func TestDeskAsanaOnlyToolsRefused(t *testing.T) {
 	cs := connectAs(t, s, "test")
 	var w WriteOutput
 	mustCall(t, cs, "create_task", map[string]any{"name": "メモ", "local_only": true}, &w)
+	res, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checked := 0
+	for _, tool := range res.Tools {
+		if deskTools[tool.Name] {
+			continue
+		}
+		args := deskArgsFor(t, tool, w.TaskGID)
+		if len(args) == 0 {
+			continue // nothing to name a gid with
+		}
+		before := len(fake.requests())
+		if !slices.ContainsFunc(slices.Collect(maps.Keys(args)), func(k string) bool { return !deskTextArgs[k] }) {
+			call(t, cs, tool.Name, args, nil) // text only (a saved search's name): words, not a gid
+			continue                          // (noDesk below: never sent to Asana)
+		}
+		checked++
+		wantError(t, cs, tool.Name, args, tool.Name+" works on Asana only;", w.TaskGID, "is local-only (send_to_asana it first)")
+		if got := fake.requests(); len(got) != before {
+			t.Errorf("%s with desk: asked Asana: %v", tool.Name, got[before:])
+		}
+	}
+	if checked < 10 {
+		t.Errorf("only %d tools were checked", checked)
+	}
+	// A local-only project's name (no Asana project has it) is refused the same way.
 	var p ProjectWriteOutput
 	mustCall(t, cs, "create_project", map[string]any{"name": "調査メモ", "local_only": true}, &p)
 	before := len(fake.requests())
-
-	for _, tc := range []struct {
-		tool string
-		args map[string]any
-		gid  string
-	}{
-		{"duplicate_task", map[string]any{"gid": w.TaskGID}, w.TaskGID},
-		{"upload_attachment", map[string]any{"task_gid": w.TaskGID, "path": "/tmp/x.txt"}, w.TaskGID},
-		{"get_attachment", map[string]any{"gid": "1", "task_gid": w.TaskGID}, w.TaskGID},
-		{"list_time_entries", map[string]any{"task_gid": w.TaskGID}, w.TaskGID},
-		{"add_time_entry", map[string]any{"task_gid": w.TaskGID, "duration": 30}, w.TaskGID},
-		{"get_project_brief", map[string]any{"project": p.ProjectGID}, p.ProjectGID},
-		{"create_status_update", map[string]any{"project": "調査メモ", "status": "on_track", "text": "x"}, p.ProjectGID},
-		{"list_task_templates", map[string]any{"project": "調査メモ"}, p.ProjectGID},
-		{"duplicate_project", map[string]any{"project": p.ProjectGID, "name": "x"}, p.ProjectGID},
-	} {
-		wantError(t, cs, tc.tool, tc.args, tc.tool+" works on Asana only;", tc.gid, "is local-only (send_to_asana it first)")
-	}
+	wantError(t, cs, "create_status_update", map[string]any{"project": "調査メモ", "status": "on_track", "text": "x"},
+		"create_status_update works on Asana only;", p.ProjectGID)
 	if got := fake.requests(); len(got) != before {
-		t.Errorf("refused calls asked Asana: %v", got[before:])
+		t.Errorf("asked Asana: %v", got[before:])
 	}
 	fake.noDesk(t)
+}
+
+// deskArgsFor is g in every string argument of tool's input schema, and [g] in every list
+// of strings.
+func deskArgsFor(t *testing.T, tool *mcp.Tool, g string) map[string]any {
+	t.Helper()
+	b, err := json.Marshal(tool.InputSchema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema struct {
+		Properties map[string]struct {
+			Type  any `json:"type"`
+			Items *struct {
+				Type any `json:"type"`
+			} `json:"items"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(b, &schema); err != nil {
+		t.Fatalf("%s: schema %s: %v", tool.Name, b, err)
+	}
+	is := func(typ any, want string) bool {
+		switch v := typ.(type) {
+		case string:
+			return v == want
+		case []any:
+			return slices.Contains(v, any(want))
+		}
+		return false
+	}
+	args := map[string]any{}
+	for name, p := range schema.Properties {
+		switch {
+		case is(p.Type, "string"):
+			args[name] = g
+		case is(p.Type, "array") && p.Items != nil && is(p.Items.Type, "string"):
+			args[name] = []string{g}
+		}
+	}
+	return args
 }
 
 // send_to_asana: a dry run first, the send (subtasks along, the comment left), the second

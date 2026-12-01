@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -114,11 +116,11 @@ var deskTools = map[string]bool{
 	"send_to_asana": true, "copy_to_local": true, "delete_local_project": true,
 }
 
-// deskGIDArgs are the arguments of the tools that name a task, a project, a section or
-// another gid: a desk: gid in one of them is refused by the tools that work on Asana
-// only. Text (names, notes, comments) is not looked at.
-var deskGIDArgs = []string{"gid", "gids", "task_gid", "task", "project", "project_gid", "parent", "section",
-	"insert_before", "insert_after", "before", "after"}
+// deskTextArgs are the arguments of the tools that work on Asana only that hold text (a
+// name, a status update, a brief, a file's path), not a gid: a "desk:" there is the
+// user's words, not local-only data. Every other argument (a task, project, section, tag,
+// team, goal, ... and the ones a tool adds later) that is a desk: gid is refused.
+var deskTextArgs = map[string]bool{"name": true, "text": true, "title": true, "markdown": true, "path": true}
 
 // refuseDesk returns the common error for a call of a tool that works on Asana only with
 // a desk: gid, or with a project name that is a local-only project's (and no Asana
@@ -131,7 +133,11 @@ func (s *Server) refuseDesk(ctx context.Context, p *mcp.CallToolParamsRaw) error
 	if json.Unmarshal(p.Arguments, &args) != nil {
 		return nil // the tool reports bad arguments itself
 	}
-	for _, k := range deskGIDArgs {
+	keys := slices.Sorted(maps.Keys(args)) // the same error for the same call
+	for _, k := range keys {
+		if deskTextArgs[k] {
+			continue
+		}
 		for _, v := range stringArgs(args[k]) {
 			if idgid.IsDesk(v) {
 				return &app.DeskUnsupportedError{Op: p.Name, GID: v}
