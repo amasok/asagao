@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -39,7 +40,11 @@ func bulkFieldStore(t *testing.T) *store.Store {
 		CustomFields: []asana.CustomField{
 			{GID: "cf", Name: "作業ステータス", ResourceSubtype: store.CFEnum, EnumValue: &asana.EnumOption{GID: "a"}},
 			{GID: "lb", Name: "ラベル", ResourceSubtype: store.CFMultiEnum, MultiEnumValues: []asana.EnumOption{{GID: "la"}}},
-		}}}); err != nil {
+		},
+		Tags: []asana.Ref{{GID: "g1", Name: "買い物"}}},
+		// in no project: its fields cannot be changed with the others'
+		{GID: "t6", Name: "粗大ごみの予約", Assignee: ref("me", "Me")},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	return st
@@ -66,25 +71,85 @@ func (h *harness) fieldOps() []string {
 	return out
 }
 
-// space $ on marked tasks: the writable fields of the project, then an option; it asks
-// first, leaves out the tasks that already have it, and queues one entry per task.
+// opsOf are the tasks of the outbox entries of kind, sorted.
+func (h *harness) opsOf(kind outbox.Kind) []string {
+	var out []string
+	for _, op := range h.ops() {
+		if op.Kind == kind {
+			out = append(out, op.TaskGID)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// editFields opens space $ (フィールドを編集) and picks the item label.
+func (h *harness) editFields(label string) {
+	h.t.Helper()
+	h.menu("$")
+	if h.m.picker == nil || h.m.picker.kind != pickEditFields {
+		h.t.Fatalf("space $ should open the field list, status %q", h.m.status)
+	}
+	h.pickLabel(label)
+}
+
+// The field list: the task's own fields and the project's writable custom fields, under
+// headings the cursor does not stop on; each with the marked tasks' value.
+func TestEditFieldsList(t *testing.T) {
+	h := projectHarness(t, bulkFieldStore(t), nil)
+	h.markRows("t1", "t2")
+	h.menu("$")
+	p := h.m.picker
+	if p == nil || p.kind != pickEditFields || p.title != "2 件のフィールドを編集" {
+		t.Fatalf("picker = %+v", p)
+	}
+	var got []string
+	for _, it := range p.items {
+		s := strings.TrimSpace(it.label)
+		if it.header {
+			s = "# " + s
+		}
+		if it.hint != "" {
+			s += " | " + it.hint
+		}
+		got = append(got, s)
+	}
+	want := []string{"# タスクの項目", "担当者 | すべてMe", "期日 | ばらばら", "開始日 | すべてなし", "セクション | ばらばら",
+		"完了 / 未完了 | すべて未完了", "タグ", "# カスタムフィールド（新居プロジェクト）",
+		"作業ステータス | 単一選択  ばらばら", "ラベル | 複数選択  ばらばら", "見積 | 数値  すべてなし"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("items =\n%q\nwant\n%q", got, want)
+	}
+	if !p.items[p.cursor].choosable() || p.items[p.cursor].value != editSection {
+		t.Fatalf("by sections the cursor starts on セクション: %+v", p.items[p.cursor])
+	}
+	h.key("g")
+	if p.cursor != 1 {
+		t.Fatalf("g should skip the heading: %d", p.cursor)
+	}
+	h.key("k")
+	if p.cursor != 1 {
+		t.Fatalf("k at the top stays on the first item: %d", p.cursor)
+	}
+	h.key("G", "k", "k", "k")
+	if strings.TrimSpace(p.items[p.cursor].label) != "タグ" {
+		t.Fatalf("k should skip the heading: %+v", p.items[p.cursor])
+	}
+}
+
+// space $ on marked tasks: an option of a single-choice field; it asks first, leaves out
+// the tasks that already have it (and says how many), queues one entry per task, and the
+// marks stay.
 func TestBulkChangeEnumField(t *testing.T) {
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	h.markRows("t1", "t2", "t3")
-	h.menu("$")
-	if h.m.picker == nil || h.m.picker.kind != pickChangeField {
-		t.Fatalf("$ should choose a field, status %q", h.m.status)
-	}
-	if got := h.pickerLabels(); !slices.Equal(got, []string{"作業ステータス", "ラベル", "見積"}) {
-		t.Fatalf("fields = %q (a read-only one must not be offered)", got)
-	}
-	h.pickLabel("作業ステータス")
-	if got := h.pickerLabels(); !slices.Equal(got, []string{"未着手", "進行中", "（未設定にする）"}) {
-		t.Fatalf("values = %q", got)
+	h.editFields("作業ステータス")
+	if got := h.pickerLabels(); !slices.Equal(got, []string{"● 未着手", "● 進行中", "（未設定にする）"}) {
+		t.Fatalf("values = %q (no disabled option)", got)
 	}
 	h.pickLabel("進行中")
-	if f := h.footer(); !strings.Contains(f, "2 件の「作業ステータス」を「進行中」にします (y/n)") {
-		t.Fatalf("should ask, leaving out t2 (already 進行中): %q", f)
+	if f := h.footer(); !strings.Contains(f, "2 件の「作業ステータス」を「進行中」にします（1 件はすでに「進行中」） (y/n)") {
+		t.Fatalf("should ask, leaving out t2: %q", f)
 	}
 	if ops := h.fieldOps(); len(ops) != 0 {
 		t.Fatalf("nothing before y: %v", ops)
@@ -101,31 +166,35 @@ func TestBulkChangeEnumField(t *testing.T) {
 	if v := h.fieldValue("t4", "cf"); v != nil {
 		t.Errorf("an unmarked task changed: %v", v)
 	}
-	if !strings.Contains(h.footer(), "2 件を「作業ステータス」を「進行中」にしました") || len(h.m.list.marked) != 0 {
-		t.Fatalf("result %q, marks %v", h.footer(), h.m.list.marked)
+	if !strings.Contains(h.footer(), "2 件の「作業ステータス」を「進行中」にしました") {
+		t.Fatalf("result %q", h.footer())
+	}
+	if !reflectKeys(h.m.list.marked, "t1", "t2", "t3") {
+		t.Fatalf("the marks stay after the change: %v", h.m.list.marked)
+	}
+	// all have it now: nothing is asked
+	h.editFields("作業ステータス")
+	if it := h.m.picker.items[h.m.picker.cursor]; it.hint != "現在" || !strings.Contains(it.label, "進行中") {
+		t.Fatalf("the shared value is chosen at first: %+v", it)
+	}
+	h.key("enter")
+	if h.m.bulkAsk != nil || !strings.Contains(h.m.status, "すべてすでに「作業ステータス」が「進行中」です") {
+		t.Fatalf("ask %v, status %q", h.m.bulkAsk, h.m.status)
 	}
 }
 
-// Clearing leaves out the tasks with no value; when all have the value, nothing is asked.
-func TestBulkClearEnumFieldAndNothingToDo(t *testing.T) {
+// Clearing leaves out the tasks with no value.
+func TestBulkClearEnumField(t *testing.T) {
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	h.markRows("t1", "t4")
-	h.menu("$")
-	h.pickLabel("作業ステータス")
+	h.editFields("作業ステータス")
 	h.pickLabel("（未設定にする）")
-	if f := h.footer(); !strings.Contains(f, "1 件の「作業ステータス」を未設定にします (y/n)") {
+	if f := h.footer(); !strings.Contains(f, "1 件の「作業ステータス」を未設定にします（1 件はすでに未設定） (y/n)") {
 		t.Fatalf("footer = %q", f)
 	}
 	h.key("y")
 	if v := h.fieldValue("t1", "cf"); v != nil {
 		t.Fatalf("t1 = %v, want cleared", v)
-	}
-	h.markRows("t1", "t4")
-	h.menu("$")
-	h.pickLabel("作業ステータス")
-	h.pickLabel("（未設定にする）")
-	if h.m.bulkAsk != nil || !strings.Contains(h.m.status, "すべてすでに「作業ステータス」が未設定です") {
-		t.Fatalf("nothing to do: ask %v, status %q", h.m.bulkAsk, h.m.status)
 	}
 }
 
@@ -134,12 +203,11 @@ func TestBulkClearEnumFieldAndNothingToDo(t *testing.T) {
 func TestBulkReplaceMultiEnumField(t *testing.T) {
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	h.markRows("t1", "t2")
-	h.menu("$")
-	h.pickLabel("ラベル")
-	if h.m.picker == nil || h.m.picker.kind != pickBulkFieldMulti || !strings.Contains(h.m.picker.title, "置き換える") {
+	h.editFields("ラベル")
+	if h.m.picker == nil || h.m.picker.kind != pickBulkFieldMulti || !strings.Contains(h.m.picker.note, "置き換え") {
 		t.Fatalf("picker = %+v", h.m.picker)
 	}
-	h.pickLabel("→ 選んだ値に置き換える") // nothing chosen yet
+	h.pickLabel("→ 選んだ値に置き換える") // nothing chosen (the values differ)
 	if h.m.picker == nil || h.m.bulkAsk != nil || !strings.Contains(h.m.status, "選択肢を選んでから") {
 		t.Fatalf("an empty choice must not be applied: status %q", h.m.status)
 	}
@@ -162,11 +230,11 @@ func TestBulkReplaceMultiEnumField(t *testing.T) {
 	if ops := h.fieldOps(); !slices.Equal(ops, []string{"t1 lb", "t2 lb"}) {
 		t.Fatalf("ops = %v", ops)
 	}
-	// the same again: nothing to do
-	h.markRows("t1", "t2")
-	h.menu("$")
-	h.pickLabel("ラベル")
-	h.pickLabel("B")
+	// the shared value is ticked at first; the same again is nothing to do
+	h.editFields("ラベル")
+	if got := h.pickerLabels(); !slices.Equal(got[:3], []string{"[ ] A", "[✓] B", "[ ] C"}) {
+		t.Fatalf("shared value = %q", got)
+	}
 	h.pickLabel("→ 選んだ値に置き換える")
 	if h.m.bulkAsk != nil {
 		t.Fatalf("all have it already: %+v", h.m.bulkAsk)
@@ -177,8 +245,7 @@ func TestBulkReplaceMultiEnumField(t *testing.T) {
 func TestBulkNumberField(t *testing.T) {
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	h.markRows("t1", "t2")
-	h.menu("$")
-	h.pickLabel("見積")
+	h.editFields("見積")
 	if h.m.prompt.mode != promptBulkField {
 		t.Fatalf("a number is typed: mode %v", h.m.prompt.mode)
 	}
@@ -194,9 +261,7 @@ func TestBulkNumberField(t *testing.T) {
 		}
 	}
 	// a wrong number: an error, nothing asked or written
-	h.markRows("t1")
-	h.menu("$")
-	h.pickLabel("見積")
+	h.editFields("見積")
 	h.typeText("abc")
 	h.key("enter")
 	if h.m.bulkAsk != nil || len(h.fieldOps()) != 2 {
@@ -204,15 +269,118 @@ func TestBulkNumberField(t *testing.T) {
 	}
 }
 
-// With no marks, $ changes the selected task as its detail view does: no confirmation.
-func TestChangeFieldOfSelectedTask(t *testing.T) {
+// The start date has its own chooser and prompt: a typed date sets start_on only (the due
+// date is not touched), and a task without a due date is counted with its reason.
+func TestBulkStartDate(t *testing.T) {
 	h := projectHarness(t, bulkFieldStore(t), nil)
-	h.m.selectInList("t4")
-	h.menu("$")
-	if h.m.picker == nil || h.m.picker.kind != pickChangeField || h.m.picker.bulk != nil {
+	h.markRows("t1", "t2", "t4") // t4 has no due date
+	h.editFields("開始日")
+	if h.m.picker == nil || h.m.picker.kind != pickBulkStart {
 		t.Fatalf("picker = %+v", h.m.picker)
 	}
-	h.pickLabel("作業ステータス")
+	h.pickLabel("日付を入力")
+	if h.m.prompt.mode != promptBulkStart {
+		t.Fatalf("prompt = %v", h.m.prompt.mode)
+	}
+	h.typeText("2026-11-05")
+	h.key("enter")
+	if f := h.footer(); !strings.Contains(f, "3 件の開始日を") {
+		t.Fatalf("footer = %q", f)
+	}
+	h.key("y")
+	for gid, due := range map[string]string{"t1": "2026-11-20", "t2": "2026-11-10"} {
+		d, _ := storeOf(h.m).GetTask(context.Background(), gid)
+		if d.StartOn != "2026-11-05" || d.DueOn != due {
+			t.Errorf("%s: start %q due %q", gid, d.StartOn, d.DueOn)
+		}
+	}
+	if d, _ := storeOf(h.m).GetTask(context.Background(), "t4"); d.StartOn != "" || d.DueOn != "" {
+		t.Errorf("t4: start %q due %q", d.StartOn, d.DueOn)
+	}
+	if f := h.footer(); !strings.Contains(f, "2 件の開始日を") || !strings.Contains(f, "1 件は変更できませんでした") || !strings.Contains(f, "期日") {
+		t.Fatalf("result = %q", f)
+	}
+}
+
+// 完了 / 未完了 from the list: the open ones are completed.
+func TestBulkDoneFromFieldList(t *testing.T) {
+	h := projectHarness(t, bulkFieldStore(t), nil)
+	h.markRows("t1", "t2")
+	h.editFields("完了 / 未完了")
+	h.pickLabel("完了にする")
+	if f := h.footer(); !strings.Contains(f, "2 件を完了にします (y/n)") {
+		t.Fatalf("footer = %q", f)
+	}
+	h.key("y")
+	if !h.completed("t1") || !h.completed("t2") || h.completed("t3") {
+		t.Fatal("t1 and t2 should be completed")
+	}
+}
+
+// Tags: whether a task has the tag is read by gid; only the tasks it changes are asked
+// and written, and the choice for no task is not offered.
+func TestBulkTags(t *testing.T) {
+	h := projectHarness(t, bulkFieldStore(t), nil) // t1 has 買い物
+	h.markRows("t1", "t2")
+	h.editFields("タグ")
+	if h.m.picker == nil || h.m.picker.kind != pickBulkTag {
+		t.Fatalf("picker = %+v, status %q", h.m.picker, h.m.status)
+	}
+	if it := h.m.picker.items[0]; it.label != "買い物" || it.hint != "1 件に付いている" {
+		t.Fatalf("tag = %+v", it)
+	}
+	h.pickLabel("買い物")
+	if got := h.pickerLabels(); !slices.Equal(got, []string{"付ける（1 件に）", "外す（1 件から）"}) {
+		t.Fatalf("actions = %q", got)
+	}
+	h.pickLabel("付ける")
+	if f := h.footer(); !strings.Contains(f, "1 件に「買い物」を付けます（1 件はすでに付いている） (y/n)") {
+		t.Fatalf("footer = %q", f)
+	}
+	h.key("y")
+	if got := h.opsOf(outbox.KindAddTag); !slices.Equal(got, []string{"t2"}) {
+		t.Fatalf("add_tag = %v", got)
+	}
+	// both have it now: only 外す is offered
+	h.editFields("タグ")
+	h.pickLabel("買い物")
+	if got := h.pickerLabels(); !slices.Equal(got, []string{"外す（2 件から）"}) {
+		t.Fatalf("actions = %q", got)
+	}
+}
+
+// Marked tasks of several projects (My Tasks): the sections and custom fields cannot be
+// chosen, and the list says why instead of hiding them.
+func TestEditFieldsNotOneProject(t *testing.T) {
+	m := New(context.Background(), onStore(bulkFieldStore(t), Deps{Now: func() time.Time { return testNow }}))
+	h := &harness{t: t, m: m} // My Tasks
+	h.send(tea.WindowSizeMsg{Width: 140, Height: 30})
+	h.run(m.Init())
+	h.markRows("t1", "t6")
+	h.menu("$")
+	var disabled []string
+	for _, it := range h.m.picker.items {
+		if it.disabled {
+			disabled = append(disabled, it.label+"|"+it.hint)
+		}
+	}
+	if len(disabled) != 2 || !strings.HasPrefix(disabled[0], "セクション|対象が 1 つのプロジェクトにそろっていない") ||
+		!strings.HasPrefix(disabled[1], "対象が 1 つのプロジェクトにそろっていない") {
+		t.Fatalf("disabled = %q", disabled)
+	}
+	i := slices.IndexFunc(h.m.picker.items, func(it pickerItem) bool { return strings.TrimSpace(it.label) == "セクション" })
+	h.m.picker.cursor = i
+	h.key("enter")
+	if h.m.picker == nil || h.m.picker.kind != pickEditFields {
+		t.Fatal("a disabled item must not be chosen")
+	}
+}
+
+// With no marks, $ changes the selected task as its detail view does: no confirmation.
+func TestEditFieldsOfSelectedTask(t *testing.T) {
+	h := projectHarness(t, bulkFieldStore(t), nil)
+	h.m.selectInList("t4")
+	h.editFields("作業ステータス")
 	if h.m.picker == nil || h.m.picker.kind != pickField {
 		t.Fatalf("the detail view's chooser: %+v", h.m.picker)
 	}
@@ -222,6 +390,12 @@ func TestChangeFieldOfSelectedTask(t *testing.T) {
 	}
 	if v := h.fieldValue("t4", "cf"); v != "a" {
 		t.Fatalf("t4 = %v", v)
+	}
+	// a multi-choice field: the detail view's toggles, written at once
+	h.m.selectInList("t4")
+	h.editFields("ラベル")
+	if h.m.picker == nil || h.m.picker.kind != pickFieldMulti {
+		t.Fatalf("the detail view's multi chooser: %+v", h.m.picker)
 	}
 }
 
@@ -253,6 +427,7 @@ func TestMoveWhileGroupedByField(t *testing.T) {
 	}
 
 	h.markRows("t1", "t4")
+	h.m.selectInList("t4")
 	h.key("m")
 	h.pickLabel("未着手")
 	if f := h.footer(); !strings.Contains(f, "2 件の「作業ステータス」を「未着手」にします (y/n)") {
@@ -262,8 +437,16 @@ func TestMoveWhileGroupedByField(t *testing.T) {
 	if h.fieldValue("t1", "cf") != "a" || h.fieldValue("t4", "cf") != "a" {
 		t.Fatalf("t1 %v t4 %v", h.fieldValue("t1", "cf"), h.fieldValue("t4", "cf"))
 	}
+	if h.selected() != "t4" {
+		t.Fatalf("the cursor follows its task to its group: %q", h.selected())
+	}
 	if d, _ := storeOf(h.m).GetTask(context.Background(), "t4"); d.Memberships[0].SectionGID != "s2" {
 		t.Fatalf("the section must not change: %+v", d.Memberships)
+	}
+	// the field list starts on what the list is grouped by
+	h.menu("$")
+	if it := h.m.picker.items[h.m.picker.cursor]; strings.TrimSpace(it.label) != "作業ステータス" || !strings.Contains(it.hint, "グループ分けの基準") {
+		t.Fatalf("cursor on %+v", it)
 	}
 }
 
@@ -290,16 +473,16 @@ func TestMoveWhileGroupedByAssigneeOrSection(t *testing.T) {
 
 func shiftKey(code rune) tea.KeyPressMsg { return tea.KeyPressMsg{Code: code, Mod: tea.ModShift} }
 
-// J / K (shift+↓ / shift+↑) mark the selected task and move on; a marked task stays marked.
+// J / K (shift+↓ / shift+↑) mark the selected task and the one moved to; a marked task
+// stays marked.
 func TestMarkRange(t *testing.T) {
 	h := projectHarness(t, bulkFieldStore(t), nil) // 家具: t1; 手続き: t2 t3 t4
 	h.m.selectInList("t1")
 	h.key("J", "J")
-	if !reflectKeys(h.m.list.marked, "t1", "t2") || h.selected() != "t3" {
+	if !reflectKeys(h.m.list.marked, "t1", "t2", "t3") || h.selected() != "t3" {
 		t.Fatalf("marked %v, at %q", h.m.list.marked, h.selected())
 	}
-	h.key("K") // marks t3, back to t2
-	h.key("K") // t2 stays marked
+	h.key("K", "K") // back up: nothing is unmarked
 	if !reflectKeys(h.m.list.marked, "t1", "t2", "t3") || h.selected() != "t1" {
 		t.Fatalf("marked %v, at %q", h.m.list.marked, h.selected())
 	}
@@ -311,12 +494,12 @@ func TestMarkRange(t *testing.T) {
 	if !reflectKeys(h.m.list.marked, "t2", "t3", "t4") || h.selected() != "t3" {
 		t.Fatalf("shift: marked %v, at %q", h.m.list.marked, h.selected())
 	}
-	if f := h.footer(); !strings.Contains(f, "V/J/K") {
+	if f := h.footer(); !strings.Contains(f, "V/J/K") || !strings.Contains(f, "space $ 編集") {
 		t.Fatalf("footer = %q", f)
 	}
 }
 
-// ctrl+v marks every shown task of the selected task's group, or unmarks them all.
+// ctrl+v (space &) marks every shown task of the selected task's group, or unmarks them all.
 func TestMarkGroup(t *testing.T) {
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	h.m.selectInList("t3")
@@ -326,7 +509,7 @@ func TestMarkGroup(t *testing.T) {
 		t.Fatalf("手続き: %v", h.m.list.marked)
 	}
 	h.m.selectInList("t1")
-	h.send(ctrlV)
+	h.menu("&")
 	if !reflectKeys(h.m.list.marked, "t1", "t2", "t3", "t4") {
 		t.Fatalf("家具 too: %v", h.m.list.marked)
 	}
@@ -355,6 +538,18 @@ func TestGroupRows(t *testing.T) {
 	} {
 		if s, e := groupRows(rows, c.i); s != c.start || e != c.end {
 			t.Errorf("groupRows(%d) = %d, %d; want %d, %d", c.i, s, e, c.start, c.end)
+		}
+	}
+}
+
+func TestReasonKind(t *testing.T) {
+	for in, want := range map[string]string{
+		"タスク 123 はこのプロジェクトに入っていません":               "タスクはこのプロジェクトに入っていません",
+		"開始日 (2026-11-20) が期日 (2026-11-10) より後です": "開始日が期日より後です",
+		"開始日を付けるには期日も必要です":                        "開始日を付けるには期日も必要です",
+	} {
+		if got := reasonKind(in); got != want {
+			t.Errorf("reasonKind(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

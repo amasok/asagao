@@ -85,7 +85,7 @@ func (m *Model) actions() []action {
 		{id: "tags", key: "t", group: groupTask, label: "タグを付ける / 外す", ctx: ctxTask, needTask: true, run: (*Model).openTagEditor},
 		{id: "manage_tags", key: "y", group: groupTask, label: "タグの名前・色を変える / 削除", ctx: ctxAll, plan: plan.Tags, run: (*Model).openTagManager},
 		{id: "move", key: "m", shortcut: []string{"m"}, group: groupTask, label: m.moveLabel(), ctx: ctxTask, needTask: true, bulk: true, run: (*Model).moveOrRegroup},
-		{id: "change_field", key: "$", group: groupTask, label: "カスタムフィールドを変更", ctx: ctxTask, needTask: true, bulk: true, run: (*Model).changeField},
+		{id: "edit_fields", key: "$", group: groupTask, label: "フィールドを編集", ctx: ctxTask, needTask: true, bulk: true, run: (*Model).editFields},
 		{id: "comment", key: "c", shortcut: []string{"c"}, group: groupTask, label: "コメント（1 行）", ctx: ctxTask, needTask: true, run: func(m *Model) tea.Cmd { return m.writeKey("c") }},
 		{id: "comment_editor", key: "C", shortcut: []string{"C"}, group: groupTask, label: "コメントをエディタで書く", ctx: ctxTask, needTask: true, run: func(m *Model) tea.Cmd { return m.writeKey("C") }},
 		{id: "like", key: "L", group: groupTask, label: "いいね / 取り消し", ctx: ctxTask, needTask: true, run: (*Model).toggleLike},
@@ -453,8 +453,8 @@ func (m *Model) footerHints() [][2]string {
 		return append([][2]string{{"h/l", "日"}, {"j/k", "週"}, {"n/p", "月"}, {".", "今日"}, {"enter", "その日のタスク"}, {"a", "追加"}, {"v", "表示"}}, common...)
 	}
 	if n := len(m.markedTasks()); n > 0 {
-		return append([][2]string{{fmt.Sprintf("印 %d 件:", n), ""}, {m.actionKey("complete"), "完了"}, {m.actionKey("move"), m.moveHint()}, {m.actionKey("change_field"), "フィールド"},
-			{m.actionKey("assignee"), "担当"}, {m.actionKey("due"), "期日"}, {m.markKeys(), "印・範囲"}, {"esc", "印を外す"}}, common...)
+		return append([][2]string{{fmt.Sprintf("印 %d 件:", n), ""}, {m.actionKey("complete"), "完了"}, {m.actionKey("move"), m.moveHint()}, {m.actionKey("edit_fields"), "編集"},
+			{m.markKeys(), "印"}, {"esc", "外す"}}, common...)
 	}
 	if m.timelineActive() {
 		return append([][2]string{{"j/k", "移動"}, {"l/h", "サブタスク"}, {"[/]", "週"}, {"{/}", "幅"}, {".", "今日"}, {"enter", "詳細"}, {m.markKeys(), "印"}, {"v", "表示"}}, common...)

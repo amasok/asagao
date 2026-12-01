@@ -232,7 +232,7 @@ func (m *Model) moveHint() string {
 	if m.sectionsNotGroups() {
 		switch m.list.grouping.Kind {
 		case groupField:
-			return m.list.grouping.Field.Name
+			return truncateRunes(m.list.grouping.Field.Name, 6)
 		case groupAssignee:
 			return "担当"
 		}
@@ -312,5 +312,5 @@ func (m *Model) groupValueChosen(p *picker, item pickerItem) tea.Cmd {
 
 // groupFieldView is the field grouped by, as a field to set.
 func groupFieldView(g grouping) readmodel.CustomFieldView {
-	return readmodel.CustomFieldView{GID: g.Field.GID, Name: g.Field.Name, Type: readmodel.CFEnum, Editable: true}
+	return readmodel.CustomFieldView{GID: g.Field.GID, Name: g.Field.Name, Type: readmodel.CFEnum, Editable: g.Field.Editable}
 }

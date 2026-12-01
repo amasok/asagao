@@ -292,15 +292,41 @@ const (
 	pickStart   // a task's start date (startdate.go)
 	pickGroupBy // what a project's tasks are grouped by (grouping.go)
 	// bulkfields.go
-	pickChangeField    // the custom field to change
+	pickEditFields     // フィールドを編集: the field to change
 	pickBulkField      // the value of an enum field for the marked tasks
 	pickBulkFieldMulti // the values of a multi_enum field for the marked tasks: toggles
+	pickBulkStart      // the start date of the marked tasks
+	pickDone           // completed or not
+	pickBulkTag        // a tag to add to / remove from the marked tasks
+	pickBulkTagAction  // add or remove it
 	pickGroupValue     // the group to move to (m while grouped by a field; grouping.go)
 )
 
 type pickerItem struct {
 	label, value, hint string
 	checked            bool // pickTags: the task has this tag
+	// header: a heading of the items below it; disabled: shown (with why, in hint) but not
+	// choosable. The cursor stops on neither.
+	header, disabled bool
+}
+
+// choosable reports whether the cursor can stop on it.
+func (it pickerItem) choosable() bool { return !it.header && !it.disabled }
+
+// nextChoosable is the first choosable item at or after i in direction dir, or the nearest
+// one the other way, or i when there is none.
+func nextChoosable(items []pickerItem, i, dir int) int {
+	for j := i; j >= 0 && j < len(items); j += dir {
+		if items[j].choosable() {
+			return j
+		}
+	}
+	for j := i; j >= 0 && j < len(items); j -= dir {
+		if items[j].choosable() {
+			return j
+		}
+	}
+	return clamp(i, 0, max(0, len(items)-1))
 }
 
 type picker struct {
@@ -316,9 +342,17 @@ type picker struct {
 	dependents bool
 	// bulk: the marked tasks the choice is for (pickSection, pickAssignee, pickDue; bulk.go)
 	bulk []readmodel.TaskSummary
-	// fields: the fields to choose from (pickChangeField); groups: the groups (pickGroupValue)
+	// fields: the custom fields to choose from (pickEditFields); groups: the groups
+	// (pickGroupValue); detail: the one task (pickEditFields without marks)
 	fields []readmodel.CustomFieldView
 	groups []taskGroup
+	detail *readmodel.TaskDetail
+	// tagged: the gids of the marked tasks that have each tag (pickBulkTag, …Action);
+	// tag: the tag chosen (pickBulkTagAction)
+	tagged map[string][]string
+	tag    string
+	// note: a line shown above the items (how to choose)
+	note string
 }
 
 type tagsLoadedMsg struct {
@@ -401,14 +435,17 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 	case "esc", "q":
 		m.picker = nil
 	case "j", "down", "ctrl+n":
-		p.cursor = min(p.cursor+1, len(p.items)-1)
+		p.cursor = nextChoosable(p.items, min(p.cursor+1, len(p.items)-1), 1)
 	case "k", "up", "ctrl+p":
-		p.cursor = max(p.cursor-1, 0)
+		p.cursor = nextChoosable(p.items, max(p.cursor-1, 0), -1)
 	case "g", "home":
-		p.cursor = 0
+		p.cursor = nextChoosable(p.items, 0, 1)
 	case "G", "end":
-		p.cursor = len(p.items) - 1
+		p.cursor = nextChoosable(p.items, len(p.items)-1, -1)
 	case "enter", "space":
+		if p.cursor < 0 || p.cursor >= len(p.items) || !p.items[p.cursor].choosable() {
+			return m, nil
+		}
 		item := p.items[p.cursor]
 		switch p.kind { // multi-select choosers stay open
 		case pickTags:
@@ -434,7 +471,7 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.picker = nil
-		if cmd, ok := m.handleChangeFieldPicker(p, item); ok {
+		if cmd, ok := m.handleEditFieldsPicker(p, item); ok {
 			return m, cmd
 		}
 		if p.bulk != nil {
@@ -520,8 +557,20 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 
 func (m *Model) renderPicker(w, h int) string {
 	p := m.picker
-	lines := []string{m.st.dim.Render("j/k 移動   enter 決定   esc 取り消し"), ""}
+	help := "j/k 移動   enter 決定   esc 取り消し"
+	if p.note != "" {
+		help = p.note + "   esc 取り消し"
+	}
+	lines := []string{m.st.dim.Render(help), ""}
 	for i, it := range p.items {
+		switch {
+		case it.header:
+			lines = append(lines, m.st.paneTitle.Render(it.label))
+			continue
+		case it.disabled:
+			lines = append(lines, m.st.dim.Render(strings.TrimSpace("  "+it.label+"  "+it.hint)))
+			continue
+		}
 		line := it.label
 		if it.hint != "" {
 			line += "  " + m.st.dim.Render(it.hint)

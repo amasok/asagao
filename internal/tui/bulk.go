@@ -3,12 +3,14 @@ package tui
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -16,6 +18,7 @@ import (
 // Acting on several tasks at once: in the task list, tasks are marked (V, or * for all
 // shown), and while some are marked the complete / move / assignee / due keys act on the
 // marked tasks instead of the selected one, after a "N 件を…します (y/n)" confirmation.
+// Marks stay after the change (esc unmarks), so another field can be changed next (#100).
 //
 // Marks are kept by gid, and only for tasks shown in the list: a reload, a filter or a
 // collapsed group that hides a task drops its mark, so nothing unseen is changed. Each task
@@ -25,8 +28,12 @@ import (
 // bulkPlan is a change to several tasks, waiting for the y/n confirmation.
 type bulkPlan struct {
 	question string // after "N 件": "を完了にします"
-	done     string // "完了にしました" (for the result: "N 件を完了にしました")
-	tasks    []readmodel.TaskSummary
+	done     string // after "N 件", for the result: "を完了にしました"
+	// already is what the tasks left out have already ("完了"), said with their count:
+	// "（1 件はすでに完了）"; skipped is that count.
+	already string
+	skipped int
+	tasks   []readmodel.TaskSummary
 	// apply makes the change to one task; now is when y was pressed.
 	apply func(m *Model, now time.Time) func(ctx context.Context, t readmodel.TaskSummary) error
 }
@@ -60,7 +67,8 @@ func (m *Model) markedTasks() []readmodel.TaskSummary {
 // change that is being chosen or confirmed to the tasks still shown (as they are now):
 // what was marked when the key was pressed may have been hidden by a reload since.
 func (m *Model) pruneMarks() {
-	if len(m.list.marked) == 0 && m.bulkAsk == nil && m.prompt.bulkDue == nil && m.prompt.bulkField == nil && (m.picker == nil || m.picker.bulk == nil) {
+	if len(m.list.marked) == 0 && m.bulkAsk == nil && m.prompt.bulkDue == nil && m.prompt.bulkField == nil && m.prompt.bulkStart == nil &&
+		(m.picker == nil || m.picker.bulk == nil) {
 		return
 	}
 	shown := m.shownTasks()
@@ -83,19 +91,17 @@ func (m *Model) pruneMarks() {
 			p.title = strings.Replace(p.title, fmt.Sprintf("%d 件", n), fmt.Sprintf("%d 件", len(p.bulk)), 1)
 		}
 	}
-	if m.prompt.bulkField != nil {
-		if m.prompt.bulkField = stillShown(m.prompt.bulkField, shown); len(m.prompt.bulkField) == 0 {
-			m.prompt.bulkField, m.status = nil, gone
-			if m.prompt.mode == promptBulkField {
-				m.prompt.mode = promptNone
-				m.prompt.input.Blur()
-			}
+	// a prompt for the marked tasks (a date, a field's value)
+	for _, pr := range []struct {
+		tasks *[]readmodel.TaskSummary
+		mode  promptKind
+	}{{&m.prompt.bulkDue, promptDue}, {&m.prompt.bulkStart, promptBulkStart}, {&m.prompt.bulkField, promptBulkField}} {
+		if *pr.tasks == nil {
+			continue
 		}
-	}
-	if m.prompt.bulkDue != nil {
-		if m.prompt.bulkDue = stillShown(m.prompt.bulkDue, shown); len(m.prompt.bulkDue) == 0 {
-			m.prompt.bulkDue, m.status = nil, gone
-			if m.prompt.mode == promptDue {
+		if *pr.tasks = stillShown(*pr.tasks, shown); len(*pr.tasks) == 0 {
+			*pr.tasks, m.status = nil, gone
+			if m.prompt.mode == pr.mode {
 				m.prompt.mode = promptNone
 				m.prompt.input.Blur()
 			}
@@ -156,18 +162,29 @@ func (m *Model) toggleMark() tea.Cmd {
 	return m.moveList(1)
 }
 
-// markStep marks the selected task (one already marked stays marked) and moves dir rows:
-// J / K (shift+↓ / shift+↑) held down mark a range (#100).
+// markStep marks the selected task, moves dir rows and marks the task it moved to (marked
+// ones stay marked): J / K (shift+↓ / shift+↑) held down mark a range, and the selected
+// task is always marked, as shift+↓ selects in Asana's web app (#100).
 func (m *Model) markStep(dir int) tea.Cmd {
-	if m.list.cursor >= 0 && m.list.cursor < len(m.list.rows) && markable(m.list.rows[m.list.cursor]) {
-		if m.list.marked == nil {
-			m.list.marked = map[string]bool{}
-		}
-		m.list.marked[m.list.rows[m.list.cursor].task.GID] = true
-	} else if m.currentScope().kind == scopeInbox {
+	if m.currentScope().kind == scopeInbox {
 		m.status = "通知には印を付けられません"
+		return m.moveList(dir)
 	}
-	return m.moveList(dir)
+	m.markSelected()
+	cmd := m.moveList(dir)
+	m.markSelected()
+	return cmd
+}
+
+// markSelected marks the selected task, if a task is selected.
+func (m *Model) markSelected() {
+	if m.list.cursor < 0 || m.list.cursor >= len(m.list.rows) || !markable(m.list.rows[m.list.cursor]) {
+		return
+	}
+	if m.list.marked == nil {
+		m.list.marked = map[string]bool{}
+	}
+	m.list.marked[m.list.rows[m.list.cursor].task.GID] = true
 }
 
 // groupHeader reports whether r is the header of a group (a section, a field's option, an
@@ -197,6 +214,10 @@ func groupRows(rows []row, i int) (start, end int) {
 // toggleMarkGroup marks every task shown in the group of the selected row (the one whose
 // header it is), or unmarks them when all are marked (#100).
 func (m *Model) toggleMarkGroup() tea.Cmd {
+	if m.currentScope().kind == scopeInbox {
+		m.status = "通知には印を付けられません"
+		return nil
+	}
 	start, end := groupRows(m.list.rows, m.list.cursor)
 	var gids []string
 	all := true
@@ -275,12 +296,14 @@ func orMarked(bulk func(*Model, []readmodel.TaskSummary) tea.Cmd, single func(*M
 	}
 }
 
-// ask shows the confirmation for plan (nothing to do: says so instead).
-func (m *Model) ask(plan *bulkPlan, unchanged string) tea.Cmd {
+// ask shows the confirmation for plan, a change to total tasks of which those that have
+// the change already were left out (nothing to do: says unchanged instead).
+func (m *Model) ask(plan *bulkPlan, total int, unchanged string) tea.Cmd {
 	if len(plan.tasks) == 0 {
 		m.status = unchanged
 		return nil
 	}
+	plan.skipped = total - len(plan.tasks)
 	m.bulkAsk = plan
 	return nil
 }
@@ -289,7 +312,10 @@ func (m *Model) handleBulkKey(key string) (tea.Model, tea.Cmd) {
 	switch key {
 	case "y", "Y":
 		plan := m.bulkAsk
-		m.bulkAsk, m.list.marked = nil, nil
+		m.bulkAsk = nil // the marks stay, for the next change (esc unmarks)
+		if t := m.selectedTask(); t != nil {
+			m.list.selectAfter = t.GID // the cursor stays on its task, wherever it moves to
+		}
 		return m, m.runBulk(plan)
 	case "n", "N", "esc", "q", "ctrl+g":
 		m.bulkAsk = nil
@@ -303,37 +329,66 @@ func (m *Model) bulkFooter() (string, bool) {
 	if m.bulkAsk == nil {
 		return "", false
 	}
-	return fmt.Sprintf("%d 件%s (y/n)", len(m.bulkAsk.tasks), m.bulkAsk.question), true
+	p, note := m.bulkAsk, ""
+	if p.skipped > 0 && p.already != "" {
+		note = fmt.Sprintf("（%d 件はすでに%s）", p.skipped, p.already)
+	}
+	return fmt.Sprintf("%d 件%s%s (y/n)", len(p.tasks), p.question, note), true
 }
 
 // runBulk writes the change to each task of plan, one by one; a task that fails does not
 // stop the others. The result goes to the status line.
 func (m *Model) runBulk(plan *bulkPlan) tea.Cmd {
 	apply := plan.apply(m, m.deps.Now())
-	ctx := m.ctx
+	ctx, st := m.ctx, m.deps.App
 	return func() tea.Msg {
-		ok := 0
+		written := map[string]bool{}
 		var reasons []string
 		failed := map[string]int{}
 		for _, t := range plan.tasks {
 			if err := apply(ctx, t); err != nil {
-				r := termsafe.String(err.Error())
+				r := reasonKind(termsafe.String(err.Error()))
 				if failed[r] == 0 {
 					reasons = append(reasons, r)
 				}
 				failed[r]++
 				continue
 			}
-			ok++
+			written[t.GID] = true
 		}
-		return writeDoneMsg{status: bulkResult(ok, plan.done, reasons, failed)}
+		s := bulkResult(len(written), plan.done, reasons, failed)
+		// a change to a task in conflict joins its entry, which is not sent until resolved
+		if ops, err := st.Query().ListOps(ctx); err == nil {
+			conflicted := map[string]bool{}
+			for _, op := range ops {
+				if op.State == outbox.StateConflict && written[op.TaskGID] {
+					conflicted[op.TaskGID] = true
+				}
+			}
+			if n := len(conflicted); n > 0 {
+				s += fmt.Sprintf("（%d 件は競合中のため、解決するまで送られません）", n)
+			}
+		}
+		return writeDoneMsg{status: s}
 	}
 }
 
+// The parts of a reason that differ from task to task (a gid, a date), so that the tasks
+// failing for one reason are counted together.
+var (
+	reasonGID  = regexp.MustCompile(`タスク \S+ は`)
+	reasonDate = regexp.MustCompile(`\s*\(\d{4}-\d{2}-\d{2}\)\s*`)
+)
+
+// reasonKind is the reason r without what differs from task to task.
+func reasonKind(r string) string {
+	return reasonDate.ReplaceAllString(reasonGID.ReplaceAllString(r, "タスクは"), "")
+}
+
 // bulkResult is the status line after a bulk change: "3 件を完了にしました。2 件は変更
-// できませんでした（理由 (2 件)）".
+// できませんでした: 理由 (2 件)".
 func bulkResult(ok int, done string, reasons []string, failed map[string]int) string {
-	s := fmt.Sprintf("%d 件を%s", ok, done)
+	s := fmt.Sprintf("%d 件%s", ok, done)
 	if len(reasons) == 0 {
 		return s
 	}
@@ -358,14 +413,14 @@ func (m *Model) bulkComplete(tasks []readmodel.TaskSummary) tea.Cmd {
 		}
 	}
 	done := len(open) > 0
-	plan := &bulkPlan{tasks: open, question: "を完了にします", done: "完了にしました"}
+	plan := &bulkPlan{tasks: open, question: "を完了にします", done: "を完了にしました", already: "完了"}
 	if !done {
 		plan.tasks = tasks
 		plan.question = "を未完了に戻します"
-		plan.done = "未完了に戻しました"
+		plan.done = "を未完了に戻しました"
 	}
 	plan.apply = updateAll(app.TaskUpdate{Completed: &done})
-	return m.ask(plan, "")
+	return m.ask(plan, len(tasks), "")
 }
 
 // updateAll applies u to each task with the task use case (as updateTask does).
@@ -449,13 +504,13 @@ func (m *Model) bulkPicked(p *picker, item pickerItem) tea.Cmd {
 		}
 		project, section := p.project, item.value
 		return m.ask(&bulkPlan{tasks: move, question: "を「" + item.label + "」に移動します",
-			done: "「" + item.label + "」に移動しました",
+			done: "を「" + item.label + "」に移動しました", already: "「" + item.label + "」にある",
 			apply: func(m *Model, now time.Time) func(context.Context, readmodel.TaskSummary) error {
 				sections := m.sections(now)
 				return func(ctx context.Context, t readmodel.TaskSummary) error {
 					return sections.MoveHere(ctx, t.GID, project, section)
 				}
-			}}, "すべてすでに「"+item.label+"」にあります")
+			}}, len(p.bulk), "すべてすでに「"+item.label+"」にあります")
 	case pickAssignee:
 		label := strings.TrimSuffix(item.label, "（自分）")
 		var change []readmodel.TaskSummary
@@ -470,8 +525,8 @@ func (m *Model) bulkPicked(p *picker, item pickerItem) tea.Cmd {
 		}
 		user := item.value
 		return m.ask(&bulkPlan{tasks: change, question: "の担当者を " + label + " にします",
-			done: "担当者を " + label + " にしました", apply: updateAll(app.TaskUpdate{Assignee: &user})},
-			"すべてすでに担当者が "+label+" です")
+			done: "の担当者を " + label + " にしました", already: "担当者が " + label, apply: updateAll(app.TaskUpdate{Assignee: &user})},
+			len(p.bulk), "すべてすでに担当者が "+label+" です")
 	case pickDue:
 		if item.value == "?" {
 			m.openPrompt(promptDue)
@@ -491,12 +546,20 @@ func (m *Model) askDue(tasks []readmodel.TaskSummary, due string) tea.Cmd {
 			change = append(change, t)
 		}
 	}
-	label, unchanged := "期日を "+longDue(due, "")+" に", "すべてすでに期日が "+longDue(due, "")+" です"
+	label, already := "期日を "+longDue(due, "")+" に", "期日が "+longDue(due, "")
 	if due == "" {
-		label, unchanged = "期日をなしに", "すべてすでに期日がありません"
+		label, already = "期日をなしに", "期日がない"
 	}
-	return m.ask(&bulkPlan{tasks: change, question: "の" + label + "します",
-		done: label + "しました", apply: updateAll(app.TaskUpdate{Due: &due})}, unchanged)
+	return m.ask(&bulkPlan{tasks: change, question: "の" + label + "します", done: "の" + label + "しました", already: already,
+		apply: updateAll(app.TaskUpdate{Due: &due})}, len(tasks), unchangedText(already, "期日がない", "すべてすでに期日がありません"))
+}
+
+// unchangedText is "すべてすでに<already>です", or none when already is the "none" state.
+func unchangedText(already, noneState, none string) string {
+	if already == noneState {
+		return none
+	}
+	return "すべてすでに" + already + "です"
 }
 
 // sectionIn is the section of project that t is in ("" if none).
