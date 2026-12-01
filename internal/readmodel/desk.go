@@ -113,6 +113,10 @@ type DeskActivity struct {
 	Name       string `json:"name"`
 }
 
+// ErrDeskSending reports a delete of local-only data refused because something it would
+// remove is being sent to Asana (it waits for the sync).
+var ErrDeskSending = errors.New("being sent to Asana; wait for the sync before deleting it")
+
 // ErrDeskSent reports a write to a local-only task, comment or project that was sent to
 // Asana, or is being sent (DeskSentError says which, and where to).
 var ErrDeskSent = errors.New("no longer local-only")

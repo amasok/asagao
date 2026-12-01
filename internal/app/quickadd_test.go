@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -221,5 +222,26 @@ func TestQuickAddMidDue(t *testing.T) {
 	r := ParseQuickAdd("歯医者 due:+3d 予約 #nope", now, quickCands)
 	if p := r.Problem(); !strings.Contains(p, "「#nope」") || !strings.Contains(p, "途中の due:") {
 		t.Errorf("problem %q", p)
+	}
+}
+
+// For a local-only task only the date is read: @ and # stay in the name, and kept says so.
+func TestParseQuickAddDates(t *testing.T) {
+	now := time.Date(2026, 11, 18, 10, 0, 0, 0, time.Local)
+	for _, tc := range []struct {
+		line, name, due string
+		kept            bool
+	}{
+		{"牛乳を買う @hanako 明日 #買い物", "牛乳を買う @hanako #買い物", "2026-11-19", true},
+		{"牛乳を買う 明日", "牛乳を買う", "2026-11-19", false},
+		{"#123 を直す手順", "#123 を直す手順", "", false},
+		{"記事 @me", "記事 @me", "", true},
+		{"返事 \\@sato 明日", "返事 @sato", "2026-11-19", false},
+		{"明日", "明日", "", false},
+	} {
+		r, kept := ParseQuickAddDates(tc.line, now)
+		if r.Name != tc.name || r.Due != tc.due || kept != tc.kept || r.Assignee != nil || len(r.Tags) != 0 {
+			t.Errorf("%q: %+v kept %v, want %q %q %v", tc.line, r, kept, tc.name, tc.due, tc.kept)
+		}
 	}
 }

@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"time"
 
@@ -21,8 +20,8 @@ import (
 // is refused: its create is in the outbox, and the desk row is what it comes back to.
 
 // ErrDeskSending reports a delete refused because something it would remove is being sent
-// to Asana (it waits for the sync).
-var ErrDeskSending = errors.New("being sent to Asana; wait for the sync before deleting it")
+// to Asana (it waits for the sync): readmodel.ErrDeskSending, for the entry points.
+var ErrDeskSending = readmodel.ErrDeskSending
 
 // DeskTaskDeletion returns what deleting a local-only task removes: it, its subtasks (and
 // theirs) and their comments. It refuses as DeskDeleteTask does.
