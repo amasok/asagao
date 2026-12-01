@@ -35,7 +35,7 @@
 - **THEN** ファイルはそのままで、注意を出してコマンドを続ける
 
 ### Requirement: 移行は末尾に足し、1 回だけ当てる
-スキーマの移行は `migrations` の順に、1 つずつ別のトランザクションで当て、`PRAGMA user_version` に当てた数を記録する (MUST)。版は書き込みのロックを取ってから読み直すので、同時に開いても 1 回だけ当たる。busy のときは 5 秒の中で 20ms ごとに試し直す。今の移行は 15 個。
+スキーマの移行は `migrations` の順に、1 つずつ別のトランザクションで当て、`PRAGMA user_version` に当てた数を記録する (MUST)。版は書き込みのロックを取ってから読み直すので、同時に開いても 1 回だけ当たる。busy のときは 5 秒の中で 20ms ごとに試し直す。今の移行は 27 個。
 根拠: internal/store/schema.go; store.go:67-161; TestConcurrentOpenMigratesOnce, TestBusyAttackProcessesOpenFreshAndWrite, TestRetryBusyStaysWithinBudget, TestMigrateStoreFromBeforeInboxAndFields
 
 #### Scenario: 同じファイルを同時に開く

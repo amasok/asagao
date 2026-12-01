@@ -44,6 +44,14 @@ type TaskSummary struct {
 	// CustomFields: in lists, the fields that have a value; in a task's detail, every field
 	// of the task (and of its projects), with the choices of enum fields.
 	CustomFields []CustomFieldView `json:"custom_fields,omitempty"`
+	// LocalOnly: a local-only (desk:) task, kept on this computer and never sent to Asana
+	// (Issue #99). CreatedBy and ChangedBy are the front end that wrote it ("tui", "cli",
+	// "cli:agent", "mcp:<client>"), ChangedAt when it last changed (RFC 3339); they are set
+	// for local-only tasks only.
+	LocalOnly bool   `json:"local_only,omitempty"`
+	CreatedBy string `json:"created_by,omitempty"`
+	ChangedBy string `json:"changed_by,omitempty"`
+	ChangedAt string `json:"changed_at,omitempty"`
 }
 
 type StoryView struct {

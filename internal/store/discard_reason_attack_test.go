@@ -20,13 +20,13 @@ func TestMigrateResetReasonAttack(t *testing.T) {
 			VALUES('add_comment', 't1', 't', ?, ?, '2026-11-01T00:00:00Z', '{"a":1}')`, "S:"+r, r)
 		must(t, err)
 	}
-	rollbackTo(t, st.db, len(migrations)-1)
+	rollbackTo(t, st.db, resetReasonMigration(t))
 	st.Close()
 	for round := 0; round < 3; round++ {
 		if round > 0 {
 			st, err = Open(ctx, path)
 			must(t, err)
-			rollbackTo(t, st.db, len(migrations)-1) // migrate again over the migrated rows
+			rollbackTo(t, st.db, resetReasonMigration(t)) // migrate again over the migrated rows
 			st.Close()
 		}
 		st, err = Open(ctx, path)

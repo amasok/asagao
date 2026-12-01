@@ -1,0 +1,234 @@
+package store
+
+// The local-only (desk) data of Issue #99: projects, sections, tasks and comments that
+// stay on this computer and are never sent to Asana. They live in the desk_* tables, apart
+// from the cache, so that nothing that clears the cache (full syncs, events, 404s, resets)
+// reaches them; only the desk*.go files (and the migration) name those tables (archtest).
+//
+// Every write runs in one transaction that also sets the row's changed_at / changed_by,
+// records an activity row (the newest desk.ActivityKept are kept) and adds one to
+// desk_meta.rev, which a running TUI reads to notice another process's changes. Times
+// come from the caller (now) and are written with nanoseconds (deskTime), so that two
+// changes in one second are told apart (desk.TaskChanges.ReadChangedAt).
+//
+// No foreign key actions: a delete removes the children itself (desk_delete.go), after
+// handing them to the caller to keep (backups/desk-deleted.jsonl).
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strconv"
+	"time"
+
+	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/readmodel"
+)
+
+// ErrDeskSent is readmodel.ErrDeskSent: a write to a local-only task, comment or project
+// that was sent to Asana, or is being sent (*readmodel.DeskSentError says which).
+var ErrDeskSent = readmodel.ErrDeskSent
+
+// ErrNotDesk reports a gid given where a local-only (desk:) one is needed: a desk task's
+// parent, project or section is always on the desk too.
+var ErrNotDesk = errors.New("not a local-only (desk:) gid")
+
+// Keys of desk_meta.
+const (
+	deskMetaRev            = "rev"
+	deskMetaDefaultProject = "default_project"
+)
+
+// deskTime formats a time for the desk tables: RFC 3339 in UTC, with nanoseconds.
+func deskTime(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
+
+// newDeskGID makes a new desk gid from a random id (gid.NewDesk).
+func newDeskGID() string { return gid.NewDesk(randomID()) }
+
+// deskWrite is one write to the desk: its transaction, when it happens and who does it.
+type deskWrite struct {
+	ctx context.Context
+	tx  *sql.Tx
+	at  string // deskTime of now
+	by  string
+}
+
+// deskTx runs fn in a write transaction as a change to the desk made by by at now.
+func (s *Store) deskTx(ctx context.Context, by string, now time.Time, fn func(w *deskWrite) error) error {
+	if by == "" {
+		return errors.New("desk: who writes is not set")
+	}
+	if now.IsZero() {
+		return errors.New("desk: the time of the write is not set")
+	}
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		return fn(&deskWrite{ctx: ctx, tx: tx, at: deskTime(now), by: by})
+	})
+}
+
+func (w *deskWrite) exec(q string, args ...any) (sql.Result, error) {
+	return w.tx.ExecContext(w.ctx, q, args...)
+}
+
+// log records a change: an activity row (keeping the newest desk.ActivityKept) and one
+// more on desk_meta.rev. Every write calls it once or more, in its transaction.
+func (w *deskWrite) log(action desk.Action, target, project, name string) error {
+	if _, err := w.exec(`INSERT INTO desk_activity(at, by, action, target_gid, project_gid, name)
+		VALUES(?, ?, ?, ?, ?, ?)`, w.at, w.by, string(action), target, project, name); err != nil {
+		return err
+	}
+	if _, err := w.exec(`DELETE FROM desk_activity WHERE id <=
+		(SELECT id FROM desk_activity ORDER BY id DESC LIMIT 1 OFFSET ?)`, desk.ActivityKept); err != nil {
+		return err
+	}
+	_, err := w.exec(`INSERT INTO desk_meta(key, value) VALUES(?, '1')
+		ON CONFLICT(key) DO UPDATE SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT)`, deskMetaRev)
+	return err
+}
+
+// DeskRev is desk_meta.rev: it changes whenever anything on the desk changes (any
+// process). A running TUI reads it to know when to read the desk again.
+func (s *Store) DeskRev(ctx context.Context) (int64, error) {
+	var v string
+	err := s.db.QueryRowContext(ctx, "SELECT value FROM desk_meta WHERE key = ?", deskMetaRev).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	} else if err != nil {
+		return 0, err
+	}
+	return strconv.ParseInt(v, 10, 64)
+}
+
+// DeskActivity returns the activity rows after afterID (0: all), newest first, at most
+// limit (0: all that are kept).
+func (s *Store) DeskActivity(ctx context.Context, afterID int64, limit int) ([]readmodel.DeskActivity, error) {
+	if limit <= 0 {
+		limit = desk.ActivityKept
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id, at, by, action, target_gid, project_gid, name
+		FROM desk_activity WHERE id > ? ORDER BY id DESC LIMIT ?`, afterID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []readmodel.DeskActivity
+	for rows.Next() {
+		var a readmodel.DeskActivity
+		if err := rows.Scan(&a.ID, &a.At, &a.By, &a.Action, &a.TargetGID, &a.ProjectGID, &a.Name); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// DeskDefaultProject returns the gid of the default local project (作業メモ), creating it
+// (as by, at now) when there is none yet, or when the one remembered was deleted or sent
+// to Asana. It is remembered by gid (desk_meta.default_project), so renaming it does not
+// make another; two processes creating it at once make one (the write lock is held from
+// the start of the transaction).
+func (s *Store) DeskDefaultProject(ctx context.Context, by string, now time.Time) (string, error) {
+	var out string
+	err := s.deskTx(ctx, by, now, func(w *deskWrite) error {
+		var err error
+		out, err = w.defaultProject()
+		return err
+	})
+	return out, err
+}
+
+// defaultProject is DeskDefaultProject inside a write.
+func (w *deskWrite) defaultProject() (string, error) {
+	var g string
+	err := w.tx.QueryRowContext(w.ctx, `SELECT m.value FROM desk_meta m JOIN desk_projects p ON p.gid = m.value
+		WHERE m.key = ? AND p.sent_to = '' AND p.sending_since = ''`, deskMetaDefaultProject).Scan(&g)
+	if err == nil {
+		return g, nil
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	g, err = w.createProject(desk.NewProject{Name: desk.DefaultProjectName})
+	if err != nil {
+		return "", err
+	}
+	_, err = w.exec(`INSERT INTO desk_meta(key, value) VALUES(?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, deskMetaDefaultProject, g)
+	return g, err
+}
+
+// deskNotFound wraps sql.ErrNoRows as ErrNotFound, naming what was looked for.
+func deskNotFound(err error, what, g string) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("%s %s: %w", what, g, ErrNotFound)
+	}
+	return err
+}
+
+// checkDeskGID reports ErrNotDesk for a gid that is not a desk gid.
+func checkDeskGID(what, g string) error {
+	if !gid.IsDesk(g) {
+		return fmt.Errorf("%s %q: %w", what, g, ErrNotDesk)
+	}
+	return nil
+}
+
+// sentError is the error for a write to something sent to Asana (or being sent): nil
+// when sentTo (and sendingSince, for a project) are empty.
+func sentError(what, g, sentTo, sendingSince string) error {
+	if sentTo == "" && sendingSince == "" {
+		return nil
+	}
+	return &readmodel.DeskSentError{What: what, GID: g, SentTo: sentTo}
+}
+
+// deskPlace returns order (the gids of the siblings, moved among them or not) with moved
+// put before pos.Before or after pos.After (at the end when neither is set). The sibling
+// named must be in order and must not be moved itself.
+func deskPlace(order []string, moved string, pos Position) ([]string, error) {
+	out := make([]string, 0, len(order)+1)
+	for _, g := range order {
+		if g != moved {
+			out = append(out, g)
+		}
+	}
+	anchor, after := pos.Before, false
+	if anchor == "" {
+		anchor, after = pos.After, true
+	}
+	if anchor == "" {
+		return append(out, moved), nil
+	}
+	if anchor == moved {
+		return nil, fmt.Errorf("%s cannot be placed next to itself", moved)
+	}
+	for i, g := range out {
+		if g != anchor {
+			continue
+		}
+		if after {
+			i++
+		}
+		return append(out[:i], append([]string{moved}, out[i:]...)...), nil
+	}
+	return nil, fmt.Errorf("%s is not among the places it can go next to: %w", anchor, ErrNotFound)
+}
+
+// renumber writes positions 1, 2, ... in the order of gids into table (a desk table).
+func (w *deskWrite) renumber(table string, gids []string) error {
+	q := map[string]string{
+		"desk_tasks":    "UPDATE desk_tasks SET position = ? WHERE gid = ?",
+		"desk_sections": "UPDATE desk_sections SET position = ? WHERE gid = ?",
+		"desk_projects": "UPDATE desk_projects SET position = ? WHERE gid = ?",
+	}[table]
+	if q == "" {
+		return fmt.Errorf("renumber: unknown table %s", table)
+	}
+	for i, g := range gids {
+		if _, err := w.exec(q, i+1, g); err != nil {
+			return err
+		}
+	}
+	return nil
+}

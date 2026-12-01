@@ -1,0 +1,245 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/readmodel"
+)
+
+// Deleting local-only things (Issue #99, design.md 5 章 "消えないこと"). A delete removes a
+// task with its subtasks (and theirs) and their comments, or a project with its sections,
+// tasks and comments, explicitly: the tables have no foreign key actions. Before anything
+// is removed, the rows are handed to keep in the same transaction (the caller writes them
+// to backups/desk-deleted.jsonl, to restore them later); when keep fails, nothing is
+// removed. A delete that would remove something being sent to Asana (sent_to "local:...")
+// is refused: its create is in the outbox, and the desk row is what it comes back to.
+
+// ErrDeskSending reports a delete refused because something it would remove is being sent
+// to Asana (it waits for the sync).
+var ErrDeskSending = errors.New("being sent to Asana; wait for the sync before deleting it")
+
+// DeskTaskDeletion returns what deleting a local-only task removes: it, its subtasks (and
+// theirs) and their comments. It refuses as DeskDeleteTask does.
+func (s *Store) DeskTaskDeletion(ctx context.Context, g string) (readmodel.DeskRows, error) {
+	var out readmodel.DeskRows
+	err := s.deskRead(ctx, func(tx *sql.Tx) error {
+		var err error
+		out, err = deskTaskDeletion(ctx, tx, g)
+		return err
+	})
+	return out, err
+}
+
+// DeskDeleteTask deletes a local-only task with its subtasks and comments, after handing
+// them to keep (nil: nothing kept), and returns them.
+func (s *Store) DeskDeleteTask(ctx context.Context, g string, by string, now time.Time, keep func(readmodel.DeskRows) error) (readmodel.DeskRows, error) {
+	var out readmodel.DeskRows
+	err := s.deskTx(ctx, by, now, func(w *deskWrite) error {
+		var err error
+		if out, err = deskTaskDeletion(w.ctx, w.tx, g); err != nil {
+			return err
+		}
+		if err := keepRows(keep, out); err != nil {
+			return err
+		}
+		if err := w.deleteRows(out); err != nil {
+			return err
+		}
+		t := out.Tasks[0]
+		return w.log(desk.ActionDeleteTask, g, t.ProjectGID, t.Name)
+	})
+	if err != nil {
+		return readmodel.DeskRows{}, err
+	}
+	return out, nil
+}
+
+func deskTaskDeletion(ctx context.Context, q dbQuerier, g string) (readmodel.DeskRows, error) {
+	var out readmodel.DeskRows
+	if err := checkDeskGID("task", g); err != nil {
+		return out, err
+	}
+	t, err := deskTaskRow(ctx, q, g)
+	if err != nil {
+		return out, err
+	}
+	if t.SentTo != "" && !gid.IsLocal(t.SentTo) {
+		return out, sentError("task", g, t.SentTo, "")
+	}
+	subs, err := deskDescendants(ctx, q, g)
+	if err != nil {
+		return out, err
+	}
+	out.Tasks = append([]readmodel.DeskTaskRow{t}, subs...)
+	if out.Comments, err = deskCommentsOf(ctx, q, taskGIDs(out.Tasks)); err != nil {
+		return out, err
+	}
+	return out, checkNotSending(out)
+}
+
+// DeskProjectDeletion returns what deleting a local project removes: it, its sections,
+// its tasks and their comments. It refuses as DeskDeleteProject does.
+func (s *Store) DeskProjectDeletion(ctx context.Context, g string) (readmodel.DeskRows, error) {
+	var out readmodel.DeskRows
+	err := s.deskRead(ctx, func(tx *sql.Tx) error {
+		var err error
+		out, err = deskProjectDeletion(ctx, tx, g)
+		return err
+	})
+	return out, err
+}
+
+// DeskDeleteProject deletes a local project with its sections, tasks and comments, after
+// handing them to keep (nil: nothing kept), and returns them. The default project (作業
+// メモ) may be deleted: the next task without a project makes a new one.
+func (s *Store) DeskDeleteProject(ctx context.Context, g string, by string, now time.Time, keep func(readmodel.DeskRows) error) (readmodel.DeskRows, error) {
+	var out readmodel.DeskRows
+	err := s.deskTx(ctx, by, now, func(w *deskWrite) error {
+		var err error
+		if out, err = deskProjectDeletion(w.ctx, w.tx, g); err != nil {
+			return err
+		}
+		if err := keepRows(keep, out); err != nil {
+			return err
+		}
+		if err := w.deleteRows(out); err != nil {
+			return err
+		}
+		if _, err := w.exec("DELETE FROM desk_meta WHERE key = ? AND value = ?", deskMetaDefaultProject, g); err != nil {
+			return err
+		}
+		return w.log(desk.ActionDeleteProject, g, g, out.Projects[0].Name)
+	})
+	if err != nil {
+		return readmodel.DeskRows{}, err
+	}
+	return out, nil
+}
+
+func deskProjectDeletion(ctx context.Context, q dbQuerier, g string) (readmodel.DeskRows, error) {
+	var out readmodel.DeskRows
+	if err := checkDeskGID("project", g); err != nil {
+		return out, err
+	}
+	p, err := deskProjectRow(ctx, q, g)
+	if err != nil {
+		return out, err
+	}
+	if p.SendingSince != "" {
+		return out, fmt.Errorf("local project %s: %w", g, ErrDeskSending)
+	}
+	out.Projects = []readmodel.DeskProjectRow{p}
+	if out.Sections, err = deskSections(ctx, q, g); err != nil {
+		return out, err
+	}
+	if out.Tasks, err = deskRows(ctx, q, scanDeskTask, "SELECT "+deskTaskColumns+
+		" FROM desk_tasks WHERE project_gid = ? ORDER BY parent_gid <> '', position, rowid", g); err != nil {
+		return out, err
+	}
+	if out.Comments, err = deskCommentsOf(ctx, q, taskGIDs(out.Tasks)); err != nil {
+		return out, err
+	}
+	return out, checkNotSending(out)
+}
+
+// DeskCommentDeletion returns what deleting a comment of a local-only task removes.
+func (s *Store) DeskCommentDeletion(ctx context.Context, g string) (readmodel.DeskRows, error) {
+	var out readmodel.DeskRows
+	err := s.deskRead(ctx, func(tx *sql.Tx) error {
+		c, err := deskCommentRow(ctx, tx, g)
+		if err != nil {
+			return err
+		}
+		out.Comments = []readmodel.DeskCommentRow{c}
+		return checkNotSending(out)
+	})
+	return out, err
+}
+
+// DeskDeleteComment deletes a comment of a local-only task, after handing it to keep
+// (nil: nothing kept), and returns it.
+func (s *Store) DeskDeleteComment(ctx context.Context, g string, by string, now time.Time, keep func(readmodel.DeskRows) error) (readmodel.DeskRows, error) {
+	var out readmodel.DeskRows
+	err := s.deskTx(ctx, by, now, func(w *deskWrite) error {
+		c, t, err := w.writableComment(g)
+		if err != nil {
+			return err
+		}
+		out.Comments = []readmodel.DeskCommentRow{c}
+		if err := keepRows(keep, out); err != nil {
+			return err
+		}
+		if err := w.deleteRows(out); err != nil {
+			return err
+		}
+		return w.log(desk.ActionDeleteComment, t.GID, t.ProjectGID, t.Name)
+	})
+	if err != nil {
+		return readmodel.DeskRows{}, err
+	}
+	return out, nil
+}
+
+func keepRows(keep func(readmodel.DeskRows) error, rows readmodel.DeskRows) error {
+	if keep == nil {
+		return nil
+	}
+	if err := keep(rows); err != nil {
+		return fmt.Errorf("消すものを書き残せなかったため、消していません: %w", err)
+	}
+	return nil
+}
+
+// checkNotSending refuses rows that hold something being sent to Asana.
+func checkNotSending(rows readmodel.DeskRows) error {
+	for _, t := range rows.Tasks {
+		if gid.IsLocal(t.SentTo) {
+			return fmt.Errorf("local task %s (%s): %w", t.GID, t.SentTo, ErrDeskSending)
+		}
+	}
+	for _, c := range rows.Comments {
+		if gid.IsLocal(c.SentTo) {
+			return fmt.Errorf("local comment %s (%s): %w", c.GID, c.SentTo, ErrDeskSending)
+		}
+	}
+	return nil
+}
+
+// deleteRows deletes the rows (by gid), children first.
+func (w *deskWrite) deleteRows(rows readmodel.DeskRows) error {
+	for _, c := range rows.Comments {
+		if _, err := w.exec("DELETE FROM desk_comments WHERE gid = ?", c.GID); err != nil {
+			return err
+		}
+	}
+	for i := len(rows.Tasks) - 1; i >= 0; i-- {
+		if _, err := w.exec("DELETE FROM desk_tasks WHERE gid = ?", rows.Tasks[i].GID); err != nil {
+			return err
+		}
+	}
+	for _, sec := range rows.Sections {
+		if _, err := w.exec("DELETE FROM desk_sections WHERE gid = ?", sec.GID); err != nil {
+			return err
+		}
+	}
+	for _, p := range rows.Projects {
+		if _, err := w.exec("DELETE FROM desk_projects WHERE gid = ?", p.GID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func taskGIDs(ts []readmodel.DeskTaskRow) []string {
+	out := make([]string, len(ts))
+	for i, t := range ts {
+		out[i] = t.GID
+	}
+	return out
+}

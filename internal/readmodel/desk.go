@@ -1,0 +1,125 @@
+package readmodel
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/amasok/asagao/internal/domain/gid"
+)
+
+// The local-only (desk) data of Issue #99: projects, sections, tasks and comments kept on
+// this computer only. The store reads them as the views of the cache (TaskSummary,
+// TaskDetail, ProjectView, with LocalOnly set); the rows below are the tables as they are,
+// for what is deleted (written to backups/desk-deleted.jsonl first, to restore it) and
+// what is overwritten.
+
+// DeskProjectRow is a row of desk_projects.
+type DeskProjectRow struct {
+	GID          string `json:"gid"`
+	Name         string `json:"name"`
+	NotesMD      string `json:"notes_md"`
+	Color        string `json:"color"`
+	Archived     bool   `json:"archived"`
+	Position     int64  `json:"position"`
+	CreatedAt    string `json:"created_at"`
+	CreatedBy    string `json:"created_by"`
+	ChangedAt    string `json:"changed_at"`
+	ChangedBy    string `json:"changed_by"`
+	SentTo       string `json:"sent_to"`
+	SendingSince string `json:"sending_since"`
+	SendChecks   int    `json:"send_checks"`
+}
+
+// DeskSectionRow is a row of desk_sections.
+type DeskSectionRow struct {
+	GID        string `json:"gid"`
+	ProjectGID string `json:"project_gid"`
+	Name       string `json:"name"`
+	Position   int64  `json:"position"`
+}
+
+// DeskTaskRow is a row of desk_tasks. SendTarget and SentValues are JSON (where a send
+// goes, and the values sent), "" when none.
+type DeskTaskRow struct {
+	GID               string `json:"gid"`
+	ProjectGID        string `json:"project_gid"`
+	SectionGID        string `json:"section_gid"`
+	ParentGID         string `json:"parent_gid"`
+	Name              string `json:"name"`
+	NotesMD           string `json:"notes_md"`
+	Completed         bool   `json:"completed"`
+	CompletedAt       string `json:"completed_at"`
+	DueOn             string `json:"due_on"`
+	StartOn           string `json:"start_on"`
+	Position          int64  `json:"position"`
+	CreatedAt         string `json:"created_at"`
+	CreatedBy         string `json:"created_by"`
+	ChangedAt         string `json:"changed_at"`
+	ChangedBy         string `json:"changed_by"`
+	SentTo            string `json:"sent_to"`
+	SentAt            string `json:"sent_at"`
+	SendTarget        string `json:"send_target"`
+	SentValues        string `json:"sent_values"`
+	MaybeInAsanaSince string `json:"maybe_in_asana_since"`
+	ReturnedAt        string `json:"returned_at"`
+	MemoFor           string `json:"memo_for"`
+}
+
+// DeskCommentRow is a row of desk_comments.
+type DeskCommentRow struct {
+	GID       string `json:"gid"`
+	TaskGID   string `json:"task_gid"`
+	TextMD    string `json:"text_md"`
+	CreatedAt string `json:"created_at"`
+	CreatedBy string `json:"created_by"`
+	ChangedAt string `json:"changed_at"`
+	SentTo    string `json:"sent_to"`
+}
+
+// DeskRows are rows of the desk tables: what a delete removes (the store hands them to
+// the caller to keep before it deletes them).
+type DeskRows struct {
+	Projects []DeskProjectRow `json:"projects,omitempty"`
+	Sections []DeskSectionRow `json:"sections,omitempty"`
+	Tasks    []DeskTaskRow    `json:"tasks,omitempty"`
+	Comments []DeskCommentRow `json:"comments,omitempty"`
+}
+
+// DeskActivity is a row of desk_activity: who (By, as CreatedBy) did what (Action, the
+// store's desk.Action) to which (TargetGID, named Name then) in which project.
+type DeskActivity struct {
+	ID         int64  `json:"id"`
+	At         string `json:"at"`
+	By         string `json:"by"`
+	Action     string `json:"action"`
+	TargetGID  string `json:"target_gid"`
+	ProjectGID string `json:"project_gid,omitempty"`
+	Name       string `json:"name"`
+}
+
+// ErrDeskSent reports a write to a local-only task, comment or project that was sent to
+// Asana, or is being sent (DeskSentError says which, and where to).
+var ErrDeskSent = errors.New("no longer local-only")
+
+// DeskSentError is ErrDeskSent for one thing: What ("task", "comment", "project") GID was
+// sent to Asana as SentTo (an Asana gid), or is being sent (SentTo is "local:...", or ""
+// while a project is being created in Asana).
+type DeskSentError struct {
+	What, GID, SentTo string
+}
+
+func (e *DeskSentError) Error() string {
+	switch {
+	case e.SentTo == "" || gid.IsLocal(e.SentTo):
+		via := ""
+		if e.SentTo != "" {
+			via = " (" + e.SentTo + ")"
+		}
+		return fmt.Sprintf("%s %s is being sent to Asana%s; wait for sync", e.What, e.GID, via)
+	default:
+		return fmt.Sprintf("%s %s was sent to Asana as %s; it is no longer local-only. Use %s to change it in Asana",
+			e.What, e.GID, e.SentTo, e.SentTo)
+	}
+}
+
+func (e *DeskSentError) Unwrap() error { return ErrDeskSent }

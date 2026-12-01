@@ -525,4 +525,90 @@ UPDATE tags SET workspace_gid = COALESCE((
 UPDATE discarded_changes SET reason = 'reset'
 	WHERE reason = 'ローカルのデータを初期化したため、送らずに破棄しました';
 `,
+	`
+-- Local-only projects, sections, tasks and comments (Issue #99, "desk"): kept on this
+-- computer and never sent to Asana, in tables of their own so that nothing that clears
+-- the cache (full syncs, events, resets) reaches them. No foreign key actions: a REPLACE
+-- or a delete must not take children with it without desk*.go writing them to the
+-- backups first. The gids start with "desk:". Times are RFC 3339; *_md is Markdown.
+-- sent_to: the Asana task / comment / project it was sent as ("local:..." while being
+-- sent); send_target and sent_values are JSON (where it was sent, the values sent).
+CREATE TABLE desk_projects (
+	gid           TEXT PRIMARY KEY,
+	name          TEXT NOT NULL DEFAULT '',
+	notes_md      TEXT NOT NULL DEFAULT '',
+	color         TEXT NOT NULL DEFAULT '',
+	archived      INTEGER NOT NULL DEFAULT 0,
+	position      INTEGER NOT NULL DEFAULT 0,
+	created_at    TEXT NOT NULL DEFAULT '',
+	created_by    TEXT NOT NULL DEFAULT '',
+	changed_at    TEXT NOT NULL DEFAULT '',
+	changed_by    TEXT NOT NULL DEFAULT '',
+	sent_to       TEXT NOT NULL DEFAULT '',
+	sending_since TEXT NOT NULL DEFAULT '',
+	send_checks   INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE desk_sections (
+	gid         TEXT PRIMARY KEY,
+	project_gid TEXT NOT NULL,
+	name        TEXT NOT NULL DEFAULT '',
+	position    INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX desk_sections_project ON desk_sections(project_gid, position);
+CREATE TABLE desk_tasks (
+	gid                  TEXT PRIMARY KEY,
+	project_gid          TEXT NOT NULL DEFAULT '',
+	section_gid          TEXT NOT NULL DEFAULT '',
+	parent_gid           TEXT NOT NULL DEFAULT '',
+	name                 TEXT NOT NULL DEFAULT '',
+	notes_md             TEXT NOT NULL DEFAULT '',
+	completed            INTEGER NOT NULL DEFAULT 0,
+	completed_at         TEXT NOT NULL DEFAULT '',
+	due_on               TEXT NOT NULL DEFAULT '',
+	start_on             TEXT NOT NULL DEFAULT '',
+	position             INTEGER NOT NULL DEFAULT 0,
+	created_at           TEXT NOT NULL DEFAULT '',
+	created_by           TEXT NOT NULL DEFAULT '',
+	changed_at           TEXT NOT NULL DEFAULT '',
+	changed_by           TEXT NOT NULL DEFAULT '',
+	sent_to              TEXT NOT NULL DEFAULT '',
+	sent_at              TEXT NOT NULL DEFAULT '',
+	send_target          TEXT NOT NULL DEFAULT '',
+	sent_values          TEXT NOT NULL DEFAULT '',
+	maybe_in_asana_since TEXT NOT NULL DEFAULT '',
+	returned_at          TEXT NOT NULL DEFAULT '',
+	memo_for             TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX desk_tasks_place ON desk_tasks(project_gid, section_gid, position);
+CREATE INDEX desk_tasks_parent ON desk_tasks(parent_gid, position);
+CREATE INDEX desk_tasks_sent_to ON desk_tasks(sent_to);
+CREATE TABLE desk_comments (
+	gid        TEXT PRIMARY KEY,
+	task_gid   TEXT NOT NULL,
+	text_md    TEXT NOT NULL DEFAULT '',
+	created_at TEXT NOT NULL DEFAULT '',
+	created_by TEXT NOT NULL DEFAULT '',
+	changed_at TEXT NOT NULL DEFAULT '',
+	sent_to    TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX desk_comments_task ON desk_comments(task_gid, created_at);
+CREATE INDEX desk_comments_sent_to ON desk_comments(sent_to);
+-- The newest changes to the desk (the newest 500 rows are kept), for the TUI's 手元の動き.
+CREATE TABLE desk_activity (
+	id          INTEGER PRIMARY KEY,
+	at          TEXT NOT NULL DEFAULT '',
+	by          TEXT NOT NULL DEFAULT '',
+	action      TEXT NOT NULL DEFAULT '',
+	target_gid  TEXT NOT NULL DEFAULT '',
+	project_gid TEXT NOT NULL DEFAULT '',
+	name        TEXT NOT NULL DEFAULT ''
+);
+-- rev: one more on every change to the desk (a running TUI reads it to see others'
+-- changes); default_project: the gid of 作業メモ.
+CREATE TABLE desk_meta (
+	key   TEXT PRIMARY KEY,
+	value TEXT NOT NULL DEFAULT ''
+);
+INSERT INTO desk_meta(key, value) VALUES('rev', '0');
+`,
 }
