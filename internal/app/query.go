@@ -74,8 +74,11 @@ type QueryStore interface {
 // and writes nothing. The store's reads are QueryStore's, as they are (embedded, without
 // a method that only hands them on); Query's own methods are the reads the entry points
 // share, which take more than one of them (docs/design/adr/0009-read-ports.md).
+//
+// Desk reads the local-only (desk:) data (desk_query.go); nil reads none.
 type Query struct {
 	QueryStore
+	Desk DeskQueryStore
 }
 
 // RecentDays is how far back the recent updates shown in place of the inbox look.

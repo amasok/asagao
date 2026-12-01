@@ -2,7 +2,10 @@ package app
 
 import (
 	"context"
+	"errors"
 	"time"
+
+	"github.com/amasok/asagao/internal/domain/desk"
 
 	"github.com/amasok/asagao/internal/domain/project"
 )
@@ -21,29 +24,40 @@ type Projects struct {
 	Store ProjectStore
 	Text  RichText
 	Clock Clock
+	// Desk takes the local-only (desk:) projects.
+	Desk *Desk
 }
 
 // UpdateProjectInput is what a user gives to change a project. A nil field is left as it
 // is. Notes is Markdown that replaces the description; Owner is "me", a user's gid or name
 // ("" or "none" removes the owner); StartOn and DueOn are read by ParseDue ("" clears);
 // Color is one of project.Colors or a name Asana now answers (project.NormalizeColor).
+// Name and Archived are for a local-only project only (an Asana one refuses them); it has
+// no owner nor dates.
 type UpdateProjectInput struct {
 	Notes, Owner, StartOn, DueOn, Color *string
+	Name                                *string
+	Archived                            *bool
 }
 
 // ProjectUpdate is a project change with every value resolved: Owner a user's gid or "",
 // the dates YYYY-MM-DD or "". Notes is still Markdown.
 type ProjectUpdate struct {
 	Notes, Owner, StartOn, DueOn, Color *string
+	Name                                *string
+	Archived                            *bool
 }
 
 // Count is the number of fields the update changes.
 func (u ProjectUpdate) Count() int {
 	n := 0
-	for _, s := range []*string{u.Notes, u.Owner, u.StartOn, u.DueOn, u.Color} {
+	for _, s := range []*string{u.Notes, u.Owner, u.StartOn, u.DueOn, u.Color, u.Name} {
 		if s != nil {
 			n++
 		}
+	}
+	if u.Archived != nil {
+		n++
 	}
 	return n
 }
@@ -52,7 +66,7 @@ func (u ProjectUpdate) Count() int {
 // a *FieldError ("start_on", "due_on", "owner", "color"), the first one found in that
 // order. A color is resolved to the name sent (project.NormalizeColor: red is dark-red).
 func (p *Projects) ResolveUpdate(ctx context.Context, in UpdateProjectInput) (ProjectUpdate, error) {
-	u := ProjectUpdate{Notes: in.Notes}
+	u := ProjectUpdate{Notes: in.Notes, Name: in.Name, Archived: in.Archived}
 	now := p.Clock()
 	for _, f := range []struct {
 		field string
@@ -90,6 +104,26 @@ func (p *Projects) ResolveUpdate(ctx context.Context, in UpdateProjectInput) (Pr
 // errors are the store's, as they are (a color Asana does not have, a start date without a
 // due date or after it, a project not in the cache).
 func (p *Projects) UpdateHere(ctx context.Context, gid string, u ProjectUpdate) error {
+	if isDesk(gid) {
+		c, err := projectUpdateOnDesk(gid, u)
+		if err != nil {
+			return err
+		}
+		d, err := needDesk(p.Desk)
+		if err != nil {
+			return err
+		}
+		if c == (desk.ProjectChanges{}) {
+			return nil
+		}
+		return d.UpdateProject(ctx, gid, c)
+	}
+	if u.Name != nil {
+		return &FieldError{Field: "name", Err: errors.New("Asana のプロジェクトの名前はここでは変えられません")}
+	}
+	if u.Archived != nil {
+		return &FieldError{Field: "archived", Err: errors.New("Asana のプロジェクトのアーカイブはここでは変えられません")}
+	}
 	changes := map[string]any{}
 	for key, v := range map[string]*string{"owner": u.Owner, "start_on": u.StartOn, "due_on": u.DueOn, "color": u.Color} {
 		if v != nil {
@@ -107,10 +141,17 @@ func (p *Projects) UpdateHere(ctx context.Context, gid string, u ProjectUpdate) 
 
 // Update resolves the project (by gid or name) and the input, and applies it. Nothing is
 // written when either is invalid. It returns the project's gid and the resolved update.
+//
+// A name that matches no Asana project is looked for among the local-only projects.
 func (p *Projects) Update(ctx context.Context, project string, in UpdateProjectInput) (string, ProjectUpdate, error) {
-	gid, err := p.Store.ResolveProject(ctx, project)
+	gid, onDesk, err := resolveProjectEither(ctx, p.Desk, p.Store.ResolveProject, project)
 	if err != nil {
 		return "", ProjectUpdate{}, err
+	}
+	if onDesk { // refused before the owner is looked up: a local-only project has none
+		if _, err := projectUpdateOnDesk(gid, ProjectUpdate{Owner: in.Owner, StartOn: in.StartOn, DueOn: in.DueOn}); err != nil {
+			return "", ProjectUpdate{}, err
+		}
 	}
 	now := p.Clock()
 	once := *p

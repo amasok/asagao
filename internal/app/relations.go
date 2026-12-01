@@ -94,6 +94,9 @@ type FieldValue struct {
 // is returned. A follower, project or task that does not resolve is a *FieldError whose
 // Field is that name; a tag's error is the store's, as it is.
 func (r *Relations) Resolve(ctx context.Context, taskGID string, in RelationsInput) (RelationEdit, error) {
+	if err := relationsOnDesk(taskGID, in); err != nil || isDesk(taskGID) {
+		return RelationEdit{}, err // a local-only task has none of them: nothing to resolve
+	}
 	var e RelationEdit
 	var err error
 	if e.Tags, err = r.Store.ResolveTagEdit(ctx, in.AddTags, in.RemoveTags); err != nil {
@@ -153,6 +156,12 @@ func (r *Relations) ResolveFields(ctx context.Context, taskGID string, in map[st
 // multi_enum field that the field does not have is an option to add (see
 // FieldOptions.ParseAdding). Nothing is written.
 func (r *Relations) ResolveFieldsAdding(ctx context.Context, taskGID string, in map[string]any, addOptions bool) ([]FieldValue, error) {
+	if isDesk(taskGID) {
+		if len(in) == 0 {
+			return nil, nil
+		}
+		return nil, deskFields("task", taskGID, "custom_fields")
+	}
 	var out []FieldValue
 	for _, name := range slices.Sorted(maps.Keys(in)) {
 		f, err := r.Store.ResolveCustomField(ctx, taskGID, name)
@@ -187,6 +196,12 @@ func (r *Relations) FieldOptions() *FieldOptions {
 // tags, custom fields, dependencies, followers, projects. It stops at the first error;
 // the writes before it stay (each is its own local write).
 func (r *Relations) Apply(ctx context.Context, taskGID string, e RelationEdit, fields []FieldValue) error {
+	if isDesk(taskGID) {
+		if e.Empty() && len(fields) == 0 {
+			return nil
+		}
+		return deskFields("task", taskGID, "tags, followers, projects, dependencies, custom_fields")
+	}
 	if err := r.Store.ApplyTagEdit(ctx, taskGID, e.Tags, r.Clock()); err != nil {
 		return err
 	}
@@ -215,6 +230,9 @@ func (r *Relations) Apply(ctx context.Context, taskGID string, e RelationEdit, f
 
 // SetTag adds (on) or removes the tag tagGID, which exists, on task taskGID.
 func (r *Relations) SetTag(ctx context.Context, taskGID, tagGID string, on bool) error {
+	if err := deskFields("task", taskGID, "tags"); err != nil {
+		return err
+	}
 	if on {
 		_, err := r.Store.AddTagLocal(ctx, taskGID, tagGID, "", r.Clock())
 		return err
@@ -224,23 +242,41 @@ func (r *Relations) SetTag(ctx context.Context, taskGID, tagGID string, on bool)
 
 // AddNewTag creates a tag named name and adds it to task taskGID.
 func (r *Relations) AddNewTag(ctx context.Context, taskGID, name string) error {
+	if err := deskFields("task", taskGID, "tags"); err != nil {
+		return err
+	}
 	_, err := r.Store.AddTagLocal(ctx, taskGID, "", name, r.Clock())
 	return err
 }
 
 // SetFollower adds (follow) or removes the user userGID as a follower of task taskGID.
 func (r *Relations) SetFollower(ctx context.Context, taskGID, userGID string, follow bool) error {
+	if err := deskFields("task", taskGID, "followers"); err != nil {
+		return err
+	}
 	return r.Store.SetFollowerLocal(ctx, taskGID, userGID, follow, r.Clock())
 }
 
 // SetProject adds task taskGID to the project projectGID (in its first section, as Asana
 // does), or removes it.
 func (r *Relations) SetProject(ctx context.Context, taskGID, projectGID string, add bool) error {
+	if err := deskFields("task", taskGID, "projects"); err != nil {
+		return err
+	}
+	if isDesk(projectGID) {
+		return deskCross("Asana task %s cannot be put in local-only project %s; use copy_to_local", taskGID, projectGID)
+	}
 	return r.Store.SetProjectLocal(ctx, taskGID, projectGID, "", add, r.Clock())
 }
 
 // SetDependency adds (add) or removes the dependency: task waitingGID waits for blockerGID.
 func (r *Relations) SetDependency(ctx context.Context, waitingGID, blockerGID string, add bool) error {
+	if err := deskFields("task", waitingGID, "dependencies"); err != nil {
+		return err
+	}
+	if err := deskFields("task", blockerGID, "dependents"); err != nil {
+		return err
+	}
 	return r.Store.SetDependencyLocal(ctx, waitingGID, blockerGID, add, r.Clock())
 }
 
@@ -254,5 +290,8 @@ func (r *Relations) ParseFieldValue(ctx context.Context, fieldGID string, input 
 // SetFieldHere sets the custom field fieldGID of task taskGID to value, already in the
 // stored form (nil clears). It returns the value as text ("" when empty).
 func (r *Relations) SetFieldHere(ctx context.Context, taskGID, fieldGID string, value any) (string, error) {
+	if err := deskFields("task", taskGID, "custom_fields"); err != nil {
+		return "", err
+	}
 	return r.Store.SetCustomFieldLocal(ctx, taskGID, fieldGID, value, r.Clock())
 }

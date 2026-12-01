@@ -7,6 +7,7 @@ package wire
 import (
 	"context"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/amasok/asagao/internal/app"
@@ -15,6 +16,7 @@ import (
 	"github.com/amasok/asagao/internal/auth"
 	"github.com/amasok/asagao/internal/auth/tokenstore"
 	"github.com/amasok/asagao/internal/config"
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/richtext"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/sync"
@@ -86,6 +88,8 @@ type UseCaseStore interface {
 	app.ProjectOpenStore
 	app.ViewStateStore
 	app.ResetStore
+	app.DeskStore
+	app.DeskQueryStore
 }
 
 // UseCases are the use cases over st, writing rich text with richtext.Converter: what the
@@ -96,8 +100,14 @@ func UseCases[S UseCaseStore](st S) *app.UseCases {
 		Sections: st, TaskOps: st, Tags: st, Copies: st, FieldOptions: st, ProjectFields: st,
 		Notifications: st, Outbox: st, Goals: st, TimeTracking: st, Push: st, GitLink: st,
 		CustomIDs: st, QuickAdd: st, Query: st, ProjectOpen: st, ViewState: st, Reset: st,
+		Desk: st, DeskQuery: st,
 	}, richtext.Converter{})
 }
+
+// CLIActor is who the CLI writes local-only data as (UseCases.WithDesk): desk.ByCLIAgent
+// when the environment says an agent runs it (ASAGAO_ACTOR=agent, CLAUDECODE=1, …;
+// desk.CLIActor), else desk.ByCLI.
+func CLIActor() string { return desk.CLIActor(os.Getenv) }
 
 // OpenStore opens (creating it if need be) the local store at path. Dropped changes are
 // recorded with the display's description of them (format.DescribeChange).

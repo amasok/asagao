@@ -61,6 +61,9 @@ var ErrNoBrief = errors.New("このプロジェクトにはブリーフがあり
 // while a 402 hides the brief API in its workspace (for plan.RecheckAfter), and
 // ErrBriefForbidden when the cache says Asana does not give this project's brief (403).
 func (b *Briefs) Available(ctx context.Context, projectGID string) error {
+	if err := deskOnlyAsana("project briefs", projectGID); err != nil {
+		return err
+	}
 	ws, err := b.Store.ProjectWorkspace(ctx, projectGID)
 	if err != nil {
 		return err
@@ -121,6 +124,9 @@ func (b *Briefs) SaveHere(ctx context.Context, gid string, in BriefInput) (bool,
 
 // Save resolves the project (by gid or name) and is SaveHere. It returns its gid.
 func (b *Briefs) Save(ctx context.Context, project string, in BriefInput) (string, bool, error) {
+	if err := deskOnlyAsana("project briefs", project); err != nil {
+		return "", false, err
+	}
 	gid, err := b.Store.ResolveProject(ctx, project)
 	if err != nil {
 		return "", false, err
@@ -146,6 +152,9 @@ func (b *Briefs) DeleteHere(ctx context.Context, gid string) error {
 
 // Delete resolves the project (by gid or name) and is DeleteHere. It returns its gid.
 func (b *Briefs) Delete(ctx context.Context, project string) (string, error) {
+	if err := deskOnlyAsana("project briefs", project); err != nil {
+		return "", err
+	}
 	gid, err := b.Store.ResolveProject(ctx, project)
 	if err != nil {
 		return "", err
