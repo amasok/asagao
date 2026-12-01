@@ -190,7 +190,7 @@ func TestAttackCollapseInFieldGroup(t *testing.T) {
 	if got := h.visibleGIDs(); !slices.Contains(got, "t1") {
 		t.Fatalf("the section 家具 got collapsed by a field group: %v", got)
 	}
-	if g := h.m.list.grouping.kind; g != groupSection {
+	if g := h.m.list.grouping.Kind; g != groupSection {
 		t.Fatalf("grouping %v", g)
 	}
 }
@@ -212,7 +212,7 @@ func TestAttackGroupingIsPerProjectAndNotInSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.run(h.m.loadTasks())
-	if h.m.list.grouping.kind != groupSection {
+	if h.m.list.grouping.Kind != groupSection {
 		t.Fatalf("unknown field gid should fall back: %+v", h.m.list.grouping)
 	}
 	h.chooseGroup("作業ステータス")
@@ -316,7 +316,7 @@ func TestAttackSavedSearchRoundTrip(t *testing.T) {
 	h.key("esc")
 	h.m.list.saved = nil
 	h.run(h.m.loadTasks())
-	if h.m.list.grouping.kind != groupAssignee || !slices.Equal(h.headers(), []string{"Me", "Partner"}) {
+	if h.m.list.grouping.Kind != groupAssignee || !slices.Equal(h.headers(), []string{"Me", "Partner"}) {
 		t.Fatalf("grouping %+v headers %v", h.m.list.grouping, h.headers())
 	}
 }

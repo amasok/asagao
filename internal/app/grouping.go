@@ -1,0 +1,297 @@
+package app
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/amasok/asagao/internal/readmodel"
+)
+
+// What a project's tasks are grouped by (#94, #96): its sections, a single-choice custom
+// field of the project, or the assignee. The TUI keeps the choice per project (ViewState);
+// the CLI and MCP take it as an argument. The groups, their order and colors are the same
+// in all three entry points.
+
+// GroupKind is what a project's tasks are grouped by.
+type GroupKind int
+
+const (
+	GroupBySection GroupKind = iota
+	GroupByField
+	GroupByAssignee
+)
+
+// Grouping is what the tasks of a project are grouped by.
+type Grouping struct {
+	Kind  GroupKind
+	Field readmodel.GroupField // GroupByField
+}
+
+// The names of the groupings that are not a field, as the CLI and MCP take them, and the
+// stored form of a grouping (ViewState.GroupBy: "" = sections).
+const (
+	GroupByAssigneeName = "assignee"
+	GroupBySectionName  = "section"
+	groupByFieldPrefix  = "field:"
+)
+
+// Stored is the grouping as ViewState keeps it.
+func (g Grouping) Stored() string {
+	switch g.Kind {
+	case GroupByField:
+		return groupByFieldPrefix + g.Field.GID
+	case GroupByAssignee:
+		return GroupByAssigneeName
+	}
+	return ""
+}
+
+// Label is the grouping as the TUI's header and chooser show it.
+func (g Grouping) Label() string {
+	switch g.Kind {
+	case GroupByField:
+		return g.Field.Name
+	case GroupByAssignee:
+		return "担当者"
+	}
+	return "セクション"
+}
+
+// StoredGrouping reads a stored grouping (Stored) against the project's fields. A field
+// that is no longer attached to the project, no longer a single-choice field or read-only
+// falls back to sections.
+func StoredGrouping(raw string, fields []readmodel.GroupField) Grouping {
+	switch {
+	case raw == GroupByAssigneeName:
+		return Grouping{Kind: GroupByAssignee}
+	case strings.HasPrefix(raw, groupByFieldPrefix):
+		gid := strings.TrimPrefix(raw, groupByFieldPrefix)
+		for _, f := range fields {
+			if f.GID == gid && f.Editable {
+				return Grouping{Kind: GroupByField, Field: f}
+			}
+		}
+	}
+	return Grouping{}
+}
+
+// ParseGroupBy reads what the CLI's --group-by and MCP's group_by name: "section",
+// "assignee", or a single-choice field of the project by gid or name (any case, as
+// --field / field find it). A field that cannot group (not attached to the project, not
+// single-choice, read-only) is an error that names those that can.
+func ParseGroupBy(arg string, fields []readmodel.GroupField) (Grouping, error) {
+	arg = strings.TrimSpace(arg)
+	switch strings.ToLower(arg) {
+	case GroupBySectionName:
+		return Grouping{}, nil
+	case GroupByAssigneeName:
+		return Grouping{Kind: GroupByAssignee}, nil
+	}
+	var found *readmodel.GroupField
+	for i, f := range fields {
+		if f.GID == arg {
+			found = &fields[i]
+			break
+		}
+	}
+	if found == nil {
+		for i, f := range fields {
+			if strings.EqualFold(f.Name, arg) {
+				found = &fields[i]
+				break
+			}
+		}
+	}
+	if found != nil && found.Editable {
+		return Grouping{Kind: GroupByField, Field: *found}, nil
+	}
+	names := []string{GroupBySectionName, GroupByAssigneeName}
+	for _, f := range fields {
+		if f.Editable {
+			names = append(names, f.Name)
+		}
+	}
+	choices := `"` + strings.Join(names, `", "`) + `"`
+	if found != nil {
+		return Grouping{}, fmt.Errorf("custom field %q is read-only, so tasks cannot be grouped by it; choose one of %s", found.Name, choices)
+	}
+	return Grouping{}, fmt.Errorf("%q is not a single-choice custom field of the project; choose one of %s", arg, choices)
+}
+
+// GroupBy resolves arg (ParseGroupBy) against the fields of project.
+func (q Query) GroupBy(ctx context.Context, project, arg string) (Grouping, error) {
+	fields, err := q.ProjectGroupFields(ctx, project)
+	if err != nil {
+		return Grouping{}, err
+	}
+	return ParseGroupBy(arg, fields)
+}
+
+// TaskGroup is a group of a project's tasks: a header in a list, a column on the board.
+type TaskGroup struct {
+	Key, Name string
+	Color     string // Asana's color name of an enum option ("" none)
+	// Value is what a task moved here gets: the section gid, the option gid, the user gid
+	// ("" for 未設定 / 未割り当て); Settable says a task can be moved here at all.
+	Value    string
+	Settable bool
+	// KeepList / KeepBoard: shown when it has no tasks (in the list / on the board)
+	KeepList, KeepBoard bool
+}
+
+// GroupTasks returns the groups of project's tasks under g, in order, and the group (its
+// index) of each task. sections are the project's, in order (for GroupBySection).
+func GroupTasks(g Grouping, project string, sections []readmodel.SectionView, tasks []readmodel.TaskSummary) ([]TaskGroup, func(readmodel.TaskSummary) int) {
+	switch g.Kind {
+	case GroupByField:
+		return fieldGroups(g.Field, tasks)
+	case GroupByAssignee:
+		return assigneeGroups(tasks)
+	}
+	groups := make([]TaskGroup, 0, len(sections)+1)
+	index := map[string]int{}
+	for _, s := range sections {
+		index[s.GID] = len(groups)
+		// Empty sections are shown too (as in Asana), so they can be renamed, moved or deleted.
+		groups = append(groups, TaskGroup{Key: s.GID, Name: s.Name, Value: s.GID, Settable: true, KeepList: true, KeepBoard: true})
+	}
+	other := len(groups)
+	groups = append(groups, TaskGroup{Key: "other", Name: "その他"})
+	return groups, func(t readmodel.TaskSummary) int {
+		for _, m := range t.Memberships {
+			if m.ProjectGID == project {
+				if i, ok := index[m.SectionGID]; ok {
+					return i
+				}
+			}
+		}
+		return other
+	}
+}
+
+// taskEnumValue is the option gid task t has in field ("" none).
+func taskEnumValue(t readmodel.TaskSummary, field string) string {
+	for _, f := range t.CustomFields {
+		if f.GID == field {
+			if v, ok := f.Value.(string); ok {
+				return v
+			}
+		}
+	}
+	return ""
+}
+
+// fieldGroups groups by the options of an enum field, in Asana's order and colors. A
+// disabled option is shown only while tasks have it; tasks with no value are under
+// 未設定, last.
+func fieldGroups(f readmodel.GroupField, tasks []readmodel.TaskSummary) ([]TaskGroup, func(readmodel.TaskSummary) int) {
+	prefix := groupByFieldPrefix + f.GID + ":"
+	groups := make([]TaskGroup, 0, len(f.Options)+1)
+	index := map[string]int{}
+	for _, o := range f.Options {
+		index[o.GID] = len(groups)
+		groups = append(groups, TaskGroup{Key: prefix + o.GID, Name: o.Name, Color: o.Color, Value: o.GID,
+			Settable: o.Enabled, KeepList: o.Enabled, KeepBoard: o.Enabled})
+	}
+	// values whose option is not known (yet): their own group, not settable
+	for _, t := range tasks {
+		if v := taskEnumValue(t, f.GID); v != "" {
+			if _, ok := index[v]; !ok {
+				index[v] = len(groups)
+				name := v
+				for _, cf := range t.CustomFields {
+					if cf.GID == f.GID && cf.Display != "" {
+						name = cf.Display
+					}
+				}
+				groups = append(groups, TaskGroup{Key: prefix + v, Name: name})
+			}
+		}
+	}
+	none := len(groups)
+	groups = append(groups, TaskGroup{Key: prefix + "none", Name: "未設定", Settable: true, KeepBoard: true})
+	return groups, func(t readmodel.TaskSummary) int {
+		if i, ok := index[taskEnumValue(t, f.GID)]; ok {
+			return i
+		}
+		return none
+	}
+}
+
+// assigneeGroups groups by assignee, by name; unassigned tasks are under 未割り当て, last.
+func assigneeGroups(tasks []readmodel.TaskSummary) ([]TaskGroup, func(readmodel.TaskSummary) int) {
+	var users []readmodel.UserRef
+	for _, t := range tasks {
+		if t.Assignee != nil && t.Assignee.GID != "" && !slices.ContainsFunc(users, func(u readmodel.UserRef) bool { return u.GID == t.Assignee.GID }) {
+			users = append(users, readmodel.UserRef{GID: t.Assignee.GID, Name: t.Assignee.Name})
+		}
+	}
+	slices.SortStableFunc(users, func(a, b readmodel.UserRef) int {
+		return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.GID, b.GID))
+	})
+	groups := make([]TaskGroup, 0, len(users)+1)
+	index := map[string]int{}
+	for _, u := range users {
+		index[u.GID] = len(groups)
+		name := u.Name
+		if name == "" {
+			name = u.GID
+		}
+		groups = append(groups, TaskGroup{Key: "assignee:" + u.GID, Name: name, Value: u.GID, Settable: true})
+	}
+	none := len(groups)
+	groups = append(groups, TaskGroup{Key: "assignee:none", Name: "未割り当て", Settable: true, KeepBoard: true})
+	return groups, func(t readmodel.TaskSummary) int {
+		if t.Assignee != nil {
+			if i, ok := index[t.Assignee.GID]; ok {
+				return i
+			}
+		}
+		return none
+	}
+}
+
+// GroupedTasks is a group of tasks as the CLI's --json and MCP's list_tasks return it.
+type GroupedTasks struct {
+	Name string `json:"name"`
+	// Color is Asana's color of the enum option (field groupings only).
+	Color string `json:"color,omitempty"`
+	// Value is what identifies the group: the section gid, the option gid or the user gid
+	// ("" for the tasks with no value, and for その他).
+	Value string                  `json:"value,omitempty"`
+	Count int                     `json:"count"`
+	Tasks []readmodel.TaskSummary `json:"tasks"`
+}
+
+// GroupProjectTasks groups tasks of project under g as the CLI and MCP list them: the
+// groups the TUI's list shows (an empty group only where the list keeps it: an empty
+// section, an enabled option), in the same order.
+func (q Query) GroupProjectTasks(ctx context.Context, project string, g Grouping, tasks []readmodel.TaskSummary) ([]GroupedTasks, error) {
+	var sections []readmodel.SectionView
+	if g.Kind == GroupBySection {
+		var err error
+		if sections, err = q.ProjectSections(ctx, project); err != nil {
+			return nil, err
+		}
+	}
+	groups, bucket := GroupTasks(g, project, sections, tasks)
+	out := make([]GroupedTasks, len(groups))
+	for i, gr := range groups {
+		out[i] = GroupedTasks{Name: gr.Name, Color: gr.Color, Value: gr.Value, Tasks: []readmodel.TaskSummary{}}
+	}
+	for _, t := range tasks {
+		b := bucket(t)
+		out[b].Tasks = append(out[b].Tasks, t)
+	}
+	kept := out[:0]
+	for i, gr := range out {
+		gr.Count = len(gr.Tasks)
+		if gr.Count > 0 || groups[i].KeepList {
+			kept = append(kept, gr)
+		}
+	}
+	return kept, nil
+}

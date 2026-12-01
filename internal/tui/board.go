@@ -52,7 +52,7 @@ func (m *Model) boardColumns() []boardColumn {
 		b := bucket(t)
 		cols[b].tasks = append(cols[b].tasks, refs[i])
 	}
-	return slices.DeleteFunc(cols, func(c boardColumn) bool { return len(c.tasks) == 0 && !c.keepBoard })
+	return slices.DeleteFunc(cols, func(c boardColumn) bool { return len(c.tasks) == 0 && !c.KeepBoard })
 }
 
 func (m *Model) boardSelected() *readmodel.TaskSummary {
@@ -120,7 +120,7 @@ func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
 			step = 1
 		}
 		target := m.board.col + step
-		for target >= 0 && target < len(cols) && !cols[target].settable { // e.g. a disabled option
+		for target >= 0 && target < len(cols) && !cols[target].Settable { // e.g. a disabled option
 			target += step
 		}
 		if target < 0 || target >= len(cols) {
@@ -178,14 +178,14 @@ func (m *Model) renderBoard(w, h int) string {
 		if len(col.tasks) == 0 {
 			lines = []string{m.st.dim.Render("（なし）")}
 		}
-		title := fmt.Sprintf("%s%s (%d)", dotText(col.color), col.name, len(col.tasks))
+		title := fmt.Sprintf("%s%s (%d)", dotText(col.Color), col.Name, len(col.tasks))
 		if i == m.board.colOffset && i > 0 {
 			title = "‹ " + title
 		}
 		if i == m.board.colOffset+visible-1 && i < len(cols)-1 {
 			title += " ›"
 		}
-		panes = append(panes, m.dotPane(title, col.color, lines, colW, h, m.focus == paneList && i == m.board.col))
+		panes = append(panes, m.dotPane(title, col.Color, lines, colW, h, m.focus == paneList && i == m.board.col))
 	}
 	return strings.Join(joinColumns(panes), "\n")
 }
@@ -536,18 +536,18 @@ func (m *Model) moveTask(t readmodel.TaskSummary, project, section, sectionName 
 // grouped by (outbox), or its assignee.
 func (m *Model) moveCard(t readmodel.TaskSummary, g taskGroup) tea.Cmd {
 	m.list.selectAfter = t.GID // the cursor follows the card to its new column
-	switch gr := m.list.grouping; gr.kind {
+	switch gr := m.list.grouping; gr.Kind {
 	case groupField:
-		f := readmodel.CustomFieldView{GID: gr.field.GID, Name: gr.field.Name, Type: readmodel.CFEnum, Editable: true}
+		f := readmodel.CustomFieldView{GID: gr.Field.GID, Name: gr.Field.Name, Type: readmodel.CFEnum, Editable: true}
 		var value any
-		if g.value != "" {
-			value = g.value
+		if g.Value != "" {
+			value = g.Value
 		}
 		return m.setField(t, f, value, false)
 	case groupAssignee:
-		return m.assign(t, g.value, g.name)
+		return m.assign(t, g.Value, g.Name)
 	}
-	return m.moveTask(t, m.currentScope().project, g.value, g.name)
+	return m.moveTask(t, m.currentScope().project, g.Value, g.Name)
 }
 
 // --- keys that switch views ---

@@ -86,12 +86,12 @@ func queryRows(ctx context.Context, st *app.UseCases, sc scope, g grouping, quer
 		names := make([]string, len(groups))
 		keys := make([]string, len(groups))
 		for i, gr := range groups {
-			names[i], keys[i] = gr.name, gr.key
+			names[i], keys[i] = gr.Name, gr.Key
 		}
-		rows := groupKeyedKeep(tasks, names, keys, bucket, func(b int) bool { return groups[b].keepList })
+		rows := groupKeyedKeep(tasks, names, keys, bucket, func(b int) bool { return groups[b].KeepList })
 		color := map[string]string{}
 		for _, gr := range groups {
-			color[gr.key] = gr.color
+			color[gr.Key] = gr.Color
 		}
 		for i := range rows {
 			if rows[i].isHeader() {
