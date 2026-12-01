@@ -103,9 +103,9 @@ func dotText(c string) string {
 // the color dot, the name.
 func headerText(r row) string {
 	if r.collapsed {
-		return fmt.Sprintf("▸ %s%s (%d)", dotText(r.color), r.header, r.count)
+		return fmt.Sprintf("%s %s%s (%d)", markFolded, dotText(r.color), r.header, r.count)
 	}
-	return "▾ " + dotText(r.color) + r.header
+	return markExpanded + " " + dotText(r.color) + r.header
 }
 
 // withDot renders text in style, its first dot ("● ", from dotText) in the Asana color c.

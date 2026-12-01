@@ -270,17 +270,17 @@ func (m *Model) tlNameCell(t *readmodel.TaskSummary, depth, w int, selected, foc
 	mark := "☐"
 	switch {
 	case isMilestone(t):
-		mark = "◆"
+		mark = markMilestone
 	case t.Completed:
 		mark = "☑"
 	}
 	if depth > 0 {
-		mark = strings.Repeat("  ", depth-1) + "└ " + mark
+		mark = strings.Repeat("  ", depth-1) + markChild + " " + mark
 	}
 	s := mark + " " + t.Name
 	// The list's marks (an approval's status, a custom type and its status, what it waits
 	// for), but the milestone's ◆, which is the mark here.
-	if badges := strings.TrimSpace(strings.TrimPrefix(format.TaskBadges(*t), "◆")); badges != "" {
+	if badges := strings.TrimSpace(strings.TrimPrefix(format.TaskBadges(*t), markMilestone)); badges != "" {
 		s += " " + badges
 	}
 	if t.NumSubtasks > 0 {

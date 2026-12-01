@@ -18,8 +18,17 @@ const (
 	markDone      = "☑" // a completed task
 	markSubtasks  = "↳" // how many subtasks a task has (folded)
 	markExpanded  = "▾" // how many subtasks a task has (shown under it)
+	markFolded    = "▸" // a group (section) folded in the list, with its count
+	markChild     = "└" // a subtask opened under its task in the list
+	markParent    = "⊂" // the parent of a subtask listed on its own (My Tasks, search)
+	markMilestone = "◆" // a milestone (also the timeline's)
+	markLike      = "♥" // how many liked a task (the detail)
+	markNoLike    = "♡" // no one liked it yet
+	markSyncing   = "⟳" // syncing (the header)
+	markOffline   = "○" // not reaching Asana (the header, with why)
 )
 
 // marks lists every mark above (for the check against docs/tui.md).
 var marks = []string{markLocal, markSending, markPending, markConflict, markFailed, markUnfetched, markMyTasks,
-	markInbox, markRecent, markDot, markOpen, markDone, markSubtasks, markExpanded}
+	markInbox, markRecent, markDot, markOpen, markDone, markSubtasks, markExpanded, markFolded, markChild, markParent,
+	markMilestone, markLike, markNoLike, markSyncing, markOffline}

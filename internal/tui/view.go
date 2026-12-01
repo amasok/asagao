@@ -189,7 +189,7 @@ func (m *Model) renderBody(h int) string {
 			title = "詳細（z / esc で戻る）"
 		}
 		if m.detail.fetchingFor != "" && m.detail.task != nil && m.detail.fetchingFor == m.detail.task.GID {
-			title += " ⟳"
+			title += " " + markSyncing
 		}
 		panes = append(panes, m.pane(title, strings.Split(m.detail.view.View(), "\n"), dw, h, m.focus == paneDetail))
 	}
@@ -591,7 +591,7 @@ func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, s
 		check = markSending
 	}
 	if depth > 0 { // expanded subtask: indent under its parent
-		check = strings.Repeat("  ", depth-1) + "└ " + check
+		check = strings.Repeat("  ", depth-1) + markChild + " " + check
 	}
 	due := shortDue(t.DueOn, m.deps.Now())
 	extra := fieldBadges(t)
@@ -618,7 +618,7 @@ func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, s
 	if depth == 0 && (m.currentScope().kind == scopeMyTasks || m.search.query != "") {
 		switch {
 		case t.ParentName != "":
-			extra += "  ⊂ " + t.ParentName // a subtask listed on its own
+			extra += "  " + markParent + " " + t.ParentName // a subtask listed on its own
 		case len(t.Memberships) > 0:
 			extra += "  " + t.Memberships[0].ProjectName
 		}
@@ -794,7 +794,7 @@ func (m *Model) renderDetail(w int) string {
 	}
 	likes := ""
 	if d.NumLikes > 0 || d.Liked {
-		likes = fmt.Sprintf("♥ %d", d.NumLikes)
+		likes = fmt.Sprintf("%s %d", markLike, d.NumLikes)
 		if d.Liked {
 			likes += "（いいね済み）"
 		}
@@ -802,7 +802,7 @@ func (m *Model) renderDetail(w int) string {
 	if !local {
 		field(itemTags, "タグ", tags, "なし")
 		field(itemFollowers, "フォロワー", strings.Join(followers, "、"), "なし")
-		field(itemLike, "いいね", likes, "♡ なし")
+		field(itemLike, "いいね", likes, markNoLike+" なし")
 	}
 	for i, f := range d.CustomFields {
 		if local {

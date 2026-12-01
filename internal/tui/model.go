@@ -1191,17 +1191,17 @@ func clamp(v, lo, hi int) int {
 func (m *Model) syncStatus() (string, bool) {
 	switch {
 	case m.syncState.running:
-		return "⟳ 同期中", true
+		return markSyncing + " 同期中", true
 	case m.syncState.busy:
-		return "⟳ 別の asagao が同期中（少し後にもう一度同期します）", true
+		return markSyncing + " 別の asagao が同期中（少し後にもう一度同期します）", true
 	case errors.Is(m.syncState.err, sync.ErrAccountChanged):
-		return "○ アカウントが違うため同期を停止中", false
+		return markOffline + " アカウントが違うため同期を停止中", false
 	case m.deps.NewSyncer == nil:
-		return "○ オフライン", false
+		return markOffline + " オフライン", false
 	case errors.Is(m.syncState.err, auth.ErrNotLoggedIn):
-		return "○ 未ログイン（asagao auth login --pat）", false
+		return markOffline + " 未ログイン（asagao auth login --pat）", false
 	case auth.LoginHelp(m.syncState.err) != "":
-		return "○ ログインし直してください（案内は下の行）", false
+		return markOffline + " ログインし直してください（案内は下の行）", false
 	case m.syncState.err != nil:
 		if errors.Is(m.syncState.err, context.Canceled) {
 			return "", true
