@@ -14,14 +14,14 @@ import (
 // changing its parent. Moving to a place in a section is move_task's insert_before /
 // insert_after.
 func (s *Server) addTaskOpTools(srv *mcp.Server, write func(destructive bool) *mcp.ToolAnnotations) {
-	mcp.AddTool(srv, &mcp.Tool{Name: "delete_task", Annotations: write(true),
+	addTool(srv, &mcp.Tool{Name: "delete_task", Annotations: write(true),
 		Description: "Delete a task with its subtasks (Asana keeps it in its trash for a while). " +
 			"Only delete a task the user asked to delete. Call it with dry_run first to see what goes with it " +
 			"(subtasks, unsent changes) and confirm with the user. Until the delete is sent the task is hidden, " +
 			"and the user can still undo it by discarding the outbox entry (resolve_outbox). " +
 			"Exception: a local-only (desk:) task you created yourself as a working note may be deleted without asking " +
 			"(Asana is not affected; it is removed at once with its subtasks and comments, and the user can restore it in the TUI)."}, s.deleteTask)
-	mcp.AddTool(srv, &mcp.Tool{Name: "set_parent", Annotations: write(false),
+	addTool(srv, &mcp.Tool{Name: "set_parent", Annotations: write(false),
 		Description: "Make a task a subtask of another task (parent), or a top-level task again (parent empty). " +
 			"insert_before / insert_after put it just before / after another subtask of the parent."}, s.setParent)
 }

@@ -18,7 +18,7 @@ type UpdateProjectFieldsInput struct {
 }
 
 func (s *Server) addFieldTools(srv *mcp.Server, write func(destructive bool) *mcp.ToolAnnotations) {
-	mcp.AddTool(srv, &mcp.Tool{Name: "update_project_custom_fields", Annotations: write(true),
+	addTool(srv, &mcp.Tool{Name: "update_project_custom_fields", Annotations: write(true),
 		Description: "Add custom fields of the workspace to a project, or remove them from it (queued, sent now if Asana is reachable). " +
 			"get_project with include_available_fields lists the fields that can be added. Removing takes the field and its values " +
 			"off the project's tasks: ask the user before removing. To add an option to an enum field, use update_task with add_missing_options."},

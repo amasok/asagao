@@ -209,7 +209,7 @@ func (m *Model) cardLine(t *readmodel.TaskSummary, w int, today string, selected
 	if badges := format.TaskBadges(*t); badges != "" {
 		name = t.Name + " " + badges + fieldBadges(t)
 	}
-	if t.Pending && !t.LocalOnly { // (never on the local-only: ⌂ is never sent)
+	if t.Pending && !t.Place.IsDesk() { // (never on the local-only: ⌂ is never sent)
 		name += " " + markPending
 	}
 	sending := t.SendingTo != "" // a local-only task being sent (desk.go): dim, ⇡
@@ -639,7 +639,7 @@ func (m *Model) moveTask(t readmodel.TaskSummary, project, section, sectionName 
 // moveCard moves a card to the board column g: to its section, its option of the field
 // grouped by (outbox), or its assignee.
 func (m *Model) moveCard(t readmodel.TaskSummary, g taskGroup) tea.Cmd {
-	if t.LocalOnly && t.SendingTo != "" { // waits until it is sent (desksend.go)
+	if t.Place.IsDesk() && t.SendingTo != "" { // waits until it is sent (desksend.go)
 		m.status = deskSendingRefused
 		return nil
 	}

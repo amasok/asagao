@@ -87,7 +87,7 @@ func (s *Pusher) batchGroup(ctx context.Context, ops []outbox.Op) ([]batchEntry,
 // batchEntryFor builds the request for op if it can go out in a batch (ok).
 func (s *Pusher) batchEntryFor(ctx context.Context, op outbox.Op) (e batchEntry, ok bool, err error) {
 	task := op.TaskGID
-	if !localgid.IsServer(task) || outbox.CheckNoDesk(op) != nil {
+	if !localgid.IsServer(task) || outbox.CheckAsanaOnly(op) != nil {
 		return e, false, nil // a local or desk gid: sent (or refused) on its own
 	}
 	e = batchEntry{op: op, task: task}

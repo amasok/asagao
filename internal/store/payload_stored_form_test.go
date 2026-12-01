@@ -476,14 +476,14 @@ func TestStoredPayloadMarkNotification(t *testing.T) {
 
 	// an entry already queued for it takes the new state, its other keys as they were
 	_, err = s.db.ExecContext(ctx, `INSERT INTO outbox(kind, task_gid, payload, base, state, created_at)
-		VALUES (?, 'n2', '{"workspace":"wX","name":"記録した名前","read":true}', '{}', 'pending', ?)`,
+		VALUES (?, 'n2', '{"workspace":"wx","name":"記録した名前","read":true}', '{}', 'pending', ?)`,
 		OpMarkNotification, formatTime(testNow))
 	must(t, err)
 	_, err = s.MarkNotificationsLocal(ctx, []string{"n2"}, false, testNow)
 	must(t, err)
 	wantStored(t, s, OpMarkNotification,
 		`{"workspace":"w1","name":"ソファを買う","read":true}`,
-		`{"workspace":"wX","name":"記録した名前","read":false}`)
+		`{"workspace":"wx","name":"記録した名前","read":false}`)
 }
 
 func TestStoredPayloadUpdateProject(t *testing.T) {

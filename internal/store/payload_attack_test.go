@@ -145,7 +145,7 @@ func TestAttackCompleteCreateMove(t *testing.T) {
 	gid, err := s.CreateTaskLocal(ctx, NewTask{ProjectGID: "p1", SectionGID: "s1", Name: "n", DueOn: "2026-12-01"}, testNow)
 	must(t, err)
 	id := storedOpID(t, s, OpCreateTask)
-	must(t, s.CompleteCreate(ctx, id, gid, "R1", &MoveTarget{Project: "p1", Section: "s2", From: "s1"}))
+	must(t, s.CompleteCreate(ctx, id, gid, "r1", &MoveTarget{Project: "p1", Section: "s2", From: "s1"}))
 	wantStored(t, s, OpMoveTask, `{"project":"p1","section":"s2","section_name":"手続き"}`)
 	if n := len(storedPayloads(t, s, OpCreateTask)); n != 0 {
 		t.Errorf("%d create entries left", n)

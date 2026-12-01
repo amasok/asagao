@@ -247,7 +247,7 @@ func TestDeskSendRefusals(t *testing.T) {
 		t.Errorf("queued %d more", n-before)
 	}
 
-	maybe := readmodel.TaskSummary{GID: "desk:00000000000000aa", Name: "見積もり", LocalOnly: true, MaybeInAsana: true}
+	maybe := readmodel.TaskSummary{GID: "desk:00000000000000aa", Name: "見積もり", Place: gid.PlaceDesk, MaybeInAsana: true}
 	h.send(tasksLoadedMsg{seq: h.m.list.seq, rows: []row{{header: "未分類"}, {task: &maybe}}, scope: h.m.scopeKey()})
 	h.key("u")
 	if h.m.picker != nil || h.m.status != fmt.Sprintf(deskMaybeDetail, desk.MemoName("見積もり")) {

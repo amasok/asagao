@@ -119,7 +119,7 @@ type (
 
 // deskSelected is the local task the actions act on, or nil for an Asana one (or none).
 func (m *Model) deskSelected() *readmodel.TaskSummary {
-	if t := m.actionTask(); t != nil && t.LocalOnly {
+	if t := m.actionTask(); t != nil && t.Place.IsDesk() {
 		return t
 	}
 	return nil
@@ -132,7 +132,7 @@ func (m *Model) deskOnLocal() bool {
 		return m.currentScope().local
 	}
 	if t := m.actionTask(); t != nil {
-		return t.LocalOnly
+		return t.Place.IsDesk()
 	}
 	return m.currentScope().local
 }
@@ -232,7 +232,7 @@ func (m *Model) deskReadyToCopy() bool {
 		return false
 	}
 	t := m.actionTask()
-	return t != nil && !t.LocalOnly
+	return t != nil && !t.Place.IsDesk()
 }
 
 // --- marked tasks of both kinds ---
@@ -243,7 +243,7 @@ func asanaOnly(bulk func(*Model, []readmodel.TaskSummary) tea.Cmd) func(*Model, 
 	return func(m *Model, tasks []readmodel.TaskSummary) tea.Cmd {
 		var asana []readmodel.TaskSummary
 		for _, t := range tasks {
-			if !t.LocalOnly {
+			if !t.Place.IsDesk() {
 				asana = append(asana, t)
 			}
 		}
@@ -385,7 +385,7 @@ func (m *Model) deskSend(c deskChoice, comments bool) tea.Cmd {
 // it may be moved: what the cache lacks is not deleted with it), then the confirmation.
 func (m *Model) startDeskCopy() tea.Cmd {
 	t := m.actionTask()
-	if t == nil || t.LocalOnly {
+	if t == nil || t.Place.IsDesk() {
 		return nil
 	}
 	c := deskChoice{kind: deskChoiceCopy, task: *t}

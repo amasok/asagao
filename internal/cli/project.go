@@ -56,7 +56,7 @@ func (a *app) projectCmd() *cobra.Command {
 				}
 				mark, name := "", p.Name
 				switch {
-				case p.LocalOnly:
+				case p.Place.IsDesk():
 					name = localMark + " " + name
 					mark = fmt.Sprintf("  [手元だけ・未完了 %d 件]", p.OpenTasks)
 				case p.Unfetched:
@@ -80,7 +80,7 @@ func (a *app) projectCmd() *cobra.Command {
 
 // projectGroup is the heading project p is listed under: the local-only ones under 手元.
 func projectGroup(p readmodel.ProjectView) string {
-	if p.LocalOnly {
+	if p.Place.IsDesk() {
 		return localMark + " 手元（Asana には送りません）"
 	}
 	return format.ProjectGroup(p)

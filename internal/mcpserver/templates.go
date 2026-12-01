@@ -67,19 +67,19 @@ const noTemplatesNote = "no templates: the plan may lack them, or none were made
 
 func (s *Server) addTemplateReadTools(srv *mcp.Server) {
 	live := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(true)}
-	mcp.AddTool(srv, &mcp.Tool{Name: "list_task_templates", Annotations: live,
+	addTool(srv, &mcp.Tool{Name: "list_task_templates", Annotations: live,
 		Description: "List the task templates of a project (read from Asana; needs Asana to be reachable)."}, s.listTaskTemplates)
-	mcp.AddTool(srv, &mcp.Tool{Name: "list_project_templates", Annotations: live,
+	addTool(srv, &mcp.Tool{Name: "list_project_templates", Annotations: live,
 		Description: "List the project templates of the workspace or a team, with the dates and roles each asks for (read from Asana; needs Asana to be reachable)."}, s.listProjectTemplates)
 }
 
 func (s *Server) addTemplateWriteTools(srv *mcp.Server, write func(bool) *mcp.ToolAnnotations) {
-	mcp.AddTool(srv, &mcp.Tool{Name: "create_task_from_template", Annotations: write(false),
+	addTool(srv, &mcp.Tool{Name: "create_task_from_template", Annotations: write(false),
 		Description: "Create a task (with its subtasks) from a task template of a project (needs Asana to be reachable)."}, s.createTaskFromTemplate)
-	mcp.AddTool(srv, &mcp.Tool{Name: "create_project_from_template", Annotations: write(false),
+	addTool(srv, &mcp.Tool{Name: "create_project_from_template", Annotations: write(false),
 		Description: "Create a project (with its sections and tasks) from a project template (needs Asana to be reachable). " +
 			"Give values for the template's requested dates (others are today) and roles."}, s.createProjectFromTemplate)
-	mcp.AddTool(srv, &mcp.Tool{Name: "duplicate_project", Annotations: write(false),
+	addTool(srv, &mcp.Tool{Name: "duplicate_project", Annotations: write(false),
 		Description: "Duplicate a project with its tasks, subtasks, members, dates, followers, tags and attachments (needs Asana to be reachable). " +
 			"Works without templates (any plan)."}, s.duplicateProject)
 }

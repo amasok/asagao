@@ -144,7 +144,7 @@ func editableBody(htmlNotes, plain string, imagePath func(gid string) string) st
 
 func docFor(ctx context.Context, st *app.UseCases, d *readmodel.TaskDetail, imagePath func(string) string) taskDoc {
 	doc := taskDoc{Name: d.Name, Due: d.DueOn, Completed: d.Completed, Body: editableBody(d.HTMLNotes, d.Notes, imagePath)}
-	if d.LocalOnly { // its notes are Markdown already
+	if d.Place.IsDesk() { // its notes are Markdown already
 		doc.Body, doc.Local = d.Notes, true
 	}
 	if d.Assignee != nil {

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/domain/gid"
 )
 
 // Fields requested for each resource (keep responses small; see requirements 8 章).
@@ -449,8 +450,8 @@ func (c *Client) DuplicateTask(ctx context.Context, taskGID, name string) (*Ref,
 
 // UploadAttachment uploads a file to a task (multipart POST /attachments).
 func (c *Client) UploadAttachment(ctx context.Context, parentGID, fileName string, data []byte) (*Attachment, error) {
-	if err := model.CheckNoDeskPath("/tasks/" + parentGID); err != nil {
-		return nil, err // the parent goes in the form, not the path
+	if !gid.IsServer(parentGID) { // the parent goes in the form, not the path (Issue #107)
+		return nil, fmt.Errorf("%w: parent=%q", model.ErrNotAsanaGID, parentGID)
 	}
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
@@ -469,6 +470,9 @@ func (c *Client) UploadAttachment(ctx context.Context, parentGID, fileName strin
 	}
 	q := fields(attachmentFields)
 	u := c.BaseURL + "/attachments?" + q.Encode()
+	if err := c.checkAsanaURL(u); err != nil {
+		return nil, err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, &buf)
 	if err != nil {
 		return nil, err

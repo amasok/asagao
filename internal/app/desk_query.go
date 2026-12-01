@@ -176,8 +176,8 @@ func (q Query) ReadTask(ctx context.Context, g string) (TaskRead, error) {
 }
 
 // ProjectsWithDesk lists the projects as ListProjectsInTeam does, and after them the
-// local-only ones (LocalOnly set). A team filters the local-only ones out (they are in no
-// team).
+// local-only ones (Place is gid.PlaceDesk). A team filters the local-only ones out (they
+// are in no team).
 func (q Query) ProjectsWithDesk(ctx context.Context, memberOnly bool, team string) ([]readmodel.ProjectView, error) {
 	ps, err := q.ListProjectsInTeam(ctx, memberOnly, team)
 	if err != nil || team != "" || q.Desk == nil {

@@ -363,7 +363,7 @@ func TestBatchRoundTripMatchesSingleEndpoints(t *testing.T) {
 			}
 			return &http.Response{
 				StatusCode: http.StatusOK,
-				Body:       io.NopCloser(strings.NewReader(`{"data":{"gid":"t/1"}}`)),
+				Body:       io.NopCloser(strings.NewReader(`{"data":{"gid":"t1"}}`)),
 				Header:     make(http.Header),
 			}, nil
 		})
@@ -381,61 +381,61 @@ func TestBatchRoundTripMatchesSingleEndpoints(t *testing.T) {
 	}{
 		{
 			"UpdateTask",
-			model.BatchUpdateTask("t/1", map[string]any{"completed": true}),
+			model.BatchUpdateTask("t1", map[string]any{"completed": true}),
 			func(c *Client) error {
-				_, err := c.UpdateTask(ctx, "t/1", map[string]any{"completed": true})
+				_, err := c.UpdateTask(ctx, "t1", map[string]any{"completed": true})
 				return err
 			},
 		},
 		{
 			"AddTaskToSection",
-			model.BatchMoveTaskToSection("s/1", "t/1"),
-			func(c *Client) error { return c.AddTaskToSection(ctx, "s/1", "t/1") },
+			model.BatchMoveTaskToSection("s1", "t1"),
+			func(c *Client) error { return c.AddTaskToSection(ctx, "s1", "t1") },
 		},
 		{
 			"AddTag",
-			model.BatchAddTag("t/1", "tag1"),
-			func(c *Client) error { return c.AddTag(ctx, "t/1", "tag1") },
+			model.BatchAddTag("t1", "tag1"),
+			func(c *Client) error { return c.AddTag(ctx, "t1", "tag1") },
 		},
 		{
 			"RemoveTag",
-			model.BatchRemoveTag("t/1", "tag1"),
-			func(c *Client) error { return c.RemoveTag(ctx, "t/1", "tag1") },
+			model.BatchRemoveTag("t1", "tag1"),
+			func(c *Client) error { return c.RemoveTag(ctx, "t1", "tag1") },
 		},
 		{
 			"AddFollowers",
-			model.BatchAddFollower("t/1", "u1"),
-			func(c *Client) error { return c.AddFollowers(ctx, "t/1", []string{"u1"}) },
+			model.BatchAddFollower("t1", "u1"),
+			func(c *Client) error { return c.AddFollowers(ctx, "t1", []string{"u1"}) },
 		},
 		{
 			"RemoveFollowers",
-			model.BatchRemoveFollower("t/1", "u1"),
-			func(c *Client) error { return c.RemoveFollowers(ctx, "t/1", []string{"u1"}) },
+			model.BatchRemoveFollower("t1", "u1"),
+			func(c *Client) error { return c.RemoveFollowers(ctx, "t1", []string{"u1"}) },
 		},
 		{
 			"AddProject without section",
-			model.BatchAddProject("t/1", "p1", ""),
-			func(c *Client) error { return c.AddProject(ctx, "t/1", "p1", "") },
+			model.BatchAddProject("t1", "p1", ""),
+			func(c *Client) error { return c.AddProject(ctx, "t1", "p1", "") },
 		},
 		{
 			"AddProject with section",
-			model.BatchAddProject("t/1", "p1", "s1"),
-			func(c *Client) error { return c.AddProject(ctx, "t/1", "p1", "s1") },
+			model.BatchAddProject("t1", "p1", "s1"),
+			func(c *Client) error { return c.AddProject(ctx, "t1", "p1", "s1") },
 		},
 		{
 			"RemoveProject",
-			model.BatchRemoveProject("t/1", "p1"),
-			func(c *Client) error { return c.RemoveProject(ctx, "t/1", "p1") },
+			model.BatchRemoveProject("t1", "p1"),
+			func(c *Client) error { return c.RemoveProject(ctx, "t1", "p1") },
 		},
 		{
 			"AddDependencies",
-			model.BatchAddDependency("t/1", "d1"),
-			func(c *Client) error { return c.AddDependencies(ctx, "t/1", []string{"d1"}) },
+			model.BatchAddDependency("t1", "d1"),
+			func(c *Client) error { return c.AddDependencies(ctx, "t1", []string{"d1"}) },
 		},
 		{
 			"RemoveDependencies",
-			model.BatchRemoveDependency("t/1", "d1"),
-			func(c *Client) error { return c.RemoveDependencies(ctx, "t/1", []string{"d1"}) },
+			model.BatchRemoveDependency("t1", "d1"),
+			func(c *Client) error { return c.RemoveDependencies(ctx, "t1", []string{"d1"}) },
 		},
 	}
 

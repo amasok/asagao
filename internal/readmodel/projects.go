@@ -1,6 +1,10 @@
 package readmodel
 
-import "time"
+import (
+	"time"
+
+	"github.com/amasok/asagao/internal/domain/gid"
+)
 
 // States of project_tasks / my_tasks cache coverage. Stored, so they must not change.
 const (
@@ -49,13 +53,14 @@ type ProjectView struct {
 	// Unfetched: the project's tasks are not in the cache, only the project (#54). They are
 	// fetched when it is opened (or by the next sync, once it was opened).
 	Unfetched bool `json:"unfetched,omitempty"`
-	// LocalOnly: a local-only (desk:) project (Issue #99), with who made and last changed
-	// it (as TaskSummary's) and how many of its tasks are incomplete.
-	LocalOnly bool   `json:"local_only,omitempty"`
-	CreatedBy string `json:"created_by,omitempty"`
-	ChangedBy string `json:"changed_by,omitempty"`
-	ChangedAt string `json:"changed_at,omitempty"`
-	OpenTasks int    `json:"open_tasks,omitempty"`
+	// Place is where the project is (as TaskSummary's): Asana's, or a local-only (desk:)
+	// project (Issue #99), with who made and last changed it (as TaskSummary's) and how
+	// many of its tasks are incomplete. JSON: "local_only".
+	Place     gid.Place `json:"local_only,omitzero"`
+	CreatedBy string    `json:"created_by,omitempty"`
+	ChangedBy string    `json:"changed_by,omitempty"`
+	ChangedAt string    `json:"changed_at,omitempty"`
+	OpenTasks int       `json:"open_tasks,omitempty"`
 }
 
 // TeamView is a team (of the teams I am in, or of a cached project).

@@ -209,7 +209,7 @@ func TestSyncEntriesSkipDeskGIDs(t *testing.T) {
 			t.Errorf("%s = %v", name, err)
 		}
 	}
-	if _, err := s.DownloadAttachment(ctx, task, "desk:0123456789abcdef"); !errors.Is(err, model.ErrDeskGID) {
+	if _, err := s.DownloadAttachment(ctx, task, "desk:0123456789abcdef"); !errors.Is(err, model.ErrNotAsanaGID) {
 		t.Errorf("DownloadAttachment = %v", err)
 	}
 	states, err := st.SyncStatesWithPrefix(ctx, "")
@@ -262,6 +262,71 @@ func TestPushRefusesDeskEntry(t *testing.T) {
 	}
 }
 
+// Issue #107: an entry naming GitHub's ids, with the "gh:" prefix or without it, that got
+// into the outbox anyway (an older build, a bug) is not sent, and fails.
+func TestPushRefusesGitHubEntry(t *testing.T) {
+	ws, _, s, st := setupPush(t)
+	ctx := context.Background()
+	db, err := sql.Open("sqlite", st.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.ExecContext(ctx, `INSERT INTO outbox(kind, task_gid, payload, created_at) VALUES
+		('create_task', 'local:0123', '{"workspace":"w1","name":"子","parent":"gh:PVTI_lADOABCD1234"}', '2026-11-13T09:00:00Z'),
+		('update_task', 'PVTI_lADOABCD1234', '{"name":"x"}', '2026-11-13T09:00:00Z'),
+		('add_project', 't1', '{"project":"gh:PVT_kwDOABCD","section":""}', '2026-11-13T09:00:00Z'),
+		('move_task', 't1', '{"project":"p1","section":"PVTI_lADOABCD1234","section_name":"x"}', '2026-11-13T09:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.Push(ctx)
+	if err != nil || res.Failed != 4 || res.Sent != 0 {
+		t.Fatalf("push = %+v, %v", res, err)
+	}
+	for _, c := range ws.calls {
+		if strings.Contains(c, "PVT") || strings.Contains(c, "gh:") || strings.HasPrefix(c, "POST /tasks ") {
+			t.Errorf("sent: %s", c)
+		}
+	}
+	ops, _ := st.ListOps(ctx)
+	for _, op := range ops {
+		if op.State != store.OpFailed || !strings.Contains(op.LastError, "only Asana gids") {
+			t.Errorf("op %d %s %s: %q", op.ID, op.Kind, op.State, op.LastError)
+		}
+	}
+}
+
+// A create the client refuses before sending anything (a value that is not Asana's, which
+// the outbox's check of the gid keys let through) fails at once: Asana has nothing to
+// verify, and sending it again would be refused again (Issue #107).
+func TestPushFailsWhatTheClientRefuses(t *testing.T) {
+	ws, _, s, st := setupPush(t)
+	ctx := context.Background()
+	db, err := sql.Open("sqlite", st.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.ExecContext(ctx, `INSERT INTO outbox(kind, task_gid, payload, created_at) VALUES
+		('create_task', 'local:0123', '{"workspace":"w1","name":"x","due_on":"PVTI_lADOABCD1234"}', '2026-11-13T09:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.Push(ctx)
+	if err != nil || res.Failed != 1 || res.Sent != 0 || res.Remaining != 0 {
+		ops, _ := st.ListOps(ctx)
+		t.Fatalf("push = %+v, %v; ops %+v", res, err, ops)
+	}
+	for _, c := range ws.calls {
+		if strings.HasPrefix(c, "POST /tasks") {
+			t.Errorf("sent: %s", c)
+		}
+	}
+	ops, _ := st.ListOps(ctx)
+	if len(ops) != 1 || ops[0].State != store.OpFailed || ops[0].Verify || !strings.Contains(ops[0].LastError, "only Asana gids") {
+		t.Fatalf("ops = %+v", ops)
+	}
+}
+
 // The client refuses a request whose path names a desk gid before sending anything.
 func TestClientRefusesDeskPaths(t *testing.T) {
 	rec := &urlRecorder{h: http.NotFoundHandler()}
@@ -270,7 +335,7 @@ func TestClientRefusesDeskPaths(t *testing.T) {
 	api := asana.NewClient(srv.Client())
 	api.BaseURL = srv.URL
 	ctx := context.Background()
-	if _, err := api.TaskDetail(ctx, "desk:0123456789abcdef"); !errors.Is(err, model.ErrDeskGID) {
+	if _, err := api.TaskDetail(ctx, "desk:0123456789abcdef"); !errors.Is(err, model.ErrNotAsanaGID) {
 		t.Errorf("TaskDetail = %v", err)
 	}
 	if len(rec.seen) != 0 {
