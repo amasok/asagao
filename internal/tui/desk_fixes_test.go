@@ -425,3 +425,38 @@ func TestDeskSendProjectAgainNamesTheKey(t *testing.T) {
 		t.Errorf("%q", deskSendAgain("x", "U"))
 	}
 }
+
+// The board shows a card being sent (⇡) and one being looked for in Asana (確かめ中), as
+// the list does; the editor on a local task has no assignee line (it cannot have one).
+func TestDeskBoardCardsAndEditor(t *testing.T) {
+	st := fixtureStore(t)
+	me := newDeskWriter(t, st, desk.ByTUI, testNow.Add(-time.Hour))
+	memo := me.project("作業メモ")
+	sending := me.task(desk.NewTask{ProjectGID: memo, Name: "API の移行案"})
+	me.task(desk.NewTask{ProjectGID: memo, Name: "下書き"})
+	if _, err := me.d.Send(context.Background(), app.DeskSendInput{GID: sending, Project: "p1"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	h := deskHarness(t, st, 160, 40)
+	var seen string
+	h.m.deps.RunEditor = fakeEditor(t, func(s string) string { seen = s; return s })
+	h.openDeskProject("作業メモ")
+	h.selectTaskNamed("下書き")
+	h.key("e")
+	if strings.Contains(seen, "assignee") || !strings.Contains(seen, "name: 下書き") {
+		t.Errorf("the editor on a local task:\n%s", seen)
+	}
+	h.key("v")
+	if !h.m.boardActive() {
+		t.Fatal("no board")
+	}
+	if s := h.screen(); !strings.Contains(s, markSending+" API の移行案") {
+		t.Errorf("the card being sent has no %s:\n%s", markSending, s)
+	}
+	maybe := readmodel.TaskSummary{GID: "desk:00000000000000aa", Name: "見積もり", LocalOnly: true, MaybeInAsana: true,
+		Memberships: []readmodel.MembershipView{{ProjectGID: memo, SectionGID: h.m.currentScope().sections[0].GID}}}
+	h.send(tasksLoadedMsg{seq: h.m.list.seq, rows: []row{{header: "未分類"}, {task: &maybe}}, scope: h.m.scopeKey(), grouping: h.m.list.grouping})
+	if s := h.screen(); !strings.Contains(s, "見積もり 確かめ中") {
+		t.Errorf("the card looked for in Asana:\n%s", s)
+	}
+}

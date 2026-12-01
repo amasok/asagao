@@ -209,8 +209,15 @@ func (m *Model) cardLine(t *readmodel.TaskSummary, w int, today string, selected
 	if badges := format.TaskBadges(*t); badges != "" {
 		name = t.Name + " " + badges + fieldBadges(t)
 	}
-	if t.Pending {
+	if t.Pending && !t.LocalOnly { // (never on the local-only: ⌂ is never sent)
 		name += " " + markPending
+	}
+	sending := t.SendingTo != "" // a local-only task being sent (desk.go): dim, ⇡
+	if sending {
+		check = markSending
+	}
+	if t.MaybeInAsana {
+		name += " " + deskMaybeCard
 	}
 	nameW := max(4, w-2-ansi.StringWidth(due)-1)
 	line := check + " " + padRight(ansi.Truncate(name, nameW, "…"), nameW)
@@ -221,6 +228,8 @@ func (m *Model) cardLine(t *readmodel.TaskSummary, w int, today string, selected
 		return m.highlight(line, w, true, m.focus == paneList)
 	}
 	switch {
+	case sending:
+		return m.st.dim.Render(line)
 	case t.Completed:
 		return m.st.done.Render(line)
 	case t.DueOn != "" && t.DueOn < today:

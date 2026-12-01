@@ -49,6 +49,7 @@ const (
 	deskSendingDetail = markSending + " Asana に上げています。次の同期で Asana に作ります（それまでは変えられません）"
 	deskMaybeDetail   = "前に上げたときの結果が分からないので、次の同期で Asana にできているかを確かめています。確かめるまでは上げられません。見つかったら、この画面で書き足した内容は%sに移ります"
 	deskMaybeRow      = "Asana にあるか確かめ中"
+	deskMaybeCard     = "確かめ中" // (a board's card is narrow)
 )
 
 // deskState is what the TUI knows of the desk besides its projects (the scopes).

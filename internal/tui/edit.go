@@ -30,6 +30,9 @@ type taskDoc struct {
 	Section    string // only when the task is in exactly one project
 	HasSection bool
 	Body       string // editable Markdown
+	// Local: a local-only task (saved on this computer; it has no assignee, so the line
+	// is left out)
+	Local bool
 }
 
 const editHelp = `# asagao: 保存してエディタを閉じると Asana に反映します（変えた項目だけ）。
@@ -38,12 +41,24 @@ const editHelp = `# asagao: 保存してエディタを閉じると Asana に反
 # completed: true / false
 # 本文はマークダウンで書けます。画像は ![画像](asana:ID) の行を残してください。`
 
+// editHelpLocal is editHelp for a local-only task.
+const editHelpLocal = `# asagao: 保存してエディタを閉じると手元に保存します（Asana には送りません。変えた項目だけ）。
+# due: YYYY-MM-DD / today / tomorrow / +3d、空欄で期日なし
+# completed: true / false
+# 本文はマークダウンで書けます。`
+
 func (d taskDoc) String() string {
 	var b strings.Builder
-	b.WriteString("---\n" + editHelp + "\n")
+	if d.Local {
+		b.WriteString("---\n" + editHelpLocal + "\n")
+	} else {
+		b.WriteString("---\n" + editHelp + "\n")
+	}
 	fmt.Fprintf(&b, "name: %s\n", d.Name)
 	fmt.Fprintf(&b, "due: %s\n", d.Due)
-	fmt.Fprintf(&b, "assignee: %s\n", d.Assignee)
+	if !d.Local {
+		fmt.Fprintf(&b, "assignee: %s\n", d.Assignee)
+	}
 	fmt.Fprintf(&b, "completed: %t\n", d.Completed)
 	if d.HasSection {
 		fmt.Fprintf(&b, "section: %s\n", d.Section)
@@ -130,7 +145,7 @@ func editableBody(htmlNotes, plain string, imagePath func(gid string) string) st
 func docFor(ctx context.Context, st *app.UseCases, d *readmodel.TaskDetail, imagePath func(string) string) taskDoc {
 	doc := taskDoc{Name: d.Name, Due: d.DueOn, Completed: d.Completed, Body: editableBody(d.HTMLNotes, d.Notes, imagePath)}
 	if d.LocalOnly { // its notes are Markdown already
-		doc.Body = d.Notes
+		doc.Body, doc.Local = d.Notes, true
 	}
 	if d.Assignee != nil {
 		doc.Assignee = d.Assignee.Name
