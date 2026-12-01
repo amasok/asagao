@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
@@ -8,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	usecase "github.com/amasok/asagao/internal/app"
+	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/tag"
 )
 
@@ -46,6 +48,24 @@ func (a *app) sectionCreateCmd() *cobra.Command {
 	return a.addDryRunFlag(cmd)
 }
 
+// sectionName is the name of section gid of project projectGID: a local-only one's from the
+// local project, an Asana one's from the cache.
+func sectionName(ctx context.Context, st *Local, sections *usecase.Sections, projectGID, gid string) (string, error) {
+	if !idgid.IsDesk(gid) {
+		return sections.Store.SectionName(ctx, gid)
+	}
+	v, _, err := st.App.Query().DeskProjectDetail(ctx, projectGID)
+	if err != nil {
+		return "", err
+	}
+	for _, s := range v.Sections {
+		if s.GID == gid {
+			return s.Name, nil
+		}
+	}
+	return gid, nil
+}
+
 func (a *app) sectionRmCmd() *cobra.Command {
 	var project string
 	var yes bool
@@ -64,21 +84,25 @@ func (a *app) sectionRmCmd() *cobra.Command {
 			}
 			defer st.Close()
 			sections := st.App.Sections(time.Now)
-			_, gid, err := sections.ResolveIn(ctx, project, args[0])
+			projectGID, gid, err := sections.ResolveIn(ctx, project, args[0])
 			if err != nil {
 				return err
 			}
-			name, err := sections.Store.SectionName(ctx, gid)
+			local := idgid.IsDesk(gid)
+			name, err := sectionName(ctx, st, sections, projectGID, gid)
 			if err != nil {
 				return err
 			}
 			if !yes && !a.dryRun {
+				if local {
+					return fmt.Errorf("手元のセクション「%s」を削除します。よろしければ --yes を付けて実行してください（--dry-run で確かめられます）", name)
+				}
 				return fmt.Errorf("セクション「%s」を削除します。Asana でも取り消せません。よろしければ --yes を付けて実行してください（--dry-run で確かめられます）", name)
 			}
 			if err := sections.DeleteHere(ctx, gid); err != nil {
 				return err
 			}
-			return a.reportWrite(cmd, st, writeResult{}, "セクションを削除しました: "+name)
+			return a.reportWrite(cmd, st, writeResult{LocalOnly: local}, "セクションを削除しました: "+name)
 		},
 	}
 	cmd.Flags().StringVar(&project, "project", "", "プロジェクト（gid または名前）")
@@ -105,7 +129,7 @@ func (a *app) sectionMoveCmd() *cobra.Command {
 			if err := sections.Reorder(ctx, project, args[0], usecase.SectionPlace{Before: before, After: after}); err != nil {
 				return err
 			}
-			return a.reportWrite(cmd, st, writeResult{}, "セクションを並べ替えました: "+args[0])
+			return a.reportWrite(cmd, st, writeResult{LocalOnly: localProject(ctx, st, project)}, "セクションを並べ替えました: "+args[0])
 		},
 	}
 	cmd.Flags().StringVar(&project, "project", "", "プロジェクト（gid または名前）")

@@ -15,6 +15,7 @@ import (
 	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/auth"
+	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/richtext"
@@ -39,6 +40,43 @@ type writeResult struct {
 	Error     string              `json:"error,omitempty"`
 	// Quick is what `task create --quick` read from the name.
 	Quick *quickAddJSON `json:"quick,omitempty"`
+	// LocalOnly is set for a write to local-only (desk:) data: kept on this computer,
+	// nothing is sent (Sent stays false) and nothing is to be retried; Note says so.
+	LocalOnly bool   `json:"local_only,omitempty"`
+	Note      string `json:"note,omitempty"`
+}
+
+// noteLocalOnly is the note of a write to local-only data (as the MCP tools word it).
+const noteLocalOnly = "local-only: kept on this computer, nothing to send to Asana"
+
+// localOnlyDone is what the text output adds to a write to local-only data.
+const localOnlyDone = "（手元だけ。Asana には送りません）"
+
+// onDesk reports whether r is a write to local-only data only: said so, or naming desk:
+// gids only.
+func (r writeResult) onDesk() bool {
+	if r.LocalOnly {
+		return true
+	}
+	if r.TaskGID == "" {
+		return idgid.IsDesk(r.SectionGID)
+	}
+	for _, g := range strings.Split(r.TaskGID, ",") {
+		if !idgid.IsDesk(g) {
+			return false
+		}
+	}
+	return true
+}
+
+// reportLocalOnly reports a write to local-only data: nothing is pushed.
+func (a *app) reportLocalOnly(cmd *cobra.Command, r writeResult, done string) error {
+	r.LocalOnly, r.Sent, r.Note = true, false, noteLocalOnly
+	if a.json {
+		return a.printJSON(r)
+	}
+	fmt.Fprintln(cmd.OutOrStdout(), done+localOnlyDone)
+	return nil
 }
 
 // printDiscard prints a dropped change with what the user wrote in full, so it can be
@@ -79,10 +117,18 @@ func (a *app) reportWrite(cmd *cobra.Command, st *Local, r writeResult, done str
 	if d, ok := st.Store.(*dryRunStore); ok {
 		return a.reportDryRun(cmd, d, r)
 	}
+	if r.onDesk() {
+		return a.reportLocalOnly(cmd, r, done)
+	}
 	ctx := cmd.Context()
-	var tasks []string
+	var all, tasks []string // the local-only ones of all are not pushed
 	if r.TaskGID != "" {
-		tasks = strings.Split(r.TaskGID, ",")
+		all = strings.Split(r.TaskGID, ",")
+	}
+	for _, g := range all {
+		if !idgid.IsDesk(g) {
+			tasks = append(tasks, g)
+		}
 	}
 	rep := a.pushUseCase(st).Run(ctx, a.pushConnect(st), usecase.PushTarget{TaskGIDs: tasks, SectionGID: r.SectionGID, TimeEntryGID: r.TimeEntryID})
 	out := cmd.OutOrStdout()
@@ -94,30 +140,39 @@ func (a *app) reportWrite(cmd *cobra.Command, st *Local, r writeResult, done str
 	if rep.Err != nil {
 		r.Error = rep.Err.Error()
 	}
-	r.TaskGID = strings.Join(rep.TaskGIDs, ",")
+	for i, k := 0, 0; i < len(all) && k < len(rep.TaskGIDs); i++ {
+		if !idgid.IsDesk(all[i]) {
+			all[i], k = rep.TaskGIDs[k], k+1
+		}
+	}
+	r.TaskGID = strings.Join(all, ",")
 	r.SectionGID, r.TimeEntryID = rep.SectionGID, rep.TimeEntryGID
 	if a.json {
 		return a.printJSON(r)
 	}
+	fmt.Fprintln(out, a.pushText(ctx, st, rep, done))
+	return nil
+}
+
+// pushText says what a write (done) did, with what the push right after it did (rep).
+func (a *app) pushText(ctx context.Context, st *Local, rep usecase.PushReport, done string) string {
 	switch {
 	case rep.Outcome == usecase.PushInboxReadOnly:
-		fmt.Fprintf(out, "%s。ただし Asana が受け付けなかったため、元に戻しました\n%s\n", done, sync.InboxReadOnlyMessage(a.cfg.Auth.Scopes))
+		return fmt.Sprintf("%s。ただし Asana が受け付けなかったため、元に戻しました\n%s", done, sync.InboxReadOnlyMessage(a.cfg.Auth.Scopes))
 	case rep.Outcome == usecase.PushAccountChanged:
-		fmt.Fprintf(out, "%s（まだ送っていません）\n%v\n", done, accountChanged(ctx, st))
+		return fmt.Sprintf("%s（まだ送っていません）\n%v", done, accountChanged(ctx, st))
 	case rep.Dropped:
-		fmt.Fprintf(out, "%s。ただし対象のタスクが Asana で削除されていたため、変更は破棄されました\n", done)
+		return fmt.Sprintf("%s。ただし対象のタスクが Asana で削除されていたため、変更は破棄されました", done)
 	case rep.Outcome == usecase.PushBusy:
-		fmt.Fprintf(out, "%s（別の asagao が送信中です。この変更もそちらで送られます）\n", done)
+		return fmt.Sprintf("%s（別の asagao が送信中です。この変更もそちらで送られます）", done)
 	case rep.Outcome == usecase.PushNotLoggedIn || rep.Outcome == usecase.PushLoginRejected:
-		fmt.Fprintf(out, "%s（ログインが必要なため未送信。ログインしたあとの sync で送ります: %s）\n", done, rep.LoginHelp)
+		return fmt.Sprintf("%s（ログインが必要なため未送信。ログインしたあとの sync で送ります: %s）", done, rep.LoginHelp)
 	case rep.Err != nil:
-		fmt.Fprintf(out, "%s（オフラインのため未送信。次の sync で送ります: %v）\n", done, rep.Err)
+		return fmt.Sprintf("%s（オフラインのため未送信。次の sync で送ります: %v）", done, rep.Err)
 	case !rep.Sent:
-		fmt.Fprintf(out, "%s（送信できなかった変更があります。`asagao outbox list` で確認してください）\n", done)
-	default:
-		fmt.Fprintf(out, "%s（Asana に送信しました）\n", done)
+		return fmt.Sprintf("%s（送信できなかった変更があります。`asagao outbox list` で確認してください）", done)
 	}
-	return nil
+	return fmt.Sprintf("%s（Asana に送信しました）", done)
 }
 
 // pushUseCase is the use case that sends the outbox right after a write. Failing to send
@@ -171,6 +226,8 @@ func (a *app) taskCompleteCmd(use string, completed bool) *cobra.Command {
 type createOpts struct {
 	name, project, section, due, start, assignee, notes, parent string
 	tags                                                        []string
+	// localOnly creates a local-only (desk:) task (--local-only): never sent to Asana.
+	localOnly bool
 	// names looks an assignee or (with --quick) a tag the cache lacks up in Asana (nil:
 	// the cache only).
 	names usecase.NameFinder
@@ -183,6 +240,7 @@ func createTask(ctx context.Context, st *Local, o createOpts, now time.Time) (st
 	gid, err := tasks.Create(ctx, usecase.CreateTaskInput{
 		Name: o.name, Parent: o.parent, Project: o.project, Section: o.section,
 		Due: o.due, Start: o.start, Assignee: o.assignee, Notes: o.notes, Tags: o.tags,
+		LocalOnly: o.localOnly,
 	})
 	var fe *usecase.FieldError
 	if errors.As(err, &fe) {
@@ -234,9 +292,15 @@ func (a *app) taskCreateCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "create <タスク名>",
 		Short: "タスクを作成する（プロジェクト未指定なら .asana.json のプロジェクト、それもなければ自分に割り当て）",
+		Long: "タスクを作成します。--project を省くと .asana.json のプロジェクトに、それもなければ自分に割り当てて作ります。\n\n" +
+			"--local-only を付けると、Asana に送らない手元だけのタスク（gid は desk:…）を作ります。オフラインでも、ログインしていなくても作れます。\n" +
+			"--project は手元のプロジェクトの中だけから探し、省くと手元のプロジェクト「作業メモ」に作ります（.asana.json のプロジェクトは使いません）。\n" +
+			"--parent に手元のタスク（desk:…）を渡すと、--local-only がなくても手元のサブタスクになります。",
 		Example: `  asagao task create "牛乳を買う" --due tomorrow
   asagao task create "ソファを買う" --project 新居 --section 家具
-  asagao task create --quick "牛乳を買う @me 明日 #買い物"`,
+  asagao task create --quick "牛乳を買う @me 明日 #買い物"
+  asagao task create "#123 を直す手順" --local-only
+  asagao task create "再現テストを書く" --parent desk:0123456789abcdef`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -246,7 +310,7 @@ func (a *app) taskCreateCmd() *cobra.Command {
 			}
 			defer st.Close()
 			o.name = strings.Join(args, " ")
-			if !cmd.Flags().Changed("project") && o.parent == "" {
+			if !cmd.Flags().Changed("project") && o.parent == "" && !o.localOnly { // .asana.json names an Asana project
 				c, err := a.repoContext()
 				if err != nil {
 					return err
@@ -289,6 +353,7 @@ func (a *app) taskCreateCmd() *cobra.Command {
 	cmd.Flags().StringVar(&o.notes, "notes", "", "説明（マークダウン）")
 	cmd.Flags().StringVar(&o.parent, "parent", "", "親タスクの gid（サブタスクとして作成）")
 	cmd.Flags().BoolVar(&quick, "quick", false, "名前の末尾の @担当・期日・#タグ を読む（例: 牛乳を買う @me 明日 #買い物）")
+	cmd.Flags().BoolVar(&o.localOnly, "local-only", false, "Asana に送らない手元だけのタスクを作る（--project は手元のプロジェクト。省くと「作業メモ」）")
 	return a.addDryRunFlag(cmd)
 }
 
@@ -336,7 +401,8 @@ func (a *app) writeCommand(use, short string, args cobra.PositionalArgs, run fun
 			if err != nil {
 				return err
 			}
-			return a.reportWrite(cmd, st, writeResult{TaskGID: gid}, msg)
+			// a change to a local-only task or comment (desk:) is sent nowhere
+			return a.reportWrite(cmd, st, writeResult{TaskGID: gid, LocalOnly: len(argv) > 0 && idgid.IsDesk(argv[0])}, msg)
 		},
 	})
 }
@@ -407,6 +473,9 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 	field := a.writeCommand("field <gid> <フィールド> [値]", "カスタムフィールドを設定する（値なし / --clear で空に）", cobra.RangeArgs(2, 3),
 		func(cmd *cobra.Command, st *Local, args []string) (string, string, error) {
 			ctx := cmd.Context()
+			if idgid.IsDesk(args[0]) { // before the field is looked up among the task's projects: it has none
+				return "", "", &usecase.DeskUnsupportedError{What: "task", GID: args[0], Fields: []string{"custom_fields"}}
+			}
 			f, err := st.App.Query().ResolveCustomField(ctx, args[0], args[1])
 			if err != nil {
 				return "", "", err
@@ -506,6 +575,10 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 		func(cmd *cobra.Command, st *Local, args []string) (string, string, error) {
 			v := "approved"
 			tasks := taskUseCases(st)
+			if idgid.IsDesk(args[0]) { // refused by the use case, before the task is read from the cache
+				_, err := tasks.ResolveUpdateFor(cmd.Context(), args[0], usecase.UpdateTaskInput{Approval: &v})
+				return "", "", err
+			}
 			u := usecase.TaskUpdate{Approval: &v}
 			if len(args) == 2 {
 				var err error
@@ -554,7 +627,9 @@ func (a *app) taskMoveCmd() *cobra.Command {
 		Use:   "move <gid> (--section <セクション> | --before <gid> | --after <gid>) [--my-tasks]",
 		Short: "タスクを別のセクションに移動する・セクションの中で並べ替える（--my-tasks でマイタスクのセクション）",
 		Long: "--before / --after は、セクションの中でそのタスクの前 / 後に置きます。\n" +
-			"--section がなければ、そのタスクのセクションに移します。キャッシュの並びもすぐ変わります (位置なしで別のセクションへ移すと、その先頭)。",
+			"--section がなければ、そのタスクのセクションに移します。キャッシュの並びもすぐ変わります (位置なしで別のセクションへ移すと、その先頭)。\n\n" +
+			"手元のタスク（desk:…）は、手元のプロジェクトの中で動かします（--project だけなら、そのプロジェクトの先頭のセクションへ）。\n" +
+			"Asana のプロジェクトへは動かせません（task send で上げます）。",
 		Example: `  asagao task move 1203455468597469 --section Done
   asagao task move 1203455468597469 --after 1203455468591111
   asagao task move 1203455468597469 --section 今日やる --my-tasks`,
@@ -586,19 +661,22 @@ func (a *app) taskMoveCmd() *cobra.Command {
 				return err
 			}
 			msg := "移動しました: → " + section
-			if section == "" {
+			switch {
+			case section == "" && before == "" && after == "":
+				msg = "移動しました: → " + project
+			case section == "":
 				msg = "並び順を変えました"
 			}
 			return a.reportWrite(cmd, st, writeResult{TaskGID: args[0]}, msg)
 		},
 	}
 	cmd.Flags().StringVar(&section, "section", "", "移動先のセクション（gid または名前）")
-	cmd.Flags().StringVar(&project, "project", "", "プロジェクト（タスクが複数のプロジェクトに入っている場合）")
+	cmd.Flags().StringVar(&project, "project", "", "プロジェクト（タスクが複数のプロジェクトに入っている場合。手元のタスクは移す先の手元のプロジェクト）")
 	cmd.Flags().StringVar(&before, "before", "", "このタスクの前に置く（gid）")
 	cmd.Flags().StringVar(&after, "after", "", "このタスクの後に置く（gid）")
 	cmd.Flags().BoolVar(&mine, "my-tasks", false, "マイタスクのセクション（今日やる・あとで など）に移す")
 	cmd.MarkFlagsMutuallyExclusive("before", "after")
-	cmd.MarkFlagsOneRequired("section", "before", "after")
+	cmd.MarkFlagsOneRequired("section", "before", "after", "project")
 	return a.addDryRunFlag(cmd)
 }
 
@@ -622,7 +700,7 @@ func (a *app) sectionCmd() *cobra.Command {
 			if err := sections.Rename(ctx, project, args[0], name); err != nil {
 				return err
 			}
-			return a.reportWrite(cmd, st, writeResult{}, "セクション名を変更しました: "+name)
+			return a.reportWrite(cmd, st, writeResult{LocalOnly: localProject(ctx, st, project)}, "セクション名を変更しました: "+name)
 		},
 	}
 	rename.Flags().StringVar(&project, "project", "", "プロジェクト（gid または名前）")
@@ -704,11 +782,21 @@ func (a *app) commentCmd() *cobra.Command {
 	return cmd
 }
 
+// localProject reports whether project (a gid or name, as the section commands take it) is
+// a local-only project's: the changes to it are sent nowhere.
+func localProject(ctx context.Context, st *Local, project string) bool {
+	_, local, err := st.App.Query().ResolveProjectSide(ctx, project)
+	return err == nil && local
+}
+
 // confirmDelete refuses a delete (what) that cannot be undone unless --yes is given; a
 // dry run, which changes nothing, needs no --yes.
 func (a *app) confirmDelete(cmd *cobra.Command, what string) error {
 	if yes, _ := cmd.Flags().GetBool("yes"); yes || a.dryRun {
 		return nil
+	}
+	if strings.Contains(what, idgid.DeskPrefix) {
+		return fmt.Errorf("手元の%sを削除します。削除するには --yes を付けてください（消したものは TUI の「手元の動き」から戻せます）", what)
 	}
 	return fmt.Errorf("%sを削除します。Asana に送ったあとは取り消せません。削除するには --yes を付けてください（--dry-run で何が変わるか確かめられます）", what)
 }

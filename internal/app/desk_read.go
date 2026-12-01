@@ -178,3 +178,13 @@ func (q Query) DeskKind(ctx context.Context, g string) (string, error) {
 	}
 	return DeskKindProject, nil
 }
+
+// DeskActivity returns the desk's activity rows after afterID (0: all that are kept),
+// newest first, at most limit (0: all that are kept): what the TUI's 手元の動き shows, and
+// what a CLI dry run changed on the desk of its copy.
+func (q Query) DeskActivity(ctx context.Context, afterID int64, limit int) ([]readmodel.DeskActivity, error) {
+	if q.Desk == nil {
+		return nil, nil
+	}
+	return q.Desk.DeskActivity(ctx, afterID, limit)
+}

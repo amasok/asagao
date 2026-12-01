@@ -18,9 +18,11 @@ import (
 // that clears the cache reaches them (design.md 5 章 "消えないこと"; store-lifecycle,
 // "手元の表に触ってよい場所"). These checks keep their names where they belong:
 //
-//   - SQL that names a desk table (a string with "desk_") is written only in the store's
-//     desk*.go files and in the migrations (schema.go), and in deskSQLCallers: the places
-//     that later stages add to re-point and return what was sent to Asana.
+//   - SQL that names a desk table (a string with one of their names, or with "desk_" and
+//     a word of SQL) is written only in the store's desk*.go files and in the migrations
+//     (schema.go), and in deskSQLCallers: the places that later stages add to re-point and
+//     return what was sent to Asana. Other strings with "desk_" are not SQL: the kinds of
+//     a CLI dry run's changes to the desk (desk_create_task, design.md 6 章), say.
 //   - A REPLACE or a DROP of a desk table is written only in the migrations: a REPLACE
 //     deletes the row it replaces, and the tables have no foreign key actions to keep the
 //     children right.
@@ -47,6 +49,18 @@ var deskSQLCallers = []string{}
 
 var deskReplaceOrDrop = regexp.MustCompile(`(?i)\b(replace|drop)\b`)
 
+// deskTable matches the name of a desk table (a table added to the desk is added here);
+// sqlWord a word of SQL, which makes any other string with "desk_" taken for SQL on one.
+var (
+	deskTable = regexp.MustCompile(`(?i)\bdesk_(projects|sections|tasks|comments|activity|meta)\b`)
+	sqlWord   = regexp.MustCompile(`(?i)\b(select|insert|update|delete|from|into|table|join|where|replace|drop|alter|index)\b`)
+)
+
+// namesDeskTable says whether string s is (or holds) SQL on a desk table.
+func namesDeskTable(s string) bool {
+	return deskTable.MatchString(s) || (strings.Contains(strings.ToLower(s), "desk_") && sqlWord.MatchString(s))
+}
+
 // deskSQL returns "file:line: ..." for each string literal of f that names a desk table
 // where it may not (file is f's path from the module's root).
 func deskSQL(fset *token.FileSet, f *ast.File, file string) []string {
@@ -57,7 +71,7 @@ func deskSQL(fset *token.FileSet, f *ast.File, file string) []string {
 			return true
 		}
 		s, err := strconv.Unquote(lit.Value)
-		if err != nil || !strings.Contains(strings.ToLower(s), "desk_") {
+		if err != nil || !namesDeskTable(s) {
 			return true
 		}
 		pos := fset.Position(lit.Pos())
@@ -139,6 +153,8 @@ func f() {
 	s.DeskCreateTask(ctx, nt)
 	_ = s.Desktop                   // starts with Desk: reported too (rename it)
 	s.CreateTaskLocal(ctx, nt)
+	_ = "desk_" + action; _ = "desk_create_task" // a dry run's kinds: not SQL
+	tx.Exec("SELECT * FROM desk_" + name)
 }
 `
 	fset := token.NewFileSet()
@@ -154,21 +170,30 @@ func f() {
 			"internal/store/write.go:4: names a desk table (DELETE FROM desk_tasks)",
 			"internal/store/write.go:5: names a desk table (INSERT OR REPLACE INTO desk_projects(gid) VALUES(?))",
 			"internal/store/write.go:6: names a desk table (DROP TABLE desk_meta)",
+			"internal/store/write.go:13: names a desk table (SELECT * FROM desk_)",
 		}},
 		{"internal/sync/push.go", []string{
 			"internal/sync/push.go:4: names a desk table (DELETE FROM desk_tasks)",
 			"internal/sync/push.go:5: names a desk table (INSERT OR REPLACE INTO desk_projects(gid) VALUES(?))",
 			"internal/sync/push.go:6: names a desk table (DROP TABLE desk_meta)",
+			"internal/sync/push.go:13: names a desk table (SELECT * FROM desk_)",
 		}},
 		{"internal/store/desk_tasks.go", []string{
 			"internal/store/desk_tasks.go:5: REPLACE or DROP of a desk table outside the migrations (INSERT OR REPLACE INTO desk_projects(gid) VALUES(?))",
 			"internal/store/desk_tasks.go:6: REPLACE or DROP of a desk table outside the migrations (DROP TABLE desk_meta)",
+		}},
+		{"internal/cli/dryrun.go", []string{ // the SQL, not the kinds of line 12
+			"internal/cli/dryrun.go:4: names a desk table (DELETE FROM desk_tasks)",
+			"internal/cli/dryrun.go:5: names a desk table (INSERT OR REPLACE INTO desk_projects(gid) VALUES(?))",
+			"internal/cli/dryrun.go:6: names a desk table (DROP TABLE desk_meta)",
+			"internal/cli/dryrun.go:13: names a desk table (SELECT * FROM desk_)",
 		}},
 		{"internal/store/schema.go", nil},
 		{"internal/store/sub/desk.go", []string{
 			"internal/store/sub/desk.go:4: names a desk table (DELETE FROM desk_tasks)",
 			"internal/store/sub/desk.go:5: names a desk table (INSERT OR REPLACE INTO desk_projects(gid) VALUES(?))",
 			"internal/store/sub/desk.go:6: names a desk table (DROP TABLE desk_meta)",
+			"internal/store/sub/desk.go:13: names a desk table (SELECT * FROM desk_)",
 		}},
 	} {
 		if got := deskSQL(fset, f, tc.file); !slices.Equal(got, tc.want) {
