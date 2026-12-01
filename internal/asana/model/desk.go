@@ -16,16 +16,17 @@ var ErrDeskGID = errors.New("asana: local-only (desk:) gids are never sent to As
 // domain).
 const deskMark = "desk:"
 
-// CheckNoDeskPath returns ErrDeskGID when the path of rawURL (a full URL, or a path such
-// as a batch action's relative_path) names a desk gid, percent-encoded or not. The query
-// is not looked at: it may hold text (a search), and the gids a request names are in its
-// path.
+// CheckNoDeskPath returns ErrDeskGID when rawURL (a full URL, or a path such as a batch
+// action's relative_path) names a desk gid in its path, percent-encoded or not, or in the
+// value of a query parameter (the project or parent a list is of, ...). The parameters
+// that hold text the user typed (a search's text, a typeahead's query: freeText) are not
+// looked at: "desk:" may be a word in them.
 func CheckNoDeskPath(rawURL string) error {
-	p := rawURL
+	p, rawQuery := rawURL, ""
 	if u, err := url.Parse(rawURL); err == nil {
-		p = u.EscapedPath()
+		p, rawQuery = u.EscapedPath(), u.RawQuery
 	} else {
-		p, _, _ = strings.Cut(p, "?")
+		p, rawQuery, _ = strings.Cut(p, "?")
 	}
 	if dec, err := url.PathUnescape(p); err == nil {
 		p = dec
@@ -33,5 +34,22 @@ func CheckNoDeskPath(rawURL string) error {
 	if strings.Contains(strings.ToLower(p), deskMark) {
 		return fmt.Errorf("%w: %s", ErrDeskGID, p)
 	}
+	q, err := url.ParseQuery(rawQuery)
+	if err != nil && strings.Contains(strings.ToLower(rawQuery), deskMark) {
+		return fmt.Errorf("%w: ?%s", ErrDeskGID, rawQuery) // unreadable: not let through
+	}
+	for k, vs := range q {
+		if freeText[k] {
+			continue
+		}
+		for _, v := range vs {
+			if strings.Contains(strings.ToLower(v), deskMark) {
+				return fmt.Errorf("%w: %s=%s", ErrDeskGID, k, v)
+			}
+		}
+	}
 	return nil
 }
+
+// freeText are the query parameters that hold text the user typed, not gids.
+var freeText = map[string]bool{"text": true, "query": true}

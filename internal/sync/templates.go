@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
+	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/plan"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -67,6 +68,9 @@ var dateRE = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 func (s *Templates) TaskTemplates(ctx context.Context, projectGID string) ([]model.TaskTemplate, error) {
 	if s.API == nil {
 		return nil, ErrOffline
+	}
+	if !localgid.IsServer(projectGID) { // created offline, or local-only: Asana has no templates for it
+		return nil, notInAsana("project", projectGID)
 	}
 	list, err := s.API.TaskTemplates(ctx, projectGID)
 	if err := s.noteTemplatePlan(ctx, plan.TaskTemplates, s.projectWorkspace(ctx, projectGID), err); err != nil {
@@ -244,6 +248,13 @@ func (s *Templates) InstantiateTask(ctx context.Context, tmpl model.TaskTemplate
 	if strings.TrimSpace(name) == "" {
 		return nil, errors.New("タスク名が空です")
 	}
+	if !localgid.IsServer(tmpl.GID) || (tmpl.Project != nil && !localgid.IsServer(tmpl.Project.GID)) {
+		g := tmpl.GID
+		if localgid.IsServer(g) {
+			g = tmpl.Project.GID
+		}
+		return nil, notInAsana("template", g)
+	}
 	started := s.clock()
 	job, err := s.API.InstantiateTask(ctx, tmpl.GID, name)
 	if err != nil {
@@ -287,6 +298,19 @@ func (s *Templates) InstantiateTask(ctx context.Context, tmpl model.TaskTemplate
 func isAttachmentsError(err error) bool {
 	var ae *AttachmentsError
 	return errors.As(err, &ae)
+}
+
+// errNotInAsana refuses what names a gid Asana does not have (created offline and not
+// sent yet): nothing is asked of Asana for it.
+var errNotInAsana = errors.New("Asana にまだ無いもの (オフラインで作って、まだ送っていないもの) です")
+
+// notInAsana is the error for what (a project, a template) of gid g, which Asana does
+// not have: model.ErrDeskGID for a local-only one, errNotInAsana otherwise.
+func notInAsana(what, g string) error {
+	if strings.Contains(strings.ToLower(g), "desk:") {
+		return fmt.Errorf("%s %q: %w", what, g, model.ErrDeskGID)
+	}
+	return fmt.Errorf("%s %q: %w", what, g, errNotInAsana)
 }
 
 // jobAccepted says that Asana took a job whose result is not known yet.
