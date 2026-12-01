@@ -54,10 +54,12 @@ type fakeAsana struct {
 	loseProject, failProject bool
 	release                  chan struct{}
 	projectPosts             int
+	// gone[g]: project or parent task g is deleted in Asana: listing its tasks is 404.
+	gone map[string]bool
 }
 
 func newFakeAsana(t *testing.T) *fakeAsana {
-	return &fakeAsana{t: t, next: 9000, refuse: map[string]int{}, lose: map[string]bool{},
+	return &fakeAsana{t: t, next: 9000, refuse: map[string]int{}, lose: map[string]bool{}, gone: map[string]bool{},
 		secs: map[string][]map[string]any{"p1": {{"gid": "s1", "name": "家具"}, {"gid": "s2", "name": "手続き"}}}}
 }
 
@@ -136,6 +138,10 @@ func (f *fakeAsana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(w, 201, s)
 	case r.Method == http.MethodGet && path == "/tasks":
 		q := r.URL.Query()
+		if f.gone[q.Get("project")] || f.gone[q.Get("workspace")] {
+			reply(w, 404, nil)
+			return
+		}
 		var out []map[string]any
 		f.mu.Lock()
 		for _, t := range f.tasks {
@@ -150,6 +156,10 @@ func (f *fakeAsana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.mu.Unlock()
 		reply(w, 200, out)
 	case r.Method == http.MethodGet && len(parts) == 3 && parts[0] == "tasks" && parts[2] == "subtasks":
+		if f.gone[parts[1]] {
+			reply(w, 404, nil)
+			return
+		}
 		var out []map[string]any
 		f.mu.Lock()
 		for _, t := range f.tasks {
@@ -742,6 +752,40 @@ func TestDeskSettleMaybe(t *testing.T) {
 	}
 	if d, _ := e.st.DeskTask(e.ctx, memo); !strings.Contains(d.Notes, "戻ってから書いた") {
 		t.Fatalf("memo %+v", d)
+	}
+}
+
+// Maybe in Asana, but where it was to go is gone from Asana (a project, a parent task, a
+// workspace deleted: listing it is 404): what was made there went with it, so the mark is
+// cleared and the task can be sent again, instead of being refused for ever.
+func TestDeskSettleMaybeWhereGone(t *testing.T) {
+	e := newSendEnv(t)
+	inProject := e.task(desk.NewTask{Name: "プロジェクトへ"})
+	underParent := e.task(desk.NewTask{Name: "親の下へ"})
+	mine := e.task(desk.NewTask{Name: "マイタスクへ"})
+	since := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
+	for g, target := range map[string]string{
+		inProject:   `{"project":"p9"}`,
+		underParent: `{"parent":"555"}`,
+		mine:        `{"my_tasks":true,"assignee":"me","workspace":"w9"}`,
+	} {
+		e.sql(`UPDATE desk_tasks SET maybe_in_asana_since = ?, send_target = ? WHERE gid = ?`, since, target, g)
+	}
+	e.fake.gone["p9"], e.fake.gone["555"], e.fake.gone["w9"] = true, true, true
+	_, err := e.desk().Settle(e.ctx, e.syncer)
+	e.must(err)
+	for _, g := range []string{underParent, mine} {
+		if r := e.record(g); r.MaybeInAsanaSince != "" || r.SentTo != "" {
+			t.Fatalf("%s still waits: %+v", g, r)
+		}
+	}
+	// Send looks for it first, finds where it was to go gone, and sends it
+	out, err := e.desk().Send(e.ctx, app.DeskSendInput{GID: inProject, MyTasks: true}, e.syncer)
+	if err != nil || out.TaskGID == "" {
+		t.Fatalf("send %+v %v", out, err)
+	}
+	if n := len(e.activity(desk.ActionMaybeCleared)); n != 3 {
+		t.Fatalf("%d cleared", n)
 	}
 }
 

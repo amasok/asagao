@@ -23,7 +23,8 @@ var ErrNotSettled = errors.New("Asana にまだ出ていないかもしれない
 // FindSentTask looks in Asana for the task a send may have made (q): the one task named
 // q.Name created by the user at or after q.Since (moved to Asana's clock, less clockSkew)
 // where q says, and not already the result of something else. found is false when there
-// is none; an error means it could not be told (offline, several candidates, too soon).
+// is none, also when where it was to go is gone from Asana (404); an error means it could
+// not be told (offline, several candidates, too soon).
 func (s *Pusher) FindSentTask(ctx context.Context, q readmodel.SentTaskQuery) (string, bool, error) {
 	if s.API == nil {
 		return "", false, ErrOffline
@@ -34,6 +35,12 @@ func (s *Pusher) FindSentTask(ctx context.Context, q readmodel.SentTaskQuery) (s
 	}
 	f := finder{since: q.Since.Add(s.API.ClockOffset() - clockSkew), me: me}
 	tasks, ok, err := s.tasksCreatedUnder(ctx, q.Parent, q.Project, q.Assignee, q.Workspace, f.since)
+	if isNotFound(err) {
+		// Where it was to go (the project, the parent, the workspace) is gone from Asana:
+		// what was made there went with it, so it is nowhere (design.md 5 章). A 403 is
+		// not this: the list may be there, only not shown, so it stays not known.
+		return "", false, nil
+	}
 	if err != nil {
 		return "", false, err
 	}

@@ -77,3 +77,50 @@ func TestFindSentTask(t *testing.T) {
 		t.Fatalf("nowhere to look: %v", err)
 	}
 }
+
+// Where a send was to go is gone from Asana (its project, parent or workspace answers
+// 404): what was made there went with it, so the task is not in Asana, and the check says
+// so instead of failing for ever. A 403 (not allowed to look) is still not known.
+func TestFindSentTaskWhereGone(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.URL.Path == "/users/me":
+			_, _ = w.Write([]byte(`{"data":{"gid":"me"}}`))
+		case r.URL.Path == "/tasks" && r.URL.Query().Get("project") == "hidden":
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"errors":[{"message":"forbidden"}]}`))
+		case r.URL.Path == "/tasks", r.URL.Path == "/tasks/gone/subtasks":
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"errors":[{"message":"not found"}]}`))
+		default:
+			t.Errorf("unexpected %s", r.URL)
+		}
+	}))
+	defer srv.Close()
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := st.SetMeGID(ctx, "me"); err != nil {
+		t.Fatal(err)
+	}
+	c := asana.NewClient(srv.Client())
+	c.BaseURL = srv.URL
+	c.MaxRetries = 0
+	s := &Syncer{API: c, Store: st, now: func() time.Time { return now.Add(10 * time.Second) }} // even right after the send
+	for _, q := range []readmodel.SentTaskQuery{
+		{Project: "gone", Name: "上げた", Since: now},
+		{Parent: "gone", Name: "上げた", Since: now},
+		{Assignee: "me", Workspace: "gone", Name: "上げた", Since: now},
+	} {
+		if g, found, err := s.FindSentTask(ctx, q); err != nil || found || g != "" {
+			t.Errorf("%+v: %q %v %v", q, g, found, err)
+		}
+	}
+	if _, found, err := s.FindSentTask(ctx, readmodel.SentTaskQuery{Project: "hidden", Name: "上げた", Since: now}); err == nil || found {
+		t.Errorf("403 taken as not there: %v %v", found, err)
+	}
+}
