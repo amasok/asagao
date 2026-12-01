@@ -6,7 +6,7 @@
 
 - [x] store: `ProjectCustomFields` (付いているフィールドを種類を問わず順に、有効な選択肢だけ)。`ProjectGroupFields` と読み取りを共有
 - [x] app: `QueryStore.ProjectCustomFields`
-- [ ] store・app: 「タスクが持てるフィールドか」を `SetFieldHere` で確かめる (1 件・まとめて・`m`・ボードの `H` / `L`)
+- [ ] store: 「タスクが持てるフィールドか」を `SetCustomFieldLocal` の同じトランザクションで確かめる (どの入り口から書いても)
 - [ ] store: タスクが今持っていない無効な選択肢を断る
 - [ ] store: すでに付いているタグの add・付いていないタグの remove を積まない
 

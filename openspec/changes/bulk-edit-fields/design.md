@@ -229,7 +229,7 @@
   - 同じまとめて操作を 2 回しても、2 回目はすでにその値のタスクを数えず、積む操作も増えない。
 - **一部が失敗したとき**: タスクごとに別のトランザクションで書くので、1 件の失敗はほかを巻き戻さない。結果の行に件数と理由を出す。やり直すと、書けたタスクはすでにその値なので数えない。送ったあとの失敗・競合は、今まで通り「未送信の変更・競合」(`!`) で照合・再送する (1 件のときと同じ)。
 - **見えていないタスクは変えない**: 対象は印を付けた時点のタスクを、選んでいる間・確かめている間に一覧が読み直されたら「今も見えているもの (今の値)」に絞る (今の `pruneMarks`。開始日の `bulkStart` と入力の `bulkField` も足す)。全部見えなくなったら取り消す。すでにその値かの判定は、確かめを出すときの値でする。
-- **フィールドを持てないタスク**: そのフィールドを持てないタスク (プロジェクトに入っていない、一覧で開いたサブタスクなど) に `set_custom_field` を積むと、送るときに Asana のタスクにフィールドがなく 404 になり、「Asana で削除されています」という誤った理由で捨てられる (`internal/sync/push_fields.go` の `customFieldConflict` → `push.go` の `dropGone`)。今は 1 件の操作 (ボードの `H` / `L` など) でも起こりうる。そこで app の `Relations.SetFieldHere` で、書く前に「そのタスクが持てるフィールドか」を store の `taskCustomFields` と同じ規則 (`task_custom_fields` の行がある、または所属するプロジェクトに付いている) で確かめ、持てなければ「このタスクには「X」がありません（プロジェクトに入っていません）」で断る。1 件・まとめて・`m` のどれもここを通る。一覧の `TaskSummary.CustomFields` は値のあるフィールドしか持たないので、判定には使わない。
+- **フィールドを持てないタスク**: そのフィールドを持てないタスク (プロジェクトに入っていない、一覧で開いたサブタスクなど) に `set_custom_field` を積むと、送るときに Asana のタスクにフィールドがなく 404 になり、「Asana で削除されています」という誤った理由で捨てられる (`internal/sync/push_fields.go` の `customFieldConflict` → `push.go` の `dropGone`)。今は 1 件の操作 (ボードの `H` / `L` など) でも起こりうる。そこで store の `SetCustomFieldLocal` の同じトランザクションの中で、書く前に「そのタスクが持てるフィールドか」を `taskCustomFields` と同じ規則 (`task_custom_fields` の行がある、または所属するプロジェクトに付いている) で確かめ、持てなければ「このタスクには「X」がありません（プロジェクトに入っていません）」で断る。1 件・まとめて・`m`・ボードの `H` / `L`、CLI・MCP (`Relations.Apply`・`FieldOptions.Set` も) のどこから書いても漏れない。一覧の `TaskSummary.CustomFields` は値のあるフィールドしか持たないので、判定には使わない。
 - **選択肢と読み取り専用**: 一覧には、読み取り専用・数式のフィールドと無効な選択肢を出さない。store の `fieldDef.check` は今、無効な選択肢も通すので、store でも「タスクが今持っていない無効な選択肢は断る」を足す (確かめている間の同期で選択肢が無効になったときに、Asana の 400 で失敗が残るのを防ぐ)。
 - **プラン**: 開始日はプランで使えなければ出さない。カスタムフィールドのないワークスペース (無料プラン) では見出しごと出ない。まとめてでは新しいタグ・新しい選択肢を作らない (1 件ずつ作ると、同じ名前のものが件数ぶんできるため)。
 - **まだ送っていないタスク** (`local:` の gid): 1 件のときと同じく、未送信の作成の中身を書き換える (ユースケースがする)。
@@ -241,9 +241,9 @@
 | 場所 | 変えること |
 |---|---|
 | internal/store/field_ops.go | `ProjectCustomFields` (付いているフィールドを種類を問わず順に。選択肢は有効なものだけ)。`ProjectGroupFields` と読み取りを共有 |
-| internal/store/customfields.go | 「タスクが持てるフィールドか」の判定 (`taskCustomFields` と同じ規則)。無効な選択肢を断る |
+| internal/store/customfields.go | `SetCustomFieldLocal` の中で「タスクが持てるフィールドか」を確かめる (`taskCustomFields` と同じ規則)。無効な選択肢を断る |
 | internal/store/tags.go | すでに付いている add・付いていない remove を積まない |
-| internal/app/query.go・relations.go | `QueryStore.ProjectCustomFields`。`SetFieldHere` で持てるフィールドかを確かめる |
+| internal/app/query.go | `QueryStore.ProjectCustomFields` |
 | internal/tui/bulkedit.go (新) | 「フィールドを編集」の 1 段目・2 段目、項目ごとの `bulkPlan`、今の値の要約 (すべて / ばらばら)、開始日の `bulkStart` |
 | internal/tui/bulk.go | 範囲の印 (`markStep`)・グループの印 (`toggleMarkGroup`)、対象のプロジェクトを決める `bulkProject` (今の `bulkMove` から切り出す)、印を実行のあとも残す、数えなかった件数・競合中の件数・理由の種類分け、結果の文言 |
 | internal/tui/grouping.go | グループ分け中の `m` (`moveOrRegroup`・項目名・下の行の名前) |
