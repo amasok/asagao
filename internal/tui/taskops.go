@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -42,7 +43,7 @@ func (m *Model) confirmDeleteTask() tea.Cmd {
 	if t == nil {
 		return nil
 	}
-	if t.Place.IsDesk() { // kept in a backup, put back from 手元の動き (desksend.go)
+	if app.Capabilities(t.Place).Can(capability.OpRestore) { // kept in a backup, put back from 手元の動き (desksend.go)
 		return m.confirmDeskDelete(deskChoice{task: *t})
 	}
 	task, ops := *t, m.taskOps(m.deps.Now())

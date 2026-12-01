@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"github.com/amasok/asagao/internal/domain/capability"
 	"os"
 	"time"
 )
@@ -28,7 +29,7 @@ type Copies struct {
 // attachments and followers once it is sent. It returns the copy's local gid. The errors
 // are the store's, as they are.
 func (c *Copies) Duplicate(ctx context.Context, gid, name string) (string, error) {
-	if err := deskOnlyAsana("duplicate_task", gid); err != nil {
+	if err := needOp(capability.OpDuplicate, "duplicate_task", gid); err != nil {
 		return "", err
 	}
 	return c.Store.DuplicateTaskLocal(ctx, gid, name, c.Clock())
@@ -39,7 +40,7 @@ func (c *Copies) Duplicate(ctx context.Context, gid, name string) (string, error
 // server's UploadPolicy), checked before. It returns the attachment's local gid. The
 // errors are the store's, as they are (a missing file, one over the size limit).
 func (c *Copies) Attach(ctx context.Context, taskGID, path string) (string, error) {
-	if err := deskOnlyAsana("upload_attachment", taskGID); err != nil {
+	if err := needOp(capability.OpAttach, "upload_attachment", taskGID); err != nil {
 		return "", err
 	}
 	return c.Store.UploadAttachmentLocal(ctx, taskGID, path, c.CacheDir, c.Clock())
@@ -49,7 +50,7 @@ func (c *Copies) Attach(ctx context.Context, taskGID, path string) (string, erro
 // server's UploadPolicy.Open): the file copied is the one checked, even if its path is
 // changed meanwhile. The caller closes src.
 func (c *Copies) AttachFile(ctx context.Context, taskGID string, src *os.File) (string, error) {
-	if err := deskOnlyAsana("upload_attachment", taskGID); err != nil {
+	if err := needOp(capability.OpAttach, "upload_attachment", taskGID); err != nil {
 		return "", err
 	}
 	return c.Store.UploadAttachmentFileLocal(ctx, taskGID, src, c.CacheDir, c.Clock())
