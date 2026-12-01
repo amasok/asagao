@@ -85,6 +85,18 @@ type DeskRows struct {
 	Comments []DeskCommentRow `json:"comments,omitempty"`
 }
 
+// DeskRestored is what putting back something deleted did: the projects, tasks and
+// comments put back (their gids), and the tasks that went to another place than they
+// were in, because their project (or section, or parent) is gone.
+type DeskRestored struct {
+	Projects []string `json:"projects,omitempty"`
+	Tasks    []string `json:"tasks,omitempty"`
+	Comments []string `json:"comments,omitempty"`
+	// Moved: tasks put in the default project (作業メモ) or the first section, or made
+	// top-level, since where they were is gone.
+	Moved []string `json:"moved,omitempty"`
+}
+
 // DeskActivity is a row of desk_activity: who (By, as CreatedBy) did what (Action, the
 // store's desk.Action) to which (TargetGID, named Name then) in which project.
 type DeskActivity struct {
@@ -111,11 +123,10 @@ type DeskSentError struct {
 func (e *DeskSentError) Error() string {
 	switch {
 	case e.SentTo == "" || gid.IsLocal(e.SentTo):
-		via := ""
-		if e.SentTo != "" {
-			via = " (" + e.SentTo + ")"
+		if e.SentTo == "" {
+			return fmt.Sprintf("%s %s is being sent to Asana; wait for sync", e.What, e.GID)
 		}
-		return fmt.Sprintf("%s %s is being sent to Asana%s; wait for sync", e.What, e.GID, via)
+		return fmt.Sprintf("%s %s is being sent to Asana (%s); wait for sync, or use %s", e.What, e.GID, e.SentTo, e.SentTo)
 	default:
 		return fmt.Sprintf("%s %s was sent to Asana as %s; it is no longer local-only. Use %s to change it in Asana",
 			e.What, e.GID, e.SentTo, e.SentTo)

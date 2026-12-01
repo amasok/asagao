@@ -49,3 +49,22 @@ func TestChecks(t *testing.T) {
 		t.Error("Empty")
 	}
 }
+
+func TestCLIActor(t *testing.T) {
+	for _, c := range []struct {
+		env  map[string]string
+		want string
+	}{
+		{nil, ByCLI},
+		{map[string]string{"ASAGAO_ACTOR": "agent"}, ByCLIAgent},
+		{map[string]string{"ASAGAO_ACTOR": " Agent "}, ByCLIAgent},
+		{map[string]string{"CLAUDECODE": "1"}, ByCLIAgent},
+		{map[string]string{"CLAUDECODE": "0"}, ByCLI},
+		{map[string]string{"CLAUDECODE": "1", "ASAGAO_ACTOR": "cli"}, ByCLI},
+		{map[string]string{"ASAGAO_ACTOR": "something"}, ByCLI},
+	} {
+		if got := CLIActor(func(k string) string { return c.env[k] }); got != c.want {
+			t.Errorf("CLIActor(%v) = %q, want %q", c.env, got, c.want)
+		}
+	}
+}

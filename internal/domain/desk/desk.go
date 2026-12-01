@@ -41,6 +41,34 @@ func ByMCPClient(name string) string {
 	return mcpPrefix + name
 }
 
+// ActorEnv is the environment variable that says who runs the CLI: "agent" makes it
+// ByCLIAgent, "cli" (or "human") ByCLI whatever else is set.
+const ActorEnv = "ASAGAO_ACTOR"
+
+// AgentEnvs are the environment variables an agent sets in the commands it runs
+// ("CLAUDECODE=1"): with one of them set (and not "0" or "false") the CLI is ByCLIAgent.
+var AgentEnvs = []string{"CLAUDECODE", "GEMINI_CLI"}
+
+// CLIActor is who the CLI writes as, by the environment getenv reads (os.Getenv; the
+// caller reads it, so that this stays pure): ByCLIAgent when ActorEnv is "agent" or an
+// agent's variable (AgentEnvs) is set, else ByCLI.
+func CLIActor(getenv func(string) string) string {
+	switch strings.ToLower(strings.TrimSpace(getenv(ActorEnv))) {
+	case "agent", "ai":
+		return ByCLIAgent
+	case "cli", "human", "user":
+		return ByCLI
+	}
+	for _, k := range AgentEnvs {
+		switch strings.ToLower(strings.TrimSpace(getenv(k))) {
+		case "", "0", "false", "no":
+		default:
+			return ByCLIAgent
+		}
+	}
+	return ByCLI
+}
+
 // IsAI reports whether by is an agent (an MCP client, or the CLI run by one): the screens
 // show those as "AI".
 func IsAI(by string) bool {
@@ -68,7 +96,16 @@ const (
 	ActionRenameSection Action = "rename_section"
 	ActionMoveSection   Action = "move_section"
 	ActionDeleteSection Action = "delete_section"
+	// ActionRestore: something deleted was put back from backups/desk-deleted.jsonl.
+	ActionRestore Action = "restore"
 )
+
+// TaskFields are the fields a local-only task has (as the MCP tools name them): what the
+// errors for the others list as supported.
+var TaskFields = []string{"name", "notes", "completed", "due_on", "start_on"}
+
+// ProjectFields are the fields of a local-only project that can be changed.
+var ProjectFields = []string{"name", "notes", "color", "archived"}
 
 // ActivityKept is how many activity rows are kept (the newest ones).
 const ActivityKept = 500
