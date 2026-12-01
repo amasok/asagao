@@ -246,6 +246,15 @@ func (s *Pusher) pushEntry(ctx context.Context, snapshot outbox.Op, first int, v
 		if op.State != outbox.StatePending || (op.Verify && verified[op.ID]) {
 			break // sent again during this push already: verify on the next one
 		}
+		// An entry naming a local-only (desk) gid is never sent (Issue #99): the store does
+		// not queue one, and one that got in anyway (an older build, a bug) fails here.
+		if derr := outbox.CheckNoDesk(*op); derr != nil {
+			if err := s.Store.MarkOpFailed(ctx, op.ID, derr); err != nil {
+				return err
+			}
+			res.Failed++
+			break
+		}
 		if held, err := s.holdUnreadable(ctx, *op); err != nil {
 			return err
 		} else if held {
@@ -399,6 +408,18 @@ func (s *Pusher) handleOutcome(ctx context.Context, op outbox.Op, out outcome, e
 		errors.As(err, &w)
 		return s.withdrawStartOn(ctx, op, w, res)
 	default:
+		if isRejected(err) && (op.Kind == outbox.KindCreateTask || op.Kind == outbox.KindAddComment) {
+			// Asana refused it and made nothing: a send of a local-only task or comment
+			// (Issue #99) goes back to the local-only data instead of waiting as failed.
+			d, handled, derr := s.Store.DiscardRejectedSend(ctx, op.ID, s.clock())
+			if derr != nil {
+				return false, derr
+			}
+			if handled {
+				res.Discarded = append(res.Discarded, d)
+				return false, nil
+			}
+		}
 		verify, ferr := s.handleError(ctx, op, err)
 		if ferr != nil {
 			return false, ferr

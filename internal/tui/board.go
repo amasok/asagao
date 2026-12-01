@@ -141,7 +141,16 @@ func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// renderBoard draws the board; a local project's starts with a line that says so (the
+// columns have titles of their own).
 func (m *Model) renderBoard(w, h int) string {
+	if t := m.deskPaneTitle(); t != "" && h > 4 {
+		return m.st.localHead.Render(ansi.Truncate(" "+t, w, "…")) + "\n" + m.renderBoardColumns(w, h-1)
+	}
+	return m.renderBoardColumns(w, h)
+}
+
+func (m *Model) renderBoardColumns(w, h int) string {
 	cols := m.boardColumns()
 	if len(cols) == 0 {
 		return m.pane("ボード", []string{m.st.dim.Render("セクションがありません")}, w, h, m.focus == paneList)
@@ -200,8 +209,15 @@ func (m *Model) cardLine(t *readmodel.TaskSummary, w int, today string, selected
 	if badges := format.TaskBadges(*t); badges != "" {
 		name = t.Name + " " + badges + fieldBadges(t)
 	}
-	if t.Pending {
-		name += " ↑"
+	if t.Pending && !t.LocalOnly { // (never on the local-only: ⌂ is never sent)
+		name += " " + markPending
+	}
+	sending := t.SendingTo != "" // a local-only task being sent (desk.go): dim, ⇡
+	if sending {
+		check = markSending
+	}
+	if t.MaybeInAsana {
+		name += " " + deskMaybeCard
 	}
 	nameW := max(4, w-2-ansi.StringWidth(due)-1)
 	line := check + " " + padRight(ansi.Truncate(name, nameW, "…"), nameW)
@@ -212,6 +228,8 @@ func (m *Model) cardLine(t *readmodel.TaskSummary, w int, today string, selected
 		return m.highlight(line, w, true, m.focus == paneList)
 	}
 	switch {
+	case sending:
+		return m.st.dim.Render(line)
 	case t.Completed:
 		return m.st.done.Render(line)
 	case t.DueOn != "" && t.DueOn < today:
@@ -300,6 +318,7 @@ const (
 	pickBulkTag        // a tag to add to / remove from the marked tasks
 	pickBulkTagAction  // add or remove it
 	pickGroupValue     // the group to move to (m while grouped by a field; grouping.go)
+	pickDesk           // sending to Asana, copying to the desk, deleting there (desksend.go)
 )
 
 type pickerItem struct {
@@ -353,6 +372,11 @@ type picker struct {
 	tag    string
 	// note: a line shown above the items (how to choose)
 	note string
+	// body: lines that explain a confirmation, wrapped to the pane's width under the title
+	// (the title stays a short question: a pane's title is one line, cut to fit)
+	body []string
+	// desk: what a confirmation about local-only data is for (desksend.go)
+	desk *deskChoice
 }
 
 type tagsLoadedMsg struct {
@@ -471,6 +495,9 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.picker = nil
+		if cmd, ok := m.handleDeskPicker(p, item); ok {
+			return m, cmd
+		}
 		if cmd, ok := m.handleEditFieldsPicker(p, item); ok {
 			return m, cmd
 		}
@@ -561,7 +588,22 @@ func (m *Model) renderPicker(w, h int) string {
 	if p.note != "" {
 		help = p.note + "   esc 取り消し"
 	}
-	lines := []string{m.st.dim.Render(help), ""}
+	var lines []string
+	for _, b := range p.body {
+		for _, l := range strings.Split(ansi.Wrap(b, max(1, w-6), ""), "\n") {
+			lines = append(lines, "  "+l)
+		}
+	}
+	// On a low screen the body is cut short ("…") so that the choices stay: room for the
+	// help, the blank lines and every item first.
+	if room := h - 4 - 3 - len(p.items); len(lines) > max(1, room) {
+		lines = append(lines[:max(1, room)-1], "  …")
+	}
+	if len(lines) > 0 {
+		lines = append(lines, "")
+	}
+	lines = append(lines, m.st.dim.Render(help), "")
+	head := len(lines)
 	for i, it := range p.items {
 		switch {
 		case it.header:
@@ -578,8 +620,8 @@ func (m *Model) renderPicker(w, h int) string {
 		lines = append(lines, m.highlight(line, w-4, i == p.cursor, true))
 	}
 	// keep the cursor visible
-	if extra := p.cursor + 2 - (h - 4); extra > 0 {
-		lines = append(lines[:2], lines[2+extra:]...)
+	if extra := p.cursor + head - (h - 4); extra > 0 && head+extra <= len(lines) {
+		lines = append(lines[:head], lines[head+extra:]...)
 	}
 	return m.pane(p.title, lines, w, h, true)
 }
@@ -597,6 +639,10 @@ func (m *Model) moveTask(t readmodel.TaskSummary, project, section, sectionName 
 // moveCard moves a card to the board column g: to its section, its option of the field
 // grouped by (outbox), or its assignee.
 func (m *Model) moveCard(t readmodel.TaskSummary, g taskGroup) tea.Cmd {
+	if t.LocalOnly && t.SendingTo != "" { // waits until it is sent (desksend.go)
+		m.status = deskSendingRefused
+		return nil
+	}
 	m.list.selectAfter = t.GID // the cursor follows the card to its new column
 	switch gr := m.list.grouping; gr.Kind {
 	case groupField:

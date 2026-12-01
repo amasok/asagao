@@ -11,6 +11,8 @@ import (
 	"github.com/spf13/cobra"
 
 	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
+	"github.com/amasok/asagao/internal/domain/desk"
+	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/project"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/sync"
@@ -24,6 +26,8 @@ func (a *app) projectCmd() *cobra.Command {
 	list := &cobra.Command{
 		Use:   "list",
 		Short: "プロジェクトとセクションを一覧表示する（お気に入り→チームの順。デフォルトは参加しているプロジェクト）",
+		Long: "プロジェクトとセクションを一覧表示します（お気に入り→チームの順。デフォルトは参加しているプロジェクト）。\n" +
+			"手元だけのプロジェクトは最後に ⌂ を付けて出します（--team を付けると出ません）。--json では local_only が付きます。",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
 			st, err := a.openStore(ctx)
@@ -31,7 +35,7 @@ func (a *app) projectCmd() *cobra.Command {
 				return err
 			}
 			defer st.Close()
-			projects, err := st.App.Query().ListProjectsInTeam(ctx, !all, team)
+			projects, err := st.App.Query().ProjectsWithDesk(ctx, !all, team) // the local-only ones last
 			if err != nil {
 				return err
 			}
@@ -42,19 +46,23 @@ func (a *app) projectCmd() *cobra.Command {
 			// Under headings (favorites, then each team) when there is more than one.
 			groups := map[string]bool{}
 			for _, p := range projects {
-				groups[format.ProjectGroup(p)] = true
+				groups[projectGroup(p)] = true
 			}
 			group := ""
 			for _, p := range projects {
-				if g := format.ProjectGroup(p); len(groups) > 1 && g != group {
+				if g := projectGroup(p); len(groups) > 1 && g != group {
 					group = g
 					fmt.Fprintf(out, "[%s]\n", g)
 				}
-				mark := ""
-				if p.Unfetched {
+				mark, name := "", p.Name
+				switch {
+				case p.LocalOnly:
+					name = localMark + " " + name
+					mark = fmt.Sprintf("  [手元だけ・未完了 %d 件]", p.OpenTasks)
+				case p.Unfetched:
 					mark = "  [タスク未取得]"
 				}
-				fmt.Fprintf(out, "%s  (%s)%s\n", p.Name, p.GID, mark)
+				fmt.Fprintf(out, "%s  (%s)%s\n", name, p.GID, mark)
 				for _, s := range p.Sections {
 					fmt.Fprintf(out, "  - %s  (%s)\n", s.Name, s.GID)
 				}
@@ -65,8 +73,17 @@ func (a *app) projectCmd() *cobra.Command {
 	list.Flags().BoolVar(&all, "all", false, "参加していないプロジェクトも表示する")
 	list.Flags().StringVar(&team, "team", "", "このチームのプロジェクトだけ（gid または名前。部分一致可）")
 	cmd.AddCommand(list, a.projectTeamsCmd(), a.projectShowCmd(), a.projectEditCmd(), a.projectBriefCmd(), a.projectStatusCmd(),
-		a.projectCreateCmd(), a.projectDuplicateCmd(), a.projectArchiveCmd(), a.projectMembersCmd(), a.projectFieldsCmd())
+		a.projectCreateCmd(), a.projectDuplicateCmd(), a.projectArchiveCmd(), a.projectMembersCmd(), a.projectFieldsCmd(),
+		a.projectSendCmd(), a.projectRmCmd())
 	return cmd
+}
+
+// projectGroup is the heading project p is listed under: the local-only ones under 手元.
+func projectGroup(p readmodel.ProjectView) string {
+	if p.LocalOnly {
+		return localMark + " 手元（Asana には送りません）"
+	}
+	return format.ProjectGroup(p)
 }
 
 func (a *app) projectTeamsCmd() *cobra.Command {
@@ -112,9 +129,21 @@ func (a *app) projectShowCmd() *cobra.Command {
 				return err
 			}
 			defer st.Close()
-			gid, err := st.App.Query().ResolveProject(ctx, args[0])
+			gid, local, err := st.App.Query().ResolveProjectSide(ctx, args[0])
 			if err != nil {
 				return err
+			}
+			if local { // read from this computer only
+				_, o, err := st.App.Query().DeskProjectDetail(ctx, gid)
+				if err != nil {
+					return err
+				}
+				if a.json {
+					return a.printJSON(o)
+				}
+				fmt.Fprintf(cmd.OutOrStdout(), "%s 手元だけのプロジェクト（Asana には送りません）\n", localMark)
+				printProjectOverview(cmd.OutOrStdout(), &o)
+				return nil
 			}
 			var stale error
 			if !offline {
@@ -191,10 +220,12 @@ func printProjectOverview(out io.Writer, o *readmodel.ProjectOverview) {
 }
 
 func (a *app) projectEditCmd() *cobra.Command {
-	var notes, owner, start, due, color string
+	var notes, owner, start, due, color, name string
 	cmd := &cobra.Command{
 		Use:   "edit <プロジェクト> [--notes 説明] [--owner ユーザー] [--start 日付] [--due 日付] [--color 色]",
 		Short: "プロジェクトの説明・オーナー・開始日・期日・色を変える（オフラインでも積む）",
+		Long: "プロジェクトの説明・オーナー・開始日・期日・色を変えます（オフラインでも積み、次の同期で送ります）。\n" +
+			"手元だけのプロジェクトは、名前（--name）・説明・色をこの PC の中だけで変えます（オーナーと日付はありません）。",
 		Example: `  asagao project edit 新居 --owner me --due 2026-12-31
   asagao project edit 新居 --notes "引っ越しを **年内** に終える"
   asagao project edit 新居 --start "" --due ""   # 日付を外す`,
@@ -202,14 +233,14 @@ func (a *app) projectEditCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			in := usecase.UpdateProjectInput{}
-			for flag, v := range map[string]**string{"notes": &in.Notes, "owner": &in.Owner, "start": &in.StartOn, "due": &in.DueOn, "color": &in.Color} {
+			for flag, v := range map[string]**string{"notes": &in.Notes, "owner": &in.Owner, "start": &in.StartOn, "due": &in.DueOn, "color": &in.Color, "name": &in.Name} {
 				if cmd.Flags().Changed(flag) {
 					val, _ := cmd.Flags().GetString(flag)
 					*v = &val
 				}
 			}
 			if in == (usecase.UpdateProjectInput{}) {
-				return errors.New("変える項目を --notes / --owner / --start / --due / --color で指定してください")
+				return errors.New("変える項目を --notes / --owner / --start / --due / --color（手元のプロジェクトは --name も）で指定してください")
 			}
 			st, err := a.openStore(ctx)
 			if err != nil {
@@ -217,10 +248,11 @@ func (a *app) projectEditCmd() *cobra.Command {
 			}
 			defer st.Close()
 			projects := st.App.Projects(time.Now)
-			if _, _, err := projects.Update(ctx, args[0], in); err != nil {
-				return flagErr(err, map[string]string{"owner": "owner", "start_on": "start", "due_on": "due", "color": "color"})
+			gid, _, err := projects.Update(ctx, args[0], in)
+			if err != nil {
+				return flagErr(err, map[string]string{"owner": "owner", "start_on": "start", "due_on": "due", "color": "color", "name": "name"})
 			}
-			return a.reportWrite(cmd, st, writeResult{}, "プロジェクトを変更しました")
+			return a.reportWrite(cmd, st, writeResult{LocalOnly: idgid.IsDesk(gid)}, "プロジェクトを変更しました")
 		},
 	}
 	cmd.Flags().StringVar(&notes, "notes", "", "説明（マークダウン。全体を置き換える）")
@@ -228,6 +260,7 @@ func (a *app) projectEditCmd() *cobra.Command {
 	cmd.Flags().StringVar(&start, "start", "", `開始日（YYYY-MM-DD / today / tomorrow / +Nd。"" で外す。期日が必要）`)
 	cmd.Flags().StringVar(&due, "due", "", `期日（YYYY-MM-DD / today / tomorrow / +Nd。"" で外す）`)
 	cmd.Flags().StringVar(&color, "color", "", "色（"+strings.Join(project.Colors, " / ")+"。Asana が表示する新しい名前 "+strings.Join(project.NewColors(), " / ")+" も使える）")
+	cmd.Flags().StringVar(&name, "name", "", "名前（手元のプロジェクトだけ）")
 	return a.addDryRunFlag(cmd)
 }
 
@@ -306,11 +339,19 @@ func (a *app) projectStatusCmd() *cobra.Command {
 
 func (a *app) projectCreateCmd() *cobra.Command {
 	var team string
+	var localOnly bool
 	cmd := &cobra.Command{
-		Use:   "create <名前> [--team チーム]",
+		Use:   "create <名前> [--team チーム | --local-only]",
 		Short: "プロジェクトを作る（オンラインのみ。チームが複数あれば --team で選ぶ。候補は project teams）",
-		Args:  cobra.MinimumNArgs(1),
+		Long: "Asana にプロジェクトを作ります（オンラインのみ。チームが複数あれば --team で選びます。候補は project teams）。\n" +
+			"--local-only を付けると、Asana に送らない手元だけのプロジェクトを作ります（オフラインでも、ログインしていなくても作れます）。",
+		Example: `  asagao project create 引っ越し --team 家族
+  asagao project create ブログ下書き --local-only`,
+		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if localOnly && team != "" {
+				return errors.New("--team: 手元のプロジェクトはチームに入りません（Asana に作るなら --local-only を外してください）")
+			}
 			ctx := cmd.Context()
 			st, err := a.openStore(ctx)
 			if err != nil {
@@ -318,6 +359,9 @@ func (a *app) projectCreateCmd() *cobra.Command {
 			}
 			defer st.Close()
 			name := strings.Join(args, " ")
+			if localOnly {
+				return a.createDeskProject(cmd, st, name)
+			}
 			teamGID, err := st.App.Query().TeamForNewProject(ctx, team)
 			if err != nil {
 				return fmt.Errorf("--team: %w", err)
@@ -346,14 +390,40 @@ func (a *app) projectCreateCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&team, "team", "", "チーム（gid または名前。部分一致可）")
+	cmd.Flags().BoolVar(&localOnly, "local-only", false, "Asana に送らない手元だけのプロジェクトを作る（オフラインでも可）")
 	return a.addDryRunFlag(cmd)
+}
+
+// projectWriteResult is the JSON output of a command that writes a project.
+type projectWriteResult struct {
+	ProjectGID string `json:"project_gid"`
+	Sent       bool   `json:"sent"`
+	LocalOnly  bool   `json:"local_only,omitempty"`
+	Note       string `json:"note,omitempty"`
+}
+
+// createDeskProject is project create --local-only: made on this computer (with one
+// section), sent nowhere.
+func (a *app) createDeskProject(cmd *cobra.Command, st *Local, name string) error {
+	g, err := st.App.Desk(time.Now).CreateProject(cmd.Context(), desk.NewProject{Name: name})
+	if err != nil {
+		return err
+	}
+	if d, ok := st.Store.(*dryRunStore); ok {
+		return a.reportDryRun(cmd, d, writeResult{})
+	}
+	if a.json {
+		return a.printJSON(projectWriteResult{ProjectGID: g, LocalOnly: true, Note: noteLocalOnly})
+	}
+	fmt.Fprintf(cmd.OutOrStdout(), "手元のプロジェクトを作りました: %s (%s)%s\n", name, g, localOnlyDone)
+	return nil
 }
 
 func (a *app) projectArchiveCmd() *cobra.Command {
 	var undo bool
 	cmd := &cobra.Command{
 		Use:   "archive <プロジェクト>",
-		Short: "プロジェクトをアーカイブする（--undo で戻す。オンラインのみ）",
+		Short: "プロジェクトをアーカイブする（--undo で戻す。オンラインのみ。手元のプロジェクトはオフラインでも）",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -362,9 +432,16 @@ func (a *app) projectArchiveCmd() *cobra.Command {
 				return err
 			}
 			defer st.Close()
-			gid, err := st.App.Query().ResolveProject(ctx, args[0])
+			gid, local, err := st.App.Query().ResolveProjectSide(ctx, args[0])
 			if err != nil {
 				return err
+			}
+			if local { // on this computer only
+				archived := !undo
+				if err := st.App.Projects(time.Now).UpdateHere(ctx, gid, usecase.ProjectUpdate{Archived: &archived}); err != nil {
+					return err
+				}
+				return a.reportWrite(cmd, st, writeResult{LocalOnly: true}, map[bool]string{true: "アーカイブを解除しました", false: "アーカイブしました"}[undo])
 			}
 			if a.dryRun {
 				kind, what := "archive_project", "アーカイブ"

@@ -5,6 +5,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/auth"
+	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/imageview"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/sync"
@@ -58,6 +60,9 @@ type Deps struct {
 	AuthScopes []string
 	// Searches is searches.toml, the saved searches (searches.go; nil: none).
 	Searches SearchFile
+	// DeskPoll is how often the local-only data's revision is read, to notice what other
+	// processes change on it (DeskPollInterval; 0: never, as in tests).
+	DeskPoll time.Duration
 }
 
 type pane int
@@ -91,6 +96,8 @@ const (
 	scopeProject
 	scopeRecent // tasks modified in the last 7 days (when the inbox cannot be fetched)
 	scopeInbox  // Asana notifications (inbox.go)
+	// scopeDeskActivity is 手元の動き: what was done to the local-only data (desk.go).
+	scopeDeskActivity
 )
 
 type scope struct {
@@ -102,6 +109,8 @@ type scope struct {
 	group    string // the sidebar heading it is under (format.ProjectGroup)
 	notice   string // scopeRecent: why the inbox is not shown (inbox.go)
 	fetched  bool   // scopeProject: its tasks are cached (lazy.go)
+	local    bool   // scopeProject: a local-only project (desk.go)
+	open     int    // a local-only project: how many of its tasks are incomplete
 }
 
 // row is one line of the task list: a group header or a task.
@@ -116,16 +125,19 @@ type row struct {
 	note      bool                    // header is an explanation, not a group (never collapsed)
 	empty     bool                    // header of a section with no tasks (shown so it can be changed)
 	color     string                  // header of an enum option: its Asana color (grouping.go)
+	// act is a row of 手元の動き (desk.go), in the local project actProject (its name).
+	act        *readmodel.DeskActivity
+	actProject string
 }
 
-// selectable rows: tasks, notifications, collapsed group headers (so they can be expanded
-// again) and empty sections (so they can be renamed, moved or deleted).
+// selectable rows: tasks, notifications, activity, collapsed group headers (so they can be
+// expanded again) and empty sections (so they can be renamed, moved or deleted).
 func (r row) selectable() bool {
-	return r.task != nil || r.notif != nil || r.collapsed || r.empty
+	return r.task != nil || r.notif != nil || r.act != nil || r.collapsed || r.empty
 }
 
 // isHeader reports whether r is a group header (or a note).
-func (r row) isHeader() bool { return r.task == nil && r.notif == nil }
+func (r row) isHeader() bool { return r.task == nil && r.notif == nil && r.act == nil }
 
 // id identifies a row for keeping the selection across reloads: an inbox row by its
 // notification (several can be about one task), others by their task.
@@ -133,6 +145,8 @@ func (r row) id() string {
 	switch {
 	case r.notif != nil:
 		return "notification:" + r.notif.GID
+	case r.act != nil:
+		return fmt.Sprintf("activity:%d", r.act.ID)
 	case r.task != nil:
 		return r.task.GID
 	}
@@ -170,7 +184,10 @@ type Model struct {
 	cal    calendarState // calendar.go
 	tl     timelineState // timeline.go
 	detail detailState   // detailnav.go
-	cache  renderCache   // the detail's Markdown and images (markdown.go)
+	// scopesSeq counts the reads of the sidebar (loadScopes): only the last one's answer is
+	// taken, so that one started before the desk changed does not undo a newer one.
+	scopesSeq int
+	cache     renderCache // the detail's Markdown and images (markdown.go)
 
 	// overlay is the screen shown over the panes, one at a time (overlay.go)
 	overlay      overlayKind
@@ -186,7 +203,10 @@ type Model struct {
 	prompt   promptState  // write.go
 	search   searchState
 	bulkAsk  *bulkPlan // a change to the marked tasks waiting for y/n (bulk.go)
-	status   string    // transient message for the footer
+	// bulkDeskSkipped: the local-only tasks an Asana-only bulk change left out, until its
+	// confirmation takes it (desksend.go)
+	bulkDeskSkipped int
+	status          string // transient message for the footer
 
 	// sync and writes
 	syncer             *sync.Syncer
@@ -194,6 +214,7 @@ type Model struct {
 	outbox             outboxCounts
 	inbox              readmodel.InboxState // whether the notifications can be shown (inbox.go)
 	inboxUnread        int
+	desk               deskState               // the local-only data (desk.go)
 	selectProjectAfter string                  // a project created: select it when the projects load
 	fieldSaving        map[string]bool         // fieldKey: a multi_enum toggle of it is being saved (fields.go)
 	fieldQueued        map[string]*queuedField // fieldKey: its latest toggle made meanwhile
@@ -239,6 +260,9 @@ func New(ctx context.Context, deps Deps) *Model {
 		m.dark = false
 	}
 	m.st = newStyles(m.dark, deps.Accent)
+	if c := KeyConflicts(deps.KeyBindings); len(c) > 0 { // told once the screen is up
+		m.status = "注意: " + strings.Join(c, "。")
+	}
 	return m
 }
 
@@ -256,10 +280,17 @@ func newInput() textinput.Model {
 
 type (
 	scopesLoadedMsg struct {
+		seq      int // as m.scopesSeq when the read started: an older read is dropped
 		projects []readmodel.ProjectView
 		inbox    readmodel.InboxState
 		unread   int
 		err      error
+		// the local-only data (desk.go): whether there is any here, its projects, its
+		// activity and the revision they were read at
+		deskOn       bool
+		deskProjects []readmodel.ProjectView
+		acts         []readmodel.DeskActivity
+		rev          int64
 	}
 	tasksLoadedMsg struct {
 		seq       int
@@ -267,12 +298,16 @@ type (
 		err       error
 		scope     string
 		collapsed map[string]bool
-		grouping  grouping // what a project's rows are grouped by
+		grouping  grouping          // what a project's rows are grouped by
+		dest      map[string]string // where the local-only tasks being sent go (desk.go)
 	}
 	detailLoadedMsg struct {
+		seq int // as m.detail.seq when the read started: an older read is dropped
 		gid string
-		d   *readmodel.TaskDetail
-		me  string // the logged-in user ("" before the first sync)
+		// movedTo: gid is a local-only task sent to Asana as this task (desk.go)
+		movedTo string
+		d       *readmodel.TaskDetail
+		me      string // the logged-in user ("" before the first sync)
 		// startOffered: the start date can be set (no recent 402 for it in the workspace)
 		startOffered bool
 		err          error
@@ -293,16 +328,32 @@ type (
 )
 
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(tea.RequestBackgroundColor, m.loadLayout(), m.loadScopes(), m.loadTasks(), m.loadOutbox(), m.startSync())
+	return tea.Batch(tea.RequestBackgroundColor, m.loadLayout(), m.loadScopes(), m.loadTasks(), m.loadOutbox(), m.startSync(),
+		m.settleOffline(), m.deskTick())
 }
 
 // --- commands ---
 
 func (m *Model) loadScopes() tea.Cmd {
-	st := m.deps.App
+	m.scopesSeq++
+	st, seq := m.deps.App, m.scopesSeq
 	return func() tea.Msg {
-		ps, err := st.Query().ListProjects(m.ctx, true)
-		msg := scopesLoadedMsg{projects: ps, err: err}
+		q := st.Query()
+		msg := scopesLoadedMsg{seq: seq}
+		// The revision first: a change made while the rest is read is read again.
+		if msg.deskOn = q.HasDesk(); msg.deskOn {
+			if msg.rev, msg.err = q.DeskRev(m.ctx); msg.err != nil {
+				return msg
+			}
+			if msg.deskProjects, msg.err = q.DeskProjects(m.ctx); msg.err != nil {
+				return msg
+			}
+			if msg.acts, msg.err = q.DeskActivity(m.ctx, 0, 0); msg.err != nil {
+				return msg
+			}
+		}
+		ps, err := q.ListProjects(m.ctx, true)
+		msg.projects, msg.err = ps, err
 		if err == nil {
 			msg.inbox, msg.err = st.Query().InboxState(m.ctx)
 		}
@@ -351,6 +402,9 @@ func (m *Model) loadList() tea.Cmd {
 			rows, err = withSubtasks(m.ctx, st, rows, expanded, subCompleted)
 		}
 		msg := tasksLoadedMsg{seq: seq, rows: rows, err: err, scope: scopeKey, grouping: g}
+		if err == nil {
+			msg.dest = sendingDestinations(m.ctx, st, rows)
+		}
 		if needCollapsed {
 			msg.collapsed = loadCollapsed(m.ctx, st, scopeKey)
 		}
@@ -359,12 +413,21 @@ func (m *Model) loadList() tea.Cmd {
 }
 
 func (m *Model) loadDetail(gid string) tea.Cmd {
-	st := m.deps.App
+	m.detail.seq++
+	st, seq := m.deps.App, m.detail.seq
 	return func() tea.Msg {
-		d, err := st.Query().GetTask(m.ctx, gid)
+		// ReadTask reads a local-only (desk:) task from the desk, the others from the cache.
+		r, err := st.Query().ReadTask(m.ctx, gid)
+		d := r.Task
+		if err == nil && r.MovedTo != "" && localgid.IsDesk(gid) {
+			return detailLoadedMsg{seq: seq, gid: gid, d: d, movedTo: r.MovedTo}
+		}
+		if err == nil && d == nil {
+			err = readmodel.ErrNotFound
+		}
 		me, _ := st.Query().MeGID(m.ctx) // whose comments can be changed
-		offered := err == nil && st.Query().StartDateOffered(m.ctx, gid, m.deps.Now())
-		return detailLoadedMsg{gid: gid, d: d, me: me, startOffered: offered, err: err}
+		offered := err == nil && (d.LocalOnly || st.Query().StartDateOffered(m.ctx, gid, m.deps.Now()))
+		return detailLoadedMsg{seq: seq, gid: gid, d: d, me: me, startOffered: offered, err: err}
 	}
 }
 
@@ -374,16 +437,25 @@ func (m *Model) startSync() tea.Cmd {
 	}
 	m.syncState.running = true
 	syncer, newSyncer, now := m.syncer, m.deps.NewSyncer, m.deps.Now
+	desk := m.deps.App.Desk(now)
 	return func() tea.Msg {
 		if syncer == nil {
 			s, err := newSyncer(m.ctx)
 			if err != nil {
+				settleDesk(m.ctx, desk, nil) // offline: only what the store can tell
 				return syncDoneMsg{err: err, at: now()}
 			}
 			s.DeferCompleted = true // the incomplete tasks are shown first (fetchCompleted)
 			syncer = s
 		}
 		res, err := syncer.Run(m.ctx, false)
+		// After the push, the desk is put right (what was sent, what came back); the tasks
+		// that may be in Asana are looked for there when the sync reached it.
+		var check app.DeskChecker
+		if err == nil {
+			check = syncer
+		}
+		settleDesk(m.ctx, desk, check)
 		return syncDoneMsg{syncer: syncer, res: res, err: err, at: now()}
 	}
 }
@@ -446,7 +518,14 @@ func (m *Model) openURL(url string) tea.Cmd {
 // Update handles a message, then keeps the detail pane's width in step with the layout and
 // sends any inline images that need (re)sending.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	before := m.picker
 	model, cmd := m.update(msg)
+	if p := m.picker; p != nil && p != before && len(p.body) > 0 {
+		// A confirmation (a picker with a body) is painted from a clear screen: the
+		// renderer's diff from the screen before could leave a row of wide characters a
+		// cell off in some terminals (seen in vhs with "→ モバイルアプリ v2").
+		cmd = tea.Batch(cmd, tea.ClearScreen)
+	}
 	if m.inDetail() != m.detail.renderedActive {
 		m.refreshDetailView() // items appear / disappear with the detail focus
 	}
@@ -476,6 +555,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if cmd, ok := m.updateSearches(msg); ok {
 		return m, cmd
 	}
+	if cmd, ok := m.updateDesk(msg); ok {
+		return m, cmd
+	}
 	switch msg := msg.(type) {
 	case inlineLoadedMsg:
 		m.onInlineLoaded(msg)
@@ -501,23 +583,28 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case scopesLoadedMsg:
+		if msg.seq != m.scopesSeq { // a newer read was started meanwhile
+			return m, nil
+		}
 		if msg.err != nil {
 			m.status = "プロジェクトの読み込みに失敗: " + msg.err.Error()
 			return m, nil
 		}
-		before := m.currentScope().sections
-		wasInbox := m.currentScope().kind
+		before := m.currentScope()
 		m.inbox, m.inboxUnread = msg.inbox, msg.unread
-		m.setProjects(msg.projects)
-		if wasInbox != m.currentScope().kind { // the inbox became (un)available
-			return m, m.loadTasks()
+		m.setProjects(msg.projects, msg.deskProjects, msg.deskOn)
+		seen := m.applyDesk(msg)
+		after := m.currentScope()
+		// The inbox became (un)available, or the local project open is gone.
+		if before.kind != after.kind || before.project != after.project {
+			return m, tea.Batch(seen, m.loadTasks())
 		}
 		// Group headers use section names from the scope, so reload when they changed
 		// (e.g. after a rename or a sync).
-		if !slices.Equal(before, m.currentScope().sections) {
-			return m, m.loadTasks()
+		if !slices.Equal(before.sections, after.sections) {
+			return m, tea.Batch(seen, m.loadTasks())
 		}
-		return m, nil
+		return m, seen
 
 	case tasksLoadedMsg:
 		if msg.seq != m.list.seq {
@@ -533,15 +620,30 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.list.collapsed, m.list.collapsedScope = msg.collapsed, msg.scope
 		}
 		m.list.grouping = msg.grouping
+		m.list.dest = msg.dest
 		return m, m.setRows(msg.rows)
 
 	case detailLoadedMsg:
-		if msg.gid != m.detailGID() {
+		if msg.gid != m.detailGID() || msg.seq != m.detail.seq {
 			return m, nil
+		}
+		if msg.movedTo != "" {
+			if cmd, ok := m.deskMovedOn(msg); ok {
+				return m, cmd
+			}
 		}
 		if msg.err != nil {
 			m.detail.task = nil
-			m.status = msg.err.Error()
+			m.status = errText(msg.err)
+			switch {
+			case !errors.Is(msg.err, readmodel.ErrNotFound):
+			case localgid.IsDesk(msg.gid):
+				m.status = "このタスクは" + deskGone + "（消したものは「" + markLocal + " " + deskActivityName + "」から戻せます）"
+			case msg.gid == m.detail.sentTo: // a local task sent to Asana, not cached yet
+				m.status = m.detail.sentNote + "。まだ取得していません（オンラインなら自動で取得します）"
+			default:
+				m.status = "このタスクはまだ取得していません（オンラインなら自動で取得します）"
+			}
 			if errors.Is(msg.err, readmodel.ErrNotFound) && m.selectedNotification() != nil {
 				m.status = "通知のタスクはまだ取得していません（オンラインなら自動で取得します）"
 			}
@@ -780,6 +882,12 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if m.selectedNotification() != nil {
 				return m, m.openNotification()
 			}
+			if m.selectedDeskActivity() != nil {
+				return m, m.openDeskActivity()
+			}
+			if t := m.selectedTask(); t != nil && t.SendingTo != "" {
+				return m, m.openTaskDetail(t.SendingTo) // the Asana task it is being sent as
+			}
 			if m.selectedTask() != nil {
 				return m, m.openDetail()
 			} else if m.list.cursor >= 0 && m.list.cursor < len(m.list.rows) && m.list.rows[m.list.cursor].collapsed {
@@ -879,9 +987,21 @@ func (m *Model) currentScope() scope {
 	return m.scopes[0]
 }
 
-func (m *Model) setProjects(ps []readmodel.ProjectView) {
+// setProjects lays out the sidebar: My Tasks and the inbox, the local-only data (when
+// deskOn: 手元の動き and the local projects), then Asana's projects.
+func (m *Model) setProjects(ps, deskPs []readmodel.ProjectView, deskOn bool) {
 	current := m.currentScope()
 	scopes := []scope{{kind: scopeMyTasks, name: "My Tasks"}, m.inboxScope()}
+	if deskOn {
+		scopes = append(scopes, scope{kind: scopeDeskActivity, name: deskActivityName})
+		for _, p := range deskPs {
+			if p.Archived { // (as Asana's archived projects are not listed)
+				continue
+			}
+			scopes = append(scopes, scope{kind: scopeProject, name: p.Name, project: p.GID, sections: p.Sections,
+				group: deskSectionTitle, fetched: true, local: true, open: p.OpenTasks})
+		}
+	}
 	for _, p := range ps {
 		scopes = append(scopes, scope{kind: scopeProject, name: p.Name, project: p.GID, sections: p.Sections, status: p.Status,
 			group: format.ProjectGroup(p), fetched: !p.Unfetched})
@@ -913,7 +1033,7 @@ func (m *Model) moveScope(delta int) tea.Cmd {
 	m.list.saved = nil // the sidebar leaves a saved search
 	m.list.cursor, m.list.offset = 0, 0
 	m.board.col, m.board.row, m.board.colOffset = 0, 0, 0
-	return tea.Batch(m.loadTasks(), m.openProjectLater())
+	return tea.Batch(m.loadTasks(), m.openProjectLater(), m.markDeskSeen())
 }
 
 // setRows replaces the list, keeping the selected task if it is still there.
@@ -1044,7 +1164,7 @@ func (m *Model) selectedTask() *readmodel.TaskSummary {
 }
 
 func (m *Model) debounceDetail(gid string) tea.Cmd {
-	if m.syncer == nil {
+	if m.syncer == nil || localgid.IsDesk(gid) { // (the desk's tasks are never asked of Asana)
 		return nil
 	}
 	return tea.Tick(400*time.Millisecond, func(time.Time) tea.Msg { return detailDebounceMsg{gid: gid} })
@@ -1071,17 +1191,17 @@ func clamp(v, lo, hi int) int {
 func (m *Model) syncStatus() (string, bool) {
 	switch {
 	case m.syncState.running:
-		return "⟳ 同期中", true
+		return markSyncing + " 同期中", true
 	case m.syncState.busy:
-		return "⟳ 別の asagao が同期中（少し後にもう一度同期します）", true
+		return markSyncing + " 別の asagao が同期中（少し後にもう一度同期します）", true
 	case errors.Is(m.syncState.err, sync.ErrAccountChanged):
-		return "○ アカウントが違うため同期を停止中", false
+		return markOffline + " アカウントが違うため同期を停止中", false
 	case m.deps.NewSyncer == nil:
-		return "○ オフライン", false
+		return markOffline + " オフライン", false
 	case errors.Is(m.syncState.err, auth.ErrNotLoggedIn):
-		return "○ 未ログイン（asagao auth login --pat）", false
+		return markOffline + " 未ログイン（asagao auth login --pat）", false
 	case auth.LoginHelp(m.syncState.err) != "":
-		return "○ ログインし直してください（案内は下の行）", false
+		return markOffline + " ログインし直してください（案内は下の行）", false
 	case m.syncState.err != nil:
 		if errors.Is(m.syncState.err, context.Canceled) {
 			return "", true

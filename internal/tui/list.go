@@ -17,10 +17,11 @@ type listState struct {
 	// they were loaded for
 	collapsed      map[string]bool
 	collapsedScope string
-	expanded       map[string]bool // tasks whose subtasks are shown under them (subtasks.go)
-	marked         map[string]bool // gids of the tasks marked (bulk.go)
-	selectAfter    string          // gid to select after the next load (e.g. a created task)
-	grouping       grouping        // what the project's rows are grouped by (grouping.go)
+	expanded       map[string]bool   // tasks whose subtasks are shown under them (subtasks.go)
+	marked         map[string]bool   // gids of the tasks marked (bulk.go)
+	selectAfter    string            // gid to select after the next load (e.g. a created task)
+	grouping       grouping          // what the project's rows are grouped by (grouping.go)
+	dest           map[string]string // where the local-only tasks being sent go (desk.go)
 
 	// what narrows the list
 	filter      filterMode

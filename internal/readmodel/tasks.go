@@ -44,6 +44,23 @@ type TaskSummary struct {
 	// CustomFields: in lists, the fields that have a value; in a task's detail, every field
 	// of the task (and of its projects), with the choices of enum fields.
 	CustomFields []CustomFieldView `json:"custom_fields,omitempty"`
+	// LocalOnly: a local-only (desk:) task, kept on this computer and never sent to Asana
+	// (Issue #99). CreatedBy and ChangedBy are the front end that wrote it ("tui", "cli",
+	// "cli:agent", "mcp:<client>"), ChangedAt when it last changed (RFC 3339); they are set
+	// for local-only tasks only.
+	LocalOnly bool   `json:"local_only,omitempty"`
+	CreatedBy string `json:"created_by,omitempty"`
+	ChangedBy string `json:"changed_by,omitempty"`
+	ChangedAt string `json:"changed_at,omitempty"`
+	// SendingTo is, for a local-only task being sent to Asana, the Asana task it is queued
+	// as (a "local:" gid until the sync creates it); "" otherwise.
+	SendingTo string `json:"sending_to,omitempty"`
+	// MaybeInAsana: a local-only task whose earlier send came back without knowing whether
+	// Asana made it; the next sync looks for it there, and it cannot be sent until then.
+	MaybeInAsana bool `json:"maybe_in_asana,omitempty"`
+	// ProjectName is, for a local-only subtask, the local-only project it is in (its
+	// parent's): its Memberships are empty, as an Asana subtask's are. "" otherwise.
+	ProjectName string `json:"project_name,omitempty"`
 }
 
 type StoryView struct {

@@ -217,6 +217,43 @@ scan:
 	return r
 }
 
+// ParseQuickAddDates reads line for a local-only task, which has no assignee nor tags:
+// only the due date among the tokens at its end. "@name" and "#tag" there are left in the
+// name, and kept says so (the caller tells the user).
+func ParseQuickAddDates(line string, now time.Time) (r QuickAddResult, kept bool) {
+	words := fieldSpans(line)
+	end := len(words)
+	dueAt := -1
+	for end > 1 {
+		w := halfWidthSign(line[words[end-1][0]:words[end-1][1]])
+		if len(w) > 1 && (w[0] == '@' || w[0] == '#') {
+			kept = true
+			end--
+			continue
+		}
+		v, explicit := strings.CutPrefix(w, "due:")
+		due, err := ParseDue(v, now)
+		if v == "" || err != nil {
+			if explicit {
+				r.Unread, r.UnreadReason = w, "日付として読めません"
+			}
+			break
+		}
+		if r.Due != "" {
+			r.Unread, r.UnreadReason = w, "期日は 1 つだけ指定できます"
+			break
+		}
+		r.Due, dueAt = due, end-1
+		end--
+	}
+	name := line
+	if dueAt > 0 { // the date word, with the space before it
+		name = line[:words[dueAt-1][1]] + line[words[dueAt][1]:]
+	}
+	r.Name = strings.NewReplacer(`\@`, "@", `\#`, "#", `\＠`, "＠", `\＃`, "＃").Replace(strings.TrimSpace(name))
+	return r, kept
+}
+
 // fieldSpans returns the [start, end) byte offsets of the space-separated words of s, so
 // that the name keeps the spaces the user typed between its words.
 func fieldSpans(s string) [][2]int {

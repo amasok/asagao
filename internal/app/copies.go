@@ -26,6 +26,9 @@ type Copies struct {
 // attachments and followers once it is sent. It returns the copy's local gid. The errors
 // are the store's, as they are.
 func (c *Copies) Duplicate(ctx context.Context, gid, name string) (string, error) {
+	if err := deskOnlyAsana("duplicate_task", gid); err != nil {
+		return "", err
+	}
 	return c.Store.DuplicateTaskLocal(ctx, gid, name, c.Clock())
 }
 
@@ -34,6 +37,9 @@ func (c *Copies) Duplicate(ctx context.Context, gid, name string) (string, error
 // server's UploadPolicy), checked before. It returns the attachment's local gid. The
 // errors are the store's, as they are (a missing file, one over the size limit).
 func (c *Copies) Attach(ctx context.Context, taskGID, path string) (string, error) {
+	if err := deskOnlyAsana("upload_attachment", taskGID); err != nil {
+		return "", err
+	}
 	return c.Store.UploadAttachmentLocal(ctx, taskGID, path, c.CacheDir, c.Clock())
 }
 

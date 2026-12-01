@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
+	"github.com/amasok/asagao/internal/domain/desk"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/ui/format"
@@ -42,8 +43,12 @@ type dryRunStore struct {
 	// app is the use cases over the copy.
 	app *usecase.UseCases
 	dir string
-	// before is the copy's outbox before the command ran.
-	before []outbox.Op
+	// before is the copy's outbox before the command ran; deskAfter the last row of its
+	// local-only data's activity then (what the command changed on the desk comes after).
+	before    []outbox.Op
+	deskAfter int64
+	// deskMade are the local-only gids the command made on the copy (deskChanges).
+	deskMade map[string]bool
 	// unwatch stops removing dir on a signal (removeOnSignal).
 	unwatch func()
 }
@@ -107,7 +112,14 @@ func (a *app) openDryRun(ctx context.Context, st *Local) (_ *Local, err error) {
 	if err != nil {
 		return fail(errors.Join(err, cp.Close()))
 	}
+	acts, err := cp.App.Query().DeskActivity(ctx, 0, 1)
+	if err != nil {
+		return fail(errors.Join(err, cp.Close()))
+	}
 	d := &dryRunStore{Store: cp.Store, app: cp.App, dir: dir, before: before, unwatch: unwatch}
+	if len(acts) > 0 {
+		d.deskAfter = acts[0].ID
+	}
 	return &Local{Store: d, App: cp.App, Syncer: cp.Syncer}, nil
 }
 
@@ -136,11 +148,16 @@ type plannedChange struct {
 	// Kind is the outbox kind (update_task, create_task, ...), or for a change made on
 	// Asana directly create_project, archive_project, unarchive_project, add_member,
 	// remove_member; for an outbox entry resolved: keep_local, keep_remote, retry, discard.
+	//
+	// A change to the local-only (desk:) data, which goes to no outbox, is desk_ and what
+	// the desk's activity records (desk_create_task, desk_complete_task, ...), with
+	// LocalOnly set: it is never sent to Asana.
 	Kind        string         `json:"kind"`
 	TaskGID     string         `json:"task_gid,omitempty"`
 	TaskName    string         `json:"task_name,omitempty"`
 	Description string         `json:"description"`
 	Payload     map[string]any `json:"payload,omitempty"`
+	LocalOnly   bool           `json:"local_only,omitempty"`
 }
 
 // cancelledChange is a queued change (outbox entry) a dry run would drop.
@@ -158,6 +175,8 @@ type dryRunResult struct {
 	// completion is not sent yet, say).
 	Cancelled []cancelledChange `json:"cancelled,omitempty"`
 	Quick     *quickAddJSON     `json:"quick,omitempty"`
+	// Send is what task send / project send would send to Asana (and leave on this computer).
+	Send *usecase.DeskSendPreview `json:"send,omitempty"`
 }
 
 // queuedChanges compares the copy's outbox with what it was before the command: the
@@ -184,6 +203,11 @@ func (d *dryRunStore) queuedChanges(ctx context.Context) ([]plannedChange, []can
 			Description: format.DescribeOp(op), Payload: op.Payload,
 		})
 	}
+	onDesk, err := d.deskChanges(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	planned = append(planned, onDesk...)
 	var cancelled []cancelledChange
 	for _, op := range d.before {
 		if _, gone := old[op.ID]; gone {
@@ -191,6 +215,36 @@ func (d *dryRunStore) queuedChanges(ctx context.Context) ([]plannedChange, []can
 		}
 	}
 	return planned, cancelled, nil
+}
+
+// deskChanges are the changes to the local-only data the command made on the copy, oldest
+// first: the copy's desk activity since the command started (the outbox does not see them).
+func (d *dryRunStore) deskChanges(ctx context.Context) ([]plannedChange, error) {
+	acts, err := d.app.Query().DeskActivity(ctx, d.deskAfter, 0)
+	if err != nil {
+		return nil, err
+	}
+	var out []plannedChange
+	for i := len(acts) - 1; i >= 0; i-- {
+		a := acts[i]
+		g := a.TargetGID
+		if deskMade[desk.Action(a.Action)] {
+			if d.deskMade == nil {
+				d.deskMade = map[string]bool{}
+			}
+			d.deskMade[g] = true
+			g = "" // made on the thrown-away copy only
+		}
+		out = append(out, plannedChange{Kind: "desk_" + a.Action, TaskGID: g, TaskName: a.Name,
+			Description: format.DescribeDeskActivity(a) + "（手元だけ。Asana には送りません）", LocalOnly: true})
+	}
+	return out, nil
+}
+
+// deskMade are the activities that make what they name: its gid is the copy's only.
+var deskMade = map[desk.Action]bool{
+	desk.ActionCreateTask: true, desk.ActionCreateProject: true, desk.ActionCreateSection: true,
+	desk.ActionAddComment: true, desk.ActionCopy: true, desk.ActionMoveIn: true,
 }
 
 // dryRunGID hides a local gid (local:...): it names something only the thrown-away copy has.
@@ -207,7 +261,11 @@ func (a *app) reportDryRun(cmd *cobra.Command, d *dryRunStore, r writeResult) er
 	if err != nil {
 		return err
 	}
-	return a.printDryRun(cmd, dryRunResult{TaskGID: dryRunGID(r.TaskGID), Planned: planned, Cancelled: cancelled, Quick: r.Quick})
+	g := dryRunGID(r.TaskGID)
+	if d.deskMade[g] {
+		g = ""
+	}
+	return a.printDryRun(cmd, dryRunResult{TaskGID: g, Planned: planned, Cancelled: cancelled, Quick: r.Quick})
 }
 
 // printDryRun prints a dry run's result.

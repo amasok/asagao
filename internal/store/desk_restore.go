@@ -1,0 +1,280 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/readmodel"
+)
+
+// Putting back what a delete removed (design.md 4 章 "手元の動き", 5 章), reading single
+// rows for the use cases, and the rows of `asagao local export`.
+
+// ErrDeskExists reports a restore of something that is on the desk already (it was put
+// back before, or never deleted): readmodel's, so that the front ends can tell it.
+var ErrDeskExists = readmodel.ErrDeskExists
+
+// DeskRestore puts back rows a delete removed (as DeskDeleteTask, DeskDeleteProject or
+// DeskDeleteComment returned them), with the same gids, as by at now. A task whose
+// project is gone (or sent to Asana) goes to the default project (作業メモ), one whose
+// section is gone to its project's first section, and one whose parent is gone becomes a
+// top-level task; those are in Moved. A comment whose task is gone is an error
+// (ErrNotFound): its task is to be put back first. Nothing is written on an error, and a
+// gid already on the desk is ErrDeskExists.
+func (s *Store) DeskRestore(ctx context.Context, rows readmodel.DeskRows, by string, now time.Time) (readmodel.DeskRestored, error) {
+	var out readmodel.DeskRestored
+	err := s.deskTx(ctx, by, now, func(w *deskWrite) error {
+		out = readmodel.DeskRestored{}
+		return w.restore(rows, &out)
+	})
+	if err != nil {
+		return readmodel.DeskRestored{}, err
+	}
+	return out, nil
+}
+
+func (w *deskWrite) exists(table, g string) (bool, error) {
+	q := map[string]string{
+		"desk_projects": "SELECT count(*) FROM desk_projects WHERE gid = ?",
+		"desk_sections": "SELECT count(*) FROM desk_sections WHERE gid = ?",
+		"desk_tasks":    "SELECT count(*) FROM desk_tasks WHERE gid = ?",
+		"desk_comments": "SELECT count(*) FROM desk_comments WHERE gid = ?",
+	}[table]
+	if q == "" {
+		return false, fmt.Errorf("exists: unknown table %s", table)
+	}
+	var n int
+	err := w.tx.QueryRowContext(w.ctx, q, g).Scan(&n)
+	return n > 0, err
+}
+
+func (w *deskWrite) restore(rows readmodel.DeskRows, out *readmodel.DeskRestored) error {
+	if len(rows.Projects)+len(rows.Tasks)+len(rows.Comments) == 0 {
+		return errors.New("nothing to restore")
+	}
+	for _, p := range rows.Projects {
+		if err := checkDeskGID("project", p.GID); err != nil {
+			return err
+		}
+		if ok, err := w.exists("desk_projects", p.GID); err != nil {
+			return err
+		} else if ok {
+			return fmt.Errorf("local project %s: %w", p.GID, ErrDeskExists)
+		}
+		if _, err := w.exec(`INSERT INTO desk_projects(gid, name, notes_md, color, archived, position, created_at, created_by,
+			changed_at, changed_by, sent_to, sending_since, send_checks)
+			VALUES(?, ?, ?, ?, ?, (SELECT COALESCE(max(position), 0) + 1 FROM desk_projects), ?, ?, ?, ?, ?, '', 0)`,
+			p.GID, p.Name, p.NotesMD, p.Color, p.Archived, p.CreatedAt, p.CreatedBy, w.at, w.by, p.SentTo); err != nil {
+			return err
+		}
+		out.Projects = append(out.Projects, p.GID)
+	}
+	for _, sec := range rows.Sections {
+		if err := checkDeskGID("section", sec.GID); err != nil {
+			return err
+		}
+		if ok, err := w.exists("desk_sections", sec.GID); err != nil {
+			return err
+		} else if ok {
+			return fmt.Errorf("local section %s: %w", sec.GID, ErrDeskExists)
+		}
+		if _, err := w.exec("INSERT INTO desk_sections(gid, project_gid, name, position) VALUES(?, ?, ?, ?)",
+			sec.GID, sec.ProjectGID, sec.Name, sec.Position); err != nil {
+			return err
+		}
+	}
+	// Tasks come parents first (as the deletes return them); where a task goes is decided
+	// before its subtasks, which follow their parent.
+	placed := map[string]string{} // restored task -> its project
+	for _, t := range rows.Tasks {
+		if err := checkDeskGID("task", t.GID); err != nil {
+			return err
+		}
+		if ok, err := w.exists("desk_tasks", t.GID); err != nil {
+			return err
+		} else if ok {
+			return fmt.Errorf("local task %s: %w", t.GID, ErrDeskExists)
+		}
+		project, section, parent, moved, err := w.restorePlace(t, placed)
+		if err != nil {
+			return err
+		}
+		position := t.Position
+		if moved {
+			position = 0 // last, below
+			out.Moved = append(out.Moved, t.GID)
+		}
+		if _, err := w.exec(`INSERT INTO desk_tasks(gid, project_gid, section_gid, parent_gid, name, notes_md, completed,
+			completed_at, due_on, start_on, position, created_at, created_by, changed_at, changed_by, sent_to, sent_at,
+			send_target, sent_values, maybe_in_asana_since, returned_at, memo_for)
+			VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
+				CASE WHEN ?11 > 0 THEN ?11 ELSE (SELECT COALESCE(max(position), 0) + 1 FROM desk_tasks
+					WHERE project_gid = ?2 AND section_gid = ?3 AND parent_gid = ?4) END,
+				?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)`,
+			t.GID, project, section, parent, t.Name, t.NotesMD, t.Completed, t.CompletedAt, t.DueOn, t.StartOn,
+			position, t.CreatedAt, t.CreatedBy, w.at, w.by, t.SentTo, t.SentAt, t.SendTarget, t.SentValues,
+			t.MaybeInAsanaSince, t.ReturnedAt, t.MemoFor); err != nil {
+			return err
+		}
+		placed[t.GID] = project
+		out.Tasks = append(out.Tasks, t.GID)
+	}
+	for _, c := range rows.Comments {
+		if err := checkDeskGID("comment", c.GID); err != nil {
+			return err
+		}
+		if ok, err := w.exists("desk_comments", c.GID); err != nil {
+			return err
+		} else if ok {
+			return fmt.Errorf("local comment %s: %w", c.GID, ErrDeskExists)
+		}
+		if _, ok := placed[c.TaskGID]; !ok {
+			if _, err := w.writableTask(c.TaskGID); err != nil {
+				return fmt.Errorf("the task of comment %s: %w", c.GID, err)
+			}
+		}
+		if _, err := w.exec(`INSERT INTO desk_comments(gid, task_gid, text_md, created_at, created_by, changed_at, sent_to, maybe_in_asana_since)
+			VALUES(?, ?, ?, ?, ?, ?, ?, ?)`, c.GID, c.TaskGID, c.TextMD, c.CreatedAt, c.CreatedBy, w.at, c.SentTo, c.MaybeInAsanaSince); err != nil {
+			return err
+		}
+		out.Comments = append(out.Comments, c.GID)
+	}
+	return w.logRestore(rows, placed)
+}
+
+// restorePlace is where a task being put back goes: its project, section and parent as
+// they were when they are still there, else as DeskRestore says (moved).
+func (w *deskWrite) restorePlace(t readmodel.DeskTaskRow, placed map[string]string) (project, section, parent string, moved bool, err error) {
+	project, section, parent = t.ProjectGID, t.SectionGID, t.ParentGID
+	if parent != "" {
+		if p, ok := placed[parent]; ok {
+			return p, "", parent, false, nil
+		}
+		pt, err := deskTaskRow(w.ctx, w.tx, parent)
+		switch {
+		case err == nil && pt.SentTo == "":
+			return pt.ProjectGID, "", parent, false, nil
+		case err != nil && !errors.Is(err, ErrNotFound):
+			return "", "", "", false, err
+		}
+		parent, section, moved = "", "", true // the parent is gone (or in Asana): top-level
+	}
+	if _, err := w.writableProject(project); err != nil {
+		if !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrDeskSent) && !errors.Is(err, ErrNotDesk) {
+			return "", "", "", false, err
+		}
+		if project, err = w.defaultProject(); err != nil {
+			return "", "", "", false, err
+		}
+		section, moved = "", true
+	}
+	if section != "" {
+		sec, err := deskSectionRow(w.ctx, w.tx, section)
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return "", "", "", false, err
+		}
+		if err != nil || sec.ProjectGID != project {
+			section, moved = "", true
+		}
+	}
+	if section == "" {
+		if section, err = w.firstSection(project); err != nil {
+			return "", "", "", false, err
+		}
+	}
+	return project, section, "", moved, nil
+}
+
+// logRestore records the restore: one row for each project put back, else for the first
+// task, else for the task of the first comment.
+func (w *deskWrite) logRestore(rows readmodel.DeskRows, placed map[string]string) error {
+	switch {
+	case len(rows.Projects) > 0:
+		for _, p := range rows.Projects {
+			if err := w.log(desk.ActionRestore, p.GID, p.GID, p.Name); err != nil {
+				return err
+			}
+		}
+		return nil
+	case len(rows.Tasks) > 0:
+		t := rows.Tasks[0]
+		return w.log(desk.ActionRestore, t.GID, placed[t.GID], t.Name)
+	default:
+		t, err := deskTaskRow(w.ctx, w.tx, rows.Comments[0].TaskGID)
+		if err != nil {
+			return err
+		}
+		return w.log(desk.ActionRestore, t.GID, t.ProjectGID, t.Name)
+	}
+}
+
+// DeskTaskRecord returns the row of a local-only task as it is (ErrNotFound for none),
+// marks of tasks sent to Asana included: what a use case reads to tell where a task is,
+// or where it went (SentTo).
+func (s *Store) DeskTaskRecord(ctx context.Context, g string) (readmodel.DeskTaskRow, error) {
+	var out readmodel.DeskTaskRow
+	err := s.deskRead(ctx, func(tx *sql.Tx) error {
+		var err error
+		out, err = deskTaskRow(ctx, tx, g)
+		return err
+	})
+	return out, err
+}
+
+// DeskMemoTask returns the local-only task that holds the comments left on the desk when
+// task g was sent to Asana ("" for none).
+func (s *Store) DeskMemoTask(ctx context.Context, g string) (string, error) {
+	var out string
+	err := s.db.QueryRowContext(ctx, `SELECT t.gid FROM desk_tasks t WHERE t.memo_for = ? AND `+deskTaskShown+`
+		ORDER BY t.rowid DESC LIMIT 1`, g).Scan(&out)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return out, err
+}
+
+// DeskExport returns everything on the desk, for `asagao local export`: the projects (in
+// their order) with their sections, tasks and comments. The marks of what was sent to
+// Asana are left out (a project sent whose tasks are all sent too, a task or a comment
+// sent); what is being sent is in, as it is still on the desk.
+func (s *Store) DeskExport(ctx context.Context) (readmodel.DeskRows, error) {
+	var out readmodel.DeskRows
+	err := s.deskRead(ctx, func(tx *sql.Tx) error {
+		var err error
+		if out.Projects, err = deskRows(ctx, tx, scanDeskProject, "SELECT "+deskProjectColumns+` FROM desk_projects p
+			WHERE p.sent_to = '' OR EXISTS (SELECT 1 FROM desk_tasks t WHERE t.project_gid = p.gid AND `+deskTaskShown+`)
+			ORDER BY p.position, p.rowid`); err != nil {
+			return err
+		}
+		for _, p := range out.Projects {
+			secs, err := deskSections(ctx, tx, p.GID)
+			if err != nil {
+				return err
+			}
+			out.Sections = append(out.Sections, secs...)
+			ts, err := deskRows(ctx, tx, scanDeskTask, "SELECT "+deskTaskColumnsOf("t")+` FROM desk_tasks t
+				WHERE t.project_gid = ? AND `+deskTaskShown+` ORDER BY t.parent_gid <> '',
+				COALESCE((SELECT s.position FROM desk_sections s WHERE s.gid = t.section_gid), 0), t.parent_gid, t.position, t.rowid`, p.GID)
+			if err != nil {
+				return err
+			}
+			out.Tasks = append(out.Tasks, ts...)
+			cs, err := deskCommentsOf(ctx, tx, taskGIDs(ts))
+			if err != nil {
+				return err
+			}
+			for _, c := range cs {
+				if c.SentTo == "" || gid.IsLocal(c.SentTo) {
+					out.Comments = append(out.Comments, c)
+				}
+			}
+		}
+		return nil
+	})
+	return out, err
+}

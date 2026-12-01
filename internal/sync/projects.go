@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
+	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/tag"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -176,6 +177,9 @@ func (s *Projects) SetProjectMembers(ctx context.Context, gid string, add, remov
 
 // FetchStatusUpdates refreshes a project's status updates.
 func (s *Details) FetchStatusUpdates(ctx context.Context, projectGID string) error {
+	if !localgid.IsServer(projectGID) {
+		return nil // created offline, or local-only: nothing to ask Asana for
+	}
 	if s.API == nil {
 		return ErrOffline
 	}
@@ -201,6 +205,9 @@ func (s *Pusher) pushStatus(ctx context.Context, op outbox.Op, p outbox.CreateSt
 // that it is not asked for there for a while (brief.go). Whatever was fetched is stored
 // even if a later request fails; the error is the first failure.
 func (s *Details) FetchProjectOverview(ctx context.Context, projectGID string) error {
+	if !localgid.IsServer(projectGID) {
+		return nil // created offline, or local-only: nothing to ask Asana for
+	}
 	if s.API == nil {
 		return ErrOffline
 	}

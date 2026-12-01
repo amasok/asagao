@@ -1,0 +1,918 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/domain/desk"
+	localgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
+)
+
+// Sending local-only data to Asana and bringing Asana's into the desk, from the TUI
+// (design.md 4 章 "操作とキー"・"確認の出し方", tasks.md 6.3): u (space ^) sends a local
+// task (where to, then a confirmation) or copies / moves an Asana task to the desk (a
+// confirmation); in the sidebar it sends a local project (its team, then a confirmation).
+// Deleting a local task or project and putting back what was deleted ask first too. Every
+// confirmation starts on やめる.
+
+// The words of these screens.
+const (
+	deskSendingRefused = "Asana に上げている途中です（送り終わると、Asana のタスクとして変えられます）"
+	deskKeyRefused     = "手元のタスクには使えません。%s で Asana に上げてから設定してください"
+	deskSkipped        = "手元の %d 件は飛ばしました"
+	deskSendVisible    = "上げると Asana のメンバーに見え、手元からは外れます。"
+	deskDeleteKept     = "Asana には残っていません。消したものは「" + markLocal + " " + deskActivityName + "」から戻せます"
+	deskMarksKept      = "手元のタスクには担当とタグを付けられないので、名前に残しました"
+)
+
+// deskChoiceKind is what a picker about the desk (pickDesk) chooses.
+type deskChoiceKind int
+
+const (
+	deskChoiceDest        deskChoiceKind = iota // where to send a local task: an Asana project, マイタスク
+	deskChoiceSection                           // the section of that project
+	deskChoiceSend                              // send it?
+	deskChoiceCopy                              // copy (or move) an Asana task to the desk?
+	deskChoiceDelete                            // delete a local task or project?
+	deskChoiceRestore                           // put back what was deleted?
+	deskChoiceTeam                              // the team of the Asana project a local project becomes
+	deskChoiceSendProject                       // send the local project?
+	deskChoiceNewProject                        // a new project on the desk, or in Asana?
+)
+
+// deskChoice is what a pickDesk picker is about.
+type deskChoice struct {
+	kind deskChoiceKind
+	task readmodel.TaskSummary // the task sent, copied or deleted
+	// project and section are where a task is sent (projectName and sectionName as they
+	// are shown); myTasks sends it to マイタスク instead.
+	project, projectName string
+	section, sectionName string
+	myTasks              bool
+	// local is a local project (sent, deleted) and localName its name; team the team it
+	// goes to.
+	local, localName string
+	team, teamName   string
+	act              readmodel.DeskActivity // the delete put back
+	isProject        bool                   // deleting a project (not a task)
+	comments         int                    // the comments of the local project sent
+}
+
+const (
+	deskMyTasks       = "\x00me"
+	deskSendPlain     = "send"
+	deskSendComments  = "send+comments"
+	deskCopyOnly      = "copy"
+	deskMoveFromAsana = "move"
+	deskYes           = "yes"
+	deskNewLocal      = "local"
+	deskNewAsana      = "asana"
+)
+
+type (
+	// deskPreviewMsg: what sending c.task would send (Desk.Send's dry run).
+	deskPreviewMsg struct {
+		c       deskChoice
+		preview *app.DeskSendPreview
+		err     error
+	}
+	// deskCopyAskMsg: the Asana task to copy, as just fetched (online: it may be moved).
+	deskCopyAskMsg struct {
+		c      deskChoice
+		d      *readmodel.TaskDetail
+		online bool
+		err    error
+	}
+	// deskDeleteAskMsg: what deleting would remove.
+	deskDeleteAskMsg struct {
+		c    deskChoice
+		rows readmodel.DeskRows
+		err  error
+	}
+	// deskRestoreAskMsg: what the delete of c.act removed (nil: no record of it is left).
+	deskRestoreAskMsg struct {
+		c   deskChoice
+		rec *app.DeskDeletedRecord
+		err error
+	}
+	// deskTeamsMsg: the teams a local project may go to (one: it is chosen).
+	deskTeamsMsg struct {
+		c        deskChoice
+		team     string
+		teams    []readmodel.TeamView
+		tasks    int
+		comments int // the project's comments (they stay on the desk unless sent too)
+		err      error
+	}
+)
+
+// --- what is shown for the desk ---
+
+// deskSelected is the local task the actions act on, or nil for an Asana one (or none).
+func (m *Model) deskSelected() *readmodel.TaskSummary {
+	if t := m.actionTask(); t != nil && t.LocalOnly {
+		return t
+	}
+	return nil
+}
+
+// deskOnLocal reports whether what is selected is local-only: a local task, or (in the
+// sidebar, or with no task) a local project.
+func (m *Model) deskOnLocal() bool {
+	if m.focus == paneSidebar && !m.inDetail() {
+		return m.currentScope().local
+	}
+	if t := m.actionTask(); t != nil {
+		return t.LocalOnly
+	}
+	return m.currentScope().local
+}
+
+// deskOffered are the actions of the task group a local task has (design.md 4 章, 手元の
+// タスクで出す操作); deskProjectHidden the actions of the project and view groups that a
+// local project does not have.
+var (
+	deskOffered = map[string]bool{
+		"add_task": true, "add_subtask": true, "complete": true, "edit": true, "due": true, "move": true,
+		"comment": true, "comment_editor": true, "set_parent": true, "delete_task": true, "send_to_asana": true,
+	}
+	deskProjectHidden = map[string]bool{
+		"statuses": true, "write_status": true, "members": true, "project_fields": true, "task_from_template": true,
+		"duplicate_project": true, "project_from_template": true, "overview": true,
+		"tag_filter": true, "field_filter": true,
+	}
+)
+
+// deskHides reports whether a is hidden because what is selected is local-only (it is
+// not offered for it). With tasks marked, a bulk action stays: it skips the local ones.
+func (m *Model) deskHides(a action, hasMarked bool) bool {
+	if !m.desk.on && !m.deskOnLocal() {
+		return false
+	}
+	switch {
+	case a.id == "copy_to_local":
+		return false // its own ready says when
+	case a.group == groupTask:
+		if a.bulk && hasMarked {
+			return false
+		}
+		if m.focus == paneSidebar && !m.inDetail() {
+			return false
+		}
+		return m.deskSelected() != nil && !deskOffered[a.id]
+	case deskProjectHidden[a.id]:
+		return m.currentScope().local
+	}
+	return false
+}
+
+// deskHiddenKey is the message for key pressed directly when it is the shortcut of an
+// action hidden for a local task ("" when it is not).
+func (m *Model) deskHiddenKey(key string) string {
+	if m.deskSelected() == nil && !m.currentScope().local {
+		return ""
+	}
+	ctx := m.keyContext()
+	for _, a := range m.withBindings(m.actions()) {
+		if a.ctx&ctx == 0 || !m.deskHides(a, len(m.markedTasks()) > 0) {
+			continue
+		}
+		for _, s := range a.shortcut {
+			if s == key {
+				return fmt.Sprintf(deskKeyRefused, m.actionKey("send_to_asana"))
+			}
+		}
+	}
+	return ""
+}
+
+// deskSendingRefuses reports (and says) that a changes a local task being sent to Asana,
+// which waits until it is sent.
+func (m *Model) deskSendingRefuses(a action) bool {
+	if a.group != groupTask || !a.needTask || len(m.markedTasks()) > 0 {
+		return false
+	}
+	switch a.id {
+	case "send_to_asana", "images", "browser":
+		return false
+	}
+	t := m.deskSelected()
+	if sub := m.selectedSubtask(); sub != nil {
+		t = sub
+	}
+	if t == nil || t.SendingTo == "" {
+		return false
+	}
+	m.status = deskSendingRefused
+	return true
+}
+
+// deskReadyToSend: send_to_asana is offered for a local task, or a local project in the
+// sidebar.
+func (m *Model) deskReadyToSend() bool {
+	if m.focus == paneSidebar && !m.inDetail() {
+		return m.currentScope().local
+	}
+	return m.deskSelected() != nil
+}
+
+// deskReadyToCopy: copy_to_local is offered for an Asana task (not in the sidebar), when
+// the desk can be written here.
+func (m *Model) deskReadyToCopy() bool {
+	if !m.desk.on || (m.focus == paneSidebar && !m.inDetail()) || m.currentScope().kind == scopeDeskActivity {
+		return false
+	}
+	t := m.actionTask()
+	return t != nil && !t.LocalOnly
+}
+
+// --- marked tasks of both kinds ---
+
+// asanaOnly is a bulk action for Asana's tasks: the local ones marked are left out (and
+// told), and when all are local nothing is done.
+func asanaOnly(bulk func(*Model, []readmodel.TaskSummary) tea.Cmd) func(*Model, []readmodel.TaskSummary) tea.Cmd {
+	return func(m *Model, tasks []readmodel.TaskSummary) tea.Cmd {
+		var asana []readmodel.TaskSummary
+		for _, t := range tasks {
+			if !t.LocalOnly {
+				asana = append(asana, t)
+			}
+		}
+		if len(asana) == 0 {
+			m.status = fmt.Sprintf(deskKeyRefused, m.actionKey("send_to_asana"))
+			return nil
+		}
+		m.bulkDeskSkipped = len(tasks) - len(asana)
+		return bulk(m, asana)
+	}
+}
+
+// --- u / ^ ---
+
+// startDeskSend is send_to_asana: a local project in the sidebar, or a local task.
+func (m *Model) startDeskSend() tea.Cmd {
+	if m.focus == paneSidebar && !m.inDetail() {
+		if sc := m.currentScope(); sc.local {
+			return m.startProjectSend(sc)
+		}
+		return nil
+	}
+	t := m.deskSelected()
+	if t == nil {
+		return nil
+	}
+	switch {
+	case t.MaybeInAsana:
+		m.status = fmt.Sprintf(deskMaybeDetail, desk.MemoName(t.Name))
+		return nil
+	case t.SendingTo != "":
+		m.status = deskSendingRefused
+		return nil
+	}
+	c := deskChoice{kind: deskChoiceDest, task: *t}
+	p := &picker{kind: pickDesk, desk: &c, title: "「" + truncateRunes(t.Name, 30) + "」を上げる先",
+		items: []pickerItem{{label: "★ マイタスク", value: deskMyTasks, hint: "自分に割り当てて"}}}
+	for _, s := range m.scopes {
+		if s.kind == scopeProject && !s.local {
+			p.items = append(p.items, pickerItem{label: s.name, value: s.project})
+		}
+	}
+	m.picker = p
+	return nil
+}
+
+// deskDestChosen goes on from where to send to: the section of a project with several,
+// then the confirmation.
+func (m *Model) deskDestChosen(c deskChoice, item pickerItem) tea.Cmd {
+	if item.value == deskMyTasks {
+		c.myTasks, c.projectName = true, "マイタスク"
+		return m.deskPreview(c)
+	}
+	c.project, c.projectName = item.value, item.label
+	var sections []readmodel.SectionView
+	for _, s := range m.scopes {
+		if s.project == c.project {
+			sections = s.sections
+		}
+	}
+	if len(sections) <= 1 {
+		return m.deskPreview(c)
+	}
+	c.kind = deskChoiceSection
+	p := &picker{kind: pickDesk, desk: &c, title: "「" + truncateRunes(c.projectName, 30) + "」のセクション"}
+	for _, s := range sections {
+		p.items = append(p.items, pickerItem{label: s.Name, value: s.GID})
+	}
+	m.picker = p
+	return nil
+}
+
+// sendInput is what sending c (with or without the comments) asks of Desk.Send.
+func (c deskChoice) sendInput(comments, dry bool) app.DeskSendInput {
+	return app.DeskSendInput{GID: c.task.GID, Project: c.project, Section: c.section, MyTasks: c.myTasks,
+		IncludeSubtasks: true, IncludeComments: comments, DryRun: dry}
+}
+
+// deskPreview reads what sending c would send, for the confirmation.
+func (m *Model) deskPreview(c deskChoice) tea.Cmd {
+	d := m.deps.App.Desk(m.deps.Now)
+	return func() tea.Msg {
+		out, err := d.Send(m.ctx, c.sendInput(false, true), nil)
+		return deskPreviewMsg{c: c, preview: out.DryRun, err: err}
+	}
+}
+
+// deskDestination is where c sends to, as the confirmation says it.
+func (c deskChoice) deskDestination() string {
+	if c.sectionName != "" {
+		return c.projectName + " / " + c.sectionName
+	}
+	return c.projectName
+}
+
+// showSendConfirm is the confirmation of a send (design.md 4 章, 確認の出し方).
+func (m *Model) showSendConfirm(c deskChoice, p *app.DeskSendPreview) {
+	subs, comments := 0, 0
+	if p != nil {
+		subs, comments = max(0, len(p.Tasks)-1), len(p.Comments)
+	}
+	body := []string{"「" + c.task.Name + "」→ " + c.deskDestination()}
+	var what []string
+	if subs > 0 {
+		what = append(what, fmt.Sprintf("サブタスク %d 件も上げます。", subs))
+	}
+	if comments > 0 {
+		what = append(what, fmt.Sprintf("コメント %d 件は手元に残ります。", comments))
+	}
+	if len(what) > 0 {
+		body = append(body, strings.Join(what, ""))
+	}
+	body = append(body, deskSendVisible)
+	c.kind = deskChoiceSend
+	items := []pickerItem{{label: "やめる"}, {label: "上げる", value: deskSendPlain}}
+	if comments > 0 {
+		items = append(items, pickerItem{label: fmt.Sprintf("コメント %d 件も上げる", comments), value: deskSendComments})
+	}
+	m.picker = &picker{kind: pickDesk, desk: &c, title: "Asana に上げますか？", body: body, items: items}
+}
+
+// deskSend sends c (and its comments with comments); the sync that follows the write
+// sends it right away when online.
+func (m *Model) deskSend(c deskChoice, comments bool) tea.Cmd {
+	d := m.deps.App.Desk(m.deps.Now)
+	var check app.DeskChecker
+	if m.syncer != nil {
+		check = m.syncer
+	}
+	return func() tea.Msg {
+		if _, err := d.Send(m.ctx, c.sendInput(comments, false), check); err != nil {
+			return writeDoneMsg{err: err}
+		}
+		return writeDoneMsg{status: "Asana に上げます: " + termsafe.String(c.task.Name) + " → " + c.deskDestination()}
+	}
+}
+
+// startDeskCopy is copy_to_local: the Asana task is fetched again when online (so that
+// it may be moved: what the cache lacks is not deleted with it), then the confirmation.
+func (m *Model) startDeskCopy() tea.Cmd {
+	t := m.actionTask()
+	if t == nil || t.LocalOnly {
+		return nil
+	}
+	c := deskChoice{kind: deskChoiceCopy, task: *t}
+	st, syncer := m.deps.App, m.syncer
+	return func() tea.Msg {
+		online := false
+		if syncer != nil && !localgid.IsLocal(c.task.GID) {
+			online = syncer.FetchDetails(m.ctx, c.task.GID) == nil
+		}
+		d, err := st.Query().GetTask(m.ctx, c.task.GID)
+		return deskCopyAskMsg{c: c, d: d, online: online, err: err}
+	}
+}
+
+// showCopyConfirm is the confirmation of a copy (and, online, of a move).
+func (m *Model) showCopyConfirm(msg deskCopyAskMsg) {
+	c, d := msg.c, msg.d
+	body := []string{"「" + d.Name + "」→ " + markLocal + " " + desk.DefaultProjectName}
+	var dropped []string
+	if n := len(d.Attachments); n > 0 {
+		dropped = append(dropped, fmt.Sprintf("添付 %d 件", n))
+	}
+	if d.Assignee != nil {
+		dropped = append(dropped, "担当者")
+	}
+	if len(d.Tags) > 0 {
+		dropped = append(dropped, "タグ")
+	}
+	if len(d.CustomFields) > 0 {
+		dropped = append(dropped, "カスタムフィールド")
+	}
+	if len(dropped) > 0 {
+		body = append(body, "写らないもの: "+strings.Join(dropped, "・"))
+	}
+	items := []pickerItem{{label: "やめる"}, {label: "手元に写す (Asana にも残す)", value: deskCopyOnly}}
+	if msg.online {
+		var others []string
+		for _, ms := range d.Memberships {
+			if ms.ProjectGID != m.currentProject() && ms.ProjectName != "" {
+				others = append(others, "「"+ms.ProjectName+"」")
+			}
+		}
+		move := "移すと Asana から削除します"
+		if len(others) > 0 {
+			move += " (ほかのプロジェクト" + strings.Join(others, "・") + "からも消えます)"
+		}
+		body = append(body, move+"。", "送る前なら "+m.actionKey("outbox")+" で取り消せます。")
+		items = append(items, pickerItem{label: "手元に移す (Asana からは削除)", value: deskMoveFromAsana})
+	} else {
+		body = append(body, "移すには、オンラインで Asana からタスクを取り直す必要があります (いまは写すことだけできます)。")
+	}
+	m.picker = &picker{kind: pickDesk, desk: &c, title: "手元に写しますか？", body: body, items: items}
+}
+
+// deskCopy copies c.task to the desk (作業メモ), or moves it (its delete queued, sent by
+// the sync that follows).
+func (m *Model) deskCopy(c deskChoice, move bool) tea.Cmd {
+	d, syncer := m.deps.App.Desk(m.deps.Now), m.syncer
+	in := app.DeskCopyInput{GID: c.task.GID, IncludeSubtasks: true, IncludeComments: true}
+	name := termsafe.String(c.task.Name)
+	return func() tea.Msg {
+		if !move {
+			res, err := d.Copy(m.ctx, in)
+			if err != nil {
+				return writeDoneMsg{err: err}
+			}
+			return writeDoneMsg{status: "手元に写しました: " + name + "（" + desk.DefaultProjectName + "）" + copyDropped(res)}
+		}
+		var fetch app.DetailsFetcher
+		if syncer != nil {
+			fetch = syncer
+		}
+		res, err := d.MoveFromAsana(m.ctx, in, fetch)
+		if err != nil {
+			return writeDoneMsg{err: err}
+		}
+		return writeDoneMsg{status: "手元に移しました: " + name + "（" + desk.DefaultProjectName + "）。Asana のタスクは削除します" + copyDropped(res)}
+	}
+}
+
+func copyDropped(res readmodel.DeskCopied) string {
+	if len(res.Dropped) == 0 {
+		return ""
+	}
+	return "。写らなかったもの: " + strings.Join(res.Dropped, "、")
+}
+
+// --- sending a local project ---
+
+// startProjectSend sends local project sc to Asana (online only): its team, then the
+// confirmation.
+func (m *Model) startProjectSend(sc scope) tea.Cmd {
+	if _, ok := m.online(); !ok {
+		m.status = "手元のプロジェクトを上げるには、Asana に接続している必要があります（オンラインになって同期が終わってから試してください）"
+		return nil
+	}
+	c := deskChoice{kind: deskChoiceTeam, local: sc.project, localName: sc.name}
+	st, d := m.deps.App, m.deps.App.Desk(m.deps.Now)
+	return func() tea.Msg {
+		tasks, err := st.Query().ListTasksWhere(m.ctx, app.TaskList{Filter: readmodel.TaskFilter{ProjectGID: c.local}, Where: app.WhereLocal})
+		if err != nil {
+			return deskTeamsMsg{err: err}
+		}
+		// (A read only: something of the project being sent is SendProject's to tell.)
+		comments, err := d.ProjectSendComments(m.ctx, c.local)
+		if err != nil {
+			return deskTeamsMsg{err: err}
+		}
+		msg := deskTeamsMsg{c: c, tasks: len(tasks), comments: comments}
+		msg.team, msg.err = st.Query().TeamForNewProject(m.ctx, "")
+		if errors.Is(msg.err, readmodel.ErrAmbiguous) {
+			msg.team = ""
+			msg.teams, msg.err = st.Query().ListTeams(m.ctx)
+		}
+		return msg
+	}
+}
+
+func (m *Model) showProjectTeams(msg deskTeamsMsg) {
+	c := msg.c
+	c.task.NumSubtasks = msg.tasks // (how many tasks go: for the confirmation)
+	c.comments = msg.comments
+	if msg.team != "" {
+		c.team = msg.team
+		m.showProjectSendConfirm(c)
+		return
+	}
+	p := &picker{kind: pickDesk, desk: &c, title: "「" + truncateRunes(c.localName, 30) + "」を作るチーム"}
+	for _, t := range msg.teams {
+		p.items = append(p.items, pickerItem{label: t.Name, value: t.GID})
+	}
+	m.picker = p
+}
+
+func (m *Model) showProjectSendConfirm(c deskChoice) {
+	c.kind = deskChoiceSendProject
+	dest := "新しい Asana のプロジェクト"
+	if c.teamName != "" {
+		dest += "（チーム: " + c.teamName + "）"
+	}
+	what := fmt.Sprintf("タスク %d 件を上げます。", c.task.NumSubtasks)
+	items := []pickerItem{{label: "やめる"}, {label: "上げる", value: deskSendPlain}}
+	if c.comments > 0 {
+		what += fmt.Sprintf("コメント %d 件は手元に残ります。", c.comments)
+		items = append(items, pickerItem{label: fmt.Sprintf("コメント %d 件も上げる", c.comments), value: deskSendComments})
+	}
+	body := []string{markLocal + " " + c.localName + " → " + dest, what, deskSendVisible}
+	m.picker = &picker{kind: pickDesk, desk: &c, title: "Asana に上げますか？", body: body, items: items}
+}
+
+// deskSendProject makes the Asana project and sends the tasks (the sync that follows
+// sends what was queued); how far it got is told ("3/12").
+func (m *Model) deskSendProject(c deskChoice, comments bool) tea.Cmd {
+	syncer, ok := m.online()
+	if !ok {
+		return nil
+	}
+	d := m.deps.App.Desk(m.deps.Now)
+	name, key := termsafe.String(c.localName), m.actionKey("send_to_asana")
+	return func() tea.Msg {
+		res, err := d.SendProject(m.ctx, app.DeskSendProjectInput{GID: c.local, Team: c.team, IncludeComments: comments}, syncer)
+		if err != nil && res.ProjectGID == "" {
+			return writeDoneMsg{err: err}
+		}
+		status := fmt.Sprintf("Asana に上げました: %s（%s）", name, res.Progress)
+		if err != nil {
+			status += deskSendAgain(termsafe.String(errText(err)), key)
+		}
+		return writeDoneMsg{status: status}
+	}
+}
+
+// deskSendAgain is said after a local project was made in Asana but some of its tasks
+// could not be sent (why), naming the key that goes on.
+func deskSendAgain(why, key string) string {
+	return fmt.Sprintf("。上げられなかったタスクがあります（%s）。もう一度 %s で続きから上げます", why, key)
+}
+
+// --- deleting and putting back ---
+
+// confirmDeskDelete asks before deleting local task t (isProject false) or the local
+// project of the sidebar.
+func (m *Model) confirmDeskDelete(c deskChoice) tea.Cmd {
+	d := m.deps.App.Desk(m.deps.Now)
+	c.kind = deskChoiceDelete
+	return func() tea.Msg {
+		var rows readmodel.DeskRows
+		var err error
+		if c.isProject {
+			rows, err = d.PlanDeleteProject(m.ctx, c.local)
+		} else {
+			rows, err = d.PlanDeleteTask(m.ctx, c.task.GID)
+		}
+		return deskDeleteAskMsg{c: c, rows: rows, err: err}
+	}
+}
+
+// deleteLocalProject is space Z on a local project in the sidebar.
+func (m *Model) deleteLocalProject() tea.Cmd {
+	sc := m.currentScope()
+	if !sc.local {
+		return nil
+	}
+	return m.confirmDeskDelete(deskChoice{local: sc.project, localName: sc.name, isProject: true})
+}
+
+func (m *Model) showDeleteConfirm(msg deskDeleteAskMsg) {
+	c, rows := msg.c, msg.rows
+	name := c.task.Name
+	if c.isProject {
+		name = c.localName
+	}
+	what := "「" + name + "」"
+	switch {
+	case c.isProject:
+		what += fmt.Sprintf("とタスク %d 件", len(rows.Tasks))
+	case len(rows.Tasks) > 1:
+		what += fmt.Sprintf("とサブタスク %d 件", len(rows.Tasks)-1)
+	}
+	m.picker = &picker{kind: pickDesk, desk: &c, title: "消しますか？", body: []string{what, deskDeleteKept},
+		items: []pickerItem{{label: "やめる"}, {label: "消す", value: deskYes}}}
+}
+
+func (m *Model) deskDelete(c deskChoice) tea.Cmd {
+	d := m.deps.App.Desk(m.deps.Now)
+	return func() tea.Msg {
+		if c.isProject {
+			if _, err := d.DeleteProject(m.ctx, c.local); err != nil {
+				return projectDoneMsg{err: deskDeleteErr(err)}
+			}
+			return projectDoneMsg{status: "消しました: " + termsafe.String(c.localName) + "（「" + markLocal + " " + deskActivityName + "」から戻せます）", toMyTasks: true}
+		}
+		if _, err := d.DeleteTask(m.ctx, c.task.GID); err != nil {
+			return taskDeletedMsg{err: deskDeleteErr(err)}
+		}
+		return taskDeletedMsg{status: "消しました: " + termsafe.String(c.task.Name) + "（「" + markLocal + " " + deskActivityName + "」から戻せます）"}
+	}
+}
+
+// restoreDeskDeleted puts back what a delete row of 手元の動き deleted, after asking
+// (「「調査メモ」とサブタスク 2 件を戻しますか？」).
+func (m *Model) restoreDeskDeleted(act readmodel.DeskActivity) tea.Cmd {
+	d := m.deps.App.Desk(m.deps.Now)
+	c := deskChoice{kind: deskChoiceRestore, act: act}
+	return func() tea.Msg {
+		recs, err := d.Deleted(m.ctx)
+		if err != nil {
+			return deskRestoreAskMsg{c: c, err: err}
+		}
+		return deskRestoreAskMsg{c: c, rec: deskDeletedOf(act, recs)}
+	}
+}
+
+// deskDeletedOf is the record of what the delete act removed among recs (newest first), as
+// Desk.RestoreActivity chooses it: the one written by that delete (same time) first; else,
+// but for a comment, the newest delete of the same thing (nil for none).
+func deskDeletedOf(act readmodel.DeskActivity, recs []app.DeskDeletedRecord) *app.DeskDeletedRecord {
+	kind := map[desk.Action]string{desk.ActionDeleteTask: "task", desk.ActionDeleteProject: "project", desk.ActionDeleteComment: "comment"}[desk.Action(act.Action)]
+	match := func(r app.DeskDeletedRecord) bool {
+		if r.Kind != kind {
+			return false
+		}
+		if kind == "comment" {
+			return r.TaskGID == act.TargetGID
+		}
+		return r.GID == act.TargetGID
+	}
+	for i, r := range recs {
+		if match(r) && r.At == act.At {
+			return &recs[i]
+		}
+	}
+	if kind == "comment" {
+		return nil
+	}
+	for i, r := range recs {
+		if match(r) {
+			return &recs[i]
+		}
+	}
+	return nil
+}
+
+func (m *Model) showRestoreConfirm(msg deskRestoreAskMsg) {
+	c := msg.c
+	if msg.rec == nil {
+		m.status = "「" + c.act.Name + "」を戻すための記録が残っていません（もう戻したか、バックアップのファイルが消されています）"
+		return
+	}
+	what := "「" + c.act.Name + "」"
+	switch n := len(msg.rec.Rows.Tasks); {
+	case msg.rec.Kind == "comment":
+		what += "のコメント"
+		if len(msg.rec.Rows.Comments) > 0 {
+			what += "「" + truncateRunes(strings.Join(strings.Fields(msg.rec.Rows.Comments[0].TextMD), " "), 20) + "」"
+		}
+	case msg.rec.Kind == "project":
+		what += fmt.Sprintf("とタスク %d 件", n)
+	case n > 1:
+		what += fmt.Sprintf("とサブタスク %d 件", n-1)
+	}
+	where := "元のプロジェクト（無ければ「" + desk.DefaultProjectName + "」）に戻します。"
+	if msg.rec.Kind == "comment" {
+		where = "元のタスクに戻します。"
+	}
+	m.picker = &picker{kind: pickDesk, desk: &c, title: what + "を戻しますか？",
+		body:  []string{what, where},
+		items: []pickerItem{{label: "やめる"}, {label: "戻す", value: deskYes}}}
+}
+
+func (m *Model) deskRestore(c deskChoice) tea.Cmd {
+	d := m.deps.App.Desk(m.deps.Now)
+	return func() tea.Msg {
+		if _, err := d.RestoreActivity(m.ctx, c.act); err != nil {
+			return writeDoneMsg{err: err}
+		}
+		return writeDoneMsg{status: "戻しました: " + termsafe.String(c.act.Name)}
+	}
+}
+
+// --- a new project ---
+
+// chooseNewProjectPlace asks where a new project goes: on the desk, or in Asana (offered
+// only online).
+func (m *Model) chooseNewProjectPlace() tea.Cmd {
+	c := deskChoice{kind: deskChoiceNewProject}
+	items := []pickerItem{{label: markLocal + " 手元に作る", value: deskNewLocal, hint: "Asana には送りません"}}
+	if m.syncer != nil {
+		items = append(items, pickerItem{label: "Asana に作る", value: deskNewAsana, hint: "すぐ Asana に作られます"})
+	}
+	m.picker = &picker{kind: pickDesk, desk: &c, title: "新しいプロジェクトを作る場所", items: items}
+	return nil
+}
+
+func (m *Model) createLocalProject(name string) tea.Cmd {
+	d := m.deps.App.Desk(m.deps.Now)
+	return func() tea.Msg {
+		g, err := d.CreateProject(m.ctx, desk.NewProject{Name: name})
+		if err != nil {
+			return projectDoneMsg{err: err}
+		}
+		return projectDoneMsg{status: "手元のプロジェクトを作りました: " + termsafe.String(name), selectProject: g}
+	}
+}
+
+// --- the pickers ---
+
+// handleDeskPicker runs what was chosen in a pickDesk picker.
+func (m *Model) handleDeskPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
+	if p.kind != pickDesk || p.desk == nil {
+		return nil, false
+	}
+	c := *p.desk
+	switch c.kind {
+	case deskChoiceDest:
+		return m.deskDestChosen(c, item), true
+	case deskChoiceSection:
+		c.section, c.sectionName = item.value, item.label
+		return m.deskPreview(c), true
+	case deskChoiceTeam:
+		c.team, c.teamName = item.value, item.label
+		m.showProjectSendConfirm(c)
+		return nil, true
+	case deskChoiceNewProject:
+		m.openPrompt(promptNewProject)
+		m.prompt.newProjectLocal = item.value == deskNewLocal
+		if m.prompt.newProjectLocal {
+			m.prompt.input.Placeholder = "プロジェクト名（手元だけ。Asana には送りません）"
+		}
+		return m.prompt.input.Focus(), true
+	}
+	if item.value == "" {
+		return nil, true // やめる
+	}
+	switch c.kind {
+	case deskChoiceSend:
+		return m.deskSend(c, item.value == deskSendComments), true
+	case deskChoiceCopy:
+		return m.deskCopy(c, item.value == deskMoveFromAsana), true
+	case deskChoiceDelete:
+		return m.deskDelete(c), true
+	case deskChoiceRestore:
+		return m.deskRestore(c), true
+	case deskChoiceSendProject:
+		return m.deskSendProject(c, item.value == deskSendComments), true
+	}
+	return nil, true
+}
+
+// updateDeskSend handles the messages of this file.
+func (m *Model) updateDeskSend(msg tea.Msg) (tea.Cmd, bool) {
+	switch msg := msg.(type) {
+	case deskPreviewMsg:
+		if msg.err != nil {
+			m.status = "エラー: " + errText(msg.err)
+			return nil, true
+		}
+		m.showSendConfirm(msg.c, msg.preview)
+	case deskCopyAskMsg:
+		if msg.err != nil {
+			m.status = "エラー: " + errText(msg.err)
+			return nil, true
+		}
+		m.showCopyConfirm(msg)
+	case deskDeleteAskMsg:
+		if errors.Is(msg.err, readmodel.ErrDeskSending) {
+			name := msg.c.task.Name
+			if msg.c.isProject {
+				name = msg.c.localName
+			}
+			m.status = "「" + termsafe.String(name) + "」は Asana に上げている途中のものを含むので、消せません。送り終わってから消してください"
+			return nil, true
+		}
+		if msg.err != nil {
+			m.status = "エラー: " + errText(msg.err)
+			return nil, true
+		}
+		m.showDeleteConfirm(msg)
+	case deskRestoreAskMsg:
+		if msg.err != nil {
+			m.status = "エラー: " + errText(msg.err)
+			return nil, true
+		}
+		m.showRestoreConfirm(msg)
+	case deskTeamsMsg:
+		if msg.err != nil {
+			m.status = "エラー: " + errText(msg.err)
+			return nil, true
+		}
+		m.showProjectTeams(msg)
+	default:
+		return nil, false
+	}
+	return nil, true
+}
+
+// deskCountLocal is how many local-only tasks there are, for the reset's confirmation
+// (they are not deleted by it).
+func deskCountLocal(ctx context.Context, st *app.UseCases) int {
+	s, err := st.Query().DeskStatus(ctx, time.Time{})
+	if err != nil {
+		return 0
+	}
+	return s.Tasks
+}
+
+// --- the editor on a local task ---
+
+// applyDeskEdit saves what was edited (e) of a local task with Desk.UpdateTask, given when
+// the task last changed as it was read: another process's change since (an agent's) is
+// overwritten and kept in backups, and said so. When it cannot be saved (deleted, or being
+// sent to Asana), the file is left where it is and the status line says where.
+func (m *Model) applyDeskEdit(msg editDoneMsg, doc taskDoc) tea.Cmd {
+	orig, gid, path, now := msg.original, msg.gid, msg.path, m.deps.Now()
+	d, sections := m.deps.App.Desk(func() time.Time { return now }), m.sections(now)
+	kept := "。内容は " + path + " に残しました"
+	return func() tea.Msg {
+		ctx := m.ctx
+		if doc.Assignee != orig.Assignee && doc.Assignee != "" {
+			return writeDoneMsg{status: "保存できませんでした (手元のタスクには担当者を付けられません。u で Asana に上げてから設定してください)" + kept}
+		}
+		c := desk.TaskChanges{ReadChangedAt: msg.changedAt}
+		if doc.Name != orig.Name {
+			c.Name = &doc.Name
+		}
+		if doc.Due != orig.Due {
+			due, err := app.ParseDue(doc.Due, now)
+			if err != nil {
+				return writeDoneMsg{status: "保存できませんでした (due: " + err.Error() + ")" + kept}
+			}
+			c.DueOn = &due
+		}
+		if doc.Completed != orig.Completed {
+			c.Completed = &doc.Completed
+		}
+		if strings.TrimSpace(doc.Body) != strings.TrimSpace(orig.Body) {
+			c.NotesMD = &doc.Body
+		}
+		n := 0
+		for _, set := range []bool{c.Name != nil, c.DueOn != nil, c.Completed != nil, c.NotesMD != nil} {
+			n += btoi(set)
+		}
+		var saved app.DeskSaved
+		if n > 0 {
+			var err error
+			saved, err = d.UpdateTask(ctx, gid, c)
+			var ns *app.DeskNotSavedError
+			switch {
+			case errors.As(err, &ns):
+				return writeDoneMsg{status: "保存できませんでした (" + termsafe.String(errText(ns.Err)) + ")" + kept}
+			case err != nil:
+				return writeDoneMsg{status: "保存できませんでした (" + termsafe.String(errText(err)) + ")" + kept}
+			}
+		}
+		if doc.HasSection && orig.HasSection && doc.Section != orig.Section {
+			project, section, err := sections.ResolveMove(ctx, gid, "", doc.Section)
+			if err == nil {
+				err = sections.MoveHere(ctx, gid, project, section)
+			}
+			if err != nil {
+				return writeDoneMsg{status: "セクションを変えられませんでした (" + termsafe.String(err.Error()) + ")" + kept}
+			}
+			n++
+		}
+		os.Remove(path)
+		if n == 0 {
+			return statusMsg("変更はありません")
+		}
+		status := fmt.Sprintf("タスクを更新しました（%d 項目）", n)
+		if saved.Overwritten {
+			status += "。AI の変更を上書きしました (backups に残しました)"
+		}
+		return writeDoneMsg{status: status}
+	}
+}
+
+// deskKeepTyped is err for a comment that could not be added to a local task: when it is
+// a *app.DeskNotSavedError (the task was deleted, or is being sent), what was typed is
+// written to a file again (the editor's was removed), and the error says where.
+func deskKeepTyped(err error, text, pattern string) error {
+	var ns *app.DeskNotSavedError
+	if !errors.As(err, &ns) {
+		return err
+	}
+	path, werr := writeTemp(pattern, text)
+	if werr != nil {
+		return err
+	}
+	return fmt.Errorf("保存できませんでした (%s)。内容は %s に残しました", errText(ns.Err), path)
+}

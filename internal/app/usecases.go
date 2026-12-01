@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -35,6 +36,9 @@ type Ports struct {
 	ProjectOpen   ProjectOpenStore
 	ViewState     ViewStateStore
 	Reset         ResetStore
+	// Desk and DeskQuery are the local-only (desk:) data's writes and reads (Issue #99).
+	Desk      DeskStore
+	DeskQuery DeskQueryStore
 }
 
 // ProjectOpenStore records that a project was opened: from then on, a sync fetches its
@@ -74,6 +78,24 @@ type Text interface {
 type UseCases struct {
 	ports Ports
 	text  Text
+	// Who writes the desk, and where its backups go (WithDesk).
+	deskBy, backupDir string
+}
+
+// WithDesk is u for an entry point that writes local-only (desk:) data as by (desk.ByTUI,
+// desk.CLIActor(os.Getenv), desk.ByMCPClient(name)), keeping what it deletes or
+// overwrites in backupDir (<data>/asagao/backups, where the reset's backups go). u is not
+// changed: the MCP server makes one for each client.
+func (u *UseCases) WithDesk(by, backupDir string) *UseCases {
+	c := *u
+	c.deskBy, c.backupDir = by, backupDir
+	return &c
+}
+
+// Desk is the use cases on the local-only projects, sections, tasks and comments, written
+// as WithDesk said.
+func (u *UseCases) Desk(clock Clock) *Desk {
+	return &Desk{Store: u.ports.Desk, Clock: clock, By: u.deskBy, BackupDir: u.backupDir, Text: u.text}
 }
 
 // NewUseCases makes the use cases over ports, writing rich text with text.
@@ -95,16 +117,16 @@ func (u *UseCases) Reset(ctx context.Context, backupDir string, upTo int64, now 
 }
 
 // Query reads the local cache.
-func (u *UseCases) Query() Query { return Query{QueryStore: u.ports.Query} }
+func (u *UseCases) Query() Query { return Query{QueryStore: u.ports.Query, Desk: u.ports.DeskQuery} }
 
 // Tasks is the task use cases (names: see Tasks.Names; nil looks nothing up in Asana).
 func (u *UseCases) Tasks(clock Clock, names NameFinder) *Tasks {
-	return &Tasks{Store: u.ports.Tasks, Text: u.text, Clock: clock, Names: names}
+	return &Tasks{Store: u.ports.Tasks, Text: u.text, Clock: clock, Names: names, Desk: u.Desk(clock)}
 }
 
 // Comments is the comment use cases.
 func (u *UseCases) Comments(clock Clock) *Comments {
-	return &Comments{Store: u.ports.Comments, Text: u.text, Clock: clock}
+	return &Comments{Store: u.ports.Comments, Text: u.text, Clock: clock, Desk: u.Desk(clock)}
 }
 
 // Status is the status update use cases.
@@ -119,7 +141,7 @@ func (u *UseCases) Briefs(clock Clock) *Briefs {
 
 // Projects is the project use cases.
 func (u *UseCases) Projects(clock Clock) *Projects {
-	return &Projects{Store: u.ports.Projects, Text: u.text, Clock: clock}
+	return &Projects{Store: u.ports.Projects, Text: u.text, Clock: clock, Desk: u.Desk(clock)}
 }
 
 // Relations is the use cases on a task's relations.
@@ -129,12 +151,12 @@ func (u *UseCases) Relations(clock Clock) *Relations {
 
 // Sections is the use cases on sections.
 func (u *UseCases) Sections(clock Clock) *Sections {
-	return &Sections{Store: u.ports.Sections, Clock: clock}
+	return &Sections{Store: u.ports.Sections, Clock: clock, Desk: u.Desk(clock)}
 }
 
 // TaskOps is the use cases that move, complete or delete tasks.
 func (u *UseCases) TaskOps(clock Clock) *TaskOps {
-	return &TaskOps{Store: u.ports.TaskOps, Clock: clock}
+	return &TaskOps{Store: u.ports.TaskOps, Clock: clock, Desk: u.Desk(clock)}
 }
 
 // Tags is the tag use cases.
@@ -173,7 +195,12 @@ func (u *UseCases) TimeTracking(clock Clock) *TimeTracking {
 
 // PushNow sends the outbox at once (loginHelp: see PushNow.LoginHelp).
 func (u *UseCases) PushNow(loginHelp func(err error) string) PushNow {
-	return PushNow{Store: u.ports.Push, LoginHelp: loginHelp}
+	p := PushNow{Store: u.ports.Push, LoginHelp: loginHelp}
+	if u.ports.Desk != nil { // after the push, the desk is settled (design.md 5 章), by asagao itself
+		p.Desk = &Desk{Store: u.ports.Desk, Clock: func() time.Time { return planNow(nil) }, By: desk.BySystem,
+			BackupDir: u.backupDir, Text: u.text}
+	}
+	return p
 }
 
 // GitLink links commits to the tasks they reference (customIDs: see GitLink.CustomIDs).

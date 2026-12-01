@@ -26,6 +26,23 @@ type Discard struct {
 // store's migration turned the Japanese text recorded before into it).
 const DiscardReasonReset = "reset"
 
+// DiscardReasonResetReturned is the Reason of a send of a local-only task (Issue #99)
+// deleted by a reset: the task went back to the desk, it is not lost. It is a reset too
+// (IsReset).
+const DiscardReasonResetReturned = "reset_returned"
+
+// DiscardReasonRejected is the Reason of a send of a local-only task that Asana refused
+// (a 4xx other than 404) and never made: the task went back to the desk (Issue #99).
+const DiscardReasonRejected = "rejected"
+
 // IsReset reports whether d was an unsent change deleted by a reset, rather than a change
 // to something deleted in Asana.
-func (d Discard) IsReset() bool { return d.Reason == DiscardReasonReset }
+func (d Discard) IsReset() bool {
+	return d.Reason == DiscardReasonReset || d.Reason == DiscardReasonResetReturned
+}
+
+// ReturnedToDesk reports whether d was a send of a local-only task that went back to the
+// desk when it was dropped (reset, or refused by Asana).
+func (d Discard) ReturnedToDesk() bool {
+	return d.Reason == DiscardReasonResetReturned || d.Reason == DiscardReasonRejected
+}

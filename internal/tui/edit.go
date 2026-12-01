@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
+	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/rich"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/richtext"
@@ -29,6 +30,9 @@ type taskDoc struct {
 	Section    string // only when the task is in exactly one project
 	HasSection bool
 	Body       string // editable Markdown
+	// Local: a local-only task (saved on this computer; it has no assignee, so the line
+	// is left out)
+	Local bool
 }
 
 const editHelp = `# asagao: 保存してエディタを閉じると Asana に反映します（変えた項目だけ）。
@@ -37,12 +41,24 @@ const editHelp = `# asagao: 保存してエディタを閉じると Asana に反
 # completed: true / false
 # 本文はマークダウンで書けます。画像は ![画像](asana:ID) の行を残してください。`
 
+// editHelpLocal is editHelp for a local-only task.
+const editHelpLocal = `# asagao: 保存してエディタを閉じると手元に保存します（Asana には送りません。変えた項目だけ）。
+# due: YYYY-MM-DD / today / tomorrow / +3d、空欄で期日なし
+# completed: true / false
+# 本文はマークダウンで書けます。`
+
 func (d taskDoc) String() string {
 	var b strings.Builder
-	b.WriteString("---\n" + editHelp + "\n")
+	if d.Local {
+		b.WriteString("---\n" + editHelpLocal + "\n")
+	} else {
+		b.WriteString("---\n" + editHelp + "\n")
+	}
 	fmt.Fprintf(&b, "name: %s\n", d.Name)
 	fmt.Fprintf(&b, "due: %s\n", d.Due)
-	fmt.Fprintf(&b, "assignee: %s\n", d.Assignee)
+	if !d.Local {
+		fmt.Fprintf(&b, "assignee: %s\n", d.Assignee)
+	}
 	fmt.Fprintf(&b, "completed: %t\n", d.Completed)
 	if d.HasSection {
 		fmt.Fprintf(&b, "section: %s\n", d.Section)
@@ -128,6 +144,9 @@ func editableBody(htmlNotes, plain string, imagePath func(gid string) string) st
 
 func docFor(ctx context.Context, st *app.UseCases, d *readmodel.TaskDetail, imagePath func(string) string) taskDoc {
 	doc := taskDoc{Name: d.Name, Due: d.DueOn, Completed: d.Completed, Body: editableBody(d.HTMLNotes, d.Notes, imagePath)}
+	if d.LocalOnly { // its notes are Markdown already
+		doc.Body, doc.Local = d.Notes, true
+	}
 	if d.Assignee != nil {
 		doc.Assignee = d.Assignee.Name
 		if me, _ := st.Query().MeGID(ctx); me == d.Assignee.GID {
@@ -145,11 +164,15 @@ type (
 	editReadyMsg struct {
 		gid, path string
 		original  taskDoc
+		// changedAt is when a local-only task last changed, as it was read: another
+		// process's change since is overwritten (and kept) rather than lost unseen.
+		changedAt string
 		err       error
 	}
 	editDoneMsg struct {
 		gid, path string
 		original  taskDoc
+		changedAt string
 		err       error
 	}
 	// commentReadyMsg / commentDoneMsg: a new comment on task gid, or with story set, my
@@ -174,7 +197,11 @@ func (m *Model) editTask(gid string) tea.Cmd {
 	st := m.deps.App
 	syncer := m.attachments(false) // offline: cached images only
 	return func() tea.Msg {
-		d, err := st.Query().GetTask(m.ctx, gid)
+		r, err := st.Query().ReadTask(m.ctx, gid) // a local-only task too
+		d := r.Task
+		if err == nil && d == nil {
+			err = readmodel.ErrNotFound
+		}
 		if err != nil {
 			return editReadyMsg{err: err}
 		}
@@ -188,7 +215,7 @@ func (m *Model) editTask(gid string) tea.Cmd {
 		}
 		doc := docFor(m.ctx, st, d, func(img string) string { return paths[img] })
 		path, err := writeTemp("asagao-task-*.md", doc.String())
-		return editReadyMsg{gid: gid, path: path, original: doc, err: err}
+		return editReadyMsg{gid: gid, path: path, original: doc, changedAt: d.ChangedAt, err: err}
 	}
 }
 
@@ -223,7 +250,7 @@ func (m *Model) updateEdit(msg tea.Msg) (tea.Cmd, bool) {
 			return nil, true
 		}
 		return m.deps.RunEditor(msg.path, func(err error) tea.Msg {
-			return editDoneMsg{gid: msg.gid, path: msg.path, original: msg.original, err: err}
+			return editDoneMsg{gid: msg.gid, path: msg.path, original: msg.original, changedAt: msg.changedAt, err: err}
 		}), true
 	case editDoneMsg:
 		return m.applyEdit(msg), true
@@ -256,6 +283,9 @@ func (m *Model) applyEdit(msg editDoneMsg) tea.Cmd {
 	if err != nil {
 		m.status = "編集内容を読めませんでした（" + err.Error() + "）。内容は " + msg.path + " に残っています"
 		return nil
+	}
+	if localgid.IsDesk(msg.gid) { // the file is kept until it is saved (desksend.go)
+		return m.applyDeskEdit(msg, doc)
 	}
 	os.Remove(msg.path)
 	orig := msg.original
@@ -327,7 +357,7 @@ func (m *Model) applyComment(msg commentDoneMsg) tea.Cmd {
 	comments, gid := m.comments(m.deps.Now()), msg.gid
 	return func() tea.Msg {
 		if _, err := comments.Add(m.ctx, gid, text); err != nil {
-			return writeDoneMsg{err: err}
+			return writeDoneMsg{err: deskKeepTyped(err, text, "asagao-comment-*.md")}
 		}
 		return writeDoneMsg{status: "コメントしました"}
 	}

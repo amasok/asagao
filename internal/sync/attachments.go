@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
+	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/xdg"
@@ -26,6 +27,9 @@ const maxAttachmentSize = 100 << 20
 // not yet in the store (e.g. images pasted into the description) are looked up first, see
 // downloadUnknown.
 func (s *Details) DownloadAttachment(ctx context.Context, taskGID, gid string) (string, error) {
+	if localgid.IsDesk(taskGID) || localgid.IsDesk(gid) {
+		return "", fmt.Errorf("attachment %s of %s: %w", gid, taskGID, model.ErrDeskGID)
+	}
 	a, err := s.Store.GetAttachment(ctx, gid)
 	if errors.Is(err, readmodel.ErrNotFound) {
 		return s.downloadUnknown(ctx, gid)

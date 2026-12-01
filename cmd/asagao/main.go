@@ -17,5 +17,6 @@ func wiring() cli.Wiring {
 		OpenStore:         cli.StoreOpener(wire.OpenStore, wire.UseCases, wire.Syncer),
 		CheckPAT:          wire.CheckPAT,
 		Searches:          config.SearchFile{},
+		Actor:             wire.CLIActor,
 	}
 }

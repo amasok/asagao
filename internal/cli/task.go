@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -12,6 +13,8 @@ import (
 	"github.com/spf13/cobra"
 
 	usecase "github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/domain/desk"
+	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/sync"
@@ -22,7 +25,7 @@ func (a *app) taskCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "task", Short: "タスクの一覧・詳細・作成・完了"}
 	cmd.AddCommand(a.taskListCmd(), a.taskShowCmd(), a.taskCreateCmd(),
 		a.taskCompleteCmd("complete", true), a.taskCompleteCmd("reopen", false), a.taskMoveCmd(), a.taskAssignCmd(), a.taskTagCmd(),
-		a.taskRemoveCmd(), a.taskParentCmd())
+		a.taskRemoveCmd(), a.taskParentCmd(), a.taskSendCmd(), a.taskCopyLocalCmd())
 	cmd.AddCommand(a.taskExtraCmds()...)
 	return cmd
 }
@@ -74,9 +77,22 @@ func (f *listFlags) spec(cmd *cobra.Command, defaultAssignee string, defaultComp
 	return sp
 }
 
-// filter builds the store filter for the flags.
-func (f *listFlags) filter(ctx context.Context, st *Local, cmd *cobra.Command, defaultAssignee string, defaultCompleted *bool, now time.Time) (readmodel.TaskFilter, error) {
-	tf, err := st.App.Query().BuildFilter(ctx, f.spec(cmd, defaultAssignee, defaultCompleted), now)
+// whereFlag reads --where (def when it is not given).
+func whereFlag(s string, def usecase.Where) (usecase.Where, error) {
+	w, err := usecase.ParseWhere(s, def)
+	if err != nil {
+		return "", fmt.Errorf("--where: %w", fieldErr(err))
+	}
+	return w, nil
+}
+
+// whereHelp is the help of --where.
+const whereHelp = "どのタスクを読むか: asana（Asana のタスク）・local（手元だけのタスク）・all（両方）"
+
+// filter builds the list of the flags for where (--where): the store filter, and whether
+// its assignee is only the default one (which the local-only tasks, having none, ignore).
+func (f *listFlags) filter(ctx context.Context, st *Local, cmd *cobra.Command, where usecase.Where, defaultAssignee string, defaultCompleted *bool, now time.Time) (usecase.TaskList, error) {
+	tf, err := st.App.Query().BuildFilterWhere(ctx, f.spec(cmd, defaultAssignee, defaultCompleted), where, now)
 	var fe *readmodel.FilterError
 	if errors.As(err, &fe) {
 		flag := "--" + strings.ReplaceAll(fe.Field, "_", "-")
@@ -91,22 +107,31 @@ func (f *listFlags) filter(ctx context.Context, st *Local, cmd *cobra.Command, d
 func (a *app) taskListCmd() *cobra.Command {
 	var f listFlags
 	var offline bool
-	var groupBy string
+	var groupBy, whereArg string
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "タスクを一覧表示する（ローカルストアから。デフォルトは自分の未完了タスク。.asana.json があればそのプロジェクトの未完了タスク）",
+		Long: "ローカルストアのタスクを一覧表示します。\n\n" +
+			"--where で、Asana のタスク（asana。既定）・手元だけのタスク（local）・両方（all）を選びます。\n" +
+			"手元だけのタスクには担当者がないので、local と all では担当者の既定（自分）を当てません（--assignee を指定すると出ません）。\n" +
+			"テキストでは手元のタスクの行頭に ⌂ を付けます。--json では local_only・changed_by・changed_at が付きます。",
 		Example: `  asagao task list
   asagao task list --due-before +7d
   asagao task list --project 新居 --json
-  asagao task list --project 新居 --group-by ステータス`,
+  asagao task list --project 新居 --group-by ステータス
+  asagao task list --where local --json`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			where, err := whereFlag(whereArg, usecase.ListWhere)
+			if err != nil {
+				return err
+			}
 			ctx := cmd.Context()
 			st, err := a.openStore(ctx)
 			if err != nil {
 				return err
 			}
 			defer st.Close()
-			if !cmd.Flags().Changed("project") {
+			if !cmd.Flags().Changed("project") && where != usecase.WhereLocal { // .asana.json names an Asana project
 				c, err := a.repoContext()
 				if err != nil {
 					return err
@@ -117,17 +142,22 @@ func (a *app) taskListCmd() *cobra.Command {
 				}
 			}
 			open := false
-			tf, err := f.filter(ctx, st, cmd, "me", &open, time.Now())
+			list, err := f.filter(ctx, st, cmd, where, "me", &open, time.Now())
 			if err != nil {
 				return err
 			}
-			if tf.ProjectGID != "" {
+			tf := &list.Filter
+			local := idgid.IsDesk(tf.ProjectGID)
+			if tf.ProjectGID != "" && !local { // a local-only project has nothing to fetch
 				a.openProject(cmd, st, tf.ProjectGID, offline)
 			}
 			var grouping usecase.Grouping
 			if groupBy != "" {
 				if tf.ProjectGID == "" {
 					return errors.New("--group-by は --project と一緒に指定してください")
+				}
+				if local {
+					return errors.New("--group-by は Asana のプロジェクトだけで使えます（手元のプロジェクトには使えません）")
 				}
 				if grouping, err = st.App.Query().GroupBy(ctx, tf.ProjectGID, groupBy); err != nil {
 					return fmt.Errorf("--group-by: %w", err)
@@ -137,7 +167,7 @@ func (a *app) taskListCmd() *cobra.Command {
 			if groupBy != "" && limit > 0 {
 				tf.Limit++ // one more, to tell when the groups lack some
 			}
-			tasks, err := st.App.Query().ListTasks(ctx, tf)
+			tasks, err := st.App.Query().ListTasksWhere(ctx, list)
 			if err != nil {
 				return err
 			}
@@ -164,6 +194,7 @@ func (a *app) taskListCmd() *cobra.Command {
 		},
 	}
 	f.register(cmd, "me")
+	cmd.Flags().StringVar(&whereArg, "where", string(usecase.ListWhere), whereHelp)
 	cmd.Flags().StringVar(&groupBy, "group-by", "", `プロジェクトのタスクを分けて出す: "section"、"assignee"、または単一選択のカスタムフィールド（名前または gid。--project と併用）`)
 	cmd.Flags().BoolVar(&offline, "offline", false, "Asana に問い合わせない（タスクをまだ取得していないプロジェクトも、その場で取りにいかない）")
 	return cmd
@@ -172,6 +203,7 @@ func (a *app) taskListCmd() *cobra.Command {
 func (a *app) searchCmd() *cobra.Command {
 	var f listFlags
 	var remote, offline bool
+	var whereArg string
 	cmd := &cobra.Command{
 		Use:   "search <キーワード>...",
 		Short: "タスク名・説明・コメントを全文検索する（ローカルストアから。--remote で Asana も）",
@@ -183,6 +215,10 @@ func (a *app) searchCmd() *cobra.Command {
   asagao search 請求書 --remote --all`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			where, err := whereFlag(whereArg, usecase.SearchWhere)
+			if err != nil {
+				return err
+			}
 			ctx := cmd.Context()
 			st, err := a.openStore(ctx)
 			if err != nil {
@@ -190,22 +226,24 @@ func (a *app) searchCmd() *cobra.Command {
 			}
 			defer st.Close()
 			// search finds completed tasks too unless told otherwise
-			tf, err := f.filter(ctx, st, cmd, "any", nil, time.Now())
+			list, err := f.filter(ctx, st, cmd, where, "any", nil, time.Now())
 			if err != nil {
 				return err
 			}
-			tf.Query = strings.Join(args, " ")
-			if tf.ProjectGID != "" {
+			list.Filter.Query = strings.Join(args, " ")
+			tf := list.Filter
+			local := idgid.IsDesk(tf.ProjectGID)
+			if tf.ProjectGID != "" && !local {
 				a.openProject(cmd, st, tf.ProjectGID, offline)
 			}
-			if remote {
-				return a.searchRemote(cmd, st, tf)
+			if remote && !local && where != usecase.WhereLocal { // --remote searches Asana only
+				return a.searchRemote(cmd, st, list)
 			}
-			tasks, err := st.App.Query().ListTasks(ctx, tf)
+			tasks, err := st.App.Query().ListTasksWhere(ctx, list)
 			if err != nil {
 				return err
 			}
-			if tf.ProjectGID == "" {
+			if tf.ProjectGID == "" && where != usecase.WhereLocal {
 				a.noteUnfetched(cmd, st)
 			}
 			if a.json {
@@ -216,6 +254,7 @@ func (a *app) searchCmd() *cobra.Command {
 		},
 	}
 	f.register(cmd, "any")
+	cmd.Flags().StringVar(&whereArg, "where", string(usecase.SearchWhere), whereHelp)
 	cmd.Flags().BoolVar(&remote, "remote", false, "Asana でも探す（見つけたタスクはキャッシュに入る）")
 	cmd.Flags().BoolVar(&offline, "offline", false, "Asana に問い合わせない（--project のタスクをまだ取得していなくても、その場で取りにいかない）")
 	return cmd
@@ -224,8 +263,11 @@ func (a *app) searchCmd() *cobra.Command {
 // searchRemote is search --remote: the cache's matches and what Asana finds. What Asana
 // found, or why it could not be searched, goes to stderr, so the output (and --json) has
 // the same shape as without --remote.
-func (a *app) searchRemote(cmd *cobra.Command, st *Local, tf readmodel.TaskFilter) error {
+//
+// With where all, the local-only tasks that match come after Asana's.
+func (a *app) searchRemote(cmd *cobra.Command, st *Local, list usecase.TaskList) error {
 	ctx := cmd.Context()
+	tf := list.Filter
 	var find usecase.TaskFinder
 	if s, err := a.onlineSyncer(ctx, st); err != nil {
 		find = unreachable{err}
@@ -235,6 +277,17 @@ func (a *app) searchRemote(cmd *cobra.Command, st *Local, tf readmodel.TaskFilte
 	out, err := usecase.SearchWithAsana(ctx, st.App.Query(), find, tf)
 	if err != nil {
 		return err
+	}
+	if list.Where == usecase.WhereAll {
+		list.Where = usecase.WhereLocal
+		local, err := st.App.Query().ListTasksWhere(ctx, list)
+		if err != nil {
+			return err
+		}
+		out.Tasks = append(out.Tasks, local...)
+		if tf.Limit > 0 && len(out.Tasks) > tf.Limit {
+			out.Tasks = out.Tasks[:tf.Limit]
+		}
 	}
 	errw := cmd.ErrOrStderr()
 	switch {
@@ -285,6 +338,9 @@ func (a *app) taskShowCmd() *cobra.Command {
 				return err
 			}
 			defer st.Close()
+			if idgid.IsDesk(args[0]) {
+				return a.showDeskTask(cmd, st, args[0], offline)
+			}
 
 			var fetchErr error
 			if !offline {
@@ -313,6 +369,38 @@ func (a *app) taskShowCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&offline, "offline", false, "Asana に問い合わせず、ローカルストアだけで表示する")
 	return cmd
+}
+
+// showDeskTask is task show for desk gid g: read from this computer only (Asana is never
+// asked about it). One sent to Asana shows the Asana task it became (fetched when online),
+// after saying so on stderr.
+func (a *app) showDeskTask(cmd *cobra.Command, st *Local, g string, offline bool) error {
+	ctx := cmd.Context()
+	r, err := st.App.Query().ReadTask(ctx, g)
+	if err != nil {
+		return err
+	}
+	if r.Note != "" {
+		fmt.Fprintf(cmd.ErrOrStderr(), "注意: %s\n", r.Note)
+	}
+	d := r.Task
+	if r.MovedTo != "" {
+		var fetchErr error
+		if !offline {
+			fetchErr = a.fetchDetails(ctx, st, r.MovedTo)
+		}
+		if d, err = st.App.Query().GetTask(ctx, r.MovedTo); err != nil {
+			if fetchErr != nil {
+				return fmt.Errorf("%s は Asana に上げて %s になりましたが、読めませんでした: %w（Asana からの取得にも失敗: %v）", g, r.MovedTo, err, fetchErr)
+			}
+			return fmt.Errorf("%s は Asana に上げて %s になりましたが、読めませんでした: %w", g, r.MovedTo, err)
+		}
+	}
+	if a.json {
+		return a.printJSON(d)
+	}
+	printTaskDetail(cmd.OutOrStdout(), d)
+	return nil
 }
 
 func (a *app) fetchDetails(ctx context.Context, st *Local, gid string) error {
@@ -391,8 +479,13 @@ func printGroupedTasks(w io.Writer, groups []usecase.GroupedTasks, total int) {
 	fmt.Fprintf(w, "\n%d 件\n", total)
 }
 
+// localMark starts the line of a local-only (desk:) task, project or section in the text
+// output (the TUI's mark too).
+const localMark = "⌂"
+
 func taskRows(tasks []readmodel.TaskSummary) [][]string {
 	rows := make([][]string, 0, len(tasks))
+	marked := slices.ContainsFunc(tasks, func(t readmodel.TaskSummary) bool { return t.LocalOnly })
 	for _, t := range tasks {
 		tags := ""
 		if len(t.Tags) > 0 {
@@ -407,16 +500,53 @@ func taskRows(tasks []readmodel.TaskSummary) [][]string {
 		if b := format.TaskBadges(t); b != "" {
 			name += " " + b
 		}
-		rows = append(rows, []string{checkbox(t.Completed), formatDue(t), name, membershipLabel(t.Memberships), tags, t.GID})
+		where := membershipLabel(t.Memberships)
+		if where == "" && t.LocalOnly { // a local-only subtask: its parent's local-only project
+			where = t.ProjectName
+		}
+		row := []string{checkbox(t.Completed), formatDue(t), name, where, tags, t.GID}
+		if marked { // a column of its own, only when there are local-only tasks: Asana's lists are as they were
+			mark := ""
+			if t.LocalOnly {
+				mark = localMark
+			}
+			row = append([]string{mark}, row...)
+		}
+		rows = append(rows, row)
 	}
 	return rows
 }
 
+// actorLabel is who wrote local-only data, as the text output shows it: AI for an agent.
+func actorLabel(by string) string {
+	switch {
+	case by == "":
+		return ""
+	case desk.IsAI(by):
+		return "AI（" + by + "）"
+	}
+	return by
+}
+
 func printTaskDetail(w io.Writer, d *readmodel.TaskDetail) {
-	fmt.Fprintf(w, "%s %s\n\n", checkbox(d.Completed), d.Name)
+	title := checkbox(d.Completed) + " " + d.Name
+	if d.LocalOnly {
+		title = localMark + " " + title
+	}
+	fmt.Fprintf(w, "%s\n\n", title)
 	row := func(label, v string) {
 		if v != "" {
 			fmt.Fprintf(w, "  %s  %s\n", runewidth.FillRight(label, 12), v)
+		}
+	}
+	if d.LocalOnly {
+		row("手元", "この PC だけのタスク（Asana には送りません。"+d.GID+"）")
+		if d.ChangedAt != "" {
+			when := d.ChangedAt
+			if t, err := time.Parse(time.RFC3339Nano, d.ChangedAt); err == nil {
+				when = t.Local().Format("2006-01-02 15:04")
+			}
+			row("最後の変更", strings.TrimSpace(when+"  "+actorLabel(d.ChangedBy)))
 		}
 	}
 	if d.Assignee != nil {
@@ -529,7 +659,7 @@ func printTaskDetail(w io.Writer, d *readmodel.TaskDetail) {
 			fmt.Fprintf(w, "  %s  [%s]\n", at.Name, at.GID)
 		}
 	}
-	if d.DetailsFetchedAt == "" {
+	if d.DetailsFetchedAt == "" && !d.LocalOnly {
 		fmt.Fprintln(w, "\n（コメントはまだ取得していません。オンラインで再度 show すると取得します）")
 	}
 }

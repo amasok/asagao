@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/asana"
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/store"
 )
 
@@ -212,9 +213,38 @@ func TestAgentGuideInDocs(t *testing.T) {
 	if !strings.Contains(string(doc), agentGuide) {
 		t.Error("docs/agents.md does not have the text of agent-guide (update it from `asagao agent-guide`)")
 	}
+	if strings.Contains(agentGuide, "手元のタスクの完了・書き直し・削除") {
+		t.Error("the guide lets an agent change any local-only task without asking, the user's too")
+	}
 	for _, cmd := range []string{"context --json", "task list --json", "--dry-run", "comment add"} {
 		if !strings.Contains(agentGuide, cmd) {
 			t.Errorf("the guide lacks %q", cmd)
+		}
+	}
+	// The local-only tasks (Issue #99, agent-support: エージェントガイドに書く手元の使い方・今の行を
+	// 手元に合わせる): working notes on the desk, found again after a compact, who writes,
+	// sending only when asked; --dry-run for Asana's writes only; sent false is no unsent
+	// change when local_only; the MCP tools' arguments.
+	for _, want := range []string{
+		"task create <名前> --local-only", "task list --where local --json", "ASAGAO_ACTOR=agent",
+		"task send <desk:…>", "ユーザーに頼まれたときだけ。先に `--dry-run`",
+		"Asana に書く前に、同じコマンドに `--dry-run`", "手元だけのタスク（下記）への書き込みには要らない",
+		"`local_only` が true なら手元だけの書き込みで、送るものは無い",
+		"ほかの人が見る・担当する・期日を追うもの",
+		"`create_task` に `local_only: true`", "`list_tasks` の `where: \"local\"`",
+		// only its own working notes, not the user's local-only tasks
+		"自分が作業メモとして作った手元のタスク（`--json` の `created_by` と `changed_by` が `cli:agent` か `mcp` で始まる）",
+		"ユーザーが作ったか書き直した手元のタスク（`tui`・`cli`）は、頼まれたときだけ変える",
+	} {
+		if !strings.Contains(agentGuide, want) {
+			t.Errorf("the guide lacks %q", want)
+		}
+	}
+	// docs/agents.md has the section on working notes, with every variable the CLI reads
+	// to tell that an agent runs it (desk.CLIActor).
+	for _, want := range append([]string{"## 作業メモに手元のタスクを使う", desk.ActorEnv + "=agent", "list_tasks", `"where": "local"`}, desk.AgentEnvs...) {
+		if !strings.Contains(string(doc), want) {
+			t.Errorf("docs/agents.md lacks %q", want)
 		}
 	}
 }

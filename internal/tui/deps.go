@@ -286,7 +286,7 @@ func (m *Model) dependencyLine(d readmodel.DependencyView) string {
 	}
 	text := check + " " + name
 	if d.ResourceSubtype == "milestone" {
-		text = check + " ◆ " + name
+		text = check + " " + markMilestone + " " + name
 	}
 	if d.Pending {
 		text += " ↑"

@@ -42,6 +42,11 @@ type TaskUpdate struct {
 	Completed, Liked                                     *bool
 
 	CustomTypeName, CustomTypeStatusName string
+
+	// ReadChangedAt is, for a local-only task, its ChangedAt when the user read it (the
+	// TUI's editor): a task another process changed since is still saved, and what it
+	// overwrote is kept (Desk.UpdateTask). Not counted, not sent.
+	ReadChangedAt string
 }
 
 // Count is the number of fields the update changes.
@@ -79,6 +84,9 @@ func (t *Tasks) ResolveUpdateFor(ctx context.Context, gid string, in UpdateTaskI
 }
 
 func (t *Tasks) resolveUpdate(ctx context.Context, gid string, in UpdateTaskInput) (TaskUpdate, error) {
+	if isDesk(gid) {
+		return t.resolveDeskUpdate(gid, in)
+	}
 	u := TaskUpdate{Name: in.Name, Notes: in.Notes, Completed: in.Completed, Liked: in.Liked}
 	if err := t.resolveKind(ctx, gid, in, &u); err != nil {
 		return TaskUpdate{}, err
@@ -121,6 +129,9 @@ func (t *Tasks) resolveUpdate(ctx context.Context, gid string, in UpdateTaskInpu
 // after it, a start date where the plan lacks it (*ErrPlanUnavailable), a task not in the
 // cache).
 func (t *Tasks) UpdateHere(ctx context.Context, gid string, u TaskUpdate) error {
+	if isDesk(gid) {
+		return t.updateOnDesk(ctx, gid, u)
+	}
 	changes := map[string]any{}
 	for key, v := range map[string]*string{"name": u.Name, "due_on": u.Due, "start_on": u.Start, "assignee": u.Assignee,
 		"resource_subtype": u.Subtype, "approval_status": u.Approval,

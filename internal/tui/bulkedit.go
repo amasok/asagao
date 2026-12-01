@@ -57,14 +57,7 @@ type editFieldsMsg struct {
 func (m *Model) editFields() tea.Cmd {
 	st, ctx, now := m.deps.App, m.ctx, m.deps.Now()
 	if tasks := m.markedTasks(); len(tasks) > 0 {
-		project := m.bulkProject(tasks)
-		return func() tea.Msg {
-			msg := editFieldsMsg{bulk: tasks, project: project, startOK: st.Query().StartDateOffered(ctx, tasks[0].GID, now)}
-			if project != "" {
-				msg.fields, msg.err = st.Query().ProjectCustomFields(ctx, project)
-			}
-			return msg
-		}
+		return m.bulkEditFields(tasks)
 	}
 	t := m.actionTask()
 	if t == nil {
@@ -77,6 +70,19 @@ func (m *Model) editFields() tea.Cmd {
 			return editFieldsMsg{err: err}
 		}
 		return editFieldsMsg{detail: d, fields: d.CustomFields, startOK: st.Query().StartDateOffered(ctx, gid, now)}
+	}
+}
+
+// bulkEditFields starts フィールドを編集 for tasks (marked).
+func (m *Model) bulkEditFields(tasks []readmodel.TaskSummary) tea.Cmd {
+	st, ctx, now := m.deps.App, m.ctx, m.deps.Now()
+	project := m.bulkProject(tasks)
+	return func() tea.Msg {
+		msg := editFieldsMsg{bulk: tasks, project: project, startOK: st.Query().StartDateOffered(ctx, tasks[0].GID, now)}
+		if project != "" {
+			msg.fields, msg.err = st.Query().ProjectCustomFields(ctx, project)
+		}
+		return msg
 	}
 }
 

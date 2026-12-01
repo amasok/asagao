@@ -1,6 +1,7 @@
 // Command demodata fills a new local store with made-up projects, tasks and people, for the
 // screenshots of the documentation (docs/images). It never talks to Asana: it writes the
-// store directly, the way the TUI's tests do.
+// cache directly, the way the TUI's tests do, and the local-only data (the desk,
+// docs/local.md) through the use cases, as the TUI and an agent through MCP write it.
 //
 //	tmp=$(mktemp -d)
 //	go run ./scripts/demodata -db "$tmp/data/asagao/store.db"
@@ -19,9 +20,12 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
+	"github.com/amasok/asagao/internal/wire"
 )
 
 func main() {
@@ -49,7 +53,12 @@ func run(ctx context.Context, path string, now time.Time) error {
 		return err
 	}
 	defer st.Close()
-	return seed(ctx, st, now)
+	if err := seed(ctx, st, now); err != nil {
+		return err
+	}
+	// What is deleted of the desk is kept next to the store, where the TUI looks for it
+	// (<data>/asagao/backups), so that 手元の動き can put it back.
+	return seedDesk(ctx, st, filepath.Join(filepath.Dir(path), "backups"), now)
 }
 
 const (
@@ -252,4 +261,110 @@ func withDone(t model.Task, now time.Time) model.Task {
 func withTags(t model.Task, tags []model.Ref) model.Task {
 	t.Tags = tags
 	return t
+}
+
+// agent is who the agent of the screenshots writes the desk as: Claude Code through MCP.
+const agent = "mcp:claude-code"
+
+// seedDesk makes the local-only data (the desk) of the screenshots: 作業メモ, where the
+// agent keeps the steps of its work, and ブログ下書き, the user's own drafts; a task being
+// sent to Asana, one Asana refused (back on the desk), and one the agent deleted (kept in
+// backups, so that 手元の動き can put it back). Each write is made at its own time before
+// now, in that order, so that 手元の動き reads as a story.
+func seedDesk(ctx context.Context, st *store.Store, backups string, now time.Time) error {
+	uc := wire.UseCases(st)
+	at := func(by string, t time.Time) *app.Desk {
+		return uc.WithDesk(by, backups).Desk(func() time.Time { return t })
+	}
+	ago := func(d time.Duration) time.Time { return now.Add(-d) }
+	ai := func(d time.Duration) *app.Desk { return at(agent, ago(d)) }
+	user := func(t time.Time) *app.Desk { return at(desk.ByTUI, t) }
+	yesterday := func(h, m int) time.Time {
+		y := now.AddDate(0, 0, -1)
+		return time.Date(y.Year(), y.Month(), y.Day(), h, m, 0, 0, now.Location())
+	}
+	day := func(d int) string { return now.AddDate(0, 0, d).Format("2006-01-02") }
+	friday := int((time.Friday - now.Weekday() + 7) % 7)
+	if friday == 0 {
+		friday = 7
+	}
+	const mobile = "9000000000001002" // モバイルアプリ v2
+
+	var err error
+	keep := func(g string, e error) string { // the first error is returned at the end
+		if err == nil {
+			err = e
+		}
+		return g
+	}
+	task := func(d *app.Desk, nt desk.NewTask) string { return keep(d.CreateTask(ctx, nt)) }
+
+	// The agent made 作業メモ in an earlier session.
+	memo := keep(ai(50 * time.Hour).DefaultProject(ctx))
+	// The user's drafts, yesterday. One was sent to Asana, which refused it: it is back.
+	blog := keep(user(yesterday(17, 30)).CreateProject(ctx, desk.NewProject{Name: "ブログ下書き"}))
+	task(user(yesterday(17, 35)), desk.NewTask{ProjectGID: blog, Name: "asagao の紹介記事",
+		NotesMD: "オフラインでも書けることと、AI の作業メモを手元に置けることを紹介する。"})
+	task(user(yesterday(17, 40)), desk.NewTask{ProjectGID: blog, Name: "スクリーンショットを撮り直す", DueOn: day(3)})
+	quote := task(user(yesterday(17, 50)), desk.NewTask{ProjectGID: blog, Name: "見積もりのたたき台"})
+	if err != nil {
+		return err
+	}
+	sent, err := user(yesterday(17, 55)).Send(ctx, app.DeskSendInput{GID: quote, Project: mobile, IncludeSubtasks: true}, nil)
+	if err != nil {
+		return err
+	}
+	if err := refuse(ctx, st, sent.TaskGID, yesterday(18, 2)); err != nil {
+		return err
+	}
+
+	// Today: the agent's steps for an issue, and notes it deletes later.
+	fix := task(ai(45*time.Minute), desk.NewTask{ProjectGID: memo, Name: "#123 を直す手順", DueOn: day(0),
+		NotesMD: "ログインの直後に一覧が空になる不具合。再現テストを書いてから直し、PR を出す。"})
+	repro := task(ai(44*time.Minute), desk.NewTask{ParentGID: fix, Name: "再現テストを書く"})
+	patch := task(ai(44*time.Minute), desk.NewTask{ParentGID: fix, Name: "直す"})
+	task(ai(43*time.Minute), desk.NewTask{ParentGID: fix, Name: "PR を出す"})
+	notes := task(ai(42*time.Minute), desk.NewTask{ProjectGID: memo, Name: "調査メモ"})
+	task(ai(42*time.Minute), desk.NewTask{ParentGID: notes, Name: "ログを読む"})
+	task(ai(41*time.Minute), desk.NewTask{ParentGID: notes, Name: "キャッシュの中身を見る"})
+	// The user's own: a draft, and a plan sent to Asana (waiting for the sync: offline).
+	task(user(ago(30*time.Minute)), desk.NewTask{ProjectGID: memo, Name: "来週の発表の下書き", DueOn: day(friday)})
+	plan := task(user(ago(26*time.Minute)), desk.NewTask{ProjectGID: memo, Name: "API の移行案",
+		NotesMD: "古い API を使っている画面を、新しい API に移す順番の案。"})
+	if err != nil {
+		return err
+	}
+	if _, err := user(ago(25*time.Minute)).Send(ctx, app.DeskSendInput{GID: plan, Project: mobile, IncludeSubtasks: true}, nil); err != nil {
+		return err
+	}
+	// The agent goes on: deletes its old notes, adds a step, comments, completes, rewrites.
+	if _, err := ai(20*time.Minute).DeleteTask(ctx, notes); err != nil {
+		return err
+	}
+	task(ai(15*time.Minute), desk.NewTask{ProjectGID: memo, Name: "CHANGELOG に書く"})
+	keep(ai(12*time.Minute).AddComment(ctx, fix, "原因は、ログインの前に読んだキャッシュを使い回していたこと。"))
+	done := true
+	_, e := ai(5*time.Minute).UpdateTask(ctx, repro, desk.TaskChanges{Completed: &done})
+	keep("", e)
+	how := "キャッシュを読み直す処理を足す"
+	_, e = ai(2*time.Minute).UpdateTask(ctx, patch, desk.TaskChanges{NotesMD: &how})
+	keep("", e)
+	return err
+}
+
+// refuse answers the send of a local-only task (the create queued as local, its Asana
+// task) as Asana refusing it does: the create is dropped, and the task goes back to the
+// desk.
+func refuse(ctx context.Context, st *store.Store, local string, at time.Time) error {
+	ops, err := st.ListOps(ctx)
+	if err != nil {
+		return err
+	}
+	for _, op := range ops {
+		if op.TaskGID == local && op.Kind == store.OpCreateTask {
+			_, _, err := st.DiscardRejectedSend(ctx, op.ID, at)
+			return err
+		}
+	}
+	return fmt.Errorf("no create of %s is queued", local)
 }

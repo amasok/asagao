@@ -9,6 +9,9 @@ import (
 // styles adapt to the terminal background (detected via tea.RequestBackgroundColor).
 type styles struct {
 	accent, muted, danger, warn, ok color.Color
+	// local is the color of what is local-only (the desk, design.md 4 章): always next to
+	// the mark ⌂, never alone (an accent set to blue must not be taken for it).
+	local color.Color
 
 	header, headerScope, headerFilter lipgloss.Style
 	paneTitle                         lipgloss.Style
@@ -17,6 +20,7 @@ type styles struct {
 	dim, overdue, today, done, tag    lipgloss.Style
 	footer, footerKey, errorText      lipgloss.Style
 	label                             lipgloss.Style
+	localText, localHead              lipgloss.Style
 	border                            lipgloss.Border
 }
 
@@ -28,6 +32,7 @@ func newStyles(dark bool, accent string) styles {
 		danger: ld(lipgloss.Color("#c62828"), lipgloss.Color("#ff6b6b")),
 		warn:   ld(lipgloss.Color("#b26a00"), lipgloss.Color("#ffb74d")),
 		ok:     ld(lipgloss.Color("#2e7d32"), lipgloss.Color("#81c784")),
+		local:  ld(lipgloss.Color("#1565c0"), lipgloss.Color("#64b5f6")),
 		border: lipgloss.RoundedBorder(),
 	}
 	if accent != "" {
@@ -53,5 +58,7 @@ func newStyles(dark bool, accent string) styles {
 	s.footerKey = lipgloss.NewStyle().Foreground(fg).Bold(true)
 	s.errorText = lipgloss.NewStyle().Foreground(s.danger)
 	s.label = lipgloss.NewStyle().Foreground(s.muted)
+	s.localText = lipgloss.NewStyle().Foreground(s.local)
+	s.localHead = lipgloss.NewStyle().Bold(true).Foreground(s.local)
 	return s
 }

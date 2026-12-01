@@ -21,7 +21,7 @@ func editInEditor(t *testing.T, change func(string) string) (*harness, func() []
 	h := &harness{t: t, m: m}
 	h.send(tea.WindowSizeMsg{Width: 140, Height: 30})
 	h.run(m.Init())
-	h.key("h", "j", "j", "l", "e")
+	h.key("h", "j", "j", "j", "l", "e")
 	ops := func() []string { return opList(t, st) }
 	state := func() (string, string) {
 		d, _ := st.GetTask(ctx, "t1")

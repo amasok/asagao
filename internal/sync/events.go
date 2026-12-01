@@ -112,7 +112,7 @@ func (s *Puller) applyEvents(ctx context.Context, ev projectEvents, keep map[str
 	upsert func([]model.Task) error, withSubtasks *[]string) error {
 	var gids []string
 	for _, gid := range ev.order {
-		if !keep[gid] && !localgid.IsLocal(gid) {
+		if !keep[gid] && localgid.IsServer(gid) {
 			gids = append(gids, gid)
 		}
 	}

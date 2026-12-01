@@ -175,6 +175,15 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, body
 
 // doWith is do with its own choice of the statuses to retry.
 func (c *Client) doWith(ctx context.Context, method, path string, q url.Values, body, out any, retry func(status int) bool) (*envelope, error) {
+	if b, ok := body.(map[string]any); ok {
+		if actions, ok := b["actions"].([]batchAction); ok {
+			for _, a := range actions {
+				if err := model.CheckNoDeskPath(a.RelativePath); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
 	u := c.BaseURL + path
 	if len(q) > 0 {
 		u += "?" + q.Encode()
@@ -215,6 +224,10 @@ type reply struct {
 // MaxRetries times, after retryDelay) while retry says the status may be retried. Each
 // attempt first waits for Limiter cost times (see requestCost).
 func (c *Client) send(ctx context.Context, hc *http.Client, method, u string, payload []byte, cost int, retry func(status int) bool) (*reply, error) {
+	// The last guard of Issue #99: a local-only gid never reaches Asana, whatever asked.
+	if err := model.CheckNoDeskPath(u); err != nil {
+		return nil, err
+	}
 	for attempt := 0; ; attempt++ {
 		var rd io.Reader
 		if payload != nil {

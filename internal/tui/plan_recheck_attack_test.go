@@ -296,7 +296,7 @@ func TestTUISpaceReloadsPlanFromOtherProcessAttack(t *testing.T) {
 	h := &harness{t: t, m: m}
 	h.send(tea.WindowSizeMsg{Width: 140, Height: 30})
 	h.run(m.Init())
-	h.key("h", "j", "j", "l") // open p1 on t1
+	h.key("h", "j", "j", "j", "l") // open p1 on t1
 
 	menuText := func() string {
 		s := strings.Join(menuScreens(t, h), "\n")

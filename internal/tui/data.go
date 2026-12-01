@@ -35,7 +35,8 @@ func queryRows(ctx context.Context, st *app.UseCases, sc scope, g grouping, quer
 		if filter == filterOpen {
 			f.Completed = nil // search includes completed tasks unless a filter says otherwise
 		}
-		tasks, err := st.Query().ListTasks(ctx, f)
+		// A search finds the local-only tasks too (marked ⌂ in the list).
+		tasks, err := st.Query().ListTasksWhere(ctx, app.TaskList{Filter: f, Where: app.SearchWhere})
 		if err != nil {
 			return nil, err
 		}
@@ -50,6 +51,8 @@ func queryRows(ctx context.Context, st *app.UseCases, sc scope, g grouping, quer
 	}
 
 	switch sc.kind {
+	case scopeDeskActivity:
+		return deskActivityRows(ctx, st)
 	case scopeInbox:
 		return inboxRows(ctx, st, now, sc.notice)
 	case scopeRecent:
@@ -78,7 +81,7 @@ func queryRows(ctx context.Context, st *app.UseCases, sc scope, g grouping, quer
 		return rows, nil
 	case scopeProject:
 		f.ProjectGID = sc.project
-		tasks, err := st.Query().ListTasks(ctx, f)
+		tasks, err := st.Query().ListTasksWhere(ctx, app.TaskList{Filter: f}) // (a local project: the desk's)
 		if err != nil {
 			return nil, err
 		}
