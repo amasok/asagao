@@ -482,6 +482,9 @@ func deskTaskSummary(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow) 
 		if err := q.QueryRowContext(ctx, "SELECT name FROM desk_tasks WHERE gid = ?", t.ParentGID).Scan(&v.ParentName); err != nil && err != sql.ErrNoRows {
 			return v, err
 		}
+		if err := q.QueryRowContext(ctx, "SELECT name FROM desk_projects WHERE gid = ?", t.ProjectGID).Scan(&v.ProjectName); err != nil && err != sql.ErrNoRows {
+			return v, err
+		}
 	} else if t.ProjectGID != "" {
 		m := readmodel.MembershipView{ProjectGID: t.ProjectGID, SectionGID: t.SectionGID}
 		if err := q.QueryRowContext(ctx, "SELECT name FROM desk_projects WHERE gid = ?", t.ProjectGID).Scan(&m.ProjectName); err != nil && err != sql.ErrNoRows {

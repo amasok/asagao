@@ -830,3 +830,23 @@ func TestDeskLocalExportRefusesSymlink(t *testing.T) {
 		t.Errorf("the link's target became %q", b)
 	}
 }
+
+// The text list shows a local-only subtask with its parent's local-only project, as its
+// parent (a sub-subtask too), not with an empty project.
+func TestDeskListSubtaskProject(t *testing.T) {
+	deskCLIEnv(t)
+	mustRun(t, "project", "create", "ブログ", "--local-only")
+	out, _ := mustRun(t, "--json", "task", "create", "記事", "--local-only", "--project", "ブログ")
+	parent := decode[writeResult](t, out).TaskGID
+	out, _ = mustRun(t, "--json", "task", "create", "構成を考える", "--parent", parent)
+	sub := decode[writeResult](t, out).TaskGID
+	mustRun(t, "task", "create", "見出しを並べる", "--parent", sub)
+	for _, args := range [][]string{{"task", "list", "--where", "local"}, {"search", "見出し", "--where", "local"}} {
+		text, _ := mustRun(t, args...)
+		for _, line := range strings.Split(text, "\n") {
+			if (strings.Contains(line, "構成を考える") || strings.Contains(line, "見出しを並べる")) && !strings.Contains(line, "ブログ") {
+				t.Errorf("%v: the subtask's line lacks its project: %q", args, line)
+			}
+		}
+	}
+}

@@ -500,7 +500,11 @@ func taskRows(tasks []readmodel.TaskSummary) [][]string {
 		if b := format.TaskBadges(t); b != "" {
 			name += " " + b
 		}
-		row := []string{checkbox(t.Completed), formatDue(t), name, membershipLabel(t.Memberships), tags, t.GID}
+		where := membershipLabel(t.Memberships)
+		if where == "" && t.LocalOnly { // a local-only subtask: its parent's local-only project
+			where = t.ProjectName
+		}
+		row := []string{checkbox(t.Completed), formatDue(t), name, where, tags, t.GID}
 		if marked { // a column of its own, only when there are local-only tasks: Asana's lists are as they were
 			mark := ""
 			if t.LocalOnly {

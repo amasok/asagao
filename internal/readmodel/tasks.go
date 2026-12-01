@@ -58,6 +58,9 @@ type TaskSummary struct {
 	// MaybeInAsana: a local-only task whose earlier send came back without knowing whether
 	// Asana made it; the next sync looks for it there, and it cannot be sent until then.
 	MaybeInAsana bool `json:"maybe_in_asana,omitempty"`
+	// ProjectName is, for a local-only subtask, the local-only project it is in (its
+	// parent's): its Memberships are empty, as an Asana subtask's are. "" otherwise.
+	ProjectName string `json:"project_name,omitempty"`
 }
 
 type StoryView struct {
