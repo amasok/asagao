@@ -47,9 +47,9 @@ func TestAttackUnknownOptionColumnIsSkipped(t *testing.T) {
 		t.Fatalf("t3 = %v, want cleared", v)
 	}
 	h.m.selectInBoard("t9")
-	h.key("H", "L")
-	if v := h.fieldValue("t9", "cf"); v == "zz" {
-		t.Fatal("t9 should have been moved off the unknown value by H")
+	h.key("H") // 完了 is disabled: lands on 進行中
+	if v := h.fieldValue("t9", "cf"); v != "b" {
+		t.Fatalf("t9 = %v, want b (disabled and unknown columns are skipped)", v)
 	}
 }
 
