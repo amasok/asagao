@@ -2,8 +2,10 @@ package tui
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -70,11 +72,48 @@ func (m *Model) markdown(md string, width int) string {
 			out = strings.Trim(s, "\n")
 		}
 	}
+	out = clickableLinksOnly(out)
 	if m.cache.md == nil || len(m.cache.md) > 300 {
 		m.cache.md = map[mdKey]string{}
 	}
 	m.cache.md[key] = out
 	return out
+}
+
+// osc8Re matches the start (or end, with no URI) of an OSC 8 hyperlink as glamour writes
+// it: ESC ] 8 ; params ; URI, ended by BEL or ST.
+var osc8Re = regexp.MustCompile("\x1b\\]8;[^;\x07\x1b]*;([^\x07\x1b]*)(?:\x07|\x1b\\\\)")
+
+// clickableLinksOnly drops the OSC 8 hyperlinks of rendered Markdown whose URI is not
+// http, https or mailto. glamour makes every link of a description or comment clickable,
+// and a link to file:, vscode:, ssh: and the like would run an application with one
+// cmd+click (#113). The link's text and its URL are still shown, as plain text.
+func clickableLinksOnly(s string) string {
+	if !strings.Contains(s, "\x1b]8;") {
+		return s
+	}
+	return osc8Re.ReplaceAllStringFunc(s, func(seq string) string {
+		uri := osc8Re.FindStringSubmatch(seq)[1]
+		if uri == "" || clickableURI(uri) {
+			return seq // the end of a link, or a link that may stay
+		}
+		return ""
+	})
+}
+
+// clickableURI reports whether a link to uri may be clicked in the terminal.
+func clickableURI(uri string) bool {
+	u, err := url.Parse(uri)
+	if err != nil {
+		return false
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "http", "https":
+		return u.Host != ""
+	case "mailto":
+		return true
+	}
+	return false
 }
 
 // withImages replaces image-token lines in rendered Markdown with the images.
