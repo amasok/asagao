@@ -10,6 +10,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/amasok/asagao/internal/app"
+	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/tag"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -33,8 +34,13 @@ const (
 )
 
 // resolveGrouping reads what project is grouped by. A field that is no longer attached
-// to the project, no longer a single-choice field or read-only falls back to sections.
+// to the project, no longer a single-choice field or read-only falls back to sections; a
+// local project (the desk) is always grouped by its sections (its tasks have no assignee
+// or custom fields).
 func resolveGrouping(ctx context.Context, st *app.UseCases, project string) grouping {
+	if localgid.IsDesk(project) {
+		return grouping{}
+	}
 	raw, err := st.ViewState().GroupBy(ctx, project)
 	if err != nil || raw == "" {
 		return grouping{}
@@ -159,6 +165,10 @@ func (m *Model) showGroupByPicker(msg groupFieldsMsg) {
 		p.items = append(p.items, item)
 	}
 	add(pickerItem{label: "セクション", value: ""})
+	if localgid.IsDesk(msg.project) { // a local project: its sections only
+		m.picker = p
+		return
+	}
 	for _, f := range msg.fields {
 		item := pickerItem{label: "フィールド: " + f.Name, value: grouping{Kind: groupField, Field: f}.Stored()}
 		if !f.Editable {
