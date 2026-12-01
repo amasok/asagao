@@ -28,17 +28,11 @@ func (s *Pusher) FindSentTask(ctx context.Context, q readmodel.SentTaskQuery) (s
 	if s.API == nil {
 		return "", false, ErrOffline
 	}
-	if !s.API.ClockKnown() {
-		if _, err := s.API.Me(ctx); err != nil {
-			return "", false, err
-		}
-	}
-	f := finder{since: q.Since.Add(s.API.ClockOffset() - clockSkew)}
-	me, err := s.Store.SyncedMeGID(ctx)
+	me, err := s.whoAmI(ctx)
 	if err != nil {
 		return "", false, err
 	}
-	f.me = me
+	f := finder{since: q.Since.Add(s.API.ClockOffset() - clockSkew), me: me}
 	tasks, ok, err := s.tasksCreatedUnder(ctx, q.Parent, q.Project, q.Assignee, q.Workspace, f.since)
 	if err != nil {
 		return "", false, err
@@ -66,6 +60,45 @@ func (s *Pusher) FindSentTask(ctx context.Context, q readmodel.SentTaskQuery) (s
 		return "", false, ErrNotSettled
 	}
 	return "", false, nil
+}
+
+// whoAmI is the user's gid, to tell what they created from what others did: the synced
+// account's, else (a reset forgets it) Asana's answer to who the token is. It also learns
+// Asana's clock. When neither tells, it is an error: what a send made cannot be told from
+// a colleague's thing of the same name, so the check waits for the next sync.
+func (s *Pusher) whoAmI(ctx context.Context) (string, error) {
+	return whoAmI(ctx, s.Store.SyncedMeGID, s.API.ClockKnown, s.API.Me)
+}
+
+// whoAmI: see Pusher.whoAmI.
+func (s *Projects) whoAmI(ctx context.Context) (string, error) {
+	return whoAmI(ctx, s.Store.SyncedMeGID, s.API.ClockKnown, s.API.Me)
+}
+
+// errWhoAmI reports that who the user is in Asana could not be told.
+var errWhoAmI = errors.New("Asana で誰が作ったかを確かめられないので、次の同期のあとにもう一度確かめます")
+
+func whoAmI(ctx context.Context, synced func(context.Context) (string, error), clockKnown func() bool,
+	ask func(context.Context) (*model.User, error)) (string, error) {
+	me, err := synced(ctx)
+	if err != nil {
+		return "", err
+	}
+	if me != "" && clockKnown() {
+		return me, nil
+	}
+	u, err := ask(ctx)
+	switch {
+	case err != nil && me == "":
+		return "", fmt.Errorf("%w: %w", errWhoAmI, err)
+	case err != nil:
+		return "", err
+	case me == "" && (u == nil || u.GID == ""):
+		return "", errWhoAmI
+	case me == "":
+		me = u.GID
+	}
+	return me, nil
 }
 
 // FindSentTask: see Pusher.FindSentTask.
@@ -110,8 +143,10 @@ func (s *Projects) keepNewProject(ctx context.Context, p *model.Project) error {
 }
 
 // FindProjectMadeSince looks in Asana for the one project named name made at or after
-// since (this computer's clock) in the default workspace, and stores it: nil when there
-// is none; an error when it cannot be told (several, offline).
+// since (this computer's clock) in the default workspace and owned by the user (Asana
+// lists no creator of a project; the owner of one made through the API is its creator),
+// and stores it: nil when there is none; an error when it cannot be told (several,
+// offline, who the user is not known).
 func (s *Projects) FindProjectMadeSince(ctx context.Context, name string, since time.Time) (*model.Project, error) {
 	if s.API == nil {
 		return nil, ErrOffline
@@ -120,12 +155,18 @@ func (s *Projects) FindProjectMadeSince(ctx context.Context, name string, since 
 	if err != nil {
 		return nil, err
 	}
+	me, err := s.whoAmI(ctx)
+	if err != nil {
+		return nil, err
+	}
 	projects, err := s.API.Projects(ctx, ws, false)
 	if err != nil {
 		return nil, err
 	}
-	from := since.Add(s.API.ClockOffset()).Add(-clockSkew)
-	p, m := pick(projects, func(p model.Project) bool { return p.Name == name && !p.CreatedAt.Before(from) })
+	// Asana does not say who created a project; its owner is who created it through the
+	// API (and nobody else's project is taken for ours, as for tasks: finder.byMe).
+	f := finder{since: since.Add(s.API.ClockOffset()).Add(-clockSkew), me: me}
+	p, m := pick(projects, func(p model.Project) bool { return p.Name == name && f.recent(p.CreatedAt) && f.byMe(p.Owner) })
 	switch m {
 	case ambiguous:
 		return nil, fmt.Errorf("同じ名前のプロジェクト「%s」が Asana に複数あります。Asana で確認してください", name)

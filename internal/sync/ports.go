@@ -398,10 +398,14 @@ type SearchStore interface {
 type ProjectsAPI interface {
 	AddMembers(ctx context.Context, projectGID string, users []string) (*model.Project, error)
 	ClockAPI
+	// ClockKnown and Me tell who the user is when the synced account is not known (a
+	// project a send may have made is looked for among the user's, Issue #99).
+	ClockKnown() bool
 	CreateProject(ctx context.Context, workspaceGID string, teamGID string, name string) (*model.Project, error)
 	// CreateSection makes the sections of a local-only project sent to Asana (Issue #99).
 	CreateSection(ctx context.Context, projectGID string, name string, before string, after string) (*model.Section, error)
 	Project(ctx context.Context, gid string) (*model.Project, error)
+	Me(ctx context.Context) (*model.User, error)
 	Projects(ctx context.Context, workspaceGID string, archived bool) ([]model.Project, error)
 	RemoveMembers(ctx context.Context, projectGID string, users []string) (*model.Project, error)
 	Sections(ctx context.Context, projectGID string) ([]model.Section, error)
@@ -415,6 +419,7 @@ type ProjectsStore interface {
 	ReplaceSections(ctx context.Context, projectGID string, secs []model.Section) error
 	SetProjectArchivedLocal(ctx context.Context, projectGID string, archived bool) error
 	SetProjectTaskState(ctx context.Context, projectGID string, state string) error
+	SyncedMeGID(ctx context.Context) (string, error)
 }
 
 // BriefAPI reads a project's brief (Pusher and Details, see briefs).

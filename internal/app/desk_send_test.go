@@ -174,7 +174,7 @@ func (f *fakeAsana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.mu.Lock()
-		p := map[string]any{"gid": f.gid(), "name": in.Data["name"], "created_at": now, "workspace": ref("w1")}
+		p := map[string]any{"gid": f.gid(), "name": in.Data["name"], "created_at": now, "workspace": ref("w1"), "owner": ref("me")}
 		f.projs = append(f.projs, p)
 		f.secs[p["gid"].(string)] = []map[string]any{{"gid": f.gid(), "name": "Untitled section"}}
 		f.mu.Unlock()
@@ -1058,5 +1058,29 @@ func TestDeskSendUnderAQueuedParent(t *testing.T) {
 	e.must(err)
 	if r := e.record(c); r.MaybeInAsanaSince != "" || len(chk.asked) != 0 {
 		t.Fatalf("left waiting: %+v (asked %+v)", r, chk.asked)
+	}
+}
+
+// A project a send may have made is looked for among the user's: a colleague's project of
+// the same name made meanwhile is not taken for it, even when a reset forgot who the user
+// is (Asana is asked).
+func TestDeskSendProjectIgnoresOthersProjects(t *testing.T) {
+	e := newSendEnv(t)
+	p := e.project("同じ名前")
+	e.task(desk.NewTask{ProjectGID: p, Name: "中身"})
+	e.fake.failProject = true
+	if _, err := e.desk().SendProject(e.ctx, app.DeskSendProjectInput{GID: p}, e.syncer); !errors.Is(err, app.ErrDeskProjectPending) {
+		t.Fatalf("first: %v", err)
+	}
+	e.fake.failProject = false
+	e.fake.projs = append(e.fake.projs, map[string]any{"gid": "7777", "name": "同じ名前", "workspace": ref("w1"),
+		"created_at": time.Now().UTC().Format(time.RFC3339), "owner": ref("a-colleague")})
+	e.sql("DELETE FROM sync_state WHERE key = 'me_gid'")
+	out, err := e.desk().SendProject(e.ctx, app.DeskSendProjectInput{GID: p}, e.syncer)
+	if !errors.Is(err, app.ErrDeskProjectPending) || out.ProjectGID == "7777" {
+		t.Fatalf("second: %+v %v (the colleague's project taken for ours?)", out, err)
+	}
+	if e.opsOf("create_task") != 0 {
+		t.Fatal("tasks queued into the colleague's project")
 	}
 }
