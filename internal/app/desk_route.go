@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/task"
@@ -19,10 +20,6 @@ import (
 // writes (*Local) nor the outbox. An operation across the desk and Asana (an Asana task
 // into a local project, a local task under an Asana task or into an Asana project) is
 // refused with what to use instead (send_to_asana, copy_to_local).
-
-// isDesk reports whether g is a local-only (desk:) gid: gid.IsDesk, for the functions
-// whose parameter named gid hides the package.
-func isDesk(g string) bool { return gid.IsDesk(g) }
 
 // deskNameError is a name that did not resolve on the side it was looked for on, saying
 // what the other side has (it wraps readmodel.ErrNotFound).
@@ -45,15 +42,6 @@ func (e *DeskLocalProjectError) Error() string {
 	return fmt.Sprintf("project %q is local-only; pass local_only: true to create a local-only task there", e.Project)
 }
 func (e *DeskLocalProjectError) Unwrap() error { return readmodel.ErrNotFound }
-
-// deskFields refuses fields that a local-only task (or project: what) does not have, when
-// g is a desk gid (nil otherwise, or when fields is empty).
-func deskFields(what, g string, fields ...string) error {
-	if !gid.IsDesk(g) || len(fields) == 0 {
-		return nil
-	}
-	return &DeskUnsupportedError{What: what, GID: g, Fields: fields}
-}
 
 // desk returns d, or errNoDesk for a use case made without one.
 func needDesk(d *Desk) (*Desk, error) {
@@ -243,7 +231,7 @@ func (t *Tasks) resolveDeskUpdate(g string, in UpdateTaskInput) (TaskUpdate, err
 			unsupported = append(unsupported, f.name)
 		}
 	}
-	if err := deskFields("task", g, unsupported...); err != nil {
+	if err := refuseFields(capability.Task, g, unsupported...); err != nil {
 		return TaskUpdate{}, err
 	}
 	u := TaskUpdate{Name: in.Name, Notes: in.Notes, Completed: in.Completed}
@@ -278,7 +266,7 @@ func (t *Tasks) updateOnDesk(ctx context.Context, g string, u TaskUpdate) error 
 			unsupported = append(unsupported, f.name)
 		}
 	}
-	if err := deskFields("task", g, unsupported...); err != nil {
+	if err := refuseFields(capability.Task, g, unsupported...); err != nil {
 		return err
 	}
 	d, err := needDesk(t.Desk)
@@ -510,7 +498,7 @@ func relationsOnDesk(taskGID string, in RelationsInput) error {
 				fs = append(fs, f.name)
 			}
 		}
-		return deskFields("task", taskGID, fs...)
+		return refuseFields(capability.Task, taskGID, fs...)
 	}
 	for _, l := range [][]string{in.AddProjects, in.RemoveProjects} {
 		for _, p := range l {
@@ -541,7 +529,7 @@ func projectUpdateOnDesk(g string, u ProjectUpdate) (desk.ProjectChanges, error)
 			fs = append(fs, f.name)
 		}
 	}
-	if err := deskFields("project", g, fs...); err != nil {
+	if err := refuseFields(capability.Project, g, fs...); err != nil {
 		return desk.ProjectChanges{}, err
 	}
 	return desk.ProjectChanges{Name: u.Name, NotesMD: u.Notes, Color: u.Color, Archived: u.Archived}, nil

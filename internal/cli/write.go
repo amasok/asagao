@@ -507,8 +507,9 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 	field := a.writeCommand("field <gid> <フィールド> [値]", "カスタムフィールドを設定する（値なし / --clear で空に）", cobra.RangeArgs(2, 3),
 		func(cmd *cobra.Command, st *Local, args []string) (string, string, error) {
 			ctx := cmd.Context()
-			if idgid.IsDesk(args[0]) { // before the field is looked up among the task's projects: it has none
-				return "", "", &usecase.DeskUnsupportedError{What: "task", GID: args[0], Fields: []string{"custom_fields"}}
+			// before the field is looked up among the task's projects: a local-only task has none
+			if err := st.App.Tasks(time.Now, nil).RefuseUnsupported(args[0], usecase.UpdateTaskInput{}, usecase.RelationsInput{}, true); err != nil {
+				return "", "", err
 			}
 			f, err := st.App.Query().ResolveCustomField(ctx, args[0], args[1])
 			if err != nil {

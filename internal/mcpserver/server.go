@@ -816,41 +816,27 @@ func (s *Server) createTask(ctx context.Context, _ *mcp.CallToolRequest, in Crea
 	return nil, s.push(ctx, gid), nil
 }
 
-// deskUpdateFields are the arguments of update_task a local-only task does not take, by
-// name, when given (assignee "me" or "" is taken and does nothing).
-func deskUpdateFields(in UpdateTaskInput) []string {
-	var out []string
-	for _, f := range []struct {
-		name string
-		set  bool
-	}{
-		{"assignee", in.Assignee != nil && *in.Assignee != "me" && *in.Assignee != ""},
-		{"tags", len(in.AddTags)+len(in.RemoveTags) > 0},
-		{"followers", len(in.AddFollowers)+len(in.RemoveFollowers) > 0},
-		{"liked", in.Liked != nil},
-		{"projects", len(in.AddProjects)+len(in.RemoveProjects) > 0},
-		{"resource_subtype", in.ResourceSubtype != nil},
-		{"custom_type", in.CustomType != nil},
-		{"custom_type_status", in.CustomTypeStatus != nil},
-		{"approval_status", in.ApprovalStatus != nil},
-		{"dependencies", len(in.AddDependencies)+len(in.RemoveDependencies) > 0},
-		{"dependents", len(in.AddDependents)+len(in.RemoveDependents) > 0},
-		{"custom_fields", len(in.CustomFields) > 0 || in.AddMissingOptions},
-	} {
-		if f.set {
-			out = append(out, f.name)
-		}
-	}
-	return out
+// refuseUnsupported refuses, all at once, the arguments of update_task that the task's
+// place does not have (the use case's capability table says which).
+func refuseUnsupported(tasks *app.Tasks, in UpdateTaskInput) error {
+	return tasks.RefuseUnsupported(in.GID, app.UpdateTaskInput{
+		Assignee: in.Assignee, Liked: in.Liked, Subtype: in.ResourceSubtype, CustomType: in.CustomType,
+		CustomTypeStatus: in.CustomTypeStatus, Approval: in.ApprovalStatus,
+	}, app.RelationsInput{
+		AddTags: in.AddTags, RemoveTags: in.RemoveTags, AddFollowers: in.AddFollowers, RemoveFollowers: in.RemoveFollowers,
+		AddProjects: in.AddProjects, RemoveProjects: in.RemoveProjects,
+		AddDependencies: in.AddDependencies, RemoveDependencies: in.RemoveDependencies,
+		AddDependents: in.AddDependents, RemoveDependents: in.RemoveDependents,
+	}, len(in.CustomFields) > 0 || in.AddMissingOptions)
 }
 
 // updateDeskTask is update_task for a local-only task: what it does not have is refused
 // all at once (nothing is written); assignee "me" alone changes nothing and is no error.
 func (s *Server) updateDeskTask(ctx context.Context, in UpdateTaskInput) (*mcp.CallToolResult, WriteOutput, error) {
-	if fs := deskUpdateFields(in); len(fs) > 0 {
-		return nil, WriteOutput{}, &app.DeskUnsupportedError{What: "task", GID: in.GID, Fields: fs}
-	}
 	tasks := s.usecases(ctx).Tasks(s.Now, finder{s})
+	if err := refuseUnsupported(tasks, in); err != nil {
+		return nil, WriteOutput{}, err
+	}
 	changes, err := tasks.ResolveUpdateFor(ctx, in.GID, app.UpdateTaskInput{
 		Name: in.Name, Notes: in.Notes, Due: in.DueOn, Start: in.StartOn, Completed: in.Completed,
 	})

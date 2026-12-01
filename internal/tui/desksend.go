@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/desk"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -237,22 +238,23 @@ func (m *Model) deskReadyToCopy() bool {
 
 // --- marked tasks of both kinds ---
 
-// asanaOnly is a bulk action for Asana's tasks: the local ones marked are left out (and
-// told), and when all are local nothing is done.
-func asanaOnly(bulk func(*Model, []readmodel.TaskSummary) tea.Cmd) func(*Model, []readmodel.TaskSummary) tea.Cmd {
+// withField is a bulk action that sets field on tasks: the ones marked whose place does not
+// have it (the use cases' capability table: the local-only ones) are left out (and told),
+// and when none has it nothing is done.
+func withField(field string, bulk func(*Model, []readmodel.TaskSummary) tea.Cmd) func(*Model, []readmodel.TaskSummary) tea.Cmd {
 	return func(m *Model, tasks []readmodel.TaskSummary) tea.Cmd {
-		var asana []readmodel.TaskSummary
+		var have []readmodel.TaskSummary
 		for _, t := range tasks {
-			if !t.Place.IsDesk() {
-				asana = append(asana, t)
+			if app.Capabilities(t.Place).Has(capability.Task, field) {
+				have = append(have, t)
 			}
 		}
-		if len(asana) == 0 {
+		if len(have) == 0 {
 			m.status = fmt.Sprintf(deskKeyRefused, m.actionKey("send_to_asana"))
 			return nil
 		}
-		m.bulkDeskSkipped = len(tasks) - len(asana)
-		return bulk(m, asana)
+		m.bulkDeskSkipped = len(tasks) - len(have)
+		return bulk(m, have)
 	}
 }
 

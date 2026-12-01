@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/amasok/asagao/internal/domain/capability"
 	"slices"
 	"strings"
 	"time"
@@ -79,7 +80,7 @@ type FieldOptions struct {
 
 // Addable says (nil) whether options can be added to field f of task taskGID, else why not.
 func (u *FieldOptions) Addable(ctx context.Context, taskGID string, f readmodel.CustomFieldView) error {
-	if err := deskFields("task", taskGID, "custom_fields"); err != nil {
+	if err := refuseFields(capability.Task, taskGID, capability.FieldCustomFields); err != nil {
 		return err
 	}
 	if f.Type != readmodel.CFEnum && f.Type != readmodel.CFMultiEnum {
@@ -174,7 +175,7 @@ func (u *FieldOptions) SetWithNewOption(ctx context.Context, taskGID string, f r
 // Set adds fv's new options to its field (in order) and sets field of task taskGID to its
 // value with them. It returns the value as text.
 func (u *FieldOptions) Set(ctx context.Context, taskGID string, fv FieldValue) (string, error) {
-	if err := deskFields("task", taskGID, "custom_fields"); err != nil {
+	if err := refuseFields(capability.Task, taskGID, capability.FieldCustomFields); err != nil {
 		return "", err
 	}
 	return setFieldValue(ctx, u.Store, u.Clock(), taskGID, fv)

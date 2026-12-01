@@ -459,20 +459,10 @@ func (s *Server) getDeskProject(ctx context.Context, g string) (*mcp.CallToolRes
 // updateDeskProject is update_project for local-only project g: name, notes, color and
 // archived, changed on this computer only; what it does not have is refused at once.
 func (s *Server) updateDeskProject(ctx context.Context, g string, in UpdateProjectInput) (*mcp.CallToolResult, ProjectWriteOutput, error) {
-	var fs []string
-	for _, f := range []struct {
-		name string
-		set  bool
-	}{
-		{"owner", in.Owner != nil}, {"start_on", in.StartOn != nil}, {"due_on", in.DueOn != nil},
-		{"members", len(in.AddMembers)+len(in.RemoveMembers) > 0},
-	} {
-		if f.set {
-			fs = append(fs, f.name)
-		}
-	}
-	if len(fs) > 0 {
-		return nil, ProjectWriteOutput{}, &app.DeskUnsupportedError{What: "project", GID: g, Fields: fs}
+	projects := s.usecases(ctx).Projects(s.Now)
+	if err := projects.RefuseUnsupported(g, app.UpdateProjectInput{Owner: in.Owner, StartOn: in.StartOn, DueOn: in.DueOn},
+		len(in.AddMembers)+len(in.RemoveMembers) > 0); err != nil {
+		return nil, ProjectWriteOutput{}, err
 	}
 	if in.Name == nil && in.Notes == nil && in.Color == nil && in.Archived == nil {
 		return nil, ProjectWriteOutput{}, errors.New("nothing to update: pass name, notes, color or archived")
