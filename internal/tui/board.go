@@ -625,6 +625,10 @@ func (m *Model) moveTask(t readmodel.TaskSummary, project, section, sectionName 
 // moveCard moves a card to the board column g: to its section, its option of the field
 // grouped by (outbox), or its assignee.
 func (m *Model) moveCard(t readmodel.TaskSummary, g taskGroup) tea.Cmd {
+	if t.LocalOnly && t.SendingTo != "" { // waits until it is sent (desksend.go)
+		m.status = deskSendingRefused
+		return nil
+	}
 	m.list.selectAfter = t.GID // the cursor follows the card to its new column
 	switch gr := m.list.grouping; gr.Kind {
 	case groupField:

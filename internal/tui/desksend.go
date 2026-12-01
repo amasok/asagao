@@ -739,13 +739,13 @@ func (m *Model) updateDeskSend(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case deskPreviewMsg:
 		if msg.err != nil {
-			m.status = "エラー: " + msg.err.Error()
+			m.status = "エラー: " + errText(msg.err)
 			return nil, true
 		}
 		m.showSendConfirm(msg.c, msg.preview)
 	case deskCopyAskMsg:
 		if msg.err != nil {
-			m.status = "エラー: " + msg.err.Error()
+			m.status = "エラー: " + errText(msg.err)
 			return nil, true
 		}
 		m.showCopyConfirm(msg)
@@ -759,19 +759,19 @@ func (m *Model) updateDeskSend(msg tea.Msg) (tea.Cmd, bool) {
 			return nil, true
 		}
 		if msg.err != nil {
-			m.status = "エラー: " + msg.err.Error()
+			m.status = "エラー: " + errText(msg.err)
 			return nil, true
 		}
 		m.showDeleteConfirm(msg)
 	case deskRestoreAskMsg:
 		if msg.err != nil {
-			m.status = "エラー: " + msg.err.Error()
+			m.status = "エラー: " + errText(msg.err)
 			return nil, true
 		}
 		m.showRestoreConfirm(msg)
 	case deskTeamsMsg:
 		if msg.err != nil {
-			m.status = "エラー: " + msg.err.Error()
+			m.status = "エラー: " + errText(msg.err)
 			return nil, true
 		}
 		m.showProjectTeams(msg)
@@ -834,9 +834,9 @@ func (m *Model) applyDeskEdit(msg editDoneMsg, doc taskDoc) tea.Cmd {
 			var ns *app.DeskNotSavedError
 			switch {
 			case errors.As(err, &ns):
-				return writeDoneMsg{status: "保存できませんでした (" + termsafe.String(ns.Err.Error()) + ")" + kept}
+				return writeDoneMsg{status: "保存できませんでした (" + termsafe.String(errText(ns.Err)) + ")" + kept}
 			case err != nil:
-				return writeDoneMsg{status: "保存できませんでした (" + termsafe.String(err.Error()) + ")" + kept}
+				return writeDoneMsg{status: "保存できませんでした (" + termsafe.String(errText(err)) + ")" + kept}
 			}
 		}
 		if doc.HasSection && orig.HasSection && doc.Section != orig.Section {
@@ -873,5 +873,5 @@ func deskKeepTyped(err error, text, pattern string) error {
 	if werr != nil {
 		return err
 	}
-	return fmt.Errorf("保存できませんでした (%s)。内容は %s に残しました", ns.Err.Error(), path)
+	return fmt.Errorf("保存できませんでした (%s)。内容は %s に残しました", errText(ns.Err), path)
 }

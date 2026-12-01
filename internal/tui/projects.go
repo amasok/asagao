@@ -189,7 +189,7 @@ func (m *Model) updateProjects(msg tea.Msg) (tea.Cmd, bool) {
 		return nil, true
 	case statusEditReadyMsg:
 		if msg.err != nil {
-			m.status = msg.err.Error()
+			m.status = errText(msg.err)
 			return nil, true
 		}
 		return m.deps.RunEditor(msg.path, func(err error) tea.Msg {
@@ -199,7 +199,7 @@ func (m *Model) updateProjects(msg tea.Msg) (tea.Cmd, bool) {
 		return m.applyStatus(msg), true
 	case projectDoneMsg:
 		if msg.err != nil {
-			m.status = msg.err.Error()
+			m.status = errText(msg.err)
 			return nil, true
 		}
 		m.status = msg.status
@@ -215,7 +215,7 @@ func (m *Model) updateProjects(msg tea.Msg) (tea.Cmd, bool) {
 		return tea.Batch(m.loadScopes(), m.loadTasks()), true
 	case membersMsg:
 		if msg.err != nil {
-			m.status = msg.err.Error()
+			m.status = errText(msg.err)
 		} else {
 			m.showMembers(msg)
 		}

@@ -182,7 +182,7 @@ func (m *Model) updateTaskOps(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case deletePlanMsg:
 		if msg.err != nil {
-			m.status = "エラー: " + msg.err.Error()
+			m.status = "エラー: " + errText(msg.err)
 			return nil, true
 		}
 		m.picker = &picker{kind: pickDeleteTask, title: deleteQuestion(msg.plan), task: msg.task,
@@ -190,7 +190,7 @@ func (m *Model) updateTaskOps(msg tea.Msg) (tea.Cmd, bool) {
 		return nil, true
 	case taskDeletedMsg:
 		if msg.err != nil {
-			m.status = "エラー: " + msg.err.Error()
+			m.status = "エラー: " + errText(msg.err)
 			return nil, true
 		}
 		m.status = msg.status
@@ -202,7 +202,7 @@ func (m *Model) updateTaskOps(msg tea.Msg) (tea.Cmd, bool) {
 		return m.afterWrite(), true
 	case parentCandidatesMsg:
 		if msg.err != nil {
-			m.status = "エラー: " + msg.err.Error()
+			m.status = "エラー: " + errText(msg.err)
 			return nil, true
 		}
 		m.showParentCandidates(msg)

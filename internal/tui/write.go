@@ -271,7 +271,7 @@ func (m *Model) updateWrite(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 		return m, cmd, true
 	case writeDoneMsg:
 		if msg.err != nil {
-			m.status = "エラー: " + msg.err.Error()
+			m.status = "エラー: " + errText(msg.err)
 			return m, nil, true
 		}
 		m.status = msg.status

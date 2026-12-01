@@ -304,8 +304,10 @@ type (
 	detailLoadedMsg struct {
 		seq int // as m.detail.seq when the read started: an older read is dropped
 		gid string
-		d   *readmodel.TaskDetail
-		me  string // the logged-in user ("" before the first sync)
+		// movedTo: gid is a local-only task sent to Asana as this task (desk.go)
+		movedTo string
+		d       *readmodel.TaskDetail
+		me      string // the logged-in user ("" before the first sync)
 		// startOffered: the start date can be set (no recent 402 for it in the workspace)
 		startOffered bool
 		err          error
@@ -417,7 +419,10 @@ func (m *Model) loadDetail(gid string) tea.Cmd {
 		// ReadTask reads a local-only (desk:) task from the desk, the others from the cache.
 		r, err := st.Query().ReadTask(m.ctx, gid)
 		d := r.Task
-		if err == nil && d == nil { // sent to Asana as a task not cached (yet)
+		if err == nil && r.MovedTo != "" && localgid.IsDesk(gid) {
+			return detailLoadedMsg{seq: seq, gid: gid, d: d, movedTo: r.MovedTo}
+		}
+		if err == nil && d == nil {
 			err = readmodel.ErrNotFound
 		}
 		me, _ := st.Query().MeGID(m.ctx) // whose comments can be changed
@@ -615,9 +620,23 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.gid != m.detailGID() || msg.seq != m.detail.seq {
 			return m, nil
 		}
+		if msg.movedTo != "" {
+			if cmd, ok := m.deskMovedOn(msg); ok {
+				return m, cmd
+			}
+		}
 		if msg.err != nil {
 			m.detail.task = nil
-			m.status = msg.err.Error()
+			m.status = errText(msg.err)
+			switch {
+			case !errors.Is(msg.err, readmodel.ErrNotFound):
+			case localgid.IsDesk(msg.gid):
+				m.status = "このタスクは" + deskGone + "（消したものは「" + markLocal + " " + deskActivityName + "」から戻せます）"
+			case msg.gid == m.detail.sentTo: // a local task sent to Asana, not cached yet
+				m.status = m.detail.sentNote + "。まだ取得していません（オンラインなら自動で取得します）"
+			default:
+				m.status = "このタスクはまだ取得していません（オンラインなら自動で取得します）"
+			}
 			if errors.Is(msg.err, readmodel.ErrNotFound) && m.selectedNotification() != nil {
 				m.status = "通知のタスクはまだ取得していません（オンラインなら自動で取得します）"
 			}

@@ -16,8 +16,8 @@ import (
 // rows for the use cases, and the rows of `asagao local export`.
 
 // ErrDeskExists reports a restore of something that is on the desk already (it was put
-// back before, or never deleted).
-var ErrDeskExists = errors.New("already on the desk")
+// back before, or never deleted): readmodel's, so that the front ends can tell it.
+var ErrDeskExists = readmodel.ErrDeskExists
 
 // DeskRestore puts back rows a delete removed (as DeskDeleteTask, DeskDeleteProject or
 // DeskDeleteComment returned them), with the same gids, as by at now. A task whose

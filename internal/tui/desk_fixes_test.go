@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"database/sql"
 	"os"
 	"slices"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/desk"
 )
 
@@ -154,6 +156,9 @@ func TestDeskCommentNotSavedIsKept(t *testing.T) {
 		if err != nil || !strings.Contains(string(b), want) {
 			t.Errorf("the file %s: %q %v", path, b, err)
 		}
+		if english(h.m.status) {
+			t.Errorf("status in English: %q", h.m.status)
+		}
 	}
 	kept("調べ直したこと")
 
@@ -169,4 +174,115 @@ func TestDeskCommentNotSavedIsKept(t *testing.T) {
 	}
 	h.key("enter")
 	kept("一行のコメント")
+}
+
+// english reports whether s has an English error in it (a word of letters only).
+func english(s string) bool {
+	for _, w := range []string{"not found", "local store", "already on", "being sent", "no longer", "local task", "wait for"} {
+		if strings.Contains(s, w) {
+			return true
+		}
+	}
+	return false
+}
+
+// What goes wrong on the desk is told in Japanese: the detail of a task an agent deleted,
+// of one sent to Asana (it opens the Asana task), putting back twice, moving a card being
+// sent, and a save refused.
+func TestDeskErrorsInJapanese(t *testing.T) {
+	st := fixtureStore(t)
+	memo, task := deskNotes(t, st)
+	ctx := context.Background()
+	agent := newDeskWriter(t, st, desk.ByMCPClient("claude-code"), testNow)
+	h := deskHarness(t, st, 160, 40)
+	h.openDeskProject("作業メモ")
+
+	// The detail of a task an agent deletes.
+	gone := agent.task(desk.NewTask{ProjectGID: memo, Name: "消される"})
+	h.run(h.m.openTaskDetail(gone))
+	if _, err := agent.d.DeleteTask(ctx, gone); err != nil {
+		t.Fatal(err)
+	}
+	h.tick()
+	if english(h.m.status) || !strings.Contains(h.m.status, "もう手元にありません") {
+		t.Errorf("deleted: status %q", h.m.status)
+	}
+
+	// The detail of a task sent to Asana (not in the cache): the Asana task is shown.
+	sent := agent.task(desk.NewTask{ProjectGID: memo, Name: "上げた"})
+	h.run(h.m.openTaskDetail(sent))
+	db, err := sql.Open("sqlite", st.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.ExecContext(ctx, "UPDATE desk_tasks SET sent_to = '1209', notes_md = '' WHERE gid = ?", sent); err != nil {
+		t.Fatal(err)
+	}
+	h.run(h.m.loadDetail(sent))
+	if english(h.m.status) || h.m.detailGID() != "1209" || !strings.Contains(h.m.status, "Asana に上げ終えました") {
+		t.Errorf("sent: detail %q status %q", h.m.detailGID(), h.m.status)
+	}
+	h.key("esc")
+
+	// Putting back what was already put back.
+	h.openDeskProject("作業メモ")
+	h.selectTaskNamed("#123 を直す手順")
+	h.key(" ", "Z")
+	h.choose("消す")
+	for i, s := range h.m.scopes {
+		if s.kind == scopeDeskActivity {
+			h.m.focus = paneSidebar
+			h.run(h.m.moveScope(i - h.m.scopeCursor))
+			h.key("l")
+		}
+	}
+	restore := func() {
+		t.Helper()
+		h.key("g")
+		for i := 0; i < len(h.m.list.rows); i++ {
+			if a := h.m.selectedDeskActivity(); a != nil && desk.Action(a.Action) == desk.ActionDeleteTask && a.TargetGID == task {
+				break
+			}
+			h.key("j")
+		}
+		h.key("enter")
+		if h.m.picker != nil {
+			h.choose("戻す")
+		}
+	}
+	restore()
+	restore()
+	if english(h.m.status) || !strings.Contains(h.m.status, "もう戻してあります") {
+		t.Errorf("put back twice: status %q", h.m.status)
+	}
+
+	// H / L on a card being sent.
+	if _, err := agent.d.CreateSection(ctx, memo, "次", model.Position{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := agent.d.Send(ctx, app.DeskSendInput{GID: task, Project: "p1"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	h.tick()
+	h.openDeskProject("作業メモ")
+	h.key("v")
+	if !h.m.boardActive() {
+		t.Fatalf("no board")
+	}
+	for range 10 {
+		if c := h.m.boardSelected(); c != nil && c.GID == task {
+			break
+		}
+		h.key("j")
+	}
+	if c := h.m.boardSelected(); c == nil || c.GID != task {
+		t.Fatalf("no card %s on the board", task)
+	}
+	before := len(h.ops())
+	h.key("L")
+	if h.m.status != deskSendingRefused || len(h.ops()) != before {
+		t.Errorf("L on a card being sent: status %q", h.m.status)
+	}
+	h.key("v", "v", "v") // back to the list
 }

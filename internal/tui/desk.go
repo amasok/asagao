@@ -12,6 +12,7 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/desk"
+	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -362,6 +363,60 @@ func (m *Model) deskPaneTitle() string {
 	return ""
 }
 
+// deskMovedOn shows, in the detail opened on a local task (its stack), the Asana task it
+// was sent to (msg.movedTo) and says so; ok is false when the detail follows the list (the
+// list is read again without the task) and the Asana task is shown as it was read, if
+// it was.
+func (m *Model) deskMovedOn(msg detailLoadedMsg) (tea.Cmd, bool) {
+	name := ""
+	if d := m.detail.task; d != nil && d.GID == msg.gid {
+		name = "「" + d.Name + "」は"
+	}
+	m.status = name + "Asana に上げ終えました（Asana のタスクを表示しています）"
+	m.detail.sentTo, m.detail.sentNote = msg.movedTo, name+"Asana に上げ終えました"
+	if n := len(m.detail.stack); n > 0 {
+		m.detail.stack[n-1] = msg.movedTo
+		m.detail.cursor = 0
+		return tea.Batch(m.loadDetail(msg.movedTo), m.debounceDetail(msg.movedTo)), true
+	}
+	return nil, msg.d == nil
+}
+
+// --- the desk's errors ---
+
+// deskGone is said of a local task another process deleted.
+const deskGone = "もう手元にありません。ほかの画面か AI が消しました"
+
+// errText is err as the status line says it: the errors of the desk (a local task deleted
+// by another process, sent to Asana, put back twice, ...) in Japanese, the others as they
+// are.
+func errText(err error) string {
+	var ns *app.DeskNotSavedError
+	var sent *readmodel.DeskSentError
+	switch {
+	case errors.As(err, &ns):
+		s := "保存できませんでした (" + errText(ns.Err) + ")"
+		if ns.Path != "" {
+			s += "。内容は " + ns.Path + " に残しました"
+		}
+		return s
+	case errors.As(err, &sent):
+		if sent.SentTo == "" || localgid.IsLocal(sent.SentTo) {
+			return deskSendingRefused
+		}
+		return "Asana に上げ終えています（これからは Asana のタスクとして変えてください）"
+	case errors.Is(err, readmodel.ErrDeskExists):
+		return "もう戻してあります（手元にあります）"
+	case errors.Is(err, readmodel.ErrDeskSending):
+		return "Asana に上げている途中のものを含むので、消せません。送り終わってから消してください"
+	case errors.Is(err, app.ErrDeskUnsupported):
+		return "手元のデータには使えません"
+	case errors.Is(err, readmodel.ErrNotFound) && strings.Contains(err.Error(), localgid.DeskPrefix):
+		return deskGone
+	}
+	return err.Error()
+}
+
 // --- 手元の動き ---
 
 // deskActivityRows are the rows of 手元の動き: the activity, newest first, with the names
@@ -492,7 +547,7 @@ func (m *Model) openDeskActivity() tea.Cmd {
 
 func (m *Model) goToDeskTarget(msg deskTargetMsg) tea.Cmd {
 	if msg.err != nil {
-		m.status = msg.err.Error()
+		m.status = errText(msg.err)
 		return nil
 	}
 	switch msg.kind {

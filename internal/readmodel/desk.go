@@ -117,6 +117,10 @@ type DeskActivity struct {
 // remove is being sent to Asana (it waits for the sync).
 var ErrDeskSending = errors.New("being sent to Asana; wait for the sync before deleting it")
 
+// ErrDeskExists reports a restore of something that is on the desk already (it was put
+// back before, or never deleted).
+var ErrDeskExists = errors.New("already on the desk")
+
 // ErrDeskSent reports a write to a local-only task, comment or project that was sent to
 // Asana, or is being sent (DeskSentError says which, and where to).
 var ErrDeskSent = errors.New("no longer local-only")
