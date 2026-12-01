@@ -394,6 +394,49 @@ func (s *Store) DeskProjectSent(ctx context.Context, g, real string, by string, 
 	})
 }
 
+// DeskClaimProjectSections takes the right to make the sections of local project g in
+// the Asana project it was created as, so that two processes sending it at once do not
+// both make them: sending_since (empty once the project was created) holds the claim, and
+// a claim older than desk.ProjectSectionsHold (its process gone) is taken over. ok is
+// false while another call holds it; token is what DeskProjectSectionsDone lets go.
+func (s *Store) DeskClaimProjectSections(ctx context.Context, g string, by string, now time.Time) (token string, ok bool, err error) {
+	err = s.deskTx(ctx, by, now, func(w *deskWrite) error {
+		p, err := deskProjectRow(w.ctx, w.tx, g)
+		if err != nil {
+			return err
+		}
+		if p.SentTo == "" {
+			return fmt.Errorf("local project %s is not created in Asana yet", g)
+		}
+		if p.SendingSince != "" {
+			held, err := time.Parse(time.RFC3339Nano, p.SendingSince)
+			if err == nil && now.Sub(held) < desk.ProjectSectionsHold {
+				return nil // another call is making them
+			}
+		}
+		res, err := w.exec("UPDATE desk_projects SET sending_since = ? WHERE gid = ? AND sent_to <> '' AND sending_since = ?",
+			w.at, g, p.SendingSince)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		if n == 1 {
+			token, ok = w.at, true
+		}
+		return err
+	})
+	return token, ok, err
+}
+
+// DeskProjectSectionsDone lets go of the right DeskClaimProjectSections took (token),
+// unless another call took it over meanwhile.
+func (s *Store) DeskProjectSectionsDone(ctx context.Context, g, token string, by string, now time.Time) error {
+	return s.deskTx(ctx, by, now, func(w *deskWrite) error {
+		_, err := w.exec("UPDATE desk_projects SET sending_since = '' WHERE gid = ? AND sent_to <> '' AND sending_since = ?", g, token)
+		return err
+	})
+}
+
 // DeskProjectSendRows returns what sending local project g sends: its sections, and its
 // top-level tasks still on the desk (not sent, nor being sent, nor maybe in Asana), in
 // their order. Tasks lists every task of the project shown on the desk or sent, for the

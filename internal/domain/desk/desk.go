@@ -211,6 +211,11 @@ const ProjectRetryAfter = 10 * time.Minute
 // again.
 const ProjectChecksBeforeRetry = 2
 
+// ProjectSectionsHold is how long the right to make the sections of a local project sent
+// to Asana is held by a call before another may take it over (the first one's process
+// gone): one call makes them at a time, so that none is made twice.
+const ProjectSectionsHold = 2 * time.Minute
+
 // TaskFields are the fields a local-only task has (as the MCP tools name them): what the
 // errors for the others list as supported.
 var TaskFields = []string{"name", "notes", "completed", "due_on", "start_on"}

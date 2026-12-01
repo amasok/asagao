@@ -33,6 +33,8 @@ type DeskSendStore interface {
 	DeskRetryProjectSend(ctx context.Context, g string, since time.Time, by string, now time.Time) (bool, error)
 	DeskProjectSendFailed(ctx context.Context, g string, since time.Time, unknown bool, by string, now time.Time) error
 	DeskProjectSent(ctx context.Context, g, real string, by string, now time.Time) error
+	DeskClaimProjectSections(ctx context.Context, g string, by string, now time.Time) (token string, ok bool, err error)
+	DeskProjectSectionsDone(ctx context.Context, g, token string, by string, now time.Time) error
 	DeskProjectSendRows(ctx context.Context, g string) (sections []readmodel.DeskSectionRow, toSend, all []readmodel.DeskTaskRow, err error)
 
 	DeskCopyTask(ctx context.Context, in readmodel.DeskCopy, by string, now time.Time) (readmodel.DeskCopied, error)
@@ -61,7 +63,8 @@ type DeskProjectAPI interface {
 	CreateProjectUnchecked(ctx context.Context, name, teamGID string) (p *model.Project, unknown bool, err error)
 	// FindProjectMadeSince finds the one project named name made since since (nil: none).
 	FindProjectMadeSince(ctx context.Context, name string, since time.Time) (*model.Project, error)
-	// EnsureSections returns the project's sections by name, made when missing.
+	// EnsureSections returns the project's sections by name, made when missing (the
+	// section Asana made with the project named as the first of them).
 	EnsureSections(ctx context.Context, projectGID string, names []string) (map[string]string, error)
 }
 
@@ -419,7 +422,19 @@ func (d *Desk) SendProject(ctx context.Context, in DeskSendProjectInput, api Des
 	for i, s := range sections {
 		names[i], nameOf[s.GID] = s.Name, s.Name
 	}
+	// One call makes the sections at a time (two processes sending it at once would both
+	// make the missing ones).
+	token, ok, err := st.DeskClaimProjectSections(ctx, in.GID, d.By, d.Clock())
+	if err != nil {
+		return out, err
+	}
+	if !ok {
+		return out, ErrDeskProjectSending
+	}
 	secs, err := api.EnsureSections(ctx, real, names)
+	if derr := st.DeskProjectSectionsDone(ctx, in.GID, token, d.By, d.Clock()); err == nil {
+		err = derr
+	}
 	if err != nil {
 		return out, err
 	}

@@ -180,8 +180,11 @@ func (s *Projects) FindProjectMadeSince(ctx context.Context, name string, since 
 }
 
 // EnsureSections returns the gids of the sections named names in Asana project
-// projectGID, creating those it does not have (by name, so that sending again does not
-// make them twice), and stores the project's sections.
+// projectGID (one the send of a local project made), creating those it does not have (by
+// name, so that sending again does not make them twice), and stores the project's
+// sections. The section Asana makes with a new project is not left empty beside them: while
+// it is the project's only section and none of names is there yet, it is renamed to the
+// first of names. The caller holds the right to make them (one process at a time).
 func (s *Projects) EnsureSections(ctx context.Context, projectGID string, names []string) (map[string]string, error) {
 	if s.API == nil {
 		return nil, ErrOffline
@@ -196,7 +199,18 @@ func (s *Projects) EnsureSections(ctx context.Context, projectGID string, names 
 			out[sec.Name] = sec.GID
 		}
 	}
+	wanted := map[string]bool{}
+	for _, n := range names {
+		wanted[n] = true
+	}
 	made := false
+	if len(names) > 0 && len(secs) == 1 && !wanted[secs[0].Name] {
+		if _, err := s.API.UpdateSection(ctx, secs[0].GID, names[0]); err != nil {
+			return nil, err
+		}
+		delete(out, secs[0].Name)
+		out[names[0]], made = secs[0].GID, true
+	}
 	for _, n := range names {
 		if _, ok := out[n]; ok {
 			continue

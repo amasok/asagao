@@ -410,6 +410,8 @@ type ProjectsAPI interface {
 	RemoveMembers(ctx context.Context, projectGID string, users []string) (*model.Project, error)
 	Sections(ctx context.Context, projectGID string) ([]model.Section, error)
 	SetProjectArchived(ctx context.Context, projectGID string, archived bool) (*model.Project, error)
+	// UpdateSection names the section Asana makes with a project after a local one (Issue #99).
+	UpdateSection(ctx context.Context, gid string, name string) (*model.Section, error)
 }
 
 // ProjectsStore is the part of the cache Projects uses.

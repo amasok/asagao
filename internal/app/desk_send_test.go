@@ -196,6 +196,19 @@ func (f *fakeAsana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		out := append([]map[string]any{}, f.secs[parts[1]]...)
 		f.mu.Unlock()
 		reply(w, 200, out)
+	case r.Method == http.MethodPut && len(parts) == 2 && parts[0] == "sections":
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		for _, secs := range f.secs {
+			for _, sec := range secs {
+				if sec["gid"] == parts[1] {
+					sec["name"] = in.Data["name"]
+					reply(w, 200, sec)
+					return
+				}
+			}
+		}
+		reply(w, 404, nil)
 	case r.Method == http.MethodPost && len(parts) == 3 && parts[0] == "projects" && parts[2] == "sections":
 		f.mu.Lock()
 		s := map[string]any{"gid": f.gid(), "name": in.Data["name"]}
@@ -755,7 +768,7 @@ func TestDeskSendProject(t *testing.T) {
 	if again.ProjectGID != out.ProjectGID || len(again.Moved) != 0 || e.fake.projectPosts != 1 {
 		t.Fatalf("again %+v", again)
 	}
-	if n := len(e.fake.secs[out.ProjectGID]); n != 3 { // Untitled section, 無題のセクション, 手続き
+	if n := len(e.fake.secs[out.ProjectGID]); n != 2 { // Untitled section renamed 無題のセクション, 手続き
 		t.Fatalf("sections %+v", e.fake.secs[out.ProjectGID])
 	}
 	if _, err := e.desk().SendProject(e.ctx, app.DeskSendProjectInput{GID: p}, nil); err == nil {
@@ -1114,5 +1127,59 @@ func TestDeskSentValuesPassTermsafe(t *testing.T) {
 	e.must(db.QueryRowContext(e.ctx, "SELECT notes_md FROM desk_tasks WHERE gid = ?", memo).Scan(&notes))
 	if strings.ContainsAny(notes, "\x1b\x07") || !strings.Contains(notes, "Asana: 2026-12-01") {
 		t.Fatalf("memo %q", notes)
+	}
+}
+
+// The sections of a local project sent to Asana are made by one call at a time: while
+// another holds the right (another process sending it too), nothing is made; once it lets
+// go, or its hold is old (its process gone), they are made, the section Asana made with the
+// project named as the first local one.
+func TestDeskSendProjectSectionsOnce(t *testing.T) {
+	e := newSendEnv(t)
+	p := e.project("区切り")
+	sec, err := e.desk().CreateSection(e.ctx, p, "手続き", model.Position{})
+	e.must(err)
+	e.task(desk.NewTask{ProjectGID: p, Name: "届け出", SectionGID: sec})
+	// created in Asana (by this call or another), its sections not made yet
+	e.fake.projs = append(e.fake.projs, map[string]any{"gid": "p9", "name": "区切り", "workspace": ref("w1")})
+	e.fake.secs["p9"] = []map[string]any{{"gid": "s9", "name": "Untitled section"}}
+	e.must(e.st.UpsertProjects(e.ctx, "w1", []asana.Project{{GID: "p9", Name: "区切り", Members: []asana.Ref{{GID: "me"}}}}, "me"))
+	_, err = e.st.DeskClaimProjectSend(e.ctx, p, deskBy, e.now)
+	e.must(err)
+	e.must(e.st.DeskProjectSent(e.ctx, p, "p9", deskBy, e.now))
+
+	token, ok, err := e.st.DeskClaimProjectSections(e.ctx, p, "mcp:other", time.Now())
+	e.must(err)
+	if !ok {
+		t.Fatal("the other process could not take the right")
+	}
+	if _, err := e.desk().SendProject(e.ctx, app.DeskSendProjectInput{GID: p}, e.syncer); !errors.Is(err, app.ErrDeskProjectSending) {
+		t.Fatalf("while the other makes them: %v", err)
+	}
+	if len(e.fake.secs["p9"]) != 1 || e.opsOf("create_task") != 0 {
+		t.Fatalf("made anyway: %+v", e.fake.secs["p9"])
+	}
+	e.must(e.st.DeskProjectSectionsDone(e.ctx, p, token, "mcp:other", time.Now()))
+	out, err := e.desk().SendProject(e.ctx, app.DeskSendProjectInput{GID: p}, e.syncer)
+	e.must(err)
+	var names []string
+	for _, s := range e.fake.secs["p9"] {
+		names = append(names, s["name"].(string))
+	}
+	if strings.Join(names, ",") != desk.FirstSectionName+",手続き" || out.Progress != "1/1" {
+		t.Fatalf("sections %v, %+v", names, out)
+	}
+	// a hold left by a process that is gone is taken over after a while
+	_, ok, err = e.st.DeskClaimProjectSections(e.ctx, p, "mcp:other", time.Now())
+	e.must(err)
+	if !ok {
+		t.Fatal("not let go")
+	}
+	e.sql("UPDATE desk_projects SET sending_since = ? WHERE gid = ?", time.Now().Add(-desk.ProjectSectionsHold-time.Minute).UTC().Format(time.RFC3339Nano), p)
+	if _, err := e.desk().SendProject(e.ctx, app.DeskSendProjectInput{GID: p}, e.syncer); err != nil {
+		t.Fatalf("an old hold: %v", err)
+	}
+	if len(e.fake.secs["p9"]) != 2 {
+		t.Fatalf("made again: %+v", e.fake.secs["p9"])
 	}
 }
