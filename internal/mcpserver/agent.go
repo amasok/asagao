@@ -24,7 +24,7 @@ type ContextOutput struct {
 }
 
 func (s *Server) addAgentTools(srv *mcp.Server) {
-	mcp.AddTool(srv, &mcp.Tool{Name: "get_context", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true},
+	addTool(srv, &mcp.Tool{Name: "get_context", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true},
 		Description: "Get the project, section and task this repository works on, from its .asana.json " +
 			"(looked for from the server's working directory up to the repository root), with their gids and names from the cache. " +
 			"Use the project as the default for list_tasks and create_task, and the task for progress comments."}, s.getContext)

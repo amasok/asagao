@@ -56,7 +56,7 @@ type ProjectView struct {
 	// Place is where the project is (as TaskSummary's): Asana's, or a local-only (desk:)
 	// project (Issue #99), with who made and last changed it (as TaskSummary's) and how
 	// many of its tasks are incomplete. JSON: "local_only".
-	Place     gid.Place `json:"local_only,omitempty"`
+	Place     gid.Place `json:"local_only,omitzero"`
 	CreatedBy string    `json:"created_by,omitempty"`
 	ChangedBy string    `json:"changed_by,omitempty"`
 	ChangedAt string    `json:"changed_at,omitempty"`

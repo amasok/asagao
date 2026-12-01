@@ -55,11 +55,11 @@ func TestPrefixOf(t *testing.T) {
 	}
 }
 
-// A place is written as the "local_only" flag of the views' JSON, left out for Asana's
-// things (omitempty), and read back.
+// A place is written as the "local_only" flag of the views' JSON, left out for any place
+// but the desk (omitzero), and read back.
 func TestPlaceJSON(t *testing.T) {
 	type view struct {
-		Place Place `json:"local_only,omitempty"`
+		Place Place `json:"local_only,omitzero"`
 	}
 	for _, tc := range []struct {
 		p    Place
@@ -68,7 +68,7 @@ func TestPlaceJSON(t *testing.T) {
 	}{
 		{PlaceAsana, `{}`, PlaceAsana},
 		{PlaceDesk, `{"local_only":true}`, PlaceDesk},
-		{PlaceUnknown, `{"local_only":false}`, PlaceAsana},
+		{PlaceUnknown, `{}`, PlaceAsana},
 	} {
 		b, err := json.Marshal(view{tc.p})
 		if err != nil || string(b) != tc.want {

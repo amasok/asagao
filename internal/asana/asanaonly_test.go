@@ -3,6 +3,7 @@ package asana
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"sync"
 	"testing"
@@ -102,5 +103,48 @@ func TestClientSendsOnlyAsanaGIDs(t *testing.T) {
 		"custom_fields": map[string]any{"3": "PVTI_x is a text value"}})
 	if len(seen) != 2 {
 		t.Errorf("sent: %v, want the 2 requests", seen)
+	}
+}
+
+// `asagao api` (Raw) sends what the user wrote: values Asana takes that are not gids (an
+// e-mail, a currency code, a URL, a label in any language) go out; only another place's
+// ids are refused (model.CheckRawRequest).
+func TestRawSendsWhatTheUserWrote(t *testing.T) {
+	var seen []string
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.Method+" "+r.URL.String())
+		fmt.Fprint(w, `{"data":{}}`)
+	})
+	ctx := context.Background()
+	for _, tc := range []struct{ method, path, body string }{
+		{http.MethodPost, "/custom_fields", `{"data":{"workspace":"1","name":"金額","resource_subtype":"number","currency_code":"JPY","custom_label":"件"}}`},
+		{http.MethodPut, "/tasks/1", `{"data":{"assignee":"a@example.com"}}`},
+		{http.MethodGet, "/users/a@example.com", ``},
+		{http.MethodPost, "/webhooks", `{"data":{"resource":"1","target":"https://example.com/hook"}}`},
+		{http.MethodGet, "/workspaces/1/tasks/search?custom_fields.123.value=High&text=gh:x", ``},
+		{http.MethodPost, "/tasks", `not JSON`},
+	} {
+		if _, _, err := c.Raw(ctx, tc.method, tc.path, []byte(tc.body)); err != nil {
+			t.Errorf("%s %s %s: %v", tc.method, tc.path, tc.body, err)
+		}
+	}
+	if len(seen) != 6 {
+		t.Errorf("sent: %v", seen)
+	}
+	seen = nil
+	for _, tc := range []struct{ method, path, body string }{
+		{http.MethodPut, "/tasks/1", `{"data":{"parent":"gh:PVTI_lADOABCD1234"}}`},
+		{http.MethodPut, "/tasks/1", `{"data":{"projects":["1","PVTI_lADOABCD1234"]}}`},
+		{http.MethodPut, "/tasks/1", `{"data":{"custom_fields":{"desk:1":"x"}}}`},
+		{http.MethodGet, "/tasks/I_kwDOABCD1234", ``},
+		{http.MethodGet, "/tasks?project=local:0123456789abcdef", ``},
+		{http.MethodPost, "/batch", `{"data":{"actions":[{"method":"get","relative_path":"/tasks/gh:x"}]}}`},
+	} {
+		if _, _, err := c.Raw(ctx, tc.method, tc.path, []byte(tc.body)); !errors.Is(err, model.ErrNotAsanaGID) {
+			t.Errorf("%s %s %s: %v, want ErrNotAsanaGID", tc.method, tc.path, tc.body, err)
+		}
+	}
+	if len(seen) != 0 {
+		t.Errorf("sent: %v", seen)
 	}
 }

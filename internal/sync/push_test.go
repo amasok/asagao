@@ -875,9 +875,9 @@ func TestPushSubtaskOfOfflineParent(t *testing.T) {
 		calls = append(calls, r.Method+" "+r.URL.Path+" "+string(b))
 		switch {
 		case r.Method == http.MethodPost && r.URL.Path == "/tasks":
-			fmt.Fprint(w, `{"data":{"gid":"P1","name":"親"}}`)
-		case r.Method == http.MethodPost && r.URL.Path == "/tasks/P1/subtasks":
-			fmt.Fprint(w, `{"data":{"gid":"C1","name":"子","parent":{"gid":"P1","name":"親"}}}`)
+			fmt.Fprint(w, `{"data":{"gid":"p1x","name":"親"}}`)
+		case r.Method == http.MethodPost && r.URL.Path == "/tasks/p1x/subtasks":
+			fmt.Fprint(w, `{"data":{"gid":"c1","name":"子","parent":{"gid":"p1x","name":"親"}}}`)
 		default:
 			t.Errorf("unexpected %s %s", r.Method, r.URL)
 		}
@@ -903,10 +903,10 @@ func TestPushSubtaskOfOfflineParent(t *testing.T) {
 	if err != nil || res.Sent != 2 {
 		t.Fatalf("push = %+v %v (%v)", res, err, calls)
 	}
-	if !strings.Contains(calls[1], "POST /tasks/P1/subtasks") || strings.Contains(calls[1], "workspace") {
+	if !strings.Contains(calls[1], "POST /tasks/p1x/subtasks") || strings.Contains(calls[1], "workspace") {
 		t.Fatalf("subtask should be created under the real parent gid: %v", calls)
 	}
-	if d, err := st.GetTask(ctx, "C1"); err != nil || d.ParentGID != "P1" || d.ParentName != "親" {
+	if d, err := st.GetTask(ctx, "c1"); err != nil || d.ParentGID != "p1x" || d.ParentName != "親" {
 		t.Fatalf("subtask after push: %+v %v", d, err)
 	}
 }
@@ -959,7 +959,7 @@ func TestPushTags(t *testing.T) {
 		b, _ := io.ReadAll(r.Body)
 		calls = append(calls, r.Method+" "+r.URL.Path+" "+string(b))
 		if r.URL.Path == "/tags" {
-			fmt.Fprint(w, `{"data":{"gid":"G9","name":"新タグ"}}`)
+			fmt.Fprint(w, `{"data":{"gid":"g9","name":"新タグ"}}`)
 			return
 		}
 		fmt.Fprint(w, `{"data":{}}`)
@@ -994,10 +994,10 @@ func TestPushTags(t *testing.T) {
 			t.Fatalf("call %d = %q, want %q", i, calls[i], w)
 		}
 	}
-	if !strings.Contains(calls[1], `"tag":"G9"`) {
+	if !strings.Contains(calls[1], `"tag":"g9"`) {
 		t.Fatalf("addTag should use the created tag's gid: %s", calls[1])
 	}
-	if tags, _ := st.TaskTags(ctx, "t1"); len(tags) != 1 || tags[0].GID != "G9" {
+	if tags, _ := st.TaskTags(ctx, "t1"); len(tags) != 1 || tags[0].GID != "g9" {
 		t.Fatalf("local tag gid should be replaced: %+v", tags)
 	}
 }

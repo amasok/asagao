@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -342,22 +343,16 @@ func TestTagWorkspaceAndNameTermsafeAttack(t *testing.T) {
 		t.Fatalf("AddTags TagWorkspace = %q (%v), want %q", ws, err, wantWS)
 	}
 
-	// DeleteTagLocal -> outbox payload -> DiscardOp (undoTagOp) -> TagWorkspace & GetTag.
-	must(t, st.DeleteTagLocal(ctx, "g_evil", testNow))
-	ops, err := st.ListOps(ctx)
-	must(t, err)
-	if len(ops) != 1 {
-		t.Fatalf("ops = %+v", ops)
+	// DeleteTagLocal: the workspace, even stripped of its control characters, is not an
+	// Asana gid, so the delete is not queued (Issue #107) and the tag stays as it was.
+	if err := st.DeleteTagLocal(ctx, "g_evil", testNow); !errors.Is(err, ErrNotAsanaInOutbox) {
+		t.Fatalf("DeleteTagLocal = %v, want ErrNotAsanaInOutbox", err)
 	}
-	if got, _ := ops[0].Payload["workspace"].(string); got != wantWS {
-		t.Fatalf("delete_tag payload workspace = %q, want %q", got, wantWS)
+	if ops, err := st.ListOps(ctx); err != nil || len(ops) != 0 {
+		t.Fatalf("ops = %+v, %v", ops, err)
 	}
-	if got, _ := ops[0].Payload["name"].(string); got != wantName {
-		t.Fatalf("delete_tag payload name = %q, want %q", got, wantName)
-	}
-	must(t, st.DiscardOp(ctx, ops[0].ID))
 	if ws, err := st.TagWorkspace(ctx, "g_evil"); err != nil || ws != wantWS {
-		t.Fatalf("after undoTagOp TagWorkspace = %q (%v), want %q", ws, err, wantWS)
+		t.Fatalf("after the refused delete TagWorkspace = %q (%v), want %q", ws, err, wantWS)
 	}
 
 	// Even if a malicious JSON \u001b escape was stored directly in outbox.payload,
@@ -366,7 +361,7 @@ func TestTagWorkspaceAndNameTermsafeAttack(t *testing.T) {
 		VALUES(?, 'g_json_evil', '{"name":"N\u001b[31m","color":"","workspace":"w9\u001b[32m","tasks":[]}', '{}', 'failed', ?)`,
 		OpDeleteTag, formatTime(testNow))
 	must(t, err)
-	ops, err = st.ListOps(ctx)
+	ops, err := st.ListOps(ctx)
 	must(t, err)
 	var id int64
 	for _, o := range ops {

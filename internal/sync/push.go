@@ -246,19 +246,20 @@ func (s *Pusher) pushEntry(ctx context.Context, snapshot outbox.Op, first int, v
 		if op.State != outbox.StatePending || (op.Verify && verified[op.ID]) {
 			break // sent again during this push already: verify on the next one
 		}
+		if held, err := s.holdUnreadable(ctx, *op); err != nil {
+			return err
+		} else if held {
+			break
+		}
 		// An entry naming a gid that is not Asana's (a local-only one, Issue #99; an id of
 		// another service, #107) is never sent: the store does not queue one, and one that
-		// got in anyway (an older build, a bug) fails here.
+		// got in anyway (an older build, a bug) fails here. An entry this build cannot read (a
+		// newer one's) is held first, unsent: its text cannot be told from its gids.
 		if derr := outbox.CheckAsanaOnly(*op); derr != nil {
 			if err := s.Store.MarkOpFailed(ctx, op.ID, derr); err != nil {
 				return err
 			}
 			res.Failed++
-			break
-		}
-		if held, err := s.holdUnreadable(ctx, *op); err != nil {
-			return err
-		} else if held {
 			break
 		}
 		if wait, err := s.waitsForCreate(ctx, *op); err != nil {
@@ -669,13 +670,18 @@ func (s *Pusher) holdBack(ctx context.Context, op outbox.Op, cause error) error 
 }
 
 // handleError records an error other than a network error. A 4xx (Asana rejected the
-// change) or a broken response to a harmless entry marks it failed. A 5xx or a broken
+// change), a request the client refused to send (model.ErrNotAsanaGID) or a broken
+// response to a harmless entry marks it failed. A 5xx or a broken
 // response to a create, or a change Asana accepted but we could not save, may have been
 // applied: the entry is verified (verify = true).
 func (s *Pusher) handleError(ctx context.Context, op outbox.Op, cause error) (verify bool, err error) {
 	var apiErr *model.Error
 	var notSaved *sentNotSavedError
 	switch {
+	case errors.Is(cause, model.ErrNotAsanaGID):
+		// The client refused it before sending anything (an id that is not Asana's,
+		// Issue #107): Asana has nothing to verify, and sending it again is refused again.
+		verify = false
 	case errors.As(cause, &notSaved):
 		verify = true
 	case errors.As(cause, &apiErr):

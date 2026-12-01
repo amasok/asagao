@@ -25,6 +25,9 @@ func TestCheckAsanaPath(t *testing.T) {
 		{"/workspaces/1/tasks/custom_id/ENG-1x", true},
 		{"/workspaces/1/tasks/custom_id/gh:ENG-1", true},
 		{"/workspaces/1/tasks/ENG-123", true}, // only after custom_id
+		{"/tasks/pVTI_lADOABCD", true},        // a lower-case first letter does not make it Asana's
+		{"/tasks/addProjectX", true},
+		{"/tasks/add_Project", true},
 		// what the user typed is not a gid: any id may be a word of a search
 		{"https://app.asana.com/api/1.0/workspaces/1/tasks/search?text=desk:+the+word+gh:PVTI_x", false},
 		{"https://app.asana.com/api/1.0/workspaces/1/typeahead?query=desk:", false},
@@ -121,6 +124,47 @@ func TestValue(t *testing.T) {
 	} {
 		if got := Value(tc.s); got != tc.want {
 			t.Errorf("Value(%q) = %v, want %v", tc.s, got, tc.want)
+		}
+	}
+}
+
+func TestForeignID(t *testing.T) {
+	for _, tc := range []struct {
+		s    string
+		want bool
+	}{
+		{"desk:1", true}, {"gh:PVTI_x", true}, {"local:1", true}, {"jira:ABC-1", true}, {"GH:x", true},
+		{"PVTI_lADOABCD", true}, {"PR_kwDOABCD", true}, {"I_kwDO-ab_c", true},
+		{"", false}, {"1201234567890", false}, {"me", false}, {"JPY", false}, {"a@example.com", false},
+		{"https://example.com/hook", false}, {"mailto:a@example.com", false}, {"件", false},
+		{"2026-12-02T09:00:00Z", false}, {"default_task", false}, {"High", false}, {"_x", false}, {"A_", false},
+	} {
+		if got := ForeignID(tc.s); got != tc.want {
+			t.Errorf("ForeignID(%q) = %v, want %v", tc.s, got, tc.want)
+		}
+	}
+}
+
+func TestCheckRawRequest(t *testing.T) {
+	for _, tc := range []struct {
+		url, body string
+		refuse    bool
+	}{
+		{"/users/a@example.com", ``, false},
+		{"/workspaces/1/tasks/search?custom_fields.1.value=High&assignee.any=a@example.com", ``, false},
+		{"/custom_fields", `{"data":{"currency_code":"JPY","custom_label":"件","name":"desk:1"}}`, false},
+		{"/tasks", `not JSON`, false},
+		{"/tasks/desk:1", ``, true},
+		{"/tasks/desk%3A1", ``, true},
+		{"/tasks?parent=PVTI_x", ``, true},
+		{"/tasks", `{"data":{"memberships":[{"project":"gh:PVT_x"}]}}`, true},
+		{"/tasks", `{"data":{"custom_fields":{"gh:x":"1"}}}`, true},
+		{"/tasks", `{"data":{"custom_fields":{"1":["2","PVTI_x"]}}}`, true},
+		{"/batch", `{"data":{"actions":[{"relative_path":"/tasks?project=desk:1"}]}}`, true},
+	} {
+		err := CheckRawRequest(tc.url, []byte(tc.body))
+		if got := errors.Is(err, ErrNotAsanaGID); got != tc.refuse {
+			t.Errorf("CheckRawRequest(%q, %s) = %v, want refused %v", tc.url, tc.body, err, tc.refuse)
 		}
 	}
 }

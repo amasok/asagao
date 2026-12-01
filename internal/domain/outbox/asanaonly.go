@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/amasok/asagao/internal/domain/gid"
@@ -73,6 +74,12 @@ func GIDKeys(k Kind) []string { return slices.Clone(gidKeys[k]) }
 // looked at, and those that name another place by a prefix ("desk:", "gh:", …; not
 // "local:") are returned: its text cannot be told from its gids. Text (a name, a
 // description, a comment) is not looked at.
+//
+// The custom fields' values are looked at as the client looks at a request's body
+// (asana/model.CheckAsanaBody): the keys of a task's custom_fields are field gids, and a
+// list (a multi-enum's options, a people field's users), there or as set_custom_field's
+// value, is of gids. A string value may be text (a text field), so it is not looked at;
+// a single enum's option, a string too, cannot be told from text and is not either.
 func ForeignRefs(op Op) []string {
 	var out []string
 	foreign := func(s string) bool { return s != "" && gid.PlaceOf(s) != gid.PlaceAsana }
@@ -112,6 +119,21 @@ func ForeignRefs(op Op) []string {
 	for _, k := range keys {
 		add(op.Payload[k])
 	}
+	if fields, ok := op.Payload["custom_fields"].(map[string]any); ok {
+		for _, k := range slices.Sorted(maps.Keys(fields)) {
+			if gid.PlaceOf(k) != gid.PlaceAsana {
+				out = append(out, k)
+			}
+			if _, text := fields[k].(string); !text {
+				add(fields[k])
+			}
+		}
+	}
+	if op.Kind == KindSetCustomField {
+		if _, text := op.Payload["value"].(string); !text {
+			add(op.Payload["value"])
+		}
+	}
 	return out
 }
 
@@ -122,5 +144,9 @@ func CheckAsanaOnly(op Op) error {
 	if len(refs) == 0 {
 		return nil
 	}
-	return fmt.Errorf("%w: %s %s", ErrNotAsanaInOutbox, op.Kind, strings.Join(refs, ", "))
+	quoted := make([]string, len(refs))
+	for i, r := range refs {
+		quoted[i] = strconv.Quote(r) // as written, control characters escaped
+	}
+	return fmt.Errorf("%w: %s %s", ErrNotAsanaInOutbox, op.Kind, strings.Join(quoted, ", "))
 }

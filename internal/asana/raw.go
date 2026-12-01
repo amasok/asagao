@@ -18,14 +18,12 @@ import (
 //
 // The request carries the login's token, so it is kept inside BaseURL: a path that could
 // leave it (another host, "..", a backslash) is refused before anything is sent, and a
-// redirect is not followed (the token would go with it). Retries are those of the other
+// redirect is not followed (the token would go with it). Nor does an id of another place
+// (a local-only one, GitHub's) go in its path, query or body (model.CheckRawRequest). Retries are those of the other
 // calls: 429 always, 5xx except for POST (which may have been applied).
 func (c *Client) Raw(ctx context.Context, method, path string, body []byte) (status int, respBody []byte, err error) {
 	u, err := c.rawURL(path)
 	if err != nil {
-		return 0, nil, err
-	}
-	if err := model.CheckAsanaBody(body); err != nil { // its path is checked by send
 		return 0, nil, err
 	}
 	hc := http.Client{}
@@ -33,7 +31,10 @@ func (c *Client) Raw(ctx context.Context, method, path string, body []byte) (sta
 		hc = *c.HTTP
 	}
 	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	rep, err := c.send(ctx, &hc, method, u, body, 1, func(status int) bool { return retryable(method, status) })
+	// The user names the endpoint and writes the values: only another place's ids are
+	// refused there (model.CheckRawRequest), not all that is not an Asana gid.
+	check := func(u string) error { return model.CheckRawRequest(c.belowBase(u), body) }
+	rep, err := c.send(ctx, &hc, method, u, body, 1, func(status int) bool { return retryable(method, status) }, check)
 	if err != nil {
 		return 0, nil, err
 	}

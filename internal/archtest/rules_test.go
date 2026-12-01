@@ -126,6 +126,7 @@ var external = map[string][]string{
 	"github.com/spf13/cobra":          {"internal/cli"},
 
 	"github.com/modelcontextprotocol/go-sdk": {"internal/mcpserver", "internal/cli"},
+	"github.com/google/jsonschema-go":        {"internal/mcpserver"},
 }
 
 // violation is an import that breaks a rule. To is a package of this module, or the path

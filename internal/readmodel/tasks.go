@@ -53,7 +53,7 @@ type TaskSummary struct {
 	// CreatedBy and ChangedBy are the front end that wrote it ("tui", "cli", "cli:agent",
 	// "mcp:<client>"), ChangedAt when it last changed (RFC 3339); they are set for
 	// local-only tasks only.
-	Place     gid.Place `json:"local_only,omitempty"`
+	Place     gid.Place `json:"local_only,omitzero"`
 	CreatedBy string    `json:"created_by,omitempty"`
 	ChangedBy string    `json:"changed_by,omitempty"`
 	ChangedAt string    `json:"changed_at,omitempty"`

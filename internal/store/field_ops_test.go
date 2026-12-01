@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/amasok/asagao/internal/asana"
@@ -266,7 +267,7 @@ func TestSetCustomFieldWithCreatedLocalOption(t *testing.T) {
 	local, _, _ := s.AddEnumOptionLocal(ctx, "cf1", "低", testNow)
 	localM, _, _ := s.AddEnumOptionLocal(ctx, "cf4", "C", testNow)
 	for _, op := range fieldOpsOfKind(t, s, OpCreateEnumOption) {
-		real := "a-" + op.Payload["name"].(string)
+		real := "a-" + strings.ToLower(op.Payload["name"].(string)) // an Asana gid: no upper case
 		must(t, s.CompleteCreateEnumOption(ctx, op.ID, op.TaskGID, asana.EnumOption{GID: real, Name: op.Payload["name"].(string)}))
 	}
 	display, err := s.SetCustomFieldLocal(ctx, "t1", "cf1", local, testNow)
@@ -278,11 +279,11 @@ func TestSetCustomFieldWithCreatedLocalOption(t *testing.T) {
 	if f := fieldOf(t, s, "t1", "cf1"); f.Value != "a-低" {
 		t.Fatalf("enum = %+v", f)
 	}
-	if f := fieldOf(t, s, "t1", "cf4"); fmt.Sprint(f.Value) != "[a-C m2]" {
+	if f := fieldOf(t, s, "t1", "cf4"); fmt.Sprint(f.Value) != "[a-c m2]" {
 		t.Fatalf("multi = %+v", f)
 	}
 	for _, op := range fieldOpsOfKind(t, s, OpSetCustomField) {
-		if v := fmt.Sprint(op.Payload["value"]); v != "a-低" && v != "[a-C m2]" {
+		if v := fmt.Sprint(op.Payload["value"]); v != "a-低" && v != "[a-c m2]" {
 			t.Fatalf("queued %s", v)
 		}
 	}

@@ -39,9 +39,13 @@ func (p Place) String() string {
 // IsDesk reports whether p is the desk: a local-only thing, kept on this computer.
 func (p Place) IsDesk() bool { return p == PlaceDesk }
 
+// IsZero reports whether p is left out of JSON by a field tagged omitzero: every place but
+// the desk, whose "local_only" flag is the only one written (true).
+func (p Place) IsZero() bool { return p != PlaceDesk }
+
 // MarshalJSON writes a place as the "local_only" flag the JSON of the views has always
 // had (MCP, `asagao ... --json`): true for the desk, false otherwise. A view's field
-// `json:"local_only,omitempty"` thus leaves out the flag for an Asana thing, as before.
+// `json:"local_only,omitzero"` thus writes the flag for the desk only, as before.
 func (p Place) MarshalJSON() ([]byte, error) {
 	if p == PlaceDesk {
 		return []byte("true"), nil

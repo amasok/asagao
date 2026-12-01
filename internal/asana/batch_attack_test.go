@@ -163,59 +163,18 @@ func TestBatchAttackPathEscapeAndInjection(t *testing.T) {
 		})
 	}
 
-	// 2) End-to-end Client.Batch verification over in-memory RoundTripper (10 actions == MaxBatchActions).
-	var sentActions []struct {
-		Method       string         `json:"method"`
-		RelativePath string         `json:"relative_path"`
-		Data         map[string]any `json:"data"`
-	}
+	// 2) End-to-end: Client.Batch refuses the tricky gids before sending anything (Issue
+	// #107: only Asana gids go to Asana, so an escaped path never leaves this computer).
+	calls := 0
 	c := newInMemoryClient(func(r *http.Request) (*http.Response, error) {
-		var body struct {
-			Data struct {
-				Actions []struct {
-					Method       string         `json:"method"`
-					RelativePath string         `json:"relative_path"`
-					Data         map[string]any `json:"data"`
-				} `json:"actions"`
-			} `json:"data"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			t.Fatalf("decode request body: %v", err)
-		}
-		sentActions = body.Data.Actions
-
-		respItems := make([]string, len(sentActions))
-		for i := range sentActions {
-			if i == 0 {
-				respItems[i] = `{"status_code":200,"body":{"data":{"gid":"t0","name":"ok"}}}`
-			} else {
-				respItems[i] = `{"status_code":200,"body":{"data":{}}}`
-			}
-		}
-		return &http.Response{
-			StatusCode: http.StatusOK,
-			Body:       io.NopCloser(strings.NewReader(`{"data":[` + strings.Join(respItems, ",") + `]}`)),
-			Header:     make(http.Header),
-		}, nil
+		calls++
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"data":[]}`)), Header: make(http.Header)}, nil
 	})
-
-	res, err := c.Batch(context.Background(), batchWrites)
-	if err != nil {
-		t.Fatalf("Client.Batch error: %v", err)
+	if _, err := c.Batch(context.Background(), batchWrites); !errors.Is(err, model.ErrNotAsanaGID) {
+		t.Fatalf("Client.Batch error: %v, want ErrNotAsanaGID", err)
 	}
-	if len(res) != len(writes) || len(sentActions) != len(writes) {
-		t.Fatalf("len(res)=%d, len(sentActions)=%d, want %d", len(res), len(sentActions), len(writes))
-	}
-	for i, tc := range writes {
-		if sentActions[i].RelativePath != tc.wantPath {
-			t.Fatalf("action[%d] (%s) relative_path = %q, want %q", i, tc.name, sentActions[i].RelativePath, tc.wantPath)
-		}
-		if sentActions[i].Method != tc.wantMethod {
-			t.Fatalf("action[%d] (%s) method = %q, want %q", i, tc.name, sentActions[i].Method, tc.wantMethod)
-		}
-		if tc.checkBody != nil {
-			tc.checkBody(t, sentActions[i].Data)
-		}
+	if calls != 0 {
+		t.Fatalf("%d requests sent", calls)
 	}
 }
 
