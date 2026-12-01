@@ -269,7 +269,18 @@ func deskMaybeOf(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow) (rea
 			return m, false, err
 		}
 		if gid.IsLocal(parent) {
-			return m, false, nil // its Asana parent is not created yet
+			var n int
+			if err := q.QueryRowContext(ctx, "SELECT count(*) FROM outbox WHERE task_gid = ? AND kind IN (?, ?)",
+				parent, OpCreateTask, OpDuplicateTask).Scan(&n); err != nil {
+				return m, false, err
+			}
+			if n > 0 {
+				return m, false, nil // its Asana parent is not created yet
+			}
+			// No create queued, no Asana gid recorded: the parent was never made in Asana,
+			// so it cannot be under it (not left waiting for ever).
+			m.Clear = true
+			return m, true, nil
 		}
 		m.Query.Parent = parent
 	case target.Project != "":

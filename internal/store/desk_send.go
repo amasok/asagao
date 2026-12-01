@@ -74,6 +74,11 @@ func (s *Store) DeskSendTask(ctx context.Context, in readmodel.DeskSend, by stri
 		if err := checkSendTarget(in.Target); err != nil {
 			return err
 		}
+		// An Asana parent still "local:" (its create queued) is recorded by its Asana gid
+		// when that is known: the mapping may be pruned or reset before this send settles.
+		if in.Target.Parent, err = resolveLocal(w.ctx, w.tx, in.Target.Parent); err != nil {
+			return err
+		}
 		if root.MaybeInAsanaSince != "" {
 			return fmt.Errorf("task %s: %w", root.GID, ErrDeskMaybeInAsana)
 		}

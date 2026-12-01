@@ -997,3 +997,66 @@ func TestDeskSettleKeepsWhatWasWrittenBack(t *testing.T) {
 		}
 	}
 }
+
+// Sent under an Asana task whose own create was still queued ("local:"): where it went is
+// kept by the parent's Asana gid once that is known, so that the check for it still knows
+// where to look after the mapping is gone; a parent never made in Asana settles it at once.
+func TestDeskSendUnderAQueuedParent(t *testing.T) {
+	e := newSendEnv(t)
+	parent, err := e.tasks().Create(e.ctx, app.CreateTaskInput{Name: "Asana の親", Project: "新居"})
+	e.must(err)
+	if !gid.IsLocal(parent) {
+		t.Fatalf("setup: %s", parent)
+	}
+	e.fake.refuse["子に"] = 503
+	a := e.task(desk.NewTask{Name: "子に"})
+	out := e.send(app.DeskSendInput{GID: a, Parent: parent})
+	e.push(true) // the parent is made; the child answered 503
+	made := e.fake.named("Asana の親")
+	if len(made) != 1 {
+		t.Fatal("the parent was not made")
+	}
+	real := made[0]["gid"].(string)
+	ops, _ := e.st.ListOps(e.ctx)
+	for _, op := range ops {
+		if op.Kind == "create_task" && op.TaskGID == out.TaskGID {
+			e.must(e.st.DiscardOp(e.ctx, op.ID))
+		}
+	}
+	r := e.record(a)
+	if r.MaybeInAsanaSince == "" || strings.Contains(r.SendTarget, "local:") || !strings.Contains(r.SendTarget, real) {
+		t.Fatalf("back %+v", r)
+	}
+	// Asana made it after all; the mappings go (pruned, or a reset): it is still looked
+	// for under the parent, and found
+	delete(e.fake.refuse, "子に")
+	e.fake.tasks = append(e.fake.tasks, map[string]any{"gid": "8888", "name": "子に", "parent": ref(real),
+		"created_at": time.Now().UTC().Format(time.RFC3339), "created_by": ref("me"), "workspace": ref("w1")})
+	e.sql("DELETE FROM sync_state WHERE key LIKE 'gid:%'")
+	e.push(true)
+	if r := e.record(a); r.SentTo != "8888" || r.MaybeInAsanaSince != "" {
+		t.Fatalf("not found under its parent: %+v", r)
+	}
+
+	// sent under a parent already made: recorded by its Asana gid from the start
+	p2, err := e.tasks().Create(e.ctx, app.CreateTaskInput{Name: "もう一つの親", Project: "新居"})
+	e.must(err)
+	b := e.task(desk.NewTask{Name: "後から"})
+	e.push(true)
+	e.send(app.DeskSendInput{GID: b, Parent: p2})
+	if r := e.record(b); strings.Contains(r.SendTarget, "local:") {
+		t.Fatalf("recorded under the local gid: %+v", r)
+	}
+
+	// maybe in Asana under a "local:" parent with no create queued and no mapping: that
+	// parent was never made, so neither was it; it is not left waiting
+	c := e.task(desk.NewTask{Name: "親が無い"})
+	e.sql(`UPDATE desk_tasks SET maybe_in_asana_since = ?, send_target = '{"parent":"local:gone"}' WHERE gid = ?`,
+		time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), c)
+	chk := &fakeChecker{err: errors.New("must not be asked")}
+	_, err = e.desk().Settle(e.ctx, chk)
+	e.must(err)
+	if r := e.record(c); r.MaybeInAsanaSince != "" || len(chk.asked) != 0 {
+		t.Fatalf("left waiting: %+v (asked %+v)", r, chk.asked)
+	}
+}

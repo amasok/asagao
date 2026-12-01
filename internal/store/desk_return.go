@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // What happens on the desk when a send to Asana ends (Issue #99, design.md 5 章 "上げる
@@ -358,6 +359,23 @@ func (w *deskWrite) returnTask(t readmodel.DeskTaskRow, cache *cachedValues, may
 	}
 	if maybeSince != "" {
 		set("maybe_in_asana_since", maybeSince)
+	}
+	// Where it was sent, under an Asana parent created meanwhile: by its Asana gid, as the
+	// mapping may be pruned or reset before the check for it (DeskMaybeSends).
+	var target readmodel.DeskSendTarget
+	if termsafe.Unmarshal([]byte(t.SendTarget), &target) == nil && gid.IsLocal(target.Parent) {
+		real, err := resolveLocal(w.ctx, w.tx, target.Parent)
+		if err != nil {
+			return err
+		}
+		if real != target.Parent {
+			target.Parent = real
+			tj, err := json.Marshal(target)
+			if err != nil {
+				return err
+			}
+			set("send_target", string(tj))
+		}
 	}
 	if cache != nil && t.SentValues != "" {
 		var sv readmodel.DeskSentValues
