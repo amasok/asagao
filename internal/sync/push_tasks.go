@@ -525,6 +525,10 @@ func batchUpdateTask(s *Pusher, ctx context.Context, op outbox.Op, p outbox.Upda
 		// did not keep it is handled (startOnOutcome)
 		return false, nil
 	}
+	if outbox.Str(p.ResourceSubtype) == domaintask.SubtypeMilestone {
+		// sent alone: a start date set in Asana since the pull is kept (milestoneDropsStart)
+		return false, nil
+	}
 	e.write = model.BatchUpdateTask(task, taskUpdateFields(op, p))
 	e.check = func(op outbox.Op, server *model.Task) (map[string]any, error) {
 		return updateConflicts(op, p, server), nil

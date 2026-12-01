@@ -31,6 +31,8 @@ type serverTask struct {
 	Notes     string    `json:"notes"`
 	Completed bool      `json:"completed"`
 	DueOn     string    `json:"due_on"`
+	Subtype   string    `json:"-"` // resource_subtype, in the answer when set
+	StartOn   string    `json:"-"` // start_on, in the answer when Subtype is set
 	Section   string    `json:"-"`
 	Project   string    `json:"-"`
 	Created   time.Time `json:"-"`
@@ -71,8 +73,16 @@ func (w *writeServer) taskJSON(gid string) string {
 	}
 	// name and notes as JSON strings (%q writes Go escapes such as \x1b, which are not JSON)
 	quote := func(s string) string { b, _ := json.Marshal(s); return string(b) }
-	return fmt.Sprintf(`{"gid":%q,"name":%s,"notes":%s,"completed":%t,"due_on":%q,"memberships":%s,"modified_at":"2026-11-13T00:00:00Z","created_at":%q,"created_by":{"gid":"me"}}`,
-		gid, quote(st.Name), quote(st.Notes), st.Completed, st.DueOn, ms, st.Created.Format(time.RFC3339))
+	kind := ""
+	if st.Subtype != "" {
+		start := "null"
+		if st.StartOn != "" {
+			start = quote(st.StartOn)
+		}
+		kind = fmt.Sprintf(`"resource_subtype":%q,"start_on":%s,`, st.Subtype, start)
+	}
+	return fmt.Sprintf(`{"gid":%q,%s"name":%s,"notes":%s,"completed":%t,"due_on":%q,"memberships":%s,"modified_at":"2026-11-13T00:00:00Z","created_at":%q,"created_by":{"gid":"me"}}`,
+		gid, kind, quote(st.Name), quote(st.Notes), st.Completed, st.DueOn, ms, st.Created.Format(time.RFC3339))
 }
 
 // addTask registers a task created just now (e.g. by a request whose answer was lost).
@@ -379,7 +389,14 @@ func (w *writeServer) handle(rw http.ResponseWriter, r *http.Request, b []byte, 
 					st.Completed, _ = v.(bool)
 				case "due_on":
 					st.DueOn, _ = v.(string)
+				case "resource_subtype":
+					st.Subtype, _ = v.(string)
+				case "start_on":
+					st.StartOn, _ = v.(string)
 				}
+			}
+			if st.Subtype == "milestone" {
+				st.StartOn = "" // as the real Asana: a task made a milestone loses its start date (#62)
 			}
 		}
 		fmt.Fprintf(rw, `{"data":%s}`, w.taskJSON(parts[1]))
