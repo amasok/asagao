@@ -25,3 +25,19 @@ MCP サーバーの instructions は、`desk:` の gid (`local_only: true`) だ�
 #### Scenario: 許可を設定する
 - **WHEN** 利用者が docs/mcp.md のフックの例を設定する
 - **THEN** `create_task` に `local_only: true` を付けた呼び出しは確認なしで通り、`local_only` のない `create_task` と `send_to_asana` は確認を求められる
+
+### Requirement: エージェントガイドに書く手元の使い方
+`asagao agent-guide` のブロックと docs/agents.md の「CLAUDE.md に貼るブロック」は、作業メモ・手順・下書きは `--local-only` で手元に作ること、手元か Asana かの目安 (ほかの人が見るもの・頼まれたものだけ Asana)、`task list --where local --json` での見つけ直し、エージェントの中で CLI を使うときの `ASAGAO_ACTOR=agent`、`task send` は利用者に頼まれたときだけ `--dry-run` を見せてから使うことを含む (MUST)。docs/agents.md には、目安の表と呼び出しの例を載せた「作業メモに手元のタスクを使う」の節を置く。
+根拠: 実装で書く
+
+#### Scenario: ガイドを貼ったエージェントが作業を始める
+- **WHEN** `asagao agent-guide` の出力を読む
+- **THEN** `--local-only`・`--where local`・`ASAGAO_ACTOR=agent`・`task send` の使い分けが書かれている
+
+### Requirement: MCP の文書とサーバーをずらさない
+docs/mcp.md は、MCP サーバーが登録するすべてのツール (ReadOnly とプランで隠れるものも含む) の名前と、instructions の全文を載せる (MUST)。テストで、登録したツールの名前がすべて docs/mcp.md に出ること、instructions の全文が docs/mcp.md にあることを確かめる。docs/mcp.md には、手元のタスクの節 (`desk:` と `local:` の違い、返り値、作り先、使えないツール) と、手元への書き込みだけを自動で許すフックの例を置く。
+根拠: 実装で書く
+
+#### Scenario: ツールを足して文書を忘れる
+- **WHEN** 新しいツールを登録し、docs/mcp.md の表に足さない
+- **THEN** テストが失敗する

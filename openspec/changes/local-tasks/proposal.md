@@ -14,6 +14,7 @@ asagao で作ったタスクは、すべて outbox を通って Asana に送ら�
 - **MCP**: 既存のツール (`create_task`・`update_task`・`delete_task`・`move_task`・`set_parent`・`add_comment`・`get_task`・`list_tasks`・`search_tasks`・`list_projects`・`create_project`・`update_project`・`sync_status`) が `desk:` の gid と `local_only` をそのまま扱う。セクションのツールも手元を扱い、それ以外のツールは共通のエラーにする。`list_tasks`・`search_tasks` に `where` を足す。新しいツールは `send_to_asana`・`copy_to_local`・`delete_local_project` の 3 つ。instructions に、手元と Asana のどちらに置くかの目安と、`desk:` と `local:` の違いを書く。docs に、手元への書き込みだけを自動で許すフックの例を載せる。
 - **CLI**: `task create --local-only`、`task list --where local|asana|all`、`task send`・`task copy-local`、`project create --local-only`・`project send`・`project rm`、`local export`。既存の `task complete`・`task rm`・`comment add` などは `desk:` の gid をそのまま受け付ける。
 - **TUI**: サイドバーに「⌂ 手元」の節 (手元のプロジェクトと「手元の動き」)、手元を表す `⌂` の印と青の色、行とヘッダーに AI による変更、`u` で Asana に上げる / 手元に写す・移す。手元で使えない操作は出さない。ほかのプロセス (MCP・CLI) が手元を変えたら 2 秒以内に画面に出す。AI が消した手元のタスクを「手元の動き」から戻せる。
+- **文書**: 新しいページ docs/local.md (図・見分け方・手順・データの安全) と、docs/tui.md (印と色の一覧を新設)・docs/mcp.md・docs/agents.md・docs/cli.md・docs/sync.md・docs/setup.md・README の更新。`scripts/demodata` に手元のデータを足して、スクリーンショットを全部撮り直す。文書とツールの一覧・instructions・agent-guide がずれないことをテストで確かめる。
 - **安全**: 手元の表は sync と初期化の消す処理の対象に入れず、外部キーの CASCADE も付けない。outbox の gid の項目に `desk:` があれば store が断り、sync と Asana のクライアントは `desk:` で問い合わせない (三重の守り)。消した手元のデータは JSON に追記して残し、同時の編集で上書きされた内容も残す。`local export` で書き出せる。
 
 詳しくは design.md。

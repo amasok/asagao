@@ -40,5 +40,11 @@
 - [ ] 6.2 「手元の動き」(削除から戻す)、ヘッダーの `⌂ AI` と削る順番、`rev` を 2 秒ごとに読んでサイドバー・一覧・詳細を読み直す、TUI 以外の変更だけを知らせる
 - [ ] 6.3 `u` / `^` で上げる・写す・移す、picker の説明の行、手元で使えない操作を隠す、直接キーの案内、混ざった印、クイック追加、space `N` の作り先の選択、エディタの同時の編集と保存できないときの書き残し、初期化の確認の文言
 
-## 7. 文書
-- [ ] 7.1 docs/mcp.md・docs/cli.md・docs/tui.md・docs/sync.md (手元が消えない場合と消える場合、store.db を消す前の書き出し)
+## 7. 文書とスクリーンショット (design.md 8 章)
+- [ ] 7.1 docs/local.md (新規。3 つの Mermaid の図、見分け方、手順を TUI・CLI・MCP で、データの安全、よくある問い)
+- [ ] 7.2 docs/tui.md (画面の構成、印と色の一覧の節、`u`・`^`・`N`、手元の動き、確認、初期化)
+- [ ] 7.3 docs/mcp.md (ツールの表、手元のタスクの節、instructions の全文、許可のフックの例、目安)
+- [ ] 7.4 docs/agents.md (作業メモの節、CLAUDE.md に貼るブロック) と `agent-guide`
+- [ ] 7.5 docs/cli.md・docs/sync.md・docs/setup.md・README.md・docs/design/context-map.md・glossary.md
+- [ ] 7.6 `scripts/demodata` に手元のデータ (作業メモ・ブログ下書き・上げている途中・活動の記録) を足し、`screenshot.tape` に 3 つの場面を足して、`docs/images` を全部撮り直す
+- [ ] 7.7 テスト: 登録したツールの名前がすべて docs/mcp.md に出る、instructions の全文が docs/mcp.md にある、`TestAgentGuideInDocs`

@@ -259,3 +259,11 @@ TUI の `u` (space メニューは `^`) は、手元のタスクなら「Asana �
 #### Scenario: 混ざった印で担当者を変える
 - **WHEN** 手元 2 件と Asana 3 件に印を付けて担当者を変える
 - **THEN** Asana の 3 件だけが変わり、「手元の 2 件は飛ばしました」と出る
+
+### Requirement: 手元の説明のページ
+docs/local.md は、手元だけのタスクとは何か、使いどころ、手元とキャッシュと Asana の関係・上げる流れ (戻る場合を含む)・写す / 移すの Mermaid の図、画面での見分け方 (印と色)、作る・上げる・写す・移す・消す・戻す手順 (TUI・CLI・MCP)、消えない場合と消える場合の表、バックアップと書き出しを載せる (MUST)。README・docs/tui.md・docs/mcp.md・docs/agents.md・docs/sync.md は、このページへ案内する。docs/tui.md には印と色の一覧の節を置き、スクリーンショットは手元のデータを足した `scripts/demodata` で撮り直す。
+根拠: 実装で書く
+
+#### Scenario: 利用者が手元のタスクの安全を調べる
+- **WHEN** README のドキュメントの表から docs/local.md を開く
+- **THEN** 同期・初期化・アカウントの切り替えで消えないことと、消える場合と、`local export` の使い方が分かる
