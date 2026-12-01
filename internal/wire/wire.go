@@ -117,8 +117,16 @@ func OpenStore(ctx context.Context, path string) (*store.Store, error) {
 		return nil, err
 	}
 	st.SetDescribeChange(format.DescribeChange)
+	// What an older asagao process sent of the local-only data is put right (Issue #99,
+	// design.md 5 章 "片付けの見回り"); best effort: a busy store leaves it for the next push.
+	_, _ = st.SettleDeskSends(ctx, time.Now())
 	return st, nil
 }
+
+// The store turns Asana rich text into Markdown for the local-only data (a send that
+// comes back with its description changed in the cache, a copy of an Asana task) with
+// richtext's conversion: the store does not import richtext itself.
+func init() { store.SetDeskMarkdown(richtext.ToEditableMarkdown) }
 
 // CheckPAT asks Asana who a Personal Access Token belongs to (GET /users/me), for a login.
 // The user is waiting, so a busy or failing Asana is retried once, after retryDelay at most

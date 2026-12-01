@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -94,7 +95,7 @@ func (u *UseCases) WithDesk(by, backupDir string) *UseCases {
 // Desk is the use cases on the local-only projects, sections, tasks and comments, written
 // as WithDesk said.
 func (u *UseCases) Desk(clock Clock) *Desk {
-	return &Desk{Store: u.ports.Desk, Clock: clock, By: u.deskBy, BackupDir: u.backupDir}
+	return &Desk{Store: u.ports.Desk, Clock: clock, By: u.deskBy, BackupDir: u.backupDir, Text: u.text}
 }
 
 // NewUseCases makes the use cases over ports, writing rich text with text.
@@ -194,7 +195,12 @@ func (u *UseCases) TimeTracking(clock Clock) *TimeTracking {
 
 // PushNow sends the outbox at once (loginHelp: see PushNow.LoginHelp).
 func (u *UseCases) PushNow(loginHelp func(err error) string) PushNow {
-	return PushNow{Store: u.ports.Push, LoginHelp: loginHelp}
+	p := PushNow{Store: u.ports.Push, LoginHelp: loginHelp}
+	if u.ports.Desk != nil { // after the push, the desk is settled (design.md 5 章), by asagao itself
+		p.Desk = &Desk{Store: u.ports.Desk, Clock: func() time.Time { return planNow(nil) }, By: desk.BySystem,
+			BackupDir: u.backupDir, Text: u.text}
+	}
+	return p
 }
 
 // GitLink links commits to the tasks they reference (customIDs: see GitLink.CustomIDs).

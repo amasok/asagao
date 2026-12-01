@@ -287,20 +287,61 @@ func (o *TaskOps) setParentOnDesk(ctx context.Context, g, parent string, pos mod
 // --- moving a task between sections ---
 
 // resolveProjectEither resolves a project by gid or name: a desk gid is local-only; a name
-// is looked for among the Asana projects first (as before), and among the local-only ones
-// when no Asana project matches.
+// is looked for among the Asana projects and among the local-only ones. When it matches
+// on one side only, that one; when it matches on both, it is ambiguous (readmodel.ErrAmbiguous,
+// naming the candidates, the local-only ones marked "(local only)"), so that a change is
+// never made on the side the user did not mean.
 func resolveProjectEither(ctx context.Context, d *Desk, resolve func(context.Context, string) (string, error), arg string) (string, bool, error) {
 	if gid.IsDesk(arg) {
 		return arg, true, nil
 	}
 	g, err := resolve(ctx, arg)
-	if err == nil || !errors.Is(err, readmodel.ErrNotFound) || d == nil || d.Store == nil {
+	if d == nil || d.Store == nil || (err == nil && g == arg) || // an Asana gid is not a name
+		(err != nil && !errors.Is(err, readmodel.ErrNotFound) && !errors.Is(err, readmodel.ErrAmbiguous)) {
 		return g, false, err
 	}
-	if dg, derr := d.ResolveProject(ctx, arg); derr == nil {
-		return dg, true, nil
+	ps, derr := d.Store.DeskProjects(ctx)
+	if derr != nil {
+		return "", false, derr
 	}
-	return "", false, err
+	var local []readmodel.ProjectView
+	for _, p := range ps {
+		if strings.Contains(strings.ToLower(p.Name), strings.ToLower(strings.TrimSpace(arg))) && strings.TrimSpace(arg) != "" {
+			local = append(local, p)
+		}
+	}
+	if len(local) == 0 {
+		return g, false, err
+	}
+	if errors.Is(err, readmodel.ErrNotFound) {
+		dg, derr := resolveDeskProject(ps, arg)
+		return dg, derr == nil, derr
+	}
+	// On both sides: name the candidates.
+	var names []string
+	if err == nil {
+		names = append(names, asanaProjectName(ctx, d, g))
+	} else {
+		names = append(names, "Asana: "+err.Error())
+	}
+	for _, p := range local {
+		names = append(names, fmt.Sprintf("%s %s (local only)", p.Name, p.GID))
+	}
+	return "", false, fmt.Errorf("project %q matches both Asana and local-only projects: %s (pass the gid): %w",
+		arg, strings.Join(names, ", "), readmodel.ErrAmbiguous)
+}
+
+// asanaProjectName names Asana project g for a list of candidates: its name and gid when
+// the cache can tell it, else the gid.
+func asanaProjectName(ctx context.Context, d *Desk, g string) string {
+	if s, ok := d.Store.(interface {
+		ProjectRef(ctx context.Context, gid string) (readmodel.ProjectRef, error)
+	}); ok {
+		if r, err := s.ProjectRef(ctx, g); err == nil && r.Name != "" {
+			return r.Name + " " + g
+		}
+	}
+	return fmt.Sprintf("Asana project %s", g)
 }
 
 // deskMoveTarget resolves where to move local-only task g: project (a desk gid or the name

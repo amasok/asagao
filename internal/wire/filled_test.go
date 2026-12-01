@@ -195,7 +195,7 @@ func TestNilPortsFindsThem(t *testing.T) {
 	got = nilPorts("Tasks", reflect.ValueOf(uc.Tasks(clock, nil)), func(_ string, ft reflect.Type) bool {
 		return ft == reflect.TypeFor[app.NameFinder]()
 	})
-	if strings.Join(got, ",") != "Tasks.Store (app.TaskStore),Tasks.Text (app.RichText),Tasks.Desk.Store (app.DeskStore)" {
+	if strings.Join(got, ",") != "Tasks.Store (app.TaskStore),Tasks.Text (app.RichText),Tasks.Desk.Store (app.DeskStore),Tasks.Desk.Text (app.RichText)" {
 		t.Errorf("nilPorts(Tasks) = %v", got)
 	}
 }

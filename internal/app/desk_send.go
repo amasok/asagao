@@ -1,0 +1,573 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/readmodel"
+)
+
+// Sending local-only tasks and projects to Asana, and copying Asana tasks to the desk
+// (Issue #99, design.md 3 章 send_to_asana・copy_to_local, 5 章 "上げる流れ" ff.). The store
+// does each in one transaction (DeskSendTask, DeskCopyTask); here the destination is
+// resolved, the Markdown converted (Text), and Asana is asked what only it can tell:
+// whether something a send may have made is there (DeskChecker), and, for a project,
+// creating it (DeskProjectAPI). The entry points push right after, as after any write
+// (PushNow), which settles the desk too.
+
+// DeskSendStore is the part of the store sending and copying need. *store.Store
+// satisfies it.
+type DeskSendStore interface {
+	DeskSendTask(ctx context.Context, in readmodel.DeskSend, by string, now time.Time) (readmodel.DeskSendResult, error)
+	DeskSendRows(ctx context.Context, g string, includeSubtasks bool) (readmodel.DeskRows, error)
+	SettleDeskSends(ctx context.Context, now time.Time) (int, error)
+	DeskMaybeSends(ctx context.Context) ([]readmodel.DeskMaybe, error)
+	DeskSettleMaybe(ctx context.Context, g, real string, by string, now time.Time) error
+
+	DeskClaimProjectSend(ctx context.Context, g string, by string, now time.Time) (readmodel.DeskProjectClaim, error)
+	DeskRetryProjectSend(ctx context.Context, g string, since time.Time, by string, now time.Time) (bool, error)
+	DeskProjectSendFailed(ctx context.Context, g string, since time.Time, unknown bool, by string, now time.Time) error
+	DeskProjectSent(ctx context.Context, g, real string, by string, now time.Time) error
+	DeskProjectSendRows(ctx context.Context, g string) (sections []readmodel.DeskSectionRow, toSend, all []readmodel.DeskTaskRow, err error)
+
+	DeskCopyTask(ctx context.Context, in readmodel.DeskCopy, by string, now time.Time) (readmodel.DeskCopied, error)
+
+	// The Asana side, from the cache: where a send goes, and who sends it.
+	ResolveProject(ctx context.Context, arg string) (string, error)
+	ResolveSection(ctx context.Context, projectGID, arg string) (string, error)
+	FirstSection(ctx context.Context, projectGID string) (string, error)
+	DefaultWorkspace(ctx context.Context) (string, error)
+	ResolveUser(ctx context.Context, arg string) (string, error)
+	Me(ctx context.Context) (readmodel.UserRef, error)
+	GetTask(ctx context.Context, gid string) (*readmodel.TaskDetail, error)
+}
+
+// DeskChecker looks in Asana for a task a send may have made (*sync.Syncer satisfies it):
+// found false when it is not there; an error when that cannot be told yet.
+type DeskChecker interface {
+	FindSentTask(ctx context.Context, q readmodel.SentTaskQuery) (real string, found bool, err error)
+}
+
+// DeskProjectAPI is what sending a local project needs from Asana right away (*sync.Syncer
+// satisfies it).
+type DeskProjectAPI interface {
+	// CreateProjectUnchecked creates the project; unknown reports a failure that may have
+	// made it.
+	CreateProjectUnchecked(ctx context.Context, name, teamGID string) (p *model.Project, unknown bool, err error)
+	// FindProjectMadeSince finds the one project named name made since since (nil: none).
+	FindProjectMadeSince(ctx context.Context, name string, since time.Time) (*model.Project, error)
+	// EnsureSections returns the project's sections by name, made when missing.
+	EnsureSections(ctx context.Context, projectGID string, names []string) (map[string]string, error)
+}
+
+// DetailsFetcher fetches a task's details (subtasks, comments, attachments) from Asana
+// into the cache (*sync.Syncer satisfies it).
+type DetailsFetcher interface {
+	FetchDetails(ctx context.Context, taskGID string) error
+}
+
+// sendStore is the store as sending needs it, or why the desk cannot be written.
+func (d *Desk) sendStore() (DeskSendStore, error) {
+	if err := d.ready(); err != nil {
+		return nil, err
+	}
+	if d.Text == nil {
+		return nil, errors.New("local-only (desk:) sends need the rich text conversion")
+	}
+	return d.Store, nil
+}
+
+// --- sending a task ---
+
+// DeskSendInput is a local-only task to send to Asana (send_to_asana): GID, and where to,
+// one of Project (an Asana project's gid or name; with Section, a name or gid of one of
+// its sections, else its first one), Parent (an Asana task's gid) or MyTasks (in the
+// default workspace, assigned to me). Nothing is guessed (design.md 3 章). IncludeSubtasks
+// is true by default for the entry points; IncludeComments false. DryRun sends nothing and
+// returns what would be sent.
+type DeskSendInput struct {
+	GID             string
+	Project         string
+	Section         string
+	Parent          string
+	MyTasks         bool
+	IncludeSubtasks bool
+	IncludeComments bool
+	DryRun          bool
+}
+
+// DeskSendOutput is what Send did (readmodel.DeskSendResult), or with DryRun what it
+// would do (DryRun set, nothing else).
+type DeskSendOutput struct {
+	readmodel.DeskSendResult
+	DryRun *DeskSendPreview `json:"dry_run,omitempty"`
+}
+
+// DeskSendPreview is what a send would send: the tasks (it and its subtasks), and the
+// comments, which are sent only with IncludeComments (CommentsSent) and stay on the desk
+// otherwise, and the subtasks left out (without IncludeSubtasks).
+type DeskSendPreview struct {
+	Tasks        []DeskPreviewTask    `json:"tasks"`
+	Comments     []DeskPreviewComment `json:"comments"`
+	CommentsSent bool                 `json:"comments_sent"`
+	KeptSubtasks []DeskPreviewTask    `json:"kept_subtasks,omitempty"`
+}
+
+// DeskPreviewTask is a task of a send's dry run.
+type DeskPreviewTask struct {
+	GID  string `json:"gid"`
+	Name string `json:"name"`
+}
+
+// DeskPreviewComment is a comment of a send's dry run: its first characters
+// (desk.CommentHead).
+type DeskPreviewComment struct {
+	GID     string `json:"gid"`
+	TaskGID string `json:"task_gid"`
+	Head    string `json:"head"`
+}
+
+// ErrSendTarget refuses a send without exactly one destination.
+var ErrSendTarget = errors.New("send_to_asana needs project, parent or my_tasks (get_context shows the repository's project)")
+
+// Send sends local-only task in.GID to Asana (design.md 5 章 "上げる流れ"): it and its
+// subtasks are queued as Asana tasks in one write, and the desk records where they went;
+// the caller then pushes (PushNow), which sends them at once when online. Sending it
+// again returns the first send (Already). A task that may be in Asana already (an earlier
+// send came back without knowing) is checked first with check (nil: offline); while that
+// cannot be told, it is refused with readmodel.ErrDeskMaybeInAsana.
+func (d *Desk) Send(ctx context.Context, in DeskSendInput, check DeskChecker) (DeskSendOutput, error) {
+	st, err := d.sendStore()
+	if err != nil {
+		return DeskSendOutput{}, err
+	}
+	if !gid.IsDesk(in.GID) {
+		return DeskSendOutput{}, fmt.Errorf("send_to_asana needs a local-only (desk:) task, not %q", in.GID)
+	}
+	rec, err := d.Store.DeskTaskRecord(ctx, in.GID)
+	if err != nil {
+		return DeskSendOutput{}, err
+	}
+	if rec.SentTo == "" && rec.MaybeInAsanaSince != "" && !in.DryRun {
+		if check != nil { // look for it first
+			if _, err := d.Settle(ctx, check); err != nil {
+				return DeskSendOutput{}, err
+			}
+			if rec, err = d.Store.DeskTaskRecord(ctx, in.GID); err != nil {
+				return DeskSendOutput{}, err
+			}
+		}
+		if rec.SentTo == "" && rec.MaybeInAsanaSince != "" {
+			return DeskSendOutput{}, fmt.Errorf("task %s: %w", in.GID, readmodel.ErrDeskMaybeInAsana)
+		}
+	}
+	var target readmodel.DeskSendTarget
+	if rec.SentTo == "" { // sent before: the store returns that send, wherever this was to go
+		if target, err = d.sendTarget(ctx, st, in); err != nil {
+			return DeskSendOutput{}, err
+		}
+	}
+	if in.DryRun {
+		return d.preview(ctx, st, in)
+	}
+	send := readmodel.DeskSend{TaskGID: in.GID, Target: target, IncludeSubtasks: in.IncludeSubtasks,
+		IncludeComments: in.IncludeComments, TaskNotes: d.Text.TaskNotes, Comment: d.Text.Comment}
+	if in.IncludeComments {
+		if me, err := st.Me(ctx); err == nil {
+			send.Author = me
+		}
+	}
+	res, err := st.DeskSendTask(ctx, send, d.By, d.Clock())
+	if err != nil {
+		return DeskSendOutput{}, err
+	}
+	return DeskSendOutput{DeskSendResult: res}, nil
+}
+
+// sendTarget resolves where in sends to, in the cache.
+func (d *Desk) sendTarget(ctx context.Context, st DeskSendStore, in DeskSendInput) (readmodel.DeskSendTarget, error) {
+	var t readmodel.DeskSendTarget
+	n := 0
+	for _, set := range []bool{in.Project != "", in.Parent != "", in.MyTasks} {
+		if set {
+			n++
+		}
+	}
+	if n != 1 {
+		return t, ErrSendTarget
+	}
+	if in.Section != "" && in.Project == "" {
+		return t, errors.New("send_to_asana: section needs project")
+	}
+	var err error
+	switch {
+	case in.Project != "":
+		if gid.IsDesk(in.Project) {
+			return t, deskCross("send_to_asana: project %s is local-only; send it to an Asana project (or send the local project itself)", in.Project)
+		}
+		if t.Project, err = st.ResolveProject(ctx, in.Project); err != nil {
+			return t, err
+		}
+		if in.Section != "" {
+			t.Section, err = st.ResolveSection(ctx, t.Project, in.Section)
+		} else {
+			t.Section, err = st.FirstSection(ctx, t.Project)
+		}
+		if err != nil {
+			return t, err
+		}
+	case in.Parent != "":
+		if gid.IsDesk(in.Parent) {
+			return t, deskCross("send_to_asana: parent %s is local-only; use set_parent to put it under a local-only task", in.Parent)
+		}
+		t.Parent = in.Parent
+	default:
+		t.MyTasks = true
+		if t.Workspace, err = st.DefaultWorkspace(ctx); err != nil {
+			return t, fmt.Errorf("send_to_asana: my_tasks needs the default workspace (log in and sync first): %w", err)
+		}
+		if t.Assignee, err = st.ResolveUser(ctx, "me"); err != nil {
+			return t, fmt.Errorf("send_to_asana: my_tasks needs who you are in Asana (log in and sync first): %w", err)
+		}
+	}
+	return t, nil
+}
+
+// preview is Send's dry run: what it would send, from the desk as it is.
+func (d *Desk) preview(ctx context.Context, st DeskSendStore, in DeskSendInput) (DeskSendOutput, error) {
+	rows, err := st.DeskSendRows(ctx, in.GID, in.IncludeSubtasks)
+	if err != nil {
+		return DeskSendOutput{}, err
+	}
+	p := &DeskSendPreview{Tasks: []DeskPreviewTask{}, Comments: []DeskPreviewComment{}, CommentsSent: in.IncludeComments}
+	for _, t := range rows.Tasks {
+		p.Tasks = append(p.Tasks, DeskPreviewTask{GID: t.GID, Name: t.Name})
+	}
+	for _, c := range rows.Comments {
+		p.Comments = append(p.Comments, DeskPreviewComment{GID: c.GID, TaskGID: c.TaskGID, Head: desk.CommentHead(c.TextMD)})
+	}
+	if !in.IncludeSubtasks {
+		subs, err := st.DeskSendRows(ctx, in.GID, true)
+		if err != nil {
+			return DeskSendOutput{}, err
+		}
+		for _, t := range subs.Tasks[1:] {
+			if t.ParentGID == in.GID {
+				p.KeptSubtasks = append(p.KeptSubtasks, DeskPreviewTask{GID: t.GID, Name: t.Name})
+			}
+		}
+	}
+	return DeskSendOutput{DryRun: p}, nil
+}
+
+// --- settling ---
+
+// Settle puts the desk right after a push (design.md 5 章 "片付けの見回り", "Asana にある
+// かもしれないとき"): what an older process sent is re-pointed (SettleDeskSends), and with
+// check (online) each task that may be in Asana is looked for there, a subtask after its
+// parent: found, it becomes a mark of it (what changed on the desk since it came back moves
+// to its memo task); not found, it is simply local again; not known, it stays for the next
+// sync. It returns how many it settled.
+func (d *Desk) Settle(ctx context.Context, check DeskChecker) (int, error) {
+	if d == nil || d.Store == nil {
+		return 0, nil
+	}
+	st := d.Store
+	by := d.By
+	if by == "" {
+		by = desk.BySystem
+	}
+	n, err := st.SettleDeskSends(ctx, d.Clock())
+	if err != nil || check == nil {
+		return n, err
+	}
+	tried := map[string]bool{}
+	for round := 0; round < 8; round++ { // parents first, then their subtasks
+		ms, err := st.DeskMaybeSends(ctx)
+		if err != nil {
+			return n, err
+		}
+		changed := false
+		for _, m := range ms {
+			if tried[m.GID] {
+				continue
+			}
+			tried[m.GID] = true
+			real := ""
+			if !m.Clear {
+				g, found, err := check.FindSentTask(ctx, m.Query)
+				if err != nil {
+					continue // not known: the mark stays for the next sync
+				}
+				if found {
+					real = g
+				}
+			}
+			if err := st.DeskSettleMaybe(ctx, m.GID, real, by, d.Clock()); err != nil {
+				return n, err
+			}
+			n++
+			changed = true
+		}
+		if !changed {
+			break
+		}
+	}
+	return n, nil
+}
+
+// --- sending a project ---
+
+// DeskSendProjectInput is a local project to send to Asana: GID, Team (the gid of the
+// team to create it in, "" for none) and whether its tasks' comments go too.
+type DeskSendProjectInput struct {
+	GID             string
+	Team            string
+	IncludeComments bool
+}
+
+// DeskSendProjectOutput is what SendProject did: the Asana project, where each task went,
+// what stayed on the desk, and how many of the project's tasks are sent ("3/12").
+type DeskSendProjectOutput struct {
+	ProjectGID string               `json:"project_gid"`
+	Moved      []readmodel.DeskMove `json:"moved"`
+	KeptLocal  []string             `json:"kept_local"`
+	Progress   string               `json:"progress"`
+}
+
+// ErrDeskProjectPending reports a local project whose creation in Asana has an unknown
+// result: it is looked for again on the next try, and created again only once it was
+// looked for enough and long enough (desk.ProjectChecksBeforeRetry, desk.ProjectRetryAfter).
+var ErrDeskProjectPending = errors.New("Asana にプロジェクトができたかを確かめています。次の同期のあとにもう一度試してください")
+
+// ErrDeskProjectSending reports a local project another call is sending right now.
+var ErrDeskProjectSending = errors.New("このプロジェクトはほかの画面か AI が Asana に上げている途中です")
+
+// SendProject sends local project in.GID to Asana (design.md 5 章 "手元のプロジェクトを上げる
+// 流れ"; online only, api): the right to create it is taken first (one call creates it, the
+// others are told it is in progress), it is created (looked for, when the answer was
+// lost), its sections are made by name, and its tasks are sent one by one as Send does.
+// Sending it again goes on where it stopped. The caller pushes afterwards.
+func (d *Desk) SendProject(ctx context.Context, in DeskSendProjectInput, api DeskProjectAPI) (DeskSendProjectOutput, error) {
+	out := DeskSendProjectOutput{Moved: []readmodel.DeskMove{}, KeptLocal: []string{}}
+	st, err := d.sendStore()
+	if err != nil {
+		return out, err
+	}
+	if !gid.IsDesk(in.GID) {
+		return out, fmt.Errorf("send_to_asana needs a local-only (desk:) project, not %q", in.GID)
+	}
+	if api == nil {
+		return out, errors.New("sending a local-only project needs Asana: offline")
+	}
+	now := d.Clock()
+	claim, err := st.DeskClaimProjectSend(ctx, in.GID, d.By, now)
+	if err != nil {
+		return out, err
+	}
+	real := claim.SentTo
+	switch {
+	case real != "":
+	case claim.InProgress:
+		return out, ErrDeskProjectSending
+	case claim.Claimed:
+		if real, err = d.createProject(ctx, st, api, in, claim.Name, claim.Since); err != nil {
+			return out, err
+		}
+	default: // unknown: look for it first
+		p, err := api.FindProjectMadeSince(ctx, claim.Name, claim.Since)
+		if err != nil {
+			return out, fmt.Errorf("%w (%v)", ErrDeskProjectPending, err)
+		}
+		if p != nil {
+			if err := st.DeskProjectSent(ctx, in.GID, p.GID, d.By, d.Clock()); err != nil {
+				return out, err
+			}
+			real = p.GID
+			break
+		}
+		if err := st.DeskProjectSendFailed(ctx, in.GID, claim.Since, true, d.By, d.Clock()); err != nil {
+			return out, err
+		}
+		if claim.Checks+1 < desk.ProjectChecksBeforeRetry || now.Sub(claim.Since) < desk.ProjectRetryAfter {
+			return out, ErrDeskProjectPending
+		}
+		// Looked for enough, long enough after: it was not made. Create it again (one call).
+		won, err := st.DeskRetryProjectSend(ctx, in.GID, claim.Since, d.By, now)
+		if err != nil {
+			return out, err
+		}
+		if !won {
+			return out, ErrDeskProjectSending
+		}
+		if real, err = d.createProject(ctx, st, api, in, claim.Name, now); err != nil {
+			return out, err
+		}
+	}
+	out.ProjectGID = real
+	sections, toSend, _, err := st.DeskProjectSendRows(ctx, in.GID)
+	if err != nil {
+		return out, err
+	}
+	names := make([]string, len(sections))
+	nameOf := map[string]string{}
+	for i, s := range sections {
+		names[i], nameOf[s.GID] = s.Name, s.Name
+	}
+	secs, err := api.EnsureSections(ctx, real, names)
+	if err != nil {
+		return out, err
+	}
+	var firstErr error
+	for _, t := range toSend {
+		res, err := st.DeskSendTask(ctx, readmodel.DeskSend{TaskGID: t.GID,
+			Target:          readmodel.DeskSendTarget{Project: real, Section: secs[nameOf[t.SectionGID]]},
+			IncludeSubtasks: true, IncludeComments: in.IncludeComments,
+			TaskNotes: d.Text.TaskNotes, Comment: d.Text.Comment, Author: d.author(ctx, st, in.IncludeComments)}, d.By, d.Clock())
+		if err != nil {
+			if firstErr == nil {
+				firstErr = fmt.Errorf("task %s (%s): %w", t.GID, t.Name, err)
+			}
+			continue
+		}
+		out.Moved = append(out.Moved, res.Moved...)
+		out.KeptLocal = append(out.KeptLocal, res.KeptLocal...)
+	}
+	_, _, all, err := st.DeskProjectSendRows(ctx, in.GID)
+	if err != nil {
+		return out, err
+	}
+	done := 0
+	for _, t := range all {
+		if t.SentTo != "" {
+			done++
+		}
+	}
+	out.Progress = fmt.Sprintf("%d/%d", done, len(all))
+	return out, firstErr
+}
+
+// author is who the comments sent are shown as until Asana answers (with comments only).
+func (d *Desk) author(ctx context.Context, st DeskSendStore, comments bool) readmodel.UserRef {
+	if !comments {
+		return readmodel.UserRef{}
+	}
+	me, _ := st.Me(ctx)
+	return me
+}
+
+// createProject creates local project g in Asana, claimed at since: when the answer is
+// lost it is looked for (since since); not found, the claim stays, to look again later.
+func (d *Desk) createProject(ctx context.Context, st DeskSendStore, api DeskProjectAPI, in DeskSendProjectInput, name string, since time.Time) (string, error) {
+	p, unknown, err := api.CreateProjectUnchecked(ctx, name, in.Team)
+	if err != nil && unknown {
+		if found, ferr := api.FindProjectMadeSince(ctx, name, since); ferr == nil && found != nil {
+			p, err = found, nil
+		}
+	}
+	if err != nil {
+		if ferr := st.DeskProjectSendFailed(ctx, in.GID, since, unknown, d.By, d.Clock()); ferr != nil {
+			return "", ferr
+		}
+		if unknown {
+			return "", fmt.Errorf("%w (%v)", ErrDeskProjectPending, err)
+		}
+		return "", fmt.Errorf("sending a local-only project needs Asana: %w", err)
+	}
+	if err := st.DeskProjectSent(ctx, in.GID, p.GID, d.By, d.Clock()); err != nil {
+		return "", err
+	}
+	return p.GID, nil
+}
+
+// --- copying and moving to the desk ---
+
+// DeskCopyInput is an Asana task to copy to the desk (copy_to_local): GID, and where to,
+// Project (a local project's gid or name, among the local ones only) and Section (one of
+// its sections), or with neither the default project (作業メモ). IncludeSubtasks and
+// IncludeComments are true by default for the entry points.
+type DeskCopyInput struct {
+	GID             string
+	Project         string
+	Section         string
+	IncludeSubtasks bool
+	IncludeComments bool
+}
+
+// Copy copies an Asana task (as the cache has it) to the desk, in one write; Asana is not
+// changed. Dropped lists what the desk cannot hold of it.
+func (d *Desk) Copy(ctx context.Context, in DeskCopyInput) (readmodel.DeskCopied, error) {
+	return d.copyTask(ctx, in, false)
+}
+
+// MoveFromAsana is Copy that also deletes the Asana task (its delete queued in the same
+// write, as delete_task does; the caller pushes). It is for the TUI and the CLI only. The
+// task's details are fetched from Asana first (fetch; nil when offline), with its
+// subtasks', so that nothing the cache did not have goes with the delete; when they cannot
+// be fetched, nothing is moved.
+func (d *Desk) MoveFromAsana(ctx context.Context, in DeskCopyInput, fetch DetailsFetcher) (readmodel.DeskCopied, error) {
+	st, err := d.sendStore()
+	if err != nil {
+		return readmodel.DeskCopied{}, err
+	}
+	if fetch == nil {
+		return readmodel.DeskCopied{}, errors.New("手元に移すには、オンラインで Asana からタスクの詳細を取り直す必要があります (写すことはできます)")
+	}
+	if err := d.fetchTree(ctx, st, fetch, in.GID, 0); err != nil {
+		return readmodel.DeskCopied{}, fmt.Errorf("Asana からタスクの詳細を取り直せなかったので、移していません (写すことはできます): %w", err)
+	}
+	return d.copyTask(ctx, in, true)
+}
+
+// fetchTree fetches the details of task g and of its subtasks (and theirs).
+func (d *Desk) fetchTree(ctx context.Context, st DeskSendStore, fetch DetailsFetcher, g string, depth int) error {
+	if depth > 20 {
+		return errors.New("subtasks too deep")
+	}
+	if err := fetch.FetchDetails(ctx, g); err != nil { // attachments unreadable too: they would go unseen
+		return err
+	}
+	t, err := st.GetTask(ctx, g)
+	if err != nil {
+		return err
+	}
+	for _, sub := range t.Subtasks {
+		if err := d.fetchTree(ctx, st, fetch, sub.GID, depth+1); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (d *Desk) copyTask(ctx context.Context, in DeskCopyInput, remove bool) (readmodel.DeskCopied, error) {
+	st, err := d.sendStore()
+	if err != nil {
+		return readmodel.DeskCopied{}, err
+	}
+	if in.GID == "" || gid.IsDesk(in.GID) {
+		return readmodel.DeskCopied{}, fmt.Errorf("copy_to_local needs an Asana task, not %q (it is local-only already)", in.GID)
+	}
+	c := readmodel.DeskCopy{TaskGID: in.GID, IncludeSubtasks: in.IncludeSubtasks, IncludeComments: in.IncludeComments,
+		RemoveFromAsana: remove}
+	if in.Project != "" {
+		if c.ProjectGID, err = d.ResolveProject(ctx, in.Project); err != nil {
+			return readmodel.DeskCopied{}, err
+		}
+	}
+	if in.Section != "" {
+		if c.ProjectGID == "" {
+			if !gid.IsDesk(in.Section) {
+				return readmodel.DeskCopied{}, errors.New("copy_to_local: section needs project (or a local-only section's gid)")
+			}
+			c.SectionGID = in.Section
+		} else if c.SectionGID, err = d.ResolveSection(ctx, c.ProjectGID, in.Section); err != nil {
+			return readmodel.DeskCopied{}, err
+		}
+	}
+	return st.DeskCopyTask(ctx, c, d.By, d.Clock())
+}

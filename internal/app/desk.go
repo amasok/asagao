@@ -55,6 +55,9 @@ type DeskStore interface {
 	// (0600, synced) and read back.
 	DeskAppendBackup(dir, name string, line []byte) (string, error)
 	DeskReadBackup(dir, name string) ([][]byte, error)
+
+	// Sending to Asana and copying from it (desk_send.go).
+	DeskSendStore
 }
 
 // Desk is the use cases on the local-only projects, sections, tasks and comments. By is
@@ -66,6 +69,8 @@ type Desk struct {
 	Clock     Clock
 	By        string
 	BackupDir string
+	// Text converts the Markdown of what is sent to Asana (descriptions, comments).
+	Text RichText
 }
 
 // The files in BackupDir.
