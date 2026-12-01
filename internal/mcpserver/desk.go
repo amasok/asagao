@@ -94,6 +94,36 @@ func (s *Server) receive(next mcp.MethodHandler) mcp.MethodHandler {
 	}
 }
 
+// LocalOnlyHookRules are the tools `asagao hook allow-local-only` may allow, each with
+// the arguments that make a call of it work on the desk only (app.LocalOnlyRule). Only
+// tools of deskTools are here, and not every one of them: send_to_asana, copy_to_local and
+// delete_local_project are always asked.
+var LocalOnlyHookRules = map[string]app.LocalOnlyRule{
+	"create_task":    {Flag: "local_only", Desk: []string{"parent"}},
+	"update_task":    {Desk: []string{"gid"}},
+	"delete_task":    {Desk: []string{"gid"}},
+	"add_comment":    {Desk: []string{"gid"}},
+	"update_comment": {Desk: []string{"gid"}},
+	"delete_comment": {Desk: []string{"gid"}},
+	"move_task":      {Desk: []string{"gid"}, DeskOrAbsent: []string{"project", "section"}},
+	"set_parent":     {Desk: []string{"gid"}, DeskOrAbsent: []string{"parent"}}, // under a desk task, or top-level on the desk
+	"create_section": {Desk: []string{"project"}},
+	"rename_section": {Desk: []string{"project"}},
+	"move_section":   {Desk: []string{"project"}},
+	"delete_section": {Desk: []string{"project"}},
+	"update_project": {Desk: []string{"project"}},
+}
+
+// LocalOnlyHookTools lists the tools the hook may allow, sorted.
+func LocalOnlyHookTools() []string { return slices.Sorted(maps.Keys(LocalOnlyHookRules)) }
+
+// AllowLocalOnlyCall reports whether the call of toolName ("mcp__<server>__<tool>") with
+// input works on the desk only, so that the hook may allow it (app.AllowLocalOnlyCall
+// with LocalOnlyHookRules).
+func AllowLocalOnlyCall(server, toolName string, input map[string]any) bool {
+	return app.AllowLocalOnlyCall(LocalOnlyHookRules, server, toolName, input)
+}
+
 // deskTools are the tools that take local-only data themselves (design.md 3 章, ツールごとの
 // 扱い); every other tool refuses it (refuseDesk).
 var deskTools = map[string]bool{
