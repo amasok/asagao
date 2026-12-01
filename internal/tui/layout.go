@@ -16,6 +16,8 @@ var detailRatios = []int{30, 40, 50, 60, 70, 80}
 type layoutState struct {
 	DetailRatio int  `json:"detail_ratio"`
 	HideSidebar bool `json:"hide_sidebar"`
+	// DeskSeen is the newest activity of the local-only data seen in 手元の動き (desk.go).
+	DeskSeen int64 `json:"desk_seen,omitempty"`
 }
 
 type layoutLoadedMsg layoutState
@@ -36,10 +38,11 @@ func (m *Model) applyLayout(l layoutLoadedMsg) {
 		m.detailRatio = l.DetailRatio
 	}
 	m.hideSidebar = l.HideSidebar
+	m.desk.seen = max(m.desk.seen, l.DeskSeen)
 }
 
 func (m *Model) saveLayout() tea.Cmd {
-	b, _ := json.Marshal(layoutState{DetailRatio: m.detailRatio, HideSidebar: m.hideSidebar})
+	b, _ := json.Marshal(layoutState{DetailRatio: m.detailRatio, HideSidebar: m.hideSidebar, DeskSeen: m.desk.seen})
 	st := m.deps.App
 	return func() tea.Msg {
 		_ = st.ViewState().SetLayoutState(m.ctx, string(b))

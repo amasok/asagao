@@ -39,7 +39,7 @@ func overviewHarness(t *testing.T, st *store.Store, edit func(string) string) *h
 	h := &harness{t: t, m: m}
 	h.send(tea.WindowSizeMsg{Width: 140, Height: 30})
 	h.run(m.Init())
-	h.key("h", "j", "j", "l") // open 新居プロジェクト
+	h.key("h", "j", "j", "j", "l") // open 新居プロジェクト
 	return h
 }
 
@@ -159,7 +159,7 @@ func TestSidebarGroupsByFavoriteAndTeam(t *testing.T) {
 		}
 		idx += i + len(w)
 	}
-	h.key("h", "j", "j")
+	h.key("h", "j", "j", "j")
 	if sc := h.m.currentScope(); sc.project != "p3" {
 		t.Fatalf("cursor on %+v, want the favorite p3", sc)
 	}

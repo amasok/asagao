@@ -21,7 +21,7 @@ func openProjectList(t *testing.T, st *store.Store) *harness {
 	h := &harness{t: t, m: m}
 	h.send(tea.WindowSizeMsg{Width: 140, Height: 30})
 	h.run(m.Init())
-	h.key("h", "j", "j", "l")
+	h.key("h", "j", "j", "j", "l")
 	if h.m.currentProject() != "p1" || h.selected() != "t1" {
 		t.Fatalf("not on t1 in p1: project %q, selected %q", h.m.currentProject(), h.selected())
 	}
@@ -215,7 +215,7 @@ func TestTUIPlanMenuReappearsAfterRecheckWithoutWrites(t *testing.T) {
 	h := &harness{t: t, m: m}
 	h.send(tea.WindowSizeMsg{Width: 140, Height: 30})
 	h.run(m.Init())
-	h.key("h", "j", "j", "l") // open p1 on t1
+	h.key("h", "j", "j", "j", "l") // open p1 on t1
 	if h.m.currentProject() != "p1" || h.selected() != "t1" {
 		t.Fatalf("not on t1 in p1: project %q, selected %q", h.m.currentProject(), h.selected())
 	}

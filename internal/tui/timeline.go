@@ -193,6 +193,9 @@ func (m *Model) renderTimeline(w, h int) string {
 		}
 		title += fmt.Sprintf("%d/%d", int(last.Month()), last.Day())
 	}
+	if t := m.deskPaneTitle(); t != "" {
+		title = t + "  " + title
+	}
 
 	var lines []string
 	pad := strings.Repeat(" ", l.nameW+tlGutterW)
@@ -288,7 +291,7 @@ func (m *Model) tlNameCell(t *readmodel.TaskSummary, depth, w int, selected, foc
 		}
 	}
 	if t.Pending {
-		s += " ↑"
+		s += " " + markPending
 	}
 	s = padRight(ansi.Truncate(s, w, "…"), w)
 	if selected {

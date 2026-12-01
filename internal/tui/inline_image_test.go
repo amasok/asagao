@@ -43,7 +43,7 @@ func TestInlineImageFromSignedURL(t *testing.T) {
 	h := &harness{t: t, m: m}
 	h.send(tea.WindowSizeMsg{Width: 140, Height: 40})
 	h.run(m.Init())
-	h.key("h", "j", "j", "l")
+	h.key("h", "j", "j", "j", "l")
 	out := h.m.render()
 	if !strings.Contains(out, "\U0010EEEE") {
 		t.Fatalf("detail should contain kitty placeholders: inline=%+v status=%q\n%s", h.m.cache.inline["1220507679870013"], h.m.status, ansi.Strip(out))
@@ -75,7 +75,7 @@ func TestInlineImageFailureReason(t *testing.T) {
 	h := &harness{t: t, m: m}
 	h.send(tea.WindowSizeMsg{Width: 140, Height: 40})
 	h.run(m.Init())
-	h.key("h", "j", "j", "l")
+	h.key("h", "j", "j", "j", "l")
 	s := h.screen()
 	if !strings.Contains(s, "[画像1]（表示できません: 画像として読") {
 		t.Fatalf("image line should give the reason:\n%s", s)

@@ -28,7 +28,8 @@ func withSubtasks(ctx context.Context, st *app.UseCases, rows []row, expanded ma
 		if r.task == nil || !expanded[r.task.GID] || r.depth >= maxSubtaskDepth {
 			return nil
 		}
-		subs, err := st.Query().ListTasks(ctx, readmodel.TaskFilter{ParentGID: r.task.GID, Completed: completed})
+		// (a local-only parent's subtasks are read from the desk)
+		subs, err := st.Query().ListTasksWhere(ctx, app.TaskList{Filter: readmodel.TaskFilter{ParentGID: r.task.GID, Completed: completed}})
 		if err != nil {
 			return err
 		}

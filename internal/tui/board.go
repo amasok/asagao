@@ -141,7 +141,16 @@ func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// renderBoard draws the board; a local project's starts with a line that says so (the
+// columns have titles of their own).
 func (m *Model) renderBoard(w, h int) string {
+	if t := m.deskPaneTitle(); t != "" && h > 4 {
+		return m.st.localHead.Render(ansi.Truncate(" "+t, w, "…")) + "\n" + m.renderBoardColumns(w, h-1)
+	}
+	return m.renderBoardColumns(w, h)
+}
+
+func (m *Model) renderBoardColumns(w, h int) string {
 	cols := m.boardColumns()
 	if len(cols) == 0 {
 		return m.pane("ボード", []string{m.st.dim.Render("セクションがありません")}, w, h, m.focus == paneList)
@@ -201,7 +210,7 @@ func (m *Model) cardLine(t *readmodel.TaskSummary, w int, today string, selected
 		name = t.Name + " " + badges + fieldBadges(t)
 	}
 	if t.Pending {
-		name += " ↑"
+		name += " " + markPending
 	}
 	nameW := max(4, w-2-ansi.StringWidth(due)-1)
 	line := check + " " + padRight(ansi.Truncate(name, nameW, "…"), nameW)

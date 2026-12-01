@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -17,7 +18,7 @@ import (
 
 func (m *Model) calendarActive() bool {
 	k := m.currentScope().kind
-	return m.mode == viewCalendar && k != scopeRecent && k != scopeInbox && m.search.query == ""
+	return m.mode == viewCalendar && k != scopeRecent && k != scopeInbox && k != scopeDeskActivity && m.search.query == ""
 }
 
 type calendarLoadedMsg struct {
@@ -67,7 +68,7 @@ func (m *Model) loadCalendar() tea.Cmd {
 			}
 			f.AssigneeGID = me
 		}
-		tasks, err := st.Query().ListTasks(m.ctx, f)
+		tasks, err := st.Query().ListTasksWhere(m.ctx, app.TaskList{Filter: f}) // (a local project: the desk's)
 		byDay := map[string][]readmodel.TaskSummary{}
 		for _, t := range tasks {
 			byDay[t.DueOn] = append(byDay[t.DueOn], t)
@@ -244,5 +245,8 @@ func (m *Model) renderCalendar(w, h int) string {
 		}
 	}
 	title := fmt.Sprintf("カレンダー %d年%d月", month.Year(), int(month.Month()))
+	if t := m.deskPaneTitle(); t != "" {
+		title = t + "  " + title
+	}
 	return m.pane(title, lines, w, h, m.focus == paneList)
 }

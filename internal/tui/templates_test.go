@@ -116,7 +116,7 @@ func templateHarness(t *testing.T, online bool) (*harness, *templateFake, *store
 		api.BaseURL, api.MaxRetries = srv.URL, 0
 		m.syncer = &sync.Syncer{API: api, Store: st}
 	}
-	h.key("h", "j", "j", "l") // project p1
+	h.key("h", "j", "j", "j", "l") // project p1
 	if m.currentProject() != "p1" {
 		t.Fatalf("not in p1: %q", m.currentProject())
 	}
@@ -161,7 +161,7 @@ func TestTemplatesFromTheMenu(t *testing.T) {
 		t.Errorf("status %q", h.m.status)
 	}
 
-	h.key("h", "j", "j", "l")
+	h.key("h", "j", "j", "j", "l")
 	for h.m.currentProject() != "p1" { // the sidebar now has the new project too
 		h.key("h", "k", "l")
 	}

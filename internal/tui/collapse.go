@@ -18,6 +18,8 @@ func (m *Model) scopeKey() string {
 		return sc.project
 	} else if sc.kind == scopeInbox {
 		return "inbox"
+	} else if sc.kind == scopeDeskActivity {
+		return "desk-activity"
 	}
 	return "my"
 }

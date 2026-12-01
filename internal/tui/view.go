@@ -209,7 +209,11 @@ func (m *Model) dotPane(title, titleColor string, lines []string, w, h int, focu
 		borderColor = m.st.accent
 	}
 	content := make([]string, 0, h-2)
-	content = append(content, withDot(m.st.paneTitle, ansi.Truncate(title, inner, "…"), titleColor))
+	titleStyle := m.st.paneTitle
+	if strings.HasPrefix(title, markLocal+" ") { // a local-only pane (desk.go)
+		titleStyle = m.st.localHead
+	}
+	content = append(content, withDot(titleStyle, ansi.Truncate(title, inner, "…"), titleColor))
 	for i := 0; i < h-3; i++ {
 		line := ""
 		if i < len(lines) {
@@ -227,13 +231,24 @@ func (m *Model) dotPane(title, titleColor string, lines []string, w, h int, focu
 
 // --- header / footer ---
 
+// renderHeader draws the header: the scope and what narrows the list on the left; on the
+// right, the last change by an agent to the local-only data (⌂ AI), the outbox's counts
+// and the sync's state. When it does not fit, it leaves out first the scope's name when
+// the pane's title says it (a local project), then ⌂ AI, then the counts; the sync's state
+// and what narrows the list stay (the scope's name is cut to make room for them).
 func (m *Model) renderHeader() string {
-	badge := ""
-	if sc := m.currentScope(); sc.status != "" {
-		badge = " " + m.statusBadge(sc.status) // latest project status
+	sc := m.currentScope()
+	brand := m.st.header.Render(" asagao ")
+	// A local project's name, or 手元の動き, is the pane's title too (marked ⌂ there).
+	local := sc.local || sc.kind == scopeDeskActivity
+	scopeName := " " + m.st.headerScope.Render(sc.name)
+	if local {
+		scopeName = " " + m.st.localHead.Render(markLocal+" "+sc.name)
 	}
-	left := m.st.header.Render(" asagao ") + " " + m.st.headerScope.Render(m.currentScope().name) + badge +
-		"  " + m.st.headerFilter.Render("["+m.list.filter.String()+"]")
+	if sc.status != "" {
+		scopeName += " " + m.statusBadge(sc.status) // latest project status
+	}
+	left := "  " + m.st.headerFilter.Render("["+m.list.filter.String()+"]")
 	if l := m.savedSearchLabel(); l != "" {
 		left += "  " + m.st.headerFilter.Render(l)
 	}
@@ -246,7 +261,7 @@ func (m *Model) renderHeader() string {
 	if m.boardActive() {
 		left += "  " + m.st.headerFilter.Render("[ボード]")
 	}
-	if g := m.list.grouping; g.Kind != groupSection && m.currentScope().kind == scopeProject && m.search.query == "" && !m.calendarActive() {
+	if g := m.list.grouping; g.Kind != groupSection && sc.kind == scopeProject && m.search.query == "" && !m.calendarActive() {
 		left += "  " + m.st.headerFilter.Render("[グループ: "+g.Label()+"]")
 	}
 	if m.timelineActive() {
@@ -263,22 +278,55 @@ func (m *Model) renderHeader() string {
 	if !ok {
 		style = m.st.errorText
 	}
-	right := style.Render(status + " ")
+	syncPart := style.Render(status + " ")
 	var counts []string
 	if n := m.outbox.pending; n > 0 {
-		counts = append(counts, m.st.today.Render(fmt.Sprintf("↑ 未送信 %d", n)))
+		counts = append(counts, m.st.today.Render(fmt.Sprintf("%s 未送信 %d", markPending, n)))
 	}
 	if n := m.outbox.conflict; n > 0 {
-		counts = append(counts, m.st.errorText.Render(fmt.Sprintf("⚠ 競合 %d", n)))
+		counts = append(counts, m.st.errorText.Render(fmt.Sprintf("%s 競合 %d", markConflict, n)))
 	}
 	if n := m.outbox.failed; n > 0 {
-		counts = append(counts, m.st.errorText.Render(fmt.Sprintf("✗ 失敗 %d", n)))
+		counts = append(counts, m.st.errorText.Render(fmt.Sprintf("%s 失敗 %d", markFailed, n)))
 	}
+	countPart := ""
 	if len(counts) > 0 {
-		right = strings.Join(counts, "  ") + m.st.dim.Render(" (!)") + "  " + right
+		countPart = strings.Join(counts, "  ") + m.st.dim.Render(" (!)") + "  "
 	}
-	gap := max(1, m.width-ansi.StringWidth(left)-ansi.StringWidth(right))
-	return ansi.Truncate(left+strings.Repeat(" ", gap)+right, m.width, "")
+	aiPart := ""
+	if ai := m.deskHeaderAI(); ai != "" {
+		aiPart = ai + "  "
+	}
+	line := func(scopeName, aiPart, countPart string) (string, int) {
+		l, r := brand+scopeName+left, aiPart+countPart+syncPart
+		return l + strings.Repeat(" ", max(1, m.width-ansi.StringWidth(l)-ansi.StringWidth(r))) + r,
+			ansi.StringWidth(l) + 1 + ansi.StringWidth(r)
+	}
+	// What is left out, in order, until it fits.
+	steps := [][3]string{{scopeName, aiPart, countPart}}
+	if local {
+		steps = append(steps, [3]string{"", aiPart, countPart})
+	}
+	steps = append(steps, [3]string{scopeName, "", countPart}, [3]string{scopeName, "", ""})
+	if local {
+		steps[2][0], steps[3][0] = "", ""
+	}
+	for _, st := range steps {
+		if s, w := line(st[0], st[1], st[2]); w <= m.width {
+			return s
+		}
+	}
+	last := steps[len(steps)-1]
+	if last[0] != "" { // cut the scope's name, keeping what narrows the list and the sync
+		room := m.width - ansi.StringWidth(brand+left) - 1 - ansi.StringWidth(syncPart)
+		if room >= 3 {
+			s, _ := line(ansi.Truncate(last[0], room, "…"), "", "")
+			return ansi.Truncate(s, m.width, "")
+		}
+		last[0] = ""
+	}
+	s, _ := line(last[0], "", "")
+	return ansi.Truncate(s, m.width, "")
 }
 
 func (m *Model) renderFooter() string {
@@ -353,46 +401,96 @@ func (m *Model) renderHelp(w, h int) string {
 // --- pane contents ---
 
 func (m *Model) sidebarLines(w, h int) []string {
-	lines := make([]string, 0, len(m.scopes))
-	cursorLine, group := 0, ""
+	lines := make([]string, 0, len(m.scopes)+4)
+	cursorLine, group, asana := 0, "", false
 	for i, s := range m.scopes {
-		// Projects are under headings: my favorites, then each team (only when there is
-		// more than one heading, so a list of one team's projects stays as it was).
-		if s.kind == scopeProject && s.group != group {
-			group = s.group
-			if m.sidebarGrouped() {
-				lines = append(lines, m.st.dim.Render(ansi.Truncate(group, max(1, w), "…")))
+		switch {
+		case s.kind == scopeDeskActivity: // the local-only data's section starts with it
+			lines = append(lines, m.st.localHead.Render(ansi.Truncate(deskSectionTitle, max(1, w), "…")))
+		case s.kind == scopeProject && !s.local:
+			// With the local section above, Asana's projects always start with a heading;
+			// then my favorites and each team (only when there is more than one heading, so
+			// a list of one team's projects stays as it was).
+			if !asana && m.desk.on {
+				lines = append(lines, m.st.dim.Render(ansi.Truncate(deskAsanaHeading, max(1, w), "…")))
+			}
+			asana = true
+			if s.group != group {
+				group = s.group
+				if m.sidebarGrouped() {
+					lines = append(lines, m.st.dim.Render(ansi.Truncate(group, max(1, w), "…")))
+				}
 			}
 		}
 		if i == m.scopeCursor {
 			cursorLine = len(lines)
 		}
+		selected := i == m.scopeCursor
 		label := s.name
-		switch s.kind {
-		case scopeMyTasks:
-			label = "★ " + label
-		case scopeRecent:
-			label = "◷ " + label
-		case scopeInbox:
-			label = "✉ " + label
+		switch {
+		case s.kind == scopeMyTasks:
+			label = markMyTasks + " " + label
+		case s.kind == scopeRecent:
+			label = markRecent + " " + label
+		case s.kind == scopeInbox:
+			label = markInbox + " " + label
+		case s.kind == scopeDeskActivity:
+			lines = append(lines, m.deskScopeLine(s.name, m.deskUnread(), false, w, selected))
+			continue
+		case s.local:
+			lines = append(lines, m.deskScopeLine(s.name, s.open, true, w, selected))
+			continue
+		case s.fetched:
+			label = "  " + label
 		default:
-			if s.fetched {
-				label = "  " + label
-			} else {
-				label = unfetchedMark + label
-			}
+			label = unfetchedMark + label
 		}
-		lines = append(lines, m.highlight(label, w, i == m.scopeCursor, m.focus == paneSidebar))
+		lines = append(lines, m.highlight(label, w, selected, m.focus == paneSidebar))
 	}
 	offset := clamp(cursorLine-h+1, 0, max(0, len(lines)-h))
 	return lines[offset:]
 }
 
-// sidebarGrouped reports whether the projects are under more than one heading.
+// deskScopeLine is a line of the sidebar's local section: "⌂ name" and n (when not 0):
+// right-aligned (a local project's incomplete tasks; its name is cut first), or after the
+// name in the local color (the unread changes by agents of 手元の動き).
+func (m *Model) deskScopeLine(name string, n int, right bool, w int, selected bool) string {
+	count := ""
+	if n > 0 {
+		count = fmt.Sprint(n)
+	}
+	mark := markLocal + " "
+	var plain string
+	if right {
+		nameW := max(1, w-ansi.StringWidth(mark)-ansi.StringWidth(count)-1)
+		plain = mark + padRight(ansi.Truncate(name, nameW, "…"), nameW)
+		if count != "" {
+			plain += " " + count
+		}
+	} else {
+		sep := ""
+		if count != "" {
+			sep = "  "
+		}
+		nameW := max(1, w-ansi.StringWidth(mark)-ansi.StringWidth(sep+count))
+		plain = mark + ansi.Truncate(name, nameW, "…") + sep + count
+	}
+	if selected {
+		return m.highlight(plain, w, true, m.focus == paneSidebar)
+	}
+	rest := strings.TrimPrefix(plain, mark)
+	if !right && count != "" {
+		head := strings.TrimSuffix(rest, count)
+		return m.st.localText.Render(markLocal) + " " + head + m.st.localText.Render(count)
+	}
+	return m.st.localText.Render(markLocal) + " " + rest
+}
+
+// sidebarGrouped reports whether Asana's projects are under more than one heading.
 func (m *Model) sidebarGrouped() bool {
 	first := ""
 	for _, s := range m.scopes {
-		if s.kind != scopeProject {
+		if s.kind != scopeProject || s.local {
 			continue
 		}
 		if first == "" {
@@ -421,6 +519,12 @@ func (m *Model) listTitle() string {
 	if m.currentScope().kind == scopeInbox {
 		return fmt.Sprintf("通知 (未読 %d)", m.inboxUnread)
 	}
+	if m.currentScope().kind == scopeDeskActivity {
+		return markLocal + " " + deskActivityName
+	}
+	if t := m.deskPaneTitle(); t != "" {
+		return fmt.Sprintf("%s (%d)", t, n) + marked
+	}
 	return fmt.Sprintf("タスク (%d)", n) + marked
 }
 
@@ -435,8 +539,13 @@ func (m *Model) listLines(w, h int) []string {
 	today := m.deps.Now().Format(time.DateOnly)
 	end := min(len(m.list.rows), m.list.offset+h)
 	lines := make([]string, 0, end-m.list.offset)
+	timeW, whoW, verbW := m.deskActivityCols(m.list.rows[m.list.offset:end])
 	for i := m.list.offset; i < end; i++ {
 		r := m.list.rows[i]
+		if r.act != nil {
+			lines = append(lines, m.deskActivityLine(r, w, timeW, whoW, verbW, i == m.list.cursor))
+			continue
+		}
 		if r.note {
 			lines = append(lines, m.st.dim.Render(ansi.Truncate(r.header, w, "…")))
 			continue
@@ -464,9 +573,13 @@ func (m *Model) listLines(w, h int) []string {
 }
 
 func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, selected bool) string {
-	check := "☐"
+	check := markOpen
 	if t.Completed {
-		check = "☑"
+		check = markDone
+	}
+	sending := t.SendingTo != "" // a local-only task being sent: dim, with where it goes
+	if sending {
+		check = markSending
 	}
 	if depth > 0 { // expanded subtask: indent under its parent
 		check = strings.Repeat("  ", depth-1) + "└ " + check
@@ -476,15 +589,22 @@ func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, s
 	if badges := format.TaskBadges(*t); badges != "" {
 		extra = " " + badges + extra
 	}
-	if t.Pending {
-		extra += " ↑"
+	if t.Pending && !t.LocalOnly { // (never on the local-only: ⌂ is never sent)
+		extra += " " + markPending
 	}
 	if t.NumSubtasks > 0 {
 		if m.list.expanded[t.GID] {
-			extra += fmt.Sprintf(" ▾%d", t.NumSubtasks)
+			extra += fmt.Sprintf(" %s%d", markExpanded, t.NumSubtasks)
 		} else {
-			extra += fmt.Sprintf(" ↳%d", t.NumSubtasks)
+			extra += fmt.Sprintf(" %s%d", markSubtasks, t.NumSubtasks)
 		}
+	}
+	if sending {
+		dest := m.list.dest[t.GID]
+		if dest == "" {
+			dest = "Asana"
+		}
+		extra += " → " + dest + " (上げています)"
 	}
 	if depth == 0 && (m.currentScope().kind == scopeMyTasks || m.search.query != "") {
 		switch {
@@ -494,18 +614,38 @@ func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, s
 			extra += "  " + t.Memberships[0].ProjectName
 		}
 	}
+	// In a list of more than the local-only tasks, they start with ⌂.
+	local := ""
+	if t.LocalOnly && !m.currentScope().local {
+		local = markLocal + " "
+	}
+	right, rightW := m.deskTaskRight(t, w, selected)
+	if t.MaybeInAsana && rightW == 0 { // narrow: after the name
+		extra += "  " + deskMaybeRow
+	}
 	dueW := 7
 	checkW := ansi.StringWidth(check)
-	nameW := max(4, w-checkW-1-dueW-1)
+	rightCol := 0
+	if rightW > 0 {
+		rightCol = rightW + 1
+	}
+	nameW := max(4, w-checkW-1-ansi.StringWidth(local)-dueW-1-rightCol)
 	name := ansi.Truncate(t.Name+extra, nameW, "…")
 
 	if selected {
-		plain := check + " " + padRight(name, nameW) + " " + padLeft(due, dueW)
+		plain := check + " " + local + padRight(name, nameW) + " "
+		if rightW > 0 {
+			plain += right + " "
+		}
+		plain += padLeft(due, dueW)
 		return m.highlight(plain, w, true, m.focus == paneList)
 	}
 	nameStyle := lipgloss.NewStyle()
 	if t.Completed {
 		nameStyle = m.st.done
+	}
+	if sending {
+		nameStyle = m.st.dim
 	}
 	dueStyle := m.st.dim
 	switch {
@@ -514,12 +654,22 @@ func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, s
 	case t.DueOn == today:
 		dueStyle = m.st.today
 	}
+	if sending {
+		check = m.st.dim.Render(check)
+	}
+	if local != "" {
+		local = m.st.localText.Render(markLocal) + " "
+	}
 	// Style the task name and project separately so the project reads as secondary.
 	styledName := nameStyle.Render(ansi.Truncate(t.Name, nameW, "…"))
 	if rest := nameW - ansi.StringWidth(t.Name); rest > 0 && extra != "" {
 		styledName += m.st.dim.Render(ansi.Truncate(extra, rest, "…"))
 	}
-	return check + " " + padRight(styledName, nameW) + " " + dueStyle.Render(padLeft(due, dueW))
+	line := check + " " + local + padRight(styledName, nameW) + " "
+	if rightW > 0 {
+		line += right + " "
+	}
+	return line + dueStyle.Render(padLeft(due, dueW))
 }
 
 func (m *Model) highlight(s string, w int, selected, focused bool) string {
@@ -565,6 +715,12 @@ func (m *Model) renderDetail(w int) string {
 	if len(m.detail.stack) > 1 {
 		b.WriteString(m.st.dim.Render("← backspace で戻る") + "\n")
 	}
+	// A local-only task has none of Asana's people, tags, fields, files or dependencies:
+	// those items are not drawn (design.md 4 章).
+	local := d.LocalOnly
+	if local {
+		b.WriteString(m.deskDetailHead(d, w))
+	}
 	title := d.Name
 	if d.Completed {
 		title = "☑ " + title
@@ -592,7 +748,9 @@ func (m *Model) renderDetail(w int) string {
 	if d.Assignee != nil {
 		assignee = d.Assignee.Name
 	}
-	field(itemAssignee, "担当", assignee, "未割り当て")
+	if !local {
+		field(itemAssignee, "担当", assignee, "未割り当て")
+	}
 	field(itemDue, "期日", longDue(d.DueOn, d.DueAt), "なし")
 	if m.detail.startOffered {
 		field(itemStart, "開始日", d.StartOn, "なし")
@@ -610,7 +768,7 @@ func (m *Model) renderDetail(w int) string {
 		}
 		row(item(itemSection, i), m.st.label.Render(padRight(label, labelW))+" "+v)
 	}
-	if active {
+	if active && !local {
 		label := ""
 		if len(d.Memberships) == 0 {
 			label = "プロジェクト"
@@ -621,12 +779,10 @@ func (m *Model) renderDetail(w int) string {
 	if len(d.Tags) > 0 {
 		tags = m.st.tag.Render("#" + strings.Join(d.Tags, " #"))
 	}
-	field(itemTags, "タグ", tags, "なし")
 	var followers []string
 	for _, f := range d.Followers {
 		followers = append(followers, f.Name)
 	}
-	field(itemFollowers, "フォロワー", strings.Join(followers, "、"), "なし")
 	likes := ""
 	if d.NumLikes > 0 || d.Liked {
 		likes = fmt.Sprintf("♥ %d", d.NumLikes)
@@ -634,8 +790,15 @@ func (m *Model) renderDetail(w int) string {
 			likes += "（いいね済み）"
 		}
 	}
-	field(itemLike, "いいね", likes, "♡ なし")
+	if !local {
+		field(itemTags, "タグ", tags, "なし")
+		field(itemFollowers, "フォロワー", strings.Join(followers, "、"), "なし")
+		field(itemLike, "いいね", likes, "♡ なし")
+	}
 	for i, f := range d.CustomFields {
+		if local {
+			break
+		}
 		value := f.Display
 		if value == "" {
 			if !active {
@@ -655,7 +818,7 @@ func (m *Model) renderDetail(w int) string {
 		}
 		field(itemCompleted, "状態", done, "")
 	}
-	if subtype := d.ResourceSubtype; active || (subtype != "" && subtype != "default_task") {
+	if subtype := d.ResourceSubtype; !local && (active || (subtype != "" && subtype != "default_task")) {
 		label := format.KindLabel(d.TaskSummary)
 		if subtype == "milestone" {
 			label = "◆ " + label
@@ -702,7 +865,7 @@ func (m *Model) renderDetail(w int) string {
 	if n := len(imageNo); n > 0 {
 		b.WriteString(m.st.dim.Render(fmt.Sprintf("画像 %d 件（space i で全画面表示）", n)) + "\n")
 	}
-	if len(d.Attachments) > 0 || active {
+	if !local && (len(d.Attachments) > 0 || active) {
 		b.WriteString("\n" + m.st.sectionHeader.Render(fmt.Sprintf("添付ファイル (%d)", len(d.Attachments))) + "\n")
 		for i, a := range d.Attachments {
 			kind := "[ファイル]"
@@ -743,8 +906,8 @@ func (m *Model) renderDetail(w int) string {
 			if s.DueOn != "" {
 				text += "  " + m.st.dim.Render(shortDue(s.DueOn, m.deps.Now()))
 			}
-			if s.Pending {
-				text += " ↑"
+			if s.Pending && !s.LocalOnly {
+				text += " " + markPending
 			}
 			row(item(itemSubtask, i), ansi.Truncate(text, w, "…"))
 		}
@@ -754,7 +917,7 @@ func (m *Model) renderDetail(w int) string {
 	}
 
 	// Dependencies: headed lists when there are some; otherwise just the "add" rows.
-	if len(d.Dependencies)+len(d.Dependents) > 0 || active {
+	if !local && len(d.Dependencies)+len(d.Dependents) > 0 || !local && active {
 		b.WriteString("\n")
 	}
 	for _, sec := range []struct {
@@ -766,6 +929,9 @@ func (m *Model) renderDetail(w int) string {
 		{"待っているタスク", d.Dependencies, itemDependency, itemAddDependency, "＋ 待つタスクを追加（依存関係）"},
 		{"待たれているタスク", d.Dependents, itemDependent, itemAddDependent, "＋ このタスクを待つタスクを追加"},
 	} {
+		if local {
+			break
+		}
 		if len(sec.deps) > 0 {
 			b.WriteString(m.st.sectionHeader.Render(fmt.Sprintf("%s (%d)", sec.title, len(sec.deps))) + "\n")
 		}
@@ -806,6 +972,9 @@ func (m *Model) renderDetail(w int) string {
 			if c.CreatedBy != nil {
 				who = c.CreatedBy.Name
 			}
+			if local { // who wrote it on the desk (tui, mcp:…)
+				who = format.DeskActor(who)
+			}
 			meta := m.st.headerScope.Render(who) + "  " + m.st.dim.Render(commentTime(c.CreatedAt, m.deps.Now()))
 			if c.Pending {
 				meta += "  " + m.st.today.Render("（未送信）")
@@ -822,7 +991,7 @@ func (m *Model) renderDetail(w int) string {
 				b.WriteString("  " + m.st.dim.Render(ansi.Truncate(r, max(1, w-2), "…")) + "\n")
 			}
 		}
-	case d.DetailsFetchedAt == "":
+	case d.DetailsFetchedAt == "" && !local:
 		b.WriteString(m.st.dim.Width(w).Render("コメントは未取得です（オンライン時に自動で取得します）") + "\n")
 	}
 	return b.String()

@@ -171,8 +171,12 @@ func (m *Model) available() []action {
 	ctx := m.keyContext()
 	hasTask := m.actionTask() != nil
 	hasMarked := len(m.markedTasks()) > 0
+	activity := m.currentScope().kind == scopeDeskActivity
 	var out []action
 	for _, a := range m.withBindings(m.actions()) {
+		if activity && !deskActivityAction(a) {
+			continue
+		}
 		if a.ctx&ctx == 0 || (a.needTask && !hasTask && !(a.bulk && hasMarked)) || (a.needProject && m.currentProject() == "") ||
 			(a.needInbox && m.currentScope().kind != scopeInbox) || (a.plan != "" && !m.planOK(a.plan)) ||
 			(a.ready != nil && !a.ready(m)) {
@@ -181,6 +185,23 @@ func (m *Model) available() []action {
 		out = append(out, a)
 	}
 	return out
+}
+
+// deskActivityAction reports whether a is offered in 手元の動き (desk.go): no task's
+// operation (x, a, …), nothing that narrows or arranges a list of tasks; the rest
+// (the layout, sync, the outbox, help, what works anywhere in the project group) stays.
+func deskActivityAction(a action) bool {
+	switch a.group {
+	case groupTask:
+		return false
+	case groupView:
+		switch a.id {
+		case "sidebar", "wider", "narrower":
+			return true
+		}
+		return false
+	}
+	return !a.needProject && !a.needTask
 }
 
 // runShortcut runs the action bound directly to key in this context, if any.
@@ -455,6 +476,9 @@ func (m *Model) footerHints() [][2]string {
 	if n := len(m.markedTasks()); n > 0 {
 		return append([][2]string{{fmt.Sprintf("印 %d 件:", n), ""}, {m.actionKey("complete"), "完了"}, {m.actionKey("move"), m.moveHint()}, {m.actionKey("edit_fields"), "編集"},
 			{m.markKeys(), "印"}, {"esc", "外す"}}, common...)
+	}
+	if m.currentScope().kind == scopeDeskActivity { // no task's operation here (desk.go)
+		return append([][2]string{{"j/k", "移動"}, {"enter", "そのタスクへ"}, {"/", "検索"}}, common...)
 	}
 	if m.timelineActive() {
 		return append([][2]string{{"j/k", "移動"}, {"l/h", "サブタスク"}, {"[/]", "週"}, {"{/}", "幅"}, {".", "今日"}, {"enter", "詳細"}, {m.markKeys(), "印"}, {"v", "表示"}}, common...)
