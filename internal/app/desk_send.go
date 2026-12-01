@@ -476,6 +476,30 @@ func (d *Desk) SendProject(ctx context.Context, in DeskSendProjectInput, api Des
 	return out, firstErr
 }
 
+// ProjectSendComments counts the comments sending local project g with IncludeComments
+// would send: those not sent yet of its tasks still on the desk (and their subtasks), for
+// the confirmation. It is a read only: whether the project or something in it is being
+// sent is SendProject's to tell (ErrDeskProjectSending, ErrDeskProjectPending), not a
+// reason to refuse here.
+func (d *Desk) ProjectSendComments(ctx context.Context, g string) (int, error) {
+	if d == nil || d.Store == nil {
+		return 0, errNoDesk
+	}
+	_, toSend, _, err := d.Store.DeskProjectSendRows(ctx, g)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, t := range toSend {
+		rows, err := d.Store.DeskSendRows(ctx, t.GID, true)
+		if err != nil {
+			return 0, err
+		}
+		n += len(rows.Comments)
+	}
+	return n, nil
+}
+
 // author is who the comments sent are shown as until Asana answers (with comments only).
 func (d *Desk) author(ctx context.Context, st DeskSendStore, comments bool) readmodel.UserRef {
 	if !comments {

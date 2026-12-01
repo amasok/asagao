@@ -489,11 +489,12 @@ func (m *Model) startProjectSend(sc scope) tea.Cmd {
 		if err != nil {
 			return deskTeamsMsg{err: err}
 		}
-		rows, err := d.PlanDeleteProject(m.ctx, c.local) // (a read: what the project holds)
+		// (A read only: something of the project being sent is SendProject's to tell.)
+		comments, err := d.ProjectSendComments(m.ctx, c.local)
 		if err != nil {
 			return deskTeamsMsg{err: err}
 		}
-		msg := deskTeamsMsg{c: c, tasks: len(tasks), comments: len(rows.Comments)}
+		msg := deskTeamsMsg{c: c, tasks: len(tasks), comments: comments}
 		msg.team, msg.err = st.Query().TeamForNewProject(m.ctx, "")
 		if errors.Is(msg.err, readmodel.ErrAmbiguous) {
 			msg.team = ""

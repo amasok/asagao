@@ -730,3 +730,73 @@ func TestDeskSendProject(t *testing.T) {
 		}
 	}
 }
+
+// projectSendHarness is TestDeskSendProject's setup: two teams, the 作業メモ project of
+// deskNotes, the sidebar on it, and Asana online (fakeTaskAsana).
+func projectSendHarness(t *testing.T) (h *harness, st *store.Store, memo, task string, reqs *[]string) {
+	t.Helper()
+	st = fixtureStore(t)
+	if err := st.UpsertWorkspaces(context.Background(), []asana.Workspace{{GID: "w1", Name: "家"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ReplaceTeams(context.Background(), "w1", []asana.Team{{GID: "tm1", Name: "営業"}, {GID: "tm2", Name: "開発"}}); err != nil {
+		t.Fatal(err)
+	}
+	memo, task = deskNotes(t, st)
+	h = deskHarness(t, st, 160, 40)
+	syncer, reqs := fakeTaskAsana(t, st)
+	h.m.syncer = syncer
+	for i, s := range h.m.scopes {
+		if s.project == memo {
+			h.m.focus = paneSidebar
+			h.run(h.m.moveScope(i - h.m.scopeCursor))
+		}
+	}
+	return h, st, memo, task, reqs
+}
+
+// A local project whose creation in Asana has an unknown result (a 5xx: sending_since
+// stays) can be sent again from the TUI: u reaches SendProject, which looks for it in
+// Asana and says it is being checked (not that it cannot be deleted).
+func TestDeskSendProjectWhileSendingSinceStays(t *testing.T) {
+	h, st, memo, _, reqs := projectSendHarness(t)
+	ctx := context.Background()
+	since := testNow.Add(-5 * time.Minute) // (looked for once, not long enough to make it again)
+	if claim, err := st.DeskClaimProjectSend(ctx, memo, desk.ByTUI, since); err != nil || !claim.Claimed {
+		t.Fatalf("claim = %+v %v", claim, err)
+	}
+	if err := st.DeskProjectSendFailed(ctx, memo, since, true, desk.ByTUI, since); err != nil {
+		t.Fatal(err)
+	}
+	h.key("u")
+	h.choose("開発")
+	h.choose("上げる")
+	if strings.Contains(h.m.status, "消せません") || !strings.Contains(h.m.status, app.ErrDeskProjectPending.Error()) {
+		t.Fatalf("status %q", h.m.status)
+	}
+	looked := false
+	for _, r := range *reqs {
+		looked = looked || strings.HasPrefix(r, "GET ") && strings.Contains(r, "projects")
+	}
+	if !looked || slices.Contains(*reqs, "POST /projects") {
+		t.Errorf("SendProject did not look for the project first: %v", *reqs)
+	}
+}
+
+// A task of the local project being sent (sent_to local:, until the sync) does not stop u
+// on the project: the confirmation comes, and the rest of the project is sent.
+func TestDeskSendProjectWithATaskBeingSent(t *testing.T) {
+	h, _, _, task, reqs := projectSendHarness(t)
+	if _, err := h.m.deps.App.Desk(h.m.deps.Now).Send(context.Background(), app.DeskSendInput{GID: task, Project: "p1", IncludeSubtasks: true}, nil); err != nil {
+		t.Fatal(err)
+	}
+	h.key("u")
+	h.choose("開発")
+	if p := h.m.picker; p == nil || p.title != "Asana に上げますか？" {
+		t.Fatalf("no confirmation: %q %+v", h.m.status, p)
+	}
+	h.choose("上げる")
+	if !strings.Contains(h.m.status, "Asana に上げました: 作業メモ（") || !slices.Contains(*reqs, "POST /projects") {
+		t.Fatalf("status %q, reqs %v", h.m.status, *reqs)
+	}
+}
