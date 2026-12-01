@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -472,7 +473,11 @@ func (s *Store) DeskTask(ctx context.Context, g string) (readmodel.TaskDetail, e
 func deskTaskSummary(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow) (readmodel.TaskSummary, error) {
 	v := readmodel.TaskSummary{GID: t.GID, Name: t.Name, ResourceSubtype: "default_task", Completed: t.Completed,
 		CompletedAt: t.CompletedAt, DueOn: t.DueOn, StartOn: t.StartOn, ParentGID: t.ParentGID, ModifiedAt: t.ChangedAt,
-		LocalOnly: true, CreatedBy: t.CreatedBy, ChangedBy: t.ChangedBy, ChangedAt: t.ChangedAt}
+		LocalOnly: true, CreatedBy: t.CreatedBy, ChangedBy: t.ChangedBy, ChangedAt: t.ChangedAt,
+		MaybeInAsana: t.MaybeInAsanaSince != ""}
+	if gid.IsLocal(t.SentTo) {
+		v.SendingTo = t.SentTo
+	}
 	if t.ParentGID != "" {
 		if err := q.QueryRowContext(ctx, "SELECT name FROM desk_tasks WHERE gid = ?", t.ParentGID).Scan(&v.ParentName); err != nil && err != sql.ErrNoRows {
 			return v, err

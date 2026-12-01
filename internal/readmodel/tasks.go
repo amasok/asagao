@@ -52,6 +52,12 @@ type TaskSummary struct {
 	CreatedBy string `json:"created_by,omitempty"`
 	ChangedBy string `json:"changed_by,omitempty"`
 	ChangedAt string `json:"changed_at,omitempty"`
+	// SendingTo is, for a local-only task being sent to Asana, the Asana task it is queued
+	// as (a "local:" gid until the sync creates it); "" otherwise.
+	SendingTo string `json:"sending_to,omitempty"`
+	// MaybeInAsana: a local-only task whose earlier send came back without knowing whether
+	// Asana made it; the next sync looks for it there, and it cannot be sent until then.
+	MaybeInAsana bool `json:"maybe_in_asana,omitempty"`
 }
 
 type StoryView struct {

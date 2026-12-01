@@ -188,3 +188,25 @@ func (q Query) DeskActivity(ctx context.Context, afterID int64, limit int) ([]re
 	}
 	return q.Desk.DeskActivity(ctx, afterID, limit)
 }
+
+// HasDesk reports whether the local-only data can be read here (the TUI shows its 手元
+// section only then).
+func (q Query) HasDesk() bool { return q.Desk != nil }
+
+// DeskProjects lists the local-only projects only, in their order (none without the desk).
+func (q Query) DeskProjects(ctx context.Context) ([]readmodel.ProjectView, error) {
+	if q.Desk == nil {
+		return nil, nil
+	}
+	return q.Desk.DeskProjects(ctx)
+}
+
+// DeskRev is the desk's revision: it changes whenever anything on the desk changes, in any
+// process (0 without the desk). The TUI reads it every few seconds to know when to read the
+// desk again; it is one row.
+func (q Query) DeskRev(ctx context.Context) (int64, error) {
+	if q.Desk == nil {
+		return 0, nil
+	}
+	return q.Desk.DeskRev(ctx)
+}
