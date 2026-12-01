@@ -33,8 +33,8 @@ var localOnlyRules = map[string]func(in map[string]any) bool{
 	"move_task": func(in map[string]any) bool {
 		return deskArg(in, "gid") && absentOrDesk(in, "project") && absentOrDesk(in, "section")
 	},
-	"set_parent": func(in map[string]any) bool {
-		return deskArg(in, "gid") && deskArg(in, "parent")
+	"set_parent": func(in map[string]any) bool { // under a desk task, or top-level on the desk
+		return deskArg(in, "gid") && absentOrDesk(in, "parent")
 	},
 	"create_section": deskProject,
 	"rename_section": deskProject,

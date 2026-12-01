@@ -211,7 +211,7 @@ Claude Code の許可はツール名ごとなので、「手元への書き込�
   - `create_task`: `local_only` が true、または `parent` が `desk:` で始まる。
   - `update_task`・`delete_task`・`add_comment`・`update_comment`・`delete_comment`: `gid` が `desk:` で始まる。
   - `move_task`: `gid` が `desk:` で始まり、`project`・`section` が無いか `desk:` で始まる。
-  - `set_parent`: `gid` と `parent` の両方が `desk:` で始まる。
+  - `set_parent`: `gid` が `desk:` で始まり、`parent` が `desk:` で始まるか空 (親なしに戻す)。
   - `create_section`・`rename_section`・`move_section`・`delete_section`・`update_project`: `project` が `desk:` で始まる (名前では許可しない)。
   - 一覧に無いもの (`send_to_asana`・`copy_to_local`・`delete_local_project` を含む) は判断を出さない。
   - テストで、MCP サーバーが登録したツールのうち一覧に無いものすべてに `gid`・`project`・`parent` を `desk:…` にした入力を渡し、どれも許可されないことを確かめる (ツールを足すと自動で検査の対象に入る)。

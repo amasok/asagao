@@ -51,6 +51,8 @@ func TestHookAllowLocalOnly(t *testing.T) {
 		{"move_task", map[string]any{"gid": deskGID, "section": deskGID}},
 		{"move_task", map[string]any{"gid": deskGID, "insert_after": deskGID}},
 		{"set_parent", map[string]any{"gid": deskGID, "parent": deskGID}},
+		{"set_parent", map[string]any{"gid": deskGID, "parent": ""}}, // made top-level, on the desk
+		{"set_parent", map[string]any{"gid": deskGID}},
 		{"create_section", map[string]any{"project": deskGID, "name": "x"}},
 		{"rename_section", map[string]any{"project": deskGID, "section": "a", "name": "b"}},
 		{"move_section", map[string]any{"project": deskGID, "section": "a", "before": "b"}},
@@ -84,7 +86,8 @@ func TestHookAllowLocalOnly(t *testing.T) {
 		{"a local task into an Asana project", "mcp__asana__move_task", map[string]any{"gid": deskGID, "project": "新居"}},
 		{"a local task into an Asana section", "mcp__asana__move_task", map[string]any{"gid": deskGID, "section": "1209"}},
 		{"an Asana task under a local one", "mcp__asana__set_parent", map[string]any{"gid": "1209", "parent": deskGID}},
-		{"a local task made top-level", "mcp__asana__set_parent", map[string]any{"gid": deskGID, "parent": ""}},
+		{"a local task under an Asana task", "mcp__asana__set_parent", map[string]any{"gid": deskGID, "parent": "1209"}},
+		{"an Asana task made top-level", "mcp__asana__set_parent", map[string]any{"gid": "1209", "parent": ""}},
 		{"a local project by name", "mcp__asana__update_project", map[string]any{"project": "作業メモ", "name": "x"}},
 		{"another server name", "mcp__asagao__update_task", map[string]any{"gid": deskGID}},
 		{"a tool of another server", "mcp__other__update_task", map[string]any{"gid": deskGID}},
