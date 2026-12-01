@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -301,5 +302,101 @@ func TestPickerBodyKeepsChoicesWhenLow(t *testing.T) {
 	}
 	if n := len(strings.Split(s, "\n")); n > 14 {
 		t.Errorf("%d lines on a 14-line screen", n)
+	}
+}
+
+// openDeskActivity opens 手元の動き in the list.
+func (h *harness) openDeskActivity() {
+	h.t.Helper()
+	for i, s := range h.m.scopes {
+		if s.kind == scopeDeskActivity {
+			h.m.focus = paneSidebar
+			h.run(h.m.moveScope(i - h.m.scopeCursor))
+			h.key("l")
+			return
+		}
+	}
+	h.t.Fatal("no 手元の動き")
+}
+
+// selectActivity puts the cursor on the n-th (from 0, newest first) activity row of action.
+func (h *harness) selectActivity(action desk.Action, n int) {
+	h.t.Helper()
+	h.key("g")
+	for i := 0; i < len(h.m.list.rows); i++ {
+		if a := h.m.selectedDeskActivity(); a != nil && desk.Action(a.Action) == action {
+			if n == 0 {
+				return
+			}
+			n--
+		}
+		h.key("j")
+	}
+	h.t.Fatalf("no %s row", action)
+}
+
+// 手元の動き's delete rows say enter puts back (and the footer); a deleted comment is
+// put back too; an older delete of the same task is counted as it was then.
+func TestDeskActivityPutsBackDeletes(t *testing.T) {
+	st := fixtureStore(t)
+	_, task := deskNotes(t, st)
+	ctx := context.Background()
+	h := deskHarness(t, st, 160, 40)
+	agent := newDeskWriter(t, st, desk.ByMCPClient("claude-code"), testNow.Add(-30*time.Minute))
+	agent.d.BackupDir = h.m.deps.App.Desk(h.m.deps.Now).BackupDir // (the same file as the TUI's)
+	if _, err := agent.d.DeleteTask(ctx, task); err != nil {      // with its 2 subtasks
+		t.Fatal(err)
+	}
+	if _, err := agent.d.Restore(ctx, task); err != nil {
+		t.Fatal(err)
+	}
+	r, err := agent.d.PlanDeleteTask(ctx, task)
+	if err != nil || len(r.Tasks) != 3 || len(r.Comments) != 2 {
+		t.Fatalf("plan %+v %v", r, err)
+	}
+	agent.now = testNow.Add(-20 * time.Minute)
+	if _, err := agent.d.DeleteTask(ctx, r.Tasks[1].GID); err != nil {
+		t.Fatal(err)
+	}
+	agent.now = testNow.Add(-10 * time.Minute)
+	if _, err := agent.d.DeleteComment(ctx, r.Comments[0].GID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := agent.d.DeleteTask(ctx, task); err != nil { // now with 1 subtask
+		t.Fatal(err)
+	}
+	h.tick()
+	h.openDeskActivity()
+
+	h.selectActivity(desk.ActionDeleteComment, 0)
+	if s := h.screen(); !strings.Contains(s, "コメント削除") || !strings.Contains(s, "(enter で戻す)") {
+		t.Errorf("the delete row does not say enter puts back:\n%s", s)
+	}
+	if f := h.footer(); !strings.Contains(f, "enter 戻す") {
+		t.Errorf("footer %q", f)
+	}
+	// The older delete of the task: 2 subtasks then.
+	h.selectActivity(desk.ActionDeleteTask, 2)
+	h.key("enter")
+	if s := h.pickerText(); !strings.Contains(s, "「#123 を直す手順」とサブタスク 2 件を戻しますか？") {
+		t.Errorf("the older delete: %s", s)
+	}
+	h.key("esc")
+	// The newest: 1 subtask; put it back, then the comment.
+	h.selectActivity(desk.ActionDeleteTask, 0)
+	h.key("enter")
+	if s := h.pickerText(); !strings.Contains(s, "「#123 を直す手順」とサブタスク 1 件を戻しますか？") {
+		t.Errorf("the newest delete: %s", s)
+	}
+	h.choose("戻す")
+	h.selectActivity(desk.ActionDeleteComment, 0)
+	h.key("enter")
+	if s := h.pickerText(); !strings.Contains(s, "コメント") || !strings.Contains(s, "戻しますか？") {
+		t.Errorf("the comment's confirm: %s", s)
+	}
+	h.choose("戻す")
+	got, err := h.m.deps.App.Query().ReadTask(ctx, task)
+	if err != nil || got.Task == nil || len(got.Task.Stories) != 2 {
+		t.Errorf("the comment is not back: %+v %v (%q)", got.Task, err, h.m.status)
 	}
 }

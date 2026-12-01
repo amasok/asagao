@@ -628,13 +628,38 @@ func (m *Model) restoreDeskDeleted(act readmodel.DeskActivity) tea.Cmd {
 		if err != nil {
 			return deskRestoreAskMsg{c: c, err: err}
 		}
-		for i, r := range recs {
-			if r.GID == act.TargetGID {
-				return deskRestoreAskMsg{c: c, rec: &recs[i]}
-			}
-		}
-		return deskRestoreAskMsg{c: c}
+		return deskRestoreAskMsg{c: c, rec: deskDeletedOf(act, recs)}
 	}
+}
+
+// deskDeletedOf is the record of what the delete act removed among recs (newest first), as
+// Desk.RestoreActivity chooses it: the one written by that delete (same time) first; else,
+// but for a comment, the newest delete of the same thing (nil for none).
+func deskDeletedOf(act readmodel.DeskActivity, recs []app.DeskDeletedRecord) *app.DeskDeletedRecord {
+	kind := map[desk.Action]string{desk.ActionDeleteTask: "task", desk.ActionDeleteProject: "project", desk.ActionDeleteComment: "comment"}[desk.Action(act.Action)]
+	match := func(r app.DeskDeletedRecord) bool {
+		if r.Kind != kind {
+			return false
+		}
+		if kind == "comment" {
+			return r.TaskGID == act.TargetGID
+		}
+		return r.GID == act.TargetGID
+	}
+	for i, r := range recs {
+		if match(r) && r.At == act.At {
+			return &recs[i]
+		}
+	}
+	if kind == "comment" {
+		return nil
+	}
+	for i, r := range recs {
+		if match(r) {
+			return &recs[i]
+		}
+	}
+	return nil
 }
 
 func (m *Model) showRestoreConfirm(msg deskRestoreAskMsg) {
@@ -645,13 +670,22 @@ func (m *Model) showRestoreConfirm(msg deskRestoreAskMsg) {
 	}
 	what := "「" + c.act.Name + "」"
 	switch n := len(msg.rec.Rows.Tasks); {
+	case msg.rec.Kind == "comment":
+		what += "のコメント"
+		if len(msg.rec.Rows.Comments) > 0 {
+			what += "「" + truncateRunes(strings.Join(strings.Fields(msg.rec.Rows.Comments[0].TextMD), " "), 20) + "」"
+		}
 	case msg.rec.Kind == "project":
 		what += fmt.Sprintf("とタスク %d 件", n)
 	case n > 1:
 		what += fmt.Sprintf("とサブタスク %d 件", n-1)
 	}
+	where := "元のプロジェクト（無ければ「" + desk.DefaultProjectName + "」）に戻します。"
+	if msg.rec.Kind == "comment" {
+		where = "元のタスクに戻します。"
+	}
 	m.picker = &picker{kind: pickDesk, desk: &c, title: what + "を戻しますか？",
-		body:  []string{what, "元のプロジェクト（無ければ「" + desk.DefaultProjectName + "」）に戻します。"},
+		body:  []string{what, where},
 		items: []pickerItem{{label: "やめる"}, {label: "戻す", value: deskYes}}}
 }
 

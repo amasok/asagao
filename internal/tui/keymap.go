@@ -526,7 +526,11 @@ func (m *Model) footerHints() [][2]string {
 			{m.markKeys(), "印"}, {"esc", "外す"}}, common...)
 	}
 	if m.currentScope().kind == scopeDeskActivity { // no task's operation here (desk.go)
-		return append([][2]string{{"j/k", "移動"}, {"enter", "そのタスクへ"}, {"/", "検索"}}, common...)
+		enter := "そのタスクへ"
+		if a := m.selectedDeskActivity(); a != nil && deskRestorable(a.Action) {
+			enter = "戻す"
+		}
+		return append([][2]string{{"j/k", "移動"}, {"enter", enter}, {"/", "検索"}}, common...)
 	}
 	if m.timelineActive() {
 		return append([][2]string{{"j/k", "移動"}, {"l/h", "サブタスク"}, {"[/]", "週"}, {"{/}", "幅"}, {".", "今日"}, {"enter", "詳細"}, {m.markKeys(), "印"}, {"v", "表示"}}, common...)

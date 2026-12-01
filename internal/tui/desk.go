@@ -491,6 +491,9 @@ func (m *Model) deskActivityLine(r row, w, timeW, whoW, verbW int, selected bool
 	if note != "" {
 		name += " " + note
 	}
+	if deskRestorable(a.Action) {
+		name += " " + deskRestoreHint
+	}
 	project := ""
 	if w >= deskActivityProjectMinWidth && a.TargetGID != a.ProjectGID { // (not a project's own row)
 		project = r.actProject
@@ -506,6 +509,19 @@ func (m *Model) deskActivityLine(r row, w, timeW, whoW, verbW int, selected bool
 		whoStyle = m.st.localText
 	}
 	return m.st.dim.Render(when) + " " + whoStyle.Render(who) + " " + verb + " " + padRight(name, nameW) + " " + m.st.dim.Render(project)
+}
+
+// deskRestoreHint is put after the name of a delete row of 手元の動き.
+const deskRestoreHint = "(enter で戻す)"
+
+// deskRestorable reports whether an activity row's action is a delete that enter puts
+// back (a task, a project or a comment).
+func deskRestorable(action string) bool {
+	switch desk.Action(action) {
+	case desk.ActionDeleteTask, desk.ActionDeleteProject, desk.ActionDeleteComment:
+		return true
+	}
+	return false
 }
 
 // selectedDeskActivity is the activity row under the list cursor (nil for none).
@@ -525,8 +541,7 @@ func (m *Model) openDeskActivity() tea.Cmd {
 		return nil
 	}
 	act := *a
-	switch desk.Action(act.Action) {
-	case desk.ActionDeleteTask, desk.ActionDeleteProject:
+	if deskRestorable(act.Action) {
 		return m.restoreDeskDeleted(act)
 	}
 	st := m.deps.App
