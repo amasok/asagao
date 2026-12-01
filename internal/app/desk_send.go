@@ -156,11 +156,13 @@ func (d *Desk) Send(ctx context.Context, in DeskSendInput, check DeskChecker) (D
 	if err != nil {
 		return DeskSendOutput{}, err
 	}
+	settled := false
 	if rec.SentTo == "" && rec.MaybeInAsanaSince != "" && !in.DryRun {
 		if check != nil { // look for it first
 			if _, err := d.Settle(ctx, check); err != nil {
 				return DeskSendOutput{}, err
 			}
+			settled = true
 			if rec, err = d.Store.DeskTaskRecord(ctx, in.GID); err != nil {
 				return DeskSendOutput{}, err
 			}
@@ -186,6 +188,13 @@ func (d *Desk) Send(ctx context.Context, in DeskSendInput, check DeskChecker) (D
 		}
 	}
 	res, err := st.DeskSendTask(ctx, send, d.By, d.Clock())
+	if errors.Is(err, readmodel.ErrDeskMaybeInAsana) && check != nil && !settled {
+		// one of its subtasks may be in Asana: look for it, then try once more
+		if _, serr := d.Settle(ctx, check); serr != nil {
+			return DeskSendOutput{}, serr
+		}
+		res, err = st.DeskSendTask(ctx, send, d.By, d.Clock())
+	}
 	if err != nil {
 		return DeskSendOutput{}, err
 	}

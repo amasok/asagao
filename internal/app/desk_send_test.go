@@ -1183,3 +1183,28 @@ func TestDeskSendProjectSectionsOnce(t *testing.T) {
 		t.Fatalf("made again: %+v", e.fake.secs["p9"])
 	}
 }
+
+// Only a subtask may be in Asana (its parent is not): sending the parent settles it first
+// and then sends both, rather than refusing until some later sync.
+func TestDeskSendSettlesASubtaskFirst(t *testing.T) {
+	e := newSendEnv(t)
+	a := e.task(desk.NewTask{Name: "親だけ"})
+	c := e.task(desk.NewTask{ParentGID: a, Name: "印のある子"})
+	e.sql(`UPDATE desk_tasks SET maybe_in_asana_since = ?, send_target = ? WHERE gid = ?`,
+		time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), `{"parent_desk":"`+a+`"}`, c)
+	out := e.send(app.DeskSendInput{GID: a, Project: "新居", IncludeSubtasks: true})
+	if len(out.Moved) != 2 {
+		t.Fatalf("%+v", out)
+	}
+	if r := e.record(c); r.MaybeInAsanaSince != "" || !gid.IsLocal(r.SentTo) {
+		t.Fatalf("subtask %+v", r)
+	}
+	// offline (no check): refused as before
+	b := e.task(desk.NewTask{Name: "親2"})
+	d := e.task(desk.NewTask{ParentGID: b, Name: "子2"})
+	e.sql(`UPDATE desk_tasks SET maybe_in_asana_since = ?, send_target = ? WHERE gid = ?`,
+		time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), `{"parent_desk":"`+b+`"}`, d)
+	if _, err := e.desk().Send(e.ctx, app.DeskSendInput{GID: b, Project: "新居", IncludeSubtasks: true}, nil); !errors.Is(err, readmodel.ErrDeskMaybeInAsana) {
+		t.Fatalf("offline: %v", err)
+	}
+}
