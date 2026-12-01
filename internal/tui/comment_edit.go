@@ -100,7 +100,7 @@ func (m *Model) handleItemPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 			comments := m.comments(m.deps.Now())
 			return func() tea.Msg {
 				if err := comments.Delete(m.ctx, gid); err != nil {
-					return writeDoneMsg{err: err}
+					return writeDoneMsg{err: deskDeleteErr(err)}
 				}
 				return writeDoneMsg{status: "コメントを削除しました"}
 			}, true

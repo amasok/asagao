@@ -48,7 +48,7 @@ func (m *Model) confirmDeleteTask() tea.Cmd {
 	task, ops := *t, m.taskOps(m.deps.Now())
 	return func() tea.Msg {
 		plan, err := ops.PlanDelete(m.ctx, task.GID)
-		return deletePlanMsg{task: task, plan: plan, err: err}
+		return deletePlanMsg{task: task, plan: plan, err: deskDeleteErr(err)}
 	}
 }
 
@@ -75,7 +75,7 @@ func (m *Model) deleteTask(gid string) tea.Cmd {
 	return func() tea.Msg {
 		plan, err := ops.Delete(m.ctx, gid)
 		if err != nil {
-			return taskDeletedMsg{err: err}
+			return taskDeletedMsg{err: deskDeleteErr(err)}
 		}
 		return taskDeletedMsg{status: "削除しました: " + plan.Name}
 	}

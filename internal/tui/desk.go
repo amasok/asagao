@@ -407,6 +407,28 @@ func (m *Model) deskMovedOn(msg detailLoadedMsg) (tea.Cmd, bool) {
 // deskGone is said of a local task another process deleted.
 const deskGone = "もう手元にありません。ほかの画面か AI が消しました"
 
+// Something being sent to Asana (readmodel.ErrDeskSending), as a delete says it and as
+// anything else does.
+const (
+	deskDeleteSending = "Asana に上げている途中のものを含むので、消せません。送り終わってから消してください"
+	deskSendingNow    = "Asana に上げている途中です。同期で送り終わってから試してください"
+)
+
+// deskDeleteError is the error of a delete (errText says ErrDeskSending as
+// deskDeleteSending only then).
+type deskDeleteError struct{ err error }
+
+func (e *deskDeleteError) Error() string { return e.err.Error() }
+func (e *deskDeleteError) Unwrap() error { return e.err }
+
+// deskDeleteErr marks err (nil stays nil) as the error of a delete.
+func deskDeleteErr(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &deskDeleteError{err: err}
+}
+
 // errText is err as the status line says it: the errors of the desk (a local task deleted
 // by another process, sent to Asana, put back twice, ...) in Japanese, the others as they
 // are.
@@ -428,7 +450,11 @@ func errText(err error) string {
 	case errors.Is(err, readmodel.ErrDeskExists):
 		return "もう戻してあります（手元にあります）"
 	case errors.Is(err, readmodel.ErrDeskSending):
-		return "Asana に上げている途中のものを含むので、消せません。送り終わってから消してください"
+		var del *deskDeleteError
+		if errors.As(err, &del) {
+			return deskDeleteSending
+		}
+		return deskSendingNow
 	case errors.Is(err, app.ErrDeskUnsupported):
 		return "手元のデータには使えません"
 	case errors.Is(err, readmodel.ErrNotFound) && strings.Contains(err.Error(), localgid.DeskPrefix):

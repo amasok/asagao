@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"reflect"
 	"slices"
@@ -554,4 +555,18 @@ func clearsScreen(cmd tea.Cmd) bool {
 		return reflect.TypeOf(msg) == reflect.TypeOf(tea.ClearScreen())
 	}
 	return false
+}
+
+// Something being sent to Asana is said to be so; only a delete says it cannot delete it.
+func TestDeskSendingWordsFitTheScene(t *testing.T) {
+	sending := errors.Join(errors.New("local task desk:01 (local:01)"), readmodel.ErrDeskSending)
+	if got := errText(sending); strings.Contains(got, "消せません") || !strings.Contains(got, "Asana に上げている途中です") {
+		t.Errorf("not a delete: %q", got)
+	}
+	if got := errText(deskDeleteErr(sending)); !strings.Contains(got, "消せません") {
+		t.Errorf("a delete: %q", got)
+	}
+	if got := errText(deskDeleteErr(readmodel.ErrDeskExists)); got != errText(readmodel.ErrDeskExists) {
+		t.Errorf("another error of a delete: %q", got)
+	}
 }

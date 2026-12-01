@@ -614,12 +614,12 @@ func (m *Model) deskDelete(c deskChoice) tea.Cmd {
 	return func() tea.Msg {
 		if c.isProject {
 			if _, err := d.DeleteProject(m.ctx, c.local); err != nil {
-				return projectDoneMsg{err: err}
+				return projectDoneMsg{err: deskDeleteErr(err)}
 			}
 			return projectDoneMsg{status: "消しました: " + termsafe.String(c.localName) + "（「" + markLocal + " " + deskActivityName + "」から戻せます）", toMyTasks: true}
 		}
 		if _, err := d.DeleteTask(m.ctx, c.task.GID); err != nil {
-			return taskDeletedMsg{err: err}
+			return taskDeletedMsg{err: deskDeleteErr(err)}
 		}
 		return taskDeletedMsg{status: "消しました: " + termsafe.String(c.task.Name) + "（「" + markLocal + " " + deskActivityName + "」から戻せます）"}
 	}
