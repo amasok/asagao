@@ -86,9 +86,18 @@ func queryRows(ctx context.Context, st *app.UseCases, sc scope, g grouping, quer
 		names := make([]string, len(groups))
 		keys := make([]string, len(groups))
 		for i, gr := range groups {
-			names[i], keys[i] = colorDot(gr.color)+gr.name, gr.key
+			names[i], keys[i] = gr.name, gr.key
 		}
 		rows := groupKeyedKeep(tasks, names, keys, bucket, func(b int) bool { return groups[b].keepList })
+		color := map[string]string{}
+		for _, gr := range groups {
+			color[gr.key] = gr.color
+		}
+		for i := range rows {
+			if rows[i].isHeader() {
+				rows[i].color = color[rows[i].key]
+			}
+		}
 		if !sc.fetched { // only the tasks cached otherwise (e.g. mine) are listed
 			rows = append([]row{{header: unfetchedNote, note: true}}, rows...)
 		}

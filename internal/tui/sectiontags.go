@@ -146,6 +146,10 @@ func (m *Model) startNewSection() tea.Cmd {
 		m.status = "セクションはプロジェクトを開いて追加してください"
 		return nil
 	}
+	if m.sectionsNotGroups() {
+		m.status = sectionsOnlyBySection
+		return nil
+	}
 	_, section, name := m.sectionHere()
 	m.openPrompt(promptNewSection)
 	m.prompt.newSectionAfter = section
@@ -171,6 +175,10 @@ func (m *Model) createSection(name string) tea.Cmd {
 
 // moveSection moves the section under the cursor one place up (by -1) or down (by +1).
 func (m *Model) moveSection(by int) tea.Cmd {
+	if m.sectionsNotGroups() {
+		m.status = sectionsOnlyBySection
+		return nil
+	}
 	_, section, name := m.sectionHere()
 	if section == "" {
 		m.status = "動かすセクションが決まりません（プロジェクトのリストかボードで、セクションの上で使ってください）"
@@ -202,6 +210,10 @@ func (m *Model) moveSection(by int) tea.Cmd {
 }
 
 func (m *Model) confirmDeleteSection() tea.Cmd {
+	if m.sectionsNotGroups() {
+		m.status = sectionsOnlyBySection
+		return nil
+	}
 	_, section, name := m.sectionHere()
 	if section == "" {
 		m.status = "削除するセクションが決まりません（プロジェクトのリストかボードで、セクションの上で使ってください）"

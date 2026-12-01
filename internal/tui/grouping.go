@@ -210,6 +210,17 @@ func assigneeGroups(tasks []readmodel.TaskSummary) ([]taskGroup, func(readmodel.
 	}
 }
 
+// sectionsNotGroups reports whether the open project's list or board is grouped by
+// something other than its sections, so its groups and columns are not sections.
+func (m *Model) sectionsNotGroups() bool {
+	sc := m.currentScope()
+	return sc.kind == scopeProject && m.search.query == "" && m.list.saved == nil && m.list.grouping.kind != groupSection
+}
+
+// sectionsOnlyBySection is said when a section is to be changed from a list or board whose
+// groups are not sections.
+const sectionsOnlyBySection = "セクションの操作は、セクションでグループ分けしているときだけ使えます（| で切り替え）"
+
 // --- colors ---
 
 // optionColors are Asana's colors of enum options (and tags), by the name its GET answers.
@@ -220,13 +231,39 @@ var optionColors = map[string]string{
 	"hot-pink": "#ea4e9d", "pink": "#fc91ad", "cool-gray": "#8da3a6",
 }
 
-// colorDot is a dot in the Asana color c, or "" when c is none or unknown.
-func colorDot(c string) string {
+func optionHex(c string) (string, bool) {
 	hex, ok := optionColors[tag.CanonicalColor(c)]
-	if !ok {
-		return ""
+	return hex, ok
+}
+
+// dotText is the dot put before the name of a group in the Asana color c ("● "), or ""
+// when c is none or unknown. withDot colors it.
+func dotText(c string) string {
+	if _, ok := optionHex(c); ok {
+		return "● "
 	}
-	return lipgloss.NewStyle().Foreground(lipgloss.Color(hex)).Render("●") + " "
+	return ""
+}
+
+// headerText is the text of a group header in the list: ▾ / ▸ (collapsed, with its count),
+// the color dot, the name.
+func headerText(r row) string {
+	if r.collapsed {
+		return fmt.Sprintf("▸ %s%s (%d)", dotText(r.color), r.header, r.count)
+	}
+	return "▾ " + dotText(r.color) + r.header
+}
+
+// withDot renders text in style, its first dot ("● ", from dotText) in the Asana color c.
+// The parts are styled one by one, so the dot's color does not end the style of the rest.
+func withDot(style lipgloss.Style, text, c string) string {
+	hex, ok := optionHex(c)
+	i := strings.Index(text, "● ")
+	if !ok || i < 0 {
+		return style.Render(text)
+	}
+	dot := style.Foreground(lipgloss.Color(hex)).Render("●")
+	return style.Render(text[:i]) + dot + style.Render(text[i+len("●"):])
 }
 
 // --- choosing ---
@@ -248,6 +285,10 @@ func (m *Model) openGroupByPicker() tea.Cmd {
 	project := m.currentProject()
 	if project == "" || m.currentScope().kind != scopeProject {
 		m.status = "グループ分けはプロジェクトを開いて選んでください"
+		return nil
+	}
+	if m.search.query != "" || m.list.saved != nil {
+		m.status = "検索中はグループ分けを選べません（esc で検索を解除）"
 		return nil
 	}
 	st := m.deps.App
@@ -309,10 +350,10 @@ func (m *Model) updateGrouping(msg tea.Msg) (tea.Cmd, bool) {
 			m.status = "エラー: " + msg.err.Error()
 			return nil, true
 		}
-		m.status = fmt.Sprintf("「%s」でグループ分けします", msg.label)
-		if msg.project != m.currentProject() {
+		if msg.project != m.currentProject() { // moved to another project meanwhile
 			return nil, true
 		}
+		m.status = fmt.Sprintf("「%s」でグループ分けします", msg.label)
 		m.board.col, m.board.row, m.board.colOffset = 0, 0, 0
 		return m.loadTasks(), true
 	}

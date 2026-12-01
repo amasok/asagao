@@ -236,9 +236,12 @@ func TestGroupByRefusesAndFallsBack(t *testing.T) {
 	}
 
 	h.chooseGroup("作業ステータス")
-	h.key("E")
-	if h.m.prompt.mode == promptRenameSection {
-		t.Fatal("E should not rename an option as a section")
+	for _, k := range []string{"E", "n", "K", "J", "H"} {
+		h.m.status = ""
+		h.menu(k)
+		if h.m.prompt.mode != promptNone || h.m.picker != nil || h.m.status != sectionsOnlyBySection {
+			t.Fatalf("%s: prompt %v picker %v status %q: section keys should say they need the section grouping", k, h.m.prompt.mode, h.m.picker, h.m.status)
+		}
 	}
 	if err := st.ReplaceProjectCustomFields(context.Background(), "p1", nil); err != nil {
 		t.Fatal(err)
@@ -255,5 +258,52 @@ func TestGroupByOnlyInProjects(t *testing.T) {
 	h.key("|")
 	if h.m.picker != nil {
 		t.Fatal("| should do nothing outside a project")
+	}
+}
+
+// In the detail of a task, E renames the task's section in the project, whatever the list
+// is grouped by (as before).
+func TestGroupByDetailRenamesTaskSection(t *testing.T) {
+	h := projectHarness(t, groupingStore(t), nil)
+	h.chooseGroup("作業ステータス")
+	h.m.selectInList("t2")
+	h.run(h.m.loadDetail("t2"))
+	h.key("z", "E")
+	if h.m.prompt.mode != promptRenameSection || h.m.prompt.renameGID != "s2" || h.m.prompt.input.Value() != "手続き" {
+		t.Fatalf("prompt %v gid %q value %q, status %q", h.m.prompt.mode, h.m.prompt.renameGID, h.m.prompt.input.Value(), h.m.status)
+	}
+}
+
+// While searching, the grouping cannot be chosen (it would not be seen); a choice saved
+// after the user moved to another project says nothing there.
+func TestGroupByNotWhileSearching(t *testing.T) {
+	h := projectHarness(t, groupingStore(t), nil)
+	h.m.search.query = "契約"
+	h.key("|")
+	if h.m.picker != nil || !strings.Contains(h.m.status, "検索中") {
+		t.Fatalf("picker %v status %q", h.m.picker, h.m.status)
+	}
+	h.m.search.query = ""
+	h.m.status = ""
+	h.send(groupBySetMsg{project: "other", label: "担当者"})
+	if h.m.status != "" {
+		t.Fatalf("status %q for another project's choice", h.m.status)
+	}
+}
+
+// The color dot is styled on its own: the text after it keeps the header's style.
+func TestWithDotKeepsStyle(t *testing.T) {
+	h := projectHarness(t, groupingStore(t), nil)
+	style := h.m.st.sectionHeader.Bold(true)
+	out := withDot(style, "▾ ● 未着手", "red")
+	if ansi.Strip(out) != "▾ ● 未着手" {
+		t.Fatalf("text = %q", ansi.Strip(out))
+	}
+	after := out[strings.Index(out, "●")+len("●"):]
+	if !strings.HasPrefix(after, "\x1b[") || strings.Index(after, "未着手") < 0 {
+		t.Fatalf("the name after the dot should be styled again: %q", after)
+	}
+	if withDot(style, "▾ 家具", "") != style.Render("▾ 家具") {
+		t.Fatal("no color: the text is styled as a whole")
 	}
 }

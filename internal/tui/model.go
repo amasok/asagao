@@ -115,6 +115,7 @@ type row struct {
 	notif     *readmodel.Notification // inbox: the notification (task is what it is about, if a task)
 	note      bool                    // header is an explanation, not a group (never collapsed)
 	empty     bool                    // header of a section with no tasks (shown so it can be changed)
+	color     string                  // header of an enum option: its Asana color (grouping.go)
 }
 
 // selectable rows: tasks, notifications, collapsed group headers (so they can be expanded

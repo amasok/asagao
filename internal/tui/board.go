@@ -178,14 +178,14 @@ func (m *Model) renderBoard(w, h int) string {
 		if len(col.tasks) == 0 {
 			lines = []string{m.st.dim.Render("（なし）")}
 		}
-		title := fmt.Sprintf("%s%s (%d)", colorDot(col.color), col.name, len(col.tasks))
+		title := fmt.Sprintf("%s%s (%d)", dotText(col.color), col.name, len(col.tasks))
 		if i == m.board.colOffset && i > 0 {
 			title = "‹ " + title
 		}
 		if i == m.board.colOffset+visible-1 && i < len(cols)-1 {
 			title += " ›"
 		}
-		panes = append(panes, m.pane(title, lines, colW, h, m.focus == paneList && i == m.board.col))
+		panes = append(panes, m.dotPane(title, col.color, lines, colW, h, m.focus == paneList && i == m.board.col))
 	}
 	return strings.Join(joinColumns(panes), "\n")
 }
