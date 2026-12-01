@@ -659,3 +659,36 @@ func TestHookAllowsOnlyListedTools(t *testing.T) {
 		}
 	}
 }
+
+// A desk: section alone makes the task in that section's local-only project, online too:
+// Asana is asked nothing and local_only comes back. With an Asana project or parent the
+// call is refused.
+func TestDeskCreateInDeskSection(t *testing.T) {
+	st := seed(t)
+	fake := newDeskAsana(t)
+	s := deskServer(t, st)
+	s.NewSyncer = fake.syncer(st)
+	cs := connectAs(t, s, "test")
+	var p ProjectWriteOutput
+	mustCall(t, cs, "create_project", map[string]any{"name": "ブログ", "local_only": true}, &p)
+	var sec WriteOutput
+	mustCall(t, cs, "create_section", map[string]any{"project": p.ProjectGID, "name": "下書き"}, &sec)
+	before := len(fake.requests())
+
+	var w WriteOutput
+	mustCall(t, cs, "create_task", map[string]any{"name": "x", "section": sec.SectionGID}, &w)
+	if !w.LocalOnly || !gid.IsDesk(w.TaskGID) || w.Sent {
+		t.Fatalf("create_task with a desk section = %+v", w)
+	}
+	var got GetTaskOutput
+	mustCall(t, cs, "get_task", map[string]any{"gid": w.TaskGID}, &got)
+	if m := got.Task.Memberships; len(m) != 1 || m[0].ProjectGID != p.ProjectGID || m[0].SectionName != "下書き" {
+		t.Errorf("made in %+v, want ブログ / 下書き", m)
+	}
+	wantError(t, cs, "create_task", map[string]any{"name": "x", "section": sec.SectionGID, "project": "p1"}, "local-only", "Asana")
+	wantError(t, cs, "create_task", map[string]any{"name": "x", "section": sec.SectionGID, "parent": "t1"}, "local-only", "Asana task")
+	if got := fake.requests(); len(got) != before {
+		t.Errorf("asked Asana: %v", got[before:])
+	}
+	fake.noDesk(t)
+}

@@ -757,3 +757,53 @@ func TestDeskLocalExport(t *testing.T) {
 		t.Errorf("the export has the task sent to Asana:\n%s", b)
 	}
 }
+
+// --section desk:… alone makes the task in that section's local-only project: no Asana
+// request, local_only, and .asana.json's Asana project is not used. With an Asana project
+// or parent it is refused.
+func TestDeskCreateInDeskSection(t *testing.T) {
+	path, fake, run := onlineDesk(t)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".asana.json"), []byte(`{"project": "新居"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := getwd
+	getwd = func() (string, error) { return dir, nil }
+	t.Cleanup(func() { getwd = old })
+	must := func(args ...string) string {
+		t.Helper()
+		out, errOut, err := run(args...)
+		if err != nil {
+			t.Fatalf("%v: %v\n%s%s", args, err, out, errOut)
+		}
+		return out
+	}
+	must("project", "create", "下書き", "--local-only")
+	sg := decode[writeResult](t, must("--json", "section", "create", "公開済み", "--project", "下書き")).SectionGID
+	if !gid.IsDesk(sg) {
+		t.Fatalf("section = %q", sg)
+	}
+	w := decode[writeResult](t, must("--json", "task", "create", "記事", "--section", sg))
+	if !gid.IsDesk(w.TaskGID) || !w.LocalOnly || w.Sent {
+		t.Fatalf("task create --section desk: = %+v", w)
+	}
+	d := decode[readmodel.TaskDetail](t, must("--json", "task", "show", w.TaskGID, "--offline"))
+	if len(d.Memberships) != 1 || d.Memberships[0].ProjectName != "下書き" || d.Memberships[0].SectionName != "公開済み" {
+		t.Errorf("made in %+v, want 下書き / 公開済み", d.Memberships)
+	}
+	for _, args := range [][]string{
+		{"task", "create", "x", "--section", sg, "--project", "新居"},
+		{"task", "create", "x", "--section", sg, "--parent", "t1"},
+	} {
+		if _, _, err := run(args...); err == nil {
+			t.Errorf("%v should be refused", args)
+		}
+	}
+	if ops := cliOps(t, path); len(ops) != 0 {
+		t.Errorf("queued %v", opKinds(ops))
+	}
+	if n := len(fake.requests()); n != 0 {
+		t.Errorf("asked Asana: %v", fake.requests())
+	}
+	fake.noDesk(t)
+}

@@ -52,20 +52,25 @@ func needDesk(d *Desk) (*Desk, error) {
 
 // --- creating a task (design.md 3 章, create_task の作り先) ---
 
-// createOnDesk creates the task on the desk when in says so: a desk parent, local_only, or
-// a desk project. handled is false for a task to create in Asana.
+// createOnDesk creates the task on the desk when in says so: a desk parent, local_only, a
+// desk project, or a desk section (in its local-only project). handled is false for a task to create in Asana.
 func (t *Tasks) createOnDesk(ctx context.Context, in CreateTaskInput, now time.Time) (g string, handled bool, err error) {
-	parentDesk, projectDesk := gid.IsDesk(in.Parent), gid.IsDesk(in.Project)
+	parentDesk, projectDesk, sectionDesk := gid.IsDesk(in.Parent), gid.IsDesk(in.Project), gid.IsDesk(in.Section)
 	if in.Parent != "" && !parentDesk { // an Asana parent
 		switch {
 		case in.LocalOnly:
 			return "", true, deskCross("local_only: parent %s is an Asana task; a local-only task cannot be its subtask (leave out local_only to create it in Asana)", in.Parent)
 		case projectDesk:
 			return "", true, deskCross("parent %s is an Asana task and project %s is local-only; a task cannot be in both", in.Parent, in.Project)
+		case sectionDesk:
+			return "", true, deskCross("parent %s is an Asana task and section %s is local-only; a task cannot be in both", in.Parent, in.Section)
 		}
 		return "", false, nil
 	}
-	if !parentDesk && !in.LocalOnly && !projectDesk {
+	if sectionDesk && in.Project != "" && !projectDesk && !in.LocalOnly { // an Asana project
+		return "", true, deskCross("section %s is local-only and project %s is in Asana; a task cannot be in both", in.Section, in.Project)
+	}
+	if !parentDesk && !in.LocalOnly && !projectDesk && !sectionDesk {
 		return "", false, nil
 	}
 	d, err := needDesk(t.Desk)

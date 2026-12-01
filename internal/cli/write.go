@@ -310,7 +310,9 @@ func (a *app) taskCreateCmd() *cobra.Command {
 			}
 			defer st.Close()
 			o.name = strings.Join(args, " ")
-			if !cmd.Flags().Changed("project") && o.parent == "" && !o.localOnly { // .asana.json names an Asana project
+			// .asana.json names an Asana project: not for a local-only task, nor one in a
+			// local-only section (desk:), which is in its own local-only project
+			if !cmd.Flags().Changed("project") && o.parent == "" && !o.localOnly && !idgid.IsDesk(o.section) {
 				c, err := a.repoContext()
 				if err != nil {
 					return err
