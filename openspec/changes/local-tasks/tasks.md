@@ -20,7 +20,7 @@
 ## 3. app + store: 上げる・写す
 - [ ] 3.1 上げる (条件付きの更新で権利を取り、1 つのトランザクションで `local:` のタスクと、頼まれたコメントを積み、`sent_to` を書く。Markdown を Asana の形に。2 回目は前の結果)
 - [ ] 3.2 `replaceLocalTaskGID`・`ReplaceLocalStory` で手元を付け替える。`resultTables` に `desk_tasks.sent_to`。上げなかったコメントをメモのタスクに移す
-- [ ] 3.3 捨てる処理 (`DiscardOp`・`discardLocalTask`・`DiscardDeletedTask`・`ResetUpTo`) から手元に戻す。`sent_values` と比べて違う項目だけ書き戻す。4xx の `rejected`。`maybe_in_asana_since` の照合 (`send_target`、今の照合の部品、照合できない間は上げるのを断る)。`SettleDeskSends` (読み取りで調べ、要るときだけ書く)
+- [ ] 3.3 捨てる処理 (`DiscardOp`・`discardLocalTask`・`DiscardDeletedTask`・`ResetUpTo`) から手元に戻す。`sent_values` と比べて違う項目だけ書き戻す。4xx の `rejected`。`maybe_in_asana_since` の照合 (`send_target`、今の照合の部品、照合できない間は上げるのを断る。サブタスクは親の照合が済んでから)。`SettleDeskSends` (読み取りで調べ、要るときだけ書く)
 - [ ] 3.4 手元のプロジェクトを上げる (条件付きの `sending_since`、照合、10 分と 2 回で作り直す、セクションを名前で再利用)
 - [ ] 3.5 写す (`dropped`)・移す (詳細を取り直してから、TUI・CLI だけ)
 - [ ] 3.6 テスト: 2 回呼ぶ、オフラインで上げて取り消す、送ったあと初期化、400 で戻る、502 で照合、親だけ送れて子が断られる、コメントが断られる、移行前からの古いプロセスが送った後の付け替え、プロジェクトを同時に上げる
