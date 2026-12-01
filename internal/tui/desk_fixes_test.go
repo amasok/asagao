@@ -2,9 +2,12 @@ package tui
 
 import (
 	"context"
+	"os"
 	"slices"
 	"strings"
 	"testing"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/desk"
@@ -116,4 +119,54 @@ func TestDeskStaleReadsAreDropped(t *testing.T) {
 		t.Errorf("the activity went back: %+v", h.m.desk.acts)
 	}
 	_ = memo
+}
+
+// A comment on a local task that cannot be saved (the task was deleted meanwhile) keeps
+// what was typed in a file and says where: rewritten in the editor, and typed with c.
+func TestDeskCommentNotSavedIsKept(t *testing.T) {
+	st := fixtureStore(t)
+	_, task := deskNotes(t, st)
+	agent := newDeskWriter(t, st, desk.ByMCPClient("claude-code"), testNow)
+	h := deskHarness(t, st, 160, 40)
+	h.openDeskProject("作業メモ")
+	h.selectTaskNamed("#123 を直す手順")
+	h.key("l")
+	h.m.deps.RunEditor = func(path string, done func(error) tea.Msg) tea.Cmd {
+		inner := fakeEditor(t, func(s string) string { return strings.Replace(s, "調べたこと", "調べ直したこと", 1) })(path, done)
+		return func() tea.Msg {
+			if _, err := agent.d.DeleteTask(context.Background(), task); err != nil {
+				t.Error(err)
+			}
+			return inner()
+		}
+	}
+	h.cursorTo(itemComment)
+	h.key("enter")
+	h.key("enter") // 書き直す（エディタ）
+	kept := func(want string) {
+		t.Helper()
+		i := strings.Index(h.m.status, "。内容は ")
+		if !strings.Contains(h.m.status, "保存できませんでした (") || i < 0 {
+			t.Fatalf("status %q", h.m.status)
+		}
+		path := strings.TrimSuffix(h.m.status[i+len("。内容は "):], " に残しました")
+		b, err := os.ReadFile(path)
+		if err != nil || !strings.Contains(string(b), want) {
+			t.Errorf("the file %s: %q %v", path, b, err)
+		}
+	}
+	kept("調べ直したこと")
+
+	// c (one line) on a task deleted after it was opened.
+	task2 := agent.task(desk.NewTask{ParentGID: "", ProjectGID: h.m.currentProject(), Name: "消される"})
+	h.run(h.m.loadTasks())
+	h.key("h")
+	h.selectTaskNamed("消される")
+	h.key("c")
+	h.typeText("一行のコメント")
+	if _, err := agent.d.DeleteTask(context.Background(), task2); err != nil {
+		t.Fatal(err)
+	}
+	h.key("enter")
+	kept("一行のコメント")
 }

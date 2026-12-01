@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/rich"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/richtext"
@@ -15,8 +16,12 @@ import (
 // my comments or on an attachment opens a short list of actions; a delete, which cannot
 // be undone once sent, is confirmed first ("やめる" is the default).
 
-// isMyComment reports whether c was written by the logged-in user.
+// isMyComment reports whether c was written by the logged-in user. Every comment of a
+// local-only task is (it is on this computer only, whoever wrote it there).
 func (m *Model) isMyComment(c readmodel.StoryView) bool {
+	if localgid.IsDesk(c.GID) {
+		return c.Type == "comment"
+	}
 	return c.Type == "comment" && c.CreatedBy != nil && m.detail.me != "" && c.CreatedBy.GID == m.detail.me
 }
 
@@ -78,7 +83,11 @@ func (m *Model) handleItemPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 					what = "説明に埋め込まれたこの画像" // the description loses it too
 				}
 			}
-			m.picker = &picker{kind: pickConfirmDel, title: what + "を削除しますか？（Asana に送ったあとは取り消せません）",
+			after := "（Asana に送ったあとは取り消せません）"
+			if localgid.IsDesk(gid) {
+				after = "（「" + markLocal + " " + deskActivityName + "」から戻せます）"
+			}
+			m.picker = &picker{kind: pickConfirmDel, title: what + "を削除しますか？" + after,
 				items: []pickerItem{{label: "やめる"}, {label: "削除する", value: item.value}}}
 		}
 		return nil, true
@@ -138,7 +147,7 @@ func (m *Model) applyCommentEdit(msg commentDoneMsg, text string) tea.Cmd {
 	comments, story := m.comments(m.deps.Now()), msg.story
 	return func() tea.Msg {
 		if err := comments.Edit(m.ctx, story, text); err != nil {
-			return writeDoneMsg{err: err}
+			return writeDoneMsg{err: deskKeepTyped(err, text, "asagao-comment-*.md")}
 		}
 		return writeDoneMsg{status: "コメントを書き直しました"}
 	}

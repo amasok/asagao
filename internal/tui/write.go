@@ -489,7 +489,7 @@ func (m *Model) addComment(taskGID, text string) tea.Cmd {
 	return func() tea.Msg {
 		// Markdown -> Asana rich text, like the comment editor (C), the CLI and MCP
 		if _, err := comments.Add(m.ctx, taskGID, text); err != nil {
-			return writeDoneMsg{err: err}
+			return writeDoneMsg{err: deskKeepTyped(err, text, "asagao-comment-*.md")}
 		}
 		return writeDoneMsg{status: "コメントしました"}
 	}
