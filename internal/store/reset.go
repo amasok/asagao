@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"time"
 
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -92,6 +93,12 @@ func (s *Store) ResetUpTo(ctx context.Context, upTo int64, now time.Time) (unsen
 		if _, err := tx.ExecContext(ctx, "DELETE FROM discarded_changes"); err != nil {
 			return err
 		}
+		// The local-only data stays (Issue #99). What was sent of it: re-pointed when Asana
+		// made it (the mappings go with sync_state), else back to the desk below, with each
+		// entry that sent it (and as lost, when no entry is left).
+		if err := deskSettleTx(ctx, tx, now); err != nil {
+			return err
+		}
 		idRows, err := tx.QueryContext(ctx, "SELECT id FROM outbox ORDER BY id")
 		if err != nil {
 			return err
@@ -105,8 +112,21 @@ func (s *Store) ResetUpTo(ctx context.Context, upTo int64, now time.Time) (unsen
 			if err != nil {
 				return err
 			}
-			if _, err := s.recordDiscard(ctx, tx, op, readmodel.DiscardReasonReset, now); err != nil {
+			reason := readmodel.DiscardReasonReset
+			onDesk, err := deskSendOf(ctx, tx, op)
+			if err != nil {
 				return err
+			}
+			if onDesk {
+				reason = readmodel.DiscardReasonResetReturned
+			}
+			if _, err := s.recordDiscard(ctx, tx, op, reason, now); err != nil {
+				return err
+			}
+			if onDesk {
+				if err := deskReturnOp(ctx, tx, op, desk.ActionReturnReset, false, now); err != nil {
+					return err
+				}
 			}
 		}
 		// Children first; deleting tasks and stories also clears the full-text indexes

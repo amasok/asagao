@@ -83,6 +83,18 @@ func (s *Store) DeleteTaskLocal(ctx context.Context, gid string, now time.Time) 
 	var p DeletePlan
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		var err error
+		p, err = deleteTaskTx(ctx, tx, gid, now)
+		return err
+	})
+	return p, err
+}
+
+// deleteTaskTx is DeleteTaskLocal within tx (moving an Asana task to the desk deletes it
+// in the transaction that copies it, Issue #99).
+func deleteTaskTx(ctx context.Context, tx *sql.Tx, gid string, now time.Time) (DeletePlan, error) {
+	var p DeletePlan
+	err := func() error {
+		var err error
 		if p, err = planDelete(ctx, tx, gid); err != nil {
 			return err
 		}
@@ -111,7 +123,7 @@ func (s *Store) DeleteTaskLocal(ctx context.Context, gid string, now time.Time) 
 		}
 		op := &Op{Kind: OpDeleteTask, TaskGID: gid, State: OpPending, CreatedAt: formatTime(now)}
 		return savePayload(ctx, tx, op, outbox.DeleteTask{Name: p.Name})
-	})
+	}()
 	return p, err
 }
 

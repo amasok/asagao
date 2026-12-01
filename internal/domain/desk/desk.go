@@ -98,7 +98,56 @@ const (
 	ActionDeleteSection Action = "delete_section"
 	// ActionRestore: something deleted was put back from backups/desk-deleted.jsonl.
 	ActionRestore Action = "restore"
+
+	// Sending to Asana and back (Issue #99, design.md 5 章).
+	ActionSend        Action = "send"         // queued to be sent to Asana
+	ActionSent        Action = "sent"         // created in Asana: it is a mark now
+	ActionSendProject Action = "send_project" // a project created in Asana (its tasks follow)
+	ActionCopy        Action = "copy"         // copied from Asana
+	ActionMoveIn      Action = "move_in"      // moved from Asana (copied, the Asana task deleted)
+	// The send came back to the desk: discarded by the user (or its target gone), by a
+	// reset, refused by Asana, or lost (no trace of it in the outbox: SettleDeskSends).
+	ActionReturn         Action = "return"
+	ActionReturnReset    Action = "return_reset"
+	ActionReturnRejected Action = "return_rejected"
+	ActionReturnLost     Action = "return_lost"
+	// ActionMaybeCleared: a task that might have been in Asana was not found there.
+	ActionMaybeCleared Action = "maybe_cleared"
 )
+
+// BySystem is who writes what asagao does to the desk by itself: re-pointing what was
+// sent, returning what came back (the activity shows it as システム).
+const BySystem = "system"
+
+// MemoName is the name of the local task that keeps what stayed on the desk of a task
+// sent to Asana (its comments not sent): 「<name>」のメモ.
+func MemoName(name string) string { return "「" + name + "」のメモ" }
+
+// MemoNotes is the description of that task: where the task went.
+func MemoNotes(sentTo string) string { return "Asana に上げたタスク: " + sentTo }
+
+// CommentHead is the start of a comment as a send's dry run shows it: its first
+// CommentHeadRunes characters, on one line.
+func CommentHead(md string) string {
+	s := strings.Join(strings.Fields(md), " ")
+	r := []rune(s)
+	if len(r) > CommentHeadRunes {
+		return string(r[:CommentHeadRunes]) + "…"
+	}
+	return s
+}
+
+// CommentHeadRunes is how many characters of a comment a send's dry run shows.
+const CommentHeadRunes = 60
+
+// ProjectRetryAfter is how long after an attempt to create a local project in Asana whose
+// result is unknown (and that was looked for twice without being found) it is created
+// again (design.md 「決めること」の 12).
+const ProjectRetryAfter = 10 * time.Minute
+
+// ProjectChecksBeforeRetry is how often that project is looked for before it is created
+// again.
+const ProjectChecksBeforeRetry = 2
 
 // TaskFields are the fields a local-only task has (as the MCP tools name them): what the
 // errors for the others list as supported.

@@ -78,9 +78,21 @@ func checkDeskKept(t *testing.T, s *Store, before deskSnapshot, what string) {
 
 func TestDeskSurvivesWhatClearsTheCache(t *testing.T) {
 	ctx := context.Background()
+	// A reset clears the outbox and the mappings: the task being sent, whose send then
+	// leaves no trace, comes back to the desk, as maybe in Asana since it was sent.
+	returned := func(snap *deskSnapshot) {
+		for i, tk := range snap.Rows.Tasks {
+			if tk.SentTo != "" {
+				tk.SentTo, tk.ReturnedAt, tk.MaybeInAsanaSince = "", deskTime(testNow), tk.SentAt
+				snap.Rows.Tasks[i] = tk
+			}
+		}
+		snap.Meta[deskMetaRev] = "8"
+	}
 	for _, tc := range []struct {
 		name string
 		run  func(t *testing.T, s *Store)
+		want func(*deskSnapshot)
 	}{
 		{"full sync prune of tasks", func(t *testing.T, s *Store) {
 			n, err := s.PruneTasks(ctx, map[string]bool{})
@@ -88,23 +100,23 @@ func TestDeskSurvivesWhatClearsTheCache(t *testing.T) {
 			if n == 0 {
 				t.Fatal("nothing pruned: the test does not test")
 			}
-		}},
+		}, nil},
 		{"events 404/403 (DeleteGoneTasks)", func(t *testing.T, s *Store) {
 			_, err := s.DeleteGoneTasks(ctx, []string{"t1", "t2", "t3", "t4", "t1a"})
 			must(t, err)
-		}},
+		}, nil},
 		{"ReplaceSections", func(t *testing.T, s *Store) {
 			must(t, s.ReplaceSections(ctx, "p1", nil))
-		}},
+		}, nil},
 		{"PruneProjects", func(t *testing.T, s *Store) {
 			must(t, s.PruneProjects(ctx, "w1", nil))
-		}},
+		}, nil},
 		{"PruneWorkspaces", func(t *testing.T, s *Store) {
 			must(t, s.PruneWorkspaces(ctx, nil))
-		}},
+		}, nil},
 		{"ReplaceStories", func(t *testing.T, s *Store) {
 			must(t, s.ReplaceStories(ctx, "t3", nil, testNow))
-		}},
+		}, nil},
 		{"ResetUpTo", func(t *testing.T, s *Store) {
 			must(t, s.UpdateTaskLocal(ctx, "t1", map[string]any{"name": "未送信"}, testNow))
 			_, err := s.ResetUpTo(ctx, AnyUnsent, testNow)
@@ -112,15 +124,15 @@ func TestDeskSurvivesWhatClearsTheCache(t *testing.T) {
 			if st, _ := s.Stats(ctx); st.Tasks != 0 {
 				t.Fatalf("reset left %d tasks", st.Tasks)
 			}
-		}},
+		}, returned},
 		{"ResetWithBackup", func(t *testing.T, s *Store) {
 			_, err := s.ResetWithBackup(ctx, filepath.Join(t.TempDir(), "backups"), AnyUnsent, testNow)
 			must(t, err)
-		}},
+		}, returned},
 		{"re-upsert of the cache", func(t *testing.T, s *Store) {
 			must(t, s.UpsertTasks(ctx, []asana.Task{{GID: "t1", Name: "上書き"}}))
 			must(t, s.UpsertProjects(ctx, "w1", []asana.Project{{GID: "p1", Name: "p"}}, "me"))
-		}},
+		}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newTestStore(t)
@@ -130,6 +142,9 @@ func TestDeskSurvivesWhatClearsTheCache(t *testing.T) {
 				t.Fatalf("desk %+v", before.Rows)
 			}
 			tc.run(t, s)
+			if tc.want != nil {
+				tc.want(&before)
+			}
 			checkDeskKept(t, s, before, tc.name)
 			// and it can still be read and written
 			if ts, err := s.DeskTasks(ctx, readmodel.TaskFilter{}); err != nil || len(ts) != 3 {

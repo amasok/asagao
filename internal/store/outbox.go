@@ -15,6 +15,7 @@ import (
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/commitref"
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/task"
@@ -347,13 +348,25 @@ func restorePosition(ctx context.Context, tx *sql.Tx, gid, projectGID string, ba
 
 // CreateTaskLocal inserts a task with a temporary "local:" gid and queues its creation.
 func (s *Store) CreateTaskLocal(ctx context.Context, nt NewTask, now time.Time) (string, error) {
+	var gid string
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		var err error
+		gid, err = createTaskTx(ctx, tx, nt, false, now)
+		return err
+	})
+	return gid, err
+}
+
+// createTaskTx is CreateTaskLocal within tx; completed creates the task completed (a
+// local-only task sent to Asana as it is, Issue #99).
+func createTaskTx(ctx context.Context, tx *sql.Tx, nt NewTask, completed bool, now time.Time) (string, error) {
 	if strings.TrimSpace(nt.Name) == "" {
 		return "", errors.New("タスク名が空です")
 	}
 	if nt.ParentGID != "" {
 		// its own workspace, else its project's (as TaskWorkspace: the 402 of a start date
 		// is recorded and looked up by it)
-		ws, err := taskWorkspace(ctx, s.db, nt.ParentGID)
+		ws, err := taskWorkspace(ctx, tx, nt.ParentGID)
 		if errors.Is(err, ErrNotFound) {
 			return "", fmt.Errorf("parent task %s: %w", nt.ParentGID, ErrNotFound)
 		} else if err != nil {
@@ -363,7 +376,7 @@ func (s *Store) CreateTaskLocal(ctx context.Context, nt NewTask, now time.Time) 
 		nt.ProjectGID, nt.SectionGID = "", "" // subtasks are not in projects
 	}
 	if nt.WorkspaceGID == "" && nt.ProjectGID != "" {
-		if err := s.db.QueryRowContext(ctx, "SELECT workspace_gid FROM projects WHERE gid = ?", nt.ProjectGID).Scan(&nt.WorkspaceGID); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT workspace_gid FROM projects WHERE gid = ?", nt.ProjectGID).Scan(&nt.WorkspaceGID); err != nil {
 			return "", notFound(err, "project "+nt.ProjectGID)
 		}
 	}
@@ -377,7 +390,7 @@ func (s *Store) CreateTaskLocal(ctx context.Context, nt NewTask, now time.Time) 
 		if _, err := time.Parse(time.DateOnly, nt.StartOn); err != nil {
 			return "", fmt.Errorf("start_on は YYYY-MM-DD で書いてください: %q", nt.StartOn)
 		}
-		if err := startOnOffered(ctx, s.db, nt.WorkspaceGID, now); err != nil {
+		if err := startOnOffered(ctx, tx, nt.WorkspaceGID, now); err != nil {
 			return "", err
 		}
 	}
@@ -386,12 +399,19 @@ func (s *Store) CreateTaskLocal(ctx context.Context, nt NewTask, now time.Time) 
 		Parent: nt.ParentGID, Project: nt.ProjectGID, Section: nonEmpty(nt.SectionGID),
 		Notes: nonEmpty(nt.Notes), HTMLNotes: nonEmpty(nt.HTMLNotes), DueOn: nonEmpty(nt.DueOn),
 		StartOn: nonEmpty(nt.StartOn), Assignee: nonEmpty(nt.AssigneeGID)}
-	err := s.tx(ctx, func(tx *sql.Tx) error {
+	var completedAt any // NULL, as a task made not completed
+	if completed {
+		payload.Completed = &completed
+		completedAt = formatTime(now)
+	}
+	err := func() error {
 		ts := formatTime(now)
 		if _, err := tx.ExecContext(ctx, `INSERT INTO tasks
-			(gid, workspace_gid, name, notes, html_notes, due_on, start_on, assignee_gid, parent_gid, created_at, modified_at)
-			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			gid, nt.WorkspaceGID, nt.Name, nt.Notes, nt.HTMLNotes, nt.DueOn, nt.StartOn, nt.AssigneeGID, nt.ParentGID, ts, ts); err != nil {
+			(gid, workspace_gid, name, notes, html_notes, due_on, start_on, assignee_gid, parent_gid, created_at, modified_at,
+				completed, completed_at)
+			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			gid, nt.WorkspaceGID, nt.Name, nt.Notes, nt.HTMLNotes, nt.DueOn, nt.StartOn, nt.AssigneeGID, nt.ParentGID, ts, ts,
+			completed, completedAt); err != nil {
 			return err
 		}
 		if nt.ParentGID != "" {
@@ -411,7 +431,7 @@ func (s *Store) CreateTaskLocal(ctx context.Context, nt NewTask, now time.Time) 
 			}
 		}
 		return savePayload(ctx, tx, &Op{Kind: OpCreateTask, TaskGID: gid, State: OpPending, CreatedAt: ts}, payload)
-	})
+	}()
 	return gid, err
 }
 
@@ -717,6 +737,11 @@ func discardLocalTask(ctx context.Context, tx *sql.Tx, gid string, counted bool)
 			return err
 		}
 	}
+	// A local-only task being sent as it goes back to the desk (Issue #99), before its
+	// task and entries are removed (it compares what it was sent with with the task).
+	if err := deskReturnSend(ctx, tx, gid, desk.ActionReturn, false, time.Time{}); err != nil {
+		return err
+	}
 	var parent string
 	_ = tx.QueryRowContext(ctx, "SELECT parent_gid FROM tasks WHERE gid = ?", gid).Scan(&parent)
 	for _, q := range []string{"DELETE FROM outbox WHERE task_gid = ?", "DELETE FROM tasks WHERE gid = ?"} {
@@ -763,6 +788,10 @@ func replaceLocalTaskGID(ctx context.Context, tx *sql.Tx, local, real string) er
 			return err
 		}
 	}
+	// A local-only task sent as local becomes a mark of the Asana task (Issue #99).
+	if err := deskTaskSent(ctx, tx, local, real); err != nil {
+		return err
+	}
 	// Remember the mapping so callers holding the local gid can find the task.
 	return recordResult(ctx, tx, resultPrefixTask, local, real)
 }
@@ -801,6 +830,9 @@ func replaceLocalStory(ctx context.Context, tx *sql.Tx, localGID, taskGID string
 		return err
 	}
 	if err := recordResult(ctx, tx, resultPrefixStory, localGID, st.GID); err != nil {
+		return err
+	}
+	if err := deskCommentSent(ctx, tx, localGID); err != nil { // a local-only comment sent (Issue #99)
 		return err
 	}
 	return reapplyStoryOps(ctx, tx, taskGID) // edits or a delete queued while it was being sent

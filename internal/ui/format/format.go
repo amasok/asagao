@@ -100,7 +100,12 @@ func DiscardLine(d readmodel.Discard) string {
 	if d.TaskName != "" {
 		s = "「" + d.TaskName + "」: " + s
 	}
-	if d.IsReset() {
+	switch {
+	case d.Reason == readmodel.DiscardReasonResetReturned:
+		s += "（初期化で破棄。手元に戻しました）"
+	case d.Reason == readmodel.DiscardReasonRejected:
+		s += "（Asana が受け付けなかったため、手元に戻しました）"
+	case d.IsReset():
 		s += "（初期化で破棄）"
 	}
 	return termsafe.String(s)

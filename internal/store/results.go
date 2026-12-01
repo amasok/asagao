@@ -41,9 +41,11 @@ var resultKinds = map[string][]Kind{
 // resultTables are, per mapping prefix, the local gids in the rows that would still carry
 // one when the swap to the Asana gid has not happened (or not everywhere).
 var resultTables = map[string][]string{
-	resultPrefixTask: {localIn("tasks", "gid"), localIn("tasks", "parent_gid"),
-		localIn("task_dependencies", "task_gid"), localIn("task_dependencies", "dependency_gid")},
-	resultPrefixStory:      {localIn("stories", "gid")},
+	// A local-only task being sent (or sent by an older process, not re-pointed yet:
+	// SettleDeskSends finds it by this mapping) keeps it too (deskSentTaskRefs).
+	resultPrefixTask: append([]string{localIn("tasks", "gid"), localIn("tasks", "parent_gid"),
+		localIn("task_dependencies", "task_gid"), localIn("task_dependencies", "dependency_gid")}, deskSentTaskRefs...),
+	resultPrefixStory:      append([]string{localIn("stories", "gid")}, deskSentCommentRefs...),
 	resultPrefixAttachment: {localIn("attachments", "gid")},
 	resultPrefixStatus:     {localIn("status_updates", "gid")},
 	resultPrefixTag:        {localIn("tags", "gid"), localIn("task_tags", "tag_gid")},

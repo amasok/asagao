@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
@@ -57,6 +58,11 @@ func (s *Store) DiscardDeletedTask(ctx context.Context, taskGID, reason string, 
 				return err
 			}
 			out = append(out, d)
+			// What it sent of the desk goes back there (Issue #99): Asana answered that its
+			// target is gone, so only an earlier request may have made it.
+			if err := deskReturnOp(ctx, tx, op, desk.ActionReturnRejected, true, now); err != nil {
+				return err
+			}
 			if _, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", id); err != nil {
 				return err
 			}

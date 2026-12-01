@@ -83,6 +83,12 @@ func (w *deskWrite) log(action desk.Action, target, project, name string) error 
 		(SELECT id FROM desk_activity ORDER BY id DESC LIMIT 1 OFFSET ?)`, desk.ActivityKept); err != nil {
 		return err
 	}
+	return w.bumpRev()
+}
+
+// bumpRev adds one to desk_meta.rev without an activity row (a change too small to list,
+// as a comment sent to Asana leaving the desk).
+func (w *deskWrite) bumpRev() error {
 	_, err := w.exec(`INSERT INTO desk_meta(key, value) VALUES(?, '1')
 		ON CONFLICT(key) DO UPDATE SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT)`, deskMetaRev)
 	return err
