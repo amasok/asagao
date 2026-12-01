@@ -260,12 +260,12 @@ func Value(s string) bool {
 }
 
 // ForeignID reports whether s, by its form, is the id of a place other than Asana: a
-// prefixed id ("desk:…", "local:…", "gh:…", any other prefix but a URL's scheme, such as
-// "https://…" or "mailto:…"), or a GitHub node id ("PVTI_lADO…", "PR_kwDO…", "I_kwDO…":
+// prefixed id ("desk:…", "local:…", "gh:…", any other prefix but the schemes of a URL
+// Asana takes: urlSchemes), or a GitHub node id ("PVTI_lADO…", "PR_kwDO…", "I_kwDO…":
 // upper-case letters, '_', then letters, digits, '-' and '_').
 func ForeignID(s string) bool {
 	if p := gid.PrefixOf(s); p != "" {
-		return p != "mailto:" && !strings.HasPrefix(s[len(p):], "//")
+		return !urlSchemes[p]
 	}
 	head, tail, ok := strings.Cut(s, "_")
 	if !ok || head == "" || tail == "" {
@@ -283,6 +283,10 @@ func ForeignID(s string) bool {
 	}
 	return true
 }
+
+// urlSchemes are the prefixes of the URLs Asana takes (a webhook's target, a link, an
+// e-mail address): only these are not ids of another place ("desk://x" is one).
+var urlSchemes = map[string]bool{"http:": true, "https:": true, "mailto:": true}
 
 // freeTextKey reports whether the field k of a request's body holds text a user or an
 // agent wrote (a name, a description, a comment, its rich text), which may mention any id
