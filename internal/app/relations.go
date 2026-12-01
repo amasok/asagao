@@ -2,11 +2,11 @@ package app
 
 import (
 	"context"
-	"github.com/amasok/asagao/internal/domain/capability"
 	"maps"
 	"slices"
 	"time"
 
+	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/readmodel"
 )

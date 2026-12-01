@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"github.com/amasok/asagao/internal/domain/capability"
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
@@ -64,38 +65,13 @@ func (s *Sections) Move(ctx context.Context, taskGID, project, section string) e
 // own), section one of its sections ("" its first, returned as ""); an Asana project is
 // refused (send_to_asana). An Asana task cannot go to a local-only one (copy_to_local).
 func (s *Sections) ResolveMove(ctx context.Context, taskGID, project, section string) (projectGID, sectionGID string, err error) {
-	if isDesk(taskGID) {
-		d, err := needDesk(s.Desk)
-		if err != nil {
-			return "", "", err
-		}
-		return s.deskMoveTarget(ctx, d, taskGID, project, section)
-	}
-	if err := asanaMoveToDesk(taskGID, project, section); err != nil {
-		return "", "", err
-	}
-	return s.Store.ResolveMove(ctx, taskGID, project, section)
+	return s.backend(taskGID).resolveMove(ctx, taskGID, project, section)
 }
 
 // MoveHere moves task taskGID to the section sectionGID of the project projectGID, both
 // gids the user already chose (the TUI's board and section chooser).
 func (s *Sections) MoveHere(ctx context.Context, taskGID, projectGID, sectionGID string) error {
-	if isDesk(taskGID) {
-		for _, x := range []string{projectGID, sectionGID} {
-			if x != "" && !isDesk(x) {
-				return deskCross("local-only task %s cannot be moved into Asana %s; use send_to_asana", taskGID, x)
-			}
-		}
-		d, err := needDesk(s.Desk)
-		if err != nil {
-			return err
-		}
-		return d.MoveTask(ctx, taskGID, projectGID, sectionGID, model.Position{})
-	}
-	if err := asanaMoveToDesk(taskGID, projectGID, sectionGID); err != nil {
-		return err
-	}
-	return s.Store.MoveTaskLocal(ctx, taskGID, projectGID, sectionGID, s.Clock())
+	return s.backend(taskGID).moveTask(ctx, taskGID, projectGID, sectionGID)
 }
 
 // Rename renames the section named (or with the gid) section in the project named (or
@@ -111,16 +87,7 @@ func (s *Sections) Rename(ctx context.Context, project, section, name string) (W
 
 // RenameHere renames the section sectionGID, which the user already is on (the TUI).
 func (s *Sections) RenameHere(ctx context.Context, sectionGID, name string) (WriteResult, error) {
-	var err error
-	if isDesk(sectionGID) {
-		var d *Desk
-		if d, err = needDesk(s.Desk); err == nil {
-			err = d.RenameSection(ctx, sectionGID, name)
-		}
-	} else {
-		err = s.Store.RenameSectionLocal(ctx, sectionGID, name, s.Clock())
-	}
-	if err != nil {
+	if err := s.backend(sectionGID).renameSection(ctx, sectionGID, name); err != nil {
 		return WriteResult{}, err
 	}
 	return wroteTo(sectionGID, sectionGID), nil
@@ -189,44 +156,23 @@ func (s *Sections) Create(ctx context.Context, project, name string, at SectionP
 }
 
 func (s *Sections) create(ctx context.Context, project, name string, at SectionPlace) (string, gid.Place, error) {
-	projectGID, onDesk, err := resolveProjectEither(ctx, s.Desk, s.Store.ResolveProject, project)
+	projectGID, _, err := resolveProjectEither(ctx, s.Desk, s.Store.ResolveProject, project)
 	if err != nil {
 		return "", 0, err
 	}
-	if onDesk {
-		d, err := needDesk(s.Desk)
-		if err != nil {
-			return "", 0, err
-		}
-		pos, err := s.sectionPlaceOnDesk(ctx, d, projectGID, at)
-		if err != nil {
-			return "", 0, err
-		}
-		g, err := d.CreateSection(ctx, projectGID, name, pos)
-		return g, gid.PlaceDesk, err
-	}
-	before, after, err := s.resolvePlace(ctx, projectGID, at)
+	b := s.backend(projectGID)
+	before, after, err := b.placeSection(ctx, projectGID, at)
 	if err != nil {
 		return "", 0, err
 	}
-	g, err := s.CreateHere(ctx, projectGID, name, before, after)
-	return g, gid.PlaceAsana, err
+	g, err := b.createSection(ctx, projectGID, name, before, after)
+	return g, route(projectGID), err
 }
 
 // CreateHere creates a section in projectGID next to the section gids before / after (at
 // most one), as the TUI does on the section the user is on.
 func (s *Sections) CreateHere(ctx context.Context, projectGID, name, before, after string) (string, error) {
-	if isDesk(projectGID) {
-		d, err := needDesk(s.Desk)
-		if err != nil {
-			return "", err
-		}
-		return d.CreateSection(ctx, projectGID, name, model.Position{Before: before, After: after})
-	}
-	if err := s.inProject(ctx, projectGID); err != nil {
-		return "", err
-	}
-	return s.Store.CreateSectionLocal(ctx, projectGID, name, before, after, s.Clock())
+	return s.backend(projectGID).createSection(ctx, projectGID, name, before, after)
 }
 
 // ResolveIn resolves the section named (or with the gid) section of the project named (or
@@ -266,17 +212,7 @@ func (s *Sections) DeleteHere(ctx context.Context, sectionGID string) (WriteResu
 }
 
 func (s *Sections) deleteHere(ctx context.Context, sectionGID string) error {
-	if isDesk(sectionGID) {
-		d, err := needDesk(s.Desk)
-		if err != nil {
-			return err
-		}
-		return d.DeleteSection(ctx, sectionGID)
-	}
-	if err := s.ofSection(ctx, sectionGID); err != nil {
-		return err
-	}
-	return s.Store.DeleteSectionLocal(ctx, sectionGID, s.Clock())
+	return s.backend(sectionGID).deleteSection(ctx, sectionGID)
 }
 
 // Reorder moves the section named (or with the gid) section of project just before or
@@ -293,19 +229,7 @@ func (s *Sections) Reorder(ctx context.Context, project, section string, at Sect
 }
 
 func (s *Sections) reorder(ctx context.Context, projectGID, gid string, at SectionPlace) error {
-	if isDesk(projectGID) {
-		d, err := needDesk(s.Desk)
-		if err != nil {
-			return err
-		}
-		pos, err := s.sectionPlaceOnDesk(ctx, d, projectGID, at)
-		if err != nil {
-			return err
-		}
-		_, err = s.ReorderHere(ctx, gid, pos.Before, pos.After)
-		return err
-	}
-	before, after, err := s.resolvePlace(ctx, projectGID, at)
+	before, after, err := s.backend(projectGID).placeSection(ctx, projectGID, at)
 	if err != nil {
 		return err
 	}
@@ -322,17 +246,7 @@ func (s *Sections) ReorderHere(ctx context.Context, sectionGID, before, after st
 }
 
 func (s *Sections) reorderHere(ctx context.Context, sectionGID, before, after string) error {
-	if isDesk(sectionGID) {
-		d, err := needDesk(s.Desk)
-		if err != nil {
-			return err
-		}
-		return d.MoveSection(ctx, sectionGID, model.Position{Before: before, After: after})
-	}
-	if err := s.ofSection(ctx, sectionGID); err != nil {
-		return err
-	}
-	return s.Store.MoveSectionLocal(ctx, sectionGID, before, after, s.Clock())
+	return s.backend(sectionGID).moveSection(ctx, sectionGID, before, after)
 }
 
 // MySections returns the sections of my My Tasks list in a workspace ("" for the default
@@ -348,7 +262,7 @@ func (s *Sections) MySections(ctx context.Context, workspaceGID string) ([]readm
 // MoveMine moves task taskGID (assigned to me) to the section of My Tasks named (or with
 // the gid) section.
 func (s *Sections) MoveMine(ctx context.Context, taskGID, section string) error {
-	if err := deskOnlyAsana("My Tasks sections", taskGID); err != nil {
+	if err := needOp(capability.OpMyTasksSections, "My Tasks sections", taskGID); err != nil {
 		return err
 	}
 	if err := s.myIn(ctx, taskGID); err != nil { // before the name: none may be cached then
@@ -363,7 +277,7 @@ func (s *Sections) MoveMine(ctx context.Context, taskGID, section string) error 
 
 // MoveMineHere moves task taskGID to the My Tasks section sectionGID the user chose.
 func (s *Sections) MoveMineHere(ctx context.Context, taskGID, sectionGID string) error {
-	if err := deskOnlyAsana("My Tasks sections", taskGID); err != nil {
+	if err := needOp(capability.OpMyTasksSections, "My Tasks sections", taskGID); err != nil {
 		return err
 	}
 	if err := s.myIn(ctx, taskGID); err != nil {

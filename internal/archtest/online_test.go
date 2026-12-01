@@ -6,21 +6,30 @@ import (
 	"go/parser"
 	"go/token"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/amasok/asagao/internal/app"
 )
 
 // The writes Asana takes at once (making a project, archiving it, its members, templates,
 // duplicates) go through a use case (app.Online, Issue #109), like the writes through the
 // outbox: an entry point does not call the sync engine's write methods itself. The check
 // is by name (it does not resolve types): no method of these names is called in an entry
-// point, whatever it is called on. app.Online's methods have other names (NewProject,
-// ArchiveProject, ChangeMembers, TaskFromTemplate, ProjectFromTemplate, CopyProject).
-var syncerWrites = []string{
-	"CreateProject", "CreateProjectUnchecked", "SetProjectArchived", "SetProjectMembers",
-	"InstantiateTask", "InstantiateProject", "DuplicateProject", "EnsureSections",
-}
+// point, whatever it is called on. The names are app.OnlineWriter's methods (a method
+// added to the port is checked too) and the sync engine's other writes of the kind;
+// app.Online's methods have other names (NewProject, ArchiveProject, ChangeMembers,
+// TaskFromTemplate, ProjectFromTemplate, CopyProject).
+var syncerWrites = func() []string {
+	names := []string{"CreateProjectUnchecked", "EnsureSections"}
+	t := reflect.TypeFor[app.OnlineWriter]()
+	for i := range t.NumMethod() {
+		names = append(names, t.Method(i).Name)
+	}
+	return names
+}()
 
 func TestEntryPointsWriteAsanaThroughApp(t *testing.T) {
 	g := loadModule(t)

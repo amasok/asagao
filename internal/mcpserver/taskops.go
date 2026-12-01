@@ -2,11 +2,11 @@ package mcpserver
 
 import (
 	"context"
-	"github.com/amasok/asagao/internal/app"
-	"github.com/amasok/asagao/internal/asana/model"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 

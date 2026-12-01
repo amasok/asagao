@@ -1,13 +1,14 @@
 package tui
 
 import (
-	tea "charm.land/bubbletea/v2"
-	"github.com/amasok/asagao/internal/app"
-	"github.com/amasok/asagao/internal/domain/capability"
-	"github.com/amasok/asagao/internal/domain/rich"
 	"slices"
 	"strings"
 
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/domain/capability"
+	"github.com/amasok/asagao/internal/domain/rich"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/richtext"
 )

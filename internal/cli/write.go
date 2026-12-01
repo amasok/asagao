@@ -85,14 +85,15 @@ func (r writeResult) onDesk() bool {
 	return true
 }
 
-// stays reports whether task g was written where nothing is sent (a use case said so).
+// stays reports whether task g was written where nothing is sent: as the use case's
+// result for g says, or (a write that returned none for g) as g's place says.
 func (r writeResult) stays(g string) bool {
 	for _, x := range r.results {
-		if !x.NeedsPush && slices.Contains(x.GIDs, g) {
-			return true
+		if slices.Contains(x.GIDs, g) {
+			return !x.NeedsPush
 		}
 	}
-	return false
+	return usecase.LocalOnly(g)
 }
 
 // reportLocalOnly reports a write to local-only data: nothing is pushed.

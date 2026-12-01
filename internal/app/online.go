@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"reflect"
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/capability"
@@ -36,6 +37,9 @@ type Online struct {
 // Online is the use cases that write Asana at once through w (nil: none; then only what
 // stays on this computer can be done).
 func (u *UseCases) Online(clock Clock, w OnlineWriter) *Online {
+	if v := reflect.ValueOf(w); w != nil && v.Kind() == reflect.Pointer && v.IsNil() {
+		w = nil // a nil *sync.Syncer is no writer: offline, not a panic later
+	}
 	return &Online{W: w, Projects: u.Projects(clock), Desk: u.Desk(clock)}
 }
 

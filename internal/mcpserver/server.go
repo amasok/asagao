@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/amasok/asagao/internal/domain/capability"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -22,6 +21,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/auth"
+	"github.com/amasok/asagao/internal/domain/capability"
 	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/rich"
@@ -1005,16 +1005,16 @@ func (s *Server) push(ctx context.Context, taskGID string) WriteOutput {
 	return s.pushTarget(ctx, app.PushTarget{TaskGIDs: []string{taskGID}}) // "" is left out
 }
 
-// pushTarget is push for a write that names what it made (a section, a time entry).
-// written is the output of write r to task taskGID ("" for none): when the use case
-// queued it to be sent, the push right away; when it stays on this computer, that it does.
+// written is the output of write r to task taskGID ("" for none): when it stays on this
+// computer, that it does; else the push right away of what the use case queued.
 func (s *Server) written(ctx context.Context, r app.WriteResult, taskGID string) WriteOutput {
-	if !r.NeedsPush {
+	if r.LocalOnly() {
 		return localOnlyOutput(taskGID)
 	}
 	return s.push(ctx, taskGID)
 }
 
+// pushTarget is push for a write that names what it made (a section, a time entry).
 func (s *Server) pushTarget(ctx context.Context, t app.PushTarget) WriteOutput {
 	out, _ := s.pushReport(ctx, t)
 	return out

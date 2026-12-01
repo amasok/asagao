@@ -53,30 +53,37 @@ func needDesk(d *Desk) (*Desk, error) {
 
 // --- creating a task (design.md 3 章, create_task の作り先) ---
 
-// createOnDesk creates the task on the desk when in says so: a desk parent, local_only, a
-// desk project, or a desk section (in its local-only project). handled is false for a task to create in Asana.
-func (t *Tasks) createOnDesk(ctx context.Context, in CreateTaskInput, now time.Time) (g string, handled bool, err error) {
+// createPlace is the place a task is created in: the desk when in says so (a desk parent,
+// local_only, a desk project, or a desk section in its local-only project), else Asana.
+// A task that would be in both is refused.
+func createPlace(in CreateTaskInput) (gid.Place, error) {
 	parentDesk, projectDesk, sectionDesk := isDesk(in.Parent), isDesk(in.Project), isDesk(in.Section)
 	if in.Parent != "" && !parentDesk { // an Asana parent
 		switch {
 		case in.LocalOnly:
-			return "", true, deskCross("local_only: parent %s is an Asana task; a local-only task cannot be its subtask (leave out local_only to create it in Asana)", in.Parent)
+			return gid.PlaceDesk, deskCross("local_only: parent %s is an Asana task; a local-only task cannot be its subtask (leave out local_only to create it in Asana)", in.Parent)
 		case projectDesk:
-			return "", true, deskCross("parent %s is an Asana task and project %s is local-only; a task cannot be in both", in.Parent, in.Project)
+			return gid.PlaceDesk, deskCross("parent %s is an Asana task and project %s is local-only; a task cannot be in both", in.Parent, in.Project)
 		case sectionDesk:
-			return "", true, deskCross("parent %s is an Asana task and section %s is local-only; a task cannot be in both", in.Parent, in.Section)
+			return gid.PlaceDesk, deskCross("parent %s is an Asana task and section %s is local-only; a task cannot be in both", in.Parent, in.Section)
 		}
-		return "", false, nil
+		return route(in.Parent), nil
 	}
 	if sectionDesk && in.Project != "" && !projectDesk && !in.LocalOnly { // an Asana project
-		return "", true, deskCross("section %s is local-only and project %s is in Asana; a task cannot be in both", in.Section, in.Project)
+		return gid.PlaceDesk, deskCross("section %s is local-only and project %s is in Asana; a task cannot be in both", in.Section, in.Project)
 	}
 	if !parentDesk && !in.LocalOnly && !projectDesk && !sectionDesk {
-		return "", false, nil
+		return gid.PlaceAsana, nil
 	}
+	return gid.PlaceDesk, nil
+}
+
+// createOnDesk creates a local-only task (createPlace chose the desk).
+func (t *Tasks) createOnDesk(ctx context.Context, in CreateTaskInput, now time.Time) (string, error) {
+	parentDesk, projectDesk := isDesk(in.Parent), isDesk(in.Project)
 	d, err := needDesk(t.Desk)
 	if err != nil {
-		return "", true, err
+		return "", err
 	}
 	var unsupported []string
 	if in.Assignee != "" && in.Assignee != "me" {
@@ -86,18 +93,18 @@ func (t *Tasks) createOnDesk(ctx context.Context, in CreateTaskInput, now time.T
 		unsupported = append(unsupported, "tags")
 	}
 	if len(unsupported) > 0 {
-		return "", true, &DeskUnsupportedError{Msg: fmt.Sprintf("%s cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on); create it in Asana, or send_to_asana it first",
+		return "", &DeskUnsupportedError{Msg: fmt.Sprintf("%s cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on); create it in Asana, or send_to_asana it first",
 			joinFields(unsupported))}
 	}
 	nt := desk.NewTask{Name: in.Name, NotesMD: in.Notes}
 	if nt.DueOn, err = ParseDue(in.Due, now); err != nil {
-		return "", true, &FieldError{Field: "due", Err: err}
+		return "", &FieldError{Field: "due", Err: err}
 	}
 	if nt.StartOn, err = ParseDue(in.Start, now); err != nil {
-		return "", true, &FieldError{Field: "start_on", Err: err}
+		return "", &FieldError{Field: "start_on", Err: err}
 	}
 	if err := task.CheckDates(nt.StartOn, nt.DueOn, false); err != nil {
-		return "", true, &FieldError{Field: "start_on", Err: err}
+		return "", &FieldError{Field: "start_on", Err: err}
 	}
 	switch {
 	case parentDesk:
@@ -106,21 +113,20 @@ func (t *Tasks) createOnDesk(ctx context.Context, in CreateTaskInput, now time.T
 		if projectDesk {
 			nt.ProjectGID = in.Project
 		} else if nt.ProjectGID, err = t.localOnlyProject(ctx, d, in.Project); err != nil {
-			return "", true, err
+			return "", err
 		}
 		if in.Section != "" {
 			if nt.SectionGID, err = d.ResolveSection(ctx, nt.ProjectGID, in.Section); err != nil {
-				return "", true, err
+				return "", err
 			}
 		}
 	case in.Section != "":
 		if !isDesk(in.Section) {
-			return "", true, errors.New("local_only: section needs project (or a local-only section's gid)")
+			return "", errors.New("local_only: section needs project (or a local-only section's gid)")
 		}
 		nt.SectionGID = in.Section
 	}
-	g, err = d.CreateTask(ctx, nt)
-	return g, true, err
+	return d.CreateTask(ctx, nt)
 }
 
 func joinFields(fs []string) string { return strings.Join(fs, ", ") }
@@ -292,22 +298,17 @@ func deskDeletePlan(g string, rows readmodel.DeskRows) readmodel.DeletePlan {
 	return p
 }
 
-// setParentOnDesk is SetParent when the task or the parent is local-only.
-func (o *TaskOps) setParentOnDesk(ctx context.Context, g, parent string, pos model.Position) (bool, error) {
+// setParentPlace is the place that makes task g a subtask of parent (or a top-level task):
+// the task's, as long as the parent is of the same place.
+func setParentPlace(g, parent string) (gid.Place, error) {
 	taskDesk, parentDesk := isDesk(g), isDesk(parent)
 	switch {
-	case !taskDesk && !parentDesk:
-		return false, nil
 	case taskDesk && parent != "" && !parentDesk:
-		return true, deskCross("local-only task %s cannot be a subtask of Asana task %s; use send_to_asana with parent %s", g, parent, parent)
-	case !taskDesk:
-		return true, deskCross("Asana task %s cannot be a subtask of local-only task %s; use copy_to_local", g, parent)
+		return gid.PlaceDesk, deskCross("local-only task %s cannot be a subtask of Asana task %s; use send_to_asana with parent %s", g, parent, parent)
+	case !taskDesk && parentDesk:
+		return gid.PlaceAsana, deskCross("Asana task %s cannot be a subtask of local-only task %s; use copy_to_local", g, parent)
 	}
-	d, err := needDesk(o.Desk)
-	if err != nil {
-		return true, err
-	}
-	return true, d.SetParent(ctx, g, parent, pos)
+	return route(g), nil
 }
 
 // --- moving a task between sections ---

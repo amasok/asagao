@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/dates"
-	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/task"
 )
 
@@ -85,9 +84,11 @@ func (t *Tasks) ResolveUpdateFor(ctx context.Context, gid string, in UpdateTaskI
 }
 
 func (t *Tasks) resolveUpdate(ctx context.Context, gid string, in UpdateTaskInput) (TaskUpdate, error) {
-	if isDesk(gid) {
-		return t.resolveDeskUpdate(gid, in)
-	}
+	return t.backend(route(gid)).resolveUpdate(ctx, gid, in)
+}
+
+// resolveAsanaUpdate is resolveUpdate for an Asana task.
+func (t *Tasks) resolveAsanaUpdate(ctx context.Context, gid string, in UpdateTaskInput) (TaskUpdate, error) {
 	u := TaskUpdate{Name: in.Name, Notes: in.Notes, Completed: in.Completed, Liked: in.Liked}
 	if err := t.resolveKind(ctx, gid, in, &u); err != nil {
 		return TaskUpdate{}, err
@@ -130,11 +131,7 @@ func (t *Tasks) resolveUpdate(ctx context.Context, gid string, in UpdateTaskInpu
 // after it, a start date where the plan lacks it (*ErrPlanUnavailable), a task not in the
 // cache).
 func (t *Tasks) UpdateHere(ctx context.Context, gid string, u TaskUpdate) (WriteResult, error) {
-	b, err := t.backend(gid)
-	if err != nil {
-		return WriteResult{}, err
-	}
-	if err := b.updateTask(ctx, gid, u); err != nil {
+	if err := t.backend(route(gid)).updateTask(ctx, gid, u); err != nil {
 		return WriteResult{}, err
 	}
 	return wroteTo(gid, gid), nil
@@ -178,31 +175,4 @@ func (t *Tasks) Update(ctx context.Context, gid string, in UpdateTaskInput) (Tas
 	}
 	r, err := once.UpdateHere(ctx, gid, u)
 	return u, r, err
-}
-
-// taskBackend is what one place does with a task that exists: change and delete it.
-type taskBackend interface {
-	updateTask(ctx context.Context, g string, u TaskUpdate) error
-}
-
-// backend is the task backend of g's place (route).
-func (t *Tasks) backend(g string) (taskBackend, error) {
-	if route(g) == idgid.PlaceDesk {
-		return deskTasks{t}, nil
-	}
-	return asanaTasks{t}, nil
-}
-
-// asanaTasks writes Asana's tasks to the cache, queued in the outbox.
-type asanaTasks struct{ t *Tasks }
-
-func (a asanaTasks) updateTask(ctx context.Context, g string, u TaskUpdate) error {
-	return a.t.updateInAsana(ctx, g, u)
-}
-
-// deskTasks writes the local-only tasks (Desk).
-type deskTasks struct{ t *Tasks }
-
-func (d deskTasks) updateTask(ctx context.Context, g string, u TaskUpdate) error {
-	return d.t.updateOnDesk(ctx, g, u)
 }

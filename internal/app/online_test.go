@@ -108,3 +108,14 @@ func TestOnlineWithoutAWriterIsOffline(t *testing.T) {
 		t.Errorf("a local project needs nothing: %v", err)
 	}
 }
+
+// A nil *T given as the writer (a syncer the entry point does not have) is offline, not
+// a panic when it is called.
+func TestOnlineWithATypedNilWriterIsOffline(t *testing.T) {
+	e := newDeskEnv(t)
+	var w *onlineFake
+	o := e.uc.Online(e.clock, w)
+	if _, _, err := o.NewProject(e.ctx, "a", "", false); err == nil {
+		t.Error("an Asana project needs Asana")
+	}
+}
