@@ -91,6 +91,16 @@ type CustomFieldView struct {
 	CanAddOption bool `json:"can_add_option,omitempty"`
 }
 
+// GroupField is a single-choice (enum) custom field of a project, by which the TUI can
+// group the project's tasks (#94). Options are all of its choices in Asana's order,
+// disabled ones included (Enabled false); Editable as in CustomFieldView.
+type GroupField struct {
+	GID      string           `json:"gid"`
+	Name     string           `json:"name"`
+	Editable bool             `json:"editable"`
+	Options  []EnumOptionView `json:"options"`
+}
+
 // ProjectFieldView is a custom field of a project, or of its workspace that can be added
 // to it (#37).
 type ProjectFieldView struct {

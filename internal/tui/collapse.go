@@ -146,10 +146,13 @@ func (m *Model) setAllGroups(collapse bool) tea.Cmd {
 // (in a project), or the section of the selected task when it is in a single project.
 func (m *Model) sectionUnderCursor() (gid, name string) {
 	sc := m.currentScope()
+	if (m.boardActive() || sc.kind == scopeProject && m.search.query == "") && m.list.grouping.kind != groupSection {
+		return "", "" // grouped by a field or the assignee (grouping.go): no section here
+	}
 	if m.boardActive() {
 		cols := m.boardColumns()
-		if m.board.col < len(cols) {
-			return cols[m.board.col].gid, cols[m.board.col].name
+		if m.board.col < len(cols) && cols[m.board.col].settable {
+			return cols[m.board.col].value, cols[m.board.col].name
 		}
 		return "", ""
 	}

@@ -266,6 +266,7 @@ type (
 		err       error
 		scope     string
 		collapsed map[string]bool
+		grouping  grouping // what a project's rows are grouped by
 	}
 	detailLoadedMsg struct {
 		gid string
@@ -336,15 +337,19 @@ func (m *Model) loadList() tea.Cmd {
 	return func() tea.Msg {
 		var rows []row
 		var err error
+		var g grouping
 		if saved != nil {
 			rows, err = savedRows(m.ctx, st, *saved, query, filter, tag, field, now)
 		} else {
-			rows, err = queryRows(m.ctx, st, sc, query, filter, tag, field, now, found)
+			if sc.kind == scopeProject && query == "" {
+				g = resolveGrouping(m.ctx, st, sc.project)
+			}
+			rows, err = queryRows(m.ctx, st, sc, g, query, filter, tag, field, now, found)
 		}
 		if err == nil {
 			rows, err = withSubtasks(m.ctx, st, rows, expanded, subCompleted)
 		}
-		msg := tasksLoadedMsg{seq: seq, rows: rows, err: err, scope: scopeKey}
+		msg := tasksLoadedMsg{seq: seq, rows: rows, err: err, scope: scopeKey, grouping: g}
 		if needCollapsed {
 			msg.collapsed = loadCollapsed(m.ctx, st, scopeKey)
 		}
@@ -526,6 +531,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.collapsed != nil && msg.scope == m.scopeKey() {
 			m.list.collapsed, m.list.collapsedScope = msg.collapsed, msg.scope
 		}
+		m.list.grouping = msg.grouping
 		return m, m.setRows(msg.rows)
 
 	case detailLoadedMsg:

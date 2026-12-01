@@ -34,6 +34,7 @@ const (
 	keyPortfolios            = "portfolios:"
 	keyCollapsed             = "ui:collapsed:"
 	keyLayout                = "ui:layout"
+	keyGroupBy               = "ui:group_by:"
 )
 
 // Unexported sync_state key prefixes mapping local GIDs to what Asana created.
@@ -303,6 +304,15 @@ func (s *Store) CollapsedGroups(ctx context.Context, scope string) (string, erro
 
 func (s *Store) SetCollapsedGroups(ctx context.Context, scope, raw string) error {
 	return s.SetSyncState(ctx, keyCollapsed+scope, raw)
+}
+
+// GroupBy is what the TUI groups a project's tasks by ("" = sections; #94).
+func (s *Store) GroupBy(ctx context.Context, projectGID string) (string, error) {
+	return s.SyncState(ctx, keyGroupBy+projectGID)
+}
+
+func (s *Store) SetGroupBy(ctx context.Context, projectGID, raw string) error {
+	return s.SetSyncState(ctx, keyGroupBy+projectGID, raw)
 }
 
 func (s *Store) LayoutState(ctx context.Context) (string, error) {

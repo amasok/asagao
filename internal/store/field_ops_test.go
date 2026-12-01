@@ -330,3 +330,29 @@ func TestDiscardCreateEnumOptionOfTaskNotInCache(t *testing.T) {
 		t.Fatalf("%d values of the gone task", n)
 	}
 }
+
+// #94: the enum fields a project's tasks can be grouped by: only single-choice fields on
+// the project, in its order, with every option (disabled ones too) and their colors.
+func TestProjectGroupFields(t *testing.T) {
+	s := setupFieldOps(t)
+	ctx := context.Background()
+	off := false
+	must(t, s.ReplaceProjectCustomFields(ctx, "p1", []asana.CustomFieldSetting{
+		{CustomField: asana.CustomField{GID: "cf4", Name: "ラベル", ResourceSubtype: CFMultiEnum, EnumOptions: []asana.EnumOption{{GID: "m1", Name: "A"}}}},
+		{CustomField: asana.CustomField{GID: "cf7", Name: "承認", ResourceSubtype: CFEnum, IsValueReadOnly: true, EnumOptions: []asana.EnumOption{{GID: "y", Name: "済"}}}},
+		{CustomField: asana.CustomField{GID: "cf1", Name: "優先度", ResourceSubtype: CFEnum, EnumOptions: []asana.EnumOption{
+			{GID: "o1", Name: "高", Color: "red"}, {GID: "o3", Name: "旧", Enabled: &off}, {GID: "o2", Name: "中"}}}},
+	}))
+	got, err := s.ProjectGroupFields(ctx, "p1")
+	must(t, err)
+	if len(got) != 2 || got[0].GID != "cf7" || got[0].Editable || got[1].GID != "cf1" || !got[1].Editable {
+		t.Fatalf("fields = %+v", got)
+	}
+	o := got[1].Options
+	if len(o) != 3 || o[0].Name != "高" || o[0].Color != "red" || o[1].GID != "o3" || o[1].Enabled || o[2].GID != "o2" || !o[2].Enabled {
+		t.Fatalf("options = %+v", o)
+	}
+	if other, err := s.ProjectGroupFields(ctx, "p2"); err != nil || len(other) != 0 {
+		t.Fatalf("another project: %+v, %v", other, err)
+	}
+}

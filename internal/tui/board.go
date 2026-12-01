@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,8 +19,8 @@ import (
 // --- board ---
 
 type boardColumn struct {
-	gid, name string
-	tasks     []*readmodel.TaskSummary
+	taskGroup
+	tasks []*readmodel.TaskSummary
 }
 
 const minBoardColumn = 26
@@ -29,38 +30,29 @@ func (m *Model) boardActive() bool {
 	return m.mode == viewBoard && m.currentScope().kind == scopeProject && m.search.query == ""
 }
 
-// boardColumns builds one column per section of the project (empty ones included, so cards
-// can be moved there), plus "その他" for tasks whose section is unknown.
+// boardColumns builds one column per group of the project's tasks (grouping.go): by
+// default its sections (empty ones included, so cards can be moved there), plus "その他"
+// for tasks whose section is unknown.
 func (m *Model) boardColumns() []boardColumn {
-	sc := m.currentScope()
-	cols := make([]boardColumn, 0, len(sc.sections)+1)
-	index := map[string]int{}
-	for _, s := range sc.sections {
-		index[s.GID] = len(cols)
-		cols = append(cols, boardColumn{gid: s.GID, name: s.Name})
-	}
-	var other []*readmodel.TaskSummary
+	var tasks []readmodel.TaskSummary
+	var refs []*readmodel.TaskSummary
 	for _, r := range m.list.all {
 		if r.task == nil || r.depth > 0 { // expanded subtasks are not cards
 			continue
 		}
-		placed := false
-		for _, ms := range r.task.Memberships {
-			if ms.ProjectGID == sc.project {
-				if i, ok := index[ms.SectionGID]; ok {
-					cols[i].tasks = append(cols[i].tasks, r.task)
-					placed = true
-				}
-			}
-		}
-		if !placed {
-			other = append(other, r.task)
-		}
+		tasks = append(tasks, *r.task)
+		refs = append(refs, r.task)
 	}
-	if len(other) > 0 {
-		cols = append(cols, boardColumn{name: "その他", tasks: other})
+	groups, bucket := projectGroups(m.currentScope(), m.list.grouping, tasks)
+	cols := make([]boardColumn, len(groups))
+	for i, g := range groups {
+		cols[i].taskGroup = g
 	}
-	return cols
+	for i, t := range tasks {
+		b := bucket(t)
+		cols[b].tasks = append(cols[b].tasks, refs[i])
+	}
+	return slices.DeleteFunc(cols, func(c boardColumn) bool { return len(c.tasks) == 0 && !c.keepBoard })
 }
 
 func (m *Model) boardSelected() *readmodel.TaskSummary {
@@ -123,15 +115,19 @@ func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
 		if t == nil {
 			return m, nil
 		}
-		target := m.board.col - 1
+		step := -1
 		if key == "L" {
-			target = m.board.col + 1
+			step = 1
 		}
-		if target < 0 || target >= len(cols) || cols[target].gid == "" {
+		target := m.board.col + step
+		for target >= 0 && target < len(cols) && !cols[target].settable { // e.g. a disabled option
+			target += step
+		}
+		if target < 0 || target >= len(cols) {
 			return m, nil
 		}
 		m.board.col = target
-		return m, m.moveTask(*t, m.currentScope().project, cols[target].gid, cols[target].name)
+		return m, m.moveCard(*t, cols[target].taskGroup)
 	case "enter":
 		return m, m.openDetail()
 	default:
@@ -182,7 +178,7 @@ func (m *Model) renderBoard(w, h int) string {
 		if len(col.tasks) == 0 {
 			lines = []string{m.st.dim.Render("（なし）")}
 		}
-		title := fmt.Sprintf("%s (%d)", col.name, len(col.tasks))
+		title := fmt.Sprintf("%s%s (%d)", colorDot(col.color), col.name, len(col.tasks))
 		if i == m.board.colOffset && i > 0 {
 			title = "‹ " + title
 		}
@@ -293,7 +289,8 @@ const (
 	// templates.go
 	pickTaskTemplate
 	pickProjectTemplate
-	pickStart // a task's start date (startdate.go)
+	pickStart   // a task's start date (startdate.go)
+	pickGroupBy // what a project's tasks are grouped by (grouping.go)
 )
 
 type pickerItem struct {
@@ -466,6 +463,8 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 			return m, m.setProjectField(p.project, item.value, item.hint, false)
 		case pickSavedSearch:
 			return m, m.applySavedSearch(item.value)
+		case pickGroupBy:
+			return m, m.setGroupBy(p.project, item)
 		case pickArchive:
 			return m, m.archive(item.value)
 		case pickTeam:
@@ -531,6 +530,24 @@ func (m *Model) moveTask(t readmodel.TaskSummary, project, section, sectionName 
 		}
 		return writeDoneMsg{status: fmt.Sprintf("移動しました: %s → %s", t.Name, sectionName), gid: t.GID}
 	}
+}
+
+// moveCard moves a card to the board column g: to its section, its option of the field
+// grouped by (outbox), or its assignee.
+func (m *Model) moveCard(t readmodel.TaskSummary, g taskGroup) tea.Cmd {
+	m.list.selectAfter = t.GID // the cursor follows the card to its new column
+	switch gr := m.list.grouping; gr.kind {
+	case groupField:
+		f := readmodel.CustomFieldView{GID: gr.field.GID, Name: gr.field.Name, Type: readmodel.CFEnum, Editable: true}
+		var value any
+		if g.value != "" {
+			value = g.value
+		}
+		return m.setField(t, f, value, false)
+	case groupAssignee:
+		return m.assign(t, g.value, g.name)
+	}
+	return m.moveTask(t, m.currentScope().project, g.value, g.name)
 }
 
 // --- keys that switch views ---
