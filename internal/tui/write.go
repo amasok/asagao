@@ -34,6 +34,8 @@ type promptState struct {
 	subtaskParent   string                    // promptSubtask: the parent
 	dueTask         readmodel.TaskSummary     // promptDue and promptStart: the task
 	bulkDue         []readmodel.TaskSummary   // promptDue for the marked tasks (bulk.go)
+	bulkField       []readmodel.TaskSummary   // promptBulkField: the marked tasks (bulkedit.go)
+	bulkStart       []readmodel.TaskSummary   // promptBulkStart: the marked tasks (bulkedit.go)
 	tagTask         readmodel.TaskSummary     // promptNewTag: the task to tag
 	fieldTask       readmodel.TaskSummary     // promptField, promptFieldOption: the task
 	fieldEdit       readmodel.CustomFieldView // promptField, promptFieldOption: the field
@@ -65,6 +67,8 @@ const (
 	promptDuplicateProject // name of a project's copy
 	promptFieldOption      // a new option of an enum field (projectfields.go)
 	promptStart            // a task's start date (startdate.go)
+	promptBulkField        // a custom field of the marked tasks (bulkedit.go)
+	promptBulkStart        // the start date of the marked tasks (bulkedit.go)
 )
 
 type outboxCounts struct{ pending, conflict, failed int }
@@ -179,6 +183,9 @@ func (m *Model) afterWrite() tea.Cmd {
 }
 
 func (m *Model) updateWrite(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
+	if cmd, ok := m.updateEditFields(msg); ok {
+		return m, cmd, true
+	}
 	if cmd, ok := m.updateBulk(msg); ok {
 		return m, cmd, true
 	}
@@ -350,7 +357,7 @@ func (m *Model) openPrompt(kind promptKind) {
 	case promptDue:
 		m.prompt.input.Prompt = "期日: "
 		m.prompt.input.Placeholder = "2026-12-01 / 明日 / +3d（空欄で期日なし）"
-	case promptStart:
+	case promptStart, promptBulkStart:
 		m.prompt.input.Prompt = "開始日: "
 		m.prompt.input.Placeholder = "2026-12-01 / 明日 / +3d（空欄で開始日なし。期日より後にはできません）"
 	case promptNewTag:
@@ -396,6 +403,12 @@ func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		if kind == promptField { // empty clears the field
 			return m, m.submitField(value)
+		}
+		if kind == promptBulkField { // empty clears the field
+			return m, m.submitBulkField(value)
+		}
+		if kind == promptBulkStart { // empty clears the start date
+			return m, m.submitBulkStart(value)
 		}
 		if value == "" {
 			return m, nil
