@@ -82,7 +82,9 @@ var ErrMilestoneStart = errors.New("マイルストーンには開始日を付�
 // clearing it. subtype and start are the task's type and start date now; a type "" (not
 // known) lets it through, and Asana's answer decides. Only changes that set start_on or
 // resource_subtype are checked, so a milestone that has a start date in Asana can still
-// be edited otherwise, and its start date cleared.
+// be edited otherwise, and its start date cleared. (A task with a start date made a
+// milestone: Asana answers 200 and drops the start date without a word, measured on the
+// real Asana, #62. Refused here so that it is not lost.)
 func CheckMilestoneStart(subtype, start string, changes map[string]any) error {
 	newStart, setsStart := changes["start_on"].(string)
 	newType, setsType := changes["resource_subtype"].(string)

@@ -135,3 +135,97 @@ func TestPushStartOnOther400Fails(t *testing.T) {
 	}
 	noStartMark(t, st)
 }
+
+// A start date set in Asana after the pull, and the task made a milestone here (the cache
+// did not know the start date, so the edit was queued): Asana would answer 200 and drop
+// the start date silently (measured on the real Asana, #62). The change of type is not
+// sent but dropped with the reason, the rest is sent, and the cache learns the start
+// date, so that the next try is refused before it is queued; clearing it with the change
+// goes.
+func TestPushMilestoneKeepsStartSetInAsana(t *testing.T) {
+	f, s, st := setupStart(t, map[string]any{"due_on": "2026-12-10", "resource_subtype": "default_task"})
+	st.SetDescribeChange(format.DescribeChange)
+	ctx := context.Background()
+	s.now = func() time.Time { return now }
+	if err := st.UpdateTaskLocal(ctx, "t1", map[string]any{"name": "リリース", "resource_subtype": "milestone"}, now); err != nil {
+		t.Fatal(err)
+	}
+	f.task["start_on"] = "2026-12-01"
+	res, err := s.Push(ctx)
+	if err != nil || res.Failed != 0 || res.Sent != 1 || len(res.Discarded) != 1 {
+		t.Fatalf("push = %+v, %v (puts %v)", res, err, f.puts)
+	}
+	if d := res.Discarded[0]; !strings.Contains(d.Reason, "マイルストーン") || !strings.Contains(d.Reason, "2026-12-01") {
+		t.Fatalf("discard = %+v", d)
+	}
+	for _, put := range f.puts {
+		if _, ok := put["resource_subtype"]; ok {
+			t.Fatalf("the type was sent: %v", f.puts)
+		}
+	}
+	if f.task["name"] != "リリース" || f.task["start_on"] != "2026-12-01" || f.task["resource_subtype"] == "milestone" {
+		t.Fatalf("server task = %v", f.task)
+	}
+	if d, _ := st.GetTask(ctx, "t1"); d.Name != "リリース" || d.StartOn != "2026-12-01" || d.Pending || d.ResourceSubtype == "milestone" {
+		t.Fatalf("t1 = name %q start %q pending %v type %q", d.Name, d.StartOn, d.Pending, d.ResourceSubtype)
+	}
+	if ops, _ := st.ListOps(ctx); len(ops) != 0 {
+		t.Fatalf("ops = %+v", ops)
+	}
+	// Now known: refused before it is queued, and goes with the start date cleared.
+	if err := st.UpdateTaskLocal(ctx, "t1", map[string]any{"resource_subtype": "milestone"}, now); err == nil {
+		t.Fatal("a task with a start date was made a milestone")
+	}
+	if err := st.UpdateTaskLocal(ctx, "t1", map[string]any{"resource_subtype": "milestone", "start_on": ""}, now); err != nil {
+		t.Fatal(err)
+	}
+	res, err = s.Push(ctx)
+	if err != nil || res.Failed != 0 || res.Sent != 1 || len(res.Discarded) != 0 {
+		t.Fatalf("push = %+v, %v (puts %v)", res, err, f.puts)
+	}
+	if f.task["resource_subtype"] != "milestone" || f.task["start_on"] != nil {
+		t.Fatalf("server task = %v", f.task)
+	}
+	if d, _ := st.GetTask(ctx, "t1"); d.StartOn != "" || d.Pending || d.ResourceSubtype != "milestone" {
+		t.Fatalf("t1 = start %q pending %v type %q", d.StartOn, d.Pending, d.ResourceSubtype)
+	}
+	noStartMark(t, st)
+}
+
+// Only the type: nothing is sent, the entry is gone, and the task stays a task with its
+// start date, as in Asana.
+func TestPushMilestoneOnlyKeepsStartSetInAsana(t *testing.T) {
+	f, s, st := setupStart(t, map[string]any{"due_on": "2026-12-10", "resource_subtype": "default_task"})
+	ctx := context.Background()
+	s.now = func() time.Time { return now }
+	if err := st.UpdateTaskLocal(ctx, "t1", map[string]any{"resource_subtype": "milestone"}, now); err != nil {
+		t.Fatal(err)
+	}
+	f.task["start_on"] = "2026-12-01"
+	res, err := s.Push(ctx)
+	if err != nil || res.Failed != 0 || len(res.Discarded) != 1 || len(f.puts) != 0 {
+		t.Fatalf("push = %+v, %v (puts %v)", res, err, f.puts)
+	}
+	if ops, _ := st.ListOps(ctx); len(ops) != 0 {
+		t.Fatalf("ops = %+v", ops)
+	}
+	if d, _ := st.GetTask(ctx, "t1"); d.StartOn != "2026-12-01" || d.Pending || d.ResourceSubtype == "milestone" {
+		t.Fatalf("t1 = start %q pending %v type %q", d.StartOn, d.Pending, d.ResourceSubtype)
+	}
+	if f.task["start_on"] != "2026-12-01" {
+		t.Fatalf("server task = %v", f.task)
+	}
+}
+
+// No start date in Asana: the task is made a milestone as before.
+func TestPushMilestoneWithoutStartSent(t *testing.T) {
+	f, s, st := setupStart(t, map[string]any{"due_on": "2026-12-10", "resource_subtype": "default_task"})
+	ctx := context.Background()
+	if err := st.UpdateTaskLocal(ctx, "t1", map[string]any{"resource_subtype": "milestone"}, now); err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.Push(ctx)
+	if err != nil || res.Failed != 0 || res.Sent != 1 || len(res.Discarded) != 0 || f.task["resource_subtype"] != "milestone" {
+		t.Fatalf("push = %+v, %v (task %v)", res, err, f.task)
+	}
+}

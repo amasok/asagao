@@ -178,6 +178,9 @@ type PushStore interface {
 	UpsertTasks(ctx context.Context, tasks []model.Task) error
 	// WithdrawCustomType takes a custom type Asana did not take out of an entry (#59).
 	WithdrawCustomType(ctx context.Context, id int64, reason string, applied bool, now time.Time) (*outbox.Op, readmodel.Discard, error)
+	// WithdrawMilestone takes a change into a milestone that would drop the task's start
+	// date in Asana out of an entry (#62).
+	WithdrawMilestone(ctx context.Context, id int64, reason string, now time.Time) (*outbox.Op, readmodel.Discard, error)
 	// WithdrawStartOn takes a start date the plan lacks out of an entry (#57).
 	WithdrawStartOn(ctx context.Context, id int64, reason string, now time.Time) (*outbox.Op, readmodel.Discard, error)
 	// RecordStartOnIgnored records a start date Asana answered without keeping (#62).
