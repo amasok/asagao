@@ -156,7 +156,7 @@ func TestDeskTaskSentByTheCreate(t *testing.T) {
 		t.Fatalf("activity %+v", acts)
 	}
 	// a write to it now names where it went
-	if _, err := s.DeskUpdateTask(ctx, a, desk.TaskChanges{Name: ptr("x")}, desk.ByTUI, testNow); err == nil ||
+	if _, err := s.DeskUpdateTask(ctx, a, desk.TaskChanges{Name: ptr("x")}, desk.ByTUI, testNow, nil); err == nil ||
 		!strings.Contains(err.Error(), "777") {
 		t.Fatalf("write to the mark: %v", err)
 	}

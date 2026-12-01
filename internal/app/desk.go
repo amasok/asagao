@@ -34,7 +34,8 @@ type DeskStore interface {
 	DeskDeleteSection(ctx context.Context, g string, by string, now time.Time) error
 
 	DeskCreateTask(ctx context.Context, nt desk.NewTask, by string, now time.Time) (string, error)
-	DeskUpdateTask(ctx context.Context, g string, c desk.TaskChanges, by string, now time.Time) (*readmodel.DeskTaskRow, error)
+	DeskUpdateTask(ctx context.Context, g string, c desk.TaskChanges, by string, now time.Time,
+		keep func(readmodel.DeskTaskRow) error) (*readmodel.DeskTaskRow, error)
 	DeskMoveTask(ctx context.Context, g, project, section string, pos model.Position, by string, now time.Time) error
 	DeskSetParent(ctx context.Context, g, parent string, pos model.Position, by string, now time.Time) error
 	DeskTaskRecord(ctx context.Context, g string) (readmodel.DeskTaskRow, error)
@@ -339,9 +340,11 @@ type DeskSaved struct {
 
 // UpdateTask changes fields of a local-only task. With c.ReadChangedAt (the task's
 // ChangedAt when the caller read it, as the TUI's editor does), a task changed since is
-// still saved with c, and what it was is kept in backups/desk-overwritten.jsonl first: the
-// caller tells the user, it does not ask. When the task cannot be saved (deleted, or being
-// or already sent to Asana), c is kept in the same file and the error is a
+// still saved with c, and what it was is kept in backups/desk-overwritten.jsonl in the
+// same transaction (as a delete keeps what it removes), so a change written between the
+// read and the save is kept too, and nothing is saved when it cannot be kept: the caller
+// tells the user, it does not ask. When the task cannot be saved (deleted, or being or
+// already sent to Asana), c is kept in the same file and the error is a
 // *DeskNotSavedError with its path.
 func (d *Desk) UpdateTask(ctx context.Context, g string, c desk.TaskChanges) (DeskSaved, error) {
 	if err := d.ready(); err != nil {
@@ -349,30 +352,19 @@ func (d *Desk) UpdateTask(ctx context.Context, g string, c desk.TaskChanges) (De
 	}
 	now := d.Clock()
 	var out DeskSaved
-	kept := ""
-	if c.ReadChangedAt != "" && !c.Empty() {
-		cur, err := d.Store.DeskTaskRecord(ctx, g)
-		if err != nil {
-			return DeskSaved{}, d.notSaved(g, "task", deskChanges(c), err, now)
-		}
-		if cur.ChangedAt != c.ReadChangedAt && cur.SentTo == "" {
-			if out.BackupPath, err = d.keepOverwritten(g, cur, now); err != nil {
-				return DeskSaved{}, fmt.Errorf("上書きされる内容を書き残せなかったため、保存していません: %w", err)
-			}
-			out.Overwritten, kept = true, cur.ChangedAt
-		}
+	var keepErr error
+	keep := func(before readmodel.DeskTaskRow) error {
+		out.BackupPath, keepErr = d.keepOverwritten(g, before, now)
+		return keepErr
 	}
-	before, err := d.Store.DeskUpdateTask(ctx, g, c, d.By, now)
+	before, err := d.Store.DeskUpdateTask(ctx, g, c, d.By, now, keep)
+	if keepErr != nil {
+		return DeskSaved{}, fmt.Errorf("上書きされる内容を書き残せなかったため、保存していません: %w", keepErr)
+	}
 	if err != nil {
 		return DeskSaved{}, d.notSaved(g, "task", deskChanges(c), err, now)
 	}
-	if before != nil && before.ChangedAt != kept { // changed again between the read and the write
-		path, err := d.keepOverwritten(g, *before, now)
-		if err != nil {
-			return DeskSaved{}, fmt.Errorf("保存しましたが、上書きした内容を書き残せませんでした: %w", err)
-		}
-		out.Overwritten, out.BackupPath = true, path
-	}
+	out.Overwritten = before != nil // kept by keep, in the transaction
 	return out, nil
 }
 

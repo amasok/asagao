@@ -113,9 +113,11 @@ func (w *deskWrite) sectionOf(project, section string) (string, error) {
 
 // DeskUpdateTask changes fields of a local-only task. When c.ReadChangedAt is set and
 // the task changed since (another process wrote it), the changes are still written, and
-// overwritten is the task as it was just before (to keep it in the backups); else it is
-// nil.
-func (s *Store) DeskUpdateTask(ctx context.Context, g string, c desk.TaskChanges, by string, now time.Time) (overwritten *readmodel.DeskTaskRow, err error) {
+// overwritten is the task as it was just before; else it is nil. It is handed to keep
+// (nil: nothing kept) in the same transaction, before the write: when keep fails,
+// nothing is written (what was overwritten is never lost).
+func (s *Store) DeskUpdateTask(ctx context.Context, g string, c desk.TaskChanges, by string, now time.Time,
+	keep func(readmodel.DeskTaskRow) error) (overwritten *readmodel.DeskTaskRow, err error) {
 	err = s.deskTx(ctx, by, now, func(w *deskWrite) error {
 		overwritten = nil
 		t, err := w.writableTask(g)
@@ -168,6 +170,11 @@ func (s *Store) DeskUpdateTask(ctx context.Context, g string, c desk.TaskChanges
 		if len(sets) == 0 {
 			overwritten = nil
 			return nil // completed as it was: nothing changes
+		}
+		if overwritten != nil && keep != nil {
+			if err := keep(*overwritten); err != nil {
+				return err
+			}
 		}
 		set("changed_at", w.at)
 		set("changed_by", w.by)

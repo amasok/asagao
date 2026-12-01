@@ -95,7 +95,7 @@ func TestDeskWritesLogAndRev(t *testing.T) {
 	a, err := s.DeskCreateTask(ctx, desk.NewTask{ProjectGID: p, Name: "下書き"}, desk.ByTUI, testNow)
 	must(t, err)
 	later := testNow.Add(time.Minute)
-	_, err = s.DeskUpdateTask(ctx, a, desk.TaskChanges{Completed: ptr(true)}, "cli:agent", later)
+	_, err = s.DeskUpdateTask(ctx, a, desk.TaskChanges{Completed: ptr(true)}, "cli:agent", later, nil)
 	must(t, err)
 	_, err = s.DeskAddComment(ctx, a, "**メモ**", "cli:agent", later)
 	must(t, err)
@@ -148,7 +148,7 @@ func TestDeskActivityKeepsTheNewest(t *testing.T) {
 	a, err := s.DeskCreateTask(ctx, desk.NewTask{Name: "t"}, desk.ByTUI, testNow)
 	must(t, err)
 	for i := range desk.ActivityKept + 20 {
-		_, err := s.DeskUpdateTask(ctx, a, desk.TaskChanges{Name: ptr("t" + strings.Repeat("x", i%3))}, desk.ByTUI, testNow.Add(time.Duration(i+1)*time.Second))
+		_, err := s.DeskUpdateTask(ctx, a, desk.TaskChanges{Name: ptr("t" + strings.Repeat("x", i%3))}, desk.ByTUI, testNow.Add(time.Duration(i+1)*time.Second), nil)
 		must(t, err)
 	}
 	acts, err := s.DeskActivity(ctx, 0, 0)
@@ -173,9 +173,9 @@ func TestDeskUpdateTaskReportsWhatItOverwrote(t *testing.T) {
 	read, err := s.DeskTask(ctx, a)
 	must(t, err)
 	// another process changes it in the same second
-	_, err = s.DeskUpdateTask(ctx, a, desk.TaskChanges{NotesMD: ptr("AI の追記")}, "mcp:claude", testNow.Add(time.Millisecond))
+	_, err = s.DeskUpdateTask(ctx, a, desk.TaskChanges{NotesMD: ptr("AI の追記")}, "mcp:claude", testNow.Add(time.Millisecond), nil)
 	must(t, err)
-	over, err := s.DeskUpdateTask(ctx, a, desk.TaskChanges{NotesMD: ptr("利用者の文"), ReadChangedAt: read.ChangedAt}, desk.ByTUI, testNow.Add(2*time.Millisecond))
+	over, err := s.DeskUpdateTask(ctx, a, desk.TaskChanges{NotesMD: ptr("利用者の文"), ReadChangedAt: read.ChangedAt}, desk.ByTUI, testNow.Add(2*time.Millisecond), nil)
 	must(t, err)
 	if over == nil || over.NotesMD != "AI の追記" || over.ChangedBy != "mcp:claude" {
 		t.Fatalf("overwritten %+v", over)
@@ -184,7 +184,7 @@ func TestDeskUpdateTaskReportsWhatItOverwrote(t *testing.T) {
 	if d.Notes != "利用者の文" {
 		t.Fatalf("notes %q", d.Notes)
 	}
-	over, err = s.DeskUpdateTask(ctx, a, desk.TaskChanges{NotesMD: ptr("また"), ReadChangedAt: d.ChangedAt}, desk.ByTUI, testNow.Add(3*time.Millisecond))
+	over, err = s.DeskUpdateTask(ctx, a, desk.TaskChanges{NotesMD: ptr("また"), ReadChangedAt: d.ChangedAt}, desk.ByTUI, testNow.Add(3*time.Millisecond), nil)
 	if err != nil || over != nil {
 		t.Fatalf("an edit over the version read: %+v %v", over, err)
 	}
@@ -210,7 +210,7 @@ func TestDeskTaskChecks(t *testing.T) {
 			return err
 		}},
 		{"start after due", func() error {
-			_, err := s.DeskUpdateTask(ctx, a, desk.TaskChanges{StartOn: ptr("2026-12-11")}, desk.ByTUI, testNow)
+			_, err := s.DeskUpdateTask(ctx, a, desk.TaskChanges{StartOn: ptr("2026-12-11")}, desk.ByTUI, testNow, nil)
 			return err
 		}},
 		{"an Asana project", func() error {
@@ -483,7 +483,7 @@ func TestDeskRefusesWhatIsSentOrBeingSent(t *testing.T) {
 		}
 	}
 	var sent *readmodel.DeskSentError
-	if _, err := s.DeskUpdateTask(ctx, a1, desk.TaskChanges{Name: ptr("x")}, desk.ByTUI, testNow); !errors.As(err, &sent) ||
+	if _, err := s.DeskUpdateTask(ctx, a1, desk.TaskChanges{Name: ptr("x")}, desk.ByTUI, testNow, nil); !errors.As(err, &sent) ||
 		!strings.Contains(err.Error(), "being sent to Asana (local:5c)") {
 		t.Errorf("write to a task being sent: %v", err)
 	}
@@ -496,7 +496,7 @@ func TestDeskRefusesWhatIsSentOrBeingSent(t *testing.T) {
 	}
 	for name, f := range map[string]func() error{
 		"update": func() error {
-			_, err := s.DeskUpdateTask(ctx, a1, desk.TaskChanges{Name: ptr("x")}, desk.ByTUI, testNow)
+			_, err := s.DeskUpdateTask(ctx, a1, desk.TaskChanges{Name: ptr("x")}, desk.ByTUI, testNow, nil)
 			return err
 		},
 		"move":    func() error { return s.DeskMoveTask(ctx, a1, p, "", Position{}, desk.ByTUI, testNow) },
@@ -603,7 +603,7 @@ func TestDeskUpdateWithoutChange(t *testing.T) {
 	a, err := s.DeskCreateTask(ctx, desk.NewTask{Name: "a", Completed: true}, desk.ByTUI, testNow)
 	must(t, err)
 	r, _ := s.DeskRev(ctx)
-	_, err = s.DeskUpdateTask(ctx, a, desk.TaskChanges{Completed: ptr(true)}, desk.ByTUI, testNow.Add(time.Hour))
+	_, err = s.DeskUpdateTask(ctx, a, desk.TaskChanges{Completed: ptr(true)}, desk.ByTUI, testNow.Add(time.Hour), nil)
 	must(t, err)
 	if r2, _ := s.DeskRev(ctx); r2 != r {
 		t.Fatalf("rev %d → %d", r, r2)

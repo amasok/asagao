@@ -168,7 +168,7 @@ func TestAccountChangedKeepsTheDesk(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := true
-	if _, err := st.DeskUpdateTask(ctx, task, desk.TaskChanges{Completed: &done}, desk.ByTUI, now); err != nil {
+	if _, err := st.DeskUpdateTask(ctx, task, desk.TaskChanges{Completed: &done}, desk.ByTUI, now, nil); err != nil {
 		t.Fatal(err)
 	}
 	if ts, _ := st.DeskTasks(ctx, readmodel.TaskFilter{}); len(ts) != 4 {

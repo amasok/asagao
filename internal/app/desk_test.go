@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -802,6 +803,66 @@ func TestDeskConcurrentEdit(t *testing.T) {
 		t.Error("a bad date was kept")
 	}
 	e.noOutbox()
+}
+
+// racingStore is the store with another process writing task g just before each update
+// of it (after the caller's read), and backups that fail with failKeep.
+type racingStore struct {
+	*store.Store
+	other    func()
+	failKeep bool
+}
+
+func (s *racingStore) DeskUpdateTask(ctx context.Context, g string, c desk.TaskChanges, by string, now time.Time,
+	keep func(readmodel.DeskTaskRow) error) (*readmodel.DeskTaskRow, error) {
+	if s.other != nil {
+		s.other()
+	}
+	return s.Store.DeskUpdateTask(ctx, g, c, by, now, keep)
+}
+
+func (s *racingStore) DeskAppendBackup(dir, name string, line []byte) (string, error) {
+	if s.failKeep {
+		return "", errors.New("disk full")
+	}
+	return s.Store.DeskAppendBackup(dir, name, line)
+}
+
+// 同時の編集, written between the read and the write: what it overwrote is kept in the
+// same transaction as the save; when it cannot be kept, nothing is saved (the other
+// process's text is not lost).
+func TestDeskConcurrentEditRace(t *testing.T) {
+	e := newDeskEnv(t)
+	p := e.project("手元")
+	g := e.task(desk.NewTask{ProjectGID: p, Name: "メモ", NotesMD: "読んだ説明"})
+	read := e.record(g).ChangedAt
+	n := 0
+	rs := &racingStore{Store: e.st, failKeep: true}
+	rs.other = func() {
+		n++
+		_, err := e.st.DeskUpdateTask(e.ctx, g, desk.TaskChanges{NotesMD: ptr(fmt.Sprint("AI の説明 ", n))}, "mcp:other", e.clock(), nil)
+		e.must(err)
+	}
+	d := &app.Desk{Store: rs, Clock: e.clock, By: desk.ByTUI, BackupDir: e.backup}
+	if _, err := d.UpdateTask(e.ctx, g, desk.TaskChanges{NotesMD: ptr("利用者の説明"), ReadChangedAt: read}); err == nil {
+		t.Fatal("saved though what it overwrote could not be kept")
+	}
+	if r := e.record(g); r.NotesMD != "AI の説明 1" {
+		t.Fatalf("notes %q: the other process's text is lost", r.NotesMD)
+	}
+	rs.failKeep = false
+	saved, err := d.UpdateTask(e.ctx, g, desk.TaskChanges{NotesMD: ptr("利用者の説明"), ReadChangedAt: read})
+	e.must(err)
+	if r := e.record(g); r.NotesMD != "利用者の説明" || !saved.Overwritten {
+		t.Fatalf("notes %q, %+v", r.NotesMD, saved)
+	}
+	lines := readLines(t, saved.BackupPath)
+	if len(lines) != 1 {
+		t.Fatalf("%d lines kept", len(lines))
+	}
+	if task, _ := lines[0]["task"].(map[string]any); task["notes_md"] != "AI の説明 2" {
+		t.Fatalf("kept %v", lines[0])
+	}
 }
 
 // local export: every project with its sections, tasks and comments; no marks of what was sent.
