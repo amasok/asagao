@@ -105,7 +105,17 @@ func TestBulkEditAttackStartNoneKeepsDue(t *testing.T) {
 	h.typeText("2026-11-05")
 	h.key("enter", "y")
 	h.editFields("開始日")
+	h.pickLabel("日付を入力")
+	h.typeText("2026-11-05")
+	h.key("enter")
+	if h.m.bulkAsk != nil || !strings.Contains(h.m.status, "すべてすでに") {
+		t.Fatalf("same date again: ask %v, status %q", h.m.bulkAsk, h.m.status)
+	}
+	h.editFields("開始日")
 	h.pickLabel("開始日なし")
+	if f := h.footer(); !strings.Contains(f, "2 件の開始日をなしにします") {
+		t.Fatalf("footer = %q", f)
+	}
 	h.key("y")
 	for gid, due := range map[string]string{"t1": "2026-11-20", "t2": "2026-11-10"} {
 		d, _ := storeOf(h.m).GetTask(context.Background(), gid)
@@ -159,6 +169,9 @@ func TestBulkEditAttackSameNameTagsByGID(t *testing.T) {
 	h.m.picker.cursor = i
 	h.key("enter")
 	h.pickLabel("付ける")
+	if f := h.footer(); !strings.Contains(f, "1 件に「買い物」を付けます") {
+		t.Fatalf("only t2 lacks g1: %q", f)
+	}
 	h.key("y")
 	if got := h.opsOf(outbox.KindAddTag); !slices.Equal(got, []string{"t2"}) {
 		t.Fatalf("add_tag = %v", got)
@@ -191,6 +204,9 @@ func TestBulkEditAttackTermsafe(t *testing.T) {
 		if strings.Contains(s, "\x07") || strings.Contains(s, "pwn\x07") {
 			t.Fatalf("control character leaked: %q", s)
 		}
+	}
+	if p := h.m.bulkAsk; p != nil && strings.ContainsAny(p.question+p.done+p.already, "\x1b\x07") {
+		t.Fatalf("plan not termsafe: %q", p.question)
 	}
 	h.key("y")
 	if s := h.m.status; strings.ContainsAny(s, "\x1b\x07") {
