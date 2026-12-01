@@ -39,7 +39,7 @@ func overviewHarness(t *testing.T, st *store.Store, edit func(string) string) *h
 	h := &harness{t: t, m: m}
 	h.send(tea.WindowSizeMsg{Width: 140, Height: 30})
 	h.run(m.Init())
-	h.key("h", "j", "j", "l") // open 新居プロジェクト
+	h.key("h", "j", "j", "j", "l") // open 新居プロジェクト
 	return h
 }
 
@@ -159,7 +159,7 @@ func TestSidebarGroupsByFavoriteAndTeam(t *testing.T) {
 		}
 		idx += i + len(w)
 	}
-	h.key("h", "j", "j")
+	h.key("h", "j", "j", "j")
 	if sc := h.m.currentScope(); sc.project != "p3" {
 		t.Fatalf("cursor on %+v, want the favorite p3", sc)
 	}
@@ -210,6 +210,11 @@ func TestNewProjectAsksForTheTeam(t *testing.T) {
 	h.run(m.Init())
 	m.syncer = &sync.Syncer{API: api, Store: st}
 	h.key(" ", "N")
+	// with the desk, where it goes is asked first: Asana (online)
+	if m.picker == nil || len(m.picker.items) != 2 || m.picker.items[1].value != deskNewAsana {
+		t.Fatalf("where picker = %+v", m.picker)
+	}
+	h.key("j", "enter")
 	h.typeText("新規")
 	h.key("enter")
 	if m.picker == nil || m.picker.kind != pickTeam || len(m.picker.items) != 2 {

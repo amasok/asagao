@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/amasok/asagao/internal/browser"
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/imageview"
 	"github.com/amasok/asagao/internal/sync"
 	"github.com/amasok/asagao/internal/tui"
@@ -42,11 +43,12 @@ func (a *app) runTUI(ctx context.Context) error {
 			return fmt.Errorf("config [keys]: unknown action %q (see `asagao keys`)", id)
 		}
 	}
-	deps := tui.Deps{App: st.App, LocalSyncer: func() *sync.Syncer { return a.syncer(nil, st) }, SyncInterval: tuiSyncInterval, OpenURL: browser.Open, ViewImages: a.viewImages,
+	// the TUI writes local-only data as itself, not as the CLI (openStore)
+	deps := tui.Deps{App: st.App.WithDesk(desk.ByTUI, backupDir()), LocalSyncer: func() *sync.Syncer { return a.syncer(nil, st) }, SyncInterval: tuiSyncInterval, OpenURL: browser.Open, ViewImages: a.viewImages,
 		InlineImages: a.inlineImages(), RunEditor: a.runEditor,
 		Theme: a.cfg.UI.Theme, Accent: a.cfg.UI.Accent, KeyBindings: keys,
 		CacheDir: filepath.Join(xdg.CacheDir(), "attachments"), BackupDir: backupDir(), AuthScopes: a.cfg.Auth.Scopes,
-		Searches: a.wiring.Searches}
+		Searches: a.wiring.Searches, DeskPoll: tui.DeskPollInterval}
 	if !a.offline {
 		deps.NewSyncer = func(ctx context.Context) (*sync.Syncer, error) {
 			api, err := a.apiClient(ctx)
@@ -114,6 +116,11 @@ func (a *app) keysCmd() *cobra.Command {
 			fmt.Fprintln(cmd.OutOrStdout(), "config.toml の例:\n\n[keys]\ncomplete = \"d\"\ndue = [\"D\", \"ctrl+t\"]\n\n使える操作名:")
 			for _, id := range tui.ActionIDs() {
 				fmt.Fprintln(cmd.OutOrStdout(), "  "+id)
+			}
+			if keys, err := a.cfg.KeyBindings(); err == nil {
+				for _, c := range tui.KeyConflicts(keys) {
+					fmt.Fprintln(cmd.ErrOrStderr(), "注意: "+c)
+				}
 			}
 			return nil
 		},

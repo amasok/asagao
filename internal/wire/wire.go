@@ -7,6 +7,7 @@ package wire
 import (
 	"context"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/amasok/asagao/internal/app"
@@ -15,6 +16,7 @@ import (
 	"github.com/amasok/asagao/internal/auth"
 	"github.com/amasok/asagao/internal/auth/tokenstore"
 	"github.com/amasok/asagao/internal/config"
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/richtext"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/sync"
@@ -86,6 +88,8 @@ type UseCaseStore interface {
 	app.ProjectOpenStore
 	app.ViewStateStore
 	app.ResetStore
+	app.DeskStore
+	app.DeskQueryStore
 }
 
 // UseCases are the use cases over st, writing rich text with richtext.Converter: what the
@@ -96,8 +100,14 @@ func UseCases[S UseCaseStore](st S) *app.UseCases {
 		Sections: st, TaskOps: st, Tags: st, Copies: st, FieldOptions: st, ProjectFields: st,
 		Notifications: st, Outbox: st, Goals: st, TimeTracking: st, Push: st, GitLink: st,
 		CustomIDs: st, QuickAdd: st, Query: st, ProjectOpen: st, ViewState: st, Reset: st,
+		Desk: st, DeskQuery: st,
 	}, richtext.Converter{})
 }
+
+// CLIActor is who the CLI writes local-only data as (UseCases.WithDesk): desk.ByCLIAgent
+// when the environment says an agent runs it (ASAGAO_ACTOR=agent, CLAUDECODE=1, …;
+// desk.CLIActor), else desk.ByCLI.
+func CLIActor() string { return desk.CLIActor(os.Getenv) }
 
 // OpenStore opens (creating it if need be) the local store at path. Dropped changes are
 // recorded with the display's description of them (format.DescribeChange).
@@ -107,8 +117,16 @@ func OpenStore(ctx context.Context, path string) (*store.Store, error) {
 		return nil, err
 	}
 	st.SetDescribeChange(format.DescribeChange)
+	// What an older asagao process sent of the local-only data is put right (Issue #99,
+	// design.md 5 章 "片付けの見回り"); best effort: a busy store leaves it for the next push.
+	_, _ = st.SettleDeskSends(ctx, time.Now())
 	return st, nil
 }
+
+// The store turns Asana rich text into Markdown for the local-only data (a send that
+// comes back with its description changed in the cache, a copy of an Asana task) with
+// richtext's conversion: the store does not import richtext itself.
+func init() { store.SetDeskMarkdown(richtext.ToEditableMarkdown) }
 
 // CheckPAT asks Asana who a Personal Access Token belongs to (GET /users/me), for a login.
 // The user is waiting, so a busy or failing Asana is retried once, after retryDelay at most

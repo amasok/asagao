@@ -127,8 +127,8 @@ func (s *Puller) refreshParents(ctx context.Context, pl *pull) error {
 	pl.parents = pl.parents[:0]
 	var left []string
 	for _, gid := range parents {
-		if pl.subsFetched[gid] || slices.Contains(pl.withSubtasks, gid) || localgid.IsLocal(gid) {
-			continue // listed in full by this sync
+		if pl.subsFetched[gid] || slices.Contains(pl.withSubtasks, gid) || !localgid.IsServer(gid) {
+			continue // listed in full by this sync, or not in Asana
 		}
 		gids, err := s.API.SubtaskOrder(ctx, gid)
 		if ok, err := s.orderFailed(err, "サブタスクの並びの取得 ("+gid+")"); err != nil {
@@ -163,7 +163,7 @@ func (s *Puller) refreshSections(ctx context.Context, pl *pull, project string, 
 	}
 	var left []string
 	for _, gid := range sections {
-		if localgid.IsLocal(gid) {
+		if !localgid.IsServer(gid) {
 			continue
 		}
 		gids, err := s.API.SectionTaskOrder(ctx, gid, completedSince)
@@ -572,8 +572,10 @@ type OpenResult struct {
 // (and are not overwritten). It takes the push lock: while another sync runs it returns
 // readmodel.ErrPushBusy, and that sync, or the next, fetches the project.
 func (s *Puller) OpenProject(ctx context.Context, projectGID string, withCompleted bool) (out OpenResult, err error) {
-	if localgid.IsLocal(projectGID) {
-		out.State = readmodel.TasksAll // created offline: nothing on the server yet
+	if !localgid.IsServer(projectGID) {
+		// created offline (nothing on the server yet), or local-only: never asked of
+		// Asana, nor recorded as a project to sync (Issue #99)
+		out.State = readmodel.TasksAll
 		return out, nil
 	}
 	st, err := s.Store.WantProject(ctx, projectGID)

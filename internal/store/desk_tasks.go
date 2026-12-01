@@ -1,0 +1,525 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/readmodel"
+)
+
+// Local-only tasks (Issue #99). A task of a project is in one of its sections (the first
+// one unless said otherwise); a subtask is in its parent's project, in no section. The
+// order is position: among the top-level tasks of a section, or among the subtasks of a
+// parent.
+
+// deskTaskShown is the condition (on desk_tasks as t) of the tasks that are on the desk:
+// not sent to Asana, or being sent ("local:..."). A task sent to Asana stays as a mark
+// (its gid, name and where it went) that lists leave out.
+const deskTaskShown = "(t.sent_to = '' OR t.sent_to LIKE 'local:%')"
+
+// writableTask reads task g for a write: ErrNotFound, or *readmodel.DeskSentError while
+// it is being sent to Asana or once it was.
+func (w *deskWrite) writableTask(g string) (readmodel.DeskTaskRow, error) {
+	if err := checkDeskGID("task", g); err != nil {
+		return readmodel.DeskTaskRow{}, err
+	}
+	t, err := deskTaskRow(w.ctx, w.tx, g)
+	if err != nil {
+		return t, err
+	}
+	return t, sentError("task", g, t.SentTo, "")
+}
+
+// DeskCreateTask creates a local-only task and returns its gid. With ParentGID it is a
+// subtask (after the parent's others); else it goes to ProjectGID's SectionGID (its first
+// section when ""), after the others there; with neither, to the default project (作業メモ,
+// created in the same transaction when there is none).
+func (s *Store) DeskCreateTask(ctx context.Context, nt desk.NewTask, by string, now time.Time) (string, error) {
+	if err := nt.Check(); err != nil {
+		return "", err
+	}
+	g := newDeskGID()
+	err := s.deskTx(ctx, by, now, func(w *deskWrite) error {
+		project, section, parent := nt.ProjectGID, nt.SectionGID, nt.ParentGID
+		switch {
+		case parent != "":
+			p, err := w.writableTask(parent)
+			if err != nil {
+				return err
+			}
+			project, section = p.ProjectGID, ""
+		case project == "" && section != "":
+			sec, err := w.writableSection(section)
+			if err != nil {
+				return err
+			}
+			project = sec.ProjectGID
+		case project == "":
+			var err error
+			if project, err = w.defaultProject(); err != nil {
+				return err
+			}
+		}
+		if _, err := w.writableProject(project); err != nil {
+			return err
+		}
+		if parent == "" {
+			var err error
+			if section, err = w.sectionOf(project, section); err != nil {
+				return err
+			}
+		}
+		completedAt := ""
+		if nt.Completed {
+			completedAt = w.at
+		}
+		if _, err := w.exec(`INSERT INTO desk_tasks(gid, project_gid, section_gid, parent_gid, name, notes_md,
+			completed, completed_at, due_on, start_on, position, created_at, created_by, changed_at, changed_by)
+			VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
+				(SELECT COALESCE(max(position), 0) + 1 FROM desk_tasks WHERE project_gid = ?2 AND section_gid = ?3 AND parent_gid = ?4),
+				?11, ?12, ?11, ?12)`,
+			g, project, section, parent, nt.Name, nt.NotesMD, nt.Completed, completedAt, nt.DueOn, nt.StartOn,
+			w.at, w.by); err != nil {
+			return err
+		}
+		return w.log(desk.ActionCreateTask, g, project, nt.Name)
+	})
+	if err != nil {
+		return "", err
+	}
+	return g, nil
+}
+
+// sectionOf checks that section is one of project's, or returns the project's first
+// section for "".
+func (w *deskWrite) sectionOf(project, section string) (string, error) {
+	if section == "" {
+		return w.firstSection(project)
+	}
+	sec, err := w.writableSection(section)
+	if err != nil {
+		return "", err
+	}
+	if sec.ProjectGID != project {
+		return "", fmt.Errorf("local section %s is not in local project %s: %w", section, project, ErrNotFound)
+	}
+	return section, nil
+}
+
+// DeskUpdateTask changes fields of a local-only task. When c.ReadChangedAt is set and
+// the task changed since (another process wrote it), the changes are still written, and
+// overwritten is the task as it was just before; else it is nil. It is handed to keep
+// (nil: nothing kept) in the same transaction, before the write: when keep fails,
+// nothing is written (what was overwritten is never lost).
+func (s *Store) DeskUpdateTask(ctx context.Context, g string, c desk.TaskChanges, by string, now time.Time,
+	keep func(readmodel.DeskTaskRow) error) (overwritten *readmodel.DeskTaskRow, err error) {
+	err = s.deskTx(ctx, by, now, func(w *deskWrite) error {
+		overwritten = nil
+		t, err := w.writableTask(g)
+		if err != nil {
+			return err
+		}
+		if err := c.Check(t.StartOn, t.DueOn); err != nil {
+			return err
+		}
+		if c.Empty() {
+			return nil
+		}
+		if c.ReadChangedAt != "" && c.ReadChangedAt != t.ChangedAt {
+			before := t
+			overwritten = &before
+		}
+		action := desk.ActionUpdateTask
+		sets, args := []string{}, []any{}
+		set := func(col string, v any) {
+			sets = append(sets, col+" = ?")
+			args = append(args, v)
+		}
+		if c.Name != nil {
+			set("name", *c.Name)
+			t.Name = *c.Name
+		}
+		if c.NotesMD != nil {
+			set("notes_md", *c.NotesMD)
+		}
+		if c.DueOn != nil {
+			set("due_on", *c.DueOn)
+		}
+		if c.StartOn != nil {
+			set("start_on", *c.StartOn)
+		}
+		if c.Completed != nil && *c.Completed != t.Completed {
+			set("completed", *c.Completed)
+			if *c.Completed {
+				set("completed_at", w.at)
+			} else {
+				set("completed_at", "")
+			}
+			if c.Name == nil && c.NotesMD == nil && c.DueOn == nil && c.StartOn == nil {
+				action = desk.ActionReopenTask
+				if *c.Completed {
+					action = desk.ActionCompleteTask
+				}
+			}
+		}
+		if len(sets) == 0 {
+			overwritten = nil
+			return nil // completed as it was: nothing changes
+		}
+		if overwritten != nil && keep != nil {
+			if err := keep(*overwritten); err != nil {
+				return err
+			}
+		}
+		set("changed_at", w.at)
+		set("changed_by", w.by)
+		if _, err := w.exec("UPDATE desk_tasks SET "+strings.Join(sets, ", ")+" WHERE gid = ?", append(args, g)...); err != nil {
+			return err
+		}
+		return w.log(action, g, t.ProjectGID, t.Name)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return overwritten, nil
+}
+
+// DeskMoveTask moves a local-only task to section (of project; its first one when "") of
+// a local project, before pos.Before or after pos.After (a task of that section), or to
+// the end of it. A subtask becomes a top-level task; its subtasks go with it.
+func (s *Store) DeskMoveTask(ctx context.Context, g, project, section string, pos Position, by string, now time.Time) error {
+	return s.deskTx(ctx, by, now, func(w *deskWrite) error {
+		t, err := w.writableTask(g)
+		if err != nil {
+			return err
+		}
+		if project == "" && section != "" {
+			sec, err := w.writableSection(section)
+			if err != nil {
+				return err
+			}
+			project = sec.ProjectGID
+		}
+		if project == "" {
+			project = t.ProjectGID
+		}
+		if _, err := w.writableProject(project); err != nil {
+			return err
+		}
+		if section, err = w.sectionOf(project, section); err != nil {
+			return err
+		}
+		if _, err := w.exec(`UPDATE desk_tasks SET project_gid = ?, section_gid = ?, parent_gid = '', changed_at = ?, changed_by = ?
+			WHERE gid = ?`, project, section, w.at, w.by, g); err != nil {
+			return err
+		}
+		if err := w.placeTask(g, project, section, "", pos); err != nil {
+			return err
+		}
+		if err := w.moveDescendants(g, project); err != nil {
+			return err
+		}
+		return w.log(desk.ActionMoveTask, g, project, t.Name)
+	})
+}
+
+// DeskSetParent makes a local-only task a subtask of parent (another local-only task, not
+// one of its own subtasks), before pos.Before or after pos.After (one of the parent's
+// subtasks), or last. parent "" makes it a top-level task, in the first section of its
+// project.
+func (s *Store) DeskSetParent(ctx context.Context, g, parent string, pos Position, by string, now time.Time) error {
+	return s.deskTx(ctx, by, now, func(w *deskWrite) error {
+		t, err := w.writableTask(g)
+		if err != nil {
+			return err
+		}
+		project, section := t.ProjectGID, ""
+		if parent != "" {
+			p, err := w.writableTask(parent)
+			if err != nil {
+				return err
+			}
+			if parent == g {
+				return fmt.Errorf("task %s cannot be its own parent", g)
+			}
+			subs, err := deskDescendants(w.ctx, w.tx, g)
+			if err != nil {
+				return err
+			}
+			for _, sub := range subs {
+				if sub.GID == parent {
+					return fmt.Errorf("task %s is a subtask of %s: it cannot be its parent", parent, g)
+				}
+			}
+			project = p.ProjectGID
+		} else if t.ParentGID == "" {
+			section = t.SectionGID // already top-level: it stays where it is
+		}
+		if parent == "" && section == "" {
+			if section, err = w.firstSection(project); err != nil {
+				return err
+			}
+		}
+		if _, err := w.exec(`UPDATE desk_tasks SET project_gid = ?, section_gid = ?, parent_gid = ?, changed_at = ?, changed_by = ?
+			WHERE gid = ?`, project, section, parent, w.at, w.by, g); err != nil {
+			return err
+		}
+		if err := w.placeTask(g, project, section, parent, pos); err != nil {
+			return err
+		}
+		if err := w.moveDescendants(g, project); err != nil {
+			return err
+		}
+		return w.log(desk.ActionSetParent, g, project, t.Name)
+	})
+}
+
+// placeTask puts task g at pos among its siblings: the subtasks of parent, or the
+// top-level tasks of section.
+func (w *deskWrite) placeTask(g, project, section, parent string, pos Position) error {
+	var q string
+	var args []any
+	if parent != "" {
+		q, args = "SELECT gid FROM desk_tasks WHERE parent_gid = ? ORDER BY position, rowid", []any{parent}
+	} else {
+		q, args = "SELECT gid FROM desk_tasks WHERE project_gid = ? AND section_gid = ? AND parent_gid = '' ORDER BY position, rowid",
+			[]any{project, section}
+	}
+	rows, err := w.tx.QueryContext(w.ctx, q, args...)
+	if err != nil {
+		return err
+	}
+	var order []string
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			rows.Close()
+			return err
+		}
+		order = append(order, s)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	order, err = deskPlace(order, g, pos)
+	if err != nil {
+		return err
+	}
+	return w.renumber("desk_tasks", order)
+}
+
+// moveDescendants puts the subtasks of g (and theirs) in project.
+func (w *deskWrite) moveDescendants(g, project string) error {
+	subs, err := deskDescendants(w.ctx, w.tx, g)
+	if err != nil {
+		return err
+	}
+	for _, sub := range subs {
+		if sub.ProjectGID == project {
+			continue
+		}
+		if _, err := w.exec("UPDATE desk_tasks SET project_gid = ? WHERE gid = ?", project, sub.GID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// --- reading ---
+
+// DeskTasks returns the local-only tasks the filter selects, as the cache's ListTasks
+// does: by project and section (their top-level tasks), parent (its subtasks), completion,
+// due date, change time (ModifiedAfter, SortByModified), text (Query: name, notes and
+// comments) and gids. Local-only tasks have no assignee, tag or custom field: a filter on
+// one of those selects none. WorkspaceGID is not looked at (the desk is in no workspace).
+// Without SortByModified they come in the desk's order: project, then its top-level
+// tasks by section and position, then the subtasks.
+func (s *Store) DeskTasks(ctx context.Context, f readmodel.TaskFilter) ([]readmodel.TaskSummary, error) {
+	if f.AssigneeGID != "" || f.Tag != "" || f.Field != "" || f.FieldValue != "" || (f.GIDs != nil && len(f.GIDs) == 0) {
+		return nil, nil
+	}
+	where := []string{deskTaskShown}
+	var args []any
+	add := func(cond string, a ...any) {
+		where = append(where, cond)
+		args = append(args, a...)
+	}
+	if f.ProjectGID != "" {
+		add("t.project_gid = ?", f.ProjectGID)
+	}
+	if f.SectionGID != "" {
+		add("t.section_gid = ?", f.SectionGID)
+	}
+	if f.ParentGID != "" {
+		add("t.parent_gid = ?", f.ParentGID)
+	} else if f.ProjectGID != "" || f.SectionGID != "" {
+		add("t.parent_gid = ''")
+	}
+	if f.Completed != nil {
+		add("t.completed = ?", *f.Completed)
+	}
+	if f.DueBefore != "" {
+		add("t.due_on <> '' AND t.due_on <= ?", f.DueBefore)
+	}
+	if f.DueAfter != "" {
+		add("t.due_on <> '' AND t.due_on >= ?", f.DueAfter)
+	}
+	if f.ModifiedAfter != "" {
+		if at, err := time.Parse(time.RFC3339, f.ModifiedAfter); err == nil {
+			add("t.changed_at >= ?", deskTime(at))
+		} else {
+			add("t.changed_at >= ?", f.ModifiedAfter)
+		}
+	}
+	if q := strings.TrimSpace(f.Query); q != "" {
+		like := "%" + escapeLike(q) + "%"
+		add(`(t.name LIKE ? ESCAPE '\' OR t.notes_md LIKE ? ESCAPE '\'
+			OR EXISTS (SELECT 1 FROM desk_comments c WHERE c.task_gid = t.gid AND c.text_md LIKE ? ESCAPE '\'))`, like, like, like)
+	}
+	if len(f.GIDs) > 0 {
+		marks := strings.TrimSuffix(strings.Repeat("?, ", len(f.GIDs)), ", ")
+		var a []any
+		for _, g := range f.GIDs {
+			a = append(a, g)
+		}
+		add("t.gid IN ("+marks+")", a...)
+	}
+	order := `COALESCE((SELECT p.position FROM desk_projects p WHERE p.gid = t.project_gid), 0), t.parent_gid <> '',
+		COALESCE((SELECT s.position FROM desk_sections s WHERE s.gid = t.section_gid), 0), t.parent_gid, t.position, t.rowid`
+	if f.SortByModified {
+		order = "t.changed_at DESC, t.rowid DESC"
+	}
+	q := "SELECT " + deskTaskColumnsOf("t") + " FROM desk_tasks t WHERE " + strings.Join(where, " AND ") + " ORDER BY " + order
+	if f.Limit > 0 {
+		q += fmt.Sprintf(" LIMIT %d", f.Limit)
+	}
+	var out []readmodel.TaskSummary
+	err := s.deskRead(ctx, func(tx *sql.Tx) error {
+		rows, err := deskRows(ctx, tx, scanDeskTask, q, args...)
+		if err != nil {
+			return err
+		}
+		for _, r := range rows {
+			v, err := deskTaskSummary(ctx, tx, r)
+			if err != nil {
+				return err
+			}
+			out = append(out, v)
+		}
+		return nil
+	})
+	return out, err
+}
+
+// deskTaskColumnsOf is deskTaskColumns of the table named alias.
+func deskTaskColumnsOf(alias string) string {
+	cols := strings.Split(deskTaskColumns, ",")
+	for i, c := range cols {
+		cols[i] = alias + "." + strings.TrimSpace(c)
+	}
+	return strings.Join(cols, ", ")
+}
+
+// escapeLike escapes the wildcards of LIKE (with ESCAPE '\').
+func escapeLike(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
+}
+
+// DeskTask returns a local-only task with its subtasks and comments (ErrNotFound for
+// none). A task sent to Asana is returned as the mark it left (its name, no notes).
+func (s *Store) DeskTask(ctx context.Context, g string) (readmodel.TaskDetail, error) {
+	var out readmodel.TaskDetail
+	err := s.deskRead(ctx, func(tx *sql.Tx) error {
+		t, err := deskTaskRow(ctx, tx, g)
+		if err != nil {
+			return err
+		}
+		sum, err := deskTaskSummary(ctx, tx, t)
+		if err != nil {
+			return err
+		}
+		out = readmodel.TaskDetail{TaskSummary: sum, Notes: t.NotesMD, CreatedAt: t.CreatedAt,
+			Subtasks: []readmodel.TaskSummary{}, Stories: []readmodel.StoryView{},
+			Attachments: []readmodel.AttachmentView{}, Followers: []readmodel.UserRef{},
+			Dependencies: []readmodel.DependencyView{}, Dependents: []readmodel.DependencyView{}}
+		if t.ParentGID != "" {
+			out.Parent = &readmodel.TaskRef{GID: t.ParentGID, Name: sum.ParentName}
+		}
+		subs, err := deskRows(ctx, tx, scanDeskTask, "SELECT "+deskTaskColumnsOf("t")+" FROM desk_tasks t WHERE t.parent_gid = ? AND "+
+			deskTaskShown+" ORDER BY t.position, t.rowid", g)
+		if err != nil {
+			return err
+		}
+		for _, sub := range subs {
+			v, err := deskTaskSummary(ctx, tx, sub)
+			if err != nil {
+				return err
+			}
+			out.Subtasks = append(out.Subtasks, v)
+		}
+		cs, err := deskCommentsOf(ctx, tx, []string{g})
+		if err != nil {
+			return err
+		}
+		for _, c := range cs {
+			out.Stories = append(out.Stories, readmodel.StoryView{GID: c.GID, Type: "comment", ResourceSubtype: "comment_added",
+				Text: c.TextMD, CreatedBy: &readmodel.UserRef{Name: c.CreatedBy}, CreatedAt: c.CreatedAt})
+		}
+		return nil
+	})
+	return out, err
+}
+
+// deskTaskSummary is the list view of task row t.
+func deskTaskSummary(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow) (readmodel.TaskSummary, error) {
+	v := readmodel.TaskSummary{GID: t.GID, Name: t.Name, ResourceSubtype: "default_task", Completed: t.Completed,
+		CompletedAt: t.CompletedAt, DueOn: t.DueOn, StartOn: t.StartOn, ParentGID: t.ParentGID, ModifiedAt: t.ChangedAt,
+		LocalOnly: true, CreatedBy: t.CreatedBy, ChangedBy: t.ChangedBy, ChangedAt: t.ChangedAt,
+		MaybeInAsana: t.MaybeInAsanaSince != ""}
+	if gid.IsLocal(t.SentTo) {
+		v.SendingTo = t.SentTo
+	}
+	if t.ParentGID != "" {
+		if err := q.QueryRowContext(ctx, "SELECT name FROM desk_tasks WHERE gid = ?", t.ParentGID).Scan(&v.ParentName); err != nil && err != sql.ErrNoRows {
+			return v, err
+		}
+		if err := q.QueryRowContext(ctx, "SELECT name FROM desk_projects WHERE gid = ?", t.ProjectGID).Scan(&v.ProjectName); err != nil && err != sql.ErrNoRows {
+			return v, err
+		}
+	} else if t.ProjectGID != "" {
+		m := readmodel.MembershipView{ProjectGID: t.ProjectGID, SectionGID: t.SectionGID}
+		if err := q.QueryRowContext(ctx, "SELECT name FROM desk_projects WHERE gid = ?", t.ProjectGID).Scan(&m.ProjectName); err != nil && err != sql.ErrNoRows {
+			return v, err
+		}
+		if err := q.QueryRowContext(ctx, "SELECT name FROM desk_sections WHERE gid = ?", t.SectionGID).Scan(&m.SectionName); err != nil && err != sql.ErrNoRows {
+			return v, err
+		}
+		v.Memberships = []readmodel.MembershipView{m}
+	}
+	err := q.QueryRowContext(ctx, "SELECT count(*) FROM desk_tasks t WHERE t.parent_gid = ? AND "+deskTaskShown, t.GID).Scan(&v.NumSubtasks)
+	return v, err
+}
+
+// DeskCounts returns how many local-only projects and tasks there are (a project or task
+// sent to Asana is not counted), how many of the tasks are incomplete, and how many tasks
+// are being sent to Asana.
+func (s *Store) DeskCounts(ctx context.Context) (readmodel.DeskCounts, error) {
+	var out readmodel.DeskCounts
+	err := s.deskRead(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM desk_projects WHERE sent_to = ''").Scan(&out.Projects); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx, `SELECT
+			COALESCE(sum(CASE WHEN sent_to = '' THEN 1 ELSE 0 END), 0),
+			COALESCE(sum(CASE WHEN sent_to = '' AND completed = 0 THEN 1 ELSE 0 END), 0),
+			COALESCE(sum(CASE WHEN sent_to LIKE 'local:%' THEN 1 ELSE 0 END), 0)
+			FROM desk_tasks`).Scan(&out.Tasks, &out.OpenTasks, &out.Sending)
+	})
+	return out, err
+}

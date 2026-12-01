@@ -147,7 +147,7 @@ func TestCreateTaskQuickAddTagError(t *testing.T) {
 	h := &harness{t: t, m: m}
 	h.send(tea.WindowSizeMsg{Width: 140, Height: 30})
 	h.run(m.Init())
-	h.key("h", "j", "j", "l")
+	h.key("h", "j", "j", "j", "l")
 	h.key("a")
 	h.typeText("カーテンを買う #買い物")
 	h.key("enter")

@@ -3,12 +3,24 @@ package store
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
 // legacyResetReason is the Japanese text recorded as the reason of a reset discard before
 // Issue #82, when the reason was the display text (ui/format's ResetReason).
 const legacyResetReason = "ローカルのデータを初期化したため、送らずに破棄しました"
+
+// resetReasonMigration is the index of the migration that turns legacyResetReason into
+// the code (the 26th; later ones are added after it).
+func resetReasonMigration(t *testing.T) int {
+	t.Helper()
+	const i = 25
+	if !strings.Contains(migrations[i], "UPDATE discarded_changes SET reason = 'reset'") {
+		t.Fatalf("migration %d is not the one of the reset reason", i+1)
+	}
+	return i
+}
 
 // A store written before Issue #82 keeps telling its reset discards apart: the migration
 // turns the text recorded then into the code, and leaves every other reason as it was.
@@ -22,7 +34,7 @@ func TestMigrateResetReasonToCode(t *testing.T) {
 			VALUES('add_comment', 't1', 't', 'コメント「x」', ?, '2026-11-01T00:00:00Z', '{}')`, reason)
 		must(t, err)
 	}
-	rollbackTo(t, st.db, len(migrations)-1)
+	rollbackTo(t, st.db, resetReasonMigration(t))
 	st.Close()
 
 	st, err = Open(ctx, path)

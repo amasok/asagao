@@ -42,10 +42,13 @@ func (m *Model) confirmDeleteTask() tea.Cmd {
 	if t == nil {
 		return nil
 	}
+	if t.LocalOnly { // kept in a backup, put back from 手元の動き (desksend.go)
+		return m.confirmDeskDelete(deskChoice{task: *t})
+	}
 	task, ops := *t, m.taskOps(m.deps.Now())
 	return func() tea.Msg {
 		plan, err := ops.PlanDelete(m.ctx, task.GID)
-		return deletePlanMsg{task: task, plan: plan, err: err}
+		return deletePlanMsg{task: task, plan: plan, err: deskDeleteErr(err)}
 	}
 }
 
@@ -72,7 +75,7 @@ func (m *Model) deleteTask(gid string) tea.Cmd {
 	return func() tea.Msg {
 		plan, err := ops.Delete(m.ctx, gid)
 		if err != nil {
-			return taskDeletedMsg{err: err}
+			return taskDeletedMsg{err: deskDeleteErr(err)}
 		}
 		return taskDeletedMsg{status: "削除しました: " + plan.Name}
 	}
@@ -179,7 +182,7 @@ func (m *Model) updateTaskOps(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case deletePlanMsg:
 		if msg.err != nil {
-			m.status = "エラー: " + msg.err.Error()
+			m.status = "エラー: " + errText(msg.err)
 			return nil, true
 		}
 		m.picker = &picker{kind: pickDeleteTask, title: deleteQuestion(msg.plan), task: msg.task,
@@ -187,7 +190,7 @@ func (m *Model) updateTaskOps(msg tea.Msg) (tea.Cmd, bool) {
 		return nil, true
 	case taskDeletedMsg:
 		if msg.err != nil {
-			m.status = "エラー: " + msg.err.Error()
+			m.status = "エラー: " + errText(msg.err)
 			return nil, true
 		}
 		m.status = msg.status
@@ -199,7 +202,7 @@ func (m *Model) updateTaskOps(msg tea.Msg) (tea.Cmd, bool) {
 		return m.afterWrite(), true
 	case parentCandidatesMsg:
 		if msg.err != nil {
-			m.status = "エラー: " + msg.err.Error()
+			m.status = "エラー: " + errText(msg.err)
 			return nil, true
 		}
 		m.showParentCandidates(msg)

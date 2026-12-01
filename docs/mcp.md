@@ -21,7 +21,10 @@ flowchart LR
 - 書き込みは TUI・CLI と同じ「未送信の変更」を通ります。オンラインならすぐに送り、結果の `sent` で送れたかどうかが分かります。
 - 期日は `YYYY-MM-DD` のほか、`today` / `tomorrow` / `+7d` などで指定できます。
 - 説明とコメントはマークダウンで読み書きし、Asana のリッチテキストに変換します。画像は `![画像](asana:<ID>)` で表し、`get_attachment` で中身を見られます。
-- TUI でできる操作は、MCP でもすべてできます（表示の切り替えなど画面の操作を除く）。
+- TUI でできる操作は、MCP でもすべてできます（表示の切り替えなど画面の操作と、Asana のタスクを手元に「移す」を除く）。
+- エージェントの作業メモは、Asana に送らない[手元だけのタスク](local.md)（gid が `desk:…`）に置けます（[下の説明](#手元のタスク)）。
+
+目次: [ツール](#ツール) / [手元のタスク](#手元のタスク) / [instructions](#instructions) / [許可の設定（Claude Code）](#許可の設定claude-code) / [プロンプト](#プロンプト) / [添付できるフォルダ](#添付できるフォルダ) / [Docker Sandboxes](#docker-sandboxessbxの中の-claude-code-から使う)
 
 ## ツール
 
@@ -31,13 +34,14 @@ flowchart LR
 
 | ツール | 内容 |
 |--------|------|
-| `list_tasks` | タスク一覧（デフォルトは自分の未完了。プロジェクト・セクション・担当者・期日・期限切れ・タグで絞り込み。`modified_within_days` で最近の更新）。プロジェクトを指定して `group_by`（`section`・`assignee`・単一選択のカスタムフィールドの名前か gid）を渡すと、TUI のグループ分けと同じ順で `groups`（`name`・`color`・`value`・`count`・`tasks`）に分けて返す（このとき `tasks` は null）。指定したプロジェクトのタスクをまだ取っていなければ、その場で取る（取れなければ `note` に書く） |
-| `search_tasks` | タスク名・説明・コメントを全文検索（`remote: true` で Asana も探し、見つかったタスクをキャッシュに入れる） |
-| `get_task` | タスク詳細。説明とコメントをマークダウンで返す（サブタスク・タグ・添付・カスタムタイプとその選択肢込み。オンラインなら最新を取得） |
+| `list_tasks` | タスク一覧（デフォルトは自分の未完了。プロジェクト・セクション・担当者・期日・期限切れ・タグで絞り込み。`modified_within_days` で最近の更新）。プロジェクトを指定して `group_by`（`section`・`assignee`・単一選択のカスタムフィールドの名前か gid）を渡すと、TUI のグループ分けと同じ順で `groups`（`name`・`color`・`value`・`count`・`tasks`）に分けて返す（このとき `tasks` は null）。指定したプロジェクトのタスクをまだ取っていなければ、その場で取る（取れなければ `note` に書く）。`where` で Asana のタスク（`"asana"`。既定）・手元のタスク（`"local"`）・両方（`"all"`）を選ぶ。手元の行には `local_only: true`・`changed_by`・`changed_at` が付く |
+| `search_tasks` | タスク名・説明・コメントを全文検索（`remote: true` で Asana も探し、見つかったタスクをキャッシュに入れる）。`where` の既定は `"all"`（手元も探す） |
+| `get_task` | タスク詳細。説明とコメントをマークダウンで返す（サブタスク・タグ・添付・カスタムタイプとその選択肢込み。オンラインなら最新を取得）。手元のタスクは Asana に問い合わせず、`local_only: true`・`created_by`・`changed_by`・`changed_at` を返す。上げた後の古い `desk:` の gid なら上げた先と `moved_to`（[下の説明](#上げた後の古い-gid)） |
 | `get_attachment` | 添付ファイル。画像は画像として返すので、AI が中身を見られる |
-| `list_projects` | プロジェクトとセクション（お気に入り → チームの順。`team` で絞る。タスクをまだ取っていないものは `unfetched: true`） |
-| `get_project` | プロジェクトの説明（マークダウン）・オーナー・期間・色・進み具合・ブリーフ・セクション・メンバー・ステータス更新・カスタムフィールド（`include_available_fields` で追加できるワークスペースのフィールドも） |
+| `list_projects` | プロジェクトとセクション（お気に入り → チームの順。`team` で絞る。タスクをまだ取っていないものは `unfetched: true`）。手元のプロジェクトは最後に `local_only: true` と `open_tasks` 付きで出る |
+| `get_project` | プロジェクトの説明（マークダウン）・オーナー・期間・色・進み具合・ブリーフ・セクション・メンバー・ステータス更新・カスタムフィールド（`include_available_fields` で追加できるワークスペースのフィールドも）。手元のプロジェクトなら、名前・セクション・件数 |
 | `get_project_brief` | プロジェクトブリーフをマークダウンで取る |
+| `list_my_sections` | My Tasks のセクション（今日・今週・あとで など）を順に。`move_task` の `my_tasks: true` で移すときに使う |
 | `list_tags` | タグとタスク数 |
 | `list_users` | ワークスペースのメンバー（担当者の指定に使う） |
 | `list_saved_searches` / `run_saved_search` | 保存した検索の一覧 / 名前を指定して実行（読み取りだけ。保存・削除は CLI から） |
@@ -47,7 +51,7 @@ flowchart LR
 | `list_inbox` | 受信トレイ（Asana の通知）。取得できないときは理由と最近の更新を返す |
 | `list_time_entries` | タスクに記録した作業時間と合計（[タイムトラッキング](features.md#タイムトラッキング)。プランで使えなければ出さない） |
 | `get_context` | 起動したフォルダの `.asana.json`（作業中のプロジェクト・セクション・タスク）。gid と名前を引いて返す |
-| `sync_status` | 最終同期の時刻と、未送信の変更・競合 |
+| `sync_status` | 最終同期の時刻と、未送信の変更・競合。`local_only` に手元の数（`projects`・`tasks`・`open_tasks`・上げている途中の `sending`・最近手元に戻った `returned`） |
 | `sync` | 未送信の変更を送り、Asana の変更を取り込む（`--read-only` では取り込むだけで、未送信の変更は送らない） |
 
 ### 書く
@@ -56,16 +60,22 @@ flowchart LR
 
 | ツール | 内容 |
 |--------|------|
-| `create_task` | タスクを作成（`start_on` で開始日も。`due_on` が要る） |
-| `update_task` | 完了 / 未完了・名前・説明（マークダウン）・期日・開始日（`start_on`。期日が要り、期日より後にはできない）・担当者・タグ・フォロワー・いいね・所属プロジェクト・カスタムフィールド・種類（[カスタムタイプ](features.md#カスタムタイプ)とそのステータスも）を変更（`add_missing_options` で、選択式に無い選択肢を足して設定する） |
+| `create_task` | タスクを作成（`start_on` で開始日も。`due_on` が要る）。`local_only: true` で手元のタスク（[作り先](#作り先)） |
+| `update_task` | 完了 / 未完了・名前・説明（マークダウン）・期日・開始日（`start_on`。期日が要り、期日より後にはできない）・担当者・タグ・フォロワー・いいね・所属プロジェクト・カスタムフィールド・種類（[カスタムタイプ](features.md#カスタムタイプ)とそのステータスも）を変更（`add_missing_options` で、選択式に無い選択肢を足して設定する）。手元のタスクは `name`・`notes`・`completed`・`due_on`・`start_on` だけ |
 | `duplicate_task` / `upload_attachment` | 複製 / ファイルを添付（添付できるフォルダは[下記](#添付できるフォルダ)） |
-| `move_task` | 別のセクションへ移動・セクションの中で並べ替え（`insert_before` / `insert_after`） |
-| `set_parent` | 親タスクを付け替える / 親から外す |
-| `delete_task` | タスクをサブタスクごと削除（`dry_run` で消えるものを確かめられる） |
+| `delete_attachment` | 添付ファイルを削除（送ったら取り消せない。利用者に聞いてから） |
+| `move_task` | 別のセクションへ移動・セクションの中で並べ替え（`insert_before` / `insert_after`）。手元のタスクは手元のプロジェクトの中で動かす（`project` だけなら先頭のセクションへ） |
+| `set_parent` | 親タスクを付け替える / 親から外す（手元のタスクは手元のタスクどうしだけ） |
+| `delete_task` | タスクをサブタスクごと削除（`dry_run` で消えるものを確かめられる）。手元のタスクはすぐ消え、利用者が TUI から戻せる |
 | `add_comment` | コメント（マークダウン） |
+| `update_comment` / `delete_comment` | 自分のコメントを書き直す / 削除する（`get_task` のコメントの `mine` が true のもの） |
 | `rename_section` | セクションの名前を変更 |
-| `create_section` / `move_section` / `delete_section` | セクションを作成 / 並べ替え / 削除 |
-| `create_project` / `update_project` | プロジェクトを作る（`team`） / 説明・オーナー・日付・色を変える（オフラインでも積む）、アーカイブ・メンバー（オンラインのみ） |
+| `create_section` / `move_section` / `delete_section` | セクションを作成 / 並べ替え / 削除（手元のプロジェクトにも使える） |
+| `create_project` / `update_project` | プロジェクトを作る（`team`。`local_only: true` で手元のプロジェクト、オフラインでも可） / 説明・オーナー・日付・色を変える（オフラインでも積む）、アーカイブ・メンバー（オンラインのみ）。手元のプロジェクトは `name`・`notes`・`color`・`archived` |
+| `update_tag` / `delete_tag` | タグの名前・色を変える / タグを削除（すべてのタスクから外れる。利用者に聞いてから）。プランで使えなければ出ない |
+| `send_to_asana` | 手元のタスク（サブタスクごと）かプロジェクトを Asana に上げる。利用者に頼まれたときだけ、先に `dry_run` で見せる（[下の説明](#send_to_asana)） |
+| `copy_to_local` | Asana のタスクを手元に写す（Asana は変えない。[下の説明](#copy_to_local)） |
+| `delete_local_project` | 手元のプロジェクトを中のものごと削除（Asana は探さない。[下の説明](#delete_local_project)） |
 | `update_project_brief` | プロジェクトブリーフのタイトル・本文を書き換える、作る、`delete` で削除（オフラインでも積む） |
 | `update_project_custom_fields` | ワークスペースのカスタムフィールドをプロジェクトに追加 / 外す（オフラインでも積む） |
 | `create_status_update` | ステータス更新を投稿 |
@@ -73,6 +83,195 @@ flowchart LR
 | `mark_notifications` | 通知を既読 / 未読にする |
 | `add_time_entry` / `update_time_entry` / `delete_time_entry` | 作業時間を記録する / 直す / 削除する |
 | `resolve_outbox` | 送れなかった変更を解決（こちらを採用 / Asana を採用 / 再送 / 取り消し） |
+
+## 手元のタスク
+
+Asana に送らない[手元だけのタスク](local.md)を、MCP からも読み書きできます。新しいツールはなるべく作らず、作る・変える・消す・一覧・コメント・セクションは今のツールが `desk:` の gid をそのまま扱います。gid を見れば、手元か Asana かが決まります。
+
+### `desk:` と `local:` の違い
+
+| gid | 何か | Asana に届くか |
+|---|---|---|
+| `desk:…`（`local_only: true`） | 手元だけのタスク・プロジェクト・セクション・コメント | 届きません |
+| `local:…` | オフラインで作った **Asana の** タスク（送る前の仮の gid） | 次の同期で必ず届きます |
+| 数字だけ | Asana のもの | Asana にあります |
+
+### 返り値
+
+手元への書き込みは、今と同じ `WriteOutput` に `local_only: true` が付きます。
+
+```json
+{"task_gid": "desk:8f3a1c0e5b7d2a94", "sent": false, "local_only": true,
+ "note": "local-only: kept on this computer, nothing to send to Asana"}
+```
+
+`sent: false` は「Asana に送っていない」の意味のままです。`local_only: true` のときは送るものが無いので、送り直しも同期も要りません。オフラインで作った Asana のタスクの `note` は「saved locally; will be sent to Asana on the next sync」で、手元とは別物です。
+
+### 作り先
+
+`create_task` は、何も付けなければ今までどおり Asana に作ります。手元に作るときは `local_only: true` を付けます。
+
+| 渡したもの | 作り先 |
+|---|---|
+| `parent` が `desk:` | 手元（親と同じプロジェクト） |
+| `local_only: true` と `project` | `project` を**手元のプロジェクトの中だけ**から探す。Asana にしか無ければエラー |
+| `local_only: true` だけ | 手元のプロジェクト「作業メモ」（無ければ作る）。セクションは先頭 |
+| `local_only: true` と Asana の親 | エラー |
+| `project` か `section` が手元の gid（`desk:`） | 手元 |
+| どれでもない | Asana（名前は Asana のプロジェクトの中だけから探す。手元のプロジェクトにしか当たらなければ「`local_only: true` を付けてください」のエラー） |
+
+名前の解決を `local_only` で分けるのは、部分一致で反対側に作ってしまうのを防ぐためです（手元のつもりが Asana に作られる、を特に避けます）。
+
+### ツールごとの扱い
+
+| ツール | `desk:` のとき |
+|---|---|
+| `create_task` | 上の作り先の表 |
+| `update_task` | `name`・`notes`・`completed`・`due_on`・`start_on` だけ（`assignee: "me"` は何もせず受け付ける）。ほかはエラー |
+| `delete_task` | サブタスクとコメントごとすぐ消す（outbox に積まない）。消したものは backups に残り、利用者が TUI から戻せる。`dry_run` も使える。**自分が作業メモとして作った手元のタスクは、聞かずに消してよい** |
+| `move_task` | 手元の中で動かす（`section`・`project`・`insert_before` / `insert_after`）。Asana のプロジェクト・セクションへはエラーで `send_to_asana` を案内 |
+| `set_parent` | 手元のタスクどうしだけ（`parent` を空にすると親から外す） |
+| `add_comment`・`update_comment`・`delete_comment` | 手元のタスク・コメントに使える |
+| `create_section`・`rename_section`・`move_section`・`delete_section` | 手元のプロジェクトに使える（`delete_section` は空のときだけ） |
+| `get_task` | 手元の詳細。オンラインでも Asana に問い合わせない |
+| `list_tasks`・`search_tasks` | `where: "local"` か `"all"` で手元も出る（`list_tasks` の既定は `"asana"`、`search_tasks` は `"all"`）。手元には担当者がないので、担当者の既定（`me`）を当てない |
+| `list_projects`・`get_project` | 手元のプロジェクトも返す（`local_only: true`） |
+| `create_project`・`update_project` | `local_only: true` で手元のプロジェクト / 手元なら `name`・`notes`・`color`・`archived` |
+| `sync_status` | `local_only` に手元の数 |
+| `send_to_asana`・`copy_to_local`・`delete_local_project` | 手元のための新しいツール（下） |
+| それ以外のツール | 文字の引数（`name`・`text`・`title`・`markdown`・`path`）以外のどれかに `desk:` の gid があると、Asana に何も聞かずに断る: `duplicate_task works on Asana only; desk:… is local-only (send_to_asana it first)`。`project` に手元のプロジェクトの名前を渡したときも同じ |
+
+手元のタスクが持たない項目を渡すと、こう断ります:
+
+```
+task desk:8f3a…: assignee, tags cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on); send_to_asana it first
+```
+
+### `send_to_asana`
+
+手元のタスク（サブタスクごと）か手元のプロジェクトを Asana に上げます。ほかの人に見えるようになるので、**利用者に頼まれたときだけ**使い、先に `dry_run: true` で上げるものを利用者に見せます。
+
+| 引数 | 型 | 意味 |
+|---|---|---|
+| `gid` * | string | 手元のタスクかプロジェクト（`desk:`） |
+| `project` / `section` | string | 行き先の Asana のプロジェクトとセクション（セクションを省くと先頭） |
+| `parent` | string | 行き先の親タスク（Asana のタスク） |
+| `my_tasks` | bool | プロジェクトに入れず、自分のマイタスクに |
+| `team` | string | 手元のプロジェクトを上げるときのチーム |
+| `include_subtasks` | bool | 既定 true。false のサブタスクは手元に残す |
+| `include_comments` | bool | **既定 false**。手元のコメントには調べたことのメモやパスが入りやすいので、利用者が見ていないものを公開しない |
+| `dry_run` | bool | 上げるタスクと、コメントの数と各コメントの先頭だけを返す |
+
+- タスクを上げるときは `project`・`parent`・`my_tasks` のどれか 1 つを必ず指定します。`.asana.json` などからは推測しません。
+- 返り値: `{"task_gid": "<上げた先の gid>", "sent": true, "moved": [{"from": "desk:…", "to": "120…"}], "kept_local": [...]}`。オフラインなら `task_gid` は `local:…`・`sent: false` で、次の同期で送ります。`moved` は手元の gid ごとの行き先（サブタスクも）、`kept_local` は手元に残したもの（上げなかったサブタスクとコメント）。残したコメントは、上げ終えたときに手元の「「<名前>」のメモ」に移ります。
+- 2 回呼んでも 1 回だけ上げます。2 回目は 1 回目と同じ `task_gid`・`moved` を `note: "already sent"` 付きで返します。
+- 手元のプロジェクトを上げるのはオンラインのときだけです。返り値は `{"project_gid": "...", "moved": [...], "progress": "12/12"}`。
+- 前に上げた結果が分からないタスク（Asana にあるか確かめ中）は、確かめるまで断ります。
+
+### `copy_to_local`
+
+Asana のタスクを、説明・サブタスク・コメントごと手元に写します。Asana は変えません（破壊的ではありません）。
+
+| 引数 | 型 | 意味 |
+|---|---|---|
+| `gid` * | string | Asana のタスク |
+| `project` / `section` | string | 写し先の手元のプロジェクト・セクション。省くと「作業メモ」 |
+| `include_subtasks` / `include_comments` | bool | 既定 true |
+
+返り値: `{"task_gid": "desk:…", "local_only": true, "sent": false, "dropped": ["attachments: 2", "assignee", "tags", "custom_fields"]}`。`dropped` は写せなかったものです。MCP には「移す」（Asana から消す）はありません。消したいときは、このあと今の `delete_task`（確認の流れのまま）を呼びます。
+
+### `delete_local_project`
+
+手元のプロジェクトを、中のセクション・タスク・コメントごと消します。`project` *（手元のプロジェクトの gid か名前。手元の中だけから探すので、Asana のプロジェクトには当たりません）と `dry_run` を取ります。消したものは backups に残り、利用者が TUI から戻せます。上げている途中のタスクを含むときは断ります。利用者に頼まれたときだけ使います。
+
+### 上げた後の古い gid
+
+- **読み取り**（`get_task`）: 上げた先の Asana のタスクを返し、`note` に「desk:… was sent to Asana as 120…; use 120… from now on」と書きます。上げた先がキャッシュに無いときは、オンラインなら Asana から取り、オフラインなら `moved_to` と `note` だけを返します。上げずに残したコメントがあれば、それを移したメモのタスクの gid を `memo_task` で返します。
+- **書き込み**: 行わず、上げた先の gid を挙げたエラーにします（`task desk:… was sent to Asana as 120…; it is no longer local-only. Use 120… to change it in Asana`）。手元のメモのつもりの書き込みが Asana に出るのを防ぎます。上げている途中（`local:…`）も同じです。
+
+### 手元か Asana かの目安
+
+| 手元に置く | Asana に置く |
+|---|---|
+| 今の作業の手順・チェックリスト・調べたことのメモ | 利用者が「Asana に」「チケットに」と頼んだもの |
+| 利用者に見せる前の下書き（確かめてから上げる） | ほかの人が見る・担当する・期日を追うもの |
+| この PC だけで意味を持つこと（ファイルの場所、試したコマンド） | 作業が終わったあとも残す記録（完了の報告はコメントで） |
+| 作っては消す、細かいもの | 既に Asana にあるタスクへの変更 |
+
+迷ったら手元に置き、上げるかを利用者に聞きます（上げるのは後からできますが、Asana の通知は取り消せません）。呼び出しの例は [AI エージェントから使う](agents.md#呼び出しの例1-回の作業) にあります。
+
+## instructions
+
+MCP サーバーが initialize で返す instructions の全文です（エージェントはこれを読んで使い方を決めます）。
+
+```text
+Asana tasks from a local cache that asagao keeps in sync.
+
+- Reads (list_tasks, search_tasks, get_task, list_projects) are served from the local cache,
+  so they are fast and work offline. Call sync first if you need the very latest data.
+- Writes to Asana tasks (create_task, update_task, add_comment) are applied to the cache
+  immediately and sent to Asana right away when online. If offline, they are queued and sent
+  on the next sync; the response says whether the change was sent.
+- Local-only tasks stay on this computer and are never sent to Asana. Only gids starting
+  with "desk:" (local_only: true) are local-only. A "local:…" gid is different: it is an
+  Asana task waiting to be sent, and it WILL reach Asana on the next sync.
+- Use local-only tasks for your own working notes: step lists, TODOs while you work, drafts
+  the user has not approved. Always pass local_only: true when creating one; without
+  project it goes to the local project "作業メモ". update_task, delete_task, move_task,
+  add_comment, get_task, list_tasks / search_tasks (where: "local") work on them as usual.
+  You may delete local-only tasks you created as notes without asking.
+- Writes to local-only tasks return local_only: true and sent: false; there is nothing to
+  send, so do not retry or sync for them.
+- Put a task in Asana only when other people should see it, or the user asks. send_to_asana
+  moves a local-only task to Asana; show the user its dry_run first, and never send drafts
+  on your own. Comments stay local unless include_comments is true.
+- copy_to_local copies an Asana task into a local project (it does not change Asana).
+- Task and project arguments accept a gid. Projects also accept a name or a unique part of it.
+- Dates are YYYY-MM-DD, or relative: today, tomorrow, yesterday, +7d, -3d.
+- Task names and comments are often in Japanese; search_tasks matches substrings.
+  search_tasks with remote=true also searches Asana, for tasks the cache lacks (projects that
+  are not synced, old completed tasks); what it finds is cached.
+- list_saved_searches and run_saved_search use the searches the user saved (asagao searches save).
+- list_inbox shows my Asana inbox notifications (what others did on my tasks); mark_notifications marks them read.
+- get_context returns the project and task of the repository the server runs in (.asana.json), if it has one.
+  Prompts standup, triage_overdue and weekly_review are the routine requests.
+```
+
+## 許可の設定（Claude Code）
+
+Claude Code の許可はツール名ごとなので、「手元への書き込みだけ確認なしで許す」はツール名だけでは書けません（`update_task` は手元にも Asana にも効くため）。そこで、判定を asagao の中に置き、Claude Code の PreToolUse フックから呼びます。
+
+`~/.claude/settings.json`（またはリポジトリの `.claude/settings.json`）:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__asana__.*",
+        "hooks": [
+          {"type": "command", "command": "asagao hook allow-local-only --server asana"}
+        ]
+      }
+    ]
+  }
+}
+```
+
+`asagao hook allow-local-only` は、フックの入力（JSON）を標準入力から読み、手元だけに効く呼び出しのときだけ「許可」を出力します。それ以外は何も出力せず、ふつうの確認に任せます（拒否はしません）。
+
+| ツール | 許可する条件（決まった引数を前方一致で見る） |
+|---|---|
+| `create_task` | `local_only` が true、または `parent` が `desk:` で始まる |
+| `update_task`・`delete_task`・`add_comment`・`update_comment`・`delete_comment` | `gid` が `desk:` で始まる |
+| `move_task` | `gid` が `desk:` で始まり、`project`・`section` が無いか `desk:` で始まる |
+| `set_parent` | `gid` が `desk:` で始まり、`parent` が `desk:` で始まるか空（親から外す） |
+| `create_section`・`rename_section`・`move_section`・`delete_section`・`update_project` | `project` が `desk:` で始まる（名前では許可しない） |
+| 上の表に無いツール（`send_to_asana`・`copy_to_local`・`delete_local_project`、これから足すツールも） | どんな引数でも許可しない |
+
+- 入力のどこかに `desk:` があるか、のような調べ方はしません。Asana のタスクの説明（`notes`）に `desk:` と書いてあっても許可しません。
+- ツール名は `mcp__<登録名>__<ツール>` の形で、`<登録名>` は `claude mcp add` で付けた名前です。`asana` 以外の名前で登録したときは、`matcher` と `--server` をその名前にします（`--server` の既定は `asana`）。違う登録名のツールは許可しません。
+- **`send_to_asana` は許可リストに入れません。** ほかの人に見えるようになる操作なので、毎回利用者が確かめます。settings.json の `permissions.allow` にも入れないでください。
 
 ## プロンプト
 

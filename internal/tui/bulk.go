@@ -33,7 +33,9 @@ type bulkPlan struct {
 	// "（1 件はすでに完了）"; skipped is that count.
 	already string
 	skipped int
-	tasks   []readmodel.TaskSummary
+	// deskSkipped is how many local-only tasks marked were left out (an Asana-only change).
+	deskSkipped int
+	tasks       []readmodel.TaskSummary
 	// apply makes the change to one task; now is when y was pressed.
 	apply func(m *Model, now time.Time) func(ctx context.Context, t readmodel.TaskSummary) error
 }
@@ -289,6 +291,7 @@ func (m *Model) clearMarks() bool {
 // orMarked runs the bulk version of an action when tasks are marked, else the single one.
 func orMarked(bulk func(*Model, []readmodel.TaskSummary) tea.Cmd, single func(*Model) tea.Cmd) func(*Model) tea.Cmd {
 	return func(m *Model) tea.Cmd {
+		m.bulkDeskSkipped = 0
 		if tasks := m.markedTasks(); len(tasks) > 0 {
 			return bulk(m, tasks)
 		}
@@ -304,6 +307,7 @@ func (m *Model) ask(plan *bulkPlan, total int, unchanged string) tea.Cmd {
 		return nil
 	}
 	plan.skipped = total - len(plan.tasks)
+	plan.deskSkipped, m.bulkDeskSkipped = m.bulkDeskSkipped, 0
 	m.bulkAsk = plan
 	return nil
 }
@@ -333,6 +337,9 @@ func (m *Model) bulkFooter() (string, bool) {
 	if p.skipped > 0 && p.already != "" {
 		note = fmt.Sprintf("（%d 件はすでに%s）", p.skipped, p.already)
 	}
+	if p.deskSkipped > 0 {
+		note += "（" + fmt.Sprintf(deskSkipped, p.deskSkipped) + "）"
+	}
 	return fmt.Sprintf("%d 件%s%s (y/n)", len(p.tasks), p.question, note), true
 }
 
@@ -357,6 +364,9 @@ func (m *Model) runBulk(plan *bulkPlan) tea.Cmd {
 			written[t.GID] = true
 		}
 		s := bulkResult(len(written), plan.done, reasons, failed)
+		if plan.deskSkipped > 0 {
+			s += "。" + fmt.Sprintf(deskSkipped, plan.deskSkipped)
+		}
 		// a change to a task in conflict joins its entry, which is not sent until resolved
 		if ops, err := st.Query().ListOps(ctx); err == nil {
 			conflicted := map[string]bool{}

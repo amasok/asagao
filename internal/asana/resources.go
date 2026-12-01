@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/amasok/asagao/internal/asana/model"
 )
 
 // Fields requested for each resource (keep responses small; see requirements 8 章).
@@ -447,6 +449,9 @@ func (c *Client) DuplicateTask(ctx context.Context, taskGID, name string) (*Ref,
 
 // UploadAttachment uploads a file to a task (multipart POST /attachments).
 func (c *Client) UploadAttachment(ctx context.Context, parentGID, fileName string, data []byte) (*Attachment, error) {
+	if err := model.CheckNoDeskPath("/tasks/" + parentGID); err != nil {
+		return nil, err // the parent goes in the form, not the path
+	}
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
 	if err := w.WriteField("parent", parentGID); err != nil {

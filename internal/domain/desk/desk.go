@@ -1,0 +1,341 @@
+// Package desk holds the rules of the local-only (desk) projects, sections, tasks and
+// comments of Issue #99: what may be written, who wrote it, and the names of what the
+// activity log records. They stay on this computer and are never sent to Asana; the store
+// keeps them in tables of their own (desk_*), apart from the cache.
+package desk
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/amasok/asagao/internal/domain/task"
+)
+
+// DefaultProjectName is the name of the local project that local-only tasks go to when
+// no project is given ("作業メモ"). The store remembers it by gid, so renaming it does
+// not make another one.
+const DefaultProjectName = "作業メモ"
+
+// FirstSectionName is the name of the section a new local project starts with: tasks of
+// a project are always in one of its sections, as in Asana.
+const FirstSectionName = "無題のセクション"
+
+// Who wrote (created_by / changed_by, desk_activity.by): the front end, and for MCP the
+// client's name ("mcp:claude-code"; "mcp" when it gave none).
+const (
+	ByTUI      = "tui"
+	ByCLI      = "cli"
+	ByCLIAgent = "cli:agent"
+	ByMCP      = "mcp"
+	mcpPrefix  = "mcp:"
+)
+
+// ByMCPClient is who an MCP client is, by the name it gave (ByMCP for none).
+func ByMCPClient(name string) string {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return ByMCP
+	}
+	return mcpPrefix + name
+}
+
+// ActorEnv is the environment variable that says who runs the CLI: "agent" makes it
+// ByCLIAgent, "cli" (or "human") ByCLI whatever else is set.
+const ActorEnv = "ASAGAO_ACTOR"
+
+// AgentEnvs are the environment variables an agent sets in the commands it runs
+// ("CLAUDECODE=1"): with one of them set (and not "0" or "false") the CLI is ByCLIAgent.
+var AgentEnvs = []string{"CLAUDECODE", "GEMINI_CLI"}
+
+// CLIActor is who the CLI writes as, by the environment getenv reads (os.Getenv; the
+// caller reads it, so that this stays pure): ByCLIAgent when ActorEnv is "agent" or an
+// agent's variable (AgentEnvs) is set, else ByCLI.
+func CLIActor(getenv func(string) string) string {
+	switch strings.ToLower(strings.TrimSpace(getenv(ActorEnv))) {
+	case "agent", "ai":
+		return ByCLIAgent
+	case "cli", "human", "user":
+		return ByCLI
+	}
+	for _, k := range AgentEnvs {
+		switch strings.ToLower(strings.TrimSpace(getenv(k))) {
+		case "", "0", "false", "no":
+		default:
+			return ByCLIAgent
+		}
+	}
+	return ByCLI
+}
+
+// IsAI reports whether by is an agent (an MCP client, or the CLI run by one): the screens
+// show those as "AI".
+func IsAI(by string) bool {
+	return by == ByCLIAgent || by == ByMCP || strings.HasPrefix(by, mcpPrefix)
+}
+
+// Action is what an activity row records.
+type Action string
+
+const (
+	ActionCreateTask    Action = "create_task"
+	ActionUpdateTask    Action = "update_task"
+	ActionCompleteTask  Action = "complete_task"
+	ActionReopenTask    Action = "reopen_task"
+	ActionMoveTask      Action = "move_task"
+	ActionSetParent     Action = "set_parent"
+	ActionDeleteTask    Action = "delete_task"
+	ActionAddComment    Action = "add_comment"
+	ActionEditComment   Action = "edit_comment"
+	ActionDeleteComment Action = "delete_comment"
+	ActionCreateProject Action = "create_project"
+	ActionUpdateProject Action = "update_project"
+	ActionDeleteProject Action = "delete_project"
+	ActionCreateSection Action = "create_section"
+	ActionRenameSection Action = "rename_section"
+	ActionMoveSection   Action = "move_section"
+	ActionDeleteSection Action = "delete_section"
+	// ActionRestore: something deleted was put back from backups/desk-deleted.jsonl.
+	ActionRestore Action = "restore"
+
+	// Sending to Asana and back (Issue #99, design.md 5 章).
+	ActionSend Action = "send" // queued to be sent to Asana
+	ActionSent Action = "sent" // created in Asana: it is a mark now
+	// ActionSentEarliest: a task that might have been in Asana was found there among
+	// several of its name, and the earliest was taken as what was sent.
+	ActionSentEarliest Action = "sent_earliest"
+	ActionSendProject  Action = "send_project" // a project created in Asana (its tasks follow)
+	ActionCopy         Action = "copy"         // copied from Asana
+	ActionMoveIn       Action = "move_in"      // moved from Asana (copied, the Asana task deleted)
+	// The send came back to the desk: discarded by the user (or its target gone), by a
+	// reset, refused by Asana, or lost (no trace of it in the outbox: SettleDeskSends).
+	ActionReturn         Action = "return"
+	ActionReturnReset    Action = "return_reset"
+	ActionReturnRejected Action = "return_rejected"
+	ActionReturnLost     Action = "return_lost"
+	// ActionMaybeCleared: a task that might have been in Asana was not found there.
+	ActionMaybeCleared Action = "maybe_cleared"
+)
+
+// BySystem is who writes what asagao does to the desk by itself: re-pointing what was
+// sent, returning what came back (the activity shows it as システム).
+const BySystem = "system"
+
+// MemoName is the name of the local task that keeps what stayed on the desk of a task
+// sent to Asana (its comments not sent): 「<name>」のメモ.
+func MemoName(name string) string { return "「" + name + "」のメモ" }
+
+// MemoNotes is the description of that task: where the task went.
+func MemoNotes(sentTo string) string { return "Asana に上げたタスク: " + sentTo }
+
+// Kept are the values of a task that may have been in Asana, as they were sent and as the
+// desk has them now (design.md 5 章 "Asana にあるかもしれないとき"): when it is found
+// there, the Asana task has what was sent, so what the desk changed since is kept in its
+// memo task (KeptNotes).
+type Kept struct {
+	SentName, Name           string
+	SentNotesMD, NotesMD     string
+	SentDueOn, DueOn         string
+	SentStartOn, StartOn     string
+	SentCompleted, Completed bool
+}
+
+// Changed reports whether the desk has anything the Asana task does not.
+func (k Kept) Changed() bool {
+	return k.SentName != k.Name || k.SentNotesMD != k.NotesMD || k.SentDueOn != k.DueOn ||
+		k.SentStartOn != k.StartOn || k.SentCompleted != k.Completed
+}
+
+// KeptNotes is what the memo task keeps of k: the description written on the desk, and a
+// list of the other values the desk changed ("" when nothing changed).
+func KeptNotes(k Kept) string {
+	if !k.Changed() {
+		return ""
+	}
+	var lines []string
+	value := func(s string) string {
+		if s == "" {
+			return "なし"
+		}
+		return s
+	}
+	done := func(b bool) string {
+		if b {
+			return "完了"
+		}
+		return "未完了"
+	}
+	if k.SentName != k.Name {
+		lines = append(lines, "- 名前: "+k.Name+"（Asana: "+k.SentName+"）")
+	}
+	if k.SentNotesMD != k.NotesMD && strings.TrimSpace(k.NotesMD) == "" {
+		lines = append(lines, "- 説明: 手元では消しました（Asana には上げたときの説明があります）")
+	}
+	if k.SentDueOn != k.DueOn {
+		lines = append(lines, "- 期日: "+value(k.DueOn)+"（Asana: "+value(k.SentDueOn)+"）")
+	}
+	if k.SentStartOn != k.StartOn {
+		lines = append(lines, "- 開始日: "+value(k.StartOn)+"（Asana: "+value(k.SentStartOn)+"）")
+	}
+	if k.SentCompleted != k.Completed {
+		lines = append(lines, "- 完了: "+done(k.Completed)+"（Asana: "+done(k.SentCompleted)+"）")
+	}
+	var parts []string
+	if k.SentNotesMD != k.NotesMD && strings.TrimSpace(k.NotesMD) != "" {
+		parts = append(parts, k.NotesMD)
+	}
+	if len(lines) > 0 {
+		parts = append(parts, "手元で変えた値（Asana のタスクには入っていません）:\n"+strings.Join(lines, "\n"))
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+// CommentHead is the start of a comment as a send's dry run shows it: its first
+// CommentHeadRunes characters, on one line.
+func CommentHead(md string) string {
+	s := strings.Join(strings.Fields(md), " ")
+	r := []rune(s)
+	if len(r) > CommentHeadRunes {
+		return string(r[:CommentHeadRunes]) + "…"
+	}
+	return s
+}
+
+// CommentHeadRunes is how many characters of a comment a send's dry run shows.
+const CommentHeadRunes = 60
+
+// ProjectRetryAfter is how long after an attempt to create a local project in Asana whose
+// result is unknown (and that was looked for twice without being found) it is created
+// again (design.md 「決めること」の 12).
+const ProjectRetryAfter = 10 * time.Minute
+
+// ProjectChecksBeforeRetry is how often that project is looked for before it is created
+// again.
+const ProjectChecksBeforeRetry = 2
+
+// ProjectSectionsHold is how long the right to make the sections of a local project sent
+// to Asana is held by a call before another may take it over (the first one's process
+// gone): one call makes them at a time, so that none is made twice.
+const ProjectSectionsHold = 2 * time.Minute
+
+// TaskFields are the fields a local-only task has (as the MCP tools name them): what the
+// errors for the others list as supported.
+var TaskFields = []string{"name", "notes", "completed", "due_on", "start_on"}
+
+// ProjectFields are the fields of a local-only project that can be changed.
+var ProjectFields = []string{"name", "notes", "color", "archived"}
+
+// ActivityKept is how many activity rows are kept (the newest ones).
+const ActivityKept = 500
+
+// NewTask is a local-only task to create. ProjectGID and SectionGID say where (the
+// project's first section when SectionGID is ""), ParentGID makes it a subtask (in its
+// parent's project); with none of them it goes to the default project (作業メモ).
+// NotesMD is the description as Markdown.
+type NewTask struct {
+	ProjectGID string
+	SectionGID string
+	ParentGID  string
+	Name       string
+	NotesMD    string
+	DueOn      string
+	StartOn    string
+	Completed  bool
+}
+
+// Check reports what is wrong with nt (its name, its dates).
+func (nt NewTask) Check() error {
+	if err := checkName(nt.Name); err != nil {
+		return err
+	}
+	return checkDates(nt.StartOn, nt.DueOn, false)
+}
+
+// TaskChanges are the fields of a local-only task to change (nil: left as it is; "" clears
+// a date). ReadChangedAt, if set, is the task's ChangedAt when the caller read it: when
+// it changed since, the store still writes the changes and hands back what it overwrote.
+type TaskChanges struct {
+	Name      *string
+	NotesMD   *string
+	DueOn     *string
+	StartOn   *string
+	Completed *bool
+
+	ReadChangedAt string
+}
+
+// Empty reports whether c changes nothing.
+func (c TaskChanges) Empty() bool {
+	return c.Name == nil && c.NotesMD == nil && c.DueOn == nil && c.StartOn == nil && c.Completed == nil
+}
+
+// Check reports what is wrong with c applied to a task whose dates are startOn and dueOn.
+func (c TaskChanges) Check(startOn, dueOn string) error {
+	if c.Name != nil {
+		if err := checkName(*c.Name); err != nil {
+			return err
+		}
+	}
+	if c.StartOn != nil {
+		startOn = *c.StartOn
+	}
+	cleared := false
+	if c.DueOn != nil {
+		dueOn = *c.DueOn
+		cleared = *c.DueOn == ""
+	}
+	return checkDates(startOn, dueOn, cleared)
+}
+
+// NewProject is a local-only project to create.
+type NewProject struct {
+	Name    string
+	NotesMD string
+	Color   string
+}
+
+// Check reports what is wrong with p.
+func (p NewProject) Check() error { return checkName(p.Name) }
+
+// ProjectChanges are the fields of a local-only project to change (nil: as it is).
+type ProjectChanges struct {
+	Name     *string
+	NotesMD  *string
+	Color    *string
+	Archived *bool
+}
+
+// Check reports what is wrong with c.
+func (c ProjectChanges) Check() error {
+	if c.Name != nil {
+		return checkName(*c.Name)
+	}
+	return nil
+}
+
+// CheckSectionName reports what is wrong with a section's name.
+func CheckSectionName(name string) error { return checkName(name) }
+
+var errEmptyName = errors.New("名前が空です")
+
+func checkName(name string) error {
+	if strings.TrimSpace(name) == "" {
+		return errEmptyName
+	}
+	return nil
+}
+
+// checkDates: each date is YYYY-MM-DD, and they follow Asana's rules (task.CheckDates), so
+// that the task can be sent to Asana later as it is.
+func checkDates(startOn, dueOn string, dueCleared bool) error {
+	for _, d := range []struct{ name, v string }{{"start_on", startOn}, {"due_on", dueOn}} {
+		if d.v == "" {
+			continue
+		}
+		if _, err := time.Parse(time.DateOnly, d.v); err != nil {
+			return fmt.Errorf("%s は YYYY-MM-DD で書いてください: %q", d.name, d.v)
+		}
+	}
+	return task.CheckDates(startOn, dueOn, dueCleared)
+}

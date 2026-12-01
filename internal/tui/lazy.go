@@ -17,14 +17,14 @@ import (
 // ones. Offline (or while another sync runs), the next sync fetches it.
 
 // unfetchedMark marks a project in the sidebar whose tasks are not cached yet.
-const unfetchedMark = "◌ "
+const unfetchedMark = markUnfetched + " "
 
 // openDelay is how long the cursor must rest on a project before it is fetched: moving
 // through the list fetches nothing.
 const openDelay = 400 * time.Millisecond
 
 // unfetchedNote explains, at the top of a project's list, why its tasks are missing.
-const unfetchedNote = "◌ このプロジェクトのタスクはまだ取得していません。開くと取得します（オフラインのときは次の同期で）"
+const unfetchedNote = markUnfetched + " このプロジェクトのタスクはまだ取得していません。開くと取得します（オフラインのときは次の同期で）"
 
 type (
 	projectOpenTickMsg struct{ gid string }

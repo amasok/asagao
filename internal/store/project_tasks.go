@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strconv"
 
+	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -89,6 +90,9 @@ func (s *Store) ProjectTaskState(ctx context.Context, projectGID string) (string
 // (and the next sync fetches them the first time, if the open could not). It returns the
 // project's state (TasksWanted if it was only listed).
 func (s *Store) WantProject(ctx context.Context, projectGID string) (string, error) {
+	if gid.IsDesk(projectGID) {
+		return readmodel.TasksAll, nil // local-only: never synced, all of it is here (Issue #99)
+	}
 	st, err := s.ProjectTaskState(ctx, projectGID)
 	if err != nil || st != "" {
 		return st, err
@@ -104,6 +108,9 @@ func (s *Store) WantProject(ctx context.Context, projectGID string) (string, err
 func wantProject(ctx context.Context, db interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
 }, projectGID string) error {
+	if gid.IsDesk(projectGID) {
+		return nil
+	}
 	_, err := db.ExecContext(ctx, `INSERT INTO sync_state(key, value) SELECT ?, ?
 		WHERE NOT EXISTS(SELECT 1 FROM sync_state WHERE key = ? AND value <> '')
 		ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE sync_state.value = ''`,

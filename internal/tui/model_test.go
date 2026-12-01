@@ -175,7 +175,7 @@ func TestNavigation(t *testing.T) {
 	}
 
 	// Switch to the project in the sidebar: tasks grouped by section, all assignees.
-	h.key("h", "j", "j")
+	h.key("h", "j", "j", "j")
 	s := h.screen()
 	for _, want := range []string{"家具", "手続き", "ガスの契約"} {
 		if !strings.Contains(s, want) {
@@ -298,7 +298,7 @@ func TestToggleCompleteOffline(t *testing.T) {
 
 func TestCreateTaskInProject(t *testing.T) {
 	h := newHarness(t, 140, 30)
-	h.key("h", "j", "j", "l") // project 新居プロジェクト, focus list (first task is in 家具)
+	h.key("h", "j", "j", "j", "l") // project 新居プロジェクト, focus list (first task is in 家具)
 	h.key("a")
 	h.typeText("カーテンを買う due:明日")
 	h.key("enter")
@@ -387,8 +387,8 @@ func TestBoardViewAndCardMoves(t *testing.T) {
 	if h.m.boardActive() || !h.m.calendarActive() {
 		t.Fatal("v in My Tasks should switch to the calendar")
 	}
-	h.key("v")                     // back to the list
-	h.key("h", "j", "j", "l", "v") // open the project, show the board
+	h.key("v")                          // back to the list
+	h.key("h", "j", "j", "j", "l", "v") // open the project, show the board
 	if !h.m.boardActive() {
 		t.Fatal("board should be active")
 	}
@@ -456,7 +456,7 @@ func TestTagFilter(t *testing.T) {
 	if tag == "" {
 		t.Fatal("tag filter should be set")
 	}
-	h.key("h", "j", "j", "l") // project view shows all assignees
+	h.key("h", "j", "j", "j", "l") // project view shows all assignees
 	var gids []string
 	for _, r := range h.m.list.rows {
 		if r.task != nil {
@@ -490,7 +490,7 @@ func TestMoveWithSectionPicker(t *testing.T) {
 func TestBoardAndZoomFitTerminal(t *testing.T) {
 	for _, size := range [][2]int{{140, 30}, {90, 20}} {
 		h := newHarnessWithExtras(t, size[0], size[1])
-		h.key("h", "j", "j", "l", "v")
+		h.key("h", "j", "j", "j", "l", "v")
 		for _, step := range []string{"board", "zoom"} {
 			if step == "zoom" {
 				h.key("enter")
@@ -513,7 +513,7 @@ func projectHarness(t *testing.T, st *store.Store, viewImages func([]string) tea
 	hs := &harness{t: t, m: m}
 	hs.send(tea.WindowSizeMsg{Width: 140, Height: 30})
 	hs.run(m.Init())
-	hs.key("h", "j", "j", "l") // open 新居プロジェクト, focus the list
+	hs.key("h", "j", "j", "j", "l") // open 新居プロジェクト, focus the list
 	return hs
 }
 
@@ -730,7 +730,7 @@ func TestInlineImagePlaceholders(t *testing.T) {
 	h := &harness{t: t, m: m}
 	h.send(tea.WindowSizeMsg{Width: 140, Height: 30})
 	h.run(m.Init())
-	h.key("h", "j", "j", "l")
+	h.key("h", "j", "j", "j", "l")
 
 	out := h.m.render()
 	if !strings.Contains(out, "\U0010EEEE") {
@@ -958,7 +958,7 @@ func TestEditTaskInEditor(t *testing.T) {
 	h := &harness{t: t, m: m}
 	h.send(tea.WindowSizeMsg{Width: 140, Height: 30})
 	h.run(m.Init())
-	h.key("h", "j", "j", "l", "e")
+	h.key("h", "j", "j", "j", "l", "e")
 
 	for _, want := range []string{"name: ソファを買う\n", "due: 2026-11-20\n", "assignee: me\n", "completed: false\n", "section: 家具\n", "候補は**ニトリ**"} {
 		if !strings.Contains(seen, want) {
@@ -1310,7 +1310,7 @@ func TestDetailExtras(t *testing.T) {
 	h := &harness{t: t, m: m}
 	h.send(tea.WindowSizeMsg{Width: 140, Height: 40})
 	h.run(m.Init())
-	h.key("h", "j", "j", "j", "l", "enter") // 新居プロジェクト (after 家計) / ソファを買う, full screen
+	h.key("h", "j", "j", "j", "j", "l", "enter") // 新居プロジェクト (after 家計) / ソファを買う, full screen
 	cursorTo := func(kind itemKind) {
 		t.Helper()
 		h.key("g")
@@ -1369,7 +1369,7 @@ func TestProjectStatusInTUI(t *testing.T) {
 	h := &harness{t: t, m: m}
 	h.send(tea.WindowSizeMsg{Width: 140, Height: 30})
 	h.run(m.Init())
-	h.key("h", "j", "j", "l")
+	h.key("h", "j", "j", "j", "l")
 	if s := h.screen(); !strings.Contains(s, "新居プロジェクト [遅れ]") {
 		t.Fatalf("header should show the latest status:\n%s", s)
 	}

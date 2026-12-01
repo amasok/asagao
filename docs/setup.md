@@ -90,6 +90,7 @@ asagao sync status
 | `ASANA_TOKEN` | Personal Access Token。設定されていれば保存したトークンより優先（CI・ヘッドレス用。ふだんは `auth login --pat` で保存する方が手軽） |
 | `ASANA_CLIENT_ID` | `auth.client_id` を上書き |
 | `ASANA_CLIENT_SECRET` | ログイン時に Client secret を聞かずにこれを使う（例: `op run` と組み合わせる） |
+| `ASAGAO_ACTOR` | CLI で[手元だけのタスク](local.md)を書いたのがだれかを決める。`agent`（または `ai`）なら AI（`cli:agent`）、`cli`（または `human`・`user`）なら人。省くと、Claude Code（`CLAUDECODE`）や Gemini CLI（`GEMINI_CLI`）の中では AI、それ以外は人（[書き手](agents.md#書き手asagao_actor)） |
 | `XDG_CONFIG_HOME` / `XDG_DATA_HOME` | 設定 / データの置き場所 |
 
 ## データの置き場所
@@ -98,7 +99,10 @@ asagao sync status
 |---|---|
 | 設定 | `~/.config/asagao/config.toml` |
 | 保存した検索 | `~/.config/asagao/searches.toml`（権限 600） |
-| ローカルストア | `~/.local/share/asagao/store.db`（SQLite、権限 600） |
+| ローカルストア | `~/.local/share/asagao/store.db`（SQLite、権限 600）。Asana のキャッシュと、[手元だけのタスク](local.md)が入っている。消す前に `asagao local export` で手元を書き出す |
+| 消した手元のデータ | `~/.local/share/asagao/backups/desk-deleted.jsonl`（権限 600、追記）。TUI の「⌂ 手元の動き」から戻すときに読む |
+| 上書きした・保存できなかった手元の内容 | `~/.local/share/asagao/backups/desk-overwritten.jsonl`（権限 600、追記） |
+| 初期化の前の未送信の変更 | `~/.local/share/asagao/backups/reset-<日時>-….json`（初期化のたびに 1 つ） |
 
 ## 旧名 asana-tui から
 

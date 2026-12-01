@@ -98,6 +98,10 @@ type PushNow struct {
 	LoginHelp func(err error) string
 	// Timeout bounds connecting and pushing (0: DefaultPushTimeout).
 	Timeout time.Duration
+	// Desk, when set, is settled after the push (Desk.Settle): what an older process sent
+	// of the local-only data is re-pointed, and once the push went through, the tasks that
+	// may be in Asana are looked for there (the pusher's FindSentTask). Nil: not done.
+	Desk *Desk
 }
 
 // Run connects (connect), pushes, sorts out what happened and resolves the target's
@@ -119,12 +123,22 @@ func (p PushNow) Run(ctx context.Context, connect func(context.Context) (Pusher,
 		if help := p.loginHelp(err); help != "" {
 			rep.Outcome, rep.LoginHelp = PushNotLoggedIn, help
 		}
+		if p.Desk != nil { // offline: only the store's part
+			_, _ = p.Desk.Settle(ctx, nil)
+		}
 	} else {
 		res, err := pusher.Push(pctx)
 		rep.Result, rep.Err = &res, err
 		rep.Outcome = p.classify(res, err)
 		if rep.Outcome == PushLoginRejected {
 			rep.LoginHelp = p.loginHelp(err)
+		}
+		if p.Desk != nil {
+			check, _ := pusher.(DeskChecker)
+			if err != nil {
+				check = nil // not online after all: only the store's part
+			}
+			_, _ = p.Desk.Settle(pctx, check) // best effort: the next push settles what is left
 		}
 	}
 	rep.Sent = rep.Outcome == PushSent

@@ -31,6 +31,9 @@ func init() {
 // workspace still hides time tracking (plan.go); after that it asks again, and a list read
 // forgets the 402.
 func (s *Details) FetchTimeEntries(ctx context.Context, taskGID string) error {
+	if localgid.IsDesk(taskGID) {
+		return nil // local-only: never asked of Asana
+	}
 	if s.API == nil {
 		return ErrOffline
 	}
@@ -45,7 +48,7 @@ func (s *Details) FetchTimeEntries(ctx context.Context, taskGID string) error {
 		}
 		return unavailable
 	}
-	if localgid.IsLocal(taskGID) {
+	if !localgid.IsServer(taskGID) {
 		return nil // created offline; nothing on the server yet
 	}
 	// Entries Asana creates after this (an add sent meanwhile) are newer than the list.

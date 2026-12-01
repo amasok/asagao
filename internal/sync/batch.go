@@ -87,8 +87,8 @@ func (s *Pusher) batchGroup(ctx context.Context, ops []outbox.Op) ([]batchEntry,
 // batchEntryFor builds the request for op if it can go out in a batch (ok).
 func (s *Pusher) batchEntryFor(ctx context.Context, op outbox.Op) (e batchEntry, ok bool, err error) {
 	task := op.TaskGID
-	if task == "" || localgid.IsLocal(task) {
-		return e, false, nil
+	if !localgid.IsServer(task) || outbox.CheckNoDesk(op) != nil {
+		return e, false, nil // a local or desk gid: sent (or refused) on its own
 	}
 	e = batchEntry{op: op, task: task}
 	build := handlers[op.Kind].batch
@@ -99,8 +99,9 @@ func (s *Pusher) batchEntryFor(ctx context.Context, op outbox.Op) (e batchEntry,
 	return e, ok && err == nil, err
 }
 
-// realGID reports whether gid is set and an Asana gid (not one created offline).
-func realGID(gid string) bool { return gid != "" && !localgid.IsLocal(gid) }
+// realGID reports whether gid is set and an Asana gid (not one created offline, nor a
+// local-only one: gid.IsServer).
+func realGID(gid string) bool { return localgid.IsServer(gid) }
 
 // batchSent is what sending one entry of a batch gave (as send returns it).
 type batchSent struct {

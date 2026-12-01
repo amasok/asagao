@@ -9,6 +9,7 @@ import (
 
 	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana/model"
+	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -37,7 +38,9 @@ func (a *app) taskRemoveCmd() *cobra.Command {
 		Short: "タスクを削除する（サブタスクも。--yes で確認）",
 		Long: "タスクをサブタスクごと Asana から削除します。Asana のごみ箱にしばらく残ります。\n" +
 			"送るまではタスクを一覧から隠すだけで、`asagao outbox discard` で取り消せます。\n" +
-			"まだ Asana に送っていないタスクは、その場で消えます。",
+			"まだ Asana に送っていないタスクは、その場で消えます。\n\n" +
+			"手元のタスク（desk:…）は、サブタスクとコメントごとその場で消えます（Asana には何も送りません）。\n" +
+			"消したものはバックアップに残し、TUI の「手元の動き」から戻せます。",
 		Example: `  asagao task rm 1203455468597469 --dry-run
   asagao task rm 1203455468597469 --yes`,
 		Args: cobra.ExactArgs(1),
@@ -53,17 +56,21 @@ func (a *app) taskRemoveCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			local := idgid.IsDesk(args[0])
 			if !yes && !a.dryRun {
+				if local {
+					return fmt.Errorf("手元の%sを削除します。よろしければ --yes を付けて実行してください（消したものは TUI の「手元の動き」から戻せます）", deleteSummary(plan))
+				}
 				return fmt.Errorf("%sを削除します。よろしければ --yes を付けて実行してください（--dry-run で、積まれる変更を確かめられます）", deleteSummary(plan))
 			}
 			if _, err := ops.Delete(ctx, args[0]); err != nil {
 				return err
 			}
 			gid := args[0]
-			if plan.Local {
+			if plan.Local && !local {
 				gid = "" // gone: nothing to send for it
 			}
-			return a.reportWrite(cmd, st, writeResult{TaskGID: gid}, "削除しました: "+deleteSummary(plan))
+			return a.reportWrite(cmd, st, writeResult{TaskGID: gid, LocalOnly: local}, "削除しました: "+deleteSummary(plan))
 		},
 	}
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "確認なしで削除する")

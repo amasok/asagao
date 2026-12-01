@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
+	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
@@ -20,6 +21,9 @@ import (
 // selection stays where it is (the new task is not selected).
 func (m *Model) quickCreate(line string, now time.Time, in app.CreateHereInput, defaultDue, done string, keep bool) tea.Cmd {
 	ctx, st, tasks, find := m.ctx, m.deps.App, m.tasks(now), m.nameFinder()
+	if localgid.IsDesk(in.Project) || localgid.IsDesk(in.Parent) || localgid.IsDesk(in.Section) {
+		return m.quickCreateOnDesk(line, now, in, defaultDue, done, keep)
+	}
 	return func() tea.Msg {
 		q, err := st.QuickAdd().ReadFinding(ctx, find, line, now)
 		if err != nil {
@@ -41,6 +45,31 @@ func (m *Model) quickCreate(line string, now time.Time, in app.CreateHereInput, 
 		status := done + termsafe.String(q.Name) + q.Summary()
 		if err != nil { // created, but the tags could not be added
 			status += " エラー: タグを付けられませんでした: " + termsafe.String(err.Error())
+		}
+		if keep {
+			gid = ""
+		}
+		return writeDoneMsg{status: status, gid: gid}
+	}
+}
+
+// quickCreateOnDesk is quickCreate for a local-only task: only the date is read; @name and
+// #tag stay in the name (a local-only task has neither), and the status line says so.
+func (m *Model) quickCreateOnDesk(line string, now time.Time, in app.CreateHereInput, defaultDue, done string, keep bool) tea.Cmd {
+	ctx, tasks := m.ctx, m.tasks(now)
+	return func() tea.Msg {
+		q, kept := app.ParseQuickAddDates(line, now)
+		in.Name, in.Due, in.Tags, in.Assignee = q.Name, q.Due, nil, nil
+		if in.Due == "" {
+			in.Due = defaultDue
+		}
+		gid, err := tasks.CreateHere(ctx, in)
+		if err != nil {
+			return writeDoneMsg{err: err}
+		}
+		status := done + termsafe.String(q.Name) + q.Summary()
+		if kept {
+			status += "（" + deskMarksKept + "）"
 		}
 		if keep {
 			gid = ""

@@ -51,6 +51,28 @@
 | 依存 | タスク同士の「先にやる」の関係 | `task_dependencies` 表 |
 | 対象の参照 (task_refs) | 片付けたあとも、依存の相手の名前と状態だけ残したもの | `task_refs` 表 |
 
+## 手元 (desk)
+
+Issue #99。利用者向けの説明は [docs/local.md](../local.md)。コードの名前を `local` にしないのは、`local:` の gid (必ず Asana に届く、送る前のもの) と、store の `*Local` メソッド (キャッシュに反映して outbox に積む書き込み) と紛れるため。
+
+| 用語 | 意味 | コードの名前 |
+|---|---|---|
+| 手元 (desk) | この PC の store.db にだけあり、Asana には送らないデータ。画面では「手元」(`⌂`)、MCP・CLI の引数と出力では `local_only` | `desk_*` 表, `app.Desk`, `internal/domain/desk` |
+| 手元の gid | `desk:` + 16 桁の 16 進数。プロジェクト・セクション・タスク・コメントで共通。Asana の gid とも `local:` とも重ならない | `gid.DeskPrefix`, `gid.IsDesk` |
+| Asana に問い合わせてよい gid | 数字だけの gid。`local:` と `desk:` は問い合わせない | `gid.IsServer` |
+| 作業メモ | `local_only` だけで作ったタスクが入る手元のプロジェクト。名前でなく gid で覚える | `desk.DefaultProjectName`, `desk_meta.default_project` |
+| 上げる | 手元のタスクやプロジェクトを Asana に作り、手元から外す | `Desk.Send`, `Desk.SendProject`, MCP の `send_to_asana` |
+| 上げている途中 | 上げた作成 (`local:` のタスク) がまだ outbox にある手元の行 | `desk_tasks.sent_to` が `local:…` |
+| 上げた印 | 上げ終えた手元の行。gid・名前・行き先 (`sent_to`) だけを持ち、一覧には出ない | `desk_tasks.sent_to` が本物の gid |
+| 戻す | 上げた作成が捨てられた (取り消し・初期化・Asana が断った) とき、手元の行を元に戻すこと。上げている間に変えた項目だけを書き戻す | `deskReturn*` (store), `desk.ActionReturn*` |
+| Asana にあるかもしれない (確かめ中) | 一度送ったか分からないまま戻った行。次の同期で Asana を探し、見つかれば上げた印にする。それまで上げるのを断る | `maybe_in_asana_since`, `Desk.Settle`, `readmodel.ErrDeskMaybeInAsana` |
+| メモのタスク | 上げなかったコメントや、確かめ中に書き足した内容を移す手元のタスク「「<名前>」のメモ」 | `desk.MemoName`, `desk_tasks.memo_for` |
+| 写す / 移す | Asana のタスクを手元に作る。移すは写したあと Asana のタスクを消す (TUI と CLI だけ) | `Desk.Copy`, `Desk.MoveFromAsana`, MCP の `copy_to_local` |
+| 書き手 | 手元に書いた入り口: `tui`・`cli`・`cli:agent`・`mcp:<クライアント名>`・`system`。`mcp:*` と `cli:agent` が AI | `created_by`・`changed_by`, `desk.IsAI`, `ASAGAO_ACTOR` |
+| 手元の動き | 手元への変更の記録 (新しい 500 件)。TUI の一覧と、消したものを戻す入口 | `desk_activity`, `desk.Action*` |
+| 手元の版 | 手元を変えるたびに 1 増える数。TUI が 2 秒ごとに読み、ほかのプロセスの変更に気づく | `desk_meta.rev`, `Query.DeskRev` |
+| 消したものの書き残し | 手元を消す前に中身を書く `backups/desk-deleted.jsonl`。上書きした・保存できなかった内容は `desk-overwritten.jsonl` | `app.DeskDeletedFile`, `app.DeskOverwrittenFile` |
+
 ## 説明文 (rich text)
 
 | 用語 | 意味 | コードの名前 |

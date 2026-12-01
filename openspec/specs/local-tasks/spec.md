@@ -1,0 +1,275 @@
+# local-tasks (手元だけのプロジェクトとタスク)
+
+## Purpose
+
+この PC にだけ置き、Asana に送らない「手元」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人に見せる前の下書きに使う。キャッシュとは別の `desk_*` の表と `desk:` の gid、同期・初期化・アカウントの切り替えで消えないこと、Asana に上げる (`send_to_asana`・`task send`・TUI の `u`) と手元に写す・移す流れ、上げる途中で失敗したときに手元に戻して照合すること、MCP・CLI・TUI の入り口と文書 (docs/local.md) を書く。今の実装は `internal/store` (desk*.go)・`internal/app` (desk*.go)・`internal/domain/desk`・各入り口。変更の経緯は openspec/changes/archive/2026-12-01-local-tasks。
+
+## Requirements
+
+### Requirement: 手元のデータの置き場所と ID
+手元だけのプロジェクト・セクション・タスク・コメントは、キャッシュの表とは別の `desk_*` の表に置き、gid は `desk:` と 16 桁の 16 進数 (crypto/rand の 8 バイト) にする (MUST)。判定は `internal/domain/gid` の `IsDesk` で行い、`IsLocal` は `desk:` に対して false を返す。手元のデータはワークスペースとアカウントに結び付けない。手元の表には外部キーの動作 (CASCADE) を付けない。
+根拠: 実装で書く (design.md 1 章)
+
+#### Scenario: 手元のタスクを作る
+- **WHEN** 手元のプロジェクトにタスクを作る
+- **THEN** gid は `desk:` で始まり、`tasks` の表にも outbox にも行が増えない
+
+#### Scenario: プロジェクトの行を置き換える
+- **WHEN** `INSERT OR REPLACE` で手元のプロジェクトの行を書き直す
+- **THEN** その中のタスクとコメントは残る
+
+### Requirement: 手元はオフラインでもログインなしでも使える
+手元の読み書きは、オフラインでも、Asana にログインしていなくてもできる (MUST)。Asana に問い合わせない。
+根拠: 実装で書く
+
+#### Scenario: ログインしていない
+- **WHEN** 一度もログインしていない状態で `asagao project create メモ --local-only` と `asagao task create 下書き --local-only --project メモ` を実行する
+- **THEN** どちらも成功し、`task list --where local` に出る
+
+### Requirement: 手元のタスクで使える項目
+手元のタスクは名前・説明 (Markdown)・完了・期日・開始日・親・セクション・並び・コメントを持つ (MUST)。それ以外 (担当者・タグ・フォロワー・カスタムフィールド・依存・添付・作業時間・いいね・承認・カスタムタイプ・複製・テンプレート) を手元に使おうとしたら、使える項目と `send_to_asana` を挙げたエラーにし、何も変えない。MCP の `assignee: "me"` だけは何もせずに受け付ける。
+根拠: 実装で書く
+
+#### Scenario: タグを付けようとする
+- **WHEN** MCP の `update_task` に手元のタスクの gid と `add_tags` を渡す
+- **THEN** 「local-only task」と使える項目を含むエラーになり、タスクは変わらない
+
+#### Scenario: 手元のタスクを複製しようとする
+- **WHEN** MCP の `duplicate_task` に手元のタスクの gid を渡す
+- **THEN** 「works on Asana only」を含むエラーになり、Asana に問い合わせない
+
+### Requirement: 作り先の決め方
+タスクの作成は、親が手元なら手元に作る (MUST)。`local_only` (CLI は `--local-only`) を指定したら、プロジェクトの名前を手元のプロジェクトの中だけから解決し、省いたら「作業メモ」(`desk_meta` に覚えた gid。無ければ同じトランザクションで作る) に作る。`local_only` を指定しないときは、プロジェクトの名前を Asana のプロジェクトの中だけから解決し、今までどおり Asana に作る (手元のプロジェクトの `desk:` の gid を渡したときだけ手元)。`local_only` と Asana の親を一緒に指定したらエラーにする。
+根拠: 実装で書く
+
+#### Scenario: 親が手元
+- **WHEN** MCP の `create_task` に `parent: "desk:…"` だけを渡す (`local_only` なし)
+- **THEN** 親と同じ手元のプロジェクトにサブタスクができ、outbox は変わらない
+
+#### Scenario: 部分一致で反対側に作らない
+- **WHEN** 手元に「作業メモ」が無く、Asana に「作業メモ 2024」があるとき、`create_task` に `local_only: true` と `project: "作業メモ"` を渡す
+- **THEN** 手元に当たるプロジェクトが無いというエラーになり、Asana には何も作らない
+
+#### Scenario: 作業メモの名前を変えた
+- **WHEN** 利用者が「作業メモ」を「メモ」に名前を変えたあと、`create_task {"local_only": true}` を呼ぶ
+- **THEN** 「メモ」に作られ、新しい「作業メモ」はできない
+
+### Requirement: 書いた入り口と時刻を残す
+手元への書き込みは、同じトランザクションで `changed_at`・`changed_by` (`tui`・`cli`・`cli:agent`・`mcp:<クライアント名>`)・活動の記録 (`desk_activity`、新しい 500 件)・変更の番号 (`desk_meta.rev`) を更新する (MUST)。作成では `created_at`・`created_by` も書く。CLI は `ASAGAO_ACTOR=agent` かエージェントの中で動いている印があれば `cli:agent` にする。付け替えと手元に戻す処理でも記録と番号を更新する。
+根拠: 実装で書く
+
+#### Scenario: MCP から完了にする
+- **WHEN** Claude Code から MCP の `update_task` で手元のタスクを完了にする
+- **THEN** タスクの `changed_by` が `mcp:claude-code` になり、活動の記録に「完了」が 1 件増え、`rev` が 1 増える
+
+### Requirement: 同時の編集で手元の変更を黙って失わない
+`Desk.UpdateTask` に読んだときの `changed_at` が渡され、保存のときに違っていたら、渡された内容で保存したうえで、上書きされた側の内容を `backups/desk-overwritten.jsonl` に書き、上書きしたことを知らせる (MUST)。利用者に選ばせない。タスクが消されていた・上げている途中で書き込みが断られたときも、渡された内容を同じファイルに書き、保存できなかったことと場所を知らせる。
+根拠: 実装で書く
+
+#### Scenario: エディタで編集中に AI が説明を変えた
+- **WHEN** TUI でエディタを開いている間に MCP がそのタスクの説明を変え、そのあと利用者が保存する
+- **THEN** 利用者の説明が残り、AI の説明は `desk-overwritten.jsonl` に入り、フッターに知らせが出る
+
+#### Scenario: エディタで編集中に AI が消した
+- **WHEN** TUI でエディタを開いている間に MCP がそのタスクを `delete_task` で消し、そのあと利用者が保存する
+- **THEN** 書いた本文は `desk-overwritten.jsonl` と一時ファイルに残り、フッターに保存できなかった理由と場所が出る
+
+### Requirement: MCP のツールが手元を扱う
+MCP の `create_task`・`update_task`・`delete_task`・`move_task`・`set_parent`・`add_comment`・`update_comment`・`delete_comment`・`create_section`・`rename_section`・`move_section`・`delete_section`・`get_task`・`get_project`・`list_tasks`・`search_tasks`・`list_projects`・`create_project`・`update_project`・`sync_status` は、`desk:` の gid と手元のプロジェクトを扱う (MUST)。それ以外のツールに `desk:` の gid か手元のプロジェクトが渡ったら、Asana に問い合わせずに共通のエラーにする。`create_task` と `create_project` は `local_only` を受け取る。
+根拠: 実装で書く
+
+#### Scenario: 作業メモを作って消す
+- **WHEN** `create_task {"name": "手順", "local_only": true}` で作り、その gid を親にサブタスクを 2 つ作り、親を `delete_task` で消す
+- **THEN** 親とサブタスクが消え、outbox にも Asana にも何も行かず、`list_tasks {"where": "local"}` に出ない
+
+### Requirement: MCP と CLI の where
+`list_tasks` と `search_tasks` (CLI は `task list`・`search` の `--where`) は `where` (`asana`・`local`・`all`) を受け取る (MUST)。既定は `list_tasks` が `asana` (今の出力を変えない)、`search_tasks` が `all`。`local`・`all` では手元のタスクに担当者の既定 (`me`) を当てない。
+根拠: 実装で書く
+
+#### Scenario: 手元だけを一覧する
+- **WHEN** 担当者のいない手元のタスク 2 件と、自分が担当の Asana のタスク 3 件があるとき `list_tasks {"where": "local"}` を呼ぶ
+- **THEN** 手元の 2 件だけを `local_only: true` 付きで返す
+
+#### Scenario: where を省く
+- **WHEN** 同じ状態で `list_tasks {}` を呼ぶ
+- **THEN** 今までどおり Asana の 3 件だけを返す
+
+### Requirement: 手元の出力の形
+MCP と CLI の `--json` は、手元のタスクとプロジェクトに `local_only: true`・`changed_by`・`changed_at` を付ける (MUST)。手元への書き込みの出力は `sent: false`・`local_only: true` と、送るものが無いことを書いた `note` を返し、push をしない。
+根拠: 実装で書く
+
+#### Scenario: 手元のタスクを完了にする
+- **WHEN** `update_task {"gid": "desk:…", "completed": true}` を呼ぶ
+- **THEN** `{"task_gid": "desk:…", "sent": false, "local_only": true, "note": …}` を返し、Asana に問い合わせない
+
+### Requirement: 上げた後の古い gid
+上げた後 (`sent_to` が本物の gid) の手元の gid で読むと、上げた先のタスクを、上げたことを書いた `note` と、上げずに残したコメントを移したメモのタスクの gid (`memo_task`) 付きで返す (MUST)。上げた先がキャッシュに無ければ、オンラインなら Asana から取り、オフラインなら上げた先の gid だけを返す。書き込みは行わず、上げた先の gid を挙げたエラーにする。上げている途中 (`sent_to` が `local:`) も書き込みをエラーにする。
+根拠: 実装で書く
+
+#### Scenario: 上げた後にコメントを足そうとする
+- **WHEN** 上げて本物の gid `1209…` になった手元のタスクの古い gid に `add_comment` を呼ぶ
+- **THEN** `1209…` を挙げたエラーになり、Asana にもキャッシュにもコメントは増えない
+
+### Requirement: Asana に上げる
+`send_to_asana` (CLI は `task send`、TUI は `u`) は、1 つのトランザクションで、手元のタスクと (既定で) サブタスクをキャッシュに `local:` のタスクとして作って `create_task` を outbox に積み、手元の行に `sent_to` (その `local:` の gid) を書く (MUST)。途中で失敗したら何も積まず、手元も変えない。行き先は `project` (と `section`)・`parent`・`my_tasks` のどれか 1 つを必ず指定させ、推測しない。返り値は上げた先の gid、手元の gid ごとの行き先 (`moved`)、手元に残したもの (`kept_local`)。
+根拠: 実装で書く
+
+#### Scenario: サブタスクごと上げる
+- **WHEN** サブタスク 2 件・コメント 1 件を持つ手元のタスクを、オンラインで `send_to_asana {"gid": "desk:…", "project": "API 移行"}` で上げる
+- **THEN** Asana に親とサブタスク 2 件ができ、`moved` に 3 つの対応が入り、コメントは手元に残って `kept_local` に入る
+
+#### Scenario: 行き先がない
+- **WHEN** `send_to_asana` に `gid` だけを渡す
+- **THEN** `project`・`parent`・`my_tasks` のどれかが要るというエラーになり、何も積まない
+
+### Requirement: 上げるのは 1 回だけ
+上げる権利は、書き込みのトランザクションの中で、上げるタスクの `sent_to` が空のときだけ書く条件付きの更新で取る (MUST)。取れなかったとき (2 回目の呼び出しや、ほかのプロセスとの同時の呼び出し) は、何も積まずに前の結果を返す。
+根拠: 実装で書く
+
+#### Scenario: 2 回呼ぶ
+- **WHEN** 応答が時間切れになったエージェントが、同じ `send_to_asana` をもう一度呼ぶ
+- **THEN** outbox には作成が 1 つだけで、2 回目は 1 回目と同じ `task_gid` と `moved` を返す
+
+### Requirement: 上げるときのコメントと下見
+コメントは MCP と CLI では既定で上げず、`include_comments`・`--with-comments` のときだけ `add_comment` で積んで `desk_comments.sent_to` を書く (MUST)。TUI は確認で「上げる」と「コメントも上げる」を選ばせる。`dry_run` は、上げるタスクの名前と、コメントの数と各コメントの先頭 60 文字を返す。
+根拠: 実装で書く
+
+#### Scenario: 下見する
+- **WHEN** コメント 2 件を持つ手元のタスクに `send_to_asana {"gid": "desk:…", "project": "API 移行", "dry_run": true}` を呼ぶ
+- **THEN** 何も積まずに、上げるタスクの名前と、上げずに残るコメント 2 件の先頭を返す
+
+### Requirement: 上げたものの付け替え
+タスクの作成が送れて `local:` の gid が本物に付け替わったら、同じトランザクションで手元の `sent_to` を本物の gid にし、説明を消して上げた印にする (MUST)。上げたコメントは、そのコメントの付け替えと同じトランザクションで手元から消す。上げなかったコメントは、同じトランザクションで手元に作るメモのタスク (「「<名前>」のメモ」、説明に上げた先の gid、`memo_for` に元の gid) に移し、消さない。
+根拠: 実装で書く
+
+#### Scenario: コメントを上げずにタスクを上げた
+- **WHEN** コメント 2 件を持つ手元のタスクを `include_comments` なしで上げ、作成が送れる
+- **THEN** 手元のプロジェクトに「「<名前>」のメモ」ができてコメント 2 件が付き、`local export` にも出る
+
+#### Scenario: コメントの送信が断られる
+- **WHEN** 上げたタスクは作れたが、そのコメントの送信が 400 で断られて捨てられる
+- **THEN** コメントは手元に残る
+
+### Requirement: 上げられなかったら手元に戻す
+outbox から上げる作成 (`create_task`・`add_comment`) を捨てる処理 (利用者の取り消し・初期化・404 による片付け・Asana が確かに断った作成の破棄) は、同じトランザクションで、それを `sent_to` に持つ手元の行を戻す (MUST)。戻すときは、上げるときに持っておいた送った値 (`sent_values`) とキャッシュの `local:` のタスクを比べ、違う項目だけを手元に書き戻す (説明は Markdown に戻す)。上げる作成が 404 以外の 4xx で断られ、一度も届いていないなら、記録を残して捨て、手元に戻す。利用者には聞かない。
+根拠: 実装で書く
+
+#### Scenario: 上げる作成を取り消した
+- **WHEN** オフラインで上げたあと、「未送信の変更」(!) でその作成を取り消す
+- **THEN** 手元のタスクは中身ごと手元のプロジェクトに戻り、「手元の動き」に「戻す」が出る
+
+#### Scenario: 何も変えずに取り消した
+- **WHEN** 見出しとリンクのある説明を持つ手元のタスクを上げ、すぐに「!」で取り消す
+- **THEN** 手元の説明は上げる前の Markdown のまま残る
+
+#### Scenario: Asana が断った
+- **WHEN** 上げる作成が 400 で断られる
+- **THEN** 作成は記録付きで捨てられ、手元のタスクが戻り、「上げている途中」のまま残らない
+
+### Requirement: Asana にあるかもしれないものは照合してから決める
+捨てた上げる作成が一度でも送られていたら、戻すと同時に「Asana にあるかもしれない」印 (`maybe_in_asana_since`) を付ける (MUST)。次のオンラインの同期の後に、残しておいた行き先 (`send_target`) で、今の作成の照合と同じ条件 (時計のずれの補正・自分が作ったもの) で同じ名前のタスクを探す。見つかれば上げた印に付け替え (戻した後に変えた説明とコメントはメモのタスクに移す)、見つからなければ印を消し、確かめられなければ印を残して次の同期で確かめ直す。印がある間は上げるのを断る。
+根拠: 実装で書く
+
+#### Scenario: 送った後に初期化した
+- **WHEN** 上げる作成を一度送って結果が分からないまま、利用者が初期化する
+- **THEN** 手元のタスクは「Asana にあるかもしれない」印付きで戻り、次の同期の後に Asana で見つかれば上げた印に付け替わり、二重には作られない
+
+### Requirement: 上げている途中のものは消させない
+`sent_to` が `local:` の手元の行を含むタスク・プロジェクトの削除は断る (MUST)。
+根拠: 実装で書く
+
+#### Scenario: 上げている途中のタスクを含むプロジェクトを消す
+- **WHEN** オフラインで上げたタスクを含む手元のプロジェクトを `delete_local_project` で消そうとする
+- **THEN** 上げている途中だというエラーになり、何も消えない
+
+### Requirement: 手元のプロジェクトを上げる
+手元のプロジェクトを上げるのはオンラインのときだけにする (MUST)。書き込みのトランザクションで、`sending_since` が空のときだけ今の時刻を書いて権利を取り、取れなければ「上げている途中」を返す。Asana にプロジェクトを作り、5xx や接続切れのときは同じ名前で `sending_since` より後に作られたプロジェクトを探して使う。見つからなければ作り直さず手元のままにし、2 回探して無く 10 分以上たっていれば作り直す。作れたらセクションを名前で探して無いものだけ作り、タスクを 1 つずつ上げる。全部が付け替わったら手元のプロジェクトを上げた印にし、手元に戻ったタスクがあればプロジェクトを手元に残す。
+根拠: 実装で書く
+
+#### Scenario: 作った後に接続が切れた
+- **WHEN** プロジェクトの作成が接続切れで失敗したが、Asana にはできている
+- **THEN** そのプロジェクトを使い、もう一度は作らない
+
+#### Scenario: 同時に上げる
+- **WHEN** TUI と MCP が同じ手元のプロジェクトを同時に上げる
+- **THEN** Asana のプロジェクトは 1 つだけできる
+
+### Requirement: 手元に写す・移す
+`copy_to_local` (CLI は `task copy-local`、TUI は `u`) は、キャッシュにある Asana のタスクを、説明 (Markdown にする)・サブタスク・コメント (書いた人と時刻を本文の先頭に) ごと、1 つのトランザクションで手元に作り、写せなかったもの (添付・担当者・タグ・カスタムフィールド・フォロワー・依存) を `dropped` で返す (MUST)。移す (Asana から消す) は TUI と CLI だけにし、オンラインで詳細を取り直せたときだけ、写しと同じトランザクションで Asana のタスクの削除を outbox に積む。削除を取り消しても手元の写しは残す。CLI は `--remove-from-asana` に `--yes` を求め、TUI は写らないものとほかのプロジェクトからも消えることを書いた確認を「やめる」を既定にして出す。
+根拠: 実装で書く
+
+#### Scenario: 移す
+- **WHEN** TUI でオンラインのときに Asana のタスクに `u` を押し、「手元に移す」を選ぶ
+- **THEN** 詳細を取り直したうえで手元の「作業メモ」に写しができ、outbox に `delete_task` が 1 件積まれる
+
+#### Scenario: オフラインで移そうとする
+- **WHEN** オフラインで Asana のタスクに `u` を押す
+- **THEN** 確認には「手元に写す」だけが出る
+
+### Requirement: 手元を消すときは書き残し、戻せる
+手元のタスク・プロジェクトを消すときは、消す前に中身を `<データ>/asagao/backups/desk-deleted.jsonl` (0600、追記、fsync) に書き、書けなければ消さない (MUST)。子孫のタスクとコメントは明示的に消す。TUI の「手元の動き」の削除の行から、確認のうえ同じ gid で戻せる。TUI は「やめる」を既定にした確認を、CLI の `task rm`・`project rm` は `--yes` を求める。MCP の `delete_local_project` は手元のプロジェクトだけを消す。
+根拠: 実装で書く
+
+#### Scenario: 書き残せない
+- **WHEN** backups のフォルダに書けない状態で手元のタスクを消す
+- **THEN** エラーになり、タスクは残る
+
+#### Scenario: AI が消したメモを戻す
+- **WHEN** MCP の `delete_task` で消された手元のタスクを、TUI の「手元の動き」で選んで戻す
+- **THEN** 元のプロジェクトに、サブタスクとコメントごと同じ gid で戻る
+
+### Requirement: 書き出し
+`asagao local export [--output <file>]` は、手元のプロジェクト・セクション・タスク・コメントを JSON で書き出す (MUST)。ファイルは 0600 で作る。上げた印だけの行は書き出さない。
+根拠: 実装で書く
+
+#### Scenario: ファイルに書き出す
+- **WHEN** `asagao local export --output desk.json` を実行する
+- **THEN** 0600 の `desk.json` に、手元のプロジェクトごとのタスクとコメントが入る
+
+### Requirement: TUI で手元をひと目で分ける
+TUI はサイドバーのマイタスク・受信トレイの下に「⌂ 手元」の節 (「⌂ 手元の動き」と手元のプロジェクト) を出し、手元の節があるときは Asana 側の最初に必ず見出しを出す (MUST)。手元のものには色に頼らず必ず `⌂` の印を付け、`local` の色 (青) を添える。手元のペインの題名 (一覧・ボード・タイムライン・カレンダー) に「Asana には送りません」を出す。タスクの行には、最後に AI か CLI が変えたときだけ短く (`AI·2分`) 出し、一覧の内側が 40 桁未満なら詳細ペインに回す。上げている途中のタスクは `⇡ 名前 → 行き先` と薄い字で、Asana にあるかを確かめているタスクは行の右に `Asana にあるか確かめ中` と薄い字で出し、詳細ペインに理由を出す。手元のものに未送信の `↑` は付けない。
+根拠: 実装で書く
+
+#### Scenario: エージェントが作ったタスク
+- **WHEN** MCP からタスクが作られた手元のプロジェクトを開く
+- **THEN** そのタスクの行に「AI」と時刻が出る
+
+#### Scenario: チームが 1 つ
+- **WHEN** チームが 1 つだけで、手元のプロジェクトがある
+- **THEN** サイドバーの手元の節の下に「Asana」の見出しが出る
+
+### Requirement: TUI はほかのプロセスの手元の変更に気づく
+TUI は 2 秒ごとに `desk_meta.rev` を読み、変わっていたら、サイドバー・開いている手元の一覧・「手元の動き」・手元のタスクの詳細を読み直す (MUST)。前に見た活動の記録より新しく、TUI 以外が書いたものを入り口ごとに数え、フッターの一時メッセージが空のときだけ 5 秒出す。ヘッダーの右に最後の AI による手元の変更 (`⌂ AI 2分`) を、10 分以内なら `local` の色、24 時間以内なら薄い字で出し、狭い幅では同期の状態より先に削る。
+根拠: 実装で書く
+
+#### Scenario: MCP が完了にした
+- **WHEN** TUI で手元のプロジェクトを開いているあいだに、MCP からそのタスクが完了にされる
+- **THEN** 2 秒以内に一覧の印が ☑ になり、フッターに「AI が手元のタスクを 1 件変えました」が出る
+
+#### Scenario: 自分で変えた
+- **WHEN** TUI で手元のタスクを完了にする
+- **THEN** 「AI が…」の知らせは出ない
+
+#### Scenario: オフラインで AI が初めて作った
+- **WHEN** オフラインで、MCP が初めて「作業メモ」を作る
+- **THEN** 2 秒以内にサイドバーに「⌂ 作業メモ」が出る
+
+### Requirement: TUI の上げる・写すの操作
+TUI の `u` (space メニューは `^`) は、手元のタスクなら「Asana に上げる」として行き先を選んでから確認を出し、Asana のタスクなら「手元に写す」として確認を出す (MUST)。確認には題名とは別に折り返す説明の行を出し、どれも「やめる」を既定にし、上げるときはサブタスクとコメントの数・Asana のメンバーに見えること、写すときは写らないものを書く。手元を選んでいるときは手元で使えない操作をメニュー・ヘルプ・フッターに出さず、直接押すキーには `u` で上げるよう案内して何も変えない。印を付けたタスクに手元と Asana が混ざったら、使えるものだけに当て、飛ばした件数を出す。
+根拠: 実装で書く
+
+#### Scenario: 手元のタスクで担当者のキーを押す
+- **WHEN** 手元のタスクで `@` を押す
+- **THEN** 「手元のタスクには使えません。u で Asana に上げてから設定してください」と出て、何も変わらない
+
+#### Scenario: 混ざった印で担当者を変える
+- **WHEN** 手元 2 件と Asana 3 件に印を付けて担当者を変える
+- **THEN** Asana の 3 件だけが変わり、「手元の 2 件は飛ばしました」と出る
+
+### Requirement: 手元の説明のページ
+docs/local.md は、手元だけのタスクとは何か、使いどころ、手元とキャッシュと Asana の関係・上げる流れ (戻る場合を含む)・写す / 移すの Mermaid の図、画面での見分け方 (印と色)、作る・上げる・写す・移す・消す・戻す手順 (TUI・CLI・MCP)、消えない場合と消える場合の表、バックアップと書き出しを載せる (MUST)。README・docs/tui.md・docs/mcp.md・docs/agents.md・docs/sync.md は、このページへ案内する。docs/tui.md には印と色の一覧の節を置き、スクリーンショットは手元のデータを足した `scripts/demodata` で撮り直す。
+根拠: 実装で書く
+
+#### Scenario: 利用者が手元のタスクの安全を調べる
+- **WHEN** README のドキュメントの表から docs/local.md を開く
+- **THEN** 同期・初期化・アカウントの切り替えで消えないことと、消える場合と、`local export` の使い方が分かる

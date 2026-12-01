@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -21,6 +22,10 @@ func init() {
 		gid := p.StoryGID
 		if gid == "" {
 			return nil
+		}
+		// A local-only comment being sent goes back to the desk (Issue #99).
+		if err := deskReturnComment(ctx, tx, gid, desk.ActionReturn, sentSince(op, false, time.Time{}), time.Time{}); err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM stories WHERE gid = ?", gid); err != nil {
 			return err

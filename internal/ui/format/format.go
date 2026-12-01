@@ -89,6 +89,19 @@ func OpNote(op outbox.Op) (heading, text string) {
 // (a task, or its section, project, tag...) was deleted in Asana (see PendingDiscards).
 const DiscardNotice = "Asana で削除されたものへの変更を破棄しました"
 
+// DiscardReturnedNotice heads the notice about sends of local-only tasks that Asana
+// refused: they went back to the desk (Discard.ReturnedToDesk), nothing is lost.
+const DiscardReturnedNotice = "Asana が受け付けなかったので、手元に戻しました"
+
+// DiscardHeading is the heading a dropped change is told under: DiscardReturnedNotice for
+// a send that went back to the desk, DiscardNotice for the others.
+func DiscardHeading(d readmodel.Discard) string {
+	if d.ReturnedToDesk() {
+		return DiscardReturnedNotice
+	}
+	return DiscardNotice
+}
+
 // DiscardLine describes one dropped change: 「task」: what it changed (and, for an unsent
 // change deleted by a reset, that it was). A change recorded without a summary (a store
 // opened without Store.DescribeChange) is described from its kind and payload.
@@ -100,7 +113,12 @@ func DiscardLine(d readmodel.Discard) string {
 	if d.TaskName != "" {
 		s = "「" + d.TaskName + "」: " + s
 	}
-	if d.IsReset() {
+	switch {
+	case d.Reason == readmodel.DiscardReasonResetReturned:
+		s += "（初期化で破棄。手元に戻しました）"
+	case d.Reason == readmodel.DiscardReasonRejected:
+		s += "（Asana が受け付けなかったため、手元に戻しました）"
+	case d.IsReset():
 		s += "（初期化で破棄）"
 	}
 	return termsafe.String(s)

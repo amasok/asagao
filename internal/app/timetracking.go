@@ -42,6 +42,9 @@ func (t *TimeTracking) Available(ctx context.Context) bool {
 // AvailableFor returns an *ErrPlanUnavailable while Asana's 402 for time tracking in the
 // workspace of taskGID still hides it.
 func (t *TimeTracking) AvailableFor(ctx context.Context, taskGID string) error {
+	if err := deskOnlyAsana("time tracking", taskGID); err != nil {
+		return err
+	}
 	ws, err := t.Store.TaskWorkspace(ctx, taskGID)
 	if err != nil {
 		return err
@@ -55,6 +58,9 @@ func (t *TimeTracking) off(ctx context.Context, ws string) error {
 
 // List returns a task's entries in the cache (fetching them is the sync engine's).
 func (t *TimeTracking) List(ctx context.Context, taskGID string) (readmodel.TimeEntries, error) {
+	if err := deskOnlyAsana("time tracking", taskGID); err != nil {
+		return readmodel.TimeEntries{}, err
+	}
 	return t.Store.TimeEntries(ctx, taskGID)
 }
 

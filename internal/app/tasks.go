@@ -15,6 +15,8 @@ type Tasks struct {
 	Clock Clock
 	// Names looks an assignee the cache does not know up in Asana (nil: the cache only).
 	Names NameFinder
+	// Desk takes the tasks that are local-only (desk:), or are to be (desk_route.go).
+	Desk *Desk
 }
 
 // resolveUser is the store's ResolveUser, and when the cache has no such user, it looks
@@ -34,9 +36,14 @@ func (t *Tasks) resolveUser(ctx context.Context, arg string) (string, error) {
 // CreateTaskInput is what a user gives to create a task. Project, Section and Assignee
 // are names or gids; Due and Start (the start date, which needs Due) are dates as
 // ParseDue reads them; Notes is Markdown.
+//
+// LocalOnly creates a local-only task (design.md 3 章): Project is then looked for among
+// the local-only projects only, and without it the task goes to the default local
+// project (作業メモ). A desk: Parent or Project makes a local-only task without it.
 type CreateTaskInput struct {
 	Name, Parent, Project, Section, Due, Start, Assignee, Notes string
 	Tags                                                        []string // names or gids to add
+	LocalOnly                                                   bool
 }
 
 // Create resolves all of its input and then creates the task locally, queued in the
@@ -51,6 +58,9 @@ type CreateTaskInput struct {
 // the task is still created and its gid is returned with the error.
 func (t *Tasks) Create(ctx context.Context, in CreateTaskInput) (string, error) {
 	now := t.Clock()
+	if g, ok, err := t.createOnDesk(ctx, in, now); ok {
+		return g, err
+	}
 	nt := task.NewTask{Name: in.Name, ParentGID: in.Parent}
 	if in.Notes != "" {
 		nt.HTMLNotes, nt.Notes = t.Text.TaskNotes(in.Notes)
@@ -71,7 +81,7 @@ func (t *Tasks) Create(ctx context.Context, in CreateTaskInput) (string, error) 
 		// workspace comes from the parent; no project or section
 	case in.Project != "":
 		if nt.ProjectGID, err = t.Store.ResolveProject(ctx, in.Project); err != nil {
-			return "", err
+			return "", asanaProjectMissed(ctx, t.Desk, in.Project, err)
 		}
 		if in.Section != "" {
 			nt.SectionGID, err = t.Store.ResolveSection(ctx, nt.ProjectGID, in.Section)
@@ -135,6 +145,9 @@ type CreateHereInput struct {
 // Errors are the store's, as they are (there is no user input to name in a *FieldError).
 // Nothing is written when one comes before the task is created.
 func (t *Tasks) CreateHere(ctx context.Context, in CreateHereInput) (string, error) {
+	if g, ok, err := t.createHereOnDesk(ctx, in); ok {
+		return g, err
+	}
 	now := t.Clock()
 	nt := task.NewTask{Name: in.Name, DueOn: in.Due, ParentGID: in.Parent}
 	var err error
