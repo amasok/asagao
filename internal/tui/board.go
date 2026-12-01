@@ -585,6 +585,11 @@ func (m *Model) renderPicker(w, h int) string {
 			lines = append(lines, "  "+l)
 		}
 	}
+	// On a low screen the body is cut short ("…") so that the choices stay: room for the
+	// help, the blank lines and every item first.
+	if room := h - 4 - 3 - len(p.items); len(lines) > max(1, room) {
+		lines = append(lines[:max(1, room)-1], "  …")
+	}
 	if len(lines) > 0 {
 		lines = append(lines, "")
 	}

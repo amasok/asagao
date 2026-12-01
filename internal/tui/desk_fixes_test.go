@@ -286,3 +286,20 @@ func TestDeskErrorsInJapanese(t *testing.T) {
 	}
 	h.key("v", "v", "v") // back to the list
 }
+
+// On a low terminal a confirmation keeps its choices: the body is cut short ("…").
+func TestPickerBodyKeepsChoicesWhenLow(t *testing.T) {
+	h := newHarness(t, 80, 14)
+	long := strings.Repeat("とても長い説明の文です。", 30)
+	h.m.picker = &picker{kind: pickDesk, desk: &deskChoice{kind: deskChoiceDelete}, title: "消しますか？", body: []string{long, "短い行"},
+		items: []pickerItem{{label: "やめる"}, {label: "消す", value: deskYes}, {label: "三つ目", value: "3"}}}
+	s := h.screen()
+	for _, want := range []string{"やめる", "消す", "三つ目", "…"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("lacks %q:\n%s", want, s)
+		}
+	}
+	if n := len(strings.Split(s, "\n")); n > 14 {
+		t.Errorf("%d lines on a 14-line screen", n)
+	}
+}
