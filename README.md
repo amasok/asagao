@@ -17,6 +17,10 @@
 - **AI エージェントと組む。** `.asana.json` でリポジトリとプロジェクトを結び付け、`--dry-run` で変更を確かめてから書けます。
 - **エディタで編集。** タスクの説明はマークダウンで `$EDITOR` を使って書き、Asana のリッチテキストに変換します。画像は、対応する端末なら端末の中に表示します。
 
+<img src="docs/images/tui-timeline.png" width="49%" alt="タイムライン表示。タスクの期間を棒で描き、今日に縦の線"> <img src="docs/images/tui-outbox.png" width="49%" alt="未送信の変更の一覧。送信待ち・競合・送れなかった変更が並ぶ">
+
+ボード・カレンダー・詳細・space メニューなど、ほかの画面は [docs/tui.md](docs/tui.md#画面ごとの動き) にあります。
+
 ## インストール
 
 macOS / Linux（amd64・arm64）向けです。
@@ -84,4 +88,4 @@ go test ./...
 go run ./cmd/asagao --help
 ```
 
-README の画像は `scripts/demodata/screenshot.sh` で撮り直せます（架空のデータを一時フォルダに作って撮るので、ふだんのデータやトークンは使いません）。
+README と docs の画像は `scripts/demodata/screenshot.sh` で撮り直せます（架空のデータを一時フォルダに作って撮るので、ふだんのデータやトークンは使いません）。

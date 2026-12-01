@@ -19,11 +19,22 @@ asagao auth login --pat   # トークンを貼り付ける（入力は表示さ�
 asagao sync
 ```
 
-- 標準入力からも渡せます: `pbpaste | asagao auth login --pat`、`op read "op://Private/Asana/token" | asagao auth login --pat`。トークンはシェルの履歴に残らないよう、コマンドの引数では受け付けません。
+標準入力からも渡せます。トークンはシェルの履歴に残らないよう、コマンドの引数では受け付けません。
+
+```sh
+pbpaste | asagao auth login --pat
+op read "op://Private/Asana/token" | asagao auth login --pat
+```
+
 - `auth.client_id` が設定されていなければ、`--pat` を付けなくても PAT でのログインになります。
 - ログイン時に `/users/me` で確かめてから、OAuth と同じ保存先（`auth.token_store`。既定はキーチェーン）に保存します。保存先を変えるときだけ下の設定ファイルを作ってください。
-- トークンを取り消した・失効した場合は、TUI / CLI / MCP にその旨と `asagao auth login --pat` が表示されます。新しいトークンでログインし直せば、未送信の変更はそのまま送られます（TUI と MCP サーバーは再起動不要）。
-- OAuth と PAT はいつでも乗り換えられます（あとからログインした方に置き換わります）。前と違うアカウントでログインすると、ローカルのデータを守るため同期を止めて案内を出します。
+- OAuth と PAT はいつでも乗り換えられます（あとからログインした方に置き換わります）。
+
+> [!NOTE]
+> トークンを取り消した・失効した場合は、TUI / CLI / MCP にその旨と `asagao auth login --pat` が表示されます。新しいトークンでログインし直せば、未送信の変更はそのまま送られます（TUI と MCP サーバーは再起動不要）。
+
+> [!WARNING]
+> 前と違うアカウントでログインすると、ローカルのデータを守るため同期を止めて案内を出します。
 
 ## OAuth でログインする
 
@@ -83,14 +94,20 @@ asagao sync status
 
 ## データの置き場所
 
-- 設定: `~/.config/asagao/config.toml`
-- 保存した検索: `~/.config/asagao/searches.toml`（権限 600）
-- ローカルストア: `~/.local/share/asagao/store.db`（SQLite、権限 600）
+| もの | 場所 |
+|---|---|
+| 設定 | `~/.config/asagao/config.toml` |
+| 保存した検索 | `~/.config/asagao/searches.toml`（権限 600） |
+| ローカルストア | `~/.local/share/asagao/store.db`（SQLite、権限 600） |
 
 ## 旧名 asana-tui から
 
 asana-tui から asagao に名前を変えました。手で移すものはありません。
 
-- 起動すると、設定・データ・キャッシュのフォルダ（`~/.config/asana-tui` など）を `asagao` に移し、元の場所には新しいフォルダへのリンクを残します。古い `asana-tui` が MCP サーバーとして登録されたままでも、同じローカルストアと未送信の変更を使います。`asagao` のフォルダがすでにあれば、そちらを使い、古いフォルダはそのまま残します。
-- キーチェーン（サービス `asana-tui`）と 1Password（設定で項目名を変えていなければ項目 `asana-tui`）に保存したログインは、`asagao` の名前で保存し直して使います。古い方は残します（`auth logout` では両方を消します）。
-- MCP サーバーは、都合のよいときに `claude mcp add asana -- asagao mcp` で登録し直してください。
+| もの | 起動したときにすること |
+|---|---|
+| 設定・データ・キャッシュのフォルダ（`~/.config/asana-tui` など） | `asagao` に移し、元の場所には新しいフォルダへのリンクを残す。`asagao` のフォルダがすでにあれば、そちらを使い、古いフォルダはそのまま残す |
+| キーチェーン（サービス `asana-tui`）と 1Password（設定で項目名を変えていなければ項目 `asana-tui`）に保存したログイン | `asagao` の名前で保存し直して使う。古い方は残す（`auth logout` では両方を消す） |
+| MCP サーバーの登録 | そのまま。都合のよいときに `claude mcp add asana -- asagao mcp` で登録し直す |
+
+古い `asana-tui` が MCP サーバーとして登録されたままでも、同じローカルストアと未送信の変更を使います。

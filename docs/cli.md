@@ -2,7 +2,13 @@
 
 `asagao <コマンド>` で使います。`asagao <コマンド> --help` で詳しい使い方が出ます。テンプレートと保存した検索（`template`・`searches`）は [features.md](features.md)、同期の範囲とキャッシュにないタスクの探し方は [sync.md](sync.md) にあります。
 
+すべてのコマンドで `--json` を付けると JSON で出力します。書き込み系のコマンドは `--dry-run` で、何も変えずに行われる変更だけを表示します（[AI エージェントから使う](agents.md)）。
+
 ## コマンド一覧
+
+- [ログインと同期](#ログインと同期) / [タスクを見る・探す](#タスクを見る探す) / [タスクを変える](#タスクを変える) / [コメントと作業時間](#コメントと作業時間) / [セクションとタグ](#セクションとタグ) / [プロジェクト](#プロジェクト) / [ゴール・ポートフォリオ・テンプレート](#ゴールポートフォリオテンプレート) / [受信トレイと未送信の変更](#受信トレイと未送信の変更) / [そのほか](#そのほか)
+
+### ログインと同期
 
 | コマンド | 内容 |
 |----------|------|
@@ -13,22 +19,36 @@
 | `auth migrate --to <store>` | トークンの保存先を移す |
 | `sync [--full]` | Asana からローカルストアへ同期（通常は前回以降の変更分。24 時間ごとに自動で全件） |
 | `sync status` | ローカルストアの状態 |
+
+### タスクを見る・探す
+
+| コマンド | 内容 |
+|----------|------|
 | `task list [--offline]` | タスク一覧（デフォルトは自分の未完了タスク。[`.asana.json`](agents.md#asanajson) があればそのプロジェクトの未完了タスク）。`--project` のタスクをまだ取っていなければ、その場で取る（`--offline` なら取らない） |
 | `task show [<gid>] [--offline]` | タスク詳細（サブタスク・コメント込み）。オンラインなら最新を取得。gid を省くと `.asana.json` のタスク |
 | `search <キーワード>... [--remote]` | タスク名・説明・コメントを全文検索（`--remote` で Asana も。[キャッシュにないタスクを探す](sync.md#キャッシュにないタスクを探す)） |
-| `project list [--all] [--team チーム]` | プロジェクトとセクションの一覧（お気に入り → チームの順） |
-| `project show <プロジェクト> [--offline]` | プロジェクトの概要（説明・オーナー・期間・進み具合・最新のステータス・ブリーフ） |
-| `project edit <プロジェクト> [--notes] [--owner] [--start] [--due] [--color]` | 説明（マークダウン）・オーナー・開始日・期日・色を変える（オフラインでも積む。色は下の `tag color` と同じ名前） |
-| `project brief <プロジェクト> [--title] [--file ファイル\|-] [--edit] [--offline]` | プロジェクトブリーフを表示（マークダウン。タイトルは標準エラーに出す）。`--title`・`--file`・`--edit` で書き換える（無ければ作る。オフラインでも積む） |
-| `project brief rm <プロジェクト>` | プロジェクトブリーフを削除（オフラインでも積む） |
-| `project teams` | プロジェクトを作れるチーム |
-| `goal list [--period current\|期間] [--offline]` | ゴールの一覧（ステータス・進み具合・期間・オーナー）。`--period` で期間に絞る（`current` は今日を含む期間。年を選ぶとその四半期のゴールも含む） |
-| `goal show <ゴール> [--offline]` | ゴールの詳細（説明・進み具合・期間・支えているサブゴールやプロジェクト） |
-| `goal periods` | ゴールの期間（年度・半期・四半期）。今日を含む期間に `▶` |
-| `portfolio list` / `portfolio show <ポートフォリオ>` | 自分がオーナーのポートフォリオ / その中身（プロジェクトとポートフォリオ、最新のステータス） |
+
+`task list` と `search` の絞り込み:
+
+```sh
+asagao task list --due-before +7d          # 7 日以内に期限
+asagao task list --overdue                 # 期限切れ
+asagao task list --project 新居 --section 家具 --assignee any
+asagao task list --tag 日用品 --all        # 完了済みも含む
+asagao search 転居 届 --json               # 複数語は AND
+asagao search 請求書 --remote --all        # Asana でも探す
+```
+
+日付は `YYYY-MM-DD` / `today` / `tomorrow` / `yesterday` / `+Nd` / `-Nd` で指定できます。
+
+### タスクを変える
+
+| コマンド | 内容 |
+|----------|------|
 | `task complete <gid>...` / `task reopen <gid>...` | 完了にする / 未完了に戻す |
 | `task create <名前> [--project] [--section] [--due] [--start] [--assignee] [--notes]` | タスクを作成（プロジェクト未指定なら `.asana.json` のプロジェクト、それもなければ自分に割り当て。`--start` は開始日で、`--due` が要る） |
 | `task create --quick <名前 @担当 期日 #タグ>` | 名前の末尾の担当・期日・タグを読んで作成（[クイック追加](tui.md#クイック追加)） |
+| `task create <名前> --parent <gid>` | サブタスクを作成 |
 | `task move <gid> --section <セクション> [--project]` | 別のセクションへ移動 |
 | `task move <gid> [--section <セクション>] --before\|--after <gid>` | セクションの中で、指定したタスクの前 / 後に置く（キャッシュの並びもすぐ変わる） |
 | `task parent <gid> <親の gid> [--before\|--after <gid>]` / `task parent <gid> --none` | 親タスクを付け替える / 親から外す |
@@ -44,51 +64,78 @@
 | `task field <gid> <フィールド> [値] [--clear] [--add-option]` | カスタムフィールドを設定（`--add-option` は、選択式に無い選択肢なら足して設定する。名前が完全に一致しないものは足す） |
 | `task type <gid> <task\|milestone\|approval\|カスタムタイプ名>` | 種類を変える（プロジェクトの[カスタムタイプ](features.md#カスタムタイプ)も名前で選べる） |
 | `task status <gid> <ステータス>` | カスタムタイプのタスクのステータスを変える（選べるものは `task show` に出る） |
-| `task create <名前> --parent <gid>` | サブタスクを作成 |
+
+### コメントと作業時間
+
+| コマンド | 内容 |
+|----------|------|
+| `comment add <gid> <コメント>` | コメントする |
+| `time list <gid> [--offline]` | タスクに記録した作業時間と合計（[タイムトラッキング](features.md#タイムトラッキング)） |
+| `time add <gid> <時間> [--date 日]` / `time edit <記録の gid> [--duration] [--date]` / `time delete <記録の gid> --yes` | 作業時間を記録する / 直す / 削除する |
+
+### セクションとタグ
+
+| コマンド | 内容 |
+|----------|------|
 | `section rename <セクション> <新しい名前> --project <プロジェクト>` | セクションの名前を変更 |
 | `section create <名前> --project <プロジェクト> [--before\|--after <セクション>]` | セクションを作成（位置を指定しなければ末尾） |
 | `section move <セクション> --project <プロジェクト> --before\|--after <セクション>` | セクションの並びを変える |
 | `section rm <セクション> --project <プロジェクト> --yes` | セクションを削除 |
 | `tag list` | タグと、そのタグが付いたタスクの数 |
-| `tag color <タグ> <色>` | タグの色を変える（`none` で色なし）。色は `dark-red` などの名前のほか、Asana が表示する新しい名前（`red`・`blue` など）でもよく、同じ色の古い名前にして送る（`blue`・`cool-gray`・`yellow` のように 2 色が同じ名前のものは先に並ぶ方: `dark-blue`・`dark-warm-gray`・`dark-brown`）。TUI の色の一覧は、それぞれに新しい名前を添えて出す |
-| `comment add <gid> <コメント>` | コメントする |
-| `time list <gid> [--offline]` | タスクに記録した作業時間と合計（[タイムトラッキング](features.md#タイムトラッキング)） |
-| `time add <gid> <時間> [--date 日]` / `time edit <記録の gid> [--duration] [--date]` / `time delete <記録の gid> --yes` | 作業時間を記録する / 直す / 削除する |
-| `git scan [<コミット>\|<範囲>...]` / `git install-hook` | コミットメッセージのタスク ID でコメント・完了（[git 連携](#git-連携)） |
-| `outbox list` | 未送信の変更・競合・失敗を一覧表示 |
-| `outbox resolve <id> --keep local\|remote` | 競合を解決（こちらの値で上書き / Asana の値を採用） |
-| `inbox [--unread] [--limit N]` | 受信トレイ（Asana の通知）を新しい順に表示（`●` が未読。取得できないときは理由と最近の更新を表示） |
-| `inbox read <ID>... [--all]` / `inbox unread <ID>...` | 通知を既読にする / 未読に戻す（ID は一覧の右端。末尾の数桁でも可） |
-| `outbox retry <id>` / `outbox discard <id>` | 失敗した変更を再送 / 変更を取り消す |
-| `outbox discarded [--limit N]` | 破棄した変更（Asana で削除されていたもの・初期化で消したもの）を、書いた内容の全文つきで新しい順に表示。`--json` の `reason` は、初期化で消したものは `"reset"`、それ以外は Asana の応答を述べる文（書き込みのコマンドの `--json` と MCP の `discarded` も同じ） |
-| `mcp [--read-only]` | MCP サーバーとして起動（stdio） |
-| `keys` | キー設定で使える操作名の一覧 |
-| `context` | このフォルダの `.asana.json`（作業中のプロジェクト・セクション・タスク）を表示 |
-| `agent-guide` | AI エージェント向けの使い方（CLAUDE.md に貼るブロック）を表示 |
+| `tag color <タグ> <色>` | タグの色を変える（`none` で色なし。色の名前は下の注） |
+
+> [!NOTE]
+> `tag color` の色は `dark-red` などの名前のほか、Asana が表示する新しい名前（`red`・`blue` など）でもよく、同じ色の古い名前にして送ります。`blue`・`cool-gray`・`yellow` のように 2 色が同じ名前のものは、先に並ぶ方（`dark-blue`・`dark-warm-gray`・`dark-brown`）にします。TUI の色の一覧は、それぞれに新しい名前を添えて出します。
+
+### プロジェクト
+
+| コマンド | 内容 |
+|----------|------|
+| `project list [--all] [--team チーム]` | プロジェクトとセクションの一覧（お気に入り → チームの順） |
+| `project show <プロジェクト> [--offline]` | プロジェクトの概要（説明・オーナー・期間・進み具合・最新のステータス・ブリーフ） |
+| `project edit <プロジェクト> [--notes] [--owner] [--start] [--due] [--color]` | 説明（マークダウン）・オーナー・開始日・期日・色を変える（オフラインでも積む。色は上の `tag color` と同じ名前） |
+| `project brief <プロジェクト> [--title] [--file ファイル\|-] [--edit] [--offline]` | プロジェクトブリーフを表示（マークダウン。タイトルは標準エラーに出す）。`--title`・`--file`・`--edit` で書き換える（無ければ作る。オフラインでも積む） |
+| `project brief rm <プロジェクト>` | プロジェクトブリーフを削除（オフラインでも積む） |
 | `project status <プロジェクト>` / `project status post` | ステータス更新を見る / 投稿する |
 | `project create <名前> [--team]` / `project archive <プロジェクト> [--undo]` | プロジェクトを作る / アーカイブ（オンラインのみ） |
+| `project teams` | プロジェクトを作れるチーム |
 | `project members <プロジェクト> [--add] [--remove]` | メンバーを表示 / 追加 / 外す（変更はオンラインのみ） |
 | `project duplicate <プロジェクト> [名前] [--team]` | プロジェクトを複製（タスク・サブタスク・メンバー・日付など。名前の省略は「… のコピー」。オンラインのみ） |
+| `project fields <プロジェクト> [--all] [--add フィールド] [--remove フィールド --yes]` | カスタムフィールドを表示（`--all` で追加できるワークスペースのフィールドも） / 追加 / 外す（オフラインでも積む。外すと、このプロジェクトのタスクからそのフィールドと値が外れる） |
+
+### ゴール・ポートフォリオ・テンプレート
+
+| コマンド | 内容 |
+|----------|------|
+| `goal list [--period current\|期間] [--offline]` | ゴールの一覧（ステータス・進み具合・期間・オーナー）。`--period` で期間に絞る（`current` は今日を含む期間。年を選ぶとその四半期のゴールも含む） |
+| `goal show <ゴール> [--offline]` | ゴールの詳細（説明・進み具合・期間・支えているサブゴールやプロジェクト） |
+| `goal periods` | ゴールの期間（年度・半期・四半期）。今日を含む期間に `▶` |
+| `portfolio list` / `portfolio show <ポートフォリオ>` | 自分がオーナーのポートフォリオ / その中身（プロジェクトとポートフォリオ、最新のステータス） |
 | `template tasks <プロジェクト>` / `template projects [--team]` | タスクテンプレート / プロジェクトテンプレートの一覧（Asana から取る） |
 | `template new-task <プロジェクト> <テンプレート> [--name]` | タスクテンプレートからタスクを作る（オンラインのみ） |
 | `template new-project <テンプレート> <名前> [--team] [--date 日付=YYYY-MM-DD] [--role 役割=ユーザー] [--public]` | プロジェクトテンプレートからプロジェクトを作る（オンラインのみ。省いた日付は今日） |
-| `project fields <プロジェクト> [--all] [--add フィールド] [--remove フィールド --yes]` | カスタムフィールドを表示（`--all` で追加できるワークスペースのフィールドも） / 追加 / 外す（オフラインでも積む。外すと、このプロジェクトのタスクからそのフィールドと値が外れる） |
+
+### 受信トレイと未送信の変更
+
+| コマンド | 内容 |
+|----------|------|
+| `inbox [--unread] [--limit N]` | 受信トレイ（Asana の通知）を新しい順に表示（`●` が未読。取得できないときは理由と最近の更新を表示） |
+| `inbox read <ID>... [--all]` / `inbox unread <ID>...` | 通知を既読にする / 未読に戻す（ID は一覧の右端。末尾の数桁でも可） |
+| `outbox list` | 未送信の変更・競合・失敗を一覧表示 |
+| `outbox resolve <id> --keep local\|remote` | 競合を解決（こちらの値で上書き / Asana の値を採用） |
+| `outbox retry <id>` / `outbox discard <id>` | 失敗した変更を再送 / 変更を取り消す |
+| `outbox discarded [--limit N]` | 破棄した変更（Asana で削除されていたもの・初期化で消したもの）を、書いた内容の全文つきで新しい順に表示。`--json` の `reason` は、初期化で消したものは `"reset"`、それ以外は Asana の応答を述べる文（書き込みのコマンドの `--json` と MCP の `discarded` も同じ） |
+
+### そのほか
+
+| コマンド | 内容 |
+|----------|------|
+| `git scan [<コミット>\|<範囲>...]` / `git install-hook` | コミットメッセージのタスク ID でコメント・完了（[git 連携](#git-連携)） |
+| `mcp [--read-only]` | MCP サーバーとして起動（stdio。[MCP サーバー](mcp.md)） |
+| `keys` | キー設定で使える操作名の一覧 |
+| `context` | このフォルダの `.asana.json`（作業中のプロジェクト・セクション・タスク）を表示 |
+| `agent-guide` | AI エージェント向けの使い方（CLAUDE.md に貼るブロック）を表示 |
 | `api <パス> [-X メソッド] [-f/-F key=value] [--input]` | Asana の API を直接呼ぶ（[API を直接呼ぶ](#api-を直接呼ぶ)）。キャッシュと outbox を通らない |
-
-`task list` と `search` の絞り込み:
-
-```sh
-asagao task list --due-before +7d          # 7 日以内に期限
-asagao task list --overdue                 # 期限切れ
-asagao task list --project 新居 --section 家具 --assignee any
-asagao task list --tag 日用品 --all        # 完了済みも含む
-asagao search 転居 届 --json               # 複数語は AND
-asagao search 請求書 --remote --all        # Asana でも探す
-```
-
-日付は `YYYY-MM-DD` / `today` / `tomorrow` / `yesterday` / `+Nd` / `-Nd` で指定できます。
-
-すべてのコマンドで `--json` を付けると JSON で出力します。書き込み系のコマンドは `--dry-run` で、何も変えずに行われる変更だけを表示します（[AI エージェントから使う](agents.md)）。
 
 ## git 連携
 
@@ -101,12 +148,65 @@ asagao git install-hook            # コミットのたびに読む post-commit 
 asagao git uninstall-hook          # 入れた hook を外す
 ```
 
-- **タスクの ID（custom ID）**: Asana のタスク ID（`ENG-123` のような、プロジェクトの接頭辞と番号）は `asana#ENG-123` と書きます（`fixes asana#ENG-123` で完了）。`asana#` のない `ENG-123` や `UTF-8` は読みません。ID は書いたとおり（大文字小文字も）に Asana で引いてタスクの gid を覚えるので、一度見つけた ID はオフラインでも使えます。hook は Asana を 3 秒だけ待ちます。プランで使えない（Asana が 402 を返す）ときは覚えて、24 時間は前に見つけた ID だけを使います（そのあと試し直します）。
-- **タスク ID と読む条件**: `#` のあとに **10 桁以上**の数字（Asana のタスク ID は 16 桁ほど）。`#123` のような短い番号は GitHub の Issue・PR 番号として読みません。短い ID は `asana#<タスクID>` と書きます。`#` の直前が英数字・`_`・`&`・`/`・`#` のとき（`abc#…`、`&#…;`、`owner/repo#…`）と、数字のすぐあとに英字が続くときは読みません。
-- **完了にするキーワード**: `fix` `fixes` `fixed` `close` `closes` `closed` `resolve` `resolves` `resolved`（大文字小文字は問わない）のあと、同じ行の空白か `:` に続く ID。GitHub と同じく、キーワードはすぐあとの 1 つにだけ効きます（`fixes #A, #B` は A を完了、B はコメントだけ）。`Revert "…"` のコミットはコメントだけで、完了にはしません（revert をさらに戻した `Reapply "…"` は、ふつうのコミットと同じく完了にします）。
-- コメントには、コミットの短い ID、リポジトリ名、メッセージ全文と、末尾に `asagao-git: <コミットの ID>` が入ります。**同じコミットを何度読んでも**、この行があるタスクには何もしません（コメントが二重にならず、あとで未完了に戻したタスクをまた完了にもしません）。メッセージの中に引用された `asagao-git: …` は数えません。このコンピューターで付けたコメントは、ローカルストアにも記録します（そのため、`outbox discard` で取り消したコメントは、同じコミットを読み直しても付け直しません）。オンラインなら、判断の前にタスクを Asana から取り直します。ただし、見分けるのはコミットの ID なので、rebase・amend・squash で ID が変わったコミットを範囲で読み直すと、もう一度コメントします（`fixes` なら、未完了に戻したタスクもまた完了にします）。範囲の scan は、まだ push していない新しいコミットに使ってください。
+### 読む書き方
+
+| コミットメッセージ | すること |
+|---|---|
+| `#1203455468597469`（`#` のあとに **10 桁以上**の数字） | そのタスクにコメント |
+| `fixes #1203455468597469` | 完了にする（コメントも） |
+| `asana#<タスクID>` | 短い ID のとき（`#123` のような短い番号は GitHub の Issue・PR 番号として読まない） |
+| `asana#ENG-123` | タスク ID（custom ID。プロジェクトの接頭辞と番号）でコメント |
+| `fixes asana#ENG-123` | タスク ID で完了 |
+
+Asana のタスク ID は 16 桁ほどです。次のものは読みません。
+
+- `#` の直前が英数字・`_`・`&`・`/`・`#` のとき（`abc#…`、`&#…;`、`owner/repo#…`）と、数字のすぐあとに英字が続くとき。
+- `asana#` のない `ENG-123` や `UTF-8`。
+
+### 完了にするキーワード
+
+`fix` `fixes` `fixed` `close` `closes` `closed` `resolve` `resolves` `resolved`（大文字小文字は問わない）のあと、同じ行の空白か `:` に続く ID。
+
+- GitHub と同じく、キーワードはすぐあとの 1 つにだけ効きます（`fixes #A, #B` は A を完了、B はコメントだけ）。
+- `Revert "…"` のコミットはコメントだけで、完了にはしません（revert をさらに戻した `Reapply "…"` は、ふつうのコミットと同じく完了にします）。
+
+### タスク ID（custom ID）
+
+ID は書いたとおり（大文字小文字も）に Asana で引いてタスクの gid を覚えるので、一度見つけた ID はオフラインでも使えます。
+
+> [!NOTE]
+> hook は Asana を 3 秒だけ待ちます。プランで使えない（Asana が 402 を返す）ときは覚えて、24 時間は前に見つけた ID だけを使います（そのあと試し直します）。
+
+### コメントの中身と、二重にしない仕組み
+
+コメントには、コミットの短い ID、リポジトリ名、メッセージ全文と、末尾に `asagao-git: <コミットの ID>` が入ります。
+
+- **同じコミットを何度読んでも**、この行があるタスクには何もしません（コメントが二重にならず、あとで未完了に戻したタスクをまた完了にもしません）。メッセージの中に引用された `asagao-git: …` は数えません。
+- このコンピューターで付けたコメントは、ローカルストアにも記録します（そのため、`outbox discard` で取り消したコメントは、同じコミットを読み直しても付け直しません）。
+- オンラインなら、判断の前にタスクを Asana から取り直します。
 - 変更はほかの書き込みと同じく outbox に積み、オンラインならすぐ送ります。ローカルストアにないタスクは「見つかりません」と表示します（`asagao sync` のあとでもう一度）。
-- **hook**: `install-hook` はすでにある post-commit hook を上書きしません（足す 1 行を表示します）。`core.hooksPath` に従います。hook は `git commit`（`--amend` を含む）で作られたコミットだけを読み（HEAD の reflog で見分けます。`core.logAllRefUpdates=false` で reflog がないときは、参照があるコミットは読まずに `asagao git scan HEAD` を案内します）、rebase・cherry-pick・revert で作られたコミットは飛ばします。amend では、amend 前のメッセージになかった参照だけを扱います。失敗してもコミットは止めず、理由を表示します。hook は Asana を待ちません。タスクを取り直さずにローカルストアで判断して outbox に積み、送信は 3 秒だけ試します（送れなかった分は次の sync で送ります）。そのため、ローカルストアにないタスクは「見つかりません」になり、あとで自動では拾いません（`asagao sync` のあと `asagao git scan <コミット>` で拾えます）。hook と手動の scan が同時に同じコミットを読んでも、コメントは 1 つです。
+
+> [!WARNING]
+> 見分けるのはコミットの ID なので、rebase・amend・squash で ID が変わったコミットを範囲で読み直すと、もう一度コメントします（`fixes` なら、未完了に戻したタスクもまた完了にします）。範囲の scan は、まだ push していない新しいコミットに使ってください。
+
+### hook
+
+```mermaid
+flowchart TD
+    C["git commit"] --> H["post-commit hook"]
+    H --> Q{"git commit（--amend を含む）で<br>作られたコミット?<br>（HEAD の reflog で見分ける）"}
+    Q -- "rebase・cherry-pick・revert" --> Skip["飛ばす"]
+    Q -- "はい" --> L["ローカルストアで判断して<br>outbox に積む（Asana を待たない）"]
+    L --> S["送信を 3 秒だけ試す"]
+    S -- "送れなかった分" --> N["次の sync で送る"]
+```
+
+- `install-hook` はすでにある post-commit hook を上書きしません（足す 1 行を表示します）。`core.hooksPath` に従います。
+- amend では、amend 前のメッセージになかった参照だけを扱います。
+- `core.logAllRefUpdates=false` で reflog がないときは、参照があるコミットは読まずに `asagao git scan HEAD` を案内します。
+- 失敗してもコミットは止めず、理由を表示します。
+- hook はタスクを取り直さないので、ローカルストアにないタスクは「見つかりません」になり、あとで自動では拾いません（`asagao sync` のあと `asagao git scan <コミット>` で拾えます）。
+- hook と手動の scan が同時に同じコミットを読んでも、コメントは 1 つです。
 
 ## API を直接呼ぶ
 
@@ -121,8 +221,18 @@ asagao api -X POST /tasks -f name=買い物 -f projects[]=456 --dry-run   # 送�
 asagao api -X POST /tasks --input task.json               # 本文の JSON をそのまま送る（- で標準入力）
 ```
 
-- **キャッシュと outbox を通りません。** その場で Asana に送り、書き込み（`-X POST` / `PUT` / `DELETE`）はすぐ Asana を書き換えます。オフラインでの取り消しや同期の照合はありません。ローカルのキャッシュに反映するには、あとで `asagao sync` を実行してください。
-- メソッドは既定で GET です。フィールドは GET と DELETE ではクエリに、POST と PUT では本文の `data` に入ります。`-f` は文字列、`-F` は `true` / `false` / `null` / 数値をその型にします。`key[]=値` で配列に足し、`a[b]=値` で入れ子にします（例: `-f custom_fields[789]=高`）。
+> [!WARNING]
+> **キャッシュと outbox を通りません。** その場で Asana に送り、書き込み（`-X POST` / `PUT` / `DELETE`）はすぐ Asana を書き換えます。オフラインでの取り消しや同期の照合はありません。ローカルのキャッシュに反映するには、あとで `asagao sync` を実行してください。
+
+| 指定 | 意味 |
+|---|---|
+| `-X` | メソッド。既定は GET |
+| フィールド | GET と DELETE ではクエリに、POST と PUT では本文の `data` に入る |
+| `-f key=値` | 文字列 |
+| `-F key=値` | `true` / `false` / `null` / 数値をその型にする |
+| `key[]=値` | 配列に足す |
+| `a[b]=値` | 入れ子にする（例: `-f custom_fields[789]=高`） |
+
 - パスは API の中（`https://app.asana.com/api/1.0` の下）だけです。ほかのホストの URL や `..` は送らず、リダイレクトもたどりません（トークンがよそへ行かないように）。
 - 応答の JSON は整形して標準出力に出します。端末の制御文字は `\u` のエスケープにするので、`jq` にもそのまま渡せます。Asana がエラーを返したときも本文を出し、終了コードは 1 になります。
 - レート制限（429）は待って送り直します。5xx は GET / PUT / DELETE だけ送り直します（POST は二重に作らないように送り直しません）。
