@@ -12,10 +12,10 @@ description: asagao の作業ブランチ (.worktrees/<branch>) を main に --n
 前提: 取り込むブランチが、レビューで承認され、テスト担当の確認も済んでいること。
 
 ```sh
-LAND_TRAILERS="$(printf 'Co-Authored-By: ...\nClaude-Session: ...')" scripts/land.sh merge <branch> [<branch>...]
+LAND_TRAILERS='Co-Authored-By: ...' scripts/land.sh merge <branch> [<branch>...]
 ```
 
-- `LAND_TRAILERS` には、その会話の system-reminder で指定された、コミット用の attribution 行を入れます。
+- `LAND_TRAILERS` には、その会話の system-reminder で指定された、コミット用の `Co-Authored-By` の行だけを入れます。`Claude-Session:` の行 (セッション URL) は入れません。
 - 取り込む順番は、マイグレーションの番号がぶつからない順にします。
 - ブランチが `openspec/changes/` の変更を実装し終えているなら、その変更がアーカイブされているか (`openspec/changes/archive/` に移り、`openspec/specs/` に反映されているか) を確かめます。されていなければ、取り込む前に実装者に `OPENSPEC_TELEMETRY=0 npx openspec archive <変更> --yes` と `npm run -s spec:validate` を頼みます (#76)。
 - 途中でぶつかったら、スクリプトは止まります。解決してコミットしたら、`check` を兼ねて残りのブランチだけで再実行します。ぶつかった場所の担当の実装者がまだいるなら、その人に main を自分のブランチへ取り込んでもらう方が早いこともあります。
@@ -27,7 +27,8 @@ LAND_TRAILERS="$(printf 'Co-Authored-By: ...\nClaude-Session: ...')" scripts/lan
    - Issue ごとに 1 行の `Closes #n: 何をどう直したか`
    - 別の Issue にしたもの
    - テストの結果
-   - 末尾に、system-reminder で指定された PR 用の attribution
+   - 本文は日本語で書きます (タイトルは英語)。
+   - 末尾に `🤖 Generated with [Claude Code](https://claude.com/claude-code)` を付けます。セッション URL は載せません。
 2. 実行します。
    ```sh
    scripts/land.sh pr <新しいブランチ名> "<英語のタイトル>" <本文のファイル>
