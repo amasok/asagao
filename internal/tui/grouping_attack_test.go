@@ -1,0 +1,252 @@
+package tui
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/amasok/asagao/internal/asana"
+	"github.com/amasok/asagao/internal/store"
+)
+
+func atkRef(gid, name string) *asana.Ref { return &asana.Ref{GID: gid, Name: name} }
+
+func atkEnumValue(o string) []asana.CustomField {
+	f := asana.CustomField{GID: "cf", Name: "作業ステータス", ResourceSubtype: store.CFEnum}
+	if o != "" {
+		f.EnumValue = &asana.EnumOption{GID: o, Name: "表示名-" + o}
+	}
+	return []asana.CustomField{f}
+}
+
+func atkAddTasks(t *testing.T, st *store.Store, tasks ...asana.Task) {
+	t.Helper()
+	for i := range tasks {
+		tasks[i].Memberships = []asana.Membership{{Project: atkRef("p1", ""), Section: atkRef("s1", "")}}
+	}
+	if err := st.UpsertTasks(context.Background(), tasks); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A value whose option is unknown gets its own column that a card cannot be moved into,
+// and H/L step over it.
+func TestAttackUnknownOptionColumnIsSkipped(t *testing.T) {
+	st := groupingStore(t)
+	atkAddTasks(t, st, asana.Task{GID: "t9", Name: "謎", CustomFields: atkEnumValue("zz")})
+	h := projectHarness(t, st, nil)
+	h.chooseGroup("作業ステータス")
+	h.key("v")
+	if got := h.columns(); !slices.Equal(got, []string{"未着手 *", "進行中 *", "完了 *", "zz *", "未設定 *"}) {
+		t.Fatalf("columns = %v", got)
+	}
+	h.m.selectInBoard("t3")
+	h.key("L") // 完了 -> (unknown: skipped) -> 未設定
+	if v := h.fieldValue("t3", "cf"); v != nil {
+		t.Fatalf("t3 = %v, want cleared", v)
+	}
+	h.m.selectInBoard("t9")
+	h.key("H", "L")
+	if v := h.fieldValue("t9", "cf"); v == "zz" {
+		t.Fatal("t9 should have been moved off the unknown value by H")
+	}
+}
+
+// An option list with nothing enabled, and a field with no options at all.
+func TestAttackNoEnabledOptions(t *testing.T) {
+	st := fixtureStore(t)
+	ctx := context.Background()
+	off := false
+	f := asana.CustomField{GID: "cf", Name: "F", ResourceSubtype: store.CFEnum, EnumOptions: []asana.EnumOption{{GID: "a", Name: "A", Enabled: &off}}}
+	e := asana.CustomField{GID: "ce", Name: "E", ResourceSubtype: store.CFEnum}
+	if err := st.ReplaceProjectCustomFields(ctx, "p1", []asana.CustomFieldSetting{{CustomField: f}, {CustomField: e}}); err != nil {
+		t.Fatal(err)
+	}
+	h := projectHarness(t, st, nil)
+	for _, name := range []string{"F", "E"} {
+		h.chooseGroup("フィールド: " + name)
+		if got := h.headers(); !slices.Equal(got, []string{"未設定"}) {
+			t.Fatalf("%s headers = %v", name, got)
+		}
+		h.key("v")
+		if got := h.columns(); !slices.Equal(got, []string{"未設定 ****"}) {
+			t.Fatalf("%s columns = %v", name, got)
+		}
+		h.key("H", "L") // the only column
+		if n := len(h.ops()); n != 0 {
+			t.Fatalf("%d ops from H/L in a single column", n)
+		}
+		h.key("v")
+	}
+}
+
+// Same-name assignees stay two groups; an assignee without a name is shown by gid.
+func TestAttackAssigneeNames(t *testing.T) {
+	st := groupingStore(t)
+	atkAddTasks(t, st,
+		asana.Task{GID: "t7", Name: "a", Assignee: atkRef("u3", "Partner")},
+		asana.Task{GID: "t8", Name: "b", Assignee: atkRef("u4", "")})
+	h := projectHarness(t, st, nil)
+	h.chooseGroup("担当者")
+	got := h.headers()
+	if len(got) != 4 || got[0] != "u4" || got[1] != "Me" || got[2] != "Partner" || got[3] != "Partner" {
+		t.Fatalf("headers = %v", got)
+	}
+	h.key("v")
+	h.m.selectInBoard("t7")
+	h.key("H") // u3 -> u2 (the other Partner)
+	d, _ := st.GetTask(context.Background(), "t7")
+	if d.Assignee == nil || d.Assignee.GID != "u2" {
+		t.Fatalf("assignee = %+v", d.Assignee)
+	}
+}
+
+// Control characters from Asana never reach the screen.
+func TestAttackGroupNamesAreTermsafe(t *testing.T) {
+	st := fixtureStore(t)
+	ctx := context.Background()
+	f := asana.CustomField{GID: "cf", Name: "F", ResourceSubtype: store.CFEnum, EnumOptions: []asana.EnumOption{{GID: "a", Name: "赤\x1b[31m\x07危険", Color: "red"}}}
+	if err := st.ReplaceProjectCustomFields(ctx, "p1", []asana.CustomFieldSetting{{CustomField: f}}); err != nil {
+		t.Fatal(err)
+	}
+	atkAddTasks(t, st,
+		asana.Task{GID: "t7", Name: "a", Assignee: atkRef("u3", "悪\x1b]0;x\x07者"), CustomFields: []asana.CustomField{{GID: "cf", Name: "F", ResourceSubtype: store.CFEnum, EnumValue: &asana.EnumOption{GID: "q", Name: "未知\x1b[2J"}}}})
+	h := projectHarness(t, st, nil)
+	check := func(what string) {
+		t.Helper()
+		raw := h.m.render()
+		for _, bad := range []string{"\x07", "\x1b]0", "\x1b[2J", "\x1b[31m\x07"} {
+			if strings.Contains(raw, bad) {
+				t.Fatalf("%s: raw control sequence %q on screen", what, bad)
+			}
+		}
+	}
+	h.chooseGroup("フィールド: F")
+	check("list/field")
+	h.key("v")
+	check("board/field")
+	h.key("v")
+	h.chooseGroup("担当者")
+	check("list/assignee")
+	h.key("v")
+	check("board/assignee")
+}
+
+// With a field or the assignee as the grouping, the section keys must not act on a group.
+func TestAttackSectionKeysIgnoreFieldGroups(t *testing.T) {
+	for _, by := range []string{"作業ステータス", "担当者"} {
+		for _, board := range []bool{false, true} {
+			st := groupingStore(t)
+			h := projectHarness(t, st, nil)
+			h.chooseGroup(by)
+			if board {
+				h.key("v")
+			}
+			before := h.m.currentScope().sections
+			for _, k := range []string{"E", "K", "J", "H"} {
+				if board && k == "H" {
+					continue // moves a card on the board
+				}
+				h.key(k)
+				if h.m.prompt.mode == promptRenameSection {
+					t.Fatalf("%s board=%v: %s opened the rename prompt", by, board, k)
+				}
+				if h.m.picker != nil && h.m.picker.kind == pickDeleteSection {
+					t.Fatalf("%s board=%v: %s offered to delete a section", by, board, k)
+				}
+				h.key("esc")
+			}
+			h.key("n")
+			if strings.Contains(h.m.prompt.input.Placeholder, "の後に追加") {
+				t.Fatalf("%s board=%v: n takes a group as a section: %q", by, board, h.m.prompt.input.Placeholder)
+			}
+			h.key("esc")
+			if n := len(h.ops()); n != 0 {
+				t.Fatalf("%s board=%v: %d ops queued", by, board, n)
+			}
+			if !slices.Equal(before, h.m.currentScope().sections) {
+				t.Fatalf("sections changed")
+			}
+		}
+	}
+}
+
+// Collapsing a group of the field grouping works and does not touch other groupings.
+func TestAttackCollapseInFieldGroup(t *testing.T) {
+	h := projectHarness(t, groupingStore(t), nil)
+	h.chooseGroup("作業ステータス")
+	h.key("-") // collapse 未着手
+	if h.m.list.collapsed["s1"] || len(h.m.list.collapsed) != 1 {
+		t.Fatalf("collapsed = %v", h.m.list.collapsed)
+	}
+	h.chooseGroup("セクション")
+	if got := h.visibleGIDs(); !slices.Contains(got, "t1") {
+		t.Fatalf("the section 家具 got collapsed by a field group: %v", got)
+	}
+	if g := h.m.list.grouping.kind; g != groupSection {
+		t.Fatalf("grouping %v", g)
+	}
+}
+
+// Another project's grouping does not leak, and a search or saved view drops it.
+func TestAttackGroupingIsPerProjectAndNotInSearch(t *testing.T) {
+	st := groupingStore(t)
+	ctx := context.Background()
+	if err := st.SetGroupBy(ctx, "p2", "assignee"); err != nil {
+		t.Fatal(err)
+	}
+	h := projectHarness(t, st, nil)
+	h.chooseGroup("作業ステータス")
+	if raw, _ := st.GroupBy(ctx, "p2"); raw != "assignee" {
+		t.Fatalf("p2 = %q", raw)
+	}
+	// a stored field gid of another project is not valid here
+	if err := st.SetGroupBy(ctx, "p1", "field:nonexistent"); err != nil {
+		t.Fatal(err)
+	}
+	h.run(h.m.loadTasks())
+	if h.m.list.grouping.kind != groupSection {
+		t.Fatalf("unknown field gid should fall back: %+v", h.m.list.grouping)
+	}
+	h.chooseGroup("作業ステータス")
+	h.key("v")
+	h.key("/")
+	h.typeText("ソファ")
+	h.key("enter")
+	if h.m.boardActive() {
+		t.Fatal("board should not be active during a search")
+	}
+	if strings.Contains(h.screen(), "[グループ") {
+		t.Fatalf("grouping tag shown in a search:\n%s", h.screen())
+	}
+}
+
+// Pressing L several times quickly keeps the card and changes the value step by step.
+func TestAttackRepeatedMoves(t *testing.T) {
+	st := groupingStore(t)
+	h := projectHarness(t, st, nil)
+	h.chooseGroup("作業ステータス")
+	h.key("v")
+	h.m.selectInBoard("t1")
+	h.key("L", "L", "H", "H", "H", "L", "L", "L", "L")
+	if h.selected() != "t1" {
+		t.Fatalf("cursor left the card: %q", h.selected())
+	}
+	if v := h.fieldValue("t1", "cf"); v != nil {
+		t.Fatalf("value = %v, want cleared (at the last column)", v)
+	}
+}
+
+// An unfetched project (only some tasks cached) still groups, with its note on top.
+func TestAttackUnfetchedProjectGroups(t *testing.T) {
+	st := groupingStore(t)
+	if err := st.SetProjectTaskState(context.Background(), "p1", ""); err != nil {
+		t.Skip("cannot unset the task state: ", err)
+	}
+	h := projectHarness(t, st, nil)
+	h.chooseGroup("担当者")
+	if got := h.headers(); len(got) == 0 {
+		t.Fatalf("no headers; screen:\n%s", h.screen())
+	}
+}
