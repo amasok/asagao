@@ -118,6 +118,11 @@ func (w *deskWrite) sectionOf(project, section string) (string, error) {
 // nothing is written (what was overwritten is never lost).
 func (s *Store) DeskUpdateTask(ctx context.Context, g string, c desk.TaskChanges, by string, now time.Time,
 	keep func(readmodel.DeskTaskRow) error) (overwritten *readmodel.DeskTaskRow, err error) {
+	// Before the task is looked up: a task not found has its changes kept in a backup
+	// file, which a text over the limits must not reach either.
+	if err := c.CheckText(); err != nil {
+		return nil, err
+	}
 	err = s.deskTx(ctx, by, now, func(w *deskWrite) error {
 		overwritten = nil
 		t, err := w.writableTask(g)
