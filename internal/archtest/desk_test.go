@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -18,11 +19,13 @@ import (
 // that clears the cache reaches them (design.md 5 章 "消えないこと"; store-lifecycle,
 // "手元の表に触ってよい場所"). These checks keep their names where they belong:
 //
-//   - SQL that names a desk table (a string with one of their names, or with "desk_" and
-//     a word of SQL) is written only in the store's desk*.go files and in the migrations
-//     (schema.go), and in deskSQLCallers: the places that later stages add to re-point and
-//     return what was sent to Asana. Other strings with "desk_" are not SQL: the kinds of
-//     a CLI dry run's changes to the desk (desk_create_task, design.md 6 章), say.
+//   - SQL that names a desk table is written only in the store's desk*.go files and in the
+//     migrations (schema.go), and in deskSQLCallers: the places that later stages add to
+//     re-point and return what was sent to Asana. In the rest of internal/store and in
+//     internal/sync, any string with "desk_" is taken for one, so that a name built from
+//     parts ("desk_" + name) is caught too. Elsewhere only a string with one of their names,
+//     or with "desk_" and a word of SQL, is: there other strings with "desk_" are not SQL
+//     (the kinds of a CLI dry run's changes to the desk, desk_create_task, design.md 6 章).
 //   - A REPLACE or a DROP of a desk table is written only in the migrations: a REPLACE
 //     deletes the row it replaces, and the tables have no foreign key actions to keep the
 //     children right.
@@ -30,8 +33,8 @@ import (
 //     the desk; what it must do to it (re-pointing a sent task) happens inside the store.
 //
 // Tests are not checked: they may write any SQL to set up or break a store. A table name
-// built from parts escapes the string check; the store's tests run every path that clears
-// the cache against a desk (desk_keep_test.go) for that.
+// built from parts outside the store escapes the string check; the store's tests run every
+// path that clears the cache against a desk (desk_keep_test.go) for that.
 
 // deskSQLFiles says whether a file of the module (its path from the module's root) may
 // hold SQL that names a desk table.
@@ -49,29 +52,50 @@ var deskSQLCallers = []string{}
 
 var deskReplaceOrDrop = regexp.MustCompile(`(?i)\b(replace|drop)\b`)
 
-// deskTable matches the name of a desk table (a table added to the desk is added here);
-// sqlWord a word of SQL, which makes any other string with "desk_" taken for SQL on one.
+// deskTableNames are the desk tables without their "desk_" (a table added to the desk in
+// schema.go is added here; TestDeskTableNamesMatchSchema checks that the two agree).
+var deskTableNames = []string{"projects", "sections", "tasks", "comments", "activity", "meta"}
+
+// deskTable matches the name of a desk table; sqlWord a word of SQL, which makes any other
+// string with "desk_" taken for SQL on one.
 var (
-	deskTable = regexp.MustCompile(`(?i)\bdesk_(projects|sections|tasks|comments|activity|meta)\b`)
+	deskTable = regexp.MustCompile(`(?i)\bdesk_(` + strings.Join(deskTableNames, "|") + `)\b`)
 	sqlWord   = regexp.MustCompile(`(?i)\b(select|insert|update|delete|from|into|table|join|where|replace|drop|alter|index)\b`)
 )
 
-// namesDeskTable says whether string s is (or holds) SQL on a desk table.
+// namesDeskTable says whether string s is (or holds) SQL on a desk table, for the files
+// outside the store and the sync: there a string with "desk_" that is not SQL (a dry run's
+// kind of change, desk_create_task) is left alone.
 func namesDeskTable(s string) bool {
 	return deskTable.MatchString(s) || (strings.Contains(strings.ToLower(s), "desk_") && sqlWord.MatchString(s))
+}
+
+// strictDeskFile says whether every string with "desk_" in file is taken for a desk
+// table's name: in internal/store (but the files that may name them) and internal/sync,
+// where a table name built from parts ("desk_" + name) must be caught too.
+func strictDeskFile(file string) bool {
+	return strings.HasPrefix(file, "internal/store/") || strings.HasPrefix(file, "internal/sync/")
 }
 
 // deskSQL returns "file:line: ..." for each string literal of f that names a desk table
 // where it may not (file is f's path from the module's root).
 func deskSQL(fset *token.FileSet, f *ast.File, file string) []string {
 	var out []string
+	strict := strictDeskFile(file) && !deskSQLFiles(file)
 	ast.Inspect(f, func(n ast.Node) bool {
 		lit, ok := n.(*ast.BasicLit)
 		if !ok || lit.Kind != token.STRING {
 			return true
 		}
 		s, err := strconv.Unquote(lit.Value)
-		if err != nil || !namesDeskTable(s) {
+		if err != nil {
+			return true
+		}
+		if strict {
+			if !strings.Contains(strings.ToLower(s), "desk_") {
+				return true
+			}
+		} else if !namesDeskTable(s) {
 			return true
 		}
 		pos := fset.Position(lit.Pos())
@@ -170,12 +194,16 @@ func f() {
 			"internal/store/write.go:4: names a desk table (DELETE FROM desk_tasks)",
 			"internal/store/write.go:5: names a desk table (INSERT OR REPLACE INTO desk_projects(gid) VALUES(?))",
 			"internal/store/write.go:6: names a desk table (DROP TABLE desk_meta)",
+			"internal/store/write.go:12: names a desk table (desk_)",
+			"internal/store/write.go:12: names a desk table (desk_create_task)",
 			"internal/store/write.go:13: names a desk table (SELECT * FROM desk_)",
 		}},
 		{"internal/sync/push.go", []string{
 			"internal/sync/push.go:4: names a desk table (DELETE FROM desk_tasks)",
 			"internal/sync/push.go:5: names a desk table (INSERT OR REPLACE INTO desk_projects(gid) VALUES(?))",
 			"internal/sync/push.go:6: names a desk table (DROP TABLE desk_meta)",
+			"internal/sync/push.go:12: names a desk table (desk_)",
+			"internal/sync/push.go:12: names a desk table (desk_create_task)",
 			"internal/sync/push.go:13: names a desk table (SELECT * FROM desk_)",
 		}},
 		{"internal/store/desk_tasks.go", []string{
@@ -193,6 +221,8 @@ func f() {
 			"internal/store/sub/desk.go:4: names a desk table (DELETE FROM desk_tasks)",
 			"internal/store/sub/desk.go:5: names a desk table (INSERT OR REPLACE INTO desk_projects(gid) VALUES(?))",
 			"internal/store/sub/desk.go:6: names a desk table (DROP TABLE desk_meta)",
+			"internal/store/sub/desk.go:12: names a desk table (desk_)",
+			"internal/store/sub/desk.go:12: names a desk table (desk_create_task)",
 			"internal/store/sub/desk.go:13: names a desk table (SELECT * FROM desk_)",
 		}},
 	} {
@@ -202,5 +232,28 @@ func f() {
 	}
 	if got, want := deskCalls(fset, f, "internal/sync/x.go"), []string{"internal/sync/x.go:9: .DeskCreateTask", "internal/sync/x.go:10: .Desktop"}; !slices.Equal(got, want) {
 		t.Errorf("calls %q, want %q", got, want)
+	}
+}
+
+// deskTableNames lists exactly the desk tables schema.go creates: a table added there and
+// not here would escape the check of names.
+func TestDeskTableNamesMatchSchema(t *testing.T) {
+	g := loadModule(t)
+	pkg, ok := g.pkgs["internal/store"]
+	if !ok {
+		t.Fatal("internal/store not found")
+	}
+	src, err := os.ReadFile(filepath.Join(pkg.dir, "schema.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var made []string
+	for _, m := range regexp.MustCompile(`(?i)CREATE TABLE (?:IF NOT EXISTS )?desk_(\w+)`).FindAllStringSubmatch(string(src), -1) {
+		made = append(made, m[1])
+	}
+	slices.Sort(made)
+	listed := slices.Sorted(slices.Values(deskTableNames))
+	if !slices.Equal(made, listed) {
+		t.Errorf("schema.go creates desk_%v, deskTableNames lists %v", made, listed)
 	}
 }
