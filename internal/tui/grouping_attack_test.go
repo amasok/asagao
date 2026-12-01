@@ -34,11 +34,12 @@ func atkAddTasks(t *testing.T, st *store.Store, tasks ...asana.Task) {
 // and H/L step over it.
 func TestAttackUnknownOptionColumnIsSkipped(t *testing.T) {
 	st := groupingStore(t)
-	atkAddTasks(t, st, asana.Task{GID: "t9", Name: "謎", CustomFields: atkEnumValue("zz")})
+	atkAddTasks(t, st, asana.Task{GID: "t9", Name: "謎", CustomFields: atkEnumValue("zz")},
+		asana.Task{GID: "t8", Name: "完了のまま", CustomFields: atkEnumValue("c")})
 	h := projectHarness(t, st, nil)
 	h.chooseGroup("作業ステータス")
 	h.key("v")
-	if got := h.columns(); !slices.Equal(got, []string{"未着手 *", "進行中 *", "完了 *", "zz *", "未設定 *"}) {
+	if got := h.columns(); !slices.Equal(got, []string{"未着手 *", "進行中 *", "完了 **", "zz *", "未設定 *"}) {
 		t.Fatalf("columns = %v", got)
 	}
 	h.m.selectInBoard("t3")
