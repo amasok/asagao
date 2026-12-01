@@ -63,6 +63,13 @@ func TestAttackNoRequestPathNamesADeskGID(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		paths = append(paths, r.Method+" "+r.URL.EscapedPath()+" ["+r.URL.Path+"]")
+		for k, vs := range r.URL.Query() { // the gids in a query (what is listed under a project, ...); text is not one
+			for _, v := range vs {
+				if l := strings.ToLower(strings.TrimSpace(v)); strings.HasPrefix(l, "desk:") && k != "text" && k != "query" && k != "name" && k != "q" {
+					paths = append(paths, r.Method+" query "+k+"="+v+" desk:")
+				}
+			}
+		}
 		mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		if r.Method == http.MethodGet {
@@ -146,6 +153,9 @@ func TestAttackNoRequestPathNamesADeskGID(t *testing.T) {
 					}()
 					mu.Lock()
 					for _, p := range paths[before:] {
+						if rname == "Client" && strings.Contains(p, " query ") {
+							continue // the client's last guard looks at the path only (design.md 2 章); the layers above must stop the rest
+						}
 						if l := strings.ToLower(p); strings.Contains(l, "desk:") || strings.Contains(strings.ReplaceAll(l, "%253a", ""), "desk%3a") {
 							t.Errorf("%s: request %s", name, p)
 						}
