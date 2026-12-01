@@ -509,11 +509,16 @@ func (d *Desk) Copy(ctx context.Context, in DeskCopyInput) (readmodel.DeskCopied
 // write, as delete_task does; the caller pushes). It is for the TUI and the CLI only. The
 // task's details are fetched from Asana first (fetch; nil when offline), with its
 // subtasks', so that nothing the cache did not have goes with the delete; when they cannot
-// be fetched, nothing is moved.
+// be fetched, nothing is moved. The delete takes the subtasks and the comments from Asana,
+// so they are moved too: in without IncludeSubtasks or IncludeComments is refused
+// (readmodel.ErrDeskMoveWhole).
 func (d *Desk) MoveFromAsana(ctx context.Context, in DeskCopyInput, fetch DetailsFetcher) (readmodel.DeskCopied, error) {
 	st, err := d.sendStore()
 	if err != nil {
 		return readmodel.DeskCopied{}, err
+	}
+	if !in.IncludeSubtasks || !in.IncludeComments {
+		return readmodel.DeskCopied{}, readmodel.ErrDeskMoveWhole
 	}
 	if fetch == nil {
 		return readmodel.DeskCopied{}, errors.New("手元に移すには、オンラインで Asana からタスクの詳細を取り直す必要があります (写すことはできます)")

@@ -70,6 +70,10 @@ type DeskSendResult struct {
 	Already   bool       `json:"already,omitempty"`
 }
 
+// ErrDeskMoveWhole refuses to move an Asana task to the desk without its subtasks or its
+// comments: deleting the Asana task deletes them too, so they would be lost.
+var ErrDeskMoveWhole = errors.New("手元に移すときは、サブタスクとコメントもまとめて写します (Asana のタスクを消すと、それらも消えるため)。一部だけなら写してください")
+
 // ErrDeskMaybeInAsana refuses to send a task that may be in Asana already: an earlier
 // send came back without knowing whether Asana made it, and that is checked first (after
 // the next sync), so that it is not made twice.
@@ -116,7 +120,9 @@ type DeskProjectClaim struct {
 // DeskCopy is an Asana task (in the cache) to copy to the desk: into ProjectGID's
 // SectionGID (the default project, 作業メモ, when both are ""). ToMarkdown converts the
 // rich text of the description and of the comments to Markdown. RemoveFromAsana also
-// queues the Asana task's delete, in the same transaction (moving it).
+// queues the Asana task's delete, in the same transaction (moving it): it needs
+// IncludeSubtasks and IncludeComments, as the delete takes them from Asana too
+// (ErrDeskMoveWhole).
 type DeskCopy struct {
 	TaskGID         string
 	ProjectGID      string

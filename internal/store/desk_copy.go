@@ -30,6 +30,9 @@ func (s *Store) DeskCopyTask(ctx context.Context, in readmodel.DeskCopy, by stri
 	if in.TaskGID == "" || IsDeskGID(in.TaskGID) {
 		return out, fmt.Errorf("copy_to_local needs an Asana task, not %q", in.TaskGID)
 	}
+	if in.RemoveFromAsana && (!in.IncludeSubtasks || !in.IncludeComments) {
+		return out, readmodel.ErrDeskMoveWhole
+	}
 	toMD := in.ToMarkdown
 	if toMD == nil { // the conversion the wiring set (SetDeskMarkdown), else the plain text
 		toMD = func(html string) string { return notesMarkdown(html, "") }

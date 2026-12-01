@@ -857,11 +857,23 @@ func (f failingFetch) FetchDetails(context.Context, string) error { return f.err
 
 func TestDeskMoveFromAsana(t *testing.T) {
 	e := newSendEnv(t)
-	if _, err := e.desk().MoveFromAsana(e.ctx, app.DeskCopyInput{GID: "t1"}, nil); err == nil {
+	whole := app.DeskCopyInput{GID: "t1", IncludeSubtasks: true, IncludeComments: true}
+	if _, err := e.desk().MoveFromAsana(e.ctx, whole, nil); err == nil {
 		t.Fatal("moved offline")
 	}
-	if _, err := e.desk().MoveFromAsana(e.ctx, app.DeskCopyInput{GID: "t1"}, failingFetch{errors.New("502")}); err == nil {
+	if _, err := e.desk().MoveFromAsana(e.ctx, whole, failingFetch{errors.New("502")}); err == nil {
 		t.Fatal("moved without its details")
+	}
+	// the delete takes the subtasks and the comments from Asana: moving without them is refused,
+	// in the application and in the store
+	for _, in := range []app.DeskCopyInput{{GID: "t1", IncludeSubtasks: true}, {GID: "t1", IncludeComments: true}} {
+		if _, err := e.desk().MoveFromAsana(e.ctx, in, e.syncer); !errors.Is(err, readmodel.ErrDeskMoveWhole) {
+			t.Fatalf("moved %+v: %v", in, err)
+		}
+		if _, err := e.st.DeskCopyTask(e.ctx, readmodel.DeskCopy{TaskGID: "t1", IncludeSubtasks: in.IncludeSubtasks,
+			IncludeComments: in.IncludeComments, RemoveFromAsana: true}, deskBy, e.now); !errors.Is(err, readmodel.ErrDeskMoveWhole) {
+			t.Fatalf("the store moved %+v: %v", in, err)
+		}
 	}
 	if ts, _ := e.st.DeskTasks(e.ctx, readmodel.TaskFilter{}); len(ts) != 0 {
 		t.Fatalf("copied anyway: %+v", ts)
@@ -870,7 +882,7 @@ func TestDeskMoveFromAsana(t *testing.T) {
 	// online: fetched fresh (Asana has it), copied, its delete queued
 	e.fake.tasks = append(e.fake.tasks, map[string]any{"gid": "t1", "name": "ソファを買う", "workspace": ref("w1"),
 		"memberships": []any{map[string]any{"project": ref("p1"), "section": ref("s1")}}})
-	out, err := e.desk().MoveFromAsana(e.ctx, app.DeskCopyInput{GID: "t1", IncludeSubtasks: true}, e.syncer)
+	out, err := e.desk().MoveFromAsana(e.ctx, whole, e.syncer)
 	e.must(err)
 	if !out.Removed || e.opsOf("delete_task") != 1 {
 		t.Fatalf("%+v, %d deletes", out, e.opsOf("delete_task"))
