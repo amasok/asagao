@@ -99,6 +99,9 @@ type Server struct {
 	// itemFetches counts the details of GitHub Projects' items get_task fetched from GitHub
 	// (itemFetchesPerHour).
 	itemFetches callWindow
+	// githubFieldWrites counts the changes of GitHub items' fields update_task queued
+	// (githubFieldWritesPerHour, Issue #106).
+	githubFieldWrites callWindow
 }
 
 // remote is how the tools reach Asana (Server.Remote, or one that never connects). The

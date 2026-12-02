@@ -21,6 +21,8 @@ type ghProvider struct {
 	fetched readmodel.FetchedPull
 	details int
 	pulls   int
+	pushes  int
+	pushRes readmodel.PushResult
 }
 
 func (p *ghProvider) Place() gid.Place { return gid.PlaceGitHub }
@@ -29,7 +31,8 @@ func (p *ghProvider) Sync(context.Context, readmodel.SyncOptions) (readmodel.Syn
 }
 func (p *ghProvider) Details(context.Context, string) error { p.details++; return p.err }
 func (p *ghProvider) Push(context.Context) (readmodel.PushResult, error) {
-	return readmodel.PushResult{}, p.err
+	p.pushes++
+	return p.pushRes, p.err
 }
 func (p *ghProvider) Pull(context.Context, readmodel.PullSpec) (readmodel.FetchedPull, error) {
 	p.pulls++

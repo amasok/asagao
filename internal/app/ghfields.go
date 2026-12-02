@@ -180,7 +180,7 @@ func findField(fields []ghmodel.ProjectField, name string) (ghmodel.ProjectField
 		}
 	}
 	for _, f := range fields {
-		if strings.EqualFold(f.Name, name) {
+		if strings.EqualFold(strings.TrimSpace(f.Name), name) {
 			return f, true
 		}
 	}
@@ -193,14 +193,14 @@ func fieldValue(f ghmodel.ProjectField, v string, clock Clock) (any, string, err
 	switch f.Type {
 	case ghmodel.FieldSingleSelect:
 		for _, o := range f.Options {
-			if o.ID == v || strings.EqualFold(o.Name, v) {
+			if o.ID == v || strings.EqualFold(strings.TrimSpace(o.Name), v) {
 				return o.ID, o.Name, nil
 			}
 		}
 		return nil, "", fmt.Errorf("%w: %s", ErrGitHubUnknownOption, v)
 	case ghmodel.FieldIteration:
 		for _, it := range f.Iterations {
-			if it.ID == v || strings.EqualFold(it.Title, v) {
+			if it.ID == v || strings.EqualFold(strings.TrimSpace(it.Title), v) {
 				return it.ID, it.Title, nil
 			}
 		}

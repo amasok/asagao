@@ -375,6 +375,9 @@ func (s *Server) updateTask(ctx context.Context, _ *mcp.CallToolRequest, in Upda
 	if app.LocalOnly(in.GID) {
 		return s.updateDeskTask(ctx, in)
 	}
+	if app.OnGitHub(in.GID) { // a GitHub project item's fields (#106)
+		return s.updateGitHubItem(ctx, in)
+	}
 	now := s.Now()
 	tasks := s.usecases(ctx).Tasks(func() time.Time { return now }, finder{s})
 	changes, err := tasks.ResolveUpdateFor(ctx, in.GID, app.UpdateTaskInput{
