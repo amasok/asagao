@@ -15,7 +15,7 @@ import (
 func kcStores(t *testing.T) (s Store, cur, old *Keychain) {
 	t.Helper()
 	keyring.MockInit()
-	s, err := New(config.Default().Auth)
+	s, err := New(config.Default().Auth, ProviderAsana)
 	if err != nil {
 		t.Fatal(err)
 	}

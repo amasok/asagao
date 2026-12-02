@@ -87,6 +87,9 @@ func (o *Online) NewProject(ctx context.Context, name, teamGID string, localOnly
 // ArchiveProject archives project g (or unarchives it): a local-only one on this computer,
 // an Asana one in Asana at once.
 func (o *Online) ArchiveProject(ctx context.Context, g string, archived bool) (WriteResult, error) {
+	if err := refuseReadOnly(g); err != nil {
+		return WriteResult{}, err
+	}
 	if isDesk(g) {
 		if o.Projects == nil {
 			return WriteResult{}, errNoDesk
@@ -138,6 +141,9 @@ func (o *Online) ProjectFromTemplate(ctx context.Context, tmpl model.ProjectTemp
 
 // CopyProject duplicates Asana project g as name, in team teamGID ("" its team).
 func (o *Online) CopyProject(ctx context.Context, g, name, teamGID string) (*readmodel.Made, error) {
+	if err := refuseReadOnly(g); err != nil {
+		return nil, err
+	}
 	w, err := o.writer()
 	if err != nil {
 		return nil, err

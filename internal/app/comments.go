@@ -68,6 +68,9 @@ type commentBackend interface {
 
 // backend is the comment backend of g's place (route).
 func (c *Comments) backend(g string) (commentBackend, error) {
+	if p := route(g); p == gid.PlaceGitHub {
+		return readOnly{p}, nil
+	}
 	if route(g) == gid.PlaceDesk {
 		d, err := needDesk(c.Desk)
 		if err != nil {

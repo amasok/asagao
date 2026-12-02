@@ -1,6 +1,9 @@
 package app
 
 import (
+	"errors"
+	"fmt"
+
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/gid"
 )
@@ -10,15 +13,53 @@ import (
 // They read what the use cases return instead: the place's capabilities (Capabilities,
 // CapabilitiesOf) and, after a write, a WriteResult that says whether it is to be sent.
 
-// route is the place whose backend takes the writes to g: the desk for a desk: gid, Asana
-// for everything else. A gid that is not Asana's either (PlaceUnknown) goes to the Asana
+// route is the place whose backend takes the writes to g: the desk for a desk: gid, GitHub
+// for a gh: id (which has no backend: its writes are refused with ErrReadOnlyPlace, #104),
+// Asana for everything else. A gid that is no place's (PlaceUnknown) goes to the Asana
 // backend too, whose outbox refuses it by its allow list (#107): so that it is refused with
 // that one error, wherever it was given.
 func route(g string) gid.Place {
-	if gid.IsDesk(g) {
-		return gid.PlaceDesk
+	switch p := gid.PlaceOf(g); p {
+	case gid.PlaceDesk, gid.PlaceGitHub:
+		return p
 	}
 	return gid.PlaceAsana
+}
+
+// ErrReadOnlyPlace is the error of a write to a place asagao only reads (GitHub, #104):
+// nothing is written, here or in any outbox.
+var ErrReadOnlyPlace = errors.New("read-only place")
+
+// ReadOnlyPlaceError is the refusal of a write to GID, of a place asagao only reads. It is
+// ErrReadOnlyPlace (errors.Is).
+type ReadOnlyPlaceError struct {
+	Place gid.Place
+	GID   string
+}
+
+func (e *ReadOnlyPlaceError) Error() string {
+	return fmt.Sprintf("%s is a %s item: asagao only reads %s (it cannot be changed here)", e.GID, placeTitle(e.Place), placeTitle(e.Place))
+}
+
+func (e *ReadOnlyPlaceError) Unwrap() error { return ErrReadOnlyPlace }
+
+func placeTitle(p gid.Place) string {
+	if p == gid.PlaceGitHub {
+		return "GitHub"
+	}
+	return p.String()
+}
+
+// refuseReadOnly refuses a write naming any of gs that is of a place asagao only reads,
+// before anything is resolved or written (the writes that do not go through a backend:
+// the relations, the online writes).
+func refuseReadOnly(gs ...string) error {
+	for _, g := range gs {
+		if p := route(g); p == gid.PlaceGitHub {
+			return &ReadOnlyPlaceError{Place: p, GID: g}
+		}
+	}
+	return nil
 }
 
 // isDesk reports whether g's writes go to the desk.
@@ -31,10 +72,11 @@ func Capabilities(p gid.Place) capability.Table { return capability.Of(p) }
 // section's or comment's gid) can do.
 func CapabilitiesOf(g string) capability.Table { return capability.Of(route(g)) }
 
-// LocalOnly reports whether the writes to g stay on this computer: its place sends nothing
-// (it has no OpSend). The entry points ask it, not g's prefix, when what they show or
-// offer differs for local-only data.
-func LocalOnly(g string) bool { return !CapabilitiesOf(g).Can(capability.OpSend) }
+// LocalOnly reports whether the writes to g stay on this computer: g is the desk's (PP
+// design 7 章: by its place, not by whether the place sends, since GitHub's things send
+// nothing either and are not local). The entry points ask it, not g's prefix, when what
+// they show or offer differs for local-only data.
+func LocalOnly(g string) bool { return route(g) == gid.PlaceDesk }
 
 // Can reports whether op works in the place that takes the writes to g.
 func Can(g string, op capability.Op) bool { return CapabilitiesOf(g).Can(op) }
@@ -76,7 +118,7 @@ func (r WriteResult) GID() string {
 
 // LocalOnly reports whether the write stays on this computer: its place sends nothing.
 // (A write that reached Asana at once needs no push either, but is not local-only.)
-func (r WriteResult) LocalOnly() bool { return !capability.Of(r.Place).Can(capability.OpSend) }
+func (r WriteResult) LocalOnly() bool { return r.Place == gid.PlaceDesk }
 
 // --- the fields a place does not have ---
 
@@ -84,6 +126,9 @@ func (r WriteResult) LocalOnly() bool { return !capability.Of(r.Place).Can(capab
 // g does not have for kind k. Only the desk lacks fields today; its refusal is
 // DeskUnsupportedError.
 func refuseFields(k capability.Kind, g string, given ...string) error {
+	if err := refuseReadOnly(g); err != nil {
+		return err // a read-only place has no field to set: refused as read-only, not as the desk
+	}
 	fs := CapabilitiesOf(g).Unsupported(k, given...)
 	if len(fs) == 0 {
 		return nil

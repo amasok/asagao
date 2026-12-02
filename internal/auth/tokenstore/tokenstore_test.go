@@ -26,7 +26,7 @@ func TestNew(t *testing.T) {
 		cfg := config.Default().Auth
 		cfg.TokenStore = tc.store
 		cfg.OnePassword = config.OnePasswordConfig{Vault: "V", Item: "I", Account: "A"}
-		s, err := New(cfg)
+		s, err := New(cfg, ProviderAsana)
 		if err != nil {
 			t.Fatalf("New(%q): %v", tc.store, err)
 		}
@@ -56,8 +56,79 @@ func TestNew(t *testing.T) {
 			}
 		}
 	}
-	if _, err := New(config.AuthConfig{TokenStore: "vault"}); err == nil {
+	if _, err := New(config.AuthConfig{TokenStore: "vault"}, ProviderAsana); err == nil {
 		t.Fatal("unknown store should fail")
+	}
+	if _, err := New(config.Default().Auth, "linear"); err == nil {
+		t.Fatal("unknown provider should fail")
+	}
+}
+
+// GitHub's login is kept beside Asana's (#104): its own keychain user, 1Password item and
+// file, never read from the former name; Asana's places do not change.
+func TestNewGitHub(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", "/x/conf")
+	for _, tc := range []struct {
+		store string
+		check func(Store) bool
+	}{
+		{config.TokenStoreKeychain, func(s Store) bool {
+			k, ok := s.(*Keychain)
+			return ok && k.Service == "asagao" && k.User == "github"
+		}},
+		{config.TokenStore1Password, func(s Store) bool {
+			o, ok := s.(*OnePassword)
+			return ok && o.Vault == "V" && o.Item == "I-github" && o.Account == "A"
+		}},
+		{config.TokenStoreFile, func(s Store) bool {
+			f, ok := s.(*File)
+			return ok && f.Path == filepath.Join("/x/conf", "asagao", "token-github.json")
+		}},
+	} {
+		cfg := config.Default().Auth
+		cfg.TokenStore = tc.store
+		cfg.OnePassword = config.OnePasswordConfig{Vault: "V", Item: "I", Account: "A", LegacyItem: "asana-tui"}
+		s, err := New(cfg, ProviderGitHub)
+		if err != nil {
+			t.Fatalf("New(%q, github): %v", tc.store, err)
+		}
+		if !tc.check(s) {
+			t.Errorf("New(%q, github) = %#v", tc.store, s)
+		}
+	}
+	for in, want := range map[string]Provider{"": ProviderAsana, "asana": ProviderAsana, "github": ProviderGitHub} {
+		if p, err := ParseProvider(in); err != nil || p != want {
+			t.Errorf("ParseProvider(%q) = %q, %v", in, p, err)
+		}
+	}
+	if _, err := ParseProvider("GitHub"); err == nil {
+		t.Error("ParseProvider must refuse an unknown name")
+	}
+}
+
+// A GitHub login saved to the file store leaves Asana's token file as it was.
+func TestGitHubFileBesideAsana(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	ctx := context.Background()
+	cfg := config.Default().Auth
+	cfg.TokenStore = config.TokenStoreFile
+	asana, _ := New(cfg, ProviderAsana)
+	github, _ := New(cfg, ProviderGitHub)
+	if err := asana.Save(ctx, &Credentials{PersonalAccessToken: "asana-pat"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := github.Save(ctx, &Credentials{PersonalAccessToken: "gh-pat"}); err != nil {
+		t.Fatal(err)
+	}
+	a, err := asana.Load(ctx)
+	if err != nil || a.PersonalAccessToken != "asana-pat" {
+		t.Fatalf("Asana's login = %+v, %v", a, err)
+	}
+	if err := github.Delete(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if a, err := asana.Load(ctx); err != nil || a.PersonalAccessToken != "asana-pat" {
+		t.Fatalf("Asana's login after GitHub's logout = %+v, %v", a, err)
 	}
 }
 
