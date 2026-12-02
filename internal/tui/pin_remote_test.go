@@ -13,10 +13,10 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/settings"
 	"github.com/amasok/asagao/internal/store"
-	"github.com/amasok/asagao/internal/sync"
 	"github.com/amasok/asagao/internal/wire"
 )
 
@@ -29,13 +29,13 @@ import (
 // cli/tui.go builds it (wire.Syncer over the client). calls counts the connections made.
 func pinSyncDeps(st *store.Store, srv *httptest.Server, calls *int) Deps {
 	return onStore(st, Deps{Now: func() time.Time { return testNow },
-		NewSyncer: func(context.Context) (*sync.Syncer, error) {
+		Remote: connecting(func(context.Context) (app.AsanaPort, error) {
 			*calls++
 			api := asana.NewClient(srv.Client())
 			api.BaseURL = srv.URL
 			api.MaxRetries = 0
 			return wire.Syncer(api, st, settings.Default()), nil
-		}})
+		})})
 }
 
 // pinTUIAsana records what the sync asks of tasks: "tasks open" for the request that

@@ -15,8 +15,8 @@ import (
 func TestPinSendAndWriteNotLoggedIn(t *testing.T) {
 	st := seed(t)
 	s := deskServer(t, st)
-	s.LocalSyncer = func() *sync.Syncer { return wire.Syncer(nil, st, settings.Default()) }
-	s.NewSyncer = func(context.Context) (*sync.Syncer, error) { return nil, auth.ErrNotLoggedIn }
+	s.Remote = remoteFor(func(context.Context) (*sync.Syncer, error) { return nil, auth.ErrNotLoggedIn },
+		func() *sync.Syncer { return wire.Syncer(nil, st, settings.Default()) })
 	cs := connectAs(t, s, "pin")
 
 	var w WriteOutput

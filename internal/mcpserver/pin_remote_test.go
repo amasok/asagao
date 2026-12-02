@@ -31,8 +31,7 @@ func pinServer(t *testing.T, st *store.Store, srv *httptest.Server, readOnly boo
 	var mu stdsync.Mutex
 	made := 0
 	return &Server{App: wire.UseCases(st), ReadOnly: readOnly,
-		LocalSyncer: func() *sync.Syncer { return wire.Syncer(nil, st, settings.Default()) },
-		NewSyncer: func(context.Context) (*sync.Syncer, error) {
+		Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 			mu.Lock()
 			made++
 			mu.Unlock()
@@ -40,7 +39,7 @@ func pinServer(t *testing.T, st *store.Store, srv *httptest.Server, readOnly boo
 			api.BaseURL = srv.URL
 			api.MaxRetries = 0
 			return wire.Syncer(api, st, settings.Default()), nil
-		}}, func() int {
+		}, func() *sync.Syncer { return wire.Syncer(nil, st, settings.Default()) })}, func() int {
 		mu.Lock()
 		defer mu.Unlock()
 		return made
@@ -344,7 +343,7 @@ func TestPinSendToAsana(t *testing.T) {
 	st := seed(t)
 	fake := newDeskAsana(t)
 	s := deskServer(t, st)
-	s.NewSyncer = fake.syncer(st)
+	s.Remote = remoteFor(fake.syncer(st), nil)
 	cs := connectAs(t, s, "pin")
 	var top WriteOutput
 	mustCall(t, cs, "create_task", map[string]any{"name": "家具を選ぶ", "local_only": true}, &top)
