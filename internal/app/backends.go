@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
@@ -224,7 +225,8 @@ func (d deskSections) resolveMove(ctx context.Context, taskGID, project, section
 func (d deskSections) moveTask(ctx context.Context, taskGID, projectGID, sectionGID string) error {
 	for _, x := range []string{projectGID, sectionGID} {
 		if x != "" && route(x) != gid.PlaceDesk {
-			return deskCross("local-only task %s cannot be moved into Asana %s; use send_to_asana", taskGID, x)
+			return deskCross(fmt.Sprintf("手元のタスク %s は Asana の %s に移せません。task send で Asana に上げてください", taskGID, x),
+				"local-only task %s cannot be moved into Asana %s; use send_to_asana", taskGID, x)
 		}
 	}
 	dk, err := d.desk()

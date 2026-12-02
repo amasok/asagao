@@ -136,7 +136,8 @@ type DeskPreviewComment struct {
 }
 
 // ErrSendTarget refuses a send without exactly one destination.
-var ErrSendTarget = errors.New("send_to_asana needs project, parent or my_tasks (get_context shows the repository's project)")
+var ErrSendTarget = worded(nil, "行き先は --project・--parent・--my-tasks のどれか 1 つを指定してください",
+	"send_to_asana needs project, parent or my_tasks (get_context shows the repository's project)")
 
 // Send sends local-only task in.GID to Asana (design.md 5 章 "上げる流れ"): it and its
 // subtasks are queued as Asana tasks in one write, and the desk records where they went;
@@ -214,13 +215,14 @@ func (d *Desk) sendTarget(ctx context.Context, st DeskSendStore, in DeskSendInpu
 		return t, ErrSendTarget
 	}
 	if in.Section != "" && in.Project == "" {
-		return t, errors.New("send_to_asana: section needs project")
+		return t, worded(nil, "--section には --project を付けてください", "send_to_asana: section needs project")
 	}
 	var err error
 	switch {
 	case in.Project != "":
 		if isDesk(in.Project) {
-			return t, deskCross("send_to_asana: project %s is local-only; send it to an Asana project (or send the local project itself)", in.Project)
+			return t, deskCross(fmt.Sprintf("--project %s は手元のプロジェクトです。Asana のプロジェクトを指定してください（手元のプロジェクトごと上げるなら project send）", in.Project),
+				"send_to_asana: project %s is local-only; send it to an Asana project (or send the local project itself)", in.Project)
 		}
 		if t.Project, err = st.ResolveProject(ctx, in.Project); err != nil {
 			return t, err
@@ -235,16 +237,19 @@ func (d *Desk) sendTarget(ctx context.Context, st DeskSendStore, in DeskSendInpu
 		}
 	case in.Parent != "":
 		if isDesk(in.Parent) {
-			return t, deskCross("send_to_asana: parent %s is local-only; use set_parent to put it under a local-only task", in.Parent)
+			return t, deskCross(fmt.Sprintf("--parent %s は手元のタスクです。手元のタスクの下に入れるなら task parent を使ってください", in.Parent),
+				"send_to_asana: parent %s is local-only; use set_parent to put it under a local-only task", in.Parent)
 		}
 		t.Parent = in.Parent
 	default:
 		t.MyTasks = true
 		if t.Workspace, err = st.DefaultWorkspace(ctx); err != nil {
-			return t, fmt.Errorf("send_to_asana: my_tasks needs the default workspace (log in and sync first): %w", err)
+			return t, worded(err, fmt.Sprintf("--my-tasks にはワークスペースが要ります（ログインして同期してください）: %v", err),
+				fmt.Sprintf("send_to_asana: my_tasks needs the default workspace (log in and sync first): %v", err))
 		}
 		if t.Assignee, err = st.ResolveUser(ctx, "me"); err != nil {
-			return t, fmt.Errorf("send_to_asana: my_tasks needs who you are in Asana (log in and sync first): %w", err)
+			return t, worded(err, fmt.Sprintf("--my-tasks には Asana での自分が分かる必要があります（ログインして同期してください）: %v", err),
+				fmt.Sprintf("send_to_asana: my_tasks needs who you are in Asana (log in and sync first): %v", err))
 		}
 	}
 	return t, nil
