@@ -140,7 +140,161 @@ type Nodes struct {
 	Rate    Rate
 }
 
+// Project is a GitHub Project (v2) as asagao keeps it (Issue #105): its definition, with
+// the fields of the types asagao knows.
+type Project struct {
+	Spec      string // "owner/number" as asked (the owner lowercased)
+	ID        string // the node id (without "gh:")
+	Owner     string // the owner's login as GitHub gave it
+	OwnerKind string // user or org
+	Number    int
+	Title     string // at most 256 characters
+	Closed    bool
+	UpdatedAt time.Time
+	Fields    []ProjectField
+}
+
+// The kinds of a project's owner.
+const (
+	OwnerUser = "user"
+	OwnerOrg  = "org"
+)
+
+// ProjectField is a field of a project of a type asagao keeps.
+type ProjectField struct {
+	ID         string        `json:"id"`
+	Name       string        `json:"name"`
+	Type       string        `json:"type"` // single_select, iteration, date, number, text
+	Options    []FieldOption `json:"options,omitempty"`
+	Iterations []Iteration   `json:"iterations,omitempty"`
+}
+
+// The types of the fields kept.
+const (
+	FieldSingleSelect = "single_select"
+	FieldIteration    = "iteration"
+	FieldDate         = "date"
+	FieldNumber       = "number"
+	FieldText         = "text"
+)
+
+// FieldOption is a choice of a single select field; Color is GitHub's (GRAY, BLUE, …) or "".
+type FieldOption struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Color string `json:"color,omitempty"`
+}
+
+// Iteration is an iteration of an iteration field: from Start (YYYY-MM-DD) for Days days.
+type Iteration struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Start     string `json:"start"`
+	Days      int    `json:"days"`
+	Completed bool   `json:"completed,omitempty"`
+}
+
+// The reasons a project is not fetched (ProjectsAnswer.Missing).
+const (
+	MissingNotFound = "not_found" // no such project, or not visible to this token
+	MissingSSO      = "sso"       // the organization's SAML SSO has not authorized the token
+	MissingScope    = "scope"     // the token may not read projects (read:project)
+)
+
+// ProjectsAnswer is the answer for the projects of the settings: those GitHub gave, and
+// the reason of each one it did not (by spec).
+type ProjectsAnswer struct {
+	Projects []Project
+	Missing  map[string]string
+	Viewer   Viewer
+	Rate     Rate
+}
+
+// ProjectItem is an item of a project: an issue, a pull request or a draft issue, with its
+// content and its field values (checked for their form, not yet against the fields).
+type ProjectItem struct {
+	ID                string // the item's node id
+	Type              string // issue, pull, draft
+	ContentID         string // the content's node id
+	Repo              string // owner/name ("" for a draft)
+	Number            int
+	Title             string
+	State             string // issue: open, closed; pull: draft, open, merged, closed; draft: ""
+	StateReason       string // completed, not_planned, duplicate or ""
+	Author            string
+	AuthorAssociation string
+	Assignees         []string
+	Labels            []Label
+	Values            map[string]FieldValue // by the field's node id
+	UpdatedAt         time.Time
+	ContentUpdatedAt  time.Time
+}
+
+// The types of an item.
+const (
+	ItemIssue = "issue"
+	ItemPull  = "pull"
+	ItemDraft = "draft"
+)
+
+// Label is a label of an issue or a pull request.
+type Label struct {
+	Name  string `json:"name"`
+	Color string `json:"color,omitempty"`
+}
+
+// FieldValue is an item's value of a field: one of its members is set.
+type FieldValue struct {
+	Option    string   `json:"option,omitempty"`
+	Iteration string   `json:"iteration,omitempty"`
+	Date      string   `json:"date,omitempty"`
+	Number    *float64 `json:"number,omitempty"`
+	Text      string   `json:"text,omitempty"`
+}
+
+// ItemPage is one page of a project's items. Hidden is how many are not to be seen with
+// this token (REDACTED, or their content null); Dropped how many came in a form asagao
+// does not keep. Archived items are skipped, counted nowhere.
+type ItemPage struct {
+	Items     []ProjectItem
+	Hidden    int
+	Dropped   int
+	HasNext   bool
+	EndCursor string
+	Viewer    Viewer
+	Rate      Rate
+}
+
+// ItemDetails are an item's details (Issue #105, design 2 章「詳細」): its content's body,
+// its newest comments, and for an issue the pull requests that close it. Omitted is how
+// many comments were left out (older than the newest 30, or beyond 256 KiB).
+type ItemDetails struct {
+	Body          string       `json:"body"`
+	Comments      []Comment    `json:"comments"`
+	CommentsTotal int          `json:"comments_total"`
+	LinkedPulls   []LinkedPull `json:"linked_pulls"`
+	Omitted       int          `json:"omitted,omitempty"`
+}
+
+// LinkedPull is a pull request that closes an issue.
+type LinkedPull struct {
+	ID     string `json:"id"`
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	Title  string `json:"title"`
+	State  string `json:"state"`
+}
+
+// ItemDetailsAnswer is the answer for an item's details.
+type ItemDetailsAnswer struct {
+	Details ItemDetails
+	Viewer  Viewer
+	Rate    Rate
+}
+
 var (
+	// ErrItemNotFound is an item GitHub does not show to this token (or no such one).
+	ErrItemNotFound = errors.New("github: the project item was not found (or is not visible to this token)")
 	// ErrUnauthorized is a 401: the token is wrong, expired or revoked.
 	ErrUnauthorized = errors.New("github: the token was refused (401)")
 	// ErrRepoNotFound is a repository GitHub does not show to this token.

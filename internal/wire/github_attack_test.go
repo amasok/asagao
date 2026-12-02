@@ -68,7 +68,7 @@ func newAttackWorld(t *testing.T) *attackWorld {
 	f := fakegithub.New(t)
 	cfg := settings.Config{}
 	cfg.GitHub.Repos = []string{"o/r"}
-	p, err := gitHub(ctx, st, cfg, func(context.Context) (string, error) { return "github_pat_SECRET", nil },
+	p, err := gitHub(ctx, st, cfg, func(context.Context) (string, error) { return "github_pat_SECRET", nil }, nil,
 		github.WithEndpoint(f.URL+"/graphql"), github.WithHTTPClient(f.Client()))
 	if err != nil {
 		t.Fatal(err)

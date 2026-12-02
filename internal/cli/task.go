@@ -156,7 +156,7 @@ func (a *app) taskListCmd() *cobra.Command {
 				if tf.ProjectGID == "" {
 					return errors.New("--group-by は --project と一緒に指定してください")
 				}
-				if local {
+				if !usecase.Can(tf.ProjectGID, capability.OpGroupBy) {
 					return errors.New("--group-by は Asana のプロジェクトだけで使えます（手元のプロジェクトには使えません）")
 				}
 				if grouping, err = st.App.Query().GroupBy(ctx, tf.ProjectGID, groupBy); err != nil {

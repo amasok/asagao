@@ -36,7 +36,7 @@ func TestGitHubThroughTheRemote(t *testing.T) {
 	}
 	// Not logged in: the token is not even read.
 	reads := 0
-	notIn, err := gitHub(ctx, st, settings.Config{}, func(context.Context) (string, error) { reads++; return "t", nil })
+	notIn, err := gitHub(ctx, st, settings.Config{}, func(context.Context) (string, error) { reads++; return "t", nil }, nil)
 	if notIn != nil || err != app.ErrProviderNotSetUp || reads != 0 {
 		t.Fatalf("without a login: %v, %v, %d reads", notIn, err, reads)
 	}
@@ -56,7 +56,7 @@ func TestGitHubThroughTheRemote(t *testing.T) {
 	}
 	remote := app.NewRemote(app.RemoteConfig{
 		GitHub: func(ctx context.Context) (app.Provider, error) {
-			return gitHub(ctx, st, cfg, load, github.WithEndpoint(f.URL+"/graphql"), github.WithHTTPClient(f.Client()))
+			return gitHub(ctx, st, cfg, load, nil, github.WithEndpoint(f.URL+"/graphql"), github.WithHTTPClient(f.Client()))
 		},
 		Links: PullLinks(st),
 	})

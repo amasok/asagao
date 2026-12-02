@@ -23,7 +23,7 @@ import (
 
 // githubTables are GitHub's tables, by the prefix of the store files that may name them.
 var githubTables = map[string][]string{
-	"gh":    {"gh_state", "gh_pulls"},
+	"gh":    {"gh_state", "gh_pulls", "gh_projects", "gh_project_items"},
 	"links": {"item_links"},
 }
 

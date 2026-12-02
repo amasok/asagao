@@ -151,6 +151,20 @@ func validateGitHub(g settings.GitHubConfig) error {
 			return fmt.Errorf("github.repos: %q is not owner/name", r)
 		}
 	}
+	if len(g.Projects) > settings.MaxGitHubProjects {
+		return fmt.Errorf("github.projects: %d projects (at most %d)", len(g.Projects), settings.MaxGitHubProjects)
+	}
+	seen := map[string]bool{}
+	for _, p := range g.Projects {
+		if !settings.ValidGitHubProject(p) {
+			return fmt.Errorf("github.projects: %q is not owner/number", p)
+		}
+		if k := strings.ToLower(p); seen[k] {
+			return fmt.Errorf("github.projects: %q is listed twice", p)
+		} else {
+			seen[k] = true
+		}
+	}
 	return nil
 }
 
