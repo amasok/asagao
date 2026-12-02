@@ -45,9 +45,9 @@ const (
 
 // The reasons a send is held (readmodel.PushResult.Held).
 const (
-	HeldScope   = "scope"
-	HeldAccount = "account"
-	HeldPause   = "pause"
+	HeldScope   = readmodel.HeldScope
+	HeldAccount = readmodel.HeldAccount
+	HeldPause   = readmodel.HeldPause
 )
 
 // The reasons of GitHub's dropped changes (readmodel.Discard.Reason).
@@ -98,23 +98,9 @@ func (p *Provider) pushInSync(ctx context.Context, o readmodel.SyncOptions, b *p
 	return nil
 }
 
-// HeldMessage is the line saying why GitHub's changes wait (readmodel.PushResult.Held).
+// HeldMessage is readmodel.GitHubHeldMessage.
 func HeldMessage(held, until string, tokenFromGH bool) string {
-	switch held {
-	case HeldScope:
-		w := "GitHub に書く権限がありません (docs/github.md の「書き込み」)"
-		if tokenFromGH {
-			w += "。gh を借りているときは gh auth refresh -s project"
-		}
-		return w
-	case HeldAccount:
-		return "GitHub のアカウントが変わったので、前のアカウントで積んだ変更は送りません"
-	case HeldPause:
-		if t, err := time.Parse(time.RFC3339, until); err == nil {
-			return "GitHub の上限のため、変更を送るのを " + t.Local().Format("15:04") + " まで休みます"
-		}
-	}
-	return ""
+	return readmodel.GitHubHeldMessage(held, until, tokenFromGH)
 }
 
 // sender is one send.

@@ -22,6 +22,8 @@ import (
 
 // writeResult is the JSON output of write commands.
 type writeResult struct {
+	// reported: the command said what it did itself (a write to GitHub, #106).
+	reported  bool
 	TaskGID   string `json:"task_gid,omitempty"`
 	CommentID string `json:"comment_gid,omitempty"`
 	// TimeEntryID is the time tracking entry `time add` recorded (its real gid once sent,

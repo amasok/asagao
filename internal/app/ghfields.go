@@ -144,6 +144,33 @@ func (g *GitHubFields) write(ctx context.Context, specs []string, projects []rea
 	return w, err
 }
 
+// GitHubPushNote says what the send right after a change of GitHub's fields did (rep),
+// for the CLI and the MCP tools; fromGH: the token is gh's.
+func GitHubPushNote(rep PushReport, fromGH bool) string {
+	res := rep.Result
+	switch {
+	case rep.Outcome == PushBusy:
+		return "別の asagao が GitHub に送信中です。この変更もそちらで送られます"
+	case res == nil || rep.Err != nil && res.Sent == 0:
+		msg := "GitHub につながらないため未送信です。次の sync で送ります"
+		if rep.LoginHelp != "" {
+			msg += " (" + rep.LoginHelp + ")"
+		}
+		return msg
+	case res.Held != "":
+		return readmodel.GitHubHeldMessage(res.Held, res.HeldUntil, fromGH) + "。変更は積んだままです"
+	case len(res.Discarded) > 0:
+		return "Item が Project から外されていたため、変更は破棄されました"
+	case res.Conflicts > 0:
+		return "GitHub で同じフィールドが変わっていたため、競合になりました (asagao outbox list で確かめます)"
+	case res.Failed > 0:
+		return "GitHub が受け付けませんでした (asagao outbox list で確かめます)"
+	case res.Remaining > 0:
+		return "まだ送っていません。次の sync で送ります"
+	}
+	return "GitHub に送信しました"
+}
+
 // findField is the field named name (case not minded) or of node id name.
 func findField(fields []ghmodel.ProjectField, name string) (ghmodel.ProjectField, bool) {
 	name = strings.TrimSpace(name)

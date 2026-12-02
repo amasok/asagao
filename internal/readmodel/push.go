@@ -1,5 +1,7 @@
 package readmodel
 
+import "time"
+
 // PushResult is what one push of the outbox did (sync.Syncer.Push). It is here, not in
 // internal/sync, so that the use case that sends a change right away (app.PushNow) can
 // read it.
@@ -22,4 +24,31 @@ type PushResult struct {
 	// queued for another account).
 	Held      string `json:"held,omitempty"`
 	HeldUntil string `json:"held_until,omitempty"`
+}
+
+// The reasons GitHub's changes are held (PushResult.Held).
+const (
+	HeldScope   = "scope"
+	HeldAccount = "account"
+	HeldPause   = "pause"
+)
+
+// GitHubHeldMessage is the line saying why GitHub's changes wait (held, until RFC 3339 for
+// a pause); tokenFromGH: the token is gh's (how to add the scope).
+func GitHubHeldMessage(held, until string, tokenFromGH bool) string {
+	switch held {
+	case HeldScope:
+		w := "GitHub に書く権限がありません (docs/github.md の「書き込み」)"
+		if tokenFromGH {
+			w += "。gh を借りているときは gh auth refresh -s project"
+		}
+		return w
+	case HeldAccount:
+		return "GitHub のアカウントが変わったので、前のアカウントで積んだ変更は送りません"
+	case HeldPause:
+		if t, err := time.Parse(time.RFC3339, until); err == nil {
+			return "GitHub の上限のため、変更を送るのを " + t.Local().Format("15:04") + " まで休みます"
+		}
+	}
+	return ""
 }
