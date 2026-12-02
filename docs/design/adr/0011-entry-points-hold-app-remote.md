@@ -17,7 +17,7 @@
    - 同期 (`Sync`、1 回ごとの指定は `readmodel.SyncOptions`)・詳細の取り直し (`Details`、id の置き場所が Asana で Asana が知る形のときだけ)・プロジェクトを開く・完了済みを取る。
    - Asana にしかない読み取り (`Asana()`、nil を返さない)。
    - app に渡す口 (`Port`・`Pusher`・`Writer`・`Checker`・`ProjectAPI`・`Fetcher`)。つながらなければ untyped nil と理由を返す。
-2. **接続は Remote の中で持ち回る。** 初めて要るときに 1 回だけつなぎ (同時の呼び出しは同じ接続を待つ)、呼び出す側は自分の期限で待つのをやめられる。接続そのものは上限 (`DefaultConnectLimit`) まで続き、成功すれば持っておく。失敗は覚えない。ログインの問題かアカウントの変化のエラーが、Remote のどの口から出ても、その口が今の接続のときだけ捨てる。TUI のオンライン (`Online`・`Ready`) は、接続を待たずに答える。
+2. **接続は Remote の中で持ち回る。** 初めて要るときに 1 回だけつなぎ (同時の呼び出しは同じ接続を待つ)、呼び出す側は自分の期限で待つのをやめられる。接続そのものは上限 (`DefaultConnectLimit`) まで続き、成功すれば持っておく。失敗は覚えない。`Connect` が期限を見なくても上限で失敗にし、取り消し済みの呼び出しは接続を始めない。`Close` は走っている接続を取り消す (CLI はストアを閉じるときに呼ぶので、1Password の `op` がコマンドより長く残らない)。ログインの問題かアカウントの変化のエラーが、Remote のどの口から出ても、その口が今の接続のときだけ捨てる。TUI のオンライン (`Online`・`Ready`) は、接続を待たずに答える。
 3. **トークンの元はプロセスの context で作る** (`auth.TokenSourceFor(base, load, …)`)。接続のための context は呼び出しから切り離すので、トークンの更新と保存は呼び出しが終わったあとも動く。
 4. **エラーは置き場所を持つ** (`readmodel.PlaceError`)。文は中のエラーのまま、`errors.Is`・`errors.As` は中に当たる。入り口は `ErrAccountChanged`・`ErrPushBusy` を `readmodel.ErrorIn` で調べる。
 5. **同期の結果とエラーの型は readmodel に置く** (`SyncResult`・`OpenResult`・`AttachmentsError`・`TemplatePlanError`・受信箱の文言など)。`internal/sync` には同じものを指す別名を残す。`PickTemplate` は app に移す。
@@ -42,7 +42,9 @@
 - 振る舞いの小さな違い:
   - MCP は、同期とプロジェクトを開くとき以外 (読み取り、書き込みのあとの送信) のログインのエラーでも、接続を作り直す。TUI も同期以外の口のログインのエラーで作り直す。
   - TUI の Asana の検索がつないだ接続は、期限付きの context でなく、TUI の context で作られる。
-  - CLI の `sync` は、ログインを確かめる前にキャッシュを開く (出力は同じ)。
+  - CLI の `sync` は、ログインを確かめる前にキャッシュを開く (出力は同じ。キャッシュを開けないときは、ログインの文でなくキャッシュのエラーが出る)。
+  - TUI と CLI の `sync` が接続 (トークンの読み込み、1Password の確認) を待つのは、上限 (`DefaultConnectLimit`、2 分) まで。前は上限がなかった。
+  - TUI で詳細の取り直しなどの読み取りがログインのエラーになると、次の同期を待たずにオフラインに戻る。
 - `--dry-run` で書かない守りは、今までどおり書き込みの口の手前 (CLI の `onlineAsana`・`pushConnect`) にある。読み取りのための接続 (`git scan` のカスタム ID など) は dry-run でもつなぐ。
 
 ## 選ばなかった案

@@ -28,7 +28,11 @@ type Remote struct {
 	held     *heldPort    // the connection (nil: none yet, or forgotten)
 	call     *connectCall // the connection being made (nil: none)
 	pullOnly bool
+	closed   bool // Close was called: no more connections
 }
+
+// ErrRemoteClosed is what a Remote gives after Close instead of a new connection.
+var ErrRemoteClosed = errors.New("the connection to the service was closed")
 
 // AsanaPort is the Asana service (*sync.Syncer) as the Remote uses it. Only the Remote and
 // the wiring see it: the entry points get the Remote's own ports.
@@ -112,9 +116,26 @@ type heldPort struct {
 }
 
 type connectCall struct {
-	done chan struct{}
-	held *heldPort
-	err  error
+	done   chan struct{}
+	cancel context.CancelFunc // stops the connection (Close)
+	held   *heldPort
+	err    error
+}
+
+// Close stops a connection being made (a 1Password prompt nobody answers, say, so that
+// it does not outlive a command) and makes no more: the calls after it fail with
+// ErrRemoteClosed. A connection made already is kept for the calls going on. A nil r is
+// fine.
+func (r *Remote) Close() {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.closed = true
+	if r.call != nil {
+		r.call.cancel()
+	}
 }
 
 // Hold makes r hold p as a connection a call has gone through (Online), as if it had
@@ -199,9 +220,24 @@ func (r *Remote) connect(ctx context.Context) (*heldPort, error) {
 	}
 	c := r.call
 	if c == nil {
-		c = &connectCall{done: make(chan struct{})}
+		switch {
+		case r.closed:
+			r.mu.Unlock()
+			return nil, placeErr(gid.PlaceAsana, ErrRemoteClosed)
+		case ctx.Err() != nil:
+			// a caller that has stopped already does not start a connection (it would go
+			// on, a prompt with it, with nobody waiting)
+			r.mu.Unlock()
+			return nil, placeErr(gid.PlaceAsana, ctx.Err())
+		}
+		limit := r.cfg.ConnectLimit
+		if limit <= 0 {
+			limit = DefaultConnectLimit
+		}
+		dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), limit)
+		c = &connectCall{done: make(chan struct{}), cancel: cancel}
 		r.call = c
-		go r.dial(context.WithoutCancel(ctx), c)
+		go r.dial(dctx, c)
 	}
 	r.mu.Unlock()
 	select {
@@ -212,15 +248,28 @@ func (r *Remote) connect(ctx context.Context) (*heldPort, error) {
 	}
 }
 
-// dial makes the connection of c, within the connection limit.
+// dial makes the connection of c within ctx (the connection limit, or Close). A Connect
+// that does not stop at ctx (a read that cannot be cancelled) is left behind: the
+// connection fails at ctx all the same, and what it gives later is dropped.
 func (r *Remote) dial(ctx context.Context, c *connectCall) {
-	limit := r.cfg.ConnectLimit
-	if limit <= 0 {
-		limit = DefaultConnectLimit
+	defer c.cancel()
+	type result struct {
+		p   AsanaPort
+		err error
 	}
-	ctx, cancel := context.WithTimeout(ctx, limit)
-	p, err := r.cfg.Connect(ctx)
-	cancel()
+	got := make(chan result, 1)
+	go func() {
+		p, err := r.cfg.Connect(ctx)
+		got <- result{p, err}
+	}()
+	var p AsanaPort
+	var err error
+	select {
+	case res := <-got:
+		p, err = res.p, res.err
+	case <-ctx.Done():
+		err = ctx.Err()
+	}
 	if err == nil && isNilPort(p) {
 		err = ErrNeverConnects
 	}

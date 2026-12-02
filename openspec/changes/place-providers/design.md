@@ -242,7 +242,7 @@ func NewRemote(c RemoteConfig) *Remote // Connect が typed nil を返したら�
 
 // 振る舞いを足すもの
 func (r *Remote) Connect(ctx context.Context, p gid.Place) error // つながれば nil (「つながれば取る、だめなら黙って続ける」に使う)
-func (r *Remote) Online(p gid.Place) bool                        // つながった口で 1 回でも呼び出しが成功したか。初めは false。接続を待たない
+func (r *Remote) Online(p gid.Place) bool                        // つながった口で 1 回でも呼び出しが終わったか (ログインの問題とアカウントの変化で捨てたときを除く)。初めは false。接続を待たない
 func (r *Remote) Sync(ctx context.Context, o readmodel.SyncOptions) (readmodel.SyncResult, error)
 func (r *Remote) Details(ctx context.Context, id string) error    // PlaceOf(id) が Asana で、かつ IsServer のときだけ聞く
 func (r *Remote) OpenProject(ctx context.Context, id string, withCompleted bool) (readmodel.OpenResult, error)
@@ -261,9 +261,9 @@ func (r *Remote) Fetcher(ctx context.Context) (DetailsFetcher, error)           
 
 **接続**
 - Remote は接続に成功したら、その口を持っておく。失敗は覚えず、次の呼び出しでまたつなぐ (今の TUI と MCP と同じ。利用者が途中でログインしても再起動は要らない)。
-- 同時に呼ばれても接続は 1 回 (今の MCP の `getSyncer` と同じ。1Password の確認が何度も出ないように)。接続中の呼び出しは、その接続を待つ (singleflight)。待つのは `select` で `call` の期限と一緒に待ち、期限が来たら `(nil, ctx.Err())` で抜ける (`sync.Mutex` は取り消せないので使わない)。待つのをやめた後で接続が成功したら、その口は持っておく (正しくつながった口なので)。接続は 1 本だけ走らせ、その ctx は呼び出し元から切り離して接続の上限 (今の TUI の接続の期限と同じ値) だけを付けたもの (`context.WithoutCancel` + `WithTimeout`) にする。最初の呼び出しが期限で抜けても、ほかの呼び出しが待つ接続は取り消されない。上限で失敗したら失敗は覚えず、次の呼び出しで新しくつなぐ (1Password の確認に誰も答えなくても、止まり続けない)。
+- 同時に呼ばれても接続は 1 回 (今の MCP の `getSyncer` と同じ。1Password の確認が何度も出ないように)。接続中の呼び出しは、その接続を待つ (singleflight)。待つのは `select` で `call` の期限と一緒に待ち、期限が来たら `(nil, ctx.Err())` で抜ける (`sync.Mutex` は取り消せないので使わない)。待つのをやめた後で接続が成功したら、その口は持っておく (正しくつながった口なので)。接続は 1 本だけ走らせ、その ctx は呼び出し元から切り離して接続の上限 (今の TUI の接続の期限と同じ値) だけを付けたもの (`context.WithoutCancel` + `WithTimeout`) にする。最初の呼び出しが期限で抜けても、ほかの呼び出しが待つ接続は取り消されない。上限で失敗したら失敗は覚えず、次の呼び出しで新しくつなぐ (1Password の確認に誰も答えなくても、止まり続けない)。`Connect` が ctx を見なくても、上限で失敗にする (遅れて返った口は捨てる)。取り消し済みの ctx の呼び出しは、接続を始めない。`Remote.Close` は走っている接続を取り消し、それ以降はつながない (CLI はストアを閉じるときに呼ぶ。`op` がコマンドより長く残らないように)。
 - 持っている口と `Online` の状態は、接続とは別の短いロック (または `atomic.Pointer`) で読み書きする。`Online`・`LoginHelp` は接続を待たない。TUI は `Update` の中で `Online` を読む (今 `m.syncer == nil` をロックなしで読んでいるのと同じく、画面を止めない)。
-- `Online` が true になるのは、つながった口で呼び出しが 1 回成功したとき (TUI では最初の同期が終わったとき。今 `syncDoneMsg` で `m.syncer` が入るのと同じ時機)。
+- `Online` が true になるのは、つながった口で呼び出しが 1 回終わり、その口を捨てなかったとき (503 などのほかのエラーでも true。今の TUI と同じ。TUI では最初の同期が終わったとき。今 `syncDoneMsg` で `m.syncer` が入るのと同じ時機)。
 - 捨てるのは、ログインの問題 (`LoginHelp` が空でない) かアカウントの変化 (`ErrAccountChanged`) のエラー (今の TUI と MCP の条件は同じ) で、エラーを出した口が今持っている口と同じときだけ (遅れて失敗した古い呼び出しが、つなぎ直したばかりの口を捨てないように)。Remote のメソッドで出たエラーだけでなく、下の包みが返したエラーも判定に通す (今の MCP は書き込みの直後の送信のエラーでも捨てている)。
 - トークンの元はプロセスが続く間の ctx で作る (今の MCP がサーバーの ctx で接続しているのと同じ。トークンの更新は保存先 (1Password・keychain) を読み書きするので、最初の呼び出しの ctx が終わった後も動くように)。最初の読み込みは接続用の ctx の上限で待つ。今の `auth.TokenSource(ctx, …)` は読み込みと持ち続ける ctx が同じなので、`TokenSource(base, load, …)` に分ける。TUI の Asana の検索が今、期限付きの ctx でできた syncer を持ち続けている問題も、これで直る。
 - 入り口の作る `Connect` に、今と同じ接続のしかたを入れる。**CLI の `--dry-run`**: dry-run の store は store.db の写しで、利用者の本物の outbox も入っている。今の `onlineSyncer`・`pushConnect` と同じく、dry-run では `Connect` が `errDryRunSend` を返す (cli が作る)。

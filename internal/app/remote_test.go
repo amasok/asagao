@@ -520,6 +520,71 @@ func TestRemoteRestrictedToPull(t *testing.T) {
 	}
 }
 
+// A caller that has stopped already does not start a connection (a 1Password prompt that
+// nobody waits for).
+func TestRemoteStoppedCallerDoesNotConnect(t *testing.T) {
+	d := &dialer{ports: []AsanaPort{&fakePort{}}, errs: []error{nil}}
+	r := remoteWith(d)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := r.Sync(ctx, readmodel.SyncOptions{}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Sync = %v", err)
+	}
+	if d.count() != 0 {
+		t.Fatalf("connected %d times", d.count())
+	}
+}
+
+// Close stops the connection being made and makes no more; one made already is kept.
+func TestRemoteClose(t *testing.T) {
+	stopped := make(chan struct{})
+	r := NewRemote(RemoteConfig{Connect: func(ctx context.Context) (AsanaPort, error) {
+		<-ctx.Done()
+		close(stopped)
+		return nil, ctx.Err()
+	}})
+	got := make(chan error, 1)
+	go func() { got <- r.Connect(context.Background(), gid.PlaceAsana) }()
+	time.Sleep(20 * time.Millisecond)
+	r.Close()
+	select {
+	case <-stopped:
+	case <-time.After(time.Second):
+		t.Fatal("Close did not stop the connection")
+	}
+	if err := <-got; !errors.Is(err, context.Canceled) {
+		t.Fatalf("the waiting caller: %v", err)
+	}
+	if err := r.Connect(context.Background(), gid.PlaceAsana); !errors.Is(err, ErrRemoteClosed) {
+		t.Fatalf("after Close: %v", err)
+	}
+
+	f := &fakePort{}
+	r = remoteWith(&dialer{ports: []AsanaPort{f}, errs: []error{nil}})
+	if err := r.Connect(context.Background(), gid.PlaceAsana); err != nil {
+		t.Fatal(err)
+	}
+	r.Close()
+	if _, err := r.Sync(context.Background(), readmodel.SyncOptions{}); err != nil {
+		t.Fatalf("a connection made already was dropped: %v", err)
+	}
+	var nilRemote *Remote
+	nilRemote.Close()
+}
+
+// Online is set after a call that failed for another reason than a login problem (a 503):
+// the connection works, like the TUI before the Remote.
+func TestRemoteOnlineAfterAnotherError(t *testing.T) {
+	f := &fakePort{err: errors.New("503")}
+	r := remoteWith(&dialer{ports: []AsanaPort{f}, errs: []error{nil}})
+	if _, err := r.Sync(context.Background(), readmodel.SyncOptions{}); err == nil {
+		t.Fatal("no error")
+	}
+	if !r.Online(gid.PlaceAsana) {
+		t.Fatal("not online after a 503")
+	}
+}
+
 // The login help says which place's login it is.
 func TestRemoteLoginHelp(t *testing.T) {
 	r := remoteWith(&dialer{ports: []AsanaPort{nil}, errs: []error{errLogin}})

@@ -37,6 +37,13 @@ type Local struct {
 	remote *usecase.Remote
 }
 
+// Close stops a connection to Asana still being made (so that a 1Password prompt does
+// not outlive the command) and closes the store.
+func (l *Local) Close() error {
+	l.remote.Close()
+	return l.Store.Close()
+}
+
 // StoreOpener turns a function that opens a concrete store (wire.OpenStore), and wire's
 // functions that build the use cases and the Asana service over it (wire.UseCases,
 // wire.Port), into Wiring.OpenStore. On an error the Local is nil.
