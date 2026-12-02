@@ -3,12 +3,9 @@ package app_test
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	gosync "sync"
@@ -24,6 +21,8 @@ import (
 	"github.com/amasok/asagao/internal/richtext"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/sync"
+	"github.com/amasok/asagao/internal/testsupport/fakeasana"
+	"github.com/amasok/asagao/internal/testsupport/fakehttp"
 )
 
 // Sending local-only tasks and projects to Asana, and copying Asana tasks to the desk
@@ -35,7 +34,6 @@ type fakeAsana struct {
 	t  *testing.T
 	mu gosync.Mutex
 
-	seen  []string // method, URL and body of every request
 	next  int
 	tasks []map[string]any
 	projs []map[string]any
@@ -71,24 +69,16 @@ func (f *fakeAsana) gid() string {
 func ref(g string) map[string]any { return map[string]any{"gid": g} }
 
 func reply(w http.ResponseWriter, status int, data any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
 	if status >= 400 {
-		_ = json.NewEncoder(w).Encode(map[string]any{"errors": []any{map[string]any{"message": "refused"}}})
+		fakeasana.WriteError(w, status, "refused")
 		return
 	}
-	_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+	fakeasana.WriteValue(w, status, data)
 }
 
 func (f *fakeAsana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	body, _ := io.ReadAll(r.Body)
-	var in struct {
-		Data map[string]any `json:"data"`
-	}
-	_ = json.Unmarshal(body, &in)
-	f.mu.Lock()
-	f.seen = append(f.seen, r.Method+" "+r.URL.String()+" "+string(body))
-	f.mu.Unlock()
+	var in struct{ Data map[string]any }
+	in.Data = fakeasana.Body(r)
 	path := strings.TrimPrefix(r.URL.Path, "/api/1.0")
 	parts := strings.Split(strings.Trim(path, "/"), "/")
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -253,13 +243,15 @@ func (f *fakeAsana) named(name string) []map[string]any {
 }
 
 // checkNoDesk fails when a request named a desk gid, in its URL or its body.
-func (f *fakeAsana) checkNoDesk() {
-	f.t.Helper()
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for _, s := range f.seen {
+func checkNoDesk(t *testing.T, reqs []fakehttp.Request) {
+	t.Helper()
+	if len(reqs) == 0 {
+		return // nothing was sent (a test of an offline push)
+	}
+	for _, r := range reqs {
+		s := r.Method + " " + r.URL + " " + string(r.Body)
 		if l := strings.ToLower(s); strings.Contains(l, "desk:") || strings.Contains(l, "desk%3a") {
-			f.t.Errorf("a request named a desk gid: %s", s)
+			t.Errorf("a request named a desk gid: %s", s)
 		}
 	}
 }
@@ -268,6 +260,7 @@ func (f *fakeAsana) checkNoDesk() {
 type sendEnv struct {
 	*deskEnv
 	fake   *fakeAsana
+	srv    *fakeasana.Server // fake, served: every request is recorded
 	syncer *sync.Syncer
 }
 
@@ -277,13 +270,13 @@ func newSendEnv(t *testing.T) *sendEnv {
 	e.now = time.Now().UTC().Truncate(time.Second)
 	store.SetDeskMarkdown(richtext.ToEditableMarkdown)
 	fake := newFakeAsana(t)
-	srv := httptest.NewServer(fake)
-	t.Cleanup(srv.Close)
+	srv := fakeasana.New(t)
+	srv.Handle("/", fake.ServeHTTP)
 	c := asana.NewClient(srv.Client())
 	c.BaseURL = srv.URL
 	c.MaxRetries = 0
-	s := &sendEnv{deskEnv: e, fake: fake, syncer: &sync.Syncer{API: c, Store: e.st, RichText: richtext.Converter{}}}
-	t.Cleanup(fake.checkNoDesk)
+	s := &sendEnv{deskEnv: e, fake: fake, srv: srv, syncer: &sync.Syncer{API: c, Store: e.st, RichText: richtext.Converter{}}}
+	t.Cleanup(func() { checkNoDesk(t, srv.Requests()) })
 	return s
 }
 

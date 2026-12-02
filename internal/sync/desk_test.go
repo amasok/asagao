@@ -4,45 +4,31 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"reflect"
 	"strings"
-	gosync "sync"
 	"testing"
 	"time"
 
-	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
+	"github.com/amasok/asagao/internal/testsupport/fakeasana"
+	"github.com/amasok/asagao/internal/testsupport/fakehttp"
 )
 
 // The local-only (desk) data never reaches Asana and is never cleared by a sync (Issue
 // #99, design.md 2 章 "outbox と Asana に出さない保証" and 5 章 "消えないこと").
 
-// urlRecorder wraps a fake server's handler and records every request's URL and body.
-type urlRecorder struct {
-	mu   gosync.Mutex
-	h    http.Handler
-	seen []string
-}
-
-func (u *urlRecorder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	u.mu.Lock()
-	u.seen = append(u.seen, r.Method+" "+r.URL.String())
-	u.mu.Unlock()
-	u.h.ServeHTTP(w, r)
-}
-
-// checkNoDesk fails when a request named a desk gid (in any form).
-func (u *urlRecorder) checkNoDesk(t *testing.T) {
+// checkNoDesk fails when a request named a desk gid (in any form), in its URL or its body.
+func checkNoDesk(t *testing.T, reqs []fakehttp.Request) {
 	t.Helper()
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	for _, s := range u.seen {
+	if len(reqs) == 0 {
+		t.Fatal("no requests: the check checks nothing")
+	}
+	for _, r := range reqs {
+		s := r.Method + " " + r.URL + " " + string(r.Body)
 		if l := strings.ToLower(s); strings.Contains(l, "desk:") || strings.Contains(l, "desk%3a") {
 			t.Errorf("a request named a desk gid: %s", s)
 		}
@@ -103,9 +89,7 @@ func TestFullSyncKeepsTheDesk(t *testing.T) {
 	fake := &fakeAsana{t: t, projectTasks: `[
 		{"gid":"t1","name":"My task","num_subtasks":1,"assignee":{"gid":"u1"},"memberships":[{"project":{"gid":"p1"},"section":{"gid":"s1"}}]},
 		{"gid":"t2","name":"Done task","completed":true,"memberships":[{"project":{"gid":"p1"},"section":{"gid":"s2"}}]}]`}
-	rec := &urlRecorder{h: fake.handler()}
-	srv := httptest.NewServer(rec)
-	defer srv.Close()
+	srv := fake.serve()
 	ctx := context.Background()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
@@ -117,8 +101,7 @@ func TestFullSyncKeepsTheDesk(t *testing.T) {
 	if len(ps) != 2 || len(ds) != 3 {
 		t.Fatalf("desk: %d projects, %d tasks", len(ps), len(ds))
 	}
-	api := asana.NewClient(srv.Client())
-	api.BaseURL = srv.URL
+	api := fakeClient(srv)
 	clock := now
 	s := &Syncer{API: api, Store: st, Cfg: Config{CompletedDays: 14}, now: func() time.Time { return clock }}
 	if _, err := s.Run(ctx, true); err != nil {
@@ -137,15 +120,14 @@ func TestFullSyncKeepsTheDesk(t *testing.T) {
 	if !reflect.DeepEqual(ps2, ps) || !reflect.DeepEqual(ds2, ds) {
 		t.Fatalf("the desk changed:\n%+v\n%+v\nwant\n%+v\n%+v", ps2, ds2, ps, ds)
 	}
-	rec.checkNoDesk(t)
+	checkNoDesk(t, srv.Requests())
 }
 
 // Asana answers as another account: the sync stops, and the desk can still be read and
 // written as before.
 func TestAccountChangedKeepsTheDesk(t *testing.T) {
 	fake := &fakeAsana{t: t, projectTasks: `[]`}
-	srv := httptest.NewServer(fake.handler())
-	defer srv.Close()
+	srv := fake.serve()
 	ctx := context.Background()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
@@ -155,8 +137,7 @@ func TestAccountChangedKeepsTheDesk(t *testing.T) {
 	_ = st.SetMeGID(ctx, "old-account")
 	_, task := putOnDesk(t, st)
 	ps, ds := deskView(t, st)
-	api := asana.NewClient(srv.Client())
-	api.BaseURL = srv.URL
+	api := fakeClient(srv)
 	if _, err := (&Syncer{API: api, Store: st, Cfg: Config{CompletedDays: 14}}).Run(ctx, false); !errors.Is(err, ErrAccountChanged) {
 		t.Fatalf("run = %v", err)
 	}
@@ -179,12 +160,7 @@ func TestAccountChangedKeepsTheDesk(t *testing.T) {
 // What a front end asks the sync for a desk project or task (open it, its details, its
 // status updates, overview, time entries) asks nothing of Asana and records nothing.
 func TestSyncEntriesSkipDeskGIDs(t *testing.T) {
-	rec := &urlRecorder{h: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		t.Errorf("asked Asana: %s %s", r.Method, r.URL)
-		http.NotFound(w, r)
-	})}
-	srv := httptest.NewServer(rec)
-	defer srv.Close()
+	srv := fakeasana.New(t) // no routes: any request fails the test
 	ctx := context.Background()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
@@ -192,8 +168,7 @@ func TestSyncEntriesSkipDeskGIDs(t *testing.T) {
 	}
 	defer st.Close()
 	project, task := putOnDesk(t, st)
-	api := asana.NewClient(srv.Client())
-	api.BaseURL = srv.URL
+	api := fakeClient(srv)
 	api.MaxRetries = 0
 	s := &Syncer{API: api, Store: st, Cfg: Config{CompletedDays: 14}, now: func() time.Time { return now }}
 	if out, err := s.OpenProject(ctx, project, true); err != nil || out.State != readmodel.TasksAll {
@@ -221,8 +196,8 @@ func TestSyncEntriesSkipDeskGIDs(t *testing.T) {
 			t.Errorf("sync_state %s = %s", k, v)
 		}
 	}
-	if len(rec.seen) != 0 {
-		t.Errorf("requests: %v", rec.seen)
+	if reqs := srv.Paths(); len(reqs) != 0 {
+		t.Errorf("requests: %v", reqs)
 	}
 }
 
@@ -329,16 +304,13 @@ func TestPushFailsWhatTheClientRefuses(t *testing.T) {
 
 // The client refuses a request whose path names a desk gid before sending anything.
 func TestClientRefusesDeskPaths(t *testing.T) {
-	rec := &urlRecorder{h: http.NotFoundHandler()}
-	srv := httptest.NewServer(rec)
-	defer srv.Close()
-	api := asana.NewClient(srv.Client())
-	api.BaseURL = srv.URL
+	srv := fakeasana.New(t) // no routes: any request fails the test
+	api := fakeClient(srv)
 	ctx := context.Background()
 	if _, err := api.TaskDetail(ctx, "desk:0123456789abcdef"); !errors.Is(err, model.ErrNotAsanaGID) {
 		t.Errorf("TaskDetail = %v", err)
 	}
-	if len(rec.seen) != 0 {
-		t.Errorf("requests: %v", rec.seen)
+	if reqs := srv.Paths(); len(reqs) != 0 {
+		t.Errorf("requests: %v", reqs)
 	}
 }

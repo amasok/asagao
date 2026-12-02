@@ -30,8 +30,9 @@ const (
 	layerShared  layer = "shared"  // types only (asana/model, readmodel): the standard library
 	layerCommon  layer = "common"  // termsafe, xdg: the standard library only
 	layerTest    layer = "test"    // packages with only tests: nothing may import them
-	// testguard: the standard library only, imported by the tests of every package
-	// (guard_test.go) and by nothing else.
+	// testguard and testsupport/... (the fake services, Issue #111): the standard library
+	// and other test support packages only, imported by tests (testguard by the tests of
+	// every package, guard_test.go) and by nothing else.
 	layerTestSupport layer = "testsupport"
 )
 
@@ -77,7 +78,8 @@ var layers = map[string]layer{
 
 	"internal/archtest": layerTest,
 
-	"internal/testguard": layerTestSupport,
+	"internal/testguard":       layerTestSupport,
+	"internal/testsupport/...": layerTestSupport,
 }
 
 // adapterExceptions are the adapters that may import other adapters (rule 3): the parts of

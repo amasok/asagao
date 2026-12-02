@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +14,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/sync"
+	"github.com/amasok/asagao/internal/testsupport/fakeasana"
 )
 
 // #54: a project whose tasks are not cached is marked in the sidebar; once the cursor rests
@@ -31,8 +31,15 @@ func lazyFixture(t *testing.T) *store.Store {
 }
 
 // lazyTUIServer answers what OpenProject and FetchCompleted ask for p9 and My Tasks.
-func lazyTUIServer(t *testing.T) *httptest.Server {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+func lazyTUIServer(t *testing.T) *fakeasana.Server {
+	srv := fakeasana.New(t)
+	srv.NotFound()
+	srv.Me("me", "Me")
+	srv.EventsExpired("T1")
+	srv.Data("/projects/p9/sections", `[{"gid":"s9","name":"やること"}]`)
+	srv.Data("/projects/p9/custom_field_settings", `[]`)
+	srv.Data("/status_updates", `[]`)
+	srv.Handle("/tasks", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		withCompleted := false
 		if cs, err := time.Parse(time.RFC3339, q.Get("completed_since")); err == nil {
@@ -44,31 +51,20 @@ func lazyTUIServer(t *testing.T) *httptest.Server {
 		}
 		list := func(open, done string) {
 			if withCompleted {
-				fmt.Fprintf(w, `{"data":[%s,%s]}`, open, done)
+				fakeasana.WriteData(w, "["+open+","+done+"]")
 			} else {
-				fmt.Fprintf(w, `{"data":[%s]}`, open)
+				fakeasana.WriteData(w, "["+open+"]")
 			}
 		}
-		switch p := r.URL.Path; {
-		case p == "/users/me":
-			fmt.Fprint(w, `{"data":{"gid":"me","name":"Me"}}`)
-		case p == "/events":
-			w.WriteHeader(http.StatusPreconditionFailed)
-			fmt.Fprint(w, `{"errors":[{"message":"Sync token invalid"}],"sync":"T1"}`)
-		case p == "/projects/p9/sections":
-			fmt.Fprint(w, `{"data":[{"gid":"s9","name":"やること"}]}`)
-		case p == "/projects/p9/custom_field_settings", p == "/status_updates":
-			fmt.Fprint(w, `{"data":[]}`)
-		case p == "/tasks" && q.Get("project") == "p9":
+		switch {
+		case q.Get("project") == "p9":
 			list(task("x1", "龍の未完了", "p9", false), task("x2", "龍の完了", "p9", true))
-		case p == "/tasks" && q.Get("assignee") == "me":
+		case q.Get("assignee") == "me":
 			list(task("t1", "ソファを買う", "p1", false), task("md", "済んだ自分のタスク", "p1", true))
 		default:
-			w.WriteHeader(http.StatusNotFound)
-			fmt.Fprint(w, `{"errors":[{"message":"not here"}]}`)
+			fakeasana.WriteError(w, http.StatusNotFound, "not here")
 		}
-	}))
-	t.Cleanup(srv.Close)
+	})
 	return srv
 }
 

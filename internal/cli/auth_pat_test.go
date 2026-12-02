@@ -198,15 +198,16 @@ func TestAuthLoginPATRetriesOnce(t *testing.T) {
 	loginRetryDelay = 10 * time.Millisecond
 	t.Cleanup(func() { loginRetryDelay = old })
 	var calls atomic.Int32
-	me := fakeAsanaMe(t, map[string]string{"good-pat": "42"})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if calls.Add(1) == 1 {
-			w.WriteHeader(http.StatusBadGateway)
-			return
-		}
-		me.Config.Handler.ServeHTTP(w, r)
-	}))
-	defer srv.Close()
+	srv := fakeAsanaMe(t, map[string]string{"good-pat": "42"})
+	srv.Wrap(func(me http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if calls.Add(1) == 1 {
+				w.WriteHeader(http.StatusBadGateway)
+				return
+			}
+			me.ServeHTTP(w, r)
+		})
+	})
 	out, err := runAuthCLI(t, srv.URL, "good-pat\n", "auth", "login", "--pat")
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)

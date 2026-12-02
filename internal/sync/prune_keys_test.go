@@ -3,7 +3,6 @@ package sync
 import (
 	"context"
 	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"testing"
 	"time"
@@ -16,16 +15,14 @@ import (
 // sync_state keys; an incremental sync does not.
 func TestFullSyncPrunesGoneWorkspaceAndProjectKeys(t *testing.T) {
 	fake := &fakeAsana{t: t, projectTasks: `[]`}
-	srv := httptest.NewServer(fake.handler())
-	defer srv.Close()
+	srv := fake.serve()
 	ctx := context.Background()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	api := asana.NewClient(srv.Client())
-	api.BaseURL = srv.URL
+	api := fakeClient(srv)
 	s := &Syncer{API: api, Store: st, Cfg: Config{CompletedDays: 14}}
 	if _, err := s.Run(ctx, true); err != nil {
 		t.Fatal(err)
@@ -75,24 +72,24 @@ func TestFullSyncPrunesGoneWorkspaceAndProjectKeys(t *testing.T) {
 // A full sync whose workspace list comes back empty deletes no tasks, and is repeated.
 func TestFullSyncEmptyWorkspaceListKeepsTasks(t *testing.T) {
 	fake := &fakeAsana{t: t, projectTasks: `[{"gid":"t2","name":"Two","memberships":[{"project":{"gid":"p1"}}]}]`}
-	h := fake.handler()
 	empty := false
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if empty && r.URL.Path == "/workspaces" {
-			w.Write([]byte(`{"data":[]}`))
-			return
-		}
-		h.ServeHTTP(w, r)
-	}))
-	defer srv.Close()
+	srv := fake.serve()
+	srv.Wrap(func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if empty && r.URL.Path == "/workspaces" {
+				w.Write([]byte(`{"data":[]}`))
+				return
+			}
+			h.ServeHTTP(w, r)
+		})
+	})
 	ctx := context.Background()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	api := asana.NewClient(srv.Client())
-	api.BaseURL = srv.URL
+	api := fakeClient(srv)
 	s := &Syncer{API: api, Store: st, Cfg: Config{CompletedDays: 14}}
 	if _, err := s.Run(ctx, true); err != nil {
 		t.Fatal(err)
