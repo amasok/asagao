@@ -124,8 +124,10 @@ const keyLoggedIn = "logged_in"
 // resetGitHubTx is ResetGitHub's transaction, for a caller holding the lock; it returns the
 // new generation. keepLogin keeps the login's mark (another account behind the same login).
 func resetGitHubTx(ctx context.Context, tx *sql.Tx, keepLogin bool) (int64, error) {
-	if _, err := tx.ExecContext(ctx, "DELETE FROM gh_pulls"); err != nil {
-		return 0, err
+	for _, t := range []string{"gh_pulls", "gh_projects", "gh_project_items"} {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM "+t); err != nil {
+			return 0, err
+		}
 	}
 	keep := "'generation'"
 	if keepLogin {
@@ -187,7 +189,9 @@ func (s *Store) GitHubStatus(ctx context.Context) (*readmodel.ProviderStatus, er
 	}
 	out := &readmodel.ProviderStatus{Place: "github", LastSync: st["fetched_at"], Error: st["last_error"], PausedUntil: st["paused_until"]}
 	out.RateRemaining, _ = strconv.Atoi(st["rate_remaining"])
-	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM gh_pulls").Scan(&out.Pulls); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM gh_pulls),
+		(SELECT count(*) FROM gh_projects WHERE id <> ''), (SELECT count(*) FROM gh_project_items)`).
+		Scan(&out.Pulls, &out.Projects, &out.Items); err != nil {
 		return nil, err
 	}
 	return out, nil

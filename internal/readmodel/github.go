@@ -53,6 +53,9 @@ type GitHubSave struct {
 	State       map[string]string
 	PruneBefore time.Time
 	ResetFirst  bool
+	// Projects is what the sync fetched of the Projects (v2) (Issue #105): nil when it did
+	// not get to them (their rows are left as they are).
+	Projects *GitHubProjectsSave
 }
 
 // PullSpec names one pull request: by its repository ("owner/name") and number, or by its
@@ -127,6 +130,8 @@ type ProviderStatus struct {
 	Place         string `json:"place"`
 	LastSync      string `json:"last_sync"`
 	Pulls         int    `json:"pulls"`
+	Projects      int    `json:"projects,omitempty"` // the Projects (v2) kept (Issue #105)
+	Items         int    `json:"items,omitempty"`
 	Error         string `json:"error"`
 	RateRemaining int    `json:"rate_remaining"`
 	PausedUntil   string `json:"paused_until"`
@@ -140,6 +145,8 @@ type PlaceSyncResult struct {
 	Skipped       string   `json:"skipped"`
 	Pulls         int      `json:"pulls"`
 	Links         int      `json:"links"`
+	Projects      int      `json:"projects,omitempty"` // the Projects (v2) fetched (Issue #105)
+	Items         int      `json:"items,omitempty"`    // their items fetched
 	Cost          int      `json:"cost"`
 	RateRemaining int      `json:"rate_remaining"`
 	PausedUntil   string   `json:"paused_until"`

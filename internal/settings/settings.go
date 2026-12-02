@@ -115,6 +115,21 @@ func ValidGitHubRepo(s string) bool {
 	return strings.Trim(name, ".") != ""
 }
 
+// MaxGitHubProjects is the most Projects (v2) [github] projects may list (Issue #105).
+const MaxGitHubProjects = 10
+
+// githubProject is "owner/number" of a GitHub Project (v2): the owner (a user or an
+// organization) as a repository's, and the project's number.
+var githubProject = regexp.MustCompile(`^[A-Za-z0-9-]{1,39}/[0-9]{1,9}$`)
+
+// ValidGitHubProject reports whether s is "owner/number" (a number from 1).
+func ValidGitHubProject(s string) bool {
+	if !githubProject.MatchString(s) {
+		return false
+	}
+	return strings.TrimLeft(s[strings.IndexByte(s, '/')+1:], "0") != ""
+}
+
 type GitHubConfig struct {
 	// Token is where the token comes from: "store" (the default) or "gh".
 	Token string `toml:"token"`
@@ -123,6 +138,9 @@ type GitHubConfig struct {
 	// Involves also looks for the pull requests I am involved in (is:pr involves:@me),
 	// in any repository. Default true.
 	Involves bool `toml:"involves"`
+	// Projects are the GitHub Projects (v2) synced ("owner/number", Issue #105): none, and
+	// no Projects query is sent.
+	Projects []string `toml:"projects"`
 }
 
 type AuthConfig struct {

@@ -130,6 +130,20 @@ func TestValidate(t *testing.T) {
 		{"[github]\nrepos = [\"" + strings.Repeat("o", 40) + "/r\"]\n", "github.repos"},
 		{"[github]\nrepos = [" + strings.Repeat("\"o/r\",", 30) + "]\n", ""},
 		{"[github]\nrepos = [" + strings.Repeat("\"o/r\",", 31) + "]\n", "github.repos"},
+		// [github] projects (#105)
+		{"[github]\nprojects = [\"amasok/1\", \"my-org/123456789\", \"o/007\"]\n", ""},
+		{"[github]\nprojects = [\"amasok\"]\n", "github.projects"},
+		{"[github]\nprojects = [\"amasok/0\"]\n", "github.projects"},
+		{"[github]\nprojects = [\"amasok/000\"]\n", "github.projects"},
+		{"[github]\nprojects = [\"amasok/-1\"]\n", "github.projects"},
+		{"[github]\nprojects = [\"amasok/1234567890\"]\n", "github.projects"},
+		{"[github]\nprojects = [\"a.b/1\"]\n", "github.projects"},
+		{"[github]\nprojects = [\"a/1\\u001b[2J\"]\n", "github.projects"},
+		{"[github]\nprojects = [\"" + strings.Repeat("o", 40) + "/1\"]\n", "github.projects"},
+		{"[github]\nprojects = [\"Amasok/1\", \"amasok/1\"]\n", "twice"},
+		{"[github]\nprojects = [" + strings.Repeat("\"o/1\",", 10) + "]\n", "github.projects"}, // twice, too
+		{"[github]\nprojects = [\"o/1\",\"o/2\",\"o/3\",\"o/4\",\"o/5\",\"o/6\",\"o/7\",\"o/8\",\"o/9\",\"o/10\"]\n", ""},
+		{"[github]\nprojects = [\"o/1\",\"o/2\",\"o/3\",\"o/4\",\"o/5\",\"o/6\",\"o/7\",\"o/8\",\"o/9\",\"o/10\",\"o/11\"]\n", "github.projects"},
 	} {
 		body := tc.body
 		_, err := loadWith(t, &body)

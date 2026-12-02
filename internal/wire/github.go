@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/config"
 	"github.com/amasok/asagao/internal/ghsync"
 	"github.com/amasok/asagao/internal/github"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -60,11 +61,23 @@ var _ GitHubStore = (*store.Store)(nil)
 // opening the token store. Else it reads the login generation, then the token with load (app.ErrProviderNotSetUp when GitHub is not
 // in use), and makes the client and the provider with the [github] settings of cfg. The
 // generation is read first, so a login made meanwhile is seen at the first write.
+//
+// The Projects (v2) to sync are read again from config.toml at every sync (Issue #105): a
+// long-running TUI or MCP server follows a project added or removed.
 func GitHub[S GitHubStore](ctx context.Context, st S, cfg settings.Config, load func(ctx context.Context) (string, error)) (app.Provider, error) {
-	return gitHub(ctx, st, cfg, load)
+	return gitHub(ctx, st, cfg, load, reloadProjects)
 }
 
-func gitHub[S GitHubStore](ctx context.Context, st S, cfg settings.Config, load func(ctx context.Context) (string, error), opts ...github.Option) (app.Provider, error) {
+// reloadProjects reads [github] projects from config.toml again.
+func reloadProjects() ([]string, error) {
+	c, err := config.Load()
+	if err != nil {
+		return nil, err
+	}
+	return c.GitHub.Projects, nil
+}
+
+func gitHub[S GitHubStore](ctx context.Context, st S, cfg settings.Config, load func(ctx context.Context) (string, error), reload func() ([]string, error), opts ...github.Option) (app.Provider, error) {
 	if cfg.GitHub.Token != settings.GitHubTokenGH {
 		// Without a login recorded, the token store is not opened (1Password would run op
 		// at every sync of who does not use GitHub).
@@ -88,9 +101,12 @@ func gitHub[S GitHubStore](ctx context.Context, st S, cfg settings.Config, load 
 		return nil, err
 	}
 	return ghsync.New(c, st, ghsync.Config{
-		Repos:      cfg.GitHub.Repos,
-		Involves:   cfg.GitHub.Involves,
-		Generation: gen,
+		Repos:        cfg.GitHub.Repos,
+		Involves:     cfg.GitHub.Involves,
+		Projects:     cfg.GitHub.Projects,
+		LoadProjects: reload,
+		TokenFromGH:  cfg.GitHub.Token == settings.GitHubTokenGH,
+		Generation:   gen,
 		SameToken: func(ctx context.Context) (bool, error) {
 			again, err := load(ctx)
 			if errors.Is(err, app.ErrProviderNotSetUp) {

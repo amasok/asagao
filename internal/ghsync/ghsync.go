@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/commitref"
@@ -59,6 +60,9 @@ type Client interface {
 	PullNodes(ctx context.Context, ids []string) (ghmodel.Nodes, error)
 	PullByNumber(ctx context.Context, repo string, number int) (ghmodel.Pull, ghmodel.Viewer, ghmodel.Rate, error)
 	PullDetails(ctx context.Context, id string) (ghmodel.PullDetails, error)
+	Projects(ctx context.Context, specs []string) (ghmodel.ProjectsAnswer, error)
+	ProjectItems(ctx context.Context, id, after string, first int) (ghmodel.ItemPage, error)
+	ProjectItemDetails(ctx context.Context, id string) (ghmodel.ItemDetailsAnswer, error)
 }
 
 // Store is GitHub's cache as the provider uses it (*store.Store): gh_* only.
@@ -71,6 +75,9 @@ type Store interface {
 	SetGitHubState(ctx context.Context, gen int64, kv map[string]string) error
 	GitHubDetailsFetchedAt(ctx context.Context, id string) (bool, time.Time, error)
 	SaveGitHubDetails(ctx context.Context, gen int64, p readmodel.PulledPR, d ghmodel.Details, now time.Time) error
+	GitHubProjectsState(ctx context.Context) (map[string]readmodel.GitHubProjectState, error)
+	GitHubItemDetailsFetchedAt(ctx context.Context, id string) (bool, time.Time, error)
+	SaveGitHubItemDetails(ctx context.Context, gen int64, id string, d ghmodel.ItemDetails, now time.Time) error
 }
 
 // Config is what the provider is made with.
@@ -85,6 +92,13 @@ type Config struct {
 	// token gives up instead (design 5 章).
 	SameToken func(ctx context.Context) (bool, error)
 	Now       func() time.Time // nil: time.Now
+	// Projects are the Projects (v2) synced ("owner/number", Issue #105); LoadProjects,
+	// when set, reads them again from the settings at every sync (a long-running process
+	// follows config.toml; on an error the ones it had stay).
+	Projects     []string
+	LoadProjects func() ([]string, error)
+	// TokenFromGH: the token is gh's (the advice for a missing scope says how to add it).
+	TokenFromGH bool
 }
 
 // Provider is GitHub's provider (app.Provider).
@@ -92,6 +106,19 @@ type Provider struct {
 	c   Client
 	st  Store
 	cfg Config
+	mu  sync.Mutex // guards cfg.Projects
+}
+
+// syncedProjects are the projects to sync now: read again from the settings when it can.
+func (p *Provider) syncedProjects() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.cfg.LoadProjects != nil {
+		if ps, err := p.cfg.LoadProjects(); err == nil {
+			p.cfg.Projects = ps
+		}
+	}
+	return normalizeProjects(p.cfg.Projects)
 }
 
 // New makes GitHub's provider.
@@ -236,8 +263,10 @@ func (p *Provider) sync(ctx context.Context, o readmodel.SyncOptions, res *readm
 		res.Skipped = "recent"
 		return nil
 	}
+	specs := p.syncedProjects()
 	r := &run{p: p, now: now, state: state, budget: MaxRequests, res: res, set: map[string]string{},
-		pulls: map[string]readmodel.PulledPR{}, counted: map[string]bool{}}
+		pulls: map[string]readmodel.PulledPR{}, counted: map[string]bool{},
+		specs: specs, interactive: o.Interactive, forgetPasses: o.ForceFull && o.Interactive}
 	if o.ForceFull { // --full: every mark goes, as at the first sync
 		for k := range state {
 			if isMark(k) {
@@ -260,8 +289,10 @@ func (p *Provider) sync(ctx context.Context, o readmodel.SyncOptions, res *readm
 		// Another account behind the same token (gh switched): GitHub's cache is emptied and
 		// filled again from the start, without asking (design 5 章).
 		viewer := r.viewer
-		r = &run{p: p, now: now, state: map[string]string{}, budget: r.budget, res: res, set: map[string]string{},
-			pulls: map[string]readmodel.PulledPR{}, counted: map[string]bool{}, reset: true, viewer: viewer, viewerChecked: true}
+		r = &run{p: p, now: now, state: map[string]string{}, budget: r.budget + r.reserved, res: res, set: map[string]string{},
+			pulls: map[string]readmodel.PulledPR{}, counted: map[string]bool{}, reset: true, viewer: viewer, viewerChecked: true,
+			specs: specs, interactive: o.Interactive, forgetPasses: true}
+		res.Projects, res.Items = 0, 0
 		res.Warnings = append(res.Warnings, "GitHub のアカウントが変わったので、GitHub のキャッシュを消して取り直しました")
 		runErr = r.fetch(ctx)
 	}
@@ -307,15 +338,37 @@ type run struct {
 	viewerChecked bool
 	pausedUntil   time.Time
 	outOfBudget   bool
+	// The Projects (v2): the specs synced, the requests kept for them while the pull
+	// requests are fetched, whether the user asked for the sync, whether every round starts
+	// again (asagao sync --full), and what was fetched (nil: not got to).
+	specs        []string
+	reserved     int
+	interactive  bool
+	forgetPasses bool
+	projectsSave *readmodel.GitHubProjectsSave
 }
 
 // errStop is the budget spent, or a pause for the rate limit: what is left waits for the
 // next sync.
 var errStop = errors.New("ghsync: stop for this sync")
 
-// fetch does the three parts in their order: the linked pull requests again, the watched
-// repositories, the search. It returns what stopped it.
+// fetch does the parts in their order: the linked pull requests again, the watched
+// repositories, the search, then the Projects (v2) with the requests kept for them (Issue
+// #105). It returns what stopped it.
 func (r *run) fetch(ctx context.Context) error {
+	if len(r.specs) > 0 {
+		r.reserved = min(ProjectsReserve, r.budget)
+		r.budget -= r.reserved
+	}
+	if err := r.fetchPulls(ctx); err != nil {
+		return err
+	}
+	r.budget += r.reserved
+	r.reserved = 0
+	return r.projects(ctx)
+}
+
+func (r *run) fetchPulls(ctx context.Context) error {
 	if err := r.refetch(ctx); err != nil {
 		return r.stopped(err)
 	}
@@ -614,7 +667,8 @@ func searchQuery(since, before time.Time) string {
 // save writes what the run fetched, with the marks of the parts it finished, at the
 // provider's generation; runErr is what stopped the run (kept as last_error).
 func (r *run) save(ctx context.Context, runErr error) error {
-	w := readmodel.GitHubSave{Missing: r.missing, State: r.set, ResetFirst: r.reset, PruneBefore: r.now.Add(-FirstWindow)}
+	w := readmodel.GitHubSave{Missing: r.missing, State: r.set, ResetFirst: r.reset, PruneBefore: r.now.Add(-FirstWindow),
+		Projects: r.projectsSave}
 	for _, id := range slices.Sorted(maps.Keys(r.pulls)) {
 		w.Pulls = append(w.Pulls, r.pulls[id])
 	}
