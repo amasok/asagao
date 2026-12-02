@@ -153,14 +153,14 @@ func TestAttackCustomIDAsksAreCappedPerSync(t *testing.T) {
 	if _, err := w.links.Resolve(ctx, find); err != nil {
 		t.Fatal(err)
 	}
-	if n := find.asked.Load(); n != int32(app.MaxCustomIDAsks) {
-		t.Errorf("asked Asana %d times in one sync, want %d", n, app.MaxCustomIDAsks)
+	if n := find.asked.Load(); n != 20 { // the design's number, not the constant
+		t.Errorf("asked Asana %d times in one sync, want 20", n)
 	}
 	find2 := &countingFinder{}
 	if _, err := w.links.Resolve(ctx, find2); err != nil {
 		t.Fatal(err)
 	}
-	if n := find2.asked.Load(); n > int32(app.MaxCustomIDAsks) {
+	if n := find2.asked.Load(); n > 20 {
 		t.Errorf("asked Asana %d times in the next sync", n)
 	}
 	// Not asked more than once per pull request version: 6 pull requests, 110 IDs in all.
