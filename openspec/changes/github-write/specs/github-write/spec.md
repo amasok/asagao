@@ -69,20 +69,36 @@ GitHub への書き込みは `<db>.push.github.lock` の中で 1 本ずつ送り
 - **THEN** 120 秒のあいだの同期では mutation を送らず、行は `pending` のまま `attempts` が増えず、120 秒のあとの同期で送る
 
 ### Requirement: 書く権限が足りないときは止めて案内する
-mutation が `INSUFFICIENT_SCOPES`・`FORBIDDEN` で断られたとき、GitHub の送信は行を `pending` のまま残して GitHub の書き込みを止め、`warnings` と未送信の変更の一覧に要る権限の案内 (gh を借りているときは `gh auth refresh -s project`) を出す (MUST)。止めているあいだは、利用者が頼んだ同期かログインの世代が変わったときだけ 1 回試す。
+mutation が `INSUFFICIENT_SCOPES` で断られたとき、GitHub の送信は行を `pending` のまま残して GitHub の書き込みを止め、`warnings` と未送信の変更の一覧に要る権限の案内 (gh を借りているときは `gh auth refresh -s project`) を出す (MUST)。止めているあいだは、利用者が頼んだ同期・ログインの世代が変わったとき・利用者が新しく GitHub の変更を積んだときだけ 1 回試す。`FORBIDDEN` (その Project・リポジトリへの権利) は、その Project の行だけを `failed` にして `can_update` を偽にし、ほかの行は送り続ける。
 根拠: 実装で書く (design.md 2・5 章)
 
 #### Scenario: `project` の scope が無いトークン
 - **WHEN** 偽の GitHub が mutation に `INSUFFICIENT_SCOPES` を返し、そのあと自動の同期が 2 回走る
 - **THEN** 2 回の自動の同期では mutation を送らず、行は `pending` のまま、案内が出る
 
-### Requirement: ログインが変わったら黙って送らない
-GitHub の送信は、積んだときのログインの世代と今の世代が違う行を送らず `failed` にする (MUST)。利用者が再送を選んだときだけ今の世代で送る。`ResetGitHub` は、送っていない GitHub の行を破棄の記録 (`place = 'github'`) に移してから消す。
-根拠: 実装で書く (design.md 7 章)
+#### Scenario: 1 つの Project だけ権利が無い
+- **WHEN** 2 つの Project の Item の Status を変え、偽の GitHub が 1 つ目の Project の mutation に `FORBIDDEN` を返す
+- **THEN** 1 つ目の行は `failed`、2 つ目の行は送られる
+
+### Requirement: 別のアカウントでは黙って送らない
+GitHub の送信は、積んだときの viewer と今の viewer が違う行があれば、その回は GitHub の行を送らない (MUST)。同じ viewer なら、ログインの世代が進んでいても送る。別のアカウントと分かった初期化とログアウトは、`push.github.lock` の中で、送っていない GitHub の行を破棄の記録 (`place = 'github'`) に移してから消し、作る行の `item_links` を、送っていなければ `returned`、送れたか分からなければ `maybe` にする。
+根拠: 実装で書く (design.md 5・7 章)
 
 #### Scenario: 別のアカウントでログインし直した
 - **WHEN** Status を変えて送る前に、別のアカウントでログインし直して同期する
 - **THEN** 送っていなかった行は破棄の記録に移り、偽の GitHub に mutation が届かない
+
+#### Scenario: 同じアカウントでトークンを入れ直した
+- **WHEN** Status を変えて送る前に、同じアカウントの別のトークンで `auth login` し直して同期する
+- **THEN** 偽の GitHub に mutation が 1 本届き、outbox の行が消える
+
+### Requirement: 仮の Item と作ったばかりの Item をキャッシュから消さない
+Project のひと回りを取り切ったときに見なかった Item を消す処理は、仮の id (`gh:new:…`) の行を消さず、付け替えで本物の id になった行は今のひと回りで見たものとして扱う (MUST)。
+根拠: 実装で書く (design.md 4 章)
+
+#### Scenario: 送っている途中にひと回りを取り切る
+- **WHEN** 下書きの作成を積んで送る前に、その Project のひと回りを取り切る同期を行う
+- **THEN** 仮の Item はキャッシュに残り、手元と Project に `⇡` が出たまま
 
 ### Requirement: agent からの書き込みの守り
 MCP と CLI の agent からの GitHub への書き込みで、asagao は、書き手 (`by`) を入り口が決めて引数で変えさせず、キャッシュにある Item・定義にある値・設定 `repos` のリポジトリにだけ書き、利用者や agent の文字列を GitHub の node id として送らない (MUST)。テキストの値は 1 行・1 KiB・制御文字なしに限る。1 つの MCP サーバーのプロセスで、1 時間にフィールドの変更 60 回・`send_to_github` 10 回を超えたら断り、積まない。`asagao hook allow-local-only` は `gh:` の id への書き込みと `send_to_github` を許可しない。
@@ -121,12 +137,16 @@ asagao は、手元のタスクを、書ける Project の下書きか、設定 
 - **THEN** 偽の GitHub の Issue は 1 つで、2 回目の同期で `addProjectV2ItemById` だけが届き、Item ができる
 
 ### Requirement: 送れたか分からない作成は印で照合する
-作る操作に応答が来なかったとき、GitHub の送信は、送り直す前に、最初に送った時刻の 2 分前からあとに自分が作った下書き・Issue のうち本文に行の印があるものを探し、見つかればそれを送ったものとし、見つからなければ最後に送ってから 1 分たつまで待って送り直す (MUST)。2 つ以上見つかったときはいちばん古いものを採り、`warnings` に出す。利用者に聞かない。
+作る操作に応答が来なかったとき、GitHub の送信は、送り直す前に、viewer が作った下書き・Issue のうち本文の末尾に行の印があるものを探し、見つかればそれを送ったものとする (MUST)。探し切ったか (下書きは Project の Item を全部、Issue は GitHub の時刻で最初に送った 2 分前より古い Issue まで) は手元の時計を使わずに決め、探し切って見つからず最後に送ってから 1 分たっていれば送り直し、探し切れなければ送り直さずに次の回に続ける。2 つ以上見つかったときはいちばん古いものを採り、`warnings` に出す。利用者に聞かない。再送 (`R`・`resolve_outbox` の `retry`) でも、一度送った作る行は照合してから送る。
 根拠: 実装で書く (design.md 8 章)
 
 #### Scenario: 作られていた
 - **WHEN** 偽の GitHub が下書きを作ったあと応答を返さず、そのあと同期する
 - **THEN** 2 回目の同期で照合の読む要求が届き、作る mutation は全部で 1 本、手元のタスクは送ったものになる
+
+#### Scenario: 手元の時計が進んでいる
+- **WHEN** 手元の時計が GitHub より 5 分進んだ状態で、偽の GitHub が Issue を作ったあと応答を返さず、そのあと同期する
+- **THEN** 照合で Issue を見つけ、作る mutation は全部で 1 本
 
 #### Scenario: 作られていなかった
 - **WHEN** 偽の GitHub が作らずに接続を切り、30 秒後と 90 秒後に同期する

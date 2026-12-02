@@ -11,7 +11,8 @@
 | 先読み | 送る前に、GitHub の今の値を読むこと (競合と「もう届いている」を見分ける) |
 | 印 (marker) | GitHub に作るものの本文の末尾に付ける、見えない HTML のコメント `<!-- asagao:send:<22 字> -->`。送れたか分からないときに、これで探す |
 | 確認札 | MCP の `send_to_github` が `dry_run` で返す使い捨ての文字列。本番の呼び出しに付けたときだけ送る |
-| 仮の id | GitHub にまだできていない Item の id。`gh:new:<22 字>` (置き場所の設計 1 章) |
+| 仮の id | GitHub にまだできていない Item の id。`gh:new:<22 字>` (置き場所の設計 1 章)。今の `gid.IsGitHub` は `:` を通さないので、`gid.IsGitHubNew` (`gh:new:` と 22 字の `[a-z2-7]`) を足し、`PlaceOf` はこれも `PlaceGitHub` にする。GitHub に送る id の検査 (`github.ValidNodeID`) は仮の id を必ず断る |
+| viewer | GitHub にログインしているアカウント (`viewer { id login }`)。`gh_state.viewer_id` |
 | 段 | この変更を分けた PR の単位 (1 章) |
 
 ## 0. 方針
@@ -34,6 +35,51 @@
 | 4 (別の Issue) | Asana のタスクから Issue を作る (`mirror`)・Issue を閉じる / 開き直す・担当・ラベル・コメント・下書きを Issue にする | 「決めること」の 2 |
 
 - 段 1 のあとでリリースしてもよい。段 2 は元に戻せない移行なので、段 3 と同じリリースに入れる (移行だけを先に出して、使い道のない状態で長く置かない)。
+
+### 移行 31 (段 2)
+
+移行 28 の `item_links` には `ref` のための列しか無い。送る記録のための列と索引を足し、置き場所の設計 1 章の判定の順で手元の列を移してから、列を消す。移行の前の写しは #123 の仕組みが取る。
+
+```sql
+ALTER TABLE item_links ADD COLUMN target      TEXT NOT NULL DEFAULT '';   -- 送り先の中の行き先 (JSON)
+ALTER TABLE item_links ADD COLUMN sent_values TEXT NOT NULL DEFAULT '';   -- 送った値 (JSON)
+ALTER TABLE item_links ADD COLUMN since       TEXT NOT NULL DEFAULT '';
+ALTER TABLE item_links ADD COLUMN checks      INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE item_links ADD COLUMN sent_at     TEXT NOT NULL DEFAULT '';
+ALTER TABLE item_links ADD COLUMN returned_at TEXT NOT NULL DEFAULT '';
+CREATE UNIQUE INDEX item_links_sent ON item_links(src_place, src_id) WHERE kind = 'sent';  -- 1 つのものを送るのは 1 回
+-- 手元のタスク (判定は上から順: sending → done → maybe → returned)
+INSERT INTO item_links(kind, src_place, src_id, dst_place, dst_id, state, target, sent_values, since, sent_at, returned_at, created_at, updated_at)
+SELECT 'sent', 'desk', gid, 'asana', sent_to,
+       CASE WHEN sent_to LIKE 'local:%' THEN 'sending' WHEN sent_to <> '' THEN 'done'
+            WHEN maybe_in_asana_since <> '' THEN 'maybe' ELSE 'returned' END,
+       send_target, sent_values,
+       CASE WHEN sent_to LIKE 'local:%' THEN sent_at WHEN sent_to = '' AND maybe_in_asana_since <> '' THEN maybe_in_asana_since ELSE '' END,
+       sent_at, returned_at, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+FROM desk_tasks WHERE sent_to <> '' OR maybe_in_asana_since <> '' OR returned_at <> '';
+-- 手元のコメント (returned_at の列は無い)
+INSERT INTO item_links(kind, src_place, src_id, dst_place, dst_id, state, since, created_at, updated_at)
+SELECT 'sent', 'desk', gid, 'asana', sent_to,
+       CASE WHEN sent_to LIKE 'local:%' THEN 'sending' WHEN sent_to <> '' THEN 'done' ELSE 'maybe' END,
+       CASE WHEN sent_to = '' THEN maybe_in_asana_since ELSE '' END,
+       strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+FROM desk_comments WHERE sent_to <> '' OR maybe_in_asana_since <> '';
+-- 手元のプロジェクト (done の since はセクションを作る権利の期限 = sending_since)
+INSERT INTO item_links(kind, src_place, src_id, dst_place, dst_id, state, since, checks, created_at, updated_at)
+SELECT 'sent', 'desk', gid, 'asana', sent_to,
+       CASE WHEN sent_to <> '' THEN 'done' ELSE 'sending' END, sending_since, send_checks,
+       strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+FROM desk_projects WHERE sent_to <> '' OR sending_since <> '';
+-- 索引の付いた列は、索引を消してからでないと消せない
+DROP INDEX desk_tasks_sent_to;
+DROP INDEX desk_comments_sent_to;
+ALTER TABLE desk_tasks DROP COLUMN sent_to;      -- sent_at・send_target・sent_values・maybe_in_asana_since・returned_at も同じ
+ALTER TABLE desk_comments DROP COLUMN sent_to;   -- maybe_in_asana_since も同じ
+ALTER TABLE desk_projects DROP COLUMN sent_to;   -- sending_since・send_checks も同じ
+```
+
+- `mirror` の索引は段 4 で足す (いま使わない)。
+- 移したあとの読み書き (`desk*.go` の条件の書き換え・戻す・書き出し・写す・件数) は置き場所の設計 1 章の表のとおり。テストは同じ章のもの (`returned`+`maybe`・`done`+`returned_at`・`done`+`sending_since` の移し替え、消して戻しても送れない、移行の前の JSONL)。
 
 ## 2. 書くための権限と、書ける Project
 
@@ -151,13 +197,13 @@ $ asagao task field gh:PVTI_lADOAbc 締め切り --clear
 ◇ asagao#142 の 締め切り を消しました (積みました。次の同期で GitHub に送ります)
 ```
 
-- フィールドは名前 (大文字小文字と前後の空白を区別しない) か id、選択肢と Iteration は名前 (同じ規則。当たらなければ候補を出して断る)。`--add-option` は GitHub では「GitHub の選択肢は GitHub で足してください」で断る。
+- フィールドは名前 (大文字小文字と前後の空白を区別しない) か id、選択肢と Iteration は名前 (同じ規則。当たらなければ候補を出して断る)。大文字小文字だけが違う 2 つに当たったときは、完全に同じものがあればそれを、無ければ候補を出して断る (MCP も同じ)。`--add-option` は GitHub では「GitHub の選択肢は GitHub で足してください」で断る。
 - `--json` は今の `task field` と同じ形に `place: "github"` と `sent`。
 - `outbox list|discard|retry` は GitHub の行も扱う (`--json` に `place`)。
 
 ### MCP
 
-- `update_task` の `gid` に `gh:PVTI_…` を渡し、`custom_fields` に `{"Status": "In Progress", "締め切り": "+7d", "見積もり": null}` (名前か id。値は上の表。`null` か空文字で消す)。`custom_fields` 以外の引数は `UnsupportedFieldsError` (「GitHub の Item で変えられるのは custom_fields (Project のフィールド) だけです」)。`add_missing_options` は断る。
+- `update_task` の `gid` に `gh:PVTI_…` を渡し、`custom_fields` に `{"Status": "In Progress", "締め切り": "+7d", "見積もり": null}` (名前か id。値は上の表。`null` か空文字で消す)。`custom_fields` 以外の引数は断る (「GitHub の Item で変えられるのは custom_fields (Project のフィールド) だけです」)。今の `refuseFields` が返す `DeskUnsupportedError` を、置き場所を持つ `UnsupportedFieldsError{Place, What, GID, Fields}` に広げて使う (手元のときの文は今と同じ。置き場所の設計 7 章の案)。`add_missing_options` は断る。
 - 結果は今の `update_task` と同じ形 (`sent`・`note`)。
 - `get_task` の `github.fields` の各要素に `id`・`options` (単一選択)・`iterations` (Iteration) を足し、`github.can_update` を足す (agent が選べる値を知るため)。
 - 書き込みの守りは 9 章。
@@ -184,15 +230,26 @@ ALTER TABLE gh_projects ADD COLUMN can_update INTEGER NOT NULL DEFAULT 0;
 
 | 種類 | 段 | `task_gid` | payload | base | Creates |
 |---|---|---|---|---|---|
-| `github.set_field` | 1 | Item (`gh:PVTI_…` か仮の `gh:new:…`) | `project` (`gh:PVT_…`)・`field` (フィールドの node id)・`field_name`・`type`・`value` (選択肢の id・Iteration の id・日付・数値・テキスト・`null` は消す)・`display` (表示の値)・`by` | `value`・`display` (積んだときのキャッシュの値) | 偽 |
-| `github.create_draft` | 3 | 仮の `gh:new:…` | `project`・`title`・`body`・`marker`・`by`・`from` (送った元の `desk:…`) | — | 真 |
-| `github.create_issue` | 3 | 仮の `gh:new:…` | `project`・`repo` (`owner/name`)・`title`・`body`・`marker`・`by`・`from` | — | 真 |
-| `github.add_to_project` | 3 | 仮の `gh:new:…` | `project`・`content` (作れた Issue の `gh:I_…`)・`by`・`from` | — | 偽 (GitHub は同じ中身を 2 回足しても 1 つの Item を返す) |
+| `github.set_field` | 1 | Item (`gh:PVTI_…` か仮の `gh:new:…`) | `project` (`gh:PVT_…`)・`field` (フィールドの node id)・`field_name`・`type`・`value` (選択肢の id・Iteration の id・日付・数値・テキスト・`null` は消す)・`display` (表示の値)・`by`・`viewer` | `value`・`display` (積んだときのキャッシュの値) | 偽 |
+| `github.create_draft` | 3 | 仮の `gh:new:…` | `project`・`title`・`body`・`marker`・`by`・`viewer`・`from` (送った元の `desk:…`) | — | 真 |
+| `github.create_issue` | 3 | 仮の `gh:new:…` | `project`・`repo` (`owner/name`)・`title`・`body`・`marker`・`by`・`viewer`・`from` | — | 真 |
+| `github.add_to_project` | 3 | 仮の `gh:new:…` | `project`・`content` (作れた Issue の `gh:I_…`)・`by`・`viewer`・`from` | — | 偽 (GitHub は同じ中身を 2 回足しても 1 つの Item を返す) |
 
+- `viewer` は積んだときの `gh_state.viewer_id` (まだ無ければ `''`。そのときは今の viewer とみなす)。
 - `Subject` に `SubjectGitHubItem` を足す (`task_gid` が Item)。
-- **積む前の確かめ** (store が行を書く前、`CheckGitHubOnly`): `place` が種類の `Place` と同じ。`task_gid`・`project`・`content` は `gid.IsGitHub` の形、`field` は `^[A-Za-z0-9_=-]{1,100}$`、`repo` は PR 設計の形。Asana の行には今の `CheckAsanaOnly` を当て、`gh:` の id を含む Asana の行を積まない。どちらの許可リストも、行の `place` で選ぶ (種類で選ばない。知らない種類を積まないため)。
+- **積む前の確かめ** (store が行を書く前、`CheckGitHubOnly`): `place` が種類の `Place` と同じ。`project`・`content` は `gid.IsGitHub` の形。`task_gid` は `gid.IsGitHub` の形か、`SubjectGitHubItem` の行に限って仮の id (`gid.IsGitHubNew`)。`field` は `^[A-Za-z0-9_=-]{1,100}$`、`repo` は PR 設計の形。Asana の行には今の `CheckAsanaOnly` を当て、`gh:` の id を含む Asana の行を積まない。どちらの許可リストも、行の `place` で選ぶ (種類で選ばない。知らない種類を積まないため)。
+- **種類の一覧を置き場所で分ける**: `outbox.AllKinds()` を前提にしたテスト (`internal/sync/handlers_test.go` の「すべての種類に Asana の送り方」、store の undoer、`ui/format`) のため、`AllKinds(place)` を足し、Asana の送り方の検査は Asana の種類だけ、GitHub の送り方の検査は GitHub の種類だけを見る。
+- **取り消し (`d`) と、利用者が捨てたとき**:
+
+| 種類 | 送っていない (`attempts = 0`・`verify` でない) | 送れたか分からない (`verify`) |
+|---|---|---|
+| `set_field` | キャッシュの値を base に戻す (そのあと同期で取った値が新しければそれ) | 同左 (値を変える操作なので、届いていても次の同期で GitHub の値になる) |
+| `create_draft`・`create_issue` | 仮の Item を消し、`item_links` を `returned` にする (手元のタスクは送る前に戻る) | 仮の Item を消し、`item_links` を `maybe` (dst_id 空、`target` に印) にする。手元のタスクは「GitHub にあるか確かめ中」になり、送り直せない。次に同じ viewer で送るとき、印で探して `done` か `returned` に決める (8 章の照合と同じ) |
+| `add_to_project` | Issue はできているので、`item_links` を `done` (dst_id = Issue の `gh:I_…`) にし、手元の後始末をする。Project には入らない (GitHub で足す) | 同左 |
 - **畳み込み**: 同じ Item・同じフィールドの `github.set_field` が送っていない (`pending`) ならまとめ、値は新しいほう、base は最初の行のもの。新しい値が base と同じなら行を消す (打ち消し)。`sending`・`conflict` の行には畳み込まない (新しい行を積む)。
 - **積むときにキャッシュも変える**: `gh_project_items.field_values` をすぐ書き換える (画面がすぐ変わる)。同期で Item を書き直すときは、GitHub の outbox に `pending`・`sending`・`conflict` の `github.set_field` がある Item・フィールドの値を、積んだ値のまま残す (取り直しで画面が戻らないように)。この重ねる処理は store の `outbox_github.go` に置き、`gh_projects.go` の書く関数から呼ぶ。
+- **送れた直後に古い値で戻さない**: 送れた行を消すとき、その Item・フィールドに「送れた時刻と値」を `gh_state` の `sent:<item>:<field>` に 10 分だけ残す。同期で書き直すとき、取った Item の `updatedAt` がその時刻より古ければ、残した値を使う (送る前に裏で取った古い応答が、送ったあとに書かれても画面が戻らない。Asana の settle と同じ考え)。
+- **仮の Item と作ったばかりの Item を消さない**: ひと回りを取り切ったときの「そのひと回りで見なかった Item を消す」(`gh_projects.go` の `pass <> ?`) から `gh:new:…` の行を外す。付け替えで本物の id になった行は、その Project の今のひと回りの番号を `pass` に入れる (今のひと回りで見たことにする)。
 
 ### 置き場所で絞るもの
 
@@ -202,7 +259,7 @@ ALTER TABLE gh_projects ADD COLUMN can_update INTEGER NOT NULL DEFAULT 0;
 |---|---|---|
 | `PendingOps`・`RecoverInterruptedOps`・`BeginSend` の前の選び | `place = 'asana'` | `place = 'github'` |
 | `ResetUpTo`・`ResetWithBackup` (Asana の初期化) | `place = 'asana'` の行と破棄の記録だけを消す | 触らない |
-| `ResetGitHub` (ログアウト・アカウントが変わった) | 触らない | 送っていない GitHub の行を破棄の記録 (`place = 'github'`、理由 `github_logged_out`) に移してから消す |
+| GitHub の初期化 (`ResetGitHub`: ログアウト、`resetGitHubTx(keepLogin)`: 同期で別のアカウントと分かった) | 触らない | どちらも `push.github.lock` の中で行う (7 章)。送っていない GitHub の行を破棄の記録 (`place = 'github'`、理由 `github_logged_out`・`github_account_changed`) に移してから消し、作る行の `item_links` は上の「取り消し」の表と同じに直す |
 | outbox の件数・`UnsentState`・`UnsentCount`・`sync_status` | 置き場所ごとに数え、合計も出す (今の合計の数は Asana と GitHub を足したもの。`--json` に `by_place` を足す) | 同左 |
 
 - テスト: GitHub の行があるときの Asana の push は偽の Asana に何も送らず、行を残す。Asana の `reset` で GitHub の行が残る。`ResetGitHub` で Asana の行が残る。
@@ -216,14 +273,15 @@ ALTER TABLE gh_projects ADD COLUMN can_update INTEGER NOT NULL DEFAULT 0;
 ### いつ送るか
 
 - **すぐ**: 積んだあと、つながっていれば送る。TUI は裏で、CLI と MCP はその場で送って結果 (`sent`) を返す (Asana と同じ)。
-- **同期のとき**: `app.Remote.Sync` の GitHub の提供元で、取る (PR・Projects) 前に送る。送る要求は 1 回の同期の 100 本の枠に入れ、送る側は 20 本まで (取る側の 60・40 本はそのまま)。
+- **同期のとき**: `app.Remote.Sync` の GitHub の提供元で、取る (PR・Projects) 前に送る。送る側の要求は、取る側の 100 本 (PR 60・Projects 40) とは別の枠で、書く 20 本・読む (先読み・照合・リポジトリの id) 10 本まで。1 回の同期で GitHub に送る要求は合わせて 130 本まで。
+- GitHub の同期は、送るときから取り終えるまで `push.github.lock` を持つ (Asana の `Run` と同じ)。取る途中で別のアカウントと分かって初期化するときも、ロックの中で行う。
 - `ghsync` に `Pusher` を足す (`app.Provider` に `Push(ctx) (readmodel.PushResult, error)`)。Asana の `internal/sync` は使わない (archtest の今の検査のまま)。
 
 ### 1 回の送信
 
 1. `<db>.push.github.lock` を取る (取れなければ何もしない。ほかのプロセスが送っている)。Asana の `<db>.push.lock` とは別で、互いに待たない。
-2. 止める理由を見る: `push:pause_until` が先なら休む。`push:blocked` が `scope` なら、利用者が頼んだ同期 (`Interactive`) かログインの世代が変わったときだけ 1 回試し、それ以外は休む。`account` は 7 章。
-3. ログインを確かめる: 送る行の `by` と一緒に積んだときの世代 (`gh_state.generation`) を payload の `gen` に置き、今の世代と違う行は送らず `failed` (「GitHub のログインが変わったので送っていません (R で今のアカウントで送る)」)。
+2. 止める理由を見る: `push:pause_until` が先なら休む。`push:blocked` が `scope` なら、利用者が頼んだ同期 (`Interactive`)・ログインの世代が変わったとき・利用者が新しく GitHub の変更を積んだとき (`gh auth refresh` では世代が進まないため) だけ 1 回試し、それ以外は休む。
+3. アカウントを確かめる: その回の最初の読む要求 (先読み) で `viewer { id }` を取り、行の `viewer` と比べる。同じなら送る (同じアカウントで `auth login` し直しただけなら、世代が進んでもそのまま送る)。違う行があれば、その回は GitHub の行を 1 つも送らず (`push:blocked = account`)、続く取る段がアカウントの切り替えを見つけて初期化する (7 章)。送る行が無い回は確かめない。
 4. 送っている途中で止まった行 (`sending`) を `verify` 付きの `pending` に戻す (GitHub の行だけ)。
 5. 行を id の順に読み、種類ごとに次の「先読み」「送る」をする。仮の id を待つ行 (`gh:new:…` が付け替わっていない) は飛ばす。
 
@@ -239,7 +297,7 @@ nodes(ids: $items) { ... on ProjectV2Item { id isArchived project { id }
 | 今の GitHub の値 | 扱い |
 |---|---|
 | Item が無い (`null`・`NOT_FOUND`)・アーカイブ・別の Project | 行を破棄の記録に移す (理由 `github_item_gone`「Item が Project から外されていました」)。キャッシュの Item も消す |
-| フィールド・選択肢・Iteration が定義から消えた (このあと取った定義で確かめる) | 破棄の記録 (理由 `github_option_gone`) |
+| フィールド・選択肢・Iteration が定義から消えた | 破棄の記録 (理由 `github_option_gone`)。先読みで Item の `project { field(name:) … }` は取らず、送ったときの検証のエラーがそのフィールド・選択肢・Iteration を指していれば `github_option_gone` に読み替える (キャッシュの定義はその回の取る段で新しくなる) |
 | 送る値と同じ | 届いている。送らずに済ませる (`verify` の行もここで決まる) |
 | base と同じ | 送る |
 | どちらとも違う | `conflict` (GitHub の値と表示を `conflict` に置く)。利用者が `l` (base を今の値にして送る)・`s` (捨てる) を選ぶ |
@@ -256,7 +314,8 @@ nodes(ids: $items) { ... on ProjectV2Item { id isArchived project { id }
 | secondary rate limit (403・429 で `Retry-After` か文に `secondary rate limit`) | その回の送信をやめ、`push:pause_until` = 今 + `Retry-After` (無ければ 60 秒、続けて当たるたびに倍、15 分まで)。行は `pending` のまま、`attempts` を増やさない |
 | primary の上限 (残りが 200 点を切った・`RATE_LIMITED`) | 取る側と同じく、上限が戻るまで休む |
 | 401 | 今と同じ (トークンが断られた。ログインし直しの案内) |
-| `INSUFFICIENT_SCOPES`・`FORBIDDEN` (権限) | `push:blocked = scope`。行は `pending` のまま。`warnings` と `!` の見出しに「GitHub に書く権限がありません (docs/github.md の「書き込み」)。gh を借りているときは `gh auth refresh -s project`」 |
+| `INSUFFICIENT_SCOPES` (トークンの権限) | `push:blocked = scope` で GitHub の書き込みを全部止める。行は `pending` のまま。`warnings` と `!` の見出しに「GitHub に書く権限がありません (docs/github.md の「書き込み」)。gh を借りているときは `gh auth refresh -s project`」 |
+| `FORBIDDEN` (その Project・リポジトリへの権利・SSO) | その Project (か リポジトリ) の行だけを `failed` にし、`gh_projects.can_update = 0` にする (次の定義の取り直しで戻る)。ほかの行は送り続ける。理由は Projects 設計 3 章の SSO の文か「この Project を変える権利がありません」 |
 | `NOT_FOUND` (Item・Project・リポジトリ) | 先読みの「Item が無い」と同じ |
 | そのほかの検証のエラー (`UNPROCESSABLE` など) | `failed`。理由は termsafe を通して 200 字で切る |
 | 応答が 8 MiB を超える・形が合わない | 応答が来なかったときと同じ |
@@ -282,8 +341,9 @@ asagao の決まり (どれも store.db を使う全部のプロセスで合わ�
 
 ## 7. ログインと初期化
 
-- 積むときの世代 (`gen`) と今の世代が違う行は送らない (5 章の 3)。別のアカウントで積んだ変更を今のアカウントで送らないため。`R` (再送) で利用者が今のアカウントで送ると決めたときだけ、`gen` を今の値にして送る。
-- `ResetGitHub` (ログアウト・別のアカウントで取り直す) は、送っていない GitHub の行を破棄の記録に移してから消す (4 章)。キャッシュの Item が消えるので、行を残しても送り先が分からなくなるため。破棄の記録は `!` の「最近破棄した変更」に出る。
+- 積んだときの viewer と今の viewer が違う行は送らない (5 章の 3)。別のアカウントで積んだ変更を今のアカウントで送らないため。同じアカウントで入り直しただけ (世代だけが進んだ) なら、そのまま送る。
+- 別のアカウントと分かったとき (同期の取る段の `resetGitHubTx(keepLogin)`) とログアウト (`ResetGitHub`) は、どちらも `push.github.lock` を待って取ってから (60 秒まで。取れなければ「GitHub に送っている途中です。あとでやり直してください」で何もしない)、送っていない GitHub の行を破棄の記録に移して消す (4 章)。キャッシュの Item が消えるので、行を残しても送り先が分からなくなるため。破棄の記録は `!` の「最近破棄した変更」に出る。作る行の `item_links` は 4 章の「取り消し」の表と同じに直す (送ったか分からない手元のタスクは `maybe` のまま、同じ viewer で送るときに印で確かめる)。
+- **再送 (`R`・MCP の `resolve_outbox` の `retry`)**: GitHub の行も使える。作る行 (`create_draft`・`create_issue`) は、一度でも送っていれば (`sent_at` が空でない) `verify` を残したまま `pending` に戻し、送る前に必ず印で照合する (今の `RetryOp` は `verify` を消すので、GitHub の作る行では消さない)。競合の `keep_local` (`l`)・`use_remote` (`s`)・`discard` (`d`) も Asana と同じ意味で使え、`discard` は上の「取り消し」の表のとおり。
 - Asana の初期化は GitHub の行・破棄の記録・`gh_state` に触らない。
 
 ## 8. 段 3: 手元のタスクを GitHub に送る
@@ -308,10 +368,14 @@ asagao の決まり (どれも store.db を使う全部のプロセスで合わ�
 手元のタスク ──(1) 送る権利を取る (item_links sent: desk → github, sending, dst = gh:new:…)
              ──(2) キャッシュに仮の Item (gh:new:…, ⇡) を作る
              ──(3) outbox: create_draft か create_issue、続けて set_field (Status・期日)
-GitHub の送信 ─(4) 作る → 本物の id を受け取る → 仮の id を付け替え (RepointTx)
-             ──(5) Issue なら add_to_project (付け替えまで待つ) → Item の id
-             ──(6) 手元の後始末 (上げた印にする・メモに移す) と、set_field を送る
+GitHub の送信 ─(4) 下書き: addProjectV2DraftIssue → 返った projectItem.id で仮の id を付け替え (RepointTx)
+                  Issue:  createIssue → Issue の id を行に残し、行を add_to_project に変える (仮の id のまま)
+             ──(5) Issue: addProjectV2ItemById → 返った Item の id で仮の id を付け替え
+             ──(6) 手元の後始末 (上げた印にする・メモに移す) と、仮の id を待っていた set_field を送る
 ```
+
+- 付け替えるのは、いつも Project の Item の id (`gh:PVTI_…`)。Issue の id (`gh:I_…`) では付け替えない (`set_field` と `item_links` が Item を指すように)。
+- `createIssue` の入力の `projectV2Ids` で (4)・(5) を 1 本にできるかは実装で確かめる。できても Item の id を得るのに読む要求が要り、送れたか分からないときの照合も 2 つの段で同じなので、2 段のままにする。
 
 - (1) は置き場所の設計 1 章の `ClaimSendTx`。2 回送っても 1 回目の結果を返す (`moved` に `desk:…` → `gh:PVTI_…`)。`returned` の行を GitHub に送り直すときは `dst_place`・`target` を書き換える。
 - 仮の id の対応 (`gh:new:…` → 本物) は `gh_state` の `id:gh:new:…` に置く (置き場所の設計 1 章)。
@@ -320,15 +384,17 @@ GitHub の送信 ─(4) 作る → 本物の id を受け取る → 仮の id �
 
 ### 送れたか分からないとき (照合)
 
-作る行 (`create_draft`・`create_issue`) で応答が来なかったときは、`verify` にして、次に送る前に GitHub を探す (Asana の照合と同じ時間の決まり: 最初に送った時刻 − 2 分からあと。見つからなければ最後に送ってから 1 分待って送り直す)。
+作る行 (`create_draft`・`create_issue`) で応答が来なかったときは、`verify` にして、次に送る前に GitHub を探す。印は行ごとに違うので、時刻で絞らなくても取り違えない。時刻は「どこまで探せば探し切ったか」を決めるためだけに使い、手元の時計ではなく GitHub の応答の `Date` の時刻 (送ったときに行に残す `sent_at_server`) で比べる。
 
-| 種類 | 探す場所 | 同じとみなす条件 |
+| 種類 | 探す場所 | 探し切ったとき |
 |---|---|---|
-| `create_draft` | `node(project).items(last: 100)` の下書き | 本文に行の印があり、作った人が自分 (viewer) |
-| `create_issue` | `repository.issues(first: 30, orderBy: CREATED_AT DESC, filterBy: {createdBy: viewer, since: 最初に送った時刻 − 2 分})` | 本文に行の印がある |
+| `create_draft` | `node(project).items(last: 100, before: …)` を後ろからページで (新しい Item は後ろに足されるため)。下書きで、本文に行の印があり、作った人が viewer のもの | Project の Item を全部 (2,000 まで) 見た |
+| `create_issue` | `repository.issues(first: 50, orderBy: {field: CREATED_AT, direction: DESC}, filterBy: {createdBy: viewer})` をページで。本文に行の印があるもの | 作った時刻が `sent_at_server` − 2 分より古い Issue まで来た |
 
-- 見つかった: 送ったものとして (4) から続ける。2 つ以上 (印は行ごとに違うので、ふつうは起きない): いちばん古いものを採り、`warnings` に「同じ印のものが 2 つありました: …」と出す (利用者に聞かない。もう一方は利用者が GitHub で消す)。
-- 探す要求が失敗した: `verify` のまま次の回に。探す要求は 6 章の読む 10 本に入る。
+- 見つかった: 送ったものとして (4) から続ける。2 つ以上 (ふつうは起きない): いちばん古いものを採り、`warnings` に「同じ印のものが 2 つありました: …」と出す (利用者に聞かない。もう一方は利用者が GitHub で消す)。
+- 探し切って見つからない: 最後に送ってから 1 分たっていれば送り直す (Asana の照合と同じ)。たっていなければ次の回に。
+- 探し切れなかった (読む 10 本の枠を使い切った・探す要求が失敗した): 送り直さず、続きのカーソルを行に残して `verify` のまま次の回に続ける (「確かめられなければ保留にして、次の同期で再確認する」)。
+- 照合の印と本文: 送る前に、メモの中の `<!-- asagao:send:` を取り除く (利用者や agent が書いた偽の印で照合をだまさない)。照合は本文の末尾の印だけを見る。チェックリスト・署名・印を付けたあとの本文全体が GitHub の上限 (65,536 字) を超えるなら送る前に断る。
 - 印は 22 字の乱数 (128 bit)。`<!-- asagao:send:… -->` は GitHub の表示には出ないが、編集の画面では見える (「決めること」の 4)。
 - `add_to_project` は何度送っても同じ (GitHub は同じ中身の Item を返す) なので照合しない。
 
@@ -391,15 +457,17 @@ $ asagao task send desk:8f3a --github-project amasok/1 --issue-repo amasok/asaga
 | `dry_run` | bool | 送るものと、送らないものと、`confirm` を返す |
 | `confirm` | string | `dry_run` が返した確認札 |
 
-- 確認札: `dry_run` のたびにサーバーが 22 字の乱数を作り、(手元のタスク・行き先・送る中身のハッシュ) と結んでプロセスのメモリに置く。10 分で切れ、1 回使えば消える。本番の呼び出しは、同じ引数で、中身が変わっていない札を付けたときだけ送る。無い・違う・切れた札は「先に dry_run: true で呼び、利用者に見せてから、返った confirm を付けてください」で断る (agent が見せずに送ることを防ぐ。利用者の確認そのものは Claude Code の許可で行う)。
+- 確認札: `dry_run` のたびにサーバーが 22 字の乱数を作り、(手元のタスク・行き先・送る中身のハッシュ) と結んでプロセスのメモリに置く。10 分で切れ、1 回使えば消える。本番の呼び出しは、同じ引数で、中身が変わっていない札を付けたときだけ送る。無い・違う・切れた札は「先に dry_run: true で呼び、利用者に見せてから、返った confirm を付けてください」で断る。札が守るのは「dry_run を飛ばして送ること」と「見せた中身と違うものを送ること」だけで、agent が dry_run の結果を利用者に見せずに続けて送ることは防げない。利用者の確認そのものは Claude Code の許可 (毎回の確認) で行う。
 - `send_to_github` は `asagao hook allow-local-only` の許可リストに入れない (どんな引数でも許可しない)。docs/mcp.md に「settings.json の `permissions.allow` に入れない」と書く。
+- `send_to_github` は `desk:` の id を受け取るので、`internal/mcpserver/desk.go` の手元のツールの一覧 (`deskTools`) に足す (足さないと、手元の id を断る `refuseDesk` が止める)。
 
 ## 9. agent (MCP・CLI の agent) から書くときの守り
 
 | 守り | 中身 |
 |---|---|
 | 書き手 | outbox の行の `by` は入り口が決める (`tui`・`cli`・`cli:agent`・`mcp:<クライアントの名前>`。`desk.ByMCPClient` で形をそろえたもの)。ツールの引数で渡せない (入力の型に無く、知らない引数は今のとおり断る)。`!` の一覧と `--json` に `by` を出す |
-| 署名 | agent (`cli:agent`・`mcp:…`) が作る下書き・Issue は、本文の末尾 (印の前) に `— asagao から mcp:claude-code が作成` を付ける (「決めること」の 5)。フィールドの変更には付けられないので、`by` を記録するだけ |
+| 署名 | agent (`cli:agent`・`mcp:…`) が作る下書き・Issue は、本文の末尾 (印の前) に ``— asagao から `mcp:claude-code` が作成`` を付ける (「決めること」の 5)。名前は英数字と `._-` だけを残して 64 字で切り、コードスパンに入れる (MCP のクライアントの名前は相手が決めるので、`@` のメンション・リンク・`-->` を公開の本文に入れさせない)。フィールドの変更には付けられないので、`by` を記録するだけ |
+| CLI の agent | `cli:agent` には確認札も回数の上限も無い (CLI は 1 回ごとのプロセスで数えられない)。守りは Claude Code の Bash の許可 (`asagao task send` を許可リストに入れない) で、docs/agents.md に書く。`task send --github-project` は、agent のとき (`cli:agent`) `--dry-run` を先に実行していなければ断る (直前の dry-run を `gh_state` の `dryrun:<desk の id>` に 10 分残す) |
 | 書ける先 | 同期している Project のうち `can_update` が真のもの、キャッシュにある Item、定義にあるフィールド・選択肢・Iteration、設定 `repos` のリポジトリだけ。id は全部キャッシュから引く (0 章)。`gh:PR_…`・`gh:PVT_…` を `update_task` に渡したら「GitHub の Project の Item (gh:PVTI_…) だけを変えられます」 |
 | 値 | 3 章の表の形だけ。テキストは 1 KiB・1 行・制御文字なし (送る前に断る。GitHub の値として残さない)。タイトル 256 字・本文 60,000 字 |
 | 回数 | 1 つの MCP サーバーのプロセスで、1 時間に GitHub のフィールドの変更 60 回・`send_to_github` (本番) 10 回まで。超えたら「1 時間に GitHub に書ける回数を超えました」で断り、積まない (6 章の全体の上限より小さい) |
@@ -420,11 +488,11 @@ $ asagao task send desk:8f3a --github-project amasok/1 --issue-repo amasok/asaga
 
 ### 主なテスト
 
-- 段 1: 値を変える → すぐ送る / オフラインで積んで同期で送る。同期の取り直しで積んだ値が戻らない。GitHub で同じ欄が変わっていたら `conflict`、送る値と同じなら送らない。当てたあと応答が無ければ、次の回の先読みで済ませ、mutation は 1 本だけ。secondary rate limit で休み、休みのあいだは送らず、明けたら送る。権限が無いと `push:blocked` と案内。Item が外されていたら破棄の記録。11 件のフィールドの変更が 2 本の要求になり、あいだが 1 秒以上。
+- 段 1: 値を変える → すぐ送る / オフラインで積んで同期で送る。同期の取り直しで積んだ値が戻らない。GitHub で同じ欄が変わっていたら `conflict`、送る値と同じなら送らない。当てたあと応答が無ければ、次の回の先読みで済ませ、mutation は 1 本だけ。secondary rate limit で休み、休みのあいだは送らず、明けたら送る。権限が無いと `push:blocked` と案内。Item が外されていたら破棄の記録。11 件のフィールドの変更が 2 本の要求になり、あいだが 1 秒以上。同じアカウントで `auth login` し直しても送る。別のアカウントなら送らずに破棄の記録。1 つの Project の `FORBIDDEN` でほかの Project の行は送られる。送れた直後に古い応答の同期が来ても値が戻らない。
 - 混ざらない: GitHub の行があるときの Asana の push・`reset`・照合が GitHub の行に触らない。`ResetGitHub` が Asana の行に触らない。Asana の行に `gh:` の id を積めない。GitHub の行に Asana の gid・知らない形の id を積めない。
 - agent: `by` を引数で変えられない。60 回を超えると断る。キャッシュに無い Item・定義に無い選択肢・`gh:PR_…` を断り、偽の GitHub に何も届かない。テキストの改行・制御文字・1 KiB 超えを断る。フックが `gh:` への書き込みを許可しない。確認札の無い・切れた・中身の変わった `send_to_github` を断る。
 - 段 2: 置き場所の設計 1 章のテスト (移し替えの表・消して戻しても送れない・移行の前の JSONL)。
-- 段 3: 当てたあと応答が無い作成を印で見つけて二重に作らない。見つからなければ 1 分待って 1 回だけ送り直す。Issue を作ったあと `add_to_project` が失敗しても Issue は 1 つ。2 回送っても 1 つ。Asana の初期化で送っている途中の行が変わらない。
+- 段 3: 当てたあと応答が無い作成を印で見つけて二重に作らない。見つからなければ 1 分待って 1 回だけ送り直す。Issue を作ったあと `add_to_project` が失敗しても Issue は 1 つ。2 回送っても 1 つ。Asana の初期化で送っている途中の行が変わらない。手元の時計が 5 分進んでいても照合で見つける。探し切れない (読む枠を使い切る) ときは送り直さない。送れたか分からない作る行を `R` で再送しても照合してから送る。ひと回りを取り切っても仮の Item と付け替えた Item が消えない。メモに偽の印があっても照合に使わない。取り消し・ログアウトで `item_links` が 4 章の表のとおりになる。
 
 ### 本物の GitHub で確かめるとき
 
@@ -432,9 +500,9 @@ $ asagao task send desk:8f3a --github-project amasok/1 --issue-repo amasok/asaga
 
 - **分ける**: 設定・データ・トークンを `~/asagao-test` に分けた `~/asagao-test/asagao` を通す (Asana と同じ)。ふだんのトークン・keychain・`~/.config/asagao`・gh のトークンには触らない。
 - **トークン**: テスト用の classic PAT (`project`・`repo`)。終わったら利用者が消す。
-- **書く先**: 利用者のアカウントに作った、名前が `asagao-test-` で始まる非公開のリポジトリ 1 つと Project 1 つだけ。ほかの Project・リポジトリ・ほかの人のものには触らない。設定の `projects`・`repos` にもそれだけを書く。
+- **書く先**: Project は、利用者が確認用に作った `amasok/2` (ユーザー amasok の Project の 2 番。利用者が「好きに使っていい」としたもの) だけ。Issue を作るリポジトリは、利用者のアカウントに作った、名前が `asagao-test-` で始まる非公開のリポジトリ 1 つだけ。ほかの Project・リポジトリ・ほかの人のものには触らない。設定の `projects`・`repos` にもそれだけを書く。
 - **量**: mutation は 1 分に 20 本まで、全部で 200 本まで。
-- **後片付け**: 作った Issue・下書き・Project・リポジトリを消す (リポジトリの削除は `delete_repo` の権限が要るので利用者が行う)。
+- **後片付け**: 作った Issue・下書き・リポジトリを消す (リポジトリの削除は `delete_repo` の権限が要るので利用者が行う)。`amasok/2` は消さず、確かめで作った Item だけを外す。
 - 確かめたこと (Project の `updatedAt` がフィールドの変更で変わるか、点数、`Retry-After` の形、fine-grained でユーザーの Project に書けるか) を docs/github.md に書く。
 
 ## 11. 文書
