@@ -1,0 +1,108 @@
+// Package model holds the types of what asagao reads from GitHub (Issue #104): the pull
+// requests as the client (internal/github) gives them, already checked and cut to their
+// bounds, and the client's errors. Types only, like asana/model: the GitHub provider
+// (internal/ghsync) uses them without the client.
+package model
+
+import (
+	"errors"
+	"time"
+)
+
+// Pull is a pull request as asagao keeps it. Its strings are checked for their form
+// (node id, repository, logins) and cut to their bounds; the enumerations are mapped to
+// asagao's values ("" for a value it does not know).
+type Pull struct {
+	ID                string // the GraphQL node id (without "gh:")
+	Repo              string // owner/name
+	Number            int
+	Title             string // at most 512 characters
+	Body              string // the first 64 KiB, to read the references from (not kept)
+	Author            string // the login ("" when it is not of a login's form, or a ghost)
+	AuthorAssociation string // OWNER, MEMBER, COLLABORATOR, CONTRIBUTOR, FIRST_TIME_CONTRIBUTOR, FIRST_TIMER, MANNEQUIN, NONE or ""
+	HeadRef           string // the branch, at most 255 bytes
+	State             string // draft, open, merged, closed or ""
+	ReviewDecision    string // approved, changes_requested, review_required or ""
+	Reviews           []Review
+	Requests          []Request
+	Unresolved        int // unresolved review threads among the first 100; 101 means more than 100
+	CI                string
+	UpdatedAt         time.Time
+}
+
+// The states of a pull request.
+const (
+	StateDraft  = "draft"
+	StateOpen   = "open"
+	StateMerged = "merged"
+	StateClosed = "closed"
+)
+
+// UnresolvedMore is Pull.Unresolved when more than 100 threads are unresolved.
+const UnresolvedMore = 101
+
+// Review is one reviewer's latest review.
+type Review struct {
+	Author            string    `json:"author"`
+	AuthorAssociation string    `json:"author_association,omitempty"`
+	State             string    `json:"state"` // approved, changes_requested, commented, dismissed
+	SubmittedAt       time.Time `json:"submitted_at,omitzero"`
+}
+
+// Request is a review asked of a person (Login) or a team (Team, "org/slug").
+type Request struct {
+	Login string `json:"login,omitempty"`
+	Team  string `json:"team,omitempty"`
+}
+
+// Viewer is the account of the token.
+type Viewer struct {
+	ID    string
+	Login string
+}
+
+// Rate is what an answer said of the points left (zero when it said nothing).
+type Rate struct {
+	Remaining int
+	Cost      int
+	ResetAt   time.Time
+	Known     bool
+}
+
+// Page is one page of pull requests (of a repository, or of a search), with the viewer and
+// the rate limit the same answer gave. Dropped is how many came in a form asagao does not
+// keep (a malformed id or repository).
+type Page struct {
+	Pulls     []Pull
+	Dropped   int
+	HasNext   bool
+	EndCursor string
+	Viewer    Viewer
+	Rate      Rate
+}
+
+// Nodes is the answer for pull requests asked by id: the ones GitHub gave, and the ids it
+// gave nothing for (gone, or not to be seen with this token: NOT_FOUND, FORBIDDEN, null).
+type Nodes struct {
+	Pulls   []Pull
+	Missing []string
+	Dropped int
+	Viewer  Viewer
+	Rate    Rate
+}
+
+var (
+	// ErrUnauthorized is a 401: the token is wrong, expired or revoked.
+	ErrUnauthorized = errors.New("github: the token was refused (401)")
+	// ErrRepoNotFound is a repository GitHub does not show to this token.
+	ErrRepoNotFound = errors.New("github: the repository was not found (or is not visible to this token)")
+)
+
+// RateLimitedError is GitHub asking to wait (a secondary rate limit: 403/429 with
+// Retry-After or x-ratelimit-reset, or a RATE_LIMITED error): nothing more is asked until
+// Until.
+type RateLimitedError struct{ Until time.Time }
+
+func (e *RateLimitedError) Error() string {
+	return "github: rate limited until " + e.Until.Format(time.RFC3339)
+}
