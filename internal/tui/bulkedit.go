@@ -128,6 +128,12 @@ func (m *Model) showEditFields(msg editFieldsMsg) {
 	} else {
 		tasks = []readmodel.TaskSummary{msg.detail.TaskSummary}
 	}
+	m.picker = m.editFieldsPicker(tasks, msg)
+}
+
+// editFieldsPicker is the field list for tasks (the marked ones as shown now, or the one
+// task of msg.detail), with their values.
+func (m *Model) editFieldsPicker(tasks []readmodel.TaskSummary, msg editFieldsMsg) *picker {
 	title := "フィールドを編集（" + truncateRunes(tasks[0].Name, 30) + "）"
 	if msg.bulk != nil {
 		title = fmt.Sprintf("%d 件のフィールドを編集", len(tasks))
@@ -232,7 +238,41 @@ func (m *Model) showEditFields(msg editFieldsMsg) {
 	if p.cursor < 0 {
 		p.cursor = nextChoosable(p.items, 0, 1)
 	}
-	m.picker = p
+	return p
+}
+
+// refreshBulkPicker recomputes the values a chooser for the marked tasks shows, after the
+// list was reloaded (a sync, say) while it is open: pruneMarks has narrowed p.bulk to the
+// tasks as they are now (Issue #102). The field list is recomputed here; the tags of the
+// tasks are read again (the cmd).
+func (m *Model) refreshBulkPicker() tea.Cmd {
+	p := m.picker
+	if p == nil || p.bulk == nil {
+		return nil
+	}
+	switch p.kind {
+	case pickEditFields:
+		startOK := slices.ContainsFunc(p.items, func(it pickerItem) bool { return it.value == editStart })
+		q := m.editFieldsPicker(p.bulk, editFieldsMsg{bulk: p.bulk, project: p.project, fields: p.fields, startOK: startOK})
+		keepCursor(q, p)
+		m.picker = q
+	case pickBulkTag, pickBulkTagAction:
+		return m.bulkTagsFor(p.bulk, p)
+	}
+	return nil
+}
+
+// keepCursor puts the cursor of q on the item p's cursor is on, when q has it.
+func keepCursor(q, p *picker) {
+	if p.cursor < 0 || p.cursor >= len(p.items) {
+		return
+	}
+	for i, it := range q.items {
+		if it.choosable() && it.value == p.items[p.cursor].value {
+			q.cursor = i
+			return
+		}
+	}
 }
 
 // summarize is the value of tasks shown in the field list: the one task's, "すべて <値>"
@@ -471,12 +511,18 @@ type bulkTagsMsg struct {
 	tasks  []readmodel.TaskSummary
 	tags   []readmodel.TagCount
 	tagged map[string][]string // tag gid -> the gids of the tasks that have it
-	err    error
+	// refresh: the chooser these are read again for, after a reload (refreshBulkPicker);
+	// nil: open the tag list
+	refresh *picker
+	err     error
 }
 
 // bulkTags loads the tags, and those of each marked task (by gid, not by name: two tags
 // can share a name).
-func (m *Model) bulkTags(tasks []readmodel.TaskSummary) tea.Cmd {
+func (m *Model) bulkTags(tasks []readmodel.TaskSummary) tea.Cmd { return m.bulkTagsFor(tasks, nil) }
+
+// bulkTagsFor is bulkTags, for the chooser refresh when it is not nil.
+func (m *Model) bulkTagsFor(tasks []readmodel.TaskSummary, refresh *picker) tea.Cmd {
 	st, ctx := m.deps.App, m.ctx
 	return func() tea.Msg {
 		tags, err := st.Query().ListTags(ctx)
@@ -493,11 +539,15 @@ func (m *Model) bulkTags(tasks []readmodel.TaskSummary) tea.Cmd {
 				tagged[r.GID] = append(tagged[r.GID], t.GID)
 			}
 		}
-		return bulkTagsMsg{tasks: tasks, tags: tags, tagged: tagged}
+		return bulkTagsMsg{tasks: tasks, tags: tags, tagged: tagged, refresh: refresh}
 	}
 }
 
 func (m *Model) showBulkTags(msg bulkTagsMsg) {
+	if msg.refresh != nil {
+		m.refreshBulkTags(msg)
+		return
+	}
 	if msg.tasks = stillShown(msg.tasks, m.shownTasks()); len(msg.tasks) == 0 {
 		m.status = "対象のタスクが一覧から見えなくなったので取り消しました"
 		return
@@ -506,15 +556,52 @@ func (m *Model) showBulkTags(msg bulkTagsMsg) {
 		m.status = "タグがありません（1 件のタスクで space t から作れます）"
 		return
 	}
-	p := &picker{kind: pickBulkTag, title: fmt.Sprintf("%d 件のタグ", len(msg.tasks)), bulk: msg.tasks, tagged: msg.tagged}
-	for _, tg := range msg.tags {
+	m.picker = bulkTagPicker(msg.tasks, msg.tags, msg.tagged)
+}
+
+// bulkTagPicker is the tag list for tasks: each tag with how many of them have it.
+func bulkTagPicker(tasks []readmodel.TaskSummary, tags []readmodel.TagCount, tagged map[string][]string) *picker {
+	p := &picker{kind: pickBulkTag, title: fmt.Sprintf("%d 件のタグ", len(tasks)), bulk: tasks, tagged: tagged}
+	for _, tg := range tags {
 		hint := "付いていない"
-		if n := countIn(msg.tagged[tg.GID], msg.tasks); n > 0 {
+		if n := countIn(tagged[tg.GID], tasks); n > 0 {
 			hint = fmt.Sprintf("%d 件に付いている", n)
 		}
 		p.items = append(p.items, pickerItem{label: tg.Name, value: tg.GID, hint: hint})
 	}
-	m.picker = p
+	return p
+}
+
+// refreshBulkTags shows the tags read again after a reload (refreshBulkPicker) in the
+// chooser they were read for, if it is still open: its tasks as they are shown now.
+func (m *Model) refreshBulkTags(msg bulkTagsMsg) {
+	p := msg.refresh
+	if m.picker != p || len(msg.tags) == 0 {
+		return // closed meanwhile
+	}
+	// p is changed in place (not replaced), so that what a later reload reads is shown too;
+	// the tasks may have been narrowed again meanwhile: p.bulk is what is shown now
+	var q *picker
+	switch p.kind {
+	case pickBulkTag:
+		q = bulkTagPicker(p.bulk, msg.tags, msg.tagged)
+		keepCursor(q, p)
+	case pickBulkTagAction:
+		if len(p.items) == 0 {
+			return
+		}
+		q = bulkTagActionPicker(p.bulk, msg.tagged, p.tag, p.items[0].value[1:])
+		if p.cursor >= 0 && p.cursor < len(p.items) {
+			for i, it := range q.items {
+				if it.value[0] == p.items[p.cursor].value[0] { // 付ける / 外す
+					q.cursor = i
+				}
+			}
+		}
+	default:
+		return
+	}
+	p.title, p.items, p.cursor, p.tagged = q.title, q.items, q.cursor, q.tagged
 }
 
 // countIn is how many of tasks are in gids.
@@ -531,17 +618,21 @@ func countIn(gids []string, tasks []readmodel.TaskSummary) int {
 // bulkTagChosen offers to add the tag chosen to the marked tasks without it, or remove it
 // from those with it (a choice for no task is not offered).
 func (m *Model) bulkTagChosen(p *picker, item pickerItem) tea.Cmd {
-	has := countIn(p.tagged[item.value], p.bulk)
-	q := &picker{kind: pickBulkTagAction, title: fmt.Sprintf("%d 件に「%s」", len(p.bulk), item.label), bulk: p.bulk, tagged: p.tagged,
-		tag: item.value}
-	if n := len(p.bulk) - has; n > 0 {
-		q.items = append(q.items, pickerItem{label: fmt.Sprintf("付ける（%d 件に）", n), value: "+" + item.label})
+	m.picker = bulkTagActionPicker(p.bulk, p.tagged, item.value, item.label)
+	return nil
+}
+
+// bulkTagActionPicker offers to add the tag (gid, name) to tasks or remove it from them.
+func bulkTagActionPicker(tasks []readmodel.TaskSummary, tagged map[string][]string, tag, name string) *picker {
+	has := countIn(tagged[tag], tasks)
+	q := &picker{kind: pickBulkTagAction, title: fmt.Sprintf("%d 件に「%s」", len(tasks), name), bulk: tasks, tagged: tagged, tag: tag}
+	if n := len(tasks) - has; n > 0 {
+		q.items = append(q.items, pickerItem{label: fmt.Sprintf("付ける（%d 件に）", n), value: "+" + name})
 	}
 	if has > 0 {
-		q.items = append(q.items, pickerItem{label: fmt.Sprintf("外す（%d 件から）", has), value: "-" + item.label})
+		q.items = append(q.items, pickerItem{label: fmt.Sprintf("外す（%d 件から）", has), value: "-" + name})
 	}
-	m.picker = q
-	return nil
+	return q
 }
 
 // bulkTagAction confirms adding or removing the tag of p (pickBulkTagAction).

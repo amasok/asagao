@@ -91,18 +91,18 @@ func (t *Tasks) createOnDesk(ctx context.Context, in CreateTaskInput, now time.T
 	if err != nil {
 		return "", err
 	}
-	var unsupported []string
+	var unsupported, flags []string // flags: them as task create takes them
 	if in.Assignee != "" && in.Assignee != "me" {
-		unsupported = append(unsupported, "assignee")
+		unsupported, flags = append(unsupported, "assignee"), append(flags, "--assignee")
 	}
 	if len(in.Tags) > 0 {
-		unsupported = append(unsupported, "tags")
+		unsupported, flags = append(unsupported, "tags"), append(flags, "#タグ")
 	}
 	if len(unsupported) > 0 {
 		return "", &DeskUnsupportedError{Msg: fmt.Sprintf("%s cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on); create it in Asana, or send_to_asana it first",
 			joinFields(unsupported)),
-			CLI: fmt.Sprintf("手元のタスクには %s を設定できません（使えるのは name, notes, completed, due_on, start_on）。Asana に作るか、作ってから task send で Asana に上げてください",
-				joinFields(unsupported))}
+			CLI: fmt.Sprintf("手元のタスクには %s を設定できません（使えるのは 名前、--notes、--due、--start）。Asana に作るか、作ってから task send で Asana に上げてください",
+				strings.Join(flags, "、"))}
 	}
 	nt := desk.NewTask{Name: in.Name, NotesMD: in.Notes}
 	if nt.DueOn, err = ParseDue(in.Due, now); err != nil {
@@ -176,7 +176,8 @@ func (t *Tasks) createHereOnDesk(ctx context.Context, in CreateHereInput) (strin
 	parentDesk, projectDesk := isDesk(in.Parent), isDesk(in.Project)
 	if in.Parent != "" && !parentDesk {
 		if projectDesk {
-			return "", true, deskCross("", "parent %s is an Asana task and project %s is local-only; a task cannot be in both", in.Parent, in.Project)
+			return "", true, hereCross(fmt.Sprintf("親タスク %s は Asana のタスクで、プロジェクト %s は手元だけのプロジェクトです。タスクは両方には入れられません", in.Parent, in.Project),
+				"parent %s is an Asana task and project %s is local-only; a task cannot be in both", in.Parent, in.Project)
 		}
 		return "", createHereInAsana(in) != nil, createHereInAsana(in)
 	}
@@ -196,7 +197,8 @@ func (t *Tasks) createHereOnDesk(ctx context.Context, in CreateHereInput) (strin
 	}
 	if len(unsupported) > 0 {
 		return "", true, &DeskUnsupportedError{Msg: fmt.Sprintf("%s cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on); send_to_asana it first",
-			joinFields(unsupported))}
+			joinFields(unsupported)),
+			TUI: fmt.Sprintf("手元のタスクには %s を付けられません。先に Asana に上げてください", cliFields(capability.Task, unsupported))}
 	}
 	nt := desk.NewTask{Name: in.Name, DueOn: in.Due}
 	if parentDesk {
@@ -214,16 +216,24 @@ func (t *Tasks) createHereOnDesk(ctx context.Context, in CreateHereInput) (strin
 func createHereInAsana(in CreateHereInput) error {
 	switch {
 	case isDesk(in.Section):
-		return deskCross("", "section %s is local-only and project %s is in Asana; a task cannot be in both", in.Section, in.Project)
+		return hereCross(fmt.Sprintf("セクション %s は手元だけのセクションで、プロジェクト %s は Asana のプロジェクトです。タスクは両方には入れられません", in.Section, in.Project),
+			"section %s is local-only and project %s is in Asana; a task cannot be in both", in.Section, in.Project)
 	case in.Assignee != nil && isDesk(*in.Assignee):
-		return deskCross("", "%s is a local-only gid, not an Asana user; the assignee must be an Asana user", *in.Assignee)
+		return hereCross(fmt.Sprintf("%s は手元だけのデータで、Asana のユーザーではありません（担当者は Asana のユーザーにしてください）", *in.Assignee),
+			"%s is a local-only gid, not an Asana user; the assignee must be an Asana user", *in.Assignee)
 	}
 	for _, t := range in.Tags {
 		if isDesk(t.GID) {
-			return deskCross("", "tag %s is a local-only gid, not an Asana tag", t.GID)
+			return hereCross(fmt.Sprintf("タグ %s は手元だけのデータで、Asana のタグではありません", t.GID),
+				"tag %s is a local-only gid, not an Asana tag", t.GID)
 		}
 	}
 	return nil
+}
+
+// hereCross is deskCross for CreateHere, the TUI's quick add: tui is it in the TUI's words.
+func hereCross(tui, format string, args ...any) error {
+	return &DeskUnsupportedError{Msg: fmt.Sprintf(format, args...), TUI: tui}
 }
 
 // --- changing a task ---

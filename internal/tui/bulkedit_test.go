@@ -350,6 +350,109 @@ func TestBulkTags(t *testing.T) {
 	}
 }
 
+// The result counts as in conflict only the tasks whose entry this change joined: a task
+// with a conflict of another entry is not counted (Issue #102).
+func TestBulkResultCountsOnlyJoinedConflicts(t *testing.T) {
+	st, ctx := bulkFieldStore(t), context.Background()
+	if err := st.UpdateTaskLocal(ctx, "t1", map[string]any{"name": "ローカル"}, testNow); err != nil {
+		t.Fatal(err)
+	}
+	ops, _ := st.ListOps(ctx)
+	if len(ops) != 1 {
+		t.Fatalf("ops = %+v", ops)
+	}
+	if err := st.MarkOpConflict(ctx, ops[0].ID, map[string]any{"name": "サーバー"}); err != nil {
+		t.Fatal(err)
+	}
+	h := projectHarness(t, st, nil)
+	h.markRows("t1", "t3")
+	// a custom field is its own entry: t1's conflict of its name is not this change's
+	h.editFields("作業ステータス")
+	h.pickLabel("進行中")
+	h.key("y")
+	if f := h.footer(); !strings.Contains(f, "2 件の「作業ステータス」を「進行中」にしました") || strings.Contains(f, "競合中") {
+		t.Fatalf("result = %q", f)
+	}
+	// completing joins t1's update_task entry, which is in conflict
+	h.editFields("完了 / 未完了")
+	h.pickLabel("完了にする")
+	h.key("y")
+	if f := h.footer(); !strings.Contains(f, "（1 件は競合中のため、解決するまで送られません）") {
+		t.Fatalf("result = %q", f)
+	}
+}
+
+// A reload (a sync, say) while the field list or the tag list of the marked tasks is open
+// shows their values as they are now, the cursor staying where it was (Issue #102).
+func TestEditFieldsValuesAfterReload(t *testing.T) {
+	st, ctx := bulkFieldStore(t), context.Background()
+	h := projectHarness(t, st, nil)
+	h.markRows("t1", "t2")
+	h.menu("$")
+	hint := func(label string) string {
+		for _, it := range h.m.picker.items {
+			if strings.TrimSpace(it.label) == label {
+				return it.hint
+			}
+		}
+		t.Fatalf("no %q in %q", label, h.pickerLabels())
+		return ""
+	}
+	if got := hint("期日"); got != "ばらばら" {
+		t.Fatalf("期日 = %q", got)
+	}
+	h.key("G") // on the last field
+	cursor := h.m.picker.items[h.m.picker.cursor].value
+	if err := st.UpdateTaskLocal(ctx, "t2", map[string]any{"due_on": "2026-11-20"}, testNow); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SetCustomFieldLocal(ctx, "t2", "cf", "a", testNow); err != nil {
+		t.Fatal(err)
+	}
+	h.run(h.m.loadTasks())
+	if h.m.picker == nil || h.m.picker.kind != pickEditFields {
+		t.Fatalf("the list should stay open: %+v", h.m.picker)
+	}
+	if got := hint("期日"); !strings.HasPrefix(got, "すべて") {
+		t.Fatalf("期日 after the reload = %q, want すべて…", got)
+	}
+	if got := hint("作業ステータス"); got != "単一選択  すべて未着手" {
+		t.Fatalf("作業ステータス after the reload = %q", got)
+	}
+	if got := h.m.picker.items[h.m.picker.cursor].value; got != cursor {
+		t.Fatalf("cursor on %q, want %q", got, cursor)
+	}
+	h.key("esc")
+
+	// the tag list: t1 has 買い物
+	h.editFields("タグ")
+	if got := hint("買い物"); got != "1 件に付いている" {
+		t.Fatalf("買い物 = %q", got)
+	}
+	if _, err := st.AddTagLocal(ctx, "t2", "g1", "買い物", testNow); err != nil {
+		t.Fatal(err)
+	}
+	h.run(h.m.loadTasks())
+	if h.m.picker == nil || h.m.picker.kind != pickBulkTag {
+		t.Fatalf("the tag list should stay open: %+v", h.m.picker)
+	}
+	if got := hint("買い物"); got != "2 件に付いている" {
+		t.Fatalf("買い物 after the reload = %q", got)
+	}
+	// and the choice of what to do with it
+	if err := st.RemoveTagLocal(ctx, "t1", "g1", testNow); err != nil {
+		t.Fatal(err)
+	}
+	h.pickLabel("買い物")
+	if got := h.pickerLabels(); !slices.Equal(got, []string{"外す（2 件から）"}) {
+		t.Fatalf("actions = %q", got)
+	}
+	h.run(h.m.loadTasks())
+	if got := h.pickerLabels(); !slices.Equal(got, []string{"付ける（1 件に）", "外す（1 件から）"}) {
+		t.Fatalf("actions after the reload = %q", got)
+	}
+}
+
 // Marked tasks of several projects (My Tasks): the sections and custom fields cannot be
 // chosen, and the list says why instead of hiding them.
 func TestEditFieldsNotOneProject(t *testing.T) {

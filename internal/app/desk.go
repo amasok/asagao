@@ -116,6 +116,9 @@ type DeskUnsupportedError struct {
 	Op     string
 	Msg    string
 	CLI    string // Msg in the CLI's words (CLIText); "" for Msg itself
+	// TUI is Msg in the TUI's words (Japanese, saying why) for the refusals of CreateHere,
+	// its quick add; "": the TUI says only that local-only data cannot.
+	TUI string
 }
 
 func (e *DeskUnsupportedError) Error() string {
@@ -156,10 +159,46 @@ func (e *DeskUnsupportedError) CLIText() string {
 		}
 		supported := Capabilities(gid.PlaceDesk).Fields(kind)
 		return fmt.Sprintf("手元の%s %s には %s を設定できません（使えるのは %s）。先に %s で Asana に上げてください",
-			what, e.GID, strings.Join(e.Fields, ", "), strings.Join(supported, ", "), send)
+			what, e.GID, cliFields(kind, e.Fields), cliFields(kind, supported), send)
 	default:
 		return fmt.Sprintf("この操作は Asana のデータにだけ使えます。%s は手元だけのデータです（先に task send か project send で Asana に上げてください）", e.GID)
 	}
+}
+
+// cliTaskFields and cliProjectFields are the fields as the CLI says them: the flag that
+// sets one, else its name in Japanese (not MCP's arguments: due_on, start_on, ...).
+var (
+	cliTaskFields = map[string]string{
+		capability.FieldName: "名前", capability.FieldNotes: "--notes", capability.FieldCompleted: "完了 (complete / reopen)",
+		capability.FieldDueOn: "--due", capability.FieldStartOn: "--start",
+		capability.FieldAssignee: "担当者", capability.FieldTags: "タグ", capability.FieldFollowers: "フォロワー",
+		capability.FieldLiked: "いいね", capability.FieldProjects: "ほかのプロジェクト", capability.FieldResourceSubtype: "種類",
+		capability.FieldCustomType: "カスタムタイプ", capability.FieldCustomTypeStatus: "カスタムタイプのステータス",
+		capability.FieldApprovalStatus: "承認の状態", capability.FieldDependencies: "依存関係（待つタスク）",
+		capability.FieldDependents: "依存関係（待たれるタスク）", capability.FieldCustomFields: "カスタムフィールド",
+	}
+	cliProjectFields = map[string]string{
+		capability.FieldName: "--name", capability.FieldNotes: "--notes", capability.FieldColor: "--color",
+		capability.FieldArchived: "アーカイブ (project archive)", capability.FieldOwner: "--owner", capability.FieldMembers: "メンバー",
+		capability.FieldDueOn: "--due", capability.FieldStartOn: "--start",
+	}
+)
+
+// cliFields is fields of kind k as the CLI says them, joined.
+func cliFields(k capability.Kind, fields []string) string {
+	words := cliTaskFields
+	if k == capability.Project {
+		words = cliProjectFields
+	}
+	out := make([]string, len(fields))
+	for i, f := range fields {
+		if w, ok := words[f]; ok {
+			out[i] = w
+		} else {
+			out[i] = f
+		}
+	}
+	return strings.Join(out, "、")
 }
 
 // CLIWorded is an error whose own words are MCP's (its tools and arguments, in English):
