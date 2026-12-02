@@ -106,6 +106,82 @@ func TestUploadOpenAttackHardLinkSwapRace(t *testing.T) {
 	<-done
 }
 
+// #124: the race above, in its losing order, made on purpose. Open opens the name while it
+// is a hard link to the secret; the name is swapped to a plain file (the secret back to one
+// link) before the open file is statted, and back to the secret link right after. The link
+// count from that stat is 1 and the file at the name is again the one opened: Open must
+// still refuse it.
+func TestUploadOpenHardLinkSwappedAroundStat(t *testing.T) {
+	allowed := t.TempDir()
+	secret := filepath.Join(allowed, ".hidden-secret")
+	must(t, os.WriteFile(secret, []byte("SECRET"), 0o600))
+	target := filepath.Join(allowed, "n.txt")
+	must(t, os.Link(secret, target))
+	p := UploadPolicy{Allowed: []string{allowed}}
+
+	orig := statOpened
+	t.Cleanup(func() { statOpened = orig })
+	statOpened = func(f *os.File) (os.FileInfo, error) {
+		public := filepath.Join(allowed, "r.tmp")
+		must(t, os.WriteFile(public, []byte("public"), 0o600))
+		must(t, os.Rename(public, target)) // the secret has one link now
+		info, err := f.Stat()
+		if err == nil && links(info) != 1 {
+			t.Fatalf("setup: the opened file has %d links at the stat, want 1", links(info))
+		}
+		l := filepath.Join(allowed, "l.tmp")
+		must(t, os.Link(secret, l))
+		must(t, os.Rename(l, target)) // the name is the secret again
+		return info, err
+	}
+
+	f, err := p.Open(target)
+	if err == nil {
+		b, _ := io.ReadAll(f)
+		f.Close()
+		t.Fatalf("Open returned the file (%q), want refused as a hard link", b)
+	}
+}
+
+// #124: the folder swap above, at the moment of the open. A folder of the checked path is
+// a symlink to the secrets' folder when the file is opened: the open fails, whatever the
+// path looks like when it is checked again (a swap back in time would pass that check).
+func TestOpenNoFollowRefusesSymlinkedFolder(t *testing.T) {
+	root := mustEval(t.TempDir())
+	secretDir := filepath.Join(root, "secrets")
+	must(t, os.MkdirAll(secretDir, 0o700))
+	must(t, os.WriteFile(filepath.Join(secretDir, "a.txt"), []byte("SECRET"), 0o600))
+	allowed := filepath.Join(root, "allowed")
+	must(t, os.MkdirAll(allowed, 0o700))
+	must(t, os.Symlink(secretDir, filepath.Join(allowed, "sub")))
+	for _, path := range []string{
+		filepath.Join(allowed, "sub", "a.txt"),
+		filepath.Join(allowed, "sub", "..", "sub", "a.txt"),
+	} {
+		f, err := openNoFollow(path)
+		if err == nil {
+			b, _ := io.ReadAll(f)
+			f.Close()
+			t.Fatalf("openNoFollow(%s) opened %q through the symlinked folder, want refused", path, b)
+		}
+	}
+	// The same path with real folders opens, and reads as a blocking regular file.
+	must(t, os.Remove(filepath.Join(allowed, "sub")))
+	must(t, os.Mkdir(filepath.Join(allowed, "sub"), 0o700))
+	must(t, os.WriteFile(filepath.Join(allowed, "sub", "a.txt"), []byte("public"), 0o600))
+	f, err := openNoFollow(filepath.Join(allowed, "sub", "a.txt"))
+	if err != nil {
+		t.Fatalf("openNoFollow of a real path: %v", err)
+	}
+	defer f.Close()
+	if b, err := io.ReadAll(f); err != nil || string(b) != "public" {
+		t.Fatalf("read = %q, %v; want public", b, err)
+	}
+	if _, err := openNoFollow("rel/a.txt"); err == nil {
+		t.Fatal("openNoFollow of a relative path succeeded")
+	}
+}
+
 // What Open refuses, quickly: a FIFO, a folder, a symlink to /dev/zero, a hard link, a
 // symlink out of the allowed folder, a hidden file.
 func TestUploadOpenAttackRefused(t *testing.T) {

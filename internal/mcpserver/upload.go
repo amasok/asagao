@@ -86,14 +86,9 @@ func (p UploadPolicy) Open(path string) (*os.File, error) {
 // checkOpened checks the file f, opened at real (a path with no symlink in it when it was
 // checked).
 func checkOpened(f *os.File, real string) error {
-	info, err := f.Stat()
+	info, err := statOpened(f)
 	if err != nil {
 		return err
-	}
-	// A hard link has no symlink to resolve: a link here to ~/.ssh/id_ed25519 or to
-	// asagao's token would look like an ordinary file of this folder.
-	if info.Mode().IsRegular() && links(info) > 1 {
-		return errors.New("upload_attachment: files with more than one hard link cannot be uploaded (copy the file instead)")
 	}
 	// O_NOFOLLOW covers the last element of the path only: a folder above it replaced by
 	// a symlink between the check and the open leads somewhere else. The path must still
@@ -101,11 +96,23 @@ func checkOpened(f *os.File, real string) error {
 	if again, err := filepath.EvalSymlinks(real); err != nil || again != real {
 		return errUploadChanged
 	}
-	if at, err := os.Lstat(real); err != nil || !os.SameFile(at, info) {
+	at, err := os.Lstat(real)
+	if err != nil || !os.SameFile(at, info) {
 		return errUploadChanged
+	}
+	// A hard link has no symlink to resolve: a link here to ~/.ssh/id_ed25519 or to
+	// asagao's token would look like an ordinary file of this folder. The link count is
+	// read from the Lstat above, in the same call that showed the file at the path is the
+	// one opened (#124): the count from f.Stat is from an earlier moment, and the name
+	// can be swapped away (the secret back to one link) and back in between.
+	if at.Mode().IsRegular() && (links(at) > 1 || links(info) > 1) {
+		return errors.New("upload_attachment: files with more than one hard link cannot be uploaded (copy the file instead)")
 	}
 	return nil
 }
+
+// statOpened is f.Stat; a test swaps the file at the path right after it (#124).
+var statOpened = (*os.File).Stat
 
 // checkPath resolves path and returns the real file to upload, or why it is refused, by
 // its path: the folders it may be in, and not hidden.
