@@ -113,6 +113,7 @@ type UseCaseStore interface {
 	app.ResetStore
 	app.DeskStore
 	app.DeskQueryStore
+	app.PullLinkWriter
 }
 
 // UseCases are the use cases over st, writing rich text with richtext.Converter: what the
@@ -123,9 +124,14 @@ func UseCases[S UseCaseStore](st S) *app.UseCases {
 		Sections: st, TaskOps: st, Tags: st, Copies: st, FieldOptions: st, ProjectFields: st,
 		Notifications: st, Outbox: st, Goals: st, TimeTracking: st, Push: st, GitLink: st,
 		CustomIDs: st, QuickAdd: st, Query: st, ProjectOpen: st, ViewState: st, Reset: st,
-		Desk: st, DeskQuery: st,
+		Desk: st, DeskQuery: st, PullLinks: st,
 	}, richtext.Converter{})
 }
+
+// LoginHelp is how to log in to Asana again after err ("" when err is no login problem):
+// the authentication's (auth.LoginHelp), for app.RemoteConfig.LoginHelp. The entry points
+// ask the Remote (Remote.Help), which knows GitHub's too.
+func LoginHelp(err error) string { return auth.LoginHelp(err) }
 
 // CLIActor is who the CLI writes local-only data as (UseCases.WithDesk): desk.ByCLIAgent
 // when the environment says an agent runs it (ASAGAO_ACTOR=agent, CLAUDECODE=1, …;

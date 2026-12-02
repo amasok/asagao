@@ -77,7 +77,7 @@ func newRoot(a *app) *cobra.Command {
 	root.Flags().BoolVar(&a.offline, "offline", false, "Asana と同期せず、ローカルストアだけで TUI を起動する")
 	root.AddCommand(a.contextCmd(), a.agentGuideCmd())
 	root.AddCommand(a.authCmd(), a.syncCmd(), a.taskCmd(), a.searchCmd(), a.projectCmd(), a.commentCmd(), a.timeCmd(), a.outboxCmd(), a.mcpCmd(), a.tagCmd(), a.sectionCmd(), a.imageViewCmd(), a.keysCmd(), a.resetCmd(), a.inboxCmd(), a.searchesCmd(), a.apiCmd(), a.goalCmd(), a.portfolioCmd(), a.templateCmd())
-	root.AddCommand(a.gitCmd(), a.hookCmd(), a.localCmd())
+	root.AddCommand(a.gitCmd(), a.hookCmd(), a.localCmd(), a.prCmd())
 	return root
 }
 
@@ -107,6 +107,9 @@ type Wiring struct {
 	// Actor is who the commands write local-only (desk:) data as (wire.CLIActor: "cli", or
 	// "cli:agent" when an agent runs them); nil reads the environment the same way.
 	Actor func() string
+	// LoginHelp is how to log in to Asana again after an error (wire.LoginHelp), for the
+	// Remote: the commands ask the Remote (Remote.Help), not the authentication. nil: none.
+	LoginHelp func(err error) string
 }
 
 func Execute(w Wiring) {
@@ -162,7 +165,7 @@ func (a *app) remote(ctx context.Context, st *Local) *usecase.Remote {
 			return st.Port(api, a.cfg, "")
 		},
 		Downloaded: a.downloaded(st),
-		LoginHelp:  auth.LoginHelp,
+		LoginHelp:  a.wiring.LoginHelp,
 		GitHub:     a.githubConnect(st),
 		Links:      st.Links,
 	})

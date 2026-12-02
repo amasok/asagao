@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"errors"
+	"strconv"
+	"strings"
 	stdsync "sync"
 	"time"
 
@@ -20,6 +22,8 @@ type Provider interface {
 	Sync(ctx context.Context, o readmodel.SyncOptions) (readmodel.SyncResult, error)
 	// Details fetches an item's details (a pull request's comments).
 	Details(ctx context.Context, id string) error
+	// Pull fetches one pull request, to link it by hand; it writes nothing.
+	Pull(ctx context.Context, spec readmodel.PullSpec) (readmodel.FetchedPull, error)
 }
 
 // ErrProviderNotSetUp is RemoteConfig.GitHub's answer when GitHub is not in use (not logged
@@ -35,9 +39,56 @@ type providerConn struct {
 	connect func(ctx context.Context) (Provider, error)
 
 	dial  stdsync.Mutex // held while connecting: callers at the same time wait for one connection
-	mu    stdsync.Mutex // guards p and ready, never held while connecting (online never waits)
+	mu    stdsync.Mutex // guards p, ready and asked, never held while connecting (online never waits)
 	p     Provider
 	ready bool // a call through p returned
+	// asked is when each pull request was last fetched to link it (PullFetchInterval).
+	asked map[string]time.Time
+}
+
+// pullKey is how the pull requests fetched to link them are told apart.
+func pullKey(s readmodel.PullSpec) string {
+	if s.ID != "" {
+		return s.ID
+	}
+	return strings.ToLower(s.Repo) + "#" + strconv.Itoa(s.Number)
+}
+
+// mayAsk records that pull request s is fetched now, unless it was less than
+// PullFetchInterval ago (false).
+func (c *providerConn) mayAsk(s readmodel.PullSpec, now time.Time) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.asked == nil {
+		c.asked = map[string]time.Time{}
+	}
+	// What is past the interval is forgotten: the map stays small. One recorded at a later
+	// time than now (a caller that read the clock later, but came first) is within it.
+	for k, at := range c.asked {
+		if now.Sub(at) >= PullFetchInterval {
+			delete(c.asked, k)
+		}
+	}
+	k := pullKey(s)
+	if _, ok := c.asked[k]; ok {
+		return false
+	}
+	c.asked[k] = now
+	return true
+}
+
+// pull fetches pull request s to link it, once in PullFetchInterval.
+func (c *providerConn) pull(ctx context.Context, limit time.Duration, s readmodel.PullSpec, now time.Time) (readmodel.FetchedPull, error) {
+	p, err := c.get(ctx, limit)
+	if err != nil {
+		return readmodel.FetchedPull{}, err
+	}
+	if !c.mayAsk(s, now) {
+		return readmodel.FetchedPull{}, ErrPullFetchedLately
+	}
+	got, err := p.Pull(ctx, s)
+	c.done(p, err)
+	return got, err
 }
 
 func (c *providerConn) held() Provider {

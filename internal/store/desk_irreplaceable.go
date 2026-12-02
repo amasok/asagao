@@ -44,13 +44,27 @@ func (s *Store) irreplaceable(ctx context.Context) (string, error) {
 			desk = true
 		}
 	}
-	switch {
-	case desk && outbox:
-		return "手元だけのデータと未送信の変更", nil
-	case desk:
-		return "手元だけのデータ", nil
-	case outbox:
-		return "未送信の変更", nil
+	// The pull requests linked or unlinked by hand (#104): the user's decision, which no
+	// sync brings back (the links read from the text come back).
+	manual, err := s.manualLinksKept(ctx)
+	if err != nil {
+		return "", err
 	}
-	return "", nil
+	var what []string
+	if desk {
+		what = append(what, "手元だけのデータ")
+	}
+	if manual {
+		what = append(what, "手で結んだ・外した PR の結び付け")
+	}
+	if outbox {
+		what = append(what, "未送信の変更")
+	}
+	switch len(what) {
+	case 0:
+		return "", nil
+	case 1:
+		return what[0], nil
+	}
+	return strings.Join(what[:len(what)-1], "・") + "と" + what[len(what)-1], nil
 }

@@ -13,17 +13,19 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/auth/tokenstore"
 	"github.com/amasok/asagao/internal/config"
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// ErrNotLoggedIn is returned when neither ASANA_TOKEN nor stored credentials exist.
-var ErrNotLoggedIn = errors.New("ログインしていません。`asagao auth login --pat` で Personal Access Token（" + PATConsoleURL +
-	" で作成）を登録するか、`asagao auth login` で OAuth ログインしてください")
+// ErrNotLoggedIn is returned when neither ASANA_TOKEN nor stored credentials exist
+// (readmodel's value: the entry points look at it there).
+var ErrNotLoggedIn = readmodel.ErrNotLoggedIn
 
 // ErrLoginReplaced is returned by a running OAuth session when the store now holds a login
 // for another (or an unknown) user, made meanwhile in another process. It is not adopted:
 // the caller must build its client again, so the account check of the next sync applies
 // (sync.ErrAccountChanged) and nothing is sent as the other user by this session.
-var ErrLoginReplaced = errors.New("別の場所で別のアカウントにログインし直されました。新しいログインで同期し直します")
+// readmodel's value.
+var ErrLoginReplaced = readmodel.ErrLoginReplaced
 
 // EnvToken is the environment variable for a Personal Access Token (fallback for dev / headless).
 const EnvToken = "ASANA_TOKEN"

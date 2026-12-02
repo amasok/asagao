@@ -15,7 +15,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
-	"github.com/amasok/asagao/internal/auth"
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/imageview"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -698,8 +697,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.syncState.running = false
 		// After a login problem or another account, the Remote connects again next time,
 		// so a login made meanwhile (asagao auth login in another terminal) is picked up.
-		loginHelp := auth.LoginHelp(msg.err)
-		if errors.Is(msg.err, auth.ErrLoginReplaced) {
+		loginHelp := m.deps.Remote.Help(msg.err)
+		if errors.Is(msg.err, readmodel.ErrLoginReplaced) {
 			m.syncState.again = true // check the new login's account now, not in 5 minutes
 		}
 		// Another asagao (CLI, MCP server, another TUI) is syncing or sending: not an
@@ -1203,9 +1202,9 @@ func (m *Model) syncStatus() (string, bool) {
 		return markOffline + " アカウントが違うため同期を停止中", false
 	case m.deps.Remote.NeverConnects():
 		return markOffline + " オフライン", false
-	case errors.Is(m.syncState.err, auth.ErrNotLoggedIn):
+	case errors.Is(m.syncState.err, readmodel.ErrNotLoggedIn):
 		return markOffline + " 未ログイン（asagao auth login --pat）", false
-	case auth.LoginHelp(m.syncState.err) != "":
+	case m.deps.Remote.Help(m.syncState.err) != "":
 		return markOffline + " ログインし直してください（案内は下の行）", false
 	case m.syncState.err != nil:
 		if errors.Is(m.syncState.err, context.Canceled) {

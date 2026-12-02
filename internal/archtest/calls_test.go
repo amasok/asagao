@@ -23,6 +23,10 @@ const modulePath = "github.com/amasok/asagao/"
 // "Parse" is dates.Parse, "TaskNotes.FromMarkdown" is richtext.TaskNotes.FromMarkdown.
 var entryForbiddenCalls = map[string][]string{
 	"internal/dates": {"Parse"},
+	// Whether an error is a login problem, and how to log in again, the entry points ask
+	// the Remote (Remote.Help, readmodel's errors): it knows the place, Asana or GitHub
+	// (#104). The wiring gives the Remote the authentication's (wire.LoginHelp).
+	"internal/auth": {"LoginHelp", "ErrNotLoggedIn", "ErrLoginReplaced"},
 	"internal/richtext": {
 		"TaskNotes.FromMarkdown", "TaskNotes.PlainFromMarkdown",
 		"Comment.FromMarkdown", "Comment.PlainFromMarkdown",

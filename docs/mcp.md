@@ -81,6 +81,7 @@ flowchart LR
 | `create_status_update` | ステータス更新を投稿 |
 | `create_task_from_template` / `create_project_from_template` / `duplicate_project` | テンプレートからタスク / プロジェクトを作る、プロジェクトを複製（オンラインのみ） |
 | `mark_notifications` | 通知を既読 / 未読にする |
+| `link_pull_request` / `unlink_pull_request` | GitHub の PR をタスクに結ぶ / 結び付けを外す（`task`・`pull_request`）。結べるのはキャッシュにある PR・見るリポジトリの PR・自分の PR だけ。TUI で決めた組はやり直さない。合わせて 1 時間に 60 回まで |
 | `add_time_entry` / `update_time_entry` / `delete_time_entry` | 作業時間を記録する / 直す / 削除する |
 | `resolve_outbox` | 送れなかった変更を解決（こちらを採用 / Asana を採用 / 再送 / 取り消し） |
 
