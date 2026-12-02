@@ -45,6 +45,8 @@ var layers = map[string]layer{
 
 	"internal/app":  layerApp,
 	"internal/sync": layerApp,
+	// GitHub's provider (#104): like the sync, through its own ports.
+	"internal/ghsync": layerApp,
 
 	"internal/store":           layerAdapter,
 	"internal/asana":           layerAdapter,
@@ -59,11 +61,12 @@ var layers = map[string]layer{
 	// by the entry points (it is not in entryAdapters).
 	"internal/github": layerAdapter,
 
-	"internal/asana/model": layerShared,
-	"internal/readmodel":   layerShared,
-	"internal/ui/format":   layerShared,
-	"internal/settings":    layerShared,
-	"internal/repoctx":     layerShared,
+	"internal/asana/model":  layerShared,
+	"internal/github/model": layerShared,
+	"internal/readmodel":    layerShared,
+	"internal/ui/format":    layerShared,
+	"internal/settings":     layerShared,
+	"internal/repoctx":      layerShared,
 
 	"internal/termsafe": layerCommon,
 	"internal/xdg":      layerCommon,

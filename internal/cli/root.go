@@ -163,6 +163,8 @@ func (a *app) remote(ctx context.Context, st *Local) *usecase.Remote {
 		},
 		Downloaded: a.downloaded(st),
 		LoginHelp:  auth.LoginHelp,
+		GitHub:     a.githubConnect(st),
+		Links:      st.Links,
 	})
 	return st.remote
 }

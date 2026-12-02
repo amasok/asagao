@@ -3,6 +3,8 @@ package readmodel
 import (
 	"errors"
 	"time"
+
+	ghmodel "github.com/amasok/asagao/internal/github/model"
 )
 
 // GitHubAccount is the account a GitHub token belongs to (its viewer, Issue #104).
@@ -19,3 +21,71 @@ var ErrTokenRefused = errors.New("the token was refused")
 type WaitError struct{ Until time.Time }
 
 func (e *WaitError) Error() string { return "rate limited until " + e.Until.Format(time.RFC3339) }
+
+// ErrGitHubBusy is GitHub's cache held by another process's GitHub sync.
+var ErrGitHubBusy = errors.New("another asagao is syncing GitHub; try again in a moment")
+
+// ErrGitHubGeneration is a GitHub login or logout made since the provider connected: what it
+// fetched with the token before is not written (design 5 章「動いているプロセス」).
+var ErrGitHubGeneration = errors.New("the GitHub login changed since the connection was made")
+
+// PullRef is a task reference read from a pull request (commitref.Ref, as kept).
+type PullRef struct {
+	TaskGID   string `json:"task_gid,omitempty"`
+	CustomID  string `json:"custom_id,omitempty"`
+	Candidate bool   `json:"candidate,omitempty"`
+}
+
+// PulledPR is a pull request fetched, with the task references read from it.
+type PulledPR struct {
+	ghmodel.Pull
+	Refs []PullRef
+}
+
+// GitHubSave is what one GitHub sync writes, in one transaction: the pull requests fetched
+// (one without references is kept only when it is kept already or linked), the ids GitHub
+// gave nothing for (missing), the provider's state (a "" value deletes the key), and the
+// pull requests to forget (no active link, updated before PruneBefore). ResetFirst empties
+// GitHub's cache first (another account).
+type GitHubSave struct {
+	Pulls       []PulledPR
+	Missing     []string // node ids, without "gh:"
+	State       map[string]string
+	PruneBefore time.Time
+	ResetFirst  bool
+}
+
+// PullRefs is a pull request whose references are not all resolved yet (refs_open).
+type PullRefs struct {
+	ID          string // "gh:" + node id
+	Refs        []PullRef
+	UpdatedAt   string
+	RefsAskedAt string
+	// Version is the row as it was read (its fetched_at): resolving writes only over it.
+	Version string
+}
+
+// ProviderStatus is the state of a place other than Asana (MCP sync_status "providers").
+type ProviderStatus struct {
+	Place         string `json:"place"`
+	LastSync      string `json:"last_sync"`
+	Pulls         int    `json:"pulls"`
+	Error         string `json:"error"`
+	RateRemaining int    `json:"rate_remaining"`
+	PausedUntil   string `json:"paused_until"`
+}
+
+// PlaceSyncResult is what the sync of a place other than Asana did (JSON "providers").
+type PlaceSyncResult struct {
+	Place string `json:"place"`
+	// Skipped is why it did not sync: "recent" (synced less than a minute ago), "busy"
+	// (another process is), "rate_limit" (paused until PausedUntil); "" when it did.
+	Skipped       string   `json:"skipped"`
+	Pulls         int      `json:"pulls"`
+	Links         int      `json:"links"`
+	Cost          int      `json:"cost"`
+	RateRemaining int      `json:"rate_remaining"`
+	PausedUntil   string   `json:"paused_until"`
+	Warnings      []string `json:"warnings"`
+	Error         string   `json:"error"`
+}

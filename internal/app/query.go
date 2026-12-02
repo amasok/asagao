@@ -14,6 +14,8 @@ import (
 // lists, a task's detail, the inbox, the outbox. *store.Store satisfies it. Reads that
 // only a use case needs (resolving names before a write) stay in the write ports.
 type QueryStore interface {
+	// GitHub (#104): its state, nil when it is not in use
+	GitHubStatus(ctx context.Context) (*readmodel.ProviderStatus, error)
 	// tasks
 	ListTasks(ctx context.Context, f readmodel.TaskFilter) ([]readmodel.TaskSummary, error)
 	BuildFilter(ctx context.Context, spec readmodel.FilterSpec, now time.Time) (readmodel.TaskFilter, error)

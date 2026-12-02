@@ -44,6 +44,9 @@ type Ref struct {
 	// CustomID is the task's custom ID, as written ("ENG-123"), for a reference by custom
 	// ID. The entry point finds the task's gid in Asana.
 	CustomID string
+	// Candidate marks a custom ID read from a branch name ("eng-42-login", Issue #104): it
+	// may be no custom ID at all, so it is linked only when the cache knows it.
+	Candidate bool
 }
 
 // Key is what identifies the referenced task within one commit: the gid, or the custom ID.

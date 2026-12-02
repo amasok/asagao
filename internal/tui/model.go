@@ -437,7 +437,11 @@ func (m *Model) loadDetail(gid string) tea.Cmd {
 	}
 }
 
-func (m *Model) startSync() tea.Cmd {
+func (m *Model) startSync() tea.Cmd { return m.startSyncAsked(false) }
+
+// startSyncAsked starts a sync; asked is one the user asked for (r): GitHub is synced
+// even less than a minute after the last (#104).
+func (m *Model) startSyncAsked(asked bool) tea.Cmd {
 	if m.syncState.running || m.deps.Remote.NeverConnects() {
 		return nil
 	}
@@ -446,7 +450,7 @@ func (m *Model) startSync() tea.Cmd {
 	desk := m.deps.App.Desk(now)
 	return func() tea.Msg {
 		// the incomplete tasks are shown first (fetchCompleted)
-		res, err := remote.Sync(m.ctx, readmodel.SyncOptions{DeferCompleted: true})
+		res, err := remote.Sync(m.ctx, readmodel.SyncOptions{DeferCompleted: true, Interactive: asked})
 		// After the push, the desk is put right (what was sent, what came back); the tasks
 		// that may be in Asana are looked for there when the sync reached it (offline: only
 		// what the store can tell).

@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
 )
 
 func (a *app) syncCmd() *cobra.Command {
@@ -21,11 +22,17 @@ func (a *app) syncCmd() *cobra.Command {
 				return err
 			}
 			defer st.Close()
-			opts := readmodel.SyncOptions{ForceFull: full}
+			opts := readmodel.SyncOptions{ForceFull: full, Interactive: true}
 			if !a.json {
 				opts.Progress = func(f string, args ...any) { fmt.Fprintf(cmd.ErrOrStderr(), "  "+f+"\n", args...) }
 			}
 			res, err := a.remote(ctx, st).Sync(ctx, opts)
+			// GitHub's failure changes neither the result nor the exit code: a line on stderr.
+			for _, p := range res.Providers {
+				if p.Error != "" {
+					fmt.Fprintln(termsafe.Writer(cmd.ErrOrStderr()), "注意: "+p.Error)
+				}
+			}
 			if _, ok := readmodel.ErrorIn(err, readmodel.ErrAccountChanged); ok {
 				return accountChanged(ctx, st)
 			}

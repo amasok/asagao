@@ -136,8 +136,13 @@ func (s *Server) status(ctx context.Context) (SyncStatusOutput, error) {
 	if out.Outbox, err = s.query().ListOps(ctx); err != nil {
 		return out, err
 	}
-	out.LocalOnly, err = s.query().DeskStatus(ctx, s.Now())
-	return out, err
+	if out.LocalOnly, err = s.query().DeskStatus(ctx, s.Now()); err != nil {
+		return out, err
+	}
+	if gh, err := s.query().GitHubStatus(ctx); err == nil && gh != nil {
+		out.Providers = []readmodel.ProviderStatus{*gh}
+	}
+	return out, nil
 }
 
 func (s *Server) sync(ctx context.Context, _ *mcp.CallToolRequest, in SyncInput) (*mcp.CallToolResult, SyncOutput, error) {

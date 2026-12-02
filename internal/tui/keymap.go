@@ -297,7 +297,7 @@ func (m *Model) syncNow() tea.Cmd {
 		return nil
 	}
 	m.status = "同期しています…"
-	return m.startSync()
+	return m.startSyncAsked(true)
 }
 
 // --- rendering ---

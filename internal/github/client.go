@@ -18,6 +18,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
@@ -39,8 +40,8 @@ const (
 )
 
 var (
-	// ErrUnauthorized is a 401: the token is wrong, expired or revoked.
-	ErrUnauthorized = errors.New("github: the token was refused (401)")
+	// ErrUnauthorized is a 401: the token is wrong, expired or revoked (model's).
+	ErrUnauthorized = model.ErrUnauthorized
 	// ErrTooLarge is a response longer than MaxResponse.
 	ErrTooLarge = errors.New("github: the response is too large")
 	// ErrBadToken is a token that cannot be sent (empty, or with spaces or control
@@ -48,14 +49,8 @@ var (
 	ErrBadToken = errors.New("github: the token is empty or malformed")
 )
 
-// RateLimitedError is GitHub asking to wait (a secondary rate limit: 403/429 with
-// Retry-After or x-ratelimit-reset, or a RATE_LIMITED error): nothing more is asked until
-// Until.
-type RateLimitedError struct{ Until time.Time }
-
-func (e *RateLimitedError) Error() string {
-	return "github: rate limited until " + e.Until.Format(time.RFC3339)
-}
+// RateLimitedError is GitHub asking to wait until Until (model's).
+type RateLimitedError = model.RateLimitedError
 
 // APIError is another answer that is not a success: an HTTP status, or GraphQL errors
 // with no data. Message is GitHub's text, terminal-safe and at most 200 characters.
@@ -83,12 +78,7 @@ type GraphQLError struct {
 
 // RateLimit is what the answer said of the points left (rateLimit in the query, else the
 // x-ratelimit-* headers). Zero when it said nothing.
-type RateLimit struct {
-	Remaining int
-	Cost      int
-	ResetAt   time.Time
-	Known     bool
-}
+type RateLimit = model.Rate
 
 // Response is a successful answer: its data (to decode by the caller), the GraphQL errors
 // that came with it (a partial answer: a repository not found, for example) and the rate
@@ -214,11 +204,11 @@ func (c *Client) answer(resp *http.Response, raw []byte) (Response, error) {
 	}
 	var errs []GraphQLError
 	for _, e := range body.Errors {
-		ge := GraphQLError{Type: clip(e.Type, 64), Message: clip(e.Message, maxMessage)}
+		ge := GraphQLError{Type: c.clip(e.Type, 64), Message: c.clip(e.Message, maxMessage)}
 		for _, p := range e.Path {
 			switch v := p.(type) {
 			case string:
-				ge.Path = append(ge.Path, clip(v, 100))
+				ge.Path = append(ge.Path, c.clip(v, 100))
 			case float64:
 				ge.Path = append(ge.Path, strconv.Itoa(int(v)))
 			}
@@ -234,7 +224,7 @@ func (c *Client) answer(resp *http.Response, raw []byte) (Response, error) {
 		if msg == "" && len(errs) > 0 {
 			msg = errs[0].Message
 		}
-		return Response{}, &APIError{Status: resp.StatusCode, Message: clip(msg, maxMessage)}
+		return Response{}, &APIError{Status: resp.StatusCode, Message: c.clip(msg, maxMessage)}
 	}
 	if decodeErr != nil {
 		return Response{}, &APIError{Status: resp.StatusCode, Message: "the answer is not JSON"}
@@ -299,10 +289,7 @@ func (c *Client) rateOf(data json.RawMessage, h http.Header) RateLimit {
 }
 
 // Viewer is the account of the token.
-type Viewer struct {
-	ID    string // the node id
-	Login string
-}
+type Viewer = model.Viewer
 
 const viewerQuery = `query Viewer {
   viewer { id login }
@@ -368,6 +355,15 @@ func ValidLogin(s string) bool {
 
 // clip makes s terminal-safe, folds its line breaks and tabs into spaces, and cuts it to
 // at most n characters (never inside a character), with "…" when it was cut.
+// clip is clip of a text from GitHub, with the token (if GitHub echoes it) hidden first, so
+// that it is in no error.
+func (c *Client) clip(s string, n int) string {
+	if c.token != "" {
+		s = strings.ReplaceAll(s, c.token, "[token]")
+	}
+	return clip(s, n)
+}
+
 func clip(s string, n int) string {
 	s = strings.Map(func(r rune) rune {
 		if unicode.IsSpace(r) {

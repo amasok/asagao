@@ -35,8 +35,10 @@ func TestEntryPointsLeaveSyncToApp(t *testing.T) {
 		if l, _ := layerOf(p); l != layerEntry {
 			continue
 		}
-		if slices.Contains(g.pkgs[p].imports, syncPkg) {
-			found = append(found, p+": imports "+syncPkg)
+		for _, engine := range []string{syncPkg, "internal/ghsync", "internal/github"} { // GitHub's too (#104)
+			if slices.Contains(g.pkgs[p].imports, engine) {
+				found = append(found, p+": imports "+engine)
+			}
 		}
 		for _, name := range g.pkgs[p].files {
 			f, err := parser.ParseFile(fset, filepath.Join(g.pkgs[p].dir, name), nil, parser.SkipObjectResolution)

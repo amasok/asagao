@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/auth"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/settings"
@@ -115,11 +116,11 @@ func (a *app) withStore(cmd *cobra.Command, fn func(Store) error) error {
 	return fn(st.Store)
 }
 
-// bumpGitHub moves GitHub's login generation on, so that a running TUI or MCP server reads
-// the new token before it writes what it fetches.
+// bumpGitHub records the login: the generation moves on, so that a running TUI or MCP server
+// reads the new token before it writes what it fetches, and syncs use GitHub from now on.
 func (a *app) bumpGitHub(cmd *cobra.Command) {
 	err := a.withStore(cmd, func(st Store) error {
-		_, err := st.BumpGitHubGeneration(cmd.Context())
+		_, err := st.LoginGitHub(cmd.Context())
 		return err
 	})
 	if err != nil {
@@ -162,6 +163,43 @@ func (a *app) logoutGitHub(cmd *cobra.Command) error {
 	}
 	fmt.Fprintf(out, "GitHub からログアウトしました（%s から削除、GitHub のキャッシュも消しました。手で結んだものは残します）\n", from)
 	return nil
+}
+
+// githubConnect is how the Remote connects to GitHub over st (nil when the build has no
+// GitHub): the token is gh's ([github] token = "gh") or the one saved; with neither,
+// GitHub is not in use (usecase.ErrProviderNotSetUp).
+func (a *app) githubConnect(st *Local) func(ctx context.Context) (usecase.Provider, error) {
+	if st.GitHub == nil {
+		return nil
+	}
+	return func(ctx context.Context) (usecase.Provider, error) {
+		return st.GitHub(ctx, a.cfg, a.githubToken)
+	}
+}
+
+// githubToken reads GitHub's token: gh's, or the one saved (usecase.ErrProviderNotSetUp
+// when there is none).
+func (a *app) githubToken(ctx context.Context) (string, error) {
+	if a.githubUsesGH() {
+		if a.wiring.GHToken == nil {
+			return "", usecase.ErrProviderNotSetUp
+		}
+		return a.wiring.GHToken(ctx)
+	}
+	ts, err := auth.OpenProviderStore(a.cfg.Auth, auth.ProviderGitHub)
+	if err != nil {
+		return "", err
+	}
+	c, err := ts.Load(ctx)
+	switch {
+	case errors.Is(err, auth.ErrNoSavedLogin):
+		return "", usecase.ErrProviderNotSetUp
+	case err != nil:
+		return "", err
+	case c.PersonalAccessToken == "":
+		return "", usecase.ErrProviderNotSetUp
+	}
+	return c.PersonalAccessToken, nil
 }
 
 // githubStatus is GitHub's login for `auth status` (JSON "github").
