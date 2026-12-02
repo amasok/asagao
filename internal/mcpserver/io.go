@@ -1,0 +1,254 @@
+package mcpserver
+
+import (
+	"time"
+
+	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/readmodel"
+)
+
+// --- inputs / outputs ---
+
+type TaskFilterInput struct {
+	Assignee   string `json:"assignee,omitempty" jsonschema:"\"me\" (default for list_tasks without project), \"any\", or a user gid or name"`
+	Project    string `json:"project,omitempty" jsonschema:"project gid or name (partial match allowed)"`
+	Section    string `json:"section,omitempty" jsonschema:"section gid or exact name; requires project"`
+	Completion string `json:"completion,omitempty" jsonschema:"\"open\" (default for list_tasks), \"completed\" or \"all\""`
+	DueBefore  string `json:"due_before,omitempty" jsonschema:"due on or before this date (YYYY-MM-DD, today, tomorrow, +7d)"`
+	DueAfter   string `json:"due_after,omitempty" jsonschema:"due on or after this date"`
+	Overdue    bool   `json:"overdue,omitempty" jsonschema:"only incomplete tasks whose due date has passed"`
+	Tag        string `json:"tag,omitempty" jsonschema:"tag name or gid"`
+	Field      string `json:"field,omitempty" jsonschema:"custom field filter: \"name=value\" (option name or value text), or \"name\" for any value"`
+	Limit      int    `json:"limit,omitempty" jsonschema:"maximum number of tasks (default 100, at most 500)"`
+	// recent updates (an inbox substitute)
+	ModifiedWithinDays int `json:"modified_within_days,omitempty" jsonschema:"only tasks modified in the last N days, newest first (what changed recently)"`
+}
+
+// ListTasksInput is list_tasks' arguments: the filter, and what to group the project's
+// tasks by (#96).
+type ListTasksInput struct {
+	TaskFilterInput
+	Where   string `json:"where,omitempty" jsonschema:"\"asana\" (default: Asana's tasks), \"local\" (the local-only tasks; no default assignee) or \"all\" (both)"`
+	GroupBy string `json:"group_by,omitempty" jsonschema:"group a project's tasks (requires project): \"section\", \"assignee\", or a single-choice custom field of the project (name or gid). Without limit, up to 500 tasks are grouped. The groups are in Asana's order (sections, the field's options; assignees by name), tasks with no value last (未設定 / 未割り当て); tasks are then in groups, not in tasks"`
+}
+
+type SearchInput struct {
+	Query string `json:"query" jsonschema:"words to search for in task names, descriptions and comments"`
+	// Remote also searches Asana (Issue #36).
+	Remote bool   `json:"remote,omitempty" jsonschema:"also search Asana, for tasks the local cache lacks (needs to be online; found tasks are cached)"`
+	Where  string `json:"where,omitempty" jsonschema:"\"all\" (default: Asana's and the local-only tasks), \"asana\" or \"local\""`
+	TaskFilterInput
+}
+
+// SearchOutput is TasksOutput with what the search in Asana did (remote only).
+type SearchOutput struct {
+	Tasks []readmodel.TaskSummary `json:"tasks"`
+	Count int                     `json:"count"`
+	// RemoteFound is how many tasks Asana found (before the other filters).
+	RemoteFound int `json:"remote_found,omitempty"`
+	// Note says how Asana was searched, or why it could not be.
+	Note string `json:"note,omitempty"`
+}
+
+type TasksOutput struct {
+	// Tasks is null with group_by: the tasks are in Groups.
+	Tasks []readmodel.TaskSummary `json:"tasks"`
+	Count int                     `json:"count"`
+	// Groups are the tasks grouped as group_by says (list_tasks with group_by only).
+	Groups []app.GroupedTasks `json:"groups,omitempty"`
+	// Note says which tasks are not in the cache yet (a project not fetched, #54).
+	Note string `json:"note,omitempty"`
+	// Fetched is what was fetched from Asana for the project first (#54): tasks, requests.
+	Fetched *readmodel.OpenResult `json:"fetched,omitempty"`
+}
+
+type GetTaskInput struct {
+	GID     string `json:"gid" jsonschema:"task gid"`
+	Offline bool   `json:"offline,omitempty" jsonschema:"do not contact Asana; use only the local cache"`
+}
+
+type GetTaskOutput struct {
+	Task *readmodel.TaskDetail `json:"task"`
+	// DescriptionMarkdown is the description as Markdown (images as ![画像](asana:<gid>),
+	// readable with get_attachment).
+	DescriptionMarkdown string `json:"description_markdown"`
+	// Comments are the task's comments as Markdown, oldest first.
+	Comments []CommentOutput `json:"comments"`
+	// Note explains when the cache was used because Asana could not be reached, or that a
+	// local-only task was sent to Asana.
+	Note string `json:"note,omitempty"`
+	// MovedTo is the Asana task a local-only (desk:) task was sent as; MemoTask the
+	// local-only task that holds the comments not sent with it.
+	MovedTo  string `json:"moved_to,omitempty"`
+	MemoTask string `json:"memo_task,omitempty"`
+}
+
+type CommentOutput struct {
+	GID       string `json:"gid"`
+	Author    string `json:"author"`
+	CreatedAt string `json:"created_at"`
+	Markdown  string `json:"markdown"`
+	Pending   bool   `json:"pending"`
+	// Mine is set for my own comments: only these can be changed (update_comment,
+	// delete_comment).
+	Mine bool `json:"mine,omitempty"`
+	// Reactions are the emoji reactions on the comment (reacted: I am one of them).
+	Reactions []readmodel.Reaction `json:"reactions,omitempty"`
+}
+
+type ListProjectsInput struct {
+	All  bool   `json:"all,omitempty" jsonschema:"include projects I am not a member of"`
+	Team string `json:"team,omitempty" jsonschema:"only projects of this team (gid or name)"`
+}
+
+type ProjectsOutput struct {
+	Projects []readmodel.ProjectView `json:"projects"`
+}
+
+type SyncInput struct {
+	Full bool `json:"full,omitempty" jsonschema:"re-fetch everything and remove tasks deleted in Asana"`
+}
+
+type SyncStatusOutput struct {
+	LastSync *time.Time `json:"last_sync,omitempty"`
+	Tasks    int        `json:"tasks"`
+	Open     int        `json:"open_tasks"`
+	Pending  int        `json:"pending"`
+	Conflict int        `json:"conflicts"`
+	Failed   int        `json:"failed"`
+	// Outbox lists local changes not yet sent. Conflicts need the user to decide
+	// (asagao TUI "!" or `asagao outbox resolve`).
+	Outbox []outbox.Op `json:"outbox"`
+	// LocalOnly is what is kept on this computer only (desk:): the projects and tasks, those
+	// being sent to Asana, and the sends that came back lately (with why).
+	LocalOnly app.DeskStatus `json:"local_only"`
+}
+
+type SyncOutput struct {
+	Result readmodel.SyncResult `json:"result"`
+	Status SyncStatusOutput     `json:"status"`
+	// Note says why nothing was synced (another asagao process is syncing).
+	Note string `json:"note,omitempty"`
+}
+
+type CreateTaskInput struct {
+	Name     string   `json:"name" jsonschema:"task name"`
+	Parent   string   `json:"parent,omitempty" jsonschema:"parent task gid: create a subtask (project/section are ignored)"`
+	Project  string   `json:"project,omitempty" jsonschema:"project gid or name; omit to create in My Tasks"`
+	Section  string   `json:"section,omitempty" jsonschema:"section gid or exact name (default: first section)"`
+	DueOn    string   `json:"due_on,omitempty" jsonschema:"due date (YYYY-MM-DD, today, tomorrow, +7d)"`
+	StartOn  string   `json:"start_on,omitempty" jsonschema:"start date (YYYY-MM-DD, today, +7d); needs due_on and must not be after it (paid plans)"`
+	Assignee string   `json:"assignee,omitempty" jsonschema:"\"me\", \"none\", a user gid or name (default: me when no project)"`
+	Notes    string   `json:"notes,omitempty" jsonschema:"description in Markdown (headings, **bold**, lists, links); converted to Asana rich text"`
+	Tags     []string `json:"tags,omitempty" jsonschema:"tag names (created if they do not exist) or gids"`
+	// LocalOnly creates a local-only (desk:) task (Issue #99).
+	LocalOnly bool `json:"local_only,omitempty" jsonschema:"create a local-only task, kept on this computer and never sent to Asana (for your own notes): project is then a local-only project, default 作業メモ; assignee and tags are not taken"`
+}
+
+type UpdateTaskInput struct {
+	GID                string         `json:"gid" jsonschema:"task gid"`
+	Completed          *bool          `json:"completed,omitempty" jsonschema:"true to complete, false to reopen"`
+	Name               *string        `json:"name,omitempty" jsonschema:"new name"`
+	Notes              *string        `json:"notes,omitempty" jsonschema:"new description in Markdown, replacing the old one (keep ![画像](asana:<gid>) lines to keep images)"`
+	DueOn              *string        `json:"due_on,omitempty" jsonschema:"new due date (YYYY-MM-DD, today, tomorrow, +7d), or empty string to clear (clear start_on too if the task has one)"`
+	StartOn            *string        `json:"start_on,omitempty" jsonschema:"new start date (YYYY-MM-DD, today, +7d), or empty string to clear; the task needs a due date (now or in due_on) on or after it (paid plans)"`
+	Assignee           *string        `json:"assignee,omitempty" jsonschema:"\"me\", a user gid or name (see list_users), or empty string to unassign"`
+	AddTags            []string       `json:"add_tags,omitempty" jsonschema:"tag names (created if they do not exist) or gids to add"`
+	RemoveTags         []string       `json:"remove_tags,omitempty" jsonschema:"tag names or gids to remove"`
+	Liked              *bool          `json:"liked,omitempty" jsonschema:"true to like the task, false to unlike"`
+	AddFollowers       []string       `json:"add_followers,omitempty" jsonschema:"\"me\", user names or gids to add as followers"`
+	RemoveFollowers    []string       `json:"remove_followers,omitempty" jsonschema:"\"me\", user names or gids to remove from followers"`
+	AddProjects        []string       `json:"add_projects,omitempty" jsonschema:"project names or gids to also put the task in (first section)"`
+	RemoveProjects     []string       `json:"remove_projects,omitempty" jsonschema:"project names or gids to take the task out of"`
+	ResourceSubtype    *string        `json:"resource_subtype,omitempty" jsonschema:"task type: default_task, milestone or approval, or the name of a custom type (see get_task custom_types)"`
+	CustomType         *string        `json:"custom_type,omitempty" jsonschema:"custom task type, by name or gid, of those get_task lists in custom_types (sets resource_subtype to custom)"`
+	CustomTypeStatus   *string        `json:"custom_type_status,omitempty" jsonschema:"status of the task's custom type (or of custom_type, if given), by name or gid"`
+	ApprovalStatus     *string        `json:"approval_status,omitempty" jsonschema:"for an approval task: pending, approved, rejected or changes_requested"`
+	AddDependencies    []string       `json:"add_dependencies,omitempty" jsonschema:"gids of tasks this task should wait for (be blocked by)"`
+	RemoveDependencies []string       `json:"remove_dependencies,omitempty" jsonschema:"gids of tasks this task should stop waiting for"`
+	AddDependents      []string       `json:"add_dependents,omitempty" jsonschema:"gids of tasks that should wait for this task"`
+	RemoveDependents   []string       `json:"remove_dependents,omitempty" jsonschema:"gids of tasks that should stop waiting for this task"`
+	CustomFields       map[string]any `json:"custom_fields,omitempty" jsonschema:"custom fields to set, by field name or gid (see get_task custom_fields): an option name for enum, a list of option names for multi_enum, a number, text, a date (YYYY-MM-DD, +7d), user names or gids for people; null or empty string clears"`
+	AddMissingOptions  bool           `json:"add_missing_options,omitempty" jsonschema:"with custom_fields: an option name an enum / multi_enum field does not have (exactly, ignoring case) is added to the field and set (only where get_task shows can_add_option)"`
+}
+
+type DuplicateTaskInput struct {
+	GID  string `json:"gid" jsonschema:"task gid to duplicate"`
+	Name string `json:"name,omitempty" jsonschema:"name of the copy (default: \"<name> のコピー\")"`
+}
+
+type UploadAttachmentInput struct {
+	TaskGID string `json:"task_gid" jsonschema:"task to attach the file to"`
+	Path    string `json:"path" jsonschema:"absolute path of a local file (max 100MB)"`
+}
+
+type MoveTaskInput struct {
+	GID          string `json:"gid" jsonschema:"task gid"`
+	Section      string `json:"section,omitempty" jsonschema:"destination section gid or exact name (needed unless insert_before / insert_after is given)"`
+	Project      string `json:"project,omitempty" jsonschema:"project gid or name; only needed if the task is in several projects"`
+	MyTasks      bool   `json:"my_tasks,omitempty" jsonschema:"move within the sections of My Tasks (e.g. Today / Later; see list_my_sections) instead of a project's; the task must be assigned to me"`
+	InsertBefore string `json:"insert_before,omitempty" jsonschema:"gid of a task of the section to put it just before (not with my_tasks)"`
+	InsertAfter  string `json:"insert_after,omitempty" jsonschema:"gid of a task of the section to put it just after (not with my_tasks)"`
+}
+
+type RenameSectionInput struct {
+	Project string `json:"project" jsonschema:"project gid or name"`
+	Section string `json:"section" jsonschema:"section gid or current exact name"`
+	Name    string `json:"name" jsonschema:"new section name"`
+}
+
+type TagsOutput struct {
+	Tags []readmodel.TagCount `json:"tags"`
+}
+
+type AddCommentInput struct {
+	GID  string `json:"gid" jsonschema:"task gid"`
+	Text string `json:"text" jsonschema:"comment in Markdown (converted to Asana rich text)"`
+}
+
+type UpdateCommentInput struct {
+	GID  string `json:"gid" jsonschema:"comment gid, from get_task comments; must be my own comment (mine: true)"`
+	Text string `json:"text" jsonschema:"the whole new comment in Markdown (converted to Asana rich text)"`
+}
+
+type DeleteInput struct {
+	GID string `json:"gid" jsonschema:"gid of the comment (from get_task comments; my own only) or of the attachment (from get_task task.attachments)"`
+}
+
+type ResolveOutboxInput struct {
+	ID     int64  `json:"id" jsonschema:"outbox entry id (from sync_status)"`
+	Action string `json:"action" jsonschema:"keep_local (overwrite Asana with the local value), keep_remote (drop the local change), retry (send a failed entry again) or discard (drop it)"`
+}
+
+type GetAttachmentInput struct {
+	GID     string `json:"gid" jsonschema:"attachment gid (e.g. from ![画像](asana:<gid>) or task.attachments)"`
+	TaskGID string `json:"task_gid" jsonschema:"the task it belongs to"`
+}
+
+type AttachmentOutput struct {
+	Name      string `json:"name"`
+	LocalPath string `json:"local_path"`
+	IsImage   bool   `json:"is_image"`
+	Note      string `json:"note,omitempty"`
+}
+
+type WriteOutput struct {
+	TaskGID string `json:"task_gid,omitempty"`
+	// SectionGID is the section create_section made (its Asana gid once sent).
+	SectionGID string `json:"section_gid,omitempty"`
+	// TimeEntryGID is the time tracking entry add_time_entry recorded (a local gid until sent).
+	TimeEntryGID string `json:"time_entry_gid,omitempty"`
+	// Sent is true when the change reached Asana; false means it is queued locally, or (with
+	// LocalOnly) that there is nothing to send.
+	Sent bool `json:"sent"`
+	// LocalOnly is set for a write to local-only (desk:) data: kept on this computer only.
+	LocalOnly bool   `json:"local_only,omitempty"`
+	Note      string `json:"note,omitempty"`
+	// Discarded lists queued changes dropped because what they change was deleted in Asana.
+	Discarded []readmodel.Discard `json:"discarded,omitempty"`
+}
+
+type UsersOutput struct {
+	Users []readmodel.UserRef `json:"users"`
+}
