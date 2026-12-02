@@ -8,7 +8,6 @@ import (
 	"time"
 
 	usecase "github.com/amasok/asagao/internal/app"
-	"github.com/amasok/asagao/internal/sync"
 )
 
 // quickAddJSON is what `task create --quick --json` says it read from the name.
@@ -80,15 +79,15 @@ type lazyFinder struct {
 	a    *app
 	st   *Local
 	done bool
-	s    *sync.Syncer
+	s    usecase.AsanaOnline
 	err  error
 }
 
 // syncer makes the syncer the first time, and gives the same one (or error) after that.
-func (l *lazyFinder) syncer(ctx context.Context) (*sync.Syncer, error) {
+func (l *lazyFinder) syncer(ctx context.Context) (usecase.AsanaOnline, error) {
 	if !l.done {
 		l.done = true
-		l.s, l.err = l.a.onlineSyncer(ctx, l.st)
+		l.s, l.err = l.a.onlineAsana(ctx, l.st)
 	}
 	return l.s, l.err
 }

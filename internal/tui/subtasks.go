@@ -68,7 +68,7 @@ func (m *Model) expandOrOpen() tea.Cmd {
 	m.list.expanded[t.GID] = true
 	cmds := []tea.Cmd{m.loadTasks()}
 	// Subtasks may not be in the store yet (e.g. a task only seen in My Tasks).
-	if m.syncer != nil {
+	if m.asana() != nil {
 		cmds = append(cmds, m.fetchDetails(t.GID))
 	}
 	return tea.Batch(cmds...)

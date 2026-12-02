@@ -31,11 +31,11 @@ func TestWriteLeftQueuedIsNotSent(t *testing.T) {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	cs := connect(t, &Server{App: wire.UseCases(st), NewSyncer: func(context.Context) (*sync.Syncer, error) {
+	cs := connect(t, &Server{App: wire.UseCases(st), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 		api := asana.NewClient(srv.Client())
 		api.BaseURL = srv.URL
 		return &sync.Syncer{API: api, Store: st, Cfg: sync.Config{CompletedDays: 14}}, nil
-	}})
+	}, nil)})
 	var w WriteOutput
 	call(t, cs, "create_task", map[string]any{"name": "届いていない", "project": "p1"}, &w)
 	if w.Sent || !strings.Contains(w.Note, "still queued") {

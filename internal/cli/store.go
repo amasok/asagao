@@ -5,7 +5,6 @@ import (
 
 	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/settings"
-	"github.com/amasok/asagao/internal/sync"
 )
 
 // Store is what the commands do with the local store itself, besides reading and writing
@@ -24,22 +23,34 @@ type Store interface {
 }
 
 // Local is the local store the commands work on, with what internal/wire builds on it:
-// the use cases (which the TUI and the MCP server are started with too) and the syncer. It
-// comes from Wiring.OpenStore; the CLI does not import the store.
+// the use cases (which the TUI and the MCP server are started with too) and the Asana
+// service over it, which the commands reach through an app.Remote (app.remote). It comes
+// from Wiring.OpenStore; the CLI does not import the store nor the sync.
 type Local struct {
 	Store
 	App *usecase.UseCases
-	// Syncer is a Syncer over the store for api (nil: offline), with the [sync] settings of cfg.
-	Syncer func(api sync.AsanaAPI, cfg settings.Config) *sync.Syncer
+	// Port is the Asana service over the store for api (nil: none, for the attachments
+	// downloaded before), with the [sync] settings of cfg, downloading attachments to
+	// cacheDir ("" the default).
+	Port func(api usecase.AsanaClient, cfg settings.Config, cacheDir string) (usecase.AsanaPort, error)
+	// remote is the command's Remote over the store (app.remote), made when first asked.
+	remote *usecase.Remote
+}
+
+// Close stops a connection to Asana still being made (so that a 1Password prompt does
+// not outlive the command) and closes the store.
+func (l *Local) Close() error {
+	l.remote.Close()
+	return l.Store.Close()
 }
 
 // StoreOpener turns a function that opens a concrete store (wire.OpenStore), and wire's
-// functions that build the use cases and a syncer over it (wire.UseCases, wire.Syncer),
-// into Wiring.OpenStore. On an error the Local is nil.
+// functions that build the use cases and the Asana service over it (wire.UseCases,
+// wire.Port), into Wiring.OpenStore. On an error the Local is nil.
 func StoreOpener[S Store](
 	open func(ctx context.Context, path string) (S, error),
 	useCases func(st S) *usecase.UseCases,
-	syncer func(api sync.AsanaAPI, st S, cfg settings.Config) *sync.Syncer,
+	port func(api usecase.AsanaClient, st S, cfg settings.Config, cacheDir string) (usecase.AsanaPort, error),
 ) func(ctx context.Context, path string) (*Local, error) {
 	return func(ctx context.Context, path string) (*Local, error) {
 		st, err := open(ctx, path)
@@ -47,9 +58,11 @@ func StoreOpener[S Store](
 			return nil, err
 		}
 		return &Local{
-			Store:  st,
-			App:    useCases(st),
-			Syncer: func(api sync.AsanaAPI, cfg settings.Config) *sync.Syncer { return syncer(api, st, cfg) },
+			Store: st,
+			App:   useCases(st),
+			Port: func(api usecase.AsanaClient, cfg settings.Config, cacheDir string) (usecase.AsanaPort, error) {
+				return port(api, st, cfg, cacheDir)
+			},
 		}, nil
 	}
 }

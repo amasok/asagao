@@ -554,15 +554,7 @@ func (s *Puller) completedPending(ctx context.Context) (bool, error) {
 }
 
 // OpenResult is what OpenProject did.
-type OpenResult struct {
-	// State is the project's tasks state afterwards (readmodel.Tasks*).
-	State string `json:"state"`
-	// Fetched: tasks were fetched now (otherwise they were cached already).
-	Fetched bool `json:"fetched"`
-	// Tasks is how many tasks (and subtasks) were fetched, each counted once.
-	Tasks    int   `json:"tasks"`
-	Requests int64 `json:"requests"`
-}
+type OpenResult = readmodel.OpenResult
 
 // OpenProject is called when a project is opened (selected in the TUI, named to list its
 // tasks by the CLI or an MCP tool). It records the project as one to sync (so the next sync

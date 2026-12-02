@@ -10,7 +10,6 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/plan"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/sync"
 )
 
 // Templates (#2): making a task or a project from a template, and duplicating a project
@@ -70,7 +69,7 @@ func (m *Model) hasProjectTemplates() bool { return len(m.tmpl.project.list) > 0
 // prefetchTemplates fetches the templates that are not known or are older than
 // templateTTL: the current project's task templates and the project templates.
 func (m *Model) prefetchTemplates() tea.Cmd {
-	if m.syncer == nil {
+	if m.asana() == nil {
 		return nil
 	}
 	now := m.deps.Now()
@@ -88,18 +87,18 @@ func (m *Model) prefetchTemplates() tea.Cmd {
 
 func (m *Model) fetchTaskTemplates(project string, open bool) tea.Cmd {
 	key := "task:" + project
-	if m.syncer == nil || (m.tmpl.fetching[key] && !open) {
+	if m.asana() == nil || (m.tmpl.fetching[key] && !open) {
 		return nil
 	}
 	if m.tmpl.fetching == nil {
 		m.tmpl.fetching = map[string]bool{}
 	}
 	m.tmpl.fetching[key] = true
-	syncer, ctx, st, now := m.syncer, m.ctx, m.deps.App, m.deps.Now()
+	syncer, ctx, st, now := m.asana(), m.ctx, m.deps.App, m.deps.Now()
 	return func() tea.Msg {
 		// A 402 in the project's workspace less than a day ago: not asked again yet.
 		if ws, _ := st.Query().ProjectWorkspace(ctx, project); !open && !st.Query().TemplatesOffered(ctx, plan.TaskTemplates, ws, now) {
-			return taskTemplatesMsg{project: project, err: &sync.TemplatePlanError{Feature: plan.TaskTemplates}, open: open}
+			return taskTemplatesMsg{project: project, err: &readmodel.TemplatePlanError{Feature: plan.TaskTemplates}, open: open}
 		}
 		list, err := syncer.TaskTemplates(ctx, project)
 		return taskTemplatesMsg{project: project, list: list, err: err, open: open}
@@ -107,14 +106,14 @@ func (m *Model) fetchTaskTemplates(project string, open bool) tea.Cmd {
 }
 
 func (m *Model) fetchProjectTemplates(open bool) tea.Cmd {
-	if m.syncer == nil || (m.tmpl.fetching["project"] && !open) {
+	if m.asana() == nil || (m.tmpl.fetching["project"] && !open) {
 		return nil
 	}
 	if m.tmpl.fetching == nil {
 		m.tmpl.fetching = map[string]bool{}
 	}
 	m.tmpl.fetching["project"] = true
-	syncer, ctx := m.syncer, m.ctx
+	syncer, ctx := m.asana(), m.ctx
 	return func() tea.Msg {
 		list, err := syncer.ProjectTemplates(ctx, "")
 		return projectTemplatesMsg{list: list, err: err, open: open}
@@ -261,7 +260,7 @@ func (m *Model) duplicateProject(name string) tea.Cmd {
 	}
 }
 
-func madeProject(made *sync.Made, err error) tea.Msg {
+func madeProject(made *readmodel.Made, err error) tea.Msg {
 	if made == nil {
 		return projectDoneMsg{err: err}
 	}
@@ -303,7 +302,7 @@ func (m *Model) updateTemplates(msg tea.Msg) (tea.Cmd, bool) {
 		delete(m.tmpl.fetching, "project")
 		if m.templateError(msg.err, plan.ProjectTemplates, msg.open) {
 			m.tmpl.project.at = m.deps.Now() // not looked for again before templateTTL
-			var pe *sync.TemplatePlanError
+			var pe *readmodel.TemplatePlanError
 			if errors.As(msg.err, &pe) {
 				return m.loadPlan(), true
 			}
@@ -329,7 +328,7 @@ func (m *Model) templateError(err error, feature string, open bool) bool {
 	if err == nil {
 		return false
 	}
-	var pe *sync.TemplatePlanError
+	var pe *readmodel.TemplatePlanError
 	// Task templates are hidden per project (no list), project templates by planOff.
 	if errors.As(err, &pe) && feature == plan.ProjectTemplates {
 		if m.planOff == nil {

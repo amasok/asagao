@@ -13,7 +13,6 @@ import (
 	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
 	"github.com/amasok/asagao/internal/domain/project"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/sync"
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
@@ -145,7 +144,7 @@ func (a *app) projectShowCmd() *cobra.Command {
 			}
 			var stale error
 			if !offline {
-				if s, err := a.onlineSyncer(ctx, st); err == nil {
+				if s, err := a.onlineAsana(ctx, st); err == nil {
 					_ = s.FetchStatusUpdates(ctx, gid)
 					stale = s.FetchProjectOverview(ctx, gid)
 				}
@@ -262,16 +261,17 @@ func (a *app) projectEditCmd() *cobra.Command {
 	return a.addDryRunFlag(cmd)
 }
 
-// onlineSyncer returns a syncer with an API client (for online-only project operations).
-func (a *app) onlineSyncer(ctx context.Context, st *Local) (*sync.Syncer, error) {
+// onlineAsana is Asana, reached through the command's Remote (for what is done online
+// only). A dry run never gets there.
+func (a *app) onlineAsana(ctx context.Context, st *Local) (usecase.AsanaOnline, error) {
 	if a.dryRun {
 		return nil, errDryRunSend
 	}
-	api, err := a.apiClient(ctx)
+	p, err := a.remote(ctx, st).Port(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("Asana に接続できません: %w", err)
 	}
-	return a.syncer(api, st), nil
+	return p, nil
 }
 
 func (a *app) projectStatusCmd() *cobra.Command {
@@ -290,7 +290,7 @@ func (a *app) projectStatusCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if s, err := a.onlineSyncer(ctx, st); err == nil {
+			if s, err := a.onlineAsana(ctx, st); err == nil {
 				_ = s.FetchStatusUpdates(ctx, gid)
 			}
 			updates, err := st.App.Query().StatusUpdates(ctx, gid)
@@ -371,7 +371,7 @@ func (a *app) projectCreateCmd() *cobra.Command {
 				}
 				return a.dryRunPlan(cmd, planned)
 			}
-			s, err := a.onlineSyncer(ctx, st)
+			s, err := a.onlineAsana(ctx, st)
 			if err != nil {
 				return err
 			}
@@ -450,7 +450,7 @@ func (a *app) projectArchiveCmd() *cobra.Command {
 				}
 				return a.dryRunPlan(cmd, plannedChange{Kind: kind, TaskGID: gid, Description: fmt.Sprintf("プロジェクト「%s」の%s", projectName(ctx, st, gid), what)})
 			}
-			s, err := a.onlineSyncer(ctx, st)
+			s, err := a.onlineAsana(ctx, st)
 			if err != nil {
 				return err
 			}
@@ -509,7 +509,7 @@ func (a *app) projectMembersCmd() *cobra.Command {
 					}
 					return a.dryRunPlan(cmd, planned...)
 				}
-				s, err := a.onlineSyncer(ctx, st)
+				s, err := a.onlineAsana(ctx, st)
 				if err != nil {
 					return err
 				}

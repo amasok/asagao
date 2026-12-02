@@ -7,8 +7,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana/model"
-	"github.com/amasok/asagao/internal/sync"
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 // Templates (#2): listing task and project templates (read from Asana, not the cache:
@@ -84,8 +85,8 @@ func (s *Server) addTemplateWriteTools(srv *mcp.Server, write func(bool) *mcp.To
 			"Works without templates (any plan)."}, s.duplicateProject)
 }
 
-func (s *Server) onlineSyncer(ctx context.Context, what string) (*sync.Syncer, error) {
-	syncer, err := s.getSyncer(ctx)
+func (s *Server) onlineSyncer(ctx context.Context, what string) (app.AsanaOnline, error) {
+	syncer, err := s.asana(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("Asana に接続できないため%s: %w", what, err)
 	}
@@ -135,7 +136,7 @@ func (s *Server) listProjectTemplates(ctx context.Context, _ *mcp.CallToolReques
 	return nil, out, nil
 }
 
-func madeOutput(made *sync.Made, err error) (*mcp.CallToolResult, MadeOutput, error) {
+func madeOutput(made *readmodel.Made, err error) (*mcp.CallToolResult, MadeOutput, error) {
 	if made == nil {
 		return nil, MadeOutput{}, err
 	}
@@ -161,7 +162,7 @@ func (s *Server) createTaskFromTemplate(ctx context.Context, _ *mcp.CallToolRequ
 	if err != nil {
 		return nil, MadeOutput{}, err
 	}
-	tmpl, err := sync.PickTemplate(list, in.Template,
+	tmpl, err := app.PickTemplate(list, in.Template,
 		func(t model.TaskTemplate) string { return t.GID }, func(t model.TaskTemplate) string { return t.Name })
 	if err != nil {
 		return nil, MadeOutput{}, err
@@ -170,7 +171,7 @@ func (s *Server) createTaskFromTemplate(ctx context.Context, _ *mcp.CallToolRequ
 }
 
 func (s *Server) createProjectFromTemplate(ctx context.Context, _ *mcp.CallToolRequest, in ProjectFromTemplateInput) (*mcp.CallToolResult, MadeOutput, error) {
-	pin := sync.ProjectInput{Name: in.Name, Public: in.Public, Dates: in.Dates}
+	pin := readmodel.ProjectInput{Name: in.Name, Public: in.Public, Dates: in.Dates}
 	if strings.TrimSpace(in.Team) != "" {
 		var err error
 		if pin.TeamGID, err = s.query().ResolveTeam(ctx, in.Team); err != nil {
@@ -198,7 +199,7 @@ func (s *Server) createProjectFromTemplate(ctx context.Context, _ *mcp.CallToolR
 	if err != nil {
 		return nil, MadeOutput{}, err
 	}
-	tmpl, err := sync.PickTemplate(list, in.Template,
+	tmpl, err := app.PickTemplate(list, in.Template,
 		func(t model.ProjectTemplate) string { return t.GID }, func(t model.ProjectTemplate) string { return t.Name })
 	if err != nil {
 		return nil, MadeOutput{}, err

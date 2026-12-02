@@ -41,7 +41,7 @@ func (m *Model) openOverview() tea.Cmd {
 // loadOverview shows the cached overview, then (if fetch and online) refreshes it from
 // Asana and shows it again.
 func (m *Model) loadOverview(project string, fetch bool) tea.Cmd {
-	st, syncer := m.deps.App, m.syncer
+	st, syncer := m.deps.App, m.asana()
 	load := func() overviewLoadedMsg {
 		o, err := st.Query().ProjectOverview(m.ctx, project)
 		return overviewLoadedMsg{project: project, overview: o, err: err}

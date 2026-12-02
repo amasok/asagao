@@ -8,11 +8,23 @@ import (
 	"strings"
 	"testing"
 
+	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/auth"
 	"github.com/amasok/asagao/internal/auth/tokenstore"
 	"github.com/amasok/asagao/internal/config"
+	"github.com/amasok/asagao/internal/sync"
 	"github.com/amasok/asagao/internal/testsupport/fakeasana"
 )
+
+// asanaAPI is c, the client the wiring made (wire.APIClient), as the Asana API it is.
+func asanaAPI(t *testing.T, c usecase.AsanaClient) sync.AsanaAPI {
+	t.Helper()
+	api, ok := c.(sync.AsanaAPI)
+	if !ok {
+		t.Fatalf("APIClient = %T, want a sync.AsanaAPI", c)
+	}
+	return api
+}
 
 // fakeAsanaMe answers /users/me for the tokens in users (token -> gid) and 401 otherwise.
 // Any other request fails the test.
@@ -92,11 +104,11 @@ func TestAuthLoginPAT(t *testing.T) {
 	if a.cfg, err = config.Load(); err != nil {
 		t.Fatal(err)
 	}
-	api, err := a.apiClient(ctx)
+	client, err := a.apiClient(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if me, err := api.Me(ctx); err != nil || me.GID != "42" {
+	if me, err := asanaAPI(t, client).Me(ctx); err != nil || me.GID != "42" {
 		t.Fatalf("Me with stored PAT = %+v, %v", me, err)
 	}
 
@@ -139,11 +151,11 @@ func TestAuthLoginPATAfterOAuth(t *testing.T) {
 	if a.cfg, err = config.Load(); err != nil {
 		t.Fatal(err)
 	}
-	api, err := a.apiClient(ctx)
+	client, err := a.apiClient(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = api.Me(ctx)
+	_, err = asanaAPI(t, client).Me(ctx)
 	if help := auth.LoginHelp(err); !strings.Contains(help, "auth login --pat") || !strings.Contains(err.Error(), "auth login --pat") {
 		t.Fatalf("401 with a stored PAT: err = %v, help = %q", err, help)
 	}

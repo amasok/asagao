@@ -120,7 +120,7 @@ func (a *app) openDryRun(ctx context.Context, st *Local) (_ *Local, err error) {
 	if len(acts) > 0 {
 		d.deskAfter = acts[0].ID
 	}
-	return &Local{Store: d, App: cp.App, Syncer: cp.Syncer}, nil
+	return &Local{Store: d, App: cp.App, Port: cp.Port}, nil
 }
 
 // dryRunPrefix starts the name of a dry run's temporary folder.

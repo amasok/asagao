@@ -8,8 +8,8 @@ Asana をローカルの SQLite にキャッシュして扱う Go 製ツール�
 |---|---|
 | `cmd/asagao` | エントリポイント |
 | `internal/wire` | アダプター (store・Asana クライアント・トークンの保存先) と、その上のユースケース (`app.UseCases`)・同期を組み立てて入り口に渡す |
-| `internal/tui` / `internal/cli` / `internal/mcpserver` | 3 つの入り口 (Markdown⇔HTML 変換や `*Local` 直呼びは禁止、`archtest` で検証)。MCP は読み取りをキャッシュから、書き込みを outbox 経由で行う |
-| `internal/app` | ユースケース層 (入り口共通の書き込み・プラン判定・`Query` の共通の読み取り) |
+| `internal/tui` / `internal/cli` / `internal/mcpserver` | 3 つの入り口 (Markdown⇔HTML 変換や `*Local` 直呼びは禁止、`archtest` で検証)。MCP は読み取りをキャッシュから、書き込みを outbox 経由で行う。Asana には `app.Remote` を通して届く (`internal/sync` は import しない、ADR 0011) |
+| `internal/app` | ユースケース層 (入り口共通の書き込み・プラン判定・`Query` の共通の読み取り)。`Remote` が置き場所のサービスへの接続を持ち回る (つなぐ・捨て直す・エラーに置き場所を付ける) |
 | `internal/domain` (`outbox`・`task`・`project`・`tag`・`plan`・`rich`・`gid`・`timetrack`・`commitref`) | 純粋ドメインロジック (`time.Now`・`os`・外部依存禁止、`archtest` で検証) |
 | `internal/domain/desk` | 手元だけのデータ (`desk:`、Asana に送らない) の決まり: 書き手 (`tui`・`cli:agent`・`mcp:<名前>`)、使える項目、活動の種類、作業メモ。利用者向けは docs/local.md |
 | `internal/readmodel` | store が表示用に返す DTO の型 |
@@ -17,7 +17,7 @@ Asana をローカルの SQLite にキャッシュして扱う Go 製ツール�
 | `internal/asana` (`model`) | Asana REST クライアント (batch、events、custom fields、dependencies、レート制限と任意のリミッター)。`model` は API が返す型 |
 | `internal/auth` (`tokenstore`) | OAuth (PKCE)・PAT、トークンの保存先 (keychain / 1Password / ファイル) |
 | `internal/store` | SQLite キャッシュ。マイグレーションは `schema.go` の `migrations` (末尾に足すだけ)。outbox もここ |
-| `internal/sync` | Push (outbox 送信、照合) と Pull (Events API の差分、`modified_since`、全件)。push は flock で排他。部品 (`Pusher`・`Puller`・`Details`・`Goals`・`Templates`・`Search`・`Projects`) ごとに小さなポート、`Syncer` がまとめる |
+| `internal/sync` | Push (outbox 送信、照合) と Pull (Events API の差分、`modified_since`、全件)。push は flock で排他。部品 (`Pusher`・`Puller`・`Details`・`Goals`・`Templates`・`Search`・`Projects`) ごとに小さなポート、`Syncer` がまとめる。Asana の提供元として `app.Remote` に包まれる (入り口は直に持たない) |
 | `internal/richtext` | Asana の `html_text` ⇔ エディタ用 Markdown |
 | `internal/termsafe` | 端末の制御文字を取り除く |
 | `internal/imageview` | インライン画像 (kitty プレースホルダ)、添付を開く |
@@ -48,7 +48,10 @@ CI は PR のときだけ ubuntu で `go vet`・`go test`・govulncheck (依存�
   3. リーダーが要点と「決めること」をユーザーに見せる。ユーザーが確かめたら、リーダーが `openspec/changes/<変更>/APPROVED` (日付と「ユーザー承認」) を置く。実装担当は自分で置かない。
   4. 実装・テスト・レビュー。
   - `scripts/hooks/openspec-guard.sh` (`.claude/settings.json` の PreToolUse フック) が、APPROVED を足していないブランチでの `cmd/`・`internal/` の `.go` の書き換えを止める。不具合の修正はブランチ名を `fix-<Issue 番号>` にすれば止まらない。マージの途中 (ぶつかったところの解決) も止まらない。
-  - フックが見るのは Edit / Write だけ。シェルでファイルを書き換えて、すり抜けない。
+  - `.go` は Edit / Write で書き換える。sed -i・リダイレクト・tee・python の書き込みなど、シェルでの書き換えは `scripts/hooks/no-shell-go-edit.sh` (Bash の PreToolUse フック) が止める。たくさんの箇所を同じように直すときは、Edit の `replace_all` を使う。`gofmt -w` は通る。
+  - 設計のレビューは 1 回にする。直したあとの確認は、high と medium の箇所だけを 1 人に見てもらう。
+- **信用できない入力を扱う変更は、レビューにセキュリティの観点を入れる。** agent (MCP・CLI) からの入力、ファイル・パス、外の URL、外のサービスから来た文字列を扱う変更が対象。大きさの上限、書き手の詐称、シンボリックリンク、端末の制御文字を見る。#99 のレビューで見落とし、あとの全体のレビューで #115 として見つかった。
+- **リリースの前に、全体のセキュリティレビューを 1 回する** (名前を付けないサブエージェント)。#113・#114 は、もとからあったコードの穴だった。
 - **本物の Asana に書き込まない。** テストは `httptest` の偽サーバーを使う。
   - 例外は、本物での確認 (#31・#47) のテスト用ワークスペース (gid `1220646164450270`) だけ。必ず `~/asagao-test/asagao` (設定・データ・トークンを `~/asagao-test` に分けたもの) を通す。
   - 書き込むのは、確認のために作ったもの (前置き付きのプロジェクトとその中のもの、テンプレート・カスタムフィールド・ゴール・ポートフォリオ) だけ。ほかのユーザーのものや既存のものには触らない。作ったものは最後に消す。
@@ -72,7 +75,8 @@ CI は PR のときだけ ubuntu で `go vet`・`go test`・govulncheck (依存�
 
 - 役割ごとの決まりは `.claude/agents/` にある (`asagao-coder` / `asagao-tester` / `asagao-reviewer`)。汎用の `coder` などより、こちらを使う。
 - テストとレビューの両方を呼ぶのは、`sync` / `store` / マイグレーション / セキュリティ / 複数層の変更に絞る。
-- 全パッケージの `go test -race ./...` は、`asagao-tester` の最後の 1 回か、`scripts/land.sh merge` の 1 回にまとめる。
+- 全パッケージの `go test -race ./...` は、`scripts/land.sh merge` の 1 回だけにする。実装担当とテスト担当は、変えたパッケージだけを回す (12/1〜2 は全体を 31 回回していた)。
+- 同じ文書 (docs/*.md など) を書き換える作業を並行させない。並行するなら、文書は片方のブランチにまとめる (docs/tui.md が取り込みのときにぶつかった)。
 
 - `/land`: ブランチを取り込み、確認して PR を作る
 - `/issue`: Issue を作る

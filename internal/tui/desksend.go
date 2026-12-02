@@ -411,8 +411,8 @@ func (m *Model) showSendConfirm(c deskChoice, p *app.DeskSendPreview) {
 func (m *Model) deskSend(c deskChoice, comments bool) tea.Cmd {
 	d := m.deps.App.Desk(m.deps.Now)
 	var check app.DeskChecker
-	if m.syncer != nil {
-		check = m.syncer
+	if m.asana() != nil {
+		check = m.asana()
 	}
 	return func() tea.Msg {
 		if _, err := d.Send(m.ctx, c.sendInput(comments, false), check); err != nil {
@@ -430,7 +430,7 @@ func (m *Model) startDeskCopy() tea.Cmd {
 		return nil
 	}
 	c := deskChoice{kind: deskChoiceCopy, task: *t}
-	st, syncer := m.deps.App, m.syncer
+	st, syncer := m.deps.App, m.asana()
 	return func() tea.Msg {
 		online := false
 		if syncer != nil && !localgid.IsLocal(c.task.GID) {
@@ -484,7 +484,7 @@ func (m *Model) showCopyConfirm(msg deskCopyAskMsg) {
 // deskCopy copies c.task to the desk (作業メモ), or moves it (its delete queued, sent by
 // the sync that follows).
 func (m *Model) deskCopy(c deskChoice, move bool) tea.Cmd {
-	d, syncer := m.deps.App.Desk(m.deps.Now), m.syncer
+	d, syncer := m.deps.App.Desk(m.deps.Now), m.asana()
 	in := app.DeskCopyInput{GID: c.task.GID, IncludeSubtasks: true, IncludeComments: true}
 	name := termsafe.String(c.task.Name)
 	return func() tea.Msg {
@@ -754,7 +754,7 @@ func (m *Model) deskRestore(c deskChoice) tea.Cmd {
 func (m *Model) chooseNewProjectPlace() tea.Cmd {
 	c := deskChoice{kind: deskChoiceNewProject}
 	items := []pickerItem{{label: markLocal + " 手元に作る", value: deskNewLocal, hint: "Asana には送りません"}}
-	if m.syncer != nil {
+	if m.asana() != nil {
 		items = append(items, pickerItem{label: "Asana に作る", value: deskNewAsana, hint: "すぐ Asana に作られます"})
 	}
 	m.picker = &picker{kind: pickDesk, desk: &c, title: "新しいプロジェクトを作る場所", items: items}

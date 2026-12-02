@@ -17,7 +17,6 @@ import (
 	"github.com/amasok/asagao/internal/browser"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/imageview"
-	"github.com/amasok/asagao/internal/sync"
 	"github.com/amasok/asagao/internal/tui"
 	"github.com/amasok/asagao/internal/xdg"
 )
@@ -44,19 +43,15 @@ func (a *app) runTUI(ctx context.Context) error {
 		}
 	}
 	// the TUI writes local-only data as itself, not as the CLI (openStore)
-	deps := tui.Deps{App: st.App.WithDesk(desk.ByTUI, backupDir()), LocalSyncer: func() *sync.Syncer { return a.syncer(nil, st) }, SyncInterval: tuiSyncInterval, OpenURL: browser.Open, ViewImages: a.viewImages,
+	deps := tui.Deps{App: st.App.WithDesk(desk.ByTUI, backupDir()), SyncInterval: tuiSyncInterval, OpenURL: browser.Open, ViewImages: a.viewImages,
 		InlineImages: a.inlineImages(), RunEditor: a.runEditor,
 		Theme: a.cfg.UI.Theme, Accent: a.cfg.UI.Accent, KeyBindings: keys,
 		CacheDir: filepath.Join(xdg.CacheDir(), "attachments"), BackupDir: backupDir(), AuthScopes: a.cfg.Auth.Scopes,
 		Searches: a.wiring.Searches, DeskPoll: tui.DeskPollInterval}
-	if !a.offline {
-		deps.NewSyncer = func(ctx context.Context) (*sync.Syncer, error) {
-			api, err := a.apiClient(ctx)
-			if err != nil {
-				return nil, err
-			}
-			return a.syncer(api, st), nil
-		}
+	// The connection outlives the call that makes it: it lives with the TUI's context.
+	deps.Remote = a.remote(ctx, st)
+	if a.offline {
+		deps.Remote = a.offlineRemote(st)
 	}
 	m := tui.New(ctx, deps)
 	_, err = tea.NewProgram(m, tea.WithContext(ctx)).Run()

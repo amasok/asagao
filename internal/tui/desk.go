@@ -109,7 +109,7 @@ func settleDesk(ctx context.Context, d *app.Desk, check app.DeskChecker) {
 
 // settleOffline settles the desk without Asana (no syncer at all: asagao --offline).
 func (m *Model) settleOffline() tea.Cmd {
-	if m.deps.NewSyncer != nil || m.deps.App == nil {
+	if !m.deps.Remote.NeverConnects() || m.deps.App == nil {
 		return nil
 	}
 	d := m.deps.App.Desk(m.deps.Now)

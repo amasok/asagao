@@ -17,10 +17,10 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/auth"
 	"github.com/amasok/asagao/internal/domain/capability"
+	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/richtext"
-	"github.com/amasok/asagao/internal/sync"
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
@@ -32,9 +32,9 @@ type writeResult struct {
 	// a local one until then).
 	TimeEntryID string `json:"time_entry_gid,omitempty"`
 	// SectionGID is the section `section create` made (its Asana gid once sent).
-	SectionGID string           `json:"section_gid,omitempty"`
-	Sent       bool             `json:"sent"`
-	Push       *sync.PushResult `json:"push,omitempty"`
+	SectionGID string                `json:"section_gid,omitempty"`
+	Sent       bool                  `json:"sent"`
+	Push       *readmodel.PushResult `json:"push,omitempty"`
 	// Discarded lists queued changes dropped because what they changed was deleted in Asana
 	// (by this push or an earlier one not shown yet).
 	Discarded []readmodel.Discard `json:"discarded,omitempty"`
@@ -204,7 +204,7 @@ func (a *app) reportWrite(cmd *cobra.Command, st *Local, r writeResult, done str
 func (a *app) pushText(ctx context.Context, st *Local, rep usecase.PushReport, done string) string {
 	switch {
 	case rep.Outcome == usecase.PushInboxReadOnly:
-		return fmt.Sprintf("%s。ただし Asana が受け付けなかったため、元に戻しました\n%s", done, sync.InboxReadOnlyMessage(a.cfg.Auth.Scopes))
+		return fmt.Sprintf("%s。ただし Asana が受け付けなかったため、元に戻しました\n%s", done, readmodel.InboxReadOnlyMessage(a.cfg.Auth.Scopes))
 	case rep.Outcome == usecase.PushAccountChanged:
 		return fmt.Sprintf("%s（まだ送っていません）\n%v", done, accountChanged(ctx, st))
 	case rep.Dropped:
@@ -233,11 +233,7 @@ func (a *app) pushConnect(st *Local) func(context.Context) (usecase.Pusher, erro
 		if a.dryRun {
 			return nil, errDryRunSend
 		}
-		api, err := a.apiClient(ctx)
-		if err != nil {
-			return nil, err
-		}
-		return a.syncer(api, st), nil
+		return a.remote(ctx, st).Pusher(ctx, gid.PlaceAsana)
 	}
 }
 
@@ -1007,7 +1003,7 @@ func (a *app) resolve(ctx context.Context, st *Local, out io.Writer, id int64, a
 		rep.Drop(takeDiscards(ctx, st, out, true))
 		switch {
 		case rep.Outcome == usecase.PushInboxReadOnly:
-			return fmt.Sprintf("#%d: Asana が受け付けなかったため、元に戻しました\n%s", id, sync.InboxReadOnlyMessage(a.cfg.Auth.Scopes)), nil
+			return fmt.Sprintf("#%d: Asana が受け付けなかったため、元に戻しました\n%s", id, readmodel.InboxReadOnlyMessage(a.cfg.Auth.Scopes)), nil
 		case rep.Outcome == usecase.PushAccountChanged:
 			return fmt.Sprintf("#%d: まだ送っていません。%v", id, accountChanged(ctx, st)), nil
 		case rep.Dropped:

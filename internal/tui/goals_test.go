@@ -150,7 +150,7 @@ func TestGoalsScreenOnline402(t *testing.T) {
 	api := asana.NewClient(srv.Client())
 	api.BaseURL, api.MaxRetries = srv.URL, 0
 	h := goalsHarness(t, st, time.Now) // the 402 is recorded with the syncer's clock
-	h.m.syncer = &sync.Syncer{API: api, Store: st}
+	goOnline(h.m, &sync.Syncer{API: api, Store: st})
 	h.key(" ", "Q")
 	if s := h.screen(); !strings.Contains(s, "取ってきたゴール") || strings.Contains(s, "売上を伸ばす") {
 		t.Fatalf("not fetched:\n%s", s)

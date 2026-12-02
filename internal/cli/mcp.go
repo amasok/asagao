@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 
@@ -9,7 +8,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/amasok/asagao/internal/mcpserver"
-	"github.com/amasok/asagao/internal/sync"
 	"github.com/amasok/asagao/internal/xdg"
 )
 
@@ -49,24 +47,17 @@ upload_attachment で送れるのは、起動したフォルダ（/・ホーム�
 				ContextDir: contextDir,
 				Upload:     upload,
 				App:        st.App,
-				// offline: attachments downloaded before
-				LocalSyncer: func() *sync.Syncer { return a.syncer(nil, st) },
-				ReadOnly:    readOnly,
-				CacheDir:    filepath.Join(xdg.CacheDir(), "attachments"),
-				Version:     currentBuild().Version,
-				AuthScopes:  a.cfg.Auth.Scopes,
-				Searches:    a.wiring.Searches,
+				ReadOnly:   readOnly,
+				CacheDir:   filepath.Join(xdg.CacheDir(), "attachments"),
+				Version:    currentBuild().Version,
+				AuthScopes: a.cfg.Auth.Scopes,
+				Searches:   a.wiring.Searches,
 				// what is deleted or overwritten of the local-only data is kept there
 				BackupDir: backupDir(),
-				// The syncer outlives the tool call that creates it, so build it with the
+				// The connection outlives the tool call that makes it, so it lives with the
 				// server's context, not the request's (token refresh may write to 1Password).
-				NewSyncer: func(context.Context) (*sync.Syncer, error) {
-					api, err := a.apiClient(ctx)
-					if err != nil {
-						return nil, err
-					}
-					return a.syncer(api, st), nil
-				},
+				// Offline, it gives the attachments downloaded before.
+				Remote: a.remote(ctx, st),
 			}
 			return s.New().Run(ctx, &mcp.StdioTransport{})
 		},

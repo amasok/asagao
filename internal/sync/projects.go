@@ -27,7 +27,7 @@ func init() {
 }
 
 // ErrOffline is returned by online-only operations when there is no API client.
-var ErrOffline = errors.New("オンラインのときだけできる操作です")
+var ErrOffline = readmodel.ErrOffline
 
 func saveProject(ctx context.Context, st ProjectSaver, p *model.Project) error {
 	me, _ := st.MeGID(ctx)

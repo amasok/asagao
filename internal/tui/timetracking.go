@@ -42,7 +42,7 @@ func (m *Model) openTimeEntries() tea.Cmd {
 // loadTimeEntries shows task's entries from the cache and, with fetch, again once they were
 // read from Asana.
 func (m *Model) loadTimeEntries(task readmodel.TaskSummary, fetch bool) tea.Cmd {
-	tracking, syncer := m.timeTracking(m.deps.Now()), m.syncer
+	tracking, syncer := m.timeTracking(m.deps.Now()), m.asana()
 	load := func(fetched bool, fetchErr error) tea.Msg {
 		es, err := tracking.List(m.ctx, task.GID)
 		return timeEntriesMsg{task: task, entries: es, err: err, fetched: fetched, fetchErr: fetchErr}

@@ -67,7 +67,7 @@ func (s *Server) addTimeTrackingWriteTools(srv *mcp.Server, write func(destructi
 
 func (s *Server) listTimeEntries(ctx context.Context, _ *mcp.CallToolRequest, in TimeEntriesInput) (*mcp.CallToolResult, TimeEntriesOutput, error) {
 	var out TimeEntriesOutput
-	if syncer, err := s.getSyncer(ctx); err != nil {
+	if syncer, err := s.asana(ctx); err != nil {
 		out.Note = "from the local cache (Asana not reachable: " + err.Error() + ")"
 	} else {
 		fctx, cancel := context.WithTimeout(ctx, 15*time.Second)

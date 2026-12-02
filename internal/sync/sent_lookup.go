@@ -18,7 +18,7 @@ import (
 
 // ErrNotSettled reports that a task a send may have made was not found, but so soon after
 // it was sent that Asana may not list it yet: look again later.
-var ErrNotSettled = errors.New("Asana にまだ出ていないかもしれないので、次の同期のあとにもう一度確かめます")
+var ErrNotSettled = readmodel.ErrNotSettled
 
 // FindSentTask looks in Asana for the task a send may have made (q): the task named
 // q.Name created by the user at or after q.Since (moved to Asana's clock, less clockSkew)

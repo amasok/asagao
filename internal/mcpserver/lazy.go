@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/sync"
 )
 
 // Projects whose tasks are fetched when they are opened (#54): a tool that lists a
@@ -19,19 +18,18 @@ const openTimeout = 2 * time.Minute
 // the project as one to sync and, if its tasks are not cached, fetches them now (with the
 // completed ones). It returns a note for the agent when tasks are still missing, and what
 // was fetched (nil if nothing).
-func (s *Server) openProject(ctx context.Context, gid string) (string, *sync.OpenResult) {
+func (s *Server) openProject(ctx context.Context, gid string) (string, *readmodel.OpenResult) {
 	state, err := s.App.WantProject(ctx, gid)
 	if err != nil || state == readmodel.TasksAll {
 		return "", nil
 	}
-	var fetched *sync.OpenResult
-	syncer, err := s.getSyncer(ctx)
+	var fetched *readmodel.OpenResult
+	_, err = s.asana(ctx)
 	if err == nil {
 		octx, cancel := context.WithTimeout(ctx, openTimeout)
-		res, oerr := syncer.OpenProject(octx, gid, true)
+		res, oerr := s.remote().OpenProject(octx, gid, true)
 		cancel()
 		if oerr != nil {
-			s.dropSyncerOn(oerr)
 			err = oerr
 		} else {
 			state = res.State

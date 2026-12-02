@@ -114,7 +114,7 @@ func templateHarness(t *testing.T, online bool) (*harness, *templateFake, *store
 	if online {
 		api := asana.NewClient(srv.Client())
 		api.BaseURL, api.MaxRetries = srv.URL, 0
-		m.syncer = &sync.Syncer{API: api, Store: st}
+		goOnline(m, &sync.Syncer{API: api, Store: st})
 	}
 	h.key("h", "j", "j", "j", "l") // project p1
 	if m.currentProject() != "p1" {

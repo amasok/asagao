@@ -161,11 +161,11 @@ func TestUpdateProjectOrderAndPartialFailure(t *testing.T) {
 			_ = st.UpsertUsers(context.Background(), []asana.User{{GID: "u2", Name: "Partner"}})
 			api := &projectAPI{failPath: tc.failPath}
 			srv := api.server(t)
-			cs := connect(t, &Server{App: wire.UseCases(st), NewSyncer: func(context.Context) (*sync.Syncer, error) {
+			cs := connect(t, &Server{App: wire.UseCases(st), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 				c := asana.NewClient(srv.Client())
 				c.BaseURL = srv.URL
 				return &sync.Syncer{API: c, Store: st, Cfg: sync.Config{CompletedDays: 14}}, nil
-			}})
+			}, nil)})
 			args := map[string]any{"project": "新居"}
 			for k, v := range tc.args {
 				args[k] = v
@@ -219,11 +219,11 @@ func TestPushBusyIsNotOffline(t *testing.T) {
 	st := seed(t)
 	ctx := context.Background()
 	srv := fakeAsana(t)
-	cs := connect(t, &Server{App: wire.UseCases(st), NewSyncer: func(context.Context) (*sync.Syncer, error) {
+	cs := connect(t, &Server{App: wire.UseCases(st), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 		api := asana.NewClient(srv.Client())
 		api.BaseURL = srv.URL
 		return &sync.Syncer{API: api, Store: st, Cfg: sync.Config{CompletedDays: 14}}, nil
-	}})
+	}, nil)})
 	unlock, err := st.TryLockPush() // "another process" is sending
 	if err != nil {
 		t.Fatal(err)
@@ -262,11 +262,11 @@ func TestAccountChangedIsExplained(t *testing.T) {
 		fmt.Fprint(w, `{"errors":[{"message":"Not Found"}]}`)
 	}))
 	t.Cleanup(srv.Close)
-	cs := connect(t, &Server{App: wire.UseCases(st), NewSyncer: func(context.Context) (*sync.Syncer, error) {
+	cs := connect(t, &Server{App: wire.UseCases(st), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 		api := asana.NewClient(srv.Client())
 		api.BaseURL = srv.URL
 		return &sync.Syncer{API: api, Store: st, Cfg: sync.Config{CompletedDays: 14}}, nil
-	}})
+	}, nil)})
 
 	var w WriteOutput
 	call(t, cs, "update_task", map[string]any{"gid": "t2", "completed": true}, &w)
@@ -296,11 +296,11 @@ func TestSyncBusyIsNotAnError(t *testing.T) {
 		t.Errorf("nothing else should be requested: %s %s", r.Method, r.URL)
 	}))
 	t.Cleanup(srv.Close)
-	cs := connect(t, &Server{App: wire.UseCases(st), NewSyncer: func(context.Context) (*sync.Syncer, error) {
+	cs := connect(t, &Server{App: wire.UseCases(st), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 		api := asana.NewClient(srv.Client())
 		api.BaseURL = srv.URL
 		return &sync.Syncer{API: api, Store: st, Cfg: sync.Config{CompletedDays: 14}}, nil
-	}})
+	}, nil)})
 	unlock, err := st.TryLockPush()
 	if err != nil {
 		t.Fatal(err)

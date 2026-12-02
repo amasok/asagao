@@ -46,12 +46,12 @@ func goalsServer(t *testing.T) (*Server, *store.Store) {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	return &Server{App: wire.UseCases(st), NewSyncer: func(context.Context) (*sync.Syncer, error) {
+	return &Server{App: wire.UseCases(st), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 		api := asana.NewClient(srv.Client())
 		api.BaseURL = srv.URL
 		api.MaxRetries = 0
 		return &sync.Syncer{API: api, Store: st}, nil
-	}}, st
+	}, nil)}, st
 }
 
 // The goal tools fetch from Asana and read the cache; get_goal finds a goal by name after
