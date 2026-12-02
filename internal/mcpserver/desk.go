@@ -398,6 +398,9 @@ func (s *Server) copyToLocal(ctx context.Context, _ *mcp.CallToolRequest, in Cop
 	if app.LocalOnly(in.GID) {
 		return nil, CopyToLocalOutput{}, fmt.Errorf("copy_to_local needs an Asana task; %s is local-only already", in.GID)
 	}
+	if app.OnGitHub(in.GID) { // nothing is asked of Asana for GitHub's (Issue #105)
+		return nil, CopyToLocalOutput{}, fmt.Errorf("copy_to_local needs an Asana task; %s is GitHub's (read only)", in.GID)
+	}
 	note := app.NoteLocalOnly
 	if err := s.fetchDetails(ctx, in.GID); err != nil { // copy what Asana has now, when it can be reached
 		note += "; copied from the local cache (Asana could not be reached: " + err.Error() + ")"

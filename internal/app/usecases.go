@@ -43,6 +43,8 @@ type Ports struct {
 	PullLinks PullLinkWriter
 	// PullQuery reads them, as they are shown (nil: none).
 	PullQuery PullQueryStore
+	// GitHubProjects reads the items of GitHub's Projects (Issue #105; nil: none).
+	GitHubProjects GitHubProjectStore
 }
 
 // ProjectOpenStore records that a project was opened: from then on, a sync fetches its
@@ -86,6 +88,8 @@ type UseCases struct {
 	deskBy, backupDir string
 	// githubViaGH: GitHub's token is gh's (WithGitHubViaGH).
 	githubViaGH bool
+	// githubScope: the GitHub Projects the reads show (WithGitHubScope; nil: none).
+	githubScope *GitHubScope
 }
 
 // WithDesk is u for an entry point that writes local-only (desk:) data as by (desk.ByTUI,
@@ -124,7 +128,16 @@ func (u *UseCases) Reset(ctx context.Context, backupDir string, upTo int64, now 
 
 // Query reads the local cache.
 func (u *UseCases) Query() Query {
-	return Query{QueryStore: u.ports.Query, Desk: u.ports.DeskQuery, Pulls: u.ports.PullQuery, GitHubViaGH: u.githubViaGH}
+	return Query{QueryStore: u.ports.Query, Desk: u.ports.DeskQuery, Pulls: u.ports.PullQuery, GitHubViaGH: u.githubViaGH,
+		GitHub: u.ports.GitHubProjects, Scope: u.githubScope}
+}
+
+// WithGitHubScope is u reading GitHub's Projects of s (the settings as the process last
+// read them, Issue #105). u is not changed; its copies share s.
+func (u *UseCases) WithGitHubScope(s *GitHubScope) *UseCases {
+	c := *u
+	c.githubScope = s
+	return &c
 }
 
 // WithGitHubViaGH is u for an entry point whose settings choose gh's token for GitHub

@@ -30,6 +30,10 @@ var mayBeNil = map[string]string{
 	"sync.Puller.Progress":  "optional (Syncer.Progress)",
 	"sync.Syncer.Download":  "nil is a plain HTTP GET",
 	"sync.Details.Download": "nil is a plain HTTP GET (Syncer.Download)",
+	// Issue #105: the entry point sets the GitHub Projects of its settings (cli: WithGitHubScope)
+	"app.UseCases.githubScope": "nil shows no GitHub Project: the entry point sets the settings' (WithGitHubScope)",
+	"app.Query.Scope":          "nil shows no GitHub Project (UseCases.githubScope)",
+	"app.GitHubScope.reload":   "nil never reads the settings again (a one-shot command)",
 }
 
 // wiredPackages are the packages whose structs the walk goes into.

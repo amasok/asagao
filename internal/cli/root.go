@@ -208,8 +208,26 @@ func (a *app) openStore(ctx context.Context) (*Local, error) {
 	if d, ok := st.Store.(*dryRunStore); ok {
 		dir = filepath.Join(d.dir, "backups")
 	}
-	st.App = st.App.WithDesk(a.actor(), dir).WithGitHubViaGH(st.GitHub != nil && a.githubUsesGH())
+	st.App = st.App.WithDesk(a.actor(), dir).WithGitHubViaGH(st.GitHub != nil && a.githubUsesGH()).
+		WithGitHubScope(a.githubScope(st))
 	return st, nil
+}
+
+// githubScope is what of GitHub's Projects the reads show (Issue #105): those of the
+// settings, read again from config.toml at most every minute by a long-running TUI or MCP
+// server (as GitHub's sync reads them); none without GitHub.
+func (a *app) githubScope(st *Local) *usecase.GitHubScope {
+	if st.GitHub == nil {
+		return nil
+	}
+	var reload func() ([]string, error)
+	if a.wiring.LoadSettings != nil {
+		reload = func() ([]string, error) {
+			c, err := a.wiring.LoadSettings()
+			return c.GitHub.Projects, err
+		}
+	}
+	return usecase.NewGitHubScope(a.cfg.GitHub.Projects, a.cfg.GitHub.Repos, reload)
 }
 
 // actor is who the CLI writes local-only data as (Wiring.Actor).

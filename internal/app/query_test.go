@@ -22,7 +22,7 @@ type fakeQueryStore struct {
 
 func (f *fakeQueryStore) rec(name string, args ...any) { f.called, f.args = name, args }
 
-func (f *fakeQueryStore) GitHubStatus(context.Context) (*readmodel.ProviderStatus, error) {
+func (f *fakeQueryStore) GitHubStatus(context.Context, []string) (*readmodel.ProviderStatus, error) {
 	f.rec("GitHubStatus")
 	return nil, f.err
 }

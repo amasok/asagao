@@ -87,7 +87,26 @@ func whereFlag(s string, def usecase.Where) (usecase.Where, error) {
 }
 
 // whereHelp is the help of --where.
-const whereHelp = "どのタスクを読むか: asana（Asana のタスク）・local（手元だけのタスク）・all（両方）"
+const whereHelp = "どのタスクを読むか: asana（Asana のタスク）・local（手元だけのタスク）・github（GitHub の Project の Item）・all（全部）"
+
+// unappliedFlags are the flags of the filters the items of GitHub's Projects cannot have.
+var unappliedFlags = map[string]string{"tag": "--tag", "section": "--section", "field": "--field", "assignee": "--assignee", "parent": "親タスク"}
+
+// noteUnapplied says on stderr which filters left the items of GitHub's Projects out (also
+// with --json, whose output stays a list of tasks).
+func noteUnapplied(cmd *cobra.Command, filters []string) {
+	if len(filters) == 0 {
+		return
+	}
+	names := make([]string, len(filters))
+	for i, f := range filters {
+		names[i] = unappliedFlags[f]
+		if names[i] == "" {
+			names[i] = f
+		}
+	}
+	fmt.Fprintf(cmd.ErrOrStderr(), "注意: GitHub の Item には %s の絞り込みが効かないので出していません\n", strings.Join(names, "・"))
+}
 
 // filter builds the list of the flags for where (--where): the store filter, and whether
 // its assignee is only the default one (which the local-only tasks, having none, ignore).
@@ -112,14 +131,19 @@ func (a *app) taskListCmd() *cobra.Command {
 		Use:   "list",
 		Short: "タスクを一覧表示する（ローカルストアから。デフォルトは自分の未完了タスク。.asana.json があればそのプロジェクトの未完了タスク）",
 		Long: "ローカルストアのタスクを一覧表示します。\n\n" +
-			"--where で、Asana のタスク（asana。既定）・手元だけのタスク（local）・両方（all）を選びます。\n" +
+			"--where で、Asana のタスク（asana。既定）・手元だけのタスク（local）・GitHub の Project の Item（github）・全部（all）を選びます。\n" +
 			"手元だけのタスクには担当者がないので、local と all では担当者の既定（自分）を当てません（--assignee を指定すると出ません）。\n" +
-			"テキストでは手元のタスクの行頭に ⌂ を付けます。--json では local_only・changed_by・changed_at が付きます。",
+			"GitHub の Item にも担当者の既定を当てません（--assignee me のときだけ、自分が担当の Item に絞ります）。\n" +
+			"GitHub の Item に効く絞り込みは、完了・期日（期日のフィールドがある Project だけ）・--assignee me・更新日だけです。\n" +
+			"ほかの絞り込み（--tag・--section・--field・ほかの人の --assignee）を付けると、GitHub の Item は出さず標準エラーに知らせます。\n" +
+			"テキストでは手元のタスクの行頭に ⌂、GitHub の Item の「どこ」に ◇ を付けます。--json では local_only・changed_by・changed_at、\n" +
+			"GitHub の Item には github のキーが付きます。",
 		Example: `  asagao task list
   asagao task list --due-before +7d
   asagao task list --project 新居 --json
   asagao task list --project 新居 --group-by ステータス
-  asagao task list --where local --json`,
+  asagao task list --where local --json
+  asagao task list --where github --project amasok/1 --group-by Status`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			where, err := whereFlag(whereArg, usecase.ListWhere)
 			if err != nil {
@@ -157,7 +181,7 @@ func (a *app) taskListCmd() *cobra.Command {
 					return errors.New("--group-by は --project と一緒に指定してください")
 				}
 				if !usecase.Can(tf.ProjectGID, capability.OpGroupBy) {
-					return errors.New("--group-by は Asana のプロジェクトだけで使えます（手元のプロジェクトには使えません）")
+					return errors.New("--group-by は Asana のプロジェクトと GitHub の Project だけで使えます（手元のプロジェクトには使えません）")
 				}
 				if grouping, err = st.App.Query().GroupBy(ctx, tf.ProjectGID, groupBy); err != nil {
 					return fmt.Errorf("--group-by: %w", err)
@@ -167,10 +191,12 @@ func (a *app) taskListCmd() *cobra.Command {
 			if groupBy != "" && limit > 0 {
 				tf.Limit++ // one more, to tell when the groups lack some
 			}
-			tasks, err := st.App.Query().ListTasksWhere(ctx, list)
+			res, err := st.App.Query().ListTasksNoted(ctx, list)
 			if err != nil {
 				return err
 			}
+			tasks := res.Tasks
+			noteUnapplied(cmd, res.Unapplied)
 			if groupBy != "" {
 				if limit > 0 && len(tasks) > limit {
 					tasks = tasks[:limit]
@@ -195,7 +221,7 @@ func (a *app) taskListCmd() *cobra.Command {
 	}
 	f.register(cmd, "me")
 	cmd.Flags().StringVar(&whereArg, "where", usecase.ListWhere.String(), whereHelp)
-	cmd.Flags().StringVar(&groupBy, "group-by", "", `プロジェクトのタスクを分けて出す: "section"、"assignee"、または単一選択のカスタムフィールド（名前または gid。--project と併用）`)
+	cmd.Flags().StringVar(&groupBy, "group-by", "", `プロジェクトのタスクを分けて出す: "section"、"assignee"、または単一選択のカスタムフィールド（名前または gid。--project と併用）。GitHub の Project では単一選択と Iteration のフィールド`)
 	cmd.Flags().BoolVar(&offline, "offline", false, "Asana に問い合わせない（タスクをまだ取得していないプロジェクトも、その場で取りにいかない）")
 	return cmd
 }
@@ -239,13 +265,15 @@ func (a *app) searchCmd() *cobra.Command {
 			if remote && !local && where.Has(idgid.PlaceAsana) { // --remote searches Asana only
 				return a.searchRemote(cmd, st, list)
 			}
-			tasks, err := st.App.Query().ListTasksWhere(ctx, list)
+			res, err := st.App.Query().ListTasksNoted(ctx, list)
 			if err != nil {
 				return err
 			}
+			tasks := res.Tasks
 			if tf.ProjectGID == "" && where.Has(idgid.PlaceAsana) {
 				a.noteUnfetched(cmd, st)
 			}
+			noteUnapplied(cmd, res.Unapplied)
 			if a.json {
 				return a.printJSON(tasks)
 			}
@@ -278,13 +306,14 @@ func (a *app) searchRemote(cmd *cobra.Command, st *Local, list usecase.TaskList)
 	if err != nil {
 		return err
 	}
-	if list.Where == usecase.WhereAll {
-		list.Where = usecase.WhereLocal
-		local, err := st.App.Query().ListTasksWhere(ctx, list)
+	if rest := list.Where.Without(usecase.WhereAsana); !rest.IsZero() { // the local-only tasks and GitHub's items after Asana's
+		list.Where = rest
+		res, err := st.App.Query().ListTasksNoted(ctx, list)
 		if err != nil {
 			return err
 		}
-		out.Tasks = append(out.Tasks, local...)
+		noteUnapplied(cmd, res.Unapplied)
+		out.Tasks = append(out.Tasks, res.Tasks...)
 		if tf.Limit > 0 && len(out.Tasks) > tf.Limit {
 			out.Tasks = out.Tasks[:tf.Limit]
 		}
@@ -338,6 +367,9 @@ func (a *app) taskShowCmd() *cobra.Command {
 				return err
 			}
 			defer st.Close()
+			if usecase.OnGitHub(args[0]) { // never asked of Asana (Issue #105)
+				return a.showGitHubItem(cmd, st, args[0], offline)
+			}
 			if usecase.LocalOnly(args[0]) {
 				return a.showDeskTask(cmd, st, args[0], offline)
 			}
@@ -462,8 +494,13 @@ func printTaskTable(w io.Writer, tasks []readmodel.TaskSummary) {
 		fmt.Fprintln(w, "該当するタスクはありません")
 		return
 	}
-	printTable(w, taskRows(tasks))
+	if allGitHub(tasks) {
+		printTable(w, githubRows(tasks))
+	} else {
+		printTable(w, taskRows(tasks))
+	}
 	fmt.Fprintf(w, "\n%d 件\n", len(tasks))
+	printGitHubFetched(w, tasks, time.Now())
 }
 
 // printGroupedTasks prints task list --group-by: a heading per group (its name and count)
@@ -511,6 +548,9 @@ func taskRows(tasks []readmodel.TaskSummary) [][]string {
 		where := membershipLabel(t.Memberships)
 		if where == "" && t.Place.IsDesk() { // a local-only subtask: its parent's local-only project
 			where = t.ProjectName
+		}
+		if t.GitHub != nil { // an item of a GitHub Project
+			name, where, tags = githubItemName(t), githubMark+" "+t.GitHub.Project.Spec, githubPeople(t.GitHub)
 		}
 		row := []string{checkbox(t.Completed), formatDue(t), name, where, tags, t.GID}
 		if marked { // a column of its own, only when there are local-only tasks: Asana's lists are as they were

@@ -447,7 +447,7 @@ CREATE INDEX gh_project_items_content ON gh_project_items(content_id);
 
 - `task list --where github`・`task search --where github|all` (`--where` の値に `github` を足す。ヘルプは「Asana のタスク (asana。既定)・手元だけのタスク (local)・GitHub の Project の Item (github)・全部 (all)」)。
 - `--project` は GitHub の Project の名前・`owner/番号`・`gh:` の id を受け付ける (`--where github` のときは GitHub だけを探す)。
-- GitHub の Item に効く絞り込みは、完了 (`--completed` など)・期日 (期日のフィールドがある Project だけ。無ければ期日の無いタスクと同じ扱い)・担当の `me` (自分の login が担当にいる)・検索の文字だけ。ほかの絞り込み (タグ・セクション・Asana の担当の名前) を付けたときは GitHub の Item を出さず、標準エラーに「GitHub の Item には --tag の絞り込みが効かないので出していません」と 1 行出す (`--json` は `note`)。
+- GitHub の Item に効く絞り込みは、完了 (`--completed` など)・期日 (期日のフィールドがある Project だけ。無ければ期日の無いタスクと同じ扱い)・担当の `me` (自分の login が担当にいる)・検索の文字だけ。ほかの絞り込み (タグ・セクション・Asana の担当の名前) を付けたときは GitHub の Item を出さず、標準エラーに「GitHub の Item には --tag の絞り込みが効かないので出していません」と 1 行出す (`--json` のときも標準エラーに出し、標準出力の JSON はタスクの配列のまま変えない)。
 - 担当の既定 (`me`) は、手元のタスクと同じく GitHub の Item にはかけない (`--project` で Project を指したときに、Project の全部の Item を見せるため)。`--assignee me` と書いたときだけ絞る。
 - `task list` の表の「どこ」の列は `◇ amasok/1`。GitHub の Item だけを出すときは「状態」の列に Status のフィールドの値 (無ければ `オープン`・`クローズ`・`マージ済み`) を出す。
 - `task show gh:PVTI_…` は 6 章の詳細と同じ中身を文字で出す (`--json` は MCP の `get_task` と同じ)。

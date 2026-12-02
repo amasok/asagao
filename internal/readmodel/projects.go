@@ -61,6 +61,9 @@ type ProjectView struct {
 	ChangedBy string    `json:"changed_by,omitempty"`
 	ChangedAt string    `json:"changed_at,omitempty"`
 	OpenTasks int       `json:"open_tasks,omitempty"`
+	// GitHub is, for a GitHub Project (Place gid.PlaceGitHub, Issue #105), its owner,
+	// number, URL and state; nil for the other projects.
+	GitHub *GitHubProjectInfo `json:"github,omitempty"`
 }
 
 // TeamView is a team (of the teams I am in, or of a cached project).
