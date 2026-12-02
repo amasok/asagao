@@ -126,24 +126,37 @@ func (p *Provider) Pull(ctx context.Context, spec readmodel.PullSpec) (readmodel
 	}
 	var pr ghmodel.Pull
 	var viewer ghmodel.Viewer
+	notFound := false
 	switch {
 	case spec.ID != "":
 		got, err := p.c.PullNodes(ctx, []string{strings.TrimPrefix(spec.ID, "gh:")})
 		if err != nil {
 			return readmodel.FetchedPull{}, fetchErr(err)
 		}
-		if len(got.Pulls) != 1 {
-			return readmodel.FetchedPull{}, ghmodel.ErrPullNotFound
+		viewer = got.Viewer
+		if len(got.Pulls) == 1 {
+			pr = got.Pulls[0]
+		} else {
+			notFound = true
 		}
-		pr, viewer = got.Pulls[0], got.Viewer
 	default:
 		pr, viewer, _, err = p.c.PullByNumber(ctx, spec.Repo, spec.Number)
-		if err != nil {
+		if errors.Is(err, ghmodel.ErrPullNotFound) {
+			notFound = true
+		} else if err != nil {
 			return readmodel.FetchedPull{}, fetchErr(err)
 		}
 	}
+	if notFound && viewer.ID == "" {
+		return readmodel.FetchedPull{}, ghmodel.ErrPullNotFound // nothing was asked (not of its form)
+	}
+	// The account is checked before what was found: another account answers alike for a
+	// pull request it shows or not (whether a private one exists is not told).
 	if kept := state[keyViewerID]; viewer.ID == "" || (kept != "" && kept != viewer.ID) {
 		return readmodel.FetchedPull{}, readmodel.ErrGitHubGeneration
+	}
+	if notFound {
+		return readmodel.FetchedPull{}, ghmodel.ErrPullNotFound
 	}
 	out := readmodel.FetchedPull{
 		Pull:       readmodel.PulledPR{Pull: pr, Refs: pullRefs(pr)},

@@ -159,6 +159,12 @@ func TestPullToLink(t *testing.T) {
 	if _, err := p.Pull(ctx, readmodel.PullSpec{Repo: "amasok/asagao", Number: 5}); !errors.Is(err, readmodel.ErrGitHubGeneration) {
 		t.Errorf("another account: %v", err)
 	}
+	// One the other account does not show answers the same (whether it exists is not told).
+	for _, s := range []readmodel.PullSpec{{Repo: "amasok/asagao", Number: 99}, {ID: "gh:PR_gone"}} {
+		if _, err := p.Pull(ctx, s); !errors.Is(err, readmodel.ErrGitHubGeneration) {
+			t.Errorf("another account, %+v not shown: %v", s, err)
+		}
+	}
 	if _, err := st.BumpGitHubGeneration(ctx); err != nil {
 		t.Fatal(err)
 	}

@@ -85,6 +85,13 @@ func (f *fakeLinkWriter) SetPullLink(_ context.Context, w readmodel.ManualLink, 
 	return nil
 }
 
+func (f *fakeLinkWriter) GitHubPullBrief(_ context.Context, id string) (readmodel.PullBrief, error) {
+	if id == "gh:PR_f" {
+		return readmodel.PullBrief{ID: id, Repo: "other/repo", Number: 2, Title: "t", Author: "eve", AuthorAssociation: "NONE", Viewer: "me"}, nil
+	}
+	return readmodel.PullBrief{ID: id}, nil
+}
+
 type fakeFetcher struct {
 	got   readmodel.FetchedPull
 	err   error
@@ -134,7 +141,9 @@ func TestManualLinkAgentFilter(t *testing.T) {
 			if w.Pull != "gh:PR_f" || w.Fetched == nil || w.Fetched.Generation != 3 || !w.Agent || w.Max != MaxManualPulls || w.Actor == "tui" || w.Actor == "cli" || w.Actor == "" {
 				t.Errorf("%s: wrote %+v", by, w)
 			}
-			if res.Actor != w.Actor || res.Pull != "gh:PR_f" || res.State != "active" {
+			want := readmodel.PullBrief{ID: "gh:PR_f", Repo: "other/repo", Number: 2, Title: "t", URL: "https://github.com/other/repo/pull/2",
+				External: true, Author: "eve", AuthorAssociation: "NONE", Viewer: "me"}
+			if res.Actor != w.Actor || res.Pull != want || res.State != "active" || res.Link != "manual" {
 				t.Errorf("result %+v", res)
 			}
 		}

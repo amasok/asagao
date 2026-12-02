@@ -43,7 +43,8 @@ func TestLinkPullRequestTools(t *testing.T) {
 	if msg := toolError(res); msg != "" {
 		t.Fatalf("link: %s", msg)
 	}
-	if out.Pull != "gh:PR_1" || out.Actor != "mcp:test" || out.State != "active" || out.Link != "manual" {
+	if out.Pull.ID != "gh:PR_1" || out.Pull.Repo != "amasok/asagao" || out.Pull.Number != 1 || out.Pull.URL != "https://github.com/amasok/asagao/pull/1" ||
+		!out.Pull.External || out.Actor != "mcp:test" || out.State != "active" || out.Link != "manual" {
 		t.Errorf("out = %+v", out)
 	}
 	if got, _ := st.GitHubLinkedTasks(ctx, "gh:PR_1"); len(got) != 1 || got[0] != prTask {

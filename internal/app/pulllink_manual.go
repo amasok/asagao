@@ -109,6 +109,7 @@ type PullLinkWriter interface {
 	GitHubPullOf(ctx context.Context, spec readmodel.PullSpec) (string, error)
 	PullLinked(ctx context.Context, pullID, taskGID string) (bool, error)
 	SetPullLink(ctx context.Context, w readmodel.ManualLink, now time.Time) error
+	GitHubPullBrief(ctx context.Context, id string) (readmodel.PullBrief, error)
 }
 
 // PullFetcher fetches a pull request from GitHub (*Remote).
@@ -127,13 +128,32 @@ type ManualLinks struct {
 	Clock Clock
 }
 
-// PullLinkResult is a link made or removed by hand.
+// PullLinkResult is a link made or removed by hand (design 7 章 MCP link_pull_request; the
+// CLI's --json is the same).
 type PullLinkResult struct {
-	Task  string `json:"task"`
-	Pull  string `json:"pull_request"` // "gh:…"
-	State string `json:"state"`        // active | removed
-	Link  string `json:"link"`         // manual
-	Actor string `json:"actor"`
+	Task  string              `json:"task"`
+	Pull  readmodel.PullBrief `json:"pull_request"`
+	Link  string              `json:"link"`  // manual
+	State string              `json:"state"` // active | removed
+	Actor string              `json:"actor"`
+}
+
+// insiders are the author associations of the pull requests not "external" (design 3 章
+// 「外の人の PR」).
+var insiders = map[string]bool{"OWNER": true, "MEMBER": true, "COLLABORATOR": true}
+
+// result is the output of a link by hand of pull request id.
+func (m *ManualLinks) result(ctx context.Context, task, id, state, actor string) (PullLinkResult, error) {
+	b, err := m.Store.GitHubPullBrief(ctx, id)
+	if err != nil {
+		return PullLinkResult{}, err
+	}
+	if b.Repo != "" && b.Number > 0 {
+		b.URL = "https://github.com/" + b.Repo + "/pull/" + strconv.Itoa(b.Number) // built, never GitHub's url
+		mine := b.Author != "" && strings.EqualFold(b.Author, b.Viewer)
+		b.External = !mine && !insiders[b.AuthorAssociation]
+	}
+	return PullLinkResult{Task: task, Pull: b, Link: "manual", State: state, Actor: actor}, nil
 }
 
 // PullLinks is linking pull requests by hand over the store, fetching from GitHub through
@@ -204,7 +224,7 @@ func (m *ManualLinks) Link(ctx context.Context, task string, spec readmodel.Pull
 		}
 		return PullLinkResult{}, err
 	}
-	return PullLinkResult{Task: task, Pull: w.Pull, State: "active", Link: "manual", Actor: actor}, nil
+	return m.result(ctx, task, w.Pull, "active", actor)
 }
 
 func (m *ManualLinks) fetch(ctx context.Context, spec readmodel.PullSpec, agent bool) (readmodel.FetchedPull, error) {
@@ -266,5 +286,5 @@ func (m *ManualLinks) Unlink(ctx context.Context, task string, spec readmodel.Pu
 	if err := m.Store.SetPullLink(ctx, w, m.now()); err != nil {
 		return PullLinkResult{}, err
 	}
-	return PullLinkResult{Task: task, Pull: id, State: "removed", Link: "manual", Actor: actor}, nil
+	return m.result(ctx, task, id, "removed", actor)
 }

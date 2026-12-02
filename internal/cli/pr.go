@@ -71,7 +71,7 @@ func (a *app) prLinkCmd(unlink bool) *cobra.Command {
 			if a.json {
 				return a.printJSON(res)
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "%s（%s → タスク %s）\n", done, prName(spec, res.Pull), res.Task)
+			fmt.Fprintf(cmd.OutOrStdout(), "%s（%s → タスク %s）\n", done, prName(spec, res.Pull.ID), res.Task)
 			return nil
 		},
 	}

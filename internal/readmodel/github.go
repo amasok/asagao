@@ -89,6 +89,22 @@ type ManualLink struct {
 	Fetched *FetchedPull
 }
 
+// PullBrief is a pull request as the output of a link by hand names it (design 7 章 MCP
+// link_pull_request): ID only when it is not in GitHub's cache. URL and External are the
+// application's; Author, AuthorAssociation and Viewer (the token's login) are what it
+// reads them from.
+type PullBrief struct {
+	ID                string `json:"id"`
+	Repo              string `json:"repo,omitempty"`
+	Number            int    `json:"number,omitempty"`
+	Title             string `json:"title,omitempty"`
+	URL               string `json:"url,omitempty"`
+	External          bool   `json:"external"`
+	Author            string `json:"-"`
+	AuthorAssociation string `json:"-"`
+	Viewer            string `json:"-"`
+}
+
 // The links by hand refused (design 3 章).
 var (
 	ErrPullLinkLimit     = errors.New("このタスクに結べる PR は 20 個までです")

@@ -83,7 +83,7 @@ func TestPRLinkCLI(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	var res usecase.PullLinkResult
-	if err := json.Unmarshal([]byte(out), &res); err != nil || res.Pull != "gh:PR_7" || res.Actor != "cli:agent" || res.State != "active" {
+	if err := json.Unmarshal([]byte(out), &res); err != nil || res.Pull.ID != "gh:PR_7" || res.Pull.URL != "https://github.com/o/r/pull/7" || !res.Pull.External || res.Actor != "cli:agent" || res.State != "active" {
 		t.Fatalf("out = %s (%v)", out, err)
 	}
 	if out, err := runPR(t, f, "pr", "link", prCLITask, "o/r#7"); err != nil || !strings.Contains(out, "結び付けました") {

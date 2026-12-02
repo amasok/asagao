@@ -29,13 +29,15 @@ type callWindow struct {
 	calls []time.Time
 }
 
-// take records a call at now, unless limit calls were made in the hour before (false).
+// take records a call at now, unless limit calls were made in the hour before (false). A
+// call recorded at a later time than now (a caller that read the clock later but came
+// first, or a clock set back) counts.
 func (w *callWindow) take(now time.Time, limit int) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	kept := w.calls[:0]
 	for _, at := range w.calls {
-		if now.Sub(at) < time.Hour && !now.Before(at) {
+		if now.Sub(at) < time.Hour {
 			kept = append(kept, at)
 		}
 	}

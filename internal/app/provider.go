@@ -62,8 +62,10 @@ func (c *providerConn) mayAsk(s readmodel.PullSpec, now time.Time) bool {
 	if c.asked == nil {
 		c.asked = map[string]time.Time{}
 	}
-	for k, at := range c.asked { // what is past the interval is forgotten: the map stays small
-		if now.Sub(at) >= PullFetchInterval || now.Before(at) {
+	// What is past the interval is forgotten: the map stays small. One recorded at a later
+	// time than now (a caller that read the clock later, but came first) is within it.
+	for k, at := range c.asked {
+		if now.Sub(at) >= PullFetchInterval {
 			delete(c.asked, k)
 		}
 	}
