@@ -7,6 +7,7 @@ package wire
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"github.com/amasok/asagao/internal/richtext"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/sync"
+	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
@@ -130,12 +132,20 @@ func UseCases[S UseCaseStore](st S) *app.UseCases {
 // desk.CLIActor), else desk.ByCLI.
 func CLIActor() string { return desk.CLIActor(os.Getenv) }
 
+// noticeOut is where OpenStore tells what the store's opening has to tell (stderr).
+var noticeOut io.Writer = os.Stderr
+
 // OpenStore opens (creating it if need be) the local store at path. Dropped changes are
 // recorded with the display's description of them (format.DescribeChange).
 func OpenStore(ctx context.Context, path string) (*store.Store, error) {
 	st, err := store.Open(ctx, path)
 	if err != nil {
 		return nil, err
+	}
+	if n := st.BackupNotice(); n != "" {
+		// Migrated without a copy of the store (Issue #123): said on stderr, which an MCP
+		// client keeps as the server's log.
+		fmt.Fprintln(noticeOut, "注意:", termsafe.String(n))
 	}
 	st.SetDescribeChange(format.DescribeChange)
 	// What an older asagao process sent of the local-only data is put right (Issue #99,
