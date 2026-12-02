@@ -167,7 +167,7 @@ PR のための権限のほかに、次が要ります。
 | トークン | 要るもの |
 |---|---|
 | classic PAT | `read:project`（公開・非公開とも）。非公開のリポジトリの Issue の中身には `repo` も |
-| fine-grained PAT | 組織の Project: Organization permissions の「Projects: Read」。リポジトリの Issue の中身: そのリポジトリの「Issues: Read」（と PR の「Pull requests: Read」）。ユーザーの Project を fine-grained で読めるかは、まだ確かめていません |
+| fine-grained PAT | 組織の Project: Organization permissions の「Projects: Read」。リポジトリの Issue の中身: そのリポジトリの「Issues: Read」（と PR の「Pull requests: Read」）。ユーザーの Project は読めません（GitHub の文書で fine-grained の制限とされています）。ユーザーの Project には classic PAT か gh のトークンを使ってください |
 | `token = "gh"` | gh の既定の scope に `read:project` はありません。`gh auth refresh -s read:project` で足せます |
 
 ### 読み方
@@ -181,10 +181,10 @@ PR のための権限のほかに、次が要ります。
 ### 取る頻度と点数
 
 - PR と同じ同期の中で、PR のあとに取ります（Project の定義を 1 本、Item を Project ごとに 100 件のページで）。1 回の同期の要求のうち 40 本以上を Projects に残し、Projects が取れなくても PR の同期は止めません。
-- Item を取り直すのは、ひと回りが途中のとき（続きから）・Project の更新時刻が変わったとき・前に取り切ってから 15 分たったとき・`r` と `asagao sync` のときです。Issue のタイトルや状態の変化は、最大 15 分遅れることがあります。
+- Item を取り直すのは、ひと回りが途中のとき（続きから）・Project の更新時刻が変わったとき・前に取り切ってから 15 分たったとき・`r` と `asagao sync` のときです。Project の更新時刻は、Item を足す・消す・フィールドの値（Status など）を変える・下書きを書き換えると変わり、次の同期で取り直します。Item の中身（Issue・PR）が変わっても、Project の更新時刻は変わりません（本物の GitHub で確かめました）。そのため、Issue のタイトルや状態の変化は、最大 15 分遅れることがあります。
 - 1 つの Project は 2,000 Item まで。超えたら先頭の 2,000 だけを取り、`warnings` に出します。
 - Item の詳細（本文・新しい 30 件のコメント・Issue を閉じる PR）は、開いたとき（TUI の詳細・`task show`・`get_task`）に、前に取ってから 5 分より古ければ取ります。MCP では 1 つのサーバーで 1 時間に 60 回までです。
-- 点数は、ふつう（3 つの Project・各 300 Item）で 1 時間に 200 点前後（上限 5,000 の約 4%）と見積もっています（本物の GitHub での確認はまだです）。
+- 点数は、Project の定義が 1 本 1 点（10 個でも 1 点）、Item の 100 件のページが 3 点（50 件は 2 点、25 件は 1 点）、Item の詳細が 1 点です（本物の GitHub で測りました）。点数は返ってきた Item の数ではなく、頼んだ件数で決まるので、Item が少ない Project でも 1 ページ 3 点です。ふつう（3 つの Project・各 300 Item）で 1 時間に 200 点前後（上限 5,000 の約 4%）です。
 - `asagao sync --full` だけが、Project のひと回りを初めからやり直します（MCP の `sync` はやり直しません）。
 
 ### 取れないとき
