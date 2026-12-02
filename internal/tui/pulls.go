@@ -70,7 +70,11 @@ func pullBadges(ctx context.Context, st *app.UseCases, rows []row, now time.Time
 		return nil
 	}
 	out, err := st.Query().PullBadges(ctx, gids, now)
-	if err != nil || len(out) == 0 {
+	if err != nil {
+		return nil
+	}
+	githubPullBadges(ctx, st, rows, now, out) // the pull requests that are items of a GitHub Project
+	if len(out) == 0 {
 		return nil
 	}
 	return out

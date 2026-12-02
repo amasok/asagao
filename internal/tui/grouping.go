@@ -38,10 +38,14 @@ const (
 // local project (the desk) is always grouped by its sections (its tasks have no assignee
 // or custom fields).
 func resolveGrouping(ctx context.Context, st *app.UseCases, project string) grouping {
-	if !app.Can(project, capability.OpGroupBy) {
+	if project == "" || !app.Can(project, capability.OpGroupBy) {
 		return grouping{}
 	}
 	raw, err := st.ViewState().GroupBy(ctx, project)
+	if app.OnGitHub(project) { // by its Status unless another is chosen (ghprojects.go)
+		g, _ := st.Query().GitHubGrouping(ctx, project, raw)
+		return g
+	}
 	if err != nil || raw == "" {
 		return grouping{}
 	}
@@ -146,6 +150,12 @@ func (m *Model) openGroupByPicker() tea.Cmd {
 		return nil
 	}
 	st := m.deps.App
+	if app.OnGitHub(project) {
+		return func() tea.Msg {
+			fields, err := st.Query().GitHubGroupFields(m.ctx, project)
+			return groupFieldsMsg{project: project, fields: fields, current: resolveGrouping(m.ctx, st, project), err: err}
+		}
+	}
 	return func() tea.Msg {
 		fields, err := st.Query().ProjectGroupFields(m.ctx, project)
 		return groupFieldsMsg{project: project, fields: fields, current: resolveGrouping(m.ctx, st, project), err: err}
@@ -157,12 +167,24 @@ func (m *Model) showGroupByPicker(msg groupFieldsMsg) {
 		return
 	}
 	p := &picker{kind: pickGroupBy, title: "グループ分けの基準（リストとボード）", project: msg.project}
+	current := msg.current.Stored()
 	add := func(item pickerItem) {
-		if item.value == msg.current.Stored() {
+		if item.value == current {
 			item.hint = strings.TrimSpace("現在  " + item.hint)
 			p.cursor = len(p.items)
 		}
 		p.items = append(p.items, item)
+	}
+	if app.OnGitHub(msg.project) { // its single-select and iteration fields, or none
+		if current == "" {
+			current = app.GitHubNoGrouping
+		}
+		for _, f := range msg.fields {
+			add(pickerItem{label: "フィールド: " + oneLine(f.Name), value: grouping{Kind: app.GroupByGitHubField, Field: f}.Stored()})
+		}
+		add(pickerItem{label: githubNoGroupingLabel, value: app.GitHubNoGrouping})
+		m.picker = p
+		return
 	}
 	add(pickerItem{label: "セクション", value: ""})
 	if !app.Can(msg.project, capability.OpGroupBy) { // a local project: its sections only
@@ -212,6 +234,9 @@ func (m *Model) updateGrouping(msg tea.Msg) (tea.Cmd, bool) {
 			return nil, true
 		}
 		m.status = fmt.Sprintf("「%s」でグループ分けします", msg.label)
+		if msg.label == githubNoGroupingLabel {
+			m.status = "グループに分けずに出します"
+		}
 		m.board.col, m.board.row, m.board.colOffset = 0, 0, 0
 		return m.loadTasks(), true
 	}

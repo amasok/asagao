@@ -413,9 +413,14 @@ func helpMenuKey(k string) string {
 
 func (m *Model) sidebarLines(w, h int) []string {
 	lines := make([]string, 0, len(m.scopes)+4)
-	cursorLine, group, asana := 0, "", false
+	cursorLine, group, asana, github := 0, "", false, false
 	for i, s := range m.scopes {
 		switch {
+		case s.gh != nil: // GitHub's Projects, last, under their heading (ghprojects.go)
+			if !github {
+				lines = append(lines, m.githubHeading(w))
+			}
+			github = true
 		case s.kind == scopeDeskActivity: // the local-only data's section starts with it
 			lines = append(lines, m.st.localHead.Render(ansi.Truncate(deskSectionTitle, max(1, w), "…")))
 		case s.kind == scopeProject && !s.local:
@@ -450,6 +455,9 @@ func (m *Model) sidebarLines(w, h int) []string {
 			continue
 		case s.local:
 			lines = append(lines, m.deskScopeLine(s.name, s.open, true, w, selected))
+			continue
+		case s.gh != nil:
+			lines = append(lines, m.githubScopeLine(s, w, selected))
 			continue
 		case s.fetched:
 			label = "  " + label
@@ -501,7 +509,7 @@ func (m *Model) deskScopeLine(name string, n int, right bool, w int, selected bo
 func (m *Model) sidebarGrouped() bool {
 	first := ""
 	for _, s := range m.scopes {
-		if s.kind != scopeProject || s.local {
+		if s.kind != scopeProject || s.local || s.gh != nil {
 			continue
 		}
 		if first == "" {
@@ -535,6 +543,9 @@ func (m *Model) listTitle() string {
 	}
 	if t := m.deskPaneTitle(); t != "" {
 		return fmt.Sprintf("%s (%d)", t, n) + marked
+	}
+	if t := m.githubPaneTitle(); t != "" {
+		return fmt.Sprintf("%s (%d)", t, n)
 	}
 	return fmt.Sprintf("タスク (%d)", n) + marked
 }
@@ -584,6 +595,12 @@ func (m *Model) listLines(w, h int) []string {
 }
 
 func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, selected bool) string {
+	ghExtra := ""
+	if t.GitHub != nil { // an item of a GitHub Project: its kind and number before its title (ghprojects.go)
+		item := *t
+		item.Name, ghExtra = githubRowName(t)
+		t = &item
+	}
 	check := markOpen
 	if t.Completed {
 		check = markDone
@@ -600,6 +617,7 @@ func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, s
 	if badges := format.TaskBadges(*t); badges != "" {
 		extra = " " + badges + extra
 	}
+	extra += ghExtra
 	// The mark of the pull requests (design 7 章「印」), in its colors: extra is dim but it.
 	pr, hasPR := m.list.pulls[t.GID]
 	prAt := len(extra)
@@ -627,6 +645,8 @@ func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, s
 		switch {
 		case t.ParentName != "":
 			extra += "  " + markParent + " " + t.ParentName // a subtask listed on its own
+		case t.GitHub != nil:
+			extra += "  " + markGitHub + " " + oneLine(t.GitHub.Project.Spec)
 		case len(t.Memberships) > 0:
 			extra += "  " + t.Memberships[0].ProjectName
 		}
@@ -719,6 +739,10 @@ func (m *Model) renderDetail(w int) string {
 	m.detail.items = m.detail.items[:0]
 	if d == nil {
 		return m.st.dim.Render("タスクを選択してください")
+	}
+	if d.GitHub != nil { // an item of a GitHub Project: read only, nothing to select (ghprojects.go)
+		m.detail.renderedActive = m.inDetail()
+		return m.renderGitHubItem(d, w)
 	}
 	active := m.inDetail() // items are selectable (and empty fields shown)
 	m.detail.renderedActive = active

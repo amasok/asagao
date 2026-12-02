@@ -48,8 +48,9 @@ type bulkUsersMsg struct {
 	err   error
 }
 
-// markable reports whether row r can be marked: a task in the list (not a notification).
-func markable(r row) bool { return r.task != nil && r.notif == nil }
+// markable reports whether row r can be marked: a task in the list (not a notification,
+// not an item of a GitHub Project, which is only read).
+func markable(r row) bool { return r.task != nil && r.notif == nil && r.task.GitHub == nil }
 
 // markedTasks are the marked tasks shown in the list, in list order. Marks only act in
 // the list (not on the board, the calendar or the detail view).
