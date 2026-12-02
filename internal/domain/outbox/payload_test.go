@@ -123,6 +123,10 @@ var storedPayloads = map[Kind][]string{
 	},
 	KindAddFieldSetting:    {`{"field":"cf1","field_name":"優先度","workspace":"w1"}`},
 	KindRemoveFieldSetting: {`{"field":"cf1","field_name":"優先度","workspace":""}`},
+	KindGitHubSetField: {
+		`{"by":"tui","display":"In Progress","field":"PVTSSF_1","field_name":"Status","item_name":"asagao#1 a","project":"gh:PVT_1","type":"single_select","value":"opt1","viewer":"U_1"}`,
+		`{"by":"mcp:claude","display":"","field":"PVTF_2","field_name":"見積もり","item_name":"","project":"gh:PVT_1","type":"number","value":null,"viewer":""}`,
+	},
 }
 
 // stored returns a payload as the store reads it back (json.Unmarshal into a map).

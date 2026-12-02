@@ -241,7 +241,7 @@ func (a *app) writeCommand(use, short string, args cobra.PositionalArgs, run fun
 			}
 			defer st.Close()
 			r, msg, err := run(cmd, st, argv)
-			if err != nil {
+			if err != nil || r.reported {
 				return err
 			}
 			// a change the use case kept on this computer (a local-only task or comment) is sent nowhere
@@ -317,6 +317,9 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 	field := a.writeCommand("field <gid> <フィールド> [値]", "カスタムフィールドを設定する（値なし / --clear で空に）", cobra.RangeArgs(2, 3),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			ctx := cmd.Context()
+			if usecase.OnGitHub(args[0]) { // a GitHub project item's field (#106)
+				return a.githubField(cmd, st, args)
+			}
 			// before the field is looked up among the task's projects: a local-only task has none
 			if err := st.App.Tasks(time.Now, nil).RefuseUnsupported(args[0], usecase.UpdateTaskInput{}, usecase.RelationsInput{}, true); err != nil {
 				return writeResult{}, "", err
@@ -780,6 +783,11 @@ func (a *app) resolve(ctx context.Context, st *Local, out io.Writer, id int64, a
 	r, err := st.App.Outbox().Resolve(ctx, id, act)
 	if err != nil {
 		return "", err
+	}
+	if r.Push && usecase.OnGitHub(r.Op.TaskGID) { // a GitHub change goes to GitHub (#106)
+		note := a.pushGitHub(ctx, st)
+		takeDiscards(ctx, st, out, true)
+		return fmt.Sprintf("#%d: %s", id, note), nil
 	}
 	if r.Push {
 		rep := a.pushUseCase(st).Run(ctx, a.pushConnect(st), usecase.PushTarget{TaskGIDs: []string{r.Op.TaskGID}})

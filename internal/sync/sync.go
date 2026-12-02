@@ -129,7 +129,7 @@ func (s *Puller) run(ctx context.Context, forceFull bool) (Result, error) {
 	var lastSent int64
 	drops := &dropState{} // one account check and one drop limit for the whole sync
 	if s.PullOnly {
-		res.Push.Remaining, _, _, _ = s.Store.OutboxCounts(ctx)
+		res.Push.Remaining, _, _, _ = s.Store.AsanaOutboxCounts(ctx)
 	} else if res.Push, lastSent, err = s.Pusher.pushLocked(ctx, drops); err != nil {
 		return res, fmt.Errorf("未送信の変更を送れませんでした: %w", err)
 	}

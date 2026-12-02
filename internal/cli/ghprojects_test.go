@@ -21,7 +21,11 @@ import (
 // amasok/2 (taken out of the settings, not synced since) in GitHub's cache:
 // amasok/1 has PVTI_1 (amasok/asagao#142, control characters in its title) and PVTI_2 (a
 // pull request of other/lib by its OWNER: external); amasok/2 has PVTI_9.
-func projectsEnv(t *testing.T) {
+func projectsEnv(t *testing.T) { t.Helper(); projectsEnvWith(t, false) }
+
+// projectsEnvWith is projectsEnv; writable: the viewer may change amasok/1, which has
+// the options Todo and Done (O_D) and a date field 締め切り (F_D) (Issue #106).
+func projectsEnvWith(t *testing.T, writable bool) {
 	t.Helper()
 	authTestEnv(t, "[github]\nrepos = [\"o/r\"]\nprojects = [\"amasok/1\"]\n")
 	ctx := context.Background()
@@ -48,6 +52,11 @@ func projectsEnv(t *testing.T) {
 		Options: []ghmodel.FieldOption{{ID: "O_T", Name: "Todo", Color: "GREEN"}}}
 	p1 := &ghmodel.Project{Spec: "amasok/1", ID: "PVT_1", Owner: "amasok", OwnerKind: ghmodel.OwnerUser, Number: 1, Title: "asagao\x1b[31m",
 		UpdatedAt: now, Fields: []ghmodel.ProjectField{status}}
+	if writable {
+		p1.CanUpdate = true
+		p1.Fields[0].Options = append(p1.Fields[0].Options, ghmodel.FieldOption{ID: "O_D", Name: "Done"})
+		p1.Fields = append(p1.Fields, ghmodel.ProjectField{ID: "F_D", Name: "締め切り", Type: ghmodel.FieldDate})
+	}
 	p2 := &ghmodel.Project{Spec: "amasok/2", ID: "PVT_2", Owner: "amasok", OwnerKind: ghmodel.OwnerUser, Number: 2, Title: "外した", UpdatedAt: now}
 	w1 := readmodel.GitHubProjectWrite{Spec: "amasok/1", Project: p1, Round: true, Pass: "p", PassMark: "m", NewPass: true, Complete: true,
 		Items: []readmodel.GitHubItemWrite{

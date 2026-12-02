@@ -43,7 +43,7 @@ const (
 
 const projectFields = `
 fragment Project on ProjectV2 {
-  id number title closed updatedAt
+  id number title closed updatedAt viewerCanUpdate
   owner { __typename ... on User { login } ... on Organization { login } }
   fields(first: 50) { nodes {
     ... on ProjectV2FieldCommon { id name dataType }
@@ -160,6 +160,7 @@ type rawProject struct {
 	Title     string    `json:"title"`
 	Closed    bool      `json:"closed"`
 	UpdatedAt time.Time `json:"updatedAt"`
+	CanUpdate bool      `json:"viewerCanUpdate"`
 	Owner     *struct {
 		Typename string `json:"__typename"`
 		Login    string `json:"login"`
@@ -207,7 +208,8 @@ func (r *rawProject) project(spec string, number int) (model.Project, bool) {
 		kind = model.OwnerOrg
 	}
 	p := model.Project{Spec: spec, ID: r.ID, Owner: r.Owner.Login, OwnerKind: kind, Number: number,
-		Title: oneLine(r.Title, maxProjectTitle), Closed: r.Closed, UpdatedAt: r.UpdatedAt, Fields: []model.ProjectField{}}
+		Title: oneLine(r.Title, maxProjectTitle), Closed: r.Closed, UpdatedAt: r.UpdatedAt, CanUpdate: r.CanUpdate,
+		Fields: []model.ProjectField{}}
 	for _, n := range r.Fields.Nodes {
 		if n == nil || len(p.Fields) == maxFields {
 			continue
@@ -345,23 +347,12 @@ func (c *Client) ProjectItems(ctx context.Context, id, after string, first int) 
 }
 
 type rawItem struct {
-	ID          string    `json:"id"`
-	Type        string    `json:"type"`
-	IsArchived  bool      `json:"isArchived"`
-	UpdatedAt   time.Time `json:"updatedAt"`
-	FieldValues struct {
-		Nodes []*struct {
-			OptionID    *string      `json:"optionId"`
-			IterationID *string      `json:"iterationId"`
-			Date        *string      `json:"date"`
-			Number      *json.Number `json:"number"` // read as text: one out of range drops the value, not the page
-			Text        *string      `json:"text"`
-			Field       *struct {
-				ID string `json:"id"`
-			} `json:"field"`
-		} `json:"nodes"`
-	} `json:"fieldValues"`
-	Content *struct {
+	ID          string         `json:"id"`
+	Type        string         `json:"type"`
+	IsArchived  bool           `json:"isArchived"`
+	UpdatedAt   time.Time      `json:"updatedAt"`
+	FieldValues rawFieldValues `json:"fieldValues"`
+	Content     *struct {
 		ID                string    `json:"id"`
 		Number            int       `json:"number"`
 		Title             string    `json:"title"`
@@ -450,8 +441,29 @@ func (r *rawItem) item() (it model.ProjectItem, kept, hidden bool) {
 			it.Assignees = append(it.Assignees, who)
 		}
 	}
-	for _, v := range r.FieldValues.Nodes {
-		if v == nil || v.Field == nil || !ValidNodeID(v.Field.ID) || len(it.Values) == maxFieldValues {
+	it.Values = r.FieldValues.values()
+	return it, true, false
+}
+
+// rawFieldValues are an item's fieldValues as asked (the fragments of projectItemsQuery).
+type rawFieldValues struct {
+	Nodes []*struct {
+		OptionID    *string      `json:"optionId"`
+		IterationID *string      `json:"iterationId"`
+		Date        *string      `json:"date"`
+		Number      *json.Number `json:"number"` // read as text: one out of range drops the value, not the page
+		Text        *string      `json:"text"`
+		Field       *struct {
+			ID string `json:"id"`
+		} `json:"field"`
+	} `json:"nodes"`
+}
+
+// values checks and maps the values, by the field's node id.
+func (r rawFieldValues) values() map[string]model.FieldValue {
+	out := map[string]model.FieldValue{}
+	for _, v := range r.Nodes {
+		if v == nil || v.Field == nil || !ValidNodeID(v.Field.ID) || len(out) == maxFieldValues {
 			continue // a value of no field asagao keeps ({} for one of no type it asked)
 		}
 		var fv model.FieldValue
@@ -473,9 +485,9 @@ func (r *rawItem) item() (it model.ProjectItem, kept, hidden bool) {
 		default:
 			continue
 		}
-		it.Values[v.Field.ID] = fv
+		out[v.Field.ID] = fv
 	}
-	return it, true, false
+	return out
 }
 
 const projectItemDetailsQuery = `query ProjectItemDetails($id: ID!) {

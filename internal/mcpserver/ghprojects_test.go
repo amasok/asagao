@@ -33,7 +33,7 @@ func projectsSeed(t *testing.T) *store.Store {
 		Options: []ghmodel.FieldOption{{ID: "O_T", Name: "Todo", Color: "GREEN"}, {ID: "O_D", Name: "Done", Color: "PURPLE"}}}
 	due := ghmodel.ProjectField{ID: "F_D", Name: " Due date ", Type: ghmodel.FieldDate}
 	p1 := &ghmodel.Project{Spec: "amasok/1", ID: "PVT_1", Owner: "amasok", OwnerKind: ghmodel.OwnerUser, Number: 1,
-		Title: "[家族]新居プロジェクト", UpdatedAt: testNow, Fields: []ghmodel.ProjectField{status, due}}
+		Title: "[家族]新居プロジェクト", UpdatedAt: testNow, Fields: []ghmodel.ProjectField{status, due}, CanUpdate: true}
 	p2 := &ghmodel.Project{Spec: "amasok/2", ID: "PVT_2", Owner: "amasok", OwnerKind: ghmodel.OwnerUser, Number: 2, Title: "別の Project", UpdatedAt: testNow}
 	todo := map[string]ghmodel.FieldValue{"F_S": {Option: "O_T"}}
 	items := []ghmodel.ProjectItem{

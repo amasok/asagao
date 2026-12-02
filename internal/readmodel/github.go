@@ -152,6 +152,9 @@ type PlaceSyncResult struct {
 	PausedUntil   string   `json:"paused_until"`
 	Warnings      []string `json:"warnings"`
 	Error         string   `json:"error"`
+	// Push is what was sent of the changes queued for the place (Issue #106); nil when
+	// nothing was tried.
+	Push *PushResult `json:"push,omitempty"`
 	// LoginProblem says Error is a login problem (a refused token, a login gone): the TUI
 	// says so once (design 7 章).
 	LoginProblem bool `json:"-"`

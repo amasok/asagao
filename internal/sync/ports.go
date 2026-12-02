@@ -147,7 +147,7 @@ type PushStore interface {
 	MarkOpConflict(ctx context.Context, id int64, server map[string]any) error
 	MarkOpFailed(ctx context.Context, id int64, cause error) error
 	MarkOpVerify(ctx context.Context, id int64, note string) error
-	OutboxCounts(ctx context.Context) (pending int, conflict int, failed int, err error)
+	AsanaOutboxCounts(ctx context.Context) (pending int, conflict int, failed int, err error)
 	PendingNotificationMarks(ctx context.Context, op outbox.Op, limit int) ([]outbox.Op, error)
 	PendingOps(ctx context.Context) ([]outbox.Op, error)
 	PendingSectionOrders(ctx context.Context, projectGID string) (string, error)
@@ -231,7 +231,7 @@ type PullStore interface {
 	MyTaskState(ctx context.Context, workspaceGID string) (string, error)
 	MyTaskStates(ctx context.Context) (map[string]string, error)
 	NotificationTargets(ctx context.Context, since string) (gids []string, recent map[string]bool, err error)
-	OutboxCounts(ctx context.Context) (pending int, conflict int, failed int, err error)
+	AsanaOutboxCounts(ctx context.Context) (pending int, conflict int, failed int, err error)
 	PendingSectionOrders(ctx context.Context, projectGID string) (string, error)
 	PendingSubtaskOrders(ctx context.Context) (string, error)
 	ProjectCustomFieldsFetchedAt(ctx context.Context, projectGID string) (string, error)

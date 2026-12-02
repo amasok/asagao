@@ -509,6 +509,13 @@ func (r *Remote) Ready(p gid.Place) AsanaOnline {
 
 // Pusher is what sends the outbox of place p now (PushNow), or why it cannot be had.
 func (r *Remote) Pusher(ctx context.Context, p gid.Place) (Pusher, error) {
+	if p == gid.PlaceGitHub && r.gh != nil {
+		prov, err := r.gh.get(ctx, r.cfg.ConnectLimit)
+		if err != nil {
+			return nil, placeErr(p, err)
+		}
+		return providerPusher{c: r.gh, p: prov}, nil
+	}
 	if p != gid.PlaceAsana {
 		return nil, placeErr(p, ErrUnsupportedPlace)
 	}

@@ -76,6 +76,8 @@ type GitHubProjectRow struct {
 	FetchedAt  string
 	Items      int
 	OpenItems  int
+	// CanUpdate: the viewer may change the project's items (Issue #106).
+	CanUpdate bool
 }
 
 // GitHubItemRow is an item kept, as the store reads it back. Details is nil until its
@@ -135,6 +137,27 @@ type GitHubFieldValue struct {
 	FieldID  string `json:"-"`
 	OptionID string `json:"-"`
 	Color    string `json:"-"`
+	// For an item read alone (get_task, Issue #106): every field of the project, a field
+	// without a value too (Value ""), with its id and what it can be set to.
+	ID         string                  `json:"id,omitempty"`
+	Options    []GitHubOptionChoice    `json:"options,omitempty"`
+	Iterations []GitHubIterationChoice `json:"iterations,omitempty"`
+}
+
+// GitHubOptionChoice is an option a single select field can be set to.
+type GitHubOptionChoice struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// GitHubIterationChoice is an iteration an iteration field can be set to (one completed
+// too), from Start to End.
+type GitHubIterationChoice struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Start     string `json:"start,omitempty"`
+	End       string `json:"end,omitempty"`
+	Completed bool   `json:"completed,omitempty"`
 }
 
 // GitHubItemDetails are an item's details (get_task, `task show`): its body, its newest
@@ -148,6 +171,9 @@ type GitHubItemDetails struct {
 	LinkedPulls     []GitHubLinkedPull `json:"linked_pull_requests,omitempty"`
 	// DetailsFetchedAt is when the details were fetched ("" never).
 	DetailsFetchedAt string `json:"details_fetched_at,omitempty"`
+	// CanUpdate: the item's fields can be changed from asagao (its project is synced and
+	// the viewer may change it, Issue #106).
+	CanUpdate *bool `json:"can_update,omitempty"`
 }
 
 // GitHubLinkedPull is a pull request that closes an item's issue, with the URL asagao

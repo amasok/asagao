@@ -114,6 +114,8 @@ func DiscardLine(d readmodel.Discard) string {
 		s = "「" + d.TaskName + "」: " + s
 	}
 	switch {
+	case GitHubDiscardReason(d.Reason) != "":
+		s += "（" + GitHubDiscardReason(d.Reason) + "）"
 	case d.Reason == readmodel.DiscardReasonResetReturned:
 		s += "（初期化で破棄。手元に戻しました）"
 	case d.Reason == readmodel.DiscardReasonRejected:

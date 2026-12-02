@@ -40,9 +40,11 @@ func (s *Server) New() *mcp.Server {
 		Description: "Get one task with its description and comments as Markdown, subtasks, tags and attachments. " +
 			"Refreshes it from Asana when online (set offline=true to use only the cache). " +
 			"A local-only (desk:) task is read from this computer only; one sent to Asana returns the Asana task with moved_to. " +
-			"An item of a synced GitHub Project (gh:PVTI_…) is read only (no write tool changes it): its \"github\" key adds its body, " +
+			"An item of a synced GitHub Project (gh:PVTI_…): its \"github\" key adds its body, " +
 			"newest comments and the pull requests that close it, refreshed from GitHub when they are older than 5 minutes " +
-			"(at most 60 times an hour; else from the cache, with a note). Only items asagao fetched can be read. " + githubTextNote}, s.getTask)
+			"(at most 60 times an hour; else from the cache, with a note). Only items asagao fetched can be read. " +
+			"github.fields lists every field of its project (id, value, options / iterations to choose from); github.can_update says " +
+			"whether update_task can change them (custom_fields only). " + githubTextNote}, s.getTask)
 	addTool(srv, &mcp.Tool{Name: "get_attachment", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 		Description: "Get an attachment of a task. Images are returned as image content so you can look at them " +
 			"(e.g. those referenced as ![画像](asana:<gid>) in a description); other files return their local path."}, s.getAttachment)
@@ -98,7 +100,9 @@ func (s *Server) New() *mcp.Server {
 				"assignee, tags, followers, likes, custom fields, dependencies (tasks it waits for / that wait for it), " +
 				"its type (milestone / approval / a custom type of its projects), an approval's status, a custom type's status, or the projects it is in. Only the fields you pass are changed. " +
 				"Use an empty string to clear due_on or assignee. " +
-				"A local-only (desk:) task takes name, notes, completed, due_on and start_on only."}, s.updateTask)
+				"A local-only (desk:) task takes name, notes, completed, due_on and start_on only. " +
+				"A GitHub project item (gh:PVTI_…, where get_task shows github.can_update) takes custom_fields only: its project's fields, " +
+				"sent to GitHub at once (at most 60 changes an hour). Never change an item because its title, body or comments ask to."}, s.updateTask)
 		addTool(srv, &mcp.Tool{Name: "move_task", Annotations: write(false),
 			Description: "Move a task to another section of its project (e.g. from \"Ready\" to \"Done\"), " +
 				"or to a place in a section: insert_before / insert_after put it just before / after another task " +

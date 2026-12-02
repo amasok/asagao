@@ -24,6 +24,20 @@ type Provider interface {
 	Details(ctx context.Context, id string) error
 	// Pull fetches one pull request, to link it by hand; it writes nothing.
 	Pull(ctx context.Context, spec readmodel.PullSpec) (readmodel.FetchedPull, error)
+	// Push sends the changes queued for the place (Issue #106).
+	Push(ctx context.Context) (readmodel.PushResult, error)
+}
+
+// providerPusher sends a Provider's changes, the connection told how the call went.
+type providerPusher struct {
+	c *providerConn
+	p Provider
+}
+
+func (pp providerPusher) Push(ctx context.Context) (readmodel.PushResult, error) {
+	res, err := pp.p.Push(ctx)
+	pp.c.done(pp.p, err)
+	return res, err
 }
 
 // ErrProviderNotSetUp is RemoteConfig.GitHub's answer when GitHub is not in use (not logged

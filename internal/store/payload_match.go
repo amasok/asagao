@@ -18,17 +18,37 @@ import (
 
 // opColumns are the columns of the outbox scanOp reads, in its order.
 const opColumns = `id, kind, task_gid, payload, base, base_modified_at, state, conflict, last_error, attempts, created_at,
-	sent_at, last_sent_at, verify`
+	sent_at, last_sent_at, verify, place`
 
 // scanOp reads an entry (opColumns) with scan (a row's or rows' Scan).
 func scanOp(scan func(dest ...any) error) (*Op, error) {
 	var op Op
-	var payload, base, conflict string
+	var payload, base, conflict, place string
 	if err := scan(&op.ID, &op.Kind, &op.TaskGID, &payload, &base, &op.BaseModifiedAt,
-		&op.State, &conflict, &op.LastError, &op.Attempts, &op.CreatedAt, &op.SentAt, &op.LastSentAt, &op.Verify); err != nil {
+		&op.State, &conflict, &op.LastError, &op.Attempts, &op.CreatedAt, &op.SentAt, &op.LastSentAt, &op.Verify, &place); err != nil {
 		return nil, err
 	}
+	op.Place = opPlace(place)
 	return &op, unmarshalOp(&op, payload, base, conflict)
+}
+
+// opPlace is Op.Place of an entry whose place column is place ("" for Asana's).
+func opPlace(place string) string {
+	if place == placeAsana {
+		return ""
+	}
+	return place
+}
+
+// placeAsana is the place column of Asana's entries (and of every entry before #106).
+const placeAsana = "asana"
+
+// placeColumn is the place column's value for op.
+func placeColumn(op *Op) string {
+	if op.Place == "" {
+		return placeAsana
+	}
+	return op.Place
 }
 
 // opsWhere returns the entries where (a condition on the columns of the outbox, with

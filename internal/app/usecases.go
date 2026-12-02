@@ -45,6 +45,7 @@ type Ports struct {
 	PullQuery PullQueryStore
 	// GitHubProjects reads the items of GitHub's Projects (Issue #105; nil: none).
 	GitHubProjects GitHubProjectStore
+	GitHubWrites   GitHubWriteStore
 }
 
 // ProjectOpenStore records that a project was opened: from then on, a sync fetches its
@@ -139,6 +140,9 @@ func (u *UseCases) WithGitHubScope(s *GitHubScope) *UseCases {
 	c.githubScope = s
 	return &c
 }
+
+// GitHubViaGH says whether GitHub's token is gh's (WithGitHubViaGH).
+func (u *UseCases) GitHubViaGH() bool { return u.githubViaGH }
 
 // WithGitHubViaGH is u for an entry point whose settings choose gh's token for GitHub
 // ([github] token = "gh"): GitHub is in use without a login recorded, as when connecting

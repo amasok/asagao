@@ -124,9 +124,10 @@ func Of(p gid.Place) Table {
 	case gid.PlaceDesk:
 		return Table{place: p, task: desk.TaskFields, project: desk.ProjectFields, ops: []Op{OpRestore, OpEditKeepsFile, OpAnyComment}}
 	case gid.PlaceGitHub:
-		// GitHub's things are only read (#104): no field to set. A project's items can be
+		// A project item's fields can be changed, queued and sent to GitHub (#106; through
+		// app.GitHubFields only, the rest stays read only). A project's items can be
 		// grouped by its fields, and a project, an item have a page on the web (#105).
-		return Table{place: p, ops: []Op{OpGroupBy, OpWebPage}}
+		return Table{place: p, task: []string{FieldCustomFields}, ops: []Op{OpSend, OpGroupBy, OpWebPage}}
 	default:
 		return Table{place: gid.PlaceUnknown}
 	}

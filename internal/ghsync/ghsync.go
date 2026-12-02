@@ -19,6 +19,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/commitref"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/domain/outbox"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
@@ -63,6 +64,8 @@ type Client interface {
 	Projects(ctx context.Context, specs []string) (ghmodel.ProjectsAnswer, error)
 	ProjectItems(ctx context.Context, id, after string, first int) (ghmodel.ItemPage, error)
 	ProjectItemDetails(ctx context.Context, id string) (ghmodel.ItemDetailsAnswer, error)
+	ItemValues(ctx context.Context, ids []string) (ghmodel.ItemValuesAnswer, error)
+	SetFields(ctx context.Context, sets []ghmodel.FieldSet) ([]error, error)
 }
 
 // Store is GitHub's cache as the provider uses it (*store.Store): gh_* only.
@@ -78,6 +81,20 @@ type Store interface {
 	GitHubProjectsState(ctx context.Context) (map[string]readmodel.GitHubProjectState, error)
 	GitHubItemDetailsFetchedAt(ctx context.Context, id string) (bool, time.Time, error)
 	SaveGitHubItemDetails(ctx context.Context, gen int64, id string, d ghmodel.ItemDetails, now time.Time) error
+
+	// GitHub's entries of the outbox (Issue #106).
+	PendingGitHubOps(ctx context.Context) ([]outbox.Op, error)
+	RecoverInterruptedGitHubOps(ctx context.Context) (int, error)
+	BeginGitHubSend(ctx context.Context, id int64, value any, now time.Time) (bool, error)
+	ReleaseGitHubOp(ctx context.Context, id int64) error
+	CompleteGitHubField(ctx context.Context, id int64, now time.Time) error
+	SettleGitHubField(ctx context.Context, id int64, value any, now time.Time) (bool, error)
+	MarkGitHubOpVerify(ctx context.Context, id int64, note string) error
+	MarkGitHubOpConflict(ctx context.Context, id int64, value any, server map[string]any) error
+	MarkGitHubOpFailed(ctx context.Context, id int64, msg string) error
+	DiscardGitHubGoneOp(ctx context.Context, id int64, reason string, forgetItem bool, now time.Time) (readmodel.Discard, error)
+	SetGitHubProjectCannotUpdate(ctx context.Context, project string) error
+	SetGitHubPushState(ctx context.Context, kv map[string]string) error
 }
 
 // Config is what the provider is made with.
@@ -99,6 +116,8 @@ type Config struct {
 	LoadProjects func() ([]string, error)
 	// TokenFromGH: the token is gh's (the advice for a missing scope says how to add it).
 	TokenFromGH bool
+	// Sleep waits between writes (WriteGap); nil: a timer.
+	Sleep func(ctx context.Context, d time.Duration) error
 }
 
 // Provider is GitHub's provider (app.Provider).
@@ -125,6 +144,9 @@ func (p *Provider) syncedProjects() []string {
 func New(c Client, st Store, cfg Config) *Provider {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
+	}
+	if cfg.Sleep == nil {
+		cfg.Sleep = sleep
 	}
 	return &Provider{c: c, st: st, cfg: cfg}
 }
@@ -233,7 +255,7 @@ func (p *Provider) Sync(ctx context.Context, o readmodel.SyncOptions) (readmodel
 	return readmodel.SyncResult{Providers: []readmodel.PlaceSyncResult{res}}, err
 }
 
-func (p *Provider) sync(ctx context.Context, o readmodel.SyncOptions, res *readmodel.PlaceSyncResult) error {
+func (p *Provider) sync(ctx context.Context, o readmodel.SyncOptions, res *readmodel.PlaceSyncResult) (err error) {
 	unlock, err := p.st.TryLockGitHub()
 	if errors.Is(err, readmodel.ErrGitHubBusy) {
 		res.Skipped = "busy"
@@ -250,6 +272,17 @@ func (p *Provider) sync(ctx context.Context, o readmodel.SyncOptions, res *readm
 	if gen != p.cfg.Generation {
 		return readmodel.ErrGitHubGeneration
 	}
+	// GitHub's changes go first, then again after the fetch for those queued meanwhile
+	// (Issue #106, design 5 章), within one budget.
+	budget := &pushBudget{}
+	if err := p.pushInSync(ctx, o, budget, res); err != nil {
+		return err
+	}
+	defer func() {
+		if err == nil && res.Push != nil && res.Push.Held == "" {
+			err = p.pushInSync(ctx, o, budget, res)
+		}
+	}()
 	state, err := p.st.GitHubState(ctx)
 	if err != nil {
 		return err
