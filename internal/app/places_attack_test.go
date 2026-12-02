@@ -43,9 +43,9 @@ func TestWhereBoundaries(t *testing.T) {
 			t.Errorf("ParseWhere(%q, %q) = %q, %v; want %q ok=%v", tc.in, tc.def, got, err, tc.want, tc.ok)
 		}
 		if err != nil {
-			// the word of the error is as before
+			// the word of the error names every place (github too, Issue #105)
 			var fe *app.FieldError
-			if !errors.As(err, &fe) || fe.Field != "where" || !strings.Contains(err.Error(), "asana, local, all のどれかです: "+`"`+tc.in+`"`) {
+			if !errors.As(err, &fe) || fe.Field != "where" || !strings.Contains(err.Error(), "asana, local, github, all のどれかです: "+`"`+tc.in+`"`) {
 				t.Errorf("ParseWhere(%q) error = %v", tc.in, err)
 			}
 		}
@@ -71,7 +71,8 @@ func TestWhereSetOperations(t *testing.T) {
 	if !app.WhereOf().IsZero() || !(app.Where{}).IsZero() {
 		t.Error("no place is the zero value")
 	}
-	if app.WhereOf(gid.PlaceAsana, gid.PlaceDesk) != app.WhereAll || app.WhereOf(gid.PlaceDesk, gid.PlaceAsana, gid.PlaceDesk) != app.WhereAll {
+	if app.WhereOf(gid.PlaceAsana, gid.PlaceDesk) != app.WhereWritable || app.WhereOf(gid.PlaceDesk, gid.PlaceAsana, gid.PlaceDesk) != app.WhereWritable ||
+		app.WhereOf(gid.PlaceGitHub, gid.PlaceDesk, gid.PlaceAsana) != app.WhereAll {
 		t.Error("the order and repeats of the places do not matter")
 	}
 	// a place that is not one (negative, or past the set's room) joins nothing and is never had

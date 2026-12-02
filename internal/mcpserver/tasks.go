@@ -60,15 +60,22 @@ func (s *Server) listTasks(ctx context.Context, _ *mcp.CallToolRequest, in ListT
 		}
 	}
 	if in.GroupBy == "" {
-		tasks, err := s.query().ListTasksWhere(ctx, list)
-		return nil, TasksOutput{Tasks: tasks, Count: len(tasks), Note: note, Fetched: fetched}, err
+		res, err := s.query().ListTasksNoted(ctx, list)
+		return nil, TasksOutput{Tasks: res.Tasks, Count: len(res.Tasks), Note: addNote(note, unappliedNote(res.Unapplied)), Fetched: fetched}, err
 	}
 	// Grouped, the limit is the most there is (unless one is given), and one more task is
 	// read to tell when the groups lack some: their counts would look whole otherwise.
 	limit := clampLimit(in.Limit, maxLimit)
 	f.Limit = limit + 1
-	tasks, err := s.query().ListTasks(ctx, f)
-	if err != nil {
+	var tasks []readmodel.TaskSummary
+	if app.OnGitHub(f.ProjectGID) { // a GitHub Project's items
+		list.Filter = f
+		res, err := s.query().ListTasksNoted(ctx, list)
+		if err != nil {
+			return nil, TasksOutput{}, err
+		}
+		tasks, note = res.Tasks, addNote(note, unappliedNote(res.Unapplied))
+	} else if tasks, err = s.query().ListTasks(ctx, f); err != nil {
 		return nil, TasksOutput{}, err
 	}
 	if len(tasks) > limit {
@@ -102,23 +109,24 @@ func (s *Server) searchTasks(ctx context.Context, _ *mcp.CallToolRequest, in Sea
 		note, _ = s.openProject(ctx, f.ProjectGID)
 	}
 	if !in.Remote || local || !where.Has(idgid.PlaceAsana) { // remote searches Asana only
-		tasks, err := s.query().ListTasksWhere(ctx, list)
+		lr, err := s.query().ListTasksNoted(ctx, list)
 		if f.ProjectGID == "" && where.Has(idgid.PlaceAsana) {
 			note = s.unfetchedNote(ctx)
 		}
-		return nil, SearchOutput{Tasks: tasks, Count: len(tasks), Note: note}, err
+		return nil, SearchOutput{Tasks: lr.Tasks, Count: len(lr.Tasks), Note: addNote(note, unappliedNote(lr.Unapplied))}, err
 	}
 	res, err := app.SearchWithAsana(ctx, s.query(), finder{s}, f)
 	if err != nil {
 		return nil, SearchOutput{}, err
 	}
-	if where == app.WhereAll { // and the local-only tasks after Asana's
-		list.Where = app.WhereLocal
-		localTasks, err := s.query().ListTasksWhere(ctx, list)
+	var unapplied []string
+	if rest := where.Without(app.WhereAsana); !rest.IsZero() { // and the local-only tasks and GitHub's items after Asana's
+		list.Where = rest
+		lr, err := s.query().ListTasksNoted(ctx, list)
 		if err != nil {
 			return nil, SearchOutput{}, err
 		}
-		res.Tasks = append(res.Tasks, localTasks...)
+		res.Tasks, unapplied = append(res.Tasks, lr.Tasks...), lr.Unapplied
 		if f.Limit > 0 && len(res.Tasks) > f.Limit {
 			res.Tasks = res.Tasks[:f.Limit]
 		}
@@ -130,6 +138,7 @@ func (s *Server) searchTasks(ctx context.Context, _ *mcp.CallToolRequest, in Sea
 	case res.ByName:
 		out.Note = "The workspace's plan lacks Asana's search API, so Asana matched the start of task names only (not descriptions or comments)."
 	}
+	out.Note = addNote(out.Note, unappliedNote(unapplied))
 	return nil, out, nil
 }
 
@@ -187,6 +196,13 @@ func (s *Server) filter(ctx context.Context, in TaskFilterInput, where app.Where
 }
 
 func (s *Server) getTask(ctx context.Context, _ *mcp.CallToolRequest, in GetTaskInput) (*mcp.CallToolResult, GetTaskOutput, error) {
+	if app.OnGitHub(in.GID) { // never asked of Asana (Issue #105)
+		out, err := s.getGitHubItem(ctx, in)
+		if err != nil {
+			return nil, GetTaskOutput{}, err
+		}
+		return nil, *out, nil
+	}
 	if app.LocalOnly(in.GID) {
 		return s.getDeskTask(ctx, in)
 	}

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -27,13 +28,12 @@ func (q Query) BuildFilterWhere(ctx context.Context, spec readmodel.FilterSpec, 
 		out.Filter = f
 		return out, err
 	}
-	side := WhereAll
-	if where == WhereLocal {
-		side = WhereLocal
-	}
-	pg, err := q.ResolveProjectWhere(ctx, spec.Project, side)
+	pg, err := q.ResolveProjectWhere(ctx, spec.Project, projectSide(where))
 	if err != nil {
 		return out, err
+	}
+	if isGitHubID(pg) {
+		return q.githubFilter(ctx, spec, pg, out, now)
 	}
 	if !isDesk(pg) {
 		spec.Project = pg
@@ -60,6 +60,20 @@ func (q Query) BuildFilterWhere(ctx context.Context, spec readmodel.FilterSpec, 
 	return out, nil
 }
 
+// projectSide is where a list's or a search's project is looked for (design 5 章「プロジェ
+// クトの解決」): a local project's name lists its tasks whatever where says (Asana's and
+// the local-only ones are looked for together, as before GitHub), GitHub's Projects only
+// when where reads GitHub, and only GitHub's when it reads nothing else.
+func projectSide(where Where) Where {
+	switch {
+	case where == WhereLocal || where == WhereGitHub:
+		return where
+	case where.Has(gid.PlaceGitHub):
+		return WhereAll
+	}
+	return WhereWritable
+}
+
 // deskSection resolves section (a gid or exact name) among local project p's sections.
 func (q Query) deskSection(ctx context.Context, p, section string) (string, error) {
 	if q.Desk == nil {
@@ -77,12 +91,29 @@ func (q Query) deskSection(ctx context.Context, p, section string) (string, erro
 	return "", fmt.Errorf("section %q of local-only project %s: %w", section, p, readmodel.ErrNotFound)
 }
 
-// ResolveProjectSide resolves a project by gid or name as a read takes it: a desk gid is
-// local-only; a name is Asana's when an Asana project matches, else a local-only one's.
-// local reports which it is.
+// ResolveProjectSide resolves a project by gid or name for a write or Asana's way (an
+// update, an archive, …): a desk gid is local-only; a name is Asana's when an Asana project
+// matches, else a local-only one's. local reports which it is. GitHub's Projects are not
+// looked for (WhereWritable): a "gh:" gid is ReadOnlyPlaceError (design 5 章).
 func (q Query) ResolveProjectSide(ctx context.Context, arg string) (g string, local bool, err error) {
-	g, err = q.ResolveProjectWhere(ctx, arg, WhereAll)
+	g, err = q.ResolveProjectWhere(ctx, arg, WhereWritable)
 	return g, err == nil && isDesk(g), err
+}
+
+// ResolveProjectAny resolves a project by gid or name for a read that shows any project
+// (get_project, `project show`): Asana's first, then the local-only ones, then GitHub's
+// Projects of the settings (WhereAll). place reports whose it is.
+func (q Query) ResolveProjectAny(ctx context.Context, arg string) (g string, place gid.Place, err error) {
+	g, err = q.ResolveProjectWhere(ctx, arg, WhereAll)
+	switch {
+	case err != nil:
+		return g, gid.PlaceUnknown, err
+	case isDesk(g):
+		return g, gid.PlaceDesk, nil
+	case isGitHubID(g):
+		return g, gid.PlaceGitHub, nil
+	}
+	return g, gid.PlaceAsana, nil
 }
 
 // DeskReturnedWithin is how far back DeskStatus lists the sends that came back.

@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"net"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 
 	ghmodel "github.com/amasok/asagao/internal/github/model"
@@ -32,27 +30,10 @@ const (
 
 // NormalizeProject is a project's spec as kept: the owner lowercased, the number without
 // leading zeros; "" when s is not "owner/number".
-func NormalizeProject(s string) string {
-	if !settings.ValidGitHubProject(s) { // the settings' own check (a reload skips config's)
-		return ""
-	}
-	owner, num, _ := strings.Cut(s, "/")
-	n, err := strconv.Atoi(num)
-	if err != nil {
-		return ""
-	}
-	return strings.ToLower(owner) + "/" + strconv.Itoa(n)
-}
+// The settings' own check (a reload skips config's), shared with the reads (app).
+func NormalizeProject(s string) string { return settings.NormalizeGitHubProject(s) }
 
-func normalizeProjects(ps []string) []string {
-	var out []string
-	for _, p := range ps {
-		if s := NormalizeProject(p); s != "" && !slices.Contains(out, s) {
-			out = append(out, s)
-		}
-	}
-	return out
-}
+func normalizeProjects(ps []string) []string { return settings.NormalizeGitHubProjects(ps) }
 
 // projects fetches the projects' definitions and the items of those whose round is due
 // (design 3 章「Item を取り直すか」). Its failures other than a refused token, a rate limit

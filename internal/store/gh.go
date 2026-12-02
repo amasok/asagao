@@ -181,16 +181,20 @@ func (s *Store) GitHubState(ctx context.Context) (map[string]string, error) {
 }
 
 // GitHubStatus is GitHub's state for sync_status: nil when GitHub was never synced since
-// the cache was last emptied (not in use).
-func (s *Store) GitHubStatus(ctx context.Context) (*readmodel.ProviderStatus, error) {
+// the cache was last emptied (not in use). The Projects (v2) and their items are counted
+// among specs only (the settings as the reading process last read them, Issue #105).
+func (s *Store) GitHubStatus(ctx context.Context, specs []string) (*readmodel.ProviderStatus, error) {
 	st, err := s.GitHubState(ctx)
 	if err != nil || st["fetched_at"] == "" {
 		return nil, err
 	}
 	out := &readmodel.ProviderStatus{Place: "github", LastSync: st["fetched_at"], Error: st["last_error"], PausedUntil: st["paused_until"]}
 	out.RateRemaining, _ = strconv.Atoi(st["rate_remaining"])
+	in, args := specsIn(specs)
 	if err := s.db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM gh_pulls),
-		(SELECT count(*) FROM gh_projects WHERE id <> ''), (SELECT count(*) FROM gh_project_items)`).
+		(SELECT count(*) FROM gh_projects WHERE id <> '' AND spec IN `+in+`),
+		(SELECT count(*) FROM gh_project_items WHERE project_id IN (SELECT id FROM gh_projects WHERE id <> '' AND spec IN `+in+`))`,
+		append(args, args...)...).
 		Scan(&out.Pulls, &out.Projects, &out.Items); err != nil {
 		return nil, err
 	}

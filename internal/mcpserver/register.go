@@ -22,28 +22,41 @@ func (s *Server) New() *mcp.Server {
 			"Filter by project/section, assignee, due date range, overdue, tag or completion. " +
 			"A project's or section's tasks are in Asana's order (by section), as are get_task's subtasks. " +
 			"A project whose tasks are not cached yet (unfetched in list_projects) is fetched from Asana first when online. " +
-			"With project, group_by groups the tasks by section, assignee or a single-choice custom field."}, s.listTasks)
+			"With project, group_by groups the tasks by section, assignee or a single-choice custom field. " +
+			"where: github (or all) lists the items of the GitHub Projects the user syncs ([github] projects), after Asana's and the local-only ones, " +
+			"each with a \"github\" key; project also takes such a Project by its gh: id, name or owner/number, and group_by its single-select or iteration field. " +
+			"Their due date (due_on) is the project's date field named 期日, 締め切り, Due, Due date or Deadline. " +
+			"Only the completion, due date, modified, query and assignee=me filters apply to them: with another (tag, section, custom field, another assignee) " +
+			"they are left out, said in note. " + githubTextNote}, s.listTasks)
 	addTool(srv, &mcp.Tool{Name: "search_tasks", Annotations: readOnly,
 		Description: "Full-text search over task names, descriptions and comments in every synced project. " +
 			"Multiple words are ANDed. Includes completed tasks unless completion is set. " +
 			"Local-only tasks are searched too (where: all, the default; asana or local narrows it). " +
 			"Set remote=true to also search Asana for tasks the cache lacks (they are cached; " +
-			"without Asana's premium search, Asana matches the start of task names only)."}, s.searchTasks)
+			"without Asana's premium search, Asana matches the start of task names only). " +
+			"The items of the synced GitHub Projects are searched too (where: all or github), by their title and <repo>#<number>, in the cache only " +
+			"(GitHub is never searched). " + githubTextNote}, s.searchTasks)
 	addTool(srv, &mcp.Tool{Name: "get_task", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 		Description: "Get one task with its description and comments as Markdown, subtasks, tags and attachments. " +
 			"Refreshes it from Asana when online (set offline=true to use only the cache). " +
-			"A local-only (desk:) task is read from this computer only; one sent to Asana returns the Asana task with moved_to."}, s.getTask)
+			"A local-only (desk:) task is read from this computer only; one sent to Asana returns the Asana task with moved_to. " +
+			"An item of a synced GitHub Project (gh:PVTI_…) is read only (no write tool changes it): its \"github\" key adds its body, " +
+			"newest comments and the pull requests that close it, refreshed from GitHub when they are older than 5 minutes " +
+			"(at most 60 times an hour; else from the cache, with a note). Only items asagao fetched can be read. " + githubTextNote}, s.getTask)
 	addTool(srv, &mcp.Tool{Name: "get_attachment", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 		Description: "Get an attachment of a task. Images are returned as image content so you can look at them " +
 			"(e.g. those referenced as ![画像](asana:<gid>) in a description); other files return their local path."}, s.getAttachment)
 	addTool(srv, &mcp.Tool{Name: "list_projects", Annotations: readOnly,
 		Description: "List projects and their sections (gid and name), my favorites first, then by team. By default only projects I am a member of; team narrows to one team. " +
 			"unfetched=true: the project's tasks are not cached yet (they are fetched once it is opened, e.g. by list_tasks with that project). " +
-			"The local-only projects (local_only: true, kept on this computer) come last."}, s.listProjects)
+			"The local-only projects (local_only: true, kept on this computer) come after Asana's, then the GitHub Projects the user syncs " +
+			"(a \"github\" key with owner, number, URL, closed, and missing when they cannot be read; read only). " +
+			"With team, neither is listed."}, s.listProjects)
 	addTool(srv, &mcp.Tool{Name: "list_users", Annotations: readOnly,
 		Description: "List workspace members (gid and name), e.g. to choose an assignee."}, s.listUsers)
 	addTool(srv, &mcp.Tool{Name: "get_project", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
-		Description: "Get a project: its description (Markdown), owner, start and due dates, color, progress (task counts), brief, sections, members and its status updates (Markdown, newest first)."}, s.getProject)
+		Description: "Get a project: its description (Markdown), owner, start and due dates, color, progress (task counts), brief, sections, members and its status updates (Markdown, newest first). " +
+			"A synced GitHub Project (gh: id, owner/number, or its name when no Asana project has it) gives its \"github\" key: owner, number, URL, fields and item counts."}, s.getProject)
 	s.addBriefTools(srv)
 	addTool(srv, &mcp.Tool{Name: "list_my_sections", Annotations: readOnly,
 		Description: "List the sections of my My Tasks list (e.g. Today / This week / Later), in order. " +

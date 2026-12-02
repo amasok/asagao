@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
+	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/project"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
@@ -24,7 +25,8 @@ func (a *app) projectCmd() *cobra.Command {
 		Use:   "list",
 		Short: "プロジェクトとセクションを一覧表示する（お気に入り→チームの順。デフォルトは参加しているプロジェクト）",
 		Long: "プロジェクトとセクションを一覧表示します（お気に入り→チームの順。デフォルトは参加しているプロジェクト）。\n" +
-			"手元だけのプロジェクトは最後に ⌂ を付けて出します（--team を付けると出ません）。--json では local_only が付きます。",
+			"手元だけのプロジェクトは Asana のあとに ⌂ を付けて、同期している GitHub の Project はその後に ◇ を付けて出します\n" +
+			"（--team を付けるとどちらも出ません）。--json では local_only、GitHub の Project には github のキーが付きます。",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
 			st, err := a.openStore(ctx)
@@ -53,6 +55,9 @@ func (a *app) projectCmd() *cobra.Command {
 				}
 				mark, name := "", p.Name
 				switch {
+				case isGitHubProject(p):
+					name = githubMark + " " + p.GitHub.Spec + " " + name
+					mark = githubProjectMark(p)
 				case p.Place.IsDesk():
 					name = localMark + " " + name
 					mark = fmt.Sprintf("  [手元だけ・未完了 %d 件]", p.OpenTasks)
@@ -79,6 +84,9 @@ func (a *app) projectCmd() *cobra.Command {
 func projectGroup(p readmodel.ProjectView) string {
 	if p.Place.IsDesk() {
 		return localMark + " 手元（Asana には送りません）"
+	}
+	if isGitHubProject(p) {
+		return githubMark + " GitHub（読み取りだけ）"
 	}
 	return format.ProjectGroup(p)
 }
@@ -126,11 +134,22 @@ func (a *app) projectShowCmd() *cobra.Command {
 				return err
 			}
 			defer st.Close()
-			gid, local, err := st.App.Query().ResolveProjectSide(ctx, args[0])
+			gid, place, err := st.App.Query().ResolveProjectAny(ctx, args[0])
 			if err != nil {
 				return err
 			}
-			if local { // read from this computer only
+			if place == idgid.PlaceGitHub { // from GitHub's cache only: Asana is never asked about it
+				p, err := st.App.Query().GitHubProject(ctx, gid)
+				if err != nil {
+					return err
+				}
+				if a.json {
+					return a.printJSON(p)
+				}
+				printGitHubProject(cmd.OutOrStdout(), p)
+				return nil
+			}
+			if place == idgid.PlaceDesk { // read from this computer only
 				_, o, err := st.App.Query().DeskProjectDetail(ctx, gid)
 				if err != nil {
 					return err

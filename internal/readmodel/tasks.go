@@ -66,6 +66,9 @@ type TaskSummary struct {
 	// ProjectName is, for a local-only subtask, the local-only project it is in (its
 	// parent's): its Memberships are empty, as an Asana subtask's are. "" otherwise.
 	ProjectName string `json:"project_name,omitempty"`
+	// GitHub is, for an item of a GitHub Project (Place gid.PlaceGitHub, Issue #105), what
+	// the Asana fields do not hold; nil for the other tasks.
+	GitHub *GitHubItem `json:"github,omitempty"`
 }
 
 type StoryView struct {

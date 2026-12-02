@@ -26,9 +26,9 @@
 
 | コマンド | 内容 |
 |----------|------|
-| `task list [--offline] [--where asana\|local\|all]` | タスク一覧（デフォルトは自分の未完了タスク。[`.asana.json`](agents.md#asanajson) があればそのプロジェクトの未完了タスク）。`--project` のタスクをまだ取っていなければ、その場で取る（`--offline` なら取らない）。`--where` で Asana のタスク（`asana`。既定）・[手元だけのタスク](local.md)（`local`）・両方（`all`）を選ぶ |
-| `task show [<gid>] [--offline]` | タスク詳細（サブタスク・コメント込み）。オンラインなら最新を取得。gid を省くと `.asana.json` のタスク。手元のタスク（`desk:…`）は Asana に問い合わせない。GitHub を使っていて PR が結び付いていれば「プルリクエスト:」を足す（`--json` は `pull_requests`。[GitHub の PR](github.md)） |
-| `search <キーワード>... [--remote] [--where]` | タスク名・説明・コメントを全文検索（`--remote` で Asana も。[キャッシュにないタスクを探す](sync.md#キャッシュにないタスクを探す)）。`--where` の既定は `all`（手元も探す） |
+| `task list [--offline] [--where asana\|local\|github\|all]` | タスク一覧（デフォルトは自分の未完了タスク。[`.asana.json`](agents.md#asanajson) があればそのプロジェクトの未完了タスク）。`--project` のタスクをまだ取っていなければ、その場で取る（`--offline` なら取らない）。`--where` で Asana のタスク（`asana`。既定）・[手元だけのタスク](local.md)（`local`）・[GitHub の Project の Item](#github-の-project)（`github`）・全部（`all`）を選ぶ |
+| `task show [<gid>] [--offline]` | タスク詳細（サブタスク・コメント込み）。オンラインなら最新を取得。gid を省くと `.asana.json` のタスク。手元のタスク（`desk:…`）は Asana に問い合わせない。GitHub を使っていて PR が結び付いていれば「プルリクエスト:」を足す（`--json` は `pull_requests`。[GitHub の PR](github.md)）。GitHub の Project の Item（`gh:PVTI_…`）なら、その詳細（[下](#github-の-project)） |
+| `search <キーワード>... [--remote] [--where]` | タスク名・説明・コメントを全文検索（`--remote` で Asana も。[キャッシュにないタスクを探す](sync.md#キャッシュにないタスクを探す)）。`--where` の既定は `all`（手元と、同期している GitHub の Project の Item も探す） |
 
 `task list` と `search` の絞り込み:
 
@@ -176,6 +176,32 @@ amasok/asagao#131 決済の API にタイムアウトを付ける  [オープン
   internal/pay/api.go:42
     @bob     12/01 18:19  ここはタイムアウトを付けてください
 (GitHub 3 分前の情報)
+```
+
+### GitHub の Project
+
+[GitHub の Project](github.md#projects)（設定 `[github] projects`）を同期しているときに読めます。どれも読み取りだけで、書き換えのコマンド（`task done`・`task update`・`comment add` など）に `gh:` の id を渡すと「GitHub のものは読み取りだけです」と断ります。
+
+| コマンド | 内容 |
+|----------|------|
+| `task list --where github [--project <Project>] [--group-by <フィールド>]` | Project の Item の一覧。`--project` は名前・`owner/番号`・`gh:PVT_…` の id（`--where github` なら GitHub だけを探す）。`--group-by` は単一選択と Iteration のフィールドの名前か id |
+| `task list --where all` / `search <キーワード>...` | Asana・手元のあとに、Item も出す（`search` はキャッシュの Item のタイトルと `<repo>#<番号>` を探す。GitHub には検索を送らない） |
+| `task show gh:PVTI_…` | Item の詳細（フィールド・本文・コメント・つながっている PR）。詳細を取ってから 5 分より古ければ取り直してから出す。`--json` は MCP の `get_task` の `task` と同じ形（`github` のキー） |
+| `project list` | 手元のプロジェクトのあとに、`◇ owner/番号 名前` で Project を出す（`--json` は `github` のキー） |
+| `project show <Project>` | Project の owner・番号・URL・フィールド・Item の数（Asana には問い合わせない） |
+
+- Item に効く絞り込みは、完了・期日（Project に `期日`・`締め切り`・`Due`・`Due date`・`Deadline` という名前の日付のフィールドがあるときだけ）・`--modified-within`・`--assignee me`・検索の文字だけです。担当者の既定（自分）は Item にかけません。
+- ほかの絞り込み（`--tag`・`--section`・`--field`・ほかの人の `--assignee`）を付けると Item を出さず、標準エラーに「注意: GitHub の Item には --tag の絞り込みが効かないので出していません」と出します（`--json` のときも標準エラーに出し、標準出力の形は変えません）。
+- テキストの表では「どこ」に `◇ owner/番号` を出します。Item だけのときは、状態の列に Status のフィールドの値（無ければ `オープン`・`クローズ`・`マージ済み`）を出します。外の人の Issue・PR は、名前のあとに `外` を付けます。
+
+```
+$ asagao task list --where github --project amasok/1
+☐  ◇ amasok/1  asagao#142 GitHub Projects を読めるようにする  Todo         @amasok @bob  12/10(木)  gh:PVTI_…
+☐  ◇ amasok/1  PR asagao#131 決済の API にタイムアウトを付ける  In Progress  @amasok                 gh:PVTI_…
+☐  ◇ amasok/1  下書き 設計を書く                                 Todo                                gh:PVTI_…
+
+3 件
+（GitHub 3 分前の情報）
 ```
 
 ### そのほか

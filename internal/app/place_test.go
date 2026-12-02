@@ -68,13 +68,17 @@ func TestRefuseUnsupportedProject(t *testing.T) {
 }
 
 func TestWhereIsASetOfPlaces(t *testing.T) {
-	if !WhereAll.Has(gid.PlaceAsana) || !WhereAll.Has(gid.PlaceDesk) || WhereAll.Has(gid.PlaceUnknown) {
-		t.Error("all is Asana and the desk")
+	if !WhereAll.Has(gid.PlaceAsana) || !WhereAll.Has(gid.PlaceDesk) || !WhereAll.Has(gid.PlaceGitHub) || WhereAll.Has(gid.PlaceUnknown) {
+		t.Error("all is Asana, the desk and GitHub")
+	}
+	if WhereWritable.Has(gid.PlaceGitHub) || !WhereWritable.Has(gid.PlaceAsana) || !WhereWritable.Has(gid.PlaceDesk) {
+		t.Error("the writable places are Asana and the desk")
 	}
 	if WhereLocal.Has(gid.PlaceAsana) || !WhereLocal.Has(gid.PlaceDesk) || !WhereAsana.Has(gid.PlaceAsana) || WhereAsana.Has(gid.PlaceDesk) {
 		t.Error("local / asana")
 	}
-	if WhereOf(gid.PlaceDesk, gid.PlaceAsana) != WhereAll || !(Where{}).IsZero() || WhereAll.IsZero() {
+	if WhereOf(gid.PlaceDesk, gid.PlaceAsana) != WhereWritable || WhereOf(gid.PlaceGitHub, gid.PlaceDesk, gid.PlaceAsana) != WhereAll ||
+		!(Where{}).IsZero() || WhereAll.IsZero() {
 		t.Error("the same places are the same set")
 	}
 	if WhereOf(gid.Place(-1), gid.Place(9)).Has(gid.Place(9)) || !WhereOf(gid.Place(-1), gid.Place(9)).IsZero() {

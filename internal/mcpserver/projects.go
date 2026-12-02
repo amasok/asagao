@@ -9,6 +9,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/amasok/asagao/internal/app"
+	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -72,12 +73,21 @@ type StatusOutput struct {
 
 func (s *Server) getProject(ctx context.Context, _ *mcp.CallToolRequest, in ProjectInput) (*mcp.CallToolResult, ProjectOutput, error) {
 	var out ProjectOutput
-	gid, local, err := s.query().ResolveProjectSide(ctx, in.Project)
+	gid, place, err := s.query().ResolveProjectAny(ctx, in.Project)
 	if err != nil {
 		return nil, out, err
 	}
-	if local {
+	switch place {
+	case idgid.PlaceDesk:
 		return s.getDeskProject(ctx, gid)
+	case idgid.PlaceGitHub: // from GitHub's cache only: Asana is never asked about it
+		p, err := s.query().GitHubProject(ctx, gid)
+		if err != nil {
+			return nil, out, err
+		}
+		out.Project, out.Members, out.Statuses, out.CustomFields = p, []readmodel.UserRef{}, []StatusOutput{}, []readmodel.ProjectFieldView{}
+		out.Note = "A GitHub Project: read only (see github for its fields and items; list_tasks with this project lists them)."
+		return nil, out, nil
 	}
 	if syncer, err := s.asana(ctx); err == nil {
 		if err := syncer.FetchStatusUpdates(ctx, gid); err != nil {
