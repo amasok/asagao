@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"regexp"
 	"strings"
 	"time"
@@ -349,6 +350,13 @@ func (m *Model) runBulk(plan *bulkPlan) tea.Cmd {
 	apply := plan.apply(m, m.deps.Now())
 	ctx, st := m.ctx, m.deps.App
 	return func() tea.Msg {
+		// the entries as they were, to tell those this change made or joined (Issue #102)
+		before := map[int64]outbox.Op{}
+		if ops, err := st.Query().ListOps(ctx); err == nil {
+			for _, op := range ops {
+				before[op.ID] = op
+			}
+		}
 		written := map[string]bool{}
 		var reasons []string
 		failed := map[string]int{}
@@ -367,11 +375,12 @@ func (m *Model) runBulk(plan *bulkPlan) tea.Cmd {
 		if plan.deskSkipped > 0 {
 			s += "。" + fmt.Sprintf(deskSkipped, plan.deskSkipped)
 		}
-		// a change to a task in conflict joins its entry, which is not sent until resolved
+		// a change that joins an entry in conflict is not sent until it is resolved; a
+		// conflict of another entry of the task (one this change did not touch) is not counted
 		if ops, err := st.Query().ListOps(ctx); err == nil {
 			conflicted := map[string]bool{}
 			for _, op := range ops {
-				if op.State == outbox.StateConflict && written[op.TaskGID] {
+				if op.State == outbox.StateConflict && written[op.TaskGID] && touched(before, op) {
 					conflicted[op.TaskGID] = true
 				}
 			}
@@ -381,6 +390,14 @@ func (m *Model) runBulk(plan *bulkPlan) tea.Cmd {
 		}
 		return writeDoneMsg{status: s}
 	}
+}
+
+// touched reports whether op was made or changed since before (the entries as they were):
+// its payload or base differ. Its state is not compared, as a sync may mark an entry
+// meanwhile.
+func touched(before map[int64]outbox.Op, op outbox.Op) bool {
+	prev, ok := before[op.ID]
+	return !ok || !reflect.DeepEqual(prev.Payload, op.Payload) || !reflect.DeepEqual(prev.Base, op.Base)
 }
 
 // The parts of a reason that differ from task to task (a gid, a date), so that the tasks

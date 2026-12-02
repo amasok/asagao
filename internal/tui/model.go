@@ -1025,6 +1025,12 @@ func (m *Model) moveScope(delta int) tea.Cmd {
 
 // setRows replaces the list, keeping the selected task if it is still there.
 func (m *Model) setRows(rows []row) tea.Cmd {
+	cmd := m.placeRows(rows)
+	return tea.Batch(cmd, m.refreshBulkPicker()) // after pruneMarks (showRows) narrowed it
+}
+
+// placeRows is setRows without the chooser for the marked tasks.
+func (m *Model) placeRows(rows []row) tea.Cmd {
 	var prev string
 	if t := m.selectedTask(); t != nil {
 		prev = t.GID
