@@ -360,6 +360,40 @@ func TestSearchFindsAndOpensGitHubItems(t *testing.T) {
 	}
 }
 
+// While a search is listed over a GitHub Project, the project's actions and adding a task
+// still act on it, so they stay refused: nothing asks Asana about it or writes.
+func TestGitHubProjectActionsRefusedWhileSearching(t *testing.T) {
+	for _, spec := range []string{"amasok/1", "amasok/9"} {
+		h, st, _ := newGitHubHarness(t, 180, 40)
+		h.openGitHubProject(spec)
+		h.key("/")
+		h.typeText("電気")
+		h.key("enter")
+		if !slices.Contains(h.visibleGIDs(), "t3") {
+			t.Fatalf("%s: the search did not find an Asana task: %v", spec, h.visibleGIDs())
+		}
+		for _, k := range []string{"U", "O", "W", "X", "#", "M", "n", "S", "G", "a"} {
+			h.key("space", k)
+			if h.m.picker != nil || h.m.prompt.mode != promptNone || h.m.overlay != overlayNone {
+				t.Errorf("%s: space %s opened something while searching (%s)", spec, k, h.m.status)
+				h.key("esc")
+			}
+		}
+		h.key("a")
+		if h.m.prompt.mode != promptNone || h.m.status != githubReadOnly {
+			t.Errorf("%s: a while searching: prompt %v, said %q", spec, h.m.prompt.mode, h.m.status)
+			h.key("esc")
+		}
+		if ops, err := st.ListOps(context.Background()); err != nil || len(ops) != 0 {
+			t.Errorf("%s: outbox = %v, %v", spec, ops, err)
+		}
+		h.key("x") // an Asana task found: still its own action
+		if h.m.status == githubReadOnly {
+			t.Errorf("%s: x on an Asana task found was refused", spec)
+		}
+	}
+}
+
 // A Project GitHub did not give says why instead of a list.
 func TestGitHubMissingProject(t *testing.T) {
 	h, _, _ := newGitHubHarness(t, 180, 40)

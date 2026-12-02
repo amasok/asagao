@@ -398,19 +398,28 @@ func (m *Model) inGitHubProject() bool {
 	return len(m.scopes) > 0 && m.currentScope().gh != nil && m.search.query == "" && m.list.saved == nil
 }
 
+// onGitHubScope reports whether a GitHub Project is chosen in the sidebar (also while a
+// search is listed over it: the project's actions still act on it).
+func (m *Model) onGitHubScope() bool { return len(m.scopes) > 0 && m.currentScope().gh != nil }
+
 // githubHides reports whether a is hidden because what it acts on is of GitHub: every
 // task's action but opening it in the browser (on an item, or anywhere in a GitHub
-// Project), and the project's and view's actions above in a GitHub Project.
+// Project's list), adding a task and the project's actions above while a GitHub Project is
+// chosen (searching or not), and the view's actions above in its list.
 func (m *Model) githubHides(a action, hasMarked bool) bool {
 	if len(m.scopes) == 0 { // not started (ActionIDs)
 		return false
 	}
-	in := m.inGitHubProject()
+	in, on := m.inGitHubProject(), m.onGitHubScope()
 	switch a.group {
 	case groupTask:
 		switch a.id {
 		case "browser", "manage_tags": // (Asana's tags, not the item's)
 			return false
+		case "add_task": // (to the project chosen)
+			if on {
+				return true
+			}
 		}
 		if a.bulk && hasMarked && !in { // the marked are never GitHub's (markable)
 			return false
@@ -420,7 +429,7 @@ func (m *Model) githubHides(a action, hasMarked bool) bool {
 		}
 		return in
 	case groupProject:
-		return in && githubProjectActions[a.id]
+		return on && githubProjectActions[a.id]
 	case groupView:
 		return in && githubViewActions[a.id]
 	}
@@ -433,7 +442,7 @@ func (m *Model) githubHiddenKey(key string, menu bool) string {
 	if len(m.scopes) == 0 {
 		return ""
 	}
-	if t := m.actionTask(); !m.inGitHubProject() && (t == nil || t.GitHub == nil) {
+	if t := m.actionTask(); !m.onGitHubScope() && (t == nil || t.GitHub == nil) {
 		return ""
 	}
 	ctx := m.keyContext()
@@ -533,7 +542,7 @@ func (m *Model) refreshGitHubItem(d *readmodel.TaskDetail) tea.Cmd {
 	if d.GitHub.GitHubItemDetails != nil {
 		fetched = d.GitHub.DetailsFetchedAt
 	}
-	if m.detail.fetchingFor == id || !app.GitHubItemDetailsStale(fetched, now) {
+	if m.detail.ghFetching != "" || !app.GitHubItemDetailsStale(fetched, now) { // one at a time
 		return nil
 	}
 	if at, ok := m.detail.ghAsked[id]; ok && now.Sub(at) < app.GitHubItemDetailsAge && !now.Before(at) {
@@ -543,7 +552,7 @@ func (m *Model) refreshGitHubItem(d *readmodel.TaskDetail) tea.Cmd {
 		m.detail.ghAsked = map[string]time.Time{}
 	}
 	m.detail.ghAsked[id] = now
-	m.detail.fetchingFor = id
+	m.detail.ghFetching = id
 	remote := m.deps.Remote
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(m.ctx, 15*time.Second)
@@ -556,8 +565,8 @@ func (m *Model) refreshGitHubItem(d *readmodel.TaskDetail) tea.Cmd {
 func (m *Model) updateGitHub(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case githubItemFetchedMsg:
-		if m.detail.fetchingFor == msg.id {
-			m.detail.fetchingFor = ""
+		if m.detail.ghFetching == msg.id {
+			m.detail.ghFetching = ""
 		}
 		if m.detail.ghFailed == nil {
 			m.detail.ghFailed = map[string]bool{}
@@ -583,7 +592,7 @@ func (m *Model) githubDetailFreshness(d *readmodel.TaskDetail) (string, bool) {
 		at, _ = time.Parse(time.RFC3339Nano, det.DetailsFetchedAt)
 	}
 	switch {
-	case m.detail.fetchingFor == d.GID:
+	case m.detail.ghFetching == d.GID:
 		return "GitHub から取っています…", true
 	case m.detail.ghFailed[d.GID] && at.IsZero():
 		return "GitHub につながりません", false

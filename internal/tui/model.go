@@ -692,8 +692,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.detail.view.GotoTop()
 			}
 			m.scrollToCursor()
-			if msg.gh != nil {
-				return m, m.refreshGitHubItem(msg.d)
+			if msg.gh != nil { // fetched when opened, not while the cursor passes (ghprojects.go)
+				if m.inDetail() {
+					return m, m.refreshGitHubItem(msg.d)
+				}
+				return m, nil
 			}
 			return m, tea.Batch(m.prepareInline(), m.refreshPulls(msg.gid))
 		}

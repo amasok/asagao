@@ -106,7 +106,7 @@ func TestGitHubDetailRefetchedOnce(t *testing.T) {
 		t.Errorf("PVTI_1 asked %d times after j and k within 5 minutes, want 1", n)
 	}
 	now = now.Add(app.GitHubItemDetailsAge + time.Second)
-	h.run(h.m.loadDetail("gh:PVTI_1"))
+	h.key("enter") // opened again after 5 minutes
 	if n := p.asked("gh:PVTI_1"); n != 2 {
 		t.Errorf("PVTI_1 asked %d times after 5 minutes, want 2", n)
 	}
