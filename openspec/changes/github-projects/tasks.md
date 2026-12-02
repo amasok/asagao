@@ -3,14 +3,14 @@
 設計のレビューと、利用者の確認の後に実装する。design.md 11 章の 3 段に分け、どの段も 1 つの PR で `go build ./... && go vet ./... && go test -race ./...` が通る単位にする。本物の GitHub には書き込まない (読み取りだけで、テストは `internal/testsupport/fakegithub`)。
 
 ## 1. 取る (段 1)
-- [ ] 1.1 設定 `[github] projects` (`owner/番号`・10 個まで・形の検査)。空なら Projects の問い合わせを送らない
-- [ ] 1.2 マイグレーション 29 (`gh_projects`・`gh_project_items`)。archtest の `githubTables` に 2 つの表
-- [ ] 1.3 `internal/github`: Project の定義のクエリ (別名と変数、10 個を 1 本)・Item のクエリ (100 件のページ、502・時間切れで 50・25 件)・Item の詳細のクエリ・`model` の型。data の無い応答でも `errors[].type`・`path` を `APIError` に残し、`INSUFFICIENT_SCOPES`・`FORBIDDEN` (SSO)・`NOT_FOUND` を見分ける
-- [ ] 1.4 store `gh_projects.go`: `SaveGitHubProjects` (世代を確かめて 1 つのトランザクション・ひと回りの番号とカーソル・取り切ったら見なかった Item を消す・設定から外した Project を消す・id が変わった Project の古い Item を消す・詳細の列を残す)、Item の詳細を同じ中身の行に書く、`ResetGitHub` が 2 つの表も消す、CLI の `--full` だけが印を消す、読む側を今の設定の spec で絞る
-- [ ] 1.5 `internal/ghsync`: 同期の順 (取り直し → 見るリポジトリ → 検索 (Projects があれば 60 本まで) → Project の定義 → Item)、Project の回り順 (`projects:next`)、取り直すかの決まり (続きが先・`updatedAt`・15 分・`Interactive`)、Projects の失敗を Projects の段に閉じ込める、2,000 Item、`REDACTED`・アーカイブ・中身が null の Item を保存しない (`hidden`)、知らない型・組み込みの欄・`{}` の値を捨てる、`missing` (`not_found`・`sso`・`scope`)、上限で切る、形の確かめ、`Details` が `PVTI_` の id で Item の詳細を取る (5 分・休み)、同期のたびに設定の `projects` を読み直す
-- [ ] 1.6 `capability`: GitHub の表に `OpGroupBy`・`OpWebPage`。CLI の `--group-by`・MCP の `group_by` の判断を `OpFetch` から `OpGroupBy` に
-- [ ] 1.7 `readmodel.PlaceSyncResult` の `projects`・`items` (設定が無ければ出さない)
-- [ ] 1.8 テスト:
+- [x] 1.1 設定 `[github] projects` (`owner/番号`・10 個まで・形の検査)。空なら Projects の問い合わせを送らない
+- [x] 1.2 マイグレーション 29 (`gh_projects`・`gh_project_items`)。archtest の `githubTables` に 2 つの表
+- [x] 1.3 `internal/github`: Project の定義のクエリ (別名と変数、10 個を 1 本)・Item のクエリ (100 件のページ、502・時間切れで 50・25 件)・Item の詳細のクエリ・`model` の型。data の無い応答でも `errors[].type`・`path` を `APIError` に残し、`INSUFFICIENT_SCOPES`・`FORBIDDEN` (SSO)・`NOT_FOUND` を見分ける
+- [x] 1.4 store `gh_projects.go`: `SaveGitHubProjects` (世代を確かめて 1 つのトランザクション・ひと回りの番号とカーソル・取り切ったら見なかった Item を消す・設定から外した Project を消す・id が変わった Project の古い Item を消す・詳細の列を残す)、Item の詳細を同じ中身の行に書く、`ResetGitHub` が 2 つの表も消す、CLI の `--full` だけが印を消す、読む側を今の設定の spec で絞る
+- [x] 1.5 `internal/ghsync`: 同期の順 (取り直し → 見るリポジトリ → 検索 (Projects があれば 60 本まで) → Project の定義 → Item)、Project の回り順 (`projects:next`)、取り直すかの決まり (続きが先・`updatedAt`・15 分・`Interactive`)、Projects の失敗を Projects の段に閉じ込める、2,000 Item、`REDACTED`・アーカイブ・中身が null の Item を保存しない (`hidden`)、知らない型・組み込みの欄・`{}` の値を捨てる、`missing` (`not_found`・`sso`・`scope`)、上限で切る、形の確かめ、`Details` が `PVTI_` の id で Item の詳細を取る (5 分・休み)、同期のたびに設定の `projects` を読み直す
+- [x] 1.6 `capability`: GitHub の表に `OpGroupBy`・`OpWebPage`。CLI の `--group-by`・MCP の `group_by` の判断を `OpFetch` から `OpGroupBy` に
+- [x] 1.7 `readmodel.PlaceSyncResult` の `projects`・`items` (設定が無ければ出さない)
+- [x] 1.8 テスト:
   - `projects` が空なら、偽の GitHub に Projects のクエリが届かず、`sync --json` が今と同じ
   - 2 ページ目で 500 になったら、1 ページ目の Item は書き、次の同期は続きから取り、古い Item はまだ消えない。取り切ったら外された Item が消える
   - Project の `updatedAt` が同じで 15 分たっていなければ Item を取らない。`Interactive` なら取る
