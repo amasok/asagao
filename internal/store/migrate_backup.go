@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -160,7 +161,7 @@ func (s *Store) backupBeforeMigrate(ctx context.Context, v int) error {
 // copyForMigration writes a copy of the store (at version v) to a new file in dir, and
 // returns its path. The folder is made 0700 (an existing one too) and must be a folder,
 // not a link to one; the file is created 0600 and must not exist. A copy not written whole
-// is removed.
+// is removed, and never has a copy's name.
 func (s *Store) copyForMigration(ctx context.Context, dir string, v int, now time.Time) (_ string, err error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
@@ -175,25 +176,27 @@ func (s *Store) copyForMigration(ctx context.Context, dir string, v int, now tim
 	if err := os.Chmod(dir, 0o700); err != nil {
 		return "", err
 	}
-	// path is not the named result: a failing return sets that to "" before the deferred
-	// removal reads it.
-	path := filepath.Join(dir, fmt.Sprintf("store-v%03d-%s.db", v, now.UTC().Format(migrationBackupTimeLayout)))
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	name := fmt.Sprintf("store-v%03d-%s.db", v, now.UTC().Format(migrationBackupTimeLayout))
+	path := filepath.Join(dir, name)
+	// The copy is written under a name that is not a copy's (.<name>.partial) and given its
+	// own name only once it is whole: a process killed while copying (Ctrl-C, an MCP client
+	// giving up on the start) leaves no half copy that looks like one, which pruning would
+	// keep in place of a whole one and a user might go back to.
+	partial := filepath.Join(dir, "."+name+".partial")
+	f, err := os.OpenFile(partial, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return "", err
 	}
 	f.Close()
 	defer func() {
-		if err != nil {
-			os.Remove(path)
-			os.Remove(path + "-journal")
-		}
+		os.Remove(partial)
+		os.Remove(partial + "-journal")
 	}()
 	// VACUUM INTO writes into an empty file; the path is bound, not written into the SQL.
-	if _, err := s.db.ExecContext(ctx, "VACUUM INTO ?", path); err != nil {
+	if _, err := s.db.ExecContext(ctx, "VACUUM INTO ?", partial); err != nil {
 		return "", err
 	}
-	if f, err = os.OpenFile(path, os.O_RDWR, 0); err != nil {
+	if f, err = os.OpenFile(partial, os.O_RDWR, 0); err != nil {
 		return "", err
 	}
 	err = f.Sync()
@@ -203,12 +206,35 @@ func (s *Store) copyForMigration(ctx context.Context, dir string, v int, now tim
 	if err != nil {
 		return "", err
 	}
+	if err := publishCopy(partial, path); err != nil {
+		return "", err
+	}
 	return path, nil
+}
+
+// publishCopy gives the whole copy at partial its name path, never replacing (nor writing
+// through) anything already at path. partial is left for the caller to remove.
+func publishCopy(partial, path string) error {
+	err := os.Link(partial, path) // fails when path exists, a link included
+	if err == nil || errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	// A file system without hard links: rename, after making sure nothing is at path (the
+	// folder is the user's own, 0700, so nothing else puts one there meanwhile).
+	if _, lerr := os.Lstat(path); !errors.Is(lerr, fs.ErrNotExist) {
+		if lerr == nil {
+			return fmt.Errorf("%s がすでにあります", path)
+		}
+		return lerr
+	}
+	return os.Rename(partial, path)
 }
 
 // pruneMigrationBackups removes all but the newest migrationBackupsKept copies in dir
 // (by the time in their names), never the one just made (made). Only regular files named
 // as Open names its copies are removed; nothing else in backups/ is touched. Best effort.
+// Half copies a killed process left (.store-v….db.partial, regular files) are removed too:
+// the caller holds the migration lock, so no other process is writing one.
 func pruneMigrationBackups(dir, made string) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -217,8 +243,15 @@ func pruneMigrationBackups(dir, made string) {
 	type copyFile struct{ name, at string }
 	var copies []copyFile
 	for _, e := range entries {
+		if !e.Type().IsRegular() {
+			continue
+		}
+		if n, ok := strings.CutSuffix(e.Name(), ".partial"); ok && strings.HasPrefix(n, ".") && migrationBackupName.MatchString(n[1:]) {
+			_ = os.Remove(filepath.Join(dir, e.Name()))
+			continue
+		}
 		m := migrationBackupName.FindStringSubmatch(e.Name())
-		if m == nil || !e.Type().IsRegular() {
+		if m == nil {
 			continue
 		}
 		copies = append(copies, copyFile{e.Name(), m[2]})

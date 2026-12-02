@@ -114,7 +114,7 @@ asagao を新しい版に更新すると、最初に起動したとき（TUI・C
 
 1. asagao の TUI と MCP サーバーをすべて止める（Claude Code などの MCP クライアントも閉じる）。
 2. 前の版の asagao を入れ直す。
-3. `~/.local/share/asagao/store.db` をどけて（`store.db-wal`・`store.db-shm` があれば一緒に）、戻したい写しを `store.db` という名前で置く。
+3. `~/.local/share/asagao/store.db` をどけて（`store.db-wal`・`store.db-shm` があれば一緒に）、戻したい写しを `store.db` という名前で置く。写しは、更新したあと最初に起動したときのものを選ぶ（それより後にできた写しは、新しい版がとちゅうまで移行したもので、前の版では開けないことがある）。
    ```sh
    cd ~/.local/share/asagao
    mkdir -p moved && mv store.db store.db-wal store.db-shm moved/ 2>/dev/null

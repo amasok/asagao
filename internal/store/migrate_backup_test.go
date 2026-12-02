@@ -321,6 +321,80 @@ func TestOpenDoesNotOverwriteExistingCopyName(t *testing.T) {
 	}
 }
 
+// A half copy a killed process left under its working name is removed by the next copy,
+// and not counted among the copies kept.
+func TestOpenRemovesHalfCopyLeftByKilledProcess(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "store.db")
+	oldStore(t, path, nil)
+	b := filepath.Join(dir, "backups")
+	must(t, os.MkdirAll(b, 0o700))
+	whole := []string{
+		"store-v020-20261101T000000.000000000Z.db",
+		"store-v021-20261102T000000.000000000Z.db",
+		"store-v022-20261103T000000.000000000Z.db",
+	}
+	half := ".store-v023-29991231T000000.000000000Z.db.partial"
+	for _, n := range append(slices.Clone(whole), half, ".other.partial") {
+		must(t, os.WriteFile(filepath.Join(b, n), []byte("x"), 0o600))
+	}
+	st, err := Open(context.Background(), path)
+	must(t, err)
+	defer st.Close()
+	if _, err := os.Lstat(filepath.Join(b, half)); !os.IsNotExist(err) {
+		t.Errorf("half copy left: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(b, ".other.partial")); err != nil {
+		t.Errorf("a file not named as a half copy was removed: %v", err)
+	}
+	names := backupNames(t, b)
+	if len(names) != 3 || slices.Contains(names, whole[0]) || !slices.Contains(names, whole[1]) || !slices.Contains(names, whole[2]) {
+		t.Errorf("copies %v", names)
+	}
+	entries, err := os.ReadDir(b)
+	must(t, err)
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".partial") && e.Name() != ".other.partial" {
+			t.Errorf("working file %s left", e.Name())
+		}
+	}
+}
+
+// A process that waited for the lock while another migrated the store does not copy it.
+func TestOpenAfterWaitingForAnotherMigrationDoesNotCopy(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "store.db")
+	oldStore(t, path, nil)
+	unlock, err := lockMigrate(ctx, path+".migrate.lock", 0)
+	must(t, err)
+	opened := make(chan error, 1)
+	go func() {
+		st, err := Open(ctx, path)
+		if err == nil {
+			st.Close()
+		}
+		opened <- err
+	}()
+	// Open reads the old version and waits for the lock; the holder migrates meanwhile.
+	// (Were Open slower to read it, it would find the store migrated: the test still
+	// passes, it only checks less.)
+	select {
+	case err := <-opened:
+		t.Fatalf("Open returned while the lock was held: %v", err)
+	case <-time.After(500 * time.Millisecond):
+	}
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)&_txlock=immediate")
+	must(t, err)
+	must(t, migrate(ctx, db))
+	db.Close()
+	unlock()
+	must(t, <-opened)
+	if names := backupNames(t, filepath.Join(dir, "backups")); len(names) != 0 {
+		t.Errorf("copied a store already migrated: %v", names)
+	}
+}
+
 // A copy not written whole is removed.
 func TestCopyForMigrationRemovesPartialCopy(t *testing.T) {
 	ctx := context.Background()
