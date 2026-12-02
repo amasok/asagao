@@ -26,6 +26,7 @@ Asana をローカルの SQLite にキャッシュして扱う Go 製ツール�
 | `internal/repoctx` | フォルダとプロジェクトを結び付ける `.asana.json` を読む |
 | `internal/dates` | 相対・絶対の日付の解釈 (CLI・TUI・MCP 共通) |
 | `internal/browser` | URL をブラウザで開く |
+| `internal/gitrepo` | git のコマンドを動かす (コミットを読む、フックの置き場所)。入り口は `os/exec` で git を直接動かさない (`archtest`) |
 | `internal/archtest` / `internal/testguard` | アーキテクチャ依存・`TestMain` 隔離の自動検証 |
 | `internal/testsupport` (`fakehttp`・`fakeasana`・`fakegithub`) | テスト専用の偽のサービス (新しいテストの偽 Asana はここを使う)。本番のコードからは import しない (`archtest`) |
 

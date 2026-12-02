@@ -1,0 +1,134 @@
+package mcpserver
+
+import (
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+// New builds the MCP server with all tools registered.
+func (s *Server) New() *mcp.Server {
+	if s.Now == nil {
+		s.Now = time.Now
+	}
+	srv := mcp.NewServer(&mcp.Implementation{Name: "asagao", Title: "Asana (asagao)", Version: s.Version},
+		&mcp.ServerOptions{Instructions: instructions})
+	srv.AddReceivingMiddleware(s.receive)
+
+	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true}
+	addTool(srv, &mcp.Tool{Name: "list_tasks", Annotations: readOnly,
+		Description: "List tasks from the local cache. Defaults to my incomplete tasks, ordered by due date. " +
+			"where picks Asana's tasks (asana, the default), the local-only ones (local: without assignee, all of them) or both (all). " +
+			"Filter by project/section, assignee, due date range, overdue, tag or completion. " +
+			"A project's or section's tasks are in Asana's order (by section), as are get_task's subtasks. " +
+			"A project whose tasks are not cached yet (unfetched in list_projects) is fetched from Asana first when online. " +
+			"With project, group_by groups the tasks by section, assignee or a single-choice custom field."}, s.listTasks)
+	addTool(srv, &mcp.Tool{Name: "search_tasks", Annotations: readOnly,
+		Description: "Full-text search over task names, descriptions and comments in every synced project. " +
+			"Multiple words are ANDed. Includes completed tasks unless completion is set. " +
+			"Local-only tasks are searched too (where: all, the default; asana or local narrows it). " +
+			"Set remote=true to also search Asana for tasks the cache lacks (they are cached; " +
+			"without Asana's premium search, Asana matches the start of task names only)."}, s.searchTasks)
+	addTool(srv, &mcp.Tool{Name: "get_task", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+		Description: "Get one task with its description and comments as Markdown, subtasks, tags and attachments. " +
+			"Refreshes it from Asana when online (set offline=true to use only the cache). " +
+			"A local-only (desk:) task is read from this computer only; one sent to Asana returns the Asana task with moved_to."}, s.getTask)
+	addTool(srv, &mcp.Tool{Name: "get_attachment", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+		Description: "Get an attachment of a task. Images are returned as image content so you can look at them " +
+			"(e.g. those referenced as ![画像](asana:<gid>) in a description); other files return their local path."}, s.getAttachment)
+	addTool(srv, &mcp.Tool{Name: "list_projects", Annotations: readOnly,
+		Description: "List projects and their sections (gid and name), my favorites first, then by team. By default only projects I am a member of; team narrows to one team. " +
+			"unfetched=true: the project's tasks are not cached yet (they are fetched once it is opened, e.g. by list_tasks with that project). " +
+			"The local-only projects (local_only: true, kept on this computer) come last."}, s.listProjects)
+	addTool(srv, &mcp.Tool{Name: "list_users", Annotations: readOnly,
+		Description: "List workspace members (gid and name), e.g. to choose an assignee."}, s.listUsers)
+	addTool(srv, &mcp.Tool{Name: "get_project", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+		Description: "Get a project: its description (Markdown), owner, start and due dates, color, progress (task counts), brief, sections, members and its status updates (Markdown, newest first)."}, s.getProject)
+	s.addBriefTools(srv)
+	addTool(srv, &mcp.Tool{Name: "list_my_sections", Annotations: readOnly,
+		Description: "List the sections of my My Tasks list (e.g. Today / This week / Later), in order. " +
+			"Tasks show theirs as my_section; move_task with my_tasks=true moves between them."}, s.listMySections)
+	addTool(srv, &mcp.Tool{Name: "list_tags", Annotations: readOnly,
+		Description: "List tags used by tasks, with the number of open and total tasks for each."}, s.listTags)
+	addTool(srv, &mcp.Tool{Name: "sync_status", Annotations: readOnly,
+		Description: "Show when the cache was last synced and any local changes not yet sent " +
+			"(pending, conflicts, failures), and what is local-only (local_only: projects, tasks, those being sent, those that came back)."}, s.syncStatus)
+	syncDesc := "Send queued local changes to Asana, then pull changes from Asana into the cache " +
+		"(incremental; full=true re-fetches everything and removes deleted tasks)."
+	if s.ReadOnly {
+		syncDesc = "Pull changes from Asana into the cache (incremental; full=true re-fetches everything and removes deleted tasks). " +
+			"This server is read-only: queued local changes are not sent (the TUI or `asagao sync` sends them)."
+	}
+	addTool(srv, &mcp.Tool{Name: "sync", Annotations: &mcp.ToolAnnotations{IdempotentHint: true, OpenWorldHint: ptr(true)},
+		Description: syncDesc}, s.sync)
+
+	s.addInboxTools(srv)
+	s.addGoalTools(srv)
+	s.addSearchTools(srv)
+	s.addAgentTools(srv)
+	s.addTimeTrackingTools(srv)
+	s.addTemplateReadTools(srv)
+
+	if !s.ReadOnly {
+		write := func(destructive bool) *mcp.ToolAnnotations {
+			return &mcp.ToolAnnotations{DestructiveHint: ptr(destructive), OpenWorldHint: ptr(true)}
+		}
+		addTool(srv, &mcp.Tool{Name: "create_task", Annotations: write(false),
+			Description: "Create a task. Without a project it is assigned to me in the default workspace " +
+				"(like My Tasks). With a project it goes to the given section or the project's first section. " +
+				"With parent it is created as a subtask of that task. " +
+				"local_only: true creates a local-only task (desk:, kept on this computer, never sent): in project (a local-only one) " +
+				"or in 作業メモ; a local-only parent or project makes one without it."}, s.createTask)
+		addTool(srv, &mcp.Tool{Name: "update_task", Annotations: write(true),
+			Description: "Update a task: complete/reopen it, rename it, change its description (Markdown), due date, " +
+				"assignee, tags, followers, likes, custom fields, dependencies (tasks it waits for / that wait for it), " +
+				"its type (milestone / approval / a custom type of its projects), an approval's status, a custom type's status, or the projects it is in. Only the fields you pass are changed. " +
+				"Use an empty string to clear due_on or assignee. " +
+				"A local-only (desk:) task takes name, notes, completed, due_on and start_on only."}, s.updateTask)
+		addTool(srv, &mcp.Tool{Name: "move_task", Annotations: write(false),
+			Description: "Move a task to another section of its project (e.g. from \"Ready\" to \"Done\"), " +
+				"or to a place in a section: insert_before / insert_after put it just before / after another task " +
+				"(without section, in that task's section). project is needed only when the task is in more than one project. " +
+				"A local-only (desk:) task moves among the local-only projects (project alone: its first section); send_to_asana moves it to Asana."}, s.moveTask)
+		s.addTaskOpTools(srv, write)
+		addTool(srv, &mcp.Tool{Name: "rename_section", Annotations: write(false),
+			Description: "Rename a section (a list/column) of a project."}, s.renameSection)
+		s.addSectionTagTools(srv, write)
+		s.addFieldTools(srv, write)
+		s.addTimeTrackingWriteTools(srv, write)
+		addTool(srv, &mcp.Tool{Name: "duplicate_task", Annotations: write(false),
+			Description: "Duplicate a task (with its description, assignee, dates, projects, tags, subtasks, attachments and followers)."}, s.duplicateTask)
+		addTool(srv, &mcp.Tool{Name: "upload_attachment", Annotations: write(true),
+			Description: "Attach a local file to a task (max 100MB). The file is sent to Asana, so only upload files the user asked for. " +
+				"path must be absolute and inside an allowed folder: " + s.uploadFolders() + ". " +
+				"Hidden files and asagao's own files are refused."}, s.uploadAttachment)
+		addTool(srv, &mcp.Tool{Name: "create_status_update", Annotations: write(false),
+			Description: "Post a status update on a project: status (on_track, at_risk, off_track, on_hold, complete), title and a Markdown text."}, s.createStatus)
+		addTool(srv, &mcp.Tool{Name: "create_project", Annotations: write(false),
+			Description: "Create a project in a team (needs Asana to be reachable). " +
+				"local_only: true creates a local-only project instead (kept on this computer, works offline)."}, s.createProject)
+		s.addTemplateWriteTools(srv, write)
+		s.addBriefWriteTools(srv, write)
+		addTool(srv, &mcp.Tool{Name: "update_project", Annotations: write(true),
+			Description: "Change a project's description (Markdown), owner, start / due dates or color (queued, sent now if Asana is reachable); " +
+				"archive / unarchive it or add / remove its members (needs Asana to be reachable). Ask before archiving. " +
+				"A local-only project takes name, notes, color and archived (changed on this computer only)."}, s.updateProject)
+		addTool(srv, &mcp.Tool{Name: "resolve_outbox", Annotations: write(true),
+			Description: "Resolve a local change that could not be sent (see sync_status.outbox): keep_local overwrites " +
+				"Asana with the local value, keep_remote drops the local change, retry resends a failed entry, discard drops it. " +
+				"Ask the user before choosing for a conflict."}, s.resolveOutbox)
+		addTool(srv, &mcp.Tool{Name: "add_comment", Annotations: write(false),
+			Description: "Add a comment to a task."}, s.addComment)
+		addTool(srv, &mcp.Tool{Name: "update_comment", Annotations: write(true),
+			Description: "Rewrite one of my own comments (gid from get_task comments, where mine is true). The new Markdown text replaces the whole comment. " +
+				"Comments by other people cannot be changed."}, s.updateComment)
+		addTool(srv, &mcp.Tool{Name: "delete_comment", Annotations: write(true),
+			Description: "Delete one of my own comments (gid from get_task comments, where mine is true). It cannot be undone once sent: " +
+				"ask the user before deleting."}, s.deleteComment)
+		addTool(srv, &mcp.Tool{Name: "delete_attachment", Annotations: write(true),
+			Description: "Delete an attachment of a task (gid from get_task attachments). It cannot be undone once sent: " +
+				"ask the user before deleting."}, s.deleteAttachment)
+		s.addDeskTools(srv)
+	}
+	return srv
+}

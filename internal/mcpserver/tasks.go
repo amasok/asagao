@@ -1,0 +1,440 @@
+package mcpserver
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/domain/capability"
+	idgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/domain/rich"
+	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/richtext"
+)
+
+// --- read tools ---
+
+// maxLimit is the most rows a read tool returns, whatever limit the client asks for.
+const maxLimit = 500
+
+// clampLimit is limit, or def when it is not set, and at most maxLimit.
+func clampLimit(limit, def int) int {
+	if limit <= 0 {
+		return def
+	}
+	return min(limit, maxLimit)
+}
+
+func (s *Server) listTasks(ctx context.Context, _ *mcp.CallToolRequest, in ListTasksInput) (*mcp.CallToolResult, TasksOutput, error) {
+	where, err := app.ParseWhere(in.Where, app.ListWhere)
+	if err != nil {
+		return nil, TasksOutput{}, err
+	}
+	list, err := s.filter(ctx, in.TaskFilterInput, where, "me", ptr(false))
+	if err != nil {
+		return nil, TasksOutput{}, err
+	}
+	f := list.Filter
+	if in.GroupBy != "" && f.ProjectGID == "" {
+		return nil, TasksOutput{}, errors.New("group_by requires project")
+	}
+	local := !app.Can(f.ProjectGID, capability.OpFetch)
+	if in.GroupBy != "" && local {
+		return nil, TasksOutput{}, fmt.Errorf("group_by works on Asana projects only; %s is local-only", f.ProjectGID)
+	}
+	var note string
+	var fetched *readmodel.OpenResult
+	if f.ProjectGID != "" && !local { // a local project has nothing to fetch from Asana
+		note, fetched = s.openProject(ctx, f.ProjectGID)
+	}
+	var grouping app.Grouping
+	if in.GroupBy != "" { // after openProject: its fields may have just been fetched
+		if grouping, err = s.query().GroupBy(ctx, f.ProjectGID, in.GroupBy); err != nil {
+			return nil, TasksOutput{}, fmt.Errorf("group_by: %w", err)
+		}
+	}
+	if in.GroupBy == "" {
+		tasks, err := s.query().ListTasksWhere(ctx, list)
+		return nil, TasksOutput{Tasks: tasks, Count: len(tasks), Note: note, Fetched: fetched}, err
+	}
+	// Grouped, the limit is the most there is (unless one is given), and one more task is
+	// read to tell when the groups lack some: their counts would look whole otherwise.
+	limit := clampLimit(in.Limit, maxLimit)
+	f.Limit = limit + 1
+	tasks, err := s.query().ListTasks(ctx, f)
+	if err != nil {
+		return nil, TasksOutput{}, err
+	}
+	if len(tasks) > limit {
+		tasks = tasks[:limit]
+		note = strings.TrimSpace(note + fmt.Sprintf(" Only the first %d tasks (limit) are grouped, so the groups and their counts are partial; narrow the filter (e.g. section) to see the rest.", limit))
+	}
+	groups, err := s.query().GroupProjectTasks(ctx, f.ProjectGID, grouping, tasks)
+	if err != nil {
+		return nil, TasksOutput{}, err
+	}
+	return nil, TasksOutput{Count: len(tasks), Groups: groups, Note: note, Fetched: fetched}, nil
+}
+
+func (s *Server) searchTasks(ctx context.Context, _ *mcp.CallToolRequest, in SearchInput) (*mcp.CallToolResult, SearchOutput, error) {
+	if strings.TrimSpace(in.Query) == "" {
+		return nil, SearchOutput{}, errors.New("query is required")
+	}
+	where, err := app.ParseWhere(in.Where, app.SearchWhere)
+	if err != nil {
+		return nil, SearchOutput{}, err
+	}
+	list, err := s.filter(ctx, in.TaskFilterInput, where, "any", nil)
+	if err != nil {
+		return nil, SearchOutput{}, err
+	}
+	list.Filter.Query = in.Query
+	f := list.Filter
+	local := !app.Can(f.ProjectGID, capability.OpFetch)
+	var note string
+	if f.ProjectGID != "" && !local {
+		note, _ = s.openProject(ctx, f.ProjectGID)
+	}
+	if !in.Remote || local || !where.Has(idgid.PlaceAsana) { // remote searches Asana only
+		tasks, err := s.query().ListTasksWhere(ctx, list)
+		if f.ProjectGID == "" && where.Has(idgid.PlaceAsana) {
+			note = s.unfetchedNote(ctx)
+		}
+		return nil, SearchOutput{Tasks: tasks, Count: len(tasks), Note: note}, err
+	}
+	res, err := app.SearchWithAsana(ctx, s.query(), finder{s}, f)
+	if err != nil {
+		return nil, SearchOutput{}, err
+	}
+	if where == app.WhereAll { // and the local-only tasks after Asana's
+		list.Where = app.WhereLocal
+		localTasks, err := s.query().ListTasksWhere(ctx, list)
+		if err != nil {
+			return nil, SearchOutput{}, err
+		}
+		res.Tasks = append(res.Tasks, localTasks...)
+		if f.Limit > 0 && len(res.Tasks) > f.Limit {
+			res.Tasks = res.Tasks[:f.Limit]
+		}
+	}
+	out := SearchOutput{Tasks: res.Tasks, Count: len(res.Tasks), RemoteFound: res.Found}
+	switch {
+	case res.RemoteErr != nil:
+		out.Note = "Asana could not be searched; these are the local cache's matches only: " + res.RemoteErr.Error()
+	case res.ByName:
+		out.Note = "The workspace's plan lacks Asana's search API, so Asana matched the start of task names only (not descriptions or comments)."
+	}
+	return nil, out, nil
+}
+
+// finder searches Asana and looks names up there (app.TaskFinder, app.NameFinder) through
+// the server's syncer; offline, it fails and the cache is used alone.
+type finder struct{ s *Server }
+
+// remoteTimeout bounds one search in Asana, and nameTimeout one name lookup (a write
+// waits for it).
+const (
+	remoteTimeout = 30 * time.Second
+	nameTimeout   = 10 * time.Second
+)
+
+func (f finder) SearchTasks(ctx context.Context, text string, completed *bool, limit int) (readmodel.RemoteSearchResult, error) {
+	syncer, err := f.s.asana(ctx)
+	if err != nil {
+		return readmodel.RemoteSearchResult{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, remoteTimeout)
+	defer cancel()
+	return syncer.SearchTasks(ctx, text, completed, limit)
+}
+
+func (f finder) FindUsers(ctx context.Context, q string) (int, error) {
+	syncer, err := f.s.asana(ctx)
+	if err != nil {
+		return 0, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, nameTimeout)
+	defer cancel()
+	return syncer.FindUsers(ctx, q)
+}
+
+func (f finder) FindTags(ctx context.Context, q string) (int, error) {
+	syncer, err := f.s.asana(ctx)
+	if err != nil {
+		return 0, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, nameTimeout)
+	defer cancel()
+	return syncer.FindTags(ctx, q)
+}
+
+// filter builds the filter of a list or a search that reads where (app.BuildFilterWhere:
+// a local-only project's name lists its tasks).
+func (s *Server) filter(ctx context.Context, in TaskFilterInput, where app.Where, defaultAssignee string, defaultCompleted *bool) (app.TaskList, error) {
+	return s.query().BuildFilterWhere(ctx, readmodel.FilterSpec{
+		Assignee: in.Assignee, DefaultAssignee: defaultAssignee,
+		Project: in.Project, Section: in.Section, Tag: in.Tag, Field: in.Field,
+		DueBefore: in.DueBefore, DueAfter: in.DueAfter,
+		Completion: in.Completion, DefaultCompleted: defaultCompleted,
+		Overdue: in.Overdue, ModifiedWithinDays: in.ModifiedWithinDays, Limit: clampLimit(in.Limit, 100),
+	}, where, s.Now())
+}
+
+func (s *Server) getTask(ctx context.Context, _ *mcp.CallToolRequest, in GetTaskInput) (*mcp.CallToolResult, GetTaskOutput, error) {
+	if app.LocalOnly(in.GID) {
+		return s.getDeskTask(ctx, in)
+	}
+	var out GetTaskOutput
+	if !in.Offline {
+		if err := s.fetchDetails(ctx, in.GID); err != nil {
+			out.Note = "Asana could not be reached; showing the local cache: " + err.Error()
+		}
+	}
+	d, err := s.query().GetTask(ctx, in.GID)
+	if err != nil {
+		return nil, out, err
+	}
+	s.fillTask(ctx, &out, d)
+	return nil, out, nil
+}
+
+// getDeskTask is get_task for a desk: gid: read from this computer only (Asana is never
+// asked about it). One sent to Asana is the Asana task it became (fetched when online and
+// not cached), with moved_to and a note.
+func (s *Server) getDeskTask(ctx context.Context, in GetTaskInput) (*mcp.CallToolResult, GetTaskOutput, error) {
+	r, err := s.query().ReadTask(ctx, in.GID)
+	if err != nil {
+		return nil, GetTaskOutput{}, err
+	}
+	out := GetTaskOutput{Note: r.Note, MovedTo: r.MovedTo, MemoTask: r.MemoTask}
+	if r.MovedTo == "" {
+		d := r.Task
+		out.Task = d
+		out.DescriptionMarkdown = d.Notes // kept as Markdown
+		out.Comments = []CommentOutput{}
+		for _, st := range d.Stories {
+			c := CommentOutput{GID: st.GID, CreatedAt: st.CreatedAt, Markdown: st.Text, Mine: true}
+			if st.CreatedBy != nil {
+				c.Author = st.CreatedBy.Name // who wrote it (tui, cli, mcp:<client>)
+			}
+			out.Comments = append(out.Comments, c)
+		}
+		return nil, out, nil
+	}
+	if !in.Offline {
+		if err := s.fetchDetails(ctx, r.MovedTo); err != nil && r.Task == nil {
+			out.Note += " (Asana could not be reached to read it: " + err.Error() + ")"
+			return nil, out, nil
+		}
+	}
+	d, err := s.query().GetTask(ctx, r.MovedTo)
+	if errors.Is(err, readmodel.ErrNotFound) {
+		return nil, out, nil // where it went, without the task
+	} else if err != nil {
+		return nil, GetTaskOutput{}, err
+	}
+	s.fillTask(ctx, &out, d)
+	return nil, out, nil
+}
+
+// fillTask puts Asana task d (from the cache) in out, with its description and comments
+// as Markdown.
+func (s *Server) fillTask(ctx context.Context, out *GetTaskOutput, d *readmodel.TaskDetail) {
+	out.Task = d
+	out.DescriptionMarkdown = editableMarkdown(d.HTMLNotes, d.Notes)
+	out.Comments = []CommentOutput{}
+	me, _ := s.query().MeGID(ctx) // "" before the first sync: nothing is mine
+	for _, st := range d.Stories {
+		if st.Type != "comment" {
+			continue
+		}
+		c := CommentOutput{GID: st.GID, CreatedAt: st.CreatedAt, Markdown: editableMarkdown(st.HTMLText, st.Text), Pending: st.Pending,
+			Reactions: st.Reactions}
+		if st.CreatedBy != nil {
+			c.Author = st.CreatedBy.Name
+			c.Mine = me != "" && st.CreatedBy.GID == me
+		}
+		out.Comments = append(out.Comments, c)
+	}
+}
+
+// editableMarkdown renders rich text (or plain text) as Markdown that update_task accepts back.
+func editableMarkdown(htmlText, plain string) string {
+	if htmlText != "" {
+		return richtext.ToEditableMarkdown(htmlText)
+	}
+	md := richtext.FromPlainEditable(rich.ReplaceInlineAssets(plain, func(gid string) string {
+		return "\n\n" + richtext.ImageToken(gid) + "\n\n"
+	}))
+	return richtext.ImageTokenRe.ReplaceAllString(md, "![画像](asana:$1)")
+}
+
+// --- write tools ---
+
+func (s *Server) createTask(ctx context.Context, _ *mcp.CallToolRequest, in CreateTaskInput) (*mcp.CallToolResult, WriteOutput, error) {
+	tasks := s.usecases(ctx).Tasks(s.Now, finder{s})
+	r, err := tasks.Create(ctx, app.CreateTaskInput{
+		Name: in.Name, Parent: in.Parent, Project: in.Project, Section: in.Section,
+		Due: in.DueOn, Start: in.StartOn, Assignee: in.Assignee, Notes: in.Notes, Tags: in.Tags,
+		LocalOnly: in.LocalOnly,
+	})
+	var fe *app.FieldError
+	if errors.As(err, &fe) {
+		switch fe.Field {
+		case "due":
+			return nil, WriteOutput{}, fmt.Errorf("due_on: %w", fe.Err)
+		case "start_on":
+			return nil, WriteOutput{}, fmt.Errorf("start_on: %w", fe.Err)
+		}
+		return nil, WriteOutput{}, fe.Err // the assignee's error is reported as the store gives it
+	}
+	if err != nil {
+		return nil, WriteOutput{}, err
+	}
+	return nil, s.written(ctx, r, r.GID()), nil
+}
+
+// refuseUnsupported refuses, all at once, the arguments of update_task that the task's
+// place does not have (the use case's capability table says which).
+func refuseUnsupported(tasks *app.Tasks, in UpdateTaskInput) error {
+	return tasks.RefuseUnsupported(in.GID, app.UpdateTaskInput{
+		Assignee: in.Assignee, Liked: in.Liked, Subtype: in.ResourceSubtype, CustomType: in.CustomType,
+		CustomTypeStatus: in.CustomTypeStatus, Approval: in.ApprovalStatus,
+	}, app.RelationsInput{
+		AddTags: in.AddTags, RemoveTags: in.RemoveTags, AddFollowers: in.AddFollowers, RemoveFollowers: in.RemoveFollowers,
+		AddProjects: in.AddProjects, RemoveProjects: in.RemoveProjects,
+		AddDependencies: in.AddDependencies, RemoveDependencies: in.RemoveDependencies,
+		AddDependents: in.AddDependents, RemoveDependents: in.RemoveDependents,
+	}, len(in.CustomFields) > 0 || in.AddMissingOptions)
+}
+
+// updateDeskTask is update_task for a local-only task: what it does not have is refused
+// all at once (nothing is written); assignee "me" alone changes nothing and is no error.
+func (s *Server) updateDeskTask(ctx context.Context, in UpdateTaskInput) (*mcp.CallToolResult, WriteOutput, error) {
+	tasks := s.usecases(ctx).Tasks(s.Now, finder{s})
+	if err := refuseUnsupported(tasks, in); err != nil {
+		return nil, WriteOutput{}, err
+	}
+	changes, err := tasks.ResolveUpdateFor(ctx, in.GID, app.UpdateTaskInput{
+		Name: in.Name, Notes: in.Notes, Due: in.DueOn, Start: in.StartOn, Completed: in.Completed,
+	})
+	if fe := (*app.FieldError)(nil); errors.As(err, &fe) && fe.Field == "due" {
+		return nil, WriteOutput{}, fmt.Errorf("due_on: %w", fe.Err)
+	}
+	if err != nil {
+		return nil, WriteOutput{}, err
+	}
+	if changes.Count() == 0 {
+		if in.Assignee == nil {
+			return nil, WriteOutput{}, errors.New("nothing to update: pass at least one field to change")
+		}
+		if _, err := s.query().ReadTask(ctx, in.GID); err != nil { // a gid that is not there is still an error
+			return nil, WriteOutput{}, err
+		}
+		out := localOnlyOutput(in.GID)
+		out.Note += "; assignee does not apply to a local-only task, nothing was changed"
+		return nil, out, nil
+	}
+	r, err := tasks.UpdateHere(ctx, in.GID, changes)
+	if err != nil {
+		return nil, WriteOutput{}, deskError(err)
+	}
+	return nil, s.written(ctx, r, in.GID), nil
+}
+
+// updateTask resolves and checks all of its input before writing anything, so that a bad
+// name (tag, follower, project) does not leave half of the update saved.
+func (s *Server) updateTask(ctx context.Context, _ *mcp.CallToolRequest, in UpdateTaskInput) (*mcp.CallToolResult, WriteOutput, error) {
+	if app.LocalOnly(in.GID) {
+		return s.updateDeskTask(ctx, in)
+	}
+	now := s.Now()
+	tasks := s.usecases(ctx).Tasks(func() time.Time { return now }, finder{s})
+	changes, err := tasks.ResolveUpdateFor(ctx, in.GID, app.UpdateTaskInput{
+		Name: in.Name, Notes: in.Notes, Due: in.DueOn, Start: in.StartOn, Assignee: in.Assignee,
+		Subtype: in.ResourceSubtype, Approval: in.ApprovalStatus, Completed: in.Completed, Liked: in.Liked,
+		CustomType: in.CustomType, CustomTypeStatus: in.CustomTypeStatus,
+	})
+	if fe := (*app.FieldError)(nil); errors.As(err, &fe) {
+		switch fe.Field {
+		case "due":
+			return nil, WriteOutput{}, fmt.Errorf("due_on: %w", fe.Err)
+		case "assignee":
+			return nil, WriteOutput{}, fe.Err // as the store says it
+		case "custom_type_status_option":
+			return nil, WriteOutput{}, fmt.Errorf("custom_type_status: %w", fe.Err)
+		default: // resource_subtype, approval_status, custom_type: the argument names
+			return nil, WriteOutput{}, fmt.Errorf("%s: %w", fe.Field, fe.Err)
+		}
+	}
+	if err != nil {
+		return nil, WriteOutput{}, err
+	}
+	relations := s.App.Relations(func() time.Time { return now })
+	edit, err := relations.Resolve(ctx, in.GID, app.RelationsInput{
+		AddTags: in.AddTags, RemoveTags: in.RemoveTags,
+		AddFollowers: in.AddFollowers, RemoveFollowers: in.RemoveFollowers,
+		AddProjects: in.AddProjects, RemoveProjects: in.RemoveProjects,
+		AddDependencies: in.AddDependencies, RemoveDependencies: in.RemoveDependencies,
+		AddDependents: in.AddDependents, RemoveDependents: in.RemoveDependents,
+	})
+	if err != nil {
+		return nil, WriteOutput{}, err // a *app.FieldError reads "add_followers: …", the argument's name
+	}
+	if changes.Count() == 0 && edit.Empty() && len(in.CustomFields) == 0 {
+		return nil, WriteOutput{}, errors.New("nothing to update: pass at least one field to change")
+	}
+	if _, err := s.query().GetTask(ctx, in.GID); err != nil {
+		return nil, WriteOutput{}, err
+	}
+	// Resolve every custom field value before changing anything.
+	fields, err := relations.ResolveFieldsAdding(ctx, in.GID, in.CustomFields, in.AddMissingOptions)
+	if err != nil {
+		return nil, WriteOutput{}, err // "custom_fields: …"
+	}
+
+	r, err := tasks.UpdateHere(ctx, in.GID, changes)
+	if err != nil {
+		return nil, WriteOutput{}, err
+	}
+	if err := relations.Apply(ctx, in.GID, edit, fields); err != nil {
+		return nil, WriteOutput{}, err
+	}
+	return nil, s.written(ctx, r, in.GID), nil
+}
+
+func (s *Server) moveTask(ctx context.Context, _ *mcp.CallToolRequest, in MoveTaskInput) (*mcp.CallToolResult, WriteOutput, error) {
+	sections := s.usecases(ctx).Sections(s.Now)
+	if in.MyTasks {
+		if in.Project != "" {
+			return nil, WriteOutput{}, fmt.Errorf("my_tasks and project cannot be used together")
+		}
+		if in.InsertBefore != "" || in.InsertAfter != "" {
+			return nil, WriteOutput{}, fmt.Errorf("insert_before / insert_after cannot be used with my_tasks")
+		}
+		if err := sections.MoveMine(ctx, in.GID, in.Section); err != nil {
+			return nil, WriteOutput{}, err
+		}
+		return nil, s.push(ctx, in.GID), nil
+	}
+	r, err := sections.MoveAt(ctx, in.GID, in.Project, in.Section, model.Position{Before: in.InsertBefore, After: in.InsertAfter})
+	if err != nil {
+		return nil, WriteOutput{}, err
+	}
+	return nil, s.written(ctx, r, in.GID), nil
+}
+
+func (s *Server) duplicateTask(ctx context.Context, _ *mcp.CallToolRequest, in DuplicateTaskInput) (*mcp.CallToolResult, WriteOutput, error) {
+	copies := s.App.Copies(s.CacheDir, s.Now)
+	gid, err := copies.Duplicate(ctx, in.GID, in.Name)
+	if err != nil {
+		return nil, WriteOutput{}, err
+	}
+	return nil, s.push(ctx, gid), nil
+}
