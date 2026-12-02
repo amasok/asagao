@@ -22,6 +22,10 @@ const (
 	GroupBySection GroupKind = iota
 	GroupByField
 	GroupByAssignee
+	// GroupByGitHubField groups a GitHub Project's items by a single-select or iteration
+	// field of the project (Issue #105): Field holds its options (or iterations, by their
+	// start; a completed one is shown only while items have it). No item can be moved.
+	GroupByGitHubField
 )
 
 // Grouping is what the tasks of a project are grouped by.
@@ -36,6 +40,7 @@ const (
 	GroupByAssigneeName = "assignee"
 	GroupBySectionName  = "section"
 	groupByFieldPrefix  = "field:"
+	groupByGitHubPrefix = "ghfield:"
 )
 
 // Stored is the grouping as ViewState keeps it.
@@ -43,6 +48,8 @@ func (g Grouping) Stored() string {
 	switch g.Kind {
 	case GroupByField:
 		return groupByFieldPrefix + g.Field.GID
+	case GroupByGitHubField:
+		return groupByGitHubPrefix + g.Field.GID
 	case GroupByAssignee:
 		return GroupByAssigneeName
 	}
@@ -52,7 +59,7 @@ func (g Grouping) Stored() string {
 // Label is the grouping as the TUI's header and chooser show it.
 func (g Grouping) Label() string {
 	switch g.Kind {
-	case GroupByField:
+	case GroupByField, GroupByGitHubField:
 		return g.Field.Name
 	case GroupByAssignee:
 		return "担当者"
@@ -67,6 +74,13 @@ func StoredGrouping(raw string, fields []readmodel.GroupField) Grouping {
 	switch {
 	case raw == GroupByAssigneeName:
 		return Grouping{Kind: GroupByAssignee}
+	case strings.HasPrefix(raw, groupByGitHubPrefix):
+		id := strings.TrimPrefix(raw, groupByGitHubPrefix)
+		for _, f := range fields {
+			if f.GID == id {
+				return Grouping{Kind: GroupByGitHubField, Field: f}
+			}
+		}
 	case strings.HasPrefix(raw, groupByFieldPrefix):
 		gid := strings.TrimPrefix(raw, groupByFieldPrefix)
 		for _, f := range fields {
@@ -121,8 +135,16 @@ func ParseGroupBy(arg string, fields []readmodel.GroupField) (Grouping, error) {
 	return Grouping{}, fmt.Errorf("%q is not a single-choice custom field of the project; choose one of %s", arg, choices)
 }
 
-// GroupBy resolves arg (ParseGroupBy) against the fields of project.
+// GroupBy resolves arg (ParseGroupBy) against the fields of project; for a GitHub Project,
+// against its single-select and iteration fields (ParseGitHubGroupBy).
 func (q Query) GroupBy(ctx context.Context, project, arg string) (Grouping, error) {
+	if isGitHubID(project) {
+		fields, err := q.GitHubGroupFields(ctx, project)
+		if err != nil {
+			return Grouping{}, err
+		}
+		return ParseGitHubGroupBy(arg, fields)
+	}
 	fields, err := q.ProjectGroupFields(ctx, project)
 	if err != nil {
 		return Grouping{}, err
@@ -150,6 +172,8 @@ func GroupTasks(g Grouping, project string, sections []readmodel.SectionView, ta
 		return fieldGroups(g.Field, tasks)
 	case GroupByAssignee:
 		return assigneeGroups(tasks)
+	case GroupByGitHubField:
+		return githubFieldGroups(g.Field, tasks)
 	}
 	groups := make([]TaskGroup, 0, len(sections)+1)
 	index := map[string]int{}

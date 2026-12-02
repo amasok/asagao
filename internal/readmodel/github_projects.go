@@ -54,3 +54,134 @@ type GitHubProjectState struct {
 	CompleteAt string
 	Seen       int
 }
+
+// The Projects (v2) as the reads show them (Issue #105, design 5・8 章).
+
+// GitHubProjectRow is a project kept, as the store reads it back: its definition, why it
+// is not fetched (Missing), and how many items it has (OpenItems: those not closed or
+// merged).
+type GitHubProjectRow struct {
+	Spec       string
+	ID         string // "gh:PVT_…" ("" when never fetched)
+	Owner      string
+	OwnerKind  string // user or org
+	Number     int
+	Title      string
+	Closed     bool
+	Fields     []ghmodel.ProjectField
+	Hidden     int
+	Missing    string
+	UpdatedAt  string
+	CompleteAt string
+	FetchedAt  string
+	Items      int
+	OpenItems  int
+}
+
+// GitHubItemRow is an item kept, as the store reads it back. Details is nil until its
+// details were fetched.
+type GitHubItemRow struct {
+	ID        string // "gh:PVTI_…"
+	ProjectID string // "gh:PVT_…"
+	Position  int
+	// Item is the item; its ID and ContentID are without "gh:".
+	Item             ghmodel.ProjectItem
+	FetchedAt        string
+	Details          *ghmodel.ItemDetails
+	DetailsFetchedAt string
+}
+
+// GitHubItem is the "github" key of an item's row (design 8 章): what the Asana fields of
+// TaskSummary do not hold. Its texts were written by GitHub's users.
+type GitHubItem struct {
+	Type              string             `json:"type"` // issue, pull, draft
+	Repo              string             `json:"repo"`
+	Number            int                `json:"number"`
+	State             string             `json:"state"`
+	StateReason       string             `json:"state_reason"`
+	Author            string             `json:"author"`
+	AuthorAssociation string             `json:"author_association"`
+	External          bool               `json:"external"`
+	Assignees         []string           `json:"assignees"`
+	Labels            []string           `json:"labels"`
+	Project           GitHubProjectRef   `json:"project"`
+	Fields            []GitHubFieldValue `json:"fields"`
+	FetchedAt         string             `json:"fetched_at"`
+	// Position is the item's place in the project (the project's own order).
+	Position int `json:"-"`
+	// The details, when an item is read alone (get_task, `task show`); nil in a list.
+	*GitHubItemDetails
+}
+
+// GitHubProjectRef is the project an item is in.
+type GitHubProjectRef struct {
+	ID     string `json:"id"`
+	Spec   string `json:"-"`
+	Owner  string `json:"owner"`
+	Number int    `json:"number"`
+	Title  string `json:"title"`
+}
+
+// GitHubFieldValue is an item's value of a field of its project: Value as shown (the
+// option's or iteration's name, the date, the number, the text), and an iteration's dates.
+type GitHubFieldValue struct {
+	Name  string `json:"name"`
+	Type  string `json:"type"` // single_select, iteration, date, number, text
+	Value string `json:"value"`
+	Start string `json:"start,omitempty"`
+	End   string `json:"end,omitempty"`
+	// FieldID and OptionID (the option's or the iteration's) are what grouping reads;
+	// Color is the option's (GitHub's name).
+	FieldID  string `json:"-"`
+	OptionID string `json:"-"`
+	Color    string `json:"-"`
+}
+
+// GitHubItemDetails are an item's details (get_task, `task show`): its body, its newest
+// comments, and for an issue the pull requests that close it. All are empty until they
+// were fetched (DetailsFetchedAt "").
+type GitHubItemDetails struct {
+	Body            string             `json:"body,omitempty"`
+	Comments        []ghmodel.Comment  `json:"comments,omitempty"`
+	CommentsTotal   int                `json:"comments_total,omitempty"`
+	CommentsOmitted int                `json:"comments_omitted,omitempty"`
+	LinkedPulls     []GitHubLinkedPull `json:"linked_pull_requests,omitempty"`
+	// DetailsFetchedAt is when the details were fetched ("" never).
+	DetailsFetchedAt string `json:"details_fetched_at,omitempty"`
+}
+
+// GitHubLinkedPull is a pull request that closes an item's issue, with the URL asagao
+// builds.
+type GitHubLinkedPull struct {
+	ID     string `json:"id"`
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	Title  string `json:"title"`
+	State  string `json:"state"`
+	URL    string `json:"url"`
+}
+
+// GitHubProjectInfo is the "github" key of a project of GitHub (list_projects,
+// get_project): Missing says why it is not fetched (not_found, sso, scope).
+type GitHubProjectInfo struct {
+	Spec       string `json:"spec"`
+	Owner      string `json:"owner"`
+	Number     int    `json:"number"`
+	URL        string `json:"url"`
+	Closed     bool   `json:"closed"`
+	Missing    string `json:"missing,omitempty"`
+	Items      int    `json:"items"`
+	OpenItems  int    `json:"open_items"`
+	Hidden     int    `json:"hidden_items,omitempty"`
+	FetchedAt  string `json:"fetched_at"`
+	CompleteAt string `json:"complete_at,omitempty"`
+	// Fields are the project's fields (get_project; nil in a list).
+	Fields []GitHubFieldInfo `json:"fields,omitempty"`
+}
+
+// GitHubFieldInfo is a field of a project: its options (single select) or iterations.
+type GitHubFieldInfo struct {
+	Name    string   `json:"name"`
+	Type    string   `json:"type"`
+	Options []string `json:"options,omitempty"`
+}

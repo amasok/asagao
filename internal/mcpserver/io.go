@@ -29,15 +29,15 @@ type TaskFilterInput struct {
 // tasks by (#96).
 type ListTasksInput struct {
 	TaskFilterInput
-	Where   string `json:"where,omitempty" jsonschema:"\"asana\" (default: Asana's tasks), \"local\" (the local-only tasks; no default assignee) or \"all\" (both)"`
-	GroupBy string `json:"group_by,omitempty" jsonschema:"group a project's tasks (requires project): \"section\", \"assignee\", or a single-choice custom field of the project (name or gid). Without limit, up to 500 tasks are grouped. The groups are in Asana's order (sections, the field's options; assignees by name), tasks with no value last (未設定 / 未割り当て); tasks are then in groups, not in tasks"`
+	Where   string `json:"where,omitempty" jsonschema:"\"asana\" (default: Asana's tasks), \"local\" (the local-only tasks; no default assignee), \"github\" (the items of the synced GitHub Projects; no default assignee) or \"all\" (every one)"`
+	GroupBy string `json:"group_by,omitempty" jsonschema:"group a project's tasks (requires project): \"section\", \"assignee\", or a single-choice custom field of the project (name or gid); for a GitHub Project, one of its single-select or iteration fields. Without limit, up to 500 tasks are grouped. The groups are in Asana's order (sections, the field's options; assignees by name), tasks with no value last (未設定 / 未割り当て); tasks are then in groups, not in tasks"`
 }
 
 type SearchInput struct {
 	Query string `json:"query" jsonschema:"words to search for in task names, descriptions and comments"`
 	// Remote also searches Asana (Issue #36).
 	Remote bool   `json:"remote,omitempty" jsonschema:"also search Asana, for tasks the local cache lacks (needs to be online; found tasks are cached)"`
-	Where  string `json:"where,omitempty" jsonschema:"\"all\" (default: Asana's and the local-only tasks), \"asana\" or \"local\""`
+	Where  string `json:"where,omitempty" jsonschema:"\"all\" (default: Asana's and the local-only tasks, and the items of the synced GitHub Projects), \"asana\", \"local\" or \"github\""`
 	TaskFilterInput
 }
 

@@ -70,7 +70,7 @@ func TestGitHubThroughTheRemote(t *testing.T) {
 	if got, _ := st.GitHubLinkedTasks(ctx, "gh:PR_1"); !slices.Equal(got, []string{"111"}) {
 		t.Errorf("linked = %v", got)
 	}
-	if s, _ := st.GitHubStatus(ctx); s == nil || s.Pulls != 1 || s.RateRemaining != 4900 {
+	if s, _ := st.GitHubStatus(ctx, nil); s == nil || s.Pulls != 1 || s.RateRemaining != 4900 {
 		t.Errorf("status = %+v", s)
 	}
 
@@ -91,7 +91,7 @@ func TestGitHubThroughTheRemote(t *testing.T) {
 	if res.Providers != nil || len(f.Queries()) != n {
 		t.Errorf("after the logout: providers %+v, %d more queries", res.Providers, len(f.Queries())-n)
 	}
-	if s, _ := st.GitHubStatus(ctx); s != nil {
+	if s, _ := st.GitHubStatus(ctx, nil); s != nil {
 		t.Errorf("status after the logout = %+v", s)
 	}
 }

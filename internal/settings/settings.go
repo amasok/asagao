@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/amasok/asagao/internal/xdg"
@@ -128,6 +129,28 @@ func ValidGitHubProject(s string) bool {
 		return false
 	}
 	return strings.TrimLeft(s[strings.IndexByte(s, '/')+1:], "0") != ""
+}
+
+// NormalizeGitHubProject is project s as asagao keeps it: the owner lowercased, the
+// number without leading zeros ("" when s is not ValidGitHubProject).
+func NormalizeGitHubProject(s string) string {
+	if !ValidGitHubProject(s) {
+		return ""
+	}
+	owner, num, _ := strings.Cut(s, "/")
+	return strings.ToLower(owner) + "/" + strings.TrimLeft(num, "0")
+}
+
+// NormalizeGitHubProjects are ps normalized (NormalizeGitHubProject), the invalid ones and
+// the repeated ones left out, in their order.
+func NormalizeGitHubProjects(ps []string) []string {
+	var out []string
+	for _, p := range ps {
+		if s := NormalizeGitHubProject(p); s != "" && !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 type GitHubConfig struct {

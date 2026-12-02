@@ -47,12 +47,22 @@ func WhereOf(ps ...gid.Place) Where {
 	return w
 }
 
-// The sets the entry points name.
+// The sets the entry points name. WhereAll reads every place (the items of GitHub's
+// Projects too, Issue #105); WhereWritable is the places a write or Asana's way may
+// resolve a project in (never GitHub, which asagao only reads).
 var (
-	WhereAsana = WhereOf(gid.PlaceAsana)
-	WhereLocal = WhereOf(gid.PlaceDesk)
-	WhereAll   = WhereOf(gid.PlaceAsana, gid.PlaceDesk)
+	WhereAsana    = WhereOf(gid.PlaceAsana)
+	WhereLocal    = WhereOf(gid.PlaceDesk)
+	WhereGitHub   = WhereOf(gid.PlaceGitHub)
+	WhereAll      = WhereOf(gid.PlaceAsana, gid.PlaceDesk, gid.PlaceGitHub)
+	WhereWritable = WhereOf(gid.PlaceAsana, gid.PlaceDesk)
 )
+
+// Without is w without the places of o.
+func (w Where) Without(o Where) Where { return Where{places: w.places &^ o.places} }
+
+// With is w and the places of o.
+func (w Where) With(o Where) Where { return Where{places: w.places | o.places} }
 
 // Has reports whether w reads place p.
 func (w Where) Has(p gid.Place) bool { return p >= 0 && p < 8 && w.places&(1<<p) != 0 }
@@ -64,7 +74,7 @@ func (w Where) IsZero() bool { return w.places == 0 }
 var whereNames = []struct {
 	name string
 	w    Where
-}{{"asana", WhereAsana}, {"local", WhereLocal}, {"all", WhereAll}}
+}{{"asana", WhereAsana}, {"local", WhereLocal}, {"github", WhereGitHub}, {"all", WhereAll}}
 
 // String names w as the entry points take it ("" for the zero value).
 func (w Where) String() string {
@@ -94,7 +104,7 @@ func ParseWhere(s string, def Where) (Where, error) {
 			return n.w, nil
 		}
 	}
-	return Where{}, &FieldError{Field: "where", Err: fmt.Errorf("asana, local, all のどれかです: %q", s)}
+	return Where{}, &FieldError{Field: "where", Err: fmt.Errorf("asana, local, github, all のどれかです: %q", s)}
 }
 
 // TaskList is a list or a search of tasks: the filter (as the cache reads it), where, and
@@ -105,6 +115,9 @@ type TaskList struct {
 	Filter            readmodel.TaskFilter
 	Where             Where
 	AssigneeDefaulted bool
+	// unapplied are the filters asked for that the filter of a GitHub Project's items
+	// could not hold (a section).
+	unapplied []string
 }
 
 // ListTasksWhere reads the tasks of in: the cache's (ListTasks), the desk's, or both (the
@@ -112,6 +125,23 @@ type TaskList struct {
 // them. A filter on a local-only project, section or parent reads the desk only, whatever
 // where says (it has no Asana tasks).
 func (q Query) ListTasksWhere(ctx context.Context, in TaskList) ([]readmodel.TaskSummary, error) {
+	r, err := q.ListTasksNoted(ctx, in)
+	return r.Tasks, err
+}
+
+// TaskListResult is a list or a search of tasks with what the entry points say next to it:
+// Unapplied are the filters the items of GitHub's Projects cannot be filtered by ("tag",
+// "section", "assignee", …), for which none of them was listed (Issue #105, design 7 章).
+type TaskListResult struct {
+	Tasks     []readmodel.TaskSummary
+	Unapplied []string
+}
+
+// ListTasksNoted is ListTasksWhere with the filters the items of GitHub's Projects were
+// left out for. GitHub's items come after the others (Asana's, then the desk's), unless
+// the filter sorts by change time.
+func (q Query) ListTasksNoted(ctx context.Context, in TaskList) (TaskListResult, error) {
+	var res TaskListResult
 	f, where := in.Filter, in.Where
 	if where.IsZero() {
 		where = ListWhere
@@ -119,11 +149,14 @@ func (q Query) ListTasksWhere(ctx context.Context, in TaskList) ([]readmodel.Tas
 	if isDesk(f.ProjectGID) || isDesk(f.SectionGID) || isDesk(f.ParentGID) {
 		where = WhereLocal
 	}
-	var asana, local []readmodel.TaskSummary
+	if isGitHubID(f.ProjectGID) {
+		where = WhereGitHub
+	}
+	var asana, local, items []readmodel.TaskSummary
 	var err error
 	if where.Has(gid.PlaceAsana) {
 		if asana, err = q.ListTasks(ctx, f); err != nil {
-			return nil, err
+			return res, err
 		}
 	}
 	if where.Has(gid.PlaceDesk) && q.Desk != nil {
@@ -132,11 +165,16 @@ func (q Query) ListTasksWhere(ctx context.Context, in TaskList) ([]readmodel.Tas
 			df.AssigneeGID = ""
 		}
 		if local, err = q.Desk.DeskTasks(ctx, df); err != nil {
-			return nil, err
+			return res, err
 		}
 	}
-	out := append(asana, local...)
-	if f.SortByModified && len(asana) > 0 && len(local) > 0 {
+	if where.Has(gid.PlaceGitHub) {
+		if items, res.Unapplied, err = q.githubItems(ctx, in); err != nil {
+			return res, err
+		}
+	}
+	out := append(append(asana, local...), items...)
+	if f.SortByModified && nonEmpty(asana, local, items) > 1 {
 		slices.SortStableFunc(out, func(a, b readmodel.TaskSummary) int {
 			return modifiedTime(b).Compare(modifiedTime(a)) // newest first
 		})
@@ -144,7 +182,19 @@ func (q Query) ListTasksWhere(ctx context.Context, in TaskList) ([]readmodel.Tas
 	if f.Limit > 0 && len(out) > f.Limit {
 		out = out[:f.Limit]
 	}
-	return out, nil
+	res.Tasks = out
+	return res, nil
+}
+
+// nonEmpty is how many of lists have something.
+func nonEmpty(lists ...[]readmodel.TaskSummary) int {
+	n := 0
+	for _, l := range lists {
+		if len(l) > 0 {
+			n++
+		}
+	}
+	return n
 }
 
 func modifiedTime(t readmodel.TaskSummary) time.Time {
@@ -171,6 +221,9 @@ type TaskRead struct {
 // ReadTask reads the task g. A desk: gid is read from the desk only (never asked of
 // Asana); one sent to Asana reads the Asana task it became, with a note.
 func (q Query) ReadTask(ctx context.Context, g string) (TaskRead, error) {
+	if isGitHubID(g) { // an item of a GitHub Project is read by GitHubItem, never asked of Asana
+		return TaskRead{}, ErrNotAnItem
+	}
 	if !isDesk(g) {
 		d, err := q.GetTask(ctx, g)
 		return TaskRead{Task: d}, err
@@ -214,47 +267,76 @@ func (q Query) ReadTask(ctx context.Context, g string) (TaskRead, error) {
 }
 
 // ProjectsWithDesk lists the projects as ListProjectsInTeam does, and after them the
-// local-only ones (Place is gid.PlaceDesk). A team filters the local-only ones out (they
+// local-only ones (Place is gid.PlaceDesk), then GitHub's Projects of the settings (Place
+// gid.PlaceGitHub, Issue #105). A team filters the local-only ones and GitHub's out (they
 // are in no team).
 func (q Query) ProjectsWithDesk(ctx context.Context, memberOnly bool, team string) ([]readmodel.ProjectView, error) {
 	ps, err := q.ListProjectsInTeam(ctx, memberOnly, team)
-	if err != nil || team != "" || q.Desk == nil {
+	if err != nil || team != "" {
 		return ps, err
 	}
-	local, err := q.Desk.DeskProjects(ctx)
+	if q.Desk != nil {
+		local, err := q.Desk.DeskProjects(ctx)
+		if err != nil {
+			return nil, err
+		}
+		ps = append(ps, local...)
+	}
+	gh, err := q.GitHubProjects(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return append(ps, local...), nil
+	return append(ps, gh...), nil
 }
 
-// ResolveProjectWhere resolves a project for a list or a search: a desk: gid as it is; a
-// name among the Asana projects (WhereAsana), the local-only ones (WhereLocal), or the
-// Asana ones and then, when none matches, the local-only ones (WhereAll).
+// ResolveProjectWhere resolves a project for a list or a search among the places of
+// where, in this order: Asana's projects, the local-only ones, GitHub's Projects of the
+// settings (Issue #105), the first that has one; a gid of a place where does not have is
+// not looked for (a "gh:" one is ReadOnlyPlaceError when where cannot be GitHub's). A
+// desk: gid is taken as it is.
 func (q Query) ResolveProjectWhere(ctx context.Context, arg string, where Where) (string, error) {
 	if isDesk(arg) {
 		return arg, nil
 	}
-	if where == WhereLocal {
+	if where.Without(WhereAll) == where { // none of the places (the zero value): Asana's, as before
+		where = WhereAsana
+	}
+	if isGitHubID(arg) && !where.Has(gid.PlaceGitHub) {
+		return "", &ReadOnlyPlaceError{Place: gid.PlaceGitHub, GID: arg}
+	}
+	var first error
+	keep := func(err error) {
+		if first == nil {
+			first = err
+		}
+	}
+	if where.Has(gid.PlaceAsana) && !isGitHubID(arg) {
+		g, err := q.ResolveProject(ctx, arg)
+		if err == nil || !errors.Is(err, readmodel.ErrNotFound) {
+			return g, err
+		}
+		keep(err)
+	}
+	if where.Has(gid.PlaceDesk) && !isGitHubID(arg) {
 		if q.Desk == nil {
-			return "", errNoDesk
+			keep(errNoDesk)
+		} else {
+			ps, err := q.Desk.DeskProjects(ctx)
+			if err != nil {
+				return "", err
+			}
+			dg, err := resolveDeskProject(ps, arg)
+			if err == nil || !errors.Is(err, readmodel.ErrNotFound) {
+				return dg, err
+			}
+			keep(err)
 		}
-		ps, err := q.Desk.DeskProjects(ctx)
-		if err != nil {
-			return "", err
+	}
+	if where.Has(gid.PlaceGitHub) {
+		g, err := q.resolveGitHubProject(ctx, arg)
+		if err == nil || !errors.Is(err, readmodel.ErrNotFound) || first == nil {
+			return g, err
 		}
-		return resolveDeskProject(ps, arg)
 	}
-	g, err := q.ResolveProject(ctx, arg)
-	if where != WhereAll || err == nil || !errors.Is(err, readmodel.ErrNotFound) || q.Desk == nil {
-		return g, err
-	}
-	ps, derr := q.Desk.DeskProjects(ctx)
-	if derr != nil {
-		return "", derr
-	}
-	if dg, derr := resolveDeskProject(ps, arg); derr == nil {
-		return dg, nil
-	}
-	return "", err
+	return "", first
 }

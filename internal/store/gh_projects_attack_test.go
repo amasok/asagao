@@ -109,10 +109,14 @@ func TestAttackMissingThenFoundAndStatus(t *testing.T) {
 	_, err := st.SaveGitHub(ctx, 0, readmodel.GitHubSave{State: map[string]string{"fetched_at": "2026-12-02T09:00:00Z"}, Projects: &readmodel.GitHubProjectsSave{
 		Specs: []string{"o/1", "o/2"}, Projects: []readmodel.GitHubProjectWrite{{Spec: "o/1", Missing: ghmodel.MissingScope}, projectWrite("o/2", "PVT_2", "PVTI_1", "PVTI_2")}}}, testNow)
 	must(t, err)
-	s, err := st.GitHubStatus(ctx)
+	s, err := st.GitHubStatus(ctx, []string{"o/1", "o/2"})
 	must(t, err)
 	if s == nil || s.Projects != 1 || s.Items != 2 {
 		t.Errorf("status %+v", s)
+	}
+	// a project out of the settings is not counted, before the next sync removes it
+	if s, _ := st.GitHubStatus(ctx, []string{"o/1"}); s == nil || s.Projects != 0 || s.Items != 0 {
+		t.Errorf("status with o/2 out of the settings %+v", s)
 	}
 	if ids, _ := st.GitHubProjectItemIDs(ctx, "o/1"); len(ids) != 0 {
 		t.Errorf("items of a project never given: %v", ids)

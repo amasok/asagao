@@ -14,8 +14,9 @@ import (
 // lists, a task's detail, the inbox, the outbox. *store.Store satisfies it. Reads that
 // only a use case needs (resolving names before a write) stay in the write ports.
 type QueryStore interface {
-	// GitHub (#104): its state, nil when it is not in use
-	GitHubStatus(ctx context.Context) (*readmodel.ProviderStatus, error)
+	// GitHub (#104): its state, nil when it is not in use; the Projects (v2) counted among
+	// specs (Query.GitHubStatus gives those of the settings)
+	GitHubStatus(ctx context.Context, specs []string) (*readmodel.ProviderStatus, error)
 	// tasks
 	ListTasks(ctx context.Context, f readmodel.TaskFilter) ([]readmodel.TaskSummary, error)
 	BuildFilter(ctx context.Context, spec readmodel.FilterSpec, now time.Time) (readmodel.TaskFilter, error)
@@ -87,6 +88,10 @@ type Query struct {
 	// GitHubViaGH: the settings choose gh's token ([github] token = "gh"), so GitHub is in
 	// use without a login recorded (UseCases.WithGitHubViaGH).
 	GitHubViaGH bool
+	// GitHub reads the items of GitHub's Projects (ghprojects_query.go), those of Scope's
+	// projects only; nil reads none.
+	GitHub GitHubProjectStore
+	Scope  *GitHubScope
 }
 
 // RecentDays is how far back the recent updates shown in place of the inbox look.

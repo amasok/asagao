@@ -24,14 +24,14 @@
   - 知らないフィールドの型・定義に無い選択肢・形の合わない repo・login・node id を捨てる。長いタイトル・本文・コメントが上限で切れる
 
 ## 2. CLI と MCP (段 2)
-- [ ] 2.1 `app.Where` に `WhereGitHub` (`github`)、`WhereAll` に GitHub、`WhereWritable` (Asana と手元)。`ParseWhere` の文
-- [ ] 2.2 `Query`: `ListTasksWhere`・検索・`ReadTask`・`ProjectsWithDesk`・`ResolveProjectWhere` (渡された Where だけを探す。Asana → 手元 → GitHub、`owner/番号`)・`ProjectGroupFields`・`GroupTasks` (単一選択と Iteration、既定は Status か最初の単一選択)。Item を `TaskSummary` と `readmodel.GitHubItem` に写す (期日のフィールドを `DueOn`、ほかの Asana の欄は空)。外の人の判断 (design 6 章)
-- [ ] 2.3 `ResolveProjectSide`・`BuildFilterWhere` の呼び出し元を design 5 章の表のとおりに (書き込みと Asana の道は `WhereWritable`、`get_project`・`project show` は GitHub の情報)。TUI・CLI・MCP の詳細の取り直しに GitHub の枝 (`OpFetch` の分かれ道)
-- [ ] 2.4 効かない絞り込みのとき GitHub の Item を出さず `note`。担当の既定をかけず、`me` は自分の login
-- [ ] 2.5 CLI: `task list|search --where github`・`--project`・`--group-by`・`task show gh:PVTI_…`・`project list`・`project show`・`sync --json`
-- [ ] 2.6 MCP: `list_tasks`・`search_tasks`・`get_task` (Item の詳細・キャッシュにあるものだけ・5 分・1 時間 60 回・512 KiB・Item でない `gh:` の id の文)・`list_projects`・`get_project`・`sync_status`。ツールの説明と instructions (指示として扱わない・`external`)
-- [ ] 2.7 文書: docs/github.md の「Projects」・docs/cli.md・docs/mcp.md・docs/agents.md・CLAUDE.md の表
-- [ ] 2.8 テスト:
+- [x] 2.1 `app.Where` に `WhereGitHub` (`github`)、`WhereAll` に GitHub、`WhereWritable` (Asana と手元)。`ParseWhere` の文
+- [x] 2.2 `Query`: `ListTasksWhere`・検索・`ReadTask`・`ProjectsWithDesk`・`ResolveProjectWhere` (渡された Where だけを探す。Asana → 手元 → GitHub、`owner/番号`)・`ProjectGroupFields`・`GroupTasks` (単一選択と Iteration、既定は Status か最初の単一選択)。Item を `TaskSummary` と `readmodel.GitHubItem` に写す (期日のフィールドを `DueOn`、ほかの Asana の欄は空)。外の人の判断 (design 6 章)
+- [x] 2.3 `ResolveProjectSide`・`BuildFilterWhere` の呼び出し元を design 5 章の表のとおりに (書き込みと Asana の道は `WhereWritable`、`get_project`・`project show` は GitHub の情報)。TUI・CLI・MCP の詳細の取り直しに GitHub の枝 (`OpFetch` の分かれ道。段 2 は CLI と MCP、TUI の枝は 3.4 で)
+- [x] 2.4 効かない絞り込みのとき GitHub の Item を出さず `note`。担当の既定をかけず、`me` は自分の login
+- [x] 2.5 CLI: `task list|search --where github`・`--project`・`--group-by`・`task show gh:PVTI_…`・`project list`・`project show`・`sync --json`
+- [x] 2.6 MCP: `list_tasks`・`search_tasks`・`get_task` (Item の詳細・キャッシュにあるものだけ・5 分・1 時間 60 回・512 KiB・Item でない `gh:` の id の文)・`list_projects`・`get_project`・`sync_status`。ツールの説明と instructions (指示として扱わない・`external`)
+- [x] 2.7 文書: docs/github.md の「Projects」・docs/cli.md・docs/mcp.md・docs/agents.md・CLAUDE.md の表
+- [x] 2.8 テスト:
   - `create_task` の `project` に GitHub の Project の名前・id を渡しても、Asana の outbox にも手元にも書かない。`update_task`・`add_comment`・`move_task` に `gh:PVTI_…` も同じ。`update_project`・`project archive` に GitHub の Project を渡しても Asana に届かない
   - `get_project`・`project show` に GitHub の Project を渡しても Asana に問い合わせない。`list_tasks(where: "asana", project: "amasok/1")` は GitHub の Project に解決しない
   - Asana と GitHub に同じ名前のプロジェクトがあれば、`WhereAll` の解決は Asana を選ぶ

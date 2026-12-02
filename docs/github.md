@@ -53,6 +53,7 @@ asagao auth logout --provider github
 token    = "store"                         # "store"（auth login で保存したトークン）か "gh"
 repos    = ["amasok/asagao", "amasok/web"] # 見るリポジトリ（owner/name、30 個まで）。ここの PR はすべて見る
 involves = true                            # 自分が関わる PR（作った・レビューを頼まれた・メンションされた…）も探す。既定 true
+projects = ["amasok/1", "my-org/5"]        # 同期する GitHub Projects（owner/番号、10 個まで。下の「Projects」）
 ```
 
 - `repos` が空で `involves = false` でも、ログインしていれば手で結んだ PR は取り直します。
@@ -142,6 +143,62 @@ TUI の詳細の「プルリクエスト」の見出しの右に、取った時�
 - トークンの期限が切れたなど、GitHub のログインに問題があると、同期のあとに「GitHub にログインし直してください (asagao auth login --provider github)」と 1 度だけ出します。
 - ヘッダーの `○ オフライン` は Asana のことだけで、GitHub が取れなくても出ません。
 - 見えなくなった PR（消された・見る権利が無くなった）は「見つかりません (GitHub で消えたか、見る権利がありません)」と出し、外せます。
+
+## Projects
+
+GitHub Projects (v2) の Item（Issue・PR・下書き）を、Asana のタスクと並べて読めます。読み取りだけで、asagao から Item を動かしたり変えたりはできません（変えるときは GitHub で）。
+
+### 設定
+
+```toml
+[github]
+projects = ["amasok/1", "my-org/5"]
+```
+
+- Project の URL（`https://github.com/users/amasok/projects/1`・`https://github.com/orgs/my-org/projects/5`）の owner と番号を `owner/番号` で書きます。owner はユーザーでも組織でもかまいません。10 個まで。形の合わないもの・owner の大文字小文字だけが違う重複は、設定の読み込みのエラーです。
+- 書いた Project だけを同期します。書かなければ、Projects の問い合わせは 1 本も送らず、何も変わりません。
+- 見るリポジトリ（`repos`）とは別です。Project には、見るリポジトリでないリポジトリの Issue も入ります。
+- 設定から外した Project は、次の同期でキャッシュから消えます。それまでの間も、CLI・MCP には出しません（長く動く TUI・MCP サーバーは、1 分ごとと GitHub の同期のたびに設定を読み直します）。
+
+### 要る権限
+
+PR のための権限のほかに、次が要ります。
+
+| トークン | 要るもの |
+|---|---|
+| classic PAT | `read:project`（公開・非公開とも）。非公開のリポジトリの Issue の中身には `repo` も |
+| fine-grained PAT | 組織の Project: Organization permissions の「Projects: Read」。リポジトリの Issue の中身: そのリポジトリの「Issues: Read」（と PR の「Pull requests: Read」）。ユーザーの Project を fine-grained で読めるかは、まだ確かめていません |
+| `token = "gh"` | gh の既定の scope に `read:project` はありません。`gh auth refresh -s read:project` で足せます |
+
+### 読み方
+
+- CLI: `asagao task list --where github`・`--project amasok/1`・`--group-by Status`・`asagao task show gh:PVTI_…`・`asagao project list`・`asagao project show amasok/1`（[CLI の「GitHub の Project」](cli.md#github-の-project)）。
+- MCP: `list_tasks`・`search_tasks` の `where: "github"`（`"all"` は Asana・手元・GitHub の全部）・`get_task`・`list_projects`・`get_project`（[MCP の「GitHub の Project」](mcp.md#github-の-project)）。
+- Item は Asana のタスクと同じ行の形で、`github` のキーに種類・repo・番号・状態・作った人・担当・ラベル・フィールドの値を持ちます。Project の日付のフィールドのうち、名前が `期日`・`締め切り`・`Due`・`Due date`・`Deadline` の最初のものを期日にします（期日の絞り込み・並べ替えが効きます）。
+- 外の人: 自分でも、Project の owner（か見るリポジトリ）の OWNER・MEMBER・COLLABORATOR でもない人の Issue・PR・コメントは `external: true`（画面では「外」「[外の人]」）です。他人のリポジトリの OWNER も外の人です。
+
+### 取る頻度と点数
+
+- PR と同じ同期の中で、PR のあとに取ります（Project の定義を 1 本、Item を Project ごとに 100 件のページで）。1 回の同期の要求のうち 40 本以上を Projects に残し、Projects が取れなくても PR の同期は止めません。
+- Item を取り直すのは、ひと回りが途中のとき（続きから）・Project の更新時刻が変わったとき・前に取り切ってから 15 分たったとき・`r` と `asagao sync` のときです。Issue のタイトルや状態の変化は、最大 15 分遅れることがあります。
+- 1 つの Project は 2,000 Item まで。超えたら先頭の 2,000 だけを取り、`warnings` に出します。
+- Item の詳細（本文・新しい 30 件のコメント・Issue を閉じる PR）は、開いたとき（`task show`・`get_task`）に、前に取ってから 5 分より古ければ取ります。MCP では 1 つのサーバーで 1 時間に 60 回までです。
+- 点数は、ふつう（3 つの Project・各 300 Item）で 1 時間に 200 点前後（上限 5,000 の約 4%）と見積もっています（本物の GitHub での確認はまだです）。
+- `asagao sync --full` だけが、Project のひと回りを初めからやり直します（MCP の `sync` はやり直しません）。
+
+### 取れないとき
+
+| 起きたこと | 表示 |
+|---|---|
+| Project が無い・見る権利が無い | `missing: not_found`（「見つかりません」）。ほかの Project は続けます |
+| SAML SSO の組織で、トークンが許可されていない | `missing: sso`。GitHub のトークンの設定の Configure SSO で組織を許可してください |
+| トークンに `read:project` が無い | 全部の Project が `missing: scope`。`warnings` に「トークンに Projects を読む権限がありません」。gh を借りているときは `gh auth refresh -s read:project` |
+| 5xx・時間切れ | その回の Projects だけを失敗にし（`warnings`）、次の同期で続きから取ります |
+| 見る権利の無いリポジトリの Item | 保存せず、数だけを Project に置きます（`project show` の「見えない Item」） |
+
+### 保存するもの
+
+Project の定義（タイトル・フィールドと選択肢・Iteration）と、Item の種類・repo・番号・タイトル・状態・作った人・担当・ラベル・フィールドの値。本文とコメントは、開いた Item のものだけです。上限は、タイトル 512 字・本文 64 KiB・コメント 1 件 16 KiB・1 つの Item の詳細は合わせて 256 KiB です。
 
 ## データの安全
 

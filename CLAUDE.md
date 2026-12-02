@@ -19,7 +19,7 @@ Asana をローカルの SQLite にキャッシュして扱う Go 製ツール�
 | `internal/store` | SQLite キャッシュ。マイグレーションは `schema.go` の `migrations` (末尾に足すだけ)。outbox もここ |
 | `internal/sync` | Push (outbox 送信、照合) と Pull (Events API の差分、`modified_since`、全件)。push は flock で排他。部品 (`Pusher`・`Puller`・`Details`・`Goals`・`Templates`・`Search`・`Projects`) ごとに小さなポート、`Syncer` がまとめる。Asana の提供元として `app.Remote` に包まれる (入り口は直に持たない) |
 | `internal/github` (`model`) | GitHub の GraphQL クライアント (読み取りだけ、トークンは api.github.com だけ、gh のトークンを借りる)。入り口は import しない |
-| `internal/ghsync` | GitHub の提供元 (`app.Provider`): PR の同期・詳細・1 件を取る。ログインの世代 (`gh_state.generation`) が変われば書かない。`gh_*`・`item_links` の SQL は store の `gh*.go`・`links*.go` だけ (ADR 0012、利用者向けは docs/github.md) |
+| `internal/ghsync` | GitHub の提供元 (`app.Provider`): PR の同期・詳細・1 件を取る。Projects (v2) の定義と Item・Item の詳細を取る (読むのは `app` の `ghprojects_query.go`、設定の `[github] projects` だけ)。ログインの世代 (`gh_state.generation`) が変われば書かない。`gh_*`・`item_links` の SQL は store の `gh*.go`・`links*.go` だけ (ADR 0012、利用者向けは docs/github.md) |
 | `internal/richtext` | Asana の `html_text` ⇔ エディタ用 Markdown |
 | `internal/termsafe` | 端末の制御文字を取り除く |
 | `internal/imageview` | インライン画像 (kitty プレースホルダ)、添付を開く |
