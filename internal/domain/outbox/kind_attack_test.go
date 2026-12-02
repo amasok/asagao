@@ -5,6 +5,8 @@ import (
 	"math"
 	"slices"
 	"testing"
+
+	"github.com/amasok/asagao/internal/domain/gid"
 )
 
 // The strings stored in existing store.db files (copied from main before #70): a kind
@@ -25,10 +27,11 @@ var storedKinds = map[Kind]string{
 	KindUpdateTimeEntry: "update_time_entry", KindDeleteTimeEntry: "delete_time_entry",
 	KindCreateEnumOption: "create_enum_option", KindAddFieldSetting: "add_custom_field_setting",
 	KindRemoveFieldSetting: "remove_custom_field_setting",
+	KindGitHubSetField:     "github.set_field",
 }
 
 func TestAttackStoredKindStringsUnchanged(t *testing.T) {
-	if len(storedKinds) != 37 {
+	if len(storedKinds) != 38 {
 		t.Fatalf("%d golden kinds", len(storedKinds))
 	}
 	var want []Kind
@@ -66,7 +69,7 @@ func TestAttackSpecsMatchTheOldSwitches(t *testing.T) {
 	oldGoneOp := []Kind{KindRenameSection, KindCreateStatus, KindMarkNotification, KindUpdateProject,
 		KindCreateSection, KindDeleteSection, KindInsertSection, KindUpdateTag, KindDeleteTag,
 		KindCreateEnumOption, KindAddFieldSetting, KindRemoveFieldSetting, KindUpdateProjectBrief}
-	for _, k := range AllKinds() {
+	for _, k := range KindsOf(gid.PlaceAsana) { // the switches were Asana's sync engine's
 		s, _ := SpecOf(k)
 		if s.Creates != slices.Contains(oldCreates, k) {
 			t.Errorf("%s: Creates = %v", k, s.Creates)
@@ -125,6 +128,7 @@ func TestAttackSubjects(t *testing.T) {
 		KindAddFieldSetting: SubjectProject, KindRemoveFieldSetting: SubjectProject,
 		KindMarkNotification: SubjectNotification, KindCreateEnumOption: SubjectEnumOption,
 		KindCreateTask: SubjectNewTask, KindDuplicateTask: SubjectNewTask,
+		KindGitHubSetField: SubjectGitHubItem,
 	}
 	for _, k := range AllKinds() {
 		w, ok := want[k]

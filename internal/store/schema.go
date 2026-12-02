@@ -716,4 +716,14 @@ CREATE TABLE gh_project_items (
 CREATE INDEX gh_project_items_project ON gh_project_items(project_id, position);
 CREATE INDEX gh_project_items_content ON gh_project_items(content_id);
 `,
+	// 30: GitHub's changes in the outbox (Issue #106, design 4 章). place: the service an
+	// entry is sent to ('asana' or 'github'); Asana's sync, checks and reset touch 'asana'
+	// rows only, GitHub's provider 'github' rows only. gh_projects.can_update: the viewer may
+	// change the project (viewerCanUpdate).
+	`
+ALTER TABLE outbox ADD COLUMN place TEXT NOT NULL DEFAULT 'asana';
+ALTER TABLE discarded_changes ADD COLUMN place TEXT NOT NULL DEFAULT 'asana';
+CREATE INDEX outbox_place ON outbox(place, id);
+ALTER TABLE gh_projects ADD COLUMN can_update INTEGER NOT NULL DEFAULT 0;
+`,
 }

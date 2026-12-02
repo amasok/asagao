@@ -81,18 +81,23 @@ func saveGitHubProjectTx(ctx context.Context, tx *sql.Tx, w readmodel.GitHubProj
 	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO gh_projects(spec, id, owner, owner_kind, number, title, closed, fields, missing, updated_at, fetched_at)
-		VALUES(?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?)
+	if _, err := tx.ExecContext(ctx, `INSERT INTO gh_projects(spec, id, owner, owner_kind, number, title, closed, fields, missing, updated_at, fetched_at, can_update)
+		VALUES(?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?)
 		ON CONFLICT(spec) DO UPDATE SET id = excluded.id, owner = excluded.owner, owner_kind = excluded.owner_kind,
 			number = excluded.number, title = excluded.title, closed = excluded.closed, fields = excluded.fields,
-			missing = '', updated_at = excluded.updated_at, fetched_at = excluded.fetched_at`,
-		w.Spec, id, p.Owner, p.OwnerKind, p.Number, p.Title, p.Closed, string(fields), stamp(p.UpdatedAt), at); err != nil {
+			missing = '', updated_at = excluded.updated_at, fetched_at = excluded.fetched_at, can_update = excluded.can_update`,
+		w.Spec, id, p.Owner, p.OwnerKind, p.Number, p.Title, p.Closed, string(fields), stamp(p.UpdatedAt), at, p.CanUpdate); err != nil {
 		return err
 	}
 	if !w.Round {
 		return nil
 	}
+	keep, err := githubQueuedValuesTx(ctx, tx, at)
+	if err != nil {
+		return err
+	}
 	for _, it := range w.Items {
+		keep.over(&it.Item)
 		if err := saveGitHubItemTx(ctx, tx, id, w.Pass, it, at); err != nil {
 			return err
 		}

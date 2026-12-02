@@ -59,8 +59,10 @@ type NewTask = task.NewTask
 
 // --- outbox access for the sync engine ---
 
+// PendingOps returns Asana's pending entries (GitHub's are GitHub's provider's: see
+// PendingGitHubOps).
 func (s *Store) PendingOps(ctx context.Context) ([]Op, error) {
-	return s.queryOps(ctx, "WHERE o.state = ?", OpPending)
+	return s.queryOps(ctx, "WHERE o.state = ? AND o.place = 'asana'", OpPending)
 }
 
 func (s *Store) ListOps(ctx context.Context) ([]Op, error) { return s.queryOps(ctx, "") }
@@ -78,7 +80,7 @@ func (s *Store) GetOp(ctx context.Context, id int64) (*Op, error) {
 
 func (s *Store) queryOps(ctx context.Context, where string, args ...any) ([]Op, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT o.id, o.kind, o.task_gid, COALESCE(t.name, sec.name, pr.name), o.payload, o.base,
-		o.base_modified_at, o.state, o.conflict, o.last_error, o.attempts, o.created_at, o.sent_at, o.last_sent_at, o.verify
+		o.base_modified_at, o.state, o.conflict, o.last_error, o.attempts, o.created_at, o.sent_at, o.last_sent_at, o.verify, o.place
 		FROM outbox o LEFT JOIN tasks t ON t.gid = o.task_gid LEFT JOIN sections sec ON sec.gid = o.task_gid
 		LEFT JOIN projects pr ON pr.gid = o.task_gid `+where+` ORDER BY o.id`, args...)
 	if err != nil {
@@ -89,15 +91,20 @@ func (s *Store) queryOps(ctx context.Context, where string, args ...any) ([]Op, 
 	for rows.Next() {
 		var op Op
 		var name sql.NullString
-		var payload, base, conflict string
+		var payload, base, conflict, place string
 		if err := rows.Scan(&op.ID, &op.Kind, &op.TaskGID, &name, &payload, &base, &op.BaseModifiedAt,
-			&op.State, &conflict, &op.LastError, &op.Attempts, &op.CreatedAt, &op.SentAt, &op.LastSentAt, &op.Verify); err != nil {
+			&op.State, &conflict, &op.LastError, &op.Attempts, &op.CreatedAt, &op.SentAt, &op.LastSentAt, &op.Verify, &place); err != nil {
 			return nil, err
 		}
+		op.Place = opPlace(place)
 		if err := unmarshalOp(&op, payload, base, conflict); err != nil {
 			return nil, err
 		}
 		op.TaskName = name.String
+		if op.Place == outbox.PlaceGitHub { // (an item: the name it was queued with)
+			p, _ := outbox.BestEffortPayload[outbox.GitHubSetField](op)
+			op.TaskName = p.ItemName
+		}
 		if !name.Valid && op.Kind == OpMarkNotification { // (a notification is not cached: the name it was marked with)
 			p, _ := outbox.BestEffortPayload[outbox.MarkNotification](op)
 			op.TaskName = p.Name
@@ -378,8 +385,20 @@ var ErrNotAsanaInOutbox = outbox.ErrNotAsanaInOutbox
 // task_gid, or a gid key of its payload: outbox.ForeignRefs) with ErrNotAsanaInOutbox,
 // whatever code built it.
 func saveOp(ctx context.Context, tx *sql.Tx, op *Op) error {
-	if err := outbox.CheckAsanaOnly(*op); err != nil {
+	if err := outbox.CheckPlace(*op); err != nil {
 		return err
+	}
+	switch op.SentTo() {
+	case gid.PlaceAsana:
+		if err := outbox.CheckAsanaOnly(*op); err != nil {
+			return err
+		}
+	case gid.PlaceGitHub:
+		if err := outbox.CheckGitHubOnly(*op); err != nil {
+			return err
+		}
+	default:
+		return fmt.Errorf("%w: place %q", outbox.ErrNotGitHubInOutbox, op.Place)
 	}
 	payload, err := json.Marshal(op.Payload)
 	if err != nil {
@@ -394,8 +413,9 @@ func saveOp(ctx context.Context, tx *sql.Tx, op *Op) error {
 		return err
 	}
 	if op.ID == 0 {
-		res, err := tx.ExecContext(ctx, `INSERT INTO outbox(kind, task_gid, payload, base, base_modified_at, state, conflict, created_at)
-			VALUES(?, ?, ?, ?, ?, ?, ?, ?)`, op.Kind, op.TaskGID, string(payload), string(base), op.BaseModifiedAt, op.State, string(conflict), op.CreatedAt)
+		res, err := tx.ExecContext(ctx, `INSERT INTO outbox(kind, task_gid, payload, base, base_modified_at, state, conflict, created_at, place)
+			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`, op.Kind, op.TaskGID, string(payload), string(base), op.BaseModifiedAt, op.State, string(conflict), op.CreatedAt,
+			placeColumn(op))
 		if err != nil {
 			return err
 		}

@@ -42,6 +42,7 @@ func TestStoredValues(t *testing.T) {
 		KindCreateEnumOption:   "create_enum_option",
 		KindAddFieldSetting:    "add_custom_field_setting",
 		KindRemoveFieldSetting: "remove_custom_field_setting",
+		KindGitHubSetField:     "github.set_field",
 	}
 	for got, want := range kinds {
 		if string(got) != want {

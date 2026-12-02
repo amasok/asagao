@@ -19,6 +19,7 @@ func rollbackTo(t *testing.T, db *sql.DB, idx int) {
 	ctx := context.Background()
 	table := regexp.MustCompile(`(?i)CREATE (?:VIRTUAL )?TABLE (\w+)`)
 	column := regexp.MustCompile(`(?i)ALTER TABLE (\w+) ADD COLUMN (\w+)`)
+	index := regexp.MustCompile(`(?i)CREATE (?:UNIQUE )?INDEX (\w+)`)
 	var stmts []string
 	for i := len(migrations) - 1; i >= idx; i-- {
 		var add []string
@@ -27,6 +28,10 @@ func rollbackTo(t *testing.T, db *sql.DB, idx int) {
 		}
 		for _, m := range table.FindAllStringSubmatch(migrations[i], -1) {
 			add = append(add, "DROP TABLE IF EXISTS "+m[1])
+		}
+		// An index on a column added later goes first: SQLite drops no indexed column.
+		for _, m := range index.FindAllStringSubmatch(migrations[i], -1) {
+			add = append(add, "DROP INDEX IF EXISTS "+m[1])
 		}
 		slices.Reverse(add)
 		stmts = append(stmts, add...)
