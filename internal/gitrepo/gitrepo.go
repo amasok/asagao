@@ -95,6 +95,7 @@ func HookCommits(ctx context.Context, dir string) ([]Commit, error) {
 	entry, err := git(ctx, dir, "reflog", "-1", "--format=%H%x00%gs", "HEAD", "--")
 	sha, action, _ := strings.Cut(strings.TrimSpace(entry), "\x00")
 	if err != nil || sha != commits[0].SHA {
+		// the references of the commit (app.GitCommit.Refs: Amends is not set yet)
 		if len(commitref.Parse(commits[0].Message)) == 0 {
 			return nil, nil
 		}
