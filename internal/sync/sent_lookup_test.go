@@ -142,11 +142,18 @@ func TestFindSentTaskWhereGone(t *testing.T) {
 
 // A 404 to another account (logged in as someone else) only says that account cannot
 // see where the send was to go: the task may be there, so it stays not known (Issue
-// #118), and so it does when which account the desk belongs to is not known.
+// #118), and so does a list without the task. Before the first sync (or after a reset)
+// there is no other account: the logged-in one's answer counts, as for Push.
 func TestFindSentTaskNotFoundToAnotherAccount(t *testing.T) {
-	for _, tc := range []struct{ name, synced, asana string }{
-		{"another account", "me", "other"},
-		{"nothing synced", "", "other"},
+	for _, tc := range []struct {
+		name, synced, asana string
+		empty               bool // a list without the task (200), not a 404
+		known               bool // not found is trusted
+	}{
+		{"another account", "me", "other", false, false},
+		{"another account, an empty list", "me", "other", true, false},
+		{"nothing synced", "", "other", false, true},
+		{"the same account", "me", "me", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -155,6 +162,10 @@ func TestFindSentTaskNotFoundToAnotherAccount(t *testing.T) {
 				case "/users/me":
 					_, _ = w.Write([]byte(`{"data":{"gid":"` + tc.asana + `"}}`))
 				case "/tasks", "/tasks/p/subtasks":
+					if tc.empty {
+						_, _ = w.Write([]byte(`{"data":[]}`))
+						return
+					}
 					w.WriteHeader(http.StatusNotFound)
 					_, _ = w.Write([]byte(`{"errors":[{"message":"not found"}]}`))
 				default:
@@ -182,8 +193,9 @@ func TestFindSentTaskNotFoundToAnotherAccount(t *testing.T) {
 				{Parent: "p", Name: "上げた", Since: now},
 				{Assignee: "me", Workspace: "w", Name: "上げた", Since: now},
 			} {
-				if f, err := s.FindSentTask(ctx, q); err == nil || f.GID != "" {
-					t.Errorf("%+v: a 404 to another account taken as not there: %+v %v", q, f, err)
+				f, err := s.FindSentTask(ctx, q)
+				if f.GID != "" || (err == nil) != tc.known {
+					t.Errorf("%+v: %+v %v, want known %v", q, f, err, tc.known)
 				}
 			}
 		})

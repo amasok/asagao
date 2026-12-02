@@ -35,6 +35,7 @@ func TestDeskErrorsInCLIWords(t *testing.T) {
 		{"task", "parent", g, "t1"},
 		{"task", "parent", "t1", g},
 		{"task", "move", "t1", "--project", desk.DefaultProjectName},
+		{"task", "copy-local", "t1", "--section", "x"},
 	} {
 		_, _, err := runCLISplit(t, args...)
 		if err == nil {

@@ -630,7 +630,8 @@ func (d *Desk) copyTask(ctx context.Context, in DeskCopyInput, remove bool) (rea
 	if in.Section != "" {
 		if c.ProjectGID == "" {
 			if !isDesk(in.Section) {
-				return readmodel.DeskCopied{}, errors.New("copy_to_local: section needs project (or a local-only section's gid)")
+				return readmodel.DeskCopied{}, worded(nil, "--section には --project を付けてください（手元のセクションの gid なら不要です）",
+					"copy_to_local: section needs project (or a local-only section's gid)")
 			}
 			c.SectionGID = in.Section
 		} else if c.SectionGID, err = d.ResolveSection(ctx, c.ProjectGID, in.Section); err != nil {

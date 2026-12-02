@@ -34,17 +34,18 @@ func (s *Pusher) FindSentTask(ctx context.Context, q readmodel.SentTaskQuery) (r
 	if err != nil {
 		return readmodel.SentTask{}, err
 	}
+	// What another account (logged in as someone else) does not see, a 404 or a list
+	// without the task, only says it cannot see it: Asana is asked only as the account
+	// the desk was synced with (Issue #118).
+	if err := s.sameAccount(ctx); err != nil {
+		return readmodel.SentTask{}, err
+	}
 	f := finder{since: q.Since.Add(s.API.ClockOffset() - clockSkew), me: me}
 	tasks, ok, err := s.tasksCreatedUnder(ctx, q.Parent, q.Project, q.Assignee, q.Workspace, f.since)
 	if isNotFound(err) {
 		// Where it was to go (the project, the parent, the workspace) is gone from Asana:
 		// what was made there went with it, so it is nowhere (design.md 5 章). A 403 is
-		// not this: the list may be there, only not shown, so it stays not known. Nor is
-		// a 404 to another account (logged in as someone else), which only cannot see it:
-		// it is trusted only when Asana answers as the account the desk was synced with.
-		if aerr := s.sameAccount(ctx); aerr != nil {
-			return readmodel.SentTask{}, fmt.Errorf("%w: %w", aerr, err)
-		}
+		// not this: the list may be there, only not shown, so it stays not known.
 		return readmodel.SentTask{}, nil
 	}
 	if err != nil {
@@ -89,23 +90,18 @@ func (s *Pusher) whoAmI(ctx context.Context) (string, error) {
 	return whoAmI(ctx, s.Store.SyncedMeGID, s.API.ClockKnown, s.API.Me)
 }
 
-// errAccountUnknown reports that which account the local data belongs to is not known
-// (nothing synced yet), so what another account cannot see says nothing.
-var errAccountUnknown = errors.New("どのアカウントのデータか分からないので、次の同期のあとにもう一度確かめます")
-
 // sameAccount makes sure the API acts as the account the local data was synced with,
 // asking Asana unless this Syncer confirmed it already (checkPushAccount): an error when
-// it does not, or when that cannot be told (offline, nothing synced yet).
+// it does not, or when that cannot be told (offline). Before the first sync (also after a
+// reset, which is how the store changes accounts) there is no account to compare with,
+// as for Push: the data is the logged-in account's.
 func (s *Pusher) sameAccount(ctx context.Context) error {
 	if s.accountConfirmed() {
 		return nil
 	}
 	want, err := s.Store.SyncedMeGID(ctx)
-	if err != nil {
+	if err != nil || want == "" {
 		return err
-	}
-	if want == "" {
-		return errAccountUnknown
 	}
 	me, err := s.API.Me(ctx)
 	if err != nil {
