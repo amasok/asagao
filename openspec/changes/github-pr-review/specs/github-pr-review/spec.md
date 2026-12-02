@@ -47,6 +47,10 @@ GitHub の提供元は、見るリポジトリ (設定 `github.repos`) の PR �
 - **WHEN** 公開の見るリポジトリに、`authorAssociation` が `NONE` の人が、本文にキャッシュにあるタスクの gid を書いた PR を出す
 - **THEN** その PR はタスクに結び付き、TUI の詳細には「外の人の PR」、MCP と `--json` には `"external": true` と `author_association` が出る
 
+#### Scenario: 自分の PR に外の人がコメントする
+- **WHEN** 自分の PR に、`authorAssociation` が `NONE` の人がレビューのコメントを書く
+- **THEN** MCP の `get_pull_request_reviews` のそのコメントに `"external": true` が付き、TUI と CLI ではそのコメントの頭に `[外の人]` が出る
+
 #### Scenario: カスタム ID をたくさん書いた PR
 - **WHEN** 本文に Asana で見つからないカスタム ID を 50 個書いた PR を取る
 - **THEN** その同期で Asana に聞くカスタム ID は 20 個まで
@@ -81,11 +85,11 @@ GitHub の提供元は、見るリポジトリ (設定 `github.repos`) の PR �
 - **THEN** 「GitHub につながらないので結び付けられません」と出し、`item_links` は変わらない
 
 ### Requirement: MCP から結ぶ・外すときの決まり
-MCP の `link_pull_request` が結べるのは、キャッシュにある PR、見るリポジトリの PR、作者が自分の PR だけにする (MUST)。ほかの PR は保存せずに断る。TUI が外した組を MCP と CLI は結び直せず、TUI が結んだ組を MCP と CLI は外せない。読み取りだけで起動した MCP サーバーには `link_pull_request`・`unlink_pull_request` を登録しない。1 つの MCP サーバーのプロセスで、2 つのツールは合わせて 1 時間に 60 回まで。1 つのタスクに手で結べる PR は 20 個まで。
+MCP の `link_pull_request` と CLI の `pr link` が結べるのは、キャッシュにある PR、見るリポジトリの PR、作者が自分の PR だけにする (MUST)。ほかの PR は保存せずに、PR が無いときと同じ文で断る。任意の PR を結べるのは TUI だけ。TUI が外した組を MCP と CLI は結び直せず、TUI が結んだ組を MCP と CLI は外せない。読み取りだけで起動した MCP サーバーには `link_pull_request`・`unlink_pull_request` を登録しない。1 つの MCP サーバーのプロセスで、2 つのツールは合わせて 1 時間に 60 回まで。1 つのタスクに手で結べる PR は 20 個まで。
 根拠: 実装で書く (design.md 3 章)
 
 #### Scenario: 関係のない非公開の PR を結ぼうとする
-- **WHEN** MCP の `link_pull_request` に、キャッシュに無く、見るリポジトリでもなく、作者が自分でもない PR を渡す
+- **WHEN** MCP の `link_pull_request` か CLI の `pr link` に、キャッシュに無く、見るリポジトリでもなく、作者が自分でもない PR を渡す
 - **THEN** 結び付けを作らず、その PR を `gh_pulls` に保存しない
 
 #### Scenario: 利用者が外したものを結び直そうとする

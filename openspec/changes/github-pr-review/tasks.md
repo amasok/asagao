@@ -16,7 +16,7 @@
 - [ ] 2.1 マイグレーション 28 (`gh_state`・`gh_pulls`・`item_links`)。`store/gh*.go`・`store/links*.go` (`ReplaceRefsTx`・`LinkManual`・`UnlinkManual`・`LinksOf`・`ResetGitHub`)
 - [ ] 2.2 archtest の前置きの表 (`tables_test.go`): `desk_*`・`item_links`・`gh_*` の書いてよい場所、`internal/sync` が `gh_*`・`item_links` に触らない、`internal/ghsync` が Asana の表に触らない、`reset.go` の消す一覧に出ない
 - [ ] 2.3 `commitref.ParseText`・`ParseBranch` (URL・カスタム ID の候補・64 KiB・50 個)。今の `Parse` のテストはそのまま通る
-- [ ] 2.4 `internal/ghsync`: 見るリポジトリの差分 (印・初回 30 日・10 ページ・失敗したら印を進めない・`--full` で印を消す)、結び付いた PR の取り直し (`gh_pulls` の行が無いものと、下書き・オープンのもの。`nodes`、一部の null・FORBIDDEN は `missing`)、自分が関わる PR の検索 (1 本・4 ページ・見るリポジトリの PR は飛ばす・印は `search:involves`)、参照の無い PR を保存しない、結び付かない 30 日より古い PR の片付け、1 回の同期の要求 100 本まで、`author_association` と `external`、上限で切る (UTF-8 の途中で切らない・1 PR の詳細 256 KiB)、形の確かめ、変数で渡すクエリ、60 秒の間隔 (`Interactive` ではかけない)・詳細の 60 秒、`<db>.sync.github.lock`、`remaining < 200`・Retry-After・`RATE_LIMITED` で休む (最大 1 時間)、`generation` を書く前に確かめる、アカウントが変わったらトークンを読み直してから `ResetGitHub`
+- [ ] 2.4 `internal/ghsync`: 見るリポジトリの差分 (印・初回 30 日・10 ページ・失敗したら印を進めない・`--full` で印を消す)、結び付いた PR の取り直し (`gh_pulls` の行が無いものと、下書き・オープンのもの。`nodes`、一部の null・FORBIDDEN は `missing`)、自分が関わる PR の検索 (1 本・4 ページ・見るリポジトリの PR は飛ばす・印は `search:involves`・上限に当たったら `before` で続きから)、参照の無い PR を保存しない、結び付かない 30 日より古い PR の片付け、1 回の同期の要求 100 本まで (取り直し → 見るリポジトリの回り順 → 検索)、PR・レビュー・コメントごとの `author_association` と `external`、上限で切る (UTF-8 の途中で切らない・1 PR の詳細 256 KiB)、形の確かめ、変数で渡すクエリ、60 秒の間隔 (`Interactive` ではかけない)・詳細の 60 秒、`<db>.sync.github.lock`、`remaining < 200`・Retry-After・`RATE_LIMITED` で休む (最大 1 時間)、`generation` を書く前に確かめる、アカウントが変わったらトークンを読み直してから `ResetGitHub`
 - [ ] 2.5 `app.Provider`・`RemoteConfig.GitHub`・Remote が Asana → GitHub → 解決の順に回す。提供元ごとの接続と捨て直し。GitHub のエラーは `providers[].error` で、Asana の結果と終了コードは変わらない。`Details`・`Online`・`LoginHelp` を置き場所で回す
 - [ ] 2.6 `app.PullLinks`: 解決 (キャッシュにある gid だけ・カスタム ID は今の `ResolveCustomIDs` で 1 回の同期 20 個まで・候補はキャッシュだけ・`refs_open`・`refs_asked_at`)、手で結ぶ (GitHub から取ってから)・外す (`removed`)、書き手 (`actor`)、1 タスク 20 個まで、TUI が決めた組を CLI・MCP がやり直さない
 - [ ] 2.7 CLI `pr link`・`pr unlink`、MCP `link_pull_request`・`unlink_pull_request` (結べる PR を絞る・読み取りだけの起動では登録しない・1 時間 60 回)、`sync --json` と MCP `sync_status`・`sync` の `providers`
@@ -31,7 +31,7 @@
   - Asana の `reset` で `gh_*`・`item_links` が消えない
   - 外の人 (`CONTRIBUTOR`・`NONE`) の PR の本文にタスクの gid があれば結び、`external: true` で出る。カスタム ID を 50 個書いた PR があっても、1 回の同期で Asana に聞くのは 20 個まで
   - 検索で 1,000 件当たっても、1 回の同期で取るのは 200 件まで、要求は全体で 100 本まで
-  - MCP の `link_pull_request` が、キャッシュに無く見るリポジトリでも自分の PR でもない PR を結ばず、保存もしない。TUI が外した組を MCP・CLI が結び直せない。TUI が結んだ組を外せない。読み取りだけの MCP に 2 つのツールが無い。61 回目は断る
+  - CLI の `pr link` と MCP の `link_pull_request` が、キャッシュに無く見るリポジトリでも自分の PR でもない PR を結ばず、保存もしない。TUI が外した組を MCP・CLI が結び直せない。TUI が結んだ組を外せない。読み取りだけの MCP に 2 つのツールが無い。61 回目は断る
   - 3 ページ目で 500 になったら印が進まず、次の同期で取り残しを取る
   - ログアウトのあと、ログアウトの前から動いている別のプロセスの同期が `gh_*` に書き戻さない。古いトークンと新しいトークンの 2 つのプロセスが交互に同期しても `ResetGitHub` を繰り返さない
   - 2 つのプロセスが同時に同期しても、GitHub に問い合わせるのは 1 つだけ
