@@ -54,7 +54,7 @@ func TestUploadPolicyBypasses(t *testing.T) {
 		{"tilde is not expanded", "~/Downloads/" + filepath.Base(hidden)},
 		{"empty path", ""},
 	} {
-		if got, err := p.Check(tc.path); err == nil {
+		if got, err := p.check(tc.path); err == nil {
 			t.Errorf("%s: %s was allowed (as %s)", tc.name, tc.path, got)
 		}
 	}
@@ -68,7 +68,7 @@ func TestUploadPolicyBypasses(t *testing.T) {
 			if _, err := os.Stat(path); err != nil {
 				continue // case-sensitive volume
 			}
-			if got, err := p.Check(path); err == nil {
+			if got, err := p.check(path); err == nil {
 				t.Errorf("%s was allowed (as %s)", path, got)
 			}
 		}
@@ -86,7 +86,7 @@ func TestUploadPolicyHardLinkToDeniedFile(t *testing.T) {
 		t.Skip("hard links not supported:", err)
 	}
 	p := UploadPolicy{Allowed: []string{allowed}, Denied: []string{appData}}
-	if got, err := p.Check(hard); err == nil {
+	if got, err := p.check(hard); err == nil {
 		t.Errorf("hard link to asagao's token was allowed (as %s)", got)
 	}
 }
@@ -111,7 +111,7 @@ func TestUploadPolicyCwdSymlinkToHome(t *testing.T) {
 		{toSSH, filepath.Join(home, ".ssh", "id_ed25519")},
 	} {
 		p := NewUploadPolicy(tc.cwd, home, nil, nil)
-		if got, err := p.Check(tc.file); err == nil {
+		if got, err := p.check(tc.file); err == nil {
 			t.Errorf("cwd %s (-> %s): %s was allowed (as %s); allowed = %v", tc.cwd, mustEval(tc.cwd), tc.file, got, p.Allowed)
 		}
 	}

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -17,6 +18,10 @@ func (f *copyStore) DuplicateTaskLocal(_ context.Context, gid, name string, now 
 
 func (f *copyStore) UploadAttachmentLocal(_ context.Context, taskGID, srcPath, cacheDir string, now time.Time) (string, error) {
 	return "local:att", f.write("UploadAttachmentLocal", "%s %s into %s at=%s", taskGID, srcPath, cacheDir, now.Format(time.TimeOnly))
+}
+
+func (f *copyStore) UploadAttachmentFileLocal(_ context.Context, taskGID string, src *os.File, cacheDir string, now time.Time) (string, error) {
+	return "local:att", f.write("UploadAttachmentFileLocal", "%s %s into %s at=%s", taskGID, src.Name(), cacheDir, now.Format(time.TimeOnly))
 }
 
 func (f *copyStore) DeleteAttachmentLocal(_ context.Context, gid string, now time.Time) error {
@@ -54,5 +59,30 @@ func TestCopies(t *testing.T) {
 	st.failWrite = "DeleteAttachmentLocal"
 	if err := c.Detach(ctx, "a1"); !errors.Is(err, errWrite) {
 		t.Errorf("Detach: err = %v, want the store's", err)
+	}
+}
+
+// AttachFile hands the file already opened (and checked) to the store, not its path.
+func TestCopiesAttachFile(t *testing.T) {
+	st := &copyStore{}
+	c := &Copies{Store: st, CacheDir: "/cache/attachments", Clock: ticking()}
+	ctx := context.Background()
+	f, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if gid, err := c.AttachFile(ctx, "t1", f); gid != "local:att" || err != nil {
+		t.Errorf("AttachFile = %q, %v", gid, err)
+	}
+	want := []string{"UploadAttachmentFileLocal t1 " + os.DevNull + " into /cache/attachments at=10:00:01"}
+	if !slices.Equal(st.calls, want) {
+		t.Errorf("calls\n%s\nwant\n%s", strings.Join(st.calls, "\n"), strings.Join(want, "\n"))
+	}
+	if _, err := c.AttachFile(ctx, "desk:t1", f); err == nil {
+		t.Error("a local-only task takes no attachment")
+	}
+	if len(st.calls) != 1 {
+		t.Errorf("the store was called for a local-only task: %v", st.calls)
 	}
 }

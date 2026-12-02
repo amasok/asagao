@@ -116,11 +116,13 @@ MCP:
 | 環境変数 | 値 | 書き手 |
 |---|---|---|
 | `ASAGAO_ACTOR` | `agent`（または `ai`） | `cli:agent`（AI） |
-| `ASAGAO_ACTOR` | `cli`（または `human`・`user`） | `cli`（ほかの変数より優先） |
+| `ASAGAO_ACTOR` | `cli`（または `human`・`user`） | `cli`（ただし下の `CLAUDECODE`・`GEMINI_CLI` があれば `cli:agent` のまま） |
 | `CLAUDECODE` | 空・`0`・`false`・`no` 以外 | `cli:agent`（Claude Code が自分のコマンドに付ける） |
 | `GEMINI_CLI` | 空・`0`・`false`・`no` 以外 | `cli:agent`（Gemini CLI が付ける） |
 
 どれも無ければ `cli` です。Claude Code と Gemini CLI は自分で印を付けますが、ほかのエージェントでは `ASAGAO_ACTOR=agent` を付けて動かしてください。MCP では、クライアントの名前（`mcp:claude-code` など）が書き手になります。
+
+書き手は、あとで振り返るための記録です。守りではありません。エージェントが環境変数を消して動かせば `cli` と残るので、書き手を見て安全かどうかを決めないでください。
 
 ## CLAUDE.md に貼るブロック
 

@@ -18,6 +18,9 @@ func (s *Store) DeskAddComment(ctx context.Context, task, textMD string, by stri
 	if isBlank(textMD) {
 		return "", errEmptyComment
 	}
+	if err := desk.CheckComment(textMD); err != nil {
+		return "", err
+	}
 	g := newDeskGID()
 	err := s.deskTx(ctx, by, now, func(w *deskWrite) error {
 		t, err := w.writableTask(task)
@@ -56,6 +59,9 @@ func (w *deskWrite) writableComment(g string) (readmodel.DeskCommentRow, readmod
 func (s *Store) DeskEditComment(ctx context.Context, g, textMD string, by string, now time.Time) error {
 	if isBlank(textMD) {
 		return errEmptyComment
+	}
+	if err := desk.CheckComment(textMD); err != nil {
+		return err
 	}
 	return s.deskTx(ctx, by, now, func(w *deskWrite) error {
 		_, t, err := w.writableComment(g)
