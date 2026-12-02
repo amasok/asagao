@@ -13,7 +13,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-var errUploadUnconfirmed = errors.New("upload_attachment: the file system did not tell the name and folder of the file, so it cannot be uploaded")
+var errUploadUnconfirmed = errors.New("upload_attachment: the file system did not tell the name and folder of the file, so it cannot be uploaded (copy the file to a folder on this Mac first)")
 
 // checkOpenedName checks, on the file f opened at real, that the file has one link, and
 // that its name and folder (asked of the file system on the open file, not looked up by
