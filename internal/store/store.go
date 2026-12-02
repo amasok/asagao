@@ -27,6 +27,8 @@ type Store struct {
 	// describeChange says what an outbox entry changes, recorded as a dropped change's
 	// summary (see SetDescribeChange; nil records none).
 	describeChange func(Op) string
+	// backupNotice is why Open migrated without a copy of the store (see BackupNotice).
+	backupNotice string
 }
 
 // SetDescribeChange sets how a dropped change is summed up when it is recorded
@@ -40,7 +42,8 @@ func (s *Store) SetDescribeChange(f func(Op) string) { s.describeChange = f }
 // The message says what to do: this build is older than the one that wrote the store.
 var ErrNewerSchema = errors.New("ローカルのストアが、この asagao より新しい版で作られています。asagao を最新の版に更新してください")
 
-// Open opens (creating if needed) the database at path with 0600 permissions and migrates it.
+// Open opens (creating if needed) the database at path with 0600 permissions and migrates
+// it, first copying a store an earlier asagao wrote to backups/ (see migrateWithBackup).
 func Open(ctx context.Context, path string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
@@ -62,7 +65,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(" + strconv.Itoa(int(busyTimeout/time.Millisecond)) + ")&_pragma=foreign_keys(1)&_txlock=immediate"
 	db := sql.OpenDB(safeConnector{dsn: dsn, drv: &sqlite.Driver{}})
 	s := &Store{db: db, path: path}
-	if err := s.migrateRetry(ctx); err != nil {
+	if err := s.migrateWithBackup(ctx); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrate %s: %w", path, err)
 	}

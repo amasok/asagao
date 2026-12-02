@@ -91,6 +91,7 @@ asagao sync status
 | `ASANA_CLIENT_ID` | `auth.client_id` を上書き |
 | `ASANA_CLIENT_SECRET` | ログイン時に Client secret を聞かずにこれを使う（例: `op run` と組み合わせる） |
 | `ASAGAO_ACTOR` | CLI で[手元だけのタスク](local.md)を書いたのがだれかを決める。`agent`（または `ai`）なら AI（`cli:agent`）、`cli`（または `human`・`user`）なら人（ただし Claude Code・Gemini CLI の中では AI のまま）。省くと、Claude Code（`CLAUDECODE`）や Gemini CLI（`GEMINI_CLI`）の中では AI、それ以外は人（[書き手](agents.md#書き手asagao_actor)） |
+| `ASAGAO_SKIP_MIGRATION_BACKUP` | `1` なら、ローカルストアを新しい版に移行する前の写し（[更新したあと前の版に戻す](#更新したあと前の版に戻す)）を残さずに移行する。空きがなくて写しが取れず、起動が止まったときに使う |
 | `XDG_CONFIG_HOME` / `XDG_DATA_HOME` | 設定 / データの置き場所 |
 
 ## データの置き場所
@@ -103,6 +104,27 @@ asagao sync status
 | 消した手元のデータ | `~/.local/share/asagao/backups/desk-deleted.jsonl`（権限 600、追記）。TUI の「⌂ 手元の動き」から戻すときに読む |
 | 上書きした・保存できなかった手元の内容 | `~/.local/share/asagao/backups/desk-overwritten.jsonl`（権限 600、追記） |
 | 初期化の前の未送信の変更 | `~/.local/share/asagao/backups/reset-<日時>-….json`（初期化のたびに 1 つ） |
+| 移行の前のローカルストア | `~/.local/share/asagao/backups/store-v<版>-<UTC の日時>.db`（権限 600、新しい 3 つを残す）。下の「更新したあと前の版に戻す」で使う |
+
+## 更新したあと前の版に戻す
+
+asagao を新しい版に更新すると、最初に起動したとき（TUI・CLI・MCP サーバーのどれでも）に、ローカルストアを新しい形に移行します。移行は元に戻せないので、移行の前の `store.db` を `~/.local/share/asagao/backups/store-v027-20261202T150405.000000000Z.db` のような名前で写してから移行します（`v027` は移行の前の版、日時は UTC）。写しは新しいものから 3 つ残します。
+
+更新した版に不具合があって前の版に戻すときは:
+
+1. asagao の TUI と MCP サーバーをすべて止める（Claude Code などの MCP クライアントも閉じる）。
+2. 前の版の asagao を入れ直す。
+3. `~/.local/share/asagao/store.db` をどけて（`store.db-wal`・`store.db-shm` があれば一緒に）、戻したい写しを `store.db` という名前で置く。
+   ```sh
+   cd ~/.local/share/asagao
+   mkdir -p moved && mv store.db store.db-wal store.db-shm moved/ 2>/dev/null
+   cp backups/store-v027-20261202T150405.000000000Z.db store.db && chmod 600 store.db
+   ```
+4. 前の版の asagao を起動して、同期する。
+
+写してから後の変更（未送信の変更・手元だけのデータ）は、戻した `store.db` には入っていません。どけた `store.db` は、新しい版でなら開けます。
+
+写しを残せないとき（ディスクの空きがない、など）は、Asana のキャッシュだけなら注意を出して写しなしで移行します（同期し直せば戻るため）。未送信の変更や手元だけのデータがあるときは、移行せずに止まり、その理由を表示します（MCP サーバーでは、MCP クライアントのログに出ます）。空きを作ってから起動し直すか、写しなしで移行してよければ `ASAGAO_SKIP_MIGRATION_BACKUP=1` を付けて一度起動します。
 
 ## 旧名 asana-tui から
 
