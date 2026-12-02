@@ -217,7 +217,7 @@ func TestDeskBackupTurnOverAtOnce(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	// 50 lines in all at 10 a file: the last 10 in the older one, none in the new one.
+	// 50 lines in all at 10 a file: 10 in the older one and 10 in the new one.
 	older := backupLines(t, filepath.Join(dir, "desk-deleted.1.jsonl"))
 	cur := backupLines(t, filepath.Join(dir, "desk-deleted.jsonl"))
 	if len(older) != 10 || len(cur) != 10 {

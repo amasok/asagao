@@ -75,7 +75,7 @@ func regularBackup(path string) (int64, error) {
 		return 0, err
 	}
 	if !fi.Mode().IsRegular() {
-		return 0, fmt.Errorf("backup file %s: not a regular file", path)
+		return 0, fmt.Errorf("バックアップのファイル %s がふつうのファイルではありません (シンボリックリンクなど)。どけてからやり直してください", path)
 	}
 	return fi.Size(), nil
 }
@@ -133,6 +133,14 @@ func (s *Store) DeskAppendBackup(dir, name string, line []byte) (string, error) 
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
 	if err != nil {
 		return "", err
+	}
+	// What was opened is what was checked (no link put there since).
+	if fi, err := f.Stat(); err != nil {
+		f.Close()
+		return "", err
+	} else if li, err := os.Lstat(path); err != nil || !os.SameFile(fi, li) {
+		f.Close()
+		return "", fmt.Errorf("バックアップのファイル %s が書く間に差し替えられました", path)
 	}
 	if err := f.Chmod(0o600); err != nil { // a file made by hand keeps no wider mode
 		f.Close()
