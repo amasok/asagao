@@ -5,6 +5,7 @@ package tui
 // for two things: ⌂ is "local-only, never sent", ↑ "not sent yet, will be".
 const (
 	markLocal     = "⌂" // local-only (desk): kept on this computer, never sent to Asana
+	markGitHub    = "◇" // a Project of GitHub and its items (Issue #105): only read, never written
 	markSending   = "⇡" // a local-only task being sent to Asana (until the sync creates it)
 	markPending   = "↑" // a change not sent to Asana yet (the outbox)
 	markConflict  = "⚠" // a change Asana has a newer version of
@@ -31,6 +32,6 @@ const (
 )
 
 // marks lists every mark above (for the check against docs/tui.md).
-var marks = []string{markLocal, markSending, markPending, markConflict, markFailed, markUnfetched, markMyTasks,
+var marks = []string{markLocal, markGitHub, markSending, markPending, markConflict, markFailed, markUnfetched, markMyTasks,
 	markInbox, markRecent, markDot, markOpen, markDone, markSubtasks, markExpanded, markFolded, markChild, markParent,
 	markMilestone, markLike, markNoLike, markSyncing, markOffline, markPull}

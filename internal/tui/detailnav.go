@@ -38,6 +38,14 @@ type detailState struct {
 	// were last asked for from here (not asked again sooner than detailRefreshAge).
 	pulls      app.TaskPullsView
 	pullsAsked map[string]time.Time
+
+	// gh is what an item of a GitHub Project is shown with (ghprojects.go); ghAsked when its
+	// details were last asked of GitHub from here, ghFailed whether that failed, ghFetching
+	// the item whose details are being fetched (one at a time).
+	gh         *githubDetail
+	ghAsked    map[string]time.Time
+	ghFailed   map[string]bool
+	ghFetching string
 }
 
 type itemKind int
@@ -134,6 +142,9 @@ func (m *Model) openDetail() tea.Cmd {
 	m.focus = paneDetail
 	m.detail.cursor = 0
 	m.refreshDetailView()
+	if d := m.detail.task; d != nil && d.GitHub != nil && d.GID == m.selectedTask().GID {
+		return m.refreshGitHubItem(d) // an item's details are fetched when it is opened (ghprojects.go)
+	}
 	return nil
 }
 

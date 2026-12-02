@@ -35,9 +35,9 @@ func queryRows(ctx context.Context, st *app.UseCases, sc scope, g grouping, quer
 		if filter == filterOpen {
 			f.Completed = nil // search includes completed tasks unless a filter says otherwise
 		}
-		// A search finds the local-only tasks too (marked ⌂ in the list). Not yet the items
-		// of GitHub's Projects (Issue #105): the TUI shows them from stage 3 on.
-		tasks, err := st.Query().ListTasksWhere(ctx, app.TaskList{Filter: f, Where: app.SearchWhere.Without(app.WhereGitHub)})
+		// A search finds the local-only tasks too (marked ⌂ in the list), and the items of
+		// GitHub's Projects of the settings (their Project after the name, ghprojects.go).
+		tasks, err := st.Query().ListTasksWhere(ctx, app.TaskList{Filter: f, Where: app.SearchWhere})
 		if err != nil {
 			return nil, err
 		}
@@ -81,6 +81,9 @@ func queryRows(ctx context.Context, st *app.UseCases, sc scope, g grouping, quer
 		}
 		return rows, nil
 	case scopeProject:
+		if sc.gh != nil { // a Project of GitHub (ghprojects.go)
+			return githubRows(ctx, st, sc, g, f)
+		}
 		f.ProjectGID = sc.project
 		tasks, err := st.Query().ListTasksWhere(ctx, app.TaskList{Filter: f}) // (a local project: the desk's)
 		if err != nil {

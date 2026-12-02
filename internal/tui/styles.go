@@ -12,6 +12,8 @@ type styles struct {
 	// local is the color of what is local-only (the desk, design.md 4 章): always next to
 	// the mark ⌂, never alone (an accent set to blue must not be taken for it).
 	local color.Color
+	// github is the color of GitHub's Projects (Issue #105): always next to the mark ◇.
+	github color.Color
 
 	header, headerScope, headerFilter lipgloss.Style
 	paneTitle                         lipgloss.Style
@@ -21,6 +23,7 @@ type styles struct {
 	footer, footerKey, errorText      lipgloss.Style
 	label                             lipgloss.Style
 	localText, localHead              lipgloss.Style
+	githubText, githubHead            lipgloss.Style
 	border                            lipgloss.Border
 }
 
@@ -33,6 +36,7 @@ func newStyles(dark bool, accent string) styles {
 		warn:   ld(lipgloss.Color("#b26a00"), lipgloss.Color("#ffb74d")),
 		ok:     ld(lipgloss.Color("#2e7d32"), lipgloss.Color("#81c784")),
 		local:  ld(lipgloss.Color("#1565c0"), lipgloss.Color("#64b5f6")),
+		github: ld(lipgloss.Color("#6f42c1"), lipgloss.Color("#b392f0")),
 		border: lipgloss.RoundedBorder(),
 	}
 	if accent != "" {
@@ -60,5 +64,7 @@ func newStyles(dark bool, accent string) styles {
 	s.label = lipgloss.NewStyle().Foreground(s.muted)
 	s.localText = lipgloss.NewStyle().Foreground(s.local)
 	s.localHead = lipgloss.NewStyle().Bold(true).Foreground(s.local)
+	s.githubText = lipgloss.NewStyle().Foreground(s.github)
+	s.githubHead = lipgloss.NewStyle().Bold(true).Foreground(s.github)
 	return s
 }

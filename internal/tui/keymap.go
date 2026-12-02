@@ -216,7 +216,7 @@ func (m *Model) available() []action {
 		}
 		if a.ctx&ctx == 0 || (a.needTask && !hasTask && !(a.bulk && hasMarked)) || (a.needProject && m.currentProject() == "") ||
 			(a.needInbox && m.currentScope().kind != scopeInbox) || (a.plan != "" && !m.planOK(a.plan)) ||
-			(a.ready != nil && !a.ready(m)) || m.deskHides(a, hasMarked) {
+			(a.ready != nil && !a.ready(m)) || m.deskHides(a, hasMarked) || m.githubHides(a, hasMarked) {
 			continue
 		}
 		out = append(out, a)
@@ -258,6 +258,10 @@ func (m *Model) runShortcut(key string) (tea.Cmd, bool) {
 		m.status = msg
 		return nil, true
 	}
+	if msg := m.githubHiddenKey(key, false); msg != "" { // GitHub's things are only read
+		m.status = msg
+		return nil, true
+	}
 	return nil, false
 }
 
@@ -274,6 +278,10 @@ func (m *Model) runMenuKey(key string) tea.Cmd {
 			m.bulkDeskSkipped = 0
 			return a.run(m)
 		}
+	}
+	if msg := m.githubHiddenKey(key, true); msg != "" {
+		m.status = msg
+		return nil
 	}
 	m.status = fmt.Sprintf("「%s」はここでは使えません（space でメニュー）", key)
 	return nil
@@ -512,6 +520,9 @@ func (m *Model) navHelp() [][2]string {
 // footerHints are the few keys shown at the bottom for the current context.
 func (m *Model) footerHints() [][2]string {
 	common := [][2]string{{"space", "メニュー"}, {"?", "ヘルプ"}}
+	if hints, ok := m.githubFooterHints(); ok { // GitHub's things are only read (ghprojects.go)
+		return append(hints, common...)
+	}
 	switch m.keyContext() {
 	case ctxDetail:
 		return append([][2]string{{"j/k", "項目"}, {"enter", "変更"}, {"x", "完了"}, {"e", "編集"}, {"c", "コメント"}, {"backspace", "戻る"}, {"esc", "閉じる"}}, common...)
