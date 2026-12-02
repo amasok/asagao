@@ -255,7 +255,8 @@ func (c *Client) answer(resp *http.Response, raw []byte) (Response, error) {
 func (c *Client) waitUntil(h http.Header, orDefault bool) (time.Time, bool) {
 	now := c.now()
 	var until time.Time
-	if s, err := strconv.Atoi(strings.TrimSpace(h.Get("Retry-After"))); err == nil && s >= 0 {
+	if s, err := strconv.ParseInt(strings.TrimSpace(h.Get("Retry-After")), 10, 64); err == nil && s >= 0 {
+		s = min(s, int64(maxPause/time.Second)) // capped before multiplying: no overflow
 		until = now.Add(time.Duration(s) * time.Second)
 	} else if h.Get("X-Ratelimit-Remaining") == "0" {
 		if r, err := strconv.ParseInt(strings.TrimSpace(h.Get("X-Ratelimit-Reset")), 10, 64); err == nil {

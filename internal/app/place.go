@@ -38,7 +38,7 @@ type ReadOnlyPlaceError struct {
 }
 
 func (e *ReadOnlyPlaceError) Error() string {
-	return fmt.Sprintf("%s is a %s item: asagao only reads %s (it cannot be changed here)", e.GID, placeTitle(e.Place), placeTitle(e.Place))
+	return fmt.Sprintf("%s のものは読み取りだけです (%s は変えられません)", placeTitle(e.Place), e.GID)
 }
 
 func (e *ReadOnlyPlaceError) Unwrap() error { return ErrReadOnlyPlace }

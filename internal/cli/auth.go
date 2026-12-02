@@ -295,11 +295,9 @@ func (a *app) authStatusCmd() *cobra.Command {
 				}
 			}
 			if only == "" { // no --provider: GitHub's line too, when GitHub is used
-				gs, err := a.githubStatus(cmd.Context())
-				if err != nil {
-					return err
-				}
-				if gs.used() {
+				// GitHub's store failing (a locked keychain, op signed out) does not stop
+				// Asana's status: GitHub is then taken as not used (--provider github says why).
+				if gs, err := a.githubStatus(cmd.Context()); err == nil && gs.used() {
 					st.GitHub = &gs
 				}
 			}

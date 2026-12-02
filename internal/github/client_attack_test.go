@@ -25,7 +25,6 @@ func serve(t *testing.T, h http.HandlerFunc) *Client {
 // A huge Retry-After (seconds that overflow time.Duration) must still be a pause (capped
 // at an hour), never "no pause".
 func TestAttackRetryAfterOverflow(t *testing.T) {
-	t.Skip("bug: waitUntil multiplies Retry-After seconds by time.Second unchecked; 9223372037 overflows to a negative wait, i.e. no pause (low)")
 	for _, v := range []string{"9223372037", "9223372036854775807", "100000000000"} {
 		c := serve(t, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Retry-After", v)

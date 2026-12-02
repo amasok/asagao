@@ -99,6 +99,12 @@ func (r *Relations) Resolve(ctx context.Context, taskGID string, in RelationsInp
 	if err := refuseReadOnly(taskGID); err != nil {
 		return RelationEdit{}, err
 	}
+	for _, others := range [][]string{in.AddFollowers, in.RemoveFollowers, in.AddProjects, in.RemoveProjects,
+		in.AddDependencies, in.RemoveDependencies, in.AddDependents, in.RemoveDependents} {
+		if err := refuseReadOnly(others...); err != nil {
+			return RelationEdit{}, err // a GitHub item is no project, user or task to relate
+		}
+	}
 	if err := relationsOnDesk(taskGID, in); err != nil || isDesk(taskGID) {
 		return RelationEdit{}, err // a local-only task has none of them: nothing to resolve
 	}
@@ -265,6 +271,9 @@ func (r *Relations) SetFollower(ctx context.Context, taskGID, userGID string, fo
 	if err := refuseFields(capability.Task, taskGID, capability.FieldFollowers); err != nil {
 		return err
 	}
+	if err := refuseReadOnly(userGID); err != nil {
+		return err
+	}
 	if isDesk(userGID) {
 		return deskCross(fmt.Sprintf("%s は手元だけの gid で、Asana のユーザーではありません。フォロワーには Asana のユーザーを指定してください", userGID),
 			"%s is a local-only gid, not an Asana user; a follower must be an Asana user", userGID)
@@ -276,6 +285,9 @@ func (r *Relations) SetFollower(ctx context.Context, taskGID, userGID string, fo
 // does), or removes it.
 func (r *Relations) SetProject(ctx context.Context, taskGID, projectGID string, add bool) error {
 	if err := refuseFields(capability.Task, taskGID, capability.FieldProjects); err != nil {
+		return err
+	}
+	if err := refuseReadOnly(projectGID); err != nil {
 		return err
 	}
 	if isDesk(projectGID) {

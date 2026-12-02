@@ -143,7 +143,15 @@ func (a *app) logoutGitHub(cmd *cobra.Command) error {
 		}
 		from = ts.Name()
 	}
-	err := a.withStore(cmd, func(st Store) error { return st.ResetGitHub(ctx) })
+	err := a.withStore(cmd, func(st Store) error {
+		err := st.ResetGitHub(ctx)
+		if err != nil {
+			// The cache stays (another process's sync holds it), but a running provider must
+			// still drop the token it holds: move the generation on all the same.
+			_, _ = st.BumpGitHubGeneration(ctx)
+		}
+		return err
+	})
 	if err != nil {
 		return fmt.Errorf("GitHub のキャッシュを消せませんでした（%s）。もう一度 asagao auth logout --provider github を実行してください", termsafe.String(err.Error()))
 	}

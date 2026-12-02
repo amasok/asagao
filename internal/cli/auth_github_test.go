@@ -265,6 +265,24 @@ func TestAuthStatusGitHub(t *testing.T) {
 	}
 }
 
+// GitHub's store failing does not stop Asana's status (without --provider); with
+// --provider github it is the error.
+func TestAuthStatusGitHubStoreFails(t *testing.T) {
+	authTestEnv(t, "")
+	t.Setenv("ASANA_TOKEN", "asana-env")
+	if err := os.MkdirAll(githubTokenFile().Path, 0o700); err != nil { // a directory: Load fails
+		t.Fatal(err)
+	}
+	f := &fakeGitHubLogin{}
+	out, err := f.run(t, "", "auth", "status")
+	if err != nil || !strings.Contains(out, "ASANA_TOKEN") || strings.Contains(out, "GitHub") {
+		t.Fatalf("status: %v\n%s", err, out)
+	}
+	if _, err := f.run(t, "", "auth", "status", "--provider", "github"); err == nil {
+		t.Error("--provider github hid the store's error")
+	}
+}
+
 // With gh's token, status runs gh (no network) and shows whether it gave a token.
 func TestAuthStatusGitHubWithGH(t *testing.T) {
 	authTestEnv(t, "[github]\ntoken = \"gh\"\nrepos = [\"o/r\", \"o/s\"]\n")

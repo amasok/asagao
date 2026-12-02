@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/amasok/asagao/internal/app"
@@ -28,6 +29,9 @@ func TestWritesToGitHubAreRefused(t *testing.T) {
 		var ro *app.ReadOnlyPlaceError
 		if !errors.Is(err, app.ErrReadOnlyPlace) || !errors.As(err, &ro) || ro.Place != gid.PlaceGitHub || ro.GID != pr {
 			t.Errorf("%s: %v", what, err)
+		}
+		if err != nil && !strings.Contains(err.Error(), "GitHub のものは読み取りだけです") {
+			t.Errorf("%s: the message is not the spec's: %v", what, err)
 		}
 		if errors.Is(err, store.ErrNotAsanaInOutbox) || errors.Is(err, app.ErrDeskUnsupported) {
 			t.Errorf("%s: refused as another place's: %v", what, err)
@@ -68,6 +72,13 @@ func TestWritesToGitHubAreRefused(t *testing.T) {
 	_, err = e.relations().Resolve(e.ctx, pr, app.RelationsInput{AddTags: []string{"x"}})
 	check("relations", err)
 	check("apply", e.relations().Apply(e.ctx, pr, app.RelationEdit{}, nil))
+	// a GitHub id as the other end of a relation is refused the same way
+	check("into a GitHub project", e.relations().SetProject(e.ctx, "t1", pr, true))
+	check("a GitHub follower", e.relations().SetFollower(e.ctx, "t1", pr, true))
+	_, err = e.relations().Resolve(e.ctx, "t1", app.RelationsInput{AddProjects: []string{pr}})
+	check("add_projects", err)
+	_, err = e.relations().Resolve(e.ctx, "t1", app.RelationsInput{AddDependencies: []string{pr}})
+	check("add_dependencies", err)
 	check("refuse unsupported", e.tasks().RefuseUnsupported(pr, app.UpdateTaskInput{Name: &name}, app.RelationsInput{}, false))
 
 	e.noOutbox()
