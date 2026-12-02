@@ -341,6 +341,23 @@ func TestWritesRefuseGitHub(t *testing.T) {
 	}
 }
 
+// get_project of a GitHub Project and copy_to_local of an item never connect to Asana.
+func TestGitHubReadsNeverConnectToAsana(t *testing.T) {
+	a := newAtk(t, []string{"amasok/3"}, nil, atkProj{P: atkProject("amasok/3", "PVT_3", "GHだけの名前"),
+		Items: []ghmodel.ProjectItem{issue("PVTI_1", "amasok/asagao", 1, "me", "OWNER")}})
+	for _, p := range []string{"amasok/3", "gh:PVT_3", "GHだけの名前"} {
+		if _, msg := a.raw(t, "get_project", map[string]any{"project": p, "include_available_fields": true}); msg != "" {
+			t.Errorf("get_project %s: %s", p, msg)
+		}
+	}
+	if _, msg := a.raw(t, "copy_to_local", map[string]any{"gid": "gh:PVTI_1"}); msg == "" {
+		t.Error("copy_to_local copied an item")
+	}
+	if n := a.connects.Load(); n != 0 {
+		t.Errorf("Asana was connected to %d times", n)
+	}
+}
+
 // list_projects lists the settings' Projects last; get_project reads one from the cache.
 func TestProjectsGitHub(t *testing.T) {
 	s, _ := projectsServer(t, &ghProvider{})

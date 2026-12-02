@@ -35,8 +35,9 @@ func queryRows(ctx context.Context, st *app.UseCases, sc scope, g grouping, quer
 		if filter == filterOpen {
 			f.Completed = nil // search includes completed tasks unless a filter says otherwise
 		}
-		// A search finds the local-only tasks too (marked ⌂ in the list).
-		tasks, err := st.Query().ListTasksWhere(ctx, app.TaskList{Filter: f, Where: app.SearchWhere})
+		// A search finds the local-only tasks too (marked ⌂ in the list). Not yet the items
+		// of GitHub's Projects (Issue #105): the TUI shows them from stage 3 on.
+		tasks, err := st.Query().ListTasksWhere(ctx, app.TaskList{Filter: f, Where: app.SearchWhere.Without(app.WhereGitHub)})
 		if err != nil {
 			return nil, err
 		}

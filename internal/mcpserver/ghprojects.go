@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -76,27 +77,46 @@ func capItem(out *GetTaskOutput, max int) {
 	if g == nil || g.GitHubItemDetails == nil {
 		return
 	}
+	// the size is that of the JSON (with room for the note and the omitted count added
+	// below): "<", ">", "&" and '"' take up to six bytes there
+	const room = 256
 	size := func() int {
-		n := len(g.Body)
-		for _, c := range g.Comments {
-			n += len(c.Body) + len(c.Author) + 64
+		b, err := json.Marshal(out)
+		if err != nil {
+			return max + 1
 		}
-		return n + 16<<10 // the rest of the output, generously
+		return len(b) + room
+	}
+	total := size()
+	if total <= max {
+		return
 	}
 	dropped := 0
-	for size() > max && len(g.Comments) > 0 {
+	for total > max && len(g.Comments) > 0 {
+		cb, _ := json.Marshal(g.Comments[0])
 		g.Comments = g.Comments[1:] // oldest first
+		total -= len(cb) + 1
 		dropped++
 	}
 	if dropped > 0 {
 		g.CommentsOmitted += dropped
+		total = size()
 	}
-	if size() > max {
-		keep := max - (size() - len(g.Body))
-		if keep < 0 {
-			keep = 0
+	if total > max {
+		// the longest start of the body that fits (cut on a rune)
+		const more = "…(続きは GitHub で)"
+		body := g.Body
+		lo, hi := 0, len(body)
+		for lo < hi {
+			mid := (lo + hi + 1) / 2
+			g.Body = strings.ToValidUTF8(body[:mid], "") + more
+			if size() <= max {
+				lo = mid
+			} else {
+				hi = mid - 1
+			}
 		}
-		g.Body = strings.ToValidUTF8(g.Body[:keep], "") + "…(続きは GitHub で)"
+		g.Body = strings.ToValidUTF8(body[:lo], "") + more
 	}
 	if dropped > 0 {
 		out.Note = strings.TrimSpace(out.Note + " 古いコメントを省きました (GitHub で見てください)")
