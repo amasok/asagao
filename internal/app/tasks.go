@@ -3,7 +3,9 @@ package app
 import (
 	"context"
 	"errors"
+	"time"
 
+	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -55,12 +57,30 @@ type CreateTaskInput struct {
 //   - Otherwise it goes to the default workspace and is assigned to me unless Assignee says.
 //
 // Tags are added after the task is created, in their own transaction(s). If that fails,
-// the task is still created and its gid is returned with the error.
-func (t *Tasks) Create(ctx context.Context, in CreateTaskInput) (string, error) {
-	now := t.Clock()
-	if g, ok, err := t.createOnDesk(ctx, in, now); ok {
-		return g, err
+// the task is still created and its gid is returned with the error. The result says
+// where the task went (WriteResult.Place) and whether it is to be sent.
+func (t *Tasks) Create(ctx context.Context, in CreateTaskInput) (WriteResult, error) {
+	g, place, err := t.create(ctx, in)
+	if g == "" && err != nil {
+		return WriteResult{}, err
 	}
+	return wrote(place, g), err
+}
+
+// create is Create, saying where the task went: the place createPlace chooses, by the
+// place's backend.
+func (t *Tasks) create(ctx context.Context, in CreateTaskInput) (string, gid.Place, error) {
+	now := t.Clock()
+	place, err := createPlace(in)
+	if err != nil {
+		return "", place, err
+	}
+	g, err := t.backend(place).createTask(ctx, in, now)
+	return g, place, err
+}
+
+// createInAsana creates an Asana task in the cache, queued in the outbox.
+func (t *Tasks) createInAsana(ctx context.Context, in CreateTaskInput, now time.Time) (string, error) {
 	nt := task.NewTask{Name: in.Name, ParentGID: in.Parent}
 	if in.Notes != "" {
 		nt.HTMLNotes, nt.Notes = t.Text.TaskNotes(in.Notes)
@@ -106,14 +126,14 @@ func (t *Tasks) Create(ctx context.Context, in CreateTaskInput) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	gid, err := t.Store.CreateTaskLocal(ctx, nt, now)
+	g, err := t.Store.CreateTaskLocal(ctx, nt, now)
 	if err != nil {
 		return "", err
 	}
-	if err := t.Store.ApplyTagEdit(ctx, gid, tags, now); err != nil {
-		return gid, err
+	if err := t.Store.ApplyTagEdit(ctx, g, tags, now); err != nil {
+		return g, err
 	}
-	return gid, nil
+	return g, nil
 }
 
 // CreateHereInput is a task to create where the user already is, as the TUI does: Parent,

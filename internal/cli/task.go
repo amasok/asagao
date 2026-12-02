@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	usecase "github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/desk"
 	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/task"
@@ -81,7 +82,7 @@ func (f *listFlags) spec(cmd *cobra.Command, defaultAssignee string, defaultComp
 func whereFlag(s string, def usecase.Where) (usecase.Where, error) {
 	w, err := usecase.ParseWhere(s, def)
 	if err != nil {
-		return "", fmt.Errorf("--where: %w", fieldErr(err))
+		return usecase.Where{}, fmt.Errorf("--where: %w", fieldErr(err))
 	}
 	return w, nil
 }
@@ -131,7 +132,7 @@ func (a *app) taskListCmd() *cobra.Command {
 				return err
 			}
 			defer st.Close()
-			if !cmd.Flags().Changed("project") && where != usecase.WhereLocal { // .asana.json names an Asana project
+			if !cmd.Flags().Changed("project") && where.Has(idgid.PlaceAsana) { // .asana.json names an Asana project
 				c, err := a.repoContext()
 				if err != nil {
 					return err
@@ -147,7 +148,7 @@ func (a *app) taskListCmd() *cobra.Command {
 				return err
 			}
 			tf := &list.Filter
-			local := idgid.IsDesk(tf.ProjectGID)
+			local := !usecase.Can(tf.ProjectGID, capability.OpFetch)
 			if tf.ProjectGID != "" && !local { // a local-only project has nothing to fetch
 				a.openProject(cmd, st, tf.ProjectGID, offline)
 			}
@@ -194,7 +195,7 @@ func (a *app) taskListCmd() *cobra.Command {
 		},
 	}
 	f.register(cmd, "me")
-	cmd.Flags().StringVar(&whereArg, "where", string(usecase.ListWhere), whereHelp)
+	cmd.Flags().StringVar(&whereArg, "where", usecase.ListWhere.String(), whereHelp)
 	cmd.Flags().StringVar(&groupBy, "group-by", "", `プロジェクトのタスクを分けて出す: "section"、"assignee"、または単一選択のカスタムフィールド（名前または gid。--project と併用）`)
 	cmd.Flags().BoolVar(&offline, "offline", false, "Asana に問い合わせない（タスクをまだ取得していないプロジェクトも、その場で取りにいかない）")
 	return cmd
@@ -232,18 +233,18 @@ func (a *app) searchCmd() *cobra.Command {
 			}
 			list.Filter.Query = strings.Join(args, " ")
 			tf := list.Filter
-			local := idgid.IsDesk(tf.ProjectGID)
+			local := !usecase.Can(tf.ProjectGID, capability.OpFetch)
 			if tf.ProjectGID != "" && !local {
 				a.openProject(cmd, st, tf.ProjectGID, offline)
 			}
-			if remote && !local && where != usecase.WhereLocal { // --remote searches Asana only
+			if remote && !local && where.Has(idgid.PlaceAsana) { // --remote searches Asana only
 				return a.searchRemote(cmd, st, list)
 			}
 			tasks, err := st.App.Query().ListTasksWhere(ctx, list)
 			if err != nil {
 				return err
 			}
-			if tf.ProjectGID == "" && where != usecase.WhereLocal {
+			if tf.ProjectGID == "" && where.Has(idgid.PlaceAsana) {
 				a.noteUnfetched(cmd, st)
 			}
 			if a.json {
@@ -254,7 +255,7 @@ func (a *app) searchCmd() *cobra.Command {
 		},
 	}
 	f.register(cmd, "any")
-	cmd.Flags().StringVar(&whereArg, "where", string(usecase.SearchWhere), whereHelp)
+	cmd.Flags().StringVar(&whereArg, "where", usecase.SearchWhere.String(), whereHelp)
 	cmd.Flags().BoolVar(&remote, "remote", false, "Asana でも探す（見つけたタスクはキャッシュに入る）")
 	cmd.Flags().BoolVar(&offline, "offline", false, "Asana に問い合わせない（--project のタスクをまだ取得していなくても、その場で取りにいかない）")
 	return cmd
@@ -338,7 +339,7 @@ func (a *app) taskShowCmd() *cobra.Command {
 				return err
 			}
 			defer st.Close()
-			if idgid.IsDesk(args[0]) {
+			if usecase.LocalOnly(args[0]) {
 				return a.showDeskTask(cmd, st, args[0], offline)
 			}
 
@@ -485,7 +486,7 @@ const localMark = "⌂"
 
 func taskRows(tasks []readmodel.TaskSummary) [][]string {
 	rows := make([][]string, 0, len(tasks))
-	marked := slices.ContainsFunc(tasks, func(t readmodel.TaskSummary) bool { return t.LocalOnly })
+	marked := slices.ContainsFunc(tasks, func(t readmodel.TaskSummary) bool { return t.Place.IsDesk() })
 	for _, t := range tasks {
 		tags := ""
 		if len(t.Tags) > 0 {
@@ -501,13 +502,13 @@ func taskRows(tasks []readmodel.TaskSummary) [][]string {
 			name += " " + b
 		}
 		where := membershipLabel(t.Memberships)
-		if where == "" && t.LocalOnly { // a local-only subtask: its parent's local-only project
+		if where == "" && t.Place.IsDesk() { // a local-only subtask: its parent's local-only project
 			where = t.ProjectName
 		}
 		row := []string{checkbox(t.Completed), formatDue(t), name, where, tags, t.GID}
 		if marked { // a column of its own, only when there are local-only tasks: Asana's lists are as they were
 			mark := ""
-			if t.LocalOnly {
+			if t.Place.IsDesk() {
 				mark = localMark
 			}
 			row = append([]string{mark}, row...)
@@ -530,7 +531,7 @@ func actorLabel(by string) string {
 
 func printTaskDetail(w io.Writer, d *readmodel.TaskDetail) {
 	title := checkbox(d.Completed) + " " + d.Name
-	if d.LocalOnly {
+	if d.Place.IsDesk() {
 		title = localMark + " " + title
 	}
 	fmt.Fprintf(w, "%s\n\n", title)
@@ -539,7 +540,7 @@ func printTaskDetail(w io.Writer, d *readmodel.TaskDetail) {
 			fmt.Fprintf(w, "  %s  %s\n", runewidth.FillRight(label, 12), v)
 		}
 	}
-	if d.LocalOnly {
+	if d.Place.IsDesk() {
 		row("手元", "この PC だけのタスク（Asana には送りません。"+d.GID+"）")
 		if d.ChangedAt != "" {
 			when := d.ChangedAt
@@ -659,7 +660,7 @@ func printTaskDetail(w io.Writer, d *readmodel.TaskDetail) {
 			fmt.Fprintf(w, "  %s  [%s]\n", at.Name, at.GID)
 		}
 	}
-	if d.DetailsFetchedAt == "" && !d.LocalOnly {
+	if d.DetailsFetchedAt == "" && !d.Place.IsDesk() {
 		fmt.Fprintln(w, "\n（コメントはまだ取得していません。オンラインで再度 show すると取得します）")
 	}
 }

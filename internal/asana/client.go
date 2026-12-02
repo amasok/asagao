@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -175,15 +176,6 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, body
 
 // doWith is do with its own choice of the statuses to retry.
 func (c *Client) doWith(ctx context.Context, method, path string, q url.Values, body, out any, retry func(status int) bool) (*envelope, error) {
-	if b, ok := body.(map[string]any); ok {
-		if actions, ok := b["actions"].([]batchAction); ok {
-			for _, a := range actions {
-				if err := model.CheckNoDeskPath(a.RelativePath); err != nil {
-					return nil, err
-				}
-			}
-		}
-	}
 	u := c.BaseURL + path
 	if len(q) > 0 {
 		u += "?" + q.Encode()
@@ -194,8 +186,13 @@ func (c *Client) doWith(ctx context.Context, method, path string, q url.Values, 
 		if payload, err = json.Marshal(map[string]any{"data": body}); err != nil {
 			return nil, err
 		}
+		// Issue #107: the ids of a direct write's body (and of a batch's actions) are
+		// Asana's, as those of its path (send).
+		if err := model.CheckAsanaBody(payload); err != nil {
+			return nil, err
+		}
 	}
-	rep, err := c.send(ctx, c.HTTP, method, u, payload, requestCost(path, body), retry)
+	rep, err := c.send(ctx, c.HTTP, method, u, payload, requestCost(path, body), retry, c.checkAsanaURL)
 	if err != nil {
 		return nil, err
 	}
@@ -214,6 +211,18 @@ func (c *Client) doWith(ctx context.Context, method, path string, q url.Values, 
 	return &env, nil
 }
 
+// checkAsanaURL checks the ids of u, a URL under BaseURL (model.CheckAsanaPath): its path
+// is looked at below BaseURL, whose own path ("/api/1.0") is not an id.
+func (c *Client) checkAsanaURL(u string) error { return model.CheckAsanaPath(c.belowBase(u)) }
+
+// belowBase is u without BaseURL (u itself when it is not under it).
+func (c *Client) belowBase(u string) string {
+	if rest, ok := strings.CutPrefix(u, strings.TrimSuffix(c.BaseURL, "/")); ok {
+		return rest
+	}
+	return u
+}
+
 // reply is a response as it arrived: its status and body.
 type reply struct {
 	status int
@@ -222,10 +231,11 @@ type reply struct {
 
 // send sends one request to u through hc and returns the response, retrying (at most
 // MaxRetries times, after retryDelay) while retry says the status may be retried. Each
-// attempt first waits for Limiter cost times (see requestCost).
-func (c *Client) send(ctx context.Context, hc *http.Client, method, u string, payload []byte, cost int, retry func(status int) bool) (*reply, error) {
-	// The last guard of Issue #99: a local-only gid never reaches Asana, whatever asked.
-	if err := model.CheckNoDeskPath(u); err != nil {
+// attempt first waits for Limiter cost times (see requestCost). check is the last guard
+// of Issues #99 and #107, run on u before anything is sent: only Asana gids reach Asana,
+// whatever asked (a local-only gid, or an id of another service, never does).
+func (c *Client) send(ctx context.Context, hc *http.Client, method, u string, payload []byte, cost int, retry func(status int) bool, check func(u string) error) (*reply, error) {
+	if err := check(u); err != nil {
 		return nil, err
 	}
 	for attempt := 0; ; attempt++ {

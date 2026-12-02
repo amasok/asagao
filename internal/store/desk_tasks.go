@@ -485,7 +485,7 @@ func (s *Store) DeskTask(ctx context.Context, g string) (readmodel.TaskDetail, e
 func deskTaskSummary(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow) (readmodel.TaskSummary, error) {
 	v := readmodel.TaskSummary{GID: t.GID, Name: t.Name, ResourceSubtype: "default_task", Completed: t.Completed,
 		CompletedAt: t.CompletedAt, DueOn: t.DueOn, StartOn: t.StartOn, ParentGID: t.ParentGID, ModifiedAt: t.ChangedAt,
-		LocalOnly: true, CreatedBy: t.CreatedBy, ChangedBy: t.ChangedBy, ChangedAt: t.ChangedAt,
+		Place: gid.PlaceDesk, CreatedBy: t.CreatedBy, ChangedBy: t.ChangedBy, ChangedAt: t.ChangedAt,
 		MaybeInAsana: t.MaybeInAsanaSince != ""}
 	if gid.IsLocal(t.SentTo) {
 		v.SendingTo = t.SentTo

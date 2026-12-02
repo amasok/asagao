@@ -3,9 +3,6 @@ package cli
 import (
 	"bytes"
 	"context"
-	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,25 +11,15 @@ import (
 	"github.com/amasok/asagao/internal/auth"
 	"github.com/amasok/asagao/internal/auth/tokenstore"
 	"github.com/amasok/asagao/internal/config"
+	"github.com/amasok/asagao/internal/testsupport/fakeasana"
 )
 
 // fakeAsanaMe answers /users/me for the tokens in users (token -> gid) and 401 otherwise.
-func fakeAsanaMe(t *testing.T, users map[string]string) *httptest.Server {
+// Any other request fails the test.
+func fakeAsanaMe(t *testing.T, users map[string]string) *fakeasana.Server {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/users/me" {
-			http.NotFound(w, r)
-			return
-		}
-		gid, ok := users[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
-		if !ok {
-			w.WriteHeader(http.StatusUnauthorized)
-			_, _ = w.Write([]byte(`{"errors":[{"message":"Not Authorized"}]}`))
-			return
-		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]string{"gid": gid, "name": "User " + gid, "email": gid + "@example.com"}})
-	}))
-	t.Cleanup(srv.Close)
+	srv := fakeasana.New(t)
+	srv.MeByToken(users)
 	return srv
 }
 

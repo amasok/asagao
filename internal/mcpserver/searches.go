@@ -31,10 +31,10 @@ func (s *Server) searches() app.Searches { return app.Searches{File: s.Searches}
 
 func (s *Server) addSearchTools(srv *mcp.Server) {
 	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true}
-	mcp.AddTool(srv, &mcp.Tool{Name: "list_saved_searches", Annotations: readOnly,
+	addTool(srv, &mcp.Tool{Name: "list_saved_searches", Annotations: readOnly,
 		Description: "List the user's saved searches (name and conditions, the same as list_tasks/search_tasks arguments; " +
 			"dates may be relative and are read on the day the search runs). The user saves them with `asagao searches save`."}, s.listSavedSearches)
-	mcp.AddTool(srv, &mcp.Tool{Name: "run_saved_search", Annotations: readOnly,
+	addTool(srv, &mcp.Tool{Name: "run_saved_search", Annotations: readOnly,
 		Description: "Run a saved search by name on the local cache. A search with a query runs like search_tasks " +
 			"(everyone's tasks, completed ones too); one without runs like list_tasks (my incomplete tasks, everyone's in a project)."}, s.runSavedSearch)
 }

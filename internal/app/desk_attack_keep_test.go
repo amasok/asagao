@@ -141,7 +141,7 @@ func TestAttackDeskDeleteWhileSending(t *testing.T) {
 		"task":    func() error { _, err := e.desk().DeleteTask(e.ctx, a); return err },
 		"child":   func() error { _, err := e.desk().DeleteTask(e.ctx, c); return err },
 		"project": func() error { _, err := e.desk().DeleteProject(e.ctx, p); return err },
-		"via ops": func() error { _, err := e.taskOps().Delete(e.ctx, a); return err },
+		"via ops": func() error { _, _, err := e.taskOps().Delete(e.ctx, a); return err },
 	} {
 		if err := f(); err == nil {
 			t.Errorf("deleted the %s while it is being sent", name)

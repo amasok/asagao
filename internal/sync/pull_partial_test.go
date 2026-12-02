@@ -4,13 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/store"
 )
 
@@ -38,8 +36,7 @@ func projectTasksJSON(name string, from, to int) string {
 func TestFullSyncFailingWhileWritingTasksKeepsTheCache(t *testing.T) {
 	defer store.SetTaskWriteSlicesForTest(0, time.Millisecond)() // one task per transaction
 	fake := &fakeAsana{t: t, projectTasks: projectTasksJSON("T", 2, 40)}
-	srv := httptest.NewServer(fake.handler())
-	defer srv.Close()
+	srv := fake.serve()
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "store.db")
 	st, err := store.Open(ctx, path)
@@ -47,8 +44,7 @@ func TestFullSyncFailingWhileWritingTasksKeepsTheCache(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	api := asana.NewClient(srv.Client())
-	api.BaseURL = srv.URL
+	api := fakeClient(srv)
 	now := time.Date(2026, 11, 13, 0, 0, 0, 0, time.UTC)
 	s := &Syncer{API: api, Store: st, Cfg: Config{CompletedDays: 14}, now: func() time.Time { return now }}
 	if _, err := s.Run(ctx, true); err != nil {

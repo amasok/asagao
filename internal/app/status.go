@@ -1,6 +1,10 @@
 package app
 
-import "context"
+import (
+	"context"
+
+	"github.com/amasok/asagao/internal/domain/capability"
+)
 
 // Status is the project status update use cases.
 type Status struct {
@@ -20,7 +24,7 @@ type StatusInput struct {
 // store's, as they are (a project that does not resolve, no logged-in user, a status type
 // that is not one of Asana's, an empty body), and nothing is written after one.
 func (s *Status) Create(ctx context.Context, in StatusInput) (string, error) {
-	if err := deskOnlyAsana("create_status_update", in.Project); err != nil {
+	if err := needOp(capability.OpStatusUpdate, "create_status_update", in.Project); err != nil {
 		return "", err
 	}
 	gid, err := s.Store.ResolveProject(ctx, in.Project)
@@ -34,7 +38,7 @@ func (s *Status) Create(ctx context.Context, in StatusInput) (string, error) {
 // CreateHere posts the status update to the project the user already is in, as the TUI
 // does: Project is its gid and is not resolved by name. Otherwise it is Create.
 func (s *Status) CreateHere(ctx context.Context, in StatusInput) (string, error) {
-	if err := deskOnlyAsana("create_status_update", in.Project); err != nil {
+	if err := needOp(capability.OpStatusUpdate, "create_status_update", in.Project); err != nil {
 		return "", err
 	}
 	me, err := s.Store.Me(ctx)

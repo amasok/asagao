@@ -52,9 +52,9 @@ func TestDeskTextLimits(t *testing.T) {
 	if _, err := e.comments().Add(e.ctx, g, long); err == nil {
 		t.Error("a comment over the limit was added")
 	}
-	c, err := e.comments().Add(e.ctx, g, "短いコメント")
+	c, err := gidOf(e.comments().Add(e.ctx, g, "短いコメント"))
 	e.must(err)
-	if err := e.comments().Edit(e.ctx, c, long); err == nil {
+	if _, err := e.comments().Edit(e.ctx, c, long); err == nil {
 		t.Error("a comment was edited over the limit")
 	}
 	if r := e.record(g); r.NotesMD != "" {
@@ -83,7 +83,7 @@ func TestDeskTextLimits(t *testing.T) {
 	if _, err := e.comments().Add(e.ctx, g, long); err == nil || errors.As(err, &ns) {
 		t.Errorf("long comment to a deleted task: %v, want refused for the length", err)
 	}
-	if err := e.comments().Edit(e.ctx, c, long); err == nil || errors.As(err, &ns) {
+	if _, err := e.comments().Edit(e.ctx, c, long); err == nil || errors.As(err, &ns) {
 		t.Errorf("long edit of a deleted comment: %v, want refused for the length", err)
 	}
 	if now := size(); now != was {

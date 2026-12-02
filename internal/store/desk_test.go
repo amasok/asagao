@@ -56,7 +56,7 @@ func TestDeskDefaultProject(t *testing.T) {
 	if len(d.Memberships) != 1 || d.Memberships[0].ProjectName != desk.DefaultProjectName || d.Memberships[0].SectionName != desk.FirstSectionName {
 		t.Fatalf("memberships %+v", d.Memberships)
 	}
-	if !d.LocalOnly || d.CreatedBy != "mcp:claude-code" || d.ChangedBy != "mcp:claude-code" || d.ChangedAt == "" {
+	if !d.Place.IsDesk() || d.CreatedBy != "mcp:claude-code" || d.ChangedBy != "mcp:claude-code" || d.ChangedAt == "" {
 		t.Fatalf("detail %+v", d.TaskSummary)
 	}
 	p := d.Memberships[0].ProjectGID
@@ -66,7 +66,7 @@ func TestDeskDefaultProject(t *testing.T) {
 	}
 	ps, err := s.DeskProjects(ctx)
 	must(t, err)
-	if len(ps) != 1 || ps[0].Name != "メモ帳" || !ps[0].LocalOnly || ps[0].OpenTasks != 1 || len(ps[0].Sections) != 1 {
+	if len(ps) != 1 || ps[0].Name != "メモ帳" || !ps[0].Place.IsDesk() || ps[0].OpenTasks != 1 || len(ps[0].Sections) != 1 {
 		t.Fatalf("projects %+v", ps)
 	}
 	_, err = s.DeskDeleteProject(ctx, p, desk.ByTUI, testNow, nil)
@@ -396,7 +396,7 @@ func TestDeskTasksFilter(t *testing.T) {
 		})
 	}
 	ts := mustDeskTasks(t, s, readmodel.TaskFilter{ProjectGID: p})
-	if !ts[1].LocalOnly || ts[1].NumSubtasks != 1 || ts[1].Memberships[0].ProjectName != "p" {
+	if !ts[1].Place.IsDesk() || ts[1].NumSubtasks != 1 || ts[1].Memberships[0].ProjectName != "p" {
 		t.Fatalf("summary %+v", ts[1])
 	}
 }

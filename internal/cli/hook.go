@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	usecase "github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/mcpserver"
 )
 
 // maxHookInput bounds what a hook reads from its standard input.
@@ -58,7 +59,7 @@ desk: で始まるときだけです。send_to_asana・copy_to_local・delete_lo
 				return nil // nothing said: Claude Code asks as usual
 			}
 			var in hookInput
-			if json.Unmarshal(b, &in) != nil || !usecase.AllowLocalOnlyCall(server, in.ToolName, in.ToolInput) {
+			if json.Unmarshal(b, &in) != nil || !mcpserver.AllowLocalOnlyCall(server, in.ToolName, in.ToolInput) {
 				return nil
 			}
 			var out hookAllow

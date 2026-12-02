@@ -12,6 +12,7 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/desk"
+	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/wire"
@@ -314,13 +315,13 @@ func TestDeskSendingAndMaybeInAsana(t *testing.T) {
 		t.Fatalf("read %s: %+v %v", sent, read, err)
 	}
 	h.key("enter")
-	if g := h.m.detailGID(); g != read.Task.SendingTo || h.m.detail.task == nil || h.m.detail.task.LocalOnly {
+	if g := h.m.detailGID(); g != read.Task.SendingTo || h.m.detail.task == nil || h.m.detail.task.Place.IsDesk() {
 		t.Errorf("enter should open the Asana task %s, the detail is of %q", read.Task.SendingTo, g)
 	}
 
 	// A task that may be in Asana (the rows as the store gives them).
 	h.key("esc")
-	maybe := readmodel.TaskSummary{GID: "desk:00000000000000aa", Name: "見積もり", LocalOnly: true, MaybeInAsana: true,
+	maybe := readmodel.TaskSummary{GID: "desk:00000000000000aa", Name: "見積もり", Place: localgid.PlaceDesk, MaybeInAsana: true,
 		ChangedBy: desk.ByTUI, ChangedAt: testNow.Format(time.RFC3339Nano)}
 	h.send(tasksLoadedMsg{seq: h.m.list.seq, rows: []row{{header: "未分類"}, {task: &maybe}}, scope: h.m.scopeKey()})
 	if s := h.screen(); !strings.Contains(s, "見積もり") || !strings.Contains(s, "Asana にあるか確かめ中") {

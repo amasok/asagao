@@ -10,7 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
-	localgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/rich"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/richtext"
@@ -144,7 +144,7 @@ func editableBody(htmlNotes, plain string, imagePath func(gid string) string) st
 
 func docFor(ctx context.Context, st *app.UseCases, d *readmodel.TaskDetail, imagePath func(string) string) taskDoc {
 	doc := taskDoc{Name: d.Name, Due: d.DueOn, Completed: d.Completed, Body: editableBody(d.HTMLNotes, d.Notes, imagePath)}
-	if d.LocalOnly { // its notes are Markdown already
+	if d.Place.IsDesk() { // its notes are Markdown already
 		doc.Body, doc.Local = d.Notes, true
 	}
 	if d.Assignee != nil {
@@ -284,7 +284,7 @@ func (m *Model) applyEdit(msg editDoneMsg) tea.Cmd {
 		m.status = "編集内容を読めませんでした（" + err.Error() + "）。内容は " + msg.path + " に残っています"
 		return nil
 	}
-	if localgid.IsDesk(msg.gid) { // the file is kept until it is saved (desksend.go)
+	if app.Can(msg.gid, capability.OpEditKeepsFile) { // the file is kept until it is saved (desksend.go)
 		return m.applyDeskEdit(msg, doc)
 	}
 	os.Remove(msg.path)
@@ -325,7 +325,7 @@ func (m *Model) applyEdit(msg editDoneMsg) tea.Cmd {
 			}
 			moved = true
 		}
-		if err := tasks.UpdateHere(ctx, gid, u); err != nil {
+		if _, err := tasks.UpdateHere(ctx, gid, u); err != nil {
 			return writeDoneMsg{err: err}
 		}
 		if u.Count() == 0 && !moved {

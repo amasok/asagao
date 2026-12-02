@@ -177,6 +177,8 @@ var ErrCustomIDUnavailable = errors.New(readmodel.PlanUnavailableMessage(plan.Cu
 // When GET /tasks/custom_id/{id} answers 500 (Issue #65: real Asana workspaces return 500
 // even for existing custom IDs), TaskByCustomID falls back to the search API (text=<ID>),
 // reads candidate tasks in full and adopts only a task whose ID custom field equals customID.
+// So it does for a custom ID that cannot go in the path (model.ErrNotAsanaGID: control
+// characters, a slash).
 func (s *Search) TaskByCustomID(ctx context.Context, customID string) (string, error) {
 	ws, err := s.Store.DefaultWorkspace(ctx)
 	if err != nil {
@@ -201,7 +203,10 @@ func (s *Search) TaskByCustomID(ctx context.Context, customID string) (string, e
 	case errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound:
 		_ = s.Store.SetCustomIDTaskGID(ctx, customID, "")
 		return "", fmt.Errorf("タスクの ID %q: %w", customID, readmodel.ErrNotFound)
-	case errors.As(err, &apiErr) && apiErr.Status == http.StatusInternalServerError:
+	case errors.As(err, &apiErr) && apiErr.Status == http.StatusInternalServerError,
+		// not the form of a custom ID that can go in the path (Issue #107): the search
+		// API takes it as text
+		errors.Is(err, model.ErrNotAsanaGID):
 		t, err = s.taskByCustomIDFromSearch(ctx, ws, customID, err)
 		if err != nil {
 			return "", err

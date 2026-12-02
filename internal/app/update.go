@@ -84,9 +84,11 @@ func (t *Tasks) ResolveUpdateFor(ctx context.Context, gid string, in UpdateTaskI
 }
 
 func (t *Tasks) resolveUpdate(ctx context.Context, gid string, in UpdateTaskInput) (TaskUpdate, error) {
-	if isDesk(gid) {
-		return t.resolveDeskUpdate(gid, in)
-	}
+	return t.backend(route(gid)).resolveUpdate(ctx, gid, in)
+}
+
+// resolveAsanaUpdate is resolveUpdate for an Asana task.
+func (t *Tasks) resolveAsanaUpdate(ctx context.Context, gid string, in UpdateTaskInput) (TaskUpdate, error) {
 	u := TaskUpdate{Name: in.Name, Notes: in.Notes, Completed: in.Completed, Liked: in.Liked}
 	if err := t.resolveKind(ctx, gid, in, &u); err != nil {
 		return TaskUpdate{}, err
@@ -128,10 +130,15 @@ func (t *Tasks) resolveUpdate(ctx context.Context, gid string, in UpdateTaskInpu
 // approval status on a task that is not an approval, a start date without a due date or
 // after it, a start date where the plan lacks it (*ErrPlanUnavailable), a task not in the
 // cache).
-func (t *Tasks) UpdateHere(ctx context.Context, gid string, u TaskUpdate) error {
-	if isDesk(gid) {
-		return t.updateOnDesk(ctx, gid, u)
+func (t *Tasks) UpdateHere(ctx context.Context, gid string, u TaskUpdate) (WriteResult, error) {
+	if err := t.backend(route(gid)).updateTask(ctx, gid, u); err != nil {
+		return WriteResult{}, err
 	}
+	return wroteTo(gid, gid), nil
+}
+
+// updateInAsana is UpdateHere for an Asana task.
+func (t *Tasks) updateInAsana(ctx context.Context, gid string, u TaskUpdate) error {
 	changes := map[string]any{}
 	for key, v := range map[string]*string{"name": u.Name, "due_on": u.Due, "start_on": u.Start, "assignee": u.Assignee,
 		"resource_subtype": u.Subtype, "approval_status": u.Approval,
@@ -158,13 +165,14 @@ func (t *Tasks) UpdateHere(ctx context.Context, gid string, u TaskUpdate) error 
 // written when the input is invalid. It returns the resolved update, so that the entry
 // point can say what was set. The clock is read once, so that a relative due date and the
 // time of the write are on the same day.
-func (t *Tasks) Update(ctx context.Context, gid string, in UpdateTaskInput) (TaskUpdate, error) {
+func (t *Tasks) Update(ctx context.Context, gid string, in UpdateTaskInput) (TaskUpdate, WriteResult, error) {
 	now := t.Clock()
 	once := *t
 	once.Clock = func() time.Time { return now }
 	u, err := once.ResolveUpdateFor(ctx, gid, in)
 	if err != nil {
-		return TaskUpdate{}, err
+		return TaskUpdate{}, WriteResult{}, err
 	}
-	return u, once.UpdateHere(ctx, gid, u)
+	r, err := once.UpdateHere(ctx, gid, u)
+	return u, r, err
 }

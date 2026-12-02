@@ -33,12 +33,18 @@ func TestOutboxRefusesDeskGIDs(t *testing.T) {
 		{"new parent", Op{Kind: outbox.KindSetParent, TaskGID: "t1"}, outbox.SetParent{Parent: d}},
 		{"dependency", Op{Kind: outbox.KindAddDependency, TaskGID: "t1"}, outbox.Dependency{Dependency: d}},
 		{"comment on it", Op{Kind: OpAddComment, TaskGID: d}, outbox.AddComment{Text: "x"}},
+		// Issue #107: only Asana's gids (and local ones) are queued, not GitHub's.
+		{"github parent", Op{Kind: OpCreateTask, TaskGID: "local:1"}, outbox.CreateTask{Workspace: "w1", Name: "x", Parent: "gh:PVTI_lADOABCD1234"}},
+		{"bare github project", Op{Kind: OpCreateTask, TaskGID: "local:1"}, outbox.CreateTask{Workspace: "w1", Name: "x", Project: "PVTI_lADOABCD1234"}},
+		{"github task", Op{Kind: OpUpdateTask, TaskGID: "gh:PVTI_lADOABCD1234"}, outbox.UpdateTask{Name: ptr("x")}},
+		{"bare github task", Op{Kind: OpUpdateTask, TaskGID: "PVTI_lADOABCD1234"}, outbox.UpdateTask{Name: ptr("x")}},
+		{"github dependency", Op{Kind: outbox.KindAddDependency, TaskGID: "t1"}, outbox.Dependency{Dependency: "PR_kwDOABCD1234"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			before := count()
 			tc.op.State = OpPending
 			err := s.tx(ctx, func(tx *sql.Tx) error { return savePayload(ctx, tx, &tc.op, tc.p) })
-			if !errors.Is(err, ErrDeskInOutbox) {
+			if !errors.Is(err, ErrNotAsanaInOutbox) {
 				t.Fatalf("queued: %v", err)
 			}
 			if count() != before {
@@ -53,7 +59,7 @@ func TestOutboxRefusesDeskGIDs(t *testing.T) {
 	must(t, err)
 	op := ops[len(ops)-1]
 	op.Payload["parent"] = d
-	if err := s.tx(ctx, func(tx *sql.Tx) error { return saveOp(ctx, tx, &op) }); !errors.Is(err, ErrDeskInOutbox) {
+	if err := s.tx(ctx, func(tx *sql.Tx) error { return saveOp(ctx, tx, &op) }); !errors.Is(err, ErrNotAsanaInOutbox) {
 		t.Fatalf("rewritten with a desk parent: %v", err)
 	}
 

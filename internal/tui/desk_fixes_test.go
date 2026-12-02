@@ -19,6 +19,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/desk"
+	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -497,7 +498,7 @@ func TestDeskBoardCardsAndEditor(t *testing.T) {
 	if s := h.screen(); !strings.Contains(s, markSending+" API の移行案") {
 		t.Errorf("the card being sent has no %s:\n%s", markSending, s)
 	}
-	maybe := readmodel.TaskSummary{GID: "desk:00000000000000aa", Name: "見積もり", LocalOnly: true, MaybeInAsana: true,
+	maybe := readmodel.TaskSummary{GID: "desk:00000000000000aa", Name: "見積もり", Place: localgid.PlaceDesk, MaybeInAsana: true,
 		Memberships: []readmodel.MembershipView{{ProjectGID: memo, SectionGID: h.m.currentScope().sections[0].GID}}}
 	h.send(tasksLoadedMsg{seq: h.m.list.seq, rows: []row{{header: "未分類"}, {task: &maybe}}, scope: h.m.scopeKey(), grouping: h.m.list.grouping})
 	if s := h.screen(); !strings.Contains(s, "見積もり 確かめ中") {

@@ -8,7 +8,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/amasok/asagao/internal/app"
-	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/tag"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -48,19 +47,19 @@ type DeleteTagInput struct {
 func (s *Server) addSectionTagTools(srv *mcp.Server, write func(destructive bool) *mcp.ToolAnnotations) {
 	ctx := context.Background()
 	if s.App.Sections(s.Now).Available(ctx) {
-		mcp.AddTool(srv, &mcp.Tool{Name: "create_section", Annotations: write(false),
+		addTool(srv, &mcp.Tool{Name: "create_section", Annotations: write(false),
 			Description: "Create a section (a list/column) in a project. Works offline: tasks can be moved to it right away " +
 				"with move_task (use the returned section_gid)."}, s.createSection)
-		mcp.AddTool(srv, &mcp.Tool{Name: "move_section", Annotations: write(false),
+		addTool(srv, &mcp.Tool{Name: "move_section", Annotations: write(false),
 			Description: "Reorder the sections of a project: move a section just before or just after another one."}, s.moveSection)
-		mcp.AddTool(srv, &mcp.Tool{Name: "delete_section", Annotations: write(true),
+		addTool(srv, &mcp.Tool{Name: "delete_section", Annotations: write(true),
 			Description: "Delete an empty section of a project (move its tasks elsewhere first). " +
 				"It cannot be undone in Asana: ask the user before deleting."}, s.deleteSection)
 	}
 	if s.App.Tags(s.Now).Available(ctx) {
-		mcp.AddTool(srv, &mcp.Tool{Name: "update_tag", Annotations: write(true),
+		addTool(srv, &mcp.Tool{Name: "update_tag", Annotations: write(true),
 			Description: "Rename a tag and/or change its color (it changes on every task that has it)."}, s.updateTag)
-		mcp.AddTool(srv, &mcp.Tool{Name: "delete_tag", Annotations: write(true),
+		addTool(srv, &mcp.Tool{Name: "delete_tag", Annotations: write(true),
 			Description: "Delete a tag: it is removed from every task. It cannot be undone in Asana: " +
 				"tell the user how many tasks have it (list_tags) and ask before deleting."}, s.deleteTag)
 	}
@@ -68,38 +67,34 @@ func (s *Server) addSectionTagTools(srv *mcp.Server, write func(destructive bool
 
 func (s *Server) createSection(ctx context.Context, _ *mcp.CallToolRequest, in CreateSectionInput) (*mcp.CallToolResult, WriteOutput, error) {
 	sections := s.usecases(ctx).Sections(s.Now)
-	g, err := sections.Create(ctx, in.Project, in.Name, app.SectionPlace{Before: in.Before, After: in.After})
+	r, err := sections.Create(ctx, in.Project, in.Name, app.SectionPlace{Before: in.Before, After: in.After})
 	if err != nil {
 		return nil, WriteOutput{}, err
 	}
-	if idgid.IsDesk(g) {
+	if r.LocalOnly() {
 		out := localOnlyOutput("")
-		out.SectionGID = g
+		out.SectionGID = r.GID()
 		return nil, out, nil
 	}
-	return nil, s.pushTarget(ctx, app.PushTarget{SectionGID: g}), nil
+	return nil, s.pushTarget(ctx, app.PushTarget{SectionGID: r.GID()}), nil
 }
 
 func (s *Server) moveSection(ctx context.Context, _ *mcp.CallToolRequest, in MoveSectionInput) (*mcp.CallToolResult, WriteOutput, error) {
 	sections := s.usecases(ctx).Sections(s.Now)
-	if err := sections.Reorder(ctx, in.Project, in.Section, app.SectionPlace{Before: in.Before, After: in.After}); err != nil {
+	r, err := sections.Reorder(ctx, in.Project, in.Section, app.SectionPlace{Before: in.Before, After: in.After})
+	if err != nil {
 		return nil, WriteOutput{}, err
 	}
-	if s.localProject(ctx, in.Project) {
-		return nil, localOnlyOutput(""), nil
-	}
-	return nil, s.push(ctx, ""), nil
+	return nil, s.written(ctx, r, ""), nil
 }
 
 func (s *Server) deleteSection(ctx context.Context, _ *mcp.CallToolRequest, in DeleteSectionInput) (*mcp.CallToolResult, WriteOutput, error) {
 	sections := s.usecases(ctx).Sections(s.Now)
-	if err := sections.Delete(ctx, in.Project, in.Section); err != nil {
+	r, err := sections.Delete(ctx, in.Project, in.Section)
+	if err != nil {
 		return nil, WriteOutput{}, err
 	}
-	if s.localProject(ctx, in.Project) {
-		return nil, localOnlyOutput(""), nil
-	}
-	return nil, s.push(ctx, ""), nil
+	return nil, s.written(ctx, r, ""), nil
 }
 
 func (s *Server) updateTag(ctx context.Context, _ *mcp.CallToolRequest, in UpdateTagInput) (*mcp.CallToolResult, WriteOutput, error) {

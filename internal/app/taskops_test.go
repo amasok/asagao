@@ -29,13 +29,13 @@ func TestSectionsMoveAt(t *testing.T) {
 	st := &sectionStore{}
 	s := &Sections{Store: st, Clock: ticking()}
 	ctx := context.Background()
-	if err := s.MoveAt(ctx, "t1", "", "完了", model.Position{}); err != nil { // as Move
+	if _, err := s.MoveAt(ctx, "t1", "", "完了", model.Position{}); err != nil { // as Move
 		t.Fatal(err)
 	}
-	if err := s.MoveAt(ctx, "t1", "", "", model.Position{Before: "t9"}); err != nil { // the anchor's section
+	if _, err := s.MoveAt(ctx, "t1", "", "", model.Position{Before: "t9"}); err != nil { // the anchor's section
 		t.Fatal(err)
 	}
-	if err := s.MoveAt(ctx, "t1", "新居", "完了", model.Position{After: "t8"}); err != nil {
+	if _, err := s.MoveAt(ctx, "t1", "新居", "完了", model.Position{After: "t8"}); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{
@@ -47,10 +47,10 @@ func TestSectionsMoveAt(t *testing.T) {
 		t.Errorf("calls\n%s\nwant\n%s", strings.Join(st.calls, "\n"), strings.Join(want, "\n"))
 	}
 	st = &sectionStore{}
-	if err := (&Sections{Store: st, Clock: ticking()}).MoveAt(ctx, "t1", "", "", model.Position{}); !errors.Is(err, errNoTarget) || len(st.calls) != 0 {
+	if _, err := (&Sections{Store: st, Clock: ticking()}).MoveAt(ctx, "t1", "", "", model.Position{}); !errors.Is(err, errNoTarget) || len(st.calls) != 0 {
 		t.Errorf("no target: %v %v", err, st.calls)
 	}
-	if err := (&Sections{Store: st, Clock: ticking()}).MoveAt(ctx, "t1", "", "", model.Position{After: "ない"}); !errors.Is(err, errNotFound) || len(st.writes()) != 0 {
+	if _, err := (&Sections{Store: st, Clock: ticking()}).MoveAt(ctx, "t1", "", "", model.Position{After: "ない"}); !errors.Is(err, errNotFound) || len(st.writes()) != 0 {
 		t.Errorf("bad anchor: %v %v", err, st.calls)
 	}
 }
@@ -77,13 +77,13 @@ func TestTaskOps(t *testing.T) {
 	if p, err := o.PlanDelete(ctx, "t1"); err != nil || p.GID != "t1" {
 		t.Fatal(p, err)
 	}
-	if p, err := o.Delete(ctx, "t1"); err != nil || p.GID != "t1" {
+	if p, _, err := o.Delete(ctx, "t1"); err != nil || p.GID != "t1" {
 		t.Fatal(p, err)
 	}
-	if err := o.SetParent(ctx, "t1", "t2", model.Position{After: "t3"}); err != nil {
+	if _, err := o.SetParent(ctx, "t1", "t2", model.Position{After: "t3"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := o.SetParent(ctx, "t1", "", model.Position{}); err != nil {
+	if _, err := o.SetParent(ctx, "t1", "", model.Position{}); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{"PlanDeleteTask t1", "DeleteTaskLocal t1 at=10:00:01",

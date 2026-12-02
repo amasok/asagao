@@ -211,7 +211,7 @@ func TestDeskWhere(t *testing.T) {
 		if a != tc.asana || ok != tc.loc {
 			t.Errorf("%v: Asana's %v, local %v; want %v, %v", tc.args, a, ok, tc.asana, tc.loc)
 		}
-		if ok && (!l.LocalOnly || l.ChangedBy != desk.ByCLI || l.ChangedAt == "") {
+		if ok && (!l.Place.IsDesk() || l.ChangedBy != desk.ByCLI || l.ChangedAt == "") {
 			t.Errorf("%v: the local task = %+v, want local_only, changed_by, changed_at", tc.args, l)
 		}
 		if raw := out; ok && !strings.Contains(raw, `"local_only": true`) {
@@ -735,7 +735,7 @@ func TestDeskProjectListAndSendOffline(t *testing.T) {
 	}
 	out, _ := mustRun(t, "--json", "project", "list")
 	ps := decode[[]readmodel.ProjectView](t, out)
-	if len(ps) < 2 || !ps[len(ps)-1].LocalOnly || ps[0].LocalOnly {
+	if len(ps) < 2 || !ps[len(ps)-1].Place.IsDesk() || ps[0].Place.IsDesk() {
 		t.Errorf("project list --json = %+v", ps)
 	}
 	if _, _, err := runCLISplit(t, "project", "send", "下書き"); err == nil || !strings.Contains(err.Error(), "Asana") {

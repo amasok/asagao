@@ -2,10 +2,8 @@ package tui
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"slices"
 	"strings"
@@ -23,6 +21,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/sync"
+	"github.com/amasok/asagao/internal/testsupport/fakeasana"
 )
 
 // Sending to Asana, copying to the desk and deleting there, from the TUI (tasks.md 6.3,
@@ -247,7 +246,7 @@ func TestDeskSendRefusals(t *testing.T) {
 		t.Errorf("queued %d more", n-before)
 	}
 
-	maybe := readmodel.TaskSummary{GID: "desk:00000000000000aa", Name: "見積もり", LocalOnly: true, MaybeInAsana: true}
+	maybe := readmodel.TaskSummary{GID: "desk:00000000000000aa", Name: "見積もり", Place: gid.PlaceDesk, MaybeInAsana: true}
 	h.send(tasksLoadedMsg{seq: h.m.list.seq, rows: []row{{header: "未分類"}, {task: &maybe}}, scope: h.m.scopeKey()})
 	h.key("u")
 	if h.m.picker != nil || h.m.status != fmt.Sprintf(deskMaybeDetail, desk.MemoName("見積もり")) {
@@ -286,36 +285,33 @@ func TestDeskCopyOffline(t *testing.T) {
 
 // fakeTaskAsana answers the reads of a task's details (t1 with an attachment) and the
 // creation of a project, recording the requests.
-func fakeTaskAsana(t *testing.T, st *store.Store) (*sync.Syncer, *[]string) {
+func fakeTaskAsana(t *testing.T, st *store.Store) (*sync.Syncer, func() []string) {
 	t.Helper()
-	var reqs []string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		reqs = append(reqs, r.Method+" "+r.URL.Path)
+	srv := fakeasana.New(t)
+	srv.Me("me", "Me")
+	srv.Data("GET /tasks/t1", `{"gid":"t1","name":"ソファを買う","assignee":{"gid":"me","name":"Me"},"memberships":[{"project":{"gid":"p1","name":"新居プロジェクト"},"section":{"gid":"s1","name":"家具"}},{"project":{"gid":"p2","name":"経理"},"section":{"gid":"s9","name":"未"}}]}`)
+	srv.DataFunc("GET /tasks/{gid}", func(r *http.Request) string {
+		return fmt.Sprintf(`{"gid":%q,"name":"task"}`, r.PathValue("gid"))
+	})
+	srv.DataFunc("POST /projects", func(r *http.Request) string {
+		return fmt.Sprintf(`{"gid":"p77","name":%q,"workspace":{"gid":"w1"}}`, fakeasana.Body(r)["name"])
+	})
+	// The rest: t1's attachments, a section made, and nothing for any other read.
+	srv.Handle("/", func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/tasks/t1" || strings.HasPrefix(r.URL.Path, "/tasks/t1?"):
-			fmt.Fprint(w, `{"data":{"gid":"t1","name":"ソファを買う","assignee":{"gid":"me","name":"Me"},"memberships":[{"project":{"gid":"p1","name":"新居プロジェクト"},"section":{"gid":"s1","name":"家具"}},{"project":{"gid":"p2","name":"経理"},"section":{"gid":"s9","name":"未"}}]}}`)
-		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/tasks/") && strings.Count(r.URL.Path, "/") == 2:
-			fmt.Fprintf(w, `{"data":{"gid":%q,"name":"task"}}`, strings.TrimPrefix(r.URL.Path, "/tasks/"))
 		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/attachments") && (strings.Contains(r.URL.Path, "t1") || r.URL.Query().Get("parent") == "t1"):
-			fmt.Fprint(w, `{"data":[{"gid":"a1","name":"見積.pdf"}]}`)
-		case r.Method == http.MethodPost && r.URL.Path == "/projects":
-			var body struct{ Data map[string]any }
-			_ = json.NewDecoder(r.Body).Decode(&body)
-			fmt.Fprintf(w, `{"data":{"gid":"p77","name":%q,"workspace":{"gid":"w1"}}}`, body.Data["name"])
+			fakeasana.WriteData(w, `[{"gid":"a1","name":"見積.pdf"}]`)
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/sections"):
-			fmt.Fprint(w, `{"data":{"gid":"s77","name":"x"}}`)
-		case r.URL.Path == "/users/me":
-			fmt.Fprint(w, `{"data":{"gid":"me","name":"Me"}}`)
+			fakeasana.WriteData(w, `{"gid":"s77","name":"x"}`)
 		case r.Method == http.MethodGet:
-			fmt.Fprint(w, `{"data":[]}`)
+			fakeasana.WriteData(w, `[]`)
 		default:
-			fmt.Fprint(w, `{"data":{}}`)
+			fakeasana.WriteData(w, `{}`)
 		}
-	}))
-	t.Cleanup(srv.Close)
+	})
 	api := asana.NewClient(srv.Client())
 	api.BaseURL, api.MaxRetries = srv.URL, 0
-	return &sync.Syncer{API: api, Store: st}, &reqs
+	return &sync.Syncer{API: api, Store: st}, srv.Paths
 }
 
 // Online, the task's details are fetched first, and moving is offered too: it says the
@@ -338,8 +334,8 @@ func TestDeskMoveOnline(t *testing.T) {
 			t.Errorf("lacks %q:\n%s", want, s)
 		}
 	}
-	if !slices.Contains(*reqs, "GET /tasks/t1") {
-		t.Errorf("the details were not fetched: %v", *reqs)
+	if !slices.Contains(reqs(), "GET /tasks/t1") {
+		t.Errorf("the details were not fetched: %v", reqs())
 	}
 	h.choose("手元に移す (Asana からは削除)")
 	if !strings.Contains(h.m.status, "手元に移しました: ソファを買う") {
@@ -354,7 +350,7 @@ func TestDeskMoveOnline(t *testing.T) {
 	if !slices.Equal(deletes, []string{"t1"}) {
 		t.Errorf("queued deletes %v", deletes)
 	}
-	for _, r := range *reqs {
+	for _, r := range reqs() {
 		if strings.Contains(r, gid.DeskPrefix) {
 			t.Errorf("asked Asana about the desk: %s", r)
 		}
@@ -715,8 +711,8 @@ func TestDeskSendProject(t *testing.T) {
 	if !strings.Contains(h.m.status, "Asana に上げました: 作業メモ（") {
 		t.Fatalf("status %q", h.m.status)
 	}
-	if !slices.Contains(*reqs, "POST /projects") {
-		t.Errorf("no project made: %v", *reqs)
+	if !slices.Contains(reqs(), "POST /projects") {
+		t.Errorf("no project made: %v", reqs())
 	}
 	if n := len(h.opsOf(outbox.KindCreateTask)); n != 4 {
 		t.Errorf("queued %d tasks, want 4 (2 and their subtasks)", n)
@@ -724,7 +720,7 @@ func TestDeskSendProject(t *testing.T) {
 	if n := len(h.opsOf(outbox.KindAddComment)); n != 2 {
 		t.Errorf("queued %d comments, want 2", n)
 	}
-	for _, r := range *reqs {
+	for _, r := range reqs() {
 		if strings.Contains(r, gid.DeskPrefix) {
 			t.Errorf("asked Asana about the desk: %s", r)
 		}
@@ -733,7 +729,7 @@ func TestDeskSendProject(t *testing.T) {
 
 // projectSendHarness is TestDeskSendProject's setup: two teams, the 作業メモ project of
 // deskNotes, the sidebar on it, and Asana online (fakeTaskAsana).
-func projectSendHarness(t *testing.T) (h *harness, st *store.Store, memo, task string, reqs *[]string) {
+func projectSendHarness(t *testing.T) (h *harness, st *store.Store, memo, task string, reqs func() []string) {
 	t.Helper()
 	st = fixtureStore(t)
 	if err := st.UpsertWorkspaces(context.Background(), []asana.Workspace{{GID: "w1", Name: "家"}}); err != nil {
@@ -775,11 +771,11 @@ func TestDeskSendProjectWhileSendingSinceStays(t *testing.T) {
 		t.Fatalf("status %q", h.m.status)
 	}
 	looked := false
-	for _, r := range *reqs {
+	for _, r := range reqs() {
 		looked = looked || strings.HasPrefix(r, "GET ") && strings.Contains(r, "projects")
 	}
-	if !looked || slices.Contains(*reqs, "POST /projects") {
-		t.Errorf("SendProject did not look for the project first: %v", *reqs)
+	if !looked || slices.Contains(reqs(), "POST /projects") {
+		t.Errorf("SendProject did not look for the project first: %v", reqs())
 	}
 }
 
@@ -796,7 +792,7 @@ func TestDeskSendProjectWithATaskBeingSent(t *testing.T) {
 		t.Fatalf("no confirmation: %q %+v", h.m.status, p)
 	}
 	h.choose("上げる")
-	if !strings.Contains(h.m.status, "Asana に上げました: 作業メモ（") || !slices.Contains(*reqs, "POST /projects") {
-		t.Fatalf("status %q, reqs %v", h.m.status, *reqs)
+	if !strings.Contains(h.m.status, "Asana に上げました: 作業メモ（") || !slices.Contains(reqs(), "POST /projects") {
+		t.Fatalf("status %q, reqs %v", h.m.status, reqs())
 	}
 }

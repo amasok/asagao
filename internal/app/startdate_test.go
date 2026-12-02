@@ -16,7 +16,7 @@ import (
 
 func TestUpdateStartOn(t *testing.T) {
 	st, tasks := newUpdate()
-	u, err := tasks.Update(context.Background(), "123", UpdateTaskInput{Start: ptr("today"), Due: ptr("+7d")})
+	u, _, err := tasks.Update(context.Background(), "123", UpdateTaskInput{Start: ptr("today"), Due: ptr("+7d")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +29,7 @@ func TestUpdateStartOn(t *testing.T) {
 	}
 	// "" clears it.
 	st, tasks = newUpdate()
-	if _, err := tasks.Update(context.Background(), "123", UpdateTaskInput{Start: ptr("")}); err != nil {
+	if _, _, err := tasks.Update(context.Background(), "123", UpdateTaskInput{Start: ptr("")}); err != nil {
 		t.Fatal(err)
 	}
 	if v, ok := st.changes[0]["start_on"]; !ok || v != "" {
@@ -37,7 +37,7 @@ func TestUpdateStartOn(t *testing.T) {
 	}
 	// A date that cannot be read is a start_on FieldError, and nothing is written.
 	st, tasks = newUpdate()
-	_, err = tasks.Update(context.Background(), "123", UpdateTaskInput{Start: ptr("someday")})
+	_, _, err = tasks.Update(context.Background(), "123", UpdateTaskInput{Start: ptr("someday")})
 	var fe *FieldError
 	if !errors.As(err, &fe) || fe.Field != "start_on" {
 		t.Fatalf("err = %v, want a start_on FieldError", err)

@@ -2,53 +2,36 @@ package mcpserver
 
 import (
 	"context"
-	"fmt"
 	"github.com/amasok/asagao/internal/wire"
 	"net/http"
-	"net/http/httptest"
 	"strings"
-	gosync "sync"
 	"testing"
 
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/sync"
+	"github.com/amasok/asagao/internal/testsupport/fakeasana"
 )
 
 // #54: list_tasks on a project whose tasks are not cached fetches them first (online), or
 // says they are missing (offline); search_tasks says how many projects it did not look in.
 
-func lazyServer(t *testing.T) (*httptest.Server, func() []string) {
-	var mu gosync.Mutex
-	var log []string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		q := r.URL.Query()
-		mu.Lock()
-		log = append(log, r.Method+" "+r.URL.Path+" "+q.Get("project"))
-		mu.Unlock()
-		switch p := r.URL.Path; {
-		case p == "/users/me":
-			fmt.Fprint(w, `{"data":{"gid":"me","name":"Me"}}`)
-		case p == "/events":
-			w.WriteHeader(http.StatusPreconditionFailed)
-			fmt.Fprint(w, `{"errors":[{"message":"Sync token invalid"}],"sync":"T1"}`)
-		case p == "/projects/p2/sections":
-			fmt.Fprint(w, `{"data":[{"gid":"s9","name":"Todo"}]}`)
-		case p == "/projects/p2/custom_field_settings", p == "/status_updates":
-			fmt.Fprint(w, `{"data":[]}`)
-		case p == "/tasks" && q.Get("project") == "p2":
-			fmt.Fprint(w, `{"data":[{"gid":"x1","name":"見積もり","assignee":{"gid":"u2"},"memberships":[{"project":{"gid":"p2"},"section":{"gid":"s9"}}]}]}`)
-		default:
-			w.WriteHeader(http.StatusNotFound)
-			fmt.Fprint(w, `{"errors":[{"message":"not here"}]}`)
+func lazyServer(t *testing.T) (*fakeasana.Server, func() []string) {
+	srv := fakeasana.New(t)
+	srv.NotFound()
+	srv.Me("me", "Me")
+	srv.EventsExpired("T1")
+	srv.Data("/projects/p2/sections", `[{"gid":"s9","name":"Todo"}]`)
+	srv.Data("/projects/p2/custom_field_settings", `[]`)
+	srv.Data("/status_updates", `[]`)
+	srv.Handle("/tasks", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("project") != "p2" {
+			fakeasana.WriteError(w, http.StatusNotFound, "not here")
+			return
 		}
-	}))
-	t.Cleanup(srv.Close)
-	return srv, func() []string {
-		mu.Lock()
-		defer mu.Unlock()
-		return append([]string(nil), log...)
-	}
+		fakeasana.WriteData(w, `[{"gid":"x1","name":"見積もり","assignee":{"gid":"u2"},"memberships":[{"project":{"gid":"p2"},"section":{"gid":"s9"}}]}]`)
+	})
+	return srv, srv.Paths
 }
 
 func TestListTasksFetchesUnfetchedProject(t *testing.T) {

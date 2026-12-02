@@ -27,8 +27,8 @@ const maxAttachmentSize = 100 << 20
 // not yet in the store (e.g. images pasted into the description) are looked up first, see
 // downloadUnknown.
 func (s *Details) DownloadAttachment(ctx context.Context, taskGID, gid string) (string, error) {
-	if localgid.IsDesk(taskGID) || localgid.IsDesk(gid) {
-		return "", fmt.Errorf("attachment %s of %s: %w", gid, taskGID, model.ErrDeskGID)
+	if taskGID != "" && localgid.PlaceOf(taskGID) != localgid.PlaceAsana || localgid.PlaceOf(gid) != localgid.PlaceAsana {
+		return "", fmt.Errorf("attachment %s of %s: %w", gid, taskGID, model.ErrNotAsanaGID)
 	}
 	a, err := s.Store.GetAttachment(ctx, gid)
 	if errors.Is(err, readmodel.ErrNotFound) {

@@ -90,7 +90,7 @@ func TestResolveCustomTypeErrors(t *testing.T) {
 func TestUpdateSendsCustomType(t *testing.T) {
 	tasks, st := kindTasks(bugKind)
 	name, status := "バグ", "完了"
-	if _, err := tasks.Update(context.Background(), "9", UpdateTaskInput{Subtype: &name, CustomTypeStatus: &status}); err != nil {
+	if _, _, err := tasks.Update(context.Background(), "9", UpdateTaskInput{Subtype: &name, CustomTypeStatus: &status}); err != nil {
 		t.Fatal(err)
 	}
 	if len(st.changes) != 1 || st.changes[0]["resource_subtype"] != "custom" || st.changes[0]["custom_type"] != "ct1" || st.changes[0]["custom_type_status_option"] != "cs2" {

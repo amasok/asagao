@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"slices"
 	"testing"
+
+	"github.com/amasok/asagao/internal/asana/model"
 )
 
 func TestSearchTasksQuery(t *testing.T) {
@@ -127,9 +129,6 @@ func TestTaskByCustomID(t *testing.T) {
 				t.Error("no opt_fields")
 			}
 			fmt.Fprint(w, `{"data":{"gid":"t1","name":"直す"}}`)
-		case "/workspaces/w1/tasks/custom_id/A%2FB":
-			w.WriteHeader(http.StatusNotFound)
-			fmt.Fprint(w, `{"errors":[{"message":"Not Found"}]}`)
 		default:
 			t.Errorf("path %s", r.URL.EscapedPath())
 			w.WriteHeader(http.StatusNotFound)
@@ -140,8 +139,8 @@ func TestTaskByCustomID(t *testing.T) {
 	if err != nil || task.GID != "t1" || task.Name != "直す" {
 		t.Fatalf("task %+v %v", task, err)
 	}
-	var apiErr *Error
-	if _, err := c.TaskByCustomID(ctx, "w1", "A/B"); err == nil || !errors.As(err, &apiErr) || apiErr.Status != 404 {
+	// A slash is not in a custom ID: refused before anything is sent (Issue #107).
+	if _, err := c.TaskByCustomID(ctx, "w1", "A/B"); !errors.Is(err, model.ErrNotAsanaGID) {
 		t.Fatalf("slash: %v", err)
 	}
 	for _, bad := range []string{"", ".", ".."} {

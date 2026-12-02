@@ -30,7 +30,7 @@ func inboxStore(t *testing.T, state store.InboxState) (*store.Store, string) {
 		t.Fatal(err)
 	}
 	st := createStoreAt(t, filepath.Join(config.DataDir(), "store.db"))
-	task, err := createTask(ctx, localFor(st), createOpts{name: "棚を組む"}, time.Now())
+	task, err := createTaskGID(ctx, localFor(st), createOpts{name: "棚を組む"}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
