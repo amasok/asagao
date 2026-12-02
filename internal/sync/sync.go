@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/plan"
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 const (
@@ -36,30 +37,8 @@ type Config struct {
 	LazyProjects bool
 }
 
-type Result struct {
-	Full bool `json:"full"`
-	// Poll: every project was fetched with modified_since (see PollInterval). Otherwise
-	// projects were brought up to date from their events.
-	Poll       bool       `json:"poll"`
-	Events     int        `json:"events"`              // events read
-	Fallbacks  int        `json:"fallbacks,omitempty"` // projects fetched again because their events could not be used
-	Push       PushResult `json:"push"`
-	Workspaces int        `json:"workspaces"`
-	Projects   int        `json:"projects"` // projects whose tasks were synced
-	// Listed is the projects only listed: their tasks are fetched once opened (#54).
-	Listed int `json:"listed"`
-	// CompletedPending: completed tasks of what was fetched for the first time are still to
-	// fetch (Syncer.DeferCompleted): call FetchCompleted.
-	CompletedPending bool `json:"completed_pending,omitempty"`
-	// Requests is how many HTTP requests were sent to Asana (if the client counts them).
-	Requests int64 `json:"requests"`
-	Tasks    int   `json:"tasks"`
-	Pruned   int64 `json:"pruned"`
-	// OrderPending: sections and parents whose order (#51) Asana could not give: the
-	// next sync lists them again.
-	OrderPending int           `json:"order_pending,omitempty"`
-	Duration     time.Duration `json:"duration_ns"`
-}
+// Result is what one sync did (readmodel.SyncResult).
+type Result = readmodel.SyncResult
 
 // Run syncs Asana into the store.
 //
@@ -475,9 +454,4 @@ func (s *Details) fetchDependencies(ctx context.Context, t model.Task) {
 }
 
 // AttachmentsError means a task's details were refreshed except for its attachments.
-type AttachmentsError struct{ Err error }
-
-func (e *AttachmentsError) Error() string {
-	return "添付ファイルを取得できませんでした: " + e.Err.Error()
-}
-func (e *AttachmentsError) Unwrap() error { return e.Err }
+type AttachmentsError = readmodel.AttachmentsError

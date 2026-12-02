@@ -7,6 +7,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/sync"
 )
@@ -161,7 +162,7 @@ func (s *Server) createTaskFromTemplate(ctx context.Context, _ *mcp.CallToolRequ
 	if err != nil {
 		return nil, MadeOutput{}, err
 	}
-	tmpl, err := sync.PickTemplate(list, in.Template,
+	tmpl, err := app.PickTemplate(list, in.Template,
 		func(t model.TaskTemplate) string { return t.GID }, func(t model.TaskTemplate) string { return t.Name })
 	if err != nil {
 		return nil, MadeOutput{}, err
@@ -198,7 +199,7 @@ func (s *Server) createProjectFromTemplate(ctx context.Context, _ *mcp.CallToolR
 	if err != nil {
 		return nil, MadeOutput{}, err
 	}
-	tmpl, err := sync.PickTemplate(list, in.Template,
+	tmpl, err := app.PickTemplate(list, in.Template,
 		func(t model.ProjectTemplate) string { return t.GID }, func(t model.ProjectTemplate) string { return t.Name })
 	if err != nil {
 		return nil, MadeOutput{}, err

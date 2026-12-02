@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/plan"
 )
 
@@ -48,6 +49,24 @@ func TestTemplatesOffered(t *testing.T) {
 	} {
 		if got := TemplatesOffered(ctx, syncStateMap(tc.state), plan.TaskTemplates, "w1", now); got != tc.want {
 			t.Errorf("%v: offered = %v, want %v", tc.state, got, tc.want)
+		}
+	}
+}
+
+func TestPickTemplate(t *testing.T) {
+	list := []model.TaskTemplate{{GID: "1", Name: "週次レビュー"}, {GID: "2", Name: "月次レビュー"}, {GID: "3", Name: "Review"}}
+	pick := func(key string) (string, error) {
+		t, err := PickTemplate(list, key, func(t model.TaskTemplate) string { return t.GID }, func(t model.TaskTemplate) string { return t.Name })
+		return t.GID, err
+	}
+	for key, want := range map[string]string{"2": "2", "週次レビュー": "1", "週次": "1", "review": "3", " 月次 ": "2"} {
+		if got, err := pick(key); err != nil || got != want {
+			t.Errorf("%q = %q %v, want %q", key, got, err, want)
+		}
+	}
+	for _, key := range []string{"", "レビュー", "無い"} {
+		if got, err := pick(key); err == nil {
+			t.Errorf("%q = %q, want an error", key, got)
 		}
 	}
 }

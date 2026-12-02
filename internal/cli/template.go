@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/sync"
 )
@@ -148,7 +149,7 @@ func (a *app) templateNewTaskCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			tmpl, err := sync.PickTemplate(list, args[1], taskTemplateGID, taskTemplateName)
+			tmpl, err := usecase.PickTemplate(list, args[1], taskTemplateGID, taskTemplateName)
 			if err != nil {
 				return err
 			}
@@ -205,7 +206,7 @@ func (a *app) templateNewProjectCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			tmpl, err := sync.PickTemplate(list, args[0], projectTemplateGID, projectTemplateName)
+			tmpl, err := usecase.PickTemplate(list, args[0], projectTemplateGID, projectTemplateName)
 			if err != nil {
 				return err
 			}
