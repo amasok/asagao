@@ -1,0 +1,235 @@
+package cli
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
+	"github.com/amasok/asagao/internal/auth"
+	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/richtext"
+	"github.com/amasok/asagao/internal/ui/format"
+)
+
+// How a write command reports what it did: it sends the outbox right after the write, and
+// says what reached Asana, what stays on this computer and what was discarded.
+
+// writeResult is the JSON output of write commands.
+type writeResult struct {
+	TaskGID   string `json:"task_gid,omitempty"`
+	CommentID string `json:"comment_gid,omitempty"`
+	// TimeEntryID is the time tracking entry `time add` recorded (its real gid once sent,
+	// a local one until then).
+	TimeEntryID string `json:"time_entry_gid,omitempty"`
+	// SectionGID is the section `section create` made (its Asana gid once sent).
+	SectionGID string                `json:"section_gid,omitempty"`
+	Sent       bool                  `json:"sent"`
+	Push       *readmodel.PushResult `json:"push,omitempty"`
+	// Discarded lists queued changes dropped because what they changed was deleted in Asana
+	// (by this push or an earlier one not shown yet).
+	Discarded []readmodel.Discard `json:"discarded,omitempty"`
+	Error     string              `json:"error,omitempty"`
+	// Quick is what `task create --quick` read from the name.
+	Quick *quickAddJSON `json:"quick,omitempty"`
+	// LocalOnly is set for a write to local-only (desk:) data: kept on this computer,
+	// nothing is sent (Sent stays false) and nothing is to be retried; Note says so.
+	LocalOnly bool   `json:"local_only,omitempty"`
+	Note      string `json:"note,omitempty"`
+
+	// results are what the use cases said of the writes: which of them were queued to be
+	// sent (NeedsPush) and which stay on this computer.
+	results []usecase.WriteResult
+}
+
+// noteLocalOnly is the note of a write to local-only data (as the MCP tools word it).
+const noteLocalOnly = usecase.NoteLocalOnly
+
+// wrote is r with what the use cases' writes did.
+func (r writeResult) wrote(rs ...usecase.WriteResult) writeResult {
+	r.results = append(r.results, rs...)
+	return r
+}
+
+// taskWrite is the result of a write to task g that use case result res tells of.
+func taskWrite(g string, res usecase.WriteResult) writeResult {
+	return writeResult{TaskGID: g}.wrote(res)
+}
+
+// localOnlyDone is what the text output adds to a write to local-only data.
+const localOnlyDone = "（手元だけ。Asana には送りません）"
+
+// onDesk reports whether r is a write to local-only data only: said so, or every write
+// the use cases told of stays on this computer.
+func (r writeResult) onDesk() bool {
+	if r.LocalOnly {
+		return true
+	}
+	if len(r.results) == 0 {
+		return false
+	}
+	for _, x := range r.results {
+		if x.NeedsPush {
+			return false
+		}
+	}
+	return true
+}
+
+// stays reports whether task g was written where nothing is sent: as the use case's
+// result for g says, or (a write that returned none for g) as g's place says.
+func (r writeResult) stays(g string) bool {
+	for _, x := range r.results {
+		if slices.Contains(x.GIDs, g) {
+			return !x.NeedsPush
+		}
+	}
+	return usecase.LocalOnly(g)
+}
+
+// reportLocalOnly reports a write to local-only data: nothing is pushed.
+func (a *app) reportLocalOnly(cmd *cobra.Command, r writeResult, done string) error {
+	r.LocalOnly, r.Sent, r.Note = true, false, noteLocalOnly
+	if a.json {
+		return a.printJSON(r)
+	}
+	fmt.Fprintln(cmd.OutOrStdout(), done+localOnlyDone)
+	return nil
+}
+
+// printDiscard prints a dropped change with what the user wrote in full, so it can be
+// recovered (copied back into Asana).
+func printDiscard(w io.Writer, d readmodel.Discard) {
+	when := ""
+	if t, err := time.Parse(time.RFC3339, d.DiscardedAt); err == nil {
+		when = "  (" + t.Local().Format("2006-01-02 15:04") + ")"
+	}
+	fmt.Fprintln(w, "  - "+format.DiscardLine(d)+when)
+	for _, dt := range format.DiscardDetails(d, richtext.ToEditableMarkdown) {
+		fmt.Fprintf(w, "      %s:\n", dt.Label)
+		for _, l := range strings.Split(strings.TrimRight(dt.Text, "\n"), "\n") {
+			fmt.Fprintln(w, "        "+l)
+		}
+	}
+}
+
+// takeDiscards returns the dropped changes not shown yet and marks them as shown. When
+// print is set they are printed to w first.
+func takeDiscards(ctx context.Context, st *Local, w io.Writer, print bool) []readmodel.Discard {
+	// on a failure to mark them, they are shown again next time
+	t, err := st.App.Outbox().TakeDiscards(ctx)
+	if err != nil {
+		return nil
+	}
+	if print { // changes deleted by a reset were confirmed by the user
+		printAnnounced(w, t.Announce)
+	}
+	return t.All
+}
+
+// printAnnounced prints the dropped changes to tell, under their headings: the changes to
+// something deleted in Asana, then the sends of local-only tasks that Asana refused (they
+// went back to the desk).
+func printAnnounced(w io.Writer, ds []readmodel.Discard) {
+	if len(ds) == 0 {
+		return
+	}
+	for _, heading := range []string{format.DiscardNotice, format.DiscardReturnedNotice} {
+		first := true
+		for _, d := range ds {
+			if format.DiscardHeading(d) != heading {
+				continue
+			}
+			if first {
+				fmt.Fprintln(w, heading+":")
+				first = false
+			}
+			printDiscard(w, d)
+		}
+	}
+	fmt.Fprintln(w, "  （あとで見るには `asagao outbox discarded`）")
+}
+
+func (a *app) reportWrite(cmd *cobra.Command, st *Local, r writeResult, done string) error {
+	if d, ok := st.Store.(*dryRunStore); ok {
+		return a.reportDryRun(cmd, d, r)
+	}
+	if r.onDesk() {
+		return a.reportLocalOnly(cmd, r, done)
+	}
+	ctx := cmd.Context()
+	var all, tasks []string // the local-only ones of all are not pushed
+	if r.TaskGID != "" {
+		all = strings.Split(r.TaskGID, ",")
+	}
+	for _, g := range all {
+		if !r.stays(g) {
+			tasks = append(tasks, g)
+		}
+	}
+	rep := a.pushUseCase(st).Run(ctx, a.pushConnect(st), usecase.PushTarget{TaskGIDs: tasks, SectionGID: r.SectionGID, TimeEntryGID: r.TimeEntryID})
+	out := cmd.OutOrStdout()
+	// The discards not shown yet: this push's and those of an earlier push or another
+	// process's (which may have dropped this change while it sent the outbox).
+	r.Discarded = takeDiscards(ctx, st, out, !a.json)
+	rep.Drop(r.Discarded)
+	r.Push, r.Sent = rep.Result, rep.Sent
+	if rep.Err != nil {
+		r.Error = rep.Err.Error()
+	}
+	for i, k := 0, 0; i < len(all) && k < len(rep.TaskGIDs); i++ {
+		if !r.stays(all[i]) {
+			all[i], k = rep.TaskGIDs[k], k+1
+		}
+	}
+	r.TaskGID = strings.Join(all, ",")
+	r.SectionGID, r.TimeEntryID = rep.SectionGID, rep.TimeEntryGID
+	if a.json {
+		return a.printJSON(r)
+	}
+	fmt.Fprintln(out, a.pushText(ctx, st, rep, done))
+	return nil
+}
+
+// pushText says what a write (done) did, with what the push right after it did (rep).
+func (a *app) pushText(ctx context.Context, st *Local, rep usecase.PushReport, done string) string {
+	switch {
+	case rep.Outcome == usecase.PushInboxReadOnly:
+		return fmt.Sprintf("%s。ただし Asana が受け付けなかったため、元に戻しました\n%s", done, readmodel.InboxReadOnlyMessage(a.cfg.Auth.Scopes))
+	case rep.Outcome == usecase.PushAccountChanged:
+		return fmt.Sprintf("%s（まだ送っていません）\n%v", done, accountChanged(ctx, st))
+	case rep.Dropped:
+		return fmt.Sprintf("%s。ただし対象のタスクが Asana で削除されていたため、変更は破棄されました", done)
+	case rep.Outcome == usecase.PushBusy:
+		return fmt.Sprintf("%s（別の asagao が送信中です。この変更もそちらで送られます）", done)
+	case rep.Outcome == usecase.PushNotLoggedIn || rep.Outcome == usecase.PushLoginRejected:
+		return fmt.Sprintf("%s（ログインが必要なため未送信。ログインしたあとの sync で送ります: %s）", done, rep.LoginHelp)
+	case rep.Err != nil:
+		return fmt.Sprintf("%s（オフラインのため未送信。次の sync で送ります: %v）", done, rep.Err)
+	case !rep.Sent:
+		return fmt.Sprintf("%s（送信できなかった変更があります。`asagao outbox list` で確認してください）", done)
+	}
+	return fmt.Sprintf("%s（Asana に送信しました）", done)
+}
+
+// pushUseCase is the use case that sends the outbox right after a write. Failing to send
+// is not an error for the command: the change is saved locally and the next sync sends it.
+func (a *app) pushUseCase(st *Local) usecase.PushNow {
+	return st.App.PushNow(auth.LoginHelp)
+}
+
+// pushConnect connects to Asana for pushUseCase. A dry run never gets there.
+func (a *app) pushConnect(st *Local) func(context.Context) (usecase.Pusher, error) {
+	return func(ctx context.Context) (usecase.Pusher, error) {
+		if a.dryRun {
+			return nil, errDryRunSend
+		}
+		return a.remote(ctx, st).Pusher(ctx, gid.PlaceAsana)
+	}
+}
