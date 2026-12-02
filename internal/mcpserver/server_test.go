@@ -235,11 +235,11 @@ func fakeAsana(t *testing.T) *fakeasana.Server {
 func TestWritesOnlineAreSent(t *testing.T) {
 	st := seed(t)
 	srv := fakeAsana(t)
-	cs := connect(t, &Server{App: wire.UseCases(st), NewSyncer: func(context.Context) (*sync.Syncer, error) {
+	cs := connect(t, &Server{App: wire.UseCases(st), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 		api := asana.NewClient(srv.Client())
 		api.BaseURL = srv.URL
 		return &sync.Syncer{API: api, Store: st, Cfg: sync.Config{CompletedDays: 14}}, nil
-	}})
+	}, nil)})
 
 	var w WriteOutput
 	call(t, cs, "update_task", map[string]any{"gid": "t2", "completed": true}, &w)
@@ -356,7 +356,7 @@ func TestGetAttachmentReturnsImage(t *testing.T) {
 	_ = os.WriteFile(path, buf.Bytes(), 0o600)
 	_ = st.UpsertAttachment(ctx, "t1", asana.Attachment{GID: "42", Name: "plan.png"})
 	_ = st.SetAttachmentPath(ctx, "42", path)
-	cs := connect(t, &Server{App: wire.UseCases(st), LocalSyncer: localSyncer(st)})
+	cs := connect(t, &Server{App: wire.UseCases(st), Remote: remoteFor(nil, localSyncer(st))})
 	res := call(t, cs, "get_attachment", map[string]any{"gid": "42", "task_gid": "t1"}, nil)
 	if res.IsError || len(res.Content) == 0 {
 		t.Fatalf("result = %+v", res)

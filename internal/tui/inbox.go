@@ -11,7 +11,6 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/sync"
 )
 
 // The inbox scope: the user's Asana notifications (cached by sync), newest first and
@@ -30,13 +29,13 @@ func (m *Model) inboxScope() scope {
 		}
 		sc := scope{kind: scopeInbox, name: name}
 		if m.inbox.WriteForbidden {
-			sc.notice = sync.InboxReadOnlyMessage(m.deps.AuthScopes)
+			sc.notice = readmodel.InboxReadOnlyMessage(m.deps.AuthScopes)
 		}
 		return sc
 	}
 	sc := scope{kind: scopeRecent, name: "最近の更新"}
 	if m.inbox.Status != "" { // tried and failed (not merely "not synced yet")
-		sc.notice = sync.InboxUnavailableMessage(m.inbox, m.deps.AuthScopes)
+		sc.notice = readmodel.InboxUnavailableMessage(m.inbox, m.deps.AuthScopes)
 	}
 	return sc
 }

@@ -45,7 +45,7 @@ func TestLoginProblemsAreExplainedAndNewLoginIsUsed(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	builds := 0
-	cs := connect(t, &Server{App: wire.UseCases(st), NewSyncer: func(context.Context) (*sync.Syncer, error) {
+	cs := connect(t, &Server{App: wire.UseCases(st), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 		mu.Lock()
 		tok := stored
 		mu.Unlock()
@@ -58,7 +58,7 @@ func TestLoginProblemsAreExplainedAndNewLoginIsUsed(t *testing.T) {
 		api.MaxRetries = 0
 		api.AuthHint = (&auth.Source{Method: "personal_access_token"}).UnauthorizedHint()
 		return &sync.Syncer{API: api, Store: st, Cfg: sync.Config{CompletedDays: 14}}, nil
-	}})
+	}, nil)})
 
 	// 1. Not logged in.
 	var w WriteOutput

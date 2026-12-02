@@ -91,7 +91,7 @@ func (m *Model) loadGoalList(fetch bool) tea.Cmd {
 	g.seq++
 	g.fetched = false
 	seq, portfolios, current := g.seq, g.portfolios, g.current
-	uc, syncer, ctx := m.goalUseCases(), m.syncer, m.ctx
+	uc, syncer, ctx := m.goalUseCases(), m.asana(), m.ctx
 	load := func(fetched bool, ferr error) tea.Msg {
 		msg := goalListMsg{seq: seq, fetched: fetched, fetch: ferr}
 		if portfolios {
@@ -127,7 +127,7 @@ func (m *Model) loadGoalDetail(page goalPage, fetch bool) tea.Cmd {
 	g.seq++
 	g.fetched = false
 	seq := g.seq
-	uc, syncer, ctx := m.goalUseCases(), m.syncer, m.ctx
+	uc, syncer, ctx := m.goalUseCases(), m.asana(), m.ctx
 	load := func(fetched bool, ferr error) tea.Msg {
 		msg := goalDetailMsg{seq: seq, fetched: fetched, fetch: ferr}
 		if page.portfolio != "" {

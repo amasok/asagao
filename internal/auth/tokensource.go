@@ -72,10 +72,18 @@ func LoginHelp(err error) string {
 // ASANA_TOKEN (a Personal Access Token) takes precedence over stored credentials. A stored
 // PAT is used as is (it has no refresh token); OAuth tokens are refreshed and saved back.
 func TokenSource(ctx context.Context, cfg config.AuthConfig, store tokenstore.Store) (*Source, error) {
+	return TokenSourceFor(ctx, ctx, cfg, store)
+}
+
+// TokenSourceFor is TokenSource with the credentials read within load, and what the source
+// keeps doing (refreshing and saving the tokens) done with base: a source that outlives
+// the call that made it (app.Remote keeps it) is made with the process's context as base.
+func TokenSourceFor(base, load context.Context, cfg config.AuthConfig, store tokenstore.Store) (*Source, error) {
+	ctx := base
 	if pat := os.Getenv(EnvToken); pat != "" {
 		return &Source{TokenSource: patSource(pat), Method: tokenstore.MethodPAT, FromEnv: true}, nil
 	}
-	creds, err := store.Load(ctx)
+	creds, err := store.Load(load)
 	if errors.Is(err, tokenstore.ErrNotFound) {
 		return nil, ErrNotLoggedIn
 	}

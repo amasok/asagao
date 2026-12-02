@@ -7,7 +7,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/sync"
 )
 
 // The inbox tools: list_inbox (read) and mark_notifications (write, hidden with ReadOnly).
@@ -58,10 +57,10 @@ func (s *Server) listInbox(ctx context.Context, _ *mcp.CallToolRequest, in ListI
 	out := InboxOutput{Available: v.State.Available(), Notifications: v.Notifications, Unread: v.Unread, Recent: v.Recent}
 	switch {
 	case !out.Available:
-		out.Notice = sync.InboxUnavailableMessage(v.State, s.AuthScopes)
+		out.Notice = readmodel.InboxUnavailableMessage(v.State, s.AuthScopes)
 		out.Notifications = []readmodel.Notification{}
 	case v.State.WriteForbidden:
-		out.Notice = sync.InboxReadOnlyMessage(s.AuthScopes)
+		out.Notice = readmodel.InboxReadOnlyMessage(s.AuthScopes)
 	}
 	return nil, out, nil
 }

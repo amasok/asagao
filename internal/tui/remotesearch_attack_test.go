@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/sync"
 )
 
 // A late answer for an older search does not replace what Asana found for the current one (#36).
@@ -43,13 +43,13 @@ func TestRemoteSearchWithoutSyncer(t *testing.T) {
 	if h.m.nameFinder() != nil {
 		t.Fatal("nil syncer became a non-nil NameFinder")
 	}
-	h.m.deps.NewSyncer = func(context.Context) (*sync.Syncer, error) { return nil, errors.New("no token\x1b[2J") }
+	h.m.deps.Remote = connecting(func(context.Context) (app.AsanaPort, error) { return nil, errors.New("no token\x1b[2J") })
 	h.m.search.query = "x"
 	h.run(h.m.searchAsana())
 	if s := h.m.status; strings.ContainsRune(s, 0x1b) || !strings.Contains(s, "Asana では探せませんでした") {
 		t.Fatalf("status %q", s)
 	}
-	if h.m.syncer != nil {
+	if h.m.asana() != nil {
 		t.Fatal("a failed syncer was kept")
 	}
 }
@@ -57,7 +57,7 @@ func TestRemoteSearchWithoutSyncer(t *testing.T) {
 // A search term with control characters is shown clean in the status line.
 func TestRemoteSearchStatusIsTermsafe(t *testing.T) {
 	h := newHarness(t, 160, 30)
-	h.m.deps.NewSyncer = func(context.Context) (*sync.Syncer, error) { return nil, errors.New("x") }
+	h.m.deps.Remote = connecting(func(context.Context) (app.AsanaPort, error) { return nil, errors.New("x") })
 	h.m.search.query = "a\x1b]0;x\x07b"
 	_ = h.m.searchAsana()
 	if strings.ContainsRune(h.m.status, 0x1b) || strings.ContainsRune(h.m.status, 7) {

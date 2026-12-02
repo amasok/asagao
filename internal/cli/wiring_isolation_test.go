@@ -14,12 +14,12 @@ import (
 	"testing"
 	"time"
 
+	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/settings"
 	"github.com/amasok/asagao/internal/store"
-	"github.com/amasok/asagao/internal/sync"
 	"github.com/amasok/asagao/internal/wire"
 )
 
@@ -105,7 +105,7 @@ func (h *isolatedHarness) wiring() Wiring {
 				Sync: settings.SyncConfig{CompletedDays: h.completedDays},
 			}, nil
 		},
-		APIClient: func(_ context.Context, cfg settings.Config, _ string) (sync.AsanaAPI, error) {
+		APIClient: func(_, _ context.Context, cfg settings.Config, _ string) (usecase.AsanaClient, error) {
 			h.apiClientCalls.Add(1)
 			if cfg.Sync.CompletedDays != h.completedDays {
 				h.recordMismatch(fmt.Sprintf("APIClient got CompletedDays=%d, want %d", cfg.Sync.CompletedDays, h.completedDays))
@@ -131,12 +131,12 @@ func (h *isolatedHarness) wiring() Wiring {
 			if !strings.Contains(path, dryRunPrefix) {
 				path = h.dbPath
 			}
-			return StoreOpener(store.Open, wire.UseCases, func(api sync.AsanaAPI, st *store.Store, cfg settings.Config) *sync.Syncer {
+			return StoreOpener(store.Open, wire.UseCases, func(api usecase.AsanaClient, st *store.Store, cfg settings.Config, cacheDir string) (usecase.AsanaPort, error) {
 				h.syncerCalls.Add(1)
 				if cfg.Sync.CompletedDays != h.completedDays {
 					h.recordMismatch(fmt.Sprintf("Syncer got CompletedDays=%d, want %d", cfg.Sync.CompletedDays, h.completedDays))
 				}
-				return wire.Syncer(api, st, cfg)
+				return wire.Port(api, st, cfg, cacheDir)
 			})(ctx, path)
 		},
 		CheckPAT: func(_ context.Context, token, _ string, _ time.Duration, _ func(int, time.Duration)) (*model.User, error) {

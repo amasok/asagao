@@ -12,7 +12,6 @@ import (
 
 	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/sync"
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
@@ -23,7 +22,7 @@ func goalUseCases(st *Local) *usecase.Goals { return st.App.Goals(time.Now) }
 
 // staleNote tells that Asana could not be asked, so what is shown is the cache.
 func staleNote(w io.Writer, err error) {
-	if err != nil && !errors.Is(err, sync.ErrOffline) {
+	if err != nil && !errors.Is(err, readmodel.ErrOffline) {
 		fmt.Fprintf(w, "（Asana から取れなかったため、キャッシュの内容です: %v）\n", err)
 	}
 }
@@ -48,7 +47,7 @@ func (a *app) goalCmd() *cobra.Command {
 			defer st.Close()
 			var stale error
 			if !offline {
-				stale = a.fetch(ctx, st, (*sync.Syncer).FetchGoals)
+				stale = a.fetch(ctx, st, usecase.AsanaOnline.FetchGoals)
 			}
 			l, err := goalUseCases(st).List(ctx, period)
 			if err != nil {
@@ -77,7 +76,7 @@ func (a *app) goalCmd() *cobra.Command {
 			goals := goalUseCases(st)
 			var stale error
 			if !offline {
-				if s, err := a.onlineSyncer(ctx, st); err == nil {
+				if s, err := a.onlineAsana(ctx, st); err == nil {
 					gid, err := goals.ResolveGoal(ctx, args[0])
 					if errors.Is(err, readmodel.ErrNotFound) {
 						// Not cached yet: fetch the list, or take a gid as it is.
@@ -121,7 +120,7 @@ func (a *app) goalCmd() *cobra.Command {
 			defer st.Close()
 			var stale error
 			if !offline {
-				stale = a.fetch(ctx, st, (*sync.Syncer).FetchGoals)
+				stale = a.fetch(ctx, st, usecase.AsanaOnline.FetchGoals)
 			}
 			l, err := goalUseCases(st).List(ctx, "")
 			if err != nil {
@@ -167,7 +166,7 @@ func (a *app) portfolioCmd() *cobra.Command {
 			defer st.Close()
 			var stale error
 			if !offline {
-				stale = a.fetch(ctx, st, (*sync.Syncer).FetchPortfolios)
+				stale = a.fetch(ctx, st, usecase.AsanaOnline.FetchPortfolios)
 			}
 			goals := goalUseCases(st)
 			ps, err := goals.Portfolios(ctx)
@@ -206,7 +205,7 @@ func (a *app) portfolioCmd() *cobra.Command {
 			goals := goalUseCases(st)
 			var stale error
 			if !offline {
-				if s, err := a.onlineSyncer(ctx, st); err == nil {
+				if s, err := a.onlineAsana(ctx, st); err == nil {
 					gid, err := goals.ResolvePortfolio(ctx, args[0])
 					if errors.Is(err, readmodel.ErrNotFound) {
 						stale = s.FetchPortfolios(ctx)
@@ -242,8 +241,8 @@ func (a *app) portfolioCmd() *cobra.Command {
 }
 
 // fetch runs a refresh from Asana when online (nil when offline: the cache is shown).
-func (a *app) fetch(ctx context.Context, st *Local, f func(*sync.Syncer, context.Context) error) error {
-	s, err := a.onlineSyncer(ctx, st)
+func (a *app) fetch(ctx context.Context, st *Local, f func(usecase.AsanaOnline, context.Context) error) error {
+	s, err := a.onlineAsana(ctx, st)
 	if err != nil {
 		return nil
 	}

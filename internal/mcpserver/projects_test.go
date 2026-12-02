@@ -144,11 +144,11 @@ func TestProjectFieldsOnline(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	cs := connect(t, &Server{App: wire.UseCases(st), NewSyncer: func(context.Context) (*sync.Syncer, error) {
+	cs := connect(t, &Server{App: wire.UseCases(st), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 		api := asana.NewClient(srv.Client())
 		api.BaseURL, api.MaxRetries = srv.URL, 0
 		return &sync.Syncer{API: api, Store: st}, nil
-	}})
+	}, nil)})
 	var w ProjectWriteOutput
 	call(t, cs, "update_project", map[string]any{"project": "新居", "due_on": "2027-03-31"}, &w)
 	if w.Sent == nil || !*w.Sent || put["due_on"] != "2027-03-31" {

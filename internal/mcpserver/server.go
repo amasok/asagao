@@ -27,7 +27,6 @@ import (
 	"github.com/amasok/asagao/internal/domain/rich"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/richtext"
-	"github.com/amasok/asagao/internal/sync"
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
@@ -67,11 +66,9 @@ type Server struct {
 	// App is the use cases over the local cache (internal/wire builds them): the tools
 	// read and write through them, never the store itself.
 	App *app.UseCases
-	// NewSyncer creates an authenticated syncer; nil means offline-only.
-	NewSyncer func(ctx context.Context) (*sync.Syncer, error)
-	// LocalSyncer is a syncer without an Asana client, over the same cache: what is cached
-	// only (attachments downloaded before). nil: none.
-	LocalSyncer func() *sync.Syncer
+	// Remote is how the tools reach Asana: it connects when a tool first needs it, and
+	// gives the attachments downloaded before while offline. nil: offline only.
+	Remote *app.Remote
 	// ReadOnly hides the write tools (create_task, update_task, add_comment, ...).
 	ReadOnly bool
 	// CacheDir is where files to upload are copied before sending.
@@ -91,8 +88,27 @@ type Server struct {
 	Version   string
 	Now       func() time.Time
 
-	mu     stdsync.Mutex
-	syncer *sync.Syncer
+	once stdsync.Once
+}
+
+// remote is how the tools reach Asana (Server.Remote, or one that never connects). The
+// read-only server only pulls: the outbox may hold changes the user queued in the TUI or
+// the CLI, which an agent must not be able to send.
+func (s *Server) remote() *app.Remote {
+	s.once.Do(func() {
+		if s.Remote == nil {
+			s.Remote = app.NewRemote(app.RemoteConfig{})
+		}
+		if s.ReadOnly {
+			s.Remote.RestrictToPull()
+		}
+	})
+	return s.Remote
+}
+
+// asana is Asana, reached (connecting when not yet), or why it cannot be.
+func (s *Server) asana(ctx context.Context) (app.AsanaOnline, error) {
+	return s.remote().Port(ctx)
 }
 
 // query reads the local cache.
@@ -277,7 +293,7 @@ type TasksOutput struct {
 	// Note says which tasks are not in the cache yet (a project not fetched, #54).
 	Note string `json:"note,omitempty"`
 	// Fetched is what was fetched from Asana for the project first (#54): tasks, requests.
-	Fetched *sync.OpenResult `json:"fetched,omitempty"`
+	Fetched *readmodel.OpenResult `json:"fetched,omitempty"`
 }
 
 type GetTaskInput struct {
@@ -343,8 +359,8 @@ type SyncStatusOutput struct {
 }
 
 type SyncOutput struct {
-	Result sync.Result      `json:"result"`
-	Status SyncStatusOutput `json:"status"`
+	Result readmodel.SyncResult `json:"result"`
+	Status SyncStatusOutput     `json:"status"`
 	// Note says why nothing was synced (another asagao process is syncing).
 	Note string `json:"note,omitempty"`
 }
@@ -497,7 +513,7 @@ func (s *Server) listTasks(ctx context.Context, _ *mcp.CallToolRequest, in ListT
 		return nil, TasksOutput{}, fmt.Errorf("group_by works on Asana projects only; %s is local-only", f.ProjectGID)
 	}
 	var note string
-	var fetched *sync.OpenResult
+	var fetched *readmodel.OpenResult
 	if f.ProjectGID != "" && !local { // a local project has nothing to fetch from Asana
 		note, fetched = s.openProject(ctx, f.ProjectGID)
 	}
@@ -593,7 +609,7 @@ const (
 )
 
 func (f finder) SearchTasks(ctx context.Context, text string, completed *bool, limit int) (readmodel.RemoteSearchResult, error) {
-	syncer, err := f.s.getSyncer(ctx)
+	syncer, err := f.s.asana(ctx)
 	if err != nil {
 		return readmodel.RemoteSearchResult{}, err
 	}
@@ -603,7 +619,7 @@ func (f finder) SearchTasks(ctx context.Context, text string, completed *bool, l
 }
 
 func (f finder) FindUsers(ctx context.Context, q string) (int, error) {
-	syncer, err := f.s.getSyncer(ctx)
+	syncer, err := f.s.asana(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -613,7 +629,7 @@ func (f finder) FindUsers(ctx context.Context, q string) (int, error) {
 }
 
 func (f finder) FindTags(ctx context.Context, q string) (int, error) {
-	syncer, err := f.s.getSyncer(ctx)
+	syncer, err := f.s.asana(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -766,19 +782,19 @@ func (s *Server) status(ctx context.Context) (SyncStatusOutput, error) {
 
 func (s *Server) sync(ctx context.Context, _ *mcp.CallToolRequest, in SyncInput) (*mcp.CallToolResult, SyncOutput, error) {
 	var out SyncOutput
-	syncer, err := s.getSyncer(ctx)
-	if err != nil {
+	remote := s.remote()
+	if err := remote.Connect(ctx, idgid.PlaceAsana); err != nil {
 		return nil, out, err
 	}
-	if out.Result, err = syncer.Run(ctx, in.Full); err != nil {
-		s.dropSyncerOn(err)
+	var err error
+	if out.Result, err = remote.Sync(ctx, readmodel.SyncOptions{ForceFull: in.Full}); err != nil {
 		if help := auth.LoginHelp(err); help != "" {
 			return nil, out, fmt.Errorf("sync failed: not logged in to Asana. Tell the user to log in again (they must run it in a terminal): %s", help)
 		}
-		if errors.Is(err, sync.ErrAccountChanged) {
+		if isErr(err, readmodel.ErrAccountChanged) {
 			return nil, out, fmt.Errorf("sync stopped: %s", s.accountChangedNote(ctx))
 		}
-		if !errors.Is(err, sync.ErrPushBusy) {
+		if !isErr(err, readmodel.ErrPushBusy) {
 			return nil, out, err
 		}
 		out.Note = "another asagao process (the TUI, the CLI or another MCP server) is syncing right now, so nothing was done; " +
@@ -1023,16 +1039,15 @@ func (s *Server) pushTarget(ctx context.Context, t app.PushTarget) WriteOutput {
 // pushReport is pushTarget with the report of the push (the Asana gids of what t names).
 func (s *Server) pushReport(ctx context.Context, t app.PushTarget) (WriteOutput, app.PushReport) {
 	pushNow := s.usecases(ctx).PushNow(auth.LoginHelp)
-	// The syncer is made before the push's timeout starts, with the call's context: it is
-	// kept for later calls, and making it (a 1Password prompt) does not use up the push's time.
-	syncer, err := s.getSyncer(ctx)
+	// Asana is reached before the push's timeout starts: the connection is kept for later
+	// calls, and making it (a 1Password prompt) does not use up the push's time.
+	pusher, err := s.remote().Pusher(ctx, idgid.PlaceAsana)
 	rep := pushNow.Run(ctx, func(context.Context) (app.Pusher, error) {
 		if err != nil {
 			return nil, err
 		}
-		return syncer, nil
+		return pusher, nil
 	}, t)
-	s.dropSyncerOn(rep.Err)
 	out := WriteOutput{TaskGID: rep.TaskGID(), SectionGID: rep.SectionGID, TimeEntryGID: rep.TimeEntryGID, Sent: rep.Sent}
 	if rep.Result != nil {
 		out.Discarded = rep.Result.Discarded
@@ -1056,7 +1071,7 @@ func (s *Server) pushReport(ctx context.Context, t app.PushTarget) (WriteOutput,
 	case app.PushOffline:
 		out.Note += "saved locally; Asana could not be reached, will be sent to Asana on the next sync (" + rep.Err.Error() + ")"
 	case app.PushInboxReadOnly:
-		out.Note += "Asana refused to mark notifications read / unread, so the change was undone: " + sync.InboxReadOnlyMessage(s.AuthScopes)
+		out.Note += "Asana refused to mark notifications read / unread, so the change was undone: " + readmodel.InboxReadOnlyMessage(s.AuthScopes)
 	case app.PushIncomplete:
 		res := rep.Result
 		if res.Conflicts > 0 || res.Failed > 0 {
@@ -1073,7 +1088,7 @@ func (s *Server) pushReport(ctx context.Context, t app.PushTarget) (WriteOutput,
 }
 
 func (s *Server) fetchDetails(ctx context.Context, gid string) error {
-	syncer, err := s.getSyncer(ctx)
+	syncer, err := s.asana(ctx)
 	if err != nil {
 		return err
 	}
@@ -1082,36 +1097,10 @@ func (s *Server) fetchDetails(ctx context.Context, gid string) error {
 	return syncer.FetchDetails(ctx, gid)
 }
 
-// getSyncer creates the syncer once; on failure it is retried on the next call.
-func (s *Server) getSyncer(ctx context.Context) (*sync.Syncer, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.syncer != nil {
-		return s.syncer, nil
-	}
-	if s.NewSyncer == nil {
-		return nil, errors.New("offline mode")
-	}
-	syncer, err := s.NewSyncer(ctx)
-	if err != nil {
-		return nil, err
-	}
-	// Read-only: only pull. The outbox may hold changes the user queued in the TUI or
-	// CLI; an agent must not be able to send them.
-	syncer.PullOnly = s.ReadOnly
-	s.syncer = syncer
-	return syncer, nil
-}
-
-// dropSyncerOn forgets the syncer after a login problem or another account, so the next
-// call builds it again and picks up a login made meanwhile (asagao auth login).
-func (s *Server) dropSyncerOn(err error) {
-	if auth.LoginHelp(err) == "" && !errors.Is(err, sync.ErrAccountChanged) {
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.syncer = nil
+// isErr reports whether err is target (readmodel.ErrorIn), of whichever place.
+func isErr(err, target error) bool {
+	_, ok := readmodel.ErrorIn(err, target)
+	return ok
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -1141,14 +1130,16 @@ func (s *Server) resolveOutbox(ctx context.Context, _ *mcp.CallToolRequest, in R
 const maxImageBytes = 4 << 20
 
 func (s *Server) getAttachment(ctx context.Context, _ *mcp.CallToolRequest, in GetAttachmentInput) (*mcp.CallToolResult, AttachmentOutput, error) {
-	syncer, err := s.getSyncer(ctx)
+	var src app.AttachmentSource
+	src, err := s.asana(ctx)
 	if err != nil {
-		if s.LocalSyncer == nil {
+		d := s.remote().Downloaded("") // offline: cached files only
+		if d == nil {
 			return nil, AttachmentOutput{}, err
 		}
-		syncer = s.LocalSyncer() // offline: cached files only
+		src = d
 	}
-	path, err := syncer.DownloadAttachment(ctx, in.TaskGID, in.GID)
+	path, err := src.DownloadAttachment(ctx, in.TaskGID, in.GID)
 	if err != nil {
 		return nil, AttachmentOutput{}, err
 	}
@@ -1258,7 +1249,7 @@ func (s *Server) getProject(ctx context.Context, _ *mcp.CallToolRequest, in Proj
 	if local {
 		return s.getDeskProject(ctx, gid)
 	}
-	if syncer, err := s.getSyncer(ctx); err == nil {
+	if syncer, err := s.asana(ctx); err == nil {
 		if err := syncer.FetchStatusUpdates(ctx, gid); err != nil {
 			out.Note = "status updates from the local cache: " + err.Error()
 		}
@@ -1360,7 +1351,7 @@ func (s *Server) createProject(ctx context.Context, _ *mcp.CallToolRequest, in C
 		}
 		return nil, localProjectOutput(r.GID()), nil
 	}
-	syncer, err := s.getSyncer(ctx)
+	syncer, err := s.asana(ctx)
 	if err != nil {
 		return nil, ProjectWriteOutput{}, fmt.Errorf("Asana に接続できないため作れません: %w", err)
 	}
@@ -1427,7 +1418,7 @@ func (s *Server) updateProject(ctx context.Context, _ *mcp.CallToolRequest, in U
 			return nil, ProjectWriteOutput{ProjectGID: gid, Sent: &w.Sent, Note: w.Note}, nil
 		}
 	}
-	syncer, err := s.getSyncer(ctx)
+	syncer, err := s.asana(ctx)
 	if err != nil {
 		if fields.Count() > 0 {
 			return nil, ProjectWriteOutput{}, fmt.Errorf("the fields were saved locally and will be sent on the next sync, "+

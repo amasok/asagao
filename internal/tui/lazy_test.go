@@ -99,7 +99,7 @@ func TestTUIUnfetchedProjectOffline(t *testing.T) {
 func TestTUIOpenProjectFetchesIncompleteThenCompleted(t *testing.T) {
 	st := lazyFixture(t)
 	h := newHarnessWith(t, st)
-	h.m.syncer = lazySyncer(t, st)
+	goOnline(h.m, lazySyncer(t, st))
 	h.key("h", "G")
 	ctx := context.Background()
 	if s, _ := st.ProjectTaskState(ctx, "p9"); s != readmodel.TasksAll {
@@ -120,7 +120,7 @@ func TestTUIOpenProjectFetchesIncompleteThenCompleted(t *testing.T) {
 func TestTUIPassingByFetchesNothing(t *testing.T) {
 	st := lazyFixture(t)
 	h := newHarnessWith(t, st)
-	h.m.syncer = lazySyncer(t, st)
+	goOnline(h.m, lazySyncer(t, st))
 	_, cmd := h.m.Update(tea.KeyPressMsg{Code: 'h', Text: "h"})
 	h.run(cmd)
 	_, cmd = h.m.Update(tea.KeyPressMsg{Code: 'G', Text: "G"}) // on p9: a tick is pending
@@ -141,7 +141,8 @@ func TestTUIFetchesCompletedAfterSync(t *testing.T) {
 	}
 	h := newHarnessWith(t, st)
 	s := lazySyncer(t, st)
-	h.send(syncDoneMsg{syncer: s, res: sync.Result{CompletedPending: true}, at: testNow})
+	goOnline(h.m, s)
+	h.send(syncDoneMsg{res: readmodel.SyncResult{CompletedPending: true}, at: testNow})
 	if _, err := st.GetTask(ctx, "md"); err != nil {
 		t.Fatalf("my completed task not fetched after the sync: %v", err)
 	}

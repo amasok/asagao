@@ -14,7 +14,7 @@ func wiring() cli.Wiring {
 		MigrateLegacyDirs: config.MigrateLegacyDirs,
 		LoadSettings:      config.Load,
 		APIClient:         wire.APIClient,
-		OpenStore:         cli.StoreOpener(wire.OpenStore, wire.UseCases, wire.Syncer),
+		OpenStore:         cli.StoreOpener(wire.OpenStore, wire.UseCases, wire.Port),
 		CheckPAT:          wire.CheckPAT,
 		Searches:          config.SearchFile{},
 		Actor:             wire.CLIActor,

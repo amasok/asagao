@@ -90,38 +90,13 @@ func inboxStateFor(err error) readmodel.InboxState {
 	return st
 }
 
-// InboxUnavailableMessage explains (in Japanese) why the inbox shows recent updates
-// instead, and what to do about it. scopes is config auth.scopes (empty: full permissions).
+// InboxUnavailableMessage is readmodel.InboxUnavailableMessage.
 func InboxUnavailableMessage(st readmodel.InboxState, scopes []string) string {
-	switch st.Status {
-	case readmodel.InboxOK:
-		return ""
-	case "":
-		return "受信トレイ（Asana の通知）は次の同期で取得します。それまでは最近の更新を表示します"
-	case readmodel.InboxForbidden:
-		if len(scopes) > 0 && !slices.Contains(scopes, "notifications:read") {
-			return "受信トレイ（Asana の通知）を見るには、config.toml の auth.scopes と Asana のアプリ設定に " +
-				"notifications:read と notifications:write を追加し、asagao auth login でログインし直してください。" +
-				"それまでは最近の更新を表示します"
-		}
-		return "受信トレイ（Asana の通知）を見る権限がありません。asagao auth login でログインし直してください" +
-			"（Asana のアプリ設定で通知の権限 notifications:read / notifications:write も許可してください）。それまでは最近の更新を表示します"
-	case readmodel.InboxPayment:
-		return "このワークスペースのプランでは Asana の通知を API で取得できません。最近の更新を表示します"
-	}
-	return "Asana の通知を取得できませんでした（" + st.Error + "）。最近の更新を表示します"
+	return readmodel.InboxUnavailableMessage(st, scopes)
 }
 
-// InboxReadOnlyMessage explains (in Japanese) that notifications cannot be marked read /
-// unread, and what to do about it. scopes is config auth.scopes.
-func InboxReadOnlyMessage(scopes []string) string {
-	if len(scopes) > 0 && !slices.Contains(scopes, "notifications:write") {
-		return "通知を既読・未読にするには、config.toml の auth.scopes と Asana のアプリ設定に notifications:write を追加し、" +
-			"asagao auth login でログインし直してください（通知を見ることはできます）"
-	}
-	return "通知を既読・未読にする権限がありません。Asana のアプリ設定で notifications:write を許可し、" +
-		"asagao auth login でログインし直してください（通知を見ることはできます）"
-}
+// InboxReadOnlyMessage is readmodel.InboxReadOnlyMessage.
+func InboxReadOnlyMessage(scopes []string) string { return readmodel.InboxReadOnlyMessage(scopes) }
 
 // fetchNotificationTargets fetches tasks that notifications are about but the sync did not
 // bring (keep: tasks already fetched by this sync), newest notifications first: on a full

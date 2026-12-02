@@ -377,7 +377,7 @@ func TestDeskAsanaOnlyToolsRefused(t *testing.T) {
 	st := seed(t)
 	fake := newDeskAsana(t)
 	s := deskServer(t, st)
-	s.NewSyncer = fake.syncer(st)
+	s.Remote = remoteFor(fake.syncer(st), nil)
 	cs := connectAs(t, s, "test")
 	var w WriteOutput
 	mustCall(t, cs, "create_task", map[string]any{"name": "メモ", "local_only": true}, &w)
@@ -466,7 +466,7 @@ func TestSendToAsana(t *testing.T) {
 	st := seed(t)
 	fake := newDeskAsana(t)
 	s := deskServer(t, st)
-	s.NewSyncer = fake.syncer(st)
+	s.Remote = remoteFor(fake.syncer(st), nil)
 	cs := connectAs(t, s, "test")
 	var top, sub, w WriteOutput
 	mustCall(t, cs, "create_task", map[string]any{"name": "家具を選ぶ", "local_only": true, "notes": "- ソファ"}, &top)
@@ -737,7 +737,7 @@ func TestDeskCreateInDeskSection(t *testing.T) {
 	st := seed(t)
 	fake := newDeskAsana(t)
 	s := deskServer(t, st)
-	s.NewSyncer = fake.syncer(st)
+	s.Remote = remoteFor(fake.syncer(st), nil)
 	cs := connectAs(t, s, "test")
 	var p ProjectWriteOutput
 	mustCall(t, cs, "create_project", map[string]any{"name": "ブログ", "local_only": true}, &p)

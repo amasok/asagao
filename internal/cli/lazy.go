@@ -1,14 +1,12 @@
 package cli
 
 import (
-	"context"
 	"errors"
 	"fmt"
 
 	"github.com/spf13/cobra"
 
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/sync"
 )
 
 var errOfflineFlag = errors.New("--offline のため Asana に問い合わせていません")
@@ -26,15 +24,12 @@ func (a *app) openProject(cmd *cobra.Command, st *Local, gid string, offline boo
 	if err != nil || state == readmodel.TasksAll {
 		return
 	}
-	var s interface {
-		OpenProject(context.Context, string, bool) (sync.OpenResult, error)
-	}
 	err = errOfflineFlag
 	if !offline {
-		s, err = a.onlineSyncer(ctx, st)
+		_, err = a.onlineAsana(ctx, st)
 	}
 	if err == nil {
-		if res, oerr := s.OpenProject(ctx, gid, true); oerr != nil {
+		if res, oerr := a.remote(ctx, st).OpenProject(ctx, gid, true); oerr != nil {
 			err = oerr
 		} else {
 			state = res.State

@@ -32,7 +32,7 @@ type PushResult = readmodel.PushResult
 var ErrPushBusy = readmodel.ErrPushBusy
 
 // ErrPullOnly is returned by Push on a Syncer with PullOnly set (the read-only MCP server).
-var ErrPullOnly = errors.New("read-only: queued changes are not sent")
+var ErrPullOnly = readmodel.ErrPullOnly
 
 // outcome is what happened to an entry Asana accepted.
 type outcome int

@@ -31,8 +31,10 @@ func TestAttachmentsOffline(t *testing.T) {
 	}
 
 	online := &sync.Syncer{Store: st}
-	m.syncer = online
-	if got := m.attachments(true); got != attachmentSource(online) || online.CacheDir != "" {
-		t.Errorf("online: %#v, want the model's syncer, untouched", got)
+	goOnline(m, online)
+	if got := m.attachments(true); got == nil || online.CacheDir != "" {
+		t.Errorf("online: %#v, want Asana, untouched", got)
+	} else if _, local := got.(*sync.Syncer); local {
+		t.Errorf("online: %#v, want Asana, not the attachments downloaded before", got)
 	}
 }

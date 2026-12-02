@@ -12,7 +12,6 @@ import (
 
 	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/sync"
 )
 
 // inboxOutput is the JSON output of `inbox`.
@@ -82,10 +81,10 @@ func loadInbox(ctx context.Context, st *Local, unread bool, limit int, scopes []
 	out := inboxOutput{Available: v.State.Available(), Notifications: v.Notifications, Unread: v.Unread, Recent: v.Recent}
 	switch {
 	case !out.Available:
-		out.Notice = sync.InboxUnavailableMessage(v.State, scopes)
+		out.Notice = readmodel.InboxUnavailableMessage(v.State, scopes)
 		out.Notifications = []readmodel.Notification{}
 	case v.State.WriteForbidden:
-		out.Notice = sync.InboxReadOnlyMessage(scopes)
+		out.Notice = readmodel.InboxReadOnlyMessage(scopes)
 	}
 	return out, nil
 }

@@ -103,7 +103,7 @@ Issue #69 の段階 a〜d と、仕上げの e1 が終わったときの形。�
 | cli → store | なし。ストアは `cli.Store` (tui.Store・mcpserver.Store と、コマンドが書くもの) で受け、`Wiring.OpenStore` (wire.OpenStore) で開く | 直した | a・c2・d4・d4b (済み) |
 | tui・mcpserver・cli → richtext | Markdown → html (11 か所) と、表示の変換 (tui/edit.go:118-125、tui/markdown.go:29-34、mcpserver/server.go:393-398 ほか) | Markdown → html は直す (a5 で済み。archtest の関数の決まりで確かめる)、表示の変換は許す | a1・a4・a5 |
 | tui・mcpserver・cli → auth | `LoginHelp`・`ErrNotLoggedIn`・`ErrLoginReplaced`、cli のログインのコマンド | 許す (決まり 4) | — |
-| tui・mcpserver・cli → sync | `Syncer.Run`・`Push`・`Resolve`・`Result`・`ErrPushBusy` など | 許す (アプリ層)。cli の組み立ては d4 で `wire.Syncer` に移した。オフラインのときにキャッシュの添付と画像だけを読む `sync.Syncer{Store: ...}` (tui 4 か所、mcpserver 1 か所) は残っている (adapter は作らず、持っているストアを渡すだけ。import の決まりには反しない) | d4 (cli は済み) |
+| tui・mcpserver・cli → sync | なし。入り口は `app.Remote` を通して同期し、Asana にしかないものを読み、app に渡す口を得る。結果とエラーの型は readmodel (ADR 0011)。オフラインで前に落とした添付を読む口も Remote が渡す (`RemoteConfig.Downloaded`、作るのは wire の `Port`)。archtest `TestEntryPointsLeaveSyncToApp` で確かめる | 直した | #121 (済み) |
 | tui・cli → imageview、cli → browser | 画像の表示、ブラウザ | 許す (決まり 4) | — |
 | tui・mcpserver・cli → dates | 期日の解釈 (6 か所) | import は許す (ドメイン)。呼び出しは app に移した (`app.ParseDue`。archtest の関数の決まりで確かめる) | a1・a5 (済み) |
 | cli → tui・mcpserver | 起動 | 許す (決まり 5) | — |

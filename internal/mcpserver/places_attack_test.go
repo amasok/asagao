@@ -184,13 +184,13 @@ func TestPlacesMCPWritesSendOrStay(t *testing.T) {
 	st := seed(t)
 	fake := newDeskAsana(t)
 	s := deskServer(t, st)
-	s.NewSyncer = func(ctx context.Context) (*sync.Syncer, error) {
+	s.Remote = remoteFor(func(ctx context.Context) (*sync.Syncer, error) {
 		y, err := fake.syncer(st)(ctx)
 		if y != nil {
 			y.RichText = richtext.Converter{} // as wire.Syncer sets it
 		}
 		return y, err
-	}
+	}, nil)
 	cs := connectAs(t, s, "claude-code")
 
 	var p ProjectWriteOutput
@@ -266,7 +266,7 @@ func TestPlacesMCPUnsupportedWords(t *testing.T) {
 	st := seed(t)
 	fake := newDeskAsana(t)
 	s := deskServer(t, st)
-	s.NewSyncer = fake.syncer(st)
+	s.Remote = remoteFor(fake.syncer(st), nil)
 	cs := connectAs(t, s, "claude-code")
 	var p ProjectWriteOutput
 	mustCall(t, cs, "create_project", map[string]any{"name": "下書", "local_only": true}, &p)

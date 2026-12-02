@@ -6,6 +6,7 @@ package wire
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"os"
 	"time"
@@ -25,17 +26,18 @@ import (
 
 // APIClient is the Asana client for the login in the token store of cfg (ASANA_TOKEN
 // first). baseURL overrides Asana's URL ("" for the real one; tests). With no login it
-// returns auth.ErrNotLoggedIn, and a nil client.
-func APIClient(ctx context.Context, cfg config.Config, baseURL string) (sync.AsanaAPI, error) {
+// returns auth.ErrNotLoggedIn, and a nil client. The credentials are read within load;
+// the client (refreshing and saving the tokens) lives with base (auth.TokenSourceFor).
+func APIClient(base, load context.Context, cfg config.Config, baseURL string) (app.AsanaClient, error) {
 	ts, err := tokenstore.New(cfg.Auth)
 	if err != nil {
 		return nil, err
 	}
-	src, err := auth.TokenSource(ctx, cfg.Auth, ts)
+	src, err := auth.TokenSourceFor(base, load, cfg.Auth, ts)
 	if err != nil {
 		return nil, err
 	}
-	return loginClient(ctx, src, baseURL), nil
+	return loginClient(base, src, baseURL), nil
 }
 
 // loginClient is the Asana client for a login's token source. It sends through the
@@ -59,6 +61,25 @@ func newClient(hc *http.Client, baseURL string) *asana.Client {
 // conversion. A nil api leaves Syncer.API unset (offline).
 func Syncer[S sync.LocalStore](api sync.AsanaAPI, st S, cfg config.Config) *sync.Syncer {
 	return &sync.Syncer{API: api, Store: st, Cfg: sync.Config(cfg.Sync), RichText: richtext.Converter{}}
+}
+
+// The Asana service of app.Remote is a Syncer.
+var _ app.AsanaPort = (*sync.Syncer)(nil)
+
+// Port is the Asana service for app.Remote: a Syncer over st for api (nil: none, for the
+// attachments downloaded before) with the settings of cfg, downloading attachments to
+// cacheDir ("" the default). api is what APIClient made.
+func Port[S sync.LocalStore](api app.AsanaClient, st S, cfg config.Config, cacheDir string) (app.AsanaPort, error) {
+	var a sync.AsanaAPI
+	if api != nil {
+		var ok bool
+		if a, ok = api.(sync.AsanaAPI); !ok {
+			return nil, fmt.Errorf("not an Asana client: %T", api)
+		}
+	}
+	s := Syncer(a, st, cfg)
+	s.CacheDir = cacheDir
+	return s, nil
 }
 
 // UseCaseStore is the store as every use case's port: *store.Store (or, in a test, a

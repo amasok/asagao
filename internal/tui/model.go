@@ -19,7 +19,6 @@ import (
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/imageview"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/sync"
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
@@ -28,13 +27,11 @@ type Deps struct {
 	// App is the use cases over the local cache (internal/wire builds them): the TUI reads
 	// and writes the cache through them, never the store itself.
 	App *app.UseCases
-	// LocalSyncer makes a syncer without an Asana client, over the same cache: attachments
-	// downloaded before, while offline. nil: none are shown offline.
-	LocalSyncer func() *sync.Syncer
-	// NewSyncer creates a syncer with an authenticated API client. It is called lazily in the
-	// background so the UI never waits for authentication (e.g. a 1Password unlock).
-	// nil means offline-only.
-	NewSyncer func(ctx context.Context) (*sync.Syncer, error)
+	// Remote is how the TUI reaches Asana (syncing, fetching what is shown, writing at
+	// once). It connects in the background, so the UI never waits for authentication
+	// (e.g. a 1Password unlock), and gives the attachments downloaded before while offline.
+	// nil, or one that never connects: offline only.
+	Remote *app.Remote
 	// SyncInterval is how often to sync in the background (0 = only on start and on "r").
 	SyncInterval time.Duration
 	OpenURL      func(url string) error
@@ -209,7 +206,6 @@ type Model struct {
 	status          string // transient message for the footer
 
 	// sync and writes
-	syncer             *sync.Syncer
 	syncState          syncState
 	outbox             outboxCounts
 	inbox              readmodel.InboxState // whether the notifications can be shown (inbox.go)
@@ -237,6 +233,9 @@ type syncState struct {
 func New(ctx context.Context, deps Deps) *Model {
 	if deps.Now == nil {
 		deps.Now = time.Now
+	}
+	if deps.Remote == nil {
+		deps.Remote = app.NewRemote(app.RemoteConfig{})
 	}
 	ti := newInput()
 	ti.Prompt = "/ "
@@ -318,10 +317,9 @@ type (
 		err error
 	}
 	syncDoneMsg struct {
-		syncer *sync.Syncer
-		res    sync.Result
-		err    error
-		at     time.Time
+		res readmodel.SyncResult
+		err error
+		at  time.Time
 	}
 	syncTickMsg struct{}
 	statusMsg   string
@@ -432,31 +430,26 @@ func (m *Model) loadDetail(gid string) tea.Cmd {
 }
 
 func (m *Model) startSync() tea.Cmd {
-	if m.syncState.running || m.deps.NewSyncer == nil {
+	if m.syncState.running || m.deps.Remote.NeverConnects() {
 		return nil
 	}
 	m.syncState.running = true
-	syncer, newSyncer, now := m.syncer, m.deps.NewSyncer, m.deps.Now
+	remote, now := m.deps.Remote, m.deps.Now
 	desk := m.deps.App.Desk(now)
 	return func() tea.Msg {
-		if syncer == nil {
-			s, err := newSyncer(m.ctx)
-			if err != nil {
-				settleDesk(m.ctx, desk, nil) // offline: only what the store can tell
-				return syncDoneMsg{err: err, at: now()}
-			}
-			s.DeferCompleted = true // the incomplete tasks are shown first (fetchCompleted)
-			syncer = s
-		}
-		res, err := syncer.Run(m.ctx, false)
+		// the incomplete tasks are shown first (fetchCompleted)
+		res, err := remote.Sync(m.ctx, readmodel.SyncOptions{DeferCompleted: true})
 		// After the push, the desk is put right (what was sent, what came back); the tasks
-		// that may be in Asana are looked for there when the sync reached it.
+		// that may be in Asana are looked for there when the sync reached it (offline: only
+		// what the store can tell).
 		var check app.DeskChecker
 		if err == nil {
-			check = syncer
+			if c, cerr := remote.Checker(m.ctx); cerr == nil {
+				check = c
+			}
 		}
 		settleDesk(m.ctx, desk, check)
-		return syncDoneMsg{syncer: syncer, res: res, err: err, at: now()}
+		return syncDoneMsg{res: res, err: err, at: now()}
 	}
 }
 
@@ -488,11 +481,11 @@ func (m *Model) scheduleSync() tea.Cmd {
 }
 
 func (m *Model) fetchDetails(gid string) tea.Cmd {
-	if m.syncer == nil || m.detail.fetchingFor == gid {
+	syncer := m.asana()
+	if syncer == nil || m.detail.fetchingFor == gid {
 		return nil
 	}
 	m.detail.fetchingFor = gid
-	syncer := m.syncer
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(m.ctx, 15*time.Second)
 		defer cancel()
@@ -673,7 +666,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.detail.fetchingFor == msg.gid {
 			m.detail.fetchingFor = ""
 		}
-		var attErr *sync.AttachmentsError
+		var attErr *readmodel.AttachmentsError
 		if errors.As(msg.err, &attErr) {
 			m.status = attErr.Error() + attachmentsHint(attErr)
 		} else if msg.err != nil {
@@ -691,21 +684,15 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case syncDoneMsg:
 		m.syncState.running = false
-		if msg.syncer != nil {
-			m.syncer = msg.syncer
-		}
-		// After a login problem or another account, build the syncer again next time, so a
-		// login made meanwhile (asagao auth login in another terminal) is picked up.
+		// After a login problem or another account, the Remote connects again next time,
+		// so a login made meanwhile (asagao auth login in another terminal) is picked up.
 		loginHelp := auth.LoginHelp(msg.err)
-		if loginHelp != "" || errors.Is(msg.err, sync.ErrAccountChanged) {
-			m.syncer = nil
-		}
 		if errors.Is(msg.err, auth.ErrLoginReplaced) {
 			m.syncState.again = true // check the new login's account now, not in 5 minutes
 		}
 		// Another asagao (CLI, MCP server, another TUI) is syncing or sending: not an
 		// error and not offline. Keep the last state and quietly try again soon.
-		m.syncState.busy = errors.Is(msg.err, sync.ErrPushBusy)
+		m.syncState.busy = isErr(msg.err, readmodel.ErrPushBusy)
 		if m.syncState.busy {
 			m.syncState.again = false // the retry covers a sync requested meanwhile
 			delay := busyRetryDelay(m.syncState.busyRetries)
@@ -714,7 +701,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.syncState.busyRetries = 0
 		m.syncState.err = msg.err
-		if errors.Is(msg.err, sync.ErrAccountChanged) {
+		if isErr(msg.err, readmodel.ErrAccountChanged) {
 			m.status = m.accountChangedStatus()
 		} else if loginHelp != "" {
 			m.status = loginHelp
@@ -1164,7 +1151,7 @@ func (m *Model) selectedTask() *readmodel.TaskSummary {
 }
 
 func (m *Model) debounceDetail(gid string) tea.Cmd {
-	if m.syncer == nil || !app.Can(gid, capability.OpFetch) { // (the desk's tasks are never asked of Asana)
+	if m.asana() == nil || !app.Can(gid, capability.OpFetch) { // (the desk's tasks are never asked of Asana)
 		return nil
 	}
 	return tea.Tick(400*time.Millisecond, func(time.Time) tea.Msg { return detailDebounceMsg{gid: gid} })
@@ -1194,9 +1181,9 @@ func (m *Model) syncStatus() (string, bool) {
 		return markSyncing + " 同期中", true
 	case m.syncState.busy:
 		return markSyncing + " 別の asagao が同期中（少し後にもう一度同期します）", true
-	case errors.Is(m.syncState.err, sync.ErrAccountChanged):
+	case isErr(m.syncState.err, readmodel.ErrAccountChanged):
 		return markOffline + " アカウントが違うため同期を停止中", false
-	case m.deps.NewSyncer == nil:
+	case m.deps.Remote.NeverConnects():
 		return markOffline + " オフライン", false
 	case errors.Is(m.syncState.err, auth.ErrNotLoggedIn):
 		return markOffline + " 未ログイン（asagao auth login --pat）", false
@@ -1215,7 +1202,7 @@ func (m *Model) syncStatus() (string, bool) {
 }
 
 // attachmentsHint explains the most likely fix for an attachments error.
-func attachmentsHint(e *sync.AttachmentsError) string {
+func attachmentsHint(e *readmodel.AttachmentsError) string {
 	if strings.Contains(e.Error(), "403") || strings.Contains(e.Error(), "scope") {
 		return "（Asana のアプリ設定で attachments:read の権限を追加し、config の scopes にも足してから auth login し直してください）"
 	}

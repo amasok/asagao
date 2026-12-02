@@ -2,13 +2,11 @@ package tui
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/sync"
 )
 
 // Projects whose tasks are fetched when they are opened (#54). The sidebar marks a project
@@ -31,11 +29,11 @@ type (
 	projectOpenedMsg   struct {
 		gid       string
 		completed bool // the completed tasks were asked for
-		res       sync.OpenResult
+		res       readmodel.OpenResult
 		err       error
 	}
 	completedFetchedMsg struct {
-		res sync.Result
+		res readmodel.SyncResult
 		err error
 	}
 )
@@ -55,8 +53,8 @@ func (m *Model) openProjectLater() tea.Cmd {
 // completed ones too, after the incomplete ones were shown).
 func (m *Model) openProject(gid string, completed bool) tea.Cmd {
 	m.opening = gid
-	st, syncer := m.deps.App, m.syncer
-	if m.syncState.running || syncer == nil {
+	st, remote := m.deps.App, m.deps.Remote
+	if m.syncState.running || m.asana() == nil {
 		// The sync running (or the next one, once online) fetches it.
 		syncing := m.syncState.running
 		if syncing {
@@ -64,13 +62,13 @@ func (m *Model) openProject(gid string, completed bool) tea.Cmd {
 		}
 		return func() tea.Msg {
 			_, err := st.WantProject(m.ctx, gid)
-			return projectOpenedMsg{gid: gid, err: err, res: sync.OpenResult{}}
+			return projectOpenedMsg{gid: gid, err: err, res: readmodel.OpenResult{}}
 		}
 	}
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(m.ctx, 2*time.Minute)
 		defer cancel()
-		res, err := syncer.OpenProject(ctx, gid, completed)
+		res, err := remote.OpenProject(ctx, gid, completed)
 		return projectOpenedMsg{gid: gid, completed: completed, res: res, err: err}
 	}
 }
@@ -89,7 +87,7 @@ func (m *Model) updateLazy(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 			m.opening = ""
 		}
 		switch {
-		case errors.Is(msg.err, sync.ErrPushBusy):
+		case isErr(msg.err, readmodel.ErrPushBusy):
 			// Another asagao is syncing: the project is recorded, a sync soon fetches it.
 			return m, m.retrySyncAfter(busyRetryMin), true
 		case msg.err != nil:
@@ -97,14 +95,14 @@ func (m *Model) updateLazy(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 			return m, nil, true
 		}
 		cmds := []tea.Cmd{m.loadScopes(), m.loadTasks()}
-		if msg.res.State == readmodel.TasksOpen && !msg.completed && m.syncer != nil {
+		if msg.res.State == readmodel.TasksOpen && !msg.completed && m.asana() != nil {
 			cmds = append(cmds, m.openProject(msg.gid, true)) // the incomplete ones are shown first
 		}
 		return m, tea.Batch(cmds...), true
 
 	case completedFetchedMsg:
 		m.syncState.running = false
-		if msg.err != nil && !errors.Is(msg.err, sync.ErrPushBusy) {
+		if msg.err != nil && !isErr(msg.err, readmodel.ErrPushBusy) {
 			m.syncState.err = msg.err // the next sync fetches them
 		}
 		cmds := []tea.Cmd{m.loadScopes(), m.loadTasks()}
@@ -120,13 +118,13 @@ func (m *Model) updateLazy(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 // fetchCompleted fetches the completed tasks a sync left for later (Result.CompletedPending),
 // as part of the sync: no other sync starts meanwhile.
 func (m *Model) fetchCompleted() tea.Cmd {
-	syncer := m.syncer
-	if syncer == nil {
+	remote := m.deps.Remote
+	if m.asana() == nil {
 		return nil
 	}
 	m.syncState.running = true
 	return func() tea.Msg {
-		res, err := syncer.FetchCompleted(m.ctx)
+		res, err := remote.FetchCompleted(m.ctx)
 		return completedFetchedMsg{res: res, err: err}
 	}
 }

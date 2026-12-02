@@ -9,8 +9,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/sync"
 	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -25,13 +25,24 @@ func (m *Model) currentProject() string {
 	return ""
 }
 
-// online returns the syncer for operations that must reach Asana now.
-func (m *Model) online() (*sync.Syncer, bool) {
-	if m.syncer == nil {
+// asana is the connection to Asana while online (nil: offline, or not synced yet): the
+// TUI asks Asana only then. It never waits.
+func (m *Model) asana() app.AsanaOnline { return m.deps.Remote.Ready(gid.PlaceAsana) }
+
+// isErr reports whether err is target (readmodel.ErrorIn), of whichever place.
+func isErr(err, target error) bool {
+	_, ok := readmodel.ErrorIn(err, target)
+	return ok
+}
+
+// online returns Asana for operations that must reach it now.
+func (m *Model) online() (app.AsanaOnline, bool) {
+	a := m.asana()
+	if a == nil {
 		m.status = "オフラインのためできません（オンラインになって同期が終わってから試してください）"
 		return nil, false
 	}
-	return m.syncer, true
+	return a, true
 }
 
 // onlineWrites is the use cases that write Asana at once, for operations that must reach
@@ -59,7 +70,7 @@ func (m *Model) openStatuses() tea.Cmd {
 	}
 	m.openOverlay(overlayStatuses)
 	m.statusView.offset = 0
-	st, syncer := m.deps.App, m.syncer
+	st, syncer := m.deps.App, m.asana()
 	load := func() tea.Msg {
 		updates, err := st.Query().StatusUpdates(m.ctx, project)
 		return statusesLoadedMsg{project: project, updates: updates, err: err}

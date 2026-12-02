@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 // A sync is made of parts, each asking only for the ports it uses (ports.go):
@@ -132,6 +133,20 @@ func (s *Syncer) Projects() *Projects { return &Projects{env: s.env(), API: s.AP
 // Run: see Puller.Run.
 func (s *Syncer) Run(ctx context.Context, forceFull bool) (Result, error) {
 	return s.Puller().Run(ctx, forceFull)
+}
+
+// RunWith is Run as o asks (app.Remote.Sync): the options apply to this sync only, on top
+// of s's own (PullOnly and DeferCompleted are kept when s has them). s is not copied, so
+// the account checked once is checked once for every sync of s.
+func (s *Syncer) RunWith(ctx context.Context, o readmodel.SyncOptions) (Result, error) {
+	p := s.Puller()
+	p.PullOnly = s.PullOnly || o.PullOnly
+	p.Pusher.PullOnly = p.PullOnly
+	p.DeferCompleted = s.DeferCompleted || o.DeferCompleted
+	if o.Progress != nil {
+		p.Progress = o.Progress
+	}
+	return p.Run(ctx, o.ForceFull)
 }
 
 // OpenProject: see Puller.OpenProject.

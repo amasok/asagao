@@ -34,7 +34,7 @@ func (a *app) timeCmd() *cobra.Command {
 			}
 			var stale error
 			if !offline {
-				if s, err := a.onlineSyncer(ctx, st); err == nil {
+				if s, err := a.onlineAsana(ctx, st); err == nil {
 					stale = s.FetchTimeEntries(ctx, args[0])
 				} else {
 					stale = err

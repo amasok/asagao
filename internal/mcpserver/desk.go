@@ -255,7 +255,7 @@ func (s *Server) sendToAsana(ctx context.Context, _ *mcp.CallToolRequest, in Sen
 	d := s.usecases(ctx).Desk(s.Now)
 	var check app.DeskChecker // offline: nil (a typed nil would look online)
 	if !in.DryRun {
-		if syncer, err := s.getSyncer(ctx); err == nil {
+		if syncer, err := s.asana(ctx); err == nil {
 			check = syncer
 		}
 	}
@@ -350,7 +350,7 @@ func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput) (*mcp.Cal
 		return nil, SendToAsanaOutput{ProjectGID: in.GID, Moved: []readmodel.DeskMove{}, Kept: []string{}, DryRun: p,
 			Note: "dry run: nothing was sent. The project is made in Asana with these tasks (and their subtasks); show the user before sending it"}, nil
 	}
-	syncer, err := s.getSyncer(ctx)
+	syncer, err := s.asana(ctx)
 	if err != nil {
 		return nil, SendToAsanaOutput{}, fmt.Errorf("sending a local-only project needs Asana: %w", err)
 	}

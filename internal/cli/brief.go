@@ -70,7 +70,7 @@ Asana の HTML のまま入っています。ブロックを残せば、その�
 			// --title: what they were made from is the cached brief, and a change made in Asana
 			// since must be found when it is sent (a conflict), not taken as the base.
 			if !offline && !a.dryRun && (!writing || edit) {
-				if s, err := a.onlineSyncer(ctx, st); err == nil {
+				if s, err := a.onlineAsana(ctx, st); err == nil {
 					if err := s.FetchProjectOverview(ctx, gid); err != nil && !writing {
 						fmt.Fprintf(cmd.ErrOrStderr(), "（Asana から取れなかったため、キャッシュの内容です: %v）\n", err)
 					}

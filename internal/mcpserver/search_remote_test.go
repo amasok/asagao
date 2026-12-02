@@ -71,11 +71,11 @@ func (f *findAsana) serve(t *testing.T) *httptest.Server {
 func findServer(t *testing.T, st *store.Store, f *findAsana, readOnly bool) *Server {
 	srv := f.serve(t)
 	t.Cleanup(srv.Close)
-	return &Server{App: wire.UseCases(st), ReadOnly: readOnly, NewSyncer: func(context.Context) (*sync.Syncer, error) {
+	return &Server{App: wire.UseCases(st), ReadOnly: readOnly, Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 		api := asana.NewClient(srv.Client())
 		api.BaseURL, api.MaxRetries = srv.URL, 0
 		return &sync.Syncer{API: api, Store: st, PullOnly: readOnly}, nil
-	}}
+	}, nil)}
 }
 
 func TestSearchTasksRemote(t *testing.T) {

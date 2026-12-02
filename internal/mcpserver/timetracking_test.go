@@ -59,12 +59,12 @@ func (f *timeAsana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func timeServer(t *testing.T, st *store.Store, fake *timeAsana) *Server {
 	srv := httptest.NewServer(fake)
 	t.Cleanup(srv.Close)
-	return &Server{App: wire.UseCases(st), NewSyncer: func(context.Context) (*sync.Syncer, error) {
+	return &Server{App: wire.UseCases(st), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 		api := asana.NewClient(srv.Client())
 		api.BaseURL = srv.URL
 		api.MaxRetries = 0
 		return &sync.Syncer{API: api, Store: st, Cfg: sync.Config{CompletedDays: 14}}, nil
-	}}
+	}, nil)}
 }
 
 // list_time_entries reads the entries from Asana; add_time_entry sends the minutes and day
