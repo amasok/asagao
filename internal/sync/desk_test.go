@@ -21,14 +21,14 @@ import (
 // The local-only (desk) data never reaches Asana and is never cleared by a sync (Issue
 // #99, design.md 2 章 "outbox と Asana に出さない保証" and 5 章 "消えないこと").
 
-// checkNoDesk fails when a request named a desk gid (in any form) in its URL.
+// checkNoDesk fails when a request named a desk gid (in any form), in its URL or its body.
 func checkNoDesk(t *testing.T, reqs []fakehttp.Request) {
 	t.Helper()
 	if len(reqs) == 0 {
 		t.Fatal("no requests: the check checks nothing")
 	}
 	for _, r := range reqs {
-		s := r.Method + " " + r.URL
+		s := r.Method + " " + r.URL + " " + string(r.Body)
 		if l := strings.ToLower(s); strings.Contains(l, "desk:") || strings.Contains(l, "desk%3a") {
 			t.Errorf("a request named a desk gid: %s", s)
 		}

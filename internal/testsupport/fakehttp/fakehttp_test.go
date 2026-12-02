@@ -126,6 +126,10 @@ func TestWrapRunsAroundTheRoutes(t *testing.T) {
 	if f := rec.failures(); len(f) != 0 {
 		t.Errorf("a request a wrapper answered failed the test: %q", f)
 	}
+	s.Wrap(func(next http.Handler) http.Handler {
+		_ = s.Requests() // a wrapper may ask the server while it is put together
+		return next
+	})
 	get(t, s, http.MethodGet, "/b", "") // passed on to the routes: no route
 	if f := rec.failures(); len(f) != 1 || !strings.Contains(f[0], "unexpected request GET /b") {
 		t.Errorf("failures = %q", f)

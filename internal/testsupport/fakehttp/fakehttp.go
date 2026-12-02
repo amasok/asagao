@@ -73,7 +73,7 @@ func (s *Server) Handle(pattern string, h http.HandlerFunc) { s.mux.HandleFunc(p
 // Wrap puts mw around the routes, for what a test does to every answer (a Date header, a
 // path answered differently for a while). The request is recorded before mw sees it, and
 // the routing that mw calls still fails the test on a request without a route. The last
-// Wrap is the outermost.
+// Wrap is the outermost. mw is called for each request.
 func (s *Server) Wrap(mw func(next http.Handler) http.Handler) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -117,11 +117,12 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	s.mu.Lock()
 	s.reqs = append(s.reqs, Request{Method: r.Method, Path: r.URL.Path, URL: r.URL.String(), Query: r.URL.Query(), Header: r.Header.Clone(), Body: body})
+	wrap := slices.Clone(s.wrap)
+	s.mu.Unlock()
 	var h http.Handler = http.HandlerFunc(s.route)
-	for _, mw := range s.wrap {
+	for _, mw := range wrap { // outside the lock: mw may ask the server (Requests)
 		h = mw(h)
 	}
-	s.mu.Unlock()
 	h.ServeHTTP(w, r)
 }
 

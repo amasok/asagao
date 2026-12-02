@@ -1,6 +1,7 @@
 package fakegithub
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -53,6 +54,27 @@ func TestAnswersEachOperationAndRecordsIt(t *testing.T) {
 	}
 	if got := s.Paths(); !slices.Equal(got, []string{"POST /graphql", "POST /graphql"}) {
 		t.Errorf("Paths = %v", got)
+	}
+}
+
+func TestOperationNames(t *testing.T) {
+	for _, c := range []struct{ query, want string }{
+		{"query Viewer { viewer { login } }", "Viewer"},
+		{"  mutation Close($id: ID!) { x }", "Close"},
+		{"# who am I\nquery Viewer { viewer { login } }", "Viewer"},
+		{"fragment F on User { login }\nquery Viewer { viewer { ...F } }", "Viewer"},
+		{"{ viewer { login } }", ""},
+		{"query { viewer { login } }", ""},
+	} {
+		s := New(t)
+		s.Answer(c.want, `{}`)
+		b, _ := json.Marshal(map[string]string{"query": c.query})
+		if code, _ := post(t, s, string(b)); code != 200 {
+			t.Errorf("%q: status %d", c.query, code)
+		}
+		if q := s.Queries(); len(q) != 1 || q[0].Operation != c.want {
+			t.Errorf("%q: Queries = %+v, want operation %q", c.query, q, c.want)
+		}
 	}
 }
 

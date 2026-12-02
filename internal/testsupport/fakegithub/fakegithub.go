@@ -54,7 +54,8 @@ func New(t testing.TB) *Server {
 	return s
 }
 
-// Answer answers the operation named op with {"data": data}. data is JSON.
+// Answer answers the operation named op with {"data": data}. data is JSON. op "" answers
+// an operation without a name.
 func (s *Server) Answer(op, data string) { s.set(op, answer{data: data, status: http.StatusOK}) }
 
 // Fail answers the operation named op with status and a GraphQL error carrying message.
@@ -76,9 +77,10 @@ func (s *Server) Queries() []Query {
 	return slices.Clone(s.queries)
 }
 
-// opName finds the name of an operation in a query document: "query Name(...)",
-// "mutation Name {".
-var opName = regexp.MustCompile(`^\s*(?:query|mutation|subscription)\s+([_A-Za-z][_0-9A-Za-z]*)`)
+// opName finds the name of the first operation in a query document: "query Name(...)",
+// "mutation Name {", after comments or fragments. An operation without a name ("{ viewer }",
+// "query { ... }") is "": a test answers it with Answer("", ...).
+var opName = regexp.MustCompile(`(?m)^\s*(?:query|mutation|subscription)\s+([_A-Za-z][_0-9A-Za-z]*)`)
 
 func (s *Server) graphql(w http.ResponseWriter, r *http.Request) {
 	var req struct {
