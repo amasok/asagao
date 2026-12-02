@@ -32,7 +32,7 @@ asagao を、言葉と決まりがまとまる単位 (境界づけられたコ�
                     ┌───────────────────────── 表示 (入り口) ─────────────────────────┐
                     │   TUI (tui)            CLI (cli)            MCP サーバー (mcpserver) │
                     └──────┬────────────────────────┬──────────────────────────┬─────┘
-                           │ 書き込み: app のユースケース / 読み取り: app.Query  │ 送る: sync (入り口が呼ぶ)
+                           │ 書き込み: app のユースケース / 読み取り: app.Query  │ 同期・送る: app.Remote
                            ▼                                                  │
    ┌──────────────────── タスクの操作 (app) ─────────────────────┐            │
    │  入力の解釈 (dates)・名前の解決・送り先を決めた変換・積む   │            │
@@ -61,7 +61,7 @@ asagao を、言葉と決まりがまとまる単位 (境界づけられたコ�
             ┌── Asana (外部) ──┐
             └──────────────────┘
 
-   組み立て (wire): store・asana.Client・sync.Syncer を作って入り口に渡す
+   組み立て (wire): store・asana.Client・sync.Syncer を作り、app.Remote に包んで入り口に渡す
 ```
 
 ## 関係ごとの説明
@@ -80,7 +80,7 @@ asagao を、言葉と決まりがまとまる単位 (境界づけられたコ�
 ### 表示 → タスクの操作: 顧客/供給者
 
 - 入り口 (`tui`・`cli`・`mcpserver`) は `internal/store` を import しない。書き込みは `internal/app` のユースケース (ADR 0006) を呼び、読み取りは `app.Query` を通す (ADR 0009)。名前の解決・期日の解釈・送り先を決めた rich text への変換・outbox に積むことは、app の中で 1 回だけ書く (write-flow の仕様)。
-- 送り方 (すぐ送るか、積むだけか、何秒試すか) は入り口ごとに違うので、ポートにせず入り口に残す (ADR 0008)。入り口は積んだあとで `sync.Syncer` の push を呼ぶ。
+- 送り方 (すぐ送るか、積むだけか、何秒試すか) は入り口ごとに違うので、ポートにせず入り口に残す (ADR 0008)。入り口は積んだあとで、`app.Remote` から得た口で送る (`app.PushNow`、ADR 0010・0011)。
 
 ### タスクの操作 → 送信待ち・ローカルキャッシュ・説明文
 
@@ -93,8 +93,8 @@ asagao を、言葉と決まりがまとまる単位 (境界づけられたコ�
 
 ### 同期 → 送信待ち・ローカルキャッシュ・Asana 連携
 
-- 同期は store と Asana 連携を、同期の側で定義したインターフェース (`internal/sync/ports.go` の `LocalStore` と `AsanaAPI`) で持つ (段階 d)。組み立ては `internal/wire` の `Syncer` が行う。
-- 残っていること: TUI と MCP は、オフラインで添付・画像のキャッシュだけを読むために `&sync.Syncer{Store: ...}` を自分で作っている (`tui/extras.go`、`tui/edit.go`、`tui/markdown.go`、`tui/images.go`、`mcpserver/server.go`)。
+- 同期は store と Asana 連携を、同期の側で定義したインターフェース (`internal/sync/ports.go` の `LocalStore` と `AsanaAPI`) で持つ (段階 d)。組み立ては `internal/wire` の `Syncer`・`Port` が行う。
+- 入り口は同期を直に持たない。`app.Remote` が Asana の提供元 (`app.AsanaPort`、実体は `*sync.Syncer`) を包み、接続の持ち回り・捨て直し・エラーの置き場所 (`readmodel.PlaceError`) を受け持つ (ADR 0011)。オフラインで前に落とした添付・画像も、Remote が渡す口 (`Remote.Downloaded`) で読む。
 
 ### 手元 ⇔ ローカルキャッシュ・送信待ち: 別の表、同じファイル
 

@@ -310,6 +310,16 @@ func (r *Remote) Fetcher(ctx context.Context) (DetailsFetcher, error)           
 - archtest `TestEntryPointsLeaveSyncToApp`: 入り口 (`tui`・`cli`・`mcpserver`) のテストでないファイルが `internal/sync` を import しない。入り口が `RunWith`・`Push`・`FindSentTask` をセレクタとして使わない (今の `TestEntryPointsWriteAsanaThroughApp` と同じく名前で見る。`Remote` のメソッドの `Push` は持たないので当たらない)。
 - 入り口のテストは、今と同じく偽の `AsanaAPI` で `&sync.Syncer{…}` を組み、`app.NewRemote` で包む (テストのファイルは sync を import してよい。今の 103 か所はほぼそのまま)。包む関数を各入り口の `testhelp_test.go` に 1 つ置く。
 
+### 実装で変えたこと (上の案との違い)
+
+- **口を 1 つにまとめた `Port`**: CLI と MCP の多くの場所は、つないだ 1 つの syncer を読み取りにも書き込みにも使っていた。`Remote.Port(ctx) (AsanaOnline, error)` を足し (`AsanaReads`・`OnlineWriter`・`DeskChecker`・`DeskProjectAPI`・`DetailsFetcher`・`Pusher` をすべて持つ包み)、`Writer` などはその一部を返す形にした。`RestrictToPull` の後は、包みの書き込み (`Push`・`CreateProject` など) が `ErrPullOnly` を返す。
+- **TUI の `Ready`**: TUI は `Update` の中で「今つながっているか」を見て、つながっていれば Asana に聞く。待たずに今の接続を返す `Remote.Ready(place)` を足した (`Online` は `Ready(place) != nil`)。
+- **`NeverConnects`**: TUI が「接続の手段がない (`--offline`)」を見ていた `NewSyncer == nil` の代わり。
+- **`RemoteConfig`**: `Connect(ctx)`・`ConnectLimit` (0 なら 2 分)・`Downloaded(cacheDir)` (前に落とした添付)・`LoginHelp`。添付の口は `Offline AsanaPort` でなく、置き場所 (`cacheDir`) を取る関数にした (TUI は自分の `CacheDir` を渡す)。
+- **dry-run の守り**: `Connect` が `errDryRunSend` を返すのではなく、今までどおり書き込みの口の手前 (`onlineAsana`・`pushConnect`) に置いた。`git scan --dry-run` はカスタム ID と取り直しのために Asana を読むので、接続を断ると出力が変わるため。
+- **`Hold`**: 入り口のテストが、偽の Asana の上の `*sync.Syncer` を「同期の済んだ接続」として渡すためのもの。
+- **CLI**: `Wiring.APIClient` は `(base, load, cfg, baseURL)` で `app.AsanaClient` を返し、`Local.Port` (wire.Port) が Asana の提供元を作る。CLI の詳細の取り直しは、今までどおり先に接続を確かめてから `Details` を呼ぶ (ログインしていないときの注記を変えないため)。
+
 ### 使い勝手が変わらないことの確かめ方
 
 書き換えの前 (main と同じコード) に、出力を固定するテストを足してから書き換える。
