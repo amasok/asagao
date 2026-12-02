@@ -49,6 +49,11 @@ func (s *Store) SaveGitHub(ctx context.Context, gen int64, w readmodel.GitHubSav
 		if err := setGitHubStateTx(ctx, tx, w.State); err != nil {
 			return err
 		}
+		if w.Projects != nil {
+			if err := saveGitHubProjectsTx(ctx, tx, w.Projects, at); err != nil {
+				return err
+			}
+		}
 		if !w.PruneBefore.IsZero() {
 			// Not what this sync fetched: it is resolved after the save.
 			if _, err := tx.ExecContext(ctx, `DELETE FROM gh_pulls WHERE updated_at < ? AND fetched_at <> ? AND id NOT IN

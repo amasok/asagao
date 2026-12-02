@@ -37,6 +37,9 @@ func (p *Provider) Details(ctx context.Context, id string) error {
 		return &ghmodel.RateLimitedError{Until: until}
 	}
 	id = strings.TrimPrefix(id, "gh:")
+	if strings.HasPrefix(id, "PVTI_") { // a project's item (Issue #105)
+		return p.itemDetails(ctx, gen, state, now, id)
+	}
 	kept, at, err := p.st.GitHubDetailsFetchedAt(ctx, id)
 	if err != nil || !kept {
 		return err

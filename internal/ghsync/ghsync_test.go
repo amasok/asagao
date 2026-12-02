@@ -29,11 +29,21 @@ type fakeClient struct {
 	fail     map[int]error
 	requests int
 	queries  []string
+	// The Projects (v2) (projects_test.go): by spec, the reasons of the missing ones, the
+	// items by project id, the details by item id; itemFail fails the item pages asked
+	// with that many items or more.
+	projects    map[string]ghmodel.Project
+	projMissing map[string]string
+	items       map[string][]ghmodel.ProjectItem
+	details     map[string]ghmodel.ItemDetails
+	itemFail    map[int]error
 }
 
 func newFake() *fakeClient {
 	return &fakeClient{repos: map[string][]ghmodel.Pull{}, nodes: map[string]ghmodel.Pull{},
-		viewer: ghmodel.Viewer{ID: "U_me", Login: "me"}, fail: map[int]error{}}
+		viewer: ghmodel.Viewer{ID: "U_me", Login: "me"}, fail: map[int]error{},
+		projects: map[string]ghmodel.Project{}, projMissing: map[string]string{}, items: map[string][]ghmodel.ProjectItem{},
+		details: map[string]ghmodel.ItemDetails{}, itemFail: map[int]error{}}
 }
 
 func (f *fakeClient) next(q string) error {

@@ -53,10 +53,14 @@ var (
 type RateLimitedError = model.RateLimitedError
 
 // APIError is another answer that is not a success: an HTTP status, or GraphQL errors
-// with no data. Message is GitHub's text, terminal-safe and at most 200 characters.
+// with no data. Message is GitHub's text, terminal-safe and at most 200 characters; Type
+// and Path are those of the first GraphQL error, when there was one (INSUFFICIENT_SCOPES,
+// FORBIDDEN, NOT_FOUND: Issue #105 tells them apart).
 type APIError struct {
 	Status  int
 	Message string
+	Type    string
+	Path    []string
 }
 
 func (e *APIError) Error() string {
@@ -219,12 +223,16 @@ func (c *Client) answer(resp *http.Response, raw []byte) (Response, error) {
 		}
 		errs = append(errs, ge)
 	}
+	first := GraphQLError{}
+	if len(errs) > 0 {
+		first = errs[0]
+	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		msg := body.Message
-		if msg == "" && len(errs) > 0 {
-			msg = errs[0].Message
+		if msg == "" {
+			msg = first.Message
 		}
-		return Response{}, &APIError{Status: resp.StatusCode, Message: c.clip(msg, maxMessage)}
+		return Response{}, &APIError{Status: resp.StatusCode, Message: c.clip(msg, maxMessage), Type: first.Type, Path: first.Path}
 	}
 	if decodeErr != nil {
 		return Response{}, &APIError{Status: resp.StatusCode, Message: "the answer is not JSON"}
@@ -232,9 +240,9 @@ func (c *Client) answer(resp *http.Response, raw []byte) (Response, error) {
 	if len(body.Data) == 0 || string(body.Data) == "null" {
 		msg := "no data"
 		if len(errs) > 0 {
-			msg = errs[0].Message
+			msg = first.Message
 		}
-		return Response{}, &APIError{Status: resp.StatusCode, Message: msg}
+		return Response{}, &APIError{Status: resp.StatusCode, Message: msg, Type: first.Type, Path: first.Path}
 	}
 	return Response{Data: body.Data, Errors: errs, Rate: c.rateOf(body.Data, resp.Header)}, nil
 }

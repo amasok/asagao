@@ -45,7 +45,7 @@ func (s *Server) listTasks(ctx context.Context, _ *mcp.CallToolRequest, in ListT
 		return nil, TasksOutput{}, errors.New("group_by requires project")
 	}
 	local := !app.Can(f.ProjectGID, capability.OpFetch)
-	if in.GroupBy != "" && local {
+	if in.GroupBy != "" && !app.Can(f.ProjectGID, capability.OpGroupBy) {
 		return nil, TasksOutput{}, fmt.Errorf("group_by works on Asana projects only; %s is local-only", f.ProjectGID)
 	}
 	var note string

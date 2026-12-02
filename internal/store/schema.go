@@ -664,4 +664,56 @@ CREATE TABLE item_links (
 CREATE UNIQUE INDEX item_links_ref ON item_links(src_place, src_id, dst_place, dst_id, origin) WHERE kind = 'ref';
 CREATE INDEX item_links_dst ON item_links(dst_place, dst_id);
 `,
+	// 29: GitHub Projects (v2) and their items (Issue #105, design 4 章). gh_projects: the
+	// projects of [github] projects, by their "owner/number" (spec); pass, pass_mark, cursor
+	// and complete_at are the round of fetching their items. gh_project_items: the items,
+	// with their content (an issue, a pull request, a draft) and their details once opened.
+	`
+CREATE TABLE gh_projects (
+	spec        TEXT PRIMARY KEY,
+	id          TEXT NOT NULL DEFAULT '',
+	owner       TEXT NOT NULL DEFAULT '',
+	owner_kind  TEXT NOT NULL DEFAULT '',
+	number      INTEGER NOT NULL DEFAULT 0,
+	title       TEXT NOT NULL DEFAULT '',
+	closed      INTEGER NOT NULL DEFAULT 0,
+	fields      TEXT NOT NULL DEFAULT '[]',
+	hidden      INTEGER NOT NULL DEFAULT 0,
+	missing     TEXT NOT NULL DEFAULT '',
+	updated_at  TEXT NOT NULL DEFAULT '',
+	pass        TEXT NOT NULL DEFAULT '',
+	pass_mark   TEXT NOT NULL DEFAULT '',
+	cursor      TEXT NOT NULL DEFAULT '',
+	complete_at TEXT NOT NULL DEFAULT '',
+	fetched_at  TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX gh_projects_id ON gh_projects(id);
+CREATE TABLE gh_project_items (
+	id                 TEXT PRIMARY KEY,
+	project_id         TEXT NOT NULL,
+	position           INTEGER NOT NULL DEFAULT 0,
+	type               TEXT NOT NULL,
+	content_id         TEXT NOT NULL DEFAULT '',
+	repo               TEXT NOT NULL DEFAULT '',
+	number             INTEGER NOT NULL DEFAULT 0,
+	title              TEXT NOT NULL DEFAULT '',
+	state              TEXT NOT NULL DEFAULT '',
+	state_reason       TEXT NOT NULL DEFAULT '',
+	author             TEXT NOT NULL DEFAULT '',
+	author_association TEXT NOT NULL DEFAULT '',
+	assignees          TEXT NOT NULL DEFAULT '[]',
+	labels             TEXT NOT NULL DEFAULT '[]',
+	field_values       TEXT NOT NULL DEFAULT '{}',
+	body               TEXT NOT NULL DEFAULT '',
+	comments           TEXT NOT NULL DEFAULT '',
+	linked_pulls       TEXT NOT NULL DEFAULT '',
+	details_fetched_at TEXT NOT NULL DEFAULT '',
+	updated_at         TEXT NOT NULL DEFAULT '',
+	content_updated_at TEXT NOT NULL DEFAULT '',
+	pass               TEXT NOT NULL DEFAULT '',
+	fetched_at         TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX gh_project_items_project ON gh_project_items(project_id, position);
+CREATE INDEX gh_project_items_content ON gh_project_items(content_id);
+`,
 }
