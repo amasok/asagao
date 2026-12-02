@@ -18,11 +18,11 @@ import (
 func (a *app) prCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "pr",
-		Short: "GitHub の PR とタスクの結び付け",
-		Long: "GitHub の PR を Asana のタスクに手で結び付けたり、外したりします。\n" +
+		Short: "GitHub の PR のレビューを見る・タスクとの結び付け",
+		Long: "GitHub の PR のレビューとコメントを表示し、PR を Asana のタスクに手で結び付けたり、外したりします。\n" +
 			"<PR> は https://github.com/<owner>/<name>/pull/<番号> か <owner>/<name>#<番号> で指定します。",
 	}
-	cmd.AddCommand(a.prLinkCmd(false), a.prLinkCmd(true))
+	cmd.AddCommand(a.prShowCmd(), a.prLinkCmd(false), a.prLinkCmd(true))
 	return cmd
 }
 

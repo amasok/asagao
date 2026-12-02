@@ -10,7 +10,7 @@ Asana をローカルの SQLite にキャッシュして扱う Go 製ツール�
 | `internal/wire` | アダプター (store・Asana クライアント・トークンの保存先) と、その上のユースケース (`app.UseCases`)・同期を組み立てて入り口に渡す |
 | `internal/tui` / `internal/cli` / `internal/mcpserver` | 3 つの入り口 (Markdown⇔HTML 変換や `*Local` 直呼びは禁止、`archtest` で検証)。MCP は読み取りをキャッシュから、書き込みを outbox 経由で行う。Asana には `app.Remote` を通して届く (`internal/sync` は import しない、ADR 0011) |
 | `internal/app` | ユースケース層 (入り口共通の書き込み・プラン判定・`Query` の共通の読み取り)。`Remote` が置き場所のサービスへの接続を持ち回る (つなぐ・捨て直す・エラーに置き場所を付ける) |
-| `internal/domain` (`outbox`・`task`・`project`・`tag`・`plan`・`rich`・`gid`・`timetrack`・`commitref`) | 純粋ドメインロジック (`time.Now`・`os`・外部依存禁止、`archtest` で検証) |
+| `internal/domain` (`outbox`・`task`・`project`・`tag`・`plan`・`rich`・`gid`・`timetrack`・`commitref`・`pullreq`) | 純粋ドメインロジック (`time.Now`・`os`・外部依存禁止、`archtest` で検証) |
 | `internal/domain/desk` | 手元だけのデータ (`desk:`、Asana に送らない) の決まり: 書き手 (`tui`・`cli:agent`・`mcp:<名前>`)、使える項目、活動の種類、作業メモ。利用者向けは docs/local.md |
 | `internal/readmodel` | store が表示用に返す DTO の型 |
 | `internal/ui/format` | 画面向けの日本語の表示名 (outbox の操作の説明など) |
@@ -18,6 +18,8 @@ Asana をローカルの SQLite にキャッシュして扱う Go 製ツール�
 | `internal/auth` (`tokenstore`) | OAuth (PKCE)・PAT、トークンの保存先 (keychain / 1Password / ファイル) |
 | `internal/store` | SQLite キャッシュ。マイグレーションは `schema.go` の `migrations` (末尾に足すだけ)。outbox もここ |
 | `internal/sync` | Push (outbox 送信、照合) と Pull (Events API の差分、`modified_since`、全件)。push は flock で排他。部品 (`Pusher`・`Puller`・`Details`・`Goals`・`Templates`・`Search`・`Projects`) ごとに小さなポート、`Syncer` がまとめる。Asana の提供元として `app.Remote` に包まれる (入り口は直に持たない) |
+| `internal/github` (`model`) | GitHub の GraphQL クライアント (読み取りだけ、トークンは api.github.com だけ、gh のトークンを借りる)。入り口は import しない |
+| `internal/ghsync` | GitHub の提供元 (`app.Provider`): PR の同期・詳細・1 件を取る。ログインの世代 (`gh_state.generation`) が変われば書かない。`gh_*`・`item_links` の SQL は store の `gh*.go`・`links*.go` だけ (ADR 0012、利用者向けは docs/github.md) |
 | `internal/richtext` | Asana の `html_text` ⇔ エディタ用 Markdown |
 | `internal/termsafe` | 端末の制御文字を取り除く |
 | `internal/imageview` | インライン画像 (kitty プレースホルダ)、添付を開く |

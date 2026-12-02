@@ -43,6 +43,8 @@ const (
 	keyViewerLogin  = "viewer_login"
 	keyRemaining    = "rate_remaining"
 	keyLastError    = "last_error"
+	keyLoginProblem = "login_problem" // the last sync's error was the token's
+	keySyncedAt     = "synced_at"     // when a sync last ended without an error
 	keyRepoPrefix   = "pulls:"
 	keySearch       = "search:involves"
 	keySearchBefore = "search:involves:before"
@@ -56,6 +58,7 @@ type Client interface {
 	SearchPulls(ctx context.Context, q, after string) (ghmodel.Page, error)
 	PullNodes(ctx context.Context, ids []string) (ghmodel.Nodes, error)
 	PullByNumber(ctx context.Context, repo string, number int) (ghmodel.Pull, ghmodel.Viewer, ghmodel.Rate, error)
+	PullDetails(ctx context.Context, id string) (ghmodel.PullDetails, error)
 }
 
 // Store is GitHub's cache as the provider uses it (*store.Store): gh_* only.
@@ -65,6 +68,9 @@ type Store interface {
 	GitHubState(ctx context.Context) (map[string]string, error)
 	SaveGitHub(ctx context.Context, gen int64, w readmodel.GitHubSave, now time.Time) (int64, error)
 	GitHubPullsToRefetch(ctx context.Context) ([]string, error)
+	SetGitHubState(ctx context.Context, gen int64, kv map[string]string) error
+	GitHubDetailsFetchedAt(ctx context.Context, id string) (bool, time.Time, error)
+	SaveGitHubDetails(ctx context.Context, gen int64, p readmodel.PulledPR, d ghmodel.Details, now time.Time) error
 }
 
 // Config is what the provider is made with.
@@ -99,9 +105,6 @@ func New(c Client, st Store, cfg Config) *Provider {
 // Place is GitHub.
 func (p *Provider) Place() gid.Place { return gid.PlaceGitHub }
 
-// Details fetches a pull request's details (the comments): stage 3 of #104.
-func (p *Provider) Details(ctx context.Context, id string) error { return nil }
-
 // Pull fetches one pull request from GitHub, to link it by hand (design 3 章「手で結ぶ・外
 // す」): it writes nothing (the link and the pull request are written together, by the
 // application). It asks nothing while GitHub's sync pauses for the rate limit
@@ -121,7 +124,8 @@ func (p *Provider) Pull(ctx context.Context, spec readmodel.PullSpec) (readmodel
 	if err != nil {
 		return readmodel.FetchedPull{}, err
 	}
-	if until := parseTime(state[keyPausedUntil]); p.cfg.Now().Before(until) {
+	now := p.cfg.Now()
+	if until := parseTime(state[keyPausedUntil]); now.Before(until) {
 		return readmodel.FetchedPull{}, &ghmodel.RateLimitedError{Until: until}
 	}
 	var pr ghmodel.Pull
@@ -131,7 +135,7 @@ func (p *Provider) Pull(ctx context.Context, spec readmodel.PullSpec) (readmodel
 	case spec.ID != "":
 		got, err := p.c.PullNodes(ctx, []string{strings.TrimPrefix(spec.ID, "gh:")})
 		if err != nil {
-			return readmodel.FetchedPull{}, fetchErr(err)
+			return readmodel.FetchedPull{}, p.detailsFailed(ctx, gen, now, fetchErr(err))
 		}
 		viewer = got.Viewer
 		if len(got.Pulls) == 1 {
@@ -144,7 +148,7 @@ func (p *Provider) Pull(ctx context.Context, spec readmodel.PullSpec) (readmodel
 		if errors.Is(err, ghmodel.ErrPullNotFound) {
 			notFound = true
 		} else if err != nil {
-			return readmodel.FetchedPull{}, fetchErr(err)
+			return readmodel.FetchedPull{}, p.detailsFailed(ctx, gen, now, fetchErr(err))
 		}
 	}
 	if notFound && viewer.ID == "" {
@@ -629,9 +633,14 @@ func (r *run) save(ctx context.Context, runErr error) error {
 	} else {
 		w.State[keyPausedUntil] = ""
 	}
-	w.State[keyLastError] = ""
+	w.State[keyLastError], w.State[keyLoginProblem] = "", ""
 	if runErr != nil {
 		w.State[keyLastError] = Message(runErr)
+		if errors.Is(runErr, readmodel.ErrTokenRefused) || errors.Is(runErr, ghmodel.ErrUnauthorized) {
+			w.State[keyLoginProblem] = "1"
+		}
+	} else {
+		w.State[keySyncedAt] = w.State[keyFetchedAt]
 	}
 	gen, err := r.p.st.SaveGitHub(ctx, r.p.cfg.Generation, w, r.now)
 	if err != nil {

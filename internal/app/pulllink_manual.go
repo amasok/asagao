@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/domain/pullreq"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/settings"
@@ -138,10 +139,6 @@ type PullLinkResult struct {
 	Actor string              `json:"actor"`
 }
 
-// insiders are the author associations of the pull requests not "external" (design 3 章
-// 「外の人の PR」).
-var insiders = map[string]bool{"OWNER": true, "MEMBER": true, "COLLABORATOR": true}
-
 // result is the output of a link by hand of pull request id.
 func (m *ManualLinks) result(ctx context.Context, task, id, state, actor string) (PullLinkResult, error) {
 	b, err := m.Store.GitHubPullBrief(ctx, id)
@@ -149,9 +146,8 @@ func (m *ManualLinks) result(ctx context.Context, task, id, state, actor string)
 		return PullLinkResult{}, err
 	}
 	if b.Repo != "" && b.Number > 0 {
-		b.URL = "https://github.com/" + b.Repo + "/pull/" + strconv.Itoa(b.Number) // built, never GitHub's url
-		mine := b.Author != "" && strings.EqualFold(b.Author, b.Viewer)
-		b.External = !mine && !insiders[b.AuthorAssociation]
+		b.URL = pullreq.URL(b.Repo, b.Number) // built, never GitHub's url
+		b.External = pullreq.IsExternal(b.Author, b.AuthorAssociation, b.Viewer)
 	}
 	return PullLinkResult{Task: task, Pull: b, Link: "manual", State: state, Actor: actor}, nil
 }
