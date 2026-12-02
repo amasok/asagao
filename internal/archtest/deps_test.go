@@ -158,11 +158,14 @@ func importRule(from, to string) string {
 	if lt == layerTest {
 		return "packages with only tests are not imported"
 	}
-	if lt == layerTestSupport {
-		return "only tests import testguard (Issue #53)"
-	}
 	if lf == layerTestSupport {
-		return "testguard imports only the standard library"
+		if lt != layerTestSupport {
+			return "test support (testguard, testsupport/...) imports only the standard library and other test support"
+		}
+		return ""
+	}
+	if lt == layerTestSupport {
+		return "only tests import test support (testguard, Issue #53; testsupport/..., Issue #111)"
 	}
 	switch lf {
 	case layerWire:
