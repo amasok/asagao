@@ -68,6 +68,29 @@ func DefaultGitHubGrouping(fields []ghmodel.ProjectField) (g Grouping, ok bool) 
 	return Grouping{Kind: GroupByGitHubField, Field: groupOf(groups, fields[first].ID)}, true
 }
 
+// GitHubNoGrouping is the stored grouping (ViewState.GroupBy) of a GitHub Project whose
+// items are not grouped (the TUI's 「分けない」); "" is the default (DefaultGitHubGrouping).
+const GitHubNoGrouping = "none"
+
+// GitHubGrouping is how the TUI groups GitHub Project g's items: by the grouping stored
+// (ViewState.GroupBy) while its field is still a single-select or iteration field of the
+// project, not at all for GitHubNoGrouping, else by the default (DefaultGitHubGrouping).
+// The zero Grouping is "not grouped".
+func (q Query) GitHubGrouping(ctx context.Context, g, stored string) (Grouping, error) {
+	if stored == GitHubNoGrouping {
+		return Grouping{}, nil
+	}
+	p, err := q.githubProjectRow(ctx, g)
+	if err != nil {
+		return Grouping{}, err
+	}
+	if gr := StoredGrouping(stored, githubGroupFields(p.Fields)); gr.Kind == GroupByGitHubField {
+		return gr, nil
+	}
+	gr, _ := DefaultGitHubGrouping(p.Fields)
+	return gr, nil
+}
+
 func groupOf(groups []readmodel.GroupField, id string) readmodel.GroupField {
 	for _, g := range groups {
 		if g.GID == id {

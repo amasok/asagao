@@ -38,6 +38,12 @@ type detailState struct {
 	// were last asked for from here (not asked again sooner than detailRefreshAge).
 	pulls      app.TaskPullsView
 	pullsAsked map[string]time.Time
+
+	// gh is what an item of a GitHub Project is shown with (ghprojects.go); ghAsked when its
+	// details were last asked of GitHub from here, ghFailed whether that failed.
+	gh       *githubDetail
+	ghAsked  map[string]time.Time
+	ghFailed map[string]bool
 }
 
 type itemKind int

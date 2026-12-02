@@ -15,6 +15,9 @@ import (
 
 func (m *Model) scopeKey() string {
 	if sc := m.currentScope(); sc.kind == scopeProject {
+		if sc.project == "" && sc.gh != nil { // a GitHub Project not fetched
+			return "github:" + sc.gh.Spec
+		}
 		return sc.project
 	} else if sc.kind == scopeInbox {
 		return "inbox"

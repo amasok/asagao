@@ -115,6 +115,10 @@ func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
 		if t == nil {
 			return m, nil
 		}
+		if t.GitHub != nil { // a card of a GitHub Project does not move (ghprojects.go)
+			m.status = githubReadOnly
+			return m, nil
+		}
 		step := -1
 		if key == "L" {
 			step = 1
@@ -206,7 +210,9 @@ func (m *Model) cardLine(t *readmodel.TaskSummary, w int, today string, selected
 	}
 	due := shortDue(t.DueOn, m.deps.Now())
 	name := t.Name + fieldBadges(t)
-	if badges := format.TaskBadges(*t); badges != "" {
+	if t.GitHub != nil { // kind, number, title, assignees (ghprojects.go)
+		name = githubCardName(t)
+	} else if badges := format.TaskBadges(*t); badges != "" {
 		name = t.Name + " " + badges + fieldBadges(t)
 	}
 	if t.Pending && !t.Place.IsDesk() { // (never on the local-only: ⌂ is never sent)
@@ -654,6 +660,10 @@ func (m *Model) moveCard(t readmodel.TaskSummary, g taskGroup) tea.Cmd {
 		m.status = deskSendingRefused
 		return nil
 	}
+	if t.GitHub != nil || strings.HasPrefix(t.GID, "gh:") { // only read (ghprojects.go)
+		m.status = githubReadOnly
+		return nil
+	}
 	m.list.selectAfter = t.GID // the cursor follows the card to its new column
 	switch gr := m.list.grouping; gr.Kind {
 	case groupField:
@@ -693,6 +703,13 @@ func (m *Model) viewKey(key string) tea.Cmd {
 		}
 		selected := m.selectedTask()
 		switch {
+		case m.currentScope().gh != nil: // a GitHub Project: list <-> board only
+			if m.mode == viewBoard {
+				m.mode = viewList
+				m.status = githubListAndBoardOnly
+			} else {
+				m.mode = viewBoard
+			}
 		case m.mode == viewCalendar:
 			m.mode = viewList
 		case m.mode == viewTimeline || m.currentScope().kind != scopeProject:

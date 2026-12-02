@@ -29,7 +29,8 @@ const (
 )
 
 func (m *Model) timelineActive() bool {
-	return m.mode == viewTimeline && m.currentScope().kind == scopeProject && m.search.query == ""
+	return m.mode == viewTimeline && m.currentScope().kind == scopeProject && m.search.query == "" &&
+		m.currentScope().gh == nil // a GitHub Project shows a list or a board only
 }
 
 // tlDayWidth is the number of columns of one day.

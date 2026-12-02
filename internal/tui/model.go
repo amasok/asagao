@@ -108,6 +108,9 @@ type scope struct {
 	fetched  bool   // scopeProject: its tasks are cached (lazy.go)
 	local    bool   // scopeProject: a local-only project (desk.go)
 	open     int    // a local-only project: how many of its tasks are incomplete
+	// gh is, for a Project of GitHub (ghprojects.go), what is kept of it: read only. One
+	// not fetched (its Missing) has no project id.
+	gh *readmodel.GitHubProjectInfo
 }
 
 // row is one line of the task list: a group header or a task.
@@ -194,8 +197,10 @@ type Model struct {
 	pullView   pullScreen // a pull request's reviews (pulls.go)
 	// githubLoginSaid: the GitHub login problem was said once already (pulls.go)
 	githubLoginSaid bool
-	overviewView    overviewScreen
-	goals           goalScreen
+	// ghView is GitHub's state when the sidebar was read (the heading of its Projects)
+	ghView       readmodel.GitHubView
+	overviewView overviewScreen
+	goals        goalScreen
 
 	// layers over the panes and the overlay: a chooser, and the inputs in the footer
 	picker   *picker
@@ -301,6 +306,10 @@ type (
 		deskProjects []readmodel.ProjectView
 		acts         []readmodel.DeskActivity
 		rev          int64
+		// GitHub's Projects of the settings (ghprojects.go) and GitHub's state for the
+		// heading of their section
+		ghProjects []readmodel.ProjectView
+		ghView     readmodel.GitHubView
 	}
 	tasksLoadedMsg struct {
 		seq       int
@@ -323,6 +332,7 @@ type (
 		startOffered bool
 		err          error
 		pulls        app.TaskPullsView // the task's pull requests (pulls.go)
+		gh           *githubDetail     // an item of a GitHub Project: what is shown with it (ghprojects.go)
 	}
 	detailDebounceMsg struct{ gid string }
 	detailFetchedMsg  struct {
@@ -370,6 +380,9 @@ func (m *Model) loadScopes() tea.Cmd {
 		}
 		if msg.err == nil {
 			msg.unread, msg.err = st.Query().UnreadNotifications(m.ctx)
+		}
+		if msg.err == nil {
+			msg.ghProjects, msg.ghView, msg.err = githubScopes(m.ctx, st)
 		}
 		return msg
 	}
@@ -427,6 +440,9 @@ func (m *Model) loadList() tea.Cmd {
 func (m *Model) loadDetail(gid string) tea.Cmd {
 	m.detail.seq++
 	st, seq := m.deps.App, m.detail.seq
+	if app.IsGitHubItemID(gid) { // an item of a GitHub Project (ghprojects.go)
+		return m.loadGitHubItem(gid, seq)
+	}
 	return func() tea.Msg {
 		// ReadTask reads a local-only (desk:) task from the desk, the others from the cache.
 		r, err := st.Query().ReadTask(m.ctx, gid)
@@ -607,7 +623,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		before := m.currentScope()
 		m.inbox, m.inboxUnread = msg.inbox, msg.unread
-		m.setProjects(msg.projects, msg.deskProjects, msg.deskOn)
+		m.ghView = msg.ghView
+		m.setProjects(msg.projects, msg.deskProjects, msg.deskOn, msg.ghProjects)
 		seen := m.applyDesk(msg)
 		after := m.currentScope()
 		// The inbox became (un)available, or the local project open is gone.
@@ -616,7 +633,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		// Group headers use section names from the scope, so reload when they changed
 		// (e.g. after a rename or a sync).
-		if !slices.Equal(before.sections, after.sections) {
+		if !slices.Equal(before.sections, after.sections) || githubScopeChanged(before, after) {
 			return m, tea.Batch(seen, m.loadTasks())
 		}
 		return m, seen
@@ -667,6 +684,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			keepScroll := m.detail.task != nil && m.detail.task.GID == msg.gid
 			m.detail.task, m.detail.me, m.detail.startOffered = msg.d, msg.me, msg.startOffered
 			m.detail.pulls = msg.pulls
+			m.detail.gh = msg.gh
 			m.placeCursorAfterLoad(keepScroll)
 			m.refreshDetailView()
 			m.detail.cursor = clamp(m.detail.cursor, 0, len(m.detail.items)-1)
@@ -674,6 +692,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.detail.view.GotoTop()
 			}
 			m.scrollToCursor()
+			if msg.gh != nil {
+				return m, m.refreshGitHubItem(msg.d)
+			}
 			return m, tea.Batch(m.prepareInline(), m.refreshPulls(msg.gid))
 		}
 		return m, nil
@@ -769,6 +790,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if model, cmd, ok := m.updatePulls(msg); ok {
 		return model, cmd
+	}
+	if cmd, ok := m.updateGitHub(msg); ok {
+		return m, cmd
 	}
 	if model, cmd, ok := m.updateWrite(msg); ok {
 		return model, cmd
@@ -1012,8 +1036,9 @@ func (m *Model) currentScope() scope {
 }
 
 // setProjects lays out the sidebar: My Tasks and the inbox, the local-only data (when
-// deskOn: 手元の動き and the local projects), then Asana's projects.
-func (m *Model) setProjects(ps, deskPs []readmodel.ProjectView, deskOn bool) {
+// deskOn: 手元の動き and the local projects), then Asana's projects, then GitHub's Projects
+// of the settings (ghprojects.go).
+func (m *Model) setProjects(ps, deskPs []readmodel.ProjectView, deskOn bool, ghPs []readmodel.ProjectView) {
 	current := m.currentScope()
 	scopes := []scope{{kind: scopeMyTasks, name: "My Tasks"}, m.inboxScope()}
 	if deskOn {
@@ -1030,11 +1055,15 @@ func (m *Model) setProjects(ps, deskPs []readmodel.ProjectView, deskOn bool) {
 		scopes = append(scopes, scope{kind: scopeProject, name: p.Name, project: p.GID, sections: p.Sections, status: p.Status,
 			group: format.ProjectGroup(p), fetched: !p.Unfetched})
 	}
+	for _, p := range ghPs {
+		scopes = append(scopes, githubScope(p))
+	}
 	m.scopes = scopes
 	m.scopeCursor = 0
 	inboxSlot := func(k scopeKind) bool { return k == scopeInbox || k == scopeRecent }
 	for i, s := range scopes {
-		if (s.kind == current.kind || inboxSlot(s.kind) && inboxSlot(current.kind)) && s.project == current.project {
+		if (s.kind == current.kind || inboxSlot(s.kind) && inboxSlot(current.kind)) && s.project == current.project &&
+			githubSpec(s) == githubSpec(current) {
 			m.scopeCursor = i
 		}
 	}
