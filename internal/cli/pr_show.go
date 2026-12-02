@@ -216,6 +216,7 @@ func (a *app) prShowCmd() *cobra.Command {
 			}
 			var out []usecase.PullReviews
 			var shown []readmodel.PullSummary
+			var details []readmodel.PullDetail
 			names := map[string]string{}
 			for _, id := range ids {
 				d, err := q.PullByID(ctx, readmodel.PullSpec{ID: id})
@@ -224,6 +225,7 @@ func (a *app) prShowCmd() *cobra.Command {
 				}
 				out = append(out, usecase.ReviewsOf(d, all))
 				shown = append(shown, d.PullSummary)
+				details = append(details, d)
 				if len(d.Tasks) > 0 {
 					got, err := q.TaskSummaries(ctx, d.Tasks)
 					if err != nil {
@@ -241,11 +243,13 @@ func (a *app) prShowCmd() *cobra.Command {
 				}{out, note})
 			}
 			w := cmd.OutOrStdout()
-			for i, r := range out {
+			for i, d := range details {
 				if i > 0 {
 					fmt.Fprintln(w)
 				}
-				printPullReviews(w, r, names, all)
+				for _, l := range format.PullReviewLines(d, names, all) {
+					fmt.Fprintln(w, l)
+				}
 			}
 			fmt.Fprintln(w, freshnessLine(view, shown, time.Now()))
 			if note != "" {
@@ -274,98 +278,4 @@ func pullFetchProblem(err error) string {
 		return "GitHub につながりません"
 	}
 	return "GitHub につながりません"
-}
-
-func printPullReviews(w io.Writer, r usecase.PullReviews, names map[string]string, all bool) {
-	head := fmt.Sprintf("%s#%d %s  [%s]", r.Repo, r.Number, r.Title, pullreq.StateLabel(r.State))
-	if r.External {
-		head += "  [外の人 @" + orGhost(r.Author) + "]"
-	}
-	fmt.Fprintln(w, head)
-	meta := []string{"作った人 @" + orGhost(r.Author)}
-	if r.Branch != "" {
-		meta = append(meta, "ブランチ "+r.Branch)
-	}
-	if ci := pullreq.CILabel(r.CI); ci != "" {
-		meta = append(meta, ci)
-	}
-	fmt.Fprintln(w, "  "+strings.Join(meta, " · "))
-	fmt.Fprintln(w, "  "+r.URL)
-	for _, t := range r.Tasks {
-		fmt.Fprintf(w, "  タスク: %s %s\n", t, names[t])
-	}
-	reviews := make([]pullreq.ReviewInput, 0, len(r.Reviews))
-	bodies := map[string]ghmodel.ReviewBody{}
-	for _, rv := range r.Reviews {
-		reviews = append(reviews, pullreq.ReviewInput{Author: rv.Author, State: rv.State})
-		bodies["@"+strings.ToLower(rv.Author)] = rv
-	}
-	requests := make([]pullreq.RequestInput, 0, len(r.Requested))
-	for _, q := range r.Requested {
-		requests = append(requests, pullreq.RequestInput{Login: q.Login, Team: q.Team})
-	}
-	if rs := pullreq.Reviewers(reviews, requests); len(rs) > 0 {
-		fmt.Fprintln(w, "レビュー:")
-		for _, rv := range rs {
-			line := fmt.Sprintf("  %-8s %s", rv.Who, rv.Label)
-			if b, ok := bodies[strings.ToLower(rv.Who)]; ok && rv.State != pullreq.Requested {
-				if !b.SubmittedAt.IsZero() {
-					line += "  " + b.SubmittedAt.Local().Format("01/02 15:04")
-				}
-				first, rest := firstLine(b.Body)
-				if first != "" {
-					line += "  「" + first + "」"
-				}
-				fmt.Fprintln(w, line)
-				printRest(w, rest, "      ")
-				continue
-			}
-			fmt.Fprintln(w, line)
-		}
-	}
-	what := "未解決のコメント"
-	if all {
-		what = "コメント"
-	}
-	switch {
-	case r.DetailsFetchedAt != "" && len(r.Threads) > 0:
-		fmt.Fprintf(w, "%s (%d):\n", what, len(r.Threads))
-		for _, t := range r.Threads {
-			where := t.Path
-			if t.Line > 0 {
-				where = fmt.Sprintf("%s:%d", t.Path, t.Line)
-			}
-			if t.Resolved {
-				where += "  (解決済み)"
-			} else if t.Outdated {
-				where += "  (古い差分)"
-			}
-			fmt.Fprintln(w, "  "+where)
-			for _, c := range t.Comments {
-				first, rest := firstLine(c.Body)
-				fmt.Fprintf(w, "    @%-7s %s  %s\n", orGhost(c.Author), c.CreatedAt.Local().Format("01/02 15:04"), first)
-				printRest(w, rest, "      ")
-			}
-		}
-		if r.OmittedThreads > 0 {
-			fmt.Fprintf(w, "  ほか %d 件は省きました (GitHub で見てください)\n", r.OmittedThreads)
-		}
-	case r.DetailsFetchedAt == "" && r.UnresolvedThreads > 0:
-		fmt.Fprintf(w, "未解決のコメント %s (本文はまだ取っていません。GitHub につながるときに取ります)\n", pullreq.Count(r.UnresolvedThreads))
-	}
-}
-
-func firstLine(s string) (string, string) {
-	s = strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n"))
-	first, rest, _ := strings.Cut(s, "\n")
-	return first, rest
-}
-
-func printRest(w io.Writer, rest, indent string) {
-	if rest == "" {
-		return
-	}
-	for _, l := range strings.Split(rest, "\n") {
-		fmt.Fprintln(w, indent+l)
-	}
 }

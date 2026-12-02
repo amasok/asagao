@@ -70,6 +70,7 @@ const (
 	promptStart            // a task's start date (startdate.go)
 	promptBulkField        // a custom field of the marked tasks (bulkedit.go)
 	promptBulkStart        // the start date of the marked tasks (bulkedit.go)
+	promptAddPull          // a pull request to link to the task shown (pulls.go)
 )
 
 type outboxCounts struct{ pending, conflict, failed int }
@@ -385,6 +386,9 @@ func (m *Model) openPrompt(kind promptKind) {
 	case promptAttach:
 		m.prompt.input.Prompt = "添付するファイル: "
 		m.prompt.input.Placeholder = "~/Downloads/見積書.pdf（ファイルのパス）"
+	case promptAddPull:
+		m.prompt.input.Prompt = "結び付ける PR: "
+		m.prompt.input.Placeholder = "PR の URL か owner/name#番号"
 	}
 }
 
@@ -438,6 +442,8 @@ func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.duplicate(value)
 		case promptAttach:
 			return m, m.attach(value)
+		case promptAddPull:
+			return m, m.linkPull(value)
 		case promptNewProject:
 			if m.prompt.newProjectLocal {
 				return m, m.createLocalProject(value)

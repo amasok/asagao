@@ -181,6 +181,7 @@ func (c *providerConn) sync(ctx context.Context, limit time.Duration, o readmode
 	res := readmodel.PlaceSyncResult{Place: c.place.String(), Warnings: []string{}}
 	if err != nil {
 		res.Error = connectMessage(c.place, err)
+		res.LoginProblem = loginProblem(err)
 		return &res
 	}
 	got, err := p.Sync(ctx, o)
@@ -194,12 +195,21 @@ func (c *providerConn) sync(ctx context.Context, limit time.Duration, o readmode
 	if err != nil && res.Error == "" {
 		res.Error = err.Error()
 	}
+	res.LoginProblem = loginProblem(err)
 	return &res
+}
+
+// loginProblem says whether err is one of the token's: refused, or no login any more.
+func loginProblem(err error) bool {
+	return errors.Is(err, readmodel.ErrTokenRefused) || errors.Is(err, readmodel.ErrNotLoggedIn)
 }
 
 func connectMessage(p gid.Place, err error) string {
 	if errors.Is(err, readmodel.ErrTokenRefused) {
 		return "GitHub がトークンを受け付けません (asagao auth login --provider github でログインし直してください)"
+	}
+	if errors.Is(err, readmodel.ErrNotLoggedIn) {
+		return "GitHub にログインしていません (asagao auth login --provider github でログインします)"
 	}
 	return "GitHub につながりません: " + err.Error()
 }

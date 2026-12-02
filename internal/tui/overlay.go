@@ -15,13 +15,14 @@ import (
 type overlayKind int
 
 const (
-	overlayNone     overlayKind = iota
-	overlayMenu                 // the space menu (keymap.go)
-	overlayHelp                 // every key (help.go)
-	overlayOutbox               // the changes waiting to be sent (write.go)
-	overlayStatuses             // the project's status updates (projects.go)
-	overlayOverview             // the project overview (project_overview.go)
-	overlayGoals                // goals and portfolios (goals.go)
+	overlayNone        overlayKind = iota
+	overlayMenu                    // the space menu (keymap.go)
+	overlayHelp                    // every key (help.go)
+	overlayOutbox                  // the changes waiting to be sent (write.go)
+	overlayStatuses                // the project's status updates (projects.go)
+	overlayOverview                // the project overview (project_overview.go)
+	overlayGoals                   // goals and portfolios (goals.go)
+	overlayPullReviews             // a pull request's reviews and comments (pulls.go)
 )
 
 // showing reports whether k is the overlay open.

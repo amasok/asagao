@@ -42,6 +42,8 @@ func (m *Model) render() string {
 		body = m.renderOutbox(m.width, bodyH)
 	case m.showing(overlayStatuses):
 		body = m.renderStatuses(m.width, bodyH)
+	case m.showing(overlayPullReviews):
+		body = m.renderPullReviews(m.width, bodyH)
 	case m.showing(overlayOverview) && m.picker == nil: // (a confirmation of the overview is shown over it)
 		body = m.renderOverview(m.width, bodyH)
 	case m.showing(overlayGoals):
@@ -598,6 +600,12 @@ func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, s
 	if badges := format.TaskBadges(*t); badges != "" {
 		extra = " " + badges + extra
 	}
+	// The mark of the pull requests (design 7 章「印」), in its colors: extra is dim but it.
+	pr, hasPR := m.list.pulls[t.GID]
+	prAt := len(extra)
+	if hasPR {
+		extra += " " + pr.Text()
+	}
 	if t.Pending && !t.Place.IsDesk() { // (never on the local-only: ⌂ is never sent)
 		extra += " " + markPending
 	}
@@ -672,7 +680,15 @@ func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, s
 	// Style the task name and project separately so the project reads as secondary.
 	styledName := nameStyle.Render(ansi.Truncate(t.Name, nameW, "…"))
 	if rest := nameW - ansi.StringWidth(t.Name); rest > 0 && extra != "" {
-		styledName += m.st.dim.Render(ansi.Truncate(extra, rest, "…"))
+		styled := m.st.dim.Render(extra)
+		if hasPR {
+			after := extra[prAt+1+len(pr.Text()):]
+			styled = m.st.dim.Render(extra[:prAt]+" ") + m.prBadge(pr)
+			if after != "" {
+				styled += m.st.dim.Render(after)
+			}
+		}
+		styledName += ansi.Truncate(styled, rest, "…")
 	}
 	line := check + " " + local + padRight(styledName, nameW) + " "
 	if rightW > 0 {
@@ -953,6 +969,9 @@ func (m *Model) renderDetail(w int) string {
 		if active {
 			row(item(sec.add, 0), m.st.dim.Render(sec.addLabel))
 		}
+	}
+	if !local {
+		m.renderPulls(&b, w, active, item, row)
 	}
 
 	var comments []readmodel.StoryView

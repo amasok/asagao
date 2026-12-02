@@ -1,6 +1,9 @@
 package tui
 
-import "github.com/amasok/asagao/internal/readmodel"
+import (
+	"github.com/amasok/asagao/internal/domain/pullreq"
+	"github.com/amasok/asagao/internal/readmodel"
+)
 
 // listState is the state of the task list: its rows, the cursor, what narrows it and
 // the tasks marked in it. The board and the timeline show the same rows.
@@ -22,6 +25,7 @@ type listState struct {
 	selectAfter    string            // gid to select after the next load (e.g. a created task)
 	grouping       grouping          // what the project's rows are grouped by (grouping.go)
 	dest           map[string]string // where the local-only tasks being sent go (desk.go)
+	pulls          map[string]pullreq.Badge
 
 	// what narrows the list
 	filter      filterMode

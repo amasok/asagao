@@ -1,9 +1,12 @@
 package tui
 
 import (
+	"time"
+
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -30,6 +33,11 @@ type detailState struct {
 	items          []detailItem // items of the rendered detail (fields, subtasks, add rows)
 	renderedActive bool         // the detail was last rendered with selectable items
 	returnTo       string       // subtask to reselect after going back to its parent
+
+	// pulls are the task's pull requests (pulls.go); pullsAsked when each one's details
+	// were last asked for from here (not asked again sooner than detailRefreshAge).
+	pulls      app.TaskPullsView
+	pullsAsked map[string]time.Time
 }
 
 type itemKind int
@@ -61,6 +69,9 @@ const (
 	itemAddDependent  //
 	itemComment       // sub: index into Stories (my own comments only: they can be changed)
 	itemStart         // start date (startdate.go)
+	itemPull          // sub: index into the pull requests shown (pulls.go)
+	itemAddPull       // "＋ PR を結び付ける"
+	itemPullsRemoved  // "AI が外した結び付け (n)"
 )
 
 type detailItem struct {
@@ -230,6 +241,13 @@ func (m *Model) activateItem() tea.Cmd {
 		}
 	case itemAddAttachment:
 		return m.startAttach()
+	case itemPull:
+		return m.openPullActions(it.sub)
+	case itemAddPull:
+		m.openPrompt(promptAddPull)
+		return m.prompt.input.Focus()
+	case itemPullsRemoved:
+		return m.openPullsRemoved()
 	case itemTags:
 		return m.openTagEditor()
 	case itemCompleted:

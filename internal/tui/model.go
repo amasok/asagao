@@ -16,6 +16,7 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/capability"
+	"github.com/amasok/asagao/internal/domain/pullreq"
 	"github.com/amasok/asagao/internal/imageview"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
@@ -186,12 +187,15 @@ type Model struct {
 	cache     renderCache // the detail's Markdown and images (markdown.go)
 
 	// overlay is the screen shown over the panes, one at a time (overlay.go)
-	overlay      overlayKind
-	menuPage     int // the page of the menu shown, when it is too high for the screen
-	outboxView   outboxScreen
-	statusView   statusScreen
-	overviewView overviewScreen
-	goals        goalScreen
+	overlay    overlayKind
+	menuPage   int // the page of the menu shown, when it is too high for the screen
+	outboxView outboxScreen
+	statusView statusScreen
+	pullView   pullScreen // a pull request's reviews (pulls.go)
+	// githubLoginSaid: the GitHub login problem was said once already (pulls.go)
+	githubLoginSaid bool
+	overviewView    overviewScreen
+	goals           goalScreen
 
 	// layers over the panes and the overlay: a chooser, and the inputs in the footer
 	picker   *picker
@@ -304,8 +308,9 @@ type (
 		err       error
 		scope     string
 		collapsed map[string]bool
-		grouping  grouping          // what a project's rows are grouped by
-		dest      map[string]string // where the local-only tasks being sent go (desk.go)
+		grouping  grouping                 // what a project's rows are grouped by
+		dest      map[string]string        // where the local-only tasks being sent go (desk.go)
+		pulls     map[string]pullreq.Badge // the marks of the tasks' pull requests (pulls.go)
 	}
 	detailLoadedMsg struct {
 		seq int // as m.detail.seq when the read started: an older read is dropped
@@ -317,6 +322,7 @@ type (
 		// startOffered: the start date can be set (no recent 402 for it in the workspace)
 		startOffered bool
 		err          error
+		pulls        app.TaskPullsView // the task's pull requests (pulls.go)
 	}
 	detailDebounceMsg struct{ gid string }
 	detailFetchedMsg  struct {
@@ -409,6 +415,7 @@ func (m *Model) loadList() tea.Cmd {
 		msg := tasksLoadedMsg{seq: seq, rows: rows, err: err, scope: scopeKey, grouping: g}
 		if err == nil {
 			msg.dest = sendingDestinations(m.ctx, st, rows)
+			msg.pulls = pullBadges(m.ctx, st, rows, now)
 		}
 		if needCollapsed {
 			msg.collapsed = loadCollapsed(m.ctx, st, scopeKey)
@@ -432,7 +439,11 @@ func (m *Model) loadDetail(gid string) tea.Cmd {
 		}
 		me, _ := st.Query().MeGID(m.ctx) // whose comments can be changed
 		offered := err == nil && (d.Place.IsDesk() || st.Query().StartDateOffered(m.ctx, gid, m.deps.Now()))
-		return detailLoadedMsg{seq: seq, gid: gid, d: d, me: me, startOffered: offered, err: err}
+		msg := detailLoadedMsg{seq: seq, gid: gid, d: d, me: me, startOffered: offered, err: err}
+		if err == nil && !d.Place.IsDesk() {
+			msg.pulls, _ = st.Query().PullsOfTask(m.ctx, d.GID) // none on an error: the rest is shown
+		}
+		return msg
 	}
 }
 
@@ -625,6 +636,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.list.grouping = msg.grouping
 		m.list.dest = msg.dest
+		m.list.pulls = msg.pulls
 		return m, m.setRows(msg.rows)
 
 	case detailLoadedMsg:
@@ -654,6 +666,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else {
 			keepScroll := m.detail.task != nil && m.detail.task.GID == msg.gid
 			m.detail.task, m.detail.me, m.detail.startOffered = msg.d, msg.me, msg.startOffered
+			m.detail.pulls = msg.pulls
 			m.placeCursorAfterLoad(keepScroll)
 			m.refreshDetailView()
 			m.detail.cursor = clamp(m.detail.cursor, 0, len(m.detail.items)-1)
@@ -661,7 +674,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.detail.view.GotoTop()
 			}
 			m.scrollToCursor()
-			return m, m.prepareInline()
+			return m, tea.Batch(m.prepareInline(), m.refreshPulls(msg.gid))
 		}
 		return m, nil
 
@@ -716,6 +729,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status = m.accountChangedStatus()
 		} else if loginHelp != "" {
 			m.status = loginHelp
+		} else if s := m.githubLoginStatus(msg.res); s != "" {
+			m.status = s
 		}
 		cmds := []tea.Cmd{m.scheduleSync(), m.loadOutbox()}
 		if msg.err == nil && msg.res.CompletedPending {
@@ -729,6 +744,12 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, m.loadScopes(), m.loadTasks(), m.prefetchTemplates())
 			if gid := m.detailGID(); gid != "" {
 				cmds = append(cmds, m.loadDetail(gid), m.debounceDetail(gid))
+			}
+		} else if githubSynced(msg.res) {
+			// Asana could not be reached, GitHub could: its marks and section are new.
+			cmds = append(cmds, m.loadTasks())
+			if gid := m.detailGID(); gid != "" {
+				cmds = append(cmds, m.loadDetail(gid))
 			}
 		}
 		return m, tea.Batch(cmds...)
@@ -744,6 +765,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleKey(msg)
 	}
 	if model, cmd, ok := m.updateLazy(msg); ok {
+		return model, cmd
+	}
+	if model, cmd, ok := m.updatePulls(msg); ok {
 		return model, cmd
 	}
 	if model, cmd, ok := m.updateWrite(msg); ok {
@@ -775,6 +799,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleOutboxKey(key)
 	case m.showing(overlayStatuses):
 		return m.handleStatusKey(key)
+	case m.showing(overlayPullReviews):
+		return m.handlePullReviewsKey(key)
 	case m.showing(overlayOverview):
 		return m.handleOverviewKey(key)
 	case m.showing(overlayGoals):

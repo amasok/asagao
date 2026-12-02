@@ -26,9 +26,11 @@ const (
 	markNoLike    = "♡" // no one liked it yet
 	markSyncing   = "⟳" // syncing (the header)
 	markOffline   = "○" // not reaching Asana (the header, with why)
+	// markPull begins the mark of a task's pull requests (pullreq.BadgeOf: "[PR 要修正 2]").
+	markPull = "[PR"
 )
 
 // marks lists every mark above (for the check against docs/tui.md).
 var marks = []string{markLocal, markSending, markPending, markConflict, markFailed, markUnfetched, markMyTasks,
 	markInbox, markRecent, markDot, markOpen, markDone, markSubtasks, markExpanded, markFolded, markChild, markParent,
-	markMilestone, markLike, markNoLike, markSyncing, markOffline}
+	markMilestone, markLike, markNoLike, markSyncing, markOffline, markPull}

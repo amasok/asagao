@@ -319,6 +319,9 @@ const (
 	pickBulkTagAction  // add or remove it
 	pickGroupValue     // the group to move to (m while grouped by a field; grouping.go)
 	pickDesk           // sending to Asana, copying to the desk, deleting there (desksend.go)
+	// pulls.go
+	pickPullAction // read the reviews, open, fetch again, unlink a pull request
+	pickPullRelink // link again a pull request an AI unlinked
 )
 
 type pickerItem struct {
@@ -511,6 +514,9 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 			return m, cmd
 		}
 		if cmd, ok := m.handleItemPicker(p, item); ok {
+			return m, cmd
+		}
+		if cmd, ok := m.handlePullPicker(p, item); ok {
 			return m, cmd
 		}
 		if cmd, ok := m.handleSectionTagPicker(p, item); ok {

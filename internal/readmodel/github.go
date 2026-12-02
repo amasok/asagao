@@ -145,4 +145,7 @@ type PlaceSyncResult struct {
 	PausedUntil   string   `json:"paused_until"`
 	Warnings      []string `json:"warnings"`
 	Error         string   `json:"error"`
+	// LoginProblem says Error is a login problem (a refused token, a login gone): the TUI
+	// says so once (design 7 章).
+	LoginProblem bool `json:"-"`
 }
