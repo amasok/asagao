@@ -350,9 +350,13 @@ func TestAttackItemCursors(t *testing.T) {
 	body := func(has, cursor string) string {
 		return `{"data":{` + head0 + `,"node":{"items":{"pageInfo":{"hasNextPage":` + has + `,"endCursor":` + cursor + `},"nodes":[]}}}}`
 	}
-	p, err := rawServer(t, body("true", `null`)).ProjectItems(context.Background(), "PVT_1", "", 100)
+	// A next page without a cursor cannot be asked: an error, not the end of the items.
+	if _, err := rawServer(t, body("true", `null`)).ProjectItems(context.Background(), "PVT_1", "", 100); err == nil {
+		t.Error("hasNext without a cursor was taken as the end of the items")
+	}
+	p, err := rawServer(t, body("false", `null`)).ProjectItems(context.Background(), "PVT_1", "", 100)
 	if err != nil || p.HasNext {
-		t.Errorf("hasNext without a cursor: %+v %v", p, err)
+		t.Errorf("the last page: %+v %v", p, err)
 	}
 	p, err = rawServer(t, body("true", `"`+strings.Repeat("a", 1024)+`"`)).ProjectItems(context.Background(), "PVT_1", "", 100)
 	if err != nil || !p.HasNext || len(p.EndCursor) != 1024 {

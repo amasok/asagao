@@ -488,7 +488,12 @@ type staleCursorClient struct {
 	failAfter string
 }
 
+// ProjectItems refuses cursor failAfter until a round starts again from the first page:
+// the cursors it gives then are new ones (an expired cursor, not a page that always fails).
 func (c *staleCursorClient) ProjectItems(ctx context.Context, id, after string, first int) (ghmodel.ItemPage, error) {
+	if c.failAfter != "" && after == "" {
+		c.failAfter = ""
+	}
 	if c.failAfter != "" && after == c.failAfter {
 		return ghmodel.ItemPage{}, errors.New("Variable $after of type String was provided invalid value")
 	}

@@ -351,6 +351,121 @@ func TestProjectsKeepTheirRequests(t *testing.T) {
 	}
 }
 
+// The second project's round ends at the next sync though the first one changes every
+// time: the project stopped on goes first; the definitions of the projects not got to are
+// written anyway.
+func TestProjectsTakeTurns(t *testing.T) {
+	ctx := context.Background()
+	st := openStore(t)
+	f := newFake()
+	var repos []string
+	for i := range 30 {
+		repo := fmt.Sprintf("o/r%d", i)
+		repos = append(repos, repo)
+		var ps []ghmodel.Pull
+		for j := range 500 {
+			ps = append(ps, pr(fmt.Sprintf("PR_%d_%d", i, j), repo, t0.Add(-time.Duration(j)*time.Minute), ""))
+		}
+		f.repos[repo] = ps
+	}
+	f.project("amasok/1", "PVT_1", 3000, t0)
+	f.project("org/2", "PVT_2", 3000, t0)
+	f.project("org/3", "PVT_3", 1, t0)
+	f.itemFail[ItemPageSize] = &fakeTemporary{} // every page asked twice, of 50: a round is 80 requests
+	now := t0
+	p := provider(f, st, Config{Repos: repos, Projects: []string{"amasok/1", "org/2", "org/3"}, Now: func() time.Time { return now }})
+	syncAt(t, p, &now, t0, false)
+	states, _ := st.GitHubProjectsState(ctx)
+	if s := states["org/3"]; s.ID != "gh:PVT_3" || s.Pass != "" {
+		t.Errorf("org/3's definition not written while waiting: %+v", s)
+	}
+	for i := 1; i <= 6; i++ {
+		f.mu.Lock()
+		d := f.projects["amasok/1"]
+		d.UpdatedAt = t0.Add(time.Duration(i) * time.Minute)
+		f.projects["amasok/1"] = d
+		f.mu.Unlock()
+		syncAt(t, p, &now, t0.Add(time.Duration(i)*2*time.Minute), false)
+	}
+	states, _ = st.GitHubProjectsState(ctx)
+	if states["org/2"].CompleteAt == "" || states["org/3"].CompleteAt == "" {
+		t.Errorf("the others' rounds never end: %+v", states)
+	}
+}
+
+// MaxItems exactly is the whole project; one more is cut, and said so.
+func TestMaxItemsBoundary(t *testing.T) {
+	for _, n := range []int{MaxItems, MaxItems + 1} {
+		st := openStore(t)
+		f := newFake()
+		f.project("amasok/1", "PVT_1", n, t0)
+		now := t0
+		p := provider(f, st, Config{Projects: []string{"amasok/1"}, Now: func() time.Time { return now }})
+		res := syncAt(t, p, &now, t0, false)
+		warned := strings.Contains(strings.Join(res.Warnings, "\n"), fmt.Sprintf("先頭の %d だけ", MaxItems))
+		if got := len(itemIDs(t, st, "amasok/1")); got != MaxItems || warned != (n > MaxItems) {
+			t.Errorf("%d items: kept %d, warned %v (%v)", n, got, warned, res.Warnings)
+		}
+		states, _ := st.GitHubProjectsState(context.Background())
+		if states["amasok/1"].CompleteAt == "" {
+			t.Errorf("%d items: the round did not end", n)
+		}
+	}
+}
+
+// --full forgets the rounds only when the user asked (the CLI); a full sync without
+// (MCP's sync(full)) goes on from the cursor and keeps the turn.
+func TestFullSyncForgetsRoundsOnlyWhenAsked(t *testing.T) {
+	ctx := context.Background()
+	st := openStore(t)
+	f := newFake()
+	f.project("amasok/1", "PVT_1", 250, t0)
+	f.project("org/2", "PVT_2", 1, t0)
+	now := t0
+	p := provider(f, st, Config{Projects: []string{"amasok/1", "org/2"}, Now: func() time.Time { return now }})
+	f.mu.Lock()
+	f.fail[3] = errors.New("HTTP 500") // the definitions, page 1, then page 2 fails
+	f.mu.Unlock()
+	syncAt(t, p, &now, t0, false)
+	if s := state(t, st)[keyNextProject]; s != "org/2" {
+		t.Fatalf("next = %q", s)
+	}
+
+	now = t0.Add(time.Minute)
+	before := len(asked(f, "items PVT_1"))
+	if _, err := p.Sync(ctx, readmodel.SyncOptions{ForceFull: true}); err != nil {
+		t.Fatal(err)
+	}
+	q := asked(f, "items PVT_1")
+	if len(q) <= before || !strings.HasPrefix(q[before], "items PVT_1 100 ") {
+		t.Errorf("a full sync without the user started the round again: %v", q[before:])
+	}
+	if n := len(itemIDs(t, st, "amasok/1")); n != 250 {
+		t.Errorf("%d items after the round", n)
+	}
+
+	// Stop it half-way again, then a full sync by the user starts from the first page.
+	f.mu.Lock()
+	d := f.projects["amasok/1"]
+	d.UpdatedAt = t0.Add(2 * time.Minute)
+	f.projects["amasok/1"] = d
+	f.fail[f.requests+3] = errors.New("HTTP 500")
+	f.mu.Unlock()
+	syncAt(t, p, &now, t0.Add(3*time.Minute), false)
+	if s, _ := st.GitHubProjectsState(ctx); s["amasok/1"].Cursor == "" {
+		t.Fatalf("not stopped half-way: %+v", s["amasok/1"])
+	}
+	now = t0.Add(4 * time.Minute)
+	before = len(asked(f, "items PVT_1"))
+	if _, err := p.Sync(ctx, readmodel.SyncOptions{ForceFull: true, Interactive: true}); err != nil {
+		t.Fatal(err)
+	}
+	q = asked(f, "items PVT_1")
+	if len(q) <= before || !strings.HasPrefix(q[before], "items PVT_1  ") {
+		t.Errorf("the user's full sync did not start from the first page: %v", q[before:])
+	}
+}
+
 // An item's details are fetched when older than ItemDetailsInterval, to every item of the
 // same content.
 func TestItemDetails(t *testing.T) {

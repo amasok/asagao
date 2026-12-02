@@ -365,6 +365,7 @@ func (r *run) fetch(ctx context.Context) error {
 	}
 	r.budget += r.reserved
 	r.reserved = 0
+	r.outOfBudget = false // the Projects' part says so of its own requests
 	return r.projects(ctx)
 }
 
@@ -398,7 +399,11 @@ func (r *run) ask() error {
 	if r.budget <= 0 {
 		if !r.outOfBudget {
 			r.outOfBudget = true
-			r.res.Warnings = append(r.res.Warnings, fmt.Sprintf("GitHub への要求が 1 回の同期の上限 (%d 本) に達したので、残りは次の同期で取ります", MaxRequests))
+			if r.reserved > 0 {
+				r.res.Warnings = append(r.res.Warnings, fmt.Sprintf("PR への要求が 1 回の同期の PR の分 (%d 本。残りは Projects に使います) に達したので、残りは次の同期で取ります", MaxRequests-r.reserved))
+			} else {
+				r.res.Warnings = append(r.res.Warnings, fmt.Sprintf("GitHub への要求が 1 回の同期の上限 (%d 本) に達したので、残りは次の同期で取ります", MaxRequests))
+			}
 		}
 		return errStop
 	}

@@ -332,7 +332,12 @@ func (c *Client) ProjectItems(ctx context.Context, id, after string, first int) 
 		}
 	}
 	info := d.Node.Items.PageInfo
-	p.HasNext = info.HasNextPage && info.EndCursor != "" && len(info.EndCursor) <= maxCursor
+	if info.HasNextPage && (info.EndCursor == "" || len(info.EndCursor) > maxCursor) {
+		// The next page cannot be asked; this is not the end of the items (taking it so
+		// would delete those not seen).
+		return model.ItemPage{}, &APIError{Status: http.StatusOK, Message: "the cursor of the next page is missing or too long"}
+	}
+	p.HasNext = info.HasNextPage
 	if p.HasNext {
 		p.EndCursor = info.EndCursor
 	}
@@ -346,11 +351,11 @@ type rawItem struct {
 	UpdatedAt   time.Time `json:"updatedAt"`
 	FieldValues struct {
 		Nodes []*struct {
-			OptionID    *string  `json:"optionId"`
-			IterationID *string  `json:"iterationId"`
-			Date        *string  `json:"date"`
-			Number      *float64 `json:"number"`
-			Text        *string  `json:"text"`
+			OptionID    *string      `json:"optionId"`
+			IterationID *string      `json:"iterationId"`
+			Date        *string      `json:"date"`
+			Number      *json.Number `json:"number"` // read as text: one out of range drops the value, not the page
+			Text        *string      `json:"text"`
 			Field       *struct {
 				ID string `json:"id"`
 			} `json:"field"`
@@ -457,8 +462,11 @@ func (r *rawItem) item() (it model.ProjectItem, kept, hidden bool) {
 			fv.Iteration = *v.IterationID
 		case v.Date != nil && validDate(*v.Date):
 			fv.Date = *v.Date
-		case v.Number != nil && !math.IsNaN(*v.Number) && !math.IsInf(*v.Number, 0):
-			n := *v.Number
+		case v.Number != nil:
+			n, err := strconv.ParseFloat(v.Number.String(), 64)
+			if err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
+				continue
+			}
 			fv.Number = &n
 		case v.Text != nil:
 			fv.Text = cutBytes(termsafeLine(*v.Text), maxTextValue)

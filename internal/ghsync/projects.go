@@ -12,6 +12,7 @@ import (
 
 	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/settings"
 )
 
 // GitHub Projects (v2) (Issue #105, design 3 章): after the pull requests, the projects of
@@ -32,9 +33,12 @@ const (
 // NormalizeProject is a project's spec as kept: the owner lowercased, the number without
 // leading zeros; "" when s is not "owner/number".
 func NormalizeProject(s string) string {
-	owner, num, ok := strings.Cut(s, "/")
+	if !settings.ValidGitHubProject(s) { // the settings' own check (a reload skips config's)
+		return ""
+	}
+	owner, num, _ := strings.Cut(s, "/")
 	n, err := strconv.Atoi(num)
-	if !ok || owner == "" || err != nil || n <= 0 {
+	if err != nil {
 		return ""
 	}
 	return strings.ToLower(owner) + "/" + strconv.Itoa(n)
@@ -124,15 +128,24 @@ func (r *run) projects(ctx context.Context) error {
 		w, err := r.round(ctx, def, st)
 		save.Projects = append(save.Projects, w)
 		if err != nil {
+			if isHard(err) {
+				return err
+			}
+			// The projects after it wait for their items, but their definitions (a title, a
+			// field, an SSO now allowed) are written now.
+			for j := k + 1; j < len(r.specs); j++ {
+				if d, ok := defs[r.specs[(start+j)%len(r.specs)]]; ok {
+					save.Projects = append(save.Projects, readmodel.GitHubProjectWrite{Spec: d.Spec, Project: &d})
+				}
+			}
 			if errors.Is(err, errStop) {
 				r.set[keyNextProject] = spec
-			} else if !isHard(err) {
-				// This project failing (a heavy page's 502) goes last next time.
-				r.set[keyNextProject] = r.specs[(start+k+1)%len(r.specs)]
-				r.res.Warnings = append(r.res.Warnings, fmt.Sprintf("Project %s の Item を取れませんでした (次の同期で続きから取ります): %s", spec, Message(err)))
 				return nil
 			}
-			return r.stopped(err)
+			// This project failing (a heavy page's 502) goes last next time.
+			r.set[keyNextProject] = r.specs[(start+k+1)%len(r.specs)]
+			r.res.Warnings = append(r.res.Warnings, fmt.Sprintf("Project %s の Item を取れませんでした (次の同期で取り直します): %s", spec, Message(err)))
+			return nil
 		}
 	}
 	return nil
@@ -203,6 +216,12 @@ func (r *run) round(ctx context.Context, def ghmodel.Project, st readmodel.GitHu
 		if err != nil {
 			if w.Round {
 				finish(false)
+			} else if !w.NewPass && !errors.Is(err, errStop) && !isHard(err) {
+				// The cursor kept fails (GitHub no longer takes it, or the page there): the
+				// round starts again from the first page next time, the items kept stay
+				// until a round ends.
+				w.Round, w.NewPass = true, true
+				w.Pass, w.PassMark, w.Cursor = "", "", ""
 			}
 			return w, err
 		}

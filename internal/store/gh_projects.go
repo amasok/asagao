@@ -149,10 +149,19 @@ func saveGitHubItemTx(ctx context.Context, tx *sql.Tx, project, pass string, w r
 			author_association = excluded.author_association, assignees = excluded.assignees, labels = excluded.labels,
 			field_values = excluded.field_values, updated_at = excluded.updated_at,
 			content_updated_at = excluded.content_updated_at, pass = excluded.pass, fetched_at = excluded.fetched_at`,
-		ghID(it.ID), project, w.Position, it.Type, ghID(it.ContentID), it.Repo, it.Number, it.Title, it.State, it.StateReason,
+		ghID(it.ID), project, w.Position, it.Type, contentID(it.ContentID), it.Repo, it.Number, it.Title, it.State, it.StateReason,
 		it.Author, it.AuthorAssociation, string(assignees), string(labels), string(vals),
 		stamp(it.UpdatedAt), stamp(it.ContentUpdatedAt), pass, at)
 	return err
+}
+
+// contentID is an item's content id as kept ("gh:…"); "" when it has none, so that no two
+// items without one share their details.
+func contentID(id string) string {
+	if id == "" || id == "gh:" {
+		return ""
+	}
+	return ghID(id)
 }
 
 func emptyIfNil[T any](s []T) []T {
