@@ -139,3 +139,53 @@ func TestFindSentTaskWhereGone(t *testing.T) {
 		t.Errorf("403 taken as not there: %+v %v", f, err)
 	}
 }
+
+// A 404 to another account (logged in as someone else) only says that account cannot
+// see where the send was to go: the task may be there, so it stays not known (Issue
+// #118), and so it does when which account the desk belongs to is not known.
+func TestFindSentTaskNotFoundToAnotherAccount(t *testing.T) {
+	for _, tc := range []struct{ name, synced, asana string }{
+		{"another account", "me", "other"},
+		{"nothing synced", "", "other"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch r.URL.Path {
+				case "/users/me":
+					_, _ = w.Write([]byte(`{"data":{"gid":"` + tc.asana + `"}}`))
+				case "/tasks", "/tasks/p/subtasks":
+					w.WriteHeader(http.StatusNotFound)
+					_, _ = w.Write([]byte(`{"errors":[{"message":"not found"}]}`))
+				default:
+					t.Errorf("unexpected %s", r.URL)
+				}
+			}))
+			defer srv.Close()
+			ctx := context.Background()
+			st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer st.Close()
+			if tc.synced != "" {
+				if err := st.SetMeGID(ctx, tc.synced); err != nil {
+					t.Fatal(err)
+				}
+			}
+			c := asana.NewClient(srv.Client())
+			c.BaseURL = srv.URL
+			c.MaxRetries = 0
+			s := &Syncer{API: c, Store: st, now: func() time.Time { return now.Add(time.Hour) }}
+			for _, q := range []readmodel.SentTaskQuery{
+				{Project: "p", Name: "上げた", Since: now},
+				{Parent: "p", Name: "上げた", Since: now},
+				{Assignee: "me", Workspace: "w", Name: "上げた", Since: now},
+			} {
+				if f, err := s.FindSentTask(ctx, q); err == nil || f.GID != "" {
+					t.Errorf("%+v: a 404 to another account taken as not there: %+v %v", q, f, err)
+				}
+			}
+		})
+	}
+}

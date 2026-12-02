@@ -39,7 +39,12 @@ func (s *Pusher) FindSentTask(ctx context.Context, q readmodel.SentTaskQuery) (r
 	if isNotFound(err) {
 		// Where it was to go (the project, the parent, the workspace) is gone from Asana:
 		// what was made there went with it, so it is nowhere (design.md 5 章). A 403 is
-		// not this: the list may be there, only not shown, so it stays not known.
+		// not this: the list may be there, only not shown, so it stays not known. Nor is
+		// a 404 to another account (logged in as someone else), which only cannot see it:
+		// it is trusted only when Asana answers as the account the desk was synced with.
+		if aerr := s.sameAccount(ctx); aerr != nil {
+			return readmodel.SentTask{}, fmt.Errorf("%w: %w", aerr, err)
+		}
 		return readmodel.SentTask{}, nil
 	}
 	if err != nil {
@@ -82,6 +87,39 @@ func (s *Pusher) FindSentTask(ctx context.Context, q readmodel.SentTaskQuery) (r
 // a colleague's thing of the same name, so the check waits for the next sync.
 func (s *Pusher) whoAmI(ctx context.Context) (string, error) {
 	return whoAmI(ctx, s.Store.SyncedMeGID, s.API.ClockKnown, s.API.Me)
+}
+
+// errAccountUnknown reports that which account the local data belongs to is not known
+// (nothing synced yet), so what another account cannot see says nothing.
+var errAccountUnknown = errors.New("どのアカウントのデータか分からないので、次の同期のあとにもう一度確かめます")
+
+// sameAccount makes sure the API acts as the account the local data was synced with,
+// asking Asana unless this Syncer confirmed it already (checkPushAccount): an error when
+// it does not, or when that cannot be told (offline, nothing synced yet).
+func (s *Pusher) sameAccount(ctx context.Context) error {
+	if s.accountConfirmed() {
+		return nil
+	}
+	want, err := s.Store.SyncedMeGID(ctx)
+	if err != nil {
+		return err
+	}
+	if want == "" {
+		return errAccountUnknown
+	}
+	me, err := s.API.Me(ctx)
+	if err != nil {
+		return err
+	}
+	if me == nil || me.GID != want {
+		got := ""
+		if me != nil {
+			got = me.GID
+		}
+		return fmt.Errorf("%w (%s / %s)", ErrAccountChanged, got, want)
+	}
+	s.confirmAccount()
+	return nil
 }
 
 // whoAmI: see Pusher.whoAmI.
