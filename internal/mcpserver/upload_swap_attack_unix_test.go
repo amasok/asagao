@@ -3,6 +3,7 @@
 package mcpserver
 
 import (
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -64,7 +65,19 @@ func TestUploadOpenAttackFolderSwapRace(t *testing.T) {
 }
 
 // The file swapped between itself and a hard link to a secret: never the secret.
+//
+// Skipped (#124): while a rename over the name is in flight, a lookup of the name can
+// still return the old file (the secret) after its link count has already dropped to 1,
+// so both the open and the Lstat see "the secret, one link" for a moment (seen on macOS
+// under heavy CPU load, about once in 1000 runs; Linux reads the count without the
+// inode's lock too). No check made from user space by the path can close that window.
+// TestUploadOpenHardLinkSwappedAroundStat keeps the property (a count read before the
+// name was swapped back is not trusted) on every OS, in a fixed order. The window left
+// is #126. Run with ASAGAO_RACE_TESTS=1 to try it anyway.
 func TestUploadOpenAttackHardLinkSwapRace(t *testing.T) {
+	if os.Getenv("ASAGAO_RACE_TESTS") == "" {
+		t.Skip("a lookup during a rename can return the old file with its new link count, a window user space cannot close (#124, #126); set ASAGAO_RACE_TESTS=1 to run")
+	}
 	allowed := t.TempDir()
 	secret := write(t, filepath.Join(t.TempDir(), ".ssh", "id_ed25519"))
 	must(t, os.WriteFile(secret, []byte("SECRET"), 0o600))
@@ -104,6 +117,117 @@ func TestUploadOpenAttackHardLinkSwapRace(t *testing.T) {
 	}
 	stop.Store(true)
 	<-done
+}
+
+// #124: the race above, in its losing order, made on purpose. Open opens the name while it
+// is a hard link to the secret; the name is swapped to a plain file (the secret back to one
+// link) before the open file is statted, and back to the secret link right after. The link
+// count from that stat is 1 and the file at the name is again the one opened: Open must
+// still refuse it.
+func TestUploadOpenHardLinkSwappedAroundStat(t *testing.T) {
+	allowed := t.TempDir()
+	secret := filepath.Join(allowed, ".hidden-secret")
+	must(t, os.WriteFile(secret, []byte("SECRET"), 0o600))
+	target := filepath.Join(allowed, "n.txt")
+	must(t, os.Link(secret, target))
+	p := UploadPolicy{Allowed: []string{allowed}}
+
+	orig := statOpened
+	t.Cleanup(func() { statOpened = orig })
+	statOpened = func(f *os.File) (os.FileInfo, error) {
+		public := filepath.Join(allowed, "r.tmp")
+		must(t, os.WriteFile(public, []byte("public"), 0o600))
+		must(t, os.Rename(public, target)) // the secret has one link now
+		info, err := f.Stat()
+		if err == nil && links(info) != 1 {
+			t.Fatalf("setup: the opened file has %d links at the stat, want 1", links(info))
+		}
+		l := filepath.Join(allowed, "l.tmp")
+		must(t, os.Link(secret, l))
+		must(t, os.Rename(l, target)) // the name is the secret again
+		return info, err
+	}
+
+	f, err := p.Open(target)
+	if err == nil {
+		b, _ := io.ReadAll(f)
+		f.Close()
+		t.Fatalf("Open returned the file (%q), want refused as a hard link", b)
+	}
+	if !strings.Contains(err.Error(), "hard link") {
+		t.Fatalf("Open = %v, want refused as a hard link (the swap was not caught by the link count)", err)
+	}
+}
+
+// #124: the folders are walked with search permission only. A folder above the allowed
+// one that may be passed through but not listed (0711) does not stop the upload, and a
+// file that cannot be opened is reported as it is, not as "changed; try again".
+func TestUploadOpenThroughSearchOnlyFolder(t *testing.T) {
+	root := mustEval(t.TempDir())
+	pass := filepath.Join(root, "pass")
+	allowed := filepath.Join(pass, "allowed")
+	must(t, os.MkdirAll(allowed, 0o700))
+	file := filepath.Join(allowed, "a.txt")
+	must(t, os.WriteFile(file, []byte("public"), 0o600))
+	locked := filepath.Join(allowed, "locked.txt")
+	must(t, os.WriteFile(locked, []byte("x"), 0o000))
+	must(t, os.Chmod(pass, 0o111))
+	t.Cleanup(func() { _ = os.Chmod(pass, 0o700) })
+	p := UploadPolicy{Allowed: []string{allowed}}
+
+	f, err := p.Open(file)
+	if err != nil {
+		t.Fatalf("Open through a search-only folder: %v", err)
+	}
+	b, err := io.ReadAll(f)
+	f.Close()
+	if err != nil || string(b) != "public" {
+		t.Fatalf("read = %q, %v; want public", b, err)
+	}
+	if os.Geteuid() != 0 { // root may open a 0000 file
+		if _, err := p.Open(locked); err == nil || errors.Is(err, errUploadChanged) {
+			t.Fatalf("Open(0000 file) = %v, want the permission error itself", err)
+		}
+	}
+}
+
+// #124: the folder swap above, at the moment of the open. A folder of the checked path is
+// a symlink to the secrets' folder when the file is opened: the open fails, whatever the
+// path looks like when it is checked again (a swap back in time would pass that check).
+func TestOpenNoFollowRefusesSymlinkedFolder(t *testing.T) {
+	root := mustEval(t.TempDir())
+	secretDir := filepath.Join(root, "secrets")
+	must(t, os.MkdirAll(secretDir, 0o700))
+	must(t, os.WriteFile(filepath.Join(secretDir, "a.txt"), []byte("SECRET"), 0o600))
+	allowed := filepath.Join(root, "allowed")
+	must(t, os.MkdirAll(allowed, 0o700))
+	must(t, os.Symlink(secretDir, filepath.Join(allowed, "sub")))
+	for _, path := range []string{
+		filepath.Join(allowed, "sub", "a.txt"),
+		filepath.Join(allowed, "sub", "..", "sub", "a.txt"),
+	} {
+		f, err := openNoFollow(path)
+		if err == nil {
+			b, _ := io.ReadAll(f)
+			f.Close()
+			t.Fatalf("openNoFollow(%s) opened %q through the symlinked folder, want refused", path, b)
+		}
+	}
+	// The same path with real folders opens, and reads as a blocking regular file.
+	must(t, os.Remove(filepath.Join(allowed, "sub")))
+	must(t, os.Mkdir(filepath.Join(allowed, "sub"), 0o700))
+	must(t, os.WriteFile(filepath.Join(allowed, "sub", "a.txt"), []byte("public"), 0o600))
+	f, err := openNoFollow(filepath.Join(allowed, "sub", "a.txt"))
+	if err != nil {
+		t.Fatalf("openNoFollow of a real path: %v", err)
+	}
+	defer f.Close()
+	if b, err := io.ReadAll(f); err != nil || string(b) != "public" {
+		t.Fatalf("read = %q, %v; want public", b, err)
+	}
+	if _, err := openNoFollow("rel/a.txt"); err == nil {
+		t.Fatal("openNoFollow of a relative path succeeded")
+	}
 }
 
 // What Open refuses, quickly: a FIFO, a folder, a symlink to /dev/zero, a hard link, a
