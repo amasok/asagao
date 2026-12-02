@@ -46,7 +46,7 @@ func (a *app) resetCmd() *cobra.Command {
 				return fmt.Errorf("Asana に送っていない変更が %d 件あり、初期化すると消えます。"+
 					"消した変更の内容は、初期化の後も `asagao outbox discarded` で確認できます（JSON ファイルにも自動でバックアップします）。"+
 					"今の内容は `asagao outbox list` で見られます。よろしければ --force を付けて実行してください", res.Unsent)
-			case errors.Is(err, readmodel.ErrPushBusy):
+			case isErr(err, readmodel.ErrPushBusy):
 				return errors.New("別の asagao が同期・送信中のため初期化できません。終わってからやり直してください")
 			case err != nil:
 				return err
