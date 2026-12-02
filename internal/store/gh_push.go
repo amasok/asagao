@@ -4,25 +4,71 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/amasok/asagao/internal/domain/outbox"
 )
 
 // Sending GitHub's entries (ghsync's Pusher, Issue #106, design 5・6 章). Every method
 // touches GitHub's entries only (place 'github'); the sender holds GitHub's sync lock.
 
-// BeginGitHubSend marks GitHub's pending entry id as being sent at now (false: it is no
-// longer pending).
-func (s *Store) BeginGitHubSend(ctx context.Context, id int64, now time.Time) (bool, error) {
-	res, err := s.db.ExecContext(ctx, `UPDATE outbox SET state = 'sending', attempts = attempts + 1, last_sent_at = ?,
-		sent_at = CASE WHEN verify = 1 AND sent_at <> '' THEN sent_at ELSE ? END
-		WHERE id = ? AND state = 'pending' AND place = 'github'`, formatTime(now), formatTime(now), id)
+// BeginGitHubSend marks GitHub's pending entry id as being sent at now, if it still asks
+// value (the value the sender read and sends). false: it is no longer pending, or a change
+// queued meanwhile gave it another value (the next send takes that one).
+func (s *Store) BeginGitHubSend(ctx context.Context, id int64, value any, now time.Time) (bool, error) {
+	var begun bool
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		ok, err := pendingGitHubValueTx(ctx, tx, id, value)
+		if err != nil || !ok {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE outbox SET state = 'sending', attempts = attempts + 1, last_sent_at = ?,
+			sent_at = CASE WHEN verify = 1 AND sent_at <> '' THEN sent_at ELSE ? END
+			WHERE id = ?`, formatTime(now), formatTime(now), id)
+		begun = err == nil
+		return err
+	})
+	return begun, err
+}
+
+// pendingGitHubValueTx reports whether GitHub's entry id is pending and asks value: what the
+// sender decided on is still what the entry asks (a change queued while it read GitHub may
+// have changed it, or dropped it).
+func pendingGitHubValueTx(ctx context.Context, tx *sql.Tx, id int64, value any) (bool, error) {
+	op, err := getOpTx(ctx, tx, id)
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
 	if err != nil {
 		return false, err
 	}
-	n, err := res.RowsAffected()
-	return n == 1, err
+	if op.Place != outbox.PlaceGitHub || op.State != OpPending || op.Kind != outbox.KindGitHubSetField {
+		return false, nil
+	}
+	p, err := outbox.PayloadOf[outbox.GitHubSetField](*op)
+	if err != nil {
+		return false, nil
+	}
+	return outbox.SameGitHubValue(p.Value, value), nil
+}
+
+// SettleGitHubField records that GitHub already has value for entry id (read before
+// sending): the entry goes as sent at now, if it still asks value (true). Otherwise it is
+// left as it is, for the next send.
+func (s *Store) SettleGitHubField(ctx context.Context, id int64, value any, now time.Time) (bool, error) {
+	var done bool
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		ok, err := pendingGitHubValueTx(ctx, tx, id, value)
+		if err != nil || !ok {
+			return err
+		}
+		done = true
+		return completeGitHubFieldTx(ctx, tx, id, now)
+	})
+	return done, err
 }
 
 // ReleaseGitHubOp puts back GitHub's entry id, not sent (a pause, the budget spent): its
@@ -42,14 +88,21 @@ func (s *Store) MarkGitHubOpVerify(ctx context.Context, id int64, note string) e
 }
 
 // MarkGitHubOpConflict records that GitHub's value of entry id's field changed meanwhile
-// (server: {"value": …, "display": …}).
-func (s *Store) MarkGitHubOpConflict(ctx context.Context, id int64, server map[string]any) error {
+// (server: {"value": …}), if the entry still asks value (what the sender compared): one
+// changed meanwhile is left for the next send to compare again.
+func (s *Store) MarkGitHubOpConflict(ctx context.Context, id int64, value any, server map[string]any) error {
 	b, err := json.Marshal(server)
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, "UPDATE outbox SET state = 'conflict', conflict = ? WHERE id = ? AND place = 'github'", string(b), id)
-	return err
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		ok, err := pendingGitHubValueTx(ctx, tx, id, value)
+		if err != nil || !ok {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, "UPDATE outbox SET state = 'conflict', conflict = ? WHERE id = ?", string(b), id)
+		return err
+	})
 }
 
 // MarkGitHubOpFailed records why GitHub refused entry id.

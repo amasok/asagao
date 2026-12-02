@@ -210,9 +210,13 @@ func (s *sender) run(ctx context.Context, ops []outbox.Op) error {
 			missing[id] = true
 		}
 	}
-	// Only the account the changes were queued for sends them (design 7 章).
+	if viewer == "" { // nothing read in this send (the reads spent): nothing to decide on
+		return nil
+	}
+	// Only the account the changes were queued for sends them (design 7 章); one queued
+	// before the account was known ("") is the account's now.
 	for _, op := range ops {
-		if f, ok := fields[op.ID]; ok && f.Viewer != viewer {
+		if f, ok := fields[op.ID]; ok && f.Viewer != "" && f.Viewer != viewer {
 			s.res.Held = HeldAccount
 			s.set[keyPushBlocked] = HeldAccount
 			return nil
@@ -238,15 +242,20 @@ func (s *sender) run(ctx context.Context, ops []outbox.Op) error {
 		default:
 			cur := v.Values[f.Field].Of(f.Type)
 			switch {
+			// Each is done only if the entry still asks f.Value: a change queued while
+			// GitHub was read is left for the next send.
 			case outbox.SameGitHubValue(cur, f.Value): // GitHub has it
-				if err := s.p.st.CompleteGitHubField(ctx, op.ID, s.now()); err != nil {
+				done, err := s.p.st.SettleGitHubField(ctx, op.ID, f.Value, s.now())
+				if err != nil {
 					return err
 				}
-				s.res.Sent++
-			case outbox.SameGitHubValue(cur, op.Base["value"]):
+				if done {
+					s.res.Sent++
+				}
+			case outbox.GitHubBaseHas(op.Base, cur):
 				send = append(send, op)
 			default:
-				if err := s.p.st.MarkGitHubOpConflict(ctx, op.ID, map[string]any{"value": cur}); err != nil {
+				if err := s.p.st.MarkGitHubOpConflict(ctx, op.ID, f.Value, map[string]any{"value": cur}); err != nil {
 					return err
 				}
 				s.res.Conflicts++
@@ -294,7 +303,7 @@ func (s *sender) sendBatch(ctx context.Context, batch []outbox.Op, fields map[in
 			s.res.Failed++
 			continue
 		}
-		ok, err := s.p.st.BeginGitHubSend(ctx, op.ID, s.now())
+		ok, err := s.p.st.BeginGitHubSend(ctx, op.ID, f.Value, s.now())
 		if err != nil {
 			return true, err
 		}
@@ -313,7 +322,7 @@ func (s *sender) sendBatch(ctx context.Context, batch []outbox.Op, fields map[in
 	s.set[keyPushLastAt] = at.UTC().Format(time.RFC3339Nano)
 	s.set[keyPushWindowAt], s.set[keyPushWindowN] = windowAt.UTC().Format(time.RFC3339Nano), strconv.Itoa(n+len(sets))
 	if err != nil {
-		return true, s.requestFailed(ctx, begun, err)
+		return true, s.requestFailed(ctx, begun, fields, err)
 	}
 	s.set[keyPushNextPause] = ""
 	for i, op := range begun {
@@ -375,7 +384,7 @@ func (s *sender) answered(ctx context.Context, op outbox.Op, f outbox.GitHubSetF
 
 // requestFailed handles a request GitHub did not answer as asked: a pause, a token
 // refused, the scope, or no answer (the entries are read again first next time).
-func (s *sender) requestFailed(ctx context.Context, begun []outbox.Op, err error) error {
+func (s *sender) requestFailed(ctx context.Context, begun []outbox.Op, fields map[int64]outbox.GitHubSetField, err error) error {
 	release := func() error {
 		for _, op := range begun {
 			if e := s.p.st.ReleaseGitHubOp(ctx, op.ID); e != nil {
@@ -404,6 +413,19 @@ func (s *sender) requestFailed(ctx context.Context, begun []outbox.Op, err error
 		return fmt.Errorf("%w: %w", readmodel.ErrTokenRefused, err)
 	case errType(err) == "INSUFFICIENT_SCOPES":
 		return s.blockScope(ctx, begun...)
+	case refused(err): // GitHub answered, refusing the whole request: each entry as it says
+		for i, op := range begun {
+			stop, e := s.answered(ctx, op, fields[op.ID], err)
+			if e != nil || stop {
+				for _, rest := range begun[i+1:] {
+					if e2 := s.p.st.ReleaseGitHubOp(ctx, rest.ID); e2 != nil && e == nil {
+						e = e2
+					}
+				}
+				return e
+			}
+		}
+		return nil
 	}
 	for _, op := range begun {
 		if e := s.p.st.MarkGitHubOpVerify(ctx, op.ID, "GitHub から応答がありませんでした (次の送信で確かめます)"); e != nil {
@@ -500,6 +522,13 @@ func errType(err error) string {
 		return e.GraphQLType()
 	}
 	return ""
+}
+
+// refused reports whether GitHub answered and refused what was asked (sending it again
+// gets the same answer): not a request that may or may not have been done.
+func refused(err error) bool {
+	var e interface{ Answered() bool }
+	return errors.As(err, &e) && e.Answered()
 }
 
 func secondaryLimit(err error) bool {

@@ -187,9 +187,10 @@ func (e *APIError) GraphQLType() string { return e.Type }
 // GraphQLMessage is GitHub's message of e (cut to its bound by the client).
 func (e *APIError) GraphQLMessage() string { return e.Message }
 
-// Answered reports whether GitHub answered the request (a GraphQL error of a 200): what it
-// says is about what was asked, not about the connection.
-func (e *APIError) Answered() bool { return e.Status == http.StatusOK }
+// Answered reports whether GitHub answered the request with a refusal of what was asked
+// (GraphQL errors without data, or a 4xx): sending it again gets the same answer. An
+// answer cut off, not of its form, or a 5xx is not one (it may not say what was done).
+func (e *APIError) Answered() bool { return e.Refused }
 
 // IsSecondaryLimit is (*APIError).SecondaryLimit of err.
 func IsSecondaryLimit(err error) bool {

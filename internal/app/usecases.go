@@ -141,12 +141,12 @@ func (u *UseCases) WithGitHubScope(s *GitHubScope) *UseCases {
 	return &c
 }
 
-// WithGitHubViaGH is u for an entry point whose settings choose gh's token for GitHub
-// ([github] token = "gh"): GitHub is in use without a login recorded, as when connecting
-// to it (wire.GitHub). u is not changed.
 // GitHubViaGH says whether GitHub's token is gh's (WithGitHubViaGH).
 func (u *UseCases) GitHubViaGH() bool { return u.githubViaGH }
 
+// WithGitHubViaGH is u for an entry point whose settings choose gh's token for GitHub
+// ([github] token = "gh"): GitHub is in use without a login recorded, as when connecting
+// to it (wire.GitHub). u is not changed.
 func (u *UseCases) WithGitHubViaGH(on bool) *UseCases {
 	c := *u
 	c.githubViaGH = on

@@ -2,12 +2,14 @@ package mcpserver
 
 import (
 	"context"
+	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/ghsync"
 	"github.com/amasok/asagao/internal/github"
+	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/testsupport/fakegithub"
 	"github.com/amasok/asagao/internal/wire"
 )
@@ -26,8 +28,39 @@ type githubKey struct {
 	} `json:"fields"`
 }
 
+// A change GitHub refused fails; resolve_outbox's retry sends it to GitHub (not Asana).
+func TestResolveOutboxRetryGitHub(t *testing.T) {
+	f := fakegithub.New(t)
+	items := f.ServeItems()
+	items.Put("PVT_1", "PVTI_1")
+	items.Set("PVTI_1", "F_S", map[string]any{"optionId": "O_T"})
+	s, st := githubServerStore(t, f)
+	cs := connect(t, s)
+	f.Fail("SetFields", http.StatusOK, "Something went wrong")
+	var out WriteOutput
+	call(t, cs, "update_task", map[string]any{"gid": "gh:PVTI_1", "custom_fields": map[string]any{"Status": "Done"}}, &out)
+	ops, err := st.ListOps(context.Background())
+	if err != nil || out.Sent || len(ops) != 1 || ops[0].State != store.OpFailed {
+		t.Fatalf("refused: %+v, ops %+v %v", out, ops, err)
+	}
+	f.Clear("SetFields")
+	out = WriteOutput{}
+	call(t, cs, "resolve_outbox", map[string]any{"id": ops[0].ID, "action": "retry"}, &out)
+	if !out.Sent || !strings.Contains(out.Note, "GitHub に送りました") {
+		t.Errorf("retry %+v", out)
+	}
+	if v := items.Value("PVTI_1", "F_S"); v["optionId"] != "O_D" {
+		t.Errorf("GitHub %v", v)
+	}
+}
+
 // githubServer is projectsServer with GitHub's real provider against fake GitHub f.
 func githubServer(t *testing.T, f *fakegithub.Server) *Server {
+	s, _ := githubServerStore(t, f)
+	return s
+}
+
+func githubServerStore(t *testing.T, f *fakegithub.Server) (*Server, *store.Store) {
 	t.Helper()
 	ctx := context.Background()
 	st := projectsSeed(t)
@@ -40,7 +73,7 @@ func githubServer(t *testing.T, f *fakegithub.Server) *Server {
 		t.Fatal(err)
 	}
 	uc := wire.UseCases(st).WithGitHubScope(app.NewGitHubScope([]string{"amasok/1"}, []string{"amasok/asagao"}, nil))
-	return &Server{App: uc, Remote: withGitHub(ghsync.New(c, st, ghsync.Config{Generation: gen}))}
+	return &Server{App: uc, Remote: withGitHub(ghsync.New(c, st, ghsync.Config{Generation: gen}))}, st
 }
 
 // get_task gives an agent every field of the item's project with its id and choices, and

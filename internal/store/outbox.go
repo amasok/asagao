@@ -123,6 +123,15 @@ func (s *Store) OutboxCounts(ctx context.Context) (pending, conflict, failed int
 	return
 }
 
+// AsanaOutboxCounts is OutboxCounts of Asana's entries only: what Asana's push says is
+// still to send (GitHub's entries go with GitHub's provider, Issue #106).
+func (s *Store) AsanaOutboxCounts(ctx context.Context) (pending, conflict, failed int, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT
+		COALESCE(SUM(state IN ('pending', 'sending')), 0), COALESCE(SUM(state = 'conflict'), 0), COALESCE(SUM(state = 'failed'), 0)
+		FROM outbox WHERE place = 'asana'`).Scan(&pending, &conflict, &failed)
+	return
+}
+
 // CompleteOp removes a sent entry.
 func (s *Store) CompleteOp(ctx context.Context, id int64) error {
 	_, err := s.db.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", id)

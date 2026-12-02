@@ -181,6 +181,26 @@ func CheckGitHubText(s string) error {
 	return nil
 }
 
+// GitHubBaseMaybe is the key of a github.set_field's base listing the values it asked
+// before, that may have reached GitHub (it was sent without an answer, then changed).
+const GitHubBaseMaybe = "maybe"
+
+// GitHubBaseHas reports whether cur, GitHub's value of the field, is one the change was
+// made over: its base, or a value it asked before that may have reached GitHub. Then the
+// change is sent; another value is GitHub's own change (a conflict).
+func GitHubBaseHas(base map[string]any, cur any) bool {
+	if SameGitHubValue(cur, base["value"]) {
+		return true
+	}
+	maybe, _ := base[GitHubBaseMaybe].([]any)
+	for _, v := range maybe {
+		if SameGitHubValue(cur, v) {
+			return true
+		}
+	}
+	return false
+}
+
 // SameGitHubValue reports whether two values of a field are the same (nil is no value;
 // numbers compare as numbers).
 func SameGitHubValue(a, b any) bool {

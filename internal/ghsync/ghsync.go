@@ -85,11 +85,12 @@ type Store interface {
 	// GitHub's entries of the outbox (Issue #106).
 	PendingGitHubOps(ctx context.Context) ([]outbox.Op, error)
 	RecoverInterruptedGitHubOps(ctx context.Context) (int, error)
-	BeginGitHubSend(ctx context.Context, id int64, now time.Time) (bool, error)
+	BeginGitHubSend(ctx context.Context, id int64, value any, now time.Time) (bool, error)
 	ReleaseGitHubOp(ctx context.Context, id int64) error
 	CompleteGitHubField(ctx context.Context, id int64, now time.Time) error
+	SettleGitHubField(ctx context.Context, id int64, value any, now time.Time) (bool, error)
 	MarkGitHubOpVerify(ctx context.Context, id int64, note string) error
-	MarkGitHubOpConflict(ctx context.Context, id int64, server map[string]any) error
+	MarkGitHubOpConflict(ctx context.Context, id int64, value any, server map[string]any) error
 	MarkGitHubOpFailed(ctx context.Context, id int64, msg string) error
 	DiscardGitHubGoneOp(ctx context.Context, id int64, reason string, forgetItem bool, now time.Time) (readmodel.Discard, error)
 	SetGitHubProjectCannotUpdate(ctx context.Context, project string) error

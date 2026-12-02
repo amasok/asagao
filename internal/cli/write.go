@@ -784,6 +784,11 @@ func (a *app) resolve(ctx context.Context, st *Local, out io.Writer, id int64, a
 	if err != nil {
 		return "", err
 	}
+	if r.Push && usecase.OnGitHub(r.Op.TaskGID) { // a GitHub change goes to GitHub (#106)
+		note := a.pushGitHub(ctx, st)
+		takeDiscards(ctx, st, out, true)
+		return fmt.Sprintf("#%d: %s", id, note), nil
+	}
 	if r.Push {
 		rep := a.pushUseCase(st).Run(ctx, a.pushConnect(st), usecase.PushTarget{TaskGIDs: []string{r.Op.TaskGID}})
 		rep.Drop(takeDiscards(ctx, st, out, true))

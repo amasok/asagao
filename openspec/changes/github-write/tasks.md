@@ -4,7 +4,7 @@
 
 ## 1. フィールド (段 1)
 - [x] 1.1 移行 30: `outbox.place`・`discarded_changes.place`・`outbox_place` の索引・`gh_projects.can_update`。Project の定義のクエリに `viewerCanUpdate`
-- [x] 1.2 `domain/gid`: `IsGitHubNew` と `PlaceOf`。`domain/outbox`: `Spec.Place`・`AllKinds(place)`・`SubjectGitHubItem`・`github.set_field` の payload (`viewer`)・`CheckGitHubOnly`・畳み込みと打ち消し・`SafeToResend`・取り消しの undoer。Asana の行の `CheckAsanaOnly` を `place` で選ぶ
+- [x] 1.2 (`domain/gid` の `IsGitHubNew`・`PlaceOf` は段 3 で足す)。`domain/outbox`: `Spec.Place`・`AllKinds(place)`・`SubjectGitHubItem`・`github.set_field` の payload (`viewer`)・`CheckGitHubOnly`・畳み込みと打ち消し・`SafeToResend`・取り消しの undoer。Asana の行の `CheckAsanaOnly` を `place` で選ぶ
 - [x] 1.3 store `outbox_github.go`: 積む (キャッシュもすぐ書く)・同期の書き直しで積んだ値を残す・置き場所で絞る関数 (`PendingOps`・`RecoverInterruptedOps`・`ResetUpTo`・`ResetWithBackup`・件数)・GitHub の 2 つの初期化が `push.github.lock` の中で送っていない GitHub の行を破棄の記録に移す・送れた直後の値を残す (`sent:`)・ひと回りの削除から仮の Item を外す・付け替えた行の `pass`。`gh_push.go` (`gh_state` の休み・止める理由・間隔・回数)
 - [x] 1.4 `capability`: GitHub の表に `OpSend` と `custom_fields`。`OpSend` を見ている道を洗い出して置き場所で分ける
 - [x] 1.5 `internal/github`: `Mutate` (`Retry-After`・secondary rate limit・`INSUFFICIENT_SCOPES` を見分ける)・フィールドの mutation (別名 10 個)・先読み (`nodes`)

@@ -300,6 +300,9 @@ func (s *Server) resolveOutbox(ctx context.Context, _ *mcp.CallToolRequest, in R
 	if err != nil {
 		return nil, WriteOutput{}, err
 	}
+	if r.Push && app.OnGitHub(r.Op.TaskGID) { // a GitHub change goes to GitHub (#106)
+		return nil, s.pushGitHub(ctx, r.Op.TaskGID), nil
+	}
 	if r.Push {
 		return nil, s.push(ctx, r.Op.TaskGID), nil
 	}

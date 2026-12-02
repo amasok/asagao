@@ -86,7 +86,7 @@ func TestAttackChangeWhileSending(t *testing.T) {
 	st := openGH(t)
 	projectWithStatus(t, st, "O_a", testNow)
 	q := queue(t, st, statusWrite("O_b"))
-	ok, err := st.BeginGitHubSend(ctx, q[0].ID, testNow)
+	ok, err := st.BeginGitHubSend(ctx, q[0].ID, "O_b", testNow)
 	must(t, err)
 	if !ok {
 		t.Fatal("not begun")
@@ -130,7 +130,7 @@ func TestAttackKeepLocalOfConflict(t *testing.T) {
 	st := openGH(t)
 	projectWithStatus(t, st, "O_a", testNow)
 	q := queue(t, st, statusWrite("O_b"))
-	must(t, st.MarkGitHubOpConflict(ctx, q[0].ID, map[string]any{"value": nil}))
+	must(t, st.MarkGitHubOpConflict(ctx, q[0].ID, "O_b", map[string]any{"value": nil}))
 	must(t, st.ResolveKeepLocal(ctx, q[0].ID))
 	op, err := st.GetOp(ctx, q[0].ID)
 	must(t, err)

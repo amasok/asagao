@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -44,6 +45,38 @@ func TestTaskFieldGitHubRefused(t *testing.T) {
 	defer st.Close()
 	if ops, _ := st.ListOps(context.Background()); len(ops) != 0 {
 		t.Errorf("the outbox has %d", len(ops))
+	}
+}
+
+// A change GitHub refused fails (not sent again at every sync); outbox retry sends it to
+// GitHub, not to Asana.
+func TestOutboxRetryGitHubField(t *testing.T) {
+	projectsEnvWith(t, true)
+	f := fakegithub.New(t)
+	items := f.ServeItems()
+	items.Put("PVT_1", "PVTI_1")
+	items.Set("PVTI_1", "F_S", map[string]any{"optionId": "O_T"})
+	f.Fail("SetFields", http.StatusOK, "Something went wrong")
+	out, err := runPR(t, f, "task", "field", "gh:PVTI_1", "Status", "Done")
+	if err != nil || !strings.Contains(out, "受け付けませんでした") {
+		t.Fatalf("refused: %v\n%s", err, out)
+	}
+	st, err := store.Open(context.Background(), filepath.Join(xdg.DataDir(), "store.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ops, _ := st.ListOps(context.Background())
+	st.Close()
+	if len(ops) != 1 || ops[0].State != store.OpFailed {
+		t.Fatalf("ops %+v", ops)
+	}
+	f.Clear("SetFields")
+	out, err = runPR(t, f, "outbox", "retry", strconv.FormatInt(ops[0].ID, 10))
+	if err != nil || !strings.Contains(out, "GitHub に送りました") {
+		t.Errorf("retry: %v\n%s", err, out)
+	}
+	if v := items.Value("PVTI_1", "F_S"); v["optionId"] != "O_D" {
+		t.Errorf("GitHub %v", v)
 	}
 }
 

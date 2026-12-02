@@ -65,6 +65,15 @@ func (a *app) githubField(cmd *cobra.Command, st *Local, args []string) (writeRe
 	return a.reportGitHubWrite(cmd, r, done+" ("+r.Note+")")
 }
 
+// pushGitHub sends GitHub's queued changes now (after `outbox retry` / `resolve --keep
+// local` of one), saying what became of them.
+func (a *app) pushGitHub(ctx context.Context, st *Local) string {
+	rep := a.pushUseCase(st).Run(ctx, func(ctx context.Context) (usecase.Pusher, error) {
+		return a.remote(ctx, st).Pusher(ctx, gid.PlaceGitHub)
+	}, usecase.PushTarget{})
+	return usecase.GitHubPushNote(rep, a.githubUsesGH())
+}
+
 // githubFieldRef is the item of change q as said: 「asagao#142」 (the repository's name
 // without its owner), 「下書き「…」」.
 func githubFieldRef(q readmodel.GitHubFieldQueued) string {

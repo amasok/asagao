@@ -82,18 +82,23 @@ func (s *Server) updateGitHubItem(ctx context.Context, in UpdateTaskInput) (*mcp
 	if !slices.ContainsFunc(q, func(r readmodel.GitHubFieldQueued) bool { return r.ID != 0 }) {
 		return nil, WriteOutput{TaskGID: in.GID, Sent: true, Note: "GitHub already has these values: nothing to send"}, nil
 	}
+	return nil, s.pushGitHub(ctx, in.GID), nil
+}
+
+// pushGitHub sends GitHub's queued changes now, saying what became of them (for item gid).
+func (s *Server) pushGitHub(ctx context.Context, gid string) WriteOutput {
 	pushNow := s.usecases(ctx).PushNow(s.remote().Help)
 	rep := pushNow.Run(ctx, func(ctx context.Context) (app.Pusher, error) {
 		return s.remote().Pusher(ctx, idgid.PlaceGitHub)
 	}, app.PushTarget{})
-	out := WriteOutput{TaskGID: in.GID}
+	out := WriteOutput{TaskGID: gid}
 	if rep.Result != nil {
 		out.Discarded = rep.Result.Discarded
 		out.Sent = rep.Err == nil && rep.Result.Held == "" && rep.Result.Remaining == 0 && rep.Result.Conflicts == 0 &&
 			rep.Result.Failed == 0 && len(rep.Result.Discarded) == 0
 	}
 	out.Note = app.GitHubPushNote(rep, s.App.GitHubViaGH())
-	return nil, out, nil
+	return out
 }
 
 // onlyFields says whether in asks nothing but custom_fields.

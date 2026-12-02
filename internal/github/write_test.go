@@ -12,6 +12,31 @@ import (
 	"github.com/amasok/asagao/internal/github/model"
 )
 
+// A request GitHub answered with errors and no data, or with a 4xx, was refused (sending it
+// again gets the same answer); a 5xx or an answer cut off was not (it may have been done).
+func TestSetFieldsAnsweredRefusal(t *testing.T) {
+	for _, tc := range []struct {
+		status  int
+		body    string
+		refused bool
+	}{
+		{200, `{"data":null,"errors":[{"type":"UNPROCESSABLE","message":"bad"}]}`, true},
+		{422, `{"message":"Validation Failed"}`, true},
+		{502, `{"message":"Bad Gateway"}`, false},
+		{200, `{"data":{"s0":`, false},
+	} {
+		c := serve(t, func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(tc.status)
+			io.WriteString(w, tc.body)
+		})
+		_, err := c.SetFields(context.Background(), []model.FieldSet{{Project: "PVT_1", Item: "PVTI_1", Field: "F_s", Type: model.FieldSingleSelect, Value: "O_1"}})
+		var e *APIError
+		if !errors.As(err, &e) || e.Answered() != tc.refused {
+			t.Errorf("%d %s: %v (answered %v)", tc.status, tc.body, err, e != nil && e.Answered())
+		}
+	}
+}
+
 // Fields are set in one request, an alias each, every id and value in the variables; each
 // alias's error is its own.
 func TestSetFields(t *testing.T) {

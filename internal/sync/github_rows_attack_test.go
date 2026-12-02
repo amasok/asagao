@@ -50,7 +50,7 @@ func TestAttackAsanaPushLeavesGitHubRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	res, err := s.Push(ctx)
-	if err != nil || res.Sent != 1 {
+	if err != nil || res.Sent != 1 || res.Remaining != 0 { // GitHub's entry is not Asana's to send
 		t.Fatalf("push %+v %v", res, err)
 	}
 	op := githubRow(t, st, id)

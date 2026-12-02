@@ -568,3 +568,7 @@ $ asagao task send desk:8f3a --github-project amasok/1 --issue-repo amasok/asaga
 9. **MCP の断り方**: `custom_fields` 以外の引数が来たときは、`DeskUnsupportedError` を `UnsupportedFieldsError{Place, …}` に広げず、GitHub の Item 用の独自のエラー (`errGitHubOnlyFields`) で断る。手元のときの文は変わらない。
 10. **件数の `by_place`**: outbox の件数 (`OutboxCounts`・`sync_status`) は置き場所ごとに分けず、合計 (Asana と GitHub を足したもの) だけを出す。Asana の初期化の「未送信」(`UnsentCount`・`UnsentState`) は Asana の行だけを数える。
 11. **`get_task` の `github.fields`**: 項目を足すだけでなく、値の無いフィールドも含めて Project の全部のフィールドを並べる (agent が値の無いフィールドも選べるように)。一覧 (`list_tasks`) は今のまま値のあるものだけ。`can_update` は詳細にだけ付く。
+12. **競合の行への畳み込み**: 競合 (`conflict`) の行に同じフィールドの変更を積むと、新しい行にせず、その行の値を新しい値にする (行は `conflict` のまま)。新しい行にすると、base が積んだ値か GitHub の値かで、もう 1 つの競合になるか、GitHub での変更を聞かずに上書きするかになるため。`l` (こちらを採る) で送るのは、いちばん新しい値。
+13. **送れたか分からない行への畳み込み**: `verify` か送ったことのある (`attempts > 0`) `pending` の行に畳み込むときは、前の値を base の `maybe` に残す。次の先読みで GitHub の値が base か `maybe` のどれかなら送る (自分が送ったかもしれない値を、GitHub での変更とみなして競合にしない)。base に戻す変更でも、その行は打ち消さない。
+14. **送るあいだに積まれた変更**: 先読みや 1 秒の間隔のあいだにほかのプロセスが同じ行の値を変えたら、読んだときの値では送らず・済ませず・競合にもしない (`BeginGitHubSend`・`SettleGitHubField`・`MarkGitHubOpConflict` が行の今の値を確かめる)。その行は次の送信で新しい値を送る。
+15. **答えのある断り**: 要求全体が、GitHub の答えた断り (`data` が null の GraphQL のエラー・4xx) なら、行ごとに別名の断りと同じに扱う (`FORBIDDEN`・検証のエラーは失敗)。送れたか分からない (`verify`) にするのは、5xx・時間切れ・形の合わない答えだけ。

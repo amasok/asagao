@@ -48,6 +48,9 @@ func (s *Store) QueueGitHubFields(ctx context.Context, ws []readmodel.GitHubFiel
 	return out, err
 }
 
+// maxGitHubMaybe bounds the values an entry keeps as maybe on GitHub (Base "maybe").
+const maxGitHubMaybe = 10
+
 func queueGitHubFieldTx(ctx context.Context, tx *sql.Tx, w readmodel.GitHubFieldWrite, now time.Time) (GitHubFieldQueued, error) {
 	values, err := githubItemValuesTx(ctx, tx, w.Item, w.Project)
 	if err != nil {
@@ -63,14 +66,28 @@ func queueGitHubFieldTx(ctx context.Context, tx *sql.Tx, w readmodel.GitHubField
 	}
 	switch {
 	case op != nil:
-		// The entry not sent yet takes the new value; its base stays.
+		// The entry not sent yet takes the new value; its base stays. One sent without an
+		// answer (verify) may have its value on GitHub already: that value is kept as one
+		// GitHub may have before the change (not GitHub's own change, a conflict).
+		mayHaveReached := op.State == OpPending && (op.Verify || op.Attempts > 0)
+		if mayHaveReached {
+			if op.Base == nil {
+				op.Base = map[string]any{}
+			}
+			old, _ := outbox.BestEffortPayload[outbox.GitHubSetField](*op)
+			maybe, _ := op.Base[outbox.GitHubBaseMaybe].([]any)
+			if !outbox.GitHubBaseHas(op.Base, old.Value) && len(maybe) < maxGitHubMaybe {
+				op.Base[outbox.GitHubBaseMaybe] = append(maybe, old.Value)
+			}
+		}
 		if err := outbox.SetPayload(op, p); err != nil {
 			return q, err
 		}
 		if op.State == OpFailed {
 			op.State, op.LastError = OpPending, ""
 		}
-		if op.State == OpPending && outbox.SameGitHubValue(op.Base["value"], w.Value) {
+		_, maybe := op.Base[outbox.GitHubBaseMaybe]
+		if op.State == OpPending && !maybe && !mayHaveReached && outbox.SameGitHubValue(op.Base["value"], w.Value) {
 			if _, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", op.ID); err != nil {
 				return q, err
 			}
@@ -208,30 +225,33 @@ type sentValue struct {
 
 // CompleteGitHubField records that GitHub took entry id (a github.set_field) at now: the
 // entry goes, and its value is kept shown over what syncs fetch for GitHubSentKeep.
+// The entry being sent cannot change meanwhile: a change queued then is a new entry.
 func (s *Store) CompleteGitHubField(ctx context.Context, id int64, now time.Time) error {
-	return s.tx(ctx, func(tx *sql.Tx) error {
-		op, err := getOpTx(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		if op.Kind != outbox.KindGitHubSetField {
-			return fmt.Errorf("outbox entry %d is not a GitHub field", id)
-		}
-		p, err := outbox.PayloadOf[outbox.GitHubSetField](*op)
-		if err != nil {
-			return err
-		}
-		b, err := json.Marshal(sentValue{Type: p.Type, Value: p.Value, At: now.UTC().Format(time.RFC3339Nano)})
-		if err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO gh_state(key, value) VALUES(?, ?)
-			ON CONFLICT(key) DO UPDATE SET value = excluded.value`, keySent+op.TaskGID+":"+p.Field, string(b)); err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", id)
+	return s.tx(ctx, func(tx *sql.Tx) error { return completeGitHubFieldTx(ctx, tx, id, now) })
+}
+
+func completeGitHubFieldTx(ctx context.Context, tx *sql.Tx, id int64, now time.Time) error {
+	op, err := getOpTx(ctx, tx, id)
+	if err != nil {
 		return err
-	})
+	}
+	if op.Kind != outbox.KindGitHubSetField {
+		return fmt.Errorf("outbox entry %d is not a GitHub field", id)
+	}
+	p, err := outbox.PayloadOf[outbox.GitHubSetField](*op)
+	if err != nil {
+		return err
+	}
+	b, err := json.Marshal(sentValue{Type: p.Type, Value: p.Value, At: now.UTC().Format(time.RFC3339Nano)})
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO gh_state(key, value) VALUES(?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, keySent+op.TaskGID+":"+p.Field, string(b)); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", id)
+	return err
 }
 
 // githubOverlay is what is shown over what a sync fetched: by item ("gh:…"), by field,
@@ -239,7 +259,7 @@ func (s *Store) CompleteGitHubField(ctx context.Context, id int64, now time.Time
 type githubOverlay map[string]map[string]sentValue
 
 // githubQueuedValuesTx reads the values to show over what a sync fetches at at: those of
-// GitHub's entries (whatever their state; the newest per field), and those sent less than
+// GitHub's entries (whatever their state, until the user decides; the newest per field), and those sent less than
 // GitHubSentKeep before at. Older sent values are forgotten.
 func githubQueuedValuesTx(ctx context.Context, tx *sql.Tx, at string) (githubOverlay, error) {
 	now, err := time.Parse(time.RFC3339Nano, at)
