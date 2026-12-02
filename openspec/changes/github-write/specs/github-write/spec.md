@@ -1,0 +1,145 @@
+## ADDED Requirements
+
+### Requirement: 書かない人には何も変わらない
+GitHub の outbox (`place = 'github'` の行) が空のとき、asagao は GitHub に mutation も先読みも送らず、TUI・CLI (`--json` を含む)・MCP の出力を今と同じにする (MUST)。足すキー (`by_place`・`can_update` など) は、GitHub を使っていなければ出さない。
+根拠: 実装で書く (design.md 0 章)
+
+#### Scenario: Project の Item を変えていない人の同期
+- **WHEN** GitHub にログインし、Project を同期していて、GitHub の outbox が空の状態で `asagao sync` を実行する
+- **THEN** 偽の GitHub に mutation と `nodes` の先読みが届かない
+
+### Requirement: Item のフィールドを outbox を通して変える
+asagao は、書ける Project (設定にあり、`missing` でなく、`can_update` が真) のキャッシュにある Item の、定義にある単一選択・Iteration・日付・数値・テキストのフィールドの値を変える・消す操作を、`place = 'github'` の `github.set_field` として outbox に積み、キャッシュの値をすぐ変える (MUST)。つながっていればすぐ送り、つながらなければ次の同期で送る。同期で Item を書き直すときは、送っていない・送っている途中・競合の `github.set_field` の値を残す。
+根拠: 実装で書く (design.md 3・4 章)
+
+#### Scenario: オフラインで Status を変える
+- **WHEN** つながらない状態で Item の Status を In Progress にし、そのあとつながって同期する
+- **THEN** 変えた直後から一覧の Item は In Progress で、同期で偽の GitHub に `updateProjectV2ItemFieldValue` が 1 本届き、outbox の行が消える
+
+#### Scenario: 送る前の同期で値が戻らない
+- **WHEN** Status を変えて送る前に、偽の GitHub が古い Status を返す Item の同期を行う
+- **THEN** キャッシュの Item の Status は変えた値のまま
+
+#### Scenario: 書けない Project
+- **WHEN** `viewerCanUpdate` が偽の Project の Item の Status を CLI で変える
+- **THEN** 「この Project を変える権利がありません」で断り、outbox に何も積まない
+
+### Requirement: Asana と GitHub の outbox が混ざらない
+store は、操作の種類の置き場所と行の `place` が違う行を積まない (MUST)。Asana の行には `gh:` の id を、GitHub の行には GitHub の形でない id を積まない。Asana の送信・照合・初期化は `place = 'asana'` の行だけに、GitHub の送信は `place = 'github'` の行だけに触る。`ResetGitHub` は Asana の行に触らない。
+根拠: 実装で書く (design.md 4・7 章)
+
+#### Scenario: GitHub の行があるときの Asana の送信と初期化
+- **WHEN** GitHub の outbox に送っていない行がある状態で、Asana の push と `asagao reset` を行う
+- **THEN** 偽の Asana に GitHub の行の要求が届かず、GitHub の行は残る
+
+#### Scenario: Asana の行に GitHub の id
+- **WHEN** `place = 'asana'` の行の `task_gid` に `gh:PVTI_…` を入れて積もうとする
+- **THEN** store が断り、行は増えない
+
+### Requirement: 送る前に GitHub の今の値で決める
+GitHub の送信は、`github.set_field` を送る前に Item の今の値を読み、送る値と同じなら送らずに済ませ、積んだときの値 (base) と同じなら送り、どちらとも違えば `conflict` にする (MUST)。Item が無い・アーカイブ・別の Project なら、選択肢・Iteration・フィールドが定義から消えたなら、行を破棄の記録に移す。
+根拠: 実装で書く (design.md 5 章)
+
+#### Scenario: GitHub でも Status が変わっていた
+- **WHEN** Todo の Item をこちらで Done にし、送る前に偽の GitHub で In Progress に変える
+- **THEN** mutation を送らず、行が `conflict` になり、GitHub の値 In Progress を持つ
+
+#### Scenario: Item が Project から外されていた
+- **WHEN** 送る前に偽の GitHub から Item を消す
+- **THEN** mutation を送らず、行が理由 `github_item_gone` で破棄の記録に移る
+
+### Requirement: 送れたか分からないフィールドの変更を二重に扱わない
+`github.set_field` の要求に応答が来なかった (時間切れ・接続が切れた・5xx) とき、GitHub の送信はその要求の行を `verify` 付きで `pending` に戻し、次の回の先読みで、届いていれば送らずに済ませる (MUST)。利用者に聞かない。
+根拠: 実装で書く (design.md 5 章)
+
+#### Scenario: 当てたあと接続が切れた
+- **WHEN** 偽の GitHub が値を当てたあと応答を返さず、そのあと同期する
+- **THEN** 2 回目の同期で先読みだけが届き、mutation は全部で 1 本、outbox の行が消える
+
+### Requirement: secondary rate limit の中に収める
+GitHub への書き込みは `<db>.push.github.lock` の中で 1 本ずつ送り、mutation を含む要求のあいだを 1 秒以上空け、1 本の要求のフィールドの変更を 10 個まで、1 分のフィールドの変更を 60 個まで、作る操作を 1 分に 10・1 時間に 100 まで、1 回の送信の書き込みの要求を 20 本までとする (MUST)。数は store.db を使うプロセスで合わせて数える。secondary rate limit に当たったら、その回の送信をやめ、`Retry-After` (無ければ 60 秒、続けて当たるたびに倍、15 分まで) のあいだ GitHub に書き込みを送らず、行の `attempts` を増やさない。
+根拠: 実装で書く (design.md 6 章)
+
+#### Scenario: 11 件のフィールドの変更
+- **WHEN** 11 件の Item の Status を変えて送る
+- **THEN** 偽の GitHub に mutation を含む要求が 2 本届き、2 本のあいだは注入した時計で 1 秒以上空く
+
+#### Scenario: secondary rate limit
+- **WHEN** 偽の GitHub が 403 と `Retry-After: 120` を返す
+- **THEN** 120 秒のあいだの同期では mutation を送らず、行は `pending` のまま `attempts` が増えず、120 秒のあとの同期で送る
+
+### Requirement: 書く権限が足りないときは止めて案内する
+mutation が `INSUFFICIENT_SCOPES`・`FORBIDDEN` で断られたとき、GitHub の送信は行を `pending` のまま残して GitHub の書き込みを止め、`warnings` と未送信の変更の一覧に要る権限の案内 (gh を借りているときは `gh auth refresh -s project`) を出す (MUST)。止めているあいだは、利用者が頼んだ同期かログインの世代が変わったときだけ 1 回試す。
+根拠: 実装で書く (design.md 2・5 章)
+
+#### Scenario: `project` の scope が無いトークン
+- **WHEN** 偽の GitHub が mutation に `INSUFFICIENT_SCOPES` を返し、そのあと自動の同期が 2 回走る
+- **THEN** 2 回の自動の同期では mutation を送らず、行は `pending` のまま、案内が出る
+
+### Requirement: ログインが変わったら黙って送らない
+GitHub の送信は、積んだときのログインの世代と今の世代が違う行を送らず `failed` にする (MUST)。利用者が再送を選んだときだけ今の世代で送る。`ResetGitHub` は、送っていない GitHub の行を破棄の記録 (`place = 'github'`) に移してから消す。
+根拠: 実装で書く (design.md 7 章)
+
+#### Scenario: 別のアカウントでログインし直した
+- **WHEN** Status を変えて送る前に、別のアカウントでログインし直して同期する
+- **THEN** 送っていなかった行は破棄の記録に移り、偽の GitHub に mutation が届かない
+
+### Requirement: agent からの書き込みの守り
+MCP と CLI の agent からの GitHub への書き込みで、asagao は、書き手 (`by`) を入り口が決めて引数で変えさせず、キャッシュにある Item・定義にある値・設定 `repos` のリポジトリにだけ書き、利用者や agent の文字列を GitHub の node id として送らない (MUST)。テキストの値は 1 行・1 KiB・制御文字なしに限る。1 つの MCP サーバーのプロセスで、1 時間にフィールドの変更 60 回・`send_to_github` 10 回を超えたら断り、積まない。`asagao hook allow-local-only` は `gh:` の id への書き込みと `send_to_github` を許可しない。
+根拠: 実装で書く (design.md 9 章)
+
+#### Scenario: キャッシュに無い Item
+- **WHEN** MCP の `update_task` に、キャッシュに無い `gh:PVTI_…` と `custom_fields` を渡す
+- **THEN** 断り、outbox に何も積まず、偽の GitHub に何も届かない
+
+#### Scenario: 61 回目のフィールドの変更
+- **WHEN** 1 つの MCP サーバーで 1 時間に 61 回 GitHub の Item の `update_task` を呼ぶ
+- **THEN** 61 回目は「1 時間に GitHub に書ける回数を超えました」で断り、積まない
+
+#### Scenario: フックが GitHub への書き込みを許可しない
+- **WHEN** `asagao hook allow-local-only` に `update_task` の `gid: "gh:PVTI_…"` の入力を渡す
+- **THEN** 何も出力しない (許可しない)
+
+### Requirement: 手元の送る記録を item_links に移す
+移行 31 は、手元のタスク・コメント・プロジェクトの送る記録の列を、置き場所の設計 1 章の判定の順で `item_links` の `sent` の行に移し、列を消す (MUST)。移したあとも、Asana に上げる流れの出力は今と同じで、送れたか分からないタスクや送ったプロジェクトを消して戻しても二重に送れない。
+根拠: 実装で書く (design.md 1 章、place-providers の design.md 1 章)
+
+#### Scenario: returned と maybe が両方入ったタスク
+- **WHEN** `returned_at` と `maybe_in_asana_since` の両方が入った手元のタスクがある store.db を開く
+- **THEN** `item_links` に `maybe` の行ができ、そのタスクは Asana に上げられない (照合を待つ)
+
+### Requirement: 手元のタスクを GitHub に送る
+asagao は、手元のタスクを、書ける Project の下書きか、設定 `repos` のリポジトリの Issue として作って Project に入れ、選んだ Status と期日のフィールドを設定する (MUST)。サブタスクは本文のチェックリストにし、コメントは送らず手元のメモに残す。同じ手元のタスクを 2 回送っても、GitHub に作るのは 1 つで、2 回目は 1 回目の結果を返す。送ったものの本文の末尾に、行ごとに違う印 `<!-- asagao:send:… -->` を付ける。
+根拠: 実装で書く (design.md 8 章)
+
+#### Scenario: 2 回送る
+- **WHEN** 同じ手元のタスクを `send_to_github` で 2 回 (どちらも確認札を付けて) 送る
+- **THEN** 偽の GitHub に作る mutation は 1 本だけ届き、2 回目は 1 回目と同じ Item の id を返す
+
+#### Scenario: Issue を作ったあと Project に足すのに失敗する
+- **WHEN** `createIssue` は成功し、`addProjectV2ItemById` が 502 を返し、そのあと同期する
+- **THEN** 偽の GitHub の Issue は 1 つで、2 回目の同期で `addProjectV2ItemById` だけが届き、Item ができる
+
+### Requirement: 送れたか分からない作成は印で照合する
+作る操作に応答が来なかったとき、GitHub の送信は、送り直す前に、最初に送った時刻の 2 分前からあとに自分が作った下書き・Issue のうち本文に行の印があるものを探し、見つかればそれを送ったものとし、見つからなければ最後に送ってから 1 分たつまで待って送り直す (MUST)。2 つ以上見つかったときはいちばん古いものを採り、`warnings` に出す。利用者に聞かない。
+根拠: 実装で書く (design.md 8 章)
+
+#### Scenario: 作られていた
+- **WHEN** 偽の GitHub が下書きを作ったあと応答を返さず、そのあと同期する
+- **THEN** 2 回目の同期で照合の読む要求が届き、作る mutation は全部で 1 本、手元のタスクは送ったものになる
+
+#### Scenario: 作られていなかった
+- **WHEN** 偽の GitHub が作らずに接続を切り、30 秒後と 90 秒後に同期する
+- **THEN** 30 秒後は照合だけで送り直さず、90 秒後に作る mutation を 1 本送り直す
+
+### Requirement: send_to_github は確認札が要る
+MCP の `send_to_github` は、`dry_run: true` で送るもの・送らないもの・確認札を返し、本番の呼び出しは、同じ引数で、送る中身が変わっておらず、10 分以内に作った、まだ使っていない札を付けたときだけ送る (MUST)。札はプロセスのメモリにだけ置く。
+根拠: 実装で書く (design.md 8 章)
+
+#### Scenario: 札を付けずに送る
+- **WHEN** `dry_run` を呼ばずに `send_to_github` を呼ぶ
+- **THEN** 「先に dry_run: true で呼び、利用者に見せてから、返った confirm を付けてください」で断り、outbox に何も積まない
+
+#### Scenario: dry_run のあとで中身が変わった
+- **WHEN** `dry_run` のあとで手元のタスクのメモを変え、前の札で `send_to_github` を呼ぶ
+- **THEN** 断り、outbox に何も積まない
