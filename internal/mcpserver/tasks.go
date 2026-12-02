@@ -248,6 +248,11 @@ func (s *Server) getDeskTask(ctx context.Context, in GetTaskInput) (*mcp.CallToo
 func (s *Server) fillTask(ctx context.Context, out *GetTaskOutput, d *readmodel.TaskDetail) {
 	out.Task = d
 	out.DescriptionMarkdown = editableMarkdown(d.HTMLNotes, d.Notes)
+	if v, err := s.query().PullsOfTask(ctx, d.GID); err == nil {
+		for _, p := range v.Pulls {
+			out.PullRequests = append(out.PullRequests, p.PullSummary)
+		}
+	}
 	out.Comments = []CommentOutput{}
 	me, _ := s.query().MeGID(ctx) // "" before the first sync: nothing is mine
 	for _, st := range d.Stories {

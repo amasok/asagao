@@ -49,7 +49,7 @@ type providerConn struct {
 // pullKey is how the pull requests fetched to link them are told apart.
 func pullKey(s readmodel.PullSpec) string {
 	if s.ID != "" {
-		return s.ID
+		return "gh:" + strings.TrimPrefix(s.ID, "gh:")
 	}
 	return strings.ToLower(s.Repo) + "#" + strconv.Itoa(s.Number)
 }
@@ -88,7 +88,27 @@ func (c *providerConn) pull(ctx context.Context, limit time.Duration, s readmode
 	}
 	got, err := p.Pull(ctx, s)
 	c.done(p, err)
+	if err == nil {
+		// Asked by its id or by its number, it is the same pull request: the interval holds
+		// for both.
+		c.alsoAsked(now, readmodel.PullSpec{ID: "gh:" + strings.TrimPrefix(got.Pull.ID, "gh:")},
+			readmodel.PullSpec{Repo: got.Pull.Repo, Number: got.Pull.Number})
+	}
 	return got, err
+}
+
+// alsoAsked records the pull requests specs as fetched at now (when not recorded already).
+func (c *providerConn) alsoAsked(now time.Time, specs ...readmodel.PullSpec) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, s := range specs {
+		if s.ID == "gh:" || s.ID == "" && (s.Repo == "" || s.Number <= 0) {
+			continue
+		}
+		if _, ok := c.asked[pullKey(s)]; !ok {
+			c.asked[pullKey(s)] = now
+		}
+	}
 }
 
 func (c *providerConn) held() Provider {
@@ -161,6 +181,7 @@ func (c *providerConn) sync(ctx context.Context, limit time.Duration, o readmode
 	res := readmodel.PlaceSyncResult{Place: c.place.String(), Warnings: []string{}}
 	if err != nil {
 		res.Error = connectMessage(c.place, err)
+		res.LoginProblem = loginProblem(err)
 		return &res
 	}
 	got, err := p.Sync(ctx, o)
@@ -174,12 +195,21 @@ func (c *providerConn) sync(ctx context.Context, limit time.Duration, o readmode
 	if err != nil && res.Error == "" {
 		res.Error = err.Error()
 	}
+	res.LoginProblem = loginProblem(err)
 	return &res
+}
+
+// loginProblem says whether err is one of the token's: refused, or no login any more.
+func loginProblem(err error) bool {
+	return errors.Is(err, readmodel.ErrTokenRefused) || errors.Is(err, readmodel.ErrNotLoggedIn)
 }
 
 func connectMessage(p gid.Place, err error) string {
 	if errors.Is(err, readmodel.ErrTokenRefused) {
 		return "GitHub がトークンを受け付けません (asagao auth login --provider github でログインし直してください)"
+	}
+	if errors.Is(err, readmodel.ErrNotLoggedIn) {
+		return "GitHub にログインしていません (asagao auth login --provider github でログインします)"
 	}
 	return "GitHub につながりません: " + err.Error()
 }

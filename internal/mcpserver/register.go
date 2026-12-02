@@ -62,6 +62,7 @@ func (s *Server) New() *mcp.Server {
 	addTool(srv, &mcp.Tool{Name: "sync", Annotations: &mcp.ToolAnnotations{IdempotentHint: true, OpenWorldHint: ptr(true)},
 		Description: syncDesc}, s.sync)
 
+	s.addPullReviewTools(srv)
 	s.addInboxTools(srv)
 	s.addGoalTools(srv)
 	s.addSearchTools(srv)

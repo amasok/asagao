@@ -6,7 +6,7 @@
 
 ## コマンド一覧
 
-- [ログインと同期](#ログインと同期) / [タスクを見る・探す](#タスクを見る探す) / [タスクを変える](#タスクを変える) / [コメントと作業時間](#コメントと作業時間) / [セクションとタグ](#セクションとタグ) / [プロジェクト](#プロジェクト) / [ゴール・ポートフォリオ・テンプレート](#ゴールポートフォリオテンプレート) / [受信トレイと未送信の変更](#受信トレイと未送信の変更) / [そのほか](#そのほか)
+- [ログインと同期](#ログインと同期) / [タスクを見る・探す](#タスクを見る探す) / [タスクを変える](#タスクを変える) / [コメントと作業時間](#コメントと作業時間) / [セクションとタグ](#セクションとタグ) / [プロジェクト](#プロジェクト) / [ゴール・ポートフォリオ・テンプレート](#ゴールポートフォリオテンプレート) / [受信トレイと未送信の変更](#受信トレイと未送信の変更) / [GitHub の PR](#github-の-pr) / [そのほか](#そのほか)
 
 ### ログインと同期
 
@@ -17,6 +17,8 @@
 | `auth status` | ログイン状態と方式（OAuth / Personal Access Token） |
 | `auth logout` | 保存したトークン（OAuth / PAT）を削除 |
 | `auth migrate --to <store>` | トークンの保存先を移す |
+| `auth login --provider github` / `auth logout --provider github` | GitHub のトークンでログイン / トークンと GitHub のキャッシュを消す（手で結んだ結び付けは残す。[GitHub の PR](github.md)） |
+| `auth status` | GitHub を使っていれば、GitHub の行（`@login`・見るリポジトリの数）も出す。`--json` は `github` のキー |
 | `sync [--full]` | Asana からローカルストアへ同期（通常は前回以降の変更分。24 時間ごとに自動で全件） |
 | `sync status` | ローカルストアの状態 |
 
@@ -25,7 +27,7 @@
 | コマンド | 内容 |
 |----------|------|
 | `task list [--offline] [--where asana\|local\|all]` | タスク一覧（デフォルトは自分の未完了タスク。[`.asana.json`](agents.md#asanajson) があればそのプロジェクトの未完了タスク）。`--project` のタスクをまだ取っていなければ、その場で取る（`--offline` なら取らない）。`--where` で Asana のタスク（`asana`。既定）・[手元だけのタスク](local.md)（`local`）・両方（`all`）を選ぶ |
-| `task show [<gid>] [--offline]` | タスク詳細（サブタスク・コメント込み）。オンラインなら最新を取得。gid を省くと `.asana.json` のタスク。手元のタスク（`desk:…`）は Asana に問い合わせない |
+| `task show [<gid>] [--offline]` | タスク詳細（サブタスク・コメント込み）。オンラインなら最新を取得。gid を省くと `.asana.json` のタスク。手元のタスク（`desk:…`）は Asana に問い合わせない。GitHub を使っていて PR が結び付いていれば「プルリクエスト:」を足す（`--json` は `pull_requests`。[GitHub の PR](github.md)） |
 | `search <キーワード>... [--remote] [--where]` | タスク名・説明・コメントを全文検索（`--remote` で Asana も。[キャッシュにないタスクを探す](sync.md#キャッシュにないタスクを探す)）。`--where` の既定は `all`（手元も探す） |
 
 `task list` と `search` の絞り込み:
@@ -150,6 +152,31 @@ asagao search 手順 --where local
 | `outbox resolve <id> --keep local\|remote` | 競合を解決（こちらの値で上書き / Asana の値を採用） |
 | `outbox retry <id>` / `outbox discard <id>` | 失敗した変更を再送 / 変更を取り消す |
 | `outbox discarded [--limit N]` | 破棄した変更（Asana で削除されていたもの・初期化で消したもの）を、書いた内容の全文つきで新しい順に表示。残るのは新しい 500 件まで（まだ知らせていないものは、古くても残る）。`--json` の `reason` は、初期化で消したものは `"reset"`、それ以外は Asana の応答を述べる文（書き込みのコマンドの `--json` と MCP の `discarded` も同じ） |
+
+### GitHub の PR
+
+[GitHub の PR](github.md) を使っているときのコマンドです。
+
+| コマンド | 内容 |
+|----------|------|
+| `pr show [<タスクの gid> \| <PR>] [--all] [--offline]` | PR のレビュー（人ごとの本文）と未解決のスレッドのコメントを出す。タスクの gid なら結び付いた PR を全部、省くと `.asana.json` のタスク。`--all` で解決済みのスレッドも。つながれば詳細を取り直してから出す（同じ PR は 60 秒に 1 回まで）。出すのは asagao がキャッシュに取った PR だけ |
+| `pr link <タスクの gid> <PR> [--offline]` | PR をタスクに手で結ぶ。`<PR>` は URL か `owner/name#番号`。結べるのはキャッシュにある PR・見るリポジトリの PR・自分の PR だけ（ほかは TUI から） |
+| `pr unlink <タスクの gid> <PR>` | 結び付けを外す。PR の本文に参照があっても、以後は出さない |
+
+```
+$ asagao pr show amasok/asagao#131
+amasok/asagao#131 決済の API にタイムアウトを付ける  [オープン]
+  作った人 @kosuke · ブランチ eng-42-pay-timeout · CI 失敗
+  https://github.com/amasok/asagao/pull/131
+  タスク: 1204567890123456 決済の API にタイムアウトを付ける
+レビュー:
+  @bob     変更の依頼  12/01 18:20  「タイムアウトの値を設定にしてください」
+  @alice   承認
+未解決のコメント (1):
+  internal/pay/api.go:42
+    @bob     12/01 18:19  ここはタイムアウトを付けてください
+(GitHub 3 分前の情報)
+```
 
 ### そのほか
 

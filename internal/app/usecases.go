@@ -41,6 +41,8 @@ type Ports struct {
 	DeskQuery DeskQueryStore
 	// PullLinks is the pull requests linked to tasks by hand (Issue #104).
 	PullLinks PullLinkWriter
+	// PullQuery reads them, as they are shown (nil: none).
+	PullQuery PullQueryStore
 }
 
 // ProjectOpenStore records that a project was opened: from then on, a sync fetches its
@@ -82,6 +84,8 @@ type UseCases struct {
 	text  Text
 	// Who writes the desk, and where its backups go (WithDesk).
 	deskBy, backupDir string
+	// githubViaGH: GitHub's token is gh's (WithGitHubViaGH).
+	githubViaGH bool
 }
 
 // WithDesk is u for an entry point that writes local-only (desk:) data as by (desk.ByTUI,
@@ -119,7 +123,18 @@ func (u *UseCases) Reset(ctx context.Context, backupDir string, upTo int64, now 
 }
 
 // Query reads the local cache.
-func (u *UseCases) Query() Query { return Query{QueryStore: u.ports.Query, Desk: u.ports.DeskQuery} }
+func (u *UseCases) Query() Query {
+	return Query{QueryStore: u.ports.Query, Desk: u.ports.DeskQuery, Pulls: u.ports.PullQuery, GitHubViaGH: u.githubViaGH}
+}
+
+// WithGitHubViaGH is u for an entry point whose settings choose gh's token for GitHub
+// ([github] token = "gh"): GitHub is in use without a login recorded, as when connecting
+// to it (wire.GitHub). u is not changed.
+func (u *UseCases) WithGitHubViaGH(on bool) *UseCases {
+	c := *u
+	c.githubViaGH = on
+	return &c
+}
 
 // Tasks is the task use cases (names: see Tasks.Names; nil looks nothing up in Asana).
 func (u *UseCases) Tasks(clock Clock, names NameFinder) *Tasks {

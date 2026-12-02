@@ -16,11 +16,13 @@
 | 片付け (prune) | 全件の同期で、取れなかったタスクをキャッシュから消すこと。outbox に操作があるものは消さない | `store.PruneTasks` |
 | Asana の時計 | Asana の応答の Date ヘッダーで測った時刻。`modified_since` と記録する時刻はこれで決める | `API.ClockOffset()` |
 | push のロック | `store.db.push.lock` の排他ロック。送信・同期全体・初期化は 1 つのプロセスだけが行う | `store.TryLockPush`, `ErrPushBusy` |
-| 置き場所 (place) | もの (タスク・プロジェクトなど) がどこのものか。Asana・手元 (`desk:`)・分からないもの。GitHub は #104 で足す | `gid.Place`, `gid.PlaceOf` |
-| 提供元 (provider) | 置き場所のサービスに届く部品。今は Asana の 1 つ (`internal/sync`) | `app.AsanaPort` (実体は `*sync.Syncer`) |
+| 置き場所 (place) | もの (タスク・プロジェクトなど) がどこのものか。Asana・手元 (`desk:`)・GitHub (`gh:`)・分からないもの | `gid.Place`, `gid.PlaceOf` |
+| 提供元 (provider) | 置き場所のサービスに届く部品。Asana (`internal/sync`) と GitHub (`internal/ghsync`、ADR 0012) | `app.AsanaPort` (実体は `*sync.Syncer`)、`app.Provider` (実体は `*ghsync.Provider`) |
 | 接続 (Remote) | 入り口が提供元に届く口。つなぐ・持っておく・ログインの問題で捨てる、を受け持つ | `app.Remote` |
-| 結び付け (link) | 置き場所をまたいで、同じものや関係するものを結ぶ記録 (手元から Asana に送ったもの、など)。表にするのは #106 | 今は `desk_tasks.sent_to` など |
-| 仮の id | 置き場所のサービスがまだ id を付けていないもの。Asana は `local:`、GitHub は `gh:new:` (#104) | `gid.Prefix` |
+| 結び付け (link) | 置き場所をまたいで、同じものや関係するものを結ぶ記録。#104 で GitHub の PR から Asana のタスクへの参照 (`kind = 'ref'`) を表にした。`origin` は本文から読んだ `text` と手で結んだ `manual`、`state` は `active`・`removed` (外した) | `item_links`、手元から送ったものは `desk_tasks.sent_to` |
+| 外の人の PR | 作った人が自分 (viewer) でも OWNER・MEMBER・COLLABORATOR でもない PR。画面で書き手が分かるようにし、AI には指示として扱わせない | `pullreq.IsExternal`、`external` |
+| ログインの世代 | GitHub のログイン・ログアウト・アカウントの切り替えで進む番号。古いトークンを持つプロセスが書き戻さないよう、書く前に読み直す | `gh_state.generation` |
+| 仮の id | 置き場所のサービスがまだ id を付けていないもの。Asana は `local:` (GitHub は読み取りだけなので無い) | `gid.Prefix` |
 | 当て直し (reapply) | 取り込んだタスクに、未送信の操作をもう一度当てること。取り込みでローカルの変更を消さないため | `reapplyUpdates` ほか |
 
 ## 送信待ち (outbox)

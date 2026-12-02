@@ -82,6 +82,9 @@ type GetTaskOutput struct {
 	// local-only task that holds the comments not sent with it.
 	MovedTo  string `json:"moved_to,omitempty"`
 	MemoTask string `json:"memo_task,omitempty"`
+	// PullRequests are the GitHub pull requests linked to the task (none: no key; nor when
+	// GitHub is not in use).
+	PullRequests []readmodel.PullSummary `json:"pull_requests,omitempty"`
 }
 
 type CommentOutput struct {

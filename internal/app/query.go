@@ -82,6 +82,11 @@ type QueryStore interface {
 type Query struct {
 	QueryStore
 	Desk DeskQueryStore
+	// Pulls reads the pull requests linked to tasks (pulls_query.go); nil reads none.
+	Pulls PullQueryStore
+	// GitHubViaGH: the settings choose gh's token ([github] token = "gh"), so GitHub is in
+	// use without a login recorded (UseCases.WithGitHubViaGH).
+	GitHubViaGH bool
 }
 
 // RecentDays is how far back the recent updates shown in place of the inbox look.

@@ -208,7 +208,7 @@ func (a *app) openStore(ctx context.Context) (*Local, error) {
 	if d, ok := st.Store.(*dryRunStore); ok {
 		dir = filepath.Join(d.dir, "backups")
 	}
-	st.App = st.App.WithDesk(a.actor(), dir)
+	st.App = st.App.WithDesk(a.actor(), dir).WithGitHubViaGH(st.GitHub != nil && a.githubUsesGH())
 	return st, nil
 }
 

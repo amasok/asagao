@@ -251,6 +251,17 @@ func (p *pullProvider) Pull(context.Context, readmodel.PullSpec) (readmodel.Fetc
 	return readmodel.FetchedPull{}, ghmodel.ErrPullNotFound
 }
 
+// foundProvider is a provider whose Pull finds pull request PR_1 of amasok/asagao, #1.
+type foundProvider struct {
+	fakeProvider
+	asks int
+}
+
+func (p *foundProvider) Pull(context.Context, readmodel.PullSpec) (readmodel.FetchedPull, error) {
+	p.asks++
+	return readmodel.FetchedPull{Pull: readmodel.PulledPR{Pull: ghmodel.Pull{ID: "PR_1", Repo: "amasok/asagao", Number: 1}}}, nil
+}
+
 // The Remote fetches one pull request once in PullFetchInterval, others meanwhile.
 func TestFetchPullInterval(t *testing.T) {
 	ctx := context.Background()
@@ -272,6 +283,22 @@ func TestFetchPullInterval(t *testing.T) {
 	}
 	if p.asks != 3 {
 		t.Errorf("asks = %d", p.asks)
+	}
+	foundOnce := &foundProvider{}
+	for _, c := range [][2]readmodel.PullSpec{
+		{{Repo: "amasok/asagao", Number: 1}, {ID: "gh:PR_1"}},
+		{{ID: "PR_1"}, {Repo: "Amasok/Asagao", Number: 1}},
+	} {
+		// A pull request fetched by its number is not fetched again by its id within the
+		// interval, nor the other way.
+		*foundOnce = foundProvider{}
+		r := NewRemote(RemoteConfig{GitHub: func(context.Context) (Provider, error) { return foundOnce, nil }})
+		if _, err := r.gh.pull(ctx, 0, c[0], now); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.gh.pull(ctx, 0, c[1], now.Add(time.Second)); !errors.Is(err, ErrPullFetchedLately) || foundOnce.asks != 1 {
+			t.Errorf("%+v then %+v: %v, %d asks", c[0], c[1], err, foundOnce.asks)
+		}
 	}
 	// GitHub not in use.
 	if _, err := NewRemote(RemoteConfig{}).FetchPull(ctx, a); !errors.Is(err, ErrProviderNotSetUp) {

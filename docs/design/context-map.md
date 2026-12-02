@@ -17,6 +17,8 @@ asagao を、言葉と決まりがまとまる単位 (境界づけられたコ�
 | **説明文** | Markdown ⇔ rich text、送り先ごとの制限、入れ子の決まり | 決まり: `internal/domain/rich` / 変換: `internal/richtext` | rich-text |
 | **タスクの操作** (中心) | タスク作成・更新・コメント・status update・削除と付け替えの手順。入力の解釈 (期日、名前の解決、クイック追加) | `internal/app` (ユースケース)、決まりは `internal/domain/task`・`project`・`tag`・`timetrack`・`plan` | write-flow |
 | **Asana で探す** | キャッシュにないタスク・ユーザー・タグを Asana で探してキャッシュに入れる | `internal/sync/search.go`, `internal/app/remotesearch.go` | remote-search |
+| **GitHub 連携** (腐敗防止層) | GraphQL のクエリ、トークンの送り先、上限、gh のトークンを借りる、GitHub の JSON の型 | `internal/github` (型は `internal/github/model`) | github-pr-review |
+| **GitHub の PR** | PR を取る範囲と頻度、参照の読み方、結び付けの解決、手で結ぶ・外す、レビューの状態の決め方と印、ログインの世代 | 同期: `internal/ghsync` / 決まり: `internal/domain/pullreq`, `internal/domain/commitref` (`ParseText`・`ParseBranch`) / 表: `internal/store/gh*.go`・`links*.go` / ユースケース: `internal/app/pull*.go`・`provider.go` / 画面の言葉: `internal/ui/format/github.go`・`pullreviews.go` (ADR 0012) | github-pr-review |
 | **git 連携** | コミットメッセージのタスク参照、コメントと完了、二重処理の防止 | `internal/domain/commitref`, `internal/app/gitlink.go`, `internal/cli/git.go` | git-link |
 | **手元** (desk) | Asana に送らないプロジェクト・セクション・タスク・コメント (`desk:` の gid)、作業メモ、上げる・写す・移す・戻す、消したものの書き残し、活動の記録 | 決まり: `internal/domain/desk`, `internal/domain/gid` (`DeskPrefix`・`IsDesk`・`IsServer`) / 表とトランザクション: `internal/store/desk*.go` / ユースケース: `internal/app/desk*.go` (`Desk`、`Query` の手元の読み取り) / 画面の言葉: `internal/ui/format/desk.go` | local-tasks |
 | **エージェント向け** | `.asana.json` の作業の文脈、`--dry-run`、MCP の定型プロンプト | `internal/repoctx`, `internal/app/workcontext.go`, `internal/cli/dryrun.go`, `internal/mcpserver/agent.go` | agent-support |

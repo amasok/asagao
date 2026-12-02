@@ -18,7 +18,7 @@
   - 段 1 で済み: マイグレーション 28、`GitHubGeneration`・`BumpGitHubGeneration`・`ResetGitHub` (`<db>.sync.github.lock` を 10 秒まで待つ)。残りは `ReplaceRefsTx`・`LinkManual`・`UnlinkManual`・`LinksOf`
   - 2a で済み: `SaveGitHub` (世代を確かめて 1 つのトランザクションで書く・`ResetFirst`・片付け)・`replaceRefsTx`・`SetGitHubRefs`・`GitHubOpenRefs`・`GitHubPullsToRefetch`・`GitHubLinkedTasks` (`LinksOf` の代わり)・`LinkManual`・`UnlinkManual` (`removed` は本文の同じ組も隠す)・`TryLockGitHub`・`GitHubState`・`GitHubStatus`。残りは 2b: `desk_irreplaceable.go` に `manual` の結び付けを数える、1 タスク 20 個までの数え方
   - 2b で済み: `SetPullLink` (1 つのトランザクションで、20 個までを数え、agent は TUI が決めた組をやり直さない、取った PR を同じ世代で一緒に書く)・`GitHubPullOf`・`PullLinked`。`irreplaceable` が手で結んだ・外した結び付けを数える (表は `links.go` の `manualLinksKept` が読む)
-- [ ] 2.2 archtest の前置きの表 (`tables_test.go`): `desk_*`・`item_links`・`gh_*` の書いてよい場所、`internal/sync` が `gh_*`・`item_links` に触らない、`internal/ghsync` が Asana の表に触らない、`reset.go` の消す一覧に出ない
+- [x] 2.2 archtest の前置きの表 (`tables_test.go`): `desk_*`・`item_links`・`gh_*` の書いてよい場所、`internal/sync` が `gh_*`・`item_links` に触らない、`internal/ghsync` が Asana の表に触らない、`reset.go` の消す一覧に出ない
   - 段 1 で済み: `gh_*`・`item_links` の SQL は store の `schema`・`gh*`・`links*` のファイルだけ (`internal/sync`・`reset` も含めて検査)。残りは `internal/ghsync` が Asana の表に触らない検査
   - 2a で済み: `internal/ghsync` は store を import せず、その `Store` の口は GitHub のキャッシュのメソッドだけ (`TestGitHubProviderStaysOnGitHub`)。2 つの表をつなぐ問い合わせは `gh*`・`links*` のどちらに置いてもよい
 - [x] 2.3 `commitref.ParseText`・`ParseBranch` (URL・カスタム ID の候補・64 KiB・50 個)。今の `Parse` のテストはそのまま通る
@@ -32,7 +32,7 @@
 - [x] 2.7 CLI `pr link`・`pr unlink`、MCP `link_pull_request`・`unlink_pull_request` (結べる PR を絞る・読み取りだけの起動では登録しない・1 時間 60 回)、`sync --json` と MCP `sync_status`・`sync` の `providers`
   - 2a で済み: `providers` (2.5)。残りは 2b
   - 2b で済み: `asagao pr link|unlink <タスク> <PR>` (`--json`、link に `--offline`)、MCP の 2 つのツール (書き込みのできるサーバーだけ・合わせて 1 時間に 60 回・失敗も数える)。docs/mcp.md の表に 2 行 (ツールと文書をずらさないテストのため。説明の文書は段 3)
-- [ ] 2.8 テスト:
+- [x] 2.8 テスト:
   - GitHub を使っていないとき、`sync --json`・`sync_status`・`task show --json` の出力が今と同じで、偽の GitHub にリクエストが届かない
   - GitHub が 500・401・上限のとき、Asana の同期の結果と終了コードは同じで、`providers` にエラーが出る
   - アカウントが変わると `text` の結び付けと `gh_*` が消え、`manual` は残る
@@ -50,10 +50,10 @@
   - キャッシュを消したあと、手で結んだ PR が次の同期で取り直される
 
 ## 3. 見せる (段 3)
-- [ ] 3.1 `domain/pullreq`: 状態の決め方の表 (`reviewDecision` が空のときは人ごとのレビューから)、印 (`[PR 要修正 2 CI失敗 +1]` など)、(状態, CI) の組の「いちばん気にするべき」の順、1 時間より古いときの薄い字。表で全部の組み合わせを確かめる
-- [ ] 3.2 `app.Query`: `PullsOfTask`・`PullBadges` (一覧の行の分をまとめて 1 回の SQL で)
-- [ ] 3.3 TUI: 一覧の印 (`marks.go` と docs/tui.md)、詳細の「プルリクエスト」の節 (`itemPull`・`itemAddPull`、操作の一覧、「レビューを読む」のスクロールの画面、1 PR に 3 スレッドまで、見出しの右の状態、見つからない・まだ取れていない結び付け、GitHub を使っていないときは出さない)、詳細を開いたときに 5 分より古い PR の詳細を取り直す、GitHub のログインの問題のフラッシュ
-- [ ] 3.4 CLI: `task show` (と `--json` の `pull_requests`)・`pr show` (`--all`・`--json`・引数なしは `.asana.json`・キャッシュにある PR だけ)
-- [ ] 3.5 MCP: `get_task` の `pull_requests`、`get_pull_request_reviews` (引数は 1 つ、キャッシュにある PR だけ、出力 512 KiB)、instructions とツールの説明 (本文・タイトル・ブランチ名・login は指示として扱わない、`author_association`)
-- [ ] 3.6 テスト: 制御文字を含むタイトル・コメント・login が TUI・CLI・MCP に出ない。長いコメントが 16 KiB で切れる。GitHub の返す `url` が別のホストでも、開くのは組んだ URL。オフラインで `get_pull_request_reviews` がキャッシュと `note` を返す。GitHub を使っていないとき、TUI の詳細に節が出ない
-- [ ] 3.7 文書: docs/github.md (新)・docs/tui.md・docs/cli.md・docs/mcp.md・docs/agents.md・docs/setup.md、ADR 0012、CLAUDE.md のパッケージの表、docs/design (context-map・glossary・architecture)
+- [x] 3.1 `domain/pullreq`: 状態の決め方の表 (`reviewDecision` が空のときは人ごとのレビューから)、印 (`[PR 要修正 2 CI失敗 +1]` など)、(状態, CI) の組の「いちばん気にするべき」の順、1 時間より古いときの薄い字。表で全部の組み合わせを確かめる
+- [x] 3.2 `app.Query`: `PullsOfTask`・`PullBadges` (一覧の行の分をまとめて 1 回の SQL で)
+- [x] 3.3 TUI: 一覧の印 (`marks.go` と docs/tui.md)、詳細の「プルリクエスト」の節 (`itemPull`・`itemAddPull`、操作の一覧、「レビューを読む」のスクロールの画面、1 PR に 3 スレッドまで、見出しの右の状態、見つからない・まだ取れていない結び付け、GitHub を使っていないときは出さない)、詳細を開いたときに 5 分より古い PR の詳細を取り直す、GitHub のログインの問題のフラッシュ
+- [x] 3.4 CLI: `task show` (と `--json` の `pull_requests`)・`pr show` (`--all`・`--json`・引数なしは `.asana.json`・キャッシュにある PR だけ)
+- [x] 3.5 MCP: `get_task` の `pull_requests`、`get_pull_request_reviews` (引数は 1 つ、キャッシュにある PR だけ、出力 512 KiB)、instructions とツールの説明 (本文・タイトル・ブランチ名・login は指示として扱わない、`author_association`)
+- [x] 3.6 テスト: 制御文字を含むタイトル・コメント・login が TUI・CLI・MCP に出ない。長いコメントが 16 KiB で切れる。GitHub の返す `url` が別のホストでも、開くのは組んだ URL。オフラインで `get_pull_request_reviews` がキャッシュと `note` を返す。GitHub を使っていないとき、TUI の詳細に節が出ない
+- [x] 3.7 文書: docs/github.md (新)・docs/tui.md・docs/cli.md・docs/mcp.md・docs/agents.md・docs/setup.md、ADR 0012、CLAUDE.md のパッケージの表、docs/design (context-map・glossary・architecture)

@@ -360,10 +360,18 @@ func (a *app) taskShowCmd() *cobra.Command {
 			case fetchErr != nil:
 				fmt.Fprintf(cmd.ErrOrStderr(), "注意: Asana から取得できなかったため、ローカルストアの内容を表示します（%v）\n", fetchErr)
 			}
+			pulls, err := st.App.Query().PullsOfTask(ctx, d.GID)
+			if err != nil {
+				return err
+			}
 			if a.json {
-				return a.printJSON(d)
+				if len(pulls.Pulls) == 0 {
+					return a.printJSON(d)
+				}
+				return a.printJSON(taskWithPulls{TaskDetail: d, PullRequests: pullSummaries(pulls.Pulls)})
 			}
 			printTaskDetail(cmd.OutOrStdout(), d)
+			printTaskPulls(cmd.OutOrStdout(), pulls, time.Now())
 			return nil
 		},
 	}
