@@ -614,7 +614,12 @@ func (m *Model) renderPicker(w, h int) string {
 			continue
 		}
 		line := it.label
-		if it.hint != "" {
+		switch {
+		case it.hint != "" && i == p.cursor:
+			// plain on the selected row: a style of its own would end the selection's
+			// background after it (Issue #118)
+			line += "  " + it.hint
+		case it.hint != "":
 			line += "  " + m.st.dim.Render(it.hint)
 		}
 		lines = append(lines, m.highlight(line, w-4, i == p.cursor, true))

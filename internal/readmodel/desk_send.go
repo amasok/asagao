@@ -97,6 +97,10 @@ func (e *DeskCopySendingError) Unwrap() error { return ErrDeskCopySending }
 // the next sync), so that it is not made twice.
 var ErrDeskMaybeInAsana = errors.New("Asana にできているかを確かめてから上げます。次の同期のあとにもう一度試してください")
 
+// ErrDeskSentTaken refuses to settle a desk task that may be in Asana as an Asana task
+// another desk task was sent (or settled) as: it is not both, so it is looked for again.
+var ErrDeskSentTaken = errors.New("この Asana のタスクは、ほかの手元のタスクの送り先になっています")
+
 // SentTaskQuery looks in Asana for a task a send may have made: named Name, created
 // (by the user) at or after Since (by this computer's clock) in Project, under Parent, or
 // assigned to Assignee in Workspace.

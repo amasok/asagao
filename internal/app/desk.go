@@ -115,6 +115,7 @@ type DeskUnsupportedError struct {
 	Fields []string
 	Op     string
 	Msg    string
+	CLI    string // Msg in the CLI's words (CLIText); "" for Msg itself
 }
 
 func (e *DeskUnsupportedError) Error() string {
@@ -139,6 +140,52 @@ func (e *DeskUnsupportedError) Error() string {
 
 func (e *DeskUnsupportedError) Unwrap() error { return ErrDeskUnsupported }
 
+// CLIText is the refusal in the CLI's words (Issue #118): Error names MCP's tools
+// (send_to_asana, ...), which the CLI does not have.
+func (e *DeskUnsupportedError) CLIText() string {
+	switch {
+	case e.Msg != "":
+		if e.CLI != "" {
+			return e.CLI
+		}
+		return e.Msg
+	case len(e.Fields) > 0:
+		what, kind, send := "タスク", capability.Task, "task send"
+		if e.What == "project" {
+			what, kind, send = "プロジェクト", capability.Project, "project send"
+		}
+		supported := Capabilities(gid.PlaceDesk).Fields(kind)
+		return fmt.Sprintf("手元の%s %s には %s を設定できません（使えるのは %s）。先に %s で Asana に上げてください",
+			what, e.GID, strings.Join(e.Fields, ", "), strings.Join(supported, ", "), send)
+	default:
+		return fmt.Sprintf("この操作は Asana のデータにだけ使えます。%s は手元だけのデータです（先に task send か project send で Asana に上げてください）", e.GID)
+	}
+}
+
+// CLIWorded is an error whose own words are MCP's (its tools and arguments, in English):
+// CLIText says it in the CLI's (Japanese, its commands and flags). The CLI shows that
+// instead (Issue #118).
+type CLIWorded interface {
+	error
+	CLIText() string
+}
+
+// wordedError is an error with words for the CLI (CLIWorded), still matching what err
+// matches.
+type wordedError struct {
+	msg, cli string
+	err      error
+}
+
+func (e *wordedError) Error() string   { return e.msg }
+func (e *wordedError) CLIText() string { return e.cli }
+func (e *wordedError) Unwrap() error   { return e.err }
+
+// worded is the error msg (MCP's words), cli in the CLI's, wrapping err (nil: none).
+func worded(err error, cli, msg string) error {
+	return &wordedError{msg: msg, cli: cli, err: err}
+}
+
 // needOp refuses a gid whose place lacks op, for a use case (named name in the error) that
 // needs it: a desk: gid given to a use case that works on Asana only.
 func needOp(op capability.Op, name string, gids ...string) error {
@@ -150,9 +197,10 @@ func needOp(op capability.Op, name string, gids ...string) error {
 	return nil
 }
 
-// deskCross is the refusal of an operation across the desk and Asana.
-func deskCross(format string, args ...any) error {
-	return &DeskUnsupportedError{Msg: fmt.Sprintf(format, args...)}
+// deskCross is the refusal of an operation across the desk and Asana: cli is it in the
+// CLI's words (CLIText).
+func deskCross(cli, format string, args ...any) error {
+	return &DeskUnsupportedError{Msg: fmt.Sprintf(format, args...), CLI: cli}
 }
 
 // DeskNotSavedError reports a change to a local-only task or comment that could not be

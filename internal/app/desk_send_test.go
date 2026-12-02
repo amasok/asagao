@@ -748,6 +748,57 @@ func TestDeskSettleMaybe(t *testing.T) {
 	}
 }
 
+// Two desk tasks of one name that may be in Asana are checked in one settle, and Asana
+// has one task of that name: it is the first one's only, not both's (Issue #118). The
+// second is looked for with it taken, and the store refuses to settle a task as an Asana
+// task another desk task is already sent as.
+func TestDeskSettleMaybeSameNameTwice(t *testing.T) {
+	e := newSendEnv(t)
+	a := e.task(desk.NewTask{Name: "同名"})
+	b := e.task(desk.NewTask{Name: "同名"})
+	since := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
+	e.sql(`UPDATE desk_tasks SET maybe_in_asana_since = ?, send_target = ? WHERE gid IN (?, ?)`, since, `{"project":"p1"}`, a, b)
+	chk := &takenChecker{asana: []string{"777"}}
+	_, err := e.desk().Settle(e.ctx, chk)
+	e.must(err)
+	ra, rb := e.record(a), e.record(b)
+	if ra.SentTo != "777" || rb.SentTo == "777" {
+		t.Fatalf("one Asana task taken as both: %+v %+v", ra, rb)
+	}
+	if rb.SentTo != "" || rb.MaybeInAsanaSince != "" {
+		t.Fatalf("the second is not local again: %+v", rb)
+	}
+
+	// the store refuses too (another process settled one as it meanwhile)
+	c := e.task(desk.NewTask{Name: "同名"})
+	e.sql(`UPDATE desk_tasks SET maybe_in_asana_since = ?, send_target = ? WHERE gid = ?`, since, `{"project":"p1"}`, c)
+	err = e.st.DeskSettleMaybe(e.ctx, c, readmodel.SentTask{GID: "777"}, desk.BySystem, time.Now())
+	if !errors.Is(err, readmodel.ErrDeskSentTaken) {
+		t.Fatalf("settled as another's Asana task: %v", err)
+	}
+	if r := e.record(c); r.SentTo != "" || r.MaybeInAsanaSince == "" {
+		t.Fatalf("the mark is gone: %+v", r)
+	}
+	// and Settle leaves it for the next sync instead of failing
+	_, err = e.desk().Settle(e.ctx, &fakeChecker{real: "777"})
+	e.must(err)
+	if r := e.record(c); r.SentTo != "" || r.MaybeInAsanaSince == "" {
+		t.Fatalf("after settle: %+v", r)
+	}
+}
+
+// A checker over Asana tasks of one name, as FindSentTask looks: the first not taken.
+type takenChecker struct{ asana []string }
+
+func (c *takenChecker) FindSentTask(_ context.Context, q readmodel.SentTaskQuery) (readmodel.SentTask, error) {
+	for _, g := range c.asana {
+		if !slices.Contains(q.Taken, g) {
+			return readmodel.SentTask{GID: g}, nil
+		}
+	}
+	return readmodel.SentTask{}, nil
+}
+
 // Maybe in Asana, but where it was to go is gone from Asana (a project, a parent task, a
 // workspace deleted: listing it is 404): what was made there went with it, so the mark is
 // cleared and the task can be sent again, instead of being refused for ever.
