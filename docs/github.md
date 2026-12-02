@@ -146,7 +146,7 @@ TUI の詳細の「プルリクエスト」の見出しの右に、取った時�
 
 ## Projects
 
-GitHub Projects (v2) の Item（Issue・PR・下書き）を、Asana のタスクと並べて読めます。読み取りだけで、asagao から Item を動かしたり変えたりはできません（変えるときは GitHub で）。
+GitHub Projects (v2) の Item（Issue・PR・下書き）を、Asana のタスクと並べて読めます。asagao から変えられるのは Item の Project のフィールド（Status・Iteration・日付・数値・テキスト）だけです（[書き込み](#書き込みフィールドを変える)）。タイトル・状態・担当・ラベル・本文・コメントは GitHub で変えてください。
 
 ### 設定
 
@@ -200,6 +200,70 @@ PR のための権限のほかに、次が要ります。
 ### 保存するもの
 
 Project の定義（タイトル・フィールドと選択肢・Iteration）と、Item の種類・repo・番号・タイトル・状態・作った人・担当・ラベル・フィールドの値。本文とコメントは、開いた Item のものだけです。上限は、タイトル 512 字・本文 64 KiB・コメント 1 件 16 KiB・1 つの Item の詳細は合わせて 256 KiB です。
+
+### 書き込み（フィールドを変える）
+
+Item の Project のフィールドを asagao から変えられます。Item の種類（Issue・PR・下書き）は問いません。
+
+```
+$ asagao task field gh:PVTI_lADOAbc Status "In Progress"
+◇ asagao#142 の Status を In Progress にしました (GitHub に送りました)
+$ asagao task field gh:PVTI_lADOAbc 締め切り --clear
+◇ asagao#142 の 締め切り を消しました (積みました。GitHub につながらないため、次の同期で送ります)
+```
+
+| フィールドの型 | 渡す値 |
+|---|---|
+| 単一選択（Status を含む） | 定義にある選択肢の名前か id |
+| Iteration | 定義にある Iteration の名前か id（終わったものも選べます） |
+| 日付 | `YYYY-MM-DD` か相対（`today`・`+7d` など） |
+| 数値 | 有限の数 |
+| テキスト | 1 行、1 KiB まで（改行・制御文字は断ります） |
+| どれでも | `--clear`（MCP は `null` か空文字）で値を消す |
+
+- フィールド・選択肢・Iteration は、id → 名前そのまま → 大文字小文字だけが違うものが 1 つ、の順に当てます（前後の空白は見ません）。当たらなければ、選べるものを並べて断ります。選択肢を asagao から足すことはできません（GitHub で足してください）。
+- 使えるところ: CLI の `asagao task field gh:PVTI_…`（[CLI](cli.md#github-の-project)）、MCP の `update_task` の `custom_fields`（[MCP](mcp.md#github-の-project)）。TUI からはまだ変えられません。
+- 変えられるのは、設定 `projects` にあり、自分に変える権利がある（GitHub の `viewerCanUpdate`）Project の、キャッシュにある Item だけです。権利が無ければ「この Project を変える権利がありません (読み取りだけです)」で断ります。閉じた Project も、権利があれば変えられます。id はすべてキャッシュから引き、GitHub の Item の本文などに書かれた id は使いません。
+
+#### 要る権限
+
+| トークン | 要るもの |
+|---|---|
+| classic PAT | `project`（`read:project` の代わり） |
+| fine-grained PAT | 組織の Project: Organization permissions の「Projects: Read and write」。ユーザーの Project は、まだ確かめていません |
+| `token = "gh"` | gh の既定の scope に `project` はありません。`gh auth refresh -s project` で足せます |
+
+権限を前もって調べることはしません。GitHub に「権限が足りない」（`INSUFFICIENT_SCOPES`）と断られたら、GitHub への送信を止め、`asagao sync` と `task field` の出力（MCP は `note`）に「GitHub に書く権限がありません」と出します。変更は積んだままです。止めたあとは、`asagao sync` を頼んだとき・ログインし直したとき・新しく変更を積んだときにだけ 1 回試します。1 つの Project だけ断られた（`FORBIDDEN`。SSO の許可が無いなど）ときは、その Project の変更だけを失敗にし、ほかは送り続けます。
+
+#### 送り方
+
+- 変更は、いったん未送信の変更（outbox）に積み、キャッシュにもすぐ書きます。CLI・MCP はその場で送って、送れたか（`sent`）を返します。送れなければ、次の同期（`asagao sync`・TUI・MCP の `sync`）で、取る前と取った後に送ります。同期の取り直しで、積んだ値が GitHub の古い値に戻ることはありません。
+- 送る前に Item の今の値を GitHub から読み（1 本で 50 Item まで）、次のように決めます。
+
+| GitHub の今の値 | 扱い |
+|---|---|
+| 送る値と同じ | 届いている（送らずに済ませる） |
+| 変える前の値と同じ | 送る |
+| どちらとも違う（GitHub で同じフィールドが変わった） | 競合（`asagao outbox list` で、こちらの値で送り直すか、捨てるかを選ぶ） |
+| Item が無い・Project から外された・アーカイブされた | 変更を捨て、「最近破棄した変更」に理由を出す |
+
+- 送ったあと応答が返らなかった（時間切れ・接続が切れた・5xx）ときは、次の回に値を読み直してから決めるので、二重に送ることはありません（フィールドの変更は何度送っても同じ結果です）。
+- ほかのアカウントで積んだ変更は送りません。ログアウトしたとき・別のアカウントに切り替わったときは、送っていない GitHub の変更を「最近破棄した変更」に移します。同じアカウントでログインし直しただけなら、そのまま送ります。
+- GitHub の変更は Asana の変更と同じ outbox に並びます（`asagao outbox list` の `--json` は `place: "github"`）。Asana の初期化（`asagao reset`・TUI の `I`）は GitHub の変更に触りません。
+
+#### 上限と休み
+
+GitHub には、点数とは別に、書き込みの速さの上限（secondary rate limit）があります。asagao は、store.db を使う全部のプロセス（TUI・CLI・MCP サーバー）を合わせて、次の内側で送ります。
+
+| 決まり | 値 |
+|---|---|
+| 書き込み | 1 本ずつ（GitHub の同期のロックの中だけ）、要求のあいだを 1 秒以上空ける |
+| フィールドの変更 | 1 本の要求に 10 個まで、1 分に 60 個まで。超える分は次の回に送る（待たない） |
+| 1 回の同期 | 書き込みの要求 20 本・読む要求（送る前の読み）10 本まで |
+| 1 回にまとめて変える数 | 50 件まで、1 つの Project の中で |
+| MCP | 1 つのサーバーで、1 時間にフィールドの変更 60 個まで（超えたら積まずに断る） |
+
+上限に当たったら（403・429 の secondary rate limit）、送るのを 60 秒（`Retry-After` があればその間）休み、続けて当たるたびに倍にして 15 分まで延ばします。休んでいるあいだも変更を積むことはでき、`asagao sync` に「GitHub の上限のため、変更を送るのを 15:04 まで休みます」と出ます。
 
 ## データの安全
 

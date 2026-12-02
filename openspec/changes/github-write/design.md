@@ -552,3 +552,19 @@ $ asagao task send desk:8f3a --github-project amasok/1 --issue-repo amasok/asaga
    - **A. 下書き (既定) と、設定 `repos` のリポジトリの Issue から選ぶ (推奨)**。
    - B. 下書きだけ。リポジトリを選ばなくてよいが、Issue にするには GitHub で変換する。
    - C. Issue も、書く権利のあるどのリポジトリにも作れる。リポジトリを探す問い合わせが増え、agent が作れる先も広がる。
+
+## 14. 実装で設計からずらしたところ (段 1)
+
+段 1 を作ったときに、次のとおり設計からずらした。利用者から見える動きは 3 章・5 章・6 章・9 章のとおり。
+
+1. **送るときのロック**: 別の `push.github.lock` を作らず、今の GitHub の同期のロック (`TryLockGitHub`、`<db>.sync.github.lock`) を使う。同期は取る前と後に送るので、送るときから取り終えるまで 1 本のロックで済む。`ResetGitHub` がロックを待つのは今のまま 10 秒 (設計は 60 秒)。
+2. **1 回の同期の上限** (書く 20 本・読む 10 本) は、取る前と取った後の 2 回の送信を合わせて数える。
+3. **ファイルの名前**: store は `gh_outbox.go` (積む・重ねる・取り消し・初期化での破棄) と `gh_push.go` (送る口と `gh_state` の送信の状態)。設計の `outbox_github.go` ではない。ghsync の `Store` の口は名前に `GitHub` を含む。archtest は今の検査のまま通る。
+4. **行の `TaskName`**: GitHub の行は payload の `item_name` を使う (outbox.go で `gh_*` と JOIN しない)。
+5. **破棄の理由**: 符号 (`github_item_gone`・`github_option_gone`・`github_logged_out`・`github_account_changed`) で置き、文は `format.DiscardLine` が作る。
+6. **`github_option_gone` の見分け**: 送ったあとの検証のエラーの文に、そのフィールドか選択肢・Iteration の id が入っているときに読み替える (GitHub のエラーに決まった型が無いための推し量り)。
+7. **競合に置くもの**: `conflict = {"value": GitHub の今の値}` だけ。表示名は画面がキャッシュの定義から引く。
+8. **MCP の回数**: 「変更 1 つ = 1 回」で数える (1 回の呼び出しで 3 つ変えれば 3)。
+9. **MCP の断り方**: `custom_fields` 以外の引数が来たときは、`DeskUnsupportedError` を `UnsupportedFieldsError{Place, …}` に広げず、GitHub の Item 用の独自のエラー (`errGitHubOnlyFields`) で断る。手元のときの文は変わらない。
+10. **件数の `by_place`**: outbox の件数 (`OutboxCounts`・`sync_status`) は置き場所ごとに分けず、合計 (Asana と GitHub を足したもの) だけを出す。Asana の初期化の「未送信」(`UnsentCount`・`UnsentState`) は Asana の行だけを数える。
+11. **`get_task` の `github.fields`**: 項目を足すだけでなく、値の無いフィールドも含めて Project の全部のフィールドを並べる (agent が値の無いフィールドも選べるように)。一覧 (`list_tasks`) は今のまま値のあるものだけ。`can_update` は詳細にだけ付く。
