@@ -55,6 +55,50 @@ type Request struct {
 	Team  string `json:"team,omitempty"`
 }
 
+// Details are a pull request's comments (design 4 章「詳細」): its review threads and each
+// reviewer's latest review with its text, cut to their bounds (design 5 章). Omitted is how
+// many threads were left out, the oldest first, to keep them within 256 KiB.
+type Details struct {
+	Threads []Thread     `json:"threads"`
+	Reviews []ReviewBody `json:"reviews"`
+	Omitted int          `json:"omitted,omitempty"`
+}
+
+// Thread is a review thread on a line of a file.
+type Thread struct {
+	Path     string    `json:"path"`
+	Line     int       `json:"line,omitempty"`
+	Resolved bool      `json:"resolved"`
+	Outdated bool      `json:"outdated"`
+	Comments []Comment `json:"comments"`
+}
+
+// Comment is one comment of a thread.
+type Comment struct {
+	Author            string    `json:"author"`
+	AuthorAssociation string    `json:"author_association,omitempty"`
+	Body              string    `json:"body"`
+	CreatedAt         time.Time `json:"created_at,omitzero"`
+}
+
+// ReviewBody is a reviewer's latest review with its text.
+type ReviewBody struct {
+	Author            string    `json:"author"`
+	AuthorAssociation string    `json:"author_association,omitempty"`
+	State             string    `json:"state"`
+	SubmittedAt       time.Time `json:"submitted_at,omitzero"`
+	Body              string    `json:"body"`
+}
+
+// PullDetails is the answer for a pull request's details: the pull request (fetched again
+// with them), its details, the viewer and the rate limit.
+type PullDetails struct {
+	Pull    Pull
+	Details Details
+	Viewer  Viewer
+	Rate    Rate
+}
+
 // Viewer is the account of the token.
 type Viewer struct {
 	ID    string

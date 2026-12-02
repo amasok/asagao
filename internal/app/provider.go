@@ -49,7 +49,7 @@ type providerConn struct {
 // pullKey is how the pull requests fetched to link them are told apart.
 func pullKey(s readmodel.PullSpec) string {
 	if s.ID != "" {
-		return s.ID
+		return "gh:" + strings.TrimPrefix(s.ID, "gh:")
 	}
 	return strings.ToLower(s.Repo) + "#" + strconv.Itoa(s.Number)
 }
@@ -88,7 +88,27 @@ func (c *providerConn) pull(ctx context.Context, limit time.Duration, s readmode
 	}
 	got, err := p.Pull(ctx, s)
 	c.done(p, err)
+	if err == nil {
+		// Asked by its id or by its number, it is the same pull request: the interval holds
+		// for both.
+		c.alsoAsked(now, readmodel.PullSpec{ID: "gh:" + strings.TrimPrefix(got.Pull.ID, "gh:")},
+			readmodel.PullSpec{Repo: got.Pull.Repo, Number: got.Pull.Number})
+	}
 	return got, err
+}
+
+// alsoAsked records the pull requests specs as fetched at now (when not recorded already).
+func (c *providerConn) alsoAsked(now time.Time, specs ...readmodel.PullSpec) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, s := range specs {
+		if s.ID == "gh:" || s.ID == "" && (s.Repo == "" || s.Number <= 0) {
+			continue
+		}
+		if _, ok := c.asked[pullKey(s)]; !ok {
+			c.asked[pullKey(s)] = now
+		}
+	}
 }
 
 func (c *providerConn) held() Provider {

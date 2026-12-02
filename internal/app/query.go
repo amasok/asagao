@@ -82,6 +82,8 @@ type QueryStore interface {
 type Query struct {
 	QueryStore
 	Desk DeskQueryStore
+	// Pulls reads the pull requests linked to tasks (pulls_query.go); nil reads none.
+	Pulls PullQueryStore
 }
 
 // RecentDays is how far back the recent updates shown in place of the inbox look.

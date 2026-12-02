@@ -1,0 +1,294 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/domain/pullreq"
+	ghmodel "github.com/amasok/asagao/internal/github/model"
+	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
+)
+
+// The pull requests as they are shown (Issue #104, design 7 章): read from GitHub's cache
+// and the links, in one query for a list's rows.
+
+// The keys of gh_state the provider writes and the view reads.
+const (
+	keyGHAskedAt      = "fetched_at"
+	keyGHSyncedAt     = "synced_at"
+	keyGHLastError    = "last_error"
+	keyGHLoginProblem = "login_problem"
+	keyGHPausedUntil  = "paused_until"
+	keyGHViewerLogin  = "viewer_login"
+)
+
+// GitHubView is the state of GitHub's provider as a pull request's section shows it.
+func (s *Store) GitHubView(ctx context.Context) (readmodel.GitHubView, error) {
+	st, err := s.GitHubState(ctx)
+	if err != nil {
+		return readmodel.GitHubView{}, err
+	}
+	v := readmodel.GitHubView{
+		InUse:        st[keyLoggedIn] != "" || st[keyGHAskedAt] != "",
+		SyncedAt:     parseStateTime(st[keyGHSyncedAt]),
+		AskedAt:      parseStateTime(st[keyGHAskedAt]),
+		Error:        st[keyGHLastError],
+		LoginProblem: st[keyGHLoginProblem] != "",
+		PausedUntil:  parseStateTime(st[keyGHPausedUntil]),
+	}
+	return v, nil
+}
+
+func parseStateTime(s string) time.Time {
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		return time.Time{}
+	}
+	return t
+}
+
+// pullColumns are a pull request's columns as pullSummary scans them, of gh_pulls p (a
+// LEFT JOIN: NULL when it is not kept).
+const pullColumns = `p.id IS NULL, COALESCE(p.repo, ''), COALESCE(p.number, 0), COALESCE(p.title, ''), COALESCE(p.author, ''),
+	COALESCE(p.author_association, ''), COALESCE(p.head_ref, ''), COALESCE(p.state, ''), COALESCE(p.review_decision, ''),
+	COALESCE(p.reviews, '[]'), COALESCE(p.requests, '[]'), COALESCE(p.unresolved, 0), COALESCE(p.ci, ''),
+	COALESCE(p.missing, 0), COALESCE(p.updated_at, ''), COALESCE(p.fetched_at, '')`
+
+type scanner interface{ Scan(dest ...any) error }
+
+// scanPull reads pullColumns into b (b.ID set already).
+func scanPull(row scanner, b *readmodel.PullSummary, extra ...any) error {
+	var none bool
+	var missing int
+	var reviews, requests string
+	dest := append([]any{&none, &b.Repo, &b.Number, &b.Title, &b.Author, &b.AuthorAssociation, &b.Branch, &b.State,
+		&b.ReviewDecision, &reviews, &requests, &b.UnresolvedThreads, &b.CI, &missing, &b.UpdatedAt, &b.FetchedAt}, extra...)
+	if err := row.Scan(dest...); err != nil {
+		return err
+	}
+	finishPull(b, none, missing == 1, reviews, requests)
+	return nil
+}
+
+func finishPull(b *readmodel.PullSummary, none, missing bool, reviews, requests string) {
+	b.Pending = none
+	b.Missing = missing
+	b.Reviews, b.Requested = []ghmodel.Review{}, []ghmodel.Request{}
+	if err := termsafe.Unmarshal([]byte(reviews), &b.Reviews); err != nil || b.Reviews == nil {
+		b.Reviews = []ghmodel.Review{}
+	}
+	if err := termsafe.Unmarshal([]byte(requests), &b.Requested); err != nil || b.Requested == nil {
+		b.Requested = []ghmodel.Request{}
+	}
+	if b.Repo != "" && b.Number > 0 {
+		b.URL = pullreq.URL(b.Repo, b.Number) // built, never GitHub's url
+		b.External = pullreq.IsExternal(b.Author, b.AuthorAssociation, b.Viewer)
+	}
+}
+
+func (s *Store) viewerLogin(ctx context.Context) (string, error) {
+	var v string
+	err := s.db.QueryRowContext(ctx, "SELECT value FROM gh_state WHERE key = ?", keyGHViewerLogin).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return v, err
+}
+
+// TaskPulls are the pull requests shown linked to each of the tasks taskGIDs (design 3 章
+// 「出すときの重なり」: a pair read from the text and linked by hand is one, said "manual"),
+// the most recently updated first, in one query per 500 tasks. A task without any is not in
+// the map.
+func (s *Store) TaskPulls(ctx context.Context, taskGIDs []string) (map[string][]readmodel.PullSummary, error) {
+	out := map[string][]readmodel.PullSummary{}
+	if len(taskGIDs) == 0 {
+		return out, nil
+	}
+	viewer, err := s.viewerLogin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for len(taskGIDs) > 0 {
+		n := min(len(taskGIDs), 500)
+		part := taskGIDs[:n]
+		taskGIDs = taskGIDs[n:]
+		args := make([]any, len(part))
+		for i, g := range part {
+			args[i] = g
+		}
+		rows, err := s.db.QueryContext(ctx, `SELECT l.dst_id, l.src_id, MAX(l.origin = 'manual'),
+			COALESCE(MAX(CASE WHEN l.origin = 'manual' THEN l.actor END), ''), `+pullColumns+`
+			FROM item_links l LEFT JOIN gh_pulls p ON p.id = l.src_id
+			WHERE l.dst_place = 'asana' AND l.dst_id IN (?`+strings.Repeat(",?", len(part)-1)+`) AND `+shownLink+`
+			GROUP BY l.dst_id, l.src_id
+			ORDER BY l.dst_id, COALESCE(p.updated_at, '') DESC, l.src_id`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			b := readmodel.PullSummary{Viewer: viewer}
+			var manual int
+			var none bool
+			var missing int
+			var reviews, requests string
+			if err := rows.Scan(&b.Task, &b.ID, &manual, &b.Actor, &none, &b.Repo, &b.Number, &b.Title, &b.Author,
+				&b.AuthorAssociation, &b.Branch, &b.State, &b.ReviewDecision, &reviews, &requests, &b.UnresolvedThreads,
+				&b.CI, &missing, &b.UpdatedAt, &b.FetchedAt); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			b.Link = "text"
+			if manual == 1 {
+				b.Link = "manual"
+			}
+			finishPull(&b, none, missing == 1, reviews, requests)
+			out[b.Task] = append(out[b.Task], b)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// PullsRemovedByAI are the pull requests an agent (MCP, the CLI) removed from task taskGID
+// by hand (design 3 章「見える」): shown apart, so that one cannot hide a pull request
+// silently.
+func (s *Store) PullsRemovedByAI(ctx context.Context, taskGID string) ([]readmodel.PullSummary, error) {
+	viewer, err := s.viewerLogin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT l.src_id, l.actor, `+pullColumns+`
+		FROM item_links l LEFT JOIN gh_pulls p ON p.id = l.src_id
+		WHERE l.kind = 'ref' AND l.src_place = 'github' AND l.dst_place = 'asana' AND l.dst_id = ?
+		AND l.origin = 'manual' AND l.state = 'removed' AND l.actor <> ?
+		ORDER BY l.updated_at DESC, l.src_id`, taskGID, desk.ByTUI)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []readmodel.PullSummary
+	for rows.Next() {
+		b := readmodel.PullSummary{Viewer: viewer, Task: taskGID, Link: "manual"}
+		var id string
+		if err := scanPullRow(rows, &b, &id, &b.Actor); err != nil {
+			return nil, err
+		}
+		if desk.IsAI(b.Actor) {
+			out = append(out, b)
+		}
+	}
+	return out, rows.Err()
+}
+
+// scanPullRow scans leading columns, then pullColumns.
+func scanPullRow(rows *sql.Rows, b *readmodel.PullSummary, id *string, actor *string) error {
+	var none bool
+	var missing int
+	var reviews, requests string
+	if err := rows.Scan(id, actor, &none, &b.Repo, &b.Number, &b.Title, &b.Author, &b.AuthorAssociation, &b.Branch,
+		&b.State, &b.ReviewDecision, &reviews, &requests, &b.UnresolvedThreads, &b.CI, &missing, &b.UpdatedAt, &b.FetchedAt); err != nil {
+		return err
+	}
+	b.ID = *id
+	finishPull(b, none, missing == 1, reviews, requests)
+	return nil
+}
+
+// storedDetails is gh_pulls.threads as kept.
+type storedDetails struct {
+	Threads []ghmodel.Thread `json:"threads"`
+	Omitted int              `json:"omitted,omitempty"`
+}
+
+// GitHubPullDetail is pull request id ("gh:…") with its details and the tasks it is shown
+// linked to. readmodel.ErrNotFound when it is not kept (or kept only as missing).
+func (s *Store) GitHubPullDetail(ctx context.Context, id string) (readmodel.PullDetail, error) {
+	viewer, err := s.viewerLogin(ctx)
+	if err != nil {
+		return readmodel.PullDetail{}, err
+	}
+	d := readmodel.PullDetail{PullSummary: readmodel.PullSummary{ID: ghID(id), Viewer: viewer}}
+	var threads, bodies string
+	row := s.db.QueryRowContext(ctx, `SELECT `+pullColumns+`, p.threads, p.review_bodies, p.details_fetched_at
+		FROM gh_pulls p WHERE p.id = ? AND p.repo <> ''`, d.ID)
+	if err := scanPull(row, &d.PullSummary, &threads, &bodies, &d.DetailsFetchedAt); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return readmodel.PullDetail{}, readmodel.ErrNotFound
+		}
+		return readmodel.PullDetail{}, err
+	}
+	if threads != "" {
+		var sd storedDetails
+		if termsafe.Unmarshal([]byte(threads), &sd) == nil {
+			d.Threads, d.Omitted = sd.Threads, sd.Omitted
+		}
+		if d.Threads == nil {
+			d.Threads = []ghmodel.Thread{}
+		}
+	}
+	if bodies != "" {
+		_ = termsafe.Unmarshal([]byte(bodies), &d.ReviewBodies)
+	}
+	if d.Tasks, err = s.GitHubLinkedTasks(ctx, d.ID); err != nil {
+		return readmodel.PullDetail{}, err
+	}
+	return d, nil
+}
+
+// GitHubDetailsFetchedAt says whether pull request id is kept (with its repository), and
+// when its details were last fetched (zero: never).
+func (s *Store) GitHubDetailsFetchedAt(ctx context.Context, id string) (bool, time.Time, error) {
+	var at string
+	err := s.db.QueryRowContext(ctx, "SELECT details_fetched_at FROM gh_pulls WHERE id = ? AND repo <> ''", ghID(id)).Scan(&at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, time.Time{}, nil
+	}
+	if err != nil {
+		return false, time.Time{}, err
+	}
+	t, _ := time.Parse(time.RFC3339Nano, at)
+	return true, t, nil
+}
+
+// SaveGitHubDetails writes pull request p fetched again with its details d, at generation
+// gen (else readmodel.ErrGitHubGeneration, nothing written). A pull request no longer kept
+// (GitHub's cache emptied since) is not written back.
+func (s *Store) SaveGitHubDetails(ctx context.Context, gen int64, p readmodel.PulledPR, d ghmodel.Details, now time.Time) error {
+	tj, err := json.Marshal(storedDetails{Threads: d.Threads, Omitted: d.Omitted})
+	if err != nil {
+		return err
+	}
+	bodies := d.Reviews
+	if bodies == nil {
+		bodies = []ghmodel.ReviewBody{}
+	}
+	bj, err := json.Marshal(bodies)
+	if err != nil {
+		return err
+	}
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if err := checkGitHubGenerationTx(ctx, tx, gen); err != nil {
+			return err
+		}
+		var n int
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM gh_pulls WHERE id = ?", ghID(p.ID)).Scan(&n); err != nil || n == 0 {
+			return err
+		}
+		at := now.UTC().Format(time.RFC3339Nano)
+		if err := savePullTx(ctx, tx, p, at); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "UPDATE gh_pulls SET threads = ?, review_bodies = ?, details_fetched_at = ? WHERE id = ?",
+			string(tj), string(bj), at, ghID(p.ID))
+		return err
+	})
+}

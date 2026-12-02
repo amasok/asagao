@@ -41,6 +41,8 @@ type Ports struct {
 	DeskQuery DeskQueryStore
 	// PullLinks is the pull requests linked to tasks by hand (Issue #104).
 	PullLinks PullLinkWriter
+	// PullQuery reads them, as they are shown (nil: none).
+	PullQuery PullQueryStore
 }
 
 // ProjectOpenStore records that a project was opened: from then on, a sync fetches its
@@ -119,7 +121,9 @@ func (u *UseCases) Reset(ctx context.Context, backupDir string, upTo int64, now 
 }
 
 // Query reads the local cache.
-func (u *UseCases) Query() Query { return Query{QueryStore: u.ports.Query, Desk: u.ports.DeskQuery} }
+func (u *UseCases) Query() Query {
+	return Query{QueryStore: u.ports.Query, Desk: u.ports.DeskQuery, Pulls: u.ports.PullQuery}
+}
 
 // Tasks is the task use cases (names: see Tasks.Names; nil looks nothing up in Asana).
 func (u *UseCases) Tasks(clock Clock, names NameFinder) *Tasks {
