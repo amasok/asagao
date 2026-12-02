@@ -26,14 +26,33 @@ const MethodPAT = tokenstore.MethodPAT
 // ErrNoSavedLogin is returned by TokenStore.Load when nothing is saved.
 var ErrNoSavedLogin = tokenstore.ErrNotFound
 
-// OpenTokenStore is the token store cfg names.
-func OpenTokenStore(cfg config.AuthConfig) (TokenStore, error) { return tokenstore.New(cfg) }
+// Provider is the service a login is for (Asana, or GitHub: #104).
+type Provider = tokenstore.Provider
+
+// The providers a login can be for.
+const (
+	ProviderAsana  = tokenstore.ProviderAsana
+	ProviderGitHub = tokenstore.ProviderGitHub
+)
+
+// ParseProvider reads a provider's name ("" is Asana).
+func ParseProvider(s string) (Provider, error) { return tokenstore.ParseProvider(s) }
+
+// OpenTokenStore is the token store cfg names, for Asana's login.
+func OpenTokenStore(cfg config.AuthConfig) (TokenStore, error) {
+	return tokenstore.New(cfg, tokenstore.ProviderAsana)
+}
+
+// OpenProviderStore is the token store cfg names, for provider p's login.
+func OpenProviderStore(cfg config.AuthConfig, p Provider) (TokenStore, error) {
+	return tokenstore.New(cfg, p)
+}
 
 // MoveLogin moves the saved login from one token store to another, and returns the store
 // it was moved to. An access token is not saved where the store does not cache one.
 func MoveLogin(ctx context.Context, from TokenStore, cfg config.AuthConfig, to string) (TokenStore, error) {
 	cfg.TokenStore = to
-	dst, err := tokenstore.New(cfg)
+	dst, err := tokenstore.New(cfg, tokenstore.ProviderAsana)
 	if err != nil {
 		return nil, err
 	}

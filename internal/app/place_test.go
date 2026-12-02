@@ -11,7 +11,8 @@ import (
 func TestRouteSendsEverythingButTheDeskToAsana(t *testing.T) {
 	for g, want := range map[string]gid.Place{
 		"desk:1": gid.PlaceDesk, "123": gid.PlaceAsana, "local:abc": gid.PlaceAsana,
-		"gh:1": gid.PlaceAsana, "": gid.PlaceAsana, // refused by the outbox's allow list (#107)
+		"gh:PR_1":  gid.PlaceGitHub,                    // read only: refused with ErrReadOnlyPlace (#104)
+		"gh:new:1": gid.PlaceAsana, "": gid.PlaceAsana, // refused by the outbox's allow list (#107)
 	} {
 		if got := route(g); got != want {
 			t.Errorf("route(%q) = %v, want %v", g, got, want)

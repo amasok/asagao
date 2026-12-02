@@ -123,6 +123,9 @@ func Of(p gid.Place) Table {
 			OpStatusUpdate, OpBrief, OpProjectFields, OpTemplates, OpMyTasksSections, OpWebPage}}
 	case gid.PlaceDesk:
 		return Table{place: p, task: desk.TaskFields, project: desk.ProjectFields, ops: []Op{OpRestore, OpEditKeepsFile, OpAnyComment}}
+	case gid.PlaceGitHub:
+		// GitHub's things are only read (#104): no field to set, no operation.
+		return Table{place: p}
 	default:
 		return Table{place: gid.PlaceUnknown}
 	}

@@ -24,8 +24,11 @@ type taskOpsBackend interface {
 }
 
 func (o *TaskOps) backend(p gid.Place) taskOpsBackend {
-	if p == gid.PlaceDesk {
+	switch p {
+	case gid.PlaceDesk:
 		return deskTaskOps{o}
+	case gid.PlaceGitHub:
+		return readOnly{p}
 	}
 	return asanaTaskOps{o}
 }
@@ -90,8 +93,11 @@ type sectionBackend interface {
 }
 
 func (s *Sections) backend(g string) sectionBackend {
-	if route(g) == gid.PlaceDesk {
+	switch p := route(g); p {
+	case gid.PlaceDesk:
 		return deskSections{s}
+	case gid.PlaceGitHub:
+		return readOnly{p}
 	}
 	return asanaSections{s}
 }
@@ -249,8 +255,11 @@ type taskBackend interface {
 }
 
 func (t *Tasks) backend(p gid.Place) taskBackend {
-	if p == gid.PlaceDesk {
+	switch p {
+	case gid.PlaceDesk:
 		return deskTasks{t}
+	case gid.PlaceGitHub:
+		return readOnly{p}
 	}
 	return asanaTasks{t}
 }

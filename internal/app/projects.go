@@ -122,6 +122,9 @@ type projectBackend interface {
 
 // backend is the project backend of g's place (route).
 func (p *Projects) backend(g string) (projectBackend, error) {
+	if pl := route(g); pl == idgid.PlaceGitHub {
+		return readOnly{pl}, nil
+	}
 	if route(g) == idgid.PlaceDesk {
 		return deskProjects{p}, nil
 	}
@@ -178,6 +181,9 @@ func (a asanaProjects) updateProject(ctx context.Context, gid string, u ProjectU
 // A name that matches no Asana project is looked for among the local-only projects.
 // The result's GIDs is the project's gid.
 func (p *Projects) Update(ctx context.Context, project string, in UpdateProjectInput) (WriteResult, ProjectUpdate, error) {
+	if err := refuseReadOnly(project); err != nil {
+		return WriteResult{}, ProjectUpdate{}, err
+	}
 	gid, onDesk, err := resolveProjectEither(ctx, p.Desk, p.Store.ResolveProject, project)
 	if err != nil {
 		return WriteResult{}, ProjectUpdate{}, err

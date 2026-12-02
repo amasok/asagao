@@ -20,9 +20,45 @@ const (
 	// PlaceDesk: a local-only thing ("desk:"), kept on this computer and never sent.
 	PlaceDesk
 	// PlaceUnknown: not an Asana gid nor one of the prefixes this version knows (an id
-	// of another service, "gh:…" or GitHub's own "PVTI_…", "", text): sent nowhere.
+	// of another service, GitHub's own "PVTI_…" without "gh:", "", text): sent nowhere.
 	PlaceUnknown
+	// PlaceGitHub: a thing of GitHub ("gh:" and its GraphQL node id, #104). asagao only
+	// reads them: nothing is written to GitHub, nor put in Asana's outbox.
+	PlaceGitHub
 )
+
+// GitHubPrefix starts the id of a thing of GitHub: "gh:" and its GraphQL node id.
+const GitHubPrefix = "gh:"
+
+// IsGitHub reports whether id is a GitHub id: "gh:" and a node id of 1-100 ASCII letters,
+// digits, '_', '=' and '-' (the characters of GitHub's node ids, old and new).
+func IsGitHub(id string) bool {
+	rest, ok := strings.CutPrefix(id, GitHubPrefix)
+	if !ok || len(rest) == 0 || len(rest) > 100 {
+		return false
+	}
+	for i := 0; i < len(rest); i++ {
+		c := rest[i]
+		if !('0' <= c && c <= '9' || 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || c == '-' || c == '_' || c == '=') {
+			return false
+		}
+	}
+	return true
+}
+
+// ParsePlace reads a place back from its name (Place.String): "asana", "desk", "github".
+// "unknown" and any other name are not a place (false): a row naming one is left alone.
+func ParsePlace(name string) (Place, bool) {
+	switch name {
+	case "asana":
+		return PlaceAsana, true
+	case "desk":
+		return PlaceDesk, true
+	case "github":
+		return PlaceGitHub, true
+	}
+	return PlaceUnknown, false
+}
 
 // String names the place (for errors and logs).
 func (p Place) String() string {
@@ -31,6 +67,8 @@ func (p Place) String() string {
 		return "asana"
 	case PlaceDesk:
 		return "desk"
+	case PlaceGitHub:
+		return "github"
 	default:
 		return "unknown"
 	}
@@ -71,12 +109,14 @@ type placeError struct{ s string }
 func (e *placeError) Error() string { return "gid: not a local_only flag: " + e.s }
 
 // PlaceOf returns the place of gid: PlaceDesk for a desk gid, PlaceAsana for an Asana
-// gid (IsServer) or a local gid (a local prefix followed by a plain word), PlaceUnknown
-// for anything else.
+// gid (IsServer) or a local gid (a local prefix followed by a plain word), PlaceGitHub for
+// a GitHub id (IsGitHub), PlaceUnknown for anything else.
 func PlaceOf(gid string) Place {
 	switch {
 	case IsDesk(gid):
 		return PlaceDesk
+	case IsGitHub(gid):
+		return PlaceGitHub
 	case IsServer(gid):
 		return PlaceAsana
 	case IsLocal(gid) && isWord(strings.TrimPrefix(gid, Prefix)):

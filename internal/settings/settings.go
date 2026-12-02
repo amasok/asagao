@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/amasok/asagao/internal/xdg"
@@ -25,6 +26,8 @@ type Config struct {
 	Sync SyncConfig `toml:"sync"`
 	UI   UIConfig   `toml:"ui"`
 	MCP  MCPConfig  `toml:"mcp"`
+	// GitHub is where asagao looks for the pull requests of the Asana tasks (#104).
+	GitHub GitHubConfig `toml:"github"`
 	// Keys rebinds TUI shortcuts: action name = "key" or ["key", ...] (see `asagao keys`).
 	Keys map[string]any `toml:"keys"`
 }
@@ -88,6 +91,40 @@ func (c MCPConfig) ExpandedUploadDirs() []string {
 	return out
 }
 
+// GitHub's token sources (GitHubConfig.Token).
+const (
+	// GitHubTokenStore is the Personal Access Token saved by `asagao auth login --provider github`.
+	GitHubTokenStore = "store"
+	// GitHubTokenGH borrows `gh auth token`; asagao saves nothing.
+	GitHubTokenGH = "gh"
+)
+
+// MaxGitHubRepos is the most repositories [github] repos may list.
+const MaxGitHubRepos = 30
+
+// githubRepo is "owner/name" as GitHub allows them: an owner of 1-39 letters, digits and
+// '-', a name of 1-100 letters, digits, '.', '_' and '-'.
+var githubRepo = regexp.MustCompile(`^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$`)
+
+// ValidGitHubRepo reports whether s is "owner/name" (a name of only dots is refused).
+func ValidGitHubRepo(s string) bool {
+	if !githubRepo.MatchString(s) {
+		return false
+	}
+	name := s[strings.IndexByte(s, '/')+1:]
+	return strings.Trim(name, ".") != ""
+}
+
+type GitHubConfig struct {
+	// Token is where the token comes from: "store" (the default) or "gh".
+	Token string `toml:"token"`
+	// Repos are the repositories ("owner/name") whose pull requests are all looked at.
+	Repos []string `toml:"repos"`
+	// Involves also looks for the pull requests I am involved in (is:pr involves:@me),
+	// in any repository. Default true.
+	Involves bool `toml:"involves"`
+}
+
 type AuthConfig struct {
 	// ClientID of the OAuth app registered in the Asana developer console.
 	ClientID string `toml:"client_id"`
@@ -130,7 +167,8 @@ func Default() Config {
 			TokenStore:   TokenStoreKeychain,
 			OnePassword:  OnePasswordConfig{Vault: "Private", Item: xdg.AppName, LegacyItem: xdg.LegacyAppName},
 		},
-		Sync: SyncConfig{CompletedDays: 14, LazyProjects: true},
-		UI:   UIConfig{ImageProtocol: "auto", InlineImages: "auto"},
+		Sync:   SyncConfig{CompletedDays: 14, LazyProjects: true},
+		UI:     UIConfig{ImageProtocol: "auto", InlineImages: "auto"},
+		GitHub: GitHubConfig{Token: GitHubTokenStore, Involves: true},
 	}
 }

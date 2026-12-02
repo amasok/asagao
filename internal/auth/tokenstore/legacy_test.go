@@ -25,7 +25,7 @@ func TestKeychainFallsBackToLegacyService(t *testing.T) {
 	if err := old.Save(ctx, &Credentials{PersonalAccessToken: "old-pat", UserGID: "7"}); err != nil {
 		t.Fatal(err)
 	}
-	s, err := New(config.Default().Auth)
+	s, err := New(config.Default().Auth, ProviderAsana)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestKeychainFallsBackToLegacyService(t *testing.T) {
 
 func TestKeychainNothingSaved(t *testing.T) {
 	keyring.MockInit()
-	s, err := New(config.Default().Auth)
+	s, err := New(config.Default().Auth, ProviderAsana)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +152,7 @@ func TestOnePasswordFallsBackToLegacyItem(t *testing.T) {
 	ctx := context.Background()
 	cfg := config.Default().Auth
 	cfg.TokenStore = config.TokenStore1Password
-	s, err := New(cfg)
+	s, err := New(cfg, ProviderAsana)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +191,7 @@ func TestOnePasswordExplicitItemHasNoFallback(t *testing.T) {
 		cfg := config.Default().Auth
 		cfg.TokenStore = config.TokenStore1Password
 		cfg.OnePassword.Item, cfg.OnePassword.LegacyItem = item, ""
-		s, err := New(cfg)
+		s, err := New(cfg, ProviderAsana)
 		if err != nil {
 			t.Fatal(err)
 		}

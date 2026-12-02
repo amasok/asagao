@@ -31,7 +31,7 @@ import (
 // returns auth.ErrNotLoggedIn, and a nil client. The credentials are read within load;
 // the client (refreshing and saving the tokens) lives with base (auth.TokenSourceFor).
 func APIClient(base, load context.Context, cfg config.Config, baseURL string) (app.AsanaClient, error) {
-	ts, err := tokenstore.New(cfg.Auth)
+	ts, err := tokenstore.New(cfg.Auth, tokenstore.ProviderAsana)
 	if err != nil {
 		return nil, err
 	}

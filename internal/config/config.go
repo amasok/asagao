@@ -132,6 +132,25 @@ func validate(c Config) error {
 	if c.Auth.RedirectPort <= 0 || c.Auth.RedirectPort > 65535 {
 		return fmt.Errorf("auth.redirect_port: invalid port %d", c.Auth.RedirectPort)
 	}
+	return validateGitHub(c.GitHub)
+}
+
+// validateGitHub checks [github] (#104): a known token source, and repositories that are
+// "owner/name", at most settings.MaxGitHubRepos of them.
+func validateGitHub(g settings.GitHubConfig) error {
+	switch g.Token {
+	case settings.GitHubTokenStore, settings.GitHubTokenGH:
+	default:
+		return fmt.Errorf("github.token: unknown value %q (want store or gh)", g.Token)
+	}
+	if len(g.Repos) > settings.MaxGitHubRepos {
+		return fmt.Errorf("github.repos: %d repositories (at most %d)", len(g.Repos), settings.MaxGitHubRepos)
+	}
+	for _, r := range g.Repos {
+		if !settings.ValidGitHubRepo(r) {
+			return fmt.Errorf("github.repos: %q is not owner/name", r)
+		}
+	}
 	return nil
 }
 

@@ -60,9 +60,37 @@ type Store interface {
 // before the rename; that one is still read, see withLegacy).
 const keychainService = "asagao"
 
-// New returns the store cfg chooses. The keychain, and 1Password with the default item name,
-// also read a login saved under the former name (asana-tui) when none is saved yet.
-func New(cfg config.AuthConfig) (Store, error) {
+// Provider is the service a login is for (#104): each has its own place in each store.
+type Provider string
+
+const (
+	ProviderAsana  Provider = "asana"
+	ProviderGitHub Provider = "github"
+)
+
+// ParseProvider reads a provider's name ("" is Asana).
+func ParseProvider(s string) (Provider, error) {
+	switch Provider(s) {
+	case "", ProviderAsana:
+		return ProviderAsana, nil
+	case ProviderGitHub:
+		return ProviderGitHub, nil
+	}
+	return "", fmt.Errorf("unknown provider %q (want asana or github)", s)
+}
+
+// New returns the store cfg chooses for provider p. Asana's keeps the places it always had:
+// the keychain, and 1Password with the default item name, also read a login saved under the
+// former name (asana-tui) when none is saved yet. GitHub's is beside it (design.md 1 章): the
+// keychain user "github", the 1Password item "<item>-github", the file token-github.json.
+func New(cfg config.AuthConfig, p Provider) (Store, error) {
+	switch p {
+	case ProviderAsana:
+	case ProviderGitHub:
+		return newGitHub(cfg)
+	default:
+		return nil, fmt.Errorf("unknown provider %q", p)
+	}
 	switch cfg.TokenStore {
 	case config.TokenStoreKeychain:
 		return newWithLegacy(
@@ -77,6 +105,22 @@ func New(cfg config.AuthConfig) (Store, error) {
 		return op, nil
 	case config.TokenStoreFile:
 		return &File{Path: defaultFilePath()}, nil
+	}
+	return nil, fmt.Errorf("unknown token store %q", cfg.TokenStore)
+}
+
+// githubSuffix names GitHub's 1Password item and file next to Asana's.
+const githubSuffix = "-github"
+
+// newGitHub is GitHub's store: no former name to read (GitHub's login is new).
+func newGitHub(cfg config.AuthConfig) (Store, error) {
+	switch cfg.TokenStore {
+	case config.TokenStoreKeychain:
+		return &Keychain{Service: keychainService, User: string(ProviderGitHub)}, nil
+	case config.TokenStore1Password:
+		return &OnePassword{Vault: cfg.OnePassword.Vault, Item: cfg.OnePassword.Item + githubSuffix, Account: cfg.OnePassword.Account}, nil
+	case config.TokenStoreFile:
+		return &File{Path: githubFilePath()}, nil
 	}
 	return nil, fmt.Errorf("unknown token store %q", cfg.TokenStore)
 }

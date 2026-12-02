@@ -51,6 +51,9 @@ type Sections struct {
 // the project when the task is in more than one ("" for the only one). The errors are
 // the store's, as they are, and nothing is written after one.
 func (s *Sections) Move(ctx context.Context, taskGID, project, section string) error {
+	if err := refuseReadOnly(taskGID, project, section); err != nil {
+		return err
+	}
 	projectGID, sectionGID, err := s.ResolveMove(ctx, taskGID, project, section)
 	if err != nil {
 		return err
@@ -78,6 +81,9 @@ func (s *Sections) MoveHere(ctx context.Context, taskGID, projectGID, sectionGID
 // with the gid) project. The errors are the store's, as they are (a project or section
 // that does not resolve, an empty name), and nothing is written after one.
 func (s *Sections) Rename(ctx context.Context, project, section, name string) (WriteResult, error) {
+	if err := refuseReadOnly(project, section); err != nil {
+		return WriteResult{}, err
+	}
 	_, g, err := s.ResolveIn(ctx, project, section)
 	if err != nil {
 		return WriteResult{}, err
@@ -156,6 +162,9 @@ func (s *Sections) Create(ctx context.Context, project, name string, at SectionP
 }
 
 func (s *Sections) create(ctx context.Context, project, name string, at SectionPlace) (string, gid.Place, error) {
+	if err := refuseReadOnly(project); err != nil {
+		return "", gid.PlaceGitHub, err
+	}
 	projectGID, _, err := resolveProjectEither(ctx, s.Desk, s.Store.ResolveProject, project)
 	if err != nil {
 		return "", 0, err
@@ -196,6 +205,9 @@ func (s *Sections) ResolveIn(ctx context.Context, project, section string) (proj
 
 // Delete deletes the (empty) section named (or with the gid) section of project.
 func (s *Sections) Delete(ctx context.Context, project, section string) (WriteResult, error) {
+	if err := refuseReadOnly(project, section); err != nil {
+		return WriteResult{}, err
+	}
 	_, g, err := s.ResolveIn(ctx, project, section)
 	if err != nil {
 		return WriteResult{}, err
@@ -218,6 +230,9 @@ func (s *Sections) deleteHere(ctx context.Context, sectionGID string) error {
 // Reorder moves the section named (or with the gid) section of project just before or
 // just after another section (exactly one of at.Before / at.After).
 func (s *Sections) Reorder(ctx context.Context, project, section string, at SectionPlace) (WriteResult, error) {
+	if err := refuseReadOnly(project, section); err != nil {
+		return WriteResult{}, err
+	}
 	projectGID, g, err := s.ResolveIn(ctx, project, section)
 	if err != nil {
 		return WriteResult{}, err

@@ -612,4 +612,56 @@ CREATE TABLE desk_meta (
 );
 INSERT INTO desk_meta(key, value) VALUES('rev', '0');
 `,
+	// 28: GitHub's pull requests and their links to Asana's tasks (Issue #104, design 5 章).
+	// gh_state: the GitHub provider's state, by key (viewer_id, generation, paused_until, …).
+	// gh_pulls: the pull requests fetched. item_links: the links across places; only the
+	// 'ref' kind for now (#106 adds its columns with ALTER TABLE). No foreign keys, as for
+	// the local-only tables.
+	`
+CREATE TABLE gh_state (
+	key   TEXT PRIMARY KEY,
+	value TEXT NOT NULL DEFAULT ''
+);
+INSERT INTO gh_state(key, value) VALUES('generation', '0');
+CREATE TABLE gh_pulls (
+	id                 TEXT PRIMARY KEY,
+	repo               TEXT NOT NULL,
+	number             INTEGER NOT NULL,
+	title              TEXT NOT NULL DEFAULT '',
+	author             TEXT NOT NULL DEFAULT '',
+	author_association TEXT NOT NULL DEFAULT '',
+	head_ref           TEXT NOT NULL DEFAULT '',
+	state              TEXT NOT NULL DEFAULT '',
+	review_decision    TEXT NOT NULL DEFAULT '',
+	reviews            TEXT NOT NULL DEFAULT '[]',
+	requests           TEXT NOT NULL DEFAULT '[]',
+	unresolved         INTEGER NOT NULL DEFAULT 0,
+	ci                 TEXT NOT NULL DEFAULT '',
+	refs               TEXT NOT NULL DEFAULT '[]',
+	refs_open          INTEGER NOT NULL DEFAULT 0,
+	refs_asked_at      TEXT NOT NULL DEFAULT '',
+	threads            TEXT NOT NULL DEFAULT '',
+	review_bodies      TEXT NOT NULL DEFAULT '',
+	details_fetched_at TEXT NOT NULL DEFAULT '',
+	missing            INTEGER NOT NULL DEFAULT 0,
+	updated_at         TEXT NOT NULL DEFAULT '',
+	fetched_at         TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX gh_pulls_repo ON gh_pulls(repo, number);
+CREATE TABLE item_links (
+	id         INTEGER PRIMARY KEY AUTOINCREMENT,
+	kind       TEXT NOT NULL,
+	src_place  TEXT NOT NULL,
+	src_id     TEXT NOT NULL,
+	dst_place  TEXT NOT NULL,
+	dst_id     TEXT NOT NULL,
+	state      TEXT NOT NULL,
+	origin     TEXT NOT NULL DEFAULT '',
+	actor      TEXT NOT NULL DEFAULT '',
+	created_at TEXT NOT NULL DEFAULT '',
+	updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX item_links_ref ON item_links(src_place, src_id, dst_place, dst_id, origin) WHERE kind = 'ref';
+CREATE INDEX item_links_dst ON item_links(dst_place, dst_id);
+`,
 }

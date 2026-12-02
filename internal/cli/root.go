@@ -97,6 +97,11 @@ type Wiring struct {
 	OpenStore func(ctx context.Context, path string) (*Local, error)
 	// CheckPAT asks Asana whose a Personal Access Token is, retrying once after retryDelay.
 	CheckPAT func(ctx context.Context, token, baseURL string, retryDelay time.Duration, onRetry func(status int, wait time.Duration)) (*model.User, error)
+	// CheckGitHub asks GitHub whose a token is (wire.CheckGitHubToken): a refused token is
+	// readmodel.ErrTokenRefused, a rate limit *readmodel.WaitError.
+	CheckGitHub func(ctx context.Context, token string) (readmodel.GitHubAccount, error)
+	// GHToken is the token gh keeps for github.com (wire.GHToken), for [github] token = "gh".
+	GHToken func(ctx context.Context) (string, error)
 	// Searches is searches.toml, the saved searches (config.SearchFile).
 	Searches usecase.SearchFile
 	// Actor is who the commands write local-only (desk:) data as (wire.CLIActor: "cli", or

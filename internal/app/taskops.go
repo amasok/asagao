@@ -46,6 +46,9 @@ func (o *TaskOps) Delete(ctx context.Context, gid string) (readmodel.DeletePlan,
 // SetParent makes task gid a subtask of parent, or a top-level task (parent ""). pos puts
 // it before or after another subtask of parent (zero: where Asana puts it).
 func (o *TaskOps) SetParent(ctx context.Context, gid, parent string, pos model.Position) (WriteResult, error) {
+	if err := refuseReadOnly(gid, parent); err != nil {
+		return WriteResult{}, err
+	}
 	place, err := setParentPlace(gid, parent)
 	if err != nil {
 		return WriteResult{}, err
