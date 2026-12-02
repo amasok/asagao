@@ -180,3 +180,54 @@ func TestAttackLockIsReleasedAfterASync(t *testing.T) {
 		t.Errorf("the second sync after a failure = %+v", res)
 	}
 }
+
+// Two processes, one still with the old account's token and one with the new account's,
+// syncing in turn: the new one empties the cache once, the old one gives up at the
+// generation and never empties it back (design 5 章「動いているプロセス」).
+func TestAttackOldAndNewTokensDoNotResetInTurn(t *testing.T) {
+	ctx := context.Background()
+	st := openStore(t)
+	oldGH := newFake()
+	oldGH.repos["o/r"] = []ghmodel.Pull{pr("PR_1", "o/r", t0.Add(-time.Hour), taskRef)}
+	old := provider(oldGH, st, Config{Repos: []string{"o/r"}, SameToken: func(context.Context) (bool, error) { return true, nil }})
+	if r := syncOnce(t, old); r.Error != "" {
+		t.Fatalf("old account's first sync: %+v", r)
+	}
+	gen, err := st.BumpGitHubGeneration(ctx) // auth login with another account
+	if err != nil {
+		t.Fatal(err)
+	}
+	newGH := newFake()
+	newGH.viewer = ghmodel.Viewer{ID: "U_other", Login: "other"}
+	newGH.repos["o/r"] = []ghmodel.Pull{pr("PR_2", "o/r", t0.Add(-30*time.Minute), taskRef)}
+	now := t0
+	clock := func() time.Time { return now }
+	cur := provider(newGH, st, Config{Repos: []string{"o/r"}, Generation: gen, Now: clock,
+		SameToken: func(context.Context) (bool, error) { return true, nil }})
+	if r := syncOnce(t, cur); r.Error != "" {
+		t.Fatalf("new account's first sync: %+v", r)
+	}
+	after, _ := st.GitHubGeneration(ctx)
+	if after != gen+1 {
+		t.Fatalf("the new account's sync emptied the cache to generation %d, want %d", after, gen+1)
+	}
+	for i := range 3 {
+		oldBefore := oldGH.requests
+		if _, err := old.Sync(ctx, readmodel.SyncOptions{Interactive: true}); !errors.Is(err, readmodel.ErrGitHubGeneration) {
+			t.Fatalf("round %d: the old token's sync = %v", i, err)
+		}
+		if oldGH.requests != oldBefore {
+			t.Errorf("round %d: the old token asked GitHub %d times", i, oldGH.requests-oldBefore)
+		}
+		now = now.Add(2 * time.Minute)
+		if r := syncOnce(t, cur); r.Error != "" || r.Skipped != "" {
+			t.Fatalf("round %d: the new token's sync = %+v", i, r)
+		}
+		if g, _ := st.GitHubGeneration(ctx); g != after {
+			t.Fatalf("round %d: generation %d, want %d (the cache was emptied again)", i, g, after)
+		}
+		if got := strings.Join(pullsKept(t, st), ","); got != "gh:PR_2" || state(t, st)["viewer_id"] != "U_other" {
+			t.Fatalf("round %d: kept %s, viewer %s", i, got, state(t, st)["viewer_id"])
+		}
+	}
+}
