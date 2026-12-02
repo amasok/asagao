@@ -132,9 +132,9 @@ func (g *GitHubFields) write(ctx context.Context, specs []string, projects []rea
 	if p.Missing != "" || !p.CanUpdate {
 		return readmodel.GitHubFieldWrite{}, ErrGitHubReadOnly
 	}
-	f, ok := findField(p.Fields, c.Field)
-	if !ok {
-		return readmodel.GitHubFieldWrite{}, fmt.Errorf("%w: %s", ErrGitHubUnknownField, c.Field)
+	f, err := pick(p.Fields, strings.TrimSpace(c.Field), func(f ghmodel.ProjectField) (string, string) { return f.ID, f.Name }, ErrGitHubUnknownField)
+	if err != nil {
+		return readmodel.GitHubFieldWrite{}, err
 	}
 	w := readmodel.GitHubFieldWrite{Item: row.ID, Project: p.ID, Field: f.ID, FieldName: f.Name, Type: f.Type, ItemName: row.Item.Title}
 	if c.Clear {
@@ -171,20 +171,28 @@ func GitHubPushNote(rep PushReport, fromGH bool) string {
 	return "GitHub に送信しました"
 }
 
-// findField is the field named name (case not minded) or of node id name.
-func findField(fields []ghmodel.ProjectField, name string) (ghmodel.ProjectField, bool) {
-	name = strings.TrimSpace(name)
-	for _, f := range fields {
-		if f.ID == name {
-			return f, true
+// pick is the one of xs whose id is v, else whose name (spaces around it not minded) is v,
+// else the only one whose name is v but for case (design 3 章); none or several: unknown,
+// with the names to choose from.
+func pick[T any](xs []T, v string, idName func(T) (string, string), unknown error) (T, error) {
+	var zero T
+	var folded []T
+	names := make([]string, 0, len(xs))
+	for _, x := range xs {
+		id, name := idName(x)
+		name = strings.TrimSpace(name)
+		if id == v || name == v {
+			return x, nil
 		}
-	}
-	for _, f := range fields {
-		if strings.EqualFold(strings.TrimSpace(f.Name), name) {
-			return f, true
+		if strings.EqualFold(name, v) {
+			folded = append(folded, x)
 		}
+		names = append(names, name)
 	}
-	return ghmodel.ProjectField{}, false
+	if len(folded) == 1 {
+		return folded[0], nil
+	}
+	return zero, fmt.Errorf("%w: %s (選べるもの: %s)", unknown, v, strings.Join(names, "、"))
 }
 
 // fieldValue reads v, typed for field f, as the outbox keeps it, and as shown.
@@ -192,19 +200,11 @@ func fieldValue(f ghmodel.ProjectField, v string, clock Clock) (any, string, err
 	v = strings.TrimSpace(v)
 	switch f.Type {
 	case ghmodel.FieldSingleSelect:
-		for _, o := range f.Options {
-			if o.ID == v || strings.EqualFold(strings.TrimSpace(o.Name), v) {
-				return o.ID, o.Name, nil
-			}
-		}
-		return nil, "", fmt.Errorf("%w: %s", ErrGitHubUnknownOption, v)
+		o, err := pick(f.Options, v, func(o ghmodel.FieldOption) (string, string) { return o.ID, o.Name }, ErrGitHubUnknownOption)
+		return o.ID, o.Name, err
 	case ghmodel.FieldIteration:
-		for _, it := range f.Iterations {
-			if it.ID == v || strings.EqualFold(strings.TrimSpace(it.Title), v) {
-				return it.ID, it.Title, nil
-			}
-		}
-		return nil, "", fmt.Errorf("%w: %s", ErrGitHubUnknownOption, v)
+		it, err := pick(f.Iterations, v, func(it ghmodel.Iteration) (string, string) { return it.ID, it.Title }, ErrGitHubUnknownOption)
+		return it.ID, it.Title, err
 	case ghmodel.FieldDate:
 		d, err := dates.Parse(v, clock())
 		if err != nil || d == "" {
