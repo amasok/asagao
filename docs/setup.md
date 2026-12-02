@@ -83,6 +83,21 @@ asagao sync           # ローカルストアに同期
 asagao sync status
 ```
 
+## GitHub の PR も見る（任意）
+
+Asana のタスクに結び付いた GitHub の PR のレビューの状態も見るなら、GitHub にもログインし、見るリポジトリを設定に書きます。詳しくは [GitHub の PR](github.md)。
+
+```sh
+asagao auth login --provider github   # Personal Access Token を貼り付ける
+```
+
+```toml
+# ~/.config/asagao/config.toml
+[github]
+repos = ["amasok/asagao"]   # 見るリポジトリ（owner/name）
+# token = "gh"              # gh にログインしていれば、そのトークンを借りる
+```
+
 ## 環境変数
 
 | 変数 | 内容 |
@@ -124,7 +139,7 @@ asagao を新しい版に更新すると、最初に起動したとき（TUI・C
 
 写してから後の変更（未送信の変更・手元だけのデータ）は、戻した `store.db` には入っていません。どけた `store.db` は、新しい版でなら開けます。
 
-写しを残せないとき（ディスクの空きがない、など）は、Asana のキャッシュだけなら注意を出して写しなしで移行します（同期し直せば戻るため）。未送信の変更や手元だけのデータがあるときは、移行せずに止まり、その理由を表示します（MCP サーバーでは、MCP クライアントのログに出ます）。空きを作ってから起動し直すか、写しなしで移行してよければ `ASAGAO_SKIP_MIGRATION_BACKUP=1` を付けて一度起動します。
+写しを残せないとき（ディスクの空きがない、など）は、同期し直せば戻るキャッシュ（Asana・GitHub）だけなら、注意を出して写しなしで移行します。未送信の変更や手元だけのデータがあるときは、移行せずに止まり、その理由を表示します（MCP サーバーでは、MCP クライアントのログに出ます）。空きを作ってから起動し直すか、写しなしで移行してよければ `ASAGAO_SKIP_MIGRATION_BACKUP=1` を付けて一度起動します。
 
 ## 旧名 asana-tui から
 

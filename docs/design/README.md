@@ -26,6 +26,7 @@ DDD の考え方で、ドメイン・アプリケーション層・リポジト�
 | [0009](adr/0009-read-ports.md) | 入り口の読み取りは app.Query を通し、ポートは QueryStore 1 つにする |
 | [0010](adr/0010-push-now-use-case.md) | 書き込みのあとの即時送信の判定は app.PushNow にまとめ、送る手段は入り口が渡す |
 | [0011](adr/0011-entry-points-hold-app-remote.md) | 入り口は同期の部品を持たず、app.Remote を通して Asana に届く |
+| [0012](adr/0012-github-provider.md) | GitHub の提供元は internal/ghsync に置き、Asana は Provider に包み直さない。item_links は使う列だけを足していく |
 
 ## 仕様 (OpenSpec)
 
