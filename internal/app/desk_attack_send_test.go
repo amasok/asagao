@@ -12,13 +12,10 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/app"
-	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/richtext"
 	"github.com/amasok/asagao/internal/store"
-	"github.com/amasok/asagao/internal/sync"
 	"github.com/amasok/asagao/internal/wire"
 )
 
@@ -215,25 +212,22 @@ func TestAttackSendConnectionDropsAfterMade(t *testing.T) {
 	e := newSendEnv(t)
 	drop := true
 	var mu gosync.Mutex
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		d := drop && r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/tasks")
-		mu.Unlock()
-		if !d {
-			e.fake.ServeHTTP(w, r)
-			return
-		}
-		rec := httptest.NewRecorder()
-		e.fake.ServeHTTP(rec, r) // made
-		hj, _ := w.(http.Hijacker)
-		conn, _, _ := hj.Hijack()
-		conn.Close()
-	}))
-	t.Cleanup(srv.Close)
-	c := asana.NewClient(srv.Client())
-	c.BaseURL = srv.URL
-	c.MaxRetries = 0
-	e.syncer = &sync.Syncer{API: c, Store: e.st, RichText: richtext.Converter{}}
+	e.srv.Wrap(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			d := drop && r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/tasks")
+			mu.Unlock()
+			if !d {
+				next.ServeHTTP(w, r)
+				return
+			}
+			rec := httptest.NewRecorder()
+			next.ServeHTTP(rec, r) // made
+			hj, _ := w.(http.Hijacker)
+			conn, _, _ := hj.Hijack()
+			conn.Close()
+		})
+	})
 	a := e.task(desk.NewTask{Name: "切れた"})
 	sub := e.task(desk.NewTask{ParentGID: a, Name: "切れた子"})
 	e.send(app.DeskSendInput{GID: a, Project: "新居", IncludeSubtasks: true})

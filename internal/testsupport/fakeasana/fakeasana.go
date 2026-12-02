@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/amasok/asagao/internal/testsupport/fakehttp"
@@ -57,10 +58,52 @@ func (s *Server) Me(gid, name string) {
 	s.Data("GET /users/me", fmt.Sprintf(`{"gid":%s,"name":%s}`, Quote(gid), Quote(name)))
 }
 
+// MeByToken answers GET /users/me for each token of users (bearer token -> user gid) with
+// that user (named "User <gid>", mail "<gid>@example.com"), and any other token with 401, as
+// Asana does for a token it does not know.
+func (s *Server) MeByToken(users map[string]string) {
+	s.Handle("GET /users/me", func(w http.ResponseWriter, r *http.Request) {
+		gid, ok := users[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
+		if !ok {
+			WriteError(w, http.StatusUnauthorized, "Not Authorized")
+			return
+		}
+		WriteData(w, fmt.Sprintf(`{"gid":%s,"name":%s,"email":%s}`, Quote(gid), Quote("User "+gid), Quote(gid+"@example.com")))
+	})
+}
+
+// EventsExpired answers /events as Asana does for a sync token it no longer knows (or none):
+// 412 with a fresh token, so the caller starts from a full read.
+func (s *Server) EventsExpired(token string) {
+	s.Handle("/events", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusPreconditionFailed)
+		_, _ = io.WriteString(w, `{"errors":[{"message":"Sync token invalid"}],"sync":`+Quote(token)+`}`)
+	})
+}
+
+// NotFound answers every request that no other route matches with Asana's 404 instead of
+// failing the test, for a test that lets the code under test ask for what it does not
+// serve (an optional detail, a list it may skip).
+func (s *Server) NotFound() { s.Error("/", http.StatusNotFound, "not here") }
+
 // WriteData writes {"data": data} with status 200. data is JSON.
 func WriteData(w http.ResponseWriter, data string) {
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = io.WriteString(w, `{"data":`+data+`}`)
+}
+
+// WriteValue writes {"data": v} with status, v encoded as JSON (a test that keeps its
+// state as Go values: maps, slices).
+func WriteValue(w http.ResponseWriter, status int, v any) {
+	b, err := json.Marshal(map[string]any{"data": v})
+	if err != nil {
+		WriteError(w, http.StatusInternalServerError, "fakeasana: "+err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = w.Write(b)
 }
 
 // WriteError writes Asana's error form, {"errors":[{"message": message}]}, with status.

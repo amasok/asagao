@@ -3,12 +3,10 @@ package sync
 import (
 	"context"
 	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"testing"
 	"time"
 
-	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/store"
 )
 
@@ -59,20 +57,20 @@ func TestPushCreate5xxNotCreatedWithPCClockBehind(t *testing.T) {
 func TestRunModifiedSinceUsesAsanaClock(t *testing.T) {
 	fake := &fakeAsana{t: t, projectTasks: `[]`}
 	shift := -time.Hour // Asana's clock is an hour behind this PC's
-	h := fake.handler()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Date", time.Now().Add(shift).UTC().Format(http.TimeFormat))
-		h.ServeHTTP(w, r)
-	}))
-	defer srv.Close()
+	srv := fake.serve()
+	srv.Wrap(func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Date", time.Now().Add(shift).UTC().Format(http.TimeFormat))
+			h.ServeHTTP(w, r)
+		})
+	})
 	ctx := context.Background()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	api := asana.NewClient(srv.Client())
-	api.BaseURL = srv.URL
+	api := fakeClient(srv)
 	pc := time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)
 	s := &Syncer{API: api, Store: st, Cfg: Config{CompletedDays: 14}, now: func() time.Time { return pc }}
 	if _, err := s.Run(ctx, false); err != nil {
@@ -136,16 +134,14 @@ func TestRunStampsInFutureForceFullSync(t *testing.T) {
 	for _, key := range []string{"last_sync", "last_full_sync"} {
 		t.Run(key, func(t *testing.T) {
 			fake := &fakeAsana{t: t, projectTasks: `[]`}
-			srv := httptest.NewServer(fake.handler())
-			defer srv.Close()
+			srv := fake.serve()
 			ctx := context.Background()
 			st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer st.Close()
-			api := asana.NewClient(srv.Client())
-			api.BaseURL = srv.URL
+			api := fakeClient(srv)
 			pc := time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)
 			s := &Syncer{API: api, Store: st, Cfg: Config{CompletedDays: 14}, now: func() time.Time { return pc }}
 			if _, err := s.Run(ctx, false); err != nil {

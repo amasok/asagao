@@ -4,17 +4,16 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	stdsync "sync"
 	"testing"
 	"time"
 
 	"github.com/amasok/asagao/internal/app"
-	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/domain/plan"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
+	"github.com/amasok/asagao/internal/testsupport/fakeasana"
 )
 
 // myTasksAsana is fakeAsana with a My Tasks list (utl1: 今日やる m1, あとで m2) and my
@@ -31,68 +30,69 @@ type myTasksAsana struct {
 	moved       []string
 }
 
-func (f *myTasksAsana) handler() http.Handler {
-	base := f.fakeAsana.handler()
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.URL.Path == "/users/me/user_task_list":
-			ws := r.URL.Query().Get("workspace")
-			f.mu.Lock()
-			if f.lists == nil {
-				f.lists = map[string]int{}
-			}
-			f.lists[ws]++
-			status := f.listIn[ws]
-			f.mu.Unlock()
-			if status == 0 {
-				status = f.listStatus
-			}
-			if status != 0 {
-				w.WriteHeader(status)
-				fmt.Fprint(w, `{"errors":[{"message":"no"}]}`)
-				return
-			}
-			fmt.Fprint(w, `{"data":{"gid":"utl1","name":"My Tasks"}}`)
-		case r.URL.Path == "/projects/utl1/sections":
-			fmt.Fprint(w, `{"data":[{"gid":"m1","name":"今日やる"},{"gid":"m2","name":"あとで"}]}`)
-		case r.URL.Path == "/sections/m1/addTask" || r.URL.Path == "/sections/m2/addTask":
-			if f.moveStatus != 0 {
-				w.WriteHeader(f.moveStatus)
-				fmt.Fprint(w, `{"errors":[{"message":"no"}]}`)
-				return
-			}
-			f.moved = append(f.moved, r.URL.Path)
-			fmt.Fprint(w, `{"data":{}}`)
-		case r.URL.Path == "/tasks" && r.URL.Query().Get("assignee") == "me":
-			sec := fmt.Sprintf(`,"assignee_section":{"gid":%q,"name":%q}`, f.section, map[string]string{"m1": "今日やる", "m2": "あとで"}[f.section])
-			if f.section == "" {
-				sec = `,"assignee_section":null`
-			}
-			if f.omitSection {
-				sec = ""
-			}
-			fmt.Fprintf(w, `{"data":[{"gid":"t1","name":"My task","assignee":{"gid":"u1","name":"Me"},"workspace":{"gid":"w1"},
+func (f *myTasksAsana) serve() *fakeasana.Server {
+	srv := f.fakeAsana.serve()
+	srv.Wrap(func(base http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.URL.Path == "/users/me/user_task_list":
+				ws := r.URL.Query().Get("workspace")
+				f.mu.Lock()
+				if f.lists == nil {
+					f.lists = map[string]int{}
+				}
+				f.lists[ws]++
+				status := f.listIn[ws]
+				f.mu.Unlock()
+				if status == 0 {
+					status = f.listStatus
+				}
+				if status != 0 {
+					w.WriteHeader(status)
+					fmt.Fprint(w, `{"errors":[{"message":"no"}]}`)
+					return
+				}
+				fmt.Fprint(w, `{"data":{"gid":"utl1","name":"My Tasks"}}`)
+			case r.URL.Path == "/projects/utl1/sections":
+				fmt.Fprint(w, `{"data":[{"gid":"m1","name":"今日やる"},{"gid":"m2","name":"あとで"}]}`)
+			case r.URL.Path == "/sections/m1/addTask" || r.URL.Path == "/sections/m2/addTask":
+				if f.moveStatus != 0 {
+					w.WriteHeader(f.moveStatus)
+					fmt.Fprint(w, `{"errors":[{"message":"no"}]}`)
+					return
+				}
+				f.moved = append(f.moved, r.URL.Path)
+				fmt.Fprint(w, `{"data":{}}`)
+			case r.URL.Path == "/tasks" && r.URL.Query().Get("assignee") == "me":
+				sec := fmt.Sprintf(`,"assignee_section":{"gid":%q,"name":%q}`, f.section, map[string]string{"m1": "今日やる", "m2": "あとで"}[f.section])
+				if f.section == "" {
+					sec = `,"assignee_section":null`
+				}
+				if f.omitSection {
+					sec = ""
+				}
+				fmt.Fprintf(w, `{"data":[{"gid":"t1","name":"My task","assignee":{"gid":"u1","name":"Me"},"workspace":{"gid":"w1"},
 				"memberships":[{"project":{"gid":"p1"},"section":{"gid":"s1"}}]%s}]}`, sec)
-		default:
-			base.ServeHTTP(w, r)
-		}
+			default:
+				base.ServeHTTP(w, r)
+			}
+		})
 	})
+	return srv
 }
 
 func setupMyTasks(t *testing.T, f *myTasksAsana) (*Syncer, *store.Store, *time.Time) {
 	t.Helper()
 	f.t = t
 	f.projectTasks = `[]`
-	srv := httptest.NewServer(f.handler())
-	t.Cleanup(srv.Close)
+	srv := f.serve()
 	ctx := context.Background()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	api := asana.NewClient(srv.Client())
-	api.BaseURL = srv.URL
+	api := fakeClient(srv)
 	api.MaxRetries = 0
 	now := time.Date(2026, 11, 13, 0, 0, 0, 0, time.UTC)
 	return &Syncer{API: api, Store: st, Cfg: Config{CompletedDays: 14}, now: func() time.Time { return now }}, st, &now

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/store"
+	"github.com/amasok/asagao/internal/testsupport/fakeasana"
 )
 
 // edgeInbox is a stateful fake of the notification endpoints: it pages like Asana (limit /
@@ -45,12 +45,12 @@ type edgeNote struct {
 	created                 time.Time
 }
 
-func (f *edgeInbox) handler() http.Handler {
+func (f *edgeInbox) serve() *fakeasana.Server {
 	if f.wsStatus == nil {
 		f.wsStatus = map[string]int{}
 	}
-	mux := f.fakeAsana.handler().(*http.ServeMux)
-	mux.HandleFunc("GET /users/me/notifications", func(w http.ResponseWriter, r *http.Request) {
+	mux := f.fakeAsana.serve()
+	mux.Handle("GET /users/me/notifications", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		q := r.URL.Query()
@@ -132,9 +132,9 @@ func (f *edgeInbox) handler() http.Handler {
 		failed, _ := json.Marshal(f.failed)
 		fmt.Fprintf(w, `{"data":{"failed_gids":%s}}`, nonNull(failed))
 	}
-	mux.HandleFunc("POST /users/me/notifications/markRead", mark)
-	mux.HandleFunc("POST /users/me/notifications/markUnread", mark)
-	mux.HandleFunc("/tasks/", func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("POST /users/me/notifications/markRead", mark)
+	mux.Handle("POST /users/me/notifications/markUnread", mark)
+	mux.Handle("/tasks/", func(w http.ResponseWriter, r *http.Request) {
 		gid := strings.TrimPrefix(r.URL.Path, "/tasks/")
 		f.mu.Lock()
 		f.taskCalls = append(f.taskCalls, gid)
@@ -147,16 +147,18 @@ func (f *edgeInbox) handler() http.Handler {
 		}
 		fmt.Fprintf(w, `{"data":{"gid":%q,"name":%q,"modified_at":"2026-11-12T00:00:00Z"}}`, gid, name)
 	})
-	if !f.twoWS {
-		return mux
+	if f.twoWS {
+		mux.Wrap(func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/workspaces" {
+					fmt.Fprint(w, `{"data":[{"gid":"w1","name":"WS"},{"gid":"w2","name":"WS2"}]}`)
+					return
+				}
+				next.ServeHTTP(w, r)
+			})
+		})
 	}
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/workspaces" {
-			fmt.Fprint(w, `{"data":[{"gid":"w1","name":"WS"},{"gid":"w2","name":"WS2"}]}`)
-			return
-		}
-		mux.ServeHTTP(w, r)
-	})
+	return mux
 }
 
 func (f *edgeInbox) serverRead(gid string) bool {
@@ -184,20 +186,18 @@ func notesN(n int) ([]edgeNote, map[string]string) {
 	return notes, tasks
 }
 
-func setupEdge(t *testing.T, f *edgeInbox) (*Syncer, *store.Store, *httptest.Server) {
+func setupEdge(t *testing.T, f *edgeInbox) (*Syncer, *store.Store, *fakeasana.Server) {
 	t.Helper()
 	f.t = t
 	f.projectTasks = `[]`
-	srv := httptest.NewServer(f.handler())
-	t.Cleanup(srv.Close)
+	srv := f.serve()
 	ctx := context.Background()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	api := asana.NewClient(srv.Client())
-	api.BaseURL = srv.URL
+	api := fakeClient(srv)
 	api.MaxRetries = 0 // 5xx answers come back at once
 	now := time.Date(2026, 11, 13, 0, 0, 0, 0, time.UTC)
 	return &Syncer{API: api, Store: st, Cfg: Config{CompletedDays: 14}, now: func() time.Time { return now }}, st, srv

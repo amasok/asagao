@@ -8,9 +8,7 @@ import (
 	"github.com/amasok/asagao/internal/wire"
 	"image"
 	"image/png"
-	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -24,6 +22,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/sync"
+	"github.com/amasok/asagao/internal/testsupport/fakeasana"
 )
 
 var testNow = time.Date(2026, 11, 13, 10, 0, 0, 0, time.Local)
@@ -220,27 +219,16 @@ func TestWritesOfflineAreQueued(t *testing.T) {
 }
 
 // fakeAsana accepts writes for any task.
-func fakeAsana(t *testing.T) *httptest.Server {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body)
-		var body struct {
-			Data map[string]any `json:"data"`
-		}
-		_ = json.Unmarshal(b, &body)
-		switch {
-		case r.URL.Path == "/users/me": // Push checks the account first
-			fmt.Fprint(w, `{"data":{"gid":"me","name":"Me"}}`)
-		case r.Method == http.MethodPost && r.URL.Path == "/tasks":
-			fmt.Fprintf(w, `{"data":{"gid":"999","name":%q,"assignee":{"gid":"me"}}}`, body.Data["name"])
-		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/tasks/"):
-			fmt.Fprintf(w, `{"data":{"gid":%q,"name":"転居届を出す","due_on":"2026-11-10"}}`, strings.TrimPrefix(r.URL.Path, "/tasks/"))
-		case r.Method == http.MethodPut:
-			fmt.Fprint(w, `{"data":{"gid":"t2","name":"転居届を出す","completed":true}}`)
-		default:
-			t.Errorf("unexpected %s %s", r.Method, r.URL)
-		}
-	}))
-	t.Cleanup(srv.Close)
+func fakeAsana(t *testing.T) *fakeasana.Server {
+	srv := fakeasana.New(t) // any other request fails the test
+	srv.Me("me", "Me")      // Push checks the account first
+	srv.DataFunc("POST /tasks", func(r *http.Request) string {
+		return fmt.Sprintf(`{"gid":"999","name":%q,"assignee":{"gid":"me"}}`, fakeasana.Body(r)["name"])
+	})
+	srv.DataFunc("GET /tasks/", func(r *http.Request) string {
+		return fmt.Sprintf(`{"gid":%q,"name":"転居届を出す","due_on":"2026-11-10"}`, strings.TrimPrefix(r.URL.Path, "/tasks/"))
+	})
+	srv.Data("PUT /", `{"gid":"t2","name":"転居届を出す","completed":true}`)
 	return srv
 }
 

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/store"
+	"github.com/amasok/asagao/internal/testsupport/fakeasana"
 )
 
 // fakeAsana serves a tiny workspace. Tasks returned for project p1 can be changed between syncs.
@@ -27,68 +27,68 @@ type fakeAsana struct {
 	puts           []string
 }
 
-func (f *fakeAsana) handler() http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/users/me", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"data":{"gid":"u1","name":"Me","email":"me@example.com"}}`)
-	})
-	mux.HandleFunc("/workspaces", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"data":[{"gid":"w1","name":"WS"}]}`)
-	})
-	mux.HandleFunc("/projects", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"data":[
+// serve starts the fake on a fakeasana server (closed when the test ends).
+func (f *fakeAsana) serve() *fakeasana.Server {
+	srv := fakeasana.New(f.t)
+	// The optional lists a sync asks for (inbox, users, tags, custom fields, events, ...) are
+	// not served: Asana's 404, which the sync treats as nothing there.
+	srv.NotFound()
+	srv.Data("/users/me", `{"gid":"u1","name":"Me","email":"me@example.com"}`)
+	srv.Data("/workspaces", `[{"gid":"w1","name":"WS"}]`)
+	srv.Data("/projects", `[
 			{"gid":"p1","name":"Mine","members":[{"gid":"u1"}]},
-			{"gid":"p2","name":"Others","members":[{"gid":"u2"}]}]}`)
-	})
-	mux.HandleFunc("/projects/p1/sections", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"data":[{"gid":"s1","name":"Todo"},{"gid":"s2","name":"Done"}]}`)
-	})
-	mux.HandleFunc("/projects/p2/sections", func(w http.ResponseWriter, r *http.Request) {
+			{"gid":"p2","name":"Others","members":[{"gid":"u2"}]}]`)
+	srv.Data("/projects/p1/sections", `[{"gid":"s1","name":"Todo"},{"gid":"s2","name":"Done"}]`)
+	srv.Handle("/projects/p2/sections", func(w http.ResponseWriter, r *http.Request) {
 		f.t.Error("non-member project should not be synced")
 	})
-	mux.HandleFunc("/tasks/t1/subtasks", func(w http.ResponseWriter, r *http.Request) {
+	srv.DataFunc("/tasks/t1/subtasks", func(r *http.Request) string {
 		f.subtaskCalls++
 		n := 0
 		if f.t1aSubtasks != "" {
 			n = 1
 		}
-		fmt.Fprintf(w, `{"data":[{"gid":"t1a","name":"Sub","num_subtasks":%d,"parent":{"gid":"t1"}}]}`, n)
+		return fmt.Sprintf(`[{"gid":"t1a","name":"Sub","num_subtasks":%d,"parent":{"gid":"t1"}}]`, n)
 	})
-	mux.HandleFunc("/tasks/t1a/subtasks", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprintf(w, `{"data":%s}`, f.t1aSubtasks)
-	})
-	mux.HandleFunc("/tasks/t9", func(w http.ResponseWriter, r *http.Request) {
+	srv.DataFunc("/tasks/t1a/subtasks", func(r *http.Request) string { return f.t1aSubtasks })
+	srv.DataFunc("/tasks/t9", func(r *http.Request) string {
 		if r.Method == http.MethodPut {
 			f.puts = append(f.puts, r.URL.Path)
 		}
-		fmt.Fprint(w, `{"data":{"gid":"t9","name":"T9","modified_at":"2026-11-13T00:00:00Z"}}`)
+		return `{"gid":"t9","name":"T9","modified_at":"2026-11-13T00:00:00Z"}`
 	})
-	mux.HandleFunc("/tasks", func(w http.ResponseWriter, r *http.Request) {
+	srv.Handle("/tasks", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		f.completedSince = append(f.completedSince, q.Get("completed_since"))
 		switch {
 		case q.Get("assignee") == "me":
 			f.modifiedSince = append(f.modifiedSince, q.Get("modified_since"))
-			fmt.Fprint(w, `{"data":[{"gid":"t1","name":"My task","num_subtasks":1,"assignee":{"gid":"u1","name":"Me"},
-				"memberships":[{"project":{"gid":"p1"},"section":{"gid":"s1"}}],"tags":[{"gid":"g1","name":"urgent"}]}]}`)
+			fakeasana.WriteData(w, `[{"gid":"t1","name":"My task","num_subtasks":1,"assignee":{"gid":"u1","name":"Me"},
+				"memberships":[{"project":{"gid":"p1"},"section":{"gid":"s1"}}],"tags":[{"gid":"g1","name":"urgent"}]}]`)
 		case q.Get("project") == "p1":
 			if f.duringPull != nil {
 				f.duringPull()
 			}
-			fmt.Fprintf(w, `{"data":%s}`, f.projectTasks)
+			fakeasana.WriteData(w, f.projectTasks)
 		default:
 			f.t.Errorf("unexpected tasks query %v", q)
 		}
 	})
-	return mux
+	return srv
+}
+
+// fakeClient is an Asana client of srv.
+func fakeClient(srv *fakeasana.Server) *asana.Client {
+	api := asana.NewClient(srv.Client())
+	api.BaseURL = srv.URL
+	return api
 }
 
 func TestRunFullThenIncrementalThenPrune(t *testing.T) {
 	fake := &fakeAsana{t: t, projectTasks: `[
 		{"gid":"t1","name":"My task","num_subtasks":1,"assignee":{"gid":"u1"},"memberships":[{"project":{"gid":"p1"},"section":{"gid":"s1"}}]},
 		{"gid":"t2","name":"Done task","completed":true,"memberships":[{"project":{"gid":"p1"},"section":{"gid":"s2"}}]}]`}
-	srv := httptest.NewServer(fake.handler())
-	defer srv.Close()
+	srv := fake.serve()
 
 	ctx := context.Background()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
@@ -96,8 +96,7 @@ func TestRunFullThenIncrementalThenPrune(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	api := asana.NewClient(srv.Client())
-	api.BaseURL = srv.URL
+	api := fakeClient(srv)
 
 	now := time.Date(2026, 11, 13, 0, 0, 0, 0, time.UTC)
 	s := &Syncer{API: api, Store: st, Cfg: Config{CompletedDays: 14}, now: func() time.Time { return now }}
@@ -163,16 +162,14 @@ func TestRunFullThenIncrementalThenPrune(t *testing.T) {
 func TestRunFetchesNestedSubtasks(t *testing.T) {
 	fake := &fakeAsana{t: t, projectTasks: `[]`,
 		t1aSubtasks: `[{"gid":"t1a1","name":"孫","parent":{"gid":"t1a"}}]`}
-	srv := httptest.NewServer(fake.handler())
-	defer srv.Close()
+	srv := fake.serve()
 	ctx := context.Background()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	api := asana.NewClient(srv.Client())
-	api.BaseURL = srv.URL
+	api := fakeClient(srv)
 	s := &Syncer{API: api, Store: st, Cfg: Config{CompletedDays: 14}}
 	if _, err := s.Run(ctx, true); err != nil {
 		t.Fatal(err)
@@ -190,8 +187,7 @@ func TestRunFetchesNestedSubtasks(t *testing.T) {
 // before sending or fetching anything, and keeps the stored account.
 func TestRunStopsWhenAccountChanged(t *testing.T) {
 	fake := &fakeAsana{t: t, projectTasks: `[]`}
-	srv := httptest.NewServer(fake.handler())
-	defer srv.Close()
+	srv := fake.serve()
 	ctx := context.Background()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
@@ -201,8 +197,7 @@ func TestRunStopsWhenAccountChanged(t *testing.T) {
 	_ = st.SetMeGID(ctx, "old-account")
 	_ = st.UpsertTasks(ctx, []asana.Task{{GID: "t9", Name: "前のアカウント"}})
 	_ = st.UpdateTaskLocal(ctx, "t9", map[string]any{"completed": true}, time.Now())
-	api := asana.NewClient(srv.Client())
-	api.BaseURL = srv.URL
+	api := fakeClient(srv)
 	_, err = (&Syncer{API: api, Store: st, Cfg: Config{CompletedDays: 14}}).Run(ctx, false)
 	if !errors.Is(err, ErrAccountChanged) {
 		t.Fatalf("run = %v", err)
@@ -219,8 +214,7 @@ func TestRunStopsWhenAccountChanged(t *testing.T) {
 // syncing or resetting the store), the sync does nothing.
 func TestRunSkipsWhileLocked(t *testing.T) {
 	fake := &fakeAsana{t: t, projectTasks: `[]`}
-	srv := httptest.NewServer(fake.handler())
-	defer srv.Close()
+	srv := fake.serve()
 	ctx := context.Background()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
@@ -236,8 +230,7 @@ func TestRunSkipsWhileLocked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	api := asana.NewClient(srv.Client())
-	api.BaseURL = srv.URL
+	api := fakeClient(srv)
 	s := &Syncer{API: api, Store: st, Cfg: Config{CompletedDays: 14}}
 	res, err := s.Run(ctx, false)
 	if !errors.Is(err, ErrPushBusy) || !res.Push.Busy || len(fake.modifiedSince) != 0 {
@@ -258,8 +251,7 @@ func TestRunSkipsWhileLocked(t *testing.T) {
 // A change queued by another process during the pull is sent by this sync.
 func TestRunSendsChangesQueuedDuringPull(t *testing.T) {
 	fake := &fakeAsana{t: t, projectTasks: `[]`}
-	srv := httptest.NewServer(fake.handler())
-	defer srv.Close()
+	srv := fake.serve()
 	ctx := context.Background()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
@@ -278,8 +270,7 @@ func TestRunSendsChangesQueuedDuringPull(t *testing.T) {
 		}
 		fake.duringPull = nil
 	}
-	api := asana.NewClient(srv.Client())
-	api.BaseURL = srv.URL
+	api := fakeClient(srv)
 	res, err := (&Syncer{API: api, Store: st, Cfg: Config{CompletedDays: 14}}).Run(ctx, true)
 	if err != nil || res.Push.Sent != 1 || res.Push.Remaining != 0 || len(fake.puts) != 1 {
 		t.Fatalf("run = %+v %v (puts %v)", res.Push, err, fake.puts)
@@ -292,23 +283,24 @@ func TestRunWithoutOptionalTaskFields(t *testing.T) {
 	for _, status := range []int{http.StatusPaymentRequired, http.StatusBadRequest} {
 		fake := &fakeAsana{t: t, projectTasks: `[{"gid":"t2","name":"Project task","memberships":[{"project":{"gid":"p1"},"section":{"gid":"s1"}}]}]`}
 		refused := 0
-		inner := fake.handler()
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasPrefix(r.URL.Path, "/tasks") && strings.Contains(r.URL.Query().Get("opt_fields"), "dependencies") {
-				refused++
-				w.WriteHeader(status)
-				fmt.Fprint(w, `{"errors":[{"message":"not available"}]}`)
-				return
-			}
-			inner.ServeHTTP(w, r)
-		}))
+		srv := fake.serve()
+		srv.Wrap(func(inner http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasPrefix(r.URL.Path, "/tasks") && strings.Contains(r.URL.Query().Get("opt_fields"), "dependencies") {
+					refused++
+					w.WriteHeader(status)
+					fmt.Fprint(w, `{"errors":[{"message":"not available"}]}`)
+					return
+				}
+				inner.ServeHTTP(w, r)
+			})
+		})
 		ctx := context.Background()
 		st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		api := asana.NewClient(srv.Client())
-		api.BaseURL = srv.URL
+		api := fakeClient(srv)
 		s := &Syncer{API: api, Store: st, Cfg: Config{CompletedDays: 14}}
 		if _, err := s.Run(ctx, false); err != nil {
 			t.Fatalf("%d: sync stopped: %v", status, err)
@@ -329,16 +321,14 @@ func TestRunWithoutOptionalTaskFields(t *testing.T) {
 // A sync prunes the mappings of things created offline that nothing needs any more (#44).
 func TestRunPrunesOldResults(t *testing.T) {
 	fake := &fakeAsana{t: t, projectTasks: `[]`}
-	srv := httptest.NewServer(fake.handler())
-	defer srv.Close()
+	srv := fake.serve()
 	ctx := context.Background()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	api := asana.NewClient(srv.Client())
-	api.BaseURL = srv.URL
+	api := fakeClient(srv)
 	now := time.Date(2026, 11, 13, 0, 0, 0, 0, time.UTC)
 	s := &Syncer{API: api, Store: st, Cfg: Config{CompletedDays: 14}, now: func() time.Time { return now }}
 	if err := st.SetSyncState(ctx, "story:local:x", "1900"); err != nil {

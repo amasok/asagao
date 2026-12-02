@@ -24,6 +24,7 @@ import (
 type Request struct {
 	Method string
 	Path   string
+	URL    string // the request's URL as sent: path and raw query, escapes kept
 	Query  url.Values
 	Header http.Header
 	Body   []byte
@@ -43,6 +44,7 @@ type Server struct {
 
 	mu   sync.Mutex
 	reqs []Request
+	wrap []func(http.Handler) http.Handler
 }
 
 // New starts a server with no routes. Add them with Handle before the code under test
@@ -67,6 +69,16 @@ func (s *Server) Close() { s.srv.Close() }
 // pattern: "GET /tasks/{gid}", "/users/me" (any method), "POST /graphql". Each pattern may
 // be set once (ServeMux panics on a second registration of the same one).
 func (s *Server) Handle(pattern string, h http.HandlerFunc) { s.mux.HandleFunc(pattern, h) }
+
+// Wrap puts mw around the routes, for what a test does to every answer (a Date header, a
+// path answered differently for a while). The request is recorded before mw sees it, and
+// the routing that mw calls still fails the test on a request without a route. The last
+// Wrap is the outermost.
+func (s *Server) Wrap(mw func(next http.Handler) http.Handler) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.wrap = append(s.wrap, mw)
+}
 
 // Requests are the requests received so far, in order.
 func (s *Server) Requests() []Request {
@@ -96,8 +108,7 @@ func (s *Server) Count(key string) int {
 	return n
 }
 
-// serve records r and passes it to its route. A request without a route fails the test and
-// is answered 404.
+// serve records r and passes it to the wrappers and its route.
 func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -105,8 +116,17 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	s.mu.Lock()
-	s.reqs = append(s.reqs, Request{Method: r.Method, Path: r.URL.Path, Query: r.URL.Query(), Header: r.Header.Clone(), Body: body})
+	s.reqs = append(s.reqs, Request{Method: r.Method, Path: r.URL.Path, URL: r.URL.String(), Query: r.URL.Query(), Header: r.Header.Clone(), Body: body})
+	var h http.Handler = http.HandlerFunc(s.route)
+	for _, mw := range s.wrap {
+		h = mw(h)
+	}
 	s.mu.Unlock()
+	h.ServeHTTP(w, r)
+}
+
+// route passes r to its route. A request without one fails the test and is answered 404.
+func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 	if _, pattern := s.mux.Handler(r); pattern == "" {
 		s.t.Errorf("fakehttp: unexpected request %s %s", r.Method, r.URL)
 		http.Error(w, fmt.Sprintf("no route for %s %s", r.Method, r.URL.Path), http.StatusNotFound)

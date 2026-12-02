@@ -143,23 +143,23 @@ func TestPushReconcileInNewProcessPCClockAhead(t *testing.T) {
 func TestFullSyncEmptyWorkspaceListKeepsProjectsAndKeys(t *testing.T) {
 	fake := &fakeAsana{t: t, projectTasks: `[]`}
 	empty := false
-	h := fake.handler()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if empty && r.URL.Path == "/workspaces" {
-			fmt.Fprint(w, `{"data":[]}`)
-			return
-		}
-		h.ServeHTTP(w, r)
-	}))
-	defer srv.Close()
+	srv := fake.serve()
+	srv.Wrap(func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if empty && r.URL.Path == "/workspaces" {
+				fmt.Fprint(w, `{"data":[]}`)
+				return
+			}
+			h.ServeHTTP(w, r)
+		})
+	})
 	ctx := context.Background()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	api := asana.NewClient(srv.Client())
-	api.BaseURL = srv.URL
+	api := fakeClient(srv)
 	s := &Syncer{API: api, Store: st, Cfg: Config{CompletedDays: 14}}
 	if _, err := s.Run(ctx, true); err != nil {
 		t.Fatal(err)

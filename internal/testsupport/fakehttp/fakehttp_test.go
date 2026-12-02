@@ -64,7 +64,7 @@ func TestRecordsRequestsAndAnswersFromRoutes(t *testing.T) {
 		t.Fatalf("requests = %v", reqs)
 	}
 	r := reqs[0]
-	if r.String() != "PUT /tasks/t1" || r.Query.Get("opt_fields") != "name" || string(r.Body) != `{"data":{}}` {
+	if r.String() != "PUT /tasks/t1" || r.URL != "/tasks/t1?opt_fields=name" || r.Query.Get("opt_fields") != "name" || string(r.Body) != `{"data":{}}` {
 		t.Errorf("recorded %+v", r)
 	}
 	if got := s.Paths(); !slices.Equal(got, []string{"PUT /tasks/t1"}) {
@@ -93,5 +93,44 @@ func TestRequestWithoutRouteFailsTheTest(t *testing.T) {
 		if got := s.Paths(); !slices.Equal(got, []string{c.method + " " + c.path}) {
 			t.Errorf("%s %s: the unexpected request is not recorded: %v", c.method, c.path, got)
 		}
+	}
+}
+
+func TestWrapRunsAroundTheRoutes(t *testing.T) {
+	rec := &recorder{TB: t}
+	s := New(rec)
+	s.Handle("GET /a", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "a") })
+	order := []string{}
+	for _, name := range []string{"inner", "outer"} {
+		s.Wrap(func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				order = append(order, name)
+				w.Header().Set("X-"+name, "1")
+				if r.URL.Path == "/short" {
+					fmt.Fprint(w, "short")
+					return
+				}
+				next.ServeHTTP(w, r)
+			})
+		})
+	}
+	if code, body := get(t, s, http.MethodGet, "/a", ""); code != 200 || body != "a" {
+		t.Errorf("GET /a = %d %q", code, body)
+	}
+	if !slices.Equal(order, []string{"outer", "inner"}) {
+		t.Errorf("order = %v, want the last Wrap outermost", order)
+	}
+	if code, body := get(t, s, http.MethodGet, "/short", ""); code != 200 || body != "short" {
+		t.Errorf("GET /short = %d %q", code, body)
+	}
+	if f := rec.failures(); len(f) != 0 {
+		t.Errorf("a request a wrapper answered failed the test: %q", f)
+	}
+	get(t, s, http.MethodGet, "/b", "") // passed on to the routes: no route
+	if f := rec.failures(); len(f) != 1 || !strings.Contains(f[0], "unexpected request GET /b") {
+		t.Errorf("failures = %q", f)
+	}
+	if got := s.Paths(); !slices.Equal(got, []string{"GET /a", "GET /short", "GET /b"}) {
+		t.Errorf("Paths = %v", got)
 	}
 }

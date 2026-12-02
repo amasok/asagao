@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/store"
+	"github.com/amasok/asagao/internal/testsupport/fakeasana"
 )
 
 // inboxServer adds the notification endpoints to fakeAsana.
@@ -28,9 +28,9 @@ type inboxServer struct {
 	marks      []map[string]any
 }
 
-func (f *inboxServer) handler() http.Handler {
-	mux := f.fakeAsana.handler().(*http.ServeMux)
-	mux.HandleFunc("GET /users/me/notifications", func(w http.ResponseWriter, r *http.Request) {
+func (f *inboxServer) serve() *fakeasana.Server {
+	mux := f.fakeAsana.serve()
+	mux.Handle("GET /users/me/notifications", func(w http.ResponseWriter, r *http.Request) {
 		if f.listStatus != 0 {
 			w.WriteHeader(f.listStatus)
 			fmt.Fprint(w, `{"errors":[{"message":"Forbidden"}]}`)
@@ -54,7 +54,7 @@ func (f *inboxServer) handler() http.Handler {
 		}
 		fmt.Fprintf(w, `{"data":[%s,%s%s],"next_page":null}`, n2, n1, f.extra)
 	})
-	mux.HandleFunc("/tasks/tx", func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("/tasks/tx", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"data":{"gid":"tx","name":"Followed task","modified_at":"2026-11-12T00:00:00Z"}}`)
 	})
 	mark := func(w http.ResponseWriter, r *http.Request) {
@@ -73,8 +73,8 @@ func (f *inboxServer) handler() http.Handler {
 		failed, _ := json.Marshal(f.failed)
 		fmt.Fprintf(w, `{"data":{"failed_gids":%s}}`, nonNull(failed))
 	}
-	mux.HandleFunc("POST /users/me/notifications/markRead", mark)
-	mux.HandleFunc("POST /users/me/notifications/markUnread", mark)
+	mux.Handle("POST /users/me/notifications/markRead", mark)
+	mux.Handle("POST /users/me/notifications/markUnread", mark)
 	return mux
 }
 
@@ -89,16 +89,14 @@ func setupInbox(t *testing.T, f *inboxServer) (*Syncer, *store.Store) {
 	t.Helper()
 	f.t = t
 	f.projectTasks = `[]`
-	srv := httptest.NewServer(f.handler())
-	t.Cleanup(srv.Close)
+	srv := f.serve()
 	ctx := context.Background()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	api := asana.NewClient(srv.Client())
-	api.BaseURL = srv.URL
+	api := fakeClient(srv)
 	now := time.Date(2026, 11, 13, 0, 0, 0, 0, time.UTC)
 	return &Syncer{API: api, Store: st, Cfg: Config{CompletedDays: 14}, now: func() time.Time { return now }}, st
 }
