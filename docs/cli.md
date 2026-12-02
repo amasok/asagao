@@ -149,7 +149,7 @@ asagao search 手順 --where local
 | `outbox list` | 未送信の変更・競合・失敗を一覧表示 |
 | `outbox resolve <id> --keep local\|remote` | 競合を解決（こちらの値で上書き / Asana の値を採用） |
 | `outbox retry <id>` / `outbox discard <id>` | 失敗した変更を再送 / 変更を取り消す |
-| `outbox discarded [--limit N]` | 破棄した変更（Asana で削除されていたもの・初期化で消したもの）を、書いた内容の全文つきで新しい順に表示。`--json` の `reason` は、初期化で消したものは `"reset"`、それ以外は Asana の応答を述べる文（書き込みのコマンドの `--json` と MCP の `discarded` も同じ） |
+| `outbox discarded [--limit N]` | 破棄した変更（Asana で削除されていたもの・初期化で消したもの）を、書いた内容の全文つきで新しい順に表示。残るのは新しい 500 件まで（まだ知らせていないものは、古くても残る）。`--json` の `reason` は、初期化で消したものは `"reset"`、それ以外は Asana の応答を述べる文（書き込みのコマンドの `--json` と MCP の `discarded` も同じ） |
 
 ### そのほか
 
