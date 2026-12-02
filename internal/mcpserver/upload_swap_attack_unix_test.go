@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -66,17 +67,18 @@ func TestUploadOpenAttackFolderSwapRace(t *testing.T) {
 
 // The file swapped between itself and a hard link to a secret: never the secret.
 //
-// Skipped (#124): while a rename over the name is in flight, a lookup of the name can
-// still return the old file (the secret) after its link count has already dropped to 1,
-// so both the open and the Lstat see "the secret, one link" for a moment (seen on macOS
-// under heavy CPU load, about once in 1000 runs; Linux reads the count without the
-// inode's lock too). No check made from user space by the path can close that window.
-// TestUploadOpenHardLinkSwappedAroundStat keeps the property (a count read before the
-// name was swapped back is not trusted) on every OS, in a fixed order. The window left
-// is #126. Run with ASAGAO_RACE_TESTS=1 to try it anyway.
+// While a rename over the name is in flight, a lookup of the name can still return the
+// old file (the secret) after its link count has already dropped to 1, so both the open
+// and the Lstat see "the secret, one link" for a moment (seen on macOS under heavy CPU
+// load, about once in 1000 runs). On macOS the open file's own name and folder close it
+// (#126, TestUploadOpenRefusesStaleLookupOfReplacedHardLink makes the window on purpose).
+// Elsewhere the window is not known to exist and nothing checks for it, so the test runs
+// there only with ASAGAO_RACE_TESTS=1. TestUploadOpenHardLinkSwappedAroundStat keeps the
+// property of #124 (a count read before the name was swapped back is not trusted) on
+// every OS, in a fixed order.
 func TestUploadOpenAttackHardLinkSwapRace(t *testing.T) {
-	if os.Getenv("ASAGAO_RACE_TESTS") == "" {
-		t.Skip("a lookup during a rename can return the old file with its new link count, a window user space cannot close (#124, #126); set ASAGAO_RACE_TESTS=1 to run")
+	if runtime.GOOS != "darwin" && os.Getenv("ASAGAO_RACE_TESTS") == "" {
+		t.Skip("a lookup during a rename may return the old file with its new link count; only macOS checks the open file's name (#126); set ASAGAO_RACE_TESTS=1 to run")
 	}
 	allowed := t.TempDir()
 	secret := write(t, filepath.Join(t.TempDir(), ".ssh", "id_ed25519"))

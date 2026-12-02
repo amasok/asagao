@@ -113,6 +113,7 @@ var external = map[string][]string{
 	"modernc.org/sqlite":              {"internal/store"},
 	"golang.org/x/sys":                {"internal/store", "internal/imageview", "internal/mcpserver"},
 	"golang.org/x/term":               {"internal/imageview", "internal/cli"},
+	"golang.org/x/text":               {"internal/mcpserver"}, // file names compared as macOS does (#126)
 	"github.com/zalando/go-keyring":   {"internal/auth/tokenstore"},
 	"github.com/pelletier/go-toml/v2": {"internal/config"},
 	"github.com/yuin/goldmark":        {"internal/richtext"},
