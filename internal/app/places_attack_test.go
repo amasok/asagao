@@ -132,9 +132,12 @@ func TestListTasksWhereBoundaries(t *testing.T) {
 		for name, f := range map[string]readmodel.TaskFilter{
 			"project": {ProjectGID: p}, "section": {SectionGID: sec}, "parent": {ParentGID: l1},
 		} {
+			// compare whole gids: a random desk gid may contain "a1" or "t1"
 			got := gids(w, f)
-			if strings.Contains(got, "a1") || strings.Contains(got, "t1") {
-				t.Errorf("%s filter, where %q: %q reads Asana", name, w, got)
+			for _, g := range strings.Split(got, ",") {
+				if g != "" && !strings.HasPrefix(g, "desk:") {
+					t.Errorf("%s filter, where %q: %q reads Asana", name, w, got)
+				}
 			}
 		}
 	}
