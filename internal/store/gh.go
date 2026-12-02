@@ -144,6 +144,21 @@ func (s *Store) GitHubState(ctx context.Context) (map[string]string, error) {
 	return out, rows.Err()
 }
 
+// GitHubStatus is GitHub's state for sync_status: nil when GitHub was never synced since
+// the cache was last emptied (not in use).
+func (s *Store) GitHubStatus(ctx context.Context) (*readmodel.ProviderStatus, error) {
+	st, err := s.GitHubState(ctx)
+	if err != nil || st["fetched_at"] == "" {
+		return nil, err
+	}
+	out := &readmodel.ProviderStatus{Place: "github", LastSync: st["fetched_at"], Error: st["last_error"], PausedUntil: st["paused_until"]}
+	out.RateRemaining, _ = strconv.Atoi(st["rate_remaining"])
+	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM gh_pulls").Scan(&out.Pulls); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // SetGitHubState sets keys of the GitHub provider's state ("" deletes one), at generation
 // gen (else readmodel.ErrGitHubGeneration, nothing written). The generation is not a key it
 // sets.

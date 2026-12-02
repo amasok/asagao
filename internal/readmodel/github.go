@@ -63,6 +63,16 @@ type PullRefs struct {
 	RefsAskedAt string
 }
 
+// ProviderStatus is the state of a place other than Asana (MCP sync_status "providers").
+type ProviderStatus struct {
+	Place         string `json:"place"`
+	LastSync      string `json:"last_sync"`
+	Pulls         int    `json:"pulls"`
+	Error         string `json:"error"`
+	RateRemaining int    `json:"rate_remaining"`
+	PausedUntil   string `json:"paused_until"`
+}
+
 // PlaceSyncResult is what the sync of a place other than Asana did (JSON "providers").
 type PlaceSyncResult struct {
 	Place string `json:"place"`

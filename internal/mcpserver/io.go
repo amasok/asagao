@@ -123,6 +123,8 @@ type SyncStatusOutput struct {
 	// LocalOnly is what is kept on this computer only (desk:): the projects and tasks, those
 	// being sent to Asana, and the sends that came back lately (with why).
 	LocalOnly app.DeskStatus `json:"local_only"`
+	// Providers is the state of the places other than Asana (GitHub); none when not in use.
+	Providers []readmodel.ProviderStatus `json:"providers,omitempty"`
 }
 
 type SyncOutput struct {

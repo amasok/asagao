@@ -5,8 +5,12 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/ghsync"
 	"github.com/amasok/asagao/internal/github"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/settings"
+	"github.com/amasok/asagao/internal/store"
 )
 
 // CheckGitHubToken asks GitHub whose token is (its viewer), for `auth login --provider
@@ -40,6 +44,53 @@ func githubError(err error) error {
 	}
 	return err
 }
+
+// GitHubStore is the store as GitHub's provider and the resolving of the references use
+// it (*store.Store).
+type GitHubStore interface {
+	ghsync.Store
+	app.PullLinkStore
+}
+
+var _ GitHubStore = (*store.Store)(nil)
+
+// GitHub connects to GitHub's provider over st (app.RemoteConfig.GitHub): it reads the
+// login generation, then the token with load (app.ErrProviderNotSetUp when GitHub is not
+// in use), and makes the client and the provider with the [github] settings of cfg. The
+// generation is read first, so a login made meanwhile is seen at the first write.
+func GitHub[S GitHubStore](ctx context.Context, st S, cfg settings.Config, load func(ctx context.Context) (string, error)) (app.Provider, error) {
+	return gitHub(ctx, st, cfg, load)
+}
+
+func gitHub[S GitHubStore](ctx context.Context, st S, cfg settings.Config, load func(ctx context.Context) (string, error), opts ...github.Option) (app.Provider, error) {
+	gen, err := st.GitHubGeneration(ctx)
+	if err != nil {
+		return nil, err
+	}
+	token, err := load(ctx)
+	if err != nil {
+		return nil, err
+	}
+	c, err := github.New(token, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return ghsync.New(c, st, ghsync.Config{
+		Repos:      cfg.GitHub.Repos,
+		Involves:   cfg.GitHub.Involves,
+		Generation: gen,
+		SameToken: func(ctx context.Context) (bool, error) {
+			again, err := load(ctx)
+			if errors.Is(err, app.ErrProviderNotSetUp) {
+				return false, nil // logged out since
+			}
+			return again == token, err
+		},
+	}), nil
+}
+
+// PullLinks resolves the pull requests' references over st (app.RemoteConfig.Links).
+func PullLinks[S GitHubStore](st S) *app.PullLinks { return &app.PullLinks{St: st} }
 
 // GHToken is the token gh keeps for github.com (`gh auth token`), when [github] token is
 // "gh". asagao does not keep it.

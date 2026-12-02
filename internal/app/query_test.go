@@ -22,6 +22,11 @@ type fakeQueryStore struct {
 
 func (f *fakeQueryStore) rec(name string, args ...any) { f.called, f.args = name, args }
 
+func (f *fakeQueryStore) GitHubStatus(context.Context) (*readmodel.ProviderStatus, error) {
+	f.rec("GitHubStatus")
+	return nil, f.err
+}
+
 var (
 	qTasks   = []readmodel.TaskSummary{{GID: "t1"}}
 	qFilter  = readmodel.TaskFilter{ProjectGID: "p1"}

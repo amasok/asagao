@@ -38,6 +38,10 @@ type Local struct {
 	// downloaded before), with the [sync] settings of cfg, downloading attachments to
 	// cacheDir ("" the default).
 	Port func(api usecase.AsanaClient, cfg settings.Config, cacheDir string) (usecase.AsanaPort, error)
+	// GitHub connects to GitHub's provider over the store, reading the token with load
+	// (nil: GitHub is not used). Links resolves the pull requests' references (nil: none).
+	GitHub func(ctx context.Context, cfg settings.Config, load func(context.Context) (string, error)) (usecase.Provider, error)
+	Links  *usecase.PullLinks
 	// remote is the command's Remote over the store (app.remote), made when first asked.
 	remote *usecase.Remote
 }
@@ -56,18 +60,38 @@ func StoreOpener[S Store](
 	open func(ctx context.Context, path string) (S, error),
 	useCases func(st S) *usecase.UseCases,
 	port func(api usecase.AsanaClient, st S, cfg settings.Config, cacheDir string) (usecase.AsanaPort, error),
+	opts ...func(st S, l *Local),
 ) func(ctx context.Context, path string) (*Local, error) {
 	return func(ctx context.Context, path string) (*Local, error) {
 		st, err := open(ctx, path)
 		if err != nil {
 			return nil, err
 		}
-		return &Local{
+		l := &Local{
 			Store: st,
 			App:   useCases(st),
 			Port: func(api usecase.AsanaClient, cfg settings.Config, cacheDir string) (usecase.AsanaPort, error) {
 				return port(api, st, cfg, cacheDir)
 			},
-		}, nil
+		}
+		for _, o := range opts {
+			o(st, l)
+		}
+		return l, nil
+	}
+}
+
+// GitHubOf is StoreOpener's option that gives the Local GitHub's provider and the
+// resolving of the pull requests' references over the store (wire.GitHub, wire.PullLinks,
+// Issue #104). Without it, GitHub is never used.
+func GitHubOf[S Store](
+	gh func(ctx context.Context, st S, cfg settings.Config, load func(context.Context) (string, error)) (usecase.Provider, error),
+	links func(st S) *usecase.PullLinks,
+) func(st S, l *Local) {
+	return func(st S, l *Local) {
+		l.GitHub = func(ctx context.Context, cfg settings.Config, load func(context.Context) (string, error)) (usecase.Provider, error) {
+			return gh(ctx, st, cfg, load)
+		}
+		l.Links = links(st)
 	}
 }

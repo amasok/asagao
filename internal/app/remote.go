@@ -29,6 +29,8 @@ type Remote struct {
 	call     *connectCall // the connection being made (nil: none)
 	pullOnly bool
 	closed   bool // Close was called: no more connections
+
+	gh *providerConn // GitHub's provider (#104); its connection is its own
 }
 
 // ErrRemoteClosed is what a Remote gives after Close instead of a new connection.
@@ -96,6 +98,12 @@ type RemoteConfig struct {
 	// LoginHelp is how to log in again after err ("" when err is no login problem):
 	// auth.LoginHelp.
 	LoginHelp func(err error) string
+	// GitHub connects to GitHub's provider (#104), late and apart from Asana: reading the
+	// token, from the store or gh. ErrProviderNotSetUp (or nil) when GitHub is not in use:
+	// nothing of it is asked or shown. ctx is the Remote's own, like Connect's.
+	GitHub func(ctx context.Context) (Provider, error)
+	// Links resolves the pull requests' references after a sync (nil: none).
+	Links *PullLinks
 }
 
 // DefaultConnectLimit bounds a connection (reading the token, which may wait for
@@ -106,7 +114,9 @@ const DefaultConnectLimit = 2 * time.Minute
 var ErrNeverConnects = errors.New("offline mode")
 
 // NewRemote makes a Remote. It does not connect yet.
-func NewRemote(c RemoteConfig) *Remote { return &Remote{cfg: c} }
+func NewRemote(c RemoteConfig) *Remote {
+	return &Remote{cfg: c, gh: &providerConn{place: gid.PlaceGitHub, connect: c.GitHub}}
+}
 
 // heldPort is a connection the Remote keeps; ready is set once a call through it
 // returned (Online).
@@ -172,12 +182,19 @@ func (r *Remote) restricted() bool {
 // Online reports whether r holds a connection to p's service that a call has gone
 // through (the TUI's online mode). It never waits for a connection.
 func (r *Remote) Online(p gid.Place) bool {
+	if p == gid.PlaceGitHub {
+		return r.gh.online()
+	}
 	return r.Ready(p) != nil
 }
 
 // Connect connects to p's service, if r is not connected yet: nil when connected. For
 // "fetch from Asana when it can be reached, else go on with the cache".
 func (r *Remote) Connect(ctx context.Context, p gid.Place) error {
+	if p == gid.PlaceGitHub {
+		_, err := r.gh.get(ctx, r.cfg.ConnectLimit)
+		return placeErr(p, err)
+	}
 	if p != gid.PlaceAsana {
 		return placeErr(p, ErrUnsupportedPlace)
 	}
@@ -185,13 +202,26 @@ func (r *Remote) Connect(ctx context.Context, p gid.Place) error {
 	return err
 }
 
+// GitHubLoginHelp is how to log in to GitHub again.
+const GitHubLoginHelp = "asagao auth login --provider github でログインし直してください"
+
 // ErrUnsupportedPlace is the error of asking a place no service of r takes.
 var ErrUnsupportedPlace = errors.New("この置き場所のサービスにはつなげません")
 
 // LoginHelp is how to log in again after err, and the place of the login ("" when err is
 // no login problem).
 func (r *Remote) LoginHelp(err error) (gid.Place, string) {
-	if r.cfg.LoginHelp == nil || err == nil {
+	if err == nil {
+		return gid.PlaceUnknown, ""
+	}
+	var gpe *readmodel.PlaceError
+	if errors.As(err, &gpe) && gpe.Place == gid.PlaceGitHub {
+		if errors.Is(err, readmodel.ErrTokenRefused) {
+			return gid.PlaceGitHub, GitHubLoginHelp
+		}
+		return gid.PlaceUnknown, ""
+	}
+	if r.cfg.LoginHelp == nil {
 		return gid.PlaceUnknown, ""
 	}
 	help := r.cfg.LoginHelp(err)
@@ -324,17 +354,46 @@ func placeErr(p gid.Place, err error) error {
 	return &readmodel.PlaceError{Place: p, Err: err}
 }
 
-// Sync syncs Asana into the cache as o asks.
+// Sync syncs the places into the cache as o asks: Asana, then GitHub when it is in use
+// (#104), then the pull requests' references are resolved (also when GitHub was skipped,
+// or Asana could not be reached: what the cache resolves is linked). The error is Asana's
+// only: GitHub's is in the result's Providers, so a failure of GitHub changes nothing of
+// Asana's result.
 func (r *Remote) Sync(ctx context.Context, o readmodel.SyncOptions) (readmodel.SyncResult, error) {
+	var res readmodel.SyncResult
+	var find CustomIDFinder
 	h, err := r.connect(ctx)
-	if err != nil {
-		return readmodel.SyncResult{}, err
+	if err == nil {
+		if r.restricted() {
+			o.PullOnly = true
+		}
+		res, err = h.p.RunWith(ctx, o)
+		err = r.done(h, err)
+		if err == nil {
+			find = h.p
+		}
 	}
-	if r.restricted() {
-		o.PullOnly = true
+	gh := r.gh.sync(ctx, r.cfg.ConnectLimit, o)
+	if gh == nil && r.cfg.GitHub == nil {
+		return res, err
 	}
-	res, err := h.p.RunWith(ctx, o)
-	return res, r.done(h, err)
+	links, lerr := r.cfg.Links.resolve(ctx, find)
+	if gh != nil {
+		gh.Links = links
+		if lerr != nil {
+			gh.Warnings = append(gh.Warnings, "PR の参照の一部を Asana で確かめられませんでした (次の同期でもう一度確かめます)")
+		}
+		res.Providers = append(res.Providers, *gh)
+	}
+	return res, err
+}
+
+// resolve is Resolve, nothing for a Remote without links (nil).
+func (l *PullLinks) resolve(ctx context.Context, find CustomIDFinder) (int, error) {
+	if l == nil {
+		return 0, nil
+	}
+	return l.Resolve(ctx, find)
 }
 
 // Details fetches the details of the task id (subtasks, comments, attachments) into the
@@ -342,6 +401,18 @@ func (r *Remote) Sync(ctx context.Context, o readmodel.SyncOptions) (readmodel.S
 // a local-only (desk:) task, one not sent yet (local:) or an id of no known place is
 // nothing to fetch (nil, without connecting).
 func (r *Remote) Details(ctx context.Context, id string) error {
+	if gid.PlaceOf(id) == gid.PlaceGitHub {
+		p, err := r.gh.get(ctx, r.cfg.ConnectLimit)
+		if errors.Is(err, ErrProviderNotSetUp) {
+			return nil
+		}
+		if err != nil {
+			return placeErr(gid.PlaceGitHub, err)
+		}
+		err = p.Details(ctx, id)
+		r.gh.done(p, err)
+		return placeErr(gid.PlaceGitHub, err)
+	}
 	if gid.PlaceOf(id) != gid.PlaceAsana || !gid.IsServer(id) {
 		return nil
 	}
