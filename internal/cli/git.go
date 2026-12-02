@@ -1,13 +1,11 @@
 package cli
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -17,6 +15,7 @@ import (
 
 	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/gitrepo"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -97,15 +96,19 @@ func (a *app) gitScan(cmd *cobra.Command, dir string, revs []string, offline, ho
 	ctx := cmd.Context()
 	dryRun := a.dryRun
 	out := cmd.OutOrStdout()
-	var commits []usecase.GitCommit
+	var read []gitrepo.Commit
 	var err error
 	if hook {
-		commits, err = hookCommits(ctx, dir)
+		read, err = gitrepo.HookCommits(ctx, dir)
 	} else {
-		commits, err = readCommits(ctx, dir, revs)
+		read, err = gitrepo.ReadCommits(ctx, dir, revs)
 	}
 	if err != nil {
 		return err
+	}
+	var commits []usecase.GitCommit
+	for _, c := range read {
+		commits = append(commits, usecase.GitCommit{SHA: c.SHA, Message: c.Message, Repo: c.Repo, Amends: c.Amends})
 	}
 	res := gitScanResult{DryRun: dryRun, Commits: []gitScanCommit{}}
 	var gids []string
@@ -363,105 +366,6 @@ func shortRev(sha string) string {
 	return sha
 }
 
-// git runs git in dir and returns its output. Its error output goes into the error.
-func git(ctx context.Context, dir string, args ...string) (string, error) {
-	c := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
-	var stdout, stderr bytes.Buffer
-	c.Stdout, c.Stderr = &stdout, &stderr
-	if err := c.Run(); err != nil {
-		msg := strings.TrimSpace(stderr.String())
-		if msg == "" {
-			msg = err.Error()
-		}
-		return "", fmt.Errorf("git %s: %s", strings.Join(args, " "), msg)
-	}
-	return stdout.String(), nil
-}
-
-// readCommits reads the commits revs name, each once, oldest first within a range. A rev
-// with ".." is a range (git rev-list); any other names one commit.
-func readCommits(ctx context.Context, dir string, revs []string) ([]usecase.GitCommit, error) {
-	var shas []string
-	seen := map[string]bool{}
-	for _, rev := range revs {
-		if strings.HasPrefix(rev, "-") || rev == "" {
-			return nil, fmt.Errorf("コミットの指定が正しくありません: %q", rev)
-		}
-		var out string
-		var err error
-		if strings.Contains(rev, "..") {
-			out, err = git(ctx, dir, "rev-list", "--reverse", rev, "--")
-		} else {
-			out, err = git(ctx, dir, "rev-parse", "--verify", "--quiet", rev+"^{commit}")
-			if err != nil {
-				err = fmt.Errorf("コミットが見つかりません: %q", rev)
-			}
-		}
-		if err != nil {
-			return nil, err
-		}
-		for _, sha := range strings.Fields(out) {
-			if !seen[sha] {
-				seen[sha] = true
-				shas = append(shas, sha)
-			}
-		}
-	}
-	repo := repoName(ctx, dir)
-	commits := make([]usecase.GitCommit, 0, len(shas))
-	for _, sha := range shas {
-		msg, err := git(ctx, dir, "log", "-1", "--format=%B", sha, "--")
-		if err != nil {
-			return nil, err
-		}
-		commits = append(commits, usecase.GitCommit{SHA: sha, Message: msg, Repo: repo})
-	}
-	return commits, nil
-}
-
-// hookCommits is the commit the post-commit hook is run for: HEAD, when it was made by
-// `git commit` (HEAD's reflog says "commit", "commit (amend)", "commit (merge)"...).
-// Commits that rebase, cherry-pick or revert make run the hook too; they repeat messages
-// that were handled already, and are left out. An amend handles only the references the
-// amended commit did not have. Without a reflog for HEAD (core.logAllRefUpdates=false, or
-// a reflog whose newest entry is not HEAD) a new commit cannot be told from an amend or a
-// rebase: a commit with references is left out with errNoReflog, which says how to read it.
-func hookCommits(ctx context.Context, dir string) ([]usecase.GitCommit, error) {
-	commits, err := readCommits(ctx, dir, []string{"HEAD"})
-	if err != nil || len(commits) == 0 {
-		return commits, err
-	}
-	entry, err := git(ctx, dir, "reflog", "-1", "--format=%H%x00%gs", "HEAD", "--")
-	sha, action, _ := strings.Cut(strings.TrimSpace(entry), "\x00")
-	if err != nil || sha != commits[0].SHA {
-		if len(commits[0].Refs()) == 0 {
-			return nil, nil
-		}
-		return nil, errNoReflog
-	}
-	if !strings.HasPrefix(action, "commit") {
-		return nil, nil
-	}
-	if strings.HasPrefix(action, "commit (amend)") {
-		if prev, err := git(ctx, dir, "log", "-1", "--format=%B", "HEAD@{1}", "--"); err == nil {
-			commits[0].Amends = &prev
-		}
-	}
-	return commits, nil
-}
-
-var errNoReflog = errors.New("HEAD の reflog がないため（core.logAllRefUpdates）、新しいコミットか amend・rebase かを見分けられません。" +
-	"このコミットは読みませんでした。読むには `asagao git scan HEAD` を実行してください")
-
-// repoName is the name of the repository's folder ("" if git does not say).
-func repoName(ctx context.Context, dir string) string {
-	top, err := git(ctx, dir, "rev-parse", "--show-toplevel")
-	if err != nil {
-		return ""
-	}
-	return filepath.Base(strings.TrimSpace(top))
-}
-
 // hookMarker is the line that marks the post-commit hook asagao installed.
 const hookMarker = "# asagao-git-hook"
 
@@ -505,20 +409,6 @@ func shUnquote(s string) (string, bool) {
 	return out, shQuote(out) == s
 }
 
-// hookPath is where git looks for the post-commit hook of the repository at dir
-// (core.hooksPath is followed; worktrees share the hooks of the main repository).
-func hookPath(ctx context.Context, dir string) (string, error) {
-	p, err := git(ctx, dir, "rev-parse", "--git-path", "hooks/post-commit")
-	if err != nil {
-		return "", err
-	}
-	p = strings.TrimSpace(p)
-	if !filepath.IsAbs(p) {
-		p = filepath.Join(dir, p)
-	}
-	return p, nil
-}
-
 func (a *app) gitInstallHookCmd() *cobra.Command {
 	var dir string
 	cmd := &cobra.Command{
@@ -528,7 +418,7 @@ func (a *app) gitInstallHookCmd() *cobra.Command {
 			"すでにほかの post-commit hook があるときは上書きせず、足す 1 行を表示します。",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			path, err := hookPath(cmd.Context(), dir)
+			path, err := gitrepo.HookPath(cmd.Context(), dir)
 			if err != nil {
 				return err
 			}
@@ -610,7 +500,7 @@ func (a *app) gitUninstallHookCmd() *cobra.Command {
 		Short: "install-hook で入れた post-commit hook を外す",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			path, err := hookPath(cmd.Context(), dir)
+			path, err := gitrepo.HookPath(cmd.Context(), dir)
 			if err != nil {
 				return err
 			}

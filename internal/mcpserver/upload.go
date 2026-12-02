@@ -96,7 +96,7 @@ func checkOpened(f *os.File, real string) error {
 	if again, err := filepath.EvalSymlinks(real); err != nil || again != real {
 		return errUploadChanged
 	}
-	at, err := os.Lstat(real)
+	at, err := lstatChecked(real)
 	if err != nil || !os.SameFile(at, info) {
 		return errUploadChanged
 	}
@@ -106,13 +106,27 @@ func checkOpened(f *os.File, real string) error {
 	// one opened (#124): the count from f.Stat is from an earlier moment, and the name
 	// can be swapped away (the secret back to one link) and back in between.
 	if at.Mode().IsRegular() && (links(at) > 1 || links(info) > 1) {
-		return errors.New("upload_attachment: files with more than one hard link cannot be uploaded (copy the file instead)")
+		return errHardLink
+	}
+	// While a rename over the name is in flight, a lookup of the name can still return
+	// the file it replaced (a hard link to the secret) after that file's link count has
+	// dropped to 1, so the Lstat above sees "the secret, one link" (macOS, #126). Where
+	// the system can say which name and folder the opened file has now, they must be the
+	// ones of the path. (What is not a regular file is refused when it is copied.)
+	if at.Mode().IsRegular() {
+		return checkOpenedName(f, real)
 	}
 	return nil
 }
 
+var errHardLink = errors.New("upload_attachment: files with more than one hard link cannot be uploaded (copy the file instead)")
+
 // statOpened is f.Stat; a test swaps the file at the path right after it (#124).
 var statOpened = (*os.File).Stat
+
+// lstatChecked is os.Lstat; a test stands in for a lookup during a rename that returns
+// the replaced file (#126).
+var lstatChecked = os.Lstat
 
 // checkPath resolves path and returns the real file to upload, or why it is refused, by
 // its path: the folders it may be in, and not hidden.

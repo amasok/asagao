@@ -21,6 +21,11 @@ import (
 // Discard is readmodel.Discard.
 type Discard = readmodel.Discard
 
+// DiscardsKept is how many dropped changes stay recorded (Issue #127), like the desk's
+// activity (desk.ActivityKept): recording one more drops the older ones the user was
+// already told about. Those not shown yet (notified = 0) stay, however many there are.
+const DiscardsKept = 500
+
 // DiscardDeletedTask drops a task that no longer exists in Asana: every queued change to
 // it or to its subtasks (including subtasks created offline), and its rows in the store.
 // Each dropped change is recorded (see PendingDiscards).
@@ -163,7 +168,11 @@ func (s *Store) recordDiscard(ctx context.Context, tx *sql.Tx, op *Op, reason st
 	if err != nil {
 		return d, err
 	}
-	d.ID, err = res.LastInsertId()
+	if d.ID, err = res.LastInsertId(); err != nil {
+		return d, err
+	}
+	_, err = tx.ExecContext(ctx, `DELETE FROM discarded_changes WHERE notified = 1 AND id <=
+		(SELECT id FROM discarded_changes ORDER BY id DESC LIMIT 1 OFFSET ?)`, DiscardsKept)
 	return d, err
 }
 

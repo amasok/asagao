@@ -205,16 +205,24 @@ type Model struct {
 	bulkDeskSkipped int
 	status          string // transient message for the footer
 
-	// sync and writes
-	syncState          syncState
-	outbox             outboxCounts
-	inbox              readmodel.InboxState // whether the notifications can be shown (inbox.go)
-	inboxUnread        int
-	desk               deskState               // the local-only data (desk.go)
-	selectProjectAfter string                  // a project created: select it when the projects load
-	fieldSaving        map[string]bool         // fieldKey: a multi_enum toggle of it is being saved (fields.go)
-	fieldQueued        map[string]*queuedField // fieldKey: its latest toggle made meanwhile
-	tmpl               templateState           // templates.go
+	// writes
+	desk               deskState // the local-only data (desk.go)
+	selectProjectAfter string    // a project created: select it when the projects load
+
+	// what only Asana has: its sync, outbox, inbox, plan, templates and custom fields
+	asanaState
+}
+
+// asanaState is the part of the Model that only Asana has (embedded: its fields read as
+// the Model's own).
+type asanaState struct {
+	syncState   syncState
+	outbox      outboxCounts
+	inbox       readmodel.InboxState // whether the notifications can be shown (inbox.go)
+	inboxUnread int
+	fieldSaving map[string]bool         // fieldKey: a multi_enum toggle of it is being saved (fields.go)
+	fieldQueued map[string]*queuedField // fieldKey: its latest toggle made meanwhile
+	tmpl        templateState           // templates.go
 
 	planOff map[string]planWindow // features the workspace's plan lacks (402), and until when
 	planSeq uint64                // latest loadPlan in flight

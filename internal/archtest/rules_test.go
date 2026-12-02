@@ -54,6 +54,7 @@ var layers = map[string]layer{
 	"internal/config":          layerAdapter,
 	"internal/imageview":       layerAdapter,
 	"internal/browser":         layerAdapter,
+	"internal/gitrepo":         layerAdapter,
 
 	"internal/asana/model": layerShared,
 	"internal/readmodel":   layerShared,
@@ -96,7 +97,12 @@ var displayOnly = []string{"internal/ui/format"}
 
 // entryAdapters are the adapters that entry points may import (rule 4). store, asana,
 // config and tokenstore are left to the wiring.
-var entryAdapters = []string{"internal/auth", "internal/richtext", "internal/imageview", "internal/browser"}
+var entryAdapters = []string{"internal/auth", "internal/richtext", "internal/imageview", "internal/browser", "internal/gitrepo"}
+
+// entryExecFiles are the files of the entry points that may import os/exec: the cli starts
+// the TUI, an editor and asagao itself with it. Git is run by internal/gitrepo (#112), and
+// any other command goes to an adapter too.
+var entryExecFiles = []string{"internal/cli/tui.go", "internal/cli/brief.go"}
 
 // entryToEntry are the entry points that may import other entry points (rule 5): cli starts
 // the TUI and the MCP server.
@@ -113,6 +119,7 @@ var external = map[string][]string{
 	"modernc.org/sqlite":              {"internal/store"},
 	"golang.org/x/sys":                {"internal/store", "internal/imageview", "internal/mcpserver"},
 	"golang.org/x/term":               {"internal/imageview", "internal/cli"},
+	"golang.org/x/text":               {"internal/mcpserver"}, // file names compared as macOS does (#126)
 	"github.com/zalando/go-keyring":   {"internal/auth/tokenstore"},
 	"github.com/pelletier/go-toml/v2": {"internal/config"},
 	"github.com/yuin/goldmark":        {"internal/richtext"},
