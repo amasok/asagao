@@ -93,9 +93,10 @@ func (g *GitHubFields) Set(ctx context.Context, changes []GitHubFieldChange) ([]
 		return nil, err
 	}
 	writes := make([]readmodel.GitHubFieldWrite, 0, len(changes))
+	items := make([]ghmodel.ProjectItem, 0, len(changes))
 	project := ""
 	for _, c := range changes {
-		w, err := g.write(ctx, specs, projects, c)
+		w, item, err := g.write(ctx, specs, projects, c)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", c.Item, err)
 		}
@@ -105,21 +106,41 @@ func (g *GitHubFields) Set(ctx context.Context, changes []GitHubFieldChange) ([]
 		project = w.Project
 		w.By, w.Viewer = g.By, viewer
 		writes = append(writes, w)
+		items = append(items, item)
 	}
-	return g.Store.QueueGitHubFields(ctx, writes, g.Clock())
+	q, err := g.Store.QueueGitHubFields(ctx, writes, g.Clock())
+	if err != nil {
+		return nil, err
+	}
+	for i := range q {
+		if i < len(writes) {
+			q[i].Repo, q[i].Number, q[i].Field, q[i].Value = items[i].Repo, items[i].Number, writes[i].FieldName, writes[i].Display
+			if items[i].Type == ghmodel.ItemDraft || items[i].Repo == "" {
+				q[i].Draft = items[i].Title
+			}
+		}
+	}
+	return q, nil
 }
 
-func (g *GitHubFields) write(ctx context.Context, specs []string, projects []readmodel.GitHubProjectRow, c GitHubFieldChange) (readmodel.GitHubFieldWrite, error) {
+// write is change c as queued, and its item.
+func (g *GitHubFields) write(ctx context.Context, specs []string, projects []readmodel.GitHubProjectRow, c GitHubFieldChange) (readmodel.GitHubFieldWrite, ghmodel.ProjectItem, error) {
 	if !IsGitHubItemID(c.Item) {
-		return readmodel.GitHubFieldWrite{}, ErrGitHubNotAnItem
+		return readmodel.GitHubFieldWrite{}, ghmodel.ProjectItem{}, ErrGitHubNotAnItem
 	}
 	row, err := g.Items.GitHubItemRow(ctx, specs, c.Item)
 	if errors.Is(err, readmodel.ErrNotFound) {
-		return readmodel.GitHubFieldWrite{}, readmodel.ErrGitHubItemGone
+		return readmodel.GitHubFieldWrite{}, row.Item, readmodel.ErrGitHubItemGone
 	}
 	if err != nil {
-		return readmodel.GitHubFieldWrite{}, err
+		return readmodel.GitHubFieldWrite{}, row.Item, err
 	}
+	w, err := g.fieldWrite(row, projects, c)
+	return w, row.Item, err
+}
+
+// fieldWrite is change c of item row, checked against its project's definition.
+func (g *GitHubFields) fieldWrite(row readmodel.GitHubItemRow, projects []readmodel.GitHubProjectRow, c GitHubFieldChange) (readmodel.GitHubFieldWrite, error) {
 	var p *readmodel.GitHubProjectRow
 	for i := range projects {
 		if projects[i].ID == row.ProjectID && projects[i].ID != "" {
@@ -152,7 +173,7 @@ func GitHubPushNote(rep PushReport, fromGH bool) string {
 	case rep.Outcome == PushBusy:
 		return "別の asagao が GitHub に送信中です。この変更もそちらで送られます"
 	case res == nil || rep.Err != nil && res.Sent == 0:
-		msg := "GitHub につながらないため未送信です。次の sync で送ります"
+		msg := "積みました。GitHub につながらないため、次の同期で送ります"
 		if rep.LoginHelp != "" {
 			msg += " (" + rep.LoginHelp + ")"
 		}
@@ -166,9 +187,9 @@ func GitHubPushNote(rep PushReport, fromGH bool) string {
 	case res.Failed > 0:
 		return "GitHub が受け付けませんでした (asagao outbox list で確かめます)"
 	case res.Remaining > 0:
-		return "まだ送っていません。次の sync で送ります"
+		return "積みました。次の同期で GitHub に送ります"
 	}
-	return "GitHub に送信しました"
+	return "GitHub に送りました"
 }
 
 // pick is the one of xs whose id is v, else whose name (spaces around it not minded) is v,

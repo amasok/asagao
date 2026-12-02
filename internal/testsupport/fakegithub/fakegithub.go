@@ -37,6 +37,7 @@ type Server struct {
 	t       testing.TB
 	mu      sync.Mutex
 	answers map[string]answer
+	funcs   map[string]func(Query) answer
 	queries []Query
 }
 
@@ -49,7 +50,7 @@ type answer struct {
 // New starts a fake GitHub with no answers; it is closed when the test ends.
 func New(t testing.TB) *Server {
 	t.Helper()
-	s := &Server{Server: fakehttp.New(t), t: t, answers: map[string]answer{}}
+	s := &Server{Server: fakehttp.New(t), t: t, answers: map[string]answer{}, funcs: map[string]func(Query) answer{}}
 	s.Handle("POST /graphql", s.graphql)
 	return s
 }
@@ -68,6 +69,13 @@ func (s *Server) set(op string, a answer) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.answers[op] = a
+}
+
+// Clear takes away the answer Answer or Fail set for op (one ServeItems answers comes back).
+func (s *Server) Clear(op string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.answers, op)
 }
 
 // Queries are the GraphQL requests received so far, in order.
@@ -101,9 +109,14 @@ func (s *Server) graphql(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.mu.Lock()
-	s.queries = append(s.queries, Query{Operation: op, Query: req.Query, Variables: req.Variables})
+	q := Query{Operation: op, Query: req.Query, Variables: req.Variables}
+	s.queries = append(s.queries, q)
 	a, ok := s.answers[op]
+	fn, isFunc := s.funcs[op]
 	s.mu.Unlock()
+	if isFunc && !ok { // an answer set by Answer or Fail wins (a failure put in)
+		a, ok = fn(q), true
+	}
 	w.Header().Set("Content-Type", "application/json")
 	if !ok {
 		s.t.Errorf("fakegithub: no answer for the operation %q", op)
@@ -112,6 +125,10 @@ func (s *Server) graphql(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(a.status)
+	if a.errors != "" && a.data != "" { // partly done (an alias of a mutation refused)
+		_, _ = io.WriteString(w, `{"data":`+a.data+`,"errors":`+a.errors+`}`)
+		return
+	}
 	if a.errors != "" {
 		_, _ = io.WriteString(w, `{"errors":`+a.errors+`}`)
 		return

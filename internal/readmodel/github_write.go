@@ -25,6 +25,13 @@ type GitHubFieldQueued struct {
 	ID        int64 `json:"id,omitempty"`
 	Cancelled bool  `json:"cancelled,omitempty"`
 	Unchanged bool  `json:"unchanged,omitempty"`
+	// What was asked, as shown (set by the use case): the item (its repository's name and
+	// number, or a draft's title: Draft), the field's name, the value ("" cleared).
+	Repo   string `json:"-"`
+	Number int    `json:"-"`
+	Draft  string `json:"-"`
+	Field  string `json:"-"`
+	Value  string `json:"-"`
 }
 
 // ErrGitHubItemGone is an item no longer kept in the project said (deleted, moved, or
