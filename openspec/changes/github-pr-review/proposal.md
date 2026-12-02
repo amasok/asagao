@@ -9,10 +9,10 @@
 ## 何を変えるか
 
 - **GitHub にログインする**: `asagao auth login --provider github` で、読み取りだけの PAT を今の保存先 (keychain・1Password・ファイル) に置く。設定 `github.token = "gh"` のときだけ、保存せずに `gh auth token` を借りる (#110 でユーザーが決めた)。ログインしていない人の画面と出力は今と同じ。
-- **PR とタスクを結び付ける**: 設定 `github.repos` に書いたリポジトリの PR を取り、タイトル・本文・ブランチ名に書かれたタスクの参照 (コミットと同じ `#<gid>`・`asana#<gid か カスタム ID>` と、Asana のタスクの URL。ブランチ名は gid とカスタム ID) から結び付ける。手でも結び付け・外せる (CLI と TUI)。結び付けは新しい表 `item_links` (種類 `ref`) に置く。
+- **PR とタスクを結び付ける**: 設定 `github.repos` に書いたリポジトリの PR を取り、タイトル・本文・ブランチ名に書かれたタスクの参照 (コミットと同じ `#<gid>`・`asana#<gid か カスタム ID>` と、Asana のタスクの URL。ブランチ名は gid とカスタム ID) から結び付ける。自動で結ぶのは、自分とリポジトリのメンバー (OWNER・MEMBER・COLLABORATOR) の PR だけ (公開リポジトリの外の人が、利用者のタスクに PR を結び付けられないように)。手でも結び付け・外せる (CLI と TUI)。結び付けは新しい表 `item_links` (種類 `ref`) に置く。
 - **PR の状態を取ってキャッシュする**: 下書き・オープン・マージ済み・クローズ、レビューの依頼先とそれぞれの結果、未解決のレビューのスレッドの数、CI の結果。同期のたびに `updatedAt` の新しい順に差分だけを取り (GraphQL)、結び付いたオープンの PR は毎回取り直す (CI は `updatedAt` を変えないため)。レビューのコメントの本文は、詳細を開いたときに取る。
 - **見せる**:
-  - TUI: 一覧の行の名前のあとに `PR変2!` のような短い印。詳細の画面に「プルリクエスト」の節 (レビューの一覧・CI・未解決のコメント・結び付ける / 外す・ブラウザで開く)。
+  - TUI: 一覧の行の名前のあとに `[PR 要修正 2 CI失敗]` のような印。詳細の画面に「プルリクエスト」の節 (レビューの一覧・CI・未解決のコメント・レビューを読む・結び付ける / 外す・ブラウザで開く)。
   - CLI: `task show` (と `--json` の `pull_requests`)、`pr show`・`pr link`・`pr unlink`。`sync --json` に `providers`。
   - MCP: `get_task` に `pull_requests`、新しいツール `get_pull_request_reviews` (レビューとコメントの本文)。`sync_status` に `providers`。
 - **土台** (#110 の設計 place-providers の 7 章・4 章・3 章・2 章・1 章から、いま要るものだけ): 置き場所 `github` (`gh:` の id)、置き場所の二択の前提を外す、`app.Provider` と提供元を順に回す `app.Remote`、トークンを提供元ごとに保存、GitHub の GraphQL のアダプター `internal/github` と提供元 `internal/ghsync`、`gh_*` と `item_links` の表、archtest の前置きの表。

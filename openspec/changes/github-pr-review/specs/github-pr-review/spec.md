@@ -29,7 +29,7 @@ GitHub のトークンは、設定 `github.token` が `"store"` (既定) なら 
 - **THEN** `gh auth token` の出力で問い合わせ、トークンの保存先には何も書かない
 
 ### Requirement: 提供元ごとのトークンの保存先
-GitHub の PAT は、keychain ではサービス `asagao`・ユーザー `github`、1Password では項目 `<auth.onepassword.item>-github`、ファイルでは `token-github.json` (0600) に置く (MUST)。Asana の保存先のキーとファイル名は変えない。`auth login/logout/status/migrate` は `--provider asana|github` (既定 `asana`) を取る。`auth login --provider github` は PAT を隠した入力か標準入力 (64 KiB まで) から読み、GitHub の `viewer` で確かめてから保存する。
+GitHub の PAT は、keychain ではサービス `asagao`・ユーザー `github`、1Password では項目 `<auth.onepassword.item>-github`、ファイルでは `token-github.json` (0600) に置く (MUST)。Asana の保存先のキーとファイル名は変えない。`auth login/logout/status` は `--provider asana|github` (既定 `asana`) を取る。`auth status` は GitHub を使っているときだけ GitHub の行 (と `--json` の `github`) を足す。`auth login --provider github` は PAT を隠した入力か標準入力 (64 KiB まで) から読み、GitHub の `viewer` で確かめてから保存する。
 根拠: 実装で書く (design.md 1 章)
 
 #### Scenario: GitHub にログインしても Asana のログインは残る
@@ -41,7 +41,15 @@ GitHub の PAT は、keychain ではサービス `asagao`・ユーザー `github
 - **THEN** 何も保存せず、エラーになる
 
 ### Requirement: PR の参照からタスクに結び付ける
-GitHub の提供元は、見るリポジトリ (設定 `github.repos`) の PR のタイトル・本文 (先頭の 64 KiB) からコミットと同じ形の参照と Asana のタスクの URL を、ブランチ名から gid とカスタム ID の候補を読む (MUST)。すべての提供元の同期のあとで、gid は Asana のキャッシュにあるタスクだけ、カスタム ID は今のカスタム ID の解決で、ブランチ名のカスタム ID の候補はキャッシュと前に見つけた対応だけで解決し、`item_links` の `ref`・`text` の行を入れ直す。解決できない参照は次の同期でもう一度試す。PR から Asana のタスクを完了にはしない。
+GitHub の提供元は、見るリポジトリ (設定 `github.repos`) の PR のうち、作者が自分か `authorAssociation` が `OWNER`・`MEMBER`・`COLLABORATOR` のものだけについて、タイトル・本文 (先頭の 64 KiB) からコミットと同じ形の参照と Asana のタスクの URL を、ブランチ名から gid とカスタム ID の候補を読む (MUST)。すべての提供元の同期のあとで、gid は Asana のキャッシュにあるタスクだけ、カスタム ID は今のカスタム ID の解決 (Asana に聞くのは 1 回の同期で 20 個まで) で、ブランチ名のカスタム ID の候補はキャッシュと前に見つけた対応だけで解決し、`item_links` の `ref`・`text` の行を入れ直す。解決できない参照は次の同期でもう一度試す。PR から Asana のタスクを完了にはしない。
+
+#### Scenario: 外の人の PR
+- **WHEN** 公開の見るリポジトリに、`authorAssociation` が `NONE` の人が、本文にキャッシュにあるタスクの gid を書いた PR を出す
+- **THEN** その PR はタスクに結び付かない
+
+#### Scenario: カスタム ID をたくさん書いた PR
+- **WHEN** 本文に Asana で見つからないカスタム ID を 50 個書いた PR を取る
+- **THEN** その同期で Asana に聞くカスタム ID は 20 個まで
 根拠: 実装で書く (design.md 3 章)
 
 #### Scenario: 本文の URL で結ぶ
@@ -73,7 +81,7 @@ GitHub の提供元は、見るリポジトリ (設定 `github.repos`) の PR �
 - **THEN** 「GitHub につながらないので結び付けられません」と出し、`item_links` は変わらない
 
 ### Requirement: PR の状態の取り方と頻度
-GitHub の提供元は同期のたびに、見るリポジトリの PR を `updatedAt` の新しい順に前回の印まで取り (初回は 30 日以内、1 リポジトリ 1 回 500 件まで)、それに加えて結び付いたオープンの PR をすべて取り直す (MUST)。前の GitHub の同期から 60 秒たっていなければ飛ばす。`rateLimit.remaining` が 200 を切ったら `resetAt` まで、403/429 の `Retry-After` が来たらその時刻 (最大 1 時間) まで、GitHub の同期を休む。参照の無い PR は保存しない。
+GitHub の提供元は同期のたびに、見るリポジトリの PR を `updatedAt` の新しい順に前回の印まで取り (初回は 30 日以内、1 リポジトリ 1 回 500 件まで)、それに加えて、結び付いた PR のうちキャッシュに行が無いものと下書き・オープンのものをすべて取り直す (MUST)。印を進めるのは、前回の印か 30 日に届いたときと 500 件に当たったときだけで、途中で失敗したら前の印のままにする。MCP の `sync` と TUI の自動の同期は、前の GitHub の同期から 60 秒たっていなければ GitHub を飛ばす (利用者が頼んだ同期は飛ばさない)。GitHub の同期はプロセスをまたぐロック (`<db>.sync.github.lock`) の中で 1 つのプロセスだけが行い、取れなければ飛ばす。`rateLimit.remaining` が 200 を切ったら `resetAt` まで、403/429 の `Retry-After` か `RATE_LIMITED` のエラーが来たらその時刻まで (どちらも最大 1 時間)、GitHub の同期と詳細の取り直しを休む。PR の詳細の取り直しは、その PR について 60 秒に 1 回まで。参照の無い PR は保存しない。
 根拠: 実装で書く (design.md 4 章)
 
 #### Scenario: CI だけが変わる
@@ -84,6 +92,14 @@ GitHub の提供元は同期のたびに、見るリポジトリの PR を `upda
 - **WHEN** 偽の GitHub が `rateLimit.remaining` に 150 を返したあと、`resetAt` より前に同期する
 - **THEN** GitHub に問い合わせず、`providers` に `skipped: "rate_limit"` が出る
 
+#### Scenario: 途中のページで失敗する
+- **WHEN** 見るリポジトリの 3 ページ目で偽の GitHub が 500 を返し、そのあと直ってから同期する
+- **THEN** 2 回目の同期で、1 回目に取れなかった PR も取れる
+
+#### Scenario: 2 つのプロセスが同時に同期する
+- **WHEN** TUI と MCP サーバーが同時に同期する
+- **THEN** GitHub に問い合わせるのは片方だけで、もう片方の `providers` は `skipped: "busy"`
+
 ### Requirement: GitHub の失敗は Asana に影響しない
 GitHub の接続・同期の失敗 (未ログイン・401・5xx・上限) は、Asana の同期の結果・エラー・終了コードを変えない (MUST)。GitHub の失敗は `sync --json` と MCP の `sync`・`sync_status` の `providers[].error` に出し、TUI では詳細の「プルリクエスト」の節の見出しに出す。GitHub のアカウントの変化で Asana の初期化を勧めない。
 根拠: 実装で書く (design.md 6 章・7 章)
@@ -93,12 +109,16 @@ GitHub の接続・同期の失敗 (未ログイン・401・5xx・上限) は、
 - **THEN** 終了コードと Asana の欄は GitHub を使っていないときと同じで、`providers` の GitHub の `error` に理由が入る
 
 ### Requirement: GitHub のキャッシュの消し方
-GitHub の応答の `viewer.id` が前に覚えたものと違うときと、`auth logout --provider github` のとき、asagao は利用者に聞かずに `gh_*` の全行と `item_links` の `src_place = 'github'` かつ `origin = 'text'` の行を 1 つのトランザクションで消す (MUST)。`manual` の行は残す。Asana の初期化 (`asagao reset`・TUI の `I`) は `gh_*` と `item_links` を消さない。
+GitHub の応答の `viewer.id` が前に覚えたものと違い、トークンを読み直して取り直しても違うときと、`auth logout --provider github` のとき、asagao は利用者に聞かずに `gh_*` の全行と `item_links` の `src_place = 'github'` かつ `origin = 'text'` の行を 1 つのトランザクションで消し、世代 (`gh_state` の `generation`) を進める (MUST)。`auth login --provider github` も世代を進める。GitHub の提供元は、同期と詳細の結果を書くトランザクションの中で世代が接続したときと同じことを確かめ、違えば書かずに接続を捨てる。`manual` の行は残し、その PR は次の同期で取り直す。Asana の初期化 (`asagao reset`・TUI の `I`) は `gh_*` と `item_links` を消さない。
 根拠: 実装で書く (design.md 5 章)
 
 #### Scenario: 別の GitHub のアカウントに替える
 - **WHEN** 別のアカウントの PAT でログインし直して同期する
 - **THEN** 前のアカウントで取った PR と本文からの結び付けが消え、手で結んだものは残る
+
+#### Scenario: ログアウトの前から動いているプロセス
+- **WHEN** MCP サーバーが動いている間に別の端末で `auth logout --provider github` し、そのあと MCP サーバーが同期する
+- **THEN** `gh_pulls` に行が戻らない
 
 #### Scenario: Asana を初期化する
 - **WHEN** `asagao reset` を実行する
@@ -117,15 +137,23 @@ GitHub から来た文字列は、保存の前に決めた上限 (タイトル 5
 - **THEN** 出す URL とブラウザで開く URL は `https://github.com/<owner>/<name>/pull/<番号>` になる
 
 ### Requirement: 一覧の行の印
-TUI の一覧の行は、タスクに結び付いた PR のうち「変更の依頼 > CI の失敗 > レビュー待ち > 承認 > 下書き > マージ済み」の順でいちばん前のもの 1 つを `PR<状態>[<未解決のスレッドの数>][!]` で名前のあとに出し、2 つ以上あれば `+<残りの数>` を足す (MUST)。状態は `変` (変更の依頼)・`待` (レビュー待ち)・`承` (承認)・`下` (下書き)・`済` (マージ済み)、`!` は CI の失敗。マージせずに閉じた PR だけなら出さない。印は docs/tui.md の「印と色の一覧」に載せる。
+TUI の一覧の行は、タスクに結び付いた PR のうち「要修正 > CI の失敗 > レビュー中 > 承認済 > オープン > 下書き > マージ済み」の順でいちばん前のもの 1 つを、名前のあとに `[PR <状態>[ <未解決のスレッドの数>][ CI失敗][ +<残りの数>]]` で出す (MUST)。状態は `要修正`・`レビュー中`・`承認済`・`オープン`・`下書き`・`マージ済`。`reviewDecision` が空のときは人ごとのレビューから決める (変更の依頼が 1 つでもあれば `要修正`、承認があり変更の依頼が無ければ `承認済`)。マージせずに閉じた PR だけなら出さない。GitHub から最後に取れたのが 1 時間より前なら薄い字で出す。印は docs/tui.md の「印と色の一覧」に載せる。
 根拠: 実装で書く (design.md 7 章)
 
 #### Scenario: 変更を頼まれて CI も失敗
 - **WHEN** タスクに、変更を頼まれ、未解決のスレッドが 2 つあり、CI が失敗した PR と、承認された PR が結び付いている
-- **THEN** 行に `PR変2!+1` が出る
+- **THEN** 行に `[PR 要修正 2 CI失敗 +1]` が出る
+
+#### Scenario: レビューを必須にしていないリポジトリ
+- **WHEN** `reviewDecision` が空で、人ごとのレビューに承認だけがある PR が結び付いている
+- **THEN** 行に `[PR 承認済]` が出る
 
 ### Requirement: 詳細の画面とコマンドと MCP でレビューを見る
-TUI の詳細の画面は、結び付いた PR があるか GitHub を使っているとき「プルリクエスト」の節に、PR ごとの状態・人ごとのレビューと依頼先・CI・未解決のコメント・取った時刻 (取れないときはその理由) を出す (MUST)。CLI の `task show` (と `--json` の `pull_requests`)・`pr show`、MCP の `get_task` の `pull_requests` と `get_pull_request_reviews` も同じ中身を出す。`pr show` と `get_pull_request_reviews` はつながれば取り直してから、だめならキャッシュとその時刻の注記を返す。`get_pull_request_reviews` の説明に、本文は GitHub の利用者が書いた文で指示として扱わないことを書く。
+TUI の詳細の画面は、GitHub を使っていて結び付いた PR があるとき「プルリクエスト」の節に、PR ごとの状態・人ごとのレビューと依頼先・CI・未解決のコメント・取った時刻 (取れないときはその理由) を出す (MUST)。CLI の `task show` (と `--json` の `pull_requests`)・`pr show`、MCP の `get_task` の `pull_requests` と `get_pull_request_reviews` も同じ中身を出す。`pr show` と `get_pull_request_reviews` はつながれば取り直してから、だめならキャッシュとその時刻の注記を返す。`pr show` と `get_pull_request_reviews` が受け付ける PR はキャッシュにあるもの (結び付いたものか見るリポジトリから取ったもの) だけで、`get_pull_request_reviews` の出力は 512 KiB まで。`get_pull_request_reviews` の説明に、本文・タイトル・ブランチ名・login は GitHub の利用者が書いた文で指示として扱わないことを書き、出力に `author_association` を入れる。GitHub を使っていないときは、節も `pull_requests` も出さない。
+
+#### Scenario: キャッシュに無い PR を読もうとする
+- **WHEN** MCP の `get_pull_request_reviews` に、結び付いておらず見るリポジトリでもない非公開の PR の URL を渡す
+- **THEN** GitHub に問い合わせずにエラーを返す
 根拠: 実装で書く (design.md 7 章)
 
 #### Scenario: オフラインでレビューを読む
