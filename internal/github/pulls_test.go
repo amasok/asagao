@@ -67,6 +67,44 @@ func TestRepoPullsNotFound(t *testing.T) {
 	}
 }
 
+// PullByNumber asks for one pull request by variables; one GitHub does not show (null with
+// NOT_FOUND), or another than asked for, is ErrPullNotFound; a malformed one is not asked.
+func TestPullByNumber(t *testing.T) {
+	f := fakegithub.New(t)
+	f.Answer("PullByNumber", `{`+head0+`,"repository":{"pullRequest":`+prJSON+`}}`)
+	c := newClient(t, f.URL+"/graphql", f.Client())
+	p, v, rate, err := c.PullByNumber(context.Background(), "amasok/asagao", 131)
+	if err != nil || p.ID != "PR_1" || p.Number != 131 || v.Login != "kosuke" || rate.Remaining != 4000 {
+		t.Fatalf("got %+v %+v %+v %v", p, v, rate, err)
+	}
+	q := f.Queries()[0]
+	if q.Variables["owner"] != "amasok" || q.Variables["name"] != "asagao" || q.Variables["number"] != float64(131) || strings.Contains(q.Query, "131") {
+		t.Errorf("query = %+v", q)
+	}
+	// Another number than asked for.
+	if _, _, _, err := c.PullByNumber(context.Background(), "amasok/asagao", 7); !errors.Is(err, model.ErrPullNotFound) {
+		t.Errorf("another pull request: %v", err)
+	}
+	for _, data := range []string{`{` + head0 + `,"repository":{"pullRequest":null}}`, `{` + head0 + `,"repository":null}`} {
+		f.Answer("PullByNumber", data)
+		if _, _, _, err := c.PullByNumber(context.Background(), "amasok/asagao", 9); !errors.Is(err, model.ErrPullNotFound) {
+			t.Errorf("not found (%s): %v", data, err)
+		}
+	}
+	n := len(f.Queries())
+	for _, bad := range []struct {
+		repo string
+		num  int
+	}{{"a/b/c", 1}, {"amasok/asagao", 0}, {"amasok/asagao", -1}, {"amasok/asagao", 1 << 31}} {
+		if _, _, _, err := c.PullByNumber(context.Background(), bad.repo, bad.num); !errors.Is(err, model.ErrPullNotFound) {
+			t.Errorf("%v: %v", bad, err)
+		}
+	}
+	if len(f.Queries()) != n {
+		t.Error("a malformed pull request was asked for")
+	}
+}
+
 // The values are cut to their bounds; unknown enumerations become "".
 func TestPullBounds(t *testing.T) {
 	r := rawPull{ID: "PR_2", Number: 2, Title: strings.Repeat("あ", 600), Body: strings.Repeat("a", 70<<10),

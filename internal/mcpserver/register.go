@@ -129,6 +129,7 @@ func (s *Server) New() *mcp.Server {
 			Description: "Delete an attachment of a task (gid from get_task attachments). It cannot be undone once sent: " +
 				"ask the user before deleting."}, s.deleteAttachment)
 		s.addDeskTools(srv)
+		s.addPullLinkTools(srv, write)
 	}
 	return srv
 }

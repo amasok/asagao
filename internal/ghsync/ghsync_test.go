@@ -87,6 +87,20 @@ func (f *fakeClient) SearchPulls(ctx context.Context, q, after string) (ghmodel.
 	return p, nil
 }
 
+func (f *fakeClient) PullByNumber(ctx context.Context, repo string, number int) (ghmodel.Pull, ghmodel.Viewer, ghmodel.Rate, error) {
+	if err := f.next(fmt.Sprintf("pull %s#%d", repo, number)); err != nil {
+		return ghmodel.Pull{}, ghmodel.Viewer{}, ghmodel.Rate{}, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, p := range f.nodes {
+		if strings.EqualFold(p.Repo, repo) && p.Number == number {
+			return p, f.viewer, f.rate, nil
+		}
+	}
+	return ghmodel.Pull{}, f.viewer, f.rate, ghmodel.ErrPullNotFound
+}
+
 func (f *fakeClient) PullNodes(ctx context.Context, ids []string) (ghmodel.Nodes, error) {
 	if err := f.next("nodes " + strings.Join(ids, ",")); err != nil {
 		return ghmodel.Nodes{}, err
@@ -100,6 +114,58 @@ func (f *fakeClient) PullNodes(ctx context.Context, ids []string) (ghmodel.Nodes
 		}
 	}
 	return n, nil
+}
+
+// Pull fetches one pull request to link it, says whether it is of a watched repository or
+// the viewer's, and writes nothing; it asks nothing while paused, at another generation, and
+// gives nothing for another account than the cache's.
+func TestPullToLink(t *testing.T) {
+	ctx := context.Background()
+	st := openStore(t)
+	f := newFake()
+	mine := pr("PR_m", "Amasok/Asagao", t0, taskRef)
+	mine.Number, mine.Author = 5, "ME"
+	other := pr("PR_o", "someone/else", t0, "")
+	other.Number, other.Author = 6, "eve"
+	f.nodes["PR_m"], f.nodes["PR_o"] = mine, other
+	p := provider(f, st, Config{Repos: []string{"amasok/asagao"}})
+
+	got, err := p.Pull(ctx, readmodel.PullSpec{Repo: "amasok/asagao", Number: 5})
+	if err != nil || !got.Watched || !got.Mine || got.Pull.ID != "PR_m" || got.Pull.Body != "" || len(got.Pull.Refs) != 1 {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	got, err = p.Pull(ctx, readmodel.PullSpec{ID: "gh:PR_o"})
+	if err != nil || got.Watched || got.Mine || got.Pull.ID != "PR_o" {
+		t.Fatalf("by id: %+v, %v", got, err)
+	}
+	if _, err := p.Pull(ctx, readmodel.PullSpec{ID: "gh:PR_gone"}); !errors.Is(err, ghmodel.ErrPullNotFound) {
+		t.Errorf("gone: %v", err)
+	}
+	if n := len(pullsKept(t, st)); n != 0 {
+		t.Errorf("Pull wrote %d pull requests", n)
+	}
+
+	asked := f.requests
+	if _, err := st.SaveGitHub(ctx, 0, readmodel.GitHubSave{State: map[string]string{keyPausedUntil: t0.Add(time.Minute).Format(time.RFC3339)}}, t0); err != nil {
+		t.Fatal(err)
+	}
+	var rl *ghmodel.RateLimitedError
+	if _, err := p.Pull(ctx, readmodel.PullSpec{Repo: "amasok/asagao", Number: 5}); !errors.As(err, &rl) || f.requests != asked {
+		t.Errorf("paused: %v, %d requests", err, f.requests-asked)
+	}
+	if _, err := st.SaveGitHub(ctx, 0, readmodel.GitHubSave{State: map[string]string{keyPausedUntil: "", keyViewerID: "U_other"}}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Pull(ctx, readmodel.PullSpec{Repo: "amasok/asagao", Number: 5}); !errors.Is(err, readmodel.ErrGitHubGeneration) {
+		t.Errorf("another account: %v", err)
+	}
+	if _, err := st.BumpGitHubGeneration(ctx); err != nil {
+		t.Fatal(err)
+	}
+	asked = f.requests
+	if _, err := p.Pull(ctx, readmodel.PullSpec{Repo: "amasok/asagao", Number: 5}); !errors.Is(err, readmodel.ErrGitHubGeneration) || f.requests != asked {
+		t.Errorf("another generation: %v", err)
+	}
 }
 
 func pr(id, repo string, updated time.Time, body string) ghmodel.Pull {

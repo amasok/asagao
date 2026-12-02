@@ -96,6 +96,8 @@ var (
 	ErrUnauthorized = errors.New("github: the token was refused (401)")
 	// ErrRepoNotFound is a repository GitHub does not show to this token.
 	ErrRepoNotFound = errors.New("github: the repository was not found (or is not visible to this token)")
+	// ErrPullNotFound is a pull request GitHub does not show to this token (or no such one).
+	ErrPullNotFound = errors.New("github: the pull request was not found (or is not visible to this token)")
 )
 
 // RateLimitedError is GitHub asking to wait (a secondary rate limit: 403/429 with

@@ -18,7 +18,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/amasok/asagao/internal/app"
-	"github.com/amasok/asagao/internal/auth"
 	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
@@ -83,6 +82,8 @@ type Server struct {
 	Now       func() time.Time
 
 	once stdsync.Once
+	// linkCalls counts link_pull_request and unlink_pull_request (linkCallsPerHour).
+	linkCalls callWindow
 }
 
 // remote is how the tools reach Asana (Server.Remote, or one that never connects). The
@@ -153,7 +154,7 @@ func (s *Server) sync(ctx context.Context, _ *mcp.CallToolRequest, in SyncInput)
 	}
 	var err error
 	if out.Result, err = remote.Sync(ctx, readmodel.SyncOptions{ForceFull: in.Full}); err != nil {
-		if help := auth.LoginHelp(err); help != "" {
+		if help := remote.Help(err); help != "" {
 			return nil, out, fmt.Errorf("sync failed: not logged in to Asana. Tell the user to log in again (they must run it in a terminal): %s", help)
 		}
 		if isErr(err, readmodel.ErrAccountChanged) {
@@ -204,7 +205,7 @@ func (s *Server) pushTarget(ctx context.Context, t app.PushTarget) WriteOutput {
 
 // pushReport is pushTarget with the report of the push (the Asana gids of what t names).
 func (s *Server) pushReport(ctx context.Context, t app.PushTarget) (WriteOutput, app.PushReport) {
-	pushNow := s.usecases(ctx).PushNow(auth.LoginHelp)
+	pushNow := s.usecases(ctx).PushNow(s.remote().Help)
 	// Asana is reached before the push's timeout starts: the connection is kept for later
 	// calls, and making it (a 1Password prompt) does not use up the push's time.
 	pusher, err := s.remote().Pusher(ctx, idgid.PlaceAsana)

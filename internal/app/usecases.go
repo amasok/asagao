@@ -39,6 +39,8 @@ type Ports struct {
 	// Desk and DeskQuery are the local-only (desk:) data's writes and reads (Issue #99).
 	Desk      DeskStore
 	DeskQuery DeskQueryStore
+	// PullLinks is the pull requests linked to tasks by hand (Issue #104).
+	PullLinks PullLinkWriter
 }
 
 // ProjectOpenStore records that a project was opened: from then on, a sync fetches its

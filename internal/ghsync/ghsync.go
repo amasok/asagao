@@ -55,6 +55,7 @@ type Client interface {
 	RepoPulls(ctx context.Context, repo, after string) (ghmodel.Page, error)
 	SearchPulls(ctx context.Context, q, after string) (ghmodel.Page, error)
 	PullNodes(ctx context.Context, ids []string) (ghmodel.Nodes, error)
+	PullByNumber(ctx context.Context, repo string, number int) (ghmodel.Pull, ghmodel.Viewer, ghmodel.Rate, error)
 }
 
 // Store is GitHub's cache as the provider uses it (*store.Store): gh_* only.
@@ -100,6 +101,72 @@ func (p *Provider) Place() gid.Place { return gid.PlaceGitHub }
 
 // Details fetches a pull request's details (the comments): stage 3 of #104.
 func (p *Provider) Details(ctx context.Context, id string) error { return nil }
+
+// Pull fetches one pull request from GitHub, to link it by hand (design 3 章「手で結ぶ・外
+// す」): it writes nothing (the link and the pull request are written together, by the
+// application). It asks nothing while GitHub's sync pauses for the rate limit
+// (*ghmodel.RateLimitedError), nor after a login since the connection
+// (readmodel.ErrGitHubGeneration), nor when the token's account is no longer the one the
+// cache holds (the same: the next sync sees to it). One GitHub does not show is
+// ghmodel.ErrPullNotFound.
+func (p *Provider) Pull(ctx context.Context, spec readmodel.PullSpec) (readmodel.FetchedPull, error) {
+	gen, err := p.st.GitHubGeneration(ctx)
+	if err != nil {
+		return readmodel.FetchedPull{}, err
+	}
+	if gen != p.cfg.Generation {
+		return readmodel.FetchedPull{}, readmodel.ErrGitHubGeneration
+	}
+	state, err := p.st.GitHubState(ctx)
+	if err != nil {
+		return readmodel.FetchedPull{}, err
+	}
+	if until := parseTime(state[keyPausedUntil]); p.cfg.Now().Before(until) {
+		return readmodel.FetchedPull{}, &ghmodel.RateLimitedError{Until: until}
+	}
+	var pr ghmodel.Pull
+	var viewer ghmodel.Viewer
+	switch {
+	case spec.ID != "":
+		got, err := p.c.PullNodes(ctx, []string{strings.TrimPrefix(spec.ID, "gh:")})
+		if err != nil {
+			return readmodel.FetchedPull{}, fetchErr(err)
+		}
+		if len(got.Pulls) != 1 {
+			return readmodel.FetchedPull{}, ghmodel.ErrPullNotFound
+		}
+		pr, viewer = got.Pulls[0], got.Viewer
+	default:
+		pr, viewer, _, err = p.c.PullByNumber(ctx, spec.Repo, spec.Number)
+		if err != nil {
+			return readmodel.FetchedPull{}, fetchErr(err)
+		}
+	}
+	if kept := state[keyViewerID]; viewer.ID == "" || (kept != "" && kept != viewer.ID) {
+		return readmodel.FetchedPull{}, readmodel.ErrGitHubGeneration
+	}
+	out := readmodel.FetchedPull{
+		Pull:       readmodel.PulledPR{Pull: pr, Refs: pullRefs(pr)},
+		Mine:       pr.Author != "" && strings.EqualFold(pr.Author, viewer.Login),
+		Generation: gen,
+	}
+	out.Pull.Body = "" // read for the references only
+	for _, repo := range p.cfg.Repos {
+		if strings.EqualFold(repo, pr.Repo) {
+			out.Watched = true
+		}
+	}
+	return out, nil
+}
+
+// fetchErr is a client's error as the provider's: a refused token is
+// readmodel.ErrTokenRefused (wrapped), so the connection is made again.
+func fetchErr(err error) error {
+	if errors.Is(err, ghmodel.ErrUnauthorized) {
+		return fmt.Errorf("%w: %w", readmodel.ErrTokenRefused, err)
+	}
+	return err
+}
 
 // ErrStaleToken is the provider's token no longer the one saved (another login since): the
 // connection is to be made again with the token read anew.

@@ -16,6 +16,7 @@ import (
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/auth"
+	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
 	"github.com/amasok/asagao/internal/xdg"
 )
@@ -307,7 +308,7 @@ func (a *app) authStatusCmd() *cobra.Command {
 			out := cmd.OutOrStdout()
 			switch {
 			case !st.LoggedIn:
-				fmt.Fprintf(out, "ログインしていません（保存先: %s）\n%s\n", st.TokenStore, auth.ErrNotLoggedIn)
+				fmt.Fprintf(out, "ログインしていません（保存先: %s）\n%s\n", st.TokenStore, readmodel.ErrNotLoggedIn)
 			case st.Env != "":
 				fmt.Fprintf(out, "%s の Personal Access Token を使用中\n", st.Env)
 			default:

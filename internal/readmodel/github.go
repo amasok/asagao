@@ -55,6 +55,47 @@ type GitHubSave struct {
 	ResetFirst  bool
 }
 
+// PullSpec names one pull request: by its repository ("owner/name") and number, or by its
+// node id (ID, "gh:…").
+type PullSpec struct {
+	Repo   string
+	Number int
+	ID     string
+}
+
+// FetchedPull is a pull request fetched from GitHub to link it by hand (design 3 章「手で結
+// ぶ・外す」), with what says whether an agent may link it: the repository is a watched one
+// (Watched), its author is the token's account (Mine). Generation is GitHub's login
+// generation the provider fetched it at: it is written only at that generation.
+type FetchedPull struct {
+	Pull       PulledPR
+	Watched    bool
+	Mine       bool
+	Generation int64
+}
+
+// ManualLink is a link made or removed by hand (item_links, origin 'manual'): pull request
+// Pull ("gh:…") and Asana task Task, by Actor.
+type ManualLink struct {
+	Pull, Task, Actor string
+	Remove            bool
+	// Agent is an actor that is no person in the TUI (MCP, the CLI): what the TUI decided of
+	// the pair stays (ErrPullUnlinkedInTUI, ErrPullLinkedInTUI).
+	Agent bool
+	// Max bounds the pull requests linked by hand to the task (0: none).
+	Max int
+	// Fetched, when set, is the pull request fetched for the link: written with it, at its
+	// generation (else ErrGitHubGeneration, nothing written).
+	Fetched *FetchedPull
+}
+
+// The links by hand refused (design 3 章).
+var (
+	ErrPullLinkLimit     = errors.New("このタスクに結べる PR は 20 個までです")
+	ErrPullUnlinkedInTUI = errors.New("利用者が TUI で外した結び付けです。TUI で結び直してください")
+	ErrPullLinkedInTUI   = errors.New("利用者が TUI で結んだ結び付けです。TUI で外してください")
+)
+
 // PullRefs is a pull request whose references are not all resolved yet (refs_open).
 type PullRefs struct {
 	ID          string // "gh:" + node id
