@@ -173,16 +173,31 @@ func (c *Client) SetFields(ctx context.Context, sets []model.FieldSet) (errs []e
 	return errs, nil
 }
 
-// IsSecondaryLimit reports whether err is GitHub's secondary rate limit without a time to
-// wait (a 403 or 429 saying so; one with Retry-After is a *RateLimitedError).
-func IsSecondaryLimit(err error) bool {
-	var e *APIError
-	return errors.As(err, &e) && (e.Status == http.StatusForbidden || e.Status == http.StatusTooManyRequests) &&
+// SecondaryLimit reports whether e is GitHub's secondary rate limit without a time to wait
+// (a 403 or 429 saying so; one with Retry-After is a *RateLimitedError).
+func (e *APIError) SecondaryLimit() bool {
+	return (e.Status == http.StatusForbidden || e.Status == http.StatusTooManyRequests) &&
 		strings.Contains(strings.ToLower(e.Message), "secondary rate limit")
 }
 
-// ErrorType is the GraphQL error type of err (INSUFFICIENT_SCOPES, FORBIDDEN, NOT_FOUND,
-// …), "" for none.
+// GraphQLType is e's GraphQL error type (INSUFFICIENT_SCOPES, FORBIDDEN, NOT_FOUND, …), ""
+// for none.
+func (e *APIError) GraphQLType() string { return e.Type }
+
+// GraphQLMessage is GitHub's message of e (cut to its bound by the client).
+func (e *APIError) GraphQLMessage() string { return e.Message }
+
+// Answered reports whether GitHub answered the request (a GraphQL error of a 200): what it
+// says is about what was asked, not about the connection.
+func (e *APIError) Answered() bool { return e.Status == http.StatusOK }
+
+// IsSecondaryLimit is (*APIError).SecondaryLimit of err.
+func IsSecondaryLimit(err error) bool {
+	var e *APIError
+	return errors.As(err, &e) && e.SecondaryLimit()
+}
+
+// ErrorType is (*APIError).GraphQLType of err ("" for another error).
 func ErrorType(err error) string {
 	var e *APIError
 	if errors.As(err, &e) {

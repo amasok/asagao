@@ -37,6 +37,11 @@ type fakeClient struct {
 	items       map[string][]ghmodel.ProjectItem
 	details     map[string]ghmodel.ItemDetails
 	itemFail    map[int]error
+	// Writing (push_test.go): the requests of fields set, an error for a field set
+	// (by item id), and one for the next requests to set.
+	sets     [][]ghmodel.FieldSet
+	setFail  map[string]error
+	setsFail []error
 }
 
 func newFake() *fakeClient {

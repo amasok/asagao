@@ -17,4 +17,9 @@ type PushResult struct {
 	// InboxReadOnly is set when Asana refused to mark notifications read / unread (no
 	// notifications:write scope): those changes were dropped (see pushMarkNotification).
 	InboxReadOnly bool `json:"inbox_read_only,omitempty"`
+	// Held says why GitHub's changes were not sent (Issue #106): "pause" (GitHub's rate
+	// limit, until HeldUntil), "scope" (the token may not write), "account" (they were
+	// queued for another account).
+	Held      string `json:"held,omitempty"`
+	HeldUntil string `json:"held_until,omitempty"`
 }
