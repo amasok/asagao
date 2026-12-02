@@ -38,6 +38,7 @@ DDD の考え方で、ドメイン・アプリケーション層・リポジト�
 | [auth-token](../../openspec/specs/auth-token/spec.md) | 認証 |
 | [store-lifecycle](../../openspec/specs/store-lifecycle/spec.md) | ローカルキャッシュ |
 | [write-flow](../../openspec/specs/write-flow/spec.md) | タスクの操作と入り口 |
+| [github-pr-review](../../openspec/specs/github-pr-review/spec.md) | GitHub 連携・GitHub の PR |
 
 ### 使い方
 

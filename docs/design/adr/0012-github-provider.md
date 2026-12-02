@@ -3,7 +3,7 @@
 - 状態: 採用 (Issue #104、方針は #110)
 - 日付: 2026-12-02
 - ADR 0011 の「GitHub を足すときに、新しいパッケージとして並べるかを決める」を決める
-- 設計: `openspec/changes/archive/*-github-pr-review/design.md` (6 章)
+- 設計: `openspec/changes/archive/2026-12-02-github-pr-review/design.md` (6 章)
 
 ## 背景
 
