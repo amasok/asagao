@@ -3,7 +3,7 @@
 - 状態: 採用 (Issue #121、方針は #110)
 - 日付: 2026-12-02
 - ADR 0008 と 0010 の「送る手段は入り口が渡す」のうち、`*sync.Syncer` を入り口が作って持つ部分を置き換える。送り方 (すぐ送るか、何秒試すか) を入り口が決めることは変えない
-- 設計: `openspec/changes/archive/…-place-providers/design.md` (4 章)。GitHub 連携 (#104〜#106) の方針の案も同じ設計にある
+- 設計: `openspec/changes/archive/2026-12-02-place-providers/design.md` (4 章)。GitHub 連携 (#104〜#106) の方針の案も同じ設計にある
 
 ## 背景
 
