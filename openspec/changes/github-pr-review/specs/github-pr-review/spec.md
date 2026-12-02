@@ -41,11 +41,11 @@ GitHub の PAT は、keychain ではサービス `asagao`・ユーザー `github
 - **THEN** 何も保存せず、エラーになる
 
 ### Requirement: PR の参照からタスクに結び付ける
-GitHub の提供元は、見るリポジトリ (設定 `github.repos`) の PR のうち、作者が自分か `authorAssociation` が `OWNER`・`MEMBER`・`COLLABORATOR` のものだけについて、タイトル・本文 (先頭の 64 KiB) からコミットと同じ形の参照と Asana のタスクの URL を、ブランチ名から gid とカスタム ID の候補を読む (MUST)。すべての提供元の同期のあとで、gid は Asana のキャッシュにあるタスクだけ、カスタム ID は今のカスタム ID の解決 (Asana に聞くのは 1 回の同期で 20 個まで) で、ブランチ名のカスタム ID の候補はキャッシュと前に見つけた対応だけで解決し、`item_links` の `ref`・`text` の行を入れ直す。解決できない参照は次の同期でもう一度試す。PR から Asana のタスクを完了にはしない。
+GitHub の提供元は、見るリポジトリ (設定 `github.repos`) の PR と自分が関わる PR (`is:pr involves:@me`) について、作者によらず、タイトル・本文 (先頭の 64 KiB) からコミットと同じ形の参照と Asana のタスクの URL を、ブランチ名から gid とカスタム ID の候補を読む (MUST)。すべての提供元の同期のあとで、gid は Asana のキャッシュにあるタスクだけ、カスタム ID は今のカスタム ID の解決 (Asana に聞くのは 1 回の同期で 20 個まで) で、ブランチ名のカスタム ID の候補はキャッシュと前に見つけた対応だけで解決し、`item_links` の `ref`・`text` の行を入れ直す。解決できない参照は次の同期でもう一度試す。PR から Asana のタスクを完了にはしない。
 
 #### Scenario: 外の人の PR
 - **WHEN** 公開の見るリポジトリに、`authorAssociation` が `NONE` の人が、本文にキャッシュにあるタスクの gid を書いた PR を出す
-- **THEN** その PR はタスクに結び付かない
+- **THEN** その PR はタスクに結び付き、TUI の詳細には「外の人の PR」、MCP と `--json` には `"external": true` と `author_association` が出る
 
 #### Scenario: カスタム ID をたくさん書いた PR
 - **WHEN** 本文に Asana で見つからないカスタム ID を 50 個書いた PR を取る
@@ -69,7 +69,7 @@ GitHub の提供元は、見るリポジトリ (設定 `github.repos`) の PR �
 - **THEN** その参照は結ばずに残し、Asana につながった次の同期で結ぶ
 
 ### Requirement: 手で結ぶ・外す
-`asagao pr link <タスク> <PR>` と TUI の「＋ PR を結び付ける」は、PR を GitHub から取ってから `manual` の結び付けを作る (MUST)。GitHub につながらなければ何も書かない。2 回結んでも 1 行。`pr unlink` と TUI の「結び付けを外す」は `manual` の行を `removed` にし、本文から読んだ同じ組があっても出さない。タスクは Asana のタスク (`gid.IsServer`) だけを受け付ける。PR は `https://github.com/<owner>/<name>/pull/<番号>` か `<owner>/<name>#<番号>` の形だけを受け付ける。
+`asagao pr link <タスク> <PR>`・TUI の「＋ PR を結び付ける」・MCP の `link_pull_request` は、PR がキャッシュに無ければ GitHub から取ってから `manual` の結び付けを作り、書き手 (`tui`・`cli:agent`・`mcp:<名前>`) を `actor` に記録する (MUST)。GitHub につながらなければ何も書かない。2 回結んでも 1 行。`pr unlink`・TUI の「結び付けを外す」・MCP の `unlink_pull_request` は `manual` の行を `removed` にし、本文から読んだ同じ組があっても出さない。タスクは Asana のタスク (`gid.IsServer`) だけを受け付ける。PR は `https://github.com/<owner>/<name>/pull/<番号>` か `<owner>/<name>#<番号>` の形だけを受け付ける。
 根拠: 実装で書く (design.md 3 章)
 
 #### Scenario: 本文にある結び付けを外す
@@ -79,6 +79,26 @@ GitHub の提供元は、見るリポジトリ (設定 `github.repos`) の PR �
 #### Scenario: オフラインで結ぶ
 - **WHEN** GitHub につながらない状態で `pr link` を実行する
 - **THEN** 「GitHub につながらないので結び付けられません」と出し、`item_links` は変わらない
+
+### Requirement: MCP から結ぶ・外すときの決まり
+MCP の `link_pull_request` が結べるのは、キャッシュにある PR、見るリポジトリの PR、作者が自分の PR だけにする (MUST)。ほかの PR は保存せずに断る。TUI が外した組を MCP と CLI は結び直せず、TUI が結んだ組を MCP と CLI は外せない。読み取りだけで起動した MCP サーバーには `link_pull_request`・`unlink_pull_request` を登録しない。1 つの MCP サーバーのプロセスで、2 つのツールは合わせて 1 時間に 60 回まで。1 つのタスクに手で結べる PR は 20 個まで。
+根拠: 実装で書く (design.md 3 章)
+
+#### Scenario: 関係のない非公開の PR を結ぼうとする
+- **WHEN** MCP の `link_pull_request` に、キャッシュに無く、見るリポジトリでもなく、作者が自分でもない PR を渡す
+- **THEN** 結び付けを作らず、その PR を `gh_pulls` に保存しない
+
+#### Scenario: 利用者が外したものを結び直そうとする
+- **WHEN** TUI で外した PR とタスクの組を、MCP の `link_pull_request` で結ぼうとする
+- **THEN** 「利用者が TUI で外した結び付けです」のエラーになり、`removed` のまま
+
+### Requirement: 自分が関わる PR の検索の量
+設定 `github.involves` が true (既定) のとき、GitHub の提供元は 1 回の同期で `is:pr involves:@me` の検索を 1 本、4 ページ (200 件) まで行い、見るリポジトリの PR は飛ばす (MUST)。1 回の同期の GitHub への要求は、見るリポジトリ・検索・取り直しを合わせて 100 本までにし、超えた分は次の同期に回す。結び付きが無く 30 日より前に更新された PR の行は片付ける。
+根拠: 実装で書く (design.md 4 章)
+
+#### Scenario: 検索にたくさん当たる
+- **WHEN** 偽の GitHub の検索が 1,000 件を返せる状態で同期する
+- **THEN** その同期で取るのは 200 件までで、`providers` の `warnings` に残りを取らなかったことが出る
 
 ### Requirement: PR の取り方
 GitHub の提供元は同期のたびに、見るリポジトリの PR を `updatedAt` の新しい順に前回の印まで取り (初回は 30 日以内、1 リポジトリ 1 回 500 件まで)、それに加えて、結び付いた PR のうちキャッシュに行が無いものと下書き・オープンのものをすべて取り直す (MUST)。印を進めるのは、前回の印か 30 日に届いたときと 500 件に当たったときだけで、途中で失敗したら前の印のままにする。参照の無い PR は保存しない。
