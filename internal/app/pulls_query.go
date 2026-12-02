@@ -32,6 +32,14 @@ type TaskPullsView struct {
 	RemovedByAI []readmodel.PullSummary
 }
 
+// GitHubView is the state of GitHub's provider (not in use without a store to read).
+func (q Query) GitHubView(ctx context.Context) (readmodel.GitHubView, error) {
+	if q.Pulls == nil {
+		return readmodel.GitHubView{}, nil
+	}
+	return q.Pulls.GitHubView(ctx)
+}
+
 // PullsOfTask is task taskGID's pull requests with their details (design 7 章), the most
 // worth attention first.
 func (q Query) PullsOfTask(ctx context.Context, taskGID string) (TaskPullsView, error) {
