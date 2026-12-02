@@ -192,3 +192,9 @@ flowchart TD
 | 書き出し | `asagao local export [--output <file>]`（JSON。`store.db` を消す前に） |
 
 詳しくは [手元だけのタスクのデータの安全](local.md#データの安全) にあります。
+
+## asagao を更新したら
+
+asagao を新しい版に更新したら、動いている MCP サーバー（と TUI）を再起動してください。Claude Code なら、Claude Code を開き直すか `/mcp` から asana を再接続します。
+
+新しい版が最初に起動したときに、ローカルストアを新しい形に移行します（移行の前の写しは `~/.local/share/asagao/backups/` に残ります。[前の版に戻す手順](setup.md#更新したあと前の版に戻す)）。更新の前から動いている MCP サーバーは古い版のままなので、移行の後のローカルストアを正しく読み書きできず、同期や書き込みが再起動まで失敗することがあります。
