@@ -5,13 +5,15 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/plan"
 )
 
-// Every outbox kind can be sent, and nothing else is registered.
+// Every outbox kind of Asana's can be sent, and nothing else is registered (GitHub's are
+// GitHub's provider's, #106).
 func TestEveryKindHasAHandler(t *testing.T) {
-	kinds := outbox.AllKinds()
+	kinds := outbox.KindsOf(gid.PlaceAsana)
 	if len(kinds) != 37 {
 		t.Errorf("%d kinds, want 37", len(kinds))
 	}
