@@ -436,6 +436,7 @@ func errText(err error) string {
 	var ns *app.DeskNotSavedError
 	var sent *readmodel.DeskSentError
 	var copying *readmodel.DeskCopySendingError
+	var unsupported *app.DeskUnsupportedError
 	switch {
 	case errors.As(err, &ns):
 		s := "保存できませんでした (" + errText(ns.Err) + ")"
@@ -458,6 +459,8 @@ func errText(err error) string {
 			return deskDeleteSending
 		}
 		return deskSendingNow
+	case errors.As(err, &unsupported) && unsupported.TUI != "":
+		return unsupported.TUI
 	case errors.Is(err, app.ErrDeskUnsupported):
 		return "手元のデータには使えません"
 	case errors.Is(err, readmodel.ErrNotFound) && strings.Contains(err.Error(), localgid.DeskPrefix):
