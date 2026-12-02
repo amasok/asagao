@@ -71,8 +71,8 @@ func (p UploadPolicy) Open(path string) (*os.File, error) {
 	}
 	f, err := openNoFollow(real)
 	if err != nil {
-		if _, lerr := os.Lstat(real); lerr == nil {
-			return nil, errUploadChanged // the name is a symlink now (O_NOFOLLOW refused it)
+		if hitSymlink(err) {
+			return nil, errUploadChanged // a symlink in the path now (O_NOFOLLOW refused it)
 		}
 		return nil, err
 	}

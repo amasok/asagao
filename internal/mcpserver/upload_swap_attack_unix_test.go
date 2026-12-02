@@ -3,10 +3,10 @@
 package mcpserver
 
 import (
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -66,16 +66,17 @@ func TestUploadOpenAttackFolderSwapRace(t *testing.T) {
 
 // The file swapped between itself and a hard link to a secret: never the secret.
 //
-// Skipped on macOS (#124): while a rename over the name is in flight, a lookup of the name
-// can still return the old file (the secret) after its link count has already dropped to
-// 1, so both the open and the Lstat see "the secret, one link" for a moment. No check
-// made from user space by the path can close that window; under heavy CPU load the test
-// failed about once in 1000 runs. TestUploadOpenHardLinkSwappedAroundStat keeps the
-// property (a count read before the name was swapped back is not trusted) on every OS.
-// The window left is #126.
+// Skipped (#124): while a rename over the name is in flight, a lookup of the name can
+// still return the old file (the secret) after its link count has already dropped to 1,
+// so both the open and the Lstat see "the secret, one link" for a moment (seen on macOS
+// under heavy CPU load, about once in 1000 runs; Linux reads the count without the
+// inode's lock too). No check made from user space by the path can close that window.
+// TestUploadOpenHardLinkSwappedAroundStat keeps the property (a count read before the
+// name was swapped back is not trusted) on every OS, in a fixed order. The window left
+// is #126. Run with ASAGAO_RACE_TESTS=1 to try it anyway.
 func TestUploadOpenAttackHardLinkSwapRace(t *testing.T) {
-	if runtime.GOOS == "darwin" {
-		t.Skip("macOS: a lookup during a rename can return the old file with its new link count, a window user space cannot close (#124)")
+	if os.Getenv("ASAGAO_RACE_TESTS") == "" {
+		t.Skip("a lookup during a rename can return the old file with its new link count, a window user space cannot close (#124, #126); set ASAGAO_RACE_TESTS=1 to run")
 	}
 	allowed := t.TempDir()
 	secret := write(t, filepath.Join(t.TempDir(), ".ssh", "id_ed25519"))
@@ -152,6 +153,41 @@ func TestUploadOpenHardLinkSwappedAroundStat(t *testing.T) {
 		b, _ := io.ReadAll(f)
 		f.Close()
 		t.Fatalf("Open returned the file (%q), want refused as a hard link", b)
+	}
+	if !strings.Contains(err.Error(), "hard link") {
+		t.Fatalf("Open = %v, want refused as a hard link (the swap was not caught by the link count)", err)
+	}
+}
+
+// #124: the folders are walked with search permission only. A folder above the allowed
+// one that may be passed through but not listed (0711) does not stop the upload, and a
+// file that cannot be opened is reported as it is, not as "changed; try again".
+func TestUploadOpenThroughSearchOnlyFolder(t *testing.T) {
+	root := mustEval(t.TempDir())
+	pass := filepath.Join(root, "pass")
+	allowed := filepath.Join(pass, "allowed")
+	must(t, os.MkdirAll(allowed, 0o700))
+	file := filepath.Join(allowed, "a.txt")
+	must(t, os.WriteFile(file, []byte("public"), 0o600))
+	locked := filepath.Join(allowed, "locked.txt")
+	must(t, os.WriteFile(locked, []byte("x"), 0o000))
+	must(t, os.Chmod(pass, 0o111))
+	t.Cleanup(func() { _ = os.Chmod(pass, 0o700) })
+	p := UploadPolicy{Allowed: []string{allowed}}
+
+	f, err := p.Open(file)
+	if err != nil {
+		t.Fatalf("Open through a search-only folder: %v", err)
+	}
+	b, err := io.ReadAll(f)
+	f.Close()
+	if err != nil || string(b) != "public" {
+		t.Fatalf("read = %q, %v; want public", b, err)
+	}
+	if os.Geteuid() != 0 { // root may open a 0000 file
+		if _, err := p.Open(locked); err == nil || errors.Is(err, errUploadChanged) {
+			t.Fatalf("Open(0000 file) = %v, want the permission error itself", err)
+		}
 	}
 }
 
