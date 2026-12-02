@@ -15,6 +15,8 @@ func testWiring() Wiring {
 		APIClient:         wire.APIClient,
 		OpenStore:         StoreOpener(wire.OpenStore, wire.UseCases, wire.Port),
 		CheckPAT:          wire.CheckPAT,
+		CheckGitHub:       wire.CheckGitHubToken,
+		GHToken:           wire.GHToken,
 		Searches:          config.SearchFile{},
 		Actor:             wire.CLIActor,
 	}

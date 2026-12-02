@@ -3,21 +3,24 @@
 設計のレビューと、利用者の確認の後に実装する。design.md 10 章の 3 段に分け、どの段も 1 つの PR で `go build ./... && go vet ./... && go test -race ./...` が通る単位にする。本物の GitHub には書き込まない (読み取りだけで、テストは `internal/testsupport/fakegithub`)。
 
 ## 1. 土台 (段 1)
-- [ ] 1.1 `gid`: `PlaceGitHub`・`gh:` の前置き・`String()` が `github`・`ParsePlace`。`capability.Of(github)` は項目も操作もない表
-- [ ] 1.2 PP 7 章: `app.route` → `gid.PlaceOf`、`LocalOnly` → `PlaceOf == PlaceDesk`、backend を map に、`ErrReadOnlyPlace`・`UnsupportedFieldsError`。テスト: `gh:` の id への書き込みが Asana の outbox にも手元にも書かない。#107 のテストの文を意図して直す
-- [ ] 1.3 `tokenstore.New(cfg, provider)`。GitHub の keychain のユーザー `github`・1Password の `<item>-github`・`token-github.json`。Asana のキーとファイルは変わらない (テストで確かめる)
-- [ ] 1.4 設定 `[github]` (`token`・`repos`)。`repos` の形と 30 個の上限を `validate` で確かめる
-- [ ] 1.5 `internal/github`: GraphQL のクライアント (固定の URL、リダイレクトを断る、8 MiB の上限、rateLimit と Retry-After の読み取り、エラーの文の termsafe と 200 字)、`viewer` のクエリ、`gh auth token` (シェルなし・10 秒・4 KiB)
-- [ ] 1.6 `auth login/logout/status --provider github` (`migrate` は Asana だけ)。PAT は隠した入力か標準入力、`viewer` で確かめてから保存し、見るリポジトリが空なら案内。`token = "gh"` のときは保存しない。`auth status` (と `--json` の `github`) は GitHub を使っているときだけ足す。`auth` の説明文を直す。ログイン・ログアウトで `generation` を進める (段 2 で表ができてから)
-- [ ] 1.7 archtest: `internal/github` をアダプターの層に、入り口が import しない。入り口が `auth.LoginHelp`・`ErrNotLoggedIn`・`ErrLoginReplaced` を直に見ない
-- [ ] 1.8 テスト: トークンが `api.github.com` (偽のサーバー) 以外に送られない (リダイレクト)、エラーの文・ログにトークンが出ない、gh が無い・失敗する・空白を含む出力を返す
+- [x] 1.1 `gid`: `PlaceGitHub`・`gh:` の前置き・`String()` が `github`・`ParsePlace`。`capability.Of(github)` は項目も操作もない表
+- [x] 1.2 PP 7 章: `app.route` → `gid.PlaceOf`、`LocalOnly` → `PlaceOf == PlaceDesk`、backend を map に、`ErrReadOnlyPlace`・`UnsupportedFieldsError`。テスト: `gh:` の id への書き込みが Asana の outbox にも手元にも書かない。#107 のテストの文を意図して直す
+  - 実装メモ: backend は map でなく各 `backend()` の switch に GitHub の枝 (`readOnly`) を足した。`UnsupportedFieldsError` は作らず、GitHub は項目の検査より前に `ReadOnlyPlaceError` で断る (手元の文はそのまま)。`PlaceUnknown` (`gh:new:1`・`PVTI_…` など) は今までどおり Asana の outbox に回して #107 の allowlist で断る (PP 7 章との違い)
+- [x] 1.3 `tokenstore.New(cfg, provider)`。GitHub の keychain のユーザー `github`・1Password の `<item>-github`・`token-github.json`。Asana のキーとファイルは変わらない (テストで確かめる)
+- [x] 1.4 設定 `[github]` (`token`・`repos`・`involves`)。`repos` の形と 30 個の上限を `validate` で確かめる
+- [x] 1.5 `internal/github`: GraphQL のクライアント (固定の URL、リダイレクトを断る、8 MiB の上限、rateLimit と Retry-After の読み取り、エラーの文の termsafe と 200 字)、`viewer` のクエリ、`gh auth token` (シェルなし・10 秒・4 KiB)
+- [x] 1.6 `auth login/logout/status --provider github` (`migrate` は Asana だけ)。PAT は隠した入力か標準入力、`viewer` で確かめてから保存し、見るリポジトリが空なら案内。`token = "gh"` のときは保存しない。`auth status` (と `--json` の `github`) は GitHub を使っているときだけ足す。`auth` の説明文を直す。ログイン・ログアウトで `generation` を進める (マイグレーション 28 を段 1 に入れたので段 1 で済ませた)
+- [x] 1.7 archtest: `internal/github` をアダプターの層に、入り口が import しない。(入り口が `auth.LoginHelp`・`ErrNotLoggedIn`・`ErrLoginReplaced` を直に見ない検査は、Remote が GitHub の案内を返せるようになる 2.5 に移した)
+- [x] 1.8 テスト: トークンが `api.github.com` (偽のサーバー) 以外に送られない (リダイレクト)、エラーの文・ログにトークンが出ない、gh が無い・失敗する・空白を含む出力を返す
 
 ## 2. 取って結ぶ (段 2)
 - [ ] 2.1 マイグレーション 28 (`gh_state`・`gh_pulls`・`item_links`)。`store/gh*.go`・`store/links*.go` (`ReplaceRefsTx`・`LinkManual`・`UnlinkManual`・`LinksOf`・`ResetGitHub`)
+  - 段 1 で済み: マイグレーション 28、`GitHubGeneration`・`BumpGitHubGeneration`・`ResetGitHub` (`<db>.sync.github.lock` を 10 秒まで待つ)。残りは `ReplaceRefsTx`・`LinkManual`・`UnlinkManual`・`LinksOf`
 - [ ] 2.2 archtest の前置きの表 (`tables_test.go`): `desk_*`・`item_links`・`gh_*` の書いてよい場所、`internal/sync` が `gh_*`・`item_links` に触らない、`internal/ghsync` が Asana の表に触らない、`reset.go` の消す一覧に出ない
+  - 段 1 で済み: `gh_*`・`item_links` の SQL は store の `schema`・`gh*`・`links*` のファイルだけ (`internal/sync`・`reset` も含めて検査)。残りは `internal/ghsync` が Asana の表に触らない検査
 - [ ] 2.3 `commitref.ParseText`・`ParseBranch` (URL・カスタム ID の候補・64 KiB・50 個)。今の `Parse` のテストはそのまま通る
 - [ ] 2.4 `internal/ghsync`: 見るリポジトリの差分 (印・初回 30 日・10 ページ・失敗したら印を進めない・`--full` で印を消す)、結び付いた PR の取り直し (`gh_pulls` の行が無いものと、下書き・オープンのもの。`nodes`、一部の null・FORBIDDEN は `missing`)、自分が関わる PR の検索 (1 本・4 ページ・見るリポジトリの PR は飛ばす・印は `search:involves`・上限に当たったら `before` で続きから)、参照の無い PR を保存しない、結び付かない 30 日より古い PR の片付け、1 回の同期の要求 100 本まで (取り直し → 見るリポジトリの回り順 → 検索)、PR・レビュー・コメントごとの `author_association` と `external`、上限で切る (UTF-8 の途中で切らない・1 PR の詳細 256 KiB)、形の確かめ、変数で渡すクエリ、60 秒の間隔 (`Interactive` ではかけない)・詳細の 60 秒、`<db>.sync.github.lock`、`remaining < 200`・Retry-After・`RATE_LIMITED` で休む (最大 1 時間)、`generation` を書く前に確かめる、アカウントが変わったらトークンを読み直してから `ResetGitHub`
-- [ ] 2.5 `app.Provider`・`RemoteConfig.GitHub`・Remote が Asana → GitHub → 解決の順に回す。提供元ごとの接続と捨て直し。GitHub のエラーは `providers[].error` で、Asana の結果と終了コードは変わらない。`Details`・`Online`・`LoginHelp` を置き場所で回す
+- [ ] 2.5 `app.Provider`・`RemoteConfig.GitHub`・Remote が Asana → GitHub → 解決の順に回す。提供元ごとの接続と捨て直し。GitHub のエラーは `providers[].error` で、Asana の結果と終了コードは変わらない。`Details`・`Online`・`LoginHelp` を置き場所で回す。archtest: 入り口が `auth.LoginHelp`・`ErrNotLoggedIn`・`ErrLoginReplaced` を直に見ない (1.7 から移した。今は TUI・CLI・MCP が直に見ている)
 - [ ] 2.6 `app.PullLinks`: 解決 (キャッシュにある gid だけ・カスタム ID は今の `ResolveCustomIDs` で 1 回の同期 20 個まで・候補はキャッシュだけ・`refs_open`・`refs_asked_at`)、手で結ぶ (GitHub から取ってから)・外す (`removed`)、書き手 (`actor`)、1 タスク 20 個まで、TUI が決めた組を CLI・MCP がやり直さない
 - [ ] 2.7 CLI `pr link`・`pr unlink`、MCP `link_pull_request`・`unlink_pull_request` (結べる PR を絞る・読み取りだけの起動では登録しない・1 時間 60 回)、`sync --json` と MCP `sync_status`・`sync` の `providers`
 - [ ] 2.8 テスト:
