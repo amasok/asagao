@@ -111,7 +111,7 @@ var entryToEntry = map[string][]string{
 // using a module, delete it here, so that the permission does not stay behind.
 var external = map[string][]string{
 	"modernc.org/sqlite":              {"internal/store"},
-	"golang.org/x/sys":                {"internal/store", "internal/imageview"},
+	"golang.org/x/sys":                {"internal/store", "internal/imageview", "internal/mcpserver"},
 	"golang.org/x/term":               {"internal/imageview", "internal/cli"},
 	"github.com/zalando/go-keyring":   {"internal/auth/tokenstore"},
 	"github.com/pelletier/go-toml/v2": {"internal/config"},

@@ -139,3 +139,65 @@ func TestFindSentTaskWhereGone(t *testing.T) {
 		t.Errorf("403 taken as not there: %+v %v", f, err)
 	}
 }
+
+// A 404 to another account (logged in as someone else) only says that account cannot
+// see where the send was to go: the task may be there, so it stays not known (Issue
+// #118), and so does a list without the task. Before the first sync (or after a reset)
+// there is no other account: the logged-in one's answer counts, as for Push.
+func TestFindSentTaskNotFoundToAnotherAccount(t *testing.T) {
+	for _, tc := range []struct {
+		name, synced, asana string
+		empty               bool // a list without the task (200), not a 404
+		known               bool // not found is trusted
+	}{
+		{"another account", "me", "other", false, false},
+		{"another account, an empty list", "me", "other", true, false},
+		{"nothing synced", "", "other", false, true},
+		{"the same account", "me", "me", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch r.URL.Path {
+				case "/users/me":
+					_, _ = w.Write([]byte(`{"data":{"gid":"` + tc.asana + `"}}`))
+				case "/tasks", "/tasks/p/subtasks":
+					if tc.empty {
+						_, _ = w.Write([]byte(`{"data":[]}`))
+						return
+					}
+					w.WriteHeader(http.StatusNotFound)
+					_, _ = w.Write([]byte(`{"errors":[{"message":"not found"}]}`))
+				default:
+					t.Errorf("unexpected %s", r.URL)
+				}
+			}))
+			defer srv.Close()
+			ctx := context.Background()
+			st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer st.Close()
+			if tc.synced != "" {
+				if err := st.SetMeGID(ctx, tc.synced); err != nil {
+					t.Fatal(err)
+				}
+			}
+			c := asana.NewClient(srv.Client())
+			c.BaseURL = srv.URL
+			c.MaxRetries = 0
+			s := &Syncer{API: c, Store: st, now: func() time.Time { return now.Add(time.Hour) }}
+			for _, q := range []readmodel.SentTaskQuery{
+				{Project: "p", Name: "上げた", Since: now},
+				{Parent: "p", Name: "上げた", Since: now},
+				{Assignee: "me", Workspace: "w", Name: "上げた", Since: now},
+			} {
+				f, err := s.FindSentTask(ctx, q)
+				if f.GID != "" || (err == nil) != tc.known {
+					t.Errorf("%+v: %+v %v, want known %v", q, f, err, tc.known)
+				}
+			}
+		})
+	}
+}

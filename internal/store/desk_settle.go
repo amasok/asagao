@@ -326,6 +326,17 @@ func (s *Store) DeskSettleMaybe(ctx context.Context, g string, found readmodel.S
 			}
 			return w.log(desk.ActionMaybeCleared, g, t.ProjectGID, t.Name)
 		}
+		// Another desk task was sent as it, or settled as it meanwhile (two of one name
+		// checked at once): it is not this one's too (Issue #118).
+		var taken int
+		if err := w.tx.QueryRowContext(w.ctx, `SELECT count(*) FROM desk_tasks d WHERE d.gid <> ?1 AND (d.sent_to = ?2
+			OR (d.sent_to <> '' AND EXISTS (SELECT 1 FROM sync_state s WHERE s.key = ?3 || d.sent_to AND s.value = ?2)))`,
+			g, real, resultPrefixTask).Scan(&taken); err != nil {
+			return err
+		}
+		if taken > 0 {
+			return readmodel.ErrDeskSentTaken
+		}
 		action := desk.ActionSent
 		if found.Several {
 			action = desk.ActionSentEarliest

@@ -4,10 +4,12 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -104,9 +106,25 @@ type Wiring struct {
 
 func Execute(w Wiring) {
 	if err := NewRoot(w).ExecuteContext(context.Background()); err != nil {
-		fmt.Fprintln(os.Stderr, "error:", termsafe.String(err.Error()))
+		fmt.Fprintln(os.Stderr, "error:", termsafe.String(cliMessage(err)))
 		os.Exit(1)
 	}
+}
+
+// cliMessage is err's text in the CLI's words: the part an error said in MCP's words
+// (its tools and arguments, usecase.CLIWorded) is said as the CLI says it (Issue #118).
+func cliMessage(err error) string {
+	msg := err.Error()
+	var w usecase.CLIWorded
+	if errors.As(err, &w) {
+		if t := w.CLIText(); t != "" {
+			if own := w.Error(); strings.Contains(msg, own) {
+				return strings.Replace(msg, own, t, 1)
+			}
+			return t
+		}
+	}
+	return msg
 }
 
 func (a *app) tokenStore() (auth.TokenStore, error) { return auth.OpenTokenStore(a.cfg.Auth) }
