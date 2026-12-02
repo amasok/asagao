@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/gid"
+	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -21,6 +22,9 @@ type fakeProvider struct {
 
 func (f *fakeProvider) Place() gid.Place                      { return gid.PlaceGitHub }
 func (f *fakeProvider) Details(context.Context, string) error { return nil }
+func (f *fakeProvider) Pull(context.Context, readmodel.PullSpec) (readmodel.FetchedPull, error) {
+	return readmodel.FetchedPull{}, ghmodel.ErrPullNotFound
+}
 func (f *fakeProvider) Sync(context.Context, readmodel.SyncOptions) (readmodel.SyncResult, error) {
 	f.syncs++
 	r := f.res

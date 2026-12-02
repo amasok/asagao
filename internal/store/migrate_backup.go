@@ -154,7 +154,7 @@ func (s *Store) backupBeforeMigrate(ctx context.Context, v int) error {
 			"空きを作ってからやり直すか、写しを残さずに移行するなら %s=1 を付けて起動してください",
 			dir, keep, err, SkipMigrationBackupEnv)
 	}
-	s.backupNotice = fmt.Sprintf("ストアを新しい版に移行する前の写しを %s に残せませんでした (%v)。Asana のキャッシュだけなので、写しなしで移行しました", dir, err)
+	s.backupNotice = fmt.Sprintf("ストアを新しい版に移行する前の写しを %s に残せませんでした (%v)。同期し直せば戻るキャッシュ (Asana・GitHub) だけなので、写しなしで移行しました", dir, err)
 	return nil
 }
 

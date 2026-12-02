@@ -235,6 +235,16 @@ func (r *Remote) LoginHelp(err error) (gid.Place, string) {
 	return gid.PlaceUnknown, help
 }
 
+// Help is LoginHelp's text only ("" when err is no login problem): what the entry points
+// show, of Asana or GitHub, without looking at the authentication themselves.
+func (r *Remote) Help(err error) string {
+	if r == nil {
+		return ""
+	}
+	_, help := r.LoginHelp(err)
+	return help
+}
+
 // connect gives the connection: the one held, or a new one. Callers at the same time
 // wait for the same connection; each stops waiting when its ctx is done (the connection
 // goes on and is kept if it succeeds).
@@ -421,6 +431,13 @@ func (r *Remote) Details(ctx context.Context, id string) error {
 		return err
 	}
 	return r.done(h, h.p.FetchDetails(ctx, id))
+}
+
+// FetchPull fetches pull request spec from GitHub, to link it by hand (ManualLinks): each
+// pull request once in PullFetchInterval (ErrPullFetchedLately), ErrProviderNotSetUp when
+// GitHub is not in use. It writes nothing.
+func (r *Remote) FetchPull(ctx context.Context, spec readmodel.PullSpec) (readmodel.FetchedPull, error) {
+	return r.gh.pull(ctx, r.cfg.ConnectLimit, spec, time.Now())
 }
 
 // OpenProject fetches an opened project's tasks when they are not cached yet (see

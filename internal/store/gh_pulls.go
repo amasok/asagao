@@ -62,6 +62,37 @@ func (s *Store) SaveGitHub(ctx context.Context, gen int64, w readmodel.GitHubSav
 	return gen, err
 }
 
+// GitHubPullOf is the id ("gh:…") of the pull request spec names in GitHub's cache: by its
+// id, or its repository (whatever its case) and number. readmodel.ErrNotFound when it is
+// not kept (or kept only as missing on GitHub, without its repository).
+func (s *Store) GitHubPullOf(ctx context.Context, spec readmodel.PullSpec) (string, error) {
+	var id string
+	var err error
+	if spec.ID != "" {
+		err = s.db.QueryRowContext(ctx, "SELECT id FROM gh_pulls WHERE id = ? AND repo <> ''", ghID(spec.ID)).Scan(&id)
+	} else {
+		err = s.db.QueryRowContext(ctx, "SELECT id FROM gh_pulls WHERE repo = ? COLLATE NOCASE AND number = ? ORDER BY fetched_at DESC LIMIT 1",
+			spec.Repo, spec.Number).Scan(&id)
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", readmodel.ErrNotFound
+	}
+	return id, err
+}
+
+// GitHubPullBrief is pull request id as GitHub's cache keeps it, with the token's login
+// (gh_state viewer_login): only its id when it is not kept, or kept only as missing.
+func (s *Store) GitHubPullBrief(ctx context.Context, id string) (readmodel.PullBrief, error) {
+	b := readmodel.PullBrief{ID: ghID(id)}
+	err := s.db.QueryRowContext(ctx, `SELECT repo, number, title, author, author_association,
+		COALESCE((SELECT value FROM gh_state WHERE key = 'viewer_login'), '') FROM gh_pulls WHERE id = ? AND repo <> ''`, b.ID).
+		Scan(&b.Repo, &b.Number, &b.Title, &b.Author, &b.AuthorAssociation, &b.Viewer)
+	if errors.Is(err, sql.ErrNoRows) {
+		return readmodel.PullBrief{ID: b.ID}, nil
+	}
+	return b, err
+}
+
 func ghID(nodeID string) string {
 	if strings.HasPrefix(nodeID, "gh:") {
 		return nodeID

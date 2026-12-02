@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"net/http"
 	"regexp"
 	"strings"
@@ -73,6 +74,45 @@ const pullNodesQuery = `query PullNodes($ids: [ID!]!) {
   rateLimit { remaining resetAt cost }
   nodes(ids: $ids) { ... on PullRequest { ...PR } }
 }` + pullFields
+
+const pullByNumberQuery = `query PullByNumber($owner: String!, $name: String!, $number: Int!) {
+  viewer { id login }
+  rateLimit { remaining resetAt cost }
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) { ...PR } }
+}` + pullFields
+
+// PullByNumber is pull request number of repository repo ("owner/name"), with the viewer
+// and the rate limit. One GitHub does not show (no such repository or pull request, or not
+// visible to this token: GitHub answers null with a NOT_FOUND error) is
+// model.ErrPullNotFound, as is a repo or number not of its form (nothing is asked then: a
+// number is GraphQL's Int, 32 bits).
+func (c *Client) PullByNumber(ctx context.Context, repo string, number int) (model.Pull, model.Viewer, model.Rate, error) {
+	owner, name, ok := strings.Cut(repo, "/")
+	if !ok || !settings.ValidGitHubRepo(repo) || number <= 0 || number > math.MaxInt32 {
+		return model.Pull{}, model.Viewer{}, model.Rate{}, model.ErrPullNotFound
+	}
+	r, err := c.Query(ctx, pullByNumberQuery, map[string]any{"owner": owner, "name": name, "number": number})
+	if err != nil {
+		return model.Pull{}, model.Viewer{}, model.Rate{}, err
+	}
+	var d struct {
+		head
+		Repository *struct {
+			PullRequest *rawPull `json:"pullRequest"`
+		} `json:"repository"`
+	}
+	if err := json.Unmarshal(r.Data, &d); err != nil {
+		return model.Pull{}, model.Viewer{}, model.Rate{}, &APIError{Status: http.StatusOK, Message: "the answer is not of the expected form"}
+	}
+	if d.Repository == nil || d.Repository.PullRequest == nil || d.Repository.PullRequest.ID == "" {
+		return model.Pull{}, d.viewer(), r.Rate, model.ErrPullNotFound
+	}
+	p, ok := d.Repository.PullRequest.pull()
+	if !ok || p.Number != number || !strings.EqualFold(p.Repo, repo) {
+		return model.Pull{}, d.viewer(), r.Rate, model.ErrPullNotFound
+	}
+	return p, d.viewer(), r.Rate, nil
+}
 
 // RepoPulls is one page of repository repo's ("owner/name") pull requests, the most recently
 // updated first, after cursor after ("" the first page). A repository GitHub does not show

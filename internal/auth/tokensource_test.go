@@ -15,6 +15,15 @@ import (
 	"github.com/amasok/asagao/internal/config"
 )
 
+// The login errors are readmodel's values (the entry points look at them there, #104),
+// and the help still says where a Personal Access Token is made.
+func TestLoginErrorsAreReadmodels(t *testing.T) {
+	if !strings.Contains(ErrNotLoggedIn.Error(), PATConsoleURL) || LoginHelp(fmt.Errorf("x: %w", ErrNotLoggedIn)) == "" ||
+		LoginHelp(fmt.Errorf("x: %w", ErrLoginReplaced)) == "" {
+		t.Errorf("ErrNotLoggedIn = %q", ErrNotLoggedIn)
+	}
+}
+
 type memStore struct {
 	caches  bool
 	saved   []tokenstore.Credentials

@@ -19,6 +19,7 @@ func testWiring() Wiring {
 		GHToken:           wire.GHToken,
 		Searches:          config.SearchFile{},
 		Actor:             wire.CLIActor,
+		LoginHelp:         wire.LoginHelp,
 	}
 }
 

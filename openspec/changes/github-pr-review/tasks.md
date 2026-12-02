@@ -14,20 +14,24 @@
 - [x] 1.8 テスト: トークンが `api.github.com` (偽のサーバー) 以外に送られない (リダイレクト)、エラーの文・ログにトークンが出ない、gh が無い・失敗する・空白を含む出力を返す
 
 ## 2. 取って結ぶ (段 2)
-- [ ] 2.1 マイグレーション 28 (`gh_state`・`gh_pulls`・`item_links`)。`store/gh*.go`・`store/links*.go` (`ReplaceRefsTx`・`LinkManual`・`UnlinkManual`・`LinksOf`・`ResetGitHub`)
+- [x] 2.1 マイグレーション 28 (`gh_state`・`gh_pulls`・`item_links`)。`store/gh*.go`・`store/links*.go` (`ReplaceRefsTx`・`LinkManual`・`UnlinkManual`・`LinksOf`・`ResetGitHub`)
   - 段 1 で済み: マイグレーション 28、`GitHubGeneration`・`BumpGitHubGeneration`・`ResetGitHub` (`<db>.sync.github.lock` を 10 秒まで待つ)。残りは `ReplaceRefsTx`・`LinkManual`・`UnlinkManual`・`LinksOf`
   - 2a で済み: `SaveGitHub` (世代を確かめて 1 つのトランザクションで書く・`ResetFirst`・片付け)・`replaceRefsTx`・`SetGitHubRefs`・`GitHubOpenRefs`・`GitHubPullsToRefetch`・`GitHubLinkedTasks` (`LinksOf` の代わり)・`LinkManual`・`UnlinkManual` (`removed` は本文の同じ組も隠す)・`TryLockGitHub`・`GitHubState`・`GitHubStatus`。残りは 2b: `desk_irreplaceable.go` に `manual` の結び付けを数える、1 タスク 20 個までの数え方
+  - 2b で済み: `SetPullLink` (1 つのトランザクションで、20 個までを数え、agent は TUI が決めた組をやり直さない、取った PR を同じ世代で一緒に書く)・`GitHubPullOf`・`PullLinked`。`irreplaceable` が手で結んだ・外した結び付けを数える (表は `links.go` の `manualLinksKept` が読む)
 - [ ] 2.2 archtest の前置きの表 (`tables_test.go`): `desk_*`・`item_links`・`gh_*` の書いてよい場所、`internal/sync` が `gh_*`・`item_links` に触らない、`internal/ghsync` が Asana の表に触らない、`reset.go` の消す一覧に出ない
   - 段 1 で済み: `gh_*`・`item_links` の SQL は store の `schema`・`gh*`・`links*` のファイルだけ (`internal/sync`・`reset` も含めて検査)。残りは `internal/ghsync` が Asana の表に触らない検査
   - 2a で済み: `internal/ghsync` は store を import せず、その `Store` の口は GitHub のキャッシュのメソッドだけ (`TestGitHubProviderStaysOnGitHub`)。2 つの表をつなぐ問い合わせは `gh*`・`links*` のどちらに置いてもよい
 - [x] 2.3 `commitref.ParseText`・`ParseBranch` (URL・カスタム ID の候補・64 KiB・50 個)。今の `Parse` のテストはそのまま通る
 - [x] 2.4 `internal/ghsync` (2a。1 PR の詳細 256 KiB と詳細の 60 秒は、詳細を取る段 3 で): 見るリポジトリの差分 (印・初回 30 日・10 ページ・失敗したら印を進めない・`--full` で印を消す)、結び付いた PR の取り直し (`gh_pulls` の行が無いものと、下書き・オープンのもの。`nodes`、一部の null・FORBIDDEN は `missing`)、自分が関わる PR の検索 (1 本・4 ページ・見るリポジトリの PR は飛ばす・印は `search:involves`・上限に当たったら `before` で続きから)、参照の無い PR を保存しない、結び付かない 30 日より古い PR の片付け、1 回の同期の要求 100 本まで (取り直し → 見るリポジトリの回り順 → 検索)、PR・レビュー・コメントごとの `author_association` と `external`、上限で切る (UTF-8 の途中で切らない・1 PR の詳細 256 KiB)、形の確かめ、変数で渡すクエリ、60 秒の間隔 (`Interactive` ではかけない)・詳細の 60 秒、`<db>.sync.github.lock`、`remaining < 200`・Retry-After・`RATE_LIMITED` で休む (最大 1 時間)、`generation` を書く前に確かめる、アカウントが変わったらトークンを読み直してから `ResetGitHub`
-- [ ] 2.5 `app.Provider`・`RemoteConfig.GitHub`・Remote が Asana → GitHub → 解決の順に回す。提供元ごとの接続と捨て直し。GitHub のエラーは `providers[].error` で、Asana の結果と終了コードは変わらない。`Details`・`Online`・`LoginHelp` を置き場所で回す。archtest: 入り口が `auth.LoginHelp`・`ErrNotLoggedIn`・`ErrLoginReplaced` を直に見ない (1.7 から移した。今は TUI・CLI・MCP が直に見ている)
+- [x] 2.5 `app.Provider`・`RemoteConfig.GitHub`・Remote が Asana → GitHub → 解決の順に回す。提供元ごとの接続と捨て直し。GitHub のエラーは `providers[].error` で、Asana の結果と終了コードは変わらない。`Details`・`Online`・`LoginHelp` を置き場所で回す。archtest: 入り口が `auth.LoginHelp`・`ErrNotLoggedIn`・`ErrLoginReplaced` を直に見ない (1.7 から移した。今は TUI・CLI・MCP が直に見ている)
   - 2a で済み: `app.Provider`・`ErrProviderNotSetUp`・`RemoteConfig.GitHub`・`RemoteConfig.Links`、Asana → GitHub → 解決の順、GitHub の接続は Asana と別 (トークンを受け付けない・世代が変わったら捨て直す)、`Online`・`Connect`・`Details`・`LoginHelp` を `gh:` で回す、`SyncOptions.Interactive` (TUI の `r`・`asagao sync`)、`sync --json` と MCP `sync`・`sync_status` の `providers`、wire の組み立て (`wire.GitHub`・`wire.PullLinks`・`cli.GitHubOf`)、入り口が `internal/ghsync`・`internal/github` を import しない検査。残りは 2b: `auth.LoginHelp` などの archtest (入り口の書き換えが要る)
-- [ ] 2.6 `app.PullLinks`: 解決 (キャッシュにある gid だけ・カスタム ID は今の `ResolveCustomIDs` で 1 回の同期 20 個まで・候補はキャッシュだけ・`refs_open`・`refs_asked_at`)、手で結ぶ (GitHub から取ってから)・外す (`removed`)、書き手 (`actor`)、1 タスク 20 個まで、TUI が決めた組を CLI・MCP がやり直さない
+  - 2b で済み: `entryForbiddenCalls` に `auth.LoginHelp`・`ErrNotLoggedIn`・`ErrLoginReplaced`。入り口は `Remote.Help` と `readmodel.ErrNotLoggedIn`・`ErrLoginReplaced` (auth は同じ値) を見る。Remote には配線 (`cli.Wiring.LoginHelp` = `wire.LoginHelp`) が渡す
+- [x] 2.6 `app.PullLinks`: 解決 (キャッシュにある gid だけ・カスタム ID は今の `ResolveCustomIDs` で 1 回の同期 20 個まで・候補はキャッシュだけ・`refs_open`・`refs_asked_at`)、手で結ぶ (GitHub から取ってから)・外す (`removed`)、書き手 (`actor`)、1 タスク 20 個まで、TUI が決めた組を CLI・MCP がやり直さない
   - 2a で済み: `PullLinks.Resolve` (`TaskByCustomID` を直に呼ぶ。Asana が答えた API のエラーはその ID だけ、つながらなければ残りを聞かない、の決まりは `ResolveCustomIDs` と同じ)。残りは 2b: 手で結ぶ・外す・書き手・20 個・TUI が決めた組
-- [ ] 2.7 CLI `pr link`・`pr unlink`、MCP `link_pull_request`・`unlink_pull_request` (結べる PR を絞る・読み取りだけの起動では登録しない・1 時間 60 回)、`sync --json` と MCP `sync_status`・`sync` の `providers`
+  - 2b で済み: `app.ManualLinks` (`UseCases.PullLinks`)・`ParsePullSpec`。キャッシュに無い PR は `Remote.FetchPull` (`Provider.Pull`、PR ごとに 60 秒に 1 回、休み中・世代違い・アカウント違いは取らない) で取ってから結ぶ。書き手は WithDesk の書き手 (CLI の `cli` は `cli:agent` に)。外すのは GitHub に聞かない (キャッシュにある PR か、結び付けのある `gh:` の id)
+- [x] 2.7 CLI `pr link`・`pr unlink`、MCP `link_pull_request`・`unlink_pull_request` (結べる PR を絞る・読み取りだけの起動では登録しない・1 時間 60 回)、`sync --json` と MCP `sync_status`・`sync` の `providers`
   - 2a で済み: `providers` (2.5)。残りは 2b
+  - 2b で済み: `asagao pr link|unlink <タスク> <PR>` (`--json`、link に `--offline`)、MCP の 2 つのツール (書き込みのできるサーバーだけ・合わせて 1 時間に 60 回・失敗も数える)。docs/mcp.md の表に 2 行 (ツールと文書をずらさないテストのため。説明の文書は段 3)
 - [ ] 2.8 テスト:
   - GitHub を使っていないとき、`sync --json`・`sync_status`・`task show --json` の出力が今と同じで、偽の GitHub にリクエストが届かない
   - GitHub が 500・401・上限のとき、Asana の同期の結果と終了コードは同じで、`providers` にエラーが出る

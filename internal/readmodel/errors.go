@@ -21,6 +21,16 @@ var ErrPushBusy = errors.New("別のプロセスが未送信の変更を送信�
 // deletions.
 var ErrAccountChanged = errors.New("ログイン中の Asana アカウントが、ローカルのデータを同期したアカウントと違うため送れません")
 
+// ErrNotLoggedIn is no Asana login: neither ASANA_TOKEN nor stored credentials
+// (internal/auth gives the same value under the same name; the entry points look at this
+// one, #104).
+var ErrNotLoggedIn = errors.New("ログインしていません。`asagao auth login --pat` で Personal Access Token（https://app.asana.com/0/my-apps" +
+	" で作成）を登録するか、`asagao auth login` で OAuth ログインしてください")
+
+// ErrLoginReplaced is a running OAuth session finding the store now holds a login for
+// another (or an unknown) user (internal/auth gives the same value under the same name).
+var ErrLoginReplaced = errors.New("別の場所で別のアカウントにログインし直されました。新しいログインで同期し直します")
+
 // ErrUnsentChanges is returned by Reset (without force) when local changes have not been
 // sent to Asana yet; Reset then deletes nothing.
 var ErrUnsentChanges = errors.New("Asana に送っていない変更があります")

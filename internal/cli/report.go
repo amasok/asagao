@@ -11,7 +11,6 @@ import (
 	"github.com/spf13/cobra"
 
 	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
-	"github.com/amasok/asagao/internal/auth"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/richtext"
@@ -221,7 +220,7 @@ func (a *app) pushText(ctx context.Context, st *Local, rep usecase.PushReport, d
 // pushUseCase is the use case that sends the outbox right after a write. Failing to send
 // is not an error for the command: the change is saved locally and the next sync sends it.
 func (a *app) pushUseCase(st *Local) usecase.PushNow {
-	return st.App.PushNow(auth.LoginHelp)
+	return st.App.PushNow(a.wiring.LoginHelp)
 }
 
 // pushConnect connects to Asana for pushUseCase. A dry run never gets there.
