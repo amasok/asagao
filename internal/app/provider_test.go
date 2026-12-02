@@ -77,10 +77,15 @@ func (s *fakeLinkStore) CachedTasks(_ context.Context, gids []string) (map[strin
 func (s *fakeLinkStore) CustomIDTaskGID(_ context.Context, id string) (string, error) {
 	return s.known[id], nil
 }
-func (s *fakeLinkStore) SetGitHubRefs(_ context.Context, id string, tasks []string, open bool, askedAt string, _ time.Time) error {
+func (s *fakeLinkStore) SetGitHubRefs(_ context.Context, id, _ string, tasks []string, open bool, askedAt string, _ time.Time) error {
 	s.set[id], s.opened[id] = tasks, open
 	if askedAt != "" {
 		s.asked[id] = askedAt
+		for i := range s.open { // as the store keeps it
+			if s.open[i].ID == id {
+				s.open[i].RefsAskedAt = askedAt
+			}
+		}
 	}
 	return nil
 }
@@ -172,11 +177,23 @@ func TestResolve(t *testing.T) {
 	if len(asana.asks) != MaxCustomIDAsks || slices.Contains(asana.asks, "eng-42") {
 		t.Errorf("asked %d: %v", len(asana.asks), asana.asks)
 	}
-	if !slices.Equal(st.set["gh:PR_3"], []string{"333"}) || !st.opened["gh:PR_3"] || st.asked["gh:PR_3"] != "" {
+	if !slices.Equal(st.set["gh:PR_3"], []string{"333"}) || !st.opened["gh:PR_3"] || st.asked["gh:PR_3"] != "u3#20" {
 		t.Errorf("PR_3: %v open %v asked %q", st.set["gh:PR_3"], st.opened["gh:PR_3"], st.asked["gh:PR_3"])
 	}
 	if links != 3 {
 		t.Errorf("links = %d", links)
+	}
+	// The next syncs go on with the next 20, then the last 10; then nothing is asked.
+	st.known["ENG-AA"] = "333" // found, as TaskByCustomID remembers it
+	for _, want := range []int{20, 10, 0} {
+		asana.asks = nil
+		PullLinks{St: st}.Resolve(context.Background(), asana)
+		if len(asana.asks) != want || slices.Contains(asana.asks, "ENG-AA") {
+			t.Fatalf("asked %d (want %d): %v", len(asana.asks), want, asana.asks)
+		}
+	}
+	if st.asked["gh:PR_3"] != "u3" || st.opened["gh:PR_3"] || !slices.Equal(st.set["gh:PR_3"], []string{"333"}) {
+		t.Errorf("PR_3 at the end: asked %q open %v links %v", st.asked["gh:PR_3"], st.opened["gh:PR_3"], st.set["gh:PR_3"])
 	}
 }
 

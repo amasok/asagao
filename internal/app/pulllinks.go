@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,7 +22,9 @@ type PullLinkStore interface {
 	GitHubOpenRefs(ctx context.Context) ([]readmodel.PullRefs, error)
 	CachedTasks(ctx context.Context, gids []string) (map[string]bool, error)
 	CustomIDTaskGID(ctx context.Context, customID string) (string, error)
-	SetGitHubRefs(ctx context.Context, pullID string, tasks []string, open bool, askedAt string, now time.Time) error
+	// SetGitHubRefs writes pull request pullID's links read from its text, only if it is
+	// still at version (as GitHubOpenRefs read it): else another process saved it since.
+	SetGitHubRefs(ctx context.Context, pullID, version string, tasks []string, open bool, askedAt string, now time.Time) error
 }
 
 // PullLinks links the pull requests of the places to the Asana tasks they refer to.
@@ -35,7 +38,7 @@ type PullLinks struct {
 //   - a gid is linked only when the task is in the Asana cache (a ten-digit number in a
 //     branch name or a timestamp is no task);
 //   - a custom ID is asked of Asana (find; nil when offline), at most MaxCustomIDAsks in
-//     one sync, and for a pull request only when it changed since it was last asked;
+//     one sync, each once for a pull request's updated_at (the rest at the next sync);
 //     else, or when Asana cannot be reached, as found before;
 //   - a candidate (from a branch name) only as found before, never asked.
 //
@@ -79,9 +82,11 @@ func (l PullLinks) Resolve(ctx context.Context, find CustomIDFinder) (int, error
 			}
 		}
 		unresolved := false
-		mayAsk := p.RefsAskedAt != p.UpdatedAt // changed since Asana was last asked
-		askedAll := true
-		asked := false
+		// How far Asana was asked about this pull request's custom IDs at its updated_at:
+		// those asked are not asked again until the pull request changes; the next ones are
+		// asked from there (a pull request with more than MaxCustomIDAsks goes on next time).
+		done, from := askedProgress(p.RefsAskedAt, p.UpdatedAt)
+		progress, going, customs := from, true, 0
 		for _, r := range p.Refs {
 			switch {
 			case r.TaskGID != "":
@@ -97,22 +102,29 @@ func (l PullLinks) Resolve(ctx context.Context, find CustomIDFinder) (int, error
 					unresolved = true
 				}
 			case r.CustomID != "":
-				if !mayAsk || find == nil || asks == 0 {
+				i := customs
+				customs++
+				if done || i < from { // asked already: found (then known) or unknown to Asana
+					add(l.knownCustomID(ctx, r.CustomID))
+					continue
+				}
+				if find == nil || asks == 0 {
 					if g := l.knownCustomID(ctx, r.CustomID); g != "" {
 						add(g)
-					} else if mayAsk {
-						unresolved, askedAll = true, false
+					} else {
+						unresolved = true
 					}
+					going = false
 					continue
 				}
 				asks--
 				g, err := find.TaskByCustomID(ctx, r.CustomID)
 				switch {
-				case err == nil:
+				case err == nil, errors.Is(err, readmodel.ErrNotFound): // not found: not asked again until the pull request changes
 					add(g)
-					asked = true
-				case errors.Is(err, readmodel.ErrNotFound):
-					asked = true // Asana does not know it: not asked again until the pull request changes
+					if going {
+						progress = i + 1
+					}
 				default:
 					asanaErr = err
 					var apiErr *model.Error
@@ -124,20 +136,41 @@ func (l PullLinks) Resolve(ctx context.Context, find CustomIDFinder) (int, error
 					} else {
 						unresolved = true
 					}
-					askedAll = false
+					going = false
 				}
 			}
 		}
 		askedAt := ""
-		if asked && askedAll {
+		switch {
+		case done || customs == 0:
+		case progress == customs:
 			askedAt = p.UpdatedAt
+		case progress > from:
+			askedAt = p.UpdatedAt + "#" + strconv.Itoa(progress)
 		}
-		if err := l.St.SetGitHubRefs(ctx, p.ID, tasks, unresolved, askedAt, now()); err != nil {
+		if err := l.St.SetGitHubRefs(ctx, p.ID, p.Version, tasks, unresolved, askedAt, now()); err != nil {
 			return links, err
 		}
 		links += len(tasks)
 	}
 	return links, asanaErr
+}
+
+// askedProgress reads refs_asked_at: done when every custom ID was asked at updated_at
+// ("<updated_at>"), else how many were ("<updated_at>#<n>"; 0 for another updated_at).
+func askedProgress(askedAt, updatedAt string) (done bool, n int) {
+	at, count, partial := strings.Cut(askedAt, "#")
+	if at != updatedAt || askedAt == "" {
+		return false, 0
+	}
+	if !partial {
+		return true, 0
+	}
+	n, err := strconv.Atoi(count)
+	if err != nil || n < 0 {
+		return false, 0
+	}
+	return false, n
 }
 
 // knownCustomID is the task found before for a custom ID, as written or in capitals.

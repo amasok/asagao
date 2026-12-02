@@ -152,7 +152,8 @@ func (p *Provider) sync(ctx context.Context, o readmodel.SyncOptions, res *readm
 		res.Skipped = "recent"
 		return nil
 	}
-	r := &run{p: p, now: now, state: state, budget: MaxRequests, res: res, set: map[string]string{}, pulls: map[string]readmodel.PulledPR{}}
+	r := &run{p: p, now: now, state: state, budget: MaxRequests, res: res, set: map[string]string{},
+		pulls: map[string]readmodel.PulledPR{}, counted: map[string]bool{}}
 	if o.ForceFull { // --full: every mark goes, as at the first sync
 		for k := range state {
 			if isMark(k) {
@@ -176,7 +177,7 @@ func (p *Provider) sync(ctx context.Context, o readmodel.SyncOptions, res *readm
 		// filled again from the start, without asking (design 5 章).
 		viewer := r.viewer
 		r = &run{p: p, now: now, state: map[string]string{}, budget: r.budget, res: res, set: map[string]string{},
-			pulls: map[string]readmodel.PulledPR{}, reset: true, viewer: viewer, viewerChecked: true}
+			pulls: map[string]readmodel.PulledPR{}, counted: map[string]bool{}, reset: true, viewer: viewer, viewerChecked: true}
 		res.Warnings = append(res.Warnings, "GitHub のアカウントが変わったので、GitHub のキャッシュを消して取り直しました")
 		runErr = r.fetch(ctx)
 	}
@@ -213,6 +214,7 @@ type run struct {
 	// the ids GitHub gave nothing for.
 	set     map[string]string
 	pulls   map[string]readmodel.PulledPR
+	counted map[string]bool // the pulls with references, or linked (PlaceSyncResult.Pulls)
 	missing []string
 	reset   bool
 	// viewer is the token's account, from the first answer; viewerChecked once it was
@@ -315,15 +317,17 @@ func (r *run) failed(err error) error {
 	return err
 }
 
-// keep keeps a pull request fetched, with the references read from it. One without
-// references is left out (nothing could link it), unless always (a linked one fetched
-// again): the store then drops its links read from the text.
+// keep keeps a pull request fetched, with the references read from it; always is a linked
+// one fetched again. Pulls counts those with references and the linked ones.
 func (r *run) keep(p ghmodel.Pull, always bool) {
 	refs := pullRefs(p)
-	if _, ok := r.pulls[p.ID]; len(refs) == 0 && !always && !ok {
-		return
+	if always || len(refs) > 0 {
+		r.counted[p.ID] = true
 	}
 	p.Body = "" // read for the references only
+	// Every pull request goes to the store, the ones without references too: it keeps only
+	// those it keeps already or that are linked, and drops their references and links read
+	// from the text (a reference removed from the body).
 	r.pulls[p.ID] = readmodel.PulledPR{Pull: p, Refs: refs}
 }
 
@@ -383,6 +387,10 @@ func (r *run) repos(ctx context.Context) error {
 		if err := r.repo(ctx, repo); err != nil {
 			if errors.Is(err, errStop) {
 				r.set[keyNextRepo] = repo
+			} else if !errors.Is(err, errAccountChanged) {
+				// A repository failing every time (a heavy query's 502) goes last next
+				// time, so it does not keep the others from being fetched.
+				r.set[keyNextRepo] = repos[(start+k+1)%len(repos)]
 			}
 			return err
 		}
@@ -526,7 +534,7 @@ func (r *run) save(ctx context.Context, runErr error) error {
 	for _, id := range slices.Sorted(maps.Keys(r.pulls)) {
 		w.Pulls = append(w.Pulls, r.pulls[id])
 	}
-	r.res.Pulls = len(w.Pulls)
+	r.res.Pulls = len(r.counted)
 	w.State[keyFetchedAt] = r.now.UTC().Format(time.RFC3339)
 	if r.viewer.ID != "" {
 		w.State[keyViewerID], w.State[keyViewerLogin] = r.viewer.ID, r.viewer.Login

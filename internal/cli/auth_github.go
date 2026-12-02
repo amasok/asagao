@@ -116,11 +116,11 @@ func (a *app) withStore(cmd *cobra.Command, fn func(Store) error) error {
 	return fn(st.Store)
 }
 
-// bumpGitHub moves GitHub's login generation on, so that a running TUI or MCP server reads
-// the new token before it writes what it fetches.
+// bumpGitHub records the login: the generation moves on, so that a running TUI or MCP server
+// reads the new token before it writes what it fetches, and syncs use GitHub from now on.
 func (a *app) bumpGitHub(cmd *cobra.Command) {
 	err := a.withStore(cmd, func(st Store) error {
-		_, err := st.BumpGitHubGeneration(cmd.Context())
+		_, err := st.LoginGitHub(cmd.Context())
 		return err
 	})
 	if err != nil {

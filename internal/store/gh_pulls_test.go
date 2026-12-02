@@ -87,7 +87,7 @@ func TestGitHubRefs(t *testing.T) {
 		}
 	}
 	save(pulled("PR_a", ghNow, ref))
-	must(t, st.SetGitHubRefs(ctx, "gh:PR_a", []string{"111"}, false, "", ghNow))
+	must(t, st.SetGitHubRefs(ctx, "gh:PR_a", ghVersion(t, st, "gh:PR_a"), []string{"111"}, false, "", ghNow))
 	_, err := st.db.ExecContext(ctx, `INSERT INTO item_links(kind, src_place, src_id, dst_place, dst_id, state, origin, actor)
 		VALUES('ref', 'github', 'gh:PR_a', 'asana', '222', 'active', 'manual', 'tui')`)
 	must(t, err)
@@ -106,7 +106,7 @@ func TestGitHubRefs(t *testing.T) {
 	if ids, _ := st.GitHubPullsToRefetch(ctx); !slices.Equal(ids, []string{"PR_a"}) {
 		t.Errorf("refetch = %v", ids)
 	}
-	if _, err := st.SaveGitHub(ctx, 0, readmodel.GitHubSave{PruneBefore: ghNow.Add(time.Hour)}, ghNow); err != nil {
+	if _, err := st.SaveGitHub(ctx, 0, readmodel.GitHubSave{PruneBefore: ghNow.Add(time.Hour)}, ghNow.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	if count(t, st, "SELECT count(*) FROM gh_pulls") != 1 {
@@ -120,7 +120,7 @@ func TestGitHubRefs(t *testing.T) {
 		t.Error("not marked missing")
 	}
 	// A pull request no longer kept is left alone by SetGitHubRefs.
-	must(t, st.SetGitHubRefs(ctx, "gh:PR_zz", []string{"111"}, false, "", ghNow))
+	must(t, st.SetGitHubRefs(ctx, "gh:PR_zz", "", []string{"111"}, false, "", ghNow))
 	if count(t, st, "SELECT count(*) FROM item_links WHERE src_id = 'gh:PR_zz'") != 0 {
 		t.Error("linked a pull request not kept")
 	}
@@ -134,7 +134,7 @@ func TestManualLinks(t *testing.T) {
 	if _, err := st.SaveGitHub(ctx, 0, readmodel.GitHubSave{Pulls: []readmodel.PulledPR{pulled("PR_a", ghNow, readmodel.PullRef{TaskGID: "111"})}}, ghNow); err != nil {
 		t.Fatal(err)
 	}
-	must(t, st.SetGitHubRefs(ctx, "gh:PR_a", []string{"111"}, false, "", ghNow))
+	must(t, st.SetGitHubRefs(ctx, "gh:PR_a", ghVersion(t, st, "gh:PR_a"), []string{"111"}, false, "", ghNow))
 	must(t, st.UnlinkManual(ctx, "gh:PR_a", "111", "tui", ghNow))
 	if got, _ := st.GitHubLinkedTasks(ctx, "gh:PR_a"); len(got) != 0 {
 		t.Errorf("a removed pair is shown: %v", got)
@@ -149,6 +149,108 @@ func TestManualLinks(t *testing.T) {
 	}
 }
 
+// ghVersion is a pull request's row version, as GitHubOpenRefs reads it.
+func ghVersion(t *testing.T, st *Store, id string) string {
+	t.Helper()
+	var v string
+	must(t, st.db.QueryRowContext(context.Background(), "SELECT fetched_at FROM gh_pulls WHERE id = ?", id).Scan(&v))
+	return v
+}
+
+// Resolving writes only over the row it read: a save by another process since wins.
+func TestSetGitHubRefsOverTheRowRead(t *testing.T) {
+	ctx := context.Background()
+	st := openGH(t)
+	save := func(at time.Time, refs ...readmodel.PullRef) {
+		t.Helper()
+		if _, err := st.SaveGitHub(ctx, 0, readmodel.GitHubSave{Pulls: []readmodel.PulledPR{pulled("PR_a", at, refs...)}}, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(ghNow, readmodel.PullRef{TaskGID: "111"})
+	read := ghVersion(t, st, "gh:PR_a")
+	save(ghNow.Add(time.Second), readmodel.PullRef{TaskGID: "222"}) // another process, meanwhile
+	must(t, st.SetGitHubRefs(ctx, "gh:PR_a", read, []string{"111"}, false, "", ghNow))
+	if got, _ := st.GitHubLinkedTasks(ctx, "gh:PR_a"); len(got) != 0 {
+		t.Errorf("an old read wrote: %v", got)
+	}
+	if open, _ := st.GitHubOpenRefs(ctx); len(open) != 1 || open[0].Refs[0].TaskGID != "222" {
+		t.Errorf("open = %+v", open)
+	}
+}
+
+// A pull request saved without references drops its references and its links from the
+// text, also when they were not all resolved (a task cached later is not linked).
+func TestReferencesRemoved(t *testing.T) {
+	ctx := context.Background()
+	st := openGH(t)
+	w := func(refs ...readmodel.PullRef) readmodel.GitHubSave {
+		return readmodel.GitHubSave{Pulls: []readmodel.PulledPR{pulled("PR_a", ghNow, refs...)}}
+	}
+	if _, err := st.SaveGitHub(ctx, 0, w(readmodel.PullRef{TaskGID: "999"}), ghNow); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SaveGitHub(ctx, 0, w(), ghNow.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if open, _ := st.GitHubOpenRefs(ctx); len(open) != 0 {
+		t.Errorf("still open: %+v", open)
+	}
+}
+
+// An id GitHub gives nothing for, not kept, gets a missing row; it is fetched again.
+func TestMissingWithoutRow(t *testing.T) {
+	ctx := context.Background()
+	st := openGH(t)
+	must(t, st.LinkManual(ctx, "gh:PR_gone", "111", "tui", ghNow))
+	if _, err := st.SaveGitHub(ctx, 0, readmodel.GitHubSave{Missing: []string{"PR_gone"}}, ghNow); err != nil {
+		t.Fatal(err)
+	}
+	if count(t, st, "SELECT count(*) FROM gh_pulls WHERE id = 'gh:PR_gone' AND missing = 1") != 1 {
+		t.Error("no missing row")
+	}
+	if ids, _ := st.GitHubPullsToRefetch(ctx); !slices.Equal(ids, []string{"PR_gone"}) {
+		t.Errorf("refetch = %v", ids)
+	}
+}
+
+// What a sync fetched is not pruned by the same save (it is resolved after it).
+func TestPruneSparesThisSync(t *testing.T) {
+	ctx := context.Background()
+	st := openGH(t)
+	old := ghNow.AddDate(0, 0, -45)
+	w := readmodel.GitHubSave{Pulls: []readmodel.PulledPR{pulled("PR_old", old, readmodel.PullRef{TaskGID: "1"})}, PruneBefore: ghNow.AddDate(0, 0, -30)}
+	if _, err := st.SaveGitHub(ctx, 0, w, ghNow); err != nil {
+		t.Fatal(err)
+	}
+	if count(t, st, "SELECT count(*) FROM gh_pulls") != 1 {
+		t.Error("pruned what it fetched")
+	}
+}
+
+// A login is recorded; a logout deletes the mark; another account keeps it.
+func TestGitHubLoggedIn(t *testing.T) {
+	ctx := context.Background()
+	st := openGH(t)
+	if in, _ := st.GitHubLoggedIn(ctx); in {
+		t.Fatal("logged in at first")
+	}
+	g, err := st.LoginGitHub(ctx)
+	if err != nil || g != 1 {
+		t.Fatalf("login: %d, %v", g, err)
+	}
+	if _, err := st.SaveGitHub(ctx, 1, readmodel.GitHubSave{ResetFirst: true}, ghNow); err != nil {
+		t.Fatal(err)
+	}
+	if in, _ := st.GitHubLoggedIn(ctx); !in {
+		t.Error("another account forgot the login")
+	}
+	must(t, st.ResetGitHub(ctx))
+	if in, _ := st.GitHubLoggedIn(ctx); in {
+		t.Error("logged in after the logout")
+	}
+}
+
 func TestPruneUnlinked(t *testing.T) {
 	ctx := context.Background()
 	st := openGH(t)
@@ -158,7 +260,7 @@ func TestPruneUnlinked(t *testing.T) {
 	if _, err := st.SaveGitHub(ctx, 0, w, ghNow); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.SaveGitHub(ctx, 0, readmodel.GitHubSave{PruneBefore: ghNow.AddDate(0, 0, -30)}, ghNow); err != nil {
+	if _, err := st.SaveGitHub(ctx, 0, readmodel.GitHubSave{PruneBefore: ghNow.AddDate(0, 0, -30)}, ghNow.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	if count(t, st, "SELECT count(*) FROM gh_pulls WHERE id = 'gh:PR_new'") != 1 || count(t, st, "SELECT count(*) FROM gh_pulls") != 1 {

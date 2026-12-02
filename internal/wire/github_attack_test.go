@@ -62,6 +62,9 @@ func newAttackWorld(t *testing.T) *attackWorld {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
+	if _, err := st.LoginGitHub(ctx); err != nil {
+		t.Fatal(err)
+	}
 	f := fakegithub.New(t)
 	cfg := settings.Config{}
 	cfg.GitHub.Repos = []string{"o/r"}

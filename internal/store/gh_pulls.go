@@ -27,18 +27,22 @@ func (s *Store) SaveGitHub(ctx context.Context, gen int64, w readmodel.GitHubSav
 		}
 		if w.ResetFirst {
 			var err error
-			if gen, err = resetGitHubTx(ctx, tx); err != nil {
+			if gen, err = resetGitHubTx(ctx, tx, true); err != nil {
 				return err
 			}
 		}
-		at := now.UTC().Format(time.RFC3339)
+		// To the nanosecond: resolving writes only over the row it read (SetGitHubRefs).
+		at := now.UTC().Format(time.RFC3339Nano)
 		for _, p := range w.Pulls {
 			if err := savePullTx(ctx, tx, p, at); err != nil {
 				return err
 			}
 		}
 		for _, id := range w.Missing {
-			if _, err := tx.ExecContext(ctx, "UPDATE gh_pulls SET missing = 1 WHERE id = ?", ghID(id)); err != nil {
+			// A row for one not kept (linked by hand, the cache emptied since, then gone
+			// from GitHub), so that it can be shown as missing.
+			if _, err := tx.ExecContext(ctx, `INSERT INTO gh_pulls(id, repo, number, missing, fetched_at) VALUES(?, '', 0, 1, ?)
+				ON CONFLICT(id) DO UPDATE SET missing = 1`, ghID(id), at); err != nil {
 				return err
 			}
 		}
@@ -46,9 +50,10 @@ func (s *Store) SaveGitHub(ctx context.Context, gen int64, w readmodel.GitHubSav
 			return err
 		}
 		if !w.PruneBefore.IsZero() {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM gh_pulls WHERE updated_at < ? AND id NOT IN
+			// Not what this sync fetched: it is resolved after the save.
+			if _, err := tx.ExecContext(ctx, `DELETE FROM gh_pulls WHERE updated_at < ? AND fetched_at <> ? AND id NOT IN
 				(SELECT l.src_id FROM item_links l WHERE `+shownLink+`)`,
-				w.PruneBefore.UTC().Format(time.RFC3339)); err != nil {
+				w.PruneBefore.UTC().Format(time.RFC3339), at); err != nil {
 				return err
 			}
 		}
@@ -138,12 +143,13 @@ func savePullTx(ctx context.Context, tx *sql.Tx, p readmodel.PulledPR, at string
 // SetGitHubRefs writes what resolving pull request pullID's references gave: its links read
 // from the text become exactly tasks; open says some reference is still unresolved (tried
 // again at the next sync); askedAt, when not "", is the pull request's updated_at when Asana
-// was asked for its custom IDs. A pull request no longer kept (GitHub's cache emptied since)
-// is left alone.
-func (s *Store) SetGitHubRefs(ctx context.Context, pullID string, tasks []string, open bool, askedAt string, now time.Time) error {
+// was asked for its custom IDs (and how far: "<updated_at>#<n>"). It writes only over the
+// row as resolving read it (version, its fetched_at): a pull request saved since by another
+// process, or no longer kept (GitHub's cache emptied), is left alone, for the next sync.
+func (s *Store) SetGitHubRefs(ctx context.Context, pullID, version string, tasks []string, open bool, askedAt string, now time.Time) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		var n int
-		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM gh_pulls WHERE id = ?", pullID).Scan(&n); err != nil || n == 0 {
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM gh_pulls WHERE id = ? AND fetched_at = ?", pullID, version).Scan(&n); err != nil || n == 0 {
 			return err
 		}
 		if err := replaceRefsTx(ctx, tx, pullID, tasks, now.UTC().Format(time.RFC3339)); err != nil {
@@ -171,11 +177,12 @@ func sameRefs(old string, refs []readmodel.PullRef) bool {
 }
 
 // GitHubPullsToRefetch are the node ids (without "gh:") of the pull requests with an active
-// link that are not kept, or are a draft or open: fetched again at every sync, wherever
-// they are (CI does not move a pull request's updatedAt).
+// link that are not kept, are a draft or open, or were missing: fetched again at every
+// sync, wherever they are (CI does not move a pull request's updatedAt; a pull request not
+// to be seen may be again, after a SAML approval).
 func (s *Store) GitHubPullsToRefetch(ctx context.Context) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT l.src_id FROM item_links l LEFT JOIN gh_pulls p ON p.id = l.src_id
-		WHERE `+shownLink+` AND (p.id IS NULL OR p.state IN ('draft', 'open'))
+		WHERE `+shownLink+` AND (p.id IS NULL OR p.state IN ('draft', 'open') OR p.missing = 1)
 		ORDER BY l.src_id`)
 	if err != nil {
 		return nil, err
@@ -196,7 +203,7 @@ func (s *Store) GitHubPullsToRefetch(ctx context.Context) ([]string, error) {
 
 // GitHubOpenRefs are the pull requests whose references are not all resolved yet.
 func (s *Store) GitHubOpenRefs(ctx context.Context) ([]readmodel.PullRefs, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT id, refs, updated_at, refs_asked_at FROM gh_pulls WHERE refs_open = 1 ORDER BY updated_at DESC, id")
+	rows, err := s.db.QueryContext(ctx, "SELECT id, refs, updated_at, refs_asked_at, fetched_at FROM gh_pulls WHERE refs_open = 1 ORDER BY updated_at DESC, id")
 	if err != nil {
 		return nil, err
 	}
@@ -205,7 +212,7 @@ func (s *Store) GitHubOpenRefs(ctx context.Context) ([]readmodel.PullRefs, error
 	for rows.Next() {
 		var p readmodel.PullRefs
 		var refs string
-		if err := rows.Scan(&p.ID, &refs, &p.UpdatedAt, &p.RefsAskedAt); err != nil {
+		if err := rows.Scan(&p.ID, &refs, &p.UpdatedAt, &p.RefsAskedAt, &p.Version); err != nil {
 			return nil, err
 		}
 		if err := termsafe.Unmarshal([]byte(refs), &p.Refs); err != nil {

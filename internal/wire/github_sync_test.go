@@ -34,6 +34,15 @@ func TestGitHubThroughTheRemote(t *testing.T) {
 	if err := st.SetCustomIDTaskGID(ctx, "ENG-42", "111"); err != nil {
 		t.Fatal(err)
 	}
+	// Not logged in: the token is not even read.
+	reads := 0
+	notIn, err := gitHub(ctx, st, settings.Config{}, func(context.Context) (string, error) { reads++; return "t", nil })
+	if notIn != nil || err != app.ErrProviderNotSetUp || reads != 0 {
+		t.Fatalf("without a login: %v, %v, %d reads", notIn, err, reads)
+	}
+	if _, err := st.LoginGitHub(ctx); err != nil {
+		t.Fatal(err)
+	}
 	f := fakegithub.New(t)
 	f.Answer("RepoPulls", ghPage)
 	cfg := settings.Config{}

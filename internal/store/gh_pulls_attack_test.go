@@ -24,7 +24,7 @@ func TestAttackAsanaResetKeepsGitHub(t *testing.T) {
 	if err := st.LinkManual(ctx, "gh:PR_a", "222", "tui", ghNow); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.SetGitHubRefs(ctx, "gh:PR_a", []string{"111"}, false, "", ghNow); err != nil {
+	if err := st.SetGitHubRefs(ctx, "gh:PR_a", ghVersion(t, st, "gh:PR_a"), []string{"111"}, false, "", ghNow); err != nil {
 		t.Fatal(err)
 	}
 	gen, _ := st.GitHubGeneration(ctx)

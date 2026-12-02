@@ -61,6 +61,8 @@ type PullRefs struct {
 	Refs        []PullRef
 	UpdatedAt   string
 	RefsAskedAt string
+	// Version is the row as it was read (its fetched_at): resolving writes only over it.
+	Version string
 }
 
 // ProviderStatus is the state of a place other than Asana (MCP sync_status "providers").

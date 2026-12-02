@@ -59,6 +59,31 @@ func (s *Store) BumpGitHubGeneration(ctx context.Context) (int64, error) {
 	return g, err
 }
 
+// LoginGitHub records a GitHub login (`auth login --provider github`): the generation moves
+// on, as BumpGitHubGeneration, and the login's mark is set.
+func (s *Store) LoginGitHub(ctx context.Context) (int64, error) {
+	var g int64
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		var err error
+		if g, err = bumpGitHubGenerationTx(ctx, tx); err != nil {
+			return err
+		}
+		return setGitHubStateTx(ctx, tx, map[string]string{keyLoggedIn: "1"})
+	})
+	return g, err
+}
+
+// GitHubLoggedIn reports whether a GitHub login was recorded (LoginGitHub) and not logged
+// out since.
+func (s *Store) GitHubLoggedIn(ctx context.Context) (bool, error) {
+	var v string
+	err := s.db.QueryRowContext(ctx, "SELECT value FROM gh_state WHERE key = ?", keyLoggedIn).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil && v != "", err
+}
+
 func bumpGitHubGenerationTx(ctx context.Context, tx *sql.Tx) (int64, error) {
 	g, err := githubGenerationTx(ctx, tx)
 	if err != nil {
@@ -86,18 +111,27 @@ func (s *Store) ResetGitHub(ctx context.Context) error {
 	}
 	defer unlock()
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		_, err := resetGitHubTx(ctx, tx)
+		_, err := resetGitHubTx(ctx, tx, false)
 		return err
 	})
 }
 
+// keyLoggedIn marks a GitHub login saved by `auth login --provider github`: without it (and
+// without [github] token = "gh"), the token store is not even opened at a sync, so nothing
+// changes for who does not use GitHub. A logout (ResetGitHub) deletes it.
+const keyLoggedIn = "logged_in"
+
 // resetGitHubTx is ResetGitHub's transaction, for a caller holding the lock; it returns the
-// new generation.
-func resetGitHubTx(ctx context.Context, tx *sql.Tx) (int64, error) {
+// new generation. keepLogin keeps the login's mark (another account behind the same login).
+func resetGitHubTx(ctx context.Context, tx *sql.Tx, keepLogin bool) (int64, error) {
 	if _, err := tx.ExecContext(ctx, "DELETE FROM gh_pulls"); err != nil {
 		return 0, err
 	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM gh_state WHERE key <> 'generation'"); err != nil {
+	keep := "'generation'"
+	if keepLogin {
+		keep += ", '" + keyLoggedIn + "'"
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM gh_state WHERE key NOT IN ("+keep+")"); err != nil {
 		return 0, err
 	}
 	if err := deleteGitHubTextLinksTx(ctx, tx); err != nil {

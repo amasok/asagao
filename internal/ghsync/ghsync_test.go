@@ -399,6 +399,34 @@ func TestRefetchLinked(t *testing.T) {
 	}
 }
 
+// A merged pull request linked from its text loses the link when the reference is removed
+// from its body (it is not fetched again as linked: only through its repository).
+func TestReferenceRemovedFromAMergedPull(t *testing.T) {
+	ctx := context.Background()
+	st := openStore(t)
+	f := newFake()
+	merged := pr("PR_1", "o/r", t0.Add(-time.Hour), taskRef)
+	merged.State = "merged"
+	f.repos["o/r"] = []ghmodel.Pull{merged}
+	now := t0
+	p := provider(f, st, Config{Repos: []string{"o/r"}, Now: func() time.Time { return now }})
+	syncOnce(t, p)
+	open, _ := st.GitHubOpenRefs(ctx)
+	if len(open) != 1 {
+		t.Fatalf("open = %+v", open)
+	}
+	if err := st.SetGitHubRefs(ctx, "gh:PR_1", open[0].Version, []string{"1204567890123456"}, false, "", now); err != nil {
+		t.Fatal(err)
+	}
+	merged.Body, merged.UpdatedAt = "no reference now", t0.Add(-time.Minute)
+	f.repos["o/r"] = []ghmodel.Pull{merged}
+	now = t0.Add(time.Hour)
+	syncOnce(t, p)
+	if got, _ := st.GitHubLinkedTasks(ctx, "gh:PR_1"); len(got) != 0 {
+		t.Errorf("still linked: %v", got)
+	}
+}
+
 func linkManual(t *testing.T, st *store.Store, pullID, task string) {
 	t.Helper()
 	if err := st.LinkManual(context.Background(), pullID, task, "tui", t0); err != nil {

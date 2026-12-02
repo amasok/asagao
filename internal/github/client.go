@@ -204,11 +204,11 @@ func (c *Client) answer(resp *http.Response, raw []byte) (Response, error) {
 	}
 	var errs []GraphQLError
 	for _, e := range body.Errors {
-		ge := GraphQLError{Type: clip(e.Type, 64), Message: clip(e.Message, maxMessage)}
+		ge := GraphQLError{Type: c.clip(e.Type, 64), Message: c.clip(e.Message, maxMessage)}
 		for _, p := range e.Path {
 			switch v := p.(type) {
 			case string:
-				ge.Path = append(ge.Path, clip(v, 100))
+				ge.Path = append(ge.Path, c.clip(v, 100))
 			case float64:
 				ge.Path = append(ge.Path, strconv.Itoa(int(v)))
 			}
@@ -224,7 +224,7 @@ func (c *Client) answer(resp *http.Response, raw []byte) (Response, error) {
 		if msg == "" && len(errs) > 0 {
 			msg = errs[0].Message
 		}
-		return Response{}, &APIError{Status: resp.StatusCode, Message: clip(msg, maxMessage)}
+		return Response{}, &APIError{Status: resp.StatusCode, Message: c.clip(msg, maxMessage)}
 	}
 	if decodeErr != nil {
 		return Response{}, &APIError{Status: resp.StatusCode, Message: "the answer is not JSON"}
@@ -355,6 +355,15 @@ func ValidLogin(s string) bool {
 
 // clip makes s terminal-safe, folds its line breaks and tabs into spaces, and cuts it to
 // at most n characters (never inside a character), with "…" when it was cut.
+// clip is clip of a text from GitHub, with the token (if GitHub echoes it) hidden first, so
+// that it is in no error.
+func (c *Client) clip(s string, n int) string {
+	if c.token != "" {
+		s = strings.ReplaceAll(s, c.token, "[token]")
+	}
+	return clip(s, n)
+}
+
 func clip(s string, n int) string {
 	s = strings.Map(func(r rune) rune {
 		if unicode.IsSpace(r) {

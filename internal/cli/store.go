@@ -22,6 +22,9 @@ type Store interface {
 	// BumpGitHubGeneration moves GitHub's login generation on (a GitHub login), so that a
 	// running TUI or MCP server reads the token again.
 	BumpGitHubGeneration(ctx context.Context) (int64, error)
+	// LoginGitHub records a GitHub login: the generation moves on, and a sync opens the
+	// token store from then on (until a logout).
+	LoginGitHub(ctx context.Context) (int64, error)
 	// ResetGitHub empties GitHub's cache (a GitHub logout); the links made by hand stay.
 	ResetGitHub(ctx context.Context) error
 	Close() error
