@@ -16,7 +16,7 @@ import (
 // ParsePullSpec: odd forms of a URL, a number, a repository are no pull request.
 func TestParsePullSpecAttack(t *testing.T) {
 	bad := []string{
-		"HTTPS://github.com/o/r/pull/1", "https://GITHUB.com/o/r/pull/1", "https://github.com:443/o/r/pull/1",
+		"https://u@github.com/o/r/pull/1", "https://u:p@github.com/o/r/pull/1", "HTTPS://github.com/o/r/pull/1", "https://GITHUB.com/o/r/pull/1", "https://github.com:443/o/r/pull/1",
 		"https://github.com./o/r/pull/1", "https://github.com@evil.example/o/r/pull/1", "https://github.com:x@github.com/o/r/pull/1",
 		"https://github.com\\@evil/o/r/pull/1", "https://github.com/o/r/pull/1\n\x00", "https://github.com/o/r/pull/1\x00",
 		"https://github.com/o/r/pull/\x1b[2J1", "https://github.com/o%2Fr/x/pull/1", "https://github.com/o/r%2Fx/pull/1",
