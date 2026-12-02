@@ -17,14 +17,14 @@ import (
 func PullReviewLines(d readmodel.PullDetail, names map[string]string, all bool) []string {
 	var out []string
 	add := func(s string) { out = append(out, s) }
-	head := fmt.Sprintf("%s#%d %s  [%s]", d.Repo, d.Number, d.Title, pullreq.StateLabel(d.State))
+	head := fmt.Sprintf("%s#%d %s  [%s]", d.Repo, d.Number, Line(d.Title), pullreq.StateLabel(d.State))
 	if d.External {
-		head += "  [外の人 @" + OrGhost(d.Author) + "]"
+		head += "  [外の人 @" + Line(OrGhost(d.Author)) + "]"
 	}
 	add(head)
-	meta := []string{"作った人 @" + OrGhost(d.Author)}
+	meta := []string{"作った人 @" + Line(OrGhost(d.Author))}
 	if d.Branch != "" {
-		meta = append(meta, "ブランチ "+d.Branch)
+		meta = append(meta, "ブランチ "+Line(d.Branch))
 	}
 	if ci := pullreq.CILabel(d.CI); ci != "" {
 		meta = append(meta, ci)
@@ -44,13 +44,23 @@ func PullReviewLines(d readmodel.PullDetail, names map[string]string, all bool) 
 	if d.ReviewBodies != nil { // the details' reviews are as new as the summary's, with their text
 		who.Reviews = make([]ghmodel.Review, 0, len(d.ReviewBodies))
 		for _, rv := range d.ReviewBodies {
-			who.Reviews = append(who.Reviews, ghmodel.Review{Author: rv.Author, State: rv.State})
+			who.Reviews = append(who.Reviews, ghmodel.Review{Author: rv.Author, State: rv.State, External: rv.External})
+		}
+	}
+	outsiders := map[string]bool{}
+	for _, rv := range who.Reviews {
+		if rv.External {
+			outsiders["@"+strings.ToLower(rv.Author)] = true
 		}
 	}
 	if rs := Reviewers(who); len(rs) > 0 {
 		add("レビュー:")
 		for _, rv := range rs {
-			line := fmt.Sprintf("  %-8s %s", rv.Who, rv.Label)
+			name := Line(rv.Who)
+			if outsiders[strings.ToLower(rv.Who)] && rv.State != pullreq.Requested {
+				name = OutsiderMark + name
+			}
+			line := fmt.Sprintf("  %-8s %s", name, rv.Label)
 			b, ok := bodies[strings.ToLower(rv.Who)]
 			if !ok || rv.State == pullreq.Requested {
 				add(line)
@@ -84,9 +94,9 @@ func PullReviewLines(d readmodel.PullDetail, names map[string]string, all bool) 
 			if !all && t.Resolved {
 				continue
 			}
-			where := t.Path
+			where := Line(t.Path)
 			if t.Line > 0 {
-				where = fmt.Sprintf("%s:%d", t.Path, t.Line)
+				where = fmt.Sprintf("%s:%d", where, t.Line)
 			}
 			if t.Resolved {
 				where += "  (解決済み)"
@@ -96,7 +106,11 @@ func PullReviewLines(d readmodel.PullDetail, names map[string]string, all bool) 
 			add("  " + where)
 			for _, c := range t.Comments {
 				first, rest := FirstLine(c.Body)
-				add(fmt.Sprintf("    @%-7s %s  %s", OrGhost(c.Author), c.CreatedAt.Local().Format("01/02 15:04"), first))
+				who := "@" + Line(OrGhost(c.Author))
+				if c.External {
+					who = OutsiderMark + who
+				}
+				add(fmt.Sprintf("    %-8s %s  %s", who, c.CreatedAt.Local().Format("01/02 15:04"), first))
 				out = append(out, indented(rest, "      ")...)
 			}
 		}
@@ -120,6 +134,16 @@ func Reviewers(p readmodel.PullSummary) []pullreq.Reviewer {
 		requests = append(requests, pullreq.RequestInput{Login: q.Login, Team: q.Team})
 	}
 	return pullreq.Reviewers(reviews, requests)
+}
+
+// OutsiderMark begins a review or a comment by an outsider (design 3 章「外の人の PR」):
+// one on an insider's pull request too.
+const OutsiderMark = "[外の人] "
+
+// Line is a text of GitHub's (a title, a path, a branch, a login) on one line: its line
+// breaks and tabs made spaces, so that it cannot make a line of its own.
+func Line(s string) string {
+	return strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ", "\t", " ").Replace(s)
 }
 
 // OrGhost is a login, or "ghost" for a deleted account.

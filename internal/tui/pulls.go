@@ -187,9 +187,19 @@ func (m *Model) pullLines(p readmodel.PullDetail, w int, now time.Time) (string,
 		second = append(second, lipgloss.NewStyle().Foreground(m.st.danger).Faint(true).Render("外の人の PR (@"+oneLine(format.OrGhost(p.Author))+")"))
 	}
 	if rs := format.Reviewers(p.PullSummary); len(rs) > 0 {
+		outsiders := map[string]bool{}
+		for _, r := range p.Reviews {
+			if r.External {
+				outsiders["@"+strings.ToLower(r.Author)] = true
+			}
+		}
 		var words []string
 		for _, r := range rs {
-			words = append(words, r.Label+" "+oneLine(r.Who))
+			w := r.Label + " " + oneLine(r.Who)
+			if outsiders[strings.ToLower(r.Who)] && r.State != pullreq.Requested {
+				w = m.outsider() + w
+			}
+			words = append(words, w)
 		}
 		second = append(second, m.st.dim.Render("レビュー  ")+strings.Join(words, " · "))
 	}
@@ -236,6 +246,11 @@ func (m *Model) pullLines(p readmodel.PullDetail, w int, now time.Time) (string,
 	return head, sub
 }
 
+// outsider is the mark before an outsider's review or comment (faint red).
+func (m *Model) outsider() string {
+	return lipgloss.NewStyle().Foreground(m.st.danger).Faint(true).Render(format.OutsiderMark)
+}
+
 // threadLine is a thread in a line: where, who began it, the first line of what they said.
 func (m *Model) threadLine(t ghmodel.Thread) string {
 	where := t.Path
@@ -246,7 +261,11 @@ func (m *Model) threadLine(t ghmodel.Thread) string {
 	if len(t.Comments) > 0 {
 		c := t.Comments[0]
 		first, _ := format.FirstLine(c.Body)
-		s += "  @" + oneLine(format.OrGhost(c.Author)) + "  " + oneLine(first)
+		s += "  "
+		if c.External {
+			s += m.outsider()
+		}
+		s += "@" + oneLine(format.OrGhost(c.Author)) + "  " + oneLine(first)
 		if n := len(t.Comments) - 1; n > 0 {
 			s += m.st.dim.Render(fmt.Sprintf(" (返事 %d)", n))
 		}

@@ -71,6 +71,15 @@ func TestPullsQuery(t *testing.T) {
 	if v, err := q.PullsOfTask(ctx, "1"); err != nil || len(v.Pulls) != 0 {
 		t.Fatalf("not in use: %+v %v", v, err)
 	}
+	// gh's token chosen in the settings: in use without a login recorded.
+	viaGH := (&UseCases{ports: Ports{PullQuery: f}}).WithGitHubViaGH(true).Query()
+	if v, err := viaGH.GitHubView(ctx); err != nil || !v.InUse {
+		t.Fatalf("gh's token: %+v %v", v, err)
+	}
+	if b, err := viaGH.PullBadges(ctx, []string{"1"}, pqNow); err != nil || len(b) != 1 {
+		t.Fatalf("gh's token: badges %v %v", b, err)
+	}
+	f.asked = nil
 	f.view.InUse = true
 	b, err := q.PullBadges(ctx, []string{"1", "2", "3"}, pqNow)
 	if err != nil || len(f.asked) != 1 || len(b) != 1 || b["1"].Text() != "[PR 要修正 +1]" {

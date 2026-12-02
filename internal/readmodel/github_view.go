@@ -56,7 +56,8 @@ type PullDetail struct {
 // GitHubView is the state of GitHub's provider as a pull request's section shows it
 // (design 7 章「見出しの右」).
 type GitHubView struct {
-	// InUse: a GitHub login is recorded, or GitHub's cache holds a sync (gh's token).
+	// InUse: a GitHub login is recorded (the store), or gh's token is chosen in the
+	// settings (app.Query, UseCases.WithGitHubViaGH): what connecting to GitHub asks too.
 	InUse bool
 	// SyncedAt is when a sync of GitHub last ended without an error; AskedAt when one last
 	// ran (zero: never).

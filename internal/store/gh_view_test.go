@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -147,6 +148,27 @@ func TestGitHubPullDetails(t *testing.T) {
 		t.Errorf("fetched at %v", at)
 	}
 
+	// Who wrote each text is decided when read (an outsider's comment on an insider's pull
+	// request; what was kept is never taken for it), and HTML's characters keep their size.
+	det2 := ghmodel.Details{Threads: []ghmodel.Thread{{Path: "y.go", Comments: []ghmodel.Comment{
+		{Author: "bob", AuthorAssociation: "MEMBER", Body: "a", External: true},
+		{Author: "stranger", AuthorAssociation: "CONTRIBUTOR", Body: "<b>&"}}}},
+		Reviews: []ghmodel.ReviewBody{{Author: "x", AuthorAssociation: "NONE", State: "commented", Body: "<>"}}}
+	if err := st.SaveGitHubDetails(ctx, 0, a, det2, later); err != nil {
+		t.Fatal(err)
+	}
+	d, err = st.GitHubPullDetail(ctx, "gh:PR_a")
+	if err != nil || len(d.Threads) != 1 || len(d.Threads[0].Comments) != 2 || len(d.ReviewBodies) != 1 {
+		t.Fatalf("outsiders: %+v, %v", d, err)
+	}
+	if c := d.Threads[0].Comments; c[0].External || !c[1].External || c[1].Body != "<b>&" || !d.ReviewBodies[0].External {
+		t.Errorf("outsiders: %+v %+v", c, d.ReviewBodies)
+	}
+	var raw string
+	if err := st.db.QueryRowContext(ctx, "SELECT threads FROM gh_pulls WHERE id = 'gh:PR_a'").Scan(&raw); err != nil || !strings.Contains(raw, "<b>&") {
+		t.Errorf("kept escaped: %q %v", raw, err)
+	}
+
 	if err := st.SaveGitHubDetails(ctx, 0, pulled("PR_unknown", ghNow), det, later); err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +183,7 @@ func TestGitHubPullDetails(t *testing.T) {
 	}
 }
 
-// GitHub is in use once a login is recorded, or once synced (gh's token); not after a logout.
+// GitHub is in use once a login is recorded; not after a logout, nor for a sync's state left.
 func TestGitHubViewInUse(t *testing.T) {
 	ctx := context.Background()
 	st := openGH(t)
@@ -185,8 +207,10 @@ func TestGitHubViewInUse(t *testing.T) {
 		"synced_at": "2026-12-02T08:00:00Z", "last_error": "x", "login_problem": "1", "paused_until": "2026-12-02T10:00:00Z"}}, ghNow); err != nil {
 		t.Fatal(err)
 	}
+	// A sync left without a login (gh's token, then the settings changed): not in use by
+	// the store's say (the app adds the settings').
 	v, _ := st.GitHubView(ctx)
-	if !v.InUse || v.SyncedAt.Hour() != 8 || v.AskedAt.Hour() != 9 || v.Error != "x" || !v.LoginProblem || v.PausedUntil.Hour() != 10 {
+	if v.InUse || v.SyncedAt.Hour() != 8 || v.AskedAt.Hour() != 9 || v.Error != "x" || !v.LoginProblem || v.PausedUntil.Hour() != 10 {
 		t.Errorf("view %+v", v)
 	}
 }

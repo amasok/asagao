@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -35,7 +36,7 @@ func (s *Store) GitHubView(ctx context.Context) (readmodel.GitHubView, error) {
 		return readmodel.GitHubView{}, err
 	}
 	v := readmodel.GitHubView{
-		InUse:        st[keyLoggedIn] != "" || st[keyGHAskedAt] != "",
+		InUse:        st[keyLoggedIn] != "", // (gh's token: the app says, from the settings)
 		SyncedAt:     parseStateTime(st[keyGHSyncedAt]),
 		AskedAt:      parseStateTime(st[keyGHAskedAt]),
 		Error:        st[keyGHLastError],
@@ -82,6 +83,10 @@ func finishPull(b *readmodel.PullSummary, none, missing bool, reviews, requests 
 	b.Reviews, b.Requested = []ghmodel.Review{}, []ghmodel.Request{}
 	if err := termsafe.Unmarshal([]byte(reviews), &b.Reviews); err != nil || b.Reviews == nil {
 		b.Reviews = []ghmodel.Review{}
+	}
+	for i := range b.Reviews {
+		r := &b.Reviews[i]
+		r.External = pullreq.IsExternal(r.Author, r.AuthorAssociation, b.Viewer)
 	}
 	if err := termsafe.Unmarshal([]byte(requests), &b.Requested); err != nil || b.Requested == nil {
 		b.Requested = []ghmodel.Request{}
@@ -238,6 +243,18 @@ func (s *Store) GitHubPullDetail(ctx context.Context, id string) (readmodel.Pull
 	if bodies != "" {
 		_ = termsafe.Unmarshal([]byte(bodies), &d.ReviewBodies)
 	}
+	// Who wrote each text (design 3 章「外の人の PR」): an outsider's comment may be on an
+	// insider's pull request.
+	for i := range d.Threads {
+		for j := range d.Threads[i].Comments {
+			c := &d.Threads[i].Comments[j]
+			c.External = pullreq.IsExternal(c.Author, c.AuthorAssociation, viewer)
+		}
+	}
+	for i := range d.ReviewBodies {
+		r := &d.ReviewBodies[i]
+		r.External = pullreq.IsExternal(r.Author, r.AuthorAssociation, viewer)
+	}
 	if d.Tasks, err = s.GitHubLinkedTasks(ctx, d.ID); err != nil {
 		return readmodel.PullDetail{}, err
 	}
@@ -259,11 +276,23 @@ func (s *Store) GitHubDetailsFetchedAt(ctx context.Context, id string) (bool, ti
 	return true, t, nil
 }
 
+// rawJSON is v as JSON without HTML's escapes (`<` would take 6 bytes): what is kept stays
+// as big as what was bounded (design 5 章, 256 KiB for a pull request's details).
+func rawJSON(v any) ([]byte, error) {
+	var b bytes.Buffer
+	e := json.NewEncoder(&b)
+	e.SetEscapeHTML(false)
+	if err := e.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(b.Bytes(), []byte("\n")), nil
+}
+
 // SaveGitHubDetails writes pull request p fetched again with its details d, at generation
 // gen (else readmodel.ErrGitHubGeneration, nothing written). A pull request no longer kept
 // (GitHub's cache emptied since) is not written back.
 func (s *Store) SaveGitHubDetails(ctx context.Context, gen int64, p readmodel.PulledPR, d ghmodel.Details, now time.Time) error {
-	tj, err := json.Marshal(storedDetails{Threads: d.Threads, Omitted: d.Omitted})
+	tj, err := rawJSON(storedDetails{Threads: d.Threads, Omitted: d.Omitted})
 	if err != nil {
 		return err
 	}
@@ -271,7 +300,7 @@ func (s *Store) SaveGitHubDetails(ctx context.Context, gen int64, p readmodel.Pu
 	if bodies == nil {
 		bodies = []ghmodel.ReviewBody{}
 	}
-	bj, err := json.Marshal(bodies)
+	bj, err := rawJSON(bodies)
 	if err != nil {
 		return err
 	}

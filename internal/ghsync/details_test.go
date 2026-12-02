@@ -73,10 +73,29 @@ func TestDetails(t *testing.T) {
 	if d, _ := st.GitHubPullDetail(ctx, "gh:PR_1"); !d.Missing {
 		t.Errorf("not missing: %+v", d)
 	}
+	// Missing, or failing: not asked again within a minute either.
+	asked = f.requests
+	now = now.Add(DetailsInterval - time.Second)
+	if err := p.Details(ctx, "PR_1"); err != nil || f.requests != asked {
+		t.Errorf("a missing one asked again within a minute: %v, %d requests", err, f.requests-asked)
+	}
+	now = now.Add(DetailsInterval)
+	f.fail[f.requests+1] = errors.New("502")
+	if err := p.Details(ctx, "PR_1"); err == nil {
+		t.Fatal("no failure")
+	}
+	asked = f.requests
+	now = now.Add(DetailsInterval / 2)
+	if err := p.Details(ctx, "PR_1"); err != nil || f.requests != asked {
+		t.Errorf("a failed one asked again within a minute: %v, %d requests", err, f.requests-asked)
+	}
+	if s := state(t, st); len(s) == 0 || s[keyDetailsAsked+"PR_1"] == "" {
+		t.Errorf("no mark of the ask: %v", s)
+	}
 
 	// A rate limit pauses; nothing is asked while paused.
 	f.nodes["PR_1"] = open
-	now = t0.Add(4 * DetailsInterval)
+	now = t0.Add(6 * DetailsInterval)
 	f.fail[f.requests+1] = &ghmodel.RateLimitedError{Until: now.Add(10 * time.Minute)}
 	var rl *ghmodel.RateLimitedError
 	if err := p.Details(ctx, "PR_1"); !errors.As(err, &rl) {

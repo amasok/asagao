@@ -47,6 +47,9 @@ type Review struct {
 	AuthorAssociation string    `json:"author_association,omitempty"`
 	State             string    `json:"state"` // approved, changes_requested, commented, dismissed
 	SubmittedAt       time.Time `json:"submitted_at,omitzero"`
+	// External: its author is an outsider (pullreq.IsExternal), set when read from the
+	// cache (what is kept is never taken for it).
+	External bool `json:"external"`
 }
 
 // Request is a review asked of a person (Login) or a team (Team, "org/slug").
@@ -79,6 +82,7 @@ type Comment struct {
 	AuthorAssociation string    `json:"author_association,omitempty"`
 	Body              string    `json:"body"`
 	CreatedAt         time.Time `json:"created_at,omitzero"`
+	External          bool      `json:"external"` // as Review.External
 }
 
 // ReviewBody is a reviewer's latest review with its text.
@@ -88,6 +92,7 @@ type ReviewBody struct {
 	State             string    `json:"state"`
 	SubmittedAt       time.Time `json:"submitted_at,omitzero"`
 	Body              string    `json:"body"`
+	External          bool      `json:"external"` // as Review.External
 }
 
 // PullDetails is the answer for a pull request's details: the pull request (fetched again

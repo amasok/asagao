@@ -66,6 +66,7 @@ func TestDetailsOtherViewerWritesNothing(t *testing.T) {
 		t.Errorf("answered: %v", err)
 	}
 	delete(f.nodes, "PR_1")
+	*now = now.Add(DetailsInterval) // (the first ask counts against the interval)
 	if err := p.Details(ctx, "PR_1"); !errors.Is(err, readmodel.ErrGitHubGeneration) {
 		t.Errorf("not found: %v", err)
 	}
@@ -75,8 +76,9 @@ func TestDetailsOtherViewerWritesNothing(t *testing.T) {
 	}
 }
 
-// A failure (500) writes nothing and does not stop the next try; the clock stepping back
-// does not make the details unreachable for hours.
+// A failure (500) writes nothing; it counts against the interval (an agent asking again
+// and again after a failure uses no more points), and the next try after it is made; the
+// clock stepping back does not make the details unreachable for hours.
 func TestDetailsFailureAndClockStepBack(t *testing.T) {
 	ctx := context.Background()
 	_, f, p, now := keptPull(t)
@@ -86,8 +88,12 @@ func TestDetailsFailureAndClockStepBack(t *testing.T) {
 		t.Fatal("no error")
 	}
 	asked := f.requests
+	if err := p.Details(ctx, "PR_1"); err != nil || f.requests != asked {
+		t.Fatalf("asked again within the interval after a failure: %v", err)
+	}
+	*now = now.Add(DetailsInterval)
 	if err := p.Details(ctx, "PR_1"); err != nil || f.requests != asked+1 {
-		t.Fatalf("not tried again after a failure: %v", err)
+		t.Fatalf("not tried again after the interval: %v", err)
 	}
 	*now = t0 // the clock went back an hour
 	if err := p.Details(ctx, "PR_1"); err != nil || f.requests != asked+2 {

@@ -89,7 +89,7 @@ func pullLine(p readmodel.PullSummary) string {
 	case p.Missing:
 		return fmt.Sprintf("%s#%d  見つかりません (GitHub で消えたか、見る権利がありません)", p.Repo, p.Number)
 	}
-	parts := []string{fmt.Sprintf("%s#%d", p.Repo, p.Number), p.Title}
+	parts := []string{fmt.Sprintf("%s#%d", p.Repo, p.Number), format.Line(p.Title)}
 	st := "[" + pullreq.StateLabel(p.State) + "]"
 	if d := decisionLabel(p); d != "" {
 		st += " " + d
@@ -104,7 +104,7 @@ func pullLine(p readmodel.PullSummary) string {
 		}
 	}
 	if p.External {
-		parts = append(parts, "[外の人 @"+orGhost(p.Author)+"]")
+		parts = append(parts, "[外の人 @"+format.Line(orGhost(p.Author))+"]")
 	}
 	if p.Link == "manual" && desk.IsAI(p.Actor) {
 		parts = append(parts, "(AI が結んだ)")

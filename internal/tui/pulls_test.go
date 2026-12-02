@@ -41,7 +41,7 @@ func keepTUIPull(t *testing.T, st *store.Store) {
 	}
 	at := func(m int) time.Time { return now.Add(time.Duration(-m) * time.Minute) }
 	thread := func(path string, m int, body string) ghmodel.Thread {
-		return ghmodel.Thread{Path: path, Line: m, Comments: []ghmodel.Comment{{Author: "bob", Body: body, CreatedAt: at(m)}}}
+		return ghmodel.Thread{Path: path, Line: m, Comments: []ghmodel.Comment{{Author: "bob", AuthorAssociation: "MEMBER", Body: body, CreatedAt: at(m)}}}
 	}
 	d := ghmodel.Details{Threads: []ghmodel.Thread{
 		thread("old.go", 50, "いちばん古い"),
@@ -49,7 +49,8 @@ func keepTUIPull(t *testing.T, st *store.Store) {
 		thread("b.go", 2, "二つ目"),
 		thread("c.go", 3, "三つ目"),
 		{Path: "done.go", Resolved: true, Comments: []ghmodel.Comment{{Author: "bob", Body: "済み", CreatedAt: at(0)}}},
-	}, Reviews: []ghmodel.ReviewBody{{Author: "bob", State: "changes_requested", SubmittedAt: at(5), Body: "直して\x1b[2Jください"}}}
+	}, Reviews: []ghmodel.ReviewBody{{Author: "bob", AuthorAssociation: "MEMBER", State: "changes_requested", SubmittedAt: at(5), Body: "直して\x1b[2Jください"}}}
+	d.Threads[3].Comments[0].Author, d.Threads[3].Comments[0].AuthorAssociation = "eve", "CONTRIBUTOR" // c.go: an outsider's
 	if err := st.SaveGitHubDetails(ctx, gen, p, d, now); err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +93,7 @@ func TestTaskPulls(t *testing.T) {
 	s := h.screen()
 	for _, want := range []string{"プルリクエスト (1)", "GitHub · ", "o/r#7 決済[31mの修正", "オープン",
 		"外の人の PR (@stranger)", "変更の依頼 @bob", "依頼中 @carol", "CI 失敗", "未解決のコメント 4",
-		"pay/api.go:1  @bob  タイムアウトを]0;x付けて", "b.go:2", "c.go:3", "ほか 1 件 (Enter → レビューを読む)"} {
+		"pay/api.go:1  @bob  タイムアウトを]0;x付けて", "b.go:2", "c.go:3  [外の人] @eve", "ほか 1 件 (Enter → レビューを読む)"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("no %q in the detail:\n%s", want, s)
 		}

@@ -37,7 +37,9 @@ func (q Query) GitHubView(ctx context.Context) (readmodel.GitHubView, error) {
 	if q.Pulls == nil {
 		return readmodel.GitHubView{}, nil
 	}
-	return q.Pulls.GitHubView(ctx)
+	v, err := q.Pulls.GitHubView(ctx)
+	v.InUse = v.InUse || q.GitHubViaGH
+	return v, err
 }
 
 // PullsOfTask is task taskGID's pull requests with their details (design 7 章), the most
@@ -48,7 +50,7 @@ func (q Query) PullsOfTask(ctx context.Context, taskGID string) (TaskPullsView, 
 		return v, nil
 	}
 	var err error
-	if v.GitHub, err = q.Pulls.GitHubView(ctx); err != nil || !v.GitHub.InUse {
+	if v.GitHub, err = q.GitHubView(ctx); err != nil || !v.GitHub.InUse {
 		return v, err
 	}
 	byTask, err := q.Pulls.TaskPulls(ctx, []string{taskGID})
@@ -102,7 +104,7 @@ func (q Query) PullBadges(ctx context.Context, taskGIDs []string, now time.Time)
 	if q.Pulls == nil || len(taskGIDs) == 0 {
 		return out, nil
 	}
-	v, err := q.Pulls.GitHubView(ctx)
+	v, err := q.GitHubView(ctx)
 	if err != nil || !v.InUse {
 		return out, err
 	}
@@ -191,7 +193,7 @@ func ReviewsOf(d readmodel.PullDetail, includeResolved bool) PullReviews {
 		out.Reviews = append(out.Reviews, d.ReviewBodies...)
 	} else {
 		for _, r := range d.Reviews {
-			out.Reviews = append(out.Reviews, ghmodel.ReviewBody{Author: r.Author, AuthorAssociation: r.AuthorAssociation, State: r.State, SubmittedAt: r.SubmittedAt})
+			out.Reviews = append(out.Reviews, ghmodel.ReviewBody{Author: r.Author, AuthorAssociation: r.AuthorAssociation, State: r.State, SubmittedAt: r.SubmittedAt, External: r.External})
 		}
 	}
 	for _, t := range d.Threads {

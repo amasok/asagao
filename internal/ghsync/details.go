@@ -41,8 +41,13 @@ func (p *Provider) Details(ctx context.Context, id string) error {
 	if err != nil || !kept {
 		return err
 	}
-	if !at.IsZero() && now.Sub(at) < DetailsInterval && !now.Before(at) {
+	if recent(at, now) || recent(parseTime(state[keyDetailsAsked+id]), now) {
 		return nil
+	}
+	// The ask is recorded first, whatever comes of it: a pull request GitHub no longer
+	// shows, or a failure, is not asked again sooner either (by any process).
+	if err := p.st.SetGitHubState(ctx, gen, askedMarks(state, id, now)); err != nil {
+		return err
 	}
 	got, err := p.c.PullDetails(ctx, id)
 	if err != nil {
@@ -68,6 +73,27 @@ func (p *Provider) Details(ctx context.Context, id string) error {
 		return p.recordPause(ctx, gen, now, got.Rate.ResetAt)
 	}
 	return nil
+}
+
+// keyDetailsAsked + a pull request's node id is when its details were last asked of GitHub.
+const keyDetailsAsked = "details_asked:"
+
+// recent reports whether at is less than DetailsInterval before now (a clock gone back is
+// not recent).
+func recent(at, now time.Time) bool {
+	return !at.IsZero() && now.Sub(at) < DetailsInterval && !now.Before(at)
+}
+
+// askedMarks are the state to write when pull request id's details are asked at now: its
+// mark, and the other marks gone stale removed (they are kept no longer than they count).
+func askedMarks(state map[string]string, id string, now time.Time) map[string]string {
+	kv := map[string]string{keyDetailsAsked + id: now.UTC().Format(time.RFC3339)}
+	for k, v := range state {
+		if strings.HasPrefix(k, keyDetailsAsked) && k != keyDetailsAsked+id && !recent(parseTime(v), now) {
+			kv[k] = ""
+		}
+	}
+	return kv
 }
 
 // detailsFailed records the pause of a rate limit met (then returns it), else returns err.
