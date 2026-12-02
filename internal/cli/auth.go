@@ -24,13 +24,14 @@ import (
 const EnvClientSecret = "ASANA_CLIENT_SECRET"
 
 func (a *app) authCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "auth", Short: "Asana へのログイン・ログアウト"}
+	cmd := &cobra.Command{Use: "auth", Short: "Asana・GitHub へのログイン・ログアウト（GitHub は --provider github）"}
 	cmd.AddCommand(a.authLoginCmd(), a.authStatusCmd(), a.authLogoutCmd(), a.authMigrateCmd())
 	return cmd
 }
 
 func (a *app) authLoginCmd() *cobra.Command {
 	var manual, noBrowser, pat bool
+	var provider string
 	cmd := &cobra.Command{
 		Use:   "login",
 		Short: "Asana にログインし、トークンを保存する（OAuth、または --pat で Personal Access Token）",
@@ -44,9 +45,22 @@ Personal Access Token (PAT) を使う方法がいちばん手軽です（OAuth �
 
 auth.client_id が設定されていなければ、--pat を付けなくても PAT でのログインになります。
 OAuth で使うなら、Asana に OAuth アプリを登録して config.toml の auth.client_id を設定し、
---pat を付けずに実行してください（ブラウザが開きます）。`,
+--pat を付けずに実行してください（ブラウザが開きます）。
+
+GitHub には --provider github でログインします（` + githubPATURL + ` で作った PAT。
+config.toml の [github] token = "gh" なら、保存せずに gh のトークンを使います）。`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
+			p, err := auth.ParseProvider(provider)
+			if err != nil {
+				return providerError(provider)
+			}
+			if p == auth.ProviderGitHub {
+				if manual || noBrowser {
+					return errors.New("GitHub のログインは Personal Access Token だけです（--manual・--no-browser は使えません）")
+				}
+				return a.loginGitHub(cmd)
+			}
 			ts, err := a.tokenStore()
 			if err != nil {
 				return err
@@ -84,6 +98,7 @@ OAuth で使うなら、Asana に OAuth アプリを登録して config.toml の
 	cmd.Flags().BoolVar(&pat, "pat", false, "Personal Access Token でログインする（貼り付けるか標準入力から渡す）")
 	cmd.Flags().BoolVar(&manual, "manual", false, "OAuth: コードを手で貼り付ける方式（SSH 先などブラウザがない環境向け）")
 	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "OAuth: ブラウザを自動で開かず URL を表示する")
+	addProviderFlag(cmd, &provider)
 	cmd.MarkFlagsMutuallyExclusive("pat", "manual")
 	cmd.MarkFlagsMutuallyExclusive("pat", "no-browser")
 	return cmd
@@ -146,13 +161,19 @@ func (a *app) loginPAT(cmd *cobra.Command, ts auth.TokenStore) error {
 	return nil
 }
 
-// readPAT takes the token from a hidden prompt on a terminal, or else from stdin, never
+// readPAT takes Asana's token from a hidden prompt on a terminal, or else from stdin, never
 // from the command line (it would stay in the shell history).
 func readPAT(cmd *cobra.Command) (string, error) {
+	return readToken(cmd, auth.PATConsoleURL, "asagao auth login --pat")
+}
+
+// readToken reads a Personal Access Token made at consoleURL, as readPAT does; command is
+// the login command shown in the example.
+func readToken(cmd *cobra.Command, consoleURL, command string) (string, error) {
 	var b []byte
 	var err error
 	if f, ok := cmd.InOrStdin().(*os.File); ok && term.IsTerminal(int(f.Fd())) {
-		fmt.Fprintf(cmd.ErrOrStderr(), "%s で作成した Personal Access Token を貼り付けてください（入力は表示されません）: ", auth.PATConsoleURL)
+		fmt.Fprintf(cmd.ErrOrStderr(), "%s で作成した Personal Access Token を貼り付けてください（入力は表示されません）: ", consoleURL)
 		b, err = term.ReadPassword(int(f.Fd()))
 		fmt.Fprintln(cmd.ErrOrStderr())
 	} else {
@@ -165,7 +186,7 @@ func readPAT(cmd *cobra.Command) (string, error) {
 	token := strings.TrimSpace(string(b))
 	switch {
 	case token == "":
-		return "", fmt.Errorf("Personal Access Token が空です。%s で作成し、貼り付けるか標準入力から渡してください（例: pbpaste | asagao auth login --pat）", auth.PATConsoleURL)
+		return "", fmt.Errorf("Personal Access Token が空です。%s で作成し、貼り付けるか標準入力から渡してください（例: pbpaste | %s）", consoleURL, command)
 	case strings.ContainsAny(token, " \t\r\n"):
 		return "", errors.New("Personal Access Token に空白や改行が含まれています。トークンだけを 1 行で渡してください")
 	}
@@ -220,10 +241,30 @@ func (a *app) clientSecret(cmd *cobra.Command, ts auth.TokenStore) (string, erro
 }
 
 func (a *app) authStatusCmd() *cobra.Command {
-	return &cobra.Command{
+	var provider string
+	cmd := &cobra.Command{
 		Use:   "status",
-		Short: "ログイン状態と方式（OAuth / Personal Access Token）を表示する",
+		Short: "ログイン状態と方式（OAuth / Personal Access Token）を表示する（GitHub は使っているときだけ）",
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			var only auth.Provider
+			if cmd.Flags().Changed("provider") {
+				p, err := auth.ParseProvider(provider)
+				if err != nil {
+					return providerError(provider)
+				}
+				only = p
+			}
+			if only == auth.ProviderGitHub {
+				gs, err := a.githubStatus(cmd.Context())
+				if err != nil {
+					return err
+				}
+				if a.json {
+					return a.printJSON(gs)
+				}
+				a.printGitHubStatus(cmd, gs)
+				return nil
+			}
 			type status struct {
 				LoggedIn bool `json:"logged_in"`
 				// Method is "oauth" or "personal_access_token" ("" when not logged in).
@@ -232,6 +273,8 @@ func (a *app) authStatusCmd() *cobra.Command {
 				TokenStore string `json:"token_store,omitempty"`
 				UserName   string `json:"user_name,omitempty"`
 				UserEmail  string `json:"user_email,omitempty"`
+				// GitHub is GitHub's login, only when GitHub is used (#104).
+				GitHub *githubStatus `json:"github,omitempty"`
 			}
 			var st status
 			if os.Getenv(auth.EnvToken) != "" {
@@ -251,6 +294,13 @@ func (a *app) authStatusCmd() *cobra.Command {
 					st.LoggedIn, st.Method, st.UserName, st.UserEmail = true, string(c.Method()), c.UserName, c.UserEmail
 				}
 			}
+			if only == "" { // no --provider: GitHub's line too, when GitHub is used
+				// GitHub's store failing (a locked keychain, op signed out) does not stop
+				// Asana's status: GitHub is then taken as not used (--provider github says why).
+				if gs, err := a.githubStatus(cmd.Context()); err == nil && gs.used() {
+					st.GitHub = &gs
+				}
+			}
 			if a.json {
 				return a.printJSON(st)
 			}
@@ -264,9 +314,14 @@ func (a *app) authStatusCmd() *cobra.Command {
 				fmt.Fprintf(out, "%s (%s) としてログイン中（方式: %s、保存先: %s）\n",
 					st.UserName, st.UserEmail, methodLabel(auth.Method(st.Method)), st.TokenStore)
 			}
+			if st.GitHub != nil {
+				a.printGitHubStatus(cmd, *st.GitHub)
+			}
 			return nil
 		},
 	}
+	addProviderFlag(cmd, &provider)
+	return cmd
 }
 
 func methodLabel(m auth.Method) string {
@@ -277,10 +332,18 @@ func methodLabel(m auth.Method) string {
 }
 
 func (a *app) authLogoutCmd() *cobra.Command {
-	return &cobra.Command{
+	var provider string
+	cmd := &cobra.Command{
 		Use:   "logout",
-		Short: "保存したトークン（OAuth / Personal Access Token）を削除する",
+		Short: "保存したトークン（OAuth / Personal Access Token）を削除する（GitHub は --provider github）",
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			p, err := auth.ParseProvider(provider)
+			if err != nil {
+				return providerError(provider)
+			}
+			if p == auth.ProviderGitHub {
+				return a.logoutGitHub(cmd)
+			}
 			ts, err := a.tokenStore()
 			if err != nil {
 				return err
@@ -295,6 +358,8 @@ func (a *app) authLogoutCmd() *cobra.Command {
 			return nil
 		},
 	}
+	addProviderFlag(cmd, &provider)
+	return cmd
 }
 
 func (a *app) authMigrateCmd() *cobra.Command {

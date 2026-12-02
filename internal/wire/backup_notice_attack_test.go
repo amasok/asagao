@@ -14,7 +14,8 @@ import (
 )
 
 // oldCacheStore makes a store one version behind this build holding only Asana's cache:
-// the newest migration's tables (the desk_* ones) are dropped and the version is set back.
+// the newest migration's tables (GitHub's, migration 28: gh_* and item_links) are dropped
+// and the version is set back.
 func oldCacheStore(t *testing.T, path string) {
 	t.Helper()
 	ctx := context.Background()
@@ -32,7 +33,7 @@ func oldCacheStore(t *testing.T, path string) {
 	if err := db.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := db.Query("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'desk\\_%' ESCAPE '\\'")
+	rows, err := db.Query("SELECT name FROM sqlite_master WHERE type='table' AND (name LIKE 'gh\\_%' ESCAPE '\\' OR name = 'item_links')")
 	if err != nil {
 		t.Fatal(err)
 	}

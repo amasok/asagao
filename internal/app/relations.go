@@ -96,6 +96,15 @@ type FieldValue struct {
 // is returned. A follower, project or task that does not resolve is a *FieldError whose
 // Field is that name; a tag's error is the store's, as it is.
 func (r *Relations) Resolve(ctx context.Context, taskGID string, in RelationsInput) (RelationEdit, error) {
+	if err := refuseReadOnly(taskGID); err != nil {
+		return RelationEdit{}, err
+	}
+	for _, others := range [][]string{in.AddFollowers, in.RemoveFollowers, in.AddProjects, in.RemoveProjects,
+		in.AddDependencies, in.RemoveDependencies, in.AddDependents, in.RemoveDependents} {
+		if err := refuseReadOnly(others...); err != nil {
+			return RelationEdit{}, err // a GitHub item is no project, user or task to relate
+		}
+	}
 	if err := relationsOnDesk(taskGID, in); err != nil || isDesk(taskGID) {
 		return RelationEdit{}, err // a local-only task has none of them: nothing to resolve
 	}
@@ -158,6 +167,9 @@ func (r *Relations) ResolveFields(ctx context.Context, taskGID string, in map[st
 // multi_enum field that the field does not have is an option to add (see
 // FieldOptions.ParseAdding). Nothing is written.
 func (r *Relations) ResolveFieldsAdding(ctx context.Context, taskGID string, in map[string]any, addOptions bool) ([]FieldValue, error) {
+	if err := refuseReadOnly(taskGID); err != nil {
+		return nil, err
+	}
 	if isDesk(taskGID) {
 		if len(in) == 0 {
 			return nil, nil
@@ -198,6 +210,9 @@ func (r *Relations) FieldOptions() *FieldOptions {
 // tags, custom fields, dependencies, followers, projects. It stops at the first error;
 // the writes before it stay (each is its own local write).
 func (r *Relations) Apply(ctx context.Context, taskGID string, e RelationEdit, fields []FieldValue) error {
+	if err := refuseReadOnly(taskGID); err != nil {
+		return err
+	}
 	if isDesk(taskGID) {
 		if e.Empty() && len(fields) == 0 {
 			return nil
@@ -256,6 +271,9 @@ func (r *Relations) SetFollower(ctx context.Context, taskGID, userGID string, fo
 	if err := refuseFields(capability.Task, taskGID, capability.FieldFollowers); err != nil {
 		return err
 	}
+	if err := refuseReadOnly(userGID); err != nil {
+		return err
+	}
 	if isDesk(userGID) {
 		return deskCross(fmt.Sprintf("%s は手元だけの gid で、Asana のユーザーではありません。フォロワーには Asana のユーザーを指定してください", userGID),
 			"%s is a local-only gid, not an Asana user; a follower must be an Asana user", userGID)
@@ -267,6 +285,9 @@ func (r *Relations) SetFollower(ctx context.Context, taskGID, userGID string, fo
 // does), or removes it.
 func (r *Relations) SetProject(ctx context.Context, taskGID, projectGID string, add bool) error {
 	if err := refuseFields(capability.Task, taskGID, capability.FieldProjects); err != nil {
+		return err
+	}
+	if err := refuseReadOnly(projectGID); err != nil {
 		return err
 	}
 	if isDesk(projectGID) {

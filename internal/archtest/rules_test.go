@@ -55,6 +55,9 @@ var layers = map[string]layer{
 	"internal/imageview":       layerAdapter,
 	"internal/browser":         layerAdapter,
 	"internal/gitrepo":         layerAdapter,
+	// GitHub's GraphQL client and `gh auth token` (#104): left to the wiring, not imported
+	// by the entry points (it is not in entryAdapters).
+	"internal/github": layerAdapter,
 
 	"internal/asana/model": layerShared,
 	"internal/readmodel":   layerShared,

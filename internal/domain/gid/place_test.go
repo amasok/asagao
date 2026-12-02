@@ -2,6 +2,7 @@ package gid
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -15,8 +16,15 @@ func TestPlaceOf(t *testing.T) {
 		{"local:0123456789abcdef", PlaceAsana}, // becomes an Asana gid when it is sent
 		{"desk:0123456789abcdef", PlaceDesk},
 		{"desk:", PlaceDesk},
-		{"gh:PVTI_lADOABCD", PlaceUnknown}, // GitHub (#104): not Asana's
-		{"PVTI_lADOABCD", PlaceUnknown},    // GitHub's own id, without the prefix
+		{"gh:PVTI_lADOABCD", PlaceGitHub}, // GitHub (#104): read only
+		{"gh:PR_kwDOAbc-123=", PlaceGitHub},
+		{"gh:", PlaceUnknown},       // no node id
+		{"gh:new:1", PlaceUnknown},  // not a node id (a placeholder of #106 is not one yet)
+		{"gh:a/b", PlaceUnknown},    // not a node id
+		{"GH:PVTI_x", PlaceUnknown}, // the prefix is lower case
+		{"gh:" + strings.Repeat("a", 100), PlaceGitHub},
+		{"gh:" + strings.Repeat("a", 101), PlaceUnknown}, // longer than a node id
+		{"PVTI_lADOABCD", PlaceUnknown},                  // GitHub's own id, without the prefix
 		{"jira:ABC-1", PlaceUnknown},
 		{"DESK:abc", PlaceUnknown},
 		{"local:", PlaceUnknown},
@@ -31,6 +39,23 @@ func TestPlaceOf(t *testing.T) {
 	}
 	if PlaceOf(NewDesk("0123456789abcdef")) != PlaceDesk || PlaceOf(NewLocal("0123456789abcdef")) != PlaceAsana {
 		t.Error("NewDesk / NewLocal")
+	}
+}
+
+// A place's name reads back to the place; "unknown" and other names are no place.
+func TestParsePlace(t *testing.T) {
+	for _, p := range []Place{PlaceAsana, PlaceDesk, PlaceGitHub} {
+		if got, ok := ParsePlace(p.String()); !ok || got != p {
+			t.Errorf("ParsePlace(%q) = %v, %v", p.String(), got, ok)
+		}
+	}
+	for _, name := range []string{"unknown", "", "GitHub", "gh"} {
+		if _, ok := ParsePlace(name); ok {
+			t.Errorf("ParsePlace(%q) must not be a place", name)
+		}
+	}
+	if b, _ := json.Marshal(PlaceGitHub); string(b) != "false" {
+		t.Errorf("GitHub's local_only = %s", b)
 	}
 }
 

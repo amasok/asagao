@@ -18,6 +18,9 @@ type File struct {
 
 func defaultFilePath() string { return filepath.Join(config.ConfigDir(), "token.json") }
 
+// githubFilePath is GitHub's token file, beside Asana's (#104).
+func githubFilePath() string { return filepath.Join(config.ConfigDir(), "token-github.json") }
+
 func (f *File) Name() string            { return "file" }
 func (f *File) CachesAccessToken() bool { return true }
 

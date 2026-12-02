@@ -117,6 +117,19 @@ func TestValidate(t *testing.T) {
 		{"[keys]\ndue = [\"D\", 2]\n", "keys.due"},
 		{"[keys]\ndue = {a = \"b\"}\n", "keys.due"},
 		{"[auth\n", "parse "},
+		// [github] (#104)
+		{"[github]\ntoken = \"gh\"\nrepos = [\"amasok/asagao\", \"a-b/c.d_e-f\"]\ninvolves = false\n", ""},
+		{"[github]\ntoken = \"store\"\n", ""},
+		{"[github]\ntoken = \"pat\"\n", "github.token"},
+		{"[github]\ntoken = \"\"\n", "github.token"},
+		{"[github]\nrepos = [\"asagao\"]\n", "github.repos"},
+		{"[github]\nrepos = [\"a/b/c\"]\n", "github.repos"},
+		{"[github]\nrepos = [\"a/..\"]\n", "github.repos"},
+		{"[github]\nrepos = [\"a/b c\"]\n", "github.repos"},
+		{"[github]\nrepos = [\"a/b\\u001b[2J\"]\n", "github.repos"},
+		{"[github]\nrepos = [\"" + strings.Repeat("o", 40) + "/r\"]\n", "github.repos"},
+		{"[github]\nrepos = [" + strings.Repeat("\"o/r\",", 30) + "]\n", ""},
+		{"[github]\nrepos = [" + strings.Repeat("\"o/r\",", 31) + "]\n", "github.repos"},
 	} {
 		body := tc.body
 		_, err := loadWith(t, &body)

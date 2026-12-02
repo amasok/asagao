@@ -71,6 +71,9 @@ func (t *Tasks) Create(ctx context.Context, in CreateTaskInput) (WriteResult, er
 // place's backend.
 func (t *Tasks) create(ctx context.Context, in CreateTaskInput) (string, gid.Place, error) {
 	now := t.Clock()
+	if err := refuseReadOnly(in.Parent, in.Project, in.Section); err != nil {
+		return "", gid.PlaceGitHub, err
+	}
 	place, err := createPlace(in)
 	if err != nil {
 		return "", place, err
