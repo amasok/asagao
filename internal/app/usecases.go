@@ -45,6 +45,7 @@ type Ports struct {
 	PullQuery PullQueryStore
 	// GitHubProjects reads the items of GitHub's Projects (Issue #105; nil: none).
 	GitHubProjects GitHubProjectStore
+	GitHubWrites   GitHubWriteStore
 }
 
 // ProjectOpenStore records that a project was opened: from then on, a sync fetches its

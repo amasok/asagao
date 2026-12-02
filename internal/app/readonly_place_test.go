@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -39,6 +40,9 @@ func TestWritesToGitHubAreRefused(t *testing.T) {
 	}
 	_, _, err = e.tasks().Update(e.ctx, pr, app.UpdateTaskInput{Name: &name})
 	check("update", err)
+	// An item's fields change through app.GitHubFields only (#106): not Asana's way.
+	_, err = e.relations().SetFieldHere(e.ctx, pr, "f1", "v")
+	check("field here", err)
 	_, err = e.tasks().Create(e.ctx, app.CreateTaskInput{Name: "x", Project: pr})
 	check("create in a GitHub project", err)
 	_, err = e.tasks().Create(e.ctx, app.CreateTaskInput{Name: "x", Parent: pr})
@@ -89,7 +93,9 @@ func TestWritesToGitHubAreRefused(t *testing.T) {
 		t.Error("a GitHub id is not local-only")
 	}
 	c := app.CapabilitiesOf(pr)
-	if c.Place() != gid.PlaceGitHub || c.Can(capability.OpSend) || len(c.Fields(capability.Task)) != 0 {
-		t.Errorf("GitHub has no field and no operation: %+v", c)
+	// Its items' fields are sent (#106); nothing else is written.
+	if c.Place() != gid.PlaceGitHub || !c.Can(capability.OpSend) || !slices.Equal(c.Fields(capability.Task), []string{capability.FieldCustomFields}) ||
+		len(c.Fields(capability.Project)) != 0 {
+		t.Errorf("GitHub's table: %+v", c)
 	}
 }

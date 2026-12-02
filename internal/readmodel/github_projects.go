@@ -76,6 +76,8 @@ type GitHubProjectRow struct {
 	FetchedAt  string
 	Items      int
 	OpenItems  int
+	// CanUpdate: the viewer may change the project's items (Issue #106).
+	CanUpdate bool
 }
 
 // GitHubItemRow is an item kept, as the store reads it back. Details is nil until its

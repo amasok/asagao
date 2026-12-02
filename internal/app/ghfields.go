@@ -1,0 +1,200 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/amasok/asagao/internal/dates"
+	"github.com/amasok/asagao/internal/domain/outbox"
+	ghmodel "github.com/amasok/asagao/internal/github/model"
+	"github.com/amasok/asagao/internal/readmodel"
+)
+
+// Changing the fields of GitHub's project items (Issue #106, design 3・9 章). Every id
+// sent is taken from the cache: the item kept, its project synced and writable, the
+// field and its option or iteration as the definition holds them.
+
+// MaxGitHubFieldChanges is the most changes asked at once (one project).
+const MaxGitHubFieldChanges = 50
+
+// GitHubWriteStore is what GitHubFields queues with (*store.Store).
+type GitHubWriteStore interface {
+	QueueGitHubFields(ctx context.Context, ws []readmodel.GitHubFieldWrite, now time.Time) ([]readmodel.GitHubFieldQueued, error)
+	GitHubViewerID(ctx context.Context) (string, error)
+}
+
+// GitHubFieldChange is a change asked of an item's field.
+type GitHubFieldChange struct {
+	Item  string // "gh:PVTI_…"
+	Field string // the field's name (case not minded) or node id
+	// Value is as typed: an option's or iteration's name (or node id), a date (YYYY-MM-DD
+	// or relative: today, +3d, …), a number, a text. Clear clears the field instead.
+	Value string
+	Clear bool
+}
+
+// The refusals of a change of GitHub's fields (the entry points show them as they are).
+var (
+	ErrGitHubNotAnItem     = errors.New("GitHub の Project の Item (gh:PVTI_…) だけを変えられます")
+	ErrGitHubReadOnly      = errors.New("この Project を変える権利がありません (読み取りだけです)")
+	ErrGitHubNotSynced     = errors.New("GitHub と一度同期してから変えてください")
+	ErrGitHubTooMany       = fmt.Errorf("GitHub のフィールドは 1 回に %d 件まで、1 つの Project の中で変えられます", MaxGitHubFieldChanges)
+	ErrGitHubUnknownField  = errors.New("その名前のフィールドがありません")
+	ErrGitHubUnknownOption = errors.New("その値は選べません")
+	ErrGitHubBadValue      = errors.New("その値はこのフィールドの型に合いません")
+	ErrGitHubFieldNotKind  = errors.New("このフィールドは変えられません (GitHub で変えてください)")
+)
+
+// GitHubFields changes GitHub's items' fields: the changes are queued (the cache shows
+// them at once) for GitHub's provider to send.
+type GitHubFields struct {
+	Store GitHubWriteStore
+	Items GitHubProjectStore
+	Scope *GitHubScope
+	Clock Clock
+	By    string // who asks (tui, cli, cli:agent, mcp:<name>), set by the entry point
+}
+
+// GitHubFields is the use case of GitHub's fields, by who asks.
+func (u *UseCases) GitHubFields(clock Clock, by string) *GitHubFields {
+	return &GitHubFields{Store: u.ports.GitHubWrites, Items: u.ports.GitHubProjects, Scope: u.githubScope, Clock: clock, By: by}
+}
+
+// Set queues changes (all or none). The result says, for each, the entry queued (0: the
+// value was GitHub's already, or the change went back to it).
+func (g *GitHubFields) Set(ctx context.Context, changes []GitHubFieldChange) ([]readmodel.GitHubFieldQueued, error) {
+	if len(changes) == 0 {
+		return nil, nil
+	}
+	if len(changes) > MaxGitHubFieldChanges || g.Store == nil || g.Items == nil {
+		if g.Store == nil || g.Items == nil {
+			return nil, ErrGitHubNotSynced
+		}
+		return nil, ErrGitHubTooMany
+	}
+	viewer, err := g.Store.GitHubViewerID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if viewer == "" {
+		return nil, ErrGitHubNotSynced
+	}
+	var specs []string
+	if g.Scope != nil {
+		specs = g.Scope.Projects()
+	}
+	projects, err := g.Items.GitHubProjectRows(ctx, specs)
+	if err != nil {
+		return nil, err
+	}
+	writes := make([]readmodel.GitHubFieldWrite, 0, len(changes))
+	project := ""
+	for _, c := range changes {
+		w, err := g.write(ctx, specs, projects, c)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", c.Item, err)
+		}
+		if project != "" && w.Project != project {
+			return nil, ErrGitHubTooMany
+		}
+		project = w.Project
+		w.By, w.Viewer = g.By, viewer
+		writes = append(writes, w)
+	}
+	return g.Store.QueueGitHubFields(ctx, writes, g.Clock())
+}
+
+func (g *GitHubFields) write(ctx context.Context, specs []string, projects []readmodel.GitHubProjectRow, c GitHubFieldChange) (readmodel.GitHubFieldWrite, error) {
+	if !IsGitHubItemID(c.Item) {
+		return readmodel.GitHubFieldWrite{}, ErrGitHubNotAnItem
+	}
+	row, err := g.Items.GitHubItemRow(ctx, specs, c.Item)
+	if errors.Is(err, readmodel.ErrNotFound) {
+		return readmodel.GitHubFieldWrite{}, readmodel.ErrGitHubItemGone
+	}
+	if err != nil {
+		return readmodel.GitHubFieldWrite{}, err
+	}
+	var p *readmodel.GitHubProjectRow
+	for i := range projects {
+		if projects[i].ID == row.ProjectID && projects[i].ID != "" {
+			p = &projects[i]
+		}
+	}
+	if p == nil {
+		return readmodel.GitHubFieldWrite{}, readmodel.ErrGitHubItemGone
+	}
+	if p.Missing != "" || !p.CanUpdate {
+		return readmodel.GitHubFieldWrite{}, ErrGitHubReadOnly
+	}
+	f, ok := findField(p.Fields, c.Field)
+	if !ok {
+		return readmodel.GitHubFieldWrite{}, fmt.Errorf("%w: %s", ErrGitHubUnknownField, c.Field)
+	}
+	w := readmodel.GitHubFieldWrite{Item: row.ID, Project: p.ID, Field: f.ID, FieldName: f.Name, Type: f.Type, ItemName: row.Item.Title}
+	if c.Clear {
+		return w, nil
+	}
+	w.Value, w.Display, err = fieldValue(f, c.Value, g.Clock)
+	return w, err
+}
+
+// findField is the field named name (case not minded) or of node id name.
+func findField(fields []ghmodel.ProjectField, name string) (ghmodel.ProjectField, bool) {
+	name = strings.TrimSpace(name)
+	for _, f := range fields {
+		if f.ID == name {
+			return f, true
+		}
+	}
+	for _, f := range fields {
+		if strings.EqualFold(f.Name, name) {
+			return f, true
+		}
+	}
+	return ghmodel.ProjectField{}, false
+}
+
+// fieldValue reads v, typed for field f, as the outbox keeps it, and as shown.
+func fieldValue(f ghmodel.ProjectField, v string, clock Clock) (any, string, error) {
+	v = strings.TrimSpace(v)
+	switch f.Type {
+	case ghmodel.FieldSingleSelect:
+		for _, o := range f.Options {
+			if o.ID == v || strings.EqualFold(o.Name, v) {
+				return o.ID, o.Name, nil
+			}
+		}
+		return nil, "", fmt.Errorf("%w: %s", ErrGitHubUnknownOption, v)
+	case ghmodel.FieldIteration:
+		for _, it := range f.Iterations {
+			if it.ID == v || strings.EqualFold(it.Title, v) {
+				return it.ID, it.Title, nil
+			}
+		}
+		return nil, "", fmt.Errorf("%w: %s", ErrGitHubUnknownOption, v)
+	case ghmodel.FieldDate:
+		d, err := dates.Parse(v, clock())
+		if err != nil || d == "" {
+			return nil, "", fmt.Errorf("%w: %s", ErrGitHubBadValue, v)
+		}
+		return d, d, nil
+	case ghmodel.FieldNumber:
+		n, err := strconv.ParseFloat(v, 64)
+		if err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
+			return nil, "", fmt.Errorf("%w: %s", ErrGitHubBadValue, v)
+		}
+		return n, strconv.FormatFloat(n, 'f', -1, 64), nil
+	case ghmodel.FieldText:
+		if err := outbox.CheckGitHubText(v); err != nil {
+			return nil, "", err
+		}
+		return v, v, nil
+	}
+	return nil, "", ErrGitHubFieldNotKind
+}

@@ -27,14 +27,8 @@ const GitHubSentKeep = 10 * time.Minute
 // keySent is the prefix of gh_state's keys of the values sent: sent:<item>:<field>.
 const keySent = "sent:"
 
-// GitHubFieldQueued says what QueueGitHubFields did with a write: the entry it queued or
-// changed (ID), or none because the value is the one GitHub has (Cancelled: an entry
-// queued before was dropped; Unchanged: nothing was queued).
-type GitHubFieldQueued struct {
-	ID        int64
-	Cancelled bool
-	Unchanged bool
-}
+// GitHubFieldQueued says what QueueGitHubFields did with a write (readmodel's).
+type GitHubFieldQueued = readmodel.GitHubFieldQueued
 
 // QueueGitHubFields queues the writes (all or none, in one transaction) and changes the
 // items' cached values. A change of a field with an entry not sent yet changes that entry

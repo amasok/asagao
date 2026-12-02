@@ -28,6 +28,9 @@ func (p *ghProvider) Sync(context.Context, readmodel.SyncOptions) (readmodel.Syn
 	return readmodel.SyncResult{}, nil
 }
 func (p *ghProvider) Details(context.Context, string) error { p.details++; return p.err }
+func (p *ghProvider) Push(context.Context) (readmodel.PushResult, error) {
+	return readmodel.PushResult{}, p.err
+}
 func (p *ghProvider) Pull(context.Context, readmodel.PullSpec) (readmodel.FetchedPull, error) {
 	p.pulls++
 	return p.fetched, nil

@@ -116,6 +116,7 @@ type UseCaseStore interface {
 	app.PullLinkWriter
 	app.PullQueryStore
 	app.GitHubProjectStore
+	app.GitHubWriteStore
 }
 
 // UseCases are the use cases over st, writing rich text with richtext.Converter: what the
@@ -126,7 +127,7 @@ func UseCases[S UseCaseStore](st S) *app.UseCases {
 		Sections: st, TaskOps: st, Tags: st, Copies: st, FieldOptions: st, ProjectFields: st,
 		Notifications: st, Outbox: st, Goals: st, TimeTracking: st, Push: st, GitLink: st,
 		CustomIDs: st, QuickAdd: st, Query: st, ProjectOpen: st, ViewState: st, Reset: st,
-		Desk: st, DeskQuery: st, PullLinks: st, PullQuery: st, GitHubProjects: st,
+		Desk: st, DeskQuery: st, PullLinks: st, PullQuery: st, GitHubProjects: st, GitHubWrites: st,
 	}, richtext.Converter{})
 }
 

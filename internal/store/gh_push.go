@@ -84,6 +84,16 @@ func (s *Store) DiscardGitHubGoneOp(ctx context.Context, id int64, reason string
 	return d, err
 }
 
+// GitHubViewerID is the account GitHub's last sync found behind the token ("" never).
+func (s *Store) GitHubViewerID(ctx context.Context) (string, error) {
+	var v string
+	err := s.db.QueryRowContext(ctx, "SELECT value FROM gh_state WHERE key = 'viewer_id'").Scan(&v)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	return v, err
+}
+
 // pushStatePrefix is the prefix of gh_state's keys of the sender (push:…).
 const pushStatePrefix = "push:"
 

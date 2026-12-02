@@ -18,6 +18,15 @@ type GitHubFieldWrite struct {
 	Viewer    string // the GitHub account the change is for (its node id)
 }
 
+// GitHubFieldQueued says what queueing a GitHubFieldWrite did: the entry queued or changed
+// (ID), or none because the value is the one GitHub has (Cancelled: an entry queued before
+// was dropped; Unchanged: nothing was queued).
+type GitHubFieldQueued struct {
+	ID        int64 `json:"id,omitempty"`
+	Cancelled bool  `json:"cancelled,omitempty"`
+	Unchanged bool  `json:"unchanged,omitempty"`
+}
+
 // ErrGitHubItemGone is an item no longer kept in the project said (deleted, moved, or
 // GitHub's cache emptied meanwhile).
 var ErrGitHubItemGone = errors.New("the item is no longer in the project (sync, then try again)")
