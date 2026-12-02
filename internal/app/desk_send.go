@@ -299,6 +299,9 @@ func (d *Desk) Settle(ctx context.Context, check DeskChecker) (int, error) {
 		return n, err
 	}
 	tried := map[string]bool{}
+	// Asana tasks found as one desk task in this round are no other's (Issue #118):
+	// DeskMaybeSends listed what was taken before the round began.
+	var got []string
 	for round := 0; round < 8; round++ { // parents first, then their subtasks
 		ms, err := st.DeskMaybeSends(ctx)
 		if err != nil {
@@ -312,14 +315,23 @@ func (d *Desk) Settle(ctx context.Context, check DeskChecker) (int, error) {
 			tried[m.GID] = true
 			var found readmodel.SentTask
 			if !m.Clear {
-				f, err := check.FindSentTask(ctx, m.Query)
+				q := m.Query
+				q.Taken = append(append([]string(nil), q.Taken...), got...)
+				f, err := check.FindSentTask(ctx, q)
 				if err != nil {
 					continue // not known: the mark stays for the next sync
 				}
 				found = f
 			}
-			if err := st.DeskSettleMaybe(ctx, m.GID, found, by, d.Clock()); err != nil {
+			err := st.DeskSettleMaybe(ctx, m.GID, found, by, d.Clock())
+			if errors.Is(err, readmodel.ErrDeskSentTaken) {
+				continue // another desk task was settled as it meanwhile: look again next sync
+			}
+			if err != nil {
 				return n, err
+			}
+			if found.GID != "" {
+				got = append(got, found.GID)
 			}
 			n++
 			changed = true
