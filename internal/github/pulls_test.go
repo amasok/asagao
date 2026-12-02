@@ -110,15 +110,12 @@ func TestSearchPulls(t *testing.T) {
 	f := fakegithub.New(t)
 	f.Answer("SearchPulls", `{`+head0+`,"search":{"pageInfo":{"hasNextPage":false,"endCursor":"x"},"nodes":[{},`+prJSON+`]}}`)
 	c := newClient(t, f.URL+"/graphql", f.Client())
-	since := time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC)
-	p, err := c.SearchPulls(context.Background(), SearchQuery(since, time.Time{}), "")
+	const query = "is:pr involves:@me sort:updated-desc updated:>=2026-11-02T09:00:00Z"
+	p, err := c.SearchPulls(context.Background(), query, "")
 	if err != nil || len(p.Pulls) != 1 || p.HasNext || p.EndCursor != "" {
 		t.Fatalf("page = %+v, %v", p, err)
 	}
-	if q := f.Queries()[0].Variables["q"]; q != "is:pr involves:@me sort:updated-desc updated:>=2026-11-02T09:00:00Z" {
-		t.Errorf("q = %v", q)
-	}
-	if q := SearchQuery(since, since.Add(time.Hour)); !strings.HasSuffix(q, " updated:<2026-11-02T10:00:00Z") {
-		t.Errorf("q = %s", q)
+	if q := f.Queries()[0].Variables["q"]; q != query || strings.Contains(f.Queries()[0].Query, "involves") {
+		t.Errorf("q = %v (passed as a variable)", q)
 	}
 }

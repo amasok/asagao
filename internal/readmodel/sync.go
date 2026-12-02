@@ -22,6 +22,9 @@ type SyncOptions struct {
 	DeferCompleted bool
 	// PullOnly only fetches: queued changes stay in the outbox.
 	PullOnly bool
+	// Interactive is a sync the user asked for (TUI r, asagao sync): GitHub is synced even
+	// less than a minute after the last (the automatic syncs and MCP's sync skip it then).
+	Interactive bool
 	// Progress receives human-readable progress messages (nil: none).
 	Progress func(format string, args ...any)
 }
@@ -73,6 +76,9 @@ type SyncResult struct {
 	// next sync lists them again.
 	OrderPending int           `json:"order_pending,omitempty"`
 	Duration     time.Duration `json:"duration_ns"`
+	// Providers is what the places other than Asana did (GitHub, #104); none when no
+	// other place is in use.
+	Providers []PlaceSyncResult `json:"providers,omitempty"`
 }
 
 // OpenResult is what OpenProject did.

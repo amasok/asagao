@@ -4,8 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"os"
 	"strconv"
 	"time"
+
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 // GitHub's cache (Issue #104, design 5 章): the gh_* tables are written here only (and the
@@ -14,9 +17,9 @@ import (
 // githubLockWait is how long ResetGitHub waits for a GitHub sync of another process to end.
 const githubLockWait = 10 * time.Second
 
-// ErrGitHubBusy is GitHub's cache held by another process's sync for longer than ResetGitHub
-// waits: nothing was deleted.
-var ErrGitHubBusy = errors.New("another asagao is syncing GitHub; try again in a moment")
+// ErrGitHubBusy is GitHub's cache held by another process's sync (readmodel's): for longer
+// than ResetGitHub waits (nothing was deleted), or now (TryLockGitHub).
+var ErrGitHubBusy = readmodel.ErrGitHubBusy
 
 // githubLockPath is the lock file of GitHub's sync, next to the database.
 func (s *Store) githubLockPath() string { return s.path + ".sync.github.lock" }
@@ -83,16 +86,102 @@ func (s *Store) ResetGitHub(ctx context.Context) error {
 	}
 	defer unlock()
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM gh_pulls"); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, "DELETE FROM gh_state WHERE key <> 'generation'"); err != nil {
-			return err
-		}
-		if err := deleteGitHubTextLinksTx(ctx, tx); err != nil {
-			return err
-		}
-		_, err := bumpGitHubGenerationTx(ctx, tx)
+		_, err := resetGitHubTx(ctx, tx)
 		return err
 	})
+}
+
+// resetGitHubTx is ResetGitHub's transaction, for a caller holding the lock; it returns the
+// new generation.
+func resetGitHubTx(ctx context.Context, tx *sql.Tx) (int64, error) {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM gh_pulls"); err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM gh_state WHERE key <> 'generation'"); err != nil {
+		return 0, err
+	}
+	if err := deleteGitHubTextLinksTx(ctx, tx); err != nil {
+		return 0, err
+	}
+	return bumpGitHubGenerationTx(ctx, tx)
+}
+
+// TryLockGitHub takes the lock of GitHub's sync without waiting: ErrGitHubBusy when another
+// process holds it. Released by unlock, or when the process exits.
+func (s *Store) TryLockGitHub() (unlock func(), err error) {
+	f, err := os.OpenFile(s.githubLockPath(), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := tryLockFile(f); err != nil {
+		f.Close()
+		if errors.Is(err, ErrPushBusy) { // tryLockFile's "held by another"
+			return nil, ErrGitHubBusy
+		}
+		return nil, err
+	}
+	return func() {
+		_ = unlockFile(f)
+		f.Close()
+	}, nil
+}
+
+// GitHubState is the GitHub provider's state, every key (the marks, the viewer, the pause).
+func (s *Store) GitHubState(ctx context.Context) (map[string]string, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT key, value FROM gh_state")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			return nil, err
+		}
+		out[k] = v
+	}
+	return out, rows.Err()
+}
+
+// SetGitHubState sets keys of the GitHub provider's state ("" deletes one), at generation
+// gen (else readmodel.ErrGitHubGeneration, nothing written). The generation is not a key it
+// sets.
+func (s *Store) SetGitHubState(ctx context.Context, gen int64, kv map[string]string) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if err := checkGitHubGenerationTx(ctx, tx, gen); err != nil {
+			return err
+		}
+		return setGitHubStateTx(ctx, tx, kv)
+	})
+}
+
+func checkGitHubGenerationTx(ctx context.Context, tx *sql.Tx, gen int64) error {
+	g, err := githubGenerationTx(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if g != gen {
+		return readmodel.ErrGitHubGeneration
+	}
+	return nil
+}
+
+func setGitHubStateTx(ctx context.Context, tx *sql.Tx, kv map[string]string) error {
+	for k, v := range kv {
+		if k == "generation" {
+			continue
+		}
+		var err error
+		if v == "" {
+			_, err = tx.ExecContext(ctx, "DELETE FROM gh_state WHERE key = ?", k)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO gh_state(key, value) VALUES(?, ?)
+				ON CONFLICT(key) DO UPDATE SET value = excluded.value`, k, v)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }

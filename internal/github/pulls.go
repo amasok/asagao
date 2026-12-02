@@ -381,13 +381,3 @@ func cutBytes(s string, n int) string {
 	}
 	return s[:n]
 }
-
-// SearchQuery is the search of the pull requests the viewer is involved in, updated since
-// since (and before before, when not zero), most recently updated first.
-func SearchQuery(since, before time.Time) string {
-	q := "is:pr involves:@me sort:updated-desc updated:>=" + since.UTC().Format(time.RFC3339)
-	if !before.IsZero() {
-		q += " updated:<" + before.UTC().Format(time.RFC3339)
-	}
-	return q
-}

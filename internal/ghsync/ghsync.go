@@ -1,0 +1,583 @@
+// Package ghsync is GitHub's provider (Issue #104, design 4 章): it fetches the pull
+// requests of the watched repositories, of the search of the ones the viewer is involved
+// in, and the linked ones again, reads their task references, and keeps them in GitHub's
+// cache (gh_*). It only reads GitHub, and writes nothing but GitHub's cache: resolving the
+// references to tasks is the application's (app.PullLinks). Like internal/sync, it reaches
+// the client and the store through its own small ports.
+package ghsync
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/amasok/asagao/internal/domain/commitref"
+	"github.com/amasok/asagao/internal/domain/gid"
+	ghmodel "github.com/amasok/asagao/internal/github/model"
+	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
+)
+
+// The bounds of one sync (design 4 章).
+const (
+	MaxRequests    = 100 // requests to GitHub in one sync
+	RepoPages      = 10  // pages of one repository in one sync (500 pull requests)
+	SearchPages    = 4   // pages of the search in one sync (200 pull requests)
+	FirstWindow    = 30 * 24 * time.Hour
+	RecentInterval = 60 * time.Second // a sync not asked for by the user is skipped this soon after the last
+	LowRemaining   = 200              // points left under which GitHub's sync pauses until the reset
+	MaxPause       = time.Hour
+	DefaultPause   = 5 * time.Minute // a rate limit without a time
+)
+
+// The keys of gh_state.
+const (
+	keyFetchedAt    = "fetched_at"
+	keyPausedUntil  = "paused_until"
+	keyViewerID     = "viewer_id"
+	keyViewerLogin  = "viewer_login"
+	keyRemaining    = "rate_remaining"
+	keyLastError    = "last_error"
+	keyRepoPrefix   = "pulls:"
+	keySearch       = "search:involves"
+	keySearchBefore = "search:involves:before"
+	keySearchTop    = "search:involves:top"
+	keyNextRepo     = "repos:next"
+)
+
+// Client is GitHub's client as the provider uses it (*github.Client).
+type Client interface {
+	RepoPulls(ctx context.Context, repo, after string) (ghmodel.Page, error)
+	SearchPulls(ctx context.Context, q, after string) (ghmodel.Page, error)
+	PullNodes(ctx context.Context, ids []string) (ghmodel.Nodes, error)
+}
+
+// Store is GitHub's cache as the provider uses it (*store.Store): gh_* only.
+type Store interface {
+	TryLockGitHub() (unlock func(), err error)
+	GitHubGeneration(ctx context.Context) (int64, error)
+	GitHubState(ctx context.Context) (map[string]string, error)
+	SaveGitHub(ctx context.Context, gen int64, w readmodel.GitHubSave, now time.Time) (int64, error)
+	GitHubPullsToRefetch(ctx context.Context) ([]string, error)
+}
+
+// Config is what the provider is made with.
+type Config struct {
+	Repos    []string // the watched repositories (owner/name, checked by the settings)
+	Involves bool     // search the pull requests the viewer is involved in
+	// Generation is GitHub's login generation when the token was read: a sync finding
+	// another writes nothing (readmodel.ErrGitHubGeneration).
+	Generation int64
+	// SameToken says whether the token, read again, is still the one the client has (nil:
+	// it is). Asked before emptying the cache for another account: a process holding an old
+	// token gives up instead (design 5 章).
+	SameToken func(ctx context.Context) (bool, error)
+	Now       func() time.Time // nil: time.Now
+}
+
+// Provider is GitHub's provider (app.Provider).
+type Provider struct {
+	c   Client
+	st  Store
+	cfg Config
+}
+
+// New makes GitHub's provider.
+func New(c Client, st Store, cfg Config) *Provider {
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	return &Provider{c: c, st: st, cfg: cfg}
+}
+
+// Place is GitHub.
+func (p *Provider) Place() gid.Place { return gid.PlaceGitHub }
+
+// Details fetches a pull request's details (the comments): stage 3 of #104.
+func (p *Provider) Details(ctx context.Context, id string) error { return nil }
+
+// ErrStaleToken is the provider's token no longer the one saved (another login since): the
+// connection is to be made again with the token read anew.
+var ErrStaleToken = fmt.Errorf("%w (the token was changed)", readmodel.ErrGitHubGeneration)
+
+// Sync fetches what changed on GitHub into GitHub's cache (design 4 章「1 回の同期で取るも
+// の」). Its result is one readmodel.PlaceSyncResult in Providers. The error is what
+// stopped it (also in the result's Error): readmodel.ErrTokenRefused (wrapped) for a token
+// GitHub refuses, readmodel.ErrGitHubGeneration for a login since the connection (nothing
+// written: connect again).
+func (p *Provider) Sync(ctx context.Context, o readmodel.SyncOptions) (readmodel.SyncResult, error) {
+	res := readmodel.PlaceSyncResult{Place: gid.PlaceGitHub.String(), Warnings: []string{}}
+	err := p.sync(ctx, o, &res)
+	if errors.Is(err, ghmodel.ErrUnauthorized) {
+		err = fmt.Errorf("%w: %w", readmodel.ErrTokenRefused, err)
+	}
+	if err != nil {
+		res.Error = Message(err)
+	}
+	return readmodel.SyncResult{Providers: []readmodel.PlaceSyncResult{res}}, err
+}
+
+func (p *Provider) sync(ctx context.Context, o readmodel.SyncOptions, res *readmodel.PlaceSyncResult) error {
+	unlock, err := p.st.TryLockGitHub()
+	if errors.Is(err, readmodel.ErrGitHubBusy) {
+		res.Skipped = "busy"
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	gen, err := p.st.GitHubGeneration(ctx)
+	if err != nil {
+		return err
+	}
+	if gen != p.cfg.Generation {
+		return readmodel.ErrGitHubGeneration
+	}
+	state, err := p.st.GitHubState(ctx)
+	if err != nil {
+		return err
+	}
+	now := p.cfg.Now()
+	if until := parseTime(state[keyPausedUntil]); now.Before(until) {
+		res.Skipped, res.PausedUntil = "rate_limit", until.UTC().Format(time.RFC3339)
+		return nil
+	}
+	if last := parseTime(state[keyFetchedAt]); !o.Interactive && !last.IsZero() && now.Sub(last) < RecentInterval && !now.Before(last) {
+		res.Skipped = "recent"
+		return nil
+	}
+	r := &run{p: p, now: now, state: state, budget: MaxRequests, res: res, set: map[string]string{}, pulls: map[string]readmodel.PulledPR{}}
+	if o.ForceFull { // --full: every mark goes, as at the first sync
+		for k := range state {
+			if isMark(k) {
+				r.set[k] = ""
+			}
+		}
+		r.state = forgetMarks(state)
+	}
+	runErr := r.fetch(ctx)
+	if errors.Is(runErr, errAccountChanged) {
+		same := true
+		if p.cfg.SameToken != nil {
+			if same, err = p.cfg.SameToken(ctx); err != nil {
+				return err
+			}
+		}
+		if !same {
+			return ErrStaleToken // an old process: it writes nothing and connects again
+		}
+		// Another account behind the same token (gh switched): GitHub's cache is emptied and
+		// filled again from the start, without asking (design 5 章).
+		viewer := r.viewer
+		r = &run{p: p, now: now, state: map[string]string{}, budget: r.budget, res: res, set: map[string]string{},
+			pulls: map[string]readmodel.PulledPR{}, reset: true, viewer: viewer, viewerChecked: true}
+		res.Warnings = append(res.Warnings, "GitHub のアカウントが変わったので、GitHub のキャッシュを消して取り直しました")
+		runErr = r.fetch(ctx)
+	}
+	if errors.Is(runErr, errAccountChanged) {
+		runErr = errors.New("the GitHub account changed during the sync")
+	}
+	return r.save(ctx, runErr)
+}
+
+var errAccountChanged = errors.New("ghsync: another account")
+
+func isMark(k string) bool {
+	return strings.HasPrefix(k, keyRepoPrefix) || strings.HasPrefix(k, "search:") || k == keyNextRepo
+}
+
+func forgetMarks(s map[string]string) map[string]string {
+	out := map[string]string{}
+	for k, v := range s {
+		if !isMark(k) {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+// run is one sync's fetching.
+type run struct {
+	p      *Provider
+	now    time.Time
+	state  map[string]string
+	budget int
+	res    *readmodel.PlaceSyncResult
+	// set is the state to write ("" deletes), pulls what was fetched (by node id), missing
+	// the ids GitHub gave nothing for.
+	set     map[string]string
+	pulls   map[string]readmodel.PulledPR
+	missing []string
+	reset   bool
+	// viewer is the token's account, from the first answer; viewerChecked once it was
+	// compared with the one kept.
+	viewer        ghmodel.Viewer
+	viewerChecked bool
+	pausedUntil   time.Time
+	outOfBudget   bool
+}
+
+// errStop is the budget spent, or a pause for the rate limit: what is left waits for the
+// next sync.
+var errStop = errors.New("ghsync: stop for this sync")
+
+// fetch does the three parts in their order: the linked pull requests again, the watched
+// repositories, the search. It returns what stopped it.
+func (r *run) fetch(ctx context.Context) error {
+	if err := r.refetch(ctx); err != nil {
+		return r.stopped(err)
+	}
+	if err := r.repos(ctx); err != nil {
+		return r.stopped(err)
+	}
+	if r.p.cfg.Involves {
+		if err := r.search(ctx); err != nil {
+			return r.stopped(err)
+		}
+	}
+	return nil
+}
+
+func (r *run) stopped(err error) error {
+	if errors.Is(err, errStop) {
+		return nil
+	}
+	return err
+}
+
+// ask spends one request of the budget (errStop when none is left, or when paused).
+func (r *run) ask() error {
+	if !r.pausedUntil.IsZero() {
+		return errStop
+	}
+	if r.budget <= 0 {
+		if !r.outOfBudget {
+			r.outOfBudget = true
+			r.res.Warnings = append(r.res.Warnings, fmt.Sprintf("GitHub への要求が 1 回の同期の上限 (%d 本) に達したので、残りは次の同期で取ります", MaxRequests))
+		}
+		return errStop
+	}
+	r.budget--
+	return nil
+}
+
+// answered looks at what every answer carries: the viewer (another account than the one
+// kept stops the run: errAccountChanged) and the rate limit (few points left: a pause).
+func (r *run) answered(v ghmodel.Viewer, rate ghmodel.Rate) error {
+	if rate.Known {
+		r.res.Cost += rate.Cost
+		r.res.RateRemaining = rate.Remaining
+		if rate.Remaining < LowRemaining {
+			r.pause(rate.ResetAt)
+		}
+	}
+	if v.ID == "" {
+		return nil
+	}
+	if !r.viewerChecked {
+		r.viewerChecked = true
+		if kept := r.state[keyViewerID]; kept != "" && kept != v.ID {
+			r.viewer = v
+			return errAccountChanged
+		}
+		r.viewer = v
+	} else if v.ID != r.viewer.ID {
+		return errAccountChanged
+	}
+	return nil
+}
+
+func (r *run) pause(until time.Time) {
+	if until.IsZero() || until.Before(r.now) {
+		until = r.now.Add(DefaultPause)
+	}
+	if until.After(r.now.Add(MaxPause)) {
+		until = r.now.Add(MaxPause)
+	}
+	if until.After(r.pausedUntil) {
+		r.pausedUntil = until
+	}
+}
+
+// failed turns a request's error into the run's: a rate limit pauses (errStop).
+func (r *run) failed(err error) error {
+	var rl *ghmodel.RateLimitedError
+	if errors.As(err, &rl) {
+		r.pause(rl.Until)
+		return errStop
+	}
+	return err
+}
+
+// keep keeps a pull request fetched, with the references read from it. One without
+// references is left out (nothing could link it), unless always (a linked one fetched
+// again): the store then drops its links read from the text.
+func (r *run) keep(p ghmodel.Pull, always bool) {
+	refs := pullRefs(p)
+	if _, ok := r.pulls[p.ID]; len(refs) == 0 && !always && !ok {
+		return
+	}
+	p.Body = "" // read for the references only
+	r.pulls[p.ID] = readmodel.PulledPR{Pull: p, Refs: refs}
+}
+
+func pullRefs(p ghmodel.Pull) []readmodel.PullRef {
+	var out []readmodel.PullRef
+	for _, ref := range commitref.ParsePull(p.Title, p.Body, p.HeadRef) {
+		out = append(out, readmodel.PullRef{TaskGID: ref.TaskGID, CustomID: ref.CustomID, Candidate: ref.Candidate})
+	}
+	return out
+}
+
+// refetch fetches again the linked pull requests not kept, or a draft or open, 100 at a
+// time (design 4 章 3).
+func (r *run) refetch(ctx context.Context) error {
+	ids, err := r.p.st.GitHubPullsToRefetch(ctx)
+	if err != nil {
+		return err
+	}
+	for len(ids) > 0 {
+		n := min(len(ids), 100)
+		part := ids[:n]
+		ids = ids[n:]
+		if err := r.ask(); err != nil {
+			return err
+		}
+		got, err := r.p.c.PullNodes(ctx, part)
+		if err != nil {
+			return r.failed(err)
+		}
+		if err := r.answered(got.Viewer, got.Rate); err != nil {
+			return err
+		}
+		for _, pr := range got.Pulls {
+			r.keep(pr, true)
+		}
+		r.missing = append(r.missing, got.Missing...)
+	}
+	return nil
+}
+
+// repos fetches the watched repositories' pull requests updated since their marks,
+// starting with the one the last sync could not finish (design 4 章 1).
+func (r *run) repos(ctx context.Context) error {
+	repos := r.p.cfg.Repos
+	if len(repos) == 0 {
+		r.set[keyNextRepo] = ""
+		return nil
+	}
+	start := 0
+	if next := r.state[keyNextRepo]; next != "" {
+		if i := slices.IndexFunc(repos, func(s string) bool { return strings.EqualFold(s, next) }); i >= 0 {
+			start = i
+		}
+	}
+	for k := range len(repos) {
+		repo := repos[(start+k)%len(repos)]
+		if err := r.repo(ctx, repo); err != nil {
+			if errors.Is(err, errStop) {
+				r.set[keyNextRepo] = repo
+			}
+			return err
+		}
+	}
+	r.set[keyNextRepo] = ""
+	return nil
+}
+
+func (r *run) repo(ctx context.Context, repo string) error {
+	key := keyRepoPrefix + repo
+	stopAt := parseTime(r.state[key])
+	if stopAt.IsZero() {
+		stopAt = r.now.Add(-FirstWindow)
+	}
+	var newest time.Time
+	after := ""
+	reached := false
+	pages := 0
+	for pages < RepoPages {
+		if err := r.ask(); err != nil {
+			return err
+		}
+		page, err := r.p.c.RepoPulls(ctx, repo, after)
+		pages++
+		if errors.Is(err, ghmodel.ErrRepoNotFound) {
+			r.res.Warnings = append(r.res.Warnings, fmt.Sprintf("リポジトリ %s が見つかりません (名前か、トークンの権限を確かめてください)", repo))
+			return nil
+		}
+		if err != nil {
+			return r.failed(err)
+		}
+		if err := r.answered(page.Viewer, page.Rate); err != nil {
+			return err
+		}
+		for _, pr := range page.Pulls {
+			if !pr.UpdatedAt.After(stopAt) {
+				reached = true
+				break
+			}
+			if pr.UpdatedAt.After(newest) {
+				newest = pr.UpdatedAt
+			}
+			r.keep(pr, false)
+		}
+		if reached || !page.HasNext {
+			reached = true
+			break
+		}
+		after = page.EndCursor
+	}
+	if !reached {
+		r.res.Warnings = append(r.res.Warnings, fmt.Sprintf("%s: 1 回の同期で取るのは %d 件までなので、それより前の PR は取りませんでした", repo, RepoPages*50))
+	}
+	if newest.After(parseTime(r.state[key])) {
+		r.set[key] = newest.UTC().Format(time.RFC3339)
+	}
+	return nil
+}
+
+// search fetches the pull requests the viewer is involved in, updated since its mark (a
+// minute before it), 4 pages at most; at the bound it goes on from the oldest at the next
+// sync (design 4 章 2).
+func (r *run) search(ctx context.Context) error {
+	mark := parseTime(r.state[keySearch])
+	since := r.now.Add(-FirstWindow)
+	if !mark.IsZero() {
+		since = mark.Add(-time.Minute)
+	}
+	before := parseTime(r.state[keySearchBefore])
+	top := parseTime(r.state[keySearchTop])
+	q := searchQuery(since, before)
+	watched := map[string]bool{}
+	for _, repo := range r.p.cfg.Repos {
+		watched[strings.ToLower(repo)] = true
+	}
+	var newest, oldest time.Time
+	after := ""
+	done := false
+	for range SearchPages {
+		if err := r.ask(); err != nil {
+			return err
+		}
+		page, err := r.p.c.SearchPulls(ctx, q, after)
+		if err != nil {
+			return r.failed(err)
+		}
+		if err := r.answered(page.Viewer, page.Rate); err != nil {
+			return err
+		}
+		for _, pr := range page.Pulls {
+			if pr.UpdatedAt.After(newest) {
+				newest = pr.UpdatedAt
+			}
+			if oldest.IsZero() || pr.UpdatedAt.Before(oldest) {
+				oldest = pr.UpdatedAt
+			}
+			if watched[strings.ToLower(pr.Repo)] {
+				continue // fetched with its repository
+			}
+			r.keep(pr, false)
+		}
+		if !page.HasNext {
+			done = true
+			break
+		}
+		after = page.EndCursor
+	}
+	if newest.After(top) {
+		top = newest
+	}
+	if done {
+		if top.After(mark) {
+			r.set[keySearch] = top.UTC().Format(time.RFC3339)
+		}
+		r.set[keySearchBefore], r.set[keySearchTop] = "", ""
+		return nil
+	}
+	// The bound: the mark stays, the next sync goes on below the oldest fetched.
+	if !oldest.IsZero() {
+		r.set[keySearchBefore] = oldest.UTC().Format(time.RFC3339)
+	}
+	if !top.IsZero() {
+		r.set[keySearchTop] = top.UTC().Format(time.RFC3339)
+	}
+	r.res.Warnings = append(r.res.Warnings, fmt.Sprintf("自分が関わる PR は 1 回の同期で %d 件まで取ります。続きは次の同期で取ります", SearchPages*50))
+	return nil
+}
+
+func searchQuery(since, before time.Time) string {
+	q := "is:pr involves:@me sort:updated-desc updated:>=" + since.UTC().Format(time.RFC3339)
+	if !before.IsZero() {
+		q += " updated:<" + before.UTC().Format(time.RFC3339)
+	}
+	return q
+}
+
+// save writes what the run fetched, with the marks of the parts it finished, at the
+// provider's generation; runErr is what stopped the run (kept as last_error).
+func (r *run) save(ctx context.Context, runErr error) error {
+	w := readmodel.GitHubSave{Missing: r.missing, State: r.set, ResetFirst: r.reset, PruneBefore: r.now.Add(-FirstWindow)}
+	for _, id := range slices.Sorted(maps.Keys(r.pulls)) {
+		w.Pulls = append(w.Pulls, r.pulls[id])
+	}
+	r.res.Pulls = len(w.Pulls)
+	w.State[keyFetchedAt] = r.now.UTC().Format(time.RFC3339)
+	if r.viewer.ID != "" {
+		w.State[keyViewerID], w.State[keyViewerLogin] = r.viewer.ID, r.viewer.Login
+	}
+	if r.res.RateRemaining > 0 || r.res.Cost > 0 {
+		w.State[keyRemaining] = strconv.Itoa(r.res.RateRemaining)
+	}
+	if !r.pausedUntil.IsZero() {
+		w.State[keyPausedUntil] = r.pausedUntil.UTC().Format(time.RFC3339)
+		r.res.PausedUntil = w.State[keyPausedUntil]
+		r.res.Warnings = append(r.res.Warnings, "GitHub の上限のため "+r.pausedUntil.Local().Format("15:04")+" まで休みます")
+	} else {
+		w.State[keyPausedUntil] = ""
+	}
+	w.State[keyLastError] = ""
+	if runErr != nil {
+		w.State[keyLastError] = Message(runErr)
+	}
+	gen, err := r.p.st.SaveGitHub(ctx, r.p.cfg.Generation, w, r.now)
+	if err != nil {
+		return err
+	}
+	r.p.cfg.Generation = gen
+	return runErr
+}
+
+func parseTime(s string) time.Time {
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		return time.Time{}
+	}
+	return t
+}
+
+// Message is the line shown for an error of GitHub's sync (providers[].error, last_error).
+// It never carries the token: the client's errors do not.
+func Message(err error) string {
+	var rl *ghmodel.RateLimitedError
+	switch {
+	case errors.Is(err, readmodel.ErrTokenRefused), errors.Is(err, ghmodel.ErrUnauthorized):
+		return "GitHub がトークンを受け付けません (asagao auth login --provider github でログインし直してください)"
+	case errors.Is(err, readmodel.ErrGitHubGeneration):
+		return "GitHub のログインが変わったので、この回は取りませんでした (次の同期で取ります)"
+	case errors.As(err, &rl):
+		return "GitHub の上限のため " + rl.Until.Local().Format("15:04") + " まで休みます"
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return "GitHub の同期を取り消しました"
+	}
+	msg := []rune(termsafe.String(err.Error()))
+	if len(msg) > 300 {
+		msg = msg[:300]
+	}
+	return "GitHub の同期に失敗しました: " + string(msg)
+}
