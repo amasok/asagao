@@ -54,11 +54,11 @@ func lazyServer(t *testing.T) (*httptest.Server, func() []string) {
 func TestListTasksFetchesUnfetchedProject(t *testing.T) {
 	st := seedProjects(t)
 	srv, requests := lazyServer(t)
-	cs := connect(t, &Server{App: wire.UseCases(st), NewSyncer: func(context.Context) (*sync.Syncer, error) {
+	cs := connect(t, &Server{App: wire.UseCases(st), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 		api := asana.NewClient(srv.Client())
 		api.BaseURL = srv.URL
 		return &sync.Syncer{API: api, Store: st, Cfg: sync.Config{CompletedDays: 14, LazyProjects: true}}, nil
-	}})
+	}, nil)})
 	var out TasksOutput
 	call(t, cs, "list_tasks", map[string]any{"project": "仕事", "assignee": "any"}, &out)
 	if out.Count != 1 || out.Tasks[0].GID != "x1" || out.Note != "" || out.Fetched == nil || out.Fetched.Tasks != 1 ||

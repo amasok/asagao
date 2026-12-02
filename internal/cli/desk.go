@@ -14,7 +14,6 @@ import (
 	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
 	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/sync"
 )
 
 // The commands of the local-only (desk:) data of Issue #99 that have no Asana
@@ -38,10 +37,10 @@ type sendResult struct {
 	// Progress is how many of a local project's tasks are sent ("12/12").
 	Progress string `json:"progress,omitempty"`
 	// Already is set when it had been sent before: nothing was queued again.
-	Already bool             `json:"already,omitempty"`
-	Push    *sync.PushResult `json:"push,omitempty"`
-	Error   string           `json:"error,omitempty"`
-	Note    string           `json:"note,omitempty"`
+	Already bool                  `json:"already,omitempty"`
+	Push    *readmodel.PushResult `json:"push,omitempty"`
+	Error   string                `json:"error,omitempty"`
+	Note    string                `json:"note,omitempty"`
 }
 
 func (a *app) taskSendCmd() *cobra.Command {
@@ -88,7 +87,7 @@ func (a *app) taskSendCmd() *cobra.Command {
 				return a.printSendPreview(cmd, res.DryRun, sendWhere(in))
 			}
 			var check usecase.DeskChecker // offline: nil (a typed nil would look online)
-			if s, err := a.onlineSyncer(ctx, st); err == nil {
+			if s, err := a.onlineAsana(ctx, st); err == nil {
 				check = s
 			}
 			name := g
@@ -255,7 +254,7 @@ func (a *app) taskCopyLocalCmd() *cobra.Command {
 			if remove {
 				var fetch usecase.DetailsFetcher = cacheOnly{} // a dry run moves what the cache has
 				if !a.dryRun {
-					s, err := a.onlineSyncer(ctx, st)
+					s, err := a.onlineAsana(ctx, st)
 					if err != nil {
 						return fmt.Errorf("手元に移すには、オンラインで Asana からタスクの詳細を取り直す必要があります（写すだけなら --remove-from-asana を外してください）: %w", err)
 					}
@@ -383,7 +382,7 @@ func (a *app) projectSendCmd() *cobra.Command {
 			if a.dryRun {
 				return a.projectSendPreview(cmd, st, g, withComments)
 			}
-			s, err := a.onlineSyncer(ctx, st)
+			s, err := a.onlineAsana(ctx, st)
 			if err != nil {
 				return fmt.Errorf("手元のプロジェクトを上げるには Asana に接続する必要があります: %w", err)
 			}

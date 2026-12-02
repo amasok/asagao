@@ -16,8 +16,8 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/auth"
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/settings"
-	"github.com/amasok/asagao/internal/sync"
 	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/xdg"
 )
@@ -87,10 +87,11 @@ type Wiring struct {
 	MigrateLegacyDirs func() error
 	// LoadSettings reads config.toml (config.Load).
 	LoadSettings func() (settings.Config, error)
-	// APIClient is the Asana client for the login of cfg; baseURL overrides Asana's URL.
-	APIClient func(ctx context.Context, cfg settings.Config, baseURL string) (sync.AsanaAPI, error)
-	// OpenStore opens the local store at path, with the use cases and the syncer over it
-	// (StoreOpener; nil with the error).
+	// APIClient is the Asana client for the login of cfg; baseURL overrides Asana's URL. The
+	// login is read within load; the client lives with base (wire.APIClient).
+	APIClient func(base, load context.Context, cfg settings.Config, baseURL string) (usecase.AsanaClient, error)
+	// OpenStore opens the local store at path, with the use cases and the Asana service
+	// over it (StoreOpener; nil with the error).
 	OpenStore func(ctx context.Context, path string) (*Local, error)
 	// CheckPAT asks Asana whose a Personal Access Token is, retrying once after retryDelay.
 	CheckPAT func(ctx context.Context, token, baseURL string, retryDelay time.Duration, onRetry func(status int, wait time.Duration)) (*model.User, error)
@@ -110,14 +111,54 @@ func Execute(w Wiring) {
 
 func (a *app) tokenStore() (auth.TokenStore, error) { return auth.OpenTokenStore(a.cfg.Auth) }
 
-// apiClient is the Asana client for the login (wire.APIClient).
-func (a *app) apiClient(ctx context.Context) (sync.AsanaAPI, error) {
-	return a.wiring.APIClient(ctx, a.cfg, a.baseURL)
+// apiClient is the Asana client for the login (wire.APIClient), for `asagao api`.
+func (a *app) apiClient(ctx context.Context) (usecase.AsanaClient, error) {
+	return a.wiring.APIClient(ctx, ctx, a.cfg, a.baseURL)
 }
 
-// syncer is the Syncer for api (nil: offline) over st, with the settings of the config.
-func (a *app) syncer(api sync.AsanaAPI, st *Local) *sync.Syncer {
-	return st.Syncer(api, a.cfg)
+// isErr reports whether err is target (readmodel.ErrorIn), of whichever place.
+func isErr(err, target error) bool {
+	_, ok := readmodel.ErrorIn(err, target)
+	return ok
+}
+
+// remote is the command's Remote over st (one for the store): it connects to Asana with
+// the login when first asked. The client lives as long as the command, whatever the
+// context of the call that connects.
+func (a *app) remote(ctx context.Context, st *Local) *usecase.Remote {
+	if st.remote != nil {
+		return st.remote
+	}
+	base := context.WithoutCancel(ctx)
+	st.remote = usecase.NewRemote(usecase.RemoteConfig{
+		Connect: func(conn context.Context) (usecase.AsanaPort, error) {
+			api, err := a.wiring.APIClient(base, conn, a.cfg, a.baseURL)
+			if err != nil {
+				return nil, err
+			}
+			return st.Port(api, a.cfg, "")
+		},
+		Downloaded: a.downloaded(st),
+		LoginHelp:  auth.LoginHelp,
+	})
+	return st.remote
+}
+
+// offlineRemote is a Remote over st that never connects (asagao --offline): it gives the
+// attachments downloaded before.
+func (a *app) offlineRemote(st *Local) *usecase.Remote {
+	return usecase.NewRemote(usecase.RemoteConfig{Downloaded: a.downloaded(st)})
+}
+
+// downloaded gives the attachments downloaded before, over st, without Asana.
+func (a *app) downloaded(st *Local) func(dir string) usecase.AttachmentSource {
+	return func(dir string) usecase.AttachmentSource {
+		p, err := st.Port(nil, a.cfg, dir)
+		if err != nil {
+			return nil
+		}
+		return p
+	}
 }
 
 func (a *app) storePath() string { return filepath.Join(xdg.DataDir(), "store.db") }

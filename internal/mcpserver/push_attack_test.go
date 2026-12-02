@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
+	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/sync"
 )
@@ -24,14 +26,16 @@ func TestPushSyncerNotMadeWithTimeoutContext(t *testing.T) {
 		fmt.Fprint(w, `{"data":[]}`)
 	}))
 	t.Cleanup(srv.Close)
+	// The connection is made with the Remote's own context, bounded by its connection limit
+	// (app.DefaultConnectLimit, longer than the push's timeout), never with the push's.
 	var hadDeadline []bool
-	cs := connect(t, &Server{App: wire.UseCases(st), NewSyncer: func(ctx context.Context) (*sync.Syncer, error) {
-		_, ok := ctx.Deadline()
-		hadDeadline = append(hadDeadline, ok)
+	cs := connect(t, &Server{App: wire.UseCases(st), Remote: remoteFor(func(ctx context.Context) (*sync.Syncer, error) {
+		d, ok := ctx.Deadline()
+		hadDeadline = append(hadDeadline, ok && time.Until(d) <= app.DefaultPushTimeout)
 		api := asana.NewClient(srv.Client())
 		api.BaseURL = srv.URL
 		return &sync.Syncer{API: api, Store: st, Cfg: sync.Config{CompletedDays: 14}}, nil
-	}})
+	}, nil)})
 	var w WriteOutput
 	call(t, cs, "create_task", map[string]any{"name": "a", "project": "p1"}, &w)
 	if len(hadDeadline) != 1 {

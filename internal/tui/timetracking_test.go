@@ -42,7 +42,7 @@ func timeHarness(t *testing.T, unpaid bool) (*harness, *store.Store) {
 	h := &harness{t: t, m: m}
 	h.send(tea.WindowSizeMsg{Width: 160, Height: 40})
 	h.run(m.Init())
-	m.syncer = &sync.Syncer{API: api, Store: st}
+	goOnline(m, &sync.Syncer{API: api, Store: st})
 	return h, st
 }
 
@@ -62,7 +62,7 @@ func TestTimeEntriesInTUI(t *testing.T) {
 			t.Errorf("missing %q:\n%s", want, s)
 		}
 	}
-	h.m.syncer = nil // the writes stay local
+	h.m.deps.Remote.Hold(nil) // the writes stay local
 
 	h.key("enter") // ＋ 作業時間を記録する…
 	if h.m.prompt.mode != promptTimeAdd {

@@ -26,11 +26,11 @@ func TestWriteToDeletedTaskReportsDiscard(t *testing.T) {
 		fmt.Fprint(w, `{"errors":[{"message":"task not found"}]}`)
 	}))
 	t.Cleanup(srv.Close)
-	cs := connect(t, &Server{App: wire.UseCases(st), NewSyncer: func(context.Context) (*sync.Syncer, error) {
+	cs := connect(t, &Server{App: wire.UseCases(st), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 		api := asana.NewClient(srv.Client())
 		api.BaseURL = srv.URL
 		return &sync.Syncer{API: api, Store: st, Cfg: sync.Config{CompletedDays: 14}}, nil
-	}})
+	}, nil)})
 	var w WriteOutput
 	call(t, cs, "update_task", map[string]any{"gid": "t2", "completed": true}, &w)
 	if w.Sent || len(w.Discarded) != 1 || w.Discarded[0].Summary != "完了にする" || w.Note == "" {

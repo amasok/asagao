@@ -53,7 +53,7 @@ func (s *Server) getBrief(ctx context.Context, _ *mcp.CallToolRequest, in BriefI
 	if err != nil {
 		return nil, out, err
 	}
-	if syncer, err := s.getSyncer(ctx); err == nil {
+	if syncer, err := s.asana(ctx); err == nil {
 		if err := syncer.FetchProjectOverview(ctx, gid); err != nil {
 			out.Note = "from the local cache: " + err.Error()
 		}

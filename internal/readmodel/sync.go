@@ -1,15 +1,53 @@
 package readmodel
 
 import (
+	"errors"
 	"slices"
 	"time"
 
+	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/plan"
 )
 
 // What one sync, one project opened or a fetch of a task's details did, and the errors and
 // messages of Asana that the entry points show (Issue #121): they are here, not in
 // internal/sync, so that the entry points read them without knowing the sync.
+
+// SyncOptions is what one sync is asked to do (app.Remote.Sync).
+type SyncOptions struct {
+	// ForceFull fetches everything in the retention window (a full sync).
+	ForceFull bool
+	// DeferCompleted leaves the completed tasks of what is fetched for the first time to
+	// FetchCompleted (SyncResult.CompletedPending), so the incomplete ones are shown first.
+	DeferCompleted bool
+	// PullOnly only fetches: queued changes stay in the outbox.
+	PullOnly bool
+	// Progress receives human-readable progress messages (nil: none).
+	Progress func(format string, args ...any)
+}
+
+// PlaceError is an error of a place's service (app.Remote): its text is the error's, and
+// errors.Is and errors.As look at the error.
+type PlaceError struct {
+	Place gid.Place
+	Err   error
+}
+
+func (e *PlaceError) Error() string { return e.Err.Error() }
+func (e *PlaceError) Unwrap() error { return e.Err }
+
+// ErrorIn reports whether err is target (errors.Is) and of which place: the place of the
+// PlaceError it is wrapped in, or PlaceUnknown when it is not wrapped in one.
+func ErrorIn(err, target error) (gid.Place, bool) {
+	if !errors.Is(err, target) {
+		return gid.PlaceUnknown, false
+	}
+	var pe *PlaceError
+	if errors.As(err, &pe) {
+		return pe.Place, true
+	}
+	return gid.PlaceUnknown, true
+}
 
 // SyncResult is what one sync did.
 type SyncResult struct {

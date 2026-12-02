@@ -327,7 +327,7 @@ func TestDeskMoveOnline(t *testing.T) {
 	}
 	h := deskHarness(t, st, 160, 40)
 	syncer, reqs := fakeTaskAsana(t, st)
-	h.m.syncer = syncer
+	goOnline(h.m, syncer)
 	h.openScopeOf("p1")
 	h.m.selectInList("t1")
 	h.key("u")
@@ -568,7 +568,7 @@ func TestDeskNewProjectWhere(t *testing.T) {
 		t.Errorf("selected %+v", sc)
 	}
 	// Online, Asana is offered too.
-	h.m.syncer = &sync.Syncer{Store: st}
+	goOnline(h.m, &sync.Syncer{Store: st})
 	h.key(" ", "N")
 	if p := h.m.picker; p == nil || len(p.items) != 2 {
 		t.Errorf("online where = %+v", p)
@@ -700,7 +700,7 @@ func TestDeskSendProject(t *testing.T) {
 		t.Fatalf("offline: %q %+v", h.m.status, h.m.picker)
 	}
 	syncer, reqs := fakeTaskAsana(t, st)
-	h.m.syncer = syncer
+	goOnline(h.m, syncer)
 	h.key("u")
 	h.choose("開発")
 	p := h.m.picker
@@ -745,7 +745,7 @@ func projectSendHarness(t *testing.T) (h *harness, st *store.Store, memo, task s
 	memo, task = deskNotes(t, st)
 	h = deskHarness(t, st, 160, 40)
 	syncer, reqs := fakeTaskAsana(t, st)
-	h.m.syncer = syncer
+	goOnline(h.m, syncer)
 	for i, s := range h.m.scopes {
 		if s.project == memo {
 			h.m.focus = paneSidebar

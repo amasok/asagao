@@ -131,7 +131,7 @@ func TestNewRootDryRunAndNormalConcurrentIsolation(t *testing.T) {
 				if !strings.Contains(path, dryRunPrefix) {
 					path = dbPath
 				}
-				return StoreOpener(store.Open, wire.UseCases, wire.Syncer)(ctx, path)
+				return StoreOpener(store.Open, wire.UseCases, wire.Port)(ctx, path)
 			},
 		}
 	}
@@ -220,7 +220,7 @@ func TestNewRootJSONAndTermSafeConcurrentIsolation(t *testing.T) {
 			MigrateLegacyDirs: func() error { return nil },
 			LoadSettings:      func() (settings.Config, error) { return settings.Config{}, nil },
 			OpenStore: func(ctx context.Context, _ string) (*Local, error) {
-				return StoreOpener(store.Open, wire.UseCases, wire.Syncer)(ctx, dbPath)
+				return StoreOpener(store.Open, wire.UseCases, wire.Port)(ctx, dbPath)
 			},
 		}
 	}

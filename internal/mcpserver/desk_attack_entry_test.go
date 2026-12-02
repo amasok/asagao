@@ -24,7 +24,7 @@ func TestDeskNothingLeaksToOutboxOrAsana(t *testing.T) {
 	st := seed(t)
 	fake := newDeskAsana(t)
 	s := deskServer(t, st)
-	s.NewSyncer = fake.syncer(st)
+	s.Remote = remoteFor(fake.syncer(st), nil)
 	cs := connectAs(t, s, "attacker")
 
 	var p ProjectWriteOutput
@@ -144,7 +144,7 @@ func TestDeskCreateWithoutLocalOnlyByLocalName(t *testing.T) {
 	st := seed(t)
 	fake := newDeskAsana(t)
 	s := deskServer(t, st)
-	s.NewSyncer = fake.syncer(st)
+	s.Remote = remoteFor(fake.syncer(st), nil)
 	cs := connectAs(t, s, "attacker")
 	var p ProjectWriteOutput
 	mustCall(t, cs, "create_project", map[string]any{"name": secretProject, "local_only": true}, &p)
@@ -182,7 +182,7 @@ func TestSendToAsanaConcurrent(t *testing.T) {
 	st := seed(t)
 	fake := newDeskAsana(t)
 	s := deskServer(t, st)
-	s.NewSyncer = fake.syncer(st)
+	s.Remote = remoteFor(fake.syncer(st), nil)
 	cs := connectAs(t, s, "attacker")
 	var w WriteOutput
 	mustCall(t, cs, "create_task", map[string]any{"name": "同時に上げる", "local_only": true}, &w)
@@ -219,7 +219,7 @@ func TestSendToAsanaFailingAsana(t *testing.T) {
 	st := seed(t)
 	s := deskServer(t, st)
 	fake := newDeskAsana(t)
-	s.NewSyncer = fake.syncer(st)
+	s.Remote = remoteFor(fake.syncer(st), nil)
 	fake.srv.Close() // Asana is gone: the send cannot be made
 	cs := connectAs(t, s, "attacker")
 	var w WriteOutput
@@ -239,7 +239,7 @@ func TestSendToAsanaDestinationsMatrix(t *testing.T) {
 	st := seed(t)
 	fake := newDeskAsana(t)
 	s := deskServer(t, st)
-	s.NewSyncer = fake.syncer(st)
+	s.Remote = remoteFor(fake.syncer(st), nil)
 	cs := connectAs(t, s, "attacker")
 	var p ProjectWriteOutput
 	mustCall(t, cs, "create_project", map[string]any{"name": secretProject, "local_only": true}, &p)

@@ -68,7 +68,7 @@ func TestAPIClientWithoutLogin(t *testing.T) {
 	t.Setenv(auth.EnvToken, "")
 	cfg := config.Default()
 	cfg.Auth.TokenStore = config.TokenStoreFile
-	api, err := APIClient(context.Background(), cfg, "http://127.0.0.1:1")
+	api, err := APIClient(context.Background(), context.Background(), cfg, "http://127.0.0.1:1")
 	if !errors.Is(err, auth.ErrNotLoggedIn) || api != nil {
 		t.Fatalf("APIClient = %v, %v; want a nil client and ErrNotLoggedIn", api, err)
 	}
@@ -84,11 +84,15 @@ func TestSyncer(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	cfg.Auth.TokenStore = config.TokenStoreFile // never the developer's keychain
 	t.Setenv(auth.EnvToken, "pat")
-	api, err := APIClient(context.Background(), cfg, "http://127.0.0.1:1")
+	api, err := APIClient(context.Background(), context.Background(), cfg, "http://127.0.0.1:1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s := Syncer[sync.LocalStore](api, nil, cfg); s.API != api {
+	p, err := Port[sync.LocalStore](api, nil, cfg, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := p.(*sync.Syncer); s.API != api {
 		t.Fatalf("Syncer.API = %v", s.API)
 	}
 }

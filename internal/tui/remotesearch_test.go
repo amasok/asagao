@@ -66,7 +66,7 @@ func findHarness(t *testing.T, f *tuiFindAsana) (*harness, *store.Store) {
 	api := asana.NewClient(srv.Client())
 	api.BaseURL, api.MaxRetries = srv.URL, 0
 	m := New(context.Background(), onStore(st, Deps{Now: func() time.Time { return testNow }}))
-	m.syncer = &sync.Syncer{API: api, Store: st}
+	goOnline(m, &sync.Syncer{API: api, Store: st})
 	h := &harness{t: t, m: m}
 	h.send(tea.WindowSizeMsg{Width: 160, Height: 30})
 	h.run(m.Init())

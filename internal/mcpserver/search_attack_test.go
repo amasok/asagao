@@ -26,11 +26,11 @@ func hostileServer(t *testing.T, st *store.Store, status int) *Server {
 		http.Redirect(w, r, inner.URL+r.URL.Path, http.StatusTemporaryRedirect)
 	}))
 	t.Cleanup(srv.Close)
-	return &Server{App: wire.UseCases(st), NewSyncer: func(context.Context) (*sync.Syncer, error) {
+	return &Server{App: wire.UseCases(st), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 		api := asana.NewClient(srv.Client())
 		api.BaseURL, api.MaxRetries = srv.URL, 0
 		return &sync.Syncer{API: api, Store: st}, nil
-	}}
+	}, nil)}
 }
 
 // The note of a failed remote search never carries control characters from Asana's message (#36).

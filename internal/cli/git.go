@@ -16,8 +16,8 @@ import (
 	"github.com/spf13/cobra"
 
 	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
+	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/sync"
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
@@ -51,9 +51,9 @@ type gitScanResult struct {
 	DryRun  bool            `json:"dry_run,omitempty"`
 	Commits []gitScanCommit `json:"commits"`
 	// Planned is what --dry-run would queue (as the other write commands' dry run says).
-	Planned []plannedChange  `json:"planned,omitempty"`
-	Sent    bool             `json:"sent"`
-	Push    *sync.PushResult `json:"push,omitempty"`
+	Planned []plannedChange       `json:"planned,omitempty"`
+	Sent    bool                  `json:"sent"`
+	Push    *readmodel.PushResult `json:"push,omitempty"`
 	// Discarded lists queued changes dropped because what they changed was deleted in Asana.
 	Discarded []readmodel.Discard `json:"discarded,omitempty"`
 	Error     string              `json:"error,omitempty"`
@@ -221,11 +221,11 @@ func (a *app) gitScan(cmd *cobra.Command, dir string, revs []string, offline, ho
 	case !wrote:
 	case offline:
 		fmt.Fprintln(out, "（outbox に積みました。次の sync で送ります）")
-	case errors.Is(pushErr, sync.ErrAccountChanged):
+	case isErr(pushErr, readmodel.ErrAccountChanged):
 		fmt.Fprintf(out, "（まだ送っていません）\n%v\n", accountChanged(ctx, st))
 	case hook && errors.Is(pushErr, context.DeadlineExceeded):
 		fmt.Fprintln(out, "（すぐには送れなかったため、次の sync で送ります）")
-	case errors.Is(pushErr, sync.ErrPushBusy):
+	case isErr(pushErr, readmodel.ErrPushBusy):
 		fmt.Fprintln(out, "（別の asagao が送信中です。この変更もそちらで送られます）")
 	case pushErr != nil:
 		fmt.Fprintf(out, "（オフラインのため未送信。次の sync で送ります: %v）\n", pushErr)
@@ -257,12 +257,13 @@ func (a *app) resolveCustomIDs(ctx context.Context, st *Local, ids []string, off
 		// The limit is Asana's only: the gids found before are read without it.
 		deadline := time.Now().Add(timeout)
 		actx, cancel := context.WithDeadline(ctx, deadline)
-		api, err := a.apiClient(actx)
+		r := a.remote(ctx, st)
+		err := r.Connect(actx, gid.PlaceAsana)
 		cancel()
 		if err != nil {
 			problem = err
 		} else {
-			find = deadlineFinder{a.syncer(api, st), deadline}
+			find = deadlineFinder{r.Asana(), deadline}
 		}
 	}
 	custom, err := st.App.ResolveCustomIDs(find)(ctx, ids)
@@ -292,17 +293,16 @@ func (d deadlineFinder) TaskByCustomID(ctx context.Context, id string) (string, 
 func (a *app) refreshTasks(ctx context.Context, st *Local, gids []string) string {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	api, err := a.apiClient(ctx)
-	if err != nil {
+	r := a.remote(ctx, st)
+	if err := r.Connect(ctx, gid.PlaceAsana); err != nil {
 		return fmt.Sprintf("Asana からタスクを取り直せませんでした。ローカルストアの内容で判断します（%v）", err)
 	}
-	s := a.syncer(api, st)
 	var failed []string
 	var last error
-	for _, gid := range gids {
-		var attErr *sync.AttachmentsError
-		if err := s.FetchDetails(ctx, gid); err != nil && !errors.As(err, &attErr) {
-			failed, last = append(failed, gid), err
+	for _, g := range gids {
+		var attErr *readmodel.AttachmentsError
+		if err := r.Details(ctx, g); err != nil && !errors.As(err, &attErr) {
+			failed, last = append(failed, g), err
 		}
 	}
 	if len(failed) == 0 {

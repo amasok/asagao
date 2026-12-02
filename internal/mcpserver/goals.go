@@ -9,7 +9,6 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/sync"
 )
 
 // Goals, portfolios and time periods (#7): read only. They are fetched from Asana when
@@ -75,8 +74,8 @@ func (s *Server) addGoalTools(srv *mcp.Server) {
 }
 
 // refresh runs a fetch from Asana when online, and says what failed ("" for nothing).
-func (s *Server) refresh(ctx context.Context, f func(*sync.Syncer) error) string {
-	syncer, err := s.getSyncer(ctx)
+func (s *Server) refresh(ctx context.Context, f func(app.AsanaOnline) error) string {
+	syncer, err := s.asana(ctx)
 	if err != nil {
 		return ""
 	}
@@ -88,7 +87,7 @@ func (s *Server) refresh(ctx context.Context, f func(*sync.Syncer) error) string
 
 func (s *Server) listGoals(ctx context.Context, _ *mcp.CallToolRequest, in ListGoalsInput) (*mcp.CallToolResult, GoalsOutput, error) {
 	var out GoalsOutput
-	out.Note = s.refresh(ctx, func(sy *sync.Syncer) error { return sy.FetchGoals(ctx) })
+	out.Note = s.refresh(ctx, func(sy app.AsanaOnline) error { return sy.FetchGoals(ctx) })
 	l, err := s.goals().List(ctx, in.Period)
 	if err != nil {
 		return nil, out, err
@@ -103,8 +102,8 @@ func (s *Server) listGoals(ctx context.Context, _ *mcp.CallToolRequest, in ListG
 // fetchOne refreshes one goal or portfolio named arg: from the cache's name, or after
 // fetching the list when it is not cached, or as a gid.
 func (s *Server) fetchOne(ctx context.Context, arg string, resolve func(context.Context, string) (string, error),
-	list func(*sync.Syncer) error, one func(*sync.Syncer, string) error) string {
-	return s.refresh(ctx, func(sy *sync.Syncer) error {
+	list func(app.AsanaOnline) error, one func(app.AsanaOnline, string) error) string {
+	return s.refresh(ctx, func(sy app.AsanaOnline) error {
 		var fail error
 		gid, err := resolve(ctx, arg)
 		if errors.Is(err, readmodel.ErrNotFound) {
@@ -136,8 +135,8 @@ func (s *Server) getGoal(ctx context.Context, _ *mcp.CallToolRequest, in GoalInp
 	var out GoalOutput
 	goals := s.goals()
 	out.Note = s.fetchOne(ctx, in.Goal, goals.ResolveGoal,
-		func(sy *sync.Syncer) error { return sy.FetchGoals(ctx) },
-		func(sy *sync.Syncer, gid string) error { return sy.FetchGoal(ctx, gid) })
+		func(sy app.AsanaOnline) error { return sy.FetchGoals(ctx) },
+		func(sy app.AsanaOnline, gid string) error { return sy.FetchGoal(ctx, gid) })
 	g, err := goals.Get(ctx, in.Goal)
 	if err != nil {
 		if out.Note != "" && errors.Is(err, readmodel.ErrNotFound) {
@@ -153,7 +152,7 @@ func (s *Server) getGoal(ctx context.Context, _ *mcp.CallToolRequest, in GoalInp
 
 func (s *Server) listPortfolios(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, PortfoliosOutput, error) {
 	var out PortfoliosOutput
-	out.Note = s.refresh(ctx, func(sy *sync.Syncer) error { return sy.FetchPortfolios(ctx) })
+	out.Note = s.refresh(ctx, func(sy app.AsanaOnline) error { return sy.FetchPortfolios(ctx) })
 	ps, err := s.goals().Portfolios(ctx)
 	if err != nil {
 		return nil, out, err
@@ -166,8 +165,8 @@ func (s *Server) getPortfolio(ctx context.Context, _ *mcp.CallToolRequest, in Po
 	var out PortfolioOutput
 	goals := s.goals()
 	out.Note = s.fetchOne(ctx, in.Portfolio, goals.ResolvePortfolio,
-		func(sy *sync.Syncer) error { return sy.FetchPortfolios(ctx) },
-		func(sy *sync.Syncer, gid string) error { return sy.FetchPortfolio(ctx, gid) })
+		func(sy app.AsanaOnline) error { return sy.FetchPortfolios(ctx) },
+		func(sy app.AsanaOnline, gid string) error { return sy.FetchPortfolio(ctx, gid) })
 	p, err := goals.Portfolio(ctx, in.Portfolio)
 	if err != nil {
 		if out.Note != "" && errors.Is(err, readmodel.ErrNotFound) {

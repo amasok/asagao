@@ -18,7 +18,6 @@ import (
 	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/sync"
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
@@ -270,7 +269,7 @@ func (a *app) searchRemote(cmd *cobra.Command, st *Local, list usecase.TaskList)
 	ctx := cmd.Context()
 	tf := list.Filter
 	var find usecase.TaskFinder
-	if s, err := a.onlineSyncer(ctx, st); err != nil {
+	if s, err := a.onlineAsana(ctx, st); err != nil {
 		find = unreachable{err}
 	} else {
 		find = s
@@ -354,7 +353,7 @@ func (a *app) taskShowCmd() *cobra.Command {
 				}
 				return err
 			}
-			var attErr *sync.AttachmentsError
+			var attErr *readmodel.AttachmentsError
 			switch {
 			case errors.As(fetchErr, &attErr):
 				fmt.Fprintf(cmd.ErrOrStderr(), "注意: %v\n", attErr)
@@ -404,14 +403,14 @@ func (a *app) showDeskTask(cmd *cobra.Command, st *Local, g string, offline bool
 	return nil
 }
 
-func (a *app) fetchDetails(ctx context.Context, st *Local, gid string) error {
+func (a *app) fetchDetails(ctx context.Context, st *Local, g string) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	api, err := a.apiClient(ctx)
-	if err != nil {
+	r := a.remote(ctx, st)
+	if err := r.Connect(ctx, idgid.PlaceAsana); err != nil {
 		return err
 	}
-	return a.syncer(api, st).FetchDetails(ctx, gid)
+	return r.Details(ctx, g)
 }
 
 var weekdays = [...]string{"日", "月", "火", "水", "木", "金", "土"}

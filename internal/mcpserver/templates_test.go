@@ -78,11 +78,11 @@ func templateServer(t *testing.T, readOnly bool) (*templateFake, func(name strin
 	f := &templateFake{}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
-	cs := connect(t, &Server{App: wire.UseCases(st), ReadOnly: readOnly, NewSyncer: func(context.Context) (*sync.Syncer, error) {
+	cs := connect(t, &Server{App: wire.UseCases(st), ReadOnly: readOnly, Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 		api := asana.NewClient(srv.Client())
 		api.BaseURL, api.MaxRetries = srv.URL, 0
 		return &sync.Syncer{API: api, Store: st}, nil
-	}})
+	}, nil)})
 	return f, func(name string, args map[string]any, out any) string {
 		return toolError(call(t, cs, name, args, out))
 	}
@@ -162,9 +162,9 @@ func TestTemplateToolsPlan(t *testing.T) {
 }
 
 func TestTemplateToolsOffline(t *testing.T) {
-	cs := connect(t, &Server{App: wire.UseCases(seed(t)), NewSyncer: func(context.Context) (*sync.Syncer, error) {
+	cs := connect(t, &Server{App: wire.UseCases(seed(t)), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 		return nil, fmt.Errorf("ログインしていません")
-	}})
+	}, nil)})
 	for name, args := range map[string]map[string]any{
 		"list_task_templates":          {"project": "新居"},
 		"list_project_templates":       {},

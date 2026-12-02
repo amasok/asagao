@@ -1,13 +1,12 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
 	"time"
 
 	"github.com/spf13/cobra"
 
-	"github.com/amasok/asagao/internal/sync"
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 func (a *app) syncCmd() *cobra.Command {
@@ -17,24 +16,20 @@ func (a *app) syncCmd() *cobra.Command {
 		Short: "Asana のデータをローカルストアに同期する（前回以降の変更分。24 時間ごとに全件）",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
-			api, err := a.apiClient(ctx)
-			if err != nil {
-				return err
-			}
 			st, err := a.openStore(ctx)
 			if err != nil {
 				return err
 			}
 			defer st.Close()
-			s := a.syncer(api, st)
+			opts := readmodel.SyncOptions{ForceFull: full}
 			if !a.json {
-				s.Progress = func(f string, args ...any) { fmt.Fprintf(cmd.ErrOrStderr(), "  "+f+"\n", args...) }
+				opts.Progress = func(f string, args ...any) { fmt.Fprintf(cmd.ErrOrStderr(), "  "+f+"\n", args...) }
 			}
-			res, err := s.Run(ctx, full)
-			if errors.Is(err, sync.ErrAccountChanged) {
+			res, err := a.remote(ctx, st).Sync(ctx, opts)
+			if _, ok := readmodel.ErrorIn(err, readmodel.ErrAccountChanged); ok {
 				return accountChanged(ctx, st)
 			}
-			if errors.Is(err, sync.ErrPushBusy) { // not offline: someone else is syncing
+			if _, ok := readmodel.ErrorIn(err, readmodel.ErrPushBusy); ok { // not offline: someone else is syncing
 				if a.json {
 					return a.printJSON(res)
 				}
@@ -67,7 +62,7 @@ func (a *app) syncCmd() *cobra.Command {
 			fmt.Fprintf(cmd.OutOrStdout(), "同期しました（%s）: ワークスペース %d / プロジェクト %d（ほかに一覧だけ %d）/ 取得したタスク %d / 削除 %d / リクエスト %d（%s）\n",
 				kind, res.Workspaces, res.Projects, res.Listed, res.Tasks, res.Pruned, res.Requests, res.Duration.Round(100*time.Millisecond))
 			if inbox, err := st.App.Query().InboxState(ctx); err == nil && !inbox.Available() {
-				fmt.Fprintln(cmd.ErrOrStderr(), sync.InboxUnavailableMessage(inbox, a.cfg.Auth.Scopes))
+				fmt.Fprintln(cmd.ErrOrStderr(), readmodel.InboxUnavailableMessage(inbox, a.cfg.Auth.Scopes))
 			}
 			return nil
 		},

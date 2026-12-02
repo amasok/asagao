@@ -64,11 +64,11 @@ func TestReadOnlyServerNeverWrites(t *testing.T) {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	cs := connect(t, &Server{App: wire.UseCases(st), ReadOnly: true, NewSyncer: func(context.Context) (*sync.Syncer, error) {
+	cs := connect(t, &Server{App: wire.UseCases(st), ReadOnly: true, Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 		api := asana.NewClient(srv.Client())
 		api.BaseURL = srv.URL
 		return &sync.Syncer{API: api, Store: st, Cfg: sync.Config{CompletedDays: 14}}, nil
-	}})
+	}, nil)})
 	before, _, _, _ := st.OutboxCounts(ctx)
 
 	args := map[string][]map[string]any{

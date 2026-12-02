@@ -208,7 +208,7 @@ func TestNewProjectAsksForTheTeam(t *testing.T) {
 	h := &harness{t: t, m: m}
 	h.send(tea.WindowSizeMsg{Width: 140, Height: 30})
 	h.run(m.Init())
-	m.syncer = &sync.Syncer{API: api, Store: st}
+	goOnline(m, &sync.Syncer{API: api, Store: st})
 	h.key(" ", "N")
 	// with the desk, where it goes is asked first: Asana (online)
 	if m.picker == nil || len(m.picker.items) != 2 || m.picker.items[1].value != deskNewAsana {

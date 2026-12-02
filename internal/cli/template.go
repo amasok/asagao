@@ -9,7 +9,7 @@ import (
 
 	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
 	"github.com/amasok/asagao/internal/asana/model"
-	"github.com/amasok/asagao/internal/sync"
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 // Templates (#2): listing task and project templates, making a task or a project from one
@@ -42,7 +42,7 @@ func (a *app) templateTasksCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			s, err := a.onlineSyncer(ctx, st)
+			s, err := a.onlineAsana(ctx, st)
 			if err != nil {
 				return err
 			}
@@ -84,7 +84,7 @@ func (a *app) templateProjectsCmd() *cobra.Command {
 					return fmt.Errorf("--team: %w", err)
 				}
 			}
-			s, err := a.onlineSyncer(ctx, st)
+			s, err := a.onlineAsana(ctx, st)
 			if err != nil {
 				return err
 			}
@@ -141,7 +141,7 @@ func (a *app) templateNewTaskCmd() *cobra.Command {
 					Description: "タスクテンプレート「" + args[1] + "」からタスクを作る",
 					Payload:     map[string]any{"project": gid, "template": args[1], "name": name}})
 			}
-			s, err := a.onlineSyncer(ctx, st)
+			s, err := a.onlineAsana(ctx, st)
 			if err != nil {
 				return err
 			}
@@ -176,7 +176,7 @@ func (a *app) templateNewProjectCmd() *cobra.Command {
 				return err
 			}
 			defer st.Close()
-			in := sync.ProjectInput{Name: strings.Join(args[1:], " "), Public: public}
+			in := readmodel.ProjectInput{Name: strings.Join(args[1:], " "), Public: public}
 			if team != "" {
 				if in.TeamGID, err = st.App.Query().ResolveTeam(ctx, team); err != nil {
 					return fmt.Errorf("--team: %w", err)
@@ -198,7 +198,7 @@ func (a *app) templateNewProjectCmd() *cobra.Command {
 					Description: "プロジェクトテンプレート「" + args[0] + "」からプロジェクト「" + in.Name + "」を作る",
 					Payload:     map[string]any{"template": args[0], "team": in.TeamGID, "dates": in.Dates, "roles": in.Roles, "public": in.Public}})
 			}
-			s, err := a.onlineSyncer(ctx, st)
+			s, err := a.onlineAsana(ctx, st)
 			if err != nil {
 				return err
 			}
@@ -257,7 +257,7 @@ func (a *app) projectDuplicateCmd() *cobra.Command {
 					Description: "プロジェクトを「" + name + "」として複製",
 					Payload:     map[string]any{"project": gid, "name": name, "team": teamGID}})
 			}
-			s, err := a.onlineSyncer(ctx, st)
+			s, err := a.onlineAsana(ctx, st)
 			if err != nil {
 				return err
 			}
@@ -271,7 +271,7 @@ func (a *app) projectDuplicateCmd() *cobra.Command {
 
 // reportMade prints what a template or a duplicate made (with --json, the sync.Made). A
 // made thing that could not be stored is printed with the error.
-func (a *app) reportMade(cmd *cobra.Command, what string, made *sync.Made, err error) error {
+func (a *app) reportMade(cmd *cobra.Command, what string, made *readmodel.Made, err error) error {
 	if made == nil {
 		return err
 	}
