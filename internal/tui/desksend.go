@@ -202,7 +202,7 @@ func (m *Model) deskHides(a action, hasMarked bool) bool {
 		return false
 	}
 	switch {
-	case a.id == "copy_to_local":
+	case a.id == "copy_to_local", a.id == "local_thread":
 		return false // its own ready says when
 	case a.group == groupTask:
 		if a.bulk && hasMarked {
@@ -272,7 +272,7 @@ func (m *Model) deskReadyToSend() bool {
 // deskReadyToCopy: copy_to_local is offered for an Asana task (not in the sidebar), when
 // the desk can be written here.
 func (m *Model) deskReadyToCopy() bool {
-	if !m.desk.on || (m.focus == paneSidebar && !m.inDetail()) || m.currentScope().kind == scopeDeskActivity {
+	if !m.desk.on || (m.focus == paneSidebar && !m.inDetail()) || m.currentScope().kind.deskList() {
 		return false
 	}
 	t := m.actionTask()

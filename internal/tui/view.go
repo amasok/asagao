@@ -44,6 +44,8 @@ func (m *Model) render() string {
 		body = m.renderStatuses(m.width, bodyH)
 	case m.showing(overlayPullReviews):
 		body = m.renderPullReviews(m.width, bodyH)
+	case m.showing(overlayAnchor) && m.picker == nil: // (a confirmation or a choice is shown over it)
+		body = m.renderAnchor(m.width, bodyH)
 	case m.showing(overlayOverview) && m.picker == nil: // (a confirmation of the overview is shown over it)
 		body = m.renderOverview(m.width, bodyH)
 	case m.showing(overlayGoals):
@@ -242,7 +244,7 @@ func (m *Model) renderHeader() string {
 	sc := m.currentScope()
 	brand := m.st.header.Render(" asagao ")
 	// A local project's name, or 手元の動き, is the pane's title too (marked ⌂ there).
-	local := sc.local || sc.kind == scopeDeskActivity
+	local := sc.local || sc.kind.deskList()
 	scopeName := " " + m.st.headerScope.Render(sc.name)
 	if local {
 		scopeName = " " + m.st.localHead.Render(markLocal+" "+sc.name)
@@ -453,6 +455,9 @@ func (m *Model) sidebarLines(w, h int) []string {
 		case s.kind == scopeDeskActivity:
 			lines = append(lines, m.deskScopeLine(s.name, m.deskUnread(), false, w, selected))
 			continue
+		case s.kind == scopeDeskProgress || s.kind == scopeDeskMissing:
+			lines = append(lines, m.deskScopeLine(s.name, s.open, true, w, selected))
+			continue
 		case s.local:
 			lines = append(lines, m.deskScopeLine(s.name, s.open, true, w, selected))
 			continue
@@ -541,6 +546,9 @@ func (m *Model) listTitle() string {
 	if m.currentScope().kind == scopeDeskActivity {
 		return markLocal + " " + deskActivityName
 	}
+	if t := m.anchorListTitle(); t != "" {
+		return t
+	}
 	if t := m.deskPaneTitle(); t != "" {
 		return fmt.Sprintf("%s (%d)", t, n) + marked
 	}
@@ -566,6 +574,10 @@ func (m *Model) listLines(w, h int) []string {
 		r := m.list.rows[i]
 		if r.act != nil {
 			lines = append(lines, m.deskActivityLine(r, w, timeW, whoW, verbW, i == m.list.cursor))
+			continue
+		}
+		if r.anchor != nil { // 進み具合, 見つからない (anchor.go)
+			lines = append(lines, m.anchorLine(r, w, i == m.list.cursor))
 			continue
 		}
 		if r.note {
@@ -651,6 +663,12 @@ func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, s
 			extra += "  " + t.Memberships[0].ProjectName
 		}
 	}
+	// What hangs on an Asana task on this computer (anchor.go), last, in the local color.
+	anchor := ""
+	if a, ok := m.list.anchors[t.GID]; ok && !t.Place.IsDesk() && t.GitHub == nil {
+		anchor = "  " + m.anchorMark(a)
+		extra += anchor
+	}
 	// In a list of more than the local-only tasks, they start with ⌂.
 	local := ""
 	if t.Place.IsDesk() && !m.currentScope().local {
@@ -703,13 +721,17 @@ func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, s
 	// Style the task name and project separately so the project reads as secondary.
 	styledName := nameStyle.Render(ansi.Truncate(t.Name, nameW, "…"))
 	if rest := nameW - ansi.StringWidth(t.Name); rest > 0 && extra != "" {
-		styled := m.st.dim.Render(extra)
+		base := extra[:len(extra)-len(anchor)]
+		styled := m.st.dim.Render(base)
 		if hasPR {
-			after := extra[prAt+1+len(pr.Text()):]
-			styled = m.st.dim.Render(extra[:prAt]+" ") + m.prBadge(pr)
+			after := base[prAt+1+len(pr.Text()):]
+			styled = m.st.dim.Render(base[:prAt]+" ") + m.prBadge(pr)
 			if after != "" {
 				styled += m.st.dim.Render(after)
 			}
+		}
+		if anchor != "" {
+			styled += m.st.localText.Render(anchor)
 		}
 		styledName += ansi.Truncate(styled, rest, "…")
 	}
@@ -944,8 +966,15 @@ func (m *Model) renderDetail(w int) string {
 		}
 	}
 
+	// What hangs on this Asana task on this computer (anchor.go): Asana's own are headed
+	// (Asana) when there is some.
+	anchored := m.detailAnchored()
 	if len(d.Subtasks) > 0 || active {
-		b.WriteString("\n" + m.st.sectionHeader.Render(fmt.Sprintf("サブタスク (%d)", len(d.Subtasks))) + "\n")
+		heading := fmt.Sprintf("サブタスク (%d)", len(d.Subtasks))
+		if anchored != nil {
+			heading = fmt.Sprintf("サブタスク (Asana) %d", len(d.Subtasks))
+		}
+		b.WriteString("\n" + m.st.sectionHeader.Render(heading) + "\n")
 		for i, s := range d.Subtasks {
 			check := "☐"
 			if s.Completed {
@@ -969,6 +998,9 @@ func (m *Model) renderDetail(w int) string {
 		if active {
 			row(item(itemAddSubtask, 0), m.st.dim.Render("＋ サブタスクを追加"))
 		}
+	}
+	if anchored != nil {
+		b.WriteString(m.anchoredSubtasksSection(*anchored, w))
 	}
 
 	// Dependencies: headed lists when there are some; otherwise just the "add" rows.
@@ -1008,7 +1040,11 @@ func (m *Model) renderDetail(w int) string {
 		}
 	}
 	if len(comments) > 0 || active {
-		b.WriteString("\n" + m.st.sectionHeader.Render(fmt.Sprintf("コメント (%d)", len(comments))) + "\n")
+		heading := fmt.Sprintf("コメント (%d)", len(comments))
+		if anchored != nil {
+			heading = fmt.Sprintf("コメント (Asana) %d", len(comments))
+		}
+		b.WriteString("\n" + m.st.sectionHeader.Render(heading) + "\n")
 		if active {
 			row(item(itemAddComment, 0), m.st.dim.Render("＋ コメントを書く（エディタ）"))
 		}
@@ -1055,6 +1091,9 @@ func (m *Model) renderDetail(w int) string {
 		}
 	case d.DetailsFetchedAt == "" && !local:
 		b.WriteString(m.st.dim.Width(w).Render("コメントは未取得です（オンライン時に自動で取得します）") + "\n")
+	}
+	if anchored != nil {
+		b.WriteString(m.anchoredThreadSection(*anchored, w))
 	}
 	return b.String()
 }

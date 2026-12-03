@@ -122,6 +122,28 @@ type DeskAnchored struct {
 // Empty reports whether nothing hangs on the task.
 func (a DeskAnchored) Empty() bool { return len(a.Subtasks) == 0 && a.CommentsTotal == 0 }
 
+// DeskAnchorSummary is what hangs on one Asana task, in brief (Issue #151, design 8 章):
+// a list row's "⌂ 2/4 AI·2分", a row of ⌂ 進み具合 and of ⌂ 置き場所が見つからない.
+type DeskAnchorSummary struct {
+	TaskGID string
+	// Name is the task's name, the cache's when Found, else as last known; Project is the
+	// name of its first project in the cache ("" for none).
+	Name, Project string
+	Found         bool // the task is in the cache
+	Completed     bool // (the cache's)
+	// Done of Subtasks: its local-only subtasks right under it (completed, all).
+	Done, Subtasks int
+	Comments       int // its thread
+	// LastBy, LastAt: who changed what hangs on it last (a subtask right under it or a
+	// comment), and when (RFC 3339).
+	LastBy, LastAt string
+	// LastText is the text of the newest comment ("" for none), as kept: cut it to a line.
+	LastText string
+}
+
+// Empty reports whether nothing hangs on the task.
+func (a DeskAnchorSummary) Empty() bool { return a.Subtasks == 0 && a.Comments == 0 }
+
 // DeskRestored is what putting back something deleted did: the projects, tasks and
 // comments put back (their gids), and the tasks that went to another place than they
 // were in, because their project (or section, or parent) is gone.

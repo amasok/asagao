@@ -1,0 +1,880 @@
+package tui
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/ui/format"
+)
+
+// What hangs on an Asana task on this computer (Issue #151, design 8 章): its local-only
+// subtasks and its thread, never sent to Asana. A list row shows them in brief ("⌂ 2/4
+// AI·2分"), the detail in two sections of its own, ; opens them on a screen of their own
+// (overlayAnchor), and the sidebar lists the tasks they hang on (⌂ 進み具合) and those no
+// longer in the cache (⌂ 置き場所が見つからない).
+
+const (
+	anchorProgressName = "進み具合"
+	anchorMissingName  = "置き場所が見つからない"
+	anchorMissingMark  = "(見つかりません)"
+	// detailThreadShown: the detail shows the newest comments of a thread, each cut to
+	// detailThreadLines lines (the ; screen shows them all).
+	detailThreadShown = 2
+	detailThreadLines = 2
+	// anchorBarCells: the most cells of a row's ■□ bar of 進み具合.
+	anchorBarCells = 10
+	// anchorTemplate is the first line of the editor's file of a thread comment.
+	anchorTemplate = "<!-- asagao: 手元の会話の発言をマークダウンで書いて保存してください（Asana には送りません）。空のまま閉じると取り消します。 -->"
+)
+
+// --- a list row's mark ---
+
+// anchorMarks is what hangs on the Asana tasks of rows (none on an error: the list is
+// shown without it).
+func anchorMarks(ctx context.Context, st *app.UseCases, rows []row) map[string]readmodel.DeskAnchorSummary {
+	as, err := st.Query().AnchorSummaries(ctx)
+	if err != nil || len(as) == 0 {
+		return nil
+	}
+	in := map[string]bool{}
+	for _, r := range rows {
+		if r.task != nil {
+			in[r.task.GID] = true
+		}
+	}
+	out := map[string]readmodel.DeskAnchorSummary{}
+	for _, a := range as {
+		if in[a.TaskGID] {
+			out[a.TaskGID] = a
+		}
+	}
+	return out
+}
+
+// anchorMark is a row's "⌂ 2/4 AI·2分" (its local subtasks right under it: completed /
+// all), or "⌂ 会話 3" when it has only a thread, with who changed them last when that was
+// an agent or the CLI.
+func (m *Model) anchorMark(a readmodel.DeskAnchorSummary) string {
+	text := fmt.Sprintf("%s 会話 %d", markLocal, a.Comments)
+	if a.Subtasks > 0 {
+		text = fmt.Sprintf("%s %d/%d", markLocal, a.Done, a.Subtasks)
+	}
+	if who, _ := deskWho(&readmodel.TaskSummary{ChangedBy: a.LastBy, ChangedAt: a.LastAt}, m.deps.Now()); who != "" {
+		text += " " + who
+	}
+	return text
+}
+
+// --- the detail's sections ---
+
+// detailAnchored is what hangs on the Asana task of the detail (nil when nothing does).
+func (m *Model) detailAnchored() *readmodel.DeskAnchored {
+	d, a := m.detail.task, &m.detail.anchored
+	if d == nil || d.Place.IsDesk() || a.TaskGID != d.GID || a.Empty() {
+		return nil
+	}
+	return a
+}
+
+// anchorHeading is the heading of a section of local-only things: ⌂, what, that they are
+// not sent, and the rest (counts, a key), in the local color.
+func (m *Model) anchorHeading(what, rest string, w int) string {
+	text := markLocal + " " + what + " — " + deskNotSent
+	if rest != "" {
+		text += "  " + rest
+	}
+	return m.st.localHead.Render(ansi.Truncate(text, max(1, w), "…")) + "\n"
+}
+
+// anchoredSubtasksSection is the detail's ⌂ 手元のサブタスク.
+func (m *Model) anchoredSubtasksSection(a readmodel.DeskAnchored, w int) string {
+	if len(a.Subtasks) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\n" + m.anchorHeading("手元のサブタスク", subtaskCount(a.Subtasks), w))
+	for _, s := range a.Subtasks {
+		b.WriteString(m.anchorSubtaskLine(s, w, false, false) + "\n")
+	}
+	return b.String()
+}
+
+// anchoredThreadSection is the detail's ⌂ 手元の会話: the newest comments, cut.
+func (m *Model) anchoredThreadSection(a readmodel.DeskAnchored, w int) string {
+	if a.CommentsTotal == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\n" + m.anchorHeading("手元の会話", fmt.Sprintf("%d 件   %s で開く", a.CommentsTotal, m.actionKey("local_thread")), w))
+	if older := a.CommentsTotal - len(a.Comments); older > 0 {
+		b.WriteString(m.st.dim.Render(fmt.Sprintf("  … 前の発言 %d 件", older)) + "\n")
+	}
+	for _, c := range a.Comments {
+		b.WriteString("  " + m.anchorCommentHeading(c, max(1, w-2), false) + "\n")
+		lines := m.anchorTextLines(c.TextMD, max(4, w-2))
+		if len(lines) > detailThreadLines {
+			lines = lines[:detailThreadLines]
+			lines[detailThreadLines-1] = ansi.Truncate(lines[detailThreadLines-1]+" …", max(4, w-2), "…")
+		}
+		for _, l := range lines {
+			b.WriteString("  " + l + "\n")
+		}
+	}
+	return b.String()
+}
+
+func subtaskCount(subs []readmodel.TaskSummary) string {
+	done := 0
+	for _, s := range subs {
+		if s.Completed {
+			done++
+		}
+	}
+	return fmt.Sprintf("%d/%d", done, len(subs))
+}
+
+// anchorWho is who wrote or changed something local-only, on one line, in the local color
+// when it was an agent.
+func (m *Model) anchorWho(by string) string {
+	who := format.ThreadWho(by)
+	if desk.IsAI(by) {
+		return m.st.localText.Render(who)
+	}
+	return who
+}
+
+// anchorSubtaskLine is a local subtask in w columns: its check and name, and who changed
+// it last and when on the right (the time with ago).
+func (m *Model) anchorSubtaskLine(s readmodel.TaskSummary, w int, selected, focused bool) string {
+	check := markOpen
+	if s.Completed {
+		check = markDone
+	}
+	right := format.ThreadWho(s.ChangedBy)
+	if at, err := time.Parse(time.RFC3339Nano, s.ChangedAt); err == nil && s.ChangedBy != desk.ByTUI {
+		right += " " + shortAgo(at, m.deps.Now())
+	}
+	if s.NumSubtasks > 0 {
+		right = fmt.Sprintf("%s%d  ", markSubtasks, s.NumSubtasks) + right
+	}
+	nameW := max(4, w-2-ansi.StringWidth(check)-1-ansi.StringWidth(right)-1)
+	name := padRight(ansi.Truncate(s.Name, nameW, "…"), nameW)
+	plain := "  " + check + " " + name + " " + right
+	if selected {
+		return m.highlight(plain, w, true, focused)
+	}
+	if s.Completed {
+		name = m.st.done.Render(name)
+	}
+	return "  " + check + " " + name + " " + m.st.dim.Render(right)
+}
+
+// anchorCommentHeading is the heading line of a thread comment: who wrote it and when.
+func (m *Model) anchorCommentHeading(c readmodel.DeskCommentRow, w int, selected bool) string {
+	when := format.ThreadWhen(c.CreatedAt, m.deps.Now().Location())
+	if selected {
+		return m.highlight(format.ThreadWho(c.CreatedBy)+"  "+when, w, true, true)
+	}
+	return ansi.Truncate(m.anchorWho(c.CreatedBy)+"  "+m.st.dim.Render(when), w, "…")
+}
+
+// anchorTextLines are the lines of a thread comment's text in w columns, each starting
+// with the bar (format.ThreadText), wrapped.
+func (m *Model) anchorTextLines(md string, w int) []string {
+	var out []string
+	bar := desk.TextBar + " "
+	for _, l := range format.ThreadText(md) {
+		text := strings.TrimPrefix(l, bar)
+		for _, part := range strings.Split(ansi.Wrap(text, max(1, w-ansi.StringWidth(bar)), ""), "\n") {
+			out = append(out, m.st.dim.Render(desk.TextBar)+" "+part)
+		}
+	}
+	return out
+}
+
+// --- the ; screen ---
+
+// anchorScreen is the state of the ; screen (overlayAnchor).
+type anchorScreen struct {
+	gid, name string
+	data      readmodel.DeskAnchored
+	found     bool // the Asana task is in the cache
+	loaded    bool
+	err       string
+	cursor    int  // over its items: the subtasks, then the comments
+	top       int  // the first line on screen (it scrolls)
+	follow    bool // the last item is selected: a new comment is followed
+	space     bool // space was pressed: Z deletes
+}
+
+type anchorLoadedMsg struct {
+	gid   string
+	data  readmodel.DeskAnchored
+	found bool
+	err   error
+}
+
+// anchorReady: ; is offered for an Asana task (not a local-only one, nor GitHub's).
+func (m *Model) anchorReady() bool {
+	if !m.desk.on || (m.focus == paneSidebar && !m.inDetail()) || m.currentScope().kind.deskList() {
+		return false
+	}
+	t := m.actionTask()
+	return t != nil && !t.Place.IsDesk() && t.GitHub == nil && desk.IsAnchor(t.GID)
+}
+
+func (m *Model) openAnchorOfTask() tea.Cmd {
+	t := m.actionTask()
+	if t == nil {
+		return nil
+	}
+	return m.openAnchor(t.GID, t.Name)
+}
+
+// openAnchor opens the ; screen of Asana task g (named name until it is read).
+func (m *Model) openAnchor(g, name string) tea.Cmd {
+	m.openOverlay(overlayAnchor)
+	m.anchorView = anchorScreen{gid: g, name: name, follow: true}
+	return m.loadAnchor(g)
+}
+
+func (m *Model) loadAnchor(g string) tea.Cmd {
+	st := m.deps.App
+	return func() tea.Msg {
+		a, err := st.Query().Anchored(m.ctx, g, 0)
+		msg := anchorLoadedMsg{gid: g, data: a, err: err}
+		if r, rerr := st.Query().ReadTask(m.ctx, g); rerr == nil && r.Task != nil {
+			msg.found = true
+		}
+		return msg
+	}
+}
+
+// applyAnchor takes what was read: the selection stays on what it was on, or on the last
+// item when it was there (a new comment is followed).
+func (m *Model) applyAnchor(msg anchorLoadedMsg) {
+	v := &m.anchorView
+	if !m.showing(overlayAnchor) || msg.gid != v.gid {
+		return
+	}
+	if msg.err != nil {
+		v.err = errText(msg.err)
+		return
+	}
+	selected := m.anchorSelectedGID()
+	v.data, v.found, v.loaded, v.err = msg.data, msg.found, true, ""
+	if msg.data.Name != "" {
+		v.name = msg.data.Name
+	}
+	n := m.anchorItems()
+	switch {
+	case v.follow:
+		v.cursor = n - 1
+	default:
+		v.cursor = clamp(v.cursor, 0, max(0, n-1))
+		for i := 0; i < n; i++ {
+			if m.anchorItemGID(i) == selected {
+				v.cursor = i
+			}
+		}
+	}
+	v.follow = v.cursor == n-1
+}
+
+func (m *Model) anchorItems() int {
+	return len(m.anchorView.data.Subtasks) + len(m.anchorView.data.Comments)
+}
+
+// anchorItem is the subtask or the comment at item i (one of them nil).
+func (m *Model) anchorItem(i int) (*readmodel.TaskSummary, *readmodel.DeskCommentRow) {
+	d := &m.anchorView.data
+	switch {
+	case i < 0:
+	case i < len(d.Subtasks):
+		return &d.Subtasks[i], nil
+	case i-len(d.Subtasks) < len(d.Comments):
+		return nil, &d.Comments[i-len(d.Subtasks)]
+	}
+	return nil, nil
+}
+
+func (m *Model) anchorItemGID(i int) string {
+	s, c := m.anchorItem(i)
+	switch {
+	case s != nil:
+		return s.GID
+	case c != nil:
+		return c.GID
+	}
+	return ""
+}
+
+func (m *Model) anchorSelectedGID() string { return m.anchorItemGID(m.anchorView.cursor) }
+
+func (m *Model) anchorTitle() string {
+	v := &m.anchorView
+	title := markLocal + " " + v.name + " の手元 — " + deskNotSent
+	if v.loaded && !v.found {
+		title = markLocal + " " + v.name + " " + anchorMissingMark + " の手元 — " + deskNotSent
+	}
+	return title
+}
+
+// anchorLines are the lines of the ; screen in w columns, and the line each item starts on.
+func (m *Model) anchorLines(w int) ([]string, []int) {
+	v := &m.anchorView
+	var lines []string
+	var at []int
+	if v.err != "" {
+		lines = append(lines, m.st.errorText.Render(v.err))
+	}
+	if !v.loaded {
+		return append(lines, m.st.dim.Render("読み込んでいます…")), nil
+	}
+	d := v.data
+	lines = append(lines, m.st.sectionHeader.Render("手元のサブタスク "+subtaskCount(d.Subtasks)))
+	if len(d.Subtasks) == 0 {
+		lines = append(lines, m.st.dim.Render("  （まだありません。a で足します）"))
+	}
+	for i, s := range d.Subtasks {
+		at = append(at, len(lines))
+		lines = append(lines, m.anchorSubtaskLine(s, w, i == v.cursor, true))
+	}
+	lines = append(lines, "", m.st.sectionHeader.Render(fmt.Sprintf("会話 %d 件", d.CommentsTotal)))
+	if len(d.Comments) == 0 {
+		lines = append(lines, m.st.dim.Render("  （まだありません。c で書きます）"))
+	}
+	for i, c := range d.Comments {
+		at = append(at, len(lines))
+		selected := len(d.Subtasks)+i == v.cursor
+		lines = append(lines, "  "+m.anchorCommentHeading(c, w-2, selected))
+		for _, l := range m.anchorTextLines(c.TextMD, w-2) {
+			lines = append(lines, "  "+l)
+		}
+	}
+	return lines, at
+}
+
+func (m *Model) renderAnchor(w, h int) string {
+	v := &m.anchorView
+	lines, at := m.anchorLines(max(10, w-4))
+	bodyH := max(1, h-3)
+	// The selected item stays on screen: its heading, and as much of its text as fits.
+	if v.cursor >= 0 && v.cursor < len(at) {
+		start, end := at[v.cursor], len(lines)
+		if v.cursor+1 < len(at) {
+			end = at[v.cursor+1]
+		}
+		if v.follow {
+			end = len(lines)
+		}
+		if end-v.top > bodyH {
+			v.top = end - bodyH
+		}
+		if start < v.top || end-start > bodyH {
+			v.top = start
+		}
+	}
+	v.top = clamp(v.top, 0, max(0, len(lines)-bodyH))
+	return m.pane(m.anchorTitle(), lines[v.top:], w, h, true)
+}
+
+// anchorFooter is the footer of the ; screen.
+func (m *Model) anchorFooter() [][2]string {
+	return [][2]string{{"j/k", "移動"}, {"a", "サブタスク"}, {"c", "発言"}, {"C", "エディタ"}, {"x", "完了"}, {"e", "直す"},
+		{"m", "動かす"}, {"space Z", "消す"}, {"esc", "戻る"}}
+}
+
+func (m *Model) handleAnchorKey(key string) tea.Cmd {
+	v := &m.anchorView
+	if v.space {
+		v.space = false
+		if key == "Z" {
+			return m.confirmAnchorDelete()
+		}
+		return nil
+	}
+	n := m.anchorItems()
+	move := func(i int) {
+		v.cursor = clamp(i, 0, max(0, n-1))
+		v.follow = v.cursor == n-1
+	}
+	s, c := m.anchorItem(v.cursor)
+	switch key {
+	case "esc", "q", "backspace", ";":
+		m.closeOverlay(overlayAnchor)
+		return m.reloadShown() // (the row's mark, the detail)
+	case "j", "down":
+		move(v.cursor + 1)
+	case "k", "up":
+		move(v.cursor - 1)
+	case "g", "home":
+		move(0)
+	case "G", "end":
+		move(n - 1)
+	case "space":
+		v.space = true
+	case "a":
+		m.openPrompt(promptAnchorSubtask)
+		m.prompt.anchorGID = v.gid
+		return m.prompt.input.Focus()
+	case "c":
+		m.openPrompt(promptAnchorComment)
+		m.prompt.anchorGID = v.gid
+		return m.prompt.input.Focus()
+	case "C":
+		return m.editAnchorComment(v.gid, nil)
+	case "x":
+		if s != nil {
+			return m.toggleAnchorSubtask(*s)
+		}
+	case "e":
+		switch {
+		case s != nil:
+			return m.editTask(s.GID) // (the editor of a local-only task)
+		case c != nil && !desk.CanEditComment(desk.ByTUI, c.CreatedBy):
+			m.status = format.NotAuthor(c.CreatedBy, true)
+		case c != nil:
+			return m.editAnchorComment(v.gid, c)
+		}
+	case "m":
+		if s != nil {
+			m.openAnchorMove(*s)
+		}
+	case "u":
+		m.status = "手元のサブタスクと会話を Asana に送るのは、まだできません"
+	}
+	return nil
+}
+
+// --- writing on the ; screen ---
+
+func (m *Model) addAnchorSubtask(g, name string) tea.Cmd {
+	d := m.deps.App.Desk(m.deps.Now)
+	m.anchorView.follow = false
+	return func() tea.Msg {
+		if _, err := d.CreateTask(m.ctx, desk.NewTask{Name: name, ParentGID: g}); err != nil {
+			return writeDoneMsg{err: err}
+		}
+		return writeDoneMsg{status: "手元のサブタスクを足しました（Asana には送りません）: " + name}
+	}
+}
+
+func (m *Model) addAnchorComment(g, text string) tea.Cmd {
+	d := m.deps.App.Desk(m.deps.Now)
+	m.anchorView.follow = true // (to the new comment)
+	return func() tea.Msg {
+		if _, err := d.AddComment(m.ctx, g, text); err != nil {
+			return writeDoneMsg{err: deskKeepTyped(err, text, "asagao-comment-*.md")}
+		}
+		return writeDoneMsg{status: "手元の会話に書きました（Asana には送りません）"}
+	}
+}
+
+func (m *Model) toggleAnchorSubtask(s readmodel.TaskSummary) tea.Cmd {
+	d := m.deps.App.Desk(m.deps.Now)
+	done := !s.Completed
+	return func() tea.Msg {
+		if _, err := d.UpdateTask(m.ctx, s.GID, desk.TaskChanges{Completed: &done}); err != nil {
+			return writeDoneMsg{err: err}
+		}
+		if done {
+			return writeDoneMsg{status: "完了にしました: " + s.Name}
+		}
+		return writeDoneMsg{status: "未完了に戻しました: " + s.Name}
+	}
+}
+
+type (
+	// anchorEditReadyMsg / anchorEditDoneMsg: a thread comment written in the editor: a new
+	// one on Asana task gid, or with comment set, that comment rewritten (original: its text).
+	anchorEditReadyMsg struct {
+		gid, comment, path, original string
+		err                          error
+	}
+	anchorEditDoneMsg struct {
+		gid, comment, path, original string
+		err                          error
+	}
+)
+
+func (m *Model) editAnchorComment(g string, c *readmodel.DeskCommentRow) tea.Cmd {
+	if m.deps.RunEditor == nil {
+		m.status = "エディタを起動できません"
+		return nil
+	}
+	msg := anchorEditReadyMsg{gid: g}
+	content := anchorTemplate + "\n\n"
+	if c != nil {
+		msg.comment, msg.original = c.GID, strings.TrimSpace(c.TextMD)
+		content += msg.original + "\n"
+	}
+	return func() tea.Msg {
+		msg.path, msg.err = writeTemp("asagao-comment-*.md", content)
+		return msg
+	}
+}
+
+func (m *Model) updateAnchor(msg tea.Msg) (tea.Cmd, bool) {
+	switch msg := msg.(type) {
+	case anchorLoadedMsg:
+		m.applyAnchor(msg)
+		return nil, true
+	case anchorEditReadyMsg:
+		if msg.err != nil {
+			m.status = "編集を開始できませんでした: " + msg.err.Error()
+			return nil, true
+		}
+		return m.deps.RunEditor(msg.path, func(err error) tea.Msg {
+			return anchorEditDoneMsg{gid: msg.gid, comment: msg.comment, path: msg.path, original: msg.original, err: err}
+		}), true
+	case anchorEditDoneMsg:
+		return m.applyAnchorEdit(msg), true
+	case anchorDeleteAskMsg:
+		m.showAnchorDeleteAll(msg)
+		return nil, true
+	}
+	return nil, false
+}
+
+func (m *Model) applyAnchorEdit(msg anchorEditDoneMsg) tea.Cmd {
+	if msg.err != nil {
+		m.status = "エディタがエラーで終了しました: " + msg.err.Error()
+		return nil
+	}
+	data, err := os.ReadFile(msg.path)
+	if err != nil {
+		m.status = err.Error()
+		return nil
+	}
+	os.Remove(msg.path)
+	text := strings.TrimSpace(strings.Replace(string(data), anchorTemplate, "", 1))
+	switch {
+	case text == "":
+		m.status = "取り消しました"
+		return nil
+	case msg.comment == "":
+		return m.addAnchorComment(msg.gid, text)
+	case text == msg.original:
+		m.status = "発言は変わっていません"
+		return nil
+	}
+	d, g := m.deps.App.Desk(m.deps.Now), msg.comment
+	return func() tea.Msg {
+		if err := d.EditComment(m.ctx, g, text); err != nil {
+			return writeDoneMsg{err: deskKeepTyped(err, text, "asagao-comment-*.md")}
+		}
+		return writeDoneMsg{status: "発言を直しました"}
+	}
+}
+
+// anchorChoice is what a chooser of the ; screen, or of 進み具合, is for.
+type anchorChoice struct {
+	op        string // anchorOpDelete, anchorOpDeleteAll, anchorOpMove
+	gid, name string // the subtask or comment (anchorOpDelete, anchorOpMove), the Asana task (anchorOpDeleteAll)
+	comment   bool   // anchorOpDelete: gid is a comment
+	// anchorOpDeleteAll: what hangs on the task, deleted one by one
+	subtasks, comments []string
+}
+
+const (
+	anchorOpDelete    = "delete"
+	anchorOpDeleteAll = "delete_all"
+	anchorOpMove      = "move"
+)
+
+// confirmAnchorDelete asks before deleting the item selected on the ; screen.
+func (m *Model) confirmAnchorDelete() tea.Cmd {
+	s, c := m.anchorItem(m.anchorView.cursor)
+	var ch anchorChoice
+	var what string
+	switch {
+	case s != nil:
+		ch = anchorChoice{op: anchorOpDelete, gid: s.GID, name: s.Name}
+		what = "「" + s.Name + "」"
+		if s.NumSubtasks > 0 {
+			what += "（サブタスクも一緒に）"
+		}
+	case c != nil && !desk.CanDeleteComment(desk.ByTUI, c.CreatedBy):
+		m.status = format.NotAuthor(c.CreatedBy, false)
+		return nil
+	case c != nil:
+		ch = anchorChoice{op: anchorOpDelete, gid: c.GID, name: format.ThreadWho(c.CreatedBy) + " の発言", comment: true}
+		what = ch.name + ": " + desk.CommentHead(c.TextMD)
+	default:
+		return nil
+	}
+	m.picker = &picker{kind: pickAnchor, anchor: &ch, title: "消しますか？", body: []string{what, deskDeleteKept},
+		items: []pickerItem{{label: "やめる"}, {label: "消す", value: deskYes}}}
+	return nil
+}
+
+// openAnchorMove offers the local projects to move subtask s to (with its subtasks).
+func (m *Model) openAnchorMove(s readmodel.TaskSummary) {
+	var items []pickerItem
+	for _, sc := range m.scopes {
+		if sc.local {
+			items = append(items, pickerItem{label: markLocal + " " + sc.name, value: sc.project})
+		}
+	}
+	if len(items) == 0 {
+		m.status = "動かせる手元のプロジェクトがありません"
+		return
+	}
+	m.picker = &picker{kind: pickAnchor, anchor: &anchorChoice{op: anchorOpMove, gid: s.GID, name: s.Name},
+		title: "「" + s.Name + "」を手元のプロジェクトに動かす", items: items}
+}
+
+func (m *Model) handleAnchorPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
+	if p.kind != pickAnchor || p.anchor == nil {
+		return nil, false
+	}
+	ch := *p.anchor
+	d := m.deps.App.Desk(m.deps.Now)
+	switch ch.op {
+	case anchorOpMove:
+		project := item.value
+		return func() tea.Msg {
+			if err := d.MoveTask(m.ctx, ch.gid, project, "", model.Position{}); err != nil {
+				return writeDoneMsg{err: err}
+			}
+			return writeDoneMsg{status: "手元のプロジェクトに動かしました: " + ch.name}
+		}, true
+	case anchorOpDelete:
+		if item.value != deskYes {
+			return nil, true
+		}
+		return func() tea.Msg {
+			var err error
+			if ch.comment {
+				_, err = d.DeleteComment(m.ctx, ch.gid)
+			} else {
+				_, err = d.DeleteTask(m.ctx, ch.gid)
+			}
+			if err != nil {
+				return writeDoneMsg{err: deskDeleteErr(err)}
+			}
+			return writeDoneMsg{status: "消しました: " + ch.name + "（「" + markLocal + " " + deskActivityName + "」から戻せます）"}
+		}, true
+	case anchorOpDeleteAll:
+		if item.value != deskYes {
+			return nil, true
+		}
+		return func() tea.Msg {
+			// One by one: each is kept (and put back from 手元の動き) as a delete of its own.
+			for _, g := range ch.subtasks {
+				if _, err := d.DeleteTask(m.ctx, g); err != nil {
+					return writeDoneMsg{err: deskDeleteErr(err)}
+				}
+			}
+			for _, g := range ch.comments {
+				if _, err := d.DeleteComment(m.ctx, g); err != nil {
+					return writeDoneMsg{err: deskDeleteErr(err)}
+				}
+			}
+			return writeDoneMsg{status: "消しました: " + ch.name + " の手元のサブタスクと会話（「" + markLocal + " " + deskActivityName + "」から戻せます）"}
+		}, true
+	}
+	return nil, true
+}
+
+// --- the sidebar's 進み具合 and 置き場所が見つからない ---
+
+// anchorScopes are the sidebar's ⌂ 進み具合 (with how many of its tasks are incomplete)
+// and ⌂ 置き場所が見つからない, each when it has some task.
+func (m *Model) anchorScopes() []scope {
+	found, open, missing := 0, 0, 0
+	for _, a := range m.desk.anchors {
+		switch {
+		case !a.Found:
+			missing++
+		case !a.Completed:
+			found++
+			open++
+		default:
+			found++
+		}
+	}
+	var out []scope
+	if found > 0 {
+		out = append(out, scope{kind: scopeDeskProgress, name: anchorProgressName, open: open})
+	}
+	if missing > 0 {
+		out = append(out, scope{kind: scopeDeskMissing, name: anchorMissingName, open: missing})
+	}
+	return out
+}
+
+// anchorRows are the rows of 進み具合 (the tasks in the cache, as filter says: the
+// incomplete ones by default) or of 見つからない (the others): each task, newest change
+// first, with its newest comment under it.
+func anchorRows(ctx context.Context, st *app.UseCases, missing bool, filter filterMode) ([]row, error) {
+	as, err := st.Query().AnchorSummaries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []row
+	for i := range as {
+		a := &as[i]
+		if a.Found == missing {
+			continue
+		}
+		if !missing && (filter == filterOpen && a.Completed || filter == filterCompleted && !a.Completed) {
+			continue
+		}
+		rows = append(rows, row{anchor: a})
+		if a.LastText != "" {
+			rows = append(rows, row{anchor: a, anchorText: true})
+		}
+	}
+	if len(rows) == 0 {
+		note := "まだありません（AI が Asana のタスクに手元のサブタスクや会話を書くと、ここに出ます）"
+		switch {
+		case missing:
+			note = "ありません"
+		case filter != filterAll && len(as) > 0:
+			note = "「" + filter.String() + "」のものはありません（f で絞り込みを変えます）"
+		}
+		return []row{{header: note, note: true}}, nil
+	}
+	return rows, nil
+}
+
+// anchorListTitle is the title of the list of 進み具合 or 見つからない ("" for another).
+func (m *Model) anchorListTitle() string {
+	n := 0
+	for _, r := range m.list.rows {
+		if r.anchor != nil && !r.anchorText {
+			n++
+		}
+	}
+	switch m.currentScope().kind {
+	case scopeDeskProgress:
+		return fmt.Sprintf("%s %s — 手元のサブタスクと会話のある Asana のタスク (%d)", markLocal, anchorProgressName, n)
+	case scopeDeskMissing:
+		return fmt.Sprintf("%s %s — キャッシュに無い Asana のタスクの手元のもの (%d)", markLocal, anchorMissingName, n)
+	}
+	return ""
+}
+
+// anchorListAction reports whether a is offered in 進み具合 or 見つからない besides what
+// 手元の動き offers: narrowing (f, in 進み具合) and deleting what hangs on a task.
+func (m *Model) anchorListAction(a action) bool {
+	switch m.currentScope().kind {
+	case scopeDeskProgress:
+		return a.id == "filter" || a.id == "delete_anchored"
+	case scopeDeskMissing:
+		return a.id == "delete_anchored"
+	}
+	return false
+}
+
+// selectedAnchorRow is the task of the row of 進み具合 or 見つからない under the cursor.
+func (m *Model) selectedAnchorRow() *readmodel.DeskAnchorSummary {
+	if m.list.cursor < 0 || m.list.cursor >= len(m.list.rows) {
+		return nil
+	}
+	if r := m.list.rows[m.list.cursor]; r.anchor != nil && !r.anchorText {
+		return r.anchor
+	}
+	return nil
+}
+
+// anchorBar is a row's "■■□□ 2/4" (its local subtasks), or "会話 3" without any.
+func anchorBar(a readmodel.DeskAnchorSummary) string {
+	if a.Subtasks == 0 {
+		return fmt.Sprintf("会話 %d", a.Comments)
+	}
+	cells := min(a.Subtasks, anchorBarCells)
+	filled := (a.Done*cells + a.Subtasks/2) / a.Subtasks
+	if a.Done > 0 && filled == 0 {
+		filled = 1
+	}
+	if a.Done < a.Subtasks && filled == cells {
+		filled = cells - 1
+	}
+	return strings.Repeat("■", filled) + strings.Repeat("□", cells-filled) + fmt.Sprintf(" %d/%d", a.Done, a.Subtasks)
+}
+
+// anchorLine draws a row of 進み具合 or 見つからない: the task, its project, the bar, who
+// changed it last and when; or the line under it, its newest comment's head.
+func (m *Model) anchorLine(r row, w int, selected bool) string {
+	a := r.anchor
+	if r.anchorText {
+		head := desk.OneLine(desk.CommentHead(a.LastText))
+		return "  " + m.st.dim.Render(ansi.Truncate(desk.TextBar+" "+head, max(1, w-2), "…"))
+	}
+	name := a.Name
+	if !a.Found {
+		name += " " + anchorMissingMark
+	}
+	who := format.ThreadWho(a.LastBy)
+	if at, err := time.Parse(time.RFC3339Nano, a.LastAt); err == nil {
+		who += " " + shortAgo(at, m.deps.Now())
+	}
+	right := anchorBar(*a) + "  " + who
+	if a.Project != "" {
+		right = a.Project + "  " + right
+	}
+	right = ansi.Truncate(right, max(1, w*2/3), "…")
+	nameW := max(4, w-ansi.StringWidth(right)-1)
+	left := padRight(ansi.Truncate(name, nameW, "…"), nameW)
+	if selected {
+		return m.highlight(left+" "+right, w, true, m.focus == paneList)
+	}
+	if a.Completed {
+		left = m.st.done.Render(left)
+	}
+	return left + " " + m.st.dim.Render(right)
+}
+
+type anchorDeleteAskMsg struct {
+	gid  string
+	data readmodel.DeskAnchored
+	err  error
+}
+
+// confirmDeleteAnchored is space Z on a row of 進み具合 or 見つからない: what hangs on
+// the task is read, then the deletion asked.
+func (m *Model) confirmDeleteAnchored() tea.Cmd {
+	a := m.selectedAnchorRow()
+	if a == nil {
+		return nil
+	}
+	st, g := m.deps.App, a.TaskGID
+	return func() tea.Msg {
+		data, err := st.Query().Anchored(m.ctx, g, 0)
+		return anchorDeleteAskMsg{gid: g, data: data, err: err}
+	}
+}
+
+func (m *Model) showAnchorDeleteAll(msg anchorDeleteAskMsg) {
+	if msg.err != nil {
+		m.status = errText(msg.err)
+		return
+	}
+	ch := anchorChoice{op: anchorOpDeleteAll, gid: msg.gid, name: msg.data.Name}
+	for _, s := range msg.data.Subtasks {
+		ch.subtasks = append(ch.subtasks, s.GID)
+	}
+	for _, c := range msg.data.Comments {
+		ch.comments = append(ch.comments, c.GID)
+	}
+	if len(ch.subtasks)+len(ch.comments) == 0 {
+		m.status = "消すものはありません"
+		return
+	}
+	what := fmt.Sprintf("「%s」の手元のサブタスク %d 件と会話の発言 %d 件", msg.data.Name, len(ch.subtasks), len(ch.comments))
+	m.picker = &picker{kind: pickAnchor, anchor: &ch, title: "まとめて消しますか？", body: []string{what, deskDeleteKept},
+		items: []pickerItem{{label: "やめる"}, {label: "消す", value: deskYes}}}
+}

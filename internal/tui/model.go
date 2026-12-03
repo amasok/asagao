@@ -95,7 +95,17 @@ const (
 	scopeInbox  // Asana notifications (inbox.go)
 	// scopeDeskActivity is 手元の動き: what was done to the local-only data (desk.go).
 	scopeDeskActivity
+	// scopeDeskProgress is ⌂ 進み具合: the Asana tasks something local-only hangs on;
+	// scopeDeskMissing ⌂ 置き場所が見つからない: those no longer in the cache (anchor.go).
+	scopeDeskProgress
+	scopeDeskMissing
 )
+
+// deskList reports whether k is a list of the local-only data that is not of tasks
+// (手元の動き, 進み具合, 置き場所が見つからない): no task's operation there.
+func (k scopeKind) deskList() bool {
+	return k == scopeDeskActivity || k == scopeDeskProgress || k == scopeDeskMissing
+}
 
 type scope struct {
 	kind     scopeKind
@@ -128,16 +138,22 @@ type row struct {
 	// act is a row of 手元の動き (desk.go), in the local project actProject (its name).
 	act        *readmodel.DeskActivity
 	actProject string
+	// anchor is a row of 進み具合 or 見つからない (anchor.go): an Asana task something
+	// local-only hangs on; anchorText: the line under it (its newest comment), not selectable
+	anchor     *readmodel.DeskAnchorSummary
+	anchorText bool
 }
 
 // selectable rows: tasks, notifications, activity, collapsed group headers (so they can be
 // expanded again) and empty sections (so they can be renamed, moved or deleted).
 func (r row) selectable() bool {
-	return r.task != nil || r.notif != nil || r.act != nil || r.collapsed || r.empty
+	return r.task != nil || r.notif != nil || r.act != nil || (r.anchor != nil && !r.anchorText) || r.collapsed || r.empty
 }
 
 // isHeader reports whether r is a group header (or a note).
-func (r row) isHeader() bool { return r.task == nil && r.notif == nil && r.act == nil }
+func (r row) isHeader() bool {
+	return r.task == nil && r.notif == nil && r.act == nil && r.anchor == nil
+}
 
 // id identifies a row for keeping the selection across reloads: an inbox row by its
 // notification (several can be about one task), others by their task.
@@ -147,6 +163,8 @@ func (r row) id() string {
 		return "notification:" + r.notif.GID
 	case r.act != nil:
 		return fmt.Sprintf("activity:%d", r.act.ID)
+	case r.anchor != nil && !r.anchorText:
+		return "anchor:" + r.anchor.TaskGID
 	case r.task != nil:
 		return r.task.GID
 	}
@@ -194,7 +212,8 @@ type Model struct {
 	menuPage   int // the page of the menu shown, when it is too high for the screen
 	outboxView outboxScreen
 	statusView statusScreen
-	pullView   pullScreen // a pull request's reviews (pulls.go)
+	pullView   pullScreen   // a pull request's reviews (pulls.go)
+	anchorView anchorScreen // what hangs on an Asana task (anchor.go)
 	// githubLoginSaid: the GitHub login problem was said once already (pulls.go)
 	githubLoginSaid bool
 	// ghView is GitHub's state when the sidebar was read (the heading of its Projects)
@@ -315,6 +334,7 @@ type (
 		deskProjects []readmodel.ProjectView
 		acts         []readmodel.DeskActivity
 		rev          int64
+		anchors      []readmodel.DeskAnchorSummary // what hangs on Asana tasks (anchor.go)
 		// GitHub's Projects of the settings (ghprojects.go) and GitHub's state for the
 		// heading of their section
 		ghProjects []readmodel.ProjectView
@@ -326,9 +346,10 @@ type (
 		err       error
 		scope     string
 		collapsed map[string]bool
-		grouping  grouping                 // what a project's rows are grouped by
-		dest      map[string]string        // where the local-only tasks being sent go (desk.go)
-		pulls     map[string]pullreq.Badge // the marks of the tasks' pull requests (pulls.go)
+		grouping  grouping                               // what a project's rows are grouped by
+		dest      map[string]string                      // where the local-only tasks being sent go (desk.go)
+		pulls     map[string]pullreq.Badge               // the marks of the tasks' pull requests (pulls.go)
+		anchors   map[string]readmodel.DeskAnchorSummary // what hangs on Asana tasks (anchor.go)
 	}
 	detailLoadedMsg struct {
 		seq int // as m.detail.seq when the read started: an older read is dropped
@@ -340,8 +361,9 @@ type (
 		// startOffered: the start date can be set (no recent 402 for it in the workspace)
 		startOffered bool
 		err          error
-		pulls        app.TaskPullsView // the task's pull requests (pulls.go)
-		gh           *githubDetail     // an item of a GitHub Project: what is shown with it (ghprojects.go)
+		pulls        app.TaskPullsView      // the task's pull requests (pulls.go)
+		gh           *githubDetail          // an item of a GitHub Project: what is shown with it (ghprojects.go)
+		anchored     readmodel.DeskAnchored // what hangs on an Asana task on this computer (anchor.go)
 	}
 	detailDebounceMsg struct{ gid string }
 	detailFetchedMsg  struct {
@@ -379,6 +401,9 @@ func (m *Model) loadScopes() tea.Cmd {
 				return msg
 			}
 			if msg.acts, msg.err = q.DeskActivity(m.ctx, 0, 0); msg.err != nil {
+				return msg
+			}
+			if msg.anchors, msg.err = q.AnchorSummaries(m.ctx); msg.err != nil {
 				return msg
 			}
 		}
@@ -438,6 +463,7 @@ func (m *Model) loadList() tea.Cmd {
 		if err == nil {
 			msg.dest = sendingDestinations(m.ctx, st, rows)
 			msg.pulls = pullBadges(m.ctx, st, rows, now)
+			msg.anchors = anchorMarks(m.ctx, st, rows)
 		}
 		if needCollapsed {
 			msg.collapsed = loadCollapsed(m.ctx, st, scopeKey)
@@ -467,6 +493,7 @@ func (m *Model) loadDetail(gid string) tea.Cmd {
 		msg := detailLoadedMsg{seq: seq, gid: gid, d: d, me: me, startOffered: offered, err: err}
 		if err == nil && !d.Place.IsDesk() {
 			msg.pulls, _ = st.Query().PullsOfTask(m.ctx, d.GID) // none on an error: the rest is shown
+			msg.anchored, _ = st.Query().Anchored(m.ctx, d.GID, detailThreadShown)
 		}
 		return msg
 	}
@@ -598,6 +625,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if cmd, ok := m.updateDesk(msg); ok {
 		return m, cmd
 	}
+	if cmd, ok := m.updateAnchor(msg); ok {
+		return m, cmd
+	}
 	switch msg := msg.(type) {
 	case inlineLoadedMsg:
 		m.onInlineLoaded(msg)
@@ -633,6 +663,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		before := m.currentScope()
 		m.inbox, m.inboxUnread = msg.inbox, msg.unread
 		m.ghView = msg.ghView
+		m.desk.anchors = msg.anchors // (the sidebar's 進み具合 and 見つからない: setProjects)
 		m.setProjects(msg.projects, msg.deskProjects, msg.deskOn, msg.ghProjects)
 		seen := m.applyDesk(msg)
 		after := m.currentScope()
@@ -663,6 +694,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.list.grouping = msg.grouping
 		m.list.dest = msg.dest
 		m.list.pulls = msg.pulls
+		m.list.anchors = msg.anchors
 		return m, m.setRows(msg.rows)
 
 	case detailLoadedMsg:
@@ -694,6 +726,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.detail.task, m.detail.me, m.detail.startOffered = msg.d, msg.me, msg.startOffered
 			m.detail.pulls = msg.pulls
 			m.detail.gh = msg.gh
+			m.detail.anchored = msg.anchored
 			m.placeCursorAfterLoad(keepScroll)
 			m.refreshDetailView()
 			m.detail.cursor = clamp(m.detail.cursor, 0, len(m.detail.items)-1)
@@ -848,6 +881,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleGoalKey(key)
 	case m.picker != nil:
 		return m.handlePickerKey(key)
+	case m.showing(overlayAnchor): // (after the chooser: its confirmations are over it)
+		return m, m.handleAnchorKey(key)
 	case m.search.active:
 		return m.handleSearchKey(msg)
 	case m.showing(overlayMenu):
@@ -949,6 +984,9 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			}
 			if m.selectedDeskActivity() != nil {
 				return m, m.openDeskActivity()
+			}
+			if a := m.selectedAnchorRow(); a != nil { // 進み具合, 見つからない (anchor.go)
+				return m, m.openAnchor(a.TaskGID, a.Name)
 			}
 			if t := m.selectedTask(); t != nil && t.SendingTo != "" {
 				return m, m.openTaskDetail(t.SendingTo) // the Asana task it is being sent as
@@ -1060,6 +1098,7 @@ func (m *Model) setProjects(ps, deskPs []readmodel.ProjectView, deskOn bool, ghP
 	scopes := []scope{{kind: scopeMyTasks, name: "My Tasks"}, m.inboxScope()}
 	if deskOn {
 		scopes = append(scopes, scope{kind: scopeDeskActivity, name: deskActivityName})
+		scopes = append(scopes, m.anchorScopes()...)
 		for _, p := range deskPs {
 			if p.Archived { // (as Asana's archived projects are not listed)
 				continue

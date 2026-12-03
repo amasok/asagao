@@ -23,6 +23,10 @@ func (m *Model) scopeKey() string {
 		return "inbox"
 	} else if sc.kind == scopeDeskActivity {
 		return "desk-activity"
+	} else if sc.kind == scopeDeskProgress {
+		return "desk-progress"
+	} else if sc.kind == scopeDeskMissing {
+		return "desk-missing"
 	}
 	return "my"
 }

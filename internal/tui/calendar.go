@@ -18,7 +18,7 @@ import (
 
 func (m *Model) calendarActive() bool {
 	k := m.currentScope().kind
-	return m.mode == viewCalendar && k != scopeRecent && k != scopeInbox && k != scopeDeskActivity && m.search.query == "" &&
+	return m.mode == viewCalendar && k != scopeRecent && k != scopeInbox && !k.deskList() && m.search.query == "" &&
 		m.currentScope().gh == nil // a GitHub Project shows a list or a board only
 
 }
