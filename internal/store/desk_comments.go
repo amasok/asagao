@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/desk"
@@ -79,8 +80,15 @@ func (w *deskWrite) writableComment(g string, edit bool) (readmodel.DeskCommentR
 	if err != nil {
 		return c, commentAt{}, err
 	}
-	if err := sentError("comment", g, c.SentTo, ""); err != nil {
-		return c, commentAt{}, err
+	switch thread := desk.IsAnchor(c.TaskGID); {
+	case thread && c.SendState() == readmodel.CommentSent && !edit:
+		// a thread comment sent (段 4) may be deleted: the Asana comment stays
+	case thread && c.SendState() == readmodel.CommentMaybe:
+		return c, commentAt{}, fmt.Errorf("comment %s may be in Asana (it is being looked for): %w", g, ErrDeskSending)
+	default:
+		if err := sentError("comment", g, c.SentTo, ""); err != nil {
+			return c, commentAt{}, err
+		}
 	}
 	if !desk.IsAnchor(c.TaskGID) {
 		t, err := w.writableTask(c.TaskGID)

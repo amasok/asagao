@@ -29,6 +29,8 @@ type Config struct {
 	MCP  MCPConfig  `toml:"mcp"`
 	// GitHub is where asagao looks for the pull requests of the Asana tasks (#104).
 	GitHub GitHubConfig `toml:"github"`
+	// Local is [local]: the local-only data.
+	Local LocalConfig `toml:"local"`
 	// Keys rebinds TUI shortcuts: action name = "key" or ["key", ...] (see `asagao keys`).
 	Keys map[string]any `toml:"keys"`
 }
@@ -152,6 +154,16 @@ func NormalizeGitHubProjects(ps []string) []string {
 	}
 	return out
 }
+
+// LocalConfig is [local]: the local-only data (docs/local.md).
+type LocalConfig struct {
+	// AgentSend lets an agent send its own thread comments to Asana by itself (Issue #151
+	// 段 4: MCP's send_comment_to_asana, the CLI's local send --yes). Unset: allowed.
+	AgentSend *bool `toml:"agent_send"`
+}
+
+// AgentSendOn reports whether [local] agent_send allows an agent's sends by itself.
+func (c LocalConfig) AgentSendOn() bool { return c.AgentSend == nil || *c.AgentSend }
 
 type GitHubConfig struct {
 	// Token is where the token comes from: "store" (the default) or "gh".

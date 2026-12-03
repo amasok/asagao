@@ -359,6 +359,13 @@ func (d *Desk) Settle(ctx context.Context, check DeskChecker) (int, error) {
 			break
 		}
 	}
+	if cc, ok := check.(DeskCommentChecker); ok { // the thread comments that may be in Asana (段 4)
+		m, err := d.settleComments(ctx, cc, by)
+		n += m
+		if err != nil {
+			return n, err
+		}
+	}
 	return n, nil
 }
 

@@ -77,6 +77,10 @@ const (
 	MaxFieldText  = 1024
 	MaxFieldItems = 50
 	MaxFieldJSON  = 16 << 10
+	// The most comments an agent sends to Asana by itself (段 4, design 7 章): in an hour
+	// in all, and to one Asana task in an hour.
+	MaxAgentSendsPerHour     = 10
+	MaxAgentSendsPerTaskHour = 3
 )
 
 // ThreadTextMax is how much of a thread comment's text MCP's get_task shows (the rest is
@@ -180,6 +184,10 @@ const (
 	ActionReturnLost     Action = "return_lost"
 	// ActionMaybeCleared: a task that might have been in Asana was not found there.
 	ActionMaybeCleared Action = "maybe_cleared"
+	// A thread comment sent to its Asana task as an Asana comment (段 4, design 7 章): sent
+	// as the user confirmed it, or by an agent by itself (counted: MaxAgentSendsPerHour).
+	ActionSendComment     Action = "send_comment"
+	ActionSendCommentAuto Action = "send_comment_auto"
 )
 
 // BySystem is who writes what asagao does to the desk by itself: re-pointing what was
@@ -230,6 +238,34 @@ func GitHubSignature(by string) string {
 		name = ByMCP
 	}
 	return "— asagao から `" + name + "` が作成"
+}
+
+// AsanaSignature is the line a comment sent to Asana without the user's confirmation ends
+// with (段 4, design 7 章「署名」): "— asagao から mcp:claude-code が送信". The name is cut
+// as in GitHubSignature (ASCII letters, digits and "._-", at most 64 of them), in plain
+// text (no link nor mention). A person's CLI sending with --yes signs as "cli".
+func AsanaSignature(by string) string {
+	name := by
+	switch {
+	case strings.HasPrefix(by, mcpPrefix):
+		clean := strings.Map(func(r rune) rune {
+			if 'a' <= r && r <= 'z' || 'A' <= r && r <= 'Z' || '0' <= r && r <= '9' || r == '.' || r == '_' || r == '-' {
+				return r
+			}
+			return -1
+		}, strings.TrimPrefix(by, mcpPrefix))
+		if len(clean) > maxSignatureName {
+			clean = clean[:maxSignatureName]
+		}
+		name = ByMCP
+		if clean != "" {
+			name = mcpPrefix + clean
+		}
+	case by == ByCLIAgent, by == ByCLI, by == ByTUI:
+	default:
+		name = ByMCP
+	}
+	return "— asagao から " + name + " が送信"
 }
 
 // Kept are the values of a task that may have been in Asana, as they were sent and as the

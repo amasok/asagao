@@ -47,6 +47,7 @@ type AsanaPort interface {
 	AsanaReads
 	OnlineWriter
 	DeskChecker
+	DeskCommentChecker
 	DeskProjectAPI
 }
 
@@ -610,6 +611,11 @@ func (w *remotePort) FetchDetails(ctx context.Context, taskGID string) error {
 
 func (w *remotePort) FindSentTask(ctx context.Context, q readmodel.SentTaskQuery) (readmodel.SentTask, error) {
 	t, err := w.h.p.FindSentTask(ctx, q)
+	return t, w.r.done(w.h, err)
+}
+
+func (w *remotePort) FindSentComment(ctx context.Context, q readmodel.SentCommentQuery) (readmodel.SentTask, error) {
+	t, err := w.h.p.FindSentComment(ctx, q)
 	return t, w.r.done(w.h, err)
 }
 

@@ -89,7 +89,7 @@ func replaceLocalStory(ctx context.Context, tx *sql.Tx, localGID, taskGID string
 	if err := recordResult(ctx, tx, resultPrefixStory, localGID, st.GID); err != nil {
 		return err
 	}
-	if err := deskCommentSent(ctx, tx, localGID); err != nil { // a local-only comment sent (Issue #99)
+	if err := deskCommentSent(ctx, tx, localGID, st.GID); err != nil { // a local-only comment sent (Issue #99)
 		return err
 	}
 	return reapplyStoryOps(ctx, tx, taskGID) // edits or a delete queued while it was being sent

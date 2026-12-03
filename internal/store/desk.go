@@ -79,8 +79,11 @@ func (w *deskWrite) log(action desk.Action, target, project, name string) error 
 		VALUES(?, ?, ?, ?, ?, ?)`, w.at, w.by, string(action), target, project, name); err != nil {
 		return err
 	}
+	// (an agent's sends of the last hour stay: they are counted, checkAgentSends)
+	now, _ := time.Parse(time.RFC3339Nano, w.at)
 	if _, err := w.exec(`DELETE FROM desk_activity WHERE id <=
-		(SELECT id FROM desk_activity ORDER BY id DESC LIMIT 1 OFFSET ?)`, desk.ActivityKept); err != nil {
+		(SELECT id FROM desk_activity ORDER BY id DESC LIMIT 1 OFFSET ?) AND NOT (action = ? AND at >= ?)`,
+		desk.ActivityKept, string(desk.ActionSendCommentAuto), deskTime(now.Add(-time.Hour-time.Second))); err != nil {
 		return err
 	}
 	return w.bumpRev()

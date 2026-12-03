@@ -115,6 +115,30 @@ type LocalCommentOutput struct {
 	Markdown  string `json:"markdown"`
 	Truncated bool   `json:"truncated,omitempty"`
 	Mine      bool   `json:"mine,omitempty"`
+	// SentToAsana is its send to Asana as an Asana comment (Issue #151 段 4): sending, done,
+	// maybe (being looked for in Asana) or returned (not sent; it may be sent again).
+	SentToAsana string `json:"sent_to_asana,omitempty"`
+	SentAt      string `json:"sent_at,omitempty"`
+	SentBy      string `json:"sent_by,omitempty"`
+}
+
+type SendCommentToAsanaInput struct {
+	GID     string `json:"gid" jsonschema:"the desk: gid of your own comment in an Asana task's local thread"`
+	DryRun  bool   `json:"dry_run,omitempty" jsonschema:"only tell what would be sent and return confirm; send nothing"`
+	Confirm string `json:"confirm,omitempty" jsonschema:"the confirm the dry run returned: the send goes through only while the comment, the task and the account are what the dry run showed"`
+}
+
+type SendCommentToAsanaOutput struct {
+	GID      string `json:"gid"`
+	TaskGID  string `json:"task_gid"`
+	StoryGID string `json:"story_gid,omitempty"`
+	// State is the comment's send: sending (queued: sent at the next sync), done, ...
+	State string `json:"state,omitempty"`
+	// Sent is true when the comment reached Asana.
+	Sent    bool                    `json:"sent"`
+	Note    string                  `json:"note,omitempty"`
+	DryRun  *app.CommentSendPreview `json:"dry_run,omitempty"`
+	Confirm string                  `json:"confirm,omitempty"`
 }
 
 type AddLocalCommentInput struct {
@@ -295,6 +319,8 @@ type WriteOutput struct {
 	SectionGID string `json:"section_gid,omitempty"`
 	// TimeEntryGID is the time tracking entry add_time_entry recorded (a local gid until sent).
 	TimeEntryGID string `json:"time_entry_gid,omitempty"`
+	// CommentGID is the comment add_local_comment wrote (desk:…; send_comment_to_asana takes it).
+	CommentGID string `json:"comment_gid,omitempty"`
 	// Sent is true when the change reached Asana; false means it is queued locally, or (with
 	// LocalOnly) that there is nothing to send.
 	Sent bool `json:"sent"`
