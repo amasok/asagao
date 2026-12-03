@@ -624,3 +624,5 @@ $ asagao task send desk:8f3a --github-project amasok/1 --issue-repo amasok/asaga
 53. **読み取り (`ReadTask`)**: 送っている途中 (`gh:new:…`) は手元のタスクとして読み、`note` に GitHub に送っている途中と書く。送り終えた (`gh:PVTI_…`) ものは `MovedTo` に Item を入れ、Asana には聞かない (CLI の `task show` は Item を出し、MCP の `get_task` は `moved_to` と `note` だけを返す。TUI は「GitHub に送り終えました」と Item を開く)。段 3a までは Asana に上げたものとして読んでいた。
 54. **CLI の dry-run の写し**: `--dry-run` の写しでも GitHub の範囲 (設定の Project・repos) を使えるようにした (写しを開く前に決める)。今までは写しで GitHub の Project が「同期していません」になっていた。
 55. **作った結果の表示**: CLI・MCP は送ったあと `RealGitHubID` で仮の id を本当の Item の id に読み替えて返す (`sent` は仮の id でなくなったとき真)。Issue の番号は出さない (Item の id だけ。`task show` で見られる)。
+56. **別の置き場所に送ったタスク**: 手元のタスクを一度 Asana に上げた (または GitHub に送った・送っている途中の) あと、もう一方へ送ろうとすると、dry run でも断る (`SendTo` の入り口で見る。今までは最初の送信を「もう送ってあります」と返していた)。同じ置き場所に送り直すのは、今までどおり最初の送信を返す。
+57. **MCP のエラー**: `send_to_github` のエラーは termsafe を通し、1 KiB で切る (引数の値をそのまま引くことがあるため)。確認札は、渡したときより前の時計でも通さない (CLI の dry-run の記録と同じ)。

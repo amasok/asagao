@@ -56,7 +56,34 @@ func (d *Desk) SendTo(ctx context.Context, in SendInput, check DeskChecker) (Des
 	if !ok {
 		return DeskSendOutput{}, fmt.Errorf("%s → %s: %w", from, in.To, ErrSendUnsupported)
 	}
+	if from == gid.PlaceDesk && d.Store != nil {
+		if rec, err := d.Store.DeskTaskRecord(ctx, in.From); err == nil && rec.SentTo != "" {
+			if at := sentPlace(rec.SentTo); at != in.To {
+				return DeskSendOutput{}, sentElsewhere(in.From, rec.SentTo, at)
+			}
+		}
+	}
 	return s(d, ctx, in, check)
+}
+
+// sentPlace is the place a desk task sent as id went to (Asana, or GitHub: an item or the
+// placeholder of one being made).
+func sentPlace(id string) gid.Place {
+	if gid.IsGitHub(id) || gid.IsGitHubNew(id) {
+		return gid.PlaceGitHub
+	}
+	return gid.PlaceAsana
+}
+
+// sentElsewhere refuses a send of desk task g to a place other than the one it was sent to
+// (as id), instead of answering with that send as if it went where asked.
+func sentElsewhere(g, id string, at gid.Place) error {
+	if at == gid.PlaceGitHub {
+		return worded(nil, fmt.Sprintf("%s はもう GitHub に送ってあります（%s）。Asana には上げられません", g, id),
+			fmt.Sprintf("%s was already sent to GitHub as %s; it cannot be sent to Asana", g, id))
+	}
+	return worded(nil, fmt.Sprintf("%s はもう Asana に上げてあります（%s）。GitHub には送れません", g, id),
+		fmt.Sprintf("%s was already sent to Asana as %s; it cannot be sent to GitHub", g, id))
 }
 
 // sendDeskToAsana is the desk → Asana sender (Desk.sendToAsana): in.Target is a

@@ -127,7 +127,7 @@ func TestTaskSendGitHubPerson(t *testing.T) {
 	}
 	answerCreate(f)
 	out, err := runPR(t, f, "task", "send", g, "--github-project", "amasok/1")
-	if err != nil || !strings.Contains(out, "下書き として送りました: gh:PVTI_new") {
+	if err != nil || !strings.Contains(out, "下書きとして送りました: gh:PVTI_new") {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	for _, q := range f.Queries() {
