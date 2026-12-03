@@ -555,6 +555,49 @@ func TestDeskQueryWhere(t *testing.T) {
 	}
 }
 
+// Issue #144: with no Asana login (no "me" in the cache), a list of the local-only tasks
+// (or of GitHub's items) does not need me: the default assignee filters only Asana's
+// tasks. A list that reads Asana still asks for me, and an assignee asked for is still
+// resolved.
+func TestBuildFilterWhereWithoutMe(t *testing.T) {
+	e := newDeskEnv(t)
+	l1 := e.task(desk.NewTask{ProjectGID: e.project("手元"), Name: "手元のタスク"})
+	e.must(e.st.SetMeGID(e.ctx, "")) // not logged in to Asana
+	q := e.uc.Query()
+	open := false
+	spec := readmodel.FilterSpec{DefaultAssignee: "me", DefaultCompleted: &open}
+
+	for _, w := range []app.Where{app.WhereLocal, app.WhereGitHub} {
+		tl, err := q.BuildFilterWhere(e.ctx, spec, w, e.now)
+		if err != nil {
+			t.Fatalf("where %s without me: %v", w, err)
+		}
+		if !tl.AssigneeDefaulted || tl.Filter.AssigneeGID != "" {
+			t.Errorf("where %s: %+v", w, tl)
+		}
+		if w != app.WhereLocal {
+			continue
+		}
+		ts, err := q.ListTasksWhere(e.ctx, tl)
+		e.must(err)
+		if len(ts) != 1 || ts[0].GID != l1 {
+			t.Errorf("local list without me = %+v; want %s", ts, l1)
+		}
+	}
+	// Asana's tasks are still mine by default, so me is still needed.
+	for _, w := range []app.Where{app.WhereAsana, app.WhereAll, {}} {
+		if _, err := q.BuildFilterWhere(e.ctx, spec, w, e.now); err == nil {
+			t.Errorf("where %q without me passed", w)
+		}
+	}
+	// An assignee asked for is still resolved, whatever where says.
+	asked := spec
+	asked.Assignee = "me"
+	if _, err := q.BuildFilterWhere(e.ctx, asked, app.WhereLocal, e.now); err == nil {
+		t.Error("an assignee of me asked for without me passed")
+	}
+}
+
 // 上げた後の古い gid: reads give the Asana task it became (with a note and the memo task),
 // writes are refused naming it; being sent refuses writes too.
 func TestDeskSentGID(t *testing.T) {
