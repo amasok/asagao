@@ -17,7 +17,7 @@ import (
 func editGroupByStore(t *testing.T, fn func(ctx context.Context, st *store.Store)) {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(config.DataDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(config.DataDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

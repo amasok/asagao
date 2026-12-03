@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/auth"
-	"github.com/amasok/asagao/internal/store"
 )
 
 // Commits that name a task by its custom ID, "asana#ENG-1" (Issue #36).
@@ -61,7 +60,7 @@ func TestGitScanByCustomID(t *testing.T) {
 	if calls := fake.took(); strings.Join(calls, " ") != "PUT /tasks/"+gitA+" POST /tasks/"+gitA+"/stories" {
 		t.Fatalf("requests %q", calls)
 	}
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +88,7 @@ func TestGitScanByCustomID(t *testing.T) {
 // time limit is Asana's, not the cache's).
 func TestGitScanHookCustomIDSlowAsana(t *testing.T) {
 	path, fake, run := onlineGitEnv(t)
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

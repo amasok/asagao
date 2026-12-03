@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/auth"
-	"github.com/amasok/asagao/internal/store"
 )
 
 // fakeFindAsana adds the search API, typeahead and the tasks they find (Issue #36) to
@@ -90,7 +89,7 @@ func TestSearchRemoteFindsAndCaches(t *testing.T) {
 	if !strings.Contains(out, "古い請求書") || !strings.Contains(errOut, "Asana で 2 件見つかりました") {
 		t.Fatalf("out %q err %q", out, errOut)
 	}
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +161,7 @@ func TestQuickAddLooksUpATagTheCacheLacks(t *testing.T) {
 	if strings.Join(f.typeaheads, ",") != "tag:経理" || !strings.Contains(out, "読み取り:") {
 		t.Fatalf("typeahead %v out %q", f.typeaheads, out)
 	}
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

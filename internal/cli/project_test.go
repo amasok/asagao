@@ -16,7 +16,7 @@ import (
 func projectCLIEnv(t *testing.T) string {
 	t.Helper()
 	path := writeCLIEnv(t)
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

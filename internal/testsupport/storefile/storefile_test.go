@@ -190,3 +190,110 @@ func TestCopyFailsOnAnEmptyBuild(t *testing.T) {
 		t.Error("Copy of an empty build did not fail")
 	}
 }
+
+// dirNames is what dir holds, so that a test sees no file left aside.
+func dirNames(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+func TestEnsureWritesAMissingPath(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "data", "asagao")
+	p := filepath.Join(dir, "store.db")
+	Ensure(t, key(t), p, writes("migrated"))
+	if got, err := os.ReadFile(p); err != nil || string(got) != "migrated" {
+		t.Fatalf("store.db = %q, %v; want the build's bytes", got, err)
+	}
+	if fi, err := os.Stat(p); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("mode %v, %v; want 0600", fi.Mode().Perm(), err)
+	}
+	if fi, err := os.Stat(dir); err != nil || fi.Mode().Perm() != 0o700 {
+		t.Errorf("folder mode %v, %v; want 0700 as store.Open makes it", fi.Mode().Perm(), err)
+	}
+	if names := dirNames(t, dir); len(names) != 1 {
+		t.Errorf("the folder holds %v, want store.db alone", names)
+	}
+}
+
+func TestEnsureLeavesWhatIsThere(t *testing.T) {
+	builds := 0
+	build := func(path string) error { builds++; return writes("migrated")(path) }
+	dir := t.TempDir()
+	file := filepath.Join(dir, "store.db")
+	empty := filepath.Join(dir, "empty.db")
+	target := filepath.Join(dir, "target")
+	link := filepath.Join(dir, "link.db")
+	if err := os.WriteFile(file, []byte("a store of the test's"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(empty, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil { // dangling: Lstat sees it, Stat would not
+		t.Fatal(err)
+	}
+	for _, p := range []string{file, empty, link} {
+		Ensure(t, key(t), p, build)
+	}
+	if got, _ := os.ReadFile(file); string(got) != "a store of the test's" {
+		t.Errorf("store.db = %q, want it left alone", got)
+	}
+	if got, _ := os.ReadFile(empty); len(got) != 0 {
+		t.Errorf("empty.db = %q, want it left empty", got)
+	}
+	if _, err := os.Lstat(target); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the link's target was written (%v), want the link left dangling", err)
+	}
+	if builds != 0 {
+		t.Errorf("build ran %d times for paths that exist, want none", builds)
+	}
+	if names := dirNames(t, dir); len(names) != 3 {
+		t.Errorf("the folder holds %v, want only what the test made", names)
+	}
+}
+
+func TestEnsureAtOnceGivesEveryoneTheWholeCopy(t *testing.T) {
+	content := strings.Repeat("migrated store ", 1<<14)
+	dir := t.TempDir()
+	p := filepath.Join(dir, "store.db")
+	var wg sync.WaitGroup
+	var bad atomic.Int32
+	for range 16 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			Ensure(t, key(t), p, writes(content))
+			if got, err := os.ReadFile(p); err != nil || string(got) != content {
+				bad.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if n := bad.Load(); n > 0 {
+		t.Errorf("%d of 16 saw a missing or partial store after Ensure", n)
+	}
+	if names := dirNames(t, dir); len(names) != 1 {
+		t.Errorf("the folder holds %v, want store.db alone (no file left aside)", names)
+	}
+}
+
+func TestEnsureFailsWhenTheBuildFails(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "store.db")
+	msg := fails(t, func(tb testing.TB) {
+		Ensure(tb, key(t), p, func(string) error { return errors.New("migration 3 failed") })
+	})
+	if !strings.Contains(msg, "migration 3 failed") {
+		t.Errorf("Ensure failed with %q, want the build's error", msg)
+	}
+	if _, err := os.Lstat(p); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a failed build left %s (%v)", p, err)
+	}
+}

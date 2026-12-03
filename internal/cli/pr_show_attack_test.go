@@ -10,7 +10,6 @@ import (
 
 	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/testsupport/fakegithub"
 	"github.com/amasok/asagao/internal/xdg"
@@ -23,7 +22,7 @@ const prHostile = "A\x1b[31mB\x1b]0;pwn\x07C\u009bD‮E⁦F\U000e0041G\r\nH\nI"
 func keepHostilePull(t *testing.T) {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(xdg.DataDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(xdg.DataDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

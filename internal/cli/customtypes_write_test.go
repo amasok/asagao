@@ -6,14 +6,13 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/asana"
-	"github.com/amasok/asagao/internal/store"
 )
 
 // Custom task types (#59) in the CLI: task type takes a custom type's name, task status
 // one of its statuses, and task show shows them.
 func TestCustomTypeCommands(t *testing.T) {
 	path := writeCLIEnv(t)
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

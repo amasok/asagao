@@ -141,7 +141,7 @@ func setupBrief(t *testing.T, title, text string) (*briefServer, *Syncer, *store
 	srv := httptest.NewServer(bs)
 	t.Cleanup(srv.Close)
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

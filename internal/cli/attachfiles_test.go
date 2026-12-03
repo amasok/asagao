@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/xdg"
 )
 
@@ -24,7 +23,7 @@ func TestDetachDryRunKeepsTheDownloadedFile(t *testing.T) {
 	if err := os.WriteFile(file, []byte("pdf"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

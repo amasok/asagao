@@ -9,7 +9,6 @@ import (
 
 	"github.com/amasok/asagao/internal/auth"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/testsupport/fakeasana"
 )
 
@@ -47,7 +46,7 @@ func runLazyCLI(t *testing.T, baseURL string, args ...string) (stdout, stderr st
 
 func lazyState(t *testing.T, path, gid string) string {
 	t.Helper()
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +77,7 @@ func TestTaskListFetchesUnfetchedProject(t *testing.T) {
 
 func TestTaskListUnfetchedProjectOffline(t *testing.T) {
 	path := projectCLIEnv(t)
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

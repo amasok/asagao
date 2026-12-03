@@ -22,7 +22,7 @@ func unreadableWorld(t *testing.T) (*writeServer, *Syncer, *store.Store, string)
 	t.Cleanup(srv.Close)
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "store.db")
-	st, err := store.Open(ctx, path)
+	st, err := openStore(t, ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

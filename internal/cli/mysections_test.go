@@ -11,7 +11,7 @@ import (
 
 func addMyTaskSections(t *testing.T, path string) {
 	t.Helper()
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

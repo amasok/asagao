@@ -13,7 +13,6 @@ import (
 	"github.com/amasok/asagao/internal/asana"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/testsupport/fakegithub"
 	"github.com/amasok/asagao/internal/xdg"
 )
@@ -23,7 +22,7 @@ import (
 func keepPull(t *testing.T) {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(xdg.DataDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(xdg.DataDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +122,7 @@ func TestTaskShowWithoutGitHub(t *testing.T) {
 
 func prEnvTaskOnly(t *testing.T) {
 	t.Helper()
-	st, err := store.Open(context.Background(), filepath.Join(xdg.DataDir(), "store.db"))
+	st, err := openStore(t, context.Background(), filepath.Join(xdg.DataDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

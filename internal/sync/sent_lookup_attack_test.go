@@ -11,7 +11,6 @@ import (
 
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/store"
 )
 
 // A 404 for where a send was to go is trusted as "not there" only when Asana answers as the
@@ -49,7 +48,7 @@ func TestAttackFindSentTask404Accounts(t *testing.T) {
 			}))
 			defer srv.Close()
 			ctx := context.Background()
-			st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+			st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -92,7 +91,7 @@ func TestAttackFindSentTaskOtherStatuses(t *testing.T) {
 			_, _ = w.Write([]byte(`{"errors":[{"message":"x"}]}`))
 		}))
 		ctx := context.Background()
-		st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+		st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 		if err != nil {
 			t.Fatal(err)
 		}

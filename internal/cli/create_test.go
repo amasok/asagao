@@ -21,7 +21,7 @@ func createStore(t *testing.T) *store.Store {
 func createStoreAt(t *testing.T, path string) *store.Store {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(ctx, path)
+	st, err := openStore(t, ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

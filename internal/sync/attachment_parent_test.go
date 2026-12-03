@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/asana"
-	"github.com/amasok/asagao/internal/store"
 )
 
 // An attachment fetched by gid is recorded under the task Asana says it belongs to, not
@@ -25,7 +24,7 @@ func TestDownloadAttachmentChecksParent(t *testing.T) {
 		fmt.Fprintf(w, `{"data":{"gid":%q,"name":"x %s.png","host":"asana","download_url":"https://files.example/%s","parent":%s}}`, gid, gid, gid, parents[gid])
 	}))
 	defer srv.Close()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +90,7 @@ func TestUnrecordedAttachmentUsesCacheWhenAPIFails(t *testing.T) {
 	calls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls++ }))
 	srv.Close() // the network is down: requests fail to connect
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +129,7 @@ func TestUnrecordedAttachmentErrorIsTerminalSafe(t *testing.T) {
 		fmt.Fprintf(w, `{"data":{"gid":%q,"name":"a\u001b]0;evil\u0007\u001b[2Jb.png","host":"h\u001b[31mx","download_url":%s,"parent":null}}`, gid, url)
 	}))
 	defer srv.Close()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

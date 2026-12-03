@@ -12,7 +12,6 @@ import (
 	"github.com/amasok/asagao/internal/auth/tokenstore"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/testsupport/fakegithub"
 	"github.com/amasok/asagao/internal/xdg"
 )
@@ -32,7 +31,7 @@ func projectsEnvWith(t *testing.T, writable bool) {
 	if err := githubTokenFile().Save(ctx, &tokenstore.Credentials{PersonalAccessToken: ghAttackToken, UserGID: "U_me", UserName: "me"}); err != nil {
 		t.Fatal(err)
 	}
-	st, err := store.Open(ctx, filepath.Join(xdg.DataDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(xdg.DataDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +168,7 @@ func TestWritesRefuseGitHubItem(t *testing.T) {
 			t.Errorf("%v: no error\n%s", args, out)
 		}
 	}
-	st, err := store.Open(context.Background(), filepath.Join(xdg.DataDir(), "store.db"))
+	st, err := openStore(t, context.Background(), filepath.Join(xdg.DataDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

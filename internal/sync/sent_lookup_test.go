@@ -11,7 +11,6 @@ import (
 
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/store"
 )
 
 // FindSentTask looks for a task a send of a local-only task may have made (Issue #99):
@@ -45,7 +44,7 @@ func TestFindSentTask(t *testing.T) {
 	}))
 	defer srv.Close()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +113,7 @@ func TestFindSentTaskWhereGone(t *testing.T) {
 	}))
 	defer srv.Close()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +173,7 @@ func TestFindSentTaskNotFoundToAnotherAccount(t *testing.T) {
 			}))
 			defer srv.Close()
 			ctx := context.Background()
-			st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+			st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -186,7 +186,7 @@ func setupEvents(t *testing.T) *eventsEnv {
 	e.srv = httptest.NewServer(e.fake)
 	t.Cleanup(e.srv.Close)
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

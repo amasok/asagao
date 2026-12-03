@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/auth"
-	"github.com/amasok/asagao/internal/store"
 )
 
 // fakeTemplateAsana answers the template commands in the shapes of Asana's reference: a
@@ -105,7 +104,7 @@ func TestTemplateCommands(t *testing.T) {
 	if err != nil || !strings.Contains(out, "タスクを作りました: 週次レビュー (t9)") {
 		t.Fatalf("new-task: %v\n%s", err, out)
 	}
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

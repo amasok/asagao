@@ -10,7 +10,6 @@ import (
 	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/outbox"
-	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/testsupport/fakegithub"
 	"github.com/amasok/asagao/internal/xdg"
 )
@@ -35,7 +34,7 @@ func sendGitHubEnv(t *testing.T, actor string) (*fakegithub.Server, string) {
 // githubCreatesQueued are the creates of drafts and issues in the outbox.
 func githubCreatesQueued(t *testing.T) []outbox.GitHubCreate {
 	t.Helper()
-	st, err := store.Open(context.Background(), filepath.Join(xdg.DataDir(), "store.db"))
+	st, err := openStore(t, context.Background(), filepath.Join(xdg.DataDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

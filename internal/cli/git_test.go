@@ -21,7 +21,6 @@ import (
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/auth"
 	"github.com/amasok/asagao/internal/config"
-	"github.com/amasok/asagao/internal/store"
 )
 
 const (
@@ -102,7 +101,7 @@ func gitCLIEnv(t *testing.T) string {
 
 func gitTask(t *testing.T, path, gid string) (completed bool, comments []string) {
 	t.Helper()
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

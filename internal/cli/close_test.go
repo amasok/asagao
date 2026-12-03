@@ -9,7 +9,6 @@ import (
 	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/settings"
-	"github.com/amasok/asagao/internal/store"
 )
 
 // Closing the store stops a connection to Asana still being made: reading the token (a
@@ -17,7 +16,7 @@ import (
 // hook that gave up waiting.
 func TestLocalCloseStopsTheConnection(t *testing.T) {
 	ctx := context.Background()
-	s, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	s, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +42,7 @@ func TestLocalCloseStopsTheConnection(t *testing.T) {
 	}
 
 	// a command that never connected closes as before
-	s2, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	s2, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

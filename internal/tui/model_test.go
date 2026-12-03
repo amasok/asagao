@@ -35,7 +35,7 @@ func fixtureStore(t *testing.T) *store.Store {
 	t.Helper()
 	isolateDirs(t)
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
