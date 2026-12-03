@@ -391,10 +391,23 @@ func (s *sender) answered(ctx context.Context, op outbox.Op, f outbox.GitHubSetF
 		}
 		s.res.Failed++
 	case "NOT_FOUND":
-		return false, s.gone(ctx, op, ReasonItemGone, true)
+		// Only GitHub's text says what was not found (the path is the alias): the item (or
+		// its project) is gone with the item; a field, an option or an iteration as for
+		// another check of the value; anything else fails the entry, the item kept (Issue #139).
+		msg := gitHubMessage(e)
+		if mentions(msg, nodeID(op.TaskGID)) || mentions(msg, nodeID(f.Project)) {
+			return false, s.gone(ctx, op, ReasonItemGone, true)
+		}
+		if namesFieldOrValue(msg, f) {
+			return false, s.gone(ctx, op, ReasonOptionGone, false)
+		}
+		if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, "GitHub が見つけられませんでした: "+msg); err != nil {
+			return true, err
+		}
+		s.res.Failed++
 	default:
 		msg := gitHubMessage(e)
-		if v, _ := f.Value.(string); strings.Contains(msg, f.Field) || (v != "" && f.Type != outbox.FieldText && f.Type != outbox.FieldDate && strings.Contains(msg, v)) {
+		if namesFieldOrValue(msg, f) {
 			return false, s.gone(ctx, op, ReasonOptionGone, false)
 		}
 		if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, "GitHub が受け付けませんでした: "+msg); err != nil {
@@ -404,6 +417,19 @@ func (s *sender) answered(ctx context.Context, op outbox.Op, f outbox.GitHubSetF
 	}
 	return false, nil
 }
+
+// namesFieldOrValue reports whether GitHub's message msg names f's field, or the option or
+// iteration f sets (design 14 章 6: GitHub's errors have no type for them).
+func namesFieldOrValue(msg string, f outbox.GitHubSetField) bool {
+	if mentions(msg, f.Field) {
+		return true
+	}
+	v, _ := f.Value.(string)
+	return f.Type != outbox.FieldText && f.Type != outbox.FieldDate && mentions(msg, v)
+}
+
+// mentions reports whether msg holds id (never for no id).
+func mentions(msg, id string) bool { return id != "" && strings.Contains(msg, id) }
 
 // requestFailed handles a request GitHub did not answer as asked: a pause, a token
 // refused, the scope, or no answer (the entries are read again first next time).

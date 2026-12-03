@@ -259,8 +259,10 @@ func completeGitHubFieldTx(ctx context.Context, tx *sql.Tx, id int64, now time.T
 type githubOverlay map[string]map[string]sentValue
 
 // githubQueuedValuesTx reads the values to show over what a sync fetches at at: those of
-// GitHub's entries (whatever their state, until the user decides; the newest per field), and those sent less than
-// GitHubSentKeep before at. Older sent values are forgotten.
+// GitHub's entries still to send or to decide on (pending, sending, conflict; the newest
+// per field; not a failed one's, which GitHub does not have), and those sent less than
+// GitHubSentKeep before at (shown only over an item GitHub has not changed since: over).
+// Older sent values are forgotten.
 func githubQueuedValuesTx(ctx context.Context, tx *sql.Tx, at string) (githubOverlay, error) {
 	now, err := time.Parse(time.RFC3339Nano, at)
 	if err != nil {
@@ -308,8 +310,9 @@ func githubQueuedValuesTx(ctx context.Context, tx *sql.Tx, at string) (githubOve
 			return nil, err
 		}
 	}
-	ops, err := tx.QueryContext(ctx, `SELECT `+opColumns+` FROM outbox WHERE place = 'github' AND kind = ? ORDER BY id`,
-		outbox.KindGitHubSetField)
+	ops, err := tx.QueryContext(ctx, `SELECT `+opColumns+` FROM outbox WHERE place = 'github' AND kind = ?
+		AND state IN (?, ?, ?) ORDER BY id`,
+		outbox.KindGitHubSetField, outbox.StatePending, outbox.StateSending, outbox.StateConflict)
 	if err != nil {
 		return nil, err
 	}
@@ -328,7 +331,9 @@ func githubQueuedValuesTx(ctx context.Context, tx *sql.Tx, at string) (githubOve
 	return keep, ops.Err()
 }
 
-// over sets it's values to those to show over them.
+// over sets it's values to those to show over them. A value sent is not shown over an item
+// GitHub changed after it was sent (its updatedAt newer than the send, design 4 章): what
+// was fetched then is GitHub's value since (Issue #139).
 func (k githubOverlay) over(it *ghmodel.ProjectItem) {
 	fields := k[ghID(it.ID)]
 	if len(fields) == 0 {
@@ -338,6 +343,11 @@ func (k githubOverlay) over(it *ghmodel.ProjectItem) {
 		it.Values = map[string]ghmodel.FieldValue{}
 	}
 	for field, v := range fields {
+		if v.At != "" && !it.UpdatedAt.IsZero() {
+			if sent, err := time.Parse(time.RFC3339Nano, v.At); err == nil && it.UpdatedAt.After(sent) {
+				continue
+			}
+		}
 		if fv, ok := ghmodel.FieldValueOf(v.Type, v.Value); ok {
 			it.Values[field] = fv
 		} else {
@@ -347,28 +357,29 @@ func (k githubOverlay) over(it *ghmodel.ProjectItem) {
 }
 
 // discardGitHubOpsTx moves every GitHub entry to the dropped changes with reason (a
-// logout, another account), undoing nothing: GitHub's cache goes with them.
-func (s *Store) discardGitHubOpsTx(ctx context.Context, tx *sql.Tx, reason string, now time.Time) error {
+// logout, another account), undoing nothing: GitHub's cache goes with them. It returns how
+// many it moved.
+func (s *Store) discardGitHubOpsTx(ctx context.Context, tx *sql.Tx, reason string, now time.Time) (int, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT `+opColumns+` FROM outbox WHERE place = 'github' ORDER BY id`)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	var ops []*Op
 	for rows.Next() {
 		op, err := scanOp(rows.Scan)
 		if err != nil {
 			rows.Close()
-			return err
+			return 0, err
 		}
 		ops = append(ops, op)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return err
+		return 0, err
 	}
 	for _, op := range ops {
 		if _, err := s.recordDiscard(ctx, tx, op, reason, now); err != nil {
-			return err
+			return 0, err
 		}
 	}
 	// A desk task's send goes back to the desk as for a discard (design 4 章「取り消し」): local
@@ -376,12 +387,14 @@ func (s *Store) discardGitHubOpsTx(ctx context.Context, tx *sql.Tx, reason strin
 	for _, op := range ops {
 		if isGitHubSend(op.Kind) {
 			if err := undoers[op.Kind](ctx, tx, op); err != nil {
-				return err
+				return 0, err
 			}
 		}
 	}
-	_, err = tx.ExecContext(ctx, "DELETE FROM outbox WHERE place = 'github'")
-	return err
+	if _, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE place = 'github'"); err != nil {
+		return 0, err
+	}
+	return len(ops), nil
 }
 
 // GitHubProjectCanUpdate says whether the viewer may change project's items ("gh:PVT_…"),

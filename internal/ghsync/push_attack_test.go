@@ -57,13 +57,56 @@ func TestAttackPartialNotFound(t *testing.T) {
 	for i := range 3 {
 		e.queue(t, "PVT_1", itemN(i), "o_done", "U_me")
 	}
-	e.f.setFail[itemN(1)] = gqlErr{"NOT_FOUND", "Could not resolve to a node"}
+	e.f.setFail[itemN(1)] = gqlErr{"NOT_FOUND", "Could not resolve to a node with the global id of '" + itemN(1) + "'"}
 	res := e.push(t)
-	if res.Sent != 2 || len(res.Discarded) != 1 || res.Failed != 0 || len(e.ops(t)) != 0 {
+	if res.Sent != 2 || len(res.Discarded) != 1 || res.Discarded[0].Reason != ReasonItemGone || res.Failed != 0 || len(e.ops(t)) != 0 {
 		t.Fatalf("result %+v ops %v", res, e.ops(t))
 	}
 	if e.fakeStatus("PVT_1", itemN(0)) != "o_done" || e.fakeStatus("PVT_1", itemN(2)) != "o_done" {
 		t.Error("the others were not set")
+	}
+	if ids := itemIDs(t, e.st, "amasok/1"); len(ids) != 2 {
+		t.Errorf("items kept %v (the one not found goes)", ids)
+	}
+}
+
+// NOT_FOUND tells what was not found only by its text (Issue #139): the project goes with
+// the item; a field or an option drops the change as github_option_gone, the item kept;
+// anything else fails the change, the item kept.
+func TestAttackNotFoundOfWhat(t *testing.T) {
+	cases := []struct {
+		name, msg   string
+		reason      string // the discard's, "" for none
+		failed      int
+		itemsLeft   int
+		stateLeft   string // the entry's state when it stays
+		discardWant int
+	}{
+		{"project", "Could not resolve to a node with the global id of 'PVT_1'", ReasonItemGone, 0, 1, "", 1},
+		{"field", "Could not resolve to a node with the global id of 'F_status'", ReasonOptionGone, 0, 2, "", 1},
+		{"option", "The single select option Id does not belong to the field: o_done", ReasonOptionGone, 0, 2, "", 1},
+		{"unknown", "Could not resolve to a node", "", 1, 2, outbox.StateFailed, 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := newPushEnv(t, 2)
+			e.queue(t, "PVT_1", item0, "o_done", "U_me")
+			e.f.setFail[item0] = gqlErr{"NOT_FOUND", c.msg}
+			res := e.push(t)
+			if len(res.Discarded) != c.discardWant || res.Failed != c.failed {
+				t.Fatalf("result %+v", res)
+			}
+			if c.reason != "" && res.Discarded[0].Reason != c.reason {
+				t.Errorf("reason %q, want %q", res.Discarded[0].Reason, c.reason)
+			}
+			if ids := itemIDs(t, e.st, "amasok/1"); len(ids) != c.itemsLeft {
+				t.Errorf("items kept %v, want %d", ids, c.itemsLeft)
+			}
+			ops := e.ops(t)
+			if c.stateLeft == "" && len(ops) != 0 || c.stateLeft != "" && (len(ops) != 1 || ops[0].State != c.stateLeft) {
+				t.Errorf("ops %+v", ops)
+			}
+		})
 	}
 }
 

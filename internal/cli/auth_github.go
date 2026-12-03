@@ -144,8 +144,10 @@ func (a *app) logoutGitHub(cmd *cobra.Command) error {
 		}
 		from = ts.Name()
 	}
+	var dropped int
 	err := a.withStore(cmd, func(st Store) error {
-		err := st.ResetGitHub(ctx)
+		var err error
+		dropped, err = st.LogoutGitHub(ctx)
 		if err != nil {
 			// The cache stays (another process's sync holds it), but a running provider must
 			// still drop the token it holds: move the generation on all the same.
@@ -157,6 +159,9 @@ func (a *app) logoutGitHub(cmd *cobra.Command) error {
 		return fmt.Errorf("GitHub のキャッシュを消せませんでした（%s）。もう一度 asagao auth logout --provider github を実行してください", termsafe.String(err.Error()))
 	}
 	out := cmd.OutOrStdout()
+	if dropped > 0 {
+		fmt.Fprintf(out, "送っていない GitHub の変更 %d 件を捨てました（`asagao outbox discarded` で確かめられます）\n", dropped)
+	}
 	if a.githubUsesGH() {
 		fmt.Fprintln(out, "GitHub のキャッシュを消しました。gh のログインはそのままです (`gh auth logout` で外せます)")
 		return nil

@@ -164,6 +164,66 @@ func TestGitHubValuesKeptOverSync(t *testing.T) {
 	}
 }
 
+// projectUpdatedAt saves project amasok/1 with item PVTI_1 whose status is option and which
+// GitHub last changed at updated.
+func projectUpdatedAt(t *testing.T, st *Store, option string, updated, now time.Time) {
+	t.Helper()
+	w := projectWrite("amasok/1", "PVT_1", "PVTI_1")
+	w.Project.CanUpdate = true
+	w.Items[0].Item.Values = map[string]ghmodel.FieldValue{"F_status": {Option: option}}
+	w.Items[0].Item.UpdatedAt = updated
+	_, err := st.SaveGitHub(context.Background(), 0, readmodel.GitHubSave{Projects: &readmodel.GitHubProjectsSave{
+		Specs: []string{"amasok/1"}, Projects: []readmodel.GitHubProjectWrite{w}}}, now)
+	must(t, err)
+}
+
+// A value sent is shown over what a sync fetches only while GitHub has not changed the item
+// since (its updatedAt not newer than the send, Issue #139).
+func TestGitHubSentValueAndUpdatedAt(t *testing.T) {
+	ctx := context.Background()
+	st := openGH(t)
+	projectWithStatus(t, st, "O_a", testNow)
+	q := queue(t, st, statusWrite("O_b"))
+	sent := testNow.Add(2 * time.Minute)
+	must(t, st.CompleteGitHubField(ctx, q[0].ID, sent))
+	// An answer older than the send (GitHub not caught up): the value sent stays.
+	projectUpdatedAt(t, st, "O_a", sent.Add(-time.Second), testNow.Add(3*time.Minute))
+	if got := itemOption(t, st, "gh:PVTI_1"); got != "O_b" {
+		t.Fatalf("sent value lost by a stale sync: %q", got)
+	}
+	// Changed on GitHub after the send: GitHub's value, within the 10 minutes.
+	projectUpdatedAt(t, st, "O_z", sent.Add(time.Minute), testNow.Add(4*time.Minute))
+	if got := itemOption(t, st, "gh:PVTI_1"); got != "O_z" {
+		t.Errorf("GitHub's change after the send hidden: %q", got)
+	}
+}
+
+// A failed change's value is not shown over what a sync fetches (GitHub does not have it);
+// a conflict's still is, until the user decides (Issue #139).
+func TestGitHubFailedValueNotKept(t *testing.T) {
+	ctx := context.Background()
+	st := openGH(t)
+	projectWithStatus(t, st, "O_a", testNow)
+	q := queue(t, st, statusWrite("O_b"))
+	must(t, st.MarkGitHubOpFailed(ctx, q[0].ID, "この Project を変える権利がありません"))
+	projectWithStatus(t, st, "O_a", testNow.Add(time.Minute))
+	if got := itemOption(t, st, "gh:PVTI_1"); got != "O_a" {
+		t.Errorf("a failed change shown over GitHub's value: %q", got)
+	}
+	if count(t, st, "SELECT count(*) FROM outbox WHERE state = 'failed'") != 1 {
+		t.Error("the failed entry went")
+	}
+
+	st2 := openGH(t)
+	projectWithStatus(t, st2, "O_a", testNow)
+	q2 := queue(t, st2, statusWrite("O_b"))
+	must(t, st2.MarkGitHubOpConflict(ctx, q2[0].ID, "O_b", map[string]any{"value": "O_c"}))
+	projectWithStatus(t, st2, "O_c", testNow.Add(time.Minute))
+	if got := itemOption(t, st2, "gh:PVTI_1"); got != "O_b" {
+		t.Errorf("a conflict's value not kept: %q", got)
+	}
+}
+
 // Discarding a change shows GitHub's value again.
 func TestDiscardGitHubField(t *testing.T) {
 	ctx := context.Background()
@@ -196,7 +256,11 @@ func TestResetsAndGitHubEntries(t *testing.T) {
 	if n != 0 {
 		t.Errorf("GitHub's entry counted as Asana's unsent: %d", n)
 	}
-	must(t, st.ResetGitHub(ctx))
+	dropped, err := st.LogoutGitHub(ctx)
+	must(t, err)
+	if dropped != 1 {
+		t.Errorf("the logout says it dropped %d, want 1", dropped)
+	}
 	if count(t, st, "SELECT count(*) FROM outbox") != 0 {
 		t.Fatal("the logout left GitHub's entry")
 	}
