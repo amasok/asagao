@@ -323,6 +323,23 @@ func TestDeskFieldsAttackUnderAsanaTask(t *testing.T) {
 	}
 }
 
+// Desk.SetFields itself refuses an option to add (whoever calls it), writing nothing.
+func TestDeskFieldsAttackSetFieldsNewOption(t *testing.T) {
+	e := deskFieldsEnv(t)
+	g := e.placedTask("棚")
+	err := e.desk().SetFields(e.ctx, g, []app.FieldValue{
+		{Field: readmodel.CustomFieldView{GID: "cf2"}, Value: 1.0},
+		{Field: readmodel.CustomFieldView{GID: "cf1"}, Value: "o1", NewOptions: []string{"新"}},
+	})
+	var u *app.DeskUnsupportedError
+	if !errors.As(err, &u) {
+		t.Fatalf("new option: %v", err)
+	}
+	if f, _ := fieldShown(e.detail(g).CustomFields, "見積もり"); f.Value != nil {
+		t.Errorf("written: %+v", f)
+	}
+}
+
 // A read-only field and a formula are refused; a person must be in the cache.
 func TestDeskFieldsAttackReadOnly(t *testing.T) {
 	e := newDeskEnv(t)
