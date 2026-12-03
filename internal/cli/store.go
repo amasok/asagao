@@ -25,8 +25,9 @@ type Store interface {
 	// LoginGitHub records a GitHub login: the generation moves on, and a sync opens the
 	// token store from then on (until a logout).
 	LoginGitHub(ctx context.Context) (int64, error)
-	// ResetGitHub empties GitHub's cache (a GitHub logout); the links made by hand stay.
-	ResetGitHub(ctx context.Context) error
+	// LogoutGitHub empties GitHub's cache (a GitHub logout); the links made by hand stay.
+	// dropped is how many of GitHub's changes not sent went to the dropped changes.
+	LogoutGitHub(ctx context.Context) (dropped int, err error)
 	Close() error
 }
 

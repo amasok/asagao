@@ -27,7 +27,7 @@ func (s *Store) SaveGitHub(ctx context.Context, gen int64, w readmodel.GitHubSav
 		}
 		if w.ResetFirst {
 			var err error
-			if gen, err = s.resetGitHubTx(ctx, tx, true, now); err != nil {
+			if gen, _, err = s.resetGitHubTx(ctx, tx, true, now); err != nil {
 				return err
 			}
 		}

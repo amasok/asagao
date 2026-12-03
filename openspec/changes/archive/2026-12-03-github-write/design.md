@@ -633,3 +633,8 @@ $ asagao task send desk:8f3a --github-project amasok/1 --issue-repo amasok/asaga
 59. **作った直後の一覧**: 本物の GitHub では、Item を作った直後の同期で、Project の Item の一覧に新しい Item がまだ出ないことがあった。一周の終わりで消していたため、送ったばかりの Item がキャッシュから消えた。送って作った Item を `gh_state` の `made:<Item>` に時刻とともに置き、10 分 (`GitHubSentKeep`) のあいだは一周の終わりでも消さないようにした (古い記録はそのとき忘れる)。
 60. **CLI の見出し**: `task show`・`project show` の見出しが、変える権利があっても「読み取りだけです」のままだった。権利があるときは「フィールドを変えられます (asagao task field。ほかは GitHub で)」にした (TUI と同じ考え)。
 61. **分かったこと**: Project の `updatedAt` は Item のフィールドの変更でも Item を足しても変わる。点数・確かめていないことは docs/github.md の「本物の GitHub で確かめたこと」に書いた。
+
+### #142 (dry run と本番のずれ)
+
+62. **dry run の読み方**: dry run は store の `PlanGitHubSend` で、本番 (`QueueGitHubSend`) と同じ読み方 (`githubSendPlanTx`) をする。チェックリストは本番と同じ深さ優先の並びで、本番が断るもの (Asana にあるかもしれないサブタスク、ほかの Project にあるかもしれないタスク、同期していない Project) は dry run でも断る。dry run は何も書かない (消えた Project の下書きとして GitHub にあるかもしれないタスクも、戻すのは本番のとき)。
+63. **中身を比べる場所** (48・49 の変更): 送る中身のハッシュは、送信を積むトランザクションの中で比べる (`readmodel.GitHubSend.Check`、入り口からは `app.SendInput.Confirm`)。CLI の agent は dry-run の記録を先に使い切り (`TakeGitHubDryRun` が比べる関数を返す)、本番の直前の dry run はしない。MCP は「札を取る (この手元のタスク・10 分以内) → 1 時間の回数を取る → 積むトランザクションの中で中身を比べる → 積む」の順。積めなかったとき (断り・`Already`) は回数を返し、断りなら札も戻す (10 分のあいだはもう一度使える)。回数の上限で断ったときも札を戻す。

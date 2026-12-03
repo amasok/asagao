@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -192,6 +193,9 @@ func TestAuthLogoutGitHub(t *testing.T) {
 	if err != nil || !strings.Contains(out, "ログアウトしました") {
 		t.Fatalf("logout: %v\n%s", err, out)
 	}
+	if strings.Contains(out, "捨てました") {
+		t.Errorf("a drop told with no change: %s", out)
+	}
 	if _, err := githubTokenFile().Load(ctx); !errors.Is(err, tokenstore.ErrNotFound) {
 		t.Errorf("GitHub's token is left: %v", err)
 	}
@@ -206,6 +210,35 @@ func TestAuthLogoutGitHub(t *testing.T) {
 	}
 	if g := sqlCount(t, "SELECT CAST(value AS INTEGER) FROM gh_state WHERE key = 'generation'"); g != 2 {
 		t.Errorf("generation = %d, want 2 (login, logout)", g)
+	}
+}
+
+// A logout says how many of GitHub's changes not sent it dropped (Issue #139).
+func TestAuthLogoutGitHubTellsDropped(t *testing.T) {
+	authTestEnv(t, "")
+	withLocalStore(t)
+	f := &fakeGitHubLogin{}
+	if _, err := f.run(t, "good\n", "auth", "login", "--provider", "github"); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", filepath.Join(config.DataDir(), "store.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 2 {
+		if _, err := db.Exec(`INSERT INTO outbox(kind, task_gid, payload, base, base_modified_at, state, conflict, created_at, place)
+			VALUES('github.set_field', ?, '{"project":"gh:PVT_1","field":"F_status","field_name":"Status","type":"single_select","value":"o_done","item_name":"item"}',
+			'{}', '', 'pending', '', '2026-12-01T00:00:00Z', 'github')`, "gh:PVTI_"+strconv.Itoa(i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+	out, err := f.run(t, "", "auth", "logout", "--provider", "github")
+	if err != nil || !strings.Contains(out, "送っていない GitHub の変更 2 件を捨てました") || !strings.Contains(out, "asagao outbox discarded") {
+		t.Fatalf("logout: %v\n%s", err, out)
+	}
+	if sqlCount(t, "SELECT count(*) FROM discarded_changes WHERE place = 'github'") != 2 {
+		t.Error("the changes were not moved to the dropped ones")
 	}
 }
 

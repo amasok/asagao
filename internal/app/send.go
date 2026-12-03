@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/amasok/asagao/internal/domain/gid"
@@ -22,6 +23,11 @@ type SendInput struct {
 	Comments bool
 	Subtasks bool
 	DryRun   bool
+	// Confirm (a send to GitHub; nil checks nothing) is called with the digest of what is
+	// sent (GitHubSendPreview.Digest) in the transaction that queues it: an error refuses
+	// the send, nothing queued. What an agent was shown by a dry run is what is sent, even
+	// when another process changes the task meanwhile.
+	Confirm func(digest string) error
 }
 
 // DeskAsanaTarget is where in Asana a desk task goes: one of Project (with Section),
@@ -92,6 +98,9 @@ func sendDeskToAsana(d *Desk, ctx context.Context, in SendInput, check DeskCheck
 	t, ok := in.Target.(DeskAsanaTarget)
 	if !ok {
 		return DeskSendOutput{}, fmt.Errorf("send to Asana: the target is %T, not DeskAsanaTarget", in.Target)
+	}
+	if in.Confirm != nil {
+		return DeskSendOutput{}, errors.New("send to Asana: a confirmed send is GitHub's")
 	}
 	return d.sendToAsana(ctx, DeskSendInput{GID: in.From, Project: t.Project, Section: t.Section, Parent: t.Parent,
 		MyTasks: t.MyTasks, IncludeSubtasks: in.Subtasks, IncludeComments: in.Comments, DryRun: in.DryRun}, check)

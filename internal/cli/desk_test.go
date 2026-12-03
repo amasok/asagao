@@ -134,6 +134,34 @@ func TestDeskCreateOfflineWithoutLogin(t *testing.T) {
 }
 
 // .asana.json names an Asana project: --local-only does not use it.
+// Issue #144: with no Asana user in the cache (never logged in to Asana), the local-only
+// tasks are still listed; a list of Asana's tasks still asks for a sync.
+func TestDeskListWithoutMe(t *testing.T) {
+	path := deskCLIEnv(t)
+	mustRun(t, "task", "create", "手元だけのタスク", "--local-only")
+	st, err := store.Open(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = st.SetMeGID(context.Background(), "")
+	st.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"task", "list", "--where", "local"},
+		{"--json", "task", "list", "--where", "local"},
+	} {
+		out, _ := mustRun(t, args...)
+		if !strings.Contains(out, "手元だけのタスク") {
+			t.Errorf("%v = %q", args, out)
+		}
+	}
+	if _, _, err := runCLISplit(t, "task", "list"); err == nil {
+		t.Error("task list (Asana's) without me passed")
+	}
+}
+
 func TestDeskCreateIgnoresContextProject(t *testing.T) {
 	deskCLIEnv(t)
 	dir := t.TempDir()
