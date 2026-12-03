@@ -424,6 +424,9 @@ func (a *app) showDeskTask(cmd *cobra.Command, st *Local, g string, offline bool
 		fmt.Fprintf(cmd.ErrOrStderr(), "注意: %s\n", r.Note)
 	}
 	d := r.Task
+	if idgid.IsGitHub(r.MovedTo) { // sent to GitHub: the item it became (Asana is never asked)
+		return a.showGitHubItem(cmd, st, r.MovedTo, offline)
+	}
 	if r.MovedTo != "" {
 		var fetchErr error
 		if !offline {

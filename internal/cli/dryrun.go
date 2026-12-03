@@ -177,6 +177,8 @@ type dryRunResult struct {
 	Quick     *quickAddJSON     `json:"quick,omitempty"`
 	// Send is what task send / project send would send to Asana (and leave on this computer).
 	Send *usecase.DeskSendPreview `json:"send,omitempty"`
+	// GitHub is what task send --github-project would send to GitHub.
+	GitHub *usecase.GitHubSendPreview `json:"github,omitempty"`
 }
 
 // queuedChanges compares the copy's outbox with what it was before the command: the

@@ -62,7 +62,7 @@ func scanDeskTask(scan func(...any) error) (readmodel.DeskTaskRow, error) {
 	var t readmodel.DeskTaskRow
 	err := scan(&t.GID, &t.ProjectGID, &t.SectionGID, &t.ParentGID, &t.Name, &t.NotesMD, &t.Completed, &t.CompletedAt,
 		&t.DueOn, &t.StartOn, &t.Position, &t.CreatedAt, &t.CreatedBy, &t.ChangedAt, &t.ChangedBy, &t.MemoFor, &t.SentTo, &t.SentAt,
-		&t.SendTarget, &t.SentValues, &t.MaybeInAsanaSince, &t.ReturnedAt)
+		&t.SendTarget, &t.SentValues, &t.MaybeInAsanaSince, &t.ReturnedAt, &t.MaybePlace)
 	return t, err
 }
 

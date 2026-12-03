@@ -103,6 +103,10 @@ type Server struct {
 	// githubFieldWrites counts the changes of GitHub items' fields update_task queued
 	// (githubFieldWritesPerHour, Issue #106).
 	githubFieldWrites callWindow
+	// githubSends counts the sends of send_to_github (githubSendsPerHour); githubConfirms
+	// are the confirms its dry runs gave.
+	githubSends    callWindow
+	githubConfirms confirms
 }
 
 // remote is how the tools reach Asana (Server.Remote, or one that never connects). The

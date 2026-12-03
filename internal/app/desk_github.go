@@ -2,9 +2,13 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -56,6 +60,143 @@ type GitHubSendPreview struct {
 	Checklist    []DeskPreviewTask    `json:"checklist"`
 	KeptComments []DeskPreviewComment `json:"kept_comments"`
 	Signed       bool                 `json:"signed,omitempty"`
+	// Digest is a hash of what would be sent (the task, where, the title, the body, the
+	// fields): a send an agent confirmed is let through only while it is the same.
+	Digest string `json:"-"`
+}
+
+// GitHubDryRunTTL is how long a dry run lets the send that follows it through (the CLI's
+// agent, the MCP server's confirm).
+const GitHubDryRunTTL = 10 * time.Minute
+
+// ErrGitHubDryRunFirst refuses an agent's send to GitHub that no dry run of the same send
+// came before (design 9 章「CLI の agent」).
+var ErrGitHubDryRunFirst = errors.New("先に --dry-run で送るものを確かめ、利用者に見せてから、同じ引数で送ってください (dry-run は 10 分で切れ、1 回の送信に使えます。中身が変わったら dry-run からやり直します)")
+
+// GitHubDryRunStore keeps the dry runs of the CLI's agent (*store.Store).
+type GitHubDryRunStore interface {
+	PutGitHubDryRun(ctx context.Context, g, value string, stale func(string) bool) error
+	TakeGitHubDryRun(ctx context.Context, g string) (string, error)
+}
+
+func (d *Desk) dryRunStore() (GitHubDryRunStore, error) {
+	if d.GitHub == nil || d.GitHub.Store == nil {
+		return nil, ErrGitHubNotSynced
+	}
+	st, ok := d.GitHub.Store.(GitHubDryRunStore)
+	if !ok {
+		return nil, ErrGitHubNotSynced
+	}
+	return st, nil
+}
+
+// RememberGitHubDryRun keeps dry run pv of sending desk task g, for the send that follows it
+// (TakeGitHubDryRun), for GitHubDryRunTTL.
+func (d *Desk) RememberGitHubDryRun(ctx context.Context, g string, pv *GitHubSendPreview) error {
+	if pv == nil || pv.Digest == "" {
+		return errors.New("a dry run of nothing")
+	}
+	st, err := d.dryRunStore()
+	if err != nil {
+		return err
+	}
+	now := d.Clock()
+	return st.PutGitHubDryRun(ctx, g, strconv.FormatInt(now.UnixNano(), 10)+" "+pv.Digest, func(v string) bool {
+		_, ok := dryRunDigest(v, now)
+		return !ok
+	})
+}
+
+// TakeGitHubDryRun lets the send of desk task g that pv previews through when a dry run of
+// the same send was kept less than GitHubDryRunTTL ago, which it uses up; else
+// ErrGitHubDryRunFirst.
+func (d *Desk) TakeGitHubDryRun(ctx context.Context, g string, pv *GitHubSendPreview) error {
+	if pv == nil || pv.Digest == "" {
+		return ErrGitHubDryRunFirst
+	}
+	st, err := d.dryRunStore()
+	if err != nil {
+		return err
+	}
+	v, err := st.TakeGitHubDryRun(ctx, g)
+	if err != nil {
+		return err
+	}
+	if digest, ok := dryRunDigest(v, d.Clock()); !ok || subtle.ConstantTimeCompare([]byte(digest), []byte(pv.Digest)) != 1 {
+		return ErrGitHubDryRunFirst
+	}
+	return nil
+}
+
+// GitHubSendChoices are what a send to a project may choose (the TUI's confirmation): the
+// options of its Status field (none without one), and the repositories of [github] repos
+// an issue may be made in.
+type GitHubSendChoices struct {
+	Statuses []string
+	Repos    []string
+}
+
+// GitHubSendChoices are the choices of a send to project ("owner/number", its id or its
+// title), which must be synced and changeable.
+func (d *Desk) GitHubSendChoices(ctx context.Context, project string) (GitHubSendChoices, error) {
+	g := d.GitHub
+	if g == nil || g.Items == nil {
+		return GitHubSendChoices{}, ErrGitHubNotSynced
+	}
+	var specs []string
+	var out GitHubSendChoices
+	if g.Scope != nil {
+		specs, out.Repos = g.Scope.Projects(), g.Scope.Repos()
+	}
+	projects, err := g.Items.GitHubProjectRows(ctx, specs)
+	if err != nil {
+		return out, err
+	}
+	p, err := pickGitHubProject(projects, project)
+	if err != nil {
+		return out, err
+	}
+	if f, err := statusField(p.Fields); err == nil {
+		for _, o := range f.Options {
+			out.Statuses = append(out.Statuses, o.Name)
+		}
+	}
+	return out, nil
+}
+
+// gitHubIDStore says what a placeholder item ("gh:new:…") became (*store.Store).
+type gitHubIDStore interface {
+	RealGitHubID(ctx context.Context, placeholder string) (string, error)
+}
+
+// GitHubSentAs is the item a send to GitHub made of placeholder ("gh:new:…"), or the
+// placeholder while it is not made yet.
+func (d *Desk) GitHubSentAs(ctx context.Context, placeholder string) string {
+	if d.GitHub == nil || d.GitHub.Store == nil {
+		return placeholder
+	}
+	st, ok := d.GitHub.Store.(gitHubIDStore)
+	if !ok {
+		return placeholder
+	}
+	if real, err := st.RealGitHubID(ctx, placeholder); err == nil {
+		return real
+	}
+	return placeholder
+}
+
+// dryRunDigest is the digest of kept dry run v while it is fresh at now.
+func dryRunDigest(v string, now time.Time) (string, bool) {
+	at, digest, ok := strings.Cut(v, " ")
+	if !ok {
+		return "", false
+	}
+	n, err := strconv.ParseInt(at, 10, 64)
+	if err != nil {
+		return "", false
+	}
+	age := now.Sub(time.Unix(0, n))
+	return digest, age >= 0 && age < GitHubDryRunTTL
 }
 
 // GitHubSendStore is the store a send to GitHub queues with (*store.Store).
@@ -178,12 +319,32 @@ func (d *Desk) previewGitHub(ctx context.Context, g string, p readmodel.GitHubPr
 		depth[t.GID] = depth[t.ParentGID] + 1
 		subs = append(subs, readmodel.DeskSubtask{DeskTaskRow: t, Depth: depth[t.GID]})
 	}
-	title, _, err := send.Build(root, subs, strings.Repeat("a", 22))
+	title, body, err := send.Build(root, subs, strings.Repeat("a", 22))
 	if err != nil {
 		return DeskSendOutput{}, err
 	}
 	pv := &GitHubSendPreview{Project: p.Spec, ProjectTitle: p.Title, Kind: ghmodel.ItemDraft, Repo: send.Repo, Title: title,
 		Checklist: []DeskPreviewTask{}, KeptComments: []DeskPreviewComment{}, Signed: desk.GitHubSignature(send.By) != ""}
+	h := sha256.New()
+	part := func(s string) { fmt.Fprintf(h, "%d:%s;", len(s), s) }
+	part(g)
+	part(p.ID)
+	part(send.Repo)
+	part(send.By)
+	for _, f := range send.Fields {
+		part(f.Field)
+		part(fmt.Sprint(f.Value))
+	}
+	if send.Due != nil {
+		part(send.Due.Field)
+		part(root.DueOn)
+	}
+	part(title)
+	part(body)
+	for _, c := range rows.Comments {
+		part(c.GID)
+	}
+	pv.Digest = hex.EncodeToString(h.Sum(nil))
 	if send.Repo != "" {
 		pv.Kind = ghmodel.ItemIssue
 	}

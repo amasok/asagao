@@ -66,7 +66,7 @@ const (
 )
 
 // deskTaskSendColumns are sent_to, sent_at, send_target, sent_values,
-// maybe_in_asana_since and returned_at of the desk task alias.
+// maybe_in_asana_since, returned_at and the place it may be in of the desk task alias.
 func deskTaskSendColumns(alias string) string {
 	return strings.Join([]string{
 		sentColumn(alias, sentToExpr, "''"),
@@ -75,6 +75,7 @@ func deskTaskSendColumns(alias string) string {
 		sentColumn(alias, "sl.sent_values", "''"),
 		sentColumn(alias, maybeExpr, "''"),
 		sentColumn(alias, "sl.returned_at", "''"),
+		sentColumn(alias, "CASE WHEN sl.state = 'maybe' THEN sl.dst_place ELSE '' END", "''"),
 	}, ", ")
 }
 

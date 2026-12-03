@@ -199,6 +199,9 @@ func (a *app) openStore(ctx context.Context) (*Local, error) {
 	if err != nil {
 		return st, err
 	}
+	// GitHub's scope is the store's, also for a dry run's copy (which does not reach GitHub:
+	// its reads and task send --github-project --dry-run need the projects all the same).
+	scope, viaGH := a.githubScope(st), st.GitHub != nil && a.githubUsesGH()
 	if a.dryRun {
 		if st, err = a.openDryRun(ctx, st); err != nil {
 			return st, err
@@ -208,8 +211,7 @@ func (a *app) openStore(ctx context.Context) (*Local, error) {
 	if d, ok := st.Store.(*dryRunStore); ok {
 		dir = filepath.Join(d.dir, "backups")
 	}
-	st.App = st.App.WithDesk(a.actor(), dir).WithGitHubViaGH(st.GitHub != nil && a.githubUsesGH()).
-		WithGitHubScope(a.githubScope(st))
+	st.App = st.App.WithDesk(a.actor(), dir).WithGitHubViaGH(viaGH).WithGitHubScope(scope)
 	return st, nil
 }
 

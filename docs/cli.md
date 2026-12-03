@@ -66,7 +66,7 @@ asagao search 手順 --where local
 | `task create --quick <名前 @担当 期日 #タグ>` | 名前の末尾の担当・期日・タグを読んで作成（[クイック追加](tui.md#クイック追加)） |
 | `task create <名前> --parent <gid>` | サブタスクを作成 |
 | `task create <名前> --local-only [--project <手元>] [--section] [--parent desk:…] [--due] [--start] [--notes]` | Asana に送らない[手元だけのタスク](local.md)を作る（gid は `desk:…`。オフラインでも、ログインしていなくても作れる）。`--project` は手元のプロジェクトの中だけから探し、省くと「作業メモ」に作る（`.asana.json` のプロジェクトは使わない）。`--parent` が手元のタスクなら `--local-only` は要らない |
-| `task send <desk:…> (--project <p> [--section <s>] \| --parent <gid> \| --my-tasks) [--no-subtasks] [--with-comments]` | 手元のタスクを、サブタスクごと Asana に上げる。行き先は必ず 1 つ指定する（推測しない）。コメントは `--with-comments` のときだけ上げる。`--dry-run` で上げるタスクとコメントの先頭を確かめられる。2 回実行しても 1 回だけ上げる |
+| `task send <desk:…> (--project <p> [--section <s>] \| --parent <gid> \| --my-tasks) [--no-subtasks] [--with-comments]` | 手元のタスクを、サブタスクごと Asana に上げる。行き先は必ず 1 つ指定する（推測しない）。コメントは `--with-comments` のときだけ上げる。`--dry-run` で上げるタスクとコメントの先頭を確かめられる。2 回実行しても 1 回だけ上げる。GitHub の Project に送るのは `--github-project`（[GitHub の Project](#github-の-project)） |
 | `task copy-local <gid> [--project <手元>] [--section] [--remove-from-asana --yes]` | Asana のタスクを、説明・サブタスク・コメントごと手元に写す（省くと「作業メモ」）。写せないもの（担当者・タグ・添付など）は `dropped` に出る。`--remove-from-asana --yes` で、写したあと Asana のタスクを削除する（移す。オンラインで取り直せたときだけ） |
 | `task move <gid> --section <セクション> [--project]` | 別のセクションへ移動 |
 | `task move <gid> [--section <セクション>] --before\|--after <gid>` | セクションの中で、指定したタスクの前 / 後に置く（キャッシュの並びもすぐ変わる） |
@@ -188,6 +188,7 @@ amasok/asagao#131 決済の API にタイムアウトを付ける  [オープン
 | `task list --where all` / `search <キーワード>...` | Asana・手元のあとに、Item も出す（`search` はキャッシュの Item のタイトルと `<repo>#<番号>` を探す。GitHub には検索を送らない） |
 | `task show gh:PVTI_…` | Item の詳細（フィールド・本文・コメント・つながっている PR）。詳細を取ってから 5 分より古ければ取り直してから出す。`--json` は MCP の `get_task` の `task` と同じ形（`github` のキー。`fields` に Project の全部のフィールドと `id`・`options`・`iterations`、`can_update`） |
 | `task field gh:PVTI_… <フィールド> [値] [--clear]` | Item の Project のフィールドを変えて、すぐ GitHub に送る（送れなければ積んで、次の同期で送る）。フィールド・選択肢・Iteration は名前（大文字小文字を区別しない）か id、日付は相対も。`--add-option` は断る。`--json` は `place: "github"`・`sent`・`note`。値・権限・上限は [GitHub の「書き込み」](github.md#書き込みフィールドを変える) |
+| `task send <desk:…> --github-project <owner/番号> [--issue-repo <owner/name>] [--status <名前>]` | 手元のタスクを Project の下書き（`--issue-repo` を付けると、設定 `repos` のそのリポジトリの Issue）にして、すぐ GitHub に送る。メモが本文、サブタスクが本文の末尾のチェックリストになり、コメントは送らない（`--with-comments`・`--no-subtasks`・`--section` は断る。`--project`・`--parent`・`--my-tasks` とは一緒に使えない）。`--dry-run` で送るものと送らないものを確かめられる。agent が動かすとき（`cli:agent`）は、同じ引数の `--dry-run` を 10 分以内に先に実行していないと断る。[GitHub の「手元のタスクを送る」](github.md#手元のタスクを送る) |
 | `project list` | 手元のプロジェクトのあとに、`◇ owner/番号 名前` で Project を出す（`--json` は `github` のキー） |
 | `project show <Project>` | Project の owner・番号・URL・フィールド・Item の数（Asana には問い合わせない） |
 

@@ -26,9 +26,9 @@
 - [x] 3.2 `internal/github`: `addProjectV2DraftIssue`・`createIssue`・`addProjectV2ItemById`・リポジトリの id・照合の読む要求
 - [x] 3.3 `ghsync`: 作る → (Issue は `add_to_project` のあと) Item の id で付け替え → 手元の後始末、印での照合 (GitHub の `Date` の時刻・探し切るまで送り直さない・偽の印を取り除く)、再送でも照合を残す、仮の id の対応 (`gh_state` の `id:`)
 - [x] 3.4 app: 手元 → GitHub の送り方 (送るもの・サブタスクのチェックリスト・期日と Status の `set_field`・長さの検査)
-- [ ] 3.5 TUI の `u` の行き先と確認。CLI `task send --github-project --issue-repo --status`。MCP `send_to_github` (確認札・回数の上限・許可リストに入れない・`deskTools` に足す)。CLI の agent は `--dry-run` を先に求める。署名の名前を整える
-- [ ] 3.6 docs (local・github・tui・cli・mcp)
-- [ ] 3.7 テスト (design.md 10 章の段 3)
+- [x] 3.5 TUI の `u` の行き先と確認。CLI `task send --github-project --issue-repo --status`。MCP `send_to_github` (確認札・回数の上限・許可リストに入れない・`deskTools` に足す)。CLI の agent は `--dry-run` を先に求める。署名の名前を整える
+- [x] 3.6 docs (local・github・tui・cli・mcp)
+- [x] 3.7 テスト (design.md 10 章の段 3)
 
 ## 4. 本物で確かめる (段 1・3 のあと、利用者の了承を得て)
 - [ ] 4.1 design.md 10 章の決まりで、フィールドの変更・下書きと Issue の作成を 1 回ずつ確かめ、分かったことを docs/github.md に書く。作ったものを消す

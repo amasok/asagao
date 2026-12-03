@@ -613,3 +613,16 @@ $ asagao task send desk:8f3a --github-project amasok/1 --issue-repo amasok/asaga
 45. **型の無い GraphQL のエラー**: 作成 (`create_*`) に 200 で `data: null`・型の無いエラーが返ったら、断りではなく「答えなし」(`verify`) にする (GitHub の実行中の時間切れで、作られていることがある)。4xx と型のあるエラーは今までどおり断り。
 46. **手元の写しから戻す**: `sent_to`・`target` が GitHub のもの (`gh:…`) なら、`item_links` の `dst_place` を github にする。`gh:new:…` (送っている途中) は `maybe` で戻す。
 47. **送る本文の文字**: メモの制御文字 (改行・タブを除く) と文字の向きを変える制御文字を除く。チェックリストの名前は 1 行にしてから印を取り除く。
+
+### 段 3b (GitHub に送る: 入り口)
+
+48. **dry-run の記録 (CLI の agent)**: `gh_state` の `dryrun:<desk の id>` に「時刻と、送る中身のハッシュ」を置く (store の `PutGitHubDryRun`・`TakeGitHubDryRun`)。ハッシュは手元のタスク・Project の id・リポジトリ・書き手・Status の選択肢・期日・タイトル・本文 (印を固定にしたもの)・送らないコメントから作る (`GitHubSendPreview.Digest`、JSON には出さない)。本番は送る直前に同じ dry run をして、ハッシュが同じ・10 分以内のときだけ通し、記録は (通っても断っても) 1 回で消す。新しい記録を置くときに、切れた記録を消す。`--dry-run` は store の写しの上で動くので、agent のときだけ本物の store を開いてこの記録を置く (docs/agents.md の「何も書かない」に例外として書いた)。人 (`cli`) は今までどおり dry-run なしで送れる。
+49. **MCP の確認札**: 札は 22 字 (base32、110 bit)。札の表は 1 つのサーバーで 64 個までにし、超えたら古いものから忘れる (dry_run を繰り返してメモリを増やさない)。札は (手元のタスク・上のハッシュ) と結ぶ。本番は「札を確かめる → 1 時間の回数を取る → 札を使い切る → 送る」の順 (回数の上限で断ったときは札が残る)。`dry_run` と `confirm` を一緒に渡したら断る。
+50. **書き手の名前**: 署名の名前は段 3a の `desk.GitHubSignature` のまま (英数字と `._-`、64 字)。MCP のクライアントの名前は今までどおり `clientActor` が termsafe を通して 64 字で切る。
+51. **TUI の確認**: モックの 1 枚の確認 (形・Status を同じ枠で選ぶ) ではなく、今の選ぶ一覧を続けて出す: 行き先 → 形 (`repos` があるときだけ) → Status (Project に Status があるとき。末尾に「（付けない）」) → 「GitHub に送りますか？」(やめる / 送る)。確認の本文にモックの行 (行き先・形・Status・期日・チェックリスト・送らないコメント・見える人) と、オフラインなら「次の同期で GitHub に送ります」を出す。行き先の一覧は GitHub の Project があるときだけ「Asana」の見出しを付ける (無ければ今のまま)。今までの一覧は GitHub の Project を Asana のプロジェクトとして並べていたので、外した。
+52. **GitHub にあるかもしれないタスク**: 手元の行に `MaybeOnGitHub` (`--json` の `maybe_on_github`) を足し、`MaybeInAsana` は Asana のものだけにした (読む列に `item_links.dst_place` を足した。書き出し・写しの形は変えない)。TUI は「GitHub にあるかもしれません」と出し、`u` を断らない (同じ Project にだけ送れ、ほかは app が `ErrDeskMaybeOnGitHub` で断る)。
+53. **読み取り (`ReadTask`)**: 送っている途中 (`gh:new:…`) は手元のタスクとして読み、`note` に GitHub に送っている途中と書く。送り終えた (`gh:PVTI_…`) ものは `MovedTo` に Item を入れ、Asana には聞かない (CLI の `task show` は Item を出し、MCP の `get_task` は `moved_to` と `note` だけを返す。TUI は「GitHub に送り終えました」と Item を開く)。段 3a までは Asana に上げたものとして読んでいた。
+54. **CLI の dry-run の写し**: `--dry-run` の写しでも GitHub の範囲 (設定の Project・repos) を使えるようにした (写しを開く前に決める)。今までは写しで GitHub の Project が「同期していません」になっていた。
+55. **作った結果の表示**: CLI・MCP は送ったあと `RealGitHubID` で仮の id を本当の Item の id に読み替えて返す (`sent` は仮の id でなくなったとき真)。Issue の番号は出さない (Item の id だけ。`task show` で見られる)。
+56. **別の置き場所に送ったタスク**: 手元のタスクを一度 Asana に上げた (または GitHub に送った・送っている途中の) あと、もう一方へ送ろうとすると、dry run でも断る (`SendTo` の入り口で見る。今までは最初の送信を「もう送ってあります」と返していた)。同じ置き場所に送り直すのは、今までどおり最初の送信を返す。
+57. **MCP のエラー**: `send_to_github` のエラーは termsafe を通し、1 KiB で切る (引数の値をそのまま引くことがあるため)。確認札は、渡したときより前の時計でも通さない (CLI の dry-run の記録と同じ)。
