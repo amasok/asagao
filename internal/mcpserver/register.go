@@ -44,7 +44,10 @@ func (s *Server) New() *mcp.Server {
 			"newest comments and the pull requests that close it, refreshed from GitHub when they are older than 5 minutes " +
 			"(at most 60 times an hour; else from the cache, with a note). Only items asagao fetched can be read. " +
 			"github.fields lists every field of its project (id, value, options / iterations to choose from); github.can_update says " +
-			"whether update_task can change them (custom_fields only). " + githubTextNote}, s.getTask)
+			"whether update_task can change them (custom_fields only). " + githubTextNote +
+			" An Asana task's local-only subtasks and local thread (kept on this computer, never in Asana) are apart: local_subtasks, " +
+			"local_thread (the newest 10; get_local_thread reads all) and local_thread_total."}, s.getTask)
+	s.addThreadTools(srv)
 	addTool(srv, &mcp.Tool{Name: "get_attachment", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 		Description: "Get an attachment of a task. Images are returned as image content so you can look at them " +
 			"(e.g. those referenced as ![画像](asana:<gid>) in a description); other files return their local path."}, s.getAttachment)
@@ -147,6 +150,7 @@ func (s *Server) New() *mcp.Server {
 			Description: "Delete an attachment of a task (gid from get_task attachments). It cannot be undone once sent: " +
 				"ask the user before deleting."}, s.deleteAttachment)
 		s.addDeskTools(srv)
+		s.addThreadWriteTools(srv)
 		s.addGitHubSendTool(srv)
 		s.addPullLinkTools(srv, write)
 	}

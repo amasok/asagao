@@ -213,10 +213,19 @@ func (s *Server) getTask(ctx context.Context, _ *mcp.CallToolRequest, in GetTask
 		}
 	}
 	d, err := s.query().GetTask(ctx, in.GID)
+	if errors.Is(err, readmodel.ErrNotFound) { // gone from the cache: what hangs on it here is still shown
+		if lerr := s.fillLocal(ctx, &out, in.GID); lerr == nil && out.LocalNote != "" {
+			out.Note = strings.TrimSpace(out.Note + " Asana task " + in.GID + " is not in the cache (deleted in Asana, or out of reach); its local-only things are kept.")
+			return nil, out, nil
+		}
+	}
 	if err != nil {
 		return nil, out, err
 	}
 	s.fillTask(ctx, &out, d)
+	if err := s.fillLocal(ctx, &out, in.GID); err != nil {
+		return nil, out, err
+	}
 	return nil, out, nil
 }
 

@@ -266,7 +266,7 @@ func TestDeskCreateTarget(t *testing.T) {
 	wantError(t, cs, "create_task", map[string]any{"name": "x", "local_only": true, "project": "新居"},
 		"no local-only project matches", "Asana project")
 	wantError(t, cs, "create_task", map[string]any{"name": "x", "project": "調査メモ"}, "is local-only", "local_only: true")
-	wantError(t, cs, "create_task", map[string]any{"name": "x", "local_only": true, "parent": "t1"}, "Asana task")
+	wantError(t, cs, "create_task", map[string]any{"name": "x", "local_only": true, "parent": "local:waiting"}, "Asana task")
 	wantError(t, cs, "create_task", map[string]any{"name": "x", "local_only": true, "assignee": "u2"}, "assignee", "local-only")
 	wantError(t, cs, "create_project", map[string]any{"name": "x", "local_only": true, "team": "t"}, "team")
 

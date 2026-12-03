@@ -94,6 +94,12 @@ func (w *deskWrite) restore(rows readmodel.DeskRows, out *readmodel.DeskRestored
 			return err
 		}
 	}
+	// The names of the Asana tasks the rows hang on (Issue #151), when the store lost them.
+	for _, a := range rows.Anchors {
+		if err := w.restoreAnchor(a); err != nil {
+			return err
+		}
+	}
 	// Tasks come parents first (as the deletes return them); where a task goes is decided
 	// before its subtasks, which follow their parent.
 	placed := map[string]string{} // restored task -> its project
@@ -140,7 +146,14 @@ func (w *deskWrite) restore(rows readmodel.DeskRows, out *readmodel.DeskRestored
 		} else if ok {
 			return fmt.Errorf("local comment %s: %w", c.GID, ErrDeskExists)
 		}
-		if _, ok := placed[c.TaskGID]; !ok {
+		if desk.IsAnchor(c.TaskGID) { // a thread's: back on its Asana task, cached or not
+			if err := w.checkThread(c.TaskGID, 1); err != nil {
+				return err
+			}
+			if err := w.touchAnchor(c.TaskGID); err != nil {
+				return err
+			}
+		} else if _, ok := placed[c.TaskGID]; !ok {
 			if _, err := w.writableTask(c.TaskGID); err != nil {
 				return fmt.Errorf("the task of comment %s: %w", c.GID, err)
 			}
@@ -168,6 +181,12 @@ func (w *deskWrite) restore(rows readmodel.DeskRows, out *readmodel.DeskRestored
 // they were when they are still there, else as DeskRestore says (moved).
 func (w *deskWrite) restorePlace(t readmodel.DeskTaskRow, placed map[string]string) (project, section, parent string, moved bool, err error) {
 	project, section, parent = t.ProjectGID, t.SectionGID, t.ParentGID
+	if desk.IsAnchor(parent) { // right under an Asana task (Issue #151): back there, cached or not
+		if err := w.checkAnchorSubtasks(parent); err != nil {
+			return "", "", "", false, err
+		}
+		return "", "", parent, false, w.touchAnchor(parent)
+	}
 	if parent != "" {
 		if p, ok := placed[parent]; ok {
 			return p, "", parent, false, nil
@@ -222,6 +241,13 @@ func (w *deskWrite) logRestore(rows readmodel.DeskRows, placed map[string]string
 		t := rows.Tasks[0]
 		return w.log(desk.ActionRestore, t.GID, placed[t.GID], t.Name)
 	default:
+		if a := rows.Comments[0].TaskGID; desk.IsAnchor(a) {
+			name, err := anchorName(w.ctx, w.tx, a)
+			if err != nil {
+				return err
+			}
+			return w.log(desk.ActionRestore, a, "", name)
+		}
 		t, err := deskTaskRow(w.ctx, w.tx, rows.Comments[0].TaskGID)
 		if err != nil {
 			return err
@@ -291,7 +317,75 @@ func (s *Store) DeskExport(ctx context.Context) (readmodel.DeskRows, error) {
 				}
 			}
 		}
-		return nil
+		return exportPlaced(ctx, tx, &out)
 	})
 	return out, err
+}
+
+// exportPlaced adds to out what is placed on Asana tasks (Issue #151): the tasks of each
+// (parents first), the comments of them and the thread, and the rows of desk_anchors. All
+// the comments of a thread are in (one sent stays on the desk, as done).
+func exportPlaced(ctx context.Context, q dbQuerier, out *readmodel.DeskRows) error {
+	anchors, err := deskRows(ctx, q, func(scan func(...any) error) (string, error) {
+		var g string
+		return g, scan(&g)
+	}, `SELECT gid FROM (
+			SELECT parent_gid AS gid FROM desk_tasks WHERE project_gid = '' AND parent_gid NOT LIKE ?1 AND parent_gid <> ''
+			UNION SELECT task_gid FROM desk_comments WHERE task_gid NOT LIKE ?1)
+		ORDER BY gid`, gid.DeskPrefix+"%")
+	if err != nil {
+		return err
+	}
+	var placed []string
+	for _, a := range anchors {
+		if !desk.IsAnchor(a) {
+			continue
+		}
+		ts, err := deskDescendants(ctx, q, a)
+		if err != nil {
+			return err
+		}
+		var shown []readmodel.DeskTaskRow
+		for _, t := range ts {
+			if t.SentTo == "" || gid.IsLocal(t.SentTo) {
+				shown = append(shown, t)
+			}
+		}
+		cs, err := deskCommentsOf(ctx, q, append([]string{a}, taskGIDs(shown)...))
+		if err != nil {
+			return err
+		}
+		if len(shown) == 0 && len(cs) == 0 {
+			continue
+		}
+		out.Tasks = append(out.Tasks, shown...)
+		for _, c := range cs {
+			if desk.IsAnchor(c.TaskGID) || c.SentTo == "" || gid.IsLocal(c.SentTo) {
+				out.Comments = append(out.Comments, c)
+			}
+		}
+		placed = append(placed, a)
+	}
+	if len(placed) == 0 {
+		return nil
+	}
+	rows, err := deskAnchorRows(ctx, q, placed)
+	if err != nil {
+		return err
+	}
+	have := map[string]readmodel.DeskAnchorRow{}
+	for _, r := range rows {
+		have[r.GID] = r
+	}
+	for _, a := range placed { // a row is kept for each; one lost is named from the cache
+		r, ok := have[a]
+		if !ok {
+			r = readmodel.DeskAnchorRow{GID: a, Kind: anchorKindTask}
+		}
+		if r.Name, err = anchorName(ctx, q, a); err != nil {
+			return err
+		}
+		out.Anchors = append(out.Anchors, r)
+	}
+	return nil
 }

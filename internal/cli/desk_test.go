@@ -108,7 +108,7 @@ func TestDeskCreateOfflineWithoutLogin(t *testing.T) {
 	for _, args := range [][]string{
 		{"task", "create", "x", "--local-only", "--assignee", "Partner"},
 		{"task", "create", "x", "--local-only", "--project", "新居"},
-		{"task", "create", "x", "--local-only", "--parent", "t1"},
+		{"task", "create", "x", "--local-only", "--parent", "local:x"},
 	} {
 		if _, _, err := runCLISplit(t, args...); err == nil {
 			t.Errorf("%v should be refused", args)

@@ -263,6 +263,20 @@ func (d *Desk) restore(ctx context.Context, r DeskDeletedRecord) (readmodel.Desk
 type DeskExport struct {
 	ExportedAt string              `json:"exported_at"`
 	Projects   []DeskExportProject `json:"projects"`
+	// Placed is what is placed on Asana tasks (Issue #151): their local-only subtasks and
+	// threads, one entry for each task.
+	Placed []DeskExportPlaced `json:"placed"`
+}
+
+// DeskExportPlaced is what is placed on one Asana task (Kind "task"): its local-only
+// subtasks (with theirs, parents first) and the comments of them and of its thread, with
+// the task's name as last known.
+type DeskExportPlaced struct {
+	Kind     string                     `json:"kind"`
+	GID      string                     `json:"gid"`
+	Name     string                     `json:"name"`
+	Tasks    []readmodel.DeskTaskRow    `json:"tasks"`
+	Comments []readmodel.DeskCommentRow `json:"comments"`
 }
 
 // DeskExportProject is a project of DeskExport.
@@ -302,9 +316,39 @@ func (d *Desk) Export(ctx context.Context) (DeskExport, error) {
 			taskProject[t.GID] = t.ProjectGID
 		}
 	}
+	// What hangs on Asana tasks: a task of no project is under its parent's anchor.
+	out.Placed = []DeskExportPlaced{}
+	placed := map[string]int{}
+	for _, a := range rows.Anchors {
+		placed[a.GID] = len(out.Placed)
+		out.Placed = append(out.Placed, DeskExportPlaced{Kind: a.Kind, GID: a.GID, Name: a.Name,
+			Tasks: []readmodel.DeskTaskRow{}, Comments: []readmodel.DeskCommentRow{}})
+	}
+	anchorOf := map[string]string{} // a placed task -> its Asana task
+	for _, t := range rows.Tasks {
+		if t.ProjectGID != "" {
+			continue
+		}
+		a := t.ParentGID
+		if up, ok := anchorOf[a]; ok { // parents come first
+			a = up
+		}
+		if i, ok := placed[a]; ok {
+			anchorOf[t.GID] = a
+			out.Placed[i].Tasks = append(out.Placed[i].Tasks, t)
+		}
+	}
 	for _, c := range rows.Comments {
 		if i, ok := at[taskProject[c.TaskGID]]; ok {
 			out.Projects[i].Comments = append(out.Projects[i].Comments, c)
+			continue
+		}
+		a := c.TaskGID
+		if up, ok := anchorOf[a]; ok {
+			a = up
+		}
+		if i, ok := placed[a]; ok {
+			out.Placed[i].Comments = append(out.Placed[i].Comments, c)
 		}
 	}
 	return out, nil

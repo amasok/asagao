@@ -79,6 +79,9 @@ var undoNewestMigration = map[int][]string{
 		"CREATE INDEX desk_tasks_sent_to ON desk_tasks(sent_to)",
 		"CREATE INDEX desk_comments_sent_to ON desk_comments(sent_to)",
 	},
+	32: { // where local-only things are placed in Asana (Issue #151)
+		"DROP TABLE desk_anchors",
+	},
 }
 
 // The notice about a missing copy is written to stderr through termsafe, even when the

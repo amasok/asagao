@@ -85,6 +85,57 @@ type GetTaskOutput struct {
 	// PullRequests are the GitHub pull requests linked to the task (none: no key; nor when
 	// GitHub is not in use).
 	PullRequests []readmodel.PullSummary `json:"pull_requests,omitempty"`
+	// What hangs on an Asana task on this computer only (Issue #151): its local-only
+	// subtasks, the newest comments of its local thread (of LocalThreadTotal), and a note
+	// that none of it is in Asana. Left out when there is none.
+	LocalSubtasks    []LocalSubtaskOutput `json:"local_subtasks,omitempty"`
+	LocalThread      []LocalCommentOutput `json:"local_thread,omitempty"`
+	LocalThreadTotal int                  `json:"local_thread_total,omitempty"`
+	LocalNote        string               `json:"local_note,omitempty"`
+}
+
+// LocalSubtaskOutput is a local-only subtask of an Asana task (get_task's local_subtasks).
+type LocalSubtaskOutput struct {
+	GID       string `json:"gid"`
+	Name      string `json:"name"`
+	Completed bool   `json:"completed"`
+	DueOn     string `json:"due_on,omitempty"`
+	By        string `json:"by"`
+	ChangedAt string `json:"changed_at"`
+}
+
+// LocalCommentOutput is a comment of a local thread: who wrote it (tui: the user, cli,
+// cli:agent, mcp:<client>), its text as Markdown (cut at a limit: Truncated), and Mine
+// when the caller wrote it (only those can be changed with update_comment).
+type LocalCommentOutput struct {
+	GID       string `json:"gid"`
+	By        string `json:"by"`
+	CreatedAt string `json:"created_at"`
+	ChangedAt string `json:"changed_at,omitempty"`
+	Markdown  string `json:"markdown"`
+	Truncated bool   `json:"truncated,omitempty"`
+	Mine      bool   `json:"mine,omitempty"`
+}
+
+type AddLocalCommentInput struct {
+	GID  string `json:"gid" jsonschema:"the Asana task's gid whose local thread to write in"`
+	Text string `json:"text" jsonschema:"comment in Markdown, kept on this computer only (never sent to Asana, notifies no one)"`
+}
+
+type GetLocalThreadInput struct {
+	GID      string `json:"gid" jsonschema:"the Asana task's gid"`
+	Offset   int    `json:"offset,omitempty" jsonschema:"start at this comment (0: the oldest); next_offset of the last call reads on"`
+	Limit    int    `json:"limit,omitempty" jsonschema:"at most this many comments (default and max 50)"`
+	FullText bool   `json:"full_text,omitempty" jsonschema:"return whole texts (else each is cut at 2000 characters, truncated: true)"`
+}
+
+type GetLocalThreadOutput struct {
+	TaskGID    string               `json:"task_gid"`
+	Name       string               `json:"name"`
+	Comments   []LocalCommentOutput `json:"comments"`
+	Total      int                  `json:"total"`
+	NextOffset int                  `json:"next_offset,omitempty"`
+	Note       string               `json:"note"`
 }
 
 type CommentOutput struct {
@@ -139,7 +190,7 @@ type SyncOutput struct {
 
 type CreateTaskInput struct {
 	Name     string   `json:"name" jsonschema:"task name"`
-	Parent   string   `json:"parent,omitempty" jsonschema:"parent task gid: create a subtask (project/section are ignored)"`
+	Parent   string   `json:"parent,omitempty" jsonschema:"parent task gid: create a subtask (project/section are ignored); with local_only, an Asana task's gid makes a local-only subtask of it (for your steps; give no project nor section then)"`
 	Project  string   `json:"project,omitempty" jsonschema:"project gid or name; omit to create in My Tasks"`
 	Section  string   `json:"section,omitempty" jsonschema:"section gid or exact name (default: first section)"`
 	DueOn    string   `json:"due_on,omitempty" jsonschema:"due date (YYYY-MM-DD, today, tomorrow, +7d)"`

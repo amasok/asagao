@@ -141,9 +141,21 @@ AI がタスクを変えると、TUI は 2 秒のうちに気づいて読み直�
 - TUI の `space N` は、まず「⌂ 手元に作る / Asana に作る」を選びます。オフラインやログインしていないときは「Asana に作る」は出ません。
 - CLI の `--local-only` と MCP の `local_only: true` で、プロジェクトを指定しなければ手元のプロジェクト「作業メモ」に作ります（無ければその場で作ります）。「作業メモ」は名前でなく gid で覚えるので、名前を変えても増えません。
 - `--project`（`project`）は、`--local-only` のときは手元のプロジェクトの中だけから探します。同じ名前の Asana のプロジェクトに作ってしまうことはありません。CLI は `.asana.json` のプロジェクトも手元には使いません。
-- 親（`--parent`・`parent`）が手元のタスクなら、`--local-only` がなくても手元のサブタスクになります。Asana のタスクの下には作れません。
+- 親（`--parent`・`parent`）が手元のタスクなら、`--local-only` がなくても手元のサブタスクになります。Asana のタスクの下には、`--local-only`（`local_only: true`）を付けたときだけ手元のサブタスクを作れます（[下の「Asana のタスクに付ける」](#asana-のタスクに付ける)）。
 - TUI のクイック追加（`a`）は、手元では期日だけを読みます。`@名前`・`#タグ` は名前に残し、「手元のタスクには担当とタグを付けられないので、名前に残しました」と出します。
 - 長さには上限があります。名前（プロジェクト・セクション・タスク）は 1,024 文字、説明とコメントは 65,000 文字までです。Asana に上げられる大きさに合わせています。超えると「説明が長すぎます」などと断り、何も書きません。
+
+### Asana のタスクに付ける
+
+Asana のタスクで作業するとき、細かい手順や途中のメモを、Asana に書かずにこの PC だけに置けます。Asana には送らず、だれにも通知しません。
+
+- **手元のサブタスク**: `task create <名前> --local-only --parent <Asana のタスクの gid>`（MCP は `create_task` に `parent` と `local_only: true`）。手元のプロジェクトには入らず、その Asana のタスクに付きます。その下にさらにサブタスクを作れます。`task parent <desk:…> <Asana のタスクの gid>`（MCP の `set_parent`）で、手元のタスクを木ごと付け替えることもできます。
+- **手元の会話**: `asagao local comment <Asana のタスクの gid> <本文>`（MCP は `add_local_comment`）。`comment add`（`add_comment`）は今までどおり Asana のコメントとして送ります。会話のあるタスクに `comment add` で書くと、「Asana に送りました」と、手元の会話の案内が出ます。
+- **見る**: `task show <gid>` の後ろに「⌂ 手元のサブタスク」と「⌂ 手元の会話」（新しい 10 件）が出ます。会話を全部見るのは `asagao local thread <gid> --all`。MCP は `get_task` の `local_subtasks`・`local_thread` と `get_local_thread`。
+- **直す・消す**: 発言は `desk:` の gid です。`comment edit`・`comment delete`（`update_comment`・`delete_comment`）で、直せるのは書いた本人だけ、消せるのは書いた本人と TUI のあなただけです。ほかの agent の発言は直せません（新しく書きます）。
+- 付けられるのは、同期した（キャッシュにある）Asana のタスクだけです。あとで Asana でタスクが消えたり見えなくなったりしても、手元のものは残り、最後に見た名前で表示します。
+- 上限: 1 つのタスクに手元のサブタスク（直下）200 件・発言 500 件、発言は全部で 20,000 件まで。
+- Asana に付けた手元のタスクを Asana に上げるのは、まだできません。先に `task move` で手元のプロジェクトへ移してから上げます。
 
 ### 上げる（Asana に送る）
 
@@ -228,9 +240,18 @@ asagao local export | jq '.projects[].project.name'
       "tasks":    [{"gid": "desk:…", "parent_gid": "", "name": "#123 を直す手順", "notes_md": "…", "completed": false, "due_on": "2026-12-01", "created_by": "mcp:claude-code", "…": "…"}],
       "comments": [{"gid": "desk:…", "task_gid": "desk:…", "text_md": "…", "created_by": "mcp:claude-code", "…": "…"}]
     }
+  ],
+  "placed": [
+    {
+      "kind": "task", "gid": "1209876543210", "name": "#123 ログインが落ちる",
+      "tasks":    [{"gid": "desk:…", "project_gid": "", "parent_gid": "1209876543210", "name": "再現テストを書く", "…": "…"}],
+      "comments": [{"gid": "desk:…", "task_gid": "1209876543210", "text_md": "…", "created_by": "mcp:claude-code", "…": "…"}]
+    }
   ]
 }
 ```
+
+`placed` は Asana のタスクに付けた手元のもの（[Asana のタスクに付ける](#asana-のタスクに付ける)）で、タスクごとにまとめます。`name` は最後に見たタスクの名前です。
 
 ## よくある問い
 

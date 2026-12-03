@@ -62,15 +62,21 @@ func createPlace(in CreateTaskInput) (gid.Place, error) {
 	parentDesk, projectDesk, sectionDesk := isDesk(in.Parent), isDesk(in.Project), isDesk(in.Section)
 	if in.Parent != "" && !parentDesk { // an Asana parent
 		switch {
-		case in.LocalOnly:
-			return gid.PlaceDesk, deskCross(fmt.Sprintf("--parent %s は Asana のタスクなので、手元のタスクをそのサブタスクにはできません（Asana に作るなら --local-only を外してください）", in.Parent),
-				"local_only: parent %s is an Asana task; a local-only task cannot be its subtask (leave out local_only to create it in Asana)", in.Parent)
 		case projectDesk:
 			return gid.PlaceDesk, deskCross(fmt.Sprintf("--parent %s は Asana のタスクで、--project %s は手元のプロジェクトです。両方には入れられません", in.Parent, in.Project),
 				"parent %s is an Asana task and project %s is local-only; a task cannot be in both", in.Parent, in.Project)
 		case sectionDesk:
 			return gid.PlaceDesk, deskCross(fmt.Sprintf("--parent %s は Asana のタスクで、--section %s は手元のセクションです。両方には入れられません", in.Parent, in.Section),
 				"parent %s is an Asana task and section %s is local-only; a task cannot be in both", in.Parent, in.Section)
+		case in.LocalOnly && !desk.IsAnchor(in.Parent): // being created in Asana, or GitHub's
+			return gid.PlaceDesk, deskCross(fmt.Sprintf("--parent %s には手元のサブタスクを付けられません（付けられるのは、同期した Asana のタスクだけです）", in.Parent),
+				"local_only: parent %s cannot take a local-only subtask (only an Asana task that was synced can)", in.Parent)
+		case in.LocalOnly: // a local-only subtask of an Asana task (Issue #151)
+			if in.Project != "" || in.Section != "" {
+				return gid.PlaceDesk, deskCross(fmt.Sprintf("--parent %s の手元のサブタスクには --project・--section を付けません", in.Parent),
+					"local_only: a local-only subtask of Asana task %s takes no project nor section", in.Parent)
+			}
+			return gid.PlaceDesk, nil
 		}
 		return route(in.Parent), nil
 	}
@@ -117,6 +123,8 @@ func (t *Tasks) createOnDesk(ctx context.Context, in CreateTaskInput, now time.T
 	switch {
 	case parentDesk:
 		nt.ParentGID = in.Parent // in the parent's project; Project is not looked at, as in Asana
+	case in.Parent != "": // an Asana task (createPlace checked it): hangs on it, in no project
+		nt.ParentGID = in.Parent
 	case in.Project != "":
 		if projectDesk {
 			nt.ProjectGID = in.Project
@@ -324,6 +332,8 @@ func deskDeletePlan(g string, rows readmodel.DeskRows) readmodel.DeletePlan {
 func setParentPlace(g, parent string) (gid.Place, error) {
 	taskDesk, parentDesk := isDesk(g), isDesk(parent)
 	switch {
+	case taskDesk && desk.IsAnchor(parent): // under an Asana task, still local-only (Issue #151)
+		return gid.PlaceDesk, nil
 	case taskDesk && parent != "" && !parentDesk:
 		return gid.PlaceDesk, deskCross(fmt.Sprintf("手元のタスク %s は Asana のタスク %s のサブタスクにできません。task send %s --parent %s で Asana に上げてください", g, parent, g, parent),
 			"local-only task %s cannot be a subtask of Asana task %s; use send_to_asana with parent %s", g, parent, parent)
