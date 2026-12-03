@@ -14,8 +14,9 @@ import (
 )
 
 // oldCacheStore makes a store one version behind this build holding only Asana's cache:
-// the newest migration's tables (GitHub's, migration 28: gh_* and item_links) are dropped
-// and the version is set back.
+// what the newest migration added (undoNewestMigration) is taken away and the version is
+// set back. A migration runs with its version in one transaction, so a store is never
+// left with a migration done and its version not set.
 func oldCacheStore(t *testing.T, path string) {
 	t.Helper()
 	ctx := context.Background()
@@ -33,27 +34,28 @@ func oldCacheStore(t *testing.T, path string) {
 	if err := db.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := db.Query("SELECT name FROM sqlite_master WHERE type='table' AND (name LIKE 'gh\\_%' ESCAPE '\\' OR name = 'item_links')")
-	if err != nil {
-		t.Fatal(err)
+	if _, ok := undoNewestMigration[v]; !ok {
+		t.Fatalf("the store is at migration %d: write how to undo it in undoNewestMigration", v)
 	}
-	var names []string
-	for rows.Next() {
-		var n string
-		if err := rows.Scan(&n); err != nil {
-			t.Fatal(err)
-		}
-		names = append(names, n)
-	}
-	rows.Close()
-	for _, n := range names {
-		if _, err := db.Exec("DROP TABLE " + n); err != nil {
-			t.Fatal(err)
+	for _, q := range undoNewestMigration[v] {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
 		}
 	}
 	if _, err := db.Exec(fmt.Sprintf("PRAGMA user_version = %d", v-1)); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// undoNewestMigration takes away what the newest migration (its number, the store's version)
+// added; one more migration needs its own here.
+var undoNewestMigration = map[int][]string{
+	30: { // GitHub's changes in the outbox (Issue #106)
+		"DROP INDEX outbox_place",
+		"ALTER TABLE outbox DROP COLUMN place",
+		"ALTER TABLE discarded_changes DROP COLUMN place",
+		"ALTER TABLE gh_projects DROP COLUMN can_update",
+	},
 }
 
 // The notice about a missing copy is written to stderr through termsafe, even when the
