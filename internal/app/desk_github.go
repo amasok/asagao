@@ -107,25 +107,29 @@ func (d *Desk) RememberGitHubDryRun(ctx context.Context, g string, pv *GitHubSen
 	})
 }
 
-// TakeGitHubDryRun lets the send of desk task g that pv previews through when a dry run of
-// the same send was kept less than GitHubDryRunTTL ago, which it uses up; else
-// ErrGitHubDryRunFirst.
-func (d *Desk) TakeGitHubDryRun(ctx context.Context, g string, pv *GitHubSendPreview) error {
-	if pv == nil || pv.Digest == "" {
-		return ErrGitHubDryRunFirst
-	}
+// TakeGitHubDryRun uses up the dry run of sending desk task g kept less than
+// GitHubDryRunTTL ago (else ErrGitHubDryRunFirst), and gives the SendInput.Confirm of the
+// send that follows it: it lets through only a send of what the dry run showed (the same
+// digest, compared in the transaction that queues it), else ErrGitHubDryRunFirst.
+func (d *Desk) TakeGitHubDryRun(ctx context.Context, g string) (func(digest string) error, error) {
 	st, err := d.dryRunStore()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	v, err := st.TakeGitHubDryRun(ctx, g)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if digest, ok := dryRunDigest(v, d.Clock()); !ok || subtle.ConstantTimeCompare([]byte(digest), []byte(pv.Digest)) != 1 {
-		return ErrGitHubDryRunFirst
+	want, ok := dryRunDigest(v, d.Clock())
+	if !ok || want == "" {
+		return nil, ErrGitHubDryRunFirst
 	}
-	return nil
+	return func(digest string) error {
+		if subtle.ConstantTimeCompare([]byte(want), []byte(digest)) != 1 {
+			return ErrGitHubDryRunFirst
+		}
+		return nil
+	}, nil
 }
 
 // GitHubSendChoices are what a send to a project may choose (the TUI's confirmation): the
@@ -202,6 +206,9 @@ func dryRunDigest(v string, now time.Time) (string, bool) {
 // GitHubSendStore is the store a send to GitHub queues with (*store.Store).
 type GitHubSendStore interface {
 	QueueGitHubSend(ctx context.Context, in readmodel.GitHubSend, now time.Time) (readmodel.DeskSendResult, error)
+	// PlanGitHubSend is what QueueGitHubSend would send, read and refused as it does (the
+	// dry run).
+	PlanGitHubSend(ctx context.Context, in readmodel.GitHubSend) (readmodel.GitHubSendPlan, error)
 }
 
 // sendDeskToGitHub is the desk → GitHub sender: in.Target is a DeskGitHubTarget. The send is
@@ -273,7 +280,24 @@ func sendDeskToGitHub(d *Desk, ctx context.Context, in SendInput, _ DeskChecker)
 		return githubTitleBody(root, subs, signature, marker)
 	}
 	if in.DryRun {
-		return d.previewGitHub(ctx, in.From, p, send)
+		plan, err := st.PlanGitHubSend(ctx, send)
+		if err != nil {
+			return DeskSendOutput{}, err
+		}
+		pv, err := previewGitHub(in.From, p, send, plan)
+		if err != nil {
+			return DeskSendOutput{}, err
+		}
+		return DeskSendOutput{GitHub: pv}, nil
+	}
+	if confirm := in.Confirm; confirm != nil {
+		send.Check = func(plan readmodel.GitHubSendPlan) error {
+			pv, err := previewGitHub(in.From, p, send, plan)
+			if err != nil {
+				return err
+			}
+			return confirm(pv.Digest)
+		}
 	}
 	res, err := st.QueueGitHubSend(ctx, send, d.Clock())
 	if err != nil {
@@ -302,26 +326,13 @@ func githubTitleBody(root readmodel.DeskTaskRow, subs []readmodel.DeskSubtask, s
 	return title, body, err
 }
 
-// previewGitHub is the dry run of a send to project p.
-func (d *Desk) previewGitHub(ctx context.Context, g string, p readmodel.GitHubProjectRow, send readmodel.GitHubSend) (DeskSendOutput, error) {
-	st, err := d.sendStore()
-	if err != nil {
-		return DeskSendOutput{}, err
-	}
-	rows, err := st.DeskSendRows(ctx, g, true)
-	if err != nil {
-		return DeskSendOutput{}, err
-	}
-	root := rows.Tasks[0]
-	depth := map[string]int{root.GID: -1}
-	var subs []readmodel.DeskSubtask
-	for _, t := range rows.Tasks[1:] {
-		depth[t.GID] = depth[t.ParentGID] + 1
-		subs = append(subs, readmodel.DeskSubtask{DeskTaskRow: t, Depth: depth[t.GID]})
-	}
+// previewGitHub is what sending desk task g to project p sends (plan, as the store read it):
+// the dry run shows it, and its digest is what a confirmed send must still send.
+func previewGitHub(g string, p readmodel.GitHubProjectRow, send readmodel.GitHubSend, plan readmodel.GitHubSendPlan) (*GitHubSendPreview, error) {
+	root, subs := plan.Root, plan.Subtasks
 	title, body, err := send.Build(root, subs, strings.Repeat("a", 22))
 	if err != nil {
-		return DeskSendOutput{}, err
+		return nil, err
 	}
 	pv := &GitHubSendPreview{Project: p.Spec, ProjectTitle: p.Title, Kind: ghmodel.ItemDraft, Repo: send.Repo, Title: title,
 		Checklist: []DeskPreviewTask{}, KeptComments: []DeskPreviewComment{}, Signed: desk.GitHubSignature(send.By) != ""}
@@ -341,7 +352,7 @@ func (d *Desk) previewGitHub(ctx context.Context, g string, p readmodel.GitHubPr
 	}
 	part(title)
 	part(body)
-	for _, c := range rows.Comments {
+	for _, c := range plan.Comments {
 		part(c.GID)
 	}
 	pv.Digest = hex.EncodeToString(h.Sum(nil))
@@ -357,10 +368,10 @@ func (d *Desk) previewGitHub(ctx context.Context, g string, p readmodel.GitHubPr
 	for _, s := range subs {
 		pv.Checklist = append(pv.Checklist, DeskPreviewTask{GID: s.GID, Name: s.Name})
 	}
-	for _, c := range rows.Comments {
+	for _, c := range plan.Comments {
 		pv.KeptComments = append(pv.KeptComments, DeskPreviewComment{GID: c.GID, TaskGID: c.TaskGID, Head: desk.CommentHead(c.TextMD)})
 	}
-	return DeskSendOutput{GitHub: pv}, nil
+	return pv, nil
 }
 
 // pickGitHubProject is the project of projects that v names ("owner/number", its id, or its

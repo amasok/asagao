@@ -42,6 +42,22 @@ type GitHubSend struct {
 	// Due is the project's due date field, set to the task's due date when it has one.
 	Due   *GitHubFieldWrite
 	Build func(root DeskTaskRow, subs []DeskSubtask, marker string) (title, body string, err error)
+	// Check, when set, is called in the store's transaction with what the send sends, before
+	// anything is written (not for a task sent before, which sends nothing): an error refuses
+	// the send (nothing is queued). A send an agent
+	// confirmed with a dry run is let through only while it sends what the dry run showed.
+	Check func(plan GitHubSendPlan) error
+}
+
+// GitHubSendPlan is what a send to GitHub sends, read as the send reads it (the dry run
+// shows it; GitHubSend.Check sees it): the task, its subtasks in the order of the checklist,
+// the comments that stay on the desk. Already: the task was sent before (the send gives
+// that send back, sending nothing).
+type GitHubSendPlan struct {
+	Root     DeskTaskRow
+	Subtasks []DeskSubtask
+	Comments []DeskCommentRow
+	Already  bool
 }
 
 // DeskSubtask is a subtask of a desk task sent to GitHub (a line of its checklist).
