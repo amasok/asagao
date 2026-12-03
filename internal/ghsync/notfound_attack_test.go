@@ -8,6 +8,21 @@ import (
 	"github.com/amasok/asagao/internal/github"
 )
 
+// A clearing (no option id) answered with an unknown NOT_FOUND: the empty option id matches
+// nothing, so the entry fails and the item stays.
+func TestAttackNotFoundClearEmptyID(t *testing.T) {
+	e := newPushEnv(t, 1)
+	e.queue(t, "PVT_1", item0, "", "U_me")
+	e.f.setFail[item0] = gqlErr{"NOT_FOUND", "Could not resolve to a node"}
+	res := e.push(t)
+	if len(res.Discarded) != 0 || res.Failed != 1 {
+		t.Fatalf("result %+v", res)
+	}
+	if ids := itemIDs(t, e.st, "amasok/1"); len(ids) != 1 {
+		t.Errorf("items kept %v", ids)
+	}
+}
+
 // A whole request refused, naming the field: every entry drops as option gone, all items kept.
 func TestAttackNotFoundWholeRequestNamesField(t *testing.T) {
 	e := newPushEnv(t, 2)
