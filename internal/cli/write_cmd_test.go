@@ -18,7 +18,7 @@ import (
 func writeCLIEnv(t *testing.T) string {
 	t.Helper()
 	path := fieldsCLIEnv(t)
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestWriteCommandsOfflineQueue(t *testing.T) {
 				t.Fatalf("ops = %v, want %s:%s", opKinds(ops), tc.kind, tc.task)
 			}
 			if tc.check != nil {
-				st, err := store.Open(context.Background(), path)
+				st, err := openStore(t, context.Background(), path)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -293,7 +293,7 @@ func TestFormatDue(t *testing.T) {
 func TestOutboxRetryWithoutLogin(t *testing.T) {
 	path := writeCLIEnv(t)
 	ctx := context.Background()
-	st, err := store.Open(ctx, path)
+	st, err := openStore(t, ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

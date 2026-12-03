@@ -48,7 +48,7 @@ func dryRunEnv(t *testing.T) (path string, requests *atomic.Int32, run func(args
 // storeState is what a write could change in writeCLIEnv's store, as JSON.
 func storeState(t *testing.T, path string) string {
 	t.Helper()
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

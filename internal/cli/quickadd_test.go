@@ -14,7 +14,7 @@ import (
 // the queued ops.
 func createdTask(t *testing.T, path string) (*store.TaskDetail, []store.Kind) {
 	t.Helper()
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

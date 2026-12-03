@@ -13,7 +13,6 @@ import (
 
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/store"
 )
 
 // hookedLazy is setupLazy with a hook in front of the fake: fail returns true to answer
@@ -31,7 +30,7 @@ func hookedLazy(t *testing.T, cfg Config, hook func(w http.ResponseWriter, r *ht
 		fake.ServeHTTP(w, r)
 	}))
 	t.Cleanup(srv.Close)
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, context.Background(), filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

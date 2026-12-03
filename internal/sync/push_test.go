@@ -414,7 +414,7 @@ func setupPush(t *testing.T) (*writeServer, *httptest.Server, *Syncer, *store.St
 	srv := httptest.NewServer(ws)
 	t.Cleanup(srv.Close)
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -735,7 +735,7 @@ func TestPushRenameSection(t *testing.T) {
 		fmt.Fprintf(w, `{"data":{"gid":"s1","name":%q}}`, serverName)
 	}))
 	defer srv.Close()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -767,7 +767,7 @@ func TestDownloadAttachment(t *testing.T) {
 		fmt.Fprint(w, `{"data":{"gid":"a1","name":"receipt.png","host":"asana","download_url":"https://files.example/a1?sig=x"}}`)
 	}))
 	defer srv.Close()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -814,7 +814,7 @@ func TestDownloadInlineImageByGID(t *testing.T) {
 		fmt.Fprint(w, `{"data":{"gid":"1220507679870013","name":"image.png","host":"asana","download_url":"https://files.example/x","parent":{"gid":"t1"}}}`)
 	}))
 	defer srv.Close()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -850,7 +850,7 @@ func TestFetchDetailsAttachmentsOptional(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -883,7 +883,7 @@ func TestPushSubtaskOfOfflineParent(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -927,7 +927,7 @@ func TestPushRichNotesAndComment(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -965,7 +965,7 @@ func TestPushTags(t *testing.T) {
 		fmt.Fprint(w, `{"data":{}}`)
 	}))
 	defer srv.Close()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1004,7 +1004,7 @@ func TestPushTags(t *testing.T) {
 
 func TestCachedFileNamesAreLinkSafe(t *testing.T) {
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1056,7 +1056,7 @@ func TestPushTaskExtras(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1139,7 +1139,7 @@ func TestProjectOperations(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1294,7 +1294,7 @@ func TestPushSkipsWhileAnotherProcessPushes(t *testing.T) {
 	ctx := context.Background()
 	_ = st.UpdateTaskLocal(ctx, "t1", map[string]any{"name": "B"}, now)
 	// Another process (its own connection to the same database file) is pushing.
-	other, err := store.Open(ctx, st.Path())
+	other, err := openStore(t, ctx, st.Path())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1762,7 +1762,7 @@ func TestCreateProject5xx(t *testing.T) {
 				}
 			}))
 			defer srv.Close()
-			st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+			st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -2688,7 +2688,7 @@ func TestPushSendsChangesQueuedMeanwhile(t *testing.T) {
 	ctx := context.Background()
 	ws.tasks["t2"] = &serverTask{Name: "X"}
 	_ = st.UpsertTasks(ctx, []asana.Task{{GID: "t2", Name: "X"}})
-	other, err := store.Open(ctx, st.Path())
+	other, err := openStore(t, ctx, st.Path())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2718,7 +2718,7 @@ func TestPushSendsChangesQueuedMeanwhile(t *testing.T) {
 func TestPushDropLimitSpansCatchUp(t *testing.T) {
 	ws, _, s, st := setupPush(t)
 	ctx := context.Background()
-	other, err := store.Open(ctx, st.Path())
+	other, err := openStore(t, ctx, st.Path())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2756,7 +2756,7 @@ func TestPushDropLimitSpansCatchUp(t *testing.T) {
 
 func TestDownloadAttachmentFindsCachedFileWithoutRecordedPath(t *testing.T) {
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

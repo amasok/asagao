@@ -107,7 +107,7 @@ func newChunkEnvTimed(t *testing.T, n int) *chunkEnv {
 	srv := httptest.NewServer(fake.handler())
 	t.Cleanup(srv.Close)
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -378,7 +378,7 @@ func TestChunkAttackOtherWriterNotBlocked(t *testing.T) {
 	whole := time.Since(t0)
 
 	e := newChunkEnvTimed(t, n)
-	other, err := store.Open(ctx, e.path)
+	other, err := openStore(t, ctx, e.path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -432,7 +432,7 @@ func TestChunkAttackOtherWriterNotBlocked(t *testing.T) {
 func TestChunkAttackTwoSyncsAtOnce(t *testing.T) {
 	ctx := context.Background()
 	e := newChunkEnv(t, 600)
-	st2, err := store.Open(ctx, e.path)
+	st2, err := openStore(t, ctx, e.path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -462,7 +462,7 @@ func TestChunkAttackTwoSyncsAtOnce(t *testing.T) {
 func TestChunkAttackOutboxWhileWriting(t *testing.T) {
 	ctx := context.Background()
 	e := newChunkEnv(t, 500)
-	other, err := store.Open(ctx, e.path)
+	other, err := openStore(t, ctx, e.path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -496,7 +496,7 @@ func TestChunkAttackTwoOtherWritersNotStarved(t *testing.T) {
 	errc := make(chan error, 2)
 	maxc := make(chan time.Duration, 2)
 	for w := 0; w < 2; w++ {
-		other, err := store.Open(ctx, e.path)
+		other, err := openStore(t, ctx, e.path)
 		if err != nil {
 			t.Fatal(err)
 		}

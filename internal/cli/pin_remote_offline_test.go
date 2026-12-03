@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/auth"
-	"github.com/amasok/asagao/internal/store"
 )
 
 // pinDropAsana is an Asana that cannot be reached: it takes the request, records it
@@ -76,7 +75,7 @@ func TestPinGoalOfflineNoNote(t *testing.T) {
 // says another asagao will send it. Once the lock is let go, they work.
 func TestPinBusyWhileAnotherProcessSends(t *testing.T) {
 	path, _, run := onlineDesk(t)
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

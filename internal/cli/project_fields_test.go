@@ -44,7 +44,7 @@ func TestTaskFieldAddOption(t *testing.T) {
 // Not offered after Asana refused it.
 func TestTaskFieldAddOptionRefused(t *testing.T) {
 	path := fieldsCLIEnv(t)
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestTaskFieldAddOptionRefused(t *testing.T) {
 // project fields lists, adds a workspace field, and removes one only with --yes.
 func TestProjectFieldsCommand(t *testing.T) {
 	path := fieldsCLIEnv(t)
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

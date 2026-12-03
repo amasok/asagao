@@ -162,7 +162,7 @@ func TestTimeAddAndList(t *testing.T) {
 // refused with what to write.
 func TestTimeEditDeleteOffline(t *testing.T) {
 	path := writeCLIEnv(t)
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

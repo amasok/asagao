@@ -132,7 +132,7 @@ func TestDryRunAttackFlagForms(t *testing.T) {
 // consistent copy, changes none of it, and the other writer's rows survive.
 func TestDryRunAttackConcurrentWriter(t *testing.T) {
 	path, _, run := dryRunEnv(t)
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +173,7 @@ func TestDryRunAttackConcurrentWriter(t *testing.T) {
 // by a dry run, in text or JSON-free output.
 func TestDryRunAttackTerminalSafe(t *testing.T) {
 	path, _, run := dryRunEnv(t)
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

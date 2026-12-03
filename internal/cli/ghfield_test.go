@@ -38,7 +38,7 @@ func TestTaskFieldGitHubRefused(t *testing.T) {
 			t.Errorf("%v: %v\n%s", tc.args, err, out)
 		}
 	}
-	st, err := store.Open(context.Background(), filepath.Join(xdg.DataDir(), "store.db"))
+	st, err := openStore(t, context.Background(), filepath.Join(xdg.DataDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestOutboxRetryGitHubField(t *testing.T) {
 	if err != nil || !strings.Contains(out, "受け付けませんでした") {
 		t.Fatalf("refused: %v\n%s", err, out)
 	}
-	st, err := store.Open(context.Background(), filepath.Join(xdg.DataDir(), "store.db"))
+	st, err := openStore(t, context.Background(), filepath.Join(xdg.DataDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestTaskFieldGitHubEndToEnd(t *testing.T) {
 	if got := items.Value("PVTI_1", "F_S"); got["optionId"] != "O_T" {
 		t.Errorf("the change queued was not sent: %v", got)
 	}
-	st, err := store.Open(context.Background(), filepath.Join(xdg.DataDir(), "store.db"))
+	st, err := openStore(t, context.Background(), filepath.Join(xdg.DataDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

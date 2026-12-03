@@ -12,7 +12,6 @@ import (
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/auth/tokenstore"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/testsupport/fakegithub"
 	"github.com/amasok/asagao/internal/xdg"
 )
@@ -34,7 +33,7 @@ func prEnv(t *testing.T) {
 	if err := githubTokenFile().Save(context.Background(), &tokenstore.Credentials{PersonalAccessToken: ghAttackToken, UserGID: "U_me", UserName: "me"}); err != nil {
 		t.Fatal(err)
 	}
-	st, err := store.Open(context.Background(), filepath.Join(xdg.DataDir(), "store.db"))
+	st, err := openStore(t, context.Background(), filepath.Join(xdg.DataDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +56,7 @@ func runPR(t *testing.T, f *fakegithub.Server, args ...string) (string, error) {
 
 func prKept(t *testing.T) (pulls, links int) {
 	t.Helper()
-	st, err := store.Open(context.Background(), filepath.Join(xdg.DataDir(), "store.db"))
+	st, err := openStore(t, context.Background(), filepath.Join(xdg.DataDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

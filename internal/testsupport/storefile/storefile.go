@@ -4,7 +4,8 @@
 // and MCP tests open hundreds of new stores. The first Copy for a key in a test binary
 // makes the file once (with the build the test gives, store.Open), and every Copy for
 // that key writes its bytes to the new path: opening that path migrates nothing, as when
-// asagao opens a store it has already migrated.
+// asagao opens a store it has already migrated. Ensure does the same for a path that may
+// hold a store already (one the test, or the code it runs, opens again).
 //
 // The key names what the build makes: a test that changes the migrations (the store's own
 // tests do) gives another key, so that it gets what Open makes with its migrations. A test
@@ -59,6 +60,57 @@ func Copy(tb testing.TB, key, path string, build func(path string) error) {
 	if err := f.Close(); err != nil {
 		tb.Fatal(err)
 	}
+}
+
+// Ensure is Copy for a path that may exist already: anything at path (a store, an empty
+// or broken file, a link) is left as it is, as store.Open keeps it, and only a missing
+// path gets the copy. The copy is written aside and linked into place, so that a store
+// opened at the same path at the same time (by the test or the code it runs) sees no
+// half-written file: it sees no file, or the whole copy.
+func Ensure(tb testing.TB, key, path string, build func(path string) error) {
+	tb.Helper()
+	if err := EnsureErr(key, path, build); err != nil {
+		tb.Fatalf("%v", err)
+	}
+}
+
+// EnsureErr is Ensure for code that has no testing.TB at hand (an opener a test gives
+// the code it runs): it returns what Ensure would fail the test with.
+func EnsureErr(key, path string, build func(path string) error) error {
+	if _, err := os.Lstat(path); err == nil {
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("storefile: %w", err)
+	}
+	data, err := built(key, build)
+	if err != nil {
+		return fmt.Errorf("storefile: build the template store: %w", err)
+	}
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("storefile: %w", err)
+	}
+	f, err := os.CreateTemp(dir, ".storefile-*")
+	if err != nil {
+		return fmt.Errorf("storefile: %w", err)
+	}
+	defer os.Remove(f.Name())
+	err = f.Chmod(0o600)
+	if err == nil {
+		_, err = f.Write(data)
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		if err = os.Link(f.Name(), path); errors.Is(err, os.ErrExist) {
+			err = nil // made meanwhile (by the test or the code it runs): left as it is
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("storefile: %w", err)
+	}
+	return nil
 }
 
 // built gives the bytes of key's template, building it at the first call for the key.

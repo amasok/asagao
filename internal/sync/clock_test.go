@@ -65,7 +65,7 @@ func TestRunModifiedSinceUsesAsanaClock(t *testing.T) {
 		})
 	})
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestRunStampsInFutureForceFullSync(t *testing.T) {
 			fake := &fakeAsana{t: t, projectTasks: `[]`}
 			srv := fake.serve()
 			ctx := context.Background()
-			st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+			st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 			if err != nil {
 				t.Fatal(err)
 			}

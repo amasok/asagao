@@ -75,7 +75,7 @@ func TestTaskCreateWithStart(t *testing.T) {
 	if len(ops) != 1 || ops[0].Kind != store.OpCreateTask || ops[0].Payload["start_on"] != "2026-12-01" {
 		t.Fatalf("ops = %+v", ops)
 	}
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

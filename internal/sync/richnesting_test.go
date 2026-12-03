@@ -94,7 +94,7 @@ func TestPushNestedMarkdownIsAccepted(t *testing.T) {
 		fmt.Fprintf(w, `{"data":{"gid":"t1","name":"T","notes":"x","html_notes":%q}}`, sent["html_notes"])
 	}))
 	defer srv.Close()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

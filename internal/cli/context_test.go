@@ -110,7 +110,7 @@ func TestContextTaskList(t *testing.T) {
 // task show without a gid shows .asana.json's task; context shows what the file names.
 func TestContextShowAndContextCommand(t *testing.T) {
 	path := writeCLIEnv(t)
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

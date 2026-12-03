@@ -130,7 +130,7 @@ func setupCustomIDFallback(t *testing.T, f *customIDFallbackServer) (*Syncer, *s
 	srv := httptest.NewServer(f.handler())
 	t.Cleanup(srv.Close)
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

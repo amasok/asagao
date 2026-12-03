@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/xdg"
 )
 
@@ -58,7 +57,7 @@ func TestTaskSendGitHubAttackDryRunWritesOnlyTheRecord(t *testing.T) {
 		if c := githubCreatesQueued(t); len(c) != 0 {
 			t.Errorf("%s: queued %+v", actor, c)
 		}
-		st, err := store.Open(context.Background(), filepath.Join(xdg.DataDir(), "store.db"))
+		st, err := openStore(t, context.Background(), filepath.Join(xdg.DataDir(), "store.db"))
 		if err != nil {
 			t.Fatal(err)
 		}

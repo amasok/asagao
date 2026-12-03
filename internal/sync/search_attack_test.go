@@ -14,7 +14,6 @@ import (
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/plan"
-	"github.com/amasok/asagao/internal/store"
 )
 
 // Only a 402 is remembered as a plan limit; other failures are not, for search and typeahead alike (#36).
@@ -171,7 +170,7 @@ func TestSearchConcurrent(t *testing.T) {
 		h.ServeHTTP(w, r)
 	}))
 	t.Cleanup(srv.Close)
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

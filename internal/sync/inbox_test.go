@@ -91,7 +91,7 @@ func setupInbox(t *testing.T, f *inboxServer) (*Syncer, *store.Store) {
 	f.projectTasks = `[]`
 	srv := f.serve()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

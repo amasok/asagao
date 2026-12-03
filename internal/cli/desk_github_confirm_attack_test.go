@@ -8,13 +8,12 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/desk"
-	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/xdg"
 )
 
 func dryRunRecords(t *testing.T) int {
 	t.Helper()
-	st, err := store.Open(context.Background(), filepath.Join(xdg.DataDir(), "store.db"))
+	st, err := openStore(t, context.Background(), filepath.Join(xdg.DataDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +46,7 @@ func TestTaskSendGitHubAttackRecordUsedUpOnce(t *testing.T) {
 			t.Fatalf("change=%v: %d records after the dry run", change, n)
 		}
 		if change {
-			st, err := store.Open(context.Background(), filepath.Join(xdg.DataDir(), "store.db"))
+			st, err := openStore(t, context.Background(), filepath.Join(xdg.DataDir(), "store.db"))
 			if err != nil {
 				t.Fatal(err)
 			}

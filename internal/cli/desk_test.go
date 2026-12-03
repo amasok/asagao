@@ -22,7 +22,6 @@ import (
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/store"
 )
 
 // The CLI on the local-only (desk:) data of Issue #99 (design.md 6 章).
@@ -63,7 +62,7 @@ func mustRun(t *testing.T, args ...string) (string, string) {
 // deskTasks reads the local-only tasks of the store at path (completed ones too).
 func deskTasks(t *testing.T, path string) []readmodel.TaskSummary {
 	t.Helper()
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +138,7 @@ func TestDeskCreateOfflineWithoutLogin(t *testing.T) {
 func TestDeskListWithoutMe(t *testing.T) {
 	path := deskCLIEnv(t)
 	mustRun(t, "task", "create", "手元だけのタスク", "--local-only")
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
