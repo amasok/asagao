@@ -20,9 +20,19 @@ import (
 // then (when none matches) the local-only ones, so that a local project's name lists its
 // tasks whatever where says. For a local project, the section is one of its sections and
 // the assignee is not defaulted (as for any project). AssigneeDefaulted is set when the
-// spec's assignee is the default one, not one asked for.
+// spec's assignee is the default one, not one asked for; that default is not resolved
+// when where does not read Asana.
 func (q Query) BuildFilterWhere(ctx context.Context, spec readmodel.FilterSpec, where Where, now time.Time) (TaskList, error) {
 	out := TaskList{Where: where, AssigneeDefaulted: spec.Assignee == ""}
+	reads := where
+	if reads.IsZero() {
+		reads = ListWhere
+	}
+	if spec.Assignee == "" && !reads.Has(gid.PlaceAsana) {
+		// The default assignee (me) filters Asana's tasks only, so a list that does not
+		// read Asana needs no me: it lists without an Asana login (Issue #144).
+		spec.DefaultAssignee = "any"
+	}
 	if spec.Project == "" {
 		f, err := q.BuildFilter(ctx, spec, now)
 		out.Filter = f
