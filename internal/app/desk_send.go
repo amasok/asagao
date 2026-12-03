@@ -203,39 +203,57 @@ func (d *Desk) sendToAsana(ctx context.Context, in DeskSendInput, check DeskChec
 			return DeskSendOutput{}, fmt.Errorf("task %s: %w", in.GID, readmodel.ErrDeskMaybeInAsana)
 		}
 	}
-	var target readmodel.DeskSendTarget
-	if rec.SentTo == "" { // sent before: the store returns that send, wherever this was to go
-		if in, err = d.placedTarget(ctx, st, in, rec); err != nil {
+	asked := in
+	for try := 1; ; try++ {
+		in = asked
+		var target readmodel.DeskSendTarget
+		var placedAt *readmodel.DeskSendPlace
+		if rec.SentTo == "" { // sent before: the store returns that send, wherever this was to go
+			if in, placedAt, err = d.placedTarget(ctx, st, in, rec); err != nil {
+				return DeskSendOutput{}, err
+			}
+			if target, err = d.sendTarget(ctx, st, in); err != nil {
+				return DeskSendOutput{}, err
+			}
+		}
+		send := readmodel.DeskSend{TaskGID: in.GID, Target: target, IncludeSubtasks: in.IncludeSubtasks,
+			IncludeComments: in.IncludeComments, WithSubtaskFields: in.WithSubtaskFields, PlacedAt: placedAt,
+			TaskNotes: d.Text.TaskNotes, Comment: d.Text.Comment}
+		if in.DryRun {
+			return d.preview(ctx, st, in, send)
+		}
+		if in.IncludeComments {
+			if me, err := st.Me(ctx); err == nil {
+				send.Author = me
+			}
+		}
+		res, err := st.DeskSendTask(ctx, send, d.By, d.Clock())
+		if errors.Is(err, readmodel.ErrDeskMaybeInAsana) && check != nil && !settled {
+			// one of its subtasks may be in Asana: look for it, then try once more
+			settled = true
+			if _, serr := d.Settle(ctx, check); serr != nil {
+				return DeskSendOutput{}, serr
+			}
+			res, err = st.DeskSendTask(ctx, send, d.By, d.Clock())
+		}
+		if errors.Is(err, readmodel.ErrDeskPlaceChanged) && try < maxPlaceTries {
+			// moved while its destination was taken from where it was (Issue #157): take it
+			// again from where it is now
+			if rec, err = d.Store.DeskTaskRecord(ctx, in.GID); err != nil {
+				return DeskSendOutput{}, err
+			}
+			continue
+		}
+		if err != nil {
 			return DeskSendOutput{}, err
 		}
-		if target, err = d.sendTarget(ctx, st, in); err != nil {
-			return DeskSendOutput{}, err
-		}
+		return DeskSendOutput{DeskSendResult: res}, nil
 	}
-	send := readmodel.DeskSend{TaskGID: in.GID, Target: target, IncludeSubtasks: in.IncludeSubtasks,
-		IncludeComments: in.IncludeComments, WithSubtaskFields: in.WithSubtaskFields,
-		TaskNotes: d.Text.TaskNotes, Comment: d.Text.Comment}
-	if in.DryRun {
-		return d.preview(ctx, st, in, send)
-	}
-	if in.IncludeComments {
-		if me, err := st.Me(ctx); err == nil {
-			send.Author = me
-		}
-	}
-	res, err := st.DeskSendTask(ctx, send, d.By, d.Clock())
-	if errors.Is(err, readmodel.ErrDeskMaybeInAsana) && check != nil && !settled {
-		// one of its subtasks may be in Asana: look for it, then try once more
-		if _, serr := d.Settle(ctx, check); serr != nil {
-			return DeskSendOutput{}, serr
-		}
-		res, err = st.DeskSendTask(ctx, send, d.By, d.Clock())
-	}
-	if err != nil {
-		return DeskSendOutput{}, err
-	}
-	return DeskSendOutput{DeskSendResult: res}, nil
 }
+
+// maxPlaceTries is how many times Send takes the destination of a task placed on Asana
+// from where it is placed when it keeps being moved meanwhile (readmodel.ErrDeskPlaceChanged).
+const maxPlaceTries = 3
 
 // isPlacedRow reports whether desk task t is placed on Asana (in an Asana project, or
 // under an Asana task), as the store's isPlacedRoot.
@@ -245,24 +263,28 @@ func isPlacedRow(t readmodel.DeskTaskRow) bool {
 
 // placedTarget gives in, without a destination, of task rec placed on Asana (Issue #151
 // 段 4) where it is placed: the Asana project and section of a top-level task, the Asana
-// task a subtask hangs on. Refused when that is not in the cache any more.
-func (d *Desk) placedTarget(ctx context.Context, st DeskSendStore, in DeskSendInput, rec readmodel.DeskTaskRow) (DeskSendInput, error) {
+// task a subtask hangs on. Refused when that is not in the cache any more. placedAt is
+// where rec was placed then (nil when in gives the destination): the store sends it only
+// while it is still there (Issue #157).
+func (d *Desk) placedTarget(ctx context.Context, st DeskSendStore, in DeskSendInput, rec readmodel.DeskTaskRow) (_ DeskSendInput, placedAt *readmodel.DeskSendPlace, _ error) {
 	if in.Project != "" || in.Parent != "" || in.MyTasks || in.Section != "" { // (a section alone is refused as before)
-		return in, nil
+		return in, nil, nil
 	}
 	switch {
 	case rec.ParentGID == "" && desk.IsAnchor(rec.ProjectGID):
 		if _, err := st.ResolveSection(ctx, rec.ProjectGID, rec.SectionGID); err != nil || rec.SectionGID == "" {
-			return in, ErrSendPlaceGone
+			return in, nil, ErrSendPlaceGone
 		}
 		in.Project, in.Section = rec.ProjectGID, rec.SectionGID
 	case desk.IsAnchor(rec.ParentGID):
 		if t, err := st.GetTask(ctx, rec.ParentGID); err != nil || t == nil {
-			return in, ErrSendPlaceGone
+			return in, nil, ErrSendPlaceGone
 		}
 		in.Parent = rec.ParentGID
+	default:
+		return in, nil, nil
 	}
-	return in, nil
+	return in, &readmodel.DeskSendPlace{Project: rec.ProjectGID, Section: rec.SectionGID, Parent: rec.ParentGID}, nil
 }
 
 // sendTarget resolves where in sends to, in the cache.

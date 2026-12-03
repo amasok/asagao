@@ -76,10 +76,25 @@ type DeskSend struct {
 	// putting them in the project of those fields (by default they are kept in the memo).
 	WithSubtaskFields bool
 	Author            UserRef
+	// PlacedAt is where the task was placed when Target was taken from that (a send
+	// without a destination of a task placed on Asana, Issue #157): the store sends it
+	// only while it is still placed there, read in the same transaction as the send, and
+	// refuses with ErrDeskPlaceChanged otherwise. nil: Target was given.
+	PlacedAt *DeskSendPlace
 
 	TaskNotes func(md string) (html, plain string) `json:"-"`
 	Comment   func(md string) (html, plain string) `json:"-"`
 }
+
+// DeskSendPlace is where a local-only task is placed: its project and section, and its
+// parent (desk_tasks' columns).
+type DeskSendPlace struct {
+	Project, Section, Parent string
+}
+
+// ErrDeskPlaceChanged refuses a send whose destination was taken from where the task was
+// placed when it is no longer placed there (moved meanwhile, Issue #157): nothing is queued.
+var ErrDeskPlaceChanged = errors.New("上げている間にタスクの置き場所が変わったので、上げていません。もう一度試してください")
 
 // DeskMove is where a local-only task went: From its desk gid To the Asana task (a
 // "local:" gid until it is created in Asana).

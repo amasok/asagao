@@ -180,7 +180,13 @@ func (s *Pusher) FindSentComment(ctx context.Context, q readmodel.SentCommentQue
 	}
 	stories, err := s.API.Stories(ctx, q.Task)
 	if isNotFound(err) {
-		return readmodel.SentTask{}, nil // the task is gone, and the comment with it
+		// The task is gone, and the comment with it. It goes from the cache too (as an
+		// event's 404 does), so that the thread shows its task is not found (Issue #157);
+		// the local-only things placed on it stay (desk_anchors).
+		if _, derr := s.Store.DeleteGoneTasks(ctx, []string{q.Task}); derr != nil {
+			return readmodel.SentTask{}, derr
+		}
+		return readmodel.SentTask{}, nil
 	}
 	if err != nil {
 		return readmodel.SentTask{}, err
