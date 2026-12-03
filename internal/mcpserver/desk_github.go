@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -46,12 +47,14 @@ var errConfirmFirst = errors.New("call send_to_github with dry_run: true first, 
 type confirm struct {
 	task, digest   string
 	given, expires time.Time
+	n              uint64 // the order given in: breaks ties of expires (a clock that does not move)
 }
 
 // confirms are the confirms the dry runs of send_to_github gave, by their text.
 type confirms struct {
 	mu stdsync.Mutex
 	m  map[string]confirm
+	n  uint64
 }
 
 // give makes a confirm for sending task with digest, until now + ttl.
@@ -68,10 +71,16 @@ func (c *confirms) give(task, digest string, now time.Time) (string, error) {
 	}
 	maps.DeleteFunc(c.m, func(_ string, v confirm) bool { return !now.Before(v.expires) })
 	for len(c.m) >= maxConfirms {
-		oldest := slices.MinFunc(slices.Collect(maps.Keys(c.m)), func(a, b string) int { return c.m[a].expires.Compare(c.m[b].expires) })
+		oldest := slices.MinFunc(slices.Collect(maps.Keys(c.m)), func(a, b string) int {
+			if d := c.m[a].expires.Compare(c.m[b].expires); d != 0 {
+				return d
+			}
+			return cmp.Compare(c.m[a].n, c.m[b].n)
+		})
 		delete(c.m, oldest)
 	}
-	c.m[tok] = confirm{task: task, digest: digest, given: now, expires: now.Add(app.GitHubDryRunTTL)}
+	c.n++
+	c.m[tok] = confirm{task: task, digest: digest, given: now, expires: now.Add(app.GitHubDryRunTTL), n: c.n}
 	return tok, nil
 }
 
