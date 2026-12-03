@@ -543,7 +543,13 @@ func (m *Model) handleAnchorKey(key string) tea.Cmd {
 		if c != nil {
 			return m.startCommentSend(*c)
 		}
-		m.status = "手元のサブタスクを Asana に上げるのは、まだできません"
+		if s != nil { // up to Asana, under the task it hangs on (段 4)
+			t := *s
+			if t.ParentGID == v.gid && t.ParentName == "" {
+				t.ParentName = v.name
+			}
+			return m.startTaskSend(&t)
+		}
 	}
 	return nil
 }
@@ -825,6 +831,16 @@ func (m *Model) confirmAnchorDelete() tea.Cmd {
 	return nil
 }
 
+// detachedNote is what the status line adds after desk task g moved: the local values of
+// fields it can no longer have, which stay (段 3: 「外れたフィールド」), "" for none.
+func (m *Model) detachedNote(g string) string {
+	r, err := m.deps.App.Query().ReadTask(m.ctx, g)
+	if err != nil || r.Task == nil || len(r.Task.DetachedFields) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("（カスタムフィールドの値 %d 件は詳細の「外れたフィールド」に残ります）", len(r.Task.DetachedFields))
+}
+
 // openAnchorMove offers the local projects to move subtask s to (with its subtasks).
 func (m *Model) openAnchorMove(s readmodel.TaskSummary) {
 	var items []pickerItem
@@ -862,7 +878,7 @@ func (m *Model) handleAnchorPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 			if err := d.MoveTask(m.ctx, ch.gid, project, "", model.Position{}); err != nil {
 				return writeDoneMsg{err: err}
 			}
-			return writeDoneMsg{status: "手元のプロジェクトに動かしました: " + ch.name}
+			return writeDoneMsg{status: "手元のプロジェクトに動かしました: " + ch.name + m.detachedNote(ch.gid)}
 		}, true
 	case anchorOpDelete:
 		if item.value != deskYes {

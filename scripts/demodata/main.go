@@ -362,7 +362,7 @@ func refuse(ctx context.Context, st *store.Store, local string, at time.Time) er
 	}
 	for _, op := range ops {
 		if op.TaskGID == local && op.Kind == store.OpCreateTask {
-			_, _, err := st.DiscardRejectedSend(ctx, op.ID, at)
+			_, _, err := st.DiscardRejectedSend(ctx, op.ID, "", at)
 			return err
 		}
 	}

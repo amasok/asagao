@@ -39,8 +39,10 @@ type fakeAsana struct {
 	projs []map[string]any
 	secs  map[string][]map[string]any // project → sections
 
-	// refuse[name]: the status a create of a task named name gets (made nothing).
-	refuse map[string]int
+	// refuse[name]: the status a create of a task named name gets (made nothing), with
+	// refuseMsg[name] as Asana's message when set.
+	refuse    map[string]int
+	refuseMsg map[string]string
 	// lose[name]: the create of a task named name is made, then answered 502.
 	lose map[string]bool
 	// refuseComments: every comment is answered 400; commentStatus: answered that status
@@ -65,7 +67,7 @@ type fakeAsana struct {
 }
 
 func newFakeAsana(t *testing.T) *fakeAsana {
-	return &fakeAsana{t: t, next: 9000, refuse: map[string]int{}, lose: map[string]bool{}, gone: map[string]bool{},
+	return &fakeAsana{t: t, next: 9000, refuse: map[string]int{}, refuseMsg: map[string]string{}, lose: map[string]bool{}, gone: map[string]bool{},
 		secs: map[string][]map[string]any{"p1": {{"gid": "s1", "name": "家具"}, {"gid": "s2", "name": "手続き"}}}}
 }
 
@@ -100,6 +102,10 @@ func (f *fakeAsana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost && (path == "/tasks" || (len(parts) == 3 && parts[0] == "tasks" && parts[2] == "subtasks")):
 		name, _ := in.Data["name"].(string)
 		if st := f.refuse[name]; st != 0 {
+			if msg := f.refuseMsg[name]; msg != "" {
+				fakeasana.WriteError(w, st, msg)
+				return
+			}
 			reply(w, st, nil)
 			return
 		}

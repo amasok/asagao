@@ -331,6 +331,45 @@ func KeptNotes(k Kept) string {
 	return strings.Join(parts, "\n\n")
 }
 
+// Why a local value of a custom field is not sent with its task (Issue #151 段 4, design 4
+// 章「上げるとき」): the codes of DroppedField.Reason.
+const (
+	DroppedNotThere     = "not_in_destination" // the destination has no such field
+	DroppedOptionGone   = "option_not_usable"  // Asana disabled or deleted the option
+	DroppedReadOnly     = "read_only"          // a field Asana does not let be written
+	DroppedDetached     = "detached"           // the field left, is gone, or changed type
+	DroppedSubtask      = "subtask"            // a subtask's value, kept unless asked for
+	DroppedOtherProject = "other_project"      // a subtask's value of another project's field
+)
+
+// DroppedReasonText is reason (a Dropped* code) in the user's words.
+func DroppedReasonText(reason string) string {
+	switch reason {
+	case DroppedNotThere:
+		return "行き先に無いフィールド"
+	case DroppedOptionGone:
+		return "使えない選択肢"
+	case DroppedReadOnly:
+		return "変えられないフィールド"
+	case DroppedDetached:
+		return "外れたフィールド"
+	case DroppedSubtask:
+		return "サブタスクの値"
+	case DroppedOtherProject:
+		return "サブタスクを入れないプロジェクトのフィールド"
+	}
+	return "送れない値"
+}
+
+// KeptFieldsNotes is what the memo task keeps of the local values not sent with a task:
+// lines (「優先度: 高 (使えない選択肢)」), under a heading ("" for none).
+func KeptFieldsNotes(lines []string) string {
+	if len(lines) == 0 {
+		return ""
+	}
+	return "手元の値 (Asana には送っていません):\n- " + strings.Join(lines, "\n- ")
+}
+
 // CommentHead is the start of a comment as a send's dry run shows it: its first
 // CommentHeadRunes characters, on one line.
 func CommentHead(md string) string {

@@ -35,8 +35,8 @@ func TestPlacedCLIPartOfNameNeverCrosses(t *testing.T) {
 	}
 }
 
-// task move to an Asana project / section: stays local; send is refused for it (the dry
-// run too).
+// task move to an Asana project / section: stays local; sent to GitHub is refused for it,
+// to Asana it goes where it is placed (段 4: a dry run here, nothing queued).
 func TestPlacedCLIMoveStaysLocalAndIsNotSent(t *testing.T) {
 	path := deskCLIEnv(t)
 	out, _ := mustRun(t, "--json", "task", "create", "メモ", "--local-only")
@@ -48,15 +48,11 @@ func TestPlacedCLIMoveStaysLocalAndIsNotSent(t *testing.T) {
 	if _, _, err := runCLISplit(t, "task", "move", g, "--project", "新"); err == nil {
 		t.Error("a part of the name moved the task")
 	}
-	for _, args := range [][]string{
-		{"task", "send", g, "--project", "新居"},
-		{"task", "send", g, "--project", "新居", "--dry-run"},
-		{"task", "send", g, "--my-tasks"},
-		{"task", "send", g, "--github-project", "o/1"},
-	} {
-		if _, _, err := runCLISplit(t, args...); err == nil {
-			t.Errorf("%v: no error for a task placed in an Asana project", args)
-		}
+	if _, _, err := runCLISplit(t, "task", "send", g, "--github-project", "o/1"); err == nil {
+		t.Error("send to GitHub: no error for a task placed in an Asana project")
+	}
+	if text, _ := mustRun(t, "task", "send", g, "--dry-run"); !strings.Contains(text, "置いたところ") {
+		t.Errorf("dry run without a destination:\n%s", text)
 	}
 	// where local lists it, with --project too.
 	for _, args := range [][]string{
