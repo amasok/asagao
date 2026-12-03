@@ -3,10 +3,13 @@ package app_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/asana"
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
 )
@@ -114,5 +117,24 @@ func TestCreateLocalTaskWithAnAsanaSectionOnly(t *testing.T) {
 	// a name still needs the project
 	if _, err := e.tasks().Create(e.ctx, app.CreateTaskInput{Name: "机", LocalOnly: true, Section: "手続き"}); err == nil {
 		t.Fatal("a section name without the project was taken")
+	}
+	// a name that looks like a gid (lowercase letters) is told to give the project
+	_, err = e.tasks().Create(e.ctx, app.CreateTaskInput{Name: "机", LocalOnly: true, Section: "todo"})
+	if !errors.Is(err, readmodel.ErrNotFound) || !strings.Contains(err.Error(), "needs project") {
+		t.Fatalf("a section name without the project: %v", err)
+	}
+}
+
+// Issue #157: a local project's name that several Asana projects have too still says the
+// Asana ones exist (they are not one to place it in, but the note stays).
+func TestCreateLocalTaskSaysAlsoInAsanaWhenSeveral(t *testing.T) {
+	e := newSendEnv(t)
+	e.must(e.st.UpsertProjects(e.ctx, "w1", []asana.Project{{GID: "9001", Name: "同名"}, {GID: "9002", Name: "同名"}}, "me"))
+	_, err := e.desk().CreateProject(e.ctx, desk.NewProject{Name: "同名"})
+	e.must(err)
+	r, err := e.tasks().Create(e.ctx, app.CreateTaskInput{Name: "x", LocalOnly: true, Project: "同名"})
+	e.must(err)
+	if r.Placed == nil || r.Placed.InAsana || !r.Placed.AlsoInAsana {
+		t.Fatalf("placed %+v, want the local project, saying the Asana ones exist", r.Placed)
 	}
 }

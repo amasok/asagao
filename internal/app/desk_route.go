@@ -143,7 +143,13 @@ func (t *Tasks) createOnDesk(ctx context.Context, in CreateTaskInput, now time.T
 		}
 		nt.SectionGID = in.Section // an Asana one (Issue #157): placed in its project, as task move does
 	}
-	return d.CreateTask(ctx, nt)
+	g, err := d.CreateTask(ctx, nt)
+	if err != nil && in.Project == "" && in.Section != "" && !isDesk(in.Section) && errors.Is(err, readmodel.ErrNotFound) {
+		// not a section the cache has: maybe a name, which needs the project
+		return "", worded(err, fmt.Sprintf("--section %q は同期した Asana のセクションの gid ではありません。セクションの名前なら --project を付けてください", in.Section),
+			fmt.Sprintf("local_only: section %q is not the gid of an Asana section in the cache; a section name needs project: %v", in.Section, err))
+	}
+	return g, err
 }
 
 func joinFields(fs []string) string { return strings.Join(fs, ", ") }
