@@ -196,8 +196,12 @@ func deskTaskSent(ctx context.Context, tx *sql.Tx, local, real string) error {
 	for _, t := range rows {
 		// the local values not sent with it stay in its memo (Issue #151 段 4)
 		var sent readmodel.DeskSentValues
-		_ = json.Unmarshal([]byte(t.SentValues), &sent)
-		if err := w.markSentKeeping(t, real, desk.KeptFieldsNotes(sent.KeptFields), desk.ActionSent); err != nil {
+		_ = termsafe.Unmarshal([]byte(t.SentValues), &sent)
+		kept, err := keptFieldsNow(ctx, tx, t, sent)
+		if err != nil {
+			return err
+		}
+		if err := w.markSentKeeping(t, real, kept, desk.ActionSent); err != nil {
 			return err
 		}
 	}
@@ -344,6 +348,62 @@ func deskSendOf(ctx context.Context, tx *sql.Tx, op *Op) (bool, error) {
 type cachedValues struct {
 	name, html, notes, dueOn, startOn string
 	completed                         bool
+	fields                            map[string][2]string // field gid: value (JSON), display
+}
+
+// cachedFields reads the custom field values of task g in the cache.
+func cachedFields(ctx context.Context, tx *sql.Tx, g string) (map[string][2]string, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT field_gid, value, display FROM task_custom_fields WHERE task_gid = ?", g)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][2]string{}
+	for rows.Next() {
+		var f, v, d string
+		if err := rows.Scan(&f, &v, &d); err != nil {
+			return nil, err
+		}
+		out[f] = [2]string{v, d}
+	}
+	return out, rows.Err()
+}
+
+// returnFields writes back on desk task g the custom field values changed in the cache
+// (on the task it was being sent as) since they were sent (sent: their Asana form).
+func (w *deskWrite) returnFields(g string, cached map[string][2]string, sent map[string]any) error {
+	for f, c := range cached {
+		d, err := getFieldDef(w.ctx, w.tx, f)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		} else if err != nil {
+			return err
+		}
+		v, err := decodeCFValue(c[0])
+		if err != nil {
+			return err
+		}
+		was, ok := sent[f]
+		if v == nil && !ok {
+			continue
+		}
+		if ok && sameJSON(CustomFieldAPIValue(d.Type, v), was) {
+			continue // as it was sent
+		}
+		if v == nil { // cleared there
+			if _, err := w.exec("DELETE FROM desk_field_values WHERE task_gid = ? AND field_gid = ?", g, f); err != nil {
+				return err
+			}
+			continue
+		}
+		if _, err := w.exec(`INSERT INTO desk_field_values(task_gid, field_gid, field_type, value, display, changed_at, changed_by)
+			VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)
+			ON CONFLICT(task_gid, field_gid) DO UPDATE SET field_type = ?3, value = ?4, display = ?5, changed_at = ?6, changed_by = ?7`,
+			g, f, d.Type, c[0], c[1], w.at, w.by); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // deskReturnSend returns to the desk the desk tasks being sent as local, whose create is
@@ -389,6 +449,9 @@ func deskReturnSend(ctx context.Context, tx *sql.Tx, local string, action desk.A
 		Scan(&c.name, &c.html, &c.notes, &c.completed, &c.dueOn, &c.startOn)
 	if err == nil {
 		cache = &c
+		if c.fields, err = cachedFields(ctx, tx, local); err != nil {
+			return err
+		}
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
@@ -457,6 +520,9 @@ func (w *deskWrite) returnTask(t readmodel.DeskTaskRow, cache *cachedValues, may
 			if cache.startOn != sv.StartOn {
 				set("start_on", cache.startOn)
 				changed = true
+			}
+			if err := w.returnFields(t.GID, cache.fields, sv.Fields); err != nil {
+				return err
 			}
 			if changed {
 				set("changed_at", w.at)

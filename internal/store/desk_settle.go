@@ -347,7 +347,17 @@ func (s *Store) DeskSettleMaybe(ctx context.Context, g string, found readmodel.S
 		if found.Several {
 			action = desk.ActionSentEarliest
 		}
-		return w.markSentKeeping(t, real, keptOf(t), action)
+		var sv readmodel.DeskSentValues
+		_ = termsafe.Unmarshal([]byte(t.SentValues), &sv)
+		fields, err := keptFieldsNow(w.ctx, w.tx, t, sv) // (the values not sent, and changed since)
+		if err != nil {
+			return err
+		}
+		kept := keptOf(t)
+		if kept != "" && fields != "" {
+			kept += "\n\n"
+		}
+		return w.markSentKeeping(t, real, kept+fields, action)
 	})
 }
 

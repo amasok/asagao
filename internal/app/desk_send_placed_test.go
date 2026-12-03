@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana"
@@ -176,6 +177,84 @@ func TestSendPlacedRefusedForValue(t *testing.T) {
 	}
 }
 
+// A refusal not for a value (403: not allowed in the project) does not blame the values.
+func TestSendPlacedRefusedNotForValue(t *testing.T) {
+	e := fieldSendEnv(t)
+	g := e.placedTask("机")
+	e.must(e.setFields(g, map[string]any{"優先度": "高"}, false))
+	e.fake.refuse["机"] = 403
+	e.fake.refuseMsg["机"] = "Forbidden: cf1 o1"
+	_, err := e.desk().Send(e.ctx, app.DeskSendInput{GID: g}, e.syncer)
+	e.must(err)
+	e.push(true)
+	if r := e.record(g); r.SentTo != "" {
+		t.Fatalf("not back on the desk: %+v", r)
+	}
+	ds, err := e.st.PendingDiscards(e.ctx)
+	e.must(err)
+	for _, d := range ds {
+		if strings.Contains(d.Summary, "手元の値") {
+			t.Errorf("a 403 blamed the values: %q", d.Summary)
+		}
+	}
+}
+
+// Sent offline; a value changed in the cache while it waits is written back to the desk
+// when the create is discarded.
+func TestSendPlacedDiscardWritesFieldsBack(t *testing.T) {
+	e := fieldSendEnv(t)
+	g := e.placedTask("棚")
+	e.must(e.setFields(g, map[string]any{"メモ欄": "壁際", "見積もり": 2.0}, false))
+	out := e.send(app.DeskSendInput{GID: g})
+	_, err := e.relations().SetFieldHere(e.ctx, out.TaskGID, "cf3", "窓際")
+	e.must(err)
+	_, err = e.relations().SetFieldHere(e.ctx, out.TaskGID, "cf2", nil)
+	e.must(err)
+	ops, _ := e.st.ListOps(e.ctx)
+	var create int64
+	for _, op := range ops {
+		if op.Kind == "create_task" && op.TaskGID == out.TaskGID {
+			create = op.ID
+		}
+	}
+	if create == 0 {
+		t.Fatalf("no create: %+v", ops)
+	}
+	e.must(e.st.DiscardOp(e.ctx, create))
+	d := e.detail(g)
+	if f, _ := fieldShown(d.CustomFields, "メモ欄"); f.Display != "窓際" {
+		t.Errorf("the value changed meanwhile is not back: %+v", d.CustomFields)
+	}
+	if f, _ := fieldShown(d.CustomFields, "見積もり"); f.Value != nil {
+		t.Errorf("the value cleared meanwhile is back: %+v", d.CustomFields)
+	}
+}
+
+// Sent, not known to be in Asana, then found there: the values Asana does not have (one
+// not sent, one changed on the desk since) are kept in the memo.
+func TestSendPlacedSettleKeepsFields(t *testing.T) {
+	e := fieldSendEnv(t)
+	g := e.placedTask("棚")
+	e.must(e.setFields(g, map[string]any{"優先度": "高", "メモ欄": "壁際", "見積もり": 2.0}, false))
+	since := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
+	e.setSent(g, sentLink{state: "maybe", since: since, target: `{"project":"p1","section":"s1"}`,
+		values: `{"name":"棚","fields":{"cf3":"窓際","cf2":2},"kept_fields":["優先度: 高 (使えない選択肢)"]}`})
+	_, err := e.desk().Settle(e.ctx, &fakeChecker{real: "777"})
+	e.must(err)
+	if r := e.record(g); r.SentTo != "777" {
+		t.Fatalf("not found: %+v", r)
+	}
+	n := e.memoNotes("棚")
+	for _, want := range []string{"優先度: 高 (使えない選択肢)", "メモ欄: 壁際 (送ったあとに手元で変えた値)"} {
+		if !strings.Contains(n, want) {
+			t.Errorf("the memo lacks %q: %q", want, n)
+		}
+	}
+	if strings.Contains(n, "見積もり") {
+		t.Errorf("a value sent as it is kept: %q", n)
+	}
+}
+
 // Without a destination, a task whose section is gone is refused.
 func TestSendPlacedSectionGone(t *testing.T) {
 	e := fieldSendEnv(t)
@@ -190,6 +269,10 @@ func TestSendPlacedSectionGone(t *testing.T) {
 	e.must(e.st.ReplaceSections(e.ctx, "p1", keep))
 	if _, err := e.desk().Send(e.ctx, app.DeskSendInput{GID: g, DryRun: true}, nil); !errors.Is(err, app.ErrSendPlaceGone) {
 		t.Errorf("section gone: %v", err)
+	}
+	// A section alone is refused (as for any task), not taken over by where it is placed.
+	if _, err := e.desk().Send(e.ctx, app.DeskSendInput{GID: g, Section: "s2", DryRun: true}, nil); err == nil {
+		t.Error("a section with no project was taken")
 	}
 }
 

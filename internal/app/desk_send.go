@@ -247,7 +247,7 @@ func isPlacedRow(t readmodel.DeskTaskRow) bool {
 // 段 4) where it is placed: the Asana project and section of a top-level task, the Asana
 // task a subtask hangs on. Refused when that is not in the cache any more.
 func (d *Desk) placedTarget(ctx context.Context, st DeskSendStore, in DeskSendInput, rec readmodel.DeskTaskRow) (DeskSendInput, error) {
-	if in.Project != "" || in.Parent != "" || in.MyTasks {
+	if in.Project != "" || in.Parent != "" || in.MyTasks || in.Section != "" { // (a section alone is refused as before)
 		return in, nil
 	}
 	switch {

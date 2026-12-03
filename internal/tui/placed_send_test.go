@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/outbox"
 )
@@ -65,6 +66,28 @@ func TestPlacedSendConfirm(t *testing.T) {
 	}
 	if cf, _ := child["custom_fields"].(map[string]any); cf["pf1"] != "lo" {
 		t.Errorf("the subtask's values: %+v", child["custom_fields"])
+	}
+}
+
+// Where a placed task was placed left the cache (its section): u asks where to, as for a
+// task not placed (no GitHub), instead of stopping at an error.
+func TestPlacedSendPlaceGone(t *testing.T) {
+	h, st, plan := placedFieldsHarness(t)
+	if err := st.ReplaceSections(context.Background(), "p1", []asana.Section{{GID: "s2", Name: "手続き"}}); err != nil {
+		t.Fatal(err)
+	}
+	h.run(h.m.reloadShown())
+	h.m.selectInList(plan)
+	if tk := h.m.selectedTask(); tk == nil || tk.GID != plan {
+		t.Fatalf("not selected: %+v", tk)
+	}
+	h.key("u")
+	s := h.pickerText()
+	if !strings.Contains(s, "を上げる先") || !strings.Contains(s, "★ マイタスク") || strings.Contains(s, "エラー") {
+		t.Fatalf("where to:\n%s", s)
+	}
+	if !strings.Contains(h.m.status, "置いたところが見つからない") {
+		t.Errorf("status %q", h.m.status)
 	}
 }
 

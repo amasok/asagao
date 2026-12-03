@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -254,7 +255,7 @@ func (p fieldPlan) apply(ctx context.Context, tx *sql.Tx, t, local string) error
 // rejectedFields says which local values op (a create Asana refused with cause) sent are
 // named in cause: their field, or one of their options ("" when op sent none).
 func rejectedFields(ctx context.Context, q dbQuerier, op *Op, cause string) string {
-	if op.Kind != OpCreateTask {
+	if op.Kind != OpCreateTask || cause == "" { // (cause is "" but for a 400)
 		return ""
 	}
 	p, err := outbox.BestEffortPayload[outbox.CreateTask](*op)
@@ -263,24 +264,28 @@ func rejectedFields(ctx context.Context, q dbQuerier, op *Op, cause string) stri
 	}
 	var names []string
 	for f, v := range p.CustomFields {
-		named := strings.Contains(cause, f)
-		var opts []any
-		switch v := v.(type) {
-		case string:
-			opts = []any{v}
-		case []any:
-			opts = v
-		}
-		for _, o := range opts {
-			if s, ok := o.(string); ok && len(s) > 3 && strings.Contains(cause, s) {
-				named = true
+		d, err := getFieldDef(ctx, q, f)
+		named := hasToken(cause, f)
+		// an option's gid, for an enum: never a text's words (they may be anything)
+		if err == nil && (d.Type == CFEnum || d.Type == CFMultiEnum) {
+			var opts []any
+			switch v := v.(type) {
+			case string:
+				opts = []any{v}
+			case []any:
+				opts = v
+			}
+			for _, o := range opts {
+				if s, ok := o.(string); ok && hasToken(cause, s) {
+					named = true
+				}
 			}
 		}
 		if !named {
 			continue
 		}
 		name := f
-		if d, err := getFieldDef(ctx, q, f); err == nil {
+		if err == nil {
 			name = d.Name
 		}
 		names = append(names, name)
@@ -290,6 +295,77 @@ func rejectedFields(ctx context.Context, q dbQuerier, op *Op, cause string) stri
 	}
 	slices.Sort(names)
 	return "Asana が手元の値 (" + strings.Join(names, "、") + ") を受け付けませんでした。値を直すか消してから上げ直してください。"
+}
+
+// keptFieldsNow is what of desk task t's local values, now, the Asana task it was sent as
+// does not have (desk.KeptFieldsNotes, "" for none): a value not sent (as the send said
+// why, sv.KeptFields), and one changed on the desk since it was sent (after it came
+// back), against the values sent (sv.Fields).
+func keptFieldsNow(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow, sv readmodel.DeskSentValues) (string, error) {
+	rows, err := deskFieldRows(ctx, q, []string{t.GID})
+	if err != nil {
+		return "", err
+	}
+	var lines []string
+	for _, r := range rows {
+		if r.Value == "" || r.Value == "null" {
+			continue
+		}
+		v, err := decodeCFValue(r.Value)
+		if err != nil {
+			return "", err
+		}
+		name := "（Asana に無いフィールド）"
+		if d, err := getFieldDef(ctx, q, r.FieldGID); err == nil {
+			name = d.Name
+			if sent, ok := sv.Fields[r.FieldGID]; ok && sameJSON(CustomFieldAPIValue(d.Type, v), sent) {
+				continue // in Asana as it is here
+			}
+		} else if !errors.Is(err, ErrNotFound) {
+			return "", err
+		}
+		head := name + ": " + r.Display + " ("
+		line := head + "送ったあとに手元で変えた値)"
+		for _, k := range sv.KeptFields {
+			if strings.HasPrefix(k, head) {
+				line = k
+				break
+			}
+		}
+		lines = append(lines, line)
+	}
+	return desk.KeptFieldsNotes(lines), nil
+}
+
+// sameJSON reports whether a and b are the same as JSON (a value read back from JSON is
+// float64 and []any where the one made has int and []string).
+func sameJSON(a, b any) bool {
+	x, err1 := json.Marshal(a)
+	y, err2 := json.Marshal(b)
+	return err1 == nil && err2 == nil && string(x) == string(y)
+}
+
+// hasToken reports whether s is in text as a whole word (not a part of a longer gid:
+// cf1 is not in "cf10").
+func hasToken(text, s string) bool {
+	if s == "" {
+		return false
+	}
+	word := func(c byte) bool {
+		return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+	}
+	for i := 0; i+len(s) <= len(text); {
+		j := strings.Index(text[i:], s)
+		if j < 0 {
+			return false
+		}
+		at, end := i+j, i+j+len(s)
+		if (at == 0 || !word(text[at-1])) && (end == len(text) || !word(text[end])) {
+			return true
+		}
+		i = at + 1
+	}
+	return false
 }
 
 // sentFields is the values planned for desk task t as its sent_values keep them.

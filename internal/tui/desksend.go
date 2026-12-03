@@ -375,10 +375,20 @@ func (m *Model) startTaskSend(t *readmodel.TaskSummary) tea.Cmd {
 	if where := placedWhere(*t); where != "" {
 		return m.deskPreview(deskChoice{kind: deskChoiceSend, task: *t, placed: true, projectName: where})
 	}
-	c := deskChoice{kind: deskChoiceDest, task: *t}
+	m.openSendDest(*t, true)
+	return nil
+}
+
+// openSendDest offers where to send local task t: My Tasks, the Asana projects, and (with
+// github) the GitHub Projects.
+func (m *Model) openSendDest(t readmodel.TaskSummary, github bool) {
+	c := deskChoice{kind: deskChoiceDest, task: t}
 	p := &picker{kind: pickDesk, desk: &c, title: "「" + truncateRunes(t.Name, 30) + "」を上げる先",
 		items: []pickerItem{{label: "★ マイタスク", value: deskMyTasks, hint: "自分に割り当てて"}}}
-	gh := m.githubDestinations()
+	var gh []pickerItem
+	if github {
+		gh = m.githubDestinations()
+	}
 	if len(gh) > 0 {
 		p.items = append(p.items, pickerItem{label: "Asana", header: true})
 	}
@@ -389,7 +399,6 @@ func (m *Model) startTaskSend(t *readmodel.TaskSummary) tea.Cmd {
 	}
 	p.items = append(p.items, gh...)
 	m.picker = p
-	return nil
 }
 
 // deskDestChosen goes on from where to send to: the section of a project with several,
@@ -947,6 +956,13 @@ func (m *Model) updateDeskSend(msg tea.Msg) (tea.Cmd, bool) {
 	}
 	switch msg := msg.(type) {
 	case deskPreviewMsg:
+		if msg.c.placed && errors.Is(msg.err, app.ErrSendPlaceGone) {
+			// where it was placed is gone: where to, chosen (not GitHub: a placed task
+			// does not go there)
+			m.openSendDest(msg.c.task, false)
+			m.status = "置いたところが見つからないので、上げる先を選んでください"
+			return nil, true
+		}
 		if msg.err != nil {
 			m.status = "エラー: " + errText(msg.err)
 			return nil, true
