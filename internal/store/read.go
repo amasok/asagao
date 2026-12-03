@@ -441,15 +441,29 @@ func (s *Store) ProjectSections(ctx context.Context, projectGID string) ([]Secti
 	return secs, rows.Err()
 }
 
-// ResolveProject finds a project by gid, exact name, or unique partial name.
+// ResolveProject finds a project by gid, exact name, or unique partial name. A name that
+// several projects have exactly is refused with ErrAmbiguous naming their gids (Issue
+// #157): one of them is not picked.
 func (s *Store) ResolveProject(ctx context.Context, arg string) (string, error) {
 	var gid string
-	err := s.db.QueryRowContext(ctx, "SELECT gid FROM projects WHERE gid = ? OR name = ? LIMIT 1", arg, arg).Scan(&gid)
+	err := s.db.QueryRowContext(ctx, "SELECT gid FROM projects WHERE gid = ?", arg).Scan(&gid)
 	if err == nil {
 		return gid, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return "", err
+	}
+	same, err := s.projectsNamed(ctx, arg)
+	if err != nil {
+		return "", err
+	}
+	switch len(same) {
+	case 1:
+		return same[0], nil
+	case 0:
+	default:
+		return "", fmt.Errorf("プロジェクト %q という名前のものが複数あります (%s)。gid で指定してください: %w",
+			arg, strings.Join(same, ", "), ErrAmbiguous)
 	}
 	like := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(arg) + "%"
 	rows, err := s.db.QueryContext(ctx, `SELECT gid, name FROM projects WHERE name LIKE ? ESCAPE '\' LIMIT 5`, like)
@@ -472,6 +486,24 @@ func (s *Store) ResolveProject(ctx context.Context, arg string) (string, error) 
 		return gids[0], nil
 	}
 	return "", fmt.Errorf("project %q matches %s: %w", arg, strings.Join(names, ", "), ErrAmbiguous)
+}
+
+// projectsNamed returns the gids of the projects named name exactly (at most 5).
+func (s *Store) projectsNamed(ctx context.Context, name string) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT gid FROM projects WHERE name = ? ORDER BY gid LIMIT 5", name)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var gids []string
+	for rows.Next() {
+		var g string
+		if err := rows.Scan(&g); err != nil {
+			return nil, err
+		}
+		gids = append(gids, g)
+	}
+	return gids, rows.Err()
 }
 
 // ResolveSection finds a section of a project by gid or exact name.

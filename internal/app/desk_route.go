@@ -137,11 +137,11 @@ func (t *Tasks) createOnDesk(ctx context.Context, in CreateTaskInput, now time.T
 			}
 		}
 	case in.Section != "":
-		if !isDesk(in.Section) {
-			return "", worded(nil, "--section には --project を付けてください（手元のセクションの gid なら不要です）",
-				"local_only: section needs project (or a local-only section's gid)")
+		if !isDesk(in.Section) && !gid.IsServer(in.Section) { // an Asana one not in the cache: the store refuses it
+			return "", worded(nil, "--section には --project を付けてください（手元のセクションや、同期した Asana のセクションの gid なら不要です）",
+				"local_only: section needs project (or the gid of a local-only section or of an Asana section in the cache)")
 		}
-		nt.SectionGID = in.Section
+		nt.SectionGID = in.Section // an Asana one (Issue #157): placed in its project, as task move does
 	}
 	return d.CreateTask(ctx, nt)
 }

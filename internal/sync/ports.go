@@ -130,6 +130,8 @@ type PushStore interface {
 	CountAttempt(ctx context.Context, id int64, now time.Time) error
 	CreateQueued(ctx context.Context, gid string) (bool, error)
 	DefaultWorkspace(ctx context.Context) (string, error)
+	// DeleteGoneTasks forgets tasks Asana answered 404 for (a thread's task looked in).
+	DeleteGoneTasks(ctx context.Context, gids []string) (int64, error)
 	DiscardDeletedTask(ctx context.Context, taskGID string, reason string, now time.Time) ([]readmodel.Discard, error)
 	DiscardGoneOp(ctx context.Context, id int64, reason string, now time.Time) (readmodel.Discard, error)
 	// DiscardRejectedSend drops an entry Asana refused when it sends local-only data (it
