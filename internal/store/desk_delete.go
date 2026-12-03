@@ -210,15 +210,22 @@ func checkNotSending(rows readmodel.DeskRows) error {
 	return nil
 }
 
-// deleteRows deletes the rows (by gid), children first.
+// deleteRows deletes the rows (by gid), children first, with their sends (the rows keep
+// them: DeskRestore puts them back).
 func (w *deskWrite) deleteRows(rows readmodel.DeskRows) error {
 	for _, c := range rows.Comments {
 		if _, err := w.exec("DELETE FROM desk_comments WHERE gid = ?", c.GID); err != nil {
 			return err
 		}
+		if err := dropSendTx(w.ctx, w.tx, deskRef(c.GID)); err != nil {
+			return err
+		}
 	}
 	for i := len(rows.Tasks) - 1; i >= 0; i-- {
 		if _, err := w.exec("DELETE FROM desk_tasks WHERE gid = ?", rows.Tasks[i].GID); err != nil {
+			return err
+		}
+		if err := dropSendTx(w.ctx, w.tx, deskRef(rows.Tasks[i].GID)); err != nil {
 			return err
 		}
 	}
@@ -229,6 +236,9 @@ func (w *deskWrite) deleteRows(rows readmodel.DeskRows) error {
 	}
 	for _, p := range rows.Projects {
 		if _, err := w.exec("DELETE FROM desk_projects WHERE gid = ?", p.GID); err != nil {
+			return err
+		}
+		if err := dropSendTx(w.ctx, w.tx, deskRef(p.GID)); err != nil {
 			return err
 		}
 	}

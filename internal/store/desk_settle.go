@@ -37,7 +37,7 @@ func (p deskSettlePlan) empty() bool {
 // planDeskSettle reads in q what SettleDeskSends changes. It changes nothing.
 func planDeskSettle(ctx context.Context, q dbQuerier) (deskSettlePlan, error) {
 	p := deskSettlePlan{tasksSent: map[string]string{}}
-	locals, err := deskLocalRefs(ctx, q, "SELECT DISTINCT sent_to FROM desk_tasks WHERE substr(sent_to, 1, ?) = ?")
+	locals, err := deskLocalRefs(ctx, q, deskSentTaskRefs[0])
 	if err != nil {
 		return p, err
 	}
@@ -59,7 +59,7 @@ func planDeskSettle(ctx context.Context, q dbQuerier) (deskSettlePlan, error) {
 			p.tasksLost = append(p.tasksLost, l)
 		}
 	}
-	locals, err = deskLocalRefs(ctx, q, "SELECT DISTINCT sent_to FROM desk_comments WHERE substr(sent_to, 1, ?) = ?")
+	locals, err = deskLocalRefs(ctx, q, deskSentCommentRefs[0])
 	if err != nil {
 		return p, err
 	}
@@ -84,7 +84,7 @@ func planDeskSettle(ctx context.Context, q dbQuerier) (deskSettlePlan, error) {
 }
 
 func deskLocalRefs(ctx context.Context, q dbQuerier, query string) ([]string, error) {
-	rows, err := q.QueryContext(ctx, query, len(gid.Prefix), gid.Prefix)
+	rows, err := q.QueryContext(ctx, query)
 	if err != nil {
 		return nil, err
 	}
@@ -180,7 +180,7 @@ func deskSettle(ctx context.Context, tx *sql.Tx, now time.Time) (int, error) {
 // whether Asana made it is not known, so they are marked maybe in Asana since they were
 // sent.
 func deskReturnLost(ctx context.Context, tx *sql.Tx, local string, now time.Time) error {
-	rows, err := deskRows(ctx, tx, scanDeskTask, "SELECT "+deskTaskColumns+" FROM desk_tasks WHERE sent_to = ?", local)
+	rows, err := deskTasksSentAs(ctx, tx, local)
 	if err != nil {
 		return err
 	}
@@ -207,11 +207,12 @@ func (s *Store) DeskMaybeSends(ctx context.Context) ([]readmodel.DeskMaybe, erro
 	var out []readmodel.DeskMaybe
 	err := s.deskRead(ctx, func(tx *sql.Tx) error {
 		rows, err := deskRows(ctx, tx, scanDeskTask, "SELECT "+deskTaskColumns+
-			" FROM desk_tasks WHERE maybe_in_asana_since <> '' AND sent_to = '' ORDER BY rowid")
+			" FROM desk_tasks WHERE "+deskMaybe("desk_tasks")+" ORDER BY rowid")
 		if err != nil {
 			return err
 		}
-		taken, err := deskLocalRefs(ctx, tx, "SELECT DISTINCT sent_to FROM desk_tasks WHERE sent_to <> '' AND substr(sent_to, 1, ?) <> ?")
+		taken, err := deskLocalRefs(ctx, tx, "SELECT DISTINCT "+sentDst("t")+" FROM desk_tasks t WHERE "+
+			sentToAsanaIn("t", sendDone)+" AND "+sentDst("t")+" <> ''")
 		if err != nil {
 			return err
 		}
@@ -321,7 +322,7 @@ func (s *Store) DeskSettleMaybe(ctx context.Context, g string, found readmodel.S
 			return nil // settled meanwhile
 		}
 		if real == "" {
-			if _, err := w.exec("UPDATE desk_tasks SET maybe_in_asana_since = '' WHERE gid = ?", g); err != nil {
+			if err := settleMaybeTx(w.ctx, w.tx, deskRef(g), gid.PlaceAsana, "", w.at); err != nil {
 				return err
 			}
 			return w.log(desk.ActionMaybeCleared, g, t.ProjectGID, t.Name)
@@ -329,8 +330,10 @@ func (s *Store) DeskSettleMaybe(ctx context.Context, g string, found readmodel.S
 		// Another desk task was sent as it, or settled as it meanwhile (two of one name
 		// checked at once): it is not this one's too (Issue #118).
 		var taken int
-		if err := w.tx.QueryRowContext(w.ctx, `SELECT count(*) FROM desk_tasks d WHERE d.gid <> ?1 AND (d.sent_to = ?2
-			OR (d.sent_to <> '' AND EXISTS (SELECT 1 FROM sync_state s WHERE s.key = ?3 || d.sent_to AND s.value = ?2)))`,
+		dst := sentDst("d")
+		if err := w.tx.QueryRowContext(w.ctx, `SELECT count(*) FROM desk_tasks d WHERE d.gid <> ?1 AND `+
+			sentToAsanaIn("d", sendSending, sendDone)+` AND `+dst+` <> ''
+			AND (`+dst+` = ?2 OR EXISTS (SELECT 1 FROM sync_state s WHERE s.key = ?3 || `+dst+` AND s.value = ?2))`,
 			g, real, resultPrefixTask).Scan(&taken); err != nil {
 			return err
 		}

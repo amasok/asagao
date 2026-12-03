@@ -16,10 +16,10 @@
 - [x] 1.11 テスト (design.md 10 章の段 1 と「混ざらない」「agent」)
 
 ## 2. 記録を移す (段 2)
-- [ ] 2.1 移行 31: design.md 1 章の SQL (`item_links` の列と `item_links_sent`・タスク・コメント・プロジェクトの移し替え・索引を消してから列を消す)
-- [ ] 2.2 `links*.go` の送る口 (`ClaimSendTx`・`SetSendingTx`・`RepointTx`・`ReturnSendTx`・`SettleMaybeTx`)、`desk*.go` の SQL の条件の書き換え、`desk_restore.go`・`DeskExport`・`desk_copy.go`・件数・既定のプロジェクトの判定
-- [ ] 2.3 `SendInput{From, To, Target}` と送る組の map (今は手元 → Asana だけ)。入り口は変えない
-- [ ] 2.4 テスト: 移し替えの表・`maybe` のタスクと送ったプロジェクトを消して戻しても送れない・移行の前の JSONL を戻せる・移行の後に古い SQL で付け替えに失敗した作成を二重にしない・Asana に上げる出力が今と同じ
+- [x] 2.1 移行 31: design.md 1 章の SQL (`item_links` の列と `item_links_sent`・タスク・コメント・プロジェクトの移し替え・索引を消してから列を消す)
+- [x] 2.2 `links*.go` の送る口 (`ClaimSendTx`・`SetSendingTx`・`RepointTx`・`ReturnSendTx`・`SettleMaybeTx`)、`desk*.go` の SQL の条件の書き換え、`desk_restore.go`・`DeskExport`・`desk_copy.go`・件数・既定のプロジェクトの判定
+- [x] 2.3 `SendInput{From, To, Target}` と送る組の map (今は手元 → Asana だけ)。入り口は変えない
+- [x] 2.4 テスト: 移し替えの表・`maybe` のタスクと送ったプロジェクトを消して戻しても送れない・移行の前の JSONL を戻せる・移行の後に古い SQL で付け替えに失敗した作成を二重にしない・Asana に上げる出力が今と同じ
 
 ## 3. GitHub に送る (段 3)
 - [ ] 3.1 `domain/outbox`: `github.create_draft`・`github.create_issue`・`github.add_to_project`、印 (22 字)、署名

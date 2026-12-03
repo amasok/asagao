@@ -14,7 +14,7 @@ import (
 func markMaybe(e *sendEnv, target string, gs ...string) {
 	since := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
 	for _, g := range gs {
-		e.sql(`UPDATE desk_tasks SET maybe_in_asana_since = ?, send_target = ? WHERE gid = ?`, since, target, g)
+		e.setSent(g, sentLink{state: "maybe", since: since, target: target})
 	}
 }
 
@@ -118,7 +118,7 @@ func TestAttackSettleTakenByOutboxResult(t *testing.T) {
 	e := newSendEnv(t)
 	a := e.task(desk.NewTask{Name: "同名"})
 	b := e.task(desk.NewTask{Name: "同名"})
-	e.sql(`UPDATE desk_tasks SET sent_to = 'local:zz1' WHERE gid = ?`, a)
+	e.setSent(a, sentLink{state: "sending", dst: "local:zz1"})
 	e.sql(`INSERT INTO sync_state(key, value) VALUES ('gid:local:zz1', '555')`)
 	markMaybe(e, `{"project":"p1"}`, b)
 	err := e.st.DeskSettleMaybe(e.ctx, b, readmodel.SentTask{GID: "555"}, desk.BySystem, time.Now())

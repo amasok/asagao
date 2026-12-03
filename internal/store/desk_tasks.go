@@ -20,7 +20,7 @@ import (
 // deskTaskShown is the condition (on desk_tasks as t) of the tasks that are on the desk:
 // not sent to Asana, or being sent ("local:..."). A task sent to Asana stays as a mark
 // (its gid, name and where it went) that lists leave out.
-const deskTaskShown = "(t.sent_to = '' OR t.sent_to LIKE 'local:%')"
+var deskTaskShown = deskNotDone("t")
 
 // writableTask reads task g for a write: ErrNotFound, or *readmodel.DeskSentError while
 // it is being sent to Asana or once it was.
@@ -422,15 +422,6 @@ func (s *Store) DeskTasks(ctx context.Context, f readmodel.TaskFilter) ([]readmo
 	return out, err
 }
 
-// deskTaskColumnsOf is deskTaskColumns of the table named alias.
-func deskTaskColumnsOf(alias string) string {
-	cols := strings.Split(deskTaskColumns, ",")
-	for i, c := range cols {
-		cols[i] = alias + "." + strings.TrimSpace(c)
-	}
-	return strings.Join(cols, ", ")
-}
-
 // escapeLike escapes the wildcards of LIKE (with ESCAPE '\').
 func escapeLike(s string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
@@ -517,14 +508,14 @@ func deskTaskSummary(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow) 
 func (s *Store) DeskCounts(ctx context.Context) (readmodel.DeskCounts, error) {
 	var out readmodel.DeskCounts
 	err := s.deskRead(ctx, func(tx *sql.Tx) error {
-		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM desk_projects WHERE sent_to = ''").Scan(&out.Projects); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM desk_projects p WHERE "+deskNotDone("p")).Scan(&out.Projects); err != nil {
 			return err
 		}
 		return tx.QueryRowContext(ctx, `SELECT
-			COALESCE(sum(CASE WHEN sent_to = '' THEN 1 ELSE 0 END), 0),
-			COALESCE(sum(CASE WHEN sent_to = '' AND completed = 0 THEN 1 ELSE 0 END), 0),
-			COALESCE(sum(CASE WHEN sent_to LIKE 'local:%' THEN 1 ELSE 0 END), 0)
-			FROM desk_tasks`).Scan(&out.Tasks, &out.OpenTasks, &out.Sending)
+			COALESCE(sum(CASE WHEN `+deskNotSent("t")+` THEN 1 ELSE 0 END), 0),
+			COALESCE(sum(CASE WHEN `+deskNotSent("t")+` AND t.completed = 0 THEN 1 ELSE 0 END), 0),
+			COALESCE(sum(CASE WHEN `+sendIn("t", sendSending)+` THEN 1 ELSE 0 END), 0)
+			FROM desk_tasks t`).Scan(&out.Tasks, &out.OpenTasks, &out.Sending)
 	})
 	return out, err
 }

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"strings"
 
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -10,8 +11,29 @@ import (
 // The rows of the desk tables as they are (readmodel.Desk*Row), read for the views and
 // for what a delete removes.
 
-const deskProjectColumns = `gid, name, notes_md, color, archived, position, created_at, created_by,
-	changed_at, changed_by, sent_to, sending_since, send_checks`
+// The columns of the desk's rows: their own, then those of their send, from item_links
+// (links_send.go). deskProjectColumns, deskTaskColumns and deskCommentColumns are for a
+// query on the table by its name; *ColumnsOf for one under an alias.
+var (
+	deskProjectColumns = deskProjectColumnsOf("desk_projects")
+	deskTaskColumns    = deskTaskColumnsOf("desk_tasks")
+	deskCommentColumns = deskColumnsOf("desk_comments", deskCommentOwnColumns) + ", " + deskCommentSendColumns("desk_comments")
+)
+
+const deskProjectOwnColumns = `gid, name, notes_md, color, archived, position, created_at, created_by, changed_at, changed_by`
+
+func deskProjectColumnsOf(alias string) string {
+	return deskColumnsOf(alias, deskProjectOwnColumns) + ", " + deskProjectSendColumns(alias)
+}
+
+// deskColumnsOf is cols (a desk table's own columns) of the table named alias.
+func deskColumnsOf(alias, cols string) string {
+	out := strings.Split(cols, ",")
+	for i, c := range out {
+		out[i] = alias + "." + strings.TrimSpace(c)
+	}
+	return strings.Join(out, ", ")
+}
 
 func scanDeskProject(scan func(...any) error) (readmodel.DeskProjectRow, error) {
 	var p readmodel.DeskProjectRow
@@ -28,19 +50,23 @@ func scanDeskSection(scan func(...any) error) (readmodel.DeskSectionRow, error) 
 	return s, err
 }
 
-const deskTaskColumns = `gid, project_gid, section_gid, parent_gid, name, notes_md, completed, completed_at,
-	due_on, start_on, position, created_at, created_by, changed_at, changed_by, sent_to, sent_at,
-	send_target, sent_values, maybe_in_asana_since, returned_at, memo_for`
+const deskTaskOwnColumns = `gid, project_gid, section_gid, parent_gid, name, notes_md, completed, completed_at,
+	due_on, start_on, position, created_at, created_by, changed_at, changed_by, memo_for`
+
+// deskTaskColumnsOf is deskTaskColumns of the table named alias.
+func deskTaskColumnsOf(alias string) string {
+	return deskColumnsOf(alias, deskTaskOwnColumns) + ", " + deskTaskSendColumns(alias)
+}
 
 func scanDeskTask(scan func(...any) error) (readmodel.DeskTaskRow, error) {
 	var t readmodel.DeskTaskRow
 	err := scan(&t.GID, &t.ProjectGID, &t.SectionGID, &t.ParentGID, &t.Name, &t.NotesMD, &t.Completed, &t.CompletedAt,
-		&t.DueOn, &t.StartOn, &t.Position, &t.CreatedAt, &t.CreatedBy, &t.ChangedAt, &t.ChangedBy, &t.SentTo, &t.SentAt,
-		&t.SendTarget, &t.SentValues, &t.MaybeInAsanaSince, &t.ReturnedAt, &t.MemoFor)
+		&t.DueOn, &t.StartOn, &t.Position, &t.CreatedAt, &t.CreatedBy, &t.ChangedAt, &t.ChangedBy, &t.MemoFor, &t.SentTo, &t.SentAt,
+		&t.SendTarget, &t.SentValues, &t.MaybeInAsanaSince, &t.ReturnedAt)
 	return t, err
 }
 
-const deskCommentColumns = `gid, task_gid, text_md, created_at, created_by, changed_at, sent_to, maybe_in_asana_since`
+const deskCommentOwnColumns = `gid, task_gid, text_md, created_at, created_by, changed_at`
 
 func scanDeskComment(scan func(...any) error) (readmodel.DeskCommentRow, error) {
 	var c readmodel.DeskCommentRow

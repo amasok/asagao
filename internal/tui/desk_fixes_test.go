@@ -263,7 +263,11 @@ func TestDeskErrorsInJapanese(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if _, err := db.ExecContext(ctx, "UPDATE desk_tasks SET sent_to = '1209', notes_md = '' WHERE gid = ?", sent); err != nil {
+	if _, err := db.ExecContext(ctx, "UPDATE desk_tasks SET notes_md = '' WHERE gid = ?", sent); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO item_links(kind, src_place, src_id, dst_place, dst_id, state)
+		VALUES('sent', 'desk', ?, 'asana', '1209', 'done')`, sent); err != nil {
 		t.Fatal(err)
 	}
 	h.run(h.m.loadDetail(sent))

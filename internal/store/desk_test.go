@@ -471,8 +471,7 @@ func TestDeskRefusesWhatIsSentOrBeingSent(t *testing.T) {
 	must(t, err)
 	c, err := s.DeskAddComment(ctx, a, "c", desk.ByTUI, testNow)
 	must(t, err)
-	_, err = s.db.ExecContext(ctx, "UPDATE desk_tasks SET sent_to = 'local:5c' WHERE gid = ?", a1)
-	must(t, err)
+	setSent(t, s, a1, sendSending, "local:5c", "")
 	for name, f := range map[string]func() error{
 		"task":    func() error { _, err := s.DeskDeleteTask(ctx, a, desk.ByTUI, testNow, nil); return err },
 		"plan":    func() error { _, err := s.DeskTaskDeletion(ctx, a); return err },
@@ -487,10 +486,8 @@ func TestDeskRefusesWhatIsSentOrBeingSent(t *testing.T) {
 		!strings.Contains(err.Error(), "being sent to Asana (local:5c)") {
 		t.Errorf("write to a task being sent: %v", err)
 	}
-	_, err = s.db.ExecContext(ctx, "UPDATE desk_tasks SET sent_to = '1209' WHERE gid = ?", a1)
-	must(t, err)
-	_, err = s.db.ExecContext(ctx, "UPDATE desk_comments SET sent_to = 'local:9' WHERE gid = ?", c)
-	must(t, err)
+	setSent(t, s, a1, sendDone, "1209", "")
+	setSent(t, s, c, sendSending, "local:9", "")
 	if _, err := s.DeskDeleteTask(ctx, a, desk.ByTUI, testNow, nil); !errors.Is(err, ErrDeskSending) {
 		t.Errorf("delete a task with a comment being sent: %v", err)
 	}
@@ -515,8 +512,7 @@ func TestDeskRefusesWhatIsSentOrBeingSent(t *testing.T) {
 	if got := deskTitles(mustDeskTasks(t, s, readmodel.TaskFilter{})); !slices.Equal(got, []string{"a"}) {
 		t.Errorf("listed %v", got)
 	}
-	_, err = s.db.ExecContext(ctx, "UPDATE desk_projects SET sending_since = ? WHERE gid = ?", deskTime(testNow), p)
-	must(t, err)
+	setSent(t, s, p, sendSending, "", deskTime(testNow))
 	if _, err := s.DeskDeleteProject(ctx, p, desk.ByTUI, testNow, nil); !errors.Is(err, ErrDeskSending) {
 		t.Errorf("delete a project being sent: %v", err)
 	}
