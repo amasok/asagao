@@ -113,9 +113,11 @@ func deskMaybe(alias string) string { return sendIn(alias, sendMaybe) }
 
 // deskSentAs is the condition (one parameter: the id) that the desk row alias is sent or
 // being sent to Asana as that id: what sent_to = ? was.
+// It looks the id up by item_links_dst, not row by row: a create sent to Asana looks for
+// the desk rows sent as it every time.
 func deskSentAs(alias string) string {
-	return "EXISTS (SELECT 1 FROM item_links sl WHERE " + sentOf(alias) +
-		" AND sl.state IN ('sending', 'done') AND sl.dst_place = 'asana' AND sl.dst_id = ?)"
+	return alias + ".gid IN (SELECT sl.src_id FROM item_links sl WHERE sl.dst_place = 'asana' AND sl.dst_id = ?" +
+		" AND sl.kind = 'sent' AND sl.src_place = 'desk' AND sl.state IN ('sending', 'done'))"
 }
 
 // sentDst is the dst_id of the send of the desk row alias ("" for none).
@@ -245,6 +247,15 @@ type sentRow struct {
 func restoreSendTx(ctx context.Context, tx *sql.Tx, src linkRef, r sentRow, at string) error {
 	if r.state == "" {
 		return nil
+	}
+	if r.state == sendSending {
+		// Not put back as being sent: its placeholder may be another's (a line written by
+		// hand), whose re-pointing would take it too. Whether it went is looked for in
+		// Asana first, as for any send that came back without knowing.
+		r.state, r.dstID = sendMaybe, ""
+		if r.since == "" {
+			r.since = at
+		}
 	}
 	_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO item_links(kind, src_place, src_id, dst_place, dst_id, state, target,
 			sent_values, since, checks, sent_at, returned_at, created_at, updated_at)

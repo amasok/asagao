@@ -13,26 +13,24 @@ import (
 )
 
 var (
-	droppedColumn = regexp.MustCompile(`(?i)ALTER TABLE (\w+) DROP COLUMN (\w+)`)
-	droppedIndex  = regexp.MustCompile(`(?i)DROP INDEX (\w+)`)
-	// droppedColumns and droppedIndexes are how the columns and indexes a migration drops
-	// were made, for rollbackTo to make them again.
-	droppedColumns = map[string]string{
-		"desk_tasks.sent_to":                 "TEXT NOT NULL DEFAULT ''",
-		"desk_tasks.sent_at":                 "TEXT NOT NULL DEFAULT ''",
-		"desk_tasks.send_target":             "TEXT NOT NULL DEFAULT ''",
-		"desk_tasks.sent_values":             "TEXT NOT NULL DEFAULT ''",
-		"desk_tasks.maybe_in_asana_since":    "TEXT NOT NULL DEFAULT ''",
-		"desk_tasks.returned_at":             "TEXT NOT NULL DEFAULT ''",
-		"desk_comments.sent_to":              "TEXT NOT NULL DEFAULT ''",
-		"desk_comments.maybe_in_asana_since": "TEXT NOT NULL DEFAULT ''",
-		"desk_projects.sent_to":              "TEXT NOT NULL DEFAULT ''",
-		"desk_projects.sending_since":        "TEXT NOT NULL DEFAULT ''",
-		"desk_projects.send_checks":          "INTEGER NOT NULL DEFAULT 0",
+	// droppedColumns and droppedIndexes are the desk's send columns and their indexes as
+	// migration 27 made them, which migration 31 left out: rollbackTo makes them again.
+	droppedColumns = [][2]string{
+		{"desk_projects", "sent_to TEXT NOT NULL DEFAULT ''"},
+		{"desk_projects", "sending_since TEXT NOT NULL DEFAULT ''"},
+		{"desk_projects", "send_checks INTEGER NOT NULL DEFAULT 0"},
+		{"desk_tasks", "sent_to TEXT NOT NULL DEFAULT ''"},
+		{"desk_tasks", "sent_at TEXT NOT NULL DEFAULT ''"},
+		{"desk_tasks", "send_target TEXT NOT NULL DEFAULT ''"},
+		{"desk_tasks", "sent_values TEXT NOT NULL DEFAULT ''"},
+		{"desk_tasks", "maybe_in_asana_since TEXT NOT NULL DEFAULT ''"},
+		{"desk_tasks", "returned_at TEXT NOT NULL DEFAULT ''"},
+		{"desk_comments", "sent_to TEXT NOT NULL DEFAULT ''"},
+		{"desk_comments", "maybe_in_asana_since TEXT NOT NULL DEFAULT ''"},
 	}
-	droppedIndexes = map[string]string{
-		"desk_tasks_sent_to":    "CREATE INDEX desk_tasks_sent_to ON desk_tasks(sent_to)",
-		"desk_comments_sent_to": "CREATE INDEX desk_comments_sent_to ON desk_comments(sent_to)",
+	droppedIndexes = []string{
+		"CREATE INDEX desk_tasks_sent_to ON desk_tasks(sent_to)",
+		"CREATE INDEX desk_comments_sent_to ON desk_comments(sent_to)",
 	}
 )
 
@@ -48,6 +46,20 @@ func rollbackTo(t *testing.T, db *sql.DB, idx int) {
 	var stmts []string
 	for i := len(migrations) - 1; i >= idx; i-- {
 		var add []string
+		if strings.Contains(migrations[i], "CREATE UNIQUE INDEX item_links_sent") {
+			// Migration 31 rebuilt the desk's tables without their send columns: those come
+			// back (empty) with their indexes, the sends moved to item_links go (they are not
+			// moved back), then item_links loses what it got.
+			for _, c := range droppedColumns {
+				stmts = append(stmts, fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s", c[0], c[1]))
+			}
+			stmts = append(stmts, droppedIndexes...)
+			stmts = append(stmts, "DELETE FROM item_links WHERE kind = 'sent'", "DROP INDEX item_links_sent")
+			for _, m := range column.FindAllStringSubmatch(migrations[i], -1) {
+				stmts = append(stmts, fmt.Sprintf("ALTER TABLE %s DROP COLUMN %s", m[1], m[2]))
+			}
+			continue
+		}
 		for _, m := range column.FindAllStringSubmatch(migrations[i], -1) {
 			add = append(add, fmt.Sprintf("ALTER TABLE %s DROP COLUMN %s", m[1], m[2]))
 		}
@@ -59,25 +71,6 @@ func rollbackTo(t *testing.T, db *sql.DB, idx int) {
 			add = append(add, "DROP INDEX IF EXISTS "+m[1])
 		}
 		slices.Reverse(add)
-		// What a migration dropped comes back first (migration 31: the desk's send columns
-		// and their indexes); its sends moved to item_links go (they are not moved back).
-		for _, m := range droppedColumn.FindAllStringSubmatch(migrations[i], -1) {
-			def, ok := droppedColumns[m[1]+"."+m[2]]
-			if !ok {
-				t.Fatalf("rollbackTo: how to add back %s.%s is not known", m[1], m[2])
-			}
-			stmts = append(stmts, fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s %s", m[1], m[2], def))
-		}
-		for _, m := range droppedIndex.FindAllStringSubmatch(migrations[i], -1) {
-			def, ok := droppedIndexes[m[1]]
-			if !ok {
-				t.Fatalf("rollbackTo: how to make %s again is not known", m[1])
-			}
-			stmts = append(stmts, def)
-		}
-		if strings.Contains(migrations[i], "CREATE UNIQUE INDEX item_links_sent") {
-			stmts = append(stmts, "DELETE FROM item_links WHERE kind = 'sent'")
-		}
 		stmts = append(stmts, add...)
 	}
 	stmts = append(stmts, fmt.Sprintf("PRAGMA user_version = %d", idx))

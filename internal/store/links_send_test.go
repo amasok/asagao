@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -85,12 +86,22 @@ func TestMigration31MovesTheDeskSends(t *testing.T) {
 	exec(comment, g["cDone"], g["tNone"], "333", "")
 	exec(comment, g["cMaybe"], g["tNone"], "", m1)
 	exec(comment, g["cNone"], g["tNone"], "", "")
+	order := func(db *Store) string {
+		t.Helper()
+		var o string
+		must(t, db.db.QueryRowContext(ctx, `SELECT group_concat(gid, ' ') FROM (SELECT gid FROM desk_tasks ORDER BY rowid)`).Scan(&o))
+		return o
+	}
+	before := order(st)
 	path := st.Path()
 	must(t, st.Close())
 
 	s, err := Open(ctx, path)
 	must(t, err)
 	defer s.Close()
+	if after := order(s); after != before {
+		t.Errorf("the desk's order (rowid) changed: %s, was %s", after, before)
+	}
 	got := sentRowsByDesk(t, s)
 	want := map[string]sentRowOf{
 		g["pDone"]:     {dstPlace: "asana", dstID: "111", state: "done", since: h1},
@@ -263,5 +274,38 @@ func TestDeskRestoreALineFromBeforeMigration31(t *testing.T) {
 	}
 	if _, err := s.DeskSendTask(ctx, sendInput(a), desk.ByTUI, testNow); !errors.Is(err, readmodel.ErrDeskMaybeInAsana) {
 		t.Errorf("send of the maybe task: %v", err)
+	}
+}
+
+// A line written by hand that says a task is being sent as another task's placeholder
+// does not take that send: it comes back maybe in Asana (to be looked for), and the other
+// task's create, once sent, re-points only the other task.
+func TestDeskRestoreDoesNotTakeAnotherSend(t *testing.T) {
+	ctx := context.Background()
+	s := newTestStore(t)
+	a, err := s.DeskCreateTask(ctx, desk.NewTask{Name: "送っている"}, desk.ByTUI, testNow)
+	must(t, err)
+	res, err := s.DeskSendTask(ctx, sendInput(a), desk.ByTUI, testNow)
+	must(t, err)
+	b := newDeskGID()
+	rows := readmodel.DeskRows{Tasks: []readmodel.DeskTaskRow{{GID: b, Name: "乗っ取る", NotesMD: "残すメモ",
+		SentTo: res.TaskGID, SentAt: "2026-11-01T00:00:00Z", SendTarget: `{"project":"p1"}`}},
+		Comments: []readmodel.DeskCommentRow{{GID: newDeskGID(), TaskGID: b, TextMD: "c", SentTo: "local:story"}}}
+	_, err = s.DeskRestore(ctx, rows, desk.ByTUI, testNow)
+	must(t, err)
+	got := sentRowsByDesk(t, s)
+	if r := got[b]; r.state != sendMaybe || r.dstID != "" || r.since != "2026-11-01T00:00:00Z" {
+		t.Fatalf("restored as %+v", r)
+	}
+	if r := got[rows.Comments[0].GID]; r.state != sendMaybe || r.dstID != "" || r.since == "" {
+		t.Fatalf("the comment restored as %+v", r)
+	}
+	must(t, s.tx(ctx, func(tx *sql.Tx) error { return deskTaskSent(ctx, tx, res.TaskGID, "5555") }))
+	ra, err := s.DeskTaskRecord(ctx, a)
+	must(t, err)
+	rb, err := s.DeskTaskRecord(ctx, b)
+	must(t, err)
+	if ra.SentTo != "5555" || rb.SentTo != "" || rb.NotesMD != "残すメモ" || rb.MaybeInAsanaSince == "" {
+		t.Fatalf("after the re-pointing: %+v / %+v", ra, rb)
 	}
 }

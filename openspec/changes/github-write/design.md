@@ -591,4 +591,7 @@ $ asagao task send desk:8f3a --github-project amasok/1 --issue-repo amasok/asaga
 26. **戻すときの手元のプロジェクト**: JSONL の `sent_to` があれば `done` (`since` は空) で戻す。`sending_since` だけのもの (送っている途中) は、今までどおり戻さない (消すことが断られるので、ふつうは無い)。
 27. **送る組の map**: `app.SendInput{From, To, Target, Comments, Subtasks, DryRun}` と `Desk.SendTo`。手元 → Asana の `Target` は `app.DeskAsanaTarget`。`Desk.Send` (入り口が呼ぶ) は今の確かめ (`desk:` でないものを今の文で断る) のあと `SendTo` を通る。出力は今の `DeskSendOutput`。
 28. **テストの巻き戻し**: store のテストの `rollbackTo` と wire のテストの `undoNewestMigration` に、移行 31 で消した列と索引を作り直す手順を足した (送った記録は戻さない)。
+30. **移行 31 は表を作り直す**: 手元の 3 つの表は、`DROP COLUMN` 11 本ではなく、送る列の無い表を作って `rowid` (手元の並び) ごと写し、入れ替えて索引を作り直す。新しい store を開く時間が 2.5 倍になっていた (16ms → 41ms、作り直しで 24ms)。古いプロセスが消えた列で失敗するのは同じ。
+31. **戻すときの「送っている途中」**: JSONL の `sent_to` が `local:` (送っている途中) の行は、`sending` ではなく `maybe` (`since` は `sent_at`、無ければ戻した時刻) で戻す。手で書いた行が別のタスクの仮の id を名乗って、その付け替えに巻き込まれる (メモが消える) のを防ぐ。正しい写しには送っている途中の行は入らない (消すことが断られる)。
+32. **送った先から手元を引く**: `deskSentAs` は `gid IN (SELECT src_id FROM item_links WHERE dst_place='asana' AND dst_id=? …)` の形で `item_links_dst` の索引を使う (Asana のタスクを作るたびに引くので、手元の行を 1 行ずつなめない)。
 29. **docs/sync.md**: 「更新したら再起動」の段落に、移行 31 の前の版は手元のタスクを上げた作成の付け替えに失敗し、新しい版の照合で二重にならないことを足した。

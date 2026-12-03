@@ -50,9 +50,10 @@ var senders = map[sendPair]sender{
 
 // SendTo sends in by the way its pair of places has (ErrSendUnsupported for none).
 func (d *Desk) SendTo(ctx context.Context, in SendInput, check DeskChecker) (DeskSendOutput, error) {
-	s, ok := senders[sendPair{gid.PlaceOf(in.From), in.To}]
+	from := route(in.From)
+	s, ok := senders[sendPair{from, in.To}]
 	if !ok {
-		return DeskSendOutput{}, fmt.Errorf("%s → %s: %w", gid.PlaceOf(in.From), in.To, ErrSendUnsupported)
+		return DeskSendOutput{}, fmt.Errorf("%s → %s: %w", from, in.To, ErrSendUnsupported)
 	}
 	return s(d, ctx, in, check)
 }
