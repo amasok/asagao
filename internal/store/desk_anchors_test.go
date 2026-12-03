@@ -80,6 +80,9 @@ func TestDeskAnchorSubtasks(t *testing.T) {
 	if _, err := s.DeskSendTask(ctx, sendInput(a), desk.ByTUI, testNow); err == nil || !strings.Contains(err.Error(), "hangs on an Asana task") {
 		t.Errorf("send of an anchored task: %v", err)
 	}
+	if _, err := s.DeskSendRows(ctx, a, true); err == nil || !strings.Contains(err.Error(), "hangs on an Asana task") {
+		t.Errorf("the rows of a dry run of an anchored task: %v", err) // (send_to_asana dry_run: refused too)
+	}
 	// The limit of subtasks right under one task.
 	for i := 2; i < desk.MaxAnchorSubtasks; i++ {
 		if _, err := s.DeskCreateTask(ctx, desk.NewTask{Name: fmt.Sprint(i), ParentGID: anchorGID}, agent, testNow); err != nil {

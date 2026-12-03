@@ -26,6 +26,8 @@ type listState struct {
 	grouping       grouping          // what the project's rows are grouped by (grouping.go)
 	dest           map[string]string // where the local-only tasks being sent go (desk.go)
 	pulls          map[string]pullreq.Badge
+	// anchors: what hangs on the Asana tasks of the list on this computer (anchor.go)
+	anchors map[string]readmodel.DeskAnchorSummary
 
 	// what narrows the list
 	filter      filterMode

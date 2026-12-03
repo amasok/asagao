@@ -30,6 +30,15 @@ func ThreadHeading(by, at, g string, loc *time.Location) string {
 	return ThreadWho(by) + "  " + ThreadWhen(at, loc) + "  " + desk.OneLine(termsafe.String(g))
 }
 
+// NotAuthor says why a thread comment of author was not changed (edit) or deleted (design
+// 6 章): only who wrote it changes it.
+func NotAuthor(author string, edit bool) string {
+	if edit {
+		return "ほかの書き手 (" + ThreadWho(author) + ") の発言は直せません。新しい発言として書いてください"
+	}
+	return "ほかの書き手 (" + ThreadWho(author) + ") の発言は消せません（消せるのは書いた本人と TUI だけです）"
+}
+
 // ThreadText is the lines of a thread comment's text, each starting with desk.TextBar and
 // a space, without terminal control characters (tabs become spaces).
 func ThreadText(md string) []string {

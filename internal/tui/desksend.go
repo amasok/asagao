@@ -202,7 +202,7 @@ func (m *Model) deskHides(a action, hasMarked bool) bool {
 		return false
 	}
 	switch {
-	case a.id == "copy_to_local":
+	case a.id == "copy_to_local", a.id == "local_thread":
 		return false // its own ready says when
 	case a.group == groupTask:
 		if a.bulk && hasMarked {
@@ -272,7 +272,7 @@ func (m *Model) deskReadyToSend() bool {
 // deskReadyToCopy: copy_to_local is offered for an Asana task (not in the sidebar), when
 // the desk can be written here.
 func (m *Model) deskReadyToCopy() bool {
-	if !m.desk.on || (m.focus == paneSidebar && !m.inDetail()) || m.currentScope().kind == scopeDeskActivity {
+	if !m.desk.on || (m.focus == paneSidebar && !m.inDetail()) || m.currentScope().kind.deskList() {
 		return false
 	}
 	t := m.actionTask()
@@ -696,7 +696,8 @@ func (m *Model) restoreDeskDeleted(act readmodel.DeskActivity) tea.Cmd {
 // Desk.RestoreActivity chooses it: the one written by that delete (same time) first; else,
 // but for a comment, the newest delete of the same thing (nil for none).
 func deskDeletedOf(act readmodel.DeskActivity, recs []app.DeskDeletedRecord) *app.DeskDeletedRecord {
-	kind := map[desk.Action]string{desk.ActionDeleteTask: "task", desk.ActionDeleteProject: "project", desk.ActionDeleteComment: "comment"}[desk.Action(act.Action)]
+	kind := map[desk.Action]string{desk.ActionDeleteTask: "task", desk.ActionDeleteProject: "project", desk.ActionDeleteComment: "comment",
+		desk.ActionDeleteAnchored: "anchored"}[desk.Action(act.Action)]
 	match := func(r app.DeskDeletedRecord) bool {
 		if r.Kind != kind {
 			return false
@@ -735,14 +736,19 @@ func (m *Model) showRestoreConfirm(msg deskRestoreAskMsg) {
 		if len(msg.rec.Rows.Comments) > 0 {
 			what += "「" + truncateRunes(strings.Join(strings.Fields(msg.rec.Rows.Comments[0].TextMD), " "), 20) + "」"
 		}
+	case msg.rec.Kind == "anchored": // (anchor.go)
+		what += fmt.Sprintf("の手元のサブタスク %d 件と会話の発言 %d 件", n, len(msg.rec.Rows.Comments))
 	case msg.rec.Kind == "project":
 		what += fmt.Sprintf("とタスク %d 件", n)
 	case n > 1:
 		what += fmt.Sprintf("とサブタスク %d 件", n-1)
 	}
 	where := "元のプロジェクト（無ければ「" + desk.DefaultProjectName + "」）に戻します。"
-	if msg.rec.Kind == "comment" {
+	switch msg.rec.Kind {
+	case "comment":
 		where = "元のタスクに戻します。"
+	case "anchored":
+		where = "元の Asana のタスクに戻します。"
 	}
 	m.picker = &picker{kind: pickDesk, desk: &c, title: what + "を戻しますか？",
 		body:  []string{what, where},

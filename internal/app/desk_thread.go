@@ -26,6 +26,24 @@ func (q Query) Anchored(ctx context.Context, g string, newest int) (readmodel.De
 	return q.Desk.DeskAnchored(ctx, g, newest)
 }
 
+// AnchorSummaries returns what hangs on each Asana task in brief, the newest change
+// first (none without the desk): the TUI's list rows, ⌂ 進み具合 and ⌂ 置き場所が見つからない.
+func (q Query) AnchorSummaries(ctx context.Context) ([]readmodel.DeskAnchorSummary, error) {
+	if q.Desk == nil {
+		return nil, nil
+	}
+	return q.Desk.DeskAnchorSummaries(ctx)
+}
+
+// PlacedAnchors returns the name of the Asana task each local-only task placed on one
+// hangs on, and of each such Asana task (gid: name; none without the desk).
+func (q Query) PlacedAnchors(ctx context.Context) (map[string]string, error) {
+	if q.Desk == nil {
+		return nil, nil
+	}
+	return q.Desk.DeskPlacedAnchors(ctx)
+}
+
 // Thread is a part of the thread of Asana task g: the comments from offset on (oldest
 // first), at most limit of them and at most desk.ThreadReadMax characters of text in all
 // (one comment always), with how many there are and where the next part starts (0: none).

@@ -150,6 +150,8 @@ const (
 	ActionRenameSection Action = "rename_section"
 	ActionMoveSection   Action = "move_section"
 	ActionDeleteSection Action = "delete_section"
+	// ActionDeleteAnchored: everything placed on an Asana task deleted at once (Issue #151).
+	ActionDeleteAnchored Action = "delete_anchored"
 	// ActionRestore: something deleted was put back from backups/desk-deleted.jsonl.
 	ActionRestore Action = "restore"
 

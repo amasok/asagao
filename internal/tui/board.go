@@ -326,6 +326,7 @@ const (
 	pickBulkTagAction  // add or remove it
 	pickGroupValue     // the group to move to (m while grouped by a field; grouping.go)
 	pickDesk           // sending to Asana, copying to the desk, deleting there (desksend.go)
+	pickAnchor         // deleting or moving what hangs on an Asana task (anchor.go)
 	// pulls.go
 	pickPullAction // read the reviews, open, fetch again, unlink a pull request
 	pickPullRelink // link again a pull request an AI unlinked
@@ -390,6 +391,8 @@ type picker struct {
 	body []string
 	// desk: what a confirmation about local-only data is for (desksend.go)
 	desk *deskChoice
+	// anchor: what a chooser about what hangs on an Asana task is for (anchor.go)
+	anchor *anchorChoice
 	// ghField: the field of GitHub's items chosen (pickGitHubField); ghFields: those to
 	// choose from (pickGitHubFields); ghSkipped: Asana's tasks marked, left out (ghwrite.go)
 	ghField   readmodel.GitHubFieldValue
@@ -514,6 +517,9 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 		}
 		m.picker = nil
 		if cmd, ok := m.handleDeskPicker(p, item); ok {
+			return m, cmd
+		}
+		if cmd, ok := m.handleAnchorPicker(p, item); ok {
 			return m, cmd
 		}
 		if cmd, ok := m.handleGitHubPicker(p, item); ok {
