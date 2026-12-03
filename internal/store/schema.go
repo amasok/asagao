@@ -726,4 +726,95 @@ ALTER TABLE discarded_changes ADD COLUMN place TEXT NOT NULL DEFAULT 'asana';
 CREATE INDEX outbox_place ON outbox(place, id);
 ALTER TABLE gh_projects ADD COLUMN can_update INTEGER NOT NULL DEFAULT 0;
 `,
+	// 31: the desk's sends move to item_links (Issue #106 段 2, design 1 章 移行 31; place
+	// design 1 章「今の手元の列から移すとき」). A 'sent' row per thing sent (item_links_sent:
+	// once each), its state decided in this order: sending (sent_to "local:..."), done
+	// (sent_to real), maybe (maybe_in_asana_since), returned (returned_at). The desk's own
+	// columns go: an older process still running fails on them rather than sending a task
+	// twice (docs/sync.md). The three tables are made again without them, with their rowids
+	// (the desk's order) and indexes: 11 DROP COLUMNs made opening a new store 2.5 times
+	// slower.
+	`
+ALTER TABLE item_links ADD COLUMN target      TEXT NOT NULL DEFAULT '';
+ALTER TABLE item_links ADD COLUMN sent_values TEXT NOT NULL DEFAULT '';
+ALTER TABLE item_links ADD COLUMN since       TEXT NOT NULL DEFAULT '';
+ALTER TABLE item_links ADD COLUMN checks      INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE item_links ADD COLUMN sent_at     TEXT NOT NULL DEFAULT '';
+ALTER TABLE item_links ADD COLUMN returned_at TEXT NOT NULL DEFAULT '';
+CREATE UNIQUE INDEX item_links_sent ON item_links(src_place, src_id) WHERE kind = 'sent';
+INSERT INTO item_links(kind, src_place, src_id, dst_place, dst_id, state, target, sent_values, since, sent_at, returned_at, created_at, updated_at)
+SELECT 'sent', 'desk', gid, 'asana', sent_to,
+       CASE WHEN sent_to LIKE 'local:%' THEN 'sending' WHEN sent_to <> '' THEN 'done'
+            WHEN maybe_in_asana_since <> '' THEN 'maybe' ELSE 'returned' END,
+       send_target, sent_values,
+       CASE WHEN sent_to LIKE 'local:%' THEN sent_at WHEN sent_to = '' AND maybe_in_asana_since <> '' THEN maybe_in_asana_since ELSE '' END,
+       sent_at, returned_at, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+FROM desk_tasks WHERE sent_to <> '' OR maybe_in_asana_since <> '' OR returned_at <> '';
+INSERT INTO item_links(kind, src_place, src_id, dst_place, dst_id, state, since, created_at, updated_at)
+SELECT 'sent', 'desk', gid, 'asana', sent_to,
+       CASE WHEN sent_to LIKE 'local:%' THEN 'sending' WHEN sent_to <> '' THEN 'done' ELSE 'maybe' END,
+       CASE WHEN sent_to = '' THEN maybe_in_asana_since ELSE '' END,
+       strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+FROM desk_comments WHERE sent_to <> '' OR maybe_in_asana_since <> '';
+INSERT INTO item_links(kind, src_place, src_id, dst_place, dst_id, state, since, checks, created_at, updated_at)
+SELECT 'sent', 'desk', gid, 'asana', sent_to,
+       CASE WHEN sent_to <> '' THEN 'done' ELSE 'sending' END, sending_since, send_checks,
+       strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+FROM desk_projects WHERE sent_to <> '' OR sending_since <> '';
+CREATE TABLE new_desk_projects (
+	gid        TEXT PRIMARY KEY,
+	name       TEXT NOT NULL DEFAULT '',
+	notes_md   TEXT NOT NULL DEFAULT '',
+	color      TEXT NOT NULL DEFAULT '',
+	archived   INTEGER NOT NULL DEFAULT 0,
+	position   INTEGER NOT NULL DEFAULT 0,
+	created_at TEXT NOT NULL DEFAULT '',
+	created_by TEXT NOT NULL DEFAULT '',
+	changed_at TEXT NOT NULL DEFAULT '',
+	changed_by TEXT NOT NULL DEFAULT ''
+);
+INSERT INTO new_desk_projects(rowid, gid, name, notes_md, color, archived, position, created_at, created_by, changed_at, changed_by)
+SELECT rowid, gid, name, notes_md, color, archived, position, created_at, created_by, changed_at, changed_by FROM desk_projects;
+DROP TABLE desk_projects;
+ALTER TABLE new_desk_projects RENAME TO desk_projects;
+CREATE TABLE new_desk_tasks (
+	gid          TEXT PRIMARY KEY,
+	project_gid  TEXT NOT NULL DEFAULT '',
+	section_gid  TEXT NOT NULL DEFAULT '',
+	parent_gid   TEXT NOT NULL DEFAULT '',
+	name         TEXT NOT NULL DEFAULT '',
+	notes_md     TEXT NOT NULL DEFAULT '',
+	completed    INTEGER NOT NULL DEFAULT 0,
+	completed_at TEXT NOT NULL DEFAULT '',
+	due_on       TEXT NOT NULL DEFAULT '',
+	start_on     TEXT NOT NULL DEFAULT '',
+	position     INTEGER NOT NULL DEFAULT 0,
+	created_at   TEXT NOT NULL DEFAULT '',
+	created_by   TEXT NOT NULL DEFAULT '',
+	changed_at   TEXT NOT NULL DEFAULT '',
+	changed_by   TEXT NOT NULL DEFAULT '',
+	memo_for     TEXT NOT NULL DEFAULT ''
+);
+INSERT INTO new_desk_tasks(rowid, gid, project_gid, section_gid, parent_gid, name, notes_md, completed, completed_at, due_on,
+	start_on, position, created_at, created_by, changed_at, changed_by, memo_for)
+SELECT rowid, gid, project_gid, section_gid, parent_gid, name, notes_md, completed, completed_at, due_on,
+	start_on, position, created_at, created_by, changed_at, changed_by, memo_for FROM desk_tasks;
+DROP TABLE desk_tasks;
+ALTER TABLE new_desk_tasks RENAME TO desk_tasks;
+CREATE INDEX desk_tasks_place ON desk_tasks(project_gid, section_gid, position);
+CREATE INDEX desk_tasks_parent ON desk_tasks(parent_gid, position);
+CREATE TABLE new_desk_comments (
+	gid        TEXT PRIMARY KEY,
+	task_gid   TEXT NOT NULL,
+	text_md    TEXT NOT NULL DEFAULT '',
+	created_at TEXT NOT NULL DEFAULT '',
+	created_by TEXT NOT NULL DEFAULT '',
+	changed_at TEXT NOT NULL DEFAULT ''
+);
+INSERT INTO new_desk_comments(rowid, gid, task_gid, text_md, created_at, created_by, changed_at)
+SELECT rowid, gid, task_gid, text_md, created_at, created_by, changed_at FROM desk_comments;
+DROP TABLE desk_comments;
+ALTER TABLE new_desk_comments RENAME TO desk_comments;
+CREATE INDEX desk_comments_task ON desk_comments(task_gid, created_at);
+`,
 }

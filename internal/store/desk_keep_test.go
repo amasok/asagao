@@ -65,8 +65,7 @@ func fillDesk(t *testing.T, s *Store) {
 	must(t, err)
 	b, err := s.DeskCreateTask(ctx, desk.NewTask{ProjectGID: p, SectionGID: sec, Name: "記事", DueOn: "2026-12-24"}, desk.ByTUI, testNow)
 	must(t, err)
-	_, err = s.db.ExecContext(ctx, "UPDATE desk_tasks SET sent_to = 'local:0123456789abcdef', sent_at = ? WHERE gid = ?", deskTime(testNow), b)
-	must(t, err)
+	setSent(t, s, b, sendSending, "local:0123456789abcdef", deskTime(testNow))
 }
 
 func checkDeskKept(t *testing.T, s *Store, before deskSnapshot, what string) {

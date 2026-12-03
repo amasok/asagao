@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -149,7 +150,10 @@ func pinDeskState(t *testing.T, path, g string) pinDeskRow {
 	}
 	defer db.Close()
 	var r pinDeskRow
-	if err := db.QueryRow(`SELECT maybe_in_asana_since, sent_to, send_target FROM desk_tasks WHERE gid = ?`, g).Scan(&r.maybe, &r.sentTo, &r.target); err != nil {
+	err = db.QueryRow(`SELECT CASE WHEN state = 'maybe' THEN since ELSE '' END,
+		CASE WHEN state IN ('sending', 'done') THEN dst_id ELSE '' END, target
+		FROM item_links WHERE kind = 'sent' AND src_place = 'desk' AND src_id = ?`, g).Scan(&r.maybe, &r.sentTo, &r.target)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
 	return r
@@ -166,7 +170,8 @@ func TestPinOfflineSendFamily(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`UPDATE desk_tasks SET maybe_in_asana_since = '2026-01-01T00:00:00Z', send_target = '{"project":"p1","section":"s1"}', sent_values = '{"name":"探すタスク"}' WHERE gid = ?`, g); err != nil {
+	if _, err := db.Exec(`INSERT INTO item_links(kind, src_place, src_id, dst_place, dst_id, state, since, target, sent_values)
+		VALUES('sent', 'desk', ?, 'asana', '', 'maybe', '2026-01-01T00:00:00Z', '{"project":"p1","section":"s1"}', '{"name":"探すタスク"}')`, g); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()

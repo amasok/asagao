@@ -43,12 +43,13 @@ func checkSendTarget(t readmodel.DeskSendTarget) error {
 }
 
 // DeskSendTask sends local-only task in.TaskGID to Asana, in one transaction: the right
-// to send it is taken by a conditional update (its sent_to must be empty), each task sent
-// (it, and its subtasks with IncludeSubtasks) is created in the cache as a "local:" task
-// with its create queued (the description converted by in.TaskNotes, a subtask under its
-// parent's local task, completed ones completed), with IncludeComments its comments are
-// queued too, and the desk rows record what they were sent as (sent_to, sent_at,
-// send_target, sent_values). Subtasks left out become top-level tasks, kept on the desk.
+// to send it is taken by a conditional write of its send (claimSendTx: never sent, or
+// returned), each task sent (it, and its subtasks with IncludeSubtasks) is created in the
+// cache as a "local:" task with its create queued (the description converted by
+// in.TaskNotes, a subtask under its parent's local task, completed ones completed), with
+// IncludeComments its comments are queued too, and their sends (item_links) record what
+// they were sent as (the local gid, when, where to, the values). Subtasks left out become
+// top-level tasks, kept on the desk.
 //
 // A task sent before (a second call) is not sent again: the result is that send, with
 // Already set. A task that may be in Asana already (maybe_in_asana_since) is refused with
@@ -135,14 +136,11 @@ func (s *Store) DeskSendTask(ctx context.Context, in readmodel.DeskSend, by stri
 			if err != nil {
 				return err
 			}
-			res, err := w.exec(`UPDATE desk_tasks SET sent_to = ?, sent_at = ?, send_target = ?, sent_values = ?, returned_at = ''
-				WHERE gid = ? AND sent_to = '' AND maybe_in_asana_since = ''`, local, w.at, string(tj), string(vj), t.GID)
+			claimed, err := claimSendTx(w.ctx, w.tx, deskRef(t.GID), gid.PlaceAsana, local, string(tj), string(vj), w.at)
 			if err != nil {
 				return err
 			}
-			if n, err := res.RowsAffected(); err != nil {
-				return err
-			} else if n != 1 {
+			if !claimed {
 				return fmt.Errorf("task %s is being sent already: %w", t.GID, ErrDeskSent)
 			}
 			localOf[t.GID] = local
@@ -165,8 +163,12 @@ func (s *Store) DeskSendTask(ctx context.Context, in readmodel.DeskSend, by stri
 			if err := addCommentLocal(w.ctx, w.tx, story, localOf[c.TaskGID], plain, html, in.Author, now); err != nil {
 				return err
 			}
-			if _, err := w.exec("UPDATE desk_comments SET sent_to = ? WHERE gid = ?", story, c.GID); err != nil {
+			claimed, err := claimSendTx(w.ctx, w.tx, deskRef(c.GID), gid.PlaceAsana, story, "", "", w.at)
+			if err != nil {
 				return err
+			}
+			if !claimed {
+				return fmt.Errorf("comment %s is being sent already: %w", c.GID, ErrDeskSent)
 			}
 		}
 		for _, t := range leftOut {
@@ -225,7 +227,7 @@ func previousSend(ctx context.Context, q dbQuerier, root readmodel.DeskTaskRow) 
 	}
 	for _, g := range sent {
 		cs, err := deskRows(ctx, q, scanDeskComment, `SELECT `+deskCommentColumns+` FROM desk_comments
-			WHERE sent_to = '' AND (task_gid = ?1 OR task_gid IN (SELECT gid FROM desk_tasks WHERE memo_for = ?1))
+			WHERE `+deskNotSent("desk_comments")+` AND (task_gid = ?1 OR task_gid IN (SELECT gid FROM desk_tasks WHERE memo_for = ?1))
 			ORDER BY created_at, rowid`, g)
 		if err != nil {
 			return out, err
@@ -297,12 +299,8 @@ func (s *Store) DeskClaimProjectSend(ctx context.Context, g string, by string, n
 			return nil
 		}
 		if p.SendingSince == "" {
-			res, err := w.exec("UPDATE desk_projects SET sending_since = ?, send_checks = 0 WHERE gid = ? AND sending_since = '' AND sent_to = ''",
-				w.at, g)
-			if err != nil {
-				return err
-			}
-			if n, err := res.RowsAffected(); err != nil || n != 1 {
+			claimed, err := claimSendTx(w.ctx, w.tx, deskRef(g), gid.PlaceAsana, "", "", "", w.at)
+			if err != nil || !claimed {
 				out.InProgress = true
 				return err
 			}
@@ -338,13 +336,7 @@ func (s *Store) DeskRetryProjectSend(ctx context.Context, g string, since time.T
 		if err != nil || !old.Equal(since) || p.SentTo != "" {
 			return nil
 		}
-		res, err := w.exec("UPDATE desk_projects SET sending_since = ?, send_checks = 0 WHERE gid = ? AND sending_since = ? AND sent_to = ''",
-			w.at, g, p.SendingSince)
-		if err != nil {
-			return err
-		}
-		n, err := res.RowsAffected()
-		won = n == 1
+		won, err = retrySendTx(w.ctx, w.tx, deskRef(g), p.SendingSince, w.at)
 		return err
 	})
 	return won, err
@@ -364,11 +356,9 @@ func (s *Store) DeskProjectSendFailed(ctx context.Context, g string, since time.
 			return nil // another call took it over
 		}
 		if unknown {
-			_, err = w.exec("UPDATE desk_projects SET send_checks = send_checks + 1 WHERE gid = ?", g)
-		} else {
-			_, err = w.exec("UPDATE desk_projects SET sending_since = '', send_checks = 0 WHERE gid = ?", g)
+			return sendCheckedTx(w.ctx, w.tx, deskRef(g), w.at)
 		}
-		return err
+		return returnSendTx(w.ctx, w.tx, deskRef(g), "", "", w.at)
 	})
 }
 
@@ -387,7 +377,7 @@ func (s *Store) DeskProjectSent(ctx context.Context, g, real string, by string, 
 			}
 			return nil
 		}
-		if _, err := w.exec("UPDATE desk_projects SET sent_to = ?, sending_since = '', send_checks = 0 WHERE gid = ?", real, g); err != nil {
+		if err := repointSendTx(w.ctx, w.tx, deskRef(g), gid.PlaceAsana, real, w.at); err != nil {
 			return err
 		}
 		if err := w.log(desk.ActionSendProject, g, g, p.Name); err != nil {
@@ -403,7 +393,7 @@ func (s *Store) DeskProjectSent(ctx context.Context, g, real string, by string, 
 // it would keep the project on the sidebar for ever.
 func (w *deskWrite) moveMemosOut(g string) error {
 	memos, err := deskRows(w.ctx, w.tx, scanDeskTask, "SELECT "+deskTaskColumnsOf("t")+` FROM desk_tasks t
-		WHERE t.project_gid = ? AND t.parent_gid = '' AND t.memo_for <> '' AND t.sent_to = ''
+		WHERE t.project_gid = ? AND t.parent_gid = '' AND t.memo_for <> '' AND `+deskNotSent("t")+`
 		ORDER BY COALESCE((SELECT s.position FROM desk_sections s WHERE s.gid = t.section_gid), 0), t.position, t.rowid`, g)
 	if err != nil {
 		return err
@@ -448,13 +438,8 @@ func (s *Store) DeskClaimProjectSections(ctx context.Context, g string, by strin
 				return nil // another call is making them
 			}
 		}
-		res, err := w.exec("UPDATE desk_projects SET sending_since = ? WHERE gid = ? AND sent_to <> '' AND sending_since = ?",
-			w.at, g, p.SendingSince)
-		if err != nil {
-			return err
-		}
-		n, err := res.RowsAffected()
-		if n == 1 {
+		held, err := holdSentTx(w.ctx, w.tx, deskRef(g), p.SendingSince, w.at, w.at)
+		if held {
 			token, ok = w.at, true
 		}
 		return err
@@ -466,7 +451,7 @@ func (s *Store) DeskClaimProjectSections(ctx context.Context, g string, by strin
 // unless another call took it over meanwhile.
 func (s *Store) DeskProjectSectionsDone(ctx context.Context, g, token string, by string, now time.Time) error {
 	return s.deskTx(ctx, by, now, func(w *deskWrite) error {
-		_, err := w.exec("UPDATE desk_projects SET sending_since = '' WHERE gid = ? AND sent_to <> '' AND sending_since = ?", g, token)
+		_, err := holdSentTx(w.ctx, w.tx, deskRef(g), token, "", w.at)
 		return err
 	})
 }
@@ -484,7 +469,7 @@ func (s *Store) DeskProjectSendRows(ctx context.Context, g string) (sections []r
 			return err
 		}
 		if toSend, err = deskRows(ctx, tx, scanDeskTask, "SELECT "+deskTaskColumnsOf("t")+` FROM desk_tasks t
-			WHERE t.project_gid = ? AND t.parent_gid = '' AND t.sent_to = '' AND t.maybe_in_asana_since = '' AND t.memo_for = ''
+			WHERE t.project_gid = ? AND t.parent_gid = '' AND NOT `+sendIn("t", sendSending, sendDone, sendMaybe)+` AND t.memo_for = ''
 			ORDER BY COALESCE((SELECT s.position FROM desk_sections s WHERE s.gid = t.section_gid), 0), t.position, t.rowid`, g); err != nil {
 			return err
 		}

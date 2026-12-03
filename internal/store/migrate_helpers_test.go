@@ -6,9 +6,32 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/amasok/asagao/internal/asana"
+)
+
+var (
+	// droppedColumns and droppedIndexes are the desk's send columns and their indexes as
+	// migration 27 made them, which migration 31 left out: rollbackTo makes them again.
+	droppedColumns = [][2]string{
+		{"desk_projects", "sent_to TEXT NOT NULL DEFAULT ''"},
+		{"desk_projects", "sending_since TEXT NOT NULL DEFAULT ''"},
+		{"desk_projects", "send_checks INTEGER NOT NULL DEFAULT 0"},
+		{"desk_tasks", "sent_to TEXT NOT NULL DEFAULT ''"},
+		{"desk_tasks", "sent_at TEXT NOT NULL DEFAULT ''"},
+		{"desk_tasks", "send_target TEXT NOT NULL DEFAULT ''"},
+		{"desk_tasks", "sent_values TEXT NOT NULL DEFAULT ''"},
+		{"desk_tasks", "maybe_in_asana_since TEXT NOT NULL DEFAULT ''"},
+		{"desk_tasks", "returned_at TEXT NOT NULL DEFAULT ''"},
+		{"desk_comments", "sent_to TEXT NOT NULL DEFAULT ''"},
+		{"desk_comments", "maybe_in_asana_since TEXT NOT NULL DEFAULT ''"},
+	}
+	droppedIndexes = []string{
+		"CREATE INDEX desk_tasks_sent_to ON desk_tasks(sent_to)",
+		"CREATE INDEX desk_comments_sent_to ON desk_comments(sent_to)",
+	}
 )
 
 // rollbackTo turns a fresh store back into one written before migration idx (and every
@@ -23,6 +46,20 @@ func rollbackTo(t *testing.T, db *sql.DB, idx int) {
 	var stmts []string
 	for i := len(migrations) - 1; i >= idx; i-- {
 		var add []string
+		if strings.Contains(migrations[i], "CREATE UNIQUE INDEX item_links_sent") {
+			// Migration 31 rebuilt the desk's tables without their send columns: those come
+			// back (empty) with their indexes, the sends moved to item_links go (they are not
+			// moved back), then item_links loses what it got.
+			for _, c := range droppedColumns {
+				stmts = append(stmts, fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s", c[0], c[1]))
+			}
+			stmts = append(stmts, droppedIndexes...)
+			stmts = append(stmts, "DELETE FROM item_links WHERE kind = 'sent'", "DROP INDEX item_links_sent")
+			for _, m := range column.FindAllStringSubmatch(migrations[i], -1) {
+				stmts = append(stmts, fmt.Sprintf("ALTER TABLE %s DROP COLUMN %s", m[1], m[2]))
+			}
+			continue
+		}
 		for _, m := range column.FindAllStringSubmatch(migrations[i], -1) {
 			add = append(add, fmt.Sprintf("ALTER TABLE %s DROP COLUMN %s", m[1], m[2]))
 		}

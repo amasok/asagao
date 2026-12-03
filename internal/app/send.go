@@ -1,0 +1,70 @@
+package app
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/amasok/asagao/internal/domain/gid"
+)
+
+// Sending a thing of one place to another (Issue #106 段 2, place design 1 章「送る」を
+// 「どこからどこへ」にする): SendInput says from what, to which place and where in it, and
+// the pair of places picks how (senders). For now only the desk's tasks to Asana; the
+// entry points still call Desk.Send (send_to_asana, task send, u).
+
+// SendInput is a send: From (the id of what is sent), To (the place it goes to), Target
+// (where in To, of the pair's type: for desk → Asana, a DeskAsanaTarget), and what goes
+// with it (its comments, its subtasks), or (DryRun) only what would be sent.
+type SendInput struct {
+	From     string
+	To       gid.Place
+	Target   any
+	Comments bool
+	Subtasks bool
+	DryRun   bool
+}
+
+// DeskAsanaTarget is where in Asana a desk task goes: one of Project (with Section),
+// Parent or MyTasks (DeskSendInput says how each is given).
+type DeskAsanaTarget struct {
+	Project string
+	Section string
+	Parent  string
+	MyTasks bool
+}
+
+// ErrSendUnsupported refuses a send between places that have no way to send (senders).
+var ErrSendUnsupported = worded(nil, "この組み合わせでは送れません", "send: not supported between these places")
+
+// sender sends in (its pair of places), asking check (nil: offline) what only the
+// destination can tell.
+type sender func(d *Desk, ctx context.Context, in SendInput, check DeskChecker) (DeskSendOutput, error)
+
+// sendPair is where a send goes from and to.
+type sendPair struct{ from, to gid.Place }
+
+// senders are the ways to send, by their pair of places.
+var senders = map[sendPair]sender{
+	{gid.PlaceDesk, gid.PlaceAsana}: sendDeskToAsana,
+}
+
+// SendTo sends in by the way its pair of places has (ErrSendUnsupported for none).
+func (d *Desk) SendTo(ctx context.Context, in SendInput, check DeskChecker) (DeskSendOutput, error) {
+	from := route(in.From)
+	s, ok := senders[sendPair{from, in.To}]
+	if !ok {
+		return DeskSendOutput{}, fmt.Errorf("%s → %s: %w", from, in.To, ErrSendUnsupported)
+	}
+	return s(d, ctx, in, check)
+}
+
+// sendDeskToAsana is the desk → Asana sender (Desk.sendToAsana): in.Target is a
+// DeskAsanaTarget.
+func sendDeskToAsana(d *Desk, ctx context.Context, in SendInput, check DeskChecker) (DeskSendOutput, error) {
+	t, ok := in.Target.(DeskAsanaTarget)
+	if !ok {
+		return DeskSendOutput{}, fmt.Errorf("send to Asana: the target is %T, not DeskAsanaTarget", in.Target)
+	}
+	return d.sendToAsana(ctx, DeskSendInput{GID: in.From, Project: t.Project, Section: t.Section, Parent: t.Parent,
+		MyTasks: t.MyTasks, IncludeSubtasks: in.Subtasks, IncludeComments: in.Comments, DryRun: in.DryRun}, check)
+}

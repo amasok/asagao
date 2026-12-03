@@ -67,10 +67,16 @@ func (w *deskWrite) restore(rows readmodel.DeskRows, out *readmodel.DeskRestored
 			return fmt.Errorf("local project %s: %w", p.GID, ErrDeskExists)
 		}
 		if _, err := w.exec(`INSERT INTO desk_projects(gid, name, notes_md, color, archived, position, created_at, created_by,
-			changed_at, changed_by, sent_to, sending_since, send_checks)
-			VALUES(?, ?, ?, ?, ?, (SELECT COALESCE(max(position), 0) + 1 FROM desk_projects), ?, ?, ?, ?, ?, '', 0)`,
-			p.GID, p.Name, p.NotesMD, p.Color, p.Archived, p.CreatedAt, p.CreatedBy, w.at, w.by, p.SentTo); err != nil {
+			changed_at, changed_by)
+			VALUES(?, ?, ?, ?, ?, (SELECT COALESCE(max(position), 0) + 1 FROM desk_projects), ?, ?, ?, ?)`,
+			p.GID, p.Name, p.NotesMD, p.Color, p.Archived, p.CreatedAt, p.CreatedBy, w.at, w.by); err != nil {
 			return err
+		}
+		// Sent to Asana: done again (a claim being held is not put back, as before).
+		if p.SentTo != "" && !gid.IsLocal(p.SentTo) {
+			if err := restoreSendTx(w.ctx, w.tx, deskRef(p.GID), sentRow{state: sendDone, dstID: p.SentTo}, w.at); err != nil {
+				return err
+			}
 		}
 		out.Projects = append(out.Projects, p.GID)
 	}
@@ -110,15 +116,16 @@ func (w *deskWrite) restore(rows readmodel.DeskRows, out *readmodel.DeskRestored
 			out.Moved = append(out.Moved, t.GID)
 		}
 		if _, err := w.exec(`INSERT INTO desk_tasks(gid, project_gid, section_gid, parent_gid, name, notes_md, completed,
-			completed_at, due_on, start_on, position, created_at, created_by, changed_at, changed_by, sent_to, sent_at,
-			send_target, sent_values, maybe_in_asana_since, returned_at, memo_for)
+			completed_at, due_on, start_on, position, created_at, created_by, changed_at, changed_by, memo_for)
 			VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
 				CASE WHEN ?11 > 0 THEN ?11 ELSE (SELECT COALESCE(max(position), 0) + 1 FROM desk_tasks
 					WHERE project_gid = ?2 AND section_gid = ?3 AND parent_gid = ?4) END,
-				?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)`,
+				?12, ?13, ?14, ?15, ?16)`,
 			t.GID, project, section, parent, t.Name, t.NotesMD, t.Completed, t.CompletedAt, t.DueOn, t.StartOn,
-			position, t.CreatedAt, t.CreatedBy, w.at, w.by, t.SentTo, t.SentAt, t.SendTarget, t.SentValues,
-			t.MaybeInAsanaSince, t.ReturnedAt, t.MemoFor); err != nil {
+			position, t.CreatedAt, t.CreatedBy, w.at, w.by, t.MemoFor); err != nil {
+			return err
+		}
+		if err := restoreSendTx(w.ctx, w.tx, deskRef(t.GID), deskTaskSentRow(t), w.at); err != nil {
 			return err
 		}
 		placed[t.GID] = project
@@ -138,8 +145,18 @@ func (w *deskWrite) restore(rows readmodel.DeskRows, out *readmodel.DeskRestored
 				return fmt.Errorf("the task of comment %s: %w", c.GID, err)
 			}
 		}
-		if _, err := w.exec(`INSERT INTO desk_comments(gid, task_gid, text_md, created_at, created_by, changed_at, sent_to, maybe_in_asana_since)
-			VALUES(?, ?, ?, ?, ?, ?, ?, ?)`, c.GID, c.TaskGID, c.TextMD, c.CreatedAt, c.CreatedBy, w.at, c.SentTo, c.MaybeInAsanaSince); err != nil {
+		if _, err := w.exec(`INSERT INTO desk_comments(gid, task_gid, text_md, created_at, created_by, changed_at)
+			VALUES(?, ?, ?, ?, ?, ?)`, c.GID, c.TaskGID, c.TextMD, c.CreatedAt, c.CreatedBy, w.at); err != nil {
+			return err
+		}
+		r := sentRow{state: deskSentState(c.SentTo, c.MaybeInAsanaSince, "")}
+		switch r.state {
+		case sendSending, sendDone:
+			r.dstID = c.SentTo
+		case sendMaybe:
+			r.since = c.MaybeInAsanaSince
+		}
+		if err := restoreSendTx(w.ctx, w.tx, deskRef(c.GID), r, w.at); err != nil {
 			return err
 		}
 		out.Comments = append(out.Comments, c.GID)
@@ -246,8 +263,8 @@ func (s *Store) DeskExport(ctx context.Context) (readmodel.DeskRows, error) {
 	var out readmodel.DeskRows
 	err := s.deskRead(ctx, func(tx *sql.Tx) error {
 		var err error
-		if out.Projects, err = deskRows(ctx, tx, scanDeskProject, "SELECT "+deskProjectColumns+` FROM desk_projects p
-			WHERE p.sent_to = '' OR EXISTS (SELECT 1 FROM desk_tasks t WHERE t.project_gid = p.gid AND `+deskTaskShown+`)
+		if out.Projects, err = deskRows(ctx, tx, scanDeskProject, "SELECT "+deskProjectColumnsOf("p")+` FROM desk_projects p
+			WHERE `+deskNotDone("p")+` OR EXISTS (SELECT 1 FROM desk_tasks t WHERE t.project_gid = p.gid AND `+deskTaskShown+`)
 			ORDER BY p.position, p.rowid`); err != nil {
 			return err
 		}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -146,6 +147,16 @@ var ErrSendTarget = worded(nil, "行き先は --project・--parent・--my-tasks 
 // send came back without knowing) is checked first with check (nil: offline); while that
 // cannot be told, it is refused with readmodel.ErrDeskMaybeInAsana.
 func (d *Desk) Send(ctx context.Context, in DeskSendInput, check DeskChecker) (DeskSendOutput, error) {
+	if !isDesk(in.GID) {
+		return DeskSendOutput{}, fmt.Errorf("send_to_asana needs a local-only (desk:) task, not %q", in.GID)
+	}
+	return d.SendTo(ctx, SendInput{From: in.GID, To: gid.PlaceAsana,
+		Target:   DeskAsanaTarget{Project: in.Project, Section: in.Section, Parent: in.Parent, MyTasks: in.MyTasks},
+		Comments: in.IncludeComments, Subtasks: in.IncludeSubtasks, DryRun: in.DryRun}, check)
+}
+
+// sendToAsana is Send, by way of SendTo (the desk → Asana sender).
+func (d *Desk) sendToAsana(ctx context.Context, in DeskSendInput, check DeskChecker) (DeskSendOutput, error) {
 	st, err := d.sendStore()
 	if err != nil {
 		return DeskSendOutput{}, err

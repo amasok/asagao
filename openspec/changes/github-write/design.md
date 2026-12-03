@@ -582,3 +582,16 @@ $ asagao task send desk:8f3a --github-project amasok/1 --issue-repo amasok/asaga
 20. **選ぶ一覧**: 単一選択の選択肢には `●` を付けるが、色は塗らない (詳細の読みモデルに選択肢の色が無い)。区切りの線のあとに「値を消す」。
 21. **ボードの列**: 「未設定」の列と、終わった Iteration の列 (Item があるときだけ出る) にも移せる (値を消す・終わった Iteration にする)。
 22. **`$` のフィールド**: Asana の「フィールドを編集」の一覧とは別に、GitHub の Item には Project のフィールドだけを並べる (担当・期日などは出さない)。
+
+### 段 2 (記録を移す)
+
+23. **読み方**: 手元の行の `sent_to`・`maybe_in_asana_since` などは、`desk*.go` の SELECT が `links_send.go` の列の式 (`item_links` を引く相関副問い合わせ) と条件の式 (`deskNotSent`・`deskNotDone`・`deskSentAs` など) で組み立てて読む。読みモデル (`readmodel.Desk*Row`) とその JSON (書き出し・`desk-deleted.jsonl`) の名前は今のまま。プロジェクトの「`sent_to = ''`」は「`done` でない」(送っている途中を含む)、タスク・コメントの「`sent_to = ''`」は「`sending`・`done` でない」と読み替える。手元の表と `item_links` の両方を名指す SQL は、手元の側 (`desk*.go`) が FROM を書き、`item_links` の部分は `links_send.go` の式を使う (archtest の 2 つの決まりのため)。
+24. **store の口の形**: 置き場所の設計 1 章の口を次のとおりにした。`kind` の引数は持たない (今は `sent` だけ)。`SetSendingTx` は作らず、仮の id は `claimSendTx` で権利を取るときに書く (手元の送信は、権利を取る前に仮の id が決まっている)。`RepointTx` は仮の id ではなく元 (`src`) で付け替える `repointSendTx` (手元の後始末が行を読んでから付け替えるため。今までどおり、元の状態にかかわらず `done` にする)。手元のプロジェクトのために `retrySendTx`・`sendCheckedTx`・`holdSentTx` (セクションを作る権利)、消すときの `dropSendTx`、戻すときの `restoreSendTx` を足した。どれも store の中の関数 (小文字) で、`links_send.go` にだけ置く。
+25. **戻ったコメント**: 送っている途中で戻ったコメント (確かに送られていない) は、行を消さずに `returned` にする (手元のタスクと同じ)。読むときは送っていないものと同じ。
+26. **戻すときの手元のプロジェクト**: JSONL の `sent_to` があれば `done` (`since` は空) で戻す。`sending_since` だけのもの (送っている途中) は、今までどおり戻さない (消すことが断られるので、ふつうは無い)。
+27. **送る組の map**: `app.SendInput{From, To, Target, Comments, Subtasks, DryRun}` と `Desk.SendTo`。手元 → Asana の `Target` は `app.DeskAsanaTarget`。`Desk.Send` (入り口が呼ぶ) は今の確かめ (`desk:` でないものを今の文で断る) のあと `SendTo` を通る。出力は今の `DeskSendOutput`。
+28. **テストの巻き戻し**: store のテストの `rollbackTo` と wire のテストの `undoNewestMigration` に、移行 31 で消した列と索引を作り直す手順を足した (送った記録は戻さない)。
+30. **移行 31 は表を作り直す**: 手元の 3 つの表は、`DROP COLUMN` 11 本ではなく、送る列の無い表を作って `rowid` (手元の並び) ごと写し、入れ替えて索引を作り直す。新しい store を開く時間が 2.5 倍になっていた (16ms → 41ms、作り直しで 24ms)。古いプロセスが消えた列で失敗するのは同じ。
+31. **戻すときの「送っている途中」**: JSONL の `sent_to` が `local:` (送っている途中) の行は、`sending` ではなく `maybe` (`since` は `sent_at`、無ければ戻した時刻) で戻す。手で書いた行が別のタスクの仮の id を名乗って、その付け替えに巻き込まれる (メモが消える) のを防ぐ。正しい写しには送っている途中の行は入らない (消すことが断られる)。
+32. **送った先から手元を引く**: `deskSentAs` は `gid IN (SELECT src_id FROM item_links WHERE dst_place='asana' AND dst_id=? …)` の形で `item_links_dst` の索引を使う (Asana のタスクを作るたびに引くので、手元の行を 1 行ずつなめない)。
+29. **docs/sync.md**: 「更新したら再起動」の段落に、移行 31 の前の版は手元のタスクを上げた作成の付け替えに失敗し、新しい版の照合で二重にならないことを足した。

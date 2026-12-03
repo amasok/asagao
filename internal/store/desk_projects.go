@@ -111,9 +111,9 @@ func (s *Store) DeskUpdateProject(ctx context.Context, g string, c desk.ProjectC
 func (s *Store) DeskProjects(ctx context.Context) ([]readmodel.ProjectView, error) {
 	var out []readmodel.ProjectView
 	err := s.deskRead(ctx, func(tx *sql.Tx) error {
-		ps, err := deskRows(ctx, tx, scanDeskProject, "SELECT "+deskProjectColumns+` FROM desk_projects p
-			WHERE p.sent_to = '' OR EXISTS (SELECT 1 FROM desk_tasks t WHERE t.project_gid = p.gid AND `+deskTaskShown+`)
-			ORDER BY position, rowid`)
+		ps, err := deskRows(ctx, tx, scanDeskProject, "SELECT "+deskProjectColumnsOf("p")+` FROM desk_projects p
+			WHERE `+deskNotDone("p")+` OR EXISTS (SELECT 1 FROM desk_tasks t WHERE t.project_gid = p.gid AND `+deskTaskShown+`)
+			ORDER BY p.position, p.rowid`)
 		if err != nil {
 			return err
 		}
