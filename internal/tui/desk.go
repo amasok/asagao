@@ -609,7 +609,7 @@ const deskRestoreHint = "(enter で戻す)"
 // back (a task, a project or a comment).
 func deskRestorable(action string) bool {
 	switch desk.Action(action) {
-	case desk.ActionDeleteTask, desk.ActionDeleteProject, desk.ActionDeleteComment:
+	case desk.ActionDeleteTask, desk.ActionDeleteProject, desk.ActionDeleteComment, desk.ActionDeleteAnchored:
 		return true
 	}
 	return false

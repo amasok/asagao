@@ -50,6 +50,7 @@ type DeskStore interface {
 	DeskDeleteTask(ctx context.Context, g string, by string, now time.Time, keep func(readmodel.DeskRows) error) (readmodel.DeskRows, error)
 	DeskDeleteProject(ctx context.Context, g string, by string, now time.Time, keep func(readmodel.DeskRows) error) (readmodel.DeskRows, error)
 	DeskDeleteComment(ctx context.Context, g string, by string, now time.Time, keep func(readmodel.DeskRows) error) (readmodel.DeskRows, error)
+	DeskDeleteAnchored(ctx context.Context, g string, by string, now time.Time, keep func(readmodel.DeskRows) error) (readmodel.DeskRows, error)
 	DeskRestore(ctx context.Context, rows readmodel.DeskRows, by string, now time.Time) (readmodel.DeskRestored, error)
 	DeskExport(ctx context.Context) (readmodel.DeskRows, error)
 

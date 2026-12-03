@@ -31,6 +31,9 @@ const (
 	// detailThreadLines lines (the ; screen shows them all).
 	detailThreadShown = 2
 	detailThreadLines = 2
+	// anchorTextShown is how many lines of a comment the ; screen shows until enter shows
+	// it whole.
+	anchorTextShown = 20
 	// anchorBarCells: the most cells of a row's ■□ bar of 進み具合.
 	anchorBarCells = 10
 	// anchorTemplate is the first line of the editor's file of a thread comment.
@@ -73,6 +76,16 @@ func (m *Model) anchorMark(a readmodel.DeskAnchorSummary) string {
 		text += " " + who
 	}
 	return text
+}
+
+// oneLineAnchored is a with the names of its subtasks on one line (an agent may name a
+// task over several lines: a line of its own on the screen could pass for a heading).
+func oneLineAnchored(a readmodel.DeskAnchored) readmodel.DeskAnchored {
+	a.Name = desk.OneLine(a.Name)
+	for i := range a.Subtasks {
+		a.Subtasks[i].Name = desk.OneLine(a.Subtasks[i].Name)
+	}
+	return a
 }
 
 // --- the detail's sections ---
@@ -121,10 +134,9 @@ func (m *Model) anchoredThreadSection(a readmodel.DeskAnchored, w int) string {
 	}
 	for _, c := range a.Comments {
 		b.WriteString("  " + m.anchorCommentHeading(c, max(1, w-2), false) + "\n")
-		lines := m.anchorTextLines(c.TextMD, max(4, w-2))
-		if len(lines) > detailThreadLines {
-			lines = lines[:detailThreadLines]
-			lines[detailThreadLines-1] = ansi.Truncate(lines[detailThreadLines-1]+" …", max(4, w-2), "…")
+		lines, more := m.anchorTextLines(c.TextMD, max(4, w-2), detailThreadLines)
+		if more && len(lines) > 0 {
+			lines[len(lines)-1] = ansi.Truncate(lines[len(lines)-1]+" …", max(4, w-2), "…")
 		}
 		for _, l := range lines {
 			b.WriteString("  " + l + "\n")
@@ -189,8 +201,14 @@ func (m *Model) anchorCommentHeading(c readmodel.DeskCommentRow, w int, selected
 }
 
 // anchorTextLines are the lines of a thread comment's text in w columns, each starting
-// with the bar (format.ThreadText), wrapped.
-func (m *Model) anchorTextLines(md string, w int) []string {
+// with the bar (format.ThreadText), wrapped: all of them (shown < 0), or the first shown
+// and whether there are more. Only the text that can be shown is wrapped (a comment may
+// be 65,000 characters, and there may be 500 of them).
+func (m *Model) anchorTextLines(md string, w, shown int) ([]string, bool) {
+	more := false
+	if shown >= 0 {
+		md, more = textHead(md, shown, shown*max(1, w))
+	}
 	var out []string
 	bar := desk.TextBar + " "
 	for _, l := range format.ThreadText(md) {
@@ -199,7 +217,28 @@ func (m *Model) anchorTextLines(md string, w int) []string {
 			out = append(out, m.st.dim.Render(desk.TextBar)+" "+part)
 		}
 	}
-	return out
+	if shown >= 0 && len(out) > shown {
+		out, more = out[:shown], true
+	}
+	return out, more
+}
+
+// textHead is the head of s of at most lines lines and runes runes (sure to give that
+// many wrapped lines at most... or more of them: the caller cuts), and whether s goes on.
+func textHead(s string, lines, runes int) (string, bool) {
+	n, r := 0, 0
+	for i, c := range s {
+		if r >= runes {
+			return s[:i], true
+		}
+		r++
+		if c == '\n' {
+			if n++; n >= lines {
+				return s[:i], strings.TrimSpace(s[i:]) != ""
+			}
+		}
+	}
+	return s, false
 }
 
 // --- the ; screen ---
@@ -211,10 +250,12 @@ type anchorScreen struct {
 	found     bool // the Asana task is in the cache
 	loaded    bool
 	err       string
-	cursor    int  // over its items: the subtasks, then the comments
-	top       int  // the first line on screen (it scrolls)
-	follow    bool // the last item is selected: a new comment is followed
-	space     bool // space was pressed: Z deletes
+	cursor    int    // over its items: the subtasks, then the comments
+	top       int    // the first line on screen (it scrolls)
+	off       int    // lines scrolled within the selected item (ctrl+d/ctrl+u), when it is taller than the screen
+	full      string // the comment shown whole (enter); the others show anchorTextShown lines
+	follow    bool   // the last item is selected: a new comment is followed
+	space     bool   // space was pressed: Z deletes
 }
 
 type anchorLoadedMsg struct {
@@ -238,7 +279,7 @@ func (m *Model) openAnchorOfTask() tea.Cmd {
 	if t == nil {
 		return nil
 	}
-	return m.openAnchor(t.GID, t.Name)
+	return m.openAnchor(t.GID, desk.OneLine(t.Name))
 }
 
 // openAnchor opens the ; screen of Asana task g (named name until it is read).
@@ -252,7 +293,7 @@ func (m *Model) loadAnchor(g string) tea.Cmd {
 	st := m.deps.App
 	return func() tea.Msg {
 		a, err := st.Query().Anchored(m.ctx, g, 0)
-		msg := anchorLoadedMsg{gid: g, data: a, err: err}
+		msg := anchorLoadedMsg{gid: g, data: oneLineAnchored(a), err: err}
 		if r, rerr := st.Query().ReadTask(m.ctx, g); rerr == nil && r.Task != nil {
 			msg.found = true
 		}
@@ -272,6 +313,11 @@ func (m *Model) applyAnchor(msg anchorLoadedMsg) {
 		return
 	}
 	selected := m.anchorSelectedGID()
+	defer func() {
+		if m.anchorSelectedGID() != selected {
+			v.off = 0 // (the scroll was within what was selected)
+		}
+	}()
 	v.data, v.found, v.loaded, v.err = msg.data, msg.found, true, ""
 	if msg.data.Name != "" {
 		v.name = msg.data.Name
@@ -358,8 +404,16 @@ func (m *Model) anchorLines(w int) ([]string, []int) {
 		at = append(at, len(lines))
 		selected := len(d.Subtasks)+i == v.cursor
 		lines = append(lines, "  "+m.anchorCommentHeading(c, w-2, selected))
-		for _, l := range m.anchorTextLines(c.TextMD, w-2) {
+		shown := anchorTextShown
+		if c.GID == v.full {
+			shown = -1
+		}
+		text, more := m.anchorTextLines(c.TextMD, w-2, shown)
+		for _, l := range text {
 			lines = append(lines, "  "+l)
+		}
+		if more {
+			lines = append(lines, "  "+m.st.dim.Render(desk.TextBar+" … 続きがあります（enter で全文）"))
 		}
 	}
 	return lines, at
@@ -369,7 +423,8 @@ func (m *Model) renderAnchor(w, h int) string {
 	v := &m.anchorView
 	lines, at := m.anchorLines(max(10, w-4))
 	bodyH := max(1, h-3)
-	// The selected item stays on screen: its heading, and as much of its text as fits.
+	// The selected item stays on screen: its heading, and as much of its text as fits; one
+	// taller than the screen scrolls by ctrl+d/ctrl+u (v.off).
 	if v.cursor >= 0 && v.cursor < len(at) {
 		start, end := at[v.cursor], len(lines)
 		if v.cursor+1 < len(at) {
@@ -378,11 +433,18 @@ func (m *Model) renderAnchor(w, h int) string {
 		if v.follow {
 			end = len(lines)
 		}
-		if end-v.top > bodyH {
-			v.top = end - bodyH
-		}
-		if start < v.top || end-start > bodyH {
-			v.top = start
+		switch {
+		case end-start > bodyH:
+			v.off = clamp(v.off, 0, end-start-bodyH)
+			v.top = start + v.off
+		default:
+			v.off = 0
+			if end-v.top > bodyH {
+				v.top = end - bodyH
+			}
+			if start < v.top {
+				v.top = start
+			}
 		}
 	}
 	v.top = clamp(v.top, 0, max(0, len(lines)-bodyH))
@@ -391,8 +453,11 @@ func (m *Model) renderAnchor(w, h int) string {
 
 // anchorFooter is the footer of the ; screen.
 func (m *Model) anchorFooter() [][2]string {
-	return [][2]string{{"j/k", "移動"}, {"a", "サブタスク"}, {"c", "発言"}, {"C", "エディタ"}, {"x", "完了"}, {"e", "直す"},
-		{"m", "動かす"}, {"space Z", "消す"}, {"esc", "戻る"}}
+	out := [][2]string{{"j/k", "移動"}, {"enter", "全文"}, {"ctrl+d/u", "スクロール"}}
+	if v := &m.anchorView; !v.loaded || v.found { // (nothing new hangs on a task not in the cache)
+		out = append(out, [2]string{"a", "サブタスク"}, [2]string{"c", "発言"}, [2]string{"C", "エディタ"})
+	}
+	return append(out, [][2]string{{"x", "完了"}, {"e", "直す"}, {"m", "動かす"}, {"space Z", "消す"}, {"esc", "戻る"}}...)
 }
 
 func (m *Model) handleAnchorKey(key string) tea.Cmd {
@@ -408,9 +473,22 @@ func (m *Model) handleAnchorKey(key string) tea.Cmd {
 	move := func(i int) {
 		v.cursor = clamp(i, 0, max(0, n-1))
 		v.follow = v.cursor == n-1
+		v.off = 0
 	}
+	page := max(1, (m.height-3)/2)
 	s, c := m.anchorItem(v.cursor)
 	switch key {
+	case "ctrl+d", "pgdown":
+		v.off += page
+	case "ctrl+u", "pgup":
+		v.off = max(0, v.off-page)
+	case "enter":
+		switch {
+		case c != nil && v.full == c.GID:
+			v.full, v.off = "", 0
+		case c != nil:
+			v.full = c.GID
+		}
 	case "esc", "q", "backspace", ";":
 		m.closeOverlay(overlayAnchor)
 		return m.reloadShown() // (the row's mark, the detail)
@@ -583,7 +661,8 @@ type anchorChoice struct {
 	op        string // anchorOpDelete, anchorOpDeleteAll, anchorOpMove
 	gid, name string // the subtask or comment (anchorOpDelete, anchorOpMove), the Asana task (anchorOpDeleteAll)
 	comment   bool   // anchorOpDelete: gid is a comment
-	// anchorOpDeleteAll: what hangs on the task, deleted one by one
+	// anchorOpDeleteAll: what hangs on the task as read for the question (to count it; what
+	// is deleted is what is there then)
 	subtasks, comments []string
 }
 
@@ -671,18 +750,12 @@ func (m *Model) handleAnchorPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 			return nil, true
 		}
 		return func() tea.Msg {
-			// One by one: each is kept (and put back from 手元の動き) as a delete of its own.
-			for _, g := range ch.subtasks {
-				if _, err := d.DeleteTask(m.ctx, g); err != nil {
-					return writeDoneMsg{err: deskDeleteErr(err)}
-				}
+			// At once, as it is when deleted (what another process deleted meanwhile is
+			// not there): one record and one row of 手元の動き put it all back.
+			if _, err := d.DeleteAnchored(m.ctx, ch.gid); err != nil {
+				return writeDoneMsg{err: deskDeleteErr(err)}
 			}
-			for _, g := range ch.comments {
-				if _, err := d.DeleteComment(m.ctx, g); err != nil {
-					return writeDoneMsg{err: deskDeleteErr(err)}
-				}
-			}
-			return writeDoneMsg{status: "消しました: " + ch.name + " の手元のサブタスクと会話（「" + markLocal + " " + deskActivityName + "」から戻せます）"}
+			return writeDoneMsg{status: "消しました: " + ch.name + " の手元のサブタスクと会話（「" + markLocal + " " + deskActivityName + "」からまとめて戻せます）"}
 		}, true
 	}
 	return nil, true
@@ -854,7 +927,7 @@ func (m *Model) confirmDeleteAnchored() tea.Cmd {
 	st, g := m.deps.App, a.TaskGID
 	return func() tea.Msg {
 		data, err := st.Query().Anchored(m.ctx, g, 0)
-		return anchorDeleteAskMsg{gid: g, data: data, err: err}
+		return anchorDeleteAskMsg{gid: g, data: oneLineAnchored(data), err: err}
 	}
 }
 

@@ -493,7 +493,8 @@ func (m *Model) loadDetail(gid string) tea.Cmd {
 		msg := detailLoadedMsg{seq: seq, gid: gid, d: d, me: me, startOffered: offered, err: err}
 		if err == nil && !d.Place.IsDesk() {
 			msg.pulls, _ = st.Query().PullsOfTask(m.ctx, d.GID) // none on an error: the rest is shown
-			msg.anchored, _ = st.Query().Anchored(m.ctx, d.GID, detailThreadShown)
+			a, _ := st.Query().Anchored(m.ctx, d.GID, detailThreadShown)
+			msg.anchored = oneLineAnchored(a)
 		}
 		return msg
 	}

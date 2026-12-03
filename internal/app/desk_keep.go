@@ -24,7 +24,7 @@ import (
 type DeskDeletedRecord struct {
 	At   string `json:"at"`
 	By   string `json:"by"`
-	Kind string `json:"kind"` // "task", "project", "comment"
+	Kind string `json:"kind"` // "task", "project", "comment", "anchored" (what is placed on an Asana task)
 	GID  string `json:"gid"`
 	// TaskGID is a deleted comment's task (the target of its activity row).
 	TaskGID string             `json:"task_gid,omitempty"`
@@ -32,9 +32,11 @@ type DeskDeletedRecord struct {
 }
 
 // Name is the name of what the record removed: the project's, or the task's (a comment's
-// task's).
+// task's), or the Asana task's whose placed things it removed.
 func (r DeskDeletedRecord) Name() string {
 	switch {
+	case r.Kind == "anchored" && len(r.Rows.Anchors) > 0:
+		return r.Rows.Anchors[0].Name
 	case len(r.Rows.Projects) > 0:
 		return r.Rows.Projects[0].Name
 	case len(r.Rows.Tasks) > 0:
@@ -166,6 +168,19 @@ func (d *Desk) DeleteComment(ctx context.Context, g string) (DeskDeleted, error)
 	return out, err
 }
 
+// DeleteAnchored deletes everything placed on Asana task g (its local-only subtasks and
+// its thread) at once, kept first as DeleteTask keeps them (one record, put back at once).
+func (d *Desk) DeleteAnchored(ctx context.Context, g string) (DeskDeleted, error) {
+	if err := d.ready(); err != nil {
+		return DeskDeleted{}, err
+	}
+	now := d.Clock()
+	var out DeskDeleted
+	rows, err := d.Store.DeskDeleteAnchored(ctx, g, d.By, now, d.keeper("anchored", g, "", now, &out.BackupPath))
+	out.Rows = rows
+	return out, err
+}
+
 // Deleted returns the records of backups/desk-deleted.jsonl, newest first. A line that
 // cannot be read is skipped (the file is the user's too).
 func (d *Desk) Deleted(ctx context.Context) ([]DeskDeletedRecord, error) {
@@ -207,6 +222,8 @@ func (d *Desk) RestoreActivity(ctx context.Context, a readmodel.DeskActivity) (r
 		kind = "project"
 	case desk.ActionDeleteComment:
 		kind = "comment"
+	case desk.ActionDeleteAnchored:
+		kind = "anchored"
 	default:
 		return readmodel.DeskRestored{}, fmt.Errorf("activity %d (%s) is not a delete", a.ID, a.Action)
 	}

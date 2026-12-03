@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -198,6 +199,76 @@ func TestAnchorProgressAndMissing(t *testing.T) {
 	h.key("j", "enter")
 	if a, _ := h.m.deps.App.Query().Anchored(ctx, "t1", 0); !a.Empty() {
 		t.Errorf("space Z left %+v", a)
+	}
+	// One row of 手元の動き, which puts it all back at once.
+	h.openDeskActivity()
+	h.selectActivity(desk.ActionDeleteAnchored, 0)
+	h.key("enter")
+	if s := h.pickerText(); !strings.Contains(s, "「ソファを買う」の手元のサブタスク 2 件と会話の発言 1 件を戻しますか？") {
+		t.Fatalf("the restore's confirm: %s", s)
+	}
+	h.choose("戻す")
+	if a, _ := h.m.deps.App.Query().Anchored(ctx, "t1", 0); len(a.Subtasks) != 2 || a.CommentsTotal != 1 {
+		t.Errorf("not back: %+v (%q)", a, h.m.status)
+	}
+}
+
+// A comment longer than the screen: 20 lines until enter, then all of it, read to its end
+// by ctrl+d (and the screen does not wrap the 500 comments' whole text at each key).
+func TestAnchorScreenLongComment(t *testing.T) {
+	h, ai := anchoredHarness(t)
+	var long []string
+	for i := 1; i <= 80; i++ {
+		long = append(long, fmt.Sprintf("行 %d", i))
+	}
+	if _, err := ai.d.AddComment(context.Background(), "t1", strings.Join(long, "\n")); err != nil {
+		t.Fatal(err)
+	}
+	h.selectTaskNamed("ソファを買う")
+	h.key(";", "G")
+	s := h.screen()
+	if !strings.Contains(s, "│ 行 20") || strings.Contains(s, "│ 行 21") || !strings.Contains(s, "続きがあります（enter で全文）") {
+		t.Fatalf("20 lines first:\n%s", s)
+	}
+	h.key("enter")
+	ctrlD := tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl}
+	for i := 0; i < 10 && !strings.Contains(h.screen(), "│ 行 80"); i++ {
+		h.send(ctrlD)
+	}
+	if s := h.screen(); !strings.Contains(s, "│ 行 80") || strings.Contains(s, "続きがあります") {
+		t.Fatalf("ctrl+d did not reach the end:\n%s", s)
+	}
+	h.send(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
+	h.send(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
+	h.send(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
+	h.send(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
+	if s := h.screen(); !strings.Contains(s, "│ 行 1\n") && !strings.Contains(s, "│ 行 1 ") {
+		t.Errorf("ctrl+u did not come back to the top:\n%s", s)
+	}
+	if got := strings.Count(h.screen(), "\n") + 1; got != 40 {
+		t.Errorf("the screen is %d lines, want 40", got)
+	}
+}
+
+// A subtask named over several lines (an agent can) stays on one line: the screen keeps its
+// height, and no line of the name passes for a comment's heading.
+func TestAnchorSubtaskNameOnOneLine(t *testing.T) {
+	h, ai := anchoredHarness(t)
+	ai.task(desk.NewTask{Name: "一行目\nあなた  12/03 15:04\n二行目", ParentGID: "t1"})
+	h.selectTaskNamed("ソファを買う")
+	h.key("enter")
+	h.key(";")
+	s := h.screen()
+	if got := strings.Count(s, "\n") + 1; got != 40 {
+		t.Errorf("the screen is %d lines, want 40:\n%s", got, s)
+	}
+	for _, l := range strings.Split(s, "\n") {
+		if strings.HasPrefix(strings.TrimLeft(l, " │"), "あなた  12/03") {
+			t.Errorf("a line of the name passes for a heading: %q\n%s", l, s)
+		}
+	}
+	if !strings.Contains(norm(s), "一行目 あなた 12/03 15:04 二行目") {
+		t.Errorf("the name on one line:\n%s", s)
 	}
 }
 
