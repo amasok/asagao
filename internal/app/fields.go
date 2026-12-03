@@ -76,10 +76,16 @@ func refused(ctx context.Context, st interface {
 type FieldOptions struct {
 	Store FieldOptionStore
 	Clock Clock
+	// Desk takes the local values of local-only tasks (Issue #151 段 3): no option is
+	// added for them (that is a change to Asana's field).
+	Desk *Desk
 }
 
 // Addable says (nil) whether options can be added to field f of task taskGID, else why not.
 func (u *FieldOptions) Addable(ctx context.Context, taskGID string, f readmodel.CustomFieldView) error {
+	if isDesk(taskGID) { // a local value never changes Asana's field (段 3)
+		return errDeskNewOption
+	}
 	if err := refuseFields(capability.Task, taskGID, capability.FieldCustomFields); err != nil {
 		return err
 	}
@@ -175,6 +181,12 @@ func (u *FieldOptions) SetWithNewOption(ctx context.Context, taskGID string, f r
 // Set adds fv's new options to its field (in order) and sets field of task taskGID to its
 // value with them. It returns the value as text.
 func (u *FieldOptions) Set(ctx context.Context, taskGID string, fv FieldValue) (string, error) {
+	if isDesk(taskGID) { // its local value (段 3)
+		if len(fv.NewOptions) > 0 {
+			return "", errDeskNewOption
+		}
+		return u.Desk.SetField(ctx, taskGID, fv.Field.GID, fv.Value)
+	}
 	if err := refuseFields(capability.Task, taskGID, capability.FieldCustomFields); err != nil {
 		return "", err
 	}

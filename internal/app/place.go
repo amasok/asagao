@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -210,6 +211,18 @@ func (t *Tasks) RefuseUnsupported(g string, in UpdateTaskInput, rel RelationsInp
 		given{capability.FieldDependents, len(rel.AddDependents)+len(rel.RemoveDependents) > 0},
 		given{capability.FieldCustomFields, customFields},
 	)...)
+}
+
+// RefuseUnsupportedAt is RefuseUnsupported, except that a local-only task placed in an
+// Asana project or under an Asana task has custom fields (Issue #151 段 3): those of
+// where it is placed (and the values it keeps of fields it can no longer have).
+func (t *Tasks) RefuseUnsupportedAt(ctx context.Context, g string, in UpdateTaskInput, rel RelationsInput, customFields bool) error {
+	if customFields && isDesk(g) && t.Desk != nil && t.Desk.Store != nil {
+		if has, err := t.Desk.Store.DeskHasFields(ctx, g); err == nil && has {
+			customFields = false
+		}
+	}
+	return t.RefuseUnsupported(g, in, rel, customFields)
 }
 
 // RefuseUnsupported refuses, before anything is resolved or written, the fields of an
