@@ -246,6 +246,7 @@ func genMarkInline(r *rand.Rand, depth int) string {
 // email addresses, over line breaks and blank lines) keeps its styles over the round trip,
 // and the round trip is stable.
 func TestEmphasisRandomRoundTrip(t *testing.T) {
+	t.Parallel()
 	r := rand.New(rand.NewSource(58))
 	fails := 0
 	for i := 0; i < 8000 && fails < 8; i++ {

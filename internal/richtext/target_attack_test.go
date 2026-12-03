@@ -74,6 +74,7 @@ var tagRe = regexp.MustCompile(`<[^>]*>`)
 var wRe = regexp.MustCompile(`w\d+w`)
 
 func TestTargetRandomAttack(t *testing.T) {
+	t.Parallel()
 	r := rand.New(rand.NewSource(63))
 	for i := 0; i < 4000; i++ {
 		n := 0

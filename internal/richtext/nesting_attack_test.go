@@ -89,8 +89,15 @@ func roundtrip(in string) (md1, h1, md2, h2 string) {
 	return
 }
 
+// oneTrip is the first half of roundtrip, for the checks that look only at h1 (Issue #146:
+// the second trip doubled their time under -race and was thrown away).
+func oneTrip(in string) (h1 string) {
+	return FromMarkdown(ToEditableMarkdown(in))
+}
+
 // Deeply mixed quote/list/pre/empty-item trees must settle after one round trip.
 func TestNestedStructuresStable(t *testing.T) {
+	t.Parallel()
 	r := rand.New(rand.NewSource(4849))
 	fails := 0
 	for i := 0; i < 60000 && fails < 8; i++ {
@@ -110,6 +117,7 @@ func TestNestedStructuresStable(t *testing.T) {
 
 // Characters must not appear out of nowhere: no stray backslash line, no &#32; text.
 func TestNoLeakedFillers(t *testing.T) {
+	t.Parallel()
 	r := rand.New(rand.NewSource(52))
 	fails := 0
 	for i := 0; i < 60000 && fails < 8; i++ {
@@ -123,7 +131,7 @@ func TestNoLeakedFillers(t *testing.T) {
 		if strings.Contains(in, "\\") || strings.Contains(in, "&amp;#32;") || strings.Contains(in, "&#32;") {
 			continue
 		}
-		_, h1, _, _ := roundtrip(in)
+		h1 := oneTrip(in)
 		doc, _ := html.Parse(strings.NewReader(h1))
 		txt := nodeText(doc)
 		if strings.Contains(txt, "\\") || strings.Contains(txt, "&#32;") || strings.Contains(txt, "&#") {
@@ -146,6 +154,7 @@ func nodeText(n *html.Node) string {
 
 // Visible (non-space) characters are neither lost nor added by one round trip.
 func TestNonSpaceCharsPreserved(t *testing.T) {
+	t.Parallel()
 	r := rand.New(rand.NewSource(51))
 	strip := func(s string) string {
 		doc, _ := html.Parse(strings.NewReader(s))
@@ -168,7 +177,7 @@ func TestNonSpaceCharsPreserved(t *testing.T) {
 			continue
 		}
 		// markdown-looking lines ("# h", "- x", "1. y", "> q") are escaped, so they stay text
-		_, h1, _, _ := roundtrip(in)
+		h1 := oneTrip(in)
 		if strip(in) != strip(h1) {
 			fails++
 			t.Errorf("chars changed\nin %q\nh1 %q\n a %q\n b %q", in, h1, strip(in), strip(h1))

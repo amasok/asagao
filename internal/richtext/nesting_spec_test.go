@@ -214,6 +214,7 @@ func genUserMarkdown(r *rand.Rand) (string, []string) {
 // Whatever the user writes, FromMarkdown sends rich text Asana accepts, keeps every word,
 // and is stable through another trip (#60).
 func TestUserMarkdownFollowsNestingRules(t *testing.T) {
+	t.Parallel()
 	r := rand.New(rand.NewSource(60))
 	fails := 0
 	for i := 0; i < 30000 && fails < 8; i++ {
@@ -276,6 +277,7 @@ func textAfterNestedList(s string) bool {
 // Rich text with nesting Asana does not take (which it does not send, but a broken cache or
 // another client might hold) comes back from an edit as rich text it takes.
 func TestEditedRichTextFollowsNestingRules(t *testing.T) {
+	t.Parallel()
 	r := rand.New(rand.NewSource(6060))
 	fails := 0
 	for i := 0; i < 20000 && fails < 8; i++ {
@@ -289,7 +291,7 @@ func TestEditedRichTextFollowsNestingRules(t *testing.T) {
 			}
 		}
 		in := sb.String() + "</body>"
-		if _, h1, _, _ := roundtrip(in); nestingViolation(h1) != "" {
+		if h1 := oneTrip(in); nestingViolation(h1) != "" {
 			fails++
 			t.Errorf("%s\nin %q\nh1 %q", nestingViolation(h1), in, h1)
 		}
