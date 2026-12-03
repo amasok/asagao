@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -64,7 +65,33 @@ func (t *Tasks) Create(ctx context.Context, in CreateTaskInput) (WriteResult, er
 	if g == "" && err != nil {
 		return WriteResult{}, err
 	}
-	return wrote(place, g), err
+	r := wrote(place, g)
+	if err == nil && place == gid.PlaceDesk && in.Parent == "" {
+		r.Placed = t.deskPlaced(ctx, g, in.Project)
+	}
+	return r, err
+}
+
+// deskPlaced is where new local-only task g went (nil when it cannot be read): arg is the
+// project as it was given.
+func (t *Tasks) deskPlaced(ctx context.Context, g, arg string) *DeskPlaced {
+	if t.Desk == nil || t.Desk.Store == nil {
+		return nil
+	}
+	r, err := t.Desk.Store.DeskTaskRecord(ctx, g)
+	if err != nil {
+		return nil
+	}
+	p := DeskPlaced{ProjectGID: r.ProjectGID, InAsana: desk.IsAnchor(r.ProjectGID)}
+	if p.ProjectName, p.SectionName, err = t.Desk.Store.DeskPlaceNames(ctx, r.ProjectGID, r.SectionGID); err != nil {
+		return nil
+	}
+	if !p.InAsana && arg != "" && !isDesk(arg) { // (by the whole name only, as a task is placed)
+		if _, err := asanaPlace(ctx, t.Desk, t.Store.ResolveProject, arg); err == nil {
+			p.AlsoInAsana = true
+		}
+	}
+	return &p
 }
 
 // create is Create, saying where the task went: the place createPlace chooses, by the

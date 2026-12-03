@@ -38,6 +38,9 @@ func (w *deskWrite) anchorTask(g string) (string, error) {
 	} else if err != nil {
 		return "", err
 	}
+	if err := w.checkNotDeleted(OpDeleteTask, g, "タスク"); err != nil {
+		return "", err
+	}
 	name = desk.OneLine(name)
 	_, err = w.exec(`INSERT INTO desk_anchors(gid, kind, name, created_at, changed_at) VALUES(?1, ?2, ?3, ?4, ?4)
 		ON CONFLICT(gid) DO UPDATE SET name = ?3, changed_at = ?4`, g, anchorKindTask, name, w.at)
@@ -50,10 +53,13 @@ func (w *deskWrite) touchAnchor(g string) error {
 	if !desk.IsAnchor(g) {
 		return nil
 	}
-	_, err := w.exec(`INSERT INTO desk_anchors(gid, kind, name, created_at, changed_at)
-		VALUES(?1, ?2, COALESCE((SELECT name FROM tasks WHERE gid = ?1), ''), ?3, ?3)
-		ON CONFLICT(gid) DO UPDATE SET changed_at = ?3,
-			name = COALESCE((SELECT name FROM tasks WHERE gid = ?1), desk_anchors.name)`, g, anchorKindTask, w.at)
+	name, cached, err := w.cachedName("tasks", g)
+	if err != nil {
+		return err
+	}
+	_, err = w.exec(`INSERT INTO desk_anchors(gid, kind, name, created_at, changed_at) VALUES(?1, ?2, ?3, ?4, ?4)
+		ON CONFLICT(gid) DO UPDATE SET changed_at = ?4, name = CASE WHEN ?5 THEN ?3 ELSE desk_anchors.name END`,
+		g, anchorKindTask, name, w.at, cached)
 	return err
 }
 
@@ -83,8 +89,16 @@ func anchorOf(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow) (string
 	return "", nil
 }
 
-// touchAnchorOf is touchAnchor of the Asana task t hangs on, if any.
+// touchAnchorOf is touchAnchor of the Asana task t hangs on, or touchPlace of the Asana
+// project and section it is placed in, if any.
 func (w *deskWrite) touchAnchorOf(t readmodel.DeskTaskRow) error {
+	if desk.IsAnchor(t.ProjectGID) {
+		project, section, err := placedOf(w.ctx, w.tx, t)
+		if err != nil {
+			return err
+		}
+		return w.touchPlace(project, section)
+	}
 	if t.ProjectGID != "" {
 		return nil
 	}
@@ -128,10 +142,19 @@ func (w *deskWrite) checkThread(g string, more int) error {
 }
 
 // errPlacedSend refuses to send a local-only task that hangs on an Asana task (its
-// subtasks' tree has no project): sending those comes later (Issue #151, design 段 4).
-// Move it to a local project first.
-func errPlacedSend(g string) error {
-	return fmt.Errorf("task %s hangs on an Asana task; sending it is not supported yet (move it to a local project with move_task first)", g)
+// subtasks' tree has no project) or is placed in an Asana project: sending those comes
+// later (Issue #151, design 段 4). Move it to a local project first.
+func errPlacedSend(t readmodel.DeskTaskRow) error {
+	if desk.IsAnchor(t.ProjectGID) {
+		return fmt.Errorf("task %s is placed in an Asana project; sending it is not supported yet (move it to a local project with move_task first)", t.GID)
+	}
+	return fmt.Errorf("task %s hangs on an Asana task; sending it is not supported yet (move it to a local project with move_task first)", t.GID)
+}
+
+// isPlacedRoot reports whether t (the root of a send) is placed on Asana: hangs on an
+// Asana task, or is in an Asana project.
+func isPlacedRoot(t readmodel.DeskTaskRow) bool {
+	return t.ProjectGID == "" || desk.IsAnchor(t.ProjectGID)
 }
 
 // ErrDeskFull reports a write refused because a limit of the desk is reached (Issue
@@ -255,6 +278,8 @@ func anchorsOfRows(ctx context.Context, q dbQuerier, rows readmodel.DeskRows) ([
 	}
 	for _, t := range rows.Tasks {
 		add(t.ParentGID)
+		add(t.ProjectGID) // placed in an Asana project, and its section
+		add(t.SectionGID)
 	}
 	for _, c := range rows.Comments {
 		add(c.TaskGID)
@@ -271,7 +296,16 @@ func (w *deskWrite) restoreAnchor(a readmodel.DeskAnchorRow) error {
 	if !desk.IsAnchor(a.GID) {
 		return nil
 	}
+	kind, project := anchorKindTask, ""
+	switch a.Kind {
+	case anchorKindProject:
+		kind = a.Kind
+	case anchorKindSection:
+		if desk.IsAnchor(a.ProjectGID) {
+			kind, project = a.Kind, a.ProjectGID
+		}
+	}
 	_, err := w.exec(`INSERT INTO desk_anchors(gid, kind, name, project_gid, created_at, changed_at) VALUES(?, ?, ?, ?, ?, ?)
-		ON CONFLICT(gid) DO NOTHING`, a.GID, anchorKindTask, desk.OneLine(a.Name), a.ProjectGID, a.CreatedAt, w.at)
+		ON CONFLICT(gid) DO NOTHING`, a.GID, kind, desk.OneLine(a.Name), project, a.CreatedAt, w.at)
 	return err
 }

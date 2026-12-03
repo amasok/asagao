@@ -85,7 +85,7 @@ func deskAnchorSummaries(ctx context.Context, q dbQuerier) ([]readmodel.DeskAnch
 	}, `SELECT a.gid, a.name, t.gid IS NOT NULL, COALESCE(t.name, ''), COALESCE(t.completed, 0),
 		COALESCE((SELECT p.name FROM task_memberships m JOIN projects p ON p.gid = m.project_gid
 			WHERE m.task_gid = a.gid ORDER BY m.rowid LIMIT 1), '')
-		FROM desk_anchors a LEFT JOIN tasks t ON t.gid = a.gid`)
+		FROM desk_anchors a LEFT JOIN tasks t ON t.gid = a.gid WHERE a.kind = ?`, anchorKindTask)
 	if err != nil {
 		return nil, err
 	}

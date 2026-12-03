@@ -92,6 +92,45 @@ type WriteResult struct {
 	Place     gid.Place
 	NeedsPush bool
 	GIDs      []string
+	// Placed says where a new top-level local-only task went (nil otherwise), for the
+	// entry points to say it (Issue #151 段 2, design 3 章).
+	Placed *DeskPlaced
+}
+
+// DeskPlaced is where a new local-only task went: a local project, or an Asana project
+// (InAsana: placed there, still local-only, never sent). AlsoInAsana: the name given
+// matched an Asana project too, and the local one was taken.
+type DeskPlaced struct {
+	ProjectGID, ProjectName, SectionName string
+	InAsana, AlsoInAsana                 bool
+}
+
+// Note says it for an agent, in English.
+func (p DeskPlaced) Note() string {
+	if p.InAsana {
+		return fmt.Sprintf("placed in Asana project %q as a local-only task (not sent to Asana, nobody is notified)", p.ProjectName)
+	}
+	note := fmt.Sprintf("placed in local-only project %q", p.ProjectName)
+	if p.AlsoInAsana {
+		note += "; an Asana project of the same name exists too: pass its gid as project to place the task there"
+	}
+	return note
+}
+
+// Said says it for a person, in Japanese.
+func (p DeskPlaced) Said() string {
+	where := "「" + p.ProjectName + "」"
+	if p.SectionName != "" {
+		where += "の「" + p.SectionName + "」"
+	}
+	if p.InAsana {
+		return "Asana のプロジェクト" + where + "に手元のタスクとして置きました（Asana には送りません）"
+	}
+	said := "手元のプロジェクト" + where + "に置きました"
+	if p.AlsoInAsana {
+		said += "。同じ名前の Asana のプロジェクトもあります。そちらに置くなら gid で指定してください"
+	}
+	return said
 }
 
 // wrote is the result of a write to place p of gids.

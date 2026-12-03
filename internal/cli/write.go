@@ -185,6 +185,9 @@ func (a *app) taskCreateCmd() *cobra.Command {
 					printQuickAdd(cmd.OutOrStdout(), *q)
 				}
 			}
+			if res.Placed != nil { // where a local-only task went (Issue #151 段 2)
+				r.Placed = res.Placed.Said()
+			}
 			return a.reportWrite(cmd, st, r, "タスクを作成しました: "+o.name)
 		},
 	}
@@ -196,7 +199,7 @@ func (a *app) taskCreateCmd() *cobra.Command {
 	cmd.Flags().StringVar(&o.notes, "notes", "", "説明（マークダウン）")
 	cmd.Flags().StringVar(&o.parent, "parent", "", "親タスクの gid（サブタスクとして作成）")
 	cmd.Flags().BoolVar(&quick, "quick", false, "名前の末尾の @担当・期日・#タグ を読む（例: 牛乳を買う @me 明日 #買い物）")
-	cmd.Flags().BoolVar(&o.localOnly, "local-only", false, "Asana に送らない手元だけのタスクを作る（--project は手元のプロジェクト。省くと「作業メモ」）")
+	cmd.Flags().BoolVar(&o.localOnly, "local-only", false, "Asana に送らない手元だけのタスクを作る（--project は手元のプロジェクトを先に探し、無ければ Asana のプロジェクト（gid か名前そのまま）に手元のまま置く。省くと「作業メモ」）")
 	return a.addDryRunFlag(cmd)
 }
 

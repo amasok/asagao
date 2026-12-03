@@ -132,7 +132,7 @@ func (t *Tasks) createOnDesk(ctx context.Context, in CreateTaskInput, now time.T
 			return "", err
 		}
 		if in.Section != "" {
-			if nt.SectionGID, err = d.ResolveSection(ctx, nt.ProjectGID, in.Section); err != nil {
+			if nt.SectionGID, err = t.placeSection(ctx, d, nt.ProjectGID, in.Section); err != nil {
 				return "", err
 			}
 		}
@@ -148,21 +148,70 @@ func (t *Tasks) createOnDesk(ctx context.Context, in CreateTaskInput, now time.T
 
 func joinFields(fs []string) string { return strings.Join(fs, ", ") }
 
-// localOnlyProject resolves a project for local_only among the local-only projects only:
-// one that matches an Asana project only is an error that says so (local_only tasks never
-// go to Asana).
+// localOnlyProject resolves a project for local_only: a local-only project first, else an
+// Asana project in the cache (Issue #151 段 2: the task is placed there, still local-only,
+// never sent). A name that matches both is the local-only one (the result's note says the
+// Asana one exists too).
 func (t *Tasks) localOnlyProject(ctx context.Context, d *Desk, arg string) (string, error) {
 	g, err := d.ResolveProject(ctx, arg)
 	if err == nil || !errors.Is(err, readmodel.ErrNotFound) {
 		return g, err
 	}
-	hint, cliHint := "", ""
-	if _, aerr := t.Store.ResolveProject(ctx, arg); aerr == nil {
-		hint = fmt.Sprintf(" (Asana project %q exists; local_only tasks never go to Asana)", arg)
-		cliHint = fmt.Sprintf("（Asana のプロジェクト %q はありますが、--local-only のタスクは Asana には入りません）", arg)
+	ag, aerr := asanaPlace(ctx, d, t.Store.ResolveProject, arg)
+	switch {
+	case aerr == nil:
+		return ag, nil
+	case errors.Is(aerr, errPartOfName):
+		return "", &deskNameError{msg: fmt.Sprintf("local_only: no local-only project matches %q, and it is only a part of an Asana project's name; give the Asana project's exact name or gid to place the task there", arg),
+			cli: fmt.Sprintf("--project: %q に当たる手元のプロジェクトがありません。Asana のプロジェクトの名前の一部にだけ当たります。Asana のプロジェクトに置くなら、名前をそのまま書くか gid で指定してください", arg)}
+	case !errors.Is(aerr, readmodel.ErrNotFound):
+		return "", aerr
 	}
-	return "", &deskNameError{msg: fmt.Sprintf("local_only: no local-only project matches %q%s. list_projects shows local-only projects with local_only: true", arg, hint),
-		cli: fmt.Sprintf("--project: %q に当たる手元のプロジェクトがありません%s。手元のプロジェクトは project list で ⌂ の付いたものです", arg, cliHint)}
+	return "", &deskNameError{msg: fmt.Sprintf("local_only: no project matches %q (neither a local-only one nor an Asana one in the cache). list_projects shows them", arg),
+		cli: fmt.Sprintf("--project: %q に当たるプロジェクトがありません（手元のプロジェクトにも、同期した Asana のプロジェクトにも）。project list で確かめてください", arg)}
+}
+
+// errPartOfName: a name given for an Asana project to place a local-only task in matched
+// only a part of its name.
+var errPartOfName = fmt.Errorf("only a part of the project's name: %w", readmodel.ErrNotFound)
+
+// asanaPlace resolves arg to an Asana project in the cache to place a local-only task in
+// (Issue #151 段 2): by its gid or its whole name only. A part of a name never crosses from
+// the desk to Asana (部分一致で反対側に置かない): errPartOfName.
+func asanaPlace(ctx context.Context, d *Desk, resolve func(context.Context, string) (string, error), arg string) (string, error) {
+	return asanaPlaceBy(ctx, d.Store.DeskPlaceNames, resolve, arg)
+}
+
+// asanaPlaceBy is asanaPlace with the names read by names.
+func asanaPlaceBy(ctx context.Context, names func(context.Context, string, string) (string, string, error),
+	resolve func(context.Context, string) (string, error), arg string) (string, error) {
+	g, err := resolve(ctx, arg)
+	if err != nil {
+		return "", err
+	}
+	arg = strings.TrimSpace(arg)
+	if g == arg {
+		return g, nil
+	}
+	name, _, err := names(ctx, g, "")
+	if err != nil {
+		return "", err
+	}
+	if !strings.EqualFold(name, desk.OneLine(arg)) {
+		return "", worded(errPartOfName,
+			fmt.Sprintf("%q は Asana のプロジェクト「%s」の名前の一部にだけ当たります。手元のタスクを置くなら、名前をそのまま書くか gid で指定してください", arg, name),
+			fmt.Sprintf("Asana project %q (%s): give its whole name or gid to place a local-only task there: %v", arg, name, errPartOfName))
+	}
+	return g, nil
+}
+
+// placeSection resolves section (a gid or a name) of project: a local-only project's, or
+// an Asana project's in the cache.
+func (t *Tasks) placeSection(ctx context.Context, d *Desk, project, section string) (string, error) {
+	if desk.IsAnchor(project) {
+		return t.Store.ResolveSection(ctx, project, section)
+	}
+	return d.ResolveSection(ctx, project, section)
 }
 
 // asanaProjectMissed is the error for a project name that matched no Asana project when it
@@ -417,8 +466,7 @@ func (s *Sections) deskMoveTarget(ctx context.Context, d *Desk, g, project, sect
 	case project == "":
 		if section != "" && !isDesk(section) && gid.IsServer(section) {
 			if _, err := s.Store.SectionName(ctx, section); err == nil {
-				return "", "", deskCross(fmt.Sprintf("手元のタスク %s は Asana のセクション %s に移せません。task send で Asana に上げてください", g, section),
-					"local-only task %s cannot be moved into Asana section %s; use send_to_asana", g, section)
+				return "", section, nil // an Asana section (Issue #151): placed there, still local-only
 			}
 		}
 		t, err := d.Store.DeskTaskRecord(ctx, g)
@@ -431,18 +479,22 @@ func (s *Sections) deskMoveTarget(ctx context.Context, d *Desk, g, project, sect
 	default:
 		dg, err := d.ResolveProject(ctx, project)
 		if err != nil {
-			if errors.Is(err, readmodel.ErrNotFound) {
-				if _, aerr := s.Store.ResolveProject(ctx, project); aerr == nil {
-					return "", "", deskCross(fmt.Sprintf("手元のタスク %s は Asana のプロジェクト %q に移せません。task send で Asana に上げてください", g, project),
-						"local-only task %s cannot be moved into Asana project %q; use send_to_asana", g, project)
-				}
+			if !errors.Is(err, readmodel.ErrNotFound) {
+				return "", "", err
 			}
-			return "", "", err
+			// An Asana project in the cache (Issue #151): placed there, still local-only.
+			if dg, err = asanaPlace(ctx, d, s.Store.ResolveProject, project); err != nil {
+				return "", "", err
+			}
 		}
 		pg = dg
 	}
 	if section == "" {
 		return pg, "", nil
+	}
+	if desk.IsAnchor(pg) {
+		sg, err := s.Store.ResolveSection(ctx, pg, section)
+		return pg, sg, err
 	}
 	sg, err := d.ResolveSection(ctx, pg, section)
 	return pg, sg, err

@@ -110,7 +110,8 @@ func (s *Server) New() *mcp.Server {
 			Description: "Move a task to another section of its project (e.g. from \"Ready\" to \"Done\"), " +
 				"or to a place in a section: insert_before / insert_after put it just before / after another task " +
 				"(without section, in that task's section). project is needed only when the task is in more than one project. " +
-				"A local-only (desk:) task moves among the local-only projects (project alone: its first section); send_to_asana moves it to Asana."}, s.moveTask)
+				"A local-only (desk:) task moves among the local-only projects (project alone: its first section), " +
+				"or into an Asana project or section (by gid or whole name), where it stays local-only (never sent); send_to_asana moves it to Asana."}, s.moveTask)
 		s.addTaskOpTools(srv, write)
 		addTool(srv, &mcp.Tool{Name: "rename_section", Annotations: write(false),
 			Description: "Rename a section (a list/column) of a project."}, s.renameSection)

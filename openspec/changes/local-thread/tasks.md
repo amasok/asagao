@@ -17,8 +17,9 @@
 
 ## 2. 段 2: プロジェクトの手元のタスク
 
-- [ ] 2.1 store・app: Asana のプロジェクト・セクションに置く・動かす、名前の探し方 (手元のプロジェクトが先)、プロジェクトごとの上限、リスト・ボードの読み取りに手元のタスクを足す (app の `Query` の 1 か所)
-- [ ] 2.2 MCP・CLI: `create_task`・`task create` の `--project` (Asana)、`move_task`、`list_tasks` の `where`
+- [x] 2.1 store・app: Asana のプロジェクト・セクションに置く・動かす、名前の探し方 (手元のプロジェクトが先)、プロジェクトごとの上限、リスト・ボードの読み取りに手元のタスクを足す (app の `Query` の 1 か所)
+- [x] 2.2 MCP・CLI: `create_task`・`task create` の `--project` (Asana)、`move_task`、`list_tasks` の `where`
+  - メモ (段 2a): Asana のプロジェクトは gid か名前そのままで探す (名前の一部では反対側に置かない。今の「作業メモ」の決まりと同じ)。削除を送るのを待っている Asana のタスク・セクションには置かない。書き出しの `placed` に `kind: project` を足した。TUI (2.3) は段 2b。
 - [ ] 2.3 TUI: リスト・ボードに並べる (行頭の `⌂`、Asana の後ろ、件数の `⌂3`)、`a` の `tab`、`H`/`L`・`m`・`K`/`J`、「セクションが見つかりません」の群れと列
 - [ ] 2.4 テストと文書
 

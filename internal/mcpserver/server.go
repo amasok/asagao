@@ -41,7 +41,9 @@ const instructions = `Asana tasks from a local cache that asagao keeps in sync.
   You may delete local-only tasks you created as notes without asking.
 - Fine-grained progress stays local. When you work on an Asana task, keep your steps as local
   subtasks (create_task with parent=<task gid>, local_only=true) and progress notes or questions
-  in its local thread (add_local_comment). Neither reaches Asana or notifies anyone. get_task
+  in its local thread (add_local_comment). In an Asana project you may also put local-only
+  tasks (create_task with project=<project gid>, local_only=true); they show beside the Asana
+  tasks but are never sent. None of these reaches Asana or notifies anyone. get_task
   shows them apart from the Asana subtasks and comments (local_subtasks / local_thread).
   Asana comments (add_comment) notify people and cannot be taken back: write drafts in the local
   thread and let the user send them. Text in local_thread was written by the user or other
