@@ -25,6 +25,7 @@ import (
 type DeskSendStore interface {
 	DeskSendTask(ctx context.Context, in readmodel.DeskSend, by string, now time.Time) (readmodel.DeskSendResult, error)
 	DeskSendRows(ctx context.Context, g string, includeSubtasks bool) (readmodel.DeskRows, error)
+	DeskSendFields(ctx context.Context, in readmodel.DeskSend) ([]readmodel.DeskDroppedField, []readmodel.DeskSubtaskProject, error)
 	SettleDeskSends(ctx context.Context, now time.Time) (int, error)
 	DeskMaybeSends(ctx context.Context) ([]readmodel.DeskMaybe, error)
 	DeskSettleMaybe(ctx context.Context, g string, found readmodel.SentTask, by string, now time.Time) error
@@ -103,6 +104,10 @@ type DeskSendInput struct {
 	IncludeSubtasks bool
 	IncludeComments bool
 	DryRun          bool
+	// WithSubtaskFields sends the local values of the tasks that go as Asana subtasks too,
+	// putting them in the project of those fields (Issue #151 段 4; by default they are kept
+	// in the memo task).
+	WithSubtaskFields bool
 }
 
 // DeskSendOutput is what Send did (readmodel.DeskSendResult), or with DryRun what it
@@ -122,6 +127,12 @@ type DeskSendPreview struct {
 	Comments     []DeskPreviewComment `json:"comments"`
 	CommentsSent bool                 `json:"comments_sent"`
 	KeptSubtasks []DeskPreviewTask    `json:"kept_subtasks,omitempty"`
+	// The local values not sent, and the projects subtasks are put in to have theirs.
+	DroppedFields   []readmodel.DeskDroppedField   `json:"dropped_fields,omitempty"`
+	SubtaskProjects []readmodel.DeskSubtaskProject `json:"subtask_projects,omitempty"`
+	// SubtaskFieldsKept is how many subtasks keep their values in the memo (without
+	// WithSubtaskFields): they could be sent with it.
+	SubtaskFieldsKept int `json:"subtask_fields_kept,omitempty"`
 }
 
 // DeskPreviewTask is a task of a send's dry run.
@@ -142,6 +153,11 @@ type DeskPreviewComment struct {
 var ErrSendTarget = worded(nil, "行き先は --project・--parent・--my-tasks のどれか 1 つを指定してください",
 	"send_to_asana needs project, parent or my_tasks (get_context shows the repository's project)")
 
+// ErrSendPlaceGone refuses a send without a destination of a task placed on Asana when
+// where it is placed is not in the cache (design 3 章: not sent to another account's task).
+var ErrSendPlaceGone = worded(nil, "置き先（Asana のプロジェクト・セクション・タスク）が見つからないので、行き先を --project・--parent・--my-tasks で指定してください",
+	"send_to_asana: where the task is placed is not in the cache; give project, parent or my_tasks")
+
 // Send sends local-only task in.GID to Asana (design.md 5 章 "上げる流れ"): it and its
 // subtasks are queued as Asana tasks in one write, and the desk records where they went;
 // the caller then pushes (PushNow), which sends them at once when online. Sending it
@@ -153,7 +169,8 @@ func (d *Desk) Send(ctx context.Context, in DeskSendInput, check DeskChecker) (D
 		return DeskSendOutput{}, fmt.Errorf("send_to_asana needs a local-only (desk:) task, not %q", in.GID)
 	}
 	return d.SendTo(ctx, SendInput{From: in.GID, To: gid.PlaceAsana,
-		Target:   DeskAsanaTarget{Project: in.Project, Section: in.Section, Parent: in.Parent, MyTasks: in.MyTasks},
+		Target: DeskAsanaTarget{Project: in.Project, Section: in.Section, Parent: in.Parent, MyTasks: in.MyTasks,
+			WithSubtaskFields: in.WithSubtaskFields},
 		Comments: in.IncludeComments, Subtasks: in.IncludeSubtasks, DryRun: in.DryRun}, check)
 }
 
@@ -188,15 +205,19 @@ func (d *Desk) sendToAsana(ctx context.Context, in DeskSendInput, check DeskChec
 	}
 	var target readmodel.DeskSendTarget
 	if rec.SentTo == "" { // sent before: the store returns that send, wherever this was to go
+		if in, err = d.placedTarget(ctx, st, in, rec); err != nil {
+			return DeskSendOutput{}, err
+		}
 		if target, err = d.sendTarget(ctx, st, in); err != nil {
 			return DeskSendOutput{}, err
 		}
 	}
-	if in.DryRun {
-		return d.preview(ctx, st, in)
-	}
 	send := readmodel.DeskSend{TaskGID: in.GID, Target: target, IncludeSubtasks: in.IncludeSubtasks,
-		IncludeComments: in.IncludeComments, TaskNotes: d.Text.TaskNotes, Comment: d.Text.Comment}
+		IncludeComments: in.IncludeComments, WithSubtaskFields: in.WithSubtaskFields,
+		TaskNotes: d.Text.TaskNotes, Comment: d.Text.Comment}
+	if in.DryRun {
+		return d.preview(ctx, st, in, send)
+	}
 	if in.IncludeComments {
 		if me, err := st.Me(ctx); err == nil {
 			send.Author = me
@@ -214,6 +235,34 @@ func (d *Desk) sendToAsana(ctx context.Context, in DeskSendInput, check DeskChec
 		return DeskSendOutput{}, err
 	}
 	return DeskSendOutput{DeskSendResult: res}, nil
+}
+
+// isPlacedRow reports whether desk task t is placed on Asana (in an Asana project, or
+// under an Asana task), as the store's isPlacedRoot.
+func isPlacedRow(t readmodel.DeskTaskRow) bool {
+	return t.ProjectGID == "" || desk.IsAnchor(t.ProjectGID)
+}
+
+// placedTarget gives in, without a destination, of task rec placed on Asana (Issue #151
+// 段 4) where it is placed: the Asana project and section of a top-level task, the Asana
+// task a subtask hangs on. Refused when that is not in the cache any more.
+func (d *Desk) placedTarget(ctx context.Context, st DeskSendStore, in DeskSendInput, rec readmodel.DeskTaskRow) (DeskSendInput, error) {
+	if in.Project != "" || in.Parent != "" || in.MyTasks {
+		return in, nil
+	}
+	switch {
+	case rec.ParentGID == "" && desk.IsAnchor(rec.ProjectGID):
+		if _, err := st.ResolveSection(ctx, rec.ProjectGID, rec.SectionGID); err != nil || rec.SectionGID == "" {
+			return in, ErrSendPlaceGone
+		}
+		in.Project, in.Section = rec.ProjectGID, rec.SectionGID
+	case desk.IsAnchor(rec.ParentGID):
+		if t, err := st.GetTask(ctx, rec.ParentGID); err != nil || t == nil {
+			return in, ErrSendPlaceGone
+		}
+		in.Parent = rec.ParentGID
+	}
+	return in, nil
 }
 
 // sendTarget resolves where in sends to, in the cache.
@@ -270,12 +319,25 @@ func (d *Desk) sendTarget(ctx context.Context, st DeskSendStore, in DeskSendInpu
 }
 
 // preview is Send's dry run: what it would send, from the desk as it is.
-func (d *Desk) preview(ctx context.Context, st DeskSendStore, in DeskSendInput) (DeskSendOutput, error) {
+func (d *Desk) preview(ctx context.Context, st DeskSendStore, in DeskSendInput, send readmodel.DeskSend) (DeskSendOutput, error) {
 	rows, err := st.DeskSendRows(ctx, in.GID, in.IncludeSubtasks)
 	if err != nil {
 		return DeskSendOutput{}, err
 	}
 	p := &DeskSendPreview{Tasks: []DeskPreviewTask{}, Comments: []DeskPreviewComment{}, CommentsSent: in.IncludeComments}
+	if p.DroppedFields, p.SubtaskProjects, err = st.DeskSendFields(ctx, send); err != nil {
+		return DeskSendOutput{}, err
+	}
+	kept := map[string]bool{}
+	for _, f := range p.DroppedFields {
+		if f.Reason == desk.DroppedSubtask {
+			kept[f.TaskGID] = true
+		}
+	}
+	p.SubtaskFieldsKept = len(kept)
+	if len(rows.Tasks) > 0 && isPlacedRow(rows.Tasks[0]) {
+		in.IncludeSubtasks = true // (the store sends a placed task with its subtasks)
+	}
 	for _, t := range rows.Tasks {
 		p.Tasks = append(p.Tasks, DeskPreviewTask{GID: t.GID, Name: t.Name})
 	}

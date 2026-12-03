@@ -105,9 +105,9 @@ func TestDeskPlacedInAsanaProject(t *testing.T) {
 		t.Errorf("top-level: %+v", r)
 	}
 
-	// Sending it is for 段 4: refused, the dry run too.
-	if _, err := s.DeskSendRows(ctx, a, true); err == nil {
-		t.Error("the dry run of a send of a placed task: no error")
+	// Sending it (段 4): the dry run reads it with its subtasks.
+	if _, err := s.DeskSendRows(ctx, a, false); err != nil {
+		t.Errorf("the dry run of a send of a placed task: %v", err)
 	}
 
 	// Deleted, then put back in place even when the project left the cache.

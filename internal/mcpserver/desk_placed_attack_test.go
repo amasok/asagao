@@ -82,9 +82,13 @@ func TestPlacedStaysLocalListedAndNotSent(t *testing.T) {
 			t.Errorf("where %s: not listed: %+v", where, out.Tasks)
 		}
 	}
+	// 段 4: sent to Asana where it is placed (a dry run here: nothing queued); not to GitHub.
+	var dry SendToAsanaOutput
+	mustCall(t, cs, "send_to_asana", map[string]any{"gid": g, "dry_run": true}, &dry)
+	if dry.DryRun == nil || len(dry.DryRun.Tasks) != 1 {
+		t.Errorf("dry run of a placed task: %+v", dry)
+	}
 	for _, dry := range []bool{true, false} {
-		wantError(t, cs, "send_to_asana", map[string]any{"gid": g, "project": "p1", "dry_run": dry}, "")
-		wantError(t, cs, "send_to_asana", map[string]any{"gid": g, "my_tasks": true, "dry_run": dry}, "")
 		res := call(t, cs, "send_to_github", map[string]any{"gid": g, "project": "x", "dry_run": dry}, nil)
 		if !res.IsError {
 			t.Errorf("send_to_github (dry %v) of a placed task: no error", dry)

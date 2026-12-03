@@ -194,7 +194,10 @@ func deskTaskSent(ctx context.Context, tx *sql.Tx, local, real string) error {
 	}
 	w := systemWrite(ctx, tx, time.Time{})
 	for _, t := range rows {
-		if err := w.markSent(t, real); err != nil {
+		// the local values not sent with it stay in its memo (Issue #151 段 4)
+		var sent readmodel.DeskSentValues
+		_ = json.Unmarshal([]byte(t.SentValues), &sent)
+		if err := w.markSentKeeping(t, real, desk.KeptFieldsNotes(sent.KeptFields), desk.ActionSent); err != nil {
 			return err
 		}
 	}
@@ -538,8 +541,10 @@ func deskReturnComment(ctx context.Context, tx *sql.Tx, local string, action des
 // entry sends something of the desk (a desk task's create or a desk comment): Asana did
 // not make it, so the entry is recorded as dropped (readmodel.DiscardReasonRejected) and
 // discarded, and what it sent goes back to the desk. handled is false (and nothing is
-// changed) for any other entry: it is marked failed as before.
-func (s *Store) DiscardRejectedSend(ctx context.Context, id int64, now time.Time) (d Discard, handled bool, err error) {
+// changed) for any other entry: it is marked failed as before. A create with local values
+// of custom fields says which of them cause (Asana's answer) names, as far as it does
+// (Issue #151 段 4, design 4 章「上げるとき」).
+func (s *Store) DiscardRejectedSend(ctx context.Context, id int64, cause string, now time.Time) (d Discard, handled bool, err error) {
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		op, err := getOpTx(ctx, tx, id)
 		if err != nil {
@@ -550,6 +555,12 @@ func (s *Store) DiscardRejectedSend(ctx context.Context, id int64, now time.Time
 		}
 		if d, err = s.recordDiscard(ctx, tx, op, readmodel.DiscardReasonRejected, now); err != nil {
 			return err
+		}
+		if why := rejectedFields(ctx, tx, op, cause); why != "" {
+			d.Summary = strings.TrimSpace(d.Summary + " " + why)
+			if _, err := tx.ExecContext(ctx, "UPDATE discarded_changes SET summary = ? WHERE id = ?", d.Summary, d.ID); err != nil {
+				return err
+			}
 		}
 		if err := deskReturnOp(ctx, tx, op, desk.ActionReturnRejected, true, now); err != nil {
 			return err

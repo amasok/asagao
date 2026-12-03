@@ -82,12 +82,11 @@ func TestAttackLocalThreadTaskGone(t *testing.T) {
 		t.Errorf("after it left: %+v", got)
 	}
 	wantError(t, cs, "add_local_comment", map[string]any{"gid": "t1", "text": "x"})
-	// Moving it to be top-level is refused, sending it too.
+	// Moving it to be top-level is refused, sending it where it hangs too (段 4: not known
+	// to be this account's task); a destination given is where it goes (a dry run here).
 	wantError(t, cs, "set_parent", map[string]any{"gid": sub, "parent": ""})
-	res = call(t, cs, "send_to_asana", map[string]any{"gid": sub, "project": "p1"}, nil)
-	if !res.IsError {
-		t.Error("send_to_asana of a task hanging on an Asana task was accepted")
-	}
+	wantError(t, cs, "send_to_asana", map[string]any{"gid": sub, "dry_run": true}, "not in the cache")
+	mustCall(t, cs, "send_to_asana", map[string]any{"gid": sub, "project": "p1", "dry_run": true}, nil)
 	res = call(t, cs, "send_to_github", map[string]any{"gid": sub}, nil)
 	if !res.IsError {
 		t.Error("send_to_github of a task hanging on an Asana task was accepted")

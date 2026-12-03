@@ -8,9 +8,9 @@ import (
 	"github.com/amasok/asagao/internal/domain/desk"
 )
 
-// Issue #151 stage 1b, attacks: a dry run of a task hanging on an Asana task is refused at
-// any depth and with or without subtasks; a name with control characters stays on one line.
-func TestDeskSendRowsRefusesAnchoredAtAnyDepth(t *testing.T) {
+// Issue #151 stage 1b, attacks (段 4: a task hanging on an Asana task is sent, always with
+// its subtasks); a name with control characters stays on one line.
+func TestDeskSendRowsOfAnchoredTakeSubtasks(t *testing.T) {
 	ctx := context.Background()
 	s := anchoredStore(t)
 	agent := desk.ByMCPClient("claude-code")
@@ -18,10 +18,10 @@ func TestDeskSendRowsRefusesAnchoredAtAnyDepth(t *testing.T) {
 	must(t, err)
 	b, err := s.DeskCreateTask(ctx, desk.NewTask{Name: "孫", ParentGID: a}, agent, testNow)
 	must(t, err)
-	for _, g := range []string{a, b} {
+	for g, want := range map[string]int{a: 2, b: 1} {
 		for _, subs := range []bool{true, false} {
-			if _, err := s.DeskSendRows(ctx, g, subs); err == nil {
-				t.Errorf("DeskSendRows(%s, %v) of an anchored task was accepted", g, subs)
+			if rows, err := s.DeskSendRows(ctx, g, subs); err != nil || len(rows.Tasks) != want {
+				t.Errorf("DeskSendRows(%s, %v) = %d tasks, %v", g, subs, len(rows.Tasks), err)
 			}
 		}
 	}

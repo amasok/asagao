@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -70,12 +71,18 @@ type deskChoice struct {
 	isProject        bool                   // deleting a project (not a task)
 	comments         int                    // the comments of the local project sent
 	gh               *deskGitHubChoice      // a send to GitHub (desksend_github.go)
+	// placed: a task placed on Asana sent where it is placed (Issue #151 段 4);
+	// withSubtaskFields sends its subtasks' local values too, putting them in subProjects.
+	placed            bool
+	withSubtaskFields bool
+	subProjects       string
 }
 
 const (
 	deskMyTasks       = "\x00me"
 	deskSendPlain     = "send"
 	deskSendComments  = "send+comments"
+	deskSendFields    = "+fields" // (after either: the subtasks' local values too)
 	deskCopyOnly      = "copy"
 	deskMoveFromAsana = "move"
 	deskYes           = "yes"
@@ -326,7 +333,34 @@ func (m *Model) startDeskSend() tea.Cmd {
 		}
 		return nil
 	}
-	t := m.deskSelected()
+	return m.startTaskSend(m.deskSelected())
+}
+
+// placedWhere is where task t, placed on Asana, goes when sent without a destination
+// (its project and section, or the Asana task it hangs on), "" for a task not placed so.
+func placedWhere(t readmodel.TaskSummary) string {
+	switch {
+	case !t.PlacedInAsana:
+		return ""
+	case desk.IsAnchor(t.ParentGID):
+		name := t.ParentName
+		if name == "" {
+			name = t.ParentGID
+		}
+		return "「" + name + "」のサブタスク"
+	case t.ParentGID == "" && len(t.Memberships) > 0:
+		m := t.Memberships[0]
+		if m.SectionName != "" {
+			return m.ProjectName + " / " + m.SectionName
+		}
+		return m.ProjectName
+	}
+	return ""
+}
+
+// startTaskSend is send_to_asana of local task t: where it is placed on Asana (段 4), or
+// where it is to go, chosen first.
+func (m *Model) startTaskSend(t *readmodel.TaskSummary) tea.Cmd {
 	if t == nil {
 		return nil
 	}
@@ -337,6 +371,9 @@ func (m *Model) startDeskSend() tea.Cmd {
 	case t.SendingTo != "":
 		m.status = deskSendingRefusal(t)
 		return nil
+	}
+	if where := placedWhere(*t); where != "" {
+		return m.deskPreview(deskChoice{kind: deskChoiceSend, task: *t, placed: true, projectName: where})
 	}
 	c := deskChoice{kind: deskChoiceDest, task: *t}
 	p := &picker{kind: pickDesk, desk: &c, title: "「" + truncateRunes(t.Name, 30) + "」を上げる先",
@@ -387,14 +424,28 @@ func (m *Model) deskDestChosen(c deskChoice, item pickerItem) tea.Cmd {
 // sendInput is what sending c (with or without the comments) asks of Desk.Send.
 func (c deskChoice) sendInput(comments, dry bool) app.DeskSendInput {
 	return app.DeskSendInput{GID: c.task.GID, Project: c.project, Section: c.section, MyTasks: c.myTasks,
-		IncludeSubtasks: true, IncludeComments: comments, DryRun: dry}
+		IncludeSubtasks: true, IncludeComments: comments, DryRun: dry, WithSubtaskFields: c.withSubtaskFields}
 }
 
-// deskPreview reads what sending c would send, for the confirmation.
+// deskPreview reads what sending c would send, for the confirmation: and, when subtasks
+// would keep their local values, which projects sending them too would put them in.
 func (m *Model) deskPreview(c deskChoice) tea.Cmd {
 	d := m.deps.App.Desk(m.deps.Now)
 	return func() tea.Msg {
 		out, err := d.Send(m.ctx, c.sendInput(false, true), nil)
+		if err == nil && out.DryRun != nil && out.DryRun.SubtaskFieldsKept > 0 {
+			with := c
+			with.withSubtaskFields = true
+			if all, err := d.Send(m.ctx, with.sendInput(false, true), nil); err == nil && all.DryRun != nil {
+				var names []string
+				for _, sp := range all.DryRun.SubtaskProjects {
+					if !slices.Contains(names, sp.ProjectName) {
+						names = append(names, sp.ProjectName)
+					}
+				}
+				c.subProjects = termsafe.String(strings.Join(names, "」「"))
+			}
+		}
 		return deskPreviewMsg{c: c, preview: out.DryRun, err: err}
 	}
 }
@@ -424,13 +475,49 @@ func (m *Model) showSendConfirm(c deskChoice, p *app.DeskSendPreview) {
 	if len(what) > 0 {
 		body = append(body, strings.Join(what, ""))
 	}
+	if p != nil {
+		body = append(body, droppedSummary(p.DroppedFields)...)
+	}
 	body = append(body, deskSendVisible)
 	c.kind = deskChoiceSend
 	items := []pickerItem{{label: "やめる"}, {label: "上げる", value: deskSendPlain}}
 	if comments > 0 {
 		items = append(items, pickerItem{label: fmt.Sprintf("コメント %d 件も上げる", comments), value: deskSendComments})
 	}
+	if p != nil && p.SubtaskFieldsKept > 0 && c.subProjects != "" {
+		also := "値も送る（サブタスクを「" + c.subProjects + "」にも入れる）"
+		items = append(items, pickerItem{label: also, value: deskSendPlain + deskSendFields})
+		if comments > 0 {
+			items = append(items, pickerItem{label: fmt.Sprintf("コメント %d 件と", comments) + also, value: deskSendComments + deskSendFields})
+		}
+	}
 	m.picker = &picker{kind: pickDesk, desk: &c, title: "Asana に上げますか？", body: body, items: items}
+}
+
+// droppedSummary is what a send's confirmation says of the local values not sent: the
+// subtasks keeping theirs, and the others (the first few).
+func droppedSummary(fs []readmodel.DeskDroppedField) []string {
+	subs := map[string]bool{}
+	var others []string
+	for _, f := range fs {
+		if f.Reason == desk.DroppedSubtask {
+			subs[f.TaskGID] = true
+			continue
+		}
+		others = append(others, termsafe.String(f.Field+": "+f.Display+"（"+desk.DroppedReasonText(f.Reason)+"）"))
+	}
+	var out []string
+	if len(subs) > 0 {
+		out = append(out, fmt.Sprintf("サブタスク %d 件の手元の値は送らず、メモに残します。", len(subs)))
+	}
+	if len(others) > 0 {
+		line := "送らない手元の値（メモに残します）: " + strings.Join(others[:min(len(others), 2)], "、")
+		if len(others) > 2 {
+			line += fmt.Sprintf(" ほか %d 件", len(others)-2)
+		}
+		out = append(out, line)
+	}
+	return out
 }
 
 // deskSend sends c (and its comments with comments); the sync that follows the write
@@ -839,7 +926,8 @@ func (m *Model) handleDeskPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 	}
 	switch c.kind {
 	case deskChoiceSend:
-		return m.deskSend(c, item.value == deskSendComments), true
+		c.withSubtaskFields = strings.HasSuffix(item.value, deskSendFields)
+		return m.deskSend(c, strings.HasPrefix(item.value, deskSendComments)), true
 	case deskChoiceCopy:
 		return m.deskCopy(c, item.value == deskMoveFromAsana), true
 	case deskChoiceDelete:

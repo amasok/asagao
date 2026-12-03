@@ -157,7 +157,7 @@ task desk:8f3a…: assignee, tags cannot be set on a local-only task (supported:
 
 Asana のタスクで作業するとき、細かい手順や途中のメモは Asana に書かず、この PC だけに置けます（[手元だけのタスク](local.md#asana-のタスクに付ける)）。Asana には送らず、だれにも通知しません。
 
-- **手元のサブタスク**: `create_task` に `parent`（Asana のタスクの gid）と `local_only: true`。`project`・`section` は付けません。付けられるのは同期した（キャッシュにある）Asana のタスクだけで、1 つのタスクに 200 件まで。手元のサブタスクの下にさらにサブタスクを作れます。`send_to_asana` で上げるのはまだできません（先に `move_task` で手元のプロジェクトへ）。
+- **手元のサブタスク**: `create_task` に `parent`（Asana のタスクの gid）と `local_only: true`。`project`・`section` は付けません。付けられるのは同期した（キャッシュにある）Asana のタスクだけで、1 つのタスクに 200 件まで。手元のサブタスクの下にさらにサブタスクを作れます。`send_to_asana` で行き先を省くと、付けた先のタスクのサブタスクとして上げます（下の木ごと）。
 - **手元の会話**: `add_local_comment`（`gid` = Asana のタスク、`text`。結果の `comment_gid` が書いた発言の `desk:` の gid）。1 つのタスクに 500 件、全部で 20,000 件まで。1 件 65,000 文字まで。
 - **読む**: `get_task`（Asana のタスク）が、Asana のものとは別に `local_subtasks`・`local_thread`（新しい 10 件。本文は 1 件 2,000 文字で切り、切ったら `truncated: true`）・`local_thread_total`・`local_note` を返します。全部は `get_local_thread`（`offset`・`limit`（50 まで）・`full_text`。1 回で返す本文は合計 200,000 文字まで）。Asana のタスクがキャッシュから消えても（Asana で消された、見えなくなった）、手元のものは残り、`get_task` で読めます。
 - **直す・消す**: 発言は `desk:` の gid なので `update_comment`・`delete_comment` を使います。直せるのは書いた本人（同じ `mcp:<名前>`）だけ、消せるのは本人と TUI の利用者だけです。
@@ -188,9 +188,11 @@ Asana のタスクで作業するとき、細かい手順や途中のメモは A
 | `team` | string | 手元のプロジェクトを上げるときのチーム |
 | `include_subtasks` | bool | 既定 true。false のサブタスクは手元に残す |
 | `include_comments` | bool | **既定 false**。手元のコメントには調べたことのメモやパスが入りやすいので、利用者が見ていないものを公開しない |
+| `with_subtask_fields` | bool | 既定 false。Asana のサブタスクになるタスクの手元のカスタムフィールドの値も送る（そのフィールドのプロジェクトにも入れる）。false の値はメモのタスクに残す |
 | `dry_run` | bool | 上げるタスクと、コメントの数と各コメントの先頭だけを返す |
 
-- タスクを上げるときは `project`・`parent`・`my_tasks` のどれか 1 つを必ず指定します。`.asana.json` などからは推測しません。
+- タスクを上げるときは `project`・`parent`・`my_tasks` のどれか 1 つを必ず指定します。`.asana.json` などからは推測しません。Asana のプロジェクトに置いた・Asana のタスクに付けた手元のタスクだけは、省くと置いたところ（プロジェクトとセクション、付けた先のタスク）に上げます。置いたタスクはいつもサブタスクごとです。
+- 手元のカスタムフィールドの値は、行き先で使えるものを一緒に送ります。送らない値は `dropped_fields`（`dry_run` でも）に `reason`（`not_in_destination`・`option_not_usable`・`read_only`・`detached`・`subtask`・`other_project`）付きで返り、上げ終えるとメモのタスクに残ります。`with_subtask_fields` で入れたプロジェクトは `subtask_projects` に返ります。Asana が値のせいで断ると、タスクは手元に戻ります。
 - 返り値: `{"task_gid": "<上げた先の gid>", "sent": true, "moved": [{"from": "desk:…", "to": "120…"}], "kept_local": [...]}`。オフラインなら `task_gid` は `local:…`・`sent: false` で、次の同期で送ります。`moved` は手元の gid ごとの行き先（サブタスクも）、`kept_local` は手元に残したもの（上げなかったサブタスクとコメント）。残したコメントは、上げ終えたときに手元の「「<名前>」のメモ」に移ります。
 - 2 回呼んでも 1 回だけ上げます。2 回目は 1 回目と同じ `task_gid`・`moved` を `note: "already sent"` 付きで返します。
 - 手元のプロジェクトを上げるのはオンラインのときだけです。返り値は `{"project_gid": "...", "moved": [...], "progress": "12/12"}`。
