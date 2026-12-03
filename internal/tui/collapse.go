@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -175,7 +176,8 @@ func (m *Model) sectionUnderCursor() (gid, name string) {
 		return "", ""
 	}
 	if sc.kind == scopeProject && m.search.query == "" {
-		if h := m.groupAt(m.list.cursor); h >= 0 && m.list.rows[h].key != "other" {
+		// (not その他, nor a section of local-only tasks that is not found: no section to change)
+		if h := m.groupAt(m.list.cursor); h >= 0 && m.list.rows[h].key != "other" && !strings.HasPrefix(m.list.rows[h].key, app.MissingSectionKey) {
 			return m.list.rows[h].key, m.list.rows[h].header
 		}
 		return "", ""

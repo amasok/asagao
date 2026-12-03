@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -94,4 +95,54 @@ func TestDeskPlacedThroughUseCases(t *testing.T) {
 		t.Errorf("by gid: %+v", r.Placed)
 	}
 	e.noOutbox()
+}
+
+// 段 2b: the TUI's a / S switched to the desk with tab (CreateHereInput.Local), and a
+// section made offline refused in words when a local-only task is moved there.
+func TestDeskPlacedHere(t *testing.T) {
+	e := newDeskEnv(t)
+	g, err := e.tasks().CreateHere(e.ctx, app.CreateHereInput{Name: "計測", Project: "p1", Section: "s2", Due: "2026-12-01", Local: true})
+	e.must(err)
+	if rec := e.record(g); rec.ProjectGID != "p1" || rec.SectionGID != "s2" || rec.DueOn != "2026-12-01" {
+		t.Errorf("in s2: %+v", rec)
+	}
+	sub, err := e.tasks().CreateHere(e.ctx, app.CreateHereInput{Name: "採寸", Parent: "t1", Local: true})
+	e.must(err)
+	if rec := e.record(sub); rec.ParentGID != "t1" || rec.ProjectGID != "" {
+		t.Errorf("under t1: %+v", rec)
+	}
+	me := "me"
+	if _, err := e.tasks().CreateHere(e.ctx, app.CreateHereInput{Name: "x", Project: "p1", Local: true, Assignee: &me}); err == nil {
+		t.Error("an assignee on a local-only task: no error")
+	}
+	e.noOutbox()
+
+	// A section made offline: refused, saying it is not in Asana yet.
+	r, err := e.sections().Create(e.ctx, "p1", "まだ送っていない", app.SectionPlace{})
+	e.must(err)
+	offline := r.GID()
+	for _, move := range []func() error{
+		func() error { return e.sections().MoveHere(e.ctx, g, "p1", offline) },
+		func() error {
+			_, err := e.sections().MoveAt(e.ctx, g, "p1", "まだ送っていない", model.Position{})
+			return err
+		},
+	} {
+		if err := move(); err == nil || !strings.Contains(err.Error(), "not in Asana yet") {
+			t.Errorf("into a section made offline: %v", err)
+		}
+	}
+	if rec := e.record(g); rec.SectionGID != "s2" {
+		t.Errorf("moved: %+v", rec)
+	}
+	// Nor made there (nor under an Asana task not sent yet), in words.
+	unsent, err := e.tasks().CreateHere(e.ctx, app.CreateHereInput{Name: "未送信", Project: "p1", Section: "s1"})
+	e.must(err)
+	for _, in := range []app.CreateHereInput{{Name: "x", Project: "p1", Section: offline, Local: true}, {Name: "x", Parent: unsent, Local: true}} {
+		_, err := e.tasks().CreateHere(e.ctx, in)
+		var u *app.DeskUnsupportedError
+		if !errors.As(err, &u) || !strings.Contains(u.TUI, "まだ Asana に送っていない") {
+			t.Errorf("%+v: %v", in, err)
+		}
+	}
 }

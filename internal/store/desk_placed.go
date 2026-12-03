@@ -193,6 +193,31 @@ func placeName(ctx context.Context, q dbQuerier, table, g string) (string, error
 	return desk.OneLine(name), err
 }
 
+// DeskPlacedOpen counts the incomplete local-only tasks (subtasks too) placed in each Asana
+// project, by the project's gid (Issue #151 段 2: the TUI's sidebar).
+func (s *Store) DeskPlacedOpen(ctx context.Context) (map[string]int, error) {
+	out := map[string]int{}
+	err := s.deskRead(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT t.project_gid, count(*) FROM desk_tasks t
+			WHERE t.project_gid <> '' AND instr(t.project_gid, ':') = 0 AND t.completed = 0 AND `+deskTaskShown+`
+			GROUP BY t.project_gid`) // (an Asana project's gid has no "desk:" or other prefix)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var g string
+			var n int
+			if err := rows.Scan(&g, &n); err != nil {
+				return err
+			}
+			out[g] = n
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
 // DeskPlaceNames returns the names of the project and section a desk task is in: a local
 // project's, or an Asana project's (the cache's, else as last known), on one line.
 func (s *Store) DeskPlaceNames(ctx context.Context, project, section string) (string, string, error) {

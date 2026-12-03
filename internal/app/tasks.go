@@ -179,6 +179,11 @@ type CreateHereInput struct {
 	// "": no one). Tags are existing tags (gids) to add after the task is created.
 	Assignee *string
 	Tags     []task.TagRef
+
+	// Local makes a local-only task where the user is (Issue #151 段 2, the TUI's `a` / `S`
+	// switched with tab): in Asana project Project (and Section), or under Asana task
+	// Parent; never sent to Asana.
+	Local bool
 }
 
 // CreateHere creates a task from gids, without resolving names, locally and queued in the

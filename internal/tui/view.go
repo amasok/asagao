@@ -469,6 +469,16 @@ func (m *Model) sidebarLines(w, h int) []string {
 		default:
 			label = unfetchedMark + label
 		}
+		if s.kind == scopeProject && s.open > 0 { // the local-only tasks placed in it, after the name
+			placed := fmt.Sprintf("%s%d", markLocal, s.open)
+			nameW := max(1, w-ansi.StringWidth(placed)-1)
+			label = padRight(ansi.Truncate(label, nameW, "…"), nameW) + " "
+			if selected {
+				label += placed
+			} else {
+				label += m.st.localText.Render(placed)
+			}
+		}
 		lines = append(lines, m.highlight(label, w, selected, m.focus == paneSidebar))
 	}
 	offset := clamp(cursorLine-h+1, 0, max(0, len(lines)-h))
@@ -527,10 +537,13 @@ func (m *Model) sidebarGrouped() bool {
 }
 
 func (m *Model) listTitle() string {
-	n := 0
+	n, local := 0, 0
 	for _, r := range m.list.all {
 		if r.notif == nil && r.task != nil && r.depth == 0 {
 			n++
+			if r.task.Place.IsDesk() {
+				local++
+			}
 		}
 	}
 	marked := ""
@@ -555,7 +568,16 @@ func (m *Model) listTitle() string {
 	if t := m.githubPaneTitle(); t != "" {
 		return fmt.Sprintf("%s (%d)", t, n)
 	}
-	return fmt.Sprintf("タスク (%d)", n) + marked
+	return "タスク (" + countWithLocal(n, local) + ")" + marked
+}
+
+// countWithLocal is "12", or "12 ⌂3" when local of the n tasks are local-only ones placed
+// in an Asana project (Issue #151 段 2).
+func countWithLocal(n, local int) string {
+	if local == 0 {
+		return fmt.Sprint(n)
+	}
+	return fmt.Sprintf("%d %s%d", n, markLocal, local)
 }
 
 func (m *Model) listLines(w, h int) []string {

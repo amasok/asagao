@@ -117,7 +117,9 @@ type scope struct {
 	notice   string // scopeRecent: why the inbox is not shown (inbox.go)
 	fetched  bool   // scopeProject: its tasks are cached (lazy.go)
 	local    bool   // scopeProject: a local-only project (desk.go)
-	open     int    // a local-only project: how many of its tasks are incomplete
+	// a local-only project: how many of its tasks are incomplete; an Asana project: how many
+	// of the local-only tasks placed in it are (Issue #151 段 2, the sidebar's ⌂3)
+	open int
 	// gh is, for a Project of GitHub (ghprojects.go), what is kept of it: read only. One
 	// not fetched (its Missing) has no project id.
 	gh *readmodel.GitHubProjectInfo
@@ -335,6 +337,7 @@ type (
 		acts         []readmodel.DeskActivity
 		rev          int64
 		anchors      []readmodel.DeskAnchorSummary // what hangs on Asana tasks (anchor.go)
+		placed       map[string]int                // incomplete local-only tasks in each Asana project
 		// GitHub's Projects of the settings (ghprojects.go) and GitHub's state for the
 		// heading of their section
 		ghProjects []readmodel.ProjectView
@@ -404,6 +407,9 @@ func (m *Model) loadScopes() tea.Cmd {
 				return msg
 			}
 			if msg.anchors, msg.err = q.AnchorSummaries(m.ctx); msg.err != nil {
+				return msg
+			}
+			if msg.placed, msg.err = q.DeskPlacedOpen(m.ctx); msg.err != nil {
 				return msg
 			}
 		}
@@ -666,6 +672,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.ghView = msg.ghView
 		m.desk.anchors = msg.anchors // (the sidebar's 進み具合 and 見つからない: setProjects)
 		m.setProjects(msg.projects, msg.deskProjects, msg.deskOn, msg.ghProjects)
+		for i, s := range m.scopes {
+			if s.kind == scopeProject && !s.local && s.gh == nil {
+				m.scopes[i].open = msg.placed[s.project]
+			}
+		}
 		seen := m.applyDesk(msg)
 		after := m.currentScope()
 		// The inbox became (un)available, or the local project open is gone.

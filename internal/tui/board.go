@@ -192,7 +192,16 @@ func (m *Model) renderBoardColumns(w, h int) string {
 		if len(col.tasks) == 0 {
 			lines = []string{m.st.dim.Render("（なし）")}
 		}
-		title := fmt.Sprintf("%s%s (%d)", dotText(col.Color), col.Name, len(col.tasks))
+		local := 0
+		for _, t := range col.tasks {
+			if t.Place.IsDesk() {
+				local++
+			}
+		}
+		if m.currentScope().local { // a local project's are all local-only: no ⌂ count
+			local = 0
+		}
+		title := fmt.Sprintf("%s%s (%s)", dotText(col.Color), col.Name, countWithLocal(len(col.tasks), local))
 		if i == m.board.colOffset && i > 0 {
 			title = "‹ " + title
 		}
@@ -226,13 +235,21 @@ func (m *Model) cardLine(t *readmodel.TaskSummary, w int, today string, selected
 	if t.MaybeInAsana || t.MaybeOnGitHub {
 		name += " " + deskMaybeCard
 	}
-	nameW := max(4, w-2-ansi.StringWidth(due)-1)
-	line := check + " " + padRight(ansi.Truncate(name, nameW, "…"), nameW)
+	// A local-only card among Asana's (placed in an Asana project) starts with ⌂.
+	local := ""
+	if t.Place.IsDesk() && !m.currentScope().local {
+		local = markLocal + " "
+	}
+	nameW := max(4, w-2-ansi.StringWidth(local)-ansi.StringWidth(due)-1)
+	line := check + " " + local + padRight(ansi.Truncate(name, nameW, "…"), nameW)
 	if due != "" {
 		line += " " + due
 	}
 	if selected {
 		return m.highlight(line, w, true, m.focus == paneList)
+	}
+	if local != "" {
+		local = m.st.localText.Render(markLocal) + " "
 	}
 	switch {
 	case sending:
@@ -240,7 +257,13 @@ func (m *Model) cardLine(t *readmodel.TaskSummary, w int, today string, selected
 	case t.Completed:
 		return m.st.done.Render(line)
 	case t.DueOn != "" && t.DueOn < today:
-		return check + " " + padRight(ansi.Truncate(name, nameW, "…"), nameW) + " " + m.st.overdue.Render(due)
+		return check + " " + local + padRight(ansi.Truncate(name, nameW, "…"), nameW) + " " + m.st.overdue.Render(due)
+	}
+	if local != "" {
+		line = check + " " + local + padRight(ansi.Truncate(name, nameW, "…"), nameW)
+		if due != "" {
+			line += " " + due
+		}
 	}
 	return line
 }
@@ -663,9 +686,13 @@ func (m *Model) renderPicker(w, h int) string {
 
 func (m *Model) moveTask(t readmodel.TaskSummary, project, section, sectionName string) tea.Cmd {
 	sections := m.sections(m.deps.Now())
+	placed := t.Place.IsDesk() && !app.LocalOnly(project) // a local-only task in an Asana project
 	return func() tea.Msg {
 		if err := sections.MoveHere(m.ctx, t.GID, project, section); err != nil {
 			return writeDoneMsg{err: err}
+		}
+		if placed {
+			return writeDoneMsg{status: fmt.Sprintf("手元のタスクを「%s」に移しました（Asana には送りません）: %s", sectionName, t.Name), gid: t.GID}
 		}
 		return writeDoneMsg{status: fmt.Sprintf("移動しました: %s → %s", t.Name, sectionName), gid: t.GID}
 	}
