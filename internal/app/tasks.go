@@ -87,7 +87,7 @@ func (t *Tasks) deskPlaced(ctx context.Context, g, arg string) *DeskPlaced {
 		return nil
 	}
 	if !p.InAsana && arg != "" && !isDesk(arg) { // (by the whole name only, as a task is placed)
-		if _, err := asanaPlace(ctx, t.Desk, t.Store.ResolveProject, arg); err == nil {
+		if _, err := asanaPlace(ctx, t.Desk, t.Store.ResolveProject, arg); err == nil || errors.Is(err, readmodel.ErrAmbiguous) { // (several of that name: Issue #157)
 			p.AlsoInAsana = true
 		}
 	}

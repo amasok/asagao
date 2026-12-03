@@ -72,6 +72,10 @@ func (s *Store) DeskSendTask(ctx context.Context, in readmodel.DeskSend, by stri
 			out, err = previousSend(w.ctx, w.tx, root)
 			return err
 		}
+		if p := in.PlacedAt; p != nil && (root.ProjectGID != p.Project || root.SectionGID != p.Section || root.ParentGID != p.Parent) {
+			// the destination was where it was placed, and it has been moved since (Issue #157)
+			return fmt.Errorf("task %s: %w", root.GID, readmodel.ErrDeskPlaceChanged)
+		}
 		if isPlacedRoot(root) {
 			// placed on Asana (Issue #151 段 4): it goes with its subtasks, as it is shown
 			in.IncludeSubtasks = true
