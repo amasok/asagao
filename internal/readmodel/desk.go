@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
 )
 
@@ -84,13 +85,42 @@ type DeskCommentRow struct {
 }
 
 // DeskRows are rows of the desk tables: what a delete removes (the store hands them to
-// the caller to keep before it deletes them).
+// the caller to keep before it deletes them). Anchors are the names of the Asana tasks
+// the rows hang on (Issue #151), so that they can be shown again when restored after the
+// task left the cache.
 type DeskRows struct {
 	Projects []DeskProjectRow `json:"projects,omitempty"`
 	Sections []DeskSectionRow `json:"sections,omitempty"`
 	Tasks    []DeskTaskRow    `json:"tasks,omitempty"`
 	Comments []DeskCommentRow `json:"comments,omitempty"`
+	Anchors  []DeskAnchorRow  `json:"anchors,omitempty"`
 }
+
+// DeskAnchorRow is a row of desk_anchors (Issue #151): an Asana task that local-only
+// subtasks or a thread hang on, with its name as last known.
+type DeskAnchorRow struct {
+	GID        string `json:"gid"`
+	Kind       string `json:"kind"`
+	Name       string `json:"name"`
+	ProjectGID string `json:"project_gid,omitempty"`
+	CreatedAt  string `json:"created_at"`
+	ChangedAt  string `json:"changed_at"`
+}
+
+// DeskAnchored is what hangs on one Asana task on this computer (Issue #151, design 5
+// 章): its local-only subtasks (right under it) and its thread, the newest comments
+// (oldest first) of CommentsTotal. Name is the task's name as last known (the cache's
+// when it is there). Empty when nothing hangs on it.
+type DeskAnchored struct {
+	TaskGID       string           `json:"task_gid"`
+	Name          string           `json:"name"`
+	Subtasks      []TaskSummary    `json:"subtasks"`
+	Comments      []DeskCommentRow `json:"comments"`
+	CommentsTotal int              `json:"comments_total"`
+}
+
+// Empty reports whether nothing hangs on the task.
+func (a DeskAnchored) Empty() bool { return len(a.Subtasks) == 0 && a.CommentsTotal == 0 }
 
 // DeskRestored is what putting back something deleted did: the projects, tasks and
 // comments put back (their gids), and the tasks that went to another place than they
@@ -119,6 +149,27 @@ type DeskActivity struct {
 // ErrDeskSending reports a delete of local-only data refused because something it would
 // remove is being sent to Asana (it waits for the sync).
 var ErrDeskSending = errors.New("being sent to Asana; wait for the sync before deleting it")
+
+// NotAuthorError is a comment of a thread (Issue #151) changed (Edit) or deleted by
+// someone who may not: only who wrote it changes it, and who wrote it or the user (in the
+// TUI) deletes it. Author is who wrote it (desk_comments.created_by).
+type NotAuthorError struct {
+	Author string
+	Edit   bool
+}
+
+func (e *NotAuthorError) Error() string {
+	if e.Edit {
+		return fmt.Sprintf("this local thread comment was written by %s; only they can change it (write a new comment instead)", e.Author)
+	}
+	return fmt.Sprintf("this local thread comment was written by %s; only they (or the user, in the TUI) can delete it", e.Author)
+}
+
+func (e *NotAuthorError) Unwrap() error { return desk.ErrNotAuthor }
+
+// ErrDeskFull reports a write to the desk refused because one of its limits is reached
+// (the comments of a thread, the subtasks of an Asana task: Issue #151).
+var ErrDeskFull = errors.New("the desk's limit is reached")
 
 // ErrDeskExists reports a restore of something that is on the desk already (it was put
 // back before, or never deleted).

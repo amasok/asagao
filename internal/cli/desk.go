@@ -576,12 +576,17 @@ func (a *app) localCmd() *cobra.Command {
 				tasks += len(p.Tasks)
 				comments += len(p.Comments)
 			}
+			for _, p := range v.Placed {
+				tasks += len(p.Tasks)
+				comments += len(p.Comments)
+			}
 			fmt.Fprintf(cmd.ErrOrStderr(), "手元のデータを書き出しました: %s（プロジェクト %d 件・タスク %d 件・コメント %d 件）\n", output, len(v.Projects), tasks, comments)
 			return nil
 		},
 	}
 	export.Flags().StringVarP(&output, "output", "o", "", "書き出すファイル（省くと標準出力。0600 で作る）")
 	cmd.AddCommand(export)
+	cmd.AddCommand(a.localThreadCmds()...)
 	return cmd
 }
 

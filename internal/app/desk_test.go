@@ -178,7 +178,9 @@ func TestDeskCreateDestinations(t *testing.T) {
 			wantProject: blog},
 		{name: "local_only and an Asana project only", in: app.CreateTaskInput{LocalOnly: true, Project: "新居"},
 			wantErr: readmodel.ErrNotFound, errHas: `Asana project "新居" exists`},
-		{name: "local_only and an Asana parent", in: app.CreateTaskInput{LocalOnly: true, Parent: "t1"},
+		{name: "local_only and an Asana task being created", in: app.CreateTaskInput{LocalOnly: true, Parent: "local:waiting"},
+			wantErr: app.ErrDeskUnsupported, errHas: "local_only"},
+		{name: "local_only and an Asana parent with a project", in: app.CreateTaskInput{LocalOnly: true, Parent: "t1", Project: "p1"},
 			wantErr: app.ErrDeskUnsupported, errHas: "local_only"},
 		{name: "an Asana parent and a desk project", in: app.CreateTaskInput{Parent: "t1", Project: blog},
 			wantErr: app.ErrDeskUnsupported},
@@ -442,7 +444,7 @@ func TestDeskUnsupported(t *testing.T) {
 	add("local task into an Asana section", e.sections().MoveHere(e.ctx, g, "p1", "s1"), "use send_to_asana")
 	add("Asana task into a local project", e.sections().MoveHere(e.ctx, "t1", p, ""), "use copy_to_local")
 	add("Asana task into a local project (MoveAt)", errOf(e.sections().MoveAt(e.ctx, "t1", p, "", model.Position{})), "use copy_to_local")
-	add("local task under an Asana one", errOf(e.taskOps().SetParent(e.ctx, g, "t1", model.Position{})), "use send_to_asana")
+	add("local task under an Asana one not created yet", errOf(e.taskOps().SetParent(e.ctx, g, "local:x", model.Position{})), "use send_to_asana")
 	add("Asana task under a local one", errOf(e.taskOps().SetParent(e.ctx, "t1", g, model.Position{})), "use copy_to_local")
 	_, err = e.relations().Resolve(e.ctx, "t1", app.RelationsInput{AddDependencies: []string{g}})
 	add("Asana task depending on a local one", err, "send_to_asana")

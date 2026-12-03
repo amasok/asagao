@@ -213,6 +213,9 @@ func githubSendPlanTx(ctx context.Context, q dbQuerier, in readmodel.GitHubSend)
 		plan.Already = true
 		return plan, nil
 	}
+	if root.ProjectGID == "" {
+		return plan, errPlacedSend(root.GID)
+	}
 	if err := q.QueryRowContext(ctx, "SELECT pass FROM gh_projects WHERE id = ? AND id <> ''", in.Project).Scan(&plan.pass); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return plan, readmodel.ErrGitHubProjectNotKept

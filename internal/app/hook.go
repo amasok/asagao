@@ -26,10 +26,15 @@ type LocalOnlyRule struct {
 	Flag         string
 	Desk         []string
 	DeskOrAbsent []string
+	// Always: every call works on the desk only (a tool that never reaches Asana).
+	Always bool
 }
 
 // allows reports whether the call with input works on the desk only.
 func (r LocalOnlyRule) allows(in map[string]any) bool {
+	if r.Always {
+		return true
+	}
 	if r.Flag != "" && in[r.Flag] == true {
 		return true
 	}

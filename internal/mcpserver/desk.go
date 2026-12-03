@@ -54,11 +54,7 @@ const maxClientName = 64
 // called (mcp:<clientInfo.name>, as the middleware put it in ctx), with what it deletes
 // or overwrites kept in BackupDir.
 func (s *Server) usecases(ctx context.Context) *app.UseCases {
-	by, _ := ctx.Value(actorKey{}).(string)
-	if by == "" {
-		by = desk.ByMCP
-	}
-	return s.App.WithDesk(by, s.BackupDir)
+	return s.App.WithDesk(s.actor(ctx), s.BackupDir)
 }
 
 // clientActor is who the client of session ss writes as: "mcp:<name>" by the name it
@@ -112,6 +108,9 @@ var LocalOnlyHookRules = map[string]app.LocalOnlyRule{
 	"move_section":   {Desk: []string{"project"}},
 	"delete_section": {Desk: []string{"project"}},
 	"update_project": {Desk: []string{"project"}},
+	// A local thread is on this computer only, whatever its arguments (Issue #151).
+	"add_local_comment": {Always: true},
+	"get_local_thread":  {Always: true},
 }
 
 // LocalOnlyHookTools lists the tools the hook may allow, sorted.
@@ -133,7 +132,8 @@ var deskTools = map[string]bool{
 	"get_task": true, "get_project": true, "list_tasks": true, "search_tasks": true, "list_projects": true,
 	"create_project": true, "update_project": true, "sync_status": true,
 	"send_to_asana": true, "copy_to_local": true, "delete_local_project": true,
-	"send_to_github": true, // never in LocalOnlyHookRules: it writes to GitHub whatever its arguments
+	"send_to_github":    true, // never in LocalOnlyHookRules: it writes to GitHub whatever its arguments
+	"add_local_comment": true, "get_local_thread": true,
 }
 
 // deskTextArgs are the arguments of the tools that work on Asana only that hold text (a

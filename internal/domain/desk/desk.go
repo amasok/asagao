@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/task"
 )
 
@@ -33,14 +34,63 @@ const (
 	mcpPrefix  = "mcp:"
 )
 
-// ByMCPClient is who an MCP client is, by the name it gave (ByMCP for none).
+// ByMCPClient is who an MCP client is, by the name it gave (ByMCP for none). The name is
+// put on one line (OneLine): the screens show who wrote a thread comment on a heading line
+// of its own, which its text cannot look like (Issue #151, design 6 章).
 func ByMCPClient(name string) string {
-	name = strings.TrimSpace(name)
+	name = OneLine(name)
 	if name == "" {
 		return ByMCP
 	}
 	return mcpPrefix + name
 }
+
+// OneLine is s on one line: its line breaks, tabs and other spaces become one space, the
+// bar a thread comment's text lines start with (TextBar) is removed, and the ends are
+// trimmed. A name shown on a heading line (who wrote, an Asana task's name) goes through it.
+func OneLine(s string) string {
+	s = strings.ReplaceAll(s, TextBar, "")
+	return strings.Join(strings.Fields(s), " ")
+}
+
+// TextBar starts each line of a thread comment's text on the screens and in the CLI's
+// text, so that a text cannot look like the heading (who wrote, when) of another comment.
+const TextBar = "│"
+
+// IsAnchor reports whether g is where a local-only thing can be placed in Asana (Issue
+// #151): an Asana task's (or project's) real gid (gid.IsServer: not "desk:", "local:" nor
+// "gh:"). Thread comments (desk_comments.task_gid) and subtasks (desk_tasks.parent_gid)
+// with such a gid hang on an Asana task; the other desk rows hold desk gids there.
+func IsAnchor(g string) bool { return gid.IsServer(g) }
+
+// The most local-only things placed on Asana tasks (Issue #151, design 9 章): comments in
+// one task's thread, comments in all threads, and subtasks right under one Asana task.
+const (
+	MaxThreadComments = 500
+	MaxPlacedComments = 20000
+	MaxAnchorSubtasks = 200
+)
+
+// ThreadTextMax is how much of a thread comment's text MCP's get_task shows (the rest is
+// read with get_local_thread); ThreadReadMax is how much text one get_local_thread call
+// returns in all.
+const (
+	ThreadTextMax = 2000
+	ThreadReadMax = 200000
+)
+
+// CanEditComment reports whether by may change the text of a thread comment written by
+// author: only who wrote it (design 6 章). Nobody puts words in another's mouth that
+// could then be sent to Asana; the user writes a new comment instead.
+func CanEditComment(by, author string) bool { return by == author }
+
+// CanDeleteComment reports whether by may delete a thread comment written by author: who
+// wrote it, and the user in the TUI (to tidy up what agents wrote).
+func CanDeleteComment(by, author string) bool { return by == author || by == ByTUI }
+
+// ErrNotAuthor is wrapped by the error for a thread comment changed or deleted by someone
+// who may not (CanEditComment, CanDeleteComment).
+var ErrNotAuthor = errors.New("ほかの書き手の発言です")
 
 // ActorEnv is the environment variable that says who runs the CLI: "agent" makes it
 // ByCLIAgent, "cli" (or "human") ByCLI unless an agent's variable (AgentEnvs) is set.

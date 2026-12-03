@@ -1,0 +1,45 @@
+package format
+
+import (
+	"strings"
+	"time"
+
+	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/termsafe"
+)
+
+// A local thread of an Asana task (Issue #151, design 5 章) as the CLI and the TUI show
+// it: each comment is a heading line (who wrote it, when, its gid) and its text, every line
+// of which starts with desk.TextBar, so that no text can look like another heading.
+
+// ThreadWho names who wrote a thread comment, on one line.
+func ThreadWho(by string) string { return desk.OneLine(DeskActor(by)) }
+
+// ThreadWhen is when a thread comment was written (RFC 3339) as 12/03 15:04 in loc; the
+// time as it is when it does not parse.
+func ThreadWhen(at string, loc *time.Location) string {
+	t, err := time.Parse(time.RFC3339Nano, at)
+	if err != nil {
+		return desk.OneLine(termsafe.String(at))
+	}
+	return t.In(loc).Format("01/02 15:04")
+}
+
+// ThreadHeading is the heading line of a thread comment.
+func ThreadHeading(by, at, g string, loc *time.Location) string {
+	return ThreadWho(by) + "  " + ThreadWhen(at, loc) + "  " + desk.OneLine(termsafe.String(g))
+}
+
+// ThreadText is the lines of a thread comment's text, each starting with desk.TextBar and
+// a space, without terminal control characters (tabs become spaces).
+func ThreadText(md string) []string {
+	md = strings.ReplaceAll(termsafe.String(md), "\r\n", "\n")
+	md = strings.ReplaceAll(md, "\r", "\n")
+	md = strings.NewReplacer(" ", "\n", " ", "\n", "\u0085", "\n").Replace(md) // line breaks of their own: a bar too
+	md = strings.ReplaceAll(md, "\t", "    ")
+	lines := strings.Split(strings.TrimRight(md, "\n"), "\n")
+	for i, l := range lines {
+		lines[i] = desk.TextBar + " " + l
+	}
+	return lines
+}
