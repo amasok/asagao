@@ -45,6 +45,7 @@ type DeskStore interface {
 	DeskResolveField(ctx context.Context, g, arg string) (readmodel.CustomFieldView, error)
 	DeskSetField(ctx context.Context, g, fieldGID string, value any, by string, now time.Time) (string, error)
 	DeskSetFields(ctx context.Context, g string, sets []readmodel.DeskFieldSet, by string, now time.Time) ([]string, error)
+	DeskCheckFields(ctx context.Context, g string, sets []readmodel.DeskFieldSet, by string, now time.Time) error
 	DeskHasFields(ctx context.Context, g string) (bool, error)
 
 	DeskAddComment(ctx context.Context, task, textMD string, by string, now time.Time) (string, error)

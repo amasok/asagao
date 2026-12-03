@@ -38,6 +38,16 @@ func TestDeskFieldsThroughMCP(t *testing.T) {
 	if ops, _ := st.ListOps(context.Background()); len(ops) != 0 {
 		t.Errorf("outbox: %+v", ops)
 	}
+	// A name the store refuses (too long), or dates out of order, with a value: nothing is
+	// written, not the value either.
+	wantError(t, cs, "update_task", map[string]any{"gid": g, "name": strings.Repeat("あ", 1025), "custom_fields": map[string]any{"優先度": "中"}})
+	wantError(t, cs, "update_task", map[string]any{"gid": g, "start_on": "2026-12-31", "due_on": "2026-12-01", "custom_fields": map[string]any{"優先度": "中"}})
+	// A bad value with a good name: the name is not written.
+	wantError(t, cs, "update_task", map[string]any{"gid": g, "name": "書かれない", "custom_fields": map[string]any{"見積": "多い"}})
+	mustCall(t, cs, "get_task", map[string]any{"gid": g, "offline": true}, &got)
+	if f := fieldByName(t, got.Task, "優先度"); f.Display != "高" || got.Task.Name != "棚を測り直す" {
+		t.Errorf("half written: %s / %+v", got.Task.Name, f)
+	}
 
 	// A local-only task of a local project: custom_fields is what it lacks.
 	mustCall(t, cs, "create_task", map[string]any{"name": "メモ", "local_only": true}, &w)

@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"database/sql"
 	"errors"
 	"strings"
 	"testing"
@@ -217,6 +218,88 @@ func TestDeskFieldsDetachedDeleteRestore(t *testing.T) {
 		t.Errorf("a disabled option: %+v", f)
 	}
 	e.noOutbox()
+}
+
+// A field that changes type (enum to text): the option's gid is no text, the value is
+// detached. (Reported by the tester.)
+func TestDeskFieldsEnumBecomesText(t *testing.T) {
+	e := deskFieldsEnv(t)
+	g := e.placedTask("棚")
+	e.must(e.setFields(g, map[string]any{"優先度": "高"}, false))
+	e.must(e.st.ReplaceProjectCustomFields(e.ctx, "p1", []model.CustomFieldSetting{
+		{CustomField: model.CustomField{GID: "cf1", Name: "優先度", ResourceSubtype: "text"}},
+	}))
+	d := e.detail(g)
+	if len(d.DetachedFields) != 1 || d.DetachedFields[0].GID != "cf1" {
+		t.Errorf("enum->text not detached: %+v / %+v", d.CustomFields, d.DetachedFields)
+	}
+	if f, _ := fieldShown(d.CustomFields, "優先度"); f.Value != nil {
+		t.Errorf("the text field shows the option: %+v", f)
+	}
+}
+
+// Moved between Asana projects that both have a field 優先度 (other gids): the name is the
+// one of where it is now, to set and to clear; the one it left is cleared by gid. Moved to
+// a local project, the values it keeps are in the export of that project.
+func TestDeskFieldsSameNameAfterMove(t *testing.T) {
+	e := deskFieldsEnv(t)
+	e.must(e.st.ReplaceProjectCustomFields(e.ctx, "p2", []model.CustomFieldSetting{
+		{CustomField: model.CustomField{GID: "cf9", Name: "優先度", ResourceSubtype: "enum", EnumOptions: []model.EnumOption{{GID: "o9", Name: "急ぎ"}}}},
+	}))
+	g := e.placedTask("棚")
+	e.must(e.setFields(g, map[string]any{"優先度": "高"}, false))
+	e.must(e.sections().MoveHere(e.ctx, g, "p2", ""))
+
+	e.must(e.setFields(g, map[string]any{"優先度": "急ぎ"}, false))
+	d := e.detail(g)
+	if f, _ := fieldShown(d.CustomFields, "優先度"); f.GID != "cf9" || f.Display != "急ぎ" {
+		t.Fatalf("set by name: %+v", d.CustomFields)
+	}
+	if len(d.DetachedFields) != 1 || d.DetachedFields[0].GID != "cf1" {
+		t.Fatalf("detached: %+v", d.DetachedFields)
+	}
+	e.must(e.setFields(g, map[string]any{"優先度": nil}, false)) // the one here
+	d = e.detail(g)
+	if f, _ := fieldShown(d.CustomFields, "優先度"); f.Value != nil || len(d.DetachedFields) != 1 {
+		t.Fatalf("cleared the wrong one: %+v / %+v", d.CustomFields, d.DetachedFields)
+	}
+	e.must(e.setFields(g, map[string]any{"cf1": nil}, false)) // the one it left, by gid
+	if d = e.detail(g); len(d.DetachedFields) != 0 {
+		t.Fatalf("not cleared by gid: %+v", d.DetachedFields)
+	}
+
+	// Kept in a local project: in its export.
+	e.must(e.setFields(g, map[string]any{"優先度": "急ぎ"}, false))
+	local := e.project("ブログ")
+	e.must(e.sections().MoveHere(e.ctx, g, local, ""))
+	exp, err := e.desk().Export(e.ctx)
+	e.must(err)
+	found := false
+	for _, p := range exp.Projects {
+		if p.Project.GID == local {
+			found = len(p.Fields) == 1 && p.Fields[0].FieldGID == "cf9" && p.Fields[0].FieldType == "enum"
+		}
+	}
+	if !found {
+		t.Errorf("export of the local project: %+v", exp.Projects)
+	}
+}
+
+// Deleting a task removes its values (they are in the deleted record only).
+func TestDeskFieldsGoneWithTheTask(t *testing.T) {
+	e := deskFieldsEnv(t)
+	g := e.placedTask("棚")
+	e.must(e.setFields(g, map[string]any{"見積もり": 1.0}, false))
+	_, err := e.desk().DeleteTask(e.ctx, g)
+	e.must(err)
+	db, err := sql.Open("sqlite", e.path)
+	e.must(err)
+	defer db.Close()
+	var n int
+	e.must(db.QueryRowContext(e.ctx, "SELECT count(*) FROM desk_field_values WHERE task_gid = ?", g).Scan(&n))
+	if n != 0 {
+		t.Errorf("%d values left after the delete", n)
+	}
 }
 
 // A local-only subtask right under an Asana task takes the fields of that task's projects.

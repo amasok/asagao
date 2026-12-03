@@ -835,11 +835,13 @@ CREATE TABLE desk_anchors (
 `,
 	// 33: the local values of Asana's custom fields on local-only tasks (Issue #151 段 3,
 	// design 4 章): value in the form of task_custom_fields.value (what Asana takes), display
-	// as written (shown when the definition is gone). Never sent; syncs never touch it.
+	// as written (shown when the definition is gone), field_type the field's type when it
+	// was written (another type now: the value is detached). Never sent; syncs never touch it.
 	`
 CREATE TABLE desk_field_values (
 	task_gid   TEXT NOT NULL,
 	field_gid  TEXT NOT NULL,
+	field_type TEXT NOT NULL DEFAULT '',
 	value      TEXT NOT NULL DEFAULT 'null',
 	display    TEXT NOT NULL DEFAULT '',
 	changed_at TEXT NOT NULL DEFAULT '',

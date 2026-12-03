@@ -181,7 +181,7 @@ Asana のプロジェクトに置いた手元のタスクと、Asana のタス�
 - **書く**: `task field <desk:…> <フィールド> <値>`（`--clear` で空に）、MCP の `update_task` の `custom_fields`。値の書き方と検査は Asana のタスクと同じです（選択肢は今使えるものだけ、人はキャッシュにいる人だけ、読み取り専用のフィールドは書けません）。`--add-option`（`add_missing_options`）は断ります。
 - 上限: テキストは 1,024 文字、複数選択・人は（重ねずに）50 個、値は JSON で 16 KiB まで。
 - **定義が変わったとき**: 選んだ選択肢が Asana で使えなくなったら、値はそのまま残し、表示に「(Asana で使えない選択肢)」を付けます。フィールドが置き先から外れた・消えた・型が変わったときは、値を「使えなくなったフィールド」として別に出し（MCP の `get_task` の `detached_fields`）、消すことだけできます。
-- 手元のタスクを消すと値も一緒に消え、戻すと値も戻ります。書き出しでは `placed` の各項目の `fields` に入ります。
+- 手元のタスクを消すと値も一緒に消え、戻すと値も戻ります。書き出しでは `placed` の各項目の `field_values` に入ります（Asana のプロジェクトから手元のプロジェクトへ移したタスクが残した値は、`projects` の各項目の `field_values`）。
 
 ### 上げる（Asana に送る）
 
@@ -272,7 +272,7 @@ asagao local export | jq '.projects[].project.name'
       "kind": "task", "gid": "1209876543210", "name": "#123 ログインが落ちる",
       "tasks":    [{"gid": "desk:…", "project_gid": "", "parent_gid": "1209876543210", "name": "再現テストを書く", "…": "…"}],
       "comments": [{"gid": "desk:…", "task_gid": "1209876543210", "text_md": "…", "created_by": "mcp:claude-code", "…": "…"}],
-      "fields":   [{"task_gid": "desk:…", "field_gid": "1201111111111", "value": "\"1202222222222\"", "display": "高", "changed_by": "mcp:claude-code", "…": "…"}]
+      "field_values": [{"task_gid": "desk:…", "field_gid": "1201111111111", "field_type": "enum", "value": "\"1202222222222\"", "display": "高", "changed_by": "mcp:claude-code", "…": "…"}]
     }
   ]
 }

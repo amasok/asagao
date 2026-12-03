@@ -32,21 +32,36 @@ func (d *Desk) SetField(ctx context.Context, g, fieldGID string, value any) (str
 
 // SetFields sets several local values of task g at once: all of them, or none.
 func (d *Desk) SetFields(ctx context.Context, g string, fields []FieldValue) error {
-	if err := d.ready(); err != nil {
+	sets, err := d.fieldSets(fields)
+	if err != nil || len(sets) == 0 {
 		return err
+	}
+	_, err = d.Store.DeskSetFields(ctx, g, sets, d.By, d.Clock())
+	return err
+}
+
+// CheckFields checks fields as SetFields would write them, writing nothing: to check them
+// before the rest of an update is written (MCP's update_task).
+func (d *Desk) CheckFields(ctx context.Context, g string, fields []FieldValue) error {
+	sets, err := d.fieldSets(fields)
+	if err != nil || len(sets) == 0 {
+		return err
+	}
+	return d.Store.DeskCheckFields(ctx, g, sets, d.By, d.Clock())
+}
+
+func (d *Desk) fieldSets(fields []FieldValue) ([]readmodel.DeskFieldSet, error) {
+	if err := d.ready(); err != nil {
+		return nil, err
 	}
 	sets := make([]readmodel.DeskFieldSet, 0, len(fields))
 	for _, f := range fields {
 		if len(f.NewOptions) > 0 {
-			return errDeskNewOption
+			return nil, errDeskNewOption
 		}
 		sets = append(sets, readmodel.DeskFieldSet{FieldGID: f.Field.GID, Value: f.Value})
 	}
-	if len(sets) == 0 {
-		return nil
-	}
-	_, err := d.Store.DeskSetFields(ctx, g, sets, d.By, d.Clock())
-	return err
+	return sets, nil
 }
 
 // ResolveCustomField finds a custom field of task taskGID by gid or name: a local-only

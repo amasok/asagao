@@ -111,6 +111,7 @@ type DeskFieldSet struct {
 type DeskFieldRow struct {
 	TaskGID   string `json:"task_gid"`
 	FieldGID  string `json:"field_gid"`
+	FieldType string `json:"field_type"`
 	Value     string `json:"value"`
 	Display   string `json:"display"`
 	ChangedAt string `json:"changed_at"`

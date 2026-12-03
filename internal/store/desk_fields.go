@@ -82,7 +82,7 @@ func deskFieldRows(ctx context.Context, q dbQuerier, tasks []string) ([]readmode
 	for i, g := range tasks {
 		args[i] = g
 	}
-	rows, err := q.QueryContext(ctx, `SELECT task_gid, field_gid, value, display, changed_at, changed_by
+	rows, err := q.QueryContext(ctx, `SELECT task_gid, field_gid, field_type, value, display, changed_at, changed_by
 		FROM desk_field_values WHERE task_gid IN (`+marks+`) ORDER BY task_gid, rowid`, args...)
 	if err != nil {
 		return nil, err
@@ -91,7 +91,7 @@ func deskFieldRows(ctx context.Context, q dbQuerier, tasks []string) ([]readmode
 	var out []readmodel.DeskFieldRow
 	for rows.Next() {
 		var r readmodel.DeskFieldRow
-		if err := rows.Scan(&r.TaskGID, &r.FieldGID, &r.Value, &r.Display, &r.ChangedAt, &r.ChangedBy); err != nil {
+		if err := rows.Scan(&r.TaskGID, &r.FieldGID, &r.FieldType, &r.Value, &r.Display, &r.ChangedAt, &r.ChangedBy); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -111,9 +111,23 @@ func deskTaskFields(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow, s
 	if err != nil || len(usable)+len(values) == 0 {
 		return nil, nil, err
 	}
-	defs, err := loadFieldDefs(ctx, q)
-	if err != nil {
-		return nil, nil, err
+	// The definitions of these fields only (a list reads them for each task with values).
+	defs := map[string]fieldDef{}
+	want := slices.Clone(usable)
+	for _, r := range values {
+		want = append(want, r.FieldGID)
+	}
+	for _, g := range want {
+		if _, ok := defs[g]; ok {
+			continue
+		}
+		d, err := getFieldDef(ctx, q, g)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		} else if err != nil {
+			return nil, nil, err
+		}
+		defs[g] = d
 	}
 	important, err := importantFields(ctx, q)
 	if err != nil {
@@ -137,7 +151,8 @@ func deskTaskFields(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow, s
 			if v, err = decodeCFValue(r.Value); err != nil {
 				return nil, nil, err
 			}
-			if !valueFits(d.Type, v) { // the definition changed type: detached below
+			// the definition changed type (enum to text: an option's gid is no text): detached below
+			if (r.FieldType != "" && r.FieldType != d.Type) || !valueFits(d.Type, v) {
 				continue
 			}
 		}
@@ -253,19 +268,42 @@ func (s *Store) DeskResolveField(ctx context.Context, g, arg string) (CustomFiel
 		return CustomFieldView{}, err
 	}
 	arg = strings.TrimSpace(arg)
+	// A field it can have first (by gid, then by name), then a detached one: by gid, or by
+	// name unless one it can have has that name (moved between Asana projects that both have
+	// a field of the name: the one of where it is now).
+	for _, f := range fields {
+		if f.GID == arg {
+			return f, nil
+		}
+	}
 	for _, f := range detached {
-		if f.GID == arg || strings.EqualFold(f.Name, arg) {
+		if f.GID == arg {
 			return f, nil
 		}
 	}
 	var partial []CustomFieldView
 	for _, f := range fields {
-		if f.GID == arg || strings.EqualFold(f.Name, arg) {
+		if strings.EqualFold(f.Name, arg) {
 			return f, nil
 		}
 		if strings.Contains(strings.ToLower(f.Name), strings.ToLower(arg)) {
 			partial = append(partial, f)
 		}
+	}
+	var named []CustomFieldView
+	for _, f := range detached {
+		if strings.EqualFold(f.Name, arg) {
+			named = append(named, f)
+		}
+	}
+	if len(named) == 1 {
+		return named[0], nil
+	} else if len(named) > 1 {
+		gids := make([]string, len(named))
+		for i, f := range named {
+			gids[i] = f.GID
+		}
+		return CustomFieldView{}, fmt.Errorf("カスタムフィールド %q は使えなくなったフィールドの %s のどれか。gid で指定してください: %w", arg, strings.Join(gids, ", "), ErrAmbiguous)
 	}
 	names := make([]string, 0, len(fields))
 	for _, f := range fields {
@@ -302,6 +340,23 @@ func (s *Store) DeskSetField(ctx context.Context, g, fieldGID string, value any,
 // DeskSetFields is DeskSetField for several fields of task g at once: all are written, or
 // none. It returns each value as text, in order.
 func (s *Store) DeskSetFields(ctx context.Context, g string, sets []readmodel.DeskFieldSet, by string, now time.Time) ([]string, error) {
+	return s.deskSetFields(ctx, g, sets, by, now, false)
+}
+
+// DeskCheckFields checks sets as DeskSetFields would write them, and writes nothing: an
+// update of other things of the task with them is checked before any of it is written.
+func (s *Store) DeskCheckFields(ctx context.Context, g string, sets []readmodel.DeskFieldSet, by string, now time.Time) error {
+	_, err := s.deskSetFields(ctx, g, sets, by, now, true)
+	if errors.Is(err, errDryRun) {
+		return nil
+	}
+	return err
+}
+
+// errDryRun rolls back what DeskCheckFields wrote to check it.
+var errDryRun = errors.New("checked only")
+
+func (s *Store) deskSetFields(ctx context.Context, g string, sets []readmodel.DeskFieldSet, by string, now time.Time, dry bool) ([]string, error) {
 	out := make([]string, len(sets))
 	err := s.deskTx(ctx, by, now, func(w *deskWrite) error {
 		t, err := w.writableTask(g)
@@ -320,7 +375,10 @@ func (s *Store) DeskSetFields(ctx context.Context, g string, sets []readmodel.De
 			}
 			changed = changed || did
 		}
-		if !changed {
+		switch {
+		case dry:
+			return errDryRun // rolled back
+		case !changed:
 			return nil
 		}
 		return w.fieldChanged(t)
@@ -354,9 +412,11 @@ func (w *deskWrite) setField(g string, usable []string, fieldGID string, value a
 	if err != nil {
 		return "", false, err
 	}
-	if _, err := w.exec(`INSERT INTO desk_field_values(task_gid, field_gid, value, display, changed_at, changed_by)
-		VALUES(?1, ?2, ?3, ?4, ?5, ?6)
-		ON CONFLICT(task_gid, field_gid) DO UPDATE SET value = ?3, display = ?4, changed_at = ?5, changed_by = ?6`,
+	// (with the field's type now, checkField read it)
+	if _, err := w.exec(`INSERT INTO desk_field_values(task_gid, field_gid, field_type, value, display, changed_at, changed_by)
+		VALUES(?1, ?2, (SELECT type FROM custom_fields WHERE gid = ?2), ?3, ?4, ?5, ?6)
+		ON CONFLICT(task_gid, field_gid) DO UPDATE SET field_type = excluded.field_type, value = ?3, display = ?4,
+			changed_at = ?5, changed_by = ?6`,
 		g, fieldGID, string(b), display, w.at, w.by); err != nil {
 		return "", false, err
 	}
@@ -460,9 +520,12 @@ func (w *deskWrite) restoreFields(fields []readmodel.DeskFieldRow, restored []st
 		if len(f.Value) > desk.MaxFieldJSON+1024 { // (a record edited by hand)
 			return fmt.Errorf("the value of field %s on %s is too large", f.FieldGID, f.TaskGID)
 		}
-		if _, err := w.exec(`INSERT INTO desk_field_values(task_gid, field_gid, value, display, changed_at, changed_by)
-			VALUES(?, ?, ?, ?, ?, ?) ON CONFLICT(task_gid, field_gid) DO NOTHING`,
-			f.TaskGID, f.FieldGID, f.Value, f.Display, f.ChangedAt, f.ChangedBy); err != nil {
+		if _, err := decodeCFValue(f.Value); err != nil { // (else the lists of its project would fail to read)
+			return fmt.Errorf("the value of field %s on %s: %w", f.FieldGID, f.TaskGID, err)
+		}
+		if _, err := w.exec(`INSERT INTO desk_field_values(task_gid, field_gid, field_type, value, display, changed_at, changed_by)
+			VALUES(?, ?, ?, ?, ?, ?, ?) ON CONFLICT(task_gid, field_gid) DO NOTHING`,
+			f.TaskGID, f.FieldGID, f.FieldType, f.Value, f.Display, f.ChangedAt, f.ChangedBy); err != nil {
 			return err
 		}
 	}

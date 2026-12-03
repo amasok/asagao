@@ -375,12 +375,24 @@ func (s *Server) updateDeskTask(ctx context.Context, in UpdateTaskInput) (*mcp.C
 		return nil, WriteOutput{}, deskError(err) // "custom_fields: …"
 	}
 	if len(fields) > 0 {
+		// All of it, or none: the values are checked (nothing written), then the task's
+		// changes are written (and checked by the store), then the values.
+		if err := s.usecases(ctx).Desk(s.Now).CheckFields(ctx, in.GID, fields); err != nil {
+			return nil, WriteOutput{}, deskError(err)
+		}
+		var r app.WriteResult
+		if changes.Count() > 0 {
+			if r, err = tasks.UpdateHere(ctx, in.GID, changes); err != nil {
+				return nil, WriteOutput{}, deskError(err)
+			}
+		}
 		if err := relations.Apply(ctx, in.GID, app.RelationEdit{}, fields); err != nil {
 			return nil, WriteOutput{}, deskError(err)
 		}
 		if changes.Count() == 0 {
 			return nil, localOnlyOutput(in.GID), nil
 		}
+		return nil, s.written(ctx, r, in.GID), nil
 	}
 	if changes.Count() == 0 {
 		if in.Assignee == nil {
