@@ -37,17 +37,15 @@ type deskEnv struct {
 	uc     *app.UseCases
 	backup string
 	now    time.Time
+	// deskCheck is cacheDeskGIDs' own connection and query (made at its first check).
+	deskCheck *deskCheck
 }
 
 func newDeskEnv(t *testing.T) *deskEnv {
 	t.Helper()
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "store.db")
-	st, err := store.Open(ctx, path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { st.Close() })
+	st := openNewStore(t, path)
 	ref := func(g string) *asana.Ref { return &asana.Ref{GID: g} }
 	must := func(err error) {
 		t.Helper()

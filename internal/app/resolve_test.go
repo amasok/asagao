@@ -15,11 +15,7 @@ import (
 func resolveStore(t *testing.T) *store.Store {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { st.Close() })
+	st := openNewStore(t, filepath.Join(t.TempDir(), "store.db"))
 	ref := func(gid string) *asana.Ref { return &asana.Ref{GID: gid} }
 	must := func(err error) {
 		t.Helper()

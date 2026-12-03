@@ -15,12 +15,9 @@ import (
 func TestListTasksRelationsStayWithTheirTaskAcrossBatches(t *testing.T) {
 	for _, n := range []int{relationBatch - 1, relationBatch, relationBatch + 1, 2*relationBatch + 1} {
 		t.Run(fmt.Sprint(n), func(t *testing.T) {
+			t.Parallel() // thousands of rows each: long under -race (Issue #146)
 			ctx := context.Background()
-			s, err := Open(ctx, filepath.Join(t.TempDir(), "store.db"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer s.Close()
+			s := openNew(t, filepath.Join(t.TempDir(), "store.db"))
 			tasks := make([]asana.Task, n)
 			for i := range tasks {
 				tasks[i] = asana.Task{GID: fmt.Sprint(300000 + i), Name: fmt.Sprintf("t%05d", i),

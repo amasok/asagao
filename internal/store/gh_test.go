@@ -14,10 +14,7 @@ import (
 
 func openGH(t *testing.T) *Store {
 	t.Helper()
-	st, err := Open(context.Background(), filepath.Join(t.TempDir(), "store.db"))
-	must(t, err)
-	t.Cleanup(func() { st.Close() })
-	return st
+	return openNew(t, filepath.Join(t.TempDir(), "store.db"))
 }
 
 func count(t *testing.T, st *Store, q string) int {

@@ -125,6 +125,7 @@ func TestEveryUndoSurvivesMissingTargets(t *testing.T) {
 		for _, gid := range gids {
 			for _, variant := range []string{"full", "emptyBase", "emptyBoth"} {
 				t.Run(kind+"/"+gid+"/"+variant, func(t *testing.T) {
+					t.Parallel() // a store each, hundreds of them (Issue #146)
 					s := newTestStore(t)
 					payload, base := blob(gid), blob(gid)
 					switch variant {

@@ -165,11 +165,7 @@ func storedTasks(t *testing.T, s *Store) map[string][2]int {
 func TestUpsertTasksFailurePartWay(t *testing.T) {
 	ctx := context.Background()
 	setWriteSlices(t, time.Millisecond)
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "store.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := openNew(t, filepath.Join(t.TempDir(), "store.db"))
 	tasks := bulkTasks(10, "t")
 	if _, err := s.db.ExecContext(ctx, `CREATE TRIGGER fail_t6 BEFORE INSERT ON task_tags WHEN NEW.task_gid = 't6'
 		BEGIN SELECT RAISE(ABORT, 'injected'); END`); err != nil {
@@ -208,15 +204,11 @@ func TestUpsertTasksFailurePartWay(t *testing.T) {
 // Cancelled between two transactions, UpsertTasks stops at once with the context's error.
 func TestUpsertTasksCancelledBetweenTransactions(t *testing.T) {
 	setWriteSlices(t, time.Minute)
-	s, err := Open(context.Background(), filepath.Join(t.TempDir(), "store.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := openNew(t, filepath.Join(t.TempDir(), "store.db"))
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(100*time.Millisecond, cancel)
 	start := time.Now()
-	err = s.UpsertTasks(ctx, bulkTasks(3, "t"))
+	err := s.UpsertTasks(ctx, bulkTasks(3, "t"))
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("UpsertTasks = %v, want context.Canceled", err)
 	}

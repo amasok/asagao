@@ -86,6 +86,7 @@ func rollbackTo(t *testing.T, db *sql.DB, idx int) {
 func TestMigrateStoreFromBeforeInboxAndFields(t *testing.T) {
 	ctx := context.Background()
 	path := t.TempDir() + "/store.db"
+	newFile(t, path)
 	st, err := Open(ctx, path)
 	must(t, err)
 	must(t, st.UpsertTasks(ctx, []asana.Task{{GID: "t1", Name: "残るタスク"}}))

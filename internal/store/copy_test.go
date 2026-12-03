@@ -14,11 +14,7 @@ import (
 func TestCopyToIsIndependent(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
-	st, err := Open(ctx, filepath.Join(dir, "store.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st.Close()
+	st := openNew(t, filepath.Join(dir, "store.db"))
 	if err := st.SetSyncState(ctx, "k", "original"); err != nil {
 		t.Fatal(err)
 	}
@@ -61,11 +57,7 @@ func TestCopyToIsIndependent(t *testing.T) {
 func TestCopyToRefusesExisting(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
-	st, err := Open(ctx, filepath.Join(dir, "store.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st.Close()
+	st := openNew(t, filepath.Join(dir, "store.db"))
 	dst := filepath.Join(dir, "x")
 	if err := os.WriteFile(dst, []byte("keep"), 0o600); err != nil {
 		t.Fatal(err)

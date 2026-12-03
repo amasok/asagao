@@ -12,6 +12,7 @@ import (
 func TestMigrateResetReasonAttack(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "store.db")
+	newFile(t, path)
 	st, err := Open(ctx, path)
 	must(t, err)
 	reasons := []string{"", " " + legacyResetReason, legacyResetReason + " ", "reset", "RESET", "Reset", legacyResetReason, "ローカルのデータを初期化したため"}

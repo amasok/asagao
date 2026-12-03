@@ -14,11 +14,7 @@ import (
 func manyTasks(t *testing.T, n int) *Store {
 	t.Helper()
 	ctx := context.Background()
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "store.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.Close() })
+	s := openNew(t, filepath.Join(t.TempDir(), "store.db"))
 	tasks := make([]asana.Task, n)
 	for i := range tasks {
 		tasks[i] = asana.Task{GID: fmt.Sprint(100000 + i), Name: fmt.Sprintf("task %05d", i),
@@ -35,6 +31,7 @@ func manyTasks(t *testing.T, n int) *Store {
 // Listing more tasks than one query may name (no limit, as the TUI and CLI do) still loads
 // the tags and projects of every task. (#41)
 func TestListTasksManyTasksFillsRelations(t *testing.T) {
+	t.Parallel() // thousands of rows: long under -race (Issue #146)
 	const n = 2*relationBatch + 7
 	s := manyTasks(t, n)
 	tasks, err := s.ListTasks(context.Background(), TaskFilter{})

@@ -16,12 +16,7 @@ import (
 
 func openDeskStore(t *testing.T) *Store {
 	t.Helper()
-	s, err := Open(context.Background(), filepath.Join(t.TempDir(), "store.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.Close() })
-	return s
+	return openNew(t, filepath.Join(t.TempDir(), "store.db"))
 }
 
 func ptr[T any](v T) *T { return &v }

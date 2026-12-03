@@ -219,11 +219,7 @@ func TestSyncStateAttackLegacyRawInsertCompatibility(t *testing.T) {
 // and non-project ui:collapsed scopes ("my", "inbox").
 func TestSyncStateAttackPruneProjectsAndWorkspaces(t *testing.T) {
 	ctx := context.Background()
-	st, err := Open(ctx, filepath.Join(t.TempDir(), "prune.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st.Close()
+	st := openNew(t, filepath.Join(t.TempDir(), "prune.db"))
 
 	if err := st.UpsertWorkspaces(ctx, []asana.Workspace{{GID: "w1", Name: "W1"}, {GID: "w2", Name: "W2"}}); err != nil {
 		t.Fatal(err)
@@ -309,11 +305,7 @@ func TestSyncStateAttackPruneProjectsAndWorkspaces(t *testing.T) {
 
 	// Newer per-project / per-workspace keys should also be cleaned up when their project/workspace is pruned.
 	t.Run("newer project and workspace keys", func(t *testing.T) {
-		s2, err := Open(ctx, filepath.Join(t.TempDir(), "prune_newer.db"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer s2.Close()
+		s2 := openNew(t, filepath.Join(t.TempDir(), "prune_newer.db"))
 		must(t, s2.UpsertWorkspaces(ctx, []asana.Workspace{{GID: "w1", Name: "W1"}, {GID: "w2", Name: "W2"}}))
 		must(t, s2.UpsertProjects(ctx, "w1", []asana.Project{{GID: "101"}, {GID: "102"}}, "me"))
 		for k, v := range map[string]string{

@@ -13,6 +13,7 @@ import (
 // a newer version, nothing at all) neither panics nor fails, whatever the kind: the entry
 // goes, with the local change it can be undone by.
 func TestAttackDiscardUnreadableEveryKind(t *testing.T) {
+	t.Parallel() // a store for each kind and payload: long under -race (Issue #146)
 	ctx := context.Background()
 	payloads := []string{
 		`{}`,
