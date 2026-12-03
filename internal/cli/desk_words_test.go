@@ -24,7 +24,7 @@ func TestDeskErrorsInCLIWords(t *testing.T) {
 	for _, args := range [][]string{
 		{"task", "assign", g, "Partner"},                               // a field a local task does not have
 		{"task", "duplicate", g},                                       // a use case of Asana only
-		{"task", "move", g, "--project", "新居"},                         // a local task into an Asana project
+		{"task", "move", g, "--project", "新"},                          // a part of an Asana project's name
 		{"task", "send", g, "--project", lp},                           // to a local project
 		{"task", "send", g, "--parent", other},                         // under a local task
 		{"task", "create", "x", "--local-only", "--parent", "local:x"}, // a local task under one not in Asana yet

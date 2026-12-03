@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/app"
+	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/richtext"
@@ -53,7 +55,47 @@ type promptState struct {
 	ghSkipped int
 	// promptAnchorSubtask, promptAnchorComment: the Asana task (anchor.go)
 	anchorGID string
+	// promptCreate, promptSubtask in an Asana project or under an Asana task (Issue #151
+	// 段 2): tab switches between Asana (the default, every time) and the desk (local);
+	// base is the prompt after the switch's head.
+	canLocal, local bool
+	base            string
 }
+
+// Heads of the task prompt that tab switches (createHead).
+const (
+	createHeadAsana = "Asana に追加 ▸ "
+	createHeadLocal = markLocal + " 手元に追加 ▸ "
+)
+
+// offerLocal lets tab switch the open task prompt to the desk; it starts on Asana.
+func (m *Model) offerLocal() {
+	m.prompt.canLocal, m.prompt.local, m.prompt.base = true, false, m.prompt.input.Prompt
+	m.setCreateHead()
+}
+
+// setCreateHead puts the head of where the task goes before the prompt.
+func (m *Model) setCreateHead() {
+	if m.prompt.local {
+		m.prompt.input.Prompt = m.st.localText.Render(createHeadLocal) + m.prompt.base
+		m.prompt.input.Placeholder = "タスク名  （例: 計測の手順を決める 明日）— Asana には送りません。tab で Asana に"
+		return
+	}
+	m.prompt.input.Prompt = createHeadAsana + m.prompt.base
+	m.prompt.input.Placeholder = "タスク名  （例: 牛乳を買う @me 明日 #買い物 / +3d / 2026-12-01）— tab で手元に"
+}
+
+// asanaPlaceHere reports whether a local-only task can be made where the user is: an Asana
+// project (not a local one, nor GitHub's) open, not searching.
+func (m *Model) asanaPlaceHere() bool {
+	sc := m.currentScope()
+	// (one made offline, local:…, is not in Asana yet: nothing is placed in it until it is)
+	return sc.kind == scopeProject && !sc.local && sc.gh == nil && placeable(sc.project) && m.search.query == ""
+}
+
+// placeable reports whether a local-only task can be placed in, or under, Asana's g: one
+// in Asana (not local-only, not GitHub's, not made offline and unsent).
+func placeable(g string) bool { return localgid.IsServer(g) }
 
 const (
 	promptNone promptKind = iota
@@ -332,6 +374,9 @@ func (m *Model) writeKey(key string) tea.Cmd {
 		return m.editComment(t.GID)
 	case "a":
 		m.openPrompt(promptCreate)
+		if m.asanaPlaceHere() && !m.calendarActive() {
+			m.offerLocal()
+		}
 		return m.prompt.input.Focus()
 	case "c":
 		if t == nil || m.focus == paneSidebar {
@@ -426,6 +471,12 @@ func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.prompt.input.Blur()
 		m.prompt = promptState{input: m.prompt.input} // a bulk date prompt is cancelled too
 		return m, nil
+	case "tab":
+		if m.prompt.canLocal && (m.prompt.mode == promptCreate || m.prompt.mode == promptSubtask) {
+			m.prompt.local = !m.prompt.local
+			m.setCreateHead()
+			return m, nil
+		}
 	case "enter":
 		value := strings.TrimSpace(m.prompt.input.Value())
 		kind := m.prompt.mode
@@ -516,14 +567,27 @@ func (m *Model) createTask(input string) tea.Cmd {
 		in.Project = sc.project
 		if t := m.selectedTask(); t != nil {
 			for _, ms := range t.Memberships {
-				if ms.ProjectGID == sc.project {
+				// (a local-only task's: one of the project's, not the section that is not
+				// found, Issue #151 段 2)
+				if ms.ProjectGID == sc.project && (!t.Place.IsDesk() || slices.ContainsFunc(sc.sections, func(s readmodel.SectionView) bool { return s.GID == ms.SectionGID })) {
 					in.Section = ms.SectionGID
 				}
 			}
 		}
 	}
+	if m.prompt.canLocal && m.prompt.local { // tab: on the desk, in this Asana project
+		in.Local = true
+		if !placeable(in.Section) { // a section made offline is not a place yet: the first one
+			in.Section = ""
+		}
+		return m.quickCreate(input, now, in, defaultDue, deskAddedHere, false)
+	}
 	return m.quickCreate(input, now, in, defaultDue, "タスクを作成しました: ", false)
 }
+
+// deskAddedHere is said when a local-only task was made in an Asana project, or under an
+// Asana task, with tab.
+const deskAddedHere = markLocal + " 手元に追加しました（Asana には送りません）: "
 
 func (m *Model) addComment(taskGID, text string) tea.Cmd {
 	comments := m.comments(m.deps.Now())

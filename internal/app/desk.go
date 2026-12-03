@@ -40,6 +40,7 @@ type DeskStore interface {
 	DeskMoveTask(ctx context.Context, g, project, section string, pos model.Position, by string, now time.Time) error
 	DeskSetParent(ctx context.Context, g, parent string, pos model.Position, by string, now time.Time) error
 	DeskTaskRecord(ctx context.Context, g string) (readmodel.DeskTaskRow, error)
+	DeskPlaceNames(ctx context.Context, project, section string) (string, string, error)
 
 	DeskAddComment(ctx context.Context, task, textMD string, by string, now time.Time) (string, error)
 	DeskEditComment(ctx context.Context, g, textMD string, by string, now time.Time) error

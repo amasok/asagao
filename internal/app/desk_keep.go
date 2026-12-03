@@ -287,7 +287,8 @@ type DeskExport struct {
 
 // DeskExportPlaced is what is placed on one Asana task (Kind "task"): its local-only
 // subtasks (with theirs, parents first) and the comments of them and of its thread, with
-// the task's name as last known.
+// the task's name as last known; or in one Asana project (Kind "project", Issue #151 段
+// 2): its local-only tasks (top-level ones first) and their comments.
 type DeskExportPlaced struct {
 	Kind     string                     `json:"kind"`
 	GID      string                     `json:"gid"`
@@ -343,6 +344,13 @@ func (d *Desk) Export(ctx context.Context) (DeskExport, error) {
 	}
 	anchorOf := map[string]string{} // a placed task -> its Asana task
 	for _, t := range rows.Tasks {
+		if desk.IsAnchor(t.ProjectGID) { // placed in an Asana project (Issue #151 段 2)
+			if i, ok := placed[t.ProjectGID]; ok {
+				anchorOf[t.GID] = t.ProjectGID
+				out.Placed[i].Tasks = append(out.Placed[i].Tasks, t)
+			}
+			continue
+		}
 		if t.ProjectGID != "" {
 			continue
 		}

@@ -43,6 +43,9 @@ type writeResult struct {
 	// nothing is sent (Sent stays false) and nothing is to be retried; Note says so.
 	LocalOnly bool   `json:"local_only,omitempty"`
 	Note      string `json:"note,omitempty"`
+	// Placed says where a new local-only task went (Issue #151 段 2): a local project, or
+	// an Asana project where it stays local-only.
+	Placed string `json:"placed,omitempty"`
 	// Place is where the write goes when not Asana ("github": a GitHub item's field, #106).
 	Place string `json:"place,omitempty"`
 
@@ -103,6 +106,9 @@ func (a *app) reportLocalOnly(cmd *cobra.Command, r writeResult, done string) er
 		return a.printJSON(r)
 	}
 	fmt.Fprintln(cmd.OutOrStdout(), done+localOnlyDone)
+	if r.Placed != "" {
+		fmt.Fprintln(cmd.OutOrStdout(), r.Placed)
+	}
 	return nil
 }
 

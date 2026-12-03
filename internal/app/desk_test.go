@@ -176,8 +176,13 @@ func TestDeskCreateDestinations(t *testing.T) {
 			wantProject: blog},
 		{name: "a desk project without local_only", in: app.CreateTaskInput{Project: blog},
 			wantProject: blog},
-		{name: "local_only and an Asana project only", in: app.CreateTaskInput{LocalOnly: true, Project: "新居"},
-			wantErr: readmodel.ErrNotFound, errHas: `Asana project "新居" exists`},
+		// Issue #151 段 2: placed in the Asana project, still local-only (by its whole name or gid).
+		{name: "local_only and an Asana project's name", in: app.CreateTaskInput{LocalOnly: true, Project: "新居"},
+			wantProject: "p1"},
+		{name: "local_only and an Asana project's gid and section", in: app.CreateTaskInput{LocalOnly: true, Project: "p1", Section: "手続き"},
+			wantProject: "p1"},
+		{name: "local_only and a part of an Asana project's name", in: app.CreateTaskInput{LocalOnly: true, Project: "新"},
+			wantErr: readmodel.ErrNotFound, errHas: "only a part of an Asana project's name"},
 		{name: "local_only and an Asana task being created", in: app.CreateTaskInput{LocalOnly: true, Parent: "local:waiting"},
 			wantErr: app.ErrDeskUnsupported, errHas: "local_only"},
 		{name: "local_only and an Asana parent with a project", in: app.CreateTaskInput{LocalOnly: true, Parent: "t1", Project: "p1"},
@@ -254,7 +259,7 @@ func TestDeskDefaultProject(t *testing.T) {
 	e := newDeskEnv(t)
 	// No local 作業メモ yet; Asana has 作業メモ 2024: a project named for local_only is refused.
 	if _, err := e.tasks().Create(e.ctx, app.CreateTaskInput{Name: "x", LocalOnly: true, Project: "作業メモ"}); !errors.Is(err, readmodel.ErrNotFound) ||
-		!strings.Contains(err.Error(), "local_only tasks never go to Asana") {
+		!strings.Contains(err.Error(), "only a part of an Asana project's name") {
 		t.Fatalf("local_only into 作業メモ before it exists: %v", err)
 	}
 	e.noOutbox()
@@ -440,8 +445,6 @@ func TestDeskUnsupported(t *testing.T) {
 	_, _, err = e.projects().Update(e.ctx, p, app.UpdateProjectInput{Owner: ptr("me"), DueOn: ptr("2026-12-31")})
 	add("project owner", err, "project "+p+": owner, due_on cannot be set on a local-only project")
 	// Across the desk and Asana.
-	add("local task into an Asana project", errOf(e.sections().MoveAt(e.ctx, g, "新居", "", model.Position{})), `cannot be moved into Asana project "新居"; use send_to_asana`)
-	add("local task into an Asana section", e.sections().MoveHere(e.ctx, g, "p1", "s1"), "use send_to_asana")
 	add("Asana task into a local project", e.sections().MoveHere(e.ctx, "t1", p, ""), "use copy_to_local")
 	add("Asana task into a local project (MoveAt)", errOf(e.sections().MoveAt(e.ctx, "t1", p, "", model.Position{})), "use copy_to_local")
 	add("local task under an Asana one not created yet", errOf(e.taskOps().SetParent(e.ctx, g, "local:x", model.Position{})), "use send_to_asana")

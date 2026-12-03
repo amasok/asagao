@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -230,7 +231,13 @@ func (d deskSections) resolveMove(ctx context.Context, taskGID, project, section
 
 func (d deskSections) moveTask(ctx context.Context, taskGID, projectGID, sectionGID string) error {
 	for _, x := range []string{projectGID, sectionGID} {
-		if x != "" && route(x) != gid.PlaceDesk {
+		// An Asana project or section in the cache takes it as it is (Issue #151 段 2:
+		// placed there, still local-only; the store checks the cache); one being created
+		// or GitHub's does not.
+		if x != "" && gid.IsLocal(x) { // made offline, not sent yet: not a place until it is
+			return errNotSentYet(taskGID, x)
+		}
+		if x != "" && route(x) != gid.PlaceDesk && !desk.IsAnchor(x) {
 			return deskCross(fmt.Sprintf("手元のタスク %s は Asana の %s に移せません。task send で Asana に上げてください", taskGID, x),
 				"local-only task %s cannot be moved into Asana %s; use send_to_asana", taskGID, x)
 		}

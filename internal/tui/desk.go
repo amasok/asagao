@@ -163,6 +163,9 @@ func (m *Model) deskListShown() bool {
 	if sc.local || sc.kind.deskList() || m.search.query != "" {
 		return true
 	}
+	if sc.kind == scopeProject && sc.gh == nil { // an Asana project: local-only tasks may be placed in it
+		return true
+	}
 	for _, r := range m.list.all {
 		// (an Asana task: what hangs on it is marked on its row, anchor.go)
 		if r.task != nil && r.task.GitHub == nil {

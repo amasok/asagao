@@ -111,6 +111,10 @@ func (m *Model) startSubtask() tea.Cmd {
 	m.openPrompt(promptSubtask)
 	m.prompt.input.Prompt = "サブタスク（" + truncateRunes(t.Name, 20) + "）: "
 	m.prompt.subtaskParent = t.GID
+	// Under an Asana task, tab makes it a local-only subtask (Issue #151 段 2).
+	if !t.Place.IsDesk() && t.GitHub == nil && placeable(t.GID) {
+		m.offerLocal()
+	}
 	return m.prompt.input.Focus()
 }
 
@@ -118,8 +122,11 @@ func (m *Model) createSubtask(parent, input string) tea.Cmd {
 	if m.list.expanded == nil {
 		m.list.expanded = map[string]bool{}
 	}
-	m.list.expanded[parent] = true // show the new subtask under its parent
-	keep := m.inDetail()           // in the detail view, stay on the parent
+	m.list.expanded[parent] = true           // show the new subtask under its parent
+	keep := m.inDetail()                     // in the detail view, stay on the parent
+	if m.prompt.canLocal && m.prompt.local { // tab: a local-only subtask of the Asana task
+		return m.quickCreate(input, m.deps.Now(), app.CreateHereInput{Parent: parent, Local: true}, "", deskAddedHere, true)
+	}
 	return m.quickCreate(input, m.deps.Now(), app.CreateHereInput{Parent: parent}, "", "サブタスクを追加しました: ", keep)
 }
 

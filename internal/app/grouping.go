@@ -184,6 +184,22 @@ func GroupTasks(g Grouping, project string, sections []readmodel.SectionView, ta
 	}
 	other := len(groups)
 	groups = append(groups, TaskGroup{Key: "other", Name: "その他"})
+	// A local-only task placed in a section the project no longer has (deleted or not
+	// visible in Asana): a group of its own per section, named as last known, last; no
+	// task can be moved there (Issue #151 段 2, design 3 章).
+	missing := map[string]int{}
+	for _, t := range tasks {
+		if s := missingDeskSection(t, project, index); s != nil {
+			if _, ok := missing[s.SectionGID]; !ok {
+				missing[s.SectionGID] = len(groups)
+				name := MissingSectionName
+				if s.SectionName != "" {
+					name += "（元: " + s.SectionName + "）"
+				}
+				groups = append(groups, TaskGroup{Key: MissingSectionKey + s.SectionGID, Name: name})
+			}
+		}
+	}
 	return groups, func(t readmodel.TaskSummary) int {
 		for _, m := range t.Memberships {
 			if m.ProjectGID == project {
@@ -192,8 +208,36 @@ func GroupTasks(g Grouping, project string, sections []readmodel.SectionView, ta
 				}
 			}
 		}
+		if s := missingDeskSection(t, project, index); s != nil { // (Asana's: その他, as before)
+			if i, ok := missing[s.SectionGID]; ok {
+				return i
+			}
+		}
 		return other
 	}
+}
+
+// MissingSectionName is the group of the local-only tasks whose section is not found, and
+// MissingSectionKey its key's prefix (the section's gid follows).
+const (
+	MissingSectionName = "⌂ セクションが見つかりません"
+	MissingSectionKey  = "desk-missing:"
+)
+
+// missingDeskSection is local-only task t's place in project when its section is not one
+// of sections (index), nil otherwise.
+func missingDeskSection(t readmodel.TaskSummary, project string, sections map[string]int) *readmodel.MembershipView {
+	if !t.Place.IsDesk() {
+		return nil
+	}
+	for i, m := range t.Memberships {
+		if m.ProjectGID == project && m.SectionGID != "" {
+			if _, ok := sections[m.SectionGID]; !ok {
+				return &t.Memberships[i]
+			}
+		}
+	}
+	return nil
 }
 
 // taskEnumValue is the option gid task t has in field ("" none).

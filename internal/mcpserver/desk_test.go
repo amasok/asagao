@@ -162,7 +162,7 @@ func TestDeskWorkingNotes(t *testing.T) {
 
 	var top WriteOutput
 	mustCall(t, cs, "create_task", map[string]any{"name": "#123 を直す手順", "local_only": true}, &top)
-	if !gid.IsDesk(top.TaskGID) || top.Sent || !top.LocalOnly || top.Note != app.NoteLocalOnly {
+	if !gid.IsDesk(top.TaskGID) || top.Sent || !top.LocalOnly || top.Note != app.NoteLocalOnly+`; placed in local-only project "作業メモ"` {
 		t.Fatalf("create_task local_only = %+v, want a desk: task, not sent, with the local-only note", top)
 	}
 	var subs []string
@@ -305,7 +305,8 @@ func TestDeskUpdateTask(t *testing.T) {
 	if got.Task.Name != "メモ2" {
 		t.Errorf("a refused update changed the name to %q", got.Task.Name)
 	}
-	wantError(t, cs, "move_task", map[string]any{"gid": g, "project": "新居"}, "send_to_asana")
+	// An Asana project takes it (Issue #151 段 2) by its whole name or gid only.
+	wantError(t, cs, "move_task", map[string]any{"gid": g, "project": "新居"}, "whole name or gid")
 	wantError(t, cs, "move_task", map[string]any{"gid": g, "section": "家具", "my_tasks": true}, "Asana only")
 }
 
