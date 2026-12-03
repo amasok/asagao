@@ -379,6 +379,19 @@ func (a *app) taskShowCmd() *cobra.Command {
 				fetchErr = a.fetchDetails(ctx, st, args[0])
 			}
 			d, err := st.App.Query().GetTask(ctx, args[0])
+			local, lerr := st.App.Query().Anchored(ctx, args[0], usecase.ThreadShown)
+			if lerr != nil {
+				return lerr
+			}
+			if errors.Is(err, readmodel.ErrNotFound) && !local.Empty() { // gone from the cache: what is kept here
+				fmt.Fprintf(cmd.ErrOrStderr(), "注意: Asana のタスク %s はキャッシュにありません（Asana で消された、見えなくなった、など）。手元のものは残っています\n", args[0])
+				if a.json {
+					return a.printJSON(withLocal(&readmodel.TaskDetail{TaskSummary: readmodel.TaskSummary{GID: args[0], Name: local.Name}}, nil, local))
+				}
+				fmt.Fprintf(cmd.OutOrStdout(), "%s  (%s)\n", desk.OneLine(local.Name), args[0])
+				printAnchored(cmd.OutOrStdout(), local)
+				return nil
+			}
 			if err != nil {
 				if fetchErr != nil {
 					return fmt.Errorf("%w（Asana からの取得にも失敗: %v）", err, fetchErr)
@@ -397,6 +410,13 @@ func (a *app) taskShowCmd() *cobra.Command {
 				return err
 			}
 			if a.json {
+				if !local.Empty() {
+					var ps []readmodel.PullSummary
+					if len(pulls.Pulls) > 0 {
+						ps = pullSummaries(pulls.Pulls)
+					}
+					return a.printJSON(withLocal(d, ps, local))
+				}
 				if len(pulls.Pulls) == 0 {
 					return a.printJSON(d)
 				}
@@ -404,6 +424,7 @@ func (a *app) taskShowCmd() *cobra.Command {
 			}
 			printTaskDetail(cmd.OutOrStdout(), d)
 			printTaskPulls(cmd.OutOrStdout(), pulls, time.Now())
+			printAnchored(cmd.OutOrStdout(), local)
 			return nil
 		},
 	}

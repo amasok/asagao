@@ -75,7 +75,8 @@ func TestHookRulesMatchTheOldTable(t *testing.T) {
 			}
 		}
 	})
-	if got := LocalOnlyHookTools(); !slices.Equal(got, tools) {
+	got := slices.DeleteFunc(LocalOnlyHookTools(), func(name string) bool { return LocalOnlyHookRules[name].Always })
+	if !slices.Equal(got, tools) {
 		t.Fatalf("the hook lists %v, the old table had %v", got, tools)
 	}
 	tools = append(tools, "send_to_asana", "delete_local_project", "")
@@ -147,6 +148,11 @@ func TestHookRulesOddCalls(t *testing.T) {
 		{"set_parent to the top", "", "mcp__asana__set_parent", map[string]any{"gid": d, "parent": ""}, true},
 		{"set_parent under an asana task", "", "mcp__asana__set_parent", map[string]any{"gid": d, "parent": "t1"}, false},
 		{"update_project asana", "", "mcp__asana__update_project", map[string]any{"project": "p1"}, false},
+		// A local thread is on this computer only (Issue #151); add_comment to an Asana task is still asked.
+		{"add_local_comment an Asana task", "", "mcp__asana__add_local_comment", map[string]any{"gid": "123", "text": "x"}, true},
+		{"get_local_thread", "", "mcp__asana__get_local_thread", map[string]any{"gid": "123"}, true},
+		{"add_comment an Asana task", "", "mcp__asana__add_comment", map[string]any{"gid": "123", "text": "x"}, false},
+		{"add_local_comment of another server", "", "mcp__other__add_local_comment", map[string]any{"gid": "123"}, false},
 		{"update_project by gid arg only", "", "mcp__asana__update_project", map[string]any{"gid": d}, false},
 		// A GitHub item's fields are written to GitHub: always asked (#106).
 		{"update_task a GitHub item", "", "mcp__asana__update_task", map[string]any{"gid": "gh:PVTI_1", "custom_fields": map[string]any{"Status": "Done"}}, false},
@@ -158,7 +164,7 @@ func TestHookRulesOddCalls(t *testing.T) {
 	}
 	// every rule is of a tool the server registers (checked by TestHookAllowsOnlyListedTools)
 	for name, r := range LocalOnlyHookRules {
-		if r.Flag == "" && len(r.Desk) == 0 {
+		if r.Flag == "" && len(r.Desk) == 0 && !r.Always {
 			t.Errorf("rule %s allows nothing (no flag, no desk argument): a call could never be allowed", name)
 		}
 	}

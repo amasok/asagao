@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -12,7 +13,11 @@ func (s *Server) addComment(ctx context.Context, _ *mcp.CallToolRequest, in AddC
 	if err != nil {
 		return nil, WriteOutput{}, deskError(err)
 	}
-	return nil, s.written(ctx, r, in.GID), nil
+	out := s.written(ctx, r, in.GID)
+	if note := s.query().ThreadNote(ctx, in.GID); note != "" && !r.LocalOnly() { // posted to Asana: say where the thread is
+		out.Note = strings.TrimSpace(out.Note + " " + note)
+	}
+	return nil, out, nil
 }
 
 func (s *Server) updateComment(ctx context.Context, _ *mcp.CallToolRequest, in UpdateCommentInput) (*mcp.CallToolResult, WriteOutput, error) {

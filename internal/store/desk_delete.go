@@ -44,13 +44,25 @@ func (s *Store) DeskDeleteTask(ctx context.Context, g string, by string, now tim
 		if out, err = deskTaskDeletion(w.ctx, w.tx, g); err != nil {
 			return err
 		}
+		t := out.Tasks[0]
+		anchor, err := anchorOf(w.ctx, w.tx, t)
+		if err != nil {
+			return err
+		}
+		if anchor != "" {
+			if out.Anchors, err = deskAnchorRows(w.ctx, w.tx, []string{anchor}); err != nil {
+				return err
+			}
+		}
 		if err := keepRows(keep, out); err != nil {
 			return err
 		}
 		if err := w.deleteRows(out); err != nil {
 			return err
 		}
-		t := out.Tasks[0]
+		if err := w.touchAnchor(anchor); err != nil {
+			return err
+		}
 		return w.log(desk.ActionDeleteTask, g, t.ProjectGID, t.Name)
 	})
 	if err != nil {
@@ -166,18 +178,21 @@ func (s *Store) DeskCommentDeletion(ctx context.Context, g string) (readmodel.De
 func (s *Store) DeskDeleteComment(ctx context.Context, g string, by string, now time.Time, keep func(readmodel.DeskRows) error) (readmodel.DeskRows, error) {
 	var out readmodel.DeskRows
 	err := s.deskTx(ctx, by, now, func(w *deskWrite) error {
-		c, t, err := w.writableComment(g)
+		c, at, err := w.writableComment(g, false)
 		if err != nil {
 			return err
 		}
 		out.Comments = []readmodel.DeskCommentRow{c}
+		if out.Anchors, err = anchorsOfRows(w.ctx, w.tx, out); err != nil {
+			return err
+		}
 		if err := keepRows(keep, out); err != nil {
 			return err
 		}
 		if err := w.deleteRows(out); err != nil {
 			return err
 		}
-		return w.log(desk.ActionDeleteComment, t.GID, t.ProjectGID, t.Name)
+		return w.log(desk.ActionDeleteComment, at.target, at.project, at.name)
 	})
 	if err != nil {
 		return readmodel.DeskRows{}, err

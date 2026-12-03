@@ -72,6 +72,9 @@ func (s *Store) DeskSendTask(ctx context.Context, in readmodel.DeskSend, by stri
 			out, err = previousSend(w.ctx, w.tx, root)
 			return err
 		}
+		if root.ProjectGID == "" {
+			return errPlacedSend(root.GID)
+		}
 		if err := checkSendTarget(in.Target); err != nil {
 			return err
 		}

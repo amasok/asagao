@@ -22,17 +22,17 @@ func TestDeskErrorsInCLIWords(t *testing.T) {
 	mcpWords := []string{"send_to_asana", "copy_to_local", "local_only", "set_parent", "list_projects",
 		"get_context", "my_tasks", "cannot", "works on Asana only", "pass the gid"}
 	for _, args := range [][]string{
-		{"task", "assign", g, "Partner"},                          // a field a local task does not have
-		{"task", "duplicate", g},                                  // a use case of Asana only
-		{"task", "move", g, "--project", "新居"},                    // a local task into an Asana project
-		{"task", "send", g, "--project", lp},                      // to a local project
-		{"task", "send", g, "--parent", other},                    // under a local task
-		{"task", "create", "x", "--local-only", "--parent", "t1"}, // a local task under an Asana one
+		{"task", "assign", g, "Partner"},                               // a field a local task does not have
+		{"task", "duplicate", g},                                       // a use case of Asana only
+		{"task", "move", g, "--project", "新居"},                         // a local task into an Asana project
+		{"task", "send", g, "--project", lp},                           // to a local project
+		{"task", "send", g, "--parent", other},                         // under a local task
+		{"task", "create", "x", "--local-only", "--parent", "local:x"}, // a local task under one not in Asana yet
 		{"task", "create", "x", "--local-only", "--project", "無い"},
 		{"task", "create", "x", "--local-only", "--assignee", "Partner"},
 		{"task", "depend", "t1", "--add", g},
 		{"task", "project", "t1", "--add", lp},
-		{"task", "parent", g, "t1"},
+		{"task", "parent", g, "local:x"},
 		{"task", "parent", "t1", g},
 		{"task", "move", "t1", "--project", desk.DefaultProjectName},
 		{"task", "copy-local", "t1", "--section", "x"},

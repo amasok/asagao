@@ -817,4 +817,20 @@ DROP TABLE desk_comments;
 ALTER TABLE new_desk_comments RENAME TO desk_comments;
 CREATE INDEX desk_comments_task ON desk_comments(task_gid, created_at);
 `,
+	// 32: where local-only things are placed in Asana (Issue #151, design 2 章): one row per
+	// Asana task (kind 'task'; later projects and sections) that has local-only subtasks
+	// (desk_tasks.parent_gid) or a thread (desk_comments.task_gid), with its name as last
+	// known, shown when the task is no longer in the cache. Kept when nothing is placed
+	// there any more, so that a restore still has the name. No foreign keys, as for the
+	// other desk tables; syncs and resets never touch it.
+	`
+CREATE TABLE desk_anchors (
+	gid         TEXT PRIMARY KEY,
+	kind        TEXT NOT NULL,
+	name        TEXT NOT NULL DEFAULT '',
+	project_gid TEXT NOT NULL DEFAULT '',
+	created_at  TEXT NOT NULL DEFAULT '',
+	changed_at  TEXT NOT NULL DEFAULT ''
+);
+`,
 }

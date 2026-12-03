@@ -46,13 +46,27 @@ func (s *Store) DeskCreateTask(ctx context.Context, nt desk.NewTask, by string, 
 	g := newDeskGID()
 	err := s.deskTx(ctx, by, now, func(w *deskWrite) error {
 		project, section, parent := nt.ProjectGID, nt.SectionGID, nt.ParentGID
+		anchor := "" // the Asana task the new task hangs on (Issue #151)
 		switch {
+		case desk.IsAnchor(parent): // right under an Asana task: no project
+			if _, err := w.anchorTask(parent); err != nil {
+				return err
+			}
+			if err := w.checkAnchorSubtasks(parent); err != nil {
+				return err
+			}
+			project, section, anchor = "", "", parent
 		case parent != "":
 			p, err := w.writableTask(parent)
 			if err != nil {
 				return err
 			}
 			project, section = p.ProjectGID, ""
+			if project == "" { // under a task that hangs on an Asana task
+				if anchor, err = anchorOf(w.ctx, w.tx, p); err != nil {
+					return err
+				}
+			}
 		case project == "" && section != "":
 			sec, err := w.writableSection(section)
 			if err != nil {
@@ -65,14 +79,19 @@ func (s *Store) DeskCreateTask(ctx context.Context, nt desk.NewTask, by string, 
 				return err
 			}
 		}
-		if _, err := w.writableProject(project); err != nil {
-			return err
+		if project != "" || anchor == "" {
+			if _, err := w.writableProject(project); err != nil {
+				return err
+			}
 		}
 		if parent == "" {
 			var err error
 			if section, err = w.sectionOf(project, section); err != nil {
 				return err
 			}
+		}
+		if err := w.touchAnchor(anchor); err != nil {
+			return err
 		}
 		completedAt := ""
 		if nt.Completed {
@@ -186,6 +205,9 @@ func (s *Store) DeskUpdateTask(ctx context.Context, g string, c desk.TaskChanges
 		if _, err := w.exec("UPDATE desk_tasks SET "+strings.Join(sets, ", ")+" WHERE gid = ?", append(args, g)...); err != nil {
 			return err
 		}
+		if err := w.touchAnchorOf(t); err != nil {
+			return err
+		}
 		return w.log(action, g, t.ProjectGID, t.Name)
 	})
 	if err != nil {
@@ -201,6 +223,13 @@ func (s *Store) DeskMoveTask(ctx context.Context, g, project, section string, po
 	return s.deskTx(ctx, by, now, func(w *deskWrite) error {
 		t, err := w.writableTask(g)
 		if err != nil {
+			return err
+		}
+		oldAnchor, err := anchorOf(w.ctx, w.tx, t)
+		if err != nil {
+			return err
+		}
+		if err := w.touchAnchor(oldAnchor); err != nil {
 			return err
 		}
 		if project == "" && section != "" {
@@ -244,7 +273,27 @@ func (s *Store) DeskSetParent(ctx context.Context, g, parent string, pos Positio
 			return err
 		}
 		project, section := t.ProjectGID, ""
-		if parent != "" {
+		oldAnchor, err := anchorOf(w.ctx, w.tx, t)
+		if err != nil {
+			return err
+		}
+		if err := w.touchAnchor(oldAnchor); err != nil {
+			return err
+		}
+		switch {
+		case desk.IsAnchor(parent): // right under an Asana task (Issue #151): no project
+			if t.ParentGID != parent {
+				if _, err := w.anchorTask(parent); err != nil {
+					return err
+				}
+				if err := w.checkAnchorSubtasks(parent); err != nil {
+					return err
+				}
+			}
+			project = ""
+		case parent == "" && t.ProjectGID == "":
+			return fmt.Errorf("task %s hangs on an Asana task; move it to a local project (move_task) to make it a top-level task there", g)
+		case parent != "":
 			p, err := w.writableTask(parent)
 			if err != nil {
 				return err
@@ -262,7 +311,16 @@ func (s *Store) DeskSetParent(ctx context.Context, g, parent string, pos Positio
 				}
 			}
 			project = p.ProjectGID
-		} else if t.ParentGID == "" {
+			if project == "" { // a task that hangs on an Asana task
+				a, err := anchorOf(w.ctx, w.tx, p)
+				if err != nil {
+					return err
+				}
+				if err := w.touchAnchor(a); err != nil {
+					return err
+				}
+			}
+		case t.ParentGID == "":
 			section = t.SectionGID // already top-level: it stays where it is
 		}
 		if parent == "" && section == "" {
@@ -278,6 +336,9 @@ func (s *Store) DeskSetParent(ctx context.Context, g, parent string, pos Positio
 			return err
 		}
 		if err := w.moveDescendants(g, project); err != nil {
+			return err
+		}
+		if err := w.touchAnchor(parent); err != nil {
 			return err
 		}
 		return w.log(desk.ActionSetParent, g, project, t.Name)
@@ -482,7 +543,13 @@ func deskTaskSummary(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow) 
 	if gid.IsLocal(t.SentTo) || gid.IsGitHubNew(t.SentTo) { // being sent to Asana, or to GitHub (Issue #106)
 		v.SendingTo = t.SentTo
 	}
-	if t.ParentGID != "" {
+	if desk.IsAnchor(t.ParentGID) { // right under an Asana task (Issue #151): its name
+		name, err := anchorName(ctx, q, t.ParentGID)
+		if err != nil {
+			return v, err
+		}
+		v.ParentName = name
+	} else if t.ParentGID != "" {
 		if err := q.QueryRowContext(ctx, "SELECT name FROM desk_tasks WHERE gid = ?", t.ParentGID).Scan(&v.ParentName); err != nil && err != sql.ErrNoRows {
 			return v, err
 		}
