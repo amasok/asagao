@@ -466,15 +466,27 @@ func writeHook(path, content string, replace bool) error {
 		return err
 	}
 	if replace {
-		tmp := path + ".asagao-tmp"
-		if err := os.WriteFile(tmp, []byte(content), 0o755); err != nil {
+		// A new file of a random name (O_EXCL): a link placed at a known name is not
+		// followed, so what it points to is never written (#149).
+		f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.asagao-tmp")
+		if err != nil {
 			return err
 		}
-		if err := os.Chmod(tmp, 0o755); err != nil { // the umask may have taken the x bits
+		tmp := f.Name()
+		_, err = f.WriteString(content)
+		if err == nil {
+			err = f.Chmod(0o755) // CreateTemp makes it 0600
+		}
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		if err == nil {
+			err = os.Rename(tmp, path)
+		}
+		if err != nil {
 			_ = os.Remove(tmp)
-			return err
 		}
-		return os.Rename(tmp, path)
+		return err
 	}
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o755)
 	if err != nil {
