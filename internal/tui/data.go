@@ -87,7 +87,9 @@ func queryRows(ctx context.Context, st *app.UseCases, sc scope, g grouping, quer
 			return githubRows(ctx, st, sc, g, f)
 		}
 		f.ProjectGID = sc.project
-		tasks, err := st.Query().ListTasksWhere(ctx, app.TaskList{Filter: f}) // (a local project: the desk's)
+		// An Asana project's tasks, then the local-only ones placed in it (Issue #151 段 2);
+		// a local project's: the desk's.
+		tasks, err := st.Query().ListTasksWhere(ctx, app.TaskList{Filter: f, Where: app.WhereWritable})
 		if err != nil {
 			return nil, err
 		}

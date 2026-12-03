@@ -270,6 +270,15 @@ func (q Query) DeskProjects(ctx context.Context) ([]readmodel.ProjectView, error
 	return q.Desk.DeskProjects(ctx)
 }
 
+// DeskPlacedOpen is how many incomplete local-only tasks (subtasks too) are placed in each
+// Asana project, by its gid (none without the desk): the sidebar's "⌂3".
+func (q Query) DeskPlacedOpen(ctx context.Context) (map[string]int, error) {
+	if q.Desk == nil {
+		return nil, nil
+	}
+	return q.Desk.DeskPlacedOpen(ctx)
+}
+
 // DeskRev is the desk's revision: it changes whenever anything on the desk changes, in any
 // process (0 without the desk). The TUI reads it every few seconds to know when to read the
 // desk again; it is one row.

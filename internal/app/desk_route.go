@@ -231,6 +231,9 @@ func asanaProjectMissed(ctx context.Context, d *Desk, arg string, err error) err
 // is false and the caller creates it.
 func (t *Tasks) createHereOnDesk(ctx context.Context, in CreateHereInput) (string, bool, error) {
 	parentDesk, projectDesk := isDesk(in.Parent), isDesk(in.Project)
+	if in.Local && !parentDesk && !projectDesk { // in the Asana project, or under the Asana task, on the desk
+		return t.createHereLocal(ctx, in)
+	}
 	if in.Parent != "" && !parentDesk {
 		if projectDesk {
 			return "", true, hereCross(fmt.Sprintf("親タスク %s は Asana のタスクで、プロジェクト %s は手元だけのプロジェクトです。タスクは両方には入れられません", in.Parent, in.Project),
@@ -241,6 +244,13 @@ func (t *Tasks) createHereOnDesk(ctx context.Context, in CreateHereInput) (strin
 	if !parentDesk && !projectDesk {
 		return "", createHereInAsana(in) != nil, createHereInAsana(in)
 	}
+	return t.createHereLocal(ctx, in)
+}
+
+// createHereLocal is createHereOnDesk's local-only task: under Parent when there is one
+// (local-only, or an Asana task it is placed on), else in Project and Section (a local
+// project's, or an Asana project's it is placed in: the store checks the place).
+func (t *Tasks) createHereLocal(ctx context.Context, in CreateHereInput) (string, bool, error) {
 	d, err := needDesk(t.Desk)
 	if err != nil {
 		return "", true, err
@@ -258,7 +268,7 @@ func (t *Tasks) createHereOnDesk(ctx context.Context, in CreateHereInput) (strin
 			TUI: fmt.Sprintf("手元のタスクには %s を付けられません。先に Asana に上げてください", cliFields(capability.Task, unsupported))}
 	}
 	nt := desk.NewTask{Name: in.Name, DueOn: in.Due}
-	if parentDesk {
+	if in.Parent != "" {
 		nt.ParentGID = in.Parent
 	} else {
 		nt.ProjectGID, nt.SectionGID = in.Project, in.Section
@@ -494,10 +504,21 @@ func (s *Sections) deskMoveTarget(ctx context.Context, d *Desk, g, project, sect
 	}
 	if desk.IsAnchor(pg) {
 		sg, err := s.Store.ResolveSection(ctx, pg, section)
+		if err == nil && gid.IsLocal(sg) {
+			return "", "", errNotSentYet(g, sg)
+		}
 		return pg, sg, err
 	}
 	sg, err := d.ResolveSection(ctx, pg, section)
 	return pg, sg, err
+}
+
+// errNotSentYet refuses moving local-only task g into section x made offline (local:…):
+// it is not in Asana yet, so nothing is placed in it until it is sent (2a の low).
+func errNotSentYet(g, x string) error {
+	return &DeskUnsupportedError{Msg: fmt.Sprintf("section %s is not in Asana yet; move local-only task %s there once it is sent", x, g),
+		CLI: fmt.Sprintf("セクション %s はまだ Asana に送っていません。送り終えてから手元のタスクを移してください", x),
+		TUI: "このセクションはまだ Asana に送っていません。同期で送り終えてから、手元のタスクを移してください"}
 }
 
 // asanaMoveToDesk refuses moving Asana task g to a local-only project, section or place.
