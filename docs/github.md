@@ -174,7 +174,7 @@ PR のための権限のほかに、次が要ります。
 
 ### 読み方
 
-- TUI: サイドバーの最後の「◇ GitHub」の節（[TUI の「GitHub の Project」](tui.md#github-の-project)）。リストとボード、Item の詳細、`/` の検索。書き換えのキーは断ります。
+- TUI: サイドバーの最後の「◇ GitHub」の節（[TUI の「GitHub の Project」](tui.md#github-の-project)）。リストとボード、Item の詳細、`/` の検索。書き換えられるのは Item のフィールドだけです（[書き込み](#書き込みフィールドを変える)の「使えるところ」）。
 - CLI: `asagao task list --where github`・`--project amasok/1`・`--group-by Status`・`asagao task show gh:PVTI_…`・`asagao project list`・`asagao project show amasok/1`（[CLI の「GitHub の Project」](cli.md#github-の-project)）。
 - MCP: `list_tasks`・`search_tasks` の `where: "github"`（`"all"` は Asana・手元・GitHub の全部）・`get_task`・`list_projects`・`get_project`（[MCP の「GitHub の Project」](mcp.md#github-の-project)）。
 - Item は Asana のタスクと同じ行の形で、`github` のキーに種類・repo・番号・状態・作った人・担当・ラベル・フィールドの値を持ちます。Project の日付のフィールドのうち、名前が `期日`・`締め切り`・`Due`・`Due date`・`Deadline` の最初のものを期日にします（期日の絞り込み・並べ替えが効きます）。
@@ -266,7 +266,7 @@ GitHub には、点数とは別に、書き込みの速さの上限（secondary 
 | 1 回の同期 | 書き込みの要求 20 本・読む要求（送る前の読み）10 本まで |
 | 1 回にまとめて変える数 | 50 件まで、1 つの Project の中で |
 | 作るもの（下書き・Issue） | 1 分に 10 個、1 時間に 100 個まで（全部のプロセスで数える）。超える分は次の回に送る |
-| MCP | 1 つのサーバーで、1 時間にフィールドの変更 60 個・`send_to_github` 10 回まで（超えたら積まずに断る） |
+| MCP | 1 つのサーバーで、1 時間にフィールドの変更 60 個・`send_to_github` 10 回まで（超えたら積まずに断る）。GitHub の行への `resolve_outbox` の `retry`・`keep_local` も、フィールドの変更なら 60 個に、作るものなら 10 回に数える |
 
 上限に当たったら（403・429 の secondary rate limit）、送るのを 60 秒（`Retry-After` があればその間）休み、続けて当たるたびに倍にして 15 分まで延ばします。休んでいるあいだも変更を積むことはでき、`asagao sync` に「GitHub の上限のため、変更を送るのを 15:04 まで休みます」と出ます。
 
@@ -310,6 +310,7 @@ GitHub には、点数とは別に、書き込みの速さの上限（secondary 
 
 - MCP の `send_to_github` は、先に `dry_run: true` で呼んで返った確認札（`confirm`）が要ります（10 分で切れ、1 回使えば消え、送る中身が変わると使えません）。1 つのサーバーで 1 時間に 10 回まで。[MCP](mcp.md#send_to_github)。
 - CLI を agent が動かすとき（`cli:agent`）は、同じ引数の `--dry-run` を 10 分以内に先に実行していなければ断ります（dry-run は 1 回の送信に使えます）。[agent から使う](agents.md#github-に送る)。
+- CLI の dry run の決まりは、agent の誤操作を防ぐためのもので、守りではありません（書き手が `cli:agent` かは `CLAUDECODE` などの環境変数で決めるので、それを消せば外れます）。
 - どちらも、送るかどうかを確かめるのは Claude Code の許可（毎回の確認）です。`send_to_github` と `asagao task send` は許可リストに入れないでください。`asagao hook allow-local-only` も `send_to_github` を許可しません。
 
 ### 本物の GitHub で確かめたこと
