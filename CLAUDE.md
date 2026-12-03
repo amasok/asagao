@@ -30,7 +30,7 @@ Asana をローカルの SQLite にキャッシュして扱う Go 製ツール�
 | `internal/browser` | URL をブラウザで開く |
 | `internal/gitrepo` | git のコマンドを動かす (コミットを読む、フックの置き場所)。入り口は `os/exec` で git を直接動かさない (`archtest`) |
 | `internal/archtest` / `internal/testguard` | アーキテクチャ依存・`TestMain` 隔離の自動検証 |
-| `internal/testsupport` (`fakehttp`・`fakeasana`・`fakegithub`) | テスト専用の偽のサービス (新しいテストの偽 Asana はここを使う)。本番のコードからは import しない (`archtest`) |
+| `internal/testsupport` (`fakehttp`・`fakeasana`・`fakegithub`・`storefile`) | テスト専用の偽のサービス (新しいテストの偽 Asana はここを使う) と、移行済みの store をテストごとにコピーする `storefile` (新しいテストの store はこれで作る)。本番のコードからは import しない (`archtest`) |
 
 ## 確認コマンド
 
