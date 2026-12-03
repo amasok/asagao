@@ -439,7 +439,7 @@ func (w *deskWrite) moveDescendants(g, project string) error {
 // Without SortByModified they come in the desk's order: project, then its top-level
 // tasks by section and position, then the subtasks.
 func (s *Store) DeskTasks(ctx context.Context, f readmodel.TaskFilter) ([]readmodel.TaskSummary, error) {
-	if f.AssigneeGID != "" || f.Tag != "" || f.Field != "" || f.FieldValue != "" || (f.GIDs != nil && len(f.GIDs) == 0) {
+	if f.AssigneeGID != "" || f.Tag != "" || (f.Field == "" && f.FieldValue != "") || (f.GIDs != nil && len(f.GIDs) == 0) {
 		return nil, nil
 	}
 	where := []string{deskTaskShown}
@@ -447,6 +447,10 @@ func (s *Store) DeskTasks(ctx context.Context, f readmodel.TaskFilter) ([]readmo
 	add := func(cond string, a ...any) {
 		where = append(where, cond)
 		args = append(args, a...)
+	}
+	if f.Field != "" { // their local values (Issue #151 段 3), as fieldCondition does for Asana's
+		cond, a := deskFieldCondition(f.Field, f.FieldValue)
+		add(cond, a...)
 	}
 	if f.ProjectGID != "" {
 		add("t.project_gid = ?", f.ProjectGID)
@@ -601,6 +605,8 @@ func deskTaskSummary(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow) 
 		}
 		v.Memberships = []readmodel.MembershipView{m}
 	}
+	// In an Asana project, or under an Asana task (no project): the fields of where it is.
+	v.PlacedInAsana = desk.IsAnchor(t.ProjectGID) || t.ProjectGID == ""
 	// The local values of custom fields (Issue #151 段 3), of the fields it can have.
 	var err error
 	if v.CustomFields, _, err = deskTaskFields(ctx, q, t, true); err != nil {

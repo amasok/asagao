@@ -891,21 +891,28 @@ func (m *Model) renderDetail(w int) string {
 		field(itemFollowers, "フォロワー", strings.Join(followers, "、"), "なし")
 		field(itemLike, "いいね", likes, markNoLike+" なし")
 	}
+	// (a local-only task placed in Asana: its local values of the fields of where it is,
+	// Issue #151 段 3; the others have none)
 	for i, f := range d.CustomFields {
-		if local {
-			break
-		}
 		value := f.Display
 		if value == "" {
 			if !active {
 				continue
 			}
 			value = m.st.dim.Render("なし")
+		} else if f.OptionNotUsable {
+			value = m.st.dim.Render(value)
 		}
 		if active && !f.Editable {
 			value += m.st.dim.Render("  （変更不可）")
 		}
 		row(item(itemCustomField, i), m.st.label.Render(padRight(ansi.Truncate(f.Name, labelW, "…"), labelW))+" "+value)
+	}
+	for i, f := range d.DetachedFields { // values of fields it can no longer have: cleared only
+		if i == 0 {
+			b.WriteString(m.st.dim.Render("外れたフィールド（enter で消す）") + "\n")
+		}
+		row(item(itemDetachedField, i), m.st.dim.Render(padRight(ansi.Truncate(f.Name, labelW, "…"), labelW)+" "+f.Display))
 	}
 	if active {
 		done := "☐ 未完了"

@@ -67,6 +67,9 @@ type TaskSummary struct {
 	// MaybeOnGitHub: the same, of a send to GitHub; sending it again to the same project
 	// (or repository) looks for it there first (Issue #106).
 	MaybeOnGitHub bool `json:"maybe_on_github,omitempty"`
+	// PlacedInAsana: a local-only task placed in an Asana project, or under an Asana task
+	// (Issue #151): it can have the custom fields of where it is (段 3).
+	PlacedInAsana bool `json:"placed_in_asana,omitempty"`
 	// ProjectName is, for a local-only subtask, the local-only project it is in (its
 	// parent's): its Memberships are empty, as an Asana subtask's are. "" otherwise.
 	ProjectName string `json:"project_name,omitempty"`

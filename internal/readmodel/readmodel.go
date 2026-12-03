@@ -89,6 +89,9 @@ type CustomFieldView struct {
 	// CanAddOption: an option can be added to this enum / multi_enum field (task detail
 	// only). Not when Asana refused it before (402: the plan; 403: e.g. locked options).
 	CanAddOption bool `json:"can_add_option,omitempty"`
+	// OptionNotUsable: a local-only task's local value (Issue #151 段 3) is an option Asana
+	// disabled or removed since; Display is it as written, marked.
+	OptionNotUsable bool `json:"option_not_usable,omitempty"`
 }
 
 // GroupField is a single-choice (enum) custom field of a project, by which the TUI can

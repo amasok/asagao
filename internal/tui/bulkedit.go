@@ -67,6 +67,18 @@ func (m *Model) editFields() tea.Cmd {
 		return m.githubEditFields([]readmodel.TaskSummary{*t}, false)
 	}
 	gid := t.GID
+	if t.Place.IsDesk() { // a local-only task placed in Asana: its local values (Issue #151 段 3)
+		return func() tea.Msg {
+			r, err := st.Query().ReadTask(ctx, gid)
+			if err == nil && r.Task == nil {
+				err = fmt.Errorf("手元のタスク %s は Asana に送られました", gid)
+			}
+			if err != nil {
+				return editFieldsMsg{err: err}
+			}
+			return editFieldsMsg{detail: r.Task, fields: r.Task.CustomFields, startOK: true}
+		}
+	}
 	return func() tea.Msg {
 		d, err := st.Query().GetTask(ctx, gid)
 		if err != nil {
@@ -209,6 +221,9 @@ func (m *Model) editFieldsPicker(tasks []readmodel.TaskSummary, msg editFieldsMs
 			p.items = append(p.items, pickerItem{label: heading, header: true})
 			p.items = append(p.items, fields...)
 		}
+	}
+	if msg.bulk == nil && msg.detail != nil && msg.detail.Place.IsDesk() { // what a local-only task has not
+		p.items = slices.DeleteFunc(p.items, func(it pickerItem) bool { return it.value == editAssignee || it.value == editTags })
 	}
 	// the values in a column
 	width := 0
@@ -363,8 +378,19 @@ func (m *Model) editFieldChosen(p *picker, item pickerItem) tea.Cmd {
 	}
 	tasks := p.bulk
 	switch item.value {
-	case editAssignee:
-		return m.bulkAssignee(tasks)
+	case editAssignee, editTags: // Asana's only: the local-only tasks marked are left out (and told)
+		asana := slices.DeleteFunc(slices.Clone(tasks), func(t readmodel.TaskSummary) bool { return t.Place.IsDesk() })
+		if len(asana) == 0 {
+			m.status = fmt.Sprintf(deskKeyRefused, m.actionKey("send_to_asana"))
+			return nil
+		}
+		m.bulkDeskSkipped += len(tasks) - len(asana)
+		if item.value == editTags {
+			return m.bulkTags(asana)
+		}
+		return m.bulkAssignee(asana)
+	}
+	switch item.value {
 	case editDue:
 		return m.bulkDue(tasks)
 	case editStart:

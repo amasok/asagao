@@ -159,7 +159,7 @@ func deskTaskFields(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow, s
 		view := d.view(v, r.Display, important[g])
 		if has && !optionsUsable(d, v) { // shown as written, not a choice any more
 			view.Display = r.Display + " " + OptionNotUsable
-			view.Color = ""
+			view.Color, view.OptionNotUsable = "", true
 		}
 		if !setOnly && (d.Type == CFEnum || d.Type == CFMultiEnum) {
 			view.Options = d.enabledOptions(nil) // (a disabled option it has stays its value, not a choice)
@@ -182,6 +182,20 @@ func deskTaskFields(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow, s
 		detached = append(detached, view)
 	}
 	return fields, detached, nil
+}
+
+// deskFieldCondition is fieldCondition for local-only tasks t: a local value of field (gid
+// or name) written for the field's type now (any value, or one whose display is value or
+// has it among its comma-separated parts).
+func deskFieldCondition(field, value string) (string, []any) {
+	cond := `EXISTS (SELECT 1 FROM desk_field_values cf JOIN custom_fields d ON d.gid = cf.field_gid
+		WHERE cf.task_gid = t.gid AND (d.gid = ? OR d.name = ? COLLATE NOCASE) AND cf.field_type = d.type AND `
+	if value == "" {
+		return cond + "cf.value <> 'null')", []any{field, field}
+	}
+	like := "%, " + escapeLike(value) + ", %"
+	return cond + `(cf.display = ? COLLATE NOCASE OR (', ' || cf.display || ', ') LIKE ? ESCAPE '\'))`,
+		[]any{field, field, value, like}
 }
 
 // OptionNotUsable follows the display of a local value whose option Asana disabled or

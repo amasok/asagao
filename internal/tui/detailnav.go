@@ -70,6 +70,7 @@ const (
 	itemAttachment
 	itemAddAttachment
 	itemCustomField   // sub: index into CustomFields
+	itemDetachedField // sub: index into DetachedFields (a local-only task's, Issue #151 段 3)
 	itemGitHubField   // sub: index into GitHub.Fields (ghwrite.go)
 	itemSubtype       // task type
 	itemApproval      // approval status
@@ -244,6 +245,10 @@ func (m *Model) activateItem() tea.Cmd {
 	case itemCustomField:
 		if it.sub < len(d.CustomFields) {
 			return m.editCustomField(d.TaskSummary, d.CustomFields[it.sub])
+		}
+	case itemDetachedField: // a value it can no longer have: cleared (the delete is in the activity)
+		if it.sub < len(d.DetachedFields) {
+			return m.setField(d.TaskSummary, d.DetachedFields[it.sub], nil, false)
 		}
 	case itemFollowers:
 		return m.openFollowers()
