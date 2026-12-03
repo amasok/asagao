@@ -31,7 +31,9 @@ check() {
 	go build ./... && go vet ./...
 	echo "== test -race"
 	local out
-	if ! out=$(go test -race ./... 2>&1); then
+	# -race で一番長い store・mcpserver はそれぞれ 4 分ほど (#146)。全パッケージを並べて
+	# 回すと遅くなるので、既定の 10 分より長めの上限を明示する。
+	if ! out=$(go test -race -timeout 20m ./... 2>&1); then
 		echo "$out" | grep -v '^ok\|no test files'
 		die "テストが失敗しました"
 	fi
