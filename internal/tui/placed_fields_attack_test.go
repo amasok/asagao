@@ -45,6 +45,9 @@ func TestPlacedFieldsAttackUnusableColumnNotATarget(t *testing.T) {
 		if v == "lo" {
 			for _, k2 := range []string{"H", "L", "H", "L"} {
 				h.key(k2)
+				if c := h.m.boardColumns()[h.m.board.col]; c.Name == app.UnusableOptionGroup {
+					t.Fatalf("%s put the cursor in the column that is not a target (%s)", k2, h.m.status)
+				}
 				h.m.selectInBoard(plan)
 				if v2 := deskValue(t, st, plan, "pf1"); v2 == "hi" {
 					t.Fatalf("%s moved the card into the disabled option (%s)", k2, h.m.status)
