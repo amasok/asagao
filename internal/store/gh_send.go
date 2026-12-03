@@ -38,6 +38,12 @@ func random22() string {
 // is the item it became (what a caller holding the placeholder reads, RealGitHubID).
 const keyGitHubID = "id:"
 
+// keyGitHubMade is the prefix of gh_state's keys of the items a send made: made:<item> is
+// when (formatTime). GitHub lists a new item in its project a little later (seen on the
+// real GitHub: a sync right after the send did not get it), so a round of items that ends
+// within GitHubSentKeep of the send keeps it (saveGitHubProjectTx).
+const keyGitHubMade = "made:"
+
 // QueueGitHubSend queues the send of desk task in.TaskGID to GitHub (see above). A task sent
 // before (to GitHub or to Asana) is not sent again: the result is that send (Already). A
 // task that may be on GitHub (a send that came back without knowing) is sent again only to
@@ -395,6 +401,10 @@ func completeGitHubSendTx(ctx context.Context, tx *sql.Tx, op *Op, real string, 
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO gh_state(key, value) VALUES(?, ?)
 		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, keyGitHubID+placeholder, real); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO gh_state(key, value) VALUES(?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, keyGitHubMade+real, formatTime(now)); err != nil {
 		return err
 	}
 	if err := deskGitHubSent(ctx, tx, placeholder, from, real, now); err != nil {

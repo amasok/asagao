@@ -1,4 +1,10 @@
-## ADDED Requirements
+# github-write (GitHub に書く)
+
+## Purpose
+
+GitHub Projects (v2) の Item のフィールドを変えることと、手元のタスク (`desk:`) を Project の下書きか、設定 `repos` のリポジトリの Issue として送ることの基準 (Issue #106)。outbox を通して送り、送る前に GitHub の今の値で決め、secondary rate limit の内側に収め、送れたか分からない作成は本文の印で照合して二重に作らない。agent (CLI・MCP) からの書き込みの守りと、別のアカウントで黙って送らないことも書く。今の実装は `internal/ghsync` (push・push_send)、`internal/github` (write・send)、`internal/app` (ghfields・desk_github)、`internal/store` (gh_outbox・gh_push・gh_send)。利用者向けは docs/github.md。
+
+## Requirements
 
 ### Requirement: 書かない人には何も変わらない
 GitHub の outbox (`place = 'github'` の行) が空のとき、asagao は GitHub に mutation も先読みも送らず、TUI・CLI (`--json` を含む)・MCP の出力を今と同じにする (MUST)。足すキー (`by_place`・`can_update` など) は、GitHub を使っていなければ出さない。
@@ -93,12 +99,16 @@ GitHub の送信は、積んだときの viewer と今の viewer が違う行が
 - **THEN** 偽の GitHub に mutation が 1 本届き、outbox の行が消える
 
 ### Requirement: 仮の Item と作ったばかりの Item をキャッシュから消さない
-Project のひと回りを取り切ったときに見なかった Item を消す処理は、仮の id (`gh:new:…`) の行を消さず、付け替えで本物の id になった行は今のひと回りで見たものとして扱う (MUST)。
+Project のひと回りを取り切ったときに見なかった Item を消す処理は、仮の id (`gh:new:…`) の行を消さず、付け替えで本物の id になった行は今のひと回りで見たものとして扱う (MUST)。送って作った Item は、作ってから 10 分のあいだ、ひと回りで見なくても消さない (MUST。GitHub は新しい Item を少し遅れて一覧に出す)。
 根拠: 実装で書く (design.md 4 章)
 
 #### Scenario: 送っている途中にひと回りを取り切る
 - **WHEN** 下書きの作成を積んで送る前に、その Project のひと回りを取り切る同期を行う
 - **THEN** 仮の Item はキャッシュに残り、手元と Project に `⇡` が出たまま
+
+#### Scenario: 作った直後のひと回りに新しい Item が出ない
+- **WHEN** 下書きを作った直後に、その Item を含まない一覧でひと回りを取り切る同期を行う
+- **THEN** 作った Item はキャッシュに残り、作ってから 10 分たったあとのひと回りで見なければ消える
 
 ### Requirement: agent からの書き込みの守り
 MCP と CLI の agent からの GitHub への書き込みで、asagao は、書き手 (`by`) を入り口が決めて引数で変えさせず、キャッシュにある Item・定義にある値・設定 `repos` のリポジトリにだけ書き、利用者や agent の文字列を GitHub の node id として送らない (MUST)。テキストの値は 1 行・1 KiB・制御文字なしに限る。1 つの MCP サーバーのプロセスで、1 時間にフィールドの変更 60 回・`send_to_github` 10 回を超えたら断り、積まない。`asagao hook allow-local-only` は `gh:` の id への書き込みと `send_to_github` を許可しない。

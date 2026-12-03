@@ -116,8 +116,19 @@ func saveGitHubProjectTx(ctx context.Context, tx *sql.Tx, w readmodel.GitHubProj
 	}
 	if w.Complete {
 		// Not the placeholders of items being made (Issue #106 段 3): GitHub has none of them yet.
-		if _, err := tx.ExecContext(ctx, "DELETE FROM gh_project_items WHERE project_id = ? AND pass <> ? AND id NOT LIKE 'gh:new:%'",
-			id, w.Pass); err != nil {
+		// Nor the items a send made lately: GitHub may not list them yet.
+		made, err := githubMadeLatelyTx(ctx, tx, at)
+		if err != nil {
+			return err
+		}
+		args := []any{id, w.Pass}
+		notMade := ""
+		if len(made) > 0 {
+			notMade = " AND id NOT IN (?" + strings.Repeat(", ?", len(made)-1) + ")"
+			args = append(args, made...)
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM gh_project_items WHERE project_id = ? AND pass <> ? AND id NOT LIKE 'gh:new:%'"+notMade,
+			args...); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, "UPDATE gh_projects SET complete_at = ? WHERE spec = ?", at, w.Spec); err != nil {
@@ -125,6 +136,45 @@ func saveGitHubProjectTx(ctx context.Context, tx *sql.Tx, w readmodel.GitHubProj
 		}
 	}
 	return nil
+}
+
+// githubMadeLatelyTx is the items ("gh:…") a send made less than GitHubSentKeep before at
+// (gh_state's made:<item>). Older records (and unreadable ones) are forgotten.
+func githubMadeLatelyTx(ctx context.Context, tx *sql.Tx, at string) ([]any, error) {
+	now, err := time.Parse(time.RFC3339Nano, at)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT key, value FROM gh_state WHERE key LIKE ? ESCAPE '\\'",
+		escapeLike(keyGitHubMade)+"%")
+	if err != nil {
+		return nil, err
+	}
+	var made []any
+	var expired []string
+	for rows.Next() {
+		var key, when string
+		if err := rows.Scan(&key, &when); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		t, terr := time.Parse(time.RFC3339Nano, when)
+		if terr != nil || now.Sub(t) >= GitHubSentKeep || t.After(now.Add(GitHubSentKeep)) {
+			expired = append(expired, key)
+			continue
+		}
+		made = append(made, strings.TrimPrefix(key, keyGitHubMade))
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, key := range expired {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM gh_state WHERE key = ?", key); err != nil {
+			return nil, err
+		}
+	}
+	return made, nil
 }
 
 // saveGitHubItemTx writes an item of project (its id, "gh:…"): its details (body,

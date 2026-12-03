@@ -2,7 +2,7 @@
 
 Asana のタスクに結び付いた GitHub のプルリクエスト（PR）の、レビューの状態を asagao で見られます。TUI の一覧の印と詳細、CLI の `task show`・`pr show`、MCP の `get_task`・`get_pull_request_reviews` に出ます。
 
-- **読み取りだけです。** asagao は GitHub に書き込みません（レビューの返事やマージはしません）。
+- **PR は読み取りだけです。** レビューの返事やマージはしません。asagao が GitHub に書くのは、[Projects](#projects) の Item のフィールドと、手元のタスクから作る下書き・Issue だけです。
 - **使わない人には何も変わりません。** GitHub にログインしておらず、`[github] token = "gh"` でもなければ、GitHub には問い合わせず、画面・CLI・MCP の出力も GitHub を使う前と同じです。
 
 ## ログイン
@@ -36,7 +36,7 @@ asagao auth status                    # GitHub: ログイン済み (@login、PAT
 token = "gh"
 ```
 
-gh の既定のトークンは権限が広い（`repo` の書き込みなど）ことに気を付けてください。asagao は読み取りのクエリしか送りませんが、トークンそのものは書き込める権限を持っています。
+gh の既定のトークンは権限が広い（`repo` の書き込みなど）ことに気を付けてください。asagao が書くのは Projects のフィールドと、手元のタスクから作る下書き・Issue だけですが、トークンそのものはほかのものも書き込める権限を持っています。
 
 ### ログアウト
 
@@ -184,7 +184,7 @@ PR のための権限のほかに、次が要ります。
 - Item を取り直すのは、ひと回りが途中のとき（続きから）・Project の更新時刻が変わったとき・前に取り切ってから 15 分たったとき・`r` と `asagao sync` のときです。Project の更新時刻は、Item を足す・消す・フィールドの値（Status など）を変える・下書きを書き換えると変わり、次の同期で取り直します。Item の中身（Issue・PR）が変わっても、Project の更新時刻は変わりません（本物の GitHub で確かめました）。そのため、Issue のタイトルや状態の変化は、最大 15 分遅れることがあります。
 - 1 つの Project は 2,000 Item まで。超えたら先頭の 2,000 だけを取り、`warnings` に出します。
 - Item の詳細（本文・新しい 30 件のコメント・Issue を閉じる PR）は、開いたとき（TUI の詳細・`task show`・`get_task`）に、前に取ってから 5 分より古ければ取ります。MCP では 1 つのサーバーで 1 時間に 60 回までです。
-- 点数は、Project の定義が 1 本 1 点（10 個でも 1 点）、Item の 100 件のページが 3 点（50 件は 2 点、25 件は 1 点）、Item の詳細が 1 点です（本物の GitHub で測りました）。点数は返ってきた Item の数ではなく、頼んだ件数で決まるので、Item が少ない Project でも 1 ページ 3 点です。ふつう（3 つの Project・各 300 Item）で 1 時間に 200 点前後（上限 5,000 の約 4%）です。
+- 点数は、Project の定義が 1 本 1 点（10 個でも 1 点）、Item の 100 件のページが 3 点（50 件は 2 点、25 件は 1 点）、Item の詳細が 1 点です（本物の GitHub で測りました）。点数は返ってきた Item の数ではなく、頼んだ件数で決まるので、Item が少ない Project でも 1 ページ 3 点です。ふつう（3 つの Project・各 300 Item）で 1 時間に 200 点前後（上限 5,000 の約 4%）です。書き込みの確かめでは、Item 13 件の Project 1 つの同期が 2〜3 点でした（下の「本物の GitHub で確かめたこと」）。
 - `asagao sync --full` だけが、Project のひと回りを初めからやり直します（MCP の `sync` はやり直しません）。
 
 ### 取れないとき
@@ -307,6 +307,16 @@ GitHub には、点数とは別に、書き込みの速さの上限（secondary 
 - MCP の `send_to_github` は、先に `dry_run: true` で呼んで返った確認札（`confirm`）が要ります（10 分で切れ、1 回使えば消え、送る中身が変わると使えません）。1 つのサーバーで 1 時間に 10 回まで。[MCP](mcp.md#send_to_github)。
 - CLI を agent が動かすとき（`cli:agent`）は、同じ引数の `--dry-run` を 10 分以内に先に実行していなければ断ります（dry-run は 1 回の送信に使えます）。[agent から使う](agents.md#github-に送る)。
 - どちらも、送るかどうかを確かめるのは Claude Code の許可（毎回の確認）です。`send_to_github` と `asagao task send` は許可リストに入れないでください。`asagao hook allow-local-only` も `send_to_github` を許可しません。
+
+### 本物の GitHub で確かめたこと
+
+2026-12-03 に、ユーザーの Project（`amasok/2`）と非公開のリポジトリ 1 つで、gh のトークン（scope は `project`・`repo` ほか）を借りて確かめました。CLI の `task field`（単一選択・数値・日付・Iteration）、`task send --github-project`（下書き）と `--issue-repo`（Issue を作って Project に足す）、MCP の `send_to_github`（`dry_run` → `confirm`）を 1 回ずつ通しました。
+
+- 本文の末尾に署名（``— asagao から `cli:agent` が作成``・``— asagao から `mcp:<名前>` が作成``）と印 `<!-- asagao:send:… -->` が付き、サブタスクはチェックリストになりました。手元のタスクは送った Item（`gh:PVTI_…`）に付け替わり、そのあとの `asagao sync` で二重に作られることはありませんでした。
+- **Project の `updatedAt`**: Item のフィールドを変えたときも、Item を足したときも、数秒のうちに変わりました。そのため、フィールドの変更のあとの同期は Item を取り直します。
+- **新しい Item が一覧に出るまで**: 作った直後の同期では、Project の Item の一覧に新しい Item がまだ出ないことがありました。asagao は、送って作った Item を 10 分のあいだ、一覧に無くてもキャッシュから消しません（GitHub で消したときは、10 分を過ぎたあと、Project を取り直した同期で消えます）。
+- **点数**: フィールドの変更 1 回（送る前の読みと書き込み）で 1〜2 点、Item 13 件の Project 1 つの同期で 2〜3 点、`sync --full` で 3 点前後でした。GitHub が返す使った点数（`x-ratelimit-used`）は、続けて聞いても揃わないことがあり、目安です。
+- **確かめていないこと**: 書き込みの速さの上限（secondary rate limit）には、1 分に 20 本・全部で 200 本までの確かめでは当たらず、`Retry-After` の形は見ていません。fine-grained PAT でユーザーの Project を読み書きできるかも確かめていません（gh のトークンを借りたため）。送ったあと応答が返らなかったとき（照合して探す道）は、偽の GitHub のテストだけで確かめています。
 
 ## データの安全
 

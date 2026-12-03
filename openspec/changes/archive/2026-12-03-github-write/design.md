@@ -626,3 +626,10 @@ $ asagao task send desk:8f3a --github-project amasok/1 --issue-repo amasok/asaga
 55. **作った結果の表示**: CLI・MCP は送ったあと `RealGitHubID` で仮の id を本当の Item の id に読み替えて返す (`sent` は仮の id でなくなったとき真)。Issue の番号は出さない (Item の id だけ。`task show` で見られる)。
 56. **別の置き場所に送ったタスク**: 手元のタスクを一度 Asana に上げた (または GitHub に送った・送っている途中の) あと、もう一方へ送ろうとすると、dry run でも断る (`SendTo` の入り口で見る。今までは最初の送信を「もう送ってあります」と返していた)。同じ置き場所に送り直すのは、今までどおり最初の送信を返す。
 57. **MCP のエラー**: `send_to_github` のエラーは termsafe を通し、1 KiB で切る (引数の値をそのまま引くことがあるため)。確認札は、渡したときより前の時計でも通さない (CLI の dry-run の記録と同じ)。
+
+### 段 4 (本物の GitHub で確かめる)
+
+58. **トークン**: テスト用の classic PAT は作らず、gh のトークン (`token = "gh"`) を借りた (ユーザーの判断)。そのため fine-grained PAT でユーザーの Project に書けるかは確かめていない。設定・データは一時のフォルダに分け、Asana のトークンの保存先を `file` にして Asana には問い合わせなかった。
+59. **作った直後の一覧**: 本物の GitHub では、Item を作った直後の同期で、Project の Item の一覧に新しい Item がまだ出ないことがあった。一周の終わりで消していたため、送ったばかりの Item がキャッシュから消えた。送って作った Item を `gh_state` の `made:<Item>` に時刻とともに置き、10 分 (`GitHubSentKeep`) のあいだは一周の終わりでも消さないようにした (古い記録はそのとき忘れる)。
+60. **CLI の見出し**: `task show`・`project show` の見出しが、変える権利があっても「読み取りだけです」のままだった。権利があるときは「フィールドを変えられます (asagao task field。ほかは GitHub で)」にした (TUI と同じ考え)。
+61. **分かったこと**: Project の `updatedAt` は Item のフィールドの変更でも Item を足しても変わる。点数・確かめていないことは docs/github.md の「本物の GitHub で確かめたこと」に書いた。
