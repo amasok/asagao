@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -115,7 +116,7 @@ func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
 		if t == nil {
 			return m, nil
 		}
-		if t.GitHub != nil { // a card of a GitHub Project does not move (ghprojects.go)
+		if t.GitHub != nil && (m.list.grouping.Kind != app.GroupByGitHubField || !m.githubWritable()) { // the card stays: so does the cursor
 			m.status = githubReadOnly
 			return m, nil
 		}
@@ -328,6 +329,9 @@ const (
 	// pulls.go
 	pickPullAction // read the reviews, open, fetch again, unlink a pull request
 	pickPullRelink // link again a pull request an AI unlinked
+	// ghwrite.go
+	pickGitHubField  // the value of a field of GitHub's items
+	pickGitHubFields // the field of GitHub's items to change ($)
 )
 
 type pickerItem struct {
@@ -386,6 +390,11 @@ type picker struct {
 	body []string
 	// desk: what a confirmation about local-only data is for (desksend.go)
 	desk *deskChoice
+	// ghField: the field of GitHub's items chosen (pickGitHubField); ghFields: those to
+	// choose from (pickGitHubFields); ghSkipped: Asana's tasks marked, left out (ghwrite.go)
+	ghField   readmodel.GitHubFieldValue
+	ghFields  []readmodel.GitHubFieldValue
+	ghSkipped int
 }
 
 type tagsLoadedMsg struct {
@@ -505,6 +514,9 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 		}
 		m.picker = nil
 		if cmd, ok := m.handleDeskPicker(p, item); ok {
+			return m, cmd
+		}
+		if cmd, ok := m.handleGitHubPicker(p, item); ok {
 			return m, cmd
 		}
 		if cmd, ok := m.handleEditFieldsPicker(p, item); ok {
@@ -660,9 +672,8 @@ func (m *Model) moveCard(t readmodel.TaskSummary, g taskGroup) tea.Cmd {
 		m.status = deskSendingRefused
 		return nil
 	}
-	if t.GitHub != nil || strings.HasPrefix(t.GID, "gh:") { // only read (ghprojects.go)
-		m.status = githubReadOnly
-		return nil
+	if t.GitHub != nil || strings.HasPrefix(t.GID, "gh:") { // its field's value (ghwrite.go)
+		return m.moveGitHubCard(t, g)
 	}
 	m.list.selectAfter = t.GID // the cursor follows the card to its new column
 	switch gr := m.list.grouping; gr.Kind {

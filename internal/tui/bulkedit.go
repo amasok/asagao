@@ -63,6 +63,9 @@ func (m *Model) editFields() tea.Cmd {
 	if t == nil {
 		return nil
 	}
+	if t.GitHub != nil || app.OnGitHub(t.GID) { // an item's fields (ghwrite.go)
+		return m.githubEditFields([]readmodel.TaskSummary{*t}, false)
+	}
 	gid := t.GID
 	return func() tea.Msg {
 		d, err := st.Query().GetTask(ctx, gid)
@@ -75,6 +78,9 @@ func (m *Model) editFields() tea.Cmd {
 
 // bulkEditFields starts フィールドを編集 for tasks (marked).
 func (m *Model) bulkEditFields(tasks []readmodel.TaskSummary) tea.Cmd {
+	if gh, _ := splitGitHub(tasks); len(gh) > 0 { // GitHub's items' fields; Asana's left out (ghwrite.go)
+		return m.githubEditFields(tasks, true)
+	}
 	st, ctx, now := m.deps.App, m.ctx, m.deps.Now()
 	project := m.bulkProject(tasks)
 	return func() tea.Msg {

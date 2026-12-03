@@ -208,6 +208,21 @@ func FieldLabel(k string) string {
 // ConflictLines describes the conflicting fields of an entry in conflict, one per line:
 // "label: こちら=local / Asana=server".
 func ConflictLines(op outbox.Op) []string {
+	if op.Kind == outbox.KindGitHubSetField { // "Status: こちら=Done / GitHub=In Progress"
+		p, _ := outbox.BestEffortPayload[outbox.GitHubSetField](op)
+		mine := p.Display
+		if p.Value == nil {
+			mine = "（空）"
+		}
+		theirs, _ := op.Conflict["display"].(string)
+		switch v := op.Conflict["value"]; {
+		case v == nil:
+			theirs = "（空）"
+		case theirs == "":
+			theirs = fmt.Sprint(v)
+		}
+		return []string{termsafe.String(fmt.Sprintf("%s: こちら=%s / GitHub=%s", p.FieldName, mine, theirs))}
+	}
 	if op.Kind == outbox.KindSetCustomField {
 		text := func(display string, value any) string {
 			if display != "" {

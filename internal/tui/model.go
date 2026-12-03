@@ -211,7 +211,16 @@ type Model struct {
 	// bulkDeskSkipped: the local-only tasks an Asana-only bulk change left out, until its
 	// confirmation takes it (desksend.go)
 	bulkDeskSkipped int
-	status          string // transient message for the footer
+	// githubHeld is why GitHub's changes wait, as the last send said (ghwrite.go).
+	githubHeld struct{ held, until string }
+	// githubPush is the TUI's send of GitHub's changes (ghwrite.go): one running at a time,
+	// again the status of a change queued while it ran, tries the sends again in a row.
+	githubPush struct {
+		running bool
+		again   string
+		tries   int
+	}
+	status string // transient message for the footer
 
 	// writes
 	desk               deskState // the local-only data (desk.go)
@@ -732,6 +741,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case syncDoneMsg:
 		m.syncState.running = false
+		for _, p := range msg.res.Providers { // why GitHub's changes wait, if they do (ghwrite.go)
+			if p.Place == "github" {
+				m.noteGitHubPush(p.Push)
+			}
+		}
 		// After a login problem or another account, the Remote connects again next time,
 		// so a login made meanwhile (asagao auth login in another terminal) is picked up.
 		loginHelp := m.deps.Remote.Help(msg.err)
