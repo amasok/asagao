@@ -20,25 +20,26 @@ func (a *app) sendToGitHub(cmd *cobra.Command, st *Local, g string, t usecase.De
 	ctx := cmd.Context()
 	d := st.App.Desk(time.Now)
 	agent := a.actor() == desk.ByCLIAgent
-	in := usecase.SendInput{From: g, To: idgid.PlaceGitHub, Target: t, Subtasks: true, DryRun: true}
-	if a.dryRun || agent {
+	in := usecase.SendInput{From: g, To: idgid.PlaceGitHub, Target: t, Subtasks: true, DryRun: a.dryRun}
+	if a.dryRun {
 		pv, err := d.SendTo(ctx, in, nil)
 		if err != nil {
 			return err
 		}
-		if a.dryRun {
-			if agent {
-				if err := a.rememberGitHubDryRun(ctx, g, pv.GitHub); err != nil {
-					return err
-				}
+		if agent {
+			if err := a.rememberGitHubDryRun(ctx, g, pv.GitHub); err != nil {
+				return err
 			}
-			return a.printGitHubPreview(cmd, g, pv.GitHub)
 		}
-		if err := d.TakeGitHubDryRun(ctx, g, pv.GitHub); err != nil {
+		return a.printGitHubPreview(cmd, g, pv.GitHub)
+	}
+	if agent { // only what the dry run showed: compared when the send is queued
+		confirm, err := d.TakeGitHubDryRun(ctx, g)
+		if err != nil {
 			return err
 		}
+		in.Confirm = confirm
 	}
-	in.DryRun = false
 	name := g
 	if r, err := st.App.Query().ReadTask(ctx, g); err == nil && r.Task != nil {
 		name = r.Task.Name

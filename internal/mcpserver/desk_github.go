@@ -84,25 +84,38 @@ func (c *confirms) give(task, digest string, now time.Time) (string, error) {
 	return tok, nil
 }
 
-// valid reports whether tok is a confirm given for sending task with digest, not expired at
-// now (nor given after now: a clock set back does not stretch it, as the CLI's dry run).
-// It is not used up (take).
-func (c *confirms) valid(tok, task, digest string, now time.Time) bool {
+// claim takes tok out when it is a confirm given for sending task, not expired at now (nor
+// given after now: a clock set back does not stretch it, as the CLI's dry run): two calls
+// with the same confirm at once, one gets it. A send that did not happen gives it back
+// (restore); what it was given for is compared with what is sent (matches).
+func (c *confirms) claim(tok, task string, now time.Time) (confirm, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	v, ok := c.m[tok]
-	return ok && len(tok) == confirmLen && !now.Before(v.given) && now.Before(v.expires) && v.task == task &&
-		subtle.ConstantTimeCompare([]byte(v.digest), []byte(digest)) == 1
+	if !ok || len(tok) != confirmLen || now.Before(v.given) || !now.Before(v.expires) || v.task != task {
+		return confirm{}, false
+	}
+	delete(c.m, tok)
+	return v, true
 }
 
-// take uses tok up: true when it was there to use (two calls with the same confirm at once
-// send once).
-func (c *confirms) take(tok string) bool {
+// restore gives back confirm v of tok, claimed for a send that did not happen (refused by
+// the hour's bound, what is sent no longer what it was given for, …): it is usable again
+// while it lasts, unless the table is full by then.
+func (c *confirms) restore(tok string, v confirm) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	_, ok := c.m[tok]
-	delete(c.m, tok)
-	return ok
+	if c.m == nil {
+		c.m = map[string]confirm{}
+	}
+	if _, ok := c.m[tok]; !ok && len(c.m) < maxConfirms {
+		c.m[tok] = v
+	}
+}
+
+// matches reports whether confirm v was given for what digest says is sent.
+func (v confirm) matches(digest string) bool {
+	return digest != "" && subtle.ConstantTimeCompare([]byte(v.digest), []byte(digest)) == 1
 }
 
 type SendToGitHubInput struct {
@@ -185,18 +198,18 @@ func (s *Server) sendToGitHubIn(ctx context.Context, _ *mcp.CallToolRequest, in 
 	}
 	now := s.Now()
 	d := s.usecases(ctx).Desk(func() time.Time { return now })
-	send := app.SendInput{From: in.GID, To: idgid.PlaceGitHub, Subtasks: true, DryRun: true,
+	send := app.SendInput{From: in.GID, To: idgid.PlaceGitHub, Subtasks: true, DryRun: in.DryRun,
 		Target: app.DeskGitHubTarget{Project: in.Project, Repo: in.IssueRepo, Status: in.Status}}
-	pv, err := d.SendTo(ctx, send, nil)
-	if err != nil {
-		return nil, SendToGitHubOutput{}, err
-	}
-	if pv.GitHub == nil || pv.GitHub.Digest == "" {
-		return nil, SendToGitHubOutput{}, errors.New("send_to_github: nothing to send")
-	}
 	if in.DryRun {
 		if in.Confirm != "" {
 			return nil, SendToGitHubOutput{}, errors.New("confirm is for the send, not for a dry run")
+		}
+		pv, err := d.SendTo(ctx, send, nil)
+		if err != nil {
+			return nil, SendToGitHubOutput{}, err
+		}
+		if pv.GitHub == nil || pv.GitHub.Digest == "" {
+			return nil, SendToGitHubOutput{}, errors.New("send_to_github: nothing to send")
 		}
 		tok, err := s.githubConfirms.give(in.GID, pv.GitHub.Digest, now)
 		if err != nil {
@@ -205,18 +218,30 @@ func (s *Server) sendToGitHubIn(ctx context.Context, _ *mcp.CallToolRequest, in 
 		return nil, SendToGitHubOutput{Moved: []readmodel.DeskMove{}, Kept: []string{}, DryRun: pv.GitHub, Confirm: tok,
 			Note: "dry run: nothing was sent. Show the user what would be sent; send it with the same arguments and this confirm (within 10 minutes, once)"}, nil
 	}
-	if !s.githubConfirms.valid(in.Confirm, in.GID, pv.GitHub.Digest, now) {
+	// The confirm is claimed (for this task, in time) and a send of the hour held; what the
+	// confirm was given for is compared with what is sent in the transaction that queues it
+	// (a change made meanwhile by another process refuses the send). When nothing is
+	// queued, the send of the hour is given back, and the confirm too when it was refused.
+	c, ok := s.githubConfirms.claim(in.Confirm, in.GID, now)
+	if !ok {
 		return nil, SendToGitHubOutput{}, errConfirmFirst
 	}
 	if !s.githubSends.take(now, githubSendsPerHour) {
+		s.githubConfirms.restore(in.Confirm, c)
 		return nil, SendToGitHubOutput{}, fmt.Errorf("1 時間に GitHub に送れる回数 (%d) を超えました。あとでやり直してください", githubSendsPerHour)
 	}
-	if !s.githubConfirms.take(in.Confirm) {
-		return nil, SendToGitHubOutput{}, errConfirmFirst
+	send.Confirm = func(digest string) error {
+		if !c.matches(digest) {
+			return errConfirmFirst
+		}
+		return nil
 	}
-	send.DryRun = false
 	res, err := d.SendTo(ctx, send, nil)
+	if err != nil || res.Already {
+		s.githubSends.giveBack(now)
+	}
 	if err != nil {
+		s.githubConfirms.restore(in.Confirm, c)
 		return nil, SendToGitHubOutput{}, err
 	}
 	out := SendToGitHubOutput{TaskGID: res.TaskGID, Moved: res.Moved, Kept: res.Kept()}

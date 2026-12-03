@@ -28,6 +28,14 @@ func TestGitHubDryRunGate(t *testing.T) {
 		}
 		return out.GitHub
 	}
+	// take uses the dry run kept up for a send that would send pv.
+	take := func(pv *app.GitHubSendPreview) error {
+		confirm, err := d.TakeGitHubDryRun(ctx, g)
+		if err != nil {
+			return err
+		}
+		return confirm(pv.Digest)
+	}
 	todo := preview("Todo")
 	if preview("Todo").Digest != todo.Digest {
 		t.Fatal("the same send has two digests")
@@ -35,16 +43,16 @@ func TestGitHubDryRunGate(t *testing.T) {
 	if preview("Done").Digest == todo.Digest || preview("").Digest == todo.Digest {
 		t.Fatal("another status has the same digest")
 	}
-	if err := d.TakeGitHubDryRun(ctx, g, todo); !errors.Is(err, app.ErrGitHubDryRunFirst) {
+	if err := take(todo); !errors.Is(err, app.ErrGitHubDryRunFirst) {
 		t.Fatalf("no dry run: %v", err)
 	}
 	if err := d.RememberGitHubDryRun(ctx, g, todo); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.TakeGitHubDryRun(ctx, g, preview("Done")); !errors.Is(err, app.ErrGitHubDryRunFirst) {
+	if err := take(preview("Done")); !errors.Is(err, app.ErrGitHubDryRunFirst) {
 		t.Fatalf("another status: %v", err)
 	}
-	if err := d.TakeGitHubDryRun(ctx, g, todo); !errors.Is(err, app.ErrGitHubDryRunFirst) {
+	if err := take(todo); !errors.Is(err, app.ErrGitHubDryRunFirst) {
 		t.Fatalf("used up by the refused one: %v", err)
 	}
 
@@ -53,10 +61,10 @@ func TestGitHubDryRunGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	now = ghNow.Add(app.GitHubDryRunTTL - time.Second)
-	if err := d.TakeGitHubDryRun(ctx, g, todo); err != nil {
+	if err := take(todo); err != nil {
 		t.Fatalf("within 10 minutes: %v", err)
 	}
-	if err := d.TakeGitHubDryRun(ctx, g, todo); !errors.Is(err, app.ErrGitHubDryRunFirst) {
+	if err := take(todo); !errors.Is(err, app.ErrGitHubDryRunFirst) {
 		t.Fatalf("twice: %v", err)
 	}
 
@@ -67,7 +75,7 @@ func TestGitHubDryRunGate(t *testing.T) {
 			t.Fatal(err)
 		}
 		now = at
-		if err := d.TakeGitHubDryRun(ctx, g, todo); !errors.Is(err, app.ErrGitHubDryRunFirst) {
+		if err := take(todo); !errors.Is(err, app.ErrGitHubDryRunFirst) {
 			t.Errorf("at %v: %v", at, err)
 		}
 	}
@@ -81,7 +89,7 @@ func TestGitHubDryRunGate(t *testing.T) {
 	if _, err := st.DeskUpdateTask(ctx, g, desk.TaskChanges{NotesMD: &notes}, desk.ByTUI, ghNow, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.TakeGitHubDryRun(ctx, g, preview("Todo")); !errors.Is(err, app.ErrGitHubDryRunFirst) {
+	if err := take(preview("Todo")); !errors.Is(err, app.ErrGitHubDryRunFirst) {
 		t.Errorf("notes changed: %v", err)
 	}
 }

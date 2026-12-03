@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"errors"
+	"slices"
 	stdsync "sync"
 	"time"
 
@@ -47,6 +48,18 @@ func (w *callWindow) take(now time.Time, limit int) bool {
 	}
 	w.calls = append(w.calls, now)
 	return true
+}
+
+// giveBack forgets a call take recorded at at (one that did nothing in the end).
+func (w *callWindow) giveBack(at time.Time) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for i := len(w.calls) - 1; i >= 0; i-- {
+		if w.calls[i].Equal(at) {
+			w.calls = slices.Delete(w.calls, i, i+1)
+			return
+		}
+	}
 }
 
 type PullLinkInput struct {

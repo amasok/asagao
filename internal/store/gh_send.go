@@ -59,52 +59,24 @@ func (s *Store) QueueGitHubSend(ctx context.Context, in readmodel.GitHubSend, no
 	}
 	err := s.deskTx(ctx, in.By, now, func(w *deskWrite) error {
 		out = readmodel.DeskSendResult{Moved: []readmodel.DeskMove{}, KeptLocal: []string{}}
-		root, err := deskTaskRow(w.ctx, w.tx, in.TaskGID)
+		plan, err := githubSendPlanTx(w.ctx, w.tx, in)
 		if err != nil {
 			return err
 		}
-		if root.SentTo != "" {
+		if in.Check != nil { // what was shown is what is queued: checked in this transaction
+			if err := in.Check(plan.GitHubSendPlan); err != nil {
+				return err
+			}
+		}
+		root, subs, target, maybe := plan.Root, plan.Subtasks, plan.target, plan.maybe
+		if plan.Already {
 			out, err = previousSend(w.ctx, w.tx, root)
 			return err
 		}
-		var pass string
-		if err := w.tx.QueryRowContext(w.ctx, "SELECT pass FROM gh_projects WHERE id = ? AND id <> ''", in.Project).Scan(&pass); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return readmodel.ErrGitHubProjectNotKept
-			}
-			return err
-		}
-		state, dst, rawTarget, err := sendState(w.ctx, w.tx, deskRef(root.GID))
-		if err != nil {
-			return err
-		}
-		target := readmodel.GitHubSendTarget{Project: in.Project, Repo: in.Repo, Marker: random22()}
-		maybe := state == sendMaybe
-		if maybe && dst == gid.PlaceGitHub {
-			// Maybe a draft of a project GitHub no longer has: it is not there.
-			gone, err := letGoneGitHubMaybeTx(w.ctx, w.tx, deskRef(root.GID), rawTarget, w.at)
-			if err != nil {
+		if plan.gone { // maybe a draft of a project GitHub no longer has: it is not there
+			if err := settleMaybeTx(w.ctx, w.tx, deskRef(root.GID), gid.PlaceGitHub, "", w.at); err != nil {
 				return err
 			}
-			maybe = !gone
-		}
-		if maybe {
-			var old readmodel.GitHubSendTarget
-			if dst != gid.PlaceGitHub {
-				return fmt.Errorf("task %s: %w", root.GID, ErrDeskMaybeInAsana)
-			}
-			// It is looked for where it may be: a draft in its project, an issue in its
-			// repository (added then to the project asked for).
-			if termsafe.Unmarshal([]byte(rawTarget), &old) != nil || old.Repo != in.Repo || old.Repo == "" && old.Project != in.Project ||
-				!gid.IsRandom22(old.Marker) {
-				return fmt.Errorf("task %s: %w", root.GID, readmodel.ErrDeskMaybeOnGitHub)
-			}
-			target = old
-			target.Project = in.Project
-		}
-		subs, err := githubSubtasks(w.ctx, w.tx, root.GID)
-		if err != nil {
-			return err
 		}
 		title, body, err := in.Build(root, subs, target.Marker)
 		if err != nil {
@@ -147,7 +119,7 @@ func (s *Store) QueueGitHubSend(ctx context.Context, in readmodel.GitHubSend, no
 		}
 		if _, err := w.exec(`INSERT INTO gh_project_items(id, project_id, position, type, repo, title, author, pass, fetched_at)
 			VALUES(?1, ?2, (SELECT COALESCE(max(position), 0) + 1 FROM gh_project_items WHERE project_id = ?2), ?3, ?4, ?5, '', ?6, ?7)`,
-			placeholder, in.Project, typ, in.Repo, title, pass, formatTime(now)); err != nil {
+			placeholder, in.Project, typ, in.Repo, title, plan.pass, formatTime(now)); err != nil {
 			return err
 		}
 		op := &Op{Kind: kind, TaskGID: placeholder, State: OpPending, Place: outbox.PlaceGitHub, CreatedAt: formatTime(now)}
@@ -184,14 +156,8 @@ func (s *Store) QueueGitHubSend(ctx context.Context, in readmodel.GitHubSend, no
 				}
 			}
 		}
-		cs, err := deskCommentsOf(w.ctx, w.tx, append([]string{root.GID}, subtaskGIDs(subs)...))
-		if err != nil {
-			return err
-		}
-		for _, c := range cs {
-			if c.SentTo == "" {
-				out.KeptLocal = append(out.KeptLocal, c.GID)
-			}
+		for _, c := range plan.Comments {
+			out.KeptLocal = append(out.KeptLocal, c.GID)
 		}
 		out.TaskGID = placeholder
 		out.Moved = append(out.Moved, readmodel.DeskMove{From: root.GID, To: placeholder})
@@ -201,6 +167,98 @@ func (s *Store) QueueGitHubSend(ctx context.Context, in readmodel.GitHubSend, no
 		return readmodel.DeskSendResult{}, err
 	}
 	return out, nil
+}
+
+// PlanGitHubSend is what QueueGitHubSend(in) would send now (a dry run): read as it reads
+// it, refused as it refuses (the project not kept, a task or a subtask maybe sent
+// elsewhere), writing nothing.
+func (s *Store) PlanGitHubSend(ctx context.Context, in readmodel.GitHubSend) (readmodel.GitHubSendPlan, error) {
+	if err := checkDeskGID("task", in.TaskGID); err != nil {
+		return readmodel.GitHubSendPlan{}, err
+	}
+	if !gid.IsGitHub(in.Project) || (in.Repo != "" && !outbox.ValidGitHubRepo(in.Repo)) {
+		return readmodel.GitHubSendPlan{}, errors.New("send to GitHub: no project")
+	}
+	var plan githubSendPlan
+	err := s.deskRead(ctx, func(tx *sql.Tx) error {
+		var err error
+		plan, err = githubSendPlanTx(ctx, tx, in)
+		return err
+	})
+	return plan.GitHubSendPlan, err
+}
+
+// githubSendPlan is what a send to GitHub sends (githubSendPlanTx), with what queueing it
+// needs: the project's pass, where it goes (its marker), whether it is looked for first
+// (maybe) and whether it was maybe on a project GitHub no longer has (gone: it is let go).
+type githubSendPlan struct {
+	readmodel.GitHubSendPlan
+	pass   string
+	target readmodel.GitHubSendTarget
+	maybe  bool
+	gone   bool
+}
+
+// githubSendPlanTx reads what sending in.TaskGID to GitHub sends, refusing what cannot be
+// sent: the one reading of both the dry run (PlanGitHubSend) and the send
+// (QueueGitHubSend), which writes nothing.
+func githubSendPlanTx(ctx context.Context, q dbQuerier, in readmodel.GitHubSend) (githubSendPlan, error) {
+	var plan githubSendPlan
+	root, err := deskTaskRow(ctx, q, in.TaskGID)
+	if err != nil {
+		return plan, err
+	}
+	plan.Root = root
+	if root.SentTo != "" {
+		plan.Already = true
+		return plan, nil
+	}
+	if err := q.QueryRowContext(ctx, "SELECT pass FROM gh_projects WHERE id = ? AND id <> ''", in.Project).Scan(&plan.pass); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return plan, readmodel.ErrGitHubProjectNotKept
+		}
+		return plan, err
+	}
+	state, dst, rawTarget, err := sendState(ctx, q, deskRef(root.GID))
+	if err != nil {
+		return plan, err
+	}
+	plan.target = readmodel.GitHubSendTarget{Project: in.Project, Repo: in.Repo, Marker: random22()}
+	plan.maybe = state == sendMaybe
+	if plan.maybe && dst == gid.PlaceGitHub {
+		// Maybe a draft of a project GitHub no longer has: it is not there.
+		if plan.gone, err = goneGitHubMaybe(ctx, q, rawTarget); err != nil {
+			return plan, err
+		}
+		plan.maybe = !plan.gone
+	}
+	if plan.maybe {
+		var old readmodel.GitHubSendTarget
+		if dst != gid.PlaceGitHub {
+			return plan, fmt.Errorf("task %s: %w", root.GID, ErrDeskMaybeInAsana)
+		}
+		// It is looked for where it may be: a draft in its project, an issue in its
+		// repository (added then to the project asked for).
+		if termsafe.Unmarshal([]byte(rawTarget), &old) != nil || old.Repo != in.Repo || old.Repo == "" && old.Project != in.Project ||
+			!gid.IsRandom22(old.Marker) {
+			return plan, fmt.Errorf("task %s: %w", root.GID, readmodel.ErrDeskMaybeOnGitHub)
+		}
+		plan.target = old
+		plan.target.Project = in.Project
+	}
+	if plan.Subtasks, err = githubSubtasks(ctx, q, root.GID); err != nil {
+		return plan, err
+	}
+	cs, err := deskCommentsOf(ctx, q, append([]string{root.GID}, subtaskGIDs(plan.Subtasks)...))
+	if err != nil {
+		return plan, err
+	}
+	for _, c := range cs {
+		if c.SentTo == "" {
+			plan.Comments = append(plan.Comments, c)
+		}
+	}
+	return plan, nil
 }
 
 // githubSubtasks are the subtasks of desk task g sent with it to GitHub (as its checklist),
@@ -439,21 +497,27 @@ func deskGitHubSent(ctx context.Context, tx *sql.Tx, placeholder, from, real str
 // to the desk when it cannot be there: a draft of a project GitHub no longer has (its row
 // kept as missing). gone: it is returned (sent as any task then).
 func letGoneGitHubMaybeTx(ctx context.Context, tx *sql.Tx, src linkRef, rawTarget, at string) (gone bool, err error) {
+	if gone, err = goneGitHubMaybe(ctx, tx, rawTarget); err != nil || !gone {
+		return false, err
+	}
+	return true, settleMaybeTx(ctx, tx, src, gid.PlaceGitHub, "", at)
+}
+
+// goneGitHubMaybe reports whether a task maybe on GitHub (its target rawTarget) cannot be
+// there: a draft of a project GitHub no longer has (its row kept as missing).
+func goneGitHubMaybe(ctx context.Context, q dbQuerier, rawTarget string) (bool, error) {
 	var t readmodel.GitHubSendTarget
 	if termsafe.Unmarshal([]byte(rawTarget), &t) != nil || !gid.IsGitHub(t.Project) || t.Repo != "" {
 		return false, nil
 	}
 	var missing string
-	switch err := tx.QueryRowContext(ctx, "SELECT missing FROM gh_projects WHERE id = ?", t.Project).Scan(&missing); {
+	switch err := q.QueryRowContext(ctx, "SELECT missing FROM gh_projects WHERE id = ?", t.Project).Scan(&missing); {
 	case errors.Is(err, sql.ErrNoRows):
 		return false, nil // not synced: it may still be there
 	case err != nil:
 		return false, err
 	}
-	if missing == "" {
-		return false, nil
-	}
-	return true, settleMaybeTx(ctx, tx, src, gid.PlaceGitHub, "", at)
+	return missing != "", nil
 }
 
 // returnGitHubSendTx returns to the desk what op (a create, discarded) was sending: the
