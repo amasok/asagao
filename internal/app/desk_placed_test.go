@@ -50,15 +50,27 @@ func TestDeskPlacedThroughUseCases(t *testing.T) {
 		t.Errorf("the default: %+v", asana)
 	}
 
+	// where local with the Asana project (and section) by name: its local-only tasks only.
+	tl, err := e.uc.Query().BuildFilterWhere(e.ctx, readmodel.FilterSpec{Project: "新居", Section: "家具"}, app.WhereLocal, e.now)
+	e.must(err)
+	local, err := e.uc.Query().ListTasksWhere(e.ctx, tl)
+	e.must(err)
+	if len(local) != 1 || local[0].GID != g {
+		t.Errorf("where local in 新居 / 家具: %+v", local)
+	}
+	if _, err := e.uc.Query().BuildFilterWhere(e.ctx, readmodel.FilterSpec{Project: "新"}, app.WhereLocal, e.now); err == nil {
+		t.Error("where local with a part of an Asana project's name: no error")
+	}
+
 	// Moved to another Asana section (by its gid, or the project's name and the section's),
 	// to a local project and back: still local-only.
 	e.must(e.sections().MoveHere(e.ctx, g, "", "s2"))
 	if rec := e.record(g); rec.ProjectGID != "p1" || rec.SectionGID != "s2" {
 		t.Errorf("moved to s2: %+v", rec)
 	}
-	local, err := e.desk().CreateProject(e.ctx, desk.NewProject{Name: "ブログ"})
+	blog, err := e.desk().CreateProject(e.ctx, desk.NewProject{Name: "ブログ"})
 	e.must(err)
-	_, err = e.sections().MoveAt(e.ctx, g, local, "", model.Position{})
+	_, err = e.sections().MoveAt(e.ctx, g, blog, "", model.Position{})
 	e.must(err)
 	_, err = e.sections().MoveAt(e.ctx, g, "新居", "家具", model.Position{})
 	e.must(err)

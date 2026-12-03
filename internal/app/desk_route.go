@@ -179,6 +179,12 @@ var errPartOfName = fmt.Errorf("only a part of the project's name: %w", readmode
 // (Issue #151 段 2): by its gid or its whole name only. A part of a name never crosses from
 // the desk to Asana (部分一致で反対側に置かない): errPartOfName.
 func asanaPlace(ctx context.Context, d *Desk, resolve func(context.Context, string) (string, error), arg string) (string, error) {
+	return asanaPlaceBy(ctx, d.Store.DeskPlaceNames, resolve, arg)
+}
+
+// asanaPlaceBy is asanaPlace with the names read by names.
+func asanaPlaceBy(ctx context.Context, names func(context.Context, string, string) (string, string, error),
+	resolve func(context.Context, string) (string, error), arg string) (string, error) {
 	g, err := resolve(ctx, arg)
 	if err != nil {
 		return "", err
@@ -187,7 +193,7 @@ func asanaPlace(ctx context.Context, d *Desk, resolve func(context.Context, stri
 	if g == arg {
 		return g, nil
 	}
-	name, _, err := d.Store.DeskPlaceNames(ctx, g, "")
+	name, _, err := names(ctx, g, "")
 	if err != nil {
 		return "", err
 	}

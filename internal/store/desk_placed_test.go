@@ -149,6 +149,18 @@ func TestDeskPlacedRefusals(t *testing.T) {
 			t.Errorf("%s: no error", name)
 		}
 	}
+	// A section made offline (local:…, first in the project) is not one yet: not taken by
+	// gid, and passed over as the first section.
+	offline, err := s.CreateSectionLocal(ctx, placedProject, "まだ送っていない", placedWeek, "", testNow)
+	must(t, err)
+	if _, err := s.DeskCreateTask(ctx, desk.NewTask{Name: "x", ProjectGID: placedProject, SectionGID: offline}, desk.ByTUI, testNow); !errors.Is(err, ErrNotPlace) {
+		t.Errorf("a section made offline: %v", err)
+	}
+	if g, err := s.DeskCreateTask(ctx, desk.NewTask{Name: "x", ProjectGID: placedProject}, desk.ByTUI, testNow); err != nil {
+		t.Errorf("with a section made offline first: %v", err)
+	} else if r, _ := s.DeskTaskRecord(ctx, g); r.SectionGID != placedWeek {
+		t.Errorf("placed in %q, want the first Asana section", r.SectionGID)
+	}
 	// A section, or an Asana task, whose delete waits in the outbox takes nothing new.
 	must(t, s.DeleteSectionLocal(ctx, placedStudy, testNow))
 	if _, err := s.DeskCreateTask(ctx, desk.NewTask{Name: "x", SectionGID: placedStudy}, desk.ByTUI, testNow); err == nil {
@@ -159,7 +171,7 @@ func TestDeskPlacedRefusals(t *testing.T) {
 	} else if r, _ := s.DeskTaskRecord(ctx, g); r.SectionGID != placedWeek {
 		t.Errorf("placed in %q", r.SectionGID)
 	}
-	_, err := s.DeleteTaskLocal(ctx, "1401", testNow)
+	_, err = s.DeleteTaskLocal(ctx, "1401", testNow)
 	must(t, err)
 	if _, err := s.DeskCreateTask(ctx, desk.NewTask{Name: "x", ParentGID: "1401"}, desk.ByTUI, testNow); err == nil {
 		t.Error("a subtask on a task being deleted: no error")

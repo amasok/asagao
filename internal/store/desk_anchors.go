@@ -53,10 +53,13 @@ func (w *deskWrite) touchAnchor(g string) error {
 	if !desk.IsAnchor(g) {
 		return nil
 	}
-	_, err := w.exec(`INSERT INTO desk_anchors(gid, kind, name, created_at, changed_at)
-		VALUES(?1, ?2, COALESCE((SELECT name FROM tasks WHERE gid = ?1), ''), ?3, ?3)
-		ON CONFLICT(gid) DO UPDATE SET changed_at = ?3,
-			name = COALESCE((SELECT name FROM tasks WHERE gid = ?1), desk_anchors.name)`, g, anchorKindTask, w.at)
+	name, cached, err := w.cachedName("tasks", g)
+	if err != nil {
+		return err
+	}
+	_, err = w.exec(`INSERT INTO desk_anchors(gid, kind, name, created_at, changed_at) VALUES(?1, ?2, ?3, ?4, ?4)
+		ON CONFLICT(gid) DO UPDATE SET changed_at = ?4, name = CASE WHEN ?5 THEN ?3 ELSE desk_anchors.name END`,
+		g, anchorKindTask, name, w.at, cached)
 	return err
 }
 

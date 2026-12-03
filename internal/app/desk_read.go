@@ -39,13 +39,21 @@ func (q Query) BuildFilterWhere(ctx context.Context, spec readmodel.FilterSpec, 
 		return out, err
 	}
 	pg, err := q.ResolveProjectWhere(ctx, spec.Project, projectSide(where))
+	placed := false // an Asana project whose local-only tasks are listed (Issue #151 段 2)
+	if err != nil && where == WhereLocal && q.Desk != nil && errors.Is(err, readmodel.ErrNotFound) {
+		if ag, aerr := asanaPlaceBy(ctx, q.Desk.DeskPlaceNames, q.ResolveProject, spec.Project); aerr == nil {
+			pg, err, placed = ag, nil, true
+		} else if errors.Is(aerr, errPartOfName) {
+			err = aerr
+		}
+	}
 	if err != nil {
 		return out, err
 	}
 	if isGitHubID(pg) {
 		return q.githubFilter(ctx, spec, pg, out, now)
 	}
-	if !isDesk(pg) {
+	if !isDesk(pg) && !placed {
 		spec.Project = pg
 		f, err := q.BuildFilter(ctx, spec, now)
 		out.Filter = f
@@ -61,7 +69,13 @@ func (q Query) BuildFilterWhere(ctx context.Context, spec readmodel.FilterSpec, 
 		return out, err
 	}
 	f.ProjectGID = pg
-	if section != "" {
+	switch {
+	case section == "":
+	case placed:
+		if f.SectionGID, err = q.asanaSection(ctx, pg, section); err != nil {
+			return out, err
+		}
+	default:
 		if f.SectionGID, err = q.deskSection(ctx, pg, section); err != nil {
 			return out, err
 		}
@@ -82,6 +96,21 @@ func projectSide(where Where) Where {
 		return WhereAll
 	}
 	return WhereWritable
+}
+
+// asanaSection resolves section (a gid or exact name) among Asana project p's sections in
+// the cache.
+func (q Query) asanaSection(ctx context.Context, p, section string) (string, error) {
+	secs, err := q.ProjectSections(ctx, p)
+	if err != nil {
+		return "", err
+	}
+	for _, s := range secs {
+		if s.GID == section || s.Name == section {
+			return s.GID, nil
+		}
+	}
+	return "", fmt.Errorf("section %q of Asana project %s: %w", section, p, readmodel.ErrNotFound)
 }
 
 // deskSection resolves section (a gid or exact name) among local project p's sections.

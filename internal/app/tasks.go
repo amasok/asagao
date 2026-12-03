@@ -86,8 +86,8 @@ func (t *Tasks) deskPlaced(ctx context.Context, g, arg string) *DeskPlaced {
 	if p.ProjectName, p.SectionName, err = t.Desk.Store.DeskPlaceNames(ctx, r.ProjectGID, r.SectionGID); err != nil {
 		return nil
 	}
-	if !p.InAsana && arg != "" && !isDesk(arg) {
-		if _, err := t.Store.ResolveProject(ctx, arg); err == nil {
+	if !p.InAsana && arg != "" && !isDesk(arg) { // (by the whole name only, as a task is placed)
+		if _, err := asanaPlace(ctx, t.Desk, t.Store.ResolveProject, arg); err == nil {
 			p.AlsoInAsana = true
 		}
 	}

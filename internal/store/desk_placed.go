@@ -84,8 +84,8 @@ func (w *deskWrite) placedProject(g string) (string, error) {
 // (not being deleted), or returns the project's first one for "" ("" when it has none),
 // and records it in desk_anchors.
 func (w *deskWrite) placedSection(project, section string) (string, error) {
-	if section == "" {
-		err := w.tx.QueryRowContext(w.ctx, `SELECT gid FROM sections WHERE project_gid = ?
+	if section == "" { // (one made offline, "local:…", is not one yet: it is not taken)
+		err := w.tx.QueryRowContext(w.ctx, `SELECT gid FROM sections WHERE project_gid = ? AND gid NOT LIKE 'local:%'
 			AND gid NOT IN (SELECT task_gid FROM outbox WHERE kind = ?)
 			ORDER BY position, rowid LIMIT 1`, project, OpDeleteSection).Scan(&section)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -93,6 +93,9 @@ func (w *deskWrite) placedSection(project, section string) (string, error) {
 		} else if err != nil {
 			return "", err
 		}
+	}
+	if !desk.IsAnchor(section) { // made offline, or GitHub's: not an Asana section yet
+		return "", fmt.Errorf("section %s is not in Asana yet; place the task once it is sent: %w", section, ErrNotPlace)
 	}
 	var name, in string
 	err := w.tx.QueryRowContext(w.ctx, "SELECT name, project_gid FROM sections WHERE gid = ?", section).Scan(&name, &in)
@@ -149,20 +152,36 @@ func (w *deskWrite) touchPlace(project, section string) error {
 	if !desk.IsAnchor(project) {
 		return nil
 	}
-	if _, err := w.exec(`INSERT INTO desk_anchors(gid, kind, name, created_at, changed_at)
-		VALUES(?1, ?2, COALESCE((SELECT name FROM projects WHERE gid = ?1), ''), ?3, ?3)
-		ON CONFLICT(gid) DO UPDATE SET changed_at = ?3,
-			name = COALESCE((SELECT name FROM projects WHERE gid = ?1), desk_anchors.name)`, project, anchorKindProject, w.at); err != nil {
+	name, cached, err := w.cachedName("projects", project)
+	if err != nil {
+		return err
+	}
+	if _, err := w.exec(`INSERT INTO desk_anchors(gid, kind, name, created_at, changed_at) VALUES(?1, ?2, ?3, ?4, ?4)
+		ON CONFLICT(gid) DO UPDATE SET changed_at = ?4, name = CASE WHEN ?5 THEN ?3 ELSE desk_anchors.name END`,
+		project, anchorKindProject, name, w.at, cached); err != nil {
 		return err
 	}
 	if !desk.IsAnchor(section) {
 		return nil
 	}
-	_, err := w.exec(`INSERT INTO desk_anchors(gid, kind, name, project_gid, created_at, changed_at)
-		VALUES(?1, ?2, COALESCE((SELECT name FROM sections WHERE gid = ?1), ''), ?3, ?4, ?4)
-		ON CONFLICT(gid) DO UPDATE SET changed_at = ?4,
-			name = COALESCE((SELECT name FROM sections WHERE gid = ?1), desk_anchors.name)`, section, anchorKindSection, project, w.at)
+	if name, cached, err = w.cachedName("sections", section); err != nil {
+		return err
+	}
+	_, err = w.exec(`INSERT INTO desk_anchors(gid, kind, name, project_gid, created_at, changed_at) VALUES(?1, ?2, ?3, ?4, ?5, ?5)
+		ON CONFLICT(gid) DO UPDATE SET changed_at = ?5, name = CASE WHEN ?6 THEN ?3 ELSE desk_anchors.name END`,
+		section, anchorKindSection, name, project, w.at, cached)
 	return err
+}
+
+// cachedName is the name of g in the cache's table ("projects", "sections" or "tasks"),
+// on one line as desk_anchors keeps names, and whether the cache has g.
+func (w *deskWrite) cachedName(table, g string) (string, bool, error) {
+	var name string
+	err := w.tx.QueryRowContext(w.ctx, "SELECT name FROM "+table+" WHERE gid = ?", g).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	return desk.OneLine(name), err == nil, err
 }
 
 // placeName is the name of Asana project or section g: the cache's, else as last known
