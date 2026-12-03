@@ -889,6 +889,10 @@ func (s *Store) ListFieldOptions(ctx context.Context) ([]FieldOption, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	// and the local values of incomplete local-only tasks (Issue #151 段 3), as shown
+	if err := s.countDeskOptions(ctx, counts); err != nil {
+		return nil, err
+	}
 	var out []FieldOption
 	for _, d := range defs {
 		for _, o := range d.Options {
