@@ -41,7 +41,7 @@ const keyGitHubID = "id:"
 // keyGitHubMade is the prefix of gh_state's keys of the items a send made: made:<item> is
 // when (formatTime). GitHub lists a new item in its project a little later (seen on the
 // real GitHub: a sync right after the send did not get it), so a round of items that ends
-// within GitHubSentKeep of the send keeps it (saveGitHubProjectsTx).
+// within GitHubSentKeep of the send keeps it (saveGitHubProjectTx).
 const keyGitHubMade = "made:"
 
 // QueueGitHubSend queues the send of desk task in.TaskGID to GitHub (see above). A task sent
