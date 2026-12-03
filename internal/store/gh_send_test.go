@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
@@ -67,10 +68,12 @@ func TestGitHubPlaceholderKeptByRound(t *testing.T) {
 	must(t, st.GitHubCreateMade(ctx, create.ID, ghmodel.Made{ID: "PVTI_new"}, testNow))
 	w.Pass = "pass3"
 	saveProjects(t, st, 0, readmodel.GitHubProjectsSave{Specs: []string{"amasok/1"}, Projects: []readmodel.GitHubProjectWrite{w}})
+	// pass3's round saw only PVTI_1, as the real GitHub lists a new item a little later: the
+	// item made just now stays.
 	must(t, st.db.QueryRow("SELECT count(*) FROM gh_project_items WHERE id = 'gh:PVTI_new'").Scan(&n))
-	// (pass3's round saw only PVTI_1: the item made is gone now, as any item not seen; it
-	// came back with the round that sees it. What matters is the round of its making.)
-	_ = n
+	if n != 1 {
+		t.Error("a round right after the send dropped the item it made")
+	}
 	var task string
 	must(t, st.db.QueryRow("SELECT task_gid FROM outbox WHERE place = 'github'").Scan(&task))
 	if task != "gh:PVTI_new" {
@@ -78,6 +81,45 @@ func TestGitHubPlaceholderKeptByRound(t *testing.T) {
 	}
 	if state, dst := sendRow(t, st, g); state != "done" || dst != "gh:PVTI_new" {
 		t.Errorf("send %s %s", state, dst)
+	}
+}
+
+// An item a send made is kept by the rounds that do not see it for GitHubSentKeep only:
+// a round that ends later drops it (deleted on GitHub) and forgets the record.
+func TestGitHubMadeItemKeptForAWhile(t *testing.T) {
+	ctx := context.Background()
+	st := openGH(t)
+	projectWithStatus(t, st, "", testNow)
+	g := deskTaskToSend(t, st)
+	sendToGitHub(t, st, g, "")
+	ops, err := st.PendingGitHubOps(ctx)
+	must(t, err)
+	for _, op := range ops {
+		if op.Kind == outbox.KindGitHubCreateDraft {
+			must(t, st.GitHubCreateMade(ctx, op.ID, ghmodel.Made{ID: "PVTI_new"}, testNow))
+		}
+	}
+	round := func(pass string, at time.Time) int {
+		w := projectWrite("amasok/1", "PVT_1", "PVTI_1")
+		w.Project.CanUpdate = true
+		w.Pass = pass
+		_, err := st.SaveGitHub(ctx, 0, readmodel.GitHubSave{Projects: &readmodel.GitHubProjectsSave{
+			Specs: []string{"amasok/1"}, Projects: []readmodel.GitHubProjectWrite{w}}}, at)
+		must(t, err)
+		return count(t, st, "SELECT count(*) FROM gh_project_items WHERE id = 'gh:PVTI_new'")
+	}
+	if n := round("pass2", testNow.Add(GitHubSentKeep-time.Second)); n != 1 {
+		t.Fatal("dropped within GitHubSentKeep of its making")
+	}
+	if n := round("pass3", testNow.Add(GitHubSentKeep)); n != 0 {
+		t.Error("kept after GitHubSentKeep, though GitHub does not list it")
+	}
+	if n := count(t, st, "SELECT count(*) FROM gh_state WHERE key LIKE 'made:%'"); n != 0 {
+		t.Errorf("%d records of the making left", n)
+	}
+	// The item the rounds saw stays.
+	if n := count(t, st, "SELECT count(*) FROM gh_project_items WHERE id = 'gh:PVTI_1'"); n != 1 {
+		t.Errorf("the item seen: %d", n)
 	}
 }
 
