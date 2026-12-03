@@ -21,6 +21,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/settings"
 	"github.com/amasok/asagao/internal/termsafe"
+	"github.com/amasok/asagao/internal/ui/format"
 	"github.com/amasok/asagao/internal/xdg"
 )
 
@@ -123,6 +124,10 @@ func Execute(w Wiring) {
 // (its tools and arguments, usecase.CLIWorded) is said as the CLI says it (Issue #118).
 func cliMessage(err error) string {
 	msg := err.Error()
+	var na *readmodel.NotAuthorError
+	if errors.As(err, &na) { // (who wrote it, as the CLI names them: design 6 章)
+		return strings.Replace(msg, na.Error(), format.NotAuthor(na.Author, na.Edit), 1)
+	}
 	var w usecase.CLIWorded
 	if errors.As(err, &w) {
 		if t := w.CLIText(); t != "" {

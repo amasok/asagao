@@ -261,6 +261,9 @@ func (s *Store) DeskSendRows(ctx context.Context, g string, includeSubtasks bool
 		if err != nil {
 			return err
 		}
+		if root.ProjectGID == "" && root.SentTo == "" { // as SendDeskTask refuses it (the dry run too)
+			return errPlacedSend(root.GID)
+		}
 		out.Tasks = []readmodel.DeskTaskRow{root}
 		if includeSubtasks {
 			subs, err := deskDescendants(ctx, tx, g)

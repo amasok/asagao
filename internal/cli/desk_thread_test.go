@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
 )
 
@@ -19,6 +20,18 @@ func TestDeskCLIThread(t *testing.T) {
 	if w := decode[writeResult](t, out); !gid.IsDesk(w.CommentID) || !w.LocalOnly || w.Sent {
 		t.Fatalf("local comment = %+v", w)
 	}
+	cg := decode[writeResult](t, out).CommentID
+	t.Setenv(desk.ActorEnv, "agent") // another writer: refused, in the CLI's words
+	for _, args := range [][]string{{"comment", "edit", cg, "乗っ取り"}, {"comment", "delete", cg, "--yes"}} {
+		_, _, err := runCLISplit(t, args...)
+		if err == nil {
+			t.Fatalf("%v by cli:agent of a comment by cli was accepted", args)
+		}
+		if msg := cliMessage(err); !strings.Contains(msg, "ほかの書き手 (CLI) の発言は") || strings.Contains(msg, "written by") {
+			t.Errorf("%v: %q", args, msg)
+		}
+	}
+	t.Setenv(desk.ActorEnv, "cli")
 	if _, _, err := runCLISplit(t, "local", "comment", "desk:x", "x"); err == nil {
 		t.Error("local comment on a desk gid was accepted")
 	}
