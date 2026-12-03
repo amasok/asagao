@@ -102,18 +102,30 @@ func bumpGitHubGenerationTx(ctx context.Context, tx *sql.Tx) (int64, error) {
 // for at most 10 seconds (then ErrGitHubBusy, nothing deleted). Asana's cache and the
 // local-only data are not touched.
 func (s *Store) ResetGitHub(ctx context.Context) error {
+	_, err := s.LogoutGitHub(ctx)
+	return err
+}
+
+// LogoutGitHub is ResetGitHub, saying how many of GitHub's changes not sent it moved to
+// the dropped changes (for the logout to tell the user, Issue #139).
+func (s *Store) LogoutGitHub(ctx context.Context) (dropped int, err error) {
 	unlock, err := lockMigrate(ctx, s.githubLockPath(), githubLockWait) // a lock file, waited for
 	if errors.Is(err, errMigrateLockTimeout) {
-		return ErrGitHubBusy
+		return 0, ErrGitHubBusy
 	}
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer unlock()
-	return s.tx(ctx, func(tx *sql.Tx) error {
-		_, err := s.resetGitHubTx(ctx, tx, false, time.Now())
+	err = s.tx(ctx, func(tx *sql.Tx) error {
+		var err error
+		_, dropped, err = s.resetGitHubTx(ctx, tx, false, time.Now())
 		return err
 	})
+	if err != nil {
+		return 0, err
+	}
+	return dropped, nil
 }
 
 // keyLoggedIn marks a GitHub login saved by `auth login --provider github`: without it (and
@@ -122,20 +134,20 @@ func (s *Store) ResetGitHub(ctx context.Context) error {
 const keyLoggedIn = "logged_in"
 
 // resetGitHubTx is ResetGitHub's transaction, for a caller holding the lock; it returns the
-// new generation. keepLogin keeps the login's mark (another account behind the same login).
-// GitHub's changes not sent go to the dropped changes (Issue #106): the items they were
-// for go with the cache.
-func (s *Store) resetGitHubTx(ctx context.Context, tx *sql.Tx, keepLogin bool, now time.Time) (int64, error) {
+// new generation and how many changes not sent it dropped. keepLogin keeps the login's mark
+// (another account behind the same login). GitHub's changes not sent go to the dropped
+// changes (Issue #106): the items they were for go with the cache.
+func (s *Store) resetGitHubTx(ctx context.Context, tx *sql.Tx, keepLogin bool, now time.Time) (gen int64, dropped int, err error) {
 	reason := readmodel.DiscardReasonGitHubLoggedOut
 	if keepLogin {
 		reason = readmodel.DiscardReasonGitHubAccountChanged
 	}
-	if err := s.discardGitHubOpsTx(ctx, tx, reason, now); err != nil {
-		return 0, err
+	if dropped, err = s.discardGitHubOpsTx(ctx, tx, reason, now); err != nil {
+		return 0, 0, err
 	}
 	for _, t := range []string{"gh_pulls", "gh_projects", "gh_project_items"} {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM "+t); err != nil {
-			return 0, err
+			return 0, 0, err
 		}
 	}
 	keep := "'generation'"
@@ -143,12 +155,13 @@ func (s *Store) resetGitHubTx(ctx context.Context, tx *sql.Tx, keepLogin bool, n
 		keep += ", '" + keyLoggedIn + "'"
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM gh_state WHERE key NOT IN ("+keep+")"); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	if err := deleteGitHubTextLinksTx(ctx, tx); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	return bumpGitHubGenerationTx(ctx, tx)
+	gen, err = bumpGitHubGenerationTx(ctx, tx)
+	return gen, dropped, err
 }
 
 // TryLockGitHub takes the lock of GitHub's sync without waiting: ErrGitHubBusy when another
