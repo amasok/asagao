@@ -82,6 +82,9 @@ var undoNewestMigration = map[int][]string{
 	32: { // where local-only things are placed in Asana (Issue #151)
 		"DROP TABLE desk_anchors",
 	},
+	33: { // the local values of custom fields on local-only tasks (Issue #151 段 3)
+		"DROP TABLE desk_field_values",
+	},
 }
 
 // The notice about a missing copy is written to stderr through termsafe, even when the

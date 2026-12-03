@@ -55,7 +55,7 @@ func (s *Store) DeskDeleteTask(ctx context.Context, g string, by string, now tim
 				return err
 			}
 		}
-		if err := keepRows(keep, out); err != nil {
+		if err := w.keepRows(keep, &out); err != nil {
 			return err
 		}
 		if err := w.touchAnchorOf(t); err != nil { // (while its parents are there)
@@ -120,7 +120,7 @@ func (s *Store) DeskDeleteProject(ctx context.Context, g string, by string, now 
 		if out, err = deskProjectDeletion(w.ctx, w.tx, g); err != nil {
 			return err
 		}
-		if err := keepRows(keep, out); err != nil {
+		if err := w.keepRows(keep, &out); err != nil {
 			return err
 		}
 		if err := w.deleteRows(out); err != nil {
@@ -190,7 +190,7 @@ func (s *Store) DeskDeleteComment(ctx context.Context, g string, by string, now 
 		if out.Anchors, err = anchorsOfRows(w.ctx, w.tx, out); err != nil {
 			return err
 		}
-		if err := keepRows(keep, out); err != nil {
+		if err := w.keepRows(keep, &out); err != nil {
 			return err
 		}
 		if err := w.deleteRows(out); err != nil {
@@ -240,7 +240,7 @@ func (s *Store) DeskDeleteAnchored(ctx context.Context, g string, by string, now
 		if err != nil {
 			return err
 		}
-		if err := keepRows(keep, out); err != nil {
+		if err := w.keepRows(keep, &out); err != nil {
 			return err
 		}
 		if err := w.deleteRows(out); err != nil {
@@ -295,6 +295,9 @@ func (w *deskWrite) deleteRows(rows readmodel.DeskRows) error {
 	}
 	for i := len(rows.Tasks) - 1; i >= 0; i-- {
 		if _, err := w.exec("DELETE FROM desk_tasks WHERE gid = ?", rows.Tasks[i].GID); err != nil {
+			return err
+		}
+		if _, err := w.exec("DELETE FROM desk_field_values WHERE task_gid = ?", rows.Tasks[i].GID); err != nil {
 			return err
 		}
 		if err := dropSendTx(w.ctx, w.tx, deskRef(rows.Tasks[i].GID)); err != nil {

@@ -264,9 +264,18 @@ func fieldGroups(f readmodel.GroupField, tasks []readmodel.TaskSummary) ([]TaskG
 		groups = append(groups, TaskGroup{Key: prefix + o.GID, Name: o.Name, Color: o.Color, Value: o.GID,
 			Settable: o.Enabled, KeepList: o.Enabled, KeepBoard: o.Enabled})
 	}
+	// local values of options Asana disabled or removed (Issue #151 段 3): one group, not
+	// settable, after the options
+	unusable := -1
+	for _, t := range tasks {
+		if optionNotUsable(t, f.GID) && unusable < 0 {
+			unusable = len(groups)
+			groups = append(groups, TaskGroup{Key: prefix + "unusable", Name: UnusableOptionGroup})
+		}
+	}
 	// values whose option is not known (yet): their own group, not settable
 	for _, t := range tasks {
-		if v := taskEnumValue(t, f.GID); v != "" {
+		if v := taskEnumValue(t, f.GID); v != "" && !optionNotUsable(t, f.GID) {
 			if _, ok := index[v]; !ok {
 				index[v] = len(groups)
 				name := v
@@ -282,11 +291,28 @@ func fieldGroups(f readmodel.GroupField, tasks []readmodel.TaskSummary) ([]TaskG
 	none := len(groups)
 	groups = append(groups, TaskGroup{Key: prefix + "none", Name: "未設定", Settable: true, KeepBoard: true})
 	return groups, func(t readmodel.TaskSummary) int {
+		if optionNotUsable(t, f.GID) {
+			return unusable
+		}
 		if i, ok := index[taskEnumValue(t, f.GID)]; ok {
 			return i
 		}
 		return none
 	}
+}
+
+// UnusableOptionGroup is the group of the local values of options Asana no longer offers.
+const UnusableOptionGroup = "（使えない選択肢）"
+
+// optionNotUsable reports whether task t's local value of field is an option Asana
+// disabled or removed (段 3).
+func optionNotUsable(t readmodel.TaskSummary, field string) bool {
+	for _, f := range t.CustomFields {
+		if f.GID == field {
+			return f.OptionNotUsable
+		}
+	}
+	return false
 }
 
 // assigneeGroups groups by assignee, by name; unassigned tasks are under 未割り当て, last.

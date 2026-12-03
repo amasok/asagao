@@ -41,6 +41,8 @@ type RelationStore interface {
 type Relations struct {
 	Store RelationStore
 	Clock Clock
+	// Desk takes the custom field values of local-only tasks (Issue #151 段 3).
+	Desk *Desk
 }
 
 // RelationsInput is what a user gives to change a task's relations: tags by name or gid
@@ -170,11 +172,11 @@ func (r *Relations) ResolveFieldsAdding(ctx context.Context, taskGID string, in 
 	if err := refuseReadOnly(taskGID); err != nil {
 		return nil, err
 	}
-	if isDesk(taskGID) {
+	if isDesk(taskGID) { // local values of the fields of where it is placed (段 3)
 		if len(in) == 0 {
 			return nil, nil
 		}
-		return nil, refuseFields(capability.Task, taskGID, capability.FieldCustomFields)
+		return r.deskFields(ctx, taskGID, slices.Sorted(maps.Keys(in)), in, addOptions)
 	}
 	var out []FieldValue
 	for _, name := range slices.Sorted(maps.Keys(in)) {
@@ -203,7 +205,7 @@ func (r *Relations) ResolveFieldsAdding(ctx context.Context, taskGID string, in 
 
 // FieldOptions is the use case of adding options, on the same store and clock.
 func (r *Relations) FieldOptions() *FieldOptions {
-	return &FieldOptions{Store: r.Store, Clock: r.Clock}
+	return &FieldOptions{Store: r.Store, Clock: r.Clock, Desk: r.Desk}
 }
 
 // Apply writes a resolved edit and custom field values to task taskGID, in the order
@@ -214,10 +216,16 @@ func (r *Relations) Apply(ctx context.Context, taskGID string, e RelationEdit, f
 		return err
 	}
 	if isDesk(taskGID) {
-		if e.Empty() && len(fields) == 0 {
+		if !e.Empty() {
+			return refuseFields(capability.Task, taskGID, capability.FieldTags, capability.FieldFollowers, capability.FieldProjects, capability.FieldDependencies)
+		}
+		if len(fields) == 0 {
 			return nil
 		}
-		return refuseFields(capability.Task, taskGID, capability.FieldTags, capability.FieldFollowers, capability.FieldProjects, capability.FieldDependencies, capability.FieldCustomFields)
+		if r.Desk == nil {
+			return errNoDesk
+		}
+		return r.Desk.SetFields(ctx, taskGID, fields) // their local values (段 3)
 	}
 	if err := r.Store.ApplyTagEdit(ctx, taskGID, e.Tags, r.Clock()); err != nil {
 		return err
@@ -318,6 +326,12 @@ func (r *Relations) ParseFieldValue(ctx context.Context, fieldGID string, input 
 // SetFieldHere sets the custom field fieldGID of task taskGID to value, already in the
 // stored form (nil clears). It returns the value as text ("" when empty).
 func (r *Relations) SetFieldHere(ctx context.Context, taskGID, fieldGID string, value any) (string, error) {
+	if isDesk(taskGID) { // its local value (段 3)
+		if r.Desk == nil {
+			return "", errNoDesk
+		}
+		return r.Desk.SetField(ctx, taskGID, fieldGID, value)
+	}
 	if err := refuseFields(capability.Task, taskGID, capability.FieldCustomFields); err != nil {
 		return "", err
 	}

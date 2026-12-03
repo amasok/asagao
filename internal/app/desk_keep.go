@@ -295,6 +295,8 @@ type DeskExportPlaced struct {
 	Name     string                     `json:"name"`
 	Tasks    []readmodel.DeskTaskRow    `json:"tasks"`
 	Comments []readmodel.DeskCommentRow `json:"comments"`
+	// Fields are the tasks' local values of Asana's custom fields (段 3).
+	Fields []readmodel.DeskFieldRow `json:"field_values,omitempty"`
 }
 
 // DeskExportProject is a project of DeskExport.
@@ -303,6 +305,9 @@ type DeskExportProject struct {
 	Sections []readmodel.DeskSectionRow `json:"sections"`
 	Tasks    []readmodel.DeskTaskRow    `json:"tasks"`
 	Comments []readmodel.DeskCommentRow `json:"comments"`
+	// Fields are local values its tasks kept when they were moved here from an Asana
+	// project (fields they can no longer have, 段 3).
+	Fields []readmodel.DeskFieldRow `json:"field_values,omitempty"`
 }
 
 // Export returns everything on the desk as DeskExport, at the clock's time. It writes
@@ -374,6 +379,13 @@ func (d *Desk) Export(ctx context.Context) (DeskExport, error) {
 		}
 		if i, ok := placed[a]; ok {
 			out.Placed[i].Comments = append(out.Placed[i].Comments, c)
+		}
+	}
+	for _, f := range rows.Fields {
+		if i, ok := at[taskProject[f.TaskGID]]; ok { // kept from where it was placed before
+			out.Projects[i].Fields = append(out.Projects[i].Fields, f)
+		} else if i, ok := placed[anchorOf[f.TaskGID]]; ok {
+			out.Placed[i].Fields = append(out.Placed[i].Fields, f)
 		}
 	}
 	return out, nil

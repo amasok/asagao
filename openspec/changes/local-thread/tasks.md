@@ -26,11 +26,13 @@
 
 ## 3. 段 3: カスタムフィールドの手元の値
 
-- [ ] 3.1 `schema.go` の末尾 (33 番) に `desk_field_values`
-- [ ] 3.2 store・app: 使えるフィールド (置き先・付け先)、値の検査 (今の Asana のタスクと同じ)、`readmodel.CustomFieldView` にして返す、定義が変わったときの表示 (使えない選択肢・外れたフィールド)
-- [ ] 3.3 グループ分け・絞り込み・まとめて編集 (Asana と手元が混ざる)・ボードの列
-- [ ] 3.4 MCP の `custom_fields`、CLI の `task field`、TUI の詳細のフィールドの行と `space $`
-- [ ] 3.5 テストと文書
+- [x] 3.1 `schema.go` の末尾 (33 番) に `desk_field_values`
+- [x] 3.2 store・app: 使えるフィールド (置き先・付け先)、値の検査 (今の Asana のタスクと同じ)、`readmodel.CustomFieldView` にして返す、定義が変わったときの表示 (使えない選択肢・外れたフィールド)
+- [x] 3.3 グループ分け・絞り込み・まとめて編集 (Asana と手元が混ざる)・ボードの列
+- [x] 3.4 MCP の `custom_fields`、CLI の `task field`、TUI の詳細のフィールドの行と `space $`
+  - メモ (段 3a): MCP・CLI は済み (TUI は段 3b)。選択肢を足す (`add_missing_options`・`--add-option`) は断る。置いていない手元のタスクの `custom_fields` は、今までどおり「手元のタスクに無い項目」として断る。1 回の `update_task` の複数のフィールドは、全部書くか何も書かない。
+- [x] 3.5 テストと文書
+  - メモ (段 3b): 混ざった印の「Asana N 件 (送ります)・手元 M 件 (送りません)」は、まとめて操作の確認の行すべてに出す (フィールドに限らない)。`space $` の一覧は、手元のタスク 1 件なら担当者とタグを出さない。印に混ざっているときの担当者とタグは、Asana のタスクだけに当てる。
 
 ## 4. 段 4: Asana に送る
 

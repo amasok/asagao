@@ -439,7 +439,7 @@ func (w *deskWrite) moveDescendants(g, project string) error {
 // Without SortByModified they come in the desk's order: project, then its top-level
 // tasks by section and position, then the subtasks.
 func (s *Store) DeskTasks(ctx context.Context, f readmodel.TaskFilter) ([]readmodel.TaskSummary, error) {
-	if f.AssigneeGID != "" || f.Tag != "" || f.Field != "" || f.FieldValue != "" || (f.GIDs != nil && len(f.GIDs) == 0) {
+	if f.AssigneeGID != "" || f.Tag != "" || (f.Field == "" && f.FieldValue != "") || (f.GIDs != nil && len(f.GIDs) == 0) {
 		return nil, nil
 	}
 	where := []string{deskTaskShown}
@@ -447,6 +447,10 @@ func (s *Store) DeskTasks(ctx context.Context, f readmodel.TaskFilter) ([]readmo
 	add := func(cond string, a ...any) {
 		where = append(where, cond)
 		args = append(args, a...)
+	}
+	if f.Field != "" { // their local values (Issue #151 段 3), as fieldCondition does for Asana's
+		cond, a := deskFieldCondition(f.Field) // (narrowed here, decided on the fields shown below)
+		add(cond, a...)
 	}
 	if f.ProjectGID != "" {
 		add("t.project_gid = ?", f.ProjectGID)
@@ -494,7 +498,7 @@ func (s *Store) DeskTasks(ctx context.Context, f readmodel.TaskFilter) ([]readmo
 		order = "t.changed_at DESC, t.rowid DESC"
 	}
 	q := "SELECT " + deskTaskColumnsOf("t") + " FROM desk_tasks t WHERE " + strings.Join(where, " AND ") + " ORDER BY " + order
-	if f.Limit > 0 {
+	if f.Limit > 0 && f.Field == "" { // (with a field filter: after it)
 		q += fmt.Sprintf(" LIMIT %d", f.Limit)
 	}
 	var out []readmodel.TaskSummary
@@ -508,7 +512,13 @@ func (s *Store) DeskTasks(ctx context.Context, f readmodel.TaskFilter) ([]readmo
 			if err != nil {
 				return err
 			}
+			if f.Field != "" && !deskFieldMatches(v.CustomFields, f.Field, f.FieldValue) {
+				continue
+			}
 			out = append(out, v)
+			if f.Limit > 0 && len(out) == f.Limit {
+				break
+			}
 		}
 		return nil
 	})
@@ -539,6 +549,10 @@ func (s *Store) DeskTask(ctx context.Context, g string) (readmodel.TaskDetail, e
 			Dependencies: []readmodel.DependencyView{}, Dependents: []readmodel.DependencyView{}}
 		if t.ParentGID != "" {
 			out.Parent = &readmodel.TaskRef{GID: t.ParentGID, Name: sum.ParentName}
+		}
+		// Every custom field it can have, and apart the values it can no longer (段 3).
+		if out.CustomFields, out.DetachedFields, err = deskTaskFields(ctx, tx, t, false); err != nil {
+			return err
 		}
 		subs, err := deskRows(ctx, tx, scanDeskTask, "SELECT "+deskTaskColumnsOf("t")+" FROM desk_tasks t WHERE t.parent_gid = ? AND "+
 			deskTaskShown+" ORDER BY t.position, t.rowid", g)
@@ -597,7 +611,14 @@ func deskTaskSummary(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow) 
 		}
 		v.Memberships = []readmodel.MembershipView{m}
 	}
-	err := q.QueryRowContext(ctx, "SELECT count(*) FROM desk_tasks t WHERE t.parent_gid = ? AND "+deskTaskShown, t.GID).Scan(&v.NumSubtasks)
+	// In an Asana project, or under an Asana task (no project): the fields of where it is.
+	v.PlacedInAsana = desk.IsAnchor(t.ProjectGID) || t.ProjectGID == ""
+	// The local values of custom fields (Issue #151 段 3), of the fields it can have.
+	var err error
+	if v.CustomFields, _, err = deskTaskFields(ctx, q, t, true); err != nil {
+		return v, err
+	}
+	err = q.QueryRowContext(ctx, "SELECT count(*) FROM desk_tasks t WHERE t.parent_gid = ? AND "+deskTaskShown, t.GID).Scan(&v.NumSubtasks)
 	return v, err
 }
 

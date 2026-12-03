@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
+	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
@@ -365,7 +366,26 @@ func (m *Model) bulkFooter() (string, bool) {
 	if p.deskSkipped > 0 {
 		note += "（" + fmt.Sprintf(deskSkipped, p.deskSkipped) + "）"
 	}
+	note += mixedNote(p.tasks)
 	return fmt.Sprintf("%d 件%s%s (y/n)", len(p.tasks), p.question, note), true
+}
+
+// mixedNote says, of a change to Asana's and local-only tasks together (Issue #151), how
+// many of each: what is sent and what is not.
+func mixedNote(tasks []readmodel.TaskSummary) string {
+	local, asana := 0, 0
+	for _, t := range tasks {
+		switch {
+		case t.Place.IsDesk():
+			local++
+		case t.Place == localgid.PlaceAsana:
+			asana++
+		}
+	}
+	if local == 0 || asana == 0 || local+asana != len(tasks) {
+		return ""
+	}
+	return fmt.Sprintf("（Asana %d 件 (送ります)・手元 %d 件 (送りません)）", asana, local)
 }
 
 // runBulk writes the change to each task of plan, one by one; a task that fails does not

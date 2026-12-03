@@ -71,6 +71,12 @@ const (
 	MaxAnchorSubtasks = 200
 	// MaxProjectTasks: local-only tasks (all levels) placed in one Asana project (段 2).
 	MaxProjectTasks = 1000
+	// The local value of a custom field (段 3, design 4 章), what Asana takes when it is
+	// sent: a text of MaxFieldText characters, MaxFieldItems options or people (without
+	// repeats), MaxFieldJSON bytes of JSON.
+	MaxFieldText  = 1024
+	MaxFieldItems = 50
+	MaxFieldJSON  = 16 << 10
 )
 
 // ThreadTextMax is how much of a thread comment's text MCP's get_task shows (the rest is

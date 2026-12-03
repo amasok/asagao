@@ -195,6 +195,21 @@ func lacks(p localgid.Place, id string) bool {
 	return ok && !n.in(app.Capabilities(p))
 }
 
+// taskLacks reports whether task t lacks what action id needs: as its place says, except
+// that a local-only task placed in Asana has custom fields (Issue #151 段 3).
+func taskLacks(t *readmodel.TaskSummary, id string) bool {
+	if n := actionNeeds[id]; n.field == capability.FieldCustomFields && hasDeskFields(*t) {
+		return false
+	}
+	return lacks(t.Place, id)
+}
+
+// hasDeskFields reports whether t is a local-only task that has custom fields: those of
+// where it is placed in Asana (段 3).
+func hasDeskFields(t readmodel.TaskSummary) bool {
+	return t.Place.IsDesk() && t.PlacedInAsana
+}
+
 // deskHides reports whether a is hidden because what is selected is local-only (its place
 // lacks what a needs). With tasks marked, a bulk action stays: it skips the local ones.
 func (m *Model) deskHides(a action, hasMarked bool) bool {
@@ -212,7 +227,7 @@ func (m *Model) deskHides(a action, hasMarked bool) bool {
 			return false
 		}
 		t := m.deskSelected()
-		return t != nil && lacks(t.Place, a.id)
+		return t != nil && taskLacks(t, a.id)
 	case m.currentScope().local:
 		return lacks(localgid.PlaceDesk, a.id)
 	}
@@ -288,7 +303,7 @@ func withField(field string, bulk func(*Model, []readmodel.TaskSummary) tea.Cmd)
 	return func(m *Model, tasks []readmodel.TaskSummary) tea.Cmd {
 		var have []readmodel.TaskSummary
 		for _, t := range tasks {
-			if app.Capabilities(t.Place).Has(capability.Task, field) {
+			if app.Capabilities(t.Place).Has(capability.Task, field) || (field == capability.FieldCustomFields && hasDeskFields(t)) {
 				have = append(have, t)
 			}
 		}

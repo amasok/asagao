@@ -181,7 +181,7 @@ func (u *UseCases) Projects(clock Clock) *Projects {
 
 // Relations is the use cases on a task's relations.
 func (u *UseCases) Relations(clock Clock) *Relations {
-	return &Relations{Store: u.ports.Relations, Clock: clock}
+	return &Relations{Store: u.ports.Relations, Clock: clock, Desk: u.Desk(clock)}
 }
 
 // Sections is the use cases on sections.
@@ -204,7 +204,7 @@ func (u *UseCases) Copies(cacheDir string, clock Clock) *Copies {
 
 // FieldOptions is the use cases on a custom field's options.
 func (u *UseCases) FieldOptions(clock Clock) *FieldOptions {
-	return &FieldOptions{Store: u.ports.FieldOptions, Clock: clock}
+	return &FieldOptions{Store: u.ports.FieldOptions, Clock: clock, Desk: u.Desk(clock)}
 }
 
 // ProjectFields is the use cases on a project's custom fields.

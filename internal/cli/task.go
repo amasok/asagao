@@ -688,6 +688,9 @@ func printTaskDetail(w io.Writer, d *readmodel.TaskDetail) {
 		}
 		row(f.Name, v)
 	}
+	for _, f := range d.DetachedFields { // a local-only task's values of fields it can no longer have (Issue #151 段 3)
+		row(f.Name, f.Display+" (使えなくなったフィールド。消せるだけ)")
+	}
 	row("URL", d.PermalinkURL)
 	if d.Notes != "" {
 		fmt.Fprintf(w, "\n%s\n", indent(d.Notes))

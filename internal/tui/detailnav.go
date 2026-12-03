@@ -70,6 +70,7 @@ const (
 	itemAttachment
 	itemAddAttachment
 	itemCustomField   // sub: index into CustomFields
+	itemDetachedField // sub: index into DetachedFields (a local-only task's, Issue #151 段 3)
 	itemGitHubField   // sub: index into GitHub.Fields (ghwrite.go)
 	itemSubtype       // task type
 	itemApproval      // approval status
@@ -244,6 +245,12 @@ func (m *Model) activateItem() tea.Cmd {
 	case itemCustomField:
 		if it.sub < len(d.CustomFields) {
 			return m.editCustomField(d.TaskSummary, d.CustomFields[it.sub])
+		}
+	case itemDetachedField: // a value it can no longer have: cleared, once confirmed (it cannot be written again)
+		if it.sub < len(d.DetachedFields) {
+			f := d.DetachedFields[it.sub]
+			m.picker = &picker{kind: pickConfirmDel, title: "外れたフィールド「" + f.Name + "」の手元の値を消しますか？（もう書き直せません）",
+				items: []pickerItem{{label: "やめる"}, {label: "消す", value: "clear-detached\x00" + f.GID}}}
 		}
 	case itemFollowers:
 		return m.openFollowers()
