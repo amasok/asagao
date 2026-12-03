@@ -142,8 +142,9 @@ func TestAttackKeepLocalOfConflict(t *testing.T) {
 	}
 }
 
-// A clear queued stays cleared over a sync that brings the old value; so does a failed or
-// conflicting entry's value (shown until the user decides).
+// A clear queued stays cleared over a sync that brings the old value. A failed entry's value
+// is not laid over the cache: the sync shows GitHub's value again (#139; only pending,
+// sending and conflicting entries are laid over).
 func TestAttackClearKeptOverSync(t *testing.T) {
 	ctx := context.Background()
 	st := openGH(t)
@@ -155,8 +156,8 @@ func TestAttackClearKeptOverSync(t *testing.T) {
 	}
 	must(t, st.MarkGitHubOpFailed(ctx, q[0].ID, "x"))
 	projectWithStatus(t, st, "O_a", testNow.Add(2*time.Minute))
-	if got := itemOption(t, st, "gh:PVTI_1"); got != "" {
-		t.Fatalf("failed entry's value lost by a sync: %q", got)
+	if got := itemOption(t, st, "gh:PVTI_1"); got != "O_a" {
+		t.Fatalf("a failed entry's value laid over GitHub's after a sync: %q", got)
 	}
 }
 
