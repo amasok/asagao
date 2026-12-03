@@ -54,6 +54,47 @@ func TestResolveOutboxRetryGitHub(t *testing.T) {
 	}
 }
 
+// resolve_outbox's retry of a GitHub field's change counts in the hour's bound of field
+// writes (#149): repeating it on a change GitHub keeps refusing is refused at the bound,
+// with the entry left failed and nothing more sent to GitHub.
+func TestResolveOutboxRetryGitHubPerHour(t *testing.T) {
+	f := fakegithub.New(t)
+	items := f.ServeItems()
+	items.Put("PVT_1", "PVTI_1")
+	items.Set("PVTI_1", "F_S", map[string]any{"optionId": "O_T"})
+	s, st := githubServerStore(t, f)
+	cs := connect(t, s)
+	f.Fail("SetFields", http.StatusOK, "Something went wrong")
+	var out WriteOutput
+	call(t, cs, "update_task", map[string]any{"gid": "gh:PVTI_1", "custom_fields": map[string]any{"Status": "Done"}}, &out)
+	ctx := context.Background()
+	ops, err := st.ListOps(ctx)
+	if err != nil || len(ops) != 1 || ops[0].State != store.OpFailed {
+		t.Fatalf("refused: %+v, ops %+v %v", out, ops, err)
+	}
+	id := ops[0].ID
+	// Other writes of the hour (a push to GitHub takes about a second here): update_task
+	// took one, these all but three, the retries the last two.
+	if !s.githubFieldWrites.takeN(s.Now(), githubFieldWritesPerHour, githubFieldWritesPerHour-3) {
+		t.Fatal("the hour's writes")
+	}
+	for i := range 2 {
+		if _, _, err := s.resolveOutbox(ctx, nil, ResolveOutboxInput{ID: id, Action: "retry"}); err != nil {
+			t.Fatalf("retry %d: %v", i, err)
+		}
+	}
+	_, _, err = s.resolveOutbox(ctx, nil, ResolveOutboxInput{ID: id, Action: "retry"})
+	if err == nil || !strings.Contains(err.Error(), "1 時間に GitHub に書ける回数") {
+		t.Fatalf("the retry over the bound: %v", err)
+	}
+	if ops, err := st.ListOps(ctx); err != nil || len(ops) != 1 || ops[0].State != store.OpFailed {
+		t.Errorf("after the refusal: %+v %v", ops, err)
+	}
+	if v := items.Value("PVTI_1", "F_S"); v["optionId"] != "O_T" {
+		t.Errorf("GitHub %v", v)
+	}
+}
+
 // githubServer is projectsServer with GitHub's real provider against fake GitHub f.
 func githubServer(t *testing.T, f *fakegithub.Server) *Server {
 	s, _ := githubServerStore(t, f)

@@ -19,6 +19,7 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	idgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -295,13 +296,49 @@ func isErr(err, target error) bool {
 
 func ptr[T any](v T) *T { return &v }
 
+// takeGitHubResend counts resolve_outbox's retry or keep_local of a GitHub entry as the
+// write that queued it (#149): both put the entry back in the queue and send it to GitHub
+// at once (a read of the item and a mutation), so an agent repeating them would otherwise
+// bypass the hour's bound. A field's change counts in githubFieldWrites, a create in
+// githubSends; it is refused like those writes when the hour is used up. Other actions and
+// Asana's entries count nothing. giveBack forgets the count (for a resolve that failed).
+func (s *Server) takeGitHubResend(ctx context.Context, id int64, action app.ResolveAction) (giveBack func(), err error) {
+	giveBack = func() {}
+	if action != app.Retry && action != app.KeepLocal {
+		return giveBack, nil
+	}
+	op, err := s.App.Outbox().Store.GetOp(ctx, id)
+	if err != nil {
+		return giveBack, err
+	}
+	if !app.OnGitHub(op.TaskGID) {
+		return giveBack, nil
+	}
+	now := s.Now()
+	if op.Kind == outbox.KindGitHubSetField {
+		if !s.githubFieldWrites.take(now, githubFieldWritesPerHour) {
+			return giveBack, fmt.Errorf("1 時間に GitHub に書ける回数 (%d) を超えました。あとでやり直してください", githubFieldWritesPerHour)
+		}
+		return func() { s.githubFieldWrites.giveBack(now) }, nil
+	}
+	if !s.githubSends.take(now, githubSendsPerHour) {
+		return giveBack, fmt.Errorf("1 時間に GitHub に送れる回数 (%d) を超えました。あとでやり直してください", githubSendsPerHour)
+	}
+	return func() { s.githubSends.giveBack(now) }, nil
+}
+
 func (s *Server) resolveOutbox(ctx context.Context, _ *mcp.CallToolRequest, in ResolveOutboxInput) (*mcp.CallToolResult, WriteOutput, error) {
 	action, err := app.ParseResolveAction(in.Action)
 	if err != nil {
 		return nil, WriteOutput{}, err
 	}
+	giveBack, err := s.takeGitHubResend(ctx, in.ID, action)
+	if err != nil {
+		return nil, WriteOutput{}, err
+	}
 	r, err := s.App.Outbox().Resolve(ctx, in.ID, action)
 	if err != nil {
+		giveBack()
 		return nil, WriteOutput{}, err
 	}
 	if r.Push && app.OnGitHub(r.Op.TaskGID) { // a GitHub change goes to GitHub (#106)
