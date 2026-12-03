@@ -68,6 +68,7 @@ const (
 	itemAttachment
 	itemAddAttachment
 	itemCustomField   // sub: index into CustomFields
+	itemGitHubField   // sub: index into GitHub.Fields (ghwrite.go)
 	itemSubtype       // task type
 	itemApproval      // approval status
 	itemCustomStatus  // status of a custom task type (#59)
@@ -234,6 +235,10 @@ func (m *Model) activateItem() tea.Cmd {
 		return m.openDependencyTargets(d.TaskSummary, false, "")
 	case itemAddDependent:
 		return m.openDependencyTargets(d.TaskSummary, true, "")
+	case itemGitHubField:
+		if d.GitHub != nil && it.sub < len(d.GitHub.Fields) {
+			return m.editGitHubField([]readmodel.TaskSummary{d.TaskSummary}, d.GitHub.Fields[it.sub], false, 0)
+		}
 	case itemCustomField:
 		if it.sub < len(d.CustomFields) {
 			return m.editCustomField(d.TaskSummary, d.CustomFields[it.sub])

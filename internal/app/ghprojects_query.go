@@ -498,6 +498,7 @@ func githubProjectView(p readmodel.GitHubProjectRow, withFields bool) readmodel.
 	info := &readmodel.GitHubProjectInfo{
 		Spec: p.Spec, Owner: owner, Number: number, URL: GitHubProjectURL(p), Closed: p.Closed, Missing: p.Missing,
 		Items: p.Items, OpenItems: p.OpenItems, Hidden: p.Hidden, FetchedAt: p.FetchedAt, CompleteAt: p.CompleteAt,
+		CanUpdate: p.Missing == "" && p.CanUpdate,
 	}
 	if withFields {
 		info.Fields = []readmodel.GitHubFieldInfo{}

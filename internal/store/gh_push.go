@@ -6,10 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/outbox"
+	ghmodel "github.com/amasok/asagao/internal/github/model"
+	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // Sending GitHub's entries (ghsync's Pusher, Issue #106, design 5・6 章). Every method
@@ -91,18 +95,62 @@ func (s *Store) MarkGitHubOpVerify(ctx context.Context, id int64, note string) e
 // (server: {"value": …}), if the entry still asks value (what the sender compared): one
 // changed meanwhile is left for the next send to compare again.
 func (s *Store) MarkGitHubOpConflict(ctx context.Context, id int64, value any, server map[string]any) error {
-	b, err := json.Marshal(server)
-	if err != nil {
-		return err
-	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		ok, err := pendingGitHubValueTx(ctx, tx, id, value)
 		if err != nil || !ok {
 			return err
 		}
+		// GitHub's value as it is shown (an option's name, not its id), from the definition kept
+		conflict := maps.Clone(server)
+		if conflict == nil {
+			conflict = map[string]any{}
+		}
+		if op, err := getOpTx(ctx, tx, id); err == nil {
+			if p, err := outbox.PayloadOf[outbox.GitHubSetField](*op); err == nil {
+				// one line: it is shown in a row of the outbox
+				conflict["display"] = strings.Join(strings.Fields(githubValueDisplayTx(ctx, tx, p.Project, p.Field, server["value"])), " ")
+			}
+		}
+		b, err := json.Marshal(conflict)
+		if err != nil {
+			return err
+		}
 		_, err = tx.ExecContext(ctx, "UPDATE outbox SET state = 'conflict', conflict = ? WHERE id = ?", string(b), id)
 		return err
 	})
+}
+
+// githubValueDisplayTx is value v of field of project as shown: the name of the option or
+// iteration it is (by the definition kept), else v itself ("" for none).
+func githubValueDisplayTx(ctx context.Context, tx *sql.Tx, project, field string, v any) string {
+	if v == nil {
+		return ""
+	}
+	var raw string
+	if err := tx.QueryRowContext(ctx, "SELECT fields FROM gh_projects WHERE id = ? AND id <> ''", project).Scan(&raw); err == nil {
+		var fields []ghmodel.ProjectField
+		if termsafe.Unmarshal([]byte(raw), &fields) == nil {
+			for _, f := range fields {
+				if f.ID != field {
+					continue
+				}
+				for _, o := range f.Options {
+					if o.ID == v {
+						return o.Name
+					}
+				}
+				for _, it := range f.Iterations {
+					if it.ID == v {
+						return it.Title
+					}
+				}
+			}
+		}
+	}
+	if n, ok := v.(float64); ok {
+		return strconv.FormatFloat(n, 'f', -1, 64)
+	}
+	return termsafe.String(fmt.Sprint(v))
 }
 
 // MarkGitHubOpFailed records why GitHub refused entry id.
