@@ -81,7 +81,14 @@ func (s *Store) DeskSendTask(ctx context.Context, in readmodel.DeskSend, by stri
 			return err
 		}
 		if root.MaybeInAsanaSince != "" {
-			return fmt.Errorf("task %s: %w", root.GID, ErrDeskMaybeInAsana)
+			// Maybe on GitHub, in a project GitHub no longer has: it is not there.
+			gone, err := letGoneGitHubMaybeTx(w.ctx, w.tx, deskRef(root.GID), root.SendTarget, w.at)
+			if err != nil {
+				return err
+			}
+			if !gone {
+				return fmt.Errorf("task %s: %w", root.GID, readmodel.DeskMaybeError(root))
+			}
 		}
 		subs, err := deskDescendants(w.ctx, w.tx, root.GID)
 		if err != nil {
@@ -102,7 +109,7 @@ func (s *Store) DeskSendTask(ctx context.Context, in readmodel.DeskSend, by stri
 			case sub.SentTo != "": // sent on its own before: a mark, or on its way
 				skip[sub.GID] = true
 			case sub.MaybeInAsanaSince != "":
-				return fmt.Errorf("task %s: %w", sub.GID, ErrDeskMaybeInAsana)
+				return fmt.Errorf("task %s: %w", sub.GID, readmodel.DeskMaybeError(sub))
 			default:
 				send = append(send, sub)
 			}

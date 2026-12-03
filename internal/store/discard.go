@@ -159,8 +159,7 @@ func (s *Store) recordDiscard(ctx context.Context, tx *sql.Tx, op *Op, reason st
 	var name string
 	_ = tx.QueryRowContext(ctx, "SELECT name FROM tasks WHERE gid = ?", op.TaskGID).Scan(&name)
 	if op.Place == outbox.PlaceGitHub {
-		p, _ := outbox.BestEffortPayload[outbox.GitHubSetField](*op)
-		name = p.ItemName
+		name = outbox.GitHubItemName(*op)
 	} else if name == "" {
 		name = outbox.PayloadName(*op)
 	}

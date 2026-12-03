@@ -43,6 +43,9 @@ func TestStoredValues(t *testing.T) {
 		KindAddFieldSetting:    "add_custom_field_setting",
 		KindRemoveFieldSetting: "remove_custom_field_setting",
 		KindGitHubSetField:     "github.set_field",
+		KindGitHubCreateDraft:  "github.create_draft",
+		KindGitHubCreateIssue:  "github.create_issue",
+		KindGitHubAddToProject: "github.add_to_project",
 	}
 	for got, want := range kinds {
 		if string(got) != want {

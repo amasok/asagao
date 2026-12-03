@@ -174,6 +174,11 @@ func (s *Store) DiscardGitHubGoneOp(ctx context.Context, id int64, reason string
 		if d, err = s.recordDiscard(ctx, tx, op, reason, now); err != nil {
 			return err
 		}
+		if op.Kind == outbox.KindGitHubCreateDraft {
+			// Its project is gone, and any draft made in it: the desk task is not on GitHub
+			// (returned, not maybe there).
+			op.Verify, op.Attempts, op.State = false, 0, OpPending
+		}
 		if err := discardOpTx(ctx, tx, op); err != nil {
 			return err
 		}

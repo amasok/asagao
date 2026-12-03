@@ -110,6 +110,8 @@ type DeskSendInput struct {
 type DeskSendOutput struct {
 	readmodel.DeskSendResult
 	DryRun *DeskSendPreview `json:"dry_run,omitempty"`
+	// GitHub is a dry run of a send to GitHub (Issue #106 段 3).
+	GitHub *GitHubSendPreview `json:"github_dry_run,omitempty"`
 }
 
 // DeskSendPreview is what a send would send: the tasks (it and its subtasks), and the
@@ -169,7 +171,8 @@ func (d *Desk) sendToAsana(ctx context.Context, in DeskSendInput, check DeskChec
 		return DeskSendOutput{}, err
 	}
 	settled := false
-	if rec.SentTo == "" && rec.MaybeInAsanaSince != "" && !in.DryRun {
+	// One maybe on GitHub is the store's to refuse (or to let go when its project is gone).
+	if rec.SentTo == "" && rec.MaybeInAsanaSince != "" && !in.DryRun && !readmodel.SendTargetOnGitHub(rec.SendTarget) {
 		if check != nil { // look for it first
 			if _, err := d.Settle(ctx, check); err != nil {
 				return DeskSendOutput{}, err

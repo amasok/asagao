@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strconv"
 	"strings"
 
@@ -108,8 +109,44 @@ func deskSentOrSending(alias string) string { return sendIn(alias, sendSending, 
 // what sent_to = ” OR sent_to LIKE 'local:%' was.
 func deskNotDone(alias string) string { return "NOT " + sendIn(alias, sendDone) }
 
-// deskMaybe is what maybe_in_asana_since <> ” was.
-func deskMaybe(alias string) string { return sendIn(alias, sendMaybe) }
+// deskMaybeInAsana is the condition that the desk row alias may be in Asana: what
+// maybe_in_asana_since <> ” was (a send to GitHub that came back without knowing is
+// looked for on GitHub, when it is sent there again: not in Asana).
+func deskMaybeInAsana(alias string) string { return sentToAsanaIn(alias, sendMaybe) }
+
+// deskSentToGitHubAs is the condition (one parameter: the id) that the desk row alias is
+// sent or being sent to GitHub as that id (a placeholder "gh:new:…", or the item).
+func deskSentToGitHubAs(alias string) string {
+	return alias + ".gid IN (SELECT sl.src_id FROM item_links sl WHERE sl.dst_place = 'github' AND sl.dst_id = ?" +
+		" AND sl.kind = 'sent' AND sl.src_place = 'desk' AND sl.state IN ('sending', 'done'))"
+}
+
+// sendState is the state of src's 'sent' row, where it went and its target ("" for none).
+func sendState(ctx context.Context, q dbQuerier, src linkRef) (state string, dst gid.Place, target string, err error) {
+	var place string
+	err = q.QueryRowContext(ctx, `SELECT state, dst_place, target FROM item_links
+		WHERE kind = 'sent' AND src_place = ? AND src_id = ?`, src.place.String(), src.id).Scan(&state, &place, &target)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", gid.PlaceUnknown, "", nil
+	}
+	dst, _ = gid.ParsePlace(place)
+	return state, dst, target, err
+}
+
+// reclaimMaybeTx takes again the right to send src, maybe in place dst (an earlier send came
+// back without knowing), to dst as placeholder: it is looked for there before it is made
+// again. since stays when it was. claimed is false when src is not maybe in dst.
+func reclaimMaybeTx(ctx context.Context, tx *sql.Tx, src linkRef, dst gid.Place, placeholder, target, values, at string) (bool, error) {
+	res, err := tx.ExecContext(ctx, `UPDATE item_links SET dst_id = ?1, state = 'sending', target = ?2, sent_values = ?3,
+			since = CASE WHEN since <> '' THEN since ELSE ?4 END, checks = 0, sent_at = ?4, returned_at = '', updated_at = ?4
+		WHERE kind = 'sent' AND src_place = ?5 AND src_id = ?6 AND state = 'maybe' AND dst_place = ?7`,
+		placeholder, target, values, at, src.place.String(), src.id, dst.String())
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
 
 // deskSentAs is the condition (one parameter: the id) that the desk row alias is sent or
 // being sent to Asana as that id: what sent_to = ? was.
@@ -242,11 +279,17 @@ type sentRow struct {
 	checks                                                  int
 }
 
-// restoreSendTx puts back the 'sent' row of src (to Asana), unless it has one: a desk row
+// restoreSendTx puts back the 'sent' row of src (to Asana, or GitHub by its id or its
+// target), unless it has one: a desk row
 // put back keeps what was sent of it, so that it is not sent twice.
 func restoreSendTx(ctx context.Context, tx *sql.Tx, src linkRef, r sentRow, at string) error {
 	if r.state == "" {
 		return nil
+	}
+	// Where it was sent: GitHub's ids and targets are "gh:…" (Issue #106 段 3).
+	dst := gid.PlaceAsana
+	if strings.HasPrefix(r.dstID, "gh:") || readmodel.SendTargetOnGitHub(r.target) {
+		dst = gid.PlaceGitHub
 	}
 	if r.state == sendSending {
 		// Not put back as being sent: its placeholder may be another's (a line written by
@@ -259,8 +302,8 @@ func restoreSendTx(ctx context.Context, tx *sql.Tx, src linkRef, r sentRow, at s
 	}
 	_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO item_links(kind, src_place, src_id, dst_place, dst_id, state, target,
 			sent_values, since, checks, sent_at, returned_at, created_at, updated_at)
-		VALUES('sent', ?, ?, 'asana', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		src.place.String(), src.id, r.dstID, r.state, r.target, r.values, r.since, r.checks, r.sentAt, r.returnedAt, at, at)
+		VALUES('sent', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		src.place.String(), src.id, dst.String(), r.dstID, r.state, r.target, r.values, r.since, r.checks, r.sentAt, r.returnedAt, at, at)
 	return err
 }
 
@@ -284,7 +327,7 @@ func deskTaskSentRow(t readmodel.DeskTaskRow) sentRow {
 // order of 移行 31: sending, done, maybe, returned): "" for none.
 func deskSentState(sentTo, maybeSince, returnedAt string) string {
 	switch {
-	case gid.IsLocal(sentTo):
+	case gid.IsLocal(sentTo), gid.IsGitHubNew(sentTo):
 		return sendSending
 	case sentTo != "":
 		return sendDone

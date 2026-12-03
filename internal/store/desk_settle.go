@@ -207,7 +207,7 @@ func (s *Store) DeskMaybeSends(ctx context.Context) ([]readmodel.DeskMaybe, erro
 	var out []readmodel.DeskMaybe
 	err := s.deskRead(ctx, func(tx *sql.Tx) error {
 		rows, err := deskRows(ctx, tx, scanDeskTask, "SELECT "+deskTaskColumns+
-			" FROM desk_tasks WHERE "+deskMaybe("desk_tasks")+" ORDER BY rowid")
+			" FROM desk_tasks WHERE "+deskMaybeInAsana("desk_tasks")+" ORDER BY rowid")
 		if err != nil {
 			return err
 		}
@@ -296,6 +296,9 @@ func deskMaybeOf(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow) (rea
 
 // resolveLocal is the Asana gid recorded for local task g, or g itself.
 func resolveLocal(ctx context.Context, q dbQuerier, g string) (string, error) {
+	if gid.IsGitHubNew(g) { // a desk task being sent to GitHub: the item it became
+		return realGitHubIDOf(ctx, q, g)
+	}
 	if !gid.IsLocal(g) {
 		return g, nil
 	}

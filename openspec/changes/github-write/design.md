@@ -395,7 +395,7 @@ GitHub の送信 ─(4) 下書き: addProjectV2DraftIssue → 返った projectI
 - 探し切って見つからない: 最後に送ってから 1 分たっていれば送り直す (Asana の照合と同じ)。たっていなければ次の回に。
 - 探し切れなかった (読む 10 本の枠を使い切った・探す要求が失敗した): 送り直さず、続きのカーソルを行に残して `verify` のまま次の回に続ける (「確かめられなければ保留にして、次の同期で再確認する」)。
 - 照合の印と本文: 送る前に、メモの中の `<!-- asagao:send:` を取り除く (利用者や agent が書いた偽の印で照合をだまさない)。照合は本文の末尾の印だけを見る。チェックリスト・署名・印を付けたあとの本文全体が GitHub の上限 (65,536 字) を超えるなら送る前に断る。
-- 印は 22 字の乱数 (128 bit)。`<!-- asagao:send:… -->` は GitHub の表示には出ないが、編集の画面では見える (「決めること」の 4)。
+- 印は 22 字の乱数 (base32 で 110 bit)。`<!-- asagao:send:… -->` は GitHub の表示には出ないが、編集の画面では見える (「決めること」の 4)。
 - `add_to_project` は何度送っても同じ (GitHub は同じ中身の Item を返す) なので照合しない。
 
 ### TUI
@@ -595,3 +595,21 @@ $ asagao task send desk:8f3a --github-project amasok/1 --issue-repo amasok/asaga
 31. **戻すときの「送っている途中」**: JSONL の `sent_to` が `local:` (送っている途中) の行は、`sending` ではなく `maybe` (`since` は `sent_at`、無ければ戻した時刻) で戻す。手で書いた行が別のタスクの仮の id を名乗って、その付け替えに巻き込まれる (メモが消える) のを防ぐ。正しい写しには送っている途中の行は入らない (消すことが断られる)。
 32. **送った先から手元を引く**: `deskSentAs` は `gid IN (SELECT src_id FROM item_links WHERE dst_place='asana' AND dst_id=? …)` の形で `item_links_dst` の索引を使う (Asana のタスクを作るたびに引くので、手元の行を 1 行ずつなめない)。
 29. **docs/sync.md**: 「更新したら再起動」の段落に、移行 31 の前の版は手元のタスクを上げた作成の付け替えに失敗し、新しい版の照合で二重にならないことを足した。
+
+### 段 3a (GitHub に送る: 中身)
+
+33. **仮の id**: 作るあいだの Item は `gh:new:<22 字>` (`gid.IsGitHubNew`)。`PlaceOf` は GitHub。`gh_project_items` に `draft`・`issue` の行で置き (位置は末尾)、取り切った回 (pass) でも消さない。作れたら本当の id に付け替え (同じ id の行が先に入っていれば仮の行を消す)、`gh_state` の `id:<仮の id>` に本当の id を残す (`RealGitHubID`)。
+34. **payload**: `github.create_*` は `GitHubCreate` に、最初に送った GitHub の時刻 (`server_at`) と、照合がどこまで進んだか (`cursor`・`seen`) を持つ。次の送信はそこから続ける。Issue の作成は、作れたら同じ行を `github.add_to_project` (`content` は Issue の id) に書き換える (行を足さない)。
+35. **GitHub の時刻**: 作る前に `viewer` を読み (`ViewerAt`、読む 1 本)、答えの `Date` と手元の時計の差で GitHub の今を出す。`server_at` はこれで決め、Issue の照合は `server_at` − 2 分より古い Issue に届いたら探し切ったとする。同じ読みで、積んだときのアカウントと違えば送らない (`HeldAccount`)。
+36. **作る回数の上限**: 1 分 10 回・1 時間 100 回を `gh_state` の `push:creates` (時刻の並び) で数える (プロセスをまたいで効く)。超えたら次の送信に回す (待たない)。リポジトリの id は `push:repo:<owner/name>` に覚える。
+37. **送り直しの時刻**: 探し切って見つからないときは、最後に送ってから 1 分たってから作り直す (1 分たつまでは、照合の位置を最初に戻して待つ)。
+38. **同じ印のものが複数**: いちばん古いものを送ったものとし、ほかを `PushResult.Warnings` (新しい欄) に「GitHub で消してください」と出す。
+39. **サブタスク**: 本文のチェックリストに入るサブタスクも、同じ仮の id で送る権利を取る (作れたら同じ Item の印になる。サブタスクのメモは自分の作業メモに残す)。コメントは送らず、`markSentIn` が作業メモへ移す。
+40. **Status・期日**: 仮の id に積む `github.set_field` は base を「何でもよい」(`base.any`、`outbox.GitHubBaseAny`) にする。GitHub のワークフローが作った Item に Status を入れても競合にしない。期日は Project の期日のフィールド (5 章の名前) があり、タスクに期日があるときだけ積む。
+41. **GitHub にあるかもしれないタスク**: 送れたか分からないまま行を捨てたタスクは、`item_links` を `maybe` (`target` に Project・リポジトリ・印・`server_at`) にする。送り直せるのは同じ Project・リポジトリだけで、同じ印・`verify` で積み、作る前に照合する。ほかへ送るときは断る (`ErrDeskMaybeOnGitHub`)。Asana の照合 (`DeskMaybeSends`) は Asana の `maybe` だけを見る。`R` (やり直し) も、送ったことのある作成は `verify` を残す。
+42. **署名と作業メモの文**: 署名 (`desk.GitHubSignature`) と、作業メモの「GitHub に送ったタスク」の文は `domain/desk` に置く。
+43. **入り口からの形**: 送り先は `app.DeskGitHubTarget{Project, Repo, Status}` (`Desk.SendTo`、`To: gid.PlaceGitHub`)。コメントを送るよう頼まれたら断る。`DryRun` は `DeskSendOutput.GitHub` (`GitHubSendPreview`) を返す。
+44. **GitHub にあるかもしれないタスクの抜け道**: 下書きの送り先の Project が GitHub から消えた (`gh_projects.missing`) なら、送るときに `returned` に戻して、どこへでも送れる。Issue は同じリポジトリなら、別の Project へ送り直せる (リポジトリで照合し、見つかれば新しい Project に足す)。Project が消えて断られた下書きの作成 (NOT_FOUND) は、確かに作られていないので `maybe` にしない。Asana へ送るときに GitHub にあるかもしれないタスクは `ErrDeskMaybeOnGitHub` で断る。
+45. **型の無い GraphQL のエラー**: 作成 (`create_*`) に 200 で `data: null`・型の無いエラーが返ったら、断りではなく「答えなし」(`verify`) にする (GitHub の実行中の時間切れで、作られていることがある)。4xx と型のあるエラーは今までどおり断り。
+46. **手元の写しから戻す**: `sent_to`・`target` が GitHub のもの (`gh:…`) なら、`item_links` の `dst_place` を github にする。`gh:new:…` (送っている途中) は `maybe` で戻す。
+47. **送る本文の文字**: メモの制御文字 (改行・タブを除く) と文字の向きを変える制御文字を除く。チェックリストの名前は 1 行にしてから印を取り除く。

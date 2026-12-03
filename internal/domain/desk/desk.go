@@ -130,8 +130,47 @@ const BySystem = "system"
 // sent to Asana (its comments not sent): 「<name>」のメモ.
 func MemoName(name string) string { return "「" + name + "」のメモ" }
 
-// MemoNotes is the description of that task: where the task went.
-func MemoNotes(sentTo string) string { return "Asana に上げたタスク: " + sentTo }
+// MemoNotes is the description of that task: where the task went (an Asana task, or a
+// GitHub item "gh:…").
+func MemoNotes(sentTo string) string {
+	if strings.HasPrefix(sentTo, "gh:") {
+		return "GitHub に送ったタスク: " + sentTo
+	}
+	return "Asana に上げたタスク: " + sentTo
+}
+
+// maxSignatureName is the most characters of an agent's name in a signature.
+const maxSignatureName = 64
+
+// GitHubSignature is the line a draft or an issue an agent (IsAI) sends to GitHub ends with
+// (Issue #106, design 9 章「署名」): "— asagao から `mcp:claude-code` が作成". "" for a
+// person. An MCP client's name is the client's own: only ASCII letters, digits and "._-"
+// of it are kept, at most 64 of them, in a code span (no mention, link or "-->" goes into
+// the public body).
+func GitHubSignature(by string) string {
+	if !IsAI(by) {
+		return ""
+	}
+	name := by
+	if rest, ok := strings.CutPrefix(by, mcpPrefix); ok {
+		clean := strings.Map(func(r rune) rune {
+			if 'a' <= r && r <= 'z' || 'A' <= r && r <= 'Z' || '0' <= r && r <= '9' || r == '.' || r == '_' || r == '-' {
+				return r
+			}
+			return -1
+		}, rest)
+		if len(clean) > maxSignatureName {
+			clean = clean[:maxSignatureName]
+		}
+		name = ByMCP
+		if clean != "" {
+			name = mcpPrefix + clean
+		}
+	} else if by != ByCLIAgent {
+		name = ByMCP
+	}
+	return "— asagao から `" + name + "` が作成"
+}
 
 // Kept are the values of a task that may have been in Asana, as they were sent and as the
 // desk has them now (design.md 5 章 "Asana にあるかもしれないとき"): when it is found

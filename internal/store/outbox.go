@@ -102,8 +102,7 @@ func (s *Store) queryOps(ctx context.Context, where string, args ...any) ([]Op, 
 		}
 		op.TaskName = name.String
 		if op.Place == outbox.PlaceGitHub { // (an item: the name it was queued with)
-			p, _ := outbox.BestEffortPayload[outbox.GitHubSetField](op)
-			op.TaskName = p.ItemName
+			op.TaskName = outbox.GitHubItemName(op)
 		}
 		if !name.Valid && op.Kind == OpMarkNotification { // (a notification is not cached: the name it was marked with)
 			p, _ := outbox.BestEffortPayload[outbox.MarkNotification](op)
@@ -200,7 +199,13 @@ func (s *Store) RetryOp(ctx context.Context, id int64) error {
 		}
 		// The user asks to send it again as it is: no check in Asana first.
 		// A fresh start: no check in Asana first, and the attempts count from zero again.
-		_, err = tx.ExecContext(ctx, "UPDATE outbox SET state = 'pending', last_error = '', verify = 0, attempts = 0 WHERE id = ?", id)
+		// But a GitHub create sent before is looked for by its marker first, always (Issue
+		// #106, design 7 章): GitHub may have made it.
+		verify := 0
+		if op.Place == outbox.PlaceGitHub && isGitHubCreate(op.Kind) && (op.SentAt != "" || op.Verify) {
+			verify = 1
+		}
+		_, err = tx.ExecContext(ctx, "UPDATE outbox SET state = 'pending', last_error = '', verify = ?, attempts = 0 WHERE id = ?", verify, id)
 		return err
 	})
 }

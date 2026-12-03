@@ -210,6 +210,12 @@ func (w *deskWrite) markSent(t readmodel.DeskTaskRow, real string) error {
 // markSentKeeping is markSent that also keeps kept (what the desk has of t that the Asana
 // task does not: desk.KeptNotes) in its memo task's description, and logs it as action.
 func (w *deskWrite) markSentKeeping(t readmodel.DeskTaskRow, real string, kept string, action desk.Action) error {
+	return w.markSentIn(t, gid.PlaceAsana, real, kept, action)
+}
+
+// markSentIn is markSentKeeping of a task sent to place dst (Asana, or GitHub: real is the
+// item, or the issue, it was made as).
+func (w *deskWrite) markSentIn(t readmodel.DeskTaskRow, dst gid.Place, real string, kept string, action desk.Action) error {
 	t.SentTo = real
 	var n int
 	if err := w.tx.QueryRowContext(w.ctx, "SELECT count(*) FROM desk_comments WHERE task_gid = ? AND "+deskNotSent("desk_comments"),
@@ -238,7 +244,7 @@ func (w *deskWrite) markSentKeeping(t readmodel.DeskTaskRow, real string, kept s
 	if _, err := w.exec("UPDATE desk_tasks SET notes_md = '' WHERE gid = ?", t.GID); err != nil {
 		return err
 	}
-	if err := repointSendTx(w.ctx, w.tx, deskRef(t.GID), gid.PlaceAsana, real, w.at); err != nil {
+	if err := repointSendTx(w.ctx, w.tx, deskRef(t.GID), dst, real, w.at); err != nil {
 		return err
 	}
 	return w.log(action, t.GID, t.ProjectGID, t.Name)
