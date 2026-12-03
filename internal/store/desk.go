@@ -149,7 +149,7 @@ func (s *Store) DeskDefaultProject(ctx context.Context, by string, now time.Time
 func (w *deskWrite) defaultProject() (string, error) {
 	var g string
 	err := w.tx.QueryRowContext(w.ctx, `SELECT m.value FROM desk_meta m JOIN desk_projects p ON p.gid = m.value
-		WHERE m.key = ? AND p.sent_to = '' AND p.sending_since = ''`, deskMetaDefaultProject).Scan(&g)
+		WHERE m.key = ? AND `+deskNotSent("p"), deskMetaDefaultProject).Scan(&g)
 	if err == nil {
 		return g, nil
 	} else if !errors.Is(err, sql.ErrNoRows) {

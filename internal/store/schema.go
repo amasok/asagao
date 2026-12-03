@@ -726,4 +726,51 @@ ALTER TABLE discarded_changes ADD COLUMN place TEXT NOT NULL DEFAULT 'asana';
 CREATE INDEX outbox_place ON outbox(place, id);
 ALTER TABLE gh_projects ADD COLUMN can_update INTEGER NOT NULL DEFAULT 0;
 `,
+	// 31: the desk's sends move to item_links (Issue #106 段 2, design 1 章 移行 31; place
+	// design 1 章「今の手元の列から移すとき」). A 'sent' row per thing sent (item_links_sent:
+	// once each), its state decided in this order: sending (sent_to "local:..."), done
+	// (sent_to real), maybe (maybe_in_asana_since), returned (returned_at). The desk's own
+	// columns go, their indexes first: an older process still running fails on them
+	// rather than sending a task twice (docs/sync.md).
+	`
+ALTER TABLE item_links ADD COLUMN target      TEXT NOT NULL DEFAULT '';
+ALTER TABLE item_links ADD COLUMN sent_values TEXT NOT NULL DEFAULT '';
+ALTER TABLE item_links ADD COLUMN since       TEXT NOT NULL DEFAULT '';
+ALTER TABLE item_links ADD COLUMN checks      INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE item_links ADD COLUMN sent_at     TEXT NOT NULL DEFAULT '';
+ALTER TABLE item_links ADD COLUMN returned_at TEXT NOT NULL DEFAULT '';
+CREATE UNIQUE INDEX item_links_sent ON item_links(src_place, src_id) WHERE kind = 'sent';
+INSERT INTO item_links(kind, src_place, src_id, dst_place, dst_id, state, target, sent_values, since, sent_at, returned_at, created_at, updated_at)
+SELECT 'sent', 'desk', gid, 'asana', sent_to,
+       CASE WHEN sent_to LIKE 'local:%' THEN 'sending' WHEN sent_to <> '' THEN 'done'
+            WHEN maybe_in_asana_since <> '' THEN 'maybe' ELSE 'returned' END,
+       send_target, sent_values,
+       CASE WHEN sent_to LIKE 'local:%' THEN sent_at WHEN sent_to = '' AND maybe_in_asana_since <> '' THEN maybe_in_asana_since ELSE '' END,
+       sent_at, returned_at, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+FROM desk_tasks WHERE sent_to <> '' OR maybe_in_asana_since <> '' OR returned_at <> '';
+INSERT INTO item_links(kind, src_place, src_id, dst_place, dst_id, state, since, created_at, updated_at)
+SELECT 'sent', 'desk', gid, 'asana', sent_to,
+       CASE WHEN sent_to LIKE 'local:%' THEN 'sending' WHEN sent_to <> '' THEN 'done' ELSE 'maybe' END,
+       CASE WHEN sent_to = '' THEN maybe_in_asana_since ELSE '' END,
+       strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+FROM desk_comments WHERE sent_to <> '' OR maybe_in_asana_since <> '';
+INSERT INTO item_links(kind, src_place, src_id, dst_place, dst_id, state, since, checks, created_at, updated_at)
+SELECT 'sent', 'desk', gid, 'asana', sent_to,
+       CASE WHEN sent_to <> '' THEN 'done' ELSE 'sending' END, sending_since, send_checks,
+       strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+FROM desk_projects WHERE sent_to <> '' OR sending_since <> '';
+DROP INDEX desk_tasks_sent_to;
+DROP INDEX desk_comments_sent_to;
+ALTER TABLE desk_tasks DROP COLUMN sent_to;
+ALTER TABLE desk_tasks DROP COLUMN sent_at;
+ALTER TABLE desk_tasks DROP COLUMN send_target;
+ALTER TABLE desk_tasks DROP COLUMN sent_values;
+ALTER TABLE desk_tasks DROP COLUMN maybe_in_asana_since;
+ALTER TABLE desk_tasks DROP COLUMN returned_at;
+ALTER TABLE desk_comments DROP COLUMN sent_to;
+ALTER TABLE desk_comments DROP COLUMN maybe_in_asana_since;
+ALTER TABLE desk_projects DROP COLUMN sent_to;
+ALTER TABLE desk_projects DROP COLUMN sending_since;
+ALTER TABLE desk_projects DROP COLUMN send_checks;
+`,
 }

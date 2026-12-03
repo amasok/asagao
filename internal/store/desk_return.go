@@ -32,8 +32,8 @@ import (
 // The local gids that desk rows hold while they are being sent: the mappings to their
 // Asana gids are kept while these refer to them (results.go, resultTables).
 var (
-	deskSentTaskRefs    = []string{localIn("desk_tasks", "sent_to")}
-	deskSentCommentRefs = []string{localIn("desk_comments", "sent_to")}
+	deskSentTaskRefs    = []string{"SELECT DISTINCT " + sentDst("t") + " FROM desk_tasks t WHERE " + deskSendingToAsana("t")}
+	deskSentCommentRefs = []string{"SELECT DISTINCT " + sentDst("c") + " FROM desk_comments c WHERE " + deskSendingToAsana("c")}
 )
 
 // deskMarkdown converts an Asana description (html_notes) to Markdown for the desk
@@ -128,8 +128,8 @@ func (w *deskWrite) placeFor(project string) (string, string, error) {
 // mark's project, or 作業メモ when that went to Asana too; design.md 5 章 "上げなかったコメント").
 func (w *deskWrite) memoFor(mark readmodel.DeskTaskRow) (string, error) {
 	var g string
-	err := w.tx.QueryRowContext(w.ctx, "SELECT gid FROM desk_tasks WHERE memo_for = ? AND sent_to = '' ORDER BY rowid LIMIT 1",
-		mark.GID).Scan(&g)
+	err := w.tx.QueryRowContext(w.ctx, "SELECT t.gid FROM desk_tasks t WHERE t.memo_for = ? AND "+deskNotSent("t")+
+		" ORDER BY t.rowid LIMIT 1", mark.GID).Scan(&g)
 	if err == nil {
 		return g, nil
 	} else if !errors.Is(err, sql.ErrNoRows) {
@@ -169,7 +169,7 @@ func (w *deskWrite) detach(t readmodel.DeskTaskRow, parentName string, action de
 // (not sent with it, or come back).
 func (w *deskWrite) detachChildren(parent readmodel.DeskTaskRow, action desk.Action) error {
 	kids, err := deskRows(w.ctx, w.tx, scanDeskTask, "SELECT "+deskTaskColumns+
-		" FROM desk_tasks WHERE parent_gid = ? AND sent_to = '' ORDER BY position, rowid", parent.GID)
+		" FROM desk_tasks WHERE parent_gid = ? AND "+deskNotSent("desk_tasks")+" ORDER BY position, rowid", parent.GID)
 	if err != nil {
 		return err
 	}
@@ -188,7 +188,7 @@ func (w *deskWrite) detachChildren(parent readmodel.DeskTaskRow, action desk.Act
 // its comments not sent move to its memo task; its subtasks still on the desk are
 // detached (design.md 5 章 "上げる流れ" 4・5).
 func deskTaskSent(ctx context.Context, tx *sql.Tx, local, real string) error {
-	rows, err := deskRows(ctx, tx, scanDeskTask, "SELECT "+deskTaskColumns+" FROM desk_tasks WHERE sent_to = ?", local)
+	rows, err := deskTasksSentAs(ctx, tx, local)
 	if err != nil || len(rows) == 0 {
 		return err
 	}
@@ -212,7 +212,8 @@ func (w *deskWrite) markSent(t readmodel.DeskTaskRow, real string) error {
 func (w *deskWrite) markSentKeeping(t readmodel.DeskTaskRow, real string, kept string, action desk.Action) error {
 	t.SentTo = real
 	var n int
-	if err := w.tx.QueryRowContext(w.ctx, "SELECT count(*) FROM desk_comments WHERE task_gid = ? AND sent_to = ''", t.GID).Scan(&n); err != nil {
+	if err := w.tx.QueryRowContext(w.ctx, "SELECT count(*) FROM desk_comments WHERE task_gid = ? AND "+deskNotSent("desk_comments"),
+		t.GID).Scan(&n); err != nil {
 		return err
 	}
 	keepNotes := strings.TrimSpace(kept) != ""
@@ -221,7 +222,7 @@ func (w *deskWrite) markSentKeeping(t readmodel.DeskTaskRow, real string, kept s
 		if err != nil {
 			return err
 		}
-		if _, err := w.exec("UPDATE desk_comments SET task_gid = ? WHERE task_gid = ? AND sent_to = ''", memo, t.GID); err != nil {
+		if _, err := w.exec("UPDATE desk_comments SET task_gid = ? WHERE task_gid = ? AND "+deskNotSent("desk_comments"), memo, t.GID); err != nil {
 			return err
 		}
 		if keepNotes {
@@ -234,7 +235,10 @@ func (w *deskWrite) markSentKeeping(t readmodel.DeskTaskRow, real string, kept s
 	if err := w.detachChildren(t, desk.ActionReturn); err != nil {
 		return err
 	}
-	if _, err := w.exec("UPDATE desk_tasks SET sent_to = ?, notes_md = '', maybe_in_asana_since = '' WHERE gid = ?", real, t.GID); err != nil {
+	if _, err := w.exec("UPDATE desk_tasks SET notes_md = '' WHERE gid = ?", t.GID); err != nil {
+		return err
+	}
+	if err := repointSendTx(w.ctx, w.tx, deskRef(t.GID), gid.PlaceAsana, real, w.at); err != nil {
 		return err
 	}
 	return w.log(action, t.GID, t.ProjectGID, t.Name)
@@ -243,14 +247,24 @@ func (w *deskWrite) markSentKeeping(t readmodel.DeskTaskRow, real string, kept s
 // deskCommentSent is called by replaceLocalStory, in its transaction: the desk comment
 // sent as local is in Asana now, and leaves the desk.
 func deskCommentSent(ctx context.Context, tx *sql.Tx, local string) error {
-	res, err := tx.ExecContext(ctx, "DELETE FROM desk_comments WHERE sent_to = ?", local)
-	if err != nil {
+	cs, err := deskRows(ctx, tx, scanDeskComment, "SELECT "+deskCommentColumns+" FROM desk_comments WHERE "+deskSentAs("desk_comments"), local)
+	if err != nil || len(cs) == 0 {
 		return err
 	}
-	if n, err := res.RowsAffected(); err != nil || n == 0 {
-		return err
+	for _, c := range cs {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM desk_comments WHERE gid = ?", c.GID); err != nil {
+			return err
+		}
+		if err := dropSendTx(ctx, tx, deskRef(c.GID)); err != nil {
+			return err
+		}
 	}
 	return systemWrite(ctx, tx, time.Time{}).bumpRev()
+}
+
+// deskTasksSentAs are the desk tasks sent or being sent to Asana as g.
+func deskTasksSentAs(ctx context.Context, q dbQuerier, g string) ([]readmodel.DeskTaskRow, error) {
+	return deskRows(ctx, q, scanDeskTask, "SELECT "+deskTaskColumns+" FROM desk_tasks WHERE "+deskSentAs("desk_tasks"), g)
 }
 
 // --- returned ---
@@ -294,10 +308,10 @@ func deskSendOf(ctx context.Context, tx *sql.Tx, op *Op) (bool, error) {
 	var q, g string
 	switch op.Kind {
 	case OpCreateTask:
-		q, g = "SELECT count(*) FROM desk_tasks WHERE sent_to = ?", op.TaskGID
+		q, g = "SELECT count(*) FROM desk_tasks WHERE "+deskSentAs("desk_tasks"), op.TaskGID
 	case OpAddComment:
 		p, _ := outbox.BestEffortPayload[outbox.AddComment](*op)
-		q, g = "SELECT count(*) FROM desk_comments WHERE sent_to = ?", p.StoryGID
+		q, g = "SELECT count(*) FROM desk_comments WHERE "+deskSentAs("desk_comments"), p.StoryGID
 	default:
 		return false, nil
 	}
@@ -325,7 +339,7 @@ func deskReturnSend(ctx context.Context, tx *sql.Tx, local string, action desk.A
 	if !gid.IsLocal(local) {
 		return nil
 	}
-	rows, err := deskRows(ctx, tx, scanDeskTask, "SELECT "+deskTaskColumns+" FROM desk_tasks WHERE sent_to = ?", local)
+	rows, err := deskTasksSentAs(ctx, tx, local)
 	if err != nil || len(rows) == 0 {
 		return err
 	}
@@ -371,17 +385,15 @@ func deskReturnSend(ctx context.Context, tx *sql.Tx, local string, action desk.A
 
 // returnTask makes desk task t local again (see deskReturnSend).
 func (w *deskWrite) returnTask(t readmodel.DeskTaskRow, cache *cachedValues, maybeSince string, action desk.Action) error {
-	sets := []string{"sent_to = ''", "returned_at = ?"}
-	args := []any{w.at}
+	var sets []string
+	var args []any
 	set := func(col string, v any) {
 		sets = append(sets, col+" = ?")
 		args = append(args, v)
 	}
-	if maybeSince != "" {
-		set("maybe_in_asana_since", maybeSince)
-	}
 	// Where it was sent, under an Asana parent created meanwhile: by its Asana gid, as the
 	// mapping may be pruned or reset before the check for it (DeskMaybeSends).
+	newTarget := ""
 	var target readmodel.DeskSendTarget
 	if termsafe.Unmarshal([]byte(t.SendTarget), &target) == nil && gid.IsLocal(target.Parent) {
 		real, err := resolveLocal(w.ctx, w.tx, target.Parent)
@@ -394,8 +406,11 @@ func (w *deskWrite) returnTask(t readmodel.DeskTaskRow, cache *cachedValues, may
 			if err != nil {
 				return err
 			}
-			set("send_target", string(tj))
+			newTarget = string(tj)
 		}
+	}
+	if err := returnSendTx(w.ctx, w.tx, deskRef(t.GID), maybeSince, newTarget, w.at); err != nil {
+		return err
 	}
 	if cache != nil && t.SentValues != "" {
 		var sv readmodel.DeskSentValues
@@ -432,13 +447,23 @@ func (w *deskWrite) returnTask(t readmodel.DeskTaskRow, cache *cachedValues, may
 			}
 		}
 	}
-	if _, err := w.exec("UPDATE desk_tasks SET "+strings.Join(sets, ", ")+" WHERE gid = ?", append(args, t.GID)...); err != nil {
-		return err
+	if len(sets) > 0 {
+		if _, err := w.exec("UPDATE desk_tasks SET "+strings.Join(sets, ", ")+" WHERE gid = ?", append(args, t.GID)...); err != nil {
+			return err
+		}
 	}
 	// Its comments being sent with it go back with it (their entries go with the create).
-	if _, err := w.exec("UPDATE desk_comments SET sent_to = '' WHERE task_gid = ? AND substr(sent_to, 1, ?) = ?",
-		t.GID, len(gid.Prefix), gid.Prefix); err != nil {
+	cs, err := deskRows(w.ctx, w.tx, scanDeskComment, "SELECT "+deskCommentColumns+" FROM desk_comments WHERE task_gid = ? AND "+
+		sendIn("desk_comments", sendSending), t.GID)
+	if err != nil {
 		return err
+	}
+	for _, c := range cs {
+		if gid.IsLocal(c.SentTo) {
+			if err := returnSendTx(w.ctx, w.tx, deskRef(c.GID), "", "", w.at); err != nil {
+				return err
+			}
+		}
 	}
 	if t.ParentGID != "" {
 		p, err := deskTaskRow(w.ctx, w.tx, t.ParentGID)
@@ -462,7 +487,7 @@ func deskReturnComment(ctx context.Context, tx *sql.Tx, local string, action des
 	if !gid.IsLocal(local) {
 		return nil
 	}
-	cs, err := deskRows(ctx, tx, scanDeskComment, "SELECT "+deskCommentColumns+" FROM desk_comments WHERE sent_to = ?", local)
+	cs, err := deskRows(ctx, tx, scanDeskComment, "SELECT "+deskCommentColumns+" FROM desk_comments WHERE "+deskSentAs("desk_comments"), local)
 	if err != nil || len(cs) == 0 {
 		return err
 	}
@@ -478,8 +503,10 @@ func deskReturnComment(ctx context.Context, tx *sql.Tx, local string, action des
 				return err
 			}
 		}
-		if _, err := w.exec("UPDATE desk_comments SET sent_to = '', task_gid = ?, maybe_in_asana_since = ? WHERE gid = ?",
-			task, maybeSince, c.GID); err != nil {
+		if _, err := w.exec("UPDATE desk_comments SET task_gid = ? WHERE gid = ?", task, c.GID); err != nil {
+			return err
+		}
+		if err := returnSendTx(w.ctx, w.tx, deskRef(c.GID), maybeSince, "", w.at); err != nil {
 			return err
 		}
 		if err := w.log(action, t.GID, t.ProjectGID, t.Name); err != nil {

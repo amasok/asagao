@@ -698,9 +698,8 @@ func TestDeskSettleMaybe(t *testing.T) {
 	a := e.task(desk.NewTask{Name: "親"})
 	c := e.task(desk.NewTask{ParentGID: a, Name: "子"})
 	since := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
-	e.sql(`UPDATE desk_tasks SET maybe_in_asana_since = ?, send_target = ?, sent_values = '{"name":"親"}' WHERE gid = ?`,
-		since, `{"project":"p1","section":"s1"}`, a)
-	e.sql(`UPDATE desk_tasks SET maybe_in_asana_since = ?, send_target = ? WHERE gid = ?`, since, `{"parent_desk":"`+a+`"}`, c)
+	e.setSent(a, sentLink{state: "maybe", since: since, target: `{"project":"p1","section":"s1"}`, values: `{"name":"親"}`})
+	e.setSent(c, sentLink{state: "maybe", since: since, target: `{"parent_desk":"` + a + `"}`})
 
 	unknown := &fakeChecker{err: errors.New("offline")}
 	_, err := e.desk().Settle(e.ctx, unknown)
@@ -721,7 +720,7 @@ func TestDeskSettleMaybe(t *testing.T) {
 		t.Fatalf("asked %+v", none.asked)
 	}
 	// found: the parent becomes a mark; what was written after it came back goes to its memo
-	e.sql(`UPDATE desk_tasks SET maybe_in_asana_since = ?, returned_at = '2000-01-01T00:00:00Z' WHERE gid IN (?, ?)`, since, a, c)
+	e.sql(`UPDATE item_links SET state = 'maybe', since = ?, returned_at = '2000-01-01T00:00:00Z' WHERE kind = 'sent' AND src_id IN (?, ?)`, since, a, c)
 	_, err = e.desk().UpdateTask(e.ctx, a, desk.TaskChanges{NotesMD: ptr("戻ってから書いた")})
 	e.must(err)
 	found := &fakeChecker{real: "777"}
@@ -757,7 +756,8 @@ func TestDeskSettleMaybeSameNameTwice(t *testing.T) {
 	a := e.task(desk.NewTask{Name: "同名"})
 	b := e.task(desk.NewTask{Name: "同名"})
 	since := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
-	e.sql(`UPDATE desk_tasks SET maybe_in_asana_since = ?, send_target = ? WHERE gid IN (?, ?)`, since, `{"project":"p1"}`, a, b)
+	e.setSent(a, sentLink{state: "maybe", since: since, target: `{"project":"p1"}`})
+	e.setSent(b, sentLink{state: "maybe", since: since, target: `{"project":"p1"}`})
 	chk := &takenChecker{asana: []string{"777"}}
 	_, err := e.desk().Settle(e.ctx, chk)
 	e.must(err)
@@ -771,7 +771,7 @@ func TestDeskSettleMaybeSameNameTwice(t *testing.T) {
 
 	// the store refuses too (another process settled one as it meanwhile)
 	c := e.task(desk.NewTask{Name: "同名"})
-	e.sql(`UPDATE desk_tasks SET maybe_in_asana_since = ?, send_target = ? WHERE gid = ?`, since, `{"project":"p1"}`, c)
+	e.setSent(c, sentLink{state: "maybe", since: since, target: `{"project":"p1"}`})
 	err = e.st.DeskSettleMaybe(e.ctx, c, readmodel.SentTask{GID: "777"}, desk.BySystem, time.Now())
 	if !errors.Is(err, readmodel.ErrDeskSentTaken) {
 		t.Fatalf("settled as another's Asana task: %v", err)
@@ -813,7 +813,7 @@ func TestDeskSettleMaybeWhereGone(t *testing.T) {
 		underParent: `{"parent":"555"}`,
 		mine:        `{"my_tasks":true,"assignee":"me","workspace":"w9"}`,
 	} {
-		e.sql(`UPDATE desk_tasks SET maybe_in_asana_since = ?, send_target = ? WHERE gid = ?`, since, target, g)
+		e.setSent(g, sentLink{state: "maybe", since: since, target: target})
 	}
 	e.fake.gone["p9"], e.fake.gone["555"], e.fake.gone["w9"] = true, true, true
 	_, err := e.desk().Settle(e.ctx, e.syncer)
@@ -839,7 +839,7 @@ func TestDeskSettleMaybeSeveral(t *testing.T) {
 	e := newSendEnv(t)
 	a := e.task(desk.NewTask{Name: "二度"})
 	since := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
-	e.sql(`UPDATE desk_tasks SET maybe_in_asana_since = ?, send_target = ? WHERE gid = ?`, since, `{"project":"p1"}`, a)
+	e.setSent(a, sentLink{state: "maybe", since: since, target: `{"project":"p1"}`})
 	_, err := e.desk().Settle(e.ctx, &fakeChecker{real: "777", several: true})
 	e.must(err)
 	if r := e.record(a); r.SentTo != "777" || r.MaybeInAsanaSince != "" {
@@ -1279,8 +1279,7 @@ func TestDeskSendUnderAQueuedParent(t *testing.T) {
 	// maybe in Asana under a "local:" parent with no create queued and no mapping: that
 	// parent was never made, so neither was it; it is not left waiting
 	c := e.task(desk.NewTask{Name: "親が無い"})
-	e.sql(`UPDATE desk_tasks SET maybe_in_asana_since = ?, send_target = '{"parent":"local:gone"}' WHERE gid = ?`,
-		time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), c)
+	e.setSent(c, sentLink{state: "maybe", since: time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), target: `{"parent":"local:gone"}`})
 	chk := &fakeChecker{err: errors.New("must not be asked")}
 	_, err = e.desk().Settle(e.ctx, chk)
 	e.must(err)
@@ -1318,9 +1317,8 @@ func TestDeskSendProjectIgnoresOthersProjects(t *testing.T) {
 func TestDeskSentValuesPassTermsafe(t *testing.T) {
 	e := newSendEnv(t)
 	a := e.task(desk.NewTask{Name: "制御", DueOn: "2026-12-24"})
-	e.sql(`UPDATE desk_tasks SET maybe_in_asana_since = ?, send_target = '{"project":"p1"}',
-		sent_values = '{"name":"制御\u001b[31m","due_on":"2026-12-01\u0007"}' WHERE gid = ?`,
-		time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), a)
+	e.setSent(a, sentLink{state: "maybe", since: time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), target: `{"project":"p1"}`,
+		values: `{"name":"制御\u001b[31m","due_on":"2026-12-01\u0007"}`})
 	_, err := e.desk().Settle(e.ctx, &fakeChecker{real: "555"})
 	e.must(err)
 	ts, _ := e.st.DeskTasks(e.ctx, readmodel.TaskFilter{})
@@ -1389,7 +1387,7 @@ func TestDeskSendProjectSectionsOnce(t *testing.T) {
 	if !ok {
 		t.Fatal("not let go")
 	}
-	e.sql("UPDATE desk_projects SET sending_since = ? WHERE gid = ?", time.Now().Add(-desk.ProjectSectionsHold-time.Minute).UTC().Format(time.RFC3339Nano), p)
+	e.sql("UPDATE item_links SET since = ? WHERE kind = 'sent' AND src_id = ?", time.Now().Add(-desk.ProjectSectionsHold-time.Minute).UTC().Format(time.RFC3339Nano), p)
 	if _, err := e.desk().SendProject(e.ctx, app.DeskSendProjectInput{GID: p}, e.syncer); err != nil {
 		t.Fatalf("an old hold: %v", err)
 	}
@@ -1404,8 +1402,7 @@ func TestDeskSendSettlesASubtaskFirst(t *testing.T) {
 	e := newSendEnv(t)
 	a := e.task(desk.NewTask{Name: "親だけ"})
 	c := e.task(desk.NewTask{ParentGID: a, Name: "印のある子"})
-	e.sql(`UPDATE desk_tasks SET maybe_in_asana_since = ?, send_target = ? WHERE gid = ?`,
-		time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), `{"parent_desk":"`+a+`"}`, c)
+	e.setSent(c, sentLink{state: "maybe", since: time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), target: `{"parent_desk":"` + a + `"}`})
 	out := e.send(app.DeskSendInput{GID: a, Project: "新居", IncludeSubtasks: true})
 	if len(out.Moved) != 2 {
 		t.Fatalf("%+v", out)
@@ -1416,8 +1413,7 @@ func TestDeskSendSettlesASubtaskFirst(t *testing.T) {
 	// offline (no check): refused as before
 	b := e.task(desk.NewTask{Name: "親2"})
 	d := e.task(desk.NewTask{ParentGID: b, Name: "子2"})
-	e.sql(`UPDATE desk_tasks SET maybe_in_asana_since = ?, send_target = ? WHERE gid = ?`,
-		time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), `{"parent_desk":"`+b+`"}`, d)
+	e.setSent(d, sentLink{state: "maybe", since: time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), target: `{"parent_desk":"` + b + `"}`})
 	if _, err := e.desk().Send(e.ctx, app.DeskSendInput{GID: b, Project: "新居", IncludeSubtasks: true}, nil); !errors.Is(err, readmodel.ErrDeskMaybeInAsana) {
 		t.Fatalf("offline: %v", err)
 	}

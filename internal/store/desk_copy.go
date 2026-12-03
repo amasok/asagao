@@ -128,7 +128,7 @@ func (w *deskWrite) notBeingSent(tasks []cachedTask) error {
 			continue
 		}
 		var from string
-		err := w.tx.QueryRowContext(w.ctx, "SELECT gid FROM desk_tasks WHERE sent_to = ? ORDER BY rowid LIMIT 1", t.gid).Scan(&from)
+		err := w.tx.QueryRowContext(w.ctx, "SELECT t.gid FROM desk_tasks t WHERE "+deskSentAs("t")+" ORDER BY t.rowid LIMIT 1", t.gid).Scan(&from)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		} else if err != nil {
