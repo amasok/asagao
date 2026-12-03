@@ -165,6 +165,9 @@ func TestAttackThreadRights(t *testing.T) {
 			t.Errorf("delete by %q: %v", other, err)
 		}
 	}
+	if err := s.DeskEditComment(ctx, c, "x", desk.ByTUI, testNow); !errors.Is(err, desk.ErrNotAuthor) {
+		t.Errorf("TUI edits an agent's comment: %v", err)
+	}
 	if err := s.DeskEditComment(ctx, c, "x", "", testNow); err == nil {
 		t.Error("edit by nobody")
 	}
