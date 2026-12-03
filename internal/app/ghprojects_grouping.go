@@ -11,7 +11,8 @@ import (
 
 // Grouping a GitHub Project's items (Issue #105, design 6 章「リスト」): by a single-select
 // field (its options in the project's order and colors) or an iteration field (by start),
-// never by a section, an assignee or Asana's fields. Nothing can be moved between groups.
+// never by a section, an assignee or Asana's fields. Moving an item to a group sets the
+// field (GitHubFields, Issue #106; refused there when the project is only read).
 
 // GitHubGroupFields are the fields GitHub Project g's items can be grouped by, as group
 // fields (not editable): its single-select fields, then iterations, in the project's order.
@@ -149,7 +150,8 @@ func githubItemOption(t readmodel.TaskSummary, field string) string {
 
 // githubFieldGroups groups items by the options of f in order; an option not enabled (a
 // completed iteration) is shown only while items have it; items with no value are under
-// 未設定, last. No group is settable.
+// 未設定, last (moved there, an item's value is cleared). Every group is settable, a
+// completed iteration too (design 3 章).
 func githubFieldGroups(f readmodel.GroupField, tasks []readmodel.TaskSummary) ([]TaskGroup, func(readmodel.TaskSummary) int) {
 	prefix := groupByGitHubPrefix + f.GID + ":"
 	groups := make([]TaskGroup, 0, len(f.Options)+1)
@@ -157,10 +159,10 @@ func githubFieldGroups(f readmodel.GroupField, tasks []readmodel.TaskSummary) ([
 	for _, o := range f.Options {
 		index[o.GID] = len(groups)
 		groups = append(groups, TaskGroup{Key: prefix + o.GID, Name: o.Name, Color: o.Color, Value: o.GID,
-			KeepList: o.Enabled, KeepBoard: o.Enabled})
+			Settable: true, KeepList: o.Enabled, KeepBoard: o.Enabled})
 	}
 	none := len(groups)
-	groups = append(groups, TaskGroup{Key: prefix + "none", Name: "未設定", KeepBoard: true})
+	groups = append(groups, TaskGroup{Key: prefix + "none", Name: "未設定", Settable: true, KeepBoard: true})
 	return groups, func(t readmodel.TaskSummary) int {
 		if i, ok := index[githubItemOption(t, f.GID)]; ok {
 			return i

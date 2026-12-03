@@ -387,11 +387,14 @@ var githubProjectActions = map[string]bool{
 }
 
 // githubViewActions are the view's actions refused in a GitHub Project: the filters its
-// items cannot have, and the marks (nothing of it can be changed together).
+// items cannot have, and the marks unless its items' fields can be changed together
+// (githubMarkActions, ghwrite.go).
 var githubViewActions = map[string]bool{
 	"tag_filter": true, "field_filter": true,
 	"mark": true, "mark_down": true, "mark_up": true, "mark_group": true, "mark_all": true,
 }
+
+var githubMarkActions = map[string]bool{"mark": true, "mark_down": true, "mark_up": true, "mark_group": true, "mark_all": true}
 
 // inGitHubProject reports whether a GitHub Project's items are listed (not a search).
 func (m *Model) inGitHubProject() bool {
@@ -416,6 +419,14 @@ func (m *Model) githubHides(a action, hasMarked bool) bool {
 		switch a.id {
 		case "browser", "manage_tags": // (Asana's tags, not the item's)
 			return false
+		case "edit_fields": // an item's fields (ghwrite.go), unless its Project is only read
+			if !on || m.githubWritable() {
+				return false
+			}
+		case "move": // the value of the field the items are grouped by (ghwrite.go)
+			if in && m.list.grouping.Kind == app.GroupByGitHubField && m.githubWritable() {
+				return false
+			}
 		case "add_task": // (to the project chosen)
 			if on {
 				return true
@@ -431,6 +442,9 @@ func (m *Model) githubHides(a action, hasMarked bool) bool {
 	case groupProject:
 		return on && githubProjectActions[a.id]
 	case groupView:
+		if githubMarkActions[a.id] && m.githubMarkable() {
+			return false
+		}
 		return in && githubViewActions[a.id]
 	}
 	return false
@@ -466,24 +480,44 @@ func (m *Model) githubHiddenKey(key string, menu bool) string {
 }
 
 // githubFooterHints are the footer's keys while an item of GitHub is shown or a GitHub
-// Project's items are listed: none that changes something (ok false elsewhere).
+// Project's items are listed: those of the fields' changes, opening in the browser, moving
+// (ok false elsewhere).
 func (m *Model) githubFooterHints() ([][2]string, bool) {
 	if len(m.scopes) == 0 {
 		return nil, false
 	}
 	open := [2]string{m.actionKey("browser"), "ブラウザで開く"}
+	grouped := m.list.grouping.Kind == app.GroupByGitHubField && m.githubWritable() // H/L and m change the field
 	switch m.keyContext() {
 	case ctxDetail:
 		if d := m.detail.task; d != nil && d.GitHub != nil {
+			if githubCanUpdate(d) {
+				return [][2]string{{"j/k", "移動"}, {"enter", "フィールドを変える"}, open, {"backspace", "戻る"}, {"esc", "閉じる"}}, true
+			}
 			return [][2]string{{"j/k", "スクロール"}, open, {"backspace", "戻る"}, {"esc", "閉じる"}}, true
 		}
 	case ctxBoard:
 		if m.inGitHubProject() {
-			return [][2]string{{"h/l", "列"}, {"j/k", "カード"}, {"enter", "詳細"}, open, {"v", "表示"}}, true
+			hints := [][2]string{{"h/l", "列"}, {"j/k", "カード"}}
+			if grouped {
+				hints = append(hints, [2]string{"H/L", "列を移す"})
+			}
+			return append(hints, [2]string{"enter", "詳細"}, open, [2]string{"v", "表示"}), true
 		}
 	case ctxList:
 		if m.inGitHubProject() {
-			return [][2]string{{"j/k", "移動"}, {"enter", "詳細"}, open, {"|", "グループ分け"}, {"v", "表示"}, {"/", "検索"}}, true
+			if n := len(m.markedTasks()); n > 0 {
+				hints := [][2]string{{fmt.Sprintf("印 %d 件:", n), ""}}
+				if grouped {
+					hints = append(hints, [2]string{m.actionKey("move"), m.moveHint()})
+				}
+				return append(hints, [2]string{m.actionKey("edit_fields"), "編集"}, [2]string{"esc", "印を外す"}), true
+			}
+			hints := [][2]string{{"j/k", "移動"}, {"enter", "詳細"}}
+			if grouped {
+				hints = append(hints, [2]string{m.actionKey("move"), m.moveHint()})
+			}
+			return append(hints, open, [2]string{"|", "グループ分け"}, [2]string{"v", "表示"}, [2]string{"/", "検索"}), true
 		}
 	}
 	return nil, false
@@ -642,18 +676,26 @@ func multiline(s string, w int) string {
 	return lipgloss.NewStyle().Width(max(1, w)).Render(strings.TrimRight(s, "\n"))
 }
 
-// renderGitHubItem is the detail of item d (design 6 章「Item の詳細」): read only, nothing in
-// it to choose.
+// renderGitHubItem is the detail of item d (design 6 章「Item の詳細」): its fields can be
+// chosen and changed when its project can be (Issue #106, ghwrite.go), nothing else.
 func (m *Model) renderGitHubItem(d *readmodel.TaskDetail, w int) string {
 	m.detail.items = m.detail.items[:0]
 	g := d.GitHub
 	now := m.deps.Now()
+	active, canUpdate := m.inDetail(), githubCanUpdate(d)
 	var b strings.Builder
 	line := func(s string) { b.WriteString(ansi.Truncate(s, w, "…") + "\n") }
 	if len(m.detail.stack) > 1 {
 		line(m.st.dim.Render("← backspace で戻る"))
 	}
-	line(m.st.githubHead.Render(markGitHub+" GitHub の Item") + m.st.dim.Render(" — 読み取りだけです (変えるときは o で GitHub を開く)"))
+	switch {
+	case canUpdate:
+		line(m.st.githubHead.Render(markGitHub+" GitHub の Item") + m.st.dim.Render(" — フィールドを変えられます (ほかは o で GitHub を開く)"))
+	case g.GitHubItemDetails != nil && g.CanUpdate != nil:
+		line(m.st.githubHead.Render(markGitHub+" GitHub の Item") + m.st.dim.Render(" — 読み取りだけです (この Project を変える権利がありません。o で GitHub を開く)"))
+	default:
+		line(m.st.githubHead.Render(markGitHub+" GitHub の Item") + m.st.dim.Render(" — 読み取りだけです (変えるときは o で GitHub を開く)"))
+	}
 	title := oneLine(d.Name)
 	if d.Completed {
 		title = markDone + " " + title
@@ -681,12 +723,16 @@ func (m *Model) renderGitHubItem(d *readmodel.TaskDetail, w int) string {
 	b.WriteString("\n")
 
 	const labelW = 12
+	indent := "" // room for the cursor (▸) of the fields that can be changed
+	if canUpdate {
+		indent = " "
+	}
 	field := func(label, value string) {
 		if value == "" {
 			return
 		}
 		label = padRight(ansi.Truncate(oneLine(label), labelW, "…"), labelW)
-		line(m.st.label.Render(label) + " " + value)
+		line(indent + m.st.label.Render(label) + " " + value)
 	}
 	project := oneLine(g.Project.Spec)
 	if g.Project.Title != "" {
@@ -703,8 +749,32 @@ func (m *Model) renderGitHubItem(d *readmodel.TaskDetail, w int) string {
 		labels = append(labels, oneLine(l))
 	}
 	field("ラベル", strings.Join(labels, " · "))
-	for _, f := range g.Fields {
-		field(f.Name, githubFieldValue(f))
+	// The project's fields: one without a value too while it can be changed (—), the cursor
+	// on them; ↑ a change not sent to GitHub yet.
+	pending := m.githubPendingFields(d.GID)
+	for i, f := range g.Fields {
+		value := githubFieldValue(f)
+		if value == "" {
+			if !canUpdate {
+				continue
+			}
+			value = m.st.dim.Render("—")
+		}
+		if pending[f.ID] {
+			value += " " + markPending
+		}
+		label := padRight(ansi.Truncate(oneLine(f.Name), labelW, "…"), labelW)
+		text := m.st.label.Render(label) + " " + value
+		if !canUpdate || f.ID == "" {
+			line(indent + text)
+			continue
+		}
+		m.detail.items = append(m.detail.items, detailItem{kind: itemGitHubField, sub: i, line: strings.Count(b.String(), "\n")})
+		if active && len(m.detail.items)-1 == m.detail.cursor {
+			b.WriteString(m.highlight(ansi.Truncate("▸"+text, w, "…"), w, true, true) + "\n")
+		} else {
+			line(indent + text)
+		}
 	}
 
 	det := g.GitHubItemDetails

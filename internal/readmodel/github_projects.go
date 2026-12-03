@@ -203,6 +203,8 @@ type GitHubProjectInfo struct {
 	CompleteAt string `json:"complete_at,omitempty"`
 	// Fields are the project's fields (get_project; nil in a list).
 	Fields []GitHubFieldInfo `json:"fields,omitempty"`
+	// CanUpdate: the viewer may change its items' fields, as last read (the TUI, #106).
+	CanUpdate bool `json:"-"`
 }
 
 // GitHubFieldInfo is a field of a project: its options (single select) or iterations.

@@ -45,6 +45,12 @@ type promptState struct {
 	dupSource       string                    // promptDuplicate: the task duplicated
 	attachTask      string                    // promptAttach: the task attached to
 	timeEntry       string                    // promptTimeEdit: the entry edited
+	// promptGitHubField: GitHub's items whose field ghField is changed (ghwrite.go); ghBulk:
+	// they are the marked ones (asked y/n first); ghSkipped: Asana's tasks marked, left out
+	ghItems   []readmodel.TaskSummary
+	ghField   readmodel.GitHubFieldValue
+	ghBulk    bool
+	ghSkipped int
 }
 
 const (
@@ -71,6 +77,7 @@ const (
 	promptBulkField        // a custom field of the marked tasks (bulkedit.go)
 	promptBulkStart        // the start date of the marked tasks (bulkedit.go)
 	promptAddPull          // a pull request to link to the task shown (pulls.go)
+	promptGitHubField      // a date, number or text field of GitHub's items (ghwrite.go)
 )
 
 type outboxCounts struct{ pending, conflict, failed int }
@@ -177,7 +184,12 @@ func (m *Model) notifications(now time.Time) *app.Notifications {
 
 // afterWrite reloads everything a write can change and asks for a sync.
 func (m *Model) afterWrite() tea.Cmd {
-	cmds := []tea.Cmd{m.loadScopes(), m.loadTasks(), m.loadOutbox(), m.requestSync()}
+	return tea.Batch(m.reloadShown(), m.requestSync())
+}
+
+// reloadShown reloads everything a write can change (afterWrite without the sync).
+func (m *Model) reloadShown() tea.Cmd {
+	cmds := []tea.Cmd{m.loadScopes(), m.loadTasks(), m.loadOutbox()}
 	if gid := m.detailGID(); gid != "" {
 		cmds = append(cmds, m.loadDetail(gid))
 	}
@@ -213,6 +225,9 @@ func (m *Model) updateWrite(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 		return m, cmd, true
 	}
 	if cmd, ok := m.updateDeskSend(msg); ok {
+		return m, cmd, true
+	}
+	if cmd, ok := m.updateGitHubWrite(msg); ok {
 		return m, cmd, true
 	}
 	switch msg := msg.(type) {
@@ -418,6 +433,9 @@ func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if kind == promptBulkStart { // empty clears the start date
 			return m, m.submitBulkStart(value)
 		}
+		if kind == promptGitHubField { // empty clears the field
+			return m, m.submitGitHubField(value)
+		}
 		if value == "" {
 			return m, nil
 		}
@@ -516,11 +534,21 @@ func (m *Model) handleOutboxKey(key string) (tea.Model, tea.Cmd) {
 			m.status = "送信中の変更は操作できません（送信が終わると結果が表示されます）"
 			return nil
 		}
-		st, id := m.deps.App, op.ID
+		st, id, onGitHub := m.deps.App, op.ID, op.Place == outbox.PlaceGitHub
+		if onGitHub && action == app.KeepRemote {
+			status = "GitHub の値を採りました"
+		}
 		return func() tea.Msg {
 			r, err := st.Outbox().Resolve(m.ctx, id, action)
 			if err != nil {
 				return writeDoneMsg{err: err}
+			}
+			if onGitHub { // sent to GitHub now, not with Asana's sync (ghwrite.go)
+				n := 0
+				if r.Push {
+					n = 1
+				}
+				return githubFieldsQueuedMsg{said: status, queued: n}
 			}
 			// afterWrite requests a sync, which sends a requeued entry.
 			return writeDoneMsg{status: status, refresh: r.RefreshGID}
@@ -599,6 +627,9 @@ func (m *Model) showOpCursor() {
 // outboxCursorLine is the overlay line of the selected entry (see outboxLines).
 func (m *Model) outboxCursorLine() int {
 	line := 2 // help, blank
+	if m.githubHeldShown() != "" {
+		line += 2 // why GitHub's changes wait, blank
+	}
 	for _, op := range m.outboxView.ops[:min(m.outboxView.cursor, len(m.outboxView.ops))] {
 		line++
 		line += len(format.ConflictLines(op))
@@ -619,8 +650,11 @@ func (m *Model) renderOutbox(w, h int) string {
 // outboxLines are all the lines of the outbox overlay for an inner width.
 func (m *Model) outboxLines(inner int) []string {
 	lines := []string{
-		m.st.dim.Render("j/k 移動   l こちらの値で上書き（競合）   s Asana の値を採用（競合）   d 取り消し   R 再送（失敗）   ctrl+d/u スクロール   esc 閉じる"),
+		m.st.dim.Render("j/k 移動   l こちらの値で上書き（競合）   s Asana / GitHub の値を採用（競合）   d 取り消し   R 再送（失敗）   ctrl+d/u スクロール   esc 閉じる"),
 		"",
+	}
+	if held := m.githubHeldShown(); held != "" {
+		lines = append(lines, m.st.errorText.Render(markGitHub+" "+held), "")
 	}
 	if len(m.outboxView.ops) == 0 {
 		lines = append(lines, "未送信の変更はありません")
@@ -633,7 +667,11 @@ func (m *Model) outboxLines(inner int) []string {
 		case outbox.StateFailed:
 			style = m.st.errorText
 		}
-		line := style.Render(padRight("["+format.OpLabel(op)+"]", opStateWidth)) + " " + format.DescribeOp(op)
+		what := format.DescribeOp(op)
+		if op.Place == outbox.PlaceGitHub { // a change to GitHub (Issue #106)
+			what = m.st.githubText.Render(markGitHub) + " " + what
+		}
+		line := style.Render(padRight("["+format.OpLabel(op)+"]", opStateWidth)) + " " + what
 		lines = append(lines, m.highlight(line, inner, i == m.outboxView.cursor, true))
 		for _, c := range format.ConflictLines(op) {
 			lines = append(lines, opDetailIndent+c)
@@ -649,7 +687,11 @@ func (m *Model) outboxLines(inner int) []string {
 	if len(m.outboxView.discards) > 0 {
 		lines = append(lines, "", m.st.dim.Render("最近破棄した変更（Asana で削除されていたもの・初期化で消したもの・Asana が受け付けず手元に戻したもの。書いた内容は下に全文があります）"))
 		for _, d := range m.outboxView.discards {
-			lines = append(lines, "  "+format.DiscardLine(d)+m.st.dim.Render("  "+shortTime(d.DiscardedAt)))
+			mark := ""
+			if d.Place == outbox.PlaceGitHub {
+				mark = m.st.githubText.Render(markGitHub) + " "
+			}
+			lines = append(lines, "  "+mark+format.DiscardLine(d)+m.st.dim.Render("  "+shortTime(d.DiscardedAt)))
 			for _, dt := range format.DiscardDetails(d, richtext.ToEditableMarkdown) {
 				lines = append(lines, m.st.dim.Render("    "+dt.Label+":"))
 				for _, l := range strings.Split(ansi.Wrap(dt.Text, max(10, inner-6), ""), "\n") {

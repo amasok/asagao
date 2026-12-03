@@ -222,7 +222,7 @@ $ asagao task field gh:PVTI_lADOAbc 締め切り --clear
 | どれでも | `--clear`（MCP は `null` か空文字）で値を消す |
 
 - フィールド・選択肢・Iteration は、id → 名前そのまま → 大文字小文字だけが違うものが 1 つ、の順に当てます（前後の空白は見ません）。当たらなければ、選べるものを並べて断ります。選択肢を asagao から足すことはできません（GitHub で足してください）。
-- 使えるところ: CLI の `asagao task field gh:PVTI_…`（[CLI](cli.md#github-の-project)）、MCP の `update_task` の `custom_fields`（[MCP](mcp.md#github-の-project)）。TUI からはまだ変えられません。
+- 使えるところ: CLI の `asagao task field gh:PVTI_…`（[CLI](cli.md#github-の-project)）、MCP の `update_task` の `custom_fields`（[MCP](mcp.md#github-の-project)）。TUI の詳細の `enter`・ボードの `H` / `L`・リストの `m`・`space $`（[TUI](tui.md#github-の-project)）。
 - 変えられるのは、設定 `projects` にあり、自分に変える権利がある（GitHub の `viewerCanUpdate`）Project の、キャッシュにある Item だけです。権利が無ければ「この Project を変える権利がありません (読み取りだけです)」で断ります。閉じた Project も、権利があれば変えられます。id はすべてキャッシュから引き、GitHub の Item の本文などに書かれた id は使いません。
 
 #### 要る権限
@@ -237,7 +237,7 @@ $ asagao task field gh:PVTI_lADOAbc 締め切り --clear
 
 #### 送り方
 
-- 変更は、いったん未送信の変更（outbox）に積み、キャッシュにもすぐ書きます。CLI・MCP はその場で送って、送れたか（`sent`）を返します。送れなければ、次の同期（`asagao sync`・TUI・MCP の `sync`）で、取る前と取った後に送ります。同期の取り直しで、積んだ値が GitHub の古い値に戻ることはありません。
+- 変更は、いったん未送信の変更（outbox）に積み、キャッシュにもすぐ書きます。CLI・MCP はその場で送って、送れたか（`sent`）を返します。TUI は裏で送り、下の行で知らせます。送れなければ、次の同期（`asagao sync`・TUI・MCP の `sync`）で、取る前と取った後に送ります。同期の取り直しで、積んだ値が GitHub の古い値に戻ることはありません。
 - 送る前に Item の今の値を GitHub から読み（1 本で 50 Item まで）、次のように決めます。
 
 | GitHub の今の値 | 扱い |

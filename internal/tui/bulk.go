@@ -39,6 +39,9 @@ type bulkPlan struct {
 	tasks       []readmodel.TaskSummary
 	// apply makes the change to one task; now is when y was pressed.
 	apply func(m *Model, now time.Time) func(ctx context.Context, t readmodel.TaskSummary) error
+	// whole, if set, makes the change to all the tasks at once instead (GitHub's items: one
+	// request of the use case, all or none; ghwrite.go).
+	whole func(m *Model, tasks []readmodel.TaskSummary) tea.Cmd
 }
 
 // bulkUsersMsg: the members, to choose the assignee of the marked tasks.
@@ -48,9 +51,14 @@ type bulkUsersMsg struct {
 	err   error
 }
 
-// markable reports whether row r can be marked: a task in the list (not a notification,
-// not an item of a GitHub Project, which is only read).
-func markable(r row) bool { return r.task != nil && r.notif == nil && r.task.GitHub == nil }
+// isMarkable reports whether row r can be marked: a task in the list (not a notification).
+// An item of a GitHub Project only in the list of a Project whose fields can be changed:
+// its fields are changed with m and $ (ghwrite.go), the other changes are not offered
+// there (githubHides). Elsewhere (a search mixed with Asana's tasks) it is never marked, so
+// Asana's changes of the marked tasks never meet it.
+func (m *Model) isMarkable(r row) bool {
+	return r.task != nil && r.notif == nil && (r.task.GitHub == nil || m.githubMarkable())
+}
 
 // markedTasks are the marked tasks shown in the list, in list order. Marks only act in
 // the list (not on the board, the calendar or the detail view).
@@ -60,7 +68,7 @@ func (m *Model) markedTasks() []readmodel.TaskSummary {
 	}
 	var out []readmodel.TaskSummary
 	for _, r := range m.list.rows {
-		if markable(r) && m.list.marked[r.task.GID] {
+		if m.isMarkable(r) && m.list.marked[r.task.GID] {
 			out = append(out, *r.task)
 		}
 	}
@@ -117,7 +125,7 @@ func (m *Model) pruneMarks() {
 func (m *Model) shownTasks() map[string]readmodel.TaskSummary {
 	shown := map[string]readmodel.TaskSummary{}
 	for _, r := range m.list.rows {
-		if markable(r) {
+		if m.isMarkable(r) {
 			shown[r.task.GID] = *r.task
 		}
 	}
@@ -148,7 +156,7 @@ func (m *Model) toggleMark() tea.Cmd {
 	if m.list.cursor >= 0 && m.list.cursor < len(m.list.rows) && groupHeader(m.list.rows[m.list.cursor]) {
 		return m.toggleMarkGroup()
 	}
-	if m.list.cursor < 0 || m.list.cursor >= len(m.list.rows) || !markable(m.list.rows[m.list.cursor]) {
+	if m.list.cursor < 0 || m.list.cursor >= len(m.list.rows) || !m.isMarkable(m.list.rows[m.list.cursor]) {
 		if m.currentScope().kind == scopeInbox {
 			m.status = "通知には印を付けられません"
 		}
@@ -182,7 +190,7 @@ func (m *Model) markStep(dir int) tea.Cmd {
 
 // markSelected marks the selected task, if a task is selected.
 func (m *Model) markSelected() {
-	if m.list.cursor < 0 || m.list.cursor >= len(m.list.rows) || !markable(m.list.rows[m.list.cursor]) {
+	if m.list.cursor < 0 || m.list.cursor >= len(m.list.rows) || !m.isMarkable(m.list.rows[m.list.cursor]) {
 		return
 	}
 	if m.list.marked == nil {
@@ -226,7 +234,7 @@ func (m *Model) toggleMarkGroup() tea.Cmd {
 	var gids []string
 	all := true
 	for _, r := range m.list.rows[start:end] {
-		if markable(r) {
+		if m.isMarkable(r) {
 			gids = append(gids, r.task.GID)
 			all = all && m.list.marked[r.task.GID]
 		}
@@ -257,7 +265,7 @@ func (m *Model) toggleMarkAll() tea.Cmd {
 	var gids []string
 	all := true
 	for _, r := range m.list.rows {
-		if markable(r) {
+		if m.isMarkable(r) {
 			gids = append(gids, r.task.GID)
 			all = all && m.list.marked[r.task.GID]
 		}
@@ -348,6 +356,9 @@ func (m *Model) bulkFooter() (string, bool) {
 // runBulk writes the change to each task of plan, one by one; a task that fails does not
 // stop the others. The result goes to the status line.
 func (m *Model) runBulk(plan *bulkPlan) tea.Cmd {
+	if plan.whole != nil {
+		return plan.whole(m, plan.tasks)
+	}
 	apply := plan.apply(m, m.deps.Now())
 	ctx, st := m.ctx, m.deps.App
 	return func() tea.Msg {

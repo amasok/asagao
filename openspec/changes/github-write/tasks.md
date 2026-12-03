@@ -10,10 +10,10 @@
 - [x] 1.5 `internal/github`: `Mutate` (`Retry-After`・secondary rate limit・`INSUFFICIENT_SCOPES` を見分ける)・フィールドの mutation (別名 10 個)・先読み (`nodes`)
 - [x] 1.6 `ghsync.Pusher`: `push.github.lock` (同期の終わりまで持つ)・止める理由・viewer の確かめ・`FORBIDDEN` を Project に閉じ込める・先読みと競合・別名ごとの結果・送れないときの表・6 章の上限。`app.Provider.Push`、`Remote` が同期の前とすぐ送るときに呼ぶ
 - [x] 1.7 `app.SetGitHubField`: 書ける Project・キャッシュにある Item・定義にある値・テキストの形。まとめての道 (1 つの Project・50 件)
-- [ ] 1.8 TUI: 詳細のフィールドの行 (値の無いものも出す・`enter`)・ボードの `H` / `L`・リストの `m`・`space $`・`!` の `◇` と止める理由・`can_update` が偽のときの文
+- [x] 1.8 TUI: 詳細のフィールドの行 (値の無いものも出す・`enter`)・ボードの `H` / `L`・リストの `m`・`space $`・`!` の `◇` と止める理由・`can_update` が偽のときの文
 - [x] 1.9 CLI `task field gh:…` (`--clear`・`--add-option` を断る)・`outbox` の `place`。MCP `update_task` の `custom_fields`・`get_task` の `id`・`options`・`iterations`・`can_update`・回数の上限・説明文。`hook allow-local-only` が `gh:` を許可しないテスト
-- [ ] 1.10 `ui/format` の操作の説明・docs (github・tui・cli・mcp・sync)・CLAUDE.md の表 (TUI の docs/tui.md は段 1b)
-- [ ] 1.11 テスト (design.md 10 章の段 1 と「混ざらない」「agent」)
+- [x] 1.10 `ui/format` の操作の説明・docs (github・tui・cli・mcp・sync)・CLAUDE.md の表
+- [x] 1.11 テスト (design.md 10 章の段 1 と「混ざらない」「agent」)
 
 ## 2. 記録を移す (段 2)
 - [ ] 2.1 移行 31: design.md 1 章の SQL (`item_links` の列と `item_links_sent`・タスク・コメント・プロジェクトの移し替え・索引を消してから列を消す)

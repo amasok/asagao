@@ -28,6 +28,12 @@ const osc52 = "\x1b]52;c;aGk=\x07"
 // hidden) and amasok/9, not fetched for the token's scope.
 func githubSeed(t *testing.T) (*store.Store, int64) {
 	t.Helper()
+	return githubSeedWith(t, false)
+}
+
+// githubSeedWith is githubSeed, amasok/1 one the viewer may change when writable (#106).
+func githubSeedWith(t *testing.T, writable bool) (*store.Store, int64) {
+	t.Helper()
 	ctx := context.Background()
 	st := fixtureStore(t)
 	gen, err := st.LoginGitHub(ctx)
@@ -41,7 +47,7 @@ func githubSeed(t *testing.T) (*store.Store, int64) {
 	est := ghmodel.ProjectField{ID: "F_E", Name: "見積もり", Type: ghmodel.FieldNumber}
 	three := 3.0
 	p := &ghmodel.Project{Spec: "amasok/1", ID: "PVT_1", Owner: "amasok", OwnerKind: ghmodel.OwnerUser, Number: 1,
-		Title: "asagao", UpdatedAt: testNow, Fields: []ghmodel.ProjectField{status, iter, est}}
+		Title: "asagao", UpdatedAt: testNow, Fields: []ghmodel.ProjectField{status, iter, est}, CanUpdate: writable}
 	items := []ghmodel.ProjectItem{
 		{ID: "PVTI_1", Type: ghmodel.ItemIssue, ContentID: "I_1", Repo: "amasok/asagao", Number: 142, Title: "Projects を読む" + osc52,
 			State: "open", Author: "amasok", AuthorAssociation: "OWNER", Assignees: []string{"me", "bob", "carol"},
@@ -75,7 +81,13 @@ func windowSize(w, h int) tea.WindowSizeMsg { return tea.WindowSizeMsg{Width: w,
 // newGitHubHarness is newHarness over githubSeed with both Projects in the settings.
 func newGitHubHarness(t *testing.T, w, hgt int) (*harness, *store.Store, int64) {
 	t.Helper()
-	st, gen := githubSeed(t)
+	return newGitHubHarnessWith(t, w, hgt, false)
+}
+
+// newGitHubHarnessWith is newGitHubHarness over githubSeedWith(writable).
+func newGitHubHarnessWith(t *testing.T, w, hgt int, writable bool) (*harness, *store.Store, int64) {
+	t.Helper()
+	st, gen := githubSeedWith(t, writable)
 	d := onStore(st, Deps{Now: func() time.Time { return testNow }})
 	d.App = d.App.WithGitHubScope(app.NewGitHubScope([]string{"amasok/1", "amasok/9"}, nil, nil))
 	testStores.Store(d.App, st)
@@ -274,8 +286,8 @@ func TestGitHubProjectListAndBoardOnly(t *testing.T) {
 	var names []string
 	for _, c := range cols {
 		names = append(names, c.Name)
-		if c.Settable {
-			t.Errorf("column %s takes cards", c.Name)
+		if !c.Settable { // H / L set the field (Issue #106; refused when the project is only read)
+			t.Errorf("column %s takes no cards", c.Name)
 		}
 	}
 	if want := []string{"Todo", "In Progress", "Done", "未設定"}; !slices.Equal(names, want) {

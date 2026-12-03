@@ -253,7 +253,7 @@ func (m *Model) updateGrouping(msg tea.Msg) (tea.Cmd, bool) {
 func (m *Model) moveLabel() string {
 	if m.sectionsNotGroups() {
 		switch g := m.list.grouping; g.Kind {
-		case groupField:
+		case groupField, app.GroupByGitHubField:
 			return "「" + g.Field.Name + "」の値を変更（グループ分け中）"
 		case groupAssignee:
 			return "担当者を変更（グループ分け中）"
@@ -266,7 +266,7 @@ func (m *Model) moveLabel() string {
 func (m *Model) moveHint() string {
 	if m.sectionsNotGroups() {
 		switch m.list.grouping.Kind {
-		case groupField:
+		case groupField, app.GroupByGitHubField:
 			return truncateRunes(m.list.grouping.Field.Name, 6)
 		case groupAssignee:
 			return "担当"
@@ -281,9 +281,13 @@ func (m *Model) moveOrRegroup() tea.Cmd {
 		switch g := m.list.grouping; g.Kind {
 		case groupAssignee:
 			return orMarked((*Model).bulkAssignee, (*Model).openAssigneePicker)(m)
-		case groupField:
+		case groupField, app.GroupByGitHubField:
 			return m.openGroupValuePicker(g)
 		}
+	}
+	if m.onGitHubScope() || (m.actionTask() != nil && m.actionTask().GitHub != nil) { // not grouped
+		m.status = githubReadOnly
+		return nil
 	}
 	return orMarked((*Model).bulkMove, func(m *Model) tea.Cmd { m.openSectionPicker(); return nil })(m)
 }
@@ -332,6 +336,13 @@ func (m *Model) openGroupValuePicker(g grouping) tea.Cmd {
 func (m *Model) groupValueChosen(p *picker, item pickerItem) tea.Cmd {
 	i := slices.IndexFunc(p.groups, func(g taskGroup) bool { return g.Key == item.value })
 	gr := m.list.grouping
+	if i >= 0 && gr.Kind == app.GroupByGitHubField {
+		if p.bulk == nil {
+			return m.moveCard(p.task, p.groups[i])
+		}
+		f := readmodel.GitHubFieldValue{ID: gr.Field.GID, Name: gr.Field.Name}
+		return m.changeGitHubField(p.bulk, f, p.groups[i].Value, p.groups[i].Name, true, 0)
+	}
 	if i < 0 || gr.Kind != groupField {
 		return nil
 	}
