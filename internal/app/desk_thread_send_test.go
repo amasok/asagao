@@ -256,6 +256,41 @@ func TestThreadCommentAgentGuards(t *testing.T) {
 	}
 }
 
+// Deleting all that is placed on the task keeps a comment that may be in Asana (the next
+// sync looks for it), as deleting it alone does.
+func TestThreadCommentMaybeKeptByDeleteAnchored(t *testing.T) {
+	e := newSendEnv(t)
+	g := e.maybeComment(true)
+	if _, err := e.desk().DeleteAnchored(e.ctx, "t1"); !errors.Is(err, readmodel.ErrDeskSending) {
+		t.Fatalf("deleting what is placed on t1: %v", err)
+	}
+	if c := e.threadComment(g); c.SendState() != readmodel.CommentMaybe {
+		t.Fatalf("the comment: %+v", c)
+	}
+}
+
+// The signature is plain text whatever the client's name: no link, no emphasis.
+func TestThreadCommentSignaturePlain(t *testing.T) {
+	e := newSendEnv(t)
+	evil := wire.UseCases(e.st).WithDesk("mcp:_www.evil.com_", e.backup).Desk(e.clock)
+	g, err := evil.AddComment(e.ctx, "t1", "報告 *です*")
+	e.must(err)
+	pv, err := evil.SendComment(e.ctx, app.CommentSendInput{GID: g, Auto: true, DryRun: true})
+	e.must(err)
+	_, err = evil.SendComment(e.ctx, app.CommentSendInput{GID: g, Auto: true, Confirm: pv.Preview.Confirm})
+	e.must(err)
+	e.push(true)
+	s := e.fake.stories["t1"]
+	if len(s) != 1 {
+		t.Fatalf("Asana got %v", s)
+	}
+	h := fmt.Sprint(s[0]["html_text"])
+	if strings.Contains(h, "<a") || strings.Count(h, "<em>") != 1 || strings.Contains(h, "evil.com") ||
+		!strings.HasSuffix(h, "— asagao から mcp:_wwwevilcom_ が送信</body>") {
+		t.Errorf("html_text %q", h)
+	}
+}
+
 // A thread comment only (a local-only task's goes with its task), of a task in the cache.
 func TestThreadCommentSendRefusals(t *testing.T) {
 	e := newSendEnv(t)

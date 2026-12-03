@@ -816,7 +816,11 @@ func (m *Model) confirmAnchorDelete() tea.Cmd {
 	default:
 		return nil
 	}
-	m.picker = &picker{kind: pickAnchor, anchor: &ch, title: "消しますか？", body: []string{what, deskDeleteKept},
+	body := []string{what, deskDeleteKept}
+	if c != nil && c.SendState() == readmodel.CommentSent {
+		body = append(body, "Asana に送ったコメントは Asana に残ります。")
+	}
+	m.picker = &picker{kind: pickAnchor, anchor: &ch, title: "消しますか？", body: body,
 		items: []pickerItem{{label: "やめる"}, {label: "消す", value: deskYes}}}
 	return nil
 }

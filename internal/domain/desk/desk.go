@@ -242,14 +242,15 @@ func GitHubSignature(by string) string {
 
 // AsanaSignature is the line a comment sent to Asana without the user's confirmation ends
 // with (段 4, design 7 章「署名」): "— asagao から mcp:claude-code が送信". The name is cut
-// as in GitHubSignature (ASCII letters, digits and "._-", at most 64 of them), in plain
-// text (no link nor mention). A person's CLI sending with --yes signs as "cli".
+// to ASCII letters, digits and "_-" (at most 64 of them); the line is added as plain text,
+// after the Markdown is converted (no link, emphasis nor mention). A person's CLI sending with --yes signs as "cli".
 func AsanaSignature(by string) string {
 	name := by
 	switch {
 	case strings.HasPrefix(by, mcpPrefix):
+		// no '.': a name never reads as a host name (Asana links www.x.com in a comment)
 		clean := strings.Map(func(r rune) rune {
-			if 'a' <= r && r <= 'z' || 'A' <= r && r <= 'Z' || '0' <= r && r <= '9' || r == '.' || r == '_' || r == '-' {
+			if 'a' <= r && r <= 'z' || 'A' <= r && r <= 'Z' || '0' <= r && r <= '9' || r == '_' || r == '-' {
 				return r
 			}
 			return -1

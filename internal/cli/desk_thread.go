@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"io"
@@ -229,8 +230,7 @@ var terminalIO = func(cmd *cobra.Command) bool {
 
 // readYes reads one line from in: whether it is y or yes.
 func readYes(in io.Reader) bool {
-	var line string
-	_, _ = fmt.Fscanln(in, &line)
+	line, _ := bufio.NewReader(in).ReadString('\n') // the whole line: "y but wait" is not a yes
 	line = strings.ToLower(strings.TrimSpace(line))
 	return line == "y" || line == "yes"
 }

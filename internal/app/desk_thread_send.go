@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	stdhtml "html"
 	"strings"
 	"time"
 
@@ -166,11 +167,15 @@ func (d *Desk) SendComment(ctx context.Context, in CommentSendInput) (CommentSen
 	if c.SendState() != readmodel.CommentSent && c.SendState() != readmodel.CommentSending && !sameConfirm(in.Confirm, pv.Confirm) {
 		return CommentSendOutput{}, ErrCommentConfirm
 	}
-	md := c.TextMD
-	if pv.Signature != "" {
-		md = strings.TrimRight(md, "\n") + "\n\n" + pv.Signature
+	html, plain := d.Text.Comment(c.TextMD)
+	if pv.Signature != "" { // plain text, not Markdown: never a link nor emphasis
+		plain = strings.TrimRight(plain, "\n") + "\n\n" + pv.Signature
+		body, ok := strings.CutSuffix(strings.TrimRight(html, "\n"), "</body>")
+		if !ok {
+			return CommentSendOutput{}, fmt.Errorf("the comment's html_text does not end with </body>: %.40q", html)
+		}
+		html = strings.TrimRight(body, "\n") + "\n\n" + stdhtml.EscapeString(pv.Signature) + "</body>"
 	}
-	html, plain := d.Text.Comment(md)
 	sent, err := ts.DeskSendComment(ctx, readmodel.DeskCommentSend{GID: c.GID, Text: plain, HTML: html, Author: me, Me: me.GID,
 		Auto: in.Auto, Check: func(now readmodel.DeskCommentRow, _ string) error {
 			if !sameConfirm(in.Confirm, commentConfirm(now, me.GID, in.Auto, d.By)) {
