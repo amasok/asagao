@@ -611,7 +611,7 @@ func (a *app) commentCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if !res.LocalOnly() { // posted to Asana: say where the thread is, if there is one
+			if !res.LocalOnly() && !a.dryRun { // made an Asana comment: say where the thread is, if there is one
 				if note := threadNote(ctx, st.App.Query(), args[0]); note != "" {
 					fmt.Fprintln(cmd.ErrOrStderr(), note)
 				}

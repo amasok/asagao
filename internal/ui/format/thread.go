@@ -35,6 +35,7 @@ func ThreadHeading(by, at, g string, loc *time.Location) string {
 func ThreadText(md string) []string {
 	md = strings.ReplaceAll(termsafe.String(md), "\r\n", "\n")
 	md = strings.ReplaceAll(md, "\r", "\n")
+	md = strings.NewReplacer(" ", "\n", " ", "\n", "\u0085", "\n").Replace(md) // line breaks of their own: a bar too
 	md = strings.ReplaceAll(md, "\t", "    ")
 	lines := strings.Split(strings.TrimRight(md, "\n"), "\n")
 	for i, l := range lines {

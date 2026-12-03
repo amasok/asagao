@@ -190,7 +190,7 @@ type SyncOutput struct {
 
 type CreateTaskInput struct {
 	Name     string   `json:"name" jsonschema:"task name"`
-	Parent   string   `json:"parent,omitempty" jsonschema:"parent task gid: create a subtask (project/section are ignored); with local_only, an Asana task's gid makes a local-only subtask of it (for your steps)"`
+	Parent   string   `json:"parent,omitempty" jsonschema:"parent task gid: create a subtask (project/section are ignored); with local_only, an Asana task's gid makes a local-only subtask of it (for your steps; give no project nor section then)"`
 	Project  string   `json:"project,omitempty" jsonschema:"project gid or name; omit to create in My Tasks"`
 	Section  string   `json:"section,omitempty" jsonschema:"section gid or exact name (default: first section)"`
 	DueOn    string   `json:"due_on,omitempty" jsonschema:"due date (YYYY-MM-DD, today, tomorrow, +7d)"`

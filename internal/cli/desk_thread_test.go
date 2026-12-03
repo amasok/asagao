@@ -41,7 +41,11 @@ func TestDeskCLIThread(t *testing.T) {
 		t.Errorf("task show --json lacks the local keys:\n%s", out)
 	}
 
-	_, errOut := mustRun(t, "comment", "add", "t1", "Asana へ")
+	_, errOut := mustRun(t, "comment", "add", "t1", "まだ", "--dry-run") // nothing made: nothing said
+	if strings.Contains(errOut, "asagao local comment") {
+		t.Errorf("comment add --dry-run said it made a comment: %q", errOut)
+	}
+	_, errOut = mustRun(t, "comment", "add", "t1", "Asana へ")
 	if !strings.Contains(errOut, "asagao local comment") {
 		t.Errorf("comment add to a task with a thread said nothing: %q", errOut)
 	}
