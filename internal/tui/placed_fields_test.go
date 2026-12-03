@@ -178,6 +178,10 @@ func TestPlacedFieldsDetachedCleared(t *testing.T) {
 		t.Errorf("the detail:\n%s", s)
 	}
 	h.key("enter")
+	if h.m.picker == nil || h.m.picker.kind != pickConfirmDel {
+		t.Fatalf("enter should ask first: %+v", h.m.picker)
+	}
+	h.pickLabel("消す")
 	d, err := st.DeskTask(context.Background(), plan)
 	if err != nil || len(d.DetachedFields) != 0 {
 		t.Errorf("not cleared: %+v %v (%s)", d.DetachedFields, err, h.m.status)
@@ -204,4 +208,51 @@ func TestPlacedFieldsFilter(t *testing.T) {
 	if len(list) != 1 || list[0].GID != plan || other == plan {
 		t.Errorf("filtered: %+v", list)
 	}
+	// The filter's list of values counts it (only a local task has 高).
+	opts, err := st.ListFieldOptions(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(opts, func(o readmodel.FieldOption) bool { return o.FieldGID == "pf1" && o.Option == "高" && o.Tasks == 1 }) {
+		t.Errorf("options: %+v", opts)
+	}
+
+	// 高 renamed 最高 in Asana: shown and matched by the name now.
+	renamed := placedFieldSettings(false, true)
+	renamed[0].CustomField.EnumOptions[0].Name = "最高"
+	if err := st.ReplaceProjectCustomFields(ctx, "p1", renamed); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := st.DeskTasks(ctx, readmodel.TaskFilter{ProjectGID: "p1", Field: "優先度", FieldValue: "最高"}); len(list) != 1 {
+		t.Errorf("by the new name: %+v", list)
+	}
+	if list, _ := st.DeskTasks(ctx, readmodel.TaskFilter{ProjectGID: "p1", Field: "優先度", FieldValue: "高"}); len(list) != 0 {
+		t.Errorf("by the old name: %+v", list)
+	}
+	if v := deskDisplay(t, st, plan, "pf1"); v != "最高" {
+		t.Errorf("shown %q", v)
+	}
+
+	// Moved to a local project: the value is detached, the filter (anywhere) does not match it.
+	p := ai.project("ブログ")
+	if err := st.DeskMoveTask(ctx, plan, p, "", store.Position{}, "mcp:claude-code", testNow); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := st.DeskTasks(ctx, readmodel.TaskFilter{Field: "優先度"}); len(list) != 0 {
+		t.Errorf("a detached value matched: %+v", list)
+	}
+}
+
+func deskDisplay(t *testing.T, st *store.Store, task, field string) string {
+	t.Helper()
+	d, err := st.DeskTask(context.Background(), task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range d.CustomFields {
+		if f.GID == field {
+			return f.Display
+		}
+	}
+	return ""
 }

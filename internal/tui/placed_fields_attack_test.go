@@ -122,6 +122,7 @@ func TestPlacedFieldsAttackDetachedClearsOnlyThat(t *testing.T) {
 	h.run(h.m.loadTasks())
 	h.openPlacedDetail(plan, itemDetachedField, "優先度")
 	h.key("enter")
+	h.pickLabel("消す") // (asked first: it cannot be written again)
 	d, err := st.DeskTask(ctx, plan)
 	if err != nil {
 		t.Fatal(err)

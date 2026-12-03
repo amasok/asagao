@@ -449,7 +449,7 @@ func (s *Store) DeskTasks(ctx context.Context, f readmodel.TaskFilter) ([]readmo
 		args = append(args, a...)
 	}
 	if f.Field != "" { // their local values (Issue #151 段 3), as fieldCondition does for Asana's
-		cond, a := deskFieldCondition(f.Field, f.FieldValue)
+		cond, a := deskFieldCondition(f.Field) // (narrowed here, decided on the fields shown below)
 		add(cond, a...)
 	}
 	if f.ProjectGID != "" {
@@ -498,7 +498,7 @@ func (s *Store) DeskTasks(ctx context.Context, f readmodel.TaskFilter) ([]readmo
 		order = "t.changed_at DESC, t.rowid DESC"
 	}
 	q := "SELECT " + deskTaskColumnsOf("t") + " FROM desk_tasks t WHERE " + strings.Join(where, " AND ") + " ORDER BY " + order
-	if f.Limit > 0 {
+	if f.Limit > 0 && f.Field == "" { // (with a field filter: after it)
 		q += fmt.Sprintf(" LIMIT %d", f.Limit)
 	}
 	var out []readmodel.TaskSummary
@@ -512,7 +512,13 @@ func (s *Store) DeskTasks(ctx context.Context, f readmodel.TaskFilter) ([]readmo
 			if err != nil {
 				return err
 			}
+			if f.Field != "" && !deskFieldMatches(v.CustomFields, f.Field, f.FieldValue) {
+				continue
+			}
 			out = append(out, v)
+			if f.Limit > 0 && len(out) == f.Limit {
+				break
+			}
 		}
 		return nil
 	})

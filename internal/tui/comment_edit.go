@@ -95,6 +95,14 @@ func (m *Model) handleItemPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 	case pickConfirmDel:
 		action, gid, _ := strings.Cut(item.value, "\x00")
 		switch action {
+		case "clear-detached": // a local-only task's value of a field it can no longer have (Issue #151 段 3)
+			if d := m.detail.task; d != nil {
+				for _, f := range d.DetachedFields {
+					if f.GID == gid {
+						return m.setField(d.TaskSummary, f, nil, false), true
+					}
+				}
+			}
 		case "delete-brief":
 			return m.deleteBrief(gid), true
 		case "delete-comment":

@@ -95,8 +95,12 @@ func (m *Model) bulkEditFields(tasks []readmodel.TaskSummary) tea.Cmd {
 	}
 	st, ctx, now := m.deps.App, m.ctx, m.deps.Now()
 	project := m.bulkProject(tasks)
+	asked := tasks[0].GID // start dates as the plan of the first Asana task says (a local one has them)
+	if i := slices.IndexFunc(tasks, func(t readmodel.TaskSummary) bool { return !t.Place.IsDesk() }); i >= 0 {
+		asked = tasks[i].GID
+	}
 	return func() tea.Msg {
-		msg := editFieldsMsg{bulk: tasks, project: project, startOK: st.Query().StartDateOffered(ctx, tasks[0].GID, now)}
+		msg := editFieldsMsg{bulk: tasks, project: project, startOK: st.Query().StartDateOffered(ctx, asked, now)}
 		if project != "" {
 			msg.fields, msg.err = st.Query().ProjectCustomFields(ctx, project)
 		}

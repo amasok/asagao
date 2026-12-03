@@ -246,9 +246,11 @@ func (m *Model) activateItem() tea.Cmd {
 		if it.sub < len(d.CustomFields) {
 			return m.editCustomField(d.TaskSummary, d.CustomFields[it.sub])
 		}
-	case itemDetachedField: // a value it can no longer have: cleared (the delete is in the activity)
+	case itemDetachedField: // a value it can no longer have: cleared, once confirmed (it cannot be written again)
 		if it.sub < len(d.DetachedFields) {
-			return m.setField(d.TaskSummary, d.DetachedFields[it.sub], nil, false)
+			f := d.DetachedFields[it.sub]
+			m.picker = &picker{kind: pickConfirmDel, title: "外れたフィールド「" + f.Name + "」の手元の値を消しますか？（もう書き直せません）",
+				items: []pickerItem{{label: "やめる"}, {label: "消す", value: "clear-detached\x00" + f.GID}}}
 		}
 	case itemFollowers:
 		return m.openFollowers()

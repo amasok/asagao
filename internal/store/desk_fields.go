@@ -156,7 +156,11 @@ func deskTaskFields(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow, s
 				continue
 			}
 		}
-		view := d.view(v, r.Display, important[g])
+		display := r.Display
+		if has && optionsUsable(d, v) { // the options' and people's names now (renamed in Asana)
+			display = valueDisplay(ctx, q, d, v)
+		}
+		view := d.view(v, display, important[g])
 		if has && !optionsUsable(d, v) { // shown as written, not a choice any more
 			view.Display = r.Display + " " + OptionNotUsable
 			view.Color, view.OptionNotUsable = "", true
@@ -184,18 +188,76 @@ func deskTaskFields(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow, s
 	return fields, detached, nil
 }
 
-// deskFieldCondition is fieldCondition for local-only tasks t: a local value of field (gid
-// or name) written for the field's type now (any value, or one whose display is value or
-// has it among its comma-separated parts).
-func deskFieldCondition(field, value string) (string, []any) {
-	cond := `EXISTS (SELECT 1 FROM desk_field_values cf JOIN custom_fields d ON d.gid = cf.field_gid
-		WHERE cf.task_gid = t.gid AND (d.gid = ? OR d.name = ? COLLATE NOCASE) AND cf.field_type = d.type AND `
-	if value == "" {
-		return cond + "cf.value <> 'null')", []any{field, field}
+// deskFieldCondition narrows the local-only tasks t a filter on field (gid or name) can
+// select to those with a local value of a field of that gid or name (cheap; deskFieldMatches
+// decides).
+func deskFieldCondition(field string) (string, []any) {
+	return `EXISTS (SELECT 1 FROM desk_field_values cf JOIN custom_fields d ON d.gid = cf.field_gid
+		WHERE cf.task_gid = t.gid AND (d.gid = ? OR d.name = ? COLLATE NOCASE) AND cf.value <> 'null')`, []any{field, field}
+}
+
+// countDeskOptions adds to counts (field, option) the options incomplete local-only tasks
+// have as local values, of the fields they can have (not detached, not an option Asana no
+// longer offers): for the filter's list of values.
+func (s *Store) countDeskOptions(ctx context.Context, counts map[[2]string]int) error {
+	return s.deskRead(ctx, func(tx *sql.Tx) error {
+		tasks, err := deskRows(ctx, tx, scanDeskTask, "SELECT "+deskTaskColumnsOf("t")+` FROM desk_tasks t
+			WHERE `+deskTaskShown+` AND t.completed = 0 AND EXISTS (SELECT 1 FROM desk_field_values cf WHERE cf.task_gid = t.gid)`)
+		if err != nil {
+			return err
+		}
+		for _, t := range tasks {
+			fields, _, err := deskTaskFields(ctx, tx, t, true)
+			if err != nil {
+				return err
+			}
+			for _, f := range fields {
+				if f.OptionNotUsable {
+					continue
+				}
+				switch x := f.Value.(type) {
+				case string:
+					if f.Type == CFEnum {
+						counts[[2]string{f.GID, x}]++
+					}
+				case []string:
+					if f.Type == CFMultiEnum {
+						for _, g := range x {
+							counts[[2]string{f.GID, g}]++
+						}
+					}
+				}
+			}
+		}
+		return nil
+	})
+}
+
+// deskFieldMatches is fieldCondition for a local-only task's fields as shown (those it can
+// have, of the type now: not the detached ones): field (gid or name) has a value, value
+// when given (its text, or one of its comma-separated parts, ignoring case). A value of an
+// option Asana no longer offers matches no value.
+func deskFieldMatches(fields []CustomFieldView, field, value string) bool {
+	for _, f := range fields {
+		if (f.GID != field && !strings.EqualFold(f.Name, field)) || f.Value == nil {
+			continue
+		}
+		if value == "" {
+			return true
+		}
+		if f.OptionNotUsable {
+			continue
+		}
+		if strings.EqualFold(f.Display, value) {
+			return true
+		}
+		for _, part := range strings.Split(f.Display, ", ") {
+			if strings.EqualFold(part, value) {
+				return true
+			}
+		}
 	}
-	like := "%, " + escapeLike(value) + ", %"
-	return cond + `(cf.display = ? COLLATE NOCASE OR (', ' || cf.display || ', ') LIKE ? ESCAPE '\'))`,
-		[]any{field, field, value, like}
+	return false
 }
 
 // OptionNotUsable follows the display of a local value whose option Asana disabled or
