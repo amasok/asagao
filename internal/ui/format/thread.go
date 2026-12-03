@@ -30,6 +30,31 @@ func ThreadHeading(by, at, g string, loc *time.Location) string {
 	return ThreadWho(by) + "  " + ThreadWhen(at, loc) + "  " + desk.OneLine(termsafe.String(g))
 }
 
+// ThreadSent says where a thread comment's send to Asana is (Issue #151 段 4, design 7 章):
+// state is readmodel.DeskCommentRow.SendState, at and by when and by whom it was sent. ""
+// for one never sent.
+func ThreadSent(state, at, by string, loc *time.Location) string {
+	switch state {
+	case "sending":
+		return "⇡ Asana に送っています"
+	case "done":
+		when := ""
+		if t, err := time.Parse(time.RFC3339Nano, at); err == nil {
+			when = " " + t.In(loc).Format("15:04")
+		}
+		who := ""
+		if by != "" {
+			who = " (" + ThreadWho(by) + ")"
+		}
+		return "→ Asana に送りました" + when + who
+	case "maybe":
+		return "Asana に届いたか確かめています"
+	case "returned":
+		return "送れませんでした (もう一度送れます)"
+	}
+	return ""
+}
+
 // NotAuthor says why a thread comment of author was not changed (edit) or deleted (design
 // 6 章): only who wrote it changes it.
 func NotAuthor(author string, edit bool) string {

@@ -3,6 +3,7 @@ package readmodel
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
@@ -82,6 +83,91 @@ type DeskCommentRow struct {
 	// once (Asana may have added it to its task): it stays on the desk and is not sent
 	// again, so that it is not added twice.
 	MaybeInAsanaSince string `json:"maybe_in_asana_since,omitempty"`
+	// A thread comment sent to Asana as a comment (Issue #151 段 4): when it was sent and
+	// by whom (desk.ByTUI, an agent…), and when it came back not sent (returned).
+	SentAt     string `json:"sent_at,omitempty"`
+	SentBy     string `json:"sent_by,omitempty"`
+	ReturnedAt string `json:"returned_at,omitempty"`
+}
+
+// The states of a comment's send to Asana (DeskCommentRow.SendState).
+const (
+	CommentSending  = "sending"  // queued, not answered yet
+	CommentSent     = "done"     // in Asana (SentTo is its story)
+	CommentMaybe    = "maybe"    // came back after it was sent: being looked for in Asana
+	CommentReturned = "returned" // came back not sent: it may be sent again
+)
+
+// SendState is where c's send to Asana is ("" never sent).
+func (c DeskCommentRow) SendState() string {
+	switch {
+	case c.SentTo != "" && gid.IsLocal(c.SentTo):
+		return CommentSending
+	case c.SentTo != "":
+		return CommentSent
+	case c.MaybeInAsanaSince != "":
+		return CommentMaybe
+	case c.ReturnedAt != "":
+		return CommentReturned
+	}
+	return ""
+}
+
+// DeskCommentSend is a thread comment to send to its Asana task (Issue #151 段 4, design 7
+// 章): Text and HTML as Asana gets them (signed when Auto), Author and Me the user it is
+// sent as (Me also for the check of a send that came back). Auto is a send by an agent by
+// itself: counted (desk.MaxAgentSendsPerHour), only the writer's own comment. Check, in
+// the write's transaction, is handed the comment as it is then (nil: none): an error
+// refuses the send (a confirmation made for another text).
+type DeskCommentSend struct {
+	GID        string
+	Text, HTML string
+	Author     UserRef
+	Me         string
+	Auto       bool
+	Check      func(c DeskCommentRow, anchorName string) error
+}
+
+// DeskCommentSent is a thread comment sent (or sent before: Already), as the story it is
+// (a local gid until Asana has it) and its state.
+type DeskCommentSent struct {
+	GID      string `json:"gid"`
+	TaskGID  string `json:"task_gid"`
+	StoryGID string `json:"story_gid,omitempty"`
+	State    string `json:"state"`
+	Already  bool   `json:"already,omitempty"`
+}
+
+// DeskMaybeComment is a thread comment that came back after it was sent (maybe in Asana),
+// with what was sent (Text, HTML, as Me) since Since, and when it came back. Taken are the
+// Asana stories other comments were found to be.
+type DeskMaybeComment struct {
+	GID, TaskGID      string
+	Text, HTML, Me    string
+	Since, ReturnedAt string
+	Taken             []string
+}
+
+// SentCommentQuery is what to look for in Asana of a thread comment that came back: a
+// comment on Task by Me with Text and HTML, made since Since, not one of Taken; Returned is
+// when it came back (not found before a while after it is not believed).
+type SentCommentQuery struct {
+	Task, Text, HTML, Me string
+	Since, Returned      time.Time
+	Taken                []string
+}
+
+// AgentSendLimitError refuses an agent's send by itself past desk.MaxAgentSendsPerHour
+// (PerTask: past desk.MaxAgentSendsPerTaskHour to one Asana task): Next is when one may
+// be sent again.
+type AgentSendLimitError struct {
+	PerTask bool
+	Next    time.Time
+}
+
+func (e *AgentSendLimitError) Error() string {
+	return fmt.Sprintf("agent だけで送れるのは 1 時間に %d 回 (1 つのタスクに %d 回) までです。次に送れるのは %s です。急ぐときは利用者に TUI で送ってもらってください",
+		desk.MaxAgentSendsPerHour, desk.MaxAgentSendsPerTaskHour, e.Next.Local().Format("15:04"))
 }
 
 // DeskRows are rows of the desk tables: what a delete removes (the store hands them to

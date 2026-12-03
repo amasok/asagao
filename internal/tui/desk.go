@@ -220,9 +220,15 @@ func (m *Model) noteDeskActivity() {
 func deskNotice(acts []readmodel.DeskActivity, after int64) string {
 	targets := map[string]map[string]bool{}
 	onlyTasks := map[bool]bool{false: true, true: true} // by the sync, by the others
+	var sends []string                                  // what agents sent to Asana by themselves (Issue #151 段 4), said first
 	for _, a := range acts {
 		if a.ID <= after {
 			break
+		}
+		if desk.Action(a.Action) == desk.ActionSendCommentAuto {
+			sends = append(sends, fmt.Sprintf("%s が「%s」に Asana のコメントを送りました",
+				format.DeskActor(a.By), truncateRunes(desk.OneLine(a.Name), 30)))
+			continue
 		}
 		who := ""
 		switch {
@@ -265,7 +271,10 @@ func deskNotice(acts []readmodel.DeskActivity, after int64) string {
 	if n := len(targets["同期"]); n > 0 {
 		sentences = append(sentences, fmt.Sprintf("同期で%sが %d 件変わりました", noun(true), n))
 	}
-	return strings.Join(sentences, "。")
+	if len(sends) > 1 {
+		sends = []string{fmt.Sprintf("%s ほか %d 件", sends[len(sends)-1], len(sends)-1)}
+	}
+	return strings.Join(append(sends, sentences...), "。")
 }
 
 // deskProjectActions are the activity of projects and sections (not of tasks).

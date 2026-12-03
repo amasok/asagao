@@ -251,13 +251,21 @@ func (w *deskWrite) markSentIn(t readmodel.DeskTaskRow, dst gid.Place, real stri
 }
 
 // deskCommentSent is called by replaceLocalStory, in its transaction: the desk comment
-// sent as local is in Asana now, and leaves the desk.
-func deskCommentSent(ctx context.Context, tx *sql.Tx, local string) error {
+// sent as local is in Asana now (as story real), and leaves the desk. A thread comment
+// (Issue #151 段 4) stays in its thread, sent (done): a record of what was sent.
+func deskCommentSent(ctx context.Context, tx *sql.Tx, local, real string) error {
 	cs, err := deskRows(ctx, tx, scanDeskComment, "SELECT "+deskCommentColumns+" FROM desk_comments WHERE "+deskSentAs("desk_comments"), local)
 	if err != nil || len(cs) == 0 {
 		return err
 	}
+	w := systemWrite(ctx, tx, time.Time{})
 	for _, c := range cs {
+		if desk.IsAnchor(c.TaskGID) && real != "" {
+			if err := repointSendTx(ctx, tx, deskRef(c.GID), gid.PlaceAsana, real, w.at); err != nil {
+				return err
+			}
+			continue
+		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM desk_comments WHERE gid = ?", c.GID); err != nil {
 			return err
 		}
@@ -265,7 +273,7 @@ func deskCommentSent(ctx context.Context, tx *sql.Tx, local string) error {
 			return err
 		}
 	}
-	return systemWrite(ctx, tx, time.Time{}).bumpRev()
+	return w.bumpRev()
 }
 
 // deskTasksSentAs are the desk tasks sent or being sent to Asana as g.
@@ -514,6 +522,10 @@ func deskReturnComment(ctx context.Context, tx *sql.Tx, local string, action des
 		}
 		if err := returnSendTx(w.ctx, w.tx, deskRef(c.GID), maybeSince, "", w.at); err != nil {
 			return err
+		}
+		if desk.IsAnchor(c.TaskGID) { // a thread comment (段 4): its Asana task
+			t.GID, t.ProjectGID = c.TaskGID, ""
+			t.Name, _ = anchorName(ctx, tx, c.TaskGID)
 		}
 		if err := w.log(action, t.GID, t.ProjectGID, t.Name); err != nil {
 			return err

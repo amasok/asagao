@@ -134,6 +134,7 @@ var deskTools = map[string]bool{
 	"send_to_asana": true, "copy_to_local": true, "delete_local_project": true,
 	"send_to_github":    true, // never in LocalOnlyHookRules: it writes to GitHub whatever its arguments
 	"add_local_comment": true, "get_local_thread": true,
+	"send_comment_to_asana": true, // never in LocalOnlyHookRules: it posts to Asana (Issue #151 段 4)
 }
 
 // deskTextArgs are the arguments of the tools that work on Asana only that hold text (a

@@ -39,6 +39,8 @@ type Ports struct {
 	// Desk and DeskQuery are the local-only (desk:) data's writes and reads (Issue #99).
 	Desk      DeskStore
 	DeskQuery DeskQueryStore
+	// AgentSend reads [local] agent_send from the settings again (Desk.AgentSend).
+	AgentSend func() (bool, error)
 	// PullLinks is the pull requests linked to tasks by hand (Issue #104).
 	PullLinks PullLinkWriter
 	// PullQuery reads them, as they are shown (nil: none).
@@ -107,7 +109,7 @@ func (u *UseCases) WithDesk(by, backupDir string) *UseCases {
 // as WithDesk said.
 func (u *UseCases) Desk(clock Clock) *Desk {
 	return &Desk{Store: u.ports.Desk, Clock: clock, By: u.deskBy, BackupDir: u.backupDir, Text: u.text,
-		GitHub: u.GitHubFields(clock, u.deskBy)}
+		GitHub: u.GitHubFields(clock, u.deskBy), AgentSend: u.ports.AgentSend}
 }
 
 // NewUseCases makes the use cases over ports, writing rich text with text.
@@ -234,7 +236,7 @@ func (u *UseCases) PushNow(loginHelp func(err error) string) PushNow {
 	if u.ports.Desk != nil { // after the push, the desk is settled (design.md 5 章), by asagao itself
 		clock := func() time.Time { return planNow(nil) }
 		p.Desk = &Desk{Store: u.ports.Desk, Clock: clock, By: desk.BySystem,
-			BackupDir: u.backupDir, Text: u.text, GitHub: u.GitHubFields(clock, desk.BySystem)}
+			BackupDir: u.backupDir, Text: u.text, GitHub: u.GitHubFields(clock, desk.BySystem), AgentSend: u.ports.AgentSend}
 	}
 	return p
 }

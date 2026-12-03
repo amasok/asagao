@@ -1,17 +1,21 @@
 package cli
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 
 	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
@@ -84,7 +88,151 @@ func (a *app) localThreadCmds() []*cobra.Command {
 		},
 	}
 	thread.Flags().BoolVar(&all, "all", false, "全部の発言を表示する")
-	return []*cobra.Command{comment, thread}
+	return []*cobra.Command{comment, thread, a.localSendCmd()}
+}
+
+// errSendNeedsTerminal refuses `local send` without a terminal nor --yes.
+var errSendNeedsTerminal = fmt.Errorf("端末で確かめるか、--dry-run の札を付けて --yes で送ってください (--yes は agent だけで送る扱いです)")
+
+// localSendCmd is `local send <desk:…>` (Issue #151 段 4, design 7 章): a thread comment
+// sent to its Asana task as an Asana comment. In a terminal, run by the user (cli), it shows
+// what is sent and asks y/N (a confirmed send). With --yes (and the --dry-run's札 as
+// --confirm) it is a send by an agent by itself: only the writer's own comment, counted,
+// signed. The agent's CLI (cli:agent) sends only so, also in a terminal.
+func (a *app) localSendCmd() *cobra.Command {
+	var yes bool
+	var confirm string
+	cmd := &cobra.Command{
+		Use:   "send <発言の desk: の gid> [--dry-run] [--yes --confirm <札>]",
+		Short: "手元の会話の発言を、Asana のタスクのコメントとして送る",
+		Long: "手元の会話の発言 1 つを、その Asana のタスクに、ログインしているあなたのコメントとして送ります。メンバーに通知が飛び、取り消せません。\n" +
+			"端末で動かすと、送る中身を見せて y/N を聞きます。\n" +
+			"--yes は agent だけで送る扱いです: --dry-run で出た札を --confirm に付けます。送れるのは書き手自身の発言だけ、1 時間に 10 回 (1 つのタスクに 3 回) まで、末尾に「— asagao から cli:agent が送信」を付けます。設定 [local] agent_send = false で止まります。\n" +
+			"端末での y/N は手すりです (agent は端末を装えます)。守りの境目は Claude Code の許可の確認です。",
+		Example: "  asagao local send desk:1a2b3c4d5e6f7a8b\n  asagao local send desk:1a2b3c4d5e6f7a8b --dry-run\n  asagao local send desk:1a2b3c4d5e6f7a8b --yes --confirm 0123456789abcdef0123",
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx := cmd.Context()
+			terminal := terminalIO(cmd)
+			auto := yes || a.actor() != desk.ByCLI || (a.dryRun && !terminal) // (a dry run outside a terminal is for --yes)
+			if !auto && !a.dryRun && !terminal {
+				return errSendNeedsTerminal
+			}
+			if yes && !a.dryRun && confirm == "" {
+				return fmt.Errorf("--yes には --confirm <札> が要ります。先に --dry-run で送る中身と札を出してください")
+			}
+			if auto && !yes && !a.dryRun {
+				return errSendNeedsTerminal
+			}
+			st, err := a.openStore(ctx)
+			if err != nil {
+				return err
+			}
+			defer st.Close()
+			d := st.App.Desk(time.Now)
+			res, err := d.SendComment(ctx, usecase.CommentSendInput{GID: args[0], Auto: auto, DryRun: true})
+			if err != nil {
+				return err
+			}
+			pv := res.Preview
+			w := cmd.OutOrStdout()
+			if a.dryRun {
+				if a.json {
+					return a.printJSON(pv)
+				}
+				printCommentPreview(w, pv, auto)
+				return nil
+			}
+			if !auto {
+				printCommentPreview(w, pv, false)
+				fmt.Fprint(w, "送りますか？ [y/N] ")
+				if !readYes(cmd.InOrStdin()) {
+					fmt.Fprintln(w, "送りませんでした")
+					return nil
+				}
+				confirm = pv.Confirm
+			}
+			res, err = d.SendComment(ctx, usecase.CommentSendInput{GID: args[0], Auto: auto, Confirm: confirm})
+			if err != nil {
+				return err
+			}
+			if res.Sent.Already && res.Sent.State == readmodel.CommentSent {
+				return a.printLocalSend(cmd, res.Sent, true, "もう Asana に送ってあります")
+			}
+			rep := a.pushUseCase(st).Run(ctx, a.pushConnect(st), usecase.PushTarget{})
+			rep.Drop(takeDiscards(ctx, st, w, !a.json))
+			sent := res.Sent
+			if c, _, err := d.ThreadComment(ctx, args[0]); err == nil {
+				sent.State, sent.StoryGID = c.SendState(), c.SentTo
+			}
+			done := "Asana に送りました"
+			if sent.State != readmodel.CommentSent {
+				done = "Asana に送るよう積みました"
+			}
+			return a.printLocalSend(cmd, sent, sent.State == readmodel.CommentSent, a.pushText(ctx, st, rep, done))
+		},
+	}
+	cmd.Flags().BoolVar(&yes, "yes", false, "確かめずに送る (agent だけで送る扱い。--confirm に --dry-run の札)")
+	cmd.Flags().StringVar(&confirm, "confirm", "", "--dry-run が出した札")
+	return a.addDryRunFlag(cmd)
+}
+
+// printCommentPreview prints what a send of a thread comment sends.
+func printCommentPreview(w io.Writer, pv *usecase.CommentSendPreview, auto bool) {
+	where := desk.OneLine(termsafe.String(pv.TaskName))
+	if len(pv.Projects) > 0 {
+		ps := make([]string, len(pv.Projects))
+		for i, p := range pv.Projects {
+			ps[i] = desk.OneLine(termsafe.String(p))
+		}
+		where += " (" + strings.Join(ps, ", ") + ")"
+	}
+	fmt.Fprintln(w, "Asana のコメントとして送ります")
+	fmt.Fprintf(w, "  行き先: %s  %s\n", where, pv.TaskGID)
+	fmt.Fprintf(w, "  書いた人: %s   あなたのコメントとして送られ、メンバーに通知が飛びます\n", format.ThreadWho(pv.Author))
+	lines := format.ThreadText(pv.Text)
+	for i, l := range lines {
+		if i == 8 {
+			fmt.Fprintf(w, "  （ほか %d 行は省略）\n", len(lines)-8)
+			break
+		}
+		fmt.Fprintln(w, "  "+l)
+	}
+	if pv.Signature != "" {
+		fmt.Fprintf(w, "  末尾に付ける署名: %s\n", pv.Signature)
+	}
+	if pv.State != "" {
+		fmt.Fprintf(w, "  今: %s\n", format.ThreadSent(pv.State, "", "", time.Local))
+	}
+	if auto {
+		fmt.Fprintf(w, "  札: %s  (送るには --yes --confirm %s)\n", pv.Confirm, pv.Confirm)
+	}
+}
+
+// printLocalSend prints the send of a thread comment.
+func (a *app) printLocalSend(cmd *cobra.Command, s readmodel.DeskCommentSent, sent bool, text string) error {
+	if a.json {
+		return a.printJSON(struct {
+			readmodel.DeskCommentSent
+			Sent bool `json:"sent"`
+		}{s, sent})
+	}
+	fmt.Fprintln(cmd.OutOrStdout(), text)
+	return nil
+}
+
+// terminalIO reports whether cmd reads from and writes to a terminal (replaced in tests).
+var terminalIO = func(cmd *cobra.Command) bool {
+	in, ok1 := cmd.InOrStdin().(*os.File)
+	out, ok2 := cmd.OutOrStdout().(*os.File)
+	return ok1 && ok2 && term.IsTerminal(int(in.Fd())) && term.IsTerminal(int(out.Fd()))
+}
+
+// readYes reads one line from in: whether it is y or yes.
+func readYes(in io.Reader) bool {
+	line, _ := bufio.NewReader(in).ReadString('\n') // the whole line: "y but wait" is not a yes
+	line = strings.ToLower(strings.TrimSpace(line))
+	return line == "y" || line == "yes"
 }
 
 // readWholeThread reads the newest usecase.ThreadLimit comments of the thread of g, or
@@ -117,7 +265,11 @@ func readWholeThread(ctx context.Context, q usecase.Query, g string, all bool) (
 // line.
 func printThread(w io.Writer, cs []readmodel.DeskCommentRow) {
 	for _, c := range cs {
-		fmt.Fprintln(w, "  "+format.ThreadHeading(c.CreatedBy, c.CreatedAt, c.GID, time.Local))
+		head := format.ThreadHeading(c.CreatedBy, c.CreatedAt, c.GID, time.Local)
+		if sent := format.ThreadSent(c.SendState(), c.SentAt, c.SentBy, time.Local); sent != "" {
+			head += "  " + sent
+		}
+		fmt.Fprintln(w, "  "+head)
 		for _, l := range format.ThreadText(c.TextMD) {
 			fmt.Fprintln(w, "  "+l)
 		}

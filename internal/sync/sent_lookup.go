@@ -154,6 +154,72 @@ func (s *Syncer) FindSentTask(ctx context.Context, q readmodel.SentTaskQuery) (r
 	return s.Pusher().FindSentTask(ctx, q)
 }
 
+// ErrOtherAccount reports that a thread comment that came back was sent as another user
+// than the one logged in: this account cannot tell it is not there.
+var ErrOtherAccount = errors.New("the comment was sent as another user: it is looked for when that user is logged in")
+
+// FindSentComment looks in Asana for the comment a thread comment's send may have made
+// (Issue #151 段 4, design 7 章): as an add_comment's is looked for (findComment), a
+// comment on q.Task by the user, made since q.Since, with the same text, and not the result
+// of something else. Its GID is "" when there is none (also when the task is gone: 404)
+// a while after the send came back; an error means it could not be told (offline, a 403,
+// too soon, another user logged in than the one it was sent as).
+func (s *Pusher) FindSentComment(ctx context.Context, q readmodel.SentCommentQuery) (readmodel.SentTask, error) {
+	if s.API == nil {
+		return readmodel.SentTask{}, ErrOffline
+	}
+	me, err := s.whoAmI(ctx)
+	if err != nil {
+		return readmodel.SentTask{}, err
+	}
+	if q.Me == "" || me != q.Me {
+		return readmodel.SentTask{}, ErrOtherAccount
+	}
+	if err := s.sameAccount(ctx); err != nil {
+		return readmodel.SentTask{}, err
+	}
+	stories, err := s.API.Stories(ctx, q.Task)
+	if isNotFound(err) {
+		return readmodel.SentTask{}, nil // the task is gone, and the comment with it
+	}
+	if err != nil {
+		return readmodel.SentTask{}, err
+	}
+	used, err := s.taken(ctx, readmodel.ResultStory)
+	if err != nil {
+		return readmodel.SentTask{}, err
+	}
+	for _, g := range q.Taken {
+		used[g] = true
+	}
+	f := finder{since: q.Since.Add(s.API.ClockOffset() - clockSkew), me: me}
+	var found []model.Story
+	for _, st := range stories {
+		if !used[st.GID] && st.Type == "comment" && st.CreatedBy != nil && st.CreatedBy.GID == me &&
+			f.recent(st.CreatedAt) && sameComment(st, q.Text, q.HTML) {
+			found = append(found, st)
+		}
+	}
+	if len(found) > 0 {
+		first := found[0]
+		for _, st := range found[1:] {
+			if st.CreatedAt.Before(first.CreatedAt) {
+				first = st
+			}
+		}
+		return readmodel.SentTask{GID: first.GID, Several: len(found) > 1}, nil
+	}
+	if s.clock().Sub(q.Returned) < settleDefault {
+		return readmodel.SentTask{}, ErrNotSettled
+	}
+	return readmodel.SentTask{}, nil
+}
+
+// FindSentComment: see Pusher.FindSentComment.
+func (s *Syncer) FindSentComment(ctx context.Context, q readmodel.SentCommentQuery) (readmodel.SentTask, error) {
+	return s.Pusher().FindSentComment(ctx, q)
+}
+
 // CreateProjectUnchecked creates a project named name in team teamGID of the default
 // workspace, as CreateProject does, but does not look for it when the request fails:
 // unknown reports a failure that may have made it (a 5xx, a dropped connection), for the

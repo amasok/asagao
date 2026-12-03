@@ -531,7 +531,7 @@ func TestAsanaSideLeavesOtherPlacesSends(t *testing.T) {
 		if err := deskReturnSend(ctx, tx, "local:zzz", desk.ActionReturn, true, testNow); err != nil {
 			return err
 		}
-		return deskCommentSent(ctx, tx, res.TaskGID)
+		return deskCommentSent(ctx, tx, res.TaskGID, "")
 	}))
 	must(t, s.tx(ctx, func(tx *sql.Tx) error { return deskTaskSent(ctx, tx, res.TaskGID, "9001") }))
 	if got := sentRowsByDesk(t, s)[other]; got != want {
