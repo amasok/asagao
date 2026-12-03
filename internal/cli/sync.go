@@ -52,6 +52,13 @@ func (a *app) syncCmd() *cobra.Command {
 				for i, d := range res.Push.Discarded {
 					ids[i] = d.ID
 				}
+				for _, p := range res.Providers { // GitHub's (#106)
+					if p.Push != nil {
+						for _, d := range p.Push.Discarded {
+							ids = append(ids, d.ID)
+						}
+					}
+				}
 				_ = st.App.Outbox().MarkDiscardsNotified(ctx, ids)
 				return a.printJSON(res)
 			}
@@ -65,6 +72,9 @@ func (a *app) syncCmd() *cobra.Command {
 				if p.Conflicts+p.Failed > 0 {
 					fmt.Fprintln(cmd.OutOrStdout(), "  → `asagao outbox list` で確認してください")
 				}
+			}
+			for _, p := range res.Providers {
+				a.printProviderPush(cmd, p)
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "同期しました（%s）: ワークスペース %d / プロジェクト %d（ほかに一覧だけ %d）/ 取得したタスク %d / 削除 %d / リクエスト %d（%s）\n",
 				kind, res.Workspaces, res.Projects, res.Listed, res.Tasks, res.Pruned, res.Requests, res.Duration.Round(100*time.Millisecond))
@@ -104,4 +114,24 @@ func (a *app) syncCmd() *cobra.Command {
 		},
 	})
 	return cmd
+}
+
+// printProviderPush says what a sync sent of the changes queued for a place other than
+// Asana (GitHub's fields, Issue #106), and why the rest wait.
+func (a *app) printProviderPush(cmd *cobra.Command, p readmodel.PlaceSyncResult) {
+	push := p.Push
+	if push == nil {
+		return
+	}
+	out := cmd.OutOrStdout()
+	if push.Sent+push.Conflicts+push.Failed+len(push.Discarded) > 0 {
+		fmt.Fprintf(out, "GitHub の未送信の変更: 送信 %d / 競合 %d / 失敗 %d / 破棄 %d\n",
+			push.Sent, push.Conflicts, push.Failed, len(push.Discarded))
+		if push.Conflicts+push.Failed > 0 {
+			fmt.Fprintln(out, "  → `asagao outbox list` で確認してください")
+		}
+	}
+	if msg := readmodel.GitHubHeldMessage(push.Held, push.HeldUntil, a.githubUsesGH()); msg != "" {
+		fmt.Fprintf(out, "%s（未送信 %d 件）\n", msg, push.Remaining)
+	}
 }

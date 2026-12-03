@@ -36,7 +36,7 @@ func (s *Store) GitHubProjectRows(ctx context.Context, specs []string) ([]readmo
 	}
 	in, args := specsIn(specs)
 	rows, err := s.db.QueryContext(ctx, `SELECT p.spec, p.id, p.owner, p.owner_kind, p.number, p.title, p.closed, p.fields,
-		p.hidden, p.missing, p.updated_at, p.complete_at, p.fetched_at,
+		p.hidden, p.missing, p.updated_at, p.complete_at, p.fetched_at, p.can_update,
 		(SELECT count(*) FROM gh_project_items i WHERE p.id <> '' AND i.project_id = p.id),
 		(SELECT count(*) FROM gh_project_items i WHERE p.id <> '' AND i.project_id = p.id AND i.state NOT IN ('closed', 'merged'))
 		FROM gh_projects p WHERE p.spec IN `+in, args...)
@@ -49,7 +49,7 @@ func (s *Store) GitHubProjectRows(ctx context.Context, specs []string) ([]readmo
 		var p readmodel.GitHubProjectRow
 		var fields string
 		if err := rows.Scan(&p.Spec, &p.ID, &p.Owner, &p.OwnerKind, &p.Number, &p.Title, &p.Closed, &fields,
-			&p.Hidden, &p.Missing, &p.UpdatedAt, &p.CompleteAt, &p.FetchedAt, &p.Items, &p.OpenItems); err != nil {
+			&p.Hidden, &p.Missing, &p.UpdatedAt, &p.CompleteAt, &p.FetchedAt, &p.CanUpdate, &p.Items, &p.OpenItems); err != nil {
 			return nil, err
 		}
 		_ = termsafe.Unmarshal([]byte(fields), &p.Fields)

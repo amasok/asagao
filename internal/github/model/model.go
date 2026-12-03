@@ -152,6 +152,8 @@ type Project struct {
 	Closed    bool
 	UpdatedAt time.Time
 	Fields    []ProjectField
+	// CanUpdate is viewerCanUpdate: the viewer may change the project's items (Issue #106).
+	CanUpdate bool
 }
 
 // The kinds of a project's owner.

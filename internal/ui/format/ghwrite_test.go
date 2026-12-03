@@ -1,0 +1,35 @@
+package format
+
+import (
+	"testing"
+
+	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/readmodel"
+)
+
+// A change of a GitHub field says the field and the value as shown; a cleared one says so;
+// GitHub's text goes through termsafe.
+func TestDescribeGitHubSetField(t *testing.T) {
+	op := outbox.Op{Kind: outbox.KindGitHubSetField, TaskName: "Projects を読む", Payload: map[string]any{
+		"project": "gh:PVT_1", "field": "F_1", "field_name": "Status", "type": "single_select", "value": "O_1", "display": "Done\x1b[31m"}}
+	if got := DescribeOp(op); got != "Projects を読む: GitHub の Status を「Done[31m」に" {
+		t.Errorf("got %q", got)
+	}
+	op.Payload["value"] = nil
+	if got := DescribeChange(op); got != "GitHub の Status を空に" {
+		t.Errorf("got %q", got)
+	}
+}
+
+// A change dropped for GitHub's reasons says why.
+func TestDiscardLineGitHub(t *testing.T) {
+	d := readmodel.Discard{Kind: outbox.KindGitHubSetField, TaskName: "item", Summary: "GitHub の Status を「Done」に",
+		Reason: readmodel.DiscardReasonGitHubLoggedOut, Place: "github"}
+	if got := DiscardLine(d); got != "「item」: GitHub の Status を「Done」に（GitHub からログアウトしました）" {
+		t.Errorf("got %q", got)
+	}
+	d.Reason = "github_item_gone"
+	if got := DiscardLine(d); got != "「item」: GitHub の Status を「Done」に（Item が Project から外されていました）" {
+		t.Errorf("got %q", got)
+	}
+}

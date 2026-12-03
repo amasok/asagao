@@ -148,7 +148,7 @@ asagao search 手順 --where local
 |----------|------|
 | `inbox [--unread] [--limit N]` | 受信トレイ（Asana の通知）を新しい順に表示（`●` が未読。取得できないときは理由と最近の更新を表示） |
 | `inbox read <ID>... [--all]` / `inbox unread <ID>...` | 通知を既読にする / 未読に戻す（ID は一覧の右端。末尾の数桁でも可） |
-| `outbox list` | 未送信の変更・競合・失敗を一覧表示 |
+| `outbox list` | 未送信の変更・競合・失敗を一覧表示（GitHub の Project のフィールドの変更も。`--json` の `place` が `"github"`） |
 | `outbox resolve <id> --keep local\|remote` | 競合を解決（こちらの値で上書き / Asana の値を採用） |
 | `outbox retry <id>` / `outbox discard <id>` | 失敗した変更を再送 / 変更を取り消す |
 | `outbox discarded [--limit N]` | 破棄した変更（Asana で削除されていたもの・初期化で消したもの）を、書いた内容の全文つきで新しい順に表示。残るのは新しい 500 件まで（まだ知らせていないものは、古くても残る）。`--json` の `reason` は、初期化で消したものは `"reset"`、それ以外は Asana の応答を述べる文（書き込みのコマンドの `--json` と MCP の `discarded` も同じ） |
@@ -180,13 +180,14 @@ amasok/asagao#131 決済の API にタイムアウトを付ける  [オープン
 
 ### GitHub の Project
 
-[GitHub の Project](github.md#projects)（設定 `[github] projects`）を同期しているときに読めます。どれも読み取りだけで、書き換えのコマンド（`task done`・`task update`・`comment add` など）に `gh:` の id を渡すと「GitHub のものは読み取りだけです」と断ります。
+[GitHub の Project](github.md#projects)（設定 `[github] projects`）を同期しているときに読めます。変えられるのは `task field` で Project のフィールドだけで、ほかの書き換えのコマンド（`task done`・`task update`・`comment add` など）に `gh:` の id を渡すと「GitHub のものは読み取りだけです」と断ります。
 
 | コマンド | 内容 |
 |----------|------|
 | `task list --where github [--project <Project>] [--group-by <フィールド>]` | Project の Item の一覧。`--project` は名前・`owner/番号`・`gh:PVT_…` の id（`--where github` なら GitHub だけを探す）。`--group-by` は単一選択と Iteration のフィールドの名前か id |
 | `task list --where all` / `search <キーワード>...` | Asana・手元のあとに、Item も出す（`search` はキャッシュの Item のタイトルと `<repo>#<番号>` を探す。GitHub には検索を送らない） |
-| `task show gh:PVTI_…` | Item の詳細（フィールド・本文・コメント・つながっている PR）。詳細を取ってから 5 分より古ければ取り直してから出す。`--json` は MCP の `get_task` の `task` と同じ形（`github` のキー） |
+| `task show gh:PVTI_…` | Item の詳細（フィールド・本文・コメント・つながっている PR）。詳細を取ってから 5 分より古ければ取り直してから出す。`--json` は MCP の `get_task` の `task` と同じ形（`github` のキー。`fields` に Project の全部のフィールドと `id`・`options`・`iterations`、`can_update`） |
+| `task field gh:PVTI_… <フィールド> [値] [--clear]` | Item の Project のフィールドを変えて、すぐ GitHub に送る（送れなければ積んで、次の同期で送る）。フィールド・選択肢・Iteration は名前（大文字小文字を区別しない）か id、日付は相対も。`--add-option` は断る。`--json` は `place: "github"`・`sent`・`note`。値・権限・上限は [GitHub の「書き込み」](github.md#書き込みフィールドを変える) |
 | `project list` | 手元のプロジェクトのあとに、`◇ owner/番号 名前` で Project を出す（`--json` は `github` のキー） |
 | `project show <Project>` | Project の owner・番号・URL・フィールド・Item の数（Asana には問い合わせない） |
 

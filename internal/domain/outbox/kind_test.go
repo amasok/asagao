@@ -54,8 +54,8 @@ func declaredKinds(t *testing.T) map[Kind]string {
 // Every declared kind has a spec, and AllKinds lists exactly the declared kinds.
 func TestEveryKindHasASpec(t *testing.T) {
 	declared := declaredKinds(t)
-	if len(declared) != 37 {
-		t.Errorf("%d kinds declared, want 37 (update this number with the kind and its spec)", len(declared))
+	if len(declared) != 38 {
+		t.Errorf("%d kinds declared, want 38 (update this number with the kind and its spec)", len(declared))
 	}
 	all := AllKinds()
 	for k, name := range declared {

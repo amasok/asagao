@@ -56,7 +56,7 @@ func (s *Store) ResetUpTo(ctx context.Context, upTo int64, now time.Time) (unsen
 	var files []string
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		var maxID int64
-		if err := tx.QueryRowContext(ctx, "SELECT count(*), COALESCE(max(id), 0) FROM outbox").Scan(&unsent, &maxID); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT count(*), COALESCE(max(id), 0) FROM outbox WHERE place = 'asana'").Scan(&unsent, &maxID); err != nil {
 			return err
 		}
 		if upTo != AnyUnsent && maxID > upTo {
@@ -90,7 +90,8 @@ func (s *Store) ResetUpTo(ctx context.Context, upTo int64, now time.Time) (unsen
 		// Unsent changes deleted with force are recorded (with what the user wrote) as
 		// dropped changes, so the front ends tell the user once and the text can be copied.
 		// Older records belong to the old data and go.
-		if _, err := tx.ExecContext(ctx, "DELETE FROM discarded_changes"); err != nil {
+		// GitHub's (#106) belong to GitHub's data: Asana's reset leaves them.
+		if _, err := tx.ExecContext(ctx, "DELETE FROM discarded_changes WHERE place = 'asana'"); err != nil {
 			return err
 		}
 		// The local-only data stays (Issue #99). What was sent of it: re-pointed when Asana
@@ -99,7 +100,7 @@ func (s *Store) ResetUpTo(ctx context.Context, upTo int64, now time.Time) (unsen
 		if err := deskSettleTx(ctx, tx, now); err != nil {
 			return err
 		}
-		idRows, err := tx.QueryContext(ctx, "SELECT id FROM outbox ORDER BY id")
+		idRows, err := tx.QueryContext(ctx, "SELECT id FROM outbox WHERE place = 'asana' ORDER BY id")
 		if err != nil {
 			return err
 		}
@@ -136,7 +137,7 @@ func (s *Store) ResetUpTo(ctx context.Context, upTo int64, now time.Time) (unsen
 			"time_entries",
 			"task_custom_fields", "project_custom_fields", "custom_fields", "task_dependencies", "task_refs",
 			"tasks", "sections", "project_members", "status_updates", "projects", "tags", "users",
-			"workspaces", "outbox", "sync_state",
+			"workspaces", "sync_state",
 			"notifications",
 			"goal_supports", "goals", "time_periods", "portfolio_items", "portfolios",
 		} {
@@ -144,7 +145,8 @@ func (s *Store) ResetUpTo(ctx context.Context, upTo int64, now time.Time) (unsen
 				return err
 			}
 		}
-		return nil
+		_, err = tx.ExecContext(ctx, "DELETE FROM outbox WHERE place = 'asana'")
+		return err
 	})
 	if err != nil {
 		return unsent, err

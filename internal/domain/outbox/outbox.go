@@ -157,6 +157,9 @@ type Op struct {
 	SentAt     string `json:"sent_at,omitempty"`
 	LastSentAt string `json:"last_sent_at,omitempty"`
 	Verify     bool   `json:"verify,omitempty"`
+	// Place is the outbox place column for an entry sent elsewhere than to Asana
+	// ("github", Issue #106); "" for Asana's (left out of the JSON, as before).
+	Place string `json:"place,omitempty"`
 }
 
 // MoveTarget is where a task created in Asana still has to be moved: a create sends the

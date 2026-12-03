@@ -148,6 +148,9 @@ func TestHookRulesOddCalls(t *testing.T) {
 		{"set_parent under an asana task", "", "mcp__asana__set_parent", map[string]any{"gid": d, "parent": "t1"}, false},
 		{"update_project asana", "", "mcp__asana__update_project", map[string]any{"project": "p1"}, false},
 		{"update_project by gid arg only", "", "mcp__asana__update_project", map[string]any{"gid": d}, false},
+		// A GitHub item's fields are written to GitHub: always asked (#106).
+		{"update_task a GitHub item", "", "mcp__asana__update_task", map[string]any{"gid": "gh:PVTI_1", "custom_fields": map[string]any{"Status": "Done"}}, false},
+		{"update_task a GitHub item named desk-like", "", "mcp__asana__update_task", map[string]any{"gid": "gh:desk:1"}, false},
 	} {
 		if got := AllowLocalOnlyCall(tc.server, tc.tool, tc.in); got != tc.want {
 			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)

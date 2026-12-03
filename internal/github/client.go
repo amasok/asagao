@@ -61,6 +61,8 @@ type APIError struct {
 	Message string
 	Type    string
 	Path    []string
+	// Refused: GitHub answered and refused what was asked (Answered).
+	Refused bool
 }
 
 func (e *APIError) Error() string {
@@ -232,7 +234,8 @@ func (c *Client) answer(resp *http.Response, raw []byte) (Response, error) {
 		if msg == "" {
 			msg = first.Message
 		}
-		return Response{}, &APIError{Status: resp.StatusCode, Message: c.clip(msg, maxMessage), Type: first.Type, Path: first.Path}
+		return Response{}, &APIError{Status: resp.StatusCode, Message: c.clip(msg, maxMessage), Type: first.Type, Path: first.Path,
+			Refused: resp.StatusCode >= 400 && resp.StatusCode < 500}
 	}
 	if decodeErr != nil {
 		return Response{}, &APIError{Status: resp.StatusCode, Message: "the answer is not JSON"}
@@ -242,7 +245,7 @@ func (c *Client) answer(resp *http.Response, raw []byte) (Response, error) {
 		if len(errs) > 0 {
 			msg = first.Message
 		}
-		return Response{}, &APIError{Status: resp.StatusCode, Message: msg, Type: first.Type, Path: first.Path}
+		return Response{}, &APIError{Status: resp.StatusCode, Message: msg, Type: first.Type, Path: first.Path, Refused: len(errs) > 0}
 	}
 	return Response{Data: body.Data, Errors: errs, Rate: c.rateOf(body.Data, resp.Header)}, nil
 }

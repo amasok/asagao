@@ -91,7 +91,7 @@ func (s *Pusher) Push(ctx context.Context) (res PushResult, err error) {
 	}
 	defer unlock()
 	if err := s.checkPushAccount(ctx); err != nil {
-		res.Remaining, _, _, _ = s.Store.OutboxCounts(context.WithoutCancel(ctx))
+		res.Remaining, _, _, _ = s.Store.AsanaOutboxCounts(context.WithoutCancel(ctx))
 		return res, err
 	}
 	res, _, err = s.pushLocked(ctx, &dropState{})
@@ -127,7 +127,7 @@ func (s *Pusher) lock(ctx context.Context, res *PushResult) (func(), error) {
 	unlock, err := s.Store.TryLockPush()
 	if errors.Is(err, readmodel.ErrPushBusy) {
 		res.Busy = true
-		res.Remaining, _, _, _ = s.Store.OutboxCounts(ctx)
+		res.Remaining, _, _, _ = s.Store.AsanaOutboxCounts(ctx)
 	}
 	return unlock, err
 }
@@ -183,7 +183,7 @@ func (s *Pusher) pushPass(ctx context.Context, after int64, drops *dropState) (r
 		}
 	}
 	defer func() { // report what is still queued (offline, waiting, or to be verified)
-		res.Remaining, _, _, _ = s.Store.OutboxCounts(context.WithoutCancel(ctx))
+		res.Remaining, _, _, _ = s.Store.AsanaOutboxCounts(context.WithoutCancel(ctx))
 	}()
 	verified := map[int64]bool{} // checked in Asana during this push (at most once each)
 	// The account is checked only before dropping anything (dropGone), not here: only Run

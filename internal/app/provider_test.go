@@ -15,13 +15,18 @@ import (
 )
 
 type fakeProvider struct {
-	syncs int
-	err   error
-	res   readmodel.PlaceSyncResult
+	syncs  int
+	pushes int
+	err    error
+	res    readmodel.PlaceSyncResult
 }
 
 func (f *fakeProvider) Place() gid.Place                      { return gid.PlaceGitHub }
 func (f *fakeProvider) Details(context.Context, string) error { return nil }
+func (f *fakeProvider) Push(context.Context) (readmodel.PushResult, error) {
+	f.pushes++
+	return readmodel.PushResult{}, f.err
+}
 func (f *fakeProvider) Pull(context.Context, readmodel.PullSpec) (readmodel.FetchedPull, error) {
 	return readmodel.FetchedPull{}, ghmodel.ErrPullNotFound
 }

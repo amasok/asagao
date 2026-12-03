@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/amasok/asagao/internal/readmodel"
@@ -36,7 +37,7 @@ func (s *Store) UnsentCount(ctx context.Context) (int, error) {
 // UnsentState is the number of unsent changes and the id of the newest one (0 if none):
 // what a user confirms before a reset (see ResetUpTo).
 func (s *Store) UnsentState(ctx context.Context) (n int, newest int64, err error) {
-	err = s.db.QueryRowContext(ctx, "SELECT count(*), COALESCE(max(id), 0) FROM outbox").Scan(&n, &newest)
+	err = s.db.QueryRowContext(ctx, "SELECT count(*), COALESCE(max(id), 0) FROM outbox WHERE place = 'asana'").Scan(&n, &newest)
 	return n, newest, err
 }
 
@@ -47,7 +48,7 @@ func (s *Store) UnsentState(ctx context.Context) (n int, newest int64, err error
 // changes to a new file in backupDir; if that fails nothing is deleted.
 func (s *Store) ResetWithBackup(ctx context.Context, backupDir string, upTo int64, now time.Time) (ResetResult, error) {
 	var res ResetResult
-	ops, err := s.ListOps(ctx)
+	ops, err := s.queryOps(ctx, "WHERE o.place = 'asana'") // GitHub's stay (#106)
 	if err != nil {
 		return res, err
 	}
@@ -61,6 +62,7 @@ func (s *Store) ResetWithBackup(ctx context.Context, backupDir string, upTo int6
 	if err != nil {
 		return res, err
 	}
+	discarded = slices.DeleteFunc(discarded, func(d Discard) bool { return d.Place != "" })
 	if len(ops)+len(discarded) > 0 {
 		account, _ := s.SyncState(ctx, keyMeGID)
 		path, err := writeResetBackup(backupDir, ResetBackup{CreatedAt: formatTime(now), Account: account, Outbox: ops, Discarded: discarded}, now)

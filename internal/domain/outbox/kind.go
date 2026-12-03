@@ -1,6 +1,10 @@
 package outbox
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/amasok/asagao/internal/domain/gid"
+)
 
 // Kind is what an outbox entry does (the outbox kind column). It is stored as its string,
 // so the values of the constants must never change.
@@ -24,6 +28,8 @@ const (
 	SubjectNotification
 	// SubjectEnumOption: an enum option ("local:..." until Asana created it).
 	SubjectEnumOption
+	// SubjectGitHubItem: an item of a GitHub project ("gh:PVTI_…", Issue #106).
+	SubjectGitHubItem
 )
 
 // Spec is what the rules of the outbox need to know about a kind.
@@ -33,6 +39,9 @@ type Spec struct {
 	// Creates is whether sending the entry creates something in Asana, so that sending it
 	// twice would create it twice (see SafeToResend).
 	Creates bool
+	// Place is the service the entry is sent to (the outbox place column, Issue #106): the
+	// zero value is Asana's.
+	Place gid.Place
 }
 
 // specs holds every kind. A kind missing here is a bug: TestEveryKindHasASpec and the
@@ -75,9 +84,11 @@ var specs = map[Kind]Spec{
 	KindCreateEnumOption:   {Subject: SubjectEnumOption, Creates: true},
 	KindAddFieldSetting:    {Subject: SubjectProject},
 	KindRemoveFieldSetting: {Subject: SubjectProject},
+
+	KindGitHubSetField: {Subject: SubjectGitHubItem, Place: gid.PlaceGitHub},
 }
 
-// AllKinds returns every kind, sorted.
+// AllKinds returns every kind, of every place, sorted.
 func AllKinds() []Kind {
 	ks := make([]Kind, 0, len(specs))
 	for k := range specs {
@@ -85,6 +96,28 @@ func AllKinds() []Kind {
 	}
 	slices.Sort(ks)
 	return ks
+}
+
+// KindsOf returns the kinds sent to place p, sorted (Asana's sync engine knows Asana's,
+// GitHub's provider GitHub's).
+func KindsOf(p gid.Place) []Kind {
+	var ks []Kind
+	for _, k := range AllKinds() {
+		if specs[k].Place == p {
+			ks = append(ks, k)
+		}
+	}
+	return ks
+}
+
+// PlaceOfKind returns the place an entry of kind k is sent to (PlaceUnknown for a kind this
+// version does not know).
+func PlaceOfKind(k Kind) gid.Place {
+	s, ok := specs[k]
+	if !ok {
+		return gid.PlaceUnknown
+	}
+	return s.Place
 }
 
 // SpecOf returns the spec of kind k; ok is false for a kind this version does not know

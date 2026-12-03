@@ -5,12 +5,15 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/amasok/asagao/internal/domain/gid"
 )
 
 // Every kind lists the keys of its payload that hold gids, and each of them is a key its
 // payload struct has: a kind added later, or a key renamed, cannot slip past the check.
 func TestEveryKindListsItsGIDKeys(t *testing.T) {
-	for _, k := range AllKinds() {
+	for _, k := range KindsOf(gid.PlaceAsana) { // GitHub's entries are checked by CheckGitHubOnly
+
 		keys, ok := gidKeys[k]
 		if !ok {
 			t.Errorf("%s: no gid keys listed (add it to gidKeys in asanaonly.go, [] when it names no gid)", k)

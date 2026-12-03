@@ -33,6 +33,7 @@ var mayBeNil = map[string]string{
 	// Issue #105: the entry point sets the GitHub Projects of its settings (cli: WithGitHubScope)
 	"app.UseCases.githubScope": "nil shows no GitHub Project: the entry point sets the settings' (WithGitHubScope)",
 	"app.Query.Scope":          "nil shows no GitHub Project (UseCases.githubScope)",
+	"app.GitHubFields.Scope":   "nil changes no GitHub Project's item (UseCases.githubScope; Issue #106)",
 	"app.GitHubScope.reload":   "nil never reads the settings again (a one-shot command)",
 }
 

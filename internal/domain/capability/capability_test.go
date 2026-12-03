@@ -40,11 +40,11 @@ func TestAsanaTableHasEverything(t *testing.T) {
 	}
 }
 
-// GitHub is only read: no field, no send, no fetch through Asana's ways; its projects'
-// items group by their fields and have a page on the web (#105).
+// GitHub: an item's fields are sent (#106), nothing else is written; no fetch through
+// Asana's ways; its projects' items group by their fields and have a page on the web (#105).
 func TestGitHubTable(t *testing.T) {
 	g := Of(gid.PlaceGitHub)
-	if len(g.Fields(Task)) != 0 || len(g.Fields(Project)) != 0 || g.Can(OpSend) || g.Can(OpFetch) || g.Can(OpRestore) ||
+	if len(g.Fields(Task)) != 1 || !g.Has(Task, FieldCustomFields) || len(g.Fields(Project)) != 0 || !g.Can(OpSend) || g.Can(OpFetch) || g.Can(OpRestore) ||
 		!g.Can(OpGroupBy) || !g.Can(OpWebPage) {
 		t.Error("GitHub ops")
 	}

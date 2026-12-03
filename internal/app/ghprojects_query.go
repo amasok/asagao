@@ -426,6 +426,34 @@ func fieldValues(fields []ghmodel.ProjectField, values map[string]ghmodel.FieldV
 	return out
 }
 
+// fieldChoices are all the fields of a project (fields), an item's values among them
+// (values, fieldValues's), each with its id and what it can be set to: an agent changing a
+// field learns its choices from get_task (Issue #106, design 3 章「MCP」).
+func fieldChoices(fields []ghmodel.ProjectField, values []readmodel.GitHubFieldValue) []readmodel.GitHubFieldValue {
+	out := make([]readmodel.GitHubFieldValue, 0, len(fields))
+	for _, f := range fields {
+		fv := readmodel.GitHubFieldValue{Name: f.Name, Type: f.Type, FieldID: f.ID}
+		if i := slices.IndexFunc(values, func(v readmodel.GitHubFieldValue) bool { return v.FieldID == f.ID }); i >= 0 {
+			fv = values[i]
+		}
+		fv.ID = f.ID
+		switch f.Type {
+		case ghmodel.FieldSingleSelect:
+			fv.Options = make([]readmodel.GitHubOptionChoice, 0, len(f.Options))
+			for _, o := range f.Options {
+				fv.Options = append(fv.Options, readmodel.GitHubOptionChoice{ID: o.ID, Name: o.Name})
+			}
+		case ghmodel.FieldIteration:
+			for _, it := range sortedIterations(f.Iterations) {
+				fv.Iterations = append(fv.Iterations, readmodel.GitHubIterationChoice{
+					ID: it.ID, Title: it.Title, Start: it.Start, End: iterationEnd(it), Completed: it.Completed})
+			}
+		}
+		out = append(out, fv)
+	}
+	return out
+}
+
 // iterationEnd is the last day of iteration it ("" when its start is not a date).
 func iterationEnd(it ghmodel.Iteration) string {
 	start, err := time.Parse(time.DateOnly, it.Start)
@@ -608,7 +636,9 @@ func (q Query) GitHubItem(ctx context.Context, id string) (readmodel.TaskSummary
 		return out, ErrItemNotKept
 	}
 	out = v.summary(r, p)
-	det := &readmodel.GitHubItemDetails{DetailsFetchedAt: r.DetailsFetchedAt}
+	out.GitHub.Fields = fieldChoices(p.Fields, out.GitHub.Fields)
+	canUpdate := p.Missing == "" && p.CanUpdate
+	det := &readmodel.GitHubItemDetails{DetailsFetchedAt: r.DetailsFetchedAt, CanUpdate: &canUpdate}
 	if d := r.Details; d != nil {
 		det.Body, det.CommentsTotal, det.CommentsOmitted = d.Body, d.CommentsTotal, d.Omitted
 		for _, c := range d.Comments {

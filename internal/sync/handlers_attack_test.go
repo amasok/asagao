@@ -98,7 +98,7 @@ func TestAttackPlanWorkspaceEveryKind(t *testing.T) {
 		{"tasks": []string{"t2"}}, // not what JSON gives: read as the store would read it back
 		{"tasks": "t2"},
 	}
-	for _, k := range outbox.AllKinds() {
+	for _, k := range outbox.KindsOf(localgid.PlaceAsana) {
 		for _, gid := range []string{"", "t1", "t2", "g2", "p2", "local:zz"} {
 			for _, p := range payloads {
 				op := outbox.Op{Kind: k, TaskGID: gid, Payload: p}
@@ -133,7 +133,7 @@ func TestAttackWaitsForCreateEveryKind(t *testing.T) {
 		outbox.KindUpdateProject, outbox.KindCreateEnumOption, outbox.KindAddFieldSetting,
 		outbox.KindRemoveFieldSetting, outbox.KindUpdateProjectBrief, outbox.KindUpdateTag, outbox.KindDeleteTag,
 		outbox.KindCreateTask} // a create waits only for its parent
-	for _, k := range outbox.AllKinds() {
+	for _, k := range outbox.KindsOf(localgid.PlaceAsana) {
 		op := outbox.Op{Kind: k, TaskGID: local, Payload: map[string]any{}}
 		got, err := s.Pusher().waitsForCreate(ctx, op)
 		if err != nil {
@@ -178,7 +178,7 @@ func TestAttackWaitsForCreateEveryKind(t *testing.T) {
 	if _, err := st.DeleteTaskLocal(ctx, "t1", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range outbox.AllKinds() {
+	for _, k := range outbox.KindsOf(localgid.PlaceAsana) {
 		got, err := s.Pusher().waitsForCreate(ctx, outbox.Op{Kind: k, TaskGID: "s1", Payload: map[string]any{"project": "p1"}})
 		if err != nil {
 			t.Fatal(err)
@@ -248,7 +248,7 @@ func TestAttackBatchableEveryKind(t *testing.T) {
 		map[string]any{"field": "f1", "value": "local:opt"},
 		map[string]any{"field": "f1", "value": []any{"local:opt"}},
 	)
-	for _, k := range outbox.AllKinds() {
+	for _, k := range outbox.KindsOf(localgid.PlaceAsana) {
 		for _, gid := range []string{"t1", "", "local:x"} {
 			for _, p := range payloads {
 				op := outbox.Op{ID: 1, Kind: k, TaskGID: gid, Payload: p}
@@ -280,7 +280,7 @@ func TestAttackBatchableEveryKind(t *testing.T) {
 
 // Only the kinds main handled get a start-date plan check, a sendAlong or a settle time.
 func TestAttackHandlerFlagsMatchMain(t *testing.T) {
-	for _, k := range outbox.AllKinds() {
+	for _, k := range outbox.KindsOf(localgid.PlaceAsana) {
 		h := handlers[k]
 		if (h.startOn != nil) != (k == outbox.KindUpdateTask || k == outbox.KindCreateTask) {
 			t.Errorf("%s startOn set = %v", k, h.startOn != nil)

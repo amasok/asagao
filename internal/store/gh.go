@@ -111,7 +111,7 @@ func (s *Store) ResetGitHub(ctx context.Context) error {
 	}
 	defer unlock()
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		_, err := resetGitHubTx(ctx, tx, false)
+		_, err := s.resetGitHubTx(ctx, tx, false, time.Now())
 		return err
 	})
 }
@@ -123,7 +123,16 @@ const keyLoggedIn = "logged_in"
 
 // resetGitHubTx is ResetGitHub's transaction, for a caller holding the lock; it returns the
 // new generation. keepLogin keeps the login's mark (another account behind the same login).
-func resetGitHubTx(ctx context.Context, tx *sql.Tx, keepLogin bool) (int64, error) {
+// GitHub's changes not sent go to the dropped changes (Issue #106): the items they were
+// for go with the cache.
+func (s *Store) resetGitHubTx(ctx context.Context, tx *sql.Tx, keepLogin bool, now time.Time) (int64, error) {
+	reason := readmodel.DiscardReasonGitHubLoggedOut
+	if keepLogin {
+		reason = readmodel.DiscardReasonGitHubAccountChanged
+	}
+	if err := s.discardGitHubOpsTx(ctx, tx, reason, now); err != nil {
+		return 0, err
+	}
 	for _, t := range []string{"gh_pulls", "gh_projects", "gh_project_items"} {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM "+t); err != nil {
 			return 0, err

@@ -18,6 +18,8 @@ type Discard struct {
 	// Payload is the dropped change as it was queued (e.g. the full comment text, the new
 	// notes, the path of the attachment's local copy, which is kept), to recover it.
 	Payload map[string]any `json:"payload,omitempty"`
+	// Place is "github" for a change that was to go to GitHub (Issue #106), "" for Asana's.
+	Place string `json:"place,omitempty"`
 }
 
 // DiscardReasonReset is the Reason of an unsent change deleted by a reset (which the user
@@ -34,6 +36,13 @@ const DiscardReasonResetReturned = "reset_returned"
 // DiscardReasonRejected is the Reason of a send of a local-only task that Asana refused
 // (a 4xx other than 404) and never made: the task went back to the desk (Issue #99).
 const DiscardReasonRejected = "rejected"
+
+// The Reasons of GitHub's changes not sent when GitHub's cache was emptied (Issue #106):
+// a logout, or a sync finding another account behind the login.
+const (
+	DiscardReasonGitHubLoggedOut      = "github_logged_out"
+	DiscardReasonGitHubAccountChanged = "github_account_changed"
+)
 
 // IsReset reports whether d was an unsent change deleted by a reset, rather than a change
 // to something deleted in Asana.

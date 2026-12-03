@@ -116,19 +116,25 @@ func (s *Store) DiscardGoneOp(ctx context.Context, id int64, reason string, now 
 
 // PendingDiscards returns the dropped changes not shown to the user yet, oldest first.
 func (s *Store) PendingDiscards(ctx context.Context) ([]Discard, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, kind, task_gid, task_name, summary, reason, discarded_at, payload
-		FROM discarded_changes WHERE notified = 0 ORDER BY id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+discardColumns+` FROM discarded_changes WHERE notified = 0 ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
+	return scanDiscards(rows)
+}
+
+const discardColumns = `id, kind, task_gid, task_name, summary, reason, discarded_at, payload, place`
+
+func scanDiscards(rows *sql.Rows) ([]Discard, error) {
 	defer rows.Close()
 	out := []Discard{}
 	for rows.Next() {
 		var d Discard
-		var payload string
-		if err := rows.Scan(&d.ID, &d.Kind, &d.TaskGID, &d.TaskName, &d.Summary, &d.Reason, &d.DiscardedAt, &payload); err != nil {
+		var payload, place string
+		if err := rows.Scan(&d.ID, &d.Kind, &d.TaskGID, &d.TaskName, &d.Summary, &d.Reason, &d.DiscardedAt, &payload, &place); err != nil {
 			return nil, err
 		}
+		d.Place = opPlace(place)
 		if err := termsafe.Unmarshal([]byte(payload), &d.Payload); err != nil {
 			return nil, fmt.Errorf("discarded change %d: %w", d.ID, err)
 		}
@@ -152,10 +158,14 @@ func (s *Store) MarkDiscardsNotified(ctx context.Context, ids []int64) error {
 func (s *Store) recordDiscard(ctx context.Context, tx *sql.Tx, op *Op, reason string, now time.Time) (Discard, error) {
 	var name string
 	_ = tx.QueryRowContext(ctx, "SELECT name FROM tasks WHERE gid = ?", op.TaskGID).Scan(&name)
-	if name == "" {
+	if op.Place == outbox.PlaceGitHub {
+		p, _ := outbox.BestEffortPayload[outbox.GitHubSetField](*op)
+		name = p.ItemName
+	} else if name == "" {
 		name = outbox.PayloadName(*op)
 	}
-	d := Discard{Kind: op.Kind, TaskGID: op.TaskGID, TaskName: name, Reason: reason, DiscardedAt: formatTime(now), Payload: op.Payload}
+	d := Discard{Kind: op.Kind, TaskGID: op.TaskGID, TaskName: name, Reason: reason, DiscardedAt: formatTime(now), Payload: op.Payload,
+		Place: op.Place}
 	if s.describeChange != nil {
 		d.Summary = s.describeChange(*op)
 	}
@@ -163,8 +173,8 @@ func (s *Store) recordDiscard(ctx context.Context, tx *sql.Tx, op *Op, reason st
 	if err != nil {
 		return d, err
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO discarded_changes(kind, task_gid, task_name, summary, reason, discarded_at, payload)
-		VALUES(?, ?, ?, ?, ?, ?, ?)`, d.Kind, d.TaskGID, d.TaskName, d.Summary, d.Reason, d.DiscardedAt, string(payload))
+	res, err := tx.ExecContext(ctx, `INSERT INTO discarded_changes(kind, task_gid, task_name, summary, reason, discarded_at, payload, place)
+		VALUES(?, ?, ?, ?, ?, ?, ?, ?)`, d.Kind, d.TaskGID, d.TaskName, d.Summary, d.Reason, d.DiscardedAt, string(payload), placeColumn(op))
 	if err != nil {
 		return d, err
 	}

@@ -116,8 +116,14 @@ func safeToResend(ctx context.Context, q queryer, op Op) (bool, error) {
 // sending them: they are queued again, to be verified first if resending is not harmless.
 // It must only be called while holding the push lock (see TryLockPush).
 func (s *Store) RecoverInterruptedOps(ctx context.Context) (requeued, verify int, err error) {
+	return s.recoverInterrupted(ctx, placeAsana)
+}
+
+// recoverInterrupted is RecoverInterruptedOps for the entries of place (each place's
+// sender holds its own lock: it requeues its own entries only).
+func (s *Store) recoverInterrupted(ctx context.Context, place string) (requeued, verify int, err error) {
 	err = s.tx(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT id FROM outbox WHERE state = 'sending' ORDER BY id")
+		rows, err := tx.QueryContext(ctx, "SELECT id FROM outbox WHERE state = 'sending' AND place = ? ORDER BY id", place)
 		if err != nil {
 			return err
 		}
