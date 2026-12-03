@@ -23,12 +23,17 @@ on:
 permissions:
   contents: read
 
+# 各ジョブには timeout-minutes を付ける。ランナーが途中で止まったとき、既定の 6 時間
+# (PR #153 では 45 分) 待たずに落とすため。どのジョブもふだんは数秒〜3 分ほど。
+
 jobs:
   test:
     strategy:
       matrix:
         os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
+    # ふだんは 3 分ほど。macOS は遅い日があるので、ほかより長めにする。
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -42,6 +47,7 @@ jobs:
   # 週 1 回の回で気付く。版は固定し、上げるときはここを書き換える。
   vuln:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -53,6 +59,7 @@ jobs:
   # 決めた理由は docs/design/adr/0002-openspec-tooling.md。
   spec:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -66,6 +73,7 @@ jobs:
   # 一時ディレクトリの中で動くので軽い (1 秒ほど)。
   scripts:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - run: bash scripts/land_test.sh
