@@ -63,8 +63,7 @@ func TestSendToGitHubCountsOnlyWhatIsQueued(t *testing.T) {
 	}
 }
 
-// A confirm refused for the hour's bound is kept (usable once a send of the hour is free),
-// and a confirm that no longer matches what is sent does not use a send of the hour.
+// A confirm refused for the hour's bound is kept (usable once a send of the hour is free).
 func TestSendToGitHubConfirmKeptWhenRefused(t *testing.T) {
 	s, st, _, ctx, g := sendToGitHubEnv(t)
 	s.Now = func() time.Time { return testNow }

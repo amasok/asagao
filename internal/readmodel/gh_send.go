@@ -43,7 +43,8 @@ type GitHubSend struct {
 	Due   *GitHubFieldWrite
 	Build func(root DeskTaskRow, subs []DeskSubtask, marker string) (title, body string, err error)
 	// Check, when set, is called in the store's transaction with what the send sends, before
-	// anything is written: an error refuses the send (nothing is queued). A send an agent
+	// anything is written (not for a task sent before, which sends nothing): an error refuses
+	// the send (nothing is queued). A send an agent
 	// confirmed with a dry run is let through only while it sends what the dry run showed.
 	Check func(plan GitHubSendPlan) error
 }

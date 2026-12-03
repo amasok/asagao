@@ -63,15 +63,15 @@ func (s *Store) QueueGitHubSend(ctx context.Context, in readmodel.GitHubSend, no
 		if err != nil {
 			return err
 		}
+		root, subs, target, maybe := plan.Root, plan.Subtasks, plan.target, plan.maybe
+		if plan.Already { // nothing is sent: the send before is given back
+			out, err = previousSend(w.ctx, w.tx, root)
+			return err
+		}
 		if in.Check != nil { // what was shown is what is queued: checked in this transaction
 			if err := in.Check(plan.GitHubSendPlan); err != nil {
 				return err
 			}
-		}
-		root, subs, target, maybe := plan.Root, plan.Subtasks, plan.target, plan.maybe
-		if plan.Already {
-			out, err = previousSend(w.ctx, w.tx, root)
-			return err
 		}
 		if plan.gone { // maybe a draft of a project GitHub no longer has: it is not there
 			if err := settleMaybeTx(w.ctx, w.tx, deskRef(root.GID), gid.PlaceGitHub, "", w.at); err != nil {
