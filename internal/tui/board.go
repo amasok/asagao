@@ -692,7 +692,10 @@ func (m *Model) moveTask(t readmodel.TaskSummary, project, section, sectionName 
 			return writeDoneMsg{err: err}
 		}
 		if placed {
-			return writeDoneMsg{status: fmt.Sprintf("手元のタスクを「%s」に移しました（Asana には送りません）: %s", sectionName, t.Name), gid: t.GID}
+			return writeDoneMsg{status: fmt.Sprintf("手元のタスクを「%s」に移しました（Asana には送りません）: %s", sectionName, t.Name) + m.detachedNote(t.GID), gid: t.GID}
+		}
+		if t.Place.IsDesk() {
+			return writeDoneMsg{status: fmt.Sprintf("移動しました: %s → %s", t.Name, sectionName) + m.detachedNote(t.GID), gid: t.GID}
 		}
 		return writeDoneMsg{status: fmt.Sprintf("移動しました: %s → %s", t.Name, sectionName), gid: t.GID}
 	}

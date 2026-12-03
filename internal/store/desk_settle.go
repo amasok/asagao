@@ -26,7 +26,7 @@ import (
 type deskSettlePlan struct {
 	tasksSent    map[string]string // local → real
 	tasksLost    []string          // local: no mapping, no create queued
-	commentsSent []string          // local comments created in Asana
+	commentsSent map[string]string // local comments created in Asana: local → real
 	commentsLost []string          // local comments with no trace
 }
 
@@ -36,7 +36,7 @@ func (p deskSettlePlan) empty() bool {
 
 // planDeskSettle reads in q what SettleDeskSends changes. It changes nothing.
 func planDeskSettle(ctx context.Context, q dbQuerier) (deskSettlePlan, error) {
-	p := deskSettlePlan{tasksSent: map[string]string{}}
+	p := deskSettlePlan{tasksSent: map[string]string{}, commentsSent: map[string]string{}}
 	locals, err := deskLocalRefs(ctx, q, deskSentTaskRefs[0])
 	if err != nil {
 		return p, err
@@ -69,7 +69,7 @@ func planDeskSettle(ctx context.Context, q dbQuerier) (deskSettlePlan, error) {
 			return p, err
 		}
 		if real != "" {
-			p.commentsSent = append(p.commentsSent, l)
+			p.commentsSent[l] = real
 			continue
 		}
 		ops, err := opsWhere(ctx, q, payloadIs(func(c outbox.AddComment) bool { return c.StoryGID == l }), "kind = ?", OpAddComment)
@@ -160,8 +160,8 @@ func deskSettle(ctx context.Context, tx *sql.Tx, now time.Time) (int, error) {
 		}
 		n++
 	}
-	for _, local := range plan.commentsSent {
-		if err := deskCommentSent(ctx, tx, local); err != nil {
+	for local, real := range plan.commentsSent {
+		if err := deskCommentSent(ctx, tx, local, real); err != nil {
 			return n, err
 		}
 		n++
@@ -347,7 +347,17 @@ func (s *Store) DeskSettleMaybe(ctx context.Context, g string, found readmodel.S
 		if found.Several {
 			action = desk.ActionSentEarliest
 		}
-		return w.markSentKeeping(t, real, keptOf(t), action)
+		var sv readmodel.DeskSentValues
+		_ = termsafe.Unmarshal([]byte(t.SentValues), &sv)
+		fields, err := keptFieldsNow(w.ctx, w.tx, t, sv) // (the values not sent, and changed since)
+		if err != nil {
+			return err
+		}
+		kept := keptOf(t)
+		if kept != "" && fields != "" {
+			kept += "\n\n"
+		}
+		return w.markSentKeeping(t, real, kept+fields, action)
 	})
 }
 

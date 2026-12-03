@@ -194,7 +194,14 @@ func deskTaskSent(ctx context.Context, tx *sql.Tx, local, real string) error {
 	}
 	w := systemWrite(ctx, tx, time.Time{})
 	for _, t := range rows {
-		if err := w.markSent(t, real); err != nil {
+		// the local values not sent with it stay in its memo (Issue #151 段 4)
+		var sent readmodel.DeskSentValues
+		_ = termsafe.Unmarshal([]byte(t.SentValues), &sent)
+		kept, err := keptFieldsNow(ctx, tx, t, sent)
+		if err != nil {
+			return err
+		}
+		if err := w.markSentKeeping(t, real, kept, desk.ActionSent); err != nil {
 			return err
 		}
 	}
@@ -251,13 +258,21 @@ func (w *deskWrite) markSentIn(t readmodel.DeskTaskRow, dst gid.Place, real stri
 }
 
 // deskCommentSent is called by replaceLocalStory, in its transaction: the desk comment
-// sent as local is in Asana now, and leaves the desk.
-func deskCommentSent(ctx context.Context, tx *sql.Tx, local string) error {
+// sent as local is in Asana now (as story real), and leaves the desk. A thread comment
+// (Issue #151 段 4) stays in its thread, sent (done): a record of what was sent.
+func deskCommentSent(ctx context.Context, tx *sql.Tx, local, real string) error {
 	cs, err := deskRows(ctx, tx, scanDeskComment, "SELECT "+deskCommentColumns+" FROM desk_comments WHERE "+deskSentAs("desk_comments"), local)
 	if err != nil || len(cs) == 0 {
 		return err
 	}
+	w := systemWrite(ctx, tx, time.Time{})
 	for _, c := range cs {
+		if desk.IsAnchor(c.TaskGID) && real != "" {
+			if err := repointSendTx(ctx, tx, deskRef(c.GID), gid.PlaceAsana, real, w.at); err != nil {
+				return err
+			}
+			continue
+		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM desk_comments WHERE gid = ?", c.GID); err != nil {
 			return err
 		}
@@ -265,7 +280,7 @@ func deskCommentSent(ctx context.Context, tx *sql.Tx, local string) error {
 			return err
 		}
 	}
-	return systemWrite(ctx, tx, time.Time{}).bumpRev()
+	return w.bumpRev()
 }
 
 // deskTasksSentAs are the desk tasks sent or being sent to Asana as g.
@@ -333,6 +348,62 @@ func deskSendOf(ctx context.Context, tx *sql.Tx, op *Op) (bool, error) {
 type cachedValues struct {
 	name, html, notes, dueOn, startOn string
 	completed                         bool
+	fields                            map[string][2]string // field gid: value (JSON), display
+}
+
+// cachedFields reads the custom field values of task g in the cache.
+func cachedFields(ctx context.Context, tx *sql.Tx, g string) (map[string][2]string, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT field_gid, value, display FROM task_custom_fields WHERE task_gid = ?", g)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][2]string{}
+	for rows.Next() {
+		var f, v, d string
+		if err := rows.Scan(&f, &v, &d); err != nil {
+			return nil, err
+		}
+		out[f] = [2]string{v, d}
+	}
+	return out, rows.Err()
+}
+
+// returnFields writes back on desk task g the custom field values changed in the cache
+// (on the task it was being sent as) since they were sent (sent: their Asana form).
+func (w *deskWrite) returnFields(g string, cached map[string][2]string, sent map[string]any) error {
+	for f, c := range cached {
+		d, err := getFieldDef(w.ctx, w.tx, f)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		} else if err != nil {
+			return err
+		}
+		v, err := decodeCFValue(c[0])
+		if err != nil {
+			return err
+		}
+		was, ok := sent[f]
+		if v == nil && !ok {
+			continue
+		}
+		if ok && sameJSON(CustomFieldAPIValue(d.Type, v), was) {
+			continue // as it was sent
+		}
+		if v == nil { // cleared there
+			if _, err := w.exec("DELETE FROM desk_field_values WHERE task_gid = ? AND field_gid = ?", g, f); err != nil {
+				return err
+			}
+			continue
+		}
+		if _, err := w.exec(`INSERT INTO desk_field_values(task_gid, field_gid, field_type, value, display, changed_at, changed_by)
+			VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)
+			ON CONFLICT(task_gid, field_gid) DO UPDATE SET field_type = ?3, value = ?4, display = ?5, changed_at = ?6, changed_by = ?7`,
+			g, f, d.Type, c[0], c[1], w.at, w.by); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // deskReturnSend returns to the desk the desk tasks being sent as local, whose create is
@@ -378,6 +449,9 @@ func deskReturnSend(ctx context.Context, tx *sql.Tx, local string, action desk.A
 		Scan(&c.name, &c.html, &c.notes, &c.completed, &c.dueOn, &c.startOn)
 	if err == nil {
 		cache = &c
+		if c.fields, err = cachedFields(ctx, tx, local); err != nil {
+			return err
+		}
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
@@ -447,6 +521,9 @@ func (w *deskWrite) returnTask(t readmodel.DeskTaskRow, cache *cachedValues, may
 				set("start_on", cache.startOn)
 				changed = true
 			}
+			if err := w.returnFields(t.GID, cache.fields, sv.Fields); err != nil {
+				return err
+			}
 			if changed {
 				set("changed_at", w.at)
 				set("changed_by", w.by)
@@ -515,6 +592,10 @@ func deskReturnComment(ctx context.Context, tx *sql.Tx, local string, action des
 		if err := returnSendTx(w.ctx, w.tx, deskRef(c.GID), maybeSince, "", w.at); err != nil {
 			return err
 		}
+		if desk.IsAnchor(c.TaskGID) { // a thread comment (段 4): its Asana task
+			t.GID, t.ProjectGID = c.TaskGID, ""
+			t.Name, _ = anchorName(ctx, tx, c.TaskGID)
+		}
 		if err := w.log(action, t.GID, t.ProjectGID, t.Name); err != nil {
 			return err
 		}
@@ -526,8 +607,10 @@ func deskReturnComment(ctx context.Context, tx *sql.Tx, local string, action des
 // entry sends something of the desk (a desk task's create or a desk comment): Asana did
 // not make it, so the entry is recorded as dropped (readmodel.DiscardReasonRejected) and
 // discarded, and what it sent goes back to the desk. handled is false (and nothing is
-// changed) for any other entry: it is marked failed as before.
-func (s *Store) DiscardRejectedSend(ctx context.Context, id int64, now time.Time) (d Discard, handled bool, err error) {
+// changed) for any other entry: it is marked failed as before. A create with local values
+// of custom fields says which of them cause (Asana's answer) names, as far as it does
+// (Issue #151 段 4, design 4 章「上げるとき」).
+func (s *Store) DiscardRejectedSend(ctx context.Context, id int64, cause string, now time.Time) (d Discard, handled bool, err error) {
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		op, err := getOpTx(ctx, tx, id)
 		if err != nil {
@@ -538,6 +621,12 @@ func (s *Store) DiscardRejectedSend(ctx context.Context, id int64, now time.Time
 		}
 		if d, err = s.recordDiscard(ctx, tx, op, readmodel.DiscardReasonRejected, now); err != nil {
 			return err
+		}
+		if why := rejectedFields(ctx, tx, op, cause); why != "" {
+			d.Summary = strings.TrimSpace(d.Summary + " " + why)
+			if _, err := tx.ExecContext(ctx, "UPDATE discarded_changes SET summary = ? WHERE id = ?", d.Summary, d.ID); err != nil {
+				return err
+			}
 		}
 		if err := deskReturnOp(ctx, tx, op, desk.ActionReturnRejected, true, now); err != nil {
 			return err

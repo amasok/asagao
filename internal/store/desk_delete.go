@@ -278,6 +278,11 @@ func checkNotSending(rows readmodel.DeskRows) error {
 		if gid.IsLocal(c.SentTo) {
 			return fmt.Errorf("local comment %s (%s): %w", c.GID, c.SentTo, ErrDeskSending)
 		}
+		// a thread comment that may be in Asana is looked for there by the next sync: kept
+		// until then, as writableComment keeps it (Issue #151 段 4)
+		if c.SendState() == readmodel.CommentMaybe && desk.IsAnchor(c.TaskGID) {
+			return fmt.Errorf("local comment %s (may be in Asana since %s): %w", c.GID, c.MaybeInAsanaSince, ErrDeskSending)
+		}
 	}
 	return nil
 }

@@ -39,14 +39,24 @@ type fakeAsana struct {
 	projs []map[string]any
 	secs  map[string][]map[string]any // project → sections
 
-	// refuse[name]: the status a create of a task named name gets (made nothing).
-	refuse map[string]int
+	// refuse[name]: the status a create of a task named name gets (made nothing), with
+	// refuseMsg[name] as Asana's message when set.
+	refuse    map[string]int
+	refuseMsg map[string]string
 	// lose[name]: the create of a task named name is made, then answered 502.
 	lose map[string]bool
 	// refuseComments: every comment is answered 400; commentStatus: answered that status
 	// (a 5xx), whether Asana added it is not told.
 	refuseComments bool
 	commentStatus  int
+	// loseComments: a comment is made, then answered 502; stories: the comments made, by
+	// task (listed by GET /tasks/<gid>/stories).
+	loseComments bool
+	stories      map[string][]map[string]any
+	// storiesStatus: listing a task's stories is answered that status; otherMe: the user
+	// logged in is another one.
+	storiesStatus int
+	otherMe       string
 	// project creation: made then the connection dropped (loseProject), answered 502
 	// without making it (failProject), or held until release is closed.
 	loseProject, failProject bool
@@ -57,7 +67,7 @@ type fakeAsana struct {
 }
 
 func newFakeAsana(t *testing.T) *fakeAsana {
-	return &fakeAsana{t: t, next: 9000, refuse: map[string]int{}, lose: map[string]bool{}, gone: map[string]bool{},
+	return &fakeAsana{t: t, next: 9000, refuse: map[string]int{}, refuseMsg: map[string]string{}, lose: map[string]bool{}, gone: map[string]bool{},
 		secs: map[string][]map[string]any{"p1": {{"gid": "s1", "name": "家具"}, {"gid": "s2", "name": "手続き"}}}}
 }
 
@@ -84,10 +94,18 @@ func (f *fakeAsana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UTC().Format(time.RFC3339)
 	switch {
 	case r.Method == http.MethodGet && path == "/users/me":
-		reply(w, 200, map[string]any{"gid": "me", "name": "Me"})
+		me := "me"
+		if f.otherMe != "" {
+			me = f.otherMe
+		}
+		reply(w, 200, map[string]any{"gid": me, "name": "Me"})
 	case r.Method == http.MethodPost && (path == "/tasks" || (len(parts) == 3 && parts[0] == "tasks" && parts[2] == "subtasks")):
 		name, _ := in.Data["name"].(string)
 		if st := f.refuse[name]; st != 0 {
+			if msg := f.refuseMsg[name]; msg != "" {
+				fakeasana.WriteError(w, st, msg)
+				return
+			}
 			reply(w, st, nil)
 			return
 		}
@@ -124,8 +142,31 @@ func (f *fakeAsana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		s := map[string]any{"gid": f.gid(), "type": "comment", "resource_subtype": "comment_added", "text": in.Data["text"],
 			"html_text": in.Data["html_text"], "created_at": now, "created_by": map[string]any{"gid": "me", "name": "Me"}}
+		if f.stories == nil {
+			f.stories = map[string][]map[string]any{}
+		}
+		f.stories[parts[1]] = append(f.stories[parts[1]], s)
+		lose := f.loseComments
 		f.mu.Unlock()
+		if lose {
+			reply(w, 502, nil)
+			return
+		}
 		reply(w, 201, s)
+	case r.Method == http.MethodGet && len(parts) == 3 && parts[0] == "tasks" && parts[2] == "stories":
+		f.mu.Lock()
+		out := append([]map[string]any{}, f.stories[parts[1]]...)
+		gone, status := f.gone[parts[1]], f.storiesStatus
+		f.mu.Unlock()
+		if gone {
+			reply(w, 404, nil)
+			return
+		}
+		if status != 0 {
+			reply(w, status, nil)
+			return
+		}
+		reply(w, 200, out)
 	case r.Method == http.MethodGet && path == "/tasks":
 		q := r.URL.Query()
 		if f.gone[q.Get("project")] || f.gone[q.Get("workspace")] {

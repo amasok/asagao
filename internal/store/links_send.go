@@ -79,9 +79,16 @@ func deskTaskSendColumns(alias string) string {
 	}, ", ")
 }
 
-// deskCommentSendColumns are sent_to and maybe_in_asana_since of the desk comment alias.
+// deskCommentSendColumns are sent_to, maybe_in_asana_since, sent_at, who sent it (a thread
+// comment's sent_values) and returned_at of the desk comment alias.
 func deskCommentSendColumns(alias string) string {
-	return sentColumn(alias, sentToExpr, "''") + ", " + sentColumn(alias, maybeExpr, "''")
+	return strings.Join([]string{
+		sentColumn(alias, sentToExpr, "''"),
+		sentColumn(alias, maybeExpr, "''"),
+		sentColumn(alias, "sl.sent_at", "''"),
+		sentColumn(alias, "CASE WHEN json_valid(sl.sent_values) THEN json_extract(sl.sent_values, '$.by') END", "''"),
+		sentColumn(alias, "CASE WHEN sl.state = 'returned' THEN sl.returned_at ELSE '' END", "''"),
+	}, ", ")
 }
 
 // deskProjectSendColumns are sent_to, sending_since and send_checks of the desk project

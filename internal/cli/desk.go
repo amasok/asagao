@@ -12,8 +12,10 @@ import (
 	"github.com/spf13/cobra"
 
 	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
+	"github.com/amasok/asagao/internal/domain/desk"
 	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // The commands of the local-only (desk:) data of Issue #99 that have no Asana
@@ -41,16 +43,23 @@ type sendResult struct {
 	Push    *readmodel.PushResult `json:"push,omitempty"`
 	Error   string                `json:"error,omitempty"`
 	Note    string                `json:"note,omitempty"`
+	// DroppedFields are the local custom field values not sent (kept in the memo task);
+	// SubtaskProjects the projects subtasks were put in to have theirs (Issue #151 段 4).
+	DroppedFields   []readmodel.DeskDroppedField   `json:"dropped_fields,omitempty"`
+	SubtaskProjects []readmodel.DeskSubtaskProject `json:"subtask_projects,omitempty"`
 }
 
 func (a *app) taskSendCmd() *cobra.Command {
 	var project, section, parent, ghProject, issueRepo, status string
-	var myTasks, noSubtasks, withComments bool
+	var myTasks, noSubtasks, withComments, withSubtaskFields bool
 	cmd := &cobra.Command{
-		Use:   "send <desk:…> (--project <プロジェクト> [--section <セクション>] | --parent <gid> | --my-tasks | --github-project <owner/番号> [--issue-repo <owner/name>] [--status <Status>]) [--no-subtasks] [--with-comments]",
+		Use:   "send <desk:…> [--project <プロジェクト> [--section <セクション>] | --parent <gid> | --my-tasks | --github-project <owner/番号> [--issue-repo <owner/name>] [--status <Status>]] [--no-subtasks] [--with-comments] [--with-subtask-fields]",
 		Short: "手元のタスクを Asana か GitHub に上げる（ほかの人に見えるようになる。ユーザーに頼まれたときだけ）",
 		Long: "手元だけのタスク（desk:…）を、サブタスクごと Asana のタスクにします。上げたあとは Asana の gid を使います。\n" +
-			"行き先は --project（と --section）・--parent・--my-tasks・--github-project のどれか 1 つを必ず指定します（.asana.json からは推測しません）。\n" +
+			"行き先は --project（と --section）・--parent・--my-tasks・--github-project のどれか 1 つを指定します（.asana.json からは推測しません）。\n" +
+			"Asana のプロジェクトに置いたタスク・Asana のタスクに付けたサブタスクは、行き先を省くと置いたところに上げます（サブタスクごと）。\n" +
+			"手元のカスタムフィールドの値は、行き先にそのフィールドがあれば一緒に送り、送れない値は手元のメモに残します。\n" +
+			"サブタスクになるものの値は、--with-subtask-fields のときだけ、そのフィールドのプロジェクトにも入れて送ります。\n" +
 			"コメントは --with-comments のときだけ上げ、それ以外は手元に残します（上げ終えると、手元のメモのタスクに移ります）。\n" +
 			"--no-subtasks のサブタスクは手元に残します。--dry-run で、上げるタスクとコメントの先頭を確かめられます。\n" +
 			"オンラインならその場で送り、オフラインなら次の同期で送ります。2 回実行しても 1 回だけ上げます。\n" +
@@ -96,7 +105,7 @@ func (a *app) taskSendCmd() *cobra.Command {
 				return errors.New("--issue-repo と --status は --github-project と一緒に使います")
 			}
 			in := usecase.DeskSendInput{GID: g, Project: project, Section: section, Parent: parent, MyTasks: myTasks,
-				IncludeSubtasks: !noSubtasks, IncludeComments: withComments, DryRun: a.dryRun}
+				IncludeSubtasks: !noSubtasks, IncludeComments: withComments, DryRun: a.dryRun, WithSubtaskFields: withSubtaskFields}
 			d := st.App.Desk(time.Now)
 			if a.dryRun {
 				res, err := d.Send(ctx, in, nil)
@@ -117,7 +126,8 @@ func (a *app) taskSendCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			out := sendResult{TaskGID: res.TaskGID, Moved: res.Moved, Kept: res.Kept(), Already: res.Already}
+			out := sendResult{TaskGID: res.TaskGID, Moved: res.Moved, Kept: res.Kept(), Already: res.Already,
+				DroppedFields: res.DroppedFields, SubtaskProjects: res.SubtaskProjects}
 			if res.Already && !idgid.IsLocal(res.TaskGID) { // sent and made in Asana before
 				out.Sent = true
 				out.Note = fmt.Sprintf("already sent: %s is Asana task %s; use that gid", g, res.TaskGID)
@@ -139,8 +149,8 @@ func (a *app) taskSendCmd() *cobra.Command {
 	cmd.Flags().StringVar(&ghProject, "github-project", "", "行き先の GitHub の Project（owner/番号・gh:PVT_…・名前。同期していて変える権利のあるもの）")
 	cmd.Flags().StringVar(&issueRepo, "issue-repo", "", "GitHub に Issue として作るリポジトリ（owner/name。設定の [github] repos にあるもの。省くと下書き）")
 	cmd.Flags().StringVar(&status, "status", "", "GitHub の Project の Status（選択肢の名前）")
+	cmd.Flags().BoolVar(&withSubtaskFields, "with-subtask-fields", false, "サブタスクになるものの手元の値も、そのフィールドのプロジェクトに入れて送る（省くとメモに残す）")
 	cmd.MarkFlagsMutuallyExclusive("project", "parent", "my-tasks", "github-project")
-	cmd.MarkFlagsOneRequired("project", "parent", "my-tasks", "github-project")
 	return a.addDryRunFlag(cmd)
 }
 
@@ -153,8 +163,19 @@ func sendWhere(in usecase.DeskSendInput) string {
 		return "→ " + in.Project
 	case in.Parent != "":
 		return "→ " + in.Parent + " のサブタスク"
+	case !in.MyTasks:
+		return "→ 置いたところ"
 	}
 	return "→ マイタスク"
+}
+
+// droppedLines are the local values a send does not send, in words.
+func droppedLines(fs []readmodel.DeskDroppedField) []string {
+	var out []string
+	for _, f := range fs {
+		out = append(out, termsafe.String(fmt.Sprintf("「%s」の %s: %s（%s）", f.TaskName, f.Field, f.Display, desk.DroppedReasonText(f.Reason))))
+	}
+	return out
 }
 
 // printSendPreview is the dry run of a send: what would be made in Asana (the tasks, the
@@ -181,6 +202,18 @@ func (a *app) printSendPreview(cmd *cobra.Command, p *usecase.DeskSendPreview, w
 		planned = append(planned, plannedChange{Kind: "desk_keep_subtask", TaskGID: t.GID, TaskName: t.Name, LocalOnly: true,
 			Description: "サブタスク「" + t.Name + "」は手元に残す"})
 	}
+	for i, l := range droppedLines(p.DroppedFields) {
+		planned = append(planned, plannedChange{Kind: "desk_keep_field", TaskGID: p.DroppedFields[i].TaskGID, LocalOnly: true,
+			Description: "手元の値は送らずメモに残す: " + l})
+	}
+	if p.SubtaskFieldsKept > 0 {
+		planned = append(planned, plannedChange{Kind: "desk_keep_field", LocalOnly: true,
+			Description: fmt.Sprintf("サブタスク %d 件の手元の値は送らず、メモに残します（--with-subtask-fields で送る）", p.SubtaskFieldsKept)})
+	}
+	for _, sp := range p.SubtaskProjects {
+		planned = append(planned, plannedChange{Kind: "add_to_project", TaskGID: sp.TaskGID, TaskName: sp.TaskName,
+			Description: termsafe.String(fmt.Sprintf("サブタスク「%s」をプロジェクト「%s」にも入れて値を送る", sp.TaskName, sp.ProjectName))})
+	}
 	return a.printDryRun(cmd, dryRunResult{Planned: planned, Send: p})
 }
 
@@ -205,6 +238,15 @@ func (a *app) printSend(cmd *cobra.Command, out sendResult, text string) error {
 	}
 	if len(out.Kept) > 0 {
 		fmt.Fprintf(w, "  手元に残したもの: %d 件（上げなかったコメントは、手元のメモのタスクに移ります）\n", len(out.Kept))
+	}
+	for _, sp := range out.SubtaskProjects {
+		fmt.Fprintln(w, termsafe.String(fmt.Sprintf("  サブタスク「%s」をプロジェクト「%s」にも入れました（値を送るため）", sp.TaskName, sp.ProjectName)))
+	}
+	if lines := droppedLines(out.DroppedFields); len(lines) > 0 {
+		fmt.Fprintln(w, "  送らなかった手元の値（上げ終えると、手元のメモのタスクに残ります）:")
+		for _, l := range lines {
+			fmt.Fprintln(w, "    "+l)
+		}
 	}
 	return nil
 }

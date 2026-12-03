@@ -83,6 +83,9 @@ type Desk struct {
 	Text RichText
 	// GitHub is what a send to GitHub needs (its projects, its outbox; nil: none).
 	GitHub *GitHubFields
+	// AgentSend reads [local] agent_send again (at every send by an agent by itself,
+	// Issue #151 段 4): false refuses them. Nil: allowed.
+	AgentSend func() (bool, error)
 }
 
 // The files in BackupDir.

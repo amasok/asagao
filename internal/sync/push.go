@@ -413,7 +413,7 @@ func (s *Pusher) handleOutcome(ctx context.Context, op outbox.Op, out outcome, e
 		if isRejected(err) && (op.Kind == outbox.KindCreateTask || op.Kind == outbox.KindAddComment) {
 			// Asana refused it and made nothing: a send of a local-only task or comment
 			// (Issue #99) goes back to the local-only data instead of waiting as failed.
-			d, handled, derr := s.Store.DiscardRejectedSend(ctx, op.ID, s.clock())
+			d, handled, derr := s.Store.DiscardRejectedSend(ctx, op.ID, badRequestCause(err), s.clock())
 			if derr != nil {
 				return false, derr
 			}
@@ -864,6 +864,16 @@ func isTemporary(err error) bool {
 func isRejected(err error) bool {
 	var apiErr *model.Error
 	return errors.As(err, &apiErr) && apiErr.Status >= 400 && apiErr.Status < 500 && apiErr.Status != http.StatusTooManyRequests
+}
+
+// badRequestCause is Asana's message when it answered 400 (a value it would not take may
+// be named there), "" for any other refusal (403, 404: not the local values' doing).
+func badRequestCause(err error) string {
+	var apiErr *model.Error
+	if errors.As(err, &apiErr) && apiErr.Status == http.StatusBadRequest {
+		return err.Error()
+	}
+	return ""
 }
 
 // isRateLimited reports whether Asana still answered 429 after the client's retries: the

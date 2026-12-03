@@ -22,7 +22,7 @@ import (
 const syncPkg = "internal/sync"
 
 // remoteOnly are the methods an entry point leaves to the Remote and the use cases.
-var remoteOnly = []string{"RunWith", "Push", "FindSentTask"}
+var remoteOnly = []string{"RunWith", "Push", "FindSentTask", "FindSentComment"}
 
 // placedErrors are the errors an entry point asks about with readmodel.ErrorIn.
 var placedErrors = []string{"ErrAccountChanged", "ErrPushBusy"}

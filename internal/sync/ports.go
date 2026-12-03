@@ -133,8 +133,8 @@ type PushStore interface {
 	DiscardDeletedTask(ctx context.Context, taskGID string, reason string, now time.Time) ([]readmodel.Discard, error)
 	DiscardGoneOp(ctx context.Context, id int64, reason string, now time.Time) (readmodel.Discard, error)
 	// DiscardRejectedSend drops an entry Asana refused when it sends local-only data (it
-	// goes back there); handled is false for any other entry.
-	DiscardRejectedSend(ctx context.Context, id int64, now time.Time) (readmodel.Discard, bool, error)
+	// goes back there); handled is false for any other entry. cause is Asana's answer.
+	DiscardRejectedSend(ctx context.Context, id int64, cause string, now time.Time) (readmodel.Discard, bool, error)
 	DropNotificationMarks(ctx context.Context, also int64) (int, error)
 	EnumOptionCreateQueued(ctx context.Context, gid string) (bool, error)
 	FieldSettingQueued(ctx context.Context, taskGID string, fieldGID string) (bool, error)

@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
@@ -194,10 +195,19 @@ func (m *Model) anchorSubtaskLine(s readmodel.TaskSummary, w int, selected, focu
 // anchorCommentHeading is the heading line of a thread comment: who wrote it and when.
 func (m *Model) anchorCommentHeading(c readmodel.DeskCommentRow, w int, selected bool) string {
 	when := format.ThreadWhen(c.CreatedAt, m.deps.Now().Location())
+	sent := format.ThreadSent(c.SendState(), c.SentAt, c.SentBy, m.deps.Now().Location()) // (段 4)
 	if selected {
-		return m.highlight(format.ThreadWho(c.CreatedBy)+"  "+when, w, true, true)
+		left := format.ThreadWho(c.CreatedBy) + "  " + when
+		if sent != "" {
+			left += strings.Repeat(" ", max(2, w-ansi.StringWidth(left)-ansi.StringWidth(sent))) + sent
+		}
+		return m.highlight(left, w, true, true)
 	}
-	return ansi.Truncate(m.anchorWho(c.CreatedBy)+"  "+m.st.dim.Render(when), w, "…")
+	left := m.anchorWho(c.CreatedBy) + "  " + m.st.dim.Render(when)
+	if sent != "" {
+		left += strings.Repeat(" ", max(2, w-ansi.StringWidth(left)-ansi.StringWidth(sent))) + m.st.dim.Render(sent)
+	}
+	return ansi.Truncate(left, w, "…")
 }
 
 // anchorTextLines are the lines of a thread comment's text in w columns, each starting
@@ -457,7 +467,7 @@ func (m *Model) anchorFooter() [][2]string {
 	if v := &m.anchorView; !v.loaded || v.found { // (nothing new hangs on a task not in the cache)
 		out = append(out, [2]string{"a", "サブタスク"}, [2]string{"c", "発言"}, [2]string{"C", "エディタ"})
 	}
-	return append(out, [][2]string{{"x", "完了"}, {"e", "直す"}, {"m", "動かす"}, {"space Z", "消す"}, {"esc", "戻る"}}...)
+	return append(out, [][2]string{{"x", "完了"}, {"e", "直す"}, {"m", "動かす"}, {"u", "Asana へ"}, {"space Z", "消す"}, {"esc", "戻る"}}...)
 }
 
 func (m *Model) handleAnchorKey(key string) tea.Cmd {
@@ -530,9 +540,110 @@ func (m *Model) handleAnchorKey(key string) tea.Cmd {
 			m.openAnchorMove(*s)
 		}
 	case "u":
-		m.status = "手元のサブタスクと会話を Asana に送るのは、まだできません"
+		if c != nil {
+			return m.startCommentSend(*c)
+		}
+		if s != nil { // up to Asana, under the task it hangs on (段 4)
+			t := *s
+			if t.ParentGID == v.gid && t.ParentName == "" {
+				t.ParentName = v.name
+			}
+			return m.startTaskSend(&t)
+		}
 	}
 	return nil
+}
+
+// --- sending a comment to Asana (段 4, design 8 章「Asana に送る確認」) ---
+
+// commentSendAskMsg is the preview of sending a thread comment, for the confirmation.
+type commentSendAskMsg struct {
+	pv  *app.CommentSendPreview
+	err error
+}
+
+// startCommentSend reads what sending comment c sends, then asks (showCommentSend). A
+// comment sent, being sent or being looked for in Asana is not sent again.
+func (m *Model) startCommentSend(c readmodel.DeskCommentRow) tea.Cmd {
+	switch c.SendState() {
+	case readmodel.CommentSending, readmodel.CommentSent, readmodel.CommentMaybe:
+		m.status = "この発言は " + format.ThreadSent(c.SendState(), c.SentAt, c.SentBy, m.deps.Now().Location())
+		return nil
+	}
+	d := m.deps.App.Desk(m.deps.Now)
+	return func() tea.Msg {
+		res, err := d.SendComment(m.ctx, app.CommentSendInput{GID: c.GID, DryRun: true})
+		return commentSendAskMsg{pv: res.Preview, err: err}
+	}
+}
+
+// commentSendShown is how many lines of the text the confirmation shows.
+const commentSendShown = 8
+
+// showCommentSend asks before sending a thread comment: やめる (the default), 送る, or
+// 直してから送る (the editor, then the user's new comment is asked about).
+func (m *Model) showCommentSend(msg commentSendAskMsg) {
+	if msg.err != nil {
+		m.status = "エラー: " + errText(msg.err)
+		return
+	}
+	pv := msg.pv
+	where := termsafe.String(pv.TaskName)
+	if len(pv.Projects) > 0 {
+		ps := make([]string, len(pv.Projects))
+		for i, p := range pv.Projects {
+			ps[i] = termsafe.String(p)
+		}
+		where += " (" + strings.Join(ps, ", ") + ")"
+	}
+	body := []string{"行き先: " + desk.OneLine(where),
+		"書いた人: " + format.ThreadWho(pv.Author) + "   あなたのコメントとして送られ、メンバーに通知が飛びます。"}
+	lines := format.ThreadText(pv.Text)
+	if len(lines) > commentSendShown {
+		body = append(body, lines[:commentSendShown]...)
+		body = append(body, fmt.Sprintf("（ほか %d 行は省略。全文は会話の画面で見られます）", len(lines)-commentSendShown))
+	} else {
+		body = append(body, lines...)
+	}
+	m.picker = &picker{kind: pickAnchor, anchor: &anchorChoice{op: anchorOpSend, gid: pv.GID, name: pv.TaskName, send: pv},
+		title: "Asana のコメントとして送りますか？", body: body,
+		items: []pickerItem{{label: "やめる"}, {label: "送る", value: anchorSendNow}, {label: "直してから送る", value: anchorSendEdit}}}
+}
+
+const (
+	anchorSendNow  = "send"
+	anchorSendEdit = "edit"
+)
+
+// sendComment sends the comment of preview pv, as the user confirmed it.
+func (m *Model) sendComment(pv *app.CommentSendPreview) tea.Cmd {
+	d := m.deps.App.Desk(m.deps.Now)
+	online := m.asana() != nil
+	return func() tea.Msg {
+		if _, err := d.SendComment(m.ctx, app.CommentSendInput{GID: pv.GID, Confirm: pv.Confirm}); err != nil {
+			return writeDoneMsg{err: err}
+		}
+		if online {
+			return writeDoneMsg{status: "Asana に送ります: " + termsafe.String(pv.TaskName)}
+		}
+		return writeDoneMsg{status: "次の同期で Asana に送ります: " + termsafe.String(pv.TaskName)}
+	}
+}
+
+// editToSend opens the editor on the text of the comment of pv: what is saved is added to
+// the thread as the user's new comment (the comment itself is not changed), then asked
+// about as it is sent.
+func (m *Model) editToSend(pv *app.CommentSendPreview) tea.Cmd {
+	if m.deps.RunEditor == nil {
+		m.status = "エディタを起動できません"
+		return nil
+	}
+	msg := anchorEditReadyMsg{gid: pv.TaskGID, send: true}
+	content := anchorTemplate + "\n\n" + pv.Text + "\n"
+	return func() tea.Msg {
+		msg.path, msg.err = writeTemp("asagao-comment-*.md", content)
+		return msg
+	}
 }
 
 // --- writing on the ; screen ---
@@ -576,12 +687,15 @@ func (m *Model) toggleAnchorSubtask(s readmodel.TaskSummary) tea.Cmd {
 type (
 	// anchorEditReadyMsg / anchorEditDoneMsg: a thread comment written in the editor: a new
 	// one on Asana task gid, or with comment set, that comment rewritten (original: its text).
+	// send: the new comment is to be sent (直してから送る)
 	anchorEditReadyMsg struct {
 		gid, comment, path, original string
+		send                         bool
 		err                          error
 	}
 	anchorEditDoneMsg struct {
 		gid, comment, path, original string
+		send                         bool
 		err                          error
 	}
 )
@@ -614,10 +728,13 @@ func (m *Model) updateAnchor(msg tea.Msg) (tea.Cmd, bool) {
 			return nil, true
 		}
 		return m.deps.RunEditor(msg.path, func(err error) tea.Msg {
-			return anchorEditDoneMsg{gid: msg.gid, comment: msg.comment, path: msg.path, original: msg.original, err: err}
+			return anchorEditDoneMsg{gid: msg.gid, comment: msg.comment, path: msg.path, original: msg.original, send: msg.send, err: err}
 		}), true
 	case anchorEditDoneMsg:
 		return m.applyAnchorEdit(msg), true
+	case commentSendAskMsg:
+		m.showCommentSend(msg)
+		return nil, true
 	case anchorDeleteAskMsg:
 		m.showAnchorDeleteAll(msg)
 		return nil, true
@@ -641,6 +758,16 @@ func (m *Model) applyAnchorEdit(msg anchorEditDoneMsg) tea.Cmd {
 	case text == "":
 		m.status = "取り消しました"
 		return nil
+	case msg.send: // 直してから送る: the user's new comment, then the same question
+		d, g := m.deps.App.Desk(m.deps.Now), msg.gid
+		return func() tea.Msg {
+			c, err := d.AddComment(m.ctx, g, text)
+			if err != nil {
+				return writeDoneMsg{err: deskKeepTyped(err, text, "asagao-comment-*.md")}
+			}
+			res, err := d.SendComment(m.ctx, app.CommentSendInput{GID: c, DryRun: true})
+			return commentSendAskMsg{pv: res.Preview, err: err}
+		}
 	case msg.comment == "":
 		return m.addAnchorComment(msg.gid, text)
 	case text == msg.original:
@@ -658,9 +785,10 @@ func (m *Model) applyAnchorEdit(msg anchorEditDoneMsg) tea.Cmd {
 
 // anchorChoice is what a chooser of the ; screen, or of 進み具合, is for.
 type anchorChoice struct {
-	op        string // anchorOpDelete, anchorOpDeleteAll, anchorOpMove
-	gid, name string // the subtask or comment (anchorOpDelete, anchorOpMove), the Asana task (anchorOpDeleteAll)
-	comment   bool   // anchorOpDelete: gid is a comment
+	op        string                  // anchorOpDelete, anchorOpDeleteAll, anchorOpMove, anchorOpSend
+	send      *app.CommentSendPreview // anchorOpSend: what is sent
+	gid, name string                  // the subtask or comment (anchorOpDelete, anchorOpMove), the Asana task (anchorOpDeleteAll)
+	comment   bool                    // anchorOpDelete: gid is a comment
 	// anchorOpDeleteAll: what hangs on the task as read for the question (to count it; what
 	// is deleted is what is there then)
 	subtasks, comments []string
@@ -670,6 +798,7 @@ const (
 	anchorOpDelete    = "delete"
 	anchorOpDeleteAll = "delete_all"
 	anchorOpMove      = "move"
+	anchorOpSend      = "send"
 )
 
 // confirmAnchorDelete asks before deleting the item selected on the ; screen.
@@ -693,9 +822,23 @@ func (m *Model) confirmAnchorDelete() tea.Cmd {
 	default:
 		return nil
 	}
-	m.picker = &picker{kind: pickAnchor, anchor: &ch, title: "消しますか？", body: []string{what, deskDeleteKept},
+	body := []string{what, deskDeleteKept}
+	if c != nil && c.SendState() == readmodel.CommentSent {
+		body = append(body, "Asana に送ったコメントは Asana に残ります。")
+	}
+	m.picker = &picker{kind: pickAnchor, anchor: &ch, title: "消しますか？", body: body,
 		items: []pickerItem{{label: "やめる"}, {label: "消す", value: deskYes}}}
 	return nil
+}
+
+// detachedNote is what the status line adds after desk task g moved: the local values of
+// fields it can no longer have, which stay (段 3: 「外れたフィールド」), "" for none.
+func (m *Model) detachedNote(g string) string {
+	r, err := m.deps.App.Query().ReadTask(m.ctx, g)
+	if err != nil || r.Task == nil || len(r.Task.DetachedFields) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("（カスタムフィールドの値 %d 件は詳細の「外れたフィールド」に残ります）", len(r.Task.DetachedFields))
 }
 
 // openAnchorMove offers the local projects to move subtask s to (with its subtasks).
@@ -721,13 +864,21 @@ func (m *Model) handleAnchorPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 	ch := *p.anchor
 	d := m.deps.App.Desk(m.deps.Now)
 	switch ch.op {
+	case anchorOpSend:
+		switch item.value {
+		case anchorSendNow:
+			return m.sendComment(ch.send), true
+		case anchorSendEdit:
+			return m.editToSend(ch.send), true
+		}
+		return nil, true // やめる
 	case anchorOpMove:
 		project := item.value
 		return func() tea.Msg {
 			if err := d.MoveTask(m.ctx, ch.gid, project, "", model.Position{}); err != nil {
 				return writeDoneMsg{err: err}
 			}
-			return writeDoneMsg{status: "手元のプロジェクトに動かしました: " + ch.name}
+			return writeDoneMsg{status: "手元のプロジェクトに動かしました: " + ch.name + m.detachedNote(ch.gid)}
 		}, true
 	case anchorOpDelete:
 		if item.value != deskYes {

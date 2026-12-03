@@ -98,6 +98,16 @@ repos = ["amasok/asagao"]   # 見るリポジトリ（owner/name）
 # token = "gh"              # gh にログインしていれば、そのトークンを借りる
 ```
 
+## AI が Asana にコメントを送るのを止める（任意）
+
+AI（MCP・`ASAGAO_ACTOR=agent` の CLI）は、手元の会話に書いた自分の発言を、決まった手順で Asana のコメントとして送れます（1 時間に 10 回まで。[会話の発言を Asana のコメントにする](local.md#会話の発言を-asana-のコメントにする)）。止めるなら次のように書きます。送るたびに読み直すので、書けばすぐ効きます。あなたが TUI や端末で確かめて送るのは止まりません。
+
+```toml
+# ~/.config/asagao/config.toml
+[local]
+agent_send = false   # 既定は true
+```
+
 ## 環境変数
 
 | 変数 | 内容 |

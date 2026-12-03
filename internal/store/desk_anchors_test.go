@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/amasok/asagao/internal/asana/model"
@@ -76,12 +75,9 @@ func TestDeskAnchorSubtasks(t *testing.T) {
 			t.Errorf("%s still in project %q", g, r.ProjectGID)
 		}
 	}
-	// Sending one is not supported yet: refused, the tree kept.
-	if _, err := s.DeskSendTask(ctx, sendInput(a), desk.ByTUI, testNow); err == nil || !strings.Contains(err.Error(), "hangs on an Asana task") {
-		t.Errorf("send of an anchored task: %v", err)
-	}
-	if _, err := s.DeskSendRows(ctx, a, true); err == nil || !strings.Contains(err.Error(), "hangs on an Asana task") {
-		t.Errorf("the rows of a dry run of an anchored task: %v", err) // (send_to_asana dry_run: refused too)
+	// Sent (段 4), it goes with its subtasks, the dry run too.
+	if rows, err := s.DeskSendRows(ctx, a, false); err != nil || len(rows.Tasks) < 2 {
+		t.Errorf("the rows of a dry run of an anchored task: %+v, %v", rows.Tasks, err)
 	}
 	// The limit of subtasks right under one task.
 	for i := 2; i < desk.MaxAnchorSubtasks; i++ {

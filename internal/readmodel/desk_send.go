@@ -36,6 +36,31 @@ type DeskSentValues struct {
 	// NotesMD is the desk's description as it was sent (Markdown): a task found in Asana
 	// after it came back keeps what the desk changed since (desk.KeptNotes).
 	NotesMD string `json:"notes_md,omitempty"`
+	// Fields are the local values of custom fields sent with it (field gid → the value as
+	// Asana takes it); KeptFields the lines of those not sent, which its memo task keeps
+	// once it is in Asana (desk.KeptFieldsNotes; Issue #151 段 4).
+	Fields     map[string]any `json:"fields,omitempty"`
+	KeptFields []string       `json:"kept_fields,omitempty"`
+}
+
+// DeskDroppedField is a local value of a custom field not sent with its task (Issue #151
+// 段 4): Reason is a desk.Dropped* code (desk.DroppedReasonText says it in words).
+type DeskDroppedField struct {
+	TaskGID  string `json:"task_gid"`
+	TaskName string `json:"task_name"`
+	FieldGID string `json:"field_gid"`
+	Field    string `json:"field"`
+	Display  string `json:"display"`
+	Reason   string `json:"reason"`
+}
+
+// DeskSubtaskProject is a project a subtask sent with its values is put in too (to have
+// them: with_subtask_fields).
+type DeskSubtaskProject struct {
+	TaskGID     string `json:"task_gid"`
+	TaskName    string `json:"task_name"`
+	ProjectGID  string `json:"project_gid"`
+	ProjectName string `json:"project_name"`
 }
 
 // DeskSend is a local-only task to send to Asana. TaskNotes and Comment convert the
@@ -47,7 +72,10 @@ type DeskSend struct {
 	Target          DeskSendTarget
 	IncludeSubtasks bool
 	IncludeComments bool
-	Author          UserRef
+	// WithSubtaskFields sends the local values of the tasks that go as Asana subtasks too,
+	// putting them in the project of those fields (by default they are kept in the memo).
+	WithSubtaskFields bool
+	Author            UserRef
 
 	TaskNotes func(md string) (html, plain string) `json:"-"`
 	Comment   func(md string) (html, plain string) `json:"-"`
@@ -69,6 +97,10 @@ type DeskSendResult struct {
 	Moved     []DeskMove `json:"moved"`
 	KeptLocal []string   `json:"kept_local"`
 	Already   bool       `json:"already,omitempty"`
+	// DroppedFields are the local values not sent (kept in the memo task once it is in
+	// Asana); SubtaskProjects the projects subtasks were put in to have theirs.
+	DroppedFields   []DeskDroppedField   `json:"dropped_fields,omitempty"`
+	SubtaskProjects []DeskSubtaskProject `json:"subtask_projects,omitempty"`
 }
 
 // ErrDeskMoveWhole refuses to move an Asana task to the desk without its subtasks or its

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"strings"
 
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -70,7 +71,11 @@ const deskCommentOwnColumns = `gid, task_gid, text_md, created_at, created_by, c
 
 func scanDeskComment(scan func(...any) error) (readmodel.DeskCommentRow, error) {
 	var c readmodel.DeskCommentRow
-	err := scan(&c.GID, &c.TaskGID, &c.TextMD, &c.CreatedAt, &c.CreatedBy, &c.ChangedAt, &c.SentTo, &c.MaybeInAsanaSince)
+	err := scan(&c.GID, &c.TaskGID, &c.TextMD, &c.CreatedAt, &c.CreatedBy, &c.ChangedAt, &c.SentTo, &c.MaybeInAsanaSince,
+		&c.SentAt, &c.SentBy, &c.ReturnedAt)
+	if !desk.IsAnchor(c.TaskGID) { // (a local-only task's comment goes with its task: only a thread's is sent alone)
+		c.SentAt, c.SentBy, c.ReturnedAt = "", "", ""
+	}
 	return c, err
 }
 

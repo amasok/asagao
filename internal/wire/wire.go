@@ -128,7 +128,18 @@ func UseCases[S UseCaseStore](st S) *app.UseCases {
 		Notifications: st, Outbox: st, Goals: st, TimeTracking: st, Push: st, GitLink: st,
 		CustomIDs: st, QuickAdd: st, Query: st, ProjectOpen: st, ViewState: st, Reset: st,
 		Desk: st, DeskQuery: st, PullLinks: st, PullQuery: st, GitHubProjects: st, GitHubWrites: st,
+		AgentSend: reloadAgentSend,
 	}, richtext.Converter{})
+}
+
+// reloadAgentSend reads [local] agent_send from config.toml again: a running MCP server
+// follows it without starting again (Issue #151 段 4).
+func reloadAgentSend() (bool, error) {
+	c, err := config.Load()
+	if err != nil {
+		return false, err
+	}
+	return c.Local.AgentSendOn(), nil
 }
 
 // LoginHelp is how to log in to Asana again after err ("" when err is no login problem):

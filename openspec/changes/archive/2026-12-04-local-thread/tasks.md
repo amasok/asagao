@@ -36,9 +36,9 @@
 
 ## 4. 段 4: Asana に送る
 
-- [ ] 4.1 store: 発言を送る (`addCommentLocal`・`claimSendTx`、`sent_values` に本文と利用者の gid)、送れたら残して `done`、捨てられたら `returned` か `maybe`
-- [ ] 4.2 照合: `findComment` の判定を使い回し、同じ利用者のときだけ、猶予を守る。403 は `maybe`
-- [ ] 4.3 app: 確かめて送る・agent だけで送る (自分の発言だけ、札、回数を `BEGIN IMMEDIATE` の中で数える、署名、`agent_send` を毎回読む)
-- [ ] 4.4 MCP の `send_comment_to_asana` (`deskTools`)、CLI の `local send` (端末と書き手、`--dry-run`・`--yes --confirm`)、TUI の `u` と確認 (直してから送る)、`⌂→`、TUI の知らせ
-- [ ] 4.5 上げる: 行き先を省くと置き先・付け先へ、手元の値を payload に、送れない値は `dropped_fields` とメモ、サブタスクとして上がるものの値は既定でメモに残し、`with_subtask_fields` のときだけプロジェクトにも入れて送る、値のせいの 400 で原因の値を出す
-- [ ] 4.6 テスト (design.md 15 章の段 4) と文書
+- [x] 4.1 store: 発言を送る (`addCommentLocal`・`claimSendTx`、`sent_values` に本文と利用者の gid)、送れたら残して `done`、捨てられたら `returned` か `maybe`
+- [x] 4.2 照合: `findComment` の判定を使い回し、同じ利用者のときだけ、猶予を守る。403 は `maybe`
+- [x] 4.3 app: 確かめて送る・agent だけで送る (自分の発言だけ、札、回数を `BEGIN IMMEDIATE` の中で数える、署名、`agent_send` を毎回読む)
+- [x] 4.4 MCP の `send_comment_to_asana` (`deskTools`)、CLI の `local send` (端末と書き手、`--dry-run`・`--yes --confirm`)、TUI の `u` と確認 (直してから送る)、`⌂→`、TUI の知らせ
+- [x] 4.5 上げる: 行き先を省くと置き先・付け先へ、手元の値を payload に、送れない値は `dropped_fields` とメモ、サブタスクとして上がるものの値は既定でメモに残し、`with_subtask_fields` のときだけプロジェクトにも入れて送る、値のせいの 400 で原因の値を出す
+- [x] 4.6 テスト (design.md 15 章の段 4) と文書

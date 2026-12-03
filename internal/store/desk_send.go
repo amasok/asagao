@@ -73,7 +73,8 @@ func (s *Store) DeskSendTask(ctx context.Context, in readmodel.DeskSend, by stri
 			return err
 		}
 		if isPlacedRoot(root) {
-			return errPlacedSend(root)
+			// placed on Asana (Issue #151 段 4): it goes with its subtasks, as it is shown
+			in.IncludeSubtasks = true
 		}
 		if err := checkSendTarget(in.Target); err != nil {
 			return err
@@ -117,6 +118,11 @@ func (s *Store) DeskSendTask(ctx context.Context, in readmodel.DeskSend, by stri
 				send = append(send, sub)
 			}
 		}
+		plan, err := planSendFields(w.ctx, w.tx, send, in.Target, in.WithSubtaskFields)
+		if err != nil {
+			return err
+		}
+		out.DroppedFields, out.SubtaskProjects = plan.dropped, plan.subProj
 		localOf := map[string]string{}
 		for i, t := range send {
 			nt := task.NewTask{Name: t.Name, DueOn: t.DueOn, StartOn: t.StartOn}
@@ -137,12 +143,16 @@ func (s *Store) DeskSendTask(ctx context.Context, in readmodel.DeskSend, by stri
 			if err != nil {
 				return fmt.Errorf("task %s (%s): %w", t.GID, t.Name, err)
 			}
+			if err := plan.apply(w.ctx, w.tx, t.GID, local); err != nil {
+				return fmt.Errorf("task %s (%s): %w", t.GID, t.Name, err)
+			}
 			tj, err := json.Marshal(target)
 			if err != nil {
 				return err
 			}
 			vj, err := json.Marshal(readmodel.DeskSentValues{Name: nt.Name, HTMLNotes: nt.HTMLNotes, Notes: nt.Notes,
-				Completed: t.Completed, DueOn: nt.DueOn, StartOn: nt.StartOn, NotesMD: t.NotesMD})
+				Completed: t.Completed, DueOn: nt.DueOn, StartOn: nt.StartOn, NotesMD: t.NotesMD,
+				Fields: plan.sentFields(t.GID), KeptFields: plan.kept[t.GID]})
 			if err != nil {
 				return err
 			}
@@ -261,8 +271,8 @@ func (s *Store) DeskSendRows(ctx context.Context, g string, includeSubtasks bool
 		if err != nil {
 			return err
 		}
-		if isPlacedRoot(root) && root.SentTo == "" { // as SendDeskTask refuses it (the dry run too)
-			return errPlacedSend(root)
+		if isPlacedRoot(root) { // as DeskSendTask sends it: with its subtasks
+			includeSubtasks = true
 		}
 		out.Tasks = []readmodel.DeskTaskRow{root}
 		if includeSubtasks {
@@ -288,6 +298,26 @@ func (s *Store) DeskSendRows(ctx context.Context, g string, includeSubtasks bool
 		return err
 	})
 	return out, err
+}
+
+// DeskSendFields returns what of the local values of the tasks sending in.TaskGID would
+// send (DeskSendRows) would not go with them (for a dry run), and the projects subtasks
+// would be put in to have theirs.
+func (s *Store) DeskSendFields(ctx context.Context, in readmodel.DeskSend) ([]readmodel.DeskDroppedField, []readmodel.DeskSubtaskProject, error) {
+	rows, err := s.DeskSendRows(ctx, in.TaskGID, in.IncludeSubtasks)
+	if err != nil {
+		return nil, nil, err
+	}
+	var plan fieldPlan
+	err = s.deskRead(ctx, func(tx *sql.Tx) error {
+		target := in.Target
+		if target.Parent, err = resolveLocal(ctx, tx, target.Parent); err != nil {
+			return err
+		}
+		plan, err = planSendFields(ctx, tx, rows.Tasks, target, in.WithSubtaskFields)
+		return err
+	})
+	return plan.dropped, plan.subProj, err
 }
 
 // --- projects ---

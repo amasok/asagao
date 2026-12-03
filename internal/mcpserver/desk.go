@@ -134,6 +134,7 @@ var deskTools = map[string]bool{
 	"send_to_asana": true, "copy_to_local": true, "delete_local_project": true,
 	"send_to_github":    true, // never in LocalOnlyHookRules: it writes to GitHub whatever its arguments
 	"add_local_comment": true, "get_local_thread": true,
+	"send_comment_to_asana": true, // never in LocalOnlyHookRules: it posts to Asana (Issue #151 段 4)
 }
 
 // deskTextArgs are the arguments of the tools that work on Asana only that hold text (a
@@ -196,7 +197,10 @@ func (s *Server) addDeskTools(srv *mcp.Server) {
 		Description: "Send a local-only (desk:) task, with its subtasks, to Asana, where other people see it; or send a local-only project " +
 			"as a new Asana project with all of its tasks (online only; team picks its team). Use it only when the user asks for it, " +
 			"and call it with dry_run first to show the user what would be sent. A task needs exactly one of project (with section), " +
-			"parent or my_tasks; nothing is guessed. Comments stay on this computer unless include_comments is true. " +
+			"parent or my_tasks; nothing is guessed, except that a task placed in an Asana project or under an Asana task goes where it is " +
+			"placed when none is given. Its local custom field values go with it where the destination has those fields; the others " +
+			"(dropped_fields) and, unless with_subtask_fields, those of tasks that become subtasks stay in its memo task. " +
+			"Comments stay on this computer unless include_comments is true. " +
 			"moved lists where each desk: gid went (use those Asana gids from then on); kept_local what stayed on this computer. " +
 			"Calling it again returns the first send with note \"already sent\"."}, s.sendToAsana)
 	addTool(srv, &mcp.Tool{Name: "copy_to_local", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false)},
@@ -220,6 +224,8 @@ type SendToAsanaInput struct {
 	IncludeSubtasks *bool  `json:"include_subtasks,omitempty" jsonschema:"send the task's subtasks too (default true; false keeps them on this computer)"`
 	IncludeComments bool   `json:"include_comments,omitempty" jsonschema:"send the comments too (default false: they stay on this computer)"`
 	DryRun          bool   `json:"dry_run,omitempty" jsonschema:"only tell what would be sent (the tasks, the number of comments and how each starts); change nothing"`
+	// Issue #151 段 4: the local values of the tasks that go as Asana subtasks.
+	WithSubtaskFields bool `json:"with_subtask_fields,omitempty" jsonschema:"also send the local custom field values of the tasks that become Asana subtasks, putting them in the project of those fields too (default false: kept in the memo task)"`
 }
 
 type SendToAsanaOutput struct {
@@ -237,6 +243,10 @@ type SendToAsanaOutput struct {
 	// Progress is how many of a local project's tasks are sent ("12/12").
 	Progress string               `json:"progress,omitempty"`
 	DryRun   *app.DeskSendPreview `json:"dry_run,omitempty"`
+	// DroppedFields are the local custom field values not sent (kept in the memo task);
+	// SubtaskProjects the projects subtasks were put in to have theirs.
+	DroppedFields   []readmodel.DeskDroppedField   `json:"dropped_fields,omitempty"`
+	SubtaskProjects []readmodel.DeskSubtaskProject `json:"subtask_projects,omitempty"`
 }
 
 func (s *Server) sendToAsana(ctx context.Context, _ *mcp.CallToolRequest, in SendToAsanaInput) (*mcp.CallToolResult, SendToAsanaOutput, error) {
@@ -262,7 +272,7 @@ func (s *Server) sendToAsana(ctx context.Context, _ *mcp.CallToolRequest, in Sen
 	}
 	res, err := d.Send(ctx, app.DeskSendInput{GID: in.GID, Project: in.Project, Section: in.Section, Parent: in.Parent,
 		MyTasks: in.MyTasks, IncludeSubtasks: in.IncludeSubtasks == nil || *in.IncludeSubtasks,
-		IncludeComments: in.IncludeComments, DryRun: in.DryRun}, check)
+		IncludeComments: in.IncludeComments, DryRun: in.DryRun, WithSubtaskFields: in.WithSubtaskFields}, check)
 	if err != nil {
 		return nil, SendToAsanaOutput{}, err
 	}
@@ -270,7 +280,8 @@ func (s *Server) sendToAsana(ctx context.Context, _ *mcp.CallToolRequest, in Sen
 		return nil, SendToAsanaOutput{Moved: []readmodel.DeskMove{}, Kept: []string{}, DryRun: res.DryRun,
 			Note: "dry run: nothing was sent. Show the user what would be sent before sending it"}, nil
 	}
-	out := SendToAsanaOutput{TaskGID: res.TaskGID, Moved: res.Moved, Kept: res.Kept()}
+	out := SendToAsanaOutput{TaskGID: res.TaskGID, Moved: res.Moved, Kept: res.Kept(), DroppedFields: res.DroppedFields,
+		SubtaskProjects: res.SubtaskProjects}
 	if out.Moved == nil {
 		out.Moved = []readmodel.DeskMove{}
 	}

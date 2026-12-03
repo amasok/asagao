@@ -282,16 +282,9 @@ func TestPlacedFieldsAttackSendingRefusesFieldKeys(t *testing.T) {
 	if _, err := st.DeskSetField(ctx, plan, "pf1", "hi", "mcp:claude-code", testNow); err != nil {
 		t.Fatal(err)
 	}
-	// A placed task cannot be sent yet, so SendingTo never meets fields; if sending it
-	// is ever allowed this test must then hold the H/L and $ refusals below.
-	if _, err := ai.d.Send(ctx, app.DeskSendInput{GID: plan, Project: "p1"}, nil); err != nil {
-		h := deskHarness(t, st, 160, 40)
-		h.openScopeOf("p1")
-		h.m.selectInList(plan)
-		if tk := h.m.selectedTask(); tk == nil || tk.SendingTo != "" {
-			t.Fatalf("a refused send left SendingTo: %+v", tk)
-		}
-		return
+	// Sent where it is placed (段 4), not pushed yet: it is being sent.
+	if _, err := ai.d.Send(ctx, app.DeskSendInput{GID: plan}, nil); err != nil {
+		t.Fatalf("send of a placed task: %v", err)
 	}
 	h := deskHarness(t, st, 160, 40)
 	h.openScopeOf("p1")
@@ -299,7 +292,7 @@ func TestPlacedFieldsAttackSendingRefusesFieldKeys(t *testing.T) {
 	h.key("v")
 	h.m.selectInBoard(plan)
 	if tk := h.m.boardSelected(); tk == nil || tk.SendingTo == "" {
-		t.Skipf("the task is not shown as sending: %+v", tk)
+		t.Fatalf("the task is not shown as sending: %+v", tk)
 	}
 	before := len(h.ops())
 	for _, k := range []string{"H", "L"} {
