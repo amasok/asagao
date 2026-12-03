@@ -395,11 +395,15 @@ func (s *sender) answered(ctx context.Context, op outbox.Op, f outbox.GitHubSetF
 		// its project) is gone with the item; a field, an option or an iteration as for
 		// another check of the value; anything else fails the entry, the item kept (Issue #139).
 		msg := gitHubMessage(e)
-		if mentions(msg, nodeID(op.TaskGID)) || mentions(msg, nodeID(f.Project)) {
+		// The item first, then a field or a value, then the project: a text naming a field
+		// and its project ("F is not in P") keeps the item.
+		switch {
+		case mentions(msg, nodeID(op.TaskGID)):
 			return false, s.gone(ctx, op, ReasonItemGone, true)
-		}
-		if namesFieldOrValue(msg, f) {
+		case namesFieldOrValue(msg, f):
 			return false, s.gone(ctx, op, ReasonOptionGone, false)
+		case mentions(msg, nodeID(f.Project)):
+			return false, s.gone(ctx, op, ReasonItemGone, true)
 		}
 		if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, "GitHub が見つけられませんでした: "+msg); err != nil {
 			return true, err

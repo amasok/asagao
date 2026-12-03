@@ -85,6 +85,7 @@ func TestAttackNotFoundOfWhat(t *testing.T) {
 		{"project", "Could not resolve to a node with the global id of 'PVT_1'", ReasonItemGone, 0, 1, "", 1},
 		{"field", "Could not resolve to a node with the global id of 'F_status'", ReasonOptionGone, 0, 2, "", 1},
 		{"option", "The single select option Id does not belong to the field: o_done", ReasonOptionGone, 0, 2, "", 1},
+		{"field of project", "Could not find field F_status in project PVT_1", ReasonOptionGone, 0, 2, "", 1},
 		{"unknown", "Could not resolve to a node", "", 1, 2, outbox.StateFailed, 0},
 	}
 	for _, c := range cases {
