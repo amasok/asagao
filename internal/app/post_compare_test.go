@@ -61,11 +61,7 @@ func mainCreateStatusHere(ctx context.Context, st *store.Store, projectGID, stat
 func postStore(t *testing.T, withMe bool) *store.Store {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { st.Close() })
+	st := openNewStore(t, filepath.Join(t.TempDir(), "store.db"))
 	must := func(err error) {
 		t.Helper()
 		if err != nil {

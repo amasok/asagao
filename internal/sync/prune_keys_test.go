@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/asana"
-	"github.com/amasok/asagao/internal/store"
 )
 
 // #20: a full sync removes workspaces and projects Asana no longer returns, with their
@@ -17,7 +16,7 @@ func TestFullSyncPrunesGoneWorkspaceAndProjectKeys(t *testing.T) {
 	fake := &fakeAsana{t: t, projectTasks: `[]`}
 	srv := fake.serve()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +83,7 @@ func TestFullSyncEmptyWorkspaceListKeepsTasks(t *testing.T) {
 		})
 	})
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,13 +7,14 @@ import (
 	"github.com/amasok/asagao/internal/wire"
 )
 
-// testWiring returns the default production wiring for tests.
+// testWiring returns the default production wiring for tests; a new store is a copy of a
+// migrated one (openWiredStore, Issue #146).
 func testWiring() Wiring {
 	return Wiring{
 		MigrateLegacyDirs: config.MigrateLegacyDirs,
 		LoadSettings:      config.Load,
 		APIClient:         wire.APIClient,
-		OpenStore:         StoreOpener(wire.OpenStore, wire.UseCases, wire.Port),
+		OpenStore:         StoreOpener(openWiredStore, wire.UseCases, wire.Port),
 		CheckPAT:          wire.CheckPAT,
 		CheckGitHub:       wire.CheckGitHubToken,
 		GHToken:           wire.GHToken,

@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/auth"
-	"github.com/amasok/asagao/internal/store"
 )
 
 func customRun(baseURL string, args ...string) (string, string, error) {
@@ -72,7 +71,7 @@ func TestGitScanOfflineNeverAsks(t *testing.T) {
 	fake := &customIDAsana{fakeGitAsana: &fakeGitAsana{completed: map[string]bool{}, stories: map[string][]map[string]any{}}}
 	srv := httptest.NewServer(fake)
 	t.Cleanup(srv.Close)
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -34,6 +34,7 @@ func gen58(r *rand.Rand, depth int, heading bool) string {
 }
 
 func TestBatch58MarksSurvive(t *testing.T) {
+	t.Parallel()
 	r := rand.New(rand.NewSource(580))
 	fails := 0
 	for i := 0; i < 6000 && fails < 6; i++ {
@@ -178,6 +179,7 @@ func TestBatch58MarksInListItems(t *testing.T) {
 // only strong and emphasis, a few characters: runs of "*" of length 1 to 3 meet each other
 // in every way (the rule of 3).
 func TestBatch58StrongEmphasisOnly(t *testing.T) {
+	t.Parallel()
 	r := rand.New(rand.NewSource(3))
 	var gen func(d int) string
 	gen = func(d int) string {

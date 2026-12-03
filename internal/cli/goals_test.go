@@ -16,7 +16,6 @@ import (
 	"github.com/amasok/asagao/internal/auth"
 	"github.com/amasok/asagao/internal/domain/plan"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/store"
 )
 
 // goalsCLIEnv is writeCLIEnv with two goals (one of the current quarter), the year and
@@ -24,7 +23,7 @@ import (
 func goalsCLIEnv(t *testing.T) string {
 	t.Helper()
 	path := writeCLIEnv(t)
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +101,7 @@ func TestGoalCommandsOffline(t *testing.T) {
 // A plan without goals (a recent 402) says so instead of showing an empty list.
 func TestGoalCommandsPlanUnavailable(t *testing.T) {
 	path := goalsCLIEnv(t)
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

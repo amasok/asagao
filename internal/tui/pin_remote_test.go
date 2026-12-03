@@ -102,7 +102,7 @@ func (f *pinTUIAsana) tasks() []string {
 // the completed task arrives.
 func TestPinTUISyncDefersCompleted(t *testing.T) {
 	isolateDirs(t)
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "store.db")) // never synced
+	st, err := openStore(t, context.Background(), filepath.Join(t.TempDir(), "store.db")) // never synced
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +182,7 @@ func TestPinTUIAccountChangedGuidance(t *testing.T) {
 // the request for the completed ones fails, the open ones have still arrived.
 func TestPinTUIOpenTasksShownBeforeCompleted(t *testing.T) {
 	isolateDirs(t)
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, context.Background(), filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

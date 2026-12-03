@@ -12,6 +12,7 @@ import (
 // (as a value, key, inside a longer string, next to a longer/shorter gid, in a nested array,
 // or in a payload that is not JSON at all) is never deleted, whatever the other gids look like.
 func TestPruneResultsNeverDropsAGIDThatSubstringMatches(t *testing.T) {
+	t.Parallel() // 150 stores: long under -race (Issue #146)
 	r := rand.New(rand.NewSource(44))
 	alpha := "abcXYZ019_-.:日"
 	rg := func() string {

@@ -18,6 +18,7 @@ func openTwo(t *testing.T) (*Store, *Store) {
 	t.Helper()
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "store.db")
+	newFile(t, path)
 	a, err := Open(ctx, path)
 	must(t, err)
 	t.Cleanup(func() { a.Close() })

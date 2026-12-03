@@ -160,6 +160,7 @@ func TestDeskSurvivesWhatClearsTheCache(t *testing.T) {
 func TestDeskMigrationKeepsCacheAndOutbox(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "store.db")
+	newFile(t, path)
 	st, err := Open(ctx, path)
 	must(t, err)
 	must(t, st.UpsertTasks(ctx, []asana.Task{{GID: "t1", Name: "残るタスク"}}))

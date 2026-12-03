@@ -110,7 +110,7 @@ func TestNewRootDryRunAndNormalConcurrentIsolation(t *testing.T) {
 		{dryDB, "t-dry", "ドライランタスク"},
 		{realDB, "t-real", "本番タスク"},
 	} {
-		st, err := store.Open(ctx, tc.path)
+		st, err := openStore(t, ctx, tc.path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -178,7 +178,7 @@ func TestNewRootDryRunAndNormalConcurrentIsolation(t *testing.T) {
 	}
 
 	// Verify dry-run never queued anything in dryDB.
-	st, err := store.Open(ctx, dryDB)
+	st, err := openStore(t, ctx, dryDB)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +202,7 @@ func TestNewRootJSONAndTermSafeConcurrentIsolation(t *testing.T) {
 		{dbJSON, "t-json", "JSON専用タスク"},
 		{dbPlain, "t-plain", "PLAIN専用タスク"},
 	} {
-		st, err := store.Open(ctx, tc.path)
+		st, err := openStore(t, ctx, tc.path)
 		if err != nil {
 			t.Fatal(err)
 		}

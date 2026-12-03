@@ -61,6 +61,7 @@ func TestBatch2LinkEdgeSpacesOutside(t *testing.T) {
 }
 
 func TestBatch2RandomLists(t *testing.T) {
+	t.Parallel()
 	r := rand.New(rand.NewSource(31))
 	fails := 0
 	for i := 0; i < 3000 && fails < 6; i++ {

@@ -21,7 +21,7 @@ func attachmentAttackSetup(t *testing.T, h http.HandlerFunc) (*Syncer, *store.St
 	ctx := context.Background()
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

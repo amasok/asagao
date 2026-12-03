@@ -6,13 +6,12 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/asana"
-	"github.com/amasok/asagao/internal/store"
 )
 
 // #62: a start date on a milestone is refused with the reason from the CLI, nothing queued.
 func TestAttackCLIMilestoneStartRefused(t *testing.T) {
 	path := writeCLIEnv(t)
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

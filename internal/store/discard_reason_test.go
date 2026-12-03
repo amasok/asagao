@@ -27,6 +27,7 @@ func resetReasonMigration(t *testing.T) int {
 func TestMigrateResetReasonToCode(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "store.db")
+	newFile(t, path)
 	st, err := Open(ctx, path)
 	must(t, err)
 	for _, reason := range []string{legacyResetReason, "Asana で削除されています (404)", legacyResetReason + "。"} {

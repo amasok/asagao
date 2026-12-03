@@ -11,7 +11,7 @@ import (
 
 func cliStoreOps(t *testing.T, path string) []store.Op {
 	t.Helper()
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

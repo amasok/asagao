@@ -51,7 +51,7 @@ func normalizeCLI(s string) string {
 func dumpCommentStatus(t *testing.T, path string) string {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(ctx, path)
+	st, err := openStore(t, ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func TestCommentAndStatusPostSameAsBeforeA4(t *testing.T) {
 				if !c.noMe {
 					return
 				}
-				st, err := store.Open(ctx, path)
+				st, err := openStore(t, ctx, path)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -130,7 +130,7 @@ func TestCommentAndStatusPostSameAsBeforeA4(t *testing.T) {
 			}
 			pa := writeCLIEnv(t)
 			clearMe(pa)
-			st, err := store.Open(ctx, pa)
+			st, err := openStore(t, ctx, pa)
 			if err != nil {
 				t.Fatal(err)
 			}

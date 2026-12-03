@@ -84,7 +84,7 @@ func setupFieldPush(t *testing.T) (*fieldServer, *Syncer, *store.Store) {
 	srv := httptest.NewServer(fs)
 	t.Cleanup(srv.Close)
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

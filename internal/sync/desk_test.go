@@ -91,7 +91,7 @@ func TestFullSyncKeepsTheDesk(t *testing.T) {
 		{"gid":"t2","name":"Done task","completed":true,"memberships":[{"project":{"gid":"p1"},"section":{"gid":"s2"}}]}]`}
 	srv := fake.serve()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func TestAccountChangedKeepsTheDesk(t *testing.T) {
 	fake := &fakeAsana{t: t, projectTasks: `[]`}
 	srv := fake.serve()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +162,7 @@ func TestAccountChangedKeepsTheDesk(t *testing.T) {
 func TestSyncEntriesSkipDeskGIDs(t *testing.T) {
 	srv := fakeasana.New(t) // no routes: any request fails the test
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

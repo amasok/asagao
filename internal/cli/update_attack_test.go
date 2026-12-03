@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/domain/task"
-	"github.com/amasok/asagao/internal/store"
 )
 
 // A wrong positional argument is reported as the parser or the store says it, with no
@@ -66,7 +65,7 @@ func TestApproveCommand(t *testing.T) {
 	if out, err := runCLI(t, "task", "approve", "t1", "却下"); err != nil || !strings.Contains(out, "却下") {
 		t.Fatalf("approve 却下 = %q, %v", out, err)
 	}
-	st, _ := store.Open(context.Background(), path)
+	st, _ := openStore(t, context.Background(), path)
 	defer st.Close()
 	d, _ := st.GetTask(context.Background(), "t1")
 	if d.ResourceSubtype != "approval" || d.ApprovalStatus != "rejected" {
@@ -86,7 +85,7 @@ func TestCompleteSeveralStopsAtTheFirstError(t *testing.T) {
 	if len(ops) != 1 || ops[0].TaskGID != "t1" || ops[0].Payload["completed"] != true {
 		t.Fatalf("ops = %v", opKinds(ops))
 	}
-	st, _ := store.Open(context.Background(), path)
+	st, _ := openStore(t, context.Background(), path)
 	defer st.Close()
 	if d, _ := st.GetTask(context.Background(), "t2"); d.Completed {
 		t.Error("t2 completed after the error")
@@ -103,7 +102,7 @@ func TestSimpleUpdateCommandsPayload(t *testing.T) {
 			t.Fatalf("%v: %v", args, err)
 		}
 	}
-	st, _ := store.Open(context.Background(), path)
+	st, _ := openStore(t, context.Background(), path)
 	defer st.Close()
 	d, _ := st.GetTask(context.Background(), "t2")
 	if d.Assignee != nil || d.Liked {

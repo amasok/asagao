@@ -39,7 +39,7 @@ func TestFullSyncFailingWhileWritingTasksKeepsTheCache(t *testing.T) {
 	srv := fake.serve()
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "store.db")
-	st, err := store.Open(ctx, path)
+	st, err := openStore(t, ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

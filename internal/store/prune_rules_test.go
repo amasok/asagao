@@ -17,11 +17,7 @@ import (
 // by a dependency (on either side) or not.
 func TestPruneTasksFollowsTaskRules(t *testing.T) {
 	ctx := context.Background()
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "store.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.Close() })
+	s := openNew(t, filepath.Join(t.TempDir(), "store.db"))
 	exec := func(q string, args ...any) {
 		t.Helper()
 		if _, err := s.db.ExecContext(ctx, q, args...); err != nil {

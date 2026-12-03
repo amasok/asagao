@@ -34,7 +34,7 @@ const ghAttackPage = `{"viewer":{"id":"U_me","login":"me"},"rateLimit":{"remaini
 // always talks to api.github.com).
 func wiringTo(endpoint string, hc *http.Client) Wiring {
 	w := testWiring()
-	w.OpenStore = StoreOpener(wire.OpenStore, wire.UseCases, wire.Port,
+	w.OpenStore = StoreOpener(openWiredStore, wire.UseCases, wire.Port,
 		GitHubOf[*store.Store](func(ctx context.Context, st *store.Store, cfg settings.Config, load func(context.Context) (string, error)) (usecase.Provider, error) {
 			gen, err := st.GitHubGeneration(ctx)
 			if err != nil {

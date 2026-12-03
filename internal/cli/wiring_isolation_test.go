@@ -72,7 +72,7 @@ func newIsolatedHarness(t *testing.T, id string, completedDays int) *isolatedHar
 		apiErr:        "api-err-" + id,
 		dbPath:        filepath.Join(t.TempDir(), "store.db"),
 	}
-	st, err := store.Open(context.Background(), h.dbPath)
+	st, err := openStore(t, context.Background(), h.dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -91,7 +91,7 @@ func TestRunFullThenIncrementalThenPrune(t *testing.T) {
 	srv := fake.serve()
 
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +164,7 @@ func TestRunFetchesNestedSubtasks(t *testing.T) {
 		t1aSubtasks: `[{"gid":"t1a1","name":"孫","parent":{"gid":"t1a"}}]`}
 	srv := fake.serve()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,7 @@ func TestRunStopsWhenAccountChanged(t *testing.T) {
 	fake := &fakeAsana{t: t, projectTasks: `[]`}
 	srv := fake.serve()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,12 +216,12 @@ func TestRunSkipsWhileLocked(t *testing.T) {
 	fake := &fakeAsana{t: t, projectTasks: `[]`}
 	srv := fake.serve()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	other, err := store.Open(ctx, st.Path())
+	other, err := openStore(t, ctx, st.Path())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,12 +253,12 @@ func TestRunSendsChangesQueuedDuringPull(t *testing.T) {
 	fake := &fakeAsana{t: t, projectTasks: `[]`}
 	srv := fake.serve()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	other, err := store.Open(ctx, st.Path())
+	other, err := openStore(t, ctx, st.Path())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -296,7 +296,7 @@ func TestRunWithoutOptionalTaskFields(t *testing.T) {
 			})
 		})
 		ctx := context.Background()
-		st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+		st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -323,7 +323,7 @@ func TestRunPrunesOldResults(t *testing.T) {
 	fake := &fakeAsana{t: t, projectTasks: `[]`}
 	srv := fake.serve()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

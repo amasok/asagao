@@ -21,7 +21,7 @@ func TestPushFitsRichTextQueuedBefore63(t *testing.T) {
 	fake := &layoutAsana{sent: map[string]string{}}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestPushFitsRichTextQueuedBefore63(t *testing.T) {
 // nothing Asana rejects, and entries in conflict.
 func TestFitQueuedRichTextLeavesOthers(t *testing.T) {
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

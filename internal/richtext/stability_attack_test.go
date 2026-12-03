@@ -101,6 +101,7 @@ func genBlockRT(r *rand.Rand, depth int) string {
 // ToEditableMarkdown -> FromMarkdown must be stable: converting the result again changes
 // nothing (so trailing whitespace, line starts and mailto: links neither grow nor vanish).
 func TestEditableRoundTripIsStable(t *testing.T) {
+	t.Parallel()
 	r := rand.New(rand.NewSource(45))
 	fails := 0
 	for i := 0; i < 30000 && fails < 8; i++ {

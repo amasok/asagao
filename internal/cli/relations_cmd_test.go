@@ -18,7 +18,7 @@ import (
 func relationsCLIEnv(t *testing.T) string {
 	t.Helper()
 	path := writeCLIEnv(t)
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestDuplicateAndAttachCommandsQueue(t *testing.T) {
 		ops[1].Kind != store.OpUploadAttachment || ops[1].TaskGID != "t1" {
 		t.Fatalf("ops = %v", opKinds(ops))
 	}
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

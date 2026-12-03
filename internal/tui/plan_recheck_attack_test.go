@@ -14,7 +14,6 @@ import (
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/domain/plan"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/sync"
 )
 
@@ -126,7 +125,7 @@ func TestTUIPlanRecheckExactBoundariesAttack(t *testing.T) {
 func TestTUIPlanMultiWorkspaceTimelineAndClockRollbackAttack(t *testing.T) {
 	isolateDirs(t)
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "multi.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "multi.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +259,7 @@ func TestTUISpaceReloadsPlanFromOtherProcessAttack(t *testing.T) {
 	ctx := context.Background()
 	dbPath := filepath.Join(t.TempDir(), "shared.db")
 
-	st1, err := store.Open(ctx, dbPath)
+	st1, err := openStore(t, ctx, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,7 +284,7 @@ func TestTUISpaceReloadsPlanFromOtherProcessAttack(t *testing.T) {
 	}}))
 
 	// Open a SECOND store handle on the same DB file to simulate another process (e.g. CLI/MCP).
-	st2, err := store.Open(ctx, dbPath)
+	st2, err := openStore(t, ctx, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -426,12 +425,12 @@ func TestTUIPlanLoadConcurrentAttack(t *testing.T) {
 	ctx := context.Background()
 	dbPath := filepath.Join(t.TempDir(), "race.db")
 
-	st1, err := store.Open(ctx, dbPath)
+	st1, err := openStore(t, ctx, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st1.Close() })
-	st2, err := store.Open(ctx, dbPath)
+	st2, err := openStore(t, ctx, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}

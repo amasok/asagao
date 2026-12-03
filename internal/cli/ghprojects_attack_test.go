@@ -29,7 +29,7 @@ func atkEnv(t *testing.T) {
 	if err := githubTokenFile().Save(ctx, &tokenstore.Credentials{PersonalAccessToken: ghAttackToken, UserGID: "U_me", UserName: "me"}); err != nil {
 		t.Fatal(err)
 	}
-	st, err := store.Open(ctx, filepath.Join(xdg.DataDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(xdg.DataDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func atkEnv(t *testing.T) {
 func atkSnapshot(t *testing.T) string {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(xdg.DataDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(xdg.DataDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,14 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/testsupport/fakegithub"
 	"github.com/amasok/asagao/internal/xdg"
 )
 
 func outboxLen(t *testing.T) int {
 	t.Helper()
-	st, err := store.Open(context.Background(), filepath.Join(xdg.DataDir(), "store.db"))
+	st, err := openStore(t, context.Background(), filepath.Join(xdg.DataDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

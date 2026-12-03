@@ -87,7 +87,7 @@ func setupMyTasks(t *testing.T, f *myTasksAsana) (*Syncer, *store.Store, *time.T
 	f.projectTasks = `[]`
 	srv := f.serve()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

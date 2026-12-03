@@ -148,7 +148,7 @@ func setupTypes(t *testing.T) (*typesServer, *Syncer, *store.Store, *time.Time) 
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

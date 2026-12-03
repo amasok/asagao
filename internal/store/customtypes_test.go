@@ -30,9 +30,7 @@ var bugTypes = []asana.CustomType{
 func openTypes(t *testing.T) (*Store, context.Context) {
 	t.Helper()
 	ctx := context.Background()
-	st, err := Open(ctx, filepath.Join(t.TempDir(), "store.db"))
-	must(t, err)
-	t.Cleanup(func() { st.Close() })
+	st := openNew(t, filepath.Join(t.TempDir(), "store.db"))
 	must(t, st.UpsertProjects(ctx, "w1", []asana.Project{{GID: "p1", Name: "P"}}, "me"))
 	must(t, st.ReplaceProjectCustomTypes(ctx, "p1", bugTypes))
 	must(t, st.UpsertTasks(ctx, []asana.Task{
@@ -129,6 +127,7 @@ func TestCustomTypeNamesAreTermsafe(t *testing.T) {
 func TestMigrateStoreFromBeforeCustomTypes(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "store.db")
+	newFile(t, path)
 	st, err := Open(ctx, path)
 	must(t, err)
 	must(t, st.UpsertTasks(ctx, []asana.Task{{GID: "t1", Name: "残る"}}))
@@ -196,8 +195,10 @@ func TestMigrateStoreWithCustomTasksWithoutType(t *testing.T) {
 		{"no custom task", asana.Task{GID: "t1", Name: "x", ResourceSubtype: "default_task"}, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel() // each migrates a store from version 22 (Issue #146)
 			ctx := context.Background()
 			path := filepath.Join(t.TempDir(), "store.db")
+			newFile(t, path)
 			st, err := Open(ctx, path)
 			must(t, err)
 			must(t, st.UpsertTasks(ctx, []asana.Task{c.task}))

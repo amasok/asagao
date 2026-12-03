@@ -25,7 +25,7 @@ const cliBriefTable = `<table><tr><td>予算</td><td>100万</td></tr></table>`
 func briefCLIEnv(t *testing.T, brief *asana.ProjectBrief) string {
 	t.Helper()
 	path := projectCLIEnv(t)
-	st, err := store.Open(context.Background(), path)
+	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func TestProjectBriefRefuses(t *testing.T) {
 		t.Fatalf("ops = %+v", ops)
 	}
 	// p1 of the fixture's unavailable brief
-	st, _ := store.Open(context.Background(), path)
+	st, _ := openStore(t, context.Background(), path)
 	_ = st.SaveProjectOverview(context.Background(), "p1", nil, store.BriefUnavailable, nil, time.Now())
 	st.Close()
 	if _, err := runCLI(t, "project", "brief", "新居", "--offline", "--title", "y"); err == nil || !strings.Contains(err.Error(), "ブリーフ") {

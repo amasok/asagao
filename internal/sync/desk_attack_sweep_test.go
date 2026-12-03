@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/asana"
-	"github.com/amasok/asagao/internal/store"
 )
 
 // Attack: every exported method of the sync parts and of the Asana client is called with
@@ -80,7 +79,7 @@ func TestAttackNoRequestPathNamesADeskGID(t *testing.T) {
 	}))
 	defer srv.Close()
 	ctx0 := context.Background()
-	st, err := store.Open(ctx0, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx0, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

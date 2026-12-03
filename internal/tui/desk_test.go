@@ -30,7 +30,7 @@ type deskWriter struct {
 
 func newDeskWriter(t *testing.T, st *store.Store, by string, at time.Time) *deskWriter {
 	t.Helper()
-	other, err := store.Open(context.Background(), st.Path())
+	other, err := openStore(t, context.Background(), st.Path())
 	if err != nil {
 		t.Fatal(err)
 	}

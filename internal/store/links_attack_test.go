@@ -18,6 +18,7 @@ import (
 func TestSetPullLinkMaxConcurrent(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "store.db")
+	newFile(t, path)
 	a, err := Open(ctx, path)
 	must(t, err)
 	defer a.Close()

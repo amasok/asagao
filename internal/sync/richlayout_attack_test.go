@@ -31,7 +31,7 @@ func TestPushNastyLayoutInputsNeverRejected(t *testing.T) {
 	fake := &layoutAsana{sent: map[string]string{}}
 	srv := httptest.NewServer(jsonReplies{fake, new(atomic.Int64)})
 	defer srv.Close()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
