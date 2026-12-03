@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/amasok/asagao/internal/domain/desk"
@@ -139,6 +140,116 @@ func TestDiscardAddToProjectMarksIssue(t *testing.T) {
 	must(t, st.db.QueryRow("SELECT count(*) FROM outbox WHERE place = 'github'").Scan(&n))
 	if n != 0 {
 		t.Errorf("%d entries left (the Status waiting on the placeholder)", n)
+	}
+}
+
+// maybeOnGitHub leaves desk task g maybe on GitHub: its draft (to PVT_1, or an issue of repo)
+// sent without an answer, then dropped.
+func maybeOnGitHub(t *testing.T, st *Store, g, repo string) {
+	t.Helper()
+	ctx := context.Background()
+	sendToGitHub(t, st, g, repo)
+	ops, err := st.PendingGitHubOps(ctx)
+	must(t, err)
+	for _, op := range ops {
+		if op.Kind == outbox.KindGitHubCreateDraft || op.Kind == outbox.KindGitHubCreateIssue {
+			must(t, st.MarkGitHubOpVerify(ctx, op.ID, "lost"))
+			must(t, st.DiscardOp(ctx, op.ID))
+		}
+	}
+	if state, _ := sendRow(t, st, g); state != "maybe" {
+		t.Fatalf("send %s", state)
+	}
+}
+
+// A draft refused for its project gone was not made: the desk task is returned, not maybe.
+func TestGoneDraftIsReturned(t *testing.T) {
+	ctx := context.Background()
+	st := openGH(t)
+	projectWithStatus(t, st, "", testNow)
+	g := deskTaskToSend(t, st)
+	sendToGitHub(t, st, g, "")
+	ops, err := st.PendingGitHubOps(ctx)
+	must(t, err)
+	ok, err := st.BeginGitHubCreate(ctx, ops[0].ID, testNow, testNow)
+	must(t, err)
+	if !ok {
+		t.Fatal("not begun")
+	}
+	_, err = st.DiscardGitHubGoneOp(ctx, ops[0].ID, "github_item_gone", true, testNow)
+	must(t, err)
+	if state, _ := sendRow(t, st, g); state != "returned" {
+		t.Errorf("send %s", state)
+	}
+}
+
+// A task maybe on GitHub: refused in Asana as on GitHub; an issue may go to another
+// project of its repository (looked for there); a draft whose project GitHub no longer
+// has goes anywhere.
+func TestMaybeOnGitHubWaysOut(t *testing.T) {
+	ctx := context.Background()
+	st := openGH(t)
+	projectWithStatus(t, st, "", testNow)
+	w := projectWrite("amasok/2", "PVT_2")
+	w.Project.CanUpdate = true
+	saveProjects(t, st, 0, readmodel.GitHubProjectsSave{Specs: []string{"amasok/1", "amasok/2"}, Projects: []readmodel.GitHubProjectWrite{w}})
+	draft, issue := deskTaskToSend(t, st), deskTaskToSend(t, st)
+	maybeOnGitHub(t, st, draft, "")
+	maybeOnGitHub(t, st, issue, "amasok/asagao")
+
+	_, err := st.DeskSendTask(ctx, readmodel.DeskSend{TaskGID: draft, Target: readmodel.DeskSendTarget{Project: "1"},
+		TaskNotes: func(md string) (string, string) { return md, md }, Comment: func(md string) (string, string) { return md, md }},
+		desk.ByTUI, testNow)
+	if !errors.Is(err, readmodel.ErrDeskMaybeOnGitHub) {
+		t.Errorf("to Asana: %v", err)
+	}
+	send := readmodel.GitHubSend{TaskGID: issue, Project: "gh:PVT_2", Repo: "amasok/asagao", Viewer: "U_1", By: desk.ByTUI,
+		Build: func(root readmodel.DeskTaskRow, _ []readmodel.DeskSubtask, marker string) (string, string, error) {
+			body, err := outbox.GitHubBody("", nil, "", marker)
+			return root.Name, body, err
+		}}
+	_, err = st.QueueGitHubSend(ctx, send, testNow)
+	must(t, err)
+	ops, err := st.PendingGitHubOps(ctx)
+	must(t, err)
+	if len(ops) != 1 || !ops[0].Verify {
+		t.Fatalf("ops %+v", ops)
+	}
+	if p, _ := outbox.PayloadOf[outbox.GitHubCreate](ops[0]); p.Project != "gh:PVT_2" {
+		t.Errorf("issue %+v", p)
+	}
+	send.TaskGID, send.Repo = draft, ""
+	if _, err := st.QueueGitHubSend(ctx, send, testNow); !errors.Is(err, readmodel.ErrDeskMaybeOnGitHub) {
+		t.Errorf("a draft maybe in PVT_1 sent to PVT_2: %v", err)
+	}
+	saveProjects(t, st, 0, readmodel.GitHubProjectsSave{Specs: []string{"amasok/1", "amasok/2"},
+		Projects: []readmodel.GitHubProjectWrite{{Spec: "amasok/1", Missing: "not_found"}}})
+	_, err = st.QueueGitHubSend(ctx, send, testNow)
+	must(t, err)
+	if state, _ := sendRow(t, st, draft); state != "sending" {
+		t.Errorf("draft %s", state)
+	}
+}
+
+// A desk task put back from its backup keeps where it was sent: GitHub's send is GitHub's.
+func TestRestoreKeepsGitHubSend(t *testing.T) {
+	ctx := context.Background()
+	st := openGH(t)
+	projectWithStatus(t, st, "", testNow)
+	maybe, sending := deskTaskToSend(t, st), deskTaskToSend(t, st)
+	maybeOnGitHub(t, st, maybe, "")
+	sendToGitHub(t, st, sending, "")
+	rows, err := st.DeskExport(ctx)
+	must(t, err)
+	other := openGH(t)
+	_, err = other.DeskRestore(ctx, readmodel.DeskRows{Tasks: rows.Tasks}, desk.ByTUI, testNow)
+	must(t, err)
+	for _, g := range []string{maybe, sending} {
+		var place, state string
+		must(t, other.db.QueryRow("SELECT dst_place, state FROM item_links WHERE kind = 'sent' AND src_id = ?", g).Scan(&place, &state))
+		if place != "github" || state != "maybe" {
+			t.Errorf("%s: %s %s", g, place, state)
+		}
 	}
 }
 

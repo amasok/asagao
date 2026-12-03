@@ -74,16 +74,27 @@ func (s *Store) QueueGitHubSend(ctx context.Context, in readmodel.GitHubSend, no
 		}
 		target := readmodel.GitHubSendTarget{Project: in.Project, Repo: in.Repo, Marker: random22()}
 		maybe := state == sendMaybe
+		if maybe && dst == gid.PlaceGitHub {
+			// Maybe a draft of a project GitHub no longer has: it is not there.
+			gone, err := letGoneGitHubMaybeTx(w.ctx, w.tx, deskRef(root.GID), rawTarget, w.at)
+			if err != nil {
+				return err
+			}
+			maybe = !gone
+		}
 		if maybe {
 			var old readmodel.GitHubSendTarget
 			if dst != gid.PlaceGitHub {
 				return fmt.Errorf("task %s: %w", root.GID, ErrDeskMaybeInAsana)
 			}
-			if termsafe.Unmarshal([]byte(rawTarget), &old) != nil || old.Project != in.Project || old.Repo != in.Repo ||
+			// It is looked for where it may be: a draft in its project, an issue in its
+			// repository (added then to the project asked for).
+			if termsafe.Unmarshal([]byte(rawTarget), &old) != nil || old.Repo != in.Repo || old.Repo == "" && old.Project != in.Project ||
 				!gid.IsRandom22(old.Marker) {
 				return fmt.Errorf("task %s: %w", root.GID, readmodel.ErrDeskMaybeOnGitHub)
 			}
 			target = old
+			target.Project = in.Project
 		}
 		subs, err := githubSubtasks(w.ctx, w.tx, root.GID)
 		if err != nil {
@@ -206,7 +217,7 @@ func githubSubtasks(ctx context.Context, q dbQuerier, g string) ([]readmodel.Des
 				continue
 			}
 			if t.MaybeInAsanaSince != "" {
-				return fmt.Errorf("task %s: %w", t.GID, ErrDeskMaybeInAsana)
+				return fmt.Errorf("task %s: %w", t.GID, readmodel.DeskMaybeError(t))
 			}
 			out = append(out, readmodel.DeskSubtask{DeskTaskRow: t, Depth: depth})
 			if err := walk(t.GID, depth+1); err != nil {
@@ -412,6 +423,27 @@ func deskGitHubSent(ctx context.Context, tx *sql.Tx, placeholder, from, real str
 		}
 	}
 	return nil
+}
+
+// letGoneGitHubMaybeTx lets desk task src (maybe on GitHub, its target rawTarget) go back
+// to the desk when it cannot be there: a draft of a project GitHub no longer has (its row
+// kept as missing). gone: it is returned (sent as any task then).
+func letGoneGitHubMaybeTx(ctx context.Context, tx *sql.Tx, src linkRef, rawTarget, at string) (gone bool, err error) {
+	var t readmodel.GitHubSendTarget
+	if termsafe.Unmarshal([]byte(rawTarget), &t) != nil || !gid.IsGitHub(t.Project) || t.Repo != "" {
+		return false, nil
+	}
+	var missing string
+	switch err := tx.QueryRowContext(ctx, "SELECT missing FROM gh_projects WHERE id = ?", t.Project).Scan(&missing); {
+	case errors.Is(err, sql.ErrNoRows):
+		return false, nil // not synced: it may still be there
+	case err != nil:
+		return false, err
+	}
+	if missing == "" {
+		return false, nil
+	}
+	return true, settleMaybeTx(ctx, tx, src, gid.PlaceGitHub, "", at)
 }
 
 // returnGitHubSendTx returns to the desk what op (a create, discarded) was sending: the

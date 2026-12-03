@@ -1,6 +1,28 @@
 package readmodel
 
-import "errors"
+import (
+	"encoding/json"
+	"errors"
+	"strings"
+)
+
+// SendTargetOnGitHub reports whether the target of a desk task's send (its JSON, as the
+// 'sent' row keeps it) is GitHub's: a task maybe sent there is looked for there.
+func SendTargetOnGitHub(raw string) bool {
+	var t struct {
+		Project string `json:"project"`
+	}
+	return json.Unmarshal([]byte(raw), &t) == nil && strings.HasPrefix(t.Project, "gh:")
+}
+
+// DeskMaybeError is the refusal of sending row (maybe sent before) as it is asked:
+// ErrDeskMaybeOnGitHub when it may be on GitHub, else ErrDeskMaybeInAsana.
+func DeskMaybeError(row DeskTaskRow) error {
+	if SendTargetOnGitHub(row.SendTarget) {
+		return ErrDeskMaybeOnGitHub
+	}
+	return ErrDeskMaybeInAsana
+}
 
 // Sending a desk task to GitHub (Issue #106 段 3, design 8 章).
 
@@ -42,7 +64,7 @@ type GitHubSendTarget struct {
 // ErrDeskMaybeOnGitHub refuses to send elsewhere a desk task that may be on GitHub already
 // (an earlier send came back without knowing whether GitHub made it): it is looked for by
 // sending it to the same project (and repository) again.
-var ErrDeskMaybeOnGitHub = errors.New("GitHub にできているかもしれません。前と同じ Project (と リポジトリ) に送り直すと、GitHub を探して確かめます")
+var ErrDeskMaybeOnGitHub = errors.New("GitHub にできているかもしれません。前と同じ Project (Issue なら同じリポジトリ) に送り直すと、GitHub を探して確かめます (その Project を同期から外したなら、設定に戻してください)")
 
 // ErrGitHubProjectNotKept refuses a send to a project not kept in the cache.
 var ErrGitHubProjectNotKept = errors.New("GitHub と一度同期してから送ってください")

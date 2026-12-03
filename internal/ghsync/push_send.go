@@ -146,6 +146,9 @@ func (s *sender) sendOne(ctx context.Context, op outbox.Op) (stop bool, err erro
 	}
 	s.wrote(true)
 	if err != nil {
+		if repoID != "" && errType(err) == "NOT_FOUND" { // made again, or moved: read its id again
+			s.set[keyPushRepo+p.Repo] = ""
+		}
 		return s.sendFailed(ctx, op, p.Project, err)
 	}
 	s.set[keyPushNextPause] = ""
@@ -353,6 +356,9 @@ func (s *sender) repoID(ctx context.Context, op outbox.Op, repo string) (id stri
 			msg := "リポジトリ " + repo + " が見つかりません (名前か、トークンの権限を確かめてください)"
 			if errType(err) == "FORBIDDEN" {
 				msg = "リポジトリ " + repo + " に Issue を作る権利がありません"
+				if strings.Contains(strings.ToLower(err.Error()), "saml") {
+					msg = "組織の SAML SSO がこのトークンを許可していません (GitHub でトークンの SSO を許可してください)"
+				}
 			}
 			if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, msg); err != nil {
 				return "", true, err

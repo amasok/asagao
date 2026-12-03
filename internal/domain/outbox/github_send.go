@@ -108,12 +108,34 @@ func HasGitHubMarker(body, r string) bool {
 // marker of another send.
 func StripGitHubMarkers(s string) string {
 	for {
-		i := strings.Index(strings.ToLower(s), markerOpen)
+		i := indexASCIIFold(s, markerOpen)
 		if i < 0 {
 			return s
 		}
 		s = s[:i] + s[i+len(markerOpen):]
 	}
+}
+
+// indexASCIIFold is the index of sub (ASCII) in s, ASCII letters' case not minded: the
+// bytes of s are compared as they are (strings.ToLower would move them: invalid UTF-8
+// grows, "İ" shrinks).
+func indexASCIIFold(s, sub string) int {
+	lower := func(b byte) byte {
+		if 'A' <= b && b <= 'Z' {
+			return b + 'a' - 'A'
+		}
+		return b
+	}
+outer:
+	for i := 0; i+len(sub) <= len(s); i++ {
+		for j := range len(sub) {
+			if lower(s[i+j]) != lower(sub[j]) {
+				continue outer
+			}
+		}
+		return i
+	}
+	return -1
 }
 
 // GitHubChecklistItem is a line of the checklist a desk task's subtasks become.
@@ -140,7 +162,22 @@ func oneLine(s string) string {
 		switch {
 		case r == '\n' || r == '\r' || r == '\t' || r == ' ' || r == ' ':
 			return ' '
-		case unicode.IsControl(r):
+		case unicode.IsControl(r), isBidiControl(r):
+			return -1
+		}
+		return r
+	}, s)
+}
+
+// isBidiControl reports whether r changes the direction of the text shown around it.
+func isBidiControl(r rune) bool {
+	return r >= 0x202A && r <= 0x202E || r >= 0x2066 && r <= 0x2069 || r == 0x200E || r == 0x200F || r == 0x061C
+}
+
+// cleanNotes drops the control characters of notes but line breaks and tabs.
+func cleanNotes(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r != '\n' && r != '\r' && r != '\t' && (unicode.IsControl(r) || isBidiControl(r)) {
 			return -1
 		}
 		return r
@@ -151,7 +188,7 @@ func oneLine(s string) string {
 // are), its subtasks as a checklist, the signature (of an agent; "" for none) and the
 // marker of r last. Markers in the notes and the names are taken out first.
 func GitHubBody(notes string, list []GitHubChecklistItem, signature, r string) (string, error) {
-	notes = strings.TrimRight(StripGitHubMarkers(notes), " \t\r\n")
+	notes = strings.TrimRight(StripGitHubMarkers(cleanNotes(notes)), " \t\r\n")
 	if utf8.RuneCountInString(notes) > MaxGitHubNotes {
 		return "", ErrGitHubNotes
 	}
@@ -171,7 +208,7 @@ func GitHubBody(notes string, list []GitHubChecklistItem, signature, r string) (
 			} else {
 				b.WriteString("- [ ] ")
 			}
-			name := strings.TrimSpace(oneLine(StripGitHubMarkers(it.Name)))
+			name := strings.TrimSpace(StripGitHubMarkers(oneLine(it.Name))) // folded first: a tab is not a way round
 			if r := []rune(name); len(r) > maxChecklist {
 				name = string(r[:maxChecklist-1]) + "…"
 			}

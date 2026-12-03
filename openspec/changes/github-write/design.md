@@ -395,7 +395,7 @@ GitHub の送信 ─(4) 下書き: addProjectV2DraftIssue → 返った projectI
 - 探し切って見つからない: 最後に送ってから 1 分たっていれば送り直す (Asana の照合と同じ)。たっていなければ次の回に。
 - 探し切れなかった (読む 10 本の枠を使い切った・探す要求が失敗した): 送り直さず、続きのカーソルを行に残して `verify` のまま次の回に続ける (「確かめられなければ保留にして、次の同期で再確認する」)。
 - 照合の印と本文: 送る前に、メモの中の `<!-- asagao:send:` を取り除く (利用者や agent が書いた偽の印で照合をだまさない)。照合は本文の末尾の印だけを見る。チェックリスト・署名・印を付けたあとの本文全体が GitHub の上限 (65,536 字) を超えるなら送る前に断る。
-- 印は 22 字の乱数 (128 bit)。`<!-- asagao:send:… -->` は GitHub の表示には出ないが、編集の画面では見える (「決めること」の 4)。
+- 印は 22 字の乱数 (base32 で 110 bit)。`<!-- asagao:send:… -->` は GitHub の表示には出ないが、編集の画面では見える (「決めること」の 4)。
 - `add_to_project` は何度送っても同じ (GitHub は同じ中身の Item を返す) なので照合しない。
 
 ### TUI
@@ -609,3 +609,7 @@ $ asagao task send desk:8f3a --github-project amasok/1 --issue-repo amasok/asaga
 41. **GitHub にあるかもしれないタスク**: 送れたか分からないまま行を捨てたタスクは、`item_links` を `maybe` (`target` に Project・リポジトリ・印・`server_at`) にする。送り直せるのは同じ Project・リポジトリだけで、同じ印・`verify` で積み、作る前に照合する。ほかへ送るときは断る (`ErrDeskMaybeOnGitHub`)。Asana の照合 (`DeskMaybeSends`) は Asana の `maybe` だけを見る。`R` (やり直し) も、送ったことのある作成は `verify` を残す。
 42. **署名と作業メモの文**: 署名 (`desk.GitHubSignature`) と、作業メモの「GitHub に送ったタスク」の文は `domain/desk` に置く。
 43. **入り口からの形**: 送り先は `app.DeskGitHubTarget{Project, Repo, Status}` (`Desk.SendTo`、`To: gid.PlaceGitHub`)。コメントを送るよう頼まれたら断る。`DryRun` は `DeskSendOutput.GitHub` (`GitHubSendPreview`) を返す。
+44. **GitHub にあるかもしれないタスクの抜け道**: 下書きの送り先の Project が GitHub から消えた (`gh_projects.missing`) なら、送るときに `returned` に戻して、どこへでも送れる。Issue は同じリポジトリなら、別の Project へ送り直せる (リポジトリで照合し、見つかれば新しい Project に足す)。Project が消えて断られた下書きの作成 (NOT_FOUND) は、確かに作られていないので `maybe` にしない。Asana へ送るときに GitHub にあるかもしれないタスクは `ErrDeskMaybeOnGitHub` で断る。
+45. **型の無い GraphQL のエラー**: 作成 (`create_*`) に 200 で `data: null`・型の無いエラーが返ったら、断りではなく「答えなし」(`verify`) にする (GitHub の実行中の時間切れで、作られていることがある)。4xx と型のあるエラーは今までどおり断り。
+46. **手元の写しから戻す**: `sent_to`・`target` が GitHub のもの (`gh:…`) なら、`item_links` の `dst_place` を github にする。`gh:new:…` (送っている途中) は `maybe` で戻す。
+47. **送る本文の文字**: メモの制御文字 (改行・タブを除く) と文字の向きを変える制御文字を除く。チェックリストの名前は 1 行にしてから印を取り除く。

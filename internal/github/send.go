@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -26,6 +27,20 @@ const (
 )
 
 func validText(s string, n int) bool { return utf8.ValidString(s) && utf8.RuneCountInString(s) <= n }
+
+// createErr is err of a create as the sender is to read it: an error of no GraphQL type in
+// an answer of 200 (GitHub's timeout while executing: "Something went wrong …") is not a
+// refusal, for the create may have been made (looked for by its marker); a 4xx, or an
+// error of a type, still is.
+func createErr(err error) error {
+	var e *APIError
+	if errors.As(err, &e) && e.Refused && e.Type == "" && e.Status < 400 {
+		c := *e
+		c.Refused = false
+		return &c
+	}
+	return err
+}
 
 // mutationResult reads the result of mutation name in r: what GitHub answered for it, or
 // GitHub's refusal (an *APIError, Refused) when it gave an error for it and no result.
@@ -62,7 +77,7 @@ func (c *Client) CreateDraft(ctx context.Context, project, title, body string) (
 	}
 	r, err := c.Query(ctx, createDraftMutation, map[string]any{"p": project, "t": title, "b": body})
 	if err != nil {
-		return model.Made{}, err
+		return model.Made{}, createErr(err)
 	}
 	var d struct {
 		Item *struct {
@@ -70,7 +85,7 @@ func (c *Client) CreateDraft(ctx context.Context, project, title, body string) (
 		} `json:"projectItem"`
 	}
 	if err := mutationResult(r, "addProjectV2DraftIssue", &d); err != nil {
-		return model.Made{}, err
+		return model.Made{}, createErr(err)
 	}
 	if d.Item == nil || !ValidNodeID(d.Item.ID) {
 		return model.Made{}, &APIError{Status: http.StatusOK, Message: "the item made is not of its form"}
@@ -89,7 +104,7 @@ func (c *Client) CreateIssue(ctx context.Context, repo, title, body string) (mod
 	}
 	r, err := c.Query(ctx, createIssueMutation, map[string]any{"r": repo, "t": title, "b": body})
 	if err != nil {
-		return model.Made{}, err
+		return model.Made{}, createErr(err)
 	}
 	var d struct {
 		Issue *struct {
@@ -98,7 +113,7 @@ func (c *Client) CreateIssue(ctx context.Context, repo, title, body string) (mod
 		} `json:"issue"`
 	}
 	if err := mutationResult(r, "createIssue", &d); err != nil {
-		return model.Made{}, err
+		return model.Made{}, createErr(err)
 	}
 	if d.Issue == nil || !ValidNodeID(d.Issue.ID) || d.Issue.Number <= 0 {
 		return model.Made{}, &APIError{Status: http.StatusOK, Message: "the issue made is not of its form"}

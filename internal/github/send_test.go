@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -53,6 +54,31 @@ func TestCreateRefused(t *testing.T) {
 	}
 	if _, err := c.FindIssues(context.Background(), "a b/c", "me", testMarker, ""); err == nil || asked {
 		t.Errorf("a bad repo: %v, sent %v", err, asked)
+	}
+}
+
+// A create answered with an error of no type (GitHub's timeout while executing) may have
+// been made: not a refusal. One of a type, or a 4xx, is.
+func TestCreateUntypedErrorNotRefused(t *testing.T) {
+	for _, tc := range []struct {
+		status  int
+		body    string
+		refused bool
+	}{
+		{200, `{"data":null,"errors":[{"message":"Something went wrong while executing your query. This may be the result of a timeout"}]}`, false},
+		{200, `{"data":{"addProjectV2DraftIssue":null},"errors":[{"message":"Something went wrong"}]}`, false},
+		{200, `{"data":null,"errors":[{"type":"NOT_FOUND","message":"no project"}]}`, true},
+		{422, `{"message":"Validation Failed"}`, true},
+	} {
+		c := serve(t, func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(tc.status)
+			io.WriteString(w, tc.body)
+		})
+		_, err := c.CreateDraft(context.Background(), "PVT_1", "t", "b")
+		var e *APIError
+		if !errors.As(err, &e) || e.Answered() != tc.refused {
+			t.Errorf("%d %s: %v", tc.status, tc.body, err)
+		}
 	}
 }
 

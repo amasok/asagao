@@ -279,11 +279,17 @@ type sentRow struct {
 	checks                                                  int
 }
 
-// restoreSendTx puts back the 'sent' row of src (to Asana), unless it has one: a desk row
+// restoreSendTx puts back the 'sent' row of src (to Asana, or GitHub by its id or its
+// target), unless it has one: a desk row
 // put back keeps what was sent of it, so that it is not sent twice.
 func restoreSendTx(ctx context.Context, tx *sql.Tx, src linkRef, r sentRow, at string) error {
 	if r.state == "" {
 		return nil
+	}
+	// Where it was sent: GitHub's ids and targets are "gh:…" (Issue #106 段 3).
+	dst := gid.PlaceAsana
+	if strings.HasPrefix(r.dstID, "gh:") || readmodel.SendTargetOnGitHub(r.target) {
+		dst = gid.PlaceGitHub
 	}
 	if r.state == sendSending {
 		// Not put back as being sent: its placeholder may be another's (a line written by
@@ -296,8 +302,8 @@ func restoreSendTx(ctx context.Context, tx *sql.Tx, src linkRef, r sentRow, at s
 	}
 	_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO item_links(kind, src_place, src_id, dst_place, dst_id, state, target,
 			sent_values, since, checks, sent_at, returned_at, created_at, updated_at)
-		VALUES('sent', ?, ?, 'asana', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		src.place.String(), src.id, r.dstID, r.state, r.target, r.values, r.since, r.checks, r.sentAt, r.returnedAt, at, at)
+		VALUES('sent', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		src.place.String(), src.id, dst.String(), r.dstID, r.state, r.target, r.values, r.since, r.checks, r.sentAt, r.returnedAt, at, at)
 	return err
 }
 
@@ -321,7 +327,7 @@ func deskTaskSentRow(t readmodel.DeskTaskRow) sentRow {
 // order of 移行 31: sending, done, maybe, returned): "" for none.
 func deskSentState(sentTo, maybeSince, returnedAt string) string {
 	switch {
-	case gid.IsLocal(sentTo):
+	case gid.IsLocal(sentTo), gid.IsGitHubNew(sentTo):
 		return sendSending
 	case sentTo != "":
 		return sendDone

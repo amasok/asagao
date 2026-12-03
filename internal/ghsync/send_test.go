@@ -3,6 +3,7 @@ package ghsync
 import (
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -185,16 +186,23 @@ func TestSendIssueAddFails(t *testing.T) {
 }
 
 // An issue made without an answer is found though this computer's clock is 5 minutes ahead
-// of GitHub's.
+// of GitHub's: the look goes back by GitHub's time, past a page of the viewer's newer
+// issues (by this computer's, it would stop at the first page and make it again).
 func TestSendIssueFoundWithClockAhead(t *testing.T) {
 	e := newSendEnv(t, 5*time.Minute)
 	g := e.deskTask(t, "a", "")
 	e.sendTask(t, g, "amasok/asagao")
-	e.f.sends().lose["issue"] = 1
+	s := e.f.sends()
+	s.lose["issue"] = 1
 	e.p.Push(context.Background())
-	e.now = e.now.Add(30 * time.Second)
+	made := s.issues["amasok/asagao"][0].at
+	for i := range 60 {
+		s.issues["amasok/asagao"] = append(s.issues["amasok/asagao"], fakeMade{id: "I_new" + strconv.Itoa(i), body: "other",
+			creator: "U_me", number: 200 + i, at: made.Add(10 * time.Second)})
+	}
+	e.now = e.now.Add(2 * time.Minute)
 	e.push(t)
-	if c := e.creates(); len(c) != 1 || len(e.f.sends().issues["amasok/asagao"]) != 1 {
+	if c := e.creates(); len(c) != 1 {
 		t.Errorf("creates %v", c)
 	}
 	if row := e.deskRow(t, g); row.SentTo != "gh:PVTI_I_1" {
