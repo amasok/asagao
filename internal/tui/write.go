@@ -51,6 +51,8 @@ type promptState struct {
 	ghField   readmodel.GitHubFieldValue
 	ghBulk    bool
 	ghSkipped int
+	// promptAnchorSubtask, promptAnchorComment: the Asana task (anchor.go)
+	anchorGID string
 }
 
 const (
@@ -78,6 +80,8 @@ const (
 	promptBulkStart        // the start date of the marked tasks (bulkedit.go)
 	promptAddPull          // a pull request to link to the task shown (pulls.go)
 	promptGitHubField      // a date, number or text field of GitHub's items (ghwrite.go)
+	promptAnchorSubtask    // a local subtask of an Asana task (anchor.go)
+	promptAnchorComment    // a comment of an Asana task's local thread (anchor.go)
 )
 
 type outboxCounts struct{ pending, conflict, failed int }
@@ -192,6 +196,9 @@ func (m *Model) reloadShown() tea.Cmd {
 	cmds := []tea.Cmd{m.loadScopes(), m.loadTasks(), m.loadOutbox()}
 	if gid := m.detailGID(); gid != "" {
 		cmds = append(cmds, m.loadDetail(gid))
+	}
+	if m.showing(overlayAnchor) {
+		cmds = append(cmds, m.loadAnchor(m.anchorView.gid))
 	}
 	return tea.Batch(cmds...)
 }
@@ -404,6 +411,12 @@ func (m *Model) openPrompt(kind promptKind) {
 	case promptAddPull:
 		m.prompt.input.Prompt = "結び付ける PR: "
 		m.prompt.input.Placeholder = "PR の URL か owner/name#番号"
+	case promptAnchorSubtask:
+		m.prompt.input.Prompt = markLocal + " 手元のサブタスク: "
+		m.prompt.input.Placeholder = "名前（Asana には送りません）"
+	case promptAnchorComment:
+		m.prompt.input.Prompt = markLocal + " 手元の会話: "
+		m.prompt.input.Placeholder = "Enter で書く（Asana には送りません）/ Esc で取り消し"
 	}
 }
 
@@ -462,6 +475,10 @@ func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.attach(value)
 		case promptAddPull:
 			return m, m.linkPull(value)
+		case promptAnchorSubtask:
+			return m, m.addAnchorSubtask(m.prompt.anchorGID, value)
+		case promptAnchorComment:
+			return m, m.addAnchorComment(m.prompt.anchorGID, value)
 		case promptNewProject:
 			if m.prompt.newProjectLocal {
 				return m, m.createLocalProject(value)

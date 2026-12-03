@@ -96,6 +96,8 @@ func (m *Model) actions() []action {
 		{id: "duplicate", key: "D", group: groupTask, label: "複製", ctx: ctxTask, needTask: true, run: (*Model).startDuplicate},
 		{id: "set_parent", key: "p", group: groupTask, label: "親タスクを付け替える", ctx: ctxTask, needTask: true, run: (*Model).openParentPicker},
 		{id: "delete_task", key: "Z", group: groupTask, label: "タスクを削除（確認あり）", ctx: ctxTask, needTask: true, run: (*Model).confirmDeleteTask},
+		// ; : what hangs on the Asana task on this computer (anchor.go)
+		{id: "local_thread", key: ";", shortcut: []string{";"}, group: groupTask, label: markLocal + " 手元のサブタスクと会話（Asana には送りません）", ctx: ctxTask, needTask: true, ready: (*Model).anchorReady, run: (*Model).openAnchorOfTask},
 		// u (space ^): a local task (or, in the sidebar, project) goes to Asana; an Asana
 		// task comes to the desk. ready keeps the two apart (desksend.go).
 		{id: "send_to_asana", key: "^", shortcut: []string{"u"}, group: groupTask, label: "Asana に上げる", ctx: ctxTask | ctxSidebar, ready: (*Model).deskReadyToSend, run: (*Model).startDeskSend},
@@ -133,6 +135,7 @@ func (m *Model) actions() []action {
 		{id: "section_down", key: "J", group: groupProject, label: "セクションを下（右）へ", ctx: ctxList | ctxBoard, needProject: true, plan: plan.Sections, run: func(m *Model) tea.Cmd { return m.moveSection(+1) }},
 		{id: "delete_section", key: "H", group: groupProject, label: "空のセクションを削除", ctx: ctxList | ctxBoard, needProject: true, plan: plan.Sections, run: (*Model).confirmDeleteSection},
 		{id: "new_project", key: "N", group: groupProject, label: m.newProjectLabel(), ctx: ctxAll, run: (*Model).startNewProject},
+		{id: "delete_anchored", key: "Z", group: groupOther, label: markLocal + " このタスクの手元のサブタスクと会話をまとめて消す（確認あり）", ctx: ctxList, ready: func(m *Model) bool { return m.selectedAnchorRow() != nil }, run: (*Model).confirmDeleteAnchored},
 		{id: "delete_local_project", key: "Z", group: groupProject, label: "手元のプロジェクトを削除（確認あり）", ctx: ctxSidebar, ready: func(m *Model) bool { return m.currentScope().local }, run: (*Model).deleteLocalProject},
 		{id: "task_from_template", key: "G", group: groupProject, label: "テンプレートからタスクを作る（オンライン）", ctx: ctxList | ctxBoard, needProject: true, ready: (*Model).hasTaskTemplates, run: (*Model).startTaskFromTemplate},
 		{id: "project_from_template", key: "B", group: groupProject, label: "テンプレートからプロジェクトを作る（オンライン）", ctx: ctxAll, plan: plan.ProjectTemplates, ready: (*Model).hasProjectTemplates, run: (*Model).startProjectFromTemplate},
@@ -208,10 +211,10 @@ func (m *Model) available() []action {
 	ctx := m.keyContext()
 	hasTask := m.actionTask() != nil
 	hasMarked := len(m.markedTasks()) > 0
-	activity := m.currentScope().kind == scopeDeskActivity
+	activity := m.currentScope().kind.deskList()
 	var out []action
 	for _, a := range m.withBindings(m.actions()) {
-		if activity && !deskActivityAction(a) {
+		if activity && !deskActivityAction(a) && !m.anchorListAction(a) {
 			continue
 		}
 		if a.ctx&ctx == 0 || (a.needTask && !hasTask && !(a.bulk && hasMarked)) || (a.needProject && m.currentProject() == "") ||
@@ -520,6 +523,9 @@ func (m *Model) navHelp() [][2]string {
 // footerHints are the few keys shown at the bottom for the current context.
 func (m *Model) footerHints() [][2]string {
 	common := [][2]string{{"space", "メニュー"}, {"?", "ヘルプ"}}
+	if m.showing(overlayAnchor) {
+		return m.anchorFooter()
+	}
 	if hints, ok := m.githubFooterHints(); ok { // GitHub's things are only read (ghprojects.go)
 		return append(hints, common...)
 	}
@@ -536,6 +542,9 @@ func (m *Model) footerHints() [][2]string {
 	if n := len(m.markedTasks()); n > 0 {
 		return append([][2]string{{fmt.Sprintf("印 %d 件:", n), ""}, {m.actionKey("complete"), "完了"}, {m.actionKey("move"), m.moveHint()}, {m.actionKey("edit_fields"), "編集"},
 			{m.markKeys(), "印"}, {"esc", "外す"}}, common...)
+	}
+	if k := m.currentScope().kind; k == scopeDeskProgress || k == scopeDeskMissing { // (anchor.go)
+		return append([][2]string{{"j/k", "移動"}, {"enter", "手元を開く"}, {"space Z", "まとめて消す"}, {"f", "絞り込み"}}, common...)
 	}
 	if m.currentScope().kind == scopeDeskActivity { // no task's operation here (desk.go)
 		enter := "そのタスクへ"

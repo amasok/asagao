@@ -23,6 +23,7 @@ const (
 	overlayOverview                // the project overview (project_overview.go)
 	overlayGoals                   // goals and portfolios (goals.go)
 	overlayPullReviews             // a pull request's reviews and comments (pulls.go)
+	overlayAnchor                  // what hangs on an Asana task on this computer (anchor.go)
 )
 
 // showing reports whether k is the overlay open.

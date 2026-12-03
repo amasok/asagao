@@ -200,6 +200,59 @@ func (s *Store) DeskDeleteComment(ctx context.Context, g string, by string, now 
 	return out, nil
 }
 
+// DeskDeleteAnchored deletes everything placed on Asana task g (Issue #151): its local-only
+// subtasks (with theirs), their comments and its thread, in one transaction, after
+// handing them to keep (nil: nothing kept), with one activity row (so that they are put
+// back at once). Refused when something of it is being sent to Asana; ErrNotFound when
+// nothing is placed on g.
+func (s *Store) DeskDeleteAnchored(ctx context.Context, g string, by string, now time.Time, keep func(readmodel.DeskRows) error) (readmodel.DeskRows, error) {
+	var out readmodel.DeskRows
+	if !desk.IsAnchor(g) {
+		return out, fmt.Errorf("%q: %w", g, ErrNotAnchor)
+	}
+	err := s.deskTx(ctx, by, now, func(w *deskWrite) error {
+		subs, err := deskDescendants(w.ctx, w.tx, g)
+		if err != nil {
+			return err
+		}
+		for _, t := range subs {
+			if t.SentTo == "" || gid.IsLocal(t.SentTo) { // (one sent is a mark of where it went)
+				out.Tasks = append(out.Tasks, t)
+			}
+		}
+		if out.Comments, err = deskCommentsOf(w.ctx, w.tx, append([]string{g}, taskGIDs(out.Tasks)...)); err != nil {
+			return err
+		}
+		if len(out.Tasks)+len(out.Comments) == 0 {
+			return fmt.Errorf("nothing is placed on Asana task %s: %w", g, ErrNotFound)
+		}
+		if err := checkNotSending(out); err != nil {
+			return err
+		}
+		if out.Anchors, err = deskAnchorRows(w.ctx, w.tx, []string{g}); err != nil {
+			return err
+		}
+		name, err := anchorName(w.ctx, w.tx, g)
+		if err != nil {
+			return err
+		}
+		if err := keepRows(keep, out); err != nil {
+			return err
+		}
+		if err := w.deleteRows(out); err != nil {
+			return err
+		}
+		if err := w.touchAnchor(g); err != nil {
+			return err
+		}
+		return w.log(desk.ActionDeleteAnchored, g, "", name)
+	})
+	if err != nil {
+		return readmodel.DeskRows{}, err
+	}
+	return out, nil
+}
+
 func keepRows(keep func(readmodel.DeskRows) error, rows readmodel.DeskRows) error {
 	if keep == nil {
 		return nil

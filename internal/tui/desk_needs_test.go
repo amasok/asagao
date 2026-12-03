@@ -27,7 +27,7 @@ func TestActionNeedsMatchTheDesign(t *testing.T) {
 		default:
 			want = slices.Contains(projectHidden, a.id)
 		}
-		if a.id == "copy_to_local" {
+		if a.id == "copy_to_local" || a.id == "local_thread" {
 			continue // deskHides leaves it to its own ready
 		}
 		if hidden != want {

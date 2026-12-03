@@ -32,6 +32,8 @@ type DeskQueryStore interface {
 	// What hangs on an Asana task on this computer (Issue #151).
 	DeskAnchored(ctx context.Context, g string, newest int) (readmodel.DeskAnchored, error)
 	DeskThread(ctx context.Context, g string, offset, limit int) ([]readmodel.DeskCommentRow, int, error)
+	DeskAnchorSummaries(ctx context.Context) ([]readmodel.DeskAnchorSummary, error)
+	DeskPlacedAnchors(ctx context.Context) (map[string]string, error)
 }
 
 // Where is the set of places whose tasks a list or a search reads: Asana's (the cache),

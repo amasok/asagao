@@ -58,6 +58,8 @@ type deskState struct {
 	rev      int64 // its revision when last read (DeskRev)
 	revKnown bool
 	acts     []readmodel.DeskActivity // its activity, newest first (as kept)
+	// anchors: what hangs on each Asana task, newest change first (anchor.go)
+	anchors []readmodel.DeskAnchorSummary
 	// seen is the newest activity seen in 手元の動き (kept with the layout): what is newer
 	// and by an agent is counted as unread in the sidebar.
 	seen int64
@@ -143,10 +145,14 @@ func (m *Model) reloadDesk() tea.Cmd {
 	if m.deskListShown() {
 		cmds = append(cmds, m.loadTasks())
 	}
-	if d := m.detail.task; d != nil && d.Place.IsDesk() {
+	// The detail of a local-only task, or of an Asana task (what hangs on it: anchor.go).
+	if d := m.detail.task; d != nil && d.GitHub == nil {
 		if g := m.detailGID(); g != "" {
 			cmds = append(cmds, m.loadDetail(g))
 		}
+	}
+	if m.showing(overlayAnchor) {
+		cmds = append(cmds, m.loadAnchor(m.anchorView.gid))
 	}
 	return tea.Batch(cmds...)
 }
@@ -154,11 +160,12 @@ func (m *Model) reloadDesk() tea.Cmd {
 // deskListShown reports whether the list may show something of the desk.
 func (m *Model) deskListShown() bool {
 	sc := m.currentScope()
-	if sc.local || sc.kind == scopeDeskActivity || m.search.query != "" {
+	if sc.local || sc.kind.deskList() || m.search.query != "" {
 		return true
 	}
 	for _, r := range m.list.all {
-		if r.task != nil && r.task.Place.IsDesk() {
+		// (an Asana task: what hangs on it is marked on its row, anchor.go)
+		if r.task != nil && r.task.GitHub == nil {
 			return true
 		}
 	}
@@ -493,9 +500,21 @@ func deskActivityRows(ctx context.Context, st *app.UseCases) ([]row, error) {
 	if len(acts) == 0 {
 		return []row{{header: "まだ何もありません（AI や CLI が手元のタスクを変えると、ここに出ます）", note: true}}, nil
 	}
+	placed, _ := st.Query().PlacedAnchors(ctx) // (none on an error: no "Asana: …")
 	rows := make([]row, 0, len(acts))
 	for i := range acts {
-		rows = append(rows, row{act: &acts[i], actProject: names[acts[i].ProjectGID]})
+		a := &acts[i]
+		project := names[a.ProjectGID]
+		if a.ProjectGID == "" {
+			// On an Asana task (anchor.go): a thread's row names the task itself.
+			switch name, ok := placed[a.TargetGID]; {
+			case desk.IsAnchor(a.TargetGID):
+				project = deskAsanaHeading
+			case ok:
+				project = deskAsanaHeading + ": " + name
+			}
+		}
+		rows = append(rows, row{act: a, actProject: project})
 	}
 	return rows, nil
 }
@@ -527,7 +546,7 @@ func (m *Model) deskActivityCols(rows []row) (timeW, whoW, verbW int) {
 		if r.act == nil {
 			continue
 		}
-		verb, _ := format.DeskActivityVerb(r.act.Action)
+		verb, _ := deskActivityVerb(*r.act)
 		timeW = max(timeW, ansi.StringWidth(deskActivityTime(r.act.At, now)))
 		whoW = max(whoW, ansi.StringWidth(format.DeskActor(r.act.By)))
 		verbW = max(verbW, ansi.StringWidth(verb))
@@ -539,7 +558,7 @@ func (m *Model) deskActivityCols(rows []row) (timeW, whoW, verbW int) {
 // what, which (and a note), and the project (when wide enough).
 func (m *Model) deskActivityLine(r row, w, timeW, whoW, verbW int, selected bool) string {
 	a := r.act
-	verb, note := format.DeskActivityVerb(a.Action)
+	verb, note := deskActivityVerb(*a)
 	when := padRight(deskActivityTime(a.At, m.deps.Now()), timeW)
 	who := padRight(format.DeskActor(a.By), whoW)
 	verb = padRight(verb, verbW)
@@ -567,6 +586,22 @@ func (m *Model) deskActivityLine(r row, w, timeW, whoW, verbW int, selected bool
 	return m.st.dim.Render(when) + " " + whoStyle.Render(who) + " " + verb + " " + padRight(name, nameW) + " " + m.st.dim.Render(project)
 }
 
+// deskActivityVerb is what an activity row says was done (format.DeskActivityVerb): the
+// comments of a thread on an Asana task are 発言 (design 8 章).
+func deskActivityVerb(a readmodel.DeskActivity) (verb, note string) {
+	if desk.IsAnchor(a.TargetGID) {
+		switch desk.Action(a.Action) {
+		case desk.ActionAddComment:
+			return "発言", ""
+		case desk.ActionEditComment:
+			return "発言を直す", ""
+		case desk.ActionDeleteComment:
+			return "発言を消す", ""
+		}
+	}
+	return format.DeskActivityVerb(a.Action)
+}
+
 // deskRestoreHint is put after the name of a delete row of 手元の動き.
 const deskRestoreHint = "(enter で戻す)"
 
@@ -574,7 +609,7 @@ const deskRestoreHint = "(enter で戻す)"
 // back (a task, a project or a comment).
 func deskRestorable(action string) bool {
 	switch desk.Action(action) {
-	case desk.ActionDeleteTask, desk.ActionDeleteProject, desk.ActionDeleteComment:
+	case desk.ActionDeleteTask, desk.ActionDeleteProject, desk.ActionDeleteComment, desk.ActionDeleteAnchored:
 		return true
 	}
 	return false
