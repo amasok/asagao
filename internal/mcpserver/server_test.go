@@ -30,11 +30,7 @@ var testNow = time.Date(2026, 11, 13, 10, 0, 0, 0, time.Local)
 func seed(t *testing.T) *store.Store {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { st.Close() })
+	st := openNewStore(t, filepath.Join(t.TempDir(), "store.db"))
 	ref := func(gid string) *asana.Ref { return &asana.Ref{GID: gid, Name: map[string]string{"me": "Me"}[gid]} }
 	in := func(sec string) []asana.Membership {
 		return []asana.Membership{{Project: ref("p1"), Section: ref(sec)}}

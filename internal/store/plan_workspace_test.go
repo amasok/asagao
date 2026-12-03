@@ -65,9 +65,7 @@ func TestMigrateTagsWorkspaceBackfill(t *testing.T) {
 // task_tags -> tasks when empty, and local tag create/delete/undo preserve workspace_gid.
 func TestTagWorkspaceDirectFallbackAndLocalOps(t *testing.T) {
 	ctx := context.Background()
-	st, err := Open(ctx, filepath.Join(t.TempDir(), "store.db"))
-	must(t, err)
-	defer st.Close()
+	st := openNew(t, filepath.Join(t.TempDir(), "store.db"))
 
 	must(t, st.UpsertWorkspaces(ctx, []asana.Workspace{{GID: "w0", Name: "Default"}, {GID: "w1", Name: "Other"}}))
 	// Unused tag in w1 (no task carries it).
@@ -78,7 +76,7 @@ func TestTagWorkspaceDirectFallbackAndLocalOps(t *testing.T) {
 
 	// Fallback: a tag whose tags.workspace_gid is empty still resolves via its task.
 	must(t, st.UpsertTasks(ctx, []asana.Task{{GID: "t2", Name: "B", Workspace: &asana.Ref{GID: "w1"}}}))
-	_, err = st.db.ExecContext(ctx, "INSERT INTO tags(gid, name, workspace_gid) VALUES('g2', '旧', '')")
+	_, err := st.db.ExecContext(ctx, "INSERT INTO tags(gid, name, workspace_gid) VALUES('g2', '旧', '')")
 	must(t, err)
 	_, err = st.db.ExecContext(ctx, "INSERT INTO task_tags(task_gid, tag_gid) VALUES('t2', 'g2')")
 	must(t, err)
@@ -160,9 +158,7 @@ func TestTagWorkspaceDirectFallbackAndLocalOps(t *testing.T) {
 // #68: an input without workspace_gid must never wipe a non-empty tags.workspace_gid.
 func TestTagWorkspaceNotOverwrittenByEmpty(t *testing.T) {
 	ctx := context.Background()
-	st, err := Open(ctx, filepath.Join(t.TempDir(), "store.db"))
-	must(t, err)
-	defer st.Close()
+	st := openNew(t, filepath.Join(t.TempDir(), "store.db"))
 
 	must(t, st.UpsertTags(ctx, []asana.Tag{{GID: "g1", Name: "急ぎ", Color: "red", Workspace: &asana.Ref{GID: "w1"}}}))
 	// UpsertTags with nil or empty Workspace keeps w1.

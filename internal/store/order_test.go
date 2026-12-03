@@ -18,9 +18,7 @@ import (
 func orderStore(t *testing.T) (*Store, context.Context) {
 	t.Helper()
 	ctx := context.Background()
-	st, err := Open(ctx, filepath.Join(t.TempDir(), "store.db"))
-	must(t, err)
-	t.Cleanup(func() { st.Close() })
+	st := openNew(t, filepath.Join(t.TempDir(), "store.db"))
 	must(t, st.UpsertProjects(ctx, "w1", []asana.Project{{GID: "p1", Name: "P"}}, "u1"))
 	must(t, st.ReplaceSections(ctx, "p1", []asana.Section{{GID: "s1", Name: "S1"}, {GID: "s2", Name: "S2"}}))
 	in := func(section string) []asana.Membership {

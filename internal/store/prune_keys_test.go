@@ -11,11 +11,7 @@ import (
 // #20: per-project sync_state keys go away with their project or workspace.
 func TestPruneDeletesProjectAndWorkspaceKeys(t *testing.T) {
 	ctx := context.Background()
-	st, err := Open(ctx, filepath.Join(t.TempDir(), "store.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st.Close()
+	st := openNew(t, filepath.Join(t.TempDir(), "store.db"))
 	if err := st.UpsertWorkspaces(ctx, []asana.Workspace{{GID: "w1", Name: "A"}, {GID: "w2", Name: "B"}}); err != nil {
 		t.Fatal(err)
 	}

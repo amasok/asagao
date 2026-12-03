@@ -25,6 +25,7 @@ func TestMigrateStoreFromBeforeInbox(t *testing.T) {
 		t.Fatal("no migration creates notifications")
 	}
 
+	newFile(t, path)
 	st, err := Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)

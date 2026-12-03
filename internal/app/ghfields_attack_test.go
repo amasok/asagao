@@ -20,11 +20,7 @@ import (
 func ghAttackEnv(t *testing.T, fields []ghmodel.ProjectField, scope []string, viewer string) (*store.Store, *app.GitHubFields) {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { st.Close() })
+	st := openNewStore(t, filepath.Join(t.TempDir(), "store.db"))
 	p := &ghmodel.Project{Spec: "amasok/1", ID: "PVT_1", Owner: "amasok", Number: 1, Title: "p", CanUpdate: true, Fields: fields}
 	w := readmodel.GitHubProjectWrite{Spec: "amasok/1", Project: p, Round: true, Pass: "p1", PassMark: "m", NewPass: true, Complete: true,
 		Items: []readmodel.GitHubItemWrite{{Item: ghmodel.ProjectItem{ID: "PVTI_1", Type: ghmodel.ItemIssue, ContentID: "I_1", Repo: "amasok/asagao", Number: 1,

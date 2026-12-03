@@ -68,43 +68,128 @@ func (f leafFiller) fill(t reflect.Type) reflect.Value {
 
 func (e *deskEnv) cacheDeskGIDs() []string {
 	e.t.Helper()
-	db, err := sql.Open("sqlite", e.path)
+	// The sweep checks the cache after each of its hundreds of calls. A connection and a
+	// query for each column made it most of the app tests' time under -race (Issue #146):
+	// the env keeps a connection of its own, and one query (made again when the schema
+	// changes) names every column that holds a desk gid.
+	c := e.deskCheck
+	if c == nil {
+		db, err := sql.Open("sqlite", e.path)
+		e.must(err)
+		db.SetMaxOpenConns(1)
+		e.t.Cleanup(func() { db.Close() })
+		c = &deskCheck{db: db, schema: -1}
+		e.deskCheck = c
+	}
+	var schema int
+	e.must(c.db.QueryRowContext(e.ctx, "PRAGMA schema_version").Scan(&schema))
+	if schema != c.schema {
+		if c.stmt != nil {
+			c.stmt.Close()
+		}
+		q, err := deskCheckQuery(c.db)
+		e.must(err)
+		c.stmt, err = c.db.PrepareContext(e.ctx, q)
+		e.must(err)
+		c.schema = schema
+	}
+	rows, err := c.stmt.QueryContext(e.ctx)
 	e.must(err)
-	defer db.Close()
+	defer rows.Close()
+	var bad []string
+	for rows.Next() {
+		var col string
+		e.must(rows.Scan(&col))
+		bad = append(bad, col)
+	}
+	e.must(rows.Err())
+	return bad
+}
+
+// deskCheck is cacheDeskGIDs' connection and query, made for the schema it was at.
+type deskCheck struct {
+	db     *sql.DB
+	stmt   *sql.Stmt
+	schema int
+}
+
+// deskCheckQuery is a query giving "table.column" for every column of the cache (not the
+// desk's tables, nor the columns of free text) that holds a desk gid in some row.
+func deskCheckQuery(db *sql.DB) (string, error) {
 	text := map[string]bool{"name": true, "notes": true, "html_notes": true, "text": true, "html_text": true,
 		"description": true, "payload": true, "value": true, "key": true, "error": true, "last_error": true,
 		"title": true, "due_on": true, "start_on": true, "due_at": true, "start_at": true, "color": true, "body": true, "html_body": true, "text_md": true, "notes_md": true, "html": true}
-	tables, err := db.Query(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'desk\_%' ESCAPE '\' AND name NOT LIKE 'sqlite_%'`)
+	rows, err := db.Query(`SELECT m.name, c.name FROM sqlite_master m, pragma_table_info(m.name) c
+		WHERE m.type='table' AND m.name NOT LIKE 'desk\_%' ESCAPE '\' AND m.name NOT LIKE 'sqlite_%'
+		ORDER BY m.name, c.cid`)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	var parts []string
+	tables := 0
+	last := ""
+	for rows.Next() {
+		var tb, col string
+		if err := rows.Scan(&tb, &col); err != nil {
+			return "", err
+		}
+		if tb != last {
+			tables++
+			last = tb
+		}
+		if text[col] {
+			continue
+		}
+		parts = append(parts, fmt.Sprintf(`SELECT '%s.%s' WHERE EXISTS (SELECT 1 FROM "%s" WHERE CAST("%s" AS TEXT) LIKE 'desk:%%')`, tb, col, tb, col))
+	}
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+	if tables == 0 || len(parts) == 0 {
+		return "", errors.New("cacheDeskGIDs: no column to check")
+	}
+	return strings.Join(parts, " UNION ALL "), nil
+}
+
+// The sweep's check names a desk gid planted in any column it looks at, before and after
+// a write, and in a table made after its query was (it makes the query again).
+func TestCacheDeskGIDsFindsWhatIsPlanted(t *testing.T) {
+	e := newDeskEnv(t)
+	if bad := e.cacheDeskGIDs(); len(bad) > 0 {
+		t.Fatalf("a new env: %v, want nothing", bad)
+	}
+	db, err := sql.Open("sqlite", e.path)
 	e.must(err)
-	var names []string
-	for tables.Next() {
-		var n string
-		e.must(tables.Scan(&n))
-		names = append(names, n)
-	}
-	tables.Close()
-	var bad []string
-	for _, tb := range names {
-		cols, err := db.Query(fmt.Sprintf(`SELECT name FROM pragma_table_info('%s')`, tb))
-		e.must(err)
-		var cs []string
-		for cols.Next() {
-			var c string
-			e.must(cols.Scan(&c))
-			if !text[c] {
-				cs = append(cs, c)
-			}
-		}
-		cols.Close()
-		for _, c := range cs {
-			var n int
-			e.must(db.QueryRow(fmt.Sprintf(`SELECT count(*) FROM "%s" WHERE CAST("%s" AS TEXT) LIKE 'desk:%%'`, tb, c)).Scan(&n))
-			if n > 0 {
-				bad = append(bad, tb+"."+c)
-			}
+	defer db.Close()
+	exec := func(q string) {
+		t.Helper()
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	return bad
+	// A free text column is not checked.
+	exec(`UPDATE tasks SET name = 'desk:t9' WHERE gid = 't1'`)
+	if bad := e.cacheDeskGIDs(); len(bad) > 0 {
+		t.Errorf("a desk gid in tasks.name: %v, want nothing (free text)", bad)
+	}
+	exec(`UPDATE tasks SET assignee_gid = 'desk:t9', parent_gid = 'desk:t8' WHERE gid = 't1'`)
+	if bad := e.cacheDeskGIDs(); !reflect.DeepEqual(bad, []string{"tasks.assignee_gid", "tasks.parent_gid"}) {
+		t.Errorf("planted in tasks: %v, want tasks.assignee_gid and tasks.parent_gid", bad)
+	}
+	exec(`UPDATE tasks SET assignee_gid = 'me', parent_gid = '' WHERE gid = 't1'`)
+	exec(`CREATE TABLE zz_later (gid TEXT)`)
+	exec(`INSERT INTO zz_later VALUES ('desk:t7')`)
+	if bad := e.cacheDeskGIDs(); !reflect.DeepEqual(bad, []string{"zz_later.gid"}) {
+		t.Errorf("planted in a table made after the first check: %v, want zz_later.gid", bad)
+	}
+	// The desk's own tables are not checked.
+	exec(`DELETE FROM zz_later`)
+	exec(`CREATE TABLE desk_zz (gid TEXT)`)
+	exec(`INSERT INTO desk_zz VALUES ('desk:t6')`)
+	if bad := e.cacheDeskGIDs(); len(bad) > 0 {
+		t.Errorf("a desk gid in a desk table: %v, want nothing", bad)
+	}
 }
 
 func TestAttackNoDeskGIDReachesTheCacheOrTheOutbox(t *testing.T) {

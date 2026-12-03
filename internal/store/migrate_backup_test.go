@@ -30,6 +30,7 @@ func withNewerMigration(t *testing.T) {
 func oldStore(t *testing.T, path string, fill func(st *Store)) int {
 	t.Helper()
 	ctx := context.Background()
+	newFile(t, path)
 	st, err := Open(ctx, path)
 	must(t, err)
 	must(t, st.UpsertTasks(ctx, []asana.Task{{GID: "t1", Name: "写されるタスク"}}))

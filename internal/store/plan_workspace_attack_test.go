@@ -140,9 +140,7 @@ func TestMigrate25FromRealV24SchemaAttack(t *testing.T) {
 // AddTagLocal, ReplaceLocalTagGID).
 func TestTagWorkspaceEmptyInputNeverWipesAttack(t *testing.T) {
 	ctx := context.Background()
-	st, err := Open(ctx, filepath.Join(t.TempDir(), "store.db"))
-	must(t, err)
-	defer st.Close()
+	st := openNew(t, filepath.Join(t.TempDir(), "store.db"))
 
 	must(t, st.UpsertWorkspaces(ctx, []asana.Workspace{{GID: "w1", Name: "W1"}, {GID: "w2", Name: "W2"}}))
 	must(t, st.UpsertProjects(ctx, "w2", []asana.Project{{GID: "p2", Name: "P2"}}, "me"))
@@ -233,9 +231,7 @@ func TestTagWorkspaceEmptyInputNeverWipesAttack(t *testing.T) {
 // UpdateTagLocal, DeleteTagLocal, UpsertTags while pending delete, and DiscardOp (undoTagOp).
 func TestUnusedTagOpsAndUndoPreserveWorkspaceAttack(t *testing.T) {
 	ctx := context.Background()
-	st, err := Open(ctx, filepath.Join(t.TempDir(), "store.db"))
-	must(t, err)
-	defer st.Close()
+	st := openNew(t, filepath.Join(t.TempDir(), "store.db"))
 
 	must(t, st.UpsertWorkspaces(ctx, []asana.Workspace{{GID: "w0", Name: "Default"}, {GID: "w1", Name: "Free"}, {GID: "w2", Name: "Paid"}}))
 	must(t, st.UpsertTags(ctx, []asana.Tag{
@@ -300,9 +296,7 @@ func TestUnusedTagOpsAndUndoPreserveWorkspaceAttack(t *testing.T) {
 // ListOps, and DiscardOp (undoTagOp).
 func TestTagWorkspaceAndNameTermsafeAttack(t *testing.T) {
 	ctx := context.Background()
-	st, err := Open(ctx, filepath.Join(t.TempDir(), "store.db"))
-	must(t, err)
-	defer st.Close()
+	st := openNew(t, filepath.Join(t.TempDir(), "store.db"))
 
 	evil := "\x1b[31m\x1b]0;pwn\x07\x00\x07\r\n\u009b31m\u202e"
 	rawName := "危険" + evil + "タグ"
@@ -385,9 +379,7 @@ func TestTagWorkspaceAndNameTermsafeAttack(t *testing.T) {
 // TagWorkspace reads are race-free and never wipe a known workspace_gid.
 func TestTagWorkspaceConcurrentReadsWritesAttack(t *testing.T) {
 	ctx := context.Background()
-	st, err := Open(ctx, filepath.Join(t.TempDir(), "store.db"))
-	must(t, err)
-	defer st.Close()
+	st := openNew(t, filepath.Join(t.TempDir(), "store.db"))
 
 	must(t, st.UpsertTags(ctx, []asana.Tag{
 		{GID: "g1", Name: "並行タグ", Color: "red", Workspace: &asana.Ref{GID: "w1"}},

@@ -23,11 +23,7 @@ var ghNow = time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
 func ghFieldsEnv(t *testing.T, readOnly bool) (*store.Store, *app.GitHubFields) {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "store.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { st.Close() })
+	st := openNewStore(t, filepath.Join(t.TempDir(), "store.db"))
 	p := &ghmodel.Project{Spec: "amasok/1", ID: "PVT_1", Owner: "amasok", Number: 1, Title: "p", CanUpdate: !readOnly,
 		Fields: []ghmodel.ProjectField{
 			{ID: "F_status", Name: "Status", Type: ghmodel.FieldSingleSelect, Options: []ghmodel.FieldOption{{ID: "O_todo", Name: "Todo"}, {ID: "O_done", Name: "Done"}}},

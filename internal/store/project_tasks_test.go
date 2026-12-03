@@ -13,11 +13,7 @@ import (
 // #54: which projects' tasks are cached.
 func TestProjectTaskStates(t *testing.T) {
 	ctx := context.Background()
-	st, err := Open(ctx, filepath.Join(t.TempDir(), "store.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st.Close()
+	st := openNew(t, filepath.Join(t.TempDir(), "store.db"))
 	must := func(err error) {
 		t.Helper()
 		if err != nil {

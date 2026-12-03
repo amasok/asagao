@@ -12,11 +12,7 @@ import (
 // #40: a refresh that read the comments before ours was sent must not hide it.
 func TestReplaceStoriesKeepsCommentsSentDuringTheFetch(t *testing.T) {
 	ctx := context.Background()
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "store.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := openNew(t, filepath.Join(t.TempDir(), "store.db"))
 	if err := s.UpsertTasks(ctx, []asana.Task{{GID: "t1", Name: "A"}}); err != nil {
 		t.Fatal(err)
 	}

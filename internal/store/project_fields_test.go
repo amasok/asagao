@@ -16,9 +16,7 @@ import (
 func projectStore(t *testing.T) *Store {
 	t.Helper()
 	ctx := context.Background()
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "store.db"))
-	must(t, err)
-	t.Cleanup(func() { s.Close() })
+	s := openNew(t, filepath.Join(t.TempDir(), "store.db"))
 	must(t, s.SetSyncState(ctx, keyMeGID, "me"))
 	must(t, s.UpsertWorkspaces(ctx, []asana.Workspace{{GID: "w1", Name: "会社", IsOrganization: true}}))
 	me := []asana.Ref{{GID: "me", Name: "私"}}
