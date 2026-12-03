@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -113,6 +114,10 @@ func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
 	case "H", "L":
 		t := m.boardSelected()
 		if t == nil {
+			return m, nil
+		}
+		if t.GitHub != nil && (m.list.grouping.Kind != app.GroupByGitHubField || !m.githubWritable()) { // the card stays: so does the cursor
+			m.status = githubReadOnly
 			return m, nil
 		}
 		step := -1

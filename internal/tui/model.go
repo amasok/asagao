@@ -213,7 +213,14 @@ type Model struct {
 	bulkDeskSkipped int
 	// githubHeld is why GitHub's changes wait, as the last send said (ghwrite.go).
 	githubHeld struct{ held, until string }
-	status     string // transient message for the footer
+	// githubPush is the TUI's send of GitHub's changes (ghwrite.go): one running at a time,
+	// again the status of a change queued while it ran, tries the sends again in a row.
+	githubPush struct {
+		running bool
+		again   string
+		tries   int
+	}
+	status string // transient message for the footer
 
 	// writes
 	desk               deskState // the local-only data (desk.go)

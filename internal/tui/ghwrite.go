@@ -381,11 +381,14 @@ func (m *Model) changeGitHubField(items []readmodel.TaskSummary, f readmodel.Git
 	if !clear {
 		what = "を " + oneLine(said) + " にします"
 	}
-	question := fmt.Sprintf("の %s %s。GitHub に %d 件の変更を送ります (約 %d 秒)", oneLine(f.Name), what, len(items), (len(items)+9)/10)
-	if skipped > 0 {
-		question += fmt.Sprintf("（Asana の %d 件は飛ばします）", skipped)
+	question := func(n int) string {
+		q := fmt.Sprintf("の %s %s。GitHub に %d 件の変更を送ります (約 %d 秒)", oneLine(f.Name), what, n, (n+9)/10)
+		if skipped > 0 {
+			q += fmt.Sprintf("（Asana の %d 件は飛ばします）", skipped)
+		}
+		return q
 	}
-	m.bulkAsk = &bulkPlan{question: question, tasks: items,
+	m.bulkAsk = &bulkPlan{question: question(len(items)), tasks: items, recount: question,
 		whole: func(m *Model, tasks []readmodel.TaskSummary) tea.Cmd { return m.setGitHubFields(changes(tasks)) }}
 	return nil
 }
@@ -438,13 +441,35 @@ func githubFieldsSaid(q []readmodel.GitHubFieldQueued) string {
 	return prefix + field + " を " + value + " にしました"
 }
 
+// githubPushTries is how many times in a row the TUI sends again what one send left (changes
+// queued while it ran, or another asagao sending), before leaving them to the next sync.
+const githubPushTries = 3
+
+// githubPushAgainAfter is how long the TUI waits before sending again what a send left.
+var githubPushAgainAfter = 2 * time.Second
+
+// githubPushAgainMsg: the wait before sending again is over.
+type githubPushAgainMsg struct{ said string }
+
 // pushGitHub sends GitHub's queued changes now, in the background (nil when the TUI never
-// connects: the next sync sends them).
+// connects: the next sync sends them). One send runs at a time: a change queued while one
+// runs is sent when it ends (githubPushed).
 func (m *Model) pushGitHub(said string) tea.Cmd {
+	m.githubPush.tries = 0
+	return m.startGitHubPush(said)
+}
+
+// startGitHubPush is pushGitHub without counting the tries afresh.
+func (m *Model) startGitHubPush(said string) tea.Cmd {
 	remote := m.deps.Remote
 	if remote == nil || remote.NeverConnects() {
 		return nil
 	}
+	if m.githubPush.running {
+		m.githubPush.again = said
+		return nil
+	}
+	m.githubPush.running = true
 	push, ctx := m.deps.App.PushNow(remote.Help), m.ctx
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
@@ -470,9 +495,10 @@ func (m *Model) githubHeldShown() string {
 	return oneLine(m.githubHeldLine())
 }
 
-// noteGitHubPush keeps what a GitHub push said about why it held the changes back.
+// noteGitHubPush keeps what a GitHub push said about why it held the changes back (nothing
+// when it did not run, or another asagao was sending: that one knows).
 func (m *Model) noteGitHubPush(res *readmodel.PushResult) {
-	if res != nil {
+	if res != nil && !res.Busy {
 		m.githubHeld.held, m.githubHeld.until = res.Held, res.HeldUntil
 	}
 }
@@ -503,9 +529,36 @@ func (m *Model) updateGitHubWrite(msg tea.Msg) (tea.Cmd, bool) {
 		m.status = msg.said + " (" + note + ")"
 		return tea.Batch(m.reloadShown(), m.pushGitHub(msg.said)), true
 	case githubPushedMsg:
-		m.noteGitHubPush(msg.rep.Result)
-		m.status = msg.said + " (" + app.GitHubPushNote(msg.rep, m.deps.App.GitHubViaGH()) + ")"
-		return m.reloadShown(), true
+		return m.githubPushed(msg), true
+	case githubPushAgainMsg:
+		return m.startGitHubPush(msg.said), true
 	}
 	return nil, false
+}
+
+// githubPushed takes a send's report. What it left is sent again: a change queued while it
+// ran at once, the changes another asagao was sending or that came after this send read the
+// outbox after a wait (githubPushTries at most; never while GitHub's sends are held). The
+// status line says the last change's outcome.
+func (m *Model) githubPushed(msg githubPushedMsg) tea.Cmd {
+	m.githubPush.running = false
+	rep := msg.rep
+	m.noteGitHubPush(rep.Result)
+	if again := m.githubPush.again; again != "" {
+		m.githubPush.again = ""
+		m.status = again + " (GitHub に送ります)"
+		return tea.Batch(m.reloadShown(), m.startGitHubPush(again))
+	}
+	left := rep.Outcome == app.PushBusy ||
+		rep.Err == nil && rep.Result != nil && rep.Result.Held == "" && rep.Result.Remaining > 0
+	if left && m.githubPush.tries < githubPushTries {
+		m.githubPush.tries++
+		m.status = msg.said + " (GitHub に送ります)"
+		said := msg.said
+		return tea.Batch(m.reloadShown(), tea.Tick(githubPushAgainAfter, func(time.Time) tea.Msg {
+			return githubPushAgainMsg{said: said}
+		}))
+	}
+	m.status = msg.said + " (" + app.GitHubPushNote(rep, m.deps.App.GitHubViaGH()) + ")"
+	return m.reloadShown()
 }

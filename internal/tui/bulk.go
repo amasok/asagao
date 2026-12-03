@@ -42,6 +42,8 @@ type bulkPlan struct {
 	// whole, if set, makes the change to all the tasks at once instead (GitHub's items: one
 	// request of the use case, all or none; ghwrite.go).
 	whole func(m *Model, tasks []readmodel.TaskSummary) tea.Cmd
+	// recount, if set, says question again for n tasks (when some leave the list).
+	recount func(n int) string
 }
 
 // bulkUsersMsg: the members, to choose the assignee of the marked tasks.
@@ -80,6 +82,7 @@ func (m *Model) markedTasks() []readmodel.TaskSummary {
 // what was marked when the key was pressed may have been hidden by a reload since.
 func (m *Model) pruneMarks() {
 	if len(m.list.marked) == 0 && m.bulkAsk == nil && m.prompt.bulkDue == nil && m.prompt.bulkField == nil && m.prompt.bulkStart == nil &&
+		!(m.prompt.ghBulk && m.prompt.ghItems != nil) &&
 		(m.picker == nil || m.picker.bulk == nil) {
 		return
 	}
@@ -93,6 +96,18 @@ func (m *Model) pruneMarks() {
 	if p := m.bulkAsk; p != nil {
 		if p.tasks = stillShown(p.tasks, shown); len(p.tasks) == 0 {
 			m.bulkAsk, m.status = nil, gone
+		} else if p.recount != nil {
+			p.question = p.recount(len(p.tasks))
+		}
+	}
+	// the prompt for a field of GitHub's marked items
+	if m.prompt.ghBulk && m.prompt.ghItems != nil {
+		if m.prompt.ghItems = stillShown(m.prompt.ghItems, shown); len(m.prompt.ghItems) == 0 {
+			m.prompt.ghItems, m.status = nil, gone
+			if m.prompt.mode == promptGitHubField {
+				m.prompt.mode = promptNone
+				m.prompt.input.Blur()
+			}
 		}
 	}
 	if p := m.picker; p != nil && p.bulk != nil {

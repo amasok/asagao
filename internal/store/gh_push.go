@@ -107,7 +107,8 @@ func (s *Store) MarkGitHubOpConflict(ctx context.Context, id int64, value any, s
 		}
 		if op, err := getOpTx(ctx, tx, id); err == nil {
 			if p, err := outbox.PayloadOf[outbox.GitHubSetField](*op); err == nil {
-				conflict["display"] = githubValueDisplayTx(ctx, tx, p.Project, p.Field, server["value"])
+				// one line: it is shown in a row of the outbox
+				conflict["display"] = strings.Join(strings.Fields(githubValueDisplayTx(ctx, tx, p.Project, p.Field, server["value"])), " ")
 			}
 		}
 		b, err := json.Marshal(conflict)
