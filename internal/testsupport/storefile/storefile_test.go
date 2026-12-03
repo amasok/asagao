@@ -266,11 +266,16 @@ func TestEnsureAtOnceGivesEveryoneTheWholeCopy(t *testing.T) {
 	p := filepath.Join(dir, "store.db")
 	var wg sync.WaitGroup
 	var bad atomic.Int32
+	k := key(t)
 	for range 16 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			Ensure(t, key(t), p, writes(content))
+			// EnsureErr: t.Fatalf must not be called from another goroutine
+			if err := EnsureErr(k, p, writes(content)); err != nil {
+				bad.Add(1)
+				return
+			}
 			if got, err := os.ReadFile(p); err != nil || string(got) != content {
 				bad.Add(1)
 			}
