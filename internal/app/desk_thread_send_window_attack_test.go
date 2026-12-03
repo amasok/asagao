@@ -3,6 +3,7 @@ package app_test
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -63,12 +64,37 @@ func TestAttackAgentSendWindow(t *testing.T) {
 	if err := e.sendAt(deskBy, "a3", t0.Add(time.Hour-time.Millisecond)); !errors.As(err, &lim) {
 		t.Errorf("just before the hour: %v", err)
 	}
-	if err := e.sendAt(deskBy, "a3", t0.Add(time.Hour+time.Second)); err != nil {
-		t.Errorf("after the first left the hour: %v", err)
+	// exactly an hour after the first: it has left the hour
+	if err := e.sendAt(deskBy, "a3", t0.Add(time.Hour)); err != nil {
+		t.Errorf("exactly an hour after the first: %v", err)
 	}
 	// the clock going back does not make room
 	if err := e.sendAt(deskBy, "a3", t0.Add(-3*time.Hour)); err == nil {
 		t.Log("a clock three hours back lets a send through (the count is by the clock the writer gives)")
+	}
+}
+
+// The store's own check, made inside the write, refuses what it says no to and queues
+// nothing (a comment changed between the use case's look and the write).
+func TestAttackStoreCheckInsideWrite(t *testing.T) {
+	e := newSendEnv(t)
+	g := e.thread("t1", "中の確認")
+	boom := errors.New("changed meanwhile")
+	_, err := e.st.DeskSendComment(e.ctx, readmodel.DeskCommentSend{GID: g, Text: "x", HTML: "<body>x</body>", Me: "me",
+		Check: func(readmodel.DeskCommentRow, string) error { return boom }}, deskBy, time.Now())
+	if !errors.Is(err, boom) {
+		t.Fatalf("check error: %v", err)
+	}
+	if e.opsOf("add_comment") != 0 || e.threadComment(g).SendState() != "" {
+		t.Error("a refused write left a send")
+	}
+}
+
+// The signature's name is cut at 64 characters.
+func TestAttackSignatureLength(t *testing.T) {
+	s := desk.AsanaSignature("mcp:" + strings.Repeat("a", 500))
+	if len(s) > 200 {
+		t.Errorf("%d bytes", len(s))
 	}
 }
 
