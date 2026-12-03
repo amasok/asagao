@@ -160,7 +160,8 @@ func (a *app) showGitHubItem(cmd *cobra.Command, st *Local, g string, offline bo
 // printGitHubItem prints item t as text (design 6 章「Item の詳細」, without the keys).
 func printGitHubItem(w io.Writer, t readmodel.TaskSummary, now time.Time) {
 	g := t.GitHub
-	fmt.Fprintf(w, "%s GitHub の Item — 読み取りだけです（変えるときは GitHub で）\n", githubMark)
+	fmt.Fprintf(w, "%s GitHub の Item — %s\n", githubMark,
+		githubWriteNote(g.GitHubItemDetails != nil && g.CanUpdate != nil && *g.CanUpdate))
 	fmt.Fprintf(w, "%s %s\n", checkbox(t.Completed), t.Name)
 	kind := map[string]string{ghmodel.ItemIssue: "Issue", ghmodel.ItemPull: "PR", ghmodel.ItemDraft: "下書き"}[g.Type]
 	head := []string{strings.TrimSpace(kind + " " + repoRef(g.Repo, g.Number))}
@@ -278,10 +279,19 @@ func githubProjectMark(p readmodel.ProjectView) string {
 	return mark
 }
 
+// githubWriteNote says what asagao may change of a project's items: their fields (task
+// field) when the viewer may change them (Issue #106), else nothing.
+func githubWriteNote(canUpdate bool) string {
+	if canUpdate {
+		return "フィールドを変えられます（asagao task field。ほかは GitHub で）"
+	}
+	return "読み取りだけです（変えるときは GitHub で）"
+}
+
 // printGitHubProject prints GitHub Project p (project show).
 func printGitHubProject(w io.Writer, p readmodel.ProjectView) {
 	g := p.GitHub
-	fmt.Fprintf(w, "%s GitHub の Project — 読み取りだけです（変えるときは GitHub で）\n", githubMark)
+	fmt.Fprintf(w, "%s GitHub の Project — %s\n", githubMark, githubWriteNote(g.CanUpdate))
 	fmt.Fprintf(w, "%s %s\n", g.Spec, p.Name)
 	if g.URL != "" {
 		fmt.Fprintln(w, g.URL)

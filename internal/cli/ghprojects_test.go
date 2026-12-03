@@ -179,6 +179,28 @@ func TestWritesRefuseGitHubItem(t *testing.T) {
 	}
 }
 
+// task show and project show say the fields can be changed when the viewer may change the
+// Project (Issue #106), read only when not.
+func TestGitHubShowSaysWhatCanChange(t *testing.T) {
+	for _, writable := range []bool{false, true} {
+		projectsEnvWith(t, writable)
+		f := fakegithub.New(t)
+		want, not := "読み取りだけです", "フィールドを変えられます"
+		if writable {
+			want, not = not, want
+		}
+		for _, args := range [][]string{{"task", "show", "gh:PVTI_1", "--offline"}, {"project", "show", "amasok/1", "--offline"}} {
+			out, err := runPR(t, f, args...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(out, want) || strings.Contains(out, not) {
+				t.Errorf("writable %v, %v: no %q in\n%s", writable, args, want, out)
+			}
+		}
+	}
+}
+
 // project list lists the settings' Project last; project show reads it from the cache.
 func TestProjectGitHub(t *testing.T) {
 	projectsEnv(t)
