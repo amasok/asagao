@@ -477,8 +477,9 @@ func deskTaskSummary(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow) 
 	v := readmodel.TaskSummary{GID: t.GID, Name: t.Name, ResourceSubtype: "default_task", Completed: t.Completed,
 		CompletedAt: t.CompletedAt, DueOn: t.DueOn, StartOn: t.StartOn, ParentGID: t.ParentGID, ModifiedAt: t.ChangedAt,
 		Place: gid.PlaceDesk, CreatedBy: t.CreatedBy, ChangedBy: t.ChangedBy, ChangedAt: t.ChangedAt,
-		MaybeInAsana: t.MaybeInAsanaSince != ""}
-	if gid.IsLocal(t.SentTo) {
+		MaybeInAsana:  t.MaybeInAsanaSince != "" && t.MaybePlace != gid.PlaceGitHub.String(),
+		MaybeOnGitHub: t.MaybeInAsanaSince != "" && t.MaybePlace == gid.PlaceGitHub.String()}
+	if gid.IsLocal(t.SentTo) || gid.IsGitHubNew(t.SentTo) { // being sent to Asana, or to GitHub (Issue #106)
 		v.SendingTo = t.SentTo
 	}
 	if t.ParentGID != "" {

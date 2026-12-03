@@ -203,6 +203,65 @@ func (s *Store) GitHubViewerID(ctx context.Context) (string, error) {
 // pushStatePrefix is the prefix of gh_state's keys of the sender (push:…).
 const pushStatePrefix = "push:"
 
+// dryRunPrefix is the prefix of gh_state's keys of the dry runs of sends to GitHub an
+// agent's CLI made (dryrun:<desk task>, design 9 章「CLI の agent」).
+const dryRunPrefix = "dryrun:"
+
+// PutGitHubDryRun keeps value as the last dry run of sending desk task g to GitHub, and
+// forgets the other dry runs for which stale(value) is true (they are never taken).
+func (s *Store) PutGitHubDryRun(ctx context.Context, g, value string, stale func(string) bool) error {
+	if g == "" {
+		return fmt.Errorf("a dry run of no task")
+	}
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, "SELECT key, value FROM gh_state WHERE substr(key, 1, ?) = ?", len(dryRunPrefix), dryRunPrefix)
+		if err != nil {
+			return err
+		}
+		var gone []string
+		for rows.Next() {
+			var k, v string
+			if err := rows.Scan(&k, &v); err != nil {
+				rows.Close()
+				return err
+			}
+			if stale(v) {
+				gone = append(gone, k)
+			}
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for _, k := range gone {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM gh_state WHERE key = ?", k); err != nil {
+				return err
+			}
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO gh_state(key, value) VALUES(?, ?)
+			ON CONFLICT(key) DO UPDATE SET value = excluded.value`, dryRunPrefix+g, value)
+		return err
+	})
+}
+
+// TakeGitHubDryRun is the last dry run of sending desk task g to GitHub ("" none), which
+// it forgets: a dry run lets one send through.
+func (s *Store) TakeGitHubDryRun(ctx context.Context, g string) (string, error) {
+	var v string
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx, "SELECT value FROM gh_state WHERE key = ?", dryRunPrefix+g).Scan(&v)
+		if err == sql.ErrNoRows {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, "DELETE FROM gh_state WHERE key = ?", dryRunPrefix+g)
+		return err
+	})
+	return v, err
+}
+
 // SetGitHubPushState writes the sender's state (keys push:…; "" deletes), whatever the
 // login's generation: the sender checks the account itself (design 7 章).
 func (s *Store) SetGitHubPushState(ctx context.Context, kv map[string]string) error {

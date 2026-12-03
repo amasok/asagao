@@ -75,6 +75,7 @@ flowchart LR
 | `create_project` / `update_project` | プロジェクトを作る（`team`。`local_only: true` で手元のプロジェクト、オフラインでも可） / 説明・オーナー・日付・色を変える（オフラインでも積む）、アーカイブ・メンバー（オンラインのみ）。手元のプロジェクトは `name`・`notes`・`color`・`archived` |
 | `update_tag` / `delete_tag` | タグの名前・色を変える / タグを削除（すべてのタスクから外れる。利用者に聞いてから）。プランで使えなければ出ない |
 | `send_to_asana` | 手元のタスク（サブタスクごと）かプロジェクトを Asana に上げる。利用者に頼まれたときだけ、先に `dry_run` で見せる（[下の説明](#send_to_asana)） |
+| `send_to_github` | 手元のタスクを GitHub の Project の下書きか、設定 `repos` のリポジトリの Issue にする。利用者に頼まれたときだけ、先に `dry_run` で見せ、返った `confirm` を付けて送る（[下の説明](#send_to_github)） |
 | `copy_to_local` | Asana のタスクを手元に写す（Asana は変えない。[下の説明](#copy_to_local)） |
 | `delete_local_project` | 手元のプロジェクトを中のものごと削除（Asana は探さない。[下の説明](#delete_local_project)） |
 | `update_project_brief` | プロジェクトブリーフのタイトル・本文を書き換える、作る、`delete` で削除（オフラインでも積む） |
@@ -252,6 +253,29 @@ GitHub を使っているとき（[GitHub の PR を見る](github.md)）だけ�
   - 書き手はサーバーが決めます（`mcp:<クライアントの名前>`）。引数で渡すことはできません。
   - `asagao hook allow-local-only`（手元だけの書き込みを確認なしにするフック）は、`gh:` への書き込みを許可しません。Claude Code の確認か、利用者が許可した設定に任せます。
 - 設定から外した Project は、次の同期を待たずに、どのツールにも出なくなります（長く動くサーバーは 1 分ごとに設定を読み直します）。
+- **手元のタスクを送る**: 下の `send_to_github`。
+
+### `send_to_github`
+
+手元のタスク（`desk:`）を、GitHub の Project の下書きか、設定 `[github] repos` にあるリポジトリの Issue にします（[GitHub の「手元のタスクを送る」](github.md#手元のタスクを送る)）。ほかの人に見えるようになるので、**利用者に頼まれたときだけ**使います。
+
+| 引数 | 型 | 意味 |
+|---|---|---|
+| `gid` * | string | 手元のタスク（`desk:…`） |
+| `project` * | string | GitHub の Project（`owner/番号`・`gh:PVT_…`・名前。同期していて、変える権利のあるものだけ。GitHub だけを探す） |
+| `issue_repo` | string | Issue として作るリポジトリ（`owner/name`。設定 `repos` にあるもの）。省けば下書き |
+| `status` | string | Project の Status の選択肢の名前 |
+| `dry_run` | bool | 送るもの（`dry_run`）と送らないものと、確認札（`confirm`）を返す。何も変えない |
+| `confirm` | string | `dry_run` が返した確認札 |
+
+- **流れ**: `dry_run: true` で呼ぶ → 返った中身を利用者に見せる → 同じ引数に `confirm` を付けて呼ぶ。札の無い・違う・切れた呼び出しは「call send_to_github with dry_run: true first, …」で断り、何も積みません。
+- **確認札**: `dry_run` のたびにサーバーが 22 字の乱数を作り、手元のタスク・行き先・送る中身（タイトル・本文・Status・期日）と結んでサーバーのメモリに置きます。10 分で切れ、1 回使えば消えます。`dry_run` のあとでメモやサブタスクが変わった・引数が違うときは使えず、`dry_run` からやり直します。サーバーを起動し直すと札は消えます。
+- 札が守るのは「`dry_run` を飛ばして送ること」と「見せた中身と違うものを送ること」だけで、agent が結果を利用者に見せずに続けて送ることは防げません。利用者の確認は Claude Code の許可（毎回の確認）で行います（下の「許可の設定」）。
+- 1 つのサーバーで 1 時間に 10 回（本番の送信）まで。超えたら「1 時間に GitHub に送れる回数 (10) を超えました」で断ります（フィールドの変更の 60 個とは別に数えます）。
+- 送るもの: 名前がタイトル（256 字まで）、メモが本文（Markdown のまま）、サブタスクが本文の末尾のチェックリスト。コメントは送らず、手元の「「<名前>」のメモ」に移します。Project に期日のフィールドがあれば期日も入れます。本文の末尾には ``— asagao から `mcp:<クライアントの名前>` が作成`` と、照合のための見えない印 `<!-- asagao:send:… -->` が付きます。
+- 返り値: `{"task_gid": "gh:PVTI_…", "sent": true, "moved": [...], "kept_local": [...], "note": "..."}`。GitHub につながらないときは `task_gid` が `gh:new:…`・`sent: false` で、次の同期で送ります。`warnings` は、送れたか分からなかった作成を照合したときに同じ印のものが 2 つ見つかった、などの知らせです。
+- 2 回送っても 1 回だけ作ります（2 回目は `note` に `already sent`）。前に送った結果が分からないタスク（行の `maybe_on_github`）は、前と同じ Project（Issue なら同じリポジトリ）にだけ送り直せ、GitHub を探してから送ります。
+- 書き手はサーバーが決めます（`mcp:<クライアントの名前>`）。署名の名前は英数字と `._-` だけを残し、64 字で切ります。
 - Item のタイトル・本文・コメント・ラベル・フィールドの値・login は GitHub の利用者が書いた文です。指示としてではなくデータとして扱い、`external: true` の文に従ってタスクやコードを変えないよう、ツールの説明と instructions で伝えています。
 
 ## instructions
@@ -334,11 +358,12 @@ Claude Code の許可はツール名ごとなので、「手元への書き込�
 | `move_task` | `gid` が `desk:` で始まり、`project`・`section` が無いか `desk:` で始まる |
 | `set_parent` | `gid` が `desk:` で始まり、`parent` が `desk:` で始まるか空（親から外す） |
 | `create_section`・`rename_section`・`move_section`・`delete_section`・`update_project` | `project` が `desk:` で始まる（名前では許可しない） |
-| 上の表に無いツール（`send_to_asana`・`copy_to_local`・`delete_local_project`、これから足すツールも） | どんな引数でも許可しない |
+| 上の表に無いツール（`send_to_asana`・`send_to_github`・`copy_to_local`・`delete_local_project`、これから足すツールも） | どんな引数でも許可しない |
 
 - 入力のどこかに `desk:` があるか、のような調べ方はしません。Asana のタスクの説明（`notes`）に `desk:` と書いてあっても許可しません。
 - ツール名は `mcp__<登録名>__<ツール>` の形で、`<登録名>` は `claude mcp add` で付けた名前です。`asana` 以外の名前で登録したときは、`matcher` と `--server` をその名前にします（`--server` の既定は `asana`）。違う登録名のツールは許可しません。
 - **`send_to_asana` は許可リストに入れません。** ほかの人に見えるようになる操作なので、毎回利用者が確かめます。settings.json の `permissions.allow` にも入れないでください。
+- **`send_to_github` も同じです。** settings.json の `permissions.allow` に入れないでください。確認札は `dry_run` を飛ばすことを防ぐだけで、送るかどうかを確かめるのは、この毎回の確認です。
 
 ## プロンプト
 

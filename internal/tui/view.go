@@ -660,6 +660,9 @@ func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, s
 	if t.MaybeInAsana && rightW == 0 { // narrow: after the name
 		extra += "  " + deskMaybeRow
 	}
+	if t.MaybeOnGitHub && rightW == 0 {
+		extra += "  " + deskMaybeGitHubRow
+	}
 	dueW := 7
 	checkW := ansi.StringWidth(check)
 	rightCol := 0

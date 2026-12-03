@@ -63,6 +63,9 @@ type DeskTaskRow struct {
 	MaybeInAsanaSince string `json:"maybe_in_asana_since"`
 	ReturnedAt        string `json:"returned_at"`
 	MemoFor           string `json:"memo_for"`
+	// MaybePlace is where it may be ("asana", "github") while MaybeInAsanaSince is set: read
+	// from its send's record, not written to a backup (the record's target says it).
+	MaybePlace string `json:"-"`
 }
 
 // DeskCommentRow is a row of desk_comments.

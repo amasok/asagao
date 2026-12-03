@@ -39,15 +39,18 @@ const (
 type deskChoiceKind int
 
 const (
-	deskChoiceDest        deskChoiceKind = iota // where to send a local task: an Asana project, マイタスク
-	deskChoiceSection                           // the section of that project
-	deskChoiceSend                              // send it?
-	deskChoiceCopy                              // copy (or move) an Asana task to the desk?
-	deskChoiceDelete                            // delete a local task or project?
-	deskChoiceRestore                           // put back what was deleted?
-	deskChoiceTeam                              // the team of the Asana project a local project becomes
-	deskChoiceSendProject                       // send the local project?
-	deskChoiceNewProject                        // a new project on the desk, or in Asana?
+	deskChoiceDest         deskChoiceKind = iota // where to send a local task: an Asana project, マイタスク
+	deskChoiceSection                            // the section of that project
+	deskChoiceSend                               // send it?
+	deskChoiceCopy                               // copy (or move) an Asana task to the desk?
+	deskChoiceDelete                             // delete a local task or project?
+	deskChoiceRestore                            // put back what was deleted?
+	deskChoiceTeam                               // the team of the Asana project a local project becomes
+	deskChoiceSendProject                        // send the local project?
+	deskChoiceNewProject                         // a new project on the desk, or in Asana?
+	deskChoiceGitHubForm                         // a draft or an issue (desksend_github.go)
+	deskChoiceGitHubStatus                       // the Status of what is sent to GitHub
+	deskChoiceGitHubSend                         // send it to GitHub?
 )
 
 // deskChoice is what a pickDesk picker is about.
@@ -66,6 +69,7 @@ type deskChoice struct {
 	act              readmodel.DeskActivity // the delete put back
 	isProject        bool                   // deleting a project (not a task)
 	comments         int                    // the comments of the local project sent
+	gh               *deskGitHubChoice      // a send to GitHub (desksend_github.go)
 }
 
 const (
@@ -252,7 +256,7 @@ func (m *Model) deskSendingRefuses(a action) bool {
 	if t == nil || t.SendingTo == "" {
 		return false
 	}
-	m.status = deskSendingRefused
+	m.status = deskSendingRefusal(t)
 	return true
 }
 
@@ -316,17 +320,22 @@ func (m *Model) startDeskSend() tea.Cmd {
 		m.status = fmt.Sprintf(deskMaybeDetail, desk.MemoName(t.Name))
 		return nil
 	case t.SendingTo != "":
-		m.status = deskSendingRefused
+		m.status = deskSendingRefusal(t)
 		return nil
 	}
 	c := deskChoice{kind: deskChoiceDest, task: *t}
 	p := &picker{kind: pickDesk, desk: &c, title: "「" + truncateRunes(t.Name, 30) + "」を上げる先",
 		items: []pickerItem{{label: "★ マイタスク", value: deskMyTasks, hint: "自分に割り当てて"}}}
+	gh := m.githubDestinations()
+	if len(gh) > 0 {
+		p.items = append(p.items, pickerItem{label: "Asana", header: true})
+	}
 	for _, s := range m.scopes {
-		if s.kind == scopeProject && !s.local {
+		if s.kind == scopeProject && !s.local && s.gh == nil {
 			p.items = append(p.items, pickerItem{label: s.name, value: s.project})
 		}
 	}
+	p.items = append(p.items, gh...)
 	m.picker = p
 	return nil
 }
@@ -337,6 +346,9 @@ func (m *Model) deskDestChosen(c deskChoice, item pickerItem) tea.Cmd {
 	if item.value == deskMyTasks {
 		c.myTasks, c.projectName = true, "マイタスク"
 		return m.deskPreview(c)
+	}
+	if strings.HasPrefix(item.value, deskGitHubDest) {
+		return m.deskGitHubChosen(c, item)
 	}
 	c.project, c.projectName = item.value, item.label
 	var sections []readmodel.SectionView
@@ -784,6 +796,8 @@ func (m *Model) handleDeskPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 	switch c.kind {
 	case deskChoiceDest:
 		return m.deskDestChosen(c, item), true
+	case deskChoiceGitHubForm, deskChoiceGitHubStatus, deskChoiceGitHubSend:
+		return m.handleDeskGitHubPicker(c, item), true
 	case deskChoiceSection:
 		c.section, c.sectionName = item.value, item.label
 		return m.deskPreview(c), true
@@ -819,6 +833,9 @@ func (m *Model) handleDeskPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 
 // updateDeskSend handles the messages of this file.
 func (m *Model) updateDeskSend(msg tea.Msg) (tea.Cmd, bool) {
+	if cmd, ok := m.updateDeskGitHub(msg); ok {
+		return cmd, true
+	}
 	switch msg := msg.(type) {
 	case deskPreviewMsg:
 		if msg.err != nil {
