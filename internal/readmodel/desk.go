@@ -94,6 +94,27 @@ type DeskRows struct {
 	Tasks    []DeskTaskRow    `json:"tasks,omitempty"`
 	Comments []DeskCommentRow `json:"comments,omitempty"`
 	Anchors  []DeskAnchorRow  `json:"anchors,omitempty"`
+	// Fields are the tasks' local values of Asana's custom fields (Issue #151 段 3).
+	Fields []DeskFieldRow `json:"fields,omitempty"`
+}
+
+// DeskFieldSet is a local value to set (Issue #151 段 3): Value in the stored form, nil
+// clears it.
+type DeskFieldSet struct {
+	FieldGID string
+	Value    any
+}
+
+// DeskFieldRow is a row of desk_field_values (Issue #151 段 3): the local value of Asana's
+// custom field FieldGID on local-only task TaskGID, Value as JSON in the form of
+// task_custom_fields.value, Display as written.
+type DeskFieldRow struct {
+	TaskGID   string `json:"task_gid"`
+	FieldGID  string `json:"field_gid"`
+	Value     string `json:"value"`
+	Display   string `json:"display"`
+	ChangedAt string `json:"changed_at"`
+	ChangedBy string `json:"changed_by"`
 }
 
 // DeskAnchorRow is a row of desk_anchors (Issue #151): an Asana task that local-only

@@ -54,7 +54,7 @@ var deskReplaceOrDrop = regexp.MustCompile(`(?i)\b(replace|drop)\b`)
 
 // deskTableNames are the desk tables without their "desk_" (a table added to the desk in
 // schema.go is added here; TestDeskTableNamesMatchSchema checks that the two agree).
-var deskTableNames = []string{"projects", "sections", "tasks", "comments", "activity", "meta", "anchors"}
+var deskTableNames = []string{"projects", "sections", "tasks", "comments", "activity", "meta", "anchors", "field_values"}
 
 // deskTable matches the name of a desk table; sqlWord a word of SQL, which makes any other
 // string with "desk_" taken for SQL on one.

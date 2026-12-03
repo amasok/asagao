@@ -111,6 +111,10 @@ type TaskDetail struct {
 	Dependents   []DependencyView `json:"dependents"`
 	// DetailsFetchedAt is when subtasks/stories were last fetched; empty if never.
 	DetailsFetchedAt string `json:"details_fetched_at,omitempty"`
+	// DetachedFields are a local-only task's local values of custom fields it can no longer
+	// have (Issue #151 段 3): the field left its project or Asana task, its definition is
+	// gone or changed type. Shown as written; they can only be cleared, never sent.
+	DetachedFields []CustomFieldView `json:"detached_fields,omitempty"`
 }
 
 type TaskRef struct {

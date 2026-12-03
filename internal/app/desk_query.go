@@ -23,6 +23,7 @@ type DeskQueryStore interface {
 	DeskTask(ctx context.Context, g string) (readmodel.TaskDetail, error)
 	DeskTaskRecord(ctx context.Context, g string) (readmodel.DeskTaskRow, error)
 	DeskPlaceNames(ctx context.Context, project, section string) (string, string, error)
+	DeskResolveField(ctx context.Context, g, arg string) (readmodel.CustomFieldView, error)
 	DeskMemoTask(ctx context.Context, g string) (string, error)
 	DeskProjects(ctx context.Context) ([]readmodel.ProjectView, error)
 	DeskProject(ctx context.Context, g string) (readmodel.ProjectView, error)

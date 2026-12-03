@@ -295,6 +295,8 @@ type DeskExportPlaced struct {
 	Name     string                     `json:"name"`
 	Tasks    []readmodel.DeskTaskRow    `json:"tasks"`
 	Comments []readmodel.DeskCommentRow `json:"comments"`
+	// Fields are the tasks' local values of Asana's custom fields (段 3).
+	Fields []readmodel.DeskFieldRow `json:"fields,omitempty"`
 }
 
 // DeskExportProject is a project of DeskExport.
@@ -374,6 +376,11 @@ func (d *Desk) Export(ctx context.Context) (DeskExport, error) {
 		}
 		if i, ok := placed[a]; ok {
 			out.Placed[i].Comments = append(out.Placed[i].Comments, c)
+		}
+	}
+	for _, f := range rows.Fields { // (only placed tasks have them)
+		if i, ok := placed[anchorOf[f.TaskGID]]; ok {
+			out.Placed[i].Fields = append(out.Placed[i].Fields, f)
 		}
 	}
 	return out, nil

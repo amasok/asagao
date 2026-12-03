@@ -540,6 +540,10 @@ func (s *Store) DeskTask(ctx context.Context, g string) (readmodel.TaskDetail, e
 		if t.ParentGID != "" {
 			out.Parent = &readmodel.TaskRef{GID: t.ParentGID, Name: sum.ParentName}
 		}
+		// Every custom field it can have, and apart the values it can no longer (段 3).
+		if out.CustomFields, out.DetachedFields, err = deskTaskFields(ctx, tx, t, false); err != nil {
+			return err
+		}
 		subs, err := deskRows(ctx, tx, scanDeskTask, "SELECT "+deskTaskColumnsOf("t")+" FROM desk_tasks t WHERE t.parent_gid = ? AND "+
 			deskTaskShown+" ORDER BY t.position, t.rowid", g)
 		if err != nil {
@@ -597,7 +601,12 @@ func deskTaskSummary(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow) 
 		}
 		v.Memberships = []readmodel.MembershipView{m}
 	}
-	err := q.QueryRowContext(ctx, "SELECT count(*) FROM desk_tasks t WHERE t.parent_gid = ? AND "+deskTaskShown, t.GID).Scan(&v.NumSubtasks)
+	// The local values of custom fields (Issue #151 段 3), of the fields it can have.
+	var err error
+	if v.CustomFields, _, err = deskTaskFields(ctx, q, t, true); err != nil {
+		return v, err
+	}
+	err = q.QueryRowContext(ctx, "SELECT count(*) FROM desk_tasks t WHERE t.parent_gid = ? AND "+deskTaskShown, t.GID).Scan(&v.NumSubtasks)
 	return v, err
 }
 

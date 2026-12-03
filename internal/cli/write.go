@@ -324,7 +324,8 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 				return a.githubField(cmd, st, args)
 			}
 			// before the field is looked up among the task's projects: a local-only task has none
-			if err := st.App.Tasks(time.Now, nil).RefuseUnsupported(args[0], usecase.UpdateTaskInput{}, usecase.RelationsInput{}, true); err != nil {
+			// (one placed in Asana has the fields of where it is, Issue #151 段 3)
+			if err := st.App.Tasks(time.Now, nil).RefuseUnsupportedAt(ctx, args[0], usecase.UpdateTaskInput{}, usecase.RelationsInput{}, true); err != nil {
 				return writeResult{}, "", err
 			}
 			f, err := st.App.Query().ResolveCustomField(ctx, args[0], args[1])
@@ -346,6 +347,8 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 				if fv, err = relations.FieldOptions().ParseAdding(ctx, args[0], f, input); err != nil {
 					return writeResult{}, "", err
 				}
+			} else if input == nil && usecase.LocalOnly(args[0]) {
+				// cleared, even a field gone from Asana (its local value, Issue #151 段 3)
 			} else if fv.Value, err = relations.ParseFieldValue(ctx, f.GID, input); err != nil {
 				if errors.Is(err, readmodel.ErrNotFound) && (f.Type == readmodel.CFEnum || f.Type == readmodel.CFMultiEnum) && f.CanAddOption {
 					return writeResult{}, "", fmt.Errorf("%w（選択肢に足して設定するなら --add-option）", err)
@@ -359,10 +362,12 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 			if len(fv.NewOptions) > 0 {
 				return writeResult{TaskGID: args[0]}, fmt.Sprintf("「%s」を「%s」にしました（選択肢 %s を足しました。同期のときに Asana に送ります）", f.Name, display, strings.Join(fv.NewOptions, "、")), nil
 			}
+			// a local-only task's value stays on this computer (Issue #151 段 3)
+			res := writeResult{TaskGID: args[0], LocalOnly: usecase.LocalOnly(args[0])}
 			if display == "" {
-				return writeResult{TaskGID: args[0]}, fmt.Sprintf("「%s」を空にしました", f.Name), nil
+				return res, fmt.Sprintf("「%s」を空にしました", f.Name), nil
 			}
-			return writeResult{TaskGID: args[0]}, fmt.Sprintf("「%s」を「%s」にしました", f.Name, display), nil
+			return res, fmt.Sprintf("「%s」を「%s」にしました", f.Name, display), nil
 		})
 	field.Flags().Bool("clear", false, "値を空にする")
 	field.Flags().Bool("add-option", false, "選択式のフィールドに無い選択肢なら、足して設定する（名前が完全に一致するものだけ既存とみなす）")
