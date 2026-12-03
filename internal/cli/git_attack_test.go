@@ -320,6 +320,60 @@ func TestGitAttackInstallHookConcurrent(t *testing.T) {
 	}
 }
 
+// Replacing a hook never follows a link placed at the old temporary name (#149): what it
+// points to is left as it was, and the hook is a file of its own.
+func TestGitAttackReplaceHookTmpSymlink(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "hooks", "post-commit")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("#!/bin/sh\nold\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	victim := filepath.Join(dir, "victim")
+	if err := os.WriteFile(victim, []byte("keep me"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(victim, path+".asagao-tmp"); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeHook(path, "#!/bin/sh\nnew\n", true); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(victim); err != nil || string(b) != "keep me" {
+		t.Errorf("the link's target was written: %q %v", b, err)
+	}
+	if fi, err := os.Stat(victim); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("the link's target's mode: %v %v", fi, err)
+	}
+	fi, err := os.Lstat(path)
+	if err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm() != 0o755 {
+		t.Fatalf("the hook: %v %v", fi, err)
+	}
+	if b, _ := os.ReadFile(path); string(b) != "#!/bin/sh\nnew\n" {
+		t.Errorf("the hook: %q", b)
+	}
+}
+
+// A replace that cannot rename leaves no temporary file behind (#149).
+func TestGitAttackReplaceHookFailureCleansUp(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "post-commit")
+	if err := os.MkdirAll(filepath.Join(path, "x"), 0o755); err != nil { // a non-empty directory
+		t.Fatal(err)
+	}
+	if err := writeHook(path, "#!/bin/sh\nnew\n", true); err == nil {
+		t.Fatal("replaced a directory")
+	}
+	ents, _ := os.ReadDir(dir)
+	for _, e := range ents {
+		if strings.Contains(e.Name(), ".asagao-tmp") {
+			t.Errorf("temporary file left: %s", e.Name())
+		}
+	}
+}
+
 // Many processes handling one commit at once (the hook and scans, offline and online):
 // one comment, one completion, whoever wins.
 func TestGitAttackConcurrentScans(t *testing.T) {
