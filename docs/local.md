@@ -125,6 +125,7 @@ AI がタスクを変えると、TUI は 2 秒のうちに気づいて読み直�
 | 見る | サイドバーの「⌂ 手元」 | `task list --where local`、`search --where local` | `list_tasks` / `search_tasks` に `where: "local"` |
 | 変える | `x`・`e`・`space d`・`m`・`c`・`p` など | `task complete`・`task move`・`comment add` など（`desk:` の gid をそのまま） | `update_task`・`move_task`・`add_comment` など |
 | Asana に上げる | `u`（`space ^`） | `task send <desk:…> --project <p>`（`--dry-run` で確かめる） | `send_to_asana`（先に `dry_run: true`） |
+| GitHub に送る | `u`（`space ^`）で「◇ GitHub」の Project | `task send <desk:…> --github-project <owner/番号>`（`--dry-run` で確かめる） | `send_to_github`（先に `dry_run: true`、返った `confirm` を付ける） |
 | 手元のプロジェクトを上げる | サイドバーで `u` | `project send <手元> [--team]` | `send_to_asana` にプロジェクトの gid |
 | Asana のタスクを写す | Asana のタスクで `u` →「手元に写す」 | `task copy-local <gid>` | `copy_to_local` |
 | Asana から移す | `u` →「手元に移す」（オンラインのみ） | `task copy-local <gid> --remove-from-asana --yes` | なし（`copy_to_local` のあと `delete_task`） |
@@ -157,6 +158,15 @@ AI がタスクを変えると、TUI は 2 秒のうちに気づいて読み直�
 - 手元のプロジェクトを上げるのはオンラインのときだけです。Asana にプロジェクトを作り、セクションを同じ名前で作って、タスクを 1 つずつ上げます。途中で止まったら、もう一度上げると続きから上げます。コメントは、手元のタスクと同じく、確認で「コメント N 件も上げる」を選んだときだけ上げます。
 - 手元のコメントは、Asana ではあなたのコメントとして、上げた時刻で作ります。
 - サブタスクだけを上げると、親は手元に残ります。
+
+### GitHub に送る
+
+設定 `[github] projects` の Project を同期していれば、手元のタスクを GitHub の Project の下書きか、設定 `repos` のリポジトリの Issue にできます（[GitHub の「手元のタスクを送る」](github.md#手元のタスクを送る)）。
+
+- TUI は `u` の行き先の一覧の「◇ GitHub」から Project を選び、形（下書きか Issue。`repos` があるときだけ聞く）・Status を選んで確かめます。CLI は `task send <desk:…> --github-project <owner/番号> [--issue-repo <owner/name>] [--status <名前>]`、MCP は `send_to_github`（`dry_run` の確認札が要る）。
+- メモが本文に、サブタスクが本文の末尾のチェックリストになります。コメントは送らず、送り終えたときに手元の「「<名前>」のメモ」に移ります。
+- 送っているあいだは、手元に `⇡ … → ◇ owner/番号` で残ります。送れたら手元から外れ、Project の Item になります。
+- 結果が分からないまま戻ったタスクは「GitHub にあるかもしれません」と出ます。前と同じ Project（Issue なら同じリポジトリ）に送り直すと、GitHub を探してから送ります。Asana へは送れません（下書きの送り先の Project が GitHub から消えたときは、どこへでも送れます）。
 
 ### 写す・移す
 

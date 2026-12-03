@@ -208,7 +208,8 @@ type TaskRead struct {
 	// Task is the task (nil when the gid was sent to Asana as MovedTo and that task is not
 	// in the cache: the entry point fetches it, or says where it went).
 	Task *readmodel.TaskDetail
-	// MovedTo is the Asana task a local-only task was sent as ("" otherwise).
+	// MovedTo is the Asana task a local-only task was sent as, or the GitHub item
+	// ("gh:PVTI_…", Task nil: read it as GitHub's) ("" otherwise).
 	MovedTo string
 	// MemoTask is the local-only task that holds the comments left on the desk when the
 	// task was sent ("" for none).
@@ -243,6 +244,15 @@ func (q Query) ReadTask(ctx context.Context, g string) (TaskRead, error) {
 	case row.SentTo == "":
 	case gid.IsLocal(row.SentTo):
 		out.Note = fmt.Sprintf("%s is being sent to Asana as %s; it is no longer local-only (changes to it wait for the sync)", g, row.SentTo)
+	case gid.IsGitHubNew(row.SentTo): // being sent to GitHub (Issue #106)
+		out.Note = fmt.Sprintf("%s is being sent to GitHub as %s; it cannot be changed until it is made there", g, row.SentTo)
+	case gid.IsGitHub(row.SentTo): // sent to GitHub: the item is read as GitHub's (never asked of Asana)
+		out.MovedTo = row.SentTo
+		out.Note = fmt.Sprintf("%s was sent to GitHub as %s; use %s from now on", g, row.SentTo, row.SentTo)
+		if out.MemoTask != "" {
+			out.Note += fmt.Sprintf(" (the comments kept on this computer are on local-only task %s)", out.MemoTask)
+		}
+		return out, nil
 	default:
 		out.MovedTo = row.SentTo
 		out.Note = fmt.Sprintf("%s was sent to Asana as %s; use %s from now on", g, row.SentTo, row.SentTo)

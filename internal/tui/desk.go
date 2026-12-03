@@ -394,6 +394,10 @@ func (m *Model) deskMovedOn(msg detailLoadedMsg) (tea.Cmd, bool) {
 	}
 	m.status = name + "Asana に上げ終えました（Asana のタスクを表示しています）"
 	m.detail.sentTo, m.detail.sentNote = msg.movedTo, name+"Asana に上げ終えました"
+	if localgid.IsGitHub(msg.movedTo) { // sent to GitHub (Issue #106)
+		m.status = name + "GitHub に送り終えました（GitHub の Item を表示しています）"
+		m.detail.sentNote = name + "GitHub に送り終えました"
+	}
 	if n := len(m.detail.stack); n > 0 {
 		m.detail.stack[n-1] = msg.movedTo
 		m.detail.cursor = 0
@@ -684,6 +688,14 @@ func sendingDestinations(ctx context.Context, st *app.UseCases, rows []row) map[
 		if out == nil {
 			out = map[string]string{}
 		}
+		if localgid.IsGitHubNew(r.task.SendingTo) { // being sent to GitHub (Issue #106)
+			dest := markGitHub + " GitHub"
+			if d, err := st.Query().GetTask(ctx, r.task.SendingTo); err == nil && d != nil && d.GitHub != nil && d.GitHub.Project.Owner != "" {
+				dest = fmt.Sprintf("%s %s/%d", markGitHub, d.GitHub.Project.Owner, d.GitHub.Project.Number)
+			}
+			out[r.task.GID] = dest
+			continue
+		}
 		dest := "Asana"
 		if d, err := st.Query().GetTask(ctx, r.task.SendingTo); err == nil && d != nil {
 			switch {
@@ -710,6 +722,8 @@ func (m *Model) deskTaskRight(t *readmodel.TaskSummary, w int, selected bool) (s
 	text, recent := "", false
 	if t.MaybeInAsana {
 		text = deskMaybeRow
+	} else if t.MaybeOnGitHub {
+		text = deskMaybeGitHubRow
 	} else {
 		text, recent = deskWho(t, m.deps.Now())
 	}
@@ -749,11 +763,17 @@ func (m *Model) deskDetailHead(d *readmodel.TaskDetail, w int) string {
 	wrap := func(s string) {
 		b.WriteString(m.st.dim.Width(w).Render(s) + "\n")
 	}
-	if d.SendingTo != "" {
+	switch {
+	case localgid.IsGitHubNew(d.SendingTo):
+		wrap(deskSendingGitHubDetail)
+	case d.SendingTo != "":
 		wrap(deskSendingDetail)
 	}
 	if d.MaybeInAsana {
 		wrap(fmt.Sprintf(deskMaybeDetail, desk.MemoName(d.Name)))
+	}
+	if d.MaybeOnGitHub {
+		wrap(deskMaybeGitHubDetail)
 	}
 	return b.String()
 }

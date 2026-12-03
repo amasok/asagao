@@ -44,19 +44,24 @@ type sendResult struct {
 }
 
 func (a *app) taskSendCmd() *cobra.Command {
-	var project, section, parent string
+	var project, section, parent, ghProject, issueRepo, status string
 	var myTasks, noSubtasks, withComments bool
 	cmd := &cobra.Command{
-		Use:   "send <desk:…> (--project <プロジェクト> [--section <セクション>] | --parent <gid> | --my-tasks) [--no-subtasks] [--with-comments]",
-		Short: "手元のタスクを Asana に上げる（ほかの人に見えるようになる。ユーザーに頼まれたときだけ）",
+		Use:   "send <desk:…> (--project <プロジェクト> [--section <セクション>] | --parent <gid> | --my-tasks | --github-project <owner/番号> [--issue-repo <owner/name>] [--status <Status>]) [--no-subtasks] [--with-comments]",
+		Short: "手元のタスクを Asana か GitHub に上げる（ほかの人に見えるようになる。ユーザーに頼まれたときだけ）",
 		Long: "手元だけのタスク（desk:…）を、サブタスクごと Asana のタスクにします。上げたあとは Asana の gid を使います。\n" +
-			"行き先は --project（と --section）・--parent・--my-tasks のどれか 1 つを必ず指定します（.asana.json からは推測しません）。\n" +
+			"行き先は --project（と --section）・--parent・--my-tasks・--github-project のどれか 1 つを必ず指定します（.asana.json からは推測しません）。\n" +
 			"コメントは --with-comments のときだけ上げ、それ以外は手元に残します（上げ終えると、手元のメモのタスクに移ります）。\n" +
 			"--no-subtasks のサブタスクは手元に残します。--dry-run で、上げるタスクとコメントの先頭を確かめられます。\n" +
-			"オンラインならその場で送り、オフラインなら次の同期で送ります。2 回実行しても 1 回だけ上げます。",
+			"オンラインならその場で送り、オフラインなら次の同期で送ります。2 回実行しても 1 回だけ上げます。\n" +
+			"--github-project は、GitHub の Project の下書き（--issue-repo を付けると、そのリポジトリの Issue）にします。\n" +
+			"メモが本文に、サブタスクが本文の末尾のチェックリストになり、コメントは送りません（手元のメモに残します）。\n" +
+			"agent が実行するとき（cli:agent）は、同じ引数の --dry-run を 10 分以内に先に実行し、利用者に見せてからでないと送りません。",
 		Example: `  asagao task send desk:0123456789abcdef --project 新居 --dry-run
   asagao task send desk:0123456789abcdef --project 新居 --section 家具
-  asagao task send desk:0123456789abcdef --my-tasks --with-comments`,
+  asagao task send desk:0123456789abcdef --my-tasks --with-comments
+  asagao task send desk:0123456789abcdef --github-project amasok/1 --status Todo --dry-run
+  asagao task send desk:0123456789abcdef --github-project amasok/1 --issue-repo amasok/asagao --status Todo`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			g := args[0]
@@ -75,6 +80,20 @@ func (a *app) taskSendCmd() *cobra.Command {
 			}
 			if kind == usecase.DeskKindProject {
 				return fmt.Errorf("%s は手元のプロジェクトです。プロジェクトは project send で上げます", g)
+			}
+			if ghProject != "" {
+				switch {
+				case withComments:
+					return usecase.ErrGitHubNoComments
+				case noSubtasks:
+					return errors.New("GitHub にはサブタスクを本文のチェックリストとして送ります (--no-subtasks は使えません)")
+				case section != "":
+					return errors.New("--section は --project と一緒に使います (GitHub の Project にはセクションがありません)")
+				}
+				return a.sendToGitHub(cmd, st, g, usecase.DeskGitHubTarget{Project: ghProject, Repo: issueRepo, Status: status})
+			}
+			if issueRepo != "" || status != "" {
+				return errors.New("--issue-repo と --status は --github-project と一緒に使います")
 			}
 			in := usecase.DeskSendInput{GID: g, Project: project, Section: section, Parent: parent, MyTasks: myTasks,
 				IncludeSubtasks: !noSubtasks, IncludeComments: withComments, DryRun: a.dryRun}
@@ -117,8 +136,11 @@ func (a *app) taskSendCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&myTasks, "my-tasks", false, "プロジェクトに入れず、自分のマイタスクに上げる")
 	cmd.Flags().BoolVar(&noSubtasks, "no-subtasks", false, "サブタスクは上げずに手元に残す")
 	cmd.Flags().BoolVar(&withComments, "with-comments", false, "手元のコメントも上げる（省くと手元に残す）")
-	cmd.MarkFlagsMutuallyExclusive("project", "parent", "my-tasks")
-	cmd.MarkFlagsOneRequired("project", "parent", "my-tasks")
+	cmd.Flags().StringVar(&ghProject, "github-project", "", "行き先の GitHub の Project（owner/番号・gh:PVT_…・名前。同期していて変える権利のあるもの）")
+	cmd.Flags().StringVar(&issueRepo, "issue-repo", "", "GitHub に Issue として作るリポジトリ（owner/name。設定の [github] repos にあるもの。省くと下書き）")
+	cmd.Flags().StringVar(&status, "status", "", "GitHub の Project の Status（選択肢の名前）")
+	cmd.MarkFlagsMutuallyExclusive("project", "parent", "my-tasks", "github-project")
+	cmd.MarkFlagsOneRequired("project", "parent", "my-tasks", "github-project")
 	return a.addDryRunFlag(cmd)
 }
 

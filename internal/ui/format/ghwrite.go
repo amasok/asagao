@@ -20,6 +20,18 @@ func init() {
 		}
 		return fmt.Sprintf("GitHub の %s を「%s」に", clip(name, 40), clip(p.Display, 40))
 	})
+	describe(outbox.KindGitHubCreateDraft, func(_ outbox.Op, p outbox.GitHubCreate) string {
+		return fmt.Sprintf("GitHub に下書き「%s」を作成", clip(p.Title, 40))
+	})
+	describe(outbox.KindGitHubCreateIssue, func(_ outbox.Op, p outbox.GitHubCreate) string {
+		return fmt.Sprintf("GitHub の %s に Issue「%s」を作成", clip(p.Repo, 40), clip(p.Title, 40))
+	})
+	describe(outbox.KindGitHubAddToProject, func(_ outbox.Op, p outbox.GitHubAddToProject) string {
+		if p.Repo != "" && p.Number > 0 {
+			return fmt.Sprintf("GitHub の %s#%d を Project に追加", clip(p.Repo, 40), p.Number)
+		}
+		return "GitHub の Issue を Project に追加"
+	})
 }
 
 // GitHubDiscardReason says why a change to GitHub was dropped ("" for a reason of Asana's).

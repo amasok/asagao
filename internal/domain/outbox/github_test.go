@@ -33,7 +33,7 @@ func TestGitHubKindIsGitHubs(t *testing.T) {
 			t.Error("GitHub's kind among Asana's")
 		}
 	}
-	if ks := KindsOf(gid.PlaceGitHub); len(ks) != 1 || ks[0] != KindGitHubSetField {
+	if ks := KindsOf(gid.PlaceGitHub); len(ks) != 4 || ks[3] != KindGitHubSetField {
 		t.Errorf("GitHub's kinds %v", ks)
 	}
 	if len(KindsOf(gid.PlaceAsana))+len(KindsOf(gid.PlaceGitHub)) != len(AllKinds()) {

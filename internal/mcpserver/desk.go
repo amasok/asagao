@@ -133,6 +133,7 @@ var deskTools = map[string]bool{
 	"get_task": true, "get_project": true, "list_tasks": true, "search_tasks": true, "list_projects": true,
 	"create_project": true, "update_project": true, "sync_status": true,
 	"send_to_asana": true, "copy_to_local": true, "delete_local_project": true,
+	"send_to_github": true, // never in LocalOnlyHookRules: it writes to GitHub whatever its arguments
 }
 
 // deskTextArgs are the arguments of the tools that work on Asana only that hold text (a

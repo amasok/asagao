@@ -115,7 +115,9 @@ func saveGitHubProjectTx(ctx context.Context, tx *sql.Tx, w readmodel.GitHubProj
 		return err
 	}
 	if w.Complete {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM gh_project_items WHERE project_id = ? AND pass <> ?", id, w.Pass); err != nil {
+		// Not the placeholders of items being made (Issue #106 段 3): GitHub has none of them yet.
+		if _, err := tx.ExecContext(ctx, "DELETE FROM gh_project_items WHERE project_id = ? AND pass <> ? AND id NOT LIKE 'gh:new:%'",
+			id, w.Pass); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, "UPDATE gh_projects SET complete_at = ? WHERE spec = ?", at, w.Spec); err != nil {

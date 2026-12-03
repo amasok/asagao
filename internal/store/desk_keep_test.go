@@ -82,7 +82,7 @@ func TestDeskSurvivesWhatClearsTheCache(t *testing.T) {
 	returned := func(snap *deskSnapshot) {
 		for i, tk := range snap.Rows.Tasks {
 			if tk.SentTo != "" {
-				tk.SentTo, tk.ReturnedAt, tk.MaybeInAsanaSince = "", deskTime(testNow), tk.SentAt
+				tk.SentTo, tk.ReturnedAt, tk.MaybeInAsanaSince, tk.MaybePlace = "", deskTime(testNow), tk.SentAt, "asana"
 				snap.Rows.Tasks[i] = tk
 			}
 		}

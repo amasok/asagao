@@ -9,18 +9,17 @@ import (
 	"github.com/amasok/asagao/internal/domain/gid"
 )
 
-// A send goes by the way its pair of places has: desk → Asana is Desk.Send's; a pair
-// with none (desk → GitHub until 段 3, Asana → Asana) is refused without writing.
+// A send goes by the way its pair of places has: desk → Asana is Desk.Send's, desk →
+// GitHub sendDeskToGitHub's (Issue #106 段 3); a pair with none (Asana → Asana) is refused
+// without writing.
 func TestSendToByThePairOfPlaces(t *testing.T) {
 	e := newSendEnv(t)
 	a := e.task(desk.NewTask{Name: "どこへ"})
-	for _, in := range []app.SendInput{
-		{From: a, To: gid.PlaceGitHub, Target: app.DeskAsanaTarget{Project: "新居"}},
-		{From: "1209", To: gid.PlaceAsana, Target: app.DeskAsanaTarget{Project: "新居"}},
-	} {
-		if _, err := e.desk().SendTo(e.ctx, in, nil); !errors.Is(err, app.ErrSendUnsupported) {
-			t.Errorf("%s → %s: %v", in.From, in.To, err)
-		}
+	if _, err := e.desk().SendTo(e.ctx, app.SendInput{From: "1209", To: gid.PlaceAsana, Target: app.DeskAsanaTarget{Project: "新居"}}, nil); !errors.Is(err, app.ErrSendUnsupported) {
+		t.Errorf("Asana → Asana: %v", err)
+	}
+	if _, err := e.desk().SendTo(e.ctx, app.SendInput{From: a, To: gid.PlaceGitHub, Target: app.DeskAsanaTarget{Project: "新居"}}, nil); err == nil {
+		t.Error("desk → GitHub took an Asana target")
 	}
 	if n := e.unsent(); n != 0 {
 		t.Fatalf("%d queued by a refused send", n)

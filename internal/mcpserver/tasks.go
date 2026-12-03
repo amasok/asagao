@@ -243,6 +243,9 @@ func (s *Server) getDeskTask(ctx context.Context, in GetTaskInput) (*mcp.CallToo
 		}
 		return nil, out, nil
 	}
+	if idgid.IsGitHub(r.MovedTo) { // sent to GitHub: get_task of moved_to reads the item (Asana is never asked)
+		return nil, out, nil
+	}
 	if !in.Offline {
 		if err := s.fetchDetails(ctx, r.MovedTo); err != nil && r.Task == nil {
 			out.Note += " (Asana could not be reached to read it: " + err.Error() + ")"

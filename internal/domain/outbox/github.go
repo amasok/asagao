@@ -99,10 +99,14 @@ func CheckGitHubOnly(op Op) error {
 	if op.SentTo() != gid.PlaceGitHub || PlaceOfKind(op.Kind) != gid.PlaceGitHub {
 		return bad("is not a GitHub entry")
 	}
-	if !gid.IsGitHub(op.TaskGID) {
+	// An item's id, or (an entry on an item, SubjectGitHubItem) the placeholder of one being
+	// made: a field set on it waits for it.
+	if !gid.IsGitHub(op.TaskGID) && !(SubjectOf(op.Kind) == SubjectGitHubItem && gid.IsGitHubNew(op.TaskGID)) {
 		return bad("task_gid " + strconv.Quote(op.TaskGID))
 	}
 	switch op.Kind {
+	case KindGitHubCreateDraft, KindGitHubCreateIssue, KindGitHubAddToProject:
+		return checkGitHubSend(op, bad)
 	case KindGitHubSetField:
 		p, err := PayloadOf[GitHubSetField](op)
 		if err != nil {
@@ -185,10 +189,18 @@ func CheckGitHubText(s string) error {
 // before, that may have reached GitHub (it was sent without an answer, then changed).
 const GitHubBaseMaybe = "maybe"
 
+// GitHubBaseAny is the key of a github.set_field's base (true) set on an item asagao makes
+// (a desk task sent): whatever GitHub's value is (a project's workflow may set one when the
+// item is added), the change is sent, not taken as GitHub's own change.
+const GitHubBaseAny = "any"
+
 // GitHubBaseHas reports whether cur, GitHub's value of the field, is one the change was
 // made over: its base, or a value it asked before that may have reached GitHub. Then the
 // change is sent; another value is GitHub's own change (a conflict).
 func GitHubBaseHas(base map[string]any, cur any) bool {
+	if whatever, _ := base[GitHubBaseAny].(bool); whatever {
+		return true
+	}
 	if SameGitHubValue(cur, base["value"]) {
 		return true
 	}

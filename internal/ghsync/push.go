@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -83,6 +84,12 @@ func (p *Provider) pushInSync(ctx context.Context, o readmodel.SyncOptions, b *p
 	sum.Failed += got.Failed
 	sum.Remaining = got.Remaining
 	sum.Discarded = append(sum.Discarded, got.Discarded...)
+	for _, w := range got.Warnings {
+		sum.Warnings = append(sum.Warnings, w)
+		if !slices.Contains(res.Warnings, w) {
+			res.Warnings = append(res.Warnings, w)
+		}
+	}
 	if got.Held != "" {
 		sum.Held, sum.HeldUntil = got.Held, got.HeldUntil
 		if w := HeldMessage(got.Held, got.HeldUntil, p.cfg.TokenFromGH); w != "" && !slices.Contains(res.Warnings, w) {
@@ -112,6 +119,10 @@ type sender struct {
 	*pushBudget
 	interactive bool
 	failedProj  map[string]string // projects refused (FORBIDDEN) in this send, and why
+	// The account read before the sends of desk tasks, GitHub's time of that answer and
+	// this computer's then (serverNow).
+	viewer            ghmodel.Viewer
+	serverAt, localAt time.Time
 }
 
 // pushBudget is what one send (or the sends of one sync) may ask: PushWrites and
@@ -168,11 +179,23 @@ func (s *sender) run(ctx context.Context, ops []outbox.Op) error {
 			return nil
 		}
 	}
+	// The sends of desk tasks first (a draft, an issue): the fields set on what they make wait
+	// for them, and are sent with the others once re-pointed.
+	if slices.ContainsFunc(ops, func(op outbox.Op) bool { return isSend(op.Kind) }) {
+		stop, err := s.runSends(ctx, ops)
+		if err != nil || stop {
+			return err
+		}
+		if ops, err = s.p.st.PendingGitHubOps(ctx); err != nil {
+			return err
+		}
+	}
 	fields := map[int64]outbox.GitHubSetField{}
 	var items []string
 	for _, op := range ops {
-		if op.Kind != outbox.KindGitHubSetField {
-			continue // a kind of a later stage, or of a newer version: left as it is
+		if op.Kind != outbox.KindGitHubSetField || gid.IsGitHubNew(op.TaskGID) {
+			// a kind of a newer version (left as it is), or a field of an item being made
+			continue
 		}
 		f, err := outbox.PayloadOf[outbox.GitHubSetField](op)
 		if err != nil {

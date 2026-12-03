@@ -42,6 +42,8 @@ type fakeClient struct {
 	sets     [][]ghmodel.FieldSet
 	setFail  map[string]error
 	setsFail []error
+	// Sending desk tasks (send_test.go).
+	send *fakeSend
 }
 
 func newFake() *fakeClient {

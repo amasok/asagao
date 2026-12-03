@@ -223,7 +223,7 @@ func (m *Model) cardLine(t *readmodel.TaskSummary, w int, today string, selected
 	if sending {
 		check = markSending
 	}
-	if t.MaybeInAsana {
+	if t.MaybeInAsana || t.MaybeOnGitHub {
 		name += " " + deskMaybeCard
 	}
 	nameW := max(4, w-2-ansi.StringWidth(due)-1)
@@ -669,7 +669,7 @@ func (m *Model) moveTask(t readmodel.TaskSummary, project, section, sectionName 
 // grouped by (outbox), or its assignee.
 func (m *Model) moveCard(t readmodel.TaskSummary, g taskGroup) tea.Cmd {
 	if t.Place.IsDesk() && t.SendingTo != "" { // waits until it is sent (desksend.go)
-		m.status = deskSendingRefused
+		m.status = deskSendingRefusal(&t)
 		return nil
 	}
 	if t.GitHub != nil || strings.HasPrefix(t.GID, "gh:") { // its field's value (ghwrite.go)

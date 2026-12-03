@@ -73,6 +73,8 @@ type Desk struct {
 	BackupDir string
 	// Text converts the Markdown of what is sent to Asana (descriptions, comments).
 	Text RichText
+	// GitHub is what a send to GitHub needs (its projects, its outbox; nil: none).
+	GitHub *GitHubFields
 }
 
 // The files in BackupDir.

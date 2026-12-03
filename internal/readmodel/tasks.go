@@ -58,11 +58,15 @@ type TaskSummary struct {
 	ChangedBy string    `json:"changed_by,omitempty"`
 	ChangedAt string    `json:"changed_at,omitempty"`
 	// SendingTo is, for a local-only task being sent to Asana, the Asana task it is queued
-	// as (a "local:" gid until the sync creates it); "" otherwise.
+	// as (a "local:" gid until the sync creates it), or, being sent to GitHub, the item it
+	// is queued as ("gh:new:…"); "" otherwise.
 	SendingTo string `json:"sending_to,omitempty"`
 	// MaybeInAsana: a local-only task whose earlier send came back without knowing whether
 	// Asana made it; the next sync looks for it there, and it cannot be sent until then.
 	MaybeInAsana bool `json:"maybe_in_asana,omitempty"`
+	// MaybeOnGitHub: the same, of a send to GitHub; sending it again to the same project
+	// (or repository) looks for it there first (Issue #106).
+	MaybeOnGitHub bool `json:"maybe_on_github,omitempty"`
 	// ProjectName is, for a local-only subtask, the local-only project it is in (its
 	// parent's): its Memberships are empty, as an Asana subtask's are. "" otherwise.
 	ProjectName string `json:"project_name,omitempty"`
