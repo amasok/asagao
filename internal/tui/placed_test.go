@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -165,6 +166,52 @@ func TestPlacedAddWithTab(t *testing.T) {
 	}
 	if len(a.Subtasks) != 1 || a.Subtasks[0].Name != "採寸する" || len(h.ops()) != 1 {
 		t.Errorf("anchored %+v ops %+v", a.Subtasks, h.ops())
+	}
+}
+
+// Made offline (local:…, not sent yet): not a place. S on such an Asana task offers no
+// switch; a / tab on a task of a section made offline places it in the first section.
+func TestPlacedNotOnUnsent(t *testing.T) {
+	h, st, _, _ := placedHarness(t)
+	ctx := context.Background()
+	sec, err := h.m.deps.App.Sections(func() time.Time { return testNow }).Create(ctx, "p1", "まだ送っていない", app.SectionPlace{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	unsent, err := h.m.tasks(testNow).CreateHere(ctx, app.CreateHereInput{Name: "まだ送っていないタスク", Project: "p1", Section: sec.GID()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.run(h.m.loadScopes())
+	h.run(h.m.loadTasks())
+	h.selectTaskNamed("まだ送っていないタスク")
+	if h.selected() != unsent {
+		t.Fatalf("selected %q", h.selected())
+	}
+	h.key("S")
+	if s := h.screen(); strings.Contains(s, "▸") {
+		t.Errorf("S on a task not sent yet offers the desk:\n%s", s)
+	}
+	h.key("esc")
+	h.key("a")
+	h.key("tab")
+	h.typeText("置き場所の確認")
+	h.key("enter")
+	tasks, err := st.DeskTasks(ctx, readmodel.TaskFilter{ProjectGID: "p1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, x := range tasks {
+		if x.Name == "置き場所の確認" {
+			found = true
+			if r, _ := st.DeskTaskRecord(ctx, x.GID); r.SectionGID != "s1" {
+				t.Errorf("placed in %q, want the first section", r.SectionGID)
+			}
+		}
+	}
+	if !found {
+		t.Errorf("not made: %q", h.m.status)
 	}
 }
 

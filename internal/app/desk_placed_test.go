@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -133,5 +134,15 @@ func TestDeskPlacedHere(t *testing.T) {
 	}
 	if rec := e.record(g); rec.SectionGID != "s2" {
 		t.Errorf("moved: %+v", rec)
+	}
+	// Nor made there (nor under an Asana task not sent yet), in words.
+	unsent, err := e.tasks().CreateHere(e.ctx, app.CreateHereInput{Name: "未送信", Project: "p1", Section: "s1"})
+	e.must(err)
+	for _, in := range []app.CreateHereInput{{Name: "x", Project: "p1", Section: offline, Local: true}, {Name: "x", Parent: unsent, Local: true}} {
+		_, err := e.tasks().CreateHere(e.ctx, in)
+		var u *app.DeskUnsupportedError
+		if !errors.As(err, &u) || !strings.Contains(u.TUI, "まだ Asana に送っていない") {
+			t.Errorf("%+v: %v", in, err)
+		}
 	}
 }

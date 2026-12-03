@@ -255,6 +255,13 @@ func (t *Tasks) createHereLocal(ctx context.Context, in CreateHereInput) (string
 	if err != nil {
 		return "", true, err
 	}
+	for _, x := range []string{in.Project, in.Section, in.Parent} {
+		if gid.IsLocal(x) { // made offline, not sent yet: not a place until it is
+			return "", true, &DeskUnsupportedError{Msg: fmt.Sprintf("%s is not in Asana yet; place the local-only task there once it is sent", x),
+				CLI: fmt.Sprintf("%s はまだ Asana に送っていません。送り終えてから手元のタスクを置いてください", x),
+				TUI: "まだ Asana に送っていないところです。同期で送り終えてから、手元のタスクを置いてください"}
+		}
+	}
 	var unsupported []string
 	if in.Assignee != nil && *in.Assignee != "" {
 		unsupported = append(unsupported, "assignee")

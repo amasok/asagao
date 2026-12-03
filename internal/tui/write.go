@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/app"
+	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/richtext"
@@ -88,8 +89,13 @@ func (m *Model) setCreateHead() {
 // project (not a local one, nor GitHub's) open, not searching.
 func (m *Model) asanaPlaceHere() bool {
 	sc := m.currentScope()
-	return sc.kind == scopeProject && !sc.local && sc.gh == nil && !app.LocalOnly(sc.project) && m.search.query == ""
+	// (one made offline, local:…, is not in Asana yet: nothing is placed in it until it is)
+	return sc.kind == scopeProject && !sc.local && sc.gh == nil && placeable(sc.project) && m.search.query == ""
 }
+
+// placeable reports whether a local-only task can be placed in, or under, Asana's g: one
+// in Asana (not local-only, not GitHub's, not made offline and unsent).
+func placeable(g string) bool { return localgid.IsServer(g) }
 
 const (
 	promptNone promptKind = iota
@@ -561,9 +567,9 @@ func (m *Model) createTask(input string) tea.Cmd {
 		in.Project = sc.project
 		if t := m.selectedTask(); t != nil {
 			for _, ms := range t.Memberships {
-				// (one of the project's: not the section of a local-only task that is not
+				// (a local-only task's: one of the project's, not the section that is not
 				// found, Issue #151 段 2)
-				if ms.ProjectGID == sc.project && slices.ContainsFunc(sc.sections, func(s readmodel.SectionView) bool { return s.GID == ms.SectionGID }) {
+				if ms.ProjectGID == sc.project && (!t.Place.IsDesk() || slices.ContainsFunc(sc.sections, func(s readmodel.SectionView) bool { return s.GID == ms.SectionGID })) {
 					in.Section = ms.SectionGID
 				}
 			}
@@ -571,6 +577,9 @@ func (m *Model) createTask(input string) tea.Cmd {
 	}
 	if m.prompt.canLocal && m.prompt.local { // tab: on the desk, in this Asana project
 		in.Local = true
+		if !placeable(in.Section) { // a section made offline is not a place yet: the first one
+			in.Section = ""
+		}
 		return m.quickCreate(input, now, in, defaultDue, deskAddedHere, false)
 	}
 	return m.quickCreate(input, now, in, defaultDue, "タスクを作成しました: ", false)
