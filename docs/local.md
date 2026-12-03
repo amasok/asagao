@@ -166,7 +166,7 @@ AI がタスクを変えると、TUI は 2 秒のうちに気づいて読み直�
 - TUI は `u` の行き先の一覧の「◇ GitHub」から Project を選び、形（下書きか Issue。`repos` があるときだけ聞く）・Status を選んで確かめます。CLI は `task send <desk:…> --github-project <owner/番号> [--issue-repo <owner/name>] [--status <名前>]`、MCP は `send_to_github`（`dry_run` の確認札が要る）。
 - メモが本文に、サブタスクが本文の末尾のチェックリストになります。コメントは送らず、送り終えたときに手元の「「<名前>」のメモ」に移ります。
 - 送っているあいだは、手元に `⇡ … → ◇ owner/番号` で残ります。送れたら手元から外れ、Project の Item になります。
-- 結果が分からないまま戻ったタスクは「GitHub にあるかもしれません」と出ます。前と同じ Project（Issue なら同じリポジトリ）に送り直すと、GitHub を探してから送ります。Asana へは送れません。
+- 結果が分からないまま戻ったタスクは「GitHub にあるかもしれません」と出ます。前と同じ Project（Issue なら同じリポジトリ）に送り直すと、GitHub を探してから送ります。Asana へは送れません（下書きの送り先の Project が GitHub から消えたときは、どこへでも送れます）。
 
 ### 写す・移す
 
