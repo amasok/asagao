@@ -28,10 +28,13 @@ var storedKinds = map[Kind]string{
 	KindCreateEnumOption: "create_enum_option", KindAddFieldSetting: "add_custom_field_setting",
 	KindRemoveFieldSetting: "remove_custom_field_setting",
 	KindGitHubSetField:     "github.set_field",
+	KindGitHubCreateDraft:  "github.create_draft",
+	KindGitHubCreateIssue:  "github.create_issue",
+	KindGitHubAddToProject: "github.add_to_project",
 }
 
 func TestAttackStoredKindStringsUnchanged(t *testing.T) {
-	if len(storedKinds) != 38 {
+	if len(storedKinds) != 41 {
 		t.Fatalf("%d golden kinds", len(storedKinds))
 	}
 	var want []Kind
@@ -128,7 +131,8 @@ func TestAttackSubjects(t *testing.T) {
 		KindAddFieldSetting: SubjectProject, KindRemoveFieldSetting: SubjectProject,
 		KindMarkNotification: SubjectNotification, KindCreateEnumOption: SubjectEnumOption,
 		KindCreateTask: SubjectNewTask, KindDuplicateTask: SubjectNewTask,
-		KindGitHubSetField: SubjectGitHubItem,
+		KindGitHubSetField: SubjectGitHubItem, KindGitHubCreateDraft: SubjectGitHubItem, KindGitHubCreateIssue: SubjectGitHubItem,
+		KindGitHubAddToProject: SubjectGitHubItem,
 	}
 	for _, k := range AllKinds() {
 		w, ok := want[k]

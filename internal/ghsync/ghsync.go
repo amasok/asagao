@@ -66,6 +66,14 @@ type Client interface {
 	ProjectItemDetails(ctx context.Context, id string) (ghmodel.ItemDetailsAnswer, error)
 	ItemValues(ctx context.Context, ids []string) (ghmodel.ItemValuesAnswer, error)
 	SetFields(ctx context.Context, sets []ghmodel.FieldSet) ([]error, error)
+	// Sending desk tasks (Issue #106 段 3).
+	ViewerAt(ctx context.Context) (ghmodel.Viewer, time.Time, error)
+	CreateDraft(ctx context.Context, project, title, body string) (ghmodel.Made, error)
+	CreateIssue(ctx context.Context, repo, title, body string) (ghmodel.Made, error)
+	AddToProject(ctx context.Context, project, content string) (ghmodel.Made, error)
+	RepoForIssues(ctx context.Context, repo string) (ghmodel.Repo, error)
+	FindDrafts(ctx context.Context, project, viewer, marker, before string) (ghmodel.FoundPage, error)
+	FindIssues(ctx context.Context, repo, login, marker, after string) (ghmodel.FoundPage, error)
 }
 
 // Store is GitHub's cache as the provider uses it (*store.Store): gh_* only.
@@ -95,6 +103,9 @@ type Store interface {
 	DiscardGitHubGoneOp(ctx context.Context, id int64, reason string, forgetItem bool, now time.Time) (readmodel.Discard, error)
 	SetGitHubProjectCannotUpdate(ctx context.Context, project string) error
 	SetGitHubPushState(ctx context.Context, kv map[string]string) error
+	BeginGitHubCreate(ctx context.Context, id int64, serverAt, now time.Time) (bool, error)
+	SetGitHubCreateLook(ctx context.Context, id int64, cursor string, seen int) error
+	GitHubCreateMade(ctx context.Context, id int64, made ghmodel.Made, now time.Time) error
 }
 
 // Config is what the provider is made with.

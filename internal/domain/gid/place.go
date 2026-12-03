@@ -46,6 +46,34 @@ func IsGitHub(id string) bool {
 	return true
 }
 
+// GitHubNewPrefix starts a placeholder of a GitHub item not made yet (Issue #106 段 3):
+// "gh:new:" and 22 characters of [a-z2-7]. It is never sent to GitHub (ValidNodeID refuses
+// its ':'): it is replaced by the item's id once GitHub made it.
+const GitHubNewPrefix = "gh:new:"
+
+// GitHubNewLen is the length of a placeholder's random part.
+const GitHubNewLen = 22
+
+// IsGitHubNew reports whether id is a placeholder of a GitHub item not made yet.
+func IsGitHubNew(id string) bool {
+	rest, ok := strings.CutPrefix(id, GitHubNewPrefix)
+	return ok && IsRandom22(rest)
+}
+
+// IsRandom22 reports whether s is 22 characters of [a-z2-7] (the random part of a
+// placeholder, or of a send's marker).
+func IsRandom22(s string) bool {
+	if len(s) != GitHubNewLen {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; !('a' <= c && c <= 'z' || '2' <= c && c <= '7') {
+			return false
+		}
+	}
+	return true
+}
+
 // ParsePlace reads a place back from its name (Place.String): "asana", "desk", "github".
 // "unknown" and any other name are not a place (false): a row naming one is left alone.
 func ParsePlace(name string) (Place, bool) {
@@ -110,12 +138,13 @@ func (e *placeError) Error() string { return "gid: not a local_only flag: " + e.
 
 // PlaceOf returns the place of gid: PlaceDesk for a desk gid, PlaceAsana for an Asana
 // gid (IsServer) or a local gid (a local prefix followed by a plain word), PlaceGitHub for
-// a GitHub id (IsGitHub), PlaceUnknown for anything else.
+// a GitHub id (IsGitHub) or a placeholder of one (IsGitHubNew), PlaceUnknown for anything
+// else.
 func PlaceOf(gid string) Place {
 	switch {
 	case IsDesk(gid):
 		return PlaceDesk
-	case IsGitHub(gid):
+	case IsGitHub(gid) || IsGitHubNew(gid):
 		return PlaceGitHub
 	case IsServer(gid):
 		return PlaceAsana

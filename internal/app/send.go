@@ -45,7 +45,8 @@ type sendPair struct{ from, to gid.Place }
 
 // senders are the ways to send, by their pair of places.
 var senders = map[sendPair]sender{
-	{gid.PlaceDesk, gid.PlaceAsana}: sendDeskToAsana,
+	{gid.PlaceDesk, gid.PlaceAsana}:  sendDeskToAsana,
+	{gid.PlaceDesk, gid.PlaceGitHub}: sendDeskToGitHub,
 }
 
 // SendTo sends in by the way its pair of places has (ErrSendUnsupported for none).

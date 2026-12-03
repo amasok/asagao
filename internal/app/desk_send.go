@@ -110,6 +110,8 @@ type DeskSendInput struct {
 type DeskSendOutput struct {
 	readmodel.DeskSendResult
 	DryRun *DeskSendPreview `json:"dry_run,omitempty"`
+	// GitHub is a dry run of a send to GitHub (Issue #106 段 3).
+	GitHub *GitHubSendPreview `json:"github_dry_run,omitempty"`
 }
 
 // DeskSendPreview is what a send would send: the tasks (it and its subtasks), and the

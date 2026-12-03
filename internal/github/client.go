@@ -93,6 +93,10 @@ type Response struct {
 	Data   json.RawMessage
 	Errors []GraphQLError
 	Rate   RateLimit
+	// Date is GitHub's time of the answer (its Date header; zero when it gave none): what a
+	// send that may have made something compares GitHub's times with, not this computer's
+	// clock (Issue #106, design 8 章).
+	Date time.Time
 }
 
 // Client asks GitHub's GraphQL API with one token.
@@ -247,7 +251,8 @@ func (c *Client) answer(resp *http.Response, raw []byte) (Response, error) {
 		}
 		return Response{}, &APIError{Status: resp.StatusCode, Message: msg, Type: first.Type, Path: first.Path, Refused: len(errs) > 0}
 	}
-	return Response{Data: body.Data, Errors: errs, Rate: c.rateOf(body.Data, resp.Header)}, nil
+	date, _ := http.ParseTime(resp.Header.Get("Date"))
+	return Response{Data: body.Data, Errors: errs, Rate: c.rateOf(body.Data, resp.Header), Date: date}, nil
 }
 
 // waitUntil reads how long GitHub asks to wait: Retry-After (seconds), else
@@ -314,6 +319,12 @@ func (c *Client) Viewer(ctx context.Context) (Viewer, RateLimit, error) {
 	if err != nil {
 		return Viewer{}, RateLimit{}, err
 	}
+	v, err := viewerOf(r)
+	return v, r.Rate, err
+}
+
+// viewerOf reads the viewer of r (Viewer's answer), checked for its form.
+func viewerOf(r Response) (Viewer, error) {
 	var d struct {
 		Viewer *struct {
 			ID    string `json:"id"`
@@ -325,12 +336,12 @@ func (c *Client) Viewer(ctx context.Context) (Viewer, RateLimit, error) {
 		if len(r.Errors) > 0 {
 			msg = r.Errors[0].Message
 		}
-		return Viewer{}, r.Rate, &APIError{Status: http.StatusOK, Message: msg}
+		return Viewer{}, &APIError{Status: http.StatusOK, Message: msg}
 	}
 	if !ValidNodeID(d.Viewer.ID) || !ValidLogin(d.Viewer.Login) {
-		return Viewer{}, r.Rate, &APIError{Status: http.StatusOK, Message: "the viewer's id or login is malformed"}
+		return Viewer{}, &APIError{Status: http.StatusOK, Message: "the viewer's id or login is malformed"}
 	}
-	return Viewer{ID: d.Viewer.ID, Login: d.Viewer.Login}, r.Rate, nil
+	return Viewer{ID: d.Viewer.ID, Login: d.Viewer.Login}, nil
 }
 
 // ValidNodeID reports whether id is a GraphQL node id asagao keeps: 1-100 ASCII letters,

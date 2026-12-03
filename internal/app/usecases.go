@@ -106,7 +106,8 @@ func (u *UseCases) WithDesk(by, backupDir string) *UseCases {
 // Desk is the use cases on the local-only projects, sections, tasks and comments, written
 // as WithDesk said.
 func (u *UseCases) Desk(clock Clock) *Desk {
-	return &Desk{Store: u.ports.Desk, Clock: clock, By: u.deskBy, BackupDir: u.backupDir, Text: u.text}
+	return &Desk{Store: u.ports.Desk, Clock: clock, By: u.deskBy, BackupDir: u.backupDir, Text: u.text,
+		GitHub: u.GitHubFields(clock, u.deskBy)}
 }
 
 // NewUseCases makes the use cases over ports, writing rich text with text.
@@ -231,8 +232,9 @@ func (u *UseCases) TimeTracking(clock Clock) *TimeTracking {
 func (u *UseCases) PushNow(loginHelp func(err error) string) PushNow {
 	p := PushNow{Store: u.ports.Push, LoginHelp: loginHelp}
 	if u.ports.Desk != nil { // after the push, the desk is settled (design.md 5 章), by asagao itself
-		p.Desk = &Desk{Store: u.ports.Desk, Clock: func() time.Time { return planNow(nil) }, By: desk.BySystem,
-			BackupDir: u.backupDir, Text: u.text}
+		clock := func() time.Time { return planNow(nil) }
+		p.Desk = &Desk{Store: u.ports.Desk, Clock: clock, By: desk.BySystem,
+			BackupDir: u.backupDir, Text: u.text, GitHub: u.GitHubFields(clock, desk.BySystem)}
 	}
 	return p
 }

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strconv"
 	"strings"
 
@@ -108,8 +109,44 @@ func deskSentOrSending(alias string) string { return sendIn(alias, sendSending, 
 // what sent_to = ” OR sent_to LIKE 'local:%' was.
 func deskNotDone(alias string) string { return "NOT " + sendIn(alias, sendDone) }
 
-// deskMaybe is what maybe_in_asana_since <> ” was.
-func deskMaybe(alias string) string { return sendIn(alias, sendMaybe) }
+// deskMaybeInAsana is the condition that the desk row alias may be in Asana: what
+// maybe_in_asana_since <> ” was (a send to GitHub that came back without knowing is
+// looked for on GitHub, when it is sent there again: not in Asana).
+func deskMaybeInAsana(alias string) string { return sentToAsanaIn(alias, sendMaybe) }
+
+// deskSentToGitHubAs is the condition (one parameter: the id) that the desk row alias is
+// sent or being sent to GitHub as that id (a placeholder "gh:new:…", or the item).
+func deskSentToGitHubAs(alias string) string {
+	return alias + ".gid IN (SELECT sl.src_id FROM item_links sl WHERE sl.dst_place = 'github' AND sl.dst_id = ?" +
+		" AND sl.kind = 'sent' AND sl.src_place = 'desk' AND sl.state IN ('sending', 'done'))"
+}
+
+// sendState is the state of src's 'sent' row, where it went and its target ("" for none).
+func sendState(ctx context.Context, q dbQuerier, src linkRef) (state string, dst gid.Place, target string, err error) {
+	var place string
+	err = q.QueryRowContext(ctx, `SELECT state, dst_place, target FROM item_links
+		WHERE kind = 'sent' AND src_place = ? AND src_id = ?`, src.place.String(), src.id).Scan(&state, &place, &target)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", gid.PlaceUnknown, "", nil
+	}
+	dst, _ = gid.ParsePlace(place)
+	return state, dst, target, err
+}
+
+// reclaimMaybeTx takes again the right to send src, maybe in place dst (an earlier send came
+// back without knowing), to dst as placeholder: it is looked for there before it is made
+// again. since stays when it was. claimed is false when src is not maybe in dst.
+func reclaimMaybeTx(ctx context.Context, tx *sql.Tx, src linkRef, dst gid.Place, placeholder, target, values, at string) (bool, error) {
+	res, err := tx.ExecContext(ctx, `UPDATE item_links SET dst_id = ?1, state = 'sending', target = ?2, sent_values = ?3,
+			since = CASE WHEN since <> '' THEN since ELSE ?4 END, checks = 0, sent_at = ?4, returned_at = '', updated_at = ?4
+		WHERE kind = 'sent' AND src_place = ?5 AND src_id = ?6 AND state = 'maybe' AND dst_place = ?7`,
+		placeholder, target, values, at, src.place.String(), src.id, dst.String())
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
 
 // deskSentAs is the condition (one parameter: the id) that the desk row alias is sent or
 // being sent to Asana as that id: what sent_to = ? was.

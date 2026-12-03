@@ -371,6 +371,15 @@ func (s *Store) discardGitHubOpsTx(ctx context.Context, tx *sql.Tx, reason strin
 			return err
 		}
 	}
+	// A desk task's send goes back to the desk as for a discard (design 4 章「取り消し」): local
+	// again, maybe on GitHub when it may have been made, or a mark of the issue made.
+	for _, op := range ops {
+		if isGitHubSend(op.Kind) {
+			if err := undoers[op.Kind](ctx, tx, op); err != nil {
+				return err
+			}
+		}
+	}
 	_, err = tx.ExecContext(ctx, "DELETE FROM outbox WHERE place = 'github'")
 	return err
 }
