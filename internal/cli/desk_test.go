@@ -104,10 +104,14 @@ func TestDeskCreateOfflineWithoutLogin(t *testing.T) {
 	if sub := decode[writeResult](t, out); !gid.IsDesk(sub.TaskGID) || !sub.LocalOnly {
 		t.Errorf("a subtask of a local task = %+v", sub)
 	}
-	// Asana-only fields, an Asana project's name and an Asana parent are refused.
+	// An Asana project's name places it there, still local-only (Issue #151 段 2).
+	text, _ = mustRun(t, "task", "create", "x", "--local-only", "--project", "新居")
+	if !strings.Contains(text, "Asana のプロジェクト「新居」") || !strings.Contains(text, "に手元のタスクとして置きました（Asana には送りません）") {
+		t.Errorf("placed in an Asana project: %q", text)
+	}
+	// Asana-only fields and an Asana parent not synced are refused.
 	for _, args := range [][]string{
 		{"task", "create", "x", "--local-only", "--assignee", "Partner"},
-		{"task", "create", "x", "--local-only", "--project", "新居"},
 		{"task", "create", "x", "--local-only", "--parent", "local:x"},
 	} {
 		if _, _, err := runCLISplit(t, args...); err == nil {
@@ -127,7 +131,7 @@ func TestDeskCreateOfflineWithoutLogin(t *testing.T) {
 		}
 	}
 	slices.Sort(names)
-	if want := []string{"#123 を直す手順", "再現テスト", "記事の構成"}; !slices.Equal(names, want) {
+	if want := []string{"#123 を直す手順", "x", "再現テスト", "記事の構成"}; !slices.Equal(names, want) {
 		t.Errorf("local tasks %q, want %q", names, want)
 	}
 }
@@ -362,7 +366,6 @@ func TestDeskUnsupportedCommands(t *testing.T) {
 		{"task", "approve", g},
 		{"task", "duplicate", g},
 		{"task", "move", g, "--section", "今日やる", "--my-tasks"},
-		{"task", "move", g, "--project", "新居"},
 		{"time", "add", g, "30m"},
 	} {
 		_, _, err := runCLISplit(t, args...)

@@ -330,7 +330,11 @@ func (s *Server) createTask(ctx context.Context, _ *mcp.CallToolRequest, in Crea
 	if err != nil {
 		return nil, WriteOutput{}, err
 	}
-	return nil, s.written(ctx, r, r.GID()), nil
+	out := s.written(ctx, r, r.GID())
+	if r.Placed != nil { // where a local-only task went (Issue #151 段 2)
+		out.Note += "; " + r.Placed.Note()
+	}
+	return nil, out, nil
 }
 
 // refuseUnsupported refuses, all at once, the arguments of update_task that the task's

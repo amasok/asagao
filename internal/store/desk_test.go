@@ -234,8 +234,12 @@ func TestDeskTaskChecks(t *testing.T) {
 			t.Errorf("%s: no error", tc.name)
 		}
 	}
-	if _, err := s.DeskCreateTask(ctx, desk.NewTask{ProjectGID: "1201", Name: "x"}, desk.ByTUI, testNow); !errors.Is(err, ErrNotDesk) {
-		t.Errorf("an Asana project: %v, want ErrNotDesk", err)
+	// An Asana project takes local-only tasks (Issue #151) only when it is in the cache.
+	if _, err := s.DeskCreateTask(ctx, desk.NewTask{ProjectGID: "1201", Name: "x"}, desk.ByTUI, testNow); !errors.Is(err, ErrNotPlace) {
+		t.Errorf("an Asana project not in the cache: %v, want ErrNotPlace", err)
+	}
+	if _, err := s.DeskCreateTask(ctx, desk.NewTask{ProjectGID: "local:1", Name: "x"}, desk.ByTUI, testNow); err == nil {
+		t.Errorf("a project being sent: no error")
 	}
 }
 

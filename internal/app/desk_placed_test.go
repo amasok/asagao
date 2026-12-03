@@ -1,0 +1,85 @@
+package app_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/readmodel"
+)
+
+// Issue #151 段 2: local-only tasks placed in an Asana project ("新居" p1, sections s1 家具 and
+// s2 手続き, with Asana task t1 in s1): made, moved and listed through the use cases, and
+// never in the outbox.
+func TestDeskPlacedThroughUseCases(t *testing.T) {
+	e := newDeskEnv(t)
+	r, err := e.tasks().Create(e.ctx, app.CreateTaskInput{Name: "計測の手順を決める", LocalOnly: true, Project: "新居"})
+	e.must(err)
+	if r.Placed == nil || !r.Placed.InAsana || r.Placed.ProjectName != "新居" || r.Placed.SectionName != "家具" {
+		t.Fatalf("placed: %+v", r.Placed)
+	}
+	if s := r.Placed.Said(); s != "Asana のプロジェクト「新居」の「家具」に手元のタスクとして置きました（Asana には送りません）" {
+		t.Errorf("said %q", s)
+	}
+	if n := r.Placed.Note(); !strings.Contains(n, `placed in Asana project "新居" as a local-only task`) {
+		t.Errorf("note %q", n)
+	}
+	g := r.GID()
+	_, err = e.tasks().Create(e.ctx, app.CreateTaskInput{Name: "下書き", Parent: g})
+	e.must(err)
+	_, err = e.comments().Add(e.ctx, g, "メモ")
+	e.must(err)
+	exp, err := e.desk().Export(e.ctx)
+	e.must(err)
+	if len(exp.Placed) != 1 || exp.Placed[0].Kind != "project" || exp.Placed[0].GID != "p1" || exp.Placed[0].Name != "新居" ||
+		len(exp.Placed[0].Tasks) != 2 || exp.Placed[0].Tasks[0].GID != g || len(exp.Placed[0].Comments) != 1 {
+		t.Errorf("export: %+v", exp.Placed)
+	}
+
+	// Listed with the Asana tasks of the project, after them; only the Asana ones by default.
+	all, err := e.uc.Query().ListTasksWhere(e.ctx, app.TaskList{Filter: readmodel.TaskFilter{ProjectGID: "p1", SectionGID: "s1"}, Where: app.WhereAll})
+	e.must(err)
+	if len(all) != 2 || all[0].GID != "t1" || all[1].GID != g || all[1].Place.String() != "desk" {
+		t.Fatalf("where all: %+v", all)
+	}
+	asana, err := e.uc.Query().ListTasksWhere(e.ctx, app.TaskList{Filter: readmodel.TaskFilter{ProjectGID: "p1", SectionGID: "s1"}, Where: app.ListWhere})
+	e.must(err)
+	if len(asana) != 1 || asana[0].GID != "t1" {
+		t.Errorf("the default: %+v", asana)
+	}
+
+	// Moved to another Asana section (by its gid, or the project's name and the section's),
+	// to a local project and back: still local-only.
+	e.must(e.sections().MoveHere(e.ctx, g, "", "s2"))
+	if rec := e.record(g); rec.ProjectGID != "p1" || rec.SectionGID != "s2" {
+		t.Errorf("moved to s2: %+v", rec)
+	}
+	local, err := e.desk().CreateProject(e.ctx, desk.NewProject{Name: "ブログ"})
+	e.must(err)
+	_, err = e.sections().MoveAt(e.ctx, g, local, "", model.Position{})
+	e.must(err)
+	_, err = e.sections().MoveAt(e.ctx, g, "新居", "家具", model.Position{})
+	e.must(err)
+	if rec := e.record(g); rec.ProjectGID != "p1" || rec.SectionGID != "s1" {
+		t.Errorf("moved back: %+v", rec)
+	}
+	e.noOutbox()
+
+	// A local project's name wins over the same Asana name, and says so.
+	_, err = e.desk().CreateProject(e.ctx, desk.NewProject{Name: "新居"})
+	e.must(err)
+	r, err = e.tasks().Create(e.ctx, app.CreateTaskInput{Name: "x", LocalOnly: true, Project: "新居"})
+	e.must(err)
+	if r.Placed == nil || r.Placed.InAsana || !r.Placed.AlsoInAsana || !strings.Contains(r.Placed.Said(), "同じ名前の Asana のプロジェクトもあります") {
+		t.Errorf("both: %+v", r.Placed)
+	}
+	// The Asana one by its gid.
+	r, err = e.tasks().Create(e.ctx, app.CreateTaskInput{Name: "y", LocalOnly: true, Project: "p1"})
+	e.must(err)
+	if r.Placed == nil || !r.Placed.InAsana {
+		t.Errorf("by gid: %+v", r.Placed)
+	}
+	e.noOutbox()
+}

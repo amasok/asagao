@@ -49,12 +49,16 @@ func (s *Store) DeskDeleteTask(ctx context.Context, g string, by string, now tim
 		if err != nil {
 			return err
 		}
-		if anchor != "" {
-			if out.Anchors, err = deskAnchorRows(w.ctx, w.tx, []string{anchor}); err != nil {
+		if anchor != "" || desk.IsAnchor(t.ProjectGID) { // (the Asana task, or project and section)
+			if out.Anchors, err = anchorsOfRows(w.ctx, w.tx, readmodel.DeskRows{Tasks: []readmodel.DeskTaskRow{t,
+				{ParentGID: anchor}}}); err != nil {
 				return err
 			}
 		}
 		if err := keepRows(keep, out); err != nil {
+			return err
+		}
+		if err := w.touchAnchorOf(t); err != nil { // (while its parents are there)
 			return err
 		}
 		if err := w.deleteRows(out); err != nil {

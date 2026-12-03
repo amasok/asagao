@@ -69,6 +69,8 @@ const (
 	MaxThreadComments = 500
 	MaxPlacedComments = 20000
 	MaxAnchorSubtasks = 200
+	// MaxProjectTasks: local-only tasks (all levels) placed in one Asana project (段 2).
+	MaxProjectTasks = 1000
 )
 
 // ThreadTextMax is how much of a thread comment's text MCP's get_task shows (the rest is

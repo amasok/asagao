@@ -187,18 +187,39 @@ func (w *deskWrite) restorePlace(t readmodel.DeskTaskRow, placed map[string]stri
 		}
 		return "", "", parent, false, w.touchAnchor(parent)
 	}
+	// In an Asana project (Issue #151): counted, and kept there.
+	inProject := func(p string) error {
+		if !desk.IsAnchor(p) {
+			return nil
+		}
+		return w.checkProjectTasks(p, 1)
+	}
 	if parent != "" {
 		if p, ok := placed[parent]; ok {
-			return p, "", parent, false, nil
+			return p, "", parent, false, inProject(p)
 		}
 		pt, err := deskTaskRow(w.ctx, w.tx, parent)
 		switch {
 		case err == nil && pt.SentTo == "":
-			return pt.ProjectGID, "", parent, false, nil
+			if err := w.touchAnchorOf(pt); err != nil {
+				return "", "", "", false, err
+			}
+			return pt.ProjectGID, "", parent, false, inProject(pt.ProjectGID)
 		case err != nil && !errors.Is(err, ErrNotFound):
 			return "", "", "", false, err
 		}
 		parent, section, moved = "", "", true // the parent is gone (or in Asana): top-level
+	}
+	if desk.IsAnchor(project) { // placed in an Asana project: back there, cached or not
+		if err := inProject(project); err != nil {
+			return "", "", "", false, err
+		}
+		if section == "" { // (a subtask whose parent is gone: the project's first section)
+			if section, err = w.placedSection(project, ""); err != nil {
+				return "", "", "", false, err
+			}
+		}
+		return project, section, "", moved, w.touchPlace(project, section)
 	}
 	if _, err := w.writableProject(project); err != nil {
 		if !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrDeskSent) && !errors.Is(err, ErrNotDesk) {
@@ -317,7 +338,10 @@ func (s *Store) DeskExport(ctx context.Context) (readmodel.DeskRows, error) {
 				}
 			}
 		}
-		return exportPlaced(ctx, tx, &out)
+		if err := exportPlaced(ctx, tx, &out); err != nil {
+			return err
+		}
+		return exportPlacedProjects(ctx, tx, &out)
 	})
 	return out, err
 }
@@ -383,6 +407,51 @@ func exportPlaced(ctx context.Context, q dbQuerier, out *readmodel.DeskRows) err
 			r = readmodel.DeskAnchorRow{GID: a, Kind: anchorKindTask}
 		}
 		if r.Name, err = anchorName(ctx, q, a); err != nil {
+			return err
+		}
+		out.Anchors = append(out.Anchors, r)
+	}
+	return nil
+}
+
+// exportPlacedProjects adds to out the local-only tasks placed in Asana projects (Issue
+// #151 段 2): each project's (top-level tasks first), their comments, and the project's
+// row of desk_anchors (Kind "project", named from the cache or as last known).
+func exportPlacedProjects(ctx context.Context, q dbQuerier, out *readmodel.DeskRows) error {
+	projects, err := deskRows(ctx, q, func(scan func(...any) error) (string, error) {
+		var g string
+		return g, scan(&g)
+	}, `SELECT DISTINCT t.project_gid FROM desk_tasks t WHERE t.project_gid <> '' AND t.project_gid NOT LIKE ? AND `+deskTaskShown+`
+		ORDER BY t.project_gid`, gid.DeskPrefix+"%")
+	if err != nil {
+		return err
+	}
+	for _, p := range projects {
+		if !desk.IsAnchor(p) {
+			continue
+		}
+		ts, err := deskRows(ctx, q, scanDeskTask, "SELECT "+deskTaskColumnsOf("t")+` FROM desk_tasks t
+			WHERE t.project_gid = ? AND `+deskTaskShown+` ORDER BY t.parent_gid <> '', t.section_gid, t.parent_gid, t.position, t.rowid`, p)
+		if err != nil {
+			return err
+		}
+		out.Tasks = append(out.Tasks, ts...)
+		cs, err := deskCommentsOf(ctx, q, taskGIDs(ts))
+		if err != nil {
+			return err
+		}
+		for _, c := range cs {
+			if c.SentTo == "" || gid.IsLocal(c.SentTo) {
+				out.Comments = append(out.Comments, c)
+			}
+		}
+		r := readmodel.DeskAnchorRow{GID: p, Kind: anchorKindProject}
+		if rows, err := deskAnchorRows(ctx, q, []string{p}); err != nil {
+			return err
+		} else if len(rows) > 0 {
+			r = rows[0]
+		}
+		if r.Name, err = placeName(ctx, q, "projects", p); err != nil {
 			return err
 		}
 		out.Anchors = append(out.Anchors, r)
