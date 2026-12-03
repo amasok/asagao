@@ -45,7 +45,27 @@ func fails(t *testing.T, f func(tb testing.TB)) string {
 }
 
 // key is a key no other test uses, so that each test builds its own template.
-func key(t *testing.T) string { return t.Name() }
+// A run of the test (-count=2 runs it twice in one binary) gets its own key.
+func key(t *testing.T) string {
+	keys.Lock()
+	defer keys.Unlock()
+	if k, ok := keys.m[t]; ok {
+		return k
+	}
+	if keys.m == nil {
+		keys.m = map[*testing.T]string{}
+	}
+	keys.n++
+	k := fmt.Sprintf("%s#%d", t.Name(), keys.n)
+	keys.m[t] = k
+	return k
+}
+
+var keys struct {
+	sync.Mutex
+	m map[*testing.T]string
+	n int
+}
 
 func writes(content string) func(string) error {
 	return func(path string) error { return os.WriteFile(path, []byte(content), 0o644) }
@@ -73,7 +93,7 @@ func TestCopyWritesWhatBuildMadeAndBuildsOnce(t *testing.T) {
 }
 
 func TestCopyKeepsATemplateForEachKey(t *testing.T) {
-	a, b := t.Name()+"/a", t.Name()+"/b"
+	a, b := key(t)+"/a", key(t)+"/b"
 	pa, pb, pa2 := filepath.Join(t.TempDir(), "a.db"), filepath.Join(t.TempDir(), "b.db"), filepath.Join(t.TempDir(), "a2.db")
 	Copy(t, a, pa, writes("version a"))
 	Copy(t, b, pb, writes("version b"))
