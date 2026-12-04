@@ -1,6 +1,14 @@
 // Package gitrepo reads git repositories by running the git command: the commits a scan
 // reads, and where the post-commit hook goes (#8). It is the adapter for git (#112): the
 // entry points do not run git themselves.
+//
+// The repository may have been written by someone else (an agent in a sandbox that shares
+// the folder, say), and git is run with the user's rights (#160). So git is run without a
+// shell, with at most callTimeout and a limit on its output for each call, without the
+// environment variables that would point it at another repository or run a command of
+// their own, and with what the repository's settings could make it run (a file system
+// monitor, a pager, a signature program, hooks, a transport for a lazy fetch) turned off on
+// the command line, which wins over the repository's settings.
 package gitrepo
 
 import (
@@ -8,11 +16,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/amasok/asagao/internal/domain/commitref"
+	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // Commit is a commit as git gives it.
@@ -24,19 +35,135 @@ type Commit struct {
 	Amends *string
 }
 
-// git runs git in dir and returns its output. Its error output goes into the error.
-func git(ctx context.Context, dir string, args ...string) (string, error) {
-	c := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
-	var stdout, stderr bytes.Buffer
-	c.Stdout, c.Stderr = &stdout, &stderr
-	if err := c.Run(); err != nil {
-		msg := strings.TrimSpace(stderr.String())
+// Limits of one git call (variables for the tests).
+var (
+	// callTimeout is the longest one git call may take.
+	callTimeout = 30 * time.Second
+	// waitDelay is how long a child that keeps git's output open may outlast git.
+	waitDelay = 2 * time.Second
+	// maxOutput is the most output read from one git call.
+	maxOutput = 4 << 20
+)
+
+const (
+	// maxStderr is the most error output read from one git call.
+	maxStderr = 64 << 10
+	// maxErrRunes is how much of git's error output (and of its arguments) goes into an error.
+	maxErrRunes = 200
+)
+
+// ErrTooLarge is what a call whose output passes its limit returns.
+var ErrTooLarge = errors.New("git の出力が大きすぎます")
+
+// strippedEnv are the variables taken out of git's environment: they would point git at
+// another repository, work tree, index or object store, add settings, or run a command of
+// their own.
+var strippedEnv = []string{
+	"GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_NAMESPACE", "GIT_OBJECT_DIRECTORY",
+	"GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_INDEX_FILE", "GIT_EXTERNAL_DIFF",
+	"GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_PAGER", "GIT_EDITOR", "GIT_SEQUENCE_EDITOR",
+	"GIT_SSH", "GIT_SSH_COMMAND", "GIT_ASKPASS", "GIT_PROXY_COMMAND",
+}
+
+// env is the environment git runs with: this process's, without strippedEnv (and the
+// GIT_CONFIG_KEY_n / GIT_CONFIG_VALUE_n pairs), never prompting or fetching.
+func env() []string {
+	var out []string
+	for _, kv := range os.Environ() {
+		k, _, _ := strings.Cut(kv, "=")
+		if keepEnv(k) {
+			out = append(out, kv)
+		}
+	}
+	return append(out, "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1")
+}
+
+func keepEnv(k string) bool {
+	for _, s := range strippedEnv {
+		if k == s {
+			return false
+		}
+	}
+	return !strings.HasPrefix(k, "GIT_CONFIG_KEY_") && !strings.HasPrefix(k, "GIT_CONFIG_VALUE_")
+}
+
+// safetyArgs come before every git command: settings of the repository that would run a
+// command or change the output's form are overridden. No call here needs a transport, so
+// none is allowed (a promisor remote's lazy fetch would run one, and core.sshCommand or a
+// remote's uploadpack with it).
+var safetyArgs = []string{"--no-pager",
+	"-c", "core.fsmonitor=false", "-c", "core.quotepath=off", "-c", "color.ui=false",
+	"-c", "log.showSignature=false", "-c", "core.sshCommand=false", "-c", "credential.helper=",
+	"-c", "protocol.allow=never", "-c", "protocol.file.allow=never", "-c", "protocol.ext.allow=never",
+	"-c", "protocol.ssh.allow=never", "-c", "protocol.git.allow=never",
+	"-c", "protocol.http.allow=never", "-c", "protocol.https.allow=never",
+}
+
+// noHooksArgs come after safetyArgs in the calls that read: no hook is run from the
+// repository's settings. HookPath goes without them, as it asks where the hooks are.
+var noHooksArgs = []string{"-c", "core.hooksPath=" + os.DevNull}
+
+// limitedBuffer keeps at most max bytes and records that more came.
+type limitedBuffer struct {
+	buf  bytes.Buffer
+	max  int
+	over bool
+}
+
+func (b *limitedBuffer) Write(p []byte) (int, error) {
+	if b.over || b.buf.Len()+len(p) > b.max {
+		b.over = true
+		return 0, ErrTooLarge
+	}
+	return b.buf.Write(p)
+}
+
+// run runs git in dir with args after safetyArgs (and noHooksArgs unless hooks is set),
+// reading at most maxOutput bytes of output. Its error output, terminal-safe and cut short,
+// goes into the error.
+func run(ctx context.Context, dir string, hooks bool, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	full := append([]string{}, safetyArgs...)
+	if !hooks {
+		full = append(full, noHooksArgs...)
+	}
+	full = append(append(full, "-C", dir), args...)
+	c := exec.CommandContext(ctx, "git", full...)
+	c.Env = env()
+	c.WaitDelay = waitDelay // a child that keeps the output open does not outlast the timeout
+	stdout := &limitedBuffer{max: maxOutput}
+	stderr := &limitedBuffer{max: maxStderr}
+	c.Stdout, c.Stderr = stdout, stderr
+	err := c.Run()
+	cmd := clip(termsafe.String(strings.Join(args, " ")))
+	if stdout.over {
+		return "", fmt.Errorf("git %s: %w", cmd, ErrTooLarge)
+	}
+	if err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			return "", fmt.Errorf("git %s: %s で打ち切りました", cmd, callTimeout)
+		}
+		msg := strings.TrimSpace(stderr.buf.String())
 		if msg == "" {
 			msg = err.Error()
 		}
-		return "", fmt.Errorf("git %s: %s", strings.Join(args, " "), msg)
+		return "", fmt.Errorf("git %s: %s", cmd, clip(termsafe.String(msg)))
 	}
-	return stdout.String(), nil
+	return stdout.buf.String(), nil
+}
+
+func clip(s string) string {
+	r := []rune(s)
+	if len(r) > maxErrRunes {
+		return string(r[:maxErrRunes]) + "…"
+	}
+	return s
+}
+
+// git runs git in dir, with no hooks, and returns its output.
+func git(ctx context.Context, dir string, args ...string) (string, error) {
+	return run(ctx, dir, false, args...)
 }
 
 // ReadCommits reads the commits revs name, each once, oldest first within a range. A rev
@@ -127,9 +254,10 @@ func RepoName(ctx context.Context, dir string) string {
 }
 
 // HookPath is where git looks for the post-commit hook of the repository at dir
-// (core.hooksPath is followed; worktrees share the hooks of the main repository).
+// (core.hooksPath is followed; worktrees share the hooks of the main repository). It runs
+// nothing from the hooks: it only asks where they are.
 func HookPath(ctx context.Context, dir string) (string, error) {
-	p, err := git(ctx, dir, "rev-parse", "--git-path", "hooks/post-commit")
+	p, err := run(ctx, dir, true, "rev-parse", "--git-path", "hooks/post-commit")
 	if err != nil {
 		return "", err
 	}
