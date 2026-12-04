@@ -62,7 +62,8 @@ var strippedEnv = []string{
 	"GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_NAMESPACE", "GIT_OBJECT_DIRECTORY",
 	"GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_INDEX_FILE", "GIT_EXTERNAL_DIFF",
 	"GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_PAGER", "GIT_EDITOR", "GIT_SEQUENCE_EDITOR",
-	"GIT_SSH", "GIT_SSH_COMMAND", "GIT_ASKPASS", "GIT_PROXY_COMMAND",
+	"GIT_SSH", "GIT_SSH_COMMAND", "GIT_ASKPASS", "GIT_PROXY_COMMAND", "GIT_EXEC_PATH", "GIT_CONFIG",
+	"GIT_REPLACE_REF_BASE", "GIT_SHALLOW_FILE", "GIT_ALLOW_PROTOCOL", "GIT_PROTOCOL_FROM_USER",
 }
 
 // env is the environment git runs with: this process's, without strippedEnv (and the
@@ -84,14 +85,16 @@ func keepEnv(k string) bool {
 			return false
 		}
 	}
-	return !strings.HasPrefix(k, "GIT_CONFIG_KEY_") && !strings.HasPrefix(k, "GIT_CONFIG_VALUE_")
+	return !strings.HasPrefix(k, "GIT_CONFIG_KEY_") && !strings.HasPrefix(k, "GIT_CONFIG_VALUE_") &&
+		!strings.HasPrefix(k, "GIT_TRACE")
 }
 
 // safetyArgs come before every git command: settings of the repository that would run a
 // command or change the output's form are overridden. No call here needs a transport, so
 // none is allowed (a promisor remote's lazy fetch would run one, and core.sshCommand or a
-// remote's uploadpack with it).
-var safetyArgs = []string{"--no-pager",
+// remote's uploadpack with it). Replace refs are not followed: the message read is the
+// commit's own, not one put in its place.
+var safetyArgs = []string{"--no-pager", "--no-replace-objects",
 	"-c", "core.fsmonitor=false", "-c", "core.quotepath=off", "-c", "color.ui=false",
 	"-c", "log.showSignature=false", "-c", "core.sshCommand=false", "-c", "credential.helper=",
 	"-c", "protocol.allow=never", "-c", "protocol.file.allow=never", "-c", "protocol.ext.allow=never",

@@ -160,6 +160,31 @@ func TestAttackEnvironmentRunsNothing(t *testing.T) {
 	}
 }
 
+// The settings of the environment are not read at all: core.hooksPath, which the command
+// line does not override for HookPath, stays the repository's.
+func TestAttackEnvironmentSettingsNotRead(t *testing.T) {
+	for _, name := range []string{"GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS"} {
+		t.Run(name, func(t *testing.T) {
+			dir := newRepo(t, "first")
+			elsewhere := t.TempDir()
+			if name == "GIT_CONFIG_COUNT" {
+				t.Setenv("GIT_CONFIG_COUNT", "1")
+				t.Setenv("GIT_CONFIG_KEY_0", "core.hooksPath")
+				t.Setenv("GIT_CONFIG_VALUE_0", elsewhere)
+			} else {
+				t.Setenv("GIT_CONFIG_PARAMETERS", "'core.hooksPath="+elsewhere+"'")
+			}
+			p, err := HookPath(context.Background(), dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := filepath.Join(dir, ".git", "hooks", "post-commit"); p != want {
+				t.Errorf("HookPath = %q, want %q", p, want)
+			}
+		})
+	}
+}
+
 // A repository that says it is a partial clone, with HEAD at an object it does not have,
 // would make git fetch it from the promisor remote, running the remote's uploadpack or
 // core.sshCommand. Nothing is fetched.
