@@ -50,6 +50,9 @@ func TestDocsCheckCatches(t *testing.T) {
 		"| `asagao tsk \\| jq` | x |\n",  // in a table, \| is the pipe
 		"```sh\n$ asagao tsk list  # comment\n```\n",
 		"    ```sh\n    asagao tsk\n    ```\n", // a block in a list item
+		"`asagao tsk --help`\n",                // --help does not hide a wrong subcommand
+		"`asagao task lst -h`\n",
+		"```sh\nasagao task send\n```\n", // a block runs it: the gid is missing
 	} {
 		if got := docProblems(newRoot, "doc.md", doc, nil, map[string]bool{}); len(got) == 0 {
 			t.Errorf("no problem found in %q", doc)
@@ -66,6 +69,7 @@ func TestDocsCheckCatches(t *testing.T) {
 		"```sh\nasagao auth login --pat   # paste the token\n```\n",
 		"```mermaid\nflowchart LR\n    asagao tsk\n```\n",
 		"`asagao task --help`\n",
+		"```sh\nasagao sync 2>/dev/null\n```\n",
 		"`asagao pr show [<タスクの gid> | <PR>] --json`\n",
 		"`asagao task send` (a command named in a sentence)\n",
 		"`ASAGAO_ACTOR=agent asagao task create x`\n",
@@ -129,7 +133,7 @@ func docProblems(newRoot func() *cobra.Command, name, content string, skip map[s
 				used[k] = true
 				continue
 			}
-			if p := checkCommand(newRoot(), words); p != "" {
+			if p := checkCommand(newRoot(), words, c.span); p != "" {
 				out = append(out, name+":"+strconv.Itoa(c.line)+": "+key+": "+p)
 			}
 		}
@@ -176,10 +180,10 @@ func skipOf(skip map[string]string, key string) (string, bool) {
 	return "", false
 }
 
-// checkCommand says what is wrong with running root with words ("" when nothing). A
-// command named alone (`asagao task send` in a sentence) is not checked for its
-// arguments: it names the command, it does not run it.
-func checkCommand(root *cobra.Command, words []string) string {
+// checkCommand says what is wrong with running root with words ("" when nothing). When
+// named (a code span), a command alone (`asagao task send` in a sentence) is not checked
+// for its arguments: it names the command, it does not run it. In a code block it runs.
+func checkCommand(root *cobra.Command, words []string, named bool) string {
 	root.InitDefaultHelpCmd()
 	root.InitDefaultCompletionCmd()
 	root.InitDefaultVersionFlag()
@@ -195,20 +199,18 @@ func checkCommand(root *cobra.Command, words []string) string {
 		}
 		args = cmd.Flags().Args()
 	}
+	// The root takes no arguments (cobra.NoArgs), so Find does not say that a word is not a
+	// subcommand: stop at the first word that is not (with --help too: asagao tsk --help).
+	if cmd.HasSubCommands() && len(args) > 0 {
+		return cmd.CommandPath() + " has no subcommand " + args[0]
+	}
 	if help, _ := cmd.Flags().GetBool("help"); help {
 		return ""
 	}
-	if cmd.HasSubCommands() {
-		// The root takes no arguments (cobra.NoArgs), so Find does not say that a word is
-		// not a subcommand: stop at the first word that is not.
-		if len(args) > 0 {
-			return cmd.CommandPath() + " has no subcommand " + args[0]
-		}
-		if !cmd.Runnable() {
-			return cmd.CommandPath() + " does not run on its own: a subcommand is missing"
-		}
+	if cmd.HasSubCommands() && !cmd.Runnable() {
+		return cmd.CommandPath() + " does not run on its own: a subcommand is missing"
 	}
-	if len(rest) == 0 {
+	if named && len(rest) == 0 {
 		return ""
 	}
 	if err := cmd.ValidateArgs(args); err != nil {
@@ -221,6 +223,7 @@ func checkCommand(root *cobra.Command, words []string) string {
 type docCodeLine struct {
 	text string
 	line int
+	span bool // a code span (it may name a command without running it), not a block's line
 }
 
 // docCode returns the lines of the code blocks (not mermaid ones) and the code spans of
@@ -236,7 +239,7 @@ func docCode(content string) []docCodeLine {
 				continue
 			}
 			if !skipBlock {
-				out = append(out, docCodeLine{line, n + 1})
+				out = append(out, docCodeLine{line, n + 1, false})
 			}
 			continue
 		}
@@ -246,7 +249,7 @@ func docCode(content string) []docCodeLine {
 			continue
 		}
 		for _, span := range codeSpans(line) {
-			out = append(out, docCodeLine{strings.ReplaceAll(span, `\|`, "|"), n + 1})
+			out = append(out, docCodeLine{strings.ReplaceAll(span, `\|`, "|"), n + 1, true})
 		}
 	}
 	return out
@@ -358,6 +361,10 @@ func shellSegments(line string) [][]string {
 				i++
 			}
 		case c == '>' || (c == '<' && !inWord):
+			if inWord && strings.Trim(word.String(), "0123456789&") == "" { // 2>/dev/null: the 2 is no argument
+				word.Reset()
+				inWord = false
+			}
 			flush()
 			ended = true
 		case c == '[': // the brackets of [optional] parts are dropped
