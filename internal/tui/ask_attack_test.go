@@ -333,6 +333,9 @@ func TestAskDPlacesOnTheTaskAskedAboutAsAnAsanaTask(t *testing.T) {
 	if h.m.askView.phase != 0 {
 		t.Error("the answer screen stayed after placing")
 	}
+	if !h.m.showing(overlayAnchor) {
+		t.Errorf("an Asana task's thread is not opened after placing (overlay %v)", h.m.overlay)
+	}
 }
 
 func (h *harness) threadCommentsOf(g string) []readmodel.DeskCommentRow {
