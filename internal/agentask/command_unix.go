@@ -248,17 +248,6 @@ func failure(name string, err error, stderr []byte) error {
 	return errors.New(b.String())
 }
 
-// minutes is d as the error says it ("5 分", "30 秒").
-func minutes(d time.Duration) string {
-	switch {
-	case d >= time.Minute && d%time.Minute == 0:
-		return fmt.Sprintf("%d 分", d/time.Minute)
-	case d%time.Second == 0:
-		return fmt.Sprintf("%d 秒", d/time.Second)
-	}
-	return d.String()
-}
-
 // env is environ without what would hand asagao's tokens to the agent (design-command.md,
 // 環境変数): names starting with ASANA_, ASAGAO_ or OP_, and GitHub's tokens. PWD is dir
 // (the command's working folder: exec does not set it when Env is given) and OLDPWD is

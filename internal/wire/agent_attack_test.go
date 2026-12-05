@@ -1,7 +1,9 @@
 package wire
 
 import (
+	"context"
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -24,10 +26,15 @@ func TestAskerAttackRefusals(t *testing.T) {
 	if a, err := Asker(refused); err == nil || a != nil {
 		t.Errorf("refused with a command: %v %v", a, err)
 	}
-	// Only the shared folder: not usable yet.
-	_, err := Asker(settings.Config{Agent: settings.AgentConfig{ExchangeDir: "/tmp/x"}})
-	if err == nil || !strings.Contains(err.Error(), "まだ使えません") || errors.Is(err, ErrNoAgent) {
-		t.Errorf("exchange_dir only: %v", err)
+	// Only the shared folder: its Asker, which checks the folder for each question and
+	// calls it by the setting's name.
+	missing := filepath.Join(t.TempDir(), "missing")
+	a, err := Asker(settings.Config{Agent: settings.AgentConfig{ExchangeDir: missing}})
+	if err != nil || a == nil {
+		t.Fatalf("exchange_dir only: %v %v", a, err)
+	}
+	if _, err := a.Ask(context.Background(), "q"); err == nil || !strings.Contains(err.Error(), "[agent] exchange_dir のフォルダ") {
+		t.Errorf("exchange_dir missing: %v", err)
 	}
 	// A command is the Asker.
 	if a, err := Asker(settings.Config{Agent: settings.AgentConfig{Command: []string{"claude", "-p"}, Timeout: "1m"}}); err != nil || a == nil {
