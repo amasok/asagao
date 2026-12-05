@@ -90,6 +90,9 @@ func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.Cal
 		if res.TooDeep {
 			note = addNote(note, fmt.Sprintf("Subtasks more than %d levels down are left out.", readmodel.MaxAncestors))
 		}
+		if err := s.query().FillPRFieldMismatch(ctx, res.Tasks); err != nil {
+			return nil, TasksOutput{}, err
+		}
 		return nil, TasksOutput{Tasks: res.Tasks, Count: len(res.Tasks), Note: note, Fetched: fetched}, nil
 	}
 	if in.GroupBy == "" {
@@ -102,6 +105,9 @@ func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.Cal
 		if in.Out != "" && len(tasks) > list.Filter.Limit {
 			tasks = tasks[:list.Filter.Limit]
 			note = addNote(note, fmt.Sprintf("Only the first %d tasks (limit) are written; narrow the filter to see the rest.", list.Filter.Limit))
+		}
+		if err == nil {
+			err = s.query().FillPRFieldMismatch(ctx, tasks)
 		}
 		return nil, TasksOutput{Tasks: tasks, Count: len(tasks), Note: note, Fetched: fetched}, err
 	}
@@ -126,6 +132,9 @@ func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.Cal
 	if len(tasks) > limit {
 		tasks = tasks[:limit]
 		note = strings.TrimSpace(note + fmt.Sprintf(" Only the first %d tasks (limit) are grouped, so the groups and their counts are partial; narrow the filter (e.g. section) to see the rest.", limit))
+	}
+	if err := s.query().FillPRFieldMismatch(ctx, tasks); err != nil {
+		return nil, TasksOutput{}, err
 	}
 	groups, err := s.query().GroupProjectTasks(ctx, f.ProjectGID, grouping, tasks)
 	if err != nil {
@@ -325,6 +334,7 @@ func (s *Server) fillTask(ctx context.Context, out *GetTaskOutput, d *readmodel.
 		for _, p := range v.Pulls {
 			out.PullRequests = append(out.PullRequests, p.PullSummary)
 		}
+		d.PRFieldMismatch = v.FieldMismatch
 	}
 	out.Comments = []CommentOutput{}
 	me, _ := s.query().MeGID(ctx) // "" before the first sync: nothing is mine

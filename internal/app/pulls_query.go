@@ -6,9 +6,11 @@ import (
 	"slices"
 	"time"
 
+	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/pullreq"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/settings"
 )
 
 // The pull requests linked to tasks, as the entry points show them (Issue #104, design 7
@@ -21,6 +23,10 @@ type PullQueryStore interface {
 	PullsRemovedByAI(ctx context.Context, taskGID string) ([]readmodel.PullSummary, error)
 	GitHubPullDetail(ctx context.Context, id string) (readmodel.PullDetail, error)
 	GitHubPullOf(ctx context.Context, spec readmodel.PullSpec) (string, error)
+	// PRFieldValues are the tasks' PR fields named (or of gid) field; KeptPulls which of the
+	// pull requests GitHub's cache has, not missing, by pullreq.Key.ID (Issue #167).
+	PRFieldValues(ctx context.Context, taskGIDs []string, field string) (map[string]readmodel.PRFieldValue, error)
+	KeptPulls(ctx context.Context, keys []readmodel.PullSpec) (map[string]bool, error)
 }
 
 // TaskPullsView is a task's pull requests (its section in the TUI's detail, `task show`):
@@ -30,6 +36,9 @@ type TaskPullsView struct {
 	Pulls  []readmodel.PullDetail
 	// RemovedByAI are the links an agent removed by hand (shown apart).
 	RemovedByAI []readmodel.PullSummary
+	// FieldMismatch is where Pulls and the task's PR field differ (Issue #167); nil when
+	// they do not, or are not compared.
+	FieldMismatch *readmodel.PRFieldMismatch
 }
 
 // GitHubView is the state of GitHub's provider (not in use without a store to read).
@@ -70,8 +79,142 @@ func (q Query) PullsOfTask(ctx context.Context, taskGID string) (TaskPullsView, 
 		v.Pulls = append(v.Pulls, d)
 	}
 	SortPulls(v.Pulls)
+	if gid.IsServer(taskGID) {
+		// An addition: when the PR field cannot be read, the pull requests are shown all
+		// the same, without it.
+		if m, err := q.prFieldMismatches(ctx, []string{taskGID}, byTask); err == nil {
+			v.FieldMismatch = m[taskGID]
+		}
+	}
 	v.RemovedByAI, err = q.Pulls.PullsRemovedByAI(ctx, taskGID)
 	return v, err
+}
+
+// FillPRFieldMismatch sets the PRFieldMismatch of the Asana tasks of tasks (Issue #167),
+// when GitHub is in use: what only one side has of their linked pull requests and their
+// PR field. The others, and those without a PR field or a difference, are left as they are.
+func (q Query) FillPRFieldMismatch(ctx context.Context, tasks []readmodel.TaskSummary) error {
+	if q.Pulls == nil || len(tasks) == 0 {
+		return nil
+	}
+	var gids []string
+	for _, t := range tasks {
+		if gid.IsServer(t.GID) {
+			gids = append(gids, t.GID)
+		}
+	}
+	if len(gids) == 0 {
+		return nil
+	}
+	v, err := q.GitHubView(ctx)
+	if err != nil || !v.InUse {
+		return err
+	}
+	m, err := q.prFieldMismatches(ctx, gids, nil)
+	if err != nil {
+		return err
+	}
+	for i := range tasks {
+		if d, ok := m[tasks[i].GID]; ok {
+			tasks[i].PRFieldMismatch = d
+		}
+	}
+	return nil
+}
+
+// prFieldMismatches are the differences of the tasks taskGIDs (Asana's, GitHub in use)
+// between their linked pull requests (byTask, read when nil) and their PR field: a task
+// without one is not in the map. Proposal's 「片方にだけあるもの」:
+//   - only linked: not closed without merging; none when the field was not read whole;
+//     pullreq.FieldMaxPulls of them, and how many more.
+//   - only in the field: those GitHub's cache has (not missing); none while a link is not
+//     in the cache yet (the next sync tells).
+func (q Query) prFieldMismatches(ctx context.Context, taskGIDs []string, byTask map[string][]readmodel.PullSummary) (map[string]*readmodel.PRFieldMismatch, error) {
+	name := settings.GitHubConfig{PRField: q.PRField}.PRFieldName()
+	fields, err := q.Pulls.PRFieldValues(ctx, taskGIDs, name)
+	if err != nil || len(fields) == 0 {
+		return nil, err
+	}
+	if byTask == nil {
+		with := make([]string, 0, len(fields))
+		for _, g := range taskGIDs {
+			if _, ok := fields[g]; ok {
+				with = append(with, g)
+			}
+		}
+		if byTask, err = q.Pulls.TaskPulls(ctx, with); err != nil {
+			return nil, err
+		}
+	}
+	type compared struct {
+		onlyLinked, onlyField []pullreq.Key
+		truncated, pending    bool
+		closed                map[string]bool
+	}
+	got := map[string]compared{}
+	var specs []readmodel.PullSpec
+	asked := map[string]bool{} // each pull request asked once, whatever the tasks
+	for task, f := range fields {
+		c := compared{closed: map[string]bool{}}
+		var keys []pullreq.Key
+		keys, c.truncated = pullreq.ParseField(f.Text)
+		c.truncated = c.truncated || f.Cut
+		var linked []pullreq.Key
+		for _, p := range byTask[task] {
+			if p.Repo == "" || p.Number <= 0 {
+				c.pending = true // not in the cache yet
+				continue
+			}
+			k := pullreq.Key{Repo: p.Repo, Number: p.Number}
+			linked = append(linked, k)
+			if p.State == pullreq.StateClosed {
+				c.closed[k.ID()] = true
+			}
+		}
+		c.onlyLinked, c.onlyField = pullreq.Diff(linked, keys)
+		if !c.pending {
+			for _, k := range c.onlyField {
+				if id := k.ID(); !asked[id] {
+					asked[id] = true
+					specs = append(specs, readmodel.PullSpec{Repo: k.Repo, Number: k.Number})
+				}
+			}
+		}
+		got[task] = c
+	}
+	kept := map[string]bool{}
+	if len(specs) > 0 {
+		if kept, err = q.Pulls.KeptPulls(ctx, specs); err != nil {
+			return nil, err
+		}
+	}
+	out := map[string]*readmodel.PRFieldMismatch{}
+	for task, c := range got {
+		d := &readmodel.PRFieldMismatch{Field: fields[task].Field}
+		if !c.truncated {
+			for _, k := range c.onlyLinked {
+				if c.closed[k.ID()] {
+					continue
+				}
+				if len(d.OnlyLinked) == pullreq.FieldMaxPulls {
+					d.MoreLinked++
+					continue
+				}
+				d.OnlyLinked = append(d.OnlyLinked, k.URL())
+			}
+		}
+		if !c.pending {
+			for _, k := range c.onlyField {
+				if kept[k.ID()] {
+					d.OnlyInField = append(d.OnlyInField, k.URL())
+				}
+			}
+		}
+		if len(d.OnlyLinked) > 0 || len(d.OnlyInField) > 0 {
+			out[task] = d
+		}
+	}
+	return out, nil
 }
 
 // SortPulls orders pull requests the most worth attention first (design 7 章,
