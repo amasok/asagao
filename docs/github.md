@@ -133,6 +133,7 @@ PR の本文にタスクの URL を書き、タスクの「PR」カスタムフ�
 PR:https://github.com/owner/repo/pull/12      ← 「:」に続けて書いている
 対応、https://github.com/owner/repo/pull/12    ← 「、」に続けて書いている
 対応　https://github.com/owner/repo/pull/12    ← 全角の空白で区切っている
+https://github.com/owner/repo/pull/12,https://github.com/owner/repo/pull/13   ← 「,」「;」だけで区切っている (2 つ目)
 ```
 
 読める書き方の例:
