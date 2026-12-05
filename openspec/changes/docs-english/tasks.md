@@ -15,13 +15,13 @@
 
 触るファイル: `README.md` (英語に書き直す)、`README.ja.md` (新)、`docs/README.md` (新)、`docs/getting-started.md` (新)、`docs/troubleshooting.md` (新)、`docs/setup.md`・`docs/sync.md`・`docs/mcp.md`・`docs/agents.md`・`docs/cli.md`・`docs/tui.md`・`docs/local.md`・`docs/github.md` (重なりの整理とリンク)、`docs/requirements.md` → `docs/design/requirements.md` (`git mv`)、`internal/cli/docs_test.go` (新)、`internal/mcpserver/docs_test.go` (パスと見出しの表で回す形に)、`.github/workflows/ci.yml` (`paths`)
 
-- [ ] 2.1 `docs/README.md` の目次 (2 章の順)。`getting-started.md` (キーチェーンが使えないときの設定、macOS の quarantine を含む) と `troubleshooting.md` を書く
-- [ ] 2.2 2.2 節の表のとおり重なりを家のページにまとめ、ほかはリンクにする。プログラムの文言が名指しする節 (`grep -rn 'docs/' internal --include='*.go'`) の見出しを残す。文書の中のリンクとアンカーが切れていない
-- [ ] 2.3 README.md (英語、3.1 のモック。バッジは段階 5、docs/en へのリンクは段階 4、「CLI のヘルプは英語」は段階 3 で足す。この段階では日本語のページに `(Japanese)` を付けてリンク) と README.ja.md。最近の機能 (#165・#169・#167・#173) を一覧に
-- [ ] 2.4 `internal/cli/docs_test.go`: design.md 6 章の 1〜5 (区切り、`Find` の後の子と残りの確かめ、`ValidateArgs`、フラグ、テストのテスト)。照合の部分は `checkDocs` に分ける。食い違いが見つかったら文書を直す
-- [ ] 2.5 `internal/mcpserver/docs_test.go`: 文書のパスと見出しを表にし、表の道具の名前がサーバーにあることも確かめる
-- [ ] 2.6 tui.md の「キー操作」と space メニューの表を `internal/tui` のキーの定義と手で照らし合わせ、食い違いを直す (直した箇所をコミットメッセージに書く)
-- [ ] 2.7 CI の `paths` に `docs/**`・`README.md`・`README.ja.md`
+- [x] 2.1 `docs/README.md` の目次 (2 章の順)。`getting-started.md` (キーチェーンが使えないときの設定、macOS の quarantine を含む) と `troubleshooting.md` を書く
+- [x] 2.2 2.2 節の表のとおり重なりを家のページにまとめ、ほかはリンクにする。プログラムの文言が名指しする節 (`grep -rn 'docs/' internal --include='*.go'`) の見出しを残す。文書の中のリンクとアンカーが切れていない
+- [x] 2.3 README.md (英語、3.1 のモック。バッジは段階 5、docs/en へのリンクは段階 4、「CLI のヘルプは英語」は段階 3 で足す。この段階では日本語のページに `(Japanese)` を付けてリンク) と README.ja.md。最近の機能 (#165・#169・#167・#173) を一覧に
+- [x] 2.4 `internal/cli/docs_test.go`: design.md 6 章の 1〜5 (区切り、`Find` の後の子と残りの確かめ、`ValidateArgs`、フラグ、テストのテスト)。照合の部分は `checkDocs` に分ける。食い違いが見つかったら文書を直す
+- [x] 2.5 `internal/mcpserver/docs_test.go`: 文書のパスと見出しを表にし、表の道具の名前がサーバーにあることも確かめる
+- [x] 2.6 tui.md の「キー操作」と space メニューの表を `internal/tui` のキーの定義と手で照らし合わせ、食い違いを直す (直した箇所をコミットメッセージに書く)
+- [x] 2.7 CI の `paths` に `docs/**`・`README.md`・`README.ja.md`
 
 ## 3a. CLI のヘルプを英語に (design.md 4 章)
 

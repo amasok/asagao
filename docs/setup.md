@@ -11,30 +11,10 @@
 
 ## Personal Access Token でログインする（かんたん）
 
-1. https://app.asana.com/0/my-apps の「Personal access tokens」でトークンを作り、コピーする
-2. ログインして同期する
+`asagao auth login --pat` でトークンを貼り付けるだけです。トークンの作り方、標準入力から渡す方法、キーチェーンが使えないときの設定は [はじめる](getting-started.md#2-personal-access-token-を作る) にあります。
 
-```sh
-asagao auth login --pat   # トークンを貼り付ける（入力は表示されません）
-asagao sync
-```
-
-標準入力からも渡せます。トークンはシェルの履歴に残らないよう、コマンドの引数では受け付けません。
-
-```sh
-pbpaste | asagao auth login --pat
-op read "op://Private/Asana/token" | asagao auth login --pat
-```
-
-- `auth.client_id` が設定されていなければ、`--pat` を付けなくても PAT でのログインになります。
-- ログイン時に `/users/me` で確かめてから、OAuth と同じ保存先（`auth.token_store`。既定はキーチェーン）に保存します。保存先を変えるときだけ下の設定ファイルを作ってください。
+- PAT でもログイン時に Asana で確かめてから、OAuth と同じ保存先（`auth.token_store`。既定はキーチェーン）に保存します。保存先を変えるときだけ下の設定ファイルを作ってください。
 - OAuth と PAT はいつでも乗り換えられます（あとからログインした方に置き換わります）。
-
-> [!NOTE]
-> トークンを取り消した・失効した場合は、TUI / CLI / MCP にその旨と `asagao auth login --pat` が表示されます。新しいトークンでログインし直せば、未送信の変更はそのまま送られます（TUI と MCP サーバーは再起動不要）。
-
-> [!WARNING]
-> 前と違うアカウントでログインすると、ローカルのデータを守るため同期を止めて案内を出します。
 
 ## OAuth でログインする
 
