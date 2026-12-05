@@ -60,6 +60,8 @@ type Deps struct {
 	// DeskPoll is how often the local-only data's revision is read, to notice what other
 	// processes change on it (DeskPollInterval; 0: never, as in tests).
 	DeskPoll time.Duration
+	// Agent is [agent] of the settings, to ask about a task (ask.go, Issue #173).
+	Agent AgentDeps
 }
 
 type pane int
@@ -216,6 +218,8 @@ type Model struct {
 	statusView statusScreen
 	pullView   pullScreen   // a pull request's reviews (pulls.go)
 	anchorView anchorScreen // what hangs on an Asana task (anchor.go)
+	askView    askScreen    // a question to the agent and its answer (ask.go)
+	asks       *askRuns     // the questions being asked (StopAgent waits for them)
 	// githubLoginSaid: the GitHub login problem was said once already (pulls.go)
 	githubLoginSaid bool
 	// ghView is GitHub's state when the sidebar was read (the heading of its Projects)
@@ -635,6 +639,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if cmd, ok := m.updateAnchor(msg); ok {
 		return m, cmd
 	}
+	if cmd, ok := m.updateAsk(msg); ok {
+		return m, cmd
+	}
 	switch msg := msg.(type) {
 	case inlineLoadedMsg:
 		m.onInlineLoaded(msg)
@@ -768,14 +775,15 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.detail.fetchingFor == msg.gid {
 			m.detail.fetchingFor = ""
 		}
+		ask := m.askAfterFetch(msg.gid, msg.err) // a question waiting for these details (ask.go)
 		var attErr *readmodel.AttachmentsError
 		if errors.As(msg.err, &attErr) {
 			m.status = attErr.Error() + attachmentsHint(attErr)
 		} else if msg.err != nil {
 			m.status = "詳細を取得できませんでした（オフライン表示）: " + msg.err.Error()
-			return m, nil
+			return m, ask
 		}
-		var cmds []tea.Cmd
+		cmds := []tea.Cmd{ask}
 		if m.list.expanded[msg.gid] {
 			cmds = append(cmds, m.loadTasks()) // its subtasks may have just arrived
 		}
@@ -887,6 +895,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleStatusKey(key)
 	case m.showing(overlayPullReviews):
 		return m.handlePullReviewsKey(key)
+	case m.showing(overlayAsk):
+		return m.handleAskKey(key)
 	case m.showing(overlayOverview):
 		return m.handleOverviewKey(key)
 	case m.showing(overlayGoals):

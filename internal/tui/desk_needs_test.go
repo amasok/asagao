@@ -12,7 +12,8 @@ import (
 // one lacks none.
 func TestActionNeedsMatchTheDesign(t *testing.T) {
 	offered := []string{"add_task", "add_subtask", "complete", "edit", "due", "move",
-		"comment", "comment_editor", "set_parent", "delete_task", "send_to_asana", "copy_to_local"}
+		"comment", "comment_editor", "set_parent", "delete_task", "send_to_asana", "copy_to_local",
+		"ask_agent"} // (Issue #173: a local-only task is asked about too)
 	projectHidden := []string{"statuses", "write_status", "members", "project_fields", "task_from_template",
 		"duplicate_project", "project_from_template", "overview", "tag_filter", "field_filter"}
 	for _, a := range (&Model{}).actions() {

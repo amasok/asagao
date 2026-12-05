@@ -44,6 +44,8 @@ func (m *Model) render() string {
 		body = m.renderStatuses(m.width, bodyH)
 	case m.showing(overlayPullReviews):
 		body = m.renderPullReviews(m.width, bodyH)
+	case m.showing(overlayAsk):
+		body = m.renderAsk(m.width, bodyH)
 	case m.showing(overlayAnchor) && m.picker == nil: // (a confirmation or a choice is shown over it)
 		body = m.renderAnchor(m.width, bodyH)
 	case m.showing(overlayOverview) && m.picker == nil: // (a confirmation of the overview is shown over it)
