@@ -4,15 +4,15 @@
 
 ## 1. 設定・まとめた文章・コマンドでの受け渡し・CLI・MCP
 
-- [ ] 1.1 settings: `internal/settings/settings.go` に `AgentConfig` (`Command []string`、`ExchangeDir string`、`Timeout string`) と `Config.Agent` (`toml:"agent"`)、`AgentConfig.TimeoutDuration()`・`ExpandedExchangeDir()`
-- [ ] 1.2 config: `internal/config/config.go` の `validate` に `[agent]` の検査 (両方ある・空・NUL・先頭が相対パス・`timeout` の範囲・sbx の `-i` なしと `-t` あり。sbx の引数の読み方は design.md 2 章)。段 1 では `exchange_dir` だけのとき、質問の操作で「まだ使えません」。`Load` で `command` があるとき設定ファイルの持ち主と `g+w`/`o+w` を見て、だめなら `Command` を空にして理由を残す (`Config.AgentRefused string`、unix だけ)
-- [ ] 1.3 app: 新しい `internal/app/ask.go` に `AskInput` (`Stale`・`For`)・`Query.AskText` (design.md 3 章。`ReadTask` で読み、GitHub の Item と `Task == nil` の 2 つを断り、2 つの前置き、印の乱数、200 KiB で古いコメントから省く)。質問を整える `askQuestion` (2,000 文字、制御文字)
-- [ ] 1.4 agentask: 新しい `internal/agentask` (`agentask.go`: `Asker`・`Answer`・答えを整える `clean` (UTF-8・termsafe・64 KiB、文字の途中で切らない)、`command_unix.go`: `NewCommand`・`env` (トークンの名前を外す)・`Setsid`・上限付きの writer (`cmd.Stdout`・`cmd.Stderr`)・止め方・後始末 (`Ask` はグループが止まるまで戻らない)・125/127 の説明、`command_other.go`: 「この OS では使えません」。design-command.md)
-- [ ] 1.5 archtest: `internal/archtest/rules_test.go` の `layers` に `"internal/agentask": layerAdapter`、`entryAdapters` に `internal/agentask`。`deps_test.go` の文言、CLAUDE.md のパッケージの表、docs/design/architecture.md も合わせる
-- [ ] 1.6 wire: 設定から `Asker` を作る関数 `wire.Asker(cfg) (agentask.Asker, error)` (段 2 で共有フォルダを足す)
-- [ ] 1.7 CLI: 新しい `internal/cli/ask.go` に `task ask` (`--prompt-only`、標準入力の質問、`signal.NotifyContext(SIGINT, SIGTERM)` で止めて `Ask` が戻るのを待つ、知らせは標準エラー)。`task` のコマンドに登録。詳しいところは `task show` と同じ取り方で先に取る
-- [ ] 1.8 MCP: `internal/mcpserver/agent.go` の `addAgentTools` にプロンプト `ask_task` (`task`・`question`、`AskForMCP` の前置きの `AskText` の文章を返す。Markdown は `editableMarkdown`)
-- [ ] 1.9 テスト (design.md 10 章の段 1)
+- [x] 1.1 settings: `internal/settings/settings.go` に `AgentConfig` (`Command []string`、`ExchangeDir string`、`Timeout string`) と `Config.Agent` (`toml:"agent"`)、`AgentConfig.TimeoutDuration()`・`ExpandedExchangeDir()`
+- [x] 1.2 config: `internal/config/config.go` の `validate` に `[agent]` の検査 (両方ある・空・NUL・先頭が相対パス・`timeout` の範囲・sbx の `-i` なしと `-t` あり。sbx の引数の読み方は design.md 2 章)。段 1 では `exchange_dir` だけのとき、質問の操作で「まだ使えません」。`Load` で `command` があるとき設定ファイルの持ち主と `g+w`/`o+w` を見て、だめなら `Command` を空にして理由を残す (`Config.AgentRefused string`、unix だけ)
+- [x] 1.3 app: 新しい `internal/app/ask.go` に `AskInput` (`Stale`・`For`)・`Query.AskText` (design.md 3 章。`ReadTask` で読み、GitHub の Item と `Task == nil` の 2 つを断り、2 つの前置き、印の乱数、200 KiB で古いコメントから省く)。質問を整える `askQuestion` (2,000 文字、制御文字)
+- [x] 1.4 agentask: 新しい `internal/agentask` (`agentask.go`: `Asker`・`Answer`・答えを整える `clean` (UTF-8・termsafe・64 KiB、文字の途中で切らない)、`command_unix.go`: `NewCommand`・`env` (トークンの名前を外す)・`Setsid`・上限付きの writer (`cmd.Stdout`・`cmd.Stderr`)・止め方・後始末 (`Ask` はグループが止まるまで戻らない)・125/127 の説明、`command_other.go`: 「この OS では使えません」。design-command.md)
+- [x] 1.5 archtest: `internal/archtest/rules_test.go` の `layers` に `"internal/agentask": layerAdapter`、`entryAdapters` に `internal/agentask`。`deps_test.go` の文言、CLAUDE.md のパッケージの表、docs/design/architecture.md も合わせる
+- [x] 1.6 wire: 設定から `Asker` を作る関数 `wire.Asker(cfg) (agentask.Asker, error)` (段 2 で共有フォルダを足す)
+- [x] 1.7 CLI: 新しい `internal/cli/ask.go` に `task ask` (`--prompt-only`、標準入力の質問、`signal.NotifyContext(SIGINT, SIGTERM)` で止めて `Ask` が戻るのを待つ、知らせは標準エラー)。`task` のコマンドに登録。詳しいところは `task show` と同じ取り方で先に取る
+- [x] 1.8 MCP: `internal/mcpserver/agent.go` の `addAgentTools` にプロンプト `ask_task` (`task`・`question`、`AskForMCP` の前置きの `AskText` の文章を返す。Markdown は `editableMarkdown`)
+- [x] 1.9 テスト (design.md 10 章の段 1)
 
 ## 2. 共有フォルダでの受け渡し
 

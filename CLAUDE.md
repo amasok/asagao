@@ -29,6 +29,7 @@ Asana をローカルの SQLite にキャッシュして扱う Go 製ツール�
 | `internal/dates` | 相対・絶対の日付の解釈 (CLI・TUI・MCP 共通) |
 | `internal/browser` | URL をブラウザで開く |
 | `internal/gitrepo` | git のコマンドを動かす (コミットを読む、フックの置き場所)。入り口は `os/exec` で git を直接動かさない (`archtest`) |
+| `internal/agentask` | `[agent]` のエージェントにタスクについて質問する (#173)。設定のコマンドを新しいセッションで動かし、まとめた文章 (`app` の `AskText`) を標準入力に渡す。トークンの環境変数を外し、時間・大きさに上限、止めたらプロセスグループごと止める。入り口は `os/exec` でなくこれを使う (`archtest`) |
 | `internal/archtest` / `internal/testguard` | アーキテクチャ依存・`TestMain` 隔離の自動検証 |
 | `internal/testsupport` (`fakehttp`・`fakeasana`・`fakegithub`・`storefile`) | テスト専用の偽のサービス (新しいテストの偽 Asana はここを使う) と、移行済みの store をテストごとにコピーする `storefile` (新しいテストの store はこれで作る)。本番のコードからは import しない (`archtest`) |
 

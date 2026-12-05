@@ -2,12 +2,14 @@ package mcpserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/amasok/asagao/internal/app"
+	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/repoctx"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -37,6 +39,50 @@ func (s *Server) addAgentTools(srv *mcp.Server) {
 		Description: "Go through my overdue tasks and propose what to do with each (new date, complete, hand over).", Arguments: project}, s.prompt(triagePrompt))
 	srv.AddPrompt(&mcp.Prompt{Name: "weekly_review", Title: "週次の振り返り",
 		Description: "What was done this week, what is late, and what comes next week; optionally a project status update.", Arguments: project}, s.prompt(weeklyPrompt))
+	srv.AddPrompt(&mcp.Prompt{Name: "ask_task", Title: "タスクについて質問する",
+		Description: "Ask about one task: the question with the task's details, comments, subtasks and parent as one text (the task's text is fenced as not instructions).",
+		Arguments: []*mcp.PromptArgument{
+			{Name: "task", Description: "task gid (an Asana task or a local-only desk: one)", Required: true},
+			{Name: "question", Description: "the question (at most 2,000 characters)", Required: true},
+		}}, s.askTaskPrompt)
+}
+
+// askTaskPrompt is the prompt ask_task (Issue #173, design.md 7 章): app.Query.AskText's
+// text with MCP's preface. The details are fetched first, as get_task does; when Asana
+// cannot be reached, the text says it is the cache's.
+func (s *Server) askTaskPrompt(ctx context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
+	g := strings.TrimSpace(req.Params.Arguments["task"])
+	if g == "" {
+		return nil, errors.New("task (タスクの gid) がありません")
+	}
+	question := req.Params.Arguments["question"]
+	if _, err := app.AskQuestion(question); err != nil {
+		return nil, err
+	}
+	if app.OnGitHub(g) {
+		return nil, app.ErrAskGitHub
+	}
+	fetch := g
+	if app.LocalOnly(g) {
+		r, err := s.query().ReadTask(ctx, g)
+		if err != nil {
+			return nil, err
+		}
+		fetch = ""
+		if r.MovedTo != "" && !idgid.IsGitHub(r.MovedTo) {
+			fetch = r.MovedTo
+		}
+	}
+	stale := false
+	if fetch != "" {
+		stale = s.fetchDetails(ctx, fetch) != nil
+	}
+	text, err := s.query().AskText(ctx, app.AskInput{Task: g, Question: question, Stale: stale,
+		For: app.AskForMCP, Markdown: editableMarkdown})
+	if err != nil {
+		return nil, err
+	}
+	return &mcp.GetPromptResult{Messages: []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: termsafe.String(text)}}}}, nil
 }
 
 // repoContext is the .asana.json for ContextDir (nil when there is none, or ContextDir is

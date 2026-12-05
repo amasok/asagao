@@ -15,6 +15,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/amasok/asagao/internal/agentask"
 	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/auth"
@@ -116,6 +117,8 @@ type Wiring struct {
 	// LoginHelp is how to log in to Asana again after an error (wire.LoginHelp), for the
 	// Remote: the commands ask the Remote (Remote.Help), not the authentication. nil: none.
 	LoginHelp func(err error) string
+	// Asker is the agent of [agent] in the settings (wire.Asker), for task ask (Issue #173).
+	Asker func(cfg settings.Config) (agentask.Asker, error)
 }
 
 func Execute(w Wiring) {

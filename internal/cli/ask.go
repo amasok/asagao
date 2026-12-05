@@ -1,0 +1,154 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"unicode/utf8"
+
+	"github.com/spf13/cobra"
+	"golang.org/x/term"
+
+	"github.com/amasok/asagao/internal/agentask"
+	usecase "github.com/amasok/asagao/internal/app"
+	idgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/richtext"
+)
+
+// taskAskCmd is `task ask` (Issue #173, design.md 7 章): the question and the task as one
+// text, handed to the agent of [agent]; the answer goes to the standard output. The answer
+// is never put anywhere (no local comment: an agent may be running this command).
+func (a *app) taskAskCmd() *cobra.Command {
+	var promptOnly bool
+	cmd := &cobra.Command{
+		Use:   "ask <gid> [質問...]",
+		Short: "タスクについて、設定 [agent] のエージェントに質問する",
+		Long: "質問と、タスクの詳細・コメント・サブタスク・親を 1 つの文章にまとめて、設定 [agent] の command に標準入力で渡し、\n" +
+			"答え (標準出力) をそのまま出します。答えはどこにも保存しません。\n" +
+			"質問を引数で書かないときは、標準入力から読みます (端末でないとき)。\n" +
+			"--prompt-only は、まとめた文章を出すだけで何も動かしません ([agent] がなくても使えます)。",
+		Example: "  asagao task ask 1201234567890 \"何を決めればいい？\"\n" +
+			"  asagao task ask 1201234567890 --prompt-only \"返信を書いて\" | claude -p",
+		Args: cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			question, err := askQuestionArg(cmd, args[1:])
+			if err != nil {
+				return err
+			}
+			return a.runTaskAsk(cmd, args[0], question, promptOnly)
+		},
+	}
+	cmd.Flags().BoolVar(&promptOnly, "prompt-only", false, "まとめた文章を出すだけで、エージェントを動かさない")
+	return cmd
+}
+
+// askQuestionArg is the question: the arguments joined, or else the standard input when
+// it is not a terminal.
+func askQuestionArg(cmd *cobra.Command, args []string) (string, error) {
+	var q string
+	if len(args) > 0 {
+		q = strings.Join(args, " ")
+	} else {
+		in := cmd.InOrStdin()
+		if f, ok := in.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
+			return "", errors.New("質問を書いてください (引数か標準入力で)")
+		}
+		limit := int64(usecase.MaxAskQuestion*utf8.UTFMax + 1)
+		b, err := io.ReadAll(io.LimitReader(in, limit))
+		if err != nil {
+			return "", err
+		}
+		if int64(len(b)) >= limit {
+			return "", fmt.Errorf("質問は %d 文字までです", usecase.MaxAskQuestion)
+		}
+		q = string(b)
+	}
+	return usecase.AskQuestion(q)
+}
+
+func (a *app) runTaskAsk(cmd *cobra.Command, g, question string, promptOnly bool) error {
+	if usecase.OnGitHub(g) {
+		return usecase.ErrAskGitHub
+	}
+	var agent agentask.Asker
+	if !promptOnly { // the settings first: nothing is fetched for a question that cannot be asked
+		if a.wiring.Asker == nil {
+			return errors.New("[agent] を使えません")
+		}
+		var err error
+		if agent, err = a.wiring.Asker(a.cfg); err != nil {
+			return err
+		}
+	}
+	text, err := a.askText(cmd, g, question)
+	if err != nil {
+		return err
+	}
+	if promptOnly {
+		_, err := io.WriteString(cmd.OutOrStdout(), text)
+		return err
+	}
+	// Ctrl-C and SIGTERM stop the agent; Ask returns once its processes have stopped.
+	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	ans, err := agent.Ask(ctx, text)
+	if err != nil {
+		return err
+	}
+	out := ans.Text
+	if !strings.HasSuffix(out, "\n") {
+		out += "\n"
+	}
+	if _, err := io.WriteString(cmd.OutOrStdout(), out); err != nil {
+		return err
+	}
+	if ans.Truncated {
+		fmt.Fprintln(cmd.ErrOrStderr(), "注意: 答えが大きいので 64 KiB で切りました")
+	}
+	return nil
+}
+
+// askText fetches the task's details as task show does (the Asana task a local-only one
+// became, for one sent there), and puts the text together; the store is closed before the
+// agent is asked.
+func (a *app) askText(cmd *cobra.Command, g, question string) (string, error) {
+	ctx := cmd.Context()
+	st, err := a.openStore(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer st.Close()
+	fetch := g
+	if usecase.LocalOnly(g) {
+		r, err := st.App.Query().ReadTask(ctx, g)
+		if err != nil {
+			return "", err
+		}
+		fetch = ""
+		if r.MovedTo != "" && !idgid.IsGitHub(r.MovedTo) {
+			fetch = r.MovedTo
+		}
+	}
+	stale := false
+	if fetch != "" {
+		if err := a.fetchDetails(ctx, st, fetch); err != nil {
+			stale = true
+			fmt.Fprintf(cmd.ErrOrStderr(), "注意: Asana から取れなかったので、キャッシュの内容で聞きます (%v)\n", err)
+		}
+	}
+	return st.App.Query().AskText(ctx, usecase.AskInput{Task: g, Question: question, Stale: stale,
+		For: usecase.AskForCommand, Markdown: askMarkdown})
+}
+
+// askMarkdown is an Asana description or comment as Markdown (its plain text when it has
+// no rich text).
+func askMarkdown(html, plain string) string {
+	if html != "" {
+		return richtext.ToEditableMarkdown(html)
+	}
+	return plain
+}

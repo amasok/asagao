@@ -4,6 +4,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -46,7 +47,7 @@ func Default() Config { return settings.Default() }
 func Load() (Config, error) {
 	cfg := Default()
 	path := FilePath()
-	b, err := os.ReadFile(path)
+	b, fi, err := readConfig(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 	case err != nil:
@@ -59,7 +60,29 @@ func Load() (Config, error) {
 	if v := os.Getenv("ASANA_CLIENT_ID"); v != "" {
 		cfg.Auth.ClientID = v
 	}
-	return cfg, validate(cfg)
+	if err := validate(cfg); err != nil {
+		return cfg, err
+	}
+	if len(cfg.Agent.Command) > 0 && fi != nil && writableByOthers(fi) {
+		cfg.Agent.Command, cfg.AgentRefused = nil, agentRefusedText
+	}
+	return cfg, nil
+}
+
+// readConfig reads the config file, with what the open file is (its owner and mode, for
+// [agent] command), so that both are of the same file.
+func readConfig(path string) ([]byte, fs.FileInfo, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, nil, err
+	}
+	b, err := io.ReadAll(f)
+	return b, fi, err
 }
 
 // parse decodes TOML into cfg. Asana client IDs are all digits, so an unquoted
@@ -92,6 +115,12 @@ func parse(b []byte, cfg *Config) error {
 	}
 	if err := toml.Unmarshal(normalized, cfg); err != nil {
 		return typeNameError{err}
+	}
+	// `command = []` is a command written empty (refused), not one left out.
+	if a, ok := raw["agent"].(map[string]any); ok {
+		if _, ok := a["command"]; ok && cfg.Agent.Command == nil {
+			cfg.Agent.Command = []string{}
+		}
 	}
 	return nil
 }
@@ -140,6 +169,9 @@ func validate(c Config) error {
 	}
 	if c.Auth.RedirectPort <= 0 || c.Auth.RedirectPort > 65535 {
 		return fmt.Errorf("auth.redirect_port: invalid port %d", c.Auth.RedirectPort)
+	}
+	if err := validateAgent(c.Agent); err != nil {
+		return err
 	}
 	return validateGitHub(c.GitHub)
 }
