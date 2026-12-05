@@ -31,7 +31,7 @@ func clampLimit(limit, def int) int {
 	return min(limit, maxLimit)
 }
 
-func (s *Server) listTasks(ctx context.Context, _ *mcp.CallToolRequest, in ListTasksInput) (*mcp.CallToolResult, TasksOutput, error) {
+func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.CallToolResult, TasksOutput, error) {
 	where, err := app.ParseWhere(in.Where, app.ListWhere)
 	if err != nil {
 		return nil, TasksOutput{}, err
@@ -71,6 +71,9 @@ func (s *Server) listTasks(ctx context.Context, _ *mcp.CallToolRequest, in ListT
 	if in.GroupBy != "" { // after openProject: its fields may have just been fetched
 		if grouping, err = s.query().GroupBy(ctx, f.ProjectGID, in.GroupBy); err != nil {
 			return nil, TasksOutput{}, fmt.Errorf("group_by: %w", err)
+		}
+		if in.Redact && grouping.Kind == app.GroupByAssignee {
+			return nil, TasksOutput{}, errors.New("redact cannot be used with group_by assignee: the groups would be named by people")
 		}
 	}
 	if in.IncludeSubtasks {
@@ -131,7 +134,7 @@ func (s *Server) listTasks(ctx context.Context, _ *mcp.CallToolRequest, in ListT
 	return nil, TasksOutput{Count: len(tasks), Groups: groups, Note: note, Fetched: fetched}, nil
 }
 
-func (s *Server) searchTasks(ctx context.Context, _ *mcp.CallToolRequest, in SearchInput) (*mcp.CallToolResult, SearchOutput, error) {
+func (s *Server) searchTasksAsIs(ctx context.Context, in SearchInput) (*mcp.CallToolResult, SearchOutput, error) {
 	if strings.TrimSpace(in.Query) == "" {
 		return nil, SearchOutput{}, errors.New("query is required")
 	}
@@ -237,7 +240,7 @@ func (s *Server) filter(ctx context.Context, in TaskFilterInput, where app.Where
 	}, where, s.Now())
 }
 
-func (s *Server) getTask(ctx context.Context, _ *mcp.CallToolRequest, in GetTaskInput) (*mcp.CallToolResult, GetTaskOutput, error) {
+func (s *Server) getTaskAsIs(ctx context.Context, in GetTaskInput) (*mcp.CallToolResult, GetTaskOutput, error) {
 	if app.OnGitHub(in.GID) { // never asked of Asana (Issue #105)
 		out, err := s.getGitHubItem(ctx, in)
 		if err != nil {

@@ -54,6 +54,12 @@ asagao task list --project 試作 --type milestone --include-subtasks --all --js
 
 `task list --output <ファイル>` は、`--json` と同じ JSON をファイルに書き出し、件数とパスを標準エラーに出します（`--json` は付けなくてよい。`-` なら標準出力）。ファイルは自分だけが読める 0600 で、書き終えてから入れ替えるので、読み手が書きかけを読みません。シンボリックリンクには書きません。定期的に同期して書き出す例は [同期](sync.md#定期的に同期してファイルに書き出す) にあります。
 
+`task list`・`search`・`task show` に `--redact` を付けると、JSON の人の名前を役割の言葉に置き換え、人の gid を外します（メモや共有の場に置くため）。担当者は「自分」か「担当者」、フォロワーは「自分」か「フォロワー」、コメントと活動の書き手は「自分」か「書いた人」、GitHub の作成者・担当者・レビュアーは「作成者」「担当者」「レビュアー」、`people` のカスタムフィールドは人数（「2 人」）になります。コメントでない活動（「〜が担当にしました」など Asana が名前を入れて作る文）の文は空にします。説明・コメントの本文とタスクの名前はそのままです（本文の中の名前やメンションは残ります）。人を表すフィールドのほかは変えないので、添付の `local_path`（ホームのパス）や GitHub のリポジトリ・ブランチ・URL に入ったアカウント名は残ります。`--json`（`task list` は `--output` も）と一緒に使い、`--group-by assignee` とは使えません。
+
+```sh
+asagao task list --project 試作 --assignee any --redact --output tasks.json
+```
+
 日付は `YYYY-MM-DD` / `today` / `tomorrow` / `yesterday` / `+Nd` / `-Nd` で指定できます。
 
 手元だけのタスクは、`--where local` か `all` のときに出ます。

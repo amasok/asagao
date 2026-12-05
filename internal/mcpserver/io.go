@@ -22,7 +22,9 @@ type TaskFilterInput struct {
 	Field      string `json:"field,omitempty" jsonschema:"custom field filter: \"name=value\" (option name or value text), or \"name\" for any value"`
 	Limit      int    `json:"limit,omitempty" jsonschema:"maximum number of tasks (default 100, at most 500)"`
 	// recent updates (an inbox substitute)
-	ModifiedWithinDays int `json:"modified_within_days,omitempty" jsonschema:"only tasks modified in the last N days, newest first (what changed recently)"`
+	// Redact names people by their role (#169).
+	Redact             bool `json:"redact,omitempty" jsonschema:"name the people in the result by their role (自分 for me; 担当者, フォロワー, 書いた人, 作成者, レビュアー for others) and drop their gids, for sharing the output; descriptions, comments' text and task names are kept as they are. list_tasks: not with group_by assignee"`
+	ModifiedWithinDays int  `json:"modified_within_days,omitempty" jsonschema:"only tasks modified in the last N days, newest first (what changed recently)"`
 }
 
 // ListTasksInput is list_tasks' arguments: the filter, and what to group the project's
@@ -72,7 +74,9 @@ type TasksOutput struct {
 type GetTaskInput struct {
 	GID     string `json:"gid" jsonschema:"task gid"`
 	Offline bool   `json:"offline,omitempty" jsonschema:"do not contact Asana; use only the local cache"`
-	Out     string `json:"out,omitempty" jsonschema:"write the result to this file name (letters, digits, . _ -, ending in .json) in the folder asagao mcp --out-dir named, and return only its path"`
+	// Redact names people by their role (#169).
+	Redact bool   `json:"redact,omitempty" jsonschema:"name the people in the result by their role (自分 for me; 担当者, フォロワー, 書いた人, 作成者, レビュアー for others) and drop their gids, for sharing the output; the description, comments' text and task names are kept as they are"`
+	Out    string `json:"out,omitempty" jsonschema:"write the result to this file name (letters, digits, . _ -, ending in .json) in the folder asagao mcp --out-dir named, and return only its path"`
 }
 
 type GetTaskOutput struct {

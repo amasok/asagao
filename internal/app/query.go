@@ -34,6 +34,8 @@ type QueryStore interface {
 	// users
 	ListUsers(ctx context.Context) ([]readmodel.UserRef, error)
 	MeGID(ctx context.Context) (string, error)
+	// SyncedMeGID is MeGID without the error before the first sync ("" then).
+	SyncedMeGID(ctx context.Context) (string, error)
 	ResolveUser(ctx context.Context, arg string) (string, error)
 	ResolveUsers(ctx context.Context, args []string) ([]string, error)
 
