@@ -20,7 +20,7 @@ flowchart LR
 - Reads are served from the local store, so they are fast and work offline.
 - Writes go through the same "changes not sent yet" (the outbox) as the TUI and the CLI. When online they are sent at once, and `sent` in the result says whether the change was sent.
 - Dates are `YYYY-MM-DD`, or `today` / `tomorrow` / `+7d` and the like.
-- Descriptions and comments are read and written in Markdown, and converted to Asana's rich text. An image is written `![image](asana:<ID>)`, and `get_attachment` shows it.
+- Descriptions and comments are read and written in Markdown, and converted to Asana's rich text. An image appears as `![画像](asana:<ID>)` ("画像" = image), and `get_attachment` shows it.
 - Everything the TUI can do, MCP can do too (except screen operations such as switching views, and "moving" an Asana task to local).
 - An agent's working notes can go in [local-only tasks](../local.md) (Japanese) that are never sent to Asana (their gid is `desk:…`; [below](#local-only-tasks)).
 
