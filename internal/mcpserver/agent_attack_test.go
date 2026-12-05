@@ -59,10 +59,10 @@ func TestPromptsAttackReadOnly(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(text, "読み取り専用") {
+		if !strings.Contains(text, "read-only") {
 			t.Errorf("%s: does not say it is read-only:\n%s", name, text)
 		}
-		if strings.Contains(text, "了承を得てから行う") {
+		if strings.Contains(text, "approval first") {
 			t.Errorf("%s: invites writes on a read-only server", name)
 		}
 	}

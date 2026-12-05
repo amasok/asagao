@@ -125,7 +125,7 @@ func (a *app) runEditor(path string, done func(error) tea.Msg) tea.Cmd {
 func (a *app) keysCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "keys",
-		Short: "TUI の操作名の一覧（config.toml の [keys] でキーを変えるときに使う）",
+		Short: "List the TUI's action names (for changing keys in [keys] of config.toml)",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			fmt.Fprintln(cmd.OutOrStdout(), "config.toml の例:\n\n[keys]\ncomplete = \"d\"\ndue = [\"D\", \"ctrl+t\"]\n\n使える操作名:")
 			for _, id := range tui.ActionIDs() {

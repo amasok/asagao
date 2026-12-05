@@ -213,7 +213,7 @@ func TestAgentGuideInDocs(t *testing.T) {
 	if !strings.Contains(string(doc), agentGuide) {
 		t.Error("docs/agents.md does not have the text of agent-guide (update it from `asagao agent-guide`)")
 	}
-	if strings.Contains(agentGuide, "手元のタスクの完了・書き直し・削除") {
+	if strings.Contains(agentGuide, "complete, rewrite or delete local-only tasks") {
 		t.Error("the guide lets an agent change any local-only task without asking, the user's too")
 	}
 	for _, cmd := range []string{"context --json", "task list --json", "--dry-run", "comment add"} {
@@ -226,15 +226,15 @@ func TestAgentGuideInDocs(t *testing.T) {
 	// sending only when asked; --dry-run for Asana's writes only; sent false is no unsent
 	// change when local_only; the MCP tools' arguments.
 	for _, want := range []string{
-		"task create <名前> --local-only", "task list --where local --json", "ASAGAO_ACTOR=agent",
-		"task send <desk:…>", "ユーザーに頼まれたときだけ。先に `--dry-run`",
-		"Asana に書く前に、同じコマンドに `--dry-run`", "手元だけのタスク（下記）への書き込みには要らない",
-		"`local_only` が true なら手元だけの書き込みで、送るものは無い",
-		"ほかの人が見る・担当する・期日を追うもの",
-		"`create_task` に `local_only: true`", "`list_tasks` の `where: \"local\"`",
+		"task create <name> --local-only", "task list --where local --json", "ASAGAO_ACTOR=agent",
+		"task send <desk:…>", "only when the user asks. Show the user the output of `--dry-run` first",
+		"Before writing to Asana, run the same command with `--dry-run`", "Writes to local-only tasks (below) do not need it",
+		"when `local_only` is true, the write was local only and there is nothing to send",
+		"what others will see, own or track by date",
+		"`create_task` and `local_only: true`", "`list_tasks` and `where: \"local\"`",
 		// only its own working notes, not the user's local-only tasks
-		"自分が作業メモとして作った手元のタスク（`--json` の `created_by` と `changed_by` が `cli:agent` か `mcp` で始まる）",
-		"ユーザーが作ったか書き直した手元のタスク（`tui`・`cli`）は、頼まれたときだけ変える",
+		"the local-only tasks you made as your own working notes (`created_by` and `changed_by` in `--json` start with `cli:agent` or `mcp`)",
+		"Change the local-only tasks the user made or rewrote (`tui`, `cli`) only when asked",
 	} {
 		if !strings.Contains(agentGuide, want) {
 			t.Errorf("the guide lacks %q", want)
@@ -245,6 +245,20 @@ func TestAgentGuideInDocs(t *testing.T) {
 	for _, want := range append([]string{"## 作業メモに手元のタスクを使う", desk.ActorEnv + "=agent", "list_tasks", `"where": "local"`}, desk.AgentEnvs...) {
 		if !strings.Contains(string(doc), want) {
 			t.Errorf("docs/agents.md lacks %q", want)
+		}
+	}
+	// The English version (docs-english, design.md 5 章) has the same guide and the same
+	// section.
+	en, err := os.ReadFile(filepath.Join("..", "..", "docs", "en", "agents.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(en), agentGuide) {
+		t.Error("docs/en/agents.md does not have the text of agent-guide (update it from `asagao agent-guide`)")
+	}
+	for _, want := range append([]string{"## Use local-only tasks for working notes", desk.ActorEnv + "=agent", "list_tasks", `"where": "local"`}, desk.AgentEnvs...) {
+		if !strings.Contains(string(en), want) {
+			t.Errorf("docs/en/agents.md lacks %q", want)
 		}
 	}
 }

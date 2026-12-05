@@ -35,12 +35,12 @@ func (a *app) taskRemoveCmd() *cobra.Command {
 	var yes bool
 	cmd := &cobra.Command{
 		Use:   "rm <gid>",
-		Short: "タスクを削除する（サブタスクも。--yes で確認）",
-		Long: "タスクをサブタスクごと Asana から削除します。Asana のごみ箱にしばらく残ります。\n" +
-			"送るまではタスクを一覧から隠すだけで、`asagao outbox discard` で取り消せます。\n" +
-			"まだ Asana に送っていないタスクは、その場で消えます。\n\n" +
-			"手元のタスク（desk:…）は、サブタスクとコメントごとその場で消えます（Asana には何も送りません）。\n" +
-			"消したものはバックアップに残し、TUI の「手元の動き」から戻せます。",
+		Short: "Delete a task (with its subtasks; confirm with --yes)",
+		Long: "Delete a task from Asana with its subtasks. It stays in Asana's trash for a while.\n" +
+			"Until it is sent, the task is only hidden from the lists, and `asagao outbox discard` undoes it.\n" +
+			"A task not sent to Asana yet is deleted at once.\n\n" +
+			"A local task (desk:…) is deleted at once with its subtasks and comments (nothing is sent to Asana).\n" +
+			"What is deleted is kept in a backup and can be put back from \"手元の動き\" (local activity) in the TUI.",
 		Example: `  asagao task rm 1203455468597469 --dry-run
   asagao task rm 1203455468597469 --yes`,
 		Args: cobra.ExactArgs(1),
@@ -74,7 +74,7 @@ func (a *app) taskRemoveCmd() *cobra.Command {
 			return a.reportWrite(cmd, st, taskWrite(gid, res), "削除しました: "+deleteSummary(plan))
 		},
 	}
-	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "確認なしで削除する")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Delete without asking")
 	return a.addDryRunFlag(cmd)
 }
 
@@ -83,8 +83,8 @@ func (a *app) taskParentCmd() *cobra.Command {
 	var none bool
 	var before, after string
 	cmd := &cobra.Command{
-		Use:   "parent <gid> (<親タスクの gid> | --none) [--before <gid> | --after <gid>]",
-		Short: "親タスクを付け替える（--none で普通のタスクに戻す）",
+		Use:   "parent <gid> (<parent-gid> | --none) [--before <gid> | --after <gid>]",
+		Short: "Change the parent task (--none makes it an ordinary task again)",
 		Example: `  asagao task parent 1203455468597469 1203455468590000
   asagao task parent 1203455468597469 1203455468590000 --after 1203455468591111
   asagao task parent 1203455468597469 --none`,
@@ -116,9 +116,9 @@ func (a *app) taskParentCmd() *cobra.Command {
 			return a.reportWrite(cmd, st, taskWrite(args[0], res), msg)
 		},
 	}
-	cmd.Flags().BoolVar(&none, "none", false, "親タスクから外す")
-	cmd.Flags().StringVar(&before, "before", "", "このサブタスクの前に入れる（gid）")
-	cmd.Flags().StringVar(&after, "after", "", "このサブタスクの後に入れる（gid）")
+	cmd.Flags().BoolVar(&none, "none", false, "Take it out of its parent task")
+	cmd.Flags().StringVar(&before, "before", "", "Put it before this subtask (gid)")
+	cmd.Flags().StringVar(&after, "after", "", "Put it after this subtask (gid)")
 	cmd.MarkFlagsMutuallyExclusive("before", "after")
 	return a.addDryRunFlag(cmd)
 }

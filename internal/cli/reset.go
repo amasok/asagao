@@ -21,11 +21,11 @@ func (a *app) resetCmd() *cobra.Command {
 	var force bool
 	cmd := &cobra.Command{
 		Use:   "reset",
-		Short: "ローカルのデータを初期化する（別の Asana アカウントで使うとき）",
-		Long: "タスク・プロジェクト・未送信の変更など、ローカルのデータをすべて消します。ログイン情報は消しません。\n" +
-			"次の sync で、ログイン中のアカウントのデータを取り込み直します。\n" +
-			"未送信の変更があるときは --force が必要です。消す前に、未送信の変更と破棄した変更の記録を\n" +
-			"JSON ファイルに自動で書き出します（書き出せなければ何も消しません）。",
+		Short: "Reset the local data (when using another Asana account)",
+		Long: "Delete all the local data: tasks, projects, changes not sent yet and so on. The login is kept.\n" +
+			"The next sync brings in the data of the logged-in account again.\n" +
+			"With changes not sent yet, --force is needed. Before deleting, the changes not sent yet and the record of discarded changes\n" +
+			"are written to a JSON file automatically (if that fails, nothing is deleted).",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
@@ -65,7 +65,7 @@ func (a *app) resetCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&force, "force", false, "未送信の変更があっても初期化する（自動でバックアップしてから消す）")
+	cmd.Flags().BoolVar(&force, "force", false, "Reset even with changes not sent yet (they are backed up automatically first)")
 	return cmd
 }
 

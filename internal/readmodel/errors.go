@@ -24,8 +24,8 @@ var ErrAccountChanged = errors.New("ログイン中の Asana アカウントが�
 // ErrNotLoggedIn is no Asana login: neither ASANA_TOKEN nor stored credentials
 // (internal/auth gives the same value under the same name; the entry points look at this
 // one, #104).
-var ErrNotLoggedIn = errors.New("ログインしていません。`asagao auth login --pat` で Personal Access Token（https://app.asana.com/0/my-apps" +
-	" で作成）を登録するか、`asagao auth login` で OAuth ログインしてください")
+var ErrNotLoggedIn = errors.New("not logged in. Save a Personal Access Token (made at https://app.asana.com/0/my-apps)" +
+	" with `asagao auth login --pat`, or log in with OAuth by `asagao auth login`")
 
 // ErrLoginReplaced is a running OAuth session finding the store now holds a login for
 // another (or an unknown) user (internal/auth gives the same value under the same name).

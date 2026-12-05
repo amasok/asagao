@@ -34,7 +34,7 @@ func (s *Server) New() *mcp.Server {
 			"so a milestone's subtasks come with their custom_fields in one call. A subtask's row has ancestors (its parents, the root first). " +
 			"where: github (or all) lists the items of the GitHub Projects the user syncs ([github] projects), after Asana's and the local-only ones, " +
 			"each with a \"github\" key; project also takes such a Project by its gh: id, name or owner/number, and group_by its single-select or iteration field. " +
-			"Their due date (due_on) is the project's date field named 期日, 締め切り, Due, Due date or Deadline. " +
+			"Their due date (due_on) is the project's date field named \"期日\" (due date), \"締め切り\" (deadline), Due, Due date or Deadline. " +
 			"Only the completion, due date, modified, query and assignee=me filters apply to them: with another (tag, section, custom field, another assignee) " +
 			"they are left out, said in note. " + githubTextNote + outNote}, s.listTasksTool)
 	addTool(srv, &mcp.Tool{Name: "search_tasks", Annotations: readOnly,
@@ -106,7 +106,7 @@ func (s *Server) New() *mcp.Server {
 				"(like My Tasks). With a project it goes to the given section or the project's first section. " +
 				"With parent it is created as a subtask of that task. " +
 				"local_only: true creates a local-only task (desk:, kept on this computer, never sent): in project (a local-only one) " +
-				"or in 作業メモ; a local-only parent or project makes one without it."}, s.createTask)
+				"or in \"作業メモ\" (work notes); a local-only parent or project makes one without it."}, s.createTask)
 		addTool(srv, &mcp.Tool{Name: "update_task", Annotations: write(true),
 			Description: "Update a task: complete/reopen it, rename it, change its description (Markdown), due date, " +
 				"assignee, tags, followers, likes, custom fields, dependencies (tasks it waits for / that wait for it), " +

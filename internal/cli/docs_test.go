@@ -1,0 +1,393 @@
+package cli
+
+import (
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/spf13/cobra"
+)
+
+// The commands the documents show (README.md, README.ja.md, docs/*.md, docs/en/*.md) are
+// commands asagao has, with the flags they have (docs-english, design.md 6 章). The part
+// that checks (checkDocs, docProblems) knows nothing of asagao but the name of the root
+// command, so that it can be copied to the other repositories.
+
+// docsSkip are the asagao "commands" in the documents that are not commands, by the
+// words docProblems reads ("asagao から" for "— asagao から `cli:agent` が作成"), with why.
+var docsSkip = map[string]string{
+	"asagao x": "cli.md: asagao <コマンド> stands for any command",
+}
+
+func TestDocsCommandsExist(t *testing.T) {
+	root := filepath.Join("..", "..")
+	files := []string{filepath.Join(root, "README.md"), filepath.Join(root, "README.ja.md")}
+	for _, pattern := range []string{"docs/*.md", "docs/en/*.md"} {
+		m, err := filepath.Glob(filepath.Join(root, pattern))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(m) == 0 {
+			t.Fatalf("no documents match %s: the check would read nothing there", pattern)
+		}
+		files = append(files, m...)
+	}
+	checkDocs(t, func() *cobra.Command { return NewRoot(Wiring{}) }, files, docsSkip)
+}
+
+// The check fails on what it is there to catch: a command that is not there, at the top
+// or below, and a flag the command does not have.
+func TestDocsCheckCatches(t *testing.T) {
+	newRoot := func() *cobra.Command { return NewRoot(Wiring{}) }
+	for _, doc := range []string{
+		"```sh\nasagao tsk list\n```\n",
+		"`asagao task lst`\n",
+		"```sh\nasagao task list --nope\n```\n",
+		"`pbpaste | asagao auth login --nope`\n",
+		"```sh\nclaude mcp add asana -- asagao mcpp\n```\n",
+		"`asagao task send --dry-run`\n", // task send takes a gid
+		"`asagao task show a b`\n",       // and only one
+		"`asagao task`\n",                // task does not run on its own
+		"| `asagao tsk \\| jq` | x |\n",  // in a table, \| is the pipe
+		"```sh\n$ asagao tsk list  # comment\n```\n",
+		"    ```sh\n    asagao tsk\n    ```\n", // a block in a list item
+		"`asagao tsk --help`\n",                // --help does not hide a wrong subcommand
+		"`asagao task lst -h`\n",
+		"```sh\nasagao task send\n```\n", // a block runs it: the gid is missing
+	} {
+		if got := docProblems(newRoot, "doc.md", doc, nil, map[string]bool{}); len(got) == 0 {
+			t.Errorf("no problem found in %q", doc)
+		}
+	}
+	for _, doc := range []string{
+		"```sh\nasagao task list --project 試作 --json | jq '.[] | .name'\n```\n",
+		"`pbpaste | asagao auth login --pat`\n",
+		"```sh\nclaude mcp add asana -- asagao mcp --read-only\n```\n",
+		"`asagao task show <gid> --json`\n",
+		"`asagao local export [--output <file>]`\n",
+		"`asagao auth migrate --to <keychain|1password|file>`\n",
+		"```sh\nasagao sync && asagao task list --where local; asagao --version\n```\n",
+		"```sh\nasagao auth login --pat   # paste the token\n```\n",
+		"```mermaid\nflowchart LR\n    asagao tsk\n```\n",
+		"`asagao task --help`\n",
+		"```sh\nasagao sync 2>/dev/null\n```\n",
+		"`asagao pr show [<タスクの gid> | <PR>] --json`\n",
+		"`asagao task send` (a command named in a sentence)\n",
+		"`ASAGAO_ACTOR=agent asagao task create x`\n",
+		"| `◇ amasok/1 asagao  12` | a screen |\n",
+		"`asagao`\n",
+		"go install github.com/amasok/asagao/cmd/asagao@latest\n",
+		"`asagao task ask <gid> --prompt-only \"質問\" \\| claude -p`\n",
+		"`asagao task field <gid> 優先度 高 --dry-run`\n",
+	} {
+		if got := docProblems(newRoot, "doc.md", doc, nil, map[string]bool{}); len(got) != 0 {
+			t.Errorf("problems found in %q: %v", doc, got)
+		}
+	}
+	// A skipped command is not checked, and a skip that is not used is told.
+	used := map[string]bool{}
+	if got := docProblems(newRoot, "doc.md", "`asagao tsk`\n", map[string]string{"asagao tsk": "made up"}, used); len(got) != 0 || !used["asagao tsk"] {
+		t.Errorf("the skip was not used: %v %v", got, used)
+	}
+}
+
+// checkDocs reads files and fails t for each command of the root newRoot builds that the
+// files show and that is not there (the root's name, then its subcommands' names), or
+// that takes other arguments or flags. skip are the commands not to check (by the words
+// after the placeholders are filled), with why; the ones no file shows fail t too.
+func checkDocs(t *testing.T, newRoot func() *cobra.Command, files []string, skip map[string]string) {
+	t.Helper()
+	used := map[string]bool{}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range docProblems(newRoot, filepath.ToSlash(f), string(b), skip, used) {
+			t.Error(p)
+		}
+	}
+	for k := range skip {
+		if !used[k] {
+			t.Errorf("docs skip %q is in no document: take it out of the table", k)
+		}
+	}
+}
+
+// docProblems checks the commands in one document (name, content); the skips it uses are
+// put in used.
+func docProblems(newRoot func() *cobra.Command, name, content string, skip map[string]string, used map[string]bool) []string {
+	rootName := newRoot().Name()
+	var out []string
+	for _, c := range docCode(content) {
+		for _, seg := range shellSegments(c.text) {
+			i := commandStart(seg, rootName)
+			if i < 0 {
+				continue
+			}
+			words := seg[i+1:]
+			key := strings.Join(seg[i:], " ")
+			if k, ok := skipOf(skip, key); ok {
+				used[k] = true
+				continue
+			}
+			if p := checkCommand(newRoot(), words, c.span); p != "" {
+				out = append(out, name+":"+strconv.Itoa(c.line)+": "+key+": "+p)
+			}
+		}
+	}
+	return out
+}
+
+// commandStart is where name starts a command in a segment: first, or after a prompt ($)
+// and NAME=value words (ASAGAO_ACTOR=agent asagao …). -1 when it does not: "asagao" in a
+// screen or in a sentence is not a command.
+func commandStart(seg []string, name string) int {
+	for i, w := range seg {
+		switch {
+		case w == name:
+			return i
+		case w == "$" && i == 0, isAssignment(w):
+		default:
+			return -1
+		}
+	}
+	return -1
+}
+
+func isAssignment(w string) bool {
+	k, _, ok := strings.Cut(w, "=")
+	if !ok || k == "" {
+		return false
+	}
+	for _, r := range k {
+		if !(r == '_' || r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9') {
+			return false
+		}
+	}
+	return true
+}
+
+// skipOf finds the skip whose words key starts with.
+func skipOf(skip map[string]string, key string) (string, bool) {
+	for k := range skip {
+		if key == k || strings.HasPrefix(key, k+" ") {
+			return k, true
+		}
+	}
+	return "", false
+}
+
+// checkCommand says what is wrong with running root with words ("" when nothing). When
+// named (a code span), a command alone (`asagao task send` in a sentence) is not checked
+// for its arguments: it names the command, it does not run it. In a code block it runs.
+func checkCommand(root *cobra.Command, words []string, named bool) string {
+	root.InitDefaultHelpCmd()
+	root.InitDefaultCompletionCmd()
+	root.InitDefaultVersionFlag()
+	cmd, rest, err := root.Find(words)
+	if err != nil {
+		return err.Error()
+	}
+	cmd.InitDefaultHelpFlag()
+	args := rest
+	if !cmd.DisableFlagParsing {
+		if err := cmd.ParseFlags(rest); err != nil {
+			return cmd.CommandPath() + ": " + err.Error()
+		}
+		args = cmd.Flags().Args()
+	}
+	// The root takes no arguments (cobra.NoArgs), so Find does not say that a word is not a
+	// subcommand: stop at the first word that is not (with --help too: asagao tsk --help).
+	if cmd.HasSubCommands() && len(args) > 0 {
+		return cmd.CommandPath() + " has no subcommand " + args[0]
+	}
+	if help, _ := cmd.Flags().GetBool("help"); help {
+		return ""
+	}
+	if cmd.HasSubCommands() && !cmd.Runnable() {
+		return cmd.CommandPath() + " does not run on its own: a subcommand is missing"
+	}
+	if named && len(rest) == 0 {
+		return ""
+	}
+	if err := cmd.ValidateArgs(args); err != nil {
+		return cmd.CommandPath() + ": " + err.Error()
+	}
+	return ""
+}
+
+// docCode is one line of a code block, or one code span, with its line in the document.
+type docCodeLine struct {
+	text string
+	line int
+	span bool // a code span (it may name a command without running it), not a block's line
+}
+
+// docCode returns the lines of the code blocks (not mermaid ones) and the code spans of
+// the other lines. A table's \| is taken as |.
+func docCode(content string) []docCodeLine {
+	var out []docCodeLine
+	fence, skipBlock := "", false
+	for n, line := range strings.Split(content, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if fence != "" {
+			if strings.HasPrefix(trimmed, fence) && strings.Trim(trimmed, "`~") == "" {
+				fence = ""
+				continue
+			}
+			if !skipBlock {
+				out = append(out, docCodeLine{line, n + 1, false})
+			}
+			continue
+		}
+		if f := fenceOf(trimmed); f != "" {
+			fence = f
+			skipBlock = strings.TrimSpace(trimmed[len(f):]) == "mermaid"
+			continue
+		}
+		for _, span := range codeSpans(line) {
+			out = append(out, docCodeLine{strings.ReplaceAll(span, `\|`, "|"), n + 1, true})
+		}
+	}
+	return out
+}
+
+// fenceOf is the fence a line opens (``` or more, ~~~ or more), or "".
+func fenceOf(line string) string {
+	for _, c := range []string{"`", "~"} {
+		n := len(line) - len(strings.TrimLeft(line, c))
+		if n >= 3 {
+			return line[:n]
+		}
+	}
+	return ""
+}
+
+// codeSpans returns the code spans of a line: `a`, “a `b` c“.
+func codeSpans(line string) []string {
+	var out []string
+	for i := 0; i < len(line); {
+		if line[i] != '`' {
+			i++
+			continue
+		}
+		n := 0
+		for i+n < len(line) && line[i+n] == '`' {
+			n++
+		}
+		tick := line[i : i+n]
+		end := strings.Index(line[i+n:], tick)
+		for end >= 0 && i+n+end+n < len(line) && line[i+n+end+n] == '`' { // a longer run is not the end
+			next := strings.Index(line[i+n+end+n+1:], tick)
+			if next < 0 {
+				end = -1
+				break
+			}
+			end += n + 1 + next
+		}
+		if end < 0 {
+			i += n
+			continue
+		}
+		out = append(out, strings.TrimSpace(line[i+n:i+n+end]))
+		i += n + end + n
+	}
+	return out
+}
+
+// shellSegments splits a line of shell into its simple commands' words: at |, ||, &&, ;
+// and at a -- standing alone (claude mcp add asana -- asagao mcp). Quotes are taken out;
+// <placeholder> becomes x and the brackets of [optional] parts are dropped; a word
+// starting with # starts a comment; redirections end the command's words.
+func shellSegments(line string) [][]string {
+	var segs [][]string
+	var cur []string
+	var word strings.Builder
+	inWord, ended, depth := false, false, 0
+	flush := func() {
+		if inWord {
+			w := word.String()
+			if !ended {
+				cur = append(cur, w)
+			}
+		}
+		word.Reset()
+		inWord = false
+	}
+	cut := func() {
+		flush()
+		if len(cur) > 0 {
+			segs = append(segs, cur)
+		}
+		cur, ended = nil, false
+	}
+	for i := 0; i < len(line); i++ {
+		c := line[i]
+		switch {
+		case c == '"' || c == '\'':
+			end := strings.IndexByte(line[i+1:], c)
+			if end < 0 {
+				end = len(line) - i - 1
+			}
+			word.WriteString(`"` + line[i+1:i+1+end])
+			inWord = true
+			i += end + 1
+		case c == '<' && !inWord && i+1 < len(line) && line[i+1] != ' ' && line[i+1] != '<' && line[i+1] != '(':
+			end := strings.IndexByte(line[i:], '>')
+			if end < 0 {
+				end = len(line) - i - 1
+			}
+			word.WriteString("x")
+			inWord = true
+			i += end
+		case c == ' ' || c == '\t':
+			flush()
+		case c == '#' && !inWord:
+			cut()
+			return segs
+		case c == '|' && depth > 0: // [<gid> | <PR>]: the first of the choices
+			end := strings.IndexByte(line[i:], ']')
+			if end < 0 {
+				end = len(line) - i
+			}
+			flush()
+			i += end - 1
+		case c == '|' || c == ';' || (c == '&' && i+1 < len(line) && line[i+1] == '&'):
+			cut()
+			if i+1 < len(line) && (line[i+1] == '|' || line[i+1] == '&') {
+				i++
+			}
+		case c == '>' || (c == '<' && !inWord):
+			if inWord && strings.Trim(word.String(), "0123456789&") == "" { // 2>/dev/null: the 2 is no argument
+				word.Reset()
+				inWord = false
+			}
+			flush()
+			ended = true
+		case c == '[': // the brackets of [optional] parts are dropped
+			depth++
+		case c == ']':
+			depth = max(0, depth-1)
+		default:
+			word.WriteByte(c)
+			inWord = true
+		}
+		if !inWord && len(cur) > 0 && cur[len(cur)-1] == "--" {
+			cur = cur[:len(cur)-1]
+			cut()
+		}
+	}
+	cut()
+	for i, s := range segs {
+		for j, w := range s {
+			segs[i][j] = strings.ReplaceAll(w, `"`, "")
+		}
+	}
+	return segs
+}

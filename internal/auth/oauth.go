@@ -72,8 +72,8 @@ func Login(ctx context.Context, oc *oauth2.Config, opt LoginOptions) (*oauth2.To
 	if opt.Manual {
 		oc.RedirectURL = OOBRedirect
 		u := authCodeURL(oc, state, authOpts)
-		opt.Out("次の URL をブラウザで開き、表示されたコードを貼り付けてください:\n\n  %s\n\n", u)
-		code, err = opt.Prompt("コード: ")
+		opt.Out("Open this URL in a browser and paste the code it shows:\n\n  %s\n\n", u)
+		code, err = opt.Prompt("Code: ")
 		if err != nil {
 			return nil, err
 		}
@@ -85,7 +85,7 @@ func Login(ctx context.Context, oc *oauth2.Config, opt LoginOptions) (*oauth2.To
 		}
 	}
 	if code == "" {
-		return nil, errors.New("認可コードが空です")
+		return nil, errors.New("the authorization code is empty")
 	}
 	return oc.Exchange(ctx, code, oauth2.VerifierOption(verifier))
 }
@@ -94,7 +94,7 @@ func receiveCode(ctx context.Context, oc *oauth2.Config, state string, authOpts 
 	addr := strings.TrimPrefix(strings.TrimSuffix(oc.RedirectURL, "/callback"), "http://")
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		return "", fmt.Errorf("コールバック用ポートを開けません (%s): %w。auth.redirect_port を変えるか --manual を使ってください", addr, err)
+		return "", fmt.Errorf("cannot open the callback port (%s): %w. Change auth.redirect_port or use --manual", addr, err)
 	}
 	handler, results := callbackHandler(state)
 	mux := http.NewServeMux()
@@ -109,9 +109,9 @@ func receiveCode(ctx context.Context, oc *oauth2.Config, state string, authOpts 
 
 	u := authCodeURL(oc, state, authOpts)
 	if opt.NoBrowser || browser.Open(u) != nil {
-		opt.Out("次の URL をブラウザで開いてください:\n\n  %s\n\n", u)
+		opt.Out("Open this URL in a browser:\n\n  %s\n\n", u)
 	} else {
-		opt.Out("ブラウザでログインしてください（開かない場合: %s）\n", u)
+		opt.Out("Log in in the browser (if it did not open: %s)\n", u)
 	}
 
 	select {
@@ -120,7 +120,7 @@ func receiveCode(ctx context.Context, oc *oauth2.Config, state string, authOpts 
 	case <-ctx.Done():
 		return "", ctx.Err()
 	case <-time.After(5 * time.Minute):
-		return "", errors.New("ログインがタイムアウトしました")
+		return "", errors.New("the login timed out")
 	}
 }
 
@@ -140,21 +140,21 @@ func callbackHandler(state string) (http.Handler, <-chan callbackResult) {
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		if q.Get("state") != state {
-			http.Error(w, "asagao: state が一致しません。asagao に表示された URL からログインし直してください。", http.StatusBadRequest)
+			http.Error(w, "asagao: the state does not match. Log in again from the URL asagao showed.", http.StatusBadRequest)
 			return
 		}
 		first := false
 		once.Do(func() { first = true })
 		if !first {
-			http.Error(w, "asagao: このログインはすでに処理されています。", http.StatusConflict)
+			http.Error(w, "asagao: this login was already handled.", http.StatusConflict)
 			return
 		}
 		var res callbackResult
 		if e := q.Get("error"); e != "" {
 			http.Error(w, e, http.StatusBadRequest)
-			res.err = fmt.Errorf("認可が拒否されました: %s %s", e, q.Get("error_description"))
+			res.err = fmt.Errorf("authorization was denied: %s %s", e, q.Get("error_description"))
 		} else {
-			fmt.Fprintln(w, "asagao: ログインしました。このタブは閉じて構いません。")
+			fmt.Fprintln(w, "asagao: logged in. You can close this tab.")
 			res.code = q.Get("code")
 		}
 		ch <- res // buffered and sent once: never blocks

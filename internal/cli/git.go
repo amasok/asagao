@@ -28,11 +28,11 @@ import (
 func (a *app) gitCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "git",
-		Short: "git のコミットメッセージからタスクにコメント・完了する",
-		Long: "コミットメッセージの #<タスクID> でタスクにコメントし、fixes #<タスクID> で完了にします。\n" +
-			"#<数字> は 10 桁以上のときだけタスク ID として読みます（#123 のような GitHub の Issue 番号は読みません）。\n" +
-			"短い ID は asana#<タスクID> と書きます。完了にするキーワードは fix / fixes / fixed / close / closes / closed /\n" +
-			"resolve / resolves / resolved（大文字小文字を問わず、同じ行で ID の直前）。",
+		Short: "Comment on and complete tasks from git commit messages",
+		Long: "#<task-id> in a commit message comments on the task, and fixes #<task-id> completes it.\n" +
+			"#<number> is read as a task ID only when it has 10 digits or more (GitHub Issue numbers such as #123 are not read).\n" +
+			"Write a short ID as asana#<task-id>. The keywords that complete a task are fix / fixes / fixed / close / closes / closed /\n" +
+			"resolve / resolves / resolved (in any case, right before the ID on the same line).",
 	}
 	cmd.AddCommand(a.gitScanCmd(), a.gitInstallHookCmd(), a.gitUninstallHookCmd())
 	return cmd
@@ -65,12 +65,12 @@ func (a *app) gitScanCmd() *cobra.Command {
 	var dir string
 	var offline, hook bool
 	cmd := &cobra.Command{
-		Use:   "scan [<コミット>|<範囲>...]",
-		Short: "コミットのメッセージを読んで、参照しているタスクにコメント・完了する",
-		Long: "コミット（省略時は HEAD）のメッセージにあるタスク ID のタスクにコメントし、fixes #<タスクID> なら完了にします。\n" +
-			"main..HEAD のような範囲も渡せます。変更は outbox に積んで、オンラインならすぐ送ります。\n" +
-			"同じコミットを何度読んでも、コメントは 1 つだけです（コメントの末尾の asagao-git: <コミット> で見分けます）。\n" +
-			"オンラインなら、判断の前にタスクを Asana から取り直します。",
+		Use:   "scan [<commit>|<range>...]",
+		Short: "Read commit messages and comment on or complete the tasks they refer to",
+		Long: "Comment on the tasks whose IDs are in the message of a commit (HEAD when omitted), and complete them for fixes #<task-id>.\n" +
+			"A range such as main..HEAD works too. The changes are queued in the outbox and sent at once when online.\n" +
+			"However often a commit is read, there is one comment (told apart by asagao-git: <commit> at the end of the comment).\n" +
+			"Online, the tasks are fetched again from Asana before deciding.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				args = []string{"HEAD"}
@@ -84,10 +84,10 @@ func (a *app) gitScanCmd() *cobra.Command {
 			return err
 		},
 	}
-	cmd.Flags().StringVarP(&dir, "repo", "C", ".", "git リポジトリのフォルダ")
-	cmd.Flags().BoolVar(&offline, "offline", false, "Asana に問い合わせず、ローカルストアだけで判断して outbox に積む（送るのは次の sync）")
+	cmd.Flags().StringVarP(&dir, "repo", "C", ".", "Folder of the git repository")
+	cmd.Flags().BoolVar(&offline, "offline", false, "Do not ask Asana; decide from the local store alone and queue in the outbox (sent at the next sync)")
 	a.addDryRunFlag(cmd) // #3: the commits are handled on a throwaway copy of the store
-	cmd.Flags().BoolVar(&hook, "hook", false, "post-commit hook から呼ぶ（rebase などで作られたコミットは飛ばす。Asana から取り直さず、送信は短く 1 回だけ試す。失敗しても 0 で終わる）")
+	cmd.Flags().BoolVar(&hook, "hook", false, "Called from the post-commit hook (skips commits made by rebase and the like; does not fetch from Asana again, tries sending once, briefly; exits 0 even on failure)")
 	_ = cmd.Flags().MarkHidden("hook")
 	return cmd
 }
@@ -413,9 +413,9 @@ func (a *app) gitInstallHookCmd() *cobra.Command {
 	var dir string
 	cmd := &cobra.Command{
 		Use:   "install-hook",
-		Short: "コミットのたびに git scan を呼ぶ post-commit hook を入れる",
-		Long: "post-commit hook を入れて、コミットのたびにそのメッセージでタスクにコメント・完了します。\n" +
-			"すでにほかの post-commit hook があるときは上書きせず、足す 1 行を表示します。",
+		Short: "Install a post-commit hook that runs git scan on every commit",
+		Long: "Install a post-commit hook, so that every commit comments on or completes tasks by its message.\n" +
+			"When there is another post-commit hook already, it is not overwritten; the line to add is shown instead.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			path, err := gitrepo.HookPath(cmd.Context(), dir)
@@ -455,7 +455,7 @@ func (a *app) gitInstallHookCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVarP(&dir, "repo", "C", ".", "git リポジトリのフォルダ")
+	cmd.Flags().StringVarP(&dir, "repo", "C", ".", "Folder of the git repository")
 	return cmd
 }
 
@@ -509,7 +509,7 @@ func (a *app) gitUninstallHookCmd() *cobra.Command {
 	var dir string
 	cmd := &cobra.Command{
 		Use:   "uninstall-hook",
-		Short: "install-hook で入れた post-commit hook を外す",
+		Short: "Remove the post-commit hook install-hook installed",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			path, err := gitrepo.HookPath(cmd.Context(), dir)
@@ -538,6 +538,6 @@ func (a *app) gitUninstallHookCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVarP(&dir, "repo", "C", ".", "git リポジトリのフォルダ")
+	cmd.Flags().StringVarP(&dir, "repo", "C", ".", "Folder of the git repository")
 	return cmd
 }

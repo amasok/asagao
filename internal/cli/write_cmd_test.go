@@ -267,7 +267,7 @@ func TestSyncCommandOffline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"最終同期: 未同期", "タスク 2（未完了 2）", "未送信 1"} {
+	for _, want := range []string{"Last sync: never", "tasks 2 (2 open)", "not sent 1"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("status lacks %q:\n%s", want, out)
 		}

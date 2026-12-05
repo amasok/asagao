@@ -25,14 +25,14 @@ import (
 func (a *app) taskAskCmd() *cobra.Command {
 	var promptOnly bool
 	cmd := &cobra.Command{
-		Use:   "ask <gid> [質問...]",
-		Short: "タスクについて、設定 [agent] のエージェントに質問する",
-		Long: "質問と、タスクの詳細・コメント・サブタスク・親を 1 つの文章にまとめて、設定 [agent] の command に標準入力で渡し、\n" +
-			"答え (標準出力) をそのまま出します。答えはどこにも保存しません。\n" +
-			"質問を引数で書かないときは、標準入力から読みます (端末でないとき)。\n" +
-			"--prompt-only は、まとめた文章を出すだけで何も動かしません ([agent] がなくても使えます)。",
-		Example: "  asagao task ask 1201234567890 \"何を決めればいい？\"\n" +
-			"  asagao task ask 1201234567890 --prompt-only \"返信を書いて\" | claude -p",
+		Use:   "ask <gid> [question...]",
+		Short: "Ask the agent of [agent] in the settings about a task",
+		Long: "Put the question and the task's details, comments, subtasks and parent into one text, pass it on stdin to the command of [agent] in the settings,\n" +
+			"and print its answer (its stdout) as it is. The answer is not saved anywhere.\n" +
+			"Without a question in the arguments, it is read from stdin (when stdin is not a terminal).\n" +
+			"--prompt-only only prints the text and runs nothing (it works without [agent]).",
+		Example: "  asagao task ask 1201234567890 \"What needs deciding?\"\n" +
+			"  asagao task ask 1201234567890 --prompt-only \"Draft a reply\" | claude -p",
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			question, err := askQuestionArg(cmd, args[1:])
@@ -42,7 +42,7 @@ func (a *app) taskAskCmd() *cobra.Command {
 			return a.runTaskAsk(cmd, args[0], question, promptOnly)
 		},
 	}
-	cmd.Flags().BoolVar(&promptOnly, "prompt-only", false, "まとめた文章を出すだけで、エージェントを動かさない")
+	cmd.Flags().BoolVar(&promptOnly, "prompt-only", false, "Only print the text; do not run the agent")
 	return cmd
 }
 

@@ -160,8 +160,8 @@ func TestAttackSyncGitHubFailuresLeaveAsana(t *testing.T) {
 			t.Errorf("%s: providers[0].error = %q, want it to say %q", name, msg, c.want)
 		}
 		lines := strings.Split(strings.TrimRight(errOut, "\n"), "\n")
-		if len(lines) != 1 || !strings.HasPrefix(lines[0], "注意: ") || strings.ContainsRune(errOut, 0x1b) {
-			t.Errorf("%s: stderr = %q, want one 注意 line without control characters", name, errOut)
+		if len(lines) != 1 || !strings.HasPrefix(lines[0], "Note: ") || strings.ContainsRune(errOut, 0x1b) {
+			t.Errorf("%s: stderr = %q, want one Note line without control characters", name, errOut)
 		}
 		if strings.Contains(out+errOut, ghAttackToken) {
 			t.Errorf("%s: the token is in the output", name)
@@ -169,7 +169,7 @@ func TestAttackSyncGitHubFailuresLeaveAsana(t *testing.T) {
 	}
 	// Not --json: the same, with Asana's progress lines on stderr as always.
 	_, errOut, err = runSyncWith(t, wiringTo(boom.URL+"/graphql", boom.Client()), true, false)
-	if err != nil || strings.Count(errOut, "注意:") != 1 || strings.Contains(errOut, ghAttackToken) {
+	if err != nil || strings.Count(errOut, "Note:") != 1 || strings.Contains(errOut, ghAttackToken) {
 		t.Errorf("text mode: %v\n%s", err, errOut)
 	}
 }

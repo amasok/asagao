@@ -22,7 +22,7 @@ import (
 )
 
 func (a *app) taskCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "task", Short: "タスクの一覧・詳細・作成・完了"}
+	cmd := &cobra.Command{Use: "task", Short: "List, show, create and complete tasks"}
 	cmd.AddCommand(a.taskListCmd(), a.taskShowCmd(), a.taskCreateCmd(),
 		a.taskCompleteCmd("complete", true), a.taskCompleteCmd("reopen", false), a.taskMoveCmd(), a.taskAssignCmd(), a.taskTagCmd(),
 		a.taskRemoveCmd(), a.taskParentCmd(), a.taskSendCmd(), a.taskCopyLocalCmd(), a.taskAskCmd())
@@ -38,18 +38,18 @@ type listFlags struct {
 }
 
 func (f *listFlags) register(cmd *cobra.Command, defaultAssignee string) {
-	cmd.Flags().StringVar(&f.assignee, "assignee", defaultAssignee, `担当者: "me"、"any"（全員）、またはユーザーの gid`)
-	cmd.Flags().StringVar(&f.project, "project", "", "プロジェクト（gid または名前。部分一致可）")
-	cmd.Flags().StringVar(&f.section, "section", "", "セクション（gid または名前。--project と併用）")
-	cmd.Flags().StringVar(&f.tag, "tag", "", "タグ（名前または gid）")
-	cmd.Flags().StringVar(&f.field, "field", "", `カスタムフィールドの値: "優先度=高"（"優先度" だけなら値があるもの）`)
-	cmd.Flags().StringVar(&f.dueBefore, "due-before", "", "期日がこの日以前（YYYY-MM-DD / today / tomorrow / +Nd）")
-	cmd.Flags().StringVar(&f.dueAfter, "due-after", "", "期日がこの日以降（YYYY-MM-DD / today / tomorrow / +Nd）")
-	cmd.Flags().BoolVar(&f.overdue, "overdue", false, "期限切れの未完了タスク")
-	cmd.Flags().BoolVar(&f.completed, "completed", false, "完了済みのタスクだけ")
-	cmd.Flags().BoolVar(&f.all, "all", false, "完了・未完了の両方")
-	cmd.Flags().IntVar(&f.limit, "limit", 0, "最大件数（0 = 無制限）")
-	cmd.Flags().IntVar(&f.modifiedWithin, "modified-within", 0, "直近 N 日に更新されたタスクを新しい順に（最近の更新）")
+	cmd.Flags().StringVar(&f.assignee, "assignee", defaultAssignee, `Assignee: "me", "any" (everyone), or a user's gid`)
+	cmd.Flags().StringVar(&f.project, "project", "", "Project (gid or name; part of the name is enough)")
+	cmd.Flags().StringVar(&f.section, "section", "", "Section (gid or name; with --project)")
+	cmd.Flags().StringVar(&f.tag, "tag", "", "Tag (name or gid)")
+	cmd.Flags().StringVar(&f.field, "field", "", `Custom field value: "Priority=High" ("Priority" alone: tasks with any value)`)
+	cmd.Flags().StringVar(&f.dueBefore, "due-before", "", "Due on or before this date (YYYY-MM-DD / today / tomorrow / +Nd)")
+	cmd.Flags().StringVar(&f.dueAfter, "due-after", "", "Due on or after this date (YYYY-MM-DD / today / tomorrow / +Nd)")
+	cmd.Flags().BoolVar(&f.overdue, "overdue", false, "Overdue incomplete tasks")
+	cmd.Flags().BoolVar(&f.completed, "completed", false, "Completed tasks only")
+	cmd.Flags().BoolVar(&f.all, "all", false, "Both completed and incomplete tasks")
+	cmd.Flags().IntVar(&f.limit, "limit", 0, "Maximum number of tasks (0 = no limit)")
+	cmd.Flags().IntVar(&f.modifiedWithin, "modified-within", 0, "Tasks modified in the last N days, newest first (recent changes)")
 }
 
 // spec converts flags to a filter spec. The default assignee (defaultAssignee) applies when
@@ -87,7 +87,7 @@ func whereFlag(s string, def usecase.Where) (usecase.Where, error) {
 }
 
 // whereHelp is the help of --where.
-const whereHelp = "どのタスクを読むか: asana（Asana のタスク）・local（手元だけのタスク）・github（GitHub の Project の Item）・all（全部）"
+const whereHelp = "Which tasks to read: asana (Asana tasks), local (local-only tasks), github (Items of GitHub Projects) or all"
 
 // unappliedFlags are the flags of the filters the items of GitHub's Projects cannot have.
 var unappliedFlags = map[string]string{"tag": "--tag", "section": "--section", "field": "--field", "assignee": "--assignee", "parent": "親タスク"}
@@ -130,25 +130,25 @@ func (a *app) taskListCmd() *cobra.Command {
 	var subtasks bool
 	cmd := &cobra.Command{
 		Use:   "list",
-		Short: "タスクを一覧表示する（ローカルストアから。デフォルトは自分の未完了タスク。.asana.json があればそのプロジェクトの未完了タスク）",
-		Long: "ローカルストアのタスクを一覧表示します。\n\n" +
-			"--where で、Asana のタスク（asana。既定）・手元だけのタスク（local）・GitHub の Project の Item（github）・全部（all）を選びます。\n" +
-			"手元だけのタスクには担当者がないので、local と all では担当者の既定（自分）を当てません（--assignee を指定すると出ません）。\n" +
-			"GitHub の Item にも担当者の既定を当てません（--assignee me のときだけ、自分が担当の Item に絞ります）。\n" +
-			"GitHub の Item に効く絞り込みは、完了・期日（期日のフィールドがある Project だけ）・--assignee me・更新日だけです。\n" +
-			"ほかの絞り込み（--tag・--section・--field・ほかの人の --assignee）を付けると、GitHub の Item は出さず標準エラーに知らせます。\n" +
-			"テキストでは手元のタスクの行頭に ⌂、GitHub の Item の「どこ」に ◇ を付けます。--json では local_only・changed_by・changed_at、\n" +
-			"GitHub の Item には github のキーが付きます。\n\n" +
-			"--type で種類（milestone・approval・task）に絞ります。--include-subtasks を付けると、各タスクのすぐ後ろに、\n" +
-			"その下のサブタスク（孫以下も）を同じ形の行で並べます（テキストでは字下げ）。ほかの絞り込みは上の行を選ぶのにだけ効き、\n" +
-			"完了・未完了（--completed・--all）はサブタスクにも効きます。--limit はサブタスクも数えます。Asana のタスクだけで使えます。\n\n" +
-			"--output のファイルには、--json と同じ JSON を書きます（自分だけが読める 0600。書き終えてから入れ替えるので、\n" +
-			"読み手が書きかけを読むことはありません。シンボリックリンクには書きません）。件数は標準エラーに出します。",
+		Short: "List tasks (from the local store; by default your incomplete tasks; with .asana.json, that project's incomplete tasks)",
+		Long: "List the tasks in the local store.\n\n" +
+			"--where chooses Asana tasks (asana, the default), local-only tasks (local), Items of GitHub Projects (github) or all of them (all).\n" +
+			"Local-only tasks have no assignee, so local and all do not apply the default assignee (you); with --assignee they are not listed.\n" +
+			"GitHub Items do not get the default assignee either (only --assignee me narrows them to the Items assigned to you).\n" +
+			"The filters that work on GitHub Items are completion, due date (only in Projects with a date field), --assignee me and modified date.\n" +
+			"With other filters (--tag, --section, --field, --assignee of someone else) GitHub Items are left out, and stderr says so.\n" +
+			"In text, a local task's line starts with ⌂, and a GitHub Item's place has ◇. With --json, local tasks have local_only, changed_by and changed_at,\n" +
+			"and GitHub Items have a github key.\n\n" +
+			"--type narrows by type (milestone, approval, task). --include-subtasks lists, right after each task,\n" +
+			"its subtasks (and theirs, all the way down) in lines of the same form (indented in text). The other filters only choose the top lines;\n" +
+			"completion (--completed, --all) applies to subtasks too. --limit counts subtasks as well. Asana tasks only.\n\n" +
+			"--output writes the same JSON as --json to the file (0600, readable only by you; written in full and then swapped in,\n" +
+			"so a reader never sees half of it; never written through a symbolic link). The count goes to stderr.",
 		Example: `  asagao task list
   asagao task list --due-before +7d
-  asagao task list --project 新居 --json
-  asagao task list --project 新居 --type milestone --include-subtasks
-  asagao task list --project 新居 --group-by ステータス
+  asagao task list --project Home --json
+  asagao task list --project Home --type milestone --include-subtasks
+  asagao task list --project Home --group-by Status
   asagao task list --where local --json
   asagao task list --where github --project amasok/1 --group-by Status`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -285,11 +285,11 @@ func (a *app) taskListCmd() *cobra.Command {
 	}
 	f.register(cmd, "me")
 	cmd.Flags().StringVar(&whereArg, "where", usecase.ListWhere.String(), whereHelp)
-	cmd.Flags().StringVar(&groupBy, "group-by", "", `プロジェクトのタスクを分けて出す: "section"、"assignee"、または単一選択のカスタムフィールド（名前または gid。--project と併用）。GitHub の Project では単一選択と Iteration のフィールド`)
-	cmd.Flags().BoolVar(&offline, "offline", false, "Asana に問い合わせない（タスクをまだ取得していないプロジェクトも、その場で取りにいかない）")
-	cmd.Flags().StringVar(&typeArg, "type", "", "種類で絞る: milestone（マイルストーン）・approval（承認）・task（ふつうのタスク）")
-	cmd.Flags().BoolVar(&subtasks, "include-subtasks", false, "各タスクの下のサブタスク（孫以下も）を、すぐ後ろに並べる（Asana のタスクだけ）")
-	cmd.Flags().StringVarP(&output, "output", "o", "", "--json と同じ JSON をこのファイルに書き出す（0600 で作り、まるごと入れ替える。- は標準出力）")
+	cmd.Flags().StringVar(&groupBy, "group-by", "", `Group the project's tasks: "section", "assignee", or a single-select custom field (name or gid; with --project). In a GitHub Project, a single-select or Iteration field`)
+	cmd.Flags().BoolVar(&offline, "offline", false, "Do not ask Asana (not even for a project whose tasks have not been fetched yet)")
+	cmd.Flags().StringVar(&typeArg, "type", "", "Narrow by type: milestone, approval or task (an ordinary task)")
+	cmd.Flags().BoolVar(&subtasks, "include-subtasks", false, "List each task's subtasks (all the way down) right after it (Asana tasks only)")
+	cmd.Flags().StringVarP(&output, "output", "o", "", "Write the same JSON as --json to this file (created 0600 and replaced whole; - for stdout)")
 	a.registerRedact(cmd)
 	return cmd
 }
@@ -299,14 +299,14 @@ func (a *app) searchCmd() *cobra.Command {
 	var remote, offline bool
 	var whereArg string
 	cmd := &cobra.Command{
-		Use:   "search <キーワード>...",
-		Short: "タスク名・説明・コメントを全文検索する（ローカルストアから。--remote で Asana も）",
-		Long: "ローカルストアのタスクを、名前・説明・コメントで全文検索します。\n" +
-			"--remote を付けると Asana でも探し、キャッシュにないタスク（同期していないプロジェクト、古い完了タスク）も\n" +
-			"見つけてキャッシュに入れます。ワークスペースのプランに検索 API がない（Asana が 402 を返す）ときは、\n" +
-			"タスク名の先頭で探します（typeahead。説明やコメントでは探せません）。Asana に届かなければ、ローカルの結果だけを出します。",
-		Example: `  asagao search 牛乳
-  asagao search 請求書 --remote --all`,
+		Use:   "search <keyword>...",
+		Short: "Full-text search of task names, descriptions and comments (in the local store; --remote for Asana too)",
+		Long: "Search the tasks in the local store by name, description and comments.\n" +
+			"With --remote, Asana is searched too, and tasks not in the cache (projects not synced, old completed tasks)\n" +
+			"are found and put in the cache. When the workspace's plan has no search API (Asana returns 402),\n" +
+			"it searches the start of task names (typeahead; not descriptions or comments). When Asana cannot be reached, only the local results are shown.",
+		Example: `  asagao search milk
+  asagao search invoice --remote --all`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			where, err := whereFlag(whereArg, usecase.SearchWhere)
@@ -359,9 +359,9 @@ func (a *app) searchCmd() *cobra.Command {
 	}
 	f.register(cmd, "any")
 	cmd.Flags().StringVar(&whereArg, "where", usecase.SearchWhere.String(), whereHelp)
-	cmd.Flags().BoolVar(&remote, "remote", false, "Asana でも探す（見つけたタスクはキャッシュに入る）")
+	cmd.Flags().BoolVar(&remote, "remote", false, "Search Asana too (the tasks found go into the cache)")
 	a.registerRedact(cmd)
-	cmd.Flags().BoolVar(&offline, "offline", false, "Asana に問い合わせない（--project のタスクをまだ取得していなくても、その場で取りにいかない）")
+	cmd.Flags().BoolVar(&offline, "offline", false, "Do not ask Asana (not even when the tasks of --project have not been fetched yet)")
 	return cmd
 }
 
@@ -427,10 +427,10 @@ func (a *app) taskShowCmd() *cobra.Command {
 	var offline bool
 	cmd := &cobra.Command{
 		Use:   "show [<gid>]",
-		Short: "タスクの詳細（サブタスク・コメント込み）を表示する",
-		Long: "オンラインなら Asana から最新の詳細を取得してローカルストアを更新してから表示します。\n" +
-			"取得できない場合や --offline のときはローカルストアの内容を表示します。\n" +
-			"gid を省くと .asana.json のタスクを表示します。",
+		Short: "Show a task's details (with subtasks and comments)",
+		Long: "Online, the latest details are fetched from Asana and saved in the local store before they are shown.\n" +
+			"When they cannot be fetched, or with --offline, what the local store has is shown.\n" +
+			"Without a gid, the task of .asana.json is shown.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := a.checkRedact(""); err != nil {
@@ -528,7 +528,7 @@ func (a *app) taskShowCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&offline, "offline", false, "Asana に問い合わせず、ローカルストアだけで表示する")
+	cmd.Flags().BoolVar(&offline, "offline", false, "Do not ask Asana; show only what the local store has")
 	a.registerRedact(cmd)
 	return cmd
 }

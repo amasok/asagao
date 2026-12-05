@@ -117,6 +117,7 @@ func (e *TemplatePlanError) Unwrap() error { return e.Err }
 
 // InboxUnavailableMessage explains (in Japanese) why the inbox shows recent updates
 // instead, and what to do about it. scopes is config auth.scopes (empty: full permissions).
+// sync's output has an English copy (internal/cli/sync.go inboxUnavailableLine): change both.
 func InboxUnavailableMessage(st InboxState, scopes []string) string {
 	switch st.Status {
 	case InboxOK:

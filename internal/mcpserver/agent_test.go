@@ -123,7 +123,7 @@ func TestPromptScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(text, "今日は 2026-11-13") || !strings.Contains(text, `assignee: "me"`) || strings.Contains(text, "project:") {
+	if !strings.Contains(text, "Today is 2026-11-13") || !strings.Contains(text, `assignee: "me"`) || strings.Contains(text, "project:") {
 		t.Errorf("standup for my tasks:\n%s", text)
 	}
 	text, err = getPrompt(t, cs, "triage_overdue", map[string]string{"project": "新居"})
@@ -143,13 +143,13 @@ func TestPromptScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`project: "p1"`, file, "「住民票を移す」（gid 1002）", "create_status_update"} {
+	for _, want := range []string{`project: "p1"`, file, `"住民票を移す" (gid 1002)`, "create_status_update"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("weekly review lacks %q:\n%s", want, text)
 		}
 	}
 	// the argument wins over .asana.json
-	if text, _ := getPrompt(t, cs, "standup", map[string]string{"project": "p1"}); strings.Contains(text, file+" で指定") {
+	if text, _ := getPrompt(t, cs, "standup", map[string]string{"project": "p1"}); strings.Contains(text, "as "+file+" says") {
 		t.Errorf("an explicit project said to come from the file:\n%s", text)
 	}
 }
@@ -162,10 +162,10 @@ func TestPromptsReadOnly(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := strings.Contains(text, "読み取り専用"); got != ro {
+		if got := strings.Contains(text, "read-only"); got != ro {
 			t.Errorf("read-only %v:\n%s", ro, text)
 		}
-		if got := strings.Contains(text, "了承を得てから"); got == ro {
+		if got := strings.Contains(text, "approval first"); got == ro {
 			t.Errorf("read-only %v: should ask before writing:\n%s", ro, text)
 		}
 	}
@@ -179,12 +179,12 @@ func TestAskTaskPrompt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"## 質問\n何を決める？", "名前: ソファを買う / gid: t1", "道具を呼ばないでください", "<<<ASAGAO-TASK-"} {
+	for _, want := range []string{"## Question\n何を決める？", "Name: ソファを買う / gid: t1", "Do not call tools", "<<<ASAGAO-TASK-"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("ask_task lacks %q:\n%s", want, text)
 		}
 	}
-	if strings.Contains(text, "コマンドを動かしたりしないでください") {
+	if strings.Contains(text, "run commands") {
 		t.Errorf("ask_task has the command's preface:\n%s", text)
 	}
 	for _, args := range []map[string]string{{"question": "x"}, {"task": "t1"}, {"task": "gh:PVTI_x", "question": "x"}, {"task": "nope", "question": "x"}} {

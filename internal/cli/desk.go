@@ -53,21 +53,21 @@ func (a *app) taskSendCmd() *cobra.Command {
 	var project, section, parent, ghProject, issueRepo, status string
 	var myTasks, noSubtasks, withComments, withSubtaskFields bool
 	cmd := &cobra.Command{
-		Use:   "send <desk:…> [--project <プロジェクト> [--section <セクション>] | --parent <gid> | --my-tasks | --github-project <owner/番号> [--issue-repo <owner/name>] [--status <Status>]] [--no-subtasks] [--with-comments] [--with-subtask-fields]",
-		Short: "手元のタスクを Asana か GitHub に上げる（ほかの人に見えるようになる。ユーザーに頼まれたときだけ）",
-		Long: "手元だけのタスク（desk:…）を、サブタスクごと Asana のタスクにします。上げたあとは Asana の gid を使います。\n" +
-			"行き先は --project（と --section）・--parent・--my-tasks・--github-project のどれか 1 つを指定します（.asana.json からは推測しません）。\n" +
-			"Asana のプロジェクトに置いたタスク・Asana のタスクに付けたサブタスクは、行き先を省くと置いたところに上げます（サブタスクごと）。\n" +
-			"手元のカスタムフィールドの値は、行き先にそのフィールドがあれば一緒に送り、送れない値は手元のメモに残します。\n" +
-			"サブタスクになるものの値は、--with-subtask-fields のときだけ、そのフィールドのプロジェクトにも入れて送ります。\n" +
-			"コメントは --with-comments のときだけ上げ、それ以外は手元に残します（上げ終えると、手元のメモのタスクに移ります）。\n" +
-			"--no-subtasks のサブタスクは手元に残します。--dry-run で、上げるタスクとコメントの先頭を確かめられます。\n" +
-			"オンラインならその場で送り、オフラインなら次の同期で送ります。2 回実行しても 1 回だけ上げます。\n" +
-			"--github-project は、GitHub の Project の下書き（--issue-repo を付けると、そのリポジトリの Issue）にします。\n" +
-			"メモが本文に、サブタスクが本文の末尾のチェックリストになり、コメントは送りません（手元のメモに残します）。\n" +
-			"agent が実行するとき（cli:agent）は、同じ引数の --dry-run を 10 分以内に先に実行し、利用者に見せてからでないと送りません。",
-		Example: `  asagao task send desk:0123456789abcdef --project 新居 --dry-run
-  asagao task send desk:0123456789abcdef --project 新居 --section 家具
+		Use:   "send <desk:…> [--project <project> [--section <section>] | --parent <gid> | --my-tasks | --github-project <owner/number> [--issue-repo <owner/name>] [--status <Status>]] [--no-subtasks] [--with-comments] [--with-subtask-fields]",
+		Short: "Send a local task up to Asana or GitHub (others can then see it; only when the user asks)",
+		Long: "Turn a local-only task (desk:…) into an Asana task, with its subtasks. After that, use the Asana gid.\n" +
+			"Give one destination: --project (and --section), --parent, --my-tasks or --github-project (it is not guessed from .asana.json).\n" +
+			"A task placed in an Asana project, or a subtask put under an Asana task, goes up where it was placed when no destination is given (with its subtasks).\n" +
+			"Local custom field values are sent along when the destination has the field; values that cannot be sent are kept in a local note.\n" +
+			"Values of what becomes a subtask are sent, by adding it to the field's project too, only with --with-subtask-fields.\n" +
+			"Comments go up only with --with-comments; otherwise they stay local (after the send, the comments left behind move to a local note task).\n" +
+			"With --no-subtasks the subtasks stay local. --dry-run shows the tasks to send and the start of each comment.\n" +
+			"Online it is sent at once; offline, at the next sync. Running it twice sends it once.\n" +
+			"--github-project makes it a draft in a GitHub Project (with --issue-repo, an Issue in that repository).\n" +
+			"The notes become the body, subtasks a checklist at the end of the body, and comments are not sent (they are kept in a local note).\n" +
+			"When an agent runs it (cli:agent), it is sent only after a --dry-run with the same arguments within 10 minutes, shown to the user first.",
+		Example: `  asagao task send desk:0123456789abcdef --project Home --dry-run
+  asagao task send desk:0123456789abcdef --project Home --section Furniture
   asagao task send desk:0123456789abcdef --my-tasks --with-comments
   asagao task send desk:0123456789abcdef --github-project amasok/1 --status Todo --dry-run
   asagao task send desk:0123456789abcdef --github-project amasok/1 --issue-repo amasok/asagao --status Todo`,
@@ -140,16 +140,16 @@ func (a *app) taskSendCmd() *cobra.Command {
 			return a.pushSend(cmd, st, out, done)
 		},
 	}
-	cmd.Flags().StringVar(&project, "project", "", "行き先の Asana のプロジェクト（gid または名前）")
-	cmd.Flags().StringVar(&section, "section", "", "行き先のセクション（gid または名前。--project と一緒に。省くと先頭）")
-	cmd.Flags().StringVar(&parent, "parent", "", "行き先の親タスク（Asana のタスクの gid。そのサブタスクにする）")
-	cmd.Flags().BoolVar(&myTasks, "my-tasks", false, "プロジェクトに入れず、自分のマイタスクに上げる")
-	cmd.Flags().BoolVar(&noSubtasks, "no-subtasks", false, "サブタスクは上げずに手元に残す")
-	cmd.Flags().BoolVar(&withComments, "with-comments", false, "手元のコメントも上げる（省くと手元に残す）")
-	cmd.Flags().StringVar(&ghProject, "github-project", "", "行き先の GitHub の Project（owner/番号・gh:PVT_…・名前。同期していて変える権利のあるもの）")
-	cmd.Flags().StringVar(&issueRepo, "issue-repo", "", "GitHub に Issue として作るリポジトリ（owner/name。設定の [github] repos にあるもの。省くと下書き）")
-	cmd.Flags().StringVar(&status, "status", "", "GitHub の Project の Status（選択肢の名前）")
-	cmd.Flags().BoolVar(&withSubtaskFields, "with-subtask-fields", false, "サブタスクになるものの手元の値も、そのフィールドのプロジェクトに入れて送る（省くとメモに残す）")
+	cmd.Flags().StringVar(&project, "project", "", "Destination Asana project (gid or name)")
+	cmd.Flags().StringVar(&section, "section", "", "Destination section (gid or name; with --project; the first section when omitted)")
+	cmd.Flags().StringVar(&parent, "parent", "", "Destination parent task (an Asana task's gid; the task becomes its subtask)")
+	cmd.Flags().BoolVar(&myTasks, "my-tasks", false, "Send it to your My Tasks, in no project")
+	cmd.Flags().BoolVar(&noSubtasks, "no-subtasks", false, "Keep the subtasks local instead of sending them")
+	cmd.Flags().BoolVar(&withComments, "with-comments", false, "Send the local comments too (kept local when omitted)")
+	cmd.Flags().StringVar(&ghProject, "github-project", "", "Destination GitHub Project (owner/number, gh:PVT_… or name; one that is synced and you can change)")
+	cmd.Flags().StringVar(&issueRepo, "issue-repo", "", "Repository to create a GitHub Issue in (owner/name, listed in [github] repos of the settings; a draft when omitted)")
+	cmd.Flags().StringVar(&status, "status", "", "Status in the GitHub Project (the name of an option)")
+	cmd.Flags().BoolVar(&withSubtaskFields, "with-subtask-fields", false, "Send the local values of what becomes a subtask too, by adding it to the field's project (kept in a note when omitted)")
 	cmd.MarkFlagsMutuallyExclusive("project", "parent", "my-tasks", "github-project")
 	return a.addDryRunFlag(cmd)
 }
@@ -287,14 +287,14 @@ func (a *app) taskCopyLocalCmd() *cobra.Command {
 	var project, section string
 	var remove, yes bool
 	cmd := &cobra.Command{
-		Use:   "copy-local <gid> [--project <手元のプロジェクト>] [--section <セクション>] [--remove-from-asana --yes]",
-		Short: "Asana のタスクを手元に写す（--remove-from-asana で移す: Asana からは消す）",
-		Long: "Asana のタスクを、説明・サブタスク・コメントごと手元のプロジェクト（省くと「作業メモ」）に写します。Asana は変えません。\n" +
-			"担当者・タグ・カスタムフィールド・添付などは写せず、dropped に出ます。\n" +
-			"--remove-from-asana を付けると、写したあと Asana のタスクを削除します（移す。--yes が要ります）。\n" +
-			"移すのは、オンラインで Asana からタスクの詳細を取り直せたときだけです（取り直せなければ何もしません）。",
+		Use:   "copy-local <gid> [--project <local-project>] [--section <section>] [--remove-from-asana --yes]",
+		Short: "Copy an Asana task to a local project (--remove-from-asana moves it: deletes it from Asana)",
+		Long: "Copy an Asana task, with its description, subtasks and comments, into a local project (\"作業メモ\" (work notes) when omitted). Asana is not changed.\n" +
+			"Assignees, tags, custom fields, attachments and the like cannot be copied; they are listed in dropped.\n" +
+			"With --remove-from-asana, the Asana task is deleted after the copy (a move; --yes is needed).\n" +
+			"It moves only when the task's details could be fetched again from Asana online (otherwise it does nothing).",
 		Example: `  asagao task copy-local 1203455468597469
-  asagao task copy-local 1203455468597469 --project ブログ下書き
+  asagao task copy-local 1203455468597469 --project "Blog drafts"
   asagao task copy-local 1203455468597469 --remove-from-asana --yes`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -343,10 +343,10 @@ func (a *app) taskCopyLocalCmd() *cobra.Command {
 			return a.reportCopy(cmd, st, g, res, note)
 		},
 	}
-	cmd.Flags().StringVar(&project, "project", "", "写し先の手元のプロジェクト（desk: の gid か名前。手元のプロジェクトの中だけから探す。省くと「作業メモ」）")
-	cmd.Flags().StringVar(&section, "section", "", "写し先のセクション（gid か名前。省くと先頭）")
-	cmd.Flags().BoolVar(&remove, "remove-from-asana", false, "写したあと Asana のタスクを削除する（移す。--yes が要る）")
-	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "確認なしで Asana のタスクを削除する（--remove-from-asana と一緒に）")
+	cmd.Flags().StringVar(&project, "project", "", "Local project to copy to (a desk: gid or a name; only local projects are searched; \"作業メモ\" (work notes) when omitted)")
+	cmd.Flags().StringVar(&section, "section", "", "Section to copy to (gid or name; the first section when omitted)")
+	cmd.Flags().BoolVar(&remove, "remove-from-asana", false, "Delete the Asana task after the copy (a move; needs --yes)")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Delete the Asana task without asking (with --remove-from-asana)")
 	return a.addDryRunFlag(cmd)
 }
 
@@ -423,13 +423,13 @@ func (a *app) projectSendCmd() *cobra.Command {
 	var team string
 	var withComments bool
 	cmd := &cobra.Command{
-		Use:   "send <手元のプロジェクト> [--team <チーム>] [--with-comments]",
-		Short: "手元のプロジェクトを、タスクごと Asana のプロジェクトにする（オンラインのみ。ユーザーに頼まれたときだけ）",
-		Long: "手元だけのプロジェクトを Asana に新しいプロジェクトとして作り、セクションとタスク（サブタスクも）を上げます（オンラインのみ）。\n" +
-			"コメントは --with-comments のときだけ上げます。途中で止まったら、もう一度実行すると続きから上げます。\n" +
-			"--dry-run で、作るプロジェクトとタスクを確かめられます。",
-		Example: `  asagao project send ブログ下書き --dry-run
-  asagao project send ブログ下書き --team 家族`,
+		Use:   "send <local-project> [--team <team>] [--with-comments]",
+		Short: "Turn a local project, with its tasks, into an Asana project (online only; only when the user asks)",
+		Long: "Create a local-only project in Asana as a new project, and send its sections and tasks (with subtasks) up (online only).\n" +
+			"Comments go up only with --with-comments. If it stops halfway, running it again sends the rest.\n" +
+			"--dry-run shows the project and tasks it would create.",
+		Example: `  asagao project send "Blog drafts" --dry-run
+  asagao project send "Blog drafts" --team Family`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -470,8 +470,8 @@ func (a *app) projectSendCmd() *cobra.Command {
 			return a.pushSend(cmd, st, out, done)
 		},
 	}
-	cmd.Flags().StringVar(&team, "team", "", "Asana のプロジェクトを作るチーム（gid または名前。部分一致可）")
-	cmd.Flags().BoolVar(&withComments, "with-comments", false, "手元のコメントも上げる（省くと手元に残す）")
+	cmd.Flags().StringVar(&team, "team", "", "Team to create the Asana project in (gid or name; part of the name is enough)")
+	cmd.Flags().BoolVar(&withComments, "with-comments", false, "Send the local comments too (kept local when omitted)")
 	return a.addDryRunFlag(cmd)
 }
 
@@ -501,13 +501,13 @@ func (a *app) projectSendPreview(cmd *cobra.Command, st *Local, g string, withCo
 func (a *app) projectRmCmd() *cobra.Command {
 	var yes bool
 	cmd := &cobra.Command{
-		Use:     "rm <手元のプロジェクト> --yes",
+		Use:     "rm <local-project> --yes",
 		Aliases: []string{"delete"},
-		Short:   "手元のプロジェクトを、セクション・タスク・コメントごと削除する（手元だけ。--yes が要る）",
-		Long: "手元だけのプロジェクトを、中のセクション・タスク・コメントごとこの PC から削除します（Asana のプロジェクトは探さず、変えません）。\n" +
-			"消したものはバックアップに残し、TUI の「手元の動き」から戻せます。Asana に上げている途中のタスクがあると削除しません。",
-		Example: `  asagao project rm ブログ下書き --dry-run
-  asagao project rm ブログ下書き --yes`,
+		Short:   "Delete a local project with its sections, tasks and comments (local only; needs --yes)",
+		Long: "Delete a local-only project, with the sections, tasks and comments in it, from this computer (Asana projects are not searched or changed).\n" +
+			"What is deleted is kept in a backup and can be put back from \"手元の動き\" (local activity) in the TUI. It is not deleted while one of its tasks is being sent to Asana.",
+		Example: `  asagao project rm "Blog drafts" --dry-run
+  asagao project rm "Blog drafts" --yes`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -546,7 +546,7 @@ func (a *app) projectRmCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "確認なしで削除する")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Delete without asking")
 	return a.addDryRunFlag(cmd)
 }
 
@@ -576,13 +576,13 @@ func deskRowsSummary(rows readmodel.DeskRows) string {
 }
 
 func (a *app) localCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "local", Short: "手元だけのデータ（Asana に送らないプロジェクト・タスク）"}
+	cmd := &cobra.Command{Use: "local", Short: "Local-only data (projects and tasks never sent to Asana)"}
 	var output string
 	export := &cobra.Command{
-		Use:   "export [--output <ファイル>]",
-		Short: "手元だけのプロジェクト・セクション・タスク・コメントを JSON で書き出す",
-		Long: "手元だけのデータを JSON で書き出します（既定は標準出力）。store.db を消す前や、別の PC に移す前の控えに使います。\n" +
-			"--output のファイルは、自分だけが読める権限（0600）で作ります。Asana に上げ終えたものは書き出しません。",
+		Use:   "export [--output <file>]",
+		Short: "Export local-only projects, sections, tasks and comments as JSON",
+		Long: "Export the local-only data as JSON (to stdout by default). Use it as a copy before deleting store.db or moving to another computer.\n" +
+			"The --output file is created readable only by you (0600). What has been sent to Asana is not exported.",
 		Example: `  asagao local export --output desk.json
   asagao local export | jq '.projects[].project.name'`,
 		Args: cobra.NoArgs,
@@ -626,7 +626,7 @@ func (a *app) localCmd() *cobra.Command {
 			return nil
 		},
 	}
-	export.Flags().StringVarP(&output, "output", "o", "", "書き出すファイル（省くと標準出力。0600 で作る）")
+	export.Flags().StringVarP(&output, "output", "o", "", "File to write (stdout when omitted; created 0600)")
 	cmd.AddCommand(export)
 	cmd.AddCommand(a.localThreadCmds()...)
 	return cmd

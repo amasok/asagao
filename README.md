@@ -1,30 +1,37 @@
 # asagao
 
-ターミナルで Asana のタスクを確認・操作するための TUI / CLI / MCP サーバー。
+[![CI](https://github.com/amasok/asagao/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/amasok/asagao/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/amasok/asagao)](https://github.com/amasok/asagao/releases)
+[![License](https://img.shields.io/github/license/amasok/asagao)](LICENSE)
+[![Go Report Card](https://goreportcard.com/badge/github.com/amasok/asagao)](https://goreportcard.com/report/github.com/amasok/asagao)
 
-![asagao の TUI。左のサイドバーに My Tasks・手元だけのプロジェクト（⌂）・Asana のプロジェクト、真ん中にセクションごとのタスク、右に選んだタスクの詳細](docs/images/tui.png)
+> Asana in your terminal: a fast offline cache, with a TUI, a CLI and an MCP server for AI agents.
 
-<sub>画面の中のプロジェクト・タスク・人名は、説明のための架空のものです（[scripts/demodata](scripts/demodata/screenshot.sh) で作っています）。</sub>
+[日本語](README.ja.md)
 
-- 要件定義: [docs/requirements.md](docs/requirements.md)
-- 現在の状態: 最初のリリース v0.2.0 の準備中（ボード表示・セクション移動/名前変更/折りたたみ・タグ絞り込み・詳細の全画面表示・画像表示）
+![asagao's TUI: moving through My Tasks, opening a task, switching to the board, timeline and calendar, quick add with an assignee, a due date and a tag, and the space menu](docs/images/demo.gif)
 
-## 主な特徴
+<sub>The projects, tasks and people in the recording are made up ([scripts/demodata](scripts/demodata/try.sh)).</sub>
 
-- **ローカルにキャッシュして速い。** Asana のデータを SQLite に同期しておき、一覧や検索はキャッシュから出します。オフラインでも見られます。
-- **オフラインでも書ける。** 完了・作成・コメントなどの変更は「未送信の変更」に積み、つながったときに送ります。Asana 側と食い違ったら競合として知らせます。
-- **3 つの入り口。** キーボードで操作する TUI（リスト・ボード・タイムライン・カレンダー）、スクリプトや `--json` に向いた CLI、Claude Code などの AI から使う MCP サーバー。
-- **AI エージェントと組む。** `.asana.json` でリポジトリとプロジェクトを結び付け、`--dry-run` で変更を確かめてから書けます。
-- **手元だけのタスク。** エージェントの作業メモや人に見せる前の下書きを、Asana に送らない手元のプロジェクト（`⌂`）に置けます。Asana を散らかさず、ほかの人に通知も飛びません。必要になったら Asana に上げられます（[しくみの図](docs/local.md#仕組み)）。
-- **エディタで編集。** タスクの説明はマークダウンで `$EDITOR` を使って書き、Asana のリッチテキストに変換します。画像は、対応する端末なら端末の中に表示します。
+> [!NOTE]
+> CLI help, the first-run messages (`auth login`, `sync`) and the MCP server are in English, and so are the [getting started, MCP, AI agent and troubleshooting pages](docs/en/README.md). The TUI, the other CLI messages and the other pages are in Japanese for now.
 
-<img src="docs/images/tui-local.png" width="49%" alt="手元だけのプロジェクト「作業メモ」。AI が作ったタスクとサブタスクの右に AI·2分、Asana に上げている途中のタスクが薄い字で出る"> <img src="docs/images/tui-outbox.png" width="49%" alt="未送信の変更の一覧。送信待ち・競合・送れなかった変更と、手元から上げているタスクの作成が並ぶ">
+## Features
 
-ボード・タイムライン・カレンダー・詳細・space メニューなど、ほかの画面は [docs/tui.md](docs/tui.md#画面ごとの動き) にあります。
+- **Fast, and readable offline.** Asana is synced to a local SQLite cache; lists and searches are read from it.
+- **Writable offline.** Completing, creating, commenting and other changes are queued and sent on the next sync. When Asana changed the same thing meanwhile, you are shown the conflict and choose.
+- **Three ways in.** A keyboard-driven TUI (list, board, timeline and calendar), a CLI for scripts and `--json`, and an MCP server for Claude Code and other agents (see the table below).
+- **Works with AI agents.** `.asana.json` ties a repository to a project; `--dry-run` shows what a change would do before it is made.
+- **Local-only tasks.** An agent's working notes and drafts can live in a local project (`⌂`) that is never sent to Asana, so Asana stays tidy and nobody is notified. Send them to Asana when they are ready.
+- **Append to custom fields, and confirm before writing** (#165). Add a PR URL to a text field without overwriting what others added, and see the before and after first.
+- **Redact people's names** (#169). `--redact` (CLI) and `redact` (MCP) take people's names and gids out of the JSON before it is shared.
+- **GitHub PRs and Projects next to the tasks**, with a warning when a task's PR field and its linked PRs disagree (#167).
+- **Ask an agent about a task** (#173) from the TUI (`space .`), the CLI (`asagao task ask`) or MCP (the `ask_task` prompt).
+- **Edit in your editor.** Task descriptions are written in Markdown in `$EDITOR` and converted to Asana's rich text. Images are shown in the terminal where it can.
 
-## インストール
+## Install
 
-macOS / Linux（amd64・arm64）向けです。
+macOS and Linux, amd64 and arm64.
 
 ### Homebrew
 
@@ -32,63 +39,65 @@ macOS / Linux（amd64・arm64）向けです。
 brew install amasok/tap/asagao
 ```
 
-`amasok/homebrew-tap` の cask で入れます。バイナリは署名していないので、macOS で初めて動かすときに止められないよう、入れるときに quarantine（ダウンロードした印）を外します。
+The cask removes the quarantine attribute on install, so macOS does not stop the unsigned binary.
+
+### Release binary
+
+Pick the archive for your OS and architecture (`asagao_<version>_<os>_<arch>.tar.gz`) on the [Releases page](https://github.com/amasok/asagao/releases), or download the latest with `gh`:
+
+```sh
+gh release download --repo amasok/asagao --pattern '*_darwin_arm64.tar.gz' --pattern '*_checksums.txt'
+grep darwin_arm64 asagao_*_checksums.txt | shasum -a 256 -c   # Linux: sha256sum -c
+tar xzf asagao_*_darwin_arm64.tar.gz asagao
+mv asagao ~/.local/bin/                                         # any folder on your PATH
+```
+
+On macOS, a binary downloaded with a browser is stopped the first time it runs ("cannot be opened because the developer cannot be verified"). Remove the quarantine attribute:
+
+```sh
+xattr -d com.apple.quarantine ~/.local/bin/asagao
+```
 
 ### go install
 
 ```sh
-go install github.com/amasok/asagao/cmd/asagao@latest   # または @v0.2.0 のようにバージョンを指定
+go install github.com/amasok/asagao/cmd/asagao@latest
 ```
 
-Go 1.27.4 以上が要ります。
+Requires Go 1.27.4 or later.
 
-入ったバージョンは `asagao --version` で確かめられます。
+Check the installed version with `asagao --version`.
 
-## はじめる
+## Quick start (to the first sync)
 
-いちばん手軽なのは Personal Access Token (PAT) でのログインです。設定ファイルは要りません。
-
-1. https://app.asana.com/0/my-apps の「Personal access tokens」でトークンを作り、コピーする
-2. ログインして同期し、TUI を起動する
+1. Create a Personal Access Token at https://app.asana.com/0/my-apps ("Personal access tokens") and copy it.
+2. Log in, sync, and open the TUI:
 
 ```sh
-asagao auth login --pat   # トークンを貼り付ける（入力は表示されません）
+asagao auth login --pat   # paste the token (it is not shown)
 asagao sync
-asagao                    # TUI を起動（迷ったら space か ? を押す）
+asagao                    # the TUI; press space or ? for the keys, q to quit
 ```
 
-トークンは既定でキーチェーンに保存します。OAuth でのログインや、1Password・ファイルへの保存、設定ファイルは [docs/setup.md](docs/setup.md) を見てください。
+The token is kept in the keychain. Where there is no keychain (Linux without Secret Service, for example), or for OAuth and 1Password, see [getting started](docs/en/getting-started.md).
 
-Claude Code から使うには、MCP サーバーとして登録します（Docker Sandboxes の中から使うときは [docs/mcp.md](docs/mcp.md#docker-sandboxessbxの中の-claude-code-から使う)）。
+## Three ways in
 
-```sh
-claude mcp add asana -- asagao mcp   # 読み取りだけなら asagao mcp --read-only
-```
+| | For | Start | Docs |
+|---|---|---|---|
+| TUI | Reading and changing tasks by keyboard | `asagao` | [docs/tui.md](docs/tui.md) (Japanese) |
+| CLI | Scripts, `--json` | `asagao --help` | [docs/cli.md](docs/cli.md) (Japanese) |
+| MCP | Claude Code and other agents | `claude mcp add asana -- asagao mcp` (`--read-only` to only read) | [docs/en/mcp.md](docs/en/mcp.md), [for AI agents](docs/en/agents.md) |
 
-## ドキュメント
+## Documentation
 
-| ページ | 内容 |
-|--------|------|
-| [セットアップ](docs/setup.md) | PAT と OAuth のログイン、設定ファイル、環境変数、データの置き場所、旧名からの移行 |
-| [TUI](docs/tui.md) | 画面の構成、印と色の一覧、キー操作（space メニュー）、画面ごとの動き（手元のプロジェクト・手元の動きも）、クイック追加、詳細画面、エディタでの編集、画像の表示、見た目とキーの設定 |
-| [コマンド (CLI)](docs/cli.md) | コマンドの一覧と絞り込み、git 連携、API を直接呼ぶ |
-| [MCP サーバー](docs/mcp.md) | ツールとプロンプトの一覧、手元のタスク、instructions の全文、許可のフック、添付できるフォルダ、Docker Sandboxes（sbx）からの使い方 |
-| [GitHub の PR](docs/github.md) | Asana のタスクに結び付いた PR のレビューの状態を見る。ログイン、結び付け方、印の意味、取る頻度、データの安全 |
-| [AI エージェントから使う](docs/agents.md) | `.asana.json`、`--dry-run`、作業メモに手元のタスクを使う、CLAUDE.md に貼るブロック |
-| [手元だけのタスク](docs/local.md) | Asana に送らないプロジェクトとタスク: 見分け方、作る・上げる・写す・移す・消す・戻す手順、データの安全（消えない場合と消える場合、書き出し）、よくある問い |
-| [同期とオフライン](docs/sync.md) | 何をいつ同期するか、オフラインの変更と競合、キャッシュにないタスクを探す、手元だけのデータ |
-| [機能](docs/features.md) | カスタムタイプ、タイムトラッキング、テンプレート、保存した検索 |
-| [設計](docs/design/README.md) | 開発者向けの設計の文書 |
+- In English: [docs/en/README.md](docs/en/README.md): getting started, the MCP server, using asagao from AI agents, and troubleshooting.
+- All of it, in Japanese: [docs/README.md](docs/README.md) (Japanese): each way in, sync and offline, local-only tasks, GitHub, and more.
 
-## 旧名 asana-tui から
+## Contributing
 
-asana-tui から asagao に名前を変えました。手で移すものはありません。設定・データ・ログインは、起動したときに `asagao` の名前で使えるようにします（古い方は残します）。MCP サーバーは、都合のよいときに `claude mcp add asana -- asagao mcp` で登録し直してください。詳しくは [docs/setup.md](docs/setup.md#旧名-asana-tui-から) にあります。
+See [CONTRIBUTING.md](CONTRIBUTING.md). Issues and pull requests in Japanese are welcome too.
 
-## 開発
+## License
 
-```sh
-go test ./...
-go run ./cmd/asagao --help
-```
-
-README と docs の画像は `scripts/demodata/screenshot.sh` で撮り直せます（架空のデータを一時フォルダに作って撮るので、ふだんのデータやトークンは使いません）。
+[MIT](LICENSE)

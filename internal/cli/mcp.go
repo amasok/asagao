@@ -18,24 +18,24 @@ func (a *app) mcpCmd() *cobra.Command {
 	var outDir string
 	cmd := &cobra.Command{
 		Use:   "mcp",
-		Short: "MCP サーバーとして起動する（stdio）",
-		Long: `Claude Code などの MCP クライアントから asagao のデータを使うための MCP サーバーです。
+		Short: "Run as an MCP server (stdio)",
+		Long: `An MCP server, for MCP clients such as Claude Code to use asagao's data.
 
-登録例（Claude Code）:
+To register it (Claude Code):
   claude mcp add asana -- asagao mcp
-  claude mcp add asana -- asagao mcp --read-only   # 書き込みツールを無効化（sync は取得のみ）
+  claude mcp add asana -- asagao mcp --read-only   # no write tools (sync only fetches)
 
-読み取りはローカルストアから行うので、高速でオフラインでも動きます。
-書き込みは TUI と同じ「未送信の変更」を通り、オンラインならすぐに Asana へ送ります。
+Reads come from the local store, so they are fast and work offline.
+Writes go through the outbox (changes not sent yet), as in the TUI, and are sent to Asana at once when online.
 
-upload_attachment で送れるのは、起動したフォルダ（/・ホームフォルダ・その隠しフォルダを除く）、
-~/Downloads、~/Desktop と、config.toml の [mcp] upload_dirs に書いたフォルダの中のファイルだけです。
-隠しファイル・隠しフォルダと、asagao 自身の設定・データ・キャッシュは送れません。
+upload_attachment can send only files in the folder it was started in (except /, the home folder and hidden folders in it),
+~/Downloads, ~/Desktop, and the folders listed in [mcp] upload_dirs of config.toml.
+Hidden files and folders, and asagao's own settings, data and cache, cannot be sent.
 
---out-dir を付けると、list_tasks と get_task の out で、結果をそのフォルダの中の .json に書き出せます
-（会話を通さずに、別のツールやコンテナに渡すため）。書き出し専用のフォルダを作って渡してください。
-/・ホームフォルダ・. で始まるフォルダとその中・~/Library・.git のあるフォルダ・ほかの人も書けるフォルダは使えません。
-上書きするのは、前に書き出したファイル（0600）だけです。--read-only でも書き出せます。`,
+With --out-dir, out of list_tasks and get_task writes the result to a .json in that folder
+(to hand it to another tool or container without going through the conversation). Make a folder only for this and pass it.
+/, the home folder, folders starting with . and what is in them, ~/Library, folders with .git, and folders others can write to are refused.
+Only files it wrote before (0600) are overwritten. It writes even with --read-only.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
 			var out *privfile.Dir
@@ -78,7 +78,7 @@ upload_attachment で送れるのは、起動したフォルダ（/・ホーム�
 			return s.New().Run(ctx, &mcp.StdioTransport{})
 		},
 	}
-	cmd.Flags().StringVar(&outDir, "out-dir", "", "list_tasks・get_task の out で書き出すフォルダ（書き出し専用のフォルダ。省くと out は使えない）")
-	cmd.Flags().BoolVar(&readOnly, "read-only", false, "書き込みツール（create_task / update_task / add_comment など）を無効にし、sync は取得だけにする（未送信の変更は送らない）")
+	cmd.Flags().StringVar(&outDir, "out-dir", "", "Folder that out of list_tasks and get_task writes to (a folder only for this; without it, out cannot be used)")
+	cmd.Flags().BoolVar(&readOnly, "read-only", false, "Disable the write tools (create_task / update_task / add_comment and others) and make sync only fetch (changes not sent yet are not sent)")
 	return cmd
 }

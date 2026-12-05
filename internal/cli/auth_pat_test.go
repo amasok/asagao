@@ -115,15 +115,15 @@ func TestAuthStatusMethod(t *testing.T) {
 		}
 		return out
 	}
-	if out := status(); !strings.Contains(out, "ログインしていません") {
+	if out := status(); !strings.Contains(out, "Not logged in") {
 		t.Fatalf("logged out: %s", out)
 	}
 	_ = ts.Save(ctx, &tokenstore.Credentials{RefreshToken: "secret-rt", UserName: "U"})
-	if out := status(); !strings.Contains(out, "方式: OAuth") || strings.Contains(out, "secret-rt") {
+	if out := status(); !strings.Contains(out, "method: OAuth") || strings.Contains(out, "secret-rt") {
 		t.Fatalf("oauth: %s", out)
 	}
 	_ = ts.Save(ctx, &tokenstore.Credentials{PersonalAccessToken: "secret-pat", UserName: "U"})
-	if out := status(); !strings.Contains(out, "方式: Personal Access Token") || strings.Contains(out, "secret-pat") {
+	if out := status(); !strings.Contains(out, "method: Personal Access Token") || strings.Contains(out, "secret-pat") {
 		t.Fatalf("pat: %s", out)
 	}
 }
@@ -171,17 +171,17 @@ func TestAuthLoginPATServerErrorFailsFast(t *testing.T) {
 			if n := calls.Load(); n != 2 {
 				t.Errorf("asked Asana %d times, want 2 (one retry)", n)
 			}
-			if !strings.Contains(out, "もう一度確かめます") || !strings.Contains(out, fmt.Sprint(tc.status)) {
+			if !strings.Contains(out, "Checking again") || !strings.Contains(out, fmt.Sprint(tc.status)) {
 				t.Errorf("the wait should be announced:\n%s", out)
 			}
-			busy := "一時的"
+			busy := "temporarily unavailable"
 			if tc.status == http.StatusTooManyRequests {
-				busy = "混み合っています" // a rate limit, not a failure
+				busy = "is busy" // a rate limit, not a failure
 			}
 			if !strings.Contains(out, busy) {
 				t.Errorf("the retry notice should say %q:\n%s", busy, out)
 			}
-			if msg := err.Error(); !strings.Contains(msg, busy) || !strings.Contains(msg, "保存していません") || !strings.Contains(msg, fmt.Sprint(tc.status)) || strings.Contains(msg, "new-pat") {
+			if msg := err.Error(); !strings.Contains(msg, busy) || !strings.Contains(msg, "not saved") || !strings.Contains(msg, fmt.Sprint(tc.status)) || strings.Contains(msg, "new-pat") {
 				t.Errorf("error = %q", msg)
 			}
 			if c, err := ts.Load(ctx); err != nil || *c != *earlier {
@@ -235,7 +235,7 @@ func TestAuthLoginPATTimesOut(t *testing.T) {
 	defer close(release)
 	start := time.Now()
 	out, err := runAuthCLI(t, srv.URL, "new-pat\n", "auth", "login", "--pat")
-	if err == nil || !strings.Contains(err.Error(), "返事がありませんでした") || !strings.Contains(err.Error(), "保存していません") {
+	if err == nil || !strings.Contains(err.Error(), "did not answer within") || !strings.Contains(err.Error(), "not saved") {
 		t.Fatalf("err = %v\n%s", err, out)
 	}
 	if d := time.Since(start); d > 5*time.Second {

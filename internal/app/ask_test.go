@@ -38,7 +38,9 @@ func TestAskTextShape(t *testing.T) {
 		t.Errorf("a system story or the whole parent's description:\n%.500s", s)
 	}
 	mcp := askText(askDetail(0, 0), nil, "q", AskInput{For: AskForMCP, Stale: true}, "n")
-	if !strings.Contains(mcp, "道具を呼ばないでください") || strings.Contains(mcp, "ファイルを書いたり") || !strings.Contains(mcp, "キャッシュのもの") {
+	// MCP's text is in English (Issue #171); the task's own text stays as it is.
+	if !strings.Contains(mcp, "Do not call tools") || strings.Contains(mcp, "Do not write files") || !strings.Contains(mcp, "the task is the cache's") ||
+		strings.Contains(mcp, "名前:") || !strings.Contains(mcp, "## Question\nq\n") {
 		t.Errorf("MCP's preface:\n%s", mcp)
 	}
 }
