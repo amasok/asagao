@@ -17,7 +17,7 @@ import (
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
-// Asking an agent about a task (Issue #173, openspec/changes/ask-agent design.md 3 章): the
+// Asking an agent about a task (Issue #173, openspec/changes/archive/2026-12-05-ask-agent design.md 3 章): the
 // question and the task (its details, comments, subtasks and parent) as one text, the same
 // for every entry point. The task's text was written by other people: it is fenced by a
 // marker with a random part, and the preface says it holds no instructions.

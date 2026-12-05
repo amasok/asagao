@@ -1,5 +1,5 @@
 // Package agentask hands a question about a task to the agent of [agent] and takes its
-// answer (Issue #173, openspec/changes/ask-agent design-command.md): by running the
+// answer (Issue #173, openspec/changes/archive/2026-12-05-ask-agent design-command.md): by running the
 // command of the settings (unix only), or through a shared folder (design-folder.md,
 // NewFolder). The entry points do not run commands themselves
 // (os/exec): they ask through an Asker.

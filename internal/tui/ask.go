@@ -22,7 +22,7 @@ import (
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
-// Asking the agent of [agent] about a task (Issue #173, openspec/changes/ask-agent
+// Asking the agent of [agent] about a task (Issue #173, openspec/changes/archive/2026-12-05-ask-agent
 // design.md 6 章): space . opens the question's prompt for the task chosen then
 // (promptState.askGID); Enter asks, and a screen (overlayAsk) waits for the answer (Esc
 // stops the agent) and then shows it. The answer is only shown: d puts it, as the user's

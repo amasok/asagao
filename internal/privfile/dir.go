@@ -270,7 +270,7 @@ func under(p string, dir os.FileInfo) bool {
 	}
 }
 
-// The files of a shared folder (#173, [agent] exchange_dir, openspec/changes/ask-agent
+// The files of a shared folder (#173, [agent] exchange_dir, openspec/changes/archive/2026-12-05-ask-agent
 // design-folder.md): asagao writes a question into it, and whatever is on the other side
 // writes the answer, so nothing found there is trusted. Each call opens the folder anew,
 // must find it still the one checked, and stays inside it (os.Root). The names are the
