@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // outDir is a fresh folder for OpenDir: 0700, under the test's home.
@@ -27,6 +28,10 @@ func TestOpenDirRefuses(t *testing.T) {
 	_ = os.MkdirAll(filepath.Join(own, "sub"), 0o700)
 	hidden := filepath.Join(t.TempDir(), ".claude")
 	_ = os.Mkdir(hidden, 0o700)
+	inHidden := filepath.Join(t.TempDir(), ".config", "gcloud") // a tool's keys, 0600 .json
+	_ = os.MkdirAll(inHidden, 0o700)
+	library := filepath.Join(home, "Library", "Application Support", "x")
+	_ = os.MkdirAll(library, 0o700)
 	gw, ow := outDir(t), outDir(t)
 	_ = os.Chmod(gw, 0o770)
 	_ = os.Chmod(ow, 0o707)
@@ -36,7 +41,7 @@ func TestOpenDirRefuses(t *testing.T) {
 	_ = os.WriteFile(file, nil, 0o600)
 	for name, p := range map[string]string{
 		"root": "/", "home": home, "above home": filepath.Dir(home), "own": own, "in own": filepath.Join(own, "sub"),
-		"hidden": hidden, "g+w": gw, "o+w": ow, ".git": repo, "a file": file, "missing": filepath.Join(home, "none"),
+		"hidden": hidden, "in a hidden folder": inHidden, "Library": library, "g+w": gw, "o+w": ow, ".git": repo, "a file": file, "missing": filepath.Join(home, "none"),
 	} {
 		if _, err := OpenDir(p, []string{own}); err == nil {
 			t.Errorf("%s (%s): accepted", name, p)
@@ -57,13 +62,21 @@ func TestOpenDirRemovesTemps(t *testing.T) {
 	d := outDir(t)
 	tmp := filepath.Join(d, TempPrefix+"left")
 	_ = os.WriteFile(tmp, []byte("x"), 0o600)
+	old := time.Now().Add(-time.Hour)
+	_ = os.Chtimes(tmp, old, old)
+	young := filepath.Join(d, TempPrefix+"writing") // another server's write going on
+	_ = os.WriteFile(young, []byte("x"), 0o600)
 	keep := filepath.Join(d, "keep.json")
 	_ = os.WriteFile(keep, []byte("x"), 0o600)
+	_ = os.Chtimes(keep, old, old)
 	if _, err := OpenDir(d, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Lstat(tmp); err == nil {
-		t.Error("the temporary file is left")
+		t.Error("the stale temporary file is left")
+	}
+	if _, err := os.Lstat(young); err != nil {
+		t.Error("a young temporary file was removed")
 	}
 	if _, err := os.Lstat(keep); err != nil {
 		t.Error("another file was removed")
@@ -115,10 +128,14 @@ func TestDirWriteKeepsOthers(t *testing.T) {
 	_ = os.WriteFile(target, []byte("target"), 0o600)
 	_ = os.Symlink(target, filepath.Join(dir, "link.json"))
 	_ = os.Mkdir(filepath.Join(dir, "sub.json"), 0o700)
-	for _, n := range []string{"settings.json", "hard.json", "link.json", "sub.json"} {
+	for _, n := range []string{"settings.json", "link.json", "sub.json"} {
 		if _, err := d.Write(n, []byte("{}")); err == nil {
 			t.Errorf("%s: replaced", n)
 		}
+	}
+	// a hard link (0600, the user's) is replaced as a name: its other name keeps its contents
+	if _, err := d.Write("hard.json", []byte("{}")); err != nil {
+		t.Errorf("hard.json: %v", err)
 	}
 	for f, want := range map[string]string{settings: "mine", other: "other", target: "target"} {
 		if b, _ := os.ReadFile(f); string(b) != want {

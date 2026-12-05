@@ -247,7 +247,6 @@ func (a *app) actor() string {
 	return desk.CLIActor(os.Getenv)
 }
 
-// printJSON writes v as indented JSON to the command's output (#25).
 // writeJSON is printJSON into the file output (--output, #164): the same JSON, written
 // private and whole (privfile), and a line on stderr saying where and how many (count).
 // output "" or "-" is printJSON.
@@ -268,6 +267,7 @@ func (a *app) writeJSON(cmd *cobra.Command, output string, v any, count int) err
 	return nil
 }
 
+// printJSON writes v as indented JSON to the command's output (#25).
 func (a *app) printJSON(v any) error {
 	w := a.jsonOut
 	if w == nil {

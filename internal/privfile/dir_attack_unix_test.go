@@ -72,7 +72,6 @@ func TestAttackDirWriteRace(t *testing.T) {
 
 // Writers on one name at once, no attacker: all succeed or are refused, never torn.
 func TestAttackDirWriteConcurrentSameName(t *testing.T) {
-	t.Skip("BUG: concurrent Write to one name is sometimes refused with \"has other names (hard links)\" (Lstat sees Nlink != 1 during another's rename?); remove this Skip when fixed")
 	d, err := OpenDir(outDir(t), nil)
 	if err != nil {
 		t.Fatal(err)

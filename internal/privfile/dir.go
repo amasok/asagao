@@ -9,14 +9,16 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // Dir is the folder the MCP server writes out's files into (#163, design.md 5 章): the one
 // the user named when starting it (asagao mcp --out-dir), and only by a plain file name,
 // which comes from an agent and is not trusted.
 type Dir struct {
-	path string      // its real path
-	info os.FileInfo // what it was when checked, so a folder put in its place is noticed
+	path  string      // its real path
+	shown string      // as it was named (absolute)
+	info  os.FileInfo // what it was when checked, so a folder put in its place is noticed
 }
 
 // MaxSize is the most a file written into a Dir may hold.
@@ -58,8 +60,15 @@ func OpenDir(path string, own []string) (*Dir, error) {
 			return nil, fmt.Errorf("書き出しのフォルダに、asagao の設定・データのフォルダ (%s) は使えません", o)
 		}
 	}
-	if strings.HasPrefix(filepath.Base(real), ".") {
-		return nil, errors.New("書き出しのフォルダに、名前が . で始まるフォルダ (ほかの道具の設定のフォルダなど) は使えません。書き出し専用のフォルダを作って渡してください")
+	// not in a hidden folder at any level (~/.config/<tool>, <repo>/.claude, ...): other
+	// tools' settings and keys are there, some of them 0600 .json files of the user's
+	for _, c := range strings.Split(real, string(filepath.Separator)) {
+		if strings.HasPrefix(c, ".") {
+			return nil, errors.New("書き出しのフォルダに、. で始まるフォルダ (ほかの道具の設定のフォルダなど) とその中は使えません。書き出し専用のフォルダを作って渡してください")
+		}
+	}
+	if inLibrary(real) {
+		return nil, errors.New("書き出しのフォルダに、~/Library とその中 (アプリの設定とデータ) は使えません。書き出し専用のフォルダを作って渡してください")
 	}
 	if err := checkOwner(fi); err != nil {
 		return nil, fmt.Errorf("書き出しのフォルダ %s: %w", path, err)
@@ -67,13 +76,36 @@ func OpenDir(path string, own []string) (*Dir, error) {
 	if _, err := os.Lstat(filepath.Join(real, ".git")); err == nil {
 		return nil, errors.New("書き出しのフォルダに .git があります (ワークスペースの根のようです)。中のファイルを書き換えないよう、書き出し専用のフォルダを作って渡してください")
 	}
-	d := &Dir{path: real, info: fi}
-	d.removeTemps()
+	d := &Dir{path: real, shown: filepath.Clean(abs), info: fi}
+	d.removeTemps(time.Now().Add(-staleTemp))
 	return d, nil
 }
 
-// Path is the folder's real path.
-func (d *Dir) Path() string { return d.path }
+// staleTemp is how old a temporary file is before OpenDir takes it for one a stopped write
+// left (a younger one may be another server's write going on).
+const staleTemp = 10 * time.Minute
+
+// inLibrary reports whether real is ~/Library or in it (macOS's apps' settings and data).
+func inLibrary(real string) bool {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return false
+	}
+	h, err := filepath.EvalSymlinks(home)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(h, real)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return false
+	}
+	first, _, _ := strings.Cut(rel, string(filepath.Separator))
+	return strings.EqualFold(first, "Library")
+}
+
+// Path is the folder as --out-dir named it (made absolute): the path the files are told
+// at, which a container sharing it sees.
+func (d *Dir) Path() string { return d.shown }
 
 // ErrName is a name Write does not take.
 var ErrName = errors.New(`not a usable file name: use letters, digits, ".", "_" and "-" only (up to 100), ending in .json, not starting with "."`)
@@ -97,7 +129,7 @@ func ValidName(name string) error {
 
 // Write writes b to the file name in the folder, as WriteFile does (0600, replaced whole),
 // and returns its path. Only a file asagao wrote is replaced (a regular file of the user's,
-// 0600, with one link): the user's own files are not. The folder is opened anew each time
+// 0600): the user's own files are not. The folder is opened anew each time
 // and must still be the one checked; it may hold at most MaxFiles .json files.
 func (d *Dir) Write(name string, b []byte) (_ string, err error) {
 	if err := ValidName(name); err != nil {
@@ -143,7 +175,7 @@ func (d *Dir) Write(name string, b []byte) (_ string, err error) {
 	if err := root.Rename(tmp, name); err != nil {
 		return "", err
 	}
-	return filepath.Join(d.path, name), nil
+	return filepath.Join(d.shown, name), nil
 }
 
 // ownExport says why fi is not a file Write may replace.
@@ -178,9 +210,9 @@ func countJSON(root *os.Root) (int, error) {
 	return n, nil
 }
 
-// removeTemps removes the temporary files of writes that were stopped (regular files
-// only).
-func (d *Dir) removeTemps() {
+// removeTemps removes the temporary files of writes that were stopped: regular files last
+// changed before before.
+func (d *Dir) removeTemps(before time.Time) {
 	root, err := os.OpenRoot(d.path)
 	if err != nil {
 		return
@@ -194,7 +226,7 @@ func (d *Dir) removeTemps() {
 	dir.Close()
 	for _, nm := range names {
 		if strings.HasPrefix(nm, TempPrefix) {
-			if fi, err := root.Lstat(nm); err == nil && fi.Mode().IsRegular() {
+			if fi, err := root.Lstat(nm); err == nil && fi.Mode().IsRegular() && fi.ModTime().Before(before) {
 				_ = root.Remove(nm)
 			}
 		}

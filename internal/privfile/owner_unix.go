@@ -24,7 +24,9 @@ func checkOwner(fi os.FileInfo) error {
 	return nil
 }
 
-// checkOwnFile: the file is the user's, with no other name (a hard link).
+// checkOwnFile: the file is the user's. Its link count is not asked: the name is replaced,
+// so a hard link's other names keep their contents, and a write going on at the same name
+// can show a passing count (the race tests saw 2 on APFS).
 func checkOwnFile(fi os.FileInfo) error {
 	st, ok := fi.Sys().(*syscall.Stat_t)
 	switch {
@@ -32,8 +34,6 @@ func checkOwnFile(fi os.FileInfo) error {
 		return errors.New("its owner is not known")
 	case int(st.Uid) != os.Geteuid():
 		return errors.New("is another user's")
-	case st.Nlink != 1:
-		return errors.New("has other names (hard links)")
 	}
 	return nil
 }
