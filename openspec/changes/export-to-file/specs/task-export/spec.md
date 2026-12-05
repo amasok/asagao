@@ -57,7 +57,7 @@ MCP の `list_tasks` の `type` と CLI の `task list --type` は、`milestone`
 - **THEN** M2 は M1 の木の中に 1 回だけ出て、根の行としては出ない
 
 ### Requirement: 自分だけが読めるファイルに入れ替えで書き出す
-`asagao local export --output`・`asagao task list --output`・MCP の `out` は、同じ部品で書く (MUST)。書いたファイルは 0600 にする。書き先の名前がシンボリックリンク、またはふつうのファイルでないものなら書かずに断る。同じフォルダの一時ファイル (`O_EXCL`・`O_NOFOLLOW`、0600) に書いて同期してから、`rename` で書き先の名前に入れ替え、読み手が書きかけの中身を読まないようにする。失敗したら一時ファイルを消す。前のファイルの中身には書かない (ハードリンクの先を書き換えない)。
+`asagao local export --output`・`asagao task list --output`・MCP の `out` は、同じ部品で書く (MUST)。書いたファイルは 0600 にする。書き先の名前がシンボリックリンク、またはふつうのファイルでないものなら書かずに断る。同じフォルダの一時ファイル (`O_EXCL`、0600) に書いて同期してから、`rename` で書き先の名前に入れ替え、読み手が書きかけの中身を読まないようにする。失敗したら一時ファイルを消す。前のファイルの中身には書かない (ハードリンクの先を書き換えない)。
 根拠: Issue #163・#164 (design.md 4 章)
 
 #### Scenario: 前のファイルが広い権限
@@ -89,7 +89,7 @@ docs/sync.md は、同期と `task list --output` を続けて動かすスクリ
 - **THEN** launchd の plist と cron の行の例があり、そのまま書き換えて使える
 
 ### Requirement: MCP の書き出しは決めたフォルダの中だけ
-`asagao mcp --out-dir <フォルダ>` を付けて起動したときだけ、`list_tasks`・`get_task` の `out` でファイルに書ける (MUST)。`--out-dir` がなければ `out` を断る。書くたびにフォルダを 1 段ずつシンボリックリンクをたどらずに開き、起動のときと同じフォルダか確かめてから、その中に書く (MUST)。
+`asagao mcp --out-dir <フォルダ>` を付けて起動したときだけ、`list_tasks`・`get_task` の `out` でファイルに書ける (MUST)。`--out-dir` がなければ `out` を断る。書くたびにフォルダを開き直し、開いたフォルダが起動のときに確かめたもの (同じ dev・inode) かを確かめてから、その中にだけ書く (MUST)。
 根拠: Issue #163 (design.md 5 章)
 
 #### Scenario: フォルダが決まっていない

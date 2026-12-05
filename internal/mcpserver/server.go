@@ -20,6 +20,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/privfile"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -103,8 +104,11 @@ type Server struct {
 	// BackupDir is where what is deleted or overwritten of the local-only (desk:) data is
 	// kept (<data>/asagao/backups); "" refuses those deletes.
 	BackupDir string
-	Version   string
-	Now       func() time.Time
+	// OutDir is where list_tasks' and get_task's out writes (asagao mcp --out-dir, #163);
+	// nil: out is refused.
+	OutDir  *privfile.Dir
+	Version string
+	Now     func() time.Time
 
 	once stdsync.Once
 	// linkCalls counts link_pull_request and unlink_pull_request (linkCallsPerHour).

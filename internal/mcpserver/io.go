@@ -33,6 +33,7 @@ type ListTasksInput struct {
 	GroupBy string `json:"group_by,omitempty" jsonschema:"group a project's tasks (requires project): \"section\", \"assignee\", or a single-choice custom field of the project (name or gid); for a GitHub Project, one of its single-select or iteration fields. Without limit, up to 500 tasks are grouped. The groups are in Asana's order (sections, the field's options; assignees by name), tasks with no value last (未設定 / 未割り当て); tasks are then in groups, not in tasks"`
 	// #166
 	Type            string `json:"type,omitempty" jsonschema:"only tasks of this kind: \"milestone\", \"approval\" or \"task\" (a plain task)"`
+	Out             string `json:"out,omitempty" jsonschema:"write the result to this file name (letters, digits, . _ -, ending in .json) in the folder asagao mcp --out-dir named, and return only count and path; limit is then up to 5000, and 5000 when left out"`
 	IncludeSubtasks bool   `json:"include_subtasks,omitempty" jsonschema:"also list, right after each task, the subtasks under it (and theirs, depth first, in Asana's order), as rows of the same shape with custom_fields, memberships and ancestors. The other filters choose the tasks only; completion applies to the subtasks too. limit counts the subtasks. Asana's tasks only (not with where local/github/all, nor group_by)"`
 }
 
@@ -64,15 +65,21 @@ type TasksOutput struct {
 	Note string `json:"note,omitempty"`
 	// Fetched is what was fetched from Asana for the project first (#54): tasks, requests.
 	Fetched *readmodel.OpenResult `json:"fetched,omitempty"`
+	// Path is the file out wrote (#163); the tasks are then in the file, not here.
+	Path string `json:"path,omitempty"`
 }
 
 type GetTaskInput struct {
 	GID     string `json:"gid" jsonschema:"task gid"`
 	Offline bool   `json:"offline,omitempty" jsonschema:"do not contact Asana; use only the local cache"`
+	Out     string `json:"out,omitempty" jsonschema:"write the result to this file name (letters, digits, . _ -, ending in .json) in the folder asagao mcp --out-dir named, and return only its path"`
 }
 
 type GetTaskOutput struct {
 	Task *readmodel.TaskDetail `json:"task"`
+	// Path is the file out wrote (#163), and Count 1; the rest is then in the file, not here.
+	Path  string `json:"path,omitempty"`
+	Count int    `json:"count,omitempty"`
 	// DescriptionMarkdown is the description as Markdown (images as ![画像](asana:<gid>),
 	// readable with get_attachment).
 	DescriptionMarkdown string `json:"description_markdown"`

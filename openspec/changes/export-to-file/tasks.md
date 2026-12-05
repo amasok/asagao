@@ -25,8 +25,8 @@
 
 ## 4. #163 MCP の `out`
 
-- [ ] 4.1 `internal/privfile`: `OpenDir` (実パス、`/`・ホーム・ホームの親・`xdg.OwnDirs()`・持ち主が自分でない・`g+w`/`o+w`・名前が `.` で始まる・`.git` を含むなら断る、dev・inode を覚える、残った一時ファイルを消す) と `Dir.Write` (名前の決まり、1 段ずつ `O_NOFOLLOW` で開いて同じフォルダか確かめ、上書きは自分の 0600・リンク数 1 のファイルだけ、`.json` 200 個まで、`openat`・`renameat` で入れ替え、64 MiB)。unix だけ
-- [ ] 4.2 CLI `asagao mcp --out-dir` (起動のときに `OpenDir`、だめなら起動しない)
-- [ ] 4.3 MCP `list_tasks`・`get_task` の `out` (中身は今の返事、返事は件数・パス・`note`、`out` のときの `limit` の上限 5,000)、`--out-dir` のときだけツールの説明に書くことを足し `readOnlyHint` を外す
-- [ ] 4.4 docs/mcp.md (書き出し専用のフォルダを作って渡す、`.mcp.json` の例)・docs/agents.md
-- [ ] 4.5 テスト (design.md 9 章の段 4、攻撃のテストを含む)
+- [x] 4.1 `internal/privfile`: `OpenDir` (実パス、`/`・ホーム・ホームの親・`xdg.OwnDirs()`・持ち主が自分でない・`g+w`/`o+w`・名前が `.` で始まる・`.git` を含むなら断る、dev・inode を覚える、残った一時ファイルを消す) と `Dir.Write` (名前の決まり、`os.OpenRoot` で開いて同じフォルダか確かめ、上書きは自分の 0600・リンク数 1 のファイルだけ、`.json` 200 個まで、`Root.OpenFile`・`Root.Rename` で入れ替え、64 MiB)。unix だけ
+- [x] 4.2 CLI `asagao mcp --out-dir` (起動のときに `OpenDir`、だめなら起動しない)
+- [x] 4.3 MCP `list_tasks`・`get_task` の `out` (中身は今の返事、返事は件数・パス・`note`、`out` のときの `limit` の上限 5,000)、`--out-dir` のときだけツールの説明に書くことを足し `readOnlyHint` を外す
+- [x] 4.4 docs/mcp.md (書き出し専用のフォルダを作って渡す、`.mcp.json` の例)・docs/agents.md
+- [x] 4.5 テスト (design.md 9 章の段 4、攻撃のテストを含む)

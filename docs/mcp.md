@@ -433,6 +433,28 @@ Claude Code の許可はツール名ごとなので、「手元への書き込�
 upload_dirs = ["~/Documents/見積", "/Volumes/share/資料"]
 ```
 
+## 結果をファイルに書き出す（`out`）
+
+`asagao mcp --out-dir <フォルダ>` で起動すると、`list_tasks` と `get_task` に `out`（ファイル名）を渡せます。結果の JSON を、会話を通さずにそのフォルダの中のファイルへ書き、返事は件数（`get_task` は 1）・書いたファイルの絶対パス・`note` だけになります。たくさんのタスクを別のスクリプトやエージェントに渡すときに、写す手間とトークンを省けます。ホストとコンテナが同じ絶対パスでフォルダを共有していれば、コンテナの側がそのファイルを直接読めます。
+
+```json
+{"mcpServers": {"asana": {"command": "asagao", "args": ["mcp", "--out-dir", "/work/shared/asagao-out"]}}}
+```
+
+```json
+// list_tasks {"project": "試作", "type": "milestone", "include_subtasks": true, "out": "milestones.json"}
+{"count": 128, "path": "/work/shared/asagao-out/milestones.json"}
+```
+
+- **`--out-dir` には、書き出し専用のフォルダを作って渡します。** 起動のときに確かめて、次のフォルダなら起動しません: `/`・ホームフォルダとその上・asagao の設定・データ・キャッシュのフォルダ（とその中）・名前が `.` で始まるフォルダ・中に `.git` があるフォルダ（ワークスペースの根）・自分のものでないフォルダ・ほかの人も書けるフォルダ（`chmod go-w` で外す）。
+- **`out` に使えるのはファイル名だけ**です。英数字と `.` `_` `-` の 100 文字まで、`.json` で終わり、`.` で始まらないもの。`/`・`..` を含む名前やサブフォルダには書きません。
+- **上書きするのは、前に `out` で書いたファイル（自分の 0600 のファイル）だけ**です。ほかのファイル（0644 の `package.json` など）・シンボリックリンク・ハードリンクがあれば、書かずに断ります。新しい名前は、フォルダの中の `.json` が 200 個までです。
+- ファイルは自分だけが読める 0600 で、書き終えてから入れ替えます（読み手が書きかけを読みません。コンテナにはファイルでなくフォルダごとマウントします）。書くたびに、起動のときに確かめたフォルダと同じかを確かめ、別のものに替えられていれば書きません。
+- `out` のときの `limit` は 5,000 件まで（省くと 5,000）。書く中身が 64 MiB を超えるときは書きません。中身は `out` がないときの返事と同じ JSON です。
+- **`--read-only` で起動していても `out` は書けます。** `--read-only` は Asana とキャッシュを変えないための守りで、`--out-dir` は利用者が起動の引数で決めたものだからです。
+- `--out-dir` を付けると、`list_tasks`・`get_task` は読み取りだけのツール（`readOnlyHint`）ではなくなります。Claude Code の許可で `list_tasks` を「毎回聞かずに許可」にしていると、AI が聞かずにこのフォルダへ書けます（書けるのは上の決まりの範囲だけです）。
+- `--out-dir` を付けないと、`out` を付けた呼び出しは断ります。Windows では `--out-dir` は使えません。
+
 ## Docker Sandboxes（sbx）の中の Claude Code から使う
 
 [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/)（`sbx`）で作った sandbox の中の Claude Code からも使えます。asagao は sandbox の中には入れず、**ホストで動かして、sandbox の MCP gateway 越しに見せます**。`sbx mcp add --command` で登録した stdio のサーバーは、sandbox の中ではなくホストで動きます（`sbx help mcp add`）。

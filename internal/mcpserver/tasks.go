@@ -51,6 +51,9 @@ func (s *Server) listTasks(ctx context.Context, _ *mcp.CallToolRequest, in ListT
 		return nil, TasksOutput{}, err
 	}
 	list.Filter.Subtype = subtype
+	if in.Out != "" { // into a file, not the conversation: more (#163)
+		list.Filter.Limit = outLimit(in.Limit)
+	}
 	f := list.Filter
 	if in.GroupBy != "" && f.ProjectGID == "" {
 		return nil, TasksOutput{}, errors.New("group_by requires project")
@@ -87,12 +90,24 @@ func (s *Server) listTasks(ctx context.Context, _ *mcp.CallToolRequest, in ListT
 		return nil, TasksOutput{Tasks: res.Tasks, Count: len(res.Tasks), Note: note, Fetched: fetched}, nil
 	}
 	if in.GroupBy == "" {
-		res, err := s.query().ListTasksNoted(ctx, list)
-		return nil, TasksOutput{Tasks: res.Tasks, Count: len(res.Tasks), Note: addNote(note, unappliedNote(res.Unapplied)), Fetched: fetched}, err
+		probe := list
+		if in.Out != "" {
+			probe.Filter.Limit++ // one more, to tell when the file lacks some
+		}
+		res, err := s.query().ListTasksNoted(ctx, probe)
+		tasks, note := res.Tasks, addNote(note, unappliedNote(res.Unapplied))
+		if in.Out != "" && len(tasks) > list.Filter.Limit {
+			tasks = tasks[:list.Filter.Limit]
+			note = addNote(note, fmt.Sprintf("Only the first %d tasks (limit) are written; narrow the filter to see the rest.", list.Filter.Limit))
+		}
+		return nil, TasksOutput{Tasks: tasks, Count: len(tasks), Note: note, Fetched: fetched}, err
 	}
 	// Grouped, the limit is the most there is (unless one is given), and one more task is
 	// read to tell when the groups lack some: their counts would look whole otherwise.
 	limit := clampLimit(in.Limit, maxLimit)
+	if in.Out != "" {
+		limit = outLimit(in.Limit)
+	}
 	f.Limit = limit + 1
 	var tasks []readmodel.TaskSummary
 	if app.OnGitHub(f.ProjectGID) { // a GitHub Project's items
