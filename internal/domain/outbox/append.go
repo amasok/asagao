@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -25,8 +26,12 @@ var ErrAppendNotText = errors.New("追記できるのはテキストの項目だ
 
 // CleanAppend returns the text to append s without its surrounding spaces, or an error
 // when it is empty, longer than MaxAppendBytes, not valid UTF-8, or has a control character
-// (C0 with newlines and tabs, DEL, C1) or a bidirectional formatting character.
+// (C0 with newlines and tabs, DEL, C1), a bidirectional formatting character or another
+// invisible one (badAppendRune).
 func CleanAppend(s string) (string, error) {
+	if len(s) > maxAppendInput { // bounded before anything reads it all
+		return "", fmt.Errorf("追記する文字列が長すぎます（%d バイトまで）", MaxAppendBytes)
+	}
 	if !utf8.ValidString(s) {
 		return "", errors.New("追記する文字列が正しい UTF-8 ではありません")
 	}
@@ -45,10 +50,16 @@ func CleanAppend(s string) (string, error) {
 	return s, nil
 }
 
-// badAppendRune reports a control character (C0, DEL, C1) or a bidirectional formatting
-// character (U+202A–U+202E, U+2066–U+2069).
+// maxAppendInput bounds a text to append with its surrounding spaces, which are trimmed.
+const maxAppendInput = 4 * MaxAppendBytes
+
+// badAppendRune reports a control character (C0, DEL, C1), a bidirectional formatting
+// character (U+202A–U+202E, U+2066–U+2069), or another character that is not seen: a
+// format one (Cf: zero-width spaces and joiners, marks, U+FEFF, tags…) or a line or
+// paragraph separator (U+2028, U+2029).
 func badAppendRune(r rune) bool {
-	return r < 0x20 || (r >= 0x7f && r <= 0x9f) || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069)
+	return r < 0x20 || (r >= 0x7f && r <= 0x9f) || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069) ||
+		r == 0x2028 || r == 0x2029 || unicode.Is(unicode.Cf, r)
 }
 
 // HasAppended reports whether value already has add, separated: it is add, starts with add

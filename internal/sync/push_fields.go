@@ -297,10 +297,10 @@ func (e *fieldBeforeChanged) Error() string { return e.d.Reason }
 // read just before, its base B and its value V:
 //
 //   - S = V: done without sending it, the cache taking Asana's task;
-//   - S = B: sent as it is;
-//   - otherwise a confirmed change is dropped (fieldBeforeChanged), the cache taking S;
-//   - otherwise an append is appended again to S, text by text: sent when that changes S,
-//     else done without sending it.
+//   - S = B: a set is sent as it is;
+//   - S ≠ B: a confirmed change is dropped (fieldBeforeChanged), the cache taking S;
+//   - otherwise (an append, unconfirmed or with S = B) it is appended again to S, text by
+//     text: sent when that changes S, else done without sending it.
 //
 // A task read without its custom fields (Partial: Asana refused an optional field) has
 // them read alone; when Asana refuses those too, it is not compared (fieldWaits). It returns the payload to
@@ -331,12 +331,13 @@ func (s *Pusher) checkFieldNow(ctx context.Context, op outbox.Op, p outbox.SetCu
 		s.refresh(ctx, *server)
 		return p, true, nil
 	}
+	unchanged := same(sv, normalize(op.Base["value"]))
 	switch {
 	case same(sv, normalize(p.Value)):
 		return doneHere()
-	case same(sv, normalize(op.Base["value"])):
+	case unchanged && len(p.Append) == 0:
 		return p, false, nil
-	case p.Confirmed:
+	case p.Confirmed && !unchanged:
 		shown := termsafe.String(display)
 		if shown == "" {
 			shown = "（空）"
@@ -348,6 +349,8 @@ func (s *Pusher) checkFieldNow(ctx context.Context, op outbox.Op, p outbox.SetCu
 		}
 		return p, false, &fieldBeforeChanged{d: d}
 	}
+	// An append is made again from Asana's value S, even when S is the base: the local
+	// value it was made from went through termsafe, Asana's did not.
 	cur, _ := sv.(string)
 	after, changed := outbox.AppendAll(cur, p.Append)
 	if !changed { // Asana has every text already
