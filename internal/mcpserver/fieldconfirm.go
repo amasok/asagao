@@ -23,8 +23,8 @@ var (
 )
 
 const (
-	noteFieldDryRun = "dry run: nothing was written. Show the user each field's before and after, then call update_task " +
-		"again with the same arguments and this confirm (it goes through only while before and after are still these)"
+	noteFieldDryRun = "dry run: nothing was written. Show the user each field's before and after and wait for their answer; " +
+		"if they agree, call update_task again with the same arguments and this confirm (it goes through only while before and after are still these)"
 	noteFieldNoChange = "dry run: nothing was written. No field would change, so there is no confirm: there is nothing to write"
 	noteFieldUnsent   = "dry run: nothing was written. A field marked unsent has a change not sent to Asana yet, " +
 		"so there is no confirm: call sync, then dry_run again"
@@ -74,6 +74,11 @@ func resolveFieldValues(ctx context.Context, relations *app.Relations, in Update
 	fields = append(fields, adds...)
 	if err := app.CheckFieldsOnce(fields); err != nil {
 		return nil, err
+	}
+	if len(adds) > 0 { // what an append makes is not too long, before anything of the call is written
+		if _, err := relations.PlanFields(ctx, in.GID, fields); err != nil {
+			return nil, err
+		}
 	}
 	return fields, nil
 }

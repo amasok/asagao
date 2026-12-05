@@ -227,7 +227,7 @@ func (r *PushReport) Drop(ds []readmodel.Discard) {
 		}
 		if mine {
 			r.Dropped, r.Sent = true, false
-			r.BeforeChanged = r.BeforeChanged || d.BeforeChanged
+			r.BeforeChanged = r.BeforeChanged || d.ConfirmedBeforeChanged() // (also one read back from the store)
 		}
 	}
 }

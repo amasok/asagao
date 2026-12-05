@@ -132,6 +132,8 @@ type fieldSetMsg struct {
 	status string
 	reopen bool
 	err    error
+	// display is the value saved, as shown: the before of a save queued meanwhile.
+	display string
 }
 
 // setField sets field f of task t to value (stored form, nil clears).
@@ -146,7 +148,7 @@ func (m *Model) setField(t readmodel.TaskSummary, f readmodel.CustomFieldView, v
 		if t.Place.IsDesk() {                                   // its local value (Issue #151 段 3)
 			status += "（Asana には送りません）"
 		}
-		return fieldSetMsg{task: t, field: f.GID, status: status, reopen: reopen}
+		return fieldSetMsg{task: t, field: f.GID, status: status, reopen: reopen, display: display}
 	}
 }
 
@@ -282,7 +284,9 @@ func (m *Model) updateFields(msg tea.Msg) (tea.Cmd, bool) {
 			key := fieldKey(msg.task.GID, msg.field)
 			if q := m.fieldQueued[key]; q != nil { // toggled meanwhile: save that next
 				delete(m.fieldQueued, key)
-				return tea.Batch(m.afterWrite(), m.setField(q.task, q.field, q.value, true)), true
+				f := q.field
+				f.Display = msg.display // its before is what was just saved
+				return tea.Batch(m.afterWrite(), m.setField(q.task, f, q.value, true)), true
 			}
 			delete(m.fieldSaving, key)
 			return tea.Batch(m.afterWrite(), m.reopenFieldPicker(msg.task, msg.field)), true
