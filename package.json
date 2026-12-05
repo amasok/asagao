@@ -7,7 +7,7 @@
     "node": ">=20.19.0"
   },
   "scripts": {
-    "spec:validate": "OPENSPEC_TELEMETRY=0 openspec validate --all --strict --no-interactive",
+    "spec:validate": "OPENSPEC_TELEMETRY=0 openspec validate --all --strict --no-interactive && bash scripts/check_design_size.sh",
     "spec:list": "OPENSPEC_TELEMETRY=0 openspec list --specs"
   },
   "devDependencies": {

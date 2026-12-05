@@ -69,11 +69,14 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run spec:validate
 
-  # scripts/land.sh (取り込みと PR の手順) の確認。gh は偽物に差し替え、git と bash だけで
-  # 一時ディレクトリの中で動くので軽い (1 秒ほど)。
+  # scripts/land.sh (取り込みと PR の手順)・フック・design.md の大きさの検査の確認。gh は偽物に差し替え、
+  # git と bash (フックは python3) だけで一時ディレクトリの中で動くので軽い (数秒)。
   scripts:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - run: bash scripts/land_test.sh
+      - run: bash scripts/hooks/openspec-guard_test.sh
+      - run: bash scripts/hooks/no-shell-go-edit_test.sh
+      - run: bash scripts/check_design_size_test.sh
