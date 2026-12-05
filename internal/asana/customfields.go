@@ -148,6 +148,19 @@ func (c *Client) CustomField(ctx context.Context, gid string) (*CustomField, err
 	return &f, err
 }
 
+// TaskCustomFields reads only the custom field values of a task (Issue #165): a task read
+// without the optional fields (Task.Partial, e.g. after Asana refused dependencies) has
+// none, and a change decided with the value Asana has needs it. An error (e.g. 402: the
+// plan has no custom fields) is returned as it is; the client is not marked.
+func (c *Client) TaskCustomFields(ctx context.Context, gid string) (*Task, error) {
+	var t Task
+	_, err := c.do(ctx, http.MethodGet, "/tasks/"+url.PathEscape(gid), fields(customFieldValueFields), nil, &t)
+	if err != nil {
+		return nil, err
+	}
+	return &t, nil
+}
+
 // WorkspaceCustomFields lists the custom fields of a workspace (to add one to a project).
 // Without custom fields (e.g. a free plan) Asana may answer 402.
 func (c *Client) WorkspaceCustomFields(ctx context.Context, workspaceGID string) ([]CustomField, error) {

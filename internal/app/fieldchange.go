@@ -117,13 +117,8 @@ func (r *Relations) PlanFields(ctx context.Context, taskGID string, fields []Fie
 	if err := refuseReadOnly(taskGID); err != nil {
 		return FieldPlan{}, err
 	}
-	seen := map[string]bool{}
-	for _, f := range fields {
-		if seen[f.Field.GID] {
-			return FieldPlan{}, &FieldError{Field: "append_custom_fields",
-				Err: fmt.Errorf("「%s」は custom_fields と append_custom_fields の両方にあります", f.Field.Name)}
-		}
-		seen[f.Field.GID] = true
+	if err := onceEach(fields); err != nil {
+		return FieldPlan{}, err
 	}
 	var account string
 	unsent := map[string]bool{}
@@ -157,6 +152,20 @@ func (r *Relations) PlanFields(ctx context.Context, taskGID string, fields []Fie
 		plan.Confirm = confirmToken(taskGID, account, plan.Changes)
 	}
 	return plan, nil
+}
+
+// onceEach refuses a field given twice (set in custom_fields and appended to in
+// append_custom_fields).
+func onceEach(fields []FieldValue) error {
+	seen := map[string]bool{}
+	for _, f := range fields {
+		if seen[f.Field.GID] {
+			return &FieldError{Field: "append_custom_fields",
+				Err: fmt.Errorf("「%s」は custom_fields と append_custom_fields の両方にあります", f.Field.Name)}
+		}
+		seen[f.Field.GID] = true
+	}
+	return nil
 }
 
 // fieldChange is the change f makes, from the field's local value.
@@ -251,6 +260,9 @@ func confirmToken(taskGID, account string, changes []FieldChange) string {
 // every field still has the value it had then and no unsent change: else nothing is written
 // (ErrFieldConfirm). An empty confirm is refused, not taken as none.
 func (r *Relations) WriteFields(ctx context.Context, taskGID string, fields []FieldValue, confirm *string) error {
+	if err := onceEach(fields); err != nil {
+		return err // with a token or not
+	}
 	if confirm == nil {
 		return r.Apply(ctx, taskGID, RelationEdit{}, fields)
 	}

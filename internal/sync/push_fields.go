@@ -274,12 +274,17 @@ func (s *Pusher) pushCustomField(ctx context.Context, op outbox.Op, p outbox.Set
 }
 
 // fieldWaits is a confirmed change or an append that could not be compared with Asana's
-// value (Asana gave no custom fields): it is put back in the queue, unsent, and read again
-// on the next push (Issue #165).
-type fieldWaits struct{}
+// value (Asana refused to give the task's custom fields, cause): it is put back in the
+// queue, unsent, with the reason as its last error, and read again on the next push
+// (Issue #165).
+type fieldWaits struct{ cause error }
 
-func (fieldWaits) Error() string {
-	return "Asana の値を読めなかったので、次の同期で確かめてから送ります"
+func (w fieldWaits) Error() string {
+	msg := "Asana のカスタムフィールドの値を読めないので、確かめられるまで送っていません（次の同期でまた確かめます）"
+	if w.cause != nil {
+		msg += ": " + w.cause.Error()
+	}
+	return msg
 }
 
 // fieldBeforeChanged is a confirmed change dropped because Asana's value was no longer the
@@ -297,11 +302,20 @@ func (e *fieldBeforeChanged) Error() string { return e.d.Reason }
 //   - otherwise an append is appended again to S, text by text: sent when that changes S,
 //     else done without sending it.
 //
-// An answer without custom fields is not compared (fieldWaits). It returns the payload to
+// A task read without its custom fields (Partial: Asana refused an optional field) has
+// them read alone; when Asana refuses those too, it is not compared (fieldWaits). It returns the payload to
 // send, or done when nothing is to be sent.
 func (s *Pusher) checkFieldNow(ctx context.Context, op outbox.Op, p outbox.SetCustomField, server *model.Task) (outbox.SetCustomField, bool, error) {
-	if server.Partial {
-		return p, false, fieldWaits{}
+	if server.Partial { // read without the optional fields: read the custom fields alone
+		fields, err := s.API.TaskCustomFields(ctx, server.GID)
+		switch {
+		case err == nil:
+			server.CustomFields, server.Partial = fields.CustomFields, false
+		case isNetworkError(err) || isRateLimited(err) || model.IsUnauthorized(err) || isNotFound(err):
+			return p, false, err // offline or logged out: kept for later; 404: the task is gone
+		default:
+			return p, false, fieldWaits{cause: err}
+		}
 	}
 	sv, display, found := model.ServerCustomField(server, p.Field)
 	if !found {

@@ -30,6 +30,7 @@ type confirmAsana struct {
 	priority string
 	pr       string
 	partial  bool
+	noDeps   bool // refuses a task read with dependencies (402), not custom fields
 	puts     []map[string]any
 }
 
@@ -60,7 +61,12 @@ func newConfirmPush(t *testing.T, priority, pr string) (*confirmAsana, *Syncer, 
 	fake.Handle("GET /tasks/t1", func(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()
 		defer a.mu.Unlock()
-		withFields := strings.Contains(r.URL.Query().Get("opt_fields"), "custom_fields")
+		opt := r.URL.Query().Get("opt_fields")
+		withFields := strings.Contains(opt, "custom_fields")
+		if a.noDeps && strings.Contains(opt, "dependencies") {
+			fakeasana.WriteError(w, http.StatusPaymentRequired, "premium only")
+			return
+		}
 		if withFields && a.partial {
 			fakeasana.WriteError(w, http.StatusPaymentRequired, "premium only")
 			return
@@ -265,8 +271,42 @@ func TestPushConfirmedOrAppendWaitsForFields(t *testing.T) {
 			if len(ops) != 1 || ops[0].State != outbox.StatePending || ops[0].Attempts != 0 {
 				t.Fatalf("ops = %+v", ops)
 			}
+			// Why it waits is shown with the entry.
+			if !strings.Contains(ops[0].LastError, "カスタムフィールドの値を読めない") {
+				t.Fatalf("last error = %q", ops[0].LastError)
+			}
 		})
 	}
+}
+
+// A task read without its optional fields because Asana refused another of them
+// (dependencies): the custom fields are read alone, and the change is decided with them.
+func TestPushConfirmedOrAppendReadsFieldsAlone(t *testing.T) {
+	t.Run("append", func(t *testing.T) {
+		a, s, st := newConfirmPush(t, "o1", "A")
+		writeFields(t, st, readmodel.FieldWrite{FieldGID: "cf4", Append: "B"})
+		a.mu.Lock()
+		a.noDeps, a.pr = true, "A C"
+		a.mu.Unlock()
+		res, err := s.Push(context.Background())
+		if err != nil || res.Sent != 1 || res.Remaining != 0 {
+			t.Fatalf("push = %+v, %v", res, err)
+		}
+		if a.pr != "A C B" {
+			t.Fatalf("Asana has %q", a.pr)
+		}
+	})
+	t.Run("confirmed", func(t *testing.T) {
+		a, s, st := newConfirmPush(t, "o2", "")
+		writeFields(t, st, readmodel.FieldWrite{FieldGID: "cf1", Value: "o1", Confirmed: true, Expect: "o2"})
+		a.mu.Lock()
+		a.noDeps, a.priority = true, "o3"
+		a.mu.Unlock()
+		res, err := s.Push(context.Background())
+		if err != nil || len(res.Discarded) != 1 || !res.Discarded[0].BeforeChanged || a.putCount() != 0 {
+			t.Fatalf("push = %+v, %v, %d PUT", res, err, a.putCount())
+		}
+	})
 }
 
 func TestConfirmedAndAppendAreNotBatched(t *testing.T) {

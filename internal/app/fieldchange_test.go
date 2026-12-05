@@ -34,6 +34,8 @@ func confirmEnv(t *testing.T) *deskEnv {
 
 func strPtr(s string) *string { return &s }
 
+func floatPtr(f float64) *float64 { return &f }
+
 // fields resolves sets and appends of task g as MCP's update_task does.
 func (e *deskEnv) fields(g string, sets map[string]any, appends map[string]string, addOptions bool) []app.FieldValue {
 	e.t.Helper()
@@ -93,6 +95,14 @@ func TestFieldConfirmTokenChangesWithWhatItCovers(t *testing.T) {
 			{GID: "cf1", Name: "優先度", ResourceSubtype: "enum", EnumValue: &model.EnumOption{GID: "o1", Name: "高"}, DisplayValue: strPtr("高")},
 			{GID: "cf3", Name: "メモ欄", ResourceSubtype: "text", TextValue: &a2, DisplayValue: &a2}}}}))
 	other["before"] = e.plan("t1", map[string]any{"優先度": "低"}, map[string]string{"メモ欄": "B"}).Confirm
+	// before alone: the same set of 見積もり, from empty and from 2
+	empty := e.plan("t1", map[string]any{"見積もり": 3}, nil).Confirm
+	e.must(e.st.UpsertTasks(e.ctx, []model.Task{{GID: "t1", Name: "タスク t1", Workspace: &model.Ref{GID: "w1"},
+		Memberships:  []model.Membership{{Project: &model.Ref{GID: "p1"}, Section: &model.Ref{GID: "s1"}}},
+		CustomFields: []model.CustomField{{GID: "cf2", Name: "見積もり", ResourceSubtype: "number", NumberValue: floatPtr(2), DisplayValue: strPtr("2.0")}}}}))
+	if two := e.plan("t1", map[string]any{"見積もり": 3}, nil).Confirm; two == empty || two == "" {
+		t.Errorf("before alone: %q and %q", empty, two)
+	}
 	// account: another login
 	e.must(e.st.SetMeGID(e.ctx, "someone"))
 	other["account"] = e.plan("t1", map[string]any{"優先度": "低"}, map[string]string{"メモ欄": "B"}).Confirm
@@ -223,6 +233,11 @@ func TestFieldPlanRefusesTheSameFieldTwice(t *testing.T) {
 	if _, err := e.relations().PlanFields(e.ctx, "t1", fields); err == nil {
 		t.Fatal("no error")
 	}
+	// Written without a token, too: nothing is written.
+	if err := e.relations().WriteFields(e.ctx, "t1", fields, nil); err == nil {
+		t.Fatal("write: no error")
+	}
+	e.noOutbox()
 }
 
 func TestResolveAppendsRefusals(t *testing.T) {

@@ -92,6 +92,9 @@ type PushAPI interface {
 	Tag(ctx context.Context, gid string) (*model.Tag, error)
 	Tags(ctx context.Context, workspaceGID string) ([]model.Tag, error)
 	Task(ctx context.Context, gid string) (*model.Task, error)
+	// TaskCustomFields reads only a task's custom field values (a task read without them,
+	// Task.Partial, Issue #165).
+	TaskCustomFields(ctx context.Context, gid string) (*model.Task, error)
 	Tasks(ctx context.Context, tq model.TaskQuery) ([]model.Task, error)
 	TasksByGID(ctx context.Context, gids []string) (tasks []model.Task, gone []string, err error)
 	TimeEntries(ctx context.Context, taskGID string) ([]model.TimeEntry, error)
