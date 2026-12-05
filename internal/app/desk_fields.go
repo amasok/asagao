@@ -59,7 +59,8 @@ func (d *Desk) fieldSets(fields []FieldValue) ([]readmodel.DeskFieldSet, error) 
 		if len(f.NewOptions) > 0 {
 			return nil, errDeskNewOption
 		}
-		sets = append(sets, readmodel.DeskFieldSet{FieldGID: f.Field.GID, Value: f.Value})
+		sets = append(sets, readmodel.DeskFieldSet{FieldGID: f.Field.GID, Value: f.Value, Append: f.Append,
+			Check: f.confirmed, Expect: f.expect})
 	}
 	return sets, nil
 }

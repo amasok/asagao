@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -445,8 +446,29 @@ func (s *Store) deskSetFields(ctx context.Context, g string, sets []readmodel.De
 		}
 		changed := false
 		for i, f := range sets {
+			value := normalizeCFValue(f.Value)
+			if f.Check || f.Append != "" {
+				cur, err := w.fieldValue(g, f.FieldGID)
+				if err != nil {
+					return err
+				}
+				if f.Check && !sameValue(normalizeCFValue(f.Expect), cur) {
+					return ErrFieldConfirm // (the whole write is rolled back)
+				}
+				if f.Append != "" {
+					after, grew, err := w.appended(f.FieldGID, cur, f.Append)
+					if err != nil {
+						return err
+					}
+					if !grew { // it has the text already
+						out[i] = after
+						continue
+					}
+					value = after
+				}
+			}
 			var did bool
-			if out[i], did, err = w.setField(g, usable, f.FieldGID, normalizeCFValue(f.Value)); err != nil {
+			if out[i], did, err = w.setField(g, usable, f.FieldGID, value); err != nil {
 				return err
 			}
 			changed = changed || did
@@ -460,6 +482,42 @@ func (s *Store) deskSetFields(ctx context.Context, g string, sets []readmodel.De
 		return w.fieldChanged(t)
 	})
 	return out, err
+}
+
+// fieldValue is the local value of field fieldGID on task g (stored form; nil: none).
+func (w *deskWrite) fieldValue(g, fieldGID string) (any, error) {
+	var cur string
+	err := w.tx.QueryRowContext(w.ctx, "SELECT value FROM desk_field_values WHERE task_gid = ? AND field_gid = ?", g, fieldGID).Scan(&cur)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return decodeCFValue(cur)
+}
+
+// appended is the local value cur of text field fieldGID with add appended (Issue #165),
+// and whether that changes it.
+func (w *deskWrite) appended(fieldGID string, cur any, add string) (string, bool, error) {
+	d, err := getFieldDef(w.ctx, w.tx, fieldGID)
+	if err != nil {
+		return "", false, err
+	}
+	if d.Type != CFText {
+		return "", false, outbox.ErrAppendNotText
+	}
+	if add, err = outbox.CleanAppend(add); err != nil {
+		return "", false, err
+	}
+	s, _ := cur.(string)
+	after, changed := outbox.AppendText(s, add)
+	if changed {
+		if err := outbox.CheckTextFieldSize(d.Name, after); err != nil {
+			return "", false, err
+		}
+	}
+	return after, changed, nil
 }
 
 // setField writes the local value of field fieldGID on task g (usable: the fields it can

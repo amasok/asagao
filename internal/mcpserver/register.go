@@ -112,6 +112,11 @@ func (s *Server) New() *mcp.Server {
 				"assignee, tags, followers, likes, custom fields, dependencies (tasks it waits for / that wait for it), " +
 				"its type (milestone / approval / a custom type of its projects), an approval's status, a custom type's status, or the projects it is in. Only the fields you pass are changed. " +
 				"Use an empty string to clear due_on or assignee. " +
+				"append_custom_fields appends a text to a text field (e.g. a pull request URL), to the value Asana has when it is sent. " +
+				"With custom_fields / append_custom_fields only, dry_run: true writes nothing and returns each field's before and after " +
+				"and a confirm token; passing that confirm with the same arguments writes them only while before and after are unchanged, " +
+				"and they are not sent (sent: false) if Asana's value changed meanwhile. The token is a hash of the changes, not a proof " +
+				"that the user saw or approved them: when the user wants to check a change, show them the dry run and wait for their answer. " +
 				"A local-only (desk:) task takes name, notes, completed, due_on and start_on only, and custom_fields when it is placed in an Asana project or under an Asana task: " +
 				"that project's or task's fields, kept on this computer, never sent (no option is added; get_task shows them, and detached_fields it can only clear). " +
 				"A GitHub project item (gh:PVTI_…, where get_task shows github.can_update) takes custom_fields only: its project's fields, " +

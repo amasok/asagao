@@ -90,13 +90,34 @@ asagao search 手順 --where local
 | `task project <gid> --add <プロジェクト> --remove <プロジェクト>` | ほかのプロジェクトに追加 / 外す |
 | `task duplicate <gid> [--name]` | 複製（サブタスク・添付・フォロワーも） |
 | `task attach <gid> <ファイル>` | ファイルを添付（100MB まで） |
-| `task field <gid> <フィールド> [値] [--clear] [--add-option]` | カスタムフィールドを設定（`--add-option` は、選択式に無い選択肢なら足して設定する。名前が完全に一致しないものは足す） |
+| `task field <gid> <フィールド> [値] [--clear] [--add-option] [--append <文字列>] [--dry-run] [--confirm <札>]` | カスタムフィールドを設定（`--add-option` は、選択式に無い選択肢なら足して設定する。名前が完全に一致しないものは足す）。`--append` はテキストのフィールドに追記、`--dry-run` は前・後と確認札を出し、`--confirm` は前と後が確かめたときのままのときだけ書く（[追記と確認札](#追記と確認札task-field)） |
 | `task type <gid> <task\|milestone\|approval\|カスタムタイプ名>` | 種類を変える（プロジェクトの[カスタムタイプ](features.md#カスタムタイプ)も名前で選べる） |
 | `task status <gid> <ステータス>` | カスタムタイプのタスクのステータスを変える（選べるものは `task show` に出る） |
 
 手元のタスク（`desk:…`）には、`task show`・`complete`・`reopen`・`move`・`parent`・`rm`・`comment add` / `edit` / `delete`・`section` のコマンドが、gid と手元のプロジェクトをそのまま受け付けます。手元の書き込みは outbox に積まず、`--json` には `"local_only": true` が付き、テキストには「（手元だけ。Asana には送りません）」が付きます。`task rm` は手元のタスクをその場で消し（`--yes` が要るのは同じ）、中身を `backups/desk-deleted.jsonl` に残します。担当者・タグ・フィールドなど、手元のタスクが持たない項目を変えるコマンドは、`task send` で上げるよう案内するエラーになります。
 
 `--dry-run` は手元の書き込みでも使えます。outbox の差では見えないので、`planned` に `{"kind": "desk_create_task", "local_only": true, …}` のように `desk_` で始まる種類で出します（[AI エージェントから使う](agents.md#--dry-run)）。
+
+### 追記と確認札（task field）
+
+```
+$ asagao task field 1209000000000031 PR --append https://github.com/o/r/pull/2 --dry-run
+--dry-run: 次の変更をするところでした（何も変えていません）:
+  - …
+  PR (テキスト) に追記
+    前: https://github.com/o/r/pull/1
+    後: https://github.com/o/r/pull/1 https://github.com/o/r/pull/2
+  確認札: k3v9q2m8x7d4r1t6y0wb
+  前が変わっていないときだけ書くには、同じ引数に --confirm k3v9q2m8x7d4r1t6y0wb を付けて実行します
+
+$ asagao task field 1209000000000031 PR --append https://github.com/o/r/pull/2 --confirm k3v9q2m8x7d4r1t6y0wb
+「PR」に追記しました: https://github.com/o/r/pull/1 https://github.com/o/r/pull/2（Asana に送信しました）
+```
+
+- `--append` はテキストのフィールドだけ。半角空白で区切って足し、すでにあれば何もしません。送る直前の Asana の値に足すので、ほかの人が足したものを消しません。1 KiB まで、改行・制御文字・見えない文字は断ります。値の引数・`--clear`・`--add-option` とは一緒に使えません。
+- `--dry-run` は、いつもの「行われる変更」に、前・後・確認札を足して出します。`--json` では `dry_run`・`planned` に加えて `changes`（MCP の `update_task` の `dry_run.changes` と同じ形）と `confirm`。変わらない（`unchanged`）だけなら札は出ず、まだ送っていない変更があるフィールド（`unsent`）も札は出ません（sync してからやり直します）。
+- `--confirm` は、前か後が確かめたときと違えば何も書かずに「前か後が確かめたときと違います（誰かが変えたか、引数が違います）。--dry-run からやり直してください」で終わります。書いたあと、送る直前の Asana の値が確かめた前と違えば送らずに捨て、理由を出して終了コード 1 で終わります。オフラインなら積むだけで、次の同期で同じく比べます。`--confirm ""` のような空の札と、`--dry-run` と一緒の `--confirm` は断ります。
+- 札は前・後・タスク・アカウントのハッシュで、期限はなく、どこにも置きません（確かめる呼び出しと書く呼び出しが別のプロセスでも使えます）。利用者が承認した証ではありません。札は任意で、札なしの `task field` は今のまま書けます。
 
 ### コメントと作業時間
 

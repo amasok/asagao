@@ -320,13 +320,27 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 	field := a.writeCommand("field <gid> <フィールド> [値]", "カスタムフィールドを設定する（値なし / --clear で空に）", cobra.RangeArgs(2, 3),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			ctx := cmd.Context()
+			ff, err := a.readFieldFlags(cmd, args)
+			if err != nil {
+				return writeResult{}, "", err
+			}
 			if usecase.OnGitHub(args[0]) { // a GitHub project item's field (#106)
+				if ff.appending || ff.confirm != nil {
+					return writeResult{}, "", errors.New("--append・--confirm は GitHub の Item には使えません")
+				}
 				return a.githubField(cmd, st, args)
 			}
 			// before the field is looked up among the task's projects: a local-only task has none
 			// (one placed in Asana has the fields of where it is, Issue #151 段 3)
 			if err := st.App.Tasks(time.Now, nil).RefuseUnsupportedAt(ctx, args[0], usecase.UpdateTaskInput{}, usecase.RelationsInput{}, true); err != nil {
 				return writeResult{}, "", err
+			}
+			if ff.appending { // to a text field's value (Issue #165)
+				fvs, err := relationUseCases(st).ResolveAppends(ctx, args[0], map[string]string{args[1]: ff.add})
+				if err != nil {
+					return writeResult{}, "", flagErr(err, map[string]string{"append_custom_fields": "append"})
+				}
+				return a.fieldChecked(cmd, st, args[0], fvs[0], ff)
 			}
 			f, err := st.App.Query().ResolveCustomField(ctx, args[0], args[1])
 			if err != nil {
@@ -355,6 +369,9 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 				}
 				return writeResult{}, "", err
 			}
+			if ff.confirm != nil || a.dryRun { // its before and after (Issue #165)
+				return a.fieldChecked(cmd, st, args[0], fv, ff)
+			}
 			display, err := relations.FieldOptions().Set(ctx, args[0], fv)
 			if err != nil {
 				return writeResult{}, "", err
@@ -371,12 +388,17 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 		})
 	field.Flags().Bool("clear", false, "値を空にする")
 	field.Flags().Bool("add-option", false, "選択式のフィールドに無い選択肢なら、足して設定する（名前が完全に一致するものだけ既存とみなす）")
+	field.Flags().String("append", "", "テキストのフィールドに、半角空白で区切って足す（すでにあれば何もしない。送るときの Asana の値に足す）")
+	field.Flags().String("confirm", "", "--dry-run が出した確認札。前と後が確かめたときのままのときだけ書き、Asana の値が変わっていれば送らない")
 	field.Example = `  asagao task field 1203455468597469 優先度 高
   asagao task field 1203455468597469 見積もり 3.5
   asagao task field 1203455468597469 ラベル "バグ,UI"     # 複数選択はカンマ区切り
   asagao task field 1203455468597469 締切 +7d
   asagao task field 1203455468597469 優先度 --clear
-  asagao task field 1203455468597469 優先度 最優先 --add-option   # 無ければ選択肢に足す`
+  asagao task field 1203455468597469 優先度 最優先 --add-option   # 無ければ選択肢に足す
+  asagao task field 1203455468597469 PR --append https://github.com/o/r/pull/2
+  asagao task field 1203455468597469 優先度 高 --dry-run          # 前・後と確認札を出す
+  asagao task field 1203455468597469 優先度 高 --confirm <確認札>  # 前が変わっていないときだけ書く`
 	depend := a.writeCommand("depend <gid> [--add 待つタスク]... [--remove 待つタスク]... [--add-dependent タスク]... [--remove-dependent タスク]...",
 		"依存関係を追加 / 解除する（待つタスク・待たれるタスクを gid で）", cobra.ExactArgs(1),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {

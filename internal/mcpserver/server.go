@@ -56,6 +56,13 @@ const instructions = `Asana tasks from a local cache that asagao keeps in sync.
 - Put a task in Asana only when other people should see it, or the user asks. send_to_asana
   moves a local-only task to Asana; show the user its dry_run first, and never send drafts
   on your own. Comments stay local unless include_comments is true.
+- Custom fields: to add a pull request URL (or any text) to a text field, use update_task's
+  append_custom_fields rather than rewriting the value; it does not overwrite what others added.
+  When the user wants to check a field change first, call update_task with dry_run: true, show
+  them each before and after, and when they agree call it again with the same arguments and the
+  confirm it returned: it is written only while before and after are unchanged, and not sent if
+  Asana's value changed meanwhile (sent: false; dry_run again). confirm is a hash of the change,
+  not the user's approval (unlike send_to_github's token): never pass it as if they agreed.
 - copy_to_local copies an Asana task into a local project (it does not change Asana).
 - Task and project arguments accept a gid. Projects also accept a name or a unique part of it.
 - Dates are YYYY-MM-DD, or relative: today, tomorrow, yesterday, +7d, -3d.
@@ -258,8 +265,19 @@ func (s *Server) pushReport(ctx context.Context, t app.PushTarget) (WriteOutput,
 	if rep.Result != nil {
 		out.Discarded = rep.Result.Discarded
 	}
-	if len(out.Discarded) > 0 {
-		out.Note = fmt.Sprintf("%d change(s) to items deleted in Asana were discarded; ", len(out.Discarded))
+	if n := len(out.Discarded); n > 0 {
+		changed := 0 // confirmed custom field changes whose value changed in Asana (Issue #165)
+		for _, d := range out.Discarded {
+			if d.ConfirmedBeforeChanged() {
+				changed++
+			}
+		}
+		if n > changed {
+			out.Note = fmt.Sprintf("%d change(s) to items deleted in Asana were discarded; ", n-changed)
+		}
+		if changed > 0 {
+			out.Note += fmt.Sprintf("%d confirmed custom field change(s) were discarded: the value in Asana changed after the dry run; ", changed)
+		}
 	}
 	switch rep.Outcome {
 	case app.PushNotLoggedIn:
@@ -287,7 +305,11 @@ func (s *Server) pushReport(ctx context.Context, t app.PushTarget) (WriteOutput,
 				"they will be sent on the next sync, see sync_status", res.Remaining)
 		}
 	}
-	if rep.Dropped && rep.Outcome == app.PushSent {
+	switch {
+	case rep.Dropped && rep.BeforeChanged:
+		out.Sent = false
+		out.Note += noteBeforeChanged
+	case rep.Dropped && rep.Outcome == app.PushSent:
 		out.Note += "this change was discarded: what it changes was deleted in Asana"
 	}
 	return out, rep

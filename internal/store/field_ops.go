@@ -48,11 +48,24 @@ var ErrOptionsUnknown = errors.New("選択肢がまだ取得されていませ�
 // enabled option that already has the name (exactly, or ignoring case), in which case
 // nothing is queued (created is false).
 func (s *Store) AddEnumOptionLocal(ctx context.Context, fieldGID, name string, now time.Time) (gid string, created bool, err error) {
+	err = s.tx(ctx, func(tx *sql.Tx) error {
+		var err error
+		gid, created, err = addEnumOptionTx(ctx, tx, fieldGID, name, now)
+		return err
+	})
+	if err != nil {
+		return "", false, err
+	}
+	return gid, created, nil
+}
+
+// addEnumOptionTx is AddEnumOptionLocal in tx.
+func addEnumOptionTx(ctx context.Context, tx *sql.Tx, fieldGID, name string, now time.Time) (gid string, created bool, err error) {
 	name = strings.TrimSpace(termsafe.String(name))
 	if name == "" {
 		return "", false, errors.New("選択肢の名前が空です")
 	}
-	err = s.tx(ctx, func(tx *sql.Tx) error {
+	err = func() error {
 		d, err := getFieldDef(ctx, tx, fieldGID)
 		if err != nil {
 			return err
@@ -80,7 +93,7 @@ func (s *Store) AddEnumOptionLocal(ctx context.Context, fieldGID, name string, n
 		}
 		return savePayload(ctx, tx, &Op{Kind: OpCreateEnumOption, TaskGID: gid, State: OpPending, CreatedAt: formatTime(now)},
 			outbox.CreateEnumOption{Field: fieldGID, FieldName: d.Name, Name: name, Workspace: ws})
-	})
+	}()
 	if err != nil {
 		return "", false, err
 	}

@@ -33,7 +33,7 @@ func (m *Model) render() string {
 	}
 	header := m.renderHeader()
 	footer := m.renderFooter()
-	bodyH := max(3, m.height-2)
+	bodyH := max(3, m.height-1-lipgloss.Height(footer)) // the footer is one line, but for the append prompt
 	var body string
 	switch {
 	case m.showing(overlayHelp):
@@ -336,6 +336,10 @@ func (m *Model) renderHeader() string {
 func (m *Model) renderFooter() string {
 	if m.prompt.mode != promptNone {
 		m.prompt.input.SetWidth(max(10, m.width-4))
+		if m.prompt.mode == promptFieldAppend { // the value now and after, above it (Issue #165)
+			above, below := m.appendPromptLines()
+			return strings.Join(append(above, m.prompt.input.View(), below), "\n")
+		}
 		return m.prompt.input.View()
 	}
 	if m.search.active {

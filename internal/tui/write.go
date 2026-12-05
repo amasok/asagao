@@ -40,8 +40,8 @@ type promptState struct {
 	bulkField       []readmodel.TaskSummary   // promptBulkField: the marked tasks (bulkedit.go)
 	bulkStart       []readmodel.TaskSummary   // promptBulkStart: the marked tasks (bulkedit.go)
 	tagTask         readmodel.TaskSummary     // promptNewTag: the task to tag
-	fieldTask       readmodel.TaskSummary     // promptField, promptFieldOption: the task
-	fieldEdit       readmodel.CustomFieldView // promptField, promptFieldOption: the field
+	fieldTask       readmodel.TaskSummary     // promptField, promptFieldOption, promptFieldAppend: the task
+	fieldEdit       readmodel.CustomFieldView // promptField, promptFieldOption, promptFieldAppend: the field
 	depTask         readmodel.TaskSummary     // promptDepSearch: the task
 	depDependents   bool                      // promptDepSearch: add a dependent, not a dependency
 	dupSource       string                    // promptDuplicate: the task duplicated
@@ -124,6 +124,7 @@ const (
 	promptGitHubField      // a date, number or text field of GitHub's items (ghwrite.go)
 	promptAnchorSubtask    // a local subtask of an Asana task (anchor.go)
 	promptAnchorComment    // a comment of an Asana task's local thread (anchor.go)
+	promptFieldAppend      // a text to append to a text custom field (fieldappend.go)
 )
 
 type outboxCounts struct{ pending, conflict, failed int }
@@ -520,6 +521,8 @@ func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.submitNewTag(value)
 		case promptFieldOption:
 			return m, m.submitNewOption(value)
+		case promptFieldAppend:
+			return m, m.submitAppendField(value)
 		case promptDuplicate:
 			return m, m.duplicate(value)
 		case promptAttach:

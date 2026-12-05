@@ -1,6 +1,10 @@
 package readmodel
 
-import "github.com/amasok/asagao/internal/domain/outbox"
+import (
+	"strings"
+
+	"github.com/amasok/asagao/internal/domain/outbox"
+)
 
 // Discard is a local change dropped because its target was deleted in Asana, or because
 // the user reset the local data (IsReset).
@@ -20,6 +24,10 @@ type Discard struct {
 	Payload map[string]any `json:"payload,omitempty"`
 	// Place is "github" for a change that was to go to GitHub (Issue #106), "" for Asana's.
 	Place string `json:"place,omitempty"`
+	// BeforeChanged is set, by the push that dropped it, for a custom field change written
+	// with a confirm token whose value in Asana was no longer the one confirmed (Issue
+	// #165). It is not stored: PendingDiscards leaves it false.
+	BeforeChanged bool `json:"-"`
 }
 
 // DiscardReasonReset is the Reason of an unsent change deleted by a reset (which the user
@@ -48,6 +56,18 @@ const (
 // to something deleted in Asana.
 func (d Discard) IsReset() bool {
 	return d.Reason == DiscardReasonReset || d.Reason == DiscardReasonResetReturned
+}
+
+// DiscardReasonBeforeChanged starts the Reason of a custom field change written with a
+// confirm token and dropped because Asana's value was no longer the one confirmed (Issue
+// #165); the rest says which field and what Asana has.
+const DiscardReasonBeforeChanged = "確かめたあとで"
+
+// ConfirmedBeforeChanged reports whether d was a confirmed custom field change dropped
+// because Asana's value changed after it was confirmed (also when read back from the
+// store, which does not keep BeforeChanged).
+func (d Discard) ConfirmedBeforeChanged() bool {
+	return d.BeforeChanged || (d.Kind == outbox.KindSetCustomField && strings.HasPrefix(d.Reason, DiscardReasonBeforeChanged))
 }
 
 // ReturnedToDesk reports whether d was a send of a local-only task that went back to the

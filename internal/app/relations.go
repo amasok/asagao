@@ -33,6 +33,11 @@ type RelationStore interface {
 	DefaultWorkspace(ctx context.Context) (string, error)
 	PlanRefusedAt(ctx context.Context, feature, workspaceGID string) (time.Time, bool, error)
 	FieldOptionsLocked(ctx context.Context, fieldGID string) (bool, error)
+	// For custom field changes seen before they are written (Issue #165).
+	SetCustomFieldsLocal(ctx context.Context, taskGID string, writes []readmodel.FieldWrite, now time.Time) ([]string, error)
+	UnsentCustomFields(ctx context.Context, taskGID string) (map[string]bool, error)
+	FieldValueDisplay(ctx context.Context, fieldGID string, value any) (string, error)
+	SyncedMeGID(ctx context.Context) (string, error)
 }
 
 // Relations is the use cases on a task's relations: its tags, followers, other projects,
@@ -86,10 +91,17 @@ func (e RelationEdit) Empty() bool {
 // FieldValue is a custom field and the value to set it to, in the stored form (nil clears).
 // NewOptions are options of an enum / multi_enum field to add first and set it to (with
 // Value's, for multi_enum; see FieldOptions.ParseAdding).
+//
+// Append, when not "", appends this text to a text field's value instead of setting Value
+// (Issue #165; ResolveAppends).
 type FieldValue struct {
 	Field      readmodel.CustomFieldView
 	Value      any
 	NewOptions []string
+	Append     string
+
+	confirmed bool // written with a confirm token: the value must still be expect
+	expect    any
 }
 
 // Resolve resolves every name in the input without writing anything, in the order tags,
@@ -231,6 +243,12 @@ func (r *Relations) Apply(ctx context.Context, taskGID string, e RelationEdit, f
 		return err
 	}
 	for _, f := range fields {
+		if f.Append != "" { // appended to the value as it is when written (Issue #165)
+			if _, err := r.Store.SetCustomFieldsLocal(ctx, taskGID, fieldWrites([]FieldValue{f}), r.Clock()); err != nil {
+				return err
+			}
+			continue
+		}
 		if _, err := setFieldValue(ctx, r.Store, r.Clock(), taskGID, f); err != nil {
 			return err
 		}

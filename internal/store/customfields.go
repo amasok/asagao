@@ -605,15 +605,129 @@ func (d fieldDef) resolveOption(arg string) (EnumOptionView, error) {
 // ParseCustomFieldValue; nil clears it) and queues the change. It returns the value as text.
 // Setting the field back to its value in Asana removes the queued change.
 func (s *Store) SetCustomFieldLocal(ctx context.Context, taskGID, fieldGID string, value any, now time.Time) (string, error) {
-	value = normalizeCFValue(value)
 	var display string
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		// An option added offline that Asana created meanwhile (the caller still held its
-		// local gid, e.g. an open chooser): its Asana gid.
 		var err error
-		if value, err = realOptions(ctx, tx, value); err != nil {
-			return err
+		display, err = s.setCustomFieldTx(ctx, tx, taskGID, readmodel.FieldWrite{FieldGID: fieldGID, Value: value}, now)
+		return err
+	})
+	return display, err
+}
+
+// SetCustomFieldsLocal writes several custom field changes of a task (Issue #165): all of
+// them, or none. A confirmed change is checked first, for every field before anything is
+// written: the field's value must be its Expect and the field must have no unsent change
+// (pending, conflicted or being sent), else nothing is written, no option is added either,
+// and the error is ErrFieldConfirm. Then each change adds its new options and is written
+// as SetCustomFieldLocal does, an append appending its text to the value as it is now. It
+// returns each value as text, in order.
+func (s *Store) SetCustomFieldsLocal(ctx context.Context, taskGID string, writes []readmodel.FieldWrite, now time.Time) ([]string, error) {
+	out := make([]string, len(writes))
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		seen := map[string]bool{}
+		for _, w := range writes {
+			if seen[w.FieldGID] {
+				return fmt.Errorf("カスタムフィールド %s が 2 回指定されています", w.FieldGID)
+			}
+			seen[w.FieldGID] = true
+			if !w.Confirmed {
+				continue
+			}
+			cur, _, err := currentCustomField(ctx, tx, taskGID, w.FieldGID)
+			if err != nil {
+				return err
+			}
+			if !sameValue(normalizeCFValue(w.Expect), cur) {
+				return ErrFieldConfirm
+			}
+			if unsent, err := fieldUnsent(ctx, tx, taskGID, w.FieldGID); err != nil {
+				return err
+			} else if unsent {
+				return ErrFieldConfirm
+			}
 		}
+		for i, w := range writes {
+			if len(w.NewOptions) > 0 {
+				d, err := getFieldDef(ctx, tx, w.FieldGID)
+				if err != nil {
+					return err
+				}
+				value := normalizeCFValue(w.Value)
+				for _, name := range w.NewOptions {
+					gid, _, err := addEnumOptionTx(ctx, tx, w.FieldGID, name, now)
+					if err != nil {
+						return err
+					}
+					if d.Type == CFEnum {
+						value = gid
+						continue
+					}
+					gids, _ := value.([]string)
+					if !slices.Contains(gids, gid) {
+						value = append(slices.Clone(gids), gid)
+					}
+				}
+				w.Value = value
+			}
+			var err error
+			if out[i], err = s.setCustomFieldTx(ctx, tx, taskGID, w, now); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
+// ErrFieldConfirm is readmodel.ErrFieldConfirm.
+var ErrFieldConfirm = readmodel.ErrFieldConfirm
+
+// UnsentCustomFields returns the custom fields of task taskGID that have a change not sent
+// yet (pending, conflicted or being sent), by gid.
+func (s *Store) UnsentCustomFields(ctx context.Context, taskGID string) (map[string]bool, error) {
+	ops, err := opsWhere(ctx, s.db, nil, "kind = ? AND task_gid = ? AND state IN ('pending', 'conflict', 'sending')", OpSetCustomField, taskGID)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, op := range ops {
+		p, _ := outbox.BestEffortPayload[outbox.SetCustomField](op)
+		if p.Field != "" {
+			out[p.Field] = true
+		}
+	}
+	return out, nil
+}
+
+// fieldUnsent reports whether field fieldGID of task taskGID has a change not sent yet.
+func fieldUnsent(ctx context.Context, tx *sql.Tx, taskGID, fieldGID string) (bool, error) {
+	return anyOpWhere(ctx, tx, fieldIs(fieldGID), "kind = ? AND task_gid = ? AND state IN ('pending', 'conflict', 'sending')", OpSetCustomField, taskGID)
+}
+
+// FieldValueDisplay is a value of field fieldGID (stored form) as text.
+func (s *Store) FieldValueDisplay(ctx context.Context, fieldGID string, value any) (string, error) {
+	d, err := getFieldDef(ctx, s.db, fieldGID)
+	if err != nil {
+		return "", err
+	}
+	return valueDisplay(ctx, s.db, d, normalizeCFValue(value)), nil
+}
+
+// setCustomFieldTx writes one change w of a custom field of task taskGID in tx and queues
+// it (SetCustomFieldLocal). Folded into the field's unsent change (Issue #165, design
+// 3.3): an append to an append adds its text to the ones to append; any other change makes
+// it a set; a change written without a confirm token is not confirmed.
+func (s *Store) setCustomFieldTx(ctx context.Context, tx *sql.Tx, taskGID string, w readmodel.FieldWrite, now time.Time) (string, error) {
+	fieldGID := w.FieldGID
+	value := normalizeCFValue(w.Value)
+	// An option added offline that Asana created meanwhile (the caller still held its
+	// local gid, e.g. an open chooser): its Asana gid.
+	var err error
+	if value, err = realOptions(ctx, tx, value); err != nil {
+		return "", err
+	}
+	var display string
+	err = func() error {
 		var modifiedAt string
 		if err := tx.QueryRowContext(ctx, "SELECT modified_at FROM tasks WHERE gid = ?", taskGID).Scan(&modifiedAt); err != nil {
 			return notFound(err, "task "+taskGID)
@@ -625,14 +739,34 @@ func (s *Store) SetCustomFieldLocal(ctx context.Context, taskGID, fieldGID strin
 		if !d.editable() {
 			return fmt.Errorf("カスタムフィールド「%s」は変更できません（%s）", d.Name, d.Type)
 		}
-		if err := d.check(value); err != nil {
-			return err
-		}
-		display = s.cfDisplay(ctx, tx, d, value)
 		curValue, curDisplay, err := currentCustomField(ctx, tx, taskGID, fieldGID)
 		if err != nil {
 			return err
 		}
+		var appends []string
+		if w.Append != "" {
+			if d.Type != CFText {
+				return outbox.ErrAppendNotText
+			}
+			add, err := outbox.CleanAppend(w.Append)
+			if err != nil {
+				return err
+			}
+			cur, _ := curValue.(string)
+			after, changed := outbox.AppendText(cur, add)
+			if !changed { // the value has it already: nothing to write
+				display = curDisplay
+				return nil
+			}
+			if err := outbox.CheckTextFieldSize(d.Name, after); err != nil {
+				return err
+			}
+			value, appends = after, []string{add}
+		}
+		if err := d.check(value); err != nil {
+			return err
+		}
+		display = s.cfDisplay(ctx, tx, d, value)
 		if err := d.checkEnabled(value, curValue); err != nil {
 			return err
 		}
@@ -680,6 +814,15 @@ func (s *Store) SetCustomFieldLocal(ctx context.Context, taskGID, fieldGID strin
 		if op == nil {
 			op = &Op{Kind: OpSetCustomField, TaskGID: taskGID, Base: map[string]any{"value": curValue, "display": curDisplay},
 				BaseModifiedAt: modifiedAt, State: OpPending, CreatedAt: formatTime(now)}
+		} else if appends != nil {
+			// An append to an unsent append appends after its texts; to an unsent set, it
+			// is a set (of the value computed here).
+			prev, _ := outbox.BestEffortPayload[outbox.SetCustomField](*op)
+			if len(prev.Append) > 0 {
+				appends = append(slices.Clone(prev.Append), appends...)
+			} else {
+				appends = nil
+			}
 		}
 		// Back to the value in Asana, or (in a conflict) to the value Asana has now: nothing to send.
 		if sameValue(normalizeCFValue(op.Base["value"]), value) ||
@@ -690,8 +833,9 @@ func (s *Store) SetCustomFieldLocal(ctx context.Context, taskGID, fieldGID strin
 			}
 			return nil
 		}
-		return savePayload(ctx, tx, op, outbox.SetCustomField{Field: fieldGID, FieldName: d.Name, Type: d.Type, Value: value, Display: display})
-	})
+		return savePayload(ctx, tx, op, outbox.SetCustomField{Field: fieldGID, FieldName: d.Name, Type: d.Type, Value: value, Display: display,
+			Append: appends, Confirmed: w.Confirmed})
+	}()
 	return display, err
 }
 

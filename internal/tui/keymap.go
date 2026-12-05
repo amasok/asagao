@@ -88,6 +88,7 @@ func (m *Model) actions() []action {
 		{id: "manage_tags", key: "y", group: groupTask, label: "タグの名前・色を変える / 削除", ctx: ctxAll, plan: plan.Tags, run: (*Model).openTagManager},
 		{id: "move", key: "m", shortcut: []string{"m"}, group: groupTask, label: m.moveLabel(), ctx: ctxTask, needTask: true, bulk: true, run: (*Model).moveOrRegroup},
 		{id: "edit_fields", key: "$", group: groupTask, label: "フィールドを編集", ctx: ctxTask, needTask: true, bulk: true, run: orMarked(withField(capability.FieldCustomFields, (*Model).bulkEditFields), (*Model).editFields)},
+		{id: "append_field", shortcut: []string{"+"}, group: groupTask, label: "テキストのフィールドに追記（詳細のフィールドの行で）", ctx: ctxDetail, needTask: true, run: (*Model).startAppendField},
 		{id: "comment", key: "c", shortcut: []string{"c"}, group: groupTask, label: "コメント（1 行）", ctx: ctxTask, needTask: true, run: func(m *Model) tea.Cmd { return m.writeKey("c") }},
 		{id: "comment_editor", key: "C", shortcut: []string{"C"}, group: groupTask, label: "コメントをエディタで書く", ctx: ctxTask, needTask: true, run: func(m *Model) tea.Cmd { return m.writeKey("C") }},
 		{id: "like", key: "L", group: groupTask, label: "いいね / 取り消し", ctx: ctxTask, needTask: true, run: (*Model).toggleLike},

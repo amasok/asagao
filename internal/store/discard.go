@@ -114,6 +114,41 @@ func (s *Store) DiscardGoneOp(ctx context.Context, id int64, reason string, now 
 	return d, err
 }
 
+// DiscardChangedFieldOp drops the set_custom_field entry id, written with a confirm token,
+// whose field Asana no longer has at the value that was confirmed (Issue #165): it is
+// recorded with reason, and the field's local value becomes value (stored form) and
+// display, Asana's, under the other unsent changes of the task's fields. It may be
+// "sending" (Push calls it while handling the entry). The Discard is marked
+// BeforeChanged.
+func (s *Store) DiscardChangedFieldOp(ctx context.Context, id int64, reason string, value any, display string, now time.Time) (Discard, error) {
+	var d Discard
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		op, err := getOpTx(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if op.Kind != OpSetCustomField {
+			return fmt.Errorf("outbox entry %d is not a custom field change", id)
+		}
+		p, err := outbox.PayloadOf[outbox.SetCustomField](*op)
+		if err != nil {
+			return err
+		}
+		if d, err = s.recordDiscard(ctx, tx, op, reason, now); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", id); err != nil {
+			return err
+		}
+		if err := applyCustomField(ctx, tx, op.TaskGID, p.Field, value, display); err != nil {
+			return err
+		}
+		return reapplyCustomFieldOps(ctx, tx, op.TaskGID)
+	})
+	d.BeforeChanged = err == nil
+	return d, err
+}
+
 // PendingDiscards returns the dropped changes not shown to the user yet, oldest first.
 func (s *Store) PendingDiscards(ctx context.Context) ([]Discard, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+discardColumns+` FROM discarded_changes WHERE notified = 0 ORDER BY id`)
