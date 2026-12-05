@@ -27,7 +27,7 @@
 | コマンド | 内容 |
 |----------|------|
 | `task list [--offline] [--where asana\|local\|github\|all]` | タスク一覧（デフォルトは自分の未完了タスク。[`.asana.json`](agents.md#asanajson) があればそのプロジェクトの未完了タスク）。`--project` のタスクをまだ取っていなければ、その場で取る（`--offline` なら取らない）。`--where` で Asana のタスク（`asana`。既定）・[手元だけのタスク](local.md)（`local`）・[GitHub の Project の Item](#github-の-project)（`github`）・全部（`all`）を選ぶ |
-| `task show [<gid>] [--offline]` | タスク詳細（サブタスク・コメント込み）。オンラインなら最新を取得。gid を省くと `.asana.json` のタスク。手元のタスク（`desk:…`）は Asana に問い合わせない。GitHub を使っていて PR が結び付いていれば「プルリクエスト:」を足す（`--json` は `pull_requests`。[GitHub の PR](github.md)）。GitHub の Project の Item（`gh:PVTI_…`）なら、その詳細（[下](#github-の-project)）。Asana のタスクに手元のサブタスク・会話があれば「⌂ 手元のサブタスク」「⌂ 手元の会話」を足す（`--json` は `local_subtasks`・`local_thread`・`local_thread_total`） |
+| `task show [<gid>] [--offline]` | タスク詳細（サブタスク・コメント込み）。オンラインなら最新を取得。gid を省くと `.asana.json` のタスク。手元のタスク（`desk:…`）は Asana に問い合わせない。GitHub を使っていて PR が結び付いていれば「プルリクエスト:」を足す（`--json` は `pull_requests`。[GitHub の PR](github.md)）。PR と「PR」欄が食い違えば、その節に `! PR 欄と食い違い:` の行を足す（`--json` は `pr_field_mismatch`。`task list --json` にも出る。[PR 欄との食い違い](github.md#pr-欄との食い違い)）。GitHub の Project の Item（`gh:PVTI_…`）なら、その詳細（[下](#github-の-project)）。Asana のタスクに手元のサブタスク・会話があれば「⌂ 手元のサブタスク」「⌂ 手元の会話」を足す（`--json` は `local_subtasks`・`local_thread`・`local_thread_total`） |
 | `search <キーワード>... [--remote] [--where]` | タスク名・説明・コメントを全文検索（`--remote` で Asana も。[キャッシュにないタスクを探す](sync.md#キャッシュにないタスクを探す)）。`--where` の既定は `all`（手元と、同期している GitHub の Project の Item も探す） |
 
 `task list` と `search` の絞り込み:

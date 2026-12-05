@@ -17,7 +17,7 @@ proposal.md の「何を変えるか」「PR の URL の比べ方」が仕様。
 
 ## 2. 文字の出力・TUI・文書
 
-- [ ] 2.1 CLI: `internal/cli/pr_show.go` の `printTaskPulls` に、`v.FieldMismatch` があれば `! PR 欄と食い違い: 結び付きだけ <owner/repo#番号> … / PR 欄だけ …` の 1 行 (結び付いた PR が 0 件でも。`more_linked` は「ほか n 件」)
-- [ ] 2.2 TUI: `internal/tui/pulls.go` の `renderPulls` に同じ行 (proposal のモック、`ansi.Truncate` で幅に切る)。結び付いた PR が 0 件で食い違いがあるときも節の見出しと行を出す。選べる行にはしない
-- [ ] 2.3 テスト: spec の「文字の出力と TUI」(行が出る・出ない)
-- [ ] 2.4 docs/github.md (PR 欄と `pr_field`、食い違いの読み方、proposal の「docs に書くこと」、出るのは `get_task`・`list_tasks`・`task show`・`task list` だけ)、docs/mcp.md・docs/cli.md (`pr_field_mismatch`)
+- [x] 2.1 CLI: `internal/cli/pr_show.go` の `printTaskPulls` に、`v.FieldMismatch` があれば `! PR 欄と食い違い: 結び付きだけ <owner/repo#番号> … / PR 欄だけ …` の 1 行 (結び付いた PR が 0 件でも。`more_linked` は「ほか n 件」)
+- [x] 2.2 TUI: `internal/tui/pulls.go` の `renderPulls` に同じ行 (proposal のモック、`ansi.Truncate` で幅に切る)。結び付いた PR が 0 件で食い違いがあるときも節の見出しと行を出す。選べる行にはしない
+- [x] 2.3 テスト: spec の「文字の出力と TUI」(行が出る・出ない)
+- [x] 2.4 docs/github.md (PR 欄と `pr_field`、食い違いの読み方、proposal の「docs に書くこと」、出るのは `get_task`・`list_tasks`・`task show`・`task list` だけ)、docs/mcp.md・docs/cli.md (`pr_field_mismatch`)

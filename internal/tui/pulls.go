@@ -118,7 +118,8 @@ func (m *Model) renderPulls(b *strings.Builder, w int, active bool, item func(it
 	if !v.GitHub.InUse {
 		return
 	}
-	if len(v.Pulls) == 0 && len(v.RemovedByAI) == 0 {
+	mismatch := format.PRFieldMismatch(v.FieldMismatch) // Issue #167: not a row to choose
+	if len(v.Pulls) == 0 && len(v.RemovedByAI) == 0 && mismatch == "" {
 		if active {
 			b.WriteString("\n")
 			row(item(itemAddPull, 0), m.st.dim.Render("＋ PR を結び付ける"))
@@ -145,6 +146,9 @@ func (m *Model) renderPulls(b *strings.Builder, w int, active bool, item func(it
 		for _, l := range sub {
 			b.WriteString(ansi.Truncate(l, w, "…") + "\n")
 		}
+	}
+	if mismatch != "" {
+		b.WriteString(ansi.Truncate("  "+lipgloss.NewStyle().Foreground(m.st.warn).Render(mismatch), w, "…") + "\n")
 	}
 	if n := len(v.RemovedByAI); n > 0 {
 		row(item(itemPullsRemoved, 0), m.st.dim.Render(fmt.Sprintf("  AI が外した結び付け (%d)", n)))
