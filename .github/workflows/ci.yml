@@ -2,7 +2,8 @@ name: CI
 
 # 使う分を抑えるため (private リポジトリでは macOS の 1 分は 10 分として数える):
 # - PR でだけ回す。main への push では回さない (PR で通ったものしか取り込まないため)。
-# - 文書だけの変更 (docs/、*.md など) では回さない。
+# - 文書 (docs/**・README.md・README.ja.md) の変更でも回す。コマンドとツールの照合のテスト
+#   (internal/cli/docs_test.go・internal/mcpserver/docs_test.go) が文書を読むため。
 # - PR では ubuntu だけ。macOS は週に 1 回と、手で動かしたときに回す。
 on:
   pull_request:
@@ -15,6 +16,9 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'scripts/**'
+      - 'docs/**'
+      - 'README.md'
+      - 'README.ja.md'
       - '.github/workflows/ci.yml'
   schedule:
     - cron: '0 0 * * 1'
