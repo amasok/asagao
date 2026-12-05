@@ -286,3 +286,15 @@ func TestDiffAttack(t *testing.T) {
 		t.Errorf("same: %v %v", a, b)
 	}
 }
+
+// The limits are the spec's numbers, not only the constants' names.
+func TestParseFieldAttackSpecNumbers(t *testing.T) {
+	if FieldReadBytes != 4096 || FieldMaxPulls != 20 {
+		t.Fatalf("limits %d %d", FieldReadBytes, FieldMaxPulls)
+	}
+	s := strings.Repeat(" ", 4090) + "o/r#1 o/r#2"
+	keys, trunc := ParseField(s)
+	if len(keys) != 1 || !trunc {
+		t.Errorf("%v %v", ids(keys), trunc)
+	}
+}
