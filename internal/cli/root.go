@@ -42,6 +42,9 @@ type app struct {
 	// jsonOut is where --json output goes: the command's output before the termsafe
 	// wrapper (JSON escapes control characters already, and must stay byte-exact).
 	jsonOut io.Writer
+	// redact (--redact of task list/search/show, #169) names people by their role in the
+	// JSON (redact.go).
+	redact bool
 }
 
 func NewRoot(w Wiring) *cobra.Command { return newRoot(&app{wiring: w}) }

@@ -1,0 +1,72 @@
+package mcpserver
+
+import (
+	"context"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/readmodel"
+)
+
+// redact (Issue #169): list_tasks, search_tasks and get_task name the people in their
+// result by their role (readmodel.Redactor) when asked, out's file too.
+
+// redactor is the Redactor of a call with redact (nil without it: nothing changes).
+func (s *Server) redactor(ctx context.Context, redact bool) (*readmodel.Redactor, error) {
+	if !redact {
+		return nil, nil
+	}
+	me, err := s.query().MeGID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &readmodel.Redactor{Me: me}, nil
+}
+
+func (s *Server) listTasks(ctx context.Context, _ *mcp.CallToolRequest, in ListTasksInput) (*mcp.CallToolResult, TasksOutput, error) {
+	rd, err := s.redactor(ctx, in.Redact)
+	if err != nil {
+		return nil, TasksOutput{}, err
+	}
+	res, out, err := s.listTasksAsIs(ctx, in)
+	rd.Tasks(out.Tasks)
+	for i := range out.Groups {
+		rd.Tasks(out.Groups[i].Tasks)
+	}
+	return res, out, err
+}
+
+func (s *Server) searchTasks(ctx context.Context, _ *mcp.CallToolRequest, in SearchInput) (*mcp.CallToolResult, SearchOutput, error) {
+	rd, err := s.redactor(ctx, in.Redact)
+	if err != nil {
+		return nil, SearchOutput{}, err
+	}
+	res, out, err := s.searchTasksAsIs(ctx, in)
+	rd.Tasks(out.Tasks)
+	return res, out, err
+}
+
+func (s *Server) getTask(ctx context.Context, _ *mcp.CallToolRequest, in GetTaskInput) (*mcp.CallToolResult, GetTaskOutput, error) {
+	rd, err := s.redactor(ctx, in.Redact)
+	if err != nil {
+		return nil, GetTaskOutput{}, err
+	}
+	res, out, err := s.getTaskAsIs(ctx, in)
+	if rd != nil {
+		rd.Detail(out.Task)
+		rd.Pulls(out.PullRequests)
+		if out.Task == nil || out.Task.Place == gid.PlaceAsana { // a local-only task's comments are by front ends (tui, mcp:<name>)
+			for i := range out.Comments {
+				c := &out.Comments[i]
+				switch {
+				case c.Mine:
+					c.Author = readmodel.RoleMe
+				case c.Author != "":
+					c.Author = readmodel.RoleWriter
+				}
+			}
+		}
+	}
+	return res, out, err
+}

@@ -17,7 +17,7 @@ CLI の `task list`・`task search`・`task show` の `--redact` と、MCP の `
 - **THEN** 出力はこれまでと同じ
 
 ### Requirement: 伏せる出力の組み合わせ
-CLI の `--redact` は JSON (`--json` か `--output`) のときだけ使え、JSON でない出力と一緒なら断る (MUST)。MCP の `list_tasks` の `redact` は `group_by: "assignee"` と一緒なら断る (グループの名前が人の名前になるため)。
+CLI の `--redact` は JSON (`--json` か `--output`) のときだけ使え、JSON でない出力と一緒なら断る (MUST)。CLI の `task list --group-by assignee` と MCP の `list_tasks` の `group_by: "assignee"` は、伏せるときは断る (グループの名前が人の名前になるため)。
 根拠: Issue #169
 
 #### Scenario: 文字の出力
