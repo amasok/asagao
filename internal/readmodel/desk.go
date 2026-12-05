@@ -189,6 +189,13 @@ type DeskRows struct {
 type DeskFieldSet struct {
 	FieldGID string
 	Value    any
+	// Append, when not "", appends this text to the local value of a text field instead
+	// of setting Value (Issue #165).
+	Append string
+	// Check: the local value must be Expect (stored form), else nothing is written
+	// (ErrFieldConfirm).
+	Check  bool
+	Expect any
 }
 
 // DeskFieldRow is a row of desk_field_values (Issue #151 段 3): the local value of Asana's

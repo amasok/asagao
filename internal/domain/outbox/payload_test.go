@@ -90,6 +90,7 @@ var storedPayloads = map[Kind][]string{
 		`{"field":"cf2","field_name":"見積","type":"number","value":3.5,"display":"3.5"}`,
 		`{"field":"cf3","field_name":"担当","type":"people","value":["u1","u2"],"display":"山田, 鈴木"}`,
 		`{"field":"cf4","field_name":"締切","type":"date","value":"2026-11-20","display":"2026-11-20"}`,
+		`{"field":"cf5","field_name":"PR","type":"text","value":"a b","display":"a b","append":["b"],"confirmed":true}`,
 	},
 	KindMarkNotification: {
 		`{"workspace":"w1","name":"タスク","read":true}`,

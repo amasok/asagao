@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/plan"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // Sending changes to custom fields themselves (#37): an option added to a field, a field
@@ -246,7 +247,12 @@ func (s *Pusher) pushCustomField(ctx context.Context, op outbox.Op, p outbox.Set
 	if err != nil {
 		return sent, err
 	}
-	if conflicts, err := customFieldConflict(op, p, server); err != nil {
+	if p.Confirmed || len(p.Append) > 0 {
+		var done bool
+		if p, done, err = s.checkFieldNow(ctx, op, p, server); err != nil || done {
+			return sent, err
+		}
+	} else if conflicts, err := customFieldConflict(op, p, server); err != nil {
 		return sent, err
 	} else if conflicts != nil {
 		return conflicted, s.Store.MarkOpConflict(ctx, op.ID, conflicts)
@@ -265,6 +271,76 @@ func (s *Pusher) pushCustomField(ctx context.Context, op outbox.Op, p outbox.Set
 	}
 	s.refresh(ctx, *t)
 	return sent, nil
+}
+
+// fieldWaits is a confirmed change or an append that could not be compared with Asana's
+// value (Asana gave no custom fields): it is put back in the queue, unsent, and read again
+// on the next push (Issue #165).
+type fieldWaits struct{}
+
+func (fieldWaits) Error() string {
+	return "Asana の値を読めなかったので、次の同期で確かめてから送ります"
+}
+
+// fieldBeforeChanged is a confirmed change dropped because Asana's value was no longer the
+// one confirmed (Issue #165): d is the dropped change.
+type fieldBeforeChanged struct{ d readmodel.Discard }
+
+func (e *fieldBeforeChanged) Error() string { return e.d.Reason }
+
+// checkFieldNow decides a confirmed change or an append (design 3.2) with Asana's value S,
+// read just before, its base B and its value V:
+//
+//   - S = V: done without sending it, the cache taking Asana's task;
+//   - S = B: sent as it is;
+//   - otherwise a confirmed change is dropped (fieldBeforeChanged), the cache taking S;
+//   - otherwise an append is appended again to S, text by text: sent when that changes S,
+//     else done without sending it.
+//
+// An answer without custom fields is not compared (fieldWaits). It returns the payload to
+// send, or done when nothing is to be sent.
+func (s *Pusher) checkFieldNow(ctx context.Context, op outbox.Op, p outbox.SetCustomField, server *model.Task) (outbox.SetCustomField, bool, error) {
+	if server.Partial {
+		return p, false, fieldWaits{}
+	}
+	sv, display, found := model.ServerCustomField(server, p.Field)
+	if !found {
+		return p, false, &model.Error{Status: http.StatusNotFound} // removed from the task's projects
+	}
+	doneHere := func() (outbox.SetCustomField, bool, error) {
+		if err := s.Store.CompleteOp(ctx, op.ID); err != nil {
+			return p, false, err
+		}
+		s.refresh(ctx, *server)
+		return p, true, nil
+	}
+	switch {
+	case same(sv, normalize(p.Value)):
+		return doneHere()
+	case same(sv, normalize(op.Base["value"])):
+		return p, false, nil
+	case p.Confirmed:
+		shown := termsafe.String(display)
+		if shown == "" {
+			shown = "（空）"
+		}
+		reason := fmt.Sprintf("確かめたあとで Asana の「%s」が「%s」に変わっていたので送りませんでした", termsafe.String(p.FieldName), shown)
+		d, err := s.Store.DiscardChangedFieldOp(ctx, op.ID, reason, sv, display, s.clock())
+		if err != nil {
+			return p, false, err
+		}
+		return p, false, &fieldBeforeChanged{d: d}
+	}
+	cur, _ := sv.(string)
+	after, changed := outbox.AppendAll(cur, p.Append)
+	if !changed { // Asana has every text already
+		return doneHere()
+	}
+	if err := outbox.CheckTextFieldSize(p.FieldName, after); err != nil {
+		return p, false, err
+	}
+	p.Value = after
+	return p, false, nil
 }
 
 // customFieldConflict compares a custom field change with the task in Asana: the server's
@@ -307,8 +383,8 @@ func normalize(v any) any {
 // batchCustomField is the batch request for a set_custom_field, checked against the task in Asana first.
 func batchCustomField(s *Pusher, ctx context.Context, op outbox.Op, p outbox.SetCustomField, e *batchEntry) (bool, error) {
 	task := e.task
-	if p.Field == "" {
-		return false, nil
+	if p.Field == "" || p.Confirmed || len(p.Append) > 0 {
+		return false, nil // decided with the value Asana has just before it is sent: one by one
 	}
 	if wait, err := s.waitsForField(ctx, op); err != nil || wait {
 		return false, err // an option or a field of the project is created first

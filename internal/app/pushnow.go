@@ -79,6 +79,10 @@ type PushReport struct {
 	Sent bool
 	// Dropped is set when the change was discarded because its task was deleted in Asana.
 	Dropped bool
+	// BeforeChanged is set with Dropped when what dropped it was a custom field change
+	// written with a confirm token whose value in Asana was no longer the one confirmed
+	// (Issue #165), not a deletion in Asana.
+	BeforeChanged bool
 	// TaskGIDs, SectionGID and TimeEntryGID are the target's, with the Asana gid in place
 	// of a local one once it was created.
 	TaskGIDs     []string
@@ -205,7 +209,8 @@ func (r *PushReport) resolve(ctx context.Context, st PushStore, t PushTarget) {
 	}
 }
 
-// Drop marks the change as dropped (and not sent) when one of ds discarded a change to
+// Drop marks the change as dropped (and not sent, BeforeChanged when the reason was a
+// confirmed field's value changing in Asana) when one of ds discarded a change to
 // one of the target's tasks, by the gid the write gave. A task the write created has a
 // local gid there: its create was dropped. A discard by its Asana gid is a follow-up
 // (e.g. the move into a section deleted in Asana) of a create that did reach Asana, so the
@@ -222,7 +227,7 @@ func (r *PushReport) Drop(ds []readmodel.Discard) {
 		}
 		if mine {
 			r.Dropped, r.Sent = true, false
-			return
+			r.BeforeChanged = r.BeforeChanged || d.BeforeChanged
 		}
 	}
 }

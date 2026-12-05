@@ -229,12 +229,19 @@ type UploadAttachment struct {
 
 // SetCustomField is the payload of set_custom_field. Value is nil (clear), a string
 // (text, a date, an enum option), a number, or a list of gids (people, multi_enum).
+//
+// Append is set for an append to a text field (Issue #165): the texts to append, in order;
+// Value is then the value with them appended locally, and the push appends them again to
+// the value Asana has when it changed meanwhile. Confirmed is set for a change written
+// with a confirm token: it is not sent when the value in Asana is no longer its base.
 type SetCustomField struct {
-	Field     string `json:"field"`
-	FieldName string `json:"field_name"`
-	Type      string `json:"type"`
-	Value     any    `json:"value"`
-	Display   string `json:"display"`
+	Field     string   `json:"field"`
+	FieldName string   `json:"field_name"`
+	Type      string   `json:"type"`
+	Value     any      `json:"value"`
+	Display   string   `json:"display"`
+	Append    []string `json:"append,omitempty"`
+	Confirmed bool     `json:"confirmed,omitempty"`
 }
 
 // MarkNotification is the payload of mark_notification.

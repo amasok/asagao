@@ -380,6 +380,13 @@ func (s *Pusher) handleOutcome(ctx context.Context, op outbox.Op, out outcome, e
 		return false, s.dropGone(ctx, op, err, drops)
 	case errors.As(err, new(*unreadableError)): // not sent: held for a version that reads it
 		return false, s.holdBackUnreadable(ctx, op, err)
+	case errors.As(err, new(fieldWaits)): // not sent: compared with Asana on the next push (#165)
+		return false, s.Store.ReleaseNotSent(context.WithoutCancel(ctx), op.ID)
+	case errors.As(err, new(*fieldBeforeChanged)): // dropped: Asana's value is not the one confirmed (#165)
+		var w *fieldBeforeChanged
+		errors.As(err, &w)
+		res.Discarded = append(res.Discarded, w.d)
+		return false, nil
 	case errors.As(err, new(*customTypeWithdrawn)): // Asana did not take the custom type (#59)
 		var w *customTypeWithdrawn
 		errors.As(err, &w)

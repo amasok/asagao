@@ -20,6 +20,10 @@ type Discard struct {
 	Payload map[string]any `json:"payload,omitempty"`
 	// Place is "github" for a change that was to go to GitHub (Issue #106), "" for Asana's.
 	Place string `json:"place,omitempty"`
+	// BeforeChanged is set, by the push that dropped it, for a custom field change written
+	// with a confirm token whose value in Asana was no longer the one confirmed (Issue
+	// #165). It is not stored: PendingDiscards leaves it false.
+	BeforeChanged bool `json:"-"`
 }
 
 // DiscardReasonReset is the Reason of an unsent change deleted by a reset (which the user

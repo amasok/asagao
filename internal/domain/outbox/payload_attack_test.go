@@ -45,7 +45,7 @@ func TestAttackEmptyValuesRoundTrip(t *testing.T) {
 				// keys a struct always writes appear even when the entry lacked them (readers
 				// treat "" and absent alike); the key that was set must come back as it was.
 				got, present := back[key]
-				if !present && (v == "" || v == false || reflect.ValueOf(v).Kind() == reflect.Map && reflect.ValueOf(v).Len() == 0) {
+				if !present && (v == "" || v == false || (reflect.ValueOf(v).Kind() == reflect.Map || reflect.ValueOf(v).Kind() == reflect.Slice) && reflect.ValueOf(v).Len() == 0) {
 					continue // an "" that only said nothing (omitempty), not one that clears something
 				}
 				if !present || !reflect.DeepEqual(got, v) {
