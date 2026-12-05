@@ -20,13 +20,15 @@ var helpQuotes = []string{
 	"手元の動き",                     // the TUI view of the local activity
 	"手元の会話",                     // the local thread in task show
 	"— asagao から cli:agent が送信", // the line local send adds to an agent's comment
+	"確認札",                       // the confirmation token task field --dry-run prints
+	"札",                         // the token local send --dry-run prints
 }
 
 // japanese reports whether s has a Japanese letter or a full-width mark.
 func japanese(s string) bool {
 	for _, r := range s {
 		if unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana) ||
-			(r >= 0x3000 && r <= 0x303f) || (r >= 0xff00 && r <= 0xffef) {
+			(r >= 0x3000 && r <= 0x30ff) || (r >= 0xff00 && r <= 0xffef) { // with ・ and ー (Common)
 			return true
 		}
 	}
@@ -97,6 +99,8 @@ func TestHelpJapaneseCheck(t *testing.T) {
 		"a（b）":             true,
 		"Mark them read。":  true,
 		"English, 1-2 ok.": false,
+		"me・name":          true,
+		"ー":                true,
 	} {
 		if got := japanese(s); got != want {
 			t.Errorf("japanese(%q) = %v, want %v", s, got, want)

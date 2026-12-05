@@ -130,7 +130,7 @@ func (a *app) taskListCmd() *cobra.Command {
 	var subtasks bool
 	cmd := &cobra.Command{
 		Use:   "list",
-		Short: "List tasks (from the local store; by default your incomplete tasks, or the incomplete tasks of the project of .asana.json)",
+		Short: "List tasks (from the local store; by default your incomplete tasks; with .asana.json, that project's incomplete tasks)",
 		Long: "List the tasks in the local store.\n\n" +
 			"--where chooses Asana tasks (asana, the default), local-only tasks (local), Items of GitHub Projects (github) or all of them (all).\n" +
 			"Local-only tasks have no assignee, so local and all do not apply the default assignee (you); with --assignee they are not listed.\n" +

@@ -185,6 +185,6 @@ func (a *app) searchesRunCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().IntVar(&limit, "limit", 0, "Maximum number of tasks (over the saved one; 0 = no limit)")
+	cmd.Flags().IntVar(&limit, "limit", 0, "Maximum number of tasks (overrides the saved limit; 0 = no limit)")
 	return cmd
 }

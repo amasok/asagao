@@ -26,7 +26,7 @@ To register it (Claude Code):
   claude mcp add asana -- asagao mcp --read-only   # no write tools (sync only fetches)
 
 Reads come from the local store, so they are fast and work offline.
-Writes go through the same changes not sent yet (outbox) as the TUI, and are sent to Asana at once when online.
+Writes go through the outbox (changes not sent yet), as in the TUI, and are sent to Asana at once when online.
 
 upload_attachment can send only files in the folder it was started in (except /, the home folder and hidden folders in it),
 ~/Downloads, ~/Desktop, and the folders listed in [mcp] upload_dirs of config.toml.

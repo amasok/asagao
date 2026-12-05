@@ -389,7 +389,7 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 	field.Flags().Bool("clear", false, "Empty the value")
 	field.Flags().Bool("add-option", false, "For a select field, add the option if it is not there and set it (only an option with exactly the same name counts as existing)")
 	field.Flags().String("append", "", "For a text field, add the value after a space (nothing if it is there already; added to Asana's value when sent)")
-	field.Flags().String("confirm", "", "The confirmation token --dry-run printed: write only if the before and after are still as checked, and do not send if Asana's value has changed")
+	field.Flags().String("confirm", "", "The confirmation token (\"確認札\") --dry-run printed: write only if the before and after are still as checked, and do not send if Asana's value has changed")
 	field.Example = `  asagao task field 1203455468597469 Priority High
   asagao task field 1203455468597469 Estimate 3.5
   asagao task field 1203455468597469 Labels "Bug,UI"     # multi-select: comma-separated

@@ -38,8 +38,8 @@ func (a *app) taskRemoveCmd() *cobra.Command {
 		Short: "Delete a task (with its subtasks; confirm with --yes)",
 		Long: "Delete a task from Asana with its subtasks. It stays in Asana's trash for a while.\n" +
 			"Until it is sent, the task is only hidden from the lists, and `asagao outbox discard` undoes it.\n" +
-			"A task not sent to Asana yet goes at once.\n\n" +
-			"A local task (desk:…) goes at once with its subtasks and comments (nothing is sent to Asana).\n" +
+			"A task not sent to Asana yet is deleted at once.\n\n" +
+			"A local task (desk:…) is deleted at once with its subtasks and comments (nothing is sent to Asana).\n" +
 			"What is deleted is kept in a backup and can be put back from \"手元の動き\" (local activity) in the TUI.",
 		Example: `  asagao task rm 1203455468597469 --dry-run
   asagao task rm 1203455468597469 --yes`,

@@ -60,7 +60,7 @@ func (a *app) taskSendCmd() *cobra.Command {
 			"A task placed in an Asana project, or a subtask put under an Asana task, goes up where it was placed when no destination is given (with its subtasks).\n" +
 			"Local custom field values are sent along when the destination has the field; values that cannot be sent are kept in a local note.\n" +
 			"Values of what becomes a subtask are sent, by adding it to the field's project too, only with --with-subtask-fields.\n" +
-			"Comments go up only with --with-comments; otherwise they stay local (once sent, they move to a local note task).\n" +
+			"Comments go up only with --with-comments; otherwise they stay local (after the send, the comments left behind move to a local note task).\n" +
 			"With --no-subtasks the subtasks stay local. --dry-run shows the tasks to send and the start of each comment.\n" +
 			"Online it is sent at once; offline, at the next sync. Running it twice sends it once.\n" +
 			"--github-project makes it a draft in a GitHub Project (with --issue-repo, an Issue in that repository).\n" +
