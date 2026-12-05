@@ -300,7 +300,7 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 			gid, err := copies.Duplicate(cmd.Context(), args[0], name)
 			return writeResult{TaskGID: gid}, "複製しました", err
 		})
-	duplicate.Flags().String("name", "", "Name of the copy (\"… のコピー\" (copy of …) when omitted)")
+	duplicate.Flags().String("name", "", "Name of the copy (default: \"<name> のコピー\" (copy of <name>))")
 
 	attach := a.writeCommand("attach <gid> <file>", "Attach a file (up to 100MB)", cobra.ExactArgs(2),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {

@@ -51,7 +51,7 @@ type ProjectFromTemplateInput struct {
 
 type DuplicateProjectInput struct {
 	Project string `json:"project" jsonschema:"project gid or name"`
-	Name    string `json:"name,omitempty" jsonschema:"name of the copy (omit for \"<name> のコピー\")"`
+	Name    string `json:"name,omitempty" jsonschema:"name of the copy (default: \"<name> のコピー\" (copy of <name>))"`
 	Team    string `json:"team,omitempty" jsonschema:"team gid or name of the copy (omit for the original's team)"`
 }
 

@@ -23,7 +23,7 @@ type TaskFilterInput struct {
 	Limit      int    `json:"limit,omitempty" jsonschema:"maximum number of tasks (default 100, at most 500)"`
 	// recent updates (an inbox substitute)
 	// Redact names people by their role (#169).
-	Redact             bool `json:"redact,omitempty" jsonschema:"name the people in the result by their role (自分 for me; 担当者, フォロワー, 書いた人, 作成者, レビュアー for others) and drop their gids, for sharing the output; descriptions, comments' text and task names are kept as they are. list_tasks: not with group_by assignee"`
+	Redact             bool `json:"redact,omitempty" jsonschema:"name the people in the result by their role (\"自分\" (me) for me; \"担当者\" (assignee), \"フォロワー\" (follower), \"書いた人\" (writer), \"作成者\" (creator), \"レビュアー\" (reviewer) for others) and drop their gids, for sharing the output; descriptions, comments' text and task names are kept as they are. list_tasks: not with group_by assignee"`
 	ModifiedWithinDays int  `json:"modified_within_days,omitempty" jsonschema:"only tasks modified in the last N days, newest first (what changed recently)"`
 }
 
@@ -32,7 +32,7 @@ type TaskFilterInput struct {
 type ListTasksInput struct {
 	TaskFilterInput
 	Where   string `json:"where,omitempty" jsonschema:"\"asana\" (default: Asana's tasks), \"local\" (the local-only tasks; no default assignee), \"github\" (the items of the synced GitHub Projects; no default assignee) or \"all\" (every one)"`
-	GroupBy string `json:"group_by,omitempty" jsonschema:"group a project's tasks (requires project): \"section\", \"assignee\", or a single-choice custom field of the project (name or gid); for a GitHub Project, one of its single-select or iteration fields. Without limit, up to 500 tasks are grouped. The groups are in Asana's order (sections, the field's options; assignees by name), tasks with no value last (未設定 / 未割り当て); tasks are then in groups, not in tasks"`
+	GroupBy string `json:"group_by,omitempty" jsonschema:"group a project's tasks (requires project): \"section\", \"assignee\", or a single-choice custom field of the project (name or gid); for a GitHub Project, one of its single-select or iteration fields. Without limit, up to 500 tasks are grouped. The groups are in Asana's order (sections, the field's options; assignees by name), tasks with no value last (\"未設定\" (not set) / \"未割り当て\" (unassigned)); tasks are then in groups, not in tasks"`
 	// #166
 	Type            string `json:"type,omitempty" jsonschema:"only tasks of this kind: \"milestone\", \"approval\" or \"task\" (a plain task)"`
 	Out             string `json:"out,omitempty" jsonschema:"write the result to this file name (letters, digits, . _ -, ending in .json) in the folder asagao mcp --out-dir named, and return only count and path; limit is then up to 5000, and 5000 when left out"`
@@ -75,7 +75,7 @@ type GetTaskInput struct {
 	GID     string `json:"gid" jsonschema:"task gid"`
 	Offline bool   `json:"offline,omitempty" jsonschema:"do not contact Asana; use only the local cache"`
 	// Redact names people by their role (#169).
-	Redact bool   `json:"redact,omitempty" jsonschema:"name the people in the result by their role (自分 for me; 担当者, フォロワー, 書いた人, 作成者, レビュアー for others) and drop their gids, for sharing the output; the description, comments' text and task names are kept as they are"`
+	Redact bool   `json:"redact,omitempty" jsonschema:"name the people in the result by their role (\"自分\" (me) for me; \"担当者\" (assignee), \"フォロワー\" (follower), \"書いた人\" (writer), \"作成者\" (creator), \"レビュアー\" (reviewer) for others) and drop their gids, for sharing the output; the description, comments' text and task names are kept as they are"`
 	Out    string `json:"out,omitempty" jsonschema:"write the result to this file name (letters, digits, . _ -, ending in .json) in the folder asagao mcp --out-dir named, and return only its path"`
 }
 
@@ -237,7 +237,7 @@ type CreateTaskInput struct {
 	Notes    string   `json:"notes,omitempty" jsonschema:"description in Markdown (headings, **bold**, lists, links); converted to Asana rich text"`
 	Tags     []string `json:"tags,omitempty" jsonschema:"tag names (created if they do not exist) or gids"`
 	// LocalOnly creates a local-only (desk:) task (Issue #99).
-	LocalOnly bool `json:"local_only,omitempty" jsonschema:"create a local-only task, kept on this computer and never sent to Asana (for your own notes): project is then a local-only project (looked for first), or an Asana project by its gid or whole name, where the task shows beside the Asana tasks but is never sent (note says where it went); default 作業メモ; assignee and tags are not taken"`
+	LocalOnly bool `json:"local_only,omitempty" jsonschema:"create a local-only task, kept on this computer and never sent to Asana (for your own notes): project is then a local-only project (looked for first), or an Asana project by its gid or whole name, where the task shows beside the Asana tasks but is never sent (note says where it went); default \"作業メモ\" (work notes); assignee and tags are not taken"`
 }
 
 type UpdateTaskInput struct {
@@ -291,7 +291,7 @@ type FieldDryRunOutput struct {
 
 type DuplicateTaskInput struct {
 	GID  string `json:"gid" jsonschema:"task gid to duplicate"`
-	Name string `json:"name,omitempty" jsonschema:"name of the copy (default: \"<name> のコピー\")"`
+	Name string `json:"name,omitempty" jsonschema:"name of the copy (default: \"<name> のコピー\" (copy of <name>))"`
 }
 
 type UploadAttachmentInput struct {

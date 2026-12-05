@@ -140,7 +140,7 @@ Asana に送らない[手元だけのタスク](local.md)を、MCP からも読�
 | 渡したもの | 作り先 |
 |---|---|
 | `parent` が `desk:` | 手元（親と同じプロジェクト） |
-| `local_only: true` と `project` | `project` を**手元のプロジェクトの中だけ**から探す。Asana にしか無ければエラー |
+| `local_only: true` と `project` | `project` を手元のプロジェクトから先に探す。無ければ Asana のプロジェクト（gid か名前そのまま。名前の一部では当たらずエラー）に手元のまま置き、Asana には送らない（`note` に置いた先が出る） |
 | `local_only: true` だけ | 手元のプロジェクト「作業メモ」（無ければ作る）。セクションは先頭 |
 | `local_only: true` と Asana の親 | エラー |
 | `project` か `section` が手元の gid（`desk:`） | 手元 |
@@ -337,7 +337,7 @@ Asana tasks from a local cache that asagao keeps in sync.
   Asana task waiting to be sent, and it WILL reach Asana on the next sync.
 - Use local-only tasks for your own working notes: step lists, TODOs while you work, drafts
   the user has not approved. Always pass local_only: true when creating one; without
-  project it goes to the local project "作業メモ". update_task, delete_task, move_task,
+  project it goes to the local project "作業メモ" (work notes). update_task, delete_task, move_task,
   add_comment, get_task, list_tasks / search_tasks (where: "local") work on them as usual.
   You may delete local-only tasks you created as notes without asking.
 - Fine-grained progress stays local. When you work on an Asana task, keep your steps as local

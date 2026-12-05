@@ -225,7 +225,7 @@ func (a *app) projectDuplicateCmd() *cobra.Command {
 	var team string
 	cmd := &cobra.Command{
 		Use:   "duplicate <project> [name] [--team <team>]",
-		Short: "Duplicate a project (online only; copies tasks, subtasks, members, dates and more; named \"… のコピー\" (copy of …) when no name is given)",
+		Short: "Duplicate a project (online only; copies tasks, subtasks, members, dates and more; default name: \"<name> のコピー\" (copy of <name>))",
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()

@@ -16,7 +16,7 @@ var helpQuotes = []string{
 	"担当者",                       // redact's role for the assignee (redact.go)
 	"自分",                        // redact's role for the logged-in user
 	"作業メモ",                      // the local project of desk
-	"… のコピー",                    // the name task duplicate gives the copy
+	"<name> のコピー",               // the name task / project duplicate gives the copy
 	"手元の動き",                     // the TUI view of the local activity
 	"手元の会話",                     // the local thread in task show
 	"— asagao から cli:agent が送信", // the line local send adds to an agent's comment
