@@ -30,7 +30,11 @@ func (q Query) ListTasksTree(ctx context.Context, in TaskList) (TreeResult, erro
 		isDesk(f.ParentGID) || isGitHubID(f.ProjectGID) {
 		return res, ErrSubtasksNotAsana
 	}
-	roots, err := q.ListTasks(ctx, f)
+	rf := f
+	if rf.Limit > 0 {
+		rf.Limit++ // one more, to tell when the rows alone are more than the limit
+	}
+	roots, err := q.ListTasks(ctx, rf)
 	if err != nil {
 		return res, err
 	}

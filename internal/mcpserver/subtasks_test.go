@@ -71,6 +71,21 @@ func TestListTasksTypeAndSubtasks(t *testing.T) {
 	}
 }
 
+// The rows alone more than the limit, with nothing under them: still said in note.
+func TestListTasksSubtasksCutRows(t *testing.T) {
+	cs := connect(t, &Server{App: wire.UseCases(seed(t))}) // t1..t3, no subtasks
+	var out TasksOutput
+	call(t, cs, "list_tasks", map[string]any{"project": "新居", "include_subtasks": true, "limit": 2}, &out)
+	if out.Count != 2 || !strings.Contains(out.Note, "limit") {
+		t.Errorf("count %d, note %q", out.Count, out.Note)
+	}
+	out = TasksOutput{}
+	call(t, cs, "list_tasks", map[string]any{"project": "新居", "include_subtasks": true, "limit": 3}, &out)
+	if out.Count != 3 || strings.Contains(out.Note, "limit") {
+		t.Errorf("exactly the limit: count %d, note %q", out.Count, out.Note)
+	}
+}
+
 func TestListTasksSubtasksRefused(t *testing.T) {
 	cs := connect(t, &Server{App: wire.UseCases(seedTree(t))})
 	for name, args := range map[string]map[string]any{
