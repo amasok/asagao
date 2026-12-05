@@ -106,6 +106,10 @@ func TestFolderAttackFifoAndDirAnswers(t *testing.T) {
 
 func TestFolderAttackGrowingAnswerNotReadEarly(t *testing.T) {
 	f, dir := fastFolder(t, 10*time.Second)
+	// The writer pauses 15 ms between writes. With the fast folder's 50 ms settle, a
+	// loaded CI machine that holds the writer back for over 50 ms makes the half-written
+	// answer look settled, so give this test a settle well above any such pause.
+	f.settle = time.Second
 	const n = 30
 	onQuestion(dir, func(a, _ string) {
 		w, err := os.OpenFile(a, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
@@ -115,7 +119,7 @@ func TestFolderAttackGrowingAnswerNotReadEarly(t *testing.T) {
 		defer w.Close()
 		for range n {
 			_, _ = w.WriteString("x")
-			time.Sleep(15 * time.Millisecond) // shorter than settle (50 ms)
+			time.Sleep(15 * time.Millisecond) // much shorter than settle
 		}
 	})
 	ans, err := askWithin(t, f, context.Background())
