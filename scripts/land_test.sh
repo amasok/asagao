@@ -34,6 +34,33 @@ if [ "${1:-}" = "pr" ] && [ "${2:-}" = "create" ]; then
 	exit 0
 fi
 
+if [ "${1:-}" = "pr" ] && [ "${2:-}" = "list" ]; then
+	# --jq は本物の gh と同じように、jq -r で当てる。
+	expr="."
+	prev=""
+	for arg in "$@"; do
+		[ "$prev" = "--jq" ] && expr=$arg
+		prev=$arg
+	done
+	case "${MOCK_GH_CASE:-}" in
+	status)
+		cat <<'JSON' | jq -r "$expr"
+[{"number":7,"title":"Add a","headRefName":"pr-a","statusCheckRollup":[{"conclusion":"SUCCESS"},{"conclusion":"FAILURE"}]},
+ {"number":8,"title":"Add b","headRefName":"pr-b","statusCheckRollup":[{"conclusion":"SUCCESS"},{"conclusion":"","status":"IN_PROGRESS"}]},
+ {"number":9,"title":"Add c","headRefName":"pr-c","statusCheckRollup":[{"conclusion":"SUCCESS"},{"state":"SUCCESS"}]},
+ {"number":10,"title":"Docs","headRefName":"pr-d","statusCheckRollup":[]}]
+JSON
+		exit 0
+		;;
+	status_empty)
+		echo '[]' | jq -r "$expr"
+		exit 0
+		;;
+	esac
+	echo "gh: offline" >&2
+	exit 1
+fi
+
 if [ "${1:-}" = "pr" ] && [ "${2:-}" = "checks" ]; then
 	watch=0
 	for arg in "$@"; do
@@ -97,6 +124,19 @@ exit 2
 EOF
 chmod +x "$tmpdir/bin/gh"
 
+# go は偽物にする (merge の check は、このテストでは確かめない)。
+printf '#!/usr/bin/env bash\nexit 0\n' >"$tmpdir/bin/go"
+chmod +x "$tmpdir/bin/go"
+
+# git は本物を呼び、push の引数だけを書き残す。
+real_git=$(command -v git)
+cat >"$tmpdir/bin/git" <<EOF
+#!/usr/bin/env bash
+case " \$* " in *" push "*) printf '%s\n' "\$*" >>"$tmpdir/git-push.log" ;; esac
+exec "$real_git" "\$@"
+EOF
+chmod +x "$tmpdir/bin/git"
+
 fail() {
 	printf 'FAIL: %b\n' "$*" >&2
 	exit 1
@@ -157,4 +197,86 @@ run_case "delayed_check" "delayed-branch"
 [ "$RUN_STATUS" -eq 0 ] || fail "Case 4 (delayed_check): expected exit 0, got $RUN_STATUS\n$RUN_OUTPUT"
 assert_contains "$RUN_OUTPUT" "CI: pass" "Case 4 (delayed_check)"
 
-echo "ok: all 4 cases passed"
+push_log=$(cat "$tmpdir/git-push.log")
+assert_contains "$push_log" "http.postBuffer=157286400" "pr の push"
+
+run_land() { # run_land <env...> -- <args...>: repo で land.sh を動かし、RUN_STATUS と RUN_OUTPUT に入れる
+	local envs=()
+	while [ "$1" != -- ]; do envs+=("$1"); shift; done
+	shift
+	local status=0
+	RUN_OUTPUT=$(cd "$tmpdir/repo" && env PATH="$tmpdir/bin:$PATH" ${envs[@]+"${envs[@]}"} \
+		bash "$tmpdir/repo/scripts/land.sh" "$@" 2>&1) || status=$?
+	RUN_STATUS=$status
+}
+
+commit_on() { # commit_on <worktree> <file>
+	printf '%s\n' "$2" >"$1/$2"
+	git -C "$1" add "$2"
+	git -C "$1" commit -q -m "add $2"
+}
+
+# Case 5: worktree のパスがブランチ名と違っても、取り込んだあとに片付ける。既定の trailer を付ける。
+git -C "$tmpdir/repo" worktree add -q "$tmpdir/repo/.worktrees/other-name" -b feat-x
+commit_on "$tmpdir/repo/.worktrees/other-name" x.txt
+run_land LAND_TRAILERS= -- merge feat-x
+[ "$RUN_STATUS" -eq 0 ] || fail "Case 5 (merge): expected exit 0, got $RUN_STATUS\n$RUN_OUTPUT"
+[ ! -d "$tmpdir/repo/.worktrees/other-name" ] || fail "Case 5 (merge): worktree が残った"
+if git -C "$tmpdir/repo" rev-parse -q --verify refs/heads/feat-x >/dev/null; then fail "Case 5 (merge): ブランチが残った"; fi
+msg=$(git -C "$tmpdir/repo" log -1 --format=%B)
+assert_contains "$msg" "Merge branch 'feat-x'" "Case 5 (merge)"
+assert_contains "$msg" "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" "Case 5 (既定の trailer)"
+assert_contains "$RUN_OUTPUT" "LAND_TRAILERS が空なので" "Case 5 (既定の trailer の知らせ)"
+
+# Case 6: LAND_TRAILERS を渡したら、そちらを付ける。worktree の無いブランチも取り込める。
+git -C "$tmpdir/repo" branch feat-y
+git -C "$tmpdir/repo" worktree add -q "$tmpdir/wt-y" feat-y
+commit_on "$tmpdir/wt-y" y.txt
+git -C "$tmpdir/repo" worktree remove "$tmpdir/wt-y"
+run_land "LAND_TRAILERS=Co-Authored-By: Someone <someone@example.com>" -- merge feat-y
+[ "$RUN_STATUS" -eq 0 ] || fail "Case 6 (merge): expected exit 0, got $RUN_STATUS\n$RUN_OUTPUT"
+msg=$(git -C "$tmpdir/repo" log -1 --format=%B)
+assert_contains "$msg" "Co-Authored-By: Someone <someone@example.com>" "Case 6 (LAND_TRAILERS)"
+assert_not_contains "$msg" "Claude Opus" "Case 6 (LAND_TRAILERS)"
+
+# Case 7: 名前の違う worktree に未コミットの変更があれば、取り込まずに止まる。
+git -C "$tmpdir/repo" worktree add -q "$tmpdir/repo/.worktrees/elsewhere" -b feat-z
+commit_on "$tmpdir/repo/.worktrees/elsewhere" z.txt
+printf 'dirty\n' >"$tmpdir/repo/.worktrees/elsewhere/dirty.txt"
+before=$(git -C "$tmpdir/repo" rev-parse main)
+run_land -- merge feat-z
+[ "$RUN_STATUS" -eq 1 ] || fail "Case 7 (dirty): expected exit 1, got $RUN_STATUS\n$RUN_OUTPUT"
+assert_contains "$RUN_OUTPUT" "未コミットの変更があります" "Case 7 (dirty)"
+[ "$(git -C "$tmpdir/repo" rev-parse main)" = "$before" ] || fail "Case 7 (dirty): main が動いた"
+[ -d "$tmpdir/repo/.worktrees/elsewhere" ] || fail "Case 7 (dirty): worktree が消えた"
+
+# Case 7b: lock された worktree は、知らせて止まる (main への取り込みは済んでいる)。
+rm "$tmpdir/repo/.worktrees/elsewhere/dirty.txt"
+git -C "$tmpdir/repo" worktree lock "$tmpdir/repo/.worktrees/elsewhere"
+run_land -- merge feat-z
+[ "$RUN_STATUS" -eq 1 ] || fail "Case 7b (locked): expected exit 1, got $RUN_STATUS\n$RUN_OUTPUT"
+assert_contains "$RUN_OUTPUT" "片付けられませんでした" "Case 7b (locked)"
+git -C "$tmpdir/repo" worktree unlock "$tmpdir/repo/.worktrees/elsewhere"
+git -C "$tmpdir/repo" reset -q --hard "$before" # 次の status の数を揃えるため、取り込みを戻す
+printf 'dirty\n' >"$tmpdir/repo/.worktrees/elsewhere/dirty.txt"
+
+# Case 8: status は worktree・origin との差・PR と CI をまとめて出す。
+run_land MOCK_GH_CASE=status -- status
+[ "$RUN_STATUS" -eq 0 ] || fail "Case 8 (status): expected exit 0, got $RUN_STATUS\n$RUN_OUTPUT"
+assert_contains "$RUN_OUTPUT" ". [main]" "Case 8 (status)"
+assert_contains "$RUN_OUTPUT" ".worktrees/elsewhere [feat-z] +1 未コミットあり" "Case 8 (status)"
+assert_contains "$RUN_OUTPUT" "先 4・後 0" "Case 8 (status)"
+assert_contains "$RUN_OUTPUT" "#7 [pr-a] Add a CI: fail" "Case 8 (status)"
+assert_contains "$RUN_OUTPUT" "#8 [pr-b] Add b CI: pending" "Case 8 (status)"
+assert_contains "$RUN_OUTPUT" "#9 [pr-c] Add c CI: pass" "Case 8 (status)"
+assert_contains "$RUN_OUTPUT" "#10 [pr-d] Docs CI: none" "Case 8 (status)"
+
+# Case 9: PR が無いとき・gh が使えないときも、止まらずに出す。
+run_land MOCK_GH_CASE=status_empty -- status
+[ "$RUN_STATUS" -eq 0 ] || fail "Case 9 (status なし): expected exit 0, got $RUN_STATUS\n$RUN_OUTPUT"
+assert_contains "$RUN_OUTPUT" "  なし" "Case 9 (status なし)"
+run_land MOCK_GH_CASE=offline -- status
+[ "$RUN_STATUS" -eq 0 ] || fail "Case 9 (status offline): expected exit 0, got $RUN_STATUS\n$RUN_OUTPUT"
+assert_contains "$RUN_OUTPUT" "gh で取れませんでした" "Case 9 (status offline)"
+
+echo "ok: land_test"
