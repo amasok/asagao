@@ -17,11 +17,11 @@
 
 ## 3. #164 書き出しの部品・`task list --output`・定期実行の例
 
-- [ ] 3.1 `internal/privfile`: `WriteFile` (0600、名前がシンボリックリンク・ふつうのファイルでないなら断る、同じフォルダの一時ファイルから `rename` で入れ替え、失敗で一時ファイルを消す)
-- [ ] 3.2 `local export` を `privfile.WriteFile` に替え、`internal/cli/desk.go` の `writePrivateFile` を消す
-- [ ] 3.3 CLI `task list --output <ファイル>` (`--json` と同じ中身、知らせは標準エラー、`-` は標準出力)
-- [ ] 3.4 docs/sync.md に定期実行の例 (スクリプト・launchd・cron、同期できたときだけ書き出す、`asagao` は絶対パス、同期中の動き、トークンの保存先、フォルダごとマウントする、`--json` に `note` がない、`--type` だけなら担当者は `me`)、docs/cli.md、docs/local.md (`local export` の書き方の変わる点)
-- [ ] 3.5 テスト (design.md 9 章の段 3)
+- [x] 3.1 `internal/privfile`: `WriteFile` (0600、名前がシンボリックリンク・ふつうのファイルでないなら断る、同じフォルダの一時ファイルから `rename` で入れ替え、失敗で一時ファイルを消す)
+- [x] 3.2 `local export` を `privfile.WriteFile` に替え、`internal/cli/desk.go` の `writePrivateFile` を消す
+- [x] 3.3 CLI `task list --output <ファイル>` (`--json` と同じ中身、知らせは標準エラー、`-` は標準出力)
+- [x] 3.4 docs/sync.md に定期実行の例 (スクリプト・launchd・cron、同期できたときだけ書き出す、`asagao` は絶対パス、同期中の動き、トークンの保存先、フォルダごとマウントする、`--json` に `note` がない、`--type` だけなら担当者は `me`)、docs/cli.md、docs/local.md (`local export` の書き方の変わる点)
+- [x] 3.5 テスト (design.md 9 章の段 3)
 
 ## 4. #163 MCP の `out`
 

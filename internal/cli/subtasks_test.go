@@ -3,6 +3,8 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -70,6 +72,43 @@ func TestTaskListSubtasksRefused(t *testing.T) {
 		if out, err := runCLI(t, args...); err == nil {
 			t.Errorf("%v: not refused\n%s", args, out)
 		}
+	}
+}
+
+// task list --output writes what --json prints, 0600, and says so on stderr (#164).
+func TestTaskListOutput(t *testing.T) {
+	subtasksCLIEnv(t)
+	args := []string{"task", "list", "--project", "p1", "--include-subtasks", "--offline"}
+	want, _, err := runCLISplit(t, append([]string{"--json"}, args...)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "tasks.json")
+	stdout, stderr, err := runCLISplit(t, append(args, "--output", file)...)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	b, _ := os.ReadFile(file)
+	fi, _ := os.Stat(file)
+	if string(b) != want || fi.Mode().Perm() != 0o600 || stdout != "" || !strings.Contains(stderr, file) {
+		t.Errorf("file %q (mode %v)\nwant %q\nstdout %q stderr %q", b, fi.Mode().Perm(), want, stdout, stderr)
+	}
+	// a plain list, and "-" for stdout
+	stdout, _, err = runCLISplit(t, "task", "list", "--project", "p1", "--offline", "--output", "-")
+	var rows []readmodel.TaskSummary
+	if err != nil || json.Unmarshal([]byte(stdout), &rows) != nil || len(rows) == 0 {
+		t.Errorf("--output -: %v %q", err, stdout)
+	}
+	// a symbolic link is refused, its target untouched
+	target := filepath.Join(t.TempDir(), "keep.txt")
+	_ = os.WriteFile(target, []byte("keep"), 0o644)
+	link := filepath.Join(t.TempDir(), "link.json")
+	_ = os.Symlink(target, link)
+	if _, _, err := runCLISplit(t, append(args, "--output", link)...); err == nil {
+		t.Error("symlink accepted")
+	}
+	if b, _ := os.ReadFile(target); string(b) != "keep" {
+		t.Errorf("target became %q", b)
 	}
 }
 

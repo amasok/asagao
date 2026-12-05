@@ -70,6 +70,7 @@ var layers = map[string]layer{
 
 	"internal/termsafe": layerCommon,
 	"internal/xdg":      layerCommon,
+	"internal/privfile": layerCommon,
 
 	// The real-Asana check drives the asagao binary from outside: standard library only.
 	"scripts/realcheck": layerCommon,

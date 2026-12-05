@@ -126,7 +126,7 @@ func (f *listFlags) filter(ctx context.Context, st *Local, cmd *cobra.Command, w
 func (a *app) taskListCmd() *cobra.Command {
 	var f listFlags
 	var offline bool
-	var groupBy, whereArg, typeArg string
+	var groupBy, whereArg, typeArg, output string
 	var subtasks bool
 	cmd := &cobra.Command{
 		Use:   "list",
@@ -141,7 +141,9 @@ func (a *app) taskListCmd() *cobra.Command {
 			"GitHub の Item には github のキーが付きます。\n\n" +
 			"--type で種類（milestone・approval・task）に絞ります。--include-subtasks を付けると、各タスクのすぐ後ろに、\n" +
 			"その下のサブタスク（孫以下も）を同じ形の行で並べます（テキストでは字下げ）。ほかの絞り込みは上の行を選ぶのにだけ効き、\n" +
-			"完了・未完了（--completed・--all）はサブタスクにも効きます。--limit はサブタスクも数えます。Asana のタスクだけで使えます。",
+			"完了・未完了（--completed・--all）はサブタスクにも効きます。--limit はサブタスクも数えます。Asana のタスクだけで使えます。\n\n" +
+			"--output のファイルには、--json と同じ JSON を書きます（自分だけが読める 0600。書き終えてから入れ替えるので、\n" +
+			"読み手が書きかけを読むことはありません。シンボリックリンクには書きません）。件数は標準エラーに出します。",
 		Example: `  asagao task list
   asagao task list --due-before +7d
   asagao task list --project 新居 --json
@@ -205,8 +207,8 @@ func (a *app) taskListCmd() *cobra.Command {
 				if res.TooDeep {
 					fmt.Fprintf(cmd.ErrOrStderr(), "注意: %d 段より深いサブタスクは出していません\n", readmodel.MaxAncestors)
 				}
-				if a.json {
-					return a.printJSON(res.Tasks)
+				if a.json || output != "" {
+					return a.writeJSON(cmd, output, res.Tasks, len(res.Tasks))
 				}
 				printTaskTree(cmd.OutOrStdout(), res.Tasks)
 				return nil
@@ -242,14 +244,14 @@ func (a *app) taskListCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				if a.json {
-					return a.printJSON(groups)
+				if a.json || output != "" {
+					return a.writeJSON(cmd, output, groups, len(tasks))
 				}
 				printGroupedTasks(cmd.OutOrStdout(), groups, len(tasks))
 				return nil
 			}
-			if a.json {
-				return a.printJSON(tasks)
+			if a.json || output != "" {
+				return a.writeJSON(cmd, output, tasks, len(tasks))
 			}
 			printTaskTable(cmd.OutOrStdout(), tasks)
 			return nil
@@ -261,6 +263,7 @@ func (a *app) taskListCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&offline, "offline", false, "Asana に問い合わせない（タスクをまだ取得していないプロジェクトも、その場で取りにいかない）")
 	cmd.Flags().StringVar(&typeArg, "type", "", "種類で絞る: milestone（マイルストーン）・approval（承認）・task（ふつうのタスク）")
 	cmd.Flags().BoolVar(&subtasks, "include-subtasks", false, "各タスクの下のサブタスク（孫以下も）を、すぐ後ろに並べる（Asana のタスクだけ）")
+	cmd.Flags().StringVarP(&output, "output", "o", "", "--json と同じ JSON をこのファイルに書き出す（0600 で作り、まるごと入れ替える。- は標準出力）")
 	return cmd
 }
 
