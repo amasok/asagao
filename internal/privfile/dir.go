@@ -283,6 +283,13 @@ var ErrMoved = errors.New("フォルダが、確かめたときのものでは�
 // also one put in place of the file between looking at it and opening it.
 var ErrNotRegular = errors.New("not a regular file")
 
+// ErrChanged is a file that changed between looking at it and opening it: another file
+// put at its name, or one still being written. It may be read again later.
+var ErrChanged = errors.New("the file changed while it was opened")
+
+// betweenLookAndOpen, when set (tests only), runs in ReadFile between the look and the open.
+var betweenLookAndOpen func()
+
 // same reports whether root is still the folder checked.
 func (d *Dir) same(root *os.Root) bool {
 	now, err := root.Stat(".")
@@ -348,8 +355,8 @@ func (d *Dir) Lstat(name string) (os.FileInfo, error) {
 // ReadFile reads the regular file name in the folder: at most max+1 bytes (more than max
 // means it was bigger), and what it was when opened. A symbolic link, or what is not a
 // regular file, is refused (ErrNotRegular): it is opened without waiting (a FIFO put in
-// its place after the look does not stop the read) and what was opened must be the
-// regular file looked at, of the same size.
+// its place after the look does not stop the read). What was opened must be the regular
+// file looked at, of the same size, else nothing is read (ErrChanged).
 func (d *Dir) ReadFile(name string, max int64) ([]byte, os.FileInfo, error) {
 	root, err := d.openRoot()
 	if err != nil {
@@ -363,6 +370,9 @@ func (d *Dir) ReadFile(name string, max int64) ([]byte, os.FileInfo, error) {
 	if !before.Mode().IsRegular() {
 		return nil, nil, ErrNotRegular
 	}
+	if betweenLookAndOpen != nil {
+		betweenLookAndOpen()
+	}
 	f, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, nil, err
@@ -372,8 +382,11 @@ func (d *Dir) ReadFile(name string, max int64) ([]byte, os.FileInfo, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	if !fi.Mode().IsRegular() || !os.SameFile(fi, before) || fi.Size() != before.Size() {
+	if !fi.Mode().IsRegular() {
 		return nil, nil, ErrNotRegular
+	}
+	if !os.SameFile(fi, before) || fi.Size() != before.Size() {
+		return nil, nil, ErrChanged
 	}
 	b, err := io.ReadAll(io.LimitReader(f, max+1))
 	if err != nil {

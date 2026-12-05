@@ -136,7 +136,8 @@ func (f *folder) wait(ctx context.Context, d *privfile.Dir, name string) (Answer
 		switch {
 		case errors.Is(err, privfile.ErrNotRegular):
 			return Answer{}, errNotRegular
-		case errors.Is(err, fs.ErrNotExist):
+		case errors.Is(err, fs.ErrNotExist), errors.Is(err, privfile.ErrChanged):
+			// gone, replaced or still written to: wait for it to settle again
 			last = nil
 			continue
 		case err != nil:

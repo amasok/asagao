@@ -14,8 +14,8 @@ var ErrNoAgent = errors.New("[agent] がありません。設定ファイルに 
 
 // Asker is the agent of [agent] in cfg (Issue #173): its command, run for each question,
 // or its shared folder (exchange_dir), checked as asagao mcp --out-dir for each question.
-// It refuses when there is none, and when config.toml can be written by someone else
-// (cfg.AgentRefused).
+// It refuses when there is none, and when a command is set in a config.toml someone else
+// can write (cfg.AgentRefused).
 func Asker(cfg settings.Config) (agentask.Asker, error) {
 	if cfg.AgentRefused != "" {
 		return nil, errors.New(cfg.AgentRefused)

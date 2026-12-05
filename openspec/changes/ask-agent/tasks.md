@@ -19,7 +19,7 @@
 - [x] 2.1 privfile: `internal/privfile/dir.go` に `Dir.Create(name, b)` (名前がなければ一時ファイルから付け替え、あれば断る)、`Dir.ReadFile(name, max)` (`Root` の中、`O_NONBLOCK|O_NOFOLLOW` で開いて fstat・`SameFile`・大きさを確かめる、ふつうのファイルだけ、`max+1` まで)、`Dir.Lstat(name)`、`Dir.Remove(name)`、`Dir.Sweep(match func(string) bool, before time.Time)`。`ValidName` は今のまま (`out` 用)。`OpenDir` の断る文の呼び名を呼び手から渡せるようにする。名前の検査は呼び手 (agentask) が持つ
 - [x] 2.2 agentask: 新しい `internal/agentask/folder.go` に `NewFolder` (design-folder.md: `id`、名前の決まり、100 個の上限、掃除、500 ミリ秒の見張り、2 秒続けて同じ大きさと更新時刻、時間切れ・止めたときに質問を消す、読んだら両方を消す)
 - [x] 2.3 wire: `wire.Asker` で `exchange_dir` のときに `privfile.OpenDir(dir, xdg.OwnDirs())` を質問のたびに通して `NewFolder`
-- [ ] 2.4 テスト (design.md 10 章の段 2。受け手は goroutine で答えのファイルを置く)
+- [x] 2.4 テスト (design.md 10 章の段 2。受け手は goroutine で答えのファイルを置く)
 
 ## 3. TUI と文書
 
