@@ -131,6 +131,14 @@ type TaskRef struct {
 	Name string `json:"name"`
 }
 
+// SubtaskNode is a task under one of a list's rows (#166): its parent, and how many
+// levels below the row it is (1: the row's subtask).
+type SubtaskNode struct {
+	GID       string
+	ParentGID string
+	Depth     int
+}
+
 // MaxAncestors is how many levels of parents a row's Ancestors (and a list's subtasks)
 // follow at most (#166, #168): deeper than Asana is used, it stops a loop in the cache.
 const MaxAncestors = 32
@@ -155,6 +163,9 @@ type TaskFilter struct {
 	// or one of its options); with FieldValue "" any value.
 	Field      string
 	FieldValue string
+	// Subtype keeps the tasks whose resource_subtype is this (#166): "milestone",
+	// "approval" or "default_task".
+	Subtype string `json:",omitempty"`
 	// Query is a full-text search over task name, notes and comments.
 	Query string
 	// GIDs, when not nil, keeps only these tasks (an empty list keeps none): the tasks a

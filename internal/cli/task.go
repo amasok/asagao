@@ -126,7 +126,8 @@ func (f *listFlags) filter(ctx context.Context, st *Local, cmd *cobra.Command, w
 func (a *app) taskListCmd() *cobra.Command {
 	var f listFlags
 	var offline bool
-	var groupBy, whereArg string
+	var groupBy, whereArg, typeArg string
+	var subtasks bool
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "タスクを一覧表示する（ローカルストアから。デフォルトは自分の未完了タスク。.asana.json があればそのプロジェクトの未完了タスク）",
@@ -137,10 +138,14 @@ func (a *app) taskListCmd() *cobra.Command {
 			"GitHub の Item に効く絞り込みは、完了・期日（期日のフィールドがある Project だけ）・--assignee me・更新日だけです。\n" +
 			"ほかの絞り込み（--tag・--section・--field・ほかの人の --assignee）を付けると、GitHub の Item は出さず標準エラーに知らせます。\n" +
 			"テキストでは手元のタスクの行頭に ⌂、GitHub の Item の「どこ」に ◇ を付けます。--json では local_only・changed_by・changed_at、\n" +
-			"GitHub の Item には github のキーが付きます。",
+			"GitHub の Item には github のキーが付きます。\n\n" +
+			"--type で種類（milestone・approval・task）に絞ります。--include-subtasks を付けると、各タスクのすぐ後ろに、\n" +
+			"その下のサブタスク（孫以下も）を同じ形の行で並べます（テキストでは字下げ）。ほかの絞り込みは上の行を選ぶのにだけ効き、\n" +
+			"完了・未完了（--completed・--all）はサブタスクにも効きます。--limit はサブタスクも数えます。Asana のタスクだけで使えます。",
 		Example: `  asagao task list
   asagao task list --due-before +7d
   asagao task list --project 新居 --json
+  asagao task list --project 新居 --type milestone --include-subtasks
   asagao task list --project 新居 --group-by ステータス
   asagao task list --where local --json
   asagao task list --where github --project amasok/1 --group-by Status`,
@@ -148,6 +153,16 @@ func (a *app) taskListCmd() *cobra.Command {
 			where, err := whereFlag(whereArg, usecase.ListWhere)
 			if err != nil {
 				return err
+			}
+			subtype, err := readmodel.ParseTaskType(typeArg)
+			if err != nil {
+				return errors.New(`--type には milestone・approval・task のどれかを指定してください`)
+			}
+			if subtasks && groupBy != "" {
+				return errors.New("--include-subtasks と --group-by は一緒に使えません")
+			}
+			if subtasks && where != usecase.WhereAsana {
+				return errors.New("--include-subtasks は Asana のタスクだけで使えます（--where は asana か省く）")
 			}
 			ctx := cmd.Context()
 			st, err := a.openStore(ctx)
@@ -171,9 +186,30 @@ func (a *app) taskListCmd() *cobra.Command {
 				return err
 			}
 			tf := &list.Filter
+			tf.Subtype = subtype
 			local := !usecase.Can(tf.ProjectGID, capability.OpFetch)
 			if tf.ProjectGID != "" && !local { // a local-only project has nothing to fetch
 				a.openProject(cmd, st, tf.ProjectGID, offline)
+			}
+			if subtasks {
+				res, err := st.App.Query().ListTasksTree(ctx, list)
+				if errors.Is(err, usecase.ErrSubtasksNotAsana) {
+					return errors.New("--include-subtasks は Asana のタスクだけで使えます（手元のプロジェクト・GitHub の Project には使えません）")
+				}
+				if err != nil {
+					return err
+				}
+				if res.Cut {
+					fmt.Fprintf(cmd.ErrOrStderr(), "注意: --limit の %d 件で切りました（サブタスクも数えます）\n", tf.Limit)
+				}
+				if res.TooDeep {
+					fmt.Fprintf(cmd.ErrOrStderr(), "注意: %d 段より深いサブタスクは出していません\n", readmodel.MaxAncestors)
+				}
+				if a.json {
+					return a.printJSON(res.Tasks)
+				}
+				printTaskTree(cmd.OutOrStdout(), res.Tasks)
+				return nil
 			}
 			var grouping usecase.Grouping
 			if groupBy != "" {
@@ -223,6 +259,8 @@ func (a *app) taskListCmd() *cobra.Command {
 	cmd.Flags().StringVar(&whereArg, "where", usecase.ListWhere.String(), whereHelp)
 	cmd.Flags().StringVar(&groupBy, "group-by", "", `プロジェクトのタスクを分けて出す: "section"、"assignee"、または単一選択のカスタムフィールド（名前または gid。--project と併用）。GitHub の Project では単一選択と Iteration のフィールド`)
 	cmd.Flags().BoolVar(&offline, "offline", false, "Asana に問い合わせない（タスクをまだ取得していないプロジェクトも、その場で取りにいかない）")
+	cmd.Flags().StringVar(&typeArg, "type", "", "種類で絞る: milestone（マイルストーン）・approval（承認）・task（ふつうのタスク）")
+	cmd.Flags().BoolVar(&subtasks, "include-subtasks", false, "各タスクの下のサブタスク（孫以下も）を、すぐ後ろに並べる（Asana のタスクだけ）")
 	return cmd
 }
 
@@ -525,6 +563,44 @@ func printTaskTable(w io.Writer, tasks []readmodel.TaskSummary) {
 	}
 	fmt.Fprintf(w, "\n%d 件\n", len(tasks))
 	printGitHubFetched(w, tasks, time.Now())
+}
+
+// printTaskTree prints task list --include-subtasks: each subtask indented by how far it
+// is below the row it is listed under (#166).
+func printTaskTree(w io.Writer, tasks []readmodel.TaskSummary) {
+	if len(tasks) == 0 {
+		fmt.Fprintln(w, "該当するタスクはありません")
+		return
+	}
+	rows := taskRows(tasks)
+	name := 2
+	if len(rows[0]) > 6 { // the column of the local-only mark
+		name = 3
+	}
+	for i, d := range treeDepths(tasks) {
+		rows[i][name] = strings.Repeat("  ", d) + rows[i][name]
+	}
+	printTable(w, rows)
+	fmt.Fprintf(w, "\n%d 件\n", len(tasks))
+}
+
+// treeDepths is how far each task is below the first of its ancestors that is listed (0
+// for a task with none listed). A parent left out of the list (completed) still counts.
+func treeDepths(tasks []readmodel.TaskSummary) []int {
+	listed := make(map[string]bool, len(tasks))
+	for _, t := range tasks {
+		listed[t.GID] = true
+	}
+	out := make([]int, len(tasks))
+	for i, t := range tasks {
+		for j, a := range t.Ancestors {
+			if listed[a.GID] {
+				out[i] = len(t.Ancestors) - j
+				break
+			}
+		}
+	}
+	return out
 }
 
 // printGroupedTasks prints task list --group-by: a heading per group (its name and count)

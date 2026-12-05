@@ -88,6 +88,9 @@ func (s *Store) ListTasks(ctx context.Context, f TaskFilter) ([]TaskSummary, err
 	if f.ParentGID != "" {
 		add("t.parent_gid = ?", f.ParentGID)
 	}
+	if f.Subtype != "" {
+		add("t.resource_subtype = ?", f.Subtype)
+	}
 	if f.Completed != nil {
 		add("t.completed = ?", *f.Completed)
 	}
@@ -292,6 +295,54 @@ func (s *Store) fillAncestors(ctx context.Context, tasks []TaskSummary) error {
 }
 
 type ancestorLink struct{ gid, name, parent string }
+
+// SubtaskTree is what is under roots in the cache (#166), at most readmodel.MaxAncestors
+// levels down, never through a task twice; deeper is set when there is more below that.
+// The nodes are grouped by parent, each parent's in Asana's order. Tasks whose delete is
+// queued are left out (and what is under them).
+func (s *Store) SubtaskTree(ctx context.Context, roots []string) (nodes []readmodel.SubtaskNode, deeper bool, err error) {
+	for len(roots) > 0 {
+		n := min(len(roots), relationBatch)
+		args := make([]any, 0, n+1)
+		for _, r := range roots[:n] {
+			args = append(args, r)
+		}
+		roots = roots[n:]
+		in := "(" + strings.TrimSuffix(strings.Repeat("?,", n), ",") + ")"
+		rows, err := s.db.QueryContext(ctx, `WITH RECURSIVE tree(gid, parent, depth, path) AS (
+				SELECT t.gid, t.parent_gid, 1, ','||t.parent_gid||','||t.gid||',' FROM tasks t WHERE t.parent_gid IN `+in+`
+				UNION ALL
+				SELECT t.gid, t.parent_gid, tr.depth + 1, tr.path||t.gid||','
+				FROM tree tr JOIN tasks t ON t.parent_gid = tr.gid
+				WHERE tr.depth <= ? AND instr(tr.path, ','||t.gid||',') = 0
+			)
+			SELECT tr.gid, tr.parent, min(tr.depth) FROM tree tr JOIN tasks t ON t.gid = tr.gid
+			WHERE t.gid NOT IN `+deletedTasks+`
+			GROUP BY tr.gid
+			ORDER BY tr.parent, t.subtask_position IS NULL, t.subtask_position, `+listOrder,
+			append(args, readmodel.MaxAncestors)...)
+		if err != nil {
+			return nil, false, err
+		}
+		for rows.Next() {
+			var nd readmodel.SubtaskNode
+			if err := rows.Scan(&nd.GID, &nd.ParentGID, &nd.Depth); err != nil {
+				rows.Close()
+				return nil, false, err
+			}
+			if nd.Depth > readmodel.MaxAncestors {
+				deeper = true
+				continue
+			}
+			nodes = append(nodes, nd)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, false, err
+		}
+	}
+	return nodes, deeper, nil
+}
 
 func (s *Store) ancestorChains(ctx context.Context, parents []any, chains map[string][]ancestorLink) error {
 	in := "(" + strings.TrimSuffix(strings.Repeat("?,", len(parents)), ",") + ")"

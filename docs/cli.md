@@ -46,6 +46,12 @@ asagao task list --project 新居 --group-by 作業ステータス --json   # �
 
 `--json` の行のうち、親のある Asana のタスクには `ancestors`（キャッシュでたどった親の列。根が先、直の親が最後の `{gid, name}`）が付きます。深いサブタスクがどのマイルストーンの下かを、親をたどり直さずに分かります。途中の親がキャッシュになく根まで届かないときは `ancestors_partial: true` が付きます（直の親もキャッシュにないときは `ancestors` を付けません）。
 
+`task list --type <種類>` は、種類（`milestone`・`approval`・`task`）で絞ります。`--include-subtasks` を付けると、各タスクのすぐ後ろに、その下のサブタスク（孫以下も、深さ優先・Asana の並び）を同じ形の行で並べます（テキストでは字下げ）。マイルストーンごとの進み具合を、サブタスクのカスタムフィールドまで 1 回で取れます。ほかの絞り込み（担当者など）は上の行を選ぶのにだけ効き、完了・未完了（`--completed`・`--all`）はサブタスクの行にも効きます（終わったサブタスクの下の未完了の孫は出ます）。`--limit` はサブタスクも数え、切ったときは標準エラーに出します。Asana のタスクだけで使え、`--group-by` とは一緒に使えません。`--project` を付けずに `--type` だけなら、担当者の既定は今までどおり自分なので、担当者のないマイルストーンは出ません（`--assignee any` を付けます）。
+
+```sh
+asagao task list --project 試作 --type milestone --include-subtasks --all --json
+```
+
 日付は `YYYY-MM-DD` / `today` / `tomorrow` / `yesterday` / `+Nd` / `-Nd` で指定できます。
 
 手元だけのタスクは、`--where local` か `all` のときに出ます。

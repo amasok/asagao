@@ -170,6 +170,45 @@ func TestAncestorsDepthLimit(t *testing.T) {
 	}
 }
 
+func TestSubtaskTreeDepthAndLoop(t *testing.T) {
+	s := openNew(t, filepath.Join(t.TempDir(), "store.db"))
+	ctx := context.Background()
+	n := readmodel.MaxAncestors + 3
+	var tasks []asana.Task
+	for i := range n {
+		tk := asana.Task{GID: fmt.Sprintf("t%02d", i), Name: fmt.Sprint(i)}
+		if i > 0 {
+			tk.Parent = &asana.Ref{GID: fmt.Sprintf("t%02d", i-1)}
+		}
+		tasks = append(tasks, tk)
+	}
+	tasks = append(tasks, asana.Task{GID: "a", Name: "A", Parent: &asana.Ref{GID: "b"}}, asana.Task{GID: "b", Name: "B", Parent: &asana.Ref{GID: "a"}})
+	if err := s.UpsertTasks(ctx, tasks); err != nil {
+		t.Fatal(err)
+	}
+	nodes, deeper, err := s.SubtaskTree(ctx, []string{"t00"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(nodes) != readmodel.MaxAncestors || !deeper {
+		t.Errorf("%d nodes, deeper %v", len(nodes), deeper)
+	}
+	for _, nd := range nodes {
+		if nd.Depth > readmodel.MaxAncestors {
+			t.Errorf("too deep: %+v", nd)
+		}
+	}
+	nodes, deeper, err = s.SubtaskTree(ctx, []string{fmt.Sprintf("t%02d", n-1-readmodel.MaxAncestors)})
+	if err != nil || len(nodes) != readmodel.MaxAncestors || deeper {
+		t.Errorf("exactly %d levels: %d nodes, deeper %v, %v", readmodel.MaxAncestors, len(nodes), deeper, err)
+	}
+	// a loop ends: b, then not a again
+	nodes, _, err = s.SubtaskTree(ctx, []string{"a"})
+	if err != nil || len(nodes) != 1 || nodes[0].GID != "b" {
+		t.Errorf("loop: %+v %v", nodes, err)
+	}
+}
+
 // many parents: the batches must not overwrite each other's arguments
 func TestAncestorsManyParents(t *testing.T) {
 	s := openNew(t, filepath.Join(t.TempDir(), "store.db"))

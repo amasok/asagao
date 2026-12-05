@@ -23,6 +23,8 @@ func (s *Server) New() *mcp.Server {
 			"A project's or section's tasks are in Asana's order (by section), as are get_task's subtasks. " +
 			"A project whose tasks are not cached yet (unfetched in list_projects) is fetched from Asana first when online. " +
 			"With project, group_by groups the tasks by section, assignee or a single-choice custom field. " +
+			"type picks milestones (or approvals, plain tasks); include_subtasks adds the subtasks under each task as rows right after it, " +
+			"so a milestone's subtasks come with their custom_fields in one call. A subtask's row has ancestors (its parents, the root first). " +
 			"where: github (or all) lists the items of the GitHub Projects the user syncs ([github] projects), after Asana's and the local-only ones, " +
 			"each with a \"github\" key; project also takes such a Project by its gh: id, name or owner/number, and group_by its single-select or iteration field. " +
 			"Their due date (due_on) is the project's date field named 期日, 締め切り, Due, Due date or Deadline. " +

@@ -36,10 +36,21 @@ func (s *Server) listTasks(ctx context.Context, _ *mcp.CallToolRequest, in ListT
 	if err != nil {
 		return nil, TasksOutput{}, err
 	}
+	if in.IncludeSubtasks && in.GroupBy != "" {
+		return nil, TasksOutput{}, errors.New("include_subtasks cannot be used with group_by")
+	}
+	if in.IncludeSubtasks && where != app.WhereAsana {
+		return nil, TasksOutput{}, errors.New(`include_subtasks lists Asana's tasks only: leave where out (or "asana")`)
+	}
+	subtype, err := readmodel.ParseTaskType(in.Type)
+	if err != nil {
+		return nil, TasksOutput{}, err
+	}
 	list, err := s.filter(ctx, in.TaskFilterInput, where, "me", ptr(false))
 	if err != nil {
 		return nil, TasksOutput{}, err
 	}
+	list.Filter.Subtype = subtype
 	f := list.Filter
 	if in.GroupBy != "" && f.ProjectGID == "" {
 		return nil, TasksOutput{}, errors.New("group_by requires project")
@@ -58,6 +69,22 @@ func (s *Server) listTasks(ctx context.Context, _ *mcp.CallToolRequest, in ListT
 		if grouping, err = s.query().GroupBy(ctx, f.ProjectGID, in.GroupBy); err != nil {
 			return nil, TasksOutput{}, fmt.Errorf("group_by: %w", err)
 		}
+	}
+	if in.IncludeSubtasks {
+		res, err := s.query().ListTasksTree(ctx, list)
+		if errors.Is(err, app.ErrSubtasksNotAsana) {
+			return nil, TasksOutput{}, errors.New("include_subtasks lists Asana's tasks only, not a local-only or GitHub project's")
+		}
+		if err != nil {
+			return nil, TasksOutput{}, err
+		}
+		if res.Cut {
+			note = addNote(note, fmt.Sprintf("Only the first %d tasks (limit, subtasks included) are listed; raise limit or narrow the filter to see the rest.", f.Limit))
+		}
+		if res.TooDeep {
+			note = addNote(note, fmt.Sprintf("Subtasks more than %d levels down are left out.", readmodel.MaxAncestors))
+		}
+		return nil, TasksOutput{Tasks: res.Tasks, Count: len(res.Tasks), Note: note, Fetched: fetched}, nil
 	}
 	if in.GroupBy == "" {
 		res, err := s.query().ListTasksNoted(ctx, list)

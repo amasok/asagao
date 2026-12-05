@@ -19,6 +19,7 @@ type QueryStore interface {
 	GitHubStatus(ctx context.Context, specs []string) (*readmodel.ProviderStatus, error)
 	// tasks
 	ListTasks(ctx context.Context, f readmodel.TaskFilter) ([]readmodel.TaskSummary, error)
+	SubtaskTree(ctx context.Context, roots []string) ([]readmodel.SubtaskNode, bool, error)
 	BuildFilter(ctx context.Context, spec readmodel.FilterSpec, now time.Time) (readmodel.TaskFilter, error)
 	GetTask(ctx context.Context, gid string) (*readmodel.TaskDetail, error)
 	TaskSummaries(ctx context.Context, gids []string) (map[string]readmodel.TaskSummary, error)

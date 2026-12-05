@@ -10,10 +10,10 @@
 
 ## 2. #166 `type` と `include_subtasks`
 
-- [ ] 2.1 store・app (`Query`): 種類の絞り込み (`resource_subtype`)、根の行の下のサブタスクを深さ優先・`subtask_position` の順に足す (`completion` は行を出すかだけに効かせて木はたどる、根の行どうしが親子なら上の木の中に 1 回だけ、32 段、`limit` は全部の行で数えて切ったら `note`)
-- [ ] 2.2 MCP `list_tasks`: `type`・`include_subtasks`、`group_by`・`where` が `asana` 以外との組み合わせを断る。ツールの説明
-- [ ] 2.3 CLI `task list`: `--type`・`--include-subtasks`、文字の表示の字下げ
-- [ ] 2.4 テスト (design.md 9 章の段 2)。docs/mcp.md・docs/cli.md
+- [x] 2.1 store・app (`Query`): 種類の絞り込み (`resource_subtype`)、根の行の下のサブタスクを深さ優先・`subtask_position` の順に足す (`completion` は行を出すかだけに効かせて木はたどる、根の行どうしが親子なら上の木の中に 1 回だけ、32 段、`limit` は全部の行で数えて切ったら `note`)
+- [x] 2.2 MCP `list_tasks`: `type`・`include_subtasks`、`group_by`・`where` が `asana` 以外との組み合わせを断る。ツールの説明
+- [x] 2.3 CLI `task list`: `--type`・`--include-subtasks`、文字の表示の字下げ
+- [x] 2.4 テスト (design.md 9 章の段 2)。docs/mcp.md・docs/cli.md
 
 ## 3. #164 書き出しの部品・`task list --output`・定期実行の例
 
