@@ -37,39 +37,39 @@ func (a *app) apiCmd() *cobra.Command {
 	var o apiOpts
 	cmd := &cobra.Command{
 		Use:   "api <path>",
-		Short: "Asana の API を、ログイン中の認証で直接呼ぶ",
-		Long: `Asana の API (https://app.asana.com/api/1.0) を、ログイン中の認証で直接呼びます。
-asagao にまだ無い操作の逃げ道です。
+		Short: "Call the Asana API directly with the current login",
+		Long: `Call the Asana API (https://app.asana.com/api/1.0) directly with the current login.
+It is the way out for what asagao cannot do yet.
 
-ローカルのキャッシュと outbox を通らず、その場で Asana に送ります。
--X POST / PUT / DELETE は Asana をすぐ書き換え、オフラインの取り消しや同期の照合はありません。
-キャッシュに反映するには、あとで asagao sync を実行してください。
+The request goes straight to Asana, past the local cache and the outbox.
+-X POST / PUT / DELETE change Asana at once: there is no offline undo and no reconciling at sync.
+Run asagao sync afterwards to bring the changes into the cache.
 
-<path> は API の中のパスです (例: /users/me、/tasks/123?opt_fields=name)。
-ほかのホストの URL や ".." は受け付けません。
+<path> is a path within the API (e.g. /users/me, /tasks/123?opt_fields=name).
+URLs of other hosts and ".." are refused.
 
-フィールド (-f / -F) は、GET と DELETE ではクエリに、POST と PUT では本文の "data" に入ります。
-  key=value      値は文字列 (-f)。-F では true / false / null / 数値をその型にする
-  key[]=value    配列に足す (例: -f projects[]=123)
-  a[b]=value     入れ子のオブジェクト (例: -f custom_fields[456]=高)
---input では本文の JSON をそのまま送ります ("-" で標準入力)。このときフィールドはクエリに入ります。
+Fields (-f / -F) go into the query for GET and DELETE, and into "data" of the body for POST and PUT.
+  key=value      the value is a string (-f); with -F, true / false / null / numbers get that type
+  key[]=value    add to an array (e.g. -f projects[]=123)
+  a[b]=value     a nested object (e.g. -f custom_fields[456]=High)
+--input sends the body JSON as it is ("-" for stdin); the fields then go into the query.
 
-応答の JSON を整形して標準出力に出します。Asana がエラーを返したときも本文を出し、終了コードは 1 です。`,
+The response JSON is printed formatted to stdout. When Asana returns an error, the body is printed too and the exit code is 1.`,
 		Example: `  asagao api /users/me
   asagao api /tasks/123 -f opt_fields=name,notes
-  asagao api /workspaces/1/tasks/search -f text=買い物 --paginate
-  asagao api -X PUT /tasks/123 -f name=新しい名前 -F completed=true
+  asagao api /workspaces/1/tasks/search -f text=shopping --paginate
+  asagao api -X PUT /tasks/123 -f name="New name" -F completed=true
   asagao api -X POST /tasks --input task.json --dry-run`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error { return a.runAPI(cmd, args[0], o) },
 	}
 	f := cmd.Flags()
-	f.StringVarP(&o.method, "method", "X", http.MethodGet, "HTTP のメソッド (GET / POST / PUT / DELETE)")
-	f.StringArrayVarP(&o.rawFields, "raw-field", "f", nil, "文字列のフィールド key=value (くり返せる)")
-	f.StringArrayVarP(&o.fields, "field", "F", nil, "型付きのフィールド key=value。true / false / null / 数値はその型 (くり返せる)")
-	f.StringVar(&o.input, "input", "", `本文の JSON のファイル ("-" で標準入力)。そのまま送る`)
-	f.BoolVar(&o.paginate, "paginate", false, "GET で next_page をたどり、全ページの data を 1 つの配列にまとめて出す")
-	f.BoolVar(&o.dryRun, "dry-run", false, `送らずに、送るリクエスト (メソッド・パス・本文) を表示する (--json では {"dry_run": true, ...})`)
+	f.StringVarP(&o.method, "method", "X", http.MethodGet, "HTTP method (GET / POST / PUT / DELETE)")
+	f.StringArrayVarP(&o.rawFields, "raw-field", "f", nil, "String field key=value (repeatable)")
+	f.StringArrayVarP(&o.fields, "field", "F", nil, "Typed field key=value; true / false / null / numbers get that type (repeatable)")
+	f.StringVar(&o.input, "input", "", `File of the body JSON ("-" for stdin), sent as it is`)
+	f.BoolVar(&o.paginate, "paginate", false, "For GET, follow next_page and print the data of all pages as one array")
+	f.BoolVar(&o.dryRun, "dry-run", false, `Do not send; show the request that would be sent (method, path, body) (with --json, {"dry_run": true, ...})`)
 	return cmd
 }
 

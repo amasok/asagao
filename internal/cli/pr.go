@@ -18,23 +18,23 @@ import (
 func (a *app) prCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "pr",
-		Short: "GitHub の PR のレビューを見る・タスクとの結び付け",
-		Long: "GitHub の PR のレビューとコメントを表示し、PR を Asana のタスクに手で結び付けたり、外したりします。\n" +
-			"<PR> は https://github.com/<owner>/<name>/pull/<番号> か <owner>/<name>#<番号> で指定します。",
+		Short: "See GitHub PR reviews, and link PRs to tasks",
+		Long: "Show the reviews and comments of GitHub PRs, and link PRs to Asana tasks by hand or unlink them.\n" +
+			"Give <PR> as https://github.com/<owner>/<name>/pull/<number> or <owner>/<name>#<number>.",
 	}
 	cmd.AddCommand(a.prShowCmd(), a.prLinkCmd(false), a.prLinkCmd(true))
 	return cmd
 }
 
 func (a *app) prLinkCmd(unlink bool) *cobra.Command {
-	use, short, done := "link <タスクの gid> <PR>", "PR をタスクに結び付ける", "PR をタスクに結び付けました"
-	long := "PR をタスクに結び付けます。キャッシュに無い PR は GitHub から取ってから結びます（GitHub につながらないときは何もしません）。\n" +
-		"結べるのは、キャッシュにある PR、見るリポジトリ（[github] repos）の PR、自分が作った PR だけです（ほかの PR は TUI の詳細の画面から結べます）。\n" +
-		"1 つのタスクに手で結べる PR は 20 個までです。TUI で外した結び付けは、ここでは結び直せません。"
+	use, short, done := "link <task-gid> <PR>", "Link a PR to a task", "PR をタスクに結び付けました"
+	long := "Link a PR to a task. A PR not in the cache is fetched from GitHub first (nothing happens when GitHub cannot be reached).\n" +
+		"Only PRs in the cache, PRs of the watched repositories ([github] repos) and PRs you opened can be linked (others can be linked from the detail screen of the TUI).\n" +
+		"Up to 20 PRs can be linked by hand to one task. A link removed in the TUI cannot be made again here."
 	if unlink {
-		use, short, done = "unlink <タスクの gid> <PR>", "PR とタスクの結び付けを外す", "PR とタスクの結び付けを外しました"
-		long = "PR とタスクの結び付けを外します。PR の本文から読んだ結び付けも、外したものは出しません。\n" +
-			"TUI で結んだ結び付けは、ここでは外せません。"
+		use, short, done = "unlink <task-gid> <PR>", "Unlink a PR from a task", "PR とタスクの結び付けを外しました"
+		long = "Unlink a PR from a task. A link read from the PR's body is not shown either once removed.\n" +
+			"A link made in the TUI cannot be removed here."
 	}
 	var offline bool
 	cmd := &cobra.Command{
@@ -76,7 +76,7 @@ func (a *app) prLinkCmd(unlink bool) *cobra.Command {
 		},
 	}
 	if !unlink {
-		cmd.Flags().BoolVar(&offline, "offline", false, "GitHub に問い合わせない（結べるのはキャッシュにある PR だけ）")
+		cmd.Flags().BoolVar(&offline, "offline", false, "Do not ask GitHub (only PRs in the cache can be linked)")
 	}
 	return cmd
 }

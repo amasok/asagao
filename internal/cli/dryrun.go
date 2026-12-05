@@ -33,7 +33,7 @@ var errDryRunSend = errors.New("--dry-run では Asana に送りません")
 
 // addDryRunFlag gives a write command the --dry-run flag.
 func (a *app) addDryRunFlag(cmd *cobra.Command) *cobra.Command {
-	cmd.Flags().BoolVar(&a.dryRun, "dry-run", false, "何も変えずに、行われる変更だけを表示する（Asana に送らず、outbox にも積まない）")
+	cmd.Flags().BoolVar(&a.dryRun, "dry-run", false, "Change nothing; only show the changes that would be made (nothing is sent to Asana or queued in the outbox)")
 	return cmd
 }
 

@@ -19,11 +19,11 @@ func (a *app) searches() usecase.Searches { return usecase.Searches{File: a.wiri
 func (a *app) searchesCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "searches",
-		Short: "保存した検索（searches.toml）の保存・一覧・削除・実行",
-		Long: "検索の条件に名前を付けて保存し、あとで呼び出します。保存先は $XDG_CONFIG_HOME/asagao/searches.toml です。\n" +
-			"期日の相対指定（today、+7d など）はそのまま保存し、実行した日から数えます。\n" +
-			"検索語（--query）のある検索は `asagao search` と同じく全員の・完了済みも含むタスクを、\n" +
-			"ない検索は `asagao task list` と同じく自分の未完了のタスク（--project なら全員の）を探します。",
+		Short: "Save, list, delete and run saved searches (searches.toml)",
+		Long: "Save search conditions under a name and run them later. They are saved in $XDG_CONFIG_HOME/asagao/searches.toml.\n" +
+			"Relative due dates (today, +7d and so on) are saved as they are and counted from the day the search runs.\n" +
+			"A search with a query (--query) looks, like `asagao search`, at everyone's tasks including completed ones;\n" +
+			"one without looks, like `asagao task list`, at your incomplete tasks (everyone's with --project).",
 	}
 	cmd.AddCommand(a.searchesSaveCmd(), a.searchesListCmd(), a.searchesRmCmd(), a.searchesRunCmd())
 	return cmd
@@ -36,11 +36,11 @@ func (a *app) searchesSaveCmd() *cobra.Command {
 		open, force bool
 	)
 	cmd := &cobra.Command{
-		Use:   "save <名前>",
-		Short: "検索の条件に名前を付けて保存する",
-		Example: `  asagao searches save 今週 --due-before +7d
-  asagao searches save 新居の未完了 --project 新居 --open
-  asagao searches save 請求書 --query 請求書 --assignee me --force`,
+		Use:   "save <name>",
+		Short: "Save search conditions under a name",
+		Example: `  asagao searches save this-week --due-before +7d
+  asagao searches save home-open --project Home --open
+  asagao searches save invoices --query invoice --assignee me --force`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := f.savedSearch(cmd, args[0], q, open)
@@ -59,9 +59,9 @@ func (a *app) searchesSaveCmd() *cobra.Command {
 		},
 	}
 	f.register(cmd, "")
-	cmd.Flags().StringVar(&q, "query", "", "検索語（タスク名・説明・コメントの全文検索）")
-	cmd.Flags().BoolVar(&open, "open", false, "未完了のタスクだけ")
-	cmd.Flags().BoolVar(&force, "force", false, "同じ名前の検索があれば上書きする")
+	cmd.Flags().StringVar(&q, "query", "", "Search words (full-text search of task names, descriptions and comments)")
+	cmd.Flags().BoolVar(&open, "open", false, "Incomplete tasks only")
+	cmd.Flags().BoolVar(&force, "force", false, "Overwrite a saved search of the same name")
 	return cmd
 }
 
@@ -97,7 +97,7 @@ func (f *listFlags) savedSearch(cmd *cobra.Command, name, q string, open bool) (
 func (a *app) searchesListCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "list",
-		Short: "保存した検索を一覧表示する",
+		Short: "List the saved searches",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ss, err := a.searches().List()
@@ -132,9 +132,9 @@ func printSearches(w io.Writer, ss []readmodel.SavedSearch) {
 
 func (a *app) searchesRmCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:     "rm <名前>",
+		Use:     "rm <name>",
 		Aliases: []string{"remove", "delete"},
-		Short:   "保存した検索を削除する",
+		Short:   "Delete a saved search",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := a.searches().Remove(args[0]); err != nil {
@@ -149,9 +149,9 @@ func (a *app) searchesRmCmd() *cobra.Command {
 func (a *app) searchesRunCmd() *cobra.Command {
 	var limit int
 	cmd := &cobra.Command{
-		Use:     "run <名前>",
-		Short:   "保存した検索を実行する（ローカルストアから）",
-		Example: "  asagao searches run 今週\n  asagao searches run 今週 --json",
+		Use:     "run <name>",
+		Short:   "Run a saved search (in the local store)",
+		Example: "  asagao searches run this-week\n  asagao searches run this-week --json",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := a.searches().Get(args[0])
@@ -185,6 +185,6 @@ func (a *app) searchesRunCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().IntVar(&limit, "limit", 0, "最大件数（保存した件数より優先。0 = 無制限）")
+	cmd.Flags().IntVar(&limit, "limit", 0, "Maximum number of tasks (over the saved one; 0 = no limit)")
 	return cmd
 }

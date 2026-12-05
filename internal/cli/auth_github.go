@@ -25,7 +25,7 @@ const githubPATURL = "https://github.com/settings/personal-access-tokens"
 const githubLoginCommand = "asagao auth login --provider github"
 
 func addProviderFlag(cmd *cobra.Command, p *string) {
-	cmd.Flags().StringVar(p, "provider", "asana", "ログイン先 (asana, github)")
+	cmd.Flags().StringVar(p, "provider", "asana", "Service to log in to (asana, github)")
 }
 
 func providerError(p string) error {

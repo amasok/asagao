@@ -40,16 +40,16 @@ func (a *app) projectBriefCmd() *cobra.Command {
 	var title, file string
 	var edit, offline bool
 	cmd := &cobra.Command{
-		Use:   "brief <プロジェクト> [--title タイトル] [--file ファイル | --edit]",
-		Short: "プロジェクトブリーフ（概要のページ）を表示する・書く（オフラインでも積む）",
-		Long: `プロジェクトブリーフを表示します。--title・--file・--edit を付けると、書き換えます（無ければ作ります）。
-本文はマークダウンです（| a | b | の表は Asana の表にします）。Asana にある表や埋め込み（外部メディア・マイルストーン・ゴール）は ` + "```asana-html" + ` のブロックに
-Asana の HTML のまま入っています。ブロックを残せば、そのまま送り返します（表の文字はその中で直せます）。`,
-		Example: `  asagao project brief 新居 > brief.md          # 今のブリーフをファイルに
-  asagao project brief 新居 --file brief.md      # 直したファイルで書き換える
-  asagao project brief 新居 --edit               # エディタで書き換える
-  echo "## 目的" | asagao project brief 新居 --title 計画 --file -
-  asagao project brief rm 新居                   # 削除する`,
+		Use:   "brief <project> [--title <title>] [--file <file> | --edit]",
+		Short: "Show or write the project brief (the overview page; queued even offline)",
+		Long: `Show the project brief. With --title, --file or --edit, rewrite it (or create it if there is none).
+The text is Markdown (a | a | b | table becomes an Asana table). Tables and embeds in Asana (external media, milestones, goals) come in ` + "```asana-html" + ` blocks
+as Asana's HTML. Blocks left in place are sent back as they are (the text of a table can be fixed inside them).`,
+		Example: `  asagao project brief Home > brief.md          # the current brief to a file
+  asagao project brief Home --file brief.md      # rewrite it with the fixed file
+  asagao project brief Home --edit               # rewrite it in an editor
+  echo "## Goal" | asagao project brief Home --title Plan --file -
+  asagao project brief rm Home                   # delete it`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -115,18 +115,18 @@ Asana の HTML のまま入っています。ブロックを残せば、その�
 			return a.reportWrite(cmd, st, writeResult{}, "ブリーフを変更しました")
 		},
 	}
-	cmd.Flags().StringVar(&title, "title", "", "タイトル")
-	cmd.Flags().StringVar(&file, "file", "", `本文のマークダウンのファイル（"-" で標準入力。全体を置き換える）`)
-	cmd.Flags().BoolVar(&edit, "edit", false, "本文をエディタで書き換える（ui.editor・$VISUAL・$EDITOR）")
-	cmd.Flags().BoolVar(&offline, "offline", false, "Asana に問い合わせず、ローカルストアだけを使う")
+	cmd.Flags().StringVar(&title, "title", "", "Title")
+	cmd.Flags().StringVar(&file, "file", "", `Markdown file of the text ("-" for stdin; replaces the whole of it)`)
+	cmd.Flags().BoolVar(&edit, "edit", false, "Rewrite the text in an editor (ui.editor, $VISUAL, $EDITOR)")
+	cmd.Flags().BoolVar(&offline, "offline", false, "Do not ask Asana; use only the local store")
 	cmd.AddCommand(a.projectBriefRmCmd())
 	return a.addDryRunFlag(cmd)
 }
 
 func (a *app) projectBriefRmCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "rm <プロジェクト>",
-		Short: "プロジェクトブリーフを削除する（オフラインでも積む）",
+		Use:   "rm <project>",
+		Short: "Delete the project brief (queued even offline)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()

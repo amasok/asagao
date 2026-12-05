@@ -14,7 +14,7 @@ func (a *app) syncCmd() *cobra.Command {
 	var full bool
 	cmd := &cobra.Command{
 		Use:   "sync",
-		Short: "Asana のデータをローカルストアに同期する（前回以降の変更分。24 時間ごとに全件）",
+		Short: "Sync Asana's data into the local store (the changes since last time; everything every 24 hours)",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
 			st, err := a.openStore(ctx)
@@ -84,10 +84,10 @@ func (a *app) syncCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&full, "full", false, "全件同期する（Asana で削除されたタスクもローカルから消す）")
+	cmd.Flags().BoolVar(&full, "full", false, "Sync everything (tasks deleted in Asana are removed locally too)")
 	cmd.AddCommand(&cobra.Command{
 		Use:   "status",
-		Short: "ローカルストアの状態を表示する",
+		Short: "Show the state of the local store",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			st, err := a.openStore(cmd.Context())
 			if err != nil {

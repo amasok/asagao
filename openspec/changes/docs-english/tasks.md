@@ -27,9 +27,9 @@
 
 触るファイル: `internal/cli/*.go` (テスト以外の全部の `Use`・`Short`・`Long`・`Example`・フラグの説明。多いのは `write.go`・`task.go`・`desk.go`・`project.go`・`git.go`・`sections.go`・`goals.go`・`api.go`・`ghprojects.go`・`template.go`)、`internal/cli/root.go` (ルートの説明と Docs の行)、`internal/cli/help_test.go` (新)
 
-- [ ] 3a.1 ヘルプを英語に (4.3 の書き方、4.2 の引用の決まり)
-- [ ] 3a.2 テスト: root から全部のコマンドをたどって `--help` を出し、日本語の文字がない
-- [ ] 3a.3 docs/cli.md にヘルプが英語になったことを 1 行
+- [x] 3a.1 ヘルプを英語に (4.3 の書き方、4.2 の引用の決まり)
+- [x] 3a.2 テスト: root から全部のコマンドをたどって `--help` を出し、日本語の文字がない
+- [x] 3a.3 docs/cli.md にヘルプが英語になったことを 1 行
 
 ## 3b. 最初の同期までの出力・MCP・agent-guide を英語に (design.md 4 章)
 

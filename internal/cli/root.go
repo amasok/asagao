@@ -50,10 +50,13 @@ type app struct {
 
 func NewRoot(w Wiring) *cobra.Command { return newRoot(&app{wiring: w}) }
 
+// docsURL is where the documents are, at the end of every help.
+const docsURL = "https://github.com/amasok/asagao/tree/main/docs"
+
 func newRoot(a *app) *cobra.Command {
 	root := &cobra.Command{
 		Use:           "asagao",
-		Short:         "Asana をターミナルから操作する TUI / CLI / MCP サーバー（引数なしで TUI を起動）",
+		Short:         "A TUI, CLI and MCP server for Asana in the terminal (with no arguments, starts the TUI)",
 		Args:          cobra.NoArgs,
 		RunE:          func(cmd *cobra.Command, _ []string) error { return a.runTUI(cmd.Context()) },
 		SilenceUsage:  true,
@@ -79,9 +82,11 @@ func newRoot(a *app) *cobra.Command {
 			return nil
 		},
 	}
-	root.PersistentFlags().BoolVar(&a.json, "json", false, "結果を JSON で出力する")
-	root.PersistentFlags().BoolVar(&a.noContext, "no-context", false, ".asana.json（作業中のプロジェクト・タスク）を使わない")
-	root.Flags().BoolVar(&a.offline, "offline", false, "Asana と同期せず、ローカルストアだけで TUI を起動する")
+	root.PersistentFlags().BoolVar(&a.json, "json", false, "Print the result as JSON")
+	root.PersistentFlags().BoolVar(&a.noContext, "no-context", false, "Do not use .asana.json (the project and task being worked on)")
+	root.Flags().BoolVar(&a.offline, "offline", false, "Start the TUI on the local store alone, without syncing with Asana")
+	// Every help ends with where the documents are (docs-english, design.md 4.2).
+	root.SetHelpTemplate(root.HelpTemplate() + "\nDocs: " + docsURL + "\n")
 	root.AddCommand(a.contextCmd(), a.agentGuideCmd())
 	root.AddCommand(a.authCmd(), a.syncCmd(), a.taskCmd(), a.searchCmd(), a.projectCmd(), a.commentCmd(), a.timeCmd(), a.outboxCmd(), a.mcpCmd(), a.tagCmd(), a.sectionCmd(), a.imageViewCmd(), a.keysCmd(), a.resetCmd(), a.inboxCmd(), a.searchesCmd(), a.apiCmd(), a.goalCmd(), a.portfolioCmd(), a.templateCmd())
 	root.AddCommand(a.gitCmd(), a.hookCmd(), a.localCmd(), a.prCmd())

@@ -12,7 +12,7 @@ import (
 // --redact (Issue #169): the JSON of task list/search/show names people by their role
 // (readmodel.Redactor), for putting it where others read it.
 
-const redactHelp = "JSON の人の名前を役割の言葉（自分・担当者など）に置き換え、人の gid を外す（--json か --output と使う。説明やコメントの本文は変えない）"
+const redactHelp = `Replace people's names in the JSON with role words (such as "自分" (me) and "担当者" (assignee)) and drop their gids (with --json or --output; descriptions and comment text are not changed)`
 
 func (a *app) registerRedact(cmd *cobra.Command) {
 	cmd.Flags().BoolVar(&a.redact, "redact", false, redactHelp)

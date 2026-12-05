@@ -1,6 +1,6 @@
 # コマンド (CLI)
 
-`asagao <コマンド>` で使います。`asagao <コマンド> --help` で詳しい使い方が出ます。テンプレートと保存した検索（`template`・`searches`）は [features.md](features.md)、同期の範囲とキャッシュにないタスクの探し方は [sync.md](sync.md) にあります。
+`asagao <コマンド>` で使います。`asagao <コマンド> --help` で詳しい使い方が出ます（ヘルプは英語です。日本語の説明はこのページにあります）。テンプレートと保存した検索（`template`・`searches`）は [features.md](features.md)、同期の範囲とキャッシュにないタスクの探し方は [sync.md](sync.md) にあります。
 
 すべてのコマンドで `--json` を付けると JSON で出力します。書き込み系のコマンドは `--dry-run` で、何も変えずに行われる変更だけを表示します（[AI エージェントから使う](agents.md)）。
 

@@ -25,7 +25,7 @@ import (
 const EnvClientSecret = "ASANA_CLIENT_SECRET"
 
 func (a *app) authCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "auth", Short: "Asana・GitHub へのログイン・ログアウト（GitHub は --provider github）"}
+	cmd := &cobra.Command{Use: "auth", Short: "Log in to and out of Asana and GitHub (GitHub with --provider github)"}
 	cmd.AddCommand(a.authLoginCmd(), a.authStatusCmd(), a.authLogoutCmd(), a.authMigrateCmd())
 	return cmd
 }
@@ -35,21 +35,21 @@ func (a *app) authLoginCmd() *cobra.Command {
 	var provider string
 	cmd := &cobra.Command{
 		Use:   "login",
-		Short: "Asana にログインし、トークンを保存する（OAuth、または --pat で Personal Access Token）",
-		Long: `Asana にログインし、トークンを保存します。
+		Short: "Log in to Asana and save the token (OAuth, or a Personal Access Token with --pat)",
+		Long: `Log in to Asana and save the token.
 
-Personal Access Token (PAT) を使う方法がいちばん手軽です（OAuth アプリの登録は要りません）:
-  1. ` + auth.PATConsoleURL + ` の「Personal access tokens」でトークンを作る
-  2. asagao auth login --pat を実行し、トークンを貼り付ける（入力は表示されません）
-     標準入力からも渡せます: pbpaste | asagao auth login --pat
-     （トークンをコマンドの引数に書くとシェルの履歴に残るので、引数では受け付けません）
+A Personal Access Token (PAT) is the easiest way (no OAuth app to register):
+  1. Create a token under "Personal access tokens" at ` + auth.PATConsoleURL + `
+  2. Run asagao auth login --pat and paste the token (what you type is not shown)
+     It can also come from stdin: pbpaste | asagao auth login --pat
+     (A token in the command's arguments would stay in the shell history, so arguments are refused.)
 
-auth.client_id が設定されていなければ、--pat を付けなくても PAT でのログインになります。
-OAuth で使うなら、Asana に OAuth アプリを登録して config.toml の auth.client_id を設定し、
---pat を付けずに実行してください（ブラウザが開きます）。
+If auth.client_id is not set, the login uses a PAT even without --pat.
+To use OAuth, register an OAuth app in Asana, set auth.client_id in config.toml,
+and run it without --pat (a browser opens).
 
-GitHub には --provider github でログインします（` + githubPATURL + ` で作った PAT。
-config.toml の [github] token = "gh" なら、保存せずに gh のトークンを使います）。`,
+Log in to GitHub with --provider github (a PAT made at ` + githubPATURL + `;
+with [github] token = "gh" in config.toml, gh's token is used and nothing is saved).`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
 			p, err := auth.ParseProvider(provider)
@@ -96,9 +96,9 @@ config.toml の [github] token = "gh" なら、保存せずに gh のトーク�
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&pat, "pat", false, "Personal Access Token でログインする（貼り付けるか標準入力から渡す）")
-	cmd.Flags().BoolVar(&manual, "manual", false, "OAuth: コードを手で貼り付ける方式（SSH 先などブラウザがない環境向け）")
-	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "OAuth: ブラウザを自動で開かず URL を表示する")
+	cmd.Flags().BoolVar(&pat, "pat", false, "Log in with a Personal Access Token (paste it, or pass it on stdin)")
+	cmd.Flags().BoolVar(&manual, "manual", false, "OAuth: paste the code by hand (for places with no browser, such as over SSH)")
+	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "OAuth: show the URL instead of opening a browser")
 	addProviderFlag(cmd, &provider)
 	cmd.MarkFlagsMutuallyExclusive("pat", "manual")
 	cmd.MarkFlagsMutuallyExclusive("pat", "no-browser")
@@ -245,7 +245,7 @@ func (a *app) authStatusCmd() *cobra.Command {
 	var provider string
 	cmd := &cobra.Command{
 		Use:   "status",
-		Short: "ログイン状態と方式（OAuth / Personal Access Token）を表示する（GitHub は使っているときだけ）",
+		Short: "Show the login state and method (OAuth / Personal Access Token; GitHub only when it is in use)",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			var only auth.Provider
 			if cmd.Flags().Changed("provider") {
@@ -336,7 +336,7 @@ func (a *app) authLogoutCmd() *cobra.Command {
 	var provider string
 	cmd := &cobra.Command{
 		Use:   "logout",
-		Short: "保存したトークン（OAuth / Personal Access Token）を削除する（GitHub は --provider github）",
+		Short: "Delete the saved token (OAuth / Personal Access Token; GitHub with --provider github)",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			p, err := auth.ParseProvider(provider)
 			if err != nil {
@@ -367,7 +367,7 @@ func (a *app) authMigrateCmd() *cobra.Command {
 	var to string
 	cmd := &cobra.Command{
 		Use:   "migrate --to <keychain|1password|file>",
-		Short: "トークンの保存先を移す（移した後に config の auth.token_store も変更してください）",
+		Short: "Move the token to another store (then change auth.token_store in the config too)",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
 			from, err := a.tokenStore()
@@ -383,7 +383,7 @@ func (a *app) authMigrateCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&to, "to", "", "移行先 (keychain, 1password, file)")
+	cmd.Flags().StringVar(&to, "to", "", "Store to move to (keychain, 1password, file)")
 	_ = cmd.MarkFlagRequired("to")
 	return cmd
 }

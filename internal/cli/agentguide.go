@@ -32,7 +32,7 @@ const agentGuide = `## Asana（asagao）
 func (a *app) agentGuideCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "agent-guide",
-		Short:   "AI エージェント向けの使い方（CLAUDE.md や AGENTS.md に貼るブロック）を表示する",
+		Short:   "Print how AI agents should use asagao (a block to paste into CLAUDE.md or AGENTS.md)",
 		Example: `  asagao agent-guide >> CLAUDE.md`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {

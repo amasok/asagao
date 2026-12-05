@@ -16,7 +16,7 @@ import (
 // (online only, like creating a project), and duplicating a project (project duplicate).
 
 func (a *app) templateCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "template", Short: "テンプレートの一覧と、テンプレートからタスク・プロジェクトを作る（オンラインのみ）"}
+	cmd := &cobra.Command{Use: "template", Short: "List templates and create tasks and projects from them (online only)"}
 	cmd.AddCommand(a.templateTasksCmd(), a.templateProjectsCmd(), a.templateNewTaskCmd(), a.templateNewProjectCmd())
 	return cmd
 }
@@ -28,8 +28,8 @@ func projectTemplateName(t model.ProjectTemplate) string { return t.Name }
 
 func (a *app) templateTasksCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "tasks <プロジェクト>",
-		Short: "プロジェクトのタスクテンプレートを一覧表示する（Asana から取る）",
+		Use:   "tasks <project>",
+		Short: "List a project's task templates (fetched from Asana)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -68,8 +68,8 @@ func (a *app) templateTasksCmd() *cobra.Command {
 func (a *app) templateProjectsCmd() *cobra.Command {
 	var team string
 	cmd := &cobra.Command{
-		Use:   "projects [--team チーム]",
-		Short: "プロジェクトテンプレートを一覧表示する（Asana から取る。求められる日付と役割も出す）",
+		Use:   "projects [--team <team>]",
+		Short: "List project templates (fetched from Asana, with the dates and roles they ask for)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
@@ -115,15 +115,15 @@ func (a *app) templateProjectsCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&team, "team", "", "このチームのテンプレートだけ（gid または名前。部分一致可）")
+	cmd.Flags().StringVar(&team, "team", "", "Only the templates of this team (gid or name; part of the name is enough)")
 	return cmd
 }
 
 func (a *app) templateNewTaskCmd() *cobra.Command {
 	var name string
 	cmd := &cobra.Command{
-		Use:   "new-task <プロジェクト> <テンプレート> [--name 名前]",
-		Short: "タスクテンプレートからタスクを作る（オンラインのみ。テンプレートは gid か名前。候補は template tasks）",
+		Use:   "new-task <project> <template> [--name <name>]",
+		Short: "Create a task from a task template (online only; the template by gid or name; template tasks lists them)",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -157,7 +157,7 @@ func (a *app) templateNewTaskCmd() *cobra.Command {
 			return a.reportMade(cmd, "タスク", made, err)
 		},
 	}
-	cmd.Flags().StringVar(&name, "name", "", "タスク名（省略するとテンプレートの名前）")
+	cmd.Flags().StringVar(&name, "name", "", "Task name (the template's name when omitted)")
 	return a.addDryRunFlag(cmd)
 }
 
@@ -166,8 +166,8 @@ func (a *app) templateNewProjectCmd() *cobra.Command {
 	var public bool
 	var dates, roles []string
 	cmd := &cobra.Command{
-		Use:   "new-project <テンプレート> <名前> [--team チーム] [--date 日付=YYYY-MM-DD]... [--role 役割=ユーザー]...",
-		Short: "プロジェクトテンプレートからプロジェクトを作る（オンラインのみ。候補は template projects。--date を省いた日付は今日）",
+		Use:   "new-project <template> <name> [--team <team>] [--date <date>=YYYY-MM-DD]... [--role <role>=<user>]...",
+		Short: "Create a project from a project template (online only; template projects lists them; dates without --date are today)",
 		Args:  cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -214,18 +214,18 @@ func (a *app) templateNewProjectCmd() *cobra.Command {
 			return a.reportMade(cmd, "プロジェクト", made, err)
 		},
 	}
-	cmd.Flags().StringVar(&team, "team", "", "チーム（gid または名前。部分一致可。省略するとテンプレートのチーム）")
-	cmd.Flags().BoolVar(&public, "public", false, "チームに公開する")
-	cmd.Flags().StringArrayVar(&dates, "date", nil, "テンプレートが求める日付（名前か gid）=YYYY-MM-DD。省略した日付は今日")
-	cmd.Flags().StringArrayVar(&roles, "role", nil, "テンプレートの役割（名前か gid）=ユーザー（me / 名前 / メール / gid）")
+	cmd.Flags().StringVar(&team, "team", "", "Team (gid or name; part of the name is enough; the template's team when omitted)")
+	cmd.Flags().BoolVar(&public, "public", false, "Make it public to the team")
+	cmd.Flags().StringArrayVar(&dates, "date", nil, "A date the template asks for (name or gid)=YYYY-MM-DD; dates left out are today")
+	cmd.Flags().StringArrayVar(&roles, "role", nil, "A role of the template (name or gid)=user (me / name / email / gid)")
 	return a.addDryRunFlag(cmd)
 }
 
 func (a *app) projectDuplicateCmd() *cobra.Command {
 	var team string
 	cmd := &cobra.Command{
-		Use:   "duplicate <プロジェクト> [名前] [--team チーム]",
-		Short: "プロジェクトを複製する（オンラインのみ。タスク・サブタスク・メンバー・日付などをコピー。名前の省略は「… のコピー」）",
+		Use:   "duplicate <project> [name] [--team <team>]",
+		Short: "Duplicate a project (online only; copies tasks, subtasks, members, dates and more; named \"… のコピー\" (copy of …) when no name is given)",
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -265,7 +265,7 @@ func (a *app) projectDuplicateCmd() *cobra.Command {
 			return a.reportMade(cmd, "プロジェクト", made, err)
 		},
 	}
-	cmd.Flags().StringVar(&team, "team", "", "複製先のチーム（gid または名前。部分一致可。省略すると元と同じ）")
+	cmd.Flags().StringVar(&team, "team", "", "Team of the copy (gid or name; part of the name is enough; the original's when omitted)")
 	return a.addDryRunFlag(cmd)
 }
 

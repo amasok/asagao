@@ -30,12 +30,12 @@ func (a *app) inboxCmd() *cobra.Command {
 	var limit int
 	cmd := &cobra.Command{
 		Use:   "inbox",
-		Short: "受信トレイ（Asana の通知）を新しい順に表示する（ローカルストアから）",
-		Long: "同期で取得した Asana の通知を、新しい順に表示します。● が未読です。\n" +
-			"通知を取得できないとき（ログインに通知の権限がないなど）は、理由と、直近 7 日に更新されたタスクを表示します。",
+		Short: "Show the inbox (Asana notifications), newest first (from the local store)",
+		Long: "Show the Asana notifications fetched by sync, newest first. ● marks unread ones.\n" +
+			"When notifications cannot be fetched (the login has no permission for them, for example), the reason and the tasks modified in the last 7 days are shown.",
 		Example: `  asagao inbox
   asagao inbox --unread --json
-  asagao inbox read 1234          # ID（末尾の数桁でも可）の通知を既読に
+  asagao inbox read 1234          # mark the notification of this ID (its last digits are enough) read
   asagao inbox read --all`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -67,8 +67,8 @@ func (a *app) inboxCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&unread, "unread", false, "未読の通知だけ")
-	cmd.Flags().IntVar(&limit, "limit", 0, "最大件数（0 = 無制限）")
+	cmd.Flags().BoolVar(&unread, "unread", false, "Unread notifications only")
+	cmd.Flags().IntVar(&limit, "limit", 0, "Maximum number (0 = no limit)")
 	cmd.AddCommand(a.inboxMarkCmd("read", true), a.inboxMarkCmd("unread", false))
 	return cmd
 }
@@ -91,9 +91,9 @@ func loadInbox(ctx context.Context, st *Local, unread bool, limit int, scopes []
 
 func (a *app) inboxMarkCmd(use string, read bool) *cobra.Command {
 	var all bool
-	short := "通知を既読にする（ID は `asagao inbox` の右端。末尾の数桁でも可）"
+	short := "Mark notifications read (the ID is at the right end of `asagao inbox`; its last digits are enough)"
 	if !read {
-		short = "通知を未読に戻す"
+		short = "Mark notifications unread again"
 	}
 	cmd := &cobra.Command{
 		Use:   use + " [<ID>...]",
@@ -131,7 +131,7 @@ func (a *app) inboxMarkCmd(use string, read bool) *cobra.Command {
 			return a.reportWrite(cmd, st, writeResult{}, fmt.Sprintf("%d 件を%sにしました", n, state))
 		},
 	}
-	cmd.Flags().BoolVar(&all, "all", false, map[bool]string{true: "すべての通知を既読にする", false: "すべての通知を未読に戻す"}[read])
+	cmd.Flags().BoolVar(&all, "all", false, map[bool]string{true: "Mark all notifications read", false: "Mark all notifications unread again"}[read])
 	return a.addDryRunFlag(cmd)
 }
 
