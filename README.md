@@ -1,5 +1,10 @@
 # asagao
 
+[![CI](https://github.com/amasok/asagao/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/amasok/asagao/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/amasok/asagao)](https://github.com/amasok/asagao/releases)
+[![License](https://img.shields.io/github/license/amasok/asagao)](LICENSE)
+[![Go Report Card](https://goreportcard.com/badge/github.com/amasok/asagao)](https://goreportcard.com/report/github.com/amasok/asagao)
+
 > Asana in your terminal: a fast offline cache, with a TUI, a CLI and an MCP server for AI agents.
 
 [日本語](README.ja.md)
@@ -88,6 +93,10 @@ The token is kept in the keychain. Where there is no keychain (Linux without Sec
 
 - In English: [docs/en/README.md](docs/en/README.md): getting started, the MCP server, using asagao from AI agents, and troubleshooting.
 - All of it, in Japanese: [docs/README.md](docs/README.md) (Japanese): each way in, sync and offline, local-only tasks, GitHub, and more.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Issues and pull requests in Japanese are welcome too.
 
 ## License
 

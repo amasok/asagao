@@ -1,0 +1,63 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. You may write in English or in Japanese (日本語で書いてかまいません).
+
+        **Do not paste tokens, or the names and contents of your Asana tasks or GitHub items.** Describe them in your own words, or use made-up names. To share `--json` output, `--redact` hides people's names, but not the task text.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead. The exact command or keys, and the message shown, help most.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: asagao --version
+      placeholder: asagao version 0.4.1 (commit …, …)
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS
+      placeholder: macOS 26.1 (arm64) / Ubuntu 24.04 (amd64)
+    validations:
+      required: true
+  - type: input
+    id: terminal
+    attributes:
+      label: Terminal
+      description: For TUI problems especially.
+      placeholder: Ghostty 1.2 / iTerm2 3.6 / tmux 3.5 in WezTerm
+  - type: dropdown
+    id: entry
+    attributes:
+      label: Which way in
+      multiple: true
+      options:
+        - TUI
+        - CLI
+        - MCP server
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: offline
+    attributes:
+      label: Does it happen with --offline too?
+      description: "`asagao --offline` starts the TUI on the local store alone, without syncing (some CLI commands take `--offline` too). It tells a problem in the local cache from one in talking to Asana."
+      options:
+        - Yes, it happens offline too
+        - No, only online
+        - Did not try
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Logs or screenshots, with tokens and task contents taken out.

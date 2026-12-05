@@ -1,5 +1,10 @@
 # asagao
 
+[![CI](https://github.com/amasok/asagao/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/amasok/asagao/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/amasok/asagao)](https://github.com/amasok/asagao/releases)
+[![License](https://img.shields.io/github/license/amasok/asagao)](LICENSE)
+[![Go Report Card](https://goreportcard.com/badge/github.com/amasok/asagao)](https://goreportcard.com/report/github.com/amasok/asagao)
+
 > ターミナルで Asana を: 速いオフラインのキャッシュに、TUI・CLI・AI エージェント向けの MCP サーバー。
 
 [English](README.md)
@@ -88,6 +93,10 @@ asagao                    # TUI を起動（迷ったら space か ? を押す�
 目次は [docs/README.md](docs/README.md) にあります（はじめる、入り口ごと、同期とオフライン、手元だけのタスク、GitHub、困ったとき）。旧名 asana-tui からの移行は [セットアップ](docs/setup.md#旧名-asana-tui-から) にあります。
 
 README と docs の画像・GIF は `scripts/demodata/screenshot.sh` で撮り直せます（架空のデータを一時フォルダに作って撮るので、ふだんのデータやトークンは使いません）。
+
+## コントリビュート
+
+[CONTRIBUTING.md](CONTRIBUTING.md)（英語）を見てください。Issue と PR は日本語で書いてかまいません。
 
 ## ライセンス
 

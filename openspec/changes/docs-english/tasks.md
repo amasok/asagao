@@ -53,7 +53,7 @@
 
 触るファイル: `README.md`・`README.ja.md` (バッジ)、`CONTRIBUTING.md` (新)、`.github/ISSUE_TEMPLATE/bug_report.yml`・`feature_request.yml`・`config.yml` (新)、`.github/pull_request_template.md` (新)、`.goreleaser.yaml` (`archives.files` に `README.ja.md`・`LICENSE`)
 
-- [ ] 5.1 バッジ 4 つ
-- [ ] 5.2 CONTRIBUTING.md (用語の表、文書は日本語版が元で英語版も直す、を含む)
-- [ ] 5.3 Issue・PR のテンプレート
-- [ ] 5.4 goreleaser の `archives.files`。確かめる: `go run github.com/goreleaser/goreleaser/v2@v2.20.2 check` が通る
+- [x] 5.1 バッジ 4 つ
+- [x] 5.2 CONTRIBUTING.md (用語の表、文書は日本語版が元で英語版も直す、を含む)
+- [x] 5.3 Issue・PR のテンプレート
+- [x] 5.4 goreleaser の `archives.files`。確かめる: `go run github.com/goreleaser/goreleaser/v2@v2.20.2 check` が通る

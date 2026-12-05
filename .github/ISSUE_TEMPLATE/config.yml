@@ -1,0 +1,6 @@
+# Blank issues are allowed too: not everything fits the two forms.
+blank_issues_enabled: true
+contact_links:
+  - name: Troubleshooting
+    url: https://github.com/amasok/asagao/blob/main/docs/en/troubleshooting.md
+    about: Common problems and where to read more, before opening an issue.
