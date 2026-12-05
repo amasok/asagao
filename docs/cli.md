@@ -44,6 +44,8 @@ asagao task list --project 新居 --group-by 作業ステータス --json   # �
 
 `task list --group-by <基準>` は、プロジェクト（`--project` か `.asana.json`）のタスクを分けて出します。基準は `section`・`assignee`、またはプロジェクトの単一選択のカスタムフィールド（名前か gid。大文字小文字は問わない）。分け方は TUI の `|` と同じで、フィールドなら選択肢の順（色付き）、値のないものは末尾の「未設定」（担当者なら「未割り当て」）に入ります。読み取り専用のフィールドや単一選択でないフィールドは使えず、選べる基準をエラーに書きます。`--json` ではグループの配列（`name`・`color`・`value`・`count`・`tasks`）を返します。TUI で選んだ分け方は使いません。
 
+`--json` の行のうち、親のある Asana のタスクには `ancestors`（キャッシュでたどった親の列。根が先、直の親が最後の `{gid, name}`）が付きます。深いサブタスクがどのマイルストーンの下かを、親をたどり直さずに分かります。途中の親がキャッシュになく根まで届かないときは `ancestors_partial: true` が付きます（直の親もキャッシュにないときは `ancestors` を付けません）。
+
 日付は `YYYY-MM-DD` / `today` / `tomorrow` / `yesterday` / `+Nd` / `-Nd` で指定できます。
 
 手元だけのタスクは、`--where local` か `all` のときに出ます。

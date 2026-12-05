@@ -242,7 +242,81 @@ func (s *Store) fillRelations(ctx context.Context, tasks []TaskSummary) error {
 		}
 		ids = ids[n:]
 	}
+	return s.fillAncestors(ctx, tasks)
+}
+
+// fillAncestors sets the tasks' Ancestors from the cache (#168): one recursive query per
+// batch of parents, which follows each parent up at most readmodel.MaxAncestors levels and
+// never through a task twice.
+func (s *Store) fillAncestors(ctx context.Context, tasks []TaskSummary) error {
+	seen := map[string]bool{}
+	var parents []any
+	for _, t := range tasks {
+		if t.ParentGID != "" && !seen[t.ParentGID] {
+			seen[t.ParentGID] = true
+			parents = append(parents, t.ParentGID)
+		}
+	}
+	// chains[p] is p and its parents, nearest first; the last one's parent is "" at the root
+	chains := map[string][]ancestorLink{}
+	for len(parents) > 0 {
+		n := min(len(parents), relationBatch)
+		if err := s.ancestorChains(ctx, parents[:n], chains); err != nil {
+			return err
+		}
+		parents = parents[n:]
+	}
+	for i := range tasks {
+		t := &tasks[i]
+		chain := chains[t.ParentGID]
+		if t.ParentGID == "" || len(chain) == 0 {
+			continue
+		}
+		partial := chain[len(chain)-1].parent != ""
+		for j, l := range chain {
+			if l.gid == t.GID { // a loop back to the task itself
+				chain, partial = chain[:j], true
+				break
+			}
+		}
+		if len(chain) == 0 {
+			continue
+		}
+		refs := make([]TaskRef, len(chain))
+		for j, l := range chain {
+			refs[len(chain)-1-j] = TaskRef{GID: l.gid, Name: l.name}
+		}
+		t.Ancestors, t.AncestorsPartial = refs, partial
+	}
 	return nil
+}
+
+type ancestorLink struct{ gid, name, parent string }
+
+func (s *Store) ancestorChains(ctx context.Context, parents []any, chains map[string][]ancestorLink) error {
+	in := "(" + strings.TrimSuffix(strings.Repeat("?,", len(parents)), ",") + ")"
+	rows, err := s.db.QueryContext(ctx, `WITH RECURSIVE chain(start, gid, name, parent, depth, path) AS (
+			SELECT t.gid, t.gid, t.name, t.parent_gid, 1, ','||t.gid||',' FROM tasks t WHERE t.gid IN `+in+`
+			UNION ALL
+			SELECT c.start, p.gid, p.name, p.parent_gid, c.depth + 1, c.path||p.gid||','
+			FROM chain c JOIN tasks p ON p.gid = c.parent
+			WHERE c.parent != '' AND c.depth < ? AND instr(c.path, ','||p.gid||',') = 0
+		)
+		SELECT start, gid, name, parent FROM chain ORDER BY start, depth`,
+		append(append(make([]any, 0, len(parents)+1), parents...), readmodel.MaxAncestors)...) // parents is a window of the caller's slice: never append to it
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var start string
+		var l ancestorLink
+		if err := rows.Scan(&start, &l.gid, &l.name, &l.parent); err != nil {
+			return err
+		}
+		chains[start] = append(chains[start], l)
+	}
+	return rows.Err()
 }
 
 // relationBatch is how many tasks fillRelations loads per query (well below SQLite's

@@ -4,9 +4,9 @@
 
 ## 1. #168 行の `ancestors`
 
-- [ ] 1.1 readmodel: `TaskSummary` に `Ancestors []TaskRef` (`json:"ancestors,omitempty"`、gid と名前) と `AncestorsPartial bool` (`json:"ancestors_partial,omitempty"`)
-- [ ] 1.2 store: `fillRelations` で、行の `parent_gid` をまとめて再帰 CTE 1 本で祖先を引く (根が先、キャッシュにない段で止める、32 段・同じ gid を 2 度通らない)。手元の行・GitHub の行には付けない
-- [ ] 1.3 テスト (design.md 9 章の段 1)。docs/mcp.md・docs/cli.md の行の説明
+- [x] 1.1 readmodel: `TaskSummary` に `Ancestors []TaskRef` (`json:"ancestors,omitempty"`、gid と名前) と `AncestorsPartial bool` (`json:"ancestors_partial,omitempty"`)
+- [x] 1.2 store: `fillRelations` で、行の `parent_gid` をまとめて再帰 CTE 1 本で祖先を引く (根が先、キャッシュにない段で止める、32 段・同じ gid を 2 度通らない)。手元の行・GitHub の行には付けない
+- [x] 1.3 テスト (design.md 9 章の段 1)。docs/mcp.md・docs/cli.md の行の説明
 
 ## 2. #166 `type` と `include_subtasks`
 

@@ -26,9 +26,15 @@ type TaskSummary struct {
 	Tags            []string         `json:"tags"`
 	ParentGID       string           `json:"parent_gid,omitempty"`
 	ParentName      string           `json:"parent_name,omitempty"`
-	NumSubtasks     int              `json:"num_subtasks"`
-	PermalinkURL    string           `json:"permalink_url"`
-	ModifiedAt      string           `json:"modified_at"`
+	// Ancestors are the task's parents in the cache, the root first and the parent last
+	// (#168); nil for a task with no parent, or whose parent is not in the cache.
+	// AncestorsPartial: the chain stops before the root (a parent not in the cache, a
+	// loop, or deeper than MaxAncestors).
+	Ancestors        []TaskRef `json:"ancestors,omitempty"`
+	AncestorsPartial bool      `json:"ancestors_partial,omitempty"`
+	NumSubtasks      int       `json:"num_subtasks"`
+	PermalinkURL     string    `json:"permalink_url"`
+	ModifiedAt       string    `json:"modified_at"`
 	// Pending is true while local changes to this task have not been sent to Asana.
 	Pending  bool `json:"pending"`
 	Liked    bool `json:"liked"`
@@ -124,6 +130,10 @@ type TaskRef struct {
 	GID  string `json:"gid"`
 	Name string `json:"name"`
 }
+
+// MaxAncestors is how many levels of parents a row's Ancestors (and a list's subtasks)
+// follow at most (#166, #168): deeper than Asana is used, it stops a loop in the cache.
+const MaxAncestors = 32
 
 // TaskFilter selects tasks from the store. Zero values mean "no filter".
 type TaskFilter struct {
