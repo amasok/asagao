@@ -10,7 +10,7 @@
 | Homebrew | `amasok/homebrew-tap` (公開) の `Casks/asagao.rb`。`brew install amasok/tap/asagao` | そのまま |
 | MCP の道具の説明・instructions | もう英語 (`register.go` ほか 70 か所、`server.go` の `instructions`) | 日本語の残り (プロンプト 4 つの題名と本文、引数の説明 6 か所、instructions の 4 行) だけ直す |
 | CLI のヘルプ | 日本語。Short・Long 約 170 行、Example 41 か所、フラグの説明 約 200 | 英語にする |
-| CLI の出力 | 日本語。`internal/cli` の日本語の行 約 1,200 (ヘルプを含む)、`internal/ui/format` 約 260 | 最初の同期までの道 (`auth`・`sync`・root) だけ英語にする |
+| CLI の出力 | 日本語。`internal/cli` の日本語の行 約 1,200 (ヘルプを含む)、`internal/ui/format` 約 260 | 最初の同期までの道 (`cli` の `auth`・`sync`・root、`internal/sync` の進み具合、`internal/auth` の案内) だけ英語にする |
 | 言語の切り替え | `LANG`・`LC_ALL` を見るコードはない | 作らない (4 章) |
 | 文書と実装の照合 | `mcpserver/docs_test.go`: 道具がすべて docs/mcp.md の表にある・`## instructions` が `server.go` と同じ。`cli/context_test.go`: `agent-guide` のブロックが docs/agents.md と同じ | CLI のコマンドとフラグの照合を足す (6 章)。英語版にも広げる |
 | CONTRIBUTING・テンプレート・バッジ | ない | 作る |
@@ -52,9 +52,9 @@
 
 **getting-started.md** (100 行ほど): README の「はじめる」と setup.md の「Personal Access Token でログインする」をここへ移す。手順は 1 本道にし、分かれ道 (OAuth・1Password・設定ファイル) はリンクだけにする。
 
-1. インストール (Homebrew / リリースのバイナリ / `go install`)。`asagao --version` で確かめる
+1. インストール (Homebrew / リリースのバイナリ / `go install`)。`asagao --version` で確かめる。ブラウザで落としたバイナリが macOS で止められるときの `xattr -d com.apple.quarantine` の 1 行もここと README に直接書く
 2. PAT を作る (Asana の画面の場所)
-3. `asagao auth login --pat` → `asagao auth status`
+3. `asagao auth login --pat` → `asagao auth status`。キーチェーンが使えないとき (Secret Service のない Linux など) の設定 (`config.toml` の場所と `token_store = "file"` の 1 行) をここに書く (setup.md へのリンクだけにしない)
 4. `asagao sync` (初回にかかる時間、出る行の例)
 5. `asagao` で TUI。最初に押すキー (`space`・`?`・`q`)
 6. `claude mcp add asana -- asagao mcp` (読み取りだけなら `--read-only`)
@@ -69,7 +69,7 @@
 | 同期が遅い・プロジェクトのタスクが出ない | sync.md「プロジェクトのタスクは開いたときに取る」 |
 | 変更が送られない・競合 | sync.md「オフライン編集」、tui.md「未送信の変更・競合」 |
 | プランや権限で送れない | sync.md「プランや権限で送れないとき」 |
-| GitHub の PR・Project が取れない | github.md「取れないときの表示」「Projects の取れないとき」 |
+| GitHub の PR・Project が取れない | github.md「取れないときの表示」、「Projects」の下の「取れないとき」 |
 | PR 欄と食い違う (#167) | github.md「PR 欄との食い違い」 |
 | 手元のタスクが見つからない・消えた | local.md の「データの安全」、`⌂ 手元の動き` から戻す |
 | エージェントに聞くが動かない (#173) | agents.md「タスクについてエージェントに聞く」の止め方・設定 |
@@ -90,6 +90,8 @@
 | カスタムフィールドの追記と確認札 (#165) | cli.md・mcp.md・agents.md | agents.md に考え方。cli.md・mcp.md は引数の表だけ |
 | `--redact` と `redact` (#169) | cli.md・mcp.md | cli.md・mcp.md は引数の表、考え方は agents.md に 1 節を足す |
 | エージェントに聞く (#173) | tui.md・agents.md・mcp.md (`ask_task`) | agents.md (設定と止め方)。tui.md はキーと画面だけ |
+
+プログラムの文言が文書の節を名指ししている (`app/ghprojects_query.go`・`ghsync/projects.go`・`tui/ghprojects.go`・`readmodel/push.go`・`wire/agent.go`・`tui/ask.go` の「docs/github.md の「Projects」」など)。並べ替えではこれらの見出しを残す (変えるなら同じ段階で文言も直す)。段階 2 で `grep -rn 'docs/' internal --include='*.go'` で確かめる。
 
 `requirements.md` は v0.1 のころの要件定義で、利用者向けでないので `docs/design/requirements.md` に `git mv` し、リンクを直す (README の 1 か所)。
 
@@ -133,14 +135,14 @@ server's tools and the getting-started guide are in English.
 
 ## Install                 macOS / Linux, amd64 / arm64
 ### Homebrew       brew install amasok/tap/asagao
-### Release binary curl で tar.gz を落として展開する例 (checksums.txt での確かめ方も)
+### Release binary Releases ページから選ぶ / gh release download の例、`asagao_<version>_checksums.txt` での確かめ方、macOS の `xattr -d com.apple.quarantine`
 ### go install     go install github.com/amasok/asagao/cmd/asagao@latest  (Go 1.27.4+)
 
 ## Quick start (to the first sync)
 1. Create a Personal Access Token at https://app.asana.com/0/my-apps
 2. asagao auth login --pat
 3. asagao sync
-4. asagao        # the TUI; press space or ? for the keys
+4. asagao        # the TUI (in Japanese for now); press space or ? for the keys
 More: docs/en/getting-started.md
 
 ## Three ways in
@@ -155,6 +157,7 @@ More: docs/en/getting-started.md
 ```
 
 - 1 行の売りは英語で 1 文、README.ja.md も同じ意味の 1 文にする。
+- README.md・docs/README.md から docs/en/ へのリンクは、docs/en/ ができる段階 4 で張る。それまでは日本語のページに `(Japanese)` を付けてリンクし、「CLI のヘルプは英語」などの文は段階 3 で足す (段階ごとに main に取り込んでも、リンク切れや事実と違う文を置かない)。
 - リンク先が日本語だけのページは、リンクのあとに `(Japanese)` と書く。英語だけを読む人が、知らずに日本語のページへ行かないため。
 - リリースのバイナリの手順は、goreleaser のアーカイブの名前 (`asagao_<version>_<os>_<arch>.tar.gz`) に合わせ、`latest` の URL を使わず「Releases ページから選ぶ」と `gh release download` の例にする (版の番号を README に書いて古くしないため)。
 
@@ -178,14 +181,23 @@ A にする理由: ヘルプは英語にしても日本語の利用者が読め�
 
 | どこ | もの |
 |---|---|
-| `internal/cli/*.go` | `Short`・`Long`・`Example`・フラグの説明 (全部のコマンド) |
+| `internal/cli/*.go` | `Use` (引数の名前。日本語が 48 か所: `ask <gid> [質問...]` など)・`Short`・`Long`・`Example`・フラグの説明 (全部のコマンド) |
 | `internal/cli/root.go` | ルートの説明。ヘルプの最後に `Docs: https://github.com/amasok/asagao/tree/main/docs` を 1 行 |
 | `internal/cli/auth.go`・`sync.go` | `auth login` (`--pat` の案内・OAuth の案内・ログインした行・注意)、`auth status`・`auth logout` の行、`sync` の進み具合と結果の行 |
+| `internal/sync` の進み具合とエラー | `sync` が stderr に出す行 (`sync.go` の「プロジェクト %s」、`lazy.go` の「ワークスペース %s: 自分のタスク」など)と、同期の失敗の文 (`sync.go` の「ユーザー情報の取得」など)。段階の中で `grep` で全部を拾う |
+| `internal/auth` | `tokensource.go` のトークンが無効なときの案内、`oauth.go` の OAuth の案内 (「ブラウザでログインしてください」など。OAuth も英語の道に入れる) |
 | `internal/readmodel` の `ErrNotLoggedIn` | ログインしていないときの文 (TUI にも出る。TUI の中で英語の 1 行になるのは受け入れる) |
 | `internal/mcpserver/agent.go` | プロンプト 4 つ (`standup`・`triage_overdue`・`weekly_review`・`ask_task`) の題名と本文、引数の説明、エラー |
 | `internal/mcpserver` の引数の説明 | `jsonschema:"..."` で日本語の残る 6 か所 |
 | `internal/mcpserver/server.go` | `instructions` の日本語の 4 行 (例として引いている日本語は、意味が変わらなければ英語の例にする) |
 | `internal/cli/agentguide.go` と docs/agents.md のブロック | `agent-guide` が出すブロックを英語に (エージェントが読むもので、英語のほうが広く使える。テストが両方を比べる) |
+
+**実際に出る値・名前は訳さない。** 説明の中で、ツールが出す日本語の値 (`redact` の役割名「自分」「担当者」、`![画像](asana:<gid>)` の形、手元のプロジェクト名「作業メモ」、TUI のメニュー名「ローカルデータを初期化」など) を引くところは、日本語のまま引用し英語の言い換えを添える (例: `"担当者" (assignee)`)。訳すと説明が実際の出力と食い違うため。
+
+**確かめるテスト** (段階 3):
+- CLI: root から全部のコマンドをたどって `--help` を実際に出し、出力に日本語の文字がないことを確かめる。
+- 最初の同期まで: `fakeasana` を相手に `auth login --pat` (トークンは標準入力) と `sync` を動かし、stdout と stderr に日本語の文字がないことを確かめる。
+- MCP: 道具・引数の説明、instructions、プロンプトの題名と本文に、引用を除いて日本語の文字がないことを確かめる。引用してよい値はテストの中の表に持つ。
 
 英語にしないもの: TUI の画面、`internal/ui/format` の表示名、上にない CLI・MCP のエラーと出力。英語の書き方は、すでに英語の MCP の説明に合わせる (短い文、命令形のヘルプ、`--flag` は backquote なし)。
 
@@ -212,9 +224,13 @@ A にする理由: ヘルプは英語にしても日本語の利用者が読め�
 
 `internal/cli/docs_test.go` を足す。README.md・README.ja.md・`docs/*.md`・`docs/en/*.md` (design/ は除く) を読み、
 
-1. コードの塊とインラインのコードから `asagao` で始まる行を取り出し、続く単語を `root.Find` でたどってコマンドがあることを確かめる (`asagao` だけ、`asagao --version` も)。
-2. その行の `--<flag>` が、たどり着いたコマンドのフラグ (親から受け継ぐものを含む) にあることを確かめる。
-3. 例外 (文書の中の架空のコマンドなど) は、テストの中の小さな表に理由を付けて置く。
+1. コードの塊とインラインのコードの行を `|`・`&&`・`;`・`--` (`claude mcp add asana -- asagao mcp` の形) で区切り、`asagao` で始まる部分を取り出す (行の途中の `asagao` も拾い、パイプのあとの別のコマンドのフラグは拾わない)。
+2. 続く単語を `root.Find` でたどる。root は `Args: cobra.NoArgs` で `Find` が誤りを返さないため、たどり着いたコマンドに子があり、残りの単語がある (`asagao tsk list`・`asagao task lst`) か、自分では動かない (`Run` がない) ときは失敗にする。子のないコマンドは `ValidateArgs` で引数の数も確かめる (`<gid>` などの置き場所は仮の値にしてから)。
+3. その部分の `--<flag>` が、たどり着いたコマンドのフラグ (親から受け継ぐものを含む) にあることを確かめる。
+4. 例外 (文書の中の架空のコマンドなど) は、テストの中の小さな表に理由を付けて置く。
+5. テストのテスト: `asagao tsk list`・`asagao task lst`・`asagao task list --nope` を入れた文書の断片で、照合が失敗することを確かめる。
+
+ほかのリポジトリに写せるよう、照合の部分は `func checkDocs(t *testing.T, root *cobra.Command, files []string, skip map[string]string)` のような、asagao に頼らない関数にする (9 章)。
 
 MCP は今の `TestDocsListEveryTool`・`TestDocsHaveInstructions` を、文書のパスと見出しの表で回す形にして `docs/en/mcp.md` にも当てる。逆向き (文書にある道具の名前がサーバーにある) は、表の 1 列目を集めて確かめる。
 
@@ -224,24 +240,7 @@ CI の `paths` に `docs/**`・`README.md`・`README.ja.md` を足す。文書�
 
 ## 7. デモのデータと GIF
 
-### 7.1 `-article`
-
-`scripts/demodata` に `-article` を足す。今のデータに、紹介記事の画面のためのものを足す (今のデータは変えない)。データはすべて架空 (今と同じ「サンプル株式会社」と架空の人)。
-
-- トップのタスク (My Tasks の先頭、今の `top`) に、ほかの人 (佐藤 美咲) からの質問のコメントを足す: 「来週の公開に合わせて、画像の差し替えはいつまでに必要ですか？」
-- 同じタスクに、送っていない手元の会話の発言 (書き手は TUI = 自分) を足す: 「実装の担当に共有しました。」。`app.Desk.AddComment` を使い、Asana には送らない (outbox に積まない)。タスクの印に会話の数が出る。
-- `screenshot.sh` は今の画像を撮るだけのまま。記事用は `scripts/demodata/try.sh -article` (新しく作る) で、架空のデータの一時フォルダで TUI を開き、人が手で撮る (`try.sh` は `-article` なしでも今のデータで開ける)。`screenshot.sh` と `try.sh` は一時フォルダを作る部分を共有する (`scripts/demodata/env.sh` を source)。
-
-```
-⌂ ヒーロー画像を差し替える の手元 — Asana には送りません
-会話 1 件
-  あなた (TUI) 10:12
-  │ 実装の担当に共有しました。
-```
-
-### 7.2 README の GIF
-
-`scripts/demodata/demo.tape` を足し、`screenshot.sh` から今のテープのあとに続けて動かして `docs/images/demo.gif` を作る。15〜25 秒、1200×680、Framerate 15、2MB 以内を目安。流れ: TUI を開く → My Tasks を上下 → タスクの詳細 → `v` でボード → クイック追加で 1 件 (送らずに `esc`) → `space` メニュー → `q`。GIF のファイルを大きくしすぎないよう、撮ったあとの大きさを `screenshot.sh` が表示する。
+段階 1 の担当だけが読むので [design-demo.md](design-demo.md) に分けた (`-article` のデータ、`try.sh`、README の GIF)。
 
 ## 8. 公開の準備
 
@@ -262,10 +261,10 @@ CI の `paths` に `docs/**`・`README.md`・`README.ja.md` を足す。文書�
 |---|---|---|
 | README.md (英) / README.ja.md、3.1 の章立て | そのまま | 売りの 1 行、入り口の表 |
 | docs/README.md の目次の順と、getting-started・troubleshooting の 2 ページ | 2 章 | 中身 |
-| docs/en/ に日本語版と同じ名前で置き、日本語版が元 | 5 章 | 範囲 |
+| docs/en/ に日本語版と同じ名前で置き、日本語版が元 (CLAUDE.md と、あれば AGENTS.md に同じ決まり) | 5 章 | 範囲。yugao は docs/en を新しく作る |
 | ヘルプは英語だけ (`LANG` で切り替えない) | 4.1 | — |
-| CLI の文書照合のテスト (cobra の `Find` とフラグ) | 6 章 | ルートのコマンドを作る関数の名前 |
-| demodata + vhs の `screenshot.sh`・`demo.tape`・`try.sh` | 7 章 | データ |
+| CLI の文書照合のテスト (cobra の `Find` とフラグ) | 6 章 | `checkDocs` に渡すルートのコマンドと文書のパス |
+| demodata + vhs の `screenshot.sh`・`demo.tape`・`try.sh` | 7 章 | yugao にはないので作る (架空のデータを store に入れる部分から) |
 | バッジ・CONTRIBUTING・テンプレート・goreleaser の cask | 8 章 | リポジトリ名 |
 
 ## 10. 段階と大きさ
@@ -274,8 +273,9 @@ CI の `paths` に `docs/**`・`README.md`・`README.ja.md` を足す。文書�
 |---|---|---|
 | 1 | デモのデータ (`-article`・GIF・`try.sh`) | 小 (Go は scripts/demodata だけ) |
 | 2 | 文書の並べ替え・README.md (英)・README.ja.md・照合のテスト・CI | 中 (文書が主) |
-| 3 | CLI のヘルプ・最初の同期までの出力・MCP のプロンプト・agent-guide を英語に | 中〜大 (約 40 ファイル、文字列の書き換えが主) |
+| 3a | CLI のヘルプ (`Use` を含む) とそのテスト | 中〜大 (約 40 ファイル、400 を超える文字列) |
+| 3b | 最初の同期までの出力 (`cli`・`sync`・`auth`・`ErrNotLoggedIn`)・MCP のプロンプトと説明・agent-guide | 中 |
 | 4 | docs/en (5 章の案による) | 案 B で中 |
 | 5 | バッジ・CONTRIBUTING・テンプレート・goreleaser | 小 |
 
-段階 2 (照合のテスト)・3 は `internal/` を変えるので、APPROVED のあとに進める (フックが止める)。段階 1・4・5 は文書と scripts が主。
+段階 2 (照合のテスト)・3 は `internal/` を変えるので、APPROVED のあとに進める (フックが止める)。段階 1・4・5 は文書と scripts が主。3a と 3b は実装担当を替えて進め、PR はまとめてよい。段階ごとに main に取り込んでも、文書が事実と食い違わない順にしてある (3.1 の決まり)。

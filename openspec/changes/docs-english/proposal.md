@@ -11,9 +11,9 @@ README と docs (約 3,800 行) は日本語だけで、どこから読めばよ
 - **README**: `README.md` を英語にし、今の日本語は `README.ja.md` に分けて互いにリンクする。冒頭は 1 行の売り・バッジ・動く GIF・インストール (Homebrew・リリースのバイナリ・`go install`)・最初の同期まで・TUI / CLI / MCP の一覧。機能の一覧に最近の機能 (#165 カスタムフィールドの追記と確認・#169 `--redact`・#167 PR 欄の食い違い・#173 エージェントに聞く) を入れる。
 - **docs の目次**: `docs/README.md` を目次にし、「はじめる → 入り口ごと → しくみと機能 → 困ったとき」の順に並べる。`getting-started.md` と `troubleshooting.md` を新しく作り、重なる説明は 1 か所にまとめてリンクにする。要件定義は開発者向けとして `docs/design/` に移す。
 - **文書と実装をずらさない**: 文書の中の `asagao <コマンド> --<フラグ>` が実装にあるかをテストで確かめる (MCP の道具の名前は今のテストを英語版にも広げる)。TUI のキーは段階の中で手で照らし合わせる。
-- **英語化**: CLI のヘルプ (Short・Long・Example・フラグの説明)、最初の同期までの出力 (`auth login`・`auth status`・`sync`・ログインしていないときのエラー)、MCP のプロンプト (題名と本文)・日本語の残る引数の説明、`agent-guide` のブロックを英語にする。MCP の道具の説明と instructions は、もう英語。
+- **英語化**: CLI のヘルプ (Short・Long・Example・フラグの説明)、最初の同期までの出力 (`auth login` の PAT と OAuth・`auth status`・`sync` の進み具合と失敗・ログインしていないときやトークンが無効なときの案内)、MCP のプロンプト (題名と本文)・日本語の残る引数の説明、`agent-guide` のブロックを英語にする。MCP の道具の説明と instructions は、もう英語。
 - **docs の英語版**: `docs/en/` に置く。範囲はユーザーに確かめる (design.md 5 章。おすすめは「はじめる・困ったとき・MCP・エージェント」)。
-- **デモのデータ**: `scripts/demodata` に `-article` (紹介記事の画面用: トップのタスクに質問のコメント、送っていない手元の下書き) を足し、README の GIF を `vhs` で作るテープを足す。
+- **デモのデータ**: `scripts/demodata` に `-article` (紹介記事の画面用: My Tasks の先頭のタスクに質問のコメント、送っていない手元の会話の発言。design-demo.md) を足し、README の GIF を `vhs` で作るテープを足す。
 - **公開の準備**: バッジ (CI・リリース・ライセンス・Go Report Card)、`CONTRIBUTING.md`、Issue・PR のテンプレート。goreleaser と Homebrew tap (`amasok/homebrew-tap` の cask) は v0.2.0 から動いているので、アーカイブに入れるファイルを足すだけにする。
 
 ## 決めた点
