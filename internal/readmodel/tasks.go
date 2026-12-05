@@ -17,10 +17,11 @@ type PRFieldMismatch struct {
 
 // PRFieldValue is a task's PR field as the store reads it: the field's name (the first
 // one's, in the task's order of fields, when several match) and its value (theirs joined
-// by line breaks).
+// by line breaks). Cut: a value was longer than the store reads of it.
 type PRFieldValue struct {
 	Field string
 	Text  string
+	Cut   bool
 }
 
 type MembershipView struct {

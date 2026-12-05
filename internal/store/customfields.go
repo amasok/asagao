@@ -425,10 +425,15 @@ func (s *Store) taskCustomFields(ctx context.Context, gid string) ([]CustomField
 	return out, rows.Err()
 }
 
+// prFieldReadChars is how many characters of a PR field's value are read: more than
+// pullreq.FieldReadBytes, which the use case reads of them.
+const prFieldReadChars = "8192"
+
 // PRFieldValues are the PR fields (Issue #167) of the tasks taskGIDs: their text custom
 // fields named field (spaces around ignored, without case), or whose gid is field when it
 // is only digits. A task has them as taskCustomFields gives them (its projects' fields too,
-// with no value yet); a task without any is not in the map. Read 500 tasks at a time.
+// with no value yet); a task without any is not in the map. Of each value, only the first
+// prFieldReadChars characters are read (Cut: there was more). Read 500 tasks at a time.
 func (s *Store) PRFieldValues(ctx context.Context, taskGIDs []string, field string) (map[string]readmodel.PRFieldValue, error) {
 	out := map[string]readmodel.PRFieldValue{}
 	field = strings.TrimSpace(field)
@@ -463,7 +468,13 @@ func (s *Store) PRFieldValues(ctx context.Context, taskGIDs []string, field stri
 		}
 		tin := "(?" + strings.Repeat(",?", len(part)-1) + ")"
 		args := slices.Concat(tasks, fields, tasks, fields)
-		rows, err := s.db.QueryContext(ctx, `SELECT task_gid, field_gid, value FROM (
+		// Only the start of a value is read (it may be huge): as text, cut, by the driver's
+		// termsafe; one that is not a string is none.
+		rows, err := s.db.QueryContext(ctx, `SELECT task_gid, field_gid,
+				CASE WHEN NOT json_valid(value) THEN ''
+					WHEN json_type(value) = 'text' THEN substr(json_extract(value, '$'), 1, `+prFieldReadChars+`) ELSE '' END,
+				CASE WHEN NOT json_valid(value) THEN 0
+					WHEN json_type(value) = 'text' THEN length(json_extract(value, '$')) > `+prFieldReadChars+` ELSE 0 END FROM (
 				SELECT task_gid, field_gid, value, 0 AS grp, '' AS project, position FROM task_custom_fields
 				WHERE task_gid IN `+tin+` AND field_gid IN `+fin+`
 				UNION ALL
@@ -477,8 +488,9 @@ func (s *Store) PRFieldValues(ctx context.Context, taskGIDs []string, field stri
 		}
 		seen := map[[2]string]bool{}
 		for rows.Next() {
-			var task, f, value string
-			if err := rows.Scan(&task, &f, &value); err != nil {
+			var task, f, text string
+			var cut bool
+			if err := rows.Scan(&task, &f, &text, &cut); err != nil {
 				rows.Close()
 				return nil, err
 			}
@@ -486,16 +498,12 @@ func (s *Store) PRFieldValues(ctx context.Context, taskGIDs []string, field stri
 				continue
 			}
 			seen[[2]string{task, f}] = true
-			v, err := decodeCFValue(value)
-			if err != nil {
-				rows.Close()
-				return nil, err
-			}
 			pv, ok := out[task]
 			if !ok {
 				pv.Field = defs[f].Name
 			}
-			if text, _ := v.(string); text != "" {
+			pv.Cut = pv.Cut || cut
+			if text != "" {
 				if pv.Text != "" {
 					pv.Text += "\n"
 				}

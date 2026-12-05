@@ -13,7 +13,7 @@ proposal.md の「何を変えるか」「PR の URL の比べ方」が仕様。
 - [x] 1.7 `internal/app/pulls_query.go`: `PullQueryStore` に `PRFieldValues`・`KeptPulls` を足し、`Query.FillPRFieldMismatch(ctx, tasks []readmodel.TaskSummary) error` (Asana のタスク (`gid.IsServer`) だけ、`GitHubView` が `InUse` のときだけ。`TaskPulls`・`PRFieldValues`・`KeptPulls` を 1 回ずつ。proposal の「片方にだけあるもの」の決まり: 閉じた PR を除く、`truncated` なら `only_linked` を出さない、`Repo` が空の結び付きがあれば `only_in_field` を出さない、20 個と `more_linked`) と、1 件用に `PullsOfTask` の結果へ同じものを入れる `TaskPullsView.FieldMismatch`。`internal/app/usecases.go` に `WithPRField(name string)` (`WithGitHubViaGH` と同じ形) を足し、`internal/cli/root.go:224` で設定から渡す
 - [x] 1.8 MCP: `internal/mcpserver/tasks.go` の `fillTask` で `d.PRFieldMismatch` を入れ、`listTasksAsIs` は `ListTasks`・`ListTasksNoted`・`ListTasksTree` の結果 (グループに分ける前、サブタスクの木の各行) に `FillPRFieldMismatch` をかける
 - [x] 1.9 CLI: `internal/cli/task.go` の `task show` (JSON) と `task list` (`ListTasksTree`・`ListTasksNoted` の各所、`--output` を含む) で同じものを入れる
-- [ ] 1.10 テスト (`storefile`・GitHub のキャッシュに行を入れる): spec の「結び付いた PR と PR 欄の食い違いを出す」「片方にだけある PR の決まり」のシナリオ と「PR 欄の値の読み方」の全シナリオ、取り込み待ちの結び付き、`group_by`・`include_subtasks` の行にも出る
+- [x] 1.10 テスト (`storefile`・GitHub のキャッシュに行を入れる): spec の「結び付いた PR と PR 欄の食い違いを出す」「片方にだけある PR の決まり」のシナリオ と「PR 欄の値の読み方」の全シナリオ、取り込み待ちの結び付き、`group_by`・`include_subtasks` の行にも出る
 
 ## 2. 文字の出力・TUI・文書
 

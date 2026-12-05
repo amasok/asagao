@@ -63,7 +63,8 @@ func Load() (Config, error) {
 }
 
 // parse decodes TOML into cfg. Asana client IDs are all digits, so an unquoted
-// `client_id = 123` (a TOML integer) is accepted as well as the string form.
+// `client_id = 123` (a TOML integer) is accepted as well as the string form; so is a
+// field's gid in `[github] pr_field`.
 func parse(b []byte, cfg *Config) error {
 	var raw map[string]any
 	if err := toml.Unmarshal(b, &raw); err != nil {
@@ -77,6 +78,12 @@ func parse(b []byte, cfg *Config) error {
 			if _, ok := op["item"]; ok {
 				cfg.Auth.OnePassword.LegacyItem = ""
 			}
+		}
+	}
+	// [github] pr_field may be a field's gid, all digits as well (Issue #167).
+	if g, ok := raw["github"].(map[string]any); ok {
+		if n, ok := g["pr_field"].(int64); ok {
+			g["pr_field"] = strconv.FormatInt(n, 10)
 		}
 	}
 	normalized, err := toml.Marshal(raw)

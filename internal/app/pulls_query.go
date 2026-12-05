@@ -80,11 +80,11 @@ func (q Query) PullsOfTask(ctx context.Context, taskGID string) (TaskPullsView, 
 	}
 	SortPulls(v.Pulls)
 	if gid.IsServer(taskGID) {
-		m, err := q.prFieldMismatches(ctx, []string{taskGID}, byTask)
-		if err != nil {
-			return v, err
+		// An addition: when the PR field cannot be read, the pull requests are shown all
+		// the same, without it.
+		if m, err := q.prFieldMismatches(ctx, []string{taskGID}, byTask); err == nil {
+			v.FieldMismatch = m[taskGID]
 		}
-		v.FieldMismatch = m[taskGID]
 	}
 	v.RemovedByAI, err = q.Pulls.PullsRemovedByAI(ctx, taskGID)
 	return v, err
@@ -130,10 +130,7 @@ func (q Query) FillPRFieldMismatch(ctx context.Context, tasks []readmodel.TaskSu
 //   - only in the field: those GitHub's cache has (not missing); none while a link is not
 //     in the cache yet (the next sync tells).
 func (q Query) prFieldMismatches(ctx context.Context, taskGIDs []string, byTask map[string][]readmodel.PullSummary) (map[string]*readmodel.PRFieldMismatch, error) {
-	name := q.PRField
-	if name == "" {
-		name = settings.DefaultPRField
-	}
+	name := settings.GitHubConfig{PRField: q.PRField}.PRFieldName()
 	fields, err := q.Pulls.PRFieldValues(ctx, taskGIDs, name)
 	if err != nil || len(fields) == 0 {
 		return nil, err
@@ -156,10 +153,12 @@ func (q Query) prFieldMismatches(ctx context.Context, taskGIDs []string, byTask 
 	}
 	got := map[string]compared{}
 	var specs []readmodel.PullSpec
+	asked := map[string]bool{} // each pull request asked once, whatever the tasks
 	for task, f := range fields {
 		c := compared{closed: map[string]bool{}}
 		var keys []pullreq.Key
 		keys, c.truncated = pullreq.ParseField(f.Text)
+		c.truncated = c.truncated || f.Cut
 		var linked []pullreq.Key
 		for _, p := range byTask[task] {
 			if p.Repo == "" || p.Number <= 0 {
@@ -175,7 +174,10 @@ func (q Query) prFieldMismatches(ctx context.Context, taskGIDs []string, byTask 
 		c.onlyLinked, c.onlyField = pullreq.Diff(linked, keys)
 		if !c.pending {
 			for _, k := range c.onlyField {
-				specs = append(specs, readmodel.PullSpec{Repo: k.Repo, Number: k.Number})
+				if id := k.ID(); !asked[id] {
+					asked[id] = true
+					specs = append(specs, readmodel.PullSpec{Repo: k.Repo, Number: k.Number})
+				}
 			}
 		}
 		got[task] = c

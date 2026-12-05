@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/amasok/asagao/internal/readmodel"
@@ -36,14 +37,14 @@ func TestPRFieldValues(t *testing.T) {
 		"13": {Field: "Pr"},
 	}
 	if len(got) != len(want) || got["11"] != want["11"] || got["13"] != want["13"] {
-		t.Errorf("by name: %q", got)
+		t.Errorf("by name: %+v", got)
 	}
 	got, err = st.PRFieldValues(ctx, []string{"11", "12"}, "904")
 	if err != nil || len(got) != 1 || got["12"] != (readmodel.PRFieldValue{Field: "Other", Text: "o/r#9"}) {
-		t.Errorf("by gid: %q %v", got, err)
+		t.Errorf("by gid: %+v %v", got, err)
 	}
 	if got, err := st.PRFieldValues(ctx, []string{"11"}, "902"); err != nil || len(got) != 0 {
-		t.Errorf("a number field: %q %v", got, err)
+		t.Errorf("a number field: %+v %v", got, err)
 	}
 }
 
@@ -68,5 +69,33 @@ func TestKeptPulls(t *testing.T) {
 		{Repo: "amasok/asagao", Number: 3}, {Repo: "other/asagao", Number: 1}})
 	if err != nil || len(got) != 1 || !got["amasok/asagao#1"] {
 		t.Errorf("kept = %v, %v", got, err)
+	}
+}
+
+// Only the start of a huge value is read, said Cut; a value that is not a string (or not
+// JSON) is none, without failing the read.
+func TestPRFieldValuesCut(t *testing.T) {
+	ctx := context.Background()
+	st := openGH(t)
+	huge := `"o/r#1 ` + strings.Repeat("x", 100000) + `"`
+	for _, q := range []string{
+		`INSERT INTO tasks(gid, name) VALUES('11','a'),('12','b'),('13','c')`,
+		`INSERT INTO custom_fields(gid, name, type) VALUES('901','PR','text')`,
+		`INSERT INTO task_custom_fields(task_gid, field_gid, position, value) VALUES('11','901',0,'` + huge + `'),
+			('12','901',0,'{"a":1}'),('13','901',0,'not json')`,
+	} {
+		if _, err := st.db.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := st.PRFieldValues(ctx, []string{"11", "12", "13"}, "PR")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := got["11"]; !v.Cut || len(v.Text) != 8192 || !strings.HasPrefix(v.Text, "o/r#1 ") {
+		t.Errorf("huge: cut %v, %d bytes", v.Cut, len(v.Text))
+	}
+	if got["12"] != (readmodel.PRFieldValue{Field: "PR"}) || got["13"] != (readmodel.PRFieldValue{Field: "PR"}) {
+		t.Errorf("not a string: %+v %+v", got["12"], got["13"])
 	}
 }

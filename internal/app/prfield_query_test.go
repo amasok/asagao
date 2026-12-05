@@ -101,4 +101,10 @@ func TestFillPRFieldMismatch(t *testing.T) {
 	if v, err := (Query{Pulls: f}).PullsOfTask(ctx, "desk:1"); err != nil || v.FieldMismatch != nil {
 		t.Errorf("a desk task: %+v %v", v.FieldMismatch, err)
 	}
+	// A value the store did not read whole is not checked for what is only linked.
+	f.pulls["10"], f.fields["10"] = []readmodel.PullSummary{linkedPull("o/r", 12, "open")}, readmodel.PRFieldValue{Field: "PR", Text: "o/r#13", Cut: true}
+	v, err = (Query{Pulls: f}).PullsOfTask(ctx, "10")
+	if err != nil || v.FieldMismatch == nil || len(v.FieldMismatch.OnlyLinked) != 0 || len(v.FieldMismatch.OnlyInField) != 1 {
+		t.Errorf("cut by the store: %+v %v", v.FieldMismatch, err)
+	}
 }
