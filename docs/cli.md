@@ -82,7 +82,7 @@ asagao search 手順 --where local
 | `task create <名前> [--project] [--section] [--due] [--start] [--assignee] [--notes]` | タスクを作成（プロジェクト未指定なら `.asana.json` のプロジェクト、それもなければ自分に割り当て。`--start` は開始日で、`--due` が要る） |
 | `task create --quick <名前 @担当 期日 #タグ>` | 名前の末尾の担当・期日・タグを読んで作成（[クイック追加](tui.md#クイック追加)） |
 | `task create <名前> --parent <gid>` | サブタスクを作成 |
-| `task create <名前> --local-only [--project <手元>] [--section] [--parent desk:…] [--due] [--start] [--notes]` | Asana に送らない[手元だけのタスク](local.md)を作る（gid は `desk:…`。オフラインでも、ログインしていなくても作れる）。`--project` は手元のプロジェクトの中だけから探し、省くと「作業メモ」に作る（`.asana.json` のプロジェクトは使わない）。`--parent` が手元のタスクなら `--local-only` は要らない。`--parent <Asana のタスクの gid>` なら、その Asana のタスクに付く手元のサブタスク（[Asana のタスクに付ける](local.md#asana-のタスクに付ける)） |
+| `task create <名前> --local-only [--project <手元>] [--section] [--parent desk:…] [--due] [--start] [--notes]` | Asana に送らない[手元だけのタスク](local.md)を作る（gid は `desk:…`。オフラインでも、ログインしていなくても作れる）。`--project` は手元のプロジェクトから先に探し、無ければ Asana のプロジェクト（gid か名前そのまま。名前の一部では当たらない）に手元のまま置く（[Asana のプロジェクトに置く](local.md#asana-のプロジェクトに置く)）。省くと「作業メモ」に作る（`.asana.json` のプロジェクトは使わない）。`--parent` が手元のタスクなら `--local-only` は要らない。`--parent <Asana のタスクの gid>` なら、その Asana のタスクに付く手元のサブタスク（[Asana のタスクに付ける](local.md#asana-のタスクに付ける)） |
 | `task send <desk:…> [--project <p> [--section <s>] \| --parent <gid> \| --my-tasks] [--no-subtasks] [--with-comments] [--with-subtask-fields]` | 手元のタスクを、サブタスクごと Asana に上げる。行き先は 1 つ指定する（推測しない）。Asana のプロジェクトに置いた・Asana のタスクに付けた手元のタスクは、省くと置いたところに上げる（いつもサブタスクごと）。手元のカスタムフィールドの値は、行き先で使えるものを一緒に送り、送れないものは `--dry-run` に出して手元のメモに残す。`--with-subtask-fields` で、Asana のサブタスクになるタスクもそのフィールドのプロジェクトに入れて値を送る。コメントは `--with-comments` のときだけ上げる。`--dry-run` で上げるタスクとコメントの先頭を確かめられる。2 回実行しても 1 回だけ上げる。GitHub の Project に送るのは `--github-project`（[GitHub の Project](#github-の-project)） |
 | `task copy-local <gid> [--project <手元>] [--section] [--remove-from-asana --yes]` | Asana のタスクを、説明・サブタスク・コメントごと手元に写す（省くと「作業メモ」）。写せないもの（担当者・タグ・添付など）は `dropped` に出る。`--remove-from-asana --yes` で、写したあと Asana のタスクを削除する（移す。オンラインで取り直せたときだけ） |
 | `task move <gid> --section <セクション> [--project]` | 別のセクションへ移動 |
@@ -95,7 +95,7 @@ asagao search 手順 --where local
 | `task like <gid> [--off]` | いいね / 取り消し |
 | `task follow <gid> --add <ユーザー> --remove <ユーザー>` | フォロワーを追加 / 外す |
 | `task project <gid> --add <プロジェクト> --remove <プロジェクト>` | ほかのプロジェクトに追加 / 外す |
-| `task duplicate <gid> [--name]` | 複製（サブタスク・添付・フォロワーも） |
+| `task duplicate <gid> [--name]` | 複製（サブタスク・添付・フォロワーも。`--name` を省くと「<元の名前> のコピー」） |
 | `task attach <gid> <ファイル>` | ファイルを添付（100MB まで） |
 | `task field <gid> <フィールド> [値] [--clear] [--add-option] [--append <文字列>] [--dry-run] [--confirm <札>]` | カスタムフィールドを設定（`--add-option` は、選択式に無い選択肢なら足して設定する。名前が完全に一致しないものは足す）。`--append` はテキストのフィールドに追記、`--dry-run` は前・後と確認札を出し、`--confirm` は前と後が確かめたときのままのときだけ書く（[追記と確認札](#追記と確認札task-field)） |
 | `task type <gid> <task\|milestone\|approval\|カスタムタイプ名>` | 種類を変える（プロジェクトの[カスタムタイプ](features.md#カスタムタイプ)も名前で選べる） |
@@ -165,7 +165,7 @@ $ asagao task field 1209000000000031 PR --append https://github.com/o/r/pull/2 -
 | `project rm <手元> --yes` | 手元のプロジェクトを中のセクション・タスク・コメントごと削除（Asana のプロジェクトは探さず、変えない）。消したものは `backups/desk-deleted.jsonl` に残り、TUI の「⌂ 手元の動き」から戻せる。上げている途中のタスクがあると消さない |
 | `project teams` | プロジェクトを作れるチーム |
 | `project members <プロジェクト> [--add] [--remove]` | メンバーを表示 / 追加 / 外す（変更はオンラインのみ） |
-| `project duplicate <プロジェクト> [名前] [--team]` | プロジェクトを複製（タスク・サブタスク・メンバー・日付など。名前の省略は「… のコピー」。オンラインのみ） |
+| `project duplicate <プロジェクト> [名前] [--team]` | プロジェクトを複製（タスク・サブタスク・メンバー・日付など。名前を省くと「<元の名前> のコピー」。オンラインのみ） |
 | `project fields <プロジェクト> [--all] [--add フィールド] [--remove フィールド --yes]` | カスタムフィールドを表示（`--all` で追加できるワークスペースのフィールドも） / 追加 / 外す（オフラインでも積む。外すと、このプロジェクトのタスクからそのフィールドと値が外れる） |
 
 ### ゴール・ポートフォリオ・テンプレート

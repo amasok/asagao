@@ -9,7 +9,7 @@
 <sub>The projects, tasks and people in the recording are made up ([scripts/demodata](scripts/demodata/try.sh)).</sub>
 
 > [!NOTE]
-> The TUI, the CLI help and messages, and the documentation are in Japanese for now. The MCP server's tool descriptions are in English.
+> CLI help, the first-run messages (`auth login`, `sync`) and the MCP server are in English. The TUI, the other CLI messages and the documentation are in Japanese for now.
 
 ## Features
 

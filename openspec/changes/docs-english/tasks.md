@@ -35,11 +35,11 @@
 
 触るファイル: `internal/cli/auth.go`・`sync.go`・`root.go` (出力)、`internal/sync/sync.go`・`lazy.go`・`inbox.go` (進み具合とエラー。`grep` で全部を拾う)、`internal/auth/tokensource.go`・`oauth.go`、`internal/readmodel` の `ErrNotLoggedIn`、`internal/cli/agentguide.go` と `docs/agents.md` のブロック、`internal/mcpserver/agent.go` (プロンプト)、`internal/mcpserver/server.go` (`instructions`) と `docs/mcp.md` の `## instructions`、`jsonschema` に日本語の残る `internal/mcpserver/*.go`、README.md・docs/getting-started.md の出力の例。テスト: `auth_pat_test.go`・`auth_github_test.go`・`auth_github_attack_test.go`・`sync_github_attack_test.go`・`pin_remote*_test.go`・`context_test.go`・`internal/auth/tokensource_test.go`・`internal/sync` の文言を見るテスト・`mcpserver/agent_test.go`・`mcpserver/templates_test.go` など (`grep` で拾う)
 
-- [ ] 3b.1 `auth`・`sync`・root の出力、`internal/sync` の進み具合とエラー、`internal/auth` の案内、`ErrNotLoggedIn` を英語に。テストを直す
-- [ ] 3b.2 テスト: `fakeasana` を相手に `auth login --pat` (標準入力) と `sync` を動かし、stdout と stderr に (Asana から来たデータを除いて) 日本語の文字がない
-- [ ] 3b.3 MCP のプロンプト・引数の説明・instructions の日本語の行を英語に (実際に出る値は引用)。docs/mcp.md の `## instructions` も同じに。テスト: 説明・instructions・プロンプトに、引用の表にあるもの以外の日本語の文字がない
-- [ ] 3b.4 `agent-guide` のブロックを英語に (docs/agents.md のブロックも)
-- [ ] 3b.5 README.md に「CLI help, the first-run messages and the MCP server are in English」の注意を足し、getting-started.md の出力の例を英語の出力に合わせる
+- [x] 3b.1 `auth`・`sync`・root の出力、`internal/sync` の進み具合とエラー、`internal/auth` の案内、`ErrNotLoggedIn` を英語に。テストを直す
+- [x] 3b.2 テスト: `fakeasana` を相手に `auth login --pat` (標準入力) と `sync` を動かし、stdout と stderr に (Asana から来たデータを除いて) 日本語の文字がない
+- [x] 3b.3 MCP のプロンプト・引数の説明・instructions の日本語の行を英語に (実際に出る値は引用)。docs/mcp.md の `## instructions` も同じに。テスト: 説明・instructions・プロンプトに、引用の表にあるもの以外の日本語の文字がない
+- [x] 3b.4 `agent-guide` のブロックを英語に (docs/agents.md のブロックも)
+- [x] 3b.5 README.md に「CLI help, the first-run messages and the MCP server are in English」の注意を足し、getting-started.md の出力の例を英語の出力に合わせる
 
 ## 4. docs の英語版 (design.md 5 章。範囲はユーザーの決めた案)
 
