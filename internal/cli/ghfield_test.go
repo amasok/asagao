@@ -89,7 +89,7 @@ func TestPrintProviderPush(t *testing.T) {
 	a.printProviderPush(cmd, readmodel.PlaceSyncResult{Place: "github"})
 	a.printProviderPush(cmd, readmodel.PlaceSyncResult{Place: "github", Push: &readmodel.PushResult{Sent: 2, Conflicts: 1,
 		Remaining: 3, Held: readmodel.HeldScope, Discarded: []readmodel.Discard{{ID: 1}}}})
-	for _, want := range []string{"GitHub changes not sent yet: sent 2 / conflicts 1 / failed 0 / discarded 1", "asagao outbox list", "GitHub に書く権限がありません", "（未送信 3 件）"} {
+	for _, want := range []string{"GitHub changes not sent yet: sent 2 / conflicts 1 / failed 0 / discarded 1", "asagao outbox list", "no permission to write to GitHub", "(not sent yet: 3)"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("no %q in\n%s", want, out.String())
 		}

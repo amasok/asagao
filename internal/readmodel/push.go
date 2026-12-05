@@ -37,7 +37,8 @@ const (
 )
 
 // GitHubHeldMessage is the line saying why GitHub's changes wait (held, until RFC 3339 for
-// a pause); tokenFromGH: the token is gh's (how to add the scope).
+// a pause); tokenFromGH: the token is gh's (how to add the scope). sync's output has an
+// English copy (internal/cli/sync.go githubHeldLine): change both.
 func GitHubHeldMessage(held, until string, tokenFromGH bool) string {
 	switch held {
 	case HeldScope:

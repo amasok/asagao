@@ -173,11 +173,12 @@ func TestAuthLoginWarnsOtherAccount(t *testing.T) {
 	_ = st.Close()
 
 	out, err := runAuthCLI(t, srv.URL, "pat-other", "auth", "login", "--pat")
-	if err != nil || !strings.Contains(out, "アカウントと違う") || !strings.Contains(out, "asagao reset") {
+	if err != nil || !strings.Contains(out, "Note: the logged-in Asana account differs") || !strings.Contains(out, "asagao reset") ||
+		japaneseRe.MatchString(out) {
 		t.Fatalf("login as another account: %v\n%s", err, out)
 	}
 	out, err = runAuthCLI(t, srv.URL, "pat-me", "auth", "login", "--pat")
-	if err != nil || strings.Contains(out, "アカウントと違う") {
+	if err != nil || strings.Contains(out, "account differs") {
 		t.Fatalf("login as the same account should not warn: %v\n%s", err, out)
 	}
 }

@@ -179,12 +179,12 @@ func TestAskTaskPrompt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"## 質問\n何を決める？", "名前: ソファを買う / gid: t1", "道具を呼ばないでください", "<<<ASAGAO-TASK-"} {
+	for _, want := range []string{"## Question\n何を決める？", "Name: ソファを買う / gid: t1", "Do not call tools", "<<<ASAGAO-TASK-"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("ask_task lacks %q:\n%s", want, text)
 		}
 	}
-	if strings.Contains(text, "コマンドを動かしたりしないでください") {
+	if strings.Contains(text, "run commands") {
 		t.Errorf("ask_task has the command's preface:\n%s", text)
 	}
 	for _, args := range []map[string]string{{"question": "x"}, {"task": "t1"}, {"task": "gh:PVTI_x", "question": "x"}, {"task": "nope", "question": "x"}} {

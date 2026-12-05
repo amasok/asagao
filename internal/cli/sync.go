@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"time"
@@ -35,13 +36,13 @@ func (a *app) syncCmd() *cobra.Command {
 				}
 			}
 			if _, ok := readmodel.ErrorIn(err, readmodel.ErrAccountChanged); ok {
-				return accountChanged(ctx, st)
+				return accountChangedEnglish(ctx, st)
 			}
 			if _, ok := readmodel.ErrorIn(err, readmodel.ErrPushBusy); ok { // not offline: someone else is syncing
 				if a.json {
 					return a.printJSON(res)
 				}
-				fmt.Fprintln(cmd.OutOrStdout(), "Another asagao (the TUI, an MCP server, ...) is syncing, so this run did nothing. It sends the changes not sent yet")
+				fmt.Fprintln(cmd.OutOrStdout(), "Another asagao (the TUI, an MCP server, ...) is syncing, so this run did nothing. That process sends the changes not sent yet")
 				return nil
 			}
 			if err != nil {
@@ -117,6 +118,42 @@ func (a *app) syncCmd() *cobra.Command {
 	return cmd
 }
 
+// accountChangedHelp explains, in English, a sync stopped because the logged-in Asana
+// account is not the one the local data belongs to (format.AccountChangedHelp is the
+// Japanese one, for the TUI and the other commands): what happened, how many changes wait,
+// and the two ways out.
+func accountChangedHelp(unsent int) string {
+	return fmt.Sprintf("the logged-in Asana account differs from the one the local data was synced with, so syncing is stopped"+
+		" (changes not sent yet from the previous account: %d). Log back in to that account (asagao auth login) and they are sent as they are."+
+		" To use the new account, reset the local data with asagao reset (changes not sent yet are backed up to a file first)", unsent)
+}
+
+// accountChangedEnglish is accountChanged in English, for sync (Issue #171).
+func accountChangedEnglish(ctx context.Context, st *Local) error {
+	n, _ := st.App.Query().UnsentCount(ctx)
+	return &reworded{msg: accountChangedHelp(n), err: readmodel.ErrAccountChanged}
+}
+
+// githubHeldLine says, in English, why GitHub's changes wait (readmodel.GitHubHeldMessage
+// is the Japanese one, for the TUI); "" when they do not.
+func githubHeldLine(held, until string, tokenFromGH bool) string {
+	switch held {
+	case readmodel.HeldScope:
+		w := "GitHub changes wait: no permission to write to GitHub (see \"書き込み（フィールドを変える）\" (writes) in docs/github.md)"
+		if tokenFromGH {
+			w += "; with gh's token, run gh auth refresh -s project"
+		}
+		return w
+	case readmodel.HeldAccount:
+		return "GitHub changes wait: the GitHub account changed, so the changes queued by the previous account are not sent"
+	case readmodel.HeldPause:
+		if t, err := time.Parse(time.RFC3339, until); err == nil {
+			return "GitHub changes wait: GitHub's rate limit is reached, so sending pauses until " + t.Local().Format("15:04")
+		}
+	}
+	return ""
+}
+
 // inboxUnavailableLine is the line sync prints when the inbox shows recent updates instead
 // of Asana's notifications: readmodel.InboxUnavailableMessage in English, as the rest of
 // the sync's output (Issue #171; the TUI keeps the Japanese one). scopes is auth.scopes.
@@ -155,7 +192,7 @@ func (a *app) printProviderPush(cmd *cobra.Command, p readmodel.PlaceSyncResult)
 			fmt.Fprintln(out, "  -> see `asagao outbox list`")
 		}
 	}
-	if msg := readmodel.GitHubHeldMessage(push.Held, push.HeldUntil, a.githubUsesGH()); msg != "" {
-		fmt.Fprintf(out, "%s（未送信 %d 件）\n", msg, push.Remaining)
+	if msg := githubHeldLine(push.Held, push.HeldUntil, a.githubUsesGH()); msg != "" {
+		fmt.Fprintf(out, "%s (not sent yet: %d)\n", msg, push.Remaining)
 	}
 }

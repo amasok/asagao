@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
 	"regexp"
 	"strings"
 	"testing"
@@ -92,6 +93,29 @@ func TestAgentGuideIsEnglish(t *testing.T) {
 	}
 	if m := japaneseRe.FindAllString(s, -1); len(m) > 0 || strings.Contains(s, "¦") {
 		t.Errorf("the guide has Japanese %q (or a ¦ left):\n%s", m, s)
+	}
+}
+
+// sync's lines on GitHub's held changes and a changed account are in English (the quoted
+// heading of docs/github.md aside).
+func TestSyncHeldAndAccountLinesAreEnglish(t *testing.T) {
+	for _, held := range []string{readmodel.HeldScope, readmodel.HeldAccount, readmodel.HeldPause} {
+		for _, gh := range []bool{false, true} {
+			got := githubHeldLine(held, "2026-12-01T10:00:00Z", gh)
+			got = strings.ReplaceAll(got, `"書き込み（フィールドを変える）"`, "")
+			if got == "" || japaneseRe.MatchString(got) {
+				t.Errorf("%s %v: %q", held, gh, got)
+			}
+		}
+	}
+	if got := githubHeldLine("", "", false); got != "" {
+		t.Errorf("not held: %q", got)
+	}
+	ctx := context.Background()
+	st := createStore(t)
+	err := accountChangedEnglish(ctx, localFor(st))
+	if !errors.Is(err, readmodel.ErrAccountChanged) || japaneseRe.MatchString(err.Error()) || !strings.Contains(err.Error(), "asagao reset") {
+		t.Errorf("account changed: %v", err)
 	}
 }
 

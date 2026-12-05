@@ -174,7 +174,7 @@ func TestAuthLoginPATServerErrorFailsFast(t *testing.T) {
 			if !strings.Contains(out, "Checking again") || !strings.Contains(out, fmt.Sprint(tc.status)) {
 				t.Errorf("the wait should be announced:\n%s", out)
 			}
-			busy := "not answering for now"
+			busy := "temporarily unavailable"
 			if tc.status == http.StatusTooManyRequests {
 				busy = "is busy" // a rate limit, not a failure
 			}

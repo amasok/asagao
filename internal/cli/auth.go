@@ -17,7 +17,6 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/auth"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/ui/format"
 	"github.com/amasok/asagao/internal/xdg"
 )
 
@@ -119,7 +118,7 @@ func busyMessage(status int) string {
 	if status == http.StatusTooManyRequests {
 		return fmt.Sprintf("Asana is busy (HTTP %d)", status)
 	}
-	return fmt.Sprintf("Asana is not answering for now (HTTP %d)", status)
+	return fmt.Sprintf("Asana is temporarily unavailable (HTTP %d)", status)
 }
 
 // loginPAT reads a Personal Access Token, checks it with /users/me and saves it.
@@ -218,7 +217,7 @@ func (a *app) afterLogin(cmd *cobra.Command, gid string) {
 		return
 	}
 	n, _ := st.App.Query().UnsentCount(ctx)
-	fmt.Fprintln(cmd.ErrOrStderr(), "注意: "+format.AccountChangedHelp(n, "asagao reset"))
+	fmt.Fprintln(cmd.ErrOrStderr(), "Note: "+accountChangedHelp(n))
 }
 
 // clientSecret takes the secret from the environment, an existing login, or a hidden prompt.

@@ -94,7 +94,7 @@ func TestPinBusyWhileAnotherProcessSends(t *testing.T) {
 	}
 	out, errOut, err = run("sync")
 	if err != nil || errOut != "" ||
-		out != "Another asagao (the TUI, an MCP server, ...) is syncing, so this run did nothing. It sends the changes not sent yet\n" {
+		out != "Another asagao (the TUI, an MCP server, ...) is syncing, so this run did nothing. That process sends the changes not sent yet\n" {
 		t.Errorf("sync: %v\nstdout %q stderr %q", err, out, errOut)
 	}
 	out, _, err = run("--json", "sync")

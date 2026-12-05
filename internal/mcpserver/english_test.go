@@ -102,5 +102,11 @@ func TestMCPTextIsEnglish(t *testing.T) {
 				checkEnglish(t, name+" text", text, "[家族]新居プロジェクト")
 			}
 		}
+		// ask_task's text: the task's names come from Asana.
+		text, err := getPrompt(t, cs, "ask_task", map[string]string{"task": "t1", "question": "what next?"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkEnglish(t, "ask_task text", text, "[家族]新居プロジェクト", "ソファを買う", "家具")
 	}
 }

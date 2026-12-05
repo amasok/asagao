@@ -270,7 +270,7 @@ func (s *Puller) run(ctx context.Context, forceFull bool) (Result, error) {
 	// Mappings of things created offline to their Asana gids that nothing needs any more
 	// (#44). Not an error for the sync: what is not pruned now is pruned next time.
 	if _, err := s.Store.PruneResults(ctx, s.clock()); err != nil {
-		s.progress("Tidy the map of items made offline: %v", err)
+		s.progress("Could not tidy the map of items made offline: %v", err)
 	}
 	res.Duration = s.clock().Sub(started)
 	return res, nil

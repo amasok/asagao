@@ -142,7 +142,7 @@ Asana に送らない[手元だけのタスク](local.md)を、MCP からも読�
 | `parent` が `desk:` | 手元（親と同じプロジェクト） |
 | `local_only: true` と `project` | `project` を手元のプロジェクトから先に探す。無ければ Asana のプロジェクト（gid か名前そのまま。名前の一部では当たらずエラー）に手元のまま置き、Asana には送らない（`note` に置いた先が出る） |
 | `local_only: true` だけ | 手元のプロジェクト「作業メモ」（無ければ作る）。セクションは先頭 |
-| `local_only: true` と Asana の親 | エラー |
+| `local_only: true` と Asana の親 | その Asana のタスクに付く手元のサブタスク（[下の説明](#asana-のタスクに付ける手元のサブタスクと会話)） |
 | `project` か `section` が手元の gid（`desk:`） | 手元 |
 | どれでもない | Asana（名前は Asana のプロジェクトの中だけから探す。手元のプロジェクトにしか当たらなければ「`local_only: true` を付けてください」のエラー） |
 
