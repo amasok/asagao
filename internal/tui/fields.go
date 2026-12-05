@@ -142,11 +142,8 @@ func (m *Model) setField(t readmodel.TaskSummary, f readmodel.CustomFieldView, v
 		if err != nil {
 			return fieldSetMsg{task: t, field: f.GID, reopen: reopen, err: err}
 		}
-		status := fmt.Sprintf("「%s」を「%s」にしました", f.Name, display)
-		if display == "" {
-			status = fmt.Sprintf("「%s」を空にしました", f.Name)
-		}
-		if t.Place.IsDesk() { // its local value (Issue #151 段 3)
+		status := fieldChangeStatus(f.Name, f.Display, display) // before → after (Issue #165)
+		if t.Place.IsDesk() {                                   // its local value (Issue #151 段 3)
 			status += "（Asana には送りません）"
 		}
 		return fieldSetMsg{task: t, field: f.GID, status: status, reopen: reopen}
