@@ -306,18 +306,21 @@ func (e *fieldBeforeChanged) Error() string { return e.d.Reason }
 // them read alone; when Asana refuses those too, it is not compared (fieldWaits). It returns the payload to
 // send, or done when nothing is to be sent.
 func (s *Pusher) checkFieldNow(ctx context.Context, op outbox.Op, p outbox.SetCustomField, server *model.Task) (outbox.SetCustomField, bool, error) {
+	compared := server
 	if server.Partial { // read without the optional fields: read the custom fields alone
 		fields, err := s.API.TaskCustomFields(ctx, server.GID)
 		switch {
 		case err == nil:
-			server.CustomFields, server.Partial = fields.CustomFields, false
+			// Compared with them; server stays Partial, so that refreshing the cache with
+			// it does not take the fields it lacks as empty.
+			compared = fields
 		case isNetworkError(err) || isRateLimited(err) || model.IsUnauthorized(err) || isNotFound(err):
 			return p, false, err // offline or logged out: kept for later; 404: the task is gone
 		default:
 			return p, false, fieldWaits{cause: err}
 		}
 	}
-	sv, display, found := model.ServerCustomField(server, p.Field)
+	sv, display, found := model.ServerCustomField(compared, p.Field)
 	if !found {
 		return p, false, &model.Error{Status: http.StatusNotFound} // removed from the task's projects
 	}
