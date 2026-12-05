@@ -67,6 +67,7 @@ CI は PR のときだけ ubuntu で `go vet`・`go test`・govulncheck (依存�
   - commit や push は、頼まれたときだけ。
   - `git add -A` は使わない。ほかの人の未コミットのファイルを巻き込むので、ファイルを指定する。
   - 並行して作業するときは `.worktrees/<branch>` に worktree を切る。
+  - worktree に `node_modules` のリンクを置かない。openspec は PATH に入っているので、worktree の中でもそのまま `npm run -s spec:validate` が動く。未追跡のリンクが残ると、`scripts/land.sh merge` が「未コミットの変更がある」として止まる。
   - `git checkout -- .` や `reset --hard` は、自分専用の worktree の中でだけ使う。
 - 依存を足すときは、理由をコミットメッセージに書く。
 - **エージェントの署名**: `git log`・PR・Issue (コメント含む) で書き込み元が分かるよう、Claude Code は system-reminder 指定の `Co-Authored-By` (`LAND_TRAILERS` 含む) と `🤖 Generated with [Claude Code](https://claude.com/claude-code)` を必ず付ける（Gemini 側は `Co-Authored-By: Gemini (Antigravity) <noreply@google.com>` と `🤖 Generated with Gemini (Antigravity)` を使用）。
