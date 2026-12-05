@@ -5,12 +5,14 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/config"
 	"github.com/amasok/asagao/internal/domain/desk"
 )
@@ -61,6 +63,9 @@ func TestAskAttackAnswerAndText(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("stdout lacks %q:\n%s", want, out)
 		}
+	}
+	if !strings.Contains(out, "ファイルを書いたり") || strings.Contains(out, "道具を呼ばないでください") {
+		t.Errorf("the command's preface is expected:\n%.500s", out)
 	}
 	if !strings.Contains(errOut, "キャッシュの内容で聞きます") {
 		t.Errorf("stderr: %q", errOut)
@@ -157,9 +162,12 @@ func TestAskAttackRefusals(t *testing.T) {
 		{"nope", "q"}, {"nope", "--prompt-only", "q"},
 		{"t1", strings.Repeat("あ", 2001)}, {"desk:none", "q"},
 	} {
-		out, _, err := runAsk(t, "", args...)
+		out, errOut, err := runAsk(t, "", args...)
 		if err == nil || out != "" {
 			t.Errorf("%v: err=%v out=%.40q", args, err, out)
+		}
+		if strings.HasPrefix(args[0], "gh:") && (!errors.Is(err, usecase.ErrAskGitHub) || errOut != "") {
+			t.Errorf("%v: GitHub's item is refused before anything is fetched: %v %q", args, err, errOut)
 		}
 	}
 	time.Sleep(100 * time.Millisecond)
