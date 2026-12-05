@@ -16,18 +16,27 @@ func (s *Server) New() *mcp.Server {
 	srv.AddReceivingMiddleware(s.receive)
 
 	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true}
-	addTool(srv, &mcp.Tool{Name: "list_tasks", Annotations: readOnly,
+	// With --out-dir, list_tasks and get_task write files (out, #163): not read-only.
+	listAnn, getAnn, outNote := readOnly, &mcp.ToolAnnotations{ReadOnlyHint: true}, ""
+	if s.OutDir != nil {
+		listAnn, getAnn = &mcp.ToolAnnotations{}, &mcp.ToolAnnotations{}
+		outNote = " out writes the result's JSON to that file name in " + s.OutDir.Path() +
+			" (the folder asagao mcp --out-dir named; created 0600, replacing only a file written there before) and returns only count and path."
+	}
+	addTool(srv, &mcp.Tool{Name: "list_tasks", Annotations: listAnn,
 		Description: "List tasks from the local cache. Defaults to my incomplete tasks, ordered by due date. " +
 			"where picks Asana's tasks (asana, the default), the local-only ones (local: without assignee, all of them) or both (all). " +
 			"Filter by project/section, assignee, due date range, overdue, tag or completion. " +
 			"A project's or section's tasks are in Asana's order (by section), as are get_task's subtasks. " +
 			"A project whose tasks are not cached yet (unfetched in list_projects) is fetched from Asana first when online. " +
 			"With project, group_by groups the tasks by section, assignee or a single-choice custom field. " +
+			"type picks milestones (or approvals, plain tasks); include_subtasks adds the subtasks under each task as rows right after it, " +
+			"so a milestone's subtasks come with their custom_fields in one call. A subtask's row has ancestors (its parents, the root first). " +
 			"where: github (or all) lists the items of the GitHub Projects the user syncs ([github] projects), after Asana's and the local-only ones, " +
 			"each with a \"github\" key; project also takes such a Project by its gh: id, name or owner/number, and group_by its single-select or iteration field. " +
 			"Their due date (due_on) is the project's date field named 期日, 締め切り, Due, Due date or Deadline. " +
 			"Only the completion, due date, modified, query and assignee=me filters apply to them: with another (tag, section, custom field, another assignee) " +
-			"they are left out, said in note. " + githubTextNote}, s.listTasks)
+			"they are left out, said in note. " + githubTextNote + outNote}, s.listTasksTool)
 	addTool(srv, &mcp.Tool{Name: "search_tasks", Annotations: readOnly,
 		Description: "Full-text search over task names, descriptions and comments in every synced project. " +
 			"Multiple words are ANDed. Includes completed tasks unless completion is set. " +
@@ -36,7 +45,7 @@ func (s *Server) New() *mcp.Server {
 			"without Asana's premium search, Asana matches the start of task names only). " +
 			"The items of the synced GitHub Projects are searched too (where: all or github), by their title and <repo>#<number>, in the cache only " +
 			"(GitHub is never searched). " + githubTextNote}, s.searchTasks)
-	addTool(srv, &mcp.Tool{Name: "get_task", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+	addTool(srv, &mcp.Tool{Name: "get_task", Annotations: getAnn,
 		Description: "Get one task with its description and comments as Markdown, subtasks, tags and attachments. " +
 			"Refreshes it from Asana when online (set offline=true to use only the cache). " +
 			"A local-only (desk:) task is read from this computer only; one sent to Asana returns the Asana task with moved_to. " +
@@ -46,7 +55,7 @@ func (s *Server) New() *mcp.Server {
 			"github.fields lists every field of its project (id, value, options / iterations to choose from); github.can_update says " +
 			"whether update_task can change them (custom_fields only). " + githubTextNote +
 			" An Asana task's local-only subtasks and local thread (kept on this computer, never in Asana) are apart: local_subtasks, " +
-			"local_thread (the newest 10; get_local_thread reads all) and local_thread_total."}, s.getTask)
+			"local_thread (the newest 10; get_local_thread reads all) and local_thread_total." + outNote}, s.getTaskTool)
 	s.addThreadTools(srv)
 	addTool(srv, &mcp.Tool{Name: "get_attachment", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 		Description: "Get an attachment of a task. Images are returned as image content so you can look at them " +

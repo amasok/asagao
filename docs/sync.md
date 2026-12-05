@@ -203,6 +203,48 @@ flowchart TD
 
 詳しくは [手元だけのタスクのデータの安全](local.md#データの安全) にあります。
 
+## 定期的に同期してファイルに書き出す
+
+サンドボックス（コンテナ）の中のエージェントは、Asana にもトークンにも触れません。ホストで定期的に同期して、プロジェクトのタスクを JSON に書き出せば、コンテナの側はそのファイルを読むだけで済みます。asagao には定期的に動かす仕組みがないので、OS の launchd（macOS）や cron（Linux など）で動かします。
+
+```sh
+#!/bin/sh
+# ~/bin/asagao-export.sh
+set -eu
+A=/usr/local/bin/asagao   # launchd の PATH は狭いので、絶対パスで書く（`command -v asagao` で調べる）
+# 同期できなかったら書き出さない。ファイルの更新時刻が、最後に同期できた時刻になる。
+"$A" sync
+"$A" task list --project 試作 --include-subtasks --all \
+  --output /work/shared/asagao-out/tasks.json
+```
+
+launchd（10 分ごと）は `~/Library/LaunchAgents/local.asagao.export.plist` に書き、`launchctl load ~/Library/LaunchAgents/local.asagao.export.plist` で始めます:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>local.asagao.export</string>
+  <key>ProgramArguments</key><array><string>/bin/sh</string><string>/Users/you/bin/asagao-export.sh</string></array>
+  <key>StartInterval</key><integer>600</integer>
+  <key>StandardErrorPath</key><string>/Users/you/Library/Logs/asagao-export.log</string>
+</dict></plist>
+```
+
+cron（10 分ごと）:
+
+```
+*/10 * * * * $HOME/bin/asagao-export.sh 2>>$HOME/.local/state/asagao-export.log
+```
+
+- **書き出したファイル**は、`--json` と同じ JSON（タスクの行の配列）で、自分だけが読める 0600 です。書き終えてから入れ替えるので、読み手が書きかけを読むことはありません。シンボリックリンクには書きません。
+- **コンテナには、ファイルでなくフォルダごとマウントします。** 入れ替えで書くので、ファイル 1 つだけをマウントしていると、コンテナからは前のファイルが見え続けます。
+- **古さ**はファイルの更新時刻で分かります（JSON に時刻は入りません）。同期が続けて失敗しているかは、ログで見ます。
+- **件数**: `--json` の中身は行の配列だけで、`note` がありません。`--limit` で切ったことなどは標準エラー（ログ）に出ます。
+- **TUI や MCP サーバーが同期している最中**なら、`sync` は「別の asagao が同期中」と言って何もせず 0 で終わります。書き出しはそのまま進みます（その同期の結果が入ったキャッシュを書きます）。
+- **トークンの保存先**は、画面のない所でも読めるもの（keychain・ファイル）にします。1Password は解錠を求めると止まります。
+- **マイルストーンだけ**なら `--type milestone`。`--project` を付けずに `--type` だけのときは、担当者の既定が自分なので、`--assignee any` を足します。
+
 ## asagao を更新したら
 
 asagao を新しい版に更新したら、動いている MCP サーバー（と TUI）を再起動してください。Claude Code なら、Claude Code を開き直すか `/mcp` から asana を再接続します。

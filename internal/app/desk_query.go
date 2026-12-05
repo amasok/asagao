@@ -161,6 +161,9 @@ func (q Query) ListTasksNoted(ctx context.Context, in TaskList) (TaskListResult,
 	if isGitHubID(f.ProjectGID) {
 		where = WhereGitHub
 	}
+	if f.Subtype != "" && f.Subtype != "default_task" { // only Asana has milestones and approvals (#166)
+		where = where.Without(WhereLocal).Without(WhereGitHub)
+	}
 	var asana, local, items []readmodel.TaskSummary
 	var err error
 	if where.Has(gid.PlaceAsana) {

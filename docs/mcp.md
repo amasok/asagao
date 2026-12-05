@@ -34,7 +34,7 @@ flowchart LR
 
 | ツール | 内容 |
 |--------|------|
-| `list_tasks` | タスク一覧（デフォルトは自分の未完了。プロジェクト・セクション・担当者・期日・期限切れ・タグで絞り込み。`modified_within_days` で最近の更新）。プロジェクトを指定して `group_by`（`section`・`assignee`・単一選択のカスタムフィールドの名前か gid）を渡すと、TUI のグループ分けと同じ順で `groups`（`name`・`color`・`value`・`count`・`tasks`）に分けて返す（このとき `tasks` は null）。指定したプロジェクトのタスクをまだ取っていなければ、その場で取る（取れなければ `note` に書く）。`where` で Asana のタスク（`"asana"`。既定）・手元のタスク（`"local"`）・GitHub の Project の Item（`"github"`）・全部（`"all"`）を選ぶ。手元の行には `local_only: true`・`changed_by`・`changed_at`、GitHub の Item には `github` が付く（[GitHub の Project](#github-の-project)） |
+| `list_tasks` | タスク一覧（デフォルトは自分の未完了。プロジェクト・セクション・担当者・期日・期限切れ・タグで絞り込み。`modified_within_days` で最近の更新）。プロジェクトを指定して `group_by`（`section`・`assignee`・単一選択のカスタムフィールドの名前か gid）を渡すと、TUI のグループ分けと同じ順で `groups`（`name`・`color`・`value`・`count`・`tasks`）に分けて返す（このとき `tasks` は null）。指定したプロジェクトのタスクをまだ取っていなければ、その場で取る（取れなければ `note` に書く）。`where` で Asana のタスク（`"asana"`。既定）・手元のタスク（`"local"`）・GitHub の Project の Item（`"github"`）・全部（`"all"`）を選ぶ。手元の行には `local_only: true`・`changed_by`・`changed_at`、GitHub の Item には `github` が付く（[GitHub の Project](#github-の-project)）。親のある Asana のタスクの行には、キャッシュでたどった親の列 `ancestors`（根が先・直の親が最後の `{gid, name}`）が付く。途中の親がキャッシュになく根まで届かないときは `ancestors_partial: true`。`search_tasks`・`get_task` の行も同じ。`type` で種類（`milestone`・`approval`・`task`）に絞る。`include_subtasks: true` で、各行のすぐ後ろにその下のサブタスク（孫以下も、深さ優先・Asana の並び）を同じ形の行（`custom_fields`・`memberships`・`ancestors` 付き）で足す。ほかの絞り込みは上の行を選ぶのにだけ効き、`completion` はサブタスクの行にも効く（終わったサブタスクの下の未完了の孫は出る）。`limit` はサブタスクも数える。Asana のタスクだけで、`group_by` や `where` の `local`・`github`・`all` とは使えない |
 | `search_tasks` | タスク名・説明・コメントを全文検索（`remote: true` で Asana も探し、見つかったタスクをキャッシュに入れる）。`where` の既定は `"all"`（手元と、同期している GitHub の Project の Item も探す） |
 | `get_task` | タスク詳細。説明とコメントをマークダウンで返す（サブタスク・タグ・添付・カスタムタイプとその選択肢込み。オンラインなら最新を取得）。手元のタスクは Asana に問い合わせず、`local_only: true`・`created_by`・`changed_by`・`changed_at` を返す。上げた後の古い `desk:` の gid なら上げた先と `moved_to`（[下の説明](#上げた後の古い-gid)）。GitHub を使っていれば、結び付いた PR を `pull_requests` で返す（[GitHub の PR](#github-の-pr)）。GitHub の Project の Item（`gh:PVTI_…`）なら本文・コメント・つながっている PR（[GitHub の Project](#github-の-project)） |
 | `get_local_thread` | Asana のタスクの手元の会話（この PC だけ）を古い順に読む。1 回 50 件まで（`next_offset` で続き）、`full_text` で本文を切らずに（[手元のサブタスクと会話](#asana-のタスクに付ける手元のサブタスクと会話)） |
@@ -432,6 +432,28 @@ Claude Code の許可はツール名ごとなので、「手元への書き込�
 [mcp]
 upload_dirs = ["~/Documents/見積", "/Volumes/share/資料"]
 ```
+
+## 結果をファイルに書き出す（`out`）
+
+`asagao mcp --out-dir <フォルダ>` で起動すると、`list_tasks` と `get_task` に `out`（ファイル名）を渡せます。結果の JSON を、会話を通さずにそのフォルダの中のファイルへ書き、返事は件数（`get_task` は 1）・書いたファイルの絶対パス・`note` だけになります。たくさんのタスクを別のスクリプトやエージェントに渡すときに、写す手間とトークンを省けます。ホストとコンテナが同じ絶対パスでフォルダを共有していれば、コンテナの側がそのファイルを直接読めます。
+
+```json
+{"mcpServers": {"asana": {"command": "asagao", "args": ["mcp", "--out-dir", "/work/shared/asagao-out"]}}}
+```
+
+```json
+// list_tasks {"project": "試作", "type": "milestone", "include_subtasks": true, "out": "milestones.json"}
+{"count": 128, "path": "/work/shared/asagao-out/milestones.json"}
+```
+
+- **`--out-dir` には、書き出し専用のフォルダを作って渡します。** 起動のときに確かめて、次のフォルダなら起動しません: `/`・ホームフォルダとその上・asagao の設定・データ・キャッシュのフォルダ（とその中）・`.` で始まるフォルダとその中（`~/.config/<道具>` など。ほかの道具の設定や鍵があるため）・`~/Library` とその中・中に `.git` があるフォルダ（ワークスペースの根）・自分のものでないフォルダ・ほかの人も書けるフォルダ（`chmod go-w` で外す）。
+- **`out` に使えるのはファイル名だけ**です。英数字と `.` `_` `-` の 100 文字まで、`.json` で終わり、`.` で始まらないもの。`/`・`..` を含む名前やサブフォルダには書きません。
+- **上書きするのは、前に `out` で書いたファイル（自分の 0600 のファイル）だけ**です。ほかのファイル（0644 の `package.json` など）・シンボリックリンクがあれば、書かずに断ります（ハードリンクは、その名前だけが入れ替わり、ほかの名前の中身は変わりません）。新しい名前は、フォルダの中の `.json` が 200 個までです（同時に書くと少し超えることがあります）。返すパスは、`--out-dir` に渡したパスの下です。
+- ファイルは自分だけが読める 0600 で、書き終えてから入れ替えます（読み手が書きかけを読みません。コンテナにはファイルでなくフォルダごとマウントします）。書くたびに、起動のときに確かめたフォルダと同じかを確かめ、別のものに替えられていれば書きません。
+- `out` のときの `limit` は 5,000 件まで（省くと 5,000）。書く中身が 64 MiB を超えるときは書きません。中身は `out` がないときの返事と同じ JSON です。
+- **`--read-only` で起動していても `out` は書けます。** `--read-only` は Asana とキャッシュを変えないための守りで、`--out-dir` は利用者が起動の引数で決めたものだからです。
+- `--out-dir` を付けると、`list_tasks`・`get_task` は読み取りだけのツール（`readOnlyHint`）ではなくなります。Claude Code の許可で `list_tasks` を「毎回聞かずに許可」にしていると、AI が聞かずにこのフォルダへ書けます（書けるのは上の決まりの範囲だけです）。
+- `--out-dir` を付けないと、`out` を付けた呼び出しは断ります。Windows では `--out-dir` は使えません。
 
 ## Docker Sandboxes（sbx）の中の Claude Code から使う
 

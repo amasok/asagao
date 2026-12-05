@@ -23,7 +23,7 @@ Issue #69 の段階 a〜d と、仕上げの e1 が終わったときの形。�
   adapter   │  store (SQLite)  asana (HTTP)  auth  tokenstore   │
             │  richtext (goldmark)  config (TOML)  imageview  browser│
             └──────────────────────────────────────────┘
-  どこからでも: termsafe・xdg (標準ライブラリだけ)、asana/model と readmodel (型だけ)、ui/format (表示の整形)
+  どこからでも: termsafe・xdg・privfile (標準ライブラリだけ)、asana/model と readmodel (型だけ)、ui/format (表示の整形)
 ```
 
 依存してよい向きは、上から下、adapter から domain と asana/model だけ。
@@ -57,6 +57,7 @@ Issue #69 の段階 a〜d と、仕上げの e1 が終わったときの形。�
 | `internal/gitrepo` | adapter | (#112 で `cli/git.go` から移した) | なし (標準ライブラリだけ) | git のコマンドを動かして、コミットとフックの置き場所を読む |
 | `internal/termsafe` | 共通 | 同じ | なし | 端末の制御文字の除去 |
 | `internal/settings` | 共有の型 | (d4b で `internal/config` の `Config` などの型と `Default` を移した。config に別名) | なし | 設定の型と既定値。ファイルや TOML は読まない |
+| `internal/privfile` | 共通 | (#164 で `cli/desk.go` の `writePrivateFile` を移した) | なし | 書き出すファイルを、0600・シンボリックリンクに書かない・入れ替えで書く。MCP の `out` は `--out-dir` のフォルダの中だけ (#163) |
 | `internal/xdg` | 共通 | (d3 で `internal/config` の `ConfigDir`・`DataDir`・`CacheDir` の決まりを移した) | なし | ツールのフォルダの場所 (XDG)。環境変数とホームディレクトリだけを読む |
 | `internal/testguard` | テストの支え | (#53 で足した) | なし | テストの前に HOME と XDG のフォルダを一時フォルダに向ける。テストのあるパッケージは、どれも `TestMain` から `testguard.Main` (または `Run`) を呼ぶ。import してよいのはテストのファイルだけ (archtest で確かめる) |
 | `internal/testsupport/...` (`fakehttp`・`fakeasana`・`fakegithub`) | テストの支え | (#111 で足した) | なし | テストが話す偽のサービス。`fakehttp` は要求を記録して、テストが決めた応答を返す土台 (決めていない要求はテストを落とす)。`fakeasana` は Asana の REST、`fakegithub` は GitHub の GraphQL。標準ライブラリとほかのテストの支えだけを使う。import してよいのはテストのファイルだけ (archtest で確かめる) |

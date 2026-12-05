@@ -26,9 +26,15 @@ type TaskSummary struct {
 	Tags            []string         `json:"tags"`
 	ParentGID       string           `json:"parent_gid,omitempty"`
 	ParentName      string           `json:"parent_name,omitempty"`
-	NumSubtasks     int              `json:"num_subtasks"`
-	PermalinkURL    string           `json:"permalink_url"`
-	ModifiedAt      string           `json:"modified_at"`
+	// Ancestors are the task's parents in the cache, the root first and the parent last
+	// (#168); nil for a task with no parent, or whose parent is not in the cache.
+	// AncestorsPartial: the chain stops before the root (a parent not in the cache, a
+	// loop, or deeper than MaxAncestors).
+	Ancestors        []TaskRef `json:"ancestors,omitempty"`
+	AncestorsPartial bool      `json:"ancestors_partial,omitempty"`
+	NumSubtasks      int       `json:"num_subtasks"`
+	PermalinkURL     string    `json:"permalink_url"`
+	ModifiedAt       string    `json:"modified_at"`
 	// Pending is true while local changes to this task have not been sent to Asana.
 	Pending  bool `json:"pending"`
 	Liked    bool `json:"liked"`
@@ -125,6 +131,18 @@ type TaskRef struct {
 	Name string `json:"name"`
 }
 
+// SubtaskNode is a task under one of a list's rows (#166): its parent, and how many
+// levels below the row it is (1: the row's subtask).
+type SubtaskNode struct {
+	GID       string
+	ParentGID string
+	Depth     int
+}
+
+// MaxAncestors is how many levels of parents a row's Ancestors (and a list's subtasks)
+// follow at most (#166, #168): deeper than Asana is used, it stops a loop in the cache.
+const MaxAncestors = 32
+
 // TaskFilter selects tasks from the store. Zero values mean "no filter".
 type TaskFilter struct {
 	WorkspaceGID string
@@ -145,6 +163,9 @@ type TaskFilter struct {
 	// or one of its options); with FieldValue "" any value.
 	Field      string
 	FieldValue string
+	// Subtype keeps the tasks whose resource_subtype is this (#166): "milestone",
+	// "approval" or "default_task".
+	Subtype string `json:",omitempty"`
 	// Query is a full-text search over task name, notes and comments.
 	Query string
 	// GIDs, when not nil, keeps only these tasks (an empty list keeps none): the tasks a

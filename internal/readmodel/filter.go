@@ -30,6 +30,20 @@ type FilterSpec struct {
 	Field string
 }
 
+// ParseTaskType turns the kind of task a list asks for (#166: "milestone", "approval" or
+// "task", Asana's default_task) into TaskFilter.Subtype ("" for "": any kind).
+func ParseTaskType(s string) (string, error) {
+	switch s {
+	case "":
+		return "", nil
+	case "milestone", "approval":
+		return s, nil
+	case "task", "default_task":
+		return "default_task", nil
+	}
+	return "", &FilterError{Field: "type", Err: errors.New(`use "milestone", "approval" or "task"`)}
+}
+
 // FilterError is an invalid FilterSpec field. Field is the spec's input name in
 // snake_case (assignee, section, due_before, due_after, completion).
 type FilterError struct {
