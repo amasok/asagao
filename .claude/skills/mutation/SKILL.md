@@ -13,8 +13,9 @@ description: asagao で、追加したテストが本当に不具合を捕まえ
 ## 手順
 
 1. 一時 worktree を作ります。`<scratch>` は、システムが示すスクラッチパッドのディレクトリです。
+   ブランチは `mut-<branch>` にします (`--detach` にしない)。フック (`openspec-guard.sh`・`no-shell-go-edit.sh`) は `mut-*` のブランチでの書き換えを通します。ブランチが無いと「ブランチ (不明)」で止まります。
    ```sh
-   git worktree add --detach <scratch>/mut-<branch> <branch>
+   git worktree add -B mut-<branch> <scratch>/mut-<branch> <branch>
    cd <scratch>/mut-<branch>
    ```
 2. 1 か所ずつ壊して、関係するパッケージのテストだけを回します。
@@ -26,6 +27,6 @@ description: asagao で、追加したテストが本当に不具合を捕まえ
 3. テストを通ってしまった壊し方 (SURVIVED) があれば、それを捕まえるテストを足します。テストを足すのは共有の worktree の方です。
 4. 終わったら必ず片付けます。
    ```sh
-   cd - && git worktree remove --force <scratch>/mut-<branch> && git worktree prune
+   cd - && git worktree remove --force <scratch>/mut-<branch> && git branch -D mut-<branch> && git worktree prune
    ```
 5. 報告は 1 行にします: `mutation: n 件中 n 件 killed (残ったもの: <場所>)`。
