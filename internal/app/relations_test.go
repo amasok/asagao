@@ -23,6 +23,8 @@ type relationStore struct {
 	fields    map[string]readmodel.CustomFieldView
 	badValue  string // ParseCustomFieldValue refuses this input
 	failWrite string // the write (its name) that fails
+	unsent    map[string]bool
+	me        string
 }
 
 var errWrite = errors.New("write failed")
@@ -156,6 +158,27 @@ func (f *relationStore) DefaultWorkspace(context.Context) (string, error) { retu
 func (f *relationStore) SetCustomFieldLocal(_ context.Context, taskGID, fieldGID string, value any, now time.Time) (string, error) {
 	return "shown", f.write("SetCustomFieldLocal", "%s %s %v at=%s", taskGID, fieldGID, value, now.Format(time.TimeOnly))
 }
+
+func (f *relationStore) SetCustomFieldsLocal(_ context.Context, taskGID string, writes []readmodel.FieldWrite, now time.Time) ([]string, error) {
+	out := make([]string, len(writes))
+	for _, w := range writes {
+		if err := f.write("SetCustomFieldsLocal", "%s %s %v append=%q confirmed=%v expect=%v at=%s", taskGID, w.FieldGID, w.Value,
+			w.Append, w.Confirmed, w.Expect, now.Format(time.TimeOnly)); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+func (f *relationStore) UnsentCustomFields(context.Context, string) (map[string]bool, error) {
+	return f.unsent, nil
+}
+
+func (f *relationStore) FieldValueDisplay(_ context.Context, _ string, value any) (string, error) {
+	return fmt.Sprint(value), nil
+}
+
+func (f *relationStore) SyncedMeGID(context.Context) (string, error) { return f.me, nil }
 
 // ticking returns a clock that moves one second at each read, from 10:00:00.
 func ticking() Clock {
