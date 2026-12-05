@@ -51,14 +51,16 @@ func mustBeGone(t *testing.T, pid int) {
 func TestAttackTimeoutKillsTermIgnoringGroup(t *testing.T) {
 	pidFile := filepath.Join(t.TempDir(), "pid")
 	body := "trap '' TERM\n(trap '' TERM; exec sleep 60) &\necho $! > " + pidFile + "\nwhile :; do sleep 1; done"
-	c := attackCmd([]string{script(t, body)}, 300*time.Millisecond)
+	// The timeout leaves room for the script to write the pid file under -race and a
+	// loaded machine (300ms was flaky in the full test run).
+	c := attackCmd([]string{script(t, body)}, 2*time.Second)
 	start := time.Now()
 	_, err := c.Ask(context.Background(), "")
 	if err == nil || !strings.Contains(err.Error(), "答えが返りませんでした") {
 		t.Fatalf("err = %v", err)
 	}
 	mustBeGone(t, readPid(t, pidFile))
-	if d := time.Since(start); d > 5*time.Second {
+	if d := time.Since(start); d > 8*time.Second {
 		t.Errorf("took %v", d)
 	}
 }
@@ -69,7 +71,15 @@ func TestAttackCancelKillsTermIgnoringGroup(t *testing.T) {
 	body := "trap '' TERM\n(trap '' TERM; exec sleep 60) &\necho $! > " + pidFile + "\nwhile :; do sleep 1; done"
 	ctx, cancel := context.WithCancel(context.Background())
 	c := attackCmd([]string{script(t, body)}, time.Minute)
-	go func() { time.Sleep(300 * time.Millisecond); cancel() }()
+	// Cancel once the grandchild exists, not after a fixed sleep (flaky under load).
+	go func() {
+		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+			if b, err := os.ReadFile(pidFile); err == nil && strings.TrimSpace(string(b)) != "" {
+				break
+			}
+		}
+		cancel()
+	}()
 	_, err := c.Ask(ctx, "")
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v", err)
