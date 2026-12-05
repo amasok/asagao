@@ -93,7 +93,7 @@ func TestSubmitFieldReadsAndQueues(t *testing.T) {
 			t.Errorf("date = %v, want %s", f.Value, wantDate)
 		}
 	}
-	if !strings.Contains(h.m.status, "「締切」を") {
+	if !strings.Contains(h.m.status, "「締切」: （空） → "+wantDate) { // before → after (Issue #165)
 		t.Errorf("status = %q", h.m.status)
 	}
 }

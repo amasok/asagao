@@ -264,6 +264,22 @@ func TestPushNowDropLater(t *testing.T) {
 	}
 }
 
+// A confirmed field change dropped because Asana's value changed (Issue #165) is told
+// apart from a deletion in Asana: the report is not sent, and BeforeChanged.
+func TestPushNowBeforeChanged(t *testing.T) {
+	p := &fakePusher{res: readmodel.PushResult{Discarded: []readmodel.Discard{
+		{TaskGID: "t9", BeforeChanged: true}, {TaskGID: "t1", Reason: "gone"}}}}
+	rep := newPushNow(&pushStore{}).Run(context.Background(), connectTo(p), PushTarget{TaskGIDs: []string{"t1"}})
+	if !rep.Dropped || rep.Sent || rep.BeforeChanged {
+		t.Fatalf("deleted: %+v", rep) // another task's BeforeChanged is not this one's
+	}
+	p = &fakePusher{res: readmodel.PushResult{Sent: 1, Discarded: []readmodel.Discard{{TaskGID: "t1", BeforeChanged: true}}}}
+	rep = newPushNow(&pushStore{}).Run(context.Background(), connectTo(p), PushTarget{TaskGIDs: []string{"t1"}})
+	if !rep.Dropped || rep.Sent || !rep.BeforeChanged {
+		t.Fatalf("before changed: %+v", rep)
+	}
+}
+
 // Connecting and pushing are bounded by the timeout; the gids are still read from the
 // store afterwards, with a context that is not done.
 func TestPushNowTimeout(t *testing.T) {

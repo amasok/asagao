@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
+	"github.com/amasok/asagao/internal/ui/format"
 )
 
 // フィールドを編集 (#100, space $), as Asana's web app offers it for the selected tasks:
@@ -336,23 +337,7 @@ func fieldDisplay(t readmodel.TaskSummary, f readmodel.CustomFieldView) string {
 }
 
 // fieldTypeName is the type of a custom field as the list shows it.
-func fieldTypeName(t string) string {
-	switch t {
-	case readmodel.CFEnum:
-		return "単一選択"
-	case readmodel.CFMultiEnum:
-		return "複数選択"
-	case readmodel.CFNumber:
-		return "数値"
-	case readmodel.CFDate:
-		return "日付"
-	case readmodel.CFPeople:
-		return "ユーザー"
-	case readmodel.CFText:
-		return "テキスト"
-	}
-	return t
-}
+func fieldTypeName(t string) string { return format.FieldTypeName(t) }
 
 // editFieldChosen goes on to the value of the item chosen in the field list p.
 func (m *Model) editFieldChosen(p *picker, item pickerItem) tea.Cmd {

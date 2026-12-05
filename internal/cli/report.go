@@ -52,6 +52,11 @@ type writeResult struct {
 	// results are what the use cases said of the writes: which of them were queued to be
 	// sent (NeedsPush) and which stay on this computer.
 	results []usecase.WriteResult
+	// fieldPlan is task field's custom field change, shown by a dry run (Issue #165).
+	fieldPlan *usecase.FieldPlan
+	// confirmed: written with --confirm; dropping it because Asana's value changed is an
+	// error (errBeforeChanged).
+	confirmed bool
 }
 
 // noteLocalOnly is the note of a write to local-only data (as the MCP tools word it).
@@ -149,7 +154,7 @@ func printAnnounced(w io.Writer, ds []readmodel.Discard) {
 	if len(ds) == 0 {
 		return
 	}
-	for _, heading := range []string{format.DiscardNotice, format.DiscardReturnedNotice} {
+	for _, heading := range format.DiscardHeadings {
 		first := true
 		for _, d := range ds {
 			if format.DiscardHeading(d) != heading {
@@ -200,9 +205,15 @@ func (a *app) reportWrite(cmd *cobra.Command, st *Local, r writeResult, done str
 	r.TaskGID = strings.Join(all, ",")
 	r.SectionGID, r.TimeEntryID = rep.SectionGID, rep.TimeEntryGID
 	if a.json {
-		return a.printJSON(r)
+		if err := a.printJSON(r); err != nil {
+			return err
+		}
+	} else {
+		fmt.Fprintln(out, a.pushText(ctx, st, rep, done))
 	}
-	fmt.Fprintln(out, a.pushText(ctx, st, rep, done))
+	if r.confirmed && rep.Dropped && rep.BeforeChanged {
+		return errBeforeChanged
+	}
 	return nil
 }
 
@@ -213,6 +224,8 @@ func (a *app) pushText(ctx context.Context, st *Local, rep usecase.PushReport, d
 		return fmt.Sprintf("%s。ただし Asana が受け付けなかったため、元に戻しました\n%s", done, readmodel.InboxReadOnlyMessage(a.cfg.Auth.Scopes))
 	case rep.Outcome == usecase.PushAccountChanged:
 		return fmt.Sprintf("%s（まだ送っていません）\n%v", done, accountChanged(ctx, st))
+	case rep.Dropped && rep.BeforeChanged:
+		return fmt.Sprintf("%s。ただし確かめたあとで Asana の値が変わっていたため、送らずに破棄しました", done)
 	case rep.Dropped:
 		return fmt.Sprintf("%s。ただし対象のタスクが Asana で削除されていたため、変更は破棄されました", done)
 	case rep.Outcome == usecase.PushBusy:

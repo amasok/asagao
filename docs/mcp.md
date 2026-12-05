@@ -63,7 +63,7 @@ flowchart LR
 | ツール | 内容 |
 |--------|------|
 | `create_task` | タスクを作成（`start_on` で開始日も。`due_on` が要る）。`local_only: true` で手元のタスク（[作り先](#作り先)） |
-| `update_task` | 完了 / 未完了・名前・説明（マークダウン）・期日・開始日（`start_on`。期日が要り、期日より後にはできない）・担当者・タグ・フォロワー・いいね・所属プロジェクト・カスタムフィールド・種類（[カスタムタイプ](features.md#カスタムタイプ)とそのステータスも）を変更（`add_missing_options` で、選択式に無い選択肢を足して設定する）。手元のタスクは `name`・`notes`・`completed`・`due_on`・`start_on` だけ。GitHub の Project の Item（`gh:PVTI_…`）は `custom_fields`（Project のフィールド）だけ（[GitHub の Project](#github-の-project)） |
+| `update_task` | 完了 / 未完了・名前・説明（マークダウン）・期日・開始日（`start_on`。期日が要り、期日より後にはできない）・担当者・タグ・フォロワー・いいね・所属プロジェクト・カスタムフィールド・種類（[カスタムタイプ](features.md#カスタムタイプ)とそのステータスも）を変更（`add_missing_options` で、選択式に無い選択肢を足して設定する。`append_custom_fields` でテキストに追記、`dry_run`・`confirm` で前と後を確かめてから書く。[カスタムフィールドの追記と確認札](#カスタムフィールドの追記と確認札)）。手元のタスクは `name`・`notes`・`completed`・`due_on`・`start_on` だけ。GitHub の Project の Item（`gh:PVTI_…`）は `custom_fields`（Project のフィールド）だけ（[GitHub の Project](#github-の-project)） |
 | `duplicate_task` / `upload_attachment` | 複製 / ファイルを添付（添付できるフォルダは[下記](#添付できるフォルダ)） |
 | `delete_attachment` | 添付ファイルを削除（送ったら取り消せない。利用者に聞いてから） |
 | `move_task` | 別のセクションへ移動・セクションの中で並べ替え（`insert_before` / `insert_after`）。手元のタスクは手元のプロジェクトの中で動かす（`project` だけなら先頭のセクションへ） |
@@ -89,6 +89,26 @@ flowchart LR
 | `link_pull_request` / `unlink_pull_request` | GitHub の PR をタスクに結ぶ / 結び付けを外す（`task`・`pull_request`）。結べるのはキャッシュにある PR・見るリポジトリの PR・自分の PR だけ。TUI で決めた組はやり直さない。合わせて 1 時間に 60 回まで |
 | `add_time_entry` / `update_time_entry` / `delete_time_entry` | 作業時間を記録する / 直す / 削除する |
 | `resolve_outbox` | 送れなかった変更を解決（こちらを採用 / Asana を採用 / 再送 / 取り消し） |
+
+### カスタムフィールドの追記と確認札
+
+`update_task` で、テキストのフィールドに追記し、変える前と後を確かめてから書けます。
+
+| 引数 | 型 | 意味 |
+|---|---|---|
+| `append_custom_fields` | object | `{"フィールドの名前か gid": "足す文字列"}`。テキストのフィールドだけ。半角空白で区切って足し、すでにあれば何もしない。`custom_fields` と同じフィールドは断る |
+| `dry_run` | bool | 何も書かず、フィールドごとの前と後（`dry_run.changes`）と確認札（`confirm`）を返す |
+| `confirm` | string | `dry_run` が返した確認札。前と後が確かめたときのままのときだけ書く |
+
+- **追記**: 送る直前に Asana の値を読み、その値に足します（読んでから送るまでにほかの人が足したものを消しません）。足す文字列は前後の空白を取り、1 KiB まで。改行・タブ・制御文字・双方向の書式文字・ゼロ幅の文字などの見えない文字・正しくない UTF-8 は断ります。足した後が 1024 文字を超えるときも断ります。手元のタスク（`desk:`）の手元の値にも追記できます（送りません）。
+- **流れ**: `dry_run: true` で呼ぶ → `changes` の `before` と `after` を利用者に見せる → 同じ引数に `confirm` を付けて呼ぶ。前はキャッシュの値で、`dry_run` は Asana に問い合わせません。
+- `dry_run` の返り値: `{"task_gid": "…", "sent": false, "dry_run": {"changes": [{"field": "PR", "field_gid": "…", "type": "text", "op": "append", "before": "…", "after": "…"}]}, "confirm": "k3v9q2m8x7d4r1t6y0wb", "note": "dry run: nothing was written. …"}`。
+  - `unchanged: true`: 書いても変わらない（同じ値・すでにある文字列）。全部がそうなら `confirm` は無く、`note` が「No field would change」。
+  - `unsent: true`: そのフィールドにまだ送っていない変更がある。`confirm` は無く、`note` が「call sync, then dry_run again」。
+  - `new_option: true`: `add_missing_options` で足す選択肢。
+- **`confirm` 付きの呼び出し**: 前か後が `dry_run` のときと違えば（誰かが変えた・引数が違う）、何も書かずに「confirm does not match … call dry_run again」で断ります。書けたら今と同じに送ります。送る直前に読んだ Asana の値が確かめた前と違えば、送らずに捨てて記録し、`sent: false`・`discarded`（`reason` が「確かめたあとで Asana の「…」が「…」に変わっていたので送りませんでした」）・`note` が「not sent: the value in Asana changed after the dry run. Call dry_run again」になります。オフラインなら積むだけで、次の同期で同じように比べます。
+- 断る組み合わせ: `dry_run` と `confirm` の両方、空の `confirm`（`""`・空白だけ）、`dry_run`・`confirm` とほかの引数（`name`・`completed` など。`custom_fields`・`append_custom_fields`・`add_missing_options` だけと一緒に使えます）、GitHub の Item（`gh:PVTI_…`）への `dry_run`・`confirm`・`append_custom_fields`。
+- **確認札は、利用者が承認した証ではありません。** 前と後とタスク・アカウントから計算するハッシュ（20 字）で、期限はなく、サーバーにもストアにも置きません。agent は `dry_run` を利用者に見せずに札を使うこともできます。守るのは「確かめた前のままなら書く」ことだけです。`send_to_github` の札（乱数・10 分で切れる・必須）とは意味が違います。札は任意で、札なしの `custom_fields` は今のまま書けます（送るときに Asana と食い違えば、ふつうの競合）。
 
 ## 手元のタスク
 
@@ -275,7 +295,7 @@ GitHub を使っているとき（[GitHub の PR を見る](github.md)）だけ�
 - **`get_project`** に GitHub の Project（`owner/番号`・`gh:` の id・名前）を渡すと、Asana には問い合わせず、`project.github` にフィールド（名前・型・選択肢か Iteration）を付けて返します。
 - **フィールドを変える（`update_task`）**: `gid` に `gh:PVTI_…`、`custom_fields` に `{"Status": "In Progress", "締め切り": "+7d", "見積もり": null}` のように渡します。フィールドは名前か `id`、単一選択と Iteration の値は名前か `id`、日付は `YYYY-MM-DD` か相対、数値、1 行のテキスト（1 KiB まで）。`null` か空文字で消します。値の決まりは [GitHub の「書き込み」](github.md#書き込みフィールドを変える)。
   - その場で GitHub に送り、結果は Asana と同じ形（`sent`・`note`）です。送れなければ積んで、次の同期で送ります（`note` に理由）。
-  - `custom_fields` 以外の引数（`name`・`completed` など）と `add_missing_options` は断ります。`gh:PR_…`・`gh:PVT_…`、キャッシュに無い Item、変える権利の無い Project（`can_update` が false）、定義に無いフィールド・選択肢も、GitHub に何も送らずに断ります。
+  - `custom_fields` 以外の引数（`name`・`completed` など）と `add_missing_options`・`append_custom_fields`・`dry_run`・`confirm` は断ります。`gh:PR_…`・`gh:PVT_…`、キャッシュに無い Item、変える権利の無い Project（`can_update` が false）、定義に無いフィールド・選択肢も、GitHub に何も送らずに断ります。
   - 1 つのサーバーで 1 時間に 60 個（1 回で 3 つ変えれば 3 個）まで。超えたら積まずに「1 時間に GitHub に書ける回数 (60) を超えました」で断ります。
   - 書き手はサーバーが決めます（`mcp:<クライアントの名前>`）。引数で渡すことはできません。
   - `asagao hook allow-local-only`（手元だけの書き込みを確認なしにするフック）は、`gh:` への書き込みを許可しません。Claude Code の確認か、利用者が許可した設定に任せます。
@@ -342,6 +362,13 @@ Asana tasks from a local cache that asagao keeps in sync.
 - Put a task in Asana only when other people should see it, or the user asks. send_to_asana
   moves a local-only task to Asana; show the user its dry_run first, and never send drafts
   on your own. Comments stay local unless include_comments is true.
+- Custom fields: to add a pull request URL (or any text) to a text field, use update_task's
+  append_custom_fields rather than rewriting the value; it does not overwrite what others added.
+  When the user wants to check a field change first, call update_task with dry_run: true, show
+  them each before and after, and when they agree call it again with the same arguments and the
+  confirm it returned: it is written only while before and after are unchanged, and not sent if
+  Asana's value changed meanwhile (sent: false; dry_run again). confirm is a hash of the change,
+  not the user's approval (unlike send_to_github's token): never pass it as if they agreed.
 - copy_to_local copies an Asana task into a local project (it does not change Asana).
 - Task and project arguments accept a gid. Projects also accept a name or a unique part of it.
 - Dates are YYYY-MM-DD, or relative: today, tomorrow, yesterday, +7d, -3d.

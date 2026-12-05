@@ -92,6 +92,9 @@ type PushAPI interface {
 	Tag(ctx context.Context, gid string) (*model.Tag, error)
 	Tags(ctx context.Context, workspaceGID string) ([]model.Tag, error)
 	Task(ctx context.Context, gid string) (*model.Task, error)
+	// TaskCustomFields reads only a task's custom field values (a task read without them,
+	// Task.Partial, Issue #165).
+	TaskCustomFields(ctx context.Context, gid string) (*model.Task, error)
 	Tasks(ctx context.Context, tq model.TaskQuery) ([]model.Task, error)
 	TasksByGID(ctx context.Context, gids []string) (tasks []model.Task, gone []string, err error)
 	TimeEntries(ctx context.Context, taskGID string) ([]model.TimeEntry, error)
@@ -134,6 +137,9 @@ type PushStore interface {
 	DeleteGoneTasks(ctx context.Context, gids []string) (int64, error)
 	DiscardDeletedTask(ctx context.Context, taskGID string, reason string, now time.Time) ([]readmodel.Discard, error)
 	DiscardGoneOp(ctx context.Context, id int64, reason string, now time.Time) (readmodel.Discard, error)
+	// DiscardChangedFieldOp drops a confirmed custom field change whose value in Asana is
+	// no longer the one confirmed; the field's local value becomes Asana's (Issue #165).
+	DiscardChangedFieldOp(ctx context.Context, id int64, reason string, value any, display string, now time.Time) (readmodel.Discard, error)
 	// DiscardRejectedSend drops an entry Asana refused when it sends local-only data (it
 	// goes back there); handled is false for any other entry. cause is Asana's answer.
 	DiscardRejectedSend(ctx context.Context, id int64, cause string, now time.Time) (readmodel.Discard, bool, error)
