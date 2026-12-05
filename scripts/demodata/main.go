@@ -7,6 +7,10 @@
 //	go run ./scripts/demodata -db "$tmp/data/asagao/store.db"
 //	XDG_DATA_HOME=$tmp/data XDG_CONFIG_HOME=$tmp/config go run ./cmd/asagao --offline
 //
+// With -article, the store is for the screenshots of an article (scripts/demodata/try.sh
+// -article): My Tasks starts with トップページのデザインを確定する, due today, with a question
+// from a colleague and the user's own note on the desk, not sent to Asana.
+//
 // The dates are relative to today, so the screen looks the same whenever it is taken.
 // It refuses a store that already exists, so that it cannot touch a real one.
 package main
@@ -30,18 +34,19 @@ import (
 
 func main() {
 	db := flag.String("db", "", "path of the new store.db (must not exist)")
+	article := flag.Bool("article", false, "add the data of the screenshots of an article (a question and a local note on the first task of My Tasks)")
 	flag.Parse()
 	if *db == "" {
 		fmt.Fprintln(os.Stderr, "demodata: -db is required")
 		os.Exit(2)
 	}
-	if err := run(context.Background(), *db, time.Now()); err != nil {
+	if err := run(context.Background(), *db, time.Now(), *article); err != nil {
 		fmt.Fprintln(os.Stderr, "demodata:", err)
 		os.Exit(1)
 	}
 }
 
-func run(ctx context.Context, path string, now time.Time) error {
+func run(ctx context.Context, path string, now time.Time, article bool) error {
 	if _, err := os.Stat(path); err == nil {
 		return fmt.Errorf("%s already exists (give the path of a new store)", path)
 	}
@@ -53,12 +58,19 @@ func run(ctx context.Context, path string, now time.Time) error {
 		return err
 	}
 	defer st.Close()
-	if err := seed(ctx, st, now); err != nil {
+	if err := seed(ctx, st, now, article); err != nil {
 		return err
 	}
 	// What is deleted of the desk is kept next to the store, where the TUI looks for it
 	// (<data>/asagao/backups), so that 手元の動き can put it back.
-	return seedDesk(ctx, st, filepath.Join(filepath.Dir(path), "backups"), now)
+	backups := filepath.Join(filepath.Dir(path), "backups")
+	if err := seedDesk(ctx, st, backups, now); err != nil {
+		return err
+	}
+	if article {
+		return seedArticle(ctx, st, backups, now)
+	}
+	return nil
 }
 
 const (
@@ -66,7 +78,14 @@ const (
 	me = "9000000000000100"
 )
 
-func seed(ctx context.Context, st *store.Store, now time.Time) error {
+// topGID is トップページのデザインを確定する, the task of the detail in the screenshots.
+const topGID = "9000000000004001"
+
+// articleNote is the user's note on topGID: on the desk with -article, else queued in the
+// outbox as a comment (not both, so that the detail does not show it twice).
+const articleNote = "実装の担当に共有しました。"
+
+func seed(ctx context.Context, st *store.Store, now time.Time, article bool) error {
 	day := func(d int) string { return now.AddDate(0, 0, d).Format("2006-01-02") }
 	ref := func(gid, name string) *model.Ref { return &model.Ref{GID: gid, Name: name} }
 	people := []model.User{
@@ -154,7 +173,12 @@ func seed(ctx context.Context, st *store.Store, now time.Time) error {
 		build  = "9000000000002003"
 		launch = "9000000000002004"
 	)
-	top := task("9000000000004001", "トップページのデザインを確定する", design, 0, day(2))
+	// With -article, top is the only task of My Tasks due today, so that it comes first.
+	topDue, todayDue := day(2), day(0)
+	if article {
+		topDue, todayDue = day(0), day(1)
+	}
+	top := task(topGID, "トップページのデザインを確定する", design, 0, topDue)
 	top.StartOn = day(-3)
 	top.Notes = "来週の定例までに、トップページのデザインを 1 案に絞ります。\n\n- ヒーロー画像は 2 案から選ぶ\n- スマートフォンでの見え方を確かめる\n- 確定したら実装のタスクに渡す"
 	top.HTMLNotes = "<body>来週の定例までに、トップページのデザインを <strong>1 案</strong>に絞ります。\n<ul><li>ヒーロー画像は 2 案から選ぶ</li><li>スマートフォンでの見え方を確かめる</li><li>確定したら実装のタスクに渡す</li></ul></body>"
@@ -196,27 +220,34 @@ func seed(ctx context.Context, st *store.Store, now time.Time) error {
 		return t
 	}
 	tasks = append(tasks,
-		other("9000000000004201", "アプリのレビュー依頼に返事をする", 1, day(0)),
+		other("9000000000004201", "アプリのレビュー依頼に返事をする", 1, todayDue),
 		other("9000000000004202", "面接の日程を調整する", 3, day(1)),
 		other("9000000000004203", "勉強会の資料をまとめる", 4, day(4)),
 	)
 	if err := st.UpsertTasks(ctx, tasks); err != nil {
 		return err
 	}
-	if err := st.ReplaceStories(ctx, top.GID, []model.Story{
+	stories := []model.Story{
 		{GID: "9000000000005001", Type: "system", ResourceSubtype: "assigned", Text: "山田 花子 に割り当てました", CreatedBy: who(0), CreatedAt: created},
 		{GID: "9000000000005002", Type: "comment", ResourceSubtype: "comment_added", Text: "ヒーロー画像の 2 案を並べました。B 案が良さそうです。", HTMLText: "<body>ヒーロー画像の 2 案を並べました。B 案が良さそうです。</body>", CreatedBy: who(3), CreatedAt: now.AddDate(0, 0, -1)},
 		{GID: "9000000000005003", Type: "comment", ResourceSubtype: "comment_added", Text: "ありがとうございます。B 案で進めましょう。", HTMLText: "<body>ありがとうございます。B 案で進めましょう。</body>", CreatedBy: who(0), CreatedAt: now.Add(-3 * time.Hour)},
-	}, now); err != nil {
+	}
+	if article { // a colleague's question, for the article
+		const q = "来週の公開に合わせて、画像の差し替えはいつまでに必要ですか？"
+		stories = append(stories, model.Story{GID: "9000000000005004", Type: "comment", ResourceSubtype: "comment_added", Text: q, HTMLText: "<body>" + q + "</body>", CreatedBy: who(1), CreatedAt: now.Add(-time.Hour)})
+	}
+	if err := st.ReplaceStories(ctx, top.GID, stories, now); err != nil {
 		return err
 	}
-	return seedOutbox(ctx, st, now, day)
+	return seedOutbox(ctx, st, now, day, article)
 }
 
 // seedOutbox queues a few changes, as if made offline, for the screenshot of the outbox
 // (!): some waiting to be sent, one in conflict with a change made in Asana, and one that
-// Asana refused. They stay local: the screenshots run with --offline.
-func seedOutbox(ctx context.Context, st *store.Store, now time.Time, day func(int) string) error {
+// Asana refused. They stay local: the screenshots run with --offline. The comment
+// (articleNote) is not queued with -article, where the same words are the user's note on
+// the desk (seedArticle).
+func seedOutbox(ctx context.Context, st *store.Store, now time.Time, day func(int) string, article bool) error {
 	changes := []struct {
 		gid     string
 		changes map[string]any
@@ -230,8 +261,10 @@ func seedOutbox(ctx context.Context, st *store.Store, now time.Time, day func(in
 			return err
 		}
 	}
-	if _, err := st.AddCommentLocal(ctx, "9000000000004001", "実装の担当に共有しました。", store.UserRef{GID: me, Name: "山田 花子"}, now); err != nil {
-		return err
+	if !article {
+		if _, err := st.AddCommentLocal(ctx, topGID, articleNote, store.UserRef{GID: me, Name: "山田 花子"}, now); err != nil {
+			return err
+		}
 	}
 	ops, err := st.ListOps(ctx)
 	if err != nil {
@@ -349,6 +382,14 @@ func seedDesk(ctx context.Context, st *store.Store, backups string, now time.Tim
 	how := "キャッシュを読み直す処理を足す"
 	_, e = ai(2*time.Minute).UpdateTask(ctx, patch, desk.TaskChanges{NotesMD: &how})
 	keep("", e)
+	return err
+}
+
+// seedArticle adds, for -article, the user's note on topGID: a comment of its thread on the
+// desk (written in the TUI), which stays local and is not sent to Asana.
+func seedArticle(ctx context.Context, st *store.Store, backups string, now time.Time) error {
+	d := wire.UseCases(st).WithDesk(desk.ByTUI, backups).Desk(func() time.Time { return now.Add(-10 * time.Minute) })
+	_, err := d.AddComment(ctx, topGID, articleNote)
 	return err
 }
 

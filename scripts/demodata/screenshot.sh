@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
-# Takes the screenshots in docs/images (tui.png, tui-*.png): the TUI on a store of made-up data (scripts/demodata), in a
-# temporary directory, so that no real store, setting or token is read or shown.
+# Takes the screenshots in docs/images (tui.png, tui-*.png) and the GIF of the README
+# (demo.gif): the TUI on a store of made-up data (scripts/demodata), in a temporary
+# directory, so that no real store, setting or token is read or shown.
 #
 #	brew install vhs && brew install --cask font-udev-gothic
 #	scripts/demodata/screenshot.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-dir=$(mktemp -d)
-trap 'rm -rf "$dir"' EXIT
-go build -o "$dir/bin/asagao" ./cmd/asagao
-go run ./scripts/demodata -db "$dir/data/asagao/store.db"
-mkdir -p "$dir/config" "$dir/cache" "$dir/home"
-export ASAGAO_DEMO_DIR=$dir
-# asagao in the recording reads only the temporary directories (the tape sets HOME too).
-PATH="$dir/bin:$PATH" XDG_DATA_HOME="$dir/data" XDG_CONFIG_HOME="$dir/config" \
-	XDG_CACHE_HOME="$dir/cache" vhs scripts/demodata/screenshot.tape
+# shellcheck source=scripts/demodata/env.sh
+source scripts/demodata/env.sh
+# asagao in the recordings reads only the temporary directories (the tapes set HOME too).
+vhs scripts/demodata/screenshot.tape
+# The GIF starts from a new store, not from what the screenshots changed.
+rm -rf "$ASAGAO_DEMO_DIR/data" "$ASAGAO_DEMO_DIR/config" "$ASAGAO_DEMO_DIR/cache" "$ASAGAO_DEMO_DIR/home"
+go run ./scripts/demodata -db "$ASAGAO_DEMO_DIR/data/asagao/store.db"
+mkdir -p "$ASAGAO_DEMO_DIR/config" "$ASAGAO_DEMO_DIR/cache" "$ASAGAO_DEMO_DIR/home"
+vhs scripts/demodata/demo.tape
+echo "docs/images/demo.gif: $(du -h docs/images/demo.gif | cut -f1) (keep it under 2MB)"

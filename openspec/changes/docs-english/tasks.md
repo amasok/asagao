@@ -6,10 +6,10 @@
 
 触るファイル: `scripts/demodata/main.go` (`main` のフラグ、`seed` の `top` の期限、`seedOutbox` のコメント、`seedDesk` のあとに `seedArticle` を足す)、`scripts/demodata/main_test.go` (新)、`scripts/demodata/env.sh` (新)、`scripts/demodata/screenshot.sh`、`scripts/demodata/try.sh` (新)、`scripts/demodata/demo.tape` (新)、`docs/images/demo.gif` (新)
 
-- [ ] 1.1 `-article`: `top` の期限を今日にし、ほかの今日のタスクを明日以降へ (My Tasks の先頭が `top` になる)。`top` に架空の人の質問のコメント (`ReplaceStories`)、手元の会話に送っていない発言「実装の担当に共有しました。」(`app.Desk.AddComment`、書き手は TUI)。`-article` のときは `seedOutbox` の同じ文のコメントを積まない。`-article` なしは今と同じ
-- [ ] 1.2 テスト (`main_test.go`): 一時フォルダに `-article` で作った store で、My Tasks の先頭が `top`、`top` にコメントと手元の発言が 1 件ずつ、outbox に同じ文のコメントがない。`-article` なしでは今と同じ件数
-- [ ] 1.3 一時フォルダを作る部分を `env.sh` に分け、`screenshot.sh` と `try.sh` (`-article` を渡せる。TUI を開くだけ) から使う
-- [ ] 1.4 `demo.tape` で `docs/images/demo.gif` を作る (15〜25 秒、2MB 以内)。`screenshot.sh` が続けて動かし、大きさを表示する。データに本物の人・会社の名前がない
+- [x] 1.1 `-article`: `top` の期限を今日にし、ほかの今日のタスクを明日以降へ (My Tasks の先頭が `top` になる)。`top` に架空の人の質問のコメント (`ReplaceStories`)、手元の会話に送っていない発言「実装の担当に共有しました。」(`app.Desk.AddComment`、書き手は TUI)。`-article` のときは `seedOutbox` の同じ文のコメントを積まない。`-article` なしは今と同じ
+- [x] 1.2 テスト (`main_test.go`): 一時フォルダに `-article` で作った store で、My Tasks の先頭が `top`、`top` にコメントと手元の発言が 1 件ずつ、outbox に同じ文のコメントがない。`-article` なしでは今と同じ件数
+- [x] 1.3 一時フォルダを作る部分を `env.sh` に分け、`screenshot.sh` と `try.sh` (`-article` を渡せる。TUI を開くだけ) から使う
+- [x] 1.4 `demo.tape` で `docs/images/demo.gif` を作る (15〜25 秒、2MB 以内)。`screenshot.sh` が続けて動かし、大きさを表示する。データに本物の人・会社の名前がない
 
 ## 2. 文書の並べ替えと README (design.md 2・3・6 章)
 
