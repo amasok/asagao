@@ -13,12 +13,13 @@ import (
 
 // mcpDocs are the documents of the MCP server: where the tool tables are (the section
 // under the heading tools, the tables whose first column is headed toolColumn) and where
-// the instructions are (the section under the heading instructions). docs/en/mcp.md comes
-// with stage 4 of docs-english.
+// the instructions are (the section under the heading instructions). The Japanese page is
+// the original, and docs/en/mcp.md its English version (docs-english, design.md 5 章).
 var mcpDocs = []struct {
 	path, tools, toolColumn, instructions string
 }{
 	{path: "docs/mcp.md", tools: "ツール", toolColumn: "ツール", instructions: "instructions"},
+	{path: "docs/en/mcp.md", tools: "Tools", toolColumn: "Tool", instructions: "instructions"},
 }
 
 // docSection is the part of doc under the heading "## "+title, up to the next "## "

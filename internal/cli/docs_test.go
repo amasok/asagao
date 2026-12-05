@@ -29,6 +29,9 @@ func TestDocsCommandsExist(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if len(m) == 0 {
+			t.Fatalf("no documents match %s: the check would read nothing there", pattern)
+		}
 		files = append(files, m...)
 	}
 	checkDocs(t, func() *cobra.Command { return NewRoot(Wiring{}) }, files, docsSkip)

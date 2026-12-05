@@ -45,9 +45,9 @@
 
 触るファイル (案 B のとき): `docs/en/README.md`・`docs/en/getting-started.md`・`docs/en/troubleshooting.md`・`docs/en/mcp.md`・`docs/en/agents.md` (新)、`internal/mcpserver/docs_test.go`・`internal/cli/docs_test.go` (`docs/en/` を読む)、`README.md`・`docs/README.md` のリンク (docs/en へ差し替え)、`CLAUDE.md` (守ることに 1 行)
 
-- [ ] 4.1 英語版を書く。日本語だけのページへのリンクには `(Japanese)` を付ける
-- [ ] 4.2 照合のテストが `docs/en/` も読む
-- [ ] 4.3 確かめる: README.md → docs/en/getting-started.md だけを読んで、一時フォルダ (`XDG_*` を向けた) で、`fakeasana` を相手にしたテスト (3b.2) と同じ手順を英語だけでたどれる (本物のトークンは使わない)
+- [x] 4.1 英語版を書く。日本語だけのページへのリンクには `(Japanese)` を付ける
+- [x] 4.2 照合のテストが `docs/en/` も読む
+- [x] 4.3 確かめる: README.md → docs/en/getting-started.md だけを読んで、一時フォルダ (`XDG_*` を向けた) で、`fakeasana` を相手にしたテスト (3b.2) と同じ手順を英語だけでたどれる (本物のトークンは使わない)
 
 ## 5. 公開の準備 (design.md 8 章)
 

@@ -9,7 +9,7 @@
 <sub>The projects, tasks and people in the recording are made up ([scripts/demodata](scripts/demodata/try.sh)).</sub>
 
 > [!NOTE]
-> CLI help, the first-run messages (`auth login`, `sync`) and the MCP server are in English. The TUI, the other CLI messages and the documentation are in Japanese for now.
+> CLI help, the first-run messages (`auth login`, `sync`) and the MCP server are in English, and so are the [getting started, MCP, AI agent and troubleshooting pages](docs/en/README.md). The TUI, the other CLI messages and the other pages are in Japanese for now.
 
 ## Features
 
@@ -74,7 +74,7 @@ asagao sync
 asagao                    # the TUI; press space or ? for the keys, q to quit
 ```
 
-The token is kept in the keychain. Where there is no keychain (Linux without Secret Service, for example), or for OAuth and 1Password, see [getting started](docs/getting-started.md) (Japanese).
+The token is kept in the keychain. Where there is no keychain (Linux without Secret Service, for example), or for OAuth and 1Password, see [getting started](docs/en/getting-started.md).
 
 ## Three ways in
 
@@ -82,11 +82,12 @@ The token is kept in the keychain. Where there is no keychain (Linux without Sec
 |---|---|---|---|
 | TUI | Reading and changing tasks by keyboard | `asagao` | [docs/tui.md](docs/tui.md) (Japanese) |
 | CLI | Scripts, `--json` | `asagao --help` | [docs/cli.md](docs/cli.md) (Japanese) |
-| MCP | Claude Code and other agents | `claude mcp add asana -- asagao mcp` (`--read-only` to only read) | [docs/mcp.md](docs/mcp.md) (Japanese) |
+| MCP | Claude Code and other agents | `claude mcp add asana -- asagao mcp` (`--read-only` to only read) | [docs/en/mcp.md](docs/en/mcp.md), [for AI agents](docs/en/agents.md) |
 
 ## Documentation
 
-All of the documentation is in [docs/README.md](docs/README.md) (Japanese): getting started, each way in, sync and offline, local-only tasks, GitHub, and troubleshooting.
+- In English: [docs/en/README.md](docs/en/README.md): getting started, the MCP server, using asagao from AI agents, and troubleshooting.
+- All of it, in Japanese: [docs/README.md](docs/README.md) (Japanese): each way in, sync and offline, local-only tasks, GitHub, and more.
 
 ## License
 

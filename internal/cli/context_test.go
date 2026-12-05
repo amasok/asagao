@@ -247,4 +247,18 @@ func TestAgentGuideInDocs(t *testing.T) {
 			t.Errorf("docs/agents.md lacks %q", want)
 		}
 	}
+	// The English version (docs-english, design.md 5 章) has the same guide and the same
+	// section.
+	en, err := os.ReadFile(filepath.Join("..", "..", "docs", "en", "agents.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(en), agentGuide) {
+		t.Error("docs/en/agents.md does not have the text of agent-guide (update it from `asagao agent-guide`)")
+	}
+	for _, want := range append([]string{"## Use local-only tasks for working notes", desk.ActorEnv + "=agent", "list_tasks", `"where": "local"`}, desk.AgentEnvs...) {
+		if !strings.Contains(string(en), want) {
+			t.Errorf("docs/en/agents.md lacks %q", want)
+		}
+	}
 }
