@@ -56,6 +56,7 @@ token    = "store"                         # "store"（auth login で保存し�
 repos    = ["amasok/asagao", "amasok/web"] # 見るリポジトリ（owner/name、30 個まで）。ここの PR はすべて見る
 involves = true                            # 自分が関わる PR（作った・レビューを頼まれた・メンションされた…）も探す。既定 true
 projects = ["amasok/1", "my-org/5"]        # 同期する GitHub Projects（owner/番号、10 個まで。下の「Projects」）
+pr_field = "PR"                            # PR の URL を書く Asana のテキストの欄の名前か gid（下の「PR 欄との食い違い」）。既定 "PR"
 ```
 
 - `repos` が空で `involves = false` でも、ログインしていれば手で結んだ PR は取り直します。
@@ -96,6 +97,61 @@ PR のタイトル・本文・ブランチ名にタスクを書けば、同期�
 - TUI の詳細では `外の人の PR (@name)`、一覧の印では ` 外`、CLI では `[外の人 @name]`、MCP では `"external": true` と出します。
 - 外の人の文は、内の人の PR に付いたレビューやコメントからも入ります。そのため、外の人が書いたレビューとコメントには、1 つずつ頭に `[外の人]` を付けます（MCP では、そのレビュー・コメントの `"external": true`）。
 - 結ばれたくなければ、上の「外す」で外してください。
+
+### PR 欄との食い違い
+
+PR の本文にタスクの URL を書き、タスクの「PR」カスタムフィールド（PR 欄）にも PR の URL を書く運用では、片方を書き忘れても気づけません。asagao は、タスクに結び付いた PR と PR 欄の PR を比べて、片方にだけあるものを出します。読むだけで、PR 欄にも PR にも書き込みません。
+
+- **PR 欄**: 型がテキストで、名前が `[github] pr_field`（既定 `"PR"`）と同じ欄です（前後の空白を除き、大文字小文字を区別しません）。`pr_field` が数字だけなら、欄の gid として比べます。名前の合う欄が 2 つ以上あれば、まとめて 1 つの PR 欄として読みます。
+- **比べるとき**: GitHub を使っていて、Asana のタスクに PR 欄が付いている（値が空でもよい）ときだけです。手元のタスク（`desk:`）と GitHub の Item（`gh:`）は比べません。
+- **結び付きだけ**（`only_linked`）: 結び付いた PR（本文・タイトル・ブランチ名から読んだものと、手で結んだもの）のうち、PR 欄に無いもの。マージせずに閉じた PR は出しません。
+- **PR 欄だけ**（`only_in_field`）: PR 欄の PR のうち、結び付いていないもので、asagao のキャッシュにあるものだけです。見るリポジトリの外の PR・30 日より前の PR・つないだ直後でまだ取っていない PR は、asagao には分からないので比べません。取り込み待ちの結び付きがあるタスクでも出しません（次の同期で分かります）。
+
+出る場所:
+
+| 入り口 | 出し方 |
+|---|---|
+| TUI | 詳細の「プルリクエスト」の節に `! PR 欄と食い違い: 結び付きだけ owner/repo#12 / PR 欄だけ owner/repo#13`（結び付いた PR が無くても節を出します。一覧には出しません） |
+| CLI | `task show` の「プルリクエスト:」に同じ行。`task show --json`・`task list --json`（`--output` も）は `pr_field_mismatch` |
+| MCP | `get_task`・`list_tasks` の `pr_field_mismatch` |
+
+`search_tasks`・CLI の `search`・`task list` の文字の出力には出しません（キーが無いのは「比べていない」という意味です）。食い違いが無いときもキーを出しません。
+
+```json
+"pr_field_mismatch": {
+  "field": "PR",
+  "only_linked":   ["https://github.com/owner/repo/pull/12"],
+  "only_in_field": ["https://github.com/owner/repo/pull/13"]
+}
+```
+
+`field` は合った欄の Asana での名前、`more_linked` は `only_linked` に入りきらなかった数（20 個まで出します）。URL は PR 欄の値を写さず、asagao が `https://github.com/<owner>/<repo>/pull/<番号>` と組み直したものです。
+
+**PR 欄の書き方**: 読めるのは、`https://github.com/<owner>/<repo>/pull/<番号>`（`http://`・`www.`・スキーム無しも可、`/files` などの続きも可）と `<owner>/<repo>#<番号>` の 2 つの形だけです。Issue の URL・GitHub Enterprise・短縮 URL・`#12` だけのものは無視します。URL の前後は空白か改行で区切ってください。次の書き方は読みません。
+
+```text
+PR:https://github.com/owner/repo/pull/12      ← 「:」に続けて書いている
+対応、https://github.com/owner/repo/pull/12    ← 「、」に続けて書いている
+対応　https://github.com/owner/repo/pull/12    ← 全角の空白で区切っている
+https://github.com/owner/repo/pull/12,https://github.com/owner/repo/pull/13   ← 「,」「;」だけで区切っている (2 つ目)
+```
+
+読める書き方の例:
+
+```text
+https://github.com/owner/repo/pull/12
+https://github.com/owner/repo/pull/13 owner/web#4
+PR: https://github.com/owner/repo/pull/12
+```
+
+- 読むのは値の先頭 4 KiB までと、PR 20 個までです。それを超える分は読まず、そのときは「結び付きだけ」を出しません（確かめきれないため）。
+- リポジトリの名前を変えた・移したあとの古い URL は、別の PR として食い違いに出ます（GitHub は転送しますが、asagao は追いません）。PR 欄の URL を新しい名前に直してください。
+
+**困ったとき**:
+
+- 何も出ない: 欄の名前が `pr_field` と合っているかを、`asagao task show <gid> --json` の `custom_fields` で確かめてください。型がテキストでない欄は比べません。
+- 「PR」という名前の欄を別の意味で使っている: `pr_field` に、どの欄にも無い名前を入れれば比べなくなります。
+- `pr_field` を変えたら、TUI と MCP サーバー（`asagao mcp`）を起動し直してください。動いている間は設定を読み直しません。
 
 ## 印の意味（TUI の一覧）
 

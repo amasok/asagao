@@ -255,6 +255,7 @@ Asana のタスクを、説明・サブタスク・コメントごと手元に�
 GitHub を使っているとき（[GitHub の PR を見る](github.md)）だけ、次のものが返ります。使っていなければキーごと出ません。
 
 - **`get_task` の `pull_requests`**: タスクに結び付いた PR。要素は `id`（`gh:…`）・`repo`・`number`・`title`・`url`（asagao が `https://github.com/<repo>/pull/<番号>` と組んだもの。GitHub が返す URL は使いません）・`state`（`draft`・`open`・`merged`・`closed`）・`review_decision`・`author`・`author_association`・`reviews`・`requested`・`unresolved_threads`・`ci`・`external`（リポジトリの外の人の PR）・`link`（`text`: PR の本文などから読んだ、`manual`: 手で結んだ）・`actor`（手で結んだ書き手）・`missing`（GitHub で見つからない）・`fetched_at`。結んだがまだ取れていない PR は `pending: true` で `id` だけです。
+- **`get_task`・`list_tasks` の `pr_field_mismatch`**: タスクに結び付いた PR と、タスクの「PR」欄（設定 `[github] pr_field`）に書いた PR の食い違い。`field`（欄の名前）・`only_linked`（結び付いているが欄に無い PR の URL、20 個まで）・`more_linked`（残りの数）・`only_in_field`（欄にあるが結び付いていない PR の URL。asagao のキャッシュにある PR だけ）。食い違いが無い・比べないときはキーごと出ません。`list_tasks` は `group_by`・`include_subtasks` のどの形でも出します。`search_tasks` には出ません。読み方と決まりは [PR 欄との食い違い](github.md#pr-欄との食い違い)。
 - **`get_pull_request_reviews`**: 引数は `task` か `pull_request` のどちらか 1 つ（両方・どちらも無しはエラー）と `include_resolved`（既定 false）。返り値は `{"pull_requests": [...], "note": ""}` で、要素は PR の欄に、人ごとのレビュー（`reviews` の `body`・`submitted_at`）と、スレッド（`threads`: `path`・`line`・`resolved`・`outdated`・`comments` の `author`・`created_at`・`body`）、`details_fetched_at`・`tasks` を足したもの。
   - 読めるのは、asagao が取った PR（タスクに結び付いたもの・見るリポジトリのもの）だけです。ほかの PR は「この PR は asagao が取っていません。`asagao pr link` で結び付けてください」と断ります（トークンで見える任意の非公開の PR を読ませないため）。
   - GitHub につながれば取り直してから返します（同じ PR は 1 分に 1 回まで）。つながらなければキャッシュから返し、`note` に「GitHub につながらないので 2 時間前の情報です」と書きます。
@@ -481,6 +482,10 @@ upload_dirs = ["~/Documents/見積", "/Volumes/share/資料"]
 - **`--read-only` で起動していても `out` は書けます。** `--read-only` は Asana とキャッシュを変えないための守りで、`--out-dir` は利用者が起動の引数で決めたものだからです。
 - `--out-dir` を付けると、`list_tasks`・`get_task` は読み取りだけのツール（`readOnlyHint`）ではなくなります。Claude Code の許可で `list_tasks` を「毎回聞かずに許可」にしていると、AI が聞かずにこのフォルダへ書けます（書けるのは上の決まりの範囲だけです）。
 - `--out-dir` を付けないと、`out` を付けた呼び出しは断ります。Windows では `--out-dir` は使えません。
+
+## 人の名前を伏せる（`redact`）
+
+`list_tasks`・`search_tasks`・`get_task` に `redact: true` を渡すと、結果の人の名前を役割の言葉に置き換え、人の gid を外します（`out` で書くファイルも同じ）。置き換えは CLI の `--redact` と同じです（[CLI](cli.md)）。担当者・フォロワー・コメント（`comments[].author`）と活動の書き手・`people` のカスタムフィールド・GitHub の作成者・担当者・レビュアーが対象で、自分は「自分」になります（`comments[].mine` は残ります）。コメントでない活動の文は空にします。説明・コメントの本文とタスクの名前、添付の `local_path` や GitHub のリポジトリ・URL に入ったアカウント名はそのままです。`list_tasks` の `group_by: "assignee"` とは一緒に使えません。
 
 ## Docker Sandboxes（sbx）の中の Claude Code から使う
 

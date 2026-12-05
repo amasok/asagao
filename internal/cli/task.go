@@ -163,6 +163,9 @@ func (a *app) taskListCmd() *cobra.Command {
 			if subtasks && groupBy != "" {
 				return errors.New("--include-subtasks と --group-by は一緒に使えません")
 			}
+			if err := a.checkRedact(output); err != nil {
+				return err
+			}
 			if subtasks && where != usecase.WhereAsana {
 				return errors.New("--include-subtasks は Asana のタスクだけで使えます（--where は asana か省く）")
 			}
@@ -187,6 +190,10 @@ func (a *app) taskListCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			rd, err := a.redactor(ctx, st)
+			if err != nil {
+				return err
+			}
 			tf := &list.Filter
 			tf.Subtype = subtype
 			local := !usecase.Can(tf.ProjectGID, capability.OpFetch)
@@ -208,6 +215,10 @@ func (a *app) taskListCmd() *cobra.Command {
 					fmt.Fprintf(cmd.ErrOrStderr(), "注意: %d 段より深いサブタスクは出していません\n", readmodel.MaxAncestors)
 				}
 				if a.json || output != "" {
+					if err := st.App.Query().FillPRFieldMismatch(ctx, res.Tasks); err != nil {
+						return err
+					}
+					rd.Tasks(res.Tasks)
 					return a.writeJSON(cmd, output, res.Tasks, len(res.Tasks))
 				}
 				printTaskTree(cmd.OutOrStdout(), res.Tasks)
@@ -223,6 +234,9 @@ func (a *app) taskListCmd() *cobra.Command {
 				}
 				if grouping, err = st.App.Query().GroupBy(ctx, tf.ProjectGID, groupBy); err != nil {
 					return fmt.Errorf("--group-by: %w", err)
+				}
+				if rd != nil && grouping.Kind == usecase.GroupByAssignee {
+					return errors.New("--redact と --group-by assignee は一緒に使えません（グループの名前が人の名前になるため）")
 				}
 			}
 			limit := tf.Limit
@@ -240,17 +254,29 @@ func (a *app) taskListCmd() *cobra.Command {
 					tasks = tasks[:limit]
 					fmt.Fprintf(cmd.ErrOrStderr(), "注意: --limit の %d 件だけを分けています（グループとその件数は一部です）\n", limit)
 				}
+				if a.json || output != "" {
+					if err := st.App.Query().FillPRFieldMismatch(ctx, tasks); err != nil {
+						return err
+					}
+				}
 				groups, err := st.App.Query().GroupProjectTasks(ctx, tf.ProjectGID, grouping, tasks)
 				if err != nil {
 					return err
 				}
 				if a.json || output != "" {
+					for i := range groups {
+						rd.Tasks(groups[i].Tasks)
+					}
 					return a.writeJSON(cmd, output, groups, len(tasks))
 				}
 				printGroupedTasks(cmd.OutOrStdout(), groups, len(tasks))
 				return nil
 			}
 			if a.json || output != "" {
+				if err := st.App.Query().FillPRFieldMismatch(ctx, tasks); err != nil {
+					return err
+				}
+				rd.Tasks(tasks)
 				return a.writeJSON(cmd, output, tasks, len(tasks))
 			}
 			printTaskTable(cmd.OutOrStdout(), tasks)
@@ -264,6 +290,7 @@ func (a *app) taskListCmd() *cobra.Command {
 	cmd.Flags().StringVar(&typeArg, "type", "", "種類で絞る: milestone（マイルストーン）・approval（承認）・task（ふつうのタスク）")
 	cmd.Flags().BoolVar(&subtasks, "include-subtasks", false, "各タスクの下のサブタスク（孫以下も）を、すぐ後ろに並べる（Asana のタスクだけ）")
 	cmd.Flags().StringVarP(&output, "output", "o", "", "--json と同じ JSON をこのファイルに書き出す（0600 で作り、まるごと入れ替える。- は標準出力）")
+	a.registerRedact(cmd)
 	return cmd
 }
 
@@ -284,6 +311,9 @@ func (a *app) searchCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			where, err := whereFlag(whereArg, usecase.SearchWhere)
 			if err != nil {
+				return err
+			}
+			if err := a.checkRedact(""); err != nil {
 				return err
 			}
 			ctx := cmd.Context()
@@ -316,6 +346,11 @@ func (a *app) searchCmd() *cobra.Command {
 			}
 			noteUnapplied(cmd, res.Unapplied)
 			if a.json {
+				rd, err := a.redactor(ctx, st)
+				if err != nil {
+					return err
+				}
+				rd.Tasks(tasks)
 				return a.printJSON(tasks)
 			}
 			printTaskTable(cmd.OutOrStdout(), tasks)
@@ -325,6 +360,7 @@ func (a *app) searchCmd() *cobra.Command {
 	f.register(cmd, "any")
 	cmd.Flags().StringVar(&whereArg, "where", usecase.SearchWhere.String(), whereHelp)
 	cmd.Flags().BoolVar(&remote, "remote", false, "Asana でも探す（見つけたタスクはキャッシュに入る）")
+	a.registerRedact(cmd)
 	cmd.Flags().BoolVar(&offline, "offline", false, "Asana に問い合わせない（--project のタスクをまだ取得していなくても、その場で取りにいかない）")
 	return cmd
 }
@@ -369,6 +405,11 @@ func (a *app) searchRemote(cmd *cobra.Command, st *Local, list usecase.TaskList)
 		fmt.Fprintf(errw, "（Asana で %d 件見つかりました）\n", out.Found)
 	}
 	if a.json {
+		rd, err := a.redactor(ctx, st)
+		if err != nil {
+			return err
+		}
+		rd.Tasks(out.Tasks)
 		return a.printJSON(out.Tasks)
 	}
 	printTaskTable(cmd.OutOrStdout(), out.Tasks)
@@ -392,6 +433,9 @@ func (a *app) taskShowCmd() *cobra.Command {
 			"gid を省くと .asana.json のタスクを表示します。",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := a.checkRedact(""); err != nil {
+				return err
+			}
 			if len(args) == 0 {
 				c, err := a.repoContext()
 				if err != nil {
@@ -427,6 +471,11 @@ func (a *app) taskShowCmd() *cobra.Command {
 			if errors.Is(err, readmodel.ErrNotFound) && !local.Empty() { // gone from the cache: what is kept here
 				fmt.Fprintf(cmd.ErrOrStderr(), "注意: Asana のタスク %s はキャッシュにありません（Asana で消された、見えなくなった、など）。手元のものは残っています\n", args[0])
 				if a.json {
+					rd, err := a.redactor(ctx, st)
+					if err != nil {
+						return err
+					}
+					rd.Tasks(local.Subtasks) // their local values of people fields
 					return a.printJSON(withLocal(&readmodel.TaskDetail{TaskSummary: readmodel.TaskSummary{GID: args[0], Name: local.Name}}, nil, local))
 				}
 				fmt.Fprintf(cmd.OutOrStdout(), "%s  (%s)\n", desk.OneLine(local.Name), args[0])
@@ -450,18 +499,28 @@ func (a *app) taskShowCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			d.PRFieldMismatch = pulls.FieldMismatch
 			if a.json {
+				rd, err := a.redactor(ctx, st)
+				if err != nil {
+					return err
+				}
+				rd.Detail(d)
+				rd.Tasks(local.Subtasks)
 				if !local.Empty() {
 					var ps []readmodel.PullSummary
 					if len(pulls.Pulls) > 0 {
 						ps = pullSummaries(pulls.Pulls)
+						rd.Pulls(ps)
 					}
 					return a.printJSON(withLocal(d, ps, local))
 				}
 				if len(pulls.Pulls) == 0 {
 					return a.printJSON(d)
 				}
-				return a.printJSON(taskWithPulls{TaskDetail: d, PullRequests: pullSummaries(pulls.Pulls)})
+				ps := pullSummaries(pulls.Pulls)
+				rd.Pulls(ps)
+				return a.printJSON(taskWithPulls{TaskDetail: d, PullRequests: ps})
 			}
 			printTaskDetail(cmd.OutOrStdout(), d)
 			printTaskPulls(cmd.OutOrStdout(), pulls, time.Now())
@@ -470,6 +529,7 @@ func (a *app) taskShowCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&offline, "offline", false, "Asana に問い合わせず、ローカルストアだけで表示する")
+	a.registerRedact(cmd)
 	return cmd
 }
 
@@ -502,6 +562,11 @@ func (a *app) showDeskTask(cmd *cobra.Command, st *Local, g string, offline bool
 		}
 	}
 	if a.json {
+		rd, err := a.redactor(ctx, st)
+		if err != nil {
+			return err
+		}
+		rd.Detail(d)
 		return a.printJSON(d)
 	}
 	printTaskDetail(cmd.OutOrStdout(), d)

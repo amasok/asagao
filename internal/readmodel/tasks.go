@@ -5,6 +5,25 @@ import (
 	"github.com/amasok/asagao/internal/domain/gid"
 )
 
+// PRFieldMismatch is what only one side has of a task's linked pull requests and its PR
+// field (Issue #167): their URLs, built by asagao. MoreLinked is how many more only
+// linked ones there are than OnlyLinked lists.
+type PRFieldMismatch struct {
+	Field       string   `json:"field"`
+	OnlyLinked  []string `json:"only_linked,omitempty"`
+	OnlyInField []string `json:"only_in_field,omitempty"`
+	MoreLinked  int      `json:"more_linked,omitempty"`
+}
+
+// PRFieldValue is a task's PR field as the store reads it: the field's name (the first
+// one's, in the task's order of fields, when several match) and its value (theirs joined
+// by line breaks). Cut: a value was longer than the store reads of it.
+type PRFieldValue struct {
+	Field string
+	Text  string
+	Cut   bool
+}
+
 type MembershipView struct {
 	ProjectGID  string `json:"project_gid"`
 	ProjectName string `json:"project_name"`
@@ -53,6 +72,10 @@ type TaskSummary struct {
 	// CustomFields: in lists, the fields that have a value; in a task's detail, every field
 	// of the task (and of its projects), with the choices of enum fields.
 	CustomFields []CustomFieldView `json:"custom_fields,omitempty"`
+	// PRFieldMismatch is where the task's linked pull requests and its PR field differ
+	// (Issue #167); nil when they do not, or are not compared. Set by the reads that show
+	// it (app.Query.FillPRFieldMismatch), not by the store.
+	PRFieldMismatch *PRFieldMismatch `json:"pr_field_mismatch,omitempty"`
 	// Place is where the task is (Issue #107): Asana's (the zero value), or a local-only
 	// (desk:) task, kept on this computer and never sent to Asana (Issue #99). It is
 	// written in JSON as the "local_only" flag the views have always had (gid.Place).

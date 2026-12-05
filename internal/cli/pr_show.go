@@ -64,9 +64,10 @@ func maxTime(a, b time.Time) time.Time {
 }
 
 // printTaskPulls is `task show`'s section of the pull requests (nothing when GitHub is not
-// in use, or none is linked).
+// in use, or none is linked and its PR field names none that is not: Issue #167).
 func printTaskPulls(w io.Writer, v usecase.TaskPullsView, now time.Time) {
-	if len(v.Pulls) == 0 {
+	mismatch := format.PRFieldMismatch(v.FieldMismatch)
+	if len(v.Pulls) == 0 && mismatch == "" {
 		return
 	}
 	fmt.Fprintln(w, "\nプルリクエスト:")
@@ -75,6 +76,9 @@ func printTaskPulls(w io.Writer, v usecase.TaskPullsView, now time.Time) {
 		if p.URL != "" {
 			fmt.Fprintf(w, "    %s\n", p.URL)
 		}
+	}
+	if mismatch != "" {
+		fmt.Fprintf(w, "  %s\n", mismatch)
 	}
 	fmt.Fprintln(w, freshnessLine(v.GitHub, pullSummaries(v.Pulls), now))
 }

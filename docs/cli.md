@@ -27,7 +27,7 @@
 | コマンド | 内容 |
 |----------|------|
 | `task list [--offline] [--where asana\|local\|github\|all]` | タスク一覧（デフォルトは自分の未完了タスク。[`.asana.json`](agents.md#asanajson) があればそのプロジェクトの未完了タスク）。`--project` のタスクをまだ取っていなければ、その場で取る（`--offline` なら取らない）。`--where` で Asana のタスク（`asana`。既定）・[手元だけのタスク](local.md)（`local`）・[GitHub の Project の Item](#github-の-project)（`github`）・全部（`all`）を選ぶ |
-| `task show [<gid>] [--offline]` | タスク詳細（サブタスク・コメント込み）。オンラインなら最新を取得。gid を省くと `.asana.json` のタスク。手元のタスク（`desk:…`）は Asana に問い合わせない。GitHub を使っていて PR が結び付いていれば「プルリクエスト:」を足す（`--json` は `pull_requests`。[GitHub の PR](github.md)）。GitHub の Project の Item（`gh:PVTI_…`）なら、その詳細（[下](#github-の-project)）。Asana のタスクに手元のサブタスク・会話があれば「⌂ 手元のサブタスク」「⌂ 手元の会話」を足す（`--json` は `local_subtasks`・`local_thread`・`local_thread_total`） |
+| `task show [<gid>] [--offline]` | タスク詳細（サブタスク・コメント込み）。オンラインなら最新を取得。gid を省くと `.asana.json` のタスク。手元のタスク（`desk:…`）は Asana に問い合わせない。GitHub を使っていて PR が結び付いていれば「プルリクエスト:」を足す（`--json` は `pull_requests`。[GitHub の PR](github.md)）。PR と「PR」欄が食い違えば、その節に `! PR 欄と食い違い:` の行を足す（`--json` は `pr_field_mismatch`。`task list --json` にも出る。[PR 欄との食い違い](github.md#pr-欄との食い違い)）。GitHub の Project の Item（`gh:PVTI_…`）なら、その詳細（[下](#github-の-project)）。Asana のタスクに手元のサブタスク・会話があれば「⌂ 手元のサブタスク」「⌂ 手元の会話」を足す（`--json` は `local_subtasks`・`local_thread`・`local_thread_total`） |
 | `search <キーワード>... [--remote] [--where]` | タスク名・説明・コメントを全文検索（`--remote` で Asana も。[キャッシュにないタスクを探す](sync.md#キャッシュにないタスクを探す)）。`--where` の既定は `all`（手元と、同期している GitHub の Project の Item も探す） |
 
 `task list` と `search` の絞り込み:
@@ -53,6 +53,12 @@ asagao task list --project 試作 --type milestone --include-subtasks --all --js
 ```
 
 `task list --output <ファイル>` は、`--json` と同じ JSON をファイルに書き出し、件数とパスを標準エラーに出します（`--json` は付けなくてよい。`-` なら標準出力）。ファイルは自分だけが読める 0600 で、書き終えてから入れ替えるので、読み手が書きかけを読みません。シンボリックリンクには書きません。定期的に同期して書き出す例は [同期](sync.md#定期的に同期してファイルに書き出す) にあります。
+
+`task list`・`search`・`task show` に `--redact` を付けると、JSON の人の名前を役割の言葉に置き換え、人の gid を外します（メモや共有の場に置くため）。担当者は「自分」か「担当者」、フォロワーは「自分」か「フォロワー」、コメントと活動の書き手は「自分」か「書いた人」、GitHub の作成者・担当者・レビュアーは「作成者」「担当者」「レビュアー」、`people` のカスタムフィールドは人数（「2 人」）になります。コメントでない活動（「〜が担当にしました」など Asana が名前を入れて作る文）の文は空にします。説明・コメントの本文とタスクの名前はそのままです（本文の中の名前やメンションは残ります）。人を表すフィールドのほかは変えないので、添付の `local_path`（ホームのパス）や GitHub のリポジトリ・ブランチ・URL に入ったアカウント名は残ります。`--json`（`task list` は `--output` も）と一緒に使い、`--group-by assignee` とは使えません。
+
+```sh
+asagao task list --project 試作 --assignee any --redact --output tasks.json
+```
 
 日付は `YYYY-MM-DD` / `today` / `tomorrow` / `yesterday` / `+Nd` / `-Nd` で指定できます。
 

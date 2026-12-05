@@ -149,6 +149,11 @@ func (a *app) showGitHubItem(cmd *cobra.Command, st *Local, g string, offline bo
 		}
 	}
 	if a.json {
+		rd, err := a.redactor(ctx, st)
+		if err != nil {
+			return err
+		}
+		rd.Task(&t)
 		return a.printJSON(&readmodel.TaskDetail{TaskSummary: t, Subtasks: []readmodel.TaskSummary{}, Stories: []readmodel.StoryView{},
 			Attachments: []readmodel.AttachmentView{}, Followers: []readmodel.UserRef{},
 			Dependencies: []readmodel.DependencyView{}, Dependents: []readmodel.DependencyView{}})

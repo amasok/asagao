@@ -1,10 +1,13 @@
 package format
 
 import (
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/pullreq"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // GitHubLoginHelp is what to do about a GitHub login problem.
@@ -40,4 +43,40 @@ func GitHubFreshness(v readmodel.GitHubView, latest, now time.Time) (text string
 		return with("GitHub につながりません"), false
 	}
 	return "GitHub · " + pullreq.Ago(at, now), true
+}
+
+// PRFieldMismatch is the line of a task's linked pull requests that its PR field does not
+// name and the other way round (Issue #167): "! PR 欄と食い違い: 結び付きだけ o/r#12 /
+// PR 欄だけ o/r#13". Empty when there is none. Each pull request is shown in its short
+// form, read again from its URL (the URLs are asagao's, but are checked all the same).
+func PRFieldMismatch(m *readmodel.PRFieldMismatch) string {
+	if m == nil || (len(m.OnlyLinked) == 0 && len(m.OnlyInField) == 0) {
+		return ""
+	}
+	var parts []string
+	if len(m.OnlyLinked) > 0 {
+		s := "結び付きだけ " + shortPulls(m.OnlyLinked)
+		if m.MoreLinked > 0 {
+			s += " ほか " + strconv.Itoa(m.MoreLinked) + " 件"
+		}
+		parts = append(parts, s)
+	}
+	if len(m.OnlyInField) > 0 {
+		parts = append(parts, "PR 欄だけ "+shortPulls(m.OnlyInField))
+	}
+	return "! PR 欄と食い違い: " + strings.Join(parts, " / ")
+}
+
+// shortPulls are pull requests' URLs as "owner/repo#12" joined by spaces (a URL that is not
+// one of a pull request is shown on one line, without control characters).
+func shortPulls(urls []string) string {
+	out := make([]string, 0, len(urls))
+	for _, u := range urls {
+		if keys, _ := pullreq.ParseField(u); len(keys) == 1 {
+			out = append(out, keys[0].Repo+"#"+strconv.Itoa(keys[0].Number))
+			continue
+		}
+		out = append(out, Line(termsafe.String(u)))
+	}
+	return strings.Join(out, " ")
 }

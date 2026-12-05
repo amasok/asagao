@@ -31,7 +31,7 @@ func clampLimit(limit, def int) int {
 	return min(limit, maxLimit)
 }
 
-func (s *Server) listTasks(ctx context.Context, _ *mcp.CallToolRequest, in ListTasksInput) (*mcp.CallToolResult, TasksOutput, error) {
+func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.CallToolResult, TasksOutput, error) {
 	where, err := app.ParseWhere(in.Where, app.ListWhere)
 	if err != nil {
 		return nil, TasksOutput{}, err
@@ -72,6 +72,9 @@ func (s *Server) listTasks(ctx context.Context, _ *mcp.CallToolRequest, in ListT
 		if grouping, err = s.query().GroupBy(ctx, f.ProjectGID, in.GroupBy); err != nil {
 			return nil, TasksOutput{}, fmt.Errorf("group_by: %w", err)
 		}
+		if in.Redact && grouping.Kind == app.GroupByAssignee {
+			return nil, TasksOutput{}, errors.New("redact cannot be used with group_by assignee: the groups would be named by people")
+		}
 	}
 	if in.IncludeSubtasks {
 		res, err := s.query().ListTasksTree(ctx, list)
@@ -87,6 +90,9 @@ func (s *Server) listTasks(ctx context.Context, _ *mcp.CallToolRequest, in ListT
 		if res.TooDeep {
 			note = addNote(note, fmt.Sprintf("Subtasks more than %d levels down are left out.", readmodel.MaxAncestors))
 		}
+		if err := s.query().FillPRFieldMismatch(ctx, res.Tasks); err != nil {
+			return nil, TasksOutput{}, err
+		}
 		return nil, TasksOutput{Tasks: res.Tasks, Count: len(res.Tasks), Note: note, Fetched: fetched}, nil
 	}
 	if in.GroupBy == "" {
@@ -99,6 +105,9 @@ func (s *Server) listTasks(ctx context.Context, _ *mcp.CallToolRequest, in ListT
 		if in.Out != "" && len(tasks) > list.Filter.Limit {
 			tasks = tasks[:list.Filter.Limit]
 			note = addNote(note, fmt.Sprintf("Only the first %d tasks (limit) are written; narrow the filter to see the rest.", list.Filter.Limit))
+		}
+		if err == nil {
+			err = s.query().FillPRFieldMismatch(ctx, tasks)
 		}
 		return nil, TasksOutput{Tasks: tasks, Count: len(tasks), Note: note, Fetched: fetched}, err
 	}
@@ -124,6 +133,9 @@ func (s *Server) listTasks(ctx context.Context, _ *mcp.CallToolRequest, in ListT
 		tasks = tasks[:limit]
 		note = strings.TrimSpace(note + fmt.Sprintf(" Only the first %d tasks (limit) are grouped, so the groups and their counts are partial; narrow the filter (e.g. section) to see the rest.", limit))
 	}
+	if err := s.query().FillPRFieldMismatch(ctx, tasks); err != nil {
+		return nil, TasksOutput{}, err
+	}
 	groups, err := s.query().GroupProjectTasks(ctx, f.ProjectGID, grouping, tasks)
 	if err != nil {
 		return nil, TasksOutput{}, err
@@ -131,7 +143,7 @@ func (s *Server) listTasks(ctx context.Context, _ *mcp.CallToolRequest, in ListT
 	return nil, TasksOutput{Count: len(tasks), Groups: groups, Note: note, Fetched: fetched}, nil
 }
 
-func (s *Server) searchTasks(ctx context.Context, _ *mcp.CallToolRequest, in SearchInput) (*mcp.CallToolResult, SearchOutput, error) {
+func (s *Server) searchTasksAsIs(ctx context.Context, in SearchInput) (*mcp.CallToolResult, SearchOutput, error) {
 	if strings.TrimSpace(in.Query) == "" {
 		return nil, SearchOutput{}, errors.New("query is required")
 	}
@@ -237,7 +249,7 @@ func (s *Server) filter(ctx context.Context, in TaskFilterInput, where app.Where
 	}, where, s.Now())
 }
 
-func (s *Server) getTask(ctx context.Context, _ *mcp.CallToolRequest, in GetTaskInput) (*mcp.CallToolResult, GetTaskOutput, error) {
+func (s *Server) getTaskAsIs(ctx context.Context, in GetTaskInput) (*mcp.CallToolResult, GetTaskOutput, error) {
 	if app.OnGitHub(in.GID) { // never asked of Asana (Issue #105)
 		out, err := s.getGitHubItem(ctx, in)
 		if err != nil {
@@ -322,6 +334,7 @@ func (s *Server) fillTask(ctx context.Context, out *GetTaskOutput, d *readmodel.
 		for _, p := range v.Pulls {
 			out.PullRequests = append(out.PullRequests, p.PullSummary)
 		}
+		d.PRFieldMismatch = v.FieldMismatch
 	}
 	out.Comments = []CommentOutput{}
 	me, _ := s.query().MeGID(ctx) // "" before the first sync: nothing is mine

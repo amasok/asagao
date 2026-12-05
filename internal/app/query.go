@@ -34,6 +34,8 @@ type QueryStore interface {
 	// users
 	ListUsers(ctx context.Context) ([]readmodel.UserRef, error)
 	MeGID(ctx context.Context) (string, error)
+	// SyncedMeGID is MeGID without the error before the first sync ("" then).
+	SyncedMeGID(ctx context.Context) (string, error)
 	ResolveUser(ctx context.Context, arg string) (string, error)
 	ResolveUsers(ctx context.Context, args []string) ([]string, error)
 
@@ -89,6 +91,9 @@ type Query struct {
 	// GitHubViaGH: the settings choose gh's token ([github] token = "gh"), so GitHub is in
 	// use without a login recorded (UseCases.WithGitHubViaGH).
 	GitHubViaGH bool
+	// PRField is the PR field's name or gid ([github] pr_field, Issue #167); "" is
+	// settings.DefaultPRField's "PR".
+	PRField string
 	// GitHub reads the items of GitHub's Projects (ghprojects_query.go), those of Scope's
 	// projects only; nil reads none.
 	GitHub GitHubProjectStore
