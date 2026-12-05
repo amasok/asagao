@@ -45,11 +45,11 @@ type Source struct {
 func (s *Source) UnauthorizedHint() string {
 	switch {
 	case s.FromEnv:
-		return EnvToken + " の Personal Access Token が無効です。新しいトークンを " + PATConsoleURL + " で作り、" + EnvToken + " に設定し直してください"
+		return "The Personal Access Token in " + EnvToken + " is not valid. Make a new token at " + PATConsoleURL + " and set " + EnvToken + " to it"
 	case s.Method == tokenstore.MethodPAT:
-		return "保存した Personal Access Token が無効です。`asagao auth login --pat` で新しいトークン（" + PATConsoleURL + " で作成）を登録してください"
+		return "The saved Personal Access Token is not valid. Save a new token (made at " + PATConsoleURL + ") with `asagao auth login --pat`"
 	}
-	return "ログインが無効になっています。`asagao auth login` でログインし直してください"
+	return "The login is no longer valid. Log in again with `asagao auth login`"
 }
 
 // LoginHelp returns what the user should do when err means they must log in (again):
@@ -65,7 +65,7 @@ func LoginHelp(err error) string {
 		if apiErr.Hint != "" {
 			return apiErr.Hint
 		}
-		return "Asana がトークンを受け付けません。`asagao auth login --pat` か `asagao auth login` でログインし直してください"
+		return "Asana does not accept the token. Log in again with `asagao auth login --pat` or `asagao auth login`"
 	}
 	return ""
 }
@@ -96,8 +96,8 @@ func TokenSourceFor(base, load context.Context, cfg config.AuthConfig, store tok
 		return &Source{TokenSource: patSource(creds.PersonalAccessToken), Method: tokenstore.MethodPAT}, nil
 	}
 	if cfg.ClientID == "" {
-		return nil, errors.New("auth.client_id が設定されていません（config.toml または ASANA_CLIENT_ID）。" +
-			"OAuth アプリを登録しないで使うなら `asagao auth login --pat` で Personal Access Token を登録してください")
+		return nil, errors.New("auth.client_id is not set (config.toml or ASANA_CLIENT_ID). " +
+			"To use asagao without an OAuth app, save a Personal Access Token with `asagao auth login --pat`")
 	}
 	newBase := func(c *tokenstore.Credentials) oauth2.TokenSource {
 		oc := OAuthConfig(cfg, c.ClientSecret, LocalRedirectURL(cfg.RedirectPort))
@@ -144,7 +144,7 @@ type persistingSource struct {
 }
 
 // errLoginChanged means the store now holds another login, which has been adopted.
-var errLoginChanged = errors.New("ログインが別の場所で変わりました。もう一度試してください")
+var errLoginChanged = errors.New("the login changed elsewhere. Try again")
 
 func (p *persistingSource) Token() (*oauth2.Token, error) {
 	p.mu.Lock()

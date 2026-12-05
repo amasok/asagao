@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -30,7 +31,7 @@ func (a *app) syncCmd() *cobra.Command {
 			// GitHub's failure changes neither the result nor the exit code: a line on stderr.
 			for _, p := range res.Providers {
 				if p.Error != "" {
-					fmt.Fprintln(termsafe.Writer(cmd.ErrOrStderr()), "注意: "+p.Error)
+					fmt.Fprintln(termsafe.Writer(cmd.ErrOrStderr()), "Note: "+p.Error)
 				}
 			}
 			if _, ok := readmodel.ErrorIn(err, readmodel.ErrAccountChanged); ok {
@@ -40,7 +41,7 @@ func (a *app) syncCmd() *cobra.Command {
 				if a.json {
 					return a.printJSON(res)
 				}
-				fmt.Fprintln(cmd.OutOrStdout(), "別の asagao（TUI・MCP サーバーなど）が同期中のため、今回は何もしませんでした。未送信の変更はそちらで送られます")
+				fmt.Fprintln(cmd.OutOrStdout(), "Another asagao (the TUI, an MCP server, ...) is syncing, so this run did nothing. It sends the changes not sent yet")
 				return nil
 			}
 			if err != nil {
@@ -63,23 +64,23 @@ func (a *app) syncCmd() *cobra.Command {
 				return a.printJSON(res)
 			}
 			takeDiscards(ctx, st, cmd.OutOrStdout(), true)
-			kind := "変更分"
+			kind := "changes"
 			if res.Full {
-				kind = "全件"
+				kind = "full"
 			}
 			if p := res.Push; p.Sent+p.Conflicts+p.Failed > 0 {
-				fmt.Fprintf(cmd.OutOrStdout(), "未送信の変更: 送信 %d / 競合 %d / 失敗 %d\n", p.Sent, p.Conflicts, p.Failed)
+				fmt.Fprintf(cmd.OutOrStdout(), "Changes not sent yet: sent %d / conflicts %d / failed %d\n", p.Sent, p.Conflicts, p.Failed)
 				if p.Conflicts+p.Failed > 0 {
-					fmt.Fprintln(cmd.OutOrStdout(), "  → `asagao outbox list` で確認してください")
+					fmt.Fprintln(cmd.OutOrStdout(), "  -> see `asagao outbox list`")
 				}
 			}
 			for _, p := range res.Providers {
 				a.printProviderPush(cmd, p)
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "同期しました（%s）: ワークスペース %d / プロジェクト %d（ほかに一覧だけ %d）/ 取得したタスク %d / 削除 %d / リクエスト %d（%s）\n",
+			fmt.Fprintf(cmd.OutOrStdout(), "Synced (%s): workspaces %d / projects %d (%d more listed only) / tasks fetched %d / removed %d / requests %d (%s)\n",
 				kind, res.Workspaces, res.Projects, res.Listed, res.Tasks, res.Pruned, res.Requests, res.Duration.Round(100*time.Millisecond))
 			if inbox, err := st.App.Query().InboxState(ctx); err == nil && !inbox.Available() {
-				fmt.Fprintln(cmd.ErrOrStderr(), readmodel.InboxUnavailableMessage(inbox, a.cfg.Auth.Scopes))
+				fmt.Fprintln(termsafe.Writer(cmd.ErrOrStderr()), inboxUnavailableLine(inbox, a.cfg.Auth.Scopes))
 			}
 			return nil
 		},
@@ -101,19 +102,42 @@ func (a *app) syncCmd() *cobra.Command {
 			if a.json {
 				return a.printJSON(stats)
 			}
-			last := "未同期"
+			last := "never"
 			if stats.LastSync != nil {
 				last = stats.LastSync.Local().Format("2006-01-02 15:04:05")
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "最終同期: %s\nワークスペース %d / プロジェクト %d / セクション %d / タスク %d（未完了 %d）\n",
+			fmt.Fprintf(cmd.OutOrStdout(), "Last sync: %s\nworkspaces %d / projects %d / sections %d / tasks %d (%d open)\n",
 				last, stats.Workspaces, stats.Projects, stats.Sections, stats.Tasks, stats.OpenTasks)
 			if p, c, f, err := st.App.Query().OutboxCounts(cmd.Context()); err == nil && p+c+f > 0 {
-				fmt.Fprintf(cmd.OutOrStdout(), "未送信 %d / 競合 %d / 失敗 %d（`asagao outbox list`）\n", p, c, f)
+				fmt.Fprintf(cmd.OutOrStdout(), "not sent %d / conflicts %d / failed %d (`asagao outbox list`)\n", p, c, f)
 			}
 			return nil
 		},
 	})
 	return cmd
+}
+
+// inboxUnavailableLine is the line sync prints when the inbox shows recent updates instead
+// of Asana's notifications: readmodel.InboxUnavailableMessage in English, as the rest of
+// the sync's output (Issue #171; the TUI keeps the Japanese one). scopes is auth.scopes.
+func inboxUnavailableLine(st readmodel.InboxState, scopes []string) string {
+	const fallback = " Until then, the inbox shows recent updates"
+	switch st.Status {
+	case readmodel.InboxOK:
+		return ""
+	case "":
+		return "The inbox (Asana's notifications) is fetched by the next sync." + fallback
+	case readmodel.InboxForbidden:
+		if len(scopes) > 0 && !slices.Contains(scopes, "notifications:read") {
+			return "To see the inbox (Asana's notifications), add notifications:read and notifications:write to auth.scopes" +
+				" in config.toml and to the Asana app's settings, then log in again with asagao auth login." + fallback
+		}
+		return "No permission to see the inbox (Asana's notifications). Log in again with asagao auth login" +
+			" (also allow notifications:read / notifications:write in the Asana app's settings)." + fallback
+	case readmodel.InboxPayment:
+		return "This workspace's plan does not let the API fetch Asana's notifications. The inbox shows recent updates"
+	}
+	return "Could not fetch Asana's notifications (" + st.Error + "). The inbox shows recent updates"
 }
 
 // printProviderPush says what a sync sent of the changes queued for a place other than
@@ -125,10 +149,10 @@ func (a *app) printProviderPush(cmd *cobra.Command, p readmodel.PlaceSyncResult)
 	}
 	out := cmd.OutOrStdout()
 	if push.Sent+push.Conflicts+push.Failed+len(push.Discarded) > 0 {
-		fmt.Fprintf(out, "GitHub の未送信の変更: 送信 %d / 競合 %d / 失敗 %d / 破棄 %d\n",
+		fmt.Fprintf(out, "GitHub changes not sent yet: sent %d / conflicts %d / failed %d / discarded %d\n",
 			push.Sent, push.Conflicts, push.Failed, len(push.Discarded))
 		if push.Conflicts+push.Failed > 0 {
-			fmt.Fprintln(out, "  → `asagao outbox list` で確認してください")
+			fmt.Fprintln(out, "  -> see `asagao outbox list`")
 		}
 	}
 	if msg := readmodel.GitHubHeldMessage(push.Held, push.HeldUntil, a.githubUsesGH()); msg != "" {

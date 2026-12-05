@@ -95,7 +95,7 @@ func TestAuthLoginPAT(t *testing.T) {
 	}
 
 	out, err = runAuthCLI(t, srv.URL, "", "auth", "status")
-	if err != nil || !strings.Contains(out, "User 42") || !strings.Contains(out, "方式: Personal Access Token") {
+	if err != nil || !strings.Contains(out, "User 42") || !strings.Contains(out, "method: Personal Access Token") {
 		t.Fatalf("status: %v\n%s", err, out)
 	}
 

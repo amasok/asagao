@@ -29,7 +29,7 @@ func addProviderFlag(cmd *cobra.Command, p *string) {
 }
 
 func providerError(p string) error {
-	return fmt.Errorf("--provider %q は使えません（asana か github）", p)
+	return fmt.Errorf("unknown --provider %q (asana or github)", p)
 }
 
 func (a *app) githubUsesGH() bool { return a.cfg.GitHub.Token == settings.GitHubTokenGH }
@@ -39,24 +39,24 @@ func (a *app) githubUsesGH() bool { return a.cfg.GitHub.Token == settings.GitHub
 func (a *app) loginGitHub(cmd *cobra.Command) error {
 	ctx := cmd.Context()
 	if a.wiring.CheckGitHub == nil {
-		return errors.New("GitHub へのログインは、このビルドでは使えません")
+		return errors.New("GitHub login is not available in this build")
 	}
 	if a.githubUsesGH() {
 		if a.wiring.GHToken == nil {
-			return errors.New("gh のトークンは、このビルドでは使えません")
+			return errors.New("gh's token is not available in this build")
 		}
 		checkCtx, cancel := context.WithTimeout(ctx, loginTimeout)
 		defer cancel()
 		tok, err := a.wiring.GHToken(checkCtx)
 		if err != nil {
-			return fmt.Errorf("gh からトークンを取れませんでした（%s）。gh auth login でログインしてから、もう一度実行してください", termsafe.String(err.Error()))
+			return fmt.Errorf("could not get a token from gh (%s). Log in with gh auth login, then run this again", termsafe.String(err.Error()))
 		}
 		acct, err := a.wiring.CheckGitHub(checkCtx, tok)
 		if err != nil {
-			return githubCheckError(ctx, err, "gh のトークン")
+			return githubCheckError(ctx, err, "gh's token")
 		}
 		a.bumpGitHub(cmd)
-		fmt.Fprintf(cmd.OutOrStdout(), "gh のトークンを使います（@%s として確かめました。asagao には保存しません）\n", acct.Login)
+		fmt.Fprintf(cmd.OutOrStdout(), "Using gh's token (checked as @%s; asagao does not save it)\n", acct.Login)
 		a.githubReposHint(cmd)
 		return nil
 	}
@@ -68,17 +68,17 @@ func (a *app) loginGitHub(cmd *cobra.Command) error {
 	defer cancel()
 	acct, err := a.wiring.CheckGitHub(checkCtx, tok)
 	if err != nil {
-		return githubCheckError(ctx, err, "このトークン")
+		return githubCheckError(ctx, err, "this token")
 	}
 	ts, err := auth.OpenProviderStore(a.cfg.Auth, auth.ProviderGitHub)
 	if err != nil {
 		return err
 	}
 	if err := ts.Save(ctx, &auth.Credentials{PersonalAccessToken: tok, UserGID: acct.ID, UserName: acct.Login}); err != nil {
-		return fmt.Errorf("トークンの保存 (%s): %w", ts.Name(), err)
+		return fmt.Errorf("save the token (%s): %w", ts.Name(), err)
 	}
 	a.bumpGitHub(cmd)
-	fmt.Fprintf(cmd.OutOrStdout(), "GitHub に @%s としてログインしました（Personal Access Token、保存先: %s）\n", acct.Login, ts.Name())
+	fmt.Fprintf(cmd.OutOrStdout(), "Logged in to GitHub as @%s (Personal Access Token, saved in %s)\n", acct.Login, ts.Name())
 	a.githubReposHint(cmd)
 	return nil
 }
@@ -88,18 +88,18 @@ func githubCheckError(ctx context.Context, err error, what string) error {
 	var w *readmodel.WaitError
 	switch {
 	case errors.Is(err, readmodel.ErrTokenRefused):
-		return fmt.Errorf("GitHub が%sを受け付けませんでした。貼り付け間違いがないか確かめるか、%s で作り直してください（保存していません）", what, githubPATURL)
+		return fmt.Errorf("GitHub did not accept %s. Check that it was pasted correctly, or make a new one at %s (nothing was saved)", what, githubPATURL)
 	case errors.As(err, &w):
-		return fmt.Errorf("GitHub の上限に達しています（%s まで）。保存していません。その後でもう一度 %s を実行してください", w.Until.Local().Format("15:04"), githubLoginCommand)
+		return fmt.Errorf("GitHub's rate limit is reached (until %s). Nothing was saved. Run %s again after that", w.Until.Local().Format("15:04"), githubLoginCommand)
 	case errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil:
-		return fmt.Errorf("GitHub から %s 以内に返事がありませんでした。保存していません。少し待ってから、もう一度 %s を実行してください", loginTimeout, githubLoginCommand)
+		return fmt.Errorf("GitHub did not answer within %s. Nothing was saved. Wait a little and run %s again", loginTimeout, githubLoginCommand)
 	}
-	return fmt.Errorf("%sの確認 (GitHub): %w。保存していません", what, err)
+	return fmt.Errorf("check %s (GitHub): %w. Nothing was saved", what, err)
 }
 
 func (a *app) githubReposHint(cmd *cobra.Command) {
 	if len(a.cfg.GitHub.Repos) == 0 {
-		fmt.Fprintf(cmd.ErrOrStderr(), "見るリポジトリを %s の [github] repos に書いてください（例: repos = [\"owner/name\"]）\n", xdg.ConfigFile())
+		fmt.Fprintf(cmd.ErrOrStderr(), "List the repositories to watch under [github] repos in %s (for example: repos = [\"owner/name\"])\n", xdg.ConfigFile())
 	}
 }
 
@@ -124,7 +124,7 @@ func (a *app) bumpGitHub(cmd *cobra.Command) {
 		return err
 	})
 	if err != nil {
-		fmt.Fprintf(cmd.ErrOrStderr(), "注意: 動いている asagao に新しいログインを知らせられませんでした（%s）。TUI や MCP サーバーを開き直してください\n", termsafe.String(err.Error()))
+		fmt.Fprintf(cmd.ErrOrStderr(), "Note: could not tell a running asagao about the new login (%s). Restart the TUI or the MCP server\n", termsafe.String(err.Error()))
 	}
 }
 
@@ -156,17 +156,17 @@ func (a *app) logoutGitHub(cmd *cobra.Command) error {
 		return err
 	})
 	if err != nil {
-		return fmt.Errorf("GitHub のキャッシュを消せませんでした（%s）。もう一度 asagao auth logout --provider github を実行してください", termsafe.String(err.Error()))
+		return fmt.Errorf("could not clear the GitHub cache (%s). Run asagao auth logout --provider github again", termsafe.String(err.Error()))
 	}
 	out := cmd.OutOrStdout()
 	if dropped > 0 {
-		fmt.Fprintf(out, "送っていない GitHub の変更 %d 件を捨てました（`asagao outbox discarded` で確かめられます）\n", dropped)
+		fmt.Fprintf(out, "Dropped GitHub changes not sent yet: %d (see `asagao outbox discarded`)\n", dropped)
 	}
 	if a.githubUsesGH() {
-		fmt.Fprintln(out, "GitHub のキャッシュを消しました。gh のログインはそのままです (`gh auth logout` で外せます)")
+		fmt.Fprintln(out, "Cleared the GitHub cache. gh's login stays (remove it with `gh auth logout`)")
 		return nil
 	}
-	fmt.Fprintf(out, "GitHub からログアウトしました（%s から削除、GitHub のキャッシュも消しました。手で結んだものは残します）\n", from)
+	fmt.Fprintf(out, "Logged out of GitHub (deleted from %s, and cleared the GitHub cache; links made by hand stay)\n", from)
 	return nil
 }
 
@@ -227,7 +227,7 @@ func (a *app) githubStatus(ctx context.Context) (githubStatus, error) {
 	if a.githubUsesGH() {
 		s.Method = settings.GitHubTokenGH
 		if a.wiring.GHToken == nil {
-			s.Note = "gh を使えません"
+			s.Note = "gh is not available in this build"
 			return s, nil
 		}
 		if _, err := a.wiring.GHToken(ctx); err != nil {
@@ -255,18 +255,18 @@ func (a *app) githubStatus(ctx context.Context) (githubStatus, error) {
 
 func (a *app) printGitHubStatus(cmd *cobra.Command, s githubStatus) {
 	out := cmd.OutOrStdout()
-	repos := fmt.Sprintf("見るリポジトリ %d つ", s.Repos)
+	repos := fmt.Sprintf("watching %d repositories", s.Repos)
 	if s.Repos == 0 {
-		repos = "見るリポジトリ 0 (config.toml の [github] repos に書いてください)"
+		repos = "watching 0 repositories (list them under [github] repos in config.toml)"
 	}
 	switch {
 	case s.Method == settings.GitHubTokenGH && s.LoggedIn:
-		fmt.Fprintf(out, "GitHub: gh のトークンを使います  %s\n", repos)
+		fmt.Fprintf(out, "GitHub: using gh's token  %s\n", repos)
 	case s.Method == settings.GitHubTokenGH:
-		fmt.Fprintf(out, "GitHub: gh のトークンを取れません（%s）。gh auth login を実行してください\n", s.Note)
+		fmt.Fprintf(out, "GitHub: cannot get gh's token (%s). Run gh auth login\n", s.Note)
 	case s.LoggedIn:
-		fmt.Fprintf(out, "GitHub: @%s としてログイン中（方式: Personal Access Token、保存先: %s）  %s\n", s.Login, s.TokenStore, repos)
+		fmt.Fprintf(out, "GitHub: logged in as @%s (method: Personal Access Token, saved in %s)  %s\n", s.Login, s.TokenStore, repos)
 	default:
-		fmt.Fprintf(out, "GitHub: ログインしていません（保存先: %s）。%s でログインしてください\n", s.TokenStore, githubLoginCommand)
+		fmt.Fprintf(out, "GitHub: not logged in (store: %s). Log in with %s\n", s.TokenStore, githubLoginCommand)
 	}
 }

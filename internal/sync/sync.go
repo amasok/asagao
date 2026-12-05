@@ -70,7 +70,7 @@ func (s *Puller) run(ctx context.Context, forceFull bool) (Result, error) {
 	// sent, fetched or overwritten: their 404s would look like deletions (see dropGone).
 	me, err := s.API.Me(ctx)
 	if err != nil {
-		return res, fmt.Errorf("ユーザー情報の取得: %w", err)
+		return res, fmt.Errorf("fetch the user: %w", err)
 	}
 	if want, err := s.Store.SyncedMeGID(ctx); err != nil {
 		return res, err
@@ -131,7 +131,7 @@ func (s *Puller) run(ctx context.Context, forceFull bool) (Result, error) {
 	if s.PullOnly {
 		res.Push.Remaining, _, _, _ = s.Store.AsanaOutboxCounts(ctx)
 	} else if res.Push, lastSent, err = s.Pusher.pushLocked(ctx, drops); err != nil {
-		return res, fmt.Errorf("未送信の変更を送れませんでした: %w", err)
+		return res, fmt.Errorf("could not send the changes not sent yet: %w", err)
 	}
 
 	mode := s.Cfg.newMode(stamp)
@@ -147,7 +147,7 @@ func (s *Puller) run(ctx context.Context, forceFull bool) (Result, error) {
 	}
 	workspaces, err := s.API.Workspaces(ctx)
 	if err != nil {
-		return res, fmt.Errorf("ワークスペースの取得: %w", err)
+		return res, fmt.Errorf("fetch the workspaces: %w", err)
 	}
 	if err := s.Store.UpsertWorkspaces(ctx, workspaces); err != nil {
 		return res, err
@@ -192,7 +192,7 @@ func (s *Puller) run(ctx context.Context, forceFull bool) (Result, error) {
 
 		projects, err := s.API.Projects(ctx, w.GID, false)
 		if err != nil {
-			return res, fmt.Errorf("%s のプロジェクトの取得: %w", w.Name, err)
+			return res, fmt.Errorf("fetch the projects of %s: %w", w.Name, err)
 		}
 		if err := s.Store.UpsertProjects(ctx, w.GID, projects, me.GID); err != nil {
 			return res, err
@@ -212,7 +212,7 @@ func (s *Puller) run(ctx context.Context, forceFull bool) (Result, error) {
 				res.Listed++
 				continue
 			}
-			s.progress("プロジェクト %s", p.Name)
+			s.progress("Project %s", p.Name)
 			if err := s.pullProject(ctx, pl, projectRef{p.GID, p.Name, w.GID}, states[p.GID], mode); err != nil {
 				return res, err
 			}
@@ -262,7 +262,7 @@ func (s *Puller) run(ctx context.Context, forceFull bool) (Result, error) {
 	if s.PullOnly {
 		// Nothing is sent: they stay queued for a process that may push.
 	} else if res.Push, _, err = s.Pusher.catchUp(ctx, res.Push, lastSent, drops); err != nil {
-		return res, fmt.Errorf("未送信の変更を送れませんでした: %w", err)
+		return res, fmt.Errorf("could not send the changes not sent yet: %w", err)
 	}
 	if err := s.Store.SetLastSyncAt(ctx, stamp); err != nil {
 		return res, err
@@ -270,7 +270,7 @@ func (s *Puller) run(ctx context.Context, forceFull bool) (Result, error) {
 	// Mappings of things created offline to their Asana gids that nothing needs any more
 	// (#44). Not an error for the sync: what is not pruned now is pruned next time.
 	if _, err := s.Store.PruneResults(ctx, s.clock()); err != nil {
-		s.progress("オフラインで作った項目の対応表の整理: %v", err)
+		s.progress("Tidy the map of items made offline: %v", err)
 	}
 	res.Duration = s.clock().Sub(started)
 	return res, nil

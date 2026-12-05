@@ -58,7 +58,7 @@ with [github] token = "gh" in config.toml, gh's token is used and nothing is sav
 			}
 			if p == auth.ProviderGitHub {
 				if manual || noBrowser {
-					return errors.New("GitHub のログインは Personal Access Token だけです（--manual・--no-browser は使えません）")
+					return errors.New("GitHub login takes a Personal Access Token only (--manual and --no-browser do not apply)")
 				}
 				return a.loginGitHub(cmd)
 			}
@@ -67,8 +67,8 @@ with [github] token = "gh" in config.toml, gh's token is used and nothing is sav
 				return err
 			}
 			if a.cfg.Auth.ClientID == "" && !pat && (manual || noBrowser) {
-				return fmt.Errorf("auth.client_id が未設定です。OAuth を使うなら %s に設定するか ASANA_CLIENT_ID を指定してください"+
-					"（OAuth アプリを登録しないなら asagao auth login --pat）", xdg.ConfigFile())
+				return fmt.Errorf("auth.client_id is not set. To use OAuth, set it in %s or set ASANA_CLIENT_ID"+
+					" (without an OAuth app, use asagao auth login --pat)", xdg.ConfigFile())
 			}
 			if pat || a.cfg.Auth.ClientID == "" {
 				return a.loginPAT(cmd, ts)
@@ -89,9 +89,9 @@ with [github] token = "gh" in config.toml, gh's token is used and nothing is sav
 			}
 			creds := auth.CredentialsFromToken(tok, secret)
 			if err := ts.Save(ctx, creds); err != nil {
-				return fmt.Errorf("トークンの保存 (%s): %w", ts.Name(), err)
+				return fmt.Errorf("save the token (%s): %w", ts.Name(), err)
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "%s (%s) としてログインしました（OAuth、保存先: %s）\n", creds.UserName, creds.UserEmail, ts.Name())
+			fmt.Fprintf(cmd.OutOrStdout(), "Logged in as %s (%s) (OAuth, saved in %s)\n", creds.UserName, creds.UserEmail, ts.Name())
 			a.afterLogin(cmd, creds.UserGID)
 			return nil
 		},
@@ -117,9 +117,9 @@ var (
 // 5xx a failure on Asana's side.
 func busyMessage(status int) string {
 	if status == http.StatusTooManyRequests {
-		return fmt.Sprintf("Asana が混み合っています (HTTP %d)", status)
+		return fmt.Sprintf("Asana is busy (HTTP %d)", status)
 	}
-	return fmt.Sprintf("Asana が一時的に応答しません (HTTP %d)", status)
+	return fmt.Sprintf("Asana is not answering for now (HTTP %d)", status)
 }
 
 // loginPAT reads a Personal Access Token, checks it with /users/me and saves it.
@@ -134,20 +134,20 @@ func (a *app) loginPAT(cmd *cobra.Command, ts auth.TokenStore) error {
 	// The user is waiting: retry a busy or failing Asana once, briefly and saying so, not
 	// with the backoff of a sync (about 30 s in all, #24).
 	me, err := a.wiring.CheckPAT(checkCtx, token, a.baseURL, loginRetryDelay, func(status int, wait time.Duration) {
-		fmt.Fprintf(cmd.ErrOrStderr(), "%s。%s後にもう一度確かめます…\n", busyMessage(status), wait.Round(time.Second))
+		fmt.Fprintf(cmd.ErrOrStderr(), "%s. Checking again in %s...\n", busyMessage(status), wait.Round(time.Second))
 	})
 	if model.IsUnauthorized(err) {
-		return fmt.Errorf("Asana がこのトークンを受け付けませんでした。貼り付け間違いがないか確かめるか、%s で作り直してください", auth.PATConsoleURL)
+		return fmt.Errorf("Asana did not accept this token. Check that it was pasted correctly, or make a new one at %s", auth.PATConsoleURL)
 	}
 	var ae *model.Error
 	if errors.As(err, &ae) && (ae.Status >= 500 || ae.Status == http.StatusTooManyRequests) {
-		return fmt.Errorf("%s。トークンは保存していません。少し待ってから、もう一度 asagao auth login --pat を実行してください", busyMessage(ae.Status))
+		return fmt.Errorf("%s. The token was not saved. Wait a little and run asagao auth login --pat again", busyMessage(ae.Status))
 	}
 	if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
-		return fmt.Errorf("Asana から %s 以内に返事がありませんでした。トークンは保存していません。少し待ってから、もう一度 asagao auth login --pat を実行してください", loginTimeout)
+		return fmt.Errorf("Asana did not answer within %s. The token was not saved. Wait a little and run asagao auth login --pat again", loginTimeout)
 	}
 	if err != nil {
-		return fmt.Errorf("トークンの確認 (/users/me): %w", err)
+		return fmt.Errorf("check the token (/users/me): %w", err)
 	}
 	creds := &auth.Credentials{PersonalAccessToken: token, UserGID: me.GID, UserName: me.Name, UserEmail: me.Email}
 	// Keep the client secret of an earlier OAuth login, so switching back needs no re-entry.
@@ -155,9 +155,9 @@ func (a *app) loginPAT(cmd *cobra.Command, ts auth.TokenStore) error {
 		creds.ClientSecret = old.ClientSecret
 	}
 	if err := ts.Save(ctx, creds); err != nil {
-		return fmt.Errorf("トークンの保存 (%s): %w", ts.Name(), err)
+		return fmt.Errorf("save the token (%s): %w", ts.Name(), err)
 	}
-	fmt.Fprintf(cmd.OutOrStdout(), "%s (%s) としてログインしました（Personal Access Token、保存先: %s）\n", me.Name, me.Email, ts.Name())
+	fmt.Fprintf(cmd.OutOrStdout(), "Logged in as %s (%s) (Personal Access Token, saved in %s)\n", me.Name, me.Email, ts.Name())
 	a.afterLogin(cmd, me.GID)
 	return nil
 }
@@ -174,22 +174,22 @@ func readToken(cmd *cobra.Command, consoleURL, command string) (string, error) {
 	var b []byte
 	var err error
 	if f, ok := cmd.InOrStdin().(*os.File); ok && term.IsTerminal(int(f.Fd())) {
-		fmt.Fprintf(cmd.ErrOrStderr(), "%s で作成した Personal Access Token を貼り付けてください（入力は表示されません）: ", consoleURL)
+		fmt.Fprintf(cmd.ErrOrStderr(), "Paste the Personal Access Token made at %s (input is hidden): ", consoleURL)
 		b, err = term.ReadPassword(int(f.Fd()))
 		fmt.Fprintln(cmd.ErrOrStderr())
 	} else {
-		fmt.Fprintln(cmd.ErrOrStderr(), "標準入力から Personal Access Token を読んでいます…")
+		fmt.Fprintln(cmd.ErrOrStderr(), "Reading the Personal Access Token from stdin...")
 		b, err = io.ReadAll(io.LimitReader(cmd.InOrStdin(), 64<<10))
 	}
 	if err != nil {
-		return "", fmt.Errorf("Personal Access Token の読み込み: %w", err)
+		return "", fmt.Errorf("read the Personal Access Token: %w", err)
 	}
 	token := strings.TrimSpace(string(b))
 	switch {
 	case token == "":
-		return "", fmt.Errorf("Personal Access Token が空です。%s で作成し、貼り付けるか標準入力から渡してください（例: pbpaste | %s）", consoleURL, command)
+		return "", fmt.Errorf("the Personal Access Token is empty. Make one at %s, then paste it or pass it on stdin (for example: pbpaste | %s)", consoleURL, command)
 	case strings.ContainsAny(token, " \t\r\n"):
-		return "", errors.New("Personal Access Token に空白や改行が含まれています。トークンだけを 1 行で渡してください")
+		return "", errors.New("the Personal Access Token contains spaces or line breaks. Pass the token alone, on one line")
 	}
 	return token, nil
 }
@@ -199,7 +199,7 @@ func readToken(cmd *cobra.Command, consoleURL, command string) (string, error) {
 // (sync.ErrAccountChanged) until they log back in or reset.
 func (a *app) afterLogin(cmd *cobra.Command, gid string) {
 	if os.Getenv(auth.EnvToken) != "" {
-		fmt.Fprintf(cmd.ErrOrStderr(), "注意: 環境変数 %s が設定されている間は、そちらのトークンが優先されます\n", auth.EnvToken)
+		fmt.Fprintf(cmd.ErrOrStderr(), "Note: while the environment variable %s is set, its token is used instead\n", auth.EnvToken)
 	}
 	if gid == "" {
 		return
@@ -230,9 +230,9 @@ func (a *app) clientSecret(cmd *cobra.Command, ts auth.TokenStore) (string, erro
 		return c.ClientSecret, nil
 	}
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
-		return "", fmt.Errorf("client secret がありません。%s を設定してください", EnvClientSecret)
+		return "", fmt.Errorf("no client secret. Set %s", EnvClientSecret)
 	}
-	fmt.Fprint(cmd.ErrOrStderr(), "Client secret（入力は表示されません）: ")
+	fmt.Fprint(cmd.ErrOrStderr(), "Client secret (input is hidden): ")
 	b, err := term.ReadPassword(int(os.Stdin.Fd()))
 	fmt.Fprintln(cmd.ErrOrStderr())
 	if err != nil {
@@ -308,11 +308,11 @@ func (a *app) authStatusCmd() *cobra.Command {
 			out := cmd.OutOrStdout()
 			switch {
 			case !st.LoggedIn:
-				fmt.Fprintf(out, "ログインしていません（保存先: %s）\n%s\n", st.TokenStore, readmodel.ErrNotLoggedIn)
+				fmt.Fprintf(out, "Not logged in (store: %s)\n%s\n", st.TokenStore, readmodel.ErrNotLoggedIn)
 			case st.Env != "":
-				fmt.Fprintf(out, "%s の Personal Access Token を使用中\n", st.Env)
+				fmt.Fprintf(out, "Using the Personal Access Token in %s\n", st.Env)
 			default:
-				fmt.Fprintf(out, "%s (%s) としてログイン中（方式: %s、保存先: %s）\n",
+				fmt.Fprintf(out, "Logged in as %s (%s) (method: %s, saved in %s)\n",
 					st.UserName, st.UserEmail, methodLabel(auth.Method(st.Method)), st.TokenStore)
 			}
 			if st.GitHub != nil {
@@ -352,9 +352,9 @@ func (a *app) authLogoutCmd() *cobra.Command {
 			if err := ts.Delete(cmd.Context()); err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "ログアウトしました（%s から削除）\n", ts.Name())
+			fmt.Fprintf(cmd.OutOrStdout(), "Logged out (deleted from %s)\n", ts.Name())
 			if os.Getenv(auth.EnvToken) != "" {
-				fmt.Fprintf(cmd.ErrOrStderr(), "注意: 環境変数 %s が設定されているので、そのトークンは引き続き使われます\n", auth.EnvToken)
+				fmt.Fprintf(cmd.ErrOrStderr(), "Note: the environment variable %s is set, so its token is still used\n", auth.EnvToken)
 			}
 			return nil
 		},
@@ -378,7 +378,7 @@ func (a *app) authMigrateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "%s から %s に移しました。%s の auth.token_store を %q にしてください\n",
+			fmt.Fprintf(cmd.OutOrStdout(), "Moved from %s to %s. Set auth.token_store in %s to %q\n",
 				from.Name(), dst.Name(), xdg.ConfigFile(), to)
 			return nil
 		},

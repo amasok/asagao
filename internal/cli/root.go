@@ -66,7 +66,7 @@ func newRoot(a *app) *cobra.Command {
 			// Folders of the former name (asana-tui) move to the new ones. What could not
 			// be moved is left in place: warn and go on with the new folders.
 			if err := a.wiring.MigrateLegacyDirs(); err != nil {
-				fmt.Fprintln(cmd.ErrOrStderr(), "注意:", termsafe.String(err.Error()))
+				fmt.Fprintln(cmd.ErrOrStderr(), "Note:", termsafe.String(err.Error()))
 			}
 			cfg, err := a.wiring.LoadSettings()
 			if err != nil {
@@ -274,7 +274,7 @@ func (a *app) writeJSON(cmd *cobra.Command, output string, v any, count int) err
 	if err := privfile.WriteFile(output, b.Bytes()); err != nil {
 		return err
 	}
-	fmt.Fprintf(termsafe.Writer(cmd.ErrOrStderr()), "タスクを書き出しました: %s（%d 件）\n", output, count)
+	fmt.Fprintf(termsafe.Writer(cmd.ErrOrStderr()), "Wrote the tasks to %s (%d)\n", output, count)
 	return nil
 }
 

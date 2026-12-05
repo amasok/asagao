@@ -94,7 +94,7 @@ func TestPinBusyWhileAnotherProcessSends(t *testing.T) {
 	}
 	out, errOut, err = run("sync")
 	if err != nil || errOut != "" ||
-		out != "別の asagao（TUI・MCP サーバーなど）が同期中のため、今回は何もしませんでした。未送信の変更はそちらで送られます\n" {
+		out != "Another asagao (the TUI, an MCP server, ...) is syncing, so this run did nothing. It sends the changes not sent yet\n" {
 		t.Errorf("sync: %v\nstdout %q stderr %q", err, out, errOut)
 	}
 	out, _, err = run("--json", "sync")
@@ -130,7 +130,7 @@ func TestPinBusyWhileAnotherProcessSends(t *testing.T) {
 	}
 	unlock()
 	out, errOut, err = run("sync")
-	if err != nil || !strings.Contains(out, "未送信の変更: 送信 1 / 競合 0 / 失敗 0") {
+	if err != nil || !strings.Contains(out, "Changes not sent yet: sent 1 / conflicts 0 / failed 0") {
 		t.Errorf("sync after: %v\nstdout %q stderr %q", err, out, errOut)
 	}
 	if ops := cliOps(t, path); len(ops) != 0 {

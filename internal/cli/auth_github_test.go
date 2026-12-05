@@ -94,7 +94,7 @@ func TestAuthLoginGitHub(t *testing.T) {
 	withLocalStore(t)
 	f := &fakeGitHubLogin{}
 	out, err := f.run(t, "good\n", "auth", "login", "--provider", "github")
-	if err != nil || !strings.Contains(out, "@kosuke としてログインしました") || !strings.Contains(out, "[github] repos") {
+	if err != nil || !strings.Contains(out, "Logged in to GitHub as @kosuke") || !strings.Contains(out, "[github] repos") {
 		t.Fatalf("login: %v\n%s", err, out)
 	}
 	c, err := githubTokenFile().Load(context.Background())
@@ -117,10 +117,10 @@ func TestAuthLoginGitHubRefused(t *testing.T) {
 	authTestEnv(t, "[github]\nrepos = [\"o/r\"]\n")
 	f := &fakeGitHubLogin{}
 	for stdin, want := range map[string]string{
-		"bad\n":     "受け付けませんでした",
-		"limited\n": "上限",
-		"a b\n":     "空白",
-		"\n":        "空です",
+		"bad\n":     "did not accept",
+		"limited\n": "rate limit",
+		"a b\n":     "spaces",
+		"\n":        "is empty",
 	} {
 		out, err := f.run(t, stdin, "auth", "login", "--provider", "github")
 		if err == nil || !strings.Contains(err.Error(), want) {
@@ -146,7 +146,7 @@ func TestAuthLoginGitHubWithGH(t *testing.T) {
 	authTestEnv(t, "[github]\ntoken = \"gh\"\nrepos = [\"o/r\"]\n")
 	f := &fakeGitHubLogin{ghToken: "gho_fromgh"}
 	out, err := f.run(t, "", "auth", "login", "--provider", "github")
-	if err != nil || !strings.Contains(out, "gh のトークンを使います") || strings.Contains(out, "[github] repos") {
+	if err != nil || !strings.Contains(out, "Using gh's token") || strings.Contains(out, "[github] repos") {
 		t.Fatalf("login with gh: %v\n%s", err, out)
 	}
 	if _, err := githubTokenFile().Load(context.Background()); !errors.Is(err, tokenstore.ErrNotFound) {
@@ -190,10 +190,10 @@ func TestAuthLogoutGitHub(t *testing.T) {
 	}
 	db.Close()
 	out, err := f.run(t, "", "auth", "logout", "--provider", "github")
-	if err != nil || !strings.Contains(out, "ログアウトしました") {
+	if err != nil || !strings.Contains(out, "Logged out of GitHub") {
 		t.Fatalf("logout: %v\n%s", err, out)
 	}
-	if strings.Contains(out, "捨てました") {
+	if strings.Contains(out, "Dropped") {
 		t.Errorf("a drop told with no change: %s", out)
 	}
 	if _, err := githubTokenFile().Load(ctx); !errors.Is(err, tokenstore.ErrNotFound) {
@@ -234,7 +234,7 @@ func TestAuthLogoutGitHubTellsDropped(t *testing.T) {
 	}
 	db.Close()
 	out, err := f.run(t, "", "auth", "logout", "--provider", "github")
-	if err != nil || !strings.Contains(out, "送っていない GitHub の変更 2 件を捨てました") || !strings.Contains(out, "asagao outbox discarded") {
+	if err != nil || !strings.Contains(out, "Dropped GitHub changes not sent yet: 2") || !strings.Contains(out, "asagao outbox discarded") {
 		t.Fatalf("logout: %v\n%s", err, out)
 	}
 	if sqlCount(t, "SELECT count(*) FROM discarded_changes WHERE place = 'github'") != 2 {
@@ -247,7 +247,7 @@ func TestAuthLogoutGitHubWithGH(t *testing.T) {
 	authTestEnv(t, "[github]\ntoken = \"gh\"\n")
 	f := &fakeGitHubLogin{ghToken: "gho_fromgh"}
 	out, err := f.run(t, "", "auth", "logout", "--provider", "github")
-	if err != nil || !strings.Contains(out, "gh のログインはそのままです") || f.ghRuns != 0 {
+	if err != nil || !strings.Contains(out, "gh's login stays") || f.ghRuns != 0 {
 		t.Fatalf("logout with gh: %v (gh runs %d)\n%s", err, f.ghRuns, out)
 	}
 }
@@ -265,14 +265,14 @@ func TestAuthStatusGitHub(t *testing.T) {
 		t.Fatalf("--json without GitHub: %v\n%s", err, out)
 	}
 	out, err = f.run(t, "", "auth", "status", "--provider", "github")
-	if err != nil || !strings.Contains(out, "GitHub: ログインしていません") {
+	if err != nil || !strings.Contains(out, "GitHub: not logged in") {
 		t.Fatalf("--provider github before login: %v\n%s", err, out)
 	}
 	if _, err := f.run(t, "good\n", "auth", "login", "--provider", "github"); err != nil {
 		t.Fatal(err)
 	}
 	out, err = f.run(t, "", "auth", "status")
-	if err != nil || !strings.Contains(out, "GitHub: @kosuke としてログイン中") || !strings.Contains(out, "見るリポジトリ 0") {
+	if err != nil || !strings.Contains(out, "GitHub: logged in as @kosuke") || !strings.Contains(out, "watching 0 repositories") {
 		t.Fatalf("status after login: %v\n%s", err, out)
 	}
 	out, err = f.run(t, "", "--json", "auth", "status")
@@ -321,12 +321,12 @@ func TestAuthStatusGitHubWithGH(t *testing.T) {
 	authTestEnv(t, "[github]\ntoken = \"gh\"\nrepos = [\"o/r\", \"o/s\"]\n")
 	f := &fakeGitHubLogin{ghToken: "gho_fromgh"}
 	out, err := f.run(t, "", "auth", "status")
-	if err != nil || !strings.Contains(out, "GitHub: gh のトークンを使います  見るリポジトリ 2 つ") || f.checks != 0 {
+	if err != nil || !strings.Contains(out, "GitHub: using gh's token  watching 2 repositories") || f.checks != 0 {
 		t.Fatalf("status with gh: %v\n%s", err, out)
 	}
 	f = &fakeGitHubLogin{ghErr: errors.New("github: gh is not installed (not found on PATH)")}
 	out, err = f.run(t, "", "auth", "status")
-	if err != nil || !strings.Contains(out, "gh のトークンを取れません") {
+	if err != nil || !strings.Contains(out, "cannot get gh's token") {
 		t.Fatalf("status with gh missing: %v\n%s", err, out)
 	}
 }
