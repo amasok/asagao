@@ -74,6 +74,9 @@ var sbxValueFlags = map[string]bool{"env": true, "env-file": true, "user": true,
 // not (the answer would have the terminal's control in it). The global flags before exec
 // and the command run inside (after SANDBOX) are not looked at.
 func checkSbx(args []string) error {
+	// The global flags before exec (--no-input, -D, --cloud) take no value. A global flag
+	// with a value would have it read as the subcommand: then exec is not found and nothing
+	// is checked (sbx itself still refuses what it does not know).
 	i := 0
 	for i < len(args) && strings.HasPrefix(args[i], "-") {
 		i++

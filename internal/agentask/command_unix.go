@@ -103,7 +103,7 @@ func (c *command) Ask(ctx context.Context, text string) (Answer, error) {
 
 	cmd := exec.Command(path, c.argv[1:]...)
 	cmd.Dir = dir
-	cmd.Env = env(os.Environ())
+	cmd.Env = env(os.Environ(), dir)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = inR, outW, errW
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	err = cmd.Start()
@@ -260,16 +260,18 @@ func minutes(d time.Duration) string {
 }
 
 // env is environ without what would hand asagao's tokens to the agent (design-command.md,
-// 環境変数): names starting with ASANA_, ASAGAO_ or OP_, and GitHub's tokens.
-func env(environ []string) []string {
-	out := make([]string, 0, len(environ))
+// 環境変数): names starting with ASANA_, ASAGAO_ or OP_, and GitHub's tokens. PWD is dir
+// (the command's working folder: exec does not set it when Env is given) and OLDPWD is
+// left out, so that neither points the agent at the folder asagao was started in.
+func env(environ []string, dir string) []string {
+	out := make([]string, 0, len(environ)+1)
 	for _, kv := range environ {
 		k, _, _ := strings.Cut(kv, "=")
-		if !dropEnv(k) {
+		if !dropEnv(k) && k != "PWD" && k != "OLDPWD" {
 			out = append(out, kv)
 		}
 	}
-	return out
+	return append(out, "PWD="+dir)
 }
 
 func dropEnv(k string) bool {

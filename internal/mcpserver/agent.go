@@ -78,7 +78,7 @@ func (s *Server) askTaskPrompt(ctx context.Context, req *mcp.GetPromptRequest) (
 		stale = s.fetchDetails(ctx, fetch) != nil
 	}
 	text, err := s.query().AskText(ctx, app.AskInput{Task: g, Question: question, Stale: stale,
-		For: app.AskForMCP, Markdown: editableMarkdown})
+		For: app.AskForMCP, ReadOnly: s.ReadOnly, Markdown: editableMarkdown})
 	if err != nil {
 		return nil, err
 	}

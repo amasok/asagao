@@ -25,13 +25,35 @@ func script(t *testing.T, body string) string {
 }
 
 func TestCommandEchoesStdin(t *testing.T) {
-	a := NewCommand([]string{script(t, "cat; pwd >&2")}, 10*time.Second)
+	a := NewCommand([]string{script(t, "cat")}, 10*time.Second)
 	ans, err := a.Ask(context.Background(), "質問\nです")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if ans.Text != "質問\nです" || ans.Truncated {
 		t.Fatalf("answer = %+v", ans)
+	}
+}
+
+// PWD is the empty working folder, not the folder asagao was started in; OLDPWD is gone.
+func TestCommandPWD(t *testing.T) {
+	t.Setenv("PWD", "/started/here")
+	t.Setenv("OLDPWD", "/before")
+	a := NewCommand([]string{script(t, `printf '%s|%s|%s|%s\n' "$PWD" "$(/bin/pwd -P)" "$(ls -A | wc -l | tr -d ' ')" "${OLDPWD-unset}"`)}, 10*time.Second)
+	ans, err := a.Ask(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts := strings.Split(strings.TrimSpace(ans.Text), "|")
+	if len(parts) != 4 {
+		t.Fatalf("answer %q", ans.Text)
+	}
+	// (pwd -P resolves the temporary folder's symbolic links, as /var -> /private/var)
+	if !strings.HasPrefix(filepath.Base(parts[0]), "asagao-ask-") || !strings.HasSuffix(parts[1], parts[0][strings.Index(parts[0][1:], "/")+1:]) || parts[2] != "0" || parts[3] != "unset" {
+		t.Fatalf("PWD|pwd|entries|OLDPWD = %q", ans.Text)
+	}
+	if _, err := os.Stat(parts[0]); !os.IsNotExist(err) {
+		t.Errorf("the working folder %s is left: %v", parts[0], err)
 	}
 }
 
@@ -59,7 +81,7 @@ func TestCommandEnvWithoutTokens(t *testing.T) {
 
 func TestCommandTimeoutStopsGroup(t *testing.T) {
 	pidFile := filepath.Join(t.TempDir(), "pid")
-	a := &command{argv: []string{script(t, "sleep 60 & echo $! > "+pidFile+"; wait")}, timeout: 300 * time.Millisecond, grace: time.Second}
+	a := &command{argv: []string{script(t, "sleep 60 & echo $! > "+pidFile+"; wait")}, timeout: 2 * time.Second, grace: time.Second}
 	_, err := a.Ask(context.Background(), "")
 	if err == nil || !strings.Contains(err.Error(), "答えが返りませんでした") {
 		t.Fatalf("err = %v", err)

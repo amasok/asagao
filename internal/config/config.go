@@ -61,6 +61,7 @@ func Load() (Config, error) {
 		cfg.Auth.ClientID = v
 	}
 	if err := validate(cfg); err != nil {
+		cfg.Agent.Command = nil // not run from settings that were refused
 		return cfg, err
 	}
 	if len(cfg.Agent.Command) > 0 && fi != nil && writableByOthers(fi) {
