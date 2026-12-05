@@ -8,7 +8,7 @@ design.md の 5 章。言葉と方針は design.md を見る。
 
 ### フォルダの検査
 
-`privfile.OpenDir` (#163 の `--out-dir` と同じ) を、質問のたびに通す: あるフォルダ、`/`・ホーム・その上でない、asagao の設定・データのフォルダでない、持ち主が自分でほかの人が書けない、実パスに `.` で始まるフォルダがない・`~/Library` でない、中に `.git` がない。書き読みは開いたフォルダの `os.Root` の中だけで行う (フォルダがシンボリックリンクに替えられても外に出ない)。
+`privfile.OpenDir` (#163 の `--out-dir` と同じ) を、質問のたびに通す (断る文の「書き出しのフォルダ」「`--out-dir`」は、呼び手が渡す呼び名 (`[agent] exchange_dir`) に替えられるようにする): あるフォルダ、`/`・ホーム・その上でない、asagao の設定・データのフォルダでない、持ち主が自分でほかの人が書けない、実パスに `.` で始まるフォルダがない・`~/Library` でない、中に `.git` がない。書き読みは開いたフォルダの `os.Root` の中だけで行う (フォルダがシンボリックリンクに替えられても外に出ない)。
 
 前提: sandbox の中からの書き込みが、ホストで自分の持ち物になること (sbx のワークスペースのマウントはそう動く)。持ち主が変わる環境では、asagao の書いた 0600 の質問を中から読めない。docs に書く。
 
@@ -29,9 +29,12 @@ design.md の 5 章。言葉と方針は design.md を見る。
 
 - 500 ミリ秒ごとに、`Root.Lstat("ask-<id>.answer.md")` を見る。
 - 受け手との約束: 答えは別の名前 (`.` で始まる名前など) に書き終えてから、`ask-<id>.answer.md` に付け替える。付け替えは一度に起きるので、書きかけを読まない。
-- 約束を守らない受け手 (`> ask-<id>.answer.md` と直に書く) のための守り: ふつうのファイルで、大きさが 0 でなく、続けて 2 回見て大きさと更新時刻が変わっていないときだけ読む。
-- 読むのは `Root` の中から。シンボリックリンク・ふつうのファイルでないものは「答えのファイルがふつうのファイルではありません」で断る (中から外のファイルを指させない)。64 KiB + 1 バイトまで読み、超えていれば切って `Truncated`。あとはコマンドと同じ (UTF-8 を直し、termsafe)。
+- 約束を守らない受け手 (`> ask-<id>.answer.md` と直に書く) のための守り: ふつうのファイルで、大きさが 0 でなく、大きさと更新時刻が 2 秒続けて変わっていないときだけ読む。途中で止まりながら書く受け手には効かないので、守りの本体は付け替えの約束で、docs/agents.md に強く書く。
+- 読むのは `Root` の中から。シンボリックリンク・ふつうのファイルでないものは「答えのファイルがふつうのファイルではありません」で断る (中から外のファイルを指させない)。
+- 見てから開くまでに FIFO などに替えられても止まらないよう、`O_RDONLY|O_NONBLOCK|O_NOFOLLOW` で開き、開いたものを `fstat` してふつうのファイルか、直前の `Lstat` と `os.SameFile` で同じか、大きさも同じかを確かめる (`internal/mcpserver/open_unix.go`・`internal/auth/tokenstore/file_unix.go` と同じ書き方)。
+- 64 KiB + 1 バイトまで読み、超えていれば切って `Truncated`。あとはコマンドと同じ (UTF-8 を直し、termsafe)。
 - 取り違えない: `id` を知っているのは、質問のファイルを読めるもの (asagao と受け手) だけ。ほかの asagao (TUI と CLI を同時に、など) の答えは `id` が違うので拾わない。乱数の `id` に当たる名前をあらかじめ置いておくことはできない。
+- ただしこれは受け手が正直なときの話。受け手のエージェントが道具を持ってフォルダの中で動くと、質問に紛れた指示で、ほかの質問を読んだり、ほかの `id` の答えを書いたりできる。それでも答えは表示と人が決めた下書きにしか使わない (design.md 0 章の 2)。受け手の例は、道具を持たせず、作業フォルダを共有フォルダの外にする。
 
 ### 後始末
 
@@ -44,14 +47,19 @@ design.md の 5 章。言葉と方針は design.md を見る。
 
 ```sh
 #!/bin/sh
-cd /path/in/sandbox/asagao-ask || exit 1
+dir=/path/in/sandbox/asagao-ask   # 共有フォルダ
+work=$(mktemp -d)                 # claude の作業フォルダ (共有フォルダの外)
+tmp=""
+trap 'rm -f "$tmp"; rm -rf "$work"' EXIT INT TERM
 while :; do
-  for q in ask-*.question.md; do
+  for q in "$dir"/ask-*.question.md; do
     [ -f "$q" ] || continue
-    id=${q%.question.md}
-    [ -e "$id.answer.md" ] && continue
-    claude -p < "$q" > ".$id.tmp" && mv ".$id.tmp" "$id.answer.md"
-    rm -f ".$id.tmp"
+    id=$(basename "$q" .question.md)
+    [ -e "$dir/$id.answer.md" ] && continue
+    tmp="$dir/.$id.tmp"
+    (cd "$work" && claude -p --tools "" --strict-mcp-config) < "$q" > "$tmp" &&
+      mv "$tmp" "$dir/$id.answer.md"
+    rm -f "$tmp"; tmp=""
   done
   sleep 2
 done
