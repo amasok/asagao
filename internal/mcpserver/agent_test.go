@@ -100,11 +100,17 @@ func TestPromptsListed(t *testing.T) {
 	var got []string
 	for _, p := range res.Prompts {
 		got = append(got, p.Name)
+		if p.Name == "ask_task" { // a task and a question, both required (Issue #173)
+			if len(p.Arguments) != 2 || p.Arguments[0].Name != "task" || !p.Arguments[0].Required || p.Arguments[1].Name != "question" || !p.Arguments[1].Required {
+				t.Errorf("%s arguments %+v", p.Name, p.Arguments)
+			}
+			continue
+		}
 		if len(p.Arguments) != 1 || p.Arguments[0].Name != "project" || p.Arguments[0].Required {
 			t.Errorf("%s arguments %+v", p.Name, p.Arguments)
 		}
 	}
-	if strings.Join(got, ",") != "standup,triage_overdue,weekly_review" {
+	if strings.Join(got, ",") != "ask_task,standup,triage_overdue,weekly_review" {
 		t.Errorf("prompts %v", got)
 	}
 }
@@ -161,6 +167,29 @@ func TestPromptsReadOnly(t *testing.T) {
 		}
 		if got := strings.Contains(text, "了承を得てから"); got == ro {
 			t.Errorf("read-only %v: should ask before writing:\n%s", ro, text)
+		}
+	}
+}
+
+// ask_task returns the task and the question as one text with MCP's preface (Issue #173);
+// a missing task or question, and an item of GitHub, are refused.
+func TestAskTaskPrompt(t *testing.T) {
+	cs := connect(t, &Server{App: wire.UseCases(seed(t))})
+	text, err := getPrompt(t, cs, "ask_task", map[string]string{"task": "t1", "question": "何を決める？"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"## 質問\n何を決める？", "名前: ソファを買う / gid: t1", "道具を呼ばないでください", "<<<ASAGAO-TASK-"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("ask_task lacks %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "コマンドを動かしたりしないでください") {
+		t.Errorf("ask_task has the command's preface:\n%s", text)
+	}
+	for _, args := range []map[string]string{{"question": "x"}, {"task": "t1"}, {"task": "gh:PVTI_x", "question": "x"}, {"task": "nope", "question": "x"}} {
+		if _, err := getPrompt(t, cs, "ask_task", args); err == nil {
+			t.Errorf("ask_task %v: no error", args)
 		}
 	}
 }

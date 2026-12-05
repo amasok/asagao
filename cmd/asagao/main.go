@@ -23,5 +23,6 @@ func wiring() cli.Wiring {
 		Searches:    config.SearchFile{},
 		Actor:       wire.CLIActor,
 		LoginHelp:   wire.LoginHelp,
+		Asker:       wire.Asker,
 	}
 }

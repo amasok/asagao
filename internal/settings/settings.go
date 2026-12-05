@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/amasok/asagao/internal/xdg"
 )
@@ -33,6 +34,72 @@ type Config struct {
 	Local LocalConfig `toml:"local"`
 	// Keys rebinds TUI shortcuts: action name = "key" or ["key", ...] (see `asagao keys`).
 	Keys map[string]any `toml:"keys"`
+	// Agent is [agent]: the agent asked about a task (Issue #173).
+	Agent AgentConfig `toml:"agent"`
+	// AgentRefused says why [agent] command is not used ("" when it is): config.toml can be
+	// written by someone else (internal/config sets it, and empties Agent.Command).
+	AgentRefused string `toml:"-"`
+}
+
+// AgentConfig is [agent] (Issue #173): how a question about a task is handed to an agent,
+// by running Command (argv, no shell) or through the shared folder ExchangeDir (one of the
+// two), and how long the answer is waited for.
+type AgentConfig struct {
+	Command     []string `toml:"command"`
+	ExchangeDir string   `toml:"exchange_dir"`
+	// Timeout is a duration ("5m"); "" is DefaultAgentTimeout.
+	Timeout string `toml:"timeout"`
+}
+
+// The bounds of [agent] timeout, and its default.
+const (
+	DefaultAgentTimeout = 5 * time.Minute
+	MinAgentTimeout     = 10 * time.Second
+	MaxAgentTimeout     = 30 * time.Minute
+)
+
+// TimeoutDuration is [agent] timeout as a duration: DefaultAgentTimeout when it is not set
+// or not a duration within the bounds (internal/config refuses those).
+func (c AgentConfig) TimeoutDuration() time.Duration {
+	d, err := time.ParseDuration(c.Timeout)
+	if err != nil || d < MinAgentTimeout || d > MaxAgentTimeout {
+		return DefaultAgentTimeout
+	}
+	return d
+}
+
+// ExpandedCommand is [agent] command with a leading "~/" of its first word replaced by the
+// home folder (nil when there is no command, or no home folder to expand it with).
+func (c AgentConfig) ExpandedCommand() []string {
+	if len(c.Command) == 0 {
+		return nil
+	}
+	out := slices.Clone(c.Command)
+	if strings.HasPrefix(out[0], "~/") {
+		home, _ := os.UserHomeDir()
+		if home == "" {
+			return nil
+		}
+		out[0] = filepath.Join(home, out[0][2:])
+	}
+	return out
+}
+
+// ExpandedExchangeDir is [agent] exchange_dir with a leading "~/" replaced by the home
+// folder ("" when it is not set, or there is no home folder to expand it with).
+func (c AgentConfig) ExpandedExchangeDir() string {
+	d := c.ExchangeDir
+	if d == "" {
+		return ""
+	}
+	if d == "~" || strings.HasPrefix(d, "~/") {
+		home, _ := os.UserHomeDir()
+		if home == "" {
+			return ""
+		}
+		d = filepath.Join(home, strings.TrimPrefix(d, "~"))
+	}
+	return filepath.Clean(d)
 }
 
 // KeyBindings returns [keys] as action -> keys.
