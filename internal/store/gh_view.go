@@ -163,6 +163,65 @@ func (s *Store) TaskPulls(ctx context.Context, taskGIDs []string) (map[string][]
 	return out, nil
 }
 
+// PullKey is a pull request's key as KeptPulls gives it (pullreq.Key.ID).
+func PullKey(repo string, number int) string { return pullreq.Key{Repo: repo, Number: number}.ID() }
+
+// KeptPulls are which of the pull requests keys (Repo and Number) GitHub's cache has a row
+// for that is not missing (Issue #167), by PullKey; read 200 at a time.
+func (s *Store) KeptPulls(ctx context.Context, keys []readmodel.PullSpec) (map[string]bool, error) {
+	out := map[string]bool{}
+	want := map[string]bool{}
+	for _, k := range keys {
+		if k.Repo != "" && k.Number > 0 {
+			want[PullKey(k.Repo, k.Number)] = true
+		}
+	}
+	for len(keys) > 0 {
+		n := min(len(keys), 200)
+		part := keys[:n]
+		keys = keys[n:]
+		repos, numbers := map[string]bool{}, map[int]bool{}
+		var args []any
+		for _, k := range part {
+			if r := strings.ToLower(k.Repo); r != "" && !repos[r] {
+				repos[r] = true
+				args = append(args, r)
+			}
+		}
+		nr := len(args)
+		for _, k := range part {
+			if k.Number > 0 && !numbers[k.Number] {
+				numbers[k.Number] = true
+				args = append(args, k.Number)
+			}
+		}
+		if nr == 0 || len(args) == nr {
+			continue
+		}
+		rows, err := s.db.QueryContext(ctx, `SELECT repo, number FROM gh_pulls WHERE missing = 0
+			AND lower(repo) IN (?`+strings.Repeat(",?", nr-1)+`) AND number IN (?`+strings.Repeat(",?", len(args)-nr-1)+`)`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var repo string
+			var number int
+			if err := rows.Scan(&repo, &number); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			if k := PullKey(repo, number); want[k] {
+				out[k] = true
+			}
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 // PullsRemovedByAI are the pull requests an agent (MCP, the CLI) removed from task taskGID
 // by hand (design 3 章「見える」): shown apart, so that one cannot hide a pull request
 // silently.

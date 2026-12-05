@@ -215,6 +215,9 @@ func (a *app) taskListCmd() *cobra.Command {
 					fmt.Fprintf(cmd.ErrOrStderr(), "注意: %d 段より深いサブタスクは出していません\n", readmodel.MaxAncestors)
 				}
 				if a.json || output != "" {
+					if err := st.App.Query().FillPRFieldMismatch(ctx, res.Tasks); err != nil {
+						return err
+					}
 					rd.Tasks(res.Tasks)
 					return a.writeJSON(cmd, output, res.Tasks, len(res.Tasks))
 				}
@@ -251,6 +254,11 @@ func (a *app) taskListCmd() *cobra.Command {
 					tasks = tasks[:limit]
 					fmt.Fprintf(cmd.ErrOrStderr(), "注意: --limit の %d 件だけを分けています（グループとその件数は一部です）\n", limit)
 				}
+				if a.json || output != "" {
+					if err := st.App.Query().FillPRFieldMismatch(ctx, tasks); err != nil {
+						return err
+					}
+				}
 				groups, err := st.App.Query().GroupProjectTasks(ctx, tf.ProjectGID, grouping, tasks)
 				if err != nil {
 					return err
@@ -265,6 +273,9 @@ func (a *app) taskListCmd() *cobra.Command {
 				return nil
 			}
 			if a.json || output != "" {
+				if err := st.App.Query().FillPRFieldMismatch(ctx, tasks); err != nil {
+					return err
+				}
 				rd.Tasks(tasks)
 				return a.writeJSON(cmd, output, tasks, len(tasks))
 			}
@@ -488,6 +499,7 @@ func (a *app) taskShowCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			d.PRFieldMismatch = pulls.FieldMismatch
 			if a.json {
 				rd, err := a.redactor(ctx, st)
 				if err != nil {

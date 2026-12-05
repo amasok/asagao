@@ -91,6 +91,9 @@ type Query struct {
 	// GitHubViaGH: the settings choose gh's token ([github] token = "gh"), so GitHub is in
 	// use without a login recorded (UseCases.WithGitHubViaGH).
 	GitHubViaGH bool
+	// PRField is the PR field's name or gid ([github] pr_field, Issue #167); "" is
+	// settings.DefaultPRField's "PR".
+	PRField string
 	// GitHub reads the items of GitHub's Projects (ghprojects_query.go), those of Scope's
 	// projects only; nil reads none.
 	GitHub GitHubProjectStore

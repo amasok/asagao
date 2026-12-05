@@ -91,6 +91,8 @@ type UseCases struct {
 	deskBy, backupDir string
 	// githubViaGH: GitHub's token is gh's (WithGitHubViaGH).
 	githubViaGH bool
+	// prField: the PR field's name or gid ([github] pr_field, WithPRField; "": the default).
+	prField string
 	// githubScope: the GitHub Projects the reads show (WithGitHubScope; nil: none).
 	githubScope *GitHubScope
 }
@@ -133,7 +135,7 @@ func (u *UseCases) Reset(ctx context.Context, backupDir string, upTo int64, now 
 // Query reads the local cache.
 func (u *UseCases) Query() Query {
 	return Query{QueryStore: u.ports.Query, Desk: u.ports.DeskQuery, Pulls: u.ports.PullQuery, GitHubViaGH: u.githubViaGH,
-		GitHub: u.ports.GitHubProjects, Scope: u.githubScope}
+		PRField: u.prField, GitHub: u.ports.GitHubProjects, Scope: u.githubScope}
 }
 
 // WithGitHubScope is u reading GitHub's Projects of s (the settings as the process last
@@ -153,6 +155,15 @@ func (u *UseCases) GitHubViaGH() bool { return u.githubViaGH }
 func (u *UseCases) WithGitHubViaGH(on bool) *UseCases {
 	c := *u
 	c.githubViaGH = on
+	return &c
+}
+
+// WithPRField is u for an entry point whose settings name the tasks' PR field ([github]
+// pr_field, Issue #167): its reads compare it with the linked pull requests. u is not
+// changed.
+func (u *UseCases) WithPRField(name string) *UseCases {
+	c := *u
+	c.prField = name
 	return &c
 }
 

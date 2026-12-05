@@ -425,6 +425,92 @@ func (s *Store) taskCustomFields(ctx context.Context, gid string) ([]CustomField
 	return out, rows.Err()
 }
 
+// PRFieldValues are the PR fields (Issue #167) of the tasks taskGIDs: their text custom
+// fields named field (spaces around ignored, without case), or whose gid is field when it
+// is only digits. A task has them as taskCustomFields gives them (its projects' fields too,
+// with no value yet); a task without any is not in the map. Read 500 tasks at a time.
+func (s *Store) PRFieldValues(ctx context.Context, taskGIDs []string, field string) (map[string]readmodel.PRFieldValue, error) {
+	out := map[string]readmodel.PRFieldValue{}
+	field = strings.TrimSpace(field)
+	if len(taskGIDs) == 0 || field == "" {
+		return out, nil
+	}
+	defs, err := loadFieldDefs(ctx, s.db)
+	if err != nil {
+		return nil, err
+	}
+	byGID := strings.Trim(field, "0123456789") == ""
+	var fields []any
+	for g, d := range defs {
+		if d.Type != CFText {
+			continue
+		}
+		if byGID && g == field || !byGID && strings.EqualFold(strings.TrimSpace(d.Name), field) {
+			fields = append(fields, g)
+		}
+	}
+	if len(fields) == 0 {
+		return out, nil
+	}
+	fin := "(?" + strings.Repeat(",?", len(fields)-1) + ")"
+	for len(taskGIDs) > 0 {
+		n := min(len(taskGIDs), 500)
+		part := taskGIDs[:n]
+		taskGIDs = taskGIDs[n:]
+		tasks := make([]any, len(part))
+		for i, g := range part {
+			tasks[i] = g
+		}
+		tin := "(?" + strings.Repeat(",?", len(part)-1) + ")"
+		args := slices.Concat(tasks, fields, tasks, fields)
+		rows, err := s.db.QueryContext(ctx, `SELECT task_gid, field_gid, value FROM (
+				SELECT task_gid, field_gid, value, 0 AS grp, '' AS project, position FROM task_custom_fields
+				WHERE task_gid IN `+tin+` AND field_gid IN `+fin+`
+				UNION ALL
+				SELECT m.task_gid, pf.field_gid, 'null', 1, pf.project_gid, pf.position FROM project_custom_fields pf
+				JOIN task_memberships m ON m.project_gid = pf.project_gid
+				WHERE m.task_gid IN `+tin+` AND pf.field_gid IN `+fin+`
+				AND NOT EXISTS (SELECT 1 FROM task_custom_fields t WHERE t.task_gid = m.task_gid AND t.field_gid = pf.field_gid))
+			ORDER BY task_gid, grp, project, position`, args...)
+		if err != nil {
+			return nil, err
+		}
+		seen := map[[2]string]bool{}
+		for rows.Next() {
+			var task, f, value string
+			if err := rows.Scan(&task, &f, &value); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			if seen[[2]string{task, f}] {
+				continue
+			}
+			seen[[2]string{task, f}] = true
+			v, err := decodeCFValue(value)
+			if err != nil {
+				rows.Close()
+				return nil, err
+			}
+			pv, ok := out[task]
+			if !ok {
+				pv.Field = defs[f].Name
+			}
+			if text, _ := v.(string); text != "" {
+				if pv.Text != "" {
+					pv.Text += "\n"
+				}
+				pv.Text += text
+			}
+			out[task] = pv
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 // optionsAddable reports whether options can be added to a field: unless Asana refused it
 // for this field before (403). Whether the workspace's plan has it (402) is the use
 // case's to say (app.FieldOptions.Addable).

@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/pelletier/go-toml/v2"
 
@@ -164,6 +166,12 @@ func validateGitHub(g settings.GitHubConfig) error {
 		} else {
 			seen[k] = true
 		}
+	}
+	if utf8.RuneCountInString(g.PRField) > settings.MaxPRFieldLen {
+		return fmt.Errorf("github.pr_field: longer than %d characters", settings.MaxPRFieldLen)
+	}
+	if !utf8.ValidString(g.PRField) || strings.ContainsFunc(g.PRField, unicode.IsControl) {
+		return errors.New("github.pr_field: must not have line breaks or control characters")
 	}
 	return nil
 }

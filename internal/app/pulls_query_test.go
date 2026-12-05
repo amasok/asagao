@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amasok/asagao/internal/domain/pullreq"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -15,6 +16,31 @@ type fakePullQuery struct {
 	pulls   map[string][]readmodel.PullSummary
 	details map[string]readmodel.PullDetail
 	asked   [][]string
+	// fields are the tasks' PR fields (whatever the name asked), kept the cache's pull
+	// requests by pullreq.Key.ID (Issue #167); fieldAsked the names asked.
+	fields     map[string]readmodel.PRFieldValue
+	kept       map[string]bool
+	fieldAsked []string
+}
+
+func (f *fakePullQuery) PRFieldValues(_ context.Context, gids []string, field string) (map[string]readmodel.PRFieldValue, error) {
+	f.fieldAsked = append(f.fieldAsked, field)
+	out := map[string]readmodel.PRFieldValue{}
+	for _, g := range gids {
+		if v, ok := f.fields[g]; ok {
+			out[g] = v
+		}
+	}
+	return out, nil
+}
+func (f *fakePullQuery) KeptPulls(_ context.Context, keys []readmodel.PullSpec) (map[string]bool, error) {
+	out := map[string]bool{}
+	for _, k := range keys {
+		if id := (pullreq.Key{Repo: k.Repo, Number: k.Number}).ID(); f.kept[id] {
+			out[id] = true
+		}
+	}
+	return out, nil
 }
 
 func (f *fakePullQuery) GitHubView(context.Context) (readmodel.GitHubView, error) { return f.view, nil }

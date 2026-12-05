@@ -176,6 +176,23 @@ type GitHubConfig struct {
 	// Projects are the GitHub Projects (v2) synced ("owner/number", Issue #105): none, and
 	// no Projects query is sent.
 	Projects []string `toml:"projects"`
+	// PRField is the name of the tasks' text custom field where their pull requests are
+	// written (Issue #167), or its gid when only digits; empty: DefaultPRField.
+	PRField string `toml:"pr_field"`
+}
+
+// DefaultPRField is the PR field's name when [github] pr_field is not set.
+const DefaultPRField = "PR"
+
+// MaxPRFieldLen is the most characters [github] pr_field may have.
+const MaxPRFieldLen = 100
+
+// PRFieldName is the PR field's name (or gid) the settings choose.
+func (g GitHubConfig) PRFieldName() string {
+	if g.PRField == "" {
+		return DefaultPRField
+	}
+	return g.PRField
 }
 
 type AuthConfig struct {
