@@ -28,4 +28,4 @@
 - [x] 3.3 新しい `internal/tui/ask.go`: `startAsk` (`askGID` の詳細を取り終えるのを待ってから (`needsDetailFetch`・`fetchingFor`) `AskText` を作り、`Asker.Ask` を `tea.Cmd` で動かす、`context` を持つ)、待つ画面と答えの画面の overlay (`overlay.go` の `openOverlay`)、`askDone` のメッセージ、Esc で止める・閉じる、TUI の終わりで止めて最大 5 秒待つ、`d` で `askGID` の手元の会話に置く (Asana のタスクは `addAnchorComment` の道、手元のタスクは `Desk.AddComment`。書き手 `tui`、`desk.MaxTextLen` で切る、切れた答えは確かめる、失敗しても答えの画面を残す)、`a` でもう一度聞く
 - [x] 3.4 描画: 答えの画面を `internal/tui/view.go` の overlay の描画に足す (`m.markdown`、見出しにコマンドの名前と時間、末尾の注意の 1 行)
 - [x] 3.5 文書: docs/agents.md (設定の例、ホストの例の引数の意味と限界、sbx の `-i`・`--no-input`、子が残りうる限界、共有フォルダと受け手のスクリプト、付け替えの約束、持ち主の前提)、docs/tui.md、docs/cli.md (`task ask`)、docs/mcp.md (`ask_task` と、答えるエージェントが道具を持つこと)
-- [ ] 3.6 テスト (design.md 10 章の段 3)
+- [x] 3.6 テスト (design.md 10 章の段 3)

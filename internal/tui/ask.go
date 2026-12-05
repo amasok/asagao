@@ -19,6 +19,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/desk"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // Asking the agent of [agent] about a task (Issue #173, openspec/changes/ask-agent
@@ -67,6 +68,7 @@ type askScreen struct {
 	waitFetch  bool // the task's details are being fetched: asked once they are
 	answer     agentask.Answer
 	err        error
+	stale      bool // asked with the cache's details (Asana could not be reached)
 	offset     int
 	confirmCut bool // asked whether to put an answer that was cut (y/n)
 	placing    bool // d was pressed and the answer is being put
@@ -75,8 +77,8 @@ type askScreen struct {
 // askRuns are the questions being asked: their stops, and a wait for them all to return.
 type askRuns struct {
 	wg      sync.WaitGroup
-	cancels []context.CancelFunc
-	running atomic.Int32 // questions not yet returned (one at a time: design-command.md)
+	cancels map[int]context.CancelFunc // by seq, until its askDoneMsg comes
+	running atomic.Int32               // questions not yet returned (one at a time: design-command.md)
 }
 
 type (
@@ -85,6 +87,7 @@ type (
 		seq    int
 		answer agentask.Answer
 		err    error
+		stale  bool
 	}
 	// askTickMsg redraws the waiting screen of question seq (its seconds).
 	askTickMsg struct{ seq int }
@@ -107,14 +110,26 @@ func (m *Model) startAskPrompt() tea.Cmd {
 		m.status = app.ErrAskGitHub.Error()
 		return nil
 	}
+	return m.openAskPrompt(t.GID, desk.OneLine(t.Name), "")
+}
+
+// openAskPrompt opens the question's prompt for task g (named name), with value typed.
+func (m *Model) openAskPrompt(g, name, value string) tea.Cmd {
 	if _, err := m.agentAsker(); err != nil {
 		m.status = errText(err)
 		return nil
 	}
+	if m.asks != nil && m.asks.running.Load() > 0 {
+		m.status = askStillStopping
+		return nil
+	}
 	m.openPrompt(promptAsk)
-	m.prompt.askGID, m.prompt.askName = t.GID, desk.OneLine(t.Name)
+	m.prompt.askGID, m.prompt.askName = g, name
+	m.prompt.input.SetValue(value)
 	return m.prompt.input.Focus()
 }
+
+const askStillStopping = "前の質問のコマンドを止めています。少し待ってから聞き直してください"
 
 // agentAsker is the agent of [agent], or why there is none.
 func (m *Model) agentAsker() (agentask.Asker, error) {
@@ -135,18 +150,22 @@ func (m *Model) agentAsker() (agentask.Asker, error) {
 // question is asked once the task's details being fetched (if they are) have come.
 func (m *Model) startAsk(g, name, question string) tea.Cmd {
 	q, err := app.AskQuestion(question)
-	if err != nil {
+	if err != nil { // (the prompt opens again with what was typed)
+		cmd := m.openAskPrompt(g, name, question)
 		m.status = errText(err)
-		return nil
+		return cmd
 	}
 	a, err := m.agentAsker()
 	if err != nil {
 		m.status = errText(err)
 		return nil
 	}
-	if m.asks != nil && m.asks.running.Load() > 0 {
-		m.status = "前の質問のコマンドを止めています。少し待ってから聞き直してください"
-		return nil
+	if m.asks != nil && m.asks.running.Load() > 0 { // (the prompt opens again with what was typed)
+		m.openPrompt(promptAsk)
+		m.prompt.askGID, m.prompt.askName = g, name
+		m.prompt.input.SetValue(question)
+		m.status = askStillStopping
+		return m.prompt.input.Focus()
 	}
 	m.stopAsk() // (none is open: the waiting screen takes every key but Esc)
 	m.askView = askScreen{phase: askWaiting, seq: m.askView.seq + 1, gid: g, name: name, question: q,
@@ -181,7 +200,10 @@ func (m *Model) runAsk(fetch string, stale bool) tea.Cmd {
 	if m.asks == nil {
 		m.asks = &askRuns{}
 	}
-	m.asks.cancels = append(m.asks.cancels, cancel)
+	if m.asks.cancels == nil {
+		m.asks.cancels = map[int]context.CancelFunc{}
+	}
+	m.asks.cancels[s.seq] = cancel
 	seq, g, question, asker := s.seq, s.gid, s.question, s.asker
 	syncer := m.asana()
 	q := m.deps.App.Query()
@@ -209,11 +231,11 @@ func (m *Model) runAsk(fetch string, stale bool) tea.Cmd {
 		text, err := q.AskText(ctx, app.AskInput{Task: g, Question: question, Stale: stale,
 			For: app.AskForCommand, Markdown: md})
 		if err != nil {
-			out <- askDoneMsg{seq: seq, err: err}
+			out <- askDoneMsg{seq: seq, err: err, stale: stale}
 			return
 		}
 		ans, err := asker.Ask(ctx, text)
-		out <- askDoneMsg{seq: seq, answer: ans, err: err}
+		out <- askDoneMsg{seq: seq, answer: ans, err: err, stale: stale}
 	}()
 	return func() tea.Msg { return <-out }
 }
@@ -281,11 +303,18 @@ func (m *Model) updateAsk(msg tea.Msg) (tea.Cmd, bool) {
 		}
 		return m.askTick(msg.seq), true
 	case askDoneMsg:
+		if m.asks != nil {
+			delete(m.asks.cancels, msg.seq) // (it has returned)
+		}
 		if msg.seq != m.askView.seq || m.askView.phase != askWaiting {
 			return nil, true // stopped (Esc), or an older question
 		}
+		// The answer is cleaned again here (agentask cleans it already): whatever an Asker
+		// returns, the screen never carries the terminal's control characters.
+		msg.answer.Text = termsafe.String(strings.ToValidUTF8(msg.answer.Text, "�"))
 		m.askView.cancel = nil
 		m.askView.phase, m.askView.answer, m.askView.err, m.askView.offset = askAnswered, msg.answer, msg.err, 0
+		m.askView.stale = msg.stale
 		if !m.showing(overlayAsk) && m.overlay == overlayNone {
 			m.openOverlay(overlayAsk)
 		}
@@ -305,6 +334,7 @@ func (m *Model) updateAsk(msg tea.Msg) (tea.Cmd, bool) {
 		if msg.asanaGID {
 			return m.openAnchor(msg.gid, name), true
 		}
+		m.list.selectAfter = msg.gid // (the list may have been sorted again meanwhile)
 		return m.reloadShown(), true
 	}
 	return nil, false
@@ -332,6 +362,9 @@ func (m *Model) handleAskKey(key string) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
+	if m.askView.placing { // (the answer is being put: told how it went, then closed)
+		return m, nil
+	}
 	switch key {
 	case "esc", "q":
 		m.closeAsk()
@@ -352,13 +385,7 @@ func (m *Model) handleAskKey(key string) (tea.Model, tea.Cmd) {
 	case "a":
 		g, name := m.askView.gid, m.askView.name
 		m.closeAsk()
-		if _, err := m.agentAsker(); err != nil {
-			m.status = errText(err)
-			return m, nil
-		}
-		m.openPrompt(promptAsk)
-		m.prompt.askGID, m.prompt.askName = g, name
-		return m, m.prompt.input.Focus()
+		return m, m.openAskPrompt(g, name, "")
 	}
 	return m, nil
 }
@@ -434,10 +461,13 @@ func (m *Model) renderAsk(w, h int) string {
 	lines = append(lines, "", m.st.dim.Render(m.askView.name))
 	lines = append(lines, wrap("Q: "+oneLine(m.askView.question))...)
 	lines = append(lines, m.st.dim.Render(strings.Repeat("─", inner)))
+	if m.askView.stale {
+		lines = append(lines, m.st.today.Render("※ Asana に届かなかったので、キャッシュの内容で聞きました"))
+	}
 	title := "エージェントの答え (" + m.agentName() + ", " + askDuration(m.askView.answer.Took) + ")"
 	if m.askView.err != nil {
 		title = "エージェントに聞けませんでした (" + m.agentName() + ")"
-		for _, l := range strings.Split(errText(m.askView.err), "\n") { // (with the end of the standard error)
+		for _, l := range strings.Split(termsafe.String(errText(m.askView.err)), "\n") { // (with the end of the standard error)
 			for _, w := range wrapLines(l, inner) {
 				lines = append(lines, m.st.errorText.Render(w))
 			}

@@ -291,11 +291,11 @@ func TestAskAnswerControlCharactersReport(t *testing.T) {
 	evil := "before \x1b]0;PWNED\x07 mid \x1b[2J\x1b[31m red \x00 nul \x9b31m c1 \x1b]8;;http://evil\x1b\\link after"
 	h.askAndAnswer(f, "ソファを買う", agentask.Answer{Text: evil})
 	raw := h.m.render()
-	for _, bad := range []string{"\x1b]0;", "\x1b[2J", "\x07", "\x00", "\x9b", "\x1b]8;;http://evil"} {
+	for _, bad := range []string{"\x1b]0;", "\x1b[2J", "\x07", "\x00", "\u009b", "\x1b]8;;http://evil"} {
+		// (C1 as a character: the byte 0x9b is also inside valid UTF-8 such as 置)
 		if strings.Contains(raw, bad) {
-			// Only reported: agentask's clean runs first in production, and the TUI
-			// does not clean the answer again (Issue #173 段 3 report).
-			t.Logf("KNOWN LEAK: the screen carries %q when the Asker returns it", bad)
+			// agentask's clean runs first in production; the TUI cleans the answer again
+			t.Errorf("the screen carries %q when the Asker returns it", bad)
 		}
 	}
 }
