@@ -390,7 +390,7 @@ func refuseUnsupported(ctx context.Context, tasks *app.Tasks, in UpdateTaskInput
 		AddProjects: in.AddProjects, RemoveProjects: in.RemoveProjects,
 		AddDependencies: in.AddDependencies, RemoveDependencies: in.RemoveDependencies,
 		AddDependents: in.AddDependents, RemoveDependents: in.RemoveDependents,
-	}, len(in.CustomFields) > 0 || in.AddMissingOptions)
+	}, len(in.CustomFields) > 0 || len(in.AppendCustomFields) > 0 || in.AddMissingOptions)
 }
 
 // updateDeskTask is update_task for a local-only task: what it does not have is refused
@@ -399,6 +399,15 @@ func (s *Server) updateDeskTask(ctx context.Context, in UpdateTaskInput) (*mcp.C
 	tasks := s.usecases(ctx).Tasks(s.Now, finder{s})
 	if err := refuseUnsupported(ctx, tasks, in); err != nil {
 		return nil, WriteOutput{}, err
+	}
+	if checked, err := fieldCall(in); err != nil {
+		return nil, WriteOutput{}, err
+	} else if checked { // the local values, seen before they are written (Issue #165)
+		out, err := s.fieldDryRunOrConfirm(ctx, s.usecases(ctx).Relations(s.Now), in, true)
+		if err != nil {
+			return nil, WriteOutput{}, deskError(err)
+		}
+		return nil, out, nil
 	}
 	changes, err := tasks.ResolveUpdateFor(ctx, in.GID, app.UpdateTaskInput{
 		Name: in.Name, Notes: in.Notes, Due: in.DueOn, Start: in.StartOn, Completed: in.Completed,
@@ -412,9 +421,9 @@ func (s *Server) updateDeskTask(ctx context.Context, in UpdateTaskInput) (*mcp.C
 	// The local values of the custom fields of where it is placed in Asana (Issue #151 段 3),
 	// resolved before anything is written.
 	relations := s.usecases(ctx).Relations(s.Now)
-	fields, err := relations.ResolveFieldsAdding(ctx, in.GID, in.CustomFields, in.AddMissingOptions)
+	fields, err := resolveFieldValues(ctx, relations, in)
 	if err != nil {
-		return nil, WriteOutput{}, deskError(err) // "custom_fields: …"
+		return nil, WriteOutput{}, deskError(err) // "custom_fields: …", "append_custom_fields: …"
 	}
 	if len(fields) > 0 {
 		// All of it, or none: the values are checked (nothing written), then the task's
@@ -464,6 +473,18 @@ func (s *Server) updateTask(ctx context.Context, _ *mcp.CallToolRequest, in Upda
 		return s.updateGitHubItem(ctx, in)
 	}
 	now := s.Now()
+	if checked, err := fieldCall(in); err != nil {
+		return nil, WriteOutput{}, err
+	} else if checked { // seen before they are written (Issue #165)
+		if _, err := s.query().GetTask(ctx, in.GID); err != nil {
+			return nil, WriteOutput{}, err
+		}
+		out, err := s.fieldDryRunOrConfirm(ctx, s.App.Relations(func() time.Time { return now }), in, false)
+		if err != nil {
+			return nil, WriteOutput{}, err
+		}
+		return nil, out, nil
+	}
 	tasks := s.usecases(ctx).Tasks(func() time.Time { return now }, finder{s})
 	changes, err := tasks.ResolveUpdateFor(ctx, in.GID, app.UpdateTaskInput{
 		Name: in.Name, Notes: in.Notes, Due: in.DueOn, Start: in.StartOn, Assignee: in.Assignee,
@@ -496,16 +517,16 @@ func (s *Server) updateTask(ctx context.Context, _ *mcp.CallToolRequest, in Upda
 	if err != nil {
 		return nil, WriteOutput{}, err // a *app.FieldError reads "add_followers: …", the argument's name
 	}
-	if changes.Count() == 0 && edit.Empty() && len(in.CustomFields) == 0 {
+	if changes.Count() == 0 && edit.Empty() && len(in.CustomFields) == 0 && len(in.AppendCustomFields) == 0 {
 		return nil, WriteOutput{}, errors.New("nothing to update: pass at least one field to change")
 	}
 	if _, err := s.query().GetTask(ctx, in.GID); err != nil {
 		return nil, WriteOutput{}, err
 	}
 	// Resolve every custom field value before changing anything.
-	fields, err := relations.ResolveFieldsAdding(ctx, in.GID, in.CustomFields, in.AddMissingOptions)
+	fields, err := resolveFieldValues(ctx, relations, in)
 	if err != nil {
-		return nil, WriteOutput{}, err // "custom_fields: …"
+		return nil, WriteOutput{}, err // "custom_fields: …", "append_custom_fields: …"
 	}
 
 	r, err := tasks.UpdateHere(ctx, in.GID, changes)

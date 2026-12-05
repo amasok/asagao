@@ -1,6 +1,10 @@
 package readmodel
 
-import "github.com/amasok/asagao/internal/domain/outbox"
+import (
+	"strings"
+
+	"github.com/amasok/asagao/internal/domain/outbox"
+)
 
 // Discard is a local change dropped because its target was deleted in Asana, or because
 // the user reset the local data (IsReset).
@@ -52,6 +56,18 @@ const (
 // to something deleted in Asana.
 func (d Discard) IsReset() bool {
 	return d.Reason == DiscardReasonReset || d.Reason == DiscardReasonResetReturned
+}
+
+// DiscardReasonBeforeChanged starts the Reason of a custom field change written with a
+// confirm token and dropped because Asana's value was no longer the one confirmed (Issue
+// #165); the rest says which field and what Asana has.
+const DiscardReasonBeforeChanged = "確かめたあとで"
+
+// ConfirmedBeforeChanged reports whether d was a confirmed custom field change dropped
+// because Asana's value changed after it was confirmed (also when read back from the
+// store, which does not keep BeforeChanged).
+func (d Discard) ConfirmedBeforeChanged() bool {
+	return d.BeforeChanged || (d.Kind == outbox.KindSetCustomField && strings.HasPrefix(d.Reason, DiscardReasonBeforeChanged))
 }
 
 // ReturnedToDesk reports whether d was a send of a local-only task that went back to the

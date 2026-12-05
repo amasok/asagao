@@ -93,11 +93,22 @@ const DiscardNotice = "Asana で削除されたものへの変更を破棄しま
 // refused: they went back to the desk (Discard.ReturnedToDesk), nothing is lost.
 const DiscardReturnedNotice = "Asana が受け付けなかったので、手元に戻しました"
 
+// DiscardChangedNotice heads the notice about custom field changes written with a confirm
+// token and dropped because Asana's value changed after it was confirmed (Issue #165).
+const DiscardChangedNotice = "確かめたあとで Asana の値が変わっていたので、送らずに破棄しました"
+
+// DiscardHeadings are the headings, in the order they are told.
+var DiscardHeadings = []string{DiscardNotice, DiscardChangedNotice, DiscardReturnedNotice}
+
 // DiscardHeading is the heading a dropped change is told under: DiscardReturnedNotice for
-// a send that went back to the desk, DiscardNotice for the others.
+// a send that went back to the desk, DiscardChangedNotice for a confirmed custom field
+// change whose value changed in Asana, DiscardNotice for the others.
 func DiscardHeading(d readmodel.Discard) string {
-	if d.ReturnedToDesk() {
+	switch {
+	case d.ReturnedToDesk():
 		return DiscardReturnedNotice
+	case d.ConfirmedBeforeChanged():
+		return DiscardChangedNotice
 	}
 	return DiscardNotice
 }
@@ -122,6 +133,8 @@ func DiscardLine(d readmodel.Discard) string {
 		s += "（Asana が受け付けなかったため、手元に戻しました）"
 	case d.IsReset():
 		s += "（初期化で破棄）"
+	case d.ConfirmedBeforeChanged():
+		s += "（" + d.Reason + "）"
 	}
 	return termsafe.String(s)
 }

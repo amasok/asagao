@@ -154,6 +154,10 @@ func (r *Relations) PlanFields(ctx context.Context, taskGID string, fields []Fie
 	return plan, nil
 }
 
+// CheckFieldsOnce refuses a field given twice (set and appended to), for an entry point to
+// check before it writes the rest of an update.
+func CheckFieldsOnce(fields []FieldValue) error { return onceEach(fields) }
+
 // onceEach refuses a field given twice (set in custom_fields and appended to in
 // append_custom_fields).
 func onceEach(fields []FieldValue) error {

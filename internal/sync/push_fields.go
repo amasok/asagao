@@ -342,7 +342,8 @@ func (s *Pusher) checkFieldNow(ctx context.Context, op outbox.Op, p outbox.SetCu
 		if shown == "" {
 			shown = "（空）"
 		}
-		reason := fmt.Sprintf("確かめたあとで Asana の「%s」が「%s」に変わっていたので送りませんでした", termsafe.String(p.FieldName), shown)
+		reason := fmt.Sprintf("%s Asana の「%s」が「%s」に変わっていたので送りませんでした", readmodel.DiscardReasonBeforeChanged,
+			termsafe.String(p.FieldName), shown)
 		d, err := s.Store.DiscardChangedFieldOp(ctx, op.ID, reason, sv, display, s.clock())
 		if err != nil {
 			return p, false, err

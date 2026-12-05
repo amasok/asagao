@@ -46,6 +46,9 @@ func (s *Server) updateGitHubItem(ctx context.Context, in UpdateTaskInput) (*mcp
 	if !app.IsGitHubItemID(in.GID) {
 		return nil, WriteOutput{}, app.ErrGitHubNotAnItem
 	}
+	if in.DryRun || in.Confirm != nil || len(in.AppendCustomFields) > 0 {
+		return nil, WriteOutput{}, errGitHubFieldCall // Issue #165: Asana's custom fields only
+	}
 	if !onlyFields(in) {
 		return nil, WriteOutput{}, errGitHubOnlyFields
 	}

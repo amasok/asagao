@@ -38,6 +38,8 @@ func TestAttackUpdateTaskGitHubOtherArguments(t *testing.T) {
 			v.Set(p)
 		case reflect.Slice:
 			v.Set(reflect.ValueOf([]string{"x"}))
+		case reflect.Map: // append_custom_fields (Issue #165)
+			v.Set(reflect.ValueOf(map[string]string{"Status": "x"}))
 		case reflect.Bool:
 			v.SetBool(true)
 		default:
