@@ -179,6 +179,10 @@ type dryRunResult struct {
 	Send *usecase.DeskSendPreview `json:"send,omitempty"`
 	// GitHub is what task send --github-project would send to GitHub.
 	GitHub *usecase.GitHubSendPreview `json:"github,omitempty"`
+	// Changes and Confirm are task field's custom field change, before and after, and
+	// its confirm token (Issue #165).
+	Changes []fieldChangeJSON `json:"changes,omitempty"`
+	Confirm string            `json:"confirm,omitempty"`
 }
 
 // queuedChanges compares the copy's outbox with what it was before the command: the
@@ -267,7 +271,11 @@ func (a *app) reportDryRun(cmd *cobra.Command, d *dryRunStore, r writeResult) er
 	if d.deskMade[g] {
 		g = ""
 	}
-	return a.printDryRun(cmd, dryRunResult{TaskGID: g, Planned: planned, Cancelled: cancelled, Quick: r.Quick})
+	res := dryRunResult{TaskGID: g, Planned: planned, Cancelled: cancelled, Quick: r.Quick}
+	if r.fieldPlan != nil {
+		res.Changes, res.Confirm = fieldChangesJSON(*r.fieldPlan), r.fieldPlan.Confirm
+	}
+	return a.printDryRun(cmd, res)
 }
 
 // printDryRun prints a dry run's result.
@@ -282,7 +290,13 @@ func (a *app) printDryRun(cmd *cobra.Command, r dryRunResult) error {
 	out := cmd.OutOrStdout()
 	if len(r.Planned) == 0 && len(r.Cancelled) == 0 {
 		fmt.Fprintln(out, "--dry-run: 変更はありません")
+		if r.Changes != nil {
+			printFieldPlan(out, r.Changes, r.Confirm)
+		}
 		return nil
+	}
+	if r.Changes != nil {
+		defer printFieldPlan(out, r.Changes, r.Confirm)
 	}
 	fmt.Fprintln(out, "--dry-run: 次の変更をするところでした（何も変えていません）:")
 	for _, p := range r.Planned {
