@@ -55,6 +55,7 @@ Issue #69 の段階 a〜d と、仕上げの e1 が終わったときの形。�
 | `internal/config` | adapter | 同じ | go-toml | 設定ファイル |
 | `internal/imageview`, `internal/browser` | adapter | 同じ | x/sys、x/term (imageview だけ。browser は標準ライブラリだけ) | 端末と OS |
 | `internal/gitrepo` | adapter | (#112 で `cli/git.go` から移した) | なし (標準ライブラリだけ) | git のコマンドを動かして、コミットとフックの置き場所を読む |
+| `internal/agentask` | adapter | (#173 で足した) | なし (標準ライブラリだけ) | `[agent]` のエージェントに質問する。設定のコマンドを新しいセッションで動かし、まとめた文章を標準入力に渡して答えを受ける (トークンの環境変数を外す、時間と大きさの上限、止めたらプロセスグループごと止める)。unix だけ |
 | `internal/termsafe` | 共通 | 同じ | なし | 端末の制御文字の除去 |
 | `internal/settings` | 共有の型 | (d4b で `internal/config` の `Config` などの型と `Default` を移した。config に別名) | なし | 設定の型と既定値。ファイルや TOML は読まない |
 | `internal/privfile` | 共通 | (#164 で `cli/desk.go` の `writePrivateFile` を移した) | なし | 書き出すファイルを、0600・シンボリックリンクに書かない・入れ替えで書く。MCP の `out` は `--out-dir` のフォルダの中だけ (#163) |
@@ -75,11 +76,12 @@ Issue #69 の段階 a〜d と、仕上げの e1 が終わったときの形。�
 1. **ドメイン** (`internal/domain/...`、`internal/dates`) は、標準ライブラリとほかのドメインのパッケージだけを import する。`time.Now`、`os`、`net`、`database/sql` を使わない。時刻と乱数は引数で受ける。
 2. **アプリ** (`internal/app`、`internal/sync`) は、ドメイン・`asana/model`・`readmodel`・`termsafe` と、標準ライブラリだけを import する。外部ライブラリを (間接にも) 使わない。Asana・キャッシュ・時計・rich text の変換は、自分で定義したポートで受ける (送るのは入り口で、app は送らない。ADR 0006・0008)。ポートの引数と戻り値にも、adapter の型を使わない (ドメインか共有の型にする)。
 3. **adapter** は、ドメイン・共有の型 (`asana/model`・`readmodel`)・`termsafe`・自分の外部ライブラリを import してよい。アプリと入り口と、ほかの adapter は import しない。表示の文言 (`ui/format`) も import しない (#82。保存する値はドメインか `readmodel` の値にする)。例外: `auth` は `auth/tokenstore`・`config`・`browser` を、`auth/tokenstore` は `config` を使ってよい (同じ認証のまとまりと、その設定)。
-4. **入り口** は、アプリ・ドメイン・共有の型・`termsafe`・自分の画面のライブラリを import してよい。adapter のうち、次の 5 つだけは入り口から使ってよい:
+4. **入り口** は、アプリ・ドメイン・共有の型・`termsafe`・自分の画面のライブラリを import してよい。adapter のうち、次の 6 つだけは入り口から使ってよい:
    - `auth`: 認証のまとまりが公開するもの (`LoginHelp`・`ErrNotLoggedIn`・`ErrLoginReplaced`、CLI のログインのコマンドが使う `Login` など)。
    - `richtext`: **表示のための変換** (html → Markdown: `ToMarkdown`・`ToEditableMarkdownWith`・`Images`・`ImageToken` など)。Markdown → html (`Target.FromMarkdown`・`PlainFromMarkdown`) は、段階 a のあとは app だけが呼ぶ (関数の決まり。`dependency-rules.md`)。
    - `imageview`・`browser`: 端末と OS (画像の表示、ブラウザを開く)。表示の一部なので。
    - `gitrepo`: git のコマンド (`asagao git` がコミットを読み、フックの置き場所を知る)。入り口は `os/exec` で git を直接動かさない (#112)。`os/exec` を import してよいのは、TUI・エディタ・asagao 自身を起動する `cli/tui.go`・`cli/brief.go` だけ (`archtest` の `entryExecFiles`)。
+   - `agentask`: `[agent]` のエージェントに質問する (#173)。入り口は設定のコマンドを `os/exec` で直接動かさず、`agentask.Asker` に頼む (組み立ては `wire.Asker`)。
    - `store`・`asana`・`config`・`tokenstore` は、入り口から import しない (組み立てだけ)。
 5. **入り口から入り口**: `cli` が `tui` と `mcpserver` を import するのはよい (`cli` は、TUI と MCP サーバーを起動するコマンドの入り口)。ほかの向きはない。
 6. **組み立て** (`internal/wire`、`cmd/asagao`) だけが、全部を import してよい。

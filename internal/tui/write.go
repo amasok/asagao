@@ -55,6 +55,8 @@ type promptState struct {
 	ghSkipped int
 	// promptAnchorSubtask, promptAnchorComment: the Asana task (anchor.go)
 	anchorGID string
+	// promptAsk: the task asked about, as it was chosen when the prompt opened (ask.go)
+	askGID, askName string
 	// promptCreate, promptSubtask in an Asana project or under an Asana task (Issue #151
 	// 段 2): tab switches between Asana (the default, every time) and the desk (local);
 	// base is the prompt after the switch's head.
@@ -125,6 +127,7 @@ const (
 	promptAnchorSubtask    // a local subtask of an Asana task (anchor.go)
 	promptAnchorComment    // a comment of an Asana task's local thread (anchor.go)
 	promptFieldAppend      // a text to append to a text custom field (fieldappend.go)
+	promptAsk              // a question to the agent of [agent] about a task (ask.go)
 )
 
 type outboxCounts struct{ pending, conflict, failed int }
@@ -463,6 +466,9 @@ func (m *Model) openPrompt(kind promptKind) {
 	case promptAnchorComment:
 		m.prompt.input.Prompt = markLocal + " 手元の会話: "
 		m.prompt.input.Placeholder = "Enter で書く（Asana には送りません）/ Esc で取り消し"
+	case promptAsk:
+		m.prompt.input.Prompt = "エージェントに聞く: "
+		m.prompt.input.Placeholder = "Enter で送る / Esc でやめる（" + m.agentName() + "）"
 	}
 }
 
@@ -533,6 +539,8 @@ func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.addAnchorSubtask(m.prompt.anchorGID, value)
 		case promptAnchorComment:
 			return m, m.addAnchorComment(m.prompt.anchorGID, value)
+		case promptAsk:
+			return m, m.startAsk(m.prompt.askGID, m.prompt.askName, value)
 		case promptNewProject:
 			if m.prompt.newProjectLocal {
 				return m, m.createLocalProject(value)

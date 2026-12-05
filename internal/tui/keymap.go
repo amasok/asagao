@@ -103,6 +103,8 @@ func (m *Model) actions() []action {
 		// task comes to the desk. ready keeps the two apart (desksend.go).
 		{id: "send_to_asana", key: "^", shortcut: []string{"u"}, group: groupTask, label: "Asana に上げる", ctx: ctxTask | ctxSidebar, ready: (*Model).deskReadyToSend, run: (*Model).startDeskSend},
 		{id: "copy_to_local", key: "^", shortcut: []string{"u"}, group: groupTask, label: "手元に写す", ctx: ctxTask, needTask: true, ready: (*Model).deskReadyToCopy, run: (*Model).startDeskCopy},
+		// . : ask the agent of [agent] about the task (ask.go)
+		{id: "ask_agent", key: ".", group: groupTask, label: "エージェントに聞く（[agent] のコマンド）", ctx: ctxTask, needTask: true, run: (*Model).startAskPrompt},
 		{id: "time", key: "h", group: groupTask, label: "作業時間を見る / 記録する", ctx: ctxTask, needTask: true, plan: plan.TimeTracking, run: (*Model).openTimeEntries},
 		{id: "attach", key: "A", group: groupTask, label: "ファイルを添付", ctx: ctxTask, needTask: true, run: (*Model).startAttach},
 		{id: "images", key: "i", shortcut: []string{"i"}, group: groupTask, label: "画像を全画面で見る", ctx: ctxTask, needTask: true, run: (*Model).viewImages},

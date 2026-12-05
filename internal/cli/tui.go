@@ -14,6 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/amasok/asagao/internal/agentask"
 	"github.com/amasok/asagao/internal/browser"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/imageview"
@@ -53,9 +54,27 @@ func (a *app) runTUI(ctx context.Context) error {
 	if a.offline {
 		deps.Remote = a.offlineRemote(st)
 	}
+	deps.Agent = a.tuiAgent()
 	m := tui.New(ctx, deps)
 	_, err = tea.NewProgram(m, tea.WithContext(ctx)).Run()
+	m.StopAgent() // a question still being asked: its processes are stopped first
 	return err
+}
+
+// tuiAgent is [agent] for the TUI's questions (Issue #173).
+func (a *app) tuiAgent() tui.AgentDeps {
+	ag := tui.AgentDeps{Timeout: a.cfg.Agent.TimeoutDuration(), Markdown: askMarkdown}
+	if a.wiring.Asker != nil {
+		cfg := a.cfg
+		ag.Asker = func() (agentask.Asker, error) { return a.wiring.Asker(cfg) }
+	}
+	switch {
+	case len(a.cfg.Agent.Command) > 0:
+		ag.Name = filepath.Base(a.cfg.Agent.Command[0])
+	case a.cfg.Agent.ExchangeDir != "":
+		ag.Name = "共有フォルダ"
+	}
+	return ag
 }
 
 // viewImages shows images: inline in a full-screen viewer (a child process that takes over
