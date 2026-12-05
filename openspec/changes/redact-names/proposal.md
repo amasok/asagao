@@ -8,7 +8,7 @@
 
 ## 何を変えるか
 
-- CLI の `task list`・`task search`・`task show` に `--redact` を足す。JSON (`--json`・`--output`) のときだけ使え、JSON でない出力と一緒なら断る。
+- CLI の `task list`・`search`・`task show` に `--redact` を足す。JSON (`--json`・`--output`) のときだけ使え、JSON でない出力と一緒なら断る。
 - MCP の `list_tasks`・`search_tasks`・`get_task` に `redact` (真偽) を足す。`out` で書き出すときも同じ中身になる。
 - 伏せるのは、人を表すフィールドだけ (下の表)。名前は役割の言葉に置き換え、人の gid は空にする。自分 (同期で分かった自分の gid と同じ人) は「自分」にする。説明・コメントの本文、タスクの名前には触らない。
 - 置き換えは `internal/readmodel` の 1 か所 (`TaskSummary`・`TaskDetail` などを書き換える関数) にまとめ、CLI と MCP の両方がそれを呼ぶ。

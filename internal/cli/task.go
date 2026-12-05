@@ -460,6 +460,11 @@ func (a *app) taskShowCmd() *cobra.Command {
 			if errors.Is(err, readmodel.ErrNotFound) && !local.Empty() { // gone from the cache: what is kept here
 				fmt.Fprintf(cmd.ErrOrStderr(), "注意: Asana のタスク %s はキャッシュにありません（Asana で消された、見えなくなった、など）。手元のものは残っています\n", args[0])
 				if a.json {
+					rd, err := a.redactor(ctx, st)
+					if err != nil {
+						return err
+					}
+					rd.Tasks(local.Subtasks) // their local values of people fields
 					return a.printJSON(withLocal(&readmodel.TaskDetail{TaskSummary: readmodel.TaskSummary{GID: args[0], Name: local.Name}}, nil, local))
 				}
 				fmt.Fprintf(cmd.OutOrStdout(), "%s  (%s)\n", desk.OneLine(local.Name), args[0])

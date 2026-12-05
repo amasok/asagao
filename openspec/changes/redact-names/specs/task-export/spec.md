@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: 人の名前を伏せた出力
-CLI の `task list`・`task search`・`task show` の `--redact` と、MCP の `list_tasks`・`search_tasks`・`get_task` の `redact` は、出力の人を表すフィールドの名前を役割の言葉に置き換え、人の gid を空にする (MUST)。対象は、担当者 (`assignee`)・フォロワー (`followers`)・活動とコメントの書き手 (`stories[].created_by`、MCP の `comments[].author`)・`people` のカスタムフィールド・GitHub の Item と PR の作成者・担当者・コメントの書き手・レビュアー。自分 (同期で分かった自分の gid の人) は「自分」、ほかの人は「担当者」「フォロワー」「書いた人」「作成者」「レビュアー」にする。コメントでない活動の文は空にする。説明とコメントの本文、タスクの名前は変えない。`out`・`--output` で書く中身も同じにする。
+CLI の `task list`・`search`・`task show` の `--redact` と、MCP の `list_tasks`・`search_tasks`・`get_task` の `redact` は、出力の人を表すフィールドの名前を役割の言葉に置き換え、人の gid を空にする (MUST)。対象は、担当者 (`assignee`)・フォロワー (`followers`)・活動とコメントの書き手 (`stories[].created_by`、MCP の `comments[].author`)・`people` のカスタムフィールド・GitHub の Item と PR の作成者・担当者・コメントの書き手・レビュアー。自分 (同期で分かった自分の gid の人) は「自分」、ほかの人は「担当者」「フォロワー」「書いた人」「作成者」「レビュアー」にする。コメントでない活動の文は空にする。説明とコメントの本文、タスクの名前は変えない。`out`・`--output` で書く中身も同じにする。
 根拠: Issue #169
 
 #### Scenario: 一覧の担当者
@@ -17,7 +17,7 @@ CLI の `task list`・`task search`・`task show` の `--redact` と、MCP の `
 - **THEN** 出力はこれまでと同じ
 
 ### Requirement: 伏せる出力の組み合わせ
-CLI の `--redact` は JSON (`--json` か `--output`) のときだけ使え、JSON でない出力と一緒なら断る (MUST)。CLI の `task list --group-by assignee` と MCP の `list_tasks` の `group_by: "assignee"` は、伏せるときは断る (グループの名前が人の名前になるため)。
+CLI の `--redact` は JSON (`--json`、`task list` は `--output` も) のときだけ使え、JSON でない出力と一緒なら断る (MUST)。CLI の `task list --group-by assignee` と MCP の `list_tasks` の `group_by: "assignee"` は、伏せるときは断る (グループの名前が人の名前になるため)。
 根拠: Issue #169
 
 #### Scenario: 文字の出力

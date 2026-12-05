@@ -17,7 +17,7 @@ func (s *Server) redactor(ctx context.Context, redact bool) (*readmodel.Redactor
 	if !redact {
 		return nil, nil
 	}
-	me, err := s.query().MeGID(ctx)
+	me, err := s.query().SyncedMeGID(ctx) // "" before the first sync: nobody is 自分
 	if err != nil {
 		return nil, err
 	}

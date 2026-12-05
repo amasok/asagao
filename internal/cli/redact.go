@@ -31,7 +31,7 @@ func (a *app) redactor(ctx context.Context, st *Local) (*readmodel.Redactor, err
 	if !a.redact {
 		return nil, nil
 	}
-	me, err := st.App.Query().MeGID(ctx)
+	me, err := st.App.Query().SyncedMeGID(ctx) // "" before the first sync: nobody is 自分
 	if err != nil {
 		return nil, err
 	}

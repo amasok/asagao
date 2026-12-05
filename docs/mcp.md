@@ -484,7 +484,7 @@ upload_dirs = ["~/Documents/見積", "/Volumes/share/資料"]
 
 ## 人の名前を伏せる（`redact`）
 
-`list_tasks`・`search_tasks`・`get_task` に `redact: true` を渡すと、結果の人の名前を役割の言葉に置き換え、人の gid を外します（`out` で書くファイルも同じ）。置き換えは CLI の `--redact` と同じです（[CLI](cli.md)）。担当者・フォロワー・コメント（`comments[].author`）と活動の書き手・`people` のカスタムフィールド・GitHub の作成者・担当者・レビュアーが対象で、自分は「自分」になります（`comments[].mine` は残ります）。コメントでない活動の文は空にします。説明・コメントの本文とタスクの名前はそのままです。`list_tasks` の `group_by: "assignee"` とは一緒に使えません。
+`list_tasks`・`search_tasks`・`get_task` に `redact: true` を渡すと、結果の人の名前を役割の言葉に置き換え、人の gid を外します（`out` で書くファイルも同じ）。置き換えは CLI の `--redact` と同じです（[CLI](cli.md)）。担当者・フォロワー・コメント（`comments[].author`）と活動の書き手・`people` のカスタムフィールド・GitHub の作成者・担当者・レビュアーが対象で、自分は「自分」になります（`comments[].mine` は残ります）。コメントでない活動の文は空にします。説明・コメントの本文とタスクの名前、添付の `local_path` や GitHub のリポジトリ・URL に入ったアカウント名はそのままです。`list_tasks` の `group_by: "assignee"` とは一緒に使えません。
 
 ## Docker Sandboxes（sbx）の中の Claude Code から使う
 

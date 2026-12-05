@@ -7,7 +7,7 @@
 
 ## 2. CLI
 
-- [x] 2.1 `task list`・`task search` (remote も)・`task show` に `--redact`。JSON でない出力と一緒なら断る
+- [x] 2.1 `task list`・`search` (remote も)・`task show` に `--redact`。JSON でない出力と一緒なら断る
 - [x] 2.2 テスト (fakeasana・storefile)
 
 ## 3. MCP

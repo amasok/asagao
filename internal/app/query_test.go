@@ -105,6 +105,10 @@ func (f *fakeQueryStore) MeGID(context.Context) (string, error) {
 	f.rec("MeGID")
 	return "me", f.err
 }
+func (f *fakeQueryStore) SyncedMeGID(context.Context) (string, error) {
+	f.rec("SyncedMeGID")
+	return "me", f.err
+}
 func (f *fakeQueryStore) ResolveUser(_ context.Context, arg string) (string, error) {
 	f.rec("ResolveUser", arg)
 	return "u1", f.err
