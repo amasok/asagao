@@ -2,6 +2,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,6 +19,7 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/auth"
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/privfile"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/settings"
 	"github.com/amasok/asagao/internal/termsafe"
@@ -243,6 +245,26 @@ func (a *app) actor() string {
 		return a.wiring.Actor()
 	}
 	return desk.CLIActor(os.Getenv)
+}
+
+// writeJSON is printJSON into the file output (--output, #164): the same JSON, written
+// private and whole (privfile), and a line on stderr saying where and how many (count).
+// output "" or "-" is printJSON.
+func (a *app) writeJSON(cmd *cobra.Command, output string, v any, count int) error {
+	if output == "" || output == "-" {
+		return a.printJSON(v)
+	}
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(v); err != nil {
+		return err
+	}
+	if err := privfile.WriteFile(output, b.Bytes()); err != nil {
+		return err
+	}
+	fmt.Fprintf(termsafe.Writer(cmd.ErrOrStderr()), "タスクを書き出しました: %s（%d 件）\n", output, count)
+	return nil
 }
 
 // printJSON writes v as indented JSON to the command's output (#25).

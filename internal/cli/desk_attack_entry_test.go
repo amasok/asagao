@@ -292,8 +292,8 @@ func TestDeskCLILocalExportAttack(t *testing.T) {
 	if fi, _ := os.Stat(nf); fi.Mode().Perm() != 0o600 {
 		t.Errorf("new export mode %v", fi.Mode().Perm())
 	}
-	// A hard link to another file: the file at the other name is rewritten (it is the
-	// same file); at least the mode is private.
+	// (A hard link's other name keeps its contents: the export replaces the name, #164;
+	// internal/privfile tests it.)
 	// stdout.
 	out, _, err := runCLISplit(t, "local", "export")
 	if err != nil || json.Unmarshal([]byte(out), &v) != nil {

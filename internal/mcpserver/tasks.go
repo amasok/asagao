@@ -36,9 +36,23 @@ func (s *Server) listTasks(ctx context.Context, _ *mcp.CallToolRequest, in ListT
 	if err != nil {
 		return nil, TasksOutput{}, err
 	}
+	if in.IncludeSubtasks && in.GroupBy != "" {
+		return nil, TasksOutput{}, errors.New("include_subtasks cannot be used with group_by")
+	}
+	if in.IncludeSubtasks && where != app.WhereAsana {
+		return nil, TasksOutput{}, errors.New(`include_subtasks lists Asana's tasks only: leave where out (or "asana")`)
+	}
+	subtype, err := readmodel.ParseTaskType(in.Type)
+	if err != nil {
+		return nil, TasksOutput{}, err
+	}
 	list, err := s.filter(ctx, in.TaskFilterInput, where, "me", ptr(false))
 	if err != nil {
 		return nil, TasksOutput{}, err
+	}
+	list.Filter.Subtype = subtype
+	if in.Out != "" { // into a file, not the conversation: more (#163)
+		list.Filter.Limit = outLimit(in.Limit)
 	}
 	f := list.Filter
 	if in.GroupBy != "" && f.ProjectGID == "" {
@@ -59,13 +73,41 @@ func (s *Server) listTasks(ctx context.Context, _ *mcp.CallToolRequest, in ListT
 			return nil, TasksOutput{}, fmt.Errorf("group_by: %w", err)
 		}
 	}
+	if in.IncludeSubtasks {
+		res, err := s.query().ListTasksTree(ctx, list)
+		if errors.Is(err, app.ErrSubtasksNotAsana) {
+			return nil, TasksOutput{}, errors.New("include_subtasks lists Asana's tasks only, not a local-only or GitHub project's")
+		}
+		if err != nil {
+			return nil, TasksOutput{}, err
+		}
+		if res.Cut {
+			note = addNote(note, fmt.Sprintf("Only the first %d tasks (limit, subtasks included) are listed; raise limit or narrow the filter to see the rest.", f.Limit))
+		}
+		if res.TooDeep {
+			note = addNote(note, fmt.Sprintf("Subtasks more than %d levels down are left out.", readmodel.MaxAncestors))
+		}
+		return nil, TasksOutput{Tasks: res.Tasks, Count: len(res.Tasks), Note: note, Fetched: fetched}, nil
+	}
 	if in.GroupBy == "" {
-		res, err := s.query().ListTasksNoted(ctx, list)
-		return nil, TasksOutput{Tasks: res.Tasks, Count: len(res.Tasks), Note: addNote(note, unappliedNote(res.Unapplied)), Fetched: fetched}, err
+		probe := list
+		if in.Out != "" {
+			probe.Filter.Limit++ // one more, to tell when the file lacks some
+		}
+		res, err := s.query().ListTasksNoted(ctx, probe)
+		tasks, note := res.Tasks, addNote(note, unappliedNote(res.Unapplied))
+		if in.Out != "" && len(tasks) > list.Filter.Limit {
+			tasks = tasks[:list.Filter.Limit]
+			note = addNote(note, fmt.Sprintf("Only the first %d tasks (limit) are written; narrow the filter to see the rest.", list.Filter.Limit))
+		}
+		return nil, TasksOutput{Tasks: tasks, Count: len(tasks), Note: note, Fetched: fetched}, err
 	}
 	// Grouped, the limit is the most there is (unless one is given), and one more task is
 	// read to tell when the groups lack some: their counts would look whole otherwise.
 	limit := clampLimit(in.Limit, maxLimit)
+	if in.Out != "" {
+		limit = outLimit(in.Limit)
+	}
 	f.Limit = limit + 1
 	var tasks []readmodel.TaskSummary
 	if app.OnGitHub(f.ProjectGID) { // a GitHub Project's items
