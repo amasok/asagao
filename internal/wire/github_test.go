@@ -21,9 +21,9 @@ func TestCheckGitHubToken(t *testing.T) {
 	f := fakegithub.New(t)
 	at := []github.Option{github.WithEndpoint(f.URL + "/graphql"), github.WithHTTPClient(f.Client())}
 
-	f.Answer("Viewer", `{"viewer":{"id":"U_kgDOA","login":"kosuke"},"rateLimit":{"remaining":4999,"resetAt":"2026-12-02T11:00:00Z","cost":1}}`)
+	f.Answer("Viewer", `{"viewer":{"id":"U_kgDOA","login":"alice"},"rateLimit":{"remaining":4999,"resetAt":"2026-12-02T11:00:00Z","cost":1}}`)
 	acct, err := checkGitHubToken(ctx, tok, at...)
-	if err != nil || acct != (readmodel.GitHubAccount{ID: "U_kgDOA", Login: "kosuke"}) {
+	if err != nil || acct != (readmodel.GitHubAccount{ID: "U_kgDOA", Login: "alice"}) {
 		t.Fatalf("checkGitHubToken = %+v, %v", acct, err)
 	}
 	if got := f.Requests()[0].Header.Get("Authorization"); got != "bearer "+tok {

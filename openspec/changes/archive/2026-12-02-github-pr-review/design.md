@@ -50,8 +50,8 @@ PP 3 章のとおり。Asana のキーとファイル名は変えないので移
 
 ```
 $ asagao auth status
-Asana:  ログイン済み (kosuke@example.com、PAT、keychain)
-GitHub: ログイン済み (@kosuke、PAT、keychain)  見るリポジトリ 2 つ
+Asana:  ログイン済み (alice@example.com、PAT、keychain)
+GitHub: ログイン済み (@alice、PAT、keychain)  見るリポジトリ 2 つ
 ```
 
 - 見るリポジトリが 0 のときは `見るリポジトリ 0 (config.toml の [github] repos に書いてください)`。
@@ -381,7 +381,7 @@ PP 7 章の表のとおり: `app.route` を `gid.PlaceOf` に、`LocalOnly` を 
 
 ```
    octo/lib#88 Fix typo in docs                              オープン
-     外の人の PR (@stranger) · レビュー  依頼中 @kosuke
+     外の人の PR (@stranger) · レビュー  依頼中 @alice
    amasok/asagao#140 型の名前を直す                (AI が結んだ)  オープン
 ```
 
@@ -416,7 +416,7 @@ $ asagao task show 1204567890123456
 ```
 $ asagao pr show amasok/asagao#131        # タスクの gid を渡すと、結び付いた PR をすべて出す
 amasok/asagao#131 決済の API にタイムアウトを付ける  [オープン]
-  作った人 @kosuke · ブランチ eng-42-pay-timeout · CI 失敗
+  作った人 @alice · ブランチ eng-42-pay-timeout · CI 失敗
   タスク: 1204567890123456 決済の API にタイムアウトを付ける
 レビュー:
   @bob    変更の依頼  12/01 18:20  「タイムアウトとエラーの文を直してください」
@@ -425,7 +425,7 @@ amasok/asagao#131 決済の API にタイムアウトを付ける  [オープン
 未解決のコメント (2):
   internal/pay/api.go:42
     @bob    12/01 18:19  ここはタイムアウトを付けてください
-    @kosuke 12/01 18:40  付けました
+    @alice 12/01 18:40  付けました
   internal/pay/api.go:88
     @bob    12/01 18:21  エラーの文が英語のままです
 (GitHub 1 分前の情報)
@@ -457,7 +457,7 @@ amasok/asagao#131 決済の API にタイムアウトを付ける  [オープン
   "title": "決済の API にタイムアウトを付ける",
   "url": "https://github.com/amasok/asagao/pull/131",
   "state": "open", "review_decision": "changes_requested",
-  "author": "kosuke", "author_association": "OWNER",
+  "author": "alice", "author_association": "OWNER",
   "reviews": [{"author": "bob", "state": "changes_requested"}, {"author": "alice", "state": "approved"}],
   "requested": [{"login": "carol"}, {"team": "amasok/backend"}], "unresolved_threads": 2, "ci": "failure",
   "external": false, "link": "text", "actor": "", "missing": false, "fetched_at": "2026-12-02T09:12:00Z"

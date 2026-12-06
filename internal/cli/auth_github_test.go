@@ -20,7 +20,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// fakeGitHubLogin answers the token check: "good" is @kosuke, "limited" is a rate limit,
+// fakeGitHubLogin answers the token check: "good" is @alice, "limited" is a rate limit,
 // anything else is refused. It counts the checks and the gh runs.
 type fakeGitHubLogin struct {
 	checks, ghRuns int
@@ -34,7 +34,7 @@ func (f *fakeGitHubLogin) wiring() Wiring {
 		f.checks++
 		switch token {
 		case "good", "gho_fromgh":
-			return readmodel.GitHubAccount{ID: "U_kgDOA", Login: "kosuke"}, nil
+			return readmodel.GitHubAccount{ID: "U_kgDOA", Login: "alice"}, nil
 		case "limited":
 			return readmodel.GitHubAccount{}, &readmodel.WaitError{Until: time.Now().Add(10 * time.Minute)}
 		}
@@ -94,11 +94,11 @@ func TestAuthLoginGitHub(t *testing.T) {
 	withLocalStore(t)
 	f := &fakeGitHubLogin{}
 	out, err := f.run(t, "good\n", "auth", "login", "--provider", "github")
-	if err != nil || !strings.Contains(out, "Logged in to GitHub as @kosuke") || !strings.Contains(out, "[github] repos") {
+	if err != nil || !strings.Contains(out, "Logged in to GitHub as @alice") || !strings.Contains(out, "[github] repos") {
 		t.Fatalf("login: %v\n%s", err, out)
 	}
 	c, err := githubTokenFile().Load(context.Background())
-	if err != nil || c.PersonalAccessToken != "good" || c.UserGID != "U_kgDOA" || c.UserName != "kosuke" {
+	if err != nil || c.PersonalAccessToken != "good" || c.UserGID != "U_kgDOA" || c.UserName != "alice" {
 		t.Fatalf("saved = %+v, %v", c, err)
 	}
 	if _, err := asana.Load(context.Background()); !errors.Is(err, tokenstore.ErrNotFound) {
@@ -272,7 +272,7 @@ func TestAuthStatusGitHub(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err = f.run(t, "", "auth", "status")
-	if err != nil || !strings.Contains(out, "GitHub: logged in as @kosuke") || !strings.Contains(out, "watching 0 repositories") {
+	if err != nil || !strings.Contains(out, "GitHub: logged in as @alice") || !strings.Contains(out, "watching 0 repositories") {
 		t.Fatalf("status after login: %v\n%s", err, out)
 	}
 	out, err = f.run(t, "", "--json", "auth", "status")
@@ -286,7 +286,7 @@ func TestAuthStatusGitHub(t *testing.T) {
 		} `json:"github"`
 	}
 	if err != nil || json.Unmarshal([]byte(out), &st) != nil || st.LoggedIn == nil || st.GitHub == nil ||
-		!st.GitHub.LoggedIn || st.GitHub.Method != "personal_access_token" || st.GitHub.Login != "kosuke" || st.GitHub.Repos == nil {
+		!st.GitHub.LoggedIn || st.GitHub.Method != "personal_access_token" || st.GitHub.Login != "alice" || st.GitHub.Repos == nil {
 		t.Fatalf("--json after login: %v\n%s", err, out)
 	}
 	if strings.Contains(out, "good") {

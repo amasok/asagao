@@ -31,10 +31,10 @@ func newClient(t *testing.T, url string, hc *http.Client) *Client {
 // viewer and the rate limit.
 func TestViewer(t *testing.T) {
 	f := fakegithub.New(t)
-	f.Answer("Viewer", `{"viewer":{"id":"U_kgDOABC","login":"kosuke"},"rateLimit":{"remaining":4990,"resetAt":"2026-12-02T11:00:00Z","cost":1}}`)
+	f.Answer("Viewer", `{"viewer":{"id":"U_kgDOABC","login":"alice"},"rateLimit":{"remaining":4990,"resetAt":"2026-12-02T11:00:00Z","cost":1}}`)
 	c := newClient(t, f.URL+"/graphql", f.Client())
 	v, rate, err := c.Viewer(context.Background())
-	if err != nil || v != (Viewer{ID: "U_kgDOABC", Login: "kosuke"}) {
+	if err != nil || v != (Viewer{ID: "U_kgDOABC", Login: "alice"}) {
 		t.Fatalf("Viewer = %+v, %v", v, err)
 	}
 	if !rate.Known || rate.Remaining != 4990 || rate.Cost != 1 || !rate.ResetAt.Equal(time.Date(2026, 12, 2, 11, 0, 0, 0, time.UTC)) {
