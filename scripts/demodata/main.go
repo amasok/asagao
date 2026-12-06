@@ -81,9 +81,13 @@ const (
 // topGID is トップページのデザインを確定する, the task of the detail in the screenshots.
 const topGID = "9000000000004001"
 
-// articleNote is the user's note on topGID: on the desk with -article, else queued in the
-// outbox as a comment (not both, so that the detail does not show it twice).
-const articleNote = "実装の担当に共有しました。"
+// outboxNote is the user's comment on topGID queued in the outbox, without -article.
+const outboxNote = "実装の担当に共有しました。"
+
+// articleNote is the user's note on topGID on the desk, with -article (instead of
+// outboxNote): what the user checked before answering the colleague's question, so that
+// the date the user gives the agent in the article (木曜) has a reason.
+const articleNote = "鈴木さんに確認済み。画像の差し替えは木曜までなら実装に間に合う。"
 
 func seed(ctx context.Context, st *store.Store, now time.Time, article bool) error {
 	day := func(d int) string { return now.AddDate(0, 0, d).Format("2006-01-02") }
@@ -245,8 +249,8 @@ func seed(ctx context.Context, st *store.Store, now time.Time, article bool) err
 // seedOutbox queues a few changes, as if made offline, for the screenshot of the outbox
 // (!): some waiting to be sent, one in conflict with a change made in Asana, and one that
 // Asana refused. They stay local: the screenshots run with --offline. The comment
-// (articleNote) is not queued with -article, where the same words are the user's note on
-// the desk (seedArticle).
+// (outboxNote) is not queued with -article, where the user's note on the desk
+// (articleNote, seedArticle) is in its place.
 func seedOutbox(ctx context.Context, st *store.Store, now time.Time, day func(int) string, article bool) error {
 	changes := []struct {
 		gid     string
@@ -262,7 +266,7 @@ func seedOutbox(ctx context.Context, st *store.Store, now time.Time, day func(in
 		}
 	}
 	if !article {
-		if _, err := st.AddCommentLocal(ctx, topGID, articleNote, store.UserRef{GID: me, Name: "山田 花子"}, now); err != nil {
+		if _, err := st.AddCommentLocal(ctx, topGID, outboxNote, store.UserRef{GID: me, Name: "山田 花子"}, now); err != nil {
 			return err
 		}
 	}
