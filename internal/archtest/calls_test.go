@@ -424,6 +424,9 @@ func TestOnlyTheRootSetsTheLanguage(t *testing.T) {
 
 // setDefaultCalls returns "file:line: i18n.SetDefault" for each use of i18n.SetDefault in f.
 func setDefaultCalls(fset *token.FileSet, f *ast.File) []string {
+	if dot := i18nDotImport(fset, f); dot != nil {
+		return dot
+	}
 	name := i18nName(f)
 	if name == "" {
 		return nil

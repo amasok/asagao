@@ -60,7 +60,7 @@ func TestTextPackagesAreImported(t *testing.T) {
 			continue
 		}
 		for _, f := range parsePackage(t, fset, g, p) {
-			if len(textDecls(f)) > 0 || len(textsOutsideVars(fset, f)) > 0 {
+			if makesTexts(f) {
 				missing = append(missing, p)
 				break
 			}
@@ -175,6 +175,36 @@ func isI18nCall(call *ast.CallExpr, name string, fns ...string) (string, bool) {
 	return sel.Sel.Name, true
 }
 
+// makesTexts reports whether f uses i18n.New or NewN at all (whatever the arguments).
+func makesTexts(f *ast.File) bool {
+	name := i18nName(f)
+	if name == "" {
+		return false
+	}
+	found := false
+	ast.Inspect(f, func(n ast.Node) bool {
+		if sel, ok := n.(*ast.SelectorExpr); ok {
+			if id, ok := sel.X.(*ast.Ident); ok && id.Name == name && (sel.Sel.Name == "New" || sel.Sel.Name == "NewN") {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
+}
+
+// i18nDotImport returns "file:line: dot import of internal/i18n" when f imports it with a
+// dot: its New and SetDefault could not be told from other names, so it is not allowed.
+func i18nDotImport(fset *token.FileSet, f *ast.File) []string {
+	for _, imp := range f.Imports {
+		path, _ := strconv.Unquote(imp.Path.Value)
+		if path == i18nPath && imp.Name != nil && imp.Name.Name == "." {
+			return []string{where(fset, imp.Pos()) + ": dot import of internal/i18n"}
+		}
+	}
+	return nil
+}
+
 func where(fset *token.FileSet, pos token.Pos) string {
 	p := fset.Position(pos)
 	return fmt.Sprintf("%s:%d", relPath(p.Filename), p.Line)
@@ -191,14 +221,18 @@ func relPath(path string) string {
 	return path
 }
 
-// textsOutsideVars returns "file:line: i18n.New" for each call of New / NewN that is not in
-// the value of a package-level var declaration.
+// textsOutsideVars returns "file:line: i18n.New" for each use of New / NewN that is not the
+// call in the value of a package-level var declaration (a call in a function, or the
+// function taken as a value), and a dot import of i18n.
 func textsOutsideVars(fset *token.FileSet, f *ast.File) []string {
+	if dot := i18nDotImport(fset, f); dot != nil {
+		return dot
+	}
 	name := i18nName(f)
 	if name == "" {
 		return nil
 	}
-	allowed := map[*ast.CallExpr]bool{}
+	allowed := map[ast.Expr]bool{} // the i18n.New of the allowed calls
 	for _, d := range f.Decls {
 		gd, ok := d.(*ast.GenDecl)
 		if !ok || gd.Tok != token.VAR {
@@ -207,19 +241,19 @@ func textsOutsideVars(fset *token.FileSet, f *ast.File) []string {
 		for _, spec := range gd.Specs {
 			for _, v := range spec.(*ast.ValueSpec).Values {
 				if call, ok := v.(*ast.CallExpr); ok {
-					allowed[call] = true
+					allowed[call.Fun] = true
 				}
 			}
 		}
 	}
 	var out []string
 	ast.Inspect(f, func(n ast.Node) bool {
-		call, ok := n.(*ast.CallExpr)
-		if !ok {
+		sel, ok := n.(*ast.SelectorExpr)
+		if !ok || allowed[sel] {
 			return true
 		}
-		if fn, ok := isI18nCall(call, name, "New", "NewN"); ok && !allowed[call] {
-			out = append(out, where(fset, call.Pos())+": "+name+"."+fn)
+		if id, ok := sel.X.(*ast.Ident); ok && id.Name == name && (sel.Sel.Name == "New" || sel.Sel.Name == "NewN") {
+			out = append(out, where(fset, sel.Pos())+": "+name+"."+sel.Sel.Name)
 		}
 		return true
 	})

@@ -1,6 +1,9 @@
 package i18n
 
-import "fmt"
+import (
+	"fmt"
+	"reflect"
+)
 
 // Localizer is an error that can write itself in a given language.
 type Localizer interface {
@@ -15,7 +18,8 @@ type Error struct {
 	Args []any
 }
 
-// multiError is an Error with two or more %w; its Unwrap returns []error.
+// multiError is an Error with two or more %w; its Unwrap returns []error. errors.As
+// to *Error does not find it (use Localizer, or errors.Is on what it wraps).
 type multiError struct{ e *Error }
 
 func (m *multiError) Error() string          { return m.e.Error() }
@@ -38,6 +42,9 @@ func (e *Error) Error() string { return e.Localize(Default()) }
 // Localize writes the error in l. %w is written as %s, and every error
 // argument is written with Message(l, arg).
 func (e *Error) Localize(l Lang) string {
+	if e == nil {
+		return "<nil>"
+	}
 	format := e.Text.In(l)
 	args := make([]any, len(e.Args))
 	for i, a := range e.Args {
@@ -111,9 +118,17 @@ func isFlagOrIndex(c byte) bool {
 
 // Message writes err in l for the user: in l when the outermost error has
 // Localize, as err.Error() otherwise (wrapped errors are not dug out).
-func Message(l Lang, err error) string {
+func Message(l Lang, err error) (s string) {
 	if err == nil {
 		return ""
+	}
+	// A nil pointer whose method panics is written "<nil>", as fmt does.
+	if v := reflect.ValueOf(err); v.Kind() == reflect.Pointer && v.IsNil() {
+		defer func() {
+			if r := recover(); r != nil {
+				s = "<nil>"
+			}
+		}()
 	}
 	if lz, ok := err.(Localizer); ok {
 		return lz.Localize(l)

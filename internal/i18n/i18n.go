@@ -126,8 +126,8 @@ func Weekday(l Lang, d time.Weekday) string {
 	return weekdaysJa[d]
 }
 
-// HasJapanese reports whether s has a hiragana, katakana, CJK ideograph,
-// CJK symbol or punctuation (U+3000–U+303F) or full-width form
+// HasJapanese reports whether s has a hiragana, katakana (U+3040–U+30FF, with
+// ・ and ー), CJK ideograph, CJK symbol or punctuation (U+3000–U+303F) or full-width form
 // (U+FF00–U+FFEF). Symbols that English text also uses (…, →, ✓) are not
 // counted.
 func HasJapanese(s string) bool {
@@ -141,7 +141,9 @@ func HasJapanese(s string) bool {
 
 func isJapanese(r rune) bool {
 	switch {
-	case r >= 0x3000 && r <= 0x303F, r >= 0xFF00 && r <= 0xFFEF:
+	// The hiragana and katakana blocks as a whole: ・ ー ゛ are in the Common script,
+	// not in unicode.Hiragana / Katakana.
+	case r >= 0x3000 && r <= 0x30FF, r >= 0xFF00 && r <= 0xFFEF:
 		return true
 	}
 	return unicode.In(r, unicode.Hiragana, unicode.Katakana, unicode.Han)

@@ -3,7 +3,7 @@
 段ごとに PR を分ける。下の層から移す (design.md 9 章)。どの段も `go build ./... && go vet ./...` と、変えたパッケージの `go test -race ./internal/<pkg>/...` が通り、日本語の表示は今と同じ (今のテストを直さずに通る)。段 1〜13 は `auto` を日本語として扱う (design.md 2 章)。
 
 各段の共通の手順:
-- 「残り」は `rg -g '!*_test.go' --pcre2 -n '"[^"\n]*[\p{Hiragana}\p{Katakana}\p{Han}]' <パッケージ>` で拾う (コメントは対象外)。
+- 「残り」は `rg -g '!*_test.go' --pcre2 -n '"[^"\n]*[\p{Hiragana}\p{Katakana}\p{Han}・ー]' <パッケージ>` で拾う (コメントは対象外)。
 - 表示の文で分岐・入力を読む所 (`== "`・`TrimSuffix`・`HasPrefix`・`strings.Contains` と日本語の組み合わせ) も拾い、design.md 3.1 のとおり値で比べる形に直す。
 - エラーの日本語の前置き `fmt.Errorf("…: %w")` は `i18n.Errorf` に (design.md 4 章)。エラーを表示する所は `i18n.Message(<言語>, err)`。
 - 段を終えたら、`archtest/texts_test.go` の「日本語のリテラルを書けないパッケージ」の表にそのパッケージを足す。

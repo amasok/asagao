@@ -28,7 +28,7 @@ func TestTextCheckersImports(t *testing.T) {
 		"plain":       {`"github.com/amasok/asagao/internal/i18n"`, 1},
 		"alias":       {`lang "github.com/amasok/asagao/internal/i18n"`, 1},
 		"blank":       {`_ "github.com/amasok/asagao/internal/i18n"`, 0},
-		"dot":         {`. "github.com/amasok/asagao/internal/i18n"`, 0},
+		"dot":         {`. "github.com/amasok/asagao/internal/i18n"`, 1}, // a dot import is reported itself
 		"other i18n":  {`"example.com/other/i18n"`, 0},
 		"no import":   {`"fmt"`, 0},
 		"sub package": {`"github.com/amasok/asagao/internal/i18n/x"`, 0},
