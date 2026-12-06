@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -12,6 +11,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 func init() {
@@ -84,7 +84,7 @@ func (s *Store) queueRelation(ctx context.Context, kind Kind, taskGID string, p 
 			return nil
 		}
 		if IsLocalGID(taskGID) && (kind == OpAddProject || kind == OpRemoveProject) {
-			return errors.New("まだ送信されていないタスクのプロジェクトは、送信後に変更してください")
+			return i18n.Errorf(tLocalProjects)
 		}
 		return saveOp(ctx, tx, &op)
 	})
@@ -205,7 +205,7 @@ func (s *Store) TaskFollowers(ctx context.Context, taskGID string) ([]UserRef, e
 // attachments and followers.
 func (s *Store) DuplicateTaskLocal(ctx context.Context, gid, name string, now time.Time) (string, error) {
 	if IsLocalGID(gid) {
-		return "", errors.New("まだ送信されていないタスクは複製できません（送信後に複製してください）")
+		return "", i18n.Errorf(tLocalDuplicate)
 	}
 	copyGID := newLocalGID()
 	err := s.tx(ctx, func(tx *sql.Tx) error {
@@ -214,7 +214,7 @@ func (s *Store) DuplicateTaskLocal(ctx context.Context, gid, name string, now ti
 			return notFound(err, "task "+gid)
 		}
 		if strings.TrimSpace(name) == "" {
-			name = orig + " のコピー"
+			name = tCopyName.F(i18n.Default(), orig) // (written to Asana: in the language of the moment, design.md 10.3)
 		}
 		ts := formatTime(now)
 		for _, q := range []string{
@@ -261,12 +261,12 @@ func (s *Store) UploadAttachmentFileLocal(ctx context.Context, taskGID string, s
 		return "", err
 	}
 	if info.IsDir() {
-		return "", fmt.Errorf("%s はフォルダです", srcPath)
+		return "", i18n.Errorf(tAttachIsDir, srcPath)
 	}
 	// Only regular files: /dev/zero, a FIFO or a socket has size 0 and would pass the
 	// size check, then be read without end.
 	if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("%s は通常のファイルではありません", srcPath)
+		return "", i18n.Errorf(tAttachNotRegular, srcPath)
 	}
 	if info.Size() > MaxUploadSize {
 		return "", errTooLarge
@@ -328,7 +328,7 @@ func (s *Store) discardUnrecordedCopy(gid, dst string) {
 // MaxUploadSize is the largest file that can be attached (Asana's limit).
 const MaxUploadSize = 100 << 20
 
-var errTooLarge = errors.New("100MB を超えるファイルは添付できません")
+var errTooLarge = i18n.Errorf(tAttachTooLarge)
 
 // copyFile copies the open file in, from its start, to dst, reading at most limit bytes:
 // the file may grow after it was checked.

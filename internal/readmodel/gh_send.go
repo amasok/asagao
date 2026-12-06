@@ -2,8 +2,9 @@ package readmodel
 
 import (
 	"encoding/json"
-	"errors"
 	"strings"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // SendTargetOnGitHub reports whether the target of a desk task's send (its JSON, as the
@@ -80,7 +81,7 @@ type GitHubSendTarget struct {
 // ErrDeskMaybeOnGitHub refuses to send elsewhere a desk task that may be on GitHub already
 // (an earlier send came back without knowing whether GitHub made it): it is looked for by
 // sending it to the same project (and repository) again.
-var ErrDeskMaybeOnGitHub = errors.New("GitHub にできているかもしれません。前と同じ Project (Issue なら同じリポジトリ) に送り直すと、GitHub を探して確かめます (その Project を同期から外したなら、設定に戻してください)")
+var ErrDeskMaybeOnGitHub = i18n.Errorf(tDeskMaybeOnGitHub)
 
 // ErrGitHubProjectNotKept refuses a send to a project not kept in the cache.
-var ErrGitHubProjectNotKept = errors.New("GitHub と一度同期してから送ってください")
+var ErrGitHubProjectNotKept = i18n.Errorf(tGitHubProjectNotKept)

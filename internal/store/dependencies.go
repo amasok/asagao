@@ -3,12 +3,12 @@ package store
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -141,10 +141,10 @@ func taskName(ctx context.Context, q dbQuerier, gid string) string {
 // Adding a link that exists (or removing one that does not) does nothing.
 func (s *Store) SetDependencyLocal(ctx context.Context, taskGID, dependencyGID string, add bool, now time.Time) error {
 	if taskGID == dependencyGID {
-		return errors.New("タスクは自分自身を待てません")
+		return i18n.Errorf(tSelfDependency)
 	}
 	if IsLocalGID(taskGID) || IsLocalGID(dependencyGID) {
-		return errors.New("まだ送信されていないタスクの依存関係は、送信後に設定してください")
+		return i18n.Errorf(tLocalDependency)
 	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		for _, gid := range []string{taskGID, dependencyGID} {
@@ -205,7 +205,7 @@ func checkNewDependency(ctx context.Context, tx *sql.Tx, taskGID, dependencyGID 
 			return err
 		}
 		if n >= MaxDependencies {
-			return fmt.Errorf("「%s」の依存関係は上限（待つ・待たれる合わせて %d 件）に達しています", taskName(ctx, tx, gid), MaxDependencies)
+			return i18n.Errorf(tDependencyLimit, taskName(ctx, tx, gid), MaxDependencies)
 		}
 	}
 	// A cycle: dependencyGID already waits (directly or not) for taskGID.
@@ -217,7 +217,7 @@ func checkNewDependency(ctx context.Context, tx *sql.Tx, taskGID, dependencyGID 
 		return err
 	}
 	if cycle > 0 {
-		return fmt.Errorf("「%s」はすでに「%s」を待っているため、循環します", taskName(ctx, tx, dependencyGID), taskName(ctx, tx, taskGID))
+		return i18n.Errorf(tDependencyCycle, taskName(ctx, tx, dependencyGID), taskName(ctx, tx, taskGID))
 	}
 	return nil
 }
@@ -278,7 +278,7 @@ func (s *Store) ResolveTaskGID(ctx context.Context, gid string) (string, error) 
 		if n == 0 {
 			if IsLocalGID(gid) {
 				// sent long ago: its mapping was pruned (see PruneResults)
-				return "", fmt.Errorf("task %s: %w（オフラインで作ったタスクの一時的な gid は、送信から %d 日ほどで使えなくなります。Asana の gid を使ってください）",
+				return "", i18n.Errorf(tLocalGIDExpired,
 					gid, ErrNotFound, int(ResultGrace.Hours()/24))
 			}
 			return "", fmt.Errorf("task %s: %w", gid, ErrNotFound)

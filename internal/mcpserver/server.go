@@ -299,7 +299,7 @@ func (s *Server) pushReport(ctx context.Context, t app.PushTarget) (WriteOutput,
 	case app.PushOffline:
 		out.Note += "saved locally; Asana could not be reached, will be sent to Asana on the next sync (" + rep.Err.Error() + ")"
 	case app.PushInboxReadOnly:
-		out.Note += "Asana refused to mark notifications read / unread, so the change was undone: " + readmodel.InboxReadOnlyMessage(s.AuthScopes)
+		out.Note += "Asana refused to mark notifications read / unread, so the change was undone: " + readmodel.InboxReadOnlyMessage(s.Lang, s.AuthScopes)
 	case app.PushIncomplete:
 		res := rep.Result
 		if res.Conflicts > 0 || res.Failed > 0 {

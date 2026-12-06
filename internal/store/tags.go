@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 func init() {
@@ -92,7 +93,7 @@ func (s *Store) AddTagLocal(ctx context.Context, taskGID, tagGID, tagName string
 		}
 		if tagGID == "" {
 			if tagName == "" {
-				return errors.New("タグ名が空です")
+				return i18n.Errorf(tTagNameEmpty)
 			}
 			// reuse an existing tag with that name
 			err := tx.QueryRowContext(ctx, "SELECT gid FROM tags WHERE name = ?", tagName).Scan(&tagGID)

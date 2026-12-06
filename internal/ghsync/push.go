@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -92,7 +93,7 @@ func (p *Provider) pushInSync(ctx context.Context, o readmodel.SyncOptions, b *p
 	}
 	if got.Held != "" {
 		sum.Held, sum.HeldUntil = got.Held, got.HeldUntil
-		if w := HeldMessage(got.Held, got.HeldUntil, p.cfg.TokenFromGH); w != "" && !slices.Contains(res.Warnings, w) {
+		if w := HeldMessage(i18n.Default(), got.Held, got.HeldUntil, p.cfg.TokenFromGH); w != "" && !slices.Contains(res.Warnings, w) {
 			res.Warnings = append(res.Warnings, w)
 		}
 	}
@@ -106,8 +107,8 @@ func (p *Provider) pushInSync(ctx context.Context, o readmodel.SyncOptions, b *p
 }
 
 // HeldMessage is readmodel.GitHubHeldMessage.
-func HeldMessage(held, until string, tokenFromGH bool) string {
-	return readmodel.GitHubHeldMessage(held, until, tokenFromGH)
+func HeldMessage(l i18n.Lang, held, until string, tokenFromGH bool) string {
+	return readmodel.GitHubHeldMessage(l, held, until, tokenFromGH)
 }
 
 // sender is one send.

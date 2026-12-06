@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -71,7 +72,7 @@ const (
 
 // ErrNotOwnComment is returned when a comment that the logged-in user did not write is
 // edited or deleted (Asana lets users change only their own comments).
-var ErrNotOwnComment = errors.New("自分のコメントだけを編集・削除できます")
+var ErrNotOwnComment = i18n.Errorf(tNotOwnComment)
 
 // storyRow is a stored comment, as kept in a delete_story's base to put it back.
 type storyRow struct {
@@ -102,7 +103,7 @@ func ownComment(ctx context.Context, tx *sql.Tx, gid, me string) (*storyRow, err
 		return nil, err
 	}
 	if r.Type != "comment" {
-		return nil, fmt.Errorf("%s はコメントではありません", gid)
+		return nil, i18n.Errorf(tNotComment, gid)
 	}
 	if me == "" || r.ByGID != me {
 		return nil, ErrNotOwnComment
@@ -124,7 +125,7 @@ func unsentCreate(ctx context.Context, tx *sql.Tx, kind Kind, gid string) (*Op, 
 // text, is sent instead of text if set) and queues it.
 func (s *Store) EditCommentLocal(ctx context.Context, storyGID, text, htmlText string, now time.Time) error {
 	if strings.TrimSpace(text) == "" {
-		return errors.New("コメントが空です")
+		return i18n.Errorf(tEmptyComment)
 	}
 	me, err := s.MeGID(ctx)
 	if err != nil {
@@ -254,7 +255,7 @@ func (s *Store) DeleteAttachmentLocal(ctx context.Context, gid string, now time.
 	})
 	if err == nil && remove != "" {
 		if rerr := s.RemoveAttachmentFile(remove); rerr != nil {
-			return fmt.Errorf("添付は削除しましたが、ローカルのファイル %s を消せませんでした: %w", remove, rerr)
+			return i18n.Errorf(tAttachmentNotGone, remove, rerr)
 		}
 	}
 	return err

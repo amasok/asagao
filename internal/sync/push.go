@@ -15,6 +15,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/plan"
 	"github.com/amasok/asagao/internal/domain/rich"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -528,7 +529,7 @@ func (s *Pusher) send(ctx context.Context, op outbox.Op) (outcome, error) {
 		if refused, rerr := recordPlanRefusal(ctx, s.Store, s.clock(), feature, ws, err); rerr != nil {
 			return out, rerr
 		} else if refused {
-			err = fmt.Errorf("%s: %w", readmodel.PlanUnavailableMessage(feature), err)
+			err = fmt.Errorf("%s: %w", readmodel.PlanUnavailableMessage(i18n.Default(), feature), err)
 		}
 		return out, err
 	}
@@ -584,7 +585,7 @@ func (s *Pusher) startOnOutcome(ctx context.Context, ws, start string, out outco
 	if refused, rerr := recordPlanRefusal(ctx, s.Store, s.clock(), plan.StartOn, ws, err); rerr != nil {
 		return errors.Join(err, rerr)
 	} else if refused {
-		return &startOnWithdrawn{reason: readmodel.PlanUnavailableMessage(plan.StartOn), err: err}
+		return &startOnWithdrawn{reason: readmodel.PlanUnavailableMessage(i18n.Default(), plan.StartOn), err: err}
 	}
 	return err
 }
@@ -622,7 +623,9 @@ type startOnIgnored struct {
 	markErr error // recording the mark failed (startOnOutcome)
 }
 
-func (e *startOnIgnored) reason() string { return readmodel.PlanUnavailableMessage(plan.StartOn) }
+func (e *startOnIgnored) reason() string {
+	return readmodel.PlanUnavailableMessage(i18n.Default(), plan.StartOn)
+}
 
 func (e *startOnIgnored) Error() string {
 	return fmt.Sprintf("%s (Asana が開始日 %s を付けませんでした)", e.reason(), e.start)

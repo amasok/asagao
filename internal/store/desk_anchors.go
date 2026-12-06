@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -38,7 +39,7 @@ func (w *deskWrite) anchorTask(g string) (string, error) {
 	} else if err != nil {
 		return "", err
 	}
-	if err := w.checkNotDeleted(OpDeleteTask, g, "タスク"); err != nil {
+	if err := w.checkNotDeleted(OpDeleteTask, g, tTaskPendingDelete); err != nil {
 		return "", err
 	}
 	name = desk.OneLine(name)
@@ -118,7 +119,7 @@ func (w *deskWrite) checkAnchorSubtasks(g string) error {
 		return err
 	}
 	if n >= desk.MaxAnchorSubtasks {
-		return fmt.Errorf("手元のサブタスクは 1 つの Asana のタスクに %d 件までです: %w", desk.MaxAnchorSubtasks, ErrDeskFull)
+		return i18n.Errorf(tAnchorSubtasksFull, desk.MaxAnchorSubtasks, ErrDeskFull)
 	}
 	return nil
 }
@@ -133,10 +134,10 @@ func (w *deskWrite) checkThread(g string, more int) error {
 		return err
 	}
 	if n+more > desk.MaxThreadComments {
-		return fmt.Errorf("この会話は %d 件までです。古い発言を消してください: %w", desk.MaxThreadComments, ErrDeskFull)
+		return i18n.Errorf(tThreadFull, desk.MaxThreadComments, ErrDeskFull)
 	}
 	if all+more > desk.MaxPlacedComments {
-		return fmt.Errorf("手元の会話の発言は全部で %d 件までです。古い会話を消してください: %w", desk.MaxPlacedComments, ErrDeskFull)
+		return i18n.Errorf(tPlacedCommentsFull, desk.MaxPlacedComments, ErrDeskFull)
 	}
 	return nil
 }

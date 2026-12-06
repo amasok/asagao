@@ -13,6 +13,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -163,7 +164,7 @@ func deskTaskFields(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow, s
 		}
 		view := d.view(v, display, important[g])
 		if has && !optionsUsable(d, v) { // shown as written, not a choice any more
-			view.Display = r.Display + " " + OptionNotUsable
+			view.Display = r.Display + " " + OptionNotUsable(i18n.Default())
 			view.Color, view.OptionNotUsable = "", true
 		}
 		if !setOnly && (d.Type == CFEnum || d.Type == CFMultiEnum) {
@@ -180,7 +181,7 @@ func deskTaskFields(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow, s
 		if err != nil {
 			return nil, nil, err
 		}
-		view := CustomFieldView{GID: r.FieldGID, Name: "（Asana に無いフィールド）", Value: v, Display: r.Display}
+		view := CustomFieldView{GID: r.FieldGID, Name: tFieldNotInAsana.In(i18n.Default()), Value: v, Display: r.Display}
 		if d, ok := defs[r.FieldGID]; ok {
 			view.Name, view.Type = d.Name, d.Type
 		}
@@ -261,9 +262,9 @@ func deskFieldMatches(fields []CustomFieldView, field, value string) bool {
 	return false
 }
 
-// OptionNotUsable follows the display of a local value whose option Asana disabled or
-// removed (design 4 章).
-const OptionNotUsable = "(Asana で使えない選択肢)"
+// OptionNotUsable follows, in l, the display of a local value whose option Asana disabled
+// or removed (design 4 章).
+func OptionNotUsable(l i18n.Lang) string { return tOptionNotUsable.In(l) }
 
 // valueFits reports whether v has the form of a value of a field of type typ (whatever
 // its options are now).
@@ -380,7 +381,7 @@ func (s *Store) DeskResolveField(ctx context.Context, g, arg string) (CustomFiel
 		for i, f := range named {
 			gids[i] = f.GID
 		}
-		return CustomFieldView{}, fmt.Errorf("カスタムフィールド %q は使えなくなったフィールドの %s のどれか。gid で指定してください: %w", arg, strings.Join(gids, ", "), ErrAmbiguous)
+		return CustomFieldView{}, i18n.Errorf(tDeskFieldGone, arg, strings.Join(gids, ", "), ErrAmbiguous)
 	}
 	names := make([]string, 0, len(fields))
 	for _, f := range fields {
@@ -394,11 +395,11 @@ func (s *Store) DeskResolveField(ctx context.Context, g, arg string) (CustomFiel
 		for _, f := range partial {
 			ns = append(ns, f.Name)
 		}
-		return CustomFieldView{}, fmt.Errorf("カスタムフィールド %q matches %s: %w", arg, strings.Join(ns, ", "), ErrAmbiguous)
+		return CustomFieldView{}, i18n.Errorf(tFieldAmbiguous, arg, strings.Join(ns, ", "), ErrAmbiguous)
 	case len(names) == 0:
-		return CustomFieldView{}, fmt.Errorf("カスタムフィールド %q: この手元のタスクにはカスタムフィールドがありません（Asana のプロジェクトかタスクに置いたものだけが持てます）: %w", arg, ErrNotFound)
+		return CustomFieldView{}, i18n.Errorf(tDeskFieldNone, arg, ErrNotFound)
 	}
-	return CustomFieldView{}, fmt.Errorf("カスタムフィールド %q（この手元のタスクのフィールド: %s）: %w", arg, strings.Join(names, ", "), ErrNotFound)
+	return CustomFieldView{}, i18n.Errorf(tDeskFieldNotOnTask, arg, strings.Join(names, ", "), ErrNotFound)
 }
 
 // DeskSetField sets the local value of custom field fieldGID on local-only task g (value
@@ -571,7 +572,7 @@ func (w *deskWrite) checkField(usable []string, fieldGID string, value any, has 
 		return "", fmt.Errorf("custom field %s is not one of where the task is placed (an Asana project or task): %w", fieldGID, ErrFieldNotHere)
 	}
 	if !d.editable() {
-		return "", fmt.Errorf("カスタムフィールド「%s」は変更できません（%s）", d.Name, d.Type)
+		return "", i18n.Errorf(tFieldNotEditable, d.Name, d.Type)
 	}
 	if err := d.check(value); err != nil {
 		return "", err
@@ -595,7 +596,7 @@ func (w *deskWrite) checkField(usable []string, fieldGID string, value any, has 
 				return "", err
 			}
 			if n == 0 {
-				return "", fmt.Errorf("カスタムフィールド「%s」: ユーザー %s はキャッシュにありません: %w", d.Name, p, ErrNotFound)
+				return "", i18n.Errorf(tFieldUserUnknown, d.Name, p, ErrNotFound)
 			}
 		}
 	}
@@ -619,17 +620,17 @@ func checkFieldSize(d fieldDef, v any) error {
 	switch x := v.(type) {
 	case string:
 		if d.Type == CFText && utf8.RuneCountInString(x) > desk.MaxFieldText {
-			return fmt.Errorf("カスタムフィールド「%s」のテキストが長すぎます（%d 文字まで）", d.Name, desk.MaxFieldText)
+			return i18n.Errorf(tFieldTextTooLong, d.Name, desk.MaxFieldText)
 		}
 	case []string:
 		if len(slices.Compact(slices.Sorted(slices.Values(x)))) > desk.MaxFieldItems { // (without repeats)
-			return fmt.Errorf("カスタムフィールド「%s」の値が多すぎます（%d 個まで）", d.Name, desk.MaxFieldItems)
+			return i18n.Errorf(tFieldTooManyValues, d.Name, desk.MaxFieldItems)
 		}
 	}
 	if b, err := json.Marshal(v); err != nil {
 		return err
 	} else if len(b) > desk.MaxFieldJSON {
-		return fmt.Errorf("カスタムフィールド「%s」の値が大きすぎます（%d バイトまで）", d.Name, desk.MaxFieldJSON)
+		return i18n.Errorf(tFieldValueTooLarge, d.Name, desk.MaxFieldJSON)
 	}
 	return nil
 }

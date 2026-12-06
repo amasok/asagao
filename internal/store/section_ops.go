@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 func init() {
@@ -31,11 +32,11 @@ const (
 
 // ErrSectionNotEmpty is returned when deleting a section that still holds tasks (Asana
 // deletes only empty sections).
-var ErrSectionNotEmpty = errors.New("セクションにタスクが残っています。先にタスクを別のセクションへ移してください")
+var ErrSectionNotEmpty = i18n.Errorf(tSectionNotEmpty)
 
 // ErrLastSection is returned when deleting the only section of a project (Asana keeps
 // at least one).
-var ErrLastSection = errors.New("プロジェクトの最後のセクションは削除できません")
+var ErrLastSection = i18n.Errorf(tLastSection)
 
 // sectionOrder returns the gids of a project's sections in order.
 func sectionOrder(ctx context.Context, tx *sql.Tx, projectGID string) ([]string, error) {
@@ -84,7 +85,7 @@ func sectionAnchor(ctx context.Context, tx *sql.Tx, projectGID, anchor, self str
 		return nil
 	}
 	if anchor == self {
-		return errors.New("セクションを自分自身の前後には移せません")
+		return i18n.Errorf(tSectionSelf)
 	}
 	var n int
 	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM sections WHERE gid = ? AND project_gid = ?", anchor, projectGID).Scan(&n); err != nil {
@@ -102,10 +103,10 @@ func sectionAnchor(ctx context.Context, tx *sql.Tx, projectGID, anchor, self str
 func (s *Store) CreateSectionLocal(ctx context.Context, projectGID, name, before, after string, now time.Time) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return "", errors.New("セクション名が空です")
+		return "", i18n.Errorf(tSectionNameEmpty)
 	}
 	if before != "" && after != "" {
-		return "", errors.New("before と after は片方だけ指定してください")
+		return "", i18n.Errorf(tSectionBeforeAft)
 	}
 	gid := newLocalGID()
 	err := s.tx(ctx, func(tx *sql.Tx) error {
@@ -145,7 +146,7 @@ func (s *Store) CreateSectionLocal(ctx context.Context, projectGID, name, before
 // project (exactly one of before / after) and queues the move.
 func (s *Store) MoveSectionLocal(ctx context.Context, sectionGID, before, after string, now time.Time) error {
 	if (before == "") == (after == "") {
-		return errors.New("移動先 (before か after) を 1 つ指定してください")
+		return i18n.Errorf(tSectionMoveTo)
 	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		var projectGID, name string
@@ -201,7 +202,7 @@ func (s *Store) DeleteSectionLocal(ctx context.Context, sectionGID string, now t
 			return err
 		}
 		if tasks > 0 {
-			return fmt.Errorf("セクション「%s」(%d 件): %w", name, tasks, ErrSectionNotEmpty)
+			return i18n.Errorf(tSectionHasTasks, name, tasks, ErrSectionNotEmpty)
 		}
 		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM sections WHERE project_gid = ?", projectGID).Scan(&sections); err != nil {
 			return err

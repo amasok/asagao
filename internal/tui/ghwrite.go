@@ -484,7 +484,7 @@ func (m *Model) startGitHubPush(said string) tea.Cmd {
 // githubHeldLine is why GitHub's changes are not being sent, for the outbox's heading
 // ("" when they are).
 func (m *Model) githubHeldLine() string {
-	return readmodel.GitHubHeldMessage(m.githubHeld.held, m.githubHeld.until, m.deps.App.GitHubViaGH())
+	return readmodel.GitHubHeldMessage(m.lang, m.githubHeld.held, m.githubHeld.until, m.deps.App.GitHubViaGH())
 }
 
 // githubHeldShown is githubHeldLine while the outbox has GitHub's changes ("" otherwise).

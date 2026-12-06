@@ -10,6 +10,7 @@ import (
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/plan"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -342,7 +343,7 @@ func (s *Pusher) checkFieldNow(ctx context.Context, op outbox.Op, p outbox.SetCu
 		if shown == "" {
 			shown = "（空）"
 		}
-		reason := fmt.Sprintf("%s Asana の「%s」が「%s」に変わっていたので送りませんでした", readmodel.DiscardReasonBeforeChanged,
+		reason := fmt.Sprintf("%s Asana の「%s」が「%s」に変わっていたので送りませんでした", readmodel.DiscardReasonBeforeChanged(i18n.Ja),
 			termsafe.String(p.FieldName), shown)
 		d, err := s.Store.DiscardChangedFieldOp(ctx, op.ID, reason, sv, display, s.clock())
 		if err != nil {

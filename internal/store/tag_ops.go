@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/tag"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 func init() {
@@ -51,7 +52,7 @@ func (s *Store) ResolveTag(ctx context.Context, arg string) (string, error) {
 	case 1:
 		return gids[0], nil
 	}
-	return "", fmt.Errorf("tag %q matches %s (gid で指定してください): %w", arg, strings.Join(gids, ", "), ErrAmbiguous)
+	return "", i18n.Errorf(tTagAmbiguous, arg, strings.Join(gids, ", "), ErrAmbiguous)
 }
 
 // UpdateTagLocal renames a tag and/or changes its color, and queues the change. changes
@@ -66,7 +67,7 @@ func (s *Store) UpdateTagLocal(ctx context.Context, tagGID string, changes map[s
 		switch k {
 		case "name":
 			if str = strings.TrimSpace(str); str == "" {
-				return errors.New("タグ名が空です")
+				return i18n.Errorf(tTagNameEmpty)
 			}
 		case "color":
 			var err error

@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // Before Open applies a migration to a store an earlier asagao wrote (Issue #123,
@@ -72,7 +74,7 @@ func (s *Store) migrateWithBackup(ctx context.Context) error {
 		if v, rerr := s.readVersion(ctx); rerr == nil && v == len(migrations) {
 			return nil
 		}
-		return fmt.Errorf("別の asagao がストアの移行を %s 以上続けています。終わってからやり直してください", migrateLockWait)
+		return i18n.Errorf(tMigrateLocked, migrateLockWait)
 	}
 	if err != nil {
 		return err
@@ -145,16 +147,15 @@ func (s *Store) backupBeforeMigrate(ctx context.Context, v int) error {
 		pruneMigrationBackups(dir, path)
 		return nil
 	}
+	l := i18n.Default()
 	keep, cerr := s.irreplaceable(ctx)
 	if cerr != nil {
-		keep = "手元のデータの有無を確かめられませんでした (" + cerr.Error() + ")"
+		keep = tMigrateUnknownKept.F(l, i18n.Message(l, cerr))
 	}
 	if keep != "" {
-		return fmt.Errorf("ストアを新しい版に移行する前の写しを %s に残せなかったため、移行をやめました (%s があり、同期し直しても戻りません): %w。"+
-			"空きを作ってからやり直すか、写しを残さずに移行するなら %s=1 を付けて起動してください",
-			dir, keep, err, SkipMigrationBackupEnv)
+		return i18n.Errorf(tMigrateNoCopy, dir, keep, err, SkipMigrationBackupEnv)
 	}
-	s.backupNotice = fmt.Sprintf("ストアを新しい版に移行する前の写しを %s に残せませんでした (%v)。同期し直せば戻るキャッシュ (Asana・GitHub) だけなので、写しなしで移行しました", dir, err)
+	s.backupNotice = tMigrateNoCopyNotice.F(l, dir, i18n.Message(l, err))
 	return nil
 }
 
@@ -171,7 +172,7 @@ func (s *Store) copyForMigration(ctx context.Context, dir string, v int, now tim
 		return "", err
 	}
 	if !fi.IsDir() {
-		return "", fmt.Errorf("%s がフォルダではありません (シンボリックリンクなど)", dir)
+		return "", i18n.Errorf(tNotAFolder, dir)
 	}
 	if err := os.Chmod(dir, 0o700); err != nil {
 		return "", err
@@ -223,7 +224,7 @@ func publishCopy(partial, path string) error {
 	// folder is the user's own, 0700, so nothing else puts one there meanwhile).
 	if _, lerr := os.Lstat(path); !errors.Is(lerr, fs.ErrNotExist) {
 		if lerr == nil {
-			return fmt.Errorf("%s がすでにあります", path)
+			return i18n.Errorf(tAlreadyThere, path)
 		}
 		return lerr
 	}

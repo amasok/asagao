@@ -221,7 +221,7 @@ func (a *app) reportWrite(cmd *cobra.Command, st *Local, r writeResult, done str
 func (a *app) pushText(ctx context.Context, st *Local, rep usecase.PushReport, done string) string {
 	switch {
 	case rep.Outcome == usecase.PushInboxReadOnly:
-		return fmt.Sprintf("%s。ただし Asana が受け付けなかったため、元に戻しました\n%s", done, readmodel.InboxReadOnlyMessage(a.cfg.Auth.Scopes))
+		return fmt.Sprintf("%s。ただし Asana が受け付けなかったため、元に戻しました\n%s", done, readmodel.InboxReadOnlyMessage(a.lang, a.cfg.Auth.Scopes))
 	case rep.Outcome == usecase.PushAccountChanged:
 		return fmt.Sprintf("%s（まだ送っていません）\n%v", done, accountChanged(ctx, st))
 	case rep.Dropped && rep.BeforeChanged:

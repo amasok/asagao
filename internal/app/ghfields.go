@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/dates"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -179,7 +180,7 @@ func GitHubPushNote(rep PushReport, fromGH bool) string {
 		}
 		return msg
 	case res.Held != "":
-		return readmodel.GitHubHeldMessage(res.Held, res.HeldUntil, fromGH) + "。変更は積んだままです"
+		return readmodel.GitHubHeldMessage(i18n.Ja, res.Held, res.HeldUntil, fromGH) + "。変更は積んだままです"
 	case len(res.Discarded) > 0:
 		return "Item が Project から外されていたため、変更は破棄されました"
 	case res.Conflicts > 0:

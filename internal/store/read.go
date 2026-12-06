@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/task"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -587,7 +588,7 @@ func (s *Store) ResolveProject(ctx context.Context, arg string) (string, error) 
 		return same[0], nil
 	case 0:
 	default:
-		return "", fmt.Errorf("プロジェクト %q という名前のものが複数あります (%s)。gid で指定してください: %w",
+		return "", i18n.Errorf(tProjectAmbiguous,
 			arg, strings.Join(same, ", "), ErrAmbiguous)
 	}
 	like := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(arg) + "%"
@@ -665,9 +666,9 @@ func (s *Store) resolveMoveProject(ctx context.Context, taskGID, project string)
 	case len(d.Memberships) == 1:
 		return d.Memberships[0].ProjectGID, nil
 	case len(d.Memberships) == 0:
-		return "", fmt.Errorf("タスク %s はどのプロジェクトにも入っていません", taskGID)
+		return "", i18n.Errorf(tTaskNoProject, taskGID)
 	default:
-		return "", fmt.Errorf("タスク %s は複数のプロジェクトに入っています。project を指定してください", taskGID)
+		return "", i18n.Errorf(tTaskManyProjects, taskGID)
 	}
 }
 
@@ -813,7 +814,7 @@ func (s *Store) DefaultWorkspace(ctx context.Context) (string, error) {
 	var gid string
 	err := s.db.QueryRowContext(ctx, "SELECT gid FROM workspaces ORDER BY name LIMIT 1").Scan(&gid)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", errors.New("ワークスペースがありません。先に `asagao sync` を実行してください")
+		return "", i18n.Errorf(tNoWorkspaceYet)
 	}
 	return gid, err
 }
@@ -841,7 +842,7 @@ func (s *Store) FirstSection(ctx context.Context, projectGID string) (string, er
 func (s *Store) MeGID(ctx context.Context) (string, error) {
 	gid, err := s.SyncState(ctx, keyMeGID)
 	if err == nil && gid == "" {
-		return "", errors.New("自分のユーザー情報がローカルストアにありません。`asagao sync` を実行してください")
+		return "", i18n.Errorf(tNoMe)
 	}
 	return gid, err
 }

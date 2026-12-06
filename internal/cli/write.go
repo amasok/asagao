@@ -830,7 +830,7 @@ func (a *app) resolve(ctx context.Context, st *Local, out io.Writer, id int64, a
 		rep.Drop(takeDiscards(ctx, st, out, true))
 		switch {
 		case rep.Outcome == usecase.PushInboxReadOnly:
-			return fmt.Sprintf("#%d: Asana が受け付けなかったため、元に戻しました\n%s", id, readmodel.InboxReadOnlyMessage(a.cfg.Auth.Scopes)), nil
+			return fmt.Sprintf("#%d: Asana が受け付けなかったため、元に戻しました\n%s", id, readmodel.InboxReadOnlyMessage(a.lang, a.cfg.Auth.Scopes)), nil
 		case rep.Outcome == usecase.PushAccountChanged:
 			return fmt.Sprintf("#%d: まだ送っていません。%v", id, accountChanged(ctx, st)), nil
 		case rep.Dropped:

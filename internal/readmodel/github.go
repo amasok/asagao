@@ -5,6 +5,7 @@ import (
 	"time"
 
 	ghmodel "github.com/amasok/asagao/internal/github/model"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // GitHubAccount is the account a GitHub token belongs to (its viewer, Issue #104).
@@ -110,9 +111,9 @@ type PullBrief struct {
 
 // The links by hand refused (design 3 章).
 var (
-	ErrPullLinkLimit     = errors.New("このタスクに結べる PR は 20 個までです")
-	ErrPullUnlinkedInTUI = errors.New("利用者が TUI で外した結び付けです。TUI で結び直してください")
-	ErrPullLinkedInTUI   = errors.New("利用者が TUI で結んだ結び付けです。TUI で外してください")
+	ErrPullLinkLimit     = i18n.Errorf(tPullLinkLimit)
+	ErrPullUnlinkedInTUI = i18n.Errorf(tPullUnlinkedInTUI)
+	ErrPullLinkedInTUI   = i18n.Errorf(tPullLinkedInTUI)
 )
 
 // PullRefs is a pull request whose references are not all resolved yet (refs_open).

@@ -27,6 +27,8 @@ import (
 	_ "github.com/amasok/asagao/internal/domain/tag"
 	_ "github.com/amasok/asagao/internal/domain/task"
 	_ "github.com/amasok/asagao/internal/domain/timetrack"
+	_ "github.com/amasok/asagao/internal/readmodel"
+	_ "github.com/amasok/asagao/internal/store"
 )
 
 const i18nPath = modulePath + "internal/i18n"
@@ -48,6 +50,9 @@ var inputWords = map[string][]string{
 	"internal/dates":            {"今日", "明日", "明後日", "昨日"},
 	"internal/domain/timetrack": {"時間", "分"},
 	"internal/domain/task":      {"承認", "却下する", "修正依頼"},
+	// Not input but values of the JSON output, kept in every language (design.md 10.4): the
+	// role words of redact and the count of people it leaves.
+	"internal/readmodel": {"フォロワー", "書いた人", "作成者", "レビュアー", " 人"},
 }
 
 // noJapanesePackages are the packages whose text has all moved to pairs: they may write a
@@ -59,6 +64,7 @@ var noJapanesePackages = []string{
 	"internal/domain/gid", "internal/domain/outbox", "internal/domain/plan",
 	"internal/domain/project", "internal/domain/pullreq", "internal/domain/rich",
 	"internal/domain/tag", "internal/domain/task", "internal/domain/timetrack",
+	"internal/readmodel", "internal/store",
 }
 
 func TestTextsHaveBothLanguages(t *testing.T) {
@@ -144,10 +150,45 @@ func TestMovedPackagesWriteNoJapanese(t *testing.T) {
 			continue
 		}
 		for _, f := range parsePackage(t, fset, g, p) {
-			bad = append(bad, japaneseLiterals(fset, f, inputWords[p])...)
+			bad = append(bad, japaneseLiterals(fset, withoutVars(f, frozenVars[p]), inputWords[p])...)
 		}
 	}
 	report(t, bad, "Japanese string literals outside i18n.New / NewN in a package that has moved to pairs (write them as a pair):")
+}
+
+// frozenVars are, per package, the package variables whose literals are history that must
+// not change, and so are not checked: the store's migrations (an applied migration is
+// never edited; one matches a reason stored in Japanese by older versions).
+var frozenVars = map[string][]string{
+	"internal/store": {"migrations"},
+}
+
+// withoutVars is f without the declarations of the package variables named in names (a
+// shallow copy: f itself is not changed).
+func withoutVars(f *ast.File, names []string) *ast.File {
+	if len(names) == 0 {
+		return f
+	}
+	out := *f
+	out.Decls = nil
+	for _, d := range f.Decls {
+		if gd, ok := d.(*ast.GenDecl); ok && gd.Tok == token.VAR && declaresAny(gd, names) {
+			continue
+		}
+		out.Decls = append(out.Decls, d)
+	}
+	return &out
+}
+
+func declaresAny(gd *ast.GenDecl, names []string) bool {
+	for _, spec := range gd.Specs {
+		for _, n := range spec.(*ast.ValueSpec).Names {
+			if slices.Contains(names, n.Name) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // parsePackage parses the non-test files of p, file names relative to the module.

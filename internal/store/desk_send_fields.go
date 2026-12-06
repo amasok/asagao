@@ -95,7 +95,7 @@ func planSendFields(ctx context.Context, q dbQuerier, send []readmodel.DeskTaskR
 			continue
 		}
 		drop := func(r readmodel.DeskFieldRow, d *fieldDef, reason string) {
-			name := "（Asana に無いフィールド）"
+			name := tFieldNotInAsana.In(i18n.Default())
 			if d != nil {
 				name = d.Name
 			}
@@ -291,11 +291,12 @@ func rejectedFields(ctx context.Context, q dbQuerier, op *Op, cause string) stri
 		}
 		names = append(names, name)
 	}
+	l := i18n.Default() // (kept with the send: in the language of the moment)
 	if len(names) == 0 {
-		return "手元の値のどれかを Asana が受け付けませんでした。"
+		return tValuesRefused.In(l)
 	}
 	slices.Sort(names)
-	return "Asana が手元の値 (" + strings.Join(names, "、") + ") を受け付けませんでした。値を直すか消してから上げ直してください。"
+	return tValuesRefusedSome.F(l, strings.Join(names, tValuesSeparator.In(l)))
 }
 
 // keptFieldsNow is what of desk task t's local values, now, the Asana task it was sent as
@@ -316,7 +317,7 @@ func keptFieldsNow(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow, sv
 		if err != nil {
 			return "", err
 		}
-		name := "（Asana に無いフィールド）"
+		name := tFieldNotInAsana.In(i18n.Default())
 		if d, err := getFieldDef(ctx, q, r.FieldGID); err == nil {
 			name = d.Name
 			if sent, ok := sv.Fields[r.FieldGID]; ok && sameJSON(CustomFieldAPIValue(d.Type, v), sent) {
@@ -326,7 +327,7 @@ func keptFieldsNow(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow, sv
 			return "", err
 		}
 		head := name + ": " + r.Display + " ("
-		line := head + "送ったあとに手元で変えた値)"
+		line := tChangedAfterSent.F(i18n.Default(), head)
 		for _, k := range sv.KeptFields {
 			if strings.HasPrefix(k, head) {
 				line = k
