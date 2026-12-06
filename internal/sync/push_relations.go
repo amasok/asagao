@@ -42,7 +42,7 @@ func init() {
 
 // dependencyGone is why a dependency change is dropped when the task is there.
 func dependencyGone(_ outbox.Op, _ outbox.Dependency, cause error) string {
-	return "依存先のタスクが Asana で見つからないか、アクセスできません (" + cause.Error() + ")"
+	return kept(tDependencyGone, cause.Error())
 }
 
 func (s *Pusher) pushRemoveTag(ctx context.Context, op outbox.Op, p outbox.RemoveTag) error {

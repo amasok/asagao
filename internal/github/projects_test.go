@@ -220,7 +220,7 @@ func TestProjectItemDetails(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := got.Details
-	if len(d.Body) > 64<<10 || !strings.HasSuffix(d.Body, CutMark) {
+	if len(d.Body) > 64<<10 || !strings.HasSuffix(d.Body, cutMark()) {
 		t.Errorf("body of %d bytes", len(d.Body))
 	}
 	size := len(d.Body)

@@ -189,7 +189,7 @@ func (s briefs) briefRefusal(ctx context.Context, projectGID string, err error) 
 				return serr
 			}
 		}
-		return fmt.Errorf("%s: %w", readmodel.PlanUnavailableMessage(i18n.Default(), plan.ProjectBrief), err)
+		return i18n.Errorf(tPlanPrefixed, planWhy(plan.ProjectBrief), err)
 	case isForbidden(err):
 		if serr := s.Store.SaveProjectOverview(ctx, projectGID, nil, readmodel.BriefUnavailable, nil, s.clock()); serr != nil {
 			return serr

@@ -143,16 +143,16 @@ type PlaceSyncResult struct {
 	Place string `json:"place"`
 	// Skipped is why it did not sync: "recent" (synced less than a minute ago), "busy"
 	// (another process is), "rate_limit" (paused until PausedUntil); "" when it did.
-	Skipped       string   `json:"skipped"`
-	Pulls         int      `json:"pulls"`
-	Links         int      `json:"links"`
-	Projects      int      `json:"projects,omitempty"` // the Projects (v2) fetched (Issue #105)
-	Items         int      `json:"items,omitempty"`    // their items fetched
-	Cost          int      `json:"cost"`
-	RateRemaining int      `json:"rate_remaining"`
-	PausedUntil   string   `json:"paused_until"`
-	Warnings      []string `json:"warnings"`
-	Error         string   `json:"error"`
+	Skipped       string    `json:"skipped"`
+	Pulls         int       `json:"pulls"`
+	Links         int       `json:"links"`
+	Projects      int       `json:"projects,omitempty"` // the Projects (v2) fetched (Issue #105)
+	Items         int       `json:"items,omitempty"`    // their items fetched
+	Cost          int       `json:"cost"`
+	RateRemaining int       `json:"rate_remaining"`
+	PausedUntil   string    `json:"paused_until"`
+	Warnings      []Warning `json:"warnings"`
+	Error         string    `json:"error"`
 	// Push is what was sent of the changes queued for the place (Issue #106); nil when
 	// nothing was tried.
 	Push *PushResult `json:"push,omitempty"`

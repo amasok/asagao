@@ -10,7 +10,6 @@ package imageview
 import (
 	"bytes"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"image"
 	_ "image/gif"
@@ -20,6 +19,8 @@ import (
 	"math"
 	"os"
 	"strings"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 const (
@@ -125,15 +126,15 @@ const MaxPixels = 50_000_000
 
 // ErrUnknownSize means the image format cannot be read here, so its size cannot be
 // checked and it is not drawn in the terminal (open it in the OS viewer instead).
-var ErrUnknownSize = errors.New("この画像形式は端末に表示できません")
+var ErrUnknownSize = i18n.Errorf(tUnknownSize)
 
 // checkPixels refuses images whose header claims more than MaxPixels.
 func checkPixels(cfg image.Config) error {
 	if cfg.Width <= 0 || cfg.Height <= 0 {
-		return fmt.Errorf("画像の大きさが不正です（%d×%d）", cfg.Width, cfg.Height)
+		return i18n.Errorf(tBadSize, cfg.Width, cfg.Height)
 	}
 	if int64(cfg.Width)*int64(cfg.Height) > MaxPixels {
-		return fmt.Errorf("画像が大きすぎます（%d×%d px、上限 %d 万画素）", cfg.Width, cfg.Height, MaxPixels/10000)
+		return i18n.Errorf(tTooLarge, cfg.Width, cfg.Height, MaxPixels/10000)
 	}
 	return nil
 }

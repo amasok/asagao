@@ -38,9 +38,6 @@ func taskUpdateFields(op outbox.Op, p outbox.UpdateTask) map[string]any {
 	return out
 }
 
-// errCustomTypeUnsupported says that Asana did not take a custom type over the API.
-const errCustomTypeUnsupported = "Asana がカスタムタイプの設定を受け付けませんでした（API が対応していない可能性があります。Asana の画面で設定してください）"
-
 // customTypeWithdrawn says that Asana did not take an entry's custom type: refused it
 // (4xx; a 402 is the plan's) or answered without applying it (applied: the rest of the
 // entry was applied). The custom type is taken out of the entry and the rest, if any, sent
@@ -73,7 +70,8 @@ func (s *Pusher) customTypeRefused(ctx context.Context, op outbox.Op, p outbox.U
 		}
 		return &customTypeWithdrawn{reason: readmodel.PlanUnavailableMessage(i18n.Default(), plan.CustomTypes), err: err}
 	case http.StatusBadRequest, http.StatusForbidden, http.StatusUnprocessableEntity:
-		return &customTypeWithdrawn{reason: errCustomTypeUnsupported, err: err}
+		// (tCustomTypeRefused: Asana did not take a custom type over the API)
+		return &customTypeWithdrawn{reason: kept(tCustomTypeRefused), err: err}
 	}
 	return err
 }
@@ -103,7 +101,7 @@ func customTypeApplied(op outbox.Op, p outbox.UpdateTask, t *model.Task) error {
 	}
 	for _, k := range []string{"resource_subtype", "custom_type", "custom_type_status_option"} {
 		if v, ok := sent[k].(string); ok && got[k] != v {
-			return &customTypeWithdrawn{reason: errCustomTypeUnsupported, applied: true}
+			return &customTypeWithdrawn{reason: kept(tCustomTypeRefused), applied: true}
 		}
 	}
 	return nil

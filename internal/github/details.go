@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/github/model"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // The bounds of a pull request's details (design 5 章).
@@ -19,8 +20,12 @@ const (
 	maxReviews     = 20
 )
 
-// CutMark ends a text cut to its bound.
-const CutMark = "…(続きは GitHub で)"
+// tCutMark ends a text cut to its bound (Issue #184: kept in the cache, so written in the
+// language of the moment it is fetched).
+var tCutMark = i18n.New("…(続きは GitHub で)", "…(more on GitHub)")
+
+// cutMark is tCutMark in i18n.Default().
+func cutMark() string { return tCutMark.In(i18n.Default()) }
 
 const pullDetailsQuery = `query PullDetails($id: ID!) {
   viewer { id login }
@@ -148,8 +153,8 @@ func (r *rawDetails) details() model.Details {
 	// Twenty reviews of 16 KiB are more than the bound alone: the oldest texts go then.
 	for i := 0; size > maxDetails && i < len(out.Reviews); i++ {
 		size -= len(out.Reviews[i].Body)
-		out.Reviews[i].Body = CutMark
-		size += len(CutMark)
+		out.Reviews[i].Body = cutMark()
+		size += len(out.Reviews[i].Body)
 	}
 	return out
 }
@@ -159,5 +164,6 @@ func cutText(s string) string {
 	if len(s) <= maxCommentBody {
 		return s
 	}
-	return cutBytes(s, maxCommentBody-len(CutMark)) + CutMark
+	mark := cutMark()
+	return cutBytes(s, maxCommentBody-len(mark)) + mark
 }

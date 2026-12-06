@@ -41,8 +41,9 @@
 
 触るファイル: `internal/sync` (`push.go` の `ambiguousMessage` ほか)、`internal/ghsync` (`projects.go` の `Warnings` ほか)、`internal/agentask`、`internal/config` (`migrate.go` ほか)、`internal/privfile`、`internal/auth`・`auth/tokenstore`、`internal/richtext`、`internal/repoctx`、`internal/wire` (`agent.go` の `ErrNoAgent`)、`internal/imageview`・`gitrepo`・`browser`・`asana`・`github`、各 `text.go` (新)
 
-- [ ] 4.1 エラーと `Warnings` を組に (`Warnings` は組と引数を持つ値にし、入り口が `l` で作る)
-- [ ] 4.2 テスト: 英語で代表のエラーと警告に日本語の文字がない
+- [x] 4.1 エラーと `Warnings` を組に (`Warnings` は組と引数を持つ値にし、入り口が `l` で作る)
+- [x] 4.2 テスト: 英語で代表のエラーと警告に日本語の文字がない
+- 段 4 からの申し送り: `readmodel.Warning` (組と引数を持つ警告。入り口は `In(l)`・`WarningsIn(l, ws)`、JSON はその時点の `Default()`) を足した。保存する文 (outbox の last_error・捨てた理由・ファイルの見出し・GitHub の休みの理由) は書く時点の `Default()` で書く (`sync`・`ghsync` の `kept`)。言語を持たずに変換・保存される文 (`richtext` の編集しない画像の `[画像: …]`、`github` の `…(続きは GitHub で)`) も `Default()` で、段 6 以降で入り口が `l` を渡す形にしてよい。編集できる画像の `![画像](asana:GID)` は TUI のヘルプ・MCP と共有の書式なので訳さない (`inputWords`)。`imageview.Run` は `l` を取る。`config.AgentRefused` は印のままで、`wire` が `l` の文を出す。`app/text_remote.go` (`Remote` のリンクの警告) は段 5 を先取りした。`scripts/realcheck` は `ASAGAO_LANG=ja` で asagao を動かす
 
 ## 5. app
 

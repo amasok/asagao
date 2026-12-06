@@ -11,7 +11,6 @@ package agentask
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -35,16 +34,8 @@ type Answer struct {
 // MaxAnswer is the most bytes of an answer kept.
 const MaxAnswer = 64 << 10
 
-// minutes is d as the error says it ("5 分", "30 秒").
-func minutes(d time.Duration) string {
-	switch {
-	case d >= time.Minute && d%time.Minute == 0:
-		return fmt.Sprintf("%d 分", d/time.Minute)
-	case d%time.Second == 0:
-		return fmt.Sprintf("%d 秒", d/time.Second)
-	}
-	return d.String()
-}
+// minutes is d as the error says it ("5 分", "30 秒"; "5 minutes" in English).
+func minutes(d time.Duration) error { return span(d) }
 
 // clean is the answer of b: within MaxAnswer bytes, not cutting a character, with invalid
 // UTF-8 replaced and terminal control characters dropped (line breaks and tabs stay).

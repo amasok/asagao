@@ -87,13 +87,14 @@ func (p *Provider) pushInSync(ctx context.Context, o readmodel.SyncOptions, b *p
 	sum.Discarded = append(sum.Discarded, got.Discarded...)
 	for _, w := range got.Warnings {
 		sum.Warnings = append(sum.Warnings, w)
-		if !slices.Contains(res.Warnings, w) {
+		if !readmodel.HasWarning(res.Warnings, w) {
 			res.Warnings = append(res.Warnings, w)
 		}
 	}
 	if got.Held != "" {
 		sum.Held, sum.HeldUntil = got.Held, got.HeldUntil
-		if w := HeldMessage(i18n.Default(), got.Held, got.HeldUntil, p.cfg.TokenFromGH); w != "" && !slices.Contains(res.Warnings, w) {
+		h := heldWhy{got.Held, got.HeldUntil, p.cfg.TokenFromGH}
+		if w := warn(tPlain, h); h.Localize(i18n.Ja) != "" && !readmodel.HasWarning(res.Warnings, w) {
 			res.Warnings = append(res.Warnings, w)
 		}
 	}
@@ -101,14 +102,22 @@ func (p *Provider) pushInSync(ctx context.Context, o readmodel.SyncOptions, b *p
 		return err
 	}
 	if err != nil {
-		res.Warnings = append(res.Warnings, "GitHub に変更を送れませんでした: "+gitHubMessage(err))
+		res.Warnings = append(res.Warnings, warn(tPushFailed, gitHubMessage(err)))
 	}
 	return nil
 }
 
-// HeldMessage is readmodel.GitHubHeldMessage.
-func HeldMessage(l i18n.Lang, held, until string, tokenFromGH bool) string {
-	return readmodel.GitHubHeldMessage(l, held, until, tokenFromGH)
+// heldWhy is why GitHub's changes are held (readmodel.GitHubHeldMessage), as an argument of
+// a warning: an error only so that it is written in the warning's language.
+type heldWhy struct {
+	held, until string
+	tokenFromGH bool
+}
+
+func (h heldWhy) Error() string { return h.Localize(i18n.Default()) }
+
+func (h heldWhy) Localize(l i18n.Lang) string {
+	return readmodel.GitHubHeldMessage(l, h.held, h.until, h.tokenFromGH)
 }
 
 // sender is one send.
@@ -379,9 +388,9 @@ func (s *sender) answered(ctx context.Context, op outbox.Op, f outbox.GitHubSetF
 	case "INSUFFICIENT_SCOPES":
 		return true, s.blockScope(ctx, op)
 	case "FORBIDDEN":
-		why := "この Project を変える権利がありません (読み取りだけです)"
+		why := kept(tNoWriteProject)
 		if strings.Contains(strings.ToLower(e.Error()), "saml") {
-			why = "組織の SAML SSO がこのトークンを許可していません (GitHub でトークンの SSO を許可してください)"
+			why = kept(tSAML)
 		}
 		s.failedProj[nodeID(f.Project)] = why
 		if err := s.p.st.SetGitHubProjectCannotUpdate(ctx, f.Project); err != nil {
@@ -406,7 +415,7 @@ func (s *sender) answered(ctx context.Context, op outbox.Op, f outbox.GitHubSetF
 		case mentions(msg, nodeID(f.Project)):
 			return false, s.gone(ctx, op, ReasonItemGone, true)
 		}
-		if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, "GitHub が見つけられませんでした: "+msg); err != nil {
+		if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, kept(tNotFoundBy, msg)); err != nil {
 			return true, err
 		}
 		s.res.Failed++
@@ -415,7 +424,7 @@ func (s *sender) answered(ctx context.Context, op outbox.Op, f outbox.GitHubSetF
 		if namesFieldOrValue(msg, f) {
 			return false, s.gone(ctx, op, ReasonOptionGone, false)
 		}
-		if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, "GitHub が受け付けませんでした: "+msg); err != nil {
+		if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, kept(tRefusedBy, msg)); err != nil {
 			return true, err
 		}
 		s.res.Failed++
@@ -482,7 +491,7 @@ func (s *sender) requestFailed(ctx context.Context, begun []outbox.Op, fields ma
 		return nil
 	}
 	for _, op := range begun {
-		if e := s.p.st.MarkGitHubOpVerify(ctx, op.ID, "GitHub から応答がありませんでした (次の送信で確かめます)"); e != nil {
+		if e := s.p.st.MarkGitHubOpVerify(ctx, op.ID, kept(tNoAnswer)); e != nil {
 			return e
 		}
 	}

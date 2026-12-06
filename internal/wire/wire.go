@@ -19,6 +19,7 @@ import (
 	"github.com/amasok/asagao/internal/auth/tokenstore"
 	"github.com/amasok/asagao/internal/config"
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/richtext"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/sync"
@@ -165,7 +166,7 @@ func OpenStore(ctx context.Context, path string) (*store.Store, error) {
 	if n := st.BackupNotice(); n != "" {
 		// Migrated without a copy of the store (Issue #123): said on stderr, which an MCP
 		// client keeps as the server's log.
-		fmt.Fprintln(noticeOut, "注意:", termsafe.String(n))
+		fmt.Fprintln(noticeOut, tNotice.F(i18n.Default(), termsafe.String(n)))
 	}
 	st.SetDescribeChange(format.DescribeChange)
 	// What an older asagao process sent of the local-only data is put right (Issue #99,

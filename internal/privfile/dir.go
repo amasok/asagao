@@ -12,6 +12,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // Dir is the folder the MCP server writes out's files into (#163, design.md 5 章): the one
@@ -40,59 +42,59 @@ func OpenDir(path string, own []string) (*Dir, error) {
 
 // Called is how the errors of OpenDirAs call the folder, and what they tell to do instead.
 type Called struct {
-	Name   string // "書き出しのフォルダ"
-	Advice string // "書き出し専用のフォルダを作って渡してください"
+	Name   i18n.Text // "書き出しのフォルダ"
+	Advice i18n.Text // "書き出し専用のフォルダを作って渡してください"
 }
 
 // OutDir is the folder of asagao mcp --out-dir.
-var OutDir = Called{Name: "書き出しのフォルダ", Advice: "書き出し専用のフォルダを作って渡してください"}
+var OutDir = Called{Name: tOutDirName, Advice: tOutDirAdvice}
 
 // OpenDirAs is OpenDir with the folder called as c says in its errors (#173: [agent]
 // exchange_dir is checked the same way).
 func OpenDirAs(path string, own []string, c Called) (*Dir, error) {
-	name, advice := c.Name, c.Advice
+	name, advice := phrase{c.Name}, phrase{c.Advice}
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return nil, err
 	}
 	real, err := filepath.EvalSymlinks(abs)
 	if err != nil {
-		return nil, fmt.Errorf("%s %s が見つかりません: %w", name, path, err)
+		return nil, i18n.Errorf(tDirMissing, name, path, err)
 	}
 	fi, err := os.Stat(real)
 	if err != nil {
 		return nil, err
 	}
 	if !fi.IsDir() {
-		return nil, fmt.Errorf("%s %s はフォルダではありません", name, path)
+		return nil, i18n.Errorf(tDirNotDir, name, path)
 	}
 	if real == filepath.Dir(real) {
-		return nil, fmt.Errorf("%sに / は使えません。%s", name, advice)
+		return nil, i18n.Errorf(tDirRoot, name, advice)
 	}
 	// compared as files, not as names: a case-insensitive file system has many names for one
 	if home, err := os.UserHomeDir(); err == nil && under(home, fi) {
-		return nil, fmt.Errorf("%sに、ホームフォルダとその上のフォルダは使えません。%s", name, advice)
+		return nil, i18n.Errorf(tDirHome, name, advice)
 	}
 	for _, o := range own {
 		if of, err := os.Stat(o); err == nil && under(real, of) {
-			return nil, fmt.Errorf("%sに、asagao の設定・データのフォルダ (%s) は使えません", name, o)
+			return nil, i18n.Errorf(tDirOwn, name, o)
 		}
 	}
 	// not in a hidden folder at any level (~/.config/<tool>, <repo>/.claude, ...): other
 	// tools' settings and keys are there, some of them 0600 .json files of the user's
 	for _, c := range strings.Split(real, string(filepath.Separator)) {
 		if strings.HasPrefix(c, ".") {
-			return nil, fmt.Errorf("%sに、. で始まるフォルダ (ほかの道具の設定のフォルダなど) とその中は使えません。%s", name, advice)
+			return nil, i18n.Errorf(tDirHidden, name, advice)
 		}
 	}
 	if inLibrary(real) {
-		return nil, fmt.Errorf("%sに、~/Library とその中 (アプリの設定とデータ) は使えません。%s", name, advice)
+		return nil, i18n.Errorf(tDirLibrary, name, advice)
 	}
 	if err := checkOwner(fi); err != nil {
-		return nil, fmt.Errorf("%s %s: %w", name, path, err)
+		return nil, i18n.Errorf(tDirOwner, name, path, err)
 	}
 	if _, err := os.Lstat(filepath.Join(real, ".git")); err == nil {
-		return nil, fmt.Errorf("%sに .git があります (ワークスペースの根のようです)。中のファイルを書き換えないよう、%s", name, advice)
+		return nil, i18n.Errorf(tDirGit, name, advice)
 	}
 	d := &Dir{path: real, shown: filepath.Clean(abs), info: fi}
 	d.removeTemps(time.Now().Add(-staleTemp))
@@ -277,7 +279,7 @@ func under(p string, dir os.FileInfo) bool {
 // caller's to check.
 
 // ErrMoved is a folder that is not the one checked any more.
-var ErrMoved = errors.New("フォルダが、確かめたときのものではありません (動かされたか、置き換えられました)")
+var ErrMoved = i18n.Errorf(tMoved)
 
 // ErrNotRegular is a file that is not a regular file: a symbolic link, a FIFO, a folder,
 // also one put in place of the file between looking at it and opening it.

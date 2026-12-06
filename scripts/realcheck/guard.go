@@ -57,6 +57,9 @@ func NewEnv(home, bin, path, run string) Env {
 		"HOME=" + e.Home,
 		"PATH=" + path,
 		"LANG=C.UTF-8",
+		// realcheck reads asagao's Japanese reasons (startmark.go), so asagao speaks
+		// Japanese whatever the test config or the locale says (Issue #184).
+		"ASAGAO_LANG=ja",
 		"XDG_CONFIG_HOME=" + e.Config,
 		"XDG_DATA_HOME=" + e.Data,
 		"XDG_CACHE_HOME=" + e.Cache,

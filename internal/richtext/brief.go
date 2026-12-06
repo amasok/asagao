@@ -2,13 +2,13 @@ package richtext
 
 import (
 	"encoding/xml"
-	"errors"
-	"fmt"
 	"html"
 	"io"
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // A project brief's rich text (#60) has, beyond what a task description has, tables
@@ -204,7 +204,7 @@ func BriefFromMarkdown(md, original string) (htmlText, plain string, err error) 
 		}
 		// an image as Asana reads it back (src, sizes, style) is checked as it is written
 		if err := checkBriefHTML(writeImagesWithGID(raw)); err != nil {
-			return "", "", fmt.Errorf("%d 番目の %s ブロック: %w", i+1, BriefFence, err)
+			return "", "", i18n.Errorf(tBriefBlock, i+1, BriefFence, err)
 		}
 	}
 	htmlText = TaskNotes.FromMarkdown(rest)
@@ -310,10 +310,10 @@ func fenceCloses(line string, ch byte, n int) bool {
 // without its end tag), each attribute one its element takes (or a data-* one).
 func checkBriefHTML(raw string) error {
 	if strings.TrimSpace(raw) == "" {
-		return errors.New("中身が空です")
+		return i18n.Errorf(tBriefEmpty)
 	}
 	if strings.Contains(raw, "<![CDATA[") {
-		return errors.New("CDATA はプロジェクトブリーフで使えません")
+		return i18n.Errorf(tBriefCDATA)
 	}
 	d := xml.NewDecoder(strings.NewReader("<x>" + raw + "</x>"))
 	d.Strict = false // HTML entities and void elements, as Asana writes them; tags are matched below
@@ -325,11 +325,11 @@ func checkBriefHTML(raw string) error {
 			break
 		}
 		if err != nil {
-			return fmt.Errorf("HTML として読めません (%v)", err)
+			return i18n.Errorf(tBriefNotHTML, err.Error())
 		}
 		switch t := tok.(type) {
 		case xml.Comment, xml.Directive, xml.ProcInst: // <!-- -->, <!DOCTYPE>, <?xml ?>
-			return errors.New("コメント・<!...>・<?...?> はプロジェクトブリーフで使えません")
+			return i18n.Errorf(tBriefComment)
 		case xml.StartElement:
 			name := strings.ToLower(t.Name.Local)
 			if len(open) == 0 && name == "x" && t.Name.Space == "" {
@@ -338,16 +338,16 @@ func checkBriefHTML(raw string) error {
 			}
 			attrs, known := briefTags[name]
 			if !known || t.Name.Space != "" {
-				return fmt.Errorf("<%s> はプロジェクトブリーフで使えません", t.Name.Local)
+				return i18n.Errorf(tBriefTag, t.Name.Local)
 			}
 			for _, a := range t.Attr {
 				an := strings.ToLower(a.Name.Local)
 				if a.Name.Space != "" || !attrs[an] && !strings.HasPrefix(an, "data-") {
-					return fmt.Errorf("<%s> の属性 %s は使えません", t.Name.Local, a.Name.Local)
+					return i18n.Errorf(tBriefAttr, t.Name.Local, a.Name.Local)
 				}
 			}
 			if name == "img" && !hasAttr(t, "data-asana-gid") {
-				return errors.New("<img> には、ブリーフに添付した画像の data-asana-gid が要ります (Asana は src の画像を受け付けません)")
+				return i18n.Errorf(tBriefImg)
 			}
 			if !voidTags[name] {
 				open = append(open, name)
@@ -358,13 +358,13 @@ func checkBriefHTML(raw string) error {
 				continue // <br></br>, <img ...></img>, or the end of a self-closed one
 			}
 			if len(open) == 0 || open[len(open)-1] != name {
-				return fmt.Errorf("</%s> の前に閉じていないタグがあります", t.Name.Local)
+				return i18n.Errorf(tBriefUnclosedIn, t.Name.Local)
 			}
 			open = open[:len(open)-1]
 		}
 	}
 	if len(open) != 0 {
-		return fmt.Errorf("<%s> が閉じていません", open[len(open)-1])
+		return i18n.Errorf(tBriefUnclosed, open[len(open)-1])
 	}
 	return nil
 }

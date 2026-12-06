@@ -85,7 +85,7 @@ func TestPullDetailsBounds(t *testing.T) {
 	}
 	d := got.Details
 	b := d.Threads[0].Comments[0].Body
-	if len(b) > maxCommentBody || !strings.HasSuffix(b, CutMark) || !utf8.ValidString(b) {
+	if len(b) > maxCommentBody || !strings.HasSuffix(b, cutMark()) || !utf8.ValidString(b) {
 		t.Errorf("comment of %d bytes, valid %v", len(b), utf8.ValidString(b))
 	}
 	j, _ := json.Marshal(d)

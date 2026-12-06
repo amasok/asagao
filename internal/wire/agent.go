@@ -1,16 +1,15 @@
 package wire
 
 import (
-	"errors"
-
 	"github.com/amasok/asagao/internal/agentask"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/privfile"
 	"github.com/amasok/asagao/internal/settings"
 	"github.com/amasok/asagao/internal/xdg"
 )
 
 // ErrNoAgent is a question asked without [agent] in the settings.
-var ErrNoAgent = errors.New("[agent] がありません。設定ファイルに command を書いてください (docs/agents.md)")
+var ErrNoAgent = i18n.Errorf(tNoAgent)
 
 // Asker is the agent of [agent] in cfg (Issue #173): its command, run for each question,
 // or its shared folder (exchange_dir), checked as asagao mcp --out-dir for each question.
@@ -18,20 +17,21 @@ var ErrNoAgent = errors.New("[agent] がありません。設定ファイルに 
 // can write (cfg.AgentRefused).
 func Asker(cfg settings.Config) (agentask.Asker, error) {
 	if cfg.AgentRefused != "" {
-		return nil, errors.New(cfg.AgentRefused)
+		// the one reason config sets, said in the language of whoever shows it
+		return nil, i18n.Errorf(tAgentRefused)
 	}
 	a := cfg.Agent
 	if len(a.Command) > 0 {
 		argv := a.ExpandedCommand()
 		if len(argv) == 0 {
-			return nil, errors.New("[agent] command の ~/ を展開できません (ホームフォルダが分かりません)")
+			return nil, i18n.Errorf(tCommandNoHome)
 		}
 		return agentask.NewCommand(argv, a.TimeoutDuration()), nil
 	}
 	if a.ExchangeDir != "" {
 		dir := a.ExpandedExchangeDir()
 		if dir == "" {
-			return nil, errors.New("[agent] exchange_dir の ~/ を展開できません (ホームフォルダが分かりません)")
+			return nil, i18n.Errorf(tExchangeNoHome)
 		}
 		// checked for each question: the folder may be changed while asagao runs
 		open := func() (*privfile.Dir, error) { return privfile.OpenDirAs(dir, xdg.OwnDirs(), exchangeDir) }
@@ -42,6 +42,6 @@ func Asker(cfg settings.Config) (agentask.Asker, error) {
 
 // exchangeDir is how the errors of the folder's checks call [agent] exchange_dir.
 var exchangeDir = privfile.Called{
-	Name:   "[agent] exchange_dir のフォルダ",
-	Advice: "受け渡し専用のフォルダを作って exchange_dir に書いてください",
+	Name:   tExchangeDirName,
+	Advice: tExchangeDirAdvice,
 }

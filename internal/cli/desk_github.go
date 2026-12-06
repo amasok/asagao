@@ -83,7 +83,7 @@ func (a *app) sendToGitHub(cmd *cobra.Command, st *Local, g string, t usecase.De
 	}
 	if rep.Result != nil {
 		for _, w := range rep.Result.Warnings {
-			text += "\n" + w
+			text += "\n" + w.In(a.lang)
 		}
 	}
 	return a.printSend(cmd, out, text)
