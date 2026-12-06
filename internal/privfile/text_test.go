@@ -30,7 +30,7 @@ func TestErrorsInEnglish(t *testing.T) {
 	if !errors.Is(missing, fs.ErrNotExist) {
 		t.Errorf("%v does not wrap fs.ErrNotExist", missing)
 	}
-	if en := i18n.Message(i18n.En, root); !strings.HasPrefix(en, "the output folder cannot be /. make a folder") {
+	if en := i18n.Message(i18n.En, root); !strings.HasPrefix(en, "the output folder cannot be /; make a folder") {
 		t.Errorf("en = %q", en)
 	}
 }

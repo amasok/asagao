@@ -9,6 +9,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 // schemaOptions are how the output schemas of the tools are made from their Go types.
@@ -17,6 +18,8 @@ import (
 // (Issue #107), so its schema says so, as when the views had a bool.
 var schemaOptions = &jsonschema.ForOptions{TypeSchemas: map[reflect.Type]*jsonschema.Schema{
 	reflect.TypeFor[gid.Place](): {Type: "boolean"},
+	// A warning of a sync or a push is written as its text (readmodel.Warning.MarshalJSON).
+	reflect.TypeFor[readmodel.Warning](): {Type: "string"},
 }}
 
 // addTool is mcp.AddTool with the output schema made with schemaOptions (when the tool
