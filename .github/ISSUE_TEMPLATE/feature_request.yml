@@ -1,0 +1,33 @@
+name: Feature request
+description: Something asagao could do, or do better
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        You may write in English or in Japanese (日本語で書いてかまいません). Features are designed before they are built (see CONTRIBUTING.md), so describing the need is more helpful than a finished design.
+
+        Do not paste tokens, or the names and contents of your Asana tasks.
+  - type: textarea
+    id: need
+    attributes:
+      label: What you want to do
+      description: The task you are trying to get done, and what is in the way today.
+    validations:
+      required: true
+  - type: dropdown
+    id: entry
+    attributes:
+      label: Which way in
+      multiple: true
+      options:
+        - TUI
+        - CLI
+        - MCP server
+        - All of them
+        - Not sure
+  - type: textarea
+    id: idea
+    attributes:
+      label: An idea of how it could work
+      description: Optional. Keys, a command, a tool, or a sketch of a screen.

@@ -21,9 +21,9 @@ import (
 )
 
 func (a *app) taskCompleteCmd(use string, completed bool) *cobra.Command {
-	short := "タスクを完了にする"
+	short := "Mark tasks complete"
 	if !completed {
-		short = "タスクを未完了に戻す"
+		short = "Mark tasks incomplete again"
 	}
 	return a.addDryRunFlag(&cobra.Command{
 		Use:   use + " <gid>...",
@@ -131,17 +131,17 @@ func (a *app) taskCreateCmd() *cobra.Command {
 	var o createOpts
 	var quick bool
 	cmd := &cobra.Command{
-		Use:   "create <タスク名>",
-		Short: "タスクを作成する（プロジェクト未指定なら .asana.json のプロジェクト、それもなければ自分に割り当て）",
-		Long: "タスクを作成します。--project を省くと .asana.json のプロジェクトに、それもなければ自分に割り当てて作ります。\n\n" +
-			"--local-only を付けると、Asana に送らない手元だけのタスク（gid は desk:…）を作ります。オフラインでも、ログインしていなくても作れます。\n" +
-			"--project は手元のプロジェクトの中だけから探し、省くと手元のプロジェクト「作業メモ」に作ります（.asana.json のプロジェクトは使いません）。\n" +
-			"--parent に手元のタスク（desk:…）を渡すと、--local-only がなくても手元のサブタスクになります。",
-		Example: `  asagao task create "牛乳を買う" --due tomorrow
-  asagao task create "ソファを買う" --project 新居 --section 家具
-  asagao task create --quick "牛乳を買う @me 明日 #買い物"
-  asagao task create "#123 を直す手順" --local-only
-  asagao task create "再現テストを書く" --parent desk:0123456789abcdef`,
+		Use:   "create <name>",
+		Short: "Create a task (in the project of .asana.json when --project is not given, or else assigned to you)",
+		Long: "Create a task. Without --project it goes to the project of .asana.json, or else it is assigned to you.\n\n" +
+			"With --local-only it is a local-only task that is never sent to Asana (its gid is desk:…). It can be created offline and without logging in.\n" +
+			"--project then looks in the local projects first; without --project the task goes to the local project \"作業メモ\" (work notes). The project of .asana.json is not used.\n" +
+			"With a local task (desk:…) as --parent, the task is a local subtask even without --local-only.",
+		Example: `  asagao task create "Buy milk" --due tomorrow
+  asagao task create "Buy a sofa" --project Home --section Furniture
+  asagao task create --quick "Buy milk @me tomorrow #shopping"
+  asagao task create "Steps to fix #123" --local-only
+  asagao task create "Write a test that reproduces it" --parent desk:0123456789abcdef`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -191,24 +191,24 @@ func (a *app) taskCreateCmd() *cobra.Command {
 			return a.reportWrite(cmd, st, r, "タスクを作成しました: "+o.name)
 		},
 	}
-	cmd.Flags().StringVar(&o.project, "project", "", "プロジェクト（gid または名前）")
-	cmd.Flags().StringVar(&o.section, "section", "", "セクション（gid または名前。省略時は先頭のセクション）")
-	cmd.Flags().StringVar(&o.due, "due", "", "期日（YYYY-MM-DD / today / tomorrow / +Nd）")
-	cmd.Flags().StringVar(&o.start, "start", "", "開始日（--due と一緒に。期日より後にはできません。有料プランの機能）")
-	cmd.Flags().StringVar(&o.assignee, "assignee", "", `担当者（"me"・"none"・ユーザーの gid か名前。プロジェクト未指定なら me）`)
-	cmd.Flags().StringVar(&o.notes, "notes", "", "説明（マークダウン）")
-	cmd.Flags().StringVar(&o.parent, "parent", "", "親タスクの gid（サブタスクとして作成）")
-	cmd.Flags().BoolVar(&quick, "quick", false, "名前の末尾の @担当・期日・#タグ を読む（例: 牛乳を買う @me 明日 #買い物）")
-	cmd.Flags().BoolVar(&o.localOnly, "local-only", false, "Asana に送らない手元だけのタスクを作る（--project は手元のプロジェクトを先に探し、無ければ Asana のプロジェクト（gid か名前そのまま）に手元のまま置く。省くと「作業メモ」）")
+	cmd.Flags().StringVar(&o.project, "project", "", "Project (gid or name)")
+	cmd.Flags().StringVar(&o.section, "section", "", "Section (gid or name; the first section when omitted)")
+	cmd.Flags().StringVar(&o.due, "due", "", "Due date (YYYY-MM-DD / today / tomorrow / +Nd)")
+	cmd.Flags().StringVar(&o.start, "start", "", "Start date (with --due; not after the due date; a paid plan feature)")
+	cmd.Flags().StringVar(&o.assignee, "assignee", "", `Assignee ("me", "none", or a user's gid or name; me when no project is given)`)
+	cmd.Flags().StringVar(&o.notes, "notes", "", "Description (Markdown)")
+	cmd.Flags().StringVar(&o.parent, "parent", "", "Parent task gid (create it as a subtask)")
+	cmd.Flags().BoolVar(&quick, "quick", false, "Read @assignee, a due date and #tags at the end of the name (e.g. Buy milk @me tomorrow #shopping)")
+	cmd.Flags().BoolVar(&o.localOnly, "local-only", false, "Create a local-only task that is never sent to Asana (--project looks in the local projects first, or else keeps it local in an Asana project, by gid or exact name; \"作業メモ\" (work notes) when omitted)")
 	return a.addDryRunFlag(cmd)
 }
 
 func (a *app) taskTagCmd() *cobra.Command {
 	var add, remove []string
 	cmd := &cobra.Command{
-		Use:     "tag <gid> [--add タグ]... [--remove タグ]...",
-		Short:   "タグを付ける / 外す（ないタグは作る）",
-		Example: `  asagao task tag 1203455468597469 --add 急ぎ --remove 買い物`,
+		Use:     "tag <gid> [--add <tag>]... [--remove <tag>]...",
+		Short:   "Add or remove tags (a tag that does not exist is created)",
+		Example: `  asagao task tag 1203455468597469 --add urgent --remove shopping`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -228,8 +228,8 @@ func (a *app) taskTagCmd() *cobra.Command {
 			return a.reportWrite(cmd, st, writeResult{TaskGID: args[0]}, "タグを変更しました")
 		},
 	}
-	cmd.Flags().StringSliceVar(&add, "add", nil, "付けるタグ（名前または gid）")
-	cmd.Flags().StringSliceVar(&remove, "remove", nil, "外すタグ（名前または gid）")
+	cmd.Flags().StringSliceVar(&add, "add", nil, "Tag to add (name or gid)")
+	cmd.Flags().StringSliceVar(&remove, "remove", nil, "Tag to remove (name or gid)")
 	return a.addDryRunFlag(cmd)
 }
 
@@ -254,7 +254,7 @@ func (a *app) writeCommand(use, short string, args cobra.PositionalArgs, run fun
 }
 
 func (a *app) taskExtraCmds() []*cobra.Command {
-	like := a.writeCommand("like <gid>", "いいねする（--off で取り消し）", cobra.ExactArgs(1),
+	like := a.writeCommand("like <gid>", "Like a task (--off to unlike)", cobra.ExactArgs(1),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			off, _ := cmd.Flags().GetBool("off")
 			liked := !off
@@ -262,9 +262,9 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 			res, err := tasks.UpdateHere(cmd.Context(), args[0], usecase.TaskUpdate{Liked: &liked})
 			return taskWrite(args[0], res), "いいねを変更しました", err
 		})
-	like.Flags().Bool("off", false, "いいねを取り消す")
+	like.Flags().Bool("off", false, "Unlike")
 
-	follow := a.writeCommand("follow <gid> [--add ユーザー]... [--remove ユーザー]...", "フォロワーを追加 / 外す（me・名前・gid）", cobra.ExactArgs(1),
+	follow := a.writeCommand("follow <gid> [--add <user>]... [--remove <user>]...", "Add or remove followers (me, a name or a gid)", cobra.ExactArgs(1),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			// resolve every name before changing anything
 			addNames, _ := cmd.Flags().GetStringSlice("add")
@@ -276,10 +276,10 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 			}
 			return writeResult{TaskGID: args[0]}, "フォロワーを変更しました", relations.Apply(cmd.Context(), args[0], edit, nil)
 		})
-	follow.Flags().StringSlice("add", nil, "追加するユーザー")
-	follow.Flags().StringSlice("remove", nil, "外すユーザー")
+	follow.Flags().StringSlice("add", nil, "User to add")
+	follow.Flags().StringSlice("remove", nil, "User to remove")
 
-	project := a.writeCommand("project <gid> [--add プロジェクト]... [--remove プロジェクト]...", "ほかのプロジェクトに追加 / 外す", cobra.ExactArgs(1),
+	project := a.writeCommand("project <gid> [--add <project>]... [--remove <project>]...", "Add the task to other projects or remove it from them", cobra.ExactArgs(1),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			addNames, _ := cmd.Flags().GetStringSlice("add")
 			removeNames, _ := cmd.Flags().GetStringSlice("remove")
@@ -290,25 +290,25 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 			}
 			return writeResult{TaskGID: args[0]}, "プロジェクトを変更しました", relations.Apply(cmd.Context(), args[0], edit, nil)
 		})
-	project.Flags().StringSlice("add", nil, "追加するプロジェクト（名前または gid）")
-	project.Flags().StringSlice("remove", nil, "外すプロジェクト")
+	project.Flags().StringSlice("add", nil, "Project to add (name or gid)")
+	project.Flags().StringSlice("remove", nil, "Project to remove")
 
-	duplicate := a.writeCommand("duplicate <gid>", "タスクを複製する（サブタスク・添付・フォロワーも）", cobra.ExactArgs(1),
+	duplicate := a.writeCommand("duplicate <gid>", "Duplicate a task (with its subtasks, attachments and followers)", cobra.ExactArgs(1),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			name, _ := cmd.Flags().GetString("name")
 			copies := st.App.Copies("", time.Now)
 			gid, err := copies.Duplicate(cmd.Context(), args[0], name)
 			return writeResult{TaskGID: gid}, "複製しました", err
 		})
-	duplicate.Flags().String("name", "", "複製したタスクの名前（省略時は「… のコピー」）")
+	duplicate.Flags().String("name", "", "Name of the copy (default: \"<name> のコピー\" (copy of <name>))")
 
-	attach := a.writeCommand("attach <gid> <ファイル>", "ファイルを添付する（100MB まで）", cobra.ExactArgs(2),
+	attach := a.writeCommand("attach <gid> <file>", "Attach a file (up to 100MB)", cobra.ExactArgs(2),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			copies := st.App.Copies(attachmentCacheDir(st), time.Now)
 			_, err := copies.Attach(cmd.Context(), args[0], args[1])
 			return writeResult{TaskGID: args[0]}, "添付しました: " + filepath.Base(args[1]), err
 		})
-	detach := a.writeCommand("detach <添付の gid> --yes", "添付を削除する（取り消せません。gid は task show で表示されます）", cobra.ExactArgs(1),
+	detach := a.writeCommand("detach <attachment-gid> --yes", "Delete an attachment (cannot be undone; task show shows the gid)", cobra.ExactArgs(1),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			if err := a.confirmDelete(cmd, "添付 ", args[0]); err != nil {
 				return writeResult{}, "", err
@@ -316,8 +316,8 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 			copies := st.App.Copies("", time.Now)
 			return writeResult{}, "添付を削除しました", copies.Detach(cmd.Context(), args[0])
 		})
-	detach.Flags().Bool("yes", false, "確認なしで削除する")
-	field := a.writeCommand("field <gid> <フィールド> [値]", "カスタムフィールドを設定する（値なし / --clear で空に）", cobra.RangeArgs(2, 3),
+	detach.Flags().Bool("yes", false, "Delete without asking")
+	field := a.writeCommand("field <gid> <field> [value]", "Set a custom field (no value or --clear empties it)", cobra.RangeArgs(2, 3),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			ctx := cmd.Context()
 			ff, err := a.readFieldFlags(cmd, args)
@@ -386,21 +386,21 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 			}
 			return res, fmt.Sprintf("「%s」を「%s」にしました", f.Name, display), nil
 		})
-	field.Flags().Bool("clear", false, "値を空にする")
-	field.Flags().Bool("add-option", false, "選択式のフィールドに無い選択肢なら、足して設定する（名前が完全に一致するものだけ既存とみなす）")
-	field.Flags().String("append", "", "テキストのフィールドに、半角空白で区切って足す（すでにあれば何もしない。送るときの Asana の値に足す）")
-	field.Flags().String("confirm", "", "--dry-run が出した確認札。前と後が確かめたときのままのときだけ書き、Asana の値が変わっていれば送らない")
-	field.Example = `  asagao task field 1203455468597469 優先度 高
-  asagao task field 1203455468597469 見積もり 3.5
-  asagao task field 1203455468597469 ラベル "バグ,UI"     # 複数選択はカンマ区切り
-  asagao task field 1203455468597469 締切 +7d
-  asagao task field 1203455468597469 優先度 --clear
-  asagao task field 1203455468597469 優先度 最優先 --add-option   # 無ければ選択肢に足す
+	field.Flags().Bool("clear", false, "Empty the value")
+	field.Flags().Bool("add-option", false, "For a select field, add the option if it is not there and set it (only an option with exactly the same name counts as existing)")
+	field.Flags().String("append", "", "For a text field, add the value after a space (nothing if it is there already; added to Asana's value when sent)")
+	field.Flags().String("confirm", "", "The confirmation token (\"確認札\") --dry-run printed: write only if the before and after are still as checked, and do not send if Asana's value has changed")
+	field.Example = `  asagao task field 1203455468597469 Priority High
+  asagao task field 1203455468597469 Estimate 3.5
+  asagao task field 1203455468597469 Labels "Bug,UI"     # multi-select: comma-separated
+  asagao task field 1203455468597469 Deadline +7d
+  asagao task field 1203455468597469 Priority --clear
+  asagao task field 1203455468597469 Priority Urgent --add-option   # add the option if missing
   asagao task field 1203455468597469 PR --append https://github.com/o/r/pull/2
-  asagao task field 1203455468597469 優先度 高 --dry-run          # 前・後と確認札を出す
-  asagao task field 1203455468597469 優先度 高 --confirm <確認札>  # 前が変わっていないときだけ書く`
-	depend := a.writeCommand("depend <gid> [--add 待つタスク]... [--remove 待つタスク]... [--add-dependent タスク]... [--remove-dependent タスク]...",
-		"依存関係を追加 / 解除する（待つタスク・待たれるタスクを gid で）", cobra.ExactArgs(1),
+  asagao task field 1203455468597469 Priority High --dry-run          # print before, after and a confirmation token
+  asagao task field 1203455468597469 Priority High --confirm <token>  # write only if before has not changed`
+	depend := a.writeCommand("depend <gid> [--add <task>]... [--remove <task>]... [--add-dependent <task>]... [--remove-dependent <task>]...",
+		"Add or remove dependencies (tasks this one waits on, and tasks that wait on it, by gid)", cobra.ExactArgs(1),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			ctx := cmd.Context()
 			gids := func(flag string) []string { v, _ := cmd.Flags().GetStringSlice(flag); return v }
@@ -420,12 +420,12 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 			}
 			return writeResult{TaskGID: args[0]}, "依存関係を変更しました", relations.Apply(ctx, args[0], edit, nil)
 		})
-	depend.Flags().StringSlice("add", nil, "このタスクが待つタスク（gid）を追加")
-	depend.Flags().StringSlice("remove", nil, "このタスクが待つタスク（gid）を外す")
-	depend.Flags().StringSlice("add-dependent", nil, "このタスクを待つタスク（gid）を追加")
-	depend.Flags().StringSlice("remove-dependent", nil, "このタスクを待つタスク（gid）を外す")
+	depend.Flags().StringSlice("add", nil, "Add a task this one waits on (gid)")
+	depend.Flags().StringSlice("remove", nil, "Remove a task this one waits on (gid)")
+	depend.Flags().StringSlice("add-dependent", nil, "Add a task that waits on this one (gid)")
+	depend.Flags().StringSlice("remove-dependent", nil, "Remove a task that waits on this one (gid)")
 
-	kind := a.writeCommand("type <gid> <task|milestone|approval|カスタムタイプ名>", "タスクの種類を変える（タスク / マイルストーン / 承認 / プロジェクトのカスタムタイプ）", cobra.ExactArgs(2),
+	kind := a.writeCommand("type <gid> <task|milestone|approval|custom-type-name>", "Change the task type (task / milestone / approval / a custom type of the project)", cobra.ExactArgs(2),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			tasks := taskUseCases(st)
 			u, err := tasks.ResolveUpdateFor(cmd.Context(), args[0], usecase.UpdateTaskInput{Subtype: &args[1]})
@@ -440,7 +440,7 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 			return taskWrite(args[0], res), "種類を「" + label + "」にしました", err
 		})
 
-	status := a.writeCommand("status <gid> <ステータス>", "カスタムタイプのタスクのステータスを変える（task show で選べるものが出ます）", cobra.ExactArgs(2),
+	status := a.writeCommand("status <gid> <status>", "Change the status of a custom-type task (task show lists the choices)", cobra.ExactArgs(2),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			tasks := taskUseCases(st)
 			u, err := tasks.ResolveUpdateFor(cmd.Context(), args[0], usecase.UpdateTaskInput{CustomTypeStatus: &args[1]})
@@ -451,7 +451,7 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 			return taskWrite(args[0], res), "ステータスを「" + u.CustomTypeStatusName + "」にしました", err
 		})
 
-	approve := a.writeCommand("approve <gid> [approved|rejected|changes_requested|pending]", "承認タスクの承認の状態を変える（省略時は承認）", cobra.RangeArgs(1, 2),
+	approve := a.writeCommand("approve <gid> [approved|rejected|changes_requested|pending]", "Change the approval status of an approval task (approved when omitted)", cobra.RangeArgs(1, 2),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			v := "approved"
 			tasks := taskUseCases(st)
@@ -481,8 +481,8 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 
 func (a *app) taskAssignCmd() *cobra.Command {
 	return a.addDryRunFlag(&cobra.Command{
-		Use:   "assign <gid> <me|none|ユーザーの gid か名前>",
-		Short: "担当者を変更する（none で未割り当て）",
+		Use:   "assign <gid> <me|none|user-gid-or-name>",
+		Short: "Change the assignee (none to unassign)",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -506,15 +506,15 @@ func (a *app) taskMoveCmd() *cobra.Command {
 	var project, section, before, after string
 	var mine bool
 	cmd := &cobra.Command{
-		Use:   "move <gid> (--section <セクション> | --before <gid> | --after <gid>) [--my-tasks]",
-		Short: "タスクを別のセクションに移動する・セクションの中で並べ替える（--my-tasks でマイタスクのセクション）",
-		Long: "--before / --after は、セクションの中でそのタスクの前 / 後に置きます。\n" +
-			"--section がなければ、そのタスクのセクションに移します。キャッシュの並びもすぐ変わります (位置なしで別のセクションへ移すと、その先頭)。\n\n" +
-			"手元のタスク（desk:…）は、手元のプロジェクトの中で動かします（--project だけなら、そのプロジェクトの先頭のセクションへ）。\n" +
-			"Asana のプロジェクトへは動かせません（task send で上げます）。",
+		Use:   "move <gid> (--section <section> | --before <gid> | --after <gid>) [--my-tasks]",
+		Short: "Move a task to another section or reorder it within a section (--my-tasks for the sections of My Tasks)",
+		Long: "--before / --after put the task before / after that task in the section.\n" +
+			"Without --section, the task moves into that task's section. The order in the cache changes at once (moved to another section with no position, it goes to the top).\n\n" +
+			"A local task (desk:…) moves within the local projects (with only --project, to the first section of that project).\n" +
+			"It cannot move into an Asana project (use task send to send it up).",
 		Example: `  asagao task move 1203455468597469 --section Done
   asagao task move 1203455468597469 --after 1203455468591111
-  asagao task move 1203455468597469 --section 今日やる --my-tasks`,
+  asagao task move 1203455468597469 --section "Do today" --my-tasks`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -553,23 +553,23 @@ func (a *app) taskMoveCmd() *cobra.Command {
 			return a.reportWrite(cmd, st, taskWrite(args[0], res), msg)
 		},
 	}
-	cmd.Flags().StringVar(&section, "section", "", "移動先のセクション（gid または名前）")
-	cmd.Flags().StringVar(&project, "project", "", "プロジェクト（タスクが複数のプロジェクトに入っている場合。手元のタスクは移す先の手元のプロジェクト）")
-	cmd.Flags().StringVar(&before, "before", "", "このタスクの前に置く（gid）")
-	cmd.Flags().StringVar(&after, "after", "", "このタスクの後に置く（gid）")
-	cmd.Flags().BoolVar(&mine, "my-tasks", false, "マイタスクのセクション（今日やる・あとで など）に移す")
+	cmd.Flags().StringVar(&section, "section", "", "Section to move to (gid or name)")
+	cmd.Flags().StringVar(&project, "project", "", "Project (when the task is in more than one; for a local task, the local project to move it to)")
+	cmd.Flags().StringVar(&before, "before", "", "Put it before this task (gid)")
+	cmd.Flags().StringVar(&after, "after", "", "Put it after this task (gid)")
+	cmd.Flags().BoolVar(&mine, "my-tasks", false, "Move it to a section of My Tasks (such as Do today or Do later)")
 	cmd.MarkFlagsMutuallyExclusive("before", "after")
 	cmd.MarkFlagsOneRequired("section", "before", "after", "project")
 	return a.addDryRunFlag(cmd)
 }
 
 func (a *app) sectionCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "section", Short: "セクション（リスト）"}
+	cmd := &cobra.Command{Use: "section", Short: "Sections (lists)"}
 	var project string
 	rename := &cobra.Command{
-		Use:     "rename <セクション> <新しい名前> --project <プロジェクト>",
-		Short:   "セクションの名前を変更する",
-		Example: `  asagao section rename "In Pregoress" "In Progress" --project 新居`,
+		Use:     "rename <section> <new-name> --project <project>",
+		Short:   "Rename a section",
+		Example: `  asagao section rename "In Pregoress" "In Progress" --project Home`,
 		Args:    cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -587,17 +587,17 @@ func (a *app) sectionCmd() *cobra.Command {
 			return a.reportWrite(cmd, st, writeResult{}.wrote(res), "セクション名を変更しました: "+name)
 		},
 	}
-	rename.Flags().StringVar(&project, "project", "", "プロジェクト（gid または名前）")
+	rename.Flags().StringVar(&project, "project", "", "Project (gid or name)")
 	_ = rename.MarkFlagRequired("project")
 	cmd.AddCommand(a.addDryRunFlag(rename), a.sectionCreateCmd(), a.sectionRmCmd(), a.sectionMoveCmd(), a.sectionMineCmd())
 	return cmd
 }
 
 func (a *app) tagCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "tag", Short: "タグ"}
+	cmd := &cobra.Command{Use: "tag", Short: "Tags"}
 	cmd.AddCommand(&cobra.Command{
 		Use:   "list",
-		Short: "タグと、そのタグが付いたタスクの数を表示する",
+		Short: "List tags with the number of tasks that have them",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			st, err := a.openStore(cmd.Context())
 			if err != nil {
@@ -624,10 +624,10 @@ func (a *app) tagCmd() *cobra.Command {
 }
 
 func (a *app) commentCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "comment", Short: "コメント"}
+	cmd := &cobra.Command{Use: "comment", Short: "Comments"}
 	cmd.AddCommand(a.addDryRunFlag(&cobra.Command{
-		Use:   "add <タスクの gid> <コメント>",
-		Short: "タスクにコメントする（マークダウン可）",
+		Use:   "add <task-gid> <comment>",
+		Short: "Comment on a task (Markdown allowed)",
 		Args:  cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -652,14 +652,14 @@ func (a *app) commentCmd() *cobra.Command {
 	comments := func(st *Local) *usecase.Comments {
 		return st.App.Comments(time.Now)
 	}
-	edit := a.writeCommand("edit <コメントの gid> <コメント>", "自分のコメントを書き直す（マークダウン可）", cobra.MinimumNArgs(2),
+	edit := a.writeCommand("edit <comment-gid> <comment>", "Rewrite your own comment (Markdown allowed)", cobra.MinimumNArgs(2),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			c := comments(st)
 			res, err := c.Edit(cmd.Context(), args[0], strings.Join(args[1:], " "))
 			return writeResult{}.wrote(res), "コメントを書き直しました", err
 		})
-	edit.Example = "  asagao comment edit 1209876543210 \"誤字を直しました\"   # gid は task show で表示されます"
-	del := a.writeCommand("delete <コメントの gid> --yes", "自分のコメントを削除する（取り消せません）", cobra.ExactArgs(1),
+	edit.Example = "  asagao comment edit 1209876543210 \"Fixed the typo\"   # task show shows the gid"
+	del := a.writeCommand("delete <comment-gid> --yes", "Delete your own comment (cannot be undone)", cobra.ExactArgs(1),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			if err := a.confirmDelete(cmd, "コメント ", args[0]); err != nil {
 				return writeResult{}, "", err
@@ -668,7 +668,7 @@ func (a *app) commentCmd() *cobra.Command {
 			res, err := c.Delete(cmd.Context(), args[0])
 			return writeResult{}.wrote(res), "コメントを削除しました", err
 		})
-	del.Flags().Bool("yes", false, "確認なしで削除する")
+	del.Flags().Bool("yes", false, "Delete without asking")
 	cmd.AddCommand(edit, del)
 	return cmd
 }
@@ -688,7 +688,7 @@ func (a *app) confirmDelete(cmd *cobra.Command, what, g string) error {
 }
 
 func (a *app) outboxCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "outbox", Short: "未送信の変更（オフライン中の編集・競合）を確認・解決する"}
+	cmd := &cobra.Command{Use: "outbox", Short: "Review and resolve changes not sent yet (edits made offline, conflicts)"}
 
 	withOp := func(use, short string, action func() (usecase.ResolveAction, error)) *cobra.Command {
 		return a.addDryRunFlag(&cobra.Command{
@@ -725,7 +725,7 @@ func (a *app) outboxCmd() *cobra.Command {
 
 	cmd.AddCommand(&cobra.Command{
 		Use:   "list",
-		Short: "未送信の変更を一覧表示する",
+		Short: "List the changes not sent yet",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			st, err := a.openStore(cmd.Context())
 			if err != nil {
@@ -758,7 +758,7 @@ func (a *app) outboxCmd() *cobra.Command {
 	})
 
 	var keep string
-	resolve := withOp("resolve", "競合を解決する（--keep local: こちらの値で上書き / remote: Asana の値を採用）",
+	resolve := withOp("resolve", "Resolve a conflict (--keep local: overwrite with your value / remote: take Asana's value)",
 		func() (usecase.ResolveAction, error) {
 			switch keep {
 			case "local":
@@ -768,13 +768,13 @@ func (a *app) outboxCmd() *cobra.Command {
 			}
 			return "", fmt.Errorf(`--keep は "local" か "remote" を指定してください`)
 		})
-	resolve.Flags().StringVar(&keep, "keep", "", "local または remote")
+	resolve.Flags().StringVar(&keep, "keep", "", "local or remote")
 	_ = resolve.MarkFlagRequired("keep")
 
 	var limit int
 	discarded := &cobra.Command{
 		Use:   "discarded",
-		Short: "破棄した変更（Asana で削除されていたもの・初期化で消したもの）を、書いた内容の全文つきで表示する（新しい順）",
+		Short: "Show discarded changes (their target was deleted in Asana, or a reset cleared them) with the full text written, newest first",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			st, err := a.openStore(cmd.Context())
@@ -799,15 +799,15 @@ func (a *app) outboxCmd() *cobra.Command {
 			return nil
 		},
 	}
-	discarded.Flags().IntVar(&limit, "limit", 20, "表示する件数")
+	discarded.Flags().IntVar(&limit, "limit", 20, "Number of changes to show")
 	cmd.AddCommand(discarded)
 
 	fixed := func(act usecase.ResolveAction) func() (usecase.ResolveAction, error) {
 		return func() (usecase.ResolveAction, error) { return act, nil }
 	}
 	cmd.AddCommand(resolve,
-		withOp("retry", "送信に失敗した変更をもう一度送る", fixed(usecase.Retry)),
-		withOp("discard", "未送信の変更を取り消す", fixed(usecase.Discard)),
+		withOp("retry", "Send a change that failed to send again", fixed(usecase.Retry)),
+		withOp("discard", "Cancel a change not sent yet", fixed(usecase.Discard)),
 	)
 	return cmd
 }
@@ -857,7 +857,7 @@ func (a *app) resolve(ctx context.Context, st *Local, out io.Writer, id int64, a
 
 // taskStartCmd is `task start`: the start date of a task, with its due date if --due says.
 func (a *app) taskStartCmd() *cobra.Command {
-	cmd := a.writeCommand(`start <gid> <日付|"">`, `開始日を設定する（"" で外す。期日が必要で、期日より後にはできません）`, cobra.ExactArgs(2),
+	cmd := a.writeCommand(`start <gid> <date|"">`, `Set the start date ("" clears it; it needs a due date and cannot be after it)`, cobra.ExactArgs(2),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			in := usecase.UpdateTaskInput{Start: &args[1]}
 			if cmd.Flags().Changed("due") {
@@ -885,9 +885,9 @@ func (a *app) taskStartCmd() *cobra.Command {
 			}
 			return taskWrite(args[0], res), msg, nil
 		})
-	cmd.Flags().String("due", "", `期日も一緒に変える（YYYY-MM-DD / today / +Nd、"" で外す）`)
+	cmd.Flags().String("due", "", `Change the due date too (YYYY-MM-DD / today / +Nd, "" clears it)`)
 	cmd.Example = `  asagao task start 1203455468597469 2026-12-01
   asagao task start 1203455468597469 today --due +7d
-  asagao task start 1203455468597469 ""          # 開始日を外す`
+  asagao task start 1203455468597469 ""          # clear the start date`
 	return cmd
 }

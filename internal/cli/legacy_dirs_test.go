@@ -60,7 +60,7 @@ func TestCommandsWarnWhenLegacyDirCannotMove(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the command should go on: %v", err)
 	}
-	if !strings.Contains(stderr, "注意:") || !strings.Contains(stderr, old) {
+	if !strings.Contains(stderr, "Note:") || !strings.Contains(stderr, old) {
 		t.Errorf("want a warning naming %s:\n%s", old, stderr)
 	}
 	if b, _ := os.ReadFile(old); string(b) != "file" {

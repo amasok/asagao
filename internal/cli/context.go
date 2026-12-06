@@ -37,15 +37,15 @@ func noteContext(cmd *cobra.Command, c *repoctx.Context, what string) {
 func (a *app) contextCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "context",
-		Short: "このフォルダの .asana.json（作業中のプロジェクト・セクション・タスク）を表示する",
-		Long: "カレントディレクトリから上に向かって .asana.json を探し（リポジトリのルートまで。リポジトリの外ではカレントディレクトリだけ）、\n" +
-			"書かれたプロジェクト・セクション・タスクをキャッシュで引いて表示します。\n\n" +
-			".asana.json の例:\n" +
-			`  {"project": "新居", "section": "家具", "task": "1203455468597469"}` + "\n\n" +
-			"project と section は gid か名前、task は gid。どれも省略できます。\n" +
-			"task create と task list は、--project がないとき .asana.json のプロジェクトを使います\n" +
-			"（task create は section も）。task show は gid がないとき .asana.json のタスクを表示します。\n" +
-			"--no-context で .asana.json を使わずに動きます。",
+		Short: "Show this folder's .asana.json (the project, section and task being worked on)",
+		Long: "Look for .asana.json from the current directory upward (up to the repository root; outside a repository, only the current directory),\n" +
+			"and show the project, section and task it names, looked up in the cache.\n\n" +
+			"An example .asana.json:\n" +
+			`  {"project": "Home", "section": "Furniture", "task": "1203455468597469"}` + "\n\n" +
+			"project and section are a gid or a name, task is a gid. Each can be left out.\n" +
+			"task create and task list use the project of .asana.json when there is no --project\n" +
+			"(task create uses the section too). task show shows the task of .asana.json when there is no gid.\n" +
+			"--no-context runs without .asana.json.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := a.repoContext()

@@ -280,7 +280,7 @@ $ asagao task field gh:PVTI_lADOAbc 締め切り --clear
 | どれでも | `--clear`（MCP は `null` か空文字）で値を消す |
 
 - フィールド・選択肢・Iteration は、id → 名前そのまま → 大文字小文字だけが違うものが 1 つ、の順に当てます（前後の空白は見ません）。当たらなければ、選べるものを並べて断ります。選択肢を asagao から足すことはできません（GitHub で足してください）。
-- 使えるところ: CLI の `asagao task field gh:PVTI_…`（[CLI](cli.md#github-の-project)）、MCP の `update_task` の `custom_fields`（[MCP](mcp.md#github-の-project)）。TUI の詳細の `enter`・ボードの `H` / `L`・リストの `m`・`space $`（[TUI](tui.md#github-の-project)）。
+- 使えるところ: CLI の `asagao task field gh:PVTI_… <フィールド> <値>`（[CLI](cli.md#github-の-project)）、MCP の `update_task` の `custom_fields`（[MCP](mcp.md#github-の-project)）。TUI の詳細の `enter`・ボードの `H` / `L`・リストの `m`・`space $`（[TUI](tui.md#github-の-project)）。
 - 変えられるのは、設定 `projects` にあり、自分に変える権利がある（GitHub の `viewerCanUpdate`）Project の、キャッシュにある Item だけです。権利が無ければ「この Project を変える権利がありません (読み取りだけです)」で断ります。閉じた Project も、権利があれば変えられます。id はすべてキャッシュから引き、GitHub の Item の本文などに書かれた id は使いません。
 
 #### 要る権限

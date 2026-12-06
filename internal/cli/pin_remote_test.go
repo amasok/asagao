@@ -26,7 +26,7 @@ var (
 	pinDurationRe = regexp.MustCompile(`"duration_ns": \d+`)
 	pinDeskRe     = regexp.MustCompile(`(desk|local):[0-9a-f]{16}`)
 	pinHostRe     = regexp.MustCompile(`127\.0\.0\.1:\d+`)
-	pinSecondsRe  = regexp.MustCompile(`（[0-9.]+(ms|µs|s)）`)
+	pinSecondsRe  = regexp.MustCompile(`\([0-9.]+(ms|µs|s)\)`)
 )
 
 // pinNorm replaces the values that differ from run to run: times, dates, durations and
@@ -35,7 +35,7 @@ func pinNorm(s string) string {
 	s = pinDurationRe.ReplaceAllString(s, `"duration_ns": 0`)
 	s = pinTimeRe.ReplaceAllString(s, "TIME")
 	s = pinDateRe.ReplaceAllString(s, "DATE")
-	s = pinSecondsRe.ReplaceAllString(s, "（DURATION）")
+	s = pinSecondsRe.ReplaceAllString(s, "(DURATION)")
 	s = pinHostRe.ReplaceAllString(s, "HOST")
 	seen := map[string]string{}
 	count := map[string]int{}
@@ -108,7 +108,7 @@ func pinRunAt(t *testing.T, base string, args ...string) (stdout, stderr string,
 	return out.String(), errOut.String(), err
 }
 
-const pinNoLogin = "ログインしていません。`asagao auth login --pat` で Personal Access Token（https://app.asana.com/0/my-apps で作成）を登録するか、`asagao auth login` で OAuth ログインしてください"
+const pinNoLogin = "not logged in. Save a Personal Access Token (made at https://app.asana.com/0/my-apps) with `asagao auth login --pat`, or log in with OAuth by `asagao auth login`"
 
 // sync --json and sync: the whole fields, with a fake Asana with one workspace.
 func TestPinSyncOutput(t *testing.T) {
@@ -157,11 +157,11 @@ func TestPinSyncOutput(t *testing.T) {
 	if w := f.writes(); len(w) != 0 {
 		t.Errorf("sync wrote: %v", w)
 	}
-	// a second run (changes only) says "変更分" and the same fields
+	// a second run (changes only) says "changes" and the same fields
 	out, errOut, err = pinRunAt(t, srv.URL, "sync")
 	if err != nil {
 		t.Fatalf("%v\n%s%s", err, out, errOut)
 	}
-	pinEq(t, "sync (text)", out, "同期しました（変更分）: ワークスペース 1 / プロジェクト 0（ほかに一覧だけ 0）/ 取得したタスク 0 / 削除 0 / リクエスト 5（DURATION）\n")
-	pinEq(t, "sync (progress on stderr)", errOut, "  ワークスペース WS: 自分のタスク\n  ワークスペース WS: 受信トレイ\n")
+	pinEq(t, "sync (text)", out, "Synced (changes): workspaces 1 / projects 0 (0 more listed only) / tasks fetched 0 / removed 0 / requests 5 (DURATION)\n")
+	pinEq(t, "sync (progress on stderr)", errOut, "  Workspace WS: my tasks\n  Workspace WS: inbox\n")
 }

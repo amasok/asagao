@@ -96,7 +96,7 @@ func (s *Puller) fetchSubtasks(ctx context.Context, pl *pull) error {
 		pl.subsFetched[gid] = true
 		subs, err := s.API.Subtasks(ctx, gid)
 		if err != nil {
-			return fmt.Errorf("サブタスクの取得 (%s): %w", gid, err)
+			return fmt.Errorf("fetch the subtasks (%s): %w", gid, err)
 		}
 		if err := s.storeSubtasks(ctx, pl, gid, subs); err != nil {
 			return err
@@ -131,7 +131,7 @@ func (s *Puller) refreshParents(ctx context.Context, pl *pull) error {
 			continue // listed in full by this sync, or not in Asana
 		}
 		gids, err := s.API.SubtaskOrder(ctx, gid)
-		if ok, err := s.orderFailed(err, "サブタスクの並びの取得 ("+gid+")"); err != nil {
+		if ok, err := s.orderFailed(err, "fetch the order of the subtasks ("+gid+")"); err != nil {
 			return err
 		} else if !ok {
 			left = append(left, gid)
@@ -167,7 +167,7 @@ func (s *Puller) refreshSections(ctx context.Context, pl *pull, project string, 
 			continue
 		}
 		gids, err := s.API.SectionTaskOrder(ctx, gid, completedSince)
-		if ok, err := s.orderFailed(err, "セクションの並びの取得 ("+gid+")"); err != nil {
+		if ok, err := s.orderFailed(err, "fetch the order of the section ("+gid+")"); err != nil {
 			return err
 		} else if !ok {
 			left = append(left, gid)
@@ -314,7 +314,7 @@ func (s *Puller) pullProject(ctx context.Context, pl *pull, p projectRef, state 
 	sections := func() error {
 		secs, err := s.API.Sections(ctx, p.gid)
 		if err != nil {
-			return fmt.Errorf("%s のセクションの取得: %w", p.name, err)
+			return fmt.Errorf("fetch the sections of %s: %w", p.name, err)
 		}
 		return s.Store.ReplaceSections(ctx, p.gid, secs)
 	}
@@ -339,7 +339,7 @@ func (s *Puller) pullProject(ctx context.Context, pl *pull, p projectRef, state 
 			Project: p.gid, CompletedSince: completedSince, ModifiedSince: since,
 		})
 		if err != nil {
-			return fmt.Errorf("%s のタスクの取得: %w", p.name, err)
+			return fmt.Errorf("fetch the tasks of %s: %w", p.name, err)
 		}
 		if err := s.upsert(ctx, pl, tasks); err != nil {
 			return err
@@ -385,7 +385,7 @@ func (s *Puller) pullProject(ctx context.Context, pl *pull, p projectRef, state 
 	if err := s.applyEvents(ctx, ev, pl.keep, upsert, &pl.withSubtasks); err != nil {
 		var fe *eventFetchError
 		if !errors.As(err, &fe) || isNetworkError(err) || model.IsUnauthorized(err) {
-			return fmt.Errorf("%s の変更の取得: %w", p.name, err)
+			return fmt.Errorf("fetch the changes of %s: %w", p.name, err)
 		}
 		// Asana could not give the changed tasks (a 5xx or 429 that outlasted the
 		// retries, a task that always fails): like unusable events, fetch the project
@@ -430,10 +430,10 @@ func (s *Puller) pullMyTasks(ctx context.Context, pl *pull, w model.Workspace, m
 			pl.myStates[w.GID] = mode.fetchedState()
 		}
 	}
-	s.progress("ワークスペース %s: 自分のタスク", w.Name)
+	s.progress("Workspace %s: my tasks", w.Name)
 	mine, err := s.API.Tasks(ctx, q)
 	if err != nil {
-		return fmt.Errorf("%s の担当タスクの取得: %w", w.Name, err)
+		return fmt.Errorf("fetch my tasks in %s: %w", w.Name, err)
 	}
 	return s.upsert(ctx, pl, mine)
 }
@@ -458,7 +458,7 @@ func (s *Puller) pullCompleted(ctx context.Context, pl *pull, mode pullMode, onl
 		}
 		for _, ws := range sortedKeys(my) {
 			if my[ws] == readmodel.TasksOpen {
-				scopes = append(scopes, scope{ws: ws, name: "自分のタスク",
+				scopes = append(scopes, scope{ws: ws, name: "my tasks",
 					q: model.TaskQuery{Assignee: "me", Workspace: ws, CompletedSince: since, ModifiedSince: since}})
 			}
 		}
@@ -479,10 +479,10 @@ func (s *Puller) pullCompleted(ctx context.Context, pl *pull, mode pullMode, onl
 			q: model.TaskQuery{Project: gid, CompletedSince: since, ModifiedSince: since}})
 	}
 	for _, sc := range scopes {
-		s.progress("完了済みのタスク: %s", sc.name)
+		s.progress("Completed tasks: %s", sc.name)
 		tasks, err := s.API.Tasks(ctx, sc.q)
 		if err != nil {
-			return fmt.Errorf("%s の完了済みタスクの取得: %w", sc.name, err)
+			return fmt.Errorf("fetch the completed tasks of %s: %w", sc.name, err)
 		}
 		before := len(pl.withSubtasks)
 		if err := s.upsert(ctx, pl, tasks); err != nil {
@@ -600,7 +600,7 @@ func (s *Puller) OpenProject(ctx context.Context, projectGID string, withComplet
 	pl := newPull(&res)
 	mode := s.Cfg.newMode(s.serverNow())
 	if st != readmodel.TasksOpen && st != readmodel.TasksAll {
-		s.progress("プロジェクト %s", ref.Name)
+		s.progress("Project %s", ref.Name)
 		if err := s.pullProject(ctx, pl, projectRef{ref.GID, ref.Name, ref.WorkspaceGID}, st, mode); err != nil {
 			return out, err
 		}

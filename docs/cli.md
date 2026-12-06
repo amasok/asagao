@@ -1,6 +1,6 @@
 # コマンド (CLI)
 
-`asagao <コマンド>` で使います。`asagao <コマンド> --help` で詳しい使い方が出ます。テンプレートと保存した検索（`template`・`searches`）は [features.md](features.md)、同期の範囲とキャッシュにないタスクの探し方は [sync.md](sync.md) にあります。
+`asagao <コマンド>` で使います。`asagao <コマンド> --help` で詳しい使い方が出ます（ヘルプは英語です。日本語の説明はこのページにあります）。テンプレートと保存した検索（`template`・`searches`）は [features.md](features.md)、同期の範囲とキャッシュにないタスクの探し方は [sync.md](sync.md) にあります。
 
 すべてのコマンドで `--json` を付けると JSON で出力します。書き込み系のコマンドは `--dry-run` で、何も変えずに行われる変更だけを表示します（[AI エージェントから使う](agents.md)）。
 
@@ -55,7 +55,7 @@ asagao task list --project 試作 --type milestone --include-subtasks --all --js
 
 `task list --output <ファイル>` は、`--json` と同じ JSON をファイルに書き出し、件数とパスを標準エラーに出します（`--json` は付けなくてよい。`-` なら標準出力）。ファイルは自分だけが読める 0600 で、書き終えてから入れ替えるので、読み手が書きかけを読みません。シンボリックリンクには書きません。定期的に同期して書き出す例は [同期](sync.md#定期的に同期してファイルに書き出す) にあります。
 
-`task list`・`search`・`task show` に `--redact` を付けると、JSON の人の名前を役割の言葉に置き換え、人の gid を外します（メモや共有の場に置くため）。担当者は「自分」か「担当者」、フォロワーは「自分」か「フォロワー」、コメントと活動の書き手は「自分」か「書いた人」、GitHub の作成者・担当者・レビュアーは「作成者」「担当者」「レビュアー」、`people` のカスタムフィールドは人数（「2 人」）になります。コメントでない活動（「〜が担当にしました」など Asana が名前を入れて作る文）の文は空にします。説明・コメントの本文とタスクの名前はそのままです（本文の中の名前やメンションは残ります）。人を表すフィールドのほかは変えないので、添付の `local_path`（ホームのパス）や GitHub のリポジトリ・ブランチ・URL に入ったアカウント名は残ります。`--json`（`task list` は `--output` も）と一緒に使い、`--group-by assignee` とは使えません。
+`task list`・`search`・`task show` に `--redact` を付けると、JSON の人の名前を役割の言葉（「自分」「担当者」「書いた人」など）に置き換え、人の gid を外します。`--json`（`task list` は `--output` も）と一緒に使い、`--group-by assignee` とは使えません。何を置き換え、何が残るかは [人の名前を伏せる](agents.md#人の名前を伏せる--redactredact) にあります。
 
 ```sh
 asagao task list --project 試作 --assignee any --redact --output tasks.json
@@ -82,7 +82,7 @@ asagao search 手順 --where local
 | `task create <名前> [--project] [--section] [--due] [--start] [--assignee] [--notes]` | タスクを作成（プロジェクト未指定なら `.asana.json` のプロジェクト、それもなければ自分に割り当て。`--start` は開始日で、`--due` が要る） |
 | `task create --quick <名前 @担当 期日 #タグ>` | 名前の末尾の担当・期日・タグを読んで作成（[クイック追加](tui.md#クイック追加)） |
 | `task create <名前> --parent <gid>` | サブタスクを作成 |
-| `task create <名前> --local-only [--project <手元>] [--section] [--parent desk:…] [--due] [--start] [--notes]` | Asana に送らない[手元だけのタスク](local.md)を作る（gid は `desk:…`。オフラインでも、ログインしていなくても作れる）。`--project` は手元のプロジェクトの中だけから探し、省くと「作業メモ」に作る（`.asana.json` のプロジェクトは使わない）。`--parent` が手元のタスクなら `--local-only` は要らない。`--parent <Asana のタスクの gid>` なら、その Asana のタスクに付く手元のサブタスク（[Asana のタスクに付ける](local.md#asana-のタスクに付ける)） |
+| `task create <名前> --local-only [--project <手元>] [--section] [--parent desk:…] [--due] [--start] [--notes]` | Asana に送らない[手元だけのタスク](local.md)を作る（gid は `desk:…`。オフラインでも、ログインしていなくても作れる）。`--project` は手元のプロジェクトから先に探し、無ければ Asana のプロジェクト（gid か名前そのまま。名前の一部では当たらない）に手元のまま置く（[Asana のプロジェクトに置く](local.md#asana-のプロジェクトに置く)）。省くと「作業メモ」に作る（`.asana.json` のプロジェクトは使わない）。`--parent` が手元のタスクなら `--local-only` は要らない。`--parent <Asana のタスクの gid>` なら、その Asana のタスクに付く手元のサブタスク（[Asana のタスクに付ける](local.md#asana-のタスクに付ける)） |
 | `task send <desk:…> [--project <p> [--section <s>] \| --parent <gid> \| --my-tasks] [--no-subtasks] [--with-comments] [--with-subtask-fields]` | 手元のタスクを、サブタスクごと Asana に上げる。行き先は 1 つ指定する（推測しない）。Asana のプロジェクトに置いた・Asana のタスクに付けた手元のタスクは、省くと置いたところに上げる（いつもサブタスクごと）。手元のカスタムフィールドの値は、行き先で使えるものを一緒に送り、送れないものは `--dry-run` に出して手元のメモに残す。`--with-subtask-fields` で、Asana のサブタスクになるタスクもそのフィールドのプロジェクトに入れて値を送る。コメントは `--with-comments` のときだけ上げる。`--dry-run` で上げるタスクとコメントの先頭を確かめられる。2 回実行しても 1 回だけ上げる。GitHub の Project に送るのは `--github-project`（[GitHub の Project](#github-の-project)） |
 | `task copy-local <gid> [--project <手元>] [--section] [--remove-from-asana --yes]` | Asana のタスクを、説明・サブタスク・コメントごと手元に写す（省くと「作業メモ」）。写せないもの（担当者・タグ・添付など）は `dropped` に出る。`--remove-from-asana --yes` で、写したあと Asana のタスクを削除する（移す。オンラインで取り直せたときだけ） |
 | `task move <gid> --section <セクション> [--project]` | 別のセクションへ移動 |
@@ -95,7 +95,7 @@ asagao search 手順 --where local
 | `task like <gid> [--off]` | いいね / 取り消し |
 | `task follow <gid> --add <ユーザー> --remove <ユーザー>` | フォロワーを追加 / 外す |
 | `task project <gid> --add <プロジェクト> --remove <プロジェクト>` | ほかのプロジェクトに追加 / 外す |
-| `task duplicate <gid> [--name]` | 複製（サブタスク・添付・フォロワーも） |
+| `task duplicate <gid> [--name]` | 複製（サブタスク・添付・フォロワーも。`--name` を省くと「<元の名前> のコピー」） |
 | `task attach <gid> <ファイル>` | ファイルを添付（100MB まで） |
 | `task field <gid> <フィールド> [値] [--clear] [--add-option] [--append <文字列>] [--dry-run] [--confirm <札>]` | カスタムフィールドを設定（`--add-option` は、選択式に無い選択肢なら足して設定する。名前が完全に一致しないものは足す）。`--append` はテキストのフィールドに追記、`--dry-run` は前・後と確認札を出し、`--confirm` は前と後が確かめたときのままのときだけ書く（[追記と確認札](#追記と確認札task-field)） |
 | `task type <gid> <task\|milestone\|approval\|カスタムタイプ名>` | 種類を変える（プロジェクトの[カスタムタイプ](features.md#カスタムタイプ)も名前で選べる） |
@@ -124,7 +124,7 @@ $ asagao task field 1209000000000031 PR --append https://github.com/o/r/pull/2 -
 - `--append` はテキストのフィールドだけ。半角空白で区切って足し、すでにあれば何もしません。送る直前の Asana の値に足すので、ほかの人が足したものを消しません。1 KiB まで、改行・制御文字・見えない文字は断ります。値の引数・`--clear`・`--add-option` とは一緒に使えません。
 - `--dry-run` は、いつもの「行われる変更」に、前・後・確認札を足して出します。`--json` では `dry_run`・`planned` に加えて `changes`（MCP の `update_task` の `dry_run.changes` と同じ形）と `confirm`。変わらない（`unchanged`）だけなら札は出ず、まだ送っていない変更があるフィールド（`unsent`）も札は出ません（sync してからやり直します）。
 - `--confirm` は、前か後が確かめたときと違えば何も書かずに「前か後が確かめたときと違います（誰かが変えたか、引数が違います）。--dry-run からやり直してください」で終わります。書いたあと、送る直前の Asana の値が確かめた前と違えば送らずに捨て、理由を出して終了コード 1 で終わります。オフラインなら積むだけで、次の同期で同じく比べます。`--confirm ""` のような空の札と、`--dry-run` と一緒の `--confirm` は断ります。
-- 札は前・後・タスク・アカウントのハッシュで、期限はなく、どこにも置きません（確かめる呼び出しと書く呼び出しが別のプロセスでも使えます）。利用者が承認した証ではありません。札は任意で、札なしの `task field` は今のまま書けます。
+- 札は確かめる呼び出しと書く呼び出しが別のプロセスでも使えます。札が何を守り、何を守らないか（利用者が承認した証ではない）は [カスタムフィールドに追記する・前と後を確かめてから書く](agents.md#カスタムフィールドに追記する前と後を確かめてから書く) にあります。
 
 ### コメントと作業時間
 
@@ -165,7 +165,7 @@ $ asagao task field 1209000000000031 PR --append https://github.com/o/r/pull/2 -
 | `project rm <手元> --yes` | 手元のプロジェクトを中のセクション・タスク・コメントごと削除（Asana のプロジェクトは探さず、変えない）。消したものは `backups/desk-deleted.jsonl` に残り、TUI の「⌂ 手元の動き」から戻せる。上げている途中のタスクがあると消さない |
 | `project teams` | プロジェクトを作れるチーム |
 | `project members <プロジェクト> [--add] [--remove]` | メンバーを表示 / 追加 / 外す（変更はオンラインのみ） |
-| `project duplicate <プロジェクト> [名前] [--team]` | プロジェクトを複製（タスク・サブタスク・メンバー・日付など。名前の省略は「… のコピー」。オンラインのみ） |
+| `project duplicate <プロジェクト> [名前] [--team]` | プロジェクトを複製（タスク・サブタスク・メンバー・日付など。名前を省くと「<元の名前> のコピー」。オンラインのみ） |
 | `project fields <プロジェクト> [--all] [--add フィールド] [--remove フィールド --yes]` | カスタムフィールドを表示（`--all` で追加できるワークスペースのフィールドも） / 追加 / 外す（オフラインでも積む。外すと、このプロジェクトのタスクからそのフィールドと値が外れる） |
 
 ### ゴール・ポートフォリオ・テンプレート
@@ -255,6 +255,7 @@ $ asagao task list --where github --project amasok/1
 | `local thread <Asana のタスクの gid> [--all]` | 手元の会話を読む（既定は新しい 50 件。`--json` は MCP の `get_local_thread` と同じ形）。Asana に送った発言は見出しの行に `→ Asana に送りました 15:06 (AI claude)` |
 | `local send <発言の desk: の gid> [--dry-run] [--yes --confirm <札>]` | 会話の発言を Asana のコメントとして送る。端末で動かすと中身を見せて `y/N`。端末でないとき・agent（`cli:agent`）は `--dry-run` で札を出し、`--yes --confirm <札>` で送る（agent だけで送る扱い: 自分の発言だけ、1 時間に 10 回まで、署名付き。[会話の発言を Asana のコメントにする](local.md#会話の発言を-asana-のコメントにする)） |
 | `local export [--output <file>]` | 手元だけのデータを JSON で書き出す（既定は標準出力。ファイルは 0600 で作り、シンボリックリンクには書かない。[データの安全](local.md#データの安全)） |
+| `reset [--force]` | ローカルのデータ（Asana のキャッシュと未送信の変更）を初期化する。別の Asana アカウントで使うときや、キャッシュを作り直したいとき。ログイン情報と[手元だけのタスク](local.md)は消さない。未送信の変更があるときは `--force` が要り、消す前に未送信の変更と破棄した変更の記録を `~/.local/share/asagao/backups/reset-<日時>-….json` に書き出す（書き出せなければ何も消さない）。次の `sync` で取り込み直す。TUI の `space I` と同じ |
 | `keys` | キー設定（`config.toml` の `[keys]`）で使える操作名の一覧。設定したキーがほかの操作と重なっていれば注意を出す（[見た目とキーの設定](tui.md#見た目とキーの設定)） |
 | `context` | このフォルダの `.asana.json`（作業中のプロジェクト・セクション・タスク）を表示 |
 | `agent-guide` | AI エージェント向けの使い方（CLAUDE.md に貼るブロック）を表示 |

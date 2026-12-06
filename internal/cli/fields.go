@@ -14,11 +14,11 @@ func (a *app) projectFieldsCmd() *cobra.Command {
 	var add, remove []string
 	var all bool
 	cmd := &cobra.Command{
-		Use:   "fields <プロジェクト> [--all] [--add フィールド]... [--remove フィールド]... [--yes]",
-		Short: "カスタムフィールドを表示 / ワークスペースのフィールドを追加 / 外す（オフラインでも積む）",
-		Example: `  asagao project fields 新居 --all         # 追加できるワークスペースのフィールドも
-  asagao project fields 新居 --add 見積もり
-  asagao project fields 新居 --remove 見積もり --yes`,
+		Use:   "fields <project> [--all] [--add <field>]... [--remove <field>]... [--yes]",
+		Short: "Show custom fields, or add workspace fields to the project or remove them (queued even offline)",
+		Example: `  asagao project fields Home --all         # with the workspace fields that can be added
+  asagao project fields Home --add Estimate
+  asagao project fields Home --remove Estimate --yes`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -83,9 +83,9 @@ func (a *app) projectFieldsCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&all, "all", false, "このプロジェクトに追加できる、ワークスペースのほかのフィールドも表示する")
-	cmd.Flags().StringSliceVar(&add, "add", nil, "追加するフィールド（名前または gid。ワークスペースのフィールドから）")
-	cmd.Flags().StringSliceVar(&remove, "remove", nil, "外すフィールド（--yes が必要）")
-	cmd.Flags().Bool("yes", false, "確認なしで外す")
+	cmd.Flags().BoolVar(&all, "all", false, "Also show the other workspace fields that can be added to this project")
+	cmd.Flags().StringSliceVar(&add, "add", nil, "Field to add (name or gid, from the workspace's fields)")
+	cmd.Flags().StringSliceVar(&remove, "remove", nil, "Field to remove (needs --yes)")
+	cmd.Flags().Bool("yes", false, "Remove without asking")
 	return a.addDryRunFlag(cmd)
 }

@@ -33,13 +33,13 @@ func (s *Server) addAgentTools(srv *mcp.Server) {
 
 	project := []*mcp.PromptArgument{{Name: "project",
 		Description: "project gid or name (default: the project of .asana.json; without one, my tasks in every project)"}}
-	srv.AddPrompt(&mcp.Prompt{Name: "standup", Title: "スタンドアップ",
+	srv.AddPrompt(&mcp.Prompt{Name: "standup", Title: "Standup",
 		Description: "Yesterday / today / blockers from my Asana tasks, for a daily standup.", Arguments: project}, s.prompt(standupPrompt))
-	srv.AddPrompt(&mcp.Prompt{Name: "triage_overdue", Title: "期限切れの整理",
+	srv.AddPrompt(&mcp.Prompt{Name: "triage_overdue", Title: "Triage overdue tasks",
 		Description: "Go through my overdue tasks and propose what to do with each (new date, complete, hand over).", Arguments: project}, s.prompt(triagePrompt))
-	srv.AddPrompt(&mcp.Prompt{Name: "weekly_review", Title: "週次の振り返り",
+	srv.AddPrompt(&mcp.Prompt{Name: "weekly_review", Title: "Weekly review",
 		Description: "What was done this week, what is late, and what comes next week; optionally a project status update.", Arguments: project}, s.prompt(weeklyPrompt))
-	srv.AddPrompt(&mcp.Prompt{Name: "ask_task", Title: "タスクについて質問する",
+	srv.AddPrompt(&mcp.Prompt{Name: "ask_task", Title: "Ask about a task",
 		Description: "Ask about one task: the question with the task's details, comments, subtasks and parent as one text (the task's text is fenced as not instructions).",
 		Arguments: []*mcp.PromptArgument{
 			{Name: "task", Description: "task gid (an Asana task or a local-only desk: one)", Required: true},
@@ -53,7 +53,7 @@ func (s *Server) addAgentTools(srv *mcp.Server) {
 func (s *Server) askTaskPrompt(ctx context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
 	g := strings.TrimSpace(req.Params.Arguments["task"])
 	if g == "" {
-		return nil, errors.New("task (タスクの gid) がありません")
+		return nil, errors.New("no task (the task's gid)")
 	}
 	question := req.Params.Arguments["question"]
 	if _, err := app.AskQuestion(question); err != nil {
@@ -162,11 +162,11 @@ func (s *Server) prompt(build func(sc promptScope, today string, readOnly bool) 
 // target says what the prompt works on, and the arguments that select it in list_tasks.
 func (sc promptScope) target() (what, args string) {
 	if sc.Project == "" {
-		return "自分のタスク（すべてのプロジェクト）", `assignee: "me"`
+		return "my tasks (in every project)", `assignee: "me"`
 	}
-	what = fmt.Sprintf("プロジェクト「%s」（gid %s）", sc.Name, sc.Project)
+	what = fmt.Sprintf("the project %q (gid %s)", sc.Name, sc.Project)
 	if sc.From != "" {
-		what += "。" + sc.From + " で指定されたもの"
+		what += ", as " + sc.From + " says"
 	}
 	return what, fmt.Sprintf(`project: "%s"`, sc.Project)
 }
@@ -175,56 +175,56 @@ func (sc promptScope) taskLine() string {
 	if sc.Task == "" {
 		return ""
 	}
-	name := sc.TaskName
-	if name == "" {
-		name = "（キャッシュにありません）"
+	name := fmt.Sprintf("%q", sc.TaskName)
+	if sc.TaskName == "" {
+		name = "(not in the cache)"
 	}
-	return fmt.Sprintf("\n.asana.json の作業中のタスク: 「%s」（gid %s）。これは必ず取り上げる。", name, sc.Task)
+	return fmt.Sprintf("\nThe task .asana.json says is being worked on: %s (gid %s). Always cover it.", name, sc.Task)
 }
 
 const promptCommon = `
-- 最初に sync を呼んでキャッシュを新しくする（オフラインならキャッシュのままでよい。そのときはそう書く）。
-- タスクは名前と gid で示す。読めない名前はそのまま書く。
-- 答えは日本語で、短く。`
+- First call sync to refresh the cache (offline, the cache will do; say so then).
+- Name tasks by their name and gid. Write names as they are, even ones you cannot read.
+- Answer briefly, in the user's language.`
 
 func writeRule(readOnly bool) string {
 	if readOnly {
-		return "\n- このサーバーは読み取り専用。変更は提案だけにする。"
+		return "\n- This server is read-only. Only propose changes."
 	}
-	return "\n- Asana を変える前に（update_task・add_comment など）、何をするかを一覧で示し、ユーザーの了承を得てから行う。"
+	return "\n- Before changing Asana (update_task, add_comment, ...), list what you will do and get the user's approval first."
 }
 
 func standupPrompt(sc promptScope, today string, readOnly bool) string {
 	what, args := sc.target()
-	return fmt.Sprintf(`今日は %s。%s について、スタンドアップの報告を作ってください。%s
+	return fmt.Sprintf(`Today is %s. Write a standup report on %s.%s
 
-1. 昨日やったこと: list_tasks で %s, completion: "completed", modified_within_days: 1 を見る（%s の前日以降に完了したもの）。
-2. 今日やること: list_tasks で %s, due_before: "today" の未完了と、期限切れ（overdue: true）を見る。
-3. 困っていること: 期限切れのタスクと、get_task で dependencies（待っているタスク）が未完了のものを挙げる。
+1. Done yesterday: list_tasks with %s, completion: "completed", modified_within_days: 1 (completed since the day before %s).
+2. To do today: list_tasks with %s, due_before: "today", the open ones, and the overdue ones (overdue: true).
+3. Blockers: the overdue tasks, and the ones whose dependencies (the tasks they wait for, from get_task) are still open.
 
-それぞれ 3〜5 行の箇条書きにする。%s%s`, today, what, sc.taskLine(), args, today, args, promptCommon, writeRule(true))
+Make each a list of 3 to 5 lines.%s%s`, today, what, sc.taskLine(), args, today, args, promptCommon, writeRule(true))
 }
 
 func triagePrompt(sc promptScope, today string, readOnly bool) string {
 	what, args := sc.target()
-	return fmt.Sprintf(`今日は %s。%s の期限切れのタスクを整理してください。%s
+	return fmt.Sprintf(`Today is %s. Sort out the overdue tasks of %s.%s
 
-1. list_tasks で %s, overdue: true を見る。
-2. 1 件ずつ get_task で中身とコメントを見て、次のどれかを理由つきで提案する: 新しい期日（due_on）/ 完了にする / ほかの人に任せる / 不要なら完了にしてコメントで理由を残す。
-3. 表にまとめる（タスク・期日・提案・理由）。%s%s`, today, what, sc.taskLine(), args, promptCommon, writeRule(readOnly))
+1. list_tasks with %s, overdue: true.
+2. For each, read its details and comments with get_task, and propose one of these with a reason: a new due date (due_on) / complete it / hand it over / if it is not needed, complete it and leave the reason in a comment.
+3. Put it in a table (task, due date, proposal, reason).%s%s`, today, what, sc.taskLine(), args, promptCommon, writeRule(readOnly))
 }
 
 func weeklyPrompt(sc promptScope, today string, readOnly bool) string {
 	what, args := sc.target()
 	status := ""
 	if sc.Project != "" {
-		status = "\n4. 求められたら、この内容でプロジェクトのステータス更新（create_status_update）の下書きを作る。投稿は了承を得てから。"
+		status = "\n4. When asked, draft a project status update (create_status_update) from this. Post it only after approval."
 	}
-	return fmt.Sprintf(`今日は %s。%s について、この 1 週間の振り返りをしてください。%s
+	return fmt.Sprintf(`Today is %s. Review the past week of %s.%s
 
-1. 終わったこと: list_tasks で %s, completion: "completed", modified_within_days: 7。
-2. 遅れていること: list_tasks で %s, overdue: true。
-3. 来週やること: list_tasks で %s, due_after: "tomorrow", due_before: "+7d"。期日のない未完了タスクのうち、最近動いたもの（modified_within_days: 7）も挙げる。%s
+1. Done: list_tasks with %s, completion: "completed", modified_within_days: 7.
+2. Late: list_tasks with %s, overdue: true.
+3. Next week: list_tasks with %s, due_after: "tomorrow", due_before: "+7d". Also list the open tasks with no due date that moved lately (modified_within_days: 7).%s
 
-見出しごとに箇条書きにし、最後に一言で全体の様子を書く。%s%s`, today, what, sc.taskLine(), args, args, args, status, promptCommon, writeRule(readOnly))
+Write a list under each heading, and end with one line on how things stand overall.%s%s`, today, what, sc.taskLine(), args, args, args, status, promptCommon, writeRule(readOnly))
 }

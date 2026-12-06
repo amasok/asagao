@@ -43,7 +43,7 @@ npm run -s spec:validate    # 仕様 (openspec/) を変えたとき
 
 `.claude/settings.json` の `env` で、Bash の既定の上限を 10 分 (`BASH_DEFAULT_TIMEOUT_MS`)、`go test` の上限を 20 分 (`GOFLAGS=-timeout=20m`) にしてある。`-timeout` や Bash の `timeout` は付けなくてよい。
 
-CI は PR のときだけ ubuntu で `go vet`・`go test`・govulncheck (依存の脆弱性)・仕様の検証 (design.md の大きさを含む)・`scripts/land_test.sh` とフックのテストを回す (文書だけの変更では回らない)。macOS は週に 1 回と手動 (`gh workflow run CI`) だけ。使う分を抑えるため、PR はいくつかの作業をまとめて 1 つにする。出力を読むときは `| grep -v '^ok\|no test files'` で失敗だけに絞る。
+CI は PR のときだけ ubuntu で `go vet`・`go test`・govulncheck (依存の脆弱性)・仕様の検証 (design.md の大きさを含む)・`scripts/land_test.sh` とフックのテストを回す (README.md・README.ja.md・docs/ の変更でも、文書と実装の照合のテストのために回る)。macOS は週に 1 回と手動 (`gh workflow run CI`) だけ。使う分を抑えるため、PR はいくつかの作業をまとめて 1 つにする。出力を読むときは `| grep -v '^ok\|no test files'` で失敗だけに絞る。
 
 - **コミットの前に `gofmt -w` をかける。** CI は gofmt を検査しないので、通っていないファイルがそのまま入ってしまう (PR #81 のあと 10 ファイルで見つかった)。`gofmt -l ./cmd ./internal` が空になってからコミットする。
 
@@ -66,6 +66,7 @@ CI は PR のときだけ ubuntu で `go vet`・`go test`・govulncheck (依存�
 - **本物の `~/.local/share/asagao/store.db` を、作業中のブランチのビルドで開かない。** スキーマが進んで、元に戻せなくなる。動かして確かめるときは `XDG_DATA_HOME` と `XDG_CONFIG_HOME` を一時ディレクトリに向ける。
 - **マイグレーション** は `internal/store/schema.go` の末尾に足す。並行するブランチで番号がぶつかるので、取り込む順番はリーダーが決める。
 - **Asana から来た文字列は termsafe を通す。** 主な通り道は 3 つ: store の driver ラッパー (`termsafe_driver.go`)、JSON 列をデコードする場所 (`termsafe.Unmarshal`)、CLI の writer。新しく表示やエラーメッセージに出すときも通す。
+- **文書は日本語版 (`docs/*.md`・`README.ja.md`) が元。** 英語版のあるもの (`docs/en/` の README・getting-started・troubleshooting・mcp・agents と `README.md`) に当たる日本語版を変えたら、同じコミットで英語版も直す。
 - **ユーザーに判断を押し付けない。** 同期の状態があいまいなとき (送れたか分からない、など) は、Asana を見て自動で照合する。確かめられなければ保留にして、次の同期で再確認する。ユーザーに聞くのは、どうしても決められないときだけ。
 - **git**
   - commit や push は、頼まれたときだけ。

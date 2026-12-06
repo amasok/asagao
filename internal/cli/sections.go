@@ -19,10 +19,10 @@ import (
 func (a *app) sectionCreateCmd() *cobra.Command {
 	var project, before, after string
 	cmd := &cobra.Command{
-		Use:   "create <名前> --project <プロジェクト> [--before <セクション> | --after <セクション>]",
-		Short: "セクションを作る（オフラインでも作れ、すぐにタスクを移せる）",
-		Example: `  asagao section create レビュー待ち --project 新居
-  asagao section create 保留 --project 新居 --after 完了`,
+		Use:   "create <name> --project <project> [--before <section> | --after <section>]",
+		Short: "Create a section (works offline; tasks can be moved into it at once)",
+		Example: `  asagao section create "Waiting for review" --project Home
+  asagao section create "On hold" --project Home --after Done`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -40,9 +40,9 @@ func (a *app) sectionCreateCmd() *cobra.Command {
 			return a.reportWrite(cmd, st, writeResult{SectionGID: res.GID()}.wrote(res), "セクションを作りました: "+name)
 		},
 	}
-	cmd.Flags().StringVar(&project, "project", "", "プロジェクト（gid または名前）")
-	cmd.Flags().StringVar(&before, "before", "", "このセクションの前に置く（gid または名前）")
-	cmd.Flags().StringVar(&after, "after", "", "このセクションの後に置く（gid または名前）")
+	cmd.Flags().StringVar(&project, "project", "", "Project (gid or name)")
+	cmd.Flags().StringVar(&before, "before", "", "Put it before this section (gid or name)")
+	cmd.Flags().StringVar(&after, "after", "", "Put it after this section (gid or name)")
 	_ = cmd.MarkFlagRequired("project")
 	cmd.MarkFlagsMutuallyExclusive("before", "after")
 	return a.addDryRunFlag(cmd)
@@ -70,11 +70,11 @@ func (a *app) sectionRmCmd() *cobra.Command {
 	var project string
 	var yes bool
 	cmd := &cobra.Command{
-		Use:     "rm <セクション> --project <プロジェクト> --yes",
+		Use:     "rm <section> --project <project> --yes",
 		Aliases: []string{"delete"},
-		Short:   "空のセクションを削除する（取り消せないので --yes が要る）",
-		Example: `  asagao section rm 保留 --project 新居 --dry-run
-  asagao section rm 保留 --project 新居 --yes`,
+		Short:   "Delete an empty section (it cannot be undone, so --yes is needed)",
+		Example: `  asagao section rm "On hold" --project Home --dry-run
+  asagao section rm "On hold" --project Home --yes`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -106,8 +106,8 @@ func (a *app) sectionRmCmd() *cobra.Command {
 			return a.reportWrite(cmd, st, writeResult{}.wrote(res), "セクションを削除しました: "+name)
 		},
 	}
-	cmd.Flags().StringVar(&project, "project", "", "プロジェクト（gid または名前）")
-	cmd.Flags().BoolVar(&yes, "yes", false, "確認なしで削除する")
+	cmd.Flags().StringVar(&project, "project", "", "Project (gid or name)")
+	cmd.Flags().BoolVar(&yes, "yes", false, "Delete without asking")
 	_ = cmd.MarkFlagRequired("project")
 	return a.addDryRunFlag(cmd)
 }
@@ -115,9 +115,9 @@ func (a *app) sectionRmCmd() *cobra.Command {
 func (a *app) sectionMoveCmd() *cobra.Command {
 	var project, before, after string
 	cmd := &cobra.Command{
-		Use:     "move <セクション> --project <プロジェクト> (--before <セクション> | --after <セクション>)",
-		Short:   "セクションを並べ替える",
-		Example: `  asagao section move 保留 --project 新居 --before 完了`,
+		Use:     "move <section> --project <project> (--before <section> | --after <section>)",
+		Short:   "Reorder sections",
+		Example: `  asagao section move "On hold" --project Home --before Done`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -134,9 +134,9 @@ func (a *app) sectionMoveCmd() *cobra.Command {
 			return a.reportWrite(cmd, st, writeResult{}.wrote(res), "セクションを並べ替えました: "+args[0])
 		},
 	}
-	cmd.Flags().StringVar(&project, "project", "", "プロジェクト（gid または名前）")
-	cmd.Flags().StringVar(&before, "before", "", "このセクションの前に移す（gid または名前）")
-	cmd.Flags().StringVar(&after, "after", "", "このセクションの後に移す（gid または名前）")
+	cmd.Flags().StringVar(&project, "project", "", "Project (gid or name)")
+	cmd.Flags().StringVar(&before, "before", "", "Move it before this section (gid or name)")
+	cmd.Flags().StringVar(&after, "after", "", "Move it after this section (gid or name)")
 	_ = cmd.MarkFlagRequired("project")
 	cmd.MarkFlagsMutuallyExclusive("before", "after")
 	cmd.MarkFlagsOneRequired("before", "after")
@@ -145,9 +145,9 @@ func (a *app) sectionMoveCmd() *cobra.Command {
 
 func (a *app) tagRenameCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "rename <タグ> <新しい名前>",
-		Short:   "タグの名前を変える",
-		Example: `  asagao tag rename 急ぎ 至急`,
+		Use:     "rename <tag> <new-name>",
+		Short:   "Rename a tag",
+		Example: `  asagao tag rename urgent asap`,
 		Args:    cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -168,14 +168,14 @@ func (a *app) tagRenameCmd() *cobra.Command {
 
 func (a *app) tagColorCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "color <タグ> <色>",
-		Short: "タグの色を変える（none で色なし）",
-		Long: "タグの色を変えます。使える色: none, " + strings.Join(tag.Colors, ", ") +
-			"\nAsana が表示する新しい名前 (" + strings.Join(tag.NewColors(), ", ") + ") も使えます。" +
-			"同じ色の古い名前にして送ります（blue・cool-gray・yellow のように 2 色が同じ名前のものは、上の一覧で先の方）。",
-		Example: `  asagao tag color 急ぎ dark-red
-  asagao tag color 急ぎ red
-  asagao tag color 急ぎ none`,
+		Use:   "color <tag> <color>",
+		Short: "Change a tag's color (none for no color)",
+		Long: "Change a tag's color. Colors: none, " + strings.Join(tag.Colors, ", ") +
+			"\nThe newer names Asana shows (" + strings.Join(tag.NewColors(), ", ") + ") work too. " +
+			"They are sent as the older name of the same color (where two colors share a newer name, such as blue, cool-gray and yellow, the one earlier in the list above).",
+		Example: `  asagao tag color urgent dark-red
+  asagao tag color urgent red
+  asagao tag color urgent none`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -196,11 +196,11 @@ func (a *app) tagColorCmd() *cobra.Command {
 func (a *app) tagRmCmd() *cobra.Command {
 	var yes bool
 	cmd := &cobra.Command{
-		Use:     "rm <タグ> --yes",
+		Use:     "rm <tag> --yes",
 		Aliases: []string{"delete"},
-		Short:   "タグを削除する（すべてのタスクから外れる。取り消せないので --yes が要る）",
-		Example: `  asagao tag rm 古いタグ --dry-run
-  asagao tag rm 古いタグ --yes`,
+		Short:   "Delete a tag (it comes off every task; it cannot be undone, so --yes is needed)",
+		Example: `  asagao tag rm old-tag --dry-run
+  asagao tag rm old-tag --yes`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -223,14 +223,14 @@ func (a *app) tagRmCmd() *cobra.Command {
 			return a.reportWrite(cmd, st, writeResult{}, fmt.Sprintf("タグを削除しました: %s（キャッシュにあるタスク %d 件から外しました）", t.Name, t.Total))
 		},
 	}
-	cmd.Flags().BoolVar(&yes, "yes", false, "確認なしで削除する")
+	cmd.Flags().BoolVar(&yes, "yes", false, "Delete without asking")
 	return a.addDryRunFlag(cmd)
 }
 
 func (a *app) sectionMineCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "mine",
-		Short: "マイタスクのセクション（今日やる・あとで など）を表示する",
+		Short: "List the sections of My Tasks (such as Do today or Do later)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()

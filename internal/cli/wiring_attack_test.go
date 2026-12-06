@@ -64,7 +64,7 @@ func TestNewRootPersistentPreRunErrors(t *testing.T) {
 		if strings.ContainsAny(errBuf.String(), "\x1b\x07") {
 			t.Fatalf("stderr leaked control chars: %q", errBuf.String())
 		}
-		if !strings.Contains(errBuf.String(), "注意: bad[31m-dir[0m") {
+		if !strings.Contains(errBuf.String(), "Note: bad[31m-dir[0m") {
 			t.Fatalf("stderr = %q, want sanitized migrate warning", errBuf.String())
 		}
 		if !strings.Contains(out.String(), "safe-search") {

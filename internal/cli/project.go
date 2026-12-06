@@ -18,15 +18,15 @@ import (
 )
 
 func (a *app) projectCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "project", Short: "プロジェクトの一覧・概要・編集"}
+	cmd := &cobra.Command{Use: "project", Short: "List, show and edit projects"}
 	var all bool
 	var team string
 	list := &cobra.Command{
 		Use:   "list",
-		Short: "プロジェクトとセクションを一覧表示する（お気に入り→チームの順。デフォルトは参加しているプロジェクト）",
-		Long: "プロジェクトとセクションを一覧表示します（お気に入り→チームの順。デフォルトは参加しているプロジェクト）。\n" +
-			"手元だけのプロジェクトは Asana のあとに ⌂ を付けて、同期している GitHub の Project はその後に ◇ を付けて出します\n" +
-			"（--team を付けるとどちらも出ません）。--json では local_only、GitHub の Project には github のキーが付きます。",
+		Short: "List projects and sections (favorites, then by team; by default the projects you are a member of)",
+		Long: "List projects and sections (favorites, then by team; by default the projects you are a member of).\n" +
+			"Local-only projects follow the Asana ones, marked ⌂, and synced GitHub Projects come after them, marked ◇\n" +
+			"(neither is listed with --team). With --json, local projects have local_only, and GitHub Projects a github key.",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
 			st, err := a.openStore(ctx)
@@ -72,8 +72,8 @@ func (a *app) projectCmd() *cobra.Command {
 			return nil
 		},
 	}
-	list.Flags().BoolVar(&all, "all", false, "参加していないプロジェクトも表示する")
-	list.Flags().StringVar(&team, "team", "", "このチームのプロジェクトだけ（gid または名前。部分一致可）")
+	list.Flags().BoolVar(&all, "all", false, "Also list projects you are not a member of")
+	list.Flags().StringVar(&team, "team", "", "Only the projects of this team (gid or name; part of the name is enough)")
 	cmd.AddCommand(list, a.projectTeamsCmd(), a.projectShowCmd(), a.projectEditCmd(), a.projectBriefCmd(), a.projectStatusCmd(),
 		a.projectCreateCmd(), a.projectDuplicateCmd(), a.projectArchiveCmd(), a.projectMembersCmd(), a.projectFieldsCmd(),
 		a.projectSendCmd(), a.projectRmCmd())
@@ -94,7 +94,7 @@ func projectGroup(p readmodel.ProjectView) string {
 func (a *app) projectTeamsCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "teams",
-		Short: "プロジェクトを作れるチーム（参加しているチーム）を表示する",
+		Short: "List the teams you can create projects in (the teams you are a member of)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
@@ -124,8 +124,8 @@ func (a *app) projectTeamsCmd() *cobra.Command {
 func (a *app) projectShowCmd() *cobra.Command {
 	var offline bool
 	cmd := &cobra.Command{
-		Use:   "show <プロジェクト>",
-		Short: "プロジェクトの概要（説明・オーナー・期日・進み具合・最新のステータス・ブリーフ）を表示する",
+		Use:   "show <project>",
+		Short: "Show a project's overview (description, owner, dates, progress, latest status, brief)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -182,7 +182,7 @@ func (a *app) projectShowCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&offline, "offline", false, "Asana に問い合わせず、ローカルストアだけで表示する")
+	cmd.Flags().BoolVar(&offline, "offline", false, "Do not ask Asana; show only what the local store has")
 	return cmd
 }
 
@@ -238,13 +238,13 @@ func printProjectOverview(out io.Writer, o *readmodel.ProjectOverview) {
 func (a *app) projectEditCmd() *cobra.Command {
 	var notes, owner, start, due, color, name string
 	cmd := &cobra.Command{
-		Use:   "edit <プロジェクト> [--notes 説明] [--owner ユーザー] [--start 日付] [--due 日付] [--color 色]",
-		Short: "プロジェクトの説明・オーナー・開始日・期日・色を変える（オフラインでも積む）",
-		Long: "プロジェクトの説明・オーナー・開始日・期日・色を変えます（オフラインでも積み、次の同期で送ります）。\n" +
-			"手元だけのプロジェクトは、名前（--name）・説明・色をこの PC の中だけで変えます（オーナーと日付はありません）。",
-		Example: `  asagao project edit 新居 --owner me --due 2026-12-31
-  asagao project edit 新居 --notes "引っ越しを **年内** に終える"
-  asagao project edit 新居 --start "" --due ""   # 日付を外す`,
+		Use:   "edit <project> [--notes <text>] [--owner <user>] [--start <date>] [--due <date>] [--color <color>]",
+		Short: "Change a project's description, owner, start date, due date or color (queued even offline)",
+		Long: "Change a project's description, owner, start date, due date or color (queued even offline and sent at the next sync).\n" +
+			"For a local-only project, the name (--name), description and color change on this computer only (it has no owner or dates).",
+		Example: `  asagao project edit Home --owner me --due 2026-12-31
+  asagao project edit Home --notes "Finish the move **this year**"
+  asagao project edit Home --start "" --due ""   # clear the dates`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -271,12 +271,12 @@ func (a *app) projectEditCmd() *cobra.Command {
 			return a.reportWrite(cmd, st, writeResult{}.wrote(res), "プロジェクトを変更しました")
 		},
 	}
-	cmd.Flags().StringVar(&notes, "notes", "", "説明（マークダウン。全体を置き換える）")
-	cmd.Flags().StringVar(&owner, "owner", "", `オーナー（"me"・ユーザーの gid か名前。"none" か "" で外す）`)
-	cmd.Flags().StringVar(&start, "start", "", `開始日（YYYY-MM-DD / today / tomorrow / +Nd。"" で外す。期日が必要）`)
-	cmd.Flags().StringVar(&due, "due", "", `期日（YYYY-MM-DD / today / tomorrow / +Nd。"" で外す）`)
-	cmd.Flags().StringVar(&color, "color", "", "色（"+strings.Join(project.Colors, " / ")+"。Asana が表示する新しい名前 "+strings.Join(project.NewColors(), " / ")+" も使える）")
-	cmd.Flags().StringVar(&name, "name", "", "名前（手元のプロジェクトだけ）")
+	cmd.Flags().StringVar(&notes, "notes", "", "Description (Markdown; replaces the whole of it)")
+	cmd.Flags().StringVar(&owner, "owner", "", `Owner ("me", or a user's gid or name; "none" or "" clears it)`)
+	cmd.Flags().StringVar(&start, "start", "", `Start date (YYYY-MM-DD / today / tomorrow / +Nd; "" clears it; needs a due date)`)
+	cmd.Flags().StringVar(&due, "due", "", `Due date (YYYY-MM-DD / today / tomorrow / +Nd; "" clears it)`)
+	cmd.Flags().StringVar(&color, "color", "", "Color ("+strings.Join(project.Colors, " / ")+"; the newer names Asana shows, "+strings.Join(project.NewColors(), " / ")+", work too)")
+	cmd.Flags().StringVar(&name, "name", "", "Name (local projects only)")
 	return a.addDryRunFlag(cmd)
 }
 
@@ -295,8 +295,8 @@ func (a *app) onlineAsana(ctx context.Context, st *Local) (usecase.AsanaOnline, 
 
 func (a *app) projectStatusCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "status <プロジェクト>",
-		Short: "ステータス更新を表示する（新しい順）",
+		Use:   "status <project>",
+		Short: "Show status updates (newest first)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -330,8 +330,8 @@ func (a *app) projectStatusCmd() *cobra.Command {
 	}
 	var status, title, text string
 	post := &cobra.Command{
-		Use:   "post <プロジェクト> --status <on_track|at_risk|off_track|on_hold|complete> --text <本文>",
-		Short: "ステータス更新を投稿する（本文はマークダウン）",
+		Use:   "post <project> --status <on_track|at_risk|off_track|on_hold|complete> --text <text>",
+		Short: "Post a status update (the text is Markdown)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -348,8 +348,8 @@ func (a *app) projectStatusCmd() *cobra.Command {
 		},
 	}
 	post.Flags().StringVar(&status, "status", "on_track", "on_track / at_risk / off_track / on_hold / complete")
-	post.Flags().StringVar(&title, "title", "", "タイトル")
-	post.Flags().StringVar(&text, "text", "", "本文（マークダウン）")
+	post.Flags().StringVar(&title, "title", "", "Title")
+	post.Flags().StringVar(&text, "text", "", "Text (Markdown)")
 	cmd.AddCommand(a.addDryRunFlag(post))
 	return cmd
 }
@@ -358,12 +358,12 @@ func (a *app) projectCreateCmd() *cobra.Command {
 	var team string
 	var localOnly bool
 	cmd := &cobra.Command{
-		Use:   "create <名前> [--team チーム | --local-only]",
-		Short: "プロジェクトを作る（オンラインのみ。チームが複数あれば --team で選ぶ。候補は project teams）",
-		Long: "Asana にプロジェクトを作ります（オンラインのみ。チームが複数あれば --team で選びます。候補は project teams）。\n" +
-			"--local-only を付けると、Asana に送らない手元だけのプロジェクトを作ります（オフラインでも、ログインしていなくても作れます）。",
-		Example: `  asagao project create 引っ越し --team 家族
-  asagao project create ブログ下書き --local-only`,
+		Use:   "create <name> [--team <team> | --local-only]",
+		Short: "Create a project (online only; with more than one team, choose with --team; project teams lists them)",
+		Long: "Create a project in Asana (online only; with more than one team, choose it with --team; project teams lists them).\n" +
+			"With --local-only, create a local-only project that is never sent to Asana (it can be created offline and without logging in).",
+		Example: `  asagao project create Moving --team Family
+  asagao project create "Blog drafts" --local-only`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if localOnly && team != "" {
@@ -406,8 +406,8 @@ func (a *app) projectCreateCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&team, "team", "", "チーム（gid または名前。部分一致可）")
-	cmd.Flags().BoolVar(&localOnly, "local-only", false, "Asana に送らない手元だけのプロジェクトを作る（オフラインでも可）")
+	cmd.Flags().StringVar(&team, "team", "", "Team (gid or name; part of the name is enough)")
+	cmd.Flags().BoolVar(&localOnly, "local-only", false, "Create a local-only project that is never sent to Asana (works offline)")
 	return a.addDryRunFlag(cmd)
 }
 
@@ -440,8 +440,8 @@ func (a *app) createDeskProject(cmd *cobra.Command, st *Local, name string) erro
 func (a *app) projectArchiveCmd() *cobra.Command {
 	var undo bool
 	cmd := &cobra.Command{
-		Use:   "archive <プロジェクト>",
-		Short: "プロジェクトをアーカイブする（--undo で戻す。オンラインのみ。手元のプロジェクトはオフラインでも）",
+		Use:   "archive <project>",
+		Short: "Archive a project (--undo to unarchive; online only, but a local project works offline too)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -480,15 +480,15 @@ func (a *app) projectArchiveCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&undo, "undo", false, "アーカイブを解除する")
+	cmd.Flags().BoolVar(&undo, "undo", false, "Unarchive")
 	return a.addDryRunFlag(cmd)
 }
 
 func (a *app) projectMembersCmd() *cobra.Command {
 	var add, remove []string
 	cmd := &cobra.Command{
-		Use:   "members <プロジェクト> [--add ユーザー]... [--remove ユーザー]...",
-		Short: "メンバーを表示 / 追加 / 外す（変更はオンラインのみ）",
+		Use:   "members <project> [--add <user>]... [--remove <user>]...",
+		Short: "Show, add or remove members (changes online only)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -549,7 +549,7 @@ func (a *app) projectMembersCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringSliceVar(&add, "add", nil, "追加するユーザー（me・名前・gid）")
-	cmd.Flags().StringSliceVar(&remove, "remove", nil, "外すユーザー")
+	cmd.Flags().StringSliceVar(&add, "add", nil, "User to add (me, a name or a gid)")
+	cmd.Flags().StringSliceVar(&remove, "remove", nil, "User to remove")
 	return a.addDryRunFlag(cmd)
 }

@@ -31,7 +31,7 @@ type hookAllow struct {
 func (a *app) hookCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "hook",
-		Short: "Claude Code などのフックから呼ぶコマンド",
+		Short: "Commands called from hooks of Claude Code and the like",
 		Args:  cobra.NoArgs,
 		// A hook runs before every tool call: it reads no settings and moves no folders.
 		PersistentPreRunE: func(*cobra.Command, []string) error { return nil },
@@ -39,18 +39,18 @@ func (a *app) hookCmd() *cobra.Command {
 	var server string
 	allow := &cobra.Command{
 		Use:   "allow-local-only",
-		Short: "手元だけ (desk:) に効く MCP の呼び出しを、確認なしで許可する (Claude Code の PreToolUse フック)",
-		Long: `Claude Code の PreToolUse フックの入力 (JSON) を標準入力から読み、asagao の MCP サーバーのツールの
-呼び出しが手元だけ (desk:) に効くときだけ、「許可」を標準出力に出します。それ以外は何も出力せず、
-ふつうの確認に任せます (拒否はしません)。
+		Short: "Allow MCP calls that work on local-only (desk:) data without asking (a Claude Code PreToolUse hook)",
+		Long: `Read the input (JSON) of a Claude Code PreToolUse hook from stdin, and print "allow" to stdout only when
+the call of an asagao MCP server tool works on local-only (desk:) data alone. Otherwise it prints nothing
+and leaves it to the usual confirmation (it never denies).
 
-許可するのは決まったツールだけで (create_task・update_task・delete_task・move_task・set_parent・
-add_comment・update_comment・delete_comment・セクションの 4 つ・update_project)、決まった引数が
-desk: で始まるときだけです。send_to_asana・copy_to_local・delete_local_project と、一覧に無いツールは、
-どんな引数でも許可しません。
+Only fixed tools are allowed (create_task, update_task, delete_task, move_task, set_parent,
+add_comment, update_comment, delete_comment, the 4 section tools, update_project), and only when fixed
+arguments start with desk:. send_to_asana, copy_to_local, delete_local_project and tools not in the list
+are never allowed, whatever the arguments.
 
---server は claude mcp add で付けた登録名です (ツール名は mcp__<登録名>__<ツール>)。`,
-		Example: `  settings.json の hooks.PreToolUse に、matcher "mcp__asana__.*" で
+--server is the name given with claude mcp add (tool names are mcp__<name>__<tool>).`,
+		Example: `  # in hooks.PreToolUse of settings.json, with matcher "mcp__asana__.*":
   asagao hook allow-local-only --server asana`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -69,7 +69,7 @@ desk: で始まるときだけです。send_to_asana・copy_to_local・delete_lo
 			return json.NewEncoder(cmd.OutOrStdout()).Encode(out)
 		},
 	}
-	allow.Flags().StringVar(&server, "server", usecase.DefaultHookServer, "MCP サーバーの登録名 (claude mcp add で付けた名前)")
+	allow.Flags().StringVar(&server, "server", usecase.DefaultHookServer, "Name of the MCP server (the name given with claude mcp add)")
 	cmd.AddCommand(allow)
 	return cmd
 }

@@ -18,14 +18,14 @@ func TestAskTaskAttackText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(text, "## 質問\n[31m何を決める？\n続き\n") || strings.ContainsRune(text, 0x1b) || strings.ContainsRune(text, 0x07) {
+	if !strings.Contains(text, "## Question\n[31m何を決める？\n続き\n") || strings.ContainsRune(text, 0x1b) || strings.ContainsRune(text, 0x07) {
 		t.Errorf("the question went in as it was:\n%.400s", text)
 	}
-	if !strings.Contains(text, "道具を呼ばないでください") || strings.Contains(text, "コマンドを動かしたりしないでください") {
+	if !strings.Contains(text, "Do not call tools") || strings.Contains(text, "run commands") {
 		t.Errorf("preface:\n%.600s", text)
 	}
 	// Offline: the cache is told.
-	if !strings.Contains(text, "キャッシュのもの") {
+	if !strings.Contains(text, "the task is the cache's") {
 		t.Errorf("offline text does not say it is the cache's:\n%.600s", text)
 	}
 	if n, _ := st.UnsentCount(context.Background()); n != 0 {
@@ -82,7 +82,7 @@ func TestAskTaskAttackDeskTask(t *testing.T) {
 	if err != nil || !strings.Contains(text, "手元の用事") || !strings.Contains(text, "メモです") {
 		t.Fatalf("%v\n%.400s", err, text)
 	}
-	if strings.Contains(text, "キャッシュのもの") {
+	if strings.Contains(text, "the task is the cache's") {
 		t.Error("a local-only task is said to be the cache's")
 	}
 }

@@ -100,7 +100,7 @@ flowchart LR
 | `dry_run` | bool | 何も書かず、フィールドごとの前と後（`dry_run.changes`）と確認札（`confirm`）を返す |
 | `confirm` | string | `dry_run` が返した確認札。前と後が確かめたときのままのときだけ書く |
 
-- **追記**: 送る直前に Asana の値を読み、その値に足します（読んでから送るまでにほかの人が足したものを消しません）。足す文字列は前後の空白を取り、1 KiB まで。改行・タブ・制御文字・双方向の書式文字・ゼロ幅の文字などの見えない文字・正しくない UTF-8 は断ります。足した後が 1024 文字を超えるときも断ります。手元のタスク（`desk:`）の手元の値にも追記できます（送りません）。
+- **追記**: 足す文字列は前後の空白を取り、1 KiB まで。改行・タブ・制御文字・双方向の書式文字・ゼロ幅の文字などの見えない文字・正しくない UTF-8 は断ります。足した後が 1024 文字を超えるときも断ります。手元のタスク（`desk:`）の手元の値にも追記できます（送りません）。追記と確認札の考え方は [AI エージェントから使う](agents.md#カスタムフィールドに追記する前と後を確かめてから書く) にあります。
 - **流れ**: `dry_run: true` で呼ぶ → `changes` の `before` と `after` を利用者に見せる → 同じ引数に `confirm` を付けて呼ぶ。前はキャッシュの値で、`dry_run` は Asana に問い合わせません。
 - `dry_run` の返り値: `{"task_gid": "…", "sent": false, "dry_run": {"changes": [{"field": "PR", "field_gid": "…", "type": "text", "op": "append", "before": "…", "after": "…"}]}, "confirm": "k3v9q2m8x7d4r1t6y0wb", "note": "dry run: nothing was written. …"}`。
   - `unchanged: true`: 書いても変わらない（同じ値・すでにある文字列）。全部がそうなら `confirm` は無く、`note` が「No field would change」。
@@ -108,7 +108,7 @@ flowchart LR
   - `new_option: true`: `add_missing_options` で足す選択肢。
 - **`confirm` 付きの呼び出し**: 前か後が `dry_run` のときと違えば（誰かが変えた・引数が違う）、何も書かずに「confirm does not match … call dry_run again」で断ります。書けたら今と同じに送ります。送る直前に読んだ Asana の値が確かめた前と違えば、送らずに捨てて記録し、`sent: false`・`discarded`（`reason` が「確かめたあとで Asana の「…」が「…」に変わっていたので送りませんでした」）・`note` が「not sent: the value in Asana changed after the dry run. Call dry_run again」になります。オフラインなら積むだけで、次の同期で同じように比べます。
 - 断る組み合わせ: `dry_run` と `confirm` の両方、空の `confirm`（`""`・空白だけ）、`dry_run`・`confirm` とほかの引数（`name`・`completed` など。`custom_fields`・`append_custom_fields`・`add_missing_options` だけと一緒に使えます）、GitHub の Item（`gh:PVTI_…`）への `dry_run`・`confirm`・`append_custom_fields`。
-- **確認札は、利用者が承認した証ではありません。** 前と後とタスク・アカウントから計算するハッシュ（20 字）で、期限はなく、サーバーにもストアにも置きません。agent は `dry_run` を利用者に見せずに札を使うこともできます。守るのは「確かめた前のままなら書く」ことだけです。`send_to_github` の札（乱数・10 分で切れる・必須）とは意味が違います。札は任意で、札なしの `custom_fields` は今のまま書けます（送るときに Asana と食い違えば、ふつうの競合）。
+- 確認札は前と後とタスク・アカウントから計算するハッシュ（20 字）で、期限はなく、サーバーにもストアにも置きません。利用者が承認した証ではありません（[考え方](agents.md#カスタムフィールドに追記する前と後を確かめてから書く)）。`send_to_github` の札（乱数・10 分で切れる・必須）とは意味が違います。
 
 ## 手元のタスク
 
@@ -140,9 +140,9 @@ Asana に送らない[手元だけのタスク](local.md)を、MCP からも読�
 | 渡したもの | 作り先 |
 |---|---|
 | `parent` が `desk:` | 手元（親と同じプロジェクト） |
-| `local_only: true` と `project` | `project` を**手元のプロジェクトの中だけ**から探す。Asana にしか無ければエラー |
+| `local_only: true` と `project` | `project` を手元のプロジェクトから先に探す。無ければ Asana のプロジェクト（gid か名前そのまま。名前の一部では当たらずエラー）に手元のまま置き、Asana には送らない（`note` に置いた先が出る） |
 | `local_only: true` だけ | 手元のプロジェクト「作業メモ」（無ければ作る）。セクションは先頭 |
-| `local_only: true` と Asana の親 | エラー |
+| `local_only: true` と Asana の親 | その Asana のタスクに付く手元のサブタスク（[下の説明](#asana-のタスクに付ける手元のサブタスクと会話)） |
 | `project` か `section` が手元の gid（`desk:`） | 手元 |
 | どれでもない | Asana（名前は Asana のプロジェクトの中だけから探す。手元のプロジェクトにしか当たらなければ「`local_only: true` を付けてください」のエラー） |
 
@@ -241,14 +241,7 @@ Asana のタスクを、説明・サブタスク・コメントごと手元に�
 
 ### 手元か Asana かの目安
 
-| 手元に置く | Asana に置く |
-|---|---|
-| 今の作業の手順・チェックリスト・調べたことのメモ | 利用者が「Asana に」「チケットに」と頼んだもの |
-| 利用者に見せる前の下書き（確かめてから上げる） | ほかの人が見る・担当する・期日を追うもの |
-| この PC だけで意味を持つこと（ファイルの場所、試したコマンド） | 作業が終わったあとも残す記録（完了の報告はコメントで） |
-| 作っては消す、細かいもの | 既に Asana にあるタスクへの変更 |
-
-迷ったら手元に置き、上げるかを利用者に聞きます（上げるのは後からできますが、Asana の通知は取り消せません）。呼び出しの例は [AI エージェントから使う](agents.md#呼び出しの例1-回の作業) にあります。
+迷ったら手元に置き、上げるかを利用者に聞きます（上げるのは後からできますが、Asana の通知は取り消せません）。目安の表と呼び出しの例は [AI エージェントから使う](agents.md#手元か-asana-かの目安) にあります。
 
 ## GitHub の PR
 
@@ -344,7 +337,7 @@ Asana tasks from a local cache that asagao keeps in sync.
   Asana task waiting to be sent, and it WILL reach Asana on the next sync.
 - Use local-only tasks for your own working notes: step lists, TODOs while you work, drafts
   the user has not approved. Always pass local_only: true when creating one; without
-  project it goes to the local project "作業メモ". update_task, delete_task, move_task,
+  project it goes to the local project "作業メモ" (work notes). update_task, delete_task, move_task,
   add_comment, get_task, list_tasks / search_tasks (where: "local") work on them as usual.
   You may delete local-only tasks you created as notes without asking.
 - Fine-grained progress stays local. When you work on an Asana task, keep your steps as local
@@ -492,7 +485,7 @@ upload_dirs = ["~/Documents/見積", "/Volumes/share/資料"]
 
 ## 人の名前を伏せる（`redact`）
 
-`list_tasks`・`search_tasks`・`get_task` に `redact: true` を渡すと、結果の人の名前を役割の言葉に置き換え、人の gid を外します（`out` で書くファイルも同じ）。置き換えは CLI の `--redact` と同じです（[CLI](cli.md)）。担当者・フォロワー・コメント（`comments[].author`）と活動の書き手・`people` のカスタムフィールド・GitHub の作成者・担当者・レビュアーが対象で、自分は「自分」になります（`comments[].mine` は残ります）。コメントでない活動の文は空にします。説明・コメントの本文とタスクの名前、添付の `local_path` や GitHub のリポジトリ・URL に入ったアカウント名はそのままです。`list_tasks` の `group_by: "assignee"` とは一緒に使えません。
+`list_tasks`・`search_tasks`・`get_task` に `redact: true` を渡すと、結果の人の名前を役割の言葉に置き換え、人の gid を外します（`out` で書くファイルも同じ）。置き換えは CLI の `--redact` と同じで、何を置き換え、何が残るかは [人の名前を伏せる](agents.md#人の名前を伏せる--redactredact) にあります。自分は「自分」になり、`comments[].mine` は残ります。`list_tasks` の `group_by: "assignee"` とは一緒に使えません。
 
 ## Docker Sandboxes（sbx）の中の Claude Code から使う
 

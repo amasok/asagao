@@ -30,12 +30,12 @@ func TestAttackLogoutGitHubWithGHTellsDropped(t *testing.T) {
 	db.Close()
 	runs := f.ghRuns
 	out, err := f.run(t, "", "auth", "logout", "--provider", "github")
-	if err != nil || !strings.Contains(out, "送っていない GitHub の変更 1 件を捨てました") || !strings.Contains(out, "gh のログインはそのままです") || f.ghRuns != runs {
+	if err != nil || !strings.Contains(out, "Dropped GitHub changes not sent yet: 1") || !strings.Contains(out, "gh's login stays") || f.ghRuns != runs {
 		t.Fatalf("logout: %v (gh runs %d)\n%s", err, f.ghRuns, out)
 	}
 	// A second logout has nothing to drop and says nothing of it.
 	out, err = f.run(t, "", "auth", "logout", "--provider", "github")
-	if err != nil || strings.Contains(out, "捨てました") {
+	if err != nil || strings.Contains(out, "Dropped") {
 		t.Fatalf("second logout: %v\n%s", err, out)
 	}
 }

@@ -24,7 +24,7 @@ func TestPinSendAndWriteNotLoggedIn(t *testing.T) {
 	var p ProjectWriteOutput
 	mustCall(t, cs, "create_project", map[string]any{"name": "手元", "local_only": true}, &p)
 
-	const noLogin = "ログインしていません。`asagao auth login --pat` で Personal Access Token（https://app.asana.com/0/my-apps で作成）を登録するか、`asagao auth login` で OAuth ログインしてください"
+	const noLogin = "not logged in. Save a Personal Access Token (made at https://app.asana.com/0/my-apps) with `asagao auth login --pat`, or log in with OAuth by `asagao auth login`"
 	const notSent = "saved locally but NOT sent: not logged in to Asana. Tell the user to log in (in a terminal); the change is sent by the next sync after that: " + noLogin
 	send := map[string]any{"gid": w.TaskGID, "project": "p1", "section": "手続き"}
 	pinEq(t, "send_to_asana (task)", pinTool(t, cs, "send_to_asana", send), `{

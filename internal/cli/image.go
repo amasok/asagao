@@ -11,7 +11,7 @@ func (a *app) imageViewCmd() *cobra.Command {
 	var protocol string
 	cmd := &cobra.Command{
 		Use:    "image-view <file>...",
-		Short:  "画像をターミナルに全画面表示する（TUI から使う）",
+		Short:  "Show an image full-screen in the terminal (used by the TUI)",
 		Hidden: true,
 		Args:   cobra.MinimumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {

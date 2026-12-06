@@ -37,7 +37,7 @@ const instructions = `Asana tasks from a local cache that asagao keeps in sync.
   Asana task waiting to be sent, and it WILL reach Asana on the next sync.
 - Use local-only tasks for your own working notes: step lists, TODOs while you work, drafts
   the user has not approved. Always pass local_only: true when creating one; without
-  project it goes to the local project "作業メモ". update_task, delete_task, move_task,
+  project it goes to the local project "作業メモ" (work notes). update_task, delete_task, move_task,
   add_comment, get_task, list_tasks / search_tasks (where: "local") work on them as usual.
   You may delete local-only tasks you created as notes without asking.
 - Fine-grained progress stays local. When you work on an Asana task, keep your steps as local

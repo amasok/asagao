@@ -48,13 +48,13 @@ func (s *Puller) syncInboxes(ctx context.Context, workspaces []model.Workspace) 
 	ok := false
 	var refused readmodel.InboxState
 	for _, w := range workspaces {
-		s.progress("ワークスペース %s: 受信トレイ", w.Name)
+		s.progress("Workspace %s: inbox", w.Name)
 		err := s.syncInbox(ctx, w.GID)
 		switch {
 		case err == nil:
 			ok = true
 		case model.IsUnauthorized(err) || isNetworkError(err):
-			return fmt.Errorf("%s の通知の取得: %w", w.Name, err)
+			return fmt.Errorf("fetch the notifications of %s: %w", w.Name, err)
 		case isRejected(err):
 			if refused.Status == "" {
 				refused = inboxStateFor(err)
@@ -137,7 +137,7 @@ func (s *Puller) fetchNotificationTargets(ctx context.Context, keep map[string]b
 			}
 		case isRejected(err) && !model.IsUnauthorized(err): // deleted, or not visible to us: the notification is still listed
 		default:
-			return fmt.Errorf("通知のタスクの取得 (%s): %w", gid, err)
+			return fmt.Errorf("fetch the task of a notification (%s): %w", gid, err)
 		}
 	}
 	return nil
@@ -201,7 +201,7 @@ func (s *Pusher) pushMarkNotification(ctx context.Context, op outbox.Op, mark ou
 		}
 	}
 	if slices.Contains(failed, op.TaskGID) { // deleted or archived in Asana
-		return sent, batched, fmt.Errorf("通知が Asana にありません: %w", &model.Error{Status: http.StatusNotFound})
+		return sent, batched, fmt.Errorf("the notification is not in Asana: %w", &model.Error{Status: http.StatusNotFound})
 	}
 	if err := s.Store.CompleteOp(ctx, op.ID); err != nil {
 		return sent, batched, sentNotSaved(err)

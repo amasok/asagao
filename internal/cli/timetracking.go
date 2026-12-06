@@ -13,13 +13,13 @@ import (
 
 // timeCmd is `asagao time`: the time tracking entries of tasks (#6).
 func (a *app) timeCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "time", Short: "タスクの作業時間（タイムトラッキング。Asana の有料プラン）"}
+	cmd := &cobra.Command{Use: "time", Short: "Time spent on tasks (time tracking; an Asana paid plan feature)"}
 	tracking := func(st *Local) *usecase.TimeTracking { return st.App.TimeTracking(time.Now) }
 
 	var offline bool
 	list := &cobra.Command{
-		Use:   "list <タスクの gid>",
-		Short: "タスクに記録した作業時間と合計を表示する",
+		Use:   "list <task-gid>",
+		Short: "Show the time recorded on a task and the total",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -57,12 +57,12 @@ func (a *app) timeCmd() *cobra.Command {
 			return nil
 		},
 	}
-	list.Flags().BoolVar(&offline, "offline", false, "Asana に問い合わせず、ローカルストアだけで表示する")
+	list.Flags().BoolVar(&offline, "offline", false, "Do not ask Asana; show only what the local store has")
 
 	var day string
 	add := a.addDryRunFlag(&cobra.Command{
-		Use:   "add <タスクの gid> <時間>",
-		Short: "作業時間を記録する（時間は 90 / 90m / 1h30m / 1.5h / 1:30）",
+		Use:   "add <task-gid> <duration>",
+		Short: "Record time spent (the duration as 90 / 90m / 1h30m / 1.5h / 1:30)",
 		Example: "  asagao time add 1209876543210 1h30m\n" +
 			"  asagao time add 1209876543210 45m --date yesterday",
 		Args: cobra.ExactArgs(2),
@@ -80,9 +80,9 @@ func (a *app) timeCmd() *cobra.Command {
 			return a.reportWrite(cmd, st, writeResult{TaskGID: args[0], TimeEntryID: gid}, "作業時間を記録しました")
 		},
 	})
-	add.Flags().StringVar(&day, "date", "", "記録する日（YYYY-MM-DD / today / yesterday / -Nd。省略すると今日）")
+	add.Flags().StringVar(&day, "date", "", "Day to record it on (YYYY-MM-DD / today / yesterday / -Nd; today when omitted)")
 
-	edit := a.writeCommand("edit <記録の gid> [--duration 時間] [--date 日]", "記録した作業時間・日を直す", cobra.ExactArgs(1),
+	edit := a.writeCommand("edit <entry-gid> [--duration <duration>] [--date <date>]", "Fix the duration or day of a time entry", cobra.ExactArgs(1),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			duration, _ := cmd.Flags().GetString("duration")
 			on, _ := cmd.Flags().GetString("date")
@@ -91,18 +91,18 @@ func (a *app) timeCmd() *cobra.Command {
 			}
 			return writeResult{}, "作業時間を直しました", flagError(tracking(st).Edit(cmd.Context(), args[0], duration, on))
 		})
-	edit.Flags().String("duration", "", "新しい時間（90 / 1h30m など）")
-	edit.Flags().String("date", "", "新しい日（YYYY-MM-DD / today / yesterday / -Nd）")
-	edit.Example = "  asagao time edit 1209876543210 --duration 2h   # gid は time list で表示されます"
+	edit.Flags().String("duration", "", "New duration (90, 1h30m and so on)")
+	edit.Flags().String("date", "", "New day (YYYY-MM-DD / today / yesterday / -Nd)")
+	edit.Example = "  asagao time edit 1209876543210 --duration 2h   # time list shows the gid"
 
-	del := a.writeCommand("delete <記録の gid> --yes", "記録した作業時間を削除する（取り消せません）", cobra.ExactArgs(1),
+	del := a.writeCommand("delete <entry-gid> --yes", "Delete a time entry (cannot be undone)", cobra.ExactArgs(1),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			if err := a.confirmDelete(cmd, "作業時間の記録 ", args[0]); err != nil {
 				return writeResult{}, "", err
 			}
 			return writeResult{}, "作業時間の記録を削除しました", tracking(st).Delete(cmd.Context(), args[0])
 		})
-	del.Flags().Bool("yes", false, "確認なしで削除する")
+	del.Flags().Bool("yes", false, "Delete without asking")
 
 	cmd.AddCommand(list, add, edit, del)
 	return cmd

@@ -28,15 +28,15 @@ func staleNote(w io.Writer, err error) {
 }
 
 func (a *app) goalCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "goal", Short: "ゴールの一覧・詳細（読むだけ。Advanced プラン以上）"}
+	cmd := &cobra.Command{Use: "goal", Short: "List and show goals (read-only; Advanced plan or higher)"}
 	var offline bool
 	var period string
 	list := &cobra.Command{
-		Use:   "list [--period current|期間]",
-		Short: "ゴールを一覧表示する（--period で期間に絞る。current は今日を含む期間）",
+		Use:   "list [--period current|<period>]",
+		Short: "List goals (--period narrows to a time period; current is the one that includes today)",
 		Example: `  asagao goal list
   asagao goal list --period current
-  asagao goal list --period "FY26"   # その年の四半期のゴールも含む`,
+  asagao goal list --period "FY26"   # includes the goals of that year's quarters`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
@@ -61,10 +61,10 @@ func (a *app) goalCmd() *cobra.Command {
 			return nil
 		},
 	}
-	list.Flags().StringVar(&period, "period", "", "期間の名前（例: Q1 FY26）か gid、または current")
+	list.Flags().StringVar(&period, "period", "", "Name of a time period (e.g. Q1 FY26) or its gid, or current")
 	show := &cobra.Command{
-		Use:   "show <ゴール>",
-		Short: "ゴールの詳細（説明・進み具合・期間・支えているサブゴールやプロジェクト）を表示する",
+		Use:   "show <goal>",
+		Short: "Show a goal's details (description, progress, time period, and the subgoals and projects that support it)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -109,7 +109,7 @@ func (a *app) goalCmd() *cobra.Command {
 	}
 	periods := &cobra.Command{
 		Use:   "periods",
-		Short: "ゴールの期間（年度・半期・四半期）を一覧表示する",
+		Short: "List the time periods of goals (years, halves, quarters)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
@@ -145,17 +145,17 @@ func (a *app) goalCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.PersistentFlags().BoolVar(&offline, "offline", false, "Asana に問い合わせず、ローカルストアだけで表示する")
+	cmd.PersistentFlags().BoolVar(&offline, "offline", false, "Do not ask Asana; show only what the local store has")
 	cmd.AddCommand(list, show, periods)
 	return cmd
 }
 
 func (a *app) portfolioCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "portfolio", Short: "自分のポートフォリオの一覧・中身（読むだけ。Advanced プラン以上）"}
+	cmd := &cobra.Command{Use: "portfolio", Short: "List your portfolios and what is in them (read-only; Advanced plan or higher)"}
 	var offline bool
 	list := &cobra.Command{
 		Use:   "list",
-		Short: "自分がオーナーのポートフォリオを一覧表示する",
+		Short: "List the portfolios you own",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
@@ -192,8 +192,8 @@ func (a *app) portfolioCmd() *cobra.Command {
 		},
 	}
 	show := &cobra.Command{
-		Use:   "show <ポートフォリオ>",
-		Short: "ポートフォリオの中身（プロジェクトとポートフォリオ、それぞれの最新のステータス）を表示する",
+		Use:   "show <portfolio>",
+		Short: "Show what is in a portfolio (projects and portfolios, each with its latest status)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -235,7 +235,7 @@ func (a *app) portfolioCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.PersistentFlags().BoolVar(&offline, "offline", false, "Asana に問い合わせず、ローカルストアだけで表示する")
+	cmd.PersistentFlags().BoolVar(&offline, "offline", false, "Do not ask Asana; show only what the local store has")
 	cmd.AddCommand(list, show)
 	return cmd
 }

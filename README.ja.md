@@ -1,0 +1,103 @@
+# asagao
+
+[![CI](https://github.com/amasok/asagao/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/amasok/asagao/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/amasok/asagao)](https://github.com/amasok/asagao/releases)
+[![License](https://img.shields.io/github/license/amasok/asagao)](LICENSE)
+[![Go Report Card](https://goreportcard.com/badge/github.com/amasok/asagao)](https://goreportcard.com/report/github.com/amasok/asagao)
+
+> ターミナルで Asana を: 速いオフラインのキャッシュに、TUI・CLI・AI エージェント向けの MCP サーバー。
+
+[English](README.md)
+
+![asagao の TUI。マイタスクを動き、タスクを開き、ボード・タイムライン・カレンダーに切り替え、担当・期日・タグ付きでクイック追加し、space メニューを出す](docs/images/demo.gif)
+
+<sub>画面の中のプロジェクト・タスク・人名は、説明のための架空のものです（[scripts/demodata](scripts/demodata/try.sh) で作っています）。</sub>
+
+## 主な特徴
+
+- **ローカルにキャッシュして速い。** Asana のデータを SQLite に同期しておき、一覧や検索はキャッシュから出します。オフラインでも見られます。
+- **オフラインでも書ける。** 完了・作成・コメントなどの変更は「未送信の変更」に積み、つながったときに送ります。Asana 側と食い違ったら競合として知らせます。
+- **3 つの入り口。** キーボードで操作する TUI（リスト・ボード・タイムライン・カレンダー）、スクリプトや `--json` に向いた CLI、Claude Code などの AI から使う MCP サーバー（下の表）。
+- **AI エージェントと組む。** `.asana.json` でリポジトリとプロジェクトを結び付け、`--dry-run` で変更を確かめてから書けます。
+- **手元だけのタスク。** エージェントの作業メモや人に見せる前の下書きを、Asana に送らない手元のプロジェクト（`⌂`）に置けます。Asana を散らかさず、ほかの人に通知も飛びません。必要になったら Asana に上げられます（[しくみの図](docs/local.md#仕組み)）。
+- **カスタムフィールドに追記し、前と後を確かめてから書く**（#165）。PR の URL などを、ほかの人が足したものを消さずにテキストのフィールドに足せます。
+- **人の名前を伏せる**（#169）。CLI の `--redact`、MCP の `redact` で、共有する JSON から人の名前と gid を外します。
+- **GitHub の PR と Project をタスクの隣に。** Asana の PR 欄と結び付いた PR が食い違うと知らせます（#167）。
+- **タスクについてエージェントに聞く**（#173）。TUI（`space .`）・CLI（`asagao task ask`）・MCP（プロンプト `ask_task`）から。
+- **エディタで編集。** タスクの説明はマークダウンで `$EDITOR` を使って書き、Asana のリッチテキストに変換します。画像は、対応する端末なら端末の中に表示します。
+
+ボード・タイムライン・カレンダー・詳細・space メニューなど、ほかの画面は [docs/tui.md](docs/tui.md#画面ごとの動き) にあります。
+
+## インストール
+
+macOS / Linux（amd64・arm64）向けです。
+
+### Homebrew
+
+```sh
+brew install amasok/tap/asagao
+```
+
+`amasok/homebrew-tap` の cask で入れます。バイナリは署名していないので、macOS で初めて動かすときに止められないよう、入れるときに quarantine（ダウンロードした印）を外します。
+
+### リリースのバイナリ
+
+[Releases のページ](https://github.com/amasok/asagao/releases) から OS と CPU に合うもの（`asagao_<版>_<os>_<arch>.tar.gz`）を選ぶか、`gh` で最新を落とします。
+
+```sh
+gh release download --repo amasok/asagao --pattern '*_darwin_arm64.tar.gz' --pattern '*_checksums.txt'
+grep darwin_arm64 asagao_*_checksums.txt | shasum -a 256 -c   # Linux は sha256sum -c
+tar xzf asagao_*_darwin_arm64.tar.gz asagao
+mv asagao ~/.local/bin/                                         # PATH の通ったフォルダへ
+```
+
+macOS では、ブラウザで落としたバイナリは初めて動かすときに「開発元を確認できない」と止められます。quarantine（ダウンロードした印）を外してください。
+
+```sh
+xattr -d com.apple.quarantine ~/.local/bin/asagao
+```
+
+### go install
+
+```sh
+go install github.com/amasok/asagao/cmd/asagao@latest   # または @v0.4.0 のようにバージョンを指定
+```
+
+Go 1.27.4 以上が要ります。
+
+入ったバージョンは `asagao --version` で確かめられます。
+
+## はじめる（最初の同期まで）
+
+1. https://app.asana.com/0/my-apps の「Personal access tokens」でトークンを作り、コピーする
+2. ログインして同期し、TUI を起動する
+
+```sh
+asagao auth login --pat   # トークンを貼り付ける（入力は表示されません）
+asagao sync
+asagao                    # TUI を起動（迷ったら space か ? を押す。q で終わる）
+```
+
+トークンは既定でキーチェーンに保存します。キーチェーンが使えないとき（Secret Service のない Linux など）や、Claude Code への登録までの続きは [はじめる](docs/getting-started.md) にあります。
+
+## 3 つの入り口
+
+| | 向いていること | 始め方 | 文書 |
+|---|---|---|---|
+| TUI | キーボードでタスクを見る・変える | `asagao` | [docs/tui.md](docs/tui.md) |
+| CLI | スクリプト、`--json` | `asagao --help` | [docs/cli.md](docs/cli.md) |
+| MCP | Claude Code などの AI エージェント | `claude mcp add asana -- asagao mcp`（読み取りだけなら `--read-only`） | [docs/mcp.md](docs/mcp.md) |
+
+## 文書
+
+目次は [docs/README.md](docs/README.md) にあります（はじめる、入り口ごと、同期とオフライン、手元だけのタスク、GitHub、困ったとき）。旧名 asana-tui からの移行は [セットアップ](docs/setup.md#旧名-asana-tui-から) にあります。
+
+README と docs の画像・GIF は `scripts/demodata/screenshot.sh` で撮り直せます（架空のデータを一時フォルダに作って撮るので、ふだんのデータやトークンは使いません）。
+
+## コントリビュート
+
+[CONTRIBUTING.md](CONTRIBUTING.md)（英語）を見てください。Issue と PR は日本語で書いてかまいません。
+
+## ライセンス
+
+[MIT](LICENSE)
