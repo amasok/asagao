@@ -8,6 +8,7 @@ import (
 
 	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/mcpserver"
+	"github.com/amasok/asagao/internal/settings"
 )
 
 // maxHookInput bounds what a hook reads from its standard input.
@@ -34,7 +35,11 @@ func (a *app) hookCmd() *cobra.Command {
 		Short: "Commands called from hooks of Claude Code and the like",
 		Args:  cobra.NoArgs,
 		// A hook runs before every tool call: it reads no settings and moves no folders.
-		PersistentPreRunE: func(*cobra.Command, []string) error { return nil },
+		// The language comes from the environment alone (ASAGAO_LANG, then auto).
+		PersistentPreRunE: func(*cobra.Command, []string) error {
+			a.decideLang(settings.Config{})
+			return nil
+		},
 	}
 	var server string
 	allow := &cobra.Command{

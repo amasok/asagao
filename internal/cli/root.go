@@ -20,6 +20,7 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/auth"
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/privfile"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/settings"
@@ -46,6 +47,20 @@ type app struct {
 	// redact (--redact of task list/search/show, #169) names people by their role in the
 	// JSON (redact.go).
 	redact bool
+	// lang is the display language, decided once by decideLang (#184).
+	lang i18n.Lang
+}
+
+// decideLang decides the display language from the environment and the
+// settings, the one place that does (design.md chapter 2): it keeps it in
+// a.lang and makes it the language of Error() (i18n.SetDefault).
+func (a *app) decideLang(cfg settings.Config) {
+	getenv := a.wiring.Getenv
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	a.lang = i18n.Detect(getenv, cfg.UI.Language)
+	i18n.SetDefault(a.lang)
 }
 
 func NewRoot(w Wiring) *cobra.Command { return newRoot(&app{wiring: w}) }
@@ -73,6 +88,7 @@ func newRoot(a *app) *cobra.Command {
 				return err
 			}
 			a.cfg = cfg
+			a.decideLang(cfg)
 			// Task names, notes, comments and notifications are printed as they are; strip
 			// terminal control characters from everything the commands write. (--json goes
 			// to the output as it is: JSON escapes them already.)
@@ -124,6 +140,9 @@ type Wiring struct {
 	LoginHelp func(err error) string
 	// Asker is the agent of [agent] in the settings (wire.Asker), for task ask (Issue #173).
 	Asker func(cfg settings.Config) (agentask.Asker, error)
+	// Getenv reads the environment for the display language (ASAGAO_LANG and the
+	// locale); nil is os.Getenv.
+	Getenv func(string) string
 }
 
 func Execute(w Wiring) {

@@ -42,6 +42,9 @@ const (
 var layers = map[string]layer{
 	"internal/domain/...": layerDomain,
 	"internal/dates":      layerDomain,
+	// The two display languages and their pairs of text (#184): standard library only, so
+	// every layer can use them.
+	"internal/i18n": layerDomain,
 
 	"internal/app":  layerApp,
 	"internal/sync": layerApp,

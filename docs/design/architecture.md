@@ -38,6 +38,7 @@ Issue #69 の段階 a〜d と、仕上げの e1 が終わったときの形。�
 | `internal/domain/rich` | ドメイン | (richtext の `Target`、`layout()`、入れ子の決まり。#82 で `readmodel/assets.go` を移した) | なし | 送り先と、送り先ごとに許すタグ。画像の決まり (`IsImageName`、貼り付けた画像のリンク `InlineAssets`・`ReplaceInlineAssets`) |
 | `internal/domain/plan` | ドメイン | (#73 で `readmodel` から分離) | なし | 402 プラン制限の機能定数、有効期間判定 (`OffAt`・`Window`)、`FeatureOf` (日本語の文言は #82 で `readmodel` の `PlanUnavailableMessage`・`PlanUnavailableError` に移した) |
 | `internal/dates` | ドメイン | 同じ | なし | 期日の解釈 (今も外部依存なし。場所は変えない) |
+| `internal/i18n` | ドメイン | (#184 で足した) | なし | 表示の言語 (`Lang`) と文言の組 (`Text`。`New`・`NewN` で作り、登録表を `Problems` が検査する)、言語の決め方 (`Detect`。環境は `getenv` で受け取る)、組で書くエラー (`Errorf`・`Message`)、`SetDefault` (呼ぶのは `cli/root.go` だけ) |
 | `internal/app` | アプリ | **ない** | なし | ユースケース (タスク作成・更新・コメント・status update・タグ・…)、ポート |
 | `internal/sync` | アプリ | 同じ | なし (x/oauth2 は d2 で外した) | 同期のユースケース (push・照合・pull)。Asana とキャッシュはポート経由 |
 | `internal/ghsync` | アプリ | (#104 で足した) | なし | GitHub の提供元 (`app.Provider`)。PR の同期・詳細・1 件を取る。GitHub とキャッシュはポート経由。Asana の表に触らない (ADR 0012) |
@@ -48,7 +49,7 @@ Issue #69 の段階 a〜d と、仕上げの e1 が終わったときの形。�
 | `internal/github/model` | 共有の型 | (#104 で足した) | なし | `Pull`・`Review`・`Thread`・`Details` などの型 |
 | `internal/asana/model` | 共有の型 | 同じ (d1 で `internal/asana` から移した。`internal/asana` に別名。#73 で PUT 値変換とタスク/CF 抽出を移した) | なし | `Task`・`Story`・`Project` などの型 (JSON のタグ付き)、`Error`、`CF*` 定数、`TaskFieldValues`・`CustomFieldValue`・`CustomFieldAPIValue`・`ServerCustomField` |
 | `internal/readmodel` | 共有の型 | (#73 で非 DTO 責務を `domain/plan`・`asana/model`・`store`・`ui/format` に分離し、純粋な DTO 層へ整理) | なし | 表示・問い合わせ用の読み取り DTO (`TaskSummary`・`TaskDetail`・`CustomFieldView`・`FilterSpec`・`Discard` など)、型付き `ResultKind`、共通エラー値 (`ErrNotFound`・`ErrPushBusy`・`PlanUnavailableError` など)、保存される値 (`DiscardReasonReset`)。`asana/model` と `domain/plan` を import する |
-| `internal/ui/format` | 共通 | (#73 で `readmodel` から分離) | なし | TUI・CLI・MCP・sync が使う日本語の表示フォーマット (`StatusLabel`・`ConflictLines`・`DescribeOp`・`OpLabel`・`DiscardLine`・`TaskBadges`・`AccountChangedHelp` など)。保存される値は置かない。adapter は import しない (#82。破棄した変更の要約は、組み立てが `DescribeChange` を `Store.SetDescribeChange` で渡す) |
+| `internal/ui/format` | 共通 | (#73 で `readmodel` から分離) | なし | TUI・CLI・MCP・sync が使う表示フォーマット (日本語と英語は `internal/i18n` の組で持つ、#184) (`StatusLabel`・`ConflictLines`・`DescribeOp`・`OpLabel`・`DiscardLine`・`TaskBadges`・`AccountChangedHelp` など)。保存される値は置かない。adapter は import しない (#82。破棄した変更の要約は、組み立てが `DescribeChange` を `Store.SetDescribeChange` で渡す) |
 | `internal/auth` | adapter | 同じ | x/oauth2 | OAuth、トークンの供給 |
 | `internal/auth/tokenstore` | adapter | 同じ | go-keyring | トークンの保存先 |
 | `internal/richtext` | adapter | 同じ | goldmark、x/net/html | Markdown ⇔ rich text の変換。決まりは `domain/rich` を読む |

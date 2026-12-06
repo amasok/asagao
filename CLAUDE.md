@@ -13,7 +13,7 @@ Asana をローカルの SQLite にキャッシュして扱う Go 製ツール�
 | `internal/domain` (`outbox`・`task`・`project`・`tag`・`plan`・`rich`・`gid`・`timetrack`・`commitref`・`pullreq`) | 純粋ドメインロジック (`time.Now`・`os`・外部依存禁止、`archtest` で検証) |
 | `internal/domain/desk` | 手元だけのデータ (`desk:`、Asana に送らない) の決まり: 書き手 (`tui`・`cli:agent`・`mcp:<名前>`)、使える項目、活動の種類、作業メモ。利用者向けは docs/local.md |
 | `internal/readmodel` | store が表示用に返す DTO の型 |
-| `internal/ui/format` | 画面向けの日本語の表示名 (outbox の操作の説明など) |
+| `internal/ui/format` | 画面向けの表示名 (outbox の操作の説明など)。日本語と英語は `internal/i18n` の組で持つ (#184) |
 | `internal/asana` (`model`) | Asana REST クライアント (batch、events、custom fields、dependencies、レート制限と任意のリミッター)。`model` は API が返す型 |
 | `internal/auth` (`tokenstore`) | OAuth (PKCE)・PAT、トークンの保存先 (keychain / 1Password / ファイル) |
 | `internal/store` | SQLite キャッシュ。マイグレーションは `schema.go` の `migrations` (末尾に足すだけ)。outbox もここ |
@@ -27,6 +27,7 @@ Asana をローカルの SQLite にキャッシュして扱う Go 製ツール�
 | `internal/xdg` | 設定・データの置き場所 (XDG ベースディレクトリ) |
 | `internal/repoctx` | フォルダとプロジェクトを結び付ける `.asana.json` を読む |
 | `internal/dates` | 相対・絶対の日付の解釈 (CLI・TUI・MCP 共通) |
+| `internal/i18n` | 表示の言語 (日本語・英語) と文言の組 (`New`・`NewN`)、言語の決め方 (`Detect`)、組で書くエラー (`Errorf`・`Message`)。標準ライブラリだけで、どの層からも使える。言語を決めるのは `cli/root.go` の `a.decideLang` だけ (`archtest`) |
 | `internal/browser` | URL をブラウザで開く |
 | `internal/gitrepo` | git のコマンドを動かす (コミットを読む、フックの置き場所)。入り口は `os/exec` で git を直接動かさない (`archtest`) |
 | `internal/agentask` | `[agent]` のエージェントにタスクについて質問する (#173)。設定のコマンドを新しいセッションで動かし、まとめた文章 (`app` の `AskText`) を標準入力に渡す。トークンの環境変数を外し、時間・大きさに上限、止めたらプロセスグループごと止める。入り口は `os/exec` でなくこれを使う (`archtest`) |

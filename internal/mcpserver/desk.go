@@ -193,7 +193,7 @@ func stringArgs(v any) []string {
 // --- the new tools ---
 
 func (s *Server) addDeskTools(srv *mcp.Server) {
-	addTool(srv, &mcp.Tool{Name: "send_to_asana", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false), OpenWorldHint: ptr(true)},
+	addTool(s, srv, &mcp.Tool{Name: "send_to_asana", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false), OpenWorldHint: ptr(true)},
 		Description: "Send a local-only (desk:) task, with its subtasks, to Asana, where other people see it; or send a local-only project " +
 			"as a new Asana project with all of its tasks (online only; team picks its team). Use it only when the user asks for it, " +
 			"and call it with dry_run first to show the user what would be sent. A task needs exactly one of project (with section), " +
@@ -203,11 +203,11 @@ func (s *Server) addDeskTools(srv *mcp.Server) {
 			"Comments stay on this computer unless include_comments is true. " +
 			"moved lists where each desk: gid went (use those Asana gids from then on); kept_local what stayed on this computer. " +
 			"Calling it again returns the first send with note \"already sent\"."}, s.sendToAsana)
-	addTool(srv, &mcp.Tool{Name: "copy_to_local", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false)},
+	addTool(s, srv, &mcp.Tool{Name: "copy_to_local", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false)},
 		Description: "Copy an Asana task, with its subtasks and comments (as Markdown), into a local-only project " +
 			"(project, default \"作業メモ\" (work notes)), e.g. to work on notes about it. Asana is not changed. Returns the new desk: gid and " +
 			"what could not be copied (dropped: attachments, assignee, tags, custom fields, ...)."}, s.copyToLocal)
-	addTool(srv, &mcp.Tool{Name: "delete_local_project", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true), OpenWorldHint: ptr(false)},
+	addTool(s, srv, &mcp.Tool{Name: "delete_local_project", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true), OpenWorldHint: ptr(false)},
 		Description: "Delete a local-only (desk:) project with its sections, tasks and comments, on this computer only. " +
 			"Only local-only projects are looked at (Asana projects are never matched, nor changed). Use it only when the user asks for it; " +
 			"dry_run tells what would be deleted. What is deleted is kept in a backup the user can restore in the TUI. " +

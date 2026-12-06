@@ -17,6 +17,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/pullreq"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/imageview"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
@@ -62,6 +63,8 @@ type Deps struct {
 	DeskPoll time.Duration
 	// Agent is [agent] of the settings, to ask about a task (ask.go, Issue #173).
 	Agent AgentDeps
+	// Lang is the display language (#184; the zero value is Japanese).
+	Lang i18n.Lang
 }
 
 type pane int
@@ -185,7 +188,8 @@ type Model struct {
 	deps Deps
 	ctx  context.Context
 	st   styles
-	dark bool // terminal background
+	dark bool      // terminal background
+	lang i18n.Lang // display language (Deps.Lang)
 
 	width, height int
 	focus         pane
@@ -293,6 +297,7 @@ func New(ctx context.Context, deps Deps) *Model {
 	m := &Model{
 		deps:        deps,
 		ctx:         ctx,
+		lang:        deps.Lang,
 		st:          newStyles(true, deps.Accent),
 		focus:       paneList,
 		scopes:      []scope{{kind: scopeMyTasks, name: "My Tasks"}},

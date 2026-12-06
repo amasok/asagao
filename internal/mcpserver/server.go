@@ -20,6 +20,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/privfile"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
@@ -130,6 +131,9 @@ type Server struct {
 	// are the confirms its dry runs gave.
 	githubSends    callWindow
 	githubConfirms confirms
+	// Lang is the language of the notes and errors of the results (#184; the zero value is
+	// Japanese). The descriptions of the tools stay in English.
+	Lang i18n.Lang
 }
 
 // remote is how the tools reach Asana (Server.Remote, or one that never connects). The
