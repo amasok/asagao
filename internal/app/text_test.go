@@ -197,6 +197,11 @@ func TestAskTextInEnglish(t *testing.T) {
 			t.Errorf("%v: MCP's prompt:\n%s", l, mcp)
 		}
 	}
+	long := askDetail(300, 1000) // English's words fit the limit too
+	long.Notes = strings.Repeat("n", MaxAskText)
+	if s := askText(i18n.En, long, nil, "q", AskInput{}, "n3"); len(s) > MaxAskText || !strings.HasSuffix(s, "ASAGAO-TASK-n3>>>\n") {
+		t.Errorf("a long task in English: %d bytes", len(s))
+	}
 	if _, err := AskQuestion(" "); !i18n.HasJapanese(i18n.Message(i18n.Ja, err)) || i18n.HasJapanese(i18n.Message(i18n.En, err)) {
 		t.Errorf("AskQuestion: %v", err)
 	}
