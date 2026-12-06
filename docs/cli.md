@@ -204,7 +204,7 @@ $ asagao task field 1209000000000031 PR --append https://github.com/o/r/pull/2 -
 ```
 $ asagao pr show amasok/asagao#131
 amasok/asagao#131 決済の API にタイムアウトを付ける  [オープン]
-  作った人 @kosuke · ブランチ eng-42-pay-timeout · CI 失敗
+  作った人 @dave · ブランチ eng-42-pay-timeout · CI 失敗
   https://github.com/amasok/asagao/pull/131
   タスク: 1204567890123456 決済の API にタイムアウトを付ける
 レビュー:

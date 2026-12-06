@@ -230,12 +230,12 @@ The letters of the `space` menu are all taken, so send and copy use the symbol `
 | `g` | Search Asana too (after entering words with `/`; [Finding tasks the cache lacks](sync.md#finding-tasks-the-cache-lacks)) | |
 | `v` / `z` | Switch the view (list → board → timeline → calendar) / detail full screen | `v` / `z` |
 | `\|` | What to group by (section, a single-select custom field, assignee; remembered per project; local projects by section only) | `\|` |
-| `-` / `_` / `+` | Collapse / open this section / collapse all / open all (`=` works for `+` too) | The same |
+| `-` / `_` / `+` | Collapse or open this section / collapse all / open all (`=` works for `+` too) | The same |
 | `b` / `<` / `>` | Hide the project list / narrow the detail / widen it | The same |
-| `V` / `*` | Mark / unmark / mark or unmark all tasks shown ([Bulk actions](#bulk-actions)) | The same |
+| `V` / `*` | Mark or unmark / mark or unmark all tasks shown ([Bulk actions](#bulk-actions)) | The same |
 | `&` | Mark / unmark all visible tasks in the section (group) under the cursor | `ctrl+v` |
 | | Mark and move down / up (holding it marks a range) | `J` / `K` (`shift+↓` / `shift+↑`) |
-| `R` / `Y` | (In the inbox) mark a notification read / unread / mark all read | `R` |
+| `R` / `Y` | (In the inbox) mark a notification read or unread / mark all read | `R` |
 
 #### Project
 
@@ -780,7 +780,7 @@ Opened by choosing it in the "◇ GitHub" part at the end of the sidebar. These 
 (Choose where to send "#123 を直す手順"; ★ マイタスク is My Tasks.)
 
 - The send-to-GitHub confirmation shows the destination, the form, Status and due date, the number of subtasks turned into the body's checklist, the number of comments not sent, and "送ると、この Project を見られる人に見えます。" (once sent, it is visible to people who can see this Project). Offline, it adds "次の同期で GitHub に送ります" (sent to GitHub on the next sync).
-- Once sent, the local row becomes `⇡ … → ◇ owner/number`, and a temporary Item with `⇡` shows in the Project's list and board. Once sent, it leaves local. While it is being sent, the local task cannot be changed.
+- As soon as it is sent, the local row becomes `⇡ … → ◇ owner/number`, and a temporary Item with `⇡` shows in the Project's list and board. Once sent, it leaves local. While it is being sent, the local task cannot be changed.
 - A task that came back without knowing the result of sending shows "GitHub にあるかもしれません" (it may be in GitHub). Sending it again to the same Project as before searches GitHub before sending.
 - Deleting a local task or project (`space Z`) shows "消しますか？" (delete?), what will be removed ("「作業メモ」とタスク 12 件", "作業メモ" and 12 tasks), and "Asana には残っていません。消したものは「⌂ 手元の動き」から戻せます" (it is not in Asana; what you delete can be restored from "⌂ 手元の動き", local activity). It cannot be deleted when it includes tasks being sent.
 
