@@ -9,7 +9,7 @@ var (
 	tDefaultProjectName = i18n.New("作業メモ", "Work notes")
 	tFirstSectionName   = i18n.New("無題のセクション", "Untitled section")
 
-	tMemoName      = i18n.New("「%s」のメモ", "Notes of \"%s\"")
+	tMemoName      = i18n.New("「%s」のメモ", "Notes on \"%s\"")
 	tMemoNotesGH   = i18n.New("GitHub に送ったタスク: %s", "Task sent to GitHub: %s")
 	tMemoNotesAsan = i18n.New("Asana に上げたタスク: %s", "Task sent to Asana: %s")
 
@@ -31,11 +31,11 @@ var (
 	tDroppedOptionGone   = i18n.New("使えない選択肢", "option not usable")
 	tDroppedReadOnly     = i18n.New("変えられないフィールド", "read-only field")
 	tDroppedDetached     = i18n.New("外れたフィールド", "detached field")
-	tDroppedSubtask      = i18n.New("サブタスクの値", "subtask's value")
+	tDroppedSubtask      = i18n.New("サブタスクの値", "a subtask's value")
 	tDroppedOtherProject = i18n.New("サブタスクを入れないプロジェクトのフィールド", "field of a project the subtask is not in")
 	tDroppedOther        = i18n.New("送れない値", "value that cannot be sent")
 
-	tNotAuthor   = i18n.New("ほかの書き手の発言です", "it was written by another writer")
+	tNotAuthor   = i18n.New("ほかの書き手の発言です", "it was written by someone else")
 	tEmptyName   = i18n.New("名前が空です", "the name is empty")
 	tTooLong     = i18n.New("長すぎます", "too long")
 	tCommentLong = i18n.New("コメントが%w（%d 文字まで、%d 文字あります）", "the comment is %w (up to %d characters, it has %d)")

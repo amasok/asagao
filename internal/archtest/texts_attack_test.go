@@ -225,7 +225,7 @@ func f() {
 }
 `
 	fset, f := parseSrc(t, src)
-	got := japaneseLiterals(fset, f)
+	got := japaneseLiterals(fset, f, nil)
 	wantLines := []string{"10", "11", "12", "14", "17", "18", "20", "22", "23", "24"}
 	var gotLines []string
 	for _, g := range got {
@@ -256,13 +256,19 @@ func f() {
 }
 `
 	fset, f := parseSrc(t, src)
-	got := japaneseLiterals(fset, f)
+	got := japaneseLiterals(fset, f, []string{"明日", "分"})
 	if len(got) != 2 || !strings.Contains(got[0], ":6:") || !strings.Contains(got[1], ":7:") {
 		t.Errorf("got %q, want lines 6 and 7", got)
 	}
-	for _, w := range inputWords {
-		if slices.Contains(japaneseAllowed, w) {
-			t.Errorf("%q is in both tables: English could quote it", w)
+	// in a package whose input words they are not, they are display words: found
+	if got := japaneseLiterals(fset, f, nil); len(got) != 4 {
+		t.Errorf("without input words: %q, want all 4", got)
+	}
+	for p, ws := range inputWords {
+		for _, w := range ws {
+			if slices.Contains(japaneseAllowed, w) {
+				t.Errorf("%s: %q is in both tables: English could quote it", p, w)
+			}
 		}
 	}
 }
@@ -276,7 +282,7 @@ import "github.com/amasok/asagao/internal/i18n"
 var t1 = i18n.New(join("日", "本"), "x")
 `
 	fset, f := parseSrc(t, src)
-	if got := japaneseLiterals(fset, f); len(got) != 0 {
+	if got := japaneseLiterals(fset, f, nil); len(got) != 0 {
 		t.Errorf("literals inside a New call flagged: %q", got)
 	}
 }
