@@ -14,7 +14,7 @@
 <sub>The projects, tasks and people in the recording are made up ([scripts/demodata](scripts/demodata/try.sh)).</sub>
 
 > [!NOTE]
-> CLI help, the first-run messages (`auth login`, `sync`) and the MCP server are in English, and so are the [getting started, MCP, AI agent and troubleshooting pages](docs/en/README.md). The TUI, the other CLI messages and the other pages are in Japanese for now.
+> CLI help, the first-run messages (`auth login`, `sync`) and the MCP server are in English, and so are the [user guides](docs/en/README.md) (getting started, the TUI, the CLI, setup, sync, local-only tasks, GitHub, other features, MCP, AI agents, troubleshooting). The TUI and the other CLI messages are in Japanese for now.
 
 ## Features
 
@@ -85,13 +85,13 @@ The token is kept in the keychain. Where there is no keychain (Linux without Sec
 
 | | For | Start | Docs |
 |---|---|---|---|
-| TUI | Reading and changing tasks by keyboard | `asagao` | [docs/tui.md](docs/tui.md) (Japanese) |
-| CLI | Scripts, `--json` | `asagao --help` | [docs/cli.md](docs/cli.md) (Japanese) |
+| TUI | Reading and changing tasks by keyboard | `asagao` | [docs/en/tui.md](docs/en/tui.md) |
+| CLI | Scripts, `--json` | `asagao --help` | [docs/en/cli.md](docs/en/cli.md) |
 | MCP | Claude Code and other agents | `claude mcp add asana -- asagao mcp` (`--read-only` to only read) | [docs/en/mcp.md](docs/en/mcp.md), [for AI agents](docs/en/agents.md) |
 
 ## Documentation
 
-- In English: [docs/en/README.md](docs/en/README.md): getting started, the MCP server, using asagao from AI agents, and troubleshooting.
+- In English: [docs/en/README.md](docs/en/README.md): getting started, the TUI, the CLI, setup, sync and offline, local-only tasks, GitHub PRs and Projects, other features, the MCP server, using asagao from AI agents, and troubleshooting.
 - All of it, in Japanese: [docs/README.md](docs/README.md) (Japanese): each way in, sync and offline, local-only tasks, GitHub, and more.
 
 ## Contributing
