@@ -80,7 +80,7 @@ stateDiagram-v2
     Matching --> SentMark: found in Asana on the next sync
     Matching --> Local: not found
     SentMark --> [*]
-    note right of SentMark: comments not sent move to the memo named after the task
+    note right of SentMark: comments not sent move to the memo 「<name>」のメモ
 ```
 
 | State | Meaning |
@@ -114,7 +114,7 @@ All the marks and colors are in [TUI の印と色の一覧](../tui.md#印と色�
 | `⌂ 手元の動き 13` (local activity) | The sidebar | The number of AI changes not looked at yet. Gone when opened |
 | `⌂ 2/4 AI·2分`, `⌂ 会話 3` (thread; blue) | After the name of an Asana task's row | The local subtasks (completed / all) or thread attached to that task. Different from the `⌂` at the start of a row (a local task itself) |
 | `⌂ 進み具合 2` (progress), `⌂ 置き場所が見つからない 1` (place not found) | The sidebar | Asana tasks with local things attached / those of them not in the cache |
-| `⌂ AI 2分` | The right of the header | When AI last changed local data. Blue within 10 minutes, dimmed within 24 hours |
+| `⌂ AI 2分` (AI, 2 min ago) | The right of the header | When AI last changed local data. Blue within 10 minutes, dimmed within 24 hours |
 
 How they differ from `↑`:
 

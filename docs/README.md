@@ -1,6 +1,6 @@
 # asagao の文書
 
-English: [en/README.md](en/README.md) (getting started, MCP, AI agents, troubleshooting)
+English: [en/README.md](en/README.md) (getting started, setup, sync, local-only tasks, GitHub, other features, MCP, AI agents, troubleshooting)
 
 最初の 1 回の通し方 → 入り口ごと → しくみと機能 → 困ったとき、の順に並べています。初めてなら [はじめる](getting-started.md) から読んでください。
 
