@@ -59,7 +59,7 @@ var (
 	tNoMe             = i18n.New("自分のユーザー情報がローカルストアにありません。`asagao sync` を実行してください", "your user is not in the local store; run `asagao sync`")
 	tNewerSchema      = i18n.New("ローカルのストアが、この asagao より新しい版で作られています。asagao を最新の版に更新してください", "the local store was made by a newer version of asagao; update asagao to the latest version")
 
-	tUnsentCount       = i18n.New("%d 件: %w", "%d of them: %w")
+	tUnsentCount       = i18n.New("%d 件: %w", "%d unsent: %w")
 	tResetBackupFailed = i18n.New("バックアップを書き出せなかったため、初期化をやめました: %w", "the reset was stopped because the backup could not be written: %w")
 	tNoBackupDir       = i18n.New("バックアップ先がありません", "there is no place for backups")
 

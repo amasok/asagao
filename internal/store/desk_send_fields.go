@@ -317,21 +317,25 @@ func keptFieldsNow(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow, sv
 		if err != nil {
 			return "", err
 		}
-		name := tFieldNotInAsana.In(i18n.Default())
+		// A field Asana no longer has is named in the language the send was written in.
+		names := []string{tFieldNotInAsana.In(i18n.Default()), tFieldNotInAsana.In(i18n.Ja), tFieldNotInAsana.In(i18n.En)}
 		if d, err := getFieldDef(ctx, q, r.FieldGID); err == nil {
-			name = d.Name
+			names = []string{d.Name}
 			if sent, ok := sv.Fields[r.FieldGID]; ok && sameJSON(CustomFieldAPIValue(d.Type, v), sent) {
 				continue // in Asana as it is here
 			}
 		} else if !errors.Is(err, ErrNotFound) {
 			return "", err
 		}
-		head := name + ": " + r.Display + " ("
-		line := tChangedAfterSent.F(i18n.Default(), head)
-		for _, k := range sv.KeptFields {
-			if strings.HasPrefix(k, head) {
-				line = k
-				break
+		line := tChangedAfterSent.F(i18n.Default(), names[0]+": "+r.Display+" (")
+	kept:
+		for _, name := range names {
+			head := name + ": " + r.Display + " ("
+			for _, k := range sv.KeptFields {
+				if strings.HasPrefix(k, head) {
+					line = k
+					break kept
+				}
 			}
 		}
 		lines = append(lines, line)

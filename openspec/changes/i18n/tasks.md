@@ -35,7 +35,7 @@
 
 - [x] 3.1 エラーを組に。保存する文 (`last_error`) は書く時点の `Default()` で作る (design.md 5 章)
 - [x] 3.2 テスト: 英語で代表のエラーに日本語の文字がない
-- 段 3 からの申し送り: `readmodel` の表示の文 (`NotificationLabel`・`PlanUnavailableMessage`・`GitHubHeldMessage`・`InboxUnavailableMessage`・`InboxReadOnlyMessage`・`DiscardReasonBeforeChanged`) は `l` を取る。まだ移していない呼ぶ側は仮の言語: `sync` (`push.go`・`push_customtypes.go`・`brief.go` の `PlanUnavailableMessage`、`inbox.go` の包み) と `ghsync/push.go` の `HeldMessage` は `i18n.Default()`、`sync/push_fields.go` の `DiscardReasonBeforeChanged`・`app/ghfields.go`・`cli/inbox.go` は `i18n.Ja` (段 4・5・11 で拾う)。`scripts/realcheck/startmark.go` の写しは日本語の理由のまま。store が表示用の値に入れる文 (`desk_fields.go` の「Asana に無いフィールド」・`OptionNotUsable`) は読む時点の `Default()` で、段 6 以降で入り口が `l` で作る形にしてもよい
+- 段 3 からの申し送り: `readmodel` の表示の文 (`NotificationLabel`・`PlanUnavailableMessage`・`GitHubHeldMessage`・`InboxUnavailableMessage`・`InboxReadOnlyMessage`・`DiscardReasonBeforeChanged`) は `l` を取る。まだ移していない呼ぶ側は仮の言語: `sync` (`push.go`・`push_customtypes.go`・`brief.go` の `PlanUnavailableMessage`、`inbox.go` の包み) と `ghsync/push.go` の `HeldMessage` は `i18n.Default()`、`sync/push_fields.go` の `DiscardReasonBeforeChanged`・`app/ghfields.go`・`cli/inbox.go` は `i18n.Ja` (段 4・5・11 で拾う)。`scripts/realcheck/startmark.go` の写しは日本語の理由のまま。複製の既定の名前は書く時点の言語 (`Copy of <name>`) になったので、`cli/write.go` (タスクの複製のヘルプ) の「`"<name> のコピー"`」も段 12 で `mcpserver/io.go` と同じく直す。store が表示用の値に入れる文 (`desk_fields.go` の「Asana に無いフィールド」・`OptionNotUsable`) は読む時点の `Default()` で、段 6 以降で入り口が `l` で作る形にしてもよい
 
 ## 4. ほかの adapter
 
