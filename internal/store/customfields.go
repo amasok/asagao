@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/dates"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -553,15 +554,15 @@ func (s *Store) ResolveCustomField(ctx context.Context, taskGID, arg string) (Cu
 			names = append(names, f.Name)
 		}
 		if len(names) == 0 {
-			return CustomFieldView{}, fmt.Errorf("カスタムフィールド %q: このタスクにはカスタムフィールドがありません: %w", arg, ErrNotFound)
+			return CustomFieldView{}, i18n.Errorf(tFieldNoneOnTask, arg, ErrNotFound)
 		}
-		return CustomFieldView{}, fmt.Errorf("カスタムフィールド %q（このタスクのフィールド: %s）: %w", arg, strings.Join(names, ", "), ErrNotFound)
+		return CustomFieldView{}, i18n.Errorf(tFieldNotOnTask, arg, strings.Join(names, ", "), ErrNotFound)
 	}
 	var names []string
 	for _, f := range partial {
 		names = append(names, f.Name)
 	}
-	return CustomFieldView{}, fmt.Errorf("カスタムフィールド %q matches %s: %w", arg, strings.Join(names, ", "), ErrAmbiguous)
+	return CustomFieldView{}, i18n.Errorf(tFieldAmbiguous, arg, strings.Join(names, ", "), ErrAmbiguous)
 }
 
 // ParseCustomFieldValue turns user input into a value of field fieldGID. input is a string
@@ -574,7 +575,7 @@ func (s *Store) ParseCustomFieldValue(ctx context.Context, fieldGID string, inpu
 		return nil, err
 	}
 	if !d.editable() {
-		return nil, fmt.Errorf("カスタムフィールド「%s」は変更できません（%s）", d.Name, d.Type)
+		return nil, i18n.Errorf(tFieldNotEditable, d.Name, d.Type)
 	}
 	var parts []string
 	switch x := input.(type) {
@@ -606,7 +607,7 @@ func (s *Store) ParseCustomFieldValue(ctx context.Context, fieldGID string, inpu
 			parts = append(parts, fmt.Sprint(e))
 		}
 	default:
-		return nil, fmt.Errorf("カスタムフィールド「%s」に設定できない値です: %v", d.Name, input)
+		return nil, i18n.Errorf(tFieldBadInput, d.Name, input)
 	}
 	for i := range parts {
 		parts[i] = strings.TrimSpace(parts[i])
@@ -616,7 +617,7 @@ func (s *Store) ParseCustomFieldValue(ctx context.Context, fieldGID string, inpu
 		return nil, nil
 	}
 	if len(parts) > 1 && d.Type != CFMultiEnum && d.Type != CFPeople {
-		return nil, fmt.Errorf("カスタムフィールド「%s」には値を 1 つだけ指定してください", d.Name)
+		return nil, i18n.Errorf(tFieldOneValue, d.Name)
 	}
 	switch d.Type {
 	case CFText:
@@ -624,13 +625,13 @@ func (s *Store) ParseCustomFieldValue(ctx context.Context, fieldGID string, inpu
 	case CFNumber:
 		n, err := strconv.ParseFloat(strings.ReplaceAll(parts[0], ",", ""), 64)
 		if err != nil {
-			return nil, fmt.Errorf("カスタムフィールド「%s」は数値です: %q", d.Name, parts[0])
+			return nil, i18n.Errorf(tFieldNumber, d.Name, parts[0])
 		}
 		return n, nil
 	case CFDate:
 		day, err := dates.Parse(parts[0], now)
 		if err != nil {
-			return nil, fmt.Errorf("カスタムフィールド「%s」: %w", d.Name, err)
+			return nil, i18n.Errorf(tFieldError, d.Name, err)
 		}
 		return day, nil
 	case CFPeople:
@@ -648,7 +649,7 @@ func (s *Store) ParseCustomFieldValue(ctx context.Context, fieldGID string, inpu
 	}
 	// enum / multi_enum
 	if !d.OptionsKnown {
-		return nil, fmt.Errorf("カスタムフィールド「%s」の選択肢がまだ取得されていません（オンラインで同期してください）", d.Name)
+		return nil, i18n.Errorf(tFieldOptionsUnknown, d.Name)
 	}
 	var gids []string
 	for _, p := range parts {
@@ -688,9 +689,9 @@ func (d fieldDef) resolveOption(arg string) (EnumOptionView, error) {
 		for _, o := range partial {
 			ns = append(ns, o.Name)
 		}
-		return EnumOptionView{}, fmt.Errorf("「%s」の選択肢 %q matches %s: %w", d.Name, arg, strings.Join(ns, ", "), ErrAmbiguous)
+		return EnumOptionView{}, i18n.Errorf(tOptionAmbiguous, d.Name, arg, strings.Join(ns, ", "), ErrAmbiguous)
 	}
-	return EnumOptionView{}, fmt.Errorf("「%s」の選択肢 %q（選択肢: %s）: %w", d.Name, arg, strings.Join(names, ", "), ErrNotFound)
+	return EnumOptionView{}, i18n.Errorf(tOptionNotFound, d.Name, arg, strings.Join(names, ", "), ErrNotFound)
 }
 
 // --- local changes ---
@@ -721,7 +722,7 @@ func (s *Store) SetCustomFieldsLocal(ctx context.Context, taskGID string, writes
 		seen := map[string]bool{}
 		for _, w := range writes {
 			if seen[w.FieldGID] {
-				return fmt.Errorf("カスタムフィールド %s が 2 回指定されています", w.FieldGID)
+				return i18n.Errorf(tFieldTwice, w.FieldGID)
 			}
 			seen[w.FieldGID] = true
 			if !w.Confirmed {
@@ -831,7 +832,7 @@ func (s *Store) setCustomFieldTx(ctx context.Context, tx *sql.Tx, taskGID string
 			return err
 		}
 		if !d.editable() {
-			return fmt.Errorf("カスタムフィールド「%s」は変更できません（%s）", d.Name, d.Type)
+			return i18n.Errorf(tFieldNotEditable, d.Name, d.Type)
 		}
 		curValue, curDisplay, err := currentCustomField(ctx, tx, taskGID, fieldGID)
 		if err != nil {
@@ -870,7 +871,7 @@ func (s *Store) setCustomFieldTx(ctx context.Context, tx *sql.Tx, taskGID string
 		if ok, err := taskCanHaveField(ctx, tx, taskGID, fieldGID); err != nil {
 			return err
 		} else if !ok {
-			return fmt.Errorf("このタスクには「%s」がありません（そのフィールドのあるプロジェクトに入っていません）", d.Name)
+			return i18n.Errorf(tFieldNotInProject, d.Name)
 		}
 		if err := applyCustomField(ctx, tx, taskGID, fieldGID, value, display); err != nil {
 			return err
@@ -936,7 +937,7 @@ func (s *Store) setCustomFieldTx(ctx context.Context, tx *sql.Tx, taskGID string
 // check validates a value in the stored form against the field.
 func (d fieldDef) check(v any) error {
 	bad := func() error {
-		return fmt.Errorf("カスタムフィールド「%s」（%s）に設定できない値です: %v", d.Name, d.Type, v)
+		return i18n.Errorf(tFieldBadValue, d.Name, d.Type, v)
 	}
 	switch x := v.(type) {
 	case nil:
@@ -999,7 +1000,7 @@ func (d fieldDef) checkEnabled(value, current any) error {
 	cur := gidsOf(current)
 	for _, g := range gidsOf(value) {
 		if o, ok := d.option(g); ok && !o.Enabled && !slices.Contains(cur, g) {
-			return fmt.Errorf("「%s」の選択肢「%s」は無効になっているので選べません", d.Name, o.Name)
+			return i18n.Errorf(tOptionDisabled, d.Name, o.Name)
 		}
 	}
 	return nil

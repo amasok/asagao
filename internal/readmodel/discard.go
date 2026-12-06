@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // Discard is a local change dropped because its target was deleted in Asana, or because
@@ -58,16 +59,23 @@ func (d Discard) IsReset() bool {
 	return d.Reason == DiscardReasonReset || d.Reason == DiscardReasonResetReturned
 }
 
-// DiscardReasonBeforeChanged starts the Reason of a custom field change written with a
-// confirm token and dropped because Asana's value was no longer the one confirmed (Issue
-// #165); the rest says which field and what Asana has.
-const DiscardReasonBeforeChanged = "確かめたあとで"
+// DiscardReasonBeforeChanged starts, in l (the language it is stored in), the Reason of a
+// custom field change written with a confirm token and dropped because Asana's value was
+// no longer the one confirmed (Issue #165); the rest says which field and what Asana has.
+func DiscardReasonBeforeChanged(l i18n.Lang) string { return tBeforeChanged.In(l) }
 
 // ConfirmedBeforeChanged reports whether d was a confirmed custom field change dropped
 // because Asana's value changed after it was confirmed (also when read back from the
-// store, which does not keep BeforeChanged).
+// store, which does not keep BeforeChanged: the reason may be in either language).
 func (d Discard) ConfirmedBeforeChanged() bool {
-	return d.BeforeChanged || (d.Kind == outbox.KindSetCustomField && strings.HasPrefix(d.Reason, DiscardReasonBeforeChanged))
+	if d.BeforeChanged {
+		return true
+	}
+	if d.Kind != outbox.KindSetCustomField {
+		return false
+	}
+	return strings.HasPrefix(d.Reason, DiscardReasonBeforeChanged(i18n.Ja)) ||
+		strings.HasPrefix(d.Reason, DiscardReasonBeforeChanged(i18n.En))
 }
 
 // ReturnedToDesk reports whether d was a send of a local-only task that went back to the

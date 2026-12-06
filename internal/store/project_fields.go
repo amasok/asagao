@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/project"
 	"github.com/amasok/asagao/internal/domain/tag"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -251,7 +252,7 @@ func (s *Store) TeamForNewProject(ctx context.Context, team string) (string, err
 	for i, t := range teams {
 		names[i] = t.Name
 	}
-	return "", fmt.Errorf("チームを指定してください（%s）: %w", strings.Join(names, "、"), ErrAmbiguous)
+	return "", i18n.Errorf(tTeamAmbiguous, strings.Join(names, tTeamSeparator.In(i18n.Default())), ErrAmbiguous)
 }
 
 // ResolveTeam finds a team by gid, exact name (case-insensitive) or unique partial name,

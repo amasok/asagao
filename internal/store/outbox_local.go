@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/commitref"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/task"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 func init() {
@@ -143,7 +144,7 @@ func (s *Store) MoveTaskLocal(ctx context.Context, gid, projectGID, sectionGID s
 // else at the top of a section it comes from another one to.
 func (s *Store) MoveTaskAtLocal(ctx context.Context, gid, projectGID, sectionGID string, pos Position, now time.Time) error {
 	if pos.Before != "" && pos.After != "" {
-		return errors.New("前と後は、どちらか一方だけ指定してください")
+		return i18n.Errorf(tBeforeAndAfter)
 	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		if err := refuseDeleted(ctx, tx, gid, pos.Before, pos.After); err != nil {
@@ -159,7 +160,7 @@ func (s *Store) MoveTaskAtLocal(ctx context.Context, gid, projectGID, sectionGID
 				return err
 			}
 			if n == 0 || anchor == gid {
-				return fmt.Errorf("位置の目印 %s は、移動先のセクションにあるほかのタスクを指定してください", anchor)
+				return i18n.Errorf(tAnchorNotInSection, anchor)
 			}
 		}
 		var sectionName string
@@ -173,7 +174,7 @@ func (s *Store) MoveTaskAtLocal(ctx context.Context, gid, projectGID, sectionGID
 		var current string
 		err = tx.QueryRowContext(ctx, "SELECT section_gid FROM task_memberships WHERE task_gid = ? AND project_gid = ?", gid, projectGID).Scan(&current)
 		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("タスク %s はこのプロジェクトに入っていません", gid)
+			return i18n.Errorf(tTaskNotInProject, gid)
 		}
 		if err != nil {
 			return err
@@ -315,7 +316,7 @@ func (s *Store) CreateTaskLocal(ctx context.Context, nt NewTask, now time.Time) 
 // local-only task sent to Asana as it is, Issue #99).
 func createTaskTx(ctx context.Context, tx *sql.Tx, nt NewTask, completed bool, now time.Time) (string, error) {
 	if strings.TrimSpace(nt.Name) == "" {
-		return "", errors.New("タスク名が空です")
+		return "", i18n.Errorf(tTaskNameEmpty)
 	}
 	if nt.ParentGID != "" {
 		// its own workspace, else its project's (as TaskWorkspace: the 402 of a start date
@@ -335,14 +336,14 @@ func createTaskTx(ctx context.Context, tx *sql.Tx, nt NewTask, completed bool, n
 		}
 	}
 	if nt.WorkspaceGID == "" && nt.ParentGID == "" { // subtasks inherit it from the parent in Asana
-		return "", errors.New("ワークスペースが決まりません（--project または --workspace を指定してください）")
+		return "", i18n.Errorf(tNoWorkspace)
 	}
 	if err := task.CheckDates(nt.StartOn, nt.DueOn, false); err != nil {
 		return "", err
 	}
 	if nt.StartOn != "" {
 		if _, err := time.Parse(time.DateOnly, nt.StartOn); err != nil {
-			return "", fmt.Errorf("start_on は YYYY-MM-DD で書いてください: %q", nt.StartOn)
+			return "", i18n.Errorf(tStartOnFormat, nt.StartOn)
 		}
 		if err := startOnOffered(ctx, tx, nt.WorkspaceGID, now); err != nil {
 			return "", err
@@ -397,7 +398,7 @@ func (s *Store) AddCommentLocal(ctx context.Context, taskGID, text string, autho
 // AddRichCommentLocal adds a comment; htmlText (Asana rich text) is sent instead of text if set.
 func (s *Store) AddRichCommentLocal(ctx context.Context, taskGID, text, htmlText string, author UserRef, now time.Time) (string, error) {
 	if strings.TrimSpace(text) == "" {
-		return "", errors.New("コメントが空です")
+		return "", i18n.Errorf(tEmptyComment)
 	}
 	gid := newLocalGID()
 	err := s.tx(ctx, func(tx *sql.Tx) error { return addCommentLocal(ctx, tx, gid, taskGID, text, htmlText, author, now) })
@@ -457,10 +458,10 @@ func storyMarked(ctx context.Context, tx *sql.Tx, taskGID, marker string) (bool,
 // there already.
 func (s *Store) AddCommentOnceLocal(ctx context.Context, taskGID, marker string, changes map[string]any, text, htmlText string, author UserRef, now time.Time) (gid string, added bool, err error) {
 	if strings.TrimSpace(text) == "" {
-		return "", false, errors.New("コメントが空です")
+		return "", false, i18n.Errorf(tEmptyComment)
 	}
 	if !commitref.Marked(text, htmlText, marker) {
-		return "", false, errors.New("コメントに印がありません")
+		return "", false, i18n.Errorf(tCommentNoMark)
 	}
 	if len(changes) > 0 {
 		if err := task.ValidateFields(changes); err != nil {

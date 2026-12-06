@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // Sending local-only (desk) tasks and projects to Asana, and copying Asana tasks to the
@@ -94,7 +96,7 @@ type DeskSendPlace struct {
 
 // ErrDeskPlaceChanged refuses a send whose destination was taken from where the task was
 // placed when it is no longer placed there (moved meanwhile, Issue #157): nothing is queued.
-var ErrDeskPlaceChanged = errors.New("上げている間にタスクの置き場所が変わったので、上げていません。もう一度試してください")
+var ErrDeskPlaceChanged = i18n.Errorf(tDeskPlaceChanged)
 
 // DeskMove is where a local-only task went: From its desk gid To the Asana task (a
 // "local:" gid until it is created in Asana).
@@ -120,7 +122,7 @@ type DeskSendResult struct {
 
 // ErrDeskMoveWhole refuses to move an Asana task to the desk without its subtasks or its
 // comments: deleting the Asana task deletes them too, so they would be lost.
-var ErrDeskMoveWhole = errors.New("手元に移すときは、サブタスクとコメントもまとめて写します (Asana のタスクを消すと、それらも消えるため)。一部だけなら写してください")
+var ErrDeskMoveWhole = i18n.Errorf(tDeskMoveWhole)
 
 // ErrDeskCopySending refuses to copy or move to the desk a task being sent from it (a
 // local: task, not created in Asana yet): the desk task it is sent from is still there,
@@ -142,11 +144,11 @@ func (e *DeskCopySendingError) Unwrap() error { return ErrDeskCopySending }
 // ErrDeskMaybeInAsana refuses to send a task that may be in Asana already: an earlier
 // send came back without knowing whether Asana made it, and that is checked first (after
 // the next sync), so that it is not made twice.
-var ErrDeskMaybeInAsana = errors.New("Asana にできているかを確かめてから上げます。次の同期のあとにもう一度試してください")
+var ErrDeskMaybeInAsana = i18n.Errorf(tDeskMaybeInAsana)
 
 // ErrDeskSentTaken refuses to settle a desk task that may be in Asana as an Asana task
 // another desk task was sent (or settled) as: it is not both, so it is looked for again.
-var ErrDeskSentTaken = errors.New("この Asana のタスクは、ほかの手元のタスクの送り先になっています")
+var ErrDeskSentTaken = i18n.Errorf(tDeskSentTaken)
 
 // SentTaskQuery looks in Asana for a task a send may have made: named Name, created
 // (by the user) at or after Since (by this computer's clock) in Project, under Parent, or

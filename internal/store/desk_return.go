@@ -163,7 +163,7 @@ func (w *deskWrite) detach(t readmodel.DeskTaskRow, parentName string, action de
 	if err := w.moveDescendants(t.GID, project); err != nil {
 		return err
 	}
-	return w.log(action, t.GID, project, t.Name+"（親は Asana: "+parentName+"）")
+	return w.log(action, t.GID, project, tReturnedUnderAsana.F(i18n.Default(), t.Name, parentName))
 }
 
 // detachChildren detaches the subtasks of desk task parent that are still on the desk

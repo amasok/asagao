@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/timetrack"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -70,10 +71,10 @@ func getTimeEntryRow(ctx context.Context, tx *sql.Tx, gid string) (*timeEntryRow
 // validTimeEntry checks the values an entry is recorded with.
 func validTimeEntry(minutes int, enteredOn string) error {
 	if minutes < 1 || minutes > timetrack.MaxMinutes {
-		return fmt.Errorf("時間は 1 分から %s までです", timetrack.Format(timetrack.MaxMinutes))
+		return i18n.Errorf(tTimeRange, timetrack.Format(timetrack.MaxMinutes))
 	}
 	if _, err := time.Parse(time.DateOnly, enteredOn); err != nil {
-		return fmt.Errorf("日付 %q は YYYY-MM-DD で書いてください", enteredOn)
+		return i18n.Errorf(tEnteredOnShape, enteredOn)
 	}
 	return nil
 }

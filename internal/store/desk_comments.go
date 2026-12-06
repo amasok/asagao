@@ -2,11 +2,11 @@ package store
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -14,7 +14,7 @@ import (
 // (Issue #151): comments whose task_gid is the Asana task's gid, which only who wrote
 // them may change (desk.CanEditComment, desk.CanDeleteComment).
 
-var errEmptyComment = errors.New("コメントが空です")
+var errEmptyComment = i18n.Errorf(tEmptyComment)
 
 // DeskAddComment adds a comment to a local-only task, or to the thread of Asana task task
 // (in the cache; desk.IsAnchor), and returns its gid.

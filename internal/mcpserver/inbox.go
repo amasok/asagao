@@ -57,10 +57,10 @@ func (s *Server) listInbox(ctx context.Context, _ *mcp.CallToolRequest, in ListI
 	out := InboxOutput{Available: v.State.Available(), Notifications: v.Notifications, Unread: v.Unread, Recent: v.Recent}
 	switch {
 	case !out.Available:
-		out.Notice = readmodel.InboxUnavailableMessage(v.State, s.AuthScopes)
+		out.Notice = readmodel.InboxUnavailableMessage(s.Lang, v.State, s.AuthScopes)
 		out.Notifications = []readmodel.Notification{}
 	case v.State.WriteForbidden:
-		out.Notice = readmodel.InboxReadOnlyMessage(s.AuthScopes)
+		out.Notice = readmodel.InboxReadOnlyMessage(s.Lang, s.AuthScopes)
 	}
 	return nil, out, nil
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -72,7 +73,7 @@ func (s *Store) UpdateProjectBriefLocal(ctx context.Context, projectGID string, 
 			return ErrBriefUnavailable
 		}
 		if e.Delete && cur.state != BriefAvailable {
-			return fmt.Errorf("ブリーフ: %w", ErrNotFound)
+			return i18n.Errorf(tBrief, ErrNotFound)
 		}
 		op, err := findBriefOp(ctx, tx, projectGID)
 		if err != nil {
@@ -129,7 +130,7 @@ func briefStr(m map[string]any, k string) string { v, _ := m[k].(string); return
 
 // ErrBriefUnavailable: Asana does not give the project's brief (its plan, or the preview
 // API refused it), so it cannot be changed here.
-var ErrBriefUnavailable = errors.New("このプロジェクトのブリーフは Asana から取得できないため、変更できません")
+var ErrBriefUnavailable = i18n.Errorf(tBriefUnavailable)
 
 // findBriefOp returns the brief entry of a project that a new change folds into: one
 // waiting to be sent or in conflict (not one being sent, nor a failed one).

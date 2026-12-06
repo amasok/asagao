@@ -15,6 +15,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -133,7 +134,7 @@ func (s *Store) QueueGitHubSend(ctx context.Context, in readmodel.GitHubSend, no
 		}
 		if maybe { // it may be there: looked for before it is made again
 			if _, err := w.exec(`UPDATE outbox SET verify = 1, attempts = 1, sent_at = ?1, last_sent_at = ?1,
-				last_error = 'GitHub にできているかを確かめてから送ります' WHERE id = ?2`, w.at, op.ID); err != nil {
+				last_error = ?3 WHERE id = ?2`, w.at, op.ID, tGitHubMaybeMade.In(i18n.Default())); err != nil {
 				return err
 			}
 		}

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // The files the desk keeps what it deletes and what it overwrites in (Issue #99, design.md
@@ -75,7 +76,7 @@ func regularBackup(path string) (int64, error) {
 		return 0, err
 	}
 	if !fi.Mode().IsRegular() {
-		return 0, fmt.Errorf("バックアップのファイル %s がふつうのファイルではありません (シンボリックリンクなど)。どけてからやり直してください", path)
+		return 0, i18n.Errorf(tBackupNotRegular, path)
 	}
 	return fi.Size(), nil
 }
@@ -110,7 +111,7 @@ func turnOver(dir, name string, line []byte) error {
 // (or overwrite) what it was to keep.
 func (s *Store) DeskAppendBackup(dir, name string, line []byte) (string, error) {
 	if dir == "" {
-		return "", errors.New("バックアップ先 (backups) が決まっていません")
+		return "", i18n.Errorf(tBackupDirUnset)
 	}
 	if name == "" || name != filepath.Base(name) || strings.HasPrefix(name, ".") {
 		return "", fmt.Errorf("backup file %q: not a file name", name)
@@ -140,7 +141,7 @@ func (s *Store) DeskAppendBackup(dir, name string, line []byte) (string, error) 
 		return "", err
 	} else if li, err := os.Lstat(path); err != nil || !os.SameFile(fi, li) {
 		f.Close()
-		return "", fmt.Errorf("バックアップのファイル %s が書く間に差し替えられました", path)
+		return "", i18n.Errorf(tBackupReplaced, path)
 	}
 	if err := f.Chmod(0o600); err != nil { // a file made by hand keeps no wider mode
 		f.Close()
@@ -164,7 +165,7 @@ func (s *Store) DeskAppendBackup(dir, name string, line []byte) (string, error) 
 // first (none when there is no such file yet). Empty lines are left out.
 func (s *Store) DeskReadBackup(dir, name string) ([][]byte, error) {
 	if dir == "" {
-		return nil, errors.New("バックアップ先 (backups) が決まっていません")
+		return nil, i18n.Errorf(tBackupDirUnset)
 	}
 	if name == "" || name != filepath.Base(name) || strings.HasPrefix(name, ".") {
 		return nil, fmt.Errorf("backup file %q: not a file name", name)

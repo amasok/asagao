@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -81,10 +82,10 @@ func loadInbox(ctx context.Context, st *Local, unread bool, limit int, scopes []
 	out := inboxOutput{Available: v.State.Available(), Notifications: v.Notifications, Unread: v.Unread, Recent: v.Recent}
 	switch {
 	case !out.Available:
-		out.Notice = readmodel.InboxUnavailableMessage(v.State, scopes)
+		out.Notice = readmodel.InboxUnavailableMessage(i18n.Ja, v.State, scopes)
 		out.Notifications = []readmodel.Notification{}
 	case v.State.WriteForbidden:
-		out.Notice = readmodel.InboxReadOnlyMessage(scopes)
+		out.Notice = readmodel.InboxReadOnlyMessage(i18n.Ja, scopes)
 	}
 	return out, nil
 }
@@ -171,7 +172,7 @@ func printNotifications(w io.Writer, ns []readmodel.Notification, now time.Time)
 			mark += "↑"
 		}
 		rows = append(rows, []string{mark, notificationTime(n.CreatedAt, now), n.ActorName,
-			readmodel.NotificationLabel(n.Subtype), n.TargetName, clipText(n.Text, 50), n.GID})
+			readmodel.NotificationLabel(i18n.Ja, n.Subtype), n.TargetName, clipText(n.Text, 50), n.GID})
 	}
 	printTable(w, rows)
 }

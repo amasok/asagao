@@ -4,12 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"time"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -55,7 +55,7 @@ func (s *Store) ResetWithBackup(ctx context.Context, backupDir string, upTo int6
 	for _, op := range ops {
 		if upTo != AnyUnsent && op.ID > upTo {
 			res.Unsent = len(ops)
-			return res, fmt.Errorf("%d 件: %w", len(ops), ErrUnsentChanges)
+			return res, i18n.Errorf(tUnsentCount, len(ops), ErrUnsentChanges)
 		}
 	}
 	discarded, err := s.RecentDiscards(ctx, -1)
@@ -67,20 +67,20 @@ func (s *Store) ResetWithBackup(ctx context.Context, backupDir string, upTo int6
 		account, _ := s.SyncState(ctx, keyMeGID)
 		path, err := writeResetBackup(backupDir, ResetBackup{CreatedAt: formatTime(now), Account: account, Outbox: ops, Discarded: discarded}, now)
 		if err != nil {
-			return res, fmt.Errorf("バックアップを書き出せなかったため、初期化をやめました: %w", err)
+			return res, i18n.Errorf(tResetBackupFailed, err)
 		}
 		res.BackupPath = path
 	}
 	res.Unsent, err = s.ResetUpTo(ctx, upTo, now)
 	if errors.Is(err, ErrUnsentChanges) { // queued after we looked (another process)
-		return res, fmt.Errorf("%d 件: %w", res.Unsent, err)
+		return res, i18n.Errorf(tUnsentCount, res.Unsent, err)
 	}
 	return res, err
 }
 
 func writeResetBackup(dir string, b ResetBackup, now time.Time) (string, error) {
 	if dir == "" {
-		return "", errors.New("バックアップ先がありません")
+		return "", i18n.Errorf(tNoBackupDir)
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err

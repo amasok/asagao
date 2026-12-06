@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -90,13 +91,15 @@ func inboxStateFor(err error) readmodel.InboxState {
 	return st
 }
 
-// InboxUnavailableMessage is readmodel.InboxUnavailableMessage.
+// InboxUnavailableMessage is readmodel.InboxUnavailableMessage in i18n.Default().
 func InboxUnavailableMessage(st readmodel.InboxState, scopes []string) string {
-	return readmodel.InboxUnavailableMessage(st, scopes)
+	return readmodel.InboxUnavailableMessage(i18n.Default(), st, scopes)
 }
 
-// InboxReadOnlyMessage is readmodel.InboxReadOnlyMessage.
-func InboxReadOnlyMessage(scopes []string) string { return readmodel.InboxReadOnlyMessage(scopes) }
+// InboxReadOnlyMessage is readmodel.InboxReadOnlyMessage in i18n.Default().
+func InboxReadOnlyMessage(scopes []string) string {
+	return readmodel.InboxReadOnlyMessage(i18n.Default(), scopes)
+}
 
 // fetchNotificationTargets fetches tasks that notifications are about but the sync did not
 // bring (keep: tasks already fetched by this sync), newest notifications first: on a full

@@ -9,6 +9,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/plan"
 	domaintask "github.com/amasok/asagao/internal/domain/task"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -70,7 +71,7 @@ func (s *Pusher) customTypeRefused(ctx context.Context, op outbox.Op, p outbox.U
 		if ws, wsErr := s.Store.TaskWorkspace(ctx, op.TaskGID); wsErr == nil {
 			_, _ = recordPlanRefusal(ctx, s.Store, s.clock(), plan.CustomTypes, ws, err) // per workspace, for a while (plan.go)
 		}
-		return &customTypeWithdrawn{reason: readmodel.PlanUnavailableMessage(plan.CustomTypes), err: err}
+		return &customTypeWithdrawn{reason: readmodel.PlanUnavailableMessage(i18n.Default(), plan.CustomTypes), err: err}
 	case http.StatusBadRequest, http.StatusForbidden, http.StatusUnprocessableEntity:
 		return &customTypeWithdrawn{reason: errCustomTypeUnsupported, err: err}
 	}

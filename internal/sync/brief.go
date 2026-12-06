@@ -9,6 +9,7 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/plan"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/ui/format"
@@ -188,7 +189,7 @@ func (s briefs) briefRefusal(ctx context.Context, projectGID string, err error) 
 				return serr
 			}
 		}
-		return fmt.Errorf("%s: %w", readmodel.PlanUnavailableMessage(plan.ProjectBrief), err)
+		return fmt.Errorf("%s: %w", readmodel.PlanUnavailableMessage(i18n.Default(), plan.ProjectBrief), err)
 	case isForbidden(err):
 		if serr := s.Store.SaveProjectOverview(ctx, projectGID, nil, readmodel.BriefUnavailable, nil, s.clock()); serr != nil {
 			return serr

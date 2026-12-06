@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -262,13 +263,13 @@ func attachmentPath(op Op) string {
 // changes of a task are one entry; changing back to the parent it had removes it.
 func (s *Store) SetParentLocal(ctx context.Context, gid, parent string, pos Position, now time.Time) error {
 	if gid == parent {
-		return errors.New("タスクを自分自身のサブタスクにはできません")
+		return i18n.Errorf(tSubtaskSelf)
 	}
 	if parent == "" && !pos.IsZero() {
-		return errors.New("親タスクを外すときは、位置 (前・後) を指定できません")
+		return i18n.Errorf(tUnparentPosition)
 	}
 	if pos.Before != "" && pos.After != "" {
-		return errors.New("前と後は、どちらか一方だけ指定してください")
+		return i18n.Errorf(tBeforeAndAfter)
 	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		if err := refuseDeleted(ctx, tx, gid, parent, pos.Before, pos.After); err != nil {
@@ -299,7 +300,7 @@ func (s *Store) SetParentLocal(ctx context.Context, gid, parent string, pos Posi
 				return err
 			}
 			if n > 0 {
-				return errors.New("タスクを自分のサブタスクの下には移せません")
+				return i18n.Errorf(tSubtaskUnderOwn)
 			}
 		}
 		for _, anchor := range []string{pos.Before, pos.After} {
@@ -315,7 +316,7 @@ func (s *Store) SetParentLocal(ctx context.Context, gid, parent string, pos Posi
 				return err
 			}
 			if p != parent || anchor == gid {
-				return fmt.Errorf("位置の目印 %s は、新しい親のほかのサブタスクを指定してください", anchor)
+				return i18n.Errorf(tAnchorNotSibling, anchor)
 			}
 		}
 		if current == parent && pos.IsZero() {
@@ -441,7 +442,7 @@ func refuseDeleted(ctx context.Context, tx *sql.Tx, gids ...string) error {
 			return err
 		}
 		if n > 0 {
-			return fmt.Errorf("タスク %s は削除を送る予定です (取り消すには outbox の削除を取り消してください)", g)
+			return i18n.Errorf(tTaskDeleting, g)
 		}
 	}
 	return nil
@@ -511,7 +512,7 @@ func (s *Store) ResolveMoveNear(ctx context.Context, taskGID, project, anchor st
 	}
 	err = s.db.QueryRowContext(ctx, "SELECT section_gid FROM task_memberships WHERE task_gid = ? AND project_gid = ?", anchor, projectGID).Scan(&sectionGID)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && sectionGID == "") {
-		return "", "", fmt.Errorf("位置の目印 %s は、このプロジェクトのセクションに入っていません", anchor)
+		return "", "", i18n.Errorf(tAnchorNoSection, anchor)
 	}
 	return projectGID, sectionGID, err
 }

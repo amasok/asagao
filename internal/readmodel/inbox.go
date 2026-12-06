@@ -1,6 +1,10 @@
 package readmodel
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/amasok/asagao/internal/i18n"
+)
 
 // Inbox availability (InboxState.Status), as sync records it.
 const (
@@ -55,31 +59,32 @@ type NotificationFilter struct {
 	Limit      int
 }
 
-// NotificationLabel says in a few words what kind of activity a notification reports.
-func NotificationLabel(subtype string) string {
+// NotificationLabel says in a few words, in l, what kind of activity a notification
+// reports.
+func NotificationLabel(l i18n.Lang, subtype string) string {
 	switch subtype {
 	case "comment_added":
-		return "コメント"
+		return tNoteComment.In(l)
 	case "assigned":
-		return "担当に設定"
+		return tNoteAssigned.In(l)
 	case "unassigned":
-		return "担当から外す"
+		return tNoteUnassigned.In(l)
 	case "marked_complete":
-		return "完了"
+		return tNoteCompleted.In(l)
 	case "marked_incomplete":
-		return "未完了に戻す"
+		return tNoteIncomplete.In(l)
 	case "due_date_changed", "due_today", "due_soon", "due_date_approaching":
-		return "期日"
+		return tNoteDue.In(l)
 	case "liked", "comment_liked":
-		return "いいね"
+		return tNoteLiked.In(l)
 	case "collaborator_added", "follower_added":
-		return "フォロワーに追加"
+		return tNoteFollower.In(l)
 	case "added_to_project":
-		return "プロジェクトに追加"
+		return tNoteProject.In(l)
 	case "mentioned", "mention":
-		return "メンション"
+		return tNoteMention.In(l)
 	case "attachment_added":
-		return "添付"
+		return tNoteAttachment.In(l)
 	case "":
 		return ""
 	}

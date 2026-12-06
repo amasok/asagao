@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -262,7 +263,7 @@ func keepRows(keep func(readmodel.DeskRows) error, rows readmodel.DeskRows) erro
 		return nil
 	}
 	if err := keep(rows); err != nil {
-		return fmt.Errorf("消すものを書き残せなかったため、消していません: %w", err)
+		return i18n.Errorf(tDeleteNotKept, err)
 	}
 	return nil
 }

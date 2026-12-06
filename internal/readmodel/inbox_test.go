@@ -3,6 +3,8 @@ package readmodel
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 func TestInboxStateAvailable(t *testing.T) {
@@ -78,7 +80,7 @@ func TestNotificationLabel(t *testing.T) {
 		{"name_changed_twice", "name changed twice"},
 		{"x", "x"},
 	} {
-		if got := NotificationLabel(tc.subtype); got != tc.want {
+		if got := NotificationLabel(i18n.Ja, tc.subtype); got != tc.want {
 			t.Errorf("NotificationLabel(%q) = %q, want %q", tc.subtype, got, tc.want)
 		}
 	}

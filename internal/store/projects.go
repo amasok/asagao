@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -11,6 +10,7 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/project"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -72,10 +72,10 @@ func (s *Store) StatusUpdates(ctx context.Context, projectGID string) ([]StatusU
 // CreateStatusLocal adds a status update to a project and queues it (offline too).
 func (s *Store) CreateStatusLocal(ctx context.Context, projectGID, statusType, title, text, htmlText string, author UserRef, now time.Time) (string, error) {
 	if !project.IsStatusType(statusType) {
-		return "", fmt.Errorf("status は on_track / at_risk / off_track / on_hold / complete のどれかです（%q）", statusType)
+		return "", i18n.Errorf(tStatusType, statusType)
 	}
 	if strings.TrimSpace(text) == "" {
-		return "", errors.New("本文が空です")
+		return "", i18n.Errorf(tStatusTextEmpty)
 	}
 	gid := newLocalGID()
 	err := s.tx(ctx, func(tx *sql.Tx) error {
