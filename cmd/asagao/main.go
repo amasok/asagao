@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+
 	"github.com/amasok/asagao/internal/cli"
 	"github.com/amasok/asagao/internal/config"
 	"github.com/amasok/asagao/internal/store"
@@ -24,5 +26,6 @@ func wiring() cli.Wiring {
 		Actor:       wire.CLIActor,
 		LoginHelp:   wire.LoginHelp,
 		Asker:       wire.Asker,
+		Getenv:      os.Getenv,
 	}
 }
