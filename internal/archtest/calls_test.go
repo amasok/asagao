@@ -397,3 +397,84 @@ func f(st S) *usecase.Tasks {
 		t.Errorf("found %q, want %q", got, want)
 	}
 }
+
+// setDefaultFile is the only file that may set the language of Error() (i18n.SetDefault):
+// the root decides the language once (a.decideLang, design.md chapter 4). Tests are not
+// checked.
+const setDefaultFile = "internal/cli/root.go"
+
+func TestOnlyTheRootSetsTheLanguage(t *testing.T) {
+	g := loadModule(t)
+	fset := token.NewFileSet()
+	var bad []string
+	for _, p := range g.packages() {
+		for _, name := range g.pkgs[p].files {
+			f, err := parser.ParseFile(fset, filepath.Join(g.pkgs[p].dir, name), nil, parser.SkipObjectResolution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if p+"/"+name == setDefaultFile {
+				continue
+			}
+			bad = append(bad, setDefaultCalls(fset, f)...)
+		}
+	}
+	report(t, bad, "i18n.SetDefault called outside "+setDefaultFile+" (the language is decided there, by a.decideLang):")
+}
+
+// setDefaultCalls returns "file:line: i18n.SetDefault" for each use of i18n.SetDefault in f.
+func setDefaultCalls(fset *token.FileSet, f *ast.File) []string {
+	name := i18nName(f)
+	if name == "" {
+		return nil
+	}
+	var out []string
+	ast.Inspect(f, func(n ast.Node) bool {
+		sel, ok := n.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		if id, ok := sel.X.(*ast.Ident); ok && id.Name == name && sel.Sel.Name == "SetDefault" {
+			out = append(out, where(fset, sel.Pos())+": "+name+".SetDefault")
+		}
+		return true
+	})
+	return out
+}
+
+func TestSetDefaultCallsAreFound(t *testing.T) {
+	const src = `package x
+
+import lang "github.com/amasok/asagao/internal/i18n"
+
+func f() {
+	lang.SetDefault(lang.En)
+	set := lang.SetDefault
+	set(lang.Ja)
+}
+`
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "/m/internal/x/x.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := setDefaultCalls(fset, f)
+	want := []string{"internal/x/x.go:6: lang.SetDefault", "internal/x/x.go:7: lang.SetDefault"}
+	if !slices.Equal(got, want) {
+		t.Errorf("found %q, want %q", got, want)
+	}
+	// A file that sets the language is found in the module (the root does).
+	g := loadModule(t)
+	p, name := filepath.Split(setDefaultFile)
+	pkg := g.pkgs[strings.TrimSuffix(p, "/")]
+	if pkg == nil || !slices.Contains(pkg.files, name) {
+		t.Fatalf("%s is not in the module", setDefaultFile)
+	}
+	rf, err := parser.ParseFile(fset, filepath.Join(pkg.dir, name), nil, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(setDefaultCalls(fset, rf)) == 0 {
+		t.Errorf("%s does not call i18n.SetDefault", setDefaultFile)
+	}
+}

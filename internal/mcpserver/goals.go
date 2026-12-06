@@ -55,19 +55,19 @@ func (s *Server) addGoalTools(srv *mcp.Server) {
 	ctx := context.Background()
 	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true}
 	if s.goals().Available(ctx) {
-		addTool(srv, &mcp.Tool{Name: "list_goals", Annotations: readOnly,
+		addTool(s, srv, &mcp.Tool{Name: "list_goals", Annotations: readOnly,
 			Description: "List the workspace's goals: status (green/yellow/red while open; achieved, partial, missed or dropped once closed), " +
 				"progress (metric), time period, owner. Also lists the time periods (fiscal years, halves, quarters) to narrow by. " +
 				"A metric of kind percentage keeps its values as fractions (target 1 is 100%)."}, s.listGoals)
-		addTool(srv, &mcp.Tool{Name: "get_goal", Annotations: readOnly,
+		addTool(s, srv, &mcp.Tool{Name: "get_goal", Annotations: readOnly,
 			Description: "Get a goal: its description (Markdown), status, progress, time period, owner, " +
 				"and what supports it (subgoals, projects, portfolios, tasks). " +
 				"A metric of kind percentage keeps its values as fractions (target 1 is 100%)."}, s.getGoal)
 	}
 	if s.goals().PortfoliosAvailable(ctx) {
-		addTool(srv, &mcp.Tool{Name: "list_portfolios", Annotations: readOnly,
+		addTool(s, srv, &mcp.Tool{Name: "list_portfolios", Annotations: readOnly,
 			Description: "List my portfolios (Asana's API shows only the portfolios I own) with their latest status."}, s.listPortfolios)
-		addTool(srv, &mcp.Tool{Name: "get_portfolio", Annotations: readOnly,
+		addTool(s, srv, &mcp.Tool{Name: "get_portfolio", Annotations: readOnly,
 			Description: "Get a portfolio: the projects and portfolios in it, each with its latest status, owner and due date. " +
 				"Projects can then be read with get_project."}, s.getPortfolio)
 	}

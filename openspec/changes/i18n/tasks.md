@@ -12,13 +12,13 @@
 
 触るファイル: `internal/i18n/i18n.go`・`detect.go`・`errors.go`・`i18n_test.go` (新)、`internal/settings/settings.go` (`UIConfig.Language`)、`internal/config/config.go` (`Default`・`validate`)、`internal/cli/root.go` (`Wiring.Getenv`、`a.decideLang`、`PersistentPreRunE`)、`internal/cli/hook.go` (`a.decideLang` を呼ぶ)、`internal/cli/tui.go` (`tui.Deps.Lang`)、`internal/cli/mcp.go` (`Server.Lang`)、`internal/tui/model.go` (`Deps.Lang`・`Model.lang`)、`internal/mcpserver/server.go` (`Server.Lang`)、`internal/mcpserver/schema.go` (`addTool` でエラーを `i18n.Message` に)、`internal/testguard/testguard.go` (`ASAGAO_LANG=ja`)、`internal/archtest/rules_test.go` (`layers`)、`internal/archtest/calls_test.go` (`SetDefault` は cli/root.go だけ)、`internal/archtest/texts_test.go` (新)、`docs/design/architecture.md`、`CLAUDE.md`・`AGENTS.md` (`ui/format` の説明と `internal/i18n` の行)
 
-- [ ] 1.1 `i18n`: `Lang`・`Text`・`New`・`NewN`・`In`・`F`・`N`・`Weekday`・`HasJapanese` (design.md 3.1 の範囲)・`SetDefault`・`Default` (atomic)・登録表と `Problems` (本体は `problems(list)`)。テスト: `%[2]s`・`%w` を含む引数の比べ方、`NewN` の 1 と 2、`problems` がそれぞれの誤りを見つける、`HasJapanese` が `…`・`→`・`✓` を拾わない
-- [ ] 1.2 `Detect`: design.md 2 章の順番。段 1〜13 は `auto` を `Ja` にする (切り替えは段 14 の 1 行)。テスト: `ASAGAO_LANG`・設定・`LC_ALL`・`LC_MESSAGES`・`LANG` の組み合わせ、`ja-JP`・`ja_JP.UTF-8`・`C`・空・知らない値 (段 14 の振る舞いはロケールに従う関数を別に置いて確かめる)
-- [ ] 1.3 `Error`・`Errorf`・`Message`: `%w` の位置で相手を決める (先頭・途中・2 つ)、`Unwrap`、`Message` は外が `Localize` を持たなければ `Error()`。`errors.Is`・`As` が効く
-- [ ] 1.4 `[ui] language` (`auto`・`ja`・`en`・空) と `validate` のエラー。テスト
-- [ ] 1.5 `a.decideLang` で決めて `a.lang`・`SetDefault`、TUI と MCP に渡す。`hook` も呼ぶ。`testguard` が `ASAGAO_LANG=ja` を置く。MCP の `addTool` の包み。テスト: `ASAGAO_LANG=en` で root を動かすと `a.lang` が英語、設定の `language = "ja"` と `ASAGAO_LANG=en` では英語
-- [ ] 1.6 archtest: `layers`、`SetDefault` の呼び出し場所、`texts_test.go` (登録表の検査、`i18n.New` を呼ぶパッケージの import の漏れ、`New`・`NewN` はパッケージの変数の宣言の中だけ、`.F`・`.N`・`i18n.Errorf` の引数の数、日本語のリテラルを書けないパッケージの表 (空) と例外の表)
-- [ ] 1.7 architecture.md・CLAUDE.md・AGENTS.md の表
+- [x] 1.1 `i18n`: `Lang`・`Text`・`New`・`NewN`・`In`・`F`・`N`・`Weekday`・`HasJapanese` (design.md 3.1 の範囲)・`SetDefault`・`Default` (atomic)・登録表と `Problems` (本体は `problems(list)`)。テスト: `%[2]s`・`%w` を含む引数の比べ方、`NewN` の 1 と 2、`problems` がそれぞれの誤りを見つける、`HasJapanese` が `…`・`→`・`✓` を拾わない
+- [x] 1.2 `Detect`: design.md 2 章の順番。段 1〜13 は `auto` を `Ja` にする (切り替えは段 14 の 1 行)。テスト: `ASAGAO_LANG`・設定・`LC_ALL`・`LC_MESSAGES`・`LANG` の組み合わせ、`ja-JP`・`ja_JP.UTF-8`・`C`・空・知らない値 (段 14 の振る舞いはロケールに従う関数を別に置いて確かめる)
+- [x] 1.3 `Error`・`Errorf`・`Message`: `%w` の位置で相手を決める (先頭・途中・2 つ)、`Unwrap`、`Message` は外が `Localize` を持たなければ `Error()`。`errors.Is`・`As` が効く
+- [x] 1.4 `[ui] language` (`auto`・`ja`・`en`・空) と `validate` のエラー。テスト
+- [x] 1.5 `a.decideLang` で決めて `a.lang`・`SetDefault`、TUI と MCP に渡す。`hook` も呼ぶ。`testguard` が `ASAGAO_LANG=ja` を置く。MCP の `addTool` の包み。テスト: `ASAGAO_LANG=en` で root を動かすと `a.lang` が英語、設定の `language = "ja"` と `ASAGAO_LANG=en` では英語
+- [x] 1.6 archtest: `layers`、`SetDefault` の呼び出し場所、`texts_test.go` (登録表の検査、`i18n.New` を呼ぶパッケージの import の漏れ、`New`・`NewN` はパッケージの変数の宣言の中だけ、`.F`・`.N`・`i18n.Errorf` の引数の数、日本語のリテラルを書けないパッケージの表 (空) と例外の表)
+- [x] 1.7 architecture.md・CLAUDE.md・AGENTS.md の表
 
 ## 2. domain
 

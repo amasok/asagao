@@ -37,6 +37,9 @@ var Vars = []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"
 // the XDG folders the test chose, which Setup keeps (see inherited).
 const EnvDir = "ASAGAO_TESTGUARD_DIR"
 
+// EnvLang is the display language asagao reads first (i18n.Detect); Setup sets it to "ja".
+const EnvLang = "ASAGAO_LANG"
+
 // dirPrefix starts the name of every private directory, in os.TempDir.
 const dirPrefix = "asagao-test-"
 
@@ -102,6 +105,12 @@ func Setup() error {
 		}
 	}
 	if err := os.Setenv(EnvDir, tmp); err != nil {
+		os.RemoveAll(tmp)
+		return err
+	}
+	// The display language is fixed to Japanese, what the tests expect, whatever the
+	// locale of the machine is (#184). A test that wants English sets ASAGAO_LANG itself.
+	if err := os.Setenv(EnvLang, "ja"); err != nil {
 		os.RemoveAll(tmp)
 		return err
 	}

@@ -155,6 +155,11 @@ func validate(c Config) error {
 	default:
 		return fmt.Errorf("ui.theme: unknown value %q (want auto, dark or light)", c.UI.Theme)
 	}
+	switch c.UI.Language {
+	case "", "auto", "ja", "en":
+	default:
+		return fmt.Errorf("ui.language: unknown value %q (want auto, ja or en)", c.UI.Language)
+	}
 	if _, err := c.KeyBindings(); err != nil {
 		return err
 	}

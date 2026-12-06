@@ -67,6 +67,7 @@ Only files it wrote before (0600) are overwritten. It writes even with --read-on
 				Version:    currentBuild().Version,
 				AuthScopes: a.cfg.Auth.Scopes,
 				Searches:   a.wiring.Searches,
+				Lang:       a.lang,
 				// what is deleted or overwritten of the local-only data is kept there
 				BackupDir: backupDir(),
 				OutDir:    out,

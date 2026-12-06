@@ -11,7 +11,7 @@ import (
 
 // The inbox tools: list_inbox (read) and mark_notifications (write, hidden with ReadOnly).
 func (s *Server) addInboxTools(srv *mcp.Server) {
-	addTool(srv, &mcp.Tool{Name: "list_inbox", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true},
+	addTool(s, srv, &mcp.Tool{Name: "list_inbox", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true},
 		Description: "List my Asana inbox notifications (comments, assignments, mentions... on tasks) from the local cache, " +
 			"newest first, with read state and the task each one is about (open it with get_task). " +
 			"If notifications cannot be fetched (e.g. the login lacks the notifications:read scope), available is false, " +
@@ -19,7 +19,7 @@ func (s *Server) addInboxTools(srv *mcp.Server) {
 	if s.ReadOnly {
 		return
 	}
-	addTool(srv, &mcp.Tool{Name: "mark_notifications", Annotations: &mcp.ToolAnnotations{IdempotentHint: true, DestructiveHint: ptr(false), OpenWorldHint: ptr(true)},
+	addTool(s, srv, &mcp.Tool{Name: "mark_notifications", Annotations: &mcp.ToolAnnotations{IdempotentHint: true, DestructiveHint: ptr(false), OpenWorldHint: ptr(true)},
 		Description: "Mark inbox notifications read (read=true, the default) or unread. Pass notification gids from list_inbox, " +
 			"or all=true for every notification in the cache. Queued and sent like other writes."}, s.markNotifications)
 }

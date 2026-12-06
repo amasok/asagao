@@ -1,12 +1,14 @@
 package mcpserver
 
 import (
+	"context"
 	"reflect"
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // schemaOptions are how the output schemas of the tools are made from their Go types.
@@ -19,13 +21,34 @@ var schemaOptions = &jsonschema.ForOptions{TypeSchemas: map[reflect.Type]*jsonsc
 
 // addTool is mcp.AddTool with the output schema made with schemaOptions (when the tool
 // does not give its own). Every tool is added through here (TestToolsAreAddedWithSchemaOptions).
-func addTool[In, Out any](srv *mcp.Server, t *mcp.Tool, h mcp.ToolHandlerFor[In, Out]) {
+// The error a handler returns is written in s.Lang (the SDK shows err.Error(), #184).
+func addTool[In, Out any](s *Server, srv *mcp.Server, t *mcp.Tool, h mcp.ToolHandlerFor[In, Out]) {
 	if t.OutputSchema == nil && reflect.TypeFor[Out]() != reflect.TypeFor[any]() {
-		s, err := jsonschema.For[Out](schemaOptions)
+		sc, err := jsonschema.For[Out](schemaOptions)
 		if err != nil {
 			panic("mcpserver: output schema of " + t.Name + ": " + err.Error()) // as mcp.AddTool does
 		}
-		t.OutputSchema = s
+		t.OutputSchema = sc
 	}
-	mcp.AddTool(srv, t, h)
+	mcp.AddTool(srv, t, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
+		res, out, err := h(ctx, req, in)
+		return res, out, localize(s.Lang, err)
+	})
 }
+
+// localize writes err in l when it can (i18n.Message); the error stays underneath, so
+// errors.Is and errors.As still see it.
+func localize(l i18n.Lang, err error) error {
+	if _, ok := err.(i18n.Localizer); !ok {
+		return err
+	}
+	return &localizedError{msg: i18n.Message(l, err), err: err}
+}
+
+type localizedError struct {
+	msg string
+	err error
+}
+
+func (e *localizedError) Error() string { return e.msg }
+func (e *localizedError) Unwrap() error { return e.err }
