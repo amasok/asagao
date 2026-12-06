@@ -392,7 +392,7 @@ func (r *Remote) Sync(ctx context.Context, o readmodel.SyncOptions) (readmodel.S
 	if gh != nil {
 		gh.Links = links
 		if lerr != nil {
-			gh.Warnings = append(gh.Warnings, "PR の参照の一部を Asana で確かめられませんでした (次の同期でもう一度確かめます)")
+			gh.Warnings = append(gh.Warnings, readmodel.NewWarning(tLinksUnchecked))
 		}
 		res.Providers = append(res.Providers, *gh)
 	}

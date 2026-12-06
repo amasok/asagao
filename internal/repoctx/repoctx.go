@@ -13,12 +13,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
@@ -98,17 +98,17 @@ func realPath(path string) string {
 
 // Load reads the .asana.json at path.
 func Load(path string) (*Context, error) {
-	fail := func(err error) (*Context, error) { return nil, fmt.Errorf("%s: %w", path, err) }
+	fail := func(err error) (*Context, error) { return nil, i18n.Errorf(tAtPath, path, err) }
 	fi, err := os.Stat(path)
 	if err != nil {
 		return fail(err)
 	}
 	if !fi.Mode().IsRegular() { // a FIFO would block the read
-		return fail(errors.New("通常のファイルではありません"))
+		return fail(i18n.Errorf(tNotRegular))
 	}
 	// Someone else's file (in a shared folder such as /tmp) must not choose the project.
 	if !ownedByMe(fi) {
-		return fail(errors.New("ほかのユーザーのファイルです"))
+		return fail(i18n.Errorf(tNotMine))
 	}
 	f, err := os.Open(path)
 	if err != nil {
@@ -120,7 +120,7 @@ func Load(path string) (*Context, error) {
 		return fail(err)
 	}
 	if len(b) > maxSize {
-		return fail(fmt.Errorf("大きすぎます（%d KB まで）", maxSize>>10))
+		return fail(i18n.Errorf(tTooLarge, maxSize>>10))
 	}
 	c, err := Parse(b)
 	if err != nil {
@@ -137,24 +137,24 @@ func Parse(b []byte) (*Context, error) {
 	dec.DisallowUnknownFields()
 	var c Context
 	if err := dec.Decode(&c); err != nil {
-		return nil, fmt.Errorf("JSON として読めません: %w", err)
+		return nil, i18n.Errorf(tNotJSON, err)
 	}
 	if dec.More() {
-		return nil, errors.New("JSON のあとに余計なものがあります")
+		return nil, i18n.Errorf(tAfterJSON)
 	}
 	c.Project = strings.TrimSpace(c.Project)
 	c.Section = strings.TrimSpace(c.Section)
 	c.Task = strings.TrimSpace(c.Task)
 	if c.Task != "" && strings.Trim(c.Task, "0123456789") != "" {
 		// it goes into Asana's URL (/tasks/<gid>): a gid is digits only
-		return nil, fmt.Errorf(`"task" はタスクの gid（数字）で指定してください: 「%s」`, termsafe.String(c.Task))
+		return nil, i18n.Errorf(tTaskNotGID, termsafe.String(c.Task))
 	}
 	if c.Section != "" && c.Project == "" {
-		return nil, errors.New(`"section" は "project" と一緒に指定してください`)
+		return nil, i18n.Errorf(tSectionAlone)
 	}
 	for k, v := range map[string]string{"project": c.Project, "section": c.Section, "task": c.Task} {
 		if strings.ContainsFunc(v, isControl) {
-			return nil, fmt.Errorf("%q に制御文字があります", k)
+			return nil, i18n.Errorf(tControlChars, k)
 		}
 	}
 	return &c, nil

@@ -5,10 +5,11 @@ package privfile
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // TempPrefix starts the name of the temporary file an export is written to before it
@@ -23,10 +24,10 @@ const TempPrefix = ".asagao-tmp-"
 func WriteFile(path string, b []byte) (err error) {
 	if fi, err := os.Lstat(path); err == nil {
 		if fi.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("%s はシンボリックリンクです。リンク先を書き換えないよう、書き出しません（別のファイル名を指定してください）", path)
+			return i18n.Errorf(tSymlink, path)
 		}
 		if !fi.Mode().IsRegular() {
-			return fmt.Errorf("%s はふつうのファイルではないため、書き出しません", path)
+			return i18n.Errorf(tNotRegular, path)
 		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err

@@ -2,10 +2,10 @@ package auth
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/amasok/asagao/internal/auth/tokenstore"
 	"github.com/amasok/asagao/internal/config"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // The saved login, as the CLI's auth commands use it: they reach the token store only
@@ -57,20 +57,20 @@ func MoveLogin(ctx context.Context, from TokenStore, cfg config.AuthConfig, to s
 		return nil, err
 	}
 	if dst.Name() == from.Name() {
-		return nil, fmt.Errorf("移行元と移行先が同じです (%s)", to)
+		return nil, i18n.Errorf(tMoveSame, to)
 	}
 	c, err := from.Load(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("%s からの読み込み: %w", from.Name(), err)
+		return nil, i18n.Errorf(tMoveLoad, from.Name(), err)
 	}
 	if !dst.CachesAccessToken() {
 		c.AccessToken = ""
 	}
 	if err := dst.Save(ctx, c); err != nil {
-		return nil, fmt.Errorf("%s への保存: %w", dst.Name(), err)
+		return nil, i18n.Errorf(tMoveSave, dst.Name(), err)
 	}
 	if err := from.Delete(ctx); err != nil {
-		return nil, fmt.Errorf("%s からの削除: %w", from.Name(), err)
+		return nil, i18n.Errorf(tMoveDelete, from.Name(), err)
 	}
 	return dst, nil
 }

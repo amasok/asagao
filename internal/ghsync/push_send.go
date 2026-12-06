@@ -262,8 +262,7 @@ func (s *sender) look(ctx context.Context, op outbox.Op, p outbox.GitHubCreate) 
 		for _, f := range all {
 			names = append(names, foundName(p, f))
 		}
-		s.res.Warnings = append(s.res.Warnings, fmt.Sprintf("同じ印のものが %d つありました: %s (いちばん古い %s を送ったものとしました。ほかは GitHub で消してください)",
-			len(all), strings.Join(names, "・"), foundName(p, first)))
+		s.res.Warnings = append(s.res.Warnings, warn(tSameMark, len(all), joined(names), foundName(p, first)))
 	}
 	return &first, false, false, nil
 }
@@ -353,11 +352,11 @@ func (s *sender) repoID(ctx context.Context, op outbox.Op, repo string) (id stri
 			return "", true, e
 		}
 		if refused(err) {
-			msg := "リポジトリ " + repo + " が見つかりません (名前か、トークンの権限を確かめてください)"
+			msg := kept(tRepoNotFound, repo)
 			if errType(err) == "FORBIDDEN" {
-				msg = "リポジトリ " + repo + " に Issue を作る権利がありません"
+				msg = kept(tNoIssueRight, repo)
 				if strings.Contains(strings.ToLower(err.Error()), "saml") {
-					msg = "組織の SAML SSO がこのトークンを許可していません (GitHub でトークンの SSO を許可してください)"
+					msg = kept(tSAML)
 				}
 			}
 			if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, msg); err != nil {
@@ -369,7 +368,7 @@ func (s *sender) repoID(ctx context.Context, op outbox.Op, repo string) (id stri
 		return "", true, nil // not answered: the next send asks again
 	}
 	if !r.IssuesEnabled {
-		if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, "リポジトリ "+repo+" は Issue を受け付けていません"); err != nil {
+		if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, kept(tNoIssues, repo)); err != nil {
 			return "", true, err
 		}
 		s.res.Failed++
@@ -406,9 +405,9 @@ func (s *sender) sendFailed(ctx context.Context, op outbox.Op, project string, e
 	case refused(err):
 		switch errType(err) {
 		case "FORBIDDEN":
-			why := "この Project を変える権利がありません (読み取りだけです)"
+			why := kept(tNoWriteProject)
 			if op.Kind == outbox.KindGitHubCreateIssue {
-				why = "このリポジトリに Issue を作る権利がありません"
+				why = kept(tNoIssueRightHere)
 			} else {
 				s.failedProj[nodeID(project)] = why
 				if err := s.p.st.SetGitHubProjectCannotUpdate(ctx, project); err != nil {
@@ -416,7 +415,7 @@ func (s *sender) sendFailed(ctx context.Context, op outbox.Op, project string, e
 				}
 			}
 			if strings.Contains(strings.ToLower(err.Error()), "saml") {
-				why = "組織の SAML SSO がこのトークンを許可していません (GitHub でトークンの SSO を許可してください)"
+				why = kept(tSAML)
 			}
 			if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, why); err != nil {
 				return true, err
@@ -427,14 +426,14 @@ func (s *sender) sendFailed(ctx context.Context, op outbox.Op, project string, e
 			}
 			fallthrough
 		default:
-			if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, "GitHub が受け付けませんでした: "+gitHubMessage(err)); err != nil {
+			if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, kept(tRefusedBy, gitHubMessage(err))); err != nil {
 				return true, err
 			}
 		}
 		s.res.Failed++
 		return false, nil
 	}
-	if e := s.p.st.MarkGitHubOpVerify(ctx, op.ID, "GitHub から応答がありませんでした (次の送信で確かめます)"); e != nil {
+	if e := s.p.st.MarkGitHubOpVerify(ctx, op.ID, kept(tNoAnswer)); e != nil {
 		return true, e
 	}
 	return true, s.stopped(err)

@@ -16,6 +16,7 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/settings"
 	"github.com/amasok/asagao/internal/xdg"
 )
@@ -65,7 +66,8 @@ func Load() (Config, error) {
 		return cfg, err
 	}
 	if len(cfg.Agent.Command) > 0 && fi != nil && writableByOthers(fi) {
-		cfg.Agent.Command, cfg.AgentRefused = nil, agentRefusedText
+		// why [agent] command is not used (wire says it again in the language shown)
+		cfg.Agent.Command, cfg.AgentRefused = nil, tAgentRefused.In(i18n.Default())
 	}
 	return cfg, nil
 }

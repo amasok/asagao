@@ -1,14 +1,15 @@
 package model
 
 import (
-	"errors"
 	"fmt"
 	"net/url"
 	"strings"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // ErrRawPath is the error for a path that `asagao api` (asana.Client.Raw) refuses to send.
-var ErrRawPath = errors.New("asana: パスは Asana の API の中を指す \"/\" で始まる形にしてください (例: /users/me)")
+var ErrRawPath = i18n.Errorf(tRawPath)
 
 // CheckRawPath reports whether path may be sent with the login's token by `asagao api`:
 // it starts with "/" (not "//"), has no space, control character, backslash or fragment,

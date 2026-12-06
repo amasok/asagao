@@ -185,7 +185,7 @@ func hasField(settings []model.CustomFieldSetting, field string) bool {
 // that adding one is not offered again for that field, and says why.
 func enumOptionForbidden(s *Pusher, ctx context.Context, _ outbox.Op, p outbox.CreateEnumOption, cause error) error {
 	_ = s.Store.SetFieldOptionsLocked(ctx, p.Field, s.clock())
-	return fmt.Errorf("Asana がこのフィールドへの選択肢の追加を許可しませんでした (選択肢の編集が制限されているか、権限がありません): %w", cause)
+	return i18n.Errorf(tOptionForbidden, cause)
 }
 
 // fieldSettingForbidden records that Asana refused (403) to add a custom field to a
@@ -193,7 +193,7 @@ func enumOptionForbidden(s *Pusher, ctx context.Context, _ outbox.Op, p outbox.C
 // says why.
 func fieldSettingForbidden(s *Pusher, ctx context.Context, op outbox.Op, _ outbox.FieldSetting, cause error) error {
 	_ = s.Store.SetProjectFieldsLocked(ctx, op.TaskGID, s.clock())
-	return fmt.Errorf("Asana がこのプロジェクトのカスタムフィールドの変更を許可しませんでした (権限がありません): %w", cause)
+	return i18n.Errorf(tFieldSettingDenied, cause)
 }
 
 // syncWorkspaceCustomFields fetches the custom fields of a workspace (to add one to a
@@ -262,7 +262,7 @@ func (s *Pusher) pushCustomField(ctx context.Context, op outbox.Op, p outbox.Set
 	var apiErr *model.Error
 	if errors.As(err, &apiErr) && apiErr.Status == http.StatusBadRequest {
 		// Shown with the failed change (not dropped): the value may be in a form Asana does not take.
-		return sent, fmt.Errorf("Asana が「%v」の値を受け付けませんでした（値の形式が合っていない可能性があります）: %w", p.FieldName, err)
+		return sent, i18n.Errorf(tFieldValueRefused, p.FieldName, err)
 	}
 	if err != nil {
 		return sent, err
@@ -280,12 +280,13 @@ func (s *Pusher) pushCustomField(ctx context.Context, op outbox.Op, p outbox.Set
 // (Issue #165).
 type fieldWaits struct{ cause error }
 
-func (w fieldWaits) Error() string {
-	msg := "Asana のカスタムフィールドの値を読めないので、確かめられるまで送っていません（次の同期でまた確かめます）"
+func (w fieldWaits) Error() string { return w.Localize(i18n.Default()) }
+
+func (w fieldWaits) Localize(l i18n.Lang) string {
 	if w.cause != nil {
-		msg += ": " + w.cause.Error()
+		return tFieldWaitsBecause.F(l, i18n.Message(l, w.cause))
 	}
-	return msg
+	return tFieldWaits.In(l)
 }
 
 // fieldBeforeChanged is a confirmed change dropped because Asana's value was no longer the
@@ -341,9 +342,11 @@ func (s *Pusher) checkFieldNow(ctx context.Context, op outbox.Op, p outbox.SetCu
 	case p.Confirmed && !unchanged:
 		shown := termsafe.String(display)
 		if shown == "" {
-			shown = "（空）"
+			shown = kept(tEmptyValue)
 		}
-		reason := fmt.Sprintf("%s Asana の「%s」が「%s」に変わっていたので送りませんでした", readmodel.DiscardReasonBeforeChanged(i18n.Ja),
+		// kept with the drop, in the language of the moment (ConfirmedBeforeChanged reads
+		// its start in either language)
+		reason := kept(tFieldChanged, readmodel.DiscardReasonBeforeChanged(i18n.Default()),
 			termsafe.String(p.FieldName), shown)
 		d, err := s.Store.DiscardChangedFieldOp(ctx, op.ID, reason, sv, display, s.clock())
 		if err != nil {

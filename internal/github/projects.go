@@ -616,5 +616,6 @@ func cutLong(s string, n int) string {
 	if len(s) <= n {
 		return s
 	}
-	return cutBytes(s, n-len(CutMark)) + CutMark
+	mark := cutMark()
+	return cutBytes(s, n-len(mark)) + mark
 }

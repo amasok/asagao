@@ -47,8 +47,8 @@ func TestDetailsCommentBoundEdges(t *testing.T) {
 				}
 				continue
 			}
-			if len(got) > maxCommentBody || !strings.HasSuffix(got, CutMark) || !utf8.ValidString(got) {
-				t.Errorf("unit %q len %d: got %d bytes, mark %v, valid %v", unit, len(body), len(got), strings.HasSuffix(got, CutMark), utf8.ValidString(got))
+			if len(got) > maxCommentBody || !strings.HasSuffix(got, cutMark()) || !utf8.ValidString(got) {
+				t.Errorf("unit %q len %d: got %d bytes, mark %v, valid %v", unit, len(body), len(got), strings.HasSuffix(got, cutMark()), utf8.ValidString(got))
 			}
 			if strings.ContainsRune(got, utf8.RuneError) {
 				t.Errorf("unit %q: a half character left", unit)
@@ -58,7 +58,7 @@ func TestDetailsCommentBoundEdges(t *testing.T) {
 	// A review's text has the same bound.
 	long := strings.Repeat("あ", 6000)
 	d := fetchDetails(t, "", fmt.Sprintf(`{"author":{"login":"bob"},"state":"COMMENTED","body":%q}`, long))
-	if b := d.Reviews[0].Body; len(b) > maxCommentBody || !strings.HasSuffix(b, CutMark) || !utf8.ValidString(b) {
+	if b := d.Reviews[0].Body; len(b) > maxCommentBody || !strings.HasSuffix(b, cutMark()) || !utf8.ValidString(b) {
 		t.Errorf("review text %d bytes", len(b))
 	}
 }

@@ -20,11 +20,6 @@ import (
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
-// ambiguousMessage is the last_error of an entry that may have reached Asana, when Asana
-// has several candidates for what it created. Like the other messages Push records, it is
-// text for the user, kept in the outbox as it was written (an older store shows the same).
-const ambiguousMessage = "Asana に届いたか自動で確かめられませんでした（同じ内容のものが複数あります）。Asana で確認して、届いていなければ再送、届いていれば破棄してください"
-
 // PushResult is what one push did (readmodel.PushResult, so that internal/app can read it).
 type PushResult = readmodel.PushResult
 
@@ -48,8 +43,10 @@ const (
 // sentNotSavedError wraps a failure to record a change that Asana already accepted.
 type sentNotSavedError struct{ err error }
 
-func (e *sentNotSavedError) Error() string {
-	return "Asana には送信済みですが、ローカルへの反映に失敗しました: " + e.err.Error()
+func (e *sentNotSavedError) Error() string { return e.Localize(i18n.Default()) }
+
+func (e *sentNotSavedError) Localize(l i18n.Lang) string {
+	return i18n.Message(l, i18n.Errorf(tSentNotSaved, e.err))
 }
 func (e *sentNotSavedError) Unwrap() error { return e.err }
 
@@ -293,18 +290,18 @@ func (s *Pusher) pushEntry(ctx context.Context, snapshot outbox.Op, first int, v
 				}
 				sendIt = false
 			case model.IsUnauthorized(err): // the token is rejected: keep it for after a new login
-				if rerr := s.Store.MarkOpVerify(context.WithoutCancel(ctx), op.ID, "Asana に届いたか確かめられませんでした: "+err.Error()); rerr != nil {
+				if rerr := s.Store.MarkOpVerify(context.WithoutCancel(ctx), op.ID, kept(tNotChecked, err.Error())); rerr != nil {
 					return rerr
 				}
 				return err
 			case isRejected(err): // e.g. not ours (403)
-				if err := s.Store.MarkOpFailed(ctx, op.ID, fmt.Errorf("Asana に届いたか確かめる先にアクセスできません: %w", err)); err != nil {
+				if err := s.Store.MarkOpFailed(ctx, op.ID, i18n.Errorf(tCheckRefused, err)); err != nil {
 					return err
 				}
 				res.Failed++
 				sendIt = false
 			case err != nil: // could not check: try again on the next push
-				note := "Asana に届いたか確かめられませんでした: " + err.Error()
+				note := kept(tNotChecked, err.Error())
 				if rerr := s.Store.MarkOpVerify(context.WithoutCancel(ctx), op.ID, note); rerr != nil {
 					return rerr
 				}
@@ -313,12 +310,12 @@ func (s *Pusher) pushEntry(ctx context.Context, snapshot outbox.Op, first int, v
 				}
 				sendIt = false
 			case m == tooEarly: // Asana may not list it yet: check again on the next push
-				if err := s.Store.MarkOpVerify(ctx, op.ID, "Asana への反映を待っています"); err != nil {
+				if err := s.Store.MarkOpVerify(ctx, op.ID, kept(tWaitingAsana)); err != nil {
 					return err
 				}
 				sendIt = false
 			case m == ambiguous:
-				if err := s.Store.MarkOpFailed(ctx, op.ID, errors.New(ambiguousMessage)); err != nil {
+				if err := s.Store.MarkOpFailed(ctx, op.ID, i18n.Errorf(tAmbiguous)); err != nil {
 					return err
 				}
 				res.Failed++
@@ -529,7 +526,7 @@ func (s *Pusher) send(ctx context.Context, op outbox.Op) (outcome, error) {
 		if refused, rerr := recordPlanRefusal(ctx, s.Store, s.clock(), feature, ws, err); rerr != nil {
 			return out, rerr
 		} else if refused {
-			err = fmt.Errorf("%s: %w", readmodel.PlanUnavailableMessage(i18n.Default(), feature), err)
+			err = i18n.Errorf(tPlanPrefixed, planWhy(feature), err)
 		}
 		return out, err
 	}
@@ -607,7 +604,7 @@ func isMilestoneStartRefused(err error) bool {
 
 // milestoneStartReason is why a start date sent to a milestone was taken out.
 func milestoneStartReason(start string) string {
-	return fmt.Sprintf("マイルストーンには開始日を付けられないため、開始日 (%s) を外しました (Asana が 400 を返しました)", start)
+	return kept(tMilestoneStart, start)
 }
 
 // startOnIgnored says that Asana answered a create or an update that set a task's start
@@ -627,8 +624,10 @@ func (e *startOnIgnored) reason() string {
 	return readmodel.PlanUnavailableMessage(i18n.Default(), plan.StartOn)
 }
 
-func (e *startOnIgnored) Error() string {
-	return fmt.Sprintf("%s (Asana が開始日 %s を付けませんでした)", e.reason(), e.start)
+func (e *startOnIgnored) Error() string { return e.Localize(i18n.Default()) }
+
+func (e *startOnIgnored) Localize(l i18n.Lang) string {
+	return tStartOnIgnored.F(l, readmodel.PlanUnavailableMessage(l, plan.StartOn), e.start)
 }
 
 // startOnWithdrawn says that an entry's start date cannot be sent (Asana answered 402,
@@ -714,7 +713,7 @@ func (s *Pusher) handleError(ctx context.Context, op outbox.Op, cause error) (ve
 	}
 	if verify && op.Attempts >= maxSendAttempts {
 		// Asana keeps failing on this change (e.g. a server bug its data triggers): show it.
-		return false, s.Store.MarkOpFailed(ctx, op.ID, fmt.Errorf("%d 回送っても Asana がエラーを返しました: %w", op.Attempts, cause))
+		return false, s.Store.MarkOpFailed(ctx, op.ID, i18n.Errorf(tFailedAttempts, op.Attempts, cause))
 	}
 	if verify {
 		return true, s.Store.MarkOpVerify(ctx, op.ID, cause.Error())
@@ -755,15 +754,14 @@ func (s *Pusher) dropGone(ctx context.Context, op outbox.Op, cause error, st *dr
 		res.Failed++
 		return err // stop: every other change would hit the same problem
 	}
-	reason := "Asana で削除されています (" + cause.Error() + ")"
+	reason := kept(tDeletedInAsana, cause.Error())
 	now := s.clock()
 	var discards []readmodel.Discard
 	var err error
 	deleteTask := func(gid string) error {
 		if st.tasks >= maxDroppedTasks { // a second safeguard against dropping too much at once
 			res.Failed++
-			return s.Store.MarkOpFailed(ctx, op.ID, fmt.Errorf(
-				"1回の同期で削除済みとして消すタスクの上限 (%d 件) を超えたため、残しました。Asana で確認してください: %w", maxDroppedTasks, cause))
+			return s.Store.MarkOpFailed(ctx, op.ID, i18n.Errorf(tTooManyDropped, maxDroppedTasks, cause))
 		}
 		st.tasks++
 		discards, err = s.Store.DiscardDeletedTask(ctx, gid, reason, now)

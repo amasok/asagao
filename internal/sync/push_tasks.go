@@ -2,7 +2,6 @@ package sync
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
@@ -28,14 +27,14 @@ func init() {
 	registerOf(outbox.KindMoveTask, handlerOf[outbox.MoveTask]{send: sends((*Pusher).pushMove), batch: batchMoveTask,
 		goneReason: func(_ outbox.Op, p outbox.MoveTask, cause error) string {
 			if p.InsertBefore != "" || p.InsertAfter != "" {
-				return "セクション (または位置の目印のタスク) が Asana で見つからないか、アクセスできません (" + cause.Error() + ")"
+				return kept(tSectionGone, cause.Error())
 			}
 			return ""
 		}})
 	registerOf(outbox.KindDeleteTask, handlerOf[outbox.DeleteTask]{send: sends((*Pusher).pushDelete)})
 	registerOf(outbox.KindSetParent, handlerOf[outbox.SetParent]{send: sends((*Pusher).pushSetParent),
 		goneReason: func(_ outbox.Op, _ outbox.SetParent, cause error) string {
-			return "親タスク (または位置の目印のタスク) が Asana で見つからないか、アクセスできません (" + cause.Error() + ")"
+			return kept(tParentGone, cause.Error())
 		}})
 }
 
@@ -134,7 +133,7 @@ func milestoneDropsStart(p outbox.UpdateTask, server *model.Task) string {
 		server.ResourceSubtype == domaintask.SubtypeMilestone || server.StartOn == "" {
 		return ""
 	}
-	return fmt.Sprintf("Asana ではこのタスクに開始日 (%s) があるため、マイルストーンにしませんでした (マイルストーンにすると、Asana は開始日を消します。開始日も一緒に外せば変えられます)", server.StartOn)
+	return kept(tMilestoneDrops, server.StartOn)
 }
 
 // milestoneWithdrawn says that an update's change into a milestone was not sent, and why
@@ -153,9 +152,9 @@ func startOnBlocked(p outbox.UpdateTask, server *model.Task) string {
 	}
 	switch due := serverDueDay(server); {
 	case due == "":
-		return fmt.Sprintf("Asana でこのタスクの期日が外されたため、開始日 (%s) を付けられませんでした", start)
+		return kept(tStartNoDue, start)
 	case start > due:
-		return fmt.Sprintf("Asana でこのタスクの期日が %s になり、開始日 (%s) が期日より後になるため付けられませんでした", due, start)
+		return kept(tStartAfterDue, due, start)
 	}
 	return ""
 }

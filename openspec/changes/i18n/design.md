@@ -141,7 +141,7 @@ func Message(l Lang, err error) string   // 入り口が使う
 | 設定のエラー (`config.validate`)・ログ | 英語のまま |
 | 開発者の道具 (`scripts/realcheck`・`scripts/demodata`・`scripts/hooks`) | 訳さない |
 
-例外の表 (英語にも日本語が入ってよいもの、リテラルを書いてよいもの) は `internal/archtest/texts_test.go` に置き、データの名前 (`作業メモ`・`自分`・`担当者`・`のコピー`) と入力の語 (`完了`・`未完了`) だけを入れる。
+例外の表 (英語にも日本語が入ってよいもの、リテラルを書いてよいもの) は `internal/archtest/texts_test.go` に置き、データの名前 (`作業メモ`・`自分`・`担当者`・`のコピー`、JSON の値の伏せた人の役 `フォロワー`・`書いた人`・`作成者`・`レビュアー` と数の `" 人"`) と入力の語 (`完了`・`未完了`・編集できる画像の `画像`) だけを入れる。
 
 MCP の結果の文も、TUI・CLI と同じ言語に従う (TUI・CLI・MCP をそろえる)。MCP を `LANG` のない GUI のアプリから起こすと英語になるが、読むのはエージェントなので困らない。日本語にしたい人は `[ui] language = "ja"` か `ASAGAO_LANG`。
 

@@ -19,6 +19,13 @@ import (
 
 	"github.com/amasok/asagao/internal/i18n"
 	// Every package that makes pairs is imported here, blank (TestTextPackagesAreImported).
+	_ "github.com/amasok/asagao/internal/agentask"
+	_ "github.com/amasok/asagao/internal/app"
+	_ "github.com/amasok/asagao/internal/asana/model"
+	_ "github.com/amasok/asagao/internal/auth"
+	_ "github.com/amasok/asagao/internal/auth/tokenstore"
+	_ "github.com/amasok/asagao/internal/browser"
+	_ "github.com/amasok/asagao/internal/config"
 	_ "github.com/amasok/asagao/internal/dates"
 	_ "github.com/amasok/asagao/internal/domain/desk"
 	_ "github.com/amasok/asagao/internal/domain/outbox"
@@ -27,8 +34,17 @@ import (
 	_ "github.com/amasok/asagao/internal/domain/tag"
 	_ "github.com/amasok/asagao/internal/domain/task"
 	_ "github.com/amasok/asagao/internal/domain/timetrack"
+	_ "github.com/amasok/asagao/internal/ghsync"
+	_ "github.com/amasok/asagao/internal/github"
+	_ "github.com/amasok/asagao/internal/gitrepo"
+	_ "github.com/amasok/asagao/internal/imageview"
+	_ "github.com/amasok/asagao/internal/privfile"
 	_ "github.com/amasok/asagao/internal/readmodel"
+	_ "github.com/amasok/asagao/internal/repoctx"
+	_ "github.com/amasok/asagao/internal/richtext"
 	_ "github.com/amasok/asagao/internal/store"
+	_ "github.com/amasok/asagao/internal/sync"
+	_ "github.com/amasok/asagao/internal/wire"
 )
 
 const i18nPath = modulePath + "internal/i18n"
@@ -53,6 +69,9 @@ var inputWords = map[string][]string{
 	// Not input but values of the JSON output, kept in every language (design.md 10.4): the
 	// role words of redact and the count of people it leaves.
 	"internal/readmodel": {"フォロワー", "書いた人", "作成者", "レビュアー", " 人"},
+	// Not input but the form of the editable Markdown, kept in every language: the alt text
+	// of an image (![画像](asana:GID)), as the editors and MCP's tools write it.
+	"internal/richtext": {"画像"},
 }
 
 // noJapanesePackages are the packages whose text has all moved to pairs: they may write a
@@ -65,6 +84,12 @@ var noJapanesePackages = []string{
 	"internal/domain/project", "internal/domain/pullreq", "internal/domain/rich",
 	"internal/domain/tag", "internal/domain/task", "internal/domain/timetrack",
 	"internal/readmodel", "internal/store",
+	// stage 4: the other adapters
+	"internal/agentask", "internal/asana", "internal/asana/model", "internal/auth",
+	"internal/auth/tokenstore", "internal/browser", "internal/config", "internal/ghsync",
+	"internal/github", "internal/github/model", "internal/gitrepo", "internal/imageview",
+	"internal/privfile", "internal/repoctx", "internal/richtext", "internal/sync",
+	"internal/wire",
 }
 
 func TestTextsHaveBothLanguages(t *testing.T) {

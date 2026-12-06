@@ -5,13 +5,13 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"regexp"
 	"strings"
 	"time"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/privfile"
 )
 
@@ -40,10 +40,10 @@ const (
 )
 
 // errNotRegular is an answer that is not a regular file.
-var errNotRegular = errors.New("答えのファイルがふつうのファイルではありません (シンボリックリンクなどは読みません)")
+var errNotRegular = i18n.Errorf(tNotRegular)
 
 // errEmpty is an answer of nothing but spaces.
-var errEmpty = errors.New("答えが空でした")
+var errEmpty = i18n.Errorf(tEmpty)
 
 // NewFolder is the Asker of a shared folder: open checks the folder ([agent] exchange_dir)
 // and is called for each question, and the answer is waited for timeout at most.
@@ -59,7 +59,7 @@ type folder struct {
 
 func (f *folder) Ask(ctx context.Context, text string) (Answer, error) {
 	if err := ctx.Err(); err != nil {
-		return Answer{}, fmt.Errorf("質問を止めました: %w", err)
+		return Answer{}, i18n.Errorf(tStopped, err)
 	}
 	start := time.Now()
 	d, err := f.open()
@@ -68,10 +68,10 @@ func (f *folder) Ask(ctx context.Context, text string) (Answer, error) {
 	}
 	left, err := d.Sweep(fileName.MatchString, start.Add(-staleFile))
 	if err != nil {
-		return Answer{}, fmt.Errorf("共有フォルダを読めません: %w", err)
+		return Answer{}, i18n.Errorf(tFolderRead, err)
 	}
 	if left >= maxFiles {
-		return Answer{}, fmt.Errorf("共有フォルダに質問と答えのファイルが %d 個あるため、質問を書きません。受け手が動いているか確かめてください (1 時間より古いものは、次に質問するときに消えます)", left)
+		return Answer{}, i18n.Errorf(tFolderFull, left)
 	}
 	id, err := newID()
 	if err != nil {
@@ -79,7 +79,7 @@ func (f *folder) Ask(ctx context.Context, text string) (Answer, error) {
 	}
 	question, answer := "ask-"+id+".question.md", "ask-"+id+".answer.md"
 	if err := d.Create(question, []byte(text)); err != nil {
-		return Answer{}, fmt.Errorf("共有フォルダに質問を書けません: %w", err)
+		return Answer{}, i18n.Errorf(tFolderWrite, err)
 	}
 	ans, err := f.wait(ctx, d, answer)
 	// The question goes in any case: once stopped, a receiver that has not read it yet
@@ -106,9 +106,9 @@ func (f *folder) wait(ctx context.Context, d *privfile.Dir, name string) (Answer
 	for {
 		select {
 		case <-ctx.Done():
-			return Answer{}, fmt.Errorf("質問を止めました: %w", ctx.Err())
+			return Answer{}, i18n.Errorf(tStopped, ctx.Err())
 		case <-timer.C:
-			return Answer{}, fmt.Errorf("%s で答えが返りませんでした (共有フォルダの受け手が動いているか確かめてください)", minutes(f.timeout))
+			return Answer{}, i18n.Errorf(tFolderTimeout, minutes(f.timeout))
 		case <-tick.C:
 		}
 		fi, err := d.Lstat(name)
@@ -117,7 +117,7 @@ func (f *folder) wait(ctx context.Context, d *privfile.Dir, name string) (Answer
 			last = nil
 			continue
 		case err != nil:
-			return Answer{}, fmt.Errorf("共有フォルダを読めません: %w", err)
+			return Answer{}, i18n.Errorf(tFolderRead, err)
 		case !fi.Mode().IsRegular():
 			return Answer{}, errNotRegular
 		case fi.Size() == 0:
@@ -141,7 +141,7 @@ func (f *folder) wait(ctx context.Context, d *privfile.Dir, name string) (Answer
 			last = nil
 			continue
 		case err != nil:
-			return Answer{}, fmt.Errorf("答えのファイルを読めません: %w", err)
+			return Answer{}, i18n.Errorf(tAnswerRead, err)
 		case !unchanged(last, opened):
 			// changed between the look and the read: wait for it to settle again
 			last, since = opened, now

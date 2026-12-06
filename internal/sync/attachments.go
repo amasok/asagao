@@ -14,6 +14,7 @@ import (
 
 	"github.com/amasok/asagao/internal/asana/model"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/xdg"
@@ -62,14 +63,14 @@ func (s *Details) DownloadAttachment(ctx context.Context, taskGID, gid string) (
 		return path, nil
 	}
 	if s.API == nil {
-		return "", errors.New("オフラインのためダウンロードできません")
+		return "", i18n.Errorf(tOfflineDownload)
 	}
 	fresh, err := s.API.Attachment(ctx, gid) // download_url expires quickly; get a new one
 	if err != nil {
 		return "", err
 	}
 	if fresh.DownloadURL == "" {
-		return "", fmt.Errorf("%s はダウンロードできません（%s 上のファイル）", a.Name, fresh.Host)
+		return "", i18n.Errorf(tNotDownloadable, a.Name, fresh.Host)
 	}
 	if err := s.saveDownload(ctx, fresh.DownloadURL, a.Name, path); err != nil {
 		return "", err
@@ -92,7 +93,7 @@ func (s *Details) saveDownload(ctx context.Context, url, name, path string) erro
 	}
 	data, err := download(ctx, url)
 	if err != nil {
-		return fmt.Errorf("%s のダウンロード: %w", name, err)
+		return i18n.Errorf(tDownload, name, err)
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
@@ -114,7 +115,7 @@ var digits = regexp.MustCompile(`^[0-9]+$`)
 // cached file is used.
 func (s *Details) downloadUnknown(ctx context.Context, gid string) (string, error) {
 	if !digits.MatchString(gid) {
-		return "", fmt.Errorf("画像の gid が正しくありません: %q", gid)
+		return "", i18n.Errorf(tImageGID, gid)
 	}
 	dir := s.cacheDir()
 	// Downloaded before (attachments do not change): no API call, and it works offline.
@@ -122,15 +123,15 @@ func (s *Details) downloadUnknown(ctx context.Context, gid string) (string, erro
 		return p, nil
 	}
 	if s.API == nil {
-		return "", errors.New("オフラインのため画像を取得できません")
+		return "", i18n.Errorf(tOfflineImage)
 	}
 	meta, err := s.API.Attachment(ctx, gid)
 	if err != nil {
-		return "", fmt.Errorf("画像 %s の取得: %w", gid, err)
+		return "", i18n.Errorf(tImageFetch, gid, err)
 	}
 	if meta.GID != gid {
 		// recording it would not make gid known, and the download below would ask again
-		return "", fmt.Errorf("画像 %s の取得: 別の添付 (%s) が返されました", gid, termsafe.String(meta.GID))
+		return "", i18n.Errorf(tImageOther, gid, termsafe.String(meta.GID))
 	}
 	// not read through the store, so make the text safe for the terminal here (it ends up
 	// in error messages shown in the TUI)
@@ -146,7 +147,7 @@ func (s *Details) downloadUnknown(ctx context.Context, gid string) (string, erro
 		return path, nil
 	}
 	if meta.DownloadURL == "" {
-		return "", fmt.Errorf("%s はダウンロードできません（%s 上のファイル）", meta.Name, meta.Host)
+		return "", i18n.Errorf(tNotDownloadable, meta.Name, meta.Host)
 	}
 	if err := s.saveDownload(ctx, meta.DownloadURL, meta.Name, path); err != nil {
 		return "", err
@@ -213,7 +214,7 @@ func httpDownload(ctx context.Context, url string) ([]byte, error) {
 		return nil, err
 	}
 	if len(data) > maxAttachmentSize {
-		return nil, errors.New("ファイルが大きすぎます（100MB 超）")
+		return nil, i18n.Errorf(tFileTooLarge)
 	}
 	return data, nil
 }

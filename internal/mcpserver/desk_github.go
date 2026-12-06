@@ -261,7 +261,7 @@ func (s *Server) sendToGitHubIn(ctx context.Context, _ *mcp.CallToolRequest, in 
 	}
 	out.Sent = !idgid.IsGitHubNew(out.TaskGID)
 	if rep.Result != nil {
-		out.Warnings = rep.Result.Warnings
+		out.Warnings = readmodel.WarningsIn(s.Lang, rep.Result.Warnings)
 	}
 	var note []string
 	if res.Already {

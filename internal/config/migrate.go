@@ -2,11 +2,11 @@ package config
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/xdg"
 )
 
@@ -57,14 +57,14 @@ func migrateDir(oldDir, newDir string) error {
 	if _, err := os.Lstat(newDir); err == nil {
 		return nil
 	} else if !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("%s を確かめられないため、旧フォルダ %s は移していません: %w", newDir, oldDir, err)
+		return i18n.Errorf(tMigrateNewUnchecked, newDir, oldDir, err)
 	}
 	fi, err := os.Lstat(oldDir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("旧フォルダ %s を確かめられないため、%s に移していません: %w", oldDir, newDir, err)
+		return i18n.Errorf(tMigrateOldUnchecked, oldDir, newDir, err)
 	}
 	// newExists reports whether another process made the new folder meanwhile.
 	newExists := func() bool { _, err := os.Lstat(newDir); return err == nil }
@@ -74,12 +74,11 @@ func migrateDir(oldDir, newDir string) error {
 			if newExists() {
 				return nil
 			}
-			return fmt.Errorf("旧フォルダ %s を %s に移せませんでした（そのまま残しています）: %w", oldDir, newDir, err)
+			return i18n.Errorf(tMigrateRenameFailed, oldDir, newDir, err)
 		}
 		// A relative link: both are in the same folder, so it stays right if that one moves.
 		if err := os.Symlink(filepath.Base(newDir), oldDir); err != nil {
-			return fmt.Errorf("旧フォルダ %s を %s に移しましたが、元の場所にリンクを作れませんでした"+
-				"（古い %s を動かすと、別のデータを使います）: %w", oldDir, newDir, LegacyAppName, err)
+			return i18n.Errorf(tMigrateLinkFailed, oldDir, newDir, LegacyAppName, err)
 		}
 		return nil
 	case fi.Mode()&fs.ModeSymlink != 0:
@@ -88,15 +87,15 @@ func migrateDir(oldDir, newDir string) error {
 			return nil // a link to nothing (e.g. to the new folder, removed since): nothing to keep
 		}
 		if st, err := os.Stat(target); err != nil || !st.IsDir() {
-			return fmt.Errorf("旧フォルダ %s のリンク先がフォルダではないため、%s に移していません", oldDir, newDir)
+			return i18n.Errorf(tMigrateLinkNotDir, oldDir, newDir)
 		}
 		if err := os.Symlink(target, newDir); err != nil {
 			if newExists() {
 				return nil
 			}
-			return fmt.Errorf("旧フォルダ %s はリンクです。%s から同じ場所 (%s) へのリンクを作れませんでした: %w", oldDir, newDir, target, err)
+			return i18n.Errorf(tMigrateLinkCopy, oldDir, newDir, target, err)
 		}
 		return nil
 	}
-	return fmt.Errorf("旧フォルダの場所 %s がフォルダではないため、%s に移していません（そのまま残しています）", oldDir, newDir)
+	return i18n.Errorf(tMigrateNotDir, oldDir, newDir)
 }

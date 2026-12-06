@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
@@ -23,13 +24,16 @@ type Error struct {
 	Sync string `json:"sync"`
 }
 
-func (e *Error) Error() string {
+func (e *Error) Error() string { return e.Localize(i18n.Default()) }
+
+// Localize writes the error in l (only the brackets of the hint differ).
+func (e *Error) Localize(l i18n.Lang) string {
 	msg := http.StatusText(e.Status)
 	if len(e.Errors) > 0 {
 		msg = termsafe.String(e.Errors[0].Message) // shown in the TUI status line as is
 	}
 	if e.Hint != "" {
-		return fmt.Sprintf("asana: %d %s（%s）", e.Status, msg, e.Hint)
+		return tWithHint.F(l, e.Status, msg, e.Hint)
 	}
 	return fmt.Sprintf("asana: %d %s", e.Status, msg)
 }

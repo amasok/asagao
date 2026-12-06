@@ -182,7 +182,11 @@ func importRule(from, to string) string {
 			return "domain imports only the standard library and other domain packages (rule 1)"
 		}
 	case layerCommon:
-		return "termsafe imports only the standard library"
+		// i18n is the standard library only too, and every layer may write its errors in
+		// pairs (#184, design.md 4)
+		if to != "internal/i18n" {
+			return "termsafe imports only the standard library (and i18n)"
+		}
 	case layerShared:
 		if lt != layerDomain && lt != layerShared && lt != layerCommon {
 			return "shared types import only domain, shared types and termsafe"

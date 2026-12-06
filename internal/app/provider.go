@@ -192,7 +192,7 @@ func (c *providerConn) sync(ctx context.Context, limit time.Duration, o readmode
 	if errors.Is(err, ErrProviderNotSetUp) {
 		return nil
 	}
-	res := readmodel.PlaceSyncResult{Place: c.place.String(), Warnings: []string{}}
+	res := readmodel.PlaceSyncResult{Place: c.place.String(), Warnings: []readmodel.Warning{}}
 	if err != nil {
 		res.Error = connectMessage(c.place, err)
 		res.LoginProblem = loginProblem(err)
@@ -204,7 +204,7 @@ func (c *providerConn) sync(ctx context.Context, limit time.Duration, o readmode
 		res = got.Providers[0]
 	}
 	if res.Warnings == nil {
-		res.Warnings = []string{}
+		res.Warnings = []readmodel.Warning{}
 	}
 	if err != nil && res.Error == "" {
 		res.Error = err.Error()

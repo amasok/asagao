@@ -63,7 +63,7 @@ func TestAttackHugePageCutAtMaxItems(t *testing.T) {
 	if res.Items > MaxItems {
 		t.Errorf("result counts %d items", res.Items)
 	}
-	if !strings.Contains(strings.Join(res.Warnings, "\n"), "2000") {
+	if !strings.Contains(warnText(res.Warnings), "2000") {
 		t.Errorf("no warning of the cut: %v", res.Warnings)
 	}
 }

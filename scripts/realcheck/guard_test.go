@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -36,6 +37,10 @@ func TestCheckEnvAcceptsTestTree(t *testing.T) {
 	e := NewEnv(home, bin, "/usr/bin", "20260101-000000")
 	if err := CheckEnv(e); err != nil {
 		t.Fatal(err)
+	}
+	// asagao speaks Japanese: startmark.go matches its Japanese reasons (Issue #184).
+	if !slices.Contains(e.Vars, "ASAGAO_LANG=ja") {
+		t.Errorf("no ASAGAO_LANG=ja in %v", e.Vars)
 	}
 	// data and cache are the run's own, not the hand-testing store in ~/asagao-test/data.
 	for _, v := range e.Vars {

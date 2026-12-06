@@ -227,7 +227,7 @@ func TestProjectRoundResumes(t *testing.T) {
 	if len(pullsKept(t, st)) != 1 {
 		t.Errorf("the pull request was not saved: %v", pullsKept(t, st))
 	}
-	if !strings.Contains(strings.Join(res.Warnings, "\n"), "amasok/1") {
+	if !strings.Contains(warnText(res.Warnings), "amasok/1") {
 		t.Errorf("no warning: %v", res.Warnings)
 	}
 	states, _ := st.GitHubProjectsState(ctx)
@@ -277,7 +277,7 @@ func TestProjectsWithoutScope(t *testing.T) {
 	if res.Error != "" || len(pullsKept(t, st)) != 1 {
 		t.Fatalf("result %+v", res)
 	}
-	w := strings.Join(res.Warnings, "\n")
+	w := warnText(res.Warnings)
 	if strings.Count(w, "Projects を読む権限がありません") != 1 || !strings.Contains(w, "gh auth refresh -s read:project") {
 		t.Errorf("warnings %v", res.Warnings)
 	}
@@ -402,7 +402,7 @@ func TestMaxItemsBoundary(t *testing.T) {
 		now := t0
 		p := provider(f, st, Config{Projects: []string{"amasok/1"}, Now: func() time.Time { return now }})
 		res := syncAt(t, p, &now, t0, false)
-		warned := strings.Contains(strings.Join(res.Warnings, "\n"), fmt.Sprintf("先頭の %d だけ", MaxItems))
+		warned := strings.Contains(warnText(res.Warnings), fmt.Sprintf("先頭の %d だけ", MaxItems))
 		if got := len(itemIDs(t, st, "amasok/1")); got != MaxItems || warned != (n > MaxItems) {
 			t.Errorf("%d items: kept %d, warned %v (%v)", n, got, warned, res.Warnings)
 		}

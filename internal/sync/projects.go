@@ -3,7 +3,6 @@ package sync
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -11,6 +10,7 @@ import (
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/tag"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -54,7 +54,7 @@ func (s *Projects) CreateProject(ctx context.Context, name, teamGID string) (*mo
 		return nil, ErrOffline
 	}
 	if strings.TrimSpace(name) == "" {
-		return nil, errors.New("プロジェクト名が空です")
+		return nil, i18n.Errorf(tProjectNameEmpty)
 	}
 	ws, err := s.Store.DefaultWorkspace(ctx)
 	if err != nil {
@@ -92,8 +92,7 @@ func (s *Projects) recoverCreateProject(ctx context.Context, ws, name string, st
 	if notMade(ctx, cause) {
 		return nil, cause // not created
 	}
-	return s.findCreatedProject(ctx, ws, name, started, cause,
-		"プロジェクトが作成されたか、まだ分かりません。次の同期の後に一覧に無ければ、もう一度作成してください")
+	return s.findCreatedProject(ctx, ws, name, started, cause, &tMaybeProject)
 }
 
 // notMade reports whether a failed request surely made nothing: Asana refused it (4xx),
@@ -105,8 +104,8 @@ func notMade(ctx context.Context, cause error) bool {
 
 // findCreatedProject looks in Asana for the one project named name created since started
 // (twice, projectSettle apart). Not there, the error is notFound wrapping cause (cause
-// alone if notFound is "").
-func (s *Projects) findCreatedProject(ctx context.Context, ws, name string, started time.Time, cause error, notFound string) (*model.Project, error) {
+// alone if notFound is nil).
+func (s *Projects) findCreatedProject(ctx context.Context, ws, name string, started time.Time, cause error, notFound *i18n.Text) (*model.Project, error) {
 	for try := 0; try < 2; try++ {
 		if try > 0 {
 			if err := s.wait(ctx, projectSettle); err != nil {
@@ -115,7 +114,7 @@ func (s *Projects) findCreatedProject(ctx context.Context, ws, name string, star
 		}
 		projects, err := s.API.Projects(ctx, ws, false)
 		if err != nil {
-			return nil, fmt.Errorf("プロジェクトが作成されたか確かめられませんでした (%v): %w", err, cause)
+			return nil, i18n.Errorf(tProjectUnchecked, err, cause)
 		}
 		// By Asana's clock, like created_at. Measured only now: a dropped connection may
 		// have been this process's first request, and the list's answer has a Date header.
@@ -128,13 +127,13 @@ func (s *Projects) findCreatedProject(ctx context.Context, ws, name string, star
 			}
 			return &p, nil
 		case ambiguous:
-			return nil, fmt.Errorf("同じ名前のプロジェクトが複数あります。Asana で確認してください: %w", cause)
+			return nil, i18n.Errorf(tProjectsAlike, cause)
 		}
 	}
-	if notFound == "" {
+	if notFound == nil {
 		return nil, cause
 	}
-	return nil, fmt.Errorf("%s: %w", notFound, cause)
+	return nil, i18n.Errorf(*notFound, cause)
 }
 
 const projectSettle = 5 * time.Second

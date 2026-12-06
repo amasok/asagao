@@ -6,6 +6,8 @@ import (
 	"errors"
 	"os"
 	"syscall"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // checkOwner: the folder is the user's, and no one else may write in it (they could put
@@ -13,13 +15,13 @@ import (
 func checkOwner(fi os.FileInfo) error {
 	st, ok := fi.Sys().(*syscall.Stat_t)
 	if !ok {
-		return errors.New("持ち主が分かりません")
+		return i18n.Errorf(tOwnerUnknown)
 	}
 	if int(st.Uid) != os.Geteuid() {
-		return errors.New("自分のフォルダではありません")
+		return i18n.Errorf(tNotMyDir)
 	}
 	if fi.Mode().Perm()&0o022 != 0 {
-		return errors.New("ほかの人も書けるフォルダです (chmod go-w で外してください)")
+		return i18n.Errorf(tOthersWrite)
 	}
 	return nil
 }

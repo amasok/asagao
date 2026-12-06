@@ -1,13 +1,12 @@
 package config
 
 import (
-	"errors"
-	"fmt"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/settings"
 )
 
@@ -16,7 +15,7 @@ import (
 // path), a timeout within the bounds, and sbx exec with -i and without -t.
 func validateAgent(a settings.AgentConfig) error {
 	if a.Command != nil && a.ExchangeDir != "" {
-		return errors.New("agent: command と exchange_dir は、どちらか 1 つにしてください")
+		return i18n.Errorf(tAgentBoth)
 	}
 	if a.Command != nil {
 		if err := validateAgentCommand(a.Command); err != nil {
@@ -25,19 +24,19 @@ func validateAgent(a settings.AgentConfig) error {
 	}
 	if d := a.ExchangeDir; d != "" {
 		if strings.ContainsRune(d, 0) {
-			return errors.New("agent.exchange_dir: NUL を含められません")
+			return i18n.Errorf(tExchangeNUL)
 		}
 		if !strings.HasPrefix(d, "~/") && !filepath.IsAbs(d) {
-			return fmt.Errorf("agent.exchange_dir: %q は絶対パスか ~/ で始まるパスにしてください", d)
+			return i18n.Errorf(tExchangeNotAbs, d)
 		}
 	}
 	if a.Timeout != "" {
 		d, err := time.ParseDuration(a.Timeout)
 		if err != nil {
-			return fmt.Errorf("agent.timeout: %q は時間ではありません (例: \"5m\")", a.Timeout)
+			return i18n.Errorf(tTimeoutNotDuration, a.Timeout)
 		}
 		if d < settings.MinAgentTimeout || d > settings.MaxAgentTimeout {
-			return fmt.Errorf("agent.timeout: %s は %s〜%s にしてください", a.Timeout, settings.MinAgentTimeout, settings.MaxAgentTimeout)
+			return i18n.Errorf(tTimeoutRange, a.Timeout, settings.MinAgentTimeout, settings.MaxAgentTimeout)
 		}
 	}
 	return nil
@@ -45,20 +44,20 @@ func validateAgent(a settings.AgentConfig) error {
 
 func validateAgentCommand(argv []string) error {
 	if len(argv) == 0 {
-		return errors.New("agent.command: 空です (コマンドと引数を配列で書いてください)")
+		return i18n.Errorf(tCommandEmpty)
 	}
 	for _, a := range argv {
 		if strings.ContainsRune(a, 0) {
-			return errors.New("agent.command: 引数に NUL を含められません")
+			return i18n.Errorf(tCommandNUL)
 		}
 	}
 	name := argv[0]
 	switch {
 	case strings.TrimSpace(name) == "":
-		return errors.New("agent.command: 先頭 (動かすコマンド) が空です")
+		return i18n.Errorf(tCommandNameEmpty)
 	case strings.HasPrefix(name, "~/") && len(name) > 2, filepath.IsAbs(name):
 	case strings.ContainsRune(name, '/'):
-		return fmt.Errorf("agent.command: 先頭の %q は、名前だけ (PATH から探す) か絶対パスにしてください", name)
+		return i18n.Errorf(tCommandNamePath, name)
 	}
 	if filepath.Base(name) == "sbx" {
 		return checkSbx(argv[1:])
@@ -122,14 +121,10 @@ func checkSbx(args []string) error {
 		}
 	}
 	if tty {
-		return errors.New("agent.command: sbx exec に -t は使えません (答えに端末の制御が混ざるため)")
+		return i18n.Errorf(tSbxTTY)
 	}
 	if !interactive {
-		return errors.New("agent.command: sbx exec には -i が要ります (標準入力を中に渡すため)")
+		return i18n.Errorf(tSbxNoInteractive)
 	}
 	return nil
 }
-
-// agentRefusedText is why [agent] command is not used when config.toml can be written by
-// someone else.
-const agentRefusedText = "設定ファイルをほかの人が書けるので [agent] command を使いません"

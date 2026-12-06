@@ -13,9 +13,15 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
-var exCalled = Called{Name: "交換のフォルダ", Advice: "専用のフォルダを作ってください"}
+var (
+	tExName   = i18n.New("交換のフォルダ", "the exchange folder")
+	tExAdvice = i18n.New("専用のフォルダを作ってください", "make a folder only for it")
+	exCalled  = Called{Name: tExName, Advice: tExAdvice}
+)
 
 func exchange(t *testing.T) (*Dir, string) {
 	t.Helper()

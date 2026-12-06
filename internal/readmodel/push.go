@@ -30,7 +30,7 @@ type PushResult struct {
 	HeldUntil string `json:"held_until,omitempty"`
 	// Warnings are what GitHub's send has to say without stopping (two made with the same
 	// marker, Issue #106 段 3).
-	Warnings []string `json:"warnings,omitempty"`
+	Warnings []Warning `json:"warnings,omitempty"`
 }
 
 // The reasons GitHub's changes are held (PushResult.Held).

@@ -10,6 +10,7 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/xdg"
 )
@@ -36,11 +37,6 @@ func (f SearchFile) path() string {
 type searchesDoc struct {
 	Search []readmodel.SavedSearch `toml:"search"`
 }
-
-const searchesHeader = `# asagao の保存した検索 (asagao searches save / rm が書き換えます。コメントは残りません)
-# 条件の名前は asagao search / asagao task list のフラグと同じです (due_before = "+7d" など)。
-
-`
 
 // LoadSearches reads the saved searches in the file's order; no file means none. A file
 // that is not TOML, or has a key that is not a saved search's, is an error: it is not
@@ -148,7 +144,7 @@ func (f SearchFile) SaveSearches(ss []readmodel.SavedSearch) error {
 	if err := tmp.Chmod(0o600); err != nil {
 		return err
 	}
-	if _, err := tmp.WriteString(searchesHeader); err != nil {
+	if _, err := tmp.WriteString(tSearchesHeader.In(i18n.Default())); err != nil {
 		return err
 	}
 	if len(ss) > 0 {
