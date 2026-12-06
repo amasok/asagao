@@ -1,6 +1,6 @@
 # Getting started
 
-One straight path from installing to the first sync, the TUI, and adding asagao to Claude Code. The side roads (OAuth, 1Password, the config file) are in [Setup](../setup.md) (Japanese).
+One straight path from installing to the first sync, the TUI, and adding asagao to Claude Code. The side roads (OAuth, 1Password, the config file) are in [Setup](setup.md).
 
 ## 1. Install
 
@@ -31,7 +31,7 @@ xattr -d com.apple.quarantine "$(command -v asagao)"
 2. Under "Personal access tokens", create a token with a name (`asagao`, for example)
 3. Copy the token (you cannot see it again later)
 
-The token does not expire; it works until you revoke it in Asana. To log in with OAuth instead (refreshed every hour), see [OAuth でログインする](../setup.md#oauth-でログインする) (Japanese).
+The token does not expire; it works until you revoke it in Asana. To log in with OAuth instead (refreshed every hour), see [Log in with OAuth](setup.md#log-in-with-oauth).
 
 ## 3. Log in
 
@@ -61,7 +61,7 @@ On Linux without the Secret Service (servers, containers, WSL and so on), the to
 token_store = "file"
 ```
 
-The token is saved in `token.json` in the same folder, readable only by you (0600). To keep it in 1Password, see [設定ファイルを作る](../setup.md#2-設定ファイルを作る) (Japanese). To move a saved token to another store, run `asagao auth migrate --to file`.
+The token is saved in `token.json` in the same folder, readable only by you (0600). To keep it in 1Password, see [Create the config file](setup.md#2-create-the-config-file). To move a saved token to another store, run `asagao auth migrate --to file`.
 
 > [!NOTE]
 > When the token was revoked or has expired, the TUI, the CLI and the MCP server say so and show `asagao auth login --pat`. Log in again with a new token and the changes not sent yet are sent as they are (the TUI and the MCP server do not need a restart).
@@ -81,7 +81,7 @@ The first sync fetches everything: the list of projects, and the tasks of My Tas
 Synced (full): workspaces 1 / projects 8 (23 more listed only) / tasks fetched 412 / removed 0 / requests 57 (38.2s)
 ```
 
-From the second time on, only the changes since the last sync are fetched (everything once every 24 hours). Which projects' tasks are fetched and when is in [同期とオフライン](../sync.md) (Japanese). The TUI syncs on its own when it starts, every 5 minutes, and when you press `r`. With the MCP server, the agent calls the `sync` tool.
+From the second time on, only the changes since the last sync are fetched (everything once every 24 hours). Which projects' tasks are fetched and when is in [Sync and offline](sync.md). The TUI syncs on its own when it starts, every 5 minutes, and when you press `r`. With the MCP server, the agent calls the `sync` tool.
 
 ## 5. Open the TUI
 

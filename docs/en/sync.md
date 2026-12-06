@@ -1,0 +1,197 @@
+# Sync and offline
+
+asagao keeps Asana's data cached in a local store (SQLite) and works from it. This page covers what is fetched and when, how offline changes are sent, and how to find what the cache lacks.
+
+```mermaid
+flowchart LR
+    subgraph local["this computer"]
+        UI["TUI / CLI / MCP"]
+        DB[("local store<br>store.db")]
+        OB["changes not sent yet<br>(outbox)"]
+    end
+    Asana[("Asana")]
+    UI -- "read" --> DB
+    UI -- "write" --> DB
+    DB -. "queue the change" .-> OB
+    OB -- "send (push)" --> Asana
+    Asana -- "bring in (pull)" --> DB
+```
+
+## A project's tasks are fetched when you open it
+
+With many projects, the first sync that fetches every task takes long and easily hits Asana's request limit (150 a minute on the free plan). So a sync fetches the whole list of projects, but fetches tasks (and sections, statuses and the changes since last time) only for some projects.
+
+```mermaid
+flowchart TD
+    S["sync"] --> P["the list of projects<br>(all)"]
+    S --> M["My Tasks (assigned to you) and the inbox<br>(every time, whatever project the tasks are in)"]
+    S --> Q{"fetch this project's tasks?"}
+    Q -- "yes" --> Y["tasks, sections, statuses<br>after it is opened, the changes since last time"]
+    Q -- "no" --> N["in the list only<br>fetched on the spot when opened"]
+```
+
+Tasks are fetched for projects that match any of these.
+
+| Matches | Notes |
+|---|---|
+| A project opened once | Chosen in the TUI, or given to the CLI's `task list --project` or `search --project`, MCP's `list_tasks` and so on. After it is opened, each sync fetches the changes since last time |
+| A favorite project | |
+| A project synced by an earlier version | What you could see before stays after updating |
+| With `all_projects = true` | Every project |
+
+### Projects whose tasks are not fetched yet
+
+| Where | What is shown |
+|---|---|
+| The TUI's sidebar | `◌` |
+| The CLI's `project list` | `[タスク未取得]` (tasks not fetched) |
+| MCP's `list_projects` | `unfetched: true` |
+
+- Opening one fetches it on the spot (in the TUI, when the cursor stays on it a moment; just passing over it does not fetch it).
+- When you open one offline (the TUI's `--offline`, the CLI's `--offline`, or when Asana cannot be reached), "まだ取得していません" (not fetched yet) is shown, and it is fetched on the next sync. Until then, only the tasks in the cache by other routes, such as My Tasks, are shown.
+- A cache-only search does not look inside projects not fetched yet (it adds how many). To search in Asana too, use `--remote`.
+
+### Completed tasks and settings
+
+- For a project or My Tasks fetched for the first time, open tasks are fetched and shown first, and tasks completed within `completed_days` days are fetched after them. With `completed_days = 0`, completed tasks are not fetched.
+- `lazy_projects = false` brings back the earlier behavior (all tasks of the projects you are a member of are fetched from the start, completed ones at the same time).
+- At the end, `asagao sync` prints the number of requests to Asana and the number of projects that are in the list only.
+
+| Setting (`[sync]`) | Default | Meaning |
+|---|---|---|
+| `completed_days` | 14 | How many days of completed tasks to keep (0: completed tasks are not fetched) |
+| `lazy_projects` | true | false: fetch all tasks of the projects you are a member of from the start |
+| `all_projects` | false | true: fetch the tasks of every project from the start (including ones you are not a member of) |
+
+## Offline edits
+
+Completing, creating and commenting are first applied to the local store, then saved as a "change not sent yet" and sent to Asana right away. When offline, the change is kept and sent on the next sync.
+
+```mermaid
+flowchart TD
+    E["make a change (complete, create, comment...)"] --> L["applied to the local store<br>saved as a change not sent yet"]
+    L --> On{"online?"}
+    On -- "yes" --> C["compare with Asana's current values"]
+    On -- "no" --> W["keep it"] -- "next sync" --> C
+    C -- "no disagreement<br>(or a change to another field)" --> Send["send to Asana"]
+    C -- "a field you changed was<br>changed to another value in Asana" --> Conf["conflict<br>kept without sending"]
+    Send -- "not accepted" --> Fail["a change that could not be sent<br>kept with the reason"]
+    Conf -- "take yours with the TUI's !<br>or outbox resolve" --> Send
+    Conf -- "take Asana's" --> Keep["Asana's value stays"]
+```
+
+- Before sending, asagao checks the current value in Asana. If a field you changed was also changed to another value in Asana, the change is kept unsent as a **conflict**, and you can choose which to take (the TUI's `!` or `outbox resolve`). A change to a different field is sent as it is. The TUI's screen is in [未送信の変更・競合](../tui.md#未送信の変更競合) (Japanese).
+- A task created offline gets a temporary ID (`local:...`), which is replaced with the real ID after it is sent.
+- For a task with changes not sent yet, the local values are shown even after a sync fetches Asana's values.
+
+### GitHub Project fields
+
+Changes to the fields of an Item in a [GitHub Project](github.md#writing-changing-fields) are queued in the same "changes not sent yet" (`--json` of `asagao outbox list` gives `place: "github"`).
+
+- They are sent during the GitHub sync (before and after fetching) and right after you change them. They are sent under a different lock from Asana's sending, so neither waits for the other.
+- Before sending, asagao reads GitHub's current value; if the change has already arrived it is not sent, and if the same field was changed in GitHub, it becomes a conflict. If the Item was removed from the Project, the change is dropped and shown in "最近破棄した変更" (recently discarded changes).
+- Even after a sync fetches GitHub's values, the queued values are shown. For 10 minutes after a change is sent, the display does not go back to the old value from before it was sent.
+- Resetting Asana (`asagao reset`, the TUI's `I`) does not touch GitHub changes. Logging out of GitHub, and switching to another account, move the GitHub changes not sent yet to "最近破棄した変更" (recently discarded changes).
+- Sending a local-only task to GitHub (`u`, `task send --github-project`, `send_to_github`) also queues the creation of the draft or Issue and the Status and due date changes in the same outbox, and sends them the same way. When no answer came to a create request, asagao looks for it in GitHub by its marker before sending again, so it is not created twice ([GitHub's "When it is not known whether it was sent"](github.md#when-it-is-not-known-whether-it-was-sent)).
+
+### When the plan or permissions do not allow sending
+
+Adding an option to a custom field, and adding or removing a field on a project, are handled as follows depending on Asana's answer. A change that could not be sent stays in "changes not sent yet" with the reason.
+
+| Asana's answer | What happens |
+|---|---|
+| 402 (not in the plan) | Not shown in that workspace for 24 hours (tried again after that) |
+| 403 (editing options is restricted, no permission) | Not shown for that field or project |
+
+- A value that uses an option added offline waits, unsent, until the option is created.
+
+### Fetched only by the periodic fetch
+
+- The list of the workspace's custom fields (the ones that can be added to a project).
+- The teams you are in and your favorite projects. When they could not be fetched (except 402 and 403, which mean the plan does not allow it), they are fetched again on every following sync (adding 1 or 2 requests each time).
+
+## Finding tasks the cache lacks
+
+A search usually looks only in the local store. Tasks in projects that are not synced ([projects not opened yet](#a-projects-tasks-are-fetched-when-you-open-it) and so on) and old completed tasks can be found by searching in Asana too.
+
+| Where | How to search in Asana too |
+|---|---|
+| CLI | `asagao search <words> --remote` |
+| TUI | Enter the words with `/`, then `space g` |
+| MCP | `remote: true` in `search_tasks` |
+
+- The tasks found in Asana are added after the local results (the other filters apply to both). The tasks found go into the cache (tasks that are not synced are removed by the next full sync).
+- When offline or when Asana cannot be reached, only the local results are shown, with the reason the search could not be made (the CLI prints it on standard error; the `--json` shape does not change).
+
+### Switching by plan
+
+Asana's search API is only on paid plans (premium and up). When it cannot be used, asagao switches as follows for each workspace.
+
+```mermaid
+flowchart LR
+    A["search API<br>(also looks in descriptions and comments)"] -- "402" --> B["typeahead for 24 hours<br>(the start of task names only)"]
+    B -- "402" --> C["no search in Asana<br>for 24 hours"]
+    B -. "tried again after 24 hours" .-> A
+    C -. "tried again after 24 hours" .-> A
+```
+
+- Typeahead (a search by the start of a name) looks only at task names, so words in descriptions or comments are not found.
+- It tries again after 24 hours, so once you upgrade the plan it simply starts to work.
+
+### Resolving names
+
+For `@assignee` and `#tag` in quick add, `task assign` and `task create --assignee`, and the assignee in MCP's `create_task` and `update_task`, asagao asks Asana by name (typeahead) only when nothing in the cache matches, puts the people and tags it found into the cache, and reads again. Offline, it reads from the cache only.
+
+## Local-only data
+
+[Local-only tasks](local.md) (gid `desk:…`) are kept in separate tables of the same `store.db` and are cut off from syncing. A sync neither reads nor writes them, and resetting, switching accounts and logging out do not delete them. They are not sent to Asana. Only when you send one is it queued in the outbox as a `local:…` task, like a task created offline, and sent by the usual push.
+
+The diagrams of how it works are in [How it works](local.md#how-it-works), the sending flow in [The sending flow and matching](local.md#the-sending-flow-and-matching), and backups and exporting in [Keeping data safe](local.md#keeping-data-safe).
+
+## Syncing on a schedule and writing to a file
+
+An agent inside a sandbox (a container) touches neither Asana nor the token. If the host syncs on a schedule and writes a project's tasks out as JSON, the container side only has to read that file. asagao has no scheduler of its own, so run it with the OS's launchd (macOS) or cron (Linux and others).
+
+```sh
+#!/bin/sh
+# ~/bin/asagao-export.sh
+set -eu
+A=/usr/local/bin/asagao   # launchd's PATH is narrow, so write an absolute path (find it with `command -v asagao`)
+# If the sync fails, do not write. The file's modification time is then the time of the last successful sync.
+"$A" sync
+"$A" task list --project Prototype --include-subtasks --all \
+  --output /work/shared/asagao-out/tasks.json
+```
+
+For launchd (every 10 minutes), write `~/Library/LaunchAgents/local.asagao.export.plist` and start it with `launchctl load ~/Library/LaunchAgents/local.asagao.export.plist`:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>local.asagao.export</string>
+  <key>ProgramArguments</key><array><string>/bin/sh</string><string>/Users/you/bin/asagao-export.sh</string></array>
+  <key>StartInterval</key><integer>600</integer>
+  <key>StandardErrorPath</key><string>/Users/you/Library/Logs/asagao-export.log</string>
+</dict></plist>
+```
+
+cron (every 10 minutes):
+
+```
+*/10 * * * * $HOME/bin/asagao-export.sh 2>>$HOME/.local/state/asagao-export.log
+```
+
+- **The file written** is the same JSON as `--json` (an array of task rows), readable only by you (0600). It is swapped in after it is fully written, so a reader never reads a half-written file. It is not written through a symbolic link.
+- **Mount the folder into the container, not the file.** Because the file is swapped in, if only the file is mounted, the container keeps seeing the earlier file.
+- **How old it is** shows in the file's modification time (the JSON has no time in it). Whether syncs keep failing shows in the log.
+- **The count**: `--json` holds only the array of rows, with no `note`. Things like being cut by `--limit` go to standard error (the log).
+- **While the TUI or an MCP server is syncing**, `sync` says "別の asagao が同期中" (another asagao is syncing), does nothing and exits with 0. Writing goes ahead (it writes the cache with that sync's results).
+- **The token store** must be one that can be read with no screen (keychain, file). 1Password stops when it asks to be unlocked.
+- **For milestones only**, use `--type milestone`. With `--type` alone and no `--project`, the assignee defaults to you, so add `--assignee any`.
+
+## After updating asagao
+
+After updating asagao to a new version, restart the running MCP servers (and TUIs). In Claude Code, reopen Claude Code or reconnect asana from `/mcp`.
+
+The first time the new version starts, it moves the local store to the new format (a copy from before the move is kept in `~/.local/share/asagao/backups/`; [the steps to go back to the earlier version](setup.md#going-back-to-an-earlier-version-after-updating)). An MCP server running since before the update is still the old version, so it cannot read and write the moved local store correctly, and syncs and writes may fail until it is restarted. In particular, versions from before GitHub Project fields could be changed keep GitHub changes unsent as unknown changes, but resetting Asana (`asagao reset`) in such a version deletes the GitHub changes too. Versions from before the place that records sent local items changed fail to re-point a local task after its creation was sent (the creation is left as not known whether it was sent, and the new version matches it in Asana, so it is not created twice). After updating, always restart.
