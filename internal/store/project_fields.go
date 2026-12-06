@@ -59,6 +59,16 @@ func (s *Store) UpdateProjectLocal(ctx context.Context, gid string, changes map[
 		if err := project.CheckDates(start, due); err != nil {
 			return err
 		}
+		if v, ok := changes["start_on"].(string); ok && v != "" {
+			// A plan without start dates (a recent 402, plan.StartOn) is not given one (#178).
+			var ws string
+			if err := tx.QueryRowContext(ctx, "SELECT workspace_gid FROM projects WHERE gid = ?", gid).Scan(&ws); err != nil {
+				return err
+			}
+			if err := startOnOffered(ctx, tx, ws, now); err != nil {
+				return err
+			}
+		}
 		op, err := findOp(ctx, tx, OpUpdateProject, gid)
 		if err != nil {
 			return err

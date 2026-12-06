@@ -96,10 +96,10 @@ func taskWorkspace(ctx context.Context, q dbQuerier, taskGID string) (string, er
 	return ws, err
 }
 
-// WithdrawStartOn takes the start date out of entry id (an update_task or create_task
-// Asana refused because the workspace's plan lacks start dates), so the rest of the
-// change can still be sent: the start date is recorded as a dropped change with reason
-// (PendingDiscards), the task's local start date goes back to what it was, and the entry
+// WithdrawStartOn takes the start date out of entry id (an update_task, create_task or
+// update_project (#178) Asana refused because the workspace's plan lacks start dates), so
+// the rest of the change can still be sent: the start date is recorded as a dropped change
+// with reason (PendingDiscards), the task's (project's) local start date goes back to what it was, and the entry
 // is put back in the queue. An update that changed nothing else is removed (rest is nil).
 func (s *Store) WithdrawStartOn(ctx context.Context, id int64, reason string, now time.Time) (rest *Op, d Discard, err error) {
 	err = s.tx(ctx, func(tx *sql.Tx) error {
@@ -114,6 +114,8 @@ func (s *Store) WithdrawStartOn(ctx context.Context, id int64, reason string, no
 			err = outbox.EditPayload(op, func(p *outbox.UpdateTask) { take(&p.StartOn) })
 		case OpCreateTask:
 			err = outbox.EditPayload(op, func(p *outbox.CreateTask) { take(&p.StartOn) })
+		case OpUpdateProject:
+			err = outbox.EditPayload(op, func(p *outbox.UpdateProject) { take(&p.StartOn) })
 		}
 		if err != nil {
 			return err
@@ -124,7 +126,13 @@ func (s *Store) WithdrawStartOn(ctx context.Context, id int64, reason string, no
 			return err
 		}
 		start := Op{ID: op.ID, Kind: OpUpdateTask, TaskGID: op.TaskGID, Base: map[string]any{"start_on": op.Base["start_on"]}}
-		if err := outbox.SetPayload(&start, outbox.UpdateTask{StartOn: startOn}); err != nil {
+		if op.Kind == OpUpdateProject {
+			start.Kind = OpUpdateProject
+			err = outbox.SetPayload(&start, outbox.UpdateProject{StartOn: startOn})
+		} else {
+			err = outbox.SetPayload(&start, outbox.UpdateTask{StartOn: startOn})
+		}
+		if err != nil {
 			return err
 		}
 		if d, err = s.recordDiscard(ctx, tx, &start, reason, now); err != nil {
@@ -132,7 +140,8 @@ func (s *Store) WithdrawStartOn(ctx context.Context, id int64, reason string, no
 		}
 		was, _ := op.Base["start_on"].(string) // a create had none
 		delete(op.Base, "start_on")
-		if op.Kind == OpUpdateTask && len(op.Payload) == 0 {
+		update := op.Kind == OpUpdateTask || op.Kind == OpUpdateProject
+		if update && len(op.Payload) == 0 {
 			if _, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", id); err != nil {
 				return err
 			}
@@ -142,6 +151,12 @@ func (s *Store) WithdrawStartOn(ctx context.Context, id int64, reason string, no
 				return err
 			}
 			rest = op
+		}
+		if op.Kind == OpUpdateProject {
+			if _, err := tx.ExecContext(ctx, "UPDATE projects SET start_on = ? WHERE gid = ?", was, op.TaskGID); err != nil {
+				return err
+			}
+			return reapplyProjectUpdates(ctx, tx) // a later edit's start date stays shown
 		}
 		if _, err := tx.ExecContext(ctx, "UPDATE tasks SET start_on = ? WHERE gid = ?", was, op.TaskGID); err != nil {
 			return err

@@ -87,6 +87,21 @@ func (s *Server) EventsExpired(token string) {
 // serve (an optional detail, a list it may skip).
 func (s *Server) NotFound() { s.Error("/", http.StatusNotFound, "not here") }
 
+// StartOnRefusedMessage is the message of the 402 that the real Asana answers on a plan
+// without start dates (measured on a free workspace, #178).
+const StartOnRefusedMessage = "Setting start_on is not available"
+
+// RefuseStartOn answers, as a plan without start dates does, a request whose body data
+// sets or clears start_on with 402 and reports true; any other request is left to the
+// caller (false). A handler of a task or a project write calls it first.
+func RefuseStartOn(w http.ResponseWriter, data map[string]any) bool {
+	if _, ok := data["start_on"]; !ok {
+		return false
+	}
+	WriteError(w, http.StatusPaymentRequired, StartOnRefusedMessage)
+	return true
+}
+
 // WriteData writes {"data": data} with status 200. data is JSON.
 func WriteData(w http.ResponseWriter, data string) {
 	w.Header().Set("Content-Type", "application/json")

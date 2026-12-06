@@ -9,7 +9,7 @@ import (
 
 func TestPlanUnavailableError(t *testing.T) {
 	err := &PlanUnavailableError{Feature: plan.StartOn}
-	if !strings.Contains(err.Error(), "タスクの開始日") {
+	if !strings.Contains(err.Error(), "タスクとプロジェクトの開始日") {
 		t.Fatalf("Error() = %q, want feature description", err.Error())
 	}
 }

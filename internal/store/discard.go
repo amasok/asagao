@@ -193,6 +193,9 @@ func (s *Store) MarkDiscardsNotified(ctx context.Context, ids []int64) error {
 func (s *Store) recordDiscard(ctx context.Context, tx *sql.Tx, op *Op, reason string, now time.Time) (Discard, error) {
 	var name string
 	_ = tx.QueryRowContext(ctx, "SELECT name FROM tasks WHERE gid = ?", op.TaskGID).Scan(&name)
+	if name == "" && op.Kind == OpUpdateProject {
+		_ = tx.QueryRowContext(ctx, "SELECT name FROM projects WHERE gid = ?", op.TaskGID).Scan(&name)
+	}
 	if op.Place == outbox.PlaceGitHub {
 		name = outbox.GitHubItemName(*op)
 	} else if name == "" {
