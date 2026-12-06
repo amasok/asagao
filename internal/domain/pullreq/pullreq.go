@@ -5,11 +5,12 @@
 package pullreq
 
 import (
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // The states of a pull request (as GitHub's cache keeps them).
@@ -117,23 +118,23 @@ func StatusOf(p Pull) Status {
 	return Open
 }
 
-// Label is the status as the mark says it.
-func (s Status) Label() string {
+// Label is the status as the mark says it, in l.
+func (s Status) Label(l i18n.Lang) string {
 	switch s {
 	case Draft:
-		return "下書き"
+		return tStatusDraft.In(l)
 	case ChangesRequestedStatus:
-		return "要修正"
+		return tStatusChanges.In(l)
 	case ApprovedStatus:
-		return "承認済"
+		return tStatusApproved.In(l)
 	case InReview:
-		return "レビュー中"
+		return tStatusInReview.In(l)
 	case Open:
-		return "オープン"
+		return tStatusOpen.In(l)
 	case Merged:
-		return "マージ済"
+		return tStatusMerged.In(l)
 	case Closed:
-		return "クローズ"
+		return tStatusClosed.In(l)
 	}
 	return ""
 }
@@ -239,8 +240,8 @@ func (b Badge) Text() string {
 
 // BadgeOf is the mark of a task's pull requests at now (design 7 章「印」): the one most
 // worth attention, as "[PR <状態>[ 外][ <未解決>][ CI失敗][ +<ほか>]]". false when none is
-// shown (none open nor merged).
-func BadgeOf(pulls []Pull, now time.Time) (Badge, bool) {
+// shown (none open nor merged). The words are in l.
+func BadgeOf(l i18n.Lang, pulls []Pull, now time.Time) (Badge, bool) {
 	i := Pick(pulls)
 	if i < 0 {
 		return Badge{}, false
@@ -248,16 +249,16 @@ func BadgeOf(pulls []Pull, now time.Time) (Badge, bool) {
 	p := pulls[i]
 	st := StatusOf(p)
 	tone := st.Tone()
-	segs := []Segment{{Text: "[PR ", Tone: Faint}, {Text: st.Label(), Tone: tone}}
+	segs := []Segment{{Text: "[PR ", Tone: Faint}, {Text: st.Label(l), Tone: tone}}
 	if p.External {
-		segs = append(segs, Segment{Text: " 外", Tone: Red})
+		segs = append(segs, Segment{Text: tBadgeExternal.In(l), Tone: Red})
 	}
 	if st != Merged {
 		if n := p.Unresolved; n > 0 {
 			segs = append(segs, Segment{Text: " " + Count(n), Tone: tone})
 		}
 		if CIFailed(p) {
-			segs = append(segs, Segment{Text: " CI失敗", Tone: Red})
+			segs = append(segs, Segment{Text: tBadgeCIFailed.In(l), Tone: Red})
 		}
 	}
 	others := 0
@@ -281,45 +282,45 @@ func Count(n int) string {
 	return strconv.Itoa(n)
 }
 
-// StateLabel is a pull request's state as a detail says it.
-func StateLabel(state string) string {
+// StateLabel is a pull request's state as a detail says it, in l.
+func StateLabel(l i18n.Lang, state string) string {
 	switch state {
 	case StateDraft:
-		return "下書き"
+		return tStateDraft.In(l)
 	case StateOpen:
-		return "オープン"
+		return tStateOpen.In(l)
 	case StateMerged:
-		return "マージ済み"
+		return tStateMerged.In(l)
 	case StateClosed:
-		return "クローズ"
+		return tStateClosed.In(l)
 	}
 	return ""
 }
 
-// ReviewLabel is a review's state in words.
-func ReviewLabel(state string) string {
+// ReviewLabel is a review's state in words, in l.
+func ReviewLabel(l i18n.Lang, state string) string {
 	switch state {
 	case Approved:
-		return "承認"
+		return tReviewApproved.In(l)
 	case ChangesRequested:
-		return "変更の依頼"
+		return tReviewChanges.In(l)
 	case Commented:
-		return "コメント"
+		return tReviewCommented.In(l)
 	case Dismissed:
-		return "取り下げ"
+		return tReviewDismissed.In(l)
 	}
 	return ""
 }
 
-// CILabel is the CI's state in words ("" when there is none).
-func CILabel(ci string) string {
+// CILabel is the CI's state in words, in l ("" when there is none).
+func CILabel(l i18n.Lang, ci string) string {
 	switch ci {
 	case CISuccess:
-		return "CI 成功"
+		return tCISuccess.In(l)
 	case CIFailure:
-		return "CI 失敗"
+		return tCIFailure.In(l)
 	case CIPending:
-		return "CI 実行中"
+		return tCIPending.In(l)
 	}
 	return ""
 }
@@ -342,7 +343,7 @@ type RequestInput struct{ Login, Team string }
 
 // Reviewers are the reviews, then the reviews asked for, in words. One asked again after
 // reviewing is said "依頼中" only (design 7 章).
-func Reviewers(reviews []ReviewInput, requests []RequestInput) []Reviewer {
+func Reviewers(l i18n.Lang, reviews []ReviewInput, requests []RequestInput) []Reviewer {
 	asked := map[string]bool{}
 	for _, q := range requests {
 		if q.Login != "" {
@@ -354,8 +355,8 @@ func Reviewers(reviews []ReviewInput, requests []RequestInput) []Reviewer {
 		if r.Author == "" || asked[strings.ToLower(r.Author)] {
 			continue
 		}
-		if l := ReviewLabel(r.State); l != "" {
-			out = append(out, Reviewer{Who: "@" + r.Author, Label: l, State: r.State})
+		if label := ReviewLabel(l, r.State); label != "" {
+			out = append(out, Reviewer{Who: "@" + r.Author, Label: label, State: r.State})
 		}
 	}
 	for _, q := range requests {
@@ -364,25 +365,28 @@ func Reviewers(reviews []ReviewInput, requests []RequestInput) []Reviewer {
 			who = q.Team
 		}
 		if who != "" {
-			out = append(out, Reviewer{Who: "@" + who, Label: "依頼中", State: Requested})
+			out = append(out, Reviewer{Who: "@" + who, Label: tReviewRequested.In(l), State: Requested})
 		}
 	}
 	return out
 }
 
 // Ago is how long before now at was, as a detail says it ("たった今", "3 分前", "2 時間前",
-// "4 日前").
-func Ago(at, now time.Time) string {
+// "4 日前"; in English "just now", "3 minutes ago"...), in l.
+func Ago(l i18n.Lang, at, now time.Time) string {
 	d := now.Sub(at)
 	switch {
 	case d < time.Minute:
-		return "たった今"
+		return tAgoNow.In(l)
 	case d < time.Hour:
-		return fmt.Sprintf("%d 分前", int(d/time.Minute))
+		n := int(d / time.Minute)
+		return tAgoMinutes.N(l, n, n)
 	case d < 24*time.Hour:
-		return fmt.Sprintf("%d 時間前", int(d/time.Hour))
+		n := int(d / time.Hour)
+		return tAgoHours.N(l, n, n)
 	}
-	return fmt.Sprintf("%d 日前", int(d/(24*time.Hour)))
+	n := int(d / (24 * time.Hour))
+	return tAgoDays.N(l, n, n)
 }
 
 // insiders are the author associations of the pull requests not "external".

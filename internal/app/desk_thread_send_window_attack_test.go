@@ -9,6 +9,7 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/wire"
 )
@@ -92,7 +93,7 @@ func TestAttackStoreCheckInsideWrite(t *testing.T) {
 
 // The signature's name is cut at 64 characters.
 func TestAttackSignatureLength(t *testing.T) {
-	s := desk.AsanaSignature("mcp:" + strings.Repeat("a", 500))
+	s := desk.AsanaSignature(i18n.Ja, "mcp:"+strings.Repeat("a", 500))
 	if len(s) > 200 {
 		t.Errorf("%d bytes", len(s))
 	}

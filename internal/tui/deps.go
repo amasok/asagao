@@ -10,6 +10,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/task"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -27,7 +28,7 @@ func (m *Model) openSubtypePicker(d readmodel.TaskDetail) tea.Cmd {
 	t := d.TaskSummary
 	p := &picker{kind: pickSubtype, title: "種類（" + truncateRunes(t.Name, 30) + "）", task: t}
 	for i, v := range task.Subtypes {
-		item := pickerItem{label: task.SubtypeLabel(v), value: v}
+		item := pickerItem{label: task.SubtypeLabel(i18n.Ja, v), value: v}
 		if v == t.ResourceSubtype || (t.ResourceSubtype == "" && v == "default_task") {
 			item.hint, p.cursor = "現在", i
 		}
@@ -81,7 +82,7 @@ func (m *Model) openApprovalPicker(t readmodel.TaskSummary) tea.Cmd {
 	}
 	p := &picker{kind: pickApproval, title: "承認（" + truncateRunes(t.Name, 30) + "）", task: t}
 	for i, v := range []string{"approved", "changes_requested", "rejected", "pending"} {
-		item := pickerItem{label: task.ApprovalLabel(v), value: v}
+		item := pickerItem{label: task.ApprovalLabel(i18n.Ja, v), value: v}
 		if v == current {
 			item.hint, p.cursor = "現在", i
 		}

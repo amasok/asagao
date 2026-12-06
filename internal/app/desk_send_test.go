@@ -17,6 +17,7 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/richtext"
 	"github.com/amasok/asagao/internal/store"
@@ -666,7 +667,7 @@ func TestDeskSendComments(t *testing.T) {
 		if kept == nil || kept.SentTo != "" || kept.TaskGID == a {
 			t.Fatalf("comment %+v", kept)
 		}
-		if m := e.record(kept.TaskGID); m.MemoFor != a || m.Name != desk.MemoName("コメント付き") {
+		if m := e.record(kept.TaskGID); m.MemoFor != a || m.Name != desk.MemoName(i18n.Ja, "コメント付き") {
 			t.Fatalf("memo %+v", m)
 		}
 	})
@@ -699,12 +700,12 @@ func TestDeskSendComments(t *testing.T) {
 		e.push(true)
 		r := e.record(a)
 		ts, _ := e.st.DeskTasks(e.ctx, readmodel.TaskFilter{ProjectGID: p})
-		if len(ts) != 1 || ts[0].Name != desk.MemoName("コメント付き") {
+		if len(ts) != 1 || ts[0].Name != desk.MemoName(i18n.Ja, "コメント付き") {
 			t.Fatalf("the desk shows %+v", ts)
 		}
 		d, err := e.st.DeskTask(e.ctx, ts[0].GID)
 		e.must(err)
-		if len(d.Stories) != 2 || d.Notes != desk.MemoNotes(r.SentTo) || e.record(ts[0].GID).MemoFor != a {
+		if len(d.Stories) != 2 || d.Notes != desk.MemoNotes(i18n.Ja, r.SentTo) || e.record(ts[0].GID).MemoFor != a {
 			t.Fatalf("memo %+v", d)
 		}
 		rows, _ := e.st.DeskExport(e.ctx)
@@ -776,7 +777,7 @@ func TestDeskSettleMaybe(t *testing.T) {
 	ts, _ := e.st.DeskTasks(e.ctx, readmodel.TaskFilter{})
 	var memo string
 	for _, x := range ts {
-		if x.Name == desk.MemoName("親") {
+		if x.Name == desk.MemoName(i18n.Ja, "親") {
 			memo = x.GID
 		}
 	}
@@ -947,7 +948,7 @@ func TestDeskSendProjectMovesMemos(t *testing.T) {
 	var memo readmodel.DeskTaskRow
 	ts, _ := e.st.DeskTasks(e.ctx, readmodel.TaskFilter{})
 	for _, x := range ts {
-		if x.Name == desk.MemoName("住所変更") {
+		if x.Name == desk.MemoName(i18n.Ja, "住所変更") {
 			memo = e.record(x.GID)
 		}
 	}
@@ -1058,7 +1059,7 @@ func TestDeskCopy(t *testing.T) {
 		!strings.HasPrefix(d.Stories[0].Text, "花子 (") || !strings.HasSuffix(d.Stories[0].Text, "見た") {
 		t.Fatalf("%+v", d)
 	}
-	if mustProject(t, e.deskEnv, d.Memberships[0].ProjectGID).Name != desk.DefaultProjectName {
+	if mustProject(t, e.deskEnv, d.Memberships[0].ProjectGID).Name != desk.DefaultProjectName(i18n.Ja) {
 		t.Fatalf("not in 作業メモ: %+v", d.Memberships)
 	}
 	e.noOutbox()
@@ -1229,7 +1230,7 @@ func TestDeskSettleKeepsWhatWasWrittenBack(t *testing.T) {
 	ts, _ := e.st.DeskTasks(e.ctx, readmodel.TaskFilter{})
 	var memo string
 	for _, x := range ts {
-		if x.Name == desk.MemoName("書き戻す") {
+		if x.Name == desk.MemoName(i18n.Ja, "書き戻す") {
 			memo = x.GID
 		}
 	}
@@ -1261,7 +1262,7 @@ func TestDeskSettleKeepsWhatWasWrittenBack(t *testing.T) {
 	}
 	ts, _ = e.st.DeskTasks(e.ctx, readmodel.TaskFilter{})
 	for _, x := range ts {
-		if x.Name == desk.MemoName("そのまま") {
+		if x.Name == desk.MemoName(i18n.Ja, "そのまま") {
 			t.Fatalf("a memo with nothing to keep: %+v", x)
 		}
 	}
@@ -1365,7 +1366,7 @@ func TestDeskSentValuesPassTermsafe(t *testing.T) {
 	ts, _ := e.st.DeskTasks(e.ctx, readmodel.TaskFilter{})
 	var memo string
 	for _, x := range ts {
-		if x.Name == desk.MemoName("制御") {
+		if x.Name == desk.MemoName(i18n.Ja, "制御") {
 			memo = x.GID
 		}
 	}
@@ -1419,7 +1420,7 @@ func TestDeskSendProjectSectionsOnce(t *testing.T) {
 	for _, s := range e.fake.secs["p9"] {
 		names = append(names, s["name"].(string))
 	}
-	if strings.Join(names, ",") != desk.FirstSectionName+",手続き" || out.Progress != "1/1" {
+	if strings.Join(names, ",") != desk.FirstSectionName(i18n.Ja)+",手続き" || out.Progress != "1/1" {
 		t.Fatalf("sections %v, %+v", names, out)
 	}
 	// a hold left by a process that is gone is taken over after a while

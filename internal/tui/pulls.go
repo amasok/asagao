@@ -16,6 +16,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/pullreq"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/ui/format"
@@ -178,7 +179,7 @@ func (m *Model) pullLines(p readmodel.PullDetail, w int, now time.Time) (string,
 			m.st.errorText.Render("見つかりません (GitHub で消えたか、見る権利がありません)"), nil
 	}
 	st := pullreq.StatusOf(app.PullOf(p.PullSummary))
-	right := m.toneStyle(st.Tone(), false).Render(pullreq.StateLabel(p.State))
+	right := m.toneStyle(st.Tone(), false).Render(pullreq.StateLabel(i18n.Ja, p.State))
 	if p.Link == "manual" && desk.IsAI(p.Actor) {
 		right = m.st.dim.Render("(AI が結んだ)") + "  " + right
 	}
@@ -218,7 +219,7 @@ func (m *Model) pullLines(p readmodel.PullDetail, w int, now time.Time) (string,
 		return head, sub
 	}
 	var third []string
-	if ci := pullreq.CILabel(p.CI); ci != "" {
+	if ci := pullreq.CILabel(i18n.Ja, p.CI); ci != "" {
 		s := m.st.dim
 		if p.CI == pullreq.CIFailure {
 			s = m.st.errorText

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/amasok/asagao/internal/domain/task"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -63,7 +64,7 @@ func (t *Tasks) resolveKind(ctx context.Context, gid string, in UpdateTaskInput,
 			return &FieldError{Field: "custom_type", Err: noCustomType(*in.CustomType, kind.Choices)}
 		}
 		if u.Subtype != nil && *u.Subtype != task.SubtypeCustom {
-			return &FieldError{Field: "custom_type", Err: fmt.Errorf("種類「%s」とカスタムタイプは同時に指定できません", task.SubtypeLabel(*u.Subtype))}
+			return &FieldError{Field: "custom_type", Err: fmt.Errorf("種類「%s」とカスタムタイプは同時に指定できません", task.SubtypeLabel(i18n.Ja, *u.Subtype))}
 		}
 		if u.CustomType != nil && *u.CustomType != c.GID {
 			return &FieldError{Field: "custom_type", Err: fmt.Errorf("種類に「%s」、カスタムタイプに「%s」と、違う種類が指定されています", u.CustomTypeName, c.Name)}

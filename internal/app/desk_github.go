@@ -15,6 +15,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/settings"
 )
@@ -275,7 +276,7 @@ func sendDeskToGitHub(d *Desk, ctx context.Context, in SendInput, _ DeskChecker)
 			}
 		}
 	}
-	signature := desk.GitHubSignature(d.By)
+	signature := desk.GitHubSignature(i18n.Default(), d.By) // written in the language of the moment
 	send.Build = func(root readmodel.DeskTaskRow, subs []readmodel.DeskSubtask, marker string) (string, string, error) {
 		return githubTitleBody(root, subs, signature, marker)
 	}
@@ -335,7 +336,7 @@ func previewGitHub(g string, p readmodel.GitHubProjectRow, send readmodel.GitHub
 		return nil, err
 	}
 	pv := &GitHubSendPreview{Project: p.Spec, ProjectTitle: p.Title, Kind: ghmodel.ItemDraft, Repo: send.Repo, Title: title,
-		Checklist: []DeskPreviewTask{}, KeptComments: []DeskPreviewComment{}, Signed: desk.GitHubSignature(send.By) != ""}
+		Checklist: []DeskPreviewTask{}, KeptComments: []DeskPreviewComment{}, Signed: desk.GitHubSignature(i18n.Default(), send.By) != ""}
 	h := sha256.New()
 	part := func(s string) { fmt.Fprintf(h, "%d:%s;", len(s), s) }
 	part(g)

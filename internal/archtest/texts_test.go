@@ -19,6 +19,14 @@ import (
 
 	"github.com/amasok/asagao/internal/i18n"
 	// Every package that makes pairs is imported here, blank (TestTextPackagesAreImported).
+	_ "github.com/amasok/asagao/internal/dates"
+	_ "github.com/amasok/asagao/internal/domain/desk"
+	_ "github.com/amasok/asagao/internal/domain/outbox"
+	_ "github.com/amasok/asagao/internal/domain/project"
+	_ "github.com/amasok/asagao/internal/domain/pullreq"
+	_ "github.com/amasok/asagao/internal/domain/tag"
+	_ "github.com/amasok/asagao/internal/domain/task"
+	_ "github.com/amasok/asagao/internal/domain/timetrack"
 )
 
 const i18nPath = modulePath + "internal/i18n"
@@ -31,10 +39,27 @@ var japaneseAllowed = []string{
 	"未完了", "完了", // input words, both languages (未完了 before 完了: it contains it)
 }
 
+// inputWords are, per package, the Japanese words it reads as input (in either language)
+// and so may write as a whole string literal (only as the whole literal, only in that
+// package, and not in English pairs): relative dates, units of a duration, and other names
+// of the approval statuses. The same words are display words elsewhere, so they are not
+// allowed in other packages.
+var inputWords = map[string][]string{
+	"internal/dates":            {"今日", "明日", "明後日", "昨日"},
+	"internal/domain/timetrack": {"時間", "分"},
+	"internal/domain/task":      {"承認", "却下する", "修正依頼"},
+}
+
 // noJapanesePackages are the packages whose text has all moved to pairs: they may write a
-// Japanese string literal only as an argument of i18n.New / NewN, or one of
-// japaneseAllowed. Each stage of the change adds the packages it finished.
-var noJapanesePackages = []string{}
+// Japanese string literal only as an argument of i18n.New / NewN, one of japaneseAllowed,
+// or one of inputWords. Each stage of the change adds the packages it finished.
+var noJapanesePackages = []string{
+	"internal/dates",
+	"internal/domain/capability", "internal/domain/commitref", "internal/domain/desk",
+	"internal/domain/gid", "internal/domain/outbox", "internal/domain/plan",
+	"internal/domain/project", "internal/domain/pullreq", "internal/domain/rich",
+	"internal/domain/tag", "internal/domain/task", "internal/domain/timetrack",
+}
 
 func TestTextsHaveBothLanguages(t *testing.T) {
 	report(t, i18n.Problems(japaneseAllowed...), "pairs of text with a mistake (internal/i18n, design.md 3.3):")
@@ -119,7 +144,7 @@ func TestMovedPackagesWriteNoJapanese(t *testing.T) {
 			continue
 		}
 		for _, f := range parsePackage(t, fset, g, p) {
-			bad = append(bad, japaneseLiterals(fset, f)...)
+			bad = append(bad, japaneseLiterals(fset, f, inputWords[p])...)
 		}
 	}
 	report(t, bad, "Japanese string literals outside i18n.New / NewN in a package that has moved to pairs (write them as a pair):")
@@ -366,8 +391,9 @@ func textCallProblems(fset *token.FileSet, f *ast.File, texts map[string]string)
 }
 
 // japaneseLiterals returns "file:line: "…"" for each string literal of f with Japanese
-// (outside japaneseAllowed) that is not an argument of i18n.New / NewN.
-func japaneseLiterals(fset *token.FileSet, f *ast.File) []string {
+// (outside japaneseAllowed) that is not an argument of i18n.New / NewN, nor one of words
+// (the input words of f's package) as a whole.
+func japaneseLiterals(fset *token.FileSet, f *ast.File, words []string) []string {
 	name := i18nName(f)
 	inText := map[*ast.BasicLit]bool{}
 	ast.Inspect(f, func(n ast.Node) bool {
@@ -394,7 +420,7 @@ func japaneseLiterals(fset *token.FileSet, f *ast.File) []string {
 			return true
 		}
 		s, err := strconv.Unquote(lit.Value)
-		if err != nil {
+		if err != nil || slices.Contains(words, s) {
 			return true
 		}
 		for _, w := range japaneseAllowed {
@@ -469,7 +495,7 @@ func f(l t.Lang, err error, args []any) {
 		t.Errorf("textCallProblems = %q, want %q", gotCalls, wantCalls)
 	}
 
-	gotLits := japaneseLiterals(fset, f)
+	gotLits := japaneseLiterals(fset, f, nil)
 	wantLits := []string{`internal/x/x.go:27: "同期 %s"`}
 	if !slices.Equal(gotLits, wantLits) {
 		t.Errorf("japaneseLiterals = %q, want %q", gotLits, wantLits)

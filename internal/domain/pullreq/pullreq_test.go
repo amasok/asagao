@@ -3,6 +3,8 @@ package pullreq
 import (
 	"testing"
 	"time"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 var now = time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
@@ -20,7 +22,7 @@ func TestStatusOfTable(t *testing.T) {
 					got := StatusOf(p)
 					want := expected(p)
 					if got != want {
-						t.Errorf("%+v: %v, want %v", p, got.Label(), want.Label())
+						t.Errorf("%+v: %v, want %v", p, got.Label(i18n.Ja), want.Label(i18n.Ja))
 					}
 				}
 			}
@@ -68,7 +70,7 @@ func TestStatusOfOtherStates(t *testing.T) {
 		{Pull{State: StateOpen, ReviewDecision: Approved, Reviews: []string{ChangesRequested}}, ApprovedStatus},
 	} {
 		if got := StatusOf(c.p); got != c.want {
-			t.Errorf("%+v: %v, want %v", c.p, got.Label(), c.want.Label())
+			t.Errorf("%+v: %v, want %v", c.p, got.Label(i18n.Ja), c.want.Label(i18n.Ja))
 		}
 	}
 }
@@ -96,7 +98,7 @@ func TestBadgeText(t *testing.T) {
 		for i := range c.pulls {
 			c.pulls[i].FetchedAt = fresh
 		}
-		b, ok := BadgeOf(c.pulls, now)
+		b, ok := BadgeOf(i18n.Ja, c.pulls, now)
 		if got := b.Text(); got != c.want || ok != (c.want != "") {
 			t.Errorf("%s: %q (%v), want %q", c.name, got, ok, c.want)
 		}
@@ -139,18 +141,18 @@ func TestPickOrder(t *testing.T) {
 }
 
 func TestBadgeStale(t *testing.T) {
-	b, _ := BadgeOf([]Pull{{State: StateOpen, FetchedAt: now.Add(-StaleAfter - time.Second)}}, now)
+	b, _ := BadgeOf(i18n.Ja, []Pull{{State: StateOpen, FetchedAt: now.Add(-StaleAfter - time.Second)}}, now)
 	if !b.Stale {
 		t.Error("a fetch older than an hour is stale")
 	}
-	b, _ = BadgeOf([]Pull{{State: StateOpen, FetchedAt: now.Add(-StaleAfter)}}, now)
+	b, _ = BadgeOf(i18n.Ja, []Pull{{State: StateOpen, FetchedAt: now.Add(-StaleAfter)}}, now)
 	if b.Stale {
 		t.Error("an hour old is not stale yet")
 	}
 }
 
 func TestBadgeTones(t *testing.T) {
-	b, _ := BadgeOf([]Pull{{State: StateOpen, ReviewDecision: ChangesRequested, CI: CIFailure, FetchedAt: now}}, now)
+	b, _ := BadgeOf(i18n.Ja, []Pull{{State: StateOpen, ReviewDecision: ChangesRequested, CI: CIFailure, FetchedAt: now}}, now)
 	want := []Segment{{"[PR ", Faint}, {"要修正", Red}, {" CI失敗", Red}, {"]", Faint}}
 	if len(b.Segments) != len(want) {
 		t.Fatalf("%+v", b.Segments)
@@ -177,7 +179,7 @@ func TestBadgeTones(t *testing.T) {
 }
 
 func TestReviewers(t *testing.T) {
-	got := Reviewers(
+	got := Reviewers(i18n.Ja,
 		[]ReviewInput{{"bob", ChangesRequested}, {"alice", Approved}, {"Carol", Approved}, {"x", "weird"}},
 		[]RequestInput{{Login: "carol"}, {Team: "amasok/backend"}},
 	)
@@ -201,8 +203,16 @@ func TestAgoAndURL(t *testing.T) {
 	for d, want := range map[time.Duration]string{
 		10 * time.Second: "たった今", 3 * time.Minute: "3 分前", 2 * time.Hour: "2 時間前", 50 * time.Hour: "2 日前",
 	} {
-		if got := Ago(now.Add(-d), now); got != want {
+		if got := Ago(i18n.Ja, now.Add(-d), now); got != want {
 			t.Errorf("%v: %q, want %q", d, got, want)
+		}
+	}
+	for d, want := range map[time.Duration]string{
+		10 * time.Second: "just now", time.Minute: "1 minute ago", 3 * time.Minute: "3 minutes ago",
+		time.Hour: "1 hour ago", 2 * time.Hour: "2 hours ago", 24 * time.Hour: "1 day ago", 50 * time.Hour: "2 days ago",
+	} {
+		if got := Ago(i18n.En, now.Add(-d), now); got != want {
+			t.Errorf("en %v: %q, want %q", d, got, want)
 		}
 	}
 	if got := URL("amasok/asagao", 131); got != "https://github.com/amasok/asagao/pull/131" {

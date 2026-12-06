@@ -6,7 +6,8 @@
 - 「残り」は `rg -g '!*_test.go' --pcre2 -n '"[^"\n]*[\p{Hiragana}\p{Katakana}\p{Han}・ー]' <パッケージ>` で拾う (コメントは対象外)。
 - 表示の文で分岐・入力を読む所 (`== "`・`TrimSuffix`・`HasPrefix`・`strings.Contains` と日本語の組み合わせ) も拾い、design.md 3.1 のとおり値で比べる形に直す。
 - エラーの日本語の前置き `fmt.Errorf("…: %w")` は `i18n.Errorf` に (design.md 4 章)。エラーを表示する所は `i18n.Message(<言語>, err)`。
-- 段を終えたら、`archtest/texts_test.go` の「日本語のリテラルを書けないパッケージ」の表にそのパッケージを足す。
+- 段を終えたら、`archtest/texts_test.go` の「日本語のリテラルを書けないパッケージ」の表にそのパッケージを足す。入力として読む語は、パッケージごとの `inputWords` に足す (その語だけのリテラルを許す)。
+- 前の段で仮に置いた言語も拾う: `rg -n 'i18n\.Ja\b' <パッケージ> -g '!*_test.go'` で見つけ、言語を持つ入り口なら `m.lang`・`a.lang`・`s.Lang` に、下の層なら `l` を取る形にする。
 
 ## 1. 仕組み (design.md 2・3・4 章)
 
@@ -24,9 +25,9 @@
 
 触るファイル: `internal/domain/desk/desk.go` (`DroppedReasonText`・エラー)、`internal/domain/pullreq/pullreq.go` (状態の名前・`Segment` の文・`Ago`)、`internal/domain/task/fields.go`・`kind.go` (種類の名前)、`internal/domain/outbox/append.go`・`payload.go`・`asanaonly.go`・`github.go`、`internal/domain/project/project.go`、`internal/domain/timetrack/timetrack.go`、`internal/domain/tag`・`gid`、`internal/dates`、各パッケージの `text.go` (新)、呼ぶ側 (表示の文を返す関数に `l` を足した分)
 
-- [ ] 2.1 エラーを `i18n.Errorf` に。表示の文を返す関数は `l i18n.Lang` を取る (呼ぶ側は今は `i18n.Ja` か、言語を持つ入り口なら `m.lang` など)
-- [ ] 2.2 `desk.DefaultProjectName` は design.md 10 章 2 の決めたとおり
-- [ ] 2.3 テスト: 英語で代表のエラーと表示の文に日本語の文字がない。`errors.Is`・`As`
+- [x] 2.1 エラーを `i18n.Errorf` に。表示の文を返す関数は `l i18n.Lang` を取る (呼ぶ側は今は `i18n.Ja` か、言語を持つ入り口なら `m.lang` など)
+- [x] 2.2 `desk.DefaultProjectName` は design.md 10 章 2 の決めたとおり
+- [x] 2.3 テスト: 英語で代表のエラーと表示の文に日本語の文字がない。`errors.Is`・`As`
 
 ## 3. readmodel と store
 
@@ -47,7 +48,7 @@
 触るファイル: `internal/app` のテスト以外 (多いのは `desk_route.go`・`quickadd.go` (`UnreadReason`・要約)・`ask.go` (`AskText`)・`desk_send.go`・`desk.go` (`wordedError`・`DeskReturned.Reason`)・`ghprojects_query.go`・`ghfields.go`・`grouping.go`・`pulllink_manual.go`・`fields.go`、sentinel の `briefs.go`・`remote.go`・`taskops.go`・`kind.go`)、`internal/app/text_*.go` (新)
 
 - [ ] 5.1 エラーを `i18n.Errorf` に。エラーの型 (`FieldError`・`DeskUnsupportedError`・`DeskNotSavedError`・`StateError`・`ReadOnlyPlaceError`・`SearchError`) に `Localize`。`wordedError` の 2 つの言い方を組に
-- [ ] 5.2 表示の文を返す関数 (`UnreadReason`・要約・`DeskReturned.Reason`・`AskText`) は `l` を取る (呼ぶ入り口が渡す)
+- [ ] 5.2 表示の文を返す関数 (`UnreadReason`・要約・`DeskReturned.Reason`・`AskText`・`Query.PullBadges` (`pullreq.BadgeOf` の言語)) は `l` を取る (呼ぶ入り口が渡す)
 - [ ] 5.3 テスト: 英語で代表のエラーと表示の文に日本語の文字がなく、`errors.Is`・`As` が今のまま効く
 
 ## 6. 表示名 (`internal/ui/format`)
@@ -84,7 +85,7 @@
 
 触るファイル: `internal/tui/desk.go` (`who == "同期"` は値で比べる)・`desksend.go`・`desksend_github.go`、`internal/tui` の残りのファイル、`internal/tui/text_desk.go` (新)、`internal/tui/width_test.go`
 
-- [ ] 10.1 文言を組に
+- [ ] 10.1 文言を組に。手元のプロジェクトの名前を出す所 (`desksend.go` の `desk.DefaultProjectName(i18n.Default())`) は、作られた後はデータなので、store にある実際の名前 (`desk_meta` の既定のプロジェクト) を出す
 - [ ] 10.2 テスト: 英語で、desk の一覧・送る画面・outbox を描いて確かめる。archtest の表に `internal/tui`
 
 ## 11. CLI のタスクと desk
@@ -98,7 +99,7 @@
 
 触るファイル: `internal/cli/ghprojects.go`・`project.go`・`goals.go`・`git.go`・`template.go` (`what == "タスク"` は値で比べる、複製の名前のヘルプ)・`api.go`・`ghfield.go`・`report.go` と残り (ヘルプ・`auth`・`sync` の英語は触らない)、`internal/mcpserver/ghprojects.go`・`pull_reviews.go`・`pulls.go`・`desk_github.go`・`projects.go`・`templates.go`・`desk.go`・`tasks.go`・`io.go` (複製の名前の説明)、`internal/cli/text_*.go`・`internal/mcpserver/text.go` (新)
 
-- [ ] 12.1 文言を組に。MCP の `Note` は `s.Lang` で作る。構造化した結果の値と `redact` の役割名は変えない
+- [ ] 12.1 文言を組に。道具の説明とヘルプの「`"作業メモ" (work notes)`」(`mcpserver/io.go`・`desk.go`・`register.go`、`cli/write.go`・`desk.go`) を、agent-guide と同じ「`"作業メモ" or "Work notes"`」にする (文書の写しも)。MCP の `Note` は `s.Lang` で作る。構造化した結果の値と `redact` の役割名は変えない
 - [ ] 12.2 テスト: 英語で、残りのコマンドと MCP の道具 (`pull_reviews` の省略のメモ、引数の誤り、GitHub の上限) に日本語の文字がない。archtest の表に `internal/cli`・`internal/mcpserver`
 
 ## 13. 全体の英語のテスト

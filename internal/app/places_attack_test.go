@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -386,11 +387,11 @@ func TestWriteResultsByPlace(t *testing.T) {
 	stays("RenameHere", r, err)
 	r, err = e.sections().Rename(e.ctx, p, ds, "段3")
 	stays("Rename", r, err)
-	r, err = e.sections().Reorder(e.ctx, p, ds, app.SectionPlace{Before: desk.FirstSectionName})
+	r, err = e.sections().Reorder(e.ctx, p, ds, app.SectionPlace{Before: desk.FirstSectionName(i18n.Ja)})
 	stays("Reorder", r, err)
 	r, err = e.sections().MoveAt(e.ctx, d1, p, ds, model.Position{})
 	stays("MoveAt", r, err, d1)
-	r, err = e.sections().MoveAt(e.ctx, d1, p, desk.FirstSectionName, model.Position{})
+	r, err = e.sections().MoveAt(e.ctx, d1, p, desk.FirstSectionName(i18n.Ja), model.Position{})
 	stays("MoveAt back", r, err, d1)
 	r, err = e.sections().Delete(e.ctx, p, ds)
 	stays("Sections.Delete", r, err)

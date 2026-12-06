@@ -9,6 +9,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/pullreq"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/settings"
 )
@@ -260,7 +261,7 @@ func (q Query) PullBadges(ctx context.Context, taskGIDs []string, now time.Time)
 		for i, s := range ps {
 			in[i] = PullOf(s)
 		}
-		if b, ok := pullreq.BadgeOf(in, now); ok {
+		if b, ok := pullreq.BadgeOf(i18n.Ja, in, now); ok {
 			out[task] = b
 		}
 	}

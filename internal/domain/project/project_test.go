@@ -1,6 +1,10 @@
 package project
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/amasok/asagao/internal/i18n"
+)
 
 func TestValidateFields(t *testing.T) {
 	for _, ok := range []map[string]any{
@@ -38,12 +42,18 @@ func TestCheckDates(t *testing.T) {
 }
 
 func TestFieldLabel(t *testing.T) {
-	for _, f := range Fields {
-		if FieldLabel(f) == "" {
-			t.Errorf("%s has no label", f)
+	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
+		for _, f := range Fields {
+			got := FieldLabel(l, f)
+			if got == "" {
+				t.Errorf("%v: %s has no label", l, f)
+			}
+			if l == i18n.En && i18n.HasJapanese(got) {
+				t.Errorf("en: %s: %q", f, got)
+			}
 		}
 	}
-	if FieldLabel("name") != "" {
+	if FieldLabel(i18n.Ja, "name") != "" {
 		t.Error("label for an unknown field")
 	}
 }

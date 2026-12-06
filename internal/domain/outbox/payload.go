@@ -8,6 +8,8 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // The payload of an entry is stored as a JSON object (the outbox payload column), and Op
@@ -24,7 +26,7 @@ import (
 
 // ErrUnknownKind is the error for an entry of a kind this version does not know (written
 // by a newer one).
-var ErrUnknownKind = errors.New("この版では扱えない種類の変更です")
+var ErrUnknownKind = i18n.Errorf(tUnknownKind)
 
 // PayloadError says that the payload of an entry cannot be read as its kind's struct.
 type PayloadError struct {
@@ -33,7 +35,12 @@ type PayloadError struct {
 }
 
 func (e *PayloadError) Error() string {
-	return fmt.Sprintf("%s の内容を読めません: %v", e.Kind, e.Err)
+	return e.Localize(i18n.Default())
+}
+
+// Localize writes the error in l.
+func (e *PayloadError) Localize(l i18n.Lang) string {
+	return tPayloadError.F(l, e.Kind, i18n.Message(l, e.Err))
 }
 
 func (e *PayloadError) Unwrap() error { return e.Err }
@@ -71,7 +78,7 @@ func PayloadOf[P any](op Op) (P, error) {
 	t, ok := payloadTypes[op.Kind]
 	switch {
 	case !ok:
-		return p, fmt.Errorf("%q: %w", op.Kind, ErrUnknownKind)
+		return p, i18n.Errorf(tKindError, op.Kind, ErrUnknownKind)
 	case t != reflect.TypeFor[P]():
 		return p, fmt.Errorf("outbox: %v is not the payload of kind %q (%v)", reflect.TypeFor[P](), op.Kind, t)
 	}
@@ -128,7 +135,7 @@ func ReadsField(op Op, key string) bool {
 func DecodePayload(op Op) (any, error) {
 	t, ok := payloadTypes[op.Kind]
 	if !ok {
-		return nil, fmt.Errorf("%q: %w", op.Kind, ErrUnknownKind)
+		return nil, i18n.Errorf(tKindError, op.Kind, ErrUnknownKind)
 	}
 	p := reflect.New(t)
 	if err := decodePayload(op.Payload, p.Interface()); err != nil {
@@ -143,7 +150,7 @@ func EncodePayload(k Kind, p any) (map[string]any, error) {
 	t, ok := payloadTypes[k]
 	switch {
 	case !ok:
-		return nil, fmt.Errorf("%q: %w", k, ErrUnknownKind)
+		return nil, i18n.Errorf(tKindError, k, ErrUnknownKind)
 	case reflect.TypeOf(p) != t:
 		return nil, fmt.Errorf("outbox: %T is not the payload of kind %q (%v)", p, k, t)
 	}
@@ -221,7 +228,7 @@ func SetPayload[P any](op *Op, p P) error {
 // it is held with it, and the version that reads it sends them together.
 func EditPayload[P any](op *Op, f func(*P)) error {
 	if t, ok := payloadTypes[op.Kind]; !ok {
-		return fmt.Errorf("%q: %w", op.Kind, ErrUnknownKind)
+		return i18n.Errorf(tKindError, op.Kind, ErrUnknownKind)
 	} else if t != reflect.TypeFor[P]() {
 		return fmt.Errorf("outbox: %v is not the payload of kind %q (%v)", reflect.TypeFor[P](), op.Kind, t)
 	}
@@ -267,7 +274,7 @@ func EditPayload[P any](op *Op, f func(*P)) error {
 func CheckFields(k Kind, fields map[string]any) error {
 	t, ok := payloadTypes[k]
 	if !ok {
-		return fmt.Errorf("%q: %w", k, ErrUnknownKind)
+		return i18n.Errorf(tKindError, k, ErrUnknownKind)
 	}
 	if err := decodePayload(fields, reflect.New(t).Interface()); err != nil {
 		return &PayloadError{Kind: k, Err: err}

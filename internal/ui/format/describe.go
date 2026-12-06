@@ -8,6 +8,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/project"
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/domain/timetrack"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -184,7 +185,7 @@ func init() {
 				continue
 			}
 			k, v := f.key, *f.v
-			label := project.FieldLabel(k)
+			label := project.FieldLabel(i18n.Ja, k)
 			switch {
 			case k == "html_notes":
 				if p.Notes == nil {
@@ -246,10 +247,10 @@ func init() {
 			}
 		}
 		if v := p.ResourceSubtype; v != nil && (p.CustomType == nil || *v != task.SubtypeCustom) { // else said by custom_type
-			parts = append(parts, fmt.Sprintf("種類を「%s」に変更", task.SubtypeLabel(*v)))
+			parts = append(parts, fmt.Sprintf("種類を「%s」に変更", task.SubtypeLabel(i18n.Ja, *v)))
 		}
 		if p.ApprovalStatus != nil {
-			parts = append(parts, fmt.Sprintf("承認を「%s」に変更", task.ApprovalLabel(*p.ApprovalStatus)))
+			parts = append(parts, fmt.Sprintf("承認を「%s」に変更", task.ApprovalLabel(i18n.Ja, *p.ApprovalStatus)))
 		}
 		if p.CustomType != nil {
 			parts = append(parts, "種類をカスタムタイプに変更")

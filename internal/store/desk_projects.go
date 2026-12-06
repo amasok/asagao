@@ -9,6 +9,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -38,7 +39,7 @@ func (w *deskWrite) createProject(p desk.NewProject) (string, error) {
 		return "", err
 	}
 	if _, err := w.exec(`INSERT INTO desk_sections(gid, project_gid, name, position) VALUES(?, ?, ?, 1)`,
-		newDeskGID(), g, desk.FirstSectionName); err != nil {
+		newDeskGID(), g, desk.FirstSectionName(i18n.Default())); err != nil {
 		return "", err
 	}
 	return g, w.log(desk.ActionCreateProject, g, g, p.Name)

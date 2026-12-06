@@ -15,6 +15,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/project"
 	"github.com/amasok/asagao/internal/domain/task"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -256,7 +257,7 @@ func ConflictLines(op outbox.Op) []string {
 	}
 	label := FieldLabel
 	if op.Kind == outbox.KindUpdateProject {
-		label = project.FieldLabel
+		label = func(k string) string { return project.FieldLabel(i18n.Ja, k) }
 	}
 	local := outbox.PayloadFields(op)
 	value := func(k string) any { // as read, else as stored (a kind or key this version does not know)
@@ -310,7 +311,7 @@ func KindLabel(t readmodel.TaskSummary) string {
 	if t.ResourceSubtype == "custom" && t.CustomType != nil && t.CustomType.Name != "" {
 		return termsafe.String(t.CustomType.Name)
 	}
-	return termsafe.String(task.SubtypeLabel(t.ResourceSubtype))
+	return termsafe.String(task.SubtypeLabel(i18n.Ja, t.ResourceSubtype))
 }
 
 // ReactionsLine shows a comment's reactions in one line, e.g. "👍 2  🎉 1" ("" for none).
@@ -347,7 +348,7 @@ func TaskBadges(t readmodel.TaskSummary) string {
 		if status == "" {
 			status = "pending"
 		}
-		parts = append(parts, "["+task.ApprovalLabel(status)+"]")
+		parts = append(parts, "["+task.ApprovalLabel(i18n.Ja, status)+"]")
 	case task.SubtypeCustom:
 		// A custom task type (#59) and its status: "[バグ: 対応中]".
 		if label := KindLabel(t); t.CustomTypeStatus != nil && t.CustomTypeStatus.Name != "" {

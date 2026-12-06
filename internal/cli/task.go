@@ -17,6 +17,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/desk"
 	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/task"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -807,7 +808,7 @@ func printTaskDetail(w io.Writer, d *readmodel.TaskDetail) {
 		if status == "" {
 			status = "pending"
 		}
-		row("承認", task.ApprovalLabel(status))
+		row("承認", task.ApprovalLabel(i18n.Ja, status))
 	}
 	for _, list := range []struct {
 		label string

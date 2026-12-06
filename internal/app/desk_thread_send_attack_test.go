@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/wire"
@@ -262,7 +263,7 @@ func TestAttackSignatureNames(t *testing.T) {
 		"cli:agent", "cli", "tui", "", "other", "mcp:" + strings.Repeat("\x00", 10),
 	}
 	for _, by := range names {
-		s := desk.AsanaSignature(by)
+		s := desk.AsanaSignature(i18n.Ja, by)
 		if len(s) > 200 {
 			t.Errorf("%q: signature of %d bytes", by, len(s))
 		}

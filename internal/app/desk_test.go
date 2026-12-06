@@ -18,6 +18,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/task"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/wire"
@@ -195,7 +196,7 @@ func TestDeskCreateDestinations(t *testing.T) {
 			wantErr: app.ErrDeskUnsupported, errHas: "tags cannot be set"},
 		{name: "local_only with someone else", in: app.CreateTaskInput{LocalOnly: true, Assignee: "hanako"},
 			wantErr: app.ErrDeskUnsupported, errHas: "assignee"},
-		{name: "local_only with a local section by name", in: app.CreateTaskInput{LocalOnly: true, Project: blog, Section: desk.FirstSectionName},
+		{name: "local_only with a local section by name", in: app.CreateTaskInput{LocalOnly: true, Project: blog, Section: desk.FirstSectionName(i18n.Ja)},
 			wantProject: blog},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -270,7 +271,7 @@ func TestDeskDefaultProject(t *testing.T) {
 	g1, err := gidOf(e.tasks().Create(e.ctx, app.CreateTaskInput{Name: "手順", LocalOnly: true}))
 	e.must(err)
 	memo := e.record(g1).ProjectGID
-	if p := mustProject(t, e, memo); p.Name != desk.DefaultProjectName {
+	if p := mustProject(t, e, memo); p.Name != desk.DefaultProjectName(i18n.Ja) {
 		t.Fatalf("local_only went to %q", p.Name)
 	}
 	_, _, err = e.projects().Update(e.ctx, memo, app.UpdateProjectInput{Name: ptr("メモ")})
@@ -363,11 +364,11 @@ func TestDeskRouting(t *testing.T) {
 
 	// Sections: rename, reorder, delete, by name and by gid.
 	e.must(e.sections().Rename(e.ctx, "調べもの", "あとで", "後回し"))
-	e.must(e.sections().Reorder(e.ctx, p, "後回し", app.SectionPlace{Before: desk.FirstSectionName}))
+	e.must(e.sections().Reorder(e.ctx, p, "後回し", app.SectionPlace{Before: desk.FirstSectionName(i18n.Ja)}))
 	if secs := mustProject(t, e, p).Sections; secs[0].Name != "後回し" {
 		t.Errorf("sections %+v", secs)
 	}
-	e.must(e.sections().Move(e.ctx, parent, p, desk.FirstSectionName))
+	e.must(e.sections().Move(e.ctx, parent, p, desk.FirstSectionName(i18n.Ja)))
 	e.must(e.sections().Delete(e.ctx, p, "後回し"))
 	g, err := e.sections().CreateHere(e.ctx, p, "末尾", "", "")
 	e.must(err)
@@ -743,7 +744,7 @@ func TestDeskDeleteKeepsAndRestores(t *testing.T) {
 	res, err = e.desk().Restore(e.ctx, sub)
 	e.must(err)
 	memo := e.record(sub).ProjectGID
-	if mustProject(t, e, memo).Name != desk.DefaultProjectName || e.record(sub).ParentGID != "" || len(res.Moved) != 1 {
+	if mustProject(t, e, memo).Name != desk.DefaultProjectName(i18n.Ja) || e.record(sub).ParentGID != "" || len(res.Moved) != 1 {
 		t.Errorf("restored without its project: %+v (%+v)", e.record(sub), res)
 	}
 	if e.record(sub2).ParentGID != sub || e.record(sub2).ProjectGID != memo {

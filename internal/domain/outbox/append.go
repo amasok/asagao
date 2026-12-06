@@ -1,11 +1,11 @@
 package outbox
 
 import (
-	"errors"
-	"fmt"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // Appending to a text custom field (Issue #165, design 4 章): the text is added after the
@@ -22,7 +22,7 @@ const (
 )
 
 // ErrAppendNotText refuses appending to a custom field that is not a text one.
-var ErrAppendNotText = errors.New("追記できるのはテキストの項目だけです")
+var ErrAppendNotText = i18n.Errorf(tAppendNotText)
 
 // CleanAppend returns the text to append s without its surrounding spaces, or an error
 // when it is empty, longer than MaxAppendBytes, not valid UTF-8, or has a control character
@@ -30,22 +30,22 @@ var ErrAppendNotText = errors.New("追記できるのはテキストの項目だ
 // invisible one (badAppendRune).
 func CleanAppend(s string) (string, error) {
 	if len(s) > maxAppendInput { // bounded before anything reads it all
-		return "", fmt.Errorf("追記する文字列が長すぎます（%d バイトまで）", MaxAppendBytes)
+		return "", i18n.Errorf(tAppendTooLong, MaxAppendBytes)
 	}
 	if !utf8.ValidString(s) {
-		return "", errors.New("追記する文字列が正しい UTF-8 ではありません")
+		return "", i18n.Errorf(tAppendNotUTF8)
 	}
 	for _, r := range s { // before trimming: a trailing newline is refused too
 		if badAppendRune(r) {
-			return "", fmt.Errorf("追記する文字列に使えない文字があります（%U）", r)
+			return "", i18n.Errorf(tAppendBadRune, r)
 		}
 	}
 	s = strings.TrimSpace(s)
 	if s == "" {
-		return "", errors.New("追記する文字列が空です")
+		return "", i18n.Errorf(tAppendEmpty)
 	}
 	if len(s) > MaxAppendBytes {
-		return "", fmt.Errorf("追記する文字列が長すぎます（%d バイトまで）", MaxAppendBytes)
+		return "", i18n.Errorf(tAppendTooLong, MaxAppendBytes)
 	}
 	return s, nil
 }
@@ -97,7 +97,7 @@ func AppendAll(value string, adds []string) (string, bool) {
 // CheckTextFieldSize refuses a text value longer than Asana takes (MaxTextFieldRunes).
 func CheckTextFieldSize(name, value string) error {
 	if utf8.RuneCountInString(value) > MaxTextFieldRunes {
-		return fmt.Errorf("「%s」は追記すると長すぎます（%d 文字まで）", name, MaxTextFieldRunes)
+		return i18n.Errorf(tAppendFieldLong, name, MaxTextFieldRunes)
 	}
 	return nil
 }

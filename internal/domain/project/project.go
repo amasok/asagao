@@ -3,7 +3,6 @@
 package project
 
 import (
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -11,6 +10,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/tag"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // Fields are the project fields a local edit may change (the keys of an update_project
@@ -36,8 +36,7 @@ func NormalizeColor(s string) (string, error) {
 	if w, ok := tag.WriteColor(c); ok {
 		return w, nil
 	}
-	return "", fmt.Errorf("色は %s のどれかです（Asana の新しい名前 %s も使えます）: %q",
-		strings.Join(Colors, " / "), strings.Join(tag.NewColors(), " / "), s)
+	return "", i18n.Errorf(tColorOneOf, strings.Join(Colors, " / "), strings.Join(tag.NewColors(), " / "), s)
 }
 
 // NormalizeFields checks the changes (ValidateFields) and returns a copy with the color
@@ -57,7 +56,7 @@ func NormalizeFields(changes map[string]any) (map[string]any, error) {
 // can be changed, with a string value, a color Asana has (NormalizeColor), and dates as YYYY-MM-DD.
 func ValidateFields(changes map[string]any) error {
 	if len(changes) == 0 {
-		return errors.New("変更がありません")
+		return i18n.Errorf(tNoChanges)
 	}
 	for k, v := range changes {
 		if !slices.Contains(Fields, k) {
@@ -77,7 +76,7 @@ func ValidateFields(changes map[string]any) error {
 				continue
 			}
 			if _, err := time.Parse(time.DateOnly, s); err != nil {
-				return fmt.Errorf("%s は YYYY-MM-DD で書いてください: %q", k, s)
+				return i18n.Errorf(tDateFormat, k, s)
 			}
 		}
 	}
@@ -91,18 +90,20 @@ func CheckDates(startOn, dueOn string) error {
 		return nil
 	}
 	if dueOn == "" {
-		return errors.New("開始日を付けるには期日も必要です")
+		return i18n.Errorf(tStartNeedsDue)
 	}
 	if startOn > dueOn {
-		return fmt.Errorf("開始日 (%s) が期日 (%s) より後です", startOn, dueOn)
+		return i18n.Errorf(tStartAfterDue, startOn, dueOn)
 	}
 	return nil
 }
 
-// FieldLabel is the label of an update_project field ("" for unknown keys).
-func FieldLabel(k string) string {
-	return map[string]string{"notes": "説明", "html_notes": "説明", "owner": "オーナー", "start_on": "開始日",
-		"due_on": "期日", "color": "色"}[k]
+// FieldLabel is the label of an update_project field in l ("" for unknown keys).
+func FieldLabel(l i18n.Lang, k string) string {
+	if t, ok := fieldTexts[k]; ok {
+		return t.In(l)
+	}
+	return ""
 }
 
 // StatusTypes are the values of a project status update's status_type, in the order the

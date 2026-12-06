@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/richtext"
 	"github.com/amasok/asagao/internal/sync"
 )
@@ -233,7 +234,7 @@ func TestPlacesMCPWritesSendOrStay(t *testing.T) {
 	local("update_task", map[string]any{"gid": d.TaskGID, "completed": true})
 	local("update_task", map[string]any{"gid": d.TaskGID, "assignee": "me"})
 	local("rename_section", map[string]any{"project": p.ProjectGID, "section": sec.SectionGID, "name": "段2"})
-	local("move_section", map[string]any{"project": p.ProjectGID, "section": sec.SectionGID, "before": desk.FirstSectionName})
+	local("move_section", map[string]any{"project": p.ProjectGID, "section": sec.SectionGID, "before": desk.FirstSectionName(i18n.Ja)})
 	local("move_task", map[string]any{"gid": d.TaskGID, "section": sec.SectionGID})
 	local("set_parent", map[string]any{"gid": d2.TaskGID, "parent": d.TaskGID})
 	local("set_parent", map[string]any{"gid": d2.TaskGID, "parent": ""})
@@ -243,7 +244,7 @@ func TestPlacesMCPWritesSendOrStay(t *testing.T) {
 	local("update_project", map[string]any{"project": p.ProjectGID, "notes": "説明", "color": "dark-pink"})
 	local("update_project", map[string]any{"project": p.ProjectGID, "archived": true})
 	local("update_project", map[string]any{"project": p.ProjectGID, "archived": false})
-	local("move_task", map[string]any{"gid": d.TaskGID, "section": desk.FirstSectionName})
+	local("move_task", map[string]any{"gid": d.TaskGID, "section": desk.FirstSectionName(i18n.Ja)})
 	local("delete_task", map[string]any{"gid": d2.TaskGID})
 	local("delete_section", map[string]any{"project": p.ProjectGID, "section": sec.SectionGID})
 

@@ -16,6 +16,7 @@ import (
 	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/pullreq"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -123,7 +124,7 @@ func printGitHubFetched(w io.Writer, tasks []readmodel.TaskSummary, now time.Tim
 		}
 	}
 	if !oldest.IsZero() {
-		fmt.Fprintf(w, "（GitHub %sの情報）\n", pullreq.Ago(oldest, now))
+		fmt.Fprintf(w, "（GitHub %sの情報）\n", pullreq.Ago(i18n.Ja, oldest, now))
 	}
 }
 
@@ -219,7 +220,7 @@ func printGitHubItem(w io.Writer, t readmodel.TaskSummary, now time.Time) {
 	}
 	when := "まだ取っていません"
 	if at, err := time.Parse(time.RFC3339Nano, d.DetailsFetchedAt); err == nil {
-		when = "GitHub · " + pullreq.Ago(at, now)
+		when = "GitHub · " + pullreq.Ago(i18n.Ja, at, now)
 	}
 	fmt.Fprintf(w, "\n本文（%s）\n", when)
 	for _, line := range strings.Split(strings.TrimRight(d.Body, "\n"), "\n") {

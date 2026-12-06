@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -139,9 +140,9 @@ func (w *deskWrite) memoFor(mark readmodel.DeskTaskRow) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	name := desk.MemoName(mark.Name)
+	name := desk.MemoName(i18n.Default(), mark.Name)
 	if g, err = w.insertTask(readmodel.DeskTaskRow{ProjectGID: project, SectionGID: section, Name: name,
-		NotesMD: desk.MemoNotes(mark.SentTo), MemoFor: mark.GID}); err != nil {
+		NotesMD: desk.MemoNotes(i18n.Default(), mark.SentTo), MemoFor: mark.GID}); err != nil {
 		return "", err
 	}
 	return g, w.log(desk.ActionCreateTask, g, project, name)
