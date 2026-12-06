@@ -16,6 +16,7 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/task"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -432,7 +433,7 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 			if err != nil {
 				return writeResult{}, "", fieldErr(err)
 			}
-			label := task.SubtypeLabel(*u.Subtype)
+			label := task.SubtypeLabel(i18n.Ja, *u.Subtype)
 			if u.CustomType != nil {
 				label = u.CustomTypeName
 			}
@@ -474,7 +475,7 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 				return writeResult{}, "", fmt.Errorf("「%s」は承認タスクではありません（task type %s approval で変えられます）", d.Name, args[0])
 			}
 			res, err := tasks.UpdateHere(cmd.Context(), args[0], u)
-			return taskWrite(args[0], res), "承認の状態を「" + task.ApprovalLabel(*u.Approval) + "」にしました", err
+			return taskWrite(args[0], res), "承認の状態を「" + task.ApprovalLabel(i18n.Ja, *u.Approval) + "」にしました", err
 		})
 	return []*cobra.Command{like, follow, project, duplicate, attach, detach, field, depend, kind, status, approve, a.taskStartCmd()}
 }

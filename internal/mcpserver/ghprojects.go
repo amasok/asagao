@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/pullreq"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -50,7 +51,7 @@ func (s *Server) getGitHubItem(ctx context.Context, in GetTaskInput) (*GetTaskOu
 			if err != nil {
 				note = "GitHub につながらないので、キャッシュの情報です"
 				if at, perr := time.Parse(time.RFC3339Nano, t.GitHub.DetailsFetchedAt); perr == nil {
-					note = "GitHub につながらないので " + pullreq.Ago(at, s.Now()) + "の情報です"
+					note = "GitHub につながらないので " + pullreq.Ago(i18n.Ja, at, s.Now()) + "の情報です"
 				}
 			}
 		}

@@ -1,0 +1,45 @@
+package desk
+
+import "github.com/amasok/asagao/internal/i18n"
+
+// The names the desk gives what it makes, the words of a memo task and of a signature, and
+// the errors of the desk rules, in both languages (Issue #184). What is made is data once
+// it is written: its words are in the language it was made in, and are not changed after.
+var (
+	tDefaultProjectName = i18n.New("作業メモ", "Work notes")
+	tFirstSectionName   = i18n.New("無題のセクション", "Untitled section")
+
+	tMemoName      = i18n.New("「%s」のメモ", "Notes of \"%s\"")
+	tMemoNotesGH   = i18n.New("GitHub に送ったタスク: %s", "Task sent to GitHub: %s")
+	tMemoNotesAsan = i18n.New("Asana に上げたタスク: %s", "Task sent to Asana: %s")
+
+	tSignatureGitHub = i18n.New("— asagao から `%s` が作成", "— created by `%s` from asagao")
+	tSignatureAsana  = i18n.New("— asagao から %s が送信", "— sent by %s from asagao")
+
+	tKeptNone         = i18n.New("なし", "none")
+	tKeptDone         = i18n.New("完了", "done")
+	tKeptNotDone      = i18n.New("未完了", "not done")
+	tKeptName         = i18n.New("- 名前: %s（Asana: %s）", "- Name: %s (Asana: %s)")
+	tKeptNotesRemoved = i18n.New("- 説明: 手元では消しました（Asana には上げたときの説明があります）", "- Description: removed on the desk (the Asana task has the description it was sent with)")
+	tKeptDue          = i18n.New("- 期日: %s（Asana: %s）", "- Due date: %s (Asana: %s)")
+	tKeptStart        = i18n.New("- 開始日: %s（Asana: %s）", "- Start date: %s (Asana: %s)")
+	tKeptCompleted    = i18n.New("- 完了: %s（Asana: %s）", "- Completed: %s (Asana: %s)")
+	tKeptHeading      = i18n.New("手元で変えた値（Asana のタスクには入っていません）:\n%s", "Values changed on the desk (not in the Asana task):\n%s")
+	tKeptFields       = i18n.New("手元の値 (Asana には送っていません):\n- %s", "Local values (not sent to Asana):\n- %s")
+
+	tDroppedNotThere     = i18n.New("行き先に無いフィールド", "field not in the destination")
+	tDroppedOptionGone   = i18n.New("使えない選択肢", "option not usable")
+	tDroppedReadOnly     = i18n.New("変えられないフィールド", "read-only field")
+	tDroppedDetached     = i18n.New("外れたフィールド", "detached field")
+	tDroppedSubtask      = i18n.New("サブタスクの値", "subtask's value")
+	tDroppedOtherProject = i18n.New("サブタスクを入れないプロジェクトのフィールド", "field of a project the subtask is not in")
+	tDroppedOther        = i18n.New("送れない値", "value that cannot be sent")
+
+	tNotAuthor   = i18n.New("ほかの書き手の発言です", "it was written by another writer")
+	tEmptyName   = i18n.New("名前が空です", "the name is empty")
+	tTooLong     = i18n.New("長すぎます", "too long")
+	tCommentLong = i18n.New("コメントが%w（%d 文字まで、%d 文字あります）", "the comment is %w (up to %d characters, it has %d)")
+	tNameLong    = i18n.New("名前が%w（%d 文字まで、%d 文字あります）", "the name is %w (up to %d characters, it has %d)")
+	tNotesLong   = i18n.New("説明が%w（%d 文字まで、%d 文字あります）", "the description is %w (up to %d characters, it has %d)")
+	tDateFormat  = i18n.New("%s は YYYY-MM-DD で書いてください: %q", "write %s as YYYY-MM-DD: %q")
+)

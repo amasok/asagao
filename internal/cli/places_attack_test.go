@@ -2,6 +2,7 @@ package cli
 
 import (
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/i18n"
 	"slices"
 	"strings"
 	"testing"
@@ -166,9 +167,9 @@ func TestPlacesCLIWritesSendOrStay(t *testing.T) {
 	sg := local("section", "create", "段", "--project", "下書").SectionGID
 	local("section", "rename", sg, "段2", "--project", "下書")
 	local("section", "rename", "段2", "段3", "--project", "下書")
-	local("section", "move", "段3", "--project", pg, "--before", desk.FirstSectionName)
+	local("section", "move", "段3", "--project", pg, "--before", desk.FirstSectionName(i18n.Ja))
 	local("task", "move", d, "--section", "段3")
-	local("task", "move", d, "--section", desk.FirstSectionName)
+	local("task", "move", d, "--section", desk.FirstSectionName(i18n.Ja))
 	local("section", "rm", "段3", "--project", "下書", "--yes")
 	asg := sent("/projects/p1/sections", "section", "create", "倉庫", "--project", "p1").SectionGID
 	if asg == "" {

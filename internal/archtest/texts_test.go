@@ -19,6 +19,14 @@ import (
 
 	"github.com/amasok/asagao/internal/i18n"
 	// Every package that makes pairs is imported here, blank (TestTextPackagesAreImported).
+	_ "github.com/amasok/asagao/internal/dates"
+	_ "github.com/amasok/asagao/internal/domain/desk"
+	_ "github.com/amasok/asagao/internal/domain/outbox"
+	_ "github.com/amasok/asagao/internal/domain/project"
+	_ "github.com/amasok/asagao/internal/domain/pullreq"
+	_ "github.com/amasok/asagao/internal/domain/tag"
+	_ "github.com/amasok/asagao/internal/domain/task"
+	_ "github.com/amasok/asagao/internal/domain/timetrack"
 )
 
 const i18nPath = modulePath + "internal/i18n"
@@ -31,10 +39,26 @@ var japaneseAllowed = []string{
 	"未完了", "完了", // input words, both languages (未完了 before 完了: it contains it)
 }
 
+// inputWords are Japanese words read as input (in either language) that a moved package
+// may write as a whole string literal (only as the whole literal, and not in English
+// pairs): relative dates (internal/dates), units of a duration (timetrack), and other
+// names of the approval statuses (task).
+var inputWords = []string{
+	"今日", "明日", "明後日", "昨日", // dates
+	"時間", "分", // timetrack
+	"承認", "却下する", "修正依頼", // task
+}
+
 // noJapanesePackages are the packages whose text has all moved to pairs: they may write a
-// Japanese string literal only as an argument of i18n.New / NewN, or one of
-// japaneseAllowed. Each stage of the change adds the packages it finished.
-var noJapanesePackages = []string{}
+// Japanese string literal only as an argument of i18n.New / NewN, one of japaneseAllowed,
+// or one of inputWords. Each stage of the change adds the packages it finished.
+var noJapanesePackages = []string{
+	"internal/dates",
+	"internal/domain/capability", "internal/domain/commitref", "internal/domain/desk",
+	"internal/domain/gid", "internal/domain/outbox", "internal/domain/plan",
+	"internal/domain/project", "internal/domain/pullreq", "internal/domain/rich",
+	"internal/domain/tag", "internal/domain/task", "internal/domain/timetrack",
+}
 
 func TestTextsHaveBothLanguages(t *testing.T) {
 	report(t, i18n.Problems(japaneseAllowed...), "pairs of text with a mistake (internal/i18n, design.md 3.3):")
@@ -394,7 +418,7 @@ func japaneseLiterals(fset *token.FileSet, f *ast.File) []string {
 			return true
 		}
 		s, err := strconv.Unquote(lit.Value)
-		if err != nil {
+		if err != nil || slices.Contains(inputWords, s) {
 			return true
 		}
 		for _, w := range japaneseAllowed {

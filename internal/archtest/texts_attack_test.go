@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -239,6 +240,30 @@ func f() {
 	}
 	if !slices.Equal(gotLines, wantLines) {
 		t.Errorf("lines %v, want %v\n%q", gotLines, wantLines, got)
+	}
+}
+
+// An input word may be written only as a whole literal; it is not allowed inside a longer
+// one, and it is not in japaneseAllowed (which English pairs may quote).
+func TestJapaneseLiteralsInputWords(t *testing.T) {
+	const src = `package x
+
+func f() {
+	_ = "明日"        // input word
+	_ = "分"          // input word
+	_ = "明日まで"    // 6: more than the word
+	_ = "10 分"       // 7
+}
+`
+	fset, f := parseSrc(t, src)
+	got := japaneseLiterals(fset, f)
+	if len(got) != 2 || !strings.Contains(got[0], ":6:") || !strings.Contains(got[1], ":7:") {
+		t.Errorf("got %q, want lines 6 and 7", got)
+	}
+	for _, w := range inputWords {
+		if slices.Contains(japaneseAllowed, w) {
+			t.Errorf("%q is in both tables: English could quote it", w)
+		}
 	}
 }
 

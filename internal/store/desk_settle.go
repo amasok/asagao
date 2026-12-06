@@ -9,6 +9,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -370,7 +371,7 @@ func keptOf(t readmodel.DeskTaskRow) string {
 	if err := termsafe.Unmarshal([]byte(t.SentValues), &sv); err != nil {
 		sv = readmodel.DeskSentValues{}
 	}
-	return desk.KeptNotes(desk.Kept{
+	return desk.KeptNotes(i18n.Default(), desk.Kept{
 		SentName: sv.Name, Name: t.Name,
 		SentNotesMD: sv.NotesMD, NotesMD: t.NotesMD,
 		SentDueOn: sv.DueOn, DueOn: t.DueOn,

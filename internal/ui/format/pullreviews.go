@@ -6,6 +6,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/pullreq"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -17,7 +18,7 @@ import (
 func PullReviewLines(d readmodel.PullDetail, names map[string]string, all bool) []string {
 	var out []string
 	add := func(s string) { out = append(out, s) }
-	head := fmt.Sprintf("%s#%d %s  [%s]", d.Repo, d.Number, Line(d.Title), pullreq.StateLabel(d.State))
+	head := fmt.Sprintf("%s#%d %s  [%s]", d.Repo, d.Number, Line(d.Title), pullreq.StateLabel(i18n.Ja, d.State))
 	if d.External {
 		head += "  [外の人 @" + Line(OrGhost(d.Author)) + "]"
 	}
@@ -26,7 +27,7 @@ func PullReviewLines(d readmodel.PullDetail, names map[string]string, all bool) 
 	if d.Branch != "" {
 		meta = append(meta, "ブランチ "+Line(d.Branch))
 	}
-	if ci := pullreq.CILabel(d.CI); ci != "" {
+	if ci := pullreq.CILabel(i18n.Ja, d.CI); ci != "" {
 		meta = append(meta, ci)
 	}
 	add("  " + strings.Join(meta, " · "))
@@ -133,7 +134,7 @@ func Reviewers(p readmodel.PullSummary) []pullreq.Reviewer {
 	for _, q := range p.Requested {
 		requests = append(requests, pullreq.RequestInput{Login: q.Login, Team: q.Team})
 	}
-	return pullreq.Reviewers(reviews, requests)
+	return pullreq.Reviewers(i18n.Ja, reviews, requests)
 }
 
 // OutsiderMark begins a review or a comment by an outsider (design 3 章「外の人の PR」):

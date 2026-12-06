@@ -2,10 +2,11 @@
 package dates
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // Parse converts s to YYYY-MM-DD relative to now. Accepted forms:
@@ -41,7 +42,7 @@ func Parse(s string, now time.Time) (string, error) {
 	}
 	t, err := time.Parse(time.DateOnly, s)
 	if err != nil {
-		return "", fmt.Errorf("日付の形式が不正です: %q（YYYY-MM-DD / today / tomorrow / 明日 / +Nd）", s)
+		return "", i18n.Errorf(tBadDate, s)
 	}
 	return t.Format(time.DateOnly), nil
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/desk"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/wire"
@@ -254,7 +255,7 @@ func TestDeskDetailLeavesOutAsanaItems(t *testing.T) {
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow.Add(-2*time.Minute))
 	ai.task(desk.NewTask{Name: "手順", NotesMD: "説明です"})
 	h := deskHarness(t, st, 140, 30)
-	h.openDeskProject(desk.DefaultProjectName)
+	h.openDeskProject(desk.DefaultProjectName(i18n.Ja))
 	h.key("tab") // into the detail: its empty items show too
 	s := h.screen()
 	if !strings.Contains(s, "⌂ 手元だけ — Asana には送りません") || !strings.Contains(s, "期日") {

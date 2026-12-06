@@ -18,6 +18,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/sync"
@@ -249,7 +250,7 @@ func TestDeskSendRefusals(t *testing.T) {
 	maybe := readmodel.TaskSummary{GID: "desk:00000000000000aa", Name: "見積もり", Place: gid.PlaceDesk, MaybeInAsana: true}
 	h.send(tasksLoadedMsg{seq: h.m.list.seq, rows: []row{{header: "未分類"}, {task: &maybe}}, scope: h.m.scopeKey()})
 	h.key("u")
-	if h.m.picker != nil || h.m.status != fmt.Sprintf(deskMaybeDetail, desk.MemoName("見積もり")) {
+	if h.m.picker != nil || h.m.status != fmt.Sprintf(deskMaybeDetail, desk.MemoName(i18n.Ja, "見積もり")) {
 		t.Errorf("u on a task that may be in Asana: %q %+v", h.m.status, h.m.picker)
 	}
 }

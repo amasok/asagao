@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/pullreq"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -24,7 +25,7 @@ func GitHubFreshness(v readmodel.GitHubView, latest, now time.Time) (text string
 	}
 	ago := ""
 	if !at.IsZero() {
-		ago = pullreq.Ago(at, now) + "の情報"
+		ago = pullreq.Ago(i18n.Ja, at, now) + "の情報"
 	}
 	with := func(s string) string {
 		if ago == "" {
@@ -42,7 +43,7 @@ func GitHubFreshness(v readmodel.GitHubView, latest, now time.Time) (text string
 	case v.Error != "" && !v.AskedAt.Before(at):
 		return with("GitHub につながりません"), false
 	}
-	return "GitHub · " + pullreq.Ago(at, now), true
+	return "GitHub · " + pullreq.Ago(i18n.Ja, at, now), true
 }
 
 // PRFieldMismatch is the line of a task's linked pull requests that its PR field does not

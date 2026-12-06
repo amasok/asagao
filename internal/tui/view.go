@@ -11,6 +11,7 @@ import (
 
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/task"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -939,7 +940,7 @@ func (m *Model) renderDetail(w int) string {
 		if status == "" {
 			status = "pending"
 		}
-		field(itemApproval, "承認", task.ApprovalLabel(status), "")
+		field(itemApproval, "承認", task.ApprovalLabel(i18n.Ja, status), "")
 	}
 	if d.ResourceSubtype == task.SubtypeCustom && d.CustomType != nil {
 		status := ""

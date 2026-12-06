@@ -15,6 +15,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/pullreq"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -51,7 +52,7 @@ func latestFetch(ps []readmodel.PullSummary) time.Time {
 func freshnessLine(v readmodel.GitHubView, ps []readmodel.PullSummary, now time.Time) string {
 	text, ok := format.GitHubFreshness(v, latestFetch(ps), now)
 	if ok {
-		return "(GitHub " + pullreq.Ago(maxTime(v.SyncedAt, latestFetch(ps)), now) + "の情報)"
+		return "(GitHub " + pullreq.Ago(i18n.Ja, maxTime(v.SyncedAt, latestFetch(ps)), now) + "の情報)"
 	}
 	return "(" + text + ")"
 }
@@ -94,13 +95,13 @@ func pullLine(p readmodel.PullSummary) string {
 		return fmt.Sprintf("%s#%d  見つかりません (GitHub で消えたか、見る権利がありません)", p.Repo, p.Number)
 	}
 	parts := []string{fmt.Sprintf("%s#%d", p.Repo, p.Number), format.Line(p.Title)}
-	st := "[" + pullreq.StateLabel(p.State) + "]"
+	st := "[" + pullreq.StateLabel(i18n.Ja, p.State) + "]"
 	if d := decisionLabel(p); d != "" {
 		st += " " + d
 	}
 	parts = append(parts, st)
 	if p.State == pullreq.StateOpen || p.State == pullreq.StateDraft {
-		if ci := pullreq.CILabel(p.CI); ci != "" && p.CI != pullreq.CISuccess {
+		if ci := pullreq.CILabel(i18n.Ja, p.CI); ci != "" && p.CI != pullreq.CISuccess {
 			parts = append(parts, ci)
 		}
 		if p.UnresolvedThreads > 0 {

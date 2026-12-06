@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/project"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -333,7 +334,7 @@ func (m *Model) applyProjectEdit(msg projectEditDoneMsg) tea.Cmd {
 func fieldMessage(err error) error {
 	var fe *app.FieldError
 	if errors.As(err, &fe) {
-		if label := project.FieldLabel(fe.Field); label != "" {
+		if label := project.FieldLabel(i18n.Ja, fe.Field); label != "" {
 			return fmt.Errorf("%s: %w", label, fe.Err)
 		}
 	}

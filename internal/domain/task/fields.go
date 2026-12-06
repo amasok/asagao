@@ -1,11 +1,12 @@
 package task
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // updatable are the task fields a local edit may change (the keys of an update_task
@@ -18,7 +19,7 @@ var updatable = map[string]bool{"completed": true, "name": false, "notes": false
 // and approval status that can be set.
 func ValidateFields(changes map[string]any) error {
 	if len(changes) == 0 {
-		return errors.New("変更がありません")
+		return i18n.Errorf(tNoChanges)
 	}
 	for k, v := range changes {
 		isBool, ok := updatable[k]
@@ -34,25 +35,25 @@ func ValidateFields(changes map[string]any) error {
 		}
 	}
 	if name, ok := changes["name"].(string); ok && strings.TrimSpace(name) == "" {
-		return errors.New("タスク名が空です")
+		return i18n.Errorf(tEmptyName)
 	}
 	for _, k := range []string{"start_on", "due_on"} {
 		if v, ok := changes[k].(string); ok && v != "" {
 			if _, err := time.Parse(time.DateOnly, v); err != nil {
-				return fmt.Errorf("%s は YYYY-MM-DD で書いてください: %q", k, v)
+				return i18n.Errorf(tDateFormat, k, v)
 			}
 		}
 	}
 	if v, ok := changes["resource_subtype"].(string); ok && !slices.Contains(Subtypes, v) && v != SubtypeCustom {
-		return fmt.Errorf("タスクの種類は %s のどれかです: %q", strings.Join(append(slices.Clone(Subtypes), SubtypeCustom), " / "), v)
+		return i18n.Errorf(tSubtypeOneOf, strings.Join(append(slices.Clone(Subtypes), SubtypeCustom), " / "), v)
 	}
 	for _, k := range []string{"custom_type", "custom_type_status_option"} {
 		if v, ok := changes[k].(string); ok && strings.TrimSpace(v) == "" {
-			return fmt.Errorf("%s が空です（カスタムタイプをやめるときは、種類をタスク・マイルストーン・承認のどれかにしてください）", k)
+			return i18n.Errorf(tCustomEmpty, k)
 		}
 	}
 	if v, ok := changes["approval_status"].(string); ok && !slices.Contains(ApprovalStatuses, v) {
-		return fmt.Errorf("承認の状態は %s のどれかです: %q", strings.Join(ApprovalStatuses, " / "), v)
+		return i18n.Errorf(tApprovalOneOf, strings.Join(ApprovalStatuses, " / "), v)
 	}
 	return nil
 }
@@ -67,7 +68,7 @@ func CheckApproval(subtype string, changes map[string]any) error {
 		subtype = v
 	}
 	if subtype != "approval" {
-		return errors.New("承認タスクではないため、承認の状態は設定できません（種類を「承認」にすると設定できます）")
+		return i18n.Errorf(tNotApprovalTask)
 	}
 	return nil
 }
@@ -75,7 +76,7 @@ func CheckApproval(subtype string, changes map[string]any) error {
 // ErrMilestoneStart refuses a start date on a milestone: Asana answers it with a 400
 // (cannot_set_start_date_on_milestone), on any plan.
 // The errors of CheckMilestoneStart wrap it.
-var ErrMilestoneStart = errors.New("マイルストーンには開始日を付けられません")
+var ErrMilestoneStart = i18n.Errorf(tMilestoneStart)
 
 // CheckMilestoneStart refuses changes after which a task is a milestone with a start
 // date: one set on a milestone, or a task with a start date made a milestone without
@@ -101,9 +102,9 @@ func CheckMilestoneStart(subtype, start string, changes map[string]any) error {
 	case subtype != SubtypeMilestone || start == "":
 		return nil
 	case setsStart:
-		return fmt.Errorf("%w（Asana が受け付けません。開始日を付けるには、種類を「タスク」に変えてください）", ErrMilestoneStart)
+		return i18n.Errorf(tMilestoneSetStart, ErrMilestoneStart)
 	}
-	return fmt.Errorf("%w。開始日 (%s) があるため、マイルストーンにできません（開始日も一緒に外してください）", ErrMilestoneStart, start)
+	return i18n.Errorf(tMilestoneHasStart, ErrMilestoneStart, start)
 }
 
 // CustomTypeChange is a change of a task's custom task type (#59), as CheckCustomType
@@ -127,7 +128,7 @@ func CheckCustomType(subtype, typ, status string, changes map[string]any, status
 	newStatus, setsStatus := changes["custom_type_status_option"].(string)
 	if c.Subtype != SubtypeCustom {
 		if setsType || setsStatus {
-			return c, errors.New("カスタムタイプのタスクではないため、カスタムタイプとそのステータスは設定できません")
+			return c, i18n.Errorf(tNotCustomType)
 		}
 		c.Type, c.Status = "", ""
 		return c, nil
@@ -139,11 +140,11 @@ func CheckCustomType(subtype, typ, status string, changes map[string]any, status
 		c.Type = newType
 	}
 	if c.Type == "" {
-		return c, errors.New("カスタムタイプを指定してください（resource_subtype が custom のタスクには種類が要ります）")
+		return c, i18n.Errorf(tCustomTypeNeeded)
 	}
 	if setsStatus {
 		if of := statusOf(newStatus); of != c.Type {
-			return c, fmt.Errorf("ステータス %q は、このタスクのカスタムタイプのものではありません", newStatus)
+			return c, i18n.Errorf(tStatusOtherType, newStatus)
 		}
 		c.Status = newStatus
 	}
@@ -166,11 +167,11 @@ func CheckDates(startOn, dueOn string, dueCleared bool) error {
 	case startOn == "":
 		return nil
 	case dueOn == "" && dueCleared:
-		return fmt.Errorf("開始日 (%s) があるため、期日だけを消すことはできません（開始日も一緒に消してください）", startOn)
+		return i18n.Errorf(tDueNeededByStart, startOn)
 	case dueOn == "":
-		return errors.New("開始日を付けるには期日も必要です")
+		return i18n.Errorf(tStartNeedsDue)
 	case startOn > dueOn:
-		return fmt.Errorf("開始日 (%s) が期日 (%s) より後です", startOn, dueOn)
+		return i18n.Errorf(tStartAfterDue, startOn, dueOn)
 	}
 	return nil
 }

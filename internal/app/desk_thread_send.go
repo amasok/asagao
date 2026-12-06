@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -199,7 +200,7 @@ func (d *Desk) commentPreview(c readmodel.DeskCommentRow, name, me string, auto 
 	pv := &CommentSendPreview{GID: c.GID, TaskGID: c.TaskGID, TaskName: name, Author: c.CreatedBy, Head: string(head),
 		Lines: strings.Count(text, "\n") + 1, Text: text, State: c.SendState(), Confirm: commentConfirm(c, me, auto, d.By)}
 	if auto {
-		pv.Signature = desk.AsanaSignature(d.By)
+		pv.Signature = desk.AsanaSignature(i18n.Default(), d.By)
 	}
 	return pv
 }

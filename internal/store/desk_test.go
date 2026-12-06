@@ -11,6 +11,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -48,7 +49,7 @@ func TestDeskDefaultProject(t *testing.T) {
 	}
 	d, err := s.DeskTask(ctx, a)
 	must(t, err)
-	if len(d.Memberships) != 1 || d.Memberships[0].ProjectName != desk.DefaultProjectName || d.Memberships[0].SectionName != desk.FirstSectionName {
+	if len(d.Memberships) != 1 || d.Memberships[0].ProjectName != desk.DefaultProjectName(i18n.Ja) || d.Memberships[0].SectionName != desk.FirstSectionName(i18n.Ja) {
 		t.Fatalf("memberships %+v", d.Memberships)
 	}
 	if !d.Place.IsDesk() || d.CreatedBy != "mcp:claude-code" || d.ChangedBy != "mcp:claude-code" || d.ChangedAt == "" {
@@ -301,7 +302,7 @@ func TestDeskOrderMoveAndParent(t *testing.T) {
 	must(t, s.DeskSetParent(ctx, a11, "", Position{}, desk.ByTUI, testNow))
 	d, err := s.DeskTask(ctx, a11)
 	must(t, err)
-	if d.ParentGID != "" || len(d.Memberships) != 1 || d.Memberships[0].ProjectGID != q || d.Memberships[0].SectionName != desk.FirstSectionName {
+	if d.ParentGID != "" || len(d.Memberships) != 1 || d.Memberships[0].ProjectGID != q || d.Memberships[0].SectionName != desk.FirstSectionName(i18n.Ja) {
 		t.Fatalf("top-level %+v", d.TaskSummary)
 	}
 	// and back under c, in p
@@ -330,7 +331,7 @@ func TestDeskSections(t *testing.T) {
 	for _, sec := range pv.Sections {
 		names = append(names, sec.Name)
 	}
-	if !slices.Equal(names, []string{"x", "y2", desk.FirstSectionName}) {
+	if !slices.Equal(names, []string{"x", "y2", desk.FirstSectionName(i18n.Ja)}) {
 		t.Fatalf("sections %v", names)
 	}
 	// a task without a section goes to the first one (x now)

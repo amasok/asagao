@@ -24,9 +24,9 @@
 
 触るファイル: `internal/domain/desk/desk.go` (`DroppedReasonText`・エラー)、`internal/domain/pullreq/pullreq.go` (状態の名前・`Segment` の文・`Ago`)、`internal/domain/task/fields.go`・`kind.go` (種類の名前)、`internal/domain/outbox/append.go`・`payload.go`・`asanaonly.go`・`github.go`、`internal/domain/project/project.go`、`internal/domain/timetrack/timetrack.go`、`internal/domain/tag`・`gid`、`internal/dates`、各パッケージの `text.go` (新)、呼ぶ側 (表示の文を返す関数に `l` を足した分)
 
-- [ ] 2.1 エラーを `i18n.Errorf` に。表示の文を返す関数は `l i18n.Lang` を取る (呼ぶ側は今は `i18n.Ja` か、言語を持つ入り口なら `m.lang` など)
-- [ ] 2.2 `desk.DefaultProjectName` は design.md 10 章 2 の決めたとおり
-- [ ] 2.3 テスト: 英語で代表のエラーと表示の文に日本語の文字がない。`errors.Is`・`As`
+- [x] 2.1 エラーを `i18n.Errorf` に。表示の文を返す関数は `l i18n.Lang` を取る (呼ぶ側は今は `i18n.Ja` か、言語を持つ入り口なら `m.lang` など)
+- [x] 2.2 `desk.DefaultProjectName` は design.md 10 章 2 の決めたとおり
+- [x] 2.3 テスト: 英語で代表のエラーと表示の文に日本語の文字がない。`errors.Is`・`As`
 
 ## 3. readmodel と store
 

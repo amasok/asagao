@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/pullreq"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/ui/format"
@@ -374,7 +375,7 @@ func githubPullBadge(ctx context.Context, st *app.UseCases, repo string, number 
 	if err != nil {
 		return pullreq.Badge{}, false
 	}
-	return pullreq.BadgeOf([]pullreq.Pull{app.PullOf(d.PullSummary)}, now)
+	return pullreq.BadgeOf(i18n.Ja, []pullreq.Pull{app.PullOf(d.PullSummary)}, now)
 }
 
 // --- keys ---
@@ -631,11 +632,11 @@ func (m *Model) githubDetailFreshness(d *readmodel.TaskDetail) (string, bool) {
 	case m.detail.ghFailed[d.GID] && at.IsZero():
 		return "GitHub につながりません", false
 	case m.detail.ghFailed[d.GID]:
-		return "GitHub につながりません · " + pullreq.Ago(at, now) + "の情報", false
+		return "GitHub につながりません · " + pullreq.Ago(i18n.Ja, at, now) + "の情報", false
 	case at.IsZero():
 		return "まだ取っていません", false
 	}
-	return "GitHub · " + pullreq.Ago(at, now), true
+	return "GitHub · " + pullreq.Ago(i18n.Ja, at, now), true
 }
 
 // githubKind is an item's kind in words.
@@ -707,7 +708,7 @@ func (m *Model) renderGitHubItem(d *readmodel.TaskDetail, w int) string {
 		head = append(head, githubKind(g))
 	} else {
 		head = append(head, githubKind(g)+" "+oneLine(fmt.Sprintf("%s#%d", g.Repo, g.Number)))
-		if s := pullreq.StateLabel(g.State); s != "" {
+		if s := pullreq.StateLabel(i18n.Ja, g.State); s != "" {
 			head = append(head, s)
 		}
 	}
@@ -793,7 +794,7 @@ func (m *Model) renderGitHubItem(d *readmodel.TaskDetail, w int) string {
 	case len(det.LinkedPulls) > 0:
 		b.WriteString("\n" + m.st.sectionHeader.Render("つながっている PR") + "\n")
 		for _, l := range det.LinkedPulls {
-			right := pullreq.StateLabel(l.State)
+			right := pullreq.StateLabel(i18n.Ja, l.State)
 			if m.detail.gh != nil {
 				if badge, ok := m.detail.gh.badges[fmt.Sprintf("%s#%d", l.Repo, l.Number)]; ok {
 					right += " " + m.prBadge(badge)

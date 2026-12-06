@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/desk"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -817,7 +818,7 @@ func (m *Model) deskDetailHead(d *readmodel.TaskDetail, w int) string {
 		wrap(deskSendingDetail)
 	}
 	if d.MaybeInAsana {
-		wrap(fmt.Sprintf(deskMaybeDetail, desk.MemoName(d.Name)))
+		wrap(fmt.Sprintf(deskMaybeDetail, desk.MemoName(i18n.Default(), d.Name)))
 	}
 	if d.MaybeOnGitHub {
 		wrap(deskMaybeGitHubDetail)

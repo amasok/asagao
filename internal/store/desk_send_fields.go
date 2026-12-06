@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -100,7 +101,7 @@ func planSendFields(ctx context.Context, q dbQuerier, send []readmodel.DeskTaskR
 			}
 			p.dropped = append(p.dropped, readmodel.DeskDroppedField{TaskGID: t.GID, TaskName: t.Name, FieldGID: r.FieldGID,
 				Field: name, Display: r.Display, Reason: reason})
-			p.kept[t.GID] = append(p.kept[t.GID], name+": "+r.Display+" ("+desk.DroppedReasonText(reason)+")")
+			p.kept[t.GID] = append(p.kept[t.GID], name+": "+r.Display+" ("+desk.DroppedReasonText(i18n.Default(), reason)+")")
 		}
 		subtask := i > 0 || target.Parent != ""
 		var usable []string
@@ -334,7 +335,7 @@ func keptFieldsNow(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow, sv
 		}
 		lines = append(lines, line)
 	}
-	return desk.KeptFieldsNotes(lines), nil
+	return desk.KeptFieldsNotes(i18n.Default(), lines), nil
 }
 
 // sameJSON reports whether a and b are the same as JSON (a value read back from JSON is

@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -143,7 +144,7 @@ func TestDeskTaskSentByTheCreate(t *testing.T) {
 	}
 	ts, err := s.DeskTasks(ctx, readmodel.TaskFilter{ProjectGID: p})
 	must(t, err)
-	if len(ts) != 1 || ts[0].Name != desk.MemoName("上げる") {
+	if len(ts) != 1 || ts[0].Name != desk.MemoName(i18n.Ja, "上げる") {
 		t.Fatalf("project shows %+v", ts)
 	}
 	d, err := s.DeskTask(ctx, ts[0].GID)

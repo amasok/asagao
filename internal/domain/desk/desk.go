@@ -5,24 +5,24 @@
 package desk
 
 import (
-	"errors"
-	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/task"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
-// DefaultProjectName is the name of the local project that local-only tasks go to when
-// no project is given ("作業メモ"). The store remembers it by gid, so renaming it does
-// not make another one.
-const DefaultProjectName = "作業メモ"
+// DefaultProjectName is the name, in l, of the local project that local-only tasks go to
+// when no project is given ("作業メモ", "Work notes"). It is made in the language of the
+// moment, and is data after that: the store remembers it by gid, so renaming it (or
+// another language) does not make another one.
+func DefaultProjectName(l i18n.Lang) string { return tDefaultProjectName.In(l) }
 
-// FirstSectionName is the name of the section a new local project starts with: tasks of
-// a project are always in one of its sections, as in Asana.
-const FirstSectionName = "無題のセクション"
+// FirstSectionName is the name, in l, of the section a new local project starts with:
+// tasks of a project are always in one of its sections, as in Asana.
+func FirstSectionName(l i18n.Lang) string { return tFirstSectionName.In(l) }
 
 // Who wrote (created_by / changed_by, desk_activity.by): the front end, and for MCP the
 // client's name ("mcp:claude-code"; "mcp" when it gave none).
@@ -102,7 +102,7 @@ func CanDeleteComment(by, author string) bool { return by == author || by == ByT
 
 // ErrNotAuthor is wrapped by the error for a thread comment changed or deleted by someone
 // who may not (CanEditComment, CanDeleteComment).
-var ErrNotAuthor = errors.New("ほかの書き手の発言です")
+var ErrNotAuthor = i18n.Errorf(tNotAuthor)
 
 // ActorEnv is the environment variable that says who runs the CLI: "agent" makes it
 // ByCLIAgent, "cli" (or "human") ByCLI unless an agent's variable (AgentEnvs) is set.
@@ -195,16 +195,16 @@ const (
 const BySystem = "system"
 
 // MemoName is the name of the local task that keeps what stayed on the desk of a task
-// sent to Asana (its comments not sent): 「<name>」のメモ.
-func MemoName(name string) string { return "「" + name + "」のメモ" }
+// sent to Asana (its comments not sent), in l: 「<name>」のメモ.
+func MemoName(l i18n.Lang, name string) string { return tMemoName.F(l, name) }
 
-// MemoNotes is the description of that task: where the task went (an Asana task, or a
-// GitHub item "gh:…").
-func MemoNotes(sentTo string) string {
+// MemoNotes is the description of that task, in l: where the task went (an Asana task, or
+// a GitHub item "gh:…").
+func MemoNotes(l i18n.Lang, sentTo string) string {
 	if strings.HasPrefix(sentTo, "gh:") {
-		return "GitHub に送ったタスク: " + sentTo
+		return tMemoNotesGH.F(l, sentTo)
 	}
-	return "Asana に上げたタスク: " + sentTo
+	return tMemoNotesAsan.F(l, sentTo)
 }
 
 // maxSignatureName is the most characters of an agent's name in a signature.
@@ -214,8 +214,8 @@ const maxSignatureName = 64
 // (Issue #106, design 9 章「署名」): "— asagao から `mcp:claude-code` が作成". "" for a
 // person. An MCP client's name is the client's own: only ASCII letters, digits and "._-"
 // of it are kept, at most 64 of them, in a code span (no mention, link or "-->" goes into
-// the public body).
-func GitHubSignature(by string) string {
+// the public body). The line is in l, the language it is written in.
+func GitHubSignature(l i18n.Lang, by string) string {
 	if !IsAI(by) {
 		return ""
 	}
@@ -237,14 +237,15 @@ func GitHubSignature(by string) string {
 	} else if by != ByCLIAgent {
 		name = ByMCP
 	}
-	return "— asagao から `" + name + "` が作成"
+	return tSignatureGitHub.F(l, name)
 }
 
 // AsanaSignature is the line a comment sent to Asana without the user's confirmation ends
 // with (段 4, design 7 章「署名」): "— asagao から mcp:claude-code が送信". The name is cut
 // to ASCII letters, digits and "_-" (at most 64 of them); the line is added as plain text,
 // after the Markdown is converted (no link, emphasis nor mention). A person's CLI sending with --yes signs as "cli".
-func AsanaSignature(by string) string {
+// The line is in l, the language it is written in.
+func AsanaSignature(l i18n.Lang, by string) string {
 	name := by
 	switch {
 	case strings.HasPrefix(by, mcpPrefix):
@@ -266,7 +267,7 @@ func AsanaSignature(by string) string {
 	default:
 		name = ByMCP
 	}
-	return "— asagao から " + name + " が送信"
+	return tSignatureAsana.F(l, name)
 }
 
 // Kept are the values of a task that may have been in Asana, as they were sent and as the
@@ -288,45 +289,45 @@ func (k Kept) Changed() bool {
 }
 
 // KeptNotes is what the memo task keeps of k: the description written on the desk, and a
-// list of the other values the desk changed ("" when nothing changed).
-func KeptNotes(k Kept) string {
+// list of the other values the desk changed, in l ("" when nothing changed).
+func KeptNotes(l i18n.Lang, k Kept) string {
 	if !k.Changed() {
 		return ""
 	}
 	var lines []string
 	value := func(s string) string {
 		if s == "" {
-			return "なし"
+			return tKeptNone.In(l)
 		}
 		return s
 	}
 	done := func(b bool) string {
 		if b {
-			return "完了"
+			return tKeptDone.In(l)
 		}
-		return "未完了"
+		return tKeptNotDone.In(l)
 	}
 	if k.SentName != k.Name {
-		lines = append(lines, "- 名前: "+k.Name+"（Asana: "+k.SentName+"）")
+		lines = append(lines, tKeptName.F(l, k.Name, k.SentName))
 	}
 	if k.SentNotesMD != k.NotesMD && strings.TrimSpace(k.NotesMD) == "" {
-		lines = append(lines, "- 説明: 手元では消しました（Asana には上げたときの説明があります）")
+		lines = append(lines, tKeptNotesRemoved.In(l))
 	}
 	if k.SentDueOn != k.DueOn {
-		lines = append(lines, "- 期日: "+value(k.DueOn)+"（Asana: "+value(k.SentDueOn)+"）")
+		lines = append(lines, tKeptDue.F(l, value(k.DueOn), value(k.SentDueOn)))
 	}
 	if k.SentStartOn != k.StartOn {
-		lines = append(lines, "- 開始日: "+value(k.StartOn)+"（Asana: "+value(k.SentStartOn)+"）")
+		lines = append(lines, tKeptStart.F(l, value(k.StartOn), value(k.SentStartOn)))
 	}
 	if k.SentCompleted != k.Completed {
-		lines = append(lines, "- 完了: "+done(k.Completed)+"（Asana: "+done(k.SentCompleted)+"）")
+		lines = append(lines, tKeptCompleted.F(l, done(k.Completed), done(k.SentCompleted)))
 	}
 	var parts []string
 	if k.SentNotesMD != k.NotesMD && strings.TrimSpace(k.NotesMD) != "" {
 		parts = append(parts, k.NotesMD)
 	}
 	if len(lines) > 0 {
-		parts = append(parts, "手元で変えた値（Asana のタスクには入っていません）:\n"+strings.Join(lines, "\n"))
+		parts = append(parts, tKeptHeading.F(l, strings.Join(lines, "\n")))
 	}
 	return strings.Join(parts, "\n\n")
 }
@@ -342,32 +343,32 @@ const (
 	DroppedOtherProject = "other_project"      // a subtask's value of another project's field
 )
 
-// DroppedReasonText is reason (a Dropped* code) in the user's words.
-func DroppedReasonText(reason string) string {
+// DroppedReasonText is reason (a Dropped* code) in the user's words, in l.
+func DroppedReasonText(l i18n.Lang, reason string) string {
 	switch reason {
 	case DroppedNotThere:
-		return "行き先に無いフィールド"
+		return tDroppedNotThere.In(l)
 	case DroppedOptionGone:
-		return "使えない選択肢"
+		return tDroppedOptionGone.In(l)
 	case DroppedReadOnly:
-		return "変えられないフィールド"
+		return tDroppedReadOnly.In(l)
 	case DroppedDetached:
-		return "外れたフィールド"
+		return tDroppedDetached.In(l)
 	case DroppedSubtask:
-		return "サブタスクの値"
+		return tDroppedSubtask.In(l)
 	case DroppedOtherProject:
-		return "サブタスクを入れないプロジェクトのフィールド"
+		return tDroppedOtherProject.In(l)
 	}
-	return "送れない値"
+	return tDroppedOther.In(l)
 }
 
 // KeptFieldsNotes is what the memo task keeps of the local values not sent with a task:
-// lines (「優先度: 高 (使えない選択肢)」), under a heading ("" for none).
-func KeptFieldsNotes(lines []string) string {
+// lines (「優先度: 高 (使えない選択肢)」), under a heading in l ("" for none).
+func KeptFieldsNotes(l i18n.Lang, lines []string) string {
 	if len(lines) == 0 {
 		return ""
 	}
-	return "手元の値 (Asana には送っていません):\n- " + strings.Join(lines, "\n- ")
+	return tKeptFields.F(l, strings.Join(lines, "\n- "))
 }
 
 // CommentHead is the start of a comment as a send's dry run shows it: its first
@@ -524,7 +525,7 @@ func CheckSectionName(name string) error { return checkName(name) }
 
 // CheckComment reports what is wrong with the text (Markdown) of a comment, beyond being
 // empty: whether it is too long.
-func CheckComment(md string) error { return checkLen("コメント", md, MaxTextLen) }
+func CheckComment(md string) error { return checkLen(tCommentLong, md, MaxTextLen) }
 
 // The longest name (of a project, section or task) and text (notes, a comment) that can
 // be written, in characters (#115). Local-only writes are allowed without asking, so an
@@ -535,25 +536,25 @@ const (
 	MaxTextLen = 65000
 )
 
-var errEmptyName = errors.New("名前が空です")
+var errEmptyName = i18n.Errorf(tEmptyName)
 
 func checkName(name string) error {
 	if strings.TrimSpace(name) == "" {
 		return errEmptyName
 	}
-	return checkLen("名前", name, MaxNameLen)
+	return checkLen(tNameLong, name, MaxNameLen)
 }
 
-func checkNotes(md string) error { return checkLen("説明", md, MaxTextLen) }
+func checkNotes(md string) error { return checkLen(tNotesLong, md, MaxTextLen) }
 
 // ErrTooLong is wrapped by the errors for a name or text over its limit: nothing was
 // saved, and an entry point that removed what was typed (the editor's file) keeps it.
-var ErrTooLong = errors.New("長すぎます")
+var ErrTooLong = i18n.Errorf(tTooLong)
 
-// checkLen: s is at most limit characters.
-func checkLen(what, s string, limit int) error {
+// checkLen: s is at most limit characters. t says what s is, with %w for ErrTooLong.
+func checkLen(t i18n.Text, s string, limit int) error {
 	if len(s) > limit && utf8.RuneCountInString(s) > limit { // len counts bytes, never fewer
-		return fmt.Errorf("%sが%w（%d 文字まで、%d 文字あります）", what, ErrTooLong, limit, utf8.RuneCountInString(s))
+		return i18n.Errorf(t, ErrTooLong, limit, utf8.RuneCountInString(s))
 	}
 	return nil
 }
@@ -566,7 +567,7 @@ func checkDates(startOn, dueOn string, dueCleared bool) error {
 			continue
 		}
 		if _, err := time.Parse(time.DateOnly, d.v); err != nil {
-			return fmt.Errorf("%s は YYYY-MM-DD で書いてください: %q", d.name, d.v)
+			return i18n.Errorf(tDateFormat, d.name, d.v)
 		}
 	}
 	return task.CheckDates(startOn, dueOn, dueCleared)

@@ -2,9 +2,10 @@
 package tag
 
 import (
-	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // Colors are the tag colors Asana accepts in a write, in the order its color picker shows
@@ -86,6 +87,5 @@ func NormalizeColor(c string) (string, error) {
 	if w, ok := WriteColor(c); ok {
 		return w, nil
 	}
-	return "", fmt.Errorf("タグの色 %q は使えません。次のどれかを指定してください: none, %s（Asana の新しい名前 %s も使えます）",
-		c, strings.Join(Colors, ", "), strings.Join(NewColors(), ", "))
+	return "", i18n.Errorf(tBadColor, c, strings.Join(Colors, ", "), strings.Join(NewColors(), ", "))
 }

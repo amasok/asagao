@@ -10,6 +10,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 const zMarker = "zzzzzzzzzzzzzzzzzzzzzz"
@@ -126,7 +127,7 @@ func TestAttackTitleAndBodyBounds(t *testing.T) {
 // An agent's name cannot put a mention, link or comment end into the signature.
 func TestAttackSignatureSpoof(t *testing.T) {
 	for _, by := range []string{"mcp:x` -->@octocat [l](http://e.example)", "mcp:" + strings.Repeat("a", 500), "tui`@x", "mcp:\n-->", "cli:agent`@x"} {
-		sig := desk.GitHubSignature(by)
+		sig := desk.GitHubSignature(i18n.Ja, by)
 		if strings.Contains(sig, "-->") || strings.Contains(sig, "@") || strings.Contains(sig, "](") || strings.Count(sig, "`") > 2 || len(sig) > 200 {
 			t.Errorf("%q → %q", by, sig)
 		}

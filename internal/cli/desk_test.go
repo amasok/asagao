@@ -21,6 +21,7 @@ import (
 	"github.com/amasok/asagao/internal/auth"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -177,8 +178,8 @@ func TestDeskCreateIgnoresContextProject(t *testing.T) {
 	out, _ := mustRun(t, "--json", "task", "create", "手順", "--local-only")
 	w := decode[writeResult](t, out)
 	r, _ := mustRun(t, "--json", "task", "show", w.TaskGID)
-	if d := decode[readmodel.TaskDetail](t, r); len(d.Memberships) != 1 || d.Memberships[0].ProjectName != desk.DefaultProjectName {
-		t.Errorf("made in %+v, want %s", d.Memberships, desk.DefaultProjectName)
+	if d := decode[readmodel.TaskDetail](t, r); len(d.Memberships) != 1 || d.Memberships[0].ProjectName != desk.DefaultProjectName(i18n.Ja) {
+		t.Errorf("made in %+v, want %s", d.Memberships, desk.DefaultProjectName(i18n.Ja))
 	}
 }
 
@@ -230,7 +231,7 @@ func TestDeskWhere(t *testing.T) {
 		{[]string{"task", "list", "--where", "asana"}, true, false},
 		{[]string{"task", "list", "--where", "local"}, false, true},
 		{[]string{"task", "list", "--where", "all"}, true, true},
-		{[]string{"task", "list", "--project", desk.DefaultProjectName}, false, true}, // a local project's name
+		{[]string{"task", "list", "--project", desk.DefaultProjectName(i18n.Ja)}, false, true}, // a local project's name
 		{[]string{"search", "ソファ"}, true, true},
 		{[]string{"search", "ソファ", "--where", "asana"}, true, false},
 		{[]string{"search", "ソファ", "--where", "local"}, false, true},
@@ -264,7 +265,7 @@ func TestDeskWhere(t *testing.T) {
 	if _, _, err := runCLISplit(t, "task", "list", "--where", "both"); err == nil || !strings.Contains(err.Error(), "--where") {
 		t.Errorf("a bad --where: %v", err)
 	}
-	if _, _, err := runCLISplit(t, "task", "list", "--project", desk.DefaultProjectName, "--group-by", "section"); err == nil {
+	if _, _, err := runCLISplit(t, "task", "list", "--project", desk.DefaultProjectName(i18n.Ja), "--group-by", "section"); err == nil {
 		t.Error("--group-by on a local project should be refused")
 	}
 }
@@ -300,7 +301,7 @@ func TestDeskExistingCommands(t *testing.T) {
 	}
 	local("section", "rename", "公開済み", "公開", "--project", "下書き")
 	local("task", "move", g, "--section", "公開")
-	local("section", "move", "公開", "--project", pg, "--before", desk.FirstSectionName)
+	local("section", "move", "公開", "--project", pg, "--before", desk.FirstSectionName(i18n.Ja))
 	local("task", "move", other, "--after", g)
 	local("task", "parent", sub, "--none")
 	local("task", "parent", sub, other)
@@ -332,7 +333,7 @@ func TestDeskExistingCommands(t *testing.T) {
 	}
 	local("task", "rm", sub, "--yes")
 	local("task", "rm", other, "--yes")
-	local("task", "move", g, "--section", desk.FirstSectionName)
+	local("task", "move", g, "--section", desk.FirstSectionName(i18n.Ja))
 	if _, _, err := runCLISplit(t, "section", "rm", "公開", "--project", "ブログ"); err == nil || !strings.Contains(err.Error(), "--yes") {
 		t.Errorf("section rm without --yes: %v", err)
 	}
@@ -449,7 +450,7 @@ func TestDeskTaskSendOffline(t *testing.T) {
 		{"task", "send", g},
 		{"task", "send", g, "--project", "新居", "--my-tasks"},
 		{"task", "send", "t1", "--project", "新居"},
-		{"task", "send", g, "--project", desk.DefaultProjectName},
+		{"task", "send", g, "--project", desk.DefaultProjectName(i18n.Ja)},
 	} {
 		if _, _, err := runCLISplit(t, args...); err == nil {
 			t.Errorf("%v should be refused", args)
@@ -795,7 +796,7 @@ func TestDeskLocalExport(t *testing.T) {
 	must("task", "send", sent, "--project", "新居")
 
 	v := decode[usecase.DeskExport](t, must("local", "export"))
-	if len(v.Projects) != 1 || v.Projects[0].Project.Name != desk.DefaultProjectName {
+	if len(v.Projects) != 1 || v.Projects[0].Project.Name != desk.DefaultProjectName(i18n.Ja) {
 		t.Fatalf("export = %+v", v)
 	}
 	p := v.Projects[0]
