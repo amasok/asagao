@@ -40,7 +40,7 @@ func TestPushStartOnIgnoredUpdate(t *testing.T) {
 				t.Fatalf("sent again: puts = %v", f.puts)
 			}
 			d := res.Discarded[0]
-			if !strings.Contains(d.Reason, "タスクの開始日") {
+			if !strings.Contains(d.Reason, "タスクとプロジェクトの開始日") {
 				t.Fatalf("discard reason = %q", d.Reason)
 			}
 			if d.TaskGID != "t1" || !strings.Contains(d.Summary, "開始日を 2026-12-01") {
@@ -87,7 +87,7 @@ func TestPushStartOnIgnoredCreate(t *testing.T) {
 	if err != nil || real != "new1" {
 		t.Fatalf("real gid = %q, %v", real, err)
 	}
-	if d := res.Discarded[0]; d.TaskGID != "new1" || !strings.Contains(d.Reason, "タスクの開始日") || !strings.Contains(d.Summary, "開始日を 2026-12-01") {
+	if d := res.Discarded[0]; d.TaskGID != "new1" || !strings.Contains(d.Reason, "タスクとプロジェクトの開始日") || !strings.Contains(d.Summary, "開始日を 2026-12-01") {
 		t.Fatalf("discard = %+v", d)
 	}
 	if got, _ := st.GetTask(ctx, real); got == nil || got.StartOn != "" || got.DueOn != "2026-12-10" || got.Pending {

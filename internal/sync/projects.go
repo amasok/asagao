@@ -23,7 +23,10 @@ import (
 
 func init() {
 	registerOf(outbox.KindCreateStatus, handlerOf[outbox.CreateStatus]{send: sends((*Pusher).pushStatus), find: findStatus})
-	registerOf(outbox.KindUpdateProject, handlerOf[outbox.UpdateProject]{send: (*Pusher).pushUpdateProject})
+	// A project's start date is refused like a task's on a plan without them (#178):
+	// taken out and the rest sent again (startOnOutcome).
+	registerOf(outbox.KindUpdateProject, handlerOf[outbox.UpdateProject]{send: (*Pusher).pushUpdateProject,
+		startOn: func(p outbox.UpdateProject) *string { return p.StartOn }})
 }
 
 // ErrOffline is returned by online-only operations when there is no API client.

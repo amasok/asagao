@@ -155,7 +155,7 @@ $ asagao task field 1209000000000031 PR --append https://github.com/o/r/pull/2 -
 |----------|------|
 | `project list [--all] [--team チーム]` | プロジェクトとセクションの一覧（お気に入り → チームの順）。手元だけのプロジェクトは最後に `⌂` を付けて出す（`--team` では出ない。`--json` は `local_only: true`） |
 | `project show <プロジェクト> [--offline]` | プロジェクトの概要（説明・オーナー・期間・進み具合・最新のステータス・ブリーフ） |
-| `project edit <プロジェクト> [--notes] [--owner] [--start] [--due] [--color]` | 説明（マークダウン）・オーナー・開始日・期日・色を変える（オフラインでも積む。色は上の `tag color` と同じ名前） |
+| `project edit <プロジェクト> [--notes] [--owner] [--start] [--due] [--color]` | 説明（マークダウン）・オーナー・開始日・期日・色を変える（オフラインでも積む。色は上の `tag color` と同じ名前。開始日は `task start` と同じく有料プランの機能で、402 のときは開始日だけを外して残りを送り、そのあと 24 時間は `--start` に日付を付けると断る） |
 | `project brief <プロジェクト> [--title] [--file ファイル\|-] [--edit] [--offline]` | プロジェクトブリーフを表示（マークダウン。タイトルは標準エラーに出す）。`--title`・`--file`・`--edit` で書き換える（無ければ作る。オフラインでも積む） |
 | `project brief rm <プロジェクト>` | プロジェクトブリーフを削除（オフラインでも積む） |
 | `project status <プロジェクト>` / `project status post` | ステータス更新を見る / 投稿する |

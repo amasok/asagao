@@ -17,7 +17,7 @@ const startOnKey = "plan_unavailable:start_on:" + TestWorkspace
 
 // startOnDropped is the reason recorded with a start date taken for dropped
 // (readmodel.PlanUnavailableMessage(plan.StartOn), copied).
-const startOnDropped = "このワークスペースのプランでは、タスクの開始日を API で使えません (Asana が 402 を返しました。1 日たったら、もう一度試します)"
+const startOnDropped = "このワークスペースのプランでは、タスクとプロジェクトの開始日を API で使えません (Asana が 402 を返しました。1 日たったら、もう一度試します)"
 
 // startMark reads the mark from this run's store (only reads; sqlite3 -readonly).
 func (c *Check) startMark() (string, error) {

@@ -77,7 +77,7 @@ None of these is available with `--read-only`.
 | `update_comment` / `delete_comment` | Rewrites / deletes your own comment (one whose `mine` is true in `get_task`) |
 | `rename_section` | Renames a section |
 | `create_section` / `move_section` / `delete_section` | Creates / reorders / deletes a section (local projects too) |
-| `create_project` / `update_project` | Creates a project (`team`; `local_only: true` for a local project, offline too) / changes its description, owner, dates, color (queued offline too), archives it or changes members (online only). For a local project, `name`, `notes`, `color`, `archived` |
+| `create_project` / `update_project` | Creates a project (`team`; `local_only: true` for a local project, offline too) / changes its description, owner, dates, color (queued offline too; the start date `start_on` is a paid-plan feature: for 24 hours after a 402 it is refused, and a 402 when sending drops only the start date and sends the rest), archives it or changes members (online only). For a local project, `name`, `notes`, `color`, `archived` |
 | `update_tag` / `delete_tag` | Changes a tag's name or color / deletes a tag (it comes off every task; ask the user first). Not shown when the plan lacks them |
 | `send_to_asana` | Sends a local-only task (with its subtasks) or a local project to Asana. Only when the user asks, and show `dry_run` first ([below](#send_to_asana)) |
 | `send_to_github` | Makes a local-only task a draft in a GitHub Project, or an issue in a repository in the `repos` setting. Only when the user asks: show `dry_run` first, then send with the `confirm` it returned ([below](#send_to_github)) |

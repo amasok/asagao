@@ -282,7 +282,8 @@ func TestAttackBatchableEveryKind(t *testing.T) {
 func TestAttackHandlerFlagsMatchMain(t *testing.T) {
 	for _, k := range outbox.KindsOf(localgid.PlaceAsana) {
 		h := handlers[k]
-		if (h.startOn != nil) != (k == outbox.KindUpdateTask || k == outbox.KindCreateTask) {
+		// (update_project since #178: a project's start date is refused like a task's)
+		if (h.startOn != nil) != (k == outbox.KindUpdateTask || k == outbox.KindCreateTask || k == outbox.KindUpdateProject) {
 			t.Errorf("%s startOn set = %v", k, h.startOn != nil)
 		}
 		if (h.sendAlong != nil) != (k == outbox.KindMarkNotification) {
