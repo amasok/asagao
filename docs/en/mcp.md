@@ -22,7 +22,7 @@ flowchart LR
 - Dates are `YYYY-MM-DD`, or `today` / `tomorrow` / `+7d` and the like.
 - Descriptions and comments are read and written in Markdown, and converted to Asana's rich text. An image appears as `![画像](asana:<ID>)` ("画像" = image), and `get_attachment` shows it.
 - Everything the TUI can do, MCP can do too (except screen operations such as switching views, and "moving" an Asana task to local).
-- An agent's working notes can go in [local-only tasks](../local.md) (Japanese) that are never sent to Asana (their gid is `desk:…`; [below](#local-only-tasks)).
+- An agent's working notes can go in [local-only tasks](local.md) that are never sent to Asana (their gid is `desk:…`; [below](#local-only-tasks)).
 
 Some messages the server returns are still in Japanese; this page quotes them with their meaning.
 
@@ -53,7 +53,7 @@ Available with `--read-only` too.
 | `list_portfolios` / `get_portfolio` | Your portfolios / what is in one (projects and portfolios, the latest status). Not shown in a workspace whose plan lacks them |
 | `list_task_templates` / `list_project_templates` | Task templates / project templates (with the dates and roles they ask for). From Asana (online only) |
 | `list_inbox` | The inbox (Asana's notifications). When it cannot be fetched, the reason and recent changes |
-| `list_time_entries` | The time recorded on a task, and the total ([タイムトラッキング](../features.md#タイムトラッキング), Japanese; not shown when the plan lacks it) |
+| `list_time_entries` | The time recorded on a task, and the total ([Time tracking](features.md#time-tracking); not shown when the plan lacks it) |
 | `get_context` | The `.asana.json` of the folder the server started in (the project, section and task being worked on), with gids and names looked up |
 | `sync_status` | The time of the last sync, and the changes not sent yet and conflicts. `local_only` gives the local counts (`projects`, `tasks`, `open_tasks`, `sending` for those being sent, `returned` for those recently back to local) |
 | `sync` | Sends the changes not sent yet and fetches Asana's changes (with `--read-only` it only fetches; nothing is sent) |
@@ -65,7 +65,7 @@ None of these is available with `--read-only`.
 | Tool | What it does |
 |--------|------|
 | `create_task` | Creates a task (`start_on` for a start date too; it needs `due_on`). `local_only: true` for a local-only task ([Where tasks are created](#where-tasks-are-created)) |
-| `update_task` | Changes complete / incomplete, name, description (Markdown), due date, start date (`start_on`; needs a due date, and cannot be after it), assignee, tags, followers, likes, projects, custom fields and type ([カスタムタイプ](../features.md#カスタムタイプ), Japanese, and its status) (`add_missing_options` adds an option a select field lacks and sets it; `append_custom_fields` appends to a text field; `dry_run` and `confirm` check before and after first: [Appending to custom fields, and confirm tokens](#appending-to-custom-fields-and-confirm-tokens)). For a local-only task, only `name`, `notes`, `completed`, `due_on`, `start_on`. For a GitHub Project item (`gh:PVTI_…`), only `custom_fields` (the Project's fields; [GitHub Projects](#github-projects)) |
+| `update_task` | Changes complete / incomplete, name, description (Markdown), due date, start date (`start_on`; needs a due date, and cannot be after it), assignee, tags, followers, likes, projects, custom fields and type ([Custom types](features.md#custom-types), and its status) (`add_missing_options` adds an option a select field lacks and sets it; `append_custom_fields` appends to a text field; `dry_run` and `confirm` check before and after first: [Appending to custom fields, and confirm tokens](#appending-to-custom-fields-and-confirm-tokens)). For a local-only task, only `name`, `notes`, `completed`, `due_on`, `start_on`. For a GitHub Project item (`gh:PVTI_…`), only `custom_fields` (the Project's fields; [GitHub Projects](#github-projects)) |
 | `duplicate_task` / `upload_attachment` | Duplicates a task / attaches a file (the folders it can send from are [below](#upload-folders)) |
 | `delete_attachment` | Deletes an attachment (cannot be undone once sent; ask the user first) |
 | `move_task` | Moves a task to another section, or reorders it in its section (`insert_before` / `insert_after`). A local-only task moves within local projects (with only `project`, to its first section) |
@@ -114,7 +114,7 @@ With `update_task`, you can append to a text field, and check the value before a
 
 ## Local-only tasks
 
-[Local-only tasks](../local.md) (Japanese), never sent to Asana, can be read and written from MCP too. There are few new tools: creating, changing, deleting, listing, commenting and sections are done by the usual tools, which take `desk:` gids as they are. The gid tells whether it is local or Asana.
+[Local-only tasks](local.md), never sent to Asana, can be read and written from MCP too. There are few new tools: creating, changing, deleting, listing, commenting and sections are done by the usual tools, which take `desk:` gids as they are. The gid tells whether it is local or Asana.
 
 ### `desk:` and `local:`
 
@@ -177,7 +177,7 @@ task desk:8f3a…: assignee, tags cannot be set on a local-only task (supported:
 
 ### Local subtasks and threads on Asana tasks
 
-When working on an Asana task, the detailed steps and notes along the way can stay on this computer instead of in Asana ([Asana のタスクに付ける](../local.md#asana-のタスクに付ける), Japanese). They are not sent to Asana and notify no one.
+When working on an Asana task, the detailed steps and notes along the way can stay on this computer instead of in Asana ([Attaching to an Asana task](local.md#attaching-to-an-asana-task)). They are not sent to Asana and notify no one.
 
 - **Local subtasks**: `create_task` with `parent` (the Asana task's gid) and `local_only: true`, without `project` or `section`. Only on synced (cached) Asana tasks, up to 200 per task. Local subtasks can have their own subtasks. `send_to_asana` without a destination sends one as a subtask of the task it is on (with the tree under it).
 - **Local thread**: `add_local_comment` (`gid` = the Asana task, `text`; `comment_gid` in the result is the `desk:` gid of the message). Up to 500 per task and 20,000 in all; 65,000 characters per message.
@@ -246,10 +246,10 @@ When in doubt, keep it local and ask the user whether to send it (it can be sent
 
 ## GitHub PRs
 
-Only when you use GitHub ([GitHub の PR を見る](../github.md), Japanese) are these returned. Otherwise the keys are absent.
+Only when you use GitHub ([GitHub PRs](github.md)) are these returned. Otherwise the keys are absent.
 
 - **`pull_requests` in `get_task`**: the PRs linked to the task. Each has `id` (`gh:…`), `repo`, `number`, `title`, `url` (made by asagao as `https://github.com/<repo>/pull/<number>`; the URL GitHub returns is not used), `state` (`draft`, `open`, `merged`, `closed`), `review_decision`, `author`, `author_association`, `reviews`, `requested`, `unresolved_threads`, `ci`, `external` (a PR by someone outside the repository), `link` (`text`: read from the PR's body and the like, `manual`: linked by hand), `actor` (who linked it by hand), `missing` (not found on GitHub) and `fetched_at`. A PR linked but not fetched yet has only `id`, with `pending: true`.
-- **`pr_field_mismatch` in `get_task` and `list_tasks`**: a mismatch between the PRs linked to the task and the PRs written in the task's PR field (the setting `[github] pr_field`). `field` (the field's name), `only_linked` (URLs of PRs linked but not in the field, up to 20), `more_linked` (how many more), `only_in_field` (URLs of PRs in the field but not linked; only PRs in asagao's cache). Absent when there is no mismatch or nothing is compared. `list_tasks` gives it in every form, `group_by` and `include_subtasks` too; `search_tasks` does not. How to read it: [PR 欄との食い違い](../github.md#pr-欄との食い違い) (Japanese).
+- **`pr_field_mismatch` in `get_task` and `list_tasks`**: a mismatch between the PRs linked to the task and the PRs written in the task's PR field (the setting `[github] pr_field`). `field` (the field's name), `only_linked` (URLs of PRs linked but not in the field, up to 20), `more_linked` (how many more), `only_in_field` (URLs of PRs in the field but not linked; only PRs in asagao's cache). Absent when there is no mismatch or nothing is compared. `list_tasks` gives it in every form, `group_by` and `include_subtasks` too; `search_tasks` does not. How to read it: [Mismatch with the PR field](github.md#mismatch-with-the-pr-field).
 - **`get_pull_request_reviews`**: takes one of `task` or `pull_request` (both or neither is an error) and `include_resolved` (default false). Returns `{"pull_requests": [...], "note": ""}`; each element is a PR as above plus the reviews by person (`body`, `submitted_at` in `reviews`), the threads (`threads`: `path`, `line`, `resolved`, `outdated`, and `comments` with `author`, `created_at`, `body`), `details_fetched_at` and `tasks`.
   - Only PRs asagao has fetched (linked to a task, or in a watched repository) can be read. Any other PR is refused with a message (in Japanese) saying asagao has not fetched it and to link it with `asagao pr link`. This keeps it from reading any private PR the token can see.
   - When GitHub can be reached, the PR is fetched again first (at most once a minute per PR). When it cannot, the cached one is returned, and `note` says (in Japanese) that GitHub cannot be reached and how old the data is.
@@ -259,7 +259,7 @@ Only when you use GitHub ([GitHub の PR を見る](../github.md), Japanese) are
 
 ## GitHub Projects
 
-Only when GitHub Projects (v2) listed in the setting `[github] projects` are synced ([GitHub の「Projects」](../github.md#projects), Japanese) can their items be read. Only the item's Project fields can be changed, with `update_task`'s `custom_fields` ("Changing fields" below). Any other write tool (`add_comment`, `move_task`, `create_task`'s `project` and so on) given a `gh:` id or a GitHub Project is refused (in Japanese: GitHub things are read only), and nothing is written to Asana or local.
+Only when GitHub Projects (v2) listed in the setting `[github] projects` are synced ([GitHub's "Projects"](github.md#projects)) can their items be read. Only the item's Project fields can be changed, with `update_task`'s `custom_fields` ("Changing fields" below). Any other write tool (`add_comment`, `move_task`, `create_task`'s `project` and so on) given a `gh:` id or a GitHub Project is refused (in Japanese: GitHub things are read only), and nothing is written to Asana or local.
 
 - **`where` of `list_tasks` and `search_tasks`**: `"github"` for Project items only, `"all"` for Asana, local and GitHub together (in that order). The defaults stay as they are (`"asana"` for `list_tasks`, `"all"` for `search_tasks`; with Projects set up, items show in `search_tasks`'s default too). `search_tasks` searches the cached items' titles and `<repo>#<number>` (even with `remote: true`, no search is sent to GitHub).
 - **`project`**: also takes a GitHub Project's `gh:` id, name, or `owner/number` (`where: "asana"` does not look in GitHub; if Asana has the same name, Asana's is chosen). `group_by` takes the name or id of a single-select or Iteration field.
@@ -288,7 +288,7 @@ Only when GitHub Projects (v2) listed in the setting `[github] projects` are syn
   - If the details are more than 5 minutes old, they are fetched from GitHub again first. Up to 60 an hour per server; beyond that the cache is returned and `note` says so (in Japanese). When GitHub cannot be reached, `note` says (in Japanese) how old the data is. The result is at most 512 KiB; beyond that the oldest comments are left out.
 - **`list_projects`**: after the local projects, the GitHub Projects (with a `github` key: `spec`, `owner`, `number`, `url`, `closed`, `missing` (`not_found`, `sso`, `scope`), `items`, `open_items`). Not listed when `team` is given.
 - **`get_project`** given a GitHub Project (`owner/number`, a `gh:` id or a name) does not ask Asana, and returns `project.github` with its fields (name, type, options or iterations).
-- **Changing fields (`update_task`)**: give `gh:PVTI_…` as `gid`, and `custom_fields` like `{"Status": "In Progress", "Due": "+7d", "Estimate": null}`. A field by name or `id`; a single-select or Iteration value by name or `id`; a date as `YYYY-MM-DD` or relative; a number; one line of text (up to 1 KiB). `null` or an empty string clears it. The rules for values: [GitHub の「書き込み」](../github.md#書き込みフィールドを変える) (Japanese).
+- **Changing fields (`update_task`)**: give `gh:PVTI_…` as `gid`, and `custom_fields` like `{"Status": "In Progress", "Due": "+7d", "Estimate": null}`. A field by name or `id`; a single-select or Iteration value by name or `id`; a date as `YYYY-MM-DD` or relative; a number; one line of text (up to 1 KiB). `null` or an empty string clears it. The rules for values: [GitHub's "Writing"](github.md#writing-changing-fields).
   - It is sent to GitHub there and then, and the result has the same shape as for Asana (`sent`, `note`). If it cannot be sent, it is queued and sent on the next sync (`note` gives the reason).
   - Arguments other than `custom_fields` (`name`, `completed` and so on), and `add_missing_options`, `append_custom_fields`, `dry_run` and `confirm`, are refused. So are `gh:PR_…` and `gh:PVT_…`, items not in the cache, Projects you have no right to change (`can_update` false), and fields or options not in the definition, all without sending anything to GitHub.
   - Up to 60 field changes an hour per server (changing 3 in one call counts 3). Beyond that it is refused, not queued (in Japanese: more than the 60 writes to GitHub allowed in an hour).
@@ -299,7 +299,7 @@ Only when GitHub Projects (v2) listed in the setting `[github] projects` are syn
 
 ### `send_to_github`
 
-Makes a local-only task (`desk:`) a draft in a GitHub Project, or an issue in a repository in the setting `[github] repos` ([GitHub の「手元のタスクを送る」](../github.md#手元のタスクを送る), Japanese). Other people will see it, so use it **only when the user asks**.
+Makes a local-only task (`desk:`) a draft in a GitHub Project, or an issue in a repository in the setting `[github] repos` ([GitHub's "Sending local-only tasks"](github.md#sending-local-only-tasks)). Other people will see it, so use it **only when the user asks**.
 
 | Argument | Type | Meaning |
 |---|---|---|

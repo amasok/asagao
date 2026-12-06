@@ -1,0 +1,70 @@
+# Other features
+
+Features you can use from any of the TUI, the CLI and MCP. Custom types, time tracking and templates are features of Asana's paid plans; when your plan does not have one, asagao remembers that Asana returned 402, hides it on its own, and tries again later.
+
+| Feature | Plan | TUI | CLI | MCP |
+|---|---|---|---|---|
+| [Custom types](#custom-types) | Paid (from Starter) | The "種類" (type) and "ステータス" (status) rows in the detail | `task type` / `task status` | `update_task` (`custom_type`, `custom_type_status`) |
+| [Time tracking](#time-tracking) | Paid (from Advanced) | `space h` | `time` | `*_time_entry` |
+| [Templates](#templates) | Depends on the plan | `space G` / `space B` / `space S` | `template` / `project duplicate` | `*_template*` / `duplicate_project` |
+| [Saved searches](#saved-searches) | Any | `space /` | `searches` | `list_saved_searches` / `run_saved_search` |
+
+## Custom types
+
+On Asana's paid plans (from Starter), you can create your own kinds of task (bug, request and so on), each with its own statuses. asagao fetches the types and statuses a project can use when it syncs, and shows them as "種類: バグ" (type: bug) and "ステータス: 対応中" (status: in progress) in the detail, and as `[バグ: 対応中]` in lists.
+
+- The CLI shows them in `task show`; MCP in `get_task` and `list_tasks` (`custom_type`, `custom_type_status`; `get_task` also gives the types you can choose, `custom_types`).
+- To change them: the "種類" (type) and "ステータス" (status) rows in the TUI's detail, the CLI's `task type` / `task status`, and MCP's `update_task` (`custom_type`, `custom_type_status`; the type's name in `resource_subtype` works too). The change is queued even offline and sent on the next sync.
+- When you change only the type, the status becomes the type's first status (one that is not completed). Choosing a completed status completes the task too. Only the statuses of the task's own type can be chosen.
+- When Asana does not accept setting the type (the API does not support it, or the plan does not have it), only the type and status change is dropped, with the reason, and the task's type goes back to what it was. The other fields of the same change (the name and so on) are sent as they are.
+- Creating or changing the types and statuses themselves cannot be done through Asana's API (do it in Asana).
+- The type of a task created offline is sent after the task is created.
+- When the workspace's plan does not have it (Asana returned 402), asagao does not ask in that workspace for 24 hours and does not show it as a choice (it tries again after that).
+
+## Time tracking
+
+On Asana's paid plans (from Advanced), you can record time worked on a task, day by day. Use `h` in the space menu in the TUI, `time` in the CLI, and the `*_time_entry` tools in MCP.
+
+| What you enter | How to write it |
+|---|---|
+| Time | `90` (minutes), `90m`, `1h30m`, `1.5h`, `1:30` (up to 24 hours for one entry) |
+| Day | As for due dates (`2026-11-12`, `yesterday`, `-2d`). Today when left out |
+| In the TUI | Enter them in a row, like `1h30m yesterday` |
+
+- Entries are fetched from Asana when you look at them (not by a sync). Recording, changing and deleting are, like other changes, queued even offline and sent on the next sync.
+- Only the time and the day are sent. The description, billable status and categories need the Timesheets & Budgets add-on, so they are not handled (the names of categories that could be read are shown).
+- When Asana returns 402 (a feature not in the plan), asagao does not ask in that workspace for 24 hours (when every workspace returned it, it does not show it in menus and tools either). It tries again after 24 hours, so once you upgrade the plan it simply starts to work.
+
+## Templates
+
+You can create from Asana's task templates and project templates. Creating is an asynchronous job in Asana, so it works only online (it is not queued in the outbox). asagao waits up to 1 minute for it to finish and brings what was created into the cache. When it takes longer, it brings in what has been created so far, and the rest comes in with the next sync. When the connection drops after the request was sent, asagao looks at Asana's list and uses what was created, if it was (it does not create it twice).
+
+```sh
+asagao template tasks "New home"                           # this project's task templates
+asagao template new-task "New home" "Weekly review" --name "This week's review"
+asagao template projects                                   # project templates, with the dates and roles they ask for
+asagao template new-project Moving "The new house" --date "Start date=2026-12-01" --role Owner=me
+asagao project duplicate "New home" "New home 2027"        # works without a template too
+```
+
+- Whether templates can be used depends on the plan. When Asana returns 402, asagao removes the item from the TUI's menu in that workspace (and checks again after a day). When there are no templates at all, the TUI's menu does not show it either.
+- The TUI fetches the list of templates from Asana when the menu opens and after a sync (up to once every 10 minutes).
+- When you do not give a date a project template asks for (a start date, for example), it is created with today's date.
+- `project duplicate` does not copy forms (a paid feature) or the other projects the tasks are in.
+
+## Saved searches
+
+Give a name to a filter you use often, save it, and call it from the CLI, the TUI (`space` `/`) and MCP. They are saved in `~/.config/asagao/searches.toml` (a separate file from config.toml).
+
+```sh
+asagao searches save this-week --due-before +7d             # the same flags as task list
+asagao searches save invoices --query invoice --open        # with --query it is like search (everyone's, completed ones too)
+asagao searches save this-week --due-before +14d --force    # overwrite the same name with --force
+asagao searches list                                        # the list (--json too)
+asagao searches run this-week                               # run it (--limit changes the count)
+asagao searches rm this-week
+```
+
+- A relative due date (`+7d` and so on) is saved as it is and counted from the day it runs. Project names and assignees are looked up when it runs.
+- A search without `--query` looks, like `task list`, for your own open tasks (everyone's with `--project`); a search with it looks, like `search`, for everyone's tasks, completed ones included. `--assignee`, `--open`, `--completed` and `--all` change this.
+- You may edit searches.toml by hand (a list of `[[search]]` tables, with the keys `name`, `query`, `assignee`, `project`, `section`, `tag`, `field`, `due_before`, `due_after`, `completion`, `overdue`, `modified_within_days`, `limit`). Unreadable content or an unknown key is an error, and the file is not rewritten. Saving rewrites the file, so comments are not kept.
