@@ -72,6 +72,9 @@ var inputWords = map[string][]string{
 	// Not input but the form of the editable Markdown, kept in every language: the alt text
 	// of an image (![画像](asana:GID)), as the editors and MCP's tools write it.
 	"internal/richtext": {"画像"},
+	// The names of a GitHub Project's date field that is an item's due date (dueNames), and
+	// the full-width signs quick add reads (and their escapes).
+	"internal/app": {"期日", "締め切り", "＠", "＃", `\＠`, `\＃`},
 }
 
 // noJapanesePackages are the packages whose text has all moved to pairs: they may write a
@@ -90,6 +93,8 @@ var noJapanesePackages = []string{
 	"internal/github", "internal/github/model", "internal/gitrepo", "internal/imageview",
 	"internal/privfile", "internal/repoctx", "internal/richtext", "internal/sync",
 	"internal/wire",
+	// stage 5: the use cases
+	"internal/app",
 }
 
 func TestTextsHaveBothLanguages(t *testing.T) {

@@ -1011,7 +1011,7 @@ func (m *Model) updateDeskSend(msg tea.Msg) (tea.Cmd, bool) {
 // deskCountLocal is how many local-only tasks there are, for the reset's confirmation
 // (they are not deleted by it).
 func deskCountLocal(ctx context.Context, st *app.UseCases) int {
-	s, err := st.Query().DeskStatus(ctx, time.Time{})
+	s, err := st.Query().DeskStatus(ctx, i18n.Ja, time.Time{}) // the counts only: no words are used
 	if err != nil {
 		return 0
 	}

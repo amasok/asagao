@@ -228,7 +228,7 @@ var githubUnappliedNames = map[string]string{
 
 // githubRows are the rows of GitHub Project sc: its items grouped by g (none for the zero
 // grouping), then how many items cannot be seen. A Project not fetched says why instead.
-func githubRows(ctx context.Context, st *app.UseCases, sc scope, g grouping, f readmodel.TaskFilter) ([]row, error) {
+func githubRows(ctx context.Context, l i18n.Lang, st *app.UseCases, sc scope, g grouping, f readmodel.TaskFilter) ([]row, error) {
 	if githubUnfetched(sc) {
 		return []row{
 			{header: markGitHub + " " + oneLine(sc.gh.Spec) + ": " + githubMissingShort(sc.gh.Missing), note: true},
@@ -254,7 +254,7 @@ func githubRows(ctx context.Context, st *app.UseCases, sc scope, g grouping, f r
 		rows = append(rows, row{header: "GitHub の Item には" + strings.Join(names, "・") + "の絞り込みが効かないので出していません", note: true})
 	}
 	if g.Kind == app.GroupByGitHubField {
-		groups, bucket := app.GroupTasks(g, sc.project, nil, tasks)
+		groups, bucket := app.GroupTasks(l, g, sc.project, nil, tasks)
 		names := make([]string, len(groups))
 		keys := make([]string, len(groups))
 		color := map[string]string{}

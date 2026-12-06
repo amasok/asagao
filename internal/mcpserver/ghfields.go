@@ -100,7 +100,7 @@ func (s *Server) pushGitHub(ctx context.Context, gid string) WriteOutput {
 		out.Sent = rep.Err == nil && rep.Result.Held == "" && rep.Result.Remaining == 0 && rep.Result.Conflicts == 0 &&
 			rep.Result.Failed == 0 && len(rep.Result.Discarded) == 0
 	}
-	out.Note = app.GitHubPushNote(rep, s.App.GitHubViaGH())
+	out.Note = app.GitHubPushNote(s.Lang, rep, s.App.GitHubViaGH())
 	return out
 }
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // Sending a thing of one place to another (Issue #106 段 2, place design 1 章「送る」を
@@ -42,7 +43,7 @@ type DeskAsanaTarget struct {
 }
 
 // ErrSendUnsupported refuses a send between places that have no way to send (senders).
-var ErrSendUnsupported = worded(nil, "この組み合わせでは送れません", "send: not supported between these places")
+var ErrSendUnsupported = worded(nil, i18n.Errorf(tSendUnsupported), "send: not supported between these places")
 
 // sender sends in (its pair of places), asking check (nil: offline) what only the
 // destination can tell.
@@ -87,10 +88,10 @@ func sentPlace(id string) gid.Place {
 // (as id), instead of answering with that send as if it went where asked.
 func sentElsewhere(g, id string, at gid.Place) error {
 	if at == gid.PlaceGitHub {
-		return worded(nil, fmt.Sprintf("%s はもう GitHub に送ってあります（%s）。Asana には上げられません", g, id),
+		return worded(nil, i18n.Errorf(tSentToGitHub, g, id),
 			fmt.Sprintf("%s was already sent to GitHub as %s; it cannot be sent to Asana", g, id))
 	}
-	return worded(nil, fmt.Sprintf("%s はもう Asana に上げてあります（%s）。GitHub には送れません", g, id),
+	return worded(nil, i18n.Errorf(tSentToAsana, g, id),
 		fmt.Sprintf("%s was already sent to Asana as %s; it cannot be sent to GitHub", g, id))
 }
 

@@ -187,7 +187,7 @@ func (s *Server) status(ctx context.Context) (SyncStatusOutput, error) {
 	if out.Outbox, err = s.query().ListOps(ctx); err != nil {
 		return out, err
 	}
-	if out.LocalOnly, err = s.query().DeskStatus(ctx, s.Now()); err != nil {
+	if out.LocalOnly, err = s.query().DeskStatus(ctx, s.Lang, s.Now()); err != nil {
 		return out, err
 	}
 	if gh, err := s.query().GitHubProviderStatus(ctx); err == nil && gh != nil {

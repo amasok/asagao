@@ -14,6 +14,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -99,11 +100,11 @@ func (r *Relations) ResolveAppends(ctx context.Context, taskGID string, in map[s
 			return nil, &FieldError{Field: "append_custom_fields", Err: err}
 		}
 		if f.Type != readmodel.CFText {
-			return nil, &FieldError{Field: "append_custom_fields", Err: fmt.Errorf("「%s」: %w", f.Name, outbox.ErrAppendNotText)}
+			return nil, &FieldError{Field: "append_custom_fields", Err: i18n.Errorf(tFieldNamed, f.Name, outbox.ErrAppendNotText)}
 		}
 		add, err := outbox.CleanAppend(in[name])
 		if err != nil {
-			return nil, &FieldError{Field: "append_custom_fields", Err: fmt.Errorf("「%s」: %w", f.Name, err)}
+			return nil, &FieldError{Field: "append_custom_fields", Err: i18n.Errorf(tFieldNamed, f.Name, err)}
 		}
 		out = append(out, FieldValue{Field: f, Append: add})
 	}
@@ -165,7 +166,7 @@ func onceEach(fields []FieldValue) error {
 	for _, f := range fields {
 		if seen[f.Field.GID] {
 			return &FieldError{Field: "append_custom_fields",
-				Err: fmt.Errorf("「%s」は custom_fields と append_custom_fields の両方にあります", f.Field.Name)}
+				Err: i18n.Errorf(tFieldBothSetAppend, f.Field.Name)}
 		}
 		seen[f.Field.GID] = true
 	}
@@ -272,7 +273,7 @@ func (r *Relations) WriteFields(ctx context.Context, taskGID string, fields []Fi
 	}
 	given := strings.TrimSpace(*confirm)
 	if given == "" {
-		return fmt.Errorf("確認札が空です: %w", ErrFieldConfirm)
+		return i18n.Errorf(tConfirmEmpty, ErrFieldConfirm)
 	}
 	plan, err := r.PlanFields(ctx, taskGID, fields)
 	if err != nil {

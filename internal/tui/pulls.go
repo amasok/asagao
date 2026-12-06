@@ -60,7 +60,7 @@ type pullScreen struct {
 }
 
 // pullBadges are the marks of the tasks of rows (none on an error: the list is shown).
-func pullBadges(ctx context.Context, st *app.UseCases, rows []row, now time.Time) map[string]pullreq.Badge {
+func pullBadges(ctx context.Context, l i18n.Lang, st *app.UseCases, rows []row, now time.Time) map[string]pullreq.Badge {
 	var gids []string
 	for _, r := range rows {
 		if r.task != nil { // a local task has no link: nothing is found for it
@@ -70,7 +70,7 @@ func pullBadges(ctx context.Context, st *app.UseCases, rows []row, now time.Time
 	if len(gids) == 0 {
 		return nil
 	}
-	out, err := st.Query().PullBadges(ctx, gids, now)
+	out, err := st.Query().PullBadges(ctx, l, gids, now)
 	if err != nil {
 		return nil
 	}

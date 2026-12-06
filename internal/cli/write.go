@@ -181,13 +181,13 @@ func (a *app) taskCreateCmd() *cobra.Command {
 			}
 			r := taskWrite(res.GID(), res)
 			if q != nil {
-				r.Quick = newQuickAddJSON(*q)
+				r.Quick = newQuickAddJSON(a.lang, *q)
 				if !a.json {
-					printQuickAdd(cmd.OutOrStdout(), *q)
+					printQuickAdd(cmd.OutOrStdout(), a.lang, *q)
 				}
 			}
 			if res.Placed != nil { // where a local-only task went (Issue #151 段 2)
-				r.Placed = res.Placed.Said()
+				r.Placed = res.Placed.Said(a.lang)
 			}
 			return a.reportWrite(cmd, st, r, "タスクを作成しました: "+o.name)
 		},

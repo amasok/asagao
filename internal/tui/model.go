@@ -469,7 +469,7 @@ func (m *Model) loadList() tea.Cmd {
 			if sc.kind == scopeProject && query == "" {
 				g = resolveGrouping(m.ctx, st, sc.project)
 			}
-			rows, err = queryRows(m.ctx, st, sc, g, query, filter, tag, field, now, found)
+			rows, err = queryRows(m.ctx, m.lang, st, sc, g, query, filter, tag, field, now, found)
 		}
 		if err == nil {
 			rows, err = withSubtasks(m.ctx, st, rows, expanded, subCompleted)
@@ -477,7 +477,7 @@ func (m *Model) loadList() tea.Cmd {
 		msg := tasksLoadedMsg{seq: seq, rows: rows, err: err, scope: scopeKey, grouping: g}
 		if err == nil {
 			msg.dest = sendingDestinations(m.ctx, st, rows)
-			msg.pulls = pullBadges(m.ctx, st, rows, now)
+			msg.pulls = pullBadges(m.ctx, m.lang, st, rows, now)
 			msg.anchors = anchorMarks(m.ctx, st, rows)
 		}
 		if needCollapsed {

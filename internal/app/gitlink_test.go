@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/commitref"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -215,12 +216,12 @@ func TestGitLinkStoreError(t *testing.T) {
 // The message goes in a code block whose fence is longer than any run of backticks in it,
 // so a "```" line in the message does not end it.
 func TestGitComment(t *testing.T) {
-	md := GitComment(GitCommit{SHA: gitSHA, Message: "\nSubject\n\n````\nx\n", Repo: "my_`repo\n"}, false)
+	md := GitComment(i18n.Ja, GitCommit{SHA: gitSHA, Message: "\nSubject\n\n````\nx\n", Repo: "my_`repo\n"}, false)
 	want := "コミット `0123456789ab` (`my_repo`) で言及されました:\n\n`````\nSubject\n\n````\nx\n`````\n\nasagao-git: " + gitSHA + "\n"
 	if md != want {
 		t.Errorf("got\n%q\nwant\n%q", md, want)
 	}
-	if md := GitComment(GitCommit{SHA: "abc", Message: "s"}, true); md != "コミット `abc` で完了にしました:\n\n```\ns\n```\n\nasagao-git: abc\n" {
+	if md := GitComment(i18n.Ja, GitCommit{SHA: "abc", Message: "s"}, true); md != "コミット `abc` で完了にしました:\n\n```\ns\n```\n\nasagao-git: abc\n" {
 		t.Errorf("got %q", md)
 	}
 }

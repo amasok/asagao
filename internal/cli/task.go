@@ -260,7 +260,7 @@ func (a *app) taskListCmd() *cobra.Command {
 						return err
 					}
 				}
-				groups, err := st.App.Query().GroupProjectTasks(ctx, tf.ProjectGID, grouping, tasks)
+				groups, err := st.App.Query().GroupProjectTasks(ctx, a.lang, tf.ProjectGID, grouping, tasks)
 				if err != nil {
 					return err
 				}

@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/task"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -25,12 +26,12 @@ import (
 // what the other side has (it wraps readmodel.ErrNotFound).
 type deskNameError struct {
 	msg string
-	cli string // msg in the CLI's words (CLIWorded)
+	cli error // msg in the CLI's words (CLIWorded, an i18n.Errorf)
 }
 
-func (e *deskNameError) Error() string   { return e.msg }
-func (e *deskNameError) CLIText() string { return e.cli }
-func (e *deskNameError) Unwrap() error   { return readmodel.ErrNotFound }
+func (e *deskNameError) Error() string              { return e.msg }
+func (e *deskNameError) CLIText(l i18n.Lang) string { return i18n.Message(l, e.cli) }
+func (e *deskNameError) Unwrap() error              { return readmodel.ErrNotFound }
 
 // DeskLocalProjectError is a project name, for a task to create in Asana, that matches a
 // local-only project only: the task was meant for the desk (it wraps
@@ -63,17 +64,17 @@ func createPlace(in CreateTaskInput) (gid.Place, error) {
 	if in.Parent != "" && !parentDesk { // an Asana parent
 		switch {
 		case projectDesk:
-			return gid.PlaceDesk, deskCross(fmt.Sprintf("--parent %s は Asana のタスクで、--project %s は手元のプロジェクトです。両方には入れられません", in.Parent, in.Project),
+			return gid.PlaceDesk, deskCross(i18n.Errorf(tCreateParentProject, in.Parent, in.Project),
 				"parent %s is an Asana task and project %s is local-only; a task cannot be in both", in.Parent, in.Project)
 		case sectionDesk:
-			return gid.PlaceDesk, deskCross(fmt.Sprintf("--parent %s は Asana のタスクで、--section %s は手元のセクションです。両方には入れられません", in.Parent, in.Section),
+			return gid.PlaceDesk, deskCross(i18n.Errorf(tCreateParentSection, in.Parent, in.Section),
 				"parent %s is an Asana task and section %s is local-only; a task cannot be in both", in.Parent, in.Section)
 		case in.LocalOnly && !desk.IsAnchor(in.Parent): // being created in Asana, or GitHub's
-			return gid.PlaceDesk, deskCross(fmt.Sprintf("--parent %s には手元のサブタスクを付けられません（付けられるのは、同期した Asana のタスクだけです）", in.Parent),
+			return gid.PlaceDesk, deskCross(i18n.Errorf(tCreateParentNoLocal, in.Parent),
 				"local_only: parent %s cannot take a local-only subtask (only an Asana task that was synced can)", in.Parent)
 		case in.LocalOnly: // a local-only subtask of an Asana task (Issue #151)
 			if in.Project != "" || in.Section != "" {
-				return gid.PlaceDesk, deskCross(fmt.Sprintf("--parent %s の手元のサブタスクには --project・--section を付けません", in.Parent),
+				return gid.PlaceDesk, deskCross(i18n.Errorf(tCreateLocalSubPlace, in.Parent),
 					"local_only: a local-only subtask of Asana task %s takes no project nor section", in.Parent)
 			}
 			return gid.PlaceDesk, nil
@@ -81,7 +82,7 @@ func createPlace(in CreateTaskInput) (gid.Place, error) {
 		return route(in.Parent), nil
 	}
 	if sectionDesk && in.Project != "" && !projectDesk && !in.LocalOnly { // an Asana project
-		return gid.PlaceDesk, deskCross(fmt.Sprintf("--section %s は手元のセクションで、--project %s は Asana のプロジェクトです。両方には入れられません", in.Section, in.Project),
+		return gid.PlaceDesk, deskCross(i18n.Errorf(tCreateSectionProject, in.Section, in.Project),
 			"section %s is local-only and project %s is in Asana; a task cannot be in both", in.Section, in.Project)
 	}
 	if !parentDesk && !in.LocalOnly && !projectDesk && !sectionDesk {
@@ -97,18 +98,18 @@ func (t *Tasks) createOnDesk(ctx context.Context, in CreateTaskInput, now time.T
 	if err != nil {
 		return "", err
 	}
-	var unsupported, flags []string // flags: them as task create takes them
+	var unsupported []string
+	var flags []i18n.Text // them as task create takes them
 	if in.Assignee != "" && in.Assignee != "me" {
-		unsupported, flags = append(unsupported, "assignee"), append(flags, "--assignee")
+		unsupported, flags = append(unsupported, "assignee"), append(flags, tFlagAssignee)
 	}
 	if len(in.Tags) > 0 {
-		unsupported, flags = append(unsupported, "tags"), append(flags, "#タグ")
+		unsupported, flags = append(unsupported, "tags"), append(flags, tFlagTag)
 	}
 	if len(unsupported) > 0 {
 		return "", &DeskUnsupportedError{Msg: fmt.Sprintf("%s cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on); create it in Asana, or send_to_asana it first",
 			joinFields(unsupported)),
-			CLI: fmt.Sprintf("手元のタスクには %s を設定できません（使えるのは 名前、--notes、--due、--start）。Asana に作るか、作ってから task send で Asana に上げてください",
-				strings.Join(flags, "、"))}
+			CLI: i18n.Errorf(tCreateLocalFields, textList(flags))}
 	}
 	nt := desk.NewTask{Name: in.Name, NotesMD: in.Notes}
 	if nt.DueOn, err = ParseDue(in.Due, now); err != nil {
@@ -138,7 +139,7 @@ func (t *Tasks) createOnDesk(ctx context.Context, in CreateTaskInput, now time.T
 		}
 	case in.Section != "":
 		if !isDesk(in.Section) && !gid.IsServer(in.Section) { // an Asana one not in the cache: the store refuses it
-			return "", worded(nil, "--section には --project を付けてください（手元のセクションや、同期した Asana のセクションの gid なら不要です）",
+			return "", worded(nil, i18n.Errorf(tCreateSectionNeedsPrj),
 				"local_only: section needs project (or the gid of a local-only section or of an Asana section in the cache)")
 		}
 		nt.SectionGID = in.Section // an Asana one (Issue #157): placed in its project, as task move does
@@ -146,7 +147,7 @@ func (t *Tasks) createOnDesk(ctx context.Context, in CreateTaskInput, now time.T
 	g, err := d.CreateTask(ctx, nt)
 	if err != nil && in.Project == "" && in.Section != "" && !isDesk(in.Section) && errors.Is(err, readmodel.ErrNotFound) {
 		// not a section the cache has: maybe a name, which needs the project
-		return "", worded(err, fmt.Sprintf("--section %q は同期した Asana のセクションの gid ではありません。セクションの名前なら --project を付けてください", in.Section),
+		return "", worded(err, i18n.Errorf(tCreateSectionNotGID, in.Section),
 			fmt.Sprintf("local_only: section %q is not the gid of an Asana section in the cache; a section name needs project: %v", in.Section, err))
 	}
 	return g, err
@@ -169,12 +170,12 @@ func (t *Tasks) localOnlyProject(ctx context.Context, d *Desk, arg string) (stri
 		return ag, nil
 	case errors.Is(aerr, errPartOfName):
 		return "", &deskNameError{msg: fmt.Sprintf("local_only: no local-only project matches %q, and it is only a part of an Asana project's name; give the Asana project's exact name or gid to place the task there", arg),
-			cli: fmt.Sprintf("--project: %q に当たる手元のプロジェクトがありません。Asana のプロジェクトの名前の一部にだけ当たります。Asana のプロジェクトに置くなら、名前をそのまま書くか gid で指定してください", arg)}
+			cli: i18n.Errorf(tCreatePartOfName, arg)}
 	case !errors.Is(aerr, readmodel.ErrNotFound):
 		return "", aerr
 	}
 	return "", &deskNameError{msg: fmt.Sprintf("local_only: no project matches %q (neither a local-only one nor an Asana one in the cache). list_projects shows them", arg),
-		cli: fmt.Sprintf("--project: %q に当たるプロジェクトがありません（手元のプロジェクトにも、同期した Asana のプロジェクトにも）。project list で確かめてください", arg)}
+		cli: i18n.Errorf(tCreateNoProject, arg)}
 }
 
 // errPartOfName: a name given for an Asana project to place a local-only task in matched
@@ -205,7 +206,7 @@ func asanaPlaceBy(ctx context.Context, names func(context.Context, string, strin
 	}
 	if !strings.EqualFold(name, desk.OneLine(arg)) {
 		return "", worded(errPartOfName,
-			fmt.Sprintf("%q は Asana のプロジェクト「%s」の名前の一部にだけ当たります。手元のタスクを置くなら、名前をそのまま書くか gid で指定してください", arg, name),
+			i18n.Errorf(tPlacePartOfName, arg, name),
 			fmt.Sprintf("Asana project %q (%s): give its whole name or gid to place a local-only task there: %v", arg, name, errPartOfName))
 	}
 	return g, nil
@@ -242,7 +243,7 @@ func (t *Tasks) createHereOnDesk(ctx context.Context, in CreateHereInput) (strin
 	}
 	if in.Parent != "" && !parentDesk {
 		if projectDesk {
-			return "", true, hereCross(fmt.Sprintf("親タスク %s は Asana のタスクで、プロジェクト %s は手元だけのプロジェクトです。タスクは両方には入れられません", in.Parent, in.Project),
+			return "", true, hereCross(i18n.Errorf(tHereParentProject, in.Parent, in.Project),
 				"parent %s is an Asana task and project %s is local-only; a task cannot be in both", in.Parent, in.Project)
 		}
 		return "", createHereInAsana(in) != nil, createHereInAsana(in)
@@ -264,8 +265,8 @@ func (t *Tasks) createHereLocal(ctx context.Context, in CreateHereInput) (string
 	for _, x := range []string{in.Project, in.Section, in.Parent} {
 		if gid.IsLocal(x) { // made offline, not sent yet: not a place until it is
 			return "", true, &DeskUnsupportedError{Msg: fmt.Sprintf("%s is not in Asana yet; place the local-only task there once it is sent", x),
-				CLI: fmt.Sprintf("%s はまだ Asana に送っていません。送り終えてから手元のタスクを置いてください", x),
-				TUI: "まだ Asana に送っていないところです。同期で送り終えてから、手元のタスクを置いてください"}
+				CLI: i18n.Errorf(tHereNotSentCLI, x),
+				TUI: i18n.Errorf(tHereNotSentTUI)}
 		}
 	}
 	var unsupported []string
@@ -278,7 +279,7 @@ func (t *Tasks) createHereLocal(ctx context.Context, in CreateHereInput) (string
 	if len(unsupported) > 0 {
 		return "", true, &DeskUnsupportedError{Msg: fmt.Sprintf("%s cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on); send_to_asana it first",
 			joinFields(unsupported)),
-			TUI: fmt.Sprintf("手元のタスクには %s を付けられません。先に Asana に上げてください", cliFields(capability.Task, unsupported))}
+			TUI: i18n.Errorf(tHereLocalFields, fieldWords{capability.Task, unsupported})}
 	}
 	nt := desk.NewTask{Name: in.Name, DueOn: in.Due}
 	if in.Parent != "" {
@@ -296,15 +297,15 @@ func (t *Tasks) createHereLocal(ctx context.Context, in CreateHereInput) (string
 func createHereInAsana(in CreateHereInput) error {
 	switch {
 	case isDesk(in.Section):
-		return hereCross(fmt.Sprintf("セクション %s は手元だけのセクションで、プロジェクト %s は Asana のプロジェクトです。タスクは両方には入れられません", in.Section, in.Project),
+		return hereCross(i18n.Errorf(tHereSectionProject, in.Section, in.Project),
 			"section %s is local-only and project %s is in Asana; a task cannot be in both", in.Section, in.Project)
 	case in.Assignee != nil && isDesk(*in.Assignee):
-		return hereCross(fmt.Sprintf("%s は手元だけのデータで、Asana のユーザーではありません（担当者は Asana のユーザーにしてください）", *in.Assignee),
+		return hereCross(i18n.Errorf(tHereLocalAssignee, *in.Assignee),
 			"%s is a local-only gid, not an Asana user; the assignee must be an Asana user", *in.Assignee)
 	}
 	for _, t := range in.Tags {
 		if isDesk(t.GID) {
-			return hereCross(fmt.Sprintf("タグ %s は手元だけのデータで、Asana のタグではありません", t.GID),
+			return hereCross(i18n.Errorf(tHereLocalTag, t.GID),
 				"tag %s is a local-only gid, not an Asana tag", t.GID)
 		}
 	}
@@ -312,7 +313,7 @@ func createHereInAsana(in CreateHereInput) error {
 }
 
 // hereCross is deskCross for CreateHere, the TUI's quick add: tui is it in the TUI's words.
-func hereCross(tui, format string, args ...any) error {
+func hereCross(tui error, format string, args ...any) error {
 	return &DeskUnsupportedError{Msg: fmt.Sprintf(format, args...), TUI: tui}
 }
 
@@ -407,10 +408,10 @@ func setParentPlace(g, parent string) (gid.Place, error) {
 	case taskDesk && desk.IsAnchor(parent): // under an Asana task, still local-only (Issue #151)
 		return gid.PlaceDesk, nil
 	case taskDesk && parent != "" && !parentDesk:
-		return gid.PlaceDesk, deskCross(fmt.Sprintf("手元のタスク %s は Asana のタスク %s のサブタスクにできません。task send %s --parent %s で Asana に上げてください", g, parent, g, parent),
+		return gid.PlaceDesk, deskCross(i18n.Errorf(tLocalUnderAsana, g, parent, g, parent),
 			"local-only task %s cannot be a subtask of Asana task %s; use send_to_asana with parent %s", g, parent, parent)
 	case !taskDesk && parentDesk:
-		return gid.PlaceAsana, deskCross(fmt.Sprintf("Asana のタスク %s は手元のタスク %s のサブタスクにできません。task copy-local で手元に写してください", g, parent),
+		return gid.PlaceAsana, deskCross(i18n.Errorf(tAsanaUnderLocal, g, parent),
 			"Asana task %s cannot be a subtask of local-only task %s; use copy_to_local", g, parent)
 	}
 	return route(g), nil
@@ -460,7 +461,7 @@ func resolveProjectEither(ctx context.Context, d *Desk, resolve func(context.Con
 		names = append(names, fmt.Sprintf("%s %s (local only)", p.Name, p.GID))
 	}
 	return "", false, worded(readmodel.ErrAmbiguous,
-		fmt.Sprintf("プロジェクト %q は Asana のプロジェクトにも手元のプロジェクトにも当たります: %s（gid で指定してください）", arg, strings.Join(names, ", ")),
+		i18n.Errorf(tProjectBothPlaces, arg, strings.Join(names, ", ")),
 		fmt.Sprintf("project %q matches both Asana and local-only projects: %s (pass the gid): %v",
 			arg, strings.Join(names, ", "), readmodel.ErrAmbiguous))
 }
@@ -530,15 +531,15 @@ func (s *Sections) deskMoveTarget(ctx context.Context, d *Desk, g, project, sect
 // it is not in Asana yet, so nothing is placed in it until it is sent (2a の low).
 func errNotSentYet(g, x string) error {
 	return &DeskUnsupportedError{Msg: fmt.Sprintf("section %s is not in Asana yet; move local-only task %s there once it is sent", x, g),
-		CLI: fmt.Sprintf("セクション %s はまだ Asana に送っていません。送り終えてから手元のタスクを移してください", x),
-		TUI: "このセクションはまだ Asana に送っていません。同期で送り終えてから、手元のタスクを移してください"}
+		CLI: i18n.Errorf(tSectionNotSentCLI, x),
+		TUI: i18n.Errorf(tSectionNotSentTUI)}
 }
 
 // asanaMoveToDesk refuses moving Asana task g to a local-only project, section or place.
 func asanaMoveToDesk(g string, targets ...string) error {
 	for _, x := range targets {
 		if isDesk(x) {
-			return deskCross(fmt.Sprintf("Asana のタスク %s は手元の %s に移せません。task copy-local で手元に写してください", g, x),
+			return deskCross(i18n.Errorf(tAsanaToLocal, g, x),
 				"Asana task %s cannot be moved into local-only %s; use copy_to_local", g, x)
 		}
 	}
@@ -573,7 +574,7 @@ func (s *Sections) moveAtOnDesk(ctx context.Context, g, project, section string,
 		anchor = pos.After
 	}
 	if !isDesk(anchor) {
-		return deskCross(fmt.Sprintf("手元のタスク %s は Asana のタスク %s の隣に移せません。task send で Asana に上げてください", g, anchor),
+		return deskCross(i18n.Errorf(tLocalNextToAsana, g, anchor),
 			"local-only task %s cannot be moved next to Asana task %s; use send_to_asana", g, anchor)
 	}
 	a, err := d.Store.DeskTaskRecord(ctx, anchor)
@@ -581,7 +582,7 @@ func (s *Sections) moveAtOnDesk(ctx context.Context, g, project, section string,
 		return err
 	}
 	if a.ParentGID != "" {
-		return worded(nil, fmt.Sprintf("タスク %s はサブタスクです。セクションのタスクの隣に移すか、task parent を使ってください", anchor),
+		return worded(nil, i18n.Errorf(tAnchorIsSubtask, anchor),
 			fmt.Sprintf("task %s is a subtask: move next to a task of a section, or use set_parent", anchor))
 	}
 	return d.MoveTask(ctx, g, a.ProjectGID, a.SectionGID, pos)
@@ -593,7 +594,7 @@ func (s *Sections) moveAtOnDesk(ctx context.Context, g, project, section string,
 func (s *Sections) sectionPlaceOnDesk(ctx context.Context, d *Desk, projectGID string, at SectionPlace) (model.Position, error) {
 	var pos model.Position
 	if at.Before != "" && at.After != "" {
-		return pos, errors.New("before と after は片方だけ指定してください")
+		return pos, i18n.Errorf(tBeforeOrAfter)
 	}
 	var err error
 	if at.Before != "" {
@@ -630,7 +631,7 @@ func relationsOnDesk(taskGID string, in RelationsInput) error {
 	for _, l := range [][]string{in.AddProjects, in.RemoveProjects} {
 		for _, p := range l {
 			if isDesk(p) {
-				return deskCross(fmt.Sprintf("Asana のタスク %s は手元のプロジェクト %s に入れられません。task copy-local で手元に写してください", taskGID, p),
+				return deskCross(i18n.Errorf(tAsanaIntoLocalPrj, taskGID, p),
 					"Asana task %s cannot be put in local-only project %s; use copy_to_local", taskGID, p)
 			}
 		}
@@ -638,7 +639,7 @@ func relationsOnDesk(taskGID string, in RelationsInput) error {
 	for _, l := range [][]string{in.AddDependencies, in.RemoveDependencies, in.AddDependents, in.RemoveDependents} {
 		for _, o := range l {
 			if isDesk(o) {
-				return deskCross(fmt.Sprintf("Asana のタスク %s と手元のタスク %s の間に依存関係は付けられません。先に task send で %s を Asana に上げてください", taskGID, o, o),
+				return deskCross(i18n.Errorf(tAsanaDependsOnLocal, taskGID, o, o),
 					"Asana task %s cannot depend on (or be depended on by) local-only task %s; send_to_asana it first", taskGID, o)
 			}
 		}

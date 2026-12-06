@@ -41,14 +41,14 @@ type GitHubFieldChange struct {
 
 // The refusals of a change of GitHub's fields (the entry points show them as they are).
 var (
-	ErrGitHubNotAnItem     = errors.New("GitHub の Project の Item (gh:PVTI_…) だけを変えられます")
-	ErrGitHubReadOnly      = errors.New("この Project を変える権利がありません (読み取りだけです)")
-	ErrGitHubNotSynced     = errors.New("GitHub と一度同期してから変えてください")
-	ErrGitHubTooMany       = fmt.Errorf("GitHub のフィールドは 1 回に %d 件まで、1 つの Project の中で変えられます", MaxGitHubFieldChanges)
-	ErrGitHubUnknownField  = errors.New("その名前のフィールドがありません")
-	ErrGitHubUnknownOption = errors.New("その値は選べません")
-	ErrGitHubBadValue      = errors.New("その値はこのフィールドの型に合いません")
-	ErrGitHubFieldNotKind  = errors.New("このフィールドは変えられません (GitHub で変えてください)")
+	ErrGitHubNotAnItem     = i18n.Errorf(tGitHubNotAnItem)
+	ErrGitHubReadOnly      = i18n.Errorf(tGitHubReadOnly)
+	ErrGitHubNotSynced     = i18n.Errorf(tGitHubNotSynced)
+	ErrGitHubTooMany       = i18n.Errorf(tGitHubTooMany, MaxGitHubFieldChanges)
+	ErrGitHubUnknownField  = i18n.Errorf(tGitHubUnknownField)
+	ErrGitHubUnknownOption = i18n.Errorf(tGitHubUnknownOption)
+	ErrGitHubBadValue      = i18n.Errorf(tGitHubBadValue)
+	ErrGitHubFieldNotKind  = i18n.Errorf(tGitHubFieldNotKind)
 )
 
 // GitHubFields changes GitHub's items' fields: the changes are queued (the cache shows
@@ -167,30 +167,29 @@ func (g *GitHubFields) fieldWrite(row readmodel.GitHubItemRow, projects []readmo
 }
 
 // GitHubPushNote says what the send right after a change of GitHub's fields did (rep),
-// for the CLI and the MCP tools; fromGH: the token is gh's.
-func GitHubPushNote(rep PushReport, fromGH bool) string {
+// for the CLI and the MCP tools, in l; fromGH: the token is gh's.
+func GitHubPushNote(l i18n.Lang, rep PushReport, fromGH bool) string {
 	res := rep.Result
 	switch {
 	case rep.Outcome == PushBusy:
-		return "別の asagao が GitHub に送信中です。この変更もそちらで送られます"
+		return tGitHubPushBusy.In(l)
 	case res == nil || rep.Err != nil && res.Sent == 0:
-		msg := "積みました。GitHub につながらないため、次の同期で送ります"
 		if rep.LoginHelp != "" {
-			msg += " (" + rep.LoginHelp + ")"
+			return tGitHubQueuedOfflineHelp.F(l, rep.LoginHelp)
 		}
-		return msg
+		return tGitHubQueuedOffline.In(l)
 	case res.Held != "":
-		return readmodel.GitHubHeldMessage(i18n.Ja, res.Held, res.HeldUntil, fromGH) + "。変更は積んだままです"
+		return tGitHubHeldKept.F(l, readmodel.GitHubHeldMessage(l, res.Held, res.HeldUntil, fromGH))
 	case len(res.Discarded) > 0:
-		return "Item が Project から外されていたため、変更は破棄されました"
+		return tGitHubDiscarded.In(l)
 	case res.Conflicts > 0:
-		return "GitHub で同じフィールドが変わっていたため、競合になりました (asagao outbox list で確かめます)"
+		return tGitHubConflict.In(l)
 	case res.Failed > 0:
-		return "GitHub が受け付けませんでした (asagao outbox list で確かめます)"
+		return tGitHubFailed.In(l)
 	case res.Remaining > 0:
-		return "積みました。次の同期で GitHub に送ります"
+		return tGitHubQueued.In(l)
 	}
-	return "GitHub に送りました"
+	return tGitHubSent.In(l)
 }
 
 // pick is the one of xs whose id is v, else whose name (spaces around it not minded) is v,
@@ -214,7 +213,7 @@ func pick[T any](xs []T, v string, idName func(T) (string, string), unknown erro
 	if len(folded) == 1 {
 		return folded[0], nil
 	}
-	return zero, fmt.Errorf("%w: %s (選べるもの: %s)", unknown, v, strings.Join(names, "、"))
+	return zero, i18n.Errorf(tGitHubPickFrom, unknown, v, joined{names, tListSep})
 }
 
 // fieldValue reads v, typed for field f, as the outbox keeps it, and as shown.

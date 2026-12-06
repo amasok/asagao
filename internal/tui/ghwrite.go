@@ -559,6 +559,6 @@ func (m *Model) githubPushed(msg githubPushedMsg) tea.Cmd {
 			return githubPushAgainMsg{said: said}
 		}))
 	}
-	m.status = msg.said + " (" + app.GitHubPushNote(rep, m.deps.App.GitHubViaGH()) + ")"
+	m.status = msg.said + " (" + app.GitHubPushNote(m.lang, rep, m.deps.App.GitHubViaGH()) + ")"
 	return m.reloadShown()
 }

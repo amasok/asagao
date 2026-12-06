@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/tag"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -61,8 +62,8 @@ func resolveGrouping(ctx context.Context, st *app.UseCases, project string) grou
 
 // projectGroups returns the groups of a project's tasks under g, in order, and the group
 // of each task.
-func projectGroups(sc scope, g grouping, tasks []readmodel.TaskSummary) ([]taskGroup, func(readmodel.TaskSummary) int) {
-	return app.GroupTasks(g, sc.project, sc.sections, tasks)
+func projectGroups(l i18n.Lang, sc scope, g grouping, tasks []readmodel.TaskSummary) ([]taskGroup, func(readmodel.TaskSummary) int) {
+	return app.GroupTasks(l, g, sc.project, sc.sections, tasks)
 }
 
 // sectionsNotGroups reports whether the open project's list or board is grouped by
@@ -305,7 +306,7 @@ func (m *Model) openGroupValuePicker(g grouping) tea.Cmd {
 		}
 		task, tasks = *t, nil
 	}
-	groups, bucket := projectGroups(m.currentScope(), g, nil)
+	groups, bucket := projectGroups(m.lang, m.currentScope(), g, nil)
 	title := g.Field.Name + "（" + truncateRunes(task.Name, 30) + "）"
 	if tasks != nil {
 		title = fmt.Sprintf("%d 件の%s", len(tasks), g.Field.Name)

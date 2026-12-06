@@ -44,7 +44,7 @@ func (m *Model) boardColumns() []boardColumn {
 		tasks = append(tasks, *r.task)
 		refs = append(refs, r.task)
 	}
-	groups, bucket := projectGroups(m.currentScope(), m.list.grouping, tasks)
+	groups, bucket := projectGroups(m.lang, m.currentScope(), m.list.grouping, tasks)
 	cols := make([]boardColumn, len(groups))
 	for i, g := range groups {
 		cols[i].taskGroup = g

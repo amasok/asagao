@@ -270,7 +270,7 @@ func (s *Server) sendToGitHubIn(ctx context.Context, _ *mcp.CallToolRequest, in 
 	if out.Sent {
 		note = append(note, fmt.Sprintf("sent to GitHub as %s; %s is no longer local-only, use %s from now on", out.TaskGID, in.GID, out.TaskGID))
 	} else {
-		note = append(note, app.GitHubPushNote(rep, s.App.GitHubViaGH()))
+		note = append(note, app.GitHubPushNote(s.Lang, rep, s.App.GitHubViaGH()))
 	}
 	if len(out.Kept) > 0 {
 		note = append(note, fmt.Sprintf("%d item(s) stay on this computer (kept_local); comments not sent go to a local-only memo task", len(out.Kept)))

@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -166,7 +167,7 @@ type DeskStatus struct {
 }
 
 // DeskReturned is a send that came back to the desk: the task (as it was named then),
-// when, and why (Reason, in English for the agents).
+// when, and why (Reason, in the language DeskStatus was given).
 type DeskReturned struct {
 	GID    string `json:"gid"`
 	Name   string `json:"name"`
@@ -175,16 +176,16 @@ type DeskReturned struct {
 }
 
 // deskReturnReasons are the reasons of the activity rows of a send that came back.
-var deskReturnReasons = map[desk.Action]string{
-	desk.ActionReturn:         "the send was discarded (by the user, or what it was sent to is gone in Asana)",
-	desk.ActionReturnReset:    "the local data was reset before it was sent",
-	desk.ActionReturnRejected: "Asana refused it",
-	desk.ActionReturnLost:     "the send was lost (nothing of it was left to send)",
+var deskReturnReasons = map[desk.Action]i18n.Text{
+	desk.ActionReturn:         tReturnDiscarded,
+	desk.ActionReturnReset:    tReturnReset,
+	desk.ActionReturnRejected: tReturnRejected,
+	desk.ActionReturnLost:     tReturnLost,
 }
 
 // DeskStatus returns the desk's counts and the sends that came back since now less
-// DeskReturnedWithin (as the activity log still has them).
-func (q Query) DeskStatus(ctx context.Context, now time.Time) (DeskStatus, error) {
+// DeskReturnedWithin (as the activity log still has them), their reasons in l.
+func (q Query) DeskStatus(ctx context.Context, l i18n.Lang, now time.Time) (DeskStatus, error) {
 	out := DeskStatus{Returned: []DeskReturned{}}
 	if q.Desk == nil {
 		return out, nil
@@ -206,7 +207,7 @@ func (q Query) DeskStatus(ctx context.Context, now time.Time) (DeskStatus, error
 		if at, err := time.Parse(time.RFC3339Nano, a.At); err == nil && at.Before(since) {
 			continue
 		}
-		out.Returned = append(out.Returned, DeskReturned{GID: a.TargetGID, Name: a.Name, At: a.At, Reason: reason})
+		out.Returned = append(out.Returned, DeskReturned{GID: a.TargetGID, Name: a.Name, At: a.At, Reason: reason.In(l)})
 	}
 	return out, nil
 }

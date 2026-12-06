@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/amasok/asagao/internal/dates"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -42,12 +43,15 @@ type SearchError struct {
 	Err   error
 }
 
-func (e *SearchError) Error() string {
+func (e *SearchError) Error() string { return e.Localize(i18n.Default()) }
+
+// Localize writes the error in l (the error inside it too).
+func (e *SearchError) Localize(l i18n.Lang) string {
 	name := termsafe.String(e.Name)
 	if e.Field == "" {
-		return fmt.Sprintf("saved search %q: %v", name, e.Err)
+		return fmt.Sprintf("saved search %q: %s", name, i18n.Message(l, e.Err))
 	}
-	return fmt.Sprintf("saved search %q: %s: %v", name, e.Field, e.Err)
+	return fmt.Sprintf("saved search %q: %s: %s", name, e.Field, i18n.Message(l, e.Err))
 }
 
 func (e *SearchError) Unwrap() error { return e.Err }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/repoctx"
 )
 
@@ -36,13 +37,13 @@ type ContextTask struct {
 
 // LookupWorkContext looks up the project, section and task of c in the cache with q. What
 // is not found is kept with its Error: the file is still shown as it is. (Not a method of
-// Query: Query's methods are the cache's reads as they are.)
-func LookupWorkContext(ctx context.Context, q Query, c *repoctx.Context) WorkContext {
+// Query: Query's methods are the cache's reads as they are.) The errors are in l.
+func LookupWorkContext(ctx context.Context, l i18n.Lang, q Query, c *repoctx.Context) WorkContext {
 	w := WorkContext{Path: c.Path}
 	if c.Project != "" {
 		w.Project = &ContextRef{Value: c.Project}
 		if gid, err := q.ResolveProject(ctx, c.Project); err != nil {
-			w.Project.Error = err.Error()
+			w.Project.Error = i18n.Message(l, err)
 		} else {
 			w.Project.GID = gid
 		}
@@ -51,12 +52,12 @@ func LookupWorkContext(ctx context.Context, q Query, c *repoctx.Context) WorkCon
 		w.Section = &ContextRef{Value: c.Section}
 	}
 	if w.Project != nil && w.Project.GID != "" {
-		contextProject(ctx, q, w.Project, w.Section)
+		contextProject(ctx, l, q, w.Project, w.Section)
 	}
 	if c.Task != "" {
 		w.Task = &ContextTask{ContextRef: ContextRef{Value: c.Task}}
 		if d, err := q.GetTask(ctx, c.Task); err != nil {
-			w.Task.Error = err.Error()
+			w.Task.Error = i18n.Message(l, err)
 		} else {
 			w.Task.GID, w.Task.Name = d.GID, d.Name
 			w.Task.Completed, w.Task.DueOn, w.Task.PermalinkURL = d.Completed, d.DueOn, d.PermalinkURL
@@ -67,10 +68,10 @@ func LookupWorkContext(ctx context.Context, q Query, c *repoctx.Context) WorkCon
 
 // contextProject fills in the name of project p and finds section s (when not nil) in it:
 // by gid, by name, or by a part of the name that only one section has.
-func contextProject(ctx context.Context, q Query, p, s *ContextRef) {
+func contextProject(ctx context.Context, l i18n.Lang, q Query, p, s *ContextRef) {
 	ps, err := q.ListProjects(ctx, false)
 	if err != nil {
-		p.Error = err.Error()
+		p.Error = i18n.Message(l, err)
 		return
 	}
 	for _, pv := range ps {
@@ -95,10 +96,10 @@ func contextProject(ctx context.Context, q Query, p, s *ContextRef) {
 			s.GID, s.Name = pv.Sections[partial[0]].GID, pv.Sections[partial[0]].Name
 			return
 		}
-		s.Error = "プロジェクト「" + pv.Name + "」にセクション「" + s.Value + "」が見つかりません"
+		s.Error = tContextNoSection.F(l, pv.Name, s.Value)
 		return
 	}
 	if s != nil {
-		s.Error = "プロジェクトがキャッシュにありません"
+		s.Error = tContextNoProject.In(l)
 	}
 }

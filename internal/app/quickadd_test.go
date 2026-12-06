@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -124,8 +125,8 @@ func TestParseQuickAdd(t *testing.T) {
 				!slices.Equal(got.tags, tc.want.tags) || got.unread != tc.want.unread {
 				t.Errorf("ParseQuickAdd(%q)\n got  %+v\n want %+v", tc.in, got, tc.want)
 			}
-			if (r.Unread == "") != (r.UnreadReason == "") {
-				t.Errorf("Unread %q with reason %q", r.Unread, r.UnreadReason)
+			if (r.Unread == "") != (r.UnreadReason(i18n.Ja) == "") {
+				t.Errorf("Unread %q with reason %q", r.Unread, r.UnreadReason(i18n.Ja))
 			}
 		})
 	}
@@ -135,7 +136,7 @@ func TestParseQuickAddNoMe(t *testing.T) {
 	c := quickCands
 	c.MeGID = ""
 	r := ParseQuickAdd("a @me", now, c)
-	if r.Assignee != nil || r.Name != "a @me" || r.Unread != "@me" || !strings.Contains(r.UnreadReason, "sync") {
+	if r.Assignee != nil || r.Name != "a @me" || r.Unread != "@me" || !strings.Contains(r.UnreadReason(i18n.Ja), "sync") {
 		t.Errorf("%+v", r)
 	}
 }
@@ -154,18 +155,18 @@ func TestQuickAddSummary(t *testing.T) {
 		{"a #x\x1b[2J", "", "「#x[2J」は読めませんでした（そのタグはありません（新しいタグは作りません））。名前に残しました"},
 	} {
 		r := ParseQuickAdd(tc.in, now, c)
-		problem := strings.ReplaceAll(r.Problem(), "…", "...")
-		if r.Read() != tc.read || problem != tc.problem {
-			t.Errorf("%q:\n read    %q, want %q\n problem %q, want %q", tc.in, r.Read(), tc.read, problem, tc.problem)
+		problem := strings.ReplaceAll(r.Problem(i18n.Ja), "…", "...")
+		if r.Read(i18n.Ja) != tc.read || problem != tc.problem {
+			t.Errorf("%q:\n read    %q, want %q\n problem %q, want %q", tc.in, r.Read(i18n.Ja), tc.read, problem, tc.problem)
 		}
-		if s := r.Summary(); strings.ContainsAny(s, "\x1b\x07") {
+		if s := r.Summary(i18n.Ja); strings.ContainsAny(s, "\x1b\x07") {
 			t.Errorf("%q: summary has control characters: %q", tc.in, s)
 		}
 	}
-	if s := ParseQuickAdd("a", now, c).Summary(); s != "" {
+	if s := ParseQuickAdd("a", now, c).Summary(i18n.Ja); s != "" {
 		t.Errorf("nothing read: summary %q", s)
 	}
-	if s := ParseQuickAdd("a @nobody 明日", now, c).Summary(); !strings.HasPrefix(s, "（期日: 2026-11-17。「@nobody」") {
+	if s := ParseQuickAdd("a @nobody 明日", now, c).Summary(i18n.Ja); !strings.HasPrefix(s, "（期日: 2026-11-17。「@nobody」") {
 		t.Errorf("summary %q", s)
 	}
 }
@@ -215,12 +216,12 @@ func TestQuickAddMidDue(t *testing.T) {
 		{"歯医者 予約", false},
 	} {
 		r := ParseQuickAdd(tc.in, now, quickCands)
-		if r.MidDue != tc.midDue || strings.Contains(r.Problem(), "途中の due:") != tc.midDue {
-			t.Errorf("%q: MidDue %v, problem %q", tc.in, r.MidDue, r.Problem())
+		if r.MidDue != tc.midDue || strings.Contains(r.Problem(i18n.Ja), "途中の due:") != tc.midDue {
+			t.Errorf("%q: MidDue %v, problem %q", tc.in, r.MidDue, r.Problem(i18n.Ja))
 		}
 	}
 	r := ParseQuickAdd("歯医者 due:+3d 予約 #nope", now, quickCands)
-	if p := r.Problem(); !strings.Contains(p, "「#nope」") || !strings.Contains(p, "途中の due:") {
+	if p := r.Problem(i18n.Ja); !strings.Contains(p, "「#nope」") || !strings.Contains(p, "途中の due:") {
 		t.Errorf("problem %q", p)
 	}
 }

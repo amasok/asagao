@@ -9,6 +9,7 @@ import (
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -203,11 +204,8 @@ func (r *Remote) Connect(ctx context.Context, p gid.Place) error {
 	return err
 }
 
-// GitHubLoginHelp is how to log in to GitHub again.
-const GitHubLoginHelp = "asagao auth login --provider github でログインし直してください"
-
 // ErrUnsupportedPlace is the error of asking a place no service of r takes.
-var ErrUnsupportedPlace = errors.New("この置き場所のサービスにはつなげません")
+var ErrUnsupportedPlace = i18n.Errorf(tUnsupportedPlace)
 
 // LoginHelp is how to log in again after err, and the place of the login ("" when err is
 // no login problem).
@@ -218,7 +216,7 @@ func (r *Remote) LoginHelp(err error) (gid.Place, string) {
 	var gpe *readmodel.PlaceError
 	if errors.As(err, &gpe) && gpe.Place == gid.PlaceGitHub {
 		if errors.Is(err, readmodel.ErrTokenRefused) {
-			return gid.PlaceGitHub, GitHubLoginHelp
+			return gid.PlaceGitHub, tGitHubLoginHelp.In(i18n.Default()) // as auth's help: the language of the moment
 		}
 		return gid.PlaceUnknown, ""
 	}

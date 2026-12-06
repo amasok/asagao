@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -56,15 +57,15 @@ func (g Grouping) Stored() string {
 	return ""
 }
 
-// Label is the grouping as the TUI's header and chooser show it.
-func (g Grouping) Label() string {
+// Label is the grouping as the TUI's header and chooser show it, in l.
+func (g Grouping) Label(l i18n.Lang) string {
 	switch g.Kind {
 	case GroupByField, GroupByGitHubField:
 		return g.Field.Name
 	case GroupByAssignee:
-		return "担当者"
+		return tGroupAssignee.In(l)
 	}
-	return "セクション"
+	return tGroupSection.In(l)
 }
 
 // StoredGrouping reads a stored grouping (Stored) against the project's fields. A field
@@ -165,15 +166,16 @@ type TaskGroup struct {
 }
 
 // GroupTasks returns the groups of project's tasks under g, in order, and the group (its
-// index) of each task. sections are the project's, in order (for GroupBySection).
-func GroupTasks(g Grouping, project string, sections []readmodel.SectionView, tasks []readmodel.TaskSummary) ([]TaskGroup, func(readmodel.TaskSummary) int) {
+// index) of each task. sections are the project's, in order (for GroupBySection). The
+// names of the groups asagao makes (no value, other) are in l.
+func GroupTasks(l i18n.Lang, g Grouping, project string, sections []readmodel.SectionView, tasks []readmodel.TaskSummary) ([]TaskGroup, func(readmodel.TaskSummary) int) {
 	switch g.Kind {
 	case GroupByField:
-		return fieldGroups(g.Field, tasks)
+		return fieldGroups(l, g.Field, tasks)
 	case GroupByAssignee:
-		return assigneeGroups(tasks)
+		return assigneeGroups(l, tasks)
 	case GroupByGitHubField:
-		return githubFieldGroups(g.Field, tasks)
+		return githubFieldGroups(l, g.Field, tasks)
 	}
 	groups := make([]TaskGroup, 0, len(sections)+1)
 	index := map[string]int{}
@@ -183,7 +185,7 @@ func GroupTasks(g Grouping, project string, sections []readmodel.SectionView, ta
 		groups = append(groups, TaskGroup{Key: s.GID, Name: s.Name, Value: s.GID, Settable: true, KeepList: true, KeepBoard: true})
 	}
 	other := len(groups)
-	groups = append(groups, TaskGroup{Key: "other", Name: "その他"})
+	groups = append(groups, TaskGroup{Key: "other", Name: tGroupOther.In(l)})
 	// A local-only task placed in a section the project no longer has (deleted or not
 	// visible in Asana): a group of its own per section, named as last known, last; no
 	// task can be moved there (Issue #151 段 2, design 3 章).
@@ -192,9 +194,9 @@ func GroupTasks(g Grouping, project string, sections []readmodel.SectionView, ta
 		if s := missingDeskSection(t, project, index); s != nil {
 			if _, ok := missing[s.SectionGID]; !ok {
 				missing[s.SectionGID] = len(groups)
-				name := MissingSectionName
+				name := MissingSectionName(l)
 				if s.SectionName != "" {
-					name += "（元: " + s.SectionName + "）"
+					name = tGroupMissingWas.F(l, s.SectionName)
 				}
 				groups = append(groups, TaskGroup{Key: MissingSectionKey + s.SectionGID, Name: name})
 			}
@@ -217,12 +219,13 @@ func GroupTasks(g Grouping, project string, sections []readmodel.SectionView, ta
 	}
 }
 
-// MissingSectionName is the group of the local-only tasks whose section is not found, and
-// MissingSectionKey its key's prefix (the section's gid follows).
-const (
-	MissingSectionName = "⌂ セクションが見つかりません"
-	MissingSectionKey  = "desk-missing:"
-)
+// MissingSectionKey is the key's prefix (the section's gid follows) of the group of the
+// local-only tasks whose section is not found (MissingSectionName).
+const MissingSectionKey = "desk-missing:"
+
+// MissingSectionName is the name, in l, of the group of the local-only tasks whose section
+// is not found.
+func MissingSectionName(l i18n.Lang) string { return tGroupMissing.In(l) }
 
 // missingDeskSection is local-only task t's place in project when its section is not one
 // of sections (index), nil otherwise.
@@ -255,7 +258,7 @@ func taskEnumValue(t readmodel.TaskSummary, field string) string {
 // fieldGroups groups by the options of an enum field, in Asana's order and colors. A
 // disabled option is shown only while tasks have it; tasks with no value are under
 // 未設定, last.
-func fieldGroups(f readmodel.GroupField, tasks []readmodel.TaskSummary) ([]TaskGroup, func(readmodel.TaskSummary) int) {
+func fieldGroups(l i18n.Lang, f readmodel.GroupField, tasks []readmodel.TaskSummary) ([]TaskGroup, func(readmodel.TaskSummary) int) {
 	prefix := groupByFieldPrefix + f.GID + ":"
 	groups := make([]TaskGroup, 0, len(f.Options)+1)
 	index := map[string]int{}
@@ -270,7 +273,7 @@ func fieldGroups(f readmodel.GroupField, tasks []readmodel.TaskSummary) ([]TaskG
 	for _, t := range tasks {
 		if optionNotUsable(t, f.GID) && unusable < 0 {
 			unusable = len(groups)
-			groups = append(groups, TaskGroup{Key: prefix + "unusable", Name: UnusableOptionGroup})
+			groups = append(groups, TaskGroup{Key: prefix + "unusable", Name: UnusableOptionGroup(l)})
 		}
 	}
 	// values whose option is not known (yet): their own group, not settable
@@ -289,7 +292,7 @@ func fieldGroups(f readmodel.GroupField, tasks []readmodel.TaskSummary) ([]TaskG
 		}
 	}
 	none := len(groups)
-	groups = append(groups, TaskGroup{Key: prefix + "none", Name: "未設定", Settable: true, KeepBoard: true})
+	groups = append(groups, TaskGroup{Key: prefix + "none", Name: tGroupNone.In(l), Settable: true, KeepBoard: true})
 	return groups, func(t readmodel.TaskSummary) int {
 		if optionNotUsable(t, f.GID) {
 			return unusable
@@ -301,8 +304,9 @@ func fieldGroups(f readmodel.GroupField, tasks []readmodel.TaskSummary) ([]TaskG
 	}
 }
 
-// UnusableOptionGroup is the group of the local values of options Asana no longer offers.
-const UnusableOptionGroup = "（使えない選択肢）"
+// UnusableOptionGroup is the name, in l, of the group of the local values of options Asana
+// no longer offers.
+func UnusableOptionGroup(l i18n.Lang) string { return tGroupUnusable.In(l) }
 
 // optionNotUsable reports whether task t's local value of field is an option Asana
 // disabled or removed (段 3).
@@ -316,7 +320,7 @@ func optionNotUsable(t readmodel.TaskSummary, field string) bool {
 }
 
 // assigneeGroups groups by assignee, by name; unassigned tasks are under 未割り当て, last.
-func assigneeGroups(tasks []readmodel.TaskSummary) ([]TaskGroup, func(readmodel.TaskSummary) int) {
+func assigneeGroups(l i18n.Lang, tasks []readmodel.TaskSummary) ([]TaskGroup, func(readmodel.TaskSummary) int) {
 	var users []readmodel.UserRef
 	for _, t := range tasks {
 		if t.Assignee != nil && t.Assignee.GID != "" && !slices.ContainsFunc(users, func(u readmodel.UserRef) bool { return u.GID == t.Assignee.GID }) {
@@ -337,7 +341,7 @@ func assigneeGroups(tasks []readmodel.TaskSummary) ([]TaskGroup, func(readmodel.
 		groups = append(groups, TaskGroup{Key: "assignee:" + u.GID, Name: name, Value: u.GID, Settable: true})
 	}
 	none := len(groups)
-	groups = append(groups, TaskGroup{Key: "assignee:none", Name: "未割り当て", Settable: true, KeepBoard: true})
+	groups = append(groups, TaskGroup{Key: "assignee:none", Name: tGroupUnassigned.In(l), Settable: true, KeepBoard: true})
 	return groups, func(t readmodel.TaskSummary) int {
 		if t.Assignee != nil {
 			if i, ok := index[t.Assignee.GID]; ok {
@@ -362,8 +366,8 @@ type GroupedTasks struct {
 
 // GroupProjectTasks groups tasks of project under g as the CLI and MCP list them: the
 // groups the TUI's list shows (an empty group only where the list keeps it: an empty
-// section, an enabled option), in the same order.
-func (q Query) GroupProjectTasks(ctx context.Context, project string, g Grouping, tasks []readmodel.TaskSummary) ([]GroupedTasks, error) {
+// section, an enabled option), in the same order; the names asagao makes are in l.
+func (q Query) GroupProjectTasks(ctx context.Context, l i18n.Lang, project string, g Grouping, tasks []readmodel.TaskSummary) ([]GroupedTasks, error) {
 	var sections []readmodel.SectionView
 	if g.Kind == GroupBySection {
 		var err error
@@ -371,7 +375,7 @@ func (q Query) GroupProjectTasks(ctx context.Context, project string, g Grouping
 			return nil, err
 		}
 	}
-	groups, bucket := GroupTasks(g, project, sections, tasks)
+	groups, bucket := GroupTasks(l, g, project, sections, tasks)
 	out := make([]GroupedTasks, len(groups))
 	for i, gr := range groups {
 		out[i] = GroupedTasks{Name: gr.Name, Color: gr.Color, Value: gr.Value, Tasks: []readmodel.TaskSummary{}}

@@ -483,8 +483,8 @@ func errText(err error) string {
 			return deskDeleteSending
 		}
 		return deskSendingNow
-	case errors.As(err, &unsupported) && unsupported.TUI != "":
-		return unsupported.TUI
+	case errors.As(err, &unsupported) && unsupported.TUI != nil:
+		return unsupported.TUIText(i18n.Default()) // TODO(#184 段 10): m.lang, once errText takes it
 	case errors.Is(err, app.ErrDeskUnsupported):
 		return "手元のデータには使えません"
 	case errors.Is(err, readmodel.ErrNotFound) && strings.Contains(err.Error(), localgid.DeskPrefix):

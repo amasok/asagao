@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	ghmodel "github.com/amasok/asagao/internal/github/model"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -152,7 +153,7 @@ func githubItemOption(t readmodel.TaskSummary, field string) string {
 // completed iteration) is shown only while items have it; items with no value are under
 // 未設定, last (moved there, an item's value is cleared). Every group is settable, a
 // completed iteration too (design 3 章).
-func githubFieldGroups(f readmodel.GroupField, tasks []readmodel.TaskSummary) ([]TaskGroup, func(readmodel.TaskSummary) int) {
+func githubFieldGroups(l i18n.Lang, f readmodel.GroupField, tasks []readmodel.TaskSummary) ([]TaskGroup, func(readmodel.TaskSummary) int) {
 	prefix := groupByGitHubPrefix + f.GID + ":"
 	groups := make([]TaskGroup, 0, len(f.Options)+1)
 	index := map[string]int{}
@@ -162,7 +163,7 @@ func githubFieldGroups(f readmodel.GroupField, tasks []readmodel.TaskSummary) ([
 			Settable: true, KeepList: o.Enabled, KeepBoard: o.Enabled})
 	}
 	none := len(groups)
-	groups = append(groups, TaskGroup{Key: prefix + "none", Name: "未設定", Settable: true, KeepBoard: true})
+	groups = append(groups, TaskGroup{Key: prefix + "none", Name: tGroupNone.In(l), Settable: true, KeepBoard: true})
 	return groups, func(t readmodel.TaskSummary) int {
 		if i, ok := index[githubItemOption(t, f.GID)]; ok {
 			return i
