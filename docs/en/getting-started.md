@@ -97,7 +97,7 @@ The first keys to press:
 | `?` | Help (every key) |
 | `q` | Quit |
 
-Move with `j` / `k` (`↑` / `↓`) and open with `enter`. The TUI itself is in Japanese for now; the keys are in [TUI](../tui.md#キー操作) (Japanese).
+Move with `j` / `k` (`↑` / `↓`) and open with `enter`. The TUI itself is in Japanese for now; the keys are in [TUI](tui.md#keys).
 
 ## 6. Add asagao to Claude Code
 
@@ -112,5 +112,5 @@ The tools, and how to allow them without being asked each time, are in [MCP serv
 
 - From AI agents: [MCP server](mcp.md), [Using asagao from AI agents](agents.md)
 - When something goes wrong: [Troubleshooting](troubleshooting.md)
-- By keyboard: [TUI](../tui.md) (Japanese)
-- From scripts: `asagao --help`, and [CLI](../cli.md) (Japanese)
+- By keyboard: [TUI](tui.md)
+- From scripts: `asagao --help`, and [CLI](cli.md)

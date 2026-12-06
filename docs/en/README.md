@@ -1,12 +1,17 @@
 # asagao documentation (English)
 
-These pages are in English. The TUI and CLI pages and the design documents are in Japanese only, in [docs/README.md](../README.md) (Japanese). For the CLI, `asagao <command> --help` is in English and lists every command and flag.
+These pages are in English. The design documents are in Japanese only, in [docs/README.md](../README.md) (Japanese).
 
 The Japanese pages are the originals; these are translations kept in step with them. Some messages asagao prints are still in Japanese; where a page quotes one, it gives the meaning in English too.
 
 ## Start here
 
 - [Getting started](getting-started.md): install, log in, the first sync, the TUI, adding asagao to Claude Code
+
+## Ways in
+
+- [TUI](tui.md): the screens, marks and colors, keys (the space menu), quick add, the editor, images, themes and key settings
+- [CLI](cli.md): the commands and filters, git integration, calling the API directly. `asagao <command> --help` covers the same in English.
 
 ## For AI agents
 
@@ -27,6 +32,4 @@ The Japanese pages are the originals; these are translations kept in step with t
 
 ## In Japanese only
 
-- [TUI](../tui.md) (Japanese): the screens, marks and colors, keys (the space menu), quick add, the editor, images, themes and key settings
-- [CLI](../cli.md) (Japanese): the commands and filters, git integration, calling the API directly. `asagao <command> --help` covers the same in English.
 - [Design](../design/README.md) (Japanese)

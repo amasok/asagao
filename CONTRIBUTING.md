@@ -26,7 +26,7 @@ CI does not check gofmt, so please run it yourself.
 
 ## Documentation
 
-- **The Japanese pages are the originals.** `docs/*.md` and `README.ja.md` are written first. The English pages (`README.md` and `docs/en/`: README, getting-started, troubleshooting, mcp, agents, setup, sync, local, github, features) are their translations. When you change a Japanese page that has an English version, change the English one in the same commit. Pages without an English version are linked from the English ones with "(Japanese)".
+- **The Japanese pages are the originals.** `docs/*.md` and `README.ja.md` are written first. The English pages (`README.md` and `docs/en/`: README, getting-started, troubleshooting, tui, cli, mcp, agents, setup, sync, local, github, features) are their translations. When you change a Japanese page that has an English version, change the English one in the same commit. Pages without an English version are linked from the English ones with "(Japanese)".
 - The CLI help (`--help`), the messages up to the first sync, and the MCP server's descriptions and instructions are in English. Other messages and the TUI are in Japanese for now; when an English page quotes one, it gives the meaning too.
 - In CLI help, `Short` starts with a capital letter and has no final period (cobra's convention); `Long` is written in sentences.
 

@@ -80,7 +80,7 @@ flowchart TD
     Conf -- "take Asana's" --> Keep["Asana's value stays"]
 ```
 
-- Before sending, asagao checks the current value in Asana. If a field you changed was also changed to another value in Asana, the change is kept unsent as a **conflict**, and you can choose which to take (the TUI's `!` or `outbox resolve`). A change to a different field is sent as it is. The TUI's screen is in [未送信の変更・競合](../tui.md#未送信の変更競合) (Japanese).
+- Before sending, asagao checks the current value in Asana. If a field you changed was also changed to another value in Asana, the change is kept unsent as a **conflict**, and you can choose which to take (the TUI's `!` or `outbox resolve`). A change to a different field is sent as it is. The TUI's screen is in [Changes not sent yet and conflicts](tui.md#changes-not-sent-yet-and-conflicts).
 - A task created offline gets a temporary ID (`local:...`), which is replaced with the real ID after it is sent.
 - For a task with changes not sent yet, the local values are shown even after a sync fetches Asana's values.
 

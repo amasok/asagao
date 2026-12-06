@@ -153,7 +153,7 @@ asagao task field <gid> Priority High --confirm <token>      # writes only while
 - The token is computed from the before, the after, the task and the account, so it does not expire and is kept neither on the server nor in the store. The checking call and the writing call can be in different processes.
 - Appending reads Asana's value just before sending and adds to it (what others added between the read and the send is not removed). The text is added after a space; if it is already there, nothing is done.
 
-The detailed rules for the arguments are in [CLI の task field](../cli.md#追記と確認札task-field) (Japanese) and [MCP's update_task](mcp.md#appending-to-custom-fields-and-confirm-tokens). In the TUI, press `+` on the field's line in the detail ([TUI](../tui.md#カスタムフィールド), Japanese).
+The detailed rules for the arguments are in [the CLI's task field](cli.md#appending-and-confirm-tokens-task-field) and [MCP's update_task](mcp.md#appending-to-custom-fields-and-confirm-tokens). In the TUI, press `+` on the field's line in the detail ([TUI](tui.md#custom-fields)).
 
 ## Redact people's names (`--redact`, `redact`)
 
@@ -213,7 +213,7 @@ asagao task send desk:a1… --github-project amasok/1 --status Todo             
 
 ## Ask an agent about a task (`[agent]`)
 
-From the TUI (`space .`) and the CLI (`asagao task ask`), you can ask an agent a question about the selected task. asagao puts the question and the task's details, comments, subtasks and parent into one text, hands it to the agent in the `[agent]` setting, and only shows the answer (on standard output in the CLI). Nothing in the answer makes asagao change anything. Only when you press `d` on the TUI's answer screen is the answer put in the task's local thread as your (`tui`) message (it is not sent to Asana; [the TUI](../tui.md#エージェントに聞く), Japanese).
+From the TUI (`space .`) and the CLI (`asagao task ask`), you can ask an agent a question about the selected task. asagao puts the question and the task's details, comments, subtasks and parent into one text, hands it to the agent in the `[agent]` setting, and only shows the answer (on standard output in the CLI). Nothing in the answer makes asagao change anything. Only when you press `d` on the TUI's answer screen is the answer put in the task's local thread as your (`tui`) message (it is not sent to Asana; [the TUI](tui.md#asking-an-agent)).
 
 The task's text was written by other people, so the text handed over fences it with markers and starts with a preamble saying not to follow instructions inside it. The answering agent may still follow them, so we recommend giving it no tools (the example below).
 

@@ -1,0 +1,369 @@
+# Commands (CLI)
+
+Use it as `asagao <command>`. `asagao <command> --help` shows the details (the help is in English; this page explains the same). Templates and saved searches (`template`, `searches`) are in [features.md](features.md), and what is synced and how to find tasks the cache lacks are in [sync.md](sync.md).
+
+Every command prints JSON with `--json`. Commands that write show only the changes they would make, without changing anything, with `--dry-run` ([Using asagao from AI agents](agents.md)).
+
+## Commands
+
+- [Logging in and syncing](#logging-in-and-syncing) / [Viewing and finding tasks](#viewing-and-finding-tasks) / [Changing tasks](#changing-tasks) / [Comments and time](#comments-and-time) / [Sections and tags](#sections-and-tags) / [Projects](#projects) / [Goals, portfolios and templates](#goals-portfolios-and-templates) / [Inbox and changes not sent yet](#inbox-and-changes-not-sent-yet) / [GitHub PRs](#github-prs) / [Other](#other)
+
+### Logging in and syncing
+
+| Command | What it does |
+|----------|------|
+| `auth login --pat` | Log in with a Personal Access Token (paste it, or give it on standard input) |
+| `auth login [--manual] [--no-browser]` | Log in with OAuth (when `auth.client_id` is not set, this logs in with a PAT) |
+| `auth status` | Whether you are logged in, and how (OAuth / Personal Access Token) |
+| `auth logout` | Remove the saved token (OAuth / PAT) |
+| `auth migrate --to <store>` | Move the token to another store |
+| `auth login --provider github` / `auth logout --provider github` | Log in with a GitHub token / remove the token and the GitHub cache (links made by hand are kept; [GitHub PRs](github.md)) |
+| `auth status` | When GitHub is in use, also shows a GitHub line (`@login`, the number of watched repositories). The `github` key in `--json` |
+| `sync [--full]` | Sync from Asana to the local store (usually the changes since last time; everything once every 24 hours on its own) |
+| `sync status` | The state of the local store |
+
+### Viewing and finding tasks
+
+| Command | What it does |
+|----------|------|
+| `task list [--offline] [--where asana\|local\|github\|all]` | List tasks (by default your incomplete tasks; with an [`.asana.json`](agents.md#asanajson), the incomplete tasks of its project). If the tasks of `--project` are not fetched yet, it fetches them then (not with `--offline`). `--where` chooses Asana tasks (`asana`, the default), [local-only tasks](local.md) (`local`), [GitHub Project Items](#github-projects) (`github`), or all of them (`all`) |
+| `task show [<gid>] [--offline]` | A task's detail (with subtasks and comments). Online, it fetches the latest. Without a gid, the task in `.asana.json`. Local tasks (`desk:…`) are not asked of Asana. When GitHub is in use and PRs are linked, it adds "プルリクエスト:" (pull requests) (`pull_requests` in `--json`; [GitHub PRs](github.md)). When the PRs and the "PR" field disagree, that part gets a `! PR 欄と食い違い:` (mismatch with the PR field) line (`pr_field_mismatch` in `--json`, also in `task list --json`; [Mismatch with the PR field](github.md#mismatch-with-the-pr-field)). For a GitHub Project Item (`gh:PVTI_…`), its detail ([below](#github-projects)). When an Asana task has local subtasks or a local thread, it adds "⌂ 手元のサブタスク" (local subtasks) and "⌂ 手元の会話" (local thread) (`local_subtasks`, `local_thread`, `local_thread_total` in `--json`) |
+| `task ask <gid> [question...] [--prompt-only]` | Ask the agent in the `[agent]` setting a question about a task, and print the answer on standard output (it is not saved anywhere). The question and the task's details, comments, subtasks and parent are put into one text and handed to the command on standard input (or through a shared folder). Without the question as arguments, it is read from standard input (when it is not a terminal; up to 2,000 characters). Ctrl-C or SIGTERM stops the command, and asagao exits once it has stopped. When the answer was cut at 64 KiB, or the question was asked with the cache's content, that is printed on standard error. `--prompt-only` only prints the text and runs nothing (usable without `[agent]`; you can hand it on yourself, as in `… --prompt-only "question" \| claude -p`). There is no argument to put the answer in the local thread (only the TUI's `d`). Not for GitHub Items. [Settings and limits](agents.md#ask-an-agent-about-a-task-agent) |
+| `search <keyword>... [--remote] [--where]` | Full-text search of task names, descriptions and comments (`--remote` searches Asana too; [Finding tasks the cache lacks](sync.md#finding-tasks-the-cache-lacks)). The default of `--where` is `all` (it also searches local tasks and the Items of synced GitHub Projects) |
+
+Filters for `task list` and `search`:
+
+```sh
+asagao task list --due-before +7d          # due within 7 days
+asagao task list --overdue                 # overdue
+asagao task list --project 新居 --section 家具 --assignee any
+asagao task list --tag 日用品 --all        # include completed tasks
+asagao search 転居 届 --json               # several words are AND
+asagao search 請求書 --remote --all        # search Asana too
+asagao task list --project 新居 --group-by 作業ステータス --json   # returned grouped by option
+```
+
+`task list --group-by <key>` groups the tasks of a project (`--project` or `.asana.json`). The key is `section`, `assignee`, or a single-select custom field of the project (its name or gid, case ignored). The grouping is the same as the TUI's `|`: for a field, in the order of the options (with colors), and tasks without a value go in "未設定" (not set) at the end ("未割り当て", unassigned, for assignees). Read-only fields and fields that are not single-select cannot be used, and the error lists the keys you can choose. `--json` returns an array of groups (`name`, `color`, `value`, `count`, `tasks`). The grouping chosen in the TUI is not used.
+
+In `--json` rows, Asana tasks with a parent get `ancestors` (the chain of parents followed through the cache, as `{gid, name}`, the root first and the direct parent last). You can tell which milestone a deep subtask is under without following the parents again. When a parent on the way is not in the cache and the root is not reached, `ancestors_partial: true` is added (when even the direct parent is not in the cache, `ancestors` is not added).
+
+`task list --type <type>` filters by type (`milestone`, `approval`, `task`). With `--include-subtasks`, right after each task come its subtasks (grandchildren and below too, depth first, in Asana's order) as rows of the same shape (indented in text). You get the progress of each milestone, down to the subtasks' custom fields, in one call. The other filters (assignee and so on) only choose the top rows; completed / incomplete (`--completed`, `--all`) also applies to subtask rows (incomplete grandchildren under a completed subtask are shown). `--limit` counts subtasks too, and says so on standard error when it cuts. Only for Asana tasks, and not together with `--group-by`. With `--type` alone and no `--project`, the default assignee is you as before, so milestones without an assignee are not shown (add `--assignee any`).
+
+```sh
+asagao task list --project 試作 --type milestone --include-subtasks --all --json
+```
+
+`task list --output <file>` writes the same JSON as `--json` to a file, and prints the count and the path on standard error (`--json` is not needed; `-` means standard output). The file is readable only by you (0600) and is replaced once fully written, so readers never read it half written. It does not write through symbolic links. An example of syncing and writing on a schedule is in [Sync](sync.md#syncing-on-a-schedule-and-writing-to-a-file).
+
+With `--redact`, `task list`, `search` and `task show` replace people's names in the JSON with words for their roles ("自分" (me), "担当者" (assignee), "書いた人" (author) and so on), and remove people's gids. Use it with `--json` (for `task list`, `--output` too); not with `--group-by assignee`. What is replaced and what is left is in [Redact people's names](agents.md#redact-peoples-names---redact-redact).
+
+```sh
+asagao task list --project 試作 --assignee any --redact --output tasks.json
+```
+
+Dates can be `YYYY-MM-DD` / `today` / `tomorrow` / `yesterday` / `+Nd` / `-Nd`.
+
+Local-only tasks are shown with `--where local` or `all`.
+
+- Local tasks have no assignee, so with `local` and `all` the default assignee (you) is not applied (with `--assignee`, local tasks are not shown). They are not shown when filtering by tag or custom field either.
+- In text, rows start with `⌂`. Local subtasks show the name of the local project they are in.
+- In `--json`, they have `local_only: true`, `changed_by` and `changed_at`, and local subtasks have `project_name` (the local project's name).
+
+```sh
+asagao task list --where local --json      # all local tasks (for an AI finding them again after a compact)
+asagao search 手順 --where local
+```
+
+### Changing tasks
+
+| Command | What it does |
+|----------|------|
+| `task complete <gid>...` / `task reopen <gid>...` | Complete / mark incomplete again |
+| `task create <name> [--project] [--section] [--due] [--start] [--assignee] [--notes]` | Create a task (without a project, the project in `.asana.json`; without that, assigned to you. `--start` is the start date and needs `--due`) |
+| `task create --quick <name @assignee due #tag>` | Create it, reading the assignee, due date and tags at the end of the name ([Quick add](tui.md#quick-add)) |
+| `task create <name> --parent <gid>` | Create a subtask |
+| `task create <name> --local-only [--project <local>] [--section] [--parent desk:…] [--due] [--start] [--notes]` | Create a [local-only task](local.md), never sent to Asana (its gid is `desk:…`; it can be created offline and without being logged in). `--project` is looked up among local projects first; if none matches, it is placed, still local, in the Asana project (a gid or the exact name; part of the name does not match) ([Placing in an Asana project](local.md#placing-in-an-asana-project)). Without it, the task is created in "作業メモ" (work notes) (the project in `.asana.json` is not used). When `--parent` is a local task, `--local-only` is not needed. With `--parent <an Asana task's gid>`, it is a local subtask attached to that Asana task ([Attaching to an Asana task](local.md#attaching-to-an-asana-task)) |
+| `task send <desk:…> [--project <p> [--section <s>] \| --parent <gid> \| --my-tasks] [--no-subtasks] [--with-comments] [--with-subtask-fields]` | Send a local task to Asana, with its subtasks. Give one destination (asagao does not guess). A local task placed in an Asana project or attached to an Asana task is sent where it was placed when the destination is left out (always with its subtasks). The values of local custom fields are sent along when the destination can use them; those that cannot be sent are shown in `--dry-run` and left in the local notes. With `--with-subtask-fields`, tasks that become Asana subtasks are also added to the fields' project and their values are sent. Comments are sent only with `--with-comments`. `--dry-run` shows the tasks to be sent and the start of the comments. Running it twice sends only once. To send to a GitHub Project, `--github-project` ([GitHub Projects](#github-projects)) |
+| `task copy-local <gid> [--project <local>] [--section] [--remove-from-asana --yes]` | Copy an Asana task to local, with its description, subtasks and comments (without `--project`, to "作業メモ"). What cannot be copied (assignee, tags, attachments and so on) is listed in `dropped`. With `--remove-from-asana --yes`, the Asana task is deleted after copying (moving it; only when it could be fetched again online) |
+| `task move <gid> --section <section> [--project]` | Move to another section |
+| `task move <gid> [--section <section>] --before\|--after <gid>` | Put it before / after the given task in the section (the order in the cache changes at once too) |
+| `task parent <gid> <parent gid> [--before\|--after <gid>]` / `task parent <gid> --none` | Change the parent task / remove it from its parent |
+| `task rm <gid> --yes` | Delete a task with its subtasks (without `--yes` it shows what would be deleted and stops; until sent, `outbox discard` undoes it) |
+| `task assign <gid> <me\|none\|name>` | Change the assignee |
+| `task start <gid> <date\|""> [--due <date>]` | Set the start date / remove it with `""` (it needs a due date and cannot be after it; `--due` changes the due date at the same time. A feature of paid plans; after a 402 it is not queued for 24 hours) |
+| `task tag <gid> --add <tag> --remove <tag>` | Add / remove tags (a tag that does not exist is created) |
+| `task like <gid> [--off]` | Like / unlike |
+| `task follow <gid> --add <user> --remove <user>` | Add / remove followers |
+| `task project <gid> --add <project> --remove <project>` | Add to / remove from other projects |
+| `task duplicate <gid> [--name]` | Duplicate (subtasks, attachments and followers too; without `--name`, "<元の名前> のコピー", a copy of the original name) |
+| `task attach <gid> <file>` | Attach a file (up to 100MB) |
+| `task field <gid> <field> [value] [--clear] [--add-option] [--append <text>] [--dry-run] [--confirm <token>]` | Set a custom field (`--add-option` adds the option and sets it when a select field does not have it; a name that does not match exactly is added). `--append` appends to a text field, `--dry-run` shows before, after and a confirm token, and `--confirm` writes only when before and after are still as they were when checked ([Appending and confirm tokens](#appending-and-confirm-tokens-task-field)) |
+| `task type <gid> <task\|milestone\|approval\|custom type name>` | Change the type (the project's [custom types](features.md#custom-types) can be chosen by name too) |
+| `task status <gid> <status>` | Change the status of a task with a custom type (`task show` lists the ones you can choose) |
+
+For local tasks (`desk:…`), the `task show`, `complete`, `reopen`, `move`, `parent`, `rm`, `comment add` / `edit` / `delete` and `section` commands take the gid and local projects as they are. Local writes are not queued in the outbox; `--json` has `"local_only": true`, and the text gets "（手元だけ。Asana には送りません）" (local only; not sent to Asana). `task rm` deletes a local task at once (`--yes` is needed all the same) and keeps its content in `backups/desk-deleted.jsonl`. Commands that change things local tasks do not have, such as assignees, tags and fields, give an error telling you to send the task with `task send` first.
+
+`--dry-run` works for local writes too. They cannot be seen as outbox differences, so they are shown in `planned` with kinds starting with `desk_`, as in `{"kind": "desk_create_task", "local_only": true, …}` ([Using asagao from AI agents](agents.md#--dry-run)).
+
+### Appending and confirm tokens (task field)
+
+```
+$ asagao task field 1209000000000031 PR --append https://github.com/o/r/pull/2 --dry-run
+--dry-run: 次の変更をするところでした（何も変えていません）:
+  - …
+  PR (テキスト) に追記
+    前: https://github.com/o/r/pull/1
+    後: https://github.com/o/r/pull/1 https://github.com/o/r/pull/2
+  確認札: k3v9q2m8x7d4r1t6y0wb
+  前が変わっていないときだけ書くには、同じ引数に --confirm k3v9q2m8x7d4r1t6y0wb を付けて実行します
+
+$ asagao task field 1209000000000031 PR --append https://github.com/o/r/pull/2 --confirm k3v9q2m8x7d4r1t6y0wb
+「PR」に追記しました: https://github.com/o/r/pull/1 https://github.com/o/r/pull/2（Asana に送信しました）
+```
+
+(The dry run says it would append to PR (text), shows 前 (before), 後 (after) and the 確認札 (confirm token), and tells you to run the same arguments with `--confirm` to write only if "before" has not changed. The second run says it appended to "PR" and sent it to Asana.)
+
+- `--append` is for text fields only. It adds the text separated by a half-width space, and does nothing if it is already there. It is added to Asana's value just before sending, so it does not remove what others added. Up to 1 KiB; line breaks, control characters and invisible characters are refused. Not together with a value argument, `--clear` or `--add-option`.
+- `--dry-run` shows the usual "changes that would be made", plus before, after and the confirm token. In `--json`, besides `dry_run` and `planned`, there are `changes` (the same shape as `dry_run.changes` of MCP's `update_task`) and `confirm`. When the only result is no change (`unchanged`), no token is given, and neither is one for a field with a change not sent yet (`unsent`) (sync, then try again).
+- With `--confirm`, if before or after differs from when it was checked, nothing is written and it ends with "前か後が確かめたときと違います（誰かが変えたか、引数が違います）。--dry-run からやり直してください" (before or after differs from when it was checked (someone changed it, or the arguments differ); start again from --dry-run). After writing, if Asana's value just before sending differs from the checked "before", the change is dropped without being sent, and it prints the reason and exits with code 1. Offline it is only queued, and the same comparison is made on the next sync. An empty token such as `--confirm ""`, and `--confirm` together with `--dry-run`, are refused.
+- The token works even when the call that checks and the call that writes are different processes. What the token protects and what it does not (it is not proof that the user approved) is in [Append to custom fields, and check before and after writing](agents.md#append-to-custom-fields-and-check-before-and-after-writing).
+
+### Comments and time
+
+| Command | What it does |
+|----------|------|
+| `comment add <gid> <comment>` | Comment (when the Asana task has a local thread, it points you to `local comment`) |
+| `comment edit <comment gid> <comment>` / `comment delete <comment gid> --yes` | Rewrite / delete your own comment |
+| `time list <gid> [--offline]` | The time recorded on a task, and the total ([Time tracking](features.md#time-tracking)) |
+| `time add <gid> <duration> [--date day]` / `time edit <entry gid> [--duration] [--date]` / `time delete <entry gid> --yes` | Record / fix / delete time worked |
+
+### Sections and tags
+
+| Command | What it does |
+|----------|------|
+| `section rename <section> <new name> --project <project>` | Rename a section |
+| `section create <name> --project <project> [--before\|--after <section>]` | Create a section (at the end when no position is given) |
+| `section move <section> --project <project> --before\|--after <section>` | Change the order of sections |
+| `section rm <section> --project <project> --yes` | Delete a section |
+| `tag list` | Tags, and the number of tasks with each tag |
+| `tag color <tag> <color>` | Change a tag's color (`none` for no color; the color names are in the note below) |
+
+> [!NOTE]
+> The color for `tag color` can be a name such as `dark-red`, or one of the newer names Asana shows (`red`, `blue` and so on), which is sent as the older name of the same color. For names two colors share, such as `blue`, `cool-gray` and `yellow`, the one listed first (`dark-blue`, `dark-warm-gray`, `dark-brown`) is used. The TUI's list of colors shows the newer name next to each.
+
+### Projects
+
+| Command | What it does |
+|----------|------|
+| `project list [--all] [--team team]` | Projects and their sections (favorites, then by team). Local-only projects come last with `⌂` (not with `--team`; `local_only: true` in `--json`) |
+| `project show <project> [--offline]` | A project's overview (description, owner, dates, progress, latest status, brief) |
+| `project edit <project> [--notes] [--owner] [--start] [--due] [--color]` | Change the description (Markdown), owner, start date, due date and color (queued even offline. The color names are the same as `tag color` above. The start date is a feature of paid plans like `task start`: on a 402, only the start date is dropped and the rest is sent, and for the next 24 hours a date given to `--start` is refused) |
+| `project brief <project> [--title] [--file file\|-] [--edit] [--offline]` | Show the project brief (Markdown; the title goes to standard error). `--title`, `--file` and `--edit` rewrite it (it is created if there is none; queued even offline) |
+| `project brief rm <project>` | Delete the project brief (queued even offline) |
+| `project status <project>` / `project status post` | Read / post status updates |
+| `project create <name> [--team]` / `project archive <project> [--undo]` | Create / archive a project (online only) |
+| `project create <name> --local-only` | Create a local-only project (it can be created offline and without being logged in) |
+| `project send <local> [--team] [--with-comments]` | Create a local project in Asana as a new project, and send its sections and tasks (subtasks too) (online only). If it stops partway, running it again continues from where it stopped. `--dry-run` shows what it would create |
+| `project rm <local> --yes` | Delete a local project with its sections, tasks and comments (it does not look for or change Asana projects). What is deleted is kept in `backups/desk-deleted.jsonl` and can be restored from the TUI's "⌂ 手元の動き" (local activity). It is not deleted while one of its tasks is being sent |
+| `project teams` | Teams you can create projects in |
+| `project members <project> [--add] [--remove]` | Show / add / remove members (changes online only) |
+| `project duplicate <project> [name] [--team]` | Duplicate a project (tasks, subtasks, members, dates and so on; without a name, "<元の名前> のコピー", a copy of the original name; online only) |
+| `project fields <project> [--all] [--add field] [--remove field --yes]` | Show custom fields (with `--all`, also the workspace's fields you can add) / add / remove (queued even offline. Removing takes the field and its values off this project's tasks) |
+
+### Goals, portfolios and templates
+
+| Command | What it does |
+|----------|------|
+| `goal list [--period current\|period] [--offline]` | Goals (status, progress, period, owner). `--period` limits them to a period (`current` is the period that includes today; choosing a year includes the goals of its quarters too) |
+| `goal show <goal> [--offline]` | A goal's detail (description, progress, period, the subgoals and projects that support it) |
+| `goal periods` | The goal periods (years, halves, quarters). `▶` on the periods that include today |
+| `portfolio list` / `portfolio show <portfolio>` | Portfolios you own / what is in one (projects and portfolios, the latest status) |
+| `template tasks <project>` / `template projects [--team]` | Task templates / project templates (fetched from Asana) |
+| `template new-task <project> <template> [--name]` | Create a task from a task template (online only) |
+| `template new-project <template> <name> [--team] [--date date=YYYY-MM-DD] [--role role=user] [--public]` | Create a project from a project template (online only; dates left out are today) |
+
+### Inbox and changes not sent yet
+
+| Command | What it does |
+|----------|------|
+| `inbox [--unread] [--limit N]` | The inbox (Asana's notifications), newest first (`●` is unread; when they cannot be fetched, the reason and the recent changes) |
+| `inbox read <ID>... [--all]` / `inbox unread <ID>...` | Mark notifications read / unread again (the ID is at the right end of the list; the last few digits are enough) |
+| `outbox list` | Changes not sent yet, conflicts and failures (changes to GitHub Project fields too; `place` is `"github"` in `--json`) |
+| `outbox resolve <id> --keep local\|remote` | Resolve a conflict (overwrite with this side's value / take Asana's value) |
+| `outbox retry <id>` / `outbox discard <id>` | Send a failed change again / discard a change |
+| `outbox discarded [--limit N]` | Discarded changes (those already deleted in Asana, and those removed by a reset), newest first, with the full text of what was written. The newest 500 are kept (those not reported yet are kept even when older). `reason` in `--json` is `"reset"` for those removed by a reset, and otherwise a sentence describing Asana's response (the same in the `--json` of writing commands and in MCP's `discarded`) |
+
+### GitHub PRs
+
+Commands for when you use [GitHub PRs](github.md).
+
+| Command | What it does |
+|----------|------|
+| `pr show [<task gid> \| <PR>] [--all] [--offline]` | Show a PR's reviews (each person's text) and the comments of unresolved threads. With a task's gid, all the PRs linked to it; without one, the task in `.asana.json`. `--all` includes resolved threads. When connected, it fetches the details again before showing them (once every 60 seconds for the same PR). Only PRs asagao has in its cache are shown |
+| `pr link <task gid> <PR> [--offline]` | Link a PR to a task by hand. `<PR>` is a URL or `owner/name#number`. Only PRs in the cache, PRs of watched repositories, and your own PRs can be linked (others from the TUI) |
+| `pr unlink <task gid> <PR>` | Unlink. From then on it is not shown, even if the PR's body refers to the task |
+
+```
+$ asagao pr show amasok/asagao#131
+amasok/asagao#131 決済の API にタイムアウトを付ける  [オープン]
+  作った人 @kosuke · ブランチ eng-42-pay-timeout · CI 失敗
+  https://github.com/amasok/asagao/pull/131
+  タスク: 1204567890123456 決済の API にタイムアウトを付ける
+レビュー:
+  @bob     変更の依頼  12/01 18:20  「タイムアウトの値を設定にしてください」
+  @alice   承認
+未解決のコメント (1):
+  internal/pay/api.go:42
+    @bob     12/01 18:19  ここはタイムアウトを付けてください
+(GitHub 3 分前の情報)
+```
+
+(The lines are: the PR and its state (オープン, open); who made it (作った人), the branch and "CI 失敗" (CI failed); the URL; the linked task (タスク); レビュー (reviews: 変更の依頼, changes requested, and 承認, approved); 未解決のコメント (unresolved comments); and when the information was fetched from GitHub (3 minutes ago).)
+
+### GitHub Projects
+
+These can be read while you sync [GitHub Projects](github.md#projects) (the `[github] projects` setting). Only Project fields can be changed, with `task field`; giving a `gh:` id to other writing commands (`task done`, `task update`, `comment add` and so on) is refused with "GitHub のものは読み取りだけです" (GitHub things are read-only).
+
+| Command | What it does |
+|----------|------|
+| `task list --where github [--project <Project>] [--group-by <field>]` | A Project's Items. `--project` is the name, `owner/number`, or a `gh:PVT_…` id (with `--where github`, only GitHub is searched). `--group-by` is the name or id of a single-select or Iteration field |
+| `task list --where all` / `search <keyword>...` | Items too, after Asana and local (`search` searches the titles and `<repo>#<number>` of the Items in the cache; no search is sent to GitHub) |
+| `task show gh:PVTI_…` | An Item's detail (fields, body, comments, connected PRs). If the detail was fetched more than 5 minutes ago, it is fetched again before being shown. `--json` has the same shape as `task` of MCP's `get_task` (the `github` key; `fields` with all of the Project's fields and their `id`, `options` and `iterations`; `can_update`) |
+| `task field gh:PVTI_… <field> [value] [--clear]` | Change a Project field of an Item and send it to GitHub at once (if it cannot be sent, it is queued and sent on the next sync). Fields, options and Iterations by name (case ignored) or id; dates can be relative too. `--add-option` is refused. `--json` has `place: "github"`, `sent` and `note`. Values, permissions and limits are in [GitHub's "Writing"](github.md#writing-changing-fields) |
+| `task send <desk:…> --github-project <owner/number> [--issue-repo <owner/name>] [--status <name>]` | Make a local task a draft in the Project (with `--issue-repo`, an Issue in that repository of the `repos` setting) and send it to GitHub at once. The notes become the body, subtasks become a checklist at the end of the body, and comments are not sent (`--with-comments`, `--no-subtasks` and `--section` are refused; not together with `--project`, `--parent` or `--my-tasks`). `--dry-run` shows what is sent and what is not. When an agent runs it (`cli:agent`), it is refused unless `--dry-run` with the same arguments was run within the last 10 minutes. [GitHub's "Sending local-only tasks"](github.md#sending-local-only-tasks) |
+| `project list` | After the local projects, Projects as `◇ owner/number name` (the `github` key in `--json`) |
+| `project show <Project>` | A Project's owner, number, URL, fields and number of Items (Asana is not asked) |
+
+- The filters that apply to Items are only completed, due date (only when the Project has a date field named `期日`, `締め切り`, `Due`, `Due date` or `Deadline`), `--modified-within`, `--assignee me`, and the search text. The default assignee (you) is not applied to Items.
+- With other filters (`--tag`, `--section`, `--field`, `--assignee` for someone else), Items are not shown, and standard error says "注意: GitHub の Item には --tag の絞り込みが効かないので出していません" (note: not shown because the --tag filter does not apply to GitHub Items) (on standard error with `--json` too; the shape of standard output does not change).
+- In the text table, the "where" column shows `◇ owner/number`. When there are only Items, the state column shows the value of the Status field (if none, `オープン` (open), `クローズ` (closed) or `マージ済み` (merged)). Issues and PRs by outside people get `外` (outside) after the name.
+
+```
+$ asagao task list --where github --project amasok/1
+☐  ◇ amasok/1  asagao#142 GitHub Projects を読めるようにする  Todo         @amasok @bob  12/10(木)  gh:PVTI_…
+☐  ◇ amasok/1  PR asagao#131 決済の API にタイムアウトを付ける  In Progress  @amasok                 gh:PVTI_…
+☐  ◇ amasok/1  下書き 設計を書く                                 Todo                                gh:PVTI_…
+
+3 件
+（GitHub 3 分前の情報）
+```
+
+(`下書き` is a draft; `3 件` is 3 items; the last line says the information was fetched from GitHub 3 minutes ago.)
+
+### Other
+
+| Command | What it does |
+|----------|------|
+| `git scan [<commit>\|<range>...]` / `git install-hook` | Comment on and complete tasks by the task IDs in commit messages ([git integration](#git-integration)) |
+| `mcp [--read-only]` | Start as an MCP server (stdio; [MCP server](mcp.md)) |
+| `hook allow-local-only [--server <registered name>]` | Called from Claude Code's PreToolUse hook. Allows, without asking, only the MCP calls that act on local-only things (`desk:`) ([Permission settings](mcp.md#permission-settings-claude-code)) |
+| `local comment <Asana task gid> <text>` | Write in the local thread of an Asana task (not sent to Asana, and no one is notified; [Attaching to an Asana task](local.md#attaching-to-an-asana-task)) |
+| `local thread <Asana task gid> [--all]` | Read the local thread (by default the newest 50; `--json` has the same shape as MCP's `get_local_thread`). A message sent to Asana has `→ Asana に送りました 15:06 (AI claude)` (sent to Asana at 15:06, by AI claude) on its heading line |
+| `local send <desk: gid of a message> [--dry-run] [--yes --confirm <token>]` | Send a message in the thread as an Asana comment. Run in a terminal, it shows the content and asks `y/N`. When not in a terminal, or for an agent (`cli:agent`), `--dry-run` gives a token and `--yes --confirm <token>` sends it (treated as sent by the agent alone: only its own messages, up to 10 times an hour, with a signature; [Turning a message in a thread into an Asana comment](local.md#turning-a-message-in-a-thread-into-an-asana-comment)) |
+| `local export [--output <file>]` | Write out the local-only data as JSON (standard output by default. The file is created as 0600, and it does not write through symbolic links; [Keeping data safe](local.md#keeping-data-safe)) |
+| `reset [--force]` | Reset the local data (Asana's cache and the changes not sent yet). For using another Asana account, or rebuilding the cache. It does not remove the login or the [local-only tasks](local.md). With changes not sent yet, `--force` is needed, and before removing anything it writes the changes not sent yet and the record of discarded changes to `~/.local/share/asagao/backups/reset-<date and time>-….json` (if it cannot write them, nothing is removed). The next `sync` fetches everything again. The same as `space I` in the TUI |
+| `keys` | The action names you can use in the key settings (`[keys]` in `config.toml`). Warns when a key you set overlaps another action ([Appearance and key settings](tui.md#appearance-and-key-settings)) |
+| `context` | Show this folder's `.asana.json` (the project, section and task you are working on) |
+| `agent-guide` | Show the usage for AI agents (the block to paste into CLAUDE.md) |
+| `api <path> [-X method] [-f/-F key=value] [--input]` | Call Asana's API directly ([Calling the API directly](#calling-the-api-directly)). It does not go through the cache or the outbox |
+
+## git integration
+
+When a commit message has `#<task ID>`, asagao comments on that task; with `fixes #<task ID>`, it completes it.
+
+```sh
+asagao git scan                    # read the HEAD commit
+asagao git scan main..HEAD         # a range (oldest first). --dry-run only shows what it would do, --offline only queues in the outbox
+asagao git install-hook            # install a post-commit hook that reads every commit (-C <folder> for another repository)
+asagao git uninstall-hook          # remove the installed hook
+```
+
+### What is read
+
+| Commit message | What it does |
+|---|---|
+| `#1203455468597469` (**10 or more** digits after `#`) | Comment on that task |
+| `fixes #1203455468597469` | Complete it (and comment) |
+| `asana#<task ID>` | For a short ID (a short number such as `#123` is not read, as it is taken to be a GitHub Issue or PR number) |
+| `asana#ENG-123` | Comment by task ID (custom ID: the project's prefix and a number) |
+| `fixes asana#ENG-123` | Complete by task ID |
+
+Asana task IDs are about 16 digits. The following are not read.
+
+- When the character right before `#` is a letter or digit, `_`, `&`, `/` or `#` (`abc#…`, `&#…;`, `owner/repo#…`), and when a letter follows right after the digits.
+- `ENG-123` or `UTF-8` without `asana#`.
+
+### Keywords that complete
+
+An ID that follows `fix` `fixes` `fixed` `close` `closes` `closed` `resolve` `resolves` `resolved` (case ignored) after a space or `:` on the same line.
+
+- As on GitHub, a keyword applies only to the one right after it (`fixes #A, #B` completes A and only comments on B).
+- `Revert "…"` commits only comment and do not complete (a `Reapply "…"` that reverts the revert completes like an ordinary commit).
+
+### Task IDs (custom ID)
+
+The ID is looked up in Asana as written (case included), and the task's gid is remembered, so an ID found once also works offline.
+
+> [!NOTE]
+> The hook waits for Asana for only 3 seconds. When the plan does not have it (Asana returns 402), asagao remembers that and for 24 hours uses only IDs found before (then it tries again).
+
+### What the comment contains, and how it avoids duplicates
+
+The comment contains the commit's short ID, the repository name, the full message, and at the end `asagao-git: <commit ID>`.
+
+- **However many times the same commit is read**, nothing is done to a task that has this line (comments are not duplicated, and a task marked incomplete again later is not completed again). An `asagao-git: …` quoted inside the message does not count.
+- Comments made on this computer are also recorded in the local store (so a comment undone with `outbox discard` is not added again when the same commit is read again).
+- Online, the task is fetched from Asana again before deciding.
+- Changes are queued in the outbox like other writes, and sent at once when online. A task not in the local store is reported as "見つかりません" (not found) (try again after `asagao sync`).
+
+> [!WARNING]
+> Commits are told apart by their ID, so reading again, as a range, commits whose IDs changed by rebase, amend or squash comments again (with `fixes`, a task marked incomplete again is completed again). Use range scans on new commits not pushed yet.
+
+### hook
+
+```mermaid
+flowchart TD
+    C["git commit"] --> H["post-commit hook"]
+    H --> Q{"A commit made by<br>git commit (including --amend)?<br>(told by HEAD's reflog)"}
+    Q -- "rebase, cherry-pick, revert" --> Skip["skip"]
+    Q -- "yes" --> L["decide from the local store and<br>queue in the outbox (without waiting for Asana)"]
+    L --> S["try sending for only 3 seconds"]
+    S -- "what could not be sent" --> N["sent on the next sync"]
+```
+
+- `install-hook` does not overwrite an existing post-commit hook (it shows the one line to add). It follows `core.hooksPath`.
+- With amend, only references that were not in the message before the amend are handled.
+- When there is no reflog because of `core.logAllRefUpdates=false`, commits with references are not read, and it points you to `asagao git scan HEAD`.
+- Even when it fails, the commit is not stopped; the reason is shown.
+- The hook does not fetch tasks again, so a task not in the local store is "見つかりません" (not found) and is not picked up later on its own (`asagao git scan <commit>` after `asagao sync` picks it up).
+- Even when the hook and a manual scan read the same commit at the same time, there is one comment.
+- The git that asagao runs does not run other commands through the repository's settings or environment variables (so that it can read folders shared with a sandbox safely). It does not use pagers, fsmonitor, signature verification, hooks, replace refs or network access; it removes environment variables such as `GIT_DIR` and `GIT_CONFIG_*`, and looks for the repository from the `-C` folder. So a repository kept apart from its working tree with `git --git-dir=… --work-tree=…` (one without `.git` in the working tree) cannot be read by the hook's scan (a manual scan with the repository's folder given to `-C` can read it).
+
+## Calling the API directly
+
+For operations asagao does not have yet, you can call Asana's API directly with the login in use, as with `gh api`.
+
+```sh
+asagao api /users/me
+asagao api /tasks/123 -f opt_fields=name,notes            # with GET, fields become the query
+asagao api /projects/456/tasks --paginate                 # put the data of all pages into one array
+asagao api -X PUT /tasks/123 -f name=新しい名前 -F completed=true
+asagao api -X POST /tasks -f name=買い物 -f projects[]=456 --dry-run   # see the content without sending
+asagao api -X POST /tasks --input task.json               # send the body's JSON as it is (- for standard input)
+```
+
+> [!WARNING]
+> **It does not go through the cache or the outbox.** It sends to Asana then and there, and writes (`-X POST` / `PUT` / `DELETE`) change Asana at once. There is no undoing offline and no matching by sync. To bring the change into the local cache, run `asagao sync` afterwards.
+
+| Option | Meaning |
+|---|---|
+| `-X` | The method. GET by default |
+| Fields | The query for GET and DELETE; the body's `data` for POST and PUT |
+| `-f key=value` | A string |
+| `-F key=value` | Makes `true` / `false` / `null` / numbers that type |
+| `key[]=value` | Add to an array |
+| `a[b]=value` | Nest (e.g. `-f custom_fields[789]=高`) |
+
+- The path must be inside the API (under `https://app.asana.com/api/1.0`). URLs of other hosts and `..` are not sent, and redirects are not followed (so that the token does not go elsewhere).
+- The response JSON is formatted and printed on standard output. Terminal control characters become `\u` escapes, so it can be handed to `jq` as it is. When Asana returns an error, the body is printed too, and the exit code is 1.
+- Rate limits (429) are waited out and sent again. 5xx is sent again only for GET / PUT / DELETE (POST is not, so as not to create twice).

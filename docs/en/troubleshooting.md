@@ -1,6 +1,6 @@
 # Troubleshooting
 
-For each symptom, the likely cause and where to read more. Pages marked (Japanese) are in Japanese only.
+For each symptom, the likely cause and where to read more.
 
 ## Installing and starting
 
@@ -28,7 +28,7 @@ Check the account you are logged in as and where the token is saved with `asagao
 
 ### Syncing stopped after logging in with another account
 
-To protect the local data, asagao stops syncing when you log in with a different account than before. To use the new account, clear the local data with `asagao reset` (`space I` in the TUI), then sync. Local-only tasks are not removed ([コマンドのそのほか](../cli.md#そのほか), Japanese).
+To protect the local data, asagao stops syncing when you log in with a different account than before. To use the new account, clear the local data with `asagao reset` (`space I` in the TUI), then sync. Local-only tasks are not removed ([CLI: Other](cli.md#other)).
 
 ## Syncing
 
@@ -38,7 +38,7 @@ A sync fetches the tasks of only some projects; the others are fetched when you 
 
 ### Changes are not sent, or a conflict is shown
 
-Offline changes are queued as "changes not sent yet" (the outbox) and sent on the next sync. When the same thing also changed in Asana, that is a conflict, and you choose which to keep. See them with `!` in the TUI, or `asagao outbox list` in the CLI ([Offline edits](sync.md#offline-edits); [未送信の変更・競合](../tui.md#未送信の変更競合), Japanese).
+Offline changes are queued as "changes not sent yet" (the outbox) and sent on the next sync. When the same thing also changed in Asana, that is a conflict, and you choose which to keep. See them with `!` in the TUI, or `asagao outbox list` in the CLI ([Offline edits](sync.md#offline-edits); [Changes not sent yet and conflicts](tui.md#changes-not-sent-yet-and-conflicts)).
 
 ### Asana refuses a change because of the plan or permissions
 
@@ -68,4 +68,4 @@ When it says `[agent] がありません` (there is no `[agent]`), write `comman
 
 ## Starting over
 
-To rebuild the local cache, run `asagao reset`. It keeps the login and the local-only tasks, and the next `asagao sync` fetches everything again. With changes not sent yet it needs `--force`, and writes them out before removing them ([コマンドのそのほか](../cli.md#そのほか), Japanese).
+To rebuild the local cache, run `asagao reset`. It keeps the login and the local-only tasks, and the next `asagao sync` fetches everything again. With changes not sent yet it needs `--force`, and writes them out before removing them ([CLI: Other](cli.md#other)).
