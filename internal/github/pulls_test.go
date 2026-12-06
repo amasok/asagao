@@ -13,7 +13,7 @@ import (
 
 const prJSON = `{"id":"PR_1","number":131,"title":"決済にタイムアウト","body":"https://app.asana.com/0/1/1204567890123456",
  "headRefName":"eng-42","isDraft":false,"state":"OPEN","reviewDecision":"CHANGES_REQUESTED","updatedAt":"2026-12-02T09:00:00Z",
- "authorAssociation":"OWNER","author":{"login":"kosuke"},"repository":{"nameWithOwner":"amasok/asagao"},
+ "authorAssociation":"OWNER","author":{"login":"alice"},"repository":{"nameWithOwner":"amasok/asagao"},
  "latestReviews":{"nodes":[{"author":{"login":"bob"},"authorAssociation":"MEMBER","state":"CHANGES_REQUESTED","submittedAt":"2026-12-02T08:00:00Z"},
    {"author":{"login":"carol"},"authorAssociation":"NONE","state":"PENDING"},{"author":null,"state":"APPROVED"}]},
  "reviewRequests":{"nodes":[{"requestedReviewer":{"__typename":"User","login":"dave"}},
@@ -22,7 +22,7 @@ const prJSON = `{"id":"PR_1","number":131,"title":"決済にタイムアウト",
  "reviewThreads":{"totalCount":3,"nodes":[{"isResolved":false},{"isResolved":true},{"isResolved":false}]},
  "commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"ERROR"}}}]}}`
 
-const head0 = `"viewer":{"id":"U_1","login":"kosuke"},"rateLimit":{"remaining":4000,"resetAt":"2026-12-02T10:00:00Z","cost":2}`
+const head0 = `"viewer":{"id":"U_1","login":"alice"},"rateLimit":{"remaining":4000,"resetAt":"2026-12-02T10:00:00Z","cost":2}`
 
 func TestRepoPulls(t *testing.T) {
 	f := fakegithub.New(t)
@@ -38,7 +38,7 @@ func TestRepoPulls(t *testing.T) {
 	}
 	pr := p.Pulls[0]
 	want := model.Pull{ID: "PR_1", Repo: "amasok/asagao", Number: 131, Title: "決済にタイムアウト", Body: "https://app.asana.com/0/1/1204567890123456",
-		Author: "kosuke", AuthorAssociation: "OWNER", HeadRef: "eng-42", State: "open", ReviewDecision: "changes_requested",
+		Author: "alice", AuthorAssociation: "OWNER", HeadRef: "eng-42", State: "open", ReviewDecision: "changes_requested",
 		Reviews:  []model.Review{{Author: "bob", AuthorAssociation: "MEMBER", State: "changes_requested", SubmittedAt: time.Date(2026, 12, 2, 8, 0, 0, 0, time.UTC)}},
 		Requests: []model.Request{{Login: "dave"}, {Team: "amasok/backend"}}, Unresolved: 2, CI: "failure",
 		UpdatedAt: time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)}
@@ -74,7 +74,7 @@ func TestPullByNumber(t *testing.T) {
 	f.Answer("PullByNumber", `{`+head0+`,"repository":{"pullRequest":`+prJSON+`}}`)
 	c := newClient(t, f.URL+"/graphql", f.Client())
 	p, v, rate, err := c.PullByNumber(context.Background(), "amasok/asagao", 131)
-	if err != nil || p.ID != "PR_1" || p.Number != 131 || v.Login != "kosuke" || rate.Remaining != 4000 {
+	if err != nil || p.ID != "PR_1" || p.Number != 131 || v.Login != "alice" || rate.Remaining != 4000 {
 		t.Fatalf("got %+v %+v %+v %v", p, v, rate, err)
 	}
 	q := f.Queries()[0]

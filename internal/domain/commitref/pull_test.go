@@ -58,7 +58,7 @@ func TestParseBranch(t *testing.T) {
 		{"main", nil},
 		{"feature/" + a + "-login", []Ref{{TaskGID: a}}},
 		{"eng-42-login", []Ref{{CustomID: "eng-42", Candidate: true}}},
-		{"kosuke/ENG-42_x", []Ref{{CustomID: "ENG-42", Candidate: true}}},
+		{"alice/ENG-42_x", []Ref{{CustomID: "ENG-42", Candidate: true}}},
 		{"fix-123456789", []Ref{{CustomID: "fix-123456789", Candidate: true}}}, // 9 digits: no gid
 		{"v1.2.3", nil},
 		{"eng_42", nil},                       // "_" is no custom ID's "-"
