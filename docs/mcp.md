@@ -75,7 +75,7 @@ flowchart LR
 | `update_comment` / `delete_comment` | 自分のコメントを書き直す / 削除する（`get_task` のコメントの `mine` が true のもの） |
 | `rename_section` | セクションの名前を変更 |
 | `create_section` / `move_section` / `delete_section` | セクションを作成 / 並べ替え / 削除（手元のプロジェクトにも使える） |
-| `create_project` / `update_project` | プロジェクトを作る（`team`。`local_only: true` で手元のプロジェクト、オフラインでも可） / 説明・オーナー・日付・色を変える（オフラインでも積む）、アーカイブ・メンバー（オンラインのみ）。手元のプロジェクトは `name`・`notes`・`color`・`archived` |
+| `create_project` / `update_project` | プロジェクトを作る（`team`。`local_only: true` で手元のプロジェクト、オフラインでも可） / 説明・オーナー・日付・色を変える（オフラインでも積む。開始日 `start_on` は有料プランの機能で、402 のあと 24 時間は断る。送ったあとの 402 では開始日だけを外して残りを送る）、アーカイブ・メンバー（オンラインのみ）。手元のプロジェクトは `name`・`notes`・`color`・`archived` |
 | `update_tag` / `delete_tag` | タグの名前・色を変える / タグを削除（すべてのタスクから外れる。利用者に聞いてから）。プランで使えなければ出ない |
 | `send_to_asana` | 手元のタスク（サブタスクごと）かプロジェクトを Asana に上げる。利用者に頼まれたときだけ、先に `dry_run` で見せる（[下の説明](#send_to_asana)） |
 | `send_to_github` | 手元のタスクを GitHub の Project の下書きか、設定 `repos` のリポジトリの Issue にする。利用者に頼まれたときだけ、先に `dry_run` で見せ、返った `confirm` を付けて送る（[下の説明](#send_to_github)） |

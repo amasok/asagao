@@ -61,8 +61,31 @@ func TestUpdateTaskStartOn(t *testing.T) {
 	if err := st.RecordPlanRefusal(ctx, plan.StartOn, "w1", testNow.Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if msg := toolError(call(t, cs, "update_task", map[string]any{"gid": "t2", "start_on": "2026-11-01"}, nil)); !strings.Contains(msg, "タスクの開始日") {
+	if msg := toolError(call(t, cs, "update_task", map[string]any{"gid": "t2", "start_on": "2026-11-01"}, nil)); !strings.Contains(msg, "タスクとプロジェクトの開始日") {
 		t.Errorf("under a 402: %q", msg)
+	}
+}
+
+// #178: under a recent 402 for start dates, update_project refuses a start date before it
+// is queued, as update_task does; the other fields, and clearing it, still go.
+func TestUpdateProjectStartOnUnderPlanRefusal(t *testing.T) {
+	st := seed(t)
+	ctx := context.Background()
+	cs := connect(t, &Server{App: wire.UseCases(st)})
+	if err := st.RecordPlanRefusal(ctx, plan.StartOn, "w1", testNow.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if msg := toolError(call(t, cs, "update_project", map[string]any{"project": "p1", "start_on": "2026-11-01", "due_on": "2026-12-31"}, nil)); !strings.Contains(msg, "タスクとプロジェクトの開始日") {
+		t.Errorf("under a 402: %q", msg)
+	}
+	if ops, _ := st.ListOps(ctx); len(ops) != 0 {
+		t.Fatalf("a refused edit was queued: %+v", ops)
+	}
+	if res := call(t, cs, "update_project", map[string]any{"project": "p1", "due_on": "2026-12-31"}, nil); res.IsError {
+		t.Fatalf("due date under a 402: %s", toolError(res))
+	}
+	if res := call(t, cs, "update_project", map[string]any{"project": "p1", "start_on": ""}, nil); res.IsError {
+		t.Fatalf("clearing the start date under a 402: %s", toolError(res))
 	}
 }
 

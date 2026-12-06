@@ -127,7 +127,7 @@ func TestPushStartOnIgnoredSubtask(t *testing.T) {
 	if subBody["start_on"] != "2026-12-01" {
 		t.Fatalf("sub body %v", subBody)
 	}
-	if d := res.Discarded[0]; d.TaskGID != "sub1" || !strings.Contains(d.Reason, "タスクの開始日") {
+	if d := res.Discarded[0]; d.TaskGID != "sub1" || !strings.Contains(d.Reason, "タスクとプロジェクトの開始日") {
 		t.Fatalf("discard = %+v", d)
 	}
 	if real, _ := st.RealGID(ctx, gid); real != "sub1" {

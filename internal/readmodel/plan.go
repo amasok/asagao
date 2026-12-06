@@ -20,7 +20,7 @@ func PlanUnavailableMessage(feature string) string {
 		plan.Portfolios:       "ポートフォリオ",
 		plan.CustomFields:     "カスタムフィールドの選択肢の追加とプロジェクトへの追加",
 		plan.ProjectBrief:     "プロジェクトブリーフ (概要のページ)",
-		plan.StartOn:          "タスクの開始日",
+		plan.StartOn:          "タスクとプロジェクトの開始日",
 		plan.CustomTypes:      "カスタムタイプ (タスクの種類とステータス)",
 		plan.TaskTemplates:    "タスクテンプレート",
 		plan.ProjectTemplates: "プロジェクトテンプレート",

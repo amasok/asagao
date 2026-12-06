@@ -508,8 +508,13 @@ func (s *Pusher) send(ctx context.Context, op outbox.Op) (outcome, error) {
 	if withStart {
 		// before sending: a create gives the task its Asana gid
 		var err error
-		startWS, err = s.Store.TaskWorkspace(ctx, op.TaskGID)
-		wsKnown = err == nil // not in the cache: nothing to record the plan for
+		if op.Kind == outbox.KindUpdateProject { // the entry's gid is the project's (#178)
+			startWS, err = s.Store.ProjectWorkspace(ctx, op.TaskGID)
+			wsKnown = err == nil && startWS != ""
+		} else {
+			startWS, err = s.Store.TaskWorkspace(ctx, op.TaskGID)
+			wsKnown = err == nil // not in the cache: nothing to record the plan for
+		}
 	}
 	out, err := s.sendOp(ctx, op)
 	if isForbidden(err) && h.forbidden != nil {

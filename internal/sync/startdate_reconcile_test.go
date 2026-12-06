@@ -83,7 +83,7 @@ func TestReconcileCreateStartOn(t *testing.T) {
 			if len(res.Discarded) != 1 {
 				t.Fatalf("discarded = %+v", res.Discarded)
 			}
-			if d := res.Discarded[0]; d.TaskGID != "new1" || !strings.Contains(d.Reason, "タスクの開始日") || !strings.Contains(d.Summary, "開始日を 2026-12-01") {
+			if d := res.Discarded[0]; d.TaskGID != "new1" || !strings.Contains(d.Reason, "タスクとプロジェクトの開始日") || !strings.Contains(d.Summary, "開始日を 2026-12-01") {
 				t.Fatalf("discard = %+v", d)
 			}
 			if ds, _ := st.PendingDiscards(ctx); len(ds) != 1 {

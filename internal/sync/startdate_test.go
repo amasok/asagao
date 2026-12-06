@@ -253,7 +253,7 @@ func TestPushStartOn402(t *testing.T) {
 	if err != nil || res.Failed != 0 || res.Sent != 0 || len(res.Discarded) != 1 {
 		t.Fatalf("push = %+v, %v", res, err)
 	}
-	if d := res.Discarded[0]; !strings.Contains(d.Reason, "タスクの開始日") || !strings.Contains(d.Summary, "開始日を 2026-12-01") {
+	if d := res.Discarded[0]; !strings.Contains(d.Reason, "タスクとプロジェクトの開始日") || !strings.Contains(d.Summary, "開始日を 2026-12-01") {
 		t.Fatalf("discard = %+v", d)
 	}
 	if at, ok, _ := st.PlanRefusedAt(ctx, plan.StartOn, "w1"); !ok || !plan.OffAt(at, now) {
