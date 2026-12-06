@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -130,7 +131,7 @@ func TestGroupProjectTasks(t *testing.T) {
 		{Grouping{}, []string{"家具||s1=t1,t2,t4", "手続き||s2=", "その他||=t3"}},
 	} {
 		st.asked = nil
-		got, err := q.GroupProjectTasks(ctx, "p1", tc.g, tasks)
+		got, err := q.GroupProjectTasks(ctx, i18n.Ja, "p1", tc.g, tasks)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -142,17 +143,17 @@ func TestGroupProjectTasks(t *testing.T) {
 		}
 	}
 	// no tasks: only what the list keeps
-	got, _ := q.GroupProjectTasks(ctx, "p1", Grouping{Kind: GroupByAssignee}, nil)
+	got, _ := q.GroupProjectTasks(ctx, i18n.Ja, "p1", Grouping{Kind: GroupByAssignee}, nil)
 	if len(got) != 0 {
 		t.Errorf("no tasks by assignee: %v", groupsSummary(got))
 	}
-	got, _ = q.GroupProjectTasks(ctx, "p1", Grouping{Kind: GroupByField, Field: groupFields[0]}, nil)
+	got, _ = q.GroupProjectTasks(ctx, i18n.Ja, "p1", Grouping{Kind: GroupByField, Field: groupFields[0]}, nil)
 	if s := groupsSummary(got); !slices.Equal(s, []string{"未着手|red|a=", "進行中|blue|b="}) {
 		t.Errorf("no tasks by field: %v", s)
 	}
 	// the store's error is returned
 	st.err = errors.New("boom")
-	if _, err := q.GroupProjectTasks(ctx, "p1", Grouping{}, tasks); err == nil {
+	if _, err := q.GroupProjectTasks(ctx, i18n.Ja, "p1", Grouping{}, tasks); err == nil {
 		t.Error("the sections' error should be returned")
 	}
 }

@@ -208,6 +208,7 @@ func (m *Model) runAsk(fetch string, stale bool) tea.Cmd {
 	syncer := m.asana()
 	q := m.deps.App.Query()
 	md := m.deps.Agent.Markdown
+	l := m.lang
 	out := make(chan askDoneMsg, 1)
 	runs := m.asks
 	runs.wg.Add(1)
@@ -228,7 +229,7 @@ func (m *Model) runAsk(fetch string, stale bool) tea.Cmd {
 				fcancel()
 			}
 		}
-		text, err := q.AskText(ctx, app.AskInput{Task: g, Question: question, Stale: stale,
+		text, err := q.AskText(ctx, l, app.AskInput{Task: g, Question: question, Stale: stale,
 			For: app.AskForCommand, Markdown: md})
 		if err != nil {
 			out <- askDoneMsg{seq: seq, err: err, stale: stale}

@@ -49,9 +49,10 @@
 
 触るファイル: `internal/app` のテスト以外 (多いのは `desk_route.go`・`quickadd.go` (`UnreadReason`・要約)・`ask.go` (`AskText`)・`desk_send.go`・`desk.go` (`wordedError`・`DeskReturned.Reason`)・`ghprojects_query.go`・`ghfields.go`・`grouping.go`・`pulllink_manual.go`・`fields.go`、sentinel の `briefs.go`・`remote.go`・`taskops.go`・`kind.go`)、`internal/app/text_*.go` (新)
 
-- [ ] 5.1 エラーを `i18n.Errorf` に。エラーの型 (`FieldError`・`DeskUnsupportedError`・`DeskNotSavedError`・`StateError`・`ReadOnlyPlaceError`・`SearchError`) に `Localize`。`wordedError` の 2 つの言い方を組に
-- [ ] 5.2 表示の文を返す関数 (`UnreadReason`・要約・`DeskReturned.Reason`・`AskText`・`Query.PullBadges` (`pullreq.BadgeOf` の言語)) は `l` を取る (呼ぶ入り口が渡す)
-- [ ] 5.3 テスト: 英語で代表のエラーと表示の文に日本語の文字がなく、`errors.Is`・`As` が今のまま効く
+- [x] 5.1 エラーを `i18n.Errorf` に。エラーの型 (`FieldError`・`DeskUnsupportedError`・`DeskNotSavedError`・`StateError`・`ReadOnlyPlaceError`・`SearchError`) に `Localize`。`wordedError` の 2 つの言い方を組に
+- [x] 5.2 表示の文を返す関数 (`UnreadReason`・要約・`DeskReturned.Reason`・`AskText`・`Query.PullBadges` (`pullreq.BadgeOf` の言語)) は `l` を取る (呼ぶ入り口が渡す)
+- [x] 5.3 テスト: 英語で代表のエラーと表示の文に日本語の文字がなく、`errors.Is`・`As` が今のまま効く
+- 段 5 からの申し送り: `wordedError`・`DeskUnsupportedError`・`deskNameError` の CLI と TUI の言い方は `i18n.Errorf` の値になり、`CLIText(l)`・`TUIText(l)` で作る (MCP の言い方 (`Error()`) は道具の名前を含む英語のまま)。言語をまだ持たない入り口の関数は仮の言語: `cli/root.go` の `cliMessage` は `i18n.Default()` (root が決めた後なので `a.lang` と同じ)、`tui/desk.go` の `errText` は `TUIText(i18n.Default())` (段 10 で `m.lang`)、`tui/desksend.go` の `deskCountLocal` は件数だけなので `i18n.Ja`。`StateError` の状態の名前は `format.OpStateLabel` (段 6 で `l` を取る)、`ErrBriefForbidden` は `format.BriefForbiddenMessage` のまま (段 6)。言語を持たずに値に入る文は書く・読む時点の `Default()`: `PlaceSyncResult.Error` (`connectMessage`)・`Remote.LoginHelp` の GitHub の案内・GitHub の Item の「(タイトルなし)」・コミットのコメント (`GitComment`、Asana に書くデータ)。グループの名前 (`GroupTasks`・`GroupProjectTasks`・`Grouping.Label`)・`LookupWorkContext`・`GitHubPushNote`・`DeskPlaced.Said`・`DeskStatus` は `l` を取る
 
 ## 6. 表示名 (`internal/ui/format`)
 

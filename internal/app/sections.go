@@ -9,6 +9,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/plan"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -138,7 +139,7 @@ type SectionPlace struct {
 
 func (s *Sections) resolvePlace(ctx context.Context, projectGID string, at SectionPlace) (before, after string, err error) {
 	if at.Before != "" && at.After != "" {
-		return "", "", errors.New("before と after は片方だけ指定してください")
+		return "", "", i18n.Errorf(tBeforeOrAfter)
 	}
 	if at.Before != "" {
 		before, err = s.Store.ResolveSection(ctx, projectGID, at.Before)

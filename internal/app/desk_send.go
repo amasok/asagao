@@ -9,6 +9,7 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -150,12 +151,12 @@ type DeskPreviewComment struct {
 }
 
 // ErrSendTarget refuses a send without exactly one destination.
-var ErrSendTarget = worded(nil, "行き先は --project・--parent・--my-tasks のどれか 1 つを指定してください",
+var ErrSendTarget = worded(nil, i18n.Errorf(tSendTarget),
 	"send_to_asana needs project, parent or my_tasks (get_context shows the repository's project)")
 
 // ErrSendPlaceGone refuses a send without a destination of a task placed on Asana when
 // where it is placed is not in the cache (design 3 章: not sent to another account's task).
-var ErrSendPlaceGone = worded(nil, "置き先（Asana のプロジェクト・セクション・タスク）が見つからないので、行き先を --project・--parent・--my-tasks で指定してください",
+var ErrSendPlaceGone = worded(nil, i18n.Errorf(tSendPlaceGone),
 	"send_to_asana: where the task is placed is not in the cache; give project, parent or my_tasks")
 
 // Send sends local-only task in.GID to Asana (design.md 5 章 "上げる流れ"): it and its
@@ -300,13 +301,13 @@ func (d *Desk) sendTarget(ctx context.Context, st DeskSendStore, in DeskSendInpu
 		return t, ErrSendTarget
 	}
 	if in.Section != "" && in.Project == "" {
-		return t, worded(nil, "--section には --project を付けてください", "send_to_asana: section needs project")
+		return t, worded(nil, i18n.Errorf(tSendSectionNeeds), "send_to_asana: section needs project")
 	}
 	var err error
 	switch {
 	case in.Project != "":
 		if isDesk(in.Project) {
-			return t, deskCross(fmt.Sprintf("--project %s は手元のプロジェクトです。Asana のプロジェクトを指定してください（手元のプロジェクトごと上げるなら project send）", in.Project),
+			return t, deskCross(i18n.Errorf(tSendLocalProject, in.Project),
 				"send_to_asana: project %s is local-only; send it to an Asana project (or send the local project itself)", in.Project)
 		}
 		if t.Project, err = st.ResolveProject(ctx, in.Project); err != nil {
@@ -322,18 +323,18 @@ func (d *Desk) sendTarget(ctx context.Context, st DeskSendStore, in DeskSendInpu
 		}
 	case in.Parent != "":
 		if isDesk(in.Parent) {
-			return t, deskCross(fmt.Sprintf("--parent %s は手元のタスクです。手元のタスクの下に入れるなら task parent を使ってください", in.Parent),
+			return t, deskCross(i18n.Errorf(tSendLocalParent, in.Parent),
 				"send_to_asana: parent %s is local-only; use set_parent to put it under a local-only task", in.Parent)
 		}
 		t.Parent = in.Parent
 	default:
 		t.MyTasks = true
 		if t.Workspace, err = st.DefaultWorkspace(ctx); err != nil {
-			return t, worded(err, fmt.Sprintf("--my-tasks にはワークスペースが要ります（ログインして同期してください）: %v", err),
+			return t, worded(err, i18n.Errorf(tSendNoWorkspace, err),
 				fmt.Sprintf("send_to_asana: my_tasks needs the default workspace (log in and sync first): %v", err))
 		}
 		if t.Assignee, err = st.ResolveUser(ctx, "me"); err != nil {
-			return t, worded(err, fmt.Sprintf("--my-tasks には Asana での自分が分かる必要があります（ログインして同期してください）: %v", err),
+			return t, worded(err, i18n.Errorf(tSendNoMe, err),
 				fmt.Sprintf("send_to_asana: my_tasks needs who you are in Asana (log in and sync first): %v", err))
 		}
 	}
@@ -475,10 +476,10 @@ type DeskSendProjectOutput struct {
 // ErrDeskProjectPending reports a local project whose creation in Asana has an unknown
 // result: it is looked for again on the next try, and created again only once it was
 // looked for enough and long enough (desk.ProjectChecksBeforeRetry, desk.ProjectRetryAfter).
-var ErrDeskProjectPending = errors.New("Asana にプロジェクトができたかを確かめています。次の同期のあとにもう一度試してください")
+var ErrDeskProjectPending = i18n.Errorf(tDeskPrjPending)
 
 // ErrDeskProjectSending reports a local project another call is sending right now.
-var ErrDeskProjectSending = errors.New("このプロジェクトはほかの画面か AI が Asana に上げている途中です")
+var ErrDeskProjectSending = i18n.Errorf(tDeskPrjSending)
 
 // SendProject sends local project in.GID to Asana (design.md 5 章 "手元のプロジェクトを上げる
 // 流れ"; online only, api): the right to create it is taken first (one call creates it, the
@@ -689,10 +690,10 @@ func (d *Desk) MoveFromAsana(ctx context.Context, in DeskCopyInput, fetch Detail
 		return readmodel.DeskCopied{}, readmodel.ErrDeskMoveWhole
 	}
 	if fetch == nil {
-		return readmodel.DeskCopied{}, errors.New("手元に移すには、オンラインで Asana からタスクの詳細を取り直す必要があります (写すことはできます)")
+		return readmodel.DeskCopied{}, i18n.Errorf(tMoveNeedsOnline)
 	}
 	if err := d.fetchTree(ctx, st, fetch, in.GID, 0); err != nil {
-		return readmodel.DeskCopied{}, fmt.Errorf("Asana からタスクの詳細を取り直せなかったので、移していません (写すことはできます): %w", err)
+		return readmodel.DeskCopied{}, i18n.Errorf(tMoveFetchFailed, err)
 	}
 	return d.copyTask(ctx, in, true)
 }
@@ -735,7 +736,7 @@ func (d *Desk) copyTask(ctx context.Context, in DeskCopyInput, remove bool) (rea
 	if in.Section != "" {
 		if c.ProjectGID == "" {
 			if !isDesk(in.Section) {
-				return readmodel.DeskCopied{}, worded(nil, "--section には --project を付けてください（手元のセクションの gid なら不要です）",
+				return readmodel.DeskCopied{}, worded(nil, i18n.Errorf(tCopySectionNeeds),
 					"copy_to_local: section needs project (or a local-only section's gid)")
 			}
 			c.SectionGID = in.Section

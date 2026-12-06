@@ -162,7 +162,7 @@ func cliMessage(err error) string {
 	}
 	var w usecase.CLIWorded
 	if errors.As(err, &w) {
-		if t := w.CLIText(); t != "" {
+		if t := w.CLIText(i18n.Default()); t != "" { // (after the root decided the language: a.lang)
 			if own := w.Error(); strings.Contains(msg, own) {
 				return strings.Replace(msg, own, t, 1)
 			}

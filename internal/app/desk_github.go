@@ -39,13 +39,13 @@ type DeskGitHubTarget struct {
 
 // The refusals of a send to GitHub (the entry points show them as they are).
 var (
-	ErrGitHubNoComments     = errors.New("GitHub にはコメントを送りません (手元のメモに残します)")
-	ErrGitHubRepoNotWatched = errors.New("Issue を作れるのは、設定の [github] repos にあるリポジトリだけです")
-	ErrGitHubNoProject      = errors.New("その Project は同期していません (config.toml の [github] projects)")
-	ErrGitHubNoStatusField  = errors.New("この Project には Status (単一選択) のフィールドがありません")
-	ErrGitHubTitleTooLong   = fmt.Errorf("名前が空か長すぎます (GitHub のタイトルは %d 字まで)", outbox.MaxGitHubTitle)
-	ErrGitHubNotesTooLong   = fmt.Errorf("メモが長すぎます (GitHub に送れるのは %d 字まで)", outbox.MaxGitHubNotes)
-	ErrGitHubBodyTooLong    = fmt.Errorf("本文が長すぎます (サブタスクのチェックリストと合わせて %d 字まで)", outbox.MaxGitHubBody)
+	ErrGitHubNoComments     = i18n.Errorf(tGitHubNoComments)
+	ErrGitHubRepoNotWatched = i18n.Errorf(tGitHubRepoNotSeen)
+	ErrGitHubNoProject      = i18n.Errorf(tGitHubNoProject)
+	ErrGitHubNoStatusField  = i18n.Errorf(tGitHubNoStatus)
+	ErrGitHubTitleTooLong   = i18n.Errorf(tGitHubTitleLong, outbox.MaxGitHubTitle)
+	ErrGitHubNotesTooLong   = i18n.Errorf(tGitHubNotesLong, outbox.MaxGitHubNotes)
+	ErrGitHubBodyTooLong    = i18n.Errorf(tGitHubBodyLong, outbox.MaxGitHubBody)
 )
 
 // GitHubSendPreview is what a send to GitHub would send (DryRun): where it goes, the title,
@@ -72,7 +72,7 @@ const GitHubDryRunTTL = 10 * time.Minute
 
 // ErrGitHubDryRunFirst refuses an agent's send to GitHub that no dry run of the same send
 // came before (design 9 章「CLI の agent」).
-var ErrGitHubDryRunFirst = errors.New("先に --dry-run で送るものを確かめ、利用者に見せてから、同じ引数で送ってください (dry-run は 10 分で切れ、1 回の送信に使えます。中身が変わったら dry-run からやり直します)")
+var ErrGitHubDryRunFirst = i18n.Errorf(tGitHubDryRunFirst)
 
 // GitHubDryRunStore keeps the dry runs of the CLI's agent (*store.Store).
 type GitHubDryRunStore interface {

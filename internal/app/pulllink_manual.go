@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/pullreq"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/settings"
 )
@@ -27,15 +28,15 @@ const PullFetchInterval = 60 * time.Second
 
 // The errors of linking by hand, as the user (or the agent) reads them.
 var (
-	ErrPullSpec          = errors.New("PR の URL か owner/name#番号で指定してください")
-	ErrPullNotLinkable   = errors.New("この PR は結べません (TUI の詳細の画面からなら結べます)")
-	ErrPullNotOnGitHub   = errors.New("この PR は GitHub に見つかりません (消されたか、トークンで見られません)")
-	ErrGitHubUnreachable = errors.New("GitHub につながらないので結び付けられません")
-	ErrGitHubNotInUse    = errors.New("GitHub を使っていないので結び付けられません (asagao auth login --provider github でログインしてください)")
-	ErrGitHubLoginMoved  = errors.New("GitHub のログインが変わったので結び付けられませんでした (同期してからもう一度試してください)")
-	ErrPullFetchedLately = errors.New("この PR は 1 分以内に GitHub に問い合わせたばかりです。少し待ってからもう一度試してください")
-	ErrLinkTask          = errors.New("結べるのは、キャッシュにある Asana のタスクだけです (タスクの gid を指定してください)")
-	ErrPullNoLink        = errors.New("この PR とタスクの結び付けはありません")
+	ErrPullSpec          = i18n.Errorf(tPullSpec)
+	ErrPullNotLinkable   = i18n.Errorf(tPullNotLinkable)
+	ErrPullNotOnGitHub   = i18n.Errorf(tPullNotOnGitHub)
+	ErrGitHubUnreachable = i18n.Errorf(tGitHubUnreachable)
+	ErrGitHubNotInUse    = i18n.Errorf(tGitHubNotInUse)
+	ErrGitHubLoginMoved  = i18n.Errorf(tGitHubLoginMoved)
+	ErrPullFetchedLately = i18n.Errorf(tPullFetchedLately)
+	ErrLinkTask          = i18n.Errorf(tLinkTask)
+	ErrPullNoLink        = i18n.Errorf(tPullNoLink)
 )
 
 // ParsePullSpec reads a pull request as the user or an agent names it: its URL
@@ -244,9 +245,9 @@ func (m *ManualLinks) fetch(ctx context.Context, spec readmodel.PullSpec, agent 
 	case errors.Is(err, readmodel.ErrGitHubGeneration):
 		return fp, ErrGitHubLoginMoved
 	case errors.Is(err, readmodel.ErrTokenRefused):
-		return fp, errors.New(ErrGitHubUnreachable.Error() + " (GitHub がトークンを受け付けません。" + GitHubLoginHelp + ")")
+		return fp, i18n.Errorf(tGitHubUnreachableToken, ErrGitHubUnreachable, textList{tGitHubLoginHelp})
 	case errors.As(err, &rl):
-		return fp, errors.New(ErrGitHubUnreachable.Error() + " (GitHub の上限のため " + rl.Until.Local().Format("15:04") + " まで休みます)")
+		return fp, i18n.Errorf(tGitHubUnreachableLimit, ErrGitHubUnreachable, rl.Until.Local().Format("15:04"))
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return fp, err
 	}

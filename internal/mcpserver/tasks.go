@@ -136,7 +136,7 @@ func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.Cal
 	if err := s.query().FillPRFieldMismatch(ctx, tasks); err != nil {
 		return nil, TasksOutput{}, err
 	}
-	groups, err := s.query().GroupProjectTasks(ctx, f.ProjectGID, grouping, tasks)
+	groups, err := s.query().GroupProjectTasks(ctx, s.Lang, f.ProjectGID, grouping, tasks)
 	if err != nil {
 		return nil, TasksOutput{}, err
 	}

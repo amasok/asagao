@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/plan"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -45,11 +45,14 @@ type ProjectFieldStore interface {
 // before (403).
 type ErrFieldLocked struct{ Project bool }
 
-func (e *ErrFieldLocked) Error() string {
+func (e *ErrFieldLocked) Error() string { return e.Localize(i18n.Default()) }
+
+// Localize writes the error in l.
+func (e *ErrFieldLocked) Localize(l i18n.Lang) string {
 	if e.Project {
-		return "このプロジェクトのカスタムフィールドは変更できません（Asana が 403 を返しました）"
+		return tFieldsLockedProject.In(l)
 	}
-	return "このカスタムフィールドには選択肢を足せません（選択肢の編集が制限されているか、権限がありません。Asana が 403 を返しました）"
+	return tFieldsLockedOptions.In(l)
 }
 
 // refused says, as an error, whether Asana refused custom field changes in workspace
@@ -90,10 +93,10 @@ func (u *FieldOptions) Addable(ctx context.Context, taskGID string, f readmodel.
 		return err
 	}
 	if f.Type != readmodel.CFEnum && f.Type != readmodel.CFMultiEnum {
-		return fmt.Errorf("カスタムフィールド「%s」は選択式ではありません（%s）", f.Name, f.Type)
+		return i18n.Errorf(tFieldNotEnum, f.Name, f.Type)
 	}
 	if !f.Editable {
-		return fmt.Errorf("カスタムフィールド「%s」は変更できません", f.Name)
+		return i18n.Errorf(tFieldNotEditable, f.Name)
 	}
 	ws, err := u.Store.TaskWorkspace(ctx, taskGID)
 	if err == nil && ws == "" { // neither the task's nor its project's is known
@@ -128,7 +131,7 @@ func (u *FieldOptions) ParseAdding(ctx context.Context, taskGID string, f readmo
 			parts = append(parts, fmt.Sprint(e))
 		}
 	default:
-		return FieldValue{}, fmt.Errorf("カスタムフィールド「%s」に設定できない値です: %v", f.Name, input)
+		return FieldValue{}, i18n.Errorf(tFieldBadValue, f.Name, input)
 	}
 	fv := FieldValue{Field: f}
 	var gids []string
@@ -148,7 +151,7 @@ func (u *FieldOptions) ParseAdding(ctx context.Context, taskGID string, f readmo
 		}
 	}
 	if f.Type == readmodel.CFEnum && len(gids)+len(fv.NewOptions) > 1 {
-		return FieldValue{}, fmt.Errorf("カスタムフィールド「%s」には値を 1 つだけ指定してください", f.Name)
+		return FieldValue{}, i18n.Errorf(tFieldOneValue, f.Name)
 	}
 	switch {
 	case f.Type == readmodel.CFEnum && len(gids) == 1:
@@ -168,7 +171,7 @@ func (u *FieldOptions) SetWithNewOption(ctx context.Context, taskGID string, f r
 		return "", err
 	}
 	if fv.Value == nil && len(fv.NewOptions) == 0 {
-		return "", errors.New("選択肢の名前が空です")
+		return "", i18n.Errorf(tOptionNameEmpty)
 	}
 	if f.Type == readmodel.CFMultiEnum {
 		cur, _ := f.Value.([]string)

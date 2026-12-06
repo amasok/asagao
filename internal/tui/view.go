@@ -269,7 +269,7 @@ func (m *Model) renderHeader() string {
 		left += "  " + m.st.headerFilter.Render("[ボード]")
 	}
 	if g := m.list.grouping; g.Kind != groupSection && sc.kind == scopeProject && m.search.query == "" && !m.calendarActive() {
-		left += "  " + m.st.headerFilter.Render("[グループ: "+g.Label()+"]")
+		left += "  " + m.st.headerFilter.Render("[グループ: "+g.Label(m.lang)+"]")
 	}
 	if m.timelineActive() {
 		left += "  " + m.st.headerFilter.Render("[タイムライン]")

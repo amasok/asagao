@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/pullreq"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -91,7 +92,7 @@ func TestPullsQuery(t *testing.T) {
 		details: map[string]readmodel.PullDetail{"gh:b": {Threads: []ghmodel.Thread{{Path: "x"}}}},
 	}
 	q := Query{Pulls: f}
-	if b, err := q.PullBadges(ctx, []string{"1", "2"}, pqNow); err != nil || len(b) != 0 || len(f.asked) != 0 {
+	if b, err := q.PullBadges(ctx, i18n.Ja, []string{"1", "2"}, pqNow); err != nil || len(b) != 0 || len(f.asked) != 0 {
 		t.Fatalf("not in use: %v %v", b, err)
 	}
 	if v, err := q.PullsOfTask(ctx, "1"); err != nil || len(v.Pulls) != 0 {
@@ -102,12 +103,12 @@ func TestPullsQuery(t *testing.T) {
 	if v, err := viaGH.GitHubView(ctx); err != nil || !v.InUse {
 		t.Fatalf("gh's token: %+v %v", v, err)
 	}
-	if b, err := viaGH.PullBadges(ctx, []string{"1"}, pqNow); err != nil || len(b) != 1 {
+	if b, err := viaGH.PullBadges(ctx, i18n.Ja, []string{"1"}, pqNow); err != nil || len(b) != 1 {
 		t.Fatalf("gh's token: badges %v %v", b, err)
 	}
 	f.asked = nil
 	f.view.InUse = true
-	b, err := q.PullBadges(ctx, []string{"1", "2", "3"}, pqNow)
+	b, err := q.PullBadges(ctx, i18n.Ja, []string{"1", "2", "3"}, pqNow)
 	if err != nil || len(f.asked) != 1 || len(b) != 1 || b["1"].Text() != "[PR 要修正 +1]" {
 		t.Fatalf("badges %v, %v, asked %v", b, err, f.asked)
 	}

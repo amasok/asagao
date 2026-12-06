@@ -187,7 +187,9 @@ func (s *Server) status(ctx context.Context) (SyncStatusOutput, error) {
 	if out.Outbox, err = s.query().ListOps(ctx); err != nil {
 		return out, err
 	}
-	if out.LocalOnly, err = s.query().DeskStatus(ctx, s.Now()); err != nil {
+	// returned[].reason is a value of the structured result, which stays English
+	// whatever the server's language (design.md 5).
+	if out.LocalOnly, err = s.query().DeskStatus(ctx, i18n.En, s.Now()); err != nil {
 		return out, err
 	}
 	if gh, err := s.query().GitHubProviderStatus(ctx); err == nil && gh != nil {

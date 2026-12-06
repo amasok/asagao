@@ -2,13 +2,13 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/amasok/asagao/internal/domain/task"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -57,9 +57,11 @@ type QuickAddResult struct {
 	// Tags are the existing tags read from "#name", in the order they were written.
 	Tags []task.TagRef
 
-	// Unread is the token that stopped the reading because it did not resolve, and
-	// UnreadReason says why ("" both when reading stopped at an ordinary word).
-	Unread, UnreadReason string
+	// Unread is the token that stopped the reading because it did not resolve, and why
+	// says why (UnreadReason; the zero reason both when reading stopped at an ordinary
+	// word).
+	Unread string
+	why    reason
 
 	// MidDue is set when the name has a due:<date> word that was not read because it is
 	// not at the end (the TUI used to read it anywhere).
@@ -106,10 +108,33 @@ func ReadQuickAdd(ctx context.Context, st QuickAddStore, line string, now time.T
 
 // Why a @name or #name was not read when nothing in the cache matches it (a name Asana
 // may still know: ReadQuickAddFinding looks those up).
-const (
-	reasonNoUser = "一致するユーザーがいません"
-	reasonNoTag  = "そのタグはありません（新しいタグは作りません）"
+var (
+	reasonNoUser = reason{t: tQuickNoUser}
+	reasonNoTag  = reason{t: tQuickNoTag}
 )
+
+// reason is why a token was not read: a text and its arguments, said in a language later
+// (the zero reason: none).
+type reason struct {
+	t    i18n.Text
+	args []any
+}
+
+func (r reason) none() bool { return r.t == i18n.Text{} }
+
+// is reports whether r is the reason o (without arguments).
+func (r reason) is(o reason) bool { return r.t == o.t }
+
+func (r reason) in(l i18n.Lang) string {
+	if r.none() {
+		return ""
+	}
+	return r.t.F(l, r.args...)
+}
+
+// UnreadReason says, in l, why Unread was not read ("" both when every token was read and
+// when reading stopped at an ordinary word).
+func (r QuickAddResult) UnreadReason(l i18n.Lang) string { return r.why.in(l) }
 
 // NameFinder looks users and tags the cache does not know up in Asana by name (typeahead)
 // and caches what it finds; the counts are how many it added. sync.Syncer satisfies it.
@@ -131,10 +156,10 @@ func ReadQuickAddFinding(ctx context.Context, st QuickAddStore, find NameFinder,
 		}
 		asked[r.Unread] = true
 		var n int
-		switch r.UnreadReason {
-		case reasonNoUser:
+		switch {
+		case r.why.is(reasonNoUser):
 			n, err = find.FindUsers(ctx, r.Unread[1:])
-		case reasonNoTag:
+		case r.why.is(reasonNoTag):
 			n, err = find.FindTags(ctx, r.Unread[1:])
 		default: // several matches, a second assignee, …: Asana would not help
 			return r, nil
@@ -158,21 +183,21 @@ scan:
 		w := halfWidthSign(line[words[end-1][0]:words[end-1][1]])
 		switch {
 		case len(w) > 1 && w[0] == '@':
-			u, isMe, reason := matchUser(w[1:], c)
+			u, isMe, why := matchUser(w[1:], c)
 			switch {
-			case reason == "" && r.Assignee != nil:
-				reason = "担当は 1 人だけ指定できます"
-			case reason == "":
+			case why.none() && r.Assignee != nil:
+				why = reason{t: tQuickOneAssignee}
+			case why.none():
 				r.Assignee, r.AssigneeIsMe = &u, isMe
 				end--
 				continue
 			}
-			r.Unread, r.UnreadReason = w, reason
+			r.Unread, r.why = w, why
 			break scan
 		case len(w) > 1 && w[0] == '#':
-			tag, reason := matchTag(w[1:], c.Tags)
-			if reason != "" {
-				r.Unread, r.UnreadReason = w, reason
+			tag, why := matchTag(w[1:], c.Tags)
+			if !why.none() {
+				r.Unread, r.why = w, why
 				break scan
 			}
 			if !seen[tag.GID] {
@@ -185,12 +210,12 @@ scan:
 			due, err := ParseDue(v, now)
 			if v == "" || err != nil {
 				if explicit { // due:<not a date>
-					r.Unread, r.UnreadReason = w, "日付として読めません"
+					r.Unread, r.why = w, reason{t: tQuickNotDate}
 				}
 				break scan // an ordinary word: the end of the name
 			}
 			if r.Due != "" {
-				r.Unread, r.UnreadReason = w, "期日は 1 つだけ指定できます"
+				r.Unread, r.why = w, reason{t: tQuickOneDue}
 				break scan
 			}
 			r.Due = due
@@ -235,12 +260,12 @@ func ParseQuickAddDates(line string, now time.Time) (r QuickAddResult, kept bool
 		due, err := ParseDue(v, now)
 		if v == "" || err != nil {
 			if explicit {
-				r.Unread, r.UnreadReason = w, "日付として読めません"
+				r.Unread, r.why = w, reason{t: tQuickNotDate}
 			}
 			break
 		}
 		if r.Due != "" {
-			r.Unread, r.UnreadReason = w, "期日は 1 つだけ指定できます"
+			r.Unread, r.why = w, reason{t: tQuickOneDue}
 			break
 		}
 		r.Due, dueAt = due, end-1
@@ -305,11 +330,11 @@ func userKeys(u readmodel.UserContact) []string {
 
 // matchUser finds the user "@q" names: me, or the one user one of whose keys is q, or
 // failing that (and when q is at least minPrefix long), the one user one of whose keys
-// starts with q. reason is why there is none.
-func matchUser(q string, c QuickAddCandidates) (u readmodel.UserRef, isMe bool, reason string) {
+// starts with q. why is why there is none.
+func matchUser(q string, c QuickAddCandidates) (u readmodel.UserRef, isMe bool, why reason) {
 	if strings.EqualFold(q, "me") {
 		if c.MeGID == "" {
-			return u, false, "自分のユーザー情報がありません（先に sync してください）"
+			return u, false, reason{t: tQuickNoMe}
 		}
 		u = readmodel.UserRef{GID: c.MeGID}
 		for _, cu := range c.Users {
@@ -317,7 +342,7 @@ func matchUser(q string, c QuickAddCandidates) (u readmodel.UserRef, isMe bool, 
 				u.Name = displayName(cu)
 			}
 		}
-		return u, true, ""
+		return u, true, reason{}
 	}
 	key := matchKey(q)
 	for _, match := range []func(k string) bool{
@@ -337,7 +362,7 @@ func matchUser(q string, c QuickAddCandidates) (u readmodel.UserRef, isMe bool, 
 		case 0:
 			continue
 		case 1:
-			return readmodel.UserRef{GID: found[0].GID, Name: displayName(found[0])}, found[0].GID == c.MeGID, ""
+			return readmodel.UserRef{GID: found[0].GID, Name: displayName(found[0])}, found[0].GID == c.MeGID, reason{}
 		}
 		names := make([]string, 0, 3)
 		for i, f := range found {
@@ -347,7 +372,7 @@ func matchUser(q string, c QuickAddCandidates) (u readmodel.UserRef, isMe bool, 
 			}
 			names = append(names, displayName(f))
 		}
-		return u, false, fmt.Sprintf("%d 人に一致します: %s", len(found), strings.Join(names, ", "))
+		return u, false, reason{t: tQuickUsersMatch, args: []any{len(found), strings.Join(names, ", ")}}
 	}
 	return u, false, reasonNoUser
 }
@@ -360,8 +385,8 @@ func displayName(u readmodel.UserContact) string {
 }
 
 // matchTag finds the existing tag "#q" names: the one whose name is q, or failing that,
-// the one whose name is q ignoring case and spaces. reason is why there is none.
-func matchTag(q string, tags []readmodel.TagCount) (task.TagRef, string) {
+// the one whose name is q ignoring case and spaces. The reason is why there is none.
+func matchTag(q string, tags []readmodel.TagCount) (task.TagRef, reason) {
 	key := matchKey(q)
 	for _, match := range []func(name string) bool{
 		func(name string) bool { return name == q },
@@ -377,35 +402,35 @@ func matchTag(q string, tags []readmodel.TagCount) (task.TagRef, string) {
 		case 0:
 			continue
 		case 1:
-			return task.TagRef{GID: found[0].GID, Name: found[0].Name}, ""
+			return task.TagRef{GID: found[0].GID, Name: found[0].Name}, reason{}
 		}
-		return task.TagRef{}, fmt.Sprintf("%d 個のタグに一致します", len(found))
+		return task.TagRef{}, reason{t: tQuickTagsMatch, args: []any{len(found)}}
 	}
 	return task.TagRef{}, reasonNoTag
 }
 
 // Read says what was read, for a status line or the CLI's output: "担当: 花子 / 期日:
 // 2026-11-19 / タグ: #買い物", or "" when nothing was. Names from Asana pass termsafe.
-func (r QuickAddResult) Read() string {
+func (r QuickAddResult) Read(l i18n.Lang) string {
 	var parts []string
 	if r.Assignee != nil {
 		name := termsafe.String(r.Assignee.Name)
 		if r.AssigneeIsMe {
-			name = "自分"
+			name = tQuickMe.In(l)
 		} else if name == "" {
 			name = r.Assignee.GID
 		}
-		parts = append(parts, "担当: "+name)
+		parts = append(parts, tQuickAssignee.F(l, name))
 	}
 	if r.Due != "" {
-		parts = append(parts, "期日: "+r.Due)
+		parts = append(parts, tQuickDue.F(l, r.Due))
 	}
 	if len(r.Tags) > 0 {
 		names := make([]string, len(r.Tags))
 		for i, t := range r.Tags {
 			names[i] = "#" + termsafe.String(t.Name)
 		}
-		parts = append(parts, "タグ: "+strings.Join(names, " "))
+		parts = append(parts, tQuickTags.F(l, strings.Join(names, " ")))
 	}
 	return strings.Join(parts, " / ")
 }
@@ -413,30 +438,29 @@ func (r QuickAddResult) Read() string {
 // Problem says which token was not read and why ("" when every token was read), as
 // "「@ta」は読めませんでした（2 人に一致します: …）。名前に残しました", and that a due:
 // in the middle of the name is not read.
-func (r QuickAddResult) Problem() string {
+func (r QuickAddResult) Problem(l i18n.Lang) string {
 	var parts []string
 	if r.Unread != "" {
-		parts = append(parts, fmt.Sprintf("「%s」は読めませんでした（%s）。名前に残しました",
-			termsafe.String(r.Unread), termsafe.String(r.UnreadReason)))
+		parts = append(parts, tQuickUnread.F(l, termsafe.String(r.Unread), termsafe.String(r.UnreadReason(l))))
 	}
 	if r.MidDue {
-		parts = append(parts, "名前の途中の due: は読みません（末尾に書いてください）")
+		parts = append(parts, tQuickMidDue.In(l))
 	}
-	return strings.Join(parts, "。")
+	return strings.Join(parts, tQuickSep.In(l))
 }
 
 // Summary is Read and Problem together, in parentheses after a message ("" when both are
 // empty): "（担当: 自分 / 期日: 2026-11-19。「#x」は読めませんでした（…）。名前に残しました）".
-func (r QuickAddResult) Summary() string {
+func (r QuickAddResult) Summary(l i18n.Lang) string {
 	var parts []string
-	if s := r.Read(); s != "" {
+	if s := r.Read(l); s != "" {
 		parts = append(parts, s)
 	}
-	if s := r.Problem(); s != "" {
+	if s := r.Problem(l); s != "" {
 		parts = append(parts, s)
 	}
 	if len(parts) == 0 {
 		return ""
 	}
-	return "（" + strings.Join(parts, "。") + "）"
+	return tQuickSummary.F(l, strings.Join(parts, tQuickSep.In(l)))
 }

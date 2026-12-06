@@ -7,6 +7,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // Where a write goes (Issue #108): the use cases ask route which place a gid belongs to and
@@ -38,8 +39,11 @@ type ReadOnlyPlaceError struct {
 	GID   string
 }
 
-func (e *ReadOnlyPlaceError) Error() string {
-	return fmt.Sprintf("%s のものは読み取りだけです (%s は変えられません)", placeTitle(e.Place), e.GID)
+func (e *ReadOnlyPlaceError) Error() string { return e.Localize(i18n.Default()) }
+
+// Localize writes the error in l.
+func (e *ReadOnlyPlaceError) Localize(l i18n.Lang) string {
+	return tReadOnlyPlace.F(l, placeTitle(e.Place), e.GID)
 }
 
 func (e *ReadOnlyPlaceError) Unwrap() error { return ErrReadOnlyPlace }
@@ -118,20 +122,21 @@ func (p DeskPlaced) Note() string {
 	return note
 }
 
-// Said says it for a person, in Japanese.
-func (p DeskPlaced) Said() string {
-	where := "「" + p.ProjectName + "」"
-	if p.SectionName != "" {
-		where += "の「" + p.SectionName + "」"
+// Said says it for a person, in l.
+func (p DeskPlaced) Said(l i18n.Lang) string {
+	switch {
+	case p.InAsana && p.SectionName != "":
+		return tPlacedInAsanaSection.F(l, p.ProjectName, p.SectionName)
+	case p.InAsana:
+		return tPlacedInAsana.F(l, p.ProjectName)
+	case p.AlsoInAsana && p.SectionName != "":
+		return tPlacedLocalSectionAlso.F(l, p.ProjectName, p.SectionName)
+	case p.AlsoInAsana:
+		return tPlacedLocalAlso.F(l, p.ProjectName)
+	case p.SectionName != "":
+		return tPlacedLocalSection.F(l, p.ProjectName, p.SectionName)
 	}
-	if p.InAsana {
-		return "Asana のプロジェクト" + where + "に手元のタスクとして置きました（Asana には送りません）"
-	}
-	said := "手元のプロジェクト" + where + "に置きました"
-	if p.AlsoInAsana {
-		said += "。同じ名前の Asana のプロジェクトもあります。そちらに置くなら gid で指定してください"
-	}
-	return said
+	return tPlacedLocal.F(l, p.ProjectName)
 }
 
 // wrote is the result of a write to place p of gids.

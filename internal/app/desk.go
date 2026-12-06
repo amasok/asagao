@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/project"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -128,10 +129,12 @@ type DeskUnsupportedError struct {
 	Fields []string
 	Op     string
 	Msg    string
-	CLI    string // Msg in the CLI's words (CLIText); "" for Msg itself
-	// TUI is Msg in the TUI's words (Japanese, saying why) for the refusals of CreateHere,
-	// its quick add; "": the TUI says only that local-only data cannot.
-	TUI string
+	// CLI is Msg in the CLI's words (CLIText, an i18n.Errorf said in the CLI's language);
+	// nil for Msg itself.
+	CLI error
+	// TUI is Msg in the TUI's words (saying why, TUIText) for the refusals of CreateHere,
+	// its quick add; nil: the TUI says only that local-only data cannot.
+	TUI error
 }
 
 func (e *DeskUnsupportedError) Error() string {
@@ -158,47 +161,55 @@ func (e *DeskUnsupportedError) Unwrap() error { return ErrDeskUnsupported }
 
 // CLIText is the refusal in the CLI's words (Issue #118): Error names MCP's tools
 // (send_to_asana, ...), which the CLI does not have.
-func (e *DeskUnsupportedError) CLIText() string {
+func (e *DeskUnsupportedError) CLIText(l i18n.Lang) string {
 	switch {
 	case e.Msg != "":
-		if e.CLI != "" {
-			return e.CLI
+		if e.CLI != nil {
+			return i18n.Message(l, e.CLI)
 		}
 		return e.Msg
 	case len(e.Fields) > 0:
-		what, kind, send := "タスク", capability.Task, "task send"
+		kind, t := capability.Task, tDeskTaskFields
 		if e.What == "project" {
-			what, kind, send = "プロジェクト", capability.Project, "project send"
+			kind, t = capability.Project, tDeskProjectFields
 		}
 		supported := Capabilities(gid.PlaceDesk).Fields(kind)
-		return fmt.Sprintf("手元の%s %s には %s を設定できません（使えるのは %s）。先に %s で Asana に上げてください",
-			what, e.GID, cliFields(kind, e.Fields), cliFields(kind, supported), send)
+		return t.F(l, e.GID, cliFields(l, kind, e.Fields), cliFields(l, kind, supported))
 	default:
-		return fmt.Sprintf("この操作は Asana のデータにだけ使えます。%s は手元だけのデータです（先に task send か project send で Asana に上げてください）", e.GID)
+		return tDeskAsanaOnly.F(l, e.GID)
 	}
 }
 
-// cliTaskFields and cliProjectFields are the fields as the CLI says them: the flag that
-// sets one, else its name in Japanese (not MCP's arguments: due_on, start_on, ...).
-var (
-	cliTaskFields = map[string]string{
-		capability.FieldName: "名前", capability.FieldNotes: "--notes", capability.FieldCompleted: "完了 (complete / reopen)",
-		capability.FieldDueOn: "--due", capability.FieldStartOn: "--start",
-		capability.FieldAssignee: "担当者", capability.FieldTags: "タグ", capability.FieldFollowers: "フォロワー",
-		capability.FieldLiked: "いいね", capability.FieldProjects: "ほかのプロジェクト", capability.FieldResourceSubtype: "種類",
-		capability.FieldCustomType: "カスタムタイプ", capability.FieldCustomTypeStatus: "カスタムタイプのステータス",
-		capability.FieldApprovalStatus: "承認の状態", capability.FieldDependencies: "依存関係（待つタスク）",
-		capability.FieldDependents: "依存関係（待たれるタスク）", capability.FieldCustomFields: "カスタムフィールド",
+// TUIText is the refusal in the TUI's words, in l ("" when it has none: the TUI then says
+// only that local-only data cannot).
+func (e *DeskUnsupportedError) TUIText(l i18n.Lang) string {
+	if e.TUI == nil {
+		return ""
 	}
-	cliProjectFields = map[string]string{
-		capability.FieldName: "--name", capability.FieldNotes: "--notes", capability.FieldColor: "--color",
-		capability.FieldArchived: "アーカイブ (project archive)", capability.FieldOwner: "--owner", capability.FieldMembers: "メンバー",
-		capability.FieldDueOn: "--due", capability.FieldStartOn: "--start",
+	return i18n.Message(l, e.TUI)
+}
+
+// cliTaskFields and cliProjectFields are the fields as the CLI says them: the flag that
+// sets one, else its name in words (not MCP's arguments: due_on, start_on, ...).
+var (
+	cliTaskFields = map[string]i18n.Text{
+		capability.FieldName: tFieldName, capability.FieldNotes: tFlagNotes, capability.FieldCompleted: tFieldCompleted,
+		capability.FieldDueOn: tFlagDue, capability.FieldStartOn: tFlagStart,
+		capability.FieldAssignee: tFieldAssignee, capability.FieldTags: tFieldTags, capability.FieldFollowers: tFieldFollowers,
+		capability.FieldLiked: tFieldLiked, capability.FieldProjects: tFieldProjects, capability.FieldResourceSubtype: tFieldSubtype,
+		capability.FieldCustomType: tFieldCustomType, capability.FieldCustomTypeStatus: tFieldCustomTypeStatus,
+		capability.FieldApprovalStatus: tFieldApproval, capability.FieldDependencies: tFieldDependencies,
+		capability.FieldDependents: tFieldDependents, capability.FieldCustomFields: tFieldCustomFields,
+	}
+	cliProjectFields = map[string]i18n.Text{
+		capability.FieldName: tFlagName, capability.FieldNotes: tFlagNotes, capability.FieldColor: tFlagColor,
+		capability.FieldArchived: tFieldArchived, capability.FieldOwner: tFlagOwner, capability.FieldMembers: tFieldMembers,
+		capability.FieldDueOn: tFlagDue, capability.FieldStartOn: tFlagStart,
 	}
 )
 
-// cliFields is fields of kind k as the CLI says them, joined.
-func cliFields(k capability.Kind, fields []string) string {
+// cliFields is fields of kind k as the CLI says them in l, joined.
+func cliFields(l i18n.Lang, k capability.Kind, fields []string) string {
 	words := cliTaskFields
 	if k == capability.Project {
 		words = cliProjectFields
@@ -206,35 +217,70 @@ func cliFields(k capability.Kind, fields []string) string {
 	out := make([]string, len(fields))
 	for i, f := range fields {
 		if w, ok := words[f]; ok {
-			out[i] = w
+			out[i] = w.In(l)
 		} else {
 			out[i] = f
 		}
 	}
-	return strings.Join(out, "、")
+	return strings.Join(out, tListSep.In(l))
+}
+
+// fieldWords is cliFields as an argument of i18n.Errorf: it is an error only so that the
+// error writes it in the language of whoever shows it (Localize).
+type fieldWords struct {
+	kind   capability.Kind
+	fields []string
+}
+
+func (f fieldWords) Error() string               { return f.Localize(i18n.Default()) }
+func (f fieldWords) Localize(l i18n.Lang) string { return cliFields(l, f.kind, f.fields) }
+
+// joined is items (data: names) joined by sep in the language of whoever shows it, as an
+// argument of i18n.Errorf (as fieldWords).
+type joined struct {
+	items []string
+	sep   i18n.Text
+}
+
+func (j joined) Error() string               { return j.Localize(i18n.Default()) }
+func (j joined) Localize(l i18n.Lang) string { return strings.Join(j.items, j.sep.In(l)) }
+
+// textList is words joined, as an argument of i18n.Errorf (as fieldWords).
+type textList []i18n.Text
+
+func (t textList) Error() string { return t.Localize(i18n.Default()) }
+func (t textList) Localize(l i18n.Lang) string {
+	out := make([]string, len(t))
+	for i, w := range t {
+		out[i] = w.In(l)
+	}
+	return strings.Join(out, tListSep.In(l))
 }
 
 // CLIWorded is an error whose own words are MCP's (its tools and arguments, in English):
-// CLIText says it in the CLI's (Japanese, its commands and flags). The CLI shows that
-// instead (Issue #118).
+// CLIText says it in the CLI's (its commands and flags), in l. The CLI shows that instead
+// (Issue #118).
 type CLIWorded interface {
 	error
-	CLIText() string
+	CLIText(l i18n.Lang) string
 }
 
 // wordedError is an error with words for the CLI (CLIWorded), still matching what err
-// matches.
+// matches. msg is MCP's words (English, as MCP's tools are); cli is an i18n.Errorf, said
+// in the CLI's language.
 type wordedError struct {
-	msg, cli string
-	err      error
+	msg string
+	cli error
+	err error
 }
 
-func (e *wordedError) Error() string   { return e.msg }
-func (e *wordedError) CLIText() string { return e.cli }
-func (e *wordedError) Unwrap() error   { return e.err }
+func (e *wordedError) Error() string              { return e.msg }
+func (e *wordedError) CLIText(l i18n.Lang) string { return i18n.Message(l, e.cli) }
+func (e *wordedError) Unwrap() error              { return e.err }
 
-// worded is the error msg (MCP's words), cli in the CLI's, wrapping err (nil: none).
-func worded(err error, cli, msg string) error {
+// worded is the error msg (MCP's words), cli in the CLI's (an i18n.Errorf), wrapping err
+// (nil: none).
+func worded(err error, cli error, msg string) error {
 	return &wordedError{msg: msg, cli: cli, err: err}
 }
 
@@ -250,8 +296,8 @@ func needOp(op capability.Op, name string, gids ...string) error {
 }
 
 // deskCross is the refusal of an operation across the desk and Asana: cli is it in the
-// CLI's words (CLIText).
-func deskCross(cli, format string, args ...any) error {
+// CLI's words (CLIText, an i18n.Errorf).
+func deskCross(cli error, format string, args ...any) error {
 	return &DeskUnsupportedError{Msg: fmt.Sprintf(format, args...), CLI: cli}
 }
 
@@ -263,11 +309,14 @@ type DeskNotSavedError struct {
 	Path string
 }
 
-func (e *DeskNotSavedError) Error() string {
+func (e *DeskNotSavedError) Error() string { return e.Localize(i18n.Default()) }
+
+// Localize writes the error in l.
+func (e *DeskNotSavedError) Localize(l i18n.Lang) string {
 	if e.Path == "" {
-		return "保存できませんでした (" + e.Err.Error() + ")"
+		return tDeskNotSaved.F(l, i18n.Message(l, e.Err))
 	}
-	return "保存できませんでした (" + e.Err.Error() + ")。内容は " + e.Path + " に残しました"
+	return tDeskNotSavedKept.F(l, i18n.Message(l, e.Err), e.Path)
 }
 
 func (e *DeskNotSavedError) Unwrap() error { return e.Err }
@@ -462,7 +511,7 @@ func (d *Desk) UpdateTask(ctx context.Context, g string, c desk.TaskChanges) (De
 	}
 	before, err := d.Store.DeskUpdateTask(ctx, g, c, d.By, now, keep)
 	if keepErr != nil {
-		return DeskSaved{}, fmt.Errorf("上書きされる内容を書き残せなかったため、保存していません: %w", keepErr)
+		return DeskSaved{}, i18n.Errorf(tDeskKeepFailed, keepErr)
 	}
 	if err != nil {
 		return DeskSaved{}, d.notSaved(g, "task", deskChanges(c), err, now)
@@ -533,7 +582,7 @@ func (d *Desk) notSaved(g, what string, content any, err error, now time.Time) e
 		At: deskTime(now), By: d.By, Kind: "not_saved", What: what, GID: g, Reason: err.Error(), Given: content,
 	})
 	if kerr != nil {
-		return fmt.Errorf("%w (書き残すこともできませんでした: %v)", &DeskNotSavedError{Err: err}, kerr)
+		return i18n.Errorf(tDeskNotKeptEither, &DeskNotSavedError{Err: err}, kerr)
 	}
 	return &DeskNotSavedError{Err: err, Path: path}
 }

@@ -2,11 +2,10 @@ package app
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"strings"
 	"time"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
@@ -26,7 +25,7 @@ func PickTemplate[T any](list []T, key string, gid, name func(T) string) (T, err
 	var zero T
 	key = strings.TrimSpace(key)
 	if key == "" {
-		return zero, errors.New("テンプレートが指定されていません")
+		return zero, i18n.Errorf(tTemplateNone)
 	}
 	for _, t := range list {
 		if gid(t) == key {
@@ -49,11 +48,11 @@ func PickTemplate[T any](list []T, key string, gid, name func(T) string) (T, err
 	case 1:
 		return found[0], nil
 	case 0:
-		return zero, fmt.Errorf("テンプレート「%s」が見つかりません", termsafe.String(key))
+		return zero, i18n.Errorf(tTemplateNotFound, termsafe.String(key))
 	}
 	names := make([]string, len(found))
 	for i, t := range found {
 		names[i] = name(t)
 	}
-	return zero, fmt.Errorf("テンプレート「%s」に当てはまるものが複数あります: %s", termsafe.String(key), strings.Join(names, " / "))
+	return zero, i18n.Errorf(tTemplateAmbiguous, termsafe.String(key), strings.Join(names, " / "))
 }

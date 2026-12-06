@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
 )
@@ -161,7 +162,7 @@ func TestPlacedFieldsGroupsAndBoard(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.run(h.m.loadTasks())
-	if cols := h.columns(); !slices.Contains(cols, app.UnusableOptionGroup+" *") {
+	if cols := h.columns(); !slices.Contains(cols, app.UnusableOptionGroup(i18n.Ja)+" *") {
 		t.Errorf("columns %v", cols)
 	}
 }

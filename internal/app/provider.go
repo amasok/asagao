@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -218,12 +219,15 @@ func loginProblem(err error) bool {
 	return errors.Is(err, readmodel.ErrTokenRefused) || errors.Is(err, readmodel.ErrNotLoggedIn)
 }
 
+// connectMessage is why place p could not be synced, as the sync's result keeps it: in the
+// language of the moment (readmodel.PlaceSyncResult.Error is a string).
 func connectMessage(p gid.Place, err error) string {
+	l := i18n.Default()
 	if errors.Is(err, readmodel.ErrTokenRefused) {
-		return "GitHub がトークンを受け付けません (asagao auth login --provider github でログインし直してください)"
+		return tGitHubTokenRefused.In(l)
 	}
 	if errors.Is(err, readmodel.ErrNotLoggedIn) {
-		return "GitHub にログインしていません (asagao auth login --provider github でログインします)"
+		return tGitHubNotLoggedIn.In(l)
 	}
-	return "GitHub につながりません: " + err.Error()
+	return tGitHubCannotConnect.F(l, i18n.Message(l, err))
 }

@@ -2,8 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/amasok/asagao/internal/domain/task"
@@ -23,7 +21,7 @@ func (t *Tasks) resolveKind(ctx context.Context, gid string, in UpdateTaskInput,
 			return nil
 		}
 		if gid == "" {
-			return &FieldError{Field: field, Err: errors.New("カスタムタイプは、タスクを指定して設定してください")}
+			return &FieldError{Field: field, Err: i18n.Errorf(tCustomTypeNeedsTask)}
 		}
 		k, err := t.Store.TaskKind(ctx, gid)
 		if err != nil {
@@ -46,7 +44,7 @@ func (t *Tasks) resolveKind(ctx context.Context, gid string, in UpdateTaskInput,
 				setType(c)
 				err = nil
 			} else if len(kind.Choices) > 0 {
-				err = fmt.Errorf("%w（カスタムタイプ: %s）", err, customTypeNames(kind.Choices))
+				err = i18n.Errorf(tSubtypeOrCustom, err, customTypeNames(kind.Choices))
 			}
 		} else if err == nil {
 			u.Subtype = &v
@@ -64,10 +62,10 @@ func (t *Tasks) resolveKind(ctx context.Context, gid string, in UpdateTaskInput,
 			return &FieldError{Field: "custom_type", Err: noCustomType(*in.CustomType, kind.Choices)}
 		}
 		if u.Subtype != nil && *u.Subtype != task.SubtypeCustom {
-			return &FieldError{Field: "custom_type", Err: fmt.Errorf("種類「%s」とカスタムタイプは同時に指定できません", task.SubtypeLabel(i18n.Ja, *u.Subtype))}
+			return &FieldError{Field: "custom_type", Err: i18n.Errorf(tSubtypeAndCustom, subtypeWord(*u.Subtype))}
 		}
 		if u.CustomType != nil && *u.CustomType != c.GID {
-			return &FieldError{Field: "custom_type", Err: fmt.Errorf("種類に「%s」、カスタムタイプに「%s」と、違う種類が指定されています", u.CustomTypeName, c.Name)}
+			return &FieldError{Field: "custom_type", Err: i18n.Errorf(tTwoKinds, u.CustomTypeName, c.Name)}
 		}
 		setType(c)
 	}
@@ -82,7 +80,7 @@ func (t *Tasks) resolveKind(ctx context.Context, gid string, in UpdateTaskInput,
 			typ = kind.Type.GID
 		}
 		if typ == "" {
-			return &FieldError{Field: "custom_type_status_option", Err: errors.New("カスタムタイプのタスクではないため、ステータスは設定できません（先に種類をカスタムタイプにしてください）")}
+			return &FieldError{Field: "custom_type_status_option", Err: i18n.Errorf(tStatusNeedsCustom)}
 		}
 		var statuses []readmodel.CustomTypeStatusView
 		for _, c := range kind.Choices {
@@ -134,18 +132,25 @@ func customTypeNames(types []readmodel.CustomTypeView) string {
 
 func noCustomType(arg string, types []readmodel.CustomTypeView) error {
 	if len(types) == 0 {
-		return fmt.Errorf("カスタムタイプ %q が見つかりません（このタスクのプロジェクトにはカスタムタイプがありません。同期すると取得します）", arg)
+		return i18n.Errorf(tNoCustomTypes, arg)
 	}
-	return fmt.Errorf("カスタムタイプ %q が見つかりません。%s のどれかを指定してください", arg, customTypeNames(types))
+	return i18n.Errorf(tNoCustomType, arg, customTypeNames(types))
 }
 
 func noCustomStatus(arg string, statuses []readmodel.CustomTypeStatusView) error {
 	if len(statuses) == 0 {
-		return fmt.Errorf("ステータス %q が見つかりません（この種類のステータスがまだ取得されていません。同期すると取得します）", arg)
+		return i18n.Errorf(tNoCustomStatuses, arg)
 	}
 	var names []string
 	for _, s := range statuses {
 		names = append(names, s.Name)
 	}
-	return fmt.Errorf("ステータス %q はこの種類にありません。%s のどれかを指定してください", arg, strings.Join(names, " / "))
+	return i18n.Errorf(tNoCustomStatus, arg, strings.Join(names, " / "))
 }
+
+// subtypeWord is a task's type (resource_subtype) as its name, as an argument of
+// i18n.Errorf: written in the language of whoever shows the error.
+type subtypeWord string
+
+func (s subtypeWord) Error() string               { return s.Localize(i18n.Default()) }
+func (s subtypeWord) Localize(l i18n.Lang) string { return task.SubtypeLabel(l, string(s)) }

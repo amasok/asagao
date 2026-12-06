@@ -8,6 +8,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -21,7 +22,7 @@ func TestDeskPlacedThroughUseCases(t *testing.T) {
 	if r.Placed == nil || !r.Placed.InAsana || r.Placed.ProjectName != "新居" || r.Placed.SectionName != "家具" {
 		t.Fatalf("placed: %+v", r.Placed)
 	}
-	if s := r.Placed.Said(); s != "Asana のプロジェクト「新居」の「家具」に手元のタスクとして置きました（Asana には送りません）" {
+	if s := r.Placed.Said(i18n.Ja); s != "Asana のプロジェクト「新居」の「家具」に手元のタスクとして置きました（Asana には送りません）" {
 		t.Errorf("said %q", s)
 	}
 	if n := r.Placed.Note(); !strings.Contains(n, `placed in Asana project "新居" as a local-only task`) {
@@ -85,7 +86,7 @@ func TestDeskPlacedThroughUseCases(t *testing.T) {
 	e.must(err)
 	r, err = e.tasks().Create(e.ctx, app.CreateTaskInput{Name: "x", LocalOnly: true, Project: "新居"})
 	e.must(err)
-	if r.Placed == nil || r.Placed.InAsana || !r.Placed.AlsoInAsana || !strings.Contains(r.Placed.Said(), "同じ名前の Asana のプロジェクトもあります") {
+	if r.Placed == nil || r.Placed.InAsana || !r.Placed.AlsoInAsana || !strings.Contains(r.Placed.Said(i18n.Ja), "同じ名前の Asana のプロジェクトもあります") {
 		t.Errorf("both: %+v", r.Placed)
 	}
 	// The Asana one by its gid.
@@ -141,7 +142,7 @@ func TestDeskPlacedHere(t *testing.T) {
 	for _, in := range []app.CreateHereInput{{Name: "x", Project: "p1", Section: offline, Local: true}, {Name: "x", Parent: unsent, Local: true}} {
 		_, err := e.tasks().CreateHere(e.ctx, in)
 		var u *app.DeskUnsupportedError
-		if !errors.As(err, &u) || !strings.Contains(u.TUI, "まだ Asana に送っていない") {
+		if !errors.As(err, &u) || !strings.Contains(u.TUIText(i18n.Ja), "まだ Asana に送っていない") {
 			t.Errorf("%+v: %v", in, err)
 		}
 	}

@@ -2,11 +2,11 @@ package app
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/desk"
 	idgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 
 	"github.com/amasok/asagao/internal/domain/project"
 )
@@ -155,10 +155,10 @@ type asanaProjects struct{ p *Projects }
 func (a asanaProjects) updateProject(ctx context.Context, gid string, u ProjectUpdate) error {
 	p := a.p
 	if u.Name != nil {
-		return &FieldError{Field: "name", Err: errors.New("Asana のプロジェクトの名前はここでは変えられません")}
+		return &FieldError{Field: "name", Err: i18n.Errorf(tProjectNameHere)}
 	}
 	if u.Archived != nil {
-		return &FieldError{Field: "archived", Err: errors.New("Asana のプロジェクトのアーカイブはここでは変えられません")}
+		return &FieldError{Field: "archived", Err: i18n.Errorf(tProjectArchiveHere)}
 	}
 	changes := map[string]any{}
 	for key, v := range map[string]*string{"owner": u.Owner, "start_on": u.StartOn, "due_on": u.DueOn, "color": u.Color} {
