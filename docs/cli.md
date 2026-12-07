@@ -97,7 +97,7 @@ asagao search 手順 --where local
 | `task project <gid> --add <プロジェクト> --remove <プロジェクト>` | ほかのプロジェクトに追加 / 外す |
 | `task duplicate <gid> [--name]` | 複製（サブタスク・添付・フォロワーも。`--name` を省くと「<元の名前> のコピー」） |
 | `task attach <gid> <ファイル>` | ファイルを添付（100MB まで） |
-| `task field <gid> <フィールド> [値] [--clear] [--add-option] [--append <文字列>] [--dry-run] [--confirm <札>]` | カスタムフィールドを設定（`--add-option` は、選択式に無い選択肢なら足して設定する。名前が完全に一致しないものは足す）。`--append` はテキストのフィールドに追記、`--dry-run` は前・後と確認札を出し、`--confirm` は前と後が確かめたときのままのときだけ書く（[追記と確認札](#追記と確認札task-field)） |
+| `task field <gid> <フィールド> [値] [--clear] [--add-option] [--append <文字列> [--separator newline]] [--dry-run] [--confirm <札>]` | カスタムフィールドを設定（`--add-option` は、選択式に無い選択肢なら足して設定する。名前が完全に一致しないものは足す）。`--append` はテキストのフィールドに追記（`--separator newline` で改行で区切る）、`--dry-run` は前・後と確認札を出し、`--confirm` は前と後が確かめたときのままのときだけ書く（[追記と確認札](#追記と確認札task-field)） |
 | `task type <gid> <task\|milestone\|approval\|カスタムタイプ名>` | 種類を変える（プロジェクトの[カスタムタイプ](features.md#カスタムタイプ)も名前で選べる） |
 | `task status <gid> <ステータス>` | カスタムタイプのタスクのステータスを変える（選べるものは `task show` に出る） |
 
@@ -121,7 +121,7 @@ $ asagao task field 1209000000000031 PR --append https://github.com/o/r/pull/2 -
 「PR」に追記しました: https://github.com/o/r/pull/1 https://github.com/o/r/pull/2（Asana に送信しました）
 ```
 
-- `--append` はテキストのフィールドだけ。半角空白で区切って足し、すでにあれば何もしません。送る直前の Asana の値に足すので、ほかの人が足したものを消しません。1 KiB まで、改行・制御文字・見えない文字は断ります。値の引数・`--clear`・`--add-option` とは一緒に使えません。
+- `--append` はテキストのフィールドだけ。半角空白で区切って足し（`--separator newline` なら改行で区切って、1 行に 1 つずつ並べる）、すでにあれば何もしません。すでにあるかは、区切りの選び方によらず、空白と改行のどちらで区切られていても見ます。`--separator` は `space`（省いたとき）か `newline` で、`--append` なしでは断ります。送る直前の Asana の値に足すので、ほかの人が足したものを消しません。1 KiB まで、改行・制御文字・見えない文字は断ります。値の引数・`--clear`・`--add-option` とは一緒に使えません。
 - `--dry-run` は、いつもの「行われる変更」に、前・後・確認札を足して出します。`--json` では `dry_run`・`planned` に加えて `changes`（MCP の `update_task` の `dry_run.changes` と同じ形）と `confirm`。変わらない（`unchanged`）だけなら札は出ず、まだ送っていない変更があるフィールド（`unsent`）も札は出ません（sync してからやり直します）。
 - `--confirm` は、前か後が確かめたときと違えば何も書かずに「前か後が確かめたときと違います（誰かが変えたか、引数が違います）。--dry-run からやり直してください」で終わります。書いたあと、送る直前の Asana の値が確かめた前と違えば送らずに捨て、理由を出して終了コード 1 で終わります。オフラインなら積むだけで、次の同期で同じく比べます。`--confirm ""` のような空の札と、`--dry-run` と一緒の `--confirm` は断ります。
 - 札は確かめる呼び出しと書く呼び出しが別のプロセスでも使えます。札が何を守り、何を守らないか（利用者が承認した証ではない）は [カスタムフィールドに追記する・前と後を確かめてから書く](agents.md#カスタムフィールドに追記する前と後を確かめてから書く) にあります。

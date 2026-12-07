@@ -27,26 +27,26 @@ func TestAttackResolveAppendsInputs(t *testing.T) {
 		"1025 byte": strings.Repeat("x", outbox.MaxAppendBytes+1),
 	} {
 		var fe *app.FieldError
-		if _, err := rel.ResolveAppends(e.ctx, "t1", map[string]string{"メモ欄": in}); !errors.As(err, &fe) || fe.Field != "append_custom_fields" {
+		if _, err := rel.ResolveAppends(e.ctx, "t1", "", map[string]string{"メモ欄": in}); !errors.As(err, &fe) || fe.Field != "append_custom_fields" {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if _, err := rel.ResolveAppends(e.ctx, "t1", map[string]string{"nosuch": "x"}); err == nil {
+	if _, err := rel.ResolveAppends(e.ctx, "t1", "", map[string]string{"nosuch": "x"}); err == nil {
 		t.Error("unknown field: no error")
 	}
 	for _, name := range []string{"優先度", "見積もり", "担当者"} {
-		if _, err := rel.ResolveAppends(e.ctx, "t1", map[string]string{name: "x"}); !errors.Is(err, outbox.ErrAppendNotText) {
+		if _, err := rel.ResolveAppends(e.ctx, "t1", "", map[string]string{name: "x"}); !errors.Is(err, outbox.ErrAppendNotText) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	// By gid too.
-	if got, err := rel.ResolveAppends(e.ctx, "t1", map[string]string{"cf3": " x "}); err != nil || len(got) != 1 || got[0].Append != "x" {
+	if got, err := rel.ResolveAppends(e.ctx, "t1", "", map[string]string{"cf3": " x "}); err != nil || len(got) != 1 || got[0].Append != "x" {
 		t.Errorf("by gid: %+v, %v", got, err)
 	}
-	if got, err := rel.ResolveAppends(e.ctx, "t1", nil); err != nil || got != nil {
+	if got, err := rel.ResolveAppends(e.ctx, "t1", "", nil); err != nil || got != nil {
 		t.Errorf("empty: %+v, %v", got, err)
 	}
-	if _, err := rel.ResolveAppends(e.ctx, "local:zzz", map[string]string{"メモ欄": "x"}); err == nil {
+	if _, err := rel.ResolveAppends(e.ctx, "local:zzz", "", map[string]string{"メモ欄": "x"}); err == nil {
 		t.Error("a task that does not exist: no error")
 	}
 }
@@ -55,7 +55,7 @@ func TestAttackPlanAppendOverTheLimit(t *testing.T) {
 	e := confirmEnv(t)
 	rel := e.relations()
 	long := strings.Repeat("y", 1023) // "A" + " " + 1023 = 1025
-	f, err := rel.ResolveAppends(e.ctx, "t1", map[string]string{"メモ欄": long})
+	f, err := rel.ResolveAppends(e.ctx, "t1", "", map[string]string{"メモ欄": long})
 	e.must(err)
 	var fe *app.FieldError
 	if _, err := rel.PlanFields(e.ctx, "t1", f); !errors.As(err, &fe) {
@@ -63,7 +63,7 @@ func TestAttackPlanAppendOverTheLimit(t *testing.T) {
 	}
 	e.noOutbox()
 	ok := strings.Repeat("y", 1022) // exactly 1024
-	f, err = rel.ResolveAppends(e.ctx, "t1", map[string]string{"メモ欄": ok})
+	f, err = rel.ResolveAppends(e.ctx, "t1", "", map[string]string{"メモ欄": ok})
 	e.must(err)
 	p, err := rel.PlanFields(e.ctx, "t1", f)
 	if err != nil || p.Confirm == "" {
@@ -202,7 +202,7 @@ func TestAttackConfirmTokenSurvivesJSONLookalikes(t *testing.T) {
 	seen := map[string]string{}
 	for _, v := range []string{`B`, `B","x`, `B"],["cf3","append","A","A B`, "B\\", `B\"`, "あ"} {
 		in := map[string]string{"メモ欄": v}
-		f, err := e.relations().ResolveAppends(e.ctx, "t1", in)
+		f, err := e.relations().ResolveAppends(e.ctx, "t1", "", in)
 		if err != nil {
 			continue // refused inputs are fine
 		}

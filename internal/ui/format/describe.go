@@ -106,7 +106,7 @@ func init() {
 		if p.Value == nil {
 			return tDescClearField.F(l, p.FieldName)
 		}
-		return tDescSetField.F(l, p.FieldName, clip(p.Display, 40))
+		return tDescSetField.F(l, p.FieldName, clip(OneLineValue(p.Display), 40))
 	})
 	describe(outbox.KindCreateStatus, func(l i18n.Lang, _ outbox.Op, p outbox.CreateStatus) string {
 		if p.Title == "" {

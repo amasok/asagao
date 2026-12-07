@@ -337,7 +337,7 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 				return writeResult{}, "", err
 			}
 			if ff.appending { // to a text field's value (Issue #165)
-				fvs, err := relationUseCases(st).ResolveAppends(ctx, args[0], map[string]string{args[1]: ff.add})
+				fvs, err := relationUseCases(st).ResolveAppends(ctx, args[0], ff.sep, map[string]string{args[1]: ff.add})
 				if err != nil {
 					return writeResult{}, "", flagErr(err, map[string]string{"append_custom_fields": "append"})
 				}
@@ -390,6 +390,7 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 	field.Flags().Bool("clear", false, "Empty the value")
 	field.Flags().Bool("add-option", false, "For a select field, add the option if it is not there and set it (only an option with exactly the same name counts as existing)")
 	field.Flags().String("append", "", "For a text field, add the value after a space (nothing if it is there already; added to Asana's value when sent)")
+	field.Flags().String("separator", "space", "With --append: what goes between the value and the text, space or newline (one per line)")
 	field.Flags().String("confirm", "", "The confirmation token (\"確認札\") --dry-run printed: write only if the before and after are still as checked, and do not send if Asana's value has changed")
 	field.Example = `  asagao task field 1203455468597469 Priority High
   asagao task field 1203455468597469 Estimate 3.5
@@ -398,6 +399,7 @@ func (a *app) taskExtraCmds() []*cobra.Command {
   asagao task field 1203455468597469 Priority --clear
   asagao task field 1203455468597469 Priority Urgent --add-option   # add the option if missing
   asagao task field 1203455468597469 PR --append https://github.com/o/r/pull/2
+  asagao task field 1203455468597469 PR --append https://github.com/o/r/pull/3 --separator newline   # on a line of its own
   asagao task field 1203455468597469 Priority High --dry-run          # print before, after and a confirmation token
   asagao task field 1203455468597469 Priority High --confirm <token>  # write only if before has not changed`
 	depend := a.writeCommand("depend <gid> [--add <task>]... [--remove <task>]... [--add-dependent <task>]... [--remove-dependent <task>]...",

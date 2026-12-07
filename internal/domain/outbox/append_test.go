@@ -1,6 +1,7 @@
 package outbox
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -28,11 +29,66 @@ func TestAppendText(t *testing.T) {
 			t.Errorf("AppendText(%q, %q) = %q, %v; want %q, %v", tc.value, tc.add, got, changed, tc.want, tc.changed)
 		}
 	}
-	if got, changed := AppendAll("A C", []string{"B", "C", "D"}); got != "A C B D" || !changed {
-		t.Errorf("AppendAll = %q, %v", got, changed)
+	if got, changed := AppendAllSeps("A C", []string{"B", "C", "D"}, nil); got != "A C B D" || !changed {
+		t.Errorf("AppendAllSeps = %q, %v", got, changed)
 	}
-	if got, changed := AppendAll("A B", []string{"B", "A"}); got != "A B" || changed {
-		t.Errorf("AppendAll with every text there = %q, %v", got, changed)
+	if got, changed := AppendAllSeps("A B", []string{"B", "A"}, nil); got != "A B" || changed {
+		t.Errorf("AppendAllSeps with every text there = %q, %v", got, changed)
+	}
+}
+
+// Issue #187 (design 3.2): a text is appended after a space or a newline, and a value has
+// it already when it is a word between spaces or newlines, whichever separator is chosen.
+func TestAppendTextSep(t *testing.T) {
+	for _, tc := range []struct {
+		value, add, sep, want string
+		changed               bool
+	}{
+		{"", "u2", "\n", "u2", true}, // no separator before the first text
+		{"u1", "u2", "\n", "u1\nu2", true},
+		{"u1", "u2", " ", "u1 u2", true},
+		{"u1", "u2", "", "u1 u2", true},       // none is a space
+		{"u1", "u2", "\t", "u1 u2", true},     // so is one not named
+		{"A\nB", "B", " ", "A\nB", false},     // after a newline, appended with a space
+		{"A B", "B", "\n", "A B", false},      // after a space, appended with a newline
+		{"B\nA", "B", "\n", "B\nA", false},    // before a newline
+		{"A\nB C", "B", " ", "A\nB C", false}, // between a newline and a space
+		{"A\nBC", "B", "\n", "A\nBC\nB", true},
+		{"A\n\nB", "B", "\n", "A\n\nB", false},
+	} {
+		got, changed := AppendTextSep(tc.value, tc.add, tc.sep)
+		if got != tc.want || changed != tc.changed {
+			t.Errorf("AppendTextSep(%q, %q, %q) = %q, %v; want %q, %v", tc.value, tc.add, tc.sep, got, changed, tc.want, tc.changed)
+		}
+	}
+	// each text after its own separator; one without a separator after a space
+	if got, changed := AppendAllSeps("A", []string{"B", "C", "D"}, []string{"\n", " "}); got != "A\nB C D" || !changed {
+		t.Errorf("AppendAllSeps = %q, %v", got, changed)
+	}
+	if got, changed := AppendAllSeps("A\nB", []string{"B"}, []string{" "}); got != "A\nB" || changed {
+		t.Errorf("AppendAllSeps with the text after a newline = %q, %v", got, changed)
+	}
+}
+
+func TestFoldAppendSeps(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		prev, seps []string
+		sep        string
+		want       []string
+	}{
+		{"one space", nil, nil, " ", nil},
+		{"one newline", nil, nil, "\n", []string{"\n"}},
+		{"spaces only stay none", []string{"a", "b"}, nil, " ", nil},
+		{"after an old payload", []string{"a", "b"}, nil, "\n", []string{" ", " ", "\n"}},
+		{"after a newline", []string{"a"}, []string{"\n"}, " ", []string{"\n", " "}},
+		{"fewer seps than texts", []string{"a", "b"}, []string{"\n"}, " ", []string{"\n", " ", " "}},
+		{"an odd sep is a space", []string{"a"}, []string{"x"}, "\n", []string{" ", "\n"}},
+	} {
+		got := FoldAppendSeps(tc.prev, tc.seps, tc.sep)
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: FoldAppendSeps = %q; want %q", tc.name, got, tc.want)
+		}
 	}
 }
 

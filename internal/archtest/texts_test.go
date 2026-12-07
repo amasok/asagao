@@ -25,6 +25,7 @@ import (
 	_ "github.com/amasok/asagao/internal/auth"
 	_ "github.com/amasok/asagao/internal/auth/tokenstore"
 	_ "github.com/amasok/asagao/internal/browser"
+	_ "github.com/amasok/asagao/internal/cli"
 	_ "github.com/amasok/asagao/internal/config"
 	_ "github.com/amasok/asagao/internal/dates"
 	_ "github.com/amasok/asagao/internal/domain/desk"

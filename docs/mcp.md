@@ -96,7 +96,8 @@ flowchart LR
 
 | 引数 | 型 | 意味 |
 |---|---|---|
-| `append_custom_fields` | object | `{"フィールドの名前か gid": "足す文字列"}`。テキストのフィールドだけ。半角空白で区切って足し、すでにあれば何もしない。`custom_fields` と同じフィールドは断る |
+| `append_custom_fields` | object | `{"フィールドの名前か gid": "足す文字列"}`。テキストのフィールドだけ。半角空白で区切って足し、すでにあれば何もしない（空白と改行のどちらで区切られていても、あるとみなす）。`custom_fields` と同じフィールドは断る |
+| `append_separator` | string | `append_custom_fields` の区切り。`space`（省いたとき）か `newline`（1 行に 1 つずつ）。その呼び出しの追記の全部に効く。`append_custom_fields` なし・ほかの値は断る。`dry_run` の変更には、改行のときだけ `separator: "newline"` が付く |
 | `dry_run` | bool | 何も書かず、フィールドごとの前と後（`dry_run.changes`）と確認札（`confirm`）を返す |
 | `confirm` | string | `dry_run` が返した確認札。前と後が確かめたときのままのときだけ書く |
 
@@ -107,7 +108,7 @@ flowchart LR
   - `unsent: true`: そのフィールドにまだ送っていない変更がある。`confirm` は無く、`note` が「call sync, then dry_run again」。
   - `new_option: true`: `add_missing_options` で足す選択肢。
 - **`confirm` 付きの呼び出し**: 前か後が `dry_run` のときと違えば（誰かが変えた・引数が違う）、何も書かずに「confirm does not match … call dry_run again」で断ります。書けたら今と同じに送ります。送る直前に読んだ Asana の値が確かめた前と違えば、送らずに捨てて記録し、`sent: false`・`discarded`（`reason` が「確かめたあとで Asana の「…」が「…」に変わっていたので送りませんでした」）・`note` が「not sent: the value in Asana changed after the dry run. Call dry_run again」になります。オフラインなら積むだけで、次の同期で同じように比べます。
-- 断る組み合わせ: `dry_run` と `confirm` の両方、空の `confirm`（`""`・空白だけ）、`dry_run`・`confirm` とほかの引数（`name`・`completed` など。`custom_fields`・`append_custom_fields`・`add_missing_options` だけと一緒に使えます）、GitHub の Item（`gh:PVTI_…`）への `dry_run`・`confirm`・`append_custom_fields`。
+- 断る組み合わせ: `dry_run` と `confirm` の両方、空の `confirm`（`""`・空白だけ）、`dry_run`・`confirm` とほかの引数（`name`・`completed` など。`custom_fields`・`append_custom_fields`・`append_separator`・`add_missing_options` だけと一緒に使えます）、GitHub の Item（`gh:PVTI_…`）への `dry_run`・`confirm`・`append_custom_fields`。
 - 確認札は前と後とタスク・アカウントから計算するハッシュ（20 字）で、期限はなく、サーバーにもストアにも置きません。利用者が承認した証ではありません（[考え方](agents.md#カスタムフィールドに追記する前と後を確かめてから書く)）。`send_to_github` の札（乱数・10 分で切れる・必須）とは意味が違います。
 
 ## 手元のタスク

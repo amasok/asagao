@@ -241,7 +241,10 @@ type SetCustomField struct {
 	Value     any      `json:"value"`
 	Display   string   `json:"display"`
 	Append    []string `json:"append,omitempty"`
-	Confirmed bool     `json:"confirmed,omitempty"`
+	// AppendSeps are the separators of Append, one for each text: " " or "\n" (Issue
+	// #187). A text without one (a payload queued before) is appended after a space.
+	AppendSeps []string `json:"append_seps,omitempty"`
+	Confirmed  bool     `json:"confirmed,omitempty"`
 }
 
 // MarkNotification is the payload of mark_notification.

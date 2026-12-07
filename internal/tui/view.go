@@ -922,7 +922,7 @@ func (m *Model) renderDetail(w int) string {
 	// (a local-only task placed in Asana: its local values of the fields of where it is,
 	// Issue #151 段 3; the others have none)
 	for i, f := range d.CustomFields {
-		value := f.Display
+		value := format.OneLineValue(f.Display) // a newline as ⏎ (Issue #187)
 		if value == "" {
 			if !active {
 				continue
@@ -940,7 +940,7 @@ func (m *Model) renderDetail(w int) string {
 		if i == 0 {
 			b.WriteString(m.st.dim.Render(tDetailDetached.In(l)) + "\n")
 		}
-		row(item(itemDetachedField, i), m.st.dim.Render(padRight(ansi.Truncate(f.Name, labelW, "…"), labelW)+" "+f.Display))
+		row(item(itemDetachedField, i), m.st.dim.Render(padRight(ansi.Truncate(f.Name, labelW, "…"), labelW)+" "+format.OneLineValue(f.Display)))
 	}
 	if active {
 		done := tDetailOpen.In(l)

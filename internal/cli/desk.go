@@ -17,6 +17,7 @@ import (
 	"github.com/amasok/asagao/internal/privfile"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
+	"github.com/amasok/asagao/internal/ui/format"
 )
 
 // The commands of the local-only (desk:) data of Issue #99 that have no Asana
@@ -174,7 +175,7 @@ func sendWhere(in usecase.DeskSendInput) string {
 func droppedLines(fs []readmodel.DeskDroppedField) []string {
 	var out []string
 	for _, f := range fs {
-		out = append(out, termsafe.String(fmt.Sprintf("「%s」の %s: %s（%s）", f.TaskName, f.Field, f.Display, desk.DroppedReasonText(i18n.Ja, f.Reason))))
+		out = append(out, termsafe.String(fmt.Sprintf("「%s」の %s: %s（%s）", f.TaskName, f.Field, format.OneLineValue(f.Display), desk.DroppedReasonText(i18n.Ja, f.Reason))))
 	}
 	return out
 }

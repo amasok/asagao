@@ -457,7 +457,7 @@ func (s *Store) deskSetFields(ctx context.Context, g string, sets []readmodel.De
 					return ErrFieldConfirm // (the whole write is rolled back)
 				}
 				if f.Append != "" {
-					after, grew, err := w.appended(f.FieldGID, cur, f.Append)
+					after, grew, err := w.appended(f.FieldGID, cur, f.Append, f.Separator)
 					if err != nil {
 						return err
 					}
@@ -499,8 +499,8 @@ func (w *deskWrite) fieldValue(g, fieldGID string) (any, error) {
 }
 
 // appended is the local value cur of text field fieldGID with add appended (Issue #165),
-// and whether that changes it.
-func (w *deskWrite) appended(fieldGID string, cur any, add string) (string, bool, error) {
+// after sep (Issue #187: outbox.AppendSepOf), and whether that changes it.
+func (w *deskWrite) appended(fieldGID string, cur any, add, sep string) (string, bool, error) {
 	d, err := getFieldDef(w.ctx, w.tx, fieldGID)
 	if err != nil {
 		return "", false, err
@@ -512,7 +512,7 @@ func (w *deskWrite) appended(fieldGID string, cur any, add string) (string, bool
 		return "", false, err
 	}
 	s, _ := cur.(string)
-	after, changed := outbox.AppendText(s, add)
+	after, changed := outbox.AppendTextSep(s, add, sep)
 	if changed {
 		if err := outbox.CheckTextFieldSize(d.Name, after); err != nil {
 			return "", false, err

@@ -262,12 +262,12 @@ func ConflictLines(l i18n.Lang, op outbox.Op) []string {
 	if op.Kind == outbox.KindSetCustomField {
 		text := func(display string, value any) string {
 			if display != "" {
-				return display
+				return OneLineValue(display) // a newline as ⏎ (Issue #187)
 			}
 			if value == nil {
 				return tEmpty.In(l)
 			}
-			return fmt.Sprint(value)
+			return OneLineValue(fmt.Sprint(value))
 		}
 		p, _ := outbox.BestEffortPayload[outbox.SetCustomField](op)
 		display, _ := op.Conflict["display"].(string)

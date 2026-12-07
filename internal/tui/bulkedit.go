@@ -329,7 +329,7 @@ func fieldDisplay(t readmodel.TaskSummary, f readmodel.CustomFieldView) string {
 	for _, cf := range t.CustomFields {
 		if cf.GID == f.GID && !isEmptyFieldValue(cf.Value) {
 			if cf.Display != "" {
-				return cf.Display
+				return format.OneLineValue(cf.Display)
 			}
 			return fmt.Sprint(cf.Value)
 		}

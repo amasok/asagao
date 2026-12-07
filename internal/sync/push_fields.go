@@ -357,8 +357,8 @@ func (s *Pusher) checkFieldNow(ctx context.Context, op outbox.Op, p outbox.SetCu
 	// An append is made again from Asana's value S, even when S is the base: the local
 	// value it was made from went through termsafe, Asana's did not.
 	cur, _ := sv.(string)
-	after, changed := outbox.AppendAll(cur, p.Append)
-	if !changed { // Asana has every text already
+	after, changed := outbox.AppendAllSeps(cur, p.Append, p.AppendSeps) // each after its separator (Issue #187)
+	if !changed {                                                       // Asana has every text already
 		return doneHere()
 	}
 	if err := outbox.CheckTextFieldSize(p.FieldName, after); err != nil {

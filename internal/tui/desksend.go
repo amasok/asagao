@@ -18,6 +18,7 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
+	"github.com/amasok/asagao/internal/ui/format"
 )
 
 // Sending local-only data to Asana and bringing Asana's into the desk, from the TUI
@@ -515,7 +516,7 @@ func droppedSummary(fs []readmodel.DeskDroppedField) []string {
 			subs[f.TaskGID] = true
 			continue
 		}
-		others = append(others, termsafe.String(f.Field+": "+f.Display+"（"+desk.DroppedReasonText(i18n.Ja, f.Reason)+"）"))
+		others = append(others, termsafe.String(f.Field+": "+format.OneLineValue(f.Display)+"（"+desk.DroppedReasonText(i18n.Ja, f.Reason)+"）"))
 	}
 	var out []string
 	if len(subs) > 0 {

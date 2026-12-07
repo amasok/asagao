@@ -707,7 +707,7 @@ func taskRows(tasks []readmodel.TaskSummary) [][]string {
 		}
 		for _, f := range t.CustomFields {
 			if f.Important && f.Display != "" {
-				tags = strings.TrimSpace(tags + " " + f.Name + ":" + f.Display)
+				tags = strings.TrimSpace(tags + " " + f.Name + ":" + format.OneLineValue(f.Display))
 			}
 		}
 		name := t.Name
@@ -827,14 +827,14 @@ func printTaskDetail(w io.Writer, d *readmodel.TaskDetail) {
 		}
 	}
 	for _, f := range d.CustomFields {
-		v := f.Display
+		v := format.OneLineValue(f.Display) // a newline as ⏎ (Issue #187)
 		if v == "" {
 			v = "-"
 		}
 		row(f.Name, v)
 	}
 	for _, f := range d.DetachedFields { // a local-only task's values of fields it can no longer have (Issue #151 段 3)
-		row(f.Name, f.Display+" (使えなくなったフィールド。消せるだけ)")
+		row(f.Name, format.OneLineValue(f.Display)+" (使えなくなったフィールド。消せるだけ)")
 	}
 	row("URL", d.PermalinkURL)
 	if d.Notes != "" {

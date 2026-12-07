@@ -99,6 +99,9 @@ type FieldValue struct {
 	Value      any
 	NewOptions []string
 	Append     string
+	// Separator puts Append after the value: outbox.AppendSepNewline, else a space
+	// (Issue #187).
+	Separator string
 
 	confirmed bool // written with a confirm token: the value must still be expect
 	expect    any

@@ -4,12 +4,13 @@
 
 ## 1. 追記の区切り (#187)
 
-- [ ] 1.1 試験用のワークスペース (`~/asagao-test/asagao`) で、テキストのカスタムフィールドに `\n` を含む値を PUT して、読み直して残るかを確かめる。残らなければ止めて、リーダーに知らせる (design.md 3.4)
-- [ ] 1.2 domain/outbox (`append.go`): 区切りを取る `AppendTextSep`・`AppendAllSeps`、空白と改行の両方を境目にする `HasAppended`。payload `SetCustomField.AppendSeps` (`omitempty`、無ければ空白)
-- [ ] 1.3 store (`customfields.go`・`desk_fields.go`): `FieldWrite.Separator` を積む・畳み込む (前の payload に `AppendSeps` が無ければ、前の `Append` の長さまで空白で埋めてから足す)。sync (`push_fields.go`): 組ごとの区切りで足し直す
-- [ ] 1.4 app (`fieldchange.go`): `FieldValue.Separator`、`ResolveAppends` が区切りを受ける、札の部品 (改行のときだけ足す)
-- [ ] 1.5 MCP `update_task` の `append_separator` (検査・`fieldsOnly`・`dry_run` の `separator`)。CLI `task field --separator`。TUI 追記の欄の `tab`、改行の ` ⏎ ` (値を 1 行で出すところすべてが通る `format.FieldValueShown` の 1 か所に置き、`task show`・一覧の列・outbox の表示もそこを通るか確かめる)
-- [ ] 1.6 テスト (design.md 8 章の outbox・sync・各入り口)
+- [x] 1.1 試験用のワークスペース (`~/asagao-test/asagao`) で、テキストのカスタムフィールドに `\n` を含む値を PUT して、読み直して残るかを確かめる。残らなければ止めて、リーダーに知らせる (design.md 3.4)
+  - 無料プランでは確かめられない (カスタムフィールドの作成が 402 `custom_fields_premium_only`)。#187 で利用者に確かめ中。改行が消えると分かったら、別の Issue で `newline` を断る形に変える
+- [x] 1.2 domain/outbox (`append.go`): 区切りを取る `AppendTextSep`・`AppendAllSeps`、空白と改行の両方を境目にする `HasAppended`。payload `SetCustomField.AppendSeps` (`omitempty`、無ければ空白)
+- [x] 1.3 store (`customfields.go`・`desk_fields.go`): `FieldWrite.Separator` を積む・畳み込む (前の payload に `AppendSeps` が無ければ、前の `Append` の長さまで空白で埋めてから足す)。sync (`push_fields.go`): 組ごとの区切りで足し直す
+- [x] 1.4 app (`fieldchange.go`): `FieldValue.Separator`、`ResolveAppends` が区切りを受ける、札の部品 (改行のときだけ足す)
+- [x] 1.5 MCP `update_task` の `append_separator` (検査・`fieldsOnly`・`dry_run` の `separator`)。CLI `task field --separator`。TUI 追記の欄の `tab`、改行の ` ⏎ ` (値を 1 行で出すところすべてが通る `format.FieldValueShown` の 1 か所に置き、`task show`・一覧の列・outbox の表示もそこを通るか確かめる)
+- [x] 1.6 テスト (design.md 8 章の outbox・sync・各入り口)
 
 ## 2. コメントの dry_run と confirm (#191)
 
