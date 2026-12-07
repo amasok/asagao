@@ -85,7 +85,7 @@ status() {
 	fi
 
 	echo "== 開いている PR"
-	# jq は gh に入っているものを使う (--jq)。
+	# jq は gh に入っているものを使う (--jq)。タイトルとブランチの端末の制御文字 (C0・DEL・C1) は落とす (#183)。
 	gh pr list --state open --json number,title,headRefName,statusCheckRollup --jq '
 		if length == 0 then "  なし" else .[] |
 		([.statusCheckRollup[]? | (.conclusion // .state // "") | ascii_upcase]) as $c |
@@ -93,7 +93,7 @@ status() {
 		 elif any($c[]; . == "FAILURE" or . == "ERROR" or . == "CANCELLED" or . == "TIMED_OUT" or . == "ACTION_REQUIRED" or . == "STARTUP_FAILURE") then "fail"
 		 elif any($c[]; . == "" or . == "PENDING" or . == "EXPECTED" or . == "QUEUED" or . == "IN_PROGRESS") then "pending"
 		 else "pass" end) as $ci |
-		"  #\(.number) [\(.headRefName)] \(.title) CI: \($ci)" end' 2>/dev/null ||
+		"  #\(.number) [\(.headRefName | gsub("\\p{Cc}"; ""))] \(.title | gsub("\\p{Cc}"; "")) CI: \($ci)" end' 2>/dev/null ||
 		echo "  gh で取れませんでした"
 }
 
