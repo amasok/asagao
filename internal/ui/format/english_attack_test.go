@@ -148,6 +148,10 @@ func TestGitHubFreshnessAttack(t *testing.T) {
 	}
 }
 
+// wrapText wraps an error in TestErrBriefForbiddenAttack. Pairs are made only in package
+// variables (archtest TestTextsAreMadeInPackageVars).
+var wrapText = i18n.New("%s: %w", "%s: %w")
+
 // ErrBriefForbidden is one message in two languages and still an error that can be
 // compared and wrapped.
 func TestErrBriefForbiddenAttack(t *testing.T) {
@@ -157,7 +161,7 @@ func TestErrBriefForbiddenAttack(t *testing.T) {
 	if got := i18n.Message(i18n.Ja, ErrBriefForbidden); got != BriefForbiddenMessage(i18n.Ja) || !i18n.HasJapanese(got) {
 		t.Errorf("ja: %q", got)
 	}
-	wrapped := i18n.Errorf(i18n.New("%s: %w", "%s: %w"), "x", ErrBriefForbidden)
+	wrapped := i18n.Errorf(wrapText, "x", ErrBriefForbidden)
 	if !errors.Is(wrapped, ErrBriefForbidden) {
 		t.Error("errors.Is lost it")
 	}
