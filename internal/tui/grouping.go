@@ -183,7 +183,8 @@ func (m *Model) showGroupByPicker(msg groupFieldsMsg) {
 		for _, f := range msg.fields {
 			add(field(oneLine(f.Name), grouping{Kind: app.GroupByGitHubField, Field: f}))
 		}
-		add(pickerItem{label: githubNoGroupingLabel, value: app.GitHubNoGrouping, name: githubNoGroupingLabel})
+		none := tGitHubNoGrouping.In(m.lang)
+		add(pickerItem{label: none, value: app.GitHubNoGrouping, name: none})
 		m.picker = p
 		return
 	}
@@ -289,7 +290,7 @@ func (m *Model) moveOrRegroup() tea.Cmd {
 		}
 	}
 	if m.onGitHubScope() || (m.actionTask() != nil && m.actionTask().GitHub != nil) { // not grouped
-		m.status = githubReadOnly
+		m.status = tGitHubReadOnly.In(m.lang)
 		return nil
 	}
 	return orMarked((*Model).bulkMove, func(m *Model) tea.Cmd { m.openSectionPicker(); return nil })(m)

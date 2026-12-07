@@ -84,8 +84,9 @@
 
 触るファイル: `internal/tui/projects.go`・`project_overview.go`・`goals.go`・`ghprojects.go`・`ghwrite.go`・`pulls.go`・`anchor.go`、`internal/tui/text_project.go`・`text_github.go` (新)、`internal/tui/width_test.go`
 
-- [ ] 9.1 文言を組に
-- [ ] 9.2 テスト: 英語で、プロジェクトの概要・ゴール・GitHub Projects・PR の一覧・アンカーを描いて確かめる
+- [x] 9.1 文言を組に
+- [x] 9.2 テスト: 英語で、プロジェクトの概要・ゴール・GitHub Projects・PR の一覧・アンカーを描いて確かめる
+- 段 9 からの申し送り: `ghwrite.go` の一括の確かめは `counted(tGitHubAskSet / tGitHubAskClear, l, …)` に送る件数と秒数 (`tGitHubAskSend`) を足す形にした。一括の選択肢 (フィールド・値) は `p.setBulk` で作る。定数だった `githubReadOnly`・`githubListAndBoardOnly`・`githubFiltersRefused`・`githubNoGroupingLabel`・`githubLoginAgain`・`anchorProgressName`・`anchorMissingName`・`anchorMissingMark`・`anchorTemplate`・`statusHelp`・`projectHelp` は組 (`t…`) にした (`projectDoc.String` は `Text(l)`)。エディタの会話の頭 (`tAnchorTemplate`) はどちらの言語でも外す (`dropAnchorTemplate`)。最初の引数に `l` を取るようにしたもの: `anchorRows`・`anchorBar`・`progressBar`・`supportKind`・`fieldMessage`・`githubMissingShort`・`githubMissingGuide`・`githubRef`・`githubRowName`・`githubCardName`・`githubKind`・`githubFieldValue`・`githubDays`・`githubPullBadge(s)`・`githubBulkRefusal`・`githubFieldsSaid`、それに desk.go の `shortAgo`・`deskWho` (アンカーの行に出るため段 9 で移した。文言は `text_project.go` の `tAgo…`)。`pullreq.Ago`・`StateLabel`・`CILabel`・`BadgeOf` の `i18n.Ja` は `m.lang` に。段 10 へ: desk.go の `deskNotSent` は `text_project.go` の `tDeskNotSent` と同じ語なので、そちらに寄せる。アンカーの消した後の文 (`tAnchorDeleted`・`tAnchorDeletedAll`) と消す確かめの本文の `deskDeleteKept` は、`deskActivityName` (「手元の動き」) を日本語のまま渡している (anchor.go の TODO)。`project_brief.go` (ブリーフのエディタ) は段 9 の表に無く日本語のまま。`errText` を通す所 (アンカー・PR の取り直しの失敗) はその先が段 10 まで日本語
 
 ## 10. TUI の desk と残り
 

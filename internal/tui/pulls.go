@@ -32,9 +32,6 @@ const pullThreadsShown = 3
 // pullFetchTimeout bounds a pull request's details asked of GitHub, and a link by hand.
 const pullFetchTimeout = 20 * time.Second
 
-// githubLoginAgain is said once a run after a sync whose GitHub login has a problem.
-const githubLoginAgain = "GitHub にログインし直してください (" + format.GitHubLoginHelp + ")"
-
 type (
 	// pullDetailsFetchedMsg: pull request id's details were asked of GitHub for task (asked:
 	// by the user, who is told how it went).
@@ -74,7 +71,7 @@ func pullBadges(ctx context.Context, l i18n.Lang, st *app.UseCases, rows []row, 
 	if err != nil {
 		return nil
 	}
-	githubPullBadges(ctx, st, rows, now, out) // the pull requests that are items of a GitHub Project
+	githubPullBadges(ctx, l, st, rows, now, out) // the pull requests that are items of a GitHub Project
 	if len(out) == 0 {
 		return nil
 	}
@@ -115,15 +112,15 @@ func oneLine(s string) string {
 // renderPulls writes the section of the task's pull requests (design 7 章「TUI の詳細の画面」):
 // none when GitHub is not in use, just the "add" row when none is linked.
 func (m *Model) renderPulls(b *strings.Builder, w int, active bool, item func(itemKind, int) bool, row func(bool, string)) {
-	v := m.detail.pulls
+	v, l := m.detail.pulls, m.lang
 	if !v.GitHub.InUse {
 		return
 	}
-	mismatch := format.PRFieldMismatch(m.lang, v.FieldMismatch) // Issue #167: not a row to choose
+	mismatch := format.PRFieldMismatch(l, v.FieldMismatch) // Issue #167: not a row to choose
 	if len(v.Pulls) == 0 && len(v.RemovedByAI) == 0 && mismatch == "" {
 		if active {
 			b.WriteString("\n")
-			row(item(itemAddPull, 0), m.st.dim.Render("＋ PR を結び付ける"))
+			row(item(itemAddPull, 0), m.st.dim.Render(tPullLink.In(l)))
 		}
 		return
 	}
@@ -139,23 +136,23 @@ func (m *Model) renderPulls(b *strings.Builder, w int, active bool, item func(it
 	if !ok {
 		right = m.st.errorText.Render(fresh)
 	}
-	b.WriteString("\n" + spread(m.st.sectionHeader.Render(fmt.Sprintf("プルリクエスト (%d)", len(v.Pulls))), right, w) + "\n")
+	b.WriteString("\n" + spread(m.st.sectionHeader.Render(tPullsHead.F(l, len(v.Pulls))), right, w) + "\n")
 	for i, p := range v.Pulls {
 		sel := item(itemPull, i)
 		head, sub := m.pullLines(p, w, now)
 		row(sel, head)
-		for _, l := range sub {
-			b.WriteString(ansi.Truncate(l, w, "…") + "\n")
+		for _, s := range sub {
+			b.WriteString(ansi.Truncate(s, w, "…") + "\n")
 		}
 	}
 	if mismatch != "" {
 		b.WriteString(ansi.Truncate("  "+lipgloss.NewStyle().Foreground(m.st.warn).Render(mismatch), w, "…") + "\n")
 	}
 	if n := len(v.RemovedByAI); n > 0 {
-		row(item(itemPullsRemoved, 0), m.st.dim.Render(fmt.Sprintf("  AI が外した結び付け (%d)", n)))
+		row(item(itemPullsRemoved, 0), m.st.dim.Render(tPullsRemovedByAI.F(l, n)))
 	}
 	if active {
-		row(item(itemAddPull, 0), m.st.dim.Render("  ＋ PR を結び付ける"))
+		row(item(itemAddPull, 0), m.st.dim.Render("  "+tPullLink.In(l)))
 	}
 }
 
@@ -171,17 +168,18 @@ func spread(left, right string, w int) string {
 
 // pullLines are a pull request's row (its first line) and the lines below it.
 func (m *Model) pullLines(p readmodel.PullDetail, w int, now time.Time) (string, []string) {
+	l := m.lang
 	switch {
 	case p.Pending:
-		return "  " + m.st.dim.Render("PR を取っています (次の同期で出ます)"), nil
+		return "  " + m.st.dim.Render(tPullFetching.In(l)), nil
 	case p.Missing:
 		return "  " + oneLine(fmt.Sprintf("%s#%d", p.Repo, p.Number)) + "  " +
-			m.st.errorText.Render("見つかりません (GitHub で消えたか、見る権利がありません)"), nil
+			m.st.errorText.Render(tPullMissing.In(l)), nil
 	}
 	st := pullreq.StatusOf(app.PullOf(p.PullSummary))
-	right := m.toneStyle(st.Tone(), false).Render(pullreq.StateLabel(i18n.Ja, p.State))
+	right := m.toneStyle(st.Tone(), false).Render(pullreq.StateLabel(l, p.State))
 	if p.Link == "manual" && desk.IsAI(p.Actor) {
-		right = m.st.dim.Render("(AI が結んだ)") + "  " + right
+		right = m.st.dim.Render(tPullLinkedByAI.In(l)) + "  " + right
 	}
 	left := "  " + oneLine(fmt.Sprintf("%s#%d %s", p.Repo, p.Number, p.Title))
 	room := w - ansi.StringWidth(right) - 2
@@ -193,9 +191,9 @@ func (m *Model) pullLines(p readmodel.PullDetail, w int, now time.Time) (string,
 	var sub []string
 	var second []string
 	if p.External {
-		second = append(second, lipgloss.NewStyle().Foreground(m.st.danger).Faint(true).Render("外の人の PR (@"+oneLine(format.OrGhost(p.Author))+")"))
+		second = append(second, lipgloss.NewStyle().Foreground(m.st.danger).Faint(true).Render(tPullOutsider.F(l, oneLine(format.OrGhost(p.Author)))))
 	}
-	if rs := format.Reviewers(m.lang, p.PullSummary); len(rs) > 0 {
+	if rs := format.Reviewers(l, p.PullSummary); len(rs) > 0 {
 		outsiders := map[string]bool{}
 		for _, r := range p.Reviews {
 			if r.External {
@@ -210,7 +208,7 @@ func (m *Model) pullLines(p readmodel.PullDetail, w int, now time.Time) (string,
 			}
 			words = append(words, w)
 		}
-		second = append(second, m.st.dim.Render("レビュー  ")+strings.Join(words, " · "))
+		second = append(second, m.st.dim.Render(tPullReviews.In(l))+strings.Join(words, " · "))
 	}
 	if len(second) > 0 {
 		sub = append(sub, "    "+strings.Join(second, " · "))
@@ -219,7 +217,7 @@ func (m *Model) pullLines(p readmodel.PullDetail, w int, now time.Time) (string,
 		return head, sub
 	}
 	var third []string
-	if ci := pullreq.CILabel(i18n.Ja, p.CI); ci != "" {
+	if ci := pullreq.CILabel(l, p.CI); ci != "" {
 		s := m.st.dim
 		if p.CI == pullreq.CIFailure {
 			s = m.st.errorText
@@ -232,9 +230,9 @@ func (m *Model) pullLines(p readmodel.PullDetail, w int, now time.Time) (string,
 		if fetched {
 			n = len(unresolved)
 		}
-		text := "未解決のコメント " + pullreq.Count(n)
+		text := tPullUnresolved.F(l, pullreq.Count(n))
 		if !fetched {
-			text += " (Enter → レビューを読む)"
+			text += tPullReadReviews.In(l)
 		}
 		third = append(third, text)
 	}
@@ -247,7 +245,7 @@ func (m *Model) pullLines(p readmodel.PullDetail, w int, now time.Time) (string,
 	bar := m.st.dim.Render("┊ ")
 	for i, t := range unresolved {
 		if i == pullThreadsShown {
-			sub = append(sub, "    "+bar+m.st.dim.Render(fmt.Sprintf("ほか %d 件 (Enter → レビューを読む)", len(unresolved)-i)))
+			sub = append(sub, "    "+bar+m.st.dim.Render(tPullMoreThreads.F(l, len(unresolved)-i)))
 			break
 		}
 		sub = append(sub, "    "+bar+m.threadLine(t))
@@ -276,7 +274,7 @@ func (m *Model) threadLine(t ghmodel.Thread) string {
 		}
 		s += "@" + oneLine(format.OrGhost(c.Author)) + "  " + oneLine(first)
 		if n := len(t.Comments) - 1; n > 0 {
-			s += m.st.dim.Render(fmt.Sprintf(" (返事 %d)", n))
+			s += m.st.dim.Render(tPullReplies.N(m.lang, n, n))
 		}
 	}
 	return s
@@ -315,16 +313,17 @@ func (m *Model) openPullActions(i int) tea.Cmd {
 	if !ok {
 		return nil
 	}
+	l := m.lang
 	name := oneLine(fmt.Sprintf("%s#%d", p.Repo, p.Number))
 	if p.Pending {
-		name = "取っている PR"
+		name = tPullBeingFetched.In(l)
 	}
-	items := []pickerItem{{label: "結び付けを外す", value: "unlink\x00" + p.ID}}
+	items := []pickerItem{{label: tPullUnlink.In(l), value: "unlink\x00" + p.ID}}
 	if !p.Pending && !p.Missing {
 		items = append([]pickerItem{
-			{label: "レビューを読む", value: "read\x00" + p.ID},
-			{label: "ブラウザで開く", value: "open\x00" + p.ID},
-			{label: "レビューを取り直す", value: "fetch\x00" + p.ID},
+			{label: tPullRead.In(l), value: "read\x00" + p.ID},
+			{label: tPullOpen.In(l), value: "open\x00" + p.ID},
+			{label: tPullFetchAgain.In(l), value: "fetch\x00" + p.ID},
 		}, items...)
 	}
 	m.picker = &picker{kind: pickPullAction, title: "PR " + truncateRunes(name, 60), items: items}
@@ -337,16 +336,16 @@ func (m *Model) openPullsRemoved() tea.Cmd {
 	if len(rs) == 0 {
 		return nil
 	}
-	items := make([]pickerItem, 0, len(rs))
+	items, l := make([]pickerItem, 0, len(rs)), m.lang
 	for _, p := range rs {
-		label := "取っていない PR"
+		label := tPullNotFetched.In(l)
 		if p.Repo != "" {
 			label = fmt.Sprintf("%s#%d %s", p.Repo, p.Number, p.Title)
 		}
 		items = append(items, pickerItem{label: truncateRunes(oneLine(label), 60), value: p.ID,
-			hint: "結び直す · " + oneLine(p.Actor) + " が外した"})
+			hint: tPullRelinkHint.F(l, oneLine(p.Actor))})
 	}
-	m.picker = &picker{kind: pickPullRelink, title: "AI が外した結び付け (選ぶと結び直します)", items: items}
+	m.picker = &picker{kind: pickPullRelink, title: tPullRelinkTitle.In(l), items: items}
 	return nil
 }
 
@@ -374,12 +373,12 @@ func (m *Model) handlePullPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 			return m.fetchPullDetails(d.GID, id, true), true
 		case "unlink":
 			links := m.deps.App.PullLinks(m.deps.Remote, m.deps.Now)
-			task := d.GID
+			task, done := d.GID, tPullUnlinked.In(m.lang)
 			return func() tea.Msg {
 				if _, err := links.Unlink(m.ctx, task, readmodel.PullSpec{ID: id}); err != nil {
 					return writeDoneMsg{err: err}
 				}
-				return writeDoneMsg{status: "PR の結び付けを外しました"}
+				return writeDoneMsg{status: done}
 			}, true
 		}
 		return nil, true
@@ -387,7 +386,7 @@ func (m *Model) handlePullPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 		if d == nil || item.value == "" {
 			return nil, true
 		}
-		return m.linkPullSpec(d.GID, readmodel.PullSpec{ID: item.value}, "PR を結び直しました"), true
+		return m.linkPullSpec(d.GID, readmodel.PullSpec{ID: item.value}, tPullRelinked.In(m.lang)), true
 	}
 	return nil, false
 }
@@ -403,12 +402,12 @@ func (m *Model) linkPull(value string) tea.Cmd {
 		m.status = errText(err)
 		return nil
 	}
-	return m.linkPullSpec(d.GID, spec, fmt.Sprintf("PR を結び付けました (%s#%d)", spec.Repo, spec.Number))
+	return m.linkPullSpec(d.GID, spec, tPullLinked.F(m.lang, spec.Repo, spec.Number))
 }
 
 func (m *Model) linkPullSpec(task string, spec readmodel.PullSpec, done string) tea.Cmd {
 	links := m.deps.App.PullLinks(m.deps.Remote, m.deps.Now)
-	m.status = "PR を結び付けています…"
+	m.status = tPullLinking.In(m.lang)
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(m.ctx, pullFetchTimeout)
 		defer cancel()
@@ -423,7 +422,7 @@ func (m *Model) linkPullSpec(task string, spec readmodel.PullSpec, done string) 
 func (m *Model) fetchPullDetails(task, id string, asked bool) tea.Cmd {
 	if m.deps.Remote.NeverConnects() {
 		if asked {
-			m.status = "GitHub につながらないので取り直せません"
+			m.status = tPullCannotFetch.In(m.lang)
 		}
 		return nil
 	}
@@ -432,7 +431,7 @@ func (m *Model) fetchPullDetails(task, id string, asked bool) tea.Cmd {
 	}
 	m.detail.pullsAsked[id] = m.deps.Now()
 	if asked {
-		m.status = "レビューを取り直しています…"
+		m.status = tPullFetchingAgain.In(m.lang)
 	}
 	remote := m.deps.Remote
 	return func() tea.Msg {
@@ -465,7 +464,7 @@ func (m *Model) refreshPulls(task string) tea.Cmd {
 // openPullReviews shows pull request p's reviews and comments, read from the cache.
 func (m *Model) openPullReviews(p readmodel.PullDetail) tea.Cmd {
 	m.openOverlay(overlayPullReviews)
-	m.pullView = pullScreen{id: p.ID, title: oneLine(fmt.Sprintf("%s#%d のレビュー", p.Repo, p.Number))}
+	m.pullView = pullScreen{id: p.ID, title: oneLine(tPullReviewsTitle.F(m.lang, fmt.Sprintf("%s#%d", p.Repo, p.Number)))}
 	return m.loadPullReviews(p.ID)
 }
 
@@ -507,13 +506,13 @@ func (m *Model) handlePullReviewsKey(key string) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) renderPullReviews(w, h int) string {
-	lines := []string{m.st.dim.Render("j/k スクロール  esc 閉じる"), ""}
+	lines := []string{m.st.dim.Render(tPullReviewsKeys.In(m.lang)), ""}
 	inner := max(10, w-4)
 	switch {
 	case m.pullView.err != "":
 		lines = append(lines, m.st.errorText.Render(m.pullView.err))
 	case m.pullView.lines == nil:
-		lines = append(lines, m.st.dim.Render("読み込んでいます…"))
+		lines = append(lines, m.st.dim.Render(tLoading.In(m.lang)))
 	}
 	for _, l := range m.pullView.lines {
 		lines = append(lines, strings.Split(ansi.Wrap(oneLine(l), inner, ""), "\n")...)
@@ -530,7 +529,7 @@ func (m *Model) githubLoginStatus(res readmodel.SyncResult) string {
 	for _, p := range res.Providers {
 		if p.Place == gid.PlaceGitHub.String() && p.LoginProblem {
 			m.githubLoginSaid = true
-			return githubLoginAgain
+			return tGitHubLoginAgain.F(m.lang, format.GitHubLoginHelp)
 		}
 	}
 	return ""
@@ -551,9 +550,9 @@ func (m *Model) updatePulls(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 	case pullDetailsFetchedMsg:
 		if msg.asked {
 			if msg.err != nil {
-				m.status = "レビューを取り直せませんでした: " + errText(msg.err)
+				m.status = tPullFetchFailed.F(m.lang, errText(msg.err))
 			} else {
-				m.status = "レビューを取り直しました"
+				m.status = tPullFetched.In(m.lang)
 			}
 		}
 		if msg.err != nil || msg.task != m.detailGID() {

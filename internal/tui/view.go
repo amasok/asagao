@@ -659,7 +659,7 @@ func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, s
 	ghExtra := ""
 	if t.GitHub != nil { // an item of a GitHub Project: its kind and number before its title (ghprojects.go)
 		item := *t
-		item.Name, ghExtra = githubRowName(t)
+		item.Name, ghExtra = githubRowName(m.lang, t)
 		t = &item
 	}
 	check := markOpen

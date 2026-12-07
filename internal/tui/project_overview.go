@@ -95,83 +95,84 @@ func (m *Model) handleOverviewKey(key string) (tea.Model, tea.Cmd) {
 
 func (m *Model) renderOverview(w, h int) string {
 	o := m.overviewView.data
-	help := "j/k スクロール  e 編集（エディタ）  U ステータス更新  W ステータスを書く  esc 閉じる"
+	l := m.lang
+	help := tOverviewKeys.In(l)
 	if o != nil && o.BriefState != readmodel.BriefUnavailable { // Asana gives the brief
-		help = "j/k スクロール  e 編集（エディタ）  b ブリーフを書く  B ブリーフを削除  U ステータス更新  W ステータスを書く  esc 閉じる"
+		help = tOverviewKeysBrief.In(l)
 	}
 	lines := []string{m.st.dim.Render(help), ""}
 	if o == nil {
-		lines = append(lines, m.st.dim.Render("読み込んでいます…"))
-		return m.pane("プロジェクトの概要（"+m.currentScope().name+"）", lines, w, h, true)
+		lines = append(lines, m.st.dim.Render(tLoading.In(l)))
+		return m.pane(tOverviewTitle.F(l, m.currentScope().name), lines, w, h, true)
 	}
-	field := func(label, v string) {
+	field := func(label i18n.Text, v string) {
 		if v != "" {
-			lines = append(lines, m.st.dim.Render(label+": ")+v)
+			lines = append(lines, m.st.dim.Render(label.In(l)+": ")+v)
 		}
 	}
 	if o.Favorite {
-		field("お気に入り", "★")
+		field(tOverviewFavorite, "★")
 	}
-	field("チーム", o.TeamName)
+	field(tLabelTeam, o.TeamName)
 	if o.Owner != nil {
-		field("オーナー", o.Owner.Name)
+		field(tLabelOwner, o.Owner.Name)
 	} else {
-		field("オーナー", m.st.dim.Render("（なし）"))
+		field(tLabelOwner, m.st.dim.Render(tOverviewNone.In(l)))
 	}
 	if o.StartOn != "" || o.DueOn != "" {
-		field("期間", strings.TrimSpace(o.StartOn+" 〜 "+o.DueOn))
+		field(tLabelPeriod, strings.TrimSpace(tSpan.F(l, o.StartOn, o.DueOn)))
 	}
-	field("色", o.Color)
+	field(tOverviewColor, o.Color)
 	if o.Counts != nil {
-		field("進み具合", progressBar(o.Counts, max(10, min(30, w-30))))
+		field(tLabelProgress, progressBar(l, o.Counts, max(10, min(30, w-30))))
 	} else if o.FetchedAt == "" {
-		field("進み具合", m.st.dim.Render("（オンラインのときに取得します）"))
+		field(tLabelProgress, m.st.dim.Render(tFetchOnline.In(l)))
 	}
 	if o.Status != nil {
-		field("最新のステータス", m.statusBadge(o.Status.StatusType)+" "+o.Status.Title+"  "+
-			m.st.dim.Render(o.Status.Author+"  "+commentTime(m.lang, o.Status.CreatedAt, m.deps.Now())))
+		field(tLabelLatestStatus, m.statusBadge(o.Status.StatusType)+" "+o.Status.Title+"  "+
+			m.st.dim.Render(o.Status.Author+"  "+commentTime(l, o.Status.CreatedAt, m.deps.Now())))
 	}
 	if o.Pending {
-		lines = append(lines, m.st.today.Render("（変更は未送信です）"))
+		lines = append(lines, m.st.today.Render(tOverviewPending.In(l)))
 	}
-	lines = append(lines, "", m.st.headerScope.Render("説明"))
+	lines = append(lines, "", m.st.headerScope.Render(tLabelNotes.In(l)))
 	if notes := m.markdown(textMarkdown(o.HTMLNotes, o.Notes), max(10, w-6)); notes != "" {
 		lines = append(lines, strings.Split(notes, "\n")...)
 	} else {
-		lines = append(lines, m.st.dim.Render("（説明はありません。e で書けます）"))
+		lines = append(lines, m.st.dim.Render(tOverviewNoNotes.In(l)))
 	}
 	switch {
 	case o.Brief != nil:
-		title := "ブリーフ"
+		title := tOverviewBrief.In(l)
 		if o.Brief.Title != "" {
-			title += "「" + o.Brief.Title + "」"
+			title = tOverviewBriefNamed.F(l, o.Brief.Title)
 		}
 		lines = append(lines, "", m.st.headerScope.Render(title))
 		if o.BriefPending {
-			lines = append(lines, m.st.today.Render("（ブリーフの変更は未送信です）"))
+			lines = append(lines, m.st.today.Render(tOverviewBriefPending.In(l)))
 		}
 		lines = append(lines, strings.Split(m.markdown(textMarkdown(o.Brief.HTMLText, o.Brief.Text), max(10, w-6)), "\n")...)
 	case o.BriefPending: // deleted here, not sent yet
-		lines = append(lines, "", m.st.headerScope.Render("ブリーフ"), m.st.today.Render("（ブリーフの削除は未送信です）"))
+		lines = append(lines, "", m.st.headerScope.Render(tOverviewBrief.In(l)), m.st.today.Render(tOverviewBriefDeleting.In(l)))
 	case o.BriefState == readmodel.BriefNone:
-		lines = append(lines, "", m.st.headerScope.Render("ブリーフ"), m.st.dim.Render("（ブリーフはありません。b で書けます）"))
+		lines = append(lines, "", m.st.headerScope.Render(tOverviewBrief.In(l)), m.st.dim.Render(tOverviewNoBrief.In(l)))
 	}
 	m.overviewView.offset = clamp(m.overviewView.offset, 0, max(0, len(lines)-(h-3)))
-	return m.pane("プロジェクトの概要（"+o.Name+"）", lines[m.overviewView.offset:], w, h, true)
+	return m.pane(tOverviewTitle.F(l, o.Name), lines[m.overviewView.offset:], w, h, true)
 }
 
-// progressBar is "■■■□□□ 12 / 30 件完了（40%）" (and the milestones, if any).
-func progressBar(c *readmodel.TaskCounts, width int) string {
+// progressBar is "■■■□□□ 12 / 30 件完了（40%）" (and the milestones, if any), in l.
+func progressBar(l i18n.Lang, c *readmodel.TaskCounts, width int) string {
 	done := 0
 	if c.Tasks > 0 {
 		done = c.CompletedTasks * width / c.Tasks
 	}
-	s := strings.Repeat("■", done) + strings.Repeat("□", width-done) + fmt.Sprintf(" %d / %d 件完了", c.CompletedTasks, c.Tasks)
+	s := strings.Repeat("■", done) + strings.Repeat("□", width-done) + tProgressTasks.F(l, c.CompletedTasks, c.Tasks)
 	if c.Tasks > 0 {
-		s += fmt.Sprintf("（%d%%）", c.CompletedTasks*100/c.Tasks)
+		s += tProgressPercent.F(l, c.CompletedTasks*100/c.Tasks)
 	}
 	if c.Milestones > 0 {
-		s += fmt.Sprintf("  マイルストーン %d / %d", c.CompletedMilestones, c.Milestones)
+		s += tProgressMilestones.F(l, c.CompletedMilestones, c.Milestones)
 	}
 	return s
 }
@@ -183,14 +184,9 @@ type projectDoc struct {
 	Owner, StartOn, DueOn, Color, Body string
 }
 
-const projectHelp = `# asagao: プロジェクトの設定です。保存してエディタを閉じると変更します（オフラインでも積み、同期で送ります）。
-# owner: me・ユーザー名・none（外す）
-# start_on / due_on: 2026-12-01・today・+3d（空欄で外す。開始日には期日が必要）
-# color: dark-… / light-…（pink green blue red teal brown orange purple warm-gray）・none
-# 下の --- のあとが説明（マークダウン）です。`
-
-func (d projectDoc) String() string {
-	return "---\n" + projectHelp + "\nowner: " + d.Owner + "\nstart_on: " + d.StartOn + "\ndue_on: " + d.DueOn +
+// Text is the editor's file of d, its explanation in l.
+func (d projectDoc) Text(l i18n.Lang) string {
+	return "---\n" + tProjectHelp.In(l) + "\nowner: " + d.Owner + "\nstart_on: " + d.StartOn + "\ndue_on: " + d.DueOn +
 		"\ncolor: " + d.Color + "\n---\n\n" + d.Body + "\n"
 }
 
@@ -198,7 +194,7 @@ func parseProjectDoc(s string) (projectDoc, error) {
 	var d projectDoc
 	lines := strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
 	if len(lines) == 0 || strings.TrimSpace(lines[0]) != "---" {
-		return d, errors.New("先頭の --- が見つかりません")
+		return d, i18n.Errorf(tEditNoStart)
 	}
 	end := -1
 	for i := 1; i < len(lines); i++ {
@@ -208,7 +204,7 @@ func parseProjectDoc(s string) (projectDoc, error) {
 		}
 	}
 	if end < 0 {
-		return d, errors.New("項目の終わりの --- が見つかりません")
+		return d, i18n.Errorf(tEditNoEnd)
 	}
 	for _, l := range lines[1:end] {
 		if strings.HasPrefix(strings.TrimSpace(l), "#") || strings.TrimSpace(l) == "" {
@@ -216,7 +212,7 @@ func parseProjectDoc(s string) (projectDoc, error) {
 		}
 		key, value, ok := strings.Cut(l, ":")
 		if !ok {
-			return d, fmt.Errorf("読めない行があります: %q", l)
+			return d, i18n.Errorf(tEditBadLine, l)
 		}
 		value = strings.TrimSpace(value)
 		switch strings.TrimSpace(key) {
@@ -229,7 +225,7 @@ func parseProjectDoc(s string) (projectDoc, error) {
 		case "color":
 			d.Color = value
 		default:
-			return d, fmt.Errorf("知らない項目です: %q", strings.TrimSpace(key))
+			return d, i18n.Errorf(tEditBadKey, strings.TrimSpace(key))
 		}
 	}
 	d.Body = strings.TrimSpace(strings.Join(lines[end+1:], "\n"))
@@ -275,7 +271,7 @@ func (m *Model) editProject() tea.Cmd {
 	if project == "" || m.deps.RunEditor == nil {
 		return nil
 	}
-	st := m.deps.App
+	st, l := m.deps.App, m.lang
 	return func() tea.Msg {
 		o, err := st.Query().ProjectOverview(m.ctx, project)
 		if err != nil {
@@ -288,14 +284,14 @@ func (m *Model) editProject() tea.Cmd {
 				doc.Owner = "me"
 			}
 		}
-		path, err := writeTemp("asagao-project-*.md", doc.String())
+		path, err := writeTemp("asagao-project-*.md", doc.Text(l))
 		return projectEditReadyMsg{project: project, path: path, original: doc, err: err}
 	}
 }
 
 func (m *Model) applyProjectEdit(msg projectEditDoneMsg) tea.Cmd {
 	if msg.err != nil {
-		m.status = "エディタがエラーで終了しました: " + msg.err.Error()
+		m.status = tEditEditorError.F(m.lang, i18n.Message(m.lang, msg.err))
 		return nil
 	}
 	data, err := os.ReadFile(msg.path)
@@ -305,36 +301,36 @@ func (m *Model) applyProjectEdit(msg projectEditDoneMsg) tea.Cmd {
 	}
 	doc, err := parseProjectDoc(string(data))
 	if err != nil {
-		m.status = "読めませんでした（" + err.Error() + "）。内容は " + msg.path + " に残っています"
+		m.status = tDocUnreadable.F(m.lang, i18n.Message(m.lang, err), msg.path)
 		return nil
 	}
 	in := doc.input(msg.original)
 	if in == (app.UpdateProjectInput{}) {
 		os.Remove(msg.path)
-		m.status = "変更はありません"
+		m.status = tEditNoChange.In(m.lang)
 		return nil
 	}
 	projects := m.deps.App.Projects(m.deps.Now)
-	path, gid := msg.path, msg.project
+	path, gid, l := msg.path, msg.project, m.lang
 	return func() tea.Msg {
 		u, err := projects.ResolveUpdate(m.ctx, in)
 		if err == nil {
 			_, err = projects.UpdateHere(m.ctx, gid, u)
 		}
 		if err != nil {
-			err = fieldMessage(err)
-			return projectEditedMsg{project: gid, err: fmt.Errorf("%w（内容は %s に残っています）", err, path)}
+			err = fieldMessage(l, err)
+			return projectEditedMsg{project: gid, err: i18n.Errorf(tProjectEditKept, err, path)}
 		}
 		os.Remove(path)
-		return projectEditedMsg{project: gid, status: "プロジェクトを変更しました"}
+		return projectEditedMsg{project: gid, status: tProjectChanged.In(l)}
 	}
 }
 
-// fieldMessage puts the field's label before the error inside an *app.FieldError.
-func fieldMessage(err error) error {
+// fieldMessage puts the field's label (in l) before the error inside an *app.FieldError.
+func fieldMessage(l i18n.Lang, err error) error {
 	var fe *app.FieldError
 	if errors.As(err, &fe) {
-		if label := project.FieldLabel(i18n.Ja, fe.Field); label != "" {
+		if label := project.FieldLabel(l, fe.Field); label != "" {
 			return fmt.Errorf("%s: %w", label, fe.Err)
 		}
 	}
@@ -353,7 +349,7 @@ func (m *Model) updateOverview(msg tea.Msg) (tea.Cmd, bool) {
 		}
 		m.overviewView.data = msg.overview
 		if msg.fetchErr != nil && m.showing(overlayOverview) {
-			m.status = "Asana から取れなかったため、一部はキャッシュの内容です: " + msg.fetchErr.Error()
+			m.status = tProjectCachedPart.F(m.lang, i18n.Message(m.lang, msg.fetchErr))
 		}
 		return nil, true
 	case projectEditReadyMsg:
@@ -368,7 +364,7 @@ func (m *Model) updateOverview(msg tea.Msg) (tea.Cmd, bool) {
 		return m.applyProjectEdit(msg), true
 	case projectEditedMsg:
 		if msg.err != nil {
-			m.status = "エラー: " + msg.err.Error()
+			m.status = tWriteError.F(m.lang, i18n.Message(m.lang, msg.err))
 			return nil, true
 		}
 		m.status = msg.status
@@ -383,7 +379,7 @@ func (m *Model) updateOverview(msg tea.Msg) (tea.Cmd, bool) {
 			items = append(items, pickerItem{label: t.Name, value: t.GID})
 		}
 		m.choosing.newProjectName = msg.name
-		m.picker = &picker{kind: pickTeam, title: "「" + msg.name + "」を作るチーム", items: items}
+		m.picker = &picker{kind: pickTeam, title: tTeamChoice.F(m.lang, msg.name), items: items}
 		return nil, true
 	}
 	return nil, false

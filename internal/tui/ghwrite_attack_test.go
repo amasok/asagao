@@ -116,22 +116,22 @@ func TestAttackGitHubBulkRefusalBoundaries(t *testing.T) {
 		}
 		return out
 	}
-	if why := githubBulkRefusal(mk(50, "P")); why != "" {
+	if why := githubBulkRefusal(0, mk(50, "P")); why != "" {
 		t.Errorf("50 items refused: %q", why)
 	}
-	if why := githubBulkRefusal(mk(51, "P")); why == "" {
+	if why := githubBulkRefusal(0, mk(51, "P")); why == "" {
 		t.Error("51 items allowed")
 	}
 	mixed := append(mk(2, "P"), mk(1, "Q")...)
-	if why := githubBulkRefusal(mixed); why == "" {
+	if why := githubBulkRefusal(0, mixed); why == "" {
 		t.Error("two Projects allowed")
 	}
 	withAsana := append(mk(2, "P"), readmodel.TaskSummary{GID: "t1"})
-	if why := githubBulkRefusal(withAsana); why == "" {
+	if why := githubBulkRefusal(0, withAsana); why == "" {
 		t.Error("an Asana task among them allowed")
 	}
 	// the Asana task first: no nil dereference
-	if why := githubBulkRefusal(append([]readmodel.TaskSummary{{GID: "t1"}}, mk(2, "P")...)); why == "" {
+	if why := githubBulkRefusal(0, append([]readmodel.TaskSummary{{GID: "t1"}}, mk(2, "P")...)); why == "" {
 		t.Error("an Asana task first allowed")
 	}
 }

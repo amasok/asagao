@@ -56,7 +56,7 @@ func queryRows(ctx context.Context, l i18n.Lang, st *app.UseCases, sc scope, g g
 	case scopeDeskActivity:
 		return deskActivityRows(ctx, st)
 	case scopeDeskProgress, scopeDeskMissing:
-		return anchorRows(ctx, st, sc.kind == scopeDeskMissing, filter)
+		return anchorRows(ctx, l, st, sc.kind == scopeDeskMissing, filter)
 	case scopeInbox:
 		return inboxRows(ctx, st, now, sc.notice)
 	case scopeRecent:

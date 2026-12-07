@@ -247,7 +247,7 @@ func TestGitHubBulkEditFields(t *testing.T) {
 	if got := h.githubOps(); !slices.Equal(got, []string{"PVTI_1 F_E=8", "PVTI_4 F_E=8"}) {
 		t.Errorf("outbox %v (%s)", got, h.m.status)
 	}
-	if refused := githubBulkRefusal(make([]readmodel.TaskSummary, githubBulkMax+1)); !strings.Contains(refused, "50 件まで") {
+	if refused := githubBulkRefusal(0, make([]readmodel.TaskSummary, githubBulkMax+1)); !strings.Contains(refused, "50 件まで") {
 		t.Errorf("51 items: %q", refused)
 	}
 }
@@ -263,7 +263,7 @@ func TestGitHubReadOnlyProjectSaysSo(t *testing.T) {
 	}
 	for _, k := range [][]string{{"m"}, {"space", "$"}} {
 		h.key(k...)
-		if h.m.picker != nil || h.m.status != githubReadOnly {
+		if h.m.picker != nil || h.m.status != tGitHubReadOnly.In(h.m.lang) {
 			t.Errorf("%v: said %q", k, h.m.status)
 			h.m.picker = nil
 		}

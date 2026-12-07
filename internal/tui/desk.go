@@ -343,7 +343,7 @@ func (m *Model) deskHeaderAI() string {
 	}
 	now := m.deps.Now()
 	age := now.Sub(at)
-	text := markLocal + " AI " + shortAgo(at, now)
+	text := markLocal + " AI " + shortAgo(m.lang, at, now)
 	switch {
 	case age < deskRecentAI:
 		return m.st.localText.Render(text)
@@ -353,21 +353,21 @@ func (m *Model) deskHeaderAI() string {
 	return ""
 }
 
-// shortAgo says how long ago at was, in a few columns: 今, 2分, 3時間, 昨日, 4日, 11/2.
-func shortAgo(at, now time.Time) string {
+// shortAgo says how long ago at was, in a few columns of l: 今, 2分, 3時間, 昨日, 4日, 11/2.
+func shortAgo(l i18n.Lang, at, now time.Time) string {
 	at = at.In(now.Location())
 	d := now.Sub(at)
 	switch {
 	case d < time.Minute:
-		return "今"
+		return tAgoNow.In(l)
 	case d < time.Hour:
-		return fmt.Sprintf("%d分", int(d.Minutes()))
+		return tAgoMinutes.F(l, int(d.Minutes()))
 	case d < 24*time.Hour && at.Format(time.DateOnly) == now.Format(time.DateOnly):
-		return fmt.Sprintf("%d時間", int(d.Hours()))
+		return tAgoHours.F(l, int(d.Hours()))
 	case at.Format(time.DateOnly) == now.AddDate(0, 0, -1).Format(time.DateOnly):
-		return "昨日"
+		return tAgoYesterday.In(l)
 	case d < 7*24*time.Hour:
-		return fmt.Sprintf("%d日", int(d.Hours()/24)+1)
+		return tAgoDays.F(l, int(d.Hours()/24)+1)
 	case at.Year() != now.Year():
 		return at.Format("06/1/2")
 	}
@@ -377,7 +377,7 @@ func shortAgo(at, now time.Time) string {
 // deskWho is what a local-only task's row shows on its right of who last changed it:
 // "AI·2分" or "CLI·昨日" ("" when the TUI (the user) or asagao itself did), and whether it
 // is an agent's recent change (shown in the local color).
-func deskWho(t *readmodel.TaskSummary, now time.Time) (string, bool) {
+func deskWho(l i18n.Lang, t *readmodel.TaskSummary, now time.Time) (string, bool) {
 	who := ""
 	switch {
 	case desk.IsAI(t.ChangedBy):
@@ -391,7 +391,7 @@ func deskWho(t *readmodel.TaskSummary, now time.Time) (string, bool) {
 	if err != nil {
 		return who, false
 	}
-	return who + "·" + shortAgo(at, now), who == "AI" && now.Sub(at) < deskRecentAI
+	return who + "·" + shortAgo(l, at, now), who == "AI" && now.Sub(at) < deskRecentAI
 }
 
 // deskPaneTitle is the title of a pane that shows a local project ("⌂ 作業メモ — Asana
@@ -773,7 +773,7 @@ func (m *Model) deskTaskRight(t *readmodel.TaskSummary, w int, selected bool) (s
 	} else if t.MaybeOnGitHub {
 		text = deskMaybeGitHubRow
 	} else {
-		text, recent = deskWho(t, m.deps.Now())
+		text, recent = deskWho(m.lang, t, m.deps.Now())
 	}
 	if text == "" {
 		return "", 0

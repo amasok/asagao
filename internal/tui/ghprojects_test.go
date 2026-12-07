@@ -194,7 +194,7 @@ func TestGitHubProjectGroupByIterationAndNone(t *testing.T) {
 	for _, it := range h.m.picker.items {
 		labels = append(labels, it.label)
 	}
-	if want := []string{"フィールド: Status", "フィールド: Iteration", githubNoGroupingLabel}; !slices.Equal(labels, want) {
+	if want := []string{"フィールド: Status", "フィールド: Iteration", tGitHubNoGrouping.In(h.m.lang)}; !slices.Equal(labels, want) {
 		t.Fatalf("chooser = %v, want %v (no section, assignee or number field)", labels, want)
 	}
 	h.m.picker.cursor = 1
@@ -235,7 +235,7 @@ func TestGitHubKeysChangeNothing(t *testing.T) {
 				t.Errorf("%s: %q opened an input", where, k)
 				h.key("esc")
 			}
-			if k == "x" && h.m.status != githubReadOnly {
+			if k == "x" && h.m.status != tGitHubReadOnly.In(h.m.lang) {
 				t.Errorf("%s: x said %q", where, h.m.status)
 			}
 		}
@@ -256,7 +256,7 @@ func TestGitHubKeysChangeNothing(t *testing.T) {
 		t.Fatal("v did not show the board")
 	}
 	h.key("L", "H")
-	if h.m.status != githubReadOnly {
+	if h.m.status != tGitHubReadOnly.In(h.m.lang) {
 		t.Errorf("H/L said %q", h.m.status)
 	}
 	try("board")
@@ -296,11 +296,11 @@ func TestGitHubProjectListAndBoardOnly(t *testing.T) {
 	if s := h.screen(); !strings.Contains(s, "asagao#142") {
 		t.Errorf("the cards lack the number:\n%s", s)
 	}
-	if got := githubCardName(cols[0].tasks[0]); got != "asagao#142 Projects を読む]52;c;aGk= @me" {
+	if got := githubCardName(h.m.lang, cols[0].tasks[0]); got != "asagao#142 Projects を読む]52;c;aGk= @me" {
 		t.Errorf("card = %q", got)
 	}
 	h.key("v")
-	if h.m.mode != viewList || h.m.status != githubListAndBoardOnly {
+	if h.m.mode != viewList || h.m.status != tGitHubListAndBoardOnly.In(h.m.lang) {
 		t.Errorf("v from the board: mode %v, said %q", h.m.mode, h.m.status)
 	}
 }
@@ -367,7 +367,7 @@ func TestSearchFindsAndOpensGitHubItems(t *testing.T) {
 		t.Fatalf("the item did not open: %+v (%s)", h.m.detail.task, h.m.status)
 	}
 	h.key("x")
-	if h.m.status != githubReadOnly {
+	if h.m.status != tGitHubReadOnly.In(h.m.lang) {
 		t.Errorf("x on a found item said %q", h.m.status)
 	}
 }
@@ -392,7 +392,7 @@ func TestGitHubProjectActionsRefusedWhileSearching(t *testing.T) {
 			}
 		}
 		h.key("a")
-		if h.m.prompt.mode != promptNone || h.m.status != githubReadOnly {
+		if h.m.prompt.mode != promptNone || h.m.status != tGitHubReadOnly.In(h.m.lang) {
 			t.Errorf("%s: a while searching: prompt %v, said %q", spec, h.m.prompt.mode, h.m.status)
 			h.key("esc")
 		}
@@ -400,7 +400,7 @@ func TestGitHubProjectActionsRefusedWhileSearching(t *testing.T) {
 			t.Errorf("%s: outbox = %v, %v", spec, ops, err)
 		}
 		h.key("x") // an Asana task found: still its own action
-		if h.m.status == githubReadOnly {
+		if h.m.status == tGitHubReadOnly.In(h.m.lang) {
 			t.Errorf("%s: x on an Asana task found was refused", spec)
 		}
 	}

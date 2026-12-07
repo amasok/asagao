@@ -153,7 +153,7 @@ func TestGitHubReadOnlyBoardCursorStays(t *testing.T) {
 	for _, k := range []string{"L", "H"} {
 		before := h.m.board.col
 		h.key(k)
-		if h.m.board.col != before || h.m.status != githubReadOnly {
+		if h.m.board.col != before || h.m.status != tGitHubReadOnly.In(h.m.lang) {
 			t.Errorf("%s: column %d → %d, said %q", k, before, h.m.board.col, h.m.status)
 		}
 	}

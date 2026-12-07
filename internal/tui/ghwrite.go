@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -14,6 +13,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -100,14 +100,14 @@ func splitGitHub(tasks []readmodel.TaskSummary) ([]readmodel.TaskSummary, int) {
 	return gh, len(tasks) - len(gh)
 }
 
-// githubBulkRefusal is why the marked items cannot be changed together ("" they can).
-func githubBulkRefusal(items []readmodel.TaskSummary) string {
+// githubBulkRefusal is why the marked items cannot be changed together, in l ("" they can).
+func githubBulkRefusal(l i18n.Lang, items []readmodel.TaskSummary) string {
 	if len(items) > githubBulkMax {
-		return fmt.Sprintf("GitHub の Item は %d 件までです", githubBulkMax)
+		return tGitHubBulkMax.F(l, githubBulkMax)
 	}
 	for _, t := range items {
 		if t.GitHub == nil || t.GitHub.Project.ID != items[0].GitHub.Project.ID {
-			return "印の付いた Item が 1 つの Project にそろっていません"
+			return tGitHubBulkProjects.In(l)
 		}
 	}
 	return ""
@@ -123,7 +123,7 @@ func (m *Model) githubEditFields(tasks []readmodel.TaskSummary, bulk bool) tea.C
 		return nil
 	}
 	if bulk {
-		if why := githubBulkRefusal(items); why != "" {
+		if why := githubBulkRefusal(m.lang, items); why != "" {
 			m.status = why
 			return nil
 		}
@@ -152,28 +152,26 @@ func (m *Model) showGitHubFields(msg githubFieldsMsg) {
 		}
 	}
 	if len(fields) == 0 {
-		m.status = "この Project には変えられるフィールドがありません"
+		m.status = tGitHubNoFields.In(m.lang)
 		return
 	}
-	first := msg.items[0]
-	title := "フィールドを編集（" + truncateRunes(oneLine(first.Name), 30) + "）"
+	l, first := m.lang, msg.items[0]
+	p := &picker{kind: pickGitHubFields, ghFields: fields, ghSkipped: msg.skipped}
 	if msg.bulk {
-		title = fmt.Sprintf("フィールドを編集 (印 %d 件)", len(msg.items))
-	}
-	p := &picker{kind: pickGitHubFields, title: title, ghFields: fields, ghSkipped: msg.skipped}
-	if msg.bulk {
-		p.bulk = msg.items
-		p.note = markGitHub + " " + oneLine(first.GitHub.Project.Spec) + " の Item " + fmt.Sprintf("%d 件", len(msg.items))
+		p.setBulk(msg.items, tGitHubEditMarked, l)
+		n := len(msg.items)
+		p.note = tGitHubBulkNote.N(l, n, markGitHub, oneLine(first.GitHub.Project.Spec), n)
 		if msg.skipped > 0 {
-			p.note += fmt.Sprintf("（Asana の %d 件は飛ばします）", msg.skipped)
+			p.note += tGitHubAsanaSkipped.N(l, msg.skipped, msg.skipped)
 		}
 	} else {
+		p.title = tGitHubEditFields.F(l, truncateRunes(oneLine(first.Name), 30))
 		p.task = first
 	}
 	for _, f := range fields {
 		hint := ""
 		if !msg.bulk {
-			if hint = githubFieldValue(f); hint == "" {
+			if hint = githubFieldValue(l, f); hint == "" {
 				hint = "—"
 			}
 		}
@@ -201,11 +199,11 @@ func (m *Model) editGitHubField(items []readmodel.TaskSummary, f readmodel.GitHu
 	m.prompt.input.Prompt = oneLine(f.Name) + ": "
 	switch f.Type {
 	case ghmodel.FieldDate:
-		m.prompt.input.Placeholder = "2026-12-01 / 明日 / +3d（空欄で消す）"
+		m.prompt.input.Placeholder = tGitHubDatePlaceholder.In(m.lang)
 	case ghmodel.FieldNumber:
-		m.prompt.input.Placeholder = "数値（空欄で消す）"
+		m.prompt.input.Placeholder = tGitHubNumberPlaceholder.In(m.lang)
 	default:
-		m.prompt.input.Placeholder = "テキスト 1 行（空欄で消す）"
+		m.prompt.input.Placeholder = tGitHubTextPlaceholder.In(m.lang)
 	}
 	if !bulk {
 		m.prompt.input.SetValue(oneLine(f.Value))
@@ -225,16 +223,15 @@ func (m *Model) submitGitHubField(input string) tea.Cmd {
 // options in the project's order, or its iterations (the current and the next first, then
 // the others, the completed last), then 値を消す.
 func (m *Model) githubValuePicker(items []readmodel.TaskSummary, f readmodel.GitHubFieldValue, bulk bool, skipped int) *picker {
-	title := oneLine(f.Name) + " を選ぶ"
+	l := m.lang
+	p := &picker{kind: pickGitHubField, ghField: f, ghSkipped: skipped}
 	if bulk {
-		title = fmt.Sprintf("%d 件の%s", len(items), oneLine(f.Name))
-	} else if g := items[0].GitHub; g != nil && g.Project.Spec != "" {
-		title += " (" + oneLine(g.Project.Spec) + " " + oneLine(g.Project.Title) + ")"
-	}
-	p := &picker{kind: pickGitHubField, title: title, ghField: f, ghSkipped: skipped}
-	if bulk {
-		p.bulk = items
+		p.setBulk(items, tGitHubChooseMarked, l, oneLine(f.Name))
 	} else {
+		p.title = tGitHubChoose.F(l, oneLine(f.Name))
+		if g := items[0].GitHub; g != nil && g.Project.Spec != "" {
+			p.title += " (" + oneLine(g.Project.Spec) + " " + oneLine(g.Project.Title) + ")"
+		}
 		p.task = items[0]
 	}
 	current := ""
@@ -247,7 +244,7 @@ func (m *Model) githubValuePicker(items []readmodel.TaskSummary, f readmodel.Git
 	add := func(label, value, name, hint string) {
 		it := pickerItem{label: label, value: value, hint: hint}
 		if !bulk && (value == current || "\x00name:"+name == current) {
-			it.hint = "いま"
+			it.hint = tGitHubCurrent.In(l)
 			p.cursor = len(p.items)
 		}
 		p.items = append(p.items, it)
@@ -261,21 +258,21 @@ func (m *Model) githubValuePicker(items []readmodel.TaskSummary, f readmodel.Git
 		for _, it := range githubIterationOrder(f.Iterations, m.deps.Now()) {
 			hint := ""
 			if it.Completed {
-				hint = "終わった"
+				hint = tGitHubDone.In(l)
 			}
-			add(oneLine(it.Title)+githubDays(it.Start, it.End), it.ID, it.Title, hint)
+			add(oneLine(it.Title)+githubDays(l, it.Start, it.End), it.ID, it.Title, hint)
 		}
 	}
 	if len(p.items) > 0 {
 		p.items = append(p.items, pickerItem{label: "─────────", header: true})
 	}
-	clear := pickerItem{label: "  値を消す", value: githubClear}
+	clear := pickerItem{label: tGitHubClear.In(l), value: githubClear}
 	if !bulk && f.Value == "" {
-		clear.hint = "いま"
+		clear.hint = tGitHubCurrent.In(l)
 		p.cursor = len(p.items)
 	}
 	p.items = append(p.items, clear)
-	p.note = "enter 決める · esc やめる"
+	p.note = tGitHubChooserKeys.In(l)
 	return p
 }
 
@@ -297,8 +294,9 @@ func githubIterationOrder(its []readmodel.GitHubIterationChoice, now time.Time) 
 	return out
 }
 
-// githubDays is " (12/01〜12/14)" of an iteration from start to end ("" without a start).
-func githubDays(start, end string) string {
+// githubDays is " (12/01〜12/14)" of an iteration from start to end, in l ("" without a
+// start).
+func githubDays(l i18n.Lang, start, end string) string {
 	day := func(s string) string {
 		if t, err := time.Parse(time.DateOnly, s); err == nil {
 			return t.Format("01/02")
@@ -308,11 +306,10 @@ func githubDays(start, end string) string {
 	if start == "" {
 		return ""
 	}
-	s := " (" + day(start)
-	if end != "" {
-		s += "〜" + day(end)
+	if end == "" {
+		return " (" + day(start) + ")"
 	}
-	return s + ")"
+	return " (" + tDaySpan.F(l, day(start), day(end)) + ")"
 }
 
 // handleGitHubPicker handles enter in the choosers of this file.
@@ -345,7 +342,7 @@ func (m *Model) handleGitHubPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 func (m *Model) moveGitHubCard(t readmodel.TaskSummary, g taskGroup) tea.Cmd {
 	gr := m.list.grouping
 	if gr.Kind != app.GroupByGitHubField || !m.githubWritable() {
-		m.status = githubReadOnly
+		m.status = tGitHubReadOnly.In(m.lang)
 		return nil
 	}
 	m.list.selectAfter = t.GID // the cursor follows the card to its new column
@@ -373,19 +370,19 @@ func (m *Model) changeGitHubField(items []readmodel.TaskSummary, f readmodel.Git
 	if !bulk {
 		return m.setGitHubFields(changes(items))
 	}
-	if why := githubBulkRefusal(items); why != "" {
+	l := m.lang
+	if why := githubBulkRefusal(l, items); why != "" {
 		m.status = why
 		return nil
 	}
-	what := "を消します"
+	ask := counted(tGitHubAskClear, l, oneLine(f.Name))
 	if !clear {
-		what = "を " + oneLine(said) + " にします"
+		ask = counted(tGitHubAskSet, l, oneLine(f.Name), oneLine(said))
 	}
 	question := func(n int) string {
-		// TODO(#184 段 9): a pair with the count (bulkPlan's question says it whole)
-		q := fmt.Sprintf("%d 件の %s %s。GitHub に %d 件の変更を送ります (約 %d 秒)", n, oneLine(f.Name), what, n, (n+9)/10)
+		q := ask(n) + tGitHubAskSend.N(l, n, n, (n+9)/10)
 		if skipped > 0 {
-			q += fmt.Sprintf("（Asana の %d 件は飛ばします）", skipped)
+			q += tGitHubAsanaSkipped.N(l, skipped, skipped)
 		}
 		return q
 	}
@@ -398,7 +395,7 @@ func (m *Model) changeGitHubField(items []readmodel.TaskSummary, f readmodel.Git
 func (m *Model) setGitHubFields(changes []app.GitHubFieldChange) tea.Cmd {
 	now := m.deps.Now()
 	uc := m.deps.App.GitHubFields(func() time.Time { return now }, desk.ByTUI)
-	ctx := m.ctx
+	ctx, l := m.ctx, m.lang
 	return func() tea.Msg {
 		q, err := uc.Set(ctx, changes)
 		if err != nil {
@@ -410,20 +407,20 @@ func (m *Model) setGitHubFields(changes []app.GitHubFieldChange) tea.Cmd {
 				n++
 			}
 		}
-		return githubFieldsQueuedMsg{said: githubFieldsSaid(q), queued: n}
+		return githubFieldsQueuedMsg{said: githubFieldsSaid(l, q), queued: n}
 	}
 }
 
-// githubFieldsSaid is what was asked, in words: "Status を Done にしました" (for several
+// githubFieldsSaid is what was asked, in words of l: "Status を Done にしました" (for several
 // items: "12 件の Status を…"), "… を消しました", "… はもう Done です".
-func githubFieldsSaid(q []readmodel.GitHubFieldQueued) string {
+func githubFieldsSaid(l i18n.Lang, q []readmodel.GitHubFieldQueued) string {
 	if len(q) == 0 {
 		return ""
 	}
 	field, value := oneLine(q[0].Field), oneLine(q[0].Value)
 	prefix := ""
-	if len(q) > 1 {
-		prefix = fmt.Sprintf("%d 件の ", len(q))
+	if n := len(q); n > 1 {
+		prefix = tGitHubSaidCount.N(l, n, n)
 	}
 	unchanged := 0
 	for _, e := range q {
@@ -433,13 +430,13 @@ func githubFieldsSaid(q []readmodel.GitHubFieldQueued) string {
 	}
 	switch {
 	case unchanged == len(q) && value == "":
-		return prefix + field + " はもう空です"
+		return prefix + tGitHubSaidEmpty.F(l, field)
 	case unchanged == len(q):
-		return prefix + field + " はもう " + value + " です"
+		return prefix + tGitHubSaidAlready.F(l, field, value)
 	case value == "":
-		return prefix + field + " を消しました"
+		return prefix + tGitHubSaidCleared.F(l, field)
 	}
-	return prefix + field + " を " + value + " にしました"
+	return prefix + tGitHubSaidSet.F(l, field, value)
 }
 
 // githubPushTries is how many times in a row the TUI sends again what one send left (changes
@@ -509,23 +506,23 @@ func (m *Model) updateGitHubWrite(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case githubFieldsMsg:
 		if msg.err != nil {
-			m.status = "エラー: " + msg.err.Error()
+			m.status = tWriteError.F(m.lang, i18n.Message(m.lang, msg.err))
 		} else {
 			m.showGitHubFields(msg)
 		}
 		return nil, true
 	case githubFieldsQueuedMsg:
 		if msg.err != nil {
-			m.status = "エラー: " + oneLine(msg.err.Error())
+			m.status = tWriteError.F(m.lang, oneLine(i18n.Message(m.lang, msg.err)))
 			return nil, true
 		}
 		if msg.queued == 0 {
 			m.status = msg.said
 			return m.reloadShown(), true
 		}
-		note := "GitHub に送ります"
+		note := tGitHubSending.In(m.lang)
 		if m.deps.Remote == nil || m.deps.Remote.NeverConnects() {
-			note = "次の同期で GitHub に送ります"
+			note = tGitHubSendLater.In(m.lang)
 		}
 		m.status = msg.said + " (" + note + ")"
 		return tea.Batch(m.reloadShown(), m.pushGitHub(msg.said)), true
@@ -547,14 +544,14 @@ func (m *Model) githubPushed(msg githubPushedMsg) tea.Cmd {
 	m.noteGitHubPush(rep.Result)
 	if again := m.githubPush.again; again != "" {
 		m.githubPush.again = ""
-		m.status = again + " (GitHub に送ります)"
+		m.status = again + " (" + tGitHubSending.In(m.lang) + ")"
 		return tea.Batch(m.reloadShown(), m.startGitHubPush(again))
 	}
 	left := rep.Outcome == app.PushBusy ||
 		rep.Err == nil && rep.Result != nil && rep.Result.Held == "" && rep.Result.Remaining > 0
 	if left && m.githubPush.tries < githubPushTries {
 		m.githubPush.tries++
-		m.status = msg.said + " (GitHub に送ります)"
+		m.status = msg.said + " (" + tGitHubSending.In(m.lang) + ")"
 		said := msg.said
 		return tea.Batch(m.reloadShown(), tea.Tick(githubPushAgainAfter, func(time.Time) tea.Msg {
 			return githubPushAgainMsg{said: said}
