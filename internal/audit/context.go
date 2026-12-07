@@ -101,3 +101,23 @@ func newCallID() string {
 	}
 	return string(b)
 }
+
+type notifyKey struct{}
+
+// WithNotify returns ctx carrying tell: Log.Write calls it with what it returns when that
+// is not nil (the line could not be written, [audit] is wrong, ...), so that the entry point
+// that made ctx tells it where it tells things (design.md 5), whatever wrote the line (the
+// store, a push). tell may be called from any goroutine.
+func WithNotify(ctx context.Context, tell func(error)) context.Context {
+	return context.WithValue(ctx, notifyKey{}, tell)
+}
+
+// notify tells err to ctx's WithNotify, if any.
+func notify(ctx context.Context, err error) {
+	if err == nil {
+		return
+	}
+	if tell, ok := ctx.Value(notifyKey{}).(func(error)); ok && tell != nil {
+		tell(err)
+	}
+}

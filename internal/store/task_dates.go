@@ -142,7 +142,7 @@ func (s *Store) WithdrawStartOn(ctx context.Context, id int64, reason string, no
 		delete(op.Base, "start_on")
 		update := op.Kind == OpUpdateTask || op.Kind == OpUpdateProject
 		if update && len(op.Payload) == 0 {
-			if _, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", id); err != nil {
+			if err := dropQueued(ctx, tx, id); err != nil {
 				return err
 			}
 		} else {

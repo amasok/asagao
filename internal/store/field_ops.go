@@ -401,7 +401,7 @@ func undoCreateEnumOption(ctx context.Context, tx *sql.Tx, op *Op, p outbox.Crea
 			if err := applyCustomFieldOp(ctx, tx, *o, true); err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", id); err != nil {
+			if err := dropQueued(ctx, tx, id); err != nil {
 				return err
 			}
 			continue

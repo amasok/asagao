@@ -33,9 +33,18 @@ func addTool[In, Out any](s *Server, srv *mcp.Server, t *mcp.Tool, h mcp.ToolHan
 		}
 		t.OutputSchema = sc
 	}
+	name := t.Name
 	mcp.AddTool(srv, t, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
+		// The record of the writes (audit.go): who calls, one call, and its note.
+		notes := &auditNotes{}
+		ctx = s.auditCall(ctx, name, notes)
 		res, out, err := h(ctx, req, in)
-		return res, out, localize(s.Lang, err)
+		note := s.auditDone(ctx, name, req, res, err, notes)
+		err = localize(s.Lang, err)
+		if note != "" {
+			return withAuditNote(res, out, err, note)
+		}
+		return res, out, err
 	})
 }
 

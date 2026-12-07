@@ -117,7 +117,7 @@ func (s *Store) UpdateProjectBriefLocal(ctx context.Context, projectGID string, 
 				return err
 			}
 			if op.ID != 0 {
-				_, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", op.ID)
+				err := dropQueued(ctx, tx, op.ID)
 				return err
 			}
 			return nil

@@ -319,7 +319,7 @@ func (s *Store) MarkNotificationsLocal(ctx context.Context, gids []string, read 
 					State: OpPending, CreatedAt: formatTime(now)}
 			}
 			if base, ok := op.Base["read"].(bool); ok && base == read && op.ID != 0 { // back to the original
-				if _, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", op.ID); err != nil {
+				if err := dropQueued(ctx, tx, op.ID); err != nil {
 					return err
 				}
 				continue

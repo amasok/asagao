@@ -109,6 +109,7 @@ func (a *app) openDryRun(ctx context.Context, st *Local) (_ *Local, err error) {
 		return fail(err)
 	}
 	cp.SetAttachmentDir(filepath.Join(dir, "attachments")) // never the real files
+	cp.SetAudit(nil)                                       // a dry run writes nothing (Issue #190)
 	before, err := cp.App.Query().ListOps(ctx)
 	if err != nil {
 		return fail(errors.Join(err, cp.Close()))

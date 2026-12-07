@@ -15,7 +15,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/domain/capability"
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/pullreq"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/imageview"
@@ -65,6 +67,9 @@ type Deps struct {
 	Agent AgentDeps
 	// Lang is the display language (#184; the zero value is Japanese).
 	Lang i18n.Lang
+	// Audit is the record of the writes (Issue #190; nil: none): what it cannot write is
+	// told in the status line (audit.go).
+	Audit *audit.Log
 }
 
 type pane int
@@ -251,6 +256,8 @@ type Model struct {
 		tries   int
 	}
 	status string // transient message for the footer
+	// auditNotes is what the record of the writes could not write, to tell (audit.go).
+	auditNotes *auditNotes
 
 	// writes
 	desk               deskState // the local-only data (desk.go)
@@ -292,6 +299,11 @@ func New(ctx context.Context, deps Deps) *Model {
 	if deps.Remote == nil {
 		deps.Remote = app.NewRemote(app.RemoteConfig{})
 	}
+	// Every write of the TUI is the TUI's (its tool: the outbox kind); what the record of the
+	// writes cannot write comes back to the status line (Issue #190, audit.go).
+	notes := &auditNotes{now: deps.Now}
+	ctx = audit.WithNotify(audit.WithWho(ctx, audit.Who{By: desk.ByTUI}), notes.add)
+	notes.add(deps.Audit.Check())
 	ti := newInput()
 	ti.Prompt = "/ "
 	ti.Placeholder = tSearchHint.In(deps.Lang)
@@ -307,6 +319,7 @@ func New(ctx context.Context, deps Deps) *Model {
 		prompt:      promptState{input: newInput()},
 		dark:        true,
 		detailRatio: defaultDetailRatio,
+		auditNotes:  notes,
 	}
 	if deps.InlineImages {
 		m.cache.cellW, m.cache.cellH = imageview.CellSize()
@@ -614,6 +627,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.refreshDetailView() // items appear / disappear with the detail focus
 	}
 	m.syncDetailWidth()
+	if s := m.auditNotes.take(m.lang); s != "" {
+		m.status = s // what the record of the writes could not write (audit.go)
+	}
 	return model, tea.Batch(cmd, m.flushInline())
 }
 

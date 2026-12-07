@@ -84,6 +84,10 @@ Only files it wrote before (0600) are overwritten. It writes even with --read-on
 				// server's context, not the request's (token refresh may write to 1Password).
 				// Offline, it gives the attachments downloaded before.
 				Remote: a.remote(ctx, st),
+				// the record of the writes: the server is the process's entry point (mcp, then
+				// mcp:<the client's name>), says who calls each tool, and tells in note what
+				// the record could not write (Issue #190)
+				Audit: a.wiring.Audit,
 			}
 			return s.New().Run(ctx, &mcp.StdioTransport{})
 		},

@@ -18,6 +18,7 @@ import (
 	"github.com/amasok/asagao/internal/agentask"
 	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/auth"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/i18n"
@@ -49,6 +50,10 @@ type app struct {
 	redact bool
 	// lang is the display language, decided once by decideLang (#184).
 	lang i18n.Lang
+	// told is what of the record of the writes was told on stderr (once each, audit.go).
+	told auditTold
+	// refusing are the commands whose RunE writes a refused line (audit.go).
+	refusing map[*cobra.Command]bool
 }
 
 // decideLang decides the display language from the environment and the
@@ -95,6 +100,7 @@ func newRoot(a *app) *cobra.Command {
 			a.jsonOut = cmd.OutOrStdout()
 			cmd.SetOut(termsafe.Writer(cmd.OutOrStdout()))
 			cmd.SetErr(termsafe.Writer(cmd.ErrOrStderr()))
+			a.startAudit(cmd)
 			return nil
 		},
 	}
@@ -106,6 +112,7 @@ func newRoot(a *app) *cobra.Command {
 	root.AddCommand(a.contextCmd(), a.agentGuideCmd())
 	root.AddCommand(a.authCmd(), a.syncCmd(), a.taskCmd(), a.searchCmd(), a.projectCmd(), a.commentCmd(), a.timeCmd(), a.outboxCmd(), a.mcpCmd(), a.tagCmd(), a.sectionCmd(), a.imageViewCmd(), a.keysCmd(), a.resetCmd(), a.inboxCmd(), a.searchesCmd(), a.apiCmd(), a.goalCmd(), a.portfolioCmd(), a.templateCmd())
 	root.AddCommand(a.gitCmd(), a.hookCmd(), a.localCmd(), a.prCmd())
+	annotateWrites(root)
 	return root
 }
 
@@ -135,6 +142,9 @@ type Wiring struct {
 	// Actor is who the commands write local-only (desk:) data as (wire.CLIActor: "cli", or
 	// "cli:agent" when an agent runs them); nil reads the environment the same way.
 	Actor func() string
+	// Audit is the record of the writes of the process (wire.Audit; nil: none): the commands
+	// say who writes, and tell on stderr what it could not write (Issue #190).
+	Audit *audit.Log
 	// LoginHelp is how to log in to Asana again after an error (wire.LoginHelp), for the
 	// Remote: the commands ask the Remote (Remote.Help), not the authentication. nil: none.
 	LoginHelp func(err error) string

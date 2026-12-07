@@ -573,7 +573,7 @@ func returnGitHubSendTx(ctx context.Context, tx *sql.Tx, op *Op, now time.Time) 
 
 // dropPlaceholderTx deletes op's placeholder item and the entries waiting for it (but op).
 func dropPlaceholderTx(ctx context.Context, tx *sql.Tx, op *Op) error {
-	if _, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE place = 'github' AND task_gid = ? AND id <> ?", op.TaskGID, op.ID); err != nil {
+	if err := dropQueuedWhere(ctx, tx, "place = 'github' AND task_gid = ? AND id <> ?", op.TaskGID, op.ID); err != nil {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, "DELETE FROM gh_project_items WHERE id = ?", op.TaskGID)

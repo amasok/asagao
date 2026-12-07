@@ -11,6 +11,7 @@ import (
 	"slices"
 
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/audit"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/plan"
@@ -80,6 +81,7 @@ func sentNotSaved(err error) error {
 // Changes to tasks that already exist in Asana, next to each other in the queue, go out
 // up to 10 per request (POST /batch); each is then handled as if sent alone (batch.go).
 func (s *Pusher) Push(ctx context.Context) (res PushResult, err error) {
+	ctx = audit.Internal(ctx) // the push's own rewrites of the outbox are not writes queued
 	if s.PullOnly {
 		return res, ErrPullOnly
 	}

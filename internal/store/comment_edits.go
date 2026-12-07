@@ -200,7 +200,7 @@ func (s *Store) EditCommentLocalExpect(ctx context.Context, storyGID, text, html
 				Base: map[string]any{"text": row.Text, "html_text": row.HTMLText}}
 		}
 		if op.Base["text"] == text && op.Base["html_text"] == htmlText { // back to what Asana has
-			_, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", op.ID)
+			err := dropQueued(ctx, tx, op.ID)
 			return err
 		}
 		if err := outbox.SetPayload(op, outbox.UpdateStory{Story: storyGID, Text: text, HTMLText: htmlText}); err != nil {

@@ -262,8 +262,10 @@ func forgetLocalSection(ctx context.Context, tx *sql.Tx, gid string) error {
 			return err
 		}
 	}
+	if err := dropQueuedWhere(ctx, tx, "task_gid = ?", gid); err != nil {
+		return err
+	}
 	for _, q := range []string{
-		"DELETE FROM outbox WHERE task_gid = ?",
 		"UPDATE task_memberships SET section_gid = '', position = NULL WHERE section_gid = ?",
 		"DELETE FROM sections WHERE gid = ?",
 	} {
