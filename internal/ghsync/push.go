@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
@@ -61,6 +62,7 @@ const (
 // Push sends GitHub's entries now (app.Pusher): readmodel.ErrPushBusy when another
 // process holds GitHub's lock (it is sending, or syncing and will send).
 func (p *Provider) Push(ctx context.Context) (readmodel.PushResult, error) {
+	ctx = audit.Internal(ctx) // the push's own rewrites of the outbox are not writes queued
 	unlock, err := p.st.TryLockGitHub()
 	if errors.Is(err, readmodel.ErrGitHubBusy) {
 		return readmodel.PushResult{Busy: true}, readmodel.ErrPushBusy

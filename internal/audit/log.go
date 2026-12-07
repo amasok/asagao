@@ -64,6 +64,8 @@ func (l *Log) Entry() string {
 // The error is what to tell (design.md 5): the line could not be written, [audit] is
 // wrong, or the settings could not be read (the [audit] last read was used). nil when the
 // line was written, or [audit] file is empty.
+//
+// The error is also told to ctx's WithNotify.
 func (l *Log) Write(ctx context.Context, r Record) error {
 	if r.Event != EventRefused {
 		countLine(ctx)
@@ -71,6 +73,12 @@ func (l *Log) Write(ctx context.Context, r Record) error {
 	if l == nil {
 		return nil
 	}
+	err := l.write(ctx, r)
+	notify(ctx, err)
+	return err
+}
+
+func (l *Log) write(ctx context.Context, r Record) error {
 	path, text, warn := l.target()
 	if path == "" {
 		return warn

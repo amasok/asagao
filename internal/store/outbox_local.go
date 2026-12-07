@@ -125,7 +125,7 @@ func updateTaskLocal(ctx context.Context, tx *sql.Tx, gid string, changes map[st
 	}
 	if deleteOp {
 		if folded.ID != 0 {
-			_, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", folded.ID)
+			err := dropQueued(ctx, tx, folded.ID)
 			return err
 		}
 		return nil
@@ -228,7 +228,7 @@ func (s *Store) MoveTaskAtLocal(ctx context.Context, gid, projectGID, sectionGID
 			if op.ID == 0 {
 				return nil
 			}
-			_, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", op.ID)
+			err := dropQueued(ctx, tx, op.ID)
 			return err
 		}
 		if err := placeInSection(ctx, tx, gid, projectGID, sectionGID, pos, current != sectionGID); err != nil {

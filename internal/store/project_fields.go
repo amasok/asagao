@@ -88,7 +88,7 @@ func (s *Store) UpdateProjectLocal(ctx context.Context, gid string, changes map[
 		}
 		if deleteOp {
 			if folded.ID != 0 {
-				_, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", folded.ID)
+				err := dropQueued(ctx, tx, folded.ID)
 				return err
 			}
 			return nil

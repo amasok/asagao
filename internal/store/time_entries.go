@@ -148,7 +148,7 @@ func (s *Store) UpdateTimeEntryLocal(ctx context.Context, gid string, minutes in
 				Base: map[string]any{"duration_minutes": row.Minutes, "entered_on": row.EnteredOn}}
 		}
 		if intValue(op.Base["duration_minutes"]) == minutes && op.Base["entered_on"] == enteredOn { // back to what Asana has
-			_, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", op.ID)
+			err := dropQueued(ctx, tx, op.ID)
 			return err
 		}
 		op.State, op.LastError = OpPending, ""

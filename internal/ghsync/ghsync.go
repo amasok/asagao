@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/domain/commitref"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
@@ -256,6 +257,7 @@ var ErrStaleToken = fmt.Errorf("%w (the token was changed)", readmodel.ErrGitHub
 // GitHub refuses, readmodel.ErrGitHubGeneration for a login since the connection (nothing
 // written: connect again).
 func (p *Provider) Sync(ctx context.Context, o readmodel.SyncOptions) (readmodel.SyncResult, error) {
+	ctx = audit.Internal(ctx) // the sync's own rewrites of the outbox are not writes queued
 	res := readmodel.PlaceSyncResult{Place: gid.PlaceGitHub.String(), Warnings: []readmodel.Warning{}}
 	err := p.sync(ctx, o, &res)
 	if errors.Is(err, ghmodel.ErrUnauthorized) {

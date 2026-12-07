@@ -88,7 +88,7 @@ func queueGitHubFieldTx(ctx context.Context, tx *sql.Tx, w readmodel.GitHubField
 		}
 		_, maybe := op.Base[outbox.GitHubBaseMaybe]
 		if op.State == OpPending && !maybe && !mayHaveReached && outbox.SameGitHubValue(op.Base["value"], w.Value) {
-			if _, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", op.ID); err != nil {
+			if err := dropQueued(ctx, tx, op.ID); err != nil {
 				return q, err
 			}
 			q.Cancelled = true

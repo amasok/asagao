@@ -28,6 +28,22 @@ const (
 // ToolUnknown is the tool of a write whose context carries no Who.
 const ToolUnknown = "unknown"
 
+// Codes of reason (design.md 2.5, design-record.md 2.3): why a queued entry was discarded,
+// and why a tool refused a write.
+const (
+	ReasonSuperseded = "superseded"
+	ReasonRequeued   = "requeued"
+
+	ReasonInvalidArgument = "invalid_argument"
+	ReasonTooLarge        = "too_large"
+	ReasonNotFound        = "not_found"
+	ReasonAgentSendOff    = "agent_send_off"
+	ReasonConfirmMismatch = "confirm_mismatch"
+	ReasonPlan            = "plan"
+	ReasonOffline         = "offline"
+	ReasonOther           = "other"
+)
+
 // Record is one line before it is written (design.md 2.5). Log fills the version, the
 // time and the process, and By, Tool and Call from the context when they are empty; every
 // string is bounded (design.md 3, 4), escaped (design-file.md 6.2) and, in Reason, freed

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/audit"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/plan"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -54,6 +55,7 @@ type Result = readmodel.SyncResult
 // their tasks are fetched once they are opened (OpenProject). What is fetched for the first
 // time comes with its incomplete tasks first; the completed ones are fetched last.
 func (s *Puller) Run(ctx context.Context, forceFull bool) (Result, error) {
+	ctx = audit.Internal(ctx) // the sync's own rewrites of the outbox are not writes queued
 	n := s.requests()
 	res, err := s.run(ctx, forceFull)
 	res.Requests = s.requests() - n
