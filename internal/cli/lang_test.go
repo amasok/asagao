@@ -151,6 +151,8 @@ func TestTaskAndDeskCommandsInEnglish(t *testing.T) {
 // in Japanese and English.
 func TestTaskJSONSameInEnglish(t *testing.T) {
 	langCLIEnv(t)
+	t.Cleanup(func() { i18n.SetDefault(i18n.Ja) })
+	mustRun(t, "local", "comment", "t1", "A note to compare")
 	for _, args := range [][]string{
 		{"--json", "task", "list", "--assignee", "any"},
 		{"--json", "task", "show", "t1", "--offline"},
