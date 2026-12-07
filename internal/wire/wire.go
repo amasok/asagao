@@ -70,6 +70,10 @@ func Syncer[S sync.LocalStore](api sync.AsanaAPI, st S, cfg config.Config) *sync
 // The Asana service of app.Remote is a Syncer.
 var _ app.AsanaPort = (*sync.Syncer)(nil)
 
+// The push writes its result lines through the store (Issue #190): a store that lost a
+// method of these would record no result, silently (GitHub's: github.go).
+var _ sync.AuditSource = (*store.Store)(nil)
+
 // Port is the Asana service for app.Remote: a Syncer over st for api (nil: none, for the
 // attachments downloaded before) with the settings of cfg, downloading attachments to
 // cacheDir ("" the default). api is what APIClient made.

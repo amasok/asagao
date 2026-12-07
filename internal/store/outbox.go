@@ -9,6 +9,7 @@ import (
 	"maps"
 	"time"
 
+	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
@@ -182,7 +183,12 @@ func (s *Store) ResolveKeepLocal(ctx context.Context, id int64) error {
 				}
 			}
 		}
-		return saveOp(ctx, tx, op)
+		// Its line is the whole entry over Asana's values (requeuedLine), not saveOp's
+		// (which would compare it with itself).
+		if err := saveOp(audit.Internal(ctx), tx, op); err != nil {
+			return err
+		}
+		return requeuedLine(ctx, tx, op)
 	})
 }
 
@@ -205,16 +211,20 @@ func (s *Store) RetryOp(ctx context.Context, id int64) error {
 		if op.Place == outbox.PlaceGitHub && isGitHubCreate(op.Kind) && (op.SentAt != "" || op.Verify) {
 			verify = 1
 		}
-		_, err = tx.ExecContext(ctx, "UPDATE outbox SET state = 'pending', last_error = '', verify = ?, attempts = 0 WHERE id = ?", verify, id)
-		return err
+		if _, err = tx.ExecContext(ctx, "UPDATE outbox SET state = 'pending', last_error = '', verify = ?, attempts = 0 WHERE id = ?", verify, id); err != nil {
+			return err
+		}
+		op.Attempts = 0
+		return requeuedLine(ctx, tx, op)
 	})
 }
 
 // DiscardOp drops a local change. The task keeps its local values until the next sync
 // (or FetchDetails) brings the server values back; offline-created tasks/comments are removed.
 func (s *Store) DiscardOp(ctx context.Context, id int64) error {
-	// The user drops it: not superseded (its line is the caller's, stage 3).
-	ctx = withDropWhy(ctx, "")
+	// The user drops it, and what undoing it drops with it (design-record.md 2.2): the
+	// discarded lines say user_discarded, by the user's entry point.
+	ctx = withDropWhy(ctx, audit.ReasonUserDiscarded)
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		op, err := getOpTx(ctx, tx, id)
 		if err != nil {

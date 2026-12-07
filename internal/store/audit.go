@@ -123,8 +123,8 @@ func (q *queuedLine) finish(tx *sql.Tx, op *Op) {
 type dropWhyKey struct{}
 
 // withDropWhy says why the entries dropQueued drops within ctx go: audit.ReasonSuperseded
-// (the default), audit.ReasonRequeued, or "" when the caller records them itself (a discard
-// by the user, stage 3).
+// (the default), audit.ReasonRequeued, audit.ReasonUserDiscarded (DiscardOp: the user
+// drops it, and what its undoing drops with it), or "" when nothing is to be written.
 func withDropWhy(ctx context.Context, why string) context.Context {
 	return context.WithValue(ctx, dropWhyKey{}, why)
 }
@@ -141,7 +141,7 @@ func dropWhy(ctx context.Context) string {
 // write removes goes through here, but the push's (its completions), reset's and
 // discard.go's (TestOnlyDropQueuedDeletesFromTheOutbox). The record gets the queued line
 // of the write that dropped it (op: its number, cancels) and its discarded line (reason:
-// dropWhy(ctx)); a requeue only the discarded one (requeued).
+// dropWhy(ctx)); a requeue and a discard by the user only the discarded one.
 func dropQueued(ctx context.Context, tx *sql.Tx, id int64) error {
 	_, err := dropQueuedOp(ctx, tx, id)
 	return err
@@ -150,6 +150,17 @@ func dropQueued(ctx context.Context, tx *sql.Tx, id int64) error {
 // dropQueuedOp is dropQueued, returning the entry it dropped (nil when it was not read:
 // nothing is recorded).
 func dropQueuedOp(ctx context.Context, tx *sql.Tx, id int64) (*Op, error) {
+	if d, ok := pushDropping(ctx, tx); ok {
+		op, err := getOpTx(ctx, tx, id)
+		if err != nil {
+			op = nil
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", id); err != nil {
+			return nil, err
+		}
+		pushDropLine(ctx, tx, d, op)
+		return op, nil
+	}
 	why := dropWhy(ctx)
 	var buf *auditBuf
 	var op *Op
@@ -170,7 +181,9 @@ func dropQueuedOp(ctx context.Context, tx *sql.Tx, id int64) (*Op, error) {
 	if buf == nil || op == nil {
 		return op, nil
 	}
-	if why != audit.ReasonRequeued {
+	if why == audit.ReasonSuperseded {
+		// the write that dropped it says what it took back; a requeue and a discard by the
+		// user write the discarded line alone
 		q := entryRecord(ctx, tx, op, audit.EventQueued)
 		q.Cancels = true
 		// the write takes all of the entry back: from what it set to its base
@@ -182,6 +195,41 @@ func dropQueuedOp(ctx context.Context, tx *sql.Tx, id int64) (*Op, error) {
 	r.Reason = &audit.Reason{Code: why}
 	buf.lines = append(buf.lines, pendingLine{ctx, r})
 	return op, nil
+}
+
+// pushDropping is the mark of the push's wrapper (audit.PushDrop) when the entries a write
+// of ctx drops are to be written as the push's discarded lines: the store has a record,
+// the push writes (audit.Internal), and the entries go (not a requeue, which saves them
+// again, nor a drop that writes nothing).
+func pushDropping(ctx context.Context, tx *sql.Tx) (audit.PushDrop, bool) {
+	if auditBufOf(tx) == nil || !audit.IsInternal(ctx) {
+		return audit.PushDrop{}, false
+	}
+	d, ok := audit.PushDropFrom(ctx)
+	if !ok {
+		return audit.PushDrop{}, false
+	}
+	if why := dropWhy(ctx); why == "" || why == audit.ReasonRequeued {
+		return audit.PushDrop{}, false
+	}
+	return d, true
+}
+
+// pushDropLine keeps the discarded line of entry op (read before it was deleted), dropped
+// by the push with the entry its wrapper decides (d.Self, whose line is the wrapper's).
+// Like the store's other lines, it is written once the transaction commits.
+func pushDropLine(ctx context.Context, tx *sql.Tx, d audit.PushDrop, op *Op) {
+	buf := auditBufOf(tx)
+	if buf == nil || op == nil || op.ID == d.Self {
+		return
+	}
+	r := entryRecord(ctx, tx, op, audit.EventResult)
+	r.Result, r.Attempts = audit.ResultDiscarded, op.Attempts
+	r.Changes, r.Item = opChanges(op.Kind, nil, outbox.PayloadFields(*op), op.Base, false)
+	reason := d.Reason
+	r.Reason = &reason
+	r.By, r.Tool = d.By, d.Tool
+	buf.lines = append(buf.lines, pendingLine{ctx, r})
 }
 
 // dropQueuedWhere is dropQueued for every entry the condition where selects, in order.
@@ -199,7 +247,7 @@ func dropQueuedWhere(ctx context.Context, tx *sql.Tx, where string, args ...any)
 }
 
 // entryRecord is the line of event for entry op, the parts of the entry filled.
-func entryRecord(ctx context.Context, tx *sql.Tx, op *Op, event string) audit.Record {
+func entryRecord(ctx context.Context, tx queryRower, op *Op, event string) audit.Record {
 	r := audit.Record{Event: event, Op: op.ID, Place: auditPlace(*op), Target: auditTarget(ctx, tx, op)}
 	if t, err := time.Parse(time.RFC3339, op.CreatedAt); err == nil {
 		r.QueuedAt = t
@@ -221,7 +269,7 @@ func auditPlace(op Op) string {
 
 // auditTarget is what entry op is about: the subject its task_gid column holds, or the
 // comment, attachment, time entry or status update its payload names.
-func auditTarget(ctx context.Context, tx *sql.Tx, op *Op) *audit.Target {
+func auditTarget(ctx context.Context, tx queryRower, op *Op) *audit.Target {
 	t := &audit.Target{GID: op.TaskGID, Name: op.TaskName}
 	spec, _ := outbox.SpecOf(op.Kind)
 	table := ""

@@ -28,11 +28,27 @@ const (
 // ToolUnknown is the tool of a write whose context carries no Who.
 const ToolUnknown = "unknown"
 
-// Codes of reason (design.md 2.5, design-record.md 2.3): why a queued entry was discarded,
-// and why a tool refused a write.
+// ToolPush is the tool of the result lines of a push (design-record.md 2.2), whichever
+// entry point pushed.
+const ToolPush = "push"
+
+// ToolResolveOutbox is the tool of the lines of an outbox entry the user resolved, when
+// the entry point says no tool of its own (the TUI's outbox view).
+const ToolResolveOutbox = "resolve_outbox"
+
+// Codes of reason (design.md 2.5, design-record.md 2.2, 2.3): why an entry failed or was
+// discarded, and why a tool refused a write.
 const (
-	ReasonSuperseded = "superseded"
-	ReasonRequeued   = "requeued"
+	ReasonSuperseded    = "superseded"
+	ReasonRequeued      = "requeued"
+	ReasonGone          = "gone"
+	ReasonRejected      = "rejected"
+	ReasonAmbiguous     = "ambiguous"
+	ReasonBeforeChanged = "before_changed"
+	ReasonWithdrawn     = "withdrawn"
+	ReasonInboxReadOnly = "inbox_read_only"
+	ReasonUserDiscarded = "user_discarded"
+	ReasonReset         = "reset"
 
 	ReasonInvalidArgument = "invalid_argument"
 	ReasonTooLarge        = "too_large"
