@@ -181,7 +181,7 @@ func (a *app) searchesRunCmd() *cobra.Command {
 			if a.json {
 				return a.printJSON(tasks)
 			}
-			printTaskTable(cmd.OutOrStdout(), tasks)
+			printTaskTable(cmd.OutOrStdout(), a.lang, tasks)
 			return nil
 		},
 	}

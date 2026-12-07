@@ -49,10 +49,10 @@ func latestFetch(ps []readmodel.PullSummary) time.Time {
 }
 
 // freshnessLine is the line that says how fresh the pull requests shown are.
-func freshnessLine(v readmodel.GitHubView, ps []readmodel.PullSummary, now time.Time) string {
-	text, ok := format.GitHubFreshness(i18n.Default(), v, latestFetch(ps), now)
+func freshnessLine(l i18n.Lang, v readmodel.GitHubView, ps []readmodel.PullSummary, now time.Time) string {
+	text, ok := format.GitHubFreshness(l, v, latestFetch(ps), now)
 	if ok {
-		return "(GitHub " + pullreq.Ago(i18n.Ja, maxTime(v.SyncedAt, latestFetch(ps)), now) + "の情報)"
+		return tPullFresh.F(l, pullreq.Ago(l, maxTime(v.SyncedAt, latestFetch(ps)), now))
 	}
 	return "(" + text + ")"
 }
@@ -66,14 +66,14 @@ func maxTime(a, b time.Time) time.Time {
 
 // printTaskPulls is `task show`'s section of the pull requests (nothing when GitHub is not
 // in use, or none is linked and its PR field names none that is not: Issue #167).
-func printTaskPulls(w io.Writer, v usecase.TaskPullsView, now time.Time) {
-	mismatch := format.PRFieldMismatch(i18n.Default(), v.FieldMismatch)
+func printTaskPulls(w io.Writer, l i18n.Lang, v usecase.TaskPullsView, now time.Time) {
+	mismatch := format.PRFieldMismatch(l, v.FieldMismatch)
 	if len(v.Pulls) == 0 && mismatch == "" {
 		return
 	}
-	fmt.Fprintln(w, "\nプルリクエスト:")
+	fmt.Fprintln(w, "\n"+tPullsHeading.In(l))
 	for _, p := range v.Pulls {
-		fmt.Fprintf(w, "  %s\n", pullLine(p.PullSummary))
+		fmt.Fprintf(w, "  %s\n", pullLine(l, p.PullSummary))
 		if p.URL != "" {
 			fmt.Fprintf(w, "    %s\n", p.URL)
 		}
@@ -81,55 +81,55 @@ func printTaskPulls(w io.Writer, v usecase.TaskPullsView, now time.Time) {
 	if mismatch != "" {
 		fmt.Fprintf(w, "  %s\n", mismatch)
 	}
-	fmt.Fprintln(w, freshnessLine(v.GitHub, pullSummaries(v.Pulls), now))
+	fmt.Fprintln(w, freshnessLine(l, v.GitHub, pullSummaries(v.Pulls), now))
 }
 
-// pullLine is one pull request in a line: "amasok/asagao#131  題  [オープン] 変更の依頼  CI 失敗  未解決 2".
-func pullLine(p readmodel.PullSummary) string {
+// pullLine is one pull request in a line, in l: "amasok/asagao#131  題  [オープン] 変更の依頼  CI 失敗  未解決 2".
+func pullLine(l i18n.Lang, p readmodel.PullSummary) string {
 	switch {
 	case p.Pending:
-		return p.ID + "  PR を取っています (次の同期で出ます)"
+		return tPullPending.F(l, p.ID)
 	case p.Missing && p.Repo == "":
-		return p.ID + "  見つかりません (GitHub で消えたか、見る権利がありません)"
+		return tPullMissing.F(l, p.ID)
 	case p.Missing:
-		return fmt.Sprintf("%s#%d  見つかりません (GitHub で消えたか、見る権利がありません)", p.Repo, p.Number)
+		return tPullMissingNum.F(l, p.Repo, p.Number)
 	}
 	parts := []string{fmt.Sprintf("%s#%d", p.Repo, p.Number), format.Line(p.Title)}
-	st := "[" + pullreq.StateLabel(i18n.Ja, p.State) + "]"
-	if d := decisionLabel(p); d != "" {
+	st := "[" + pullreq.StateLabel(l, p.State) + "]"
+	if d := decisionLabel(l, p); d != "" {
 		st += " " + d
 	}
 	parts = append(parts, st)
 	if p.State == pullreq.StateOpen || p.State == pullreq.StateDraft {
-		if ci := pullreq.CILabel(i18n.Ja, p.CI); ci != "" && p.CI != pullreq.CISuccess {
+		if ci := pullreq.CILabel(l, p.CI); ci != "" && p.CI != pullreq.CISuccess {
 			parts = append(parts, ci)
 		}
 		if p.UnresolvedThreads > 0 {
-			parts = append(parts, "未解決 "+pullreq.Count(p.UnresolvedThreads))
+			parts = append(parts, tPullUnresolved.F(l, pullreq.Count(p.UnresolvedThreads)))
 		}
 	}
 	if p.External {
-		parts = append(parts, "[外の人 @"+format.Line(orGhost(p.Author))+"]")
+		parts = append(parts, tPullExternal.F(l, format.Line(orGhost(p.Author))))
 	}
 	if p.Link == "manual" && desk.IsAI(p.Actor) {
-		parts = append(parts, "(AI が結んだ)")
+		parts = append(parts, tPullLinkedByAI.In(l))
 	}
 	return strings.Join(parts, "  ")
 }
 
-// decisionLabel is the review decision in words, decided from each person's review when
-// GitHub gave none.
-func decisionLabel(p readmodel.PullSummary) string {
+// decisionLabel is the review decision in words (in l), decided from each person's review
+// when GitHub gave none.
+func decisionLabel(l i18n.Lang, p readmodel.PullSummary) string {
 	switch pullreq.StatusOf(usecase.PullOf(p)) {
 	case pullreq.ChangesRequestedStatus:
-		return "変更の依頼"
+		return tPullChangesReq.In(l)
 	case pullreq.ApprovedStatus:
-		return "承認"
+		return tPullApproved.In(l)
 	case pullreq.InReview:
-		return "レビュー中"
+		return tPullInReview.In(l)
 	}
 	if p.ReviewDecision == pullreq.Approved {
-		return "承認"
+		return tPullApproved.In(l)
 	}
 	return ""
 }
@@ -167,9 +167,9 @@ func (a *app) prShowCmd() *cobra.Command {
 					return err
 				}
 				if c == nil || c.Task == "" {
-					return errors.New("タスクの gid か PR を指定してください（.asana.json に task もありません）")
+					return i18n.Errorf(tPRShowNoArg)
 				}
-				noteContext(cmd, c, "タスク")
+				noteContext(cmd, a.lang, c, tCtxTask)
 				arg = c.Task
 			}
 			st, err := a.openStore(ctx)
@@ -191,9 +191,9 @@ func (a *app) prShowCmd() *cobra.Command {
 				}
 				if len(ids) == 0 {
 					if !v.GitHub.InUse {
-						return errors.New("GitHub を使っていません (asagao auth login --provider github でログインします)")
+						return i18n.Errorf(tPRNoGitHub)
 					}
-					return fmt.Errorf("タスク %s に結び付いた PR はありません", arg)
+					return i18n.Errorf(tPRNoneLinked, arg)
 				}
 			} else {
 				spec, err := usecase.ParsePullSpec(arg, true)
@@ -211,7 +211,7 @@ func (a *app) prShowCmd() *cobra.Command {
 				r := a.remote(ctx, st)
 				for _, id := range ids {
 					if err := r.Details(ctx, id); err != nil && note == "" {
-						note = "GitHub から取り直せなかったので、キャッシュの情報を出します (" + pullFetchProblem(err) + ")"
+						note = tPRFromCache.F(a.lang, pullFetchProblem(a.lang, err))
 					}
 				}
 			}
@@ -256,9 +256,9 @@ func (a *app) prShowCmd() *cobra.Command {
 					fmt.Fprintln(w, l)
 				}
 			}
-			fmt.Fprintln(w, freshnessLine(view, shown, time.Now()))
+			fmt.Fprintln(w, freshnessLine(a.lang, view, shown, time.Now()))
 			if note != "" {
-				fmt.Fprintln(cmd.ErrOrStderr(), "注意:", note)
+				fmt.Fprintln(cmd.ErrOrStderr(), tPRNoteLine.F(a.lang, note))
 			}
 			return nil
 		},
@@ -268,19 +268,20 @@ func (a *app) prShowCmd() *cobra.Command {
 	return cmd
 }
 
-// pullFetchProblem is why a pull request's details could not be fetched, in a few words.
-func pullFetchProblem(err error) string {
+// pullFetchProblem is why a pull request's details could not be fetched, in a few words
+// in l.
+func pullFetchProblem(l i18n.Lang, err error) string {
 	var rl *ghmodel.RateLimitedError
 	var pe *readmodel.PlaceError
 	switch {
 	case errors.Is(err, readmodel.ErrTokenRefused):
-		return "GitHub にログインし直してください: " + format.GitHubLoginHelp
+		return tPRLoginAgain.F(l, format.GitHubLoginHelp)
 	case errors.As(err, &rl):
-		return "GitHub の上限のため " + rl.Until.Local().Format("15:04") + " まで休みます"
+		return tPRRateLimited.F(l, rl.Until.Local().Format("15:04"))
 	case errors.Is(err, readmodel.ErrGitHubGeneration):
-		return "GitHub のログインが変わりました"
+		return tPRLoginChanged.In(l)
 	case errors.As(err, &pe) && pe.Place == gid.PlaceGitHub:
-		return "GitHub につながりません"
+		return tPRUnreachable.In(l)
 	}
-	return "GitHub につながりません"
+	return tPRUnreachable.In(l)
 }

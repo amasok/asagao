@@ -57,7 +57,7 @@ func (a *app) inboxCmd() *cobra.Command {
 			if !out.Available {
 				fmt.Fprintln(cmd.ErrOrStderr(), out.Notice)
 				fmt.Fprintf(w, "最近の更新（直近 %d 日）:\n", usecase.RecentDays)
-				printTaskTable(w, out.Recent)
+				printTaskTable(w, a.lang, out.Recent)
 				return nil
 			}
 			if out.Notice != "" {

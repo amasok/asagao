@@ -47,7 +47,7 @@ func (a *app) localThreadCmds() []*cobra.Command {
 			if err != nil {
 				return err
 			}
-			return a.reportLocalOnly(cmd, writeResult{TaskGID: args[0], CommentID: g}, "手元の会話に書きました")
+			return a.reportLocalOnly(cmd, writeResult{TaskGID: args[0], CommentID: g}, tThreadWrote.In(a.lang))
 		},
 	}
 	var all bool
@@ -77,14 +77,14 @@ func (a *app) localThreadCmds() []*cobra.Command {
 			}
 			w := cmd.OutOrStdout()
 			if th.Total == 0 {
-				fmt.Fprintf(w, "%s には手元の会話がありません\n", args[0])
+				fmt.Fprintln(w, tThreadNone.F(a.lang, args[0]))
 				return nil
 			}
-			fmt.Fprintf(w, "⌂ 手元の会話 — Asana には送りません  %s（%s）  %d 件\n", desk.OneLine(th.Name), args[0], th.Total)
+			fmt.Fprintln(w, tThreadHead.N(a.lang, th.Total, desk.OneLine(th.Name), args[0], th.Total))
 			if len(th.Comments) < th.Total {
-				fmt.Fprintf(w, "  （新しい %d 件。全部は --all）\n", len(th.Comments))
+				fmt.Fprintln(w, tThreadNewest.F(a.lang, len(th.Comments)))
 			}
-			printThread(w, th.Comments)
+			printThread(w, a.lang, th.Comments)
 			return nil
 		},
 	}
@@ -93,7 +93,7 @@ func (a *app) localThreadCmds() []*cobra.Command {
 }
 
 // errSendNeedsTerminal refuses `local send` without a terminal nor --yes.
-var errSendNeedsTerminal = fmt.Errorf("端末で確かめるか、--dry-run の札を付けて --yes で送ってください (--yes は agent だけで送る扱いです)")
+var errSendNeedsTerminal = i18n.Errorf(tSendNeedsTerminal)
 
 // localSendCmd is `local send <desk:…>` (Issue #151 段 4, design 7 章): a thread comment
 // sent to its Asana task as an Asana comment. In a terminal, run by the user (cli), it shows
@@ -120,7 +120,7 @@ func (a *app) localSendCmd() *cobra.Command {
 				return errSendNeedsTerminal
 			}
 			if yes && !a.dryRun && confirm == "" {
-				return fmt.Errorf("--yes には --confirm <札> が要ります。先に --dry-run で送る中身と札を出してください")
+				return i18n.Errorf(tSendYesConfirm)
 			}
 			if auto && !yes && !a.dryRun {
 				return errSendNeedsTerminal
@@ -141,14 +141,14 @@ func (a *app) localSendCmd() *cobra.Command {
 				if a.json {
 					return a.printJSON(pv)
 				}
-				printCommentPreview(w, pv, auto)
+				printCommentPreview(w, a.lang, pv, auto)
 				return nil
 			}
 			if !auto {
-				printCommentPreview(w, pv, false)
-				fmt.Fprint(w, "送りますか？ [y/N] ")
+				printCommentPreview(w, a.lang, pv, false)
+				fmt.Fprint(w, tSendAsk.In(a.lang))
 				if !readYes(cmd.InOrStdin()) {
-					fmt.Fprintln(w, "送りませんでした")
+					fmt.Fprintln(w, tSendNotSent.In(a.lang))
 					return nil
 				}
 				confirm = pv.Confirm
@@ -158,7 +158,7 @@ func (a *app) localSendCmd() *cobra.Command {
 				return err
 			}
 			if res.Sent.Already && res.Sent.State == readmodel.CommentSent {
-				return a.printLocalSend(cmd, res.Sent, true, "もう Asana に送ってあります")
+				return a.printLocalSend(cmd, res.Sent, true, tSendAlreadySent.In(a.lang))
 			}
 			rep := a.pushUseCase(st).Run(ctx, a.pushConnect(st), usecase.PushTarget{})
 			rep.Drop(takeDiscards(ctx, st, w, !a.json))
@@ -166,9 +166,9 @@ func (a *app) localSendCmd() *cobra.Command {
 			if c, _, err := d.ThreadComment(ctx, args[0]); err == nil {
 				sent.State, sent.StoryGID = c.SendState(), c.SentTo
 			}
-			done := "Asana に送りました"
+			done := tSendCommentSent.In(a.lang)
 			if sent.State != readmodel.CommentSent {
-				done = "Asana に送るよう積みました"
+				done = tSendCommentQueued.In(a.lang)
 			}
 			return a.printLocalSend(cmd, sent, sent.State == readmodel.CommentSent, a.pushText(ctx, st, rep, done))
 		},
@@ -179,7 +179,7 @@ func (a *app) localSendCmd() *cobra.Command {
 }
 
 // printCommentPreview prints what a send of a thread comment sends.
-func printCommentPreview(w io.Writer, pv *usecase.CommentSendPreview, auto bool) {
+func printCommentPreview(w io.Writer, l i18n.Lang, pv *usecase.CommentSendPreview, auto bool) {
 	where := desk.OneLine(termsafe.String(pv.TaskName))
 	if len(pv.Projects) > 0 {
 		ps := make([]string, len(pv.Projects))
@@ -188,25 +188,25 @@ func printCommentPreview(w io.Writer, pv *usecase.CommentSendPreview, auto bool)
 		}
 		where += " (" + strings.Join(ps, ", ") + ")"
 	}
-	fmt.Fprintln(w, "Asana のコメントとして送ります")
-	fmt.Fprintf(w, "  行き先: %s  %s\n", where, pv.TaskGID)
-	fmt.Fprintf(w, "  書いた人: %s   あなたのコメントとして送られ、メンバーに通知が飛びます\n", format.ThreadWho(i18n.Default(), pv.Author))
+	fmt.Fprintln(w, tPreviewHead.In(l))
+	fmt.Fprintln(w, tPreviewTo.F(l, where, pv.TaskGID))
+	fmt.Fprintln(w, tPreviewAuthor.F(l, format.ThreadWho(l, pv.Author)))
 	lines := format.ThreadText(pv.Text)
-	for i, l := range lines {
+	for i, line := range lines {
 		if i == 8 {
-			fmt.Fprintf(w, "  （ほか %d 行は省略）\n", len(lines)-8)
+			fmt.Fprintln(w, tPreviewMore.N(l, len(lines)-8, len(lines)-8))
 			break
 		}
-		fmt.Fprintln(w, "  "+l)
+		fmt.Fprintln(w, "  "+line)
 	}
 	if pv.Signature != "" {
-		fmt.Fprintf(w, "  末尾に付ける署名: %s\n", pv.Signature)
+		fmt.Fprintln(w, tPreviewSignature.F(l, pv.Signature))
 	}
 	if pv.State != "" {
-		fmt.Fprintf(w, "  今: %s\n", format.ThreadSent(i18n.Default(), pv.State, "", "", time.Local))
+		fmt.Fprintln(w, tPreviewState.F(l, format.ThreadSent(l, pv.State, "", "", time.Local)))
 	}
 	if auto {
-		fmt.Fprintf(w, "  札: %s  (送るには --yes --confirm %s)\n", pv.Confirm, pv.Confirm)
+		fmt.Fprintln(w, tPreviewToken.F(l, pv.Confirm, pv.Confirm))
 	}
 }
 
@@ -264,10 +264,10 @@ func readWholeThread(ctx context.Context, q usecase.Query, g string, all bool) (
 
 // printThread prints comments: a heading line each, and its text with a bar before each
 // line.
-func printThread(w io.Writer, cs []readmodel.DeskCommentRow) {
+func printThread(w io.Writer, l i18n.Lang, cs []readmodel.DeskCommentRow) {
 	for _, c := range cs {
-		head := format.ThreadHeading(i18n.Default(), c.CreatedBy, c.CreatedAt, c.GID, time.Local)
-		if sent := format.ThreadSent(i18n.Default(), c.SendState(), c.SentAt, c.SentBy, time.Local); sent != "" {
+		head := format.ThreadHeading(l, c.CreatedBy, c.CreatedAt, c.GID, time.Local)
+		if sent := format.ThreadSent(l, c.SendState(), c.SentAt, c.SentBy, time.Local); sent != "" {
 			head += "  " + sent
 		}
 		fmt.Fprintln(w, "  "+head)
@@ -279,7 +279,7 @@ func printThread(w io.Writer, cs []readmodel.DeskCommentRow) {
 
 // printAnchored prints what hangs on Asana task g (task show): its local-only subtasks
 // and the newest comments of its thread.
-func printAnchored(w io.Writer, a readmodel.DeskAnchored) {
+func printAnchored(w io.Writer, l i18n.Lang, a readmodel.DeskAnchored) {
 	if len(a.Subtasks) > 0 {
 		done := 0
 		for _, t := range a.Subtasks {
@@ -287,22 +287,22 @@ func printAnchored(w io.Writer, a readmodel.DeskAnchored) {
 				done++
 			}
 		}
-		fmt.Fprintf(w, "\n⌂ 手元のサブタスク — Asana には送りません  %d/%d\n", done, len(a.Subtasks))
+		fmt.Fprintln(w, "\n"+tAnchoredSubtasks.F(l, done, len(a.Subtasks)))
 		for _, t := range a.Subtasks {
 			mark := "☐"
 			if t.Completed {
 				mark = "☑"
 			}
-			fmt.Fprintf(w, "  %s %s  %s  %s\n", mark, desk.OneLine(t.Name), format.ThreadWho(i18n.Default(), t.ChangedBy), t.GID)
+			fmt.Fprintf(w, "  %s %s  %s  %s\n", mark, desk.OneLine(t.Name), format.ThreadWho(l, t.ChangedBy), t.GID)
 		}
 	}
 	if a.CommentsTotal > 0 {
 		more := ""
 		if len(a.Comments) < a.CommentsTotal {
-			more = fmt.Sprintf("（新しい %d 件。全部は asagao local thread %s）", len(a.Comments), a.TaskGID)
+			more = tAnchoredMore.F(l, len(a.Comments), a.TaskGID)
 		}
-		fmt.Fprintf(w, "\n⌂ 手元の会話 — Asana には送りません  %d 件%s\n", a.CommentsTotal, more)
-		printThread(w, a.Comments)
+		fmt.Fprintln(w, "\n"+tAnchoredThread.N(l, a.CommentsTotal, a.CommentsTotal, more))
+		printThread(w, l, a.Comments)
 	}
 }
 
@@ -330,15 +330,15 @@ func withLocal(d *readmodel.TaskDetail, pulls []readmodel.PullSummary, a readmod
 }
 
 func notAsanaTask(g string) error {
-	return fmt.Errorf("%s は Asana のタスクの gid ではありません（手元の会話は Asana のタスクに付けます。手元のタスクのコメントは comment add）", g)
+	return i18n.Errorf(tNotAsanaTask, g)
 }
 
 // threadNote is what `comment add` says when it posted to an Asana task that has a local
-// thread here: it went to Asana, and where the thread is ("" when there is none).
-func threadNote(ctx context.Context, q usecase.Query, g string) string {
+// thread here, in l: it went to Asana, and where the thread is ("" when there is none).
+func threadNote(ctx context.Context, l i18n.Lang, q usecase.Query, g string) string {
 	a, err := q.Anchored(ctx, g, 1)
 	if err != nil || a.CommentsTotal == 0 {
 		return ""
 	}
-	return fmt.Sprintf("注意: このコメントは Asana のコメントにしました（送るとメンバーに通知が届きます）。%s には手元の会話（%d 件）があります。手元に書くなら asagao local comment を使ってください", g, a.CommentsTotal)
+	return tThreadNote.F(l, g, a.CommentsTotal)
 }

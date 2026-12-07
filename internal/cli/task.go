@@ -91,22 +91,26 @@ func whereFlag(s string, def usecase.Where) (usecase.Where, error) {
 const whereHelp = "Which tasks to read: asana (Asana tasks), local (local-only tasks), github (Items of GitHub Projects) or all"
 
 // unappliedFlags are the flags of the filters the items of GitHub's Projects cannot have.
-var unappliedFlags = map[string]string{"tag": "--tag", "section": "--section", "field": "--field", "assignee": "--assignee", "parent": "親タスク"}
+// (the parent, which has no flag, is said in words: tParentFilter)
+var unappliedFlags = map[string]string{"tag": "--tag", "section": "--section", "field": "--field", "assignee": "--assignee"}
 
-// noteUnapplied says on stderr which filters left the items of GitHub's Projects out (also
-// with --json, whose output stays a list of tasks).
-func noteUnapplied(cmd *cobra.Command, filters []string) {
+// noteUnapplied says on stderr, in l, which filters left the items of GitHub's Projects
+// out (also with --json, whose output stays a list of tasks).
+func noteUnapplied(cmd *cobra.Command, l i18n.Lang, filters []string) {
 	if len(filters) == 0 {
 		return
 	}
 	names := make([]string, len(filters))
 	for i, f := range filters {
 		names[i] = unappliedFlags[f]
+		if f == "parent" {
+			names[i] = tParentFilter.In(l)
+		}
 		if names[i] == "" {
 			names[i] = f
 		}
 	}
-	fmt.Fprintf(cmd.ErrOrStderr(), "注意: GitHub の Item には %s の絞り込みが効かないので出していません\n", strings.Join(names, "・"))
+	fmt.Fprintln(cmd.ErrOrStderr(), tGitHubUnapplied.F(l, strings.Join(names, tListDot.In(l))))
 }
 
 // filter builds the list of the flags for where (--where): the store filter, and whether
@@ -117,7 +121,7 @@ func (f *listFlags) filter(ctx context.Context, st *Local, cmd *cobra.Command, w
 	if errors.As(err, &fe) {
 		flag := "--" + strings.ReplaceAll(fe.Field, "_", "-")
 		if errors.Is(fe.Err, readmodel.ErrSectionWithoutProject) {
-			return tf, errors.New("--section は --project と一緒に指定してください")
+			return tf, i18n.Errorf(tSectionNeedsProject)
 		}
 		return tf, fmt.Errorf("%s: %w", flag, fe.Err)
 	}
@@ -159,16 +163,16 @@ func (a *app) taskListCmd() *cobra.Command {
 			}
 			subtype, err := readmodel.ParseTaskType(typeArg)
 			if err != nil {
-				return errors.New(`--type には milestone・approval・task のどれかを指定してください`)
+				return i18n.Errorf(tTypeWhich)
 			}
 			if subtasks && groupBy != "" {
-				return errors.New("--include-subtasks と --group-by は一緒に使えません")
+				return i18n.Errorf(tSubtasksGroupBy)
 			}
 			if err := a.checkRedact(output); err != nil {
 				return err
 			}
 			if subtasks && where != usecase.WhereAsana {
-				return errors.New("--include-subtasks は Asana のタスクだけで使えます（--where は asana か省く）")
+				return i18n.Errorf(tSubtasksAsanaWhere)
 			}
 			ctx := cmd.Context()
 			st, err := a.openStore(ctx)
@@ -183,7 +187,7 @@ func (a *app) taskListCmd() *cobra.Command {
 				}
 				if c != nil && c.Project != "" {
 					f.project = c.Project
-					noteContext(cmd, c, "プロジェクトで絞っています（全体は --project \"\"）")
+					noteContext(cmd, a.lang, c, tCtxList)
 				}
 			}
 			open := false
@@ -204,16 +208,16 @@ func (a *app) taskListCmd() *cobra.Command {
 			if subtasks {
 				res, err := st.App.Query().ListTasksTree(ctx, list)
 				if errors.Is(err, usecase.ErrSubtasksNotAsana) {
-					return errors.New("--include-subtasks は Asana のタスクだけで使えます（手元のプロジェクト・GitHub の Project には使えません）")
+					return i18n.Errorf(tSubtasksAsanaPlace)
 				}
 				if err != nil {
 					return err
 				}
 				if res.Cut {
-					fmt.Fprintf(cmd.ErrOrStderr(), "注意: --limit の %d 件で切りました（サブタスクも数えます）\n", tf.Limit)
+					fmt.Fprintln(cmd.ErrOrStderr(), tLimitCut.F(a.lang, tf.Limit))
 				}
 				if res.TooDeep {
-					fmt.Fprintf(cmd.ErrOrStderr(), "注意: %d 段より深いサブタスクは出していません\n", readmodel.MaxAncestors)
+					fmt.Fprintln(cmd.ErrOrStderr(), tTooDeep.F(a.lang, readmodel.MaxAncestors))
 				}
 				if a.json || output != "" {
 					if err := st.App.Query().FillPRFieldMismatch(ctx, res.Tasks); err != nil {
@@ -222,22 +226,22 @@ func (a *app) taskListCmd() *cobra.Command {
 					rd.Tasks(res.Tasks)
 					return a.writeJSON(cmd, output, res.Tasks, len(res.Tasks))
 				}
-				printTaskTree(cmd.OutOrStdout(), res.Tasks)
+				printTaskTree(cmd.OutOrStdout(), a.lang, res.Tasks)
 				return nil
 			}
 			var grouping usecase.Grouping
 			if groupBy != "" {
 				if tf.ProjectGID == "" {
-					return errors.New("--group-by は --project と一緒に指定してください")
+					return i18n.Errorf(tGroupByProject)
 				}
 				if !usecase.Can(tf.ProjectGID, capability.OpGroupBy) {
-					return errors.New("--group-by は Asana のプロジェクトと GitHub の Project だけで使えます（手元のプロジェクトには使えません）")
+					return i18n.Errorf(tGroupByPlace)
 				}
 				if grouping, err = st.App.Query().GroupBy(ctx, tf.ProjectGID, groupBy); err != nil {
 					return fmt.Errorf("--group-by: %w", err)
 				}
 				if rd != nil && grouping.Kind == usecase.GroupByAssignee {
-					return errors.New("--redact と --group-by assignee は一緒に使えません（グループの名前が人の名前になるため）")
+					return i18n.Errorf(tRedactGroupBy)
 				}
 			}
 			limit := tf.Limit
@@ -249,11 +253,11 @@ func (a *app) taskListCmd() *cobra.Command {
 				return err
 			}
 			tasks := res.Tasks
-			noteUnapplied(cmd, res.Unapplied)
+			noteUnapplied(cmd, a.lang, res.Unapplied)
 			if groupBy != "" {
 				if limit > 0 && len(tasks) > limit {
 					tasks = tasks[:limit]
-					fmt.Fprintf(cmd.ErrOrStderr(), "注意: --limit の %d 件だけを分けています（グループとその件数は一部です）\n", limit)
+					fmt.Fprintln(cmd.ErrOrStderr(), tGroupLimit.F(a.lang, limit))
 				}
 				if a.json || output != "" {
 					if err := st.App.Query().FillPRFieldMismatch(ctx, tasks); err != nil {
@@ -270,7 +274,7 @@ func (a *app) taskListCmd() *cobra.Command {
 					}
 					return a.writeJSON(cmd, output, groups, len(tasks))
 				}
-				printGroupedTasks(cmd.OutOrStdout(), groups, len(tasks))
+				printGroupedTasks(cmd.OutOrStdout(), a.lang, groups, len(tasks))
 				return nil
 			}
 			if a.json || output != "" {
@@ -280,7 +284,7 @@ func (a *app) taskListCmd() *cobra.Command {
 				rd.Tasks(tasks)
 				return a.writeJSON(cmd, output, tasks, len(tasks))
 			}
-			printTaskTable(cmd.OutOrStdout(), tasks)
+			printTaskTable(cmd.OutOrStdout(), a.lang, tasks)
 			return nil
 		},
 	}
@@ -345,7 +349,7 @@ func (a *app) searchCmd() *cobra.Command {
 			if tf.ProjectGID == "" && where.Has(idgid.PlaceAsana) {
 				a.noteUnfetched(cmd, st)
 			}
-			noteUnapplied(cmd, res.Unapplied)
+			noteUnapplied(cmd, a.lang, res.Unapplied)
 			if a.json {
 				rd, err := a.redactor(ctx, st)
 				if err != nil {
@@ -354,7 +358,7 @@ func (a *app) searchCmd() *cobra.Command {
 				rd.Tasks(tasks)
 				return a.printJSON(tasks)
 			}
-			printTaskTable(cmd.OutOrStdout(), tasks)
+			printTaskTable(cmd.OutOrStdout(), a.lang, tasks)
 			return nil
 		},
 	}
@@ -390,7 +394,7 @@ func (a *app) searchRemote(cmd *cobra.Command, st *Local, list usecase.TaskList)
 		if err != nil {
 			return err
 		}
-		noteUnapplied(cmd, res.Unapplied)
+		noteUnapplied(cmd, a.lang, res.Unapplied)
 		out.Tasks = append(out.Tasks, res.Tasks...)
 		if tf.Limit > 0 && len(out.Tasks) > tf.Limit {
 			out.Tasks = out.Tasks[:tf.Limit]
@@ -399,11 +403,11 @@ func (a *app) searchRemote(cmd *cobra.Command, st *Local, list usecase.TaskList)
 	errw := cmd.ErrOrStderr()
 	switch {
 	case out.RemoteErr != nil:
-		fmt.Fprintf(errw, "（Asana では探せませんでした: %v。ローカルの結果だけです）\n", out.RemoteErr)
+		fmt.Fprintln(errw, tRemoteFailed.F(a.lang, i18n.Message(a.lang, out.RemoteErr)))
 	case out.ByName:
-		fmt.Fprintf(errw, "（Asana で %d 件見つかりました。このワークスペースのプランでは検索 API を使えないため、タスク名の先頭で探しました）\n", out.Found)
+		fmt.Fprintln(errw, tRemoteByName.N(a.lang, out.Found, out.Found))
 	default:
-		fmt.Fprintf(errw, "（Asana で %d 件見つかりました）\n", out.Found)
+		fmt.Fprintln(errw, tRemoteFound.N(a.lang, out.Found, out.Found))
 	}
 	if a.json {
 		rd, err := a.redactor(ctx, st)
@@ -413,7 +417,7 @@ func (a *app) searchRemote(cmd *cobra.Command, st *Local, list usecase.TaskList)
 		rd.Tasks(out.Tasks)
 		return a.printJSON(out.Tasks)
 	}
-	printTaskTable(cmd.OutOrStdout(), out.Tasks)
+	printTaskTable(cmd.OutOrStdout(), a.lang, out.Tasks)
 	return nil
 }
 
@@ -443,7 +447,7 @@ func (a *app) taskShowCmd() *cobra.Command {
 					return err
 				}
 				if c == nil || c.Task == "" {
-					return errors.New("gid を指定してください（.asana.json に task もありません）")
+					return i18n.Errorf(tShowNoGID)
 				}
 				args = []string{c.Task}
 			}
@@ -470,7 +474,7 @@ func (a *app) taskShowCmd() *cobra.Command {
 				return lerr
 			}
 			if errors.Is(err, readmodel.ErrNotFound) && !local.Empty() { // gone from the cache: what is kept here
-				fmt.Fprintf(cmd.ErrOrStderr(), "注意: Asana のタスク %s はキャッシュにありません（Asana で消された、見えなくなった、など）。手元のものは残っています\n", args[0])
+				fmt.Fprintln(cmd.ErrOrStderr(), tShowGone.F(a.lang, args[0]))
 				if a.json {
 					rd, err := a.redactor(ctx, st)
 					if err != nil {
@@ -480,21 +484,21 @@ func (a *app) taskShowCmd() *cobra.Command {
 					return a.printJSON(withLocal(&readmodel.TaskDetail{TaskSummary: readmodel.TaskSummary{GID: args[0], Name: local.Name}}, nil, local))
 				}
 				fmt.Fprintf(cmd.OutOrStdout(), "%s  (%s)\n", desk.OneLine(local.Name), args[0])
-				printAnchored(cmd.OutOrStdout(), local)
+				printAnchored(cmd.OutOrStdout(), a.lang, local)
 				return nil
 			}
 			if err != nil {
 				if fetchErr != nil {
-					return fmt.Errorf("%w（Asana からの取得にも失敗: %v）", err, fetchErr)
+					return i18n.Errorf(tShowFetchFailed, err, fetchErr)
 				}
 				return err
 			}
 			var attErr *readmodel.AttachmentsError
 			switch {
 			case errors.As(fetchErr, &attErr):
-				fmt.Fprintf(cmd.ErrOrStderr(), "注意: %v\n", attErr)
+				fmt.Fprintln(cmd.ErrOrStderr(), tNote.F(a.lang, i18n.Message(a.lang, attErr)))
 			case fetchErr != nil:
-				fmt.Fprintf(cmd.ErrOrStderr(), "注意: Asana から取得できなかったため、ローカルストアの内容を表示します（%v）\n", fetchErr)
+				fmt.Fprintln(cmd.ErrOrStderr(), tShowLocalStore.F(a.lang, i18n.Message(a.lang, fetchErr)))
 			}
 			pulls, err := st.App.Query().PullsOfTask(ctx, d.GID)
 			if err != nil {
@@ -523,9 +527,9 @@ func (a *app) taskShowCmd() *cobra.Command {
 				rd.Pulls(ps)
 				return a.printJSON(taskWithPulls{TaskDetail: d, PullRequests: ps})
 			}
-			printTaskDetail(cmd.OutOrStdout(), d)
-			printTaskPulls(cmd.OutOrStdout(), pulls, time.Now())
-			printAnchored(cmd.OutOrStdout(), local)
+			printTaskDetail(cmd.OutOrStdout(), a.lang, d)
+			printTaskPulls(cmd.OutOrStdout(), a.lang, pulls, time.Now())
+			printAnchored(cmd.OutOrStdout(), a.lang, local)
 			return nil
 		},
 	}
@@ -544,7 +548,7 @@ func (a *app) showDeskTask(cmd *cobra.Command, st *Local, g string, offline bool
 		return err
 	}
 	if r.Note != "" {
-		fmt.Fprintf(cmd.ErrOrStderr(), "注意: %s\n", r.Note)
+		fmt.Fprintln(cmd.ErrOrStderr(), tNote.F(a.lang, r.Note))
 	}
 	d := r.Task
 	if idgid.IsGitHub(r.MovedTo) { // sent to GitHub: the item it became (Asana is never asked)
@@ -557,9 +561,9 @@ func (a *app) showDeskTask(cmd *cobra.Command, st *Local, g string, offline bool
 		}
 		if d, err = st.App.Query().GetTask(ctx, r.MovedTo); err != nil {
 			if fetchErr != nil {
-				return fmt.Errorf("%s は Asana に上げて %s になりましたが、読めませんでした: %w（Asana からの取得にも失敗: %v）", g, r.MovedTo, err, fetchErr)
+				return i18n.Errorf(tShowMovedFailed, g, r.MovedTo, err, fetchErr)
 			}
-			return fmt.Errorf("%s は Asana に上げて %s になりましたが、読めませんでした: %w", g, r.MovedTo, err)
+			return i18n.Errorf(tShowMovedUnread, g, r.MovedTo, err)
 		}
 	}
 	if a.json {
@@ -570,7 +574,7 @@ func (a *app) showDeskTask(cmd *cobra.Command, st *Local, g string, offline bool
 		rd.Detail(d)
 		return a.printJSON(d)
 	}
-	printTaskDetail(cmd.OutOrStdout(), d)
+	printTaskDetail(cmd.OutOrStdout(), a.lang, d)
 	return nil
 }
 
@@ -584,9 +588,8 @@ func (a *app) fetchDetails(ctx context.Context, st *Local, g string) error {
 	return r.Details(ctx, g)
 }
 
-var weekdays = [...]string{"日", "月", "火", "水", "木", "金", "土"}
-
-func formatDue(t readmodel.TaskSummary) string {
+// formatDue is t's due date as the text output shows it, its weekday in l.
+func formatDue(l i18n.Lang, t readmodel.TaskSummary) string {
 	if t.DueOn == "" {
 		return ""
 	}
@@ -594,7 +597,7 @@ func formatDue(t readmodel.TaskSummary) string {
 	if err != nil {
 		return t.DueOn
 	}
-	s := fmt.Sprintf("%s(%s)", d.Format("01/02"), weekdays[d.Weekday()])
+	s := fmt.Sprintf("%s(%s)", d.Format("01/02"), i18n.Weekday(l, d.Weekday()))
 	if d.Year() != time.Now().Year() {
 		s = d.Format("2006/") + s
 	}
@@ -620,28 +623,28 @@ func membershipLabel(ms []readmodel.MembershipView) string {
 	return strings.Join(parts, ", ")
 }
 
-func printTaskTable(w io.Writer, tasks []readmodel.TaskSummary) {
+func printTaskTable(w io.Writer, l i18n.Lang, tasks []readmodel.TaskSummary) {
 	if len(tasks) == 0 {
-		fmt.Fprintln(w, "該当するタスクはありません")
+		fmt.Fprintln(w, tNoTasks.In(l))
 		return
 	}
 	if allGitHub(tasks) {
-		printTable(w, githubRows(tasks))
+		printTable(w, githubRows(l, tasks))
 	} else {
-		printTable(w, taskRows(tasks))
+		printTable(w, taskRows(l, tasks))
 	}
-	fmt.Fprintf(w, "\n%d 件\n", len(tasks))
+	fmt.Fprintf(w, "\n%s\n", tTaskCount.N(l, len(tasks), len(tasks)))
 	printGitHubFetched(w, tasks, time.Now())
 }
 
 // printTaskTree prints task list --include-subtasks: each subtask indented by how far it
 // is below the row it is listed under (#166).
-func printTaskTree(w io.Writer, tasks []readmodel.TaskSummary) {
+func printTaskTree(w io.Writer, l i18n.Lang, tasks []readmodel.TaskSummary) {
 	if len(tasks) == 0 {
-		fmt.Fprintln(w, "該当するタスクはありません")
+		fmt.Fprintln(w, tNoTasks.In(l))
 		return
 	}
-	rows := taskRows(tasks)
+	rows := taskRows(l, tasks)
 	name := 2
 	if len(rows[0]) > 6 { // the column of the local-only mark
 		name = 3
@@ -650,7 +653,7 @@ func printTaskTree(w io.Writer, tasks []readmodel.TaskSummary) {
 		rows[i][name] = strings.Repeat("  ", d) + rows[i][name]
 	}
 	printTable(w, rows)
-	fmt.Fprintf(w, "\n%d 件\n", len(tasks))
+	fmt.Fprintf(w, "\n%s\n", tTaskCount.N(l, len(tasks), len(tasks)))
 }
 
 // treeDepths is how far each task is below the first of its ancestors that is listed (0
@@ -674,9 +677,9 @@ func treeDepths(tasks []readmodel.TaskSummary) []int {
 
 // printGroupedTasks prints task list --group-by: a heading per group (its name and count)
 // over its tasks, and the count of all of them.
-func printGroupedTasks(w io.Writer, groups []usecase.GroupedTasks, total int) {
+func printGroupedTasks(w io.Writer, l i18n.Lang, groups []usecase.GroupedTasks, total int) {
 	if total == 0 && len(groups) == 0 {
-		fmt.Fprintln(w, "該当するタスクはありません")
+		fmt.Fprintln(w, tNoTasks.In(l))
 		return
 	}
 	for i, g := range groups {
@@ -685,19 +688,19 @@ func printGroupedTasks(w io.Writer, groups []usecase.GroupedTasks, total int) {
 		}
 		fmt.Fprintf(w, "■ %s (%d)\n", g.Name, g.Count)
 		if len(g.Tasks) == 0 {
-			fmt.Fprintln(w, "  （なし）")
+			fmt.Fprintln(w, "  "+tGroupEmpty.In(l))
 			continue
 		}
-		printTable(w, taskRows(g.Tasks))
+		printTable(w, taskRows(l, g.Tasks))
 	}
-	fmt.Fprintf(w, "\n%d 件\n", total)
+	fmt.Fprintf(w, "\n%s\n", tTaskCount.N(l, total, total))
 }
 
 // localMark starts the line of a local-only (desk:) task, project or section in the text
 // output (the TUI's mark too).
 const localMark = "⌂"
 
-func taskRows(tasks []readmodel.TaskSummary) [][]string {
+func taskRows(l i18n.Lang, tasks []readmodel.TaskSummary) [][]string {
 	rows := make([][]string, 0, len(tasks))
 	marked := slices.ContainsFunc(tasks, func(t readmodel.TaskSummary) bool { return t.Place.IsDesk() })
 	for _, t := range tasks {
@@ -711,7 +714,7 @@ func taskRows(tasks []readmodel.TaskSummary) [][]string {
 			}
 		}
 		name := t.Name
-		if b := format.TaskBadges(i18n.Default(), t); b != "" {
+		if b := format.TaskBadges(l, t); b != "" {
 			name += " " + b
 		}
 		where := membershipLabel(t.Memberships)
@@ -721,7 +724,7 @@ func taskRows(tasks []readmodel.TaskSummary) [][]string {
 		if t.GitHub != nil { // an item of a GitHub Project
 			name, where, tags = githubItemName(t), githubMark+" "+t.GitHub.Project.Spec, githubPeople(t.GitHub)
 		}
-		row := []string{checkbox(t.Completed), formatDue(t), name, where, tags, t.GID}
+		row := []string{checkbox(t.Completed), formatDue(l, t), name, where, tags, t.GID}
 		if marked { // a column of its own, only when there are local-only tasks: Asana's lists are as they were
 			mark := ""
 			if t.Place.IsDesk() {
@@ -735,17 +738,17 @@ func taskRows(tasks []readmodel.TaskSummary) [][]string {
 }
 
 // actorLabel is who wrote local-only data, as the text output shows it: AI for an agent.
-func actorLabel(by string) string {
+func actorLabel(l i18n.Lang, by string) string {
 	switch {
 	case by == "":
 		return ""
 	case desk.IsAI(by):
-		return "AI（" + by + "）"
+		return tActorAI.F(l, by)
 	}
 	return by
 }
 
-func printTaskDetail(w io.Writer, d *readmodel.TaskDetail) {
+func printTaskDetail(w io.Writer, l i18n.Lang, d *readmodel.TaskDetail) {
 	title := checkbox(d.Completed) + " " + d.Name
 	if d.Place.IsDesk() {
 		title = localMark + " " + title
@@ -756,33 +759,34 @@ func printTaskDetail(w io.Writer, d *readmodel.TaskDetail) {
 			fmt.Fprintf(w, "  %s  %s\n", runewidth.FillRight(label, 12), v)
 		}
 	}
+	tr := func(label i18n.Text, v string) { row(label.In(l), v) } // a row of ours (row: a field's, named by its data)
 	if d.Place.IsDesk() {
-		row("手元", "この PC だけのタスク（Asana には送りません。"+d.GID+"）")
+		tr(tRowLocal, tRowLocalValue.F(l, d.GID))
 		if d.ChangedAt != "" {
 			when := d.ChangedAt
 			if t, err := time.Parse(time.RFC3339Nano, d.ChangedAt); err == nil {
 				when = t.Local().Format("2006-01-02 15:04")
 			}
-			row("最後の変更", strings.TrimSpace(when+"  "+actorLabel(d.ChangedBy)))
+			tr(tRowChanged, strings.TrimSpace(when+"  "+actorLabel(l, d.ChangedBy)))
 		}
 	}
 	if d.Assignee != nil {
-		row("担当", d.Assignee.Name)
+		tr(tRowAssignee, d.Assignee.Name)
 	}
-	row("期日", formatDue(d.TaskSummary))
-	row("開始日", d.StartOn)
-	row("プロジェクト", membershipLabel(d.Memberships))
+	tr(tRowDue, formatDue(l, d.TaskSummary))
+	tr(tRowStart, d.StartOn)
+	tr(tRowProjects, membershipLabel(d.Memberships))
 	if len(d.Tags) > 0 {
-		row("タグ", "#"+strings.Join(d.Tags, " #"))
+		tr(tRowTags, "#"+strings.Join(d.Tags, " #"))
 	}
 	if d.Parent != nil {
-		row("親タスク", d.Parent.Name+" ("+d.Parent.GID+")")
+		tr(tRowParent, d.Parent.Name+" ("+d.Parent.GID+")")
 	}
 	if d.ResourceSubtype != "" && d.ResourceSubtype != "default_task" {
-		row("種類", format.KindLabel(i18n.Default(), d.TaskSummary))
+		tr(tRowType, format.KindLabel(l, d.TaskSummary))
 	}
 	if d.ResourceSubtype == task.SubtypeCustom && d.CustomTypeStatus != nil {
-		row("ステータス", d.CustomTypeStatus.Name)
+		tr(tRowStatus, d.CustomTypeStatus.Name)
 	}
 	if d.ResourceSubtype == task.SubtypeCustom && d.CustomType != nil {
 		for _, c := range d.CustomTypes {
@@ -793,7 +797,7 @@ func printTaskDetail(w io.Writer, d *readmodel.TaskDetail) {
 			for _, st := range c.Statuses {
 				names = append(names, st.Name)
 			}
-			row("ステータスの候補", strings.Join(names, " / ")+"（task status で変える）")
+			tr(tRowStatuses, tRowStatusesHint.F(l, strings.Join(names, " / ")))
 		}
 	}
 	if len(d.CustomTypes) > 0 && d.ResourceSubtype != task.SubtypeCustom {
@@ -801,23 +805,23 @@ func printTaskDetail(w io.Writer, d *readmodel.TaskDetail) {
 		for _, c := range d.CustomTypes {
 			names = append(names, c.Name)
 		}
-		row("カスタムタイプ", strings.Join(names, " / ")+"（task type で変える）")
+		tr(tRowCustomTypes, tRowTypesHint.F(l, strings.Join(names, " / ")))
 	}
 	if d.ResourceSubtype == "approval" {
 		status := d.ApprovalStatus
 		if status == "" {
 			status = "pending"
 		}
-		row("承認", task.ApprovalLabel(i18n.Ja, status))
+		tr(tRowApproval, task.ApprovalLabel(l, status))
 	}
 	for _, list := range []struct {
-		label string
+		label i18n.Text
 		deps  []readmodel.DependencyView
-	}{{"待っている", d.Dependencies}, {"待たれている", d.Dependents}} {
+	}{{tRowWaitingOn, d.Dependencies}, {tRowBlocking, d.Dependents}} {
 		for i, dep := range list.deps {
 			label := ""
 			if i == 0 {
-				label = list.label
+				label = list.label.In(l)
 			}
 			v := checkbox(dep.Completed) + " " + dep.Name + " (" + dep.GID + ")"
 			if dep.Pending {
@@ -834,16 +838,16 @@ func printTaskDetail(w io.Writer, d *readmodel.TaskDetail) {
 		row(f.Name, v)
 	}
 	for _, f := range d.DetachedFields { // a local-only task's values of fields it can no longer have (Issue #151 段 3)
-		row(f.Name, format.OneLineValue(f.Display)+" (使えなくなったフィールド。消せるだけ)")
+		row(f.Name, tRowDetached.F(l, format.OneLineValue(f.Display)))
 	}
 	row("URL", d.PermalinkURL)
 	if d.Notes != "" {
 		fmt.Fprintf(w, "\n%s\n", indent(d.Notes))
 	}
 	if len(d.Subtasks) > 0 {
-		fmt.Fprintf(w, "\nサブタスク (%d)\n", len(d.Subtasks))
+		fmt.Fprintf(w, "\n%s\n", tShowSubtasks.F(l, len(d.Subtasks)))
 		for _, s := range d.Subtasks {
-			fmt.Fprintf(w, "  %s %s  %s\n", checkbox(s.Completed), s.Name, formatDue(s))
+			fmt.Fprintf(w, "  %s %s  %s\n", checkbox(s.Completed), s.Name, formatDue(l, s))
 		}
 	}
 	var comments []readmodel.StoryView
@@ -853,7 +857,7 @@ func printTaskDetail(w io.Writer, d *readmodel.TaskDetail) {
 		}
 	}
 	if len(comments) > 0 {
-		fmt.Fprintf(w, "\nコメント (%d)\n", len(comments))
+		fmt.Fprintf(w, "\n%s\n", tShowComments.F(l, len(comments)))
 		for _, c := range comments {
 			who := ""
 			if c.CreatedBy != nil {
@@ -865,7 +869,7 @@ func printTaskDetail(w io.Writer, d *readmodel.TaskDetail) {
 			}
 			pending := ""
 			if c.Pending {
-				pending = "  （未送信）"
+				pending = "  " + tShowUnsent.In(l)
 			}
 			fmt.Fprintf(w, "  %s  %s  [%s]%s\n%s\n", who, when, c.GID, pending, indent(indent(c.Text)))
 			if r := format.ReactionsLine(c.Reactions); r != "" {
@@ -874,13 +878,13 @@ func printTaskDetail(w io.Writer, d *readmodel.TaskDetail) {
 		}
 	}
 	if len(d.Attachments) > 0 {
-		fmt.Fprintf(w, "\n添付 (%d)\n", len(d.Attachments))
+		fmt.Fprintf(w, "\n%s\n", tShowAttachments.F(l, len(d.Attachments)))
 		for _, at := range d.Attachments {
 			fmt.Fprintf(w, "  %s  [%s]\n", at.Name, at.GID)
 		}
 	}
 	if d.DetailsFetchedAt == "" && !d.Place.IsDesk() {
-		fmt.Fprintln(w, "\n（コメントはまだ取得していません。オンラインで再度 show すると取得します）")
+		fmt.Fprintln(w, "\n"+tShowNotFetched.In(l))
 	}
 }
 

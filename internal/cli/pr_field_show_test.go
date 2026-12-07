@@ -6,6 +6,7 @@ import (
 	"time"
 
 	usecase "github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -15,11 +16,11 @@ func TestPrintTaskPullsFieldMismatch(t *testing.T) {
 	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 	gh := readmodel.GitHubView{InUse: true, SyncedAt: now}
 	var b strings.Builder
-	printTaskPulls(&b, usecase.TaskPullsView{GitHub: gh}, now)
+	printTaskPulls(&b, i18n.Ja, usecase.TaskPullsView{GitHub: gh}, now)
 	if b.String() != "" {
 		t.Fatalf("a section without pull requests or a mismatch:\n%s", b.String())
 	}
-	printTaskPulls(&b, usecase.TaskPullsView{GitHub: gh, FieldMismatch: &readmodel.PRFieldMismatch{Field: "PR",
+	printTaskPulls(&b, i18n.Ja, usecase.TaskPullsView{GitHub: gh, FieldMismatch: &readmodel.PRFieldMismatch{Field: "PR",
 		OnlyInField: []string{"https://github.com/owner/repo/pull/13"}}}, now)
 	out := b.String()
 	for _, want := range []string{"プルリクエスト:", "  ! PR 欄と食い違い: PR 欄だけ owner/repo#13\n"} {

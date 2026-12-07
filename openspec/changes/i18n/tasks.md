@@ -101,8 +101,10 @@
 
 触るファイル: `internal/cli/write.go`・`task.go` (`weekdays` → `i18n.Weekday`)・`desk.go`・`desk_thread.go`・`desk_github.go`・`pr_show.go`・`fieldconfirm.go`、`internal/cli/text_task.go`・`text_desk.go` (新)、`internal/cli/lang_test.go` (新、`withLang`)
 
-- [ ] 11.1 人向けの出力の文言を組に (`--json` の値は変えない)
-- [ ] 11.2 テスト: `withLang(t, i18n.En)` で `task list`・`task show`・`task create`・`desk` の主なコマンドを動かし、stdout・stderr に日本語の文字がない (データは ASCII)。`--json` の出力は日本語のときと同じ
+- [x] 11.1 人向けの出力の文言を組に (`--json` の値は変えない)
+- [x] 11.2 テスト: `withLang(t, i18n.En)` で `task list`・`task show`・`task create`・`desk` の主なコマンドを動かし、stdout・stderr に日本語の文字がない (データは ASCII)。`--json` の出力は日本語のときと同じ
+
+- 段 11 からの申し送り: タスクの文言は `text_task.go`、desk の文言は `text_desk.go` に置いた。書いたあとの出力の通り道 (`report.go` の `pushText`・`tLocalOnlyDone` (前の `localOnlyDone`)・捨てた変更の案内)、`context.go` の `noteContext` (組 `tCtx*` を受け取る)、`lazy.go` (プロジェクトのタスクの取得)、`project.go` の `onlineAsana` のエラーも、主なコマンドを英語にするためにこの段で移した。表示の関数は言語を引数に取る (`printTaskTable`・`printTaskDetail`・`printTaskPulls`・`printAnchored`・`printThread`・`printFieldPlan`・`formatDue`・`taskRows`・`githubRows`・`noteUnapplied`・`threadNote` など)。`confirmDelete` は消すものを組 (`tWhatComment` など、`timetracking.go` も) で受け取る。`reworded` は `say func(i18n.Lang) string` と `Localize` を持てる。英語のテストは `lang_test.go` (`withLang`・ASCII の `langCLIEnv`)。段 12 で残るもの: ヘルプの「`"作業メモ" (work notes)`」などの日本語 (12.1)、`dryrun.go` (`--dry-run` の見出し・`errDryRunSend`・`resolveLabels`。`--dry-run` を英語のテストに入れていないのはこのため)、`project.go`・`ghprojects.go` (`githubItemStatus` ほか)・`inbox.go` の `i18n.Ja` 3 か所・`printAnnounced` の `i18n.Default()` (言語を引数に取る形に)、そのほか `rg` が拾う残り (`ghprojects.go` の `printGitHubFetched` の「（GitHub %sの情報）」は、英語の `task list` に GitHub の Item が入ると出る)。`--dry-run --json` の `description` (`task send` の下見) は、`DescribeOp` と同じく言語に従う。`dryrun.go` を移すときに、design.md 5 章に「JSON の中の人向けの文 (`description`・`placed`・`note`) は MCP の `Note` と同じ例外として訳す」と足す。`pr_show.go` の `pullLine`・`freshnessLine` を英語で確かめるテストはまだない。archtest の表への `internal/cli` は段 12
 
 ## 12. CLI の残りと MCP
 

@@ -102,12 +102,12 @@ func githubState(kind, state, reason string) string {
 
 // githubRows are the rows of a list of GitHub items only (design 7 章): where, name, state
 // (Status), assignees, due date.
-func githubRows(tasks []readmodel.TaskSummary) [][]string {
+func githubRows(l i18n.Lang, tasks []readmodel.TaskSummary) [][]string {
 	rows := make([][]string, 0, len(tasks))
 	for _, t := range tasks {
 		g := t.GitHub
 		rows = append(rows, []string{checkbox(t.Completed), githubMark + " " + g.Project.Spec, githubItemName(t), githubItemStatus(g),
-			githubPeople(&readmodel.GitHubItem{Assignees: g.Assignees}), formatDue(t), t.GID})
+			githubPeople(&readmodel.GitHubItem{Assignees: g.Assignees}), formatDue(l, t), t.GID})
 	}
 	return rows
 }

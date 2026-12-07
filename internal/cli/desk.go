@@ -77,7 +77,7 @@ func (a *app) taskSendCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			g := args[0]
 			if !usecase.LocalOnly(g) {
-				return fmt.Errorf("task send には手元のタスク（desk:…）を指定してください: %q", g)
+				return i18n.Errorf(tSendNotDesk, g)
 			}
 			ctx := cmd.Context()
 			st, err := a.openStore(ctx)
@@ -90,21 +90,21 @@ func (a *app) taskSendCmd() *cobra.Command {
 				return err
 			}
 			if kind == usecase.DeskKindProject {
-				return fmt.Errorf("%s は手元のプロジェクトです。プロジェクトは project send で上げます", g)
+				return i18n.Errorf(tSendIsProject, g)
 			}
 			if ghProject != "" {
 				switch {
 				case withComments:
 					return usecase.ErrGitHubNoComments
 				case noSubtasks:
-					return errors.New("GitHub にはサブタスクを本文のチェックリストとして送ります (--no-subtasks は使えません)")
+					return i18n.Errorf(tSendGHSubtasks)
 				case section != "":
-					return errors.New("--section は --project と一緒に使います (GitHub の Project にはセクションがありません)")
+					return i18n.Errorf(tSendGHSection)
 				}
 				return a.sendToGitHub(cmd, st, g, usecase.DeskGitHubTarget{Project: ghProject, Repo: issueRepo, Status: status})
 			}
 			if issueRepo != "" || status != "" {
-				return errors.New("--issue-repo と --status は --github-project と一緒に使います")
+				return i18n.Errorf(tSendGHFlags)
 			}
 			in := usecase.DeskSendInput{GID: g, Project: project, Section: section, Parent: parent, MyTasks: myTasks,
 				IncludeSubtasks: !noSubtasks, IncludeComments: withComments, DryRun: a.dryRun, WithSubtaskFields: withSubtaskFields}
@@ -114,7 +114,7 @@ func (a *app) taskSendCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				return a.printSendPreview(cmd, res.DryRun, sendWhere(in))
+				return a.printSendPreview(cmd, res.DryRun, sendWhere(a.lang, in))
 			}
 			var check usecase.DeskChecker // offline: nil (a typed nil would look online)
 			if s, err := a.onlineAsana(ctx, st); err == nil {
@@ -133,11 +133,11 @@ func (a *app) taskSendCmd() *cobra.Command {
 			if res.Already && !idgid.IsLocal(res.TaskGID) { // sent and made in Asana before
 				out.Sent = true
 				out.Note = fmt.Sprintf("already sent: %s is Asana task %s; use that gid", g, res.TaskGID)
-				return a.printSend(cmd, out, fmt.Sprintf("「%s」はもう Asana に上げてあります: %s（これからは %s を使ってください）", name, res.TaskGID, res.TaskGID))
+				return a.printSend(cmd, out, tSendAlready.F(a.lang, name, res.TaskGID, res.TaskGID))
 			}
-			done := fmt.Sprintf("「%s」を Asana に上げました（%s）", name, sendWhere(in))
+			done := tSendDone.F(a.lang, name, sendWhere(a.lang, in))
 			if res.Already {
-				done = fmt.Sprintf("「%s」はもう Asana に上げる途中です", name)
+				done = tSendSending.F(a.lang, name)
 			}
 			return a.pushSend(cmd, st, out, done)
 		},
@@ -156,26 +156,26 @@ func (a *app) taskSendCmd() *cobra.Command {
 	return a.addDryRunFlag(cmd)
 }
 
-// sendWhere says where a send goes, for the text output.
-func sendWhere(in usecase.DeskSendInput) string {
+// sendWhere says where a send goes, for the text output in l.
+func sendWhere(l i18n.Lang, in usecase.DeskSendInput) string {
 	switch {
 	case in.Project != "" && in.Section != "":
-		return "→ " + in.Project + " / " + in.Section
+		return tSendToSection.F(l, in.Project, in.Section)
 	case in.Project != "":
-		return "→ " + in.Project
+		return tSendToProject.F(l, in.Project)
 	case in.Parent != "":
-		return "→ " + in.Parent + " のサブタスク"
+		return tSendToParent.F(l, in.Parent)
 	case !in.MyTasks:
-		return "→ 置いたところ"
+		return tSendToPlaced.In(l)
 	}
-	return "→ マイタスク"
+	return tSendToMine.In(l)
 }
 
-// droppedLines are the local values a send does not send, in words.
-func droppedLines(fs []readmodel.DeskDroppedField) []string {
+// droppedLines are the local values a send does not send, in words in l.
+func droppedLines(l i18n.Lang, fs []readmodel.DeskDroppedField) []string {
 	var out []string
 	for _, f := range fs {
-		out = append(out, termsafe.String(fmt.Sprintf("「%s」の %s: %s（%s）", f.TaskName, f.Field, format.OneLineValue(f.Display), desk.DroppedReasonText(i18n.Ja, f.Reason))))
+		out = append(out, termsafe.String(tDroppedLine.F(l, f.TaskName, f.Field, format.OneLineValue(f.Display), desk.DroppedReasonText(l, f.Reason))))
 	}
 	return out
 }
@@ -189,32 +189,32 @@ func (a *app) printSendPreview(cmd *cobra.Command, p *usecase.DeskSendPreview, w
 	var planned []plannedChange
 	for _, t := range p.Tasks {
 		planned = append(planned, plannedChange{Kind: "create_task", TaskGID: t.GID, TaskName: t.Name,
-			Description: fmt.Sprintf("Asana にタスク「%s」を作る（%s）", t.Name, where)})
+			Description: tPlanCreateTask.F(a.lang, t.Name, where)})
 	}
 	for _, c := range p.Comments {
 		if p.CommentsSent {
 			planned = append(planned, plannedChange{Kind: "add_comment", TaskGID: c.TaskGID,
-				Description: "Asana にコメントを付ける: " + c.Head})
+				Description: tPlanAddComment.F(a.lang, c.Head)})
 		} else {
 			planned = append(planned, plannedChange{Kind: "desk_keep_comment", TaskGID: c.TaskGID, LocalOnly: true,
-				Description: "コメントは手元に残す（--with-comments で上げる）: " + c.Head})
+				Description: tPlanKeepComment.F(a.lang, c.Head)})
 		}
 	}
 	for _, t := range p.KeptSubtasks {
 		planned = append(planned, plannedChange{Kind: "desk_keep_subtask", TaskGID: t.GID, TaskName: t.Name, LocalOnly: true,
-			Description: "サブタスク「" + t.Name + "」は手元に残す"})
+			Description: tPlanKeepSubtask.F(a.lang, t.Name)})
 	}
-	for i, l := range droppedLines(p.DroppedFields) {
+	for i, l := range droppedLines(a.lang, p.DroppedFields) {
 		planned = append(planned, plannedChange{Kind: "desk_keep_field", TaskGID: p.DroppedFields[i].TaskGID, LocalOnly: true,
-			Description: "手元の値は送らずメモに残す: " + l})
+			Description: tPlanKeepField.F(a.lang, l)})
 	}
 	if p.SubtaskFieldsKept > 0 {
 		planned = append(planned, plannedChange{Kind: "desk_keep_field", LocalOnly: true,
-			Description: fmt.Sprintf("サブタスク %d 件の手元の値は送らず、メモに残します（--with-subtask-fields で送る）", p.SubtaskFieldsKept)})
+			Description: tPlanKeepSubFields.N(a.lang, p.SubtaskFieldsKept, p.SubtaskFieldsKept)})
 	}
 	for _, sp := range p.SubtaskProjects {
 		planned = append(planned, plannedChange{Kind: "add_to_project", TaskGID: sp.TaskGID, TaskName: sp.TaskName,
-			Description: termsafe.String(fmt.Sprintf("サブタスク「%s」をプロジェクト「%s」にも入れて値を送る", sp.TaskName, sp.ProjectName))})
+			Description: termsafe.String(tPlanSubtaskProject.F(a.lang, sp.TaskName, sp.ProjectName))})
 	}
 	return a.printDryRun(cmd, dryRunResult{Planned: planned, Send: p})
 }
@@ -236,16 +236,16 @@ func (a *app) printSend(cmd *cobra.Command, out sendResult, text string) error {
 		fmt.Fprintf(w, "  %s → %s\n", m.From, m.To)
 	}
 	if out.Progress != "" {
-		fmt.Fprintf(w, "  上げたタスク: %s\n", out.Progress)
+		fmt.Fprintln(w, tSentProgress.F(a.lang, out.Progress))
 	}
 	if len(out.Kept) > 0 {
-		fmt.Fprintf(w, "  手元に残したもの: %d 件（上げなかったコメントは、手元のメモのタスクに移ります）\n", len(out.Kept))
+		fmt.Fprintln(w, tSentKept.F(a.lang, len(out.Kept)))
 	}
 	for _, sp := range out.SubtaskProjects {
-		fmt.Fprintln(w, termsafe.String(fmt.Sprintf("  サブタスク「%s」をプロジェクト「%s」にも入れました（値を送るため）", sp.TaskName, sp.ProjectName)))
+		fmt.Fprintln(w, termsafe.String(tSentSubtaskProject.F(a.lang, sp.TaskName, sp.ProjectName)))
 	}
-	if lines := droppedLines(out.DroppedFields); len(lines) > 0 {
-		fmt.Fprintln(w, "  送らなかった手元の値（上げ終えると、手元のメモのタスクに残ります）:")
+	if lines := droppedLines(a.lang, out.DroppedFields); len(lines) > 0 {
+		fmt.Fprintln(w, tSentDroppedHead.In(a.lang))
 		for _, l := range lines {
 			fmt.Fprintln(w, "    "+l)
 		}
@@ -302,10 +302,10 @@ func (a *app) taskCopyLocalCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			g := args[0]
 			if usecase.LocalOnly(g) {
-				return fmt.Errorf("%s はもう手元のタスクです（copy-local は Asana のタスクを写します）", g)
+				return i18n.Errorf(tCopyIsDesk, g)
 			}
 			if remove && !yes && !a.dryRun {
-				return errors.New("写したあと Asana のタスクを削除します（サブタスク・コメントも。担当者・タグなど写せないものは失われます）。よろしければ --yes を付けて実行してください（--dry-run で確かめられます）")
+				return i18n.Errorf(tCopyRemoveYes)
 			}
 			ctx := cmd.Context()
 			st, err := a.openStore(ctx)
@@ -322,7 +322,7 @@ func (a *app) taskCopyLocalCmd() *cobra.Command {
 				if !a.dryRun {
 					s, err := a.onlineAsana(ctx, st)
 					if err != nil {
-						return fmt.Errorf("手元に移すには、オンラインで Asana からタスクの詳細を取り直す必要があります（写すだけなら --remove-from-asana を外してください）: %w", err)
+						return i18n.Errorf(tCopyNeedOnline, err)
 					}
 					fetch = s
 				}
@@ -332,7 +332,7 @@ func (a *app) taskCopyLocalCmd() *cobra.Command {
 			} else {
 				if !a.dryRun { // copy what Asana has now, when it can be reached
 					if err := a.fetchDetails(ctx, st, g); err != nil {
-						note = "Asana に届かなかったため、キャッシュの内容を写しました: " + err.Error()
+						note = tCopyFromCache.F(a.lang, i18n.Message(a.lang, err))
 					}
 				}
 				if res, err = d.Copy(ctx, in); err != nil {
@@ -352,15 +352,14 @@ func (a *app) taskCopyLocalCmd() *cobra.Command {
 	return a.addDryRunFlag(cmd)
 }
 
-// copySendingErr says in Japanese a copy refused because the task is being sent from the
-// desk (readmodel.DeskCopySendingError), naming the desk task it is sent from.
+// copySendingErr says a copy refused because the task is being sent from the desk
+// (readmodel.DeskCopySendingError), naming the desk task it is sent from.
 func copySendingErr(err error) error {
 	var se *readmodel.DeskCopySendingError
 	if !errors.As(err, &se) {
 		return err
 	}
-	return fmt.Errorf("%s は手元のタスク %s から Asana に上げている途中です。手元にはそのまま %s があるので、それを使ってください（写すなら同期で送り終わってから）: %w",
-		se.GID, se.Desk, se.Desk, readmodel.ErrDeskCopySending)
+	return i18n.Errorf(tCopySending, se.GID, se.Desk, se.Desk, readmodel.ErrDeskCopySending)
 }
 
 // cacheOnly is the DetailsFetcher of a dry run: it fetches nothing (the cache is moved).
@@ -394,8 +393,8 @@ func (a *app) reportCopy(cmd *cobra.Command, st *Local, from string, res readmod
 	if out.Dropped == nil {
 		out.Dropped = []string{}
 	}
-	done := fmt.Sprintf("手元に写しました: %s（タスク %d 件・コメント %d 件）", res.TaskGID, out.Tasks, out.Comments)
-	text := done + localOnlyDone
+	done := tCopied.F(a.lang, res.TaskGID, out.Tasks, out.Comments)
+	text := done + tLocalOnlyDone.In(a.lang)
 	if res.Removed {
 		out.RemovedFrom = from
 		rep := a.pushUseCase(st).Run(ctx, a.pushConnect(st), usecase.PushTarget{TaskGIDs: []string{from}})
@@ -404,7 +403,7 @@ func (a *app) reportCopy(cmd *cobra.Command, st *Local, from string, res readmod
 		if rep.Err != nil {
 			out.Error = rep.Err.Error()
 		}
-		done = fmt.Sprintf("手元に移しました: %s（タスク %d 件・コメント %d 件）。Asana のタスク %s は削除します", res.TaskGID, out.Tasks, out.Comments, from)
+		done = tCopyMoved.F(a.lang, res.TaskGID, out.Tasks, out.Comments, from)
 		text = a.pushText(ctx, st, rep, done)
 	}
 	if a.json {
@@ -413,10 +412,10 @@ func (a *app) reportCopy(cmd *cobra.Command, st *Local, from string, res readmod
 	w := cmd.OutOrStdout()
 	fmt.Fprintln(w, text)
 	if len(out.Dropped) > 0 {
-		fmt.Fprintf(w, "  写せなかったもの: %s\n", strings.Join(out.Dropped, "、"))
+		fmt.Fprintln(w, tCopyDropped.F(a.lang, strings.Join(out.Dropped, tListComma.In(a.lang))))
 	}
 	if note != "" {
-		fmt.Fprintf(cmd.ErrOrStderr(), "注意: %s\n", note)
+		fmt.Fprintln(cmd.ErrOrStderr(), tNote.F(a.lang, note))
 	}
 	return nil
 }
@@ -450,7 +449,7 @@ func (a *app) projectSendCmd() *cobra.Command {
 			}
 			s, err := a.onlineAsana(ctx, st)
 			if err != nil {
-				return fmt.Errorf("手元のプロジェクトを上げるには Asana に接続する必要があります: %w", err)
+				return i18n.Errorf(tProjectSendOnline, err)
 			}
 			teamGID, err := st.App.Query().TeamForNewProject(ctx, team)
 			if err != nil {
@@ -461,10 +460,10 @@ func (a *app) projectSendCmd() *cobra.Command {
 				return err
 			}
 			out := sendResult{ProjectGID: res.ProjectGID, Moved: res.Moved, Kept: res.Kept(), Progress: res.Progress, Sent: true}
-			done := fmt.Sprintf("手元のプロジェクトを Asana に上げました: %s", res.ProjectGID)
+			done := tProjectSent.F(a.lang, res.ProjectGID)
 			if err != nil {
 				out.Note = fmt.Sprintf("not every task was sent (%v): run project send again to send the rest", err)
-				done += fmt.Sprintf("（上げられなかったタスクがあります: %v。もう一度実行すると続きから上げます）", err)
+				done = tProjectSentPart.F(a.lang, done, i18n.Message(a.lang, err))
 			}
 			if len(out.Moved) == 0 {
 				return a.printSend(cmd, out, done)
@@ -490,12 +489,12 @@ func (a *app) projectSendPreview(cmd *cobra.Command, st *Local, g string, withCo
 		return err
 	}
 	planned := []plannedChange{{Kind: "create_project", TaskGID: g, TaskName: v.Name,
-		Description: "Asana にプロジェクト「" + v.Name + "」を作る"}}
+		Description: tPlanCreateProject.F(a.lang, v.Name)}}
 	p := &usecase.DeskSendPreview{Tasks: []usecase.DeskPreviewTask{}, Comments: []usecase.DeskPreviewComment{}, CommentsSent: withComments}
 	for _, t := range tasks {
 		p.Tasks = append(p.Tasks, usecase.DeskPreviewTask{GID: t.GID, Name: t.Name})
 		planned = append(planned, plannedChange{Kind: "create_task", TaskGID: t.GID, TaskName: t.Name,
-			Description: fmt.Sprintf("Asana にタスク「%s」を作る（→ %s）", t.Name, v.Name)})
+			Description: tPlanCreateIn.F(a.lang, t.Name, v.Name)})
 	}
 	return a.printDryRun(cmd, dryRunResult{Planned: planned, Send: p})
 }
@@ -527,9 +526,9 @@ func (a *app) projectRmCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			summary := deskRowsSummary(rows)
+			summary := deskRowsSummary(a.lang, rows)
 			if !yes && !a.dryRun {
-				return fmt.Errorf("手元のプロジェクト%sを削除します。よろしければ --yes を付けて実行してください（消したものは TUI の「手元の動き」から戻せます）", summary)
+				return i18n.Errorf(tProjectRmYes, summary)
 			}
 			del, err := d.DeleteProject(ctx, g)
 			if err != nil {
@@ -543,8 +542,8 @@ func (a *app) projectRmCmd() *cobra.Command {
 					Tasks: len(del.Rows.Tasks), Comments: len(del.Rows.Comments), LocalOnly: true, Backup: del.BackupPath, Note: noteLocalOnly})
 			}
 			w := cmd.OutOrStdout()
-			fmt.Fprintf(w, "手元のプロジェクト%sを削除しました%s\n", deskRowsSummary(del.Rows), localOnlyDone)
-			fmt.Fprintf(w, "  消したものは %s に残しました（TUI の「手元の動き」から戻せます）\n", del.BackupPath)
+			fmt.Fprintln(w, tProjectRemoved.F(a.lang, deskRowsSummary(a.lang, del.Rows), tLocalOnlyDone.In(a.lang)))
+			fmt.Fprintln(w, tProjectRmBackup.F(a.lang, del.BackupPath))
 			return nil
 		},
 	}
@@ -572,9 +571,9 @@ func projectRowName(rows readmodel.DeskRows) string {
 	return rows.Projects[0].Name
 }
 
-// deskRowsSummary says what a delete of a local project takes: 「名前」（タスク 3 件・コメント 1 件）.
-func deskRowsSummary(rows readmodel.DeskRows) string {
-	return fmt.Sprintf("「%s」（タスク %d 件・コメント %d 件）", projectRowName(rows), len(rows.Tasks), len(rows.Comments))
+// deskRowsSummary says what a delete of a local project takes, in l: 「名前」（タスク 3 件・コメント 1 件）.
+func deskRowsSummary(l i18n.Lang, rows readmodel.DeskRows) string {
+	return tDeskRowsSummary.F(l, projectRowName(rows), len(rows.Tasks), len(rows.Comments))
 }
 
 func (a *app) localCmd() *cobra.Command {
@@ -624,7 +623,7 @@ func (a *app) localCmd() *cobra.Command {
 				tasks += len(p.Tasks)
 				comments += len(p.Comments)
 			}
-			fmt.Fprintf(cmd.ErrOrStderr(), "手元のデータを書き出しました: %s（プロジェクト %d 件・タスク %d 件・コメント %d 件）\n", output, len(v.Projects), tasks, comments)
+			fmt.Fprintln(cmd.ErrOrStderr(), tDeskExported.F(a.lang, output, len(v.Projects), tasks, comments))
 			return nil
 		},
 	}

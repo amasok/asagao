@@ -85,7 +85,7 @@ func TestDeskCreateOfflineWithoutLogin(t *testing.T) {
 		t.Fatalf("project create --local-only = %+v", p)
 	}
 	text, _ := mustRun(t, "project", "create", "旅行の下調べ", "--local-only")
-	if !strings.Contains(text, "手元のプロジェクトを作りました: 旅行の下調べ") || !strings.Contains(text, localOnlyDone) {
+	if !strings.Contains(text, "手元のプロジェクトを作りました: 旅行の下調べ") || !strings.Contains(text, tLocalOnlyDone.In(i18n.Ja)) {
 		t.Errorf("text = %q", text)
 	}
 	if _, _, err := runCLISplit(t, "project", "create", "x", "--local-only", "--team", "家族"); err == nil {
@@ -98,7 +98,7 @@ func TestDeskCreateOfflineWithoutLogin(t *testing.T) {
 		t.Fatalf("task create --local-only = %+v", w)
 	}
 	text, _ = mustRun(t, "task", "create", "記事の構成", "--local-only", "--project", "ブログ下書き", "--due", "2026-12-24")
-	if !strings.Contains(text, "タスクを作成しました: 記事の構成"+localOnlyDone) {
+	if !strings.Contains(text, "タスクを作成しました: 記事の構成"+tLocalOnlyDone.In(i18n.Ja)) {
 		t.Errorf("text = %q", text)
 	}
 	out, _ = mustRun(t, "--json", "task", "create", "再現テスト", "--parent", w.TaskGID) // a local parent: local
