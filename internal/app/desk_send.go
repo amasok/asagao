@@ -538,7 +538,7 @@ func (d *Desk) SendProject(ctx context.Context, in DeskSendProjectInput, api Des
 		if !won {
 			return out, ErrDeskProjectSending
 		}
-		if real, err = d.createProject(ctx, st, api, in, claim.Name, now); err != nil {
+		if real, err = d.createProject(withProjectNotMade(ctx), st, api, in, claim.Name, now); err != nil {
 			return out, err
 		}
 	}
@@ -628,6 +628,22 @@ func (d *Desk) author(ctx context.Context, st DeskSendStore, comments bool) read
 	}
 	me, _ := st.Me(ctx)
 	return me
+}
+
+// projectNotMadeKey marks the context of a project creation tried again because the one
+// before it, whose result was not known, was looked for enough without being found.
+type projectNotMadeKey struct{}
+
+func withProjectNotMade(ctx context.Context) context.Context {
+	return context.WithValue(ctx, projectNotMadeKey{}, true)
+}
+
+// ProjectNotMadeBefore reports whether ctx is that of a project creation tried again
+// after the earlier one, whose result was not known, was looked for in Asana enough
+// without being found: it was not made (the record says so, Issue #202).
+func ProjectNotMadeBefore(ctx context.Context) bool {
+	v, _ := ctx.Value(projectNotMadeKey{}).(bool)
+	return v
 }
 
 // createProject creates local project g in Asana, claimed at since: when the answer is
