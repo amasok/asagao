@@ -481,7 +481,7 @@ func (a *app) taskShowCmd() *cobra.Command {
 						return err
 					}
 					rd.Tasks(local.Subtasks) // their local values of people fields
-					return a.printJSON(withLocal(&readmodel.TaskDetail{TaskSummary: readmodel.TaskSummary{GID: args[0], Name: local.Name}}, nil, local))
+					return a.printJSON(withLocal(&readmodel.TaskDetail{TaskSummary: readmodel.TaskSummary{GID: args[0], Name: local.Name}}, nil, local, a.lang))
 				}
 				fmt.Fprintf(cmd.OutOrStdout(), "%s  (%s)\n", desk.OneLine(local.Name), args[0])
 				printAnchored(cmd.OutOrStdout(), a.lang, local)
@@ -518,7 +518,7 @@ func (a *app) taskShowCmd() *cobra.Command {
 						ps = pullSummaries(pulls.Pulls)
 						rd.Pulls(ps)
 					}
-					return a.printJSON(withLocal(d, ps, local))
+					return a.printJSON(withLocal(d, ps, local, a.lang))
 				}
 				if len(pulls.Pulls) == 0 {
 					return a.printJSON(d)

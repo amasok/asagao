@@ -7,6 +7,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/richtext"
 )
 
@@ -55,7 +56,7 @@ func (s *Server) getBrief(ctx context.Context, _ *mcp.CallToolRequest, in BriefI
 	}
 	if syncer, err := s.asana(ctx); err == nil {
 		if err := syncer.FetchProjectOverview(ctx, gid); err != nil {
-			out.Note = "from the local cache: " + err.Error()
+			out.Note = tNoteFromCache.F(s.Lang, i18n.Message(s.Lang, err))
 		}
 	}
 	o, err := s.query().ProjectOverview(ctx, gid)
@@ -88,7 +89,7 @@ func (s *Server) updateBrief(ctx context.Context, _ *mcp.CallToolRequest, in Upd
 	briefs := s.briefs()
 	if in.Delete {
 		if in.Title != nil || in.Markdown != nil {
-			return nil, ProjectWriteOutput{}, errors.New("delete cannot be given with title or markdown")
+			return nil, ProjectWriteOutput{}, i18n.Errorf(tErrBriefDeleteWith)
 		}
 		gid, err := briefs.Delete(ctx, in.Project)
 		if err != nil {
@@ -98,7 +99,7 @@ func (s *Server) updateBrief(ctx context.Context, _ *mcp.CallToolRequest, in Upd
 		return nil, ProjectWriteOutput{ProjectGID: gid, Sent: &w.Sent, Note: w.Note}, nil
 	}
 	if in.Title == nil && in.Markdown == nil {
-		return nil, ProjectWriteOutput{}, errors.New("nothing to update: pass title, markdown or delete")
+		return nil, ProjectWriteOutput{}, i18n.Errorf(tErrBriefNothing)
 	}
 	gid, changed, err := briefs.Save(ctx, in.Project, app.BriefInput{Title: in.Title, Markdown: in.Markdown})
 	if err != nil {
@@ -109,7 +110,7 @@ func (s *Server) updateBrief(ctx context.Context, _ *mcp.CallToolRequest, in Upd
 		return nil, ProjectWriteOutput{}, err
 	}
 	if !changed {
-		return nil, ProjectWriteOutput{ProjectGID: gid, Note: "no change"}, nil
+		return nil, ProjectWriteOutput{ProjectGID: gid, Note: tNoteNoChange.In(s.Lang)}, nil
 	}
 	w := s.push(ctx, "")
 	return nil, ProjectWriteOutput{ProjectGID: gid, Sent: &w.Sent, Note: w.Note}, nil

@@ -191,7 +191,7 @@ func TestPinMCPLoginAfterStart(t *testing.T) {
 	}
 	local := lp.Projects[len(lp.Projects)-1].GID
 	got = pinTool(t, cs, "send_to_asana", map[string]any{"gid": local})
-	pinEq(t, "send_to_asana of a local project, no login", got, "ERROR: sending a local-only project needs Asana: "+pinNoLogin)
+	pinEq(t, "send_to_asana of a local project, no login", got, "ERROR: 手元だけのプロジェクトを送るには Asana が要ります: "+pinNoLogin)
 	if n := len(cliOps(t, path)); n != 1 {
 		t.Fatalf("queued %d", n)
 	}

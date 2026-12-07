@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/gid"
@@ -86,10 +85,6 @@ func LocalOnly(g string) bool { return route(g) == gid.PlaceDesk }
 // Can reports whether op works in the place that takes the writes to g.
 func Can(g string, op capability.Op) bool { return CapabilitiesOf(g).Can(op) }
 
-// NoteLocalOnly is the note of a write that stays on this computer: nothing is sent, so
-// nothing is to be retried or synced (the MCP tools' and `--json`'s "note").
-const NoteLocalOnly = "local-only: kept on this computer, nothing to send to Asana"
-
 // WriteResult is what a write did: where it went (Place), whether it was queued in the
 // outbox to be sent (NeedsPush: an entry point that sends at once pushes it), and the gids
 // it wrote (a task's, or the one it created: GIDs, "" left out).
@@ -110,14 +105,14 @@ type DeskPlaced struct {
 	InAsana, AlsoInAsana                 bool
 }
 
-// Note says it for an agent, in English.
-func (p DeskPlaced) Note() string {
+// Note says it for an agent (MCP's note), in l.
+func (p DeskPlaced) Note(l i18n.Lang) string {
 	if p.InAsana {
-		return fmt.Sprintf("placed in Asana project %q as a local-only task (not sent to Asana, nobody is notified)", p.ProjectName)
+		return tPlacedInAsanaNote.F(l, p.ProjectName)
 	}
-	note := fmt.Sprintf("placed in local-only project %q", p.ProjectName)
+	note := tPlacedLocalNote.F(l, p.ProjectName)
 	if p.AlsoInAsana {
-		note += "; an Asana project of the same name exists too: pass its gid as project to place the task there"
+		note += tPlacedAlsoAsanaNote.In(l)
 	}
 	return note
 }

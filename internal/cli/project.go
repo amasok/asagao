@@ -431,7 +431,7 @@ func (a *app) createDeskProject(cmd *cobra.Command, st *Local, name string) erro
 		return a.reportDryRun(cmd, d, writeResult{})
 	}
 	if a.json {
-		return a.printJSON(projectWriteResult{ProjectGID: g, LocalOnly: true, Note: noteLocalOnly})
+		return a.printJSON(projectWriteResult{ProjectGID: g, LocalOnly: true, Note: tNoteLocalOnly.In(a.lang)})
 	}
 	fmt.Fprintln(cmd.OutOrStdout(), tProjectDeskCreated.F(a.lang, name, g, tLocalOnlyDone.In(a.lang)))
 	return nil

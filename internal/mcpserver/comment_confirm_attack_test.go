@@ -20,7 +20,7 @@ func TestAttackCommentEditDeleteDryRunAndConfirm(t *testing.T) {
 	}, testNow); err != nil {
 		t.Fatal(err)
 	}
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{App: wire.UseCases(st)})
 
 	// someone else's comment: no dry run, no write with a token
 	for _, tool := range []string{"update_comment", "delete_comment"} {
@@ -89,7 +89,7 @@ func TestAttackCommentEditDeleteDryRunAndConfirm(t *testing.T) {
 
 func TestAttackAddCommentLongAndGitHub(t *testing.T) {
 	st := seed(t)
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{App: wire.UseCases(st)})
 	wantError(t, cs, "add_comment", map[string]any{"gid": "gh:PVTI_x", "text": "x", "dry_run": true})
 	wantError(t, cs, "add_comment", map[string]any{"gid": "t1", "text": strings.Repeat("あ", 200000), "dry_run": true})
 	wantError(t, cs, "add_comment", map[string]any{"gid": "t1", "text": "  ", "dry_run": true})

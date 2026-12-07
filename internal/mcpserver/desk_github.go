@@ -6,8 +6,6 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base32"
-	"errors"
-	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -41,8 +39,7 @@ const confirmLen = 22
 const maxConfirms = 64
 
 // errConfirmFirst refuses a send without a valid confirm.
-var errConfirmFirst = errors.New("call send_to_github with dry_run: true first, show the user what would be sent, then call it again " +
-	"with the same arguments and the confirm it returned (a confirm lasts 10 minutes, is used once, and is no longer valid when what would be sent changed)")
+var errConfirmFirst = i18n.Errorf(tErrConfirmGitHubFirst)
 
 // confirm is what a dry run's confirm was given for.
 type confirm struct {
@@ -156,7 +153,7 @@ func (s *Server) addGitHubSendTool(srv *mcp.Server) {
 // GitHub's words) are without terminal control characters.
 func (s *Server) sendToGitHub(ctx context.Context, req *mcp.CallToolRequest, in SendToGitHubInput) (*mcp.CallToolResult, SendToGitHubOutput, error) {
 	r, out, err := s.sendToGitHubIn(ctx, req, in)
-	if err != nil && (len(err.Error()) > maxErrorText || !termsafe.Safe(err.Error())) {
+	if msg := i18n.Message(s.Lang, err); err != nil && (len(msg) > maxErrorText || !termsafe.Safe(msg)) {
 		err = safeError{err}
 	}
 	return r, out, err
@@ -170,8 +167,11 @@ const maxErrorText = 1024
 // (errors.Is still sees err).
 type safeError struct{ err error }
 
-func (e safeError) Error() string {
-	s := termsafe.String(e.err.Error())
+func (e safeError) Error() string { return e.Localize(i18n.Default()) }
+
+// Localize is the text in l (i18n.Message: addTool words the error in the server's language).
+func (e safeError) Localize(l i18n.Lang) string {
+	s := termsafe.String(i18n.Message(l, e.err))
 	if len(s) <= maxErrorText {
 		return s
 	}
@@ -185,17 +185,17 @@ func (e safeError) Unwrap() error { return e.err }
 
 func (s *Server) sendToGitHubIn(ctx context.Context, _ *mcp.CallToolRequest, in SendToGitHubInput) (*mcp.CallToolResult, SendToGitHubOutput, error) {
 	if !app.LocalOnly(in.GID) {
-		return nil, SendToGitHubOutput{}, fmt.Errorf("send_to_github needs a local-only (desk:) task; %q is not one", in.GID)
+		return nil, SendToGitHubOutput{}, i18n.Errorf(tErrSendGitHubNotLocal, in.GID)
 	}
 	if strings.TrimSpace(in.Project) == "" {
-		return nil, SendToGitHubOutput{}, errors.New("project is required: the GitHub project (owner/number) to send it to")
+		return nil, SendToGitHubOutput{}, i18n.Errorf(tErrSendGitHubProject)
 	}
 	kind, err := s.query().DeskKind(ctx, in.GID)
 	if err != nil {
 		return nil, SendToGitHubOutput{}, err
 	}
 	if kind == app.DeskKindProject {
-		return nil, SendToGitHubOutput{}, errors.New("send_to_github sends a local-only task, not a project")
+		return nil, SendToGitHubOutput{}, i18n.Errorf(tErrSendGitHubTaskOnly)
 	}
 	now := s.Now()
 	d := s.usecases(ctx).Desk(func() time.Time { return now })
@@ -203,21 +203,21 @@ func (s *Server) sendToGitHubIn(ctx context.Context, _ *mcp.CallToolRequest, in 
 		Target: app.DeskGitHubTarget{Project: in.Project, Repo: in.IssueRepo, Status: in.Status}}
 	if in.DryRun {
 		if in.Confirm != "" {
-			return nil, SendToGitHubOutput{}, errors.New("confirm is for the send, not for a dry run")
+			return nil, SendToGitHubOutput{}, i18n.Errorf(tErrConfirmNotDryRun)
 		}
 		pv, err := d.SendTo(ctx, send, nil)
 		if err != nil {
 			return nil, SendToGitHubOutput{}, err
 		}
 		if pv.GitHub == nil || pv.GitHub.Digest == "" {
-			return nil, SendToGitHubOutput{}, errors.New("send_to_github: nothing to send")
+			return nil, SendToGitHubOutput{}, i18n.Errorf(tErrSendGitHubNothing)
 		}
 		tok, err := s.githubConfirms.give(in.GID, pv.GitHub.Digest, now)
 		if err != nil {
 			return nil, SendToGitHubOutput{}, err
 		}
 		return nil, SendToGitHubOutput{Moved: []readmodel.DeskMove{}, Kept: []string{}, DryRun: pv.GitHub, Confirm: tok,
-			Note: "dry run: nothing was sent. Show the user what would be sent; send it with the same arguments and this confirm (within 10 minutes, once)"}, nil
+			Note: tNoteSendGitHubDryRun.In(s.Lang)}, nil
 	}
 	// The confirm is claimed (for this task, in time) and a send of the hour held; what the
 	// confirm was given for is compared with what is sent in the transaction that queues it
@@ -266,15 +266,15 @@ func (s *Server) sendToGitHubIn(ctx context.Context, _ *mcp.CallToolRequest, in 
 	}
 	var note []string
 	if res.Already {
-		note = append(note, "already sent")
+		note = append(note, tNoteAlreadySent.In(s.Lang))
 	}
 	if out.Sent {
-		note = append(note, fmt.Sprintf("sent to GitHub as %s; %s is no longer local-only, use %s from now on", out.TaskGID, in.GID, out.TaskGID))
+		note = append(note, tNoteSentGitHubAs.F(s.Lang, out.TaskGID, in.GID))
 	} else {
 		note = append(note, app.GitHubPushNote(s.Lang, rep, s.App.GitHubViaGH()))
 	}
 	if len(out.Kept) > 0 {
-		note = append(note, fmt.Sprintf("%d item(s) stay on this computer (kept_local); comments not sent go to a local-only memo task", len(out.Kept)))
+		note = append(note, tNoteKeptLocal.F(s.Lang, len(out.Kept)))
 	}
 	out.Note = strings.Join(note, "; ")
 	return nil, out, nil

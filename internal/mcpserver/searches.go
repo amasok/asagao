@@ -2,11 +2,11 @@ package mcpserver
 
 import (
 	"context"
-	"errors"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -49,7 +49,7 @@ func (s *Server) listSavedSearches(context.Context, *mcp.CallToolRequest, struct
 
 func (s *Server) runSavedSearch(ctx context.Context, _ *mcp.CallToolRequest, in RunSavedSearchInput) (*mcp.CallToolResult, RunSavedSearchOutput, error) {
 	if in.Name == "" {
-		return nil, RunSavedSearchOutput{}, errors.New("name is required")
+		return nil, RunSavedSearchOutput{}, i18n.Errorf(tErrNameRequired)
 	}
 	x, err := s.searches().Get(in.Name)
 	if err != nil {

@@ -3,10 +3,10 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
-	"errors"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/privfile"
 )
 
@@ -22,7 +22,7 @@ func outLimit(n int) int {
 	return n
 }
 
-var errNoOutDir = errors.New("out is not available: the user has to start the server with asagao mcp --out-dir <folder> (a folder only for these files)")
+var errNoOutDir = i18n.Errorf(tErrNoOutDir)
 
 // checkOut refuses out before anything is read: no folder to write in, or a name the
 // folder does not take (the name comes from the agent; it is not echoed back).

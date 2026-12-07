@@ -24,7 +24,7 @@ func TestProjectBriefTools(t *testing.T) {
 		&asana.ProjectBrief{GID: "b1", Title: "目的", Text: "年内", HTMLText: "<body>年内\n" + mcpBriefTable + "</body>"}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{App: wire.UseCases(st)})
 	var b BriefDetailOutput
 	call(t, cs, "get_project_brief", map[string]any{"project": "新居"}, &b)
 	if b.State != "available" || b.Title != "目的" || !strings.Contains(b.Markdown, "```asana-html\n"+mcpBriefTable+"\n```") {
@@ -66,7 +66,7 @@ func TestProjectBriefToolRefuses(t *testing.T) {
 	st := seedProjects(t)
 	ctx := context.Background()
 	_ = st.SaveProjectOverview(ctx, "p1", nil, store.BriefNone, nil, time.Now())
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{App: wire.UseCases(st)})
 	for _, tc := range []struct {
 		args map[string]any
 		want string
@@ -74,14 +74,14 @@ func TestProjectBriefToolRefuses(t *testing.T) {
 		{map[string]any{"project": "新居"}, "nothing to update"},
 		{map[string]any{"project": "新居", "delete": true, "title": "x"}, "delete"},
 		{map[string]any{"project": "新居", "markdown": "```asana-html\n<script></script>\n```"}, "asana-html"},
-		{map[string]any{"project": "新居", "delete": true}, "ブリーフがありません"},
+		{map[string]any{"project": "新居", "delete": true}, "has no brief"},
 	} {
 		if msg := toolError(call(t, cs, "update_project_brief", tc.args, nil)); !strings.Contains(msg, tc.want) {
 			t.Errorf("%v: %q, want %q", tc.args, msg, tc.want)
 		}
 	}
 	_ = st.RecordPlanRefusal(ctx, plan.ProjectBrief, "w1", testNow)
-	if msg := toolError(call(t, cs, "update_project_brief", map[string]any{"project": "新居", "title": "x"}, nil)); !strings.Contains(msg, "プロジェクトブリーフ") {
+	if msg := toolError(call(t, cs, "update_project_brief", map[string]any{"project": "新居", "title": "x"}, nil)); !strings.Contains(msg, "project briefs") {
 		t.Errorf("refused workspace: %q", msg)
 	}
 	if ops, _ := st.ListOps(ctx); len(ops) != 0 {

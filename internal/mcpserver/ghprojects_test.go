@@ -145,7 +145,7 @@ func TestListTasksGitHubItems(t *testing.T) {
 // A filter items cannot take leaves them out, with a note; the Asana tasks stay.
 func TestListTasksGitHubUnappliedFilter(t *testing.T) {
 	s, _ := projectsServer(t, &ghProvider{})
-	cs := connect(t, s)
+	cs := connectEn(t, s)
 	var out TasksOutput
 	call(t, cs, "list_tasks", map[string]any{"where": "all", "tag": "日用品", "assignee": "any"}, fresh(&out))
 	for _, tk := range out.Tasks {

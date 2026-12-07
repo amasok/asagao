@@ -81,7 +81,7 @@ func findServer(t *testing.T, st *store.Store, f *findAsana, readOnly bool) *Ser
 func TestSearchTasksRemote(t *testing.T) {
 	st := seed(t)
 	f := &findAsana{}
-	cs := connect(t, findServer(t, st, f, true)) // read-only: searching Asana is a read
+	cs := connectEn(t, findServer(t, st, f, true)) // read-only: searching Asana is a read
 	var out SearchOutput
 	call(t, cs, "search_tasks", map[string]any{"query": "見積もり"}, &out)
 	if out.Count != 0 || f.searches != 0 {
@@ -104,7 +104,7 @@ func TestSearchTasksRemote(t *testing.T) {
 
 func TestSearchTasksRemoteOffline(t *testing.T) {
 	st := seed(t)
-	cs := connect(t, &Server{App: wire.UseCases(st)}) // no syncer: offline
+	cs := connectEn(t, &Server{App: wire.UseCases(st)}) // no syncer: offline
 	var out SearchOutput
 	call(t, cs, "search_tasks", map[string]any{"query": "ソファ", "remote": true}, &out)
 	if out.Count != 1 || !strings.Contains(out.Note, "could not be searched") {
@@ -115,7 +115,7 @@ func TestSearchTasksRemoteOffline(t *testing.T) {
 func TestUpdateTaskLooksUpAnAssigneeTheCacheLacks(t *testing.T) {
 	st := seed(t)
 	f := &findAsana{}
-	cs := connect(t, findServer(t, st, f, false))
+	cs := connectEn(t, findServer(t, st, f, false))
 	var w WriteOutput
 	res := call(t, cs, "update_task", map[string]any{"gid": "t1", "assignee": "hanako"}, &w)
 	if res.IsError || len(f.typeaheads) != 1 || f.typeaheads[0] != "user:hanako" {

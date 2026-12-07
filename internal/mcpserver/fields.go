@@ -2,10 +2,11 @@ package mcpserver
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // Custom fields of projects (#37): adding a field of the workspace to a project, or
@@ -27,7 +28,7 @@ func (s *Server) addFieldTools(srv *mcp.Server, write func(destructive bool) *mc
 
 func (s *Server) updateProjectFields(ctx context.Context, _ *mcp.CallToolRequest, in UpdateProjectFieldsInput) (*mcp.CallToolResult, ProjectWriteOutput, error) {
 	if len(in.Add)+len(in.Remove) == 0 {
-		return nil, ProjectWriteOutput{}, errors.New("nothing to update: pass add or remove")
+		return nil, ProjectWriteOutput{}, i18n.Errorf(tErrFieldsNothing)
 	}
 	gid, err := s.query().ResolveProject(ctx, in.Project)
 	if err != nil {
@@ -54,8 +55,11 @@ func (s *Server) updateProjectFields(ctx context.Context, _ *mcp.CallToolRequest
 				return nil, ProjectWriteOutput{}, fmt.Errorf("%s: %w", c.arg, err)
 			}
 			if f.Attached == c.add {
-				return nil, ProjectWriteOutput{}, fmt.Errorf("%s: the project %s the custom field %q", c.arg,
-					map[bool]string{true: "already has", false: "does not have"}[c.add], f.Name)
+				t := tErrFieldHasNot
+				if c.add {
+					t = tErrFieldHas
+				}
+				return nil, ProjectWriteOutput{}, i18n.Errorf(t, c.arg, f.Name)
 			}
 			changes = append(changes, change{f.GID, c.add})
 		}

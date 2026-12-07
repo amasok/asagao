@@ -45,7 +45,7 @@ func TestLoginProblemsAreExplainedAndNewLoginIsUsed(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	builds := 0
-	cs := connect(t, &Server{App: wire.UseCases(st), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
+	cs := connectEn(t, &Server{App: wire.UseCases(st), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 		mu.Lock()
 		tok := stored
 		mu.Unlock()

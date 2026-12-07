@@ -20,7 +20,7 @@ func (s *Server) New() *mcp.Server {
 	required := !s.ReadOnly && s.requiredAtStart() // Issue #189: said once, when it starts
 	text, fieldsNote, commentNote := instructions, "", ""
 	if required {
-		text, fieldsNote, commentNote = instructions+requiredInstructions, requiredFieldsNote, requiredToolNote
+		text, fieldsNote, commentNote = instructions+requiredInstructions, requiredFieldsDesc, requiredToolDesc
 	}
 	srv := mcp.NewServer(&mcp.Implementation{Name: "asagao", Title: "Asana (asagao)", Version: s.Version},
 		&mcp.ServerOptions{Instructions: text})
@@ -47,7 +47,7 @@ func (s *Server) New() *mcp.Server {
 			"each with a \"github\" key; project also takes such a Project by its gh: id, name or owner/number, and group_by its single-select or iteration field. " +
 			"Their due date (due_on) is the project's date field named \"期日\" (due date), \"締め切り\" (deadline), Due, Due date or Deadline. " +
 			"Only the completion, due date, modified, query and assignee=me filters apply to them: with another (tag, section, custom field, another assignee) " +
-			"they are left out, said in note. " + githubTextNote + outNote}, s.listTasksTool)
+			"they are left out, said in note. " + githubTextCaution + outNote}, s.listTasksTool)
 	addTool(s, srv, &mcp.Tool{Name: "search_tasks", Annotations: readOnly,
 		Description: "Full-text search over task names, descriptions and comments in every synced project. " +
 			"Multiple words are ANDed. Includes completed tasks unless completion is set. " +
@@ -55,7 +55,7 @@ func (s *Server) New() *mcp.Server {
 			"Set remote=true to also search Asana for tasks the cache lacks (they are cached; " +
 			"without Asana's premium search, Asana matches the start of task names only). " +
 			"The items of the synced GitHub Projects are searched too (where: all or github), by their title and <repo>#<number>, in the cache only " +
-			"(GitHub is never searched). " + githubTextNote}, s.searchTasks)
+			"(GitHub is never searched). " + githubTextCaution}, s.searchTasks)
 	addTool(s, srv, &mcp.Tool{Name: "get_task", Annotations: getAnn,
 		Description: "Get one task with its description and comments as Markdown, subtasks, tags and attachments. " +
 			"Refreshes it from Asana when online (set offline=true to use only the cache). " +
@@ -64,7 +64,7 @@ func (s *Server) New() *mcp.Server {
 			"newest comments and the pull requests that close it, refreshed from GitHub when they are older than 5 minutes " +
 			"(at most 60 times an hour; else from the cache, with a note). Only items asagao fetched can be read. " +
 			"github.fields lists every field of its project (id, value, options / iterations to choose from); github.can_update says " +
-			"whether update_task can change them (custom_fields only). " + githubTextNote +
+			"whether update_task can change them (custom_fields only). " + githubTextCaution +
 			" An Asana task's local-only subtasks and local thread (kept on this computer, never in Asana) are apart: local_subtasks, " +
 			"local_thread (the newest 10; get_local_thread reads all) and local_thread_total." + outNote}, s.getTaskTool)
 	s.addThreadTools(srv)
