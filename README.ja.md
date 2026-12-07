@@ -3,6 +3,7 @@
 [![CI](https://github.com/amasok/asagao/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/amasok/asagao/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/amasok/asagao)](https://github.com/amasok/asagao/releases)
 [![License](https://img.shields.io/github/license/amasok/asagao)](LICENSE)
+[![Go](https://img.shields.io/github/go-mod/go-version/amasok/asagao)](go.mod)
 
 > ターミナルで Asana を: 速いオフラインのキャッシュに、TUI・CLI・AI エージェント向けの MCP サーバー。
 
