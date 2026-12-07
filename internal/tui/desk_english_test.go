@@ -136,7 +136,11 @@ func TestTUIEnglishDeskScreens(t *testing.T) {
 			t.Errorf("status %q", hs.m.status)
 		}
 		hs.key("!")
-		checkScreen(t, "outbox", hs.screen(), w)
+		s = hs.screen()
+		checkScreen(t, "outbox", s, w)
+		if !strings.Contains(s, tOutboxTitle.In(i18n.En)) || strings.Contains(s, tOutboxEmpty.In(i18n.En)) {
+			t.Errorf("the outbox is not open with the send queued:\n%s", s)
+		}
 	})
 	t.Run("copy", func(t *testing.T) {
 		hs, _ := englishDesk(t, w, h)
