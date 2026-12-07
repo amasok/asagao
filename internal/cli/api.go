@@ -13,7 +13,9 @@ import (
 
 	"github.com/spf13/cobra"
 
+	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/settings"
 	"github.com/amasok/asagao/internal/termsafe"
@@ -129,6 +131,7 @@ func (a *app) runAPI(cmd *cobra.Command, path string, o apiOpts) error {
 		return a.apiPaginate(cmd, rc, req)
 	}
 	status, body, err := rc.Raw(cmd.Context(), req.method, req.path, req.body)
+	a.auditAPI(cmd.Context(), req, status, err)
 	if body != nil && (err == nil || status != 0) {
 		a.writeAPIBody(cmd, body)
 	}
@@ -164,6 +167,30 @@ func apiWriteAllowed(method string, load func() (settings.Config, error)) error 
 		return errAPIConfirmRequired
 	}
 	return nil
+}
+
+// auditAPI writes the result line of a request of `asagao api` that changes Asana (POST,
+// PUT, DELETE; Issue #190, design-record.md 2.2): the method and the path only, without
+// the query, the body and the error's text (they may hold what the user sent), and the
+// status Asana answered.
+func (a *app) auditAPI(ctx context.Context, req apiRequest, status int, err error) {
+	if req.method == http.MethodGet {
+		return
+	}
+	p, _, _ := strings.Cut(req.path, "?")
+	p, _, _ = strings.Cut(p, "#")
+	r := audit.Record{Event: audit.EventResult, Result: audit.ResultSent, Place: "asana",
+		Target: &audit.Target{Kind: "api", Name: req.method + " " + p}}
+	if err == nil {
+		err = redirectError(status)
+	}
+	if err != nil {
+		r.Result, r.Reason = audit.ResultFailed, &audit.Reason{Code: usecase.SendFailCode(err)}
+		if status != 0 {
+			r.Reason.Message = fmt.Sprintf("Asana answered %d", status)
+		}
+	}
+	_ = a.wiring.Audit.Write(ctx, r) // told through the context
 }
 
 // redirectError is the error for a 3xx answer: Raw does not follow redirects, so that the

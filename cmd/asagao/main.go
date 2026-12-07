@@ -17,7 +17,7 @@ func wiring() cli.Wiring {
 		MigrateLegacyDirs: config.MigrateLegacyDirs,
 		LoadSettings:      config.Load,
 		APIClient:         wire.APIClient,
-		OpenStore: cli.StoreOpener(wire.OpenStore, wire.UseCases, wire.Port,
+		OpenStore: cli.StoreOpener(wire.OpenStore, wire.UseCases, wire.AuditedPort,
 			cli.GitHubOf[*store.Store](wire.GitHub, wire.PullLinks)),
 		CheckPAT:    wire.CheckPAT,
 		CheckGitHub: wire.CheckGitHubToken,

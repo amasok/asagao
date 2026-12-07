@@ -1,8 +1,13 @@
 package app
 
 import (
+	"context"
 	"errors"
+	"net"
+	"net/http"
+	"net/url"
 
+	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -30,6 +35,34 @@ func RefusalCode(err error) string {
 		errors.Is(err, outbox.ErrNotAsanaInOutbox), errors.Is(err, ErrGitHubBadValue),
 		errors.Is(err, ErrGitHubUnknownField), errors.Is(err, ErrGitHubUnknownOption), errors.Is(err, ErrGitHubFieldNotKind):
 		return audit.ReasonInvalidArgument
+	}
+	return audit.ReasonOther
+}
+
+// SendFailCode is the reason code of the failed result line of a write sent to Asana at
+// once, not through the outbox (Issue #190, design-record.md 2.2), for err, the error it
+// ended with: offline when Asana was not reached (no client, the offline mode, a request
+// that could not be sent), rejected when Asana refused it (4xx but 429), else other (a
+// cancelled request included: it may have reached Asana).
+func SendFailCode(err error) string {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return audit.ReasonOther
+	}
+	var apiErr *model.Error
+	if errors.As(err, &apiErr) {
+		if apiErr.Status >= 400 && apiErr.Status < 500 && apiErr.Status != http.StatusTooManyRequests {
+			return audit.ReasonRejected
+		}
+		return audit.ReasonOther
+	}
+	var netErr net.Error
+	var urlErr *url.Error
+	var noToken interface{ RequestNotSent() bool }
+	switch {
+	case errors.Is(err, readmodel.ErrOffline), errors.Is(err, ErrNeverConnects),
+		errors.As(err, &netErr), errors.As(err, &urlErr),
+		errors.As(err, &noToken) && noToken.RequestNotSent():
+		return audit.ReasonOffline
 	}
 	return audit.ReasonOther
 }
