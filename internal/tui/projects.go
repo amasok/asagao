@@ -115,7 +115,7 @@ func (m *Model) renderStatuses(w, h int) string {
 			lines = append(lines, m.st.dim.Render(strings.Repeat("─", max(1, w-4))))
 		}
 		badge := m.statusBadge(u.StatusType)
-		meta := badge + "  " + m.st.headerScope.Render(u.Title) + "  " + m.st.dim.Render(u.Author+"  "+commentTime(u.CreatedAt, m.deps.Now()))
+		meta := badge + "  " + m.st.headerScope.Render(u.Title) + "  " + m.st.dim.Render(u.Author+"  "+commentTime(m.lang, u.CreatedAt, m.deps.Now()))
 		if u.Pending {
 			meta += "  " + m.st.today.Render("（未送信）")
 		}
@@ -285,9 +285,9 @@ type projectDoneMsg struct {
 // newProjectLabel is space N's label: with the desk, a new project may go there too.
 func (m *Model) newProjectLabel() string {
 	if m.desk.on {
-		return "新しいプロジェクト"
+		return tActNewProject.In(m.lang)
 	}
-	return "新しいプロジェクト（オンライン）"
+	return tActNewProjectOn.In(m.lang)
 }
 
 func (m *Model) startNewProject() tea.Cmd {
@@ -343,9 +343,9 @@ func createIn(m *Model, online *app.Online, name, team string) tea.Msg {
 // too; an Asana one needs Asana.
 func (m *Model) archiveLabel() string {
 	if len(m.scopes) > 0 && m.currentScope().local {
-		return "プロジェクトをアーカイブ"
+		return tActArchive.In(m.lang)
 	}
-	return "プロジェクトをアーカイブ（オンライン）"
+	return tActArchiveOnline.In(m.lang)
 }
 
 func (m *Model) confirmArchive() tea.Cmd {

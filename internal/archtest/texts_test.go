@@ -44,6 +44,7 @@ import (
 	_ "github.com/amasok/asagao/internal/richtext"
 	_ "github.com/amasok/asagao/internal/store"
 	_ "github.com/amasok/asagao/internal/sync"
+	_ "github.com/amasok/asagao/internal/tui"
 	_ "github.com/amasok/asagao/internal/ui/format"
 	_ "github.com/amasok/asagao/internal/wire"
 )

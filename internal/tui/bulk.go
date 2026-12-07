@@ -623,7 +623,7 @@ func (m *Model) askDue(tasks []readmodel.TaskSummary, due string) tea.Cmd {
 			change = append(change, t)
 		}
 	}
-	label, already := "期日を "+longDue(due, "")+" に", "期日が "+longDue(due, "")
+	label, already := "期日を "+longDue(m.lang, due, "")+" に", "期日が "+longDue(m.lang, due, "")
 	if due == "" {
 		label, already = "期日をなしに", "期日がない"
 	}

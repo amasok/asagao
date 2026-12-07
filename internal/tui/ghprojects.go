@@ -487,38 +487,39 @@ func (m *Model) githubFooterHints() ([][2]string, bool) {
 	if len(m.scopes) == 0 {
 		return nil, false
 	}
-	open := [2]string{m.actionKey("browser"), "ブラウザで開く"}
+	l := m.lang
+	open := [2]string{m.actionKey("browser"), tFootBrowser.In(l)}
 	grouped := m.list.grouping.Kind == app.GroupByGitHubField && m.githubWritable() // H/L and m change the field
 	switch m.keyContext() {
 	case ctxDetail:
 		if d := m.detail.task; d != nil && d.GitHub != nil {
 			if githubCanUpdate(d) {
-				return [][2]string{{"j/k", "移動"}, {"enter", "フィールドを変える"}, open, {"backspace", "戻る"}, {"esc", "閉じる"}}, true
+				return [][2]string{{"j/k", tFootMove.In(l)}, {"enter", tFootChangeField.In(l)}, open, {"backspace", tFootBack.In(l)}, {"esc", tFootClose.In(l)}}, true
 			}
-			return [][2]string{{"j/k", "スクロール"}, open, {"backspace", "戻る"}, {"esc", "閉じる"}}, true
+			return [][2]string{{"j/k", tFootScroll.In(l)}, open, {"backspace", tFootBack.In(l)}, {"esc", tFootClose.In(l)}}, true
 		}
 	case ctxBoard:
 		if m.inGitHubProject() {
-			hints := [][2]string{{"h/l", "列"}, {"j/k", "カード"}}
+			hints := [][2]string{{"h/l", tFootColumn.In(l)}, {"j/k", tFootCard.In(l)}}
 			if grouped {
-				hints = append(hints, [2]string{"H/L", "列を移す"})
+				hints = append(hints, [2]string{"H/L", tFootMoveColumn.In(l)})
 			}
-			return append(hints, [2]string{"enter", "詳細"}, open, [2]string{"v", "表示"}), true
+			return append(hints, [2]string{"enter", tFootOpen.In(l)}, open, [2]string{"v", tFootView.In(l)}), true
 		}
 	case ctxList:
 		if m.inGitHubProject() {
 			if n := len(m.markedTasks()); n > 0 {
-				hints := [][2]string{{fmt.Sprintf("印 %d 件:", n), ""}}
+				hints := [][2]string{{tFootMarked.N(l, n, n), ""}}
 				if grouped {
 					hints = append(hints, [2]string{m.actionKey("move"), m.moveHint()})
 				}
-				return append(hints, [2]string{m.actionKey("edit_fields"), "編集"}, [2]string{"esc", "印を外す"}), true
+				return append(hints, [2]string{m.actionKey("edit_fields"), tFootEdit.In(l)}, [2]string{"esc", tFootUnmarkAll.In(l)}), true
 			}
-			hints := [][2]string{{"j/k", "移動"}, {"enter", "詳細"}}
+			hints := [][2]string{{"j/k", tFootMove.In(l)}, {"enter", tFootOpen.In(l)}}
 			if grouped {
 				hints = append(hints, [2]string{m.actionKey("move"), m.moveHint()})
 			}
-			return append(hints, open, [2]string{"|", "グループ分け"}, [2]string{"v", "表示"}, [2]string{"/", "検索"}), true
+			return append(hints, open, [2]string{"|", tFootGroupBy.In(l)}, [2]string{"v", tFootView.In(l)}, [2]string{"/", tFootSearch.In(l)}), true
 		}
 	}
 	return nil, false
@@ -840,7 +841,7 @@ func (m *Model) renderGitHubItem(d *readmodel.TaskDetail, w int) string {
 		}
 		at := ""
 		if !c.CreatedAt.IsZero() {
-			at = commentTime(c.CreatedAt.Format(time.RFC3339), now)
+			at = commentTime(m.lang, c.CreatedAt.Format(time.RFC3339), now)
 		}
 		line("  " + who + "  " + m.st.dim.Render(at))
 		b.WriteString(indentLines(multiline(c.Body, w-4), 4) + "\n")

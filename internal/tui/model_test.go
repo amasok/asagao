@@ -17,6 +17,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/asana"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
 )
@@ -258,7 +259,7 @@ func TestShortDue(t *testing.T) {
 		"": "", "2026-11-13": "今日", "2026-11-14": "明日", "2026-11-12": "昨日",
 		"2026-11-17": "火曜", "2026-12-25": "12/25", "2027-01-05": "27/1/5",
 	} {
-		if got := shortDue(in, testNow); got != want {
+		if got := shortDue(i18n.Ja, in, testNow); got != want {
 			t.Errorf("shortDue(%q) = %q, want %q", in, got, want)
 		}
 	}

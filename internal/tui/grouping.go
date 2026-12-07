@@ -255,12 +255,12 @@ func (m *Model) moveLabel() string {
 	if m.sectionsNotGroups() {
 		switch g := m.list.grouping; g.Kind {
 		case groupField, app.GroupByGitHubField:
-			return "「" + g.Field.Name + "」の値を変更（グループ分け中）"
+			return tActMoveField.F(m.lang, g.Field.Name)
 		case groupAssignee:
-			return "担当者を変更（グループ分け中）"
+			return tActMoveAssignee.In(m.lang)
 		}
 	}
-	return "セクションを移動"
+	return tActMoveSection.In(m.lang)
 }
 
 // moveHint is the short name of m in the footer while tasks are marked.
@@ -270,10 +270,10 @@ func (m *Model) moveHint() string {
 		case groupField, app.GroupByGitHubField:
 			return truncateRunes(m.list.grouping.Field.Name, 6)
 		case groupAssignee:
-			return "担当"
+			return tHintMoveAssignee.In(m.lang)
 		}
 	}
-	return "移動"
+	return tHintMove.In(m.lang)
 }
 
 // moveOrRegroup is m: moves to a section, or changes what the tasks are grouped by.

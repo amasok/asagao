@@ -10,6 +10,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // menuEntry is how an entry shows in the menu: its key and the start of its label (the
@@ -18,7 +20,7 @@ func menuEntry(a action) string {
 	return a.key + "  " + string([]rune(a.label)[:2])
 }
 
-var menuPageRe = regexp.MustCompile(`メニュー (\d+)/(\d+)`)
+var menuPageRe = regexp.MustCompile(`(?:メニュー|Menu) (\d+)/(\d+)`)
 
 // menuScreens opens the menu and returns the screen of every page, turning them with tab.
 func menuScreens(t *testing.T, h *harness) []string {
@@ -39,7 +41,7 @@ func menuScreens(t *testing.T, h *harness) []string {
 		if !h.m.showing(overlayMenu) {
 			t.Fatalf("tab closed the menu on page %d", p-1)
 		}
-		if !strings.Contains(s, fmt.Sprintf("メニュー %d/%d", p, n)) {
+		if mm := menuPageRe.FindStringSubmatch(s); mm == nil || mm[1] != strconv.Itoa(p) || mm[2] != strconv.Itoa(n) {
 			t.Fatalf("not on page %d/%d:\n%s", p, n, s)
 		}
 		screens = append(screens, s)
@@ -48,38 +50,49 @@ func menuScreens(t *testing.T, h *harness) []string {
 }
 
 // The space menu fits the screen, and every entry is on one of its pages, on a 30-line
-// screen and on smaller ones too (#44).
+// screen and on smaller ones too (#44), in Japanese and in English (#184).
 func TestTUIMenuReachesEveryEntry(t *testing.T) {
+	langs := map[string]func(t *testing.T) *harness{
+		"ja": func(t *testing.T) *harness { return openProjectList(t, fixtureStore(t)) },
+		"en": func(t *testing.T) *harness { return openList(t, i18n.En, 140, 30) },
+	}
 	for _, sz := range [][2]int{{140, 30}, {80, 30}, {80, 24}, {80, 20}, {100, 20}, {60, 12}, {40, 8}} {
-		t.Run(fmt.Sprintf("%dx%d", sz[0], sz[1]), func(t *testing.T) {
-			h := openProjectList(t, fixtureStore(t))
-			h.send(tea.WindowSizeMsg{Width: sz[0], Height: sz[1]})
-			entries := h.m.available()
-			if len(entries) < 40 {
-				t.Fatalf("only %d entries: the test needs a full menu", len(entries))
+		for lang, open := range langs {
+			t.Run(fmt.Sprintf("%s/%dx%d", lang, sz[0], sz[1]), func(t *testing.T) {
+				h := open(t)
+				h.send(tea.WindowSizeMsg{Width: sz[0], Height: sz[1]})
+				menuFitsAndReaches(t, h, sz)
+			})
+		}
+	}
+}
+
+func menuFitsAndReaches(t *testing.T, h *harness, sz [2]int) {
+	t.Helper()
+	entries := h.m.available()
+	if len(entries) < 40 {
+		t.Fatalf("only %d entries: the test needs a full menu", len(entries))
+	}
+	screens := menuScreens(t, h)
+	for i, s := range screens {
+		lines := strings.Split(s, "\n")
+		if len(lines) != sz[1] {
+			t.Errorf("page %d is %d lines high on a %d-line screen", i+1, len(lines), sz[1])
+		}
+		for _, l := range lines {
+			if ansi.StringWidth(l) > sz[0] {
+				t.Errorf("page %d: line wider than %d: %q", i+1, sz[0], l)
 			}
-			screens := menuScreens(t, h)
-			for i, s := range screens {
-				lines := strings.Split(s, "\n")
-				if len(lines) != sz[1] {
-					t.Errorf("page %d is %d lines high on a %d-line screen", i+1, len(lines), sz[1])
-				}
-				for _, l := range lines {
-					if ansi.StringWidth(l) > sz[0] {
-						t.Errorf("page %d: line wider than %d: %q", i+1, sz[0], l)
-					}
-				}
-			}
-			all := strings.Join(screens, "\n")
-			for _, a := range entries {
-				if !strings.Contains(all, menuEntry(a)) {
-					t.Errorf("%q (%s) is on no page of the menu", a.label, a.key)
-				}
-			}
-			if t.Failed() {
-				t.Logf("pages:\n%s", all)
-			}
-		})
+		}
+	}
+	all := strings.Join(screens, "\n")
+	for _, a := range entries {
+		if !strings.Contains(all, menuEntry(a)) {
+			t.Errorf("%q (%s) is on no page of the menu", a.label, a.key)
+		}
+	}
+	if t.Failed() {
+		t.Logf("pages:\n%s", all)
 	}
 }
 

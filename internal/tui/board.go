@@ -158,7 +158,7 @@ func (m *Model) renderBoard(w, h int) string {
 func (m *Model) renderBoardColumns(w, h int) string {
 	cols := m.boardColumns()
 	if len(cols) == 0 {
-		return m.pane("ボード", []string{m.st.dim.Render("セクションがありません")}, w, h, m.focus == paneList)
+		return m.pane(tPaneBoard.In(m.lang), []string{m.st.dim.Render(tBoardNoSection.In(m.lang))}, w, h, m.focus == paneList)
 	}
 	visible := clamp(w/minBoardColumn, 1, len(cols))
 	if m.board.col < m.board.colOffset {
@@ -190,7 +190,7 @@ func (m *Model) renderBoardColumns(w, h int) string {
 			lines = append(lines, m.cardLine(col.tasks[r], inner, today, i == m.board.col && r == m.board.row))
 		}
 		if len(col.tasks) == 0 {
-			lines = []string{m.st.dim.Render("（なし）")}
+			lines = []string{m.st.dim.Render(tBoardEmpty.In(m.lang))}
 		}
 		local := 0
 		for _, t := range col.tasks {
@@ -218,7 +218,7 @@ func (m *Model) cardLine(t *readmodel.TaskSummary, w int, today string, selected
 	if t.Completed {
 		check = "☑"
 	}
-	due := shortDue(t.DueOn, m.deps.Now())
+	due := shortDue(m.lang, t.DueOn, m.deps.Now())
 	name := t.Name + fieldBadges(t)
 	if t.GitHub != nil { // kind, number, title, assignees (ghprojects.go)
 		name = githubCardName(t)

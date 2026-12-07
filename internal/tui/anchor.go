@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/ui/format"
@@ -463,11 +464,12 @@ func (m *Model) renderAnchor(w, h int) string {
 
 // anchorFooter is the footer of the ; screen.
 func (m *Model) anchorFooter() [][2]string {
-	out := [][2]string{{"j/k", "移動"}, {"enter", "全文"}, {"ctrl+d/u", "スクロール"}}
+	l := m.lang
+	out := [][2]string{{"j/k", tFootMove.In(l)}, {"enter", tFootFull.In(l)}, {"ctrl+d/u", tFootScroll.In(l)}}
 	if v := &m.anchorView; !v.loaded || v.found { // (nothing new hangs on a task not in the cache)
-		out = append(out, [2]string{"a", "サブタスク"}, [2]string{"c", "発言"}, [2]string{"C", "エディタ"})
+		out = append(out, [2]string{"a", tFootLocalSubtask.In(l)}, [2]string{"c", tFootSay.In(l)}, [2]string{"C", tFootEditor.In(l)})
 	}
-	return append(out, [][2]string{{"x", "完了"}, {"e", "直す"}, {"m", "動かす"}, {"u", "Asana へ"}, {"space Z", "消す"}, {"esc", "戻る"}}...)
+	return append(out, [][2]string{{"x", tFootDone.In(l)}, {"e", tFootFix.In(l)}, {"m", tFootMoveIt.In(l)}, {"u", tFootToAsana.In(l)}, {"space Z", tFootDelete.In(l)}, {"esc", tFootBack.In(l)}}...)
 }
 
 func (m *Model) handleAnchorKey(key string) tea.Cmd {
@@ -967,7 +969,7 @@ func anchorRows(ctx context.Context, st *app.UseCases, missing bool, filter filt
 		case missing:
 			note = "ありません"
 		case filter != filterAll && len(as) > 0:
-			note = "「" + filter.String() + "」のものはありません（f で絞り込みを変えます）"
+			note = "「" + filter.Label(i18n.Ja) + "」のものはありません（f で絞り込みを変えます）"
 		}
 		return []row{{header: note, note: true}}, nil
 	}

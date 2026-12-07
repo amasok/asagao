@@ -87,8 +87,9 @@ const (
 	filterCount
 )
 
-func (f filterMode) String() string {
-	return [...]string{"未完了", "7日以内が期限", "期限切れ", "完了済み", "すべて"}[f]
+// Label is the name of f in l.
+func (f filterMode) Label(l i18n.Lang) string {
+	return [...]i18n.Text{tFilterOpen, tFilterDueWeek, tFilterOverdue, tFilterCompleted, tFilterAll}[f].In(l)
 }
 
 type scopeKind int
@@ -293,7 +294,7 @@ func New(ctx context.Context, deps Deps) *Model {
 	}
 	ti := newInput()
 	ti.Prompt = "/ "
-	ti.Placeholder = "タスク名・説明・コメントを検索"
+	ti.Placeholder = tSearchHint.In(deps.Lang)
 	m := &Model{
 		deps:        deps,
 		ctx:         ctx,
@@ -314,8 +315,8 @@ func New(ctx context.Context, deps Deps) *Model {
 		m.dark = false
 	}
 	m.st = newStyles(m.dark, deps.Accent)
-	if c := KeyConflicts(deps.KeyBindings); len(c) > 0 { // told once the screen is up
-		m.status = "注意: " + strings.Join(c, "。")
+	if c := KeyConflicts(m.lang, deps.KeyBindings); len(c) > 0 { // told once the screen is up
+		m.status = tKeyConflictPrefix.F(m.lang, strings.Join(c, tKeyConflictJoin.In(m.lang)))
 	}
 	return m
 }
@@ -590,9 +591,9 @@ func (m *Model) openURL(url string) tea.Cmd {
 	}
 	return func() tea.Msg {
 		if err := open(url); err != nil {
-			return statusMsg("ブラウザを開けませんでした: " + err.Error())
+			return statusMsg(tBrowserFailed.F(m.lang, err.Error()))
 		}
-		return statusMsg("ブラウザで開きました")
+		return statusMsg(tBrowserOpened.In(m.lang))
 	}
 }
 
@@ -676,7 +677,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if msg.err != nil {
-			m.status = "プロジェクトの読み込みに失敗: " + msg.err.Error()
+			m.status = tProjectLoadError.F(m.lang, msg.err.Error())
 			return m, nil
 		}
 		before := m.currentScope()
@@ -738,12 +739,12 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case app.Can(msg.gid, capability.OpRestore):
 				m.status = "このタスクは" + deskGone + "（消したものは「" + markLocal + " " + deskActivityName + "」から戻せます）"
 			case msg.gid == m.detail.sentTo: // a local task sent to Asana, not cached yet
-				m.status = m.detail.sentNote + "。まだ取得していません（オンラインなら自動で取得します）"
+				m.status = tSentNotFetched.F(m.lang, m.detail.sentNote)
 			default:
-				m.status = "このタスクはまだ取得していません（オンラインなら自動で取得します）"
+				m.status = tTaskNotFetched.In(m.lang)
 			}
 			if errors.Is(msg.err, readmodel.ErrNotFound) && m.selectedNotification() != nil {
-				m.status = "通知のタスクはまだ取得していません（オンラインなら自動で取得します）"
+				m.status = tNotifNotFetched.In(m.lang)
 			}
 		} else {
 			keepScroll := m.detail.task != nil && m.detail.task.GID == msg.gid
@@ -783,9 +784,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		ask := m.askAfterFetch(msg.gid, msg.err) // a question waiting for these details (ask.go)
 		var attErr *readmodel.AttachmentsError
 		if errors.As(msg.err, &attErr) {
-			m.status = attErr.Error() + attachmentsHint(attErr)
+			m.status = attErr.Error() + attachmentsHint(m.lang, attErr)
 		} else if msg.err != nil {
-			m.status = "詳細を取得できませんでした（オフライン表示）: " + msg.err.Error()
+			m.status = tDetailOffline.F(m.lang, msg.err.Error())
 			return m, ask
 		}
 		cmds := []tea.Cmd{ask}
@@ -1331,35 +1332,36 @@ func clamp(v, lo, hi int) int {
 
 // syncStatus is shown in the header.
 func (m *Model) syncStatus() (string, bool) {
+	l := m.lang
 	switch {
 	case m.syncState.running:
-		return markSyncing + " 同期中", true
+		return tSyncing.F(l, markSyncing), true
 	case m.syncState.busy:
-		return markSyncing + " 別の asagao が同期中（少し後にもう一度同期します）", true
+		return tSyncBusy.F(l, markSyncing), true
 	case isErr(m.syncState.err, readmodel.ErrAccountChanged):
-		return markOffline + " アカウントが違うため同期を停止中", false
+		return tSyncAccount.F(l, markOffline), false
 	case m.deps.Remote.NeverConnects():
-		return markOffline + " オフライン", false
+		return tSyncOffline.F(l, markOffline), false
 	case errors.Is(m.syncState.err, readmodel.ErrNotLoggedIn):
-		return markOffline + " 未ログイン（asagao auth login --pat）", false
+		return tSyncNotLoggedIn.F(l, markOffline), false
 	case m.deps.Remote.Help(m.syncState.err) != "":
-		return markOffline + " ログインし直してください（案内は下の行）", false
+		return tSyncLogInAgain.F(l, markOffline), false
 	case m.syncState.err != nil:
 		if errors.Is(m.syncState.err, context.Canceled) {
 			return "", true
 		}
 
-		return "○ オフライン（" + shortErr(m.syncState.err) + "）", false
+		return tSyncOfflineErr.F(l, shortErr(m.syncState.err)), false
 	case !m.syncState.last.IsZero():
-		return "● 同期済み " + m.syncState.last.Format("15:04"), true
+		return tSyncDone.F(l, m.syncState.last.Format("15:04")), true
 	}
 	return "", true
 }
 
 // attachmentsHint explains the most likely fix for an attachments error.
-func attachmentsHint(e *readmodel.AttachmentsError) string {
+func attachmentsHint(l i18n.Lang, e *readmodel.AttachmentsError) string {
 	if strings.Contains(e.Error(), "403") || strings.Contains(e.Error(), "scope") {
-		return "（Asana のアプリ設定で attachments:read の権限を追加し、config の scopes にも足してから auth login し直してください）"
+		return tAttachmentsHint.In(l)
 	}
 	return ""
 }

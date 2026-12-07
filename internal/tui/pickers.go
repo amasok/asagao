@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -46,7 +47,7 @@ func (m *Model) openDuePicker() tea.Cmd {
 func dueItems(now time.Time) []pickerItem {
 	day := func(d time.Time) string { return d.Format(time.DateOnly) }
 	label := func(name string, d time.Time) string {
-		return padRight(name, 12) + fmt.Sprintf("%s(%s)", d.Format("1/2"), weekdays[d.Weekday()])
+		return padRight(name, 12) + fmt.Sprintf("%s(%s)", d.Format("1/2"), i18n.Weekday(i18n.Ja, d.Weekday())) // (Japanese until tasks.md 8)
 	}
 	saturday := now.AddDate(0, 0, (int(time.Saturday)-int(now.Weekday())+7)%7)
 	monday := now.AddDate(0, 0, (int(time.Monday)-int(now.Weekday())+7)%7)
@@ -69,7 +70,7 @@ func dueItems(now time.Time) []pickerItem {
 }
 
 func (m *Model) setDue(t readmodel.TaskSummary, due string) tea.Cmd {
-	status := "期日を " + longDue(due, "") + " にしました"
+	status := "期日を " + longDue(m.lang, due, "") + " にしました"
 	if due == "" {
 		status = "期日をなしにしました: " + t.Name
 	}
@@ -103,7 +104,7 @@ func (m *Model) submitDue(input string) tea.Cmd {
 func (m *Model) openFilterPicker() tea.Cmd {
 	p := &picker{kind: pickFilter, title: "絞り込み", cursor: int(m.list.filter)}
 	for f := range filterCount {
-		item := pickerItem{label: f.String(), value: fmt.Sprint(int(f))}
+		item := pickerItem{label: f.Label(m.lang), value: fmt.Sprint(int(f))}
 		if f == m.list.filter {
 			item.hint = "現在"
 		}

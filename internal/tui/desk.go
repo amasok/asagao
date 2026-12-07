@@ -802,7 +802,7 @@ func (m *Model) deskDetailHead(d *readmodel.TaskDetail, w int) string {
 		}
 		text := format.DeskActor(m.lang, by)
 		if at != "" {
-			text += " · " + commentTime(at, now)
+			text += " · " + commentTime(m.lang, at, now)
 		}
 		b.WriteString(m.st.label.Render(padRight(label, 14)) + " " + text + "\n")
 	}

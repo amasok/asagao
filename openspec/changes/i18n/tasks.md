@@ -67,9 +67,10 @@
 
 触るファイル: `internal/tui/keymap.go` (`actions`・`menuPages`・`navHelp`・`footerHints`・`anchorFooter`・`githubFooterHints`・`archiveLabel`)、`internal/tui/view.go` (`renderFooter`・`renderHelp`、状態の行、`weekdays` → `i18n.Weekday`、件数の文)、`internal/tui/model.go`、`internal/tui/overlay.go`、`internal/tui/text_keymap.go`・`text_view.go` (新)、`internal/tui/menu_test.go`、`internal/tui/width_test.go` (新)
 
-- [ ] 7.1 上のファイルの文言を組に
-- [ ] 7.2 カレンダーの曜日の列の幅を言語で決める
-- [ ] 7.3 テスト: `menu_test.go` の大きさの表を日本語と英語で回す。`width_test.go`: 英語で一覧・詳細・ボード・カレンダー・ヘルプ・メニューを 80x24 に描き、行の幅が 80 以下・`…` で切れない・日本語の文字がない
+- [x] 7.1 上のファイルの文言を組に
+- [x] 7.2 カレンダーの曜日の列の幅を言語で決める
+- [x] 7.3 テスト: `menu_test.go` の大きさの表を日本語と英語で回す。`width_test.go`: 英語で一覧・詳細・ボード・カレンダー・ヘルプ・メニューを 80x24 に描き、行の幅が 80 以下・`…` で切れない・日本語の文字がない
+- 段 7 からの申し送り: メニューのグループは値 (`groupTask` = `"task"` など) で持ち、名前は `groupTitle(l, g)`。`filterMode.String` は `Label(l)` に。`shortDue`・`longDue`・`commentTime`・`helpMenuKey`・`attachmentsHint`・`KeyConflicts` は最初の引数に `l` を取る (`weekdays` は消して `i18n.Weekday`)。カレンダーとボードの枠 (`calendar.go`・`board.go` の見出し) も移した。フッターは幅に収まらないとき、最後の 2 つ (メニュー・ヘルプ) を残して手前の案内を丸ごと外す (`fitFooter`。`…` で切らない)。メニューはページに分かれるときラベルを切らない (`packMenuPages`。80x24 では日本語も 1 列 4 ページになる)。`tui` を `archtest/texts_test.go` の import に足した。仮の言語: メソッドでない `modifiedDay` (data.go)・`dueItems` (pickers.go)・`anchorRows` (anchor.go) は `i18n.Ja` (段 9・10 で `l` を引数に)。`model.go` の「このタスクは" + deskGone + …」は desk の語といっしょに段 10。ヘルプのタイムラインの印「前 / 後」「待」は `timeline.go` の印といっしょに段 10。ほかのファイル (`bulk.go`・`bulkedit.go`・`pickers.go`・`startdate.go`) の周りの文は日本語のまま `longDue(m.lang, …)` を呼んでいる (段 8 で組に)。`archtest` の `noJapanesePackages` には、TUI の最後の段で `tui` を足す
 
 ## 8. TUI のタスクの書き込みと編集
 

@@ -132,7 +132,7 @@ func (a *app) keysCmd() *cobra.Command {
 				fmt.Fprintln(cmd.OutOrStdout(), "  "+id)
 			}
 			if keys, err := a.cfg.KeyBindings(); err == nil {
-				for _, c := range tui.KeyConflicts(keys) {
+				for _, c := range tui.KeyConflicts(a.lang, keys) {
 					fmt.Fprintln(cmd.ErrOrStderr(), "注意: "+c)
 				}
 			}
