@@ -2,7 +2,7 @@
 
 These pages are in English. The design documents are in Japanese only, in [docs/README.md](../README.md) (Japanese).
 
-The Japanese pages are the originals; these are translations kept in step with them. Some messages asagao prints are still in Japanese; where a page quotes one, it gives the meaning in English too.
+The Japanese pages are the originals; these are translations kept in step with them. The screens and messages are quoted as asagao shows them in English ([Display language](setup.md#display-language)).
 
 ## Start here
 

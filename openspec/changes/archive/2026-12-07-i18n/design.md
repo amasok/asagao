@@ -23,7 +23,7 @@
 1. 環境変数 ASAGAO_LANG     ja / en (ほかの値は無視して次へ)
 2. config.toml [ui] language   "ja" / "en" / "auto" ("" は auto)
 3. LC_ALL → LC_MESSAGES → LANG  空でない最初の 1 つ
-   ja・ja_JP.UTF-8・ja-JP のように ja で始まれば日本語、それ以外 (C・POSIX・en_US など) は英語
+   ja・ja_JP.UTF-8・ja-JP のように言語の部分 (_・-・.・@ の前) が ja なら日本語、それ以外 (C・POSIX・en_US・jam_JM など) は英語
 4. どれもない               英語
 ```
 

@@ -4,17 +4,17 @@ Features you can use from any of the TUI, the CLI and MCP. Custom types, time tr
 
 | Feature | Plan | TUI | CLI | MCP |
 |---|---|---|---|---|
-| [Custom types](#custom-types) | Paid (from Starter) | The "種類" (type) and "ステータス" (status) rows in the detail | `task type` / `task status` | `update_task` (`custom_type`, `custom_type_status`) |
+| [Custom types](#custom-types) | Paid (from Starter) | The "Kind" and "Status" rows in the detail | `task type` / `task status` | `update_task` (`custom_type`, `custom_type_status`) |
 | [Time tracking](#time-tracking) | Paid (from Advanced) | `space h` | `time` | `*_time_entry` |
 | [Templates](#templates) | Depends on the plan | `space G` / `space B` / `space S` | `template` / `project duplicate` | `*_template*` / `duplicate_project` |
 | [Saved searches](#saved-searches) | Any | `space /` | `searches` | `list_saved_searches` / `run_saved_search` |
 
 ## Custom types
 
-On Asana's paid plans (from Starter), you can create your own kinds of task (bug, request and so on), each with its own statuses. asagao fetches the types and statuses a project can use when it syncs, and shows them as "種類: バグ" (type: bug) and "ステータス: 対応中" (status: in progress) in the detail, and as `[バグ: 対応中]` in lists.
+On Asana's paid plans (from Starter), you can create your own kinds of task (bug, request and so on), each with its own statuses. asagao fetches the types and statuses a project can use when it syncs, and shows them as "Kind: Bug" and "Status: In progress" in the detail, and as `[Bug: In progress]` in lists.
 
 - The CLI shows them in `task show`; MCP in `get_task` and `list_tasks` (`custom_type`, `custom_type_status`; `get_task` also gives the types you can choose, `custom_types`).
-- To change them: the "種類" (type) and "ステータス" (status) rows in the TUI's detail, the CLI's `task type` / `task status`, and MCP's `update_task` (`custom_type`, `custom_type_status`; the type's name in `resource_subtype` works too). The change is queued even offline and sent on the next sync.
+- To change them: the "Kind" and "Status" rows in the TUI's detail, the CLI's `task type` / `task status`, and MCP's `update_task` (`custom_type`, `custom_type_status`; the type's name in `resource_subtype` works too). The change is queued even offline and sent on the next sync.
 - When you change only the type, the status becomes the type's first status (one that is not completed). Choosing a completed status completes the task too. Only the statuses of the task's own type can be chosen.
 - When Asana does not accept setting the type (the API does not support it, or the plan does not have it), only the type and status change is dropped, with the reason, and the task's type goes back to what it was. The other fields of the same change (the name and so on) are sent as they are.
 - Creating or changing the types and statuses themselves cannot be done through Asana's API (do it in Asana).

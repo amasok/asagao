@@ -14,7 +14,7 @@
 <sub>The projects, tasks and people in the recording are made up ([scripts/demodata](scripts/demodata/try.sh)).</sub>
 
 > [!NOTE]
-> CLI help, the first-run messages (`auth login`, `sync`) and the MCP server are in English, and so are the [user guides](docs/en/README.md) (getting started, the TUI, the CLI, setup, sync, local-only tasks, GitHub, other features, MCP, AI agents, troubleshooting). The TUI and the other CLI messages are in Japanese for now.
+> The TUI, the CLI and the MCP server speak English or Japanese: they follow the locale (`LANG`; Japanese when it starts with `ja`), or `[ui] language` in the config file and `ASAGAO_LANG` ([Display language](docs/en/setup.md#display-language)). CLI help and the descriptions of the MCP server's tools are in English. The [user guides](docs/en/README.md) are in English too (getting started, the TUI, the CLI, setup, sync, local-only tasks, GitHub, other features, MCP, AI agents, troubleshooting).
 
 ## Features
 
@@ -28,6 +28,7 @@
 - **GitHub PRs and Projects next to the tasks**, with a warning when a task's PR field and its linked PRs disagree (#167).
 - **Ask an agent about a task** (#173) from the TUI (`space .`), the CLI (`asagao task ask`) or MCP (the `ask_task` prompt).
 - **Edit in your editor.** Task descriptions are written in Markdown in `$EDITOR` and converted to Asana's rich text. Images are shown in the terminal where it can.
+- **English and Japanese.** The TUI, the CLI and MCP follow the locale (Japanese when `LANG` starts with `ja`, English otherwise), or `[ui] language` in the config file and `ASAGAO_LANG` ([Display language](docs/en/setup.md#display-language)). CLI help and the descriptions of MCP's tools are in English.
 
 ## Install
 

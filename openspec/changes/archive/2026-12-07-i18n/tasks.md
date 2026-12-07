@@ -128,7 +128,8 @@
 
 触るファイル: `internal/i18n/detect.go` (`auto` をロケールに従わせる)、`docs/en/*.md` (多いのは `tui.md`・`local.md`・`github.md`・`cli.md`)、`docs/setup.md`・`docs/en/setup.md`、`README.md`・`README.ja.md`、`internal/tui/docs_test.go` (新)、`internal/tui/marks_test.go`、`internal/cli/docs_test.go`
 
-- [ ] 14.1 `auto` を `LC_ALL`・`LC_MESSAGES`・`LANG` に従わせる。テストを直す
-- [ ] 14.2 docs/en の日本語の表示の引用を英語の表示に直す。日本語の文書を変えたら同じコミットで英語版も
-- [ ] 14.3 言語の決め方と設定を docs/setup.md・docs/en/setup.md に (今まで日本語だった人への案内を含む)。README の「TUI は日本語だけ」の行を直す
-- [ ] 14.4 テスト: docs/tui.md・docs/en/tui.md の space メニューの表と `actions()` の名前 (日本語・英語)、印の表を docs/en/tui.md にも、docs/en/*.md に例外の表のほか日本語の文字がない
+- [x] 14.1 `auto` を `LC_ALL`・`LC_MESSAGES`・`LANG` に従わせる。テストを直す
+- [x] 14.2 docs/en の日本語の表示の引用を英語の表示に直す。日本語の文書を変えたら同じコミットで英語版も
+- [x] 14.3 言語の決め方と設定を docs/setup.md・docs/en/setup.md に (今まで日本語だった人への案内を含む)。README の「TUI は日本語だけ」の行を直す
+- [x] 14.4 テスト: docs/tui.md・docs/en/tui.md の space メニューの表と `actions()` の名前 (日本語・英語)、印の表を docs/en/tui.md にも、docs/en/*.md に例外の表のほか日本語の文字がない
+- 段 14 の覚え書き: `auto` は言語の部分 (`_`・`-`・`.`・`@` の前) が `ja` なら日本語 (`jam_JM` は英語)。space メニューの照合 (`tui/docs_test.go`) は、文書の表の説明が `actions()` の `label` と一致しないので、グループの見出し (`groupTitle`) とその下のキー (`helpMenuKey`) で比べる。英語の文書に残してよい日本語は `cli/docs_test.go` の `englishDocsJapanese` (作業メモは引用符付きだけ、redact の役割名、`画像`、期日の項目名、日付の入力の語、agent-guide の `quoteBoth`、README の日本語版へのリンク)。画面写真の台本 (`scripts/demodata/env.sh`) は `ASAGAO_LANG=ja` で日本語に固定した。英語の画面写真はまだない

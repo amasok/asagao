@@ -370,7 +370,8 @@ func TestDetectWeirdValues(t *testing.T) {
 		{map[string]string{"ASAGAO_LANG": "auto"}, "en", En}, // "auto" in env falls through
 		{nil, " EN ", En},
 		{nil, "Ja", Ja},
-		{nil, "english", Ja},
+		{nil, "english", En}, // not a value: auto, no locale
+		{map[string]string{"LANG": "ja_JP.UTF-8"}, "english", Ja}, // not a value: auto, the locale
 	} {
 		if got := Detect(env(c.env), c.setting); got != c.want {
 			t.Errorf("Detect(%v, %q) = %v, want %v", c.env, c.setting, got, c.want)
@@ -391,7 +392,9 @@ func TestLocaleLangMore(t *testing.T) {
 	}{
 		{map[string]string{"LANG": "JA_JP.eucJP"}, Ja},
 		{map[string]string{"LANG": " ja_JP "}, Ja},
-		{map[string]string{"LANG": "jam_JM"}, Ja}, // starts with "ja": documented behavior
+		{map[string]string{"LANG": "jam_JM"}, En}, // the language is "jam", not "ja"
+		{map[string]string{"LANG": "JA-jp"}, Ja},
+		{map[string]string{"LANG": "japanese"}, En},
 		{map[string]string{"LC_ALL": "C", "LC_MESSAGES": "ja_JP", "LANG": "ja_JP"}, En},
 		{map[string]string{"LC_ALL": "  ", "LANG": "ja_JP"}, Ja},
 		{map[string]string{"LANG": "C.UTF-8"}, En},
