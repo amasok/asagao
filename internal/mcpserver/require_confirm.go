@@ -54,6 +54,6 @@ const (
   what it returns, then call again with the same arguments and its confirm. Pass custom fields to update_task in a call of their
   own. The token is a hash of the changes, not a proof that the user saw or approved them. Local-only tasks and comments and
   GitHub items need none.`
-	requiredToolNote   = " This server requires a confirm token: call with dry_run: true first, show the user the result, then call again with its confirm (a call without one is refused)."
+	requiredToolNote   = " This server requires a confirm token for comments on Asana: call with dry_run: true first, show the user the result, then call again with its confirm (a call without one is refused; local-only comments need none)."
 	requiredFieldsNote = " This server requires a confirm token for custom_fields and append_custom_fields of an Asana task: pass them alone with dry_run: true first, show the user the result, then call again with its confirm (a call without one is refused, and so are the other arguments given with them)."
 )

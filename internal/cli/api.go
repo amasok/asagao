@@ -44,6 +44,7 @@ It is the way out for what asagao cannot do yet.
 The request goes straight to Asana, past the local cache and the outbox.
 -X POST / PUT / DELETE change Asana at once: there is no offline undo and no reconciling at sync.
 Run asagao sync afterwards to bring the changes into the cache.
+[write] require_confirm does not cover it (it covers task field and comment add/edit/delete only).
 
 <path> is a path within the API (e.g. /users/me, /tasks/123?opt_fields=name).
 URLs of other hosts and ".." are refused.

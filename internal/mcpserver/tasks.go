@@ -539,6 +539,9 @@ func (s *Server) updateTask(ctx context.Context, _ *mcp.CallToolRequest, in Upda
 	if len(in.CustomFields) > 0 || len(in.AppendCustomFields) > 0 { // before anything is written (Issue #189)
 		if err := relations.Required(); err != nil {
 			if changes.Count() > 0 || !edit.Empty() {
+				if err != app.ErrConfirmRequired { // why (the settings cannot be read) is kept
+					return nil, WriteOutput{}, errors.Join(app.ErrConfirmRequiredAlone, err)
+				}
 				return nil, WriteOutput{}, app.ErrConfirmRequiredAlone
 			}
 			return nil, WriteOutput{}, err

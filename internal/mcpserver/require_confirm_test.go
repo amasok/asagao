@@ -140,6 +140,8 @@ func TestRequireConfirmSetting(t *testing.T) {
 	wantError(t, cs, "add_comment", args, "confirm is required")
 	write("[write\nrequire_confirm = false\n") // broken
 	wantError(t, cs, "add_comment", args, "cannot be read", "confirm is required")
+	wantError(t, cs, "update_task", map[string]any{"gid": "t1", "name": "x", "custom_fields": map[string]any{"優先度": "高"}},
+		"their own call", "cannot be read")
 	if n := opCount(t, st); n != 0 {
 		t.Fatalf("queued %d", n)
 	}
