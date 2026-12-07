@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/domain/desk"
@@ -439,7 +440,8 @@ func TestAttackDeskCommentRecordWritesNothing(t *testing.T) {
 	for _, g := range []string{local, thread} {
 		for _, edit := range []bool{true, false} {
 			for _, who := range []string{by, "mcp:other", desk.ByTUI} {
-				_, _ = s.DeskCommentRecord(ctx, g, who, edit, testNow)
+				// a later time: a touch of the anchor that stayed would show in changed_at
+				_, _ = s.DeskCommentRecord(ctx, g, who, edit, testNow.Add(time.Hour))
 			}
 		}
 	}
@@ -498,6 +500,29 @@ func TestAttackMigration34CommentConfirmsUsed(t *testing.T) {
 	defer st.Close()
 	if n := usedTokens(t, st); n != 1 {
 		t.Errorf("%d tokens after reopen", n)
+	}
+}
+
+// A desk comment added with a token, then deleted: the token does not add it again, on a
+// thread and on a local-only task.
+func TestAttackDeskAddTokenReplay(t *testing.T) {
+	ctx := context.Background()
+	const by = "mcp:claude-code"
+	s := newTestStore(t)
+	must(t, s.UpsertTasks(ctx, []asana.Task{{GID: "t1", Name: "タスク"}}))
+	proj, err := s.DeskCreateProject(ctx, desk.NewProject{Name: "調べもの"}, by, testNow)
+	must(t, err)
+	local, err := s.DeskCreateTask(ctx, desk.NewTask{Name: "手元", ProjectGID: proj}, by, testNow)
+	must(t, err)
+	for _, task := range []string{"t1", local} {
+		m := readmodel.CommentsMine{Token: "tok-" + task}
+		c, err := s.DeskAddCommentExpect(ctx, task, "一", by, &m, testNow)
+		must(t, err)
+		_, err = s.DeskDeleteComment(ctx, c, by, testNow, nil)
+		must(t, err)
+		if _, err := s.DeskAddCommentExpect(ctx, task, "一", by, &m, testNow); !errors.Is(err, readmodel.ErrCommentChanged) {
+			t.Errorf("%s: %v", task, err)
+		}
 	}
 }
 
