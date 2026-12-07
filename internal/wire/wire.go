@@ -76,7 +76,8 @@ var _ sync.AuditSource = (*store.Store)(nil)
 
 // Port is the Asana service for app.Remote: a Syncer over st for api (nil: none, for the
 // attachments downloaded before) with the settings of cfg, downloading attachments to
-// cacheDir ("" the default). api is what APIClient made.
+// cacheDir ("" the default). api is what APIClient made. Its direct writes write no
+// record: the entry points get AuditedPort.
 func Port[S sync.LocalStore](api app.AsanaClient, st S, cfg config.Config, cacheDir string) (app.AsanaPort, error) {
 	var a sync.AsanaAPI
 	if api != nil {

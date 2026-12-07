@@ -1,4 +1,4 @@
-// Package audit writes the record of the writes (Issue #190, openspec/changes/audit-log):
+// Package audit writes the record of the writes (Issue #190, openspec/changes/archive/2026-12-07-audit-log):
 // one JSON line for each write queued in the outbox, sent (or not) by a push, or refused
 // by a tool, appended to the file [audit] file names. It holds who writes (Who, carried by
 // the context), the mark of the push's own rewrites (Internal), the mark of one call of an
