@@ -592,6 +592,9 @@ func (m *Model) footerHints() [][2]string {
 	if m.showing(overlayAnchor) {
 		return m.anchorFooter()
 	}
+	if m.showing(overlayAsk) { // the agent's answer: only its keys work (ask.go, #185)
+		return m.askFooter()
+	}
 	if hints, ok := m.githubFooterHints(); ok { // GitHub's things are only read (ghprojects.go)
 		return append(hints, common...)
 	}

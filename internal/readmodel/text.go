@@ -20,8 +20,8 @@ var (
 		"it may not be in Asana yet; it is checked again after the next sync")
 	tOpSending = i18n.New("この変更は送信中です。送信が終わってからやり直してください",
 		"this change is being sent; try again once it is sent")
-	tCommentChanged = i18n.New("コメントが確かめたときと変わっています。--dry-run からやり直してください",
-		"the comment changed after it was checked; start again from the dry run")
+	tCommentChanged = i18n.New("コメントが確かめたときと変わっているか、確認札が使用済みです。dry run からやり直してください",
+		"the comment changed after it was checked, or the confirmation was already used; start again from the dry run")
 	tFieldConfirm = i18n.New("前か後が確かめたときと違います（誰かが変えたか、引数が違います）。dry_run からやり直してください",
 		"the before or after values are not the ones confirmed (someone changed them, or the arguments differ); start again from dry_run")
 

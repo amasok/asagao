@@ -56,7 +56,7 @@ type DeskStore interface {
 	DeskAddCommentExpect(ctx context.Context, task, textMD string, by string, expect *readmodel.CommentsMine, now time.Time) (string, error)
 	DeskEditCommentExpect(ctx context.Context, g, textMD string, by string, expect *readmodel.CommentExpect, now time.Time) error
 	DeskDeleteCommentExpect(ctx context.Context, g string, by string, expect *readmodel.CommentExpect, now time.Time, keep func(readmodel.DeskRows) error) (readmodel.DeskRows, error)
-	DeskCommentRecord(ctx context.Context, g string) (readmodel.DeskCommentRow, error)
+	DeskCommentRecord(ctx context.Context, g, by string, edit bool, now time.Time) (readmodel.DeskCommentRow, error)
 	DeskCommentTarget(ctx context.Context, task, by string) (readmodel.CommentTarget, error)
 
 	DeskTaskDeletion(ctx context.Context, g string) (readmodel.DeskRows, error)

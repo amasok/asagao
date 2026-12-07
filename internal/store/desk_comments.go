@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -44,8 +45,11 @@ func (s *Store) DeskAddCommentExpect(ctx context.Context, task, textMD string, b
 			if err != nil {
 				return err
 			}
-			if mine != *expect {
+			if !mine.Same(*expect) {
 				return readmodel.ErrCommentChanged
+			}
+			if err := useConfirm(w.ctx, w.tx, expect.Token, task, expect.Used, w.at); err != nil {
+				return err
 			}
 		}
 		if desk.IsAnchor(task) {
@@ -149,8 +153,8 @@ func (s *Store) DeskEditCommentExpect(ctx context.Context, g, textMD string, by 
 		if err != nil {
 			return err
 		}
-		if expect != nil && c.TextMD != expect.Text {
-			return readmodel.ErrCommentChanged
+		if err := expectDeskComment(w, c, expect); err != nil {
+			return err
 		}
 		if _, err := w.exec("UPDATE desk_comments SET text_md = ?, changed_at = ? WHERE gid = ?", textMD, w.at, g); err != nil {
 			return err
@@ -169,12 +173,39 @@ func deskCommentsMine(ctx context.Context, q dbQuerier, task, by string) (readmo
 	return m, err
 }
 
-// DeskCommentRecord reads comment g as it is now (Issue #191).
-func (s *Store) DeskCommentRecord(ctx context.Context, g string) (readmodel.DeskCommentRow, error) {
-	if err := checkDeskGID("comment", g); err != nil {
+// DeskCommentRecord reads comment g as it is now (Issue #191), checked as by's edit (edit)
+// or delete of it at now would check it (who wrote it, whether it was sent; Issue #194),
+// so that a dry run refuses what the write would refuse. Nothing is written: the checks
+// run in a transaction rolled back.
+func (s *Store) DeskCommentRecord(ctx context.Context, g, by string, edit bool, now time.Time) (readmodel.DeskCommentRow, error) {
+	var c readmodel.DeskCommentRow
+	err := s.deskTx(ctx, by, now, func(w *deskWrite) error {
+		var err error
+		if c, _, err = w.writableComment(g, edit); err != nil {
+			return err
+		}
+		return errDeskDryRun
+	})
+	if !errors.Is(err, errDeskDryRun) {
 		return readmodel.DeskCommentRow{}, err
 	}
-	return deskCommentRow(ctx, s.db, g)
+	return c, nil
+}
+
+// errDeskDryRun rolls back the transaction of a check that writes nothing.
+var errDeskDryRun = errors.New("desk: dry run")
+
+// expectDeskComment refuses a write with a confirm token (expect not nil) to comment c
+// when its Markdown is no longer expect.Text, or the token was used
+// (readmodel.ErrCommentChanged); else it records the token as used, in w's transaction.
+func expectDeskComment(w *deskWrite, c readmodel.DeskCommentRow, expect *readmodel.CommentExpect) error {
+	if expect == nil {
+		return nil
+	}
+	if c.TextMD != expect.Text {
+		return readmodel.ErrCommentChanged
+	}
+	return useConfirm(w.ctx, w.tx, expect.Token, c.GID, expect.Used, w.at)
 }
 
 // DeskCommentTarget is task (a local-only task, or the Asana task of a thread) as a

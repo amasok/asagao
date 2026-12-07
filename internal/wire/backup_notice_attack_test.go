@@ -85,6 +85,9 @@ var undoNewestMigration = map[int][]string{
 	33: { // the local values of custom fields on local-only tasks (Issue #151 段 3)
 		"DROP TABLE desk_field_values",
 	},
+	34: { // the confirm tokens already used to add a comment (Issue #194)
+		"DROP TABLE comment_confirms_used",
+	},
 }
 
 // The notice about a missing copy is written to stderr through termsafe, even when the

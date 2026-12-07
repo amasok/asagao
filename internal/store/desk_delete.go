@@ -194,8 +194,8 @@ func (s *Store) DeskDeleteCommentExpect(ctx context.Context, g string, by string
 		if err != nil {
 			return err
 		}
-		if expect != nil && c.TextMD != expect.Text {
-			return readmodel.ErrCommentChanged
+		if err := expectDeskComment(w, c, expect); err != nil {
+			return err
 		}
 		out.Comments = []readmodel.DeskCommentRow{c}
 		if out.Anchors, err = anchorsOfRows(w.ctx, w.tx, out); err != nil {

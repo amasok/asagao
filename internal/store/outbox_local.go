@@ -416,8 +416,11 @@ func (s *Store) AddRichCommentLocalExpect(ctx context.Context, taskGID, text, ht
 			if err != nil {
 				return err
 			}
-			if mine != *expect {
+			if !mine.Same(*expect) {
 				return readmodel.ErrCommentChanged
+			}
+			if err := useConfirm(ctx, tx, expect.Token, taskGID, expect.Used, formatTime(now)); err != nil {
+				return err
 			}
 		}
 		return addCommentLocal(ctx, tx, gid, taskGID, text, htmlText, author, now)

@@ -96,7 +96,7 @@ var (
 	tSendUnsupported   = i18n.New("この組み合わせでは送れません", "this cannot be sent between these places")
 	tSentToGitHub      = i18n.New("%s はもう GitHub に送ってあります（%s）。Asana には上げられません", "%s was already sent to GitHub (%s); it cannot be sent to Asana")
 	tSentToAsana       = i18n.New("%s はもう Asana に上げてあります（%s）。GitHub には送れません", "%s was already sent to Asana (%s); it cannot be sent to GitHub")
-	tCommentConfirm    = i18n.New("送る内容が確かめたときと違います (発言かアカウントが変わりました)。--dry-run からやり直してください", "what would be sent differs from what was checked (the comment or the account changed); start again from --dry-run")
+	tCommentConfirm    = i18n.New("送る内容が確かめたときと違うか (発言かアカウントが変わりました)、確認札が使用済みです。dry run からやり直してください", "what would be sent differs from what was checked (the comment or the account changed), or the confirmation was already used; start again from the dry run")
 	tAgentSendOff      = i18n.New("agent だけで Asana に送ることは設定で止められています ([local] agent_send = false)。利用者に TUI で送ってもらってください", "sending to Asana by an agent alone is turned off in the settings ([local] agent_send = false); ask the user to send it in the TUI")
 	tNotOwnComment     = i18n.New("agent だけで送れるのは、自分の発言だけです", "an agent alone can send only its own comments")
 	tAnchorGone        = i18n.New("Asana のタスクが見つからないので送れません", "the Asana task is not found, so this cannot be sent")

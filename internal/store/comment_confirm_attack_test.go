@@ -116,7 +116,7 @@ func TestAttackCommentExpectDesk(t *testing.T) {
 	if _, err := s.DeskDeleteCommentExpect(ctx, c2, by, &old, testNow, nil); !errors.Is(err, readmodel.ErrCommentChanged) {
 		t.Errorf("desk delete with a stale text: %v", err)
 	}
-	if rec, err := s.DeskCommentRecord(ctx, c2); err != nil || rec.TextMD != "二" {
+	if rec, err := s.DeskCommentRecord(ctx, c2, by, true, testNow); err != nil || rec.TextMD != "二" {
 		t.Fatalf("the comment is %+v, %v", rec, err)
 	}
 	cur := readmodel.CommentExpect{Text: "二"}
