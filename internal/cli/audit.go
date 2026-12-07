@@ -28,6 +28,11 @@ const (
 	annPlace = "asagao/place"
 )
 
+// longRunning are the commands that are entry points of their own (the TUI: the program
+// itself, and the MCP server): one call of theirs is not one call of the record, and their
+// stderr is the screen or the client's log.
+var longRunning = map[string]bool{"": true, "mcp": true}
+
 // auditTold is whether something of the record was told on stderr.
 type auditTold struct {
 	mu   sync.Mutex
@@ -39,11 +44,15 @@ type auditTold struct {
 // record can be written at all (design.md 5), and writes a refused line when it fails
 // having written nothing.
 func (a *app) startAudit(cmd *cobra.Command) {
+	words := commandWords(cmd)
+	if longRunning[words] {
+		return // the TUI and the MCP server say who writes and each call themselves
+	}
 	ctx := cmd.Context()
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	ctx = audit.WithWho(ctx, audit.Who{By: a.actor(), Tool: commandWords(cmd)})
+	ctx = audit.WithWho(ctx, audit.Who{By: a.actor(), Tool: words})
 	ctx = audit.WithCall(ctx)
 	ctx = audit.WithNotify(ctx, func(err error) { a.tellAudit(cmd, err) })
 	cmd.SetContext(ctx)
@@ -72,6 +81,10 @@ func (a *app) refused(c *cobra.Command, args []string, err error) {
 	r := audit.Record{Event: audit.EventRefused, Place: "asana", Reason: audit.ReasonOf(usecase.RefusalCode(err), err)}
 	if p := c.Annotations[annPlace]; p != "" {
 		r.Place = p
+	}
+	// sent to a GitHub project, or an item of one
+	if f := c.Flags().Lookup("github-project"); (f != nil && f.Changed) || (len(args) > 0 && strings.HasPrefix(args[0], "gh:")) {
+		r.Place = "github"
 	}
 	if k := c.Annotations[annKind]; k != "" && len(args) > 0 {
 		r.Target = &audit.Target{Kind: k, GID: args[0]}
@@ -119,6 +132,7 @@ var remoteWrites = map[string]string{
 	"task start": "task", "task status": "task", "task tag": "task", "task type": "task",
 	"template new-project": "", "template new-task": "project",
 	"time add": "task", "time edit": "time_entry", "time delete": "time_entry",
+	"git scan": "", // comments and completions from commits (also run by the hook)
 }
 
 // githubWrites are those of remoteWrites that write to GitHub alone.

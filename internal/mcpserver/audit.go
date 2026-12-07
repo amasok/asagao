@@ -21,7 +21,7 @@ import (
 
 // remoteWriteTools are the tools that write to Asana or GitHub, with what kind of thing
 // their target argument (auditTargetKeys) names ("" for none). A call of one that works
-// on the local-only data alone, or is a dry run (LocalOnlyHookRules), is not refused.
+// on the local-only data alone (LocalOnlyHookRules), or is a dry run, is not refused.
 var remoteWriteTools = map[string]string{
 	"create_task": "", "update_task": "task", "delete_task": "task", "duplicate_task": "task",
 	"move_task": "task", "set_parent": "task", "upload_attachment": "task", "delete_attachment": "attachment",
@@ -67,8 +67,8 @@ func (s *Server) refused(ctx context.Context, tool, kind string, req *mcp.CallTo
 	if req != nil && req.Params != nil && len(req.Params.Arguments) > 0 {
 		_ = json.Unmarshal(req.Params.Arguments, &args)
 	}
-	if app.AllowLocalOnlyCall(LocalOnlyHookRules, "", "mcp__"+app.DefaultHookServer+"__"+tool, args) {
-		return // on the local-only data alone, or a dry run: nothing to Asana or GitHub
+	if args["dry_run"] == true || app.AllowLocalOnlyCall(LocalOnlyHookRules, "", "mcp__"+app.DefaultHookServer+"__"+tool, args) {
+		return // a dry run (of any tool), or on the local-only data alone: nothing to Asana or GitHub
 	}
 	if err == nil {
 		err = resultError(res)

@@ -35,7 +35,10 @@
 - `audit.Internal` は `sync` の `Puller.Run`・`Pusher.Push`、`ghsync` の `Provider.Sync`・`Provider.Push`、wire の `SettleDeskSends` に付けた (段 3.1・3.2 の印は済み)。`Details` など、ほかの `sync` の入り口には付けていない。そこで outbox を書き換える所があれば、入り口の主で `queued` が出る。
 - `audit.WithNotify(ctx, tell)` を足した。`Log.Write` は返すエラーを ctx の `tell` にも渡す。入り口は、CLI が標準エラーに 1 回 (`internal/cli/audit.go`)、MCP がその呼び出しの `note` (`internal/mcpserver/audit.go`)、TUI が次の更新で状態の行 (同じ文は 1 分に 1 回、`internal/tui/audit.go`)。push の `result` の行も、push を呼んだ ctx の `tell` に届く。
 - プロセスの入り口: wire の `Audit()` (CLI の書き手で作る)。TUI は `runTUI` で `tui`、MCP は `New` で `mcp`、呼び出しのたびにクライアントの名前で `SetEntry`。`--dry-run` の写しの store は `SetAudit(nil)`。
-- `refused` の理由の決め方は `app.RefusalCode`。MCP の `refuseDesk` (受け取りの middleware で、手元だけのデータを Asana の道具に渡したのを断る) は道具の包みに届かないので、`refused` を書かない。
+- `flatPayload` は種類によらず `path`・`local_path`・`view_url` を外す (削除の `base` にも入っている)。`result` の `changes` を `base` から作るときもこれを通す。
+- push の `CompleteDelete` → `removeTaskTree` が一緒に消すほかの未送信の 1 件は、Internal なので行がない。包みが書くのは自分の 1 件だけなので、段 3 で一緒に消える分の `discarded` をどうするか決める。
+- CLI の TUI (引数なしの `asagao`) と `asagao mcp` は、`PersistentPreRunE` で主・`call`・知らせを載せない (TUI と MCP が自分で載せる)。`runTUI` が `tui.New` より前に `a.remote(ctx, …)` に渡す ctx には知らせがない (標準エラーに出して画面を崩さないため)。
+- `refused` の理由の決め方は `app.RefusalCode`。MCP は引数の `dry_run: true` なら道具によらず書かない。MCP の `refuseDesk` (受け取りの middleware で、手元だけのデータを Asana の道具に渡したのを断る) は道具の包みに届かないので、`refused` を書かない。
 
 ## 3. 送ったとき (`result`)
 

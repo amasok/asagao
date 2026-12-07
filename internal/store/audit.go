@@ -365,6 +365,10 @@ func opChanges(kind outbox.Kind, prevFields, curFields, baseFields map[string]an
 	return out, nil
 }
 
+// localPathKeys are the keys of a payload or base that hold a path or a URL of this
+// computer's files, whatever the kind (design-record.md 2.4: no local path in a line).
+var localPathKeys = map[string]bool{"path": true, "local_path": true, "view_url": true}
+
 // flatPayload is a payload (or base) as the line's fields: a task's custom fields one by
 // one (custom_fields.<gid>), a set_custom_field's value as its field's, and an upload's
 // file by its name and size alone (never the local path, design-record.md 2.4).
@@ -394,6 +398,8 @@ func flatPayload(kind outbox.Kind, field string, m map[string]any) map[string]an
 				}
 			}
 			continue
+		case localPathKeys[k]:
+			continue // a path on this computer (a deleted attachment's file, ...): never written
 		}
 		out[k] = v
 	}

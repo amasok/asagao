@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/asana"
+	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/config"
 	"github.com/amasok/asagao/internal/wire"
 )
@@ -124,6 +125,46 @@ func TestAuditCLIRefused(t *testing.T) {
 	_, _, _ = runAuditCLI(t, "task", "show", "99999999")
 	if ls := cliAuditLines(t, path); len(ls) != 1 {
 		t.Fatalf("local-only or read commands recorded: %v", ls[1:])
+	}
+}
+
+// A send to a GitHub project refused before it is sent is GitHub's.
+func TestAuditCLIRefusedGitHubSend(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "audit.log")
+	auditCLIEnv(t, path)
+	if _, _, err := runAuditCLI(t, "task", "send", "desk:nothing", "--github-project", "owner/1"); err == nil {
+		t.Fatal("no error")
+	}
+	ls := cliAuditLines(t, path)
+	if len(ls) != 1 || ls[0]["event"] != "refused" || ls[0]["place"] != "github" {
+		t.Fatalf("lines = %v", ls)
+	}
+}
+
+// The TUI (the program itself) and the MCP server are entry points of their own: the CLI
+// puts no Who, call nor stderr notice in their context (one session is not one call).
+func TestAuditCLILongRunningHaveNoCall(t *testing.T) {
+	a := &app{}
+	root := newRoot(a)
+	for _, words := range []string{"", "mcp", "task complete"} {
+		c := root
+		if words != "" {
+			var err error
+			if c, _, err = root.Find(strings.Fields(words)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		c.SetContext(context.Background())
+		a.startAudit(c)
+		_, who := audit.WhoFrom(c.Context())
+		hasCall := audit.CallID(c.Context()) != ""
+		if want := words == "task complete"; who != want || hasCall != want {
+			t.Errorf("%q: who %v, call %v", words, who, hasCall)
+		}
+	}
+	scan, _, err := root.Find([]string{"git", "scan"})
+	if err != nil || scan.Annotations[annWrite] != "remote" {
+		t.Fatalf("git scan is not a remote write: %v %v", scan.Annotations, err)
 	}
 }
 

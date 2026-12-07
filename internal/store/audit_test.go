@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/settings"
 )
@@ -198,6 +199,45 @@ func TestAuditRequeueSaysPrevOp(t *testing.T) {
 	}
 	if ls[2]["event"] != "queued" || ls[2]["prev_op"] != old || ls[2]["op"] == old || ls[2]["cancels"] != nil {
 		t.Fatalf("new line = %v", ls[2])
+	}
+}
+
+// Deleting an attachment whose upload is being sent (its payload keeps the copy's path)
+// and a downloaded one (its base keeps local_path) writes no path of this computer.
+func TestAuditDeletedAttachmentHasNoLocalPath(t *testing.T) {
+	s, lines := auditStore(t)
+	ctx := asTUI(context.Background())
+	cache := filepath.Join(t.TempDir(), "cache-marker")
+	s.SetAttachmentDir(cache)
+	src := filepath.Join(t.TempDir(), "src-marker", "メモ.txt") // (the file's name may be written)
+	must(t, os.MkdirAll(filepath.Dir(src), 0o700))
+	must(t, os.WriteFile(src, []byte("x"), 0o600))
+	local, err := s.UploadAttachmentLocal(ctx, "t1", src, cache, testNow)
+	must(t, err)
+	up := opsOfKind(t, s, OpUploadAttachment)[0]
+	if ok, err := s.BeginSend(audit.Internal(ctx), up.ID, testNow); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	must(t, s.DeleteAttachmentLocal(ctx, local, testNow))
+
+	must(t, s.ReplaceAttachments(context.Background(), "t1", []asana.Attachment{{GID: "a1", Name: "図面.pdf"}}))
+	downloaded := filepath.Join(cache, "dl-marker", "a1.pdf")
+	must(t, os.MkdirAll(filepath.Dir(downloaded), 0o700))
+	must(t, os.WriteFile(downloaded, []byte("pdf"), 0o600))
+	must(t, s.SetAttachmentPath(context.Background(), "a1", downloaded))
+	must(t, s.DeleteAttachmentLocal(ctx, "a1", testNow))
+
+	ls := lines()
+	if len(ls) < 3 {
+		t.Fatalf("lines = %v", ls)
+	}
+	for _, l := range ls {
+		b, _ := json.Marshal(l)
+		for _, mark := range []string{"cache-marker", "src-marker", "dl-marker", "local_path", `"path"`} {
+			if strings.Contains(string(b), mark) {
+				t.Errorf("a line has %s: %s", mark, b)
+			}
+		}
 	}
 }
 
