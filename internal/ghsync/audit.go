@@ -24,8 +24,11 @@ type AuditSource interface {
 	ResultRecord(ctx context.Context, op outbox.Op) audit.Record
 }
 
-// msgItemGone is the message of a discarded line (English, design.md 8.6).
-const msgItemGone = "the item or the option was removed on GitHub"
+// The messages of the discarded lines (English, design.md 8.6).
+const (
+	msgItemGone     = "the item or the option was removed on GitHub"
+	msgWithItemGone = "it went with a change whose item or option was removed on GitHub"
+)
 
 // auditedStore is a Store whose decisions on GitHub's entries write their result lines.
 type auditedStore struct {
@@ -117,5 +120,10 @@ func (w *auditedStore) MarkGitHubOpFailed(ctx context.Context, id int64, msg str
 
 func (w *auditedStore) DiscardGitHubGoneOp(ctx context.Context, id int64, reason string, forgetItem bool, now time.Time) (readmodel.Discard, error) {
 	w.line(ctx, id, audit.ResultDiscarded, &audit.Reason{Code: audit.ReasonGone, Message: msgItemGone})
+	// what its undoing drops with it, the store writes once it dropped it
+	if log := w.src.AuditLog(); log != nil {
+		ctx = audit.WithPushDrop(ctx, audit.PushDrop{Reason: audit.Reason{Code: audit.ReasonGone, Message: msgWithItemGone},
+			By: log.Entry(), Tool: audit.ToolPush, Self: id})
+	}
 	return w.Store.DiscardGitHubGoneOp(ctx, id, reason, forgetItem, now)
 }

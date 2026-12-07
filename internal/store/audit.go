@@ -150,6 +150,17 @@ func dropQueued(ctx context.Context, tx *sql.Tx, id int64) error {
 // dropQueuedOp is dropQueued, returning the entry it dropped (nil when it was not read:
 // nothing is recorded).
 func dropQueuedOp(ctx context.Context, tx *sql.Tx, id int64) (*Op, error) {
+	if d, ok := pushDropping(ctx, tx); ok {
+		op, err := getOpTx(ctx, tx, id)
+		if err != nil {
+			op = nil
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", id); err != nil {
+			return nil, err
+		}
+		pushDropLine(ctx, tx, d, op)
+		return op, nil
+	}
 	why := dropWhy(ctx)
 	var buf *auditBuf
 	var op *Op
@@ -184,6 +195,41 @@ func dropQueuedOp(ctx context.Context, tx *sql.Tx, id int64) (*Op, error) {
 	r.Reason = &audit.Reason{Code: why}
 	buf.lines = append(buf.lines, pendingLine{ctx, r})
 	return op, nil
+}
+
+// pushDropping is the mark of the push's wrapper (audit.PushDrop) when the entries a write
+// of ctx drops are to be written as the push's discarded lines: the store has a record,
+// the push writes (audit.Internal), and the entries go (not a requeue, which saves them
+// again, nor a drop that writes nothing).
+func pushDropping(ctx context.Context, tx *sql.Tx) (audit.PushDrop, bool) {
+	if auditBufOf(tx) == nil || !audit.IsInternal(ctx) {
+		return audit.PushDrop{}, false
+	}
+	d, ok := audit.PushDropFrom(ctx)
+	if !ok {
+		return audit.PushDrop{}, false
+	}
+	if why := dropWhy(ctx); why == "" || why == audit.ReasonRequeued {
+		return audit.PushDrop{}, false
+	}
+	return d, true
+}
+
+// pushDropLine keeps the discarded line of entry op (read before it was deleted), dropped
+// by the push with the entry its wrapper decides (d.Self, whose line is the wrapper's).
+// Like the store's other lines, it is written once the transaction commits.
+func pushDropLine(ctx context.Context, tx *sql.Tx, d audit.PushDrop, op *Op) {
+	buf := auditBufOf(tx)
+	if buf == nil || op == nil || op.ID == d.Self {
+		return
+	}
+	r := entryRecord(ctx, tx, op, audit.EventResult)
+	r.Result, r.Attempts = audit.ResultDiscarded, op.Attempts
+	r.Changes, r.Item = opChanges(op.Kind, nil, outbox.PayloadFields(*op), op.Base, false)
+	reason := d.Reason
+	r.Reason = &reason
+	r.By, r.Tool = d.By, d.Tool
+	buf.lines = append(buf.lines, pendingLine{ctx, r})
 }
 
 // dropQueuedWhere is dropQueued for every entry the condition where selects, in order.

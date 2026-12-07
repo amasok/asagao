@@ -28,8 +28,6 @@ import (
 type AuditSource interface {
 	AuditLog() *audit.Log
 	ResultRecord(ctx context.Context, op outbox.Op) audit.Record
-	TaskTreeOpIDs(ctx context.Context, gid string) ([]int64, error)
-	NotificationMarkIDs(ctx context.Context, also int64) ([]int64, error)
 }
 
 // failCodeKey carries the reason.code of the entry the push marks failed next.
@@ -60,6 +58,8 @@ const (
 	msgBeforeChanged   = "the value confirmed is no longer Asana's"
 	msgInboxReadOnly   = "Asana does not let notifications be marked read"
 	msgDeletedWithTask = "its task was deleted by the change sent before it"
+	msgWithGone        = "it went with a change whose target was deleted in Asana"
+	msgWithRejected    = "it went with a change Asana refused"
 )
 
 // auditedPushStore is a PushStore whose decisions on entries write their result lines.
@@ -149,11 +149,15 @@ func (w *auditedPushStore) sent(ctx context.Context, id int64, local, real strin
 	}
 }
 
-// discardedAll writes the discarded line of each of ids.
-func (w *auditedPushStore) discardedAll(ctx context.Context, ids []int64, reason *audit.Reason) {
-	for _, id := range ids {
-		w.line(ctx, id, audit.ResultDiscarded, reason)
+// dropping is ctx for a store method that may drop other entries with entry self (its
+// undoing, a task's tree): the store writes the discarded line of each of them, with
+// reason, as this push's (audit.PushDrop). self's line is the wrapper's (0: none).
+func (w *auditedPushStore) dropping(ctx context.Context, self int64, reason audit.Reason) context.Context {
+	log := w.src.AuditLog()
+	if log == nil {
+		return ctx
 	}
+	return audit.WithPushDrop(ctx, audit.PushDrop{Reason: reason, By: log.Entry(), Tool: audit.ToolPush, Self: self})
 }
 
 func (w *auditedPushStore) CompleteOp(ctx context.Context, id int64) error {
@@ -204,16 +208,10 @@ func (w *auditedPushStore) CompleteBriefOp(ctx context.Context, id int64, projec
 // CompleteDelete also removes the entries still queued for the task and its subtasks:
 // they were never sent, and go as discarded (superseded: the delete made them pointless,
 // as dropQueued says of a local write's).
+// The store writes their lines once it removed them (dropping).
 func (w *auditedPushStore) CompleteDelete(ctx context.Context, id int64, gid string) error {
 	w.sent(ctx, id, "", "")
-	if w.src.AuditLog() != nil {
-		ids, _ := w.src.TaskTreeOpIDs(ctx, gid)
-		for _, other := range ids {
-			if other != id {
-				w.line(ctx, other, audit.ResultDiscarded, &audit.Reason{Code: audit.ReasonSuperseded, Message: msgDeletedWithTask})
-			}
-		}
-	}
+	ctx = w.dropping(ctx, id, audit.Reason{Code: audit.ReasonSuperseded, Message: msgDeletedWithTask})
 	return w.PushStore.CompleteDelete(ctx, id, gid)
 }
 
@@ -246,37 +244,46 @@ func (w *auditedPushStore) MarkOpFailed(ctx context.Context, id int64, cause err
 
 func (w *auditedPushStore) DiscardGoneOp(ctx context.Context, id int64, reason string, now time.Time) (readmodel.Discard, error) {
 	w.line(ctx, id, audit.ResultDiscarded, &audit.Reason{Code: audit.ReasonGone, Message: msgTargetGone})
+	ctx = w.dropping(ctx, id, audit.Reason{Code: audit.ReasonGone, Message: msgWithGone})
 	return w.PushStore.DiscardGoneOp(ctx, id, reason, now)
 }
 
+// DiscardDeletedTask: the store writes the line of each entry it drops (the task's tree,
+// and the parent changes that put a task under it), once it dropped them. A task its
+// undoing puts back under its parent keeps its entries, and they get no line.
 func (w *auditedPushStore) DiscardDeletedTask(ctx context.Context, taskGID string, reason string, now time.Time) ([]readmodel.Discard, error) {
-	if w.src.AuditLog() != nil {
-		ids, _ := w.src.TaskTreeOpIDs(ctx, taskGID)
-		w.discardedAll(ctx, ids, &audit.Reason{Code: audit.ReasonGone, Message: msgTaskGone})
-	}
+	ctx = w.dropping(ctx, 0, audit.Reason{Code: audit.ReasonGone, Message: msgTaskGone})
 	return w.PushStore.DiscardDeletedTask(ctx, taskGID, reason, now)
 }
 
 func (w *auditedPushStore) DiscardChangedFieldOp(ctx context.Context, id int64, reason string, value any, display string, now time.Time) (readmodel.Discard, error) {
 	w.line(ctx, id, audit.ResultDiscarded, &audit.Reason{Code: audit.ReasonBeforeChanged, Message: msgBeforeChanged})
+	ctx = w.dropping(ctx, id, audit.Reason{Code: audit.ReasonBeforeChanged, Message: msgBeforeChanged})
 	return w.PushStore.DiscardChangedFieldOp(ctx, id, reason, value, display, now)
 }
 
-// DiscardRejectedSend writes its line once the store said it handled the entry.
+// DiscardRejectedSend writes its line once the store said it handled the entry (what its
+// undoing dropped with it, the store writes).
 func (w *auditedPushStore) DiscardRejectedSend(ctx context.Context, id int64, cause string, now time.Time) (readmodel.Discard, bool, error) {
 	log, op := w.read(ctx, id)
-	d, handled, err := w.PushStore.DiscardRejectedSend(ctx, id, cause, now)
+	sctx := w.dropping(ctx, id, audit.Reason{Code: audit.ReasonRejected, Message: msgWithRejected})
+	d, handled, err := w.PushStore.DiscardRejectedSend(sctx, id, cause, now)
 	if err == nil && handled && op != nil {
 		w.write(ctx, log, op, audit.ResultDiscarded, &audit.Reason{Code: audit.ReasonRejected, Message: msgRejectedSend}, nil)
 	}
 	return d, handled, err
 }
 
+// DropNotificationMarks: the entry being sent (also) is written here, the others the
+// store drops by the store.
 func (w *auditedPushStore) DropNotificationMarks(ctx context.Context, also int64) (int, error) {
-	if w.src.AuditLog() != nil {
-		ids, _ := w.src.NotificationMarkIDs(ctx, also)
-		w.discardedAll(ctx, ids, &audit.Reason{Code: audit.ReasonInboxReadOnly, Message: msgInboxReadOnly})
+	reason := audit.Reason{Code: audit.ReasonInboxReadOnly, Message: msgInboxReadOnly}
+	self := int64(0)
+	if log, op := w.read(ctx, also); op != nil && op.Kind == outbox.KindMarkNotification {
+		w.write(ctx, log, op, audit.ResultDiscarded, &reason, nil)
+		self = also
 	}
+	ctx = w.dropping(ctx, self, reason)
 	return w.PushStore.DropNotificationMarks(ctx, also)
 }
 

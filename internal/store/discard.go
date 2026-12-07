@@ -71,6 +71,11 @@ func (s *Store) DiscardDeletedTask(ctx context.Context, taskGID, reason string, 
 			if _, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", id); err != nil {
 				return err
 			}
+			// the push's discarded line of it (gone), as dropQueued writes those its undoing
+			// above dropped (Issue #190)
+			if d, ok := pushDropping(ctx, tx); ok {
+				pushDropLine(ctx, tx, d, op)
+			}
 		}
 		if _, err := tx.ExecContext(ctx, `WITH RECURSIVE sub(gid) AS (
 				SELECT ? UNION SELECT t.gid FROM tasks t JOIN sub ON t.parent_gid = sub.gid)

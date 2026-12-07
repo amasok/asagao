@@ -51,6 +51,31 @@ func IsInternal(ctx context.Context) bool {
 	return b
 }
 
+// PushDrop says what the push's wrapper is deciding when the store drops entries with
+// the one it decides (design-record.md 2.2): the entries a sent delete, a target gone or a
+// refused send takes with it. Under Internal, the store writes the discarded line of
+// each entry it drops but Self (whose line is the wrapper's), with Reason, By and Tool.
+type PushDrop struct {
+	Reason Reason
+	By     string
+	Tool   string
+	// Self is the entry the wrapper writes the line of itself (0: none).
+	Self int64
+}
+
+type pushDropKey struct{}
+
+// WithPushDrop returns ctx carrying d.
+func WithPushDrop(ctx context.Context, d PushDrop) context.Context {
+	return context.WithValue(ctx, pushDropKey{}, d)
+}
+
+// PushDropFrom returns the PushDrop ctx carries, if any.
+func PushDropFrom(ctx context.Context) (PushDrop, bool) {
+	d, ok := ctx.Value(pushDropKey{}).(PushDrop)
+	return d, ok
+}
+
 // call is one call of an entry point (an MCP tool, a CLI command): its mark, written in
 // the lines it makes, and how many queued and result lines it made (design-record.md 2.3:
 // a call that made none and failed is refused).
