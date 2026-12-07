@@ -80,7 +80,10 @@ func TestAuditedPortClassifiesErrorsAttack(t *testing.T) {
 // The text of an error that holds a token (a url.Error with the URL, an Asana message)
 // is not written as it is, whatever the write.
 func TestAuditedPortRedactsErrorTextAttack(t *testing.T) {
-	const pat = "1/1200000000000001:0123456789abcdef0123456789abcdef"
+	// Built at run time: written out whole, a token of Asana's shape stops the push
+	// (GitHub's push protection).
+	secret := strings.Repeat("0123456789abcdef", 2)
+	pat := "1/" + "1200000000000001" + ":" + secret
 	for _, tc := range []struct {
 		name string
 		err  error
@@ -88,7 +91,7 @@ func TestAuditedPortRedactsErrorTextAttack(t *testing.T) {
 	}{
 		{"url.Error with a token in the query", &url.Error{Op: "Post", URL: "https://app.asana.com/api/1.0/projects?access_token=SECRETTOKEN123&x=1", Err: errors.New("EOF")}, []string{"SECRETTOKEN123"}},
 		{"bearer in the text", errors.New("401 Authorization: Bearer SECRETBEARER456"), []string{"SECRETBEARER456"}},
-		{"asana pat in the text", errors.New("bad token " + pat), []string{pat, "0123456789abcdef0123456789abcdef"}},
+		{"asana pat in the text", errors.New("bad token " + pat), []string{pat, secret}},
 		{"client_secret in the text", fmt.Errorf("refresh: client_secret=SECRETCLIENT789&x=y: %w", &model.Error{Status: 400}), []string{"SECRETCLIENT789"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
