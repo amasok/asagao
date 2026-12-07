@@ -2,7 +2,7 @@
 
 Projects and tasks kept only on this computer, never sent to Asana. An AI agent's working notes, or drafts you are not ready to show anyone, can be kept here without cluttering Asana.
 
-![The local project "作業メモ" (work notes). To the right of the tasks and subtasks an AI created are AI·45分 and AI·2分 (AI, 45 min / 2 min ago), and a task being sent is shown dimmed with ⇡](../images/tui-local.png)
+![The local project of work notes (the screenshot shows the Japanese screen). To the right of the tasks and subtasks an AI created are when the AI changed them (AI, 45 min / 2 min ago), and a task being sent is shown dimmed with ⇡](../images/tui-local.png)
 
 - [What local-only tasks are](#what-local-only-tasks-are) / [When to use them](#when-to-use-them) / [How it works](#how-it-works)
 - [Telling them apart on screen](#telling-them-apart-on-screen)
@@ -80,14 +80,14 @@ stateDiagram-v2
     Matching --> SentMark: found in Asana on the next sync
     Matching --> Local: not found
     SentMark --> [*]
-    note right of SentMark: comments not sent move to the memo 「<name>」のメモ
+    note right of SentMark: comments not sent move to the memo Notes on "<name>"
 ```
 
 | State | Meaning |
 |---|---|
 | Local | An ordinary local task. It can be changed freely |
 | Being sent | Queued in the outbox as an Asana task with a `local:…` gid. It cannot be changed until sending finishes (`⇡`) |
-| Waiting to be matched | When it was sent before, it was not known whether it reached Asana. The next sync looks in Asana to decide ("Asana にあるか確かめ中", checking whether it is in Asana). Until then it cannot be sent again |
+| Waiting to be matched | When it was sent before, it was not known whether it reached Asana. The next sync looks in Asana to decide ("checking Asana"). Until then it cannot be sent again |
 | Sent mark | Sending is done. Only the gid, name and destination stay local, and it is not shown in lists. Reading it by its old `desk:` gid points you to where it was sent |
 
 "Copying" and "moving" bring Asana tasks to local.
@@ -105,16 +105,16 @@ All the marks and colors are in [the TUI's marks and colors](tui.md#marks-and-co
 
 | What you see | Where | Meaning |
 |---|---|---|
-| `⌂` (a house) and blue | The "⌂ 手元" (local) part of the sidebar, the pane title, the start of rows in mixed lists such as search results, the header | Local only. Not sent to Asana. Not only the color: `⌂` is always added |
-| `⌂ 作業メモ — Asana には送りません (4)` (work notes, not sent to Asana) | The title of the list pane | A local project is open. The rows in it do not each get a `⌂` |
-| `⌂ 手元だけ — Asana には送りません` (local only, not sent to Asana) | The top of the detail | The detail of a local task. Who created it and who changed it last are below |
-| `⇡ name → destination (上げています)` (being sent; dimmed) | The list of a local project (on a board card, `⇡ name`) | Being sent. `enter` opens the Asana task it is being sent to. Trying to change it is refused with "Asana に上げている途中です" (being sent to Asana) |
-| `AI·2分`, `CLI·昨日` (AI, 2 min ago; CLI, yesterday) | The right of the list | Changed last by AI or the CLI. AI changes within 10 minutes are blue. Your changes (TUI) are not shown |
-| `Asana にあるか確かめ中` (checking whether it is in Asana; dimmed) | The right of the list (on a board card, `確かめ中` after the name) | Waiting to be matched. The reason shows at the top of the detail too |
-| `⌂ 手元の動き 13` (local activity) | The sidebar | The number of AI changes not looked at yet. Gone when opened |
-| `⌂ 2/4 AI·2分`, `⌂ 会話 3` (thread; blue) | After the name of an Asana task's row | The local subtasks (completed / all) or thread attached to that task. Different from the `⌂` at the start of a row (a local task itself) |
-| `⌂ 進み具合 2` (progress), `⌂ 置き場所が見つからない 1` (place not found) | The sidebar | Asana tasks with local things attached / those of them not in the cache |
-| `⌂ AI 2分` (AI, 2 min ago) | The right of the header | When AI last changed local data. Blue within 10 minutes, dimmed within 24 hours |
+| `⌂` (a house) and blue | The "⌂ Local" part of the sidebar, the pane title, the start of rows in mixed lists such as search results, the header | Local only. Not sent to Asana. Not only the color: `⌂` is always added |
+| `⌂ Work notes — not sent to Asana (4)` | The title of the list pane | A local project is open. The rows in it do not each get a `⌂` |
+| `⌂ Local only — not sent to Asana` | The top of the detail | The detail of a local task. Who created it and who changed it last are below |
+| `⇡ name → destination (sending)` (dimmed) | The list of a local project (on a board card, `⇡ name`) | Being sent. `enter` opens the Asana task it is being sent to. Trying to change it is refused, as it is being sent to Asana |
+| `AI·2m`, `CLI·1d` (AI, 2 min ago; CLI, yesterday) | The right of the list | Changed last by AI or the CLI. AI changes within 10 minutes are blue. Your changes (TUI) are not shown |
+| `checking Asana` (dimmed) | The right of the list (on a board card, `checking` after the name) | Waiting to be matched. The reason shows at the top of the detail too |
+| `⌂ Local activity 13` | The sidebar | The number of AI changes not looked at yet. Gone when opened |
+| `⌂ 2/4 AI·2m`, `⌂ thread 3` (blue) | After the name of an Asana task's row | The local subtasks (completed / all) or thread attached to that task. Different from the `⌂` at the start of a row (a local task itself) |
+| `⌂ Progress 2`, `⌂ Not found 1` | The sidebar | Asana tasks with local things attached / those of them not in the cache |
+| `⌂ AI 2m` (AI, 2 min ago) | The right of the header | When AI last changed local data. Blue within 10 minutes, dimmed within 24 hours |
 
 How they differ from `↑`:
 
@@ -126,24 +126,24 @@ How they differ from `↑`:
 
 Local things never get `↑`.
 
-When AI changes a task, the TUI notices within 2 seconds, reads it again, and shows "AI が手元のタスクを 3 件変えました" (AI changed 3 local tasks) on the bottom line for 5 seconds (for changes by a sync, "同期で手元のタスクが 1 件変わりました", 1 local task changed by a sync).
+When AI changes a task, the TUI notices within 2 seconds, reads it again, and shows "AI changed 3 local tasks" on the bottom line for 5 seconds (for changes by a sync, "The sync changed 1 local task").
 
 ## How to
 
 | Action | TUI | CLI | MCP |
 |---|---|---|---|
-| Create a local project | `space N` → "⌂ 手元に作る" (create locally) | `project create <name> --local-only` | `local_only: true` in `create_project` |
+| Create a local project | `space N` → "⌂ Make it here" | `project create <name> --local-only` | `local_only: true` in `create_project` |
 | Create a local task | `a` in a local project (`S` for a subtask) | `task create <name> --local-only [--project <local>]` | `local_only: true` in `create_task` |
 | Create a local subtask | `S` | `task create <name> --parent desk:…` | `parent: "desk:…"` in `create_task` |
-| See them | "⌂ 手元" (local) in the sidebar | `task list --where local`, `search --where local` | `where: "local"` in `list_tasks` / `search_tasks` |
+| See them | "⌂ Local" in the sidebar | `task list --where local`, `search --where local` | `where: "local"` in `list_tasks` / `search_tasks` |
 | Change them | `x`, `e`, `space d`, `m`, `c`, `p` and so on | `task complete`, `task move`, `comment add` and so on (with the `desk:` gid as it is) | `update_task`, `move_task`, `add_comment` and so on |
 | Send to Asana | `u` (`space ^`) | `task send <desk:…> --project <p>` (check with `--dry-run`) | `send_to_asana` (first with `dry_run: true`) |
 | Send to GitHub | A Project under "◇ GitHub" with `u` (`space ^`) | `task send <desk:…> --github-project <owner/number>` (check with `--dry-run`) | `send_to_github` (first with `dry_run: true`, then with the `confirm` returned) |
 | Send a local project | `u` in the sidebar | `project send <local> [--team]` | The project's gid in `send_to_asana` |
-| Copy an Asana task | `u` on an Asana task → "手元に写す" (copy to local) | `task copy-local <gid>` | `copy_to_local` |
-| Move from Asana | `u` → "手元に移す" (move to local; online only) | `task copy-local <gid> --remove-from-asana --yes` | None (`delete_task` after `copy_to_local`) |
+| Copy an Asana task | `u` on an Asana task → "Copy it here (keep it in Asana)" | `task copy-local <gid>` | `copy_to_local` |
+| Move from Asana | `u` → "Move it here (delete it from Asana)" (online only) | `task copy-local <gid> --remove-from-asana --yes` | None (`delete_task` after `copy_to_local`) |
 | Delete | `space Z` (for a project, `space Z` in the sidebar) | `task rm <desk:…> --yes`, `project rm <local> --yes` | `delete_task`, `delete_local_project` |
-| Restore what was deleted | `enter` on a delete line (`(enter で戻す)`, enter to restore) in "⌂ 手元の動き" (local activity). Deleted comments can be restored too | None | None |
+| Restore what was deleted | `enter` on a delete line (`(enter restores)`) in "⌂ Local activity". Deleted comments can be restored too | None | None |
 | Archive a local project | `space X` (offline too) | `project archive <local> [--undo]` | `archived` in `update_project` |
 | Export | None | `local export [--output <file>]` | None |
 
@@ -151,21 +151,21 @@ Local writes from any entry point return `local_only: true`. `sent: false` means
 
 ### Creating
 
-- `space N` in the TUI first asks "⌂ 手元に作る / Asana に作る" (create locally / create in Asana). When offline or not logged in, "Asana に作る" is not shown.
-- With the CLI's `--local-only` and MCP's `local_only: true`, if no project is given, the task is created in the local project "作業メモ" or "Work notes" (created on the spot if missing). "作業メモ" is remembered by its gid, not its name, so renaming it does not make another one.
+- `space N` in the TUI first asks "⌂ Make it here / Make it in Asana". When offline or not logged in, "Make it in Asana" is not shown.
+- With the CLI's `--local-only` and MCP's `local_only: true`, if no project is given, the task is created in the local project "Work notes" (created on the spot if missing; its name is in the display language at that time, so "作業メモ" in Japanese). It is remembered by its gid, not its name, so renaming it does not make another one.
 - With `--local-only`, `--project` (`project`) looks in the local projects first. If there is none locally, the task is placed, still local, in the Asana project (a gid, or the exact name) ([Placing in an Asana project](#placing-in-an-asana-project); not sent to Asana). Part of a name does not match an Asana project; it is an error. If a local project and an Asana project have the same name, the task is created in the local one. The CLI does not use `.asana.json`'s project for local tasks either.
 - If the parent (`--parent`, `parent`) is a local task, the task becomes a local subtask even without `--local-only`. Under an Asana task, a local subtask can be created only with `--local-only` (`local_only: true`) ([Attaching to an Asana task, below](#attaching-to-an-asana-task)).
-- Quick add (`a`) in the TUI reads only the due date for local tasks. `@name` and `#tag` stay in the name, and "手元のタスクには担当とタグを付けられないので、名前に残しました" (local tasks cannot have assignees or tags, so they were left in the name) is shown.
-- There are length limits. Names (of projects, sections and tasks) up to 1,024 characters; descriptions and comments up to 65,000 characters. They match what can be sent to Asana. Over the limit, it is refused with messages such as "説明が長すぎます" (the description is too long), and nothing is written.
+- Quick add (`a`) in the TUI reads only the due date for local tasks. `@name` and `#tag` stay in the name, and "a local task has no assignee or tags, so they were kept in its name" is shown.
+- There are length limits. Names (of projects, sections and tasks) up to 1,024 characters; descriptions and comments up to 65,000 characters. They match what can be sent to Asana. Over the limit, it is refused with a message that says which is too long, and nothing is written.
 
 ### Attaching to an Asana task
 
 While working on an Asana task, you can keep detailed steps and notes along the way only on this computer, without writing them in Asana. They are not sent to Asana, and no one is notified.
 
 - **Local subtasks**: `task create <name> --local-only --parent <Asana task's gid>` (in MCP, `parent` and `local_only: true` in `create_task`). They do not go into a local project; they are attached to that Asana task. More subtasks can be created under them. `task parent <desk:…> <Asana task's gid>` (MCP's `set_parent`) re-attaches a local task with its whole tree.
-- **Local thread**: `asagao local comment <Asana task's gid> <text>` (in MCP, `add_local_comment`). `comment add` (`add_comment`) sends an Asana comment as before. Writing with `comment add` on a task that has a thread shows "Asana に送りました" (sent to Asana) and a pointer to the local thread.
-- **TUI**: `⌂ 2/4` (local subtasks completed / all) or `⌂ 会話 3` (thread) after the row's name. The detail has "⌂ 手元のサブタスク" (local subtasks) and "⌂ 手元の会話" (local thread) parts. `;` opens [the local screen](tui.md#the-local-screen), where you can add, write, complete, edit, move and delete. "⌂ 進み具合" (progress) in the sidebar lists the tasks with things attached.
-- **Seeing them**: "⌂ 手元のサブタスク" (local subtasks) and "⌂ 手元の会話" (local thread; the newest 10) are shown at the end of `task show <gid>`. To see the whole thread, `asagao local thread <gid> --all`. In MCP, `local_subtasks` and `local_thread` of `get_task`, and `get_local_thread`.
+- **Local thread**: `asagao local comment <Asana task's gid> <text>` (in MCP, `add_local_comment`). `comment add` (`add_comment`) sends an Asana comment as before. Writing with `comment add` on a task that has a thread says that it was sent to Asana and points to the local thread.
+- **TUI**: `⌂ 2/4` (local subtasks completed / all) or `⌂ thread 3` after the row's name. The detail has "⌂ Local subtasks" and "⌂ Local thread" parts. `;` opens [the local screen](tui.md#the-local-screen), where you can add, write, complete, edit, move and delete. "⌂ Progress" in the sidebar lists the tasks with things attached.
+- **Seeing them**: "⌂ Local subtasks" and "⌂ Local thread" (the newest 10) are shown at the end of `task show <gid>`. To see the whole thread, `asagao local thread <gid> --all`. In MCP, `local_subtasks` and `local_thread` of `get_task`, and `get_local_thread`.
 - **Editing and deleting**: messages have `desk:` gids. With `comment edit` and `comment delete` (`update_comment`, `delete_comment`), only the writer can edit, and only the writer and you in the TUI can delete. Another agent's message cannot be edited (write a new one).
 - Only synced Asana tasks (in the cache) can have things attached. A task whose deletion is waiting to be sent cannot. If the task later disappears from Asana or can no longer be seen, the local things stay and are shown with the name last seen.
 - Limits: 200 local subtasks (directly under it) and 500 messages for one task, and 20,000 messages in all.
@@ -180,21 +180,21 @@ One message of a thread can be sent to the Asana task it is attached to, as a co
 | Where | `;` → `u` in the TUI, and confirm. Run the CLI's `local send <desk:…>` in a terminal and answer `y` | MCP's `send_comment_to_asana` (`dry_run` → `confirm`). The CLI's `local send <desk:…> --yes --confirm <token>` (`--dry-run` gives the token) |
 | Messages that can be sent | Any message in the thread (AI's drafts too) | Only the writer's own messages |
 | How many | Not counted | 10 an hour, 3 for one task (ones that could not be sent count too) |
-| The end of the Asana comment | Nothing added | `— asagao から mcp:claude-code が送信` (sent by mcp:claude-code from asagao) |
+| The end of the Asana comment | Nothing added | `— sent by mcp:claude-code from asagao` |
 | Stopping it | — | The setting `[local] agent_send = false` (read again each time something is sent) |
 
-- **The rule**: by default, you check and send. An agent writes a draft of a comment to leave in Asana in the thread, and tells you "TUI の `;` → `u` で送れます" (you can send it with `;` → `u` in the TUI). An agent may send on its own only when you said "send it" in that thread in a way that makes clear which message to send, or when you left a fixed kind of report to it in advance ("when it is done, write that it is done in Asana").
+- **The rule**: by default, you check and send. An agent writes a draft of a comment to leave in Asana in the thread, and tells you that you can send it with `;` → `u` in the TUI. An agent may send on its own only when you said "send it" in that thread in a way that makes clear which message to send, or when you left a fixed kind of report to it in advance ("when it is done, write that it is done in Asana").
 - **Where the protection lies**: the CLI's `y/N` in a terminal is a handrail (an agent can pretend to be a terminal). The protection is Claude Code's permission prompt; `send_comment_to_asana` is not in the permissions of `asagao hook allow-local-only`. The CLI run with `!` from inside Claude Code has the writer `cli:agent`, so when you check and send yourself, use the TUI.
-- Sending the same message twice sends it once. Offline, it is sent on the next sync. If Asana refuses, it goes back to "送れませんでした" (could not be sent) and can be sent again. If it is no longer known whether it arrived (canceled or reset after sending), the next sync looks in Asana: if there is a comment by you with the same text, it becomes "送りました" (sent); if there still is none after a while, "送れませんでした" (could not be sent) (it is not checked while you are logged in to another account).
+- Sending the same message twice sends it once. Offline, it is sent on the next sync. If Asana refuses, it goes back to "Could not send (it can be sent again)". If it is no longer known whether it arrived (canceled or reset after sending), the next sync looks in Asana: if there is a comment by you with the same text, it becomes sent; if there still is none after a while, it could not be sent (it is not checked while you are logged in to another account).
 
 ### Placing in an Asana project
 
 Local-only tasks can be placed inside an Asana project. They line up in the same project and sections as the Asana tasks, but are not sent to Asana, and no one is notified.
 
 - **Creating**: `task create <name> --local-only --project <Asana project> [--section <section>]` (in MCP, `project` and `local_only: true` in `create_task`). Without a section, the first section is used. With the gid of a synced Asana section, `--section <gid>` alone, without `--project`, also works (the task is placed in that section's project).
-- **How the project is looked up**: local projects first, then Asana projects. An Asana project is given by its gid or its exact name (part of a name does not place it). When several Asana projects have the same name, asagao refuses rather than pick one, so give the gid. When both a local and an Asana project have the name, the task is placed in the local one, with "同じ名前の Asana のプロジェクトもあります。そちらに置くなら gid で指定してください" (there is also an Asana project with the same name; to place it there, give the gid). The result always says where it was placed ("Asana のプロジェクト「Webサイト改修」の「今週」に手元のタスクとして置きました（Asana には送りません）", placed as a local task in "今週" of the Asana project "Webサイト改修"; not sent to Asana).
+- **How the project is looked up**: local projects first, then Asana projects. An Asana project is given by its gid or its exact name (part of a name does not place it). When several Asana projects have the same name, asagao refuses rather than pick one, so give the gid. When both a local and an Asana project have the name, the task is placed in the local one, with "an Asana project of the same name exists too: give its gid to place the task there". The result always says where it was placed ("placed in "This week" of Asana project "Website redesign" as a local-only task (not sent to Asana)").
 - **Moving**: `task move <desk:…> --project <Asana project> [--section <section>]` (MCP's `move_task`) moves it, with its subtasks, between local projects and Asana projects and sections. It stays local.
-- **TUI**: in an Asana project, press `a`, then `tab` to switch to `⌂ 手元に追加 ▸` (add locally), and create it (the default is always Asana). In each section they line up after the Asana tasks with `⌂`, and `H` / `L` and `m` move them, still local, to another section. `⌂2` in the sidebar and the pane title is the number of local tasks placed there ([the TUI's board](tui.md#board)).
+- **TUI**: in an Asana project, press `a`, then `tab` to switch to `⌂ Add locally ▸`, and create it (the default is always Asana). In each section they line up after the Asana tasks with `⌂`, and `H` / `L` and `m` move them, still local, to another section. `⌂2` in the sidebar and the pane title is the number of local tasks placed there ([the TUI's board](tui.md#board)).
 - **Seeing them**: they show in `task list --where local` and `--where all` (`where` of MCP's `list_tasks`). Each row's project and section are the Asana names. They are not in the default (`asana`). `--where local --project <Asana project>` (a gid or the exact name) shows only the local tasks placed there.
 - Only synced Asana projects (in the cache) and their sections can be used. Sections created offline and not sent yet, and sections whose deletion is waiting to be sent, cannot. If the project or section later disappears from Asana or can no longer be seen, the local tasks stay and are shown with the names last seen.
 - Limit: 1,000 local tasks (subtasks included) in one project.
@@ -207,25 +207,25 @@ Local tasks placed in an Asana project, and local subtasks attached to an Asana 
 - **Fields that can be used**: for those placed in an Asana project (and the subtasks under them), that project's fields. For those attached to an Asana task (and those under them), the fields the task has (the task's own fields and the fields of the task's projects). Tasks in local projects have none.
 - **Writing**: `task field <desk:…> <field> <value>` (`--clear` to empty it), `custom_fields` of MCP's `update_task`, and the field rows of the TUI's detail (`enter`) and `space $`. How values are written and checked is the same as for Asana tasks (only options that can be used now, only people in the cache, read-only fields cannot be written). `--add-option` (`add_missing_options`) is refused.
 - Limits: text up to 1,024 characters, multi-select and people up to 50 (without repeats), and a value up to 16 KiB as JSON.
-- **TUI**: in grouping (`|`), field filters and board columns, they go into the same groups and columns as the Asana tasks. Moving a column with `H` / `L` on the board changes the local value. When you mark Asana and local tasks and change them with `space $`, the confirmation says "Asana 1 件 (送ります)・手元 1 件 (送りません)" (1 in Asana, will be sent; 1 local, will not be sent); the Asana tasks are sent and the local tasks are changed locally (assignees and tags apply only to the Asana tasks).
-- **When the definitions change**: when a chosen option can no longer be used in Asana, the value stays as it is and the display adds "(Asana で使えない選択肢)" (an option that cannot be used in Asana). When a field is removed from where it is placed, deleted, or its type changes, the value is shown separately as a "field that can no longer be used" (`detached_fields` of MCP's `get_task`, "外れたフィールド" (detached fields) in the TUI's detail), and can only be deleted (in the TUI, `enter` on that row). In grouping and on the board, values with options that can no longer be used go into the "（使えない選択肢）" (option that cannot be used) group.
-- **When moving**: values for fields the destination does not have stay in the "外れたフィールド" (detached fields) (they are not deleted). After moving, the TUI says so on the bottom line.
-- **When sending to Asana**: values that can be used at the destination are sent together with the task when it is created. Values that cannot be sent (fields the destination does not have, options that cannot be used, fields that cannot be changed, detached fields) are shown in the confirmation and in `--dry-run` (MCP's `dropped_fields`), and once sending is done they are left in the local memo named "「<name>」のメモ" as "手元の値 (Asana には送っていません): 優先度: 高 (使えない選択肢)" (local values, not sent to Asana: priority: high, an option that cannot be used).
-- **Values of tasks that become subtasks**: Asana subtasks do not have the project's fields, so by default the values are not sent and are left in the memo (the confirmation says "サブタスク N 件の手元の値は送らず、メモに残します", the local values of N subtasks are not sent and are left in the memo). `--with-subtask-fields` (MCP's `with_subtask_fields`, the TUI's "値も送る（サブタスクを「X」にも入れる）", send the values too, also adding the subtasks to "X") also adds the subtasks to that field's project and sends the values.
-- If Asana refuses because of a value, the task comes back to local with "Asana が手元の値 (優先度) を受け付けませんでした" (Asana did not accept the local value (priority)) ("手元の値のどれかを…", one of the local values…, if it is not known which field). Fix or delete the value and send again.
+- **TUI**: in grouping (`|`), field filters and board columns, they go into the same groups and columns as the Asana tasks. Moving a column with `H` / `L` on the board changes the local value. When you mark Asana and local tasks and change them with `space $`, the confirmation says "(Asana: 1, sent; local: 1, not sent)"; the Asana tasks are sent and the local tasks are changed locally (assignees and tags apply only to the Asana tasks).
+- **When the definitions change**: when a chosen option can no longer be used in Asana, the value stays as it is and the display adds "(an option not usable in Asana)". When a field is removed from where it is placed, deleted, or its type changes, the value is shown separately as a "field that can no longer be used" (`detached_fields` of MCP's `get_task`, "Fields it no longer has" in the TUI's detail), and can only be deleted (in the TUI, `enter` on that row). In grouping and on the board, values with options that can no longer be used go into the "(options no longer offered)" group.
+- **When moving**: values for fields the destination does not have stay in "Fields it no longer has" (they are not deleted). After moving, the TUI says so on the bottom line.
+- **When sending to Asana**: values that can be used at the destination are sent together with the task when it is created. Values that cannot be sent (fields the destination does not have, options that cannot be used, fields that cannot be changed, detached fields) are shown in the confirmation and in `--dry-run` (MCP's `dropped_fields`), and once sending is done they are left in the local memo named `Notes on "<name>"` as "Local values (not sent to Asana): Priority: High (options no longer offered)".
+- **Values of tasks that become subtasks**: Asana subtasks do not have the project's fields, so by default the values are not sent and are left in the memo (the confirmation says "The local values of N subtasks are not sent but kept in their notes."). `--with-subtask-fields` (MCP's `with_subtask_fields`, the TUI's "Send the values too (put the subtasks in "X" too)") also adds the subtasks to that field's project and sends the values.
+- If Asana refuses because of a value, the task comes back to local with "Asana refused the local values (Priority)." ("Asana refused one of the local values." if it is not known which field). Fix or delete the value and send again.
 - Deleting a local task deletes its values with it, and restoring it restores them. In an export they are in `field_values` of each item of `placed` (values left by tasks moved from an Asana project to a local project are in `field_values` of each item of `projects`).
 
 ### Sending (to Asana)
 
-![The send confirmation. "#123 を直す手順" (steps to fix #123) → 採用 2027, listing that the 3 subtasks are sent too, that 1 comment stays local, and that once sent it is visible to Asana members, with the choices: cancel, send, send the 1 comment too](../images/tui-send.png)
+![The send confirmation (the screenshot shows the Japanese screen). "Steps to fix #123" → Hiring 2027, listing that the 3 subtasks are sent too, that 1 comment stays local, and that once sent it is visible to Asana members, with the choices: cancel, send, send the 1 comment too](../images/tui-send.png)
 
 1. In the TUI, select a local task, press `u`, and choose the destination (My Tasks or an Asana project, and a section if there are several). In the CLI and MCP, always give the destination (one of `--project`, `--parent`, `--my-tasks`). It is not guessed from `.asana.json`.
-2. A confirmation is shown. The default is "やめる" (cancel). Subtasks are sent too. Comments are sent only when you choose "コメント N 件も上げる" (send the N comments too) in the TUI, with `--with-comments` in the CLI, or with `include_comments: true` in MCP.
+2. A confirmation is shown. The default is "Cancel". Subtasks are sent too. Comments are sent only when you choose "Send it with its N comments" in the TUI, with `--with-comments` in the CLI, or with `include_comments: true` in MCP.
 3. The task is queued in the outbox as an Asana task, and sent right away when online. Offline, it is sent on the next sync. Until then it stays in the local project with `⇡`.
 4. Once sent, it leaves local. `moved` in the CLI's and MCP's results gives the Asana gid for each `desk:` gid.
 
 - Sending twice creates only one in Asana (the second time returns the result of the first).
-- Sending a local project works only online. asagao creates a project in Asana, creates sections with the same names, and sends the tasks one by one. If it stops partway, sending again continues from where it stopped. Comments, as with local tasks, are sent only when you choose "コメント N 件も上げる" (send the N comments too) in the confirmation.
+- Sending a local project works only online. asagao creates a project in Asana, creates sections with the same names, and sends the tasks one by one. If it stops partway, sending again continues from where it stopped. Comments, as with local tasks, are sent only when you choose "Send it with its N comments" in the confirmation.
 - Local comments are created in Asana as comments by you, at the time they are sent.
 - Sending only a subtask leaves the parent local.
 
@@ -250,7 +250,7 @@ flowchart TD
 
 - The right to send is taken inside the write transaction. Sending the same task twice (even from the TUI and MCP at once) creates only one in Asana.
 - When it comes back to local, only the fields changed as an Asana task while it was being sent are written back.
-- While "Asana にあるか確かめ中" (checking whether it is in Asana), sending again is refused (so that it is not created twice). If it cannot be checked, the next sync checks again.
+- While "checking Asana", sending again is refused (so that it is not created twice). If it cannot be checked, the next sync checks again.
 - When an old version of asagao (one that does not know local tasks, running since before the migration) sent the creation of a local task, the check-up after a sync re-points it from the record of what was sent.
 
 ### Sending to GitHub
@@ -258,15 +258,15 @@ flowchart TD
 If you sync the Projects in the setting `[github] projects`, a local task can become a draft in a GitHub Project, or an Issue in a repository in the setting `repos` ([GitHub's "Sending local-only tasks"](github.md#sending-local-only-tasks)).
 
 - In the TUI, choose a Project from "◇ GitHub" in the destination list of `u`, choose the kind (draft or Issue; asked only when there is `repos`) and the Status, and confirm. In the CLI, `task send <desk:…> --github-project <owner/number> [--issue-repo <owner/name>] [--status <name>]`; in MCP, `send_to_github` (a confirm token from `dry_run` is needed).
-- The notes become the body, and subtasks become a checklist at the end of the body. Comments are not sent; when sending is done, they move to the local memo "「<name>」のメモ".
+- The notes become the body, and subtasks become a checklist at the end of the body. Comments are not sent; when sending is done, they move to the local memo `Notes on "<name>"`.
 - While being sent, it stays local as `⇡ … → ◇ owner/number`. Once sent, it leaves local and becomes an Item in the Project.
-- A task that came back without knowing the result is shown as "GitHub にあるかもしれません" (may be in GitHub). Sending it again to the same Project as before (the same repository for an Issue) looks in GitHub before sending. It cannot be sent to Asana (if the Project a draft was sent to is gone from GitHub, it can be sent anywhere).
+- A task that came back without knowing the result is shown as "may be on GitHub". Sending it again to the same Project as before (the same repository for an Issue) looks in GitHub before sending. It cannot be sent to Asana (if the Project a draft was sent to is gone from GitHub, it can be sent anywhere).
 
 ### Copying and moving
 
 - **Copy**: creates an Asana task locally, with its description, subtasks and comments. Asana is not changed. For comments, the writer and the time are put at the start of the text. Assignees, tags, custom fields, attachments, followers and dependencies cannot be copied; they are shown in the confirmation and the result (`dropped`).
 - **Move**: after copying, deletes the Asana task (the deletion is queued in the outbox, and can be canceled with `!` before it is sent; canceling keeps the local copy). So that subtasks not in the cache are not deleted with it in Asana, moving works only when the task can be fetched again online. MCP has no move.
-- The TUI copies into "作業メモ" or "Work notes". With the CLI's `--project` and MCP's `project`, you can copy into other local projects too.
+- The TUI copies into the local project "Work notes" (or "作業メモ" when it was made in Japanese). With the CLI's `--project` and MCP's `project`, you can copy into other local projects too.
 
 ### Deleting and restoring
 
@@ -274,7 +274,7 @@ If you sync the Projects in the setting `[github] projects`, a local task can be
 
 - A local task is deleted at once with its subtasks and comments, and a local project with everything in it (nothing is queued in the outbox).
 - Before deleting, the content is written to `backups/desk-deleted.jsonl`. If it cannot be written, nothing is deleted.
-- The TUI's "⌂ 手元の動き" (local activity) shows the changes to local data, newest first (who, what, which, in which project). Delete lines have `(enter で戻す)` (enter to restore); pressing `enter` asks "「調査メモ」とサブタスク 2 件を戻しますか？" (restore "調査メモ" and 2 subtasks?), then puts them back with the same gids in the original project ("作業メモ" if it is gone). The count is the one from when that line's deletion was made. On a comment's delete line, the comment goes back to its task. Things AI deleted can be restored here too.
+- The TUI's "⌂ Local activity" shows the changes to local data, newest first (who, what, which, in which project). Delete lines have `(enter restores)`; pressing `enter` asks "Put back "Research notes" and 2 subtasks?", then puts them back with the same gids in the original project (the work notes project if it is gone). The count is the one from when that line's deletion was made. On a comment's delete line, the comment goes back to its task. Things AI deleted can be restored here too.
 - Things that include a task being sent cannot be deleted (the reason is shown).
 
 ## Keeping data safe
@@ -285,21 +285,21 @@ If you sync the Projects in the setting `[github] projects`, a local task can be
 |---|---|
 | Incremental and full syncs, Events, Asana's 404 and 403, cleaning up projects and workspaces | Not touched |
 | Switching accounts, logging out | Not touched. Local data is not tied to an account |
-| Resetting local data (the TUI's `space I`, `asagao reset`) | Not deleted (the confirmation says "手元だけのタスク N 件は消えません", the N local-only tasks are not deleted). Tasks being sent come back to local |
-| Deleting a local task or project | Deleted. Before deleting, it is written to `backups/desk-deleted.jsonl`, and can be restored from "⌂ 手元の動き" (local activity) |
-| Sending is done | The description is deleted, and only the gid, name and destination stay, as a mark. Comments not sent move to the "「<name>」のメモ" memo |
+| Resetting local data (the TUI's `space I`, `asagao reset`) | Not deleted (the confirmation says "The N local-only tasks stay."). Tasks being sent come back to local |
+| Deleting a local task or project | Deleted. Before deleting, it is written to `backups/desk-deleted.jsonl`, and can be restored from "⌂ Local activity" |
+| Sending is done | The description is deleted, and only the gid, name and destination stay, as a mark. Comments not sent move to the `Notes on "<name>"` memo |
 | Deleting the whole `store.db` | Deleted. Export it first with `asagao local export` |
 
 ### Backup files
 
 Both are in `~/.local/share/asagao/backups/` (`$XDG_DATA_HOME/asagao/backups/`), readable only by you (0600), with one line added at a time.
 
-So that they do not grow without end, when a file reaches 500 lines (the same as the number kept in "⌂ 手元の動き", local activity) or 8 MiB, it is renamed `desk-deleted.1.jsonl` (`desk-overwritten.1.jsonl`) and a new file is started. The earlier `.1` is thrown away. Restoring reads both, so at least the newest 500 can be restored (when single entries are large, only as many as fit in 8 MiB). Symbolic links are neither written nor read.
+So that they do not grow without end, when a file reaches 500 lines (the same as the number kept in "⌂ Local activity") or 8 MiB, it is renamed `desk-deleted.1.jsonl` (`desk-overwritten.1.jsonl`) and a new file is started. The earlier `.1` is thrown away. Restoring reads both, so at least the newest 500 can be restored (when single entries are large, only as many as fit in 8 MiB). Symbolic links are neither written nor read.
 
 | File | When it is written |
 |---|---|
-| `desk-deleted.jsonl` | Before deleting a local task, project or comment. Read when restoring from "⌂ 手元の動き" (local activity) |
-| `desk-overwritten.jsonl` | When you saved in the editor (`e`) and AI had changed that task while it was open (your content is saved, AI's content is left here, and "AI の変更を上書きしました (backups に残しました)" (AI's change was overwritten; kept in backups) is shown). When saving failed (it was deleted, or sending had started; what you wrote is left here, and "保存できませんでした (理由)。内容は <path> に残しました" (could not save (reason); the content was left in <path>) is shown) |
+| `desk-deleted.jsonl` | Before deleting a local task, project or comment. Read when restoring from "⌂ Local activity" |
+| `desk-overwritten.jsonl` | When you saved in the editor (`e`) and AI had changed that task while it was open (your content is saved, AI's content is left here, and "Overwrote the AI's change (kept in backups)" is shown). When saving failed (it was deleted, or sending had started; what you wrote is left here, and "could not be saved (reason); what was given was kept in <path>" is shown) |
 
 ### Exporting
 
@@ -317,18 +317,18 @@ The shape of the exported JSON:
   "exported_at": "2026-12-01T09:00:00Z",
   "projects": [
     {
-      "project":  {"gid": "desk:…", "name": "作業メモ", "notes_md": "", "color": "", "archived": false, "…": "…"},
-      "sections": [{"gid": "desk:…", "project_gid": "desk:…", "name": "無題のセクション", "position": 1}],
-      "tasks":    [{"gid": "desk:…", "parent_gid": "", "name": "#123 を直す手順", "notes_md": "…", "completed": false, "due_on": "2026-12-01", "created_by": "mcp:claude-code", "…": "…"}],
+      "project":  {"gid": "desk:…", "name": "Work notes", "notes_md": "", "color": "", "archived": false, "…": "…"},
+      "sections": [{"gid": "desk:…", "project_gid": "desk:…", "name": "Untitled section", "position": 1}],
+      "tasks":    [{"gid": "desk:…", "parent_gid": "", "name": "Steps to fix #123", "notes_md": "…", "completed": false, "due_on": "2026-12-01", "created_by": "mcp:claude-code", "…": "…"}],
       "comments": [{"gid": "desk:…", "task_gid": "desk:…", "text_md": "…", "created_by": "mcp:claude-code", "…": "…"}]
     }
   ],
   "placed": [
     {
-      "kind": "task", "gid": "1209876543210", "name": "#123 ログインが落ちる",
-      "tasks":    [{"gid": "desk:…", "project_gid": "", "parent_gid": "1209876543210", "name": "再現テストを書く", "…": "…"}],
+      "kind": "task", "gid": "1209876543210", "name": "#123 Login crashes",
+      "tasks":    [{"gid": "desk:…", "project_gid": "", "parent_gid": "1209876543210", "name": "Write a test that reproduces it", "…": "…"}],
       "comments": [{"gid": "desk:…", "task_gid": "1209876543210", "text_md": "…", "created_by": "mcp:claude-code", "…": "…"}],
-      "field_values": [{"task_gid": "desk:…", "field_gid": "1201111111111", "field_type": "enum", "value": "\"1202222222222\"", "display": "高", "changed_by": "mcp:claude-code", "…": "…"}]
+      "field_values": [{"task_gid": "desk:…", "field_gid": "1201111111111", "field_type": "enum", "value": "\"1202222222222\"", "display": "High", "changed_by": "mcp:claude-code", "…": "…"}]
     }
   ]
 }
@@ -340,18 +340,18 @@ The shape of the exported JSON:
 
 ### I sent it, but it came back to local
 
-When the creation did not reach Asana, the task comes back to local (so that it is not lost). A "戻す" (restore) line with the reason shows in "⌂ 手元の動き" (local activity). When Asana refused, "Asana が受け付けなかったので、手元に戻しました" (Asana did not accept it, so it was put back to local) is also shown on the TUI's bottom line and after a CLI write (shown separately from changes to things deleted in Asana).
+When the creation did not reach Asana, the task comes back to local (so that it is not lost). A line with the reason shows in "⌂ Local activity". When Asana refused, "Asana did not take these, so they went back to the desk" is also shown on the TUI's bottom line and after a CLI write (shown separately from changes to things deleted in Asana).
 
 | Reason | What happened |
 |---|---|
-| (送るのを取り消した, sending canceled) | The creation was canceled from the changes not sent yet with `!` |
-| (初期化, reset) | The local data was reset before sending |
-| (Asana が断った, Asana refused) | Asana refused with a 4xx other than 404 (no permission, the project is gone, and so on). Certainly not created |
-| (送れなかった, could not be sent) | No record of sending it was found |
+| (send cancelled) | The creation was canceled from the changes not sent yet with `!` |
+| (reset) | The local data was reset before sending |
+| (Asana refused) | Asana refused with a 4xx other than 404 (no permission, the project is gone, and so on). Certainly not created |
+| (could not send) | No record of sending it was found |
 
 Fields changed as an Asana task (`local:…`) while it was being sent (name, description, completed, due date) are written back to local. If it was only canceled with nothing changed, the local description (headings, links, lists) stays as it was. Fix it and send it again.
 
-### It cannot be sent (Asana にあるか確かめ中, checking whether it is in Asana)
+### It cannot be sent (checking Asana)
 
 A task that came back to local when it was sent before, without knowing whether it reached Asana (canceled after a 5xx or a lost connection, for example). So that it is not created twice, the next sync looks in Asana for a task with the same name, and until then sending it is refused.
 
@@ -361,12 +361,12 @@ A task that came back to local when it was sent before, without knowing whether 
 
 ### What I added moved to a memo
 
-When a task that you added to while it was "確かめ中" (being checked) is found in Asana, the description and comments you added are not deleted; they move to a local task called "「<name>」のメモ" (the memo of <name>). Comments kept local without being sent also move to the same memo when sending is done. The memo's description says "Asana に上げたタスク: <gid>" (the task sent to Asana: <gid>). It is an ordinary local task, so reading, rewriting and deleting work as usual.
+When a task that you added to while it was "checking" is found in Asana, the description and comments you added are not deleted; they move to a local task called `Notes on "<name>"`. Comments kept local without being sent also move to the same memo when sending is done. The memo's description says "Task sent to Asana: <gid>". It is an ordinary local task, so reading, rewriting and deleting work as usual.
 
 ### Where are the comments I sent?
 
-- Comments sent ("コメントも上げる" (send the comments too), `--with-comments`, `include_comments: true`) are on the Asana task, as comments by you, at the time they were sent.
-- Comments not sent move, when sending is done, to the local "「<name>」のメモ" memo. Giving the old `desk:` gid to MCP's `get_task` returns this memo's gid in `memo_task`.
+- Comments sent ("Send it with its N comments", `--with-comments`, `include_comments: true`) are on the Asana task, as comments by you, at the time they were sent.
+- Comments not sent move, when sending is done, to the local `Notes on "<name>"` memo. Giving the old `desk:` gid to MCP's `get_task` returns this memo's gid in `memo_task`.
 
 ### `local:` and `desk:`
 

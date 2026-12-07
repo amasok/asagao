@@ -63,6 +63,29 @@ asagao sync           # ローカルストアに同期
 asagao sync status
 ```
 
+## 表示の言語
+
+TUI・CLI の出力・MCP の結果の文は、日本語か英語で出します。次の順に、最初に決まったものを使います。
+
+| 順 | どこで | 値 |
+|---|---|---|
+| 1 | 環境変数 `ASAGAO_LANG` | `ja` / `en`（ほかの値は無視して次へ） |
+| 2 | `config.toml` の `[ui] language` | `ja` / `en` / `auto`（書かなければ `auto`） |
+| 3 | ロケール（`LC_ALL` → `LC_MESSAGES` → `LANG` の、空でない最初の 1 つ） | `ja` で始まれば（`ja_JP.UTF-8` など）日本語、ほか（`en_US.UTF-8`・`C` など）と、どれもないときは英語 |
+
+```toml
+# ~/.config/asagao/config.toml
+[ui]
+language = "ja"   # 既定は "auto"（ロケールに従う）
+```
+
+- 一度だけ変えるなら `ASAGAO_LANG=en asagao task list`。`LANG` を持たない GUI のアプリから MCP サーバーを起こすと英語になるので、日本語にしたいなら `[ui] language = "ja"` か、MCP の設定の環境変数に `ASAGAO_LANG=ja` を書きます。
+- CLI のヘルプ、`auth`・`sync` の出力、MCP の道具の説明は、どちらの言語でも英語です。
+- 手元のプロジェクト「作業メモ」（英語なら `Work notes`）や複製の名前（`<名前> のコピー` / `Copy of <name>`）は、作ったときの言語で決まり、あとで言語を変えても名前は変わりません。`--redact` の役割名（「自分」「担当者」など）は、値で比べられるよう、どちらの言語でも日本語です。
+
+> [!IMPORTANT]
+> **今まで日本語の画面で使っていた人へ**: 前の版は、ロケールにかかわらず日本語でした。今の版は `[ui] language` を書かなければロケールに従うので、`LANG` が `en_US.UTF-8` か、設定されていない（macOS で `LC_CTYPE` だけがある場合を含む）と、英語に変わります。日本語のままにするなら、上の `[ui] language = "ja"` を書いてください。
+
 ## GitHub の PR も見る（任意）
 
 Asana のタスクに結び付いた GitHub の PR のレビューの状態も見るなら、GitHub にもログインし、見るリポジトリを設定に書きます。詳しくは [GitHub の PR](github.md)。
@@ -201,6 +224,7 @@ Linux（logrotate）: `create` で持ち主と権限を書きます。`copytrunc
 | `ASANA_CLIENT_ID` | `auth.client_id` を上書き |
 | `ASANA_CLIENT_SECRET` | ログイン時に Client secret を聞かずにこれを使う（例: `op run` と組み合わせる） |
 | `ASAGAO_ACTOR` | CLI で[手元だけのタスク](local.md)を書いたのがだれかを決める。`agent`（または `ai`）なら AI（`cli:agent`）、`cli`（または `human`・`user`）なら人（ただし Claude Code・Gemini CLI の中では AI のまま）。省くと、Claude Code（`CLAUDECODE`）や Gemini CLI（`GEMINI_CLI`）の中では AI、それ以外は人（[書き手](agents.md#書き手asagao_actor)） |
+| `ASAGAO_LANG` | 表示の言語（`ja` / `en`）。設定の `[ui] language` とロケールより先に見る（[表示の言語](#表示の言語)） |
 | `ASAGAO_SKIP_MIGRATION_BACKUP` | `1` なら、ローカルストアを新しい版に移行する前の写し（[更新したあと前の版に戻す](#更新したあと前の版に戻す)）を残さずに移行する。空きがなくて写しが取れず、起動が止まったときに使う |
 | `XDG_CONFIG_HOME` / `XDG_DATA_HOME` | 設定 / データの置き場所 |
 

@@ -63,6 +63,29 @@ asagao sync           # sync to the local store
 asagao sync status
 ```
 
+## Display language
+
+The TUI, the CLI's output and the text of MCP's results are in Japanese or English. The first of these that decides it is used.
+
+| Order | Where | Values |
+|---|---|---|
+| 1 | The environment variable `ASAGAO_LANG` | `ja` / `en` (other values are ignored and the next is looked at) |
+| 2 | `[ui] language` in `config.toml` | `ja` / `en` / `auto` (`auto` when not written) |
+| 3 | The locale (the first non-empty of `LC_ALL` → `LC_MESSAGES` → `LANG`) | Japanese when it starts with `ja` (such as `ja_JP.UTF-8`); English otherwise (such as `en_US.UTF-8` or `C`) and when none is set |
+
+```toml
+# ~/.config/asagao/config.toml
+[ui]
+language = "en"   # the default is "auto" (follow the locale)
+```
+
+- To change it just once, `ASAGAO_LANG=ja asagao task list`. An MCP server started by a GUI app without `LANG` is in English; for Japanese, write `[ui] language = "ja"`, or `ASAGAO_LANG=ja` in the environment of the MCP setting.
+- The CLI's help, the output of `auth` and `sync`, and the descriptions of MCP's tools are in English in either language.
+- The name of the local project for work notes (`Work notes`, or `作業メモ` in Japanese) and of a duplicate (`Copy of <name>`) are decided by the language when they are made, and do not change when the language does. The role words of `--redact` (such as `自分` and `担当者`) are in Japanese in either language, so that they can be matched as values.
+
+> [!IMPORTANT]
+> **If you have been using asagao with Japanese screens**: earlier versions were in Japanese whatever the locale. Now, without `[ui] language`, it follows the locale, so if `LANG` is `en_US.UTF-8` or not set (including when macOS sets only `LC_CTYPE`), it changes to English. To keep Japanese, write `[ui] language = "ja"` as above.
+
 ## See GitHub PRs too (optional)
 
 To also see the review state of the GitHub PRs linked to Asana tasks, log in to GitHub as well and write the repositories to watch in the config. Details are in [GitHub PRs](github.md).
@@ -201,6 +224,7 @@ Linux (logrotate): give the owner and the permissions with `create`. Do not use 
 | `ASANA_CLIENT_ID` | Overrides `auth.client_id` |
 | `ASANA_CLIENT_SECRET` | Used at login instead of asking for the Client secret (for example, together with `op run`) |
 | `ASAGAO_ACTOR` | Decides who wrote [local-only tasks](local.md) from the CLI. `agent` (or `ai`) means AI (`cli:agent`); `cli` (or `human`, `user`) means a person (but inside Claude Code or Gemini CLI it stays AI). When left out, it is AI inside Claude Code (`CLAUDECODE`) or Gemini CLI (`GEMINI_CLI`), and a person otherwise ([The writer](agents.md#the-writer-asagao_actor)) |
+| `ASAGAO_LANG` | The display language (`ja` / `en`), looked at before `[ui] language` and the locale ([Display language](#display-language)) |
 | `ASAGAO_SKIP_MIGRATION_BACKUP` | `1` moves the local store to a new version without keeping a copy from before the move ([Going back to an earlier version after updating](#going-back-to-an-earlier-version-after-updating)). Use it when there is no free space for the copy and starting stopped |
 | `XDG_CONFIG_HOME` / `XDG_DATA_HOME` | Where the config / data is kept |
 
@@ -211,7 +235,7 @@ Linux (logrotate): give the owner and the permissions with `create`. Do not use 
 | Config | `~/.config/asagao/config.toml` |
 | Saved searches | `~/.config/asagao/searches.toml` (permissions 600) |
 | Local store | `~/.local/share/asagao/store.db` (SQLite, permissions 600). Holds the Asana cache and the [local-only tasks](local.md). Before deleting it, write out the local data with `asagao local export` |
-| Deleted local data | `~/.local/share/asagao/backups/desk-deleted.jsonl` (permissions 600, appended). Read when you restore from the TUI's "⌂ 手元の動き" (local activity) |
+| Deleted local data | `~/.local/share/asagao/backups/desk-deleted.jsonl` (permissions 600, appended). Read when you restore from the TUI's "⌂ Local activity" |
 | Local content that was overwritten or could not be saved | `~/.local/share/asagao/backups/desk-overwritten.jsonl` (permissions 600, appended) |
 | Changes not sent yet from before a reset | `~/.local/share/asagao/backups/reset-<date and time>-….json` (one for each reset) |
 | The record of the writes | Where `[audit] file` says ([Record the writes](#record-the-writes-optional); e.g. `~/.local/state/asagao/audit.jsonl`, permissions 600, appended to) |

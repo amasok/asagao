@@ -97,7 +97,7 @@ The first keys to press:
 | `?` | Help (every key) |
 | `q` | Quit |
 
-Move with `j` / `k` (`↑` / `↓`) and open with `enter`. The TUI itself is in Japanese for now; the keys are in [TUI](tui.md#keys).
+Move with `j` / `k` (`↑` / `↓`) and open with `enter`. The TUI is in English or Japanese ([Display language](setup.md#display-language)); the keys are in [TUI](tui.md#keys).
 
 ## 6. Add asagao to Claude Code
 

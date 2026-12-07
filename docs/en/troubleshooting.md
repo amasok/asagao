@@ -48,13 +48,13 @@ Some changes, such as adding an option to a custom field, are refused by Asana d
 
 ### A local-only task is missing or gone
 
-Local-only tasks are not removed by a sync, a reset, switching accounts or logging out ([Keeping data safe](local.md#keeping-data-safe)). A deleted one can be brought back: press `enter` on its delete line in the TUI's "⌂ 手元の動き" (local activity) ([Deleting and restoring](local.md#deleting-and-restoring)). If one you sent to Asana came back to local, see [Common questions](local.md#common-questions).
+Local-only tasks are not removed by a sync, a reset, switching accounts or logging out ([Keeping data safe](local.md#keeping-data-safe)). A deleted one can be brought back: press `enter` on its delete line in the TUI's "⌂ Local activity" ([Deleting and restoring](local.md#deleting-and-restoring)). If one you sent to Asana came back to local, see [Common questions](local.md#common-questions).
 
 ## GitHub
 
 ### PRs or Projects cannot be fetched
 
-In the TUI, the reason is shown to the right of the "プルリクエスト" (pull requests) heading in the task detail ([What is shown when PRs cannot be fetched](github.md#what-is-shown-when-prs-cannot-be-fetched)). For Projects, see [When Projects cannot be fetched](github.md#when-projects-cannot-be-fetched): permissions, SSO, numbers.
+In the TUI, the reason is shown to the right of the "Pull requests" heading in the task detail ([What is shown when PRs cannot be fetched](github.md#what-is-shown-when-prs-cannot-be-fetched)). For Projects, see [When Projects cannot be fetched](github.md#when-projects-cannot-be-fetched): permissions, SSO, numbers.
 
 ### A mismatch between the PR field and the linked PRs is shown
 
@@ -64,7 +64,7 @@ asagao tells you when the URLs in the task's PR field (a custom field in Asana) 
 
 ### Asking an agent (`space .`, `asagao task ask`) does not work
 
-When it says `[agent] がありません` (there is no `[agent]`), write `command` or `exchange_dir` under `[agent]` in the config file ([Settings](agents.md#settings)). Timeouts and stopping are in [Stopping](agents.md#stopping). The settings are read at startup: restart asagao after changing them.
+When it says there is no `[agent]` (`No [agent] is set`), write `command` or `exchange_dir` under `[agent]` in the config file ([Settings](agents.md#settings)). Timeouts and stopping are in [Stopping](agents.md#stopping). The settings are read at startup: restart asagao after changing them.
 
 ## The record of the writes
 
