@@ -368,7 +368,7 @@ func (v githubView) summary(r readmodel.GitHubItemRow, p readmodel.GitHubProject
 		Author: it.Author, AuthorAssociation: it.AuthorAssociation,
 		External:  v.external(it.Author, it.AuthorAssociation, it.Repo, p, it.Type == ghmodel.ItemDraft),
 		Assignees: append([]string{}, it.Assignees...), Labels: []string{},
-		Project: readmodel.GitHubProjectRef{ID: p.ID, Spec: p.Spec, Owner: p.Owner, Number: p.Number, Title: p.Title},
+		Project: readmodel.GitHubProjectRef{ID: p.ID, Spec: p.Spec, Owner: p.Owner, OwnerKind: p.OwnerKind, Number: p.Number, Title: p.Title},
 		Fields:  fieldValues(p.Fields, it.Values), FetchedAt: r.FetchedAt, Position: r.Position,
 	}
 	for _, l := range it.Labels {

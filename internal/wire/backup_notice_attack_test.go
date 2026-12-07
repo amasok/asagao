@@ -88,6 +88,9 @@ var undoNewestMigration = map[int][]string{
 	34: { // the confirm tokens already used to add a comment (Issue #194)
 		"DROP TABLE comment_confirms_used",
 	},
+	35: { // who wrote the Asana comment a desk comment was copied from (Issue #183)
+		"ALTER TABLE desk_comments DROP COLUMN source_by",
+	},
 }
 
 // The notice about a missing copy is written to stderr through termsafe, even when the

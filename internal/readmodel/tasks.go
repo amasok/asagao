@@ -119,6 +119,9 @@ type StoryView struct {
 	HTMLText string `json:"html_text,omitempty"`
 	// Reactions are the emoji reactions on the comment, as Asana last returned them.
 	Reactions []Reaction `json:"reactions,omitempty"`
+	// SourceBy is, on a local-only task's comment copied from Asana, who wrote the Asana
+	// comment: the name at the start of Text, which Redactor replaces (Issue #183).
+	SourceBy string `json:"-"`
 }
 
 // Reaction is one emoji's reactions on a comment (Asana's reaction_summary item).

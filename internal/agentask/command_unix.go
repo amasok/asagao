@@ -247,7 +247,8 @@ func failure(name string, err error, stderr []byte) error {
 }
 
 // env is environ without what would hand asagao's tokens to the agent (design-command.md,
-// 環境変数): names starting with ASANA_, ASAGAO_ or OP_, and GitHub's tokens. PWD is dir
+// 環境変数): names starting with ASANA_, ASAGAO_ or OP_, and the names of tokens, keys and
+// passwords (secretSuffixes) other than the agents' own (agentKeys). PWD is dir
 // (the command's working folder: exec does not set it when Env is given) and OLDPWD is
 // left out, so that neither points the agent at the folder asagao was started in.
 func env(environ []string, dir string) []string {
@@ -261,6 +262,19 @@ func env(environ []string, dir string) []string {
 	return append(out, "PWD="+dir)
 }
 
+// agentKeys are the agents' own credentials, kept although their names end like a token's
+// (secretSuffixes): the command asked is an agent, which needs its key to answer.
+var agentKeys = map[string]bool{
+	"ANTHROPIC_API_KEY": true, "ANTHROPIC_AUTH_TOKEN": true, "CLAUDE_CODE_OAUTH_TOKEN": true,
+	"OPENAI_API_KEY": true, "GEMINI_API_KEY": true,
+}
+
+// secretSuffixes end the names of other services' tokens and keys (GITHUB_PERSONAL_ACCESS_TOKEN,
+// NPM_TOKEN, GITLAB_PAT, AWS_SECRET_ACCESS_KEY…): they are not handed to the agent either
+// (Issue #183).
+var secretSuffixes = []string{"_TOKEN", "_PAT", "_API_KEY", "_APIKEY", "_ACCESS_KEY", "_SECRET", "_SECRET_KEY",
+	"_PASSWORD", "_PASSWD", "_CREDENTIALS"}
+
 func dropEnv(k string) bool {
 	k = strings.ToUpper(k)
 	for _, p := range []string{"ASANA_", "ASAGAO_", "OP_"} {
@@ -268,9 +282,13 @@ func dropEnv(k string) bool {
 			return true
 		}
 	}
-	switch k {
-	case "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN":
-		return true
+	if agentKeys[k] {
+		return false
+	}
+	for _, s := range secretSuffixes {
+		if strings.HasSuffix(k, s) {
+			return true
+		}
 	}
 	return false
 }

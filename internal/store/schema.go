@@ -864,4 +864,10 @@ CREATE TABLE comment_confirms_used (
 );
 CREATE INDEX comment_confirms_used_target ON comment_confirms_used(target);
 `,
+	// 35: who wrote the Asana comment a desk comment was copied from (copy_to_local, Issue
+	// #183): the name at the start of its text, kept apart so that --redact can replace it.
+	// '' for every other comment, and for those copied before.
+	`
+ALTER TABLE desk_comments ADD COLUMN source_by TEXT NOT NULL DEFAULT '';
+`,
 }

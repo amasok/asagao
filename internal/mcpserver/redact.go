@@ -56,6 +56,17 @@ func (s *Server) getTask(ctx context.Context, _ *mcp.CallToolRequest, in GetTask
 	if rd != nil {
 		rd.Detail(out.Task)
 		rd.Pulls(out.PullRequests)
+		if out.Task != nil && out.Task.Place != gid.PlaceAsana { // its comments copied from Asana: their writer's name (Issue #183)
+			text := map[string]string{}
+			for _, st := range out.Task.Stories { // redacted above
+				text[st.GID] = st.Text
+			}
+			for i := range out.Comments {
+				if t, ok := text[out.Comments[i].GID]; ok {
+					out.Comments[i].Markdown = t
+				}
+			}
+		}
 		if out.Task == nil || out.Task.Place == gid.PlaceAsana { // a local-only task's comments are by front ends (tui, mcp:<name>)
 			for i := range out.Comments {
 				c := &out.Comments[i]

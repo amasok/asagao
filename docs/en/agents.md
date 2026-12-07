@@ -224,12 +224,16 @@ When putting task lists or details in notes or shared places (other agents, issu
 | Assignee | "自分" (me) or "担当者" (assignee) |
 | Followers | "自分" (me) or "フォロワー" (follower) |
 | Writers of comments and activity | "自分" (me) or "書いた人" (writer) (MCP's `comments[].mine` is kept) |
+| The writer's name at the start of a comment copied to this computer (`copy_to_local`) | "書いた人" (writer) |
 | GitHub authors, assignees, reviewers | "作成者" (author), "担当者" (assignee), "レビュアー" (reviewer) |
 | `people` custom fields | The count ("2 人", 2 people) |
 | Activity text that is not a comment (sentences Asana makes with names in them, such as "… assigned to …") | Empty |
 | People's gids | Removed |
+| A pull request's branch (`branch`) | Empty (it often holds its author's account name) |
+| The owner of a GitHub item's project (`project.owner`) | Empty for a personal project (an organization's is kept); a personal project's draft loses its link (`permalink_url`) too |
 
-- **What is left**: the text of descriptions and comments, and task names (names and mentions inside the text too). Nothing but the fields that stand for people is changed, so account names in an attachment's `local_path` (a path in your home) or in GitHub repositories, branches and URLs are left too. To hide those, do not hand over the text.
+- **What is left**: the text of descriptions and comments, and task names (names and mentions inside the text too). Nothing but the fields that stand for people is changed, so account names in an attachment's `local_path` (a path in your home) or in GitHub repositories and URLs (of issues and pull requests) are left too. To hide those, do not hand over the text.
+- The name at the start of a copied comment is redacted only for comments copied by asagao v0.5.0 or later. Those copied by earlier versions keep the name, as their writer was not kept apart from the text (copy the task again to have it redacted). A comment whose leading name was edited is left as it is.
 - Not with lists grouped by assignee (the CLI's `--group-by assignee`, MCP's `group_by: "assignee"`).
 
 ```sh
@@ -307,7 +311,7 @@ timeout = "5m"   # 10s to 30m. Default 5m
 | `--tools ""` | Give it no tools at all (it cannot read files, run commands or write) |
 | `--strict-mcp-config` | Do not load the MCP servers in the user's settings (asagao's MCP server included) |
 
-The command runs in a new session (process group), with an empty temporary folder as its working folder. The current folder's `.claude/settings.json` and `.mcp.json` are not read. The environment is copied from asagao's, without the variables starting with `ASANA_`, `ASAGAO_` and `OP_`, and without `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN` and `GITHUB_ENTERPRISE_TOKEN`.
+The command runs in a new session (process group), with an empty temporary folder as its working folder. The current folder's `.claude/settings.json` and `.mcp.json` are not read. The environment is copied from asagao's, without the variables starting with `ASANA_`, `ASAGAO_` and `OP_`, and without names that look like other services' tokens, keys and passwords (ending in `_TOKEN`, `_PAT`, `_API_KEY`, `_APIKEY`, `_ACCESS_KEY`, `_SECRET`, `_SECRET_KEY`, `_PASSWORD`, `_PASSWD` or `_CREDENTIALS`: `GH_TOKEN`, `GITHUB_PERSONAL_ACCESS_TOKEN`, `AWS_SECRET_ACCESS_KEY` and so on), in any case. Only the agents' own keys, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `OPENAI_API_KEY` and `GEMINI_API_KEY`, are passed. An agent that needs another key (cloud credentials, for example) needs a wrapper script in `command` that reads the key itself. Names are all that is checked, so a secret under a name of another shape is passed.
 
 **Limit**: an agent running on the host has the same permissions as you. Given tools, it can read the keychain or token files, or run asagao. asagao only does not hand it the token; it cannot stop the agent from going to get it. Do not remove the arguments that take its tools away. To give it tools, run it inside a sandbox (there is no token inside).
 

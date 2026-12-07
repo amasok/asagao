@@ -52,6 +52,12 @@ if [ "${1:-}" = "pr" ] && [ "${2:-}" = "list" ]; then
 JSON
 		exit 0
 		;;
+	status_ctrl)
+		cat <<'JSON' | jq -r "$expr"
+[{"number":11,"title":"Evil\u001b]0;pwn\u0007 title\u001b[31m red\u009b2J end\u007f\u202e\u2066","headRefName":"pr-e","statusCheckRollup":[]}]
+JSON
+		exit 0
+		;;
 	status_empty)
 		echo '[]' | jq -r "$expr"
 		exit 0
@@ -270,6 +276,14 @@ assert_contains "$RUN_OUTPUT" "#7 [pr-a] Add a CI: fail" "Case 8 (status)"
 assert_contains "$RUN_OUTPUT" "#8 [pr-b] Add b CI: pending" "Case 8 (status)"
 assert_contains "$RUN_OUTPUT" "#9 [pr-c] Add c CI: pass" "Case 8 (status)"
 assert_contains "$RUN_OUTPUT" "#10 [pr-d] Docs CI: none" "Case 8 (status)"
+
+# Case 8b: PR のタイトルの端末の制御文字 (ESC・BEL・C1・DEL) は落として出す (#183)。
+run_land MOCK_GH_CASE=status_ctrl -- status
+[ "$RUN_STATUS" -eq 0 ] || fail "Case 8b (status ctrl): expected exit 0, got $RUN_STATUS\n$RUN_OUTPUT"
+assert_contains "$RUN_OUTPUT" "#11 [pr-e] Evil]0;pwn title[31m red2J end CI: none" "Case 8b (status ctrl)"
+if printf '%s' "$RUN_OUTPUT" | LC_ALL=C grep -q $'[\x01-\x08\x0b-\x1f\x7f]\|\xc2[\x80-\x9f]\|\xe2\x80\xae\|\xe2\x81\xa6'; then
+	fail "Case 8b (status ctrl): control characters reached the output\n$(printf '%s' "$RUN_OUTPUT" | od -c)"
+fi
 
 # Case 9: PR が無いとき・gh が使えないときも、止まらずに出す。
 run_land MOCK_GH_CASE=status_empty -- status
