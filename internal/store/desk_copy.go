@@ -184,7 +184,8 @@ func (w *deskWrite) cachedTree(g string, subs bool) ([]cachedTask, error) {
 }
 
 // copyComments copies the comments of cache task from to desk task to, oldest first, with
-// who wrote each and when at its start. It returns how many it copied.
+// who wrote each and when at its start (the writer also in source_by). It returns how many
+// it copied.
 func (w *deskWrite) copyComments(from, to string, toMD func(string) string) (int, error) {
 	rows, err := w.tx.QueryContext(w.ctx, `SELECT text, COALESCE(html_text, ''), created_by_name, created_at FROM stories
 		WHERE task_gid = ? AND type = 'comment' ORDER BY created_at, rowid`, from)
@@ -223,8 +224,10 @@ func (w *deskWrite) copyComments(from, to string, toMD func(string) string) (int
 		if at, err := time.Parse(time.RFC3339, s.at); err == nil {
 			head += " (" + at.Local().Format("2006-01-02 15:04") + ")"
 		}
-		if _, err := w.exec(`INSERT INTO desk_comments(gid, task_gid, text_md, created_at, created_by, changed_at)
-			VALUES(?, ?, ?, ?, ?, ?)`, newDeskGID(), to, head+":\n\n"+body, w.at, w.by, w.at); err != nil {
+		// source_by keeps the writer's name apart, so that --redact replaces it at the start
+		// of the text (Issue #183).
+		if _, err := w.exec(`INSERT INTO desk_comments(gid, task_gid, text_md, created_at, created_by, changed_at, source_by)
+			VALUES(?, ?, ?, ?, ?, ?, ?)`, newDeskGID(), to, head+":\n\n"+body, w.at, w.by, w.at, s.by); err != nil {
 			return n, err
 		}
 		n++

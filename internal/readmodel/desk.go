@@ -79,7 +79,11 @@ type DeskCommentRow struct {
 	CreatedAt string `json:"created_at"`
 	CreatedBy string `json:"created_by"`
 	ChangedAt string `json:"changed_at"`
-	SentTo    string `json:"sent_to"`
+	// SourceBy is who wrote the Asana comment this one was copied from (copy_to_local),
+	// whose name starts TextMD; "" for any other comment (Issue #183). Kept in the trash, so
+	// that a restored copy is redacted too.
+	SourceBy string `json:"source_by,omitempty"`
+	SentTo   string `json:"sent_to"`
 	// MaybeInAsanaSince is set on a comment that came back after it was sent at least
 	// once (Asana may have added it to its task): it stays on the desk and is not sent
 	// again, so that it is not added twice.

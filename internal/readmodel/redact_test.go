@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/amasok/asagao/internal/domain/gid"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
 )
 
@@ -70,6 +71,30 @@ func TestRedactorPullsAndNil(t *testing.T) {
 	none.Pulls(ps)
 	if ts[0].Assignee.Name != "N" || ts[0].Assignee.GID != "g" {
 		t.Errorf("nil redactor changed %+v", ts[0].Assignee)
+	}
+}
+
+// A local-only task's comment copied from Asana: the writer's name kept apart (SourceBy)
+// is replaced at the start of its text, only there and only when the text starts with it
+// (#183).
+func TestRedactorCopiedComment(t *testing.T) {
+	d := &TaskDetail{TaskSummary: TaskSummary{GID: "desk:t", Place: gid.PlaceDesk}, Stories: []StoryView{
+		{GID: "c1", Type: "comment", Text: "Yamada Hanako (2026-12-01 10:00):\n\nYamada Hanako に聞く", SourceBy: "Yamada Hanako",
+			CreatedBy: &UserRef{Name: "mcp:claude"}},
+		{GID: "c2", Type: "comment", Text: "Al:\n\nhi", SourceBy: "Al"},
+		{GID: "c3", Type: "comment", Text: "Alice (2026-12-01 10:00):\n\nedited", SourceBy: "Al"},
+		{GID: "c4", Type: "comment", Text: "Yamada Hanako wrote this by hand"},
+	}}
+	(&Redactor{}).Detail(d)
+	want := []string{"書いた人 (2026-12-01 10:00):\n\nYamada Hanako に聞く", "書いた人:\n\nhi",
+		"Alice (2026-12-01 10:00):\n\nedited", "Yamada Hanako wrote this by hand"}
+	for i, w := range want {
+		if got := d.Stories[i].Text; got != w {
+			t.Errorf("story %d = %q, want %q", i, got, w)
+		}
+	}
+	if d.Stories[0].CreatedBy.Name != "mcp:claude" {
+		t.Errorf("a local comment's front end changed: %+v", d.Stories[0].CreatedBy)
 	}
 }
 

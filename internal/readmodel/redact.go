@@ -2,6 +2,7 @@ package readmodel
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/amasok/asagao/internal/domain/gid"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
@@ -89,6 +90,9 @@ func (r *Redactor) Detail(d *TaskDetail) {
 		d.Followers[i] = *r.person(&d.Followers[i], RoleFollower)
 	}
 	if d.Place != gid.PlaceAsana { // a local-only task's stories are written by front ends (tui, mcp:<name>), not people
+		for i := range d.Stories {
+			d.Stories[i].Text = CopiedHead(d.Stories[i].Text, d.Stories[i].SourceBy)
+		}
 		return
 	}
 	for i := range d.Stories {
@@ -121,6 +125,18 @@ func (r *Redactor) Pulls(ps []PullSummary) {
 			}
 		}
 	}
+}
+
+// CopiedHead is text (a comment copied from Asana to a local-only task, Issue #183) with
+// the name of its writer sourceBy at its start replaced by RoleWriter. The name is the one
+// the copy kept apart (source_by), not guessed from the text; a text that no longer starts
+// with it (edited) is left as it is, as are the names in any comment's body.
+func CopiedHead(text, sourceBy string) string {
+	rest, ok := strings.CutPrefix(text, sourceBy)
+	if sourceBy == "" || !ok || !strings.HasPrefix(rest, " (") && !strings.HasPrefix(rest, ":") {
+		return text
+	}
+	return RoleWriter + rest
 }
 
 // fields redacts the people custom fields of fs: no gids, and how many people.

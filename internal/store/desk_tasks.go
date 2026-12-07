@@ -572,7 +572,7 @@ func (s *Store) DeskTask(ctx context.Context, g string) (readmodel.TaskDetail, e
 		}
 		for _, c := range cs {
 			out.Stories = append(out.Stories, readmodel.StoryView{GID: c.GID, Type: "comment", ResourceSubtype: "comment_added",
-				Text: c.TextMD, CreatedBy: &readmodel.UserRef{Name: c.CreatedBy}, CreatedAt: c.CreatedAt})
+				Text: c.TextMD, CreatedBy: &readmodel.UserRef{Name: c.CreatedBy}, CreatedAt: c.CreatedAt, SourceBy: c.SourceBy})
 		}
 		return nil
 	})
