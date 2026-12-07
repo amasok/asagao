@@ -66,6 +66,21 @@ asagao tells you when the URLs in the task's PR field (a custom field in Asana) 
 
 When it says `[agent] がありません` (there is no `[agent]`), write `command` or `exchange_dir` under `[agent]` in the config file ([Settings](agents.md#settings)). Timeouts and stopping are in [Stopping](agents.md#stopping). The settings are read at startup: restart asagao after changing them.
 
+## The record of the writes
+
+### The audit log cannot be written
+
+When `[audit] file` is set but a line cannot be written, the TUI says so in the status line, the CLI on stderr, and the MCP server in the reply's `note`. The write itself went ahead. The usual causes ([Record the writes](setup.md#record-the-writes-optional)):
+
+- The folder is not there: asagao does not make it. Make it with `mkdir -p ~/.local/state/asagao`.
+- The path cannot be used: give an absolute path, or one that starts with `~/`. Relative paths, `~user` and environment variables cannot be used.
+- The file is refused: asagao does not write to a symbolic link, a file someone else owns (root, after the file was rotated, say), a file others have permissions on (take them away with `chmod 600`), or a file with more than one hard link.
+- Others can write the settings file: take that away with `chmod go-w ~/.config/asagao/config.toml`.
+- `text` is wrong: give `cut`, `hide` or `full`.
+- Another process holds the lock too long: asagao gives up after 2 seconds and does not write that line; it tries again from the next line.
+
+Lines not written are not added later.
+
 ## Starting over
 
 To rebuild the local cache, run `asagao reset`. It keeps the login and the local-only tasks, and the next `asagao sync` fetches everything again. With changes not sent yet it needs `--force`, and writes them out before removing them ([CLI: Other](cli.md#other)).

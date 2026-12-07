@@ -370,3 +370,12 @@ With the setting `[write] require_confirm = true`, `-X POST` / `PUT` / `DELETE` 
 - The path must be inside the API (under `https://app.asana.com/api/1.0`). URLs of other hosts and `..` are not sent, and redirects are not followed (so that the token does not go elsewhere).
 - The response JSON is formatted and printed on standard output. Terminal control characters become `\u` escapes, so it can be handed to `jq` as it is. When Asana returns an error, the body is printed too, and the exit code is 1.
 - Rate limits (429) are waited out and sent again. 5xx is sent again only for GET / PUT / DELETE (POST is not, so as not to create twice).
+- A write (`-X POST` / `PUT` / `DELETE`) leaves the method and the path only in [the record of the writes](#the-record-of-the-writes).
+
+## The record of the writes
+
+With `[audit] file` set, the changes written to Asana and GitHub are recorded one line of JSON each ([Record the writes](setup.md#record-the-writes-optional)). A CLI line has `by` `cli` or `cli:agent`, and `tool` the command's words (`task edit`, ...).
+
+- When the record cannot be written (the file cannot be used, `[audit]` is wrong, the settings cannot be read), the write still goes ahead, and a write command says so once on stderr (e.g. `Could not write the audit log to …: … (the write went ahead)`). When the results a `sync` sent cannot be written, `sync` says so on stderr.
+- A command that writes to Asana or GitHub and refuses without writing anything writes a `refused` line; `--dry-run` and writes to local-only data do not.
+- A write of `asagao api` (`-X POST` / `PUT` / `DELETE`) writes the result as a `result` line (`tool` `api`), with the method and the path only (`PUT /tasks/123`): never the query after `?` nor the body.

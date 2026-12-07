@@ -124,6 +124,16 @@ With none of them, it is `cli`. Claude Code and Gemini CLI mark themselves; run 
 
 The writer is a record for looking back, not a guard. An agent that clears the variables is recorded as `cli`, so do not decide what is safe by the writer.
 
+## The record of the writes (`[audit]`)
+
+To check later what an AI wrote to Asana and GitHub, turn the record on with `[audit] file` (e.g. `~/.local/state/asagao/audit.jsonl`; what a line holds and how to read it: [Record the writes](setup.md#record-the-writes-optional)). It keeps when a change was queued (`queued`), what became of it (`result`), and calls refused without writing anything (`refused`), with `by` (`mcp:<name>`, `cli:agent`, ...).
+
+The record does not prevent tampering.
+
+- The file is written with your permissions, so whatever runs with them (an agent allowed Bash, say) can delete it, rewrite it, or take `[audit]` away. To keep it from being tampered with, put the file where the agent cannot see it (outside its sandbox, say), and do not allow the agent Bash.
+- `cli` and `cli:agent` in `by` come from environment variables, so an agent that can use Bash can pass for `cli` ([The writer](#the-writer-asagao_actor)). The name in `mcp:<name>` is what the MCP client calls itself, and it can take another client's name (not `tui` or `cli`). The lines of one process share its `pid`.
+- With `[audit] text = "hide"`, secrets written in descriptions or comments are not written (the default `cut` keeps the first 200 characters).
+
 ## Connecting GitHub PRs
 
 If you follow [GitHub PRs](github.md) in asagao, have the agent put the task's URL (`https://app.asana.com/…`) or `asana#<gid>` in the body when it opens a PR. The next sync links it to the task, and the review state shows in `task show`, the TUI's detail and MCP's `get_task`.

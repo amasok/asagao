@@ -60,7 +60,7 @@
 
 ## 4. 直接送る書き込みと文書
 
-- [ ] 4.1 `internal/wire`: `OnlineWriter` の 6 つ (`CreateProject`・`SetProjectArchived`・`SetProjectMembers`・`InstantiateTask`・`InstantiateProject`・`DuplicateProject`) と `DeskProjectAPI` を包み、成功・失敗・オフラインで `result`
-- [ ] 4.2 `internal/cli`: `asagao api` の `POST`・`PUT`・`DELETE` で `result` (方法とパスだけ)
-- [ ] 4.3 文書 (日本語と英語): docs/setup.md (`[audit]`、置き場所 `~/.local/state/asagao/` とフォルダを作ること、行の項目、newsyslog (`owner:group`・`N`)・logrotate (`create 0600 <user> <group>`) の例、`jq` の例と `-r` の注意、`sent` のまとめ方)、docs/mcp.md・docs/cli.md (`note` と標準エラーの知らせ)、docs/agents.md (改ざんは防げないこと、置き場所)、docs/troubleshooting.md (書けないとき)
-- [ ] 4.4 テスト (design.md 9 章の直接送る書き込み)
+- [x] 4.1 `internal/wire`: `OnlineWriter` の 6 つ (`CreateProject`・`SetProjectArchived`・`SetProjectMembers`・`InstantiateTask`・`InstantiateProject`・`DuplicateProject`) と `DeskProjectAPI` を包み、成功・失敗・オフラインで `result`
+- [x] 4.2 `internal/cli`: `asagao api` の `POST`・`PUT`・`DELETE` で `result` (方法とパスだけ)
+- [x] 4.3 文書 (日本語と英語): docs/setup.md (`[audit]`、置き場所 `~/.local/state/asagao/` とフォルダを作ること、行の項目、newsyslog (`owner:group`・`N`)・logrotate (`create 0600 <user> <group>`) の例、`jq` の例と `-r` の注意、`sent` のまとめ方)、docs/mcp.md・docs/cli.md (`note` と標準エラーの知らせ)、docs/agents.md (改ざんは防げないこと、置き場所)、docs/troubleshooting.md (書けないとき)
+- [x] 4.4 テスト (design.md 9 章の直接送る書き込み)

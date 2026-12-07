@@ -100,6 +100,99 @@ require_confirm = true   # 既定は false。読めない設定は必須とし�
 
 MCP サーバーだけを必須にするなら、利用者の設定に `claude mcp add -s user asana -- asagao mcp --require-confirm` で登録します。対象と対象外、守れないことは [確認札を必須にする](agents.md#確認札を必須にするwrite-require_confirm) にあります。
 
+## 書き込みを記録する（任意）
+
+TUI・CLI・MCP が Asana と GitHub に書いた変更を、1 行 1 件の JSON（監査ログ）として追記します。AI が何を書いたかを、あとから確かめるためのものです。既定では記録しません。
+
+```sh
+mkdir -p ~/.local/state/asagao   # フォルダは asagao が作らないので、先に作る
+```
+
+```toml
+# ~/.config/asagao/config.toml
+[audit]
+file = "~/.local/state/asagao/audit.jsonl"   # 絶対パスか ~/ で始まるパス。空なら記録しない（既定）
+text = "cut"   # 長い文（説明・コメント・本文）の書き方: cut（既定）| hide | full
+```
+
+- 書き込みのたびに設定を読み直すので、起動したままの TUI や MCP サーバーにも、次の書き込みから効きます。
+- 送ったのが別のプロセスでも（MCP が積んだ変更を TUI の同期が送るなど）、同じファイルに書きます。
+- 相対パス・`~user`・環境変数は使えません。ファイルは権限 600 で作り、シンボリックリンク・ほかの人の持ち物・ほかの人に権限があるファイル・ハードリンクが 2 つ以上のファイルには書きません。設定ファイルをほかの人が書けるときも記録しません。
+- 記録が書けなくても、書き込みはそのまま進めます。書けなかったことは、TUI は状態の行、CLI は標準エラー、MCP は返事の `note` で知らせます（[困ったとき](troubleshooting.md#書き込みの記録が書けないと出る)）。
+- `text`: `cut` は 200 文字を超える長い文を `{"cut":"<先頭 200 文字>…","len":<文字数>}` に、`hide` は `{"hidden":true,"len":<文字数>}`（中身を書かない）に、`full` はそのまま（1 つの値は 64 KiB まで）書きます。説明やコメントに秘密を書くことがあるなら `hide` にします。名前（タスク・プロジェクトなど）は `text` によらず 500 文字までで残します。
+
+### 行の中身
+
+行の種類（`event`）は 3 つです。
+
+| `event` | いつ |
+|---|---|
+| `queued` | 変更を手元の outbox に積んだとき（書いたプロセスが書く） |
+| `result` | 送った結果が決まったとき。`result` は `sent`（送れた）・`conflict`（競合）・`failed`（失敗）・`discarded`（捨てた） |
+| `refused` | MCP・CLI の Asana・GitHub に書く道具が、何も書かずに断ったとき |
+
+| 項目 | 中身 |
+|---|---|
+| `v` | 形の版（`1`） |
+| `ts` | 書いた時刻（手元の時刻、時差付き） |
+| `pid` | 書いたプロセス |
+| `by` | 入り口: `tui`・`cli`・`cli:agent`・`mcp:<クライアントの名前>`。送った結果の行は、送ったプロセスの入り口 |
+| `tool` | MCP は道具の名前、CLI は命令の語（`task edit`）、TUI は変更の種類。同期で送った結果は `push`。outbox を通らずにすぐ送るもの（プロジェクトの作成・アーカイブ・メンバー・複製、テンプレート、手元のプロジェクトの送信）は `create_project` などの名前、`asagao api` は `api` |
+| `place` | `asana`・`github` |
+| `call` | 1 回の呼び出しの印（`queued`・`refused`）。1 回で何件も積んだ行をまとめる |
+| `op`・`queued_at` | outbox の番号と、積んだ時刻。この 2 つで `queued` の行と `result` の行を結ぶ（すぐ送るものにはない） |
+| `attempts` | 送った回数（`result`） |
+| `target` | 書いたもの（`kind`・`gid`・`name`）。`asagao api` は `kind` が `api`、`name` が方法とパス（`PUT /tasks/123`。`?` から後と本文は書かない） |
+| `changes` | 欄ごとの前と後（`{"due_on":{"before":"…","after":"…"}}`） |
+| `item` | 付けた・外したもの（タグ・フォロワーなど） |
+| `reason` | `code` と `message`（英語）。`failed`・`discarded`・`refused` のとき。`code` は `gone`・`rejected`・`offline`・`user_discarded` など |
+| `note` | 補い（`changes_cut` など） |
+| `verified` | 送れたか分からなかったものを、次の同期で照合して送れていたと確かめた |
+
+トークン・HTTP のヘッダー・URL のクエリ・`asagao api` の本文は書きません。エラーの文の中のトークンの形は `[redacted]` に置き換えます。文字列の中の制御文字・向きを変える文字は `\uXXXX` で書くので、`cat` や `tail -f` で見ても端末は動かされません。
+
+### jq で読む
+
+```sh
+# 送れなかった・捨てた変更
+jq -c 'select(.event == "result" and .result != "sent")' ~/.local/state/asagao/audit.jsonl
+# AI（MCP と cli:agent）が積んだ変更
+jq -c 'select(.event == "queued" and (.by | startswith("mcp:") or . == "cli:agent"))' ~/.local/state/asagao/audit.jsonl
+# 何も書かずに断った呼び出し
+jq -c 'select(.event == "refused") | {ts, by, tool, reason}' ~/.local/state/asagao/audit.jsonl
+```
+
+`jq -r` で文字列を取り出すと、`\uXXXX` にした制御文字が元に戻り、端末に届きます。AI の書いた文を `-r` で出すときは `| cat -v` を付けるか、`-r` を使わずに読みます。
+
+送れた件数を数えるときは、`sent` の行を `op` と `queued_at` でまとめます。同期の途中で落ちると、次の同期が同じ 1 件にもう 1 行（`verified: true`）を書くことがあるためです（書き漏らすより、二重に書く側に倒しています）。`failed` の行は、やり直した本当の 2 回目もあるので `attempts` で分けます。
+
+```sh
+jq -s '[.[] | select(.event == "result" and .result == "sent" and .op)] | unique_by([.op, .queued_at]) | length' ~/.local/state/asagao/audit.jsonl
+```
+
+### ファイルを回す
+
+asagao はファイルを回しません（大きさの目安は 1 行 0.5〜2 KiB、1 日に 1,000 件書いて 2 MB ほど）。1 行ごとに開いて閉じるので、外の道具が名前を変えれば、次の行は新しいファイルに入ります。新しいファイルの持ち主を自分にし、権限を 600 にしてください。root の持ち物になると、asagao は書きません。
+
+macOS（newsyslog）: `/etc/newsyslog.d/asagao.conf` に書きます（`sudo` が要ります）。持ち主を `owner:group` で書き、シグナルを送らない `N` を付けます。
+
+```
+# logfilename                                     [owner:group]    mode count size when flags
+/Users/<you>/.local/state/asagao/audit.jsonl      <you>:staff      600  8     *    $W0  N
+```
+
+Linux（logrotate）: `create` で持ち主と権限を書きます。`copytruncate` は使いません（書いている行が切れることがあるため）。
+
+```
+/home/<you>/.local/state/asagao/audit.jsonl {
+    weekly
+    rotate 8
+    missingok
+    notifempty
+    create 0600 <you> <group>
+}
+```
+
 ## 環境変数
 
 | 変数 | 内容 |
@@ -121,6 +214,7 @@ MCP サーバーだけを必須にするなら、利用者の設定に `claude m
 | 消した手元のデータ | `~/.local/share/asagao/backups/desk-deleted.jsonl`（権限 600、追記）。TUI の「⌂ 手元の動き」から戻すときに読む |
 | 上書きした・保存できなかった手元の内容 | `~/.local/share/asagao/backups/desk-overwritten.jsonl`（権限 600、追記） |
 | 初期化の前の未送信の変更 | `~/.local/share/asagao/backups/reset-<日時>-….json`（初期化のたびに 1 つ） |
+| 書き込みの記録 | `[audit] file` に書いた場所（[書き込みを記録する](#書き込みを記録する任意)。例 `~/.local/state/asagao/audit.jsonl`、権限 600、追記） |
 | 移行の前のローカルストア | `~/.local/share/asagao/backups/store-v<版>-<UTC の日時>.db`（権限 600、新しい 3 つを残す）。下の「更新したあと前の版に戻す」で使う |
 
 ## 更新したあと前の版に戻す
