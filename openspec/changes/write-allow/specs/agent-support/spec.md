@@ -9,7 +9,7 @@
 - **THEN** `tools/list` に `delete_task` は無く、呼び出しは許されている書き込みを添えたエラーで終わり、outbox は増えない
 
 ### Requirement: update_task の引数と欄を許可で確かめる
-`update_task` は、デコードした引数のうち許していないものが 1 つでもあれば何も書かずに断る (MUST)。`gid`・`dry_run`・`confirm` はいつも、`append_separator` は `append_custom_fields` を許せば、`add_missing_options` は指定したときだけ使える。欄は、解決した後の欄の gid と名前 (大文字小文字を区別しない) で比べ、Asana のタスク・手元のタスク・GitHub の Item のどれでも、`dry_run` の計画と書き込みの前に確かめる。
+`update_task` は、デコードした引数のうち許していないものが 1 つでもあれば何も書かずに断る (MUST)。`gid`・`dry_run`・`confirm` はいつも、`append_separator` は `append_custom_fields` を許せば、`add_missing_options` は指定したときだけ使える。欄は、解決した後の欄の gid と名前 (大文字小文字を区別しない) で比べ、Asana のタスク・手元のタスク・GitHub の Item のどれでも、`dry_run` の計画と書き込みの前に確かめる。GitHub の Item の欄は、`gh:` を付けて許した欄だけを許す。
 根拠: Issue #188 (design.md 3.2・3.3)
 
 #### Scenario: 許していない引数を混ぜる
@@ -23,6 +23,10 @@
 #### Scenario: 許した欄を gid で渡す
 - **WHEN** 同じサーバーで「Status」の欄の gid を `custom_fields` に渡す
 - **THEN** 書く
+
+#### Scenario: GitHub の Item の同じ名前の欄
+- **WHEN** 同じサーバーで GitHub の Item (`gh:PVTI_…`) の「Status」を `custom_fields` で変えようとする
+- **THEN** `gh:Status` を許していないので、何も積まずに断り、1 時間の上限の回数も減らない
 
 ### Requirement: 許可の指定の誤りで起動しない
 `asagao mcp` は、`--allow-write` の指定に誤り (書き込みの道具でない名前、`update_task` に無い引数、`update_task` 以外の道具の引数、`custom_fields`・`append_custom_fields` 以外の `=`、空の値や空の欄の名前、いつも使える引数だけの指定) があるとき、また `--read-only` と一緒のときは、理由と正しい候補を出して起動しない (MUST)。欄の名前は起動のときに確かめない。
