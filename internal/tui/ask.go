@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -18,6 +17,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/desk"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -43,7 +43,7 @@ type AgentDeps struct {
 }
 
 // errNoAgent is said when there is no [agent].
-var errNoAgent = errors.New("[agent] がありません。docs/agents.md を見てください")
+var errNoAgent = i18n.Errorf(tAskNoAgent)
 
 // askStopWait is how long StopAgent waits for a question being asked to stop.
 const askStopWait = 5 * time.Second
@@ -120,7 +120,7 @@ func (m *Model) openAskPrompt(g, name, value string) tea.Cmd {
 		return nil
 	}
 	if m.asks != nil && m.asks.running.Load() > 0 {
-		m.status = askStillStopping
+		m.status = tAskStillStopping.In(m.lang)
 		return nil
 	}
 	m.openPrompt(promptAsk)
@@ -128,8 +128,6 @@ func (m *Model) openAskPrompt(g, name, value string) tea.Cmd {
 	m.prompt.input.SetValue(value)
 	return m.prompt.input.Focus()
 }
-
-const askStillStopping = "前の質問のコマンドを止めています。少し待ってから聞き直してください"
 
 // agentAsker is the agent of [agent], or why there is none.
 func (m *Model) agentAsker() (agentask.Asker, error) {
@@ -152,19 +150,19 @@ func (m *Model) startAsk(g, name, question string) tea.Cmd {
 	q, err := app.AskQuestion(question)
 	if err != nil { // (the prompt opens again with what was typed)
 		cmd := m.openAskPrompt(g, name, question)
-		m.status = errText(err)
+		m.status = i18n.Message(m.lang, err)
 		return cmd
 	}
 	a, err := m.agentAsker()
 	if err != nil {
-		m.status = errText(err)
+		m.status = i18n.Message(m.lang, err)
 		return nil
 	}
 	if m.asks != nil && m.asks.running.Load() > 0 { // (the prompt opens again with what was typed)
 		m.openPrompt(promptAsk)
 		m.prompt.askGID, m.prompt.askName = g, name
 		m.prompt.input.SetValue(question)
-		m.status = askStillStopping
+		m.status = tAskStillStopping.In(m.lang)
 		return m.prompt.input.Focus()
 	}
 	m.stopAsk() // (none is open: the waiting screen takes every key but Esc)
@@ -326,12 +324,12 @@ func (m *Model) updateAsk(msg tea.Msg) (tea.Cmd, bool) {
 		}
 		m.askView.placing = false
 		if msg.err != nil {
-			m.status = "置けませんでした: " + errText(msg.err) // (the answer stays on its screen)
+			m.status = tAskPlaceError.F(m.lang, errText(msg.err)) // (the answer stays on its screen)
 			return nil, true
 		}
 		name := m.askView.name
 		m.closeAsk()
-		m.status = "手元の会話に置きました（Asana には送っていません）"
+		m.status = tAskPlaced.In(m.lang)
 		if msg.asanaGID {
 			return m.openAnchor(msg.gid, name), true
 		}
@@ -352,7 +350,7 @@ func (m *Model) handleAskKey(key string) (tea.Model, tea.Cmd) {
 	if m.askView.phase == askWaiting {
 		if key == "esc" {
 			m.closeAsk()
-			m.status = "エージェントへの質問をやめました"
+			m.status = tAskStopped.In(m.lang)
 		}
 		return m, nil // (nothing else works while waiting)
 	}
@@ -401,7 +399,7 @@ func (m *Model) placeAnswer(confirmed bool) tea.Cmd {
 	text, cut := cutAnswer(m.askView.answer.Text)
 	cut = cut || m.askView.answer.Truncated
 	if strings.TrimSpace(text) == "" {
-		m.status = "答えが空なので置けません"
+		m.status = tAskEmpty.In(m.lang)
 		return nil
 	}
 	if cut && !confirmed {
@@ -438,36 +436,36 @@ func cutAnswer(s string) (string, bool) {
 var askSpinner = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 
 func (m *Model) renderAsk(w, h int) string {
-	inner := max(10, w-4)
+	inner, l := max(10, w-4), m.lang
 	wrap := func(s string) []string { return strings.Split(ansi.Wrap(s, inner, ""), "\n") }
 	if m.askView.phase == askWaiting {
 		secs := int(m.deps.Now().Sub(m.askView.started) / time.Second)
-		wait := fmt.Sprintf("%s 待っています… %d 秒", askSpinner[max(0, secs)%len(askSpinner)], max(0, secs))
+		wait := tAskWaiting.N(l, max(0, secs), askSpinner[max(0, secs)%len(askSpinner)], max(0, secs))
 		if t := m.deps.Agent.Timeout; t > 0 {
-			wait += fmt.Sprintf(" (上限 %s)", askDuration(t))
+			wait += tAskLimit.F(l, askDuration(l, t))
 		}
 		lines := wrap(m.askView.name)
-		lines = append(lines, wrap("「"+oneLine(m.askView.question)+"」")...)
-		lines = append(lines, wait, "", m.st.dim.Render("Esc やめる"))
-		return m.pane("エージェントに質問中", lines, w, h, true)
+		lines = append(lines, wrap(tAskQuoted.F(l, oneLine(m.askView.question)))...)
+		lines = append(lines, wait, "", m.st.dim.Render(tAskWaitKeys.In(l)))
+		return m.pane(tAskWaitTitle.In(l), lines, w, h, true)
 	}
 	var lines []string
 	if m.askView.confirmCut {
-		lines = append(lines, m.st.today.Render("途中で切れた答えです。置きますか (y/n)"))
+		lines = append(lines, m.st.today.Render(tAskConfirmCut.In(l)))
 	} else if m.askView.err != nil {
-		lines = append(lines, m.st.dim.Render("j/k 動く  a もう一度聞く  Esc 閉じる"))
+		lines = append(lines, m.st.dim.Render(tAskErrKeys.In(l)))
 	} else {
-		lines = append(lines, m.st.dim.Render("j/k 動く  d 手元の会話に下書きとして置く  a もう一度聞く  Esc 閉じる"))
+		lines = append(lines, m.st.dim.Render(tAskKeys.In(l)))
 	}
 	lines = append(lines, "", m.st.dim.Render(m.askView.name))
 	lines = append(lines, wrap("Q: "+oneLine(m.askView.question))...)
 	lines = append(lines, m.st.dim.Render(strings.Repeat("─", inner)))
 	if m.askView.stale {
-		lines = append(lines, m.st.today.Render("※ Asana に届かなかったので、キャッシュの内容で聞きました"))
+		lines = append(lines, m.st.today.Render(tAskStale.In(l)))
 	}
-	title := "エージェントの答え (" + m.agentName() + ", " + askDuration(m.askView.answer.Took) + ")"
+	title := tAskAnswerTitle.F(l, m.agentName(), askDuration(l, m.askView.answer.Took))
 	if m.askView.err != nil {
-		title = "エージェントに聞けませんでした (" + m.agentName() + ")"
+		title = tAskFailedTitle.F(l, m.agentName())
 		for _, l := range strings.Split(termsafe.String(errText(m.askView.err)), "\n") { // (with the end of the standard error)
 			for _, w := range wrapLines(l, inner) {
 				lines = append(lines, m.st.errorText.Render(w))
@@ -476,9 +474,9 @@ func (m *Model) renderAsk(w, h int) string {
 	} else {
 		lines = append(lines, strings.Split(m.markdown(m.askView.answer.Text, max(10, w-6)), "\n")...)
 		if m.askView.answer.Truncated {
-			lines = append(lines, m.st.today.Render(fmt.Sprintf("※ 答えが大きいので %d KiB で切りました", agentask.MaxAnswer>>10)))
+			lines = append(lines, m.st.today.Render(tAskTruncated.F(l, agentask.MaxAnswer>>10)))
 		}
-		lines = append(lines, m.st.dim.Render("※ エージェントの答えです。中身を確かめてから使ってください"))
+		lines = append(lines, m.st.dim.Render(tAskCheck.In(l)))
 	}
 	m.askView.offset = clamp(m.askView.offset, 0, max(0, len(lines)-(h-3)))
 	return m.pane(title, lines[m.askView.offset:], w, h, true)
@@ -494,17 +492,17 @@ func (m *Model) agentName() string {
 	if m.deps.Agent.Name != "" {
 		return oneLine(m.deps.Agent.Name)
 	}
-	return "エージェント"
+	return tAskAgent.In(m.lang)
 }
 
 // askDuration is d as the screens say it ("18 秒", "5 分", "1 分 30 秒").
-func askDuration(d time.Duration) string {
+func askDuration(l i18n.Lang, d time.Duration) string {
 	s := int(d.Round(time.Second) / time.Second)
 	switch {
 	case s < 60:
-		return fmt.Sprintf("%d 秒", s)
+		return tAskSeconds.F(l, s)
 	case s%60 == 0:
-		return fmt.Sprintf("%d 分", s/60)
+		return tAskMinutes.F(l, s/60)
 	}
-	return fmt.Sprintf("%d 分 %d 秒", s/60, s%60)
+	return tAskMinSec.F(l, s/60, s%60)
 }

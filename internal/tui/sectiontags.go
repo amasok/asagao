@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -12,6 +11,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/plan"
 	"github.com/amasok/asagao/internal/domain/tag"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -116,7 +116,7 @@ func (m *Model) updateSectionTags(msg tea.Msg) (tea.Cmd, bool) {
 		return nil, true
 	case tagsManageMsg:
 		if msg.err != nil {
-			m.status = "タグを読み込めませんでした: " + msg.err.Error()
+			m.status = tWriteTagsError.F(m.lang, i18n.Message(m.lang, msg.err))
 			return nil, true
 		}
 		m.showTagManager(msg.tags)
@@ -143,18 +143,18 @@ func (m *Model) sectionHere() (project, section, name string) {
 
 func (m *Model) startNewSection() tea.Cmd {
 	if m.currentProject() == "" {
-		m.status = "セクションはプロジェクトを開いて追加してください"
+		m.status = tSectionOpenProject.In(m.lang)
 		return nil
 	}
 	if m.sectionsNotGroups() {
-		m.status = sectionsOnlyBySection
+		m.status = tSectionsOnlyBySection.In(m.lang)
 		return nil
 	}
 	_, section, name := m.sectionHere()
 	m.openPrompt(promptNewSection)
 	m.prompt.newSectionAfter = section
 	if section != "" {
-		m.prompt.input.Placeholder = "「" + name + "」の後に追加（Enter で追加 / Esc で取り消し）"
+		m.prompt.input.Placeholder = tSectionAddAfter.F(m.lang, name)
 	}
 	return m.prompt.input.Focus()
 }
@@ -164,31 +164,31 @@ func (m *Model) createSection(name string) tea.Cmd {
 	if project == "" {
 		return nil
 	}
-	sections := m.sections(m.deps.Now())
+	sections, l := m.sections(m.deps.Now()), m.lang
 	return func() tea.Msg {
 		if _, err := sections.CreateHere(m.ctx, project, name, "", after); err != nil {
 			return writeDoneMsg{err: err}
 		}
-		return writeDoneMsg{status: "セクションを追加しました: " + name}
+		return writeDoneMsg{status: tSectionAdded.F(l, name)}
 	}
 }
 
 // moveSection moves the section under the cursor one place up (by -1) or down (by +1).
 func (m *Model) moveSection(by int) tea.Cmd {
 	if m.sectionsNotGroups() {
-		m.status = sectionsOnlyBySection
+		m.status = tSectionsOnlyBySection.In(m.lang)
 		return nil
 	}
 	_, section, name := m.sectionHere()
 	if section == "" {
-		m.status = "動かすセクションが決まりません（プロジェクトのリストかボードで、セクションの上で使ってください）"
+		m.status = tSectionNoneToMove.In(m.lang)
 		return nil
 	}
 	secs := m.currentScope().sections
 	i := slices.IndexFunc(secs, func(s readmodel.SectionView) bool { return s.GID == section })
 	j := i + by
 	if j < 0 || j >= len(secs) {
-		m.status = "これ以上は動かせません: " + name
+		m.status = tSectionAtEnd.F(m.lang, name)
 		return nil
 	}
 	var before, after string
@@ -197,7 +197,7 @@ func (m *Model) moveSection(by int) tea.Cmd {
 	} else {
 		after = secs[j].GID
 	}
-	sections := m.sections(m.deps.Now())
+	sections, l := m.sections(m.deps.Now()), m.lang
 	if m.boardActive() {
 		m.board.col = j // keep the moved column selected
 	}
@@ -205,32 +205,32 @@ func (m *Model) moveSection(by int) tea.Cmd {
 		if _, err := sections.ReorderHere(m.ctx, section, before, after); err != nil {
 			return writeDoneMsg{err: err}
 		}
-		return writeDoneMsg{status: "セクションを動かしました: " + name}
+		return writeDoneMsg{status: tSectionMoved.F(l, name)}
 	}
 }
 
 func (m *Model) confirmDeleteSection() tea.Cmd {
 	if m.sectionsNotGroups() {
-		m.status = sectionsOnlyBySection
+		m.status = tSectionsOnlyBySection.In(m.lang)
 		return nil
 	}
 	_, section, name := m.sectionHere()
 	if section == "" {
-		m.status = "削除するセクションが決まりません（プロジェクトのリストかボードで、セクションの上で使ってください）"
+		m.status = tSectionNoneToDelete.In(m.lang)
 		return nil
 	}
-	m.picker = &picker{kind: pickDeleteSection, title: "セクション「" + name + "」を削除しますか？（空のセクションだけ。Asana でも元に戻せません）",
-		items: []pickerItem{{label: "やめる"}, {label: "削除する", value: section, hint: name}}}
+	m.picker = &picker{kind: pickDeleteSection, title: tSectionDeleteAsk.F(m.lang, name),
+		items: []pickerItem{{label: tPickCancel.In(m.lang)}, {label: tPickDelete.In(m.lang), value: section, hint: name}}}
 	return nil
 }
 
 func (m *Model) deleteSection(section, name string) tea.Cmd {
-	sections := m.sections(m.deps.Now())
+	sections, l := m.sections(m.deps.Now()), m.lang
 	return func() tea.Msg {
 		if _, err := sections.DeleteHere(m.ctx, section); err != nil {
 			return writeDoneMsg{err: err}
 		}
-		return writeDoneMsg{status: "セクションを削除しました: " + name}
+		return writeDoneMsg{status: tSectionDeleted.F(l, name)}
 	}
 }
 
@@ -251,19 +251,19 @@ func (m *Model) openTagManager() tea.Cmd {
 
 func (m *Model) showTagManager(tags []readmodel.TagCount) {
 	if len(tags) == 0 {
-		m.status = "タグがありません"
+		m.status = tTagNone.In(m.lang)
 		return
 	}
 	items := make([]pickerItem, 0, len(tags))
 	for _, t := range tags {
-		hint := fmt.Sprintf("%d 件", t.Total)
+		hint := tTagCount.N(m.lang, t.Total, t.Total)
 		if t.Color != "" {
 			hint += "  " + t.Color
 		}
 		items = append(items, pickerItem{label: "#" + t.Name, value: t.GID, hint: hint})
 	}
 	m.choosing.tags = tags
-	m.picker = &picker{kind: pickTagManage, title: "どのタグを変えますか", items: items}
+	m.picker = &picker{kind: pickTagManage, title: tTagManageTitle.In(m.lang), items: items}
 }
 
 // tagByGID returns the tag gid from the list shown by showTagManager.
@@ -278,9 +278,9 @@ func (m *Model) tagByGID(gid string) (readmodel.TagCount, bool) {
 func (m *Model) openTagActions(t readmodel.TagCount) {
 	m.choosing.tag = t
 	m.picker = &picker{kind: pickTagAction, title: "#" + t.Name, items: []pickerItem{
-		{label: "名前を変える", value: "rename"},
-		{label: "色を変える", value: "color"},
-		{label: "削除する", value: "delete", hint: fmt.Sprintf("キャッシュにあるタスク %d 件から外れます", t.Total)},
+		{label: tTagRename.In(m.lang), value: "rename"},
+		{label: tTagRecolor.In(m.lang), value: "color"},
+		{label: tPickDelete.In(m.lang), value: "delete", hint: tTagDeleteHint.N(m.lang, t.Total, t.Total)},
 	}}
 }
 
@@ -296,17 +296,17 @@ func (m *Model) openTagColors(t readmodel.TagCount) {
 			current = w
 		}
 	}
-	items := []pickerItem{{label: "色なし", value: "none"}}
+	items := []pickerItem{{label: tTagNoColor.In(m.lang), value: "none"}}
 	for _, c := range tag.Colors {
-		items = append(items, pickerItem{label: c + "（" + tag.CanonicalColor(c) + "）", value: c})
+		items = append(items, pickerItem{label: tTagColorShown.F(m.lang, c, tag.CanonicalColor(c)), value: c})
 	}
 	cursor := 0
 	for i := range items {
 		if items[i].value == current {
-			items[i].hint, cursor = "いまの色", i
+			items[i].hint, cursor = tTagColorNow.In(m.lang), i
 		}
 	}
-	m.picker = &picker{kind: pickTagColor, title: "#" + t.Name + " の色", items: items, cursor: cursor}
+	m.picker = &picker{kind: pickTagColor, title: tTagColorTitle.F(m.lang, t.Name), items: items, cursor: cursor}
 }
 
 func (m *Model) updateTag(t readmodel.TagCount, changes map[string]any, done string) tea.Cmd {
@@ -320,12 +320,12 @@ func (m *Model) updateTag(t readmodel.TagCount, changes map[string]any, done str
 }
 
 func (m *Model) deleteTag(t readmodel.TagCount) tea.Cmd {
-	tags := m.tagUseCases(m.deps.Now())
+	tags, l := m.tagUseCases(m.deps.Now()), m.lang
 	return func() tea.Msg {
 		if err := tags.DeleteHere(m.ctx, t.GID); err != nil {
 			return writeDoneMsg{err: err}
 		}
-		return writeDoneMsg{status: fmt.Sprintf("タグを削除しました: #%s（キャッシュにあるタスク %d 件から外しました）", t.Name, t.Total)}
+		return writeDoneMsg{status: tTagDeleted.N(l, t.Total, t.Name, t.Total)}
 	}
 }
 
@@ -354,16 +354,16 @@ func (m *Model) handleSectionTagPicker(p *picker, item pickerItem) (tea.Cmd, boo
 			m.openTagColors(t)
 		case "delete":
 			m.picker = &picker{kind: pickDeleteTag,
-				title: fmt.Sprintf("タグ「%s」を削除しますか？（キャッシュにあるタスク %d 件から外れます。Asana でも元に戻せません）", t.Name, t.Total),
-				items: []pickerItem{{label: "やめる"}, {label: "削除する", value: t.GID}}}
+				title: tTagDeleteAsk.N(m.lang, t.Total, t.Name, t.Total),
+				items: []pickerItem{{label: tPickCancel.In(m.lang)}, {label: tPickDelete.In(m.lang), value: t.GID}}}
 		}
 		return nil, true
 	case pickTagColor:
 		label := item.value
 		if label == "none" {
-			label = "色なし"
+			label = tTagNoColor.In(m.lang)
 		}
-		return m.updateTag(m.choosing.tag, map[string]any{"color": item.value}, "タグの色を変えました: #"+m.choosing.tag.Name+" → "+label), true
+		return m.updateTag(m.choosing.tag, map[string]any{"color": item.value}, tTagRecolored.F(m.lang, m.choosing.tag.Name, label)), true
 	case pickDeleteTag:
 		if item.value == "" || item.value != m.choosing.tag.GID {
 			return nil, true // やめる
@@ -382,5 +382,5 @@ func (m *Model) submitTagName(name string) tea.Cmd {
 	if name == m.choosing.tag.Name {
 		return nil
 	}
-	return m.updateTag(m.choosing.tag, map[string]any{"name": name}, "タグの名前を変えました: #"+name)
+	return m.updateTag(m.choosing.tag, map[string]any{"name": name}, tTagRenamed.F(m.lang, name))
 }

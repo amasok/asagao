@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"fmt"
 	"reflect"
 	"regexp"
 	"strings"
@@ -13,6 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -29,11 +29,13 @@ import (
 
 // bulkPlan is a change to several tasks, waiting for the y/n confirmation.
 type bulkPlan struct {
-	question string // after "N 件": "を完了にします"
-	done     string // after "N 件", for the result: "を完了にしました"
-	// already is what the tasks left out have already ("完了"), said with their count:
-	// "（1 件はすでに完了）"; skipped is that count.
-	already string
+	// question asks to change n tasks ("3 件を完了にします"); done says n were changed
+	// ("3 件を完了にしました"). Both take the count, so that the question is said again
+	// when some tasks leave the list.
+	question, done func(n int) string
+	// already says that n tasks left out have the value already ("1 件はすでに完了"); nil
+	// when not said. skipped is that count.
+	already func(n int) string
 	skipped int
 	// deskSkipped is how many local-only tasks marked were left out (an Asana-only change).
 	deskSkipped int
@@ -43,8 +45,18 @@ type bulkPlan struct {
 	// whole, if set, makes the change to all the tasks at once instead (GitHub's items: one
 	// request of the use case, all or none; ghwrite.go).
 	whole func(m *Model, tasks []readmodel.TaskSummary) tea.Cmd
-	// recount, if set, says question again for n tasks (when some leave the list).
-	recount func(n int) string
+}
+
+// counted is text t said for n tasks in l: n is its first argument, then args.
+func counted(t i18n.Text, l i18n.Lang, args ...any) func(n int) string {
+	return func(n int) string { return t.N(l, n, append([]any{n}, args...)...) }
+}
+
+// setBulk makes p a chooser for the marked tasks, titled with title (said with their
+// count, then args): the title is said again when some leave the list (pruneMarks).
+func (p *picker) setBulk(tasks []readmodel.TaskSummary, title i18n.Text, l i18n.Lang, args ...any) {
+	p.bulk, p.retitle = tasks, counted(title, l, args...)
+	p.title = p.retitle(len(tasks))
 }
 
 // bulkUsersMsg: the members, to choose the assignee of the marked tasks.
@@ -93,12 +105,10 @@ func (m *Model) pruneMarks() {
 			delete(m.list.marked, gid)
 		}
 	}
-	const gone = "対象のタスクが一覧から見えなくなったので取り消しました"
+	gone := tBulkGone.In(m.lang)
 	if p := m.bulkAsk; p != nil {
 		if p.tasks = stillShown(p.tasks, shown); len(p.tasks) == 0 {
 			m.bulkAsk, m.status = nil, gone
-		} else if p.recount != nil {
-			p.question = p.recount(len(p.tasks))
 		}
 	}
 	// the prompt for a field of GitHub's marked items
@@ -112,11 +122,10 @@ func (m *Model) pruneMarks() {
 		}
 	}
 	if p := m.picker; p != nil && p.bulk != nil {
-		n := len(p.bulk)
 		if p.bulk = stillShown(p.bulk, shown); len(p.bulk) == 0 {
 			m.picker, m.status = nil, gone
-		} else {
-			p.title = strings.Replace(p.title, fmt.Sprintf("%d 件", n), fmt.Sprintf("%d 件", len(p.bulk)), 1)
+		} else if p.retitle != nil {
+			p.title = p.retitle(len(p.bulk))
 		}
 	}
 	// a prompt for the marked tasks (a date, a field's value)
@@ -174,7 +183,7 @@ func (m *Model) toggleMark() tea.Cmd {
 	}
 	if m.list.cursor < 0 || m.list.cursor >= len(m.list.rows) || !m.isMarkable(m.list.rows[m.list.cursor]) {
 		if m.currentScope().kind == scopeInbox {
-			m.status = "通知には印を付けられません"
+			m.status = tBulkNoMarkNotif.In(m.lang)
 		}
 		return nil
 	}
@@ -195,7 +204,7 @@ func (m *Model) toggleMark() tea.Cmd {
 // task is always marked, as shift+↓ selects in Asana's web app (#100).
 func (m *Model) markStep(dir int) tea.Cmd {
 	if m.currentScope().kind == scopeInbox {
-		m.status = "通知には印を付けられません"
+		m.status = tBulkNoMarkNotif.In(m.lang)
 		return m.moveList(dir)
 	}
 	m.markSelected()
@@ -243,7 +252,7 @@ func groupRows(rows []row, i int) (start, end int) {
 // header it is), or unmarks them when all are marked (#100).
 func (m *Model) toggleMarkGroup() tea.Cmd {
 	if m.currentScope().kind == scopeInbox {
-		m.status = "通知には印を付けられません"
+		m.status = tBulkNoMarkNotif.In(m.lang)
 		return nil
 	}
 	start, end := groupRows(m.list.rows, m.list.cursor)
@@ -256,14 +265,14 @@ func (m *Model) toggleMarkGroup() tea.Cmd {
 		}
 	}
 	if len(gids) == 0 {
-		m.status = "このグループには、見えているタスクがありません"
+		m.status = tBulkGroupEmpty.In(m.lang)
 		return nil
 	}
 	if all {
 		for _, gid := range gids {
 			delete(m.list.marked, gid)
 		}
-		m.status = fmt.Sprintf("このグループの %d 件の印を外しました", len(gids))
+		m.status = tBulkGroupUnmarked.N(m.lang, len(gids), len(gids))
 		return nil
 	}
 	if m.list.marked == nil {
@@ -272,7 +281,7 @@ func (m *Model) toggleMarkGroup() tea.Cmd {
 	for _, gid := range gids {
 		m.list.marked[gid] = true
 	}
-	m.status = fmt.Sprintf("このグループの %d 件に印を付けました", len(gids))
+	m.status = tBulkGroupMarked.N(m.lang, len(gids), len(gids))
 	return nil
 }
 
@@ -291,7 +300,7 @@ func (m *Model) toggleMarkAll() tea.Cmd {
 	}
 	if all {
 		m.list.marked = nil
-		m.status = "印をすべて外しました"
+		m.status = tBulkUnmarkedAll.In(m.lang)
 		return nil
 	}
 	if m.list.marked == nil {
@@ -300,7 +309,7 @@ func (m *Model) toggleMarkAll() tea.Cmd {
 	for _, gid := range gids {
 		m.list.marked[gid] = true
 	}
-	m.status = fmt.Sprintf("%d 件に印を付けました", len(gids))
+	m.status = tBulkMarked.N(m.lang, len(gids), len(gids))
 	return nil
 }
 
@@ -310,7 +319,7 @@ func (m *Model) clearMarks() bool {
 		return false
 	}
 	m.list.marked = nil
-	m.status = "印をすべて外しました"
+	m.status = tBulkUnmarkedAll.In(m.lang)
 	return true
 }
 
@@ -349,7 +358,7 @@ func (m *Model) handleBulkKey(key string) (tea.Model, tea.Cmd) {
 		return m, m.runBulk(plan)
 	case "n", "N", "esc", "q", "ctrl+g":
 		m.bulkAsk = nil
-		m.status = "取り消しました"
+		m.status = tCancelled.In(m.lang)
 	}
 	return m, nil // other keys: keep asking
 }
@@ -359,20 +368,20 @@ func (m *Model) bulkFooter() (string, bool) {
 	if m.bulkAsk == nil {
 		return "", false
 	}
-	p, note := m.bulkAsk, ""
-	if p.skipped > 0 && p.already != "" {
-		note = fmt.Sprintf("（%d 件はすでに%s）", p.skipped, p.already)
+	p, l := m.bulkAsk, m.lang
+	s := p.question(len(p.tasks))
+	if p.skipped > 0 && p.already != nil {
+		s += tBulkNote.F(l, p.already(p.skipped))
 	}
 	if p.deskSkipped > 0 {
-		note += "（" + fmt.Sprintf(deskSkipped, p.deskSkipped) + "）"
+		s += tBulkNote.F(l, tBulkDeskSkipped.N(l, p.deskSkipped, p.deskSkipped))
 	}
-	note += mixedNote(p.tasks)
-	return fmt.Sprintf("%d 件%s%s (y/n)", len(p.tasks), p.question, note), true
+	return s + mixedNote(l, p.tasks) + " (y/n)", true
 }
 
 // mixedNote says, of a change to Asana's and local-only tasks together (Issue #151), how
 // many of each: what is sent and what is not.
-func mixedNote(tasks []readmodel.TaskSummary) string {
+func mixedNote(l i18n.Lang, tasks []readmodel.TaskSummary) string {
 	local, asana := 0, 0
 	for _, t := range tasks {
 		switch {
@@ -385,7 +394,7 @@ func mixedNote(tasks []readmodel.TaskSummary) string {
 	if local == 0 || asana == 0 || local+asana != len(tasks) {
 		return ""
 	}
-	return fmt.Sprintf("（Asana %d 件 (送ります)・手元 %d 件 (送りません)）", asana, local)
+	return tBulkMixed.F(l, asana, local)
 }
 
 // runBulk writes the change to each task of plan, one by one; a task that fails does not
@@ -395,7 +404,7 @@ func (m *Model) runBulk(plan *bulkPlan) tea.Cmd {
 		return plan.whole(m, plan.tasks)
 	}
 	apply := plan.apply(m, m.deps.Now())
-	ctx, st := m.ctx, m.deps.App
+	ctx, st, l := m.ctx, m.deps.App, m.lang
 	return func() tea.Msg {
 		// the entries as they were, to tell those this change made or joined (Issue #102)
 		before := map[int64]outbox.Op{}
@@ -409,7 +418,7 @@ func (m *Model) runBulk(plan *bulkPlan) tea.Cmd {
 		failed := map[string]int{}
 		for _, t := range plan.tasks {
 			if err := apply(ctx, t); err != nil {
-				r := reasonKind(termsafe.String(err.Error()))
+				r := reasonKind(termsafe.String(i18n.Message(l, err)))
 				if failed[r] == 0 {
 					reasons = append(reasons, r)
 				}
@@ -418,9 +427,9 @@ func (m *Model) runBulk(plan *bulkPlan) tea.Cmd {
 			}
 			written[t.GID] = true
 		}
-		s := bulkResult(len(written), plan.done, reasons, failed)
+		s := bulkResult(l, plan.done(len(written)), reasons, failed)
 		if plan.deskSkipped > 0 {
-			s += "。" + fmt.Sprintf(deskSkipped, plan.deskSkipped)
+			s = tBulkResultDeskSkipped.N(l, plan.deskSkipped, s, plan.deskSkipped)
 		}
 		// a change that joins an entry in conflict is not sent until it is resolved; a
 		// conflict of another entry of the task (one this change did not touch) is not counted
@@ -432,7 +441,7 @@ func (m *Model) runBulk(plan *bulkPlan) tea.Cmd {
 				}
 			}
 			if n := len(conflicted); n > 0 {
-				s += fmt.Sprintf("（%d 件は競合中のため、解決するまで送られません）", n)
+				s += tBulkConflicted.N(l, n, n)
 			}
 		}
 		return writeDoneMsg{status: s}
@@ -450,29 +459,37 @@ func touched(before map[int64]outbox.Op, op outbox.Op) bool {
 // The parts of a reason that differ from task to task (a gid, a date), so that the tasks
 // failing for one reason are counted together.
 var (
-	reasonGID  = regexp.MustCompile(`タスク \S+ は`)
+	reasonGID  = [...]*regexp.Regexp{i18n.Ja: gidPattern(i18n.Ja), i18n.En: gidPattern(i18n.En)}
 	reasonDate = regexp.MustCompile(`\s*\(\d{4}-\d{2}-\d{2}\)\s*`)
 )
 
-// reasonKind is the reason r without what differs from task to task.
-func reasonKind(r string) string {
-	return reasonDate.ReplaceAllString(reasonGID.ReplaceAllString(r, "タスクは"), "")
+// gidPattern finds the gid of the errors' "タスク %s は" (store, app) in l.
+func gidPattern(l i18n.Lang) *regexp.Regexp {
+	before, after, _ := strings.Cut(tBulkReasonGID.In(l), "%s")
+	return regexp.MustCompile(regexp.QuoteMeta(before) + `\S+` + regexp.QuoteMeta(after))
 }
 
-// bulkResult is the status line after a bulk change: "3 件を完了にしました。2 件は変更
-// できませんでした: 理由 (2 件)".
-func bulkResult(ok int, done string, reasons []string, failed map[string]int) string {
-	s := fmt.Sprintf("%d 件%s", ok, done)
+// reasonKind is the reason r without what differs from task to task.
+func reasonKind(r string) string {
+	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
+		r = reasonGID[l].ReplaceAllString(r, tBulkReasonTask.In(l))
+	}
+	return reasonDate.ReplaceAllString(r, "")
+}
+
+// bulkResult is the status line after a bulk change: done ("3 件を完了にしました"), then
+// the tasks not changed ("2 件は変更できませんでした: 理由 (2 件)").
+func bulkResult(l i18n.Lang, done string, reasons []string, failed map[string]int) string {
 	if len(reasons) == 0 {
-		return s
+		return done
 	}
 	n := 0
 	parts := make([]string, len(reasons))
 	for i, r := range reasons {
 		n += failed[r]
-		parts[i] = fmt.Sprintf("%s (%d 件)", r, failed[r])
+		parts[i] = tBulkReason.N(l, failed[r], r, failed[r])
 	}
-	return s + fmt.Sprintf("。%d 件は変更できませんでした: %s", n, strings.Join(parts, " / "))
+	return tBulkFailed.N(l, n, done, n, strings.Join(parts, " / "))
 }
 
 // --- the changes ---
@@ -487,14 +504,23 @@ func (m *Model) bulkComplete(tasks []readmodel.TaskSummary) tea.Cmd {
 		}
 	}
 	done := len(open) > 0
-	plan := &bulkPlan{tasks: open, question: "を完了にします", done: "を完了にしました", already: "完了"}
+	plan := m.completePlan(done)
+	plan.tasks = open
 	if !done {
 		plan.tasks = tasks
-		plan.question = "を未完了に戻します"
-		plan.done = "を未完了に戻しました"
 	}
 	plan.apply = updateAll(app.TaskUpdate{Completed: &done})
 	return m.ask(plan, len(tasks), "")
+}
+
+// completePlan is the plan that completes the marked tasks (done) or reopens them, without
+// its tasks and its change.
+func (m *Model) completePlan(done bool) *bulkPlan {
+	l := m.lang
+	if done {
+		return &bulkPlan{question: counted(tBulkAskComplete, l), done: counted(tBulkDidComplete, l), already: counted(tBulkAlreadyComplete, l)}
+	}
+	return &bulkPlan{question: counted(tBulkAskReopen, l), done: counted(tBulkDidReopen, l), already: counted(tBulkAlreadyOpen, l)}
 }
 
 // updateAll applies u to each task with the task use case (as updateTask does).
@@ -513,7 +539,7 @@ func updateAll(u app.TaskUpdate) func(*Model, time.Time) func(context.Context, r
 func (m *Model) bulkMove(tasks []readmodel.TaskSummary) tea.Cmd {
 	project := m.bulkProject(tasks)
 	if project == "" {
-		m.status = "どのプロジェクトのセクションに移動するか決められません（プロジェクトを開いてから選んでください）"
+		m.status = tBulkNoProject.In(m.lang)
 		return nil
 	}
 	var sections []readmodel.SectionView
@@ -524,10 +550,11 @@ func (m *Model) bulkMove(tasks []readmodel.TaskSummary) tea.Cmd {
 		}
 	}
 	if len(sections) == 0 {
-		m.status = "このプロジェクトにはセクションがありません"
+		m.status = tBulkNoSections.In(m.lang)
 		return nil
 	}
-	p := &picker{kind: pickSection, title: fmt.Sprintf("%d 件の移動先のセクション（%s）", len(tasks), name), project: project, bulk: tasks}
+	p := &picker{kind: pickSection, project: project}
+	p.setBulk(tasks, tBulkSectionTitle, m.lang, name)
 	for _, s := range sections {
 		p.items = append(p.items, pickerItem{label: s.Name, value: s.GID})
 	}
@@ -547,25 +574,19 @@ func (m *Model) bulkAssignee(tasks []readmodel.TaskSummary) tea.Cmd {
 func (m *Model) showBulkAssignee(msg bulkUsersMsg) {
 	// the list may have been reloaded while the members were read
 	if msg.tasks = stillShown(msg.tasks, m.shownTasks()); len(msg.tasks) == 0 {
-		m.status = "対象のタスクが一覧から見えなくなったので取り消しました"
+		m.status = tBulkGone.In(m.lang)
 		return
 	}
 	me, _ := m.deps.App.Query().MeGID(m.ctx)
-	p := &picker{kind: pickAssignee, title: fmt.Sprintf("%d 件の担当者", len(msg.tasks)), bulk: msg.tasks}
-	for _, u := range msg.users {
-		label := u.Name
-		if u.GID == me {
-			label += "（自分）"
-		}
-		p.items = append(p.items, pickerItem{label: label, value: u.GID})
-	}
-	p.items = append(p.items, pickerItem{label: "（未割り当て）"})
+	p := &picker{kind: pickAssignee, items: m.assigneeItems(msg.users, me)}
+	p.setBulk(msg.tasks, tBulkAssigneeTitle, m.lang)
 	m.picker = p
 }
 
 // bulkDue chooses the due date of the marked tasks (the same choices as for one task).
 func (m *Model) bulkDue(tasks []readmodel.TaskSummary) tea.Cmd {
-	m.picker = &picker{kind: pickDue, title: fmt.Sprintf("%d 件の期日", len(tasks)), items: dueItems(m.deps.Now()), bulk: tasks}
+	m.picker = &picker{kind: pickDue, items: dueItems(m.deps.Now())}
+	m.picker.setBulk(tasks, tBulkDueTitle, m.lang)
 	return nil
 }
 
@@ -579,17 +600,17 @@ func (m *Model) bulkPicked(p *picker, item pickerItem) tea.Cmd {
 				move = append(move, t)
 			}
 		}
-		project, section := p.project, item.value
-		return m.ask(&bulkPlan{tasks: move, question: "を「" + item.label + "」に移動します",
-			done: "を「" + item.label + "」に移動しました", already: "「" + item.label + "」にある",
+		project, section, l, name := p.project, item.value, m.lang, item.label
+		return m.ask(&bulkPlan{tasks: move, question: counted(tBulkAskMove, l, name),
+			done: counted(tBulkDidMove, l, name), already: counted(tBulkAlreadyIn, l, name),
 			apply: func(m *Model, now time.Time) func(context.Context, readmodel.TaskSummary) error {
 				sections := m.sections(now)
 				return func(ctx context.Context, t readmodel.TaskSummary) error {
 					return sections.MoveHere(ctx, t.GID, project, section)
 				}
-			}}, len(p.bulk), "すべてすでに「"+item.label+"」にあります")
+			}}, len(p.bulk), tBulkAllIn.F(l, name))
 	case pickAssignee:
-		label := strings.TrimSuffix(item.label, "（自分）")
+		label, l := item.name, m.lang
 		var change []readmodel.TaskSummary
 		for _, t := range p.bulk {
 			current := ""
@@ -601,9 +622,9 @@ func (m *Model) bulkPicked(p *picker, item pickerItem) tea.Cmd {
 			}
 		}
 		user := item.value
-		return m.ask(&bulkPlan{tasks: change, question: "の担当者を " + label + " にします",
-			done: "の担当者を " + label + " にしました", already: "担当者が " + label, apply: updateAll(app.TaskUpdate{Assignee: &user})},
-			len(p.bulk), "すべてすでに担当者が "+label+" です")
+		return m.ask(&bulkPlan{tasks: change, question: counted(tBulkAskAssign, l, label),
+			done: counted(tBulkDidAssign, l, label), already: counted(tBulkAlreadyAssigned, l, label), apply: updateAll(app.TaskUpdate{Assignee: &user})},
+			len(p.bulk), tBulkAllAssigned.F(l, label))
 	case pickDue:
 		if item.value == "?" {
 			m.openPrompt(promptDue)
@@ -623,20 +644,15 @@ func (m *Model) askDue(tasks []readmodel.TaskSummary, due string) tea.Cmd {
 			change = append(change, t)
 		}
 	}
-	label, already := "期日を "+longDue(m.lang, due, "")+" に", "期日が "+longDue(m.lang, due, "")
+	l, date := m.lang, longDue(m.lang, due, "")
+	plan := &bulkPlan{tasks: change, question: counted(tBulkAskDue, l, date), done: counted(tBulkDidDue, l, date),
+		already: counted(tBulkAlreadyDue, l, date), apply: updateAll(app.TaskUpdate{Due: &due})}
+	unchanged := tBulkAllDue.F(l, date)
 	if due == "" {
-		label, already = "期日をなしに", "期日がない"
+		plan.question, plan.done, plan.already = counted(tBulkAskNoDue, l), counted(tBulkDidNoDue, l), counted(tBulkAlreadyNoDue, l)
+		unchanged = tBulkAllNoDue.In(l)
 	}
-	return m.ask(&bulkPlan{tasks: change, question: "の" + label + "します", done: "の" + label + "しました", already: already,
-		apply: updateAll(app.TaskUpdate{Due: &due})}, len(tasks), unchangedText(already, "期日がない", "すべてすでに期日がありません"))
-}
-
-// unchangedText is "すべてすでに<already>です", or none when already is the "none" state.
-func unchangedText(already, noneState, none string) string {
-	if already == noneState {
-		return none
-	}
-	return "すべてすでに" + already + "です"
+	return m.ask(plan, len(tasks), unchanged)
 }
 
 // sectionIn is the section of project that t is in ("" if none).
@@ -652,7 +668,7 @@ func sectionIn(t readmodel.TaskSummary, project string) string {
 func (m *Model) updateBulk(msg tea.Msg) (tea.Cmd, bool) {
 	if msg, ok := msg.(bulkUsersMsg); ok {
 		if msg.err != nil {
-			m.status = "メンバーを読み込めませんでした: " + termsafe.String(msg.err.Error())
+			m.status = tWriteUsersError.F(m.lang, termsafe.String(i18n.Message(m.lang, msg.err)))
 		} else {
 			m.showBulkAssignee(msg)
 		}

@@ -214,7 +214,7 @@ func TestDeskCommentTooLongIsKept(t *testing.T) {
 	kept("長長末尾")
 
 	path := filepath.Join(t.TempDir(), "c.md")
-	if err := os.WriteFile(path, []byte(commentTemplate+long), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(commentTemplate(i18n.Ja)+long), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	h.run(h.m.applyComment(commentDoneMsg{gid: task, path: path}))

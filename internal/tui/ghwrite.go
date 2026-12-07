@@ -382,13 +382,14 @@ func (m *Model) changeGitHubField(items []readmodel.TaskSummary, f readmodel.Git
 		what = "を " + oneLine(said) + " にします"
 	}
 	question := func(n int) string {
-		q := fmt.Sprintf("の %s %s。GitHub に %d 件の変更を送ります (約 %d 秒)", oneLine(f.Name), what, n, (n+9)/10)
+		// TODO(#184 段 9): a pair with the count (bulkPlan's question says it whole)
+		q := fmt.Sprintf("%d 件の %s %s。GitHub に %d 件の変更を送ります (約 %d 秒)", n, oneLine(f.Name), what, n, (n+9)/10)
 		if skipped > 0 {
 			q += fmt.Sprintf("（Asana の %d 件は飛ばします）", skipped)
 		}
 		return q
 	}
-	m.bulkAsk = &bulkPlan{question: question(len(items)), tasks: items, recount: question,
+	m.bulkAsk = &bulkPlan{question: question, tasks: items,
 		whole: func(m *Model, tasks []readmodel.TaskSummary) tea.Cmd { return m.setGitHubFields(changes(tasks)) }}
 	return nil
 }

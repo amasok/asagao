@@ -3,6 +3,8 @@ package tui
 import (
 	"context"
 	"os"
+
+	"github.com/amasok/asagao/internal/i18n"
 	"path/filepath"
 	"testing"
 	"time"
@@ -28,7 +30,7 @@ func TestTUICommentAndStatusUseTheTimeOfTheKeyPress(t *testing.T) {
 	}
 	cmds := []tea.Cmd{
 		m.addComment("t1", "a"),
-		m.applyComment(commentDoneMsg{gid: "t2", path: write("c.md", commentTemplate+"b")}),
+		m.applyComment(commentDoneMsg{gid: "t2", path: write("c.md", commentTemplate(i18n.Ja)+"b")}),
 		m.applyStatus(statusEditDoneMsg{project: "p1", path: write("s.md", "---\nstatus: on_track\ntitle: 週報\n---\n\nc")}),
 	}
 	cur = pressed.Add(time.Hour)

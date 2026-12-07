@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -109,7 +108,7 @@ func (m *Model) startSubtask() tea.Cmd {
 		return nil
 	}
 	m.openPrompt(promptSubtask)
-	m.prompt.input.Prompt = "サブタスク（" + truncateRunes(t.Name, 20) + "）: "
+	m.prompt.input.Prompt = tSubtaskPrompt.F(m.lang, truncateRunes(t.Name, 20))
 	m.prompt.subtaskParent = t.GID
 	// Under an Asana task, tab makes it a local-only subtask (Issue #151 段 2).
 	if !t.Place.IsDesk() && t.GitHub == nil && placeable(t.GID) {
@@ -125,9 +124,9 @@ func (m *Model) createSubtask(parent, input string) tea.Cmd {
 	m.list.expanded[parent] = true           // show the new subtask under its parent
 	keep := m.inDetail()                     // in the detail view, stay on the parent
 	if m.prompt.canLocal && m.prompt.local { // tab: a local-only subtask of the Asana task
-		return m.quickCreate(input, m.deps.Now(), app.CreateHereInput{Parent: parent, Local: true}, "", deskAddedHere, true)
+		return m.quickCreate(input, m.deps.Now(), app.CreateHereInput{Parent: parent, Local: true}, "", m.deskAddedHere(), true)
 	}
-	return m.quickCreate(input, m.deps.Now(), app.CreateHereInput{Parent: parent}, "", "サブタスクを追加しました: ", keep)
+	return m.quickCreate(input, m.deps.Now(), app.CreateHereInput{Parent: parent}, "", tSubtaskAdded.In(m.lang), keep)
 }
 
 func truncateRunes(s string, n int) string {
@@ -165,29 +164,33 @@ func (m *Model) showAssigneePicker(users []readmodel.UserRef) {
 	if t.Assignee != nil {
 		current = t.Assignee.GID
 	}
-	p := &picker{kind: pickAssignee, title: "担当者（" + truncateRunes(t.Name, 30) + "）", task: *t}
-	for _, u := range users {
-		label := u.Name
-		if u.GID == me {
-			label += "（自分）"
-		}
-		item := pickerItem{label: label, value: u.GID}
-		if u.GID == current {
-			item.hint = "現在"
+	p := &picker{kind: pickAssignee, title: tAssigneeTitle.F(m.lang, truncateRunes(t.Name, 30)), task: *t}
+	for _, item := range m.assigneeItems(users, me) {
+		if item.value == current {
+			item.hint = tCurrent.In(m.lang)
 			p.cursor = len(p.items)
 		}
 		p.items = append(p.items, item)
 	}
-	unassigned := pickerItem{label: "（未割り当て）"}
-	if current == "" {
-		unassigned.hint = "現在"
-		p.cursor = len(p.items)
-	}
-	p.items = append(p.items, unassigned)
 	m.picker = p
 }
 
-func (m *Model) assign(t readmodel.TaskSummary, userGID, label string) tea.Cmd {
-	label = strings.TrimSuffix(label, "（自分）")
-	return m.updateTask(t, app.TaskUpdate{Assignee: &userGID}, "担当者を変更しました: "+t.Name+" → "+label)
+// assigneeItems are the members to choose an assignee from (me marked), then unassigned.
+// The name of an item is the member's name, without the mark.
+func (m *Model) assigneeItems(users []readmodel.UserRef, me string) []pickerItem {
+	var items []pickerItem
+	for _, u := range users {
+		label := u.Name
+		if u.GID == me {
+			label = tSelfMark.F(m.lang, u.Name)
+		}
+		items = append(items, pickerItem{label: label, value: u.GID, name: u.Name})
+	}
+	none := tUnassigned.In(m.lang)
+	return append(items, pickerItem{label: none, name: none})
+}
+
+// assign sets the assignee of t to userGID, named name.
+func (m *Model) assign(t readmodel.TaskSummary, userGID, name string) tea.Cmd {
+	return m.updateTask(t, app.TaskUpdate{Assignee: &userGID}, tAssigneeChanged.F(m.lang, t.Name, name))
 }

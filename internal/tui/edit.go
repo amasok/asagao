@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/rich"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/richtext"
 )
@@ -35,24 +35,13 @@ type taskDoc struct {
 	Local bool
 }
 
-const editHelp = `# asagao: 保存してエディタを閉じると Asana に反映します（変えた項目だけ）。
-# due: YYYY-MM-DD / today / tomorrow / +3d、空欄で期日なし
-# assignee: me / メンバーの名前、空欄で未割り当て
-# completed: true / false
-# 本文はマークダウンで書けます。画像は ![画像](asana:ID) の行を残してください。`
-
-// editHelpLocal is editHelp for a local-only task.
-const editHelpLocal = `# asagao: 保存してエディタを閉じると手元に保存します（Asana には送りません。変えた項目だけ）。
-# due: YYYY-MM-DD / today / tomorrow / +3d、空欄で期日なし
-# completed: true / false
-# 本文はマークダウンで書けます。`
-
-func (d taskDoc) String() string {
+// Text is the file of d, its help in l (the lines of # are not read back).
+func (d taskDoc) Text(l i18n.Lang) string {
 	var b strings.Builder
 	if d.Local {
-		b.WriteString("---\n" + editHelpLocal + "\n")
+		b.WriteString("---\n" + tEditHelpLocal.In(l) + "\n")
 	} else {
-		b.WriteString("---\n" + editHelp + "\n")
+		b.WriteString("---\n" + tEditHelp.In(l) + "\n")
 	}
 	fmt.Fprintf(&b, "name: %s\n", d.Name)
 	fmt.Fprintf(&b, "due: %s\n", d.Due)
@@ -76,7 +65,7 @@ func parseTaskDoc(s string) (taskDoc, error) {
 	var d taskDoc
 	lines := strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
 	if len(lines) == 0 || strings.TrimSpace(lines[0]) != "---" {
-		return d, errors.New("先頭の --- が見つかりません")
+		return d, i18n.Errorf(tEditNoStart)
 	}
 	end := -1
 	for i := 1; i < len(lines); i++ {
@@ -86,7 +75,7 @@ func parseTaskDoc(s string) (taskDoc, error) {
 		}
 	}
 	if end < 0 {
-		return d, errors.New("項目の終わりの --- が見つかりません")
+		return d, i18n.Errorf(tEditNoEnd)
 	}
 	seen := map[string]bool{}
 	for _, l := range lines[1:end] {
@@ -95,7 +84,7 @@ func parseTaskDoc(s string) (taskDoc, error) {
 		}
 		key, value, ok := strings.Cut(l, ":")
 		if !ok {
-			return d, fmt.Errorf("読めない行があります: %q", l)
+			return d, i18n.Errorf(tEditBadLine, l)
 		}
 		key, value = strings.TrimSpace(key), strings.TrimSpace(value)
 		seen[key] = true
@@ -108,20 +97,21 @@ func parseTaskDoc(s string) (taskDoc, error) {
 			d.Assignee = value
 		case "completed":
 			switch strings.ToLower(value) {
+			// 完了 / 未完了 are read in either language (input words, design 3.1)
 			case "true", "yes", "x", "完了":
 				d.Completed = true
 			case "false", "no", "", "未完了":
 			default:
-				return d, fmt.Errorf("completed は true か false で書いてください: %q", value)
+				return d, i18n.Errorf(tEditBadCompleted, value)
 			}
 		case "section":
 			d.Section, d.HasSection = value, true
 		default:
-			return d, fmt.Errorf("知らない項目です: %q", key)
+			return d, i18n.Errorf(tEditBadKey, key)
 		}
 	}
 	if !seen["name"] || d.Name == "" {
-		return d, errors.New("name（タスク名）が空です")
+		return d, i18n.Errorf(tEditNoName)
 	}
 	d.Body = strings.TrimSpace(strings.Join(lines[end+1:], "\n"))
 	return d, nil
@@ -191,10 +181,10 @@ type (
 
 func (m *Model) editTask(gid string) tea.Cmd {
 	if m.deps.RunEditor == nil {
-		m.status = "エディタを起動できません"
+		m.status = tEditNoEditor.In(m.lang)
 		return nil
 	}
-	st := m.deps.App
+	st, l := m.deps.App, m.lang
 	syncer := m.attachments(false) // offline: cached images only
 	return func() tea.Msg {
 		r, err := st.Query().ReadTask(m.ctx, gid) // a local-only task too
@@ -214,23 +204,36 @@ func (m *Model) editTask(gid string) tea.Cmd {
 			}
 		}
 		doc := docFor(m.ctx, st, d, func(img string) string { return paths[img] })
-		path, err := writeTemp("asagao-task-*.md", doc.String())
+		path, err := writeTemp("asagao-task-*.md", doc.Text(l))
 		return editReadyMsg{gid: gid, path: path, original: doc, changedAt: d.ChangedAt, err: err}
 	}
 }
 
 func (m *Model) editComment(gid string) tea.Cmd {
 	if m.deps.RunEditor == nil {
-		m.status = "エディタを起動できません"
+		m.status = tEditNoEditor.In(m.lang)
 		return nil
 	}
+	template := commentTemplate(m.lang)
 	return func() tea.Msg {
-		path, err := writeTemp("asagao-comment-*.md", commentTemplate)
+		path, err := writeTemp("asagao-comment-*.md", template)
 		return commentReadyMsg{gid: gid, path: path, err: err}
 	}
 }
 
-const commentTemplate = "<!-- asagao: コメントをマークダウンで書いて保存してください。空のまま閉じると取り消します。 -->\n\n"
+// commentTemplate is the head of a comment's file in l; it is taken off (in either
+// language) when the file is read back (stripCommentTemplate).
+func commentTemplate(l i18n.Lang) string { return tCommentTemplate.In(l) + "\n\n" }
+
+// stripCommentTemplate is the comment written in s, without the head of the file.
+func stripCommentTemplate(s string) string {
+	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
+		if t := tCommentTemplate.In(l); strings.Contains(s, t) {
+			return strings.TrimSpace(strings.Replace(s, t, "", 1))
+		}
+	}
+	return strings.TrimSpace(s)
+}
 
 func writeTemp(pattern, content string) (string, error) {
 	f, err := os.CreateTemp("", pattern)
@@ -246,7 +249,7 @@ func (m *Model) updateEdit(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case editReadyMsg:
 		if msg.err != nil {
-			m.status = "編集を開始できませんでした: " + msg.err.Error()
+			m.status = tEditStartError.F(m.lang, i18n.Message(m.lang, msg.err))
 			return nil, true
 		}
 		return m.deps.RunEditor(msg.path, func(err error) tea.Msg {
@@ -256,7 +259,7 @@ func (m *Model) updateEdit(msg tea.Msg) (tea.Cmd, bool) {
 		return m.applyEdit(msg), true
 	case commentReadyMsg:
 		if msg.err != nil {
-			m.status = "編集を開始できませんでした: " + msg.err.Error()
+			m.status = tEditStartError.F(m.lang, i18n.Message(m.lang, msg.err))
 			return nil, true
 		}
 		return m.deps.RunEditor(msg.path, func(err error) tea.Msg {
@@ -271,7 +274,7 @@ func (m *Model) updateEdit(msg tea.Msg) (tea.Cmd, bool) {
 // applyEdit reads the edited file and queues the changes.
 func (m *Model) applyEdit(msg editDoneMsg) tea.Cmd {
 	if msg.err != nil {
-		m.status = "エディタがエラーで終了しました: " + msg.err.Error()
+		m.status = tEditEditorError.F(m.lang, i18n.Message(m.lang, msg.err))
 		return nil
 	}
 	data, err := os.ReadFile(msg.path)
@@ -281,7 +284,7 @@ func (m *Model) applyEdit(msg editDoneMsg) tea.Cmd {
 	}
 	doc, err := parseTaskDoc(string(data))
 	if err != nil {
-		m.status = "編集内容を読めませんでした（" + err.Error() + "）。内容は " + msg.path + " に残っています"
+		m.status = tEditUnreadable.F(m.lang, i18n.Message(m.lang, err), msg.path)
 		return nil
 	}
 	if app.Can(msg.gid, capability.OpEditKeepsFile) { // the file is kept until it is saved (desksend.go)
@@ -290,7 +293,7 @@ func (m *Model) applyEdit(msg editDoneMsg) tea.Cmd {
 	os.Remove(msg.path)
 	orig := msg.original
 	now, gid := m.deps.Now(), msg.gid
-	tasks, sections := m.tasks(now), m.sections(now)
+	tasks, sections, l := m.tasks(now), m.sections(now), m.lang
 	return func() tea.Msg {
 		ctx := m.ctx
 		var in app.UpdateTaskInput
@@ -329,15 +332,16 @@ func (m *Model) applyEdit(msg editDoneMsg) tea.Cmd {
 			return writeDoneMsg{err: err}
 		}
 		if u.Count() == 0 && !moved {
-			return statusMsg("変更はありません")
+			return statusMsg(tEditNoChange.In(l))
 		}
-		return writeDoneMsg{status: fmt.Sprintf("タスクを更新しました（%d 項目）", u.Count()+btoi(moved))}
+		n := u.Count() + btoi(moved)
+		return writeDoneMsg{status: tEditUpdated.N(l, n, n)}
 	}
 }
 
 func (m *Model) applyComment(msg commentDoneMsg) tea.Cmd {
 	if msg.err != nil {
-		m.status = "エディタがエラーで終了しました: " + msg.err.Error()
+		m.status = tEditEditorError.F(m.lang, i18n.Message(m.lang, msg.err))
 		return nil
 	}
 	data, err := os.ReadFile(msg.path)
@@ -346,20 +350,20 @@ func (m *Model) applyComment(msg commentDoneMsg) tea.Cmd {
 		return nil
 	}
 	os.Remove(msg.path)
-	text := strings.TrimSpace(strings.Replace(string(data), strings.TrimSpace(commentTemplate), "", 1))
+	text := stripCommentTemplate(string(data))
 	if msg.story != "" {
 		return m.applyCommentEdit(msg, text)
 	}
 	if text == "" {
-		m.status = "コメントを取り消しました"
+		m.status = tEditCommentCancelled.In(m.lang)
 		return nil
 	}
-	comments, gid := m.comments(m.deps.Now()), msg.gid
+	comments, gid, l := m.comments(m.deps.Now()), msg.gid, m.lang
 	return func() tea.Msg {
 		if _, err := comments.Add(m.ctx, gid, text); err != nil {
 			return writeDoneMsg{err: deskKeepTyped(err, text, "asagao-comment-*.md")}
 		}
-		return writeDoneMsg{status: "コメントしました"}
+		return writeDoneMsg{status: tWriteCommented.In(l)}
 	}
 }
 
