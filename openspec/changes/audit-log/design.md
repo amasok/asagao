@@ -9,7 +9,7 @@
 
 ## 0. 方針
 
-1. **入り口でなく、積む所と送る所で記録する。** 積むのは store の outbox の書き込み (`saveOp`) に集まり、送るのは `internal/sync` と `internal/ghsync` の push に集まっている。入り口ごとに書くと、TUI・CLI・MCP のどれかで書き漏れる。入り口がするのは「だれが・どの道具で」を ctx に載せることだけにする。
+1. **入り口でなく、積む所と送る所で記録する。** 積むのは store の outbox の書き込み (`saveOp`) に集まり、送った結果は push が使う store のポート (`CompleteOp`・`MarkOpFailed` など) に集まっている。入り口ごとに書くと、TUI・CLI・MCP のどれかで書き漏れる。入り口がするのは「だれが・どの道具で」を ctx に載せることだけにする。
 2. **積んだときと送ったときの両方を残す。** 積んだときにしか「だれが・どの道具で」は分からず、送ったときにしか「Asana・GitHub に届いたか」は分からない。オフラインで積んで翌日に別のプロセスが送ることもある。2 つの行は outbox の番号 `op` と積んだ時刻 `queued_at` で結ぶ (2 章)。
 3. **記録が書けなくても、書き込みは止めない。** 記録は後から確かめるためのもので、書き込みの可否を決める仕組みではない。書けなかったことは入り口で知らせる (5 章)。
 4. **記録は asagao の中から読まない。** MCP の道具も CLI の命令も足さない。エージェントの書いた文がファイルに入るが、それをモデルに戻す道はない。
@@ -19,14 +19,14 @@
 ```toml
 # config.toml
 [audit]
-file = "~/asagao-audit.jsonl"   # 絶対パスか ~/ で始まるパス。空なら記録しない (既定)
+file = "~/.local/state/asagao/audit.jsonl"   # 絶対パスか ~/ で始まるパス。空なら記録しない (既定)
 text = "cut"                     # 長い文の扱い: cut (既定) | hide | full (3 章)
 ```
 
 - **設定で決め、起動の引数 (`--audit-log`) にはしない。** 送るのは push のロックを取ったプロセスで、MCP が積んだ変更を TUI の定期の同期が送ることがよくある。引数だと、そのプロセスが記録しないため、MCP の行に「送れた」の行が対にならない。設定ならどのプロセスも同じファイルに書く (決めることの 1)。
-- 設定は書き込みのたびに読み直す (ファイルの更新時刻が変わったときだけ読む。`[local] agent_send` と同じ考え)。TUI や MCP を起動したまま `[audit]` を足しても、次の書き込みから記録する。
-- 設定が壊れて読めないときは、最後に読めた値を使い、入り口で 1 回知らせる。初めから読めないときは記録しない (入り口はそもそも起動できない。今のまま)。
-- `file` の置き換え: `~/` だけをホームに置き換える。相対パス・`~user`・環境変数は断る (起動のときと、読み直したときに知らせる)。
+- 設定は記録を書くたびに読み直す (`[local] agent_send` を読み直す `reloadAgentSend` と同じく、毎回読む)。TUI や MCP を起動したまま `[audit]` を足しても、次の書き込みから記録する。
+- `[audit]` の値の確かめは `config.validate` に入れない (入れると `Load` が失敗し、3 つの入り口が起動できなくなる)。`audit.Log` が読むときに確かめ、だめなら記録せずに入り口で知らせる (5 章)。設定ファイル全体が壊れて読めないときは、最後に読めた値を使って知らせる。
+- `file` の置き換え: `~/` だけをホームに置き換える。相対パス・`~user`・環境変数は使えないとして知らせる。フォルダは作らない (docs に `mkdir -p ~/.local/state/asagao` を書く)。
 - 環境変数では有効にも無効にもしない。エージェントが自分の環境を選べるため。
 - `asagao mcp --read-only` は書き込みの道具がないので、積む行も断る行も出ない。同期の push も止まっているので送る行も出ない (今のまま)。
 
@@ -38,46 +38,13 @@ text = "cut"                     # 長い文の扱い: cut (既定) | hide | ful
 |---|---|---|
 | `queued` | store が outbox に 1 件を入れた・既存の 1 件に重ねた (fold) トランザクションが確定した直後 | 書き込んだ入り口 |
 | `result` | push が 1 件の行き先を決めた直後 (送れた・競合・失敗・捨てた)。直接送る書き込みは送った直後 | push のロックを取ったプロセス |
-| `refused` | 入り口の書き込みが、何も積まずにエラーで終わったとき | 書き込もうとした入り口 |
+| `refused` | Asana・GitHub に書く道具 (MCP・CLI) が、何も書かずにエラーで終わったとき | 書き込もうとした入り口 |
 
-### 2.1 `queued`
+2.1 `queued`・2.2 `result`・2.3 `refused`・2.4 欄ごとの前と後・2.6 プロセスの入り口は、分冊の design-record.md にある。要点:
 
-- store の outbox を書く関数 (`*Local` の仲間、`DeskSendTask`、`app` の `ghfields.go`・`desk_github.go` が使う GitHub の行の書き込み) の 1 回の呼び出しにつき 1 行。fold で既存の 1 件に重なっても、その呼び出しの分だけを書く (`changes` は「この書き込みの前」と「後」。2.4)。
-- ctx に記録の主 (`audit.Who{By, Tool}`) がないときは書かない。push の中の書き換え (作ったタスクの移動、照合のやり直し、`ReplaceLocalTaskGID` など) は利用者の書き込みではないので、`Pusher.Push`・`Syncer.Run`・ghsync の push は入り口で ctx から主を外す。
-- 入り口は主を ctx の根で載せる: MCP は `addTool` の包み (ReadOnlyHint のない道具だけ)、CLI は書き込みの命令 (cobra の `Annotations["asagao/write"]`) の `PersistentPreRunE`、TUI は書き込みの `tea.Cmd` を作る共通の関数。`archtest` で、`Annotations` のない CLI の命令と ReadOnlyHint のない MCP の道具から outbox に書けないことを確かめる (書き込みの命令に印を付け忘れると、主がなく記録されないため。テストで止める)。
-- トランザクションが失敗したら書かない (積んでいないので)。
-
-### 2.2 `result`
-
-`result` の値と、今のコードの決まる所:
-
-| result | 意味 | Asana (`internal/sync/push.go`) | GitHub (`internal/ghsync`) |
-|---|---|---|---|
-| `sent` | 届いた | `handleOutcome` の `err == nil` (follow-up は最後の 1 回だけ)、`startOnIgnored` (`note` 付き) | `answered`・`made`・`addToProject` の成功 |
-| `conflict` | 相手の値も変わっていた。利用者の解決待ち | `conflicted`、batch の `MarkOpConflict` | `MarkGitHubOpConflict` |
-| `failed` | 相手が断った。outbox に失敗として残る | `handleError` の `MarkOpFailed` | `requestFailed`・`sendFailed` の failed |
-| `discarded` | 送らずに outbox から消えた | `dropGone`・`DiscardRejectedSend`・`fieldBeforeChanged`・`WithdrawMilestone`・`dropped` (通知の既読) | `gone` |
-
-- **書かないもの**: 保留 (`holdBack`・`HoldOp`・`MarkOpVerify`) は次の push で同じ 1 件の行き先が決まるので、そのとき 1 行を書く。オフライン・429・ログイン切れで止まった分も同じ。
-- **利用者が捨てた・やり直した**: `outbox resolve` (CLI・MCP の `resolve_outbox`・TUI の outbox の画面、`app.Outbox.Resolve`) で捨てたら `result: "discarded"`・`reason.code: "user_discarded"`、その操作の主を `by` に書く。`retry`・`keep_local` は積み直しなので `queued` を 1 行 (`tool` は `resolve_outbox` など)。`reset` で消えた未送信は `discarded`・`reset` (件数の多い `reset` でも 1 件 1 行)。
-- **書く順**: Asana・GitHub が受けたら、まず記録を書き、そのあと store の完了 (`CompleteOp` など) をする。記録と store の間でプロセスが落ちると、次の push が照合して同じ 1 件にもう一度 `sent` を書く (二重)。逆の順だと、落ちたときに `sent` の行が無くなる (書き漏れ)。二重は `op`+`queued_at`+`result` で読み手が 1 つにまとめられるが、書き漏れは分からないので、二重の側に倒す。照合で「すでに届いていた」と分かったときは `"verified": true` を付ける。
-- **直接送る書き込み** (outbox を通らない): `app/online.go` の `NewProject`・`ArchiveProject`・`SetProjectMembers`・テンプレートからの作成、`desk_send.go` の手元のプロジェクトの作成 (`createProject`) と節の作成 (`EnsureSections`)、`asagao api` の `POST`・`PUT`・`DELETE`。送った直後に `result` を 1 行書く (`op` はなし)。`asagao api` は方法とパスだけを書く (クエリ文字列と本文は書かない。6 章)。
-- `by` は `result` では **送ったプロセスの入り口** (TUI の同期が送れば `tui`)。だれが書いたかは、同じ `op` の `queued` の行を見る。1 件に何人かが重ねたら、`queued` の行も何行かになる。
-
-### 2.3 `refused`
-
-今ある断り方の範囲で、入り口の書き込みが何も積まずにエラーで終わったら 1 行。2.1 と同じ包みが、呼び出しの間に `queued` を書いたかを数え、0 件でエラーなら `refused`、1 件以上でエラーなら書かない (積んだ分は `queued` に、送った分は `result` に出る)。
-
-- `reason.code` は、エラーの型から決める短い英語の値: `invalid_argument` (引数の誤り・日付の読み違いなど)、`too_large` (大きさの上限)、`not_found` (対象がキャッシュにない)、`agent_send_off` (`[local] agent_send = false`)、`confirm_mismatch` (#165 の項目の確認札の食い違い)、`plan` (プランで使えない)、`other`。今のエラーの型 (`app` の `StateError` など) から決まらないものは `other`。
-- `reason.message` はエラーの文 (6 章の決まりで切って、伏せる)。
-- MCP の SDK が引数の形 (JSON Schema) で断ったものは、道具の関数に届かないので書かない。CLI の引数の解析 (cobra のフラグの誤り) も書かない。
-
-### 2.4 欄ごとの前と後 (`changes`)
-
-- `queued`: 欄の名前ごとに `{"before": …, "after": …}`。`before` は書き込みの前のキャッシュの値 (今の `UpdateTaskLocal` が outbox の `base` に入れるのと同じ値)、`after` は新しい値。作る書き込みは `before` を出さない。消す書き込みは `after` を出さない。
-- `result`: outbox の 1 件の `base` と `payload` (fold で重なったあとの、実際に送ったもの) から作る。欄の名前は Asana・GitHub の API の名前でなく、outbox の payload の名前 (`name`・`due_on`・`notes`・`custom_fields.<gid>`・`text` など) にする。
-- 関係の書き込み (タグ・フォロワー・プロジェクト・依存) は `changes` でなく `item: {"gid","name"}` を書く。
-- 添付のアップロードは、ファイル名 (パスの最後だけ) と大きさだけ。手元のパスは書かない。
+- `queued` は store の `saveOp` 1 回につき 1 行。未送信の 1 件を手元の書き込みが消したら `discarded`・`superseded`。push の中の書き換えは `audit.Internal` の印で外す。
+- `result` は push が使う store のポートを包んで書き、記録を書いてから store を完了させる (二重はありうるが、書き漏れはない)。outbox を通らない書き込み (`OnlineWriter`・`DeskProjectAPI`・`asagao api`) も wire で包む。
+- `refused` は Asana・GitHub に書く道具だけ (MCP と CLI)。TUI は画面に断りが出るので書かない。
 
 ### 2.5 行の例
 
@@ -86,14 +53,14 @@ MCP の Claude Code が期日と説明を変え、オフラインで積み、あ
 ```json
 {"v":1,"ts":"2026-12-07T10:15:03.120+09:00","event":"queued","pid":4312,
  "by":"mcp:claude-code","tool":"update_task","place":"asana",
- "op":1832,"queued_at":"2026-12-07T01:15:03Z",
+ "call":"k3f9x0q2m7a1b8zc","op":1832,"queued_at":"2026-12-07T10:15:03+09:00",
  "target":{"kind":"task","gid":"1209876543210001","name":"API の設計"},
  "changes":{"due_on":{"before":"2026-12-10","after":"2026-12-12"},
             "notes":{"before":{"cut":"手順は次のとおり…","len":1840},
                      "after":{"cut":"手順は次のとおり (12/7 更新)…","len":1912}}}}
 {"v":1,"ts":"2026-12-07T13:02:41.008+09:00","event":"result","pid":3990,
- "by":"tui","tool":"push","place":"asana","result":"sent",
- "op":1832,"queued_at":"2026-12-07T01:15:03Z",
+ "by":"tui","tool":"push","place":"asana","result":"sent","attempts":1,
+ "op":1832,"queued_at":"2026-12-07T10:15:03+09:00",
  "target":{"kind":"task","gid":"1209876543210001","name":"API の設計"},
  "changes":{"due_on":{"before":"2026-12-10","after":"2026-12-12"},
             "notes":{"before":{"cut":"手順は次のとおり…","len":1840},
@@ -104,12 +71,12 @@ MCP の Claude Code が期日と説明を変え、オフラインで積み、あ
 
 ```json
 {"v":1,"ts":"2026-12-07T10:16:00.002+09:00","event":"refused","pid":4312,
- "by":"mcp:claude-code","tool":"send_comment_to_asana","place":"asana",
+ "by":"mcp:claude-code","tool":"send_comment_to_asana","place":"asana","call":"p0c4d8e2f6g1h5j9",
  "target":{"kind":"comment","gid":"desk:c-0192"},
  "reason":{"code":"agent_send_off","message":"An agent cannot send by itself: [local] agent_send is false"}}
 {"v":1,"ts":"2026-12-08T09:00:12.551+09:00","event":"result","pid":5120,
- "by":"cli","tool":"sync","place":"asana","result":"discarded",
- "op":1840,"queued_at":"2026-12-07T02:00:00Z",
+ "by":"cli","tool":"push","place":"asana","result":"discarded","attempts":1,
+ "op":1840,"queued_at":"2026-12-07T11:00:00+09:00",
  "target":{"kind":"task","gid":"1209876543210002","name":"古いタスク"},
  "reason":{"code":"gone","message":"the task was deleted in Asana"}}
 ```
@@ -122,21 +89,24 @@ MCP の Claude Code が期日と説明を変え、オフラインで積み、あ
 | `ts` | 書いた時刻 (手元の時刻、RFC 3339、ミリ秒、時差付き) |
 | `event`・`result` | 2 章 |
 | `pid` | 書いたプロセス。同じセッションの行をまとめるため |
+| `call` | 入り口の 1 回の呼び出しの印 (`queued`・`refused`)。1 回で何件も積んだ行をまとめる |
+| `attempts` | outbox の送った回数 (`result`) |
+| `cancels`・`prev_op` | design-record.md 2.1 |
 | `by` | 2 章 (`mcp:<名前>` の名前はクライアントが名乗ったもの。6 章) |
-| `tool` | MCP は道具の名前、CLI は命令の語 (`task edit`)、TUI は同じ働きの MCP の道具の名前 (なければ outbox の種類)。push は `push`、同期は `sync`、直接送るものは `app` の関数に当たる名前 (`create_project` など) |
+| `tool` | MCP は道具の名前、CLI は命令の語 (`task edit`)、TUI は outbox の種類 (`update_task` など)。主のないときは `unknown`。push の `result` は `push`、直接送るものはメソッドに当たる名前 (`create_project` など) |
 | `place` | `asana`・`github` |
-| `op`・`queued_at` | outbox の番号と、その 1 件を初めて積んだ時刻 (`created_at`)。番号は `reset` で始めからになることがあるので、2 つで 1 件を決める |
+| `op`・`queued_at` | outbox の番号と、その 1 件を初めて積んだ時刻 (`created_at` を `ts` と同じ手元の時刻・時差付きの形にしたもの)。番号は `reset` で始めからになることがあるので、2 つで 1 件を決める |
 | `target` | `kind` (`task`・`comment`・`project`・`section`・`tag`・`status`・`time_entry`・`attachment`・`item` など)・`gid` (積んだときは `local:` のこともある。送れたら `result` に Asana の gid を `gid`、積んだときの値を `local_gid` に)・`name` |
 | `changes`・`item` | 2.4 |
 | `reason` | `code` と `message`。`result` の `failed`・`discarded` と `refused` のとき |
 | `note` | 書いた結果の補い (`startOnIgnored` の「開始日は残らなかった」など)・記録で切ったこと (4 章) |
 | `verified` | 2.2 |
 
-`discarded` の `reason.code`: `gone` (相手で消えていた)、`rejected` (相手が断り、手元だけのデータに戻した)、`before_changed` (#165 の確認した値が変わっていた)、`withdrawn` (マイルストーン・開始日を引っ込めた)、`inbox_read_only` (既読にできない)、`user_discarded`、`reset`。
+`discarded` の `reason.code`: `gone` (相手で消えていた)、`rejected` (相手が断り、手元だけのデータに戻した)、`before_changed` (#165 の確認した値が変わっていた)、`withdrawn` (マイルストーン・開始日を引っ込めた)、`inbox_read_only` (既読にできない)、`superseded` (未送信の 1 件を手元の書き込みが消した)、`requeued` (列の後ろへ入れ直した)、`user_discarded`、`reset`。
 
 ## 3. 本文 (長い文) の扱い
 
-**長い文** は、タスクの説明 (`notes`・`html_notes`)、コメント (`text`・`html_text`)、状況報告・プロジェクトの説明 (brief) の本文、テキストのカスタムフィールドの値、GitHub の Issue・下書きの本文、`refused` の `reason.message`。
+**長い文** は、タスクの説明 (`notes`・`html_notes`)、コメント (`text`・`html_text`)、状況報告・プロジェクトの説明 (brief) の本文、テキストのカスタムフィールドの値、GitHub の Issue・下書きの本文。
 
 | `text` | 書き方 |
 |---|---|
@@ -145,13 +115,15 @@ MCP の Claude Code が期日と説明を変え、オフラインで積み、あ
 | `full` | そのまま。ただし 1 つの値は 64 KiB まで (超えたら `cut` と同じ形で切る) |
 
 - 名前 (タスク・プロジェクト・節・タグ・Item の名前、GitHub のタイトル) は長い文でないが、`text` によらず 500 文字で切る (`cut` の形)。`hide` でも名前は残す (何を変えたかが分からなくなるため)。
+- `reason.message` は、6.3 で秘密を置き換えたうえで、`text` によらずいつも `cut` の形 (500 文字) にする。`hide` でも断った理由が読めるように。
 - 文字数は Unicode のコードポイントで数え、切るのはその境目にする (UTF-8 の途中で切らない)。
 
 ## 4. 大きさ
 
+- 行を作るとき、長い文と名前のほかの **すべての文字列** にも上限を付ける: gid・パス・`by`・`tool`・短い値 (日付・数・選択肢の名前など) と、`changes` の欄の名前は 200 文字 (超えたら `cut` の形)。`changes` の欄は 100 個まで (超えたら `note: "changes_cut"`)。MCP から巨大な gid が来ても、`refused` の行は小さいまま。
 - 1 行は 256 KiB まで。超えるときは、長い文を大きい順に `cut` の形で 200 文字へ縮め、まだ超えるなら `changes` を外して `note: "changes_dropped"` を付ける。それでも超えることはない (残りは名前と短い値だけ)。
 - 1 行は 1 回の `write` で書く (6 章のロックの中)。
-- ファイルを回す仕組みは持たない (決めることの 4)。書き込みは 1 行ずつ開いて閉じるので、外の道具 (macOS の newsyslog、Linux の logrotate) が名前を変えても、次の行は新しいファイルに入る。docs/setup.md に、newsyslog と logrotate の例 (`create 600`、`copytruncate` は使わない) を書く。大きさの目安: 1 行は多くは 0.5〜2 KiB、1 日に 1,000 件書いても 2 MB ほど。
+- ファイルを回す仕組みは持たない (決めることの 4)。書き込みは 1 行ずつ開いて閉じるので、外の道具 (macOS の newsyslog、Linux の logrotate) が名前を変えても、次の行は新しいファイルに入る。docs/setup.md に、newsyslog (`owner:group` と `600` を書き、シグナルを送らない `N` の印) と logrotate (`create 0600 <user> <group>`、`copytruncate` は使わない) の例を書く。持ち主を書かないと、新しいファイルが root の持ち物になり、6.1 で断られる。大きさの目安: 1 行は多くは 0.5〜2 KiB、1 日に 1,000 件書いても 2 MB ほど。
 
 ## 5. 書けないとき
 
@@ -173,17 +145,17 @@ MCP の Claude Code が期日と説明を変え、オフラインで積み、あ
 
 | 場所 | 変えること |
 |---|---|
-| `internal/settings` | `AuditConfig{File, Text}` (`toml:"audit"`)、`Text` の既定 `cut` |
-| `internal/config` | `file` の確かめ (絶対パスか `~/`)、`text` の値の確かめ |
-| 新しい `internal/audit` | `Who` と ctx (`WithWho`・`WhoFrom`・`WithoutWho`)、行の型 `Record`、本文の扱い (3 章)、大きさ (4 章)、制御文字 (6.2)、秘密の置き換え (6.3)、`Log` (設定を読み直し、6.1 で追記、書けないことを返す)、文言の組。ドメインでなくアダプター (ファイルを書く)。`archtest` で、入り口が `internal/audit` の `Log` を直に作らない (wire が作る) ことを確かめる |
-| `internal/store` | outbox を書く関数が、確定のあとで `queued` を書く (store に `Audit` を持たせる。nil なら何もしない)。`saveOp` に「この書き込みの前と後」を渡す引数を足し、呼ぶ側を直す |
-| `internal/sync` | `Pusher` の 2.2 の各所で `result`。`Push`・`Run` は ctx から主を外す |
-| `internal/ghsync` | 2.2 の各所で `result` |
-| `internal/app` | `online.go`・`desk_send.go` の直接送る所で `result`。`Outbox.Resolve`・`reset` |
-| `internal/mcpserver` | `addTool` の包みで主を載せ、`refused` を書き、書けなかったことを `note` に |
-| `internal/cli` | 書き込みの命令の印 (`Annotations`)、主を載せる、`refused`、標準エラーへの知らせ。`api` の `result` |
-| `internal/tui` | 書き込みの `tea.Cmd` で主を載せ、`refused`、状態の行の知らせ |
-| `internal/wire` | `audit.Log` を作って store・同期・`app` に渡す |
+| `internal/settings` | `AuditConfig{File, Text}` (`toml:"audit"`)、`Text` の既定 `cut`。`config.validate` には入れない (1 章) |
+| 新しい `internal/audit` | `Who`・`Internal` と ctx、`call` の印、行の型 `Record`、本文の扱い (3 章)、大きさ (4 章)、制御文字 (6.2)、秘密の置き換え (6.3)、`Log` (プロセスの入り口を持つ、設定を毎回読む、`[audit]` の値を確かめる、書けないことを返す)、文言の組 |
+| `internal/privfile` | 追記の `AppendLine` (6.1)。`checkOwnFile`・unix 以外の代わりの関数を使い回す |
+| `internal/store` | `Audit` を持たせる (nil なら何もしない)。`saveOp` に `changes` を渡し、確定のあとで `queued`。`dropQueued` に outbox を消す所をまとめる。`requeue` の 2 行 |
+| `internal/sync` | `PushStore` を包む `auditedPushStore` (design-record.md 2.2)。`Push`・`Run` は ctx に `audit.Internal` |
+| `internal/ghsync` | store のポートを包む (2.2)。push の ctx に `audit.Internal` |
+| `internal/app` | `Outbox.Resolve`・`reset` の行 |
+| `internal/mcpserver` | `addTool` の包みで主と `call` を載せ、`remoteWriteTools` の `refused`、書けなかったことを `note` に |
+| `internal/cli` | `PersistentPreRunE` で主と `call` を載せる、`Annotations["asagao/write"] = "remote"` の命令の `refused`、標準エラーへの知らせ。`api` の `result` |
+| `internal/tui` | `New` に渡す ctx に `Who{By: tui}`、状態の行の知らせ |
+| `internal/wire` | `audit.Log` を作って store・同期・`app` に渡す。`OnlineWriter`・`DeskProjectAPI` を包む (2.2) |
 
 ## 8. 決めること
 
@@ -198,7 +170,8 @@ MCP の Claude Code が期日と説明を変え、オフラインで積み、あ
 
 - `internal/audit`: 3 章の 3 つの形と境目 (200・201 文字、合成文字・絵文字の途中で切らない)、名前の 500 文字、4 章の 256 KiB (長い文が何個もある・`changes` を外す)、6.2 の各文字が `\uXXXX` で出て改行が入らない、6.3 の各形が `[redacted]` になる。
 - ファイル (攻撃): 名前がシンボリックリンク・FIFO・フォルダ・ハードリンク 2 つ・0644・ほかの人の持ち物なら書かず、リンク先が変わらない。書く間に名前をリンクに差し替える競争で、リンク先に書かない。ロックを持ったままのプロセスがいると 2 秒で諦め、書き込みは進む。2 つのプロセスが 500 行ずつ書いて、行が混ざらず 1,000 行ある。
-- store: 1 回の書き込みで `queued` が 1 行、fold で重ねても呼び出しの分だけ、トランザクションが失敗したら出ない、主のない ctx では出ない。
-- sync・ghsync (偽の Asana・GitHub): 2.2 の表の各行で `result` が 1 行。保留・オフラインでは出ず、次の push で 1 行。受けたあと store の完了の前で止めると、次の push で `verified: true` の `sent` がもう 1 行 (二重を許すことの確かめ)。push の中の書き換えで `queued` が出ない。
-- 入り口: MCP・CLI・TUI で同じ書き込み (期日を変える) をし、`by`・`tool` のほかは同じ行になる。何も積まずに断ると `refused`、積んだあとのエラーでは出ない。記録が書けないとき、MCP の `note`・CLI の標準エラー・TUI の状態の行に出て、書き込みは成功する。`archtest` (2.1)。
-- 設定: 読み直し (起動中に `[audit]` を足す・外す)、相対パス・`~user` を断る、壊れた設定で最後の値を使う。
+- store: `saveOp` 1 回で `queued` が 1 行、fold で重ねてもその書き込みの分だけ、トランザクションが失敗したら出ない、`audit.Internal` の ctx では出ない、主も印もないとテストではエラー。元の場所に戻した移動・元の値に戻した項目で `superseded` と `cancels` の行、`requeue` で `prev_op`。`DELETE FROM outbox` を書く関数が `dropQueued` のほかにない (ソースを読むテスト)。
+- sync・ghsync (偽の Asana・GitHub): design-record.md 2.2 の表の各メソッドで `result` が 1 行 (batch で一緒に送った分、照合で `matched` を含む)。保留・オフラインでは出ず、次の push で 1 行。包みが行を書いたあと store の完了の前で止めると、次の push で `verified: true` の `sent` がもう 1 行 (二重を許すことの確かめ)。push の中の書き換えで `queued` が出ない。
+- 直接送る書き込み: `OnlineWriter` の 6 つと `DeskProjectAPI` で、成功・失敗・オフラインそれぞれ `result` が 1 行、`refused` は出ない。`asagao api` でクエリと本文が出ない。
+- 入り口: MCP・CLI・TUI で同じ書き込み (期日を変える) をし、`by`・`tool`・`call` のほかは同じ行になる。MCP と CLI で、何も書かずに断ると `refused`、積んだあとのエラーでは出ない、手元だけの道具では出ない。巨大な gid (1 MB) で断っても行は小さい。記録が書けないとき、MCP の `note`・CLI の標準エラー・TUI の状態の行に出て、書き込みは成功する。
+- 設定: 読み直し (起動中に `[audit]` を足す・外す)、相対パス・`~user` を使わずに知らせる、`[audit]` の値が誤っていても入り口は起動する、壊れた設定で最後の値を使う。

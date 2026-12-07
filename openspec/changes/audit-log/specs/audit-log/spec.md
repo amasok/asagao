@@ -12,33 +12,49 @@
 - **WHEN** MCP サーバーの起動中に `[audit] file` を書き足し、その後に書き込みの道具を呼ぶ
 - **THEN** その書き込みから記録される
 
-### Requirement: 積んだとき・送ったとき・断ったときを記録する
-outbox に積む書き込みは、確定した直後に `queued` を 1 呼び出し 1 行で書く (MUST)。行には欄ごとの書き込みの前と後を持つ。push が 1 件の行き先 (`sent`・`conflict`・`failed`・`discarded`) を決めたら `result` を 1 行書き、保留・オフラインで止まった分は書かない。相手が受けたら、store の完了より前に記録を書く (落ちたら次の push が `verified: true` でもう 1 行書く)。outbox を通らずに直接送る書き込みは、送った直後に `result` を書く。入り口の書き込みが何も積まずにエラーで終わったら、`reason.code` と `reason.message` 付きの `refused` を書く。push の中の書き換えは `queued` にしない。
-根拠: Issue #190 (design.md 2 章)
+### Requirement: 積んだときを記録する
+outbox に 1 件を入れる・重ねる書き込みは、確定した直後に 1 件ごとに `queued` を 1 行書き、その書き込みで変えた欄の前と後を持つ (MUST)。手元の書き込みが未送信の 1 件を消したら `result: "discarded"`・`reason.code: "superseded"` を書く。push の中の書き換えは `queued` にしない。
+根拠: Issue #190 (design-record.md 2.1)
 
 #### Scenario: fold で重ねる
 - **WHEN** 未送信の更新があるタスクに、別の欄の変更を書く
-- **THEN** その呼び出しで変えた欄だけを持つ `queued` が 1 行増える
+- **THEN** その書き込みで変えた欄だけを持つ `queued` が 1 行増え、`op` は前の行と同じ
+
+#### Scenario: 元に戻して消える
+- **WHEN** 未送信の移動があるタスクを、元の節に戻す
+- **THEN** 戻した書き込みの `queued` (`cancels: true`) と、その 1 件の `result: "discarded"`・`reason.code: "superseded"` がある
+
+### Requirement: 送った結果を記録する
+push が 1 件の行き先 (`sent`・`conflict`・`failed`・`discarded`) を決めたら `result` を 1 行書き、保留・オフラインで止まった分は書かない (MUST)。相手が受けたら、store の完了より前に記録を書く (落ちたら次の push が `verified: true` でもう 1 行書く)。outbox を通らずに直接送る書き込みは、成功でも失敗でも `result` を書く。
+根拠: Issue #190 (design-record.md 2.2)
 
 #### Scenario: 相手で消えていた
 - **WHEN** 積んだ変更の対象が Asana で消えていて、push が捨てる
 - **THEN** `result: "discarded"`・`reason.code: "gone"` の行が 1 行ある
 
-#### Scenario: 何も積まずに断る
-- **WHEN** `[local] agent_send = false` で、MCP の `send_comment_to_asana` を `auto` で呼ぶ
-- **THEN** `refused`・`reason.code: "agent_send_off"` の行が 1 行あり、`queued` の行はない
-
 #### Scenario: オフラインで止まる
 - **WHEN** push がネットワークの誤りで止まる
 - **THEN** その 1 件の `result` の行は書かれず、次に送れた push で 1 行書かれる
 
+### Requirement: 断ったときを記録する
+MCP と CLI の Asana・GitHub に書く道具が何も書かずにエラーで終わったら、`reason.code` と `reason.message` 付きの `refused` を 1 行書く (MUST)。TUI と手元だけの道具は書かない。
+根拠: Issue #190 (design-record.md 2.3)
+
+#### Scenario: 何も積まずに断る
+- **WHEN** `[local] agent_send = false` で、MCP の `send_comment_to_asana` を `auto` で呼ぶ
+- **THEN** `refused`・`reason.code: "agent_send_off"` の行が 1 行あり、`queued` の行はない
+
 ### Requirement: 長い文の扱いを選べる
-`[audit] text` で、説明・コメント・本文・テキストの項目の値・`reason.message` を、`cut` (既定、先頭 200 文字と元の長さ)・`hide` (長さだけ、ハッシュも書かない)・`full` (1 つの値 64 KiB まで) で書く (MUST)。名前は 500 文字で切り、`hide` でも残す。1 行は 256 KiB を超えない。
+`[audit] text` で、説明・コメント・本文・テキストの項目の値・`reason.message` を、`cut` (既定、先頭 200 文字と元の長さ)・`hide` (長さだけ、ハッシュも書かない)・`full` (1 つの値 64 KiB まで) で書く (MUST)。名前は 500 文字で切り、`hide` でも残す。`reason.message` は `text` によらず 500 文字で切って残す。gid・パス・短い値など、ほかの文字列は 200 文字で切る。1 行は 256 KiB を超えない。
 根拠: Issue #190 (design.md 3・4 章)
 
 #### Scenario: 伏せる
 - **WHEN** `text = "hide"` で 1,840 文字の説明を書き換える
 - **THEN** 行の `notes` は `{"hidden":true,"len":1840}` の形で、説明の中身は行のどこにもない
+
+#### Scenario: 巨大な gid で断る
+- **WHEN** MCP の `update_task` に 1 MB の gid が渡り、断る
+- **THEN** `refused` の行の `target.gid` は 200 文字の `cut` の形で、行は小さいまま
 
 #### Scenario: 大きな書き込み
 - **WHEN** `text = "full"` で、64 KiB に近い説明とコメントをいくつも含む書き込みがある
@@ -58,7 +74,7 @@ outbox に積む書き込みは、確定した直後に `queued` を 1 呼び出
 
 #### Scenario: 端末を動かす文字
 - **WHEN** エージェントがエスケープ (ESC) と U+202E を含むコメントを書く
-- **THEN** 行の中ではそれぞれ `\u001b` と `‮` になり、行は 1 行のまま
+- **THEN** 行の中ではそれぞれ `\u001b` と `\u202e` になり、行は 1 行のまま
 
 #### Scenario: 同時に書く
 - **WHEN** 2 つのプロセスが同時に 500 行ずつ書く
