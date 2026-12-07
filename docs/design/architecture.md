@@ -23,7 +23,7 @@ Issue #69 の段階 a〜d と、仕上げの e1 が終わったときの形。�
   adapter   │  store (SQLite)  asana (HTTP)  auth  tokenstore   │
             │  richtext (goldmark)  config (TOML)  imageview  browser│
             └──────────────────────────────────────────┘
-  どこからでも: termsafe・xdg・privfile (標準ライブラリだけ)、asana/model と readmodel (型だけ)、ui/format (表示の整形)
+  どこからでも: termsafe・xdg・privfile (標準ライブラリだけ)、asana/model と readmodel (型だけ)、ui/format (表示の整形)、audit (書き込みの記録)
 ```
 
 依存してよい向きは、上から下、adapter から domain と asana/model だけ。
@@ -59,6 +59,7 @@ Issue #69 の段階 a〜d と、仕上げの e1 が終わったときの形。�
 | `internal/agentask` | adapter | (#173 で足した) | なし (標準ライブラリだけ) | `[agent]` のエージェントに質問する。設定のコマンドを新しいセッションで動かし、まとめた文章を標準入力に渡して答えを受ける (トークンの環境変数を外す、時間と大きさの上限、止めたらプロセスグループごと止める)。unix だけ |
 | `internal/termsafe` | 共通 | 同じ | なし | 端末の制御文字の除去 |
 | `internal/settings` | 共有の型 | (d4b で `internal/config` の `Config` などの型と `Default` を移した。config に別名) | なし | 設定の型と既定値。ファイルや TOML は読まない |
+| `internal/audit` | 共有の型 | (#190 で足した) | なし (標準ライブラリだけ) | 書き込みの記録 (監査ログ)。だれが書くか (`Who`) と push の中の印 (`Internal`)、1 回の呼び出しの印を ctx で運び、行を作って (文字列の上限・制御文字・秘密の置き換え) `privfile.AppendLine` で追記する。`[audit]` は組み立てが渡す関数で毎回読む |
 | `internal/privfile` | 共通 | (#164 で `cli/desk.go` の `writePrivateFile` を移した) | なし | 書き出すファイルを、0600・シンボリックリンクに書かない・入れ替えで書く。MCP の `out` は `--out-dir` のフォルダの中だけ (#163) |
 | `internal/xdg` | 共通 | (d3 で `internal/config` の `ConfigDir`・`DataDir`・`CacheDir` の決まりを移した) | なし | ツールのフォルダの場所 (XDG)。環境変数とホームディレクトリだけを読む |
 | `internal/testguard` | テストの支え | (#53 で足した) | なし | テストの前に HOME と XDG のフォルダを一時フォルダに向ける。テストのあるパッケージは、どれも `TestMain` から `testguard.Main` (または `Run`) を呼ぶ。import してよいのはテストのファイルだけ (archtest で確かめる) |

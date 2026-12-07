@@ -25,6 +25,18 @@ var (
 	tNotMyDir     = i18n.New("自分のフォルダではありません", "it is not your folder")
 	tOthersWrite  = i18n.New("ほかの人も書けるフォルダです (chmod go-w で外してください)", "others can write in the folder (take that away with chmod go-w)")
 	tNotOnThisOS  = i18n.New("この OS では使えません", "not available on this OS")
+
+	// AppendLine (Issue #190, design-file.md 6.1)
+	tAppendNewline    = i18n.New("追記する行に改行が入っています", "the line to append has a newline in it")
+	tAppendSymlink    = i18n.New("%s はシンボリックリンクです。リンク先に書かないよう、追記しません", "%s is a symbolic link: nothing is appended, so that what it points to is not written")
+	tAppendRefused    = i18n.New("%s に追記しません: %w", "%s is not appended to: %w")
+	tAppendNotRegular = i18n.New("ふつうのファイルではありません", "it is not a regular file")
+	tAppendNotMine    = i18n.New("自分のファイルではありません", "it is not your file")
+	tAppendOpen       = i18n.New("ほかの人も読み書きできます (chmod 600 で外してください)", "others can read or write it (take that away with chmod 600)")
+	tAppendLinks      = i18n.New("ハードリンクでほかの名前があります", "it has other names (hard links)")
+	tAppendBusy       = i18n.New("ほかのプロセスがファイルのロックを放しません", "another process keeps the file locked")
+	tAppendShort      = i18n.New("%d / %d バイトしか書けませんでした", "only %d of %d bytes were written")
+	tAppendDirName    = i18n.New("記録のフォルダ", "the folder of the file")
 )
 
 // phrase is a pair given as an argument of i18n.Errorf: being an error, it is written in
