@@ -677,6 +677,7 @@ The answer screen:
 | `a` | Ask about the same task again (the previous question and answer are not handed over) |
 | `esc` / `q` | Close (the answer is thrown away) |
 
+- While the waiting screen or the answer screen is open, the bottom line shows the keys that work there (`j/k move`, `d put on local notes`, `a ask again`, `esc close` and so on).
 - The answer is shown as Markdown like comments, with "* An agent's answer: check it before using it" at the end. Terminal control characters are removed.
 - When it could not ask (timeout, the command failed and so on), the reason (and the end of standard error) is shown instead of the answer. `d` is not shown then.
 - Putting it with `d` shows "Put on the local notes (not sent to Asana)" and closes the answer screen. For an Asana task, it opens [the local screen](#the-local-screen); for a local task, it shows in the detail's thread. Sending to Asana is only the usual action of choosing a message in the local thread and sending it ([with a confirmation](#sending-a-message-in-a-thread-to-asana)).
