@@ -129,7 +129,7 @@ func (m *Model) renderOverview(w, h int) string {
 	}
 	if o.Status != nil {
 		field("最新のステータス", m.statusBadge(o.Status.StatusType)+" "+o.Status.Title+"  "+
-			m.st.dim.Render(o.Status.Author+"  "+commentTime(o.Status.CreatedAt, m.deps.Now())))
+			m.st.dim.Render(o.Status.Author+"  "+commentTime(m.lang, o.Status.CreatedAt, m.deps.Now())))
 	}
 	if o.Pending {
 		lines = append(lines, m.st.today.Render("（変更は未送信です）"))

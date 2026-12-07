@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -99,7 +100,7 @@ func (m *Model) showTimeEntries(task readmodel.TaskSummary, es readmodel.TimeEnt
 	for _, e := range es.Entries {
 		day := e.EnteredOn
 		if d, err := time.Parse(time.DateOnly, e.EnteredOn); err == nil {
-			day = fmt.Sprintf("%s(%s)", d.Format("2006-01-02"), weekdays[d.Weekday()])
+			day = fmt.Sprintf("%s(%s)", d.Format("2006-01-02"), i18n.Weekday(m.lang, d.Weekday()))
 		}
 		who := ""
 		if e.Assignee != nil {

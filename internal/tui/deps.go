@@ -222,7 +222,7 @@ func (m *Model) showDependencyTargets(msg depCandidatesMsg) {
 		if c.Completed {
 			item.hint = "完了"
 		} else if c.DueOn != "" {
-			item.hint = shortDue(c.DueOn, m.deps.Now())
+			item.hint = shortDue(m.lang, c.DueOn, m.deps.Now())
 		}
 		p.items = append(p.items, item)
 	}

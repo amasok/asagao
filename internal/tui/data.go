@@ -195,7 +195,7 @@ func modifiedDay(modifiedAt string, now time.Time) string {
 	case now.AddDate(0, 0, -1).Format(time.DateOnly):
 		return "昨日"
 	}
-	return t.Format("1/2") + "(" + weekdays[t.Weekday()] + ")"
+	return t.Format("1/2") + "(" + i18n.Weekday(i18n.Ja, t.Weekday()) + ")" // (Japanese until the stage of the rest, tasks.md 10)
 }
 
 // groupByMySection groups my tasks by their section of My Tasks, in the list's order;

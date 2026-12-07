@@ -31,7 +31,7 @@ func (m *Model) openStartPicker(t readmodel.TaskDetail) tea.Cmd {
 }
 
 func (m *Model) setStart(t readmodel.TaskSummary, start string) tea.Cmd {
-	status := "開始日を " + longDue(start, "") + " にしました"
+	status := "開始日を " + longDue(m.lang, start, "") + " にしました"
 	if start == "" {
 		status = "開始日をなしにしました: " + t.Name
 	}

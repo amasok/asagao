@@ -124,10 +124,10 @@ func TestDeskUSendOrCopyNeverBoth(t *testing.T) {
 	}
 	// The default keys share u only between these two; a [keys] that makes two actions
 	// answer the same key is told.
-	if c := KeyConflicts(nil); len(c) != 0 {
+	if c := KeyConflicts(i18n.Ja, nil); len(c) != 0 {
 		t.Errorf("default keys conflict: %v", c)
 	}
-	c := KeyConflicts(map[string][]string{"complete": {"u"}})
+	c := KeyConflicts(i18n.Ja, map[string][]string{"complete": {"u"}})
 	if len(c) != 2 || !strings.Contains(c[0], "complete と send_to_asana が同じキー「u」") {
 		t.Errorf("conflicts = %q", c)
 	}

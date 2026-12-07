@@ -137,7 +137,7 @@ func (m *Model) showParentCandidates(msg parentCandidatesMsg) {
 	for _, c := range msg.tasks {
 		item := pickerItem{label: c.Name, value: c.GID}
 		if c.DueOn != "" {
-			item.hint = shortDue(c.DueOn, m.deps.Now())
+			item.hint = shortDue(m.lang, c.DueOn, m.deps.Now())
 		}
 		p.items = append(p.items, item)
 	}

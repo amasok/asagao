@@ -174,9 +174,9 @@ func (m *Model) editFieldsPicker(tasks []readmodel.TaskSummary, msg editFieldsMs
 			}
 			return t.Assignee.Name
 		})},
-		pickerItem{label: "期日", value: editDue, hint: sum(func(t readmodel.TaskSummary) string { return dateOrNone(longDue(t.DueOn, t.DueAt)) })})
+		pickerItem{label: "期日", value: editDue, hint: sum(func(t readmodel.TaskSummary) string { return dateOrNone(longDue(m.lang, t.DueOn, t.DueAt)) })})
 	if msg.startOK {
-		p.items = append(p.items, pickerItem{label: "開始日", value: editStart, hint: sum(func(t readmodel.TaskSummary) string { return dateOrNone(longDue(t.StartOn, "")) })})
+		p.items = append(p.items, pickerItem{label: "開始日", value: editStart, hint: sum(func(t readmodel.TaskSummary) string { return dateOrNone(longDue(m.lang, t.StartOn, "")) })})
 	}
 	section := pickerItem{label: "セクション", value: editSection}
 	switch {
@@ -517,8 +517,8 @@ func (m *Model) askStart(tasks []readmodel.TaskSummary, start string) tea.Cmd {
 			change = append(change, t)
 		}
 	}
-	label := "開始日を " + longDue(start, "") + " に"
-	already := "開始日が " + longDue(start, "")
+	label := "開始日を " + longDue(m.lang, start, "") + " に"
+	already := "開始日が " + longDue(m.lang, start, "")
 	if start == "" {
 		label, already = "開始日をなしに", "開始日がない"
 	}
