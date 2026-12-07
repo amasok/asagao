@@ -15,6 +15,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/auth"
 	"github.com/amasok/asagao/internal/auth/tokenstore"
 	"github.com/amasok/asagao/internal/config"
@@ -180,9 +181,11 @@ func OpenStore(ctx context.Context, path string) (*store.Store, error) {
 		fmt.Fprintln(noticeOut, tNotice.F(i18n.Default(), termsafe.String(n)))
 	}
 	st.SetDescribeChange(format.DescribeChangeNow)
+	st.SetAudit(processAudit)
 	// What an older asagao process sent of the local-only data is put right (Issue #99,
 	// design.md 5 章 "片付けの見回り"); best effort: a busy store leaves it for the next push.
-	_, _ = st.SettleDeskSends(ctx, time.Now())
+	// It finishes the push's work: not a write queued (audit.Internal).
+	_, _ = st.SettleDeskSends(audit.Internal(ctx), time.Now())
 	return st, nil
 }
 

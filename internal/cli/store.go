@@ -4,6 +4,7 @@ import (
 	"context"
 
 	usecase "github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/settings"
 )
 
@@ -19,6 +20,9 @@ type Store interface {
 	CopyTo(ctx context.Context, dst string) error
 	// SetAttachmentDir is where the attachment files it may delete are (a dry run's own).
 	SetAttachmentDir(dir string)
+	// SetAudit sets the record of the writes it appends to (nil for a dry run's copy: what
+	// it writes is not written).
+	SetAudit(l *audit.Log)
 	// BumpGitHubGeneration moves GitHub's login generation on (a GitHub login), so that a
 	// running TUI or MCP server reads the token again.
 	BumpGitHubGeneration(ctx context.Context) (int64, error)

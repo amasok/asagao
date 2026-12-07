@@ -22,11 +22,20 @@
 
 ## 2. 積んだとき (`queued`) と断ったとき (`refused`)
 
-- [ ] 2.1 store: `Audit` を持たせ、`saveOp` に `changes` を渡し、確定のあとで `queued` (design-record.md 2.1)。主も `Internal` もないときは入り口を `by`・`tool: "unknown"`、テストではエラー
-- [ ] 2.2 store: outbox を消す所を `dropQueued` にまとめ `superseded`・`cancels`、`requeue` の `prev_op`。`DELETE FROM outbox` がほかにないことを確かめるテスト
-- [ ] 2.3 入り口: MCP の `addTool` の包みと CLI の `PersistentPreRunE` で主と `call`、TUI の `New` の ctx に `Who{By: tui}`。MCP の `remoteWriteTools` と CLI の `Annotations["asagao/write"] = "remote"` で、何も書かずにエラーなら `refused` (2.3)
-- [ ] 2.4 `internal/wire`: `audit.Log` を作って渡す。書けなかったことを入り口で知らせる (5 章)
-- [ ] 2.5 テスト (9 章の store・入り口)
+- [x] 2.1 store: `Audit` を持たせ、`saveOp` に `changes` を渡し、確定のあとで `queued` (design-record.md 2.1)。主も `Internal` もないときは入り口を `by`・`tool: "unknown"`、テストではエラー
+- [x] 2.2 store: outbox を消す所を `dropQueued` にまとめ `superseded`・`cancels`、`requeue` の `prev_op`。`DELETE FROM outbox` がほかにないことを確かめるテスト
+- [x] 2.3 入り口: MCP の `addTool` の包みと CLI の `PersistentPreRunE` で主と `call`、TUI の `New` の ctx に `Who{By: tui}`。MCP の `remoteWriteTools` と CLI の `Annotations["asagao/write"] = "remote"` で、何も書かずにエラーなら `refused` (2.3)
+- [x] 2.4 `internal/wire`: `audit.Log` を作って渡す。書けなかったことを入り口で知らせる (5 章)
+- [x] 2.5 テスト (9 章の store・入り口)
+
+### 段 3 への申し送り
+
+- store の行は `internal/store/audit.go`。`s.tx` が `Audit` のある store のトランザクションごとに行を溜め、確定のあとで `Log.Write` する。`saveOp` の `changes` は引数で渡さず、`saveOp` が書く前の 1 件 (fold・`requeue` の古い 1 件) と書いた後の 1 件の `outbox.PayloadFields` を比べて作る (`opChanges`。前は前の値、なければ `base`。payload から外れた欄は `base` に戻った、として出す)。関係 (タグ・フォロワー・プロジェクト・依存) は `item`、`set_custom_field` は `custom_fields.<field>`、添付は手元のパスを出さず名前と大きさ。段 3 の `result` の `changes` (`base` と `payload` から) にも `opChanges` と `flatPayload` が使える。
+- `dropQueued(ctx, tx, id)` の理由は ctx の `withDropWhy` (既定 `superseded`、`requeue` は `requeued`、`""` は書かない)。利用者が捨てる `DiscardOp` は `""` にしてある (段 3 で `user_discarded` を書く所)。`dropQueued` を通らずに消してよいのは、テスト `TestOnlyDropQueuedDeletesFromTheOutbox` の許す関数 (push の完了・`ResetUpTo`・`discardGitHubOpsTx`) と `discard.go` だけ。
+- `audit.Internal` は `sync` の `Puller.Run`・`Pusher.Push`、`ghsync` の `Provider.Sync`・`Provider.Push`、wire の `SettleDeskSends` に付けた (段 3.1・3.2 の印は済み)。`Details` など、ほかの `sync` の入り口には付けていない。そこで outbox を書き換える所があれば、入り口の主で `queued` が出る。
+- `audit.WithNotify(ctx, tell)` を足した。`Log.Write` は返すエラーを ctx の `tell` にも渡す。入り口は、CLI が標準エラーに 1 回 (`internal/cli/audit.go`)、MCP がその呼び出しの `note` (`internal/mcpserver/audit.go`)、TUI が次の更新で状態の行 (同じ文は 1 分に 1 回、`internal/tui/audit.go`)。push の `result` の行も、push を呼んだ ctx の `tell` に届く。
+- プロセスの入り口: wire の `Audit()` (CLI の書き手で作る)。TUI は `runTUI` で `tui`、MCP は `New` で `mcp`、呼び出しのたびにクライアントの名前で `SetEntry`。`--dry-run` の写しの store は `SetAudit(nil)`。
+- `refused` の理由の決め方は `app.RefusalCode`。MCP の `refuseDesk` (受け取りの middleware で、手元だけのデータを Asana の道具に渡したのを断る) は道具の包みに届かないので、`refused` を書かない。
 
 ## 3. 送ったとき (`result`)
 

@@ -13,11 +13,13 @@ import (
 	"context"
 	"fmt"
 	stdsync "sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/audit"
 	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/i18n"
@@ -120,6 +122,15 @@ type Server struct {
 	OutDir  *privfile.Dir
 	Version string
 	Now     func() time.Time
+	// Audit is the record of the writes of the process (Issue #190; nil: none): the server
+	// is its entry point (mcp:<the client's name>), says who calls each tool, records the
+	// writes it refuses, and tells in note what the record could not write (audit.go).
+	Audit *audit.Log
+
+	// auditStartErr is what the record could not do when the server started (Log.Check),
+	// told once, in the note of the first write (auditStartTold).
+	auditStartErr  error
+	auditStartTold atomic.Bool
 
 	once stdsync.Once
 	// linkCalls counts link_pull_request and unlink_pull_request (linkCallsPerHour).

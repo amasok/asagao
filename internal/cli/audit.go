@@ -1,0 +1,157 @@
+package cli
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"sync"
+
+	"github.com/spf13/cobra"
+
+	usecase "github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/audit"
+	"github.com/amasok/asagao/internal/i18n"
+)
+
+// The record of the writes (Issue #190): every command says who writes (the CLI, or an
+// agent through it) and its words, and one call of it, in its context; what the record
+// could not write is told on stderr, once each.
+
+// Annotations of a command for the record.
+const (
+	// annWrite "remote": the command writes to Asana or GitHub; when it ends with an error
+	// having written nothing, the record gets a refused line (design-record.md 2.3).
+	annWrite = "asagao/write"
+	// annKind is what its first argument names (the refused line's target), when it does.
+	annKind = "asagao/kind"
+	// annPlace is where it writes: "github", else Asana.
+	annPlace = "asagao/place"
+)
+
+// auditTold is whether something of the record was told on stderr.
+type auditTold struct {
+	mu   sync.Mutex
+	done bool
+}
+
+// startAudit puts in cmd's context who writes and one call, and where to tell what the
+// record could not write; a command that writes to Asana or GitHub also tells whether the
+// record can be written at all (design.md 5), and writes a refused line when it fails
+// having written nothing.
+func (a *app) startAudit(cmd *cobra.Command) {
+	ctx := cmd.Context()
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	ctx = audit.WithWho(ctx, audit.Who{By: a.actor(), Tool: commandWords(cmd)})
+	ctx = audit.WithCall(ctx)
+	ctx = audit.WithNotify(ctx, func(err error) { a.tellAudit(cmd, err) })
+	cmd.SetContext(ctx)
+	if cmd.Annotations[annWrite] != "remote" {
+		return
+	}
+	a.tellAudit(cmd, a.wiring.Audit.Check())
+	if a.refusing == nil {
+		a.refusing = map[*cobra.Command]bool{}
+	}
+	if run := cmd.RunE; run != nil && !a.refusing[cmd] {
+		a.refusing[cmd] = true
+		cmd.RunE = func(c *cobra.Command, args []string) error {
+			err := run(c, args)
+			if err != nil && !a.dryRun && !onDesk(c, args) && audit.CallLines(c.Context()) == 0 {
+				a.refused(c, args, err)
+			}
+			return err
+		}
+	}
+}
+
+// refused writes the refused line of command c, which ended with err having written
+// nothing. Its target is its first argument as it was given (not resolved).
+func (a *app) refused(c *cobra.Command, args []string, err error) {
+	r := audit.Record{Event: audit.EventRefused, Place: "asana", Reason: audit.ReasonOf(usecase.RefusalCode(err), err)}
+	if p := c.Annotations[annPlace]; p != "" {
+		r.Place = p
+	}
+	if k := c.Annotations[annKind]; k != "" && len(args) > 0 {
+		r.Target = &audit.Target{Kind: k, GID: args[0]}
+	}
+	_ = a.wiring.Audit.Write(c.Context(), r) // told through the context
+}
+
+// tellAudit says err on stderr: the first thing a command has to tell of the record (the
+// check when it starts and a write after it say the same in other words).
+func (a *app) tellAudit(cmd *cobra.Command, err error) {
+	if err == nil {
+		return
+	}
+	a.told.mu.Lock()
+	defer a.told.mu.Unlock()
+	if a.told.done {
+		return
+	}
+	a.told.done = true
+	fmt.Fprintln(cmd.ErrOrStderr(), i18n.Message(a.lang, err))
+}
+
+// commandWords is the command's words without the program's ("task edit"); "" for the
+// program itself.
+func commandWords(cmd *cobra.Command) string {
+	return strings.TrimSpace(strings.TrimPrefix(cmd.CommandPath(), cmd.Root().Name()))
+}
+
+// remoteWrites are the commands that write to Asana or GitHub, by their words, with what
+// their first argument names ("" for nothing); annotateWrites marks them (annWrite) so that
+// a refused write is recorded. TestRemoteWritesAreCommands keeps it to commands there are.
+var remoteWrites = map[string]string{
+	"comment add": "task", "comment edit": "comment", "comment delete": "comment",
+	"inbox read": "", "inbox unread": "",
+	"local send": "comment", "task send": "task", "project send": "project",
+	"project archive": "project", "project brief": "project", "project brief rm": "project",
+	"project create": "", "project duplicate": "project", "project edit": "project",
+	"project fields": "project", "project members": "project", "project status post": "project",
+	"section create": "", "section move": "section", "section rename": "section", "section rm": "section",
+	"tag color": "tag", "tag rename": "tag", "tag rm": "tag",
+	"task approve": "task", "task assign": "task", "task attach": "task", "task complete": "task",
+	"task create": "", "task depend": "task", "task detach": "task", "task duplicate": "task",
+	"task field": "task", "task follow": "task", "task like": "task", "task move": "task",
+	"task parent": "task", "task project": "task", "task reopen": "task", "task rm": "task",
+	"task start": "task", "task status": "task", "task tag": "task", "task type": "task",
+	"template new-project": "", "template new-task": "project",
+	"time add": "task", "time edit": "time_entry", "time delete": "time_entry",
+}
+
+// githubWrites are those of remoteWrites that write to GitHub alone.
+var githubWrites = map[string]bool{}
+
+// sendsLocal are those of remoteWrites that send local-only (desk:) data: the others work
+// on the desk alone when their first argument is desk: (no refused line).
+var sendsLocal = map[string]bool{"local send": true, "task send": true, "project send": true}
+
+// onDesk reports whether command c works on local-only data alone with args.
+func onDesk(c *cobra.Command, args []string) bool {
+	return len(args) > 0 && strings.HasPrefix(args[0], "desk:") && !sendsLocal[commandWords(c)]
+}
+
+// annotateWrites marks the commands of remoteWrites under root.
+func annotateWrites(root *cobra.Command) {
+	var walk func(c *cobra.Command)
+	walk = func(c *cobra.Command) {
+		if kind, ok := remoteWrites[commandWords(c)]; ok {
+			if c.Annotations == nil {
+				c.Annotations = map[string]string{}
+			}
+			c.Annotations[annWrite] = "remote"
+			if kind != "" {
+				c.Annotations[annKind] = kind
+			}
+			if githubWrites[commandWords(c)] {
+				c.Annotations[annPlace] = "github"
+			}
+		}
+		for _, s := range c.Commands() {
+			walk(s)
+		}
+	}
+	walk(root)
+}

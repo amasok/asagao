@@ -4,6 +4,8 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/amasok/asagao/internal/domain/desk"
 )
 
 // New builds the MCP server with all tools registered.
@@ -11,6 +13,10 @@ func (s *Server) New() *mcp.Server {
 	if s.Now == nil {
 		s.Now = time.Now
 	}
+	// The process is the MCP server (mcp:<name> once a client calls, receive); whether the
+	// record of the writes can be written is told at the first write (design.md 5).
+	s.Audit.SetEntry(desk.ByMCP)
+	s.auditStartErr = s.Audit.Check()
 	required := !s.ReadOnly && s.requiredAtStart() // Issue #189: said once, when it starts
 	text, fieldsNote, commentNote := instructions, "", ""
 	if required {
