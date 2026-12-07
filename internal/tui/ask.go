@@ -389,6 +389,25 @@ func (m *Model) handleAskKey(key string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// askFooter are the keys of the question's screen for the footer, as handleAskKey takes
+// them (#185: the task list's were shown).
+func (m *Model) askFooter() [][2]string {
+	l, v := m.lang, &m.askView
+	switch {
+	case v.phase == askWaiting:
+		return [][2]string{{"esc", tFootStop.In(l)}}
+	case v.placing:
+		return nil // (no key works: how it went is told)
+	case v.confirmCut:
+		return [][2]string{{"y", tFootPut.In(l)}, {"n", tFootDontPut.In(l)}}
+	}
+	out := [][2]string{{"j/k", tFootMove.In(l)}, {"ctrl+d/u", tFootScroll.In(l)}}
+	if v.err == nil {
+		out = append(out, [2]string{"d", tFootPutLocal.In(l)})
+	}
+	return append(out, [2]string{"a", tFootAskAgain.In(l)}, [2]string{"esc", tFootClose.In(l)})
+}
+
 // placeAnswer puts the answer on the local thread of the task asked about, as the
 // user's: a comment of a local-only task, or of an Asana task's thread. An answer cut
 // (by the agent's limit, or here at desk.MaxTextLen) is put only once confirmed.
