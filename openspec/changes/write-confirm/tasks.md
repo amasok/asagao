@@ -14,12 +14,12 @@
 
 ## 2. コメントの dry_run と confirm (#191)
 
-- [ ] 2.1 app (`fieldchange.go`): `confirmHash(version, parts...)` を分け、項目の札は値を変えない (今のテストで確かめる)
-- [ ] 2.2 app (`comments.go`): `CommentOp`・`CommentPlan`・`Comments.Plan`・`Comments.Write`。リンクの一覧 (`asana`・`unsafe_scheme`)、メンションの一覧、通知の一言、本文の大きさの上限
-- [ ] 2.3 store (`comment_edits.go`・`outbox_local.go`): `EditCommentLocal`・`DeleteCommentLocal` に `Expect` (トランザクションの中で今の `html_text`・`text` と比べる)、`AddRichCommentLocal` に自分のコメントの数と最後の gid の `Expect`。手元の会話 (`deskComments`) にも同じ比べ方
-- [ ] 2.4 MCP (`comments.go`・`io.go`・`register.go`): 3 つの道具の `dry_run`・`confirm`、`DeleteCommentInput`、`comment_dry_run` の返事、説明
-- [ ] 2.5 CLI (`write.go`): `comment add/edit/delete` の `--dry-run` の中身と札 (文字・`--json`)、`--confirm`
-- [ ] 2.6 テスト (design.md 8 章の app・MCP・CLI・攻撃)
+- [x] 2.1 app (`fieldchange.go`): `confirmHash(version, parts...)` を分け、項目の札は値を変えない (今のテストで確かめる)
+- [x] 2.2 app (`comments.go`): `CommentOp`・`CommentPlan`・`Comments.Plan`・`Comments.Write`。リンクの一覧 (`asana`・`unsafe_scheme`)、メンションの一覧、通知の一言、本文の大きさの上限
+- [x] 2.3 store (`comment_edits.go`・`outbox_local.go`): `EditCommentLocal`・`DeleteCommentLocal` に `Expect` (トランザクションの中で今の `html_text`・`text` と比べる)、`AddRichCommentLocal` に自分のコメントの数と最後の gid の `Expect`。手元の会話 (`deskComments`) にも同じ比べ方
+- [x] 2.4 MCP (`comments.go`・`io.go`・`register.go`): 3 つの道具の `dry_run`・`confirm`、`DeleteCommentInput`、`comment_dry_run` の返事、説明
+- [x] 2.5 CLI (`write.go`): `comment add/edit/delete` の `--dry-run` の中身と札 (文字・`--json`)、`--confirm`
+- [x] 2.6 テスト (design.md 8 章の app・MCP・CLI・攻撃)
 
 ## 3. 札を必須にする (#189)
 

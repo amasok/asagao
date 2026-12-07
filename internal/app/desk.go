@@ -51,6 +51,13 @@ type DeskStore interface {
 
 	DeskAddComment(ctx context.Context, task, textMD string, by string, now time.Time) (string, error)
 	DeskEditComment(ctx context.Context, g, textMD string, by string, now time.Time) error
+	// The same, written only while what a confirm token was made from is still there
+	// (Issue #191), and what that is made from.
+	DeskAddCommentExpect(ctx context.Context, task, textMD string, by string, expect *readmodel.CommentsMine, now time.Time) (string, error)
+	DeskEditCommentExpect(ctx context.Context, g, textMD string, by string, expect *readmodel.CommentExpect, now time.Time) error
+	DeskDeleteCommentExpect(ctx context.Context, g string, by string, expect *readmodel.CommentExpect, now time.Time, keep func(readmodel.DeskRows) error) (readmodel.DeskRows, error)
+	DeskCommentRecord(ctx context.Context, g string) (readmodel.DeskCommentRow, error)
+	DeskCommentTarget(ctx context.Context, task, by string) (readmodel.CommentTarget, error)
 
 	DeskTaskDeletion(ctx context.Context, g string) (readmodel.DeskRows, error)
 	DeskProjectDeletion(ctx context.Context, g string) (readmodel.DeskRows, error)
@@ -546,11 +553,17 @@ func (d *Desk) SetParent(ctx context.Context, g, parent string, pos model.Positi
 // (deleted, or being or already sent to Asana), the text is kept in
 // backups/desk-overwritten.jsonl and the error is a *DeskNotSavedError.
 func (d *Desk) AddComment(ctx context.Context, task, md string) (string, error) {
+	return d.addComment(ctx, task, md, nil)
+}
+
+// addComment is AddComment, written only while d.By's comments on task are expect's (nil:
+// whatever they are), for a write with a confirm token (Issue #191).
+func (d *Desk) addComment(ctx context.Context, task, md string, expect *readmodel.CommentsMine) (string, error) {
 	if err := d.ready(); err != nil {
 		return "", err
 	}
 	now := d.Clock()
-	g, err := d.Store.DeskAddComment(ctx, task, md, d.By, now)
+	g, err := d.Store.DeskAddCommentExpect(ctx, task, md, d.By, expect, now)
 	if err != nil {
 		return "", d.notSaved(task, "comment", map[string]string{"text_md": md}, err, now)
 	}
@@ -560,11 +573,17 @@ func (d *Desk) AddComment(ctx context.Context, task, md string) (string, error) 
 // EditComment replaces the text (Markdown) of a comment of a local-only task. As
 // AddComment, a text that cannot be saved is kept first.
 func (d *Desk) EditComment(ctx context.Context, g, md string) error {
+	return d.editComment(ctx, g, md, nil)
+}
+
+// editComment is EditComment, written only while the comment is expect (nil: whatever it
+// is), for a write with a confirm token (Issue #191).
+func (d *Desk) editComment(ctx context.Context, g, md string, expect *readmodel.CommentExpect) error {
 	if err := d.ready(); err != nil {
 		return err
 	}
 	now := d.Clock()
-	if err := d.Store.DeskEditComment(ctx, g, md, d.By, now); err != nil {
+	if err := d.Store.DeskEditCommentExpect(ctx, g, md, d.By, expect, now); err != nil {
 		return d.notSaved(g, "comment", map[string]string{"text_md": md}, err, now)
 	}
 	return nil
