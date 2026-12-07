@@ -65,8 +65,6 @@ type MadeOutput struct {
 	Note    string `json:"note,omitempty"`
 }
 
-const noTemplatesNote = "no templates: the plan may lack them, or none were made. duplicate_project can copy an existing project instead"
-
 func (s *Server) addTemplateReadTools(srv *mcp.Server) {
 	live := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(true)}
 	addTool(s, srv, &mcp.Tool{Name: "list_task_templates", Annotations: live,
@@ -109,7 +107,7 @@ func (s *Server) listTaskTemplates(ctx context.Context, _ *mcp.CallToolRequest, 
 	}
 	out := TaskTemplatesOutput{Templates: list}
 	if len(list) == 0 {
-		out.Templates, out.Note = []model.TaskTemplate{}, noTemplatesNote
+		out.Templates, out.Note = []model.TaskTemplate{}, tNoteNoTemplates.In(s.Lang)
 	}
 	return nil, out, nil
 }
@@ -132,20 +130,20 @@ func (s *Server) listProjectTemplates(ctx context.Context, _ *mcp.CallToolReques
 	}
 	out := ProjectTemplatesOutput{Templates: list}
 	if len(list) == 0 {
-		out.Templates, out.Note = []model.ProjectTemplate{}, noTemplatesNote
+		out.Templates, out.Note = []model.ProjectTemplate{}, tNoteNoTemplates.In(s.Lang)
 	}
 	return nil, out, nil
 }
 
-func madeOutput(made *readmodel.Made, err error) (*mcp.CallToolResult, MadeOutput, error) {
+func (s *Server) madeOutput(made *readmodel.Made, err error) (*mcp.CallToolResult, MadeOutput, error) {
 	if made == nil {
 		return nil, MadeOutput{}, err
 	}
 	out := MadeOutput{GID: made.GID, Name: made.Name, Pending: made.Pending}
 	if err != nil { // made, but not stored or the job failed: say so with what was made
-		out.Note = err.Error()
+		out.Note = i18n.Message(s.Lang, err)
 	} else if made.Pending {
-		out.Note = "Asana is still filling it in; the rest arrives with the next sync (a task's subtasks: when get_task opens it)"
+		out.Note = tNoteTemplatePending.In(s.Lang)
 	}
 	return nil, out, nil
 }
@@ -168,7 +166,7 @@ func (s *Server) createTaskFromTemplate(ctx context.Context, _ *mcp.CallToolRequ
 	if err != nil {
 		return nil, MadeOutput{}, err
 	}
-	return madeOutput(s.usecases(ctx).Online(s.Now, syncer).TaskFromTemplate(ctx, tmpl, in.Name))
+	return s.madeOutput(s.usecases(ctx).Online(s.Now, syncer).TaskFromTemplate(ctx, tmpl, in.Name))
 }
 
 func (s *Server) createProjectFromTemplate(ctx context.Context, _ *mcp.CallToolRequest, in ProjectFromTemplateInput) (*mcp.CallToolResult, MadeOutput, error) {
@@ -205,7 +203,7 @@ func (s *Server) createProjectFromTemplate(ctx context.Context, _ *mcp.CallToolR
 	if err != nil {
 		return nil, MadeOutput{}, err
 	}
-	return madeOutput(s.usecases(ctx).Online(s.Now, syncer).ProjectFromTemplate(ctx, tmpl, pin))
+	return s.madeOutput(s.usecases(ctx).Online(s.Now, syncer).ProjectFromTemplate(ctx, tmpl, pin))
 }
 
 func (s *Server) duplicateProject(ctx context.Context, _ *mcp.CallToolRequest, in DuplicateProjectInput) (*mcp.CallToolResult, MadeOutput, error) {
@@ -231,5 +229,5 @@ func (s *Server) duplicateProject(ctx context.Context, _ *mcp.CallToolRequest, i
 	if err != nil {
 		return nil, MadeOutput{}, err
 	}
-	return madeOutput(s.usecases(ctx).Online(s.Now, syncer).CopyProject(ctx, gid, name, team))
+	return s.madeOutput(s.usecases(ctx).Online(s.Now, syncer).CopyProject(ctx, gid, name, team))
 }

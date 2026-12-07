@@ -108,3 +108,11 @@ var (
 	tGHPlanSigned    = i18n.New("本文の末尾に「asagao から %s が作成」を付けます", "adds \"created by %s from asagao\" at the end of the body")
 	tGHPlanVisible   = i18n.New("送ると、この Project を見られる人に見えます", "once sent, whoever can see this Project sees it")
 )
+
+// The notes of a send's --json result (#184 段 13: JSON's words for people follow the language).
+var (
+	tSendNoteAlready = i18n.New("送り済みです: %s は Asana のタスク %s です。その gid を使ってください", "already sent: %s is Asana task %s; use that gid")
+	tSendNoteAsana   = i18n.New("Asana に %[1]s として送りました。これからは %[1]s を使ってください", "sent to Asana as %[1]s; use %[1]s from now on")
+	tSendNoteGitHub  = i18n.New("GitHub に %[1]s として送りました。これからは %[1]s を使ってください", "sent to GitHub as %[1]s; use %[1]s from now on")
+	tSendNotePartial = i18n.New("送れなかったタスクがあります (%s): 残りは project send をもう一度動かして送ってください", "not every task was sent (%s): run project send again to send the rest")
+)

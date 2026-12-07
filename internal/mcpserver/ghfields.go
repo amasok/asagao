@@ -3,7 +3,6 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -24,7 +23,7 @@ import (
 const githubFieldWritesPerHour = 60
 
 // errGitHubOnlyFields is update_task on a GitHub item with something other than its fields.
-var errGitHubOnlyFields = errors.New("a GitHub project item (gh:PVTI_…) can only have its project fields changed (custom_fields); the rest is changed on GitHub")
+var errGitHubOnlyFields = i18n.Errorf(tErrGitHubOnlyFields)
 
 // takeN records n calls at now, unless that would make more than limit in the hour before
 // (false, nothing recorded).
@@ -54,7 +53,7 @@ func (s *Server) updateGitHubItem(ctx context.Context, in UpdateTaskInput) (*mcp
 		return nil, WriteOutput{}, errGitHubOnlyFields
 	}
 	if len(in.CustomFields) == 0 {
-		return nil, WriteOutput{}, errors.New("nothing to update: pass custom_fields")
+		return nil, WriteOutput{}, i18n.Errorf(tErrGitHubNothing)
 	}
 	changes := make([]app.GitHubFieldChange, 0, len(in.CustomFields))
 	for _, name := range slices.Sorted(maps.Keys(in.CustomFields)) {
@@ -67,7 +66,7 @@ func (s *Server) updateGitHubItem(ctx context.Context, in UpdateTaskInput) (*mcp
 		case float64:
 			c.Value = strconv.FormatFloat(v, 'f', -1, 64)
 		default:
-			return nil, WriteOutput{}, fmt.Errorf("custom_fields: %q: a GitHub field's value is a string, a number or null", name)
+			return nil, WriteOutput{}, i18n.Errorf(tErrGitHubFieldValue, name)
 		}
 		changes = append(changes, c)
 	}
@@ -84,7 +83,7 @@ func (s *Server) updateGitHubItem(ctx context.Context, in UpdateTaskInput) (*mcp
 		return nil, WriteOutput{}, fmt.Errorf("custom_fields: %w", err)
 	}
 	if !slices.ContainsFunc(q, func(r readmodel.GitHubFieldQueued) bool { return r.ID != 0 }) {
-		return nil, WriteOutput{TaskGID: in.GID, Sent: true, Note: "GitHub already has these values: nothing to send"}, nil
+		return nil, WriteOutput{TaskGID: in.GID, Sent: true, Note: tNoteGitHubSame.In(s.Lang)}, nil
 	}
 	return nil, s.pushGitHub(ctx, in.GID), nil
 }

@@ -132,7 +132,7 @@ func (a *app) taskSendCmd() *cobra.Command {
 				DroppedFields: res.DroppedFields, SubtaskProjects: res.SubtaskProjects}
 			if res.Already && !idgid.IsLocal(res.TaskGID) { // sent and made in Asana before
 				out.Sent = true
-				out.Note = fmt.Sprintf("already sent: %s is Asana task %s; use that gid", g, res.TaskGID)
+				out.Note = tSendNoteAlready.F(a.lang, g, res.TaskGID)
 				return a.printSend(cmd, out, tSendAlready.F(a.lang, name, res.TaskGID, res.TaskGID))
 			}
 			done := tSendDone.F(a.lang, name, sendWhere(a.lang, in))
@@ -280,7 +280,7 @@ func (a *app) pushSend(cmd *cobra.Command, st *Local, out sendResult, done strin
 		out.Error = rep.Err.Error()
 	}
 	if out.Sent && out.TaskGID != "" {
-		out.Note = fmt.Sprintf("sent to Asana as %s; use %s from now on", out.TaskGID, out.TaskGID)
+		out.Note = tSendNoteAsana.F(a.lang, out.TaskGID)
 	}
 	return a.printSend(cmd, out, a.pushText(ctx, st, rep, done))
 }
@@ -462,7 +462,7 @@ func (a *app) projectSendCmd() *cobra.Command {
 			out := sendResult{ProjectGID: res.ProjectGID, Moved: res.Moved, Kept: res.Kept(), Progress: res.Progress, Sent: true}
 			done := tProjectSent.F(a.lang, res.ProjectGID)
 			if err != nil {
-				out.Note = fmt.Sprintf("not every task was sent (%v): run project send again to send the rest", err)
+				out.Note = tSendNotePartial.F(a.lang, i18n.Message(a.lang, err))
 				done = tProjectSentPart.F(a.lang, done, i18n.Message(a.lang, err))
 			}
 			if len(out.Moved) == 0 {

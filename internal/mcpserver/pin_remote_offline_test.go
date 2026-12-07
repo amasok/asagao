@@ -17,7 +17,7 @@ func TestPinSendAndWriteNotLoggedIn(t *testing.T) {
 	s := deskServer(t, st)
 	s.Remote = remoteFor(func(context.Context) (*sync.Syncer, error) { return nil, auth.ErrNotLoggedIn },
 		func() *sync.Syncer { return wire.Syncer(nil, st, settings.Default()) })
-	cs := connectAs(t, s, "pin")
+	cs := connectAsEn(t, s, "pin")
 
 	var w WriteOutput
 	mustCall(t, cs, "create_task", map[string]any{"name": "上げる", "local_only": true}, &w)

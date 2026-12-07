@@ -201,7 +201,7 @@ func TestPlacesMCPWritesSendOrStay(t *testing.T) {
 		}
 		return y, err
 	}, nil)
-	cs := connectAs(t, s, "claude-code")
+	cs := connectAsEn(t, s, "claude-code")
 
 	var p ProjectWriteOutput
 	mustCall(t, cs, "create_project", map[string]any{"name": "下書", "local_only": true}, &p)
@@ -277,7 +277,7 @@ func TestPlacesMCPUnsupportedWords(t *testing.T) {
 	fake := newDeskAsana(t)
 	s := deskServer(t, st)
 	s.Remote = remoteFor(fake.syncer(st), nil)
-	cs := connectAs(t, s, "claude-code")
+	cs := connectAsEn(t, s, "claude-code")
 	var p ProjectWriteOutput
 	mustCall(t, cs, "create_project", map[string]any{"name": "下書", "local_only": true}, &p)
 	var d WriteOutput

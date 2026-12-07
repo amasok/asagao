@@ -63,7 +63,7 @@ func TestPinTaskSendAndShow(t *testing.T) {
     "failed": 0,
     "remaining": 0
   },
-  "note": "sent to Asana as 7001; use 7001 from now on"
+  "note": "Asana に 7001 として送りました。これからは 7001 を使ってください"
 }
 `)
 	want := []string{

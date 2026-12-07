@@ -73,13 +73,13 @@ func TestUploadPolicy(t *testing.T) {
 			t.Errorf("%s: refused: %v", tc.name, err)
 		case tc.refused == "" && filepath.Base(got) != "見積.pdf":
 			t.Errorf("%s: resolved to %s", tc.name, got)
-		case tc.refused != "" && (err == nil || !strings.Contains(err.Error(), tc.refused)):
+		case tc.refused != "" && (err == nil || !strings.Contains(enMsg(err), tc.refused)):
 			t.Errorf("%s: err = %v, want %q", tc.name, err, tc.refused)
 		}
 	}
 	if runtime.GOOS == "darwin" { // case-insensitive file names must not slip past the deny list
 		upper := filepath.Join(allowed, "APPDATA", "store.db")
-		if _, err := p.check(upper); err == nil || !strings.Contains(err.Error(), "asagao itself") {
+		if _, err := p.check(upper); err == nil || !strings.Contains(enMsg(err), "asagao itself") {
 			t.Errorf("%s: err = %v", upper, err)
 		}
 	}
@@ -118,7 +118,7 @@ func TestDefaultUploadFolders(t *testing.T) {
 func TestUploadAttachmentTool(t *testing.T) {
 	st := seed(t)
 	allowed, outside := t.TempDir(), t.TempDir()
-	cs := connect(t, &Server{App: wire.UseCases(st), CacheDir: t.TempDir(), Upload: UploadPolicy{Allowed: []string{allowed}}})
+	cs := connectEn(t, &Server{App: wire.UseCases(st), CacheDir: t.TempDir(), Upload: UploadPolicy{Allowed: []string{allowed}}})
 	tools, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)

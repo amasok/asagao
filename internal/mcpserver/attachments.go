@@ -3,7 +3,6 @@ package mcpserver
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -61,7 +60,7 @@ func (s *Server) getAttachment(ctx context.Context, _ *mcp.CallToolRequest, in G
 	}
 	mime := http.DetectContentType(data)
 	if !strings.HasPrefix(mime, "image/") || len(data) > maxImageBytes {
-		out.Note = "not returned inline (" + mime + ", " + fmt.Sprint(len(data)) + " bytes); open local_path instead"
+		out.Note = tNoteNotInline.F(s.Lang, mime, len(data))
 		return nil, out, nil
 	}
 	res := &mcp.CallToolResult{Content: []mcp.Content{

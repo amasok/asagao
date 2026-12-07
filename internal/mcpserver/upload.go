@@ -1,12 +1,12 @@
 package mcpserver
 
 import (
-	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // UploadPolicy limits which local files upload_attachment may send to Asana. An agent can
@@ -57,7 +57,7 @@ func usableCwd(cwd, home string) bool {
 	return true
 }
 
-var errUploadChanged = errors.New("upload_attachment: the file was changed while it was being checked; try again")
+var errUploadChanged = i18n.Errorf(tErrUploadChanged)
 
 // Open checks path as Check does and opens the real file, once: the checks of the file
 // itself (a hard link, the same file as at the checked path) are made on the file opened,
@@ -119,7 +119,7 @@ func checkOpened(f *os.File, real string) error {
 	return nil
 }
 
-var errHardLink = errors.New("upload_attachment: files with more than one hard link cannot be uploaded (copy the file instead)")
+var errHardLink = i18n.Errorf(tErrHardLink)
 
 // statOpened is f.Stat; a test swaps the file at the path right after it (#124).
 var statOpened = (*os.File).Stat
@@ -132,7 +132,7 @@ var lstatChecked = os.Lstat
 // its path: the folders it may be in, and not hidden.
 func (p UploadPolicy) checkPath(path string) (string, error) {
 	if !filepath.IsAbs(path) {
-		return "", fmt.Errorf("upload_attachment: pass an absolute path (got %q)", path)
+		return "", i18n.Errorf(tErrUploadAbsolute, path)
 	}
 	real, err := filepath.EvalSymlinks(path)
 	if err != nil {
@@ -147,7 +147,7 @@ func (p UploadPolicy) checkPath(path string) (string, error) {
 			continue
 		}
 		if within(real, resolveDir(d)) || within(real, filepath.Clean(d)) {
-			return "", errors.New("upload_attachment: files of asagao itself (config, token, store, cache) cannot be uploaded")
+			return "", i18n.Errorf(tErrUploadOwnFiles)
 		}
 	}
 	for _, a := range p.Allowed {
@@ -159,13 +159,11 @@ func (p UploadPolicy) checkPath(path string) (string, error) {
 			continue
 		}
 		if hidden(rel) {
-			return "", errors.New("upload_attachment: hidden files and files in hidden folders (names starting with \".\") cannot be uploaded")
+			return "", i18n.Errorf(tErrUploadHidden)
 		}
 		return real, nil
 	}
-	return "", fmt.Errorf("upload_attachment: %s is not in a folder that allows uploads (%s). "+
-		"Ask the user to move the file to one of them, or to add its folder to upload_dirs under [mcp] in asagao's config.toml",
-		path, strings.Join(p.Allowed, ", "))
+	return "", i18n.Errorf(tErrUploadNotAllowed, path, strings.Join(p.Allowed, ", "))
 }
 
 // resolveDir resolves symlinks of a folder (e.g. /var -> /private/var on macOS) if it exists.

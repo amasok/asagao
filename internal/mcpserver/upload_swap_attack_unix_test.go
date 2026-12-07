@@ -156,7 +156,7 @@ func TestUploadOpenHardLinkSwappedAroundStat(t *testing.T) {
 		f.Close()
 		t.Fatalf("Open returned the file (%q), want refused as a hard link", b)
 	}
-	if !strings.Contains(err.Error(), "hard link") {
+	if !strings.Contains(enMsg(err), "hard link") {
 		t.Fatalf("Open = %v, want refused as a hard link (the swap was not caught by the link count)", err)
 	}
 }

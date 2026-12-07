@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -78,7 +77,7 @@ func (a *app) sendToGitHub(cmd *cobra.Command, st *Local, g string, t usecase.De
 		text = tGHSending.F(a.lang, name, where, usecase.GitHubPushNote(a.lang, rep, a.githubUsesGH()))
 	}
 	if out.Sent {
-		out.Note = fmt.Sprintf("sent to GitHub as %s; use %s from now on", out.TaskGID, out.TaskGID)
+		out.Note = tSendNoteGitHub.F(a.lang, out.TaskGID)
 	} else {
 		out.Note = usecase.GitHubPushNote(a.lang, rep, a.githubUsesGH())
 	}

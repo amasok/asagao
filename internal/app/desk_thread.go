@@ -2,9 +2,9 @@ package app
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -62,7 +62,7 @@ const ThreadLimit = 50
 // (ThreadLimit for limit <= 0 or more).
 func (q Query) ReadThread(ctx context.Context, g string, offset, limit int) (Thread, error) {
 	if !desk.IsAnchor(g) {
-		return Thread{}, fmt.Errorf("%q is not an Asana task's gid (a local-only task's comments are read with get_task)", g)
+		return Thread{}, i18n.Errorf(tErrThreadNotAnchor, g)
 	}
 	if q.Desk == nil {
 		return Thread{}, errNoDesk
@@ -101,7 +101,7 @@ func (q Query) ReadThread(ctx context.Context, g string, offset, limit int) (Thr
 // when g has a thread on this computer: the comment went to Asana, where everyone sees
 // it, and the thread is what stays here ("" when g has none). It is a guard against
 // writing to Asana what was meant for the thread.
-func (q Query) ThreadNote(ctx context.Context, g string) string {
+func (q Query) ThreadNote(ctx context.Context, l i18n.Lang, g string) string {
 	if q.Desk == nil || !desk.IsAnchor(g) {
 		return ""
 	}
@@ -109,5 +109,5 @@ func (q Query) ThreadNote(ctx context.Context, g string) string {
 	if err != nil || total == 0 {
 		return ""
 	}
-	return fmt.Sprintf("this comment was posted to Asana, where its members see it; task %s also has a local-only thread (%d comments) kept on this computer: use add_local_comment to write there", g, total)
+	return tThreadNote.F(l, g, total)
 }

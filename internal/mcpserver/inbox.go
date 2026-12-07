@@ -2,10 +2,10 @@ package mcpserver
 
 import (
 	"context"
-	"errors"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -78,7 +78,7 @@ func (s *Server) markNotifications(ctx context.Context, _ *mcp.CallToolRequest, 
 			gids = append(gids, n.GID)
 		}
 	} else if len(gids) == 0 {
-		return nil, MarkNotificationsOutput{}, errors.New("pass gids or all=true")
+		return nil, MarkNotificationsOutput{}, i18n.Errorf(tErrMarkWhich)
 	}
 	notifications := s.App.Notifications(s.Now)
 	n, err := notifications.Mark(ctx, gids, read)
@@ -86,7 +86,7 @@ func (s *Server) markNotifications(ctx context.Context, _ *mcp.CallToolRequest, 
 		return nil, MarkNotificationsOutput{}, err
 	}
 	if n == 0 {
-		return nil, MarkNotificationsOutput{WriteOutput: WriteOutput{Sent: true, Note: "nothing to change"}}, nil
+		return nil, MarkNotificationsOutput{WriteOutput: WriteOutput{Sent: true, Note: tNoteNothingToChange.In(s.Lang)}}, nil
 	}
 	return nil, MarkNotificationsOutput{WriteOutput: s.push(ctx, ""), Changed: n}, nil
 }

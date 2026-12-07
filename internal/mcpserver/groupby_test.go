@@ -115,7 +115,7 @@ func TestListTasksGroupBy(t *testing.T) {
 
 // Without group_by, list_tasks answers as before (tasks, no groups).
 func TestListTasksWithoutGroupByUnchanged(t *testing.T) {
-	cs := connect(t, &Server{App: wire.UseCases(seedGroupBy(t))})
+	cs := connectEn(t, &Server{App: wire.UseCases(seedGroupBy(t))})
 	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "list_tasks", Arguments: map[string]any{"project": "新居"}})
 	if err != nil || res.IsError {
 		t.Fatalf("%v %v", err, toolError(res))
@@ -129,7 +129,7 @@ func TestListTasksWithoutGroupByUnchanged(t *testing.T) {
 // group_by without a project, or with a field that cannot group, is an error that says
 // what can be used.
 func TestListTasksGroupByRefused(t *testing.T) {
-	cs := connect(t, &Server{App: wire.UseCases(seedGroupBy(t))})
+	cs := connectEn(t, &Server{App: wire.UseCases(seedGroupBy(t))})
 	for _, tc := range []struct {
 		args    map[string]any
 		want    []string
@@ -162,7 +162,7 @@ func TestListTasksGroupByRefused(t *testing.T) {
 // When the limit cuts the tasks, the note says the groups are partial; without a limit,
 // group_by groups more than the default 100.
 func TestListTasksGroupByLimit(t *testing.T) {
-	cs := connect(t, &Server{App: wire.UseCases(seedGroupBy(t))})
+	cs := connectEn(t, &Server{App: wire.UseCases(seedGroupBy(t))})
 	var out groupsOut
 	res := call(t, cs, "list_tasks", map[string]any{"project": "新居", "completion": "all", "group_by": "section", "limit": 2}, &out)
 	if msg := toolError(res); msg != "" {
@@ -200,7 +200,7 @@ func TestListTasksGroupByBeyondDefaultLimit(t *testing.T) {
 	if err := st.UpsertTasks(context.Background(), many); err != nil {
 		t.Fatal(err)
 	}
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{App: wire.UseCases(st)})
 	var out groupsOut
 	res := call(t, cs, "list_tasks", map[string]any{"project": "新居", "completion": "all", "group_by": "section"}, &out)
 	if msg := toolError(res); msg != "" || out.Count != 123 {

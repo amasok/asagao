@@ -7,15 +7,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/amasok/asagao/internal/app"
-)
-
-// The notes of a comment's dry run (Issue #191).
-const (
-	noteCommentDryRun = "dry run: nothing was written. Show the user the task, the text and each link's href, and wait for their answer; " +
-		"if they agree, call %s again with the same arguments and this confirm"
-	noteCommentDeleteDryRun = "dry run: nothing was deleted. Show the user the task and the comment, and wait for their answer; " +
-		"if they agree, call delete_comment again with the same gid and this confirm"
-	noteUnsafeLinks = " A link marked unsafe_scheme goes elsewhere than http, https or mailto (javascript:, say): tell the user."
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 func (s *Server) addComment(ctx context.Context, _ *mcp.CallToolRequest, in AddCommentInput) (*mcp.CallToolResult, WriteOutput, error) {
@@ -23,7 +15,7 @@ func (s *Server) addComment(ctx context.Context, _ *mcp.CallToolRequest, in AddC
 	if err != nil || in.DryRun {
 		return nil, out, err
 	}
-	if note := s.query().ThreadNote(ctx, in.GID); note != "" && !out.LocalOnly { // posted to Asana: say where the thread is
+	if note := s.query().ThreadNote(ctx, s.Lang, in.GID); note != "" && !out.LocalOnly { // posted to Asana: say where the thread is
 		out.Note = strings.TrimSpace(out.Note + " " + note)
 	}
 	return nil, out, nil
@@ -54,7 +46,7 @@ func (s *Server) commentWrite(ctx context.Context, tool string, op app.CommentOp
 		if err != nil {
 			return WriteOutput{}, deskError(err)
 		}
-		return commentDryRunOutput(tool, plan), nil
+		return commentDryRunOutput(s.Lang, tool, plan), nil
 	}
 	r, err := comments.Write(ctx, op, confirm)
 	if err != nil {
@@ -68,15 +60,15 @@ func (s *Server) commentWrite(ctx context.Context, tool string, op app.CommentOp
 }
 
 // commentDryRunOutput is what plan would write, with its token and what to do next.
-func commentDryRunOutput(tool string, plan app.CommentPlan) WriteOutput {
+func commentDryRunOutput(l i18n.Lang, tool string, plan app.CommentPlan) WriteOutput {
 	out := WriteOutput{TaskGID: plan.TaskGID, LocalOnly: plan.LocalOnly, CommentDryRun: &plan, Confirm: plan.Confirm}
 	if plan.Op == app.CommentOpDelete {
-		out.Note = noteCommentDeleteDryRun
+		out.Note = tNoteCommentDeleteDryRun.In(l)
 	} else {
-		out.Note = strings.Replace(noteCommentDryRun, "%s", tool, 1)
+		out.Note = tNoteCommentWriteDryRun.F(l, tool)
 	}
 	if plan.UnsafeLinks() {
-		out.Note += noteUnsafeLinks
+		out.Note += tNoteUnsafeLinks.In(l)
 	}
 	return out
 }

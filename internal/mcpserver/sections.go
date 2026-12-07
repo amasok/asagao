@@ -72,7 +72,7 @@ func (s *Server) createSection(ctx context.Context, _ *mcp.CallToolRequest, in C
 		return nil, WriteOutput{}, err
 	}
 	if r.LocalOnly() {
-		out := localOnlyOutput("")
+		out := s.localOnlyOutput("")
 		out.SectionGID = r.GID()
 		return nil, out, nil
 	}
@@ -143,7 +143,7 @@ func (s *Server) listMySections(ctx context.Context, _ *mcp.CallToolRequest, _ s
 	}
 	out := MySectionsOutput{Sections: secs}
 	if len(secs) == 0 {
-		out.Note = "the sections of My Tasks are not known (not synced yet, or not available on this plan)"
+		out.Note = tNoteMySectionsUnknown.In(s.Lang)
 	}
 	return nil, out, nil
 }

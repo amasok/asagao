@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/gid"
@@ -110,14 +109,14 @@ type DeskPlaced struct {
 	InAsana, AlsoInAsana                 bool
 }
 
-// Note says it for an agent, in English.
-func (p DeskPlaced) Note() string {
+// Note says it for an agent (MCP's note), in l.
+func (p DeskPlaced) Note(l i18n.Lang) string {
 	if p.InAsana {
-		return fmt.Sprintf("placed in Asana project %q as a local-only task (not sent to Asana, nobody is notified)", p.ProjectName)
+		return tPlacedInAsanaNote.F(l, p.ProjectName)
 	}
-	note := fmt.Sprintf("placed in local-only project %q", p.ProjectName)
+	note := tPlacedLocalNote.F(l, p.ProjectName)
 	if p.AlsoInAsana {
-		note += "; an Asana project of the same name exists too: pass its gid as project to place the task there"
+		note += tPlacedAlsoAsanaNote.In(l)
 	}
 	return note
 }
