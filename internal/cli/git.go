@@ -16,6 +16,7 @@ import (
 	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/gitrepo"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -133,7 +134,7 @@ func (a *app) gitScan(cmd *cobra.Command, dir string, revs []string, offline, ho
 			_ = a.printDryRun(cmd, dryRunResult{})
 		}
 		if !hook {
-			fmt.Fprintln(out, "タスクの参照はありませんでした")
+			fmt.Fprintln(out, tGitNoRefs.In(a.lang))
 		}
 		return nil
 	}
@@ -183,7 +184,7 @@ func (a *app) gitScan(cmd *cobra.Command, dir string, revs []string, offline, ho
 	}
 
 	if d, ok := st.Store.(*dryRunStore); ok {
-		if res.Planned, _, err = d.queuedChanges(ctx); err != nil {
+		if res.Planned, _, err = d.queuedChanges(ctx, a.lang); err != nil {
 			return err
 		}
 	}
@@ -205,37 +206,37 @@ func (a *app) gitScan(cmd *cobra.Command, dir string, revs []string, offline, ho
 		res.Sent = rep.Outcome == usecase.PushSent
 	}
 	if wrote && !dryRun {
-		res.Discarded = takeDiscards(ctx, st, out, !a.json)
+		res.Discarded = a.takeDiscards(ctx, st, out, !a.json)
 	}
 	if a.json {
 		return a.printJSON(res)
 	}
 	errOut := cmd.ErrOrStderr()
 	for _, w := range res.Warnings {
-		fmt.Fprintln(errOut, "注意:", w)
+		fmt.Fprintln(errOut, tGitNote.F(a.lang, w))
 	}
 	if dryRun { // as the other write commands' dry run, and the tasks left alone
 		_ = a.printDryRun(cmd, dryRunResult{Planned: res.Planned})
-		printGitScan(out, res, hook, true)
+		printGitScan(out, a.lang, res, hook, true)
 		return nil
 	}
-	printGitScan(out, res, hook, false)
+	printGitScan(out, a.lang, res, hook, false)
 	switch {
 	case !wrote:
 	case offline:
-		fmt.Fprintln(out, "（outbox に積みました。次の sync で送ります）")
+		fmt.Fprintln(out, tGitQueued.In(a.lang))
 	case isErr(pushErr, readmodel.ErrAccountChanged):
-		fmt.Fprintf(out, "（まだ送っていません）\n%v\n", accountChanged(ctx, st))
+		fmt.Fprintln(out, tGitAccount.F(a.lang, i18n.Message(a.lang, accountChanged(ctx, a.lang, st))))
 	case hook && errors.Is(pushErr, context.DeadlineExceeded):
-		fmt.Fprintln(out, "（すぐには送れなかったため、次の sync で送ります）")
+		fmt.Fprintln(out, tGitLater.In(a.lang))
 	case isErr(pushErr, readmodel.ErrPushBusy):
-		fmt.Fprintln(out, "（別の asagao が送信中です。この変更もそちらで送られます）")
+		fmt.Fprintln(out, tGitBusy.In(a.lang))
 	case pushErr != nil:
-		fmt.Fprintf(out, "（オフラインのため未送信。次の sync で送ります: %v）\n", pushErr)
+		fmt.Fprintln(out, tGitOffline.F(a.lang, i18n.Message(a.lang, pushErr)))
 	case !res.Sent:
-		fmt.Fprintln(out, "（送信できなかった変更があります。`asagao outbox list` で確認してください）")
+		fmt.Fprintln(out, tGitUnsent.In(a.lang))
 	default:
-		fmt.Fprintln(out, "（Asana に送信しました）")
+		fmt.Fprintln(out, tGitSent.In(a.lang))
 	}
 	return nil
 }
@@ -274,7 +275,7 @@ func (a *app) resolveCustomIDs(ctx context.Context, st *Local, ids []string, off
 		err = problem
 	}
 	if err != nil {
-		return custom, fmt.Sprintf("Asana でタスクの ID（%s）を引けませんでした。前に見つけたものだけを使います（%v）", strings.Join(ids, ", "), err)
+		return custom, tGitCustomIDs.F(a.lang, strings.Join(ids, ", "), i18n.Message(a.lang, err))
 	}
 	return custom, ""
 }
@@ -298,7 +299,7 @@ func (a *app) refreshTasks(ctx context.Context, st *Local, gids []string) string
 	defer cancel()
 	r := a.remote(ctx, st)
 	if err := r.Connect(ctx, gid.PlaceAsana); err != nil {
-		return fmt.Sprintf("Asana からタスクを取り直せませんでした。ローカルストアの内容で判断します（%v）", err)
+		return tGitRefetch.F(a.lang, i18n.Message(a.lang, err))
 	}
 	var failed []string
 	var last error
@@ -311,12 +312,12 @@ func (a *app) refreshTasks(ctx context.Context, st *Local, gids []string) string
 	if len(failed) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("Asana から取り直せなかったタスクがあります。ローカルストアの内容で判断します: %s（%v）", strings.Join(failed, ", "), last)
+	return tGitRefetchSome.F(a.lang, strings.Join(failed, ", "), i18n.Message(a.lang, last))
 }
 
 // printGitScan prints what was done for each commit; with skipped, only the tasks left
 // alone (handled already, not found), after a dry run's list of changes.
-func printGitScan(w io.Writer, res gitScanResult, hook, skipped bool) {
+func printGitScan(w io.Writer, l i18n.Lang, res gitScanResult, hook, skipped bool) {
 	for _, c := range res.Commits {
 		if skipped {
 			c.Actions = slices.DeleteFunc(slices.Clone(c.Actions), func(act usecase.GitLinkAction) bool {
@@ -331,7 +332,7 @@ func printGitScan(w io.Writer, res gitScanResult, hook, skipped bool) {
 		}
 		fmt.Fprintf(w, "%s %s\n", shortRev(c.SHA), c.Subject)
 		if len(c.Actions) == 0 {
-			fmt.Fprintln(w, "  タスクの参照はありません")
+			fmt.Fprintln(w, tGitNoRefsCommit.In(l))
 		}
 		for _, act := range c.Actions {
 			name := act.TaskName
@@ -345,15 +346,15 @@ func printGitScan(w io.Writer, res gitScanResult, hook, skipped bool) {
 			}
 			switch {
 			case act.Result == usecase.GitLinkNotFound && act.CustomID != "" && act.TaskGID == "":
-				fmt.Fprintf(w, "  見つかりません: %s（Asana にその ID のタスクがないか、Asana に届きませんでした）\n", act.CustomID)
+				fmt.Fprintln(w, tGitNoCustomID.F(l, act.CustomID))
 			case act.Result == usecase.GitLinkNotFound:
-				fmt.Fprintf(w, "  見つかりません: %s（ローカルストアにありません。`asagao sync` のあとでもう一度）\n", act.TaskGID)
+				fmt.Fprintln(w, tGitNotInStore.F(l, act.TaskGID))
 			case act.Result == usecase.GitLinkAlready:
-				fmt.Fprintf(w, "  処理済み: %s（このコミットのコメントがあります）\n", name)
+				fmt.Fprintln(w, tGitAlready.F(l, name))
 			case act.Completed:
-				fmt.Fprintf(w, "  完了にしてコメント: %s\n", name)
+				fmt.Fprintln(w, tGitCompleted.F(l, name))
 			default:
-				fmt.Fprintf(w, "  コメント: %s\n", name)
+				fmt.Fprintln(w, tGitCommented.F(l, name))
 			}
 		}
 	}
@@ -373,12 +374,10 @@ const hookMarker = "# asagao-git-hook"
 const hookLine = `asagao git scan --hook HEAD`
 
 // hookScript is the post-commit hook, running the asagao at exe (or the one on PATH when
-// exe is gone).
-func hookScript(exe string) string {
+// exe is gone), its comment in l.
+func hookScript(l i18n.Lang, exe string) string {
 	return "#!/bin/sh\n" +
-		hookMarker + ": `asagao git install-hook` が入れた post-commit hook です。\n" +
-		"# コミットメッセージの #<タスクID> でタスクにコメントし、fixes #<タスクID> で完了にします。\n" +
-		"# 外すには `asagao git uninstall-hook`。\n" +
+		hookMarker + ": " + tGitHookComment.In(l) + "\n" +
 		"asagao=" + shQuote(exe) + "\n" +
 		"if [ ! -x \"$asagao\" ]; then\n" +
 		"\tasagao=$(command -v asagao) || exit 0\n" +
@@ -387,7 +386,8 @@ func hookScript(exe string) string {
 		"exit 0\n"
 }
 
-// isOurHook reports whether content is a hook asagao installed and nobody changed.
+// isOurHook reports whether content is a hook asagao installed and nobody changed, its
+// comment in either language (one installed in Japanese stays ours in English).
 func isOurHook(content string) bool {
 	_, rest, ok := strings.Cut(content, "\nasagao=")
 	if !ok {
@@ -395,7 +395,7 @@ func isOurHook(content string) bool {
 	}
 	line, _, _ := strings.Cut(rest, "\n")
 	exe, ok := shUnquote(line)
-	return ok && content == hookScript(exe)
+	return ok && (content == hookScript(i18n.Ja, exe) || content == hookScript(i18n.En, exe))
 }
 
 func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
@@ -431,27 +431,26 @@ func (a *app) gitInstallHookCmd() *cobra.Command {
 			switch {
 			case err == nil && isOurHook(string(b)):
 				// Ours: rewrite it, for the path of this asagao.
-				if err := writeHook(path, hookScript(exe), true); err != nil {
+				if err := writeHook(path, hookScript(a.lang, exe), true); err != nil {
 					return err
 				}
-				fmt.Fprintf(out, "post-commit hook は入っています（%s を更新しました）\n", path)
+				fmt.Fprintln(out, tGitHookUpdated.F(a.lang, path))
 				return nil
 			case err == nil && strings.Contains(string(b), hookLine):
-				fmt.Fprintf(out, "post-commit hook は %s から asagao を呼んでいます。変更はありません\n", path)
+				fmt.Fprintln(out, tGitHookCalls.F(a.lang, path))
 				return nil
 			case err == nil:
-				return fmt.Errorf("post-commit hook がすでにあるため、上書きしません: %s\n"+
-					"コミットのたびに asagao を呼ぶには、その hook に次の 1 行を足してください:\n  %s", path, hookLine)
+				return i18n.Errorf(tGitHookExistsAdd, path, hookLine)
 			case !errors.Is(err, os.ErrNotExist):
 				return err
 			}
 			if _, lerr := os.Lstat(path); lerr == nil { // a dangling symbolic link: not ours either
-				return fmt.Errorf("post-commit hook がすでにあるため、上書きしません: %s", path)
+				return i18n.Errorf(tGitHookExists, path)
 			}
-			if err := writeHook(path, hookScript(exe), false); err != nil {
+			if err := writeHook(path, hookScript(a.lang, exe), false); err != nil {
 				return err
 			}
-			fmt.Fprintf(out, "post-commit hook を入れました: %s\n", path)
+			fmt.Fprintln(out, tGitHookInstalled.F(a.lang, path))
 			return nil
 		},
 	}
@@ -491,7 +490,7 @@ func writeHook(path, content string, replace bool) error {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o755)
 	if err != nil {
 		if errors.Is(err, os.ErrExist) {
-			return fmt.Errorf("post-commit hook がすでにあるため、上書きしません: %s", path)
+			return i18n.Errorf(tGitHookExists, path)
 		}
 		return err
 	}
@@ -520,21 +519,20 @@ func (a *app) gitUninstallHookCmd() *cobra.Command {
 			b, err := os.ReadFile(path)
 			switch {
 			case errors.Is(err, os.ErrNotExist):
-				fmt.Fprintln(out, "post-commit hook は入っていません")
+				fmt.Fprintln(out, tGitHookNone.In(a.lang))
 				return nil
 			case err != nil:
 				return err
 			case !isOurHook(string(b)):
 				if strings.Contains(string(b), hookLine) {
-					return fmt.Errorf("post-commit hook は asagao が入れたものではない（または書き換えられている）ため、消しません: %s\n"+
-						"asagao を呼ばないようにするには、その中の次の行を消してください:\n  %s", path, hookLine)
+					return i18n.Errorf(tGitHookChanged, path, hookLine)
 				}
-				return fmt.Errorf("post-commit hook は asagao が入れたものではないため、消しません: %s", path)
+				return i18n.Errorf(tGitHookNotOurs, path)
 			}
 			if err := os.Remove(path); err != nil {
 				return err
 			}
-			fmt.Fprintf(out, "post-commit hook を外しました: %s\n", path)
+			fmt.Fprintln(out, tGitHookRemoved.F(a.lang, path))
 			return nil
 		},
 	}

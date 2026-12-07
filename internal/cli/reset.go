@@ -44,11 +44,9 @@ func (a *app) resetCmd() *cobra.Command {
 			res, err := st.App.Reset(ctx, backupDir(), upTo, time.Now())
 			switch {
 			case errors.Is(err, readmodel.ErrUnsentChanges):
-				return fmt.Errorf("Asana に送っていない変更が %d 件あり、初期化すると消えます。"+
-					"消した変更の内容は、初期化の後も `asagao outbox discarded` で確認できます（JSON ファイルにも自動でバックアップします）。"+
-					"今の内容は `asagao outbox list` で見られます。よろしければ --force を付けて実行してください", res.Unsent)
+				return i18n.Errorf(tResetUnsent, res.Unsent)
 			case isErr(err, readmodel.ErrPushBusy):
-				return errors.New("別の asagao が同期・送信中のため初期化できません。終わってからやり直してください")
+				return i18n.Errorf(tResetBusy)
 			case err != nil:
 				return err
 			}
@@ -56,12 +54,12 @@ func (a *app) resetCmd() *cobra.Command {
 				return a.printJSON(res)
 			}
 			out := cmd.OutOrStdout()
-			fmt.Fprintln(out, "ローカルのデータを初期化しました。次の `asagao sync` で、ログイン中のアカウントのデータを取り込みます")
+			fmt.Fprintln(out, tResetDone.In(a.lang))
 			if res.BackupPath != "" {
-				fmt.Fprintf(out, "消す前に、未送信の変更 %d 件と破棄した変更の記録を書き出しました: %s\n", res.Unsent, res.BackupPath)
+				fmt.Fprintln(out, tResetBackup.F(a.lang, res.Unsent, res.BackupPath))
 			}
 			if res.Unsent > 0 {
-				fmt.Fprintln(out, "消した変更の内容は `asagao outbox discarded` でも確認できます")
+				fmt.Fprintln(out, tResetDiscards.In(a.lang))
 			}
 			return nil
 		},
@@ -70,8 +68,8 @@ func (a *app) resetCmd() *cobra.Command {
 	return cmd
 }
 
-// accountChanged explains readmodel.ErrAccountChanged with the number of unsent changes.
-func accountChanged(ctx context.Context, st *Local) error {
+// accountChanged explains readmodel.ErrAccountChanged with the number of unsent changes, in l.
+func accountChanged(ctx context.Context, l i18n.Lang, st *Local) error {
 	n, _ := st.App.Query().UnsentCount(ctx)
-	return fmt.Errorf("%s: %w", format.AccountChangedHelp(i18n.Default(), n, "asagao reset"), readmodel.ErrAccountChanged)
+	return fmt.Errorf("%s: %w", format.AccountChangedHelp(l, n, "asagao reset"), readmodel.ErrAccountChanged)
 }

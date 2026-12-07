@@ -19,6 +19,7 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	idgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -228,7 +229,7 @@ func (s *Server) sendToGitHubIn(ctx context.Context, _ *mcp.CallToolRequest, in 
 	}
 	if !s.githubSends.take(now, githubSendsPerHour) {
 		s.githubConfirms.restore(in.Confirm, c)
-		return nil, SendToGitHubOutput{}, fmt.Errorf("1 時間に GitHub に送れる回数 (%d) を超えました。あとでやり直してください", githubSendsPerHour)
+		return nil, SendToGitHubOutput{}, i18n.Errorf(tGitHubSendsHour, githubSendsPerHour)
 	}
 	send.Confirm = func(digest string) error {
 		if !c.matches(digest) {

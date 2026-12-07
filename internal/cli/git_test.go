@@ -21,6 +21,7 @@ import (
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/auth"
 	"github.com/amasok/asagao/internal/config"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 const (
@@ -366,7 +367,7 @@ func TestGitInstallHookKeepsOtherHooks(t *testing.T) {
 	}
 	// ours, edited by the user: not removed either
 	exe, _ := os.Executable()
-	if err := os.WriteFile(path, []byte(hookScript(exe)+"echo mine\n"), 0o755); err != nil {
+	if err := os.WriteFile(path, []byte(hookScript(i18n.Ja, exe)+"echo mine\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := runCLI(t, "git", "uninstall-hook", "-C", repo); err == nil {
@@ -587,7 +588,7 @@ func TestGitHookScriptRuns(t *testing.T) {
 	if err := os.WriteFile(stub, []byte("#!/bin/sh\necho \"$@\" >> \""+rec+"\"\ngit reflog -1 --format=%gs HEAD >> \""+rec+"\"\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeHook(filepath.Join(repo, ".git", "hooks", "post-commit"), hookScript(stub), false); err != nil {
+	if err := writeHook(filepath.Join(repo, ".git", "hooks", "post-commit"), hookScript(i18n.Ja, stub), false); err != nil {
 		t.Fatal(err)
 	}
 	gitCommit(t, repo, "first")

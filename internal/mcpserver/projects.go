@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	idgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -193,7 +194,7 @@ func (s *Server) createProject(ctx context.Context, _ *mcp.CallToolRequest, in C
 	}
 	syncer, err := s.asana(ctx)
 	if err != nil {
-		return nil, ProjectWriteOutput{}, fmt.Errorf("Asana に接続できないため作れません: %w", err)
+		return nil, ProjectWriteOutput{}, i18n.Errorf(tCannotConnect, tCannotCreate.In(s.Lang), err)
 	}
 	team, err := s.query().TeamForNewProject(ctx, in.Team)
 	if err != nil {
@@ -264,7 +265,7 @@ func (s *Server) updateProject(ctx context.Context, _ *mcp.CallToolRequest, in U
 			return nil, ProjectWriteOutput{}, fmt.Errorf("the fields were saved locally and will be sent on the next sync, "+
 				"but archiving / members need Asana, which cannot be reached: %w", err)
 		}
-		return nil, ProjectWriteOutput{}, fmt.Errorf("Asana に接続できないため変更できません: %w", err)
+		return nil, ProjectWriteOutput{}, i18n.Errorf(tCannotConnect, tCannotChange.In(s.Lang), err)
 	}
 	online := s.usecases(ctx).Online(s.Now, syncer)
 	type step struct {

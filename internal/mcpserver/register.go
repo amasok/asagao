@@ -117,7 +117,7 @@ func (s *Server) New() *mcp.Server {
 				"(like My Tasks). With a project it goes to the given section or the project's first section. " +
 				"With parent it is created as a subtask of that task. " +
 				"local_only: true creates a local-only task (desk:, kept on this computer, never sent): in project (a local-only one) " +
-				"or in \"作業メモ\" (work notes); a local-only parent or project makes one without it."}, s.createTask)
+				"or in \"作業メモ\" or \"Work notes\"; a local-only parent or project makes one without it."}, s.createTask)
 		addTool(s, srv, &mcp.Tool{Name: "update_task", Annotations: write(true),
 			Description: "Update a task: complete/reopen it, rename it, change its description (Markdown), due date, " +
 				"assignee, tags, followers, likes, custom fields, dependencies (tasks it waits for / that wait for it), " +

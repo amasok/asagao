@@ -15,6 +15,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/desk"
 	idgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -72,7 +73,7 @@ func (s *Server) updateGitHubItem(ctx context.Context, in UpdateTaskInput) (*mcp
 	}
 	now := s.Now()
 	if !s.githubFieldWrites.takeN(now, githubFieldWritesPerHour, len(changes)) {
-		return nil, WriteOutput{}, fmt.Errorf("1 時間に GitHub に書ける回数 (%d) を超えました。あとでやり直してください", githubFieldWritesPerHour)
+		return nil, WriteOutput{}, i18n.Errorf(tGitHubWritesHour, githubFieldWritesPerHour)
 	}
 	by, _ := ctx.Value(actorKey{}).(string)
 	if by == "" {

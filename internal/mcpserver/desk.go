@@ -208,7 +208,7 @@ func (s *Server) addDeskTools(srv *mcp.Server) {
 			"Calling it again returns the first send with note \"already sent\"."}, s.sendToAsana)
 	addTool(s, srv, &mcp.Tool{Name: "copy_to_local", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false)},
 		Description: "Copy an Asana task, with its subtasks and comments (as Markdown), into a local-only project " +
-			"(project, default \"作業メモ\" (work notes)), e.g. to work on notes about it. Asana is not changed. Returns the new desk: gid and " +
+			"(project, default \"作業メモ\" or \"Work notes\"), e.g. to work on notes about it. Asana is not changed. Returns the new desk: gid and " +
 			"what could not be copied (dropped: attachments, assignee, tags, custom fields, ...)."}, s.copyToLocal)
 	addTool(s, srv, &mcp.Tool{Name: "delete_local_project", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true), OpenWorldHint: ptr(false)},
 		Description: "Delete a local-only (desk:) project with its sections, tasks and comments, on this computer only. " +
@@ -391,7 +391,7 @@ func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput) (*mcp.Cal
 
 type CopyToLocalInput struct {
 	GID             string `json:"gid" jsonschema:"the Asana task to copy"`
-	Project         string `json:"project,omitempty" jsonschema:"local-only project to copy it into (desk: gid or name; only local-only projects are looked at; default: \"作業メモ\" (work notes))"`
+	Project         string `json:"project,omitempty" jsonschema:"local-only project to copy it into (desk: gid or name; only local-only projects are looked at; default: \"作業メモ\" or \"Work notes\")"`
 	Section         string `json:"section,omitempty" jsonschema:"section of that project (gid or exact name; default: its first)"`
 	IncludeSubtasks *bool  `json:"include_subtasks,omitempty" jsonschema:"copy its subtasks too (default true)"`
 	IncludeComments *bool  `json:"include_comments,omitempty" jsonschema:"copy its comments too (default true)"`

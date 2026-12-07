@@ -22,9 +22,8 @@ func TestPrintAnnouncedGroupsAttack(t *testing.T) {
 		{Kind: outbox.KindUpdateTask, TaskName: "DeletedTask", Summary: "y", Reason: "deleted", DiscardedAt: "2026-11-13T01:00:00Z"},
 	}
 	for _, l := range []i18n.Lang{i18n.En, i18n.Ja} {
-		i18n.SetDefault(l)
 		var b bytes.Buffer
-		printAnnounced(&b, ds)
+		printAnnounced(&b, l, ds)
 		out := b.String()
 		d, r := strings.Index(out, "DeletedTask"), strings.Index(out, "ReturnedTask")
 		hd, hr := strings.Index(out, format.DiscardNotice(l)+":"), strings.Index(out, format.DiscardReturnedNotice(l)+":")
@@ -35,9 +34,8 @@ func TestPrintAnnouncedGroupsAttack(t *testing.T) {
 			t.Errorf("%v: empty group has a heading:\n%s", l, out)
 		}
 	}
-	i18n.SetDefault(i18n.En)
 	var b bytes.Buffer
-	printAnnounced(&b, nil)
+	printAnnounced(&b, i18n.En, nil)
 	if b.Len() != 0 {
 		t.Errorf("nothing to tell, but printed %q", b.String())
 	}

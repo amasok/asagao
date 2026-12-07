@@ -31,16 +31,16 @@ func allGitHub(tasks []readmodel.TaskSummary) bool {
 	return !slices.ContainsFunc(tasks, func(t readmodel.TaskSummary) bool { return t.GitHub == nil })
 }
 
-// githubItemName is an item's name in a list: its kind (PR, 下書き; none for an issue), its
-// "<repository>#<number>", its title, and 外 for an outsider's.
-func githubItemName(t readmodel.TaskSummary) string {
+// githubItemName is an item's name in a list: its kind (PR, draft; none for an issue), its
+// "<repository>#<number>", its title, and a mark for an outsider's.
+func githubItemName(l i18n.Lang, t readmodel.TaskSummary) string {
 	g := t.GitHub
 	var b strings.Builder
 	switch g.Type {
 	case ghmodel.ItemPull:
 		b.WriteString("PR ")
 	case ghmodel.ItemDraft:
-		b.WriteString("下書き ")
+		b.WriteString(tGitHubDraft.In(l) + " ")
 	}
 	if g.Repo != "" {
 		_, name, _ := strings.Cut(g.Repo, "/")
@@ -48,7 +48,7 @@ func githubItemName(t readmodel.TaskSummary) string {
 	}
 	b.WriteString(t.Name)
 	if g.External {
-		b.WriteString(" 外")
+		b.WriteString(" " + tGitHubOutsider.In(l))
 	}
 	return b.String()
 }
@@ -73,29 +73,29 @@ func githubPeople(g *readmodel.GitHubItem) string {
 }
 
 // githubItemStatus is an item's state in a list: its Status field's value, else its state.
-func githubItemStatus(g *readmodel.GitHubItem) string {
+func githubItemStatus(l i18n.Lang, g *readmodel.GitHubItem) string {
 	for _, f := range g.Fields {
 		if f.Type == ghmodel.FieldSingleSelect && strings.EqualFold(strings.TrimSpace(f.Name), "status") {
 			return f.Value
 		}
 	}
-	return githubState(g.Type, g.State, g.StateReason)
+	return githubState(l, g.Type, g.State, g.StateReason)
 }
 
 // githubState is an issue's or pull request's state in words.
-func githubState(kind, state, reason string) string {
+func githubState(l i18n.Lang, kind, state, reason string) string {
 	switch state {
 	case ghmodel.StateOpen:
-		return "オープン"
+		return tGitHubOpen.In(l)
 	case ghmodel.StateDraft:
-		return "ドラフト"
+		return tGitHubDraftState.In(l)
 	case ghmodel.StateMerged:
-		return "マージ済み"
+		return tGitHubMerged.In(l)
 	case ghmodel.StateClosed:
 		if kind == ghmodel.ItemIssue && reason == "not_planned" {
-			return "クローズ（見送り）"
+			return tGitHubNotPlanned.In(l)
 		}
-		return "クローズ"
+		return tGitHubClosed.In(l)
 	}
 	return ""
 }
@@ -106,14 +106,14 @@ func githubRows(l i18n.Lang, tasks []readmodel.TaskSummary) [][]string {
 	rows := make([][]string, 0, len(tasks))
 	for _, t := range tasks {
 		g := t.GitHub
-		rows = append(rows, []string{checkbox(t.Completed), githubMark + " " + g.Project.Spec, githubItemName(t), githubItemStatus(g),
+		rows = append(rows, []string{checkbox(t.Completed), githubMark + " " + g.Project.Spec, githubItemName(l, t), githubItemStatus(l, g),
 			githubPeople(&readmodel.GitHubItem{Assignees: g.Assignees}), formatDue(l, t), t.GID})
 	}
 	return rows
 }
 
 // printGitHubFetched says how old the GitHub items listed are (the oldest fetch).
-func printGitHubFetched(w io.Writer, tasks []readmodel.TaskSummary, now time.Time) {
+func printGitHubFetched(w io.Writer, l i18n.Lang, tasks []readmodel.TaskSummary, now time.Time) {
 	var oldest time.Time
 	for _, t := range tasks {
 		if t.GitHub == nil {
@@ -124,7 +124,7 @@ func printGitHubFetched(w io.Writer, tasks []readmodel.TaskSummary, now time.Tim
 		}
 	}
 	if !oldest.IsZero() {
-		fmt.Fprintf(w, "（GitHub %sの情報）\n", pullreq.Ago(i18n.Ja, oldest, now))
+		fmt.Fprintln(w, tGitHubFetched.F(l, pullreq.Ago(l, oldest, now)))
 	}
 }
 
@@ -146,7 +146,7 @@ func (a *app) showGitHubItem(cmd *cobra.Command, st *Local, g string, offline bo
 			t = t2
 		}
 		if ferr != nil {
-			fmt.Fprintf(cmd.ErrOrStderr(), "注意: GitHub から取れなかったため、キャッシュの内容です（%v）\n", ferr)
+			fmt.Fprintln(cmd.ErrOrStderr(), tGitHubCacheOnly.F(a.lang, i18n.Message(a.lang, ferr)))
 		}
 	}
 	if a.json {
@@ -159,25 +159,25 @@ func (a *app) showGitHubItem(cmd *cobra.Command, st *Local, g string, offline bo
 			Attachments: []readmodel.AttachmentView{}, Followers: []readmodel.UserRef{},
 			Dependencies: []readmodel.DependencyView{}, Dependents: []readmodel.DependencyView{}})
 	}
-	printGitHubItem(cmd.OutOrStdout(), t, time.Now())
+	printGitHubItem(cmd.OutOrStdout(), a.lang, t, time.Now())
 	return nil
 }
 
 // printGitHubItem prints item t as text (design 6 章「Item の詳細」, without the keys).
-func printGitHubItem(w io.Writer, t readmodel.TaskSummary, now time.Time) {
+func printGitHubItem(w io.Writer, l i18n.Lang, t readmodel.TaskSummary, now time.Time) {
 	g := t.GitHub
-	fmt.Fprintf(w, "%s GitHub の Item — %s\n", githubMark,
-		githubWriteNote(g.GitHubItemDetails != nil && g.CanUpdate != nil && *g.CanUpdate))
+	fmt.Fprintln(w, tGitHubItemHead.F(l, githubMark,
+		githubWriteNote(l, g.GitHubItemDetails != nil && g.CanUpdate != nil && *g.CanUpdate)))
 	fmt.Fprintf(w, "%s %s\n", checkbox(t.Completed), t.Name)
-	kind := map[string]string{ghmodel.ItemIssue: "Issue", ghmodel.ItemPull: "PR", ghmodel.ItemDraft: "下書き"}[g.Type]
+	kind := map[string]string{ghmodel.ItemIssue: "Issue", ghmodel.ItemPull: "PR", ghmodel.ItemDraft: tGitHubDraft.In(l)}[g.Type]
 	head := []string{strings.TrimSpace(kind + " " + repoRef(g.Repo, g.Number))}
-	if s := githubState(g.Type, g.State, g.StateReason); s != "" {
+	if s := githubState(l, g.Type, g.State, g.StateReason); s != "" {
 		head = append(head, s)
 	}
 	if g.Author != "" {
-		by := "作った人 @" + g.Author
+		by := tGitHubAuthor.F(l, g.Author)
 		if g.External {
-			by = "[外の人] " + by
+			by = tGitHubOutsiderTag.In(l) + " " + by
 		}
 		head = append(head, by)
 	}
@@ -196,12 +196,12 @@ func printGitHubItem(w io.Writer, t readmodel.TaskSummary, now time.Time) {
 	for _, a := range g.Assignees {
 		people = append(people, "@"+a)
 	}
-	row("担当", strings.Join(people, " · "))
-	row("ラベル", strings.Join(g.Labels, " · "))
+	row(tGitHubAssignees.In(l), strings.Join(people, " · "))
+	row(tGitHubLabels.In(l), strings.Join(g.Labels, " · "))
 	for _, f := range g.Fields {
 		v := f.Value
 		if f.Type == ghmodel.FieldIteration && f.Start != "" {
-			v += " (" + shortDate(f.Start) + "〜" + shortDate(f.End) + ")"
+			v += " (" + tIterationRange.F(l, shortDate(f.Start), shortDate(f.End)) + ")"
 		}
 		row(f.Name, v)
 	}
@@ -210,19 +210,19 @@ func printGitHubItem(w io.Writer, t readmodel.TaskSummary, now time.Time) {
 		return
 	}
 	if len(d.LinkedPulls) > 0 {
-		fmt.Fprintln(w, "\nつながっている PR")
+		fmt.Fprintln(w, "\n"+tGitHubLinked.In(l))
 		for _, p := range d.LinkedPulls {
-			fmt.Fprintf(w, "  %s %s  %s\n", repoRef(p.Repo, p.Number), p.Title, githubState(ghmodel.ItemPull, p.State, ""))
+			fmt.Fprintf(w, "  %s %s  %s\n", repoRef(p.Repo, p.Number), p.Title, githubState(l, ghmodel.ItemPull, p.State, ""))
 		}
 	}
 	if g.Type == ghmodel.ItemPull {
-		fmt.Fprintln(w, "\nレビューは asagao pr show "+repoRef(g.Repo, g.Number)+" で読めます")
+		fmt.Fprintln(w, "\n"+tGitHubReviews.F(l, repoRef(g.Repo, g.Number)))
 	}
-	when := "まだ取っていません"
+	when := tGitHubNotFetched.In(l)
 	if at, err := time.Parse(time.RFC3339Nano, d.DetailsFetchedAt); err == nil {
-		when = "GitHub · " + pullreq.Ago(i18n.Ja, at, now)
+		when = "GitHub · " + pullreq.Ago(l, at, now)
 	}
-	fmt.Fprintf(w, "\n本文（%s）\n", when)
+	fmt.Fprintln(w, "\n"+tGitHubBody.F(l, when))
 	for _, line := range strings.Split(strings.TrimRight(d.Body, "\n"), "\n") {
 		if line != "" || d.Body != "" {
 			fmt.Fprintln(w, "  "+line)
@@ -231,11 +231,11 @@ func printGitHubItem(w io.Writer, t readmodel.TaskSummary, now time.Time) {
 	if g.Type == ghmodel.ItemDraft {
 		return
 	}
-	fmt.Fprintf(w, "\nコメント (%d)\n", max(d.CommentsTotal, len(d.Comments)))
+	fmt.Fprintln(w, "\n"+tGitHubComments.F(l, max(d.CommentsTotal, len(d.Comments))))
 	for _, c := range d.Comments {
 		by := "@" + c.Author
 		if c.External {
-			by = "[外の人] " + by
+			by = tGitHubOutsiderTag.In(l) + " " + by
 		}
 		at := ""
 		if !c.CreatedAt.IsZero() {
@@ -247,7 +247,7 @@ func printGitHubItem(w io.Writer, t readmodel.TaskSummary, now time.Time) {
 		}
 	}
 	if rest := max(d.CommentsTotal-len(d.Comments), d.CommentsOmitted); rest > 0 {
-		fmt.Fprintf(w, "  ほか %d 件（GitHub で見てください）\n", rest)
+		fmt.Fprintln(w, "  "+tGitHubMore.F(l, rest))
 	}
 }
 
@@ -268,36 +268,36 @@ func shortDate(s string) string {
 }
 
 // githubProjectMark is what project list says next to a GitHub Project.
-func githubProjectMark(p readmodel.ProjectView) string {
+func githubProjectMark(l i18n.Lang, p readmodel.ProjectView) string {
 	g := p.GitHub
 	switch g.Missing {
 	case ghmodel.MissingNotFound:
-		return "  [見つかりません]"
+		return "  [" + tGitHubNotFound.In(l) + "]"
 	case ghmodel.MissingSSO:
-		return "  [SSO の許可が要ります]"
+		return "  [" + tGitHubNeedsSSO.In(l) + "]"
 	case ghmodel.MissingScope:
-		return "  [権限がありません]"
+		return "  [" + tGitHubNoScope.In(l) + "]"
 	}
-	mark := fmt.Sprintf("  [読み取りだけ・未完了 %d 件]", g.OpenItems)
+	mark := "  [" + tGitHubReadOnlyN.F(l, g.OpenItems) + "]"
 	if g.Closed {
-		mark += " [閉じた Project]"
+		mark += " [" + tGitHubClosedMark.In(l) + "]"
 	}
 	return mark
 }
 
 // githubWriteNote says what asagao may change of a project's items: their fields (task
 // field) when the viewer may change them (Issue #106), else nothing.
-func githubWriteNote(canUpdate bool) string {
+func githubWriteNote(l i18n.Lang, canUpdate bool) string {
 	if canUpdate {
-		return "フィールドを変えられます（asagao task field。ほかは GitHub で）"
+		return tGitHubCanSetField.In(l)
 	}
-	return "読み取りだけです（変えるときは GitHub で）"
+	return tGitHubReadOnly.In(l)
 }
 
 // printGitHubProject prints GitHub Project p (project show).
-func printGitHubProject(w io.Writer, p readmodel.ProjectView) {
+func printGitHubProject(w io.Writer, l i18n.Lang, p readmodel.ProjectView) {
 	g := p.GitHub
-	fmt.Fprintf(w, "%s GitHub の Project — %s\n", githubMark, githubWriteNote(g.CanUpdate))
+	fmt.Fprintln(w, tGitHubProjectHead.F(l, githubMark, githubWriteNote(l, g.CanUpdate)))
 	fmt.Fprintf(w, "%s %s\n", g.Spec, p.Name)
 	if g.URL != "" {
 		fmt.Fprintln(w, g.URL)
@@ -309,19 +309,19 @@ func printGitHubProject(w io.Writer, p readmodel.ProjectView) {
 		}
 	}
 	if g.Missing != "" {
-		row("取れない理由", strings.TrimSpace(githubProjectMark(p)))
+		row(tGitHubWhyMissing.In(l), strings.TrimSpace(githubProjectMark(l, p)))
 	}
 	if g.Closed {
-		row("状態", "閉じています")
+		row(tGitHubState.In(l), tGitHubIsClosed.In(l))
 	}
-	row("Item", fmt.Sprintf("%d 件（未完了 %d 件）", g.Items, g.OpenItems))
+	row("Item", tGitHubItems.F(l, g.Items, g.OpenItems))
 	if g.Hidden > 0 {
-		row("見えない Item", fmt.Sprintf("%d 件（見る権利がありません。GitHub で見てください）", g.Hidden))
+		row(tGitHubHiddenLabel.In(l), tGitHubHidden.F(l, g.Hidden))
 	}
 	for _, f := range g.Fields {
 		row(f.Name, strings.TrimSpace(f.Type+" "+strings.Join(f.Options, " · ")))
 	}
-	fmt.Fprintf(w, "\nItem は asagao task list --where github --project %s で読めます\n", g.Spec)
+	fmt.Fprintln(w, "\n"+tGitHubReadItems.F(l, g.Spec))
 }
 
 // isGitHubProject reports whether p is a GitHub Project.

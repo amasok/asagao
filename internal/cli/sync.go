@@ -64,7 +64,7 @@ func (a *app) syncCmd() *cobra.Command {
 				_ = st.App.Outbox().MarkDiscardsNotified(ctx, ids)
 				return a.printJSON(res)
 			}
-			takeDiscards(ctx, st, cmd.OutOrStdout(), true)
+			a.takeDiscards(ctx, st, cmd.OutOrStdout(), true)
 			kind := "changes"
 			if res.Full {
 				kind = "full"
@@ -139,7 +139,7 @@ func accountChangedEnglish(ctx context.Context, st *Local) error {
 func githubHeldLine(held, until string, tokenFromGH bool) string {
 	switch held {
 	case readmodel.HeldScope:
-		w := "GitHub changes wait: no permission to write to GitHub (see \"書き込み（フィールドを変える）\" (writes) in docs/github.md)"
+		w := "GitHub changes wait: no permission to write to GitHub (see \"Writing (changing fields)\" in docs/en/github.md)"
 		if tokenFromGH {
 			w += "; with gh's token, run gh auth refresh -s project"
 		}

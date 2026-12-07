@@ -265,7 +265,7 @@ func (a *app) pushSend(cmd *cobra.Command, st *Local, out sendResult, done strin
 		targets = append(targets, m.To)
 	}
 	rep := a.pushUseCase(st).Run(ctx, a.pushConnect(st), usecase.PushTarget{TaskGIDs: targets})
-	rep.Drop(takeDiscards(ctx, st, cmd.OutOrStdout(), !a.json))
+	rep.Drop(a.takeDiscards(ctx, st, cmd.OutOrStdout(), !a.json))
 	if len(rep.TaskGIDs) == len(targets) {
 		i := 0
 		if out.TaskGID != "" {
@@ -291,7 +291,7 @@ func (a *app) taskCopyLocalCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "copy-local <gid> [--project <local-project>] [--section <section>] [--remove-from-asana --yes]",
 		Short: "Copy an Asana task to a local project (--remove-from-asana moves it: deletes it from Asana)",
-		Long: "Copy an Asana task, with its description, subtasks and comments, into a local project (\"作業メモ\" (work notes) when omitted). Asana is not changed.\n" +
+		Long: "Copy an Asana task, with its description, subtasks and comments, into a local project (\"作業メモ\" or \"Work notes\" when omitted). Asana is not changed.\n" +
 			"Assignees, tags, custom fields, attachments and the like cannot be copied; they are listed in dropped.\n" +
 			"With --remove-from-asana, the Asana task is deleted after the copy (a move; --yes is needed).\n" +
 			"It moves only when the task's details could be fetched again from Asana online (otherwise it does nothing).",
@@ -345,7 +345,7 @@ func (a *app) taskCopyLocalCmd() *cobra.Command {
 			return a.reportCopy(cmd, st, g, res, note)
 		},
 	}
-	cmd.Flags().StringVar(&project, "project", "", "Local project to copy to (a desk: gid or a name; only local projects are searched; \"作業メモ\" (work notes) when omitted)")
+	cmd.Flags().StringVar(&project, "project", "", "Local project to copy to (a desk: gid or a name; only local projects are searched; \"作業メモ\" or \"Work notes\" when omitted)")
 	cmd.Flags().StringVar(&section, "section", "", "Section to copy to (gid or name; the first section when omitted)")
 	cmd.Flags().BoolVar(&remove, "remove-from-asana", false, "Delete the Asana task after the copy (a move; needs --yes)")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Delete the Asana task without asking (with --remove-from-asana)")
@@ -398,7 +398,7 @@ func (a *app) reportCopy(cmd *cobra.Command, st *Local, from string, res readmod
 	if res.Removed {
 		out.RemovedFrom = from
 		rep := a.pushUseCase(st).Run(ctx, a.pushConnect(st), usecase.PushTarget{TaskGIDs: []string{from}})
-		rep.Drop(takeDiscards(ctx, st, cmd.OutOrStdout(), !a.json))
+		rep.Drop(a.takeDiscards(ctx, st, cmd.OutOrStdout(), !a.json))
 		out.Sent = rep.Sent
 		if rep.Err != nil {
 			out.Error = rep.Err.Error()
@@ -506,7 +506,7 @@ func (a *app) projectRmCmd() *cobra.Command {
 		Aliases: []string{"delete"},
 		Short:   "Delete a local project with its sections, tasks and comments (local only; needs --yes)",
 		Long: "Delete a local-only project, with the sections, tasks and comments in it, from this computer (Asana projects are not searched or changed).\n" +
-			"What is deleted is kept in a backup and can be put back from \"手元の動き\" (local activity) in the TUI. It is not deleted while one of its tasks is being sent to Asana.",
+			"What is deleted is kept in a backup and can be put back from " + quoteBoth(tHelpLocalActivity) + " in the TUI. It is not deleted while one of its tasks is being sent to Asana.",
 		Example: `  asagao project rm "Blog drafts" --dry-run
   asagao project rm "Blog drafts" --yes`,
 		Args: cobra.ExactArgs(1),

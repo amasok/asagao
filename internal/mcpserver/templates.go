@@ -9,6 +9,7 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -51,7 +52,7 @@ type ProjectFromTemplateInput struct {
 
 type DuplicateProjectInput struct {
 	Project string `json:"project" jsonschema:"project gid or name"`
-	Name    string `json:"name,omitempty" jsonschema:"name of the copy (default: \"<name> のコピー\" (copy of <name>))"`
+	Name    string `json:"name,omitempty" jsonschema:"name of the copy (default: \"<name> のコピー\" or \"Copy of <name>\", by the display language)"`
 	Team    string `json:"team,omitempty" jsonschema:"team gid or name of the copy (omit for the original's team)"`
 }
 
@@ -85,10 +86,10 @@ func (s *Server) addTemplateWriteTools(srv *mcp.Server, write func(bool) *mcp.To
 			"Works without templates (any plan)."}, s.duplicateProject)
 }
 
-func (s *Server) onlineSyncer(ctx context.Context, what string) (app.AsanaOnline, error) {
+func (s *Server) onlineSyncer(ctx context.Context, what i18n.Text) (app.AsanaOnline, error) {
 	syncer, err := s.asana(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("Asana に接続できないため%s: %w", what, err)
+		return nil, i18n.Errorf(tCannotConnect, what.In(s.Lang), err)
 	}
 	return syncer, nil
 }
@@ -98,7 +99,7 @@ func (s *Server) listTaskTemplates(ctx context.Context, _ *mcp.CallToolRequest, 
 	if err != nil {
 		return nil, TaskTemplatesOutput{}, err
 	}
-	syncer, err := s.onlineSyncer(ctx, "取れません")
+	syncer, err := s.onlineSyncer(ctx, tCannotFetch)
 	if err != nil {
 		return nil, TaskTemplatesOutput{}, err
 	}
@@ -121,7 +122,7 @@ func (s *Server) listProjectTemplates(ctx context.Context, _ *mcp.CallToolReques
 			return nil, ProjectTemplatesOutput{}, fmt.Errorf("team: %w", err)
 		}
 	}
-	syncer, err := s.onlineSyncer(ctx, "取れません")
+	syncer, err := s.onlineSyncer(ctx, tCannotFetch)
 	if err != nil {
 		return nil, ProjectTemplatesOutput{}, err
 	}
@@ -154,7 +155,7 @@ func (s *Server) createTaskFromTemplate(ctx context.Context, _ *mcp.CallToolRequ
 	if err != nil {
 		return nil, MadeOutput{}, err
 	}
-	syncer, err := s.onlineSyncer(ctx, "作れません")
+	syncer, err := s.onlineSyncer(ctx, tCannotCreate)
 	if err != nil {
 		return nil, MadeOutput{}, err
 	}
@@ -184,14 +185,14 @@ func (s *Server) createProjectFromTemplate(ctx context.Context, _ *mcp.CallToolR
 			gid, err := s.query().ResolveUser(ctx, user)
 			if err != nil || gid == "" {
 				if err == nil {
-					err = fmt.Errorf("ユーザーを指定してください")
+					err = i18n.Errorf(tGiveUser)
 				}
 				return nil, MadeOutput{}, fmt.Errorf("roles[%s]: %w", role, err)
 			}
 			pin.Roles[role] = gid
 		}
 	}
-	syncer, err := s.onlineSyncer(ctx, "作れません")
+	syncer, err := s.onlineSyncer(ctx, tCannotCreate)
 	if err != nil {
 		return nil, MadeOutput{}, err
 	}
@@ -218,7 +219,7 @@ func (s *Server) duplicateProject(ctx context.Context, _ *mcp.CallToolRequest, i
 		if err != nil {
 			return nil, MadeOutput{}, err
 		}
-		name = o.Name + " のコピー"
+		name = tCopyName.F(s.Lang, o.Name)
 	}
 	team := ""
 	if strings.TrimSpace(in.Team) != "" {
@@ -226,7 +227,7 @@ func (s *Server) duplicateProject(ctx context.Context, _ *mcp.CallToolRequest, i
 			return nil, MadeOutput{}, fmt.Errorf("team: %w", err)
 		}
 	}
-	syncer, err := s.onlineSyncer(ctx, "複製できません")
+	syncer, err := s.onlineSyncer(ctx, tCannotDuplicate)
 	if err != nil {
 		return nil, MadeOutput{}, err
 	}

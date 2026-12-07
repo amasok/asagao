@@ -2,12 +2,12 @@ package mcpserver
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -98,7 +98,7 @@ func (s *Server) addTimeEntry(ctx context.Context, _ *mcp.CallToolRequest, in Ad
 
 func (s *Server) updateTimeEntry(ctx context.Context, _ *mcp.CallToolRequest, in UpdateTimeEntryInput) (*mcp.CallToolResult, WriteOutput, error) {
 	if in.Duration == "" && in.Date == "" {
-		return nil, WriteOutput{}, errors.New("duration か date を指定してください")
+		return nil, WriteOutput{}, i18n.Errorf(tTimeDurationDate)
 	}
 	if err := s.timeTracking().Edit(ctx, in.GID, in.Duration, in.Date); err != nil {
 		return nil, WriteOutput{}, err

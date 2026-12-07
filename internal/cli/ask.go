@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -16,6 +15,7 @@ import (
 	"github.com/amasok/asagao/internal/agentask"
 	usecase "github.com/amasok/asagao/internal/app"
 	idgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/richtext"
 )
 
@@ -55,7 +55,7 @@ func askQuestionArg(cmd *cobra.Command, args []string) (string, error) {
 	} else {
 		in := cmd.InOrStdin()
 		if f, ok := in.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
-			return "", errors.New("質問を書いてください (引数か標準入力で)")
+			return "", i18n.Errorf(tAskNoQuestion)
 		}
 		limit := int64(usecase.MaxAskQuestion*utf8.UTFMax + 1)
 		b, err := io.ReadAll(io.LimitReader(in, limit))
@@ -63,7 +63,7 @@ func askQuestionArg(cmd *cobra.Command, args []string) (string, error) {
 			return "", err
 		}
 		if int64(len(b)) >= limit {
-			return "", fmt.Errorf("質問は %d 文字までです", usecase.MaxAskQuestion)
+			return "", i18n.Errorf(tAskTooLong, usecase.MaxAskQuestion)
 		}
 		q = string(b)
 	}
@@ -77,7 +77,7 @@ func (a *app) runTaskAsk(cmd *cobra.Command, g, question string, promptOnly bool
 	var agent agentask.Asker
 	if !promptOnly { // the settings first: nothing is fetched for a question that cannot be asked
 		if a.wiring.Asker == nil {
-			return errors.New("[agent] を使えません")
+			return i18n.Errorf(tAskNoAgent)
 		}
 		var err error
 		if agent, err = a.wiring.Asker(a.cfg); err != nil {
@@ -107,7 +107,7 @@ func (a *app) runTaskAsk(cmd *cobra.Command, g, question string, promptOnly bool
 		return err
 	}
 	if ans.Truncated {
-		fmt.Fprintln(cmd.ErrOrStderr(), "注意: 答えが大きいので 64 KiB で切りました")
+		fmt.Fprintln(cmd.ErrOrStderr(), tAskCut.In(a.lang))
 	}
 	return nil
 }
@@ -137,7 +137,7 @@ func (a *app) askText(cmd *cobra.Command, g, question string) (string, error) {
 	if fetch != "" {
 		if err := a.fetchDetails(ctx, st, fetch); err != nil {
 			stale = true
-			fmt.Fprintf(cmd.ErrOrStderr(), "注意: Asana から取れなかったので、キャッシュの内容で聞きます (%v)\n", err)
+			fmt.Fprintln(cmd.ErrOrStderr(), tAskStale.F(a.lang, i18n.Message(a.lang, err)))
 		}
 	}
 	return st.App.Query().AskText(ctx, a.lang, usecase.AskInput{Task: g, Question: question, Stale: stale,

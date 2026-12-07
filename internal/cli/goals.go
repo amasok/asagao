@@ -22,9 +22,9 @@ import (
 func goalUseCases(st *Local) *usecase.Goals { return st.App.Goals(time.Now) }
 
 // staleNote tells that Asana could not be asked, so what is shown is the cache.
-func staleNote(w io.Writer, err error) {
+func staleNote(w io.Writer, l i18n.Lang, err error) {
 	if err != nil && !errors.Is(err, readmodel.ErrOffline) {
-		fmt.Fprintf(w, "（Asana から取れなかったため、キャッシュの内容です: %v）\n", err)
+		fmt.Fprintln(w, tGoalStaleNote.F(l, i18n.Message(l, err)))
 	}
 }
 
@@ -57,8 +57,8 @@ func (a *app) goalCmd() *cobra.Command {
 			if a.json {
 				return a.printJSON(l)
 			}
-			printGoalList(cmd.OutOrStdout(), l, period)
-			staleNote(cmd.ErrOrStderr(), stale)
+			printGoalList(cmd.OutOrStdout(), a.lang, l, period)
+			staleNote(cmd.ErrOrStderr(), a.lang, stale)
 			return nil
 		},
 	}
@@ -96,15 +96,15 @@ func (a *app) goalCmd() *cobra.Command {
 			g, err := goals.Get(ctx, args[0])
 			if err != nil {
 				if stale != nil && errors.Is(err, readmodel.ErrNotFound) {
-					return fmt.Errorf("%w（Asana から取れませんでした: %v）", err, stale)
+					return i18n.Errorf(tGoalStaleNotFound, err, stale)
 				}
 				return err
 			}
 			if a.json {
 				return a.printJSON(g)
 			}
-			printGoal(cmd.OutOrStdout(), g, time.Now())
-			staleNote(cmd.ErrOrStderr(), stale)
+			printGoal(cmd.OutOrStdout(), a.lang, g, time.Now())
+			staleNote(cmd.ErrOrStderr(), a.lang, stale)
 			return nil
 		},
 	}
@@ -132,7 +132,7 @@ func (a *app) goalCmd() *cobra.Command {
 			}
 			out := cmd.OutOrStdout()
 			if len(l.Periods) == 0 {
-				fmt.Fprintln(out, "期間はありません")
+				fmt.Fprintln(out, tGoalNoPeriods.In(a.lang))
 			}
 			today := time.Now().Format("2006-01-02")
 			for _, p := range l.Periods {
@@ -140,9 +140,9 @@ func (a *app) goalCmd() *cobra.Command {
 				if p.Contains(today) {
 					mark = "▶ "
 				}
-				fmt.Fprintf(out, "%s%s  %s 〜 %s  (%s)\n", mark, p.DisplayName, p.StartOn, p.EndOn, p.GID)
+				fmt.Fprintf(out, "%s%s  %s  (%s)\n", mark, p.DisplayName, tDateRange.F(a.lang, p.StartOn, p.EndOn), p.GID)
 			}
-			staleNote(cmd.ErrOrStderr(), stale)
+			staleNote(cmd.ErrOrStderr(), a.lang, stale)
 			return nil
 		},
 	}
@@ -179,16 +179,16 @@ func (a *app) portfolioCmd() *cobra.Command {
 			}
 			out := cmd.OutOrStdout()
 			if len(ps) == 0 {
-				msg := "ポートフォリオはありません（Asana の API では、自分がオーナーのものだけが見えます）"
+				msg := tGoalNoPortfolios.In(a.lang)
 				if at, _ := goals.PortfoliosFetchedAt(ctx); at == "" {
-					msg = "ポートフォリオはまだ取得していません（オンラインで実行してください）"
+					msg = tGoalPortNotYet.In(a.lang)
 				}
 				fmt.Fprintln(out, msg)
 			}
 			for _, p := range ps {
-				fmt.Fprintf(out, "%s  (%s)\n", portfolioLine(p.Name, p.Status, p.Owner, p.DueOn), p.GID)
+				fmt.Fprintf(out, "%s  (%s)\n", portfolioLine(a.lang, p.Name, p.Status, p.Owner, p.DueOn), p.GID)
 			}
-			staleNote(cmd.ErrOrStderr(), stale)
+			staleNote(cmd.ErrOrStderr(), a.lang, stale)
 			return nil
 		},
 	}
@@ -224,15 +224,15 @@ func (a *app) portfolioCmd() *cobra.Command {
 			p, err := goals.Portfolio(ctx, args[0])
 			if err != nil {
 				if stale != nil && errors.Is(err, readmodel.ErrNotFound) {
-					return fmt.Errorf("%w（Asana から取れませんでした: %v）", err, stale)
+					return i18n.Errorf(tGoalStaleNotFound, err, stale)
 				}
 				return err
 			}
 			if a.json {
 				return a.printJSON(p)
 			}
-			printPortfolio(cmd.OutOrStdout(), p)
-			staleNote(cmd.ErrOrStderr(), stale)
+			printPortfolio(cmd.OutOrStdout(), a.lang, p)
+			staleNote(cmd.ErrOrStderr(), a.lang, stale)
 			return nil
 		},
 	}
@@ -255,15 +255,15 @@ func isGID(arg string) bool {
 	return arg != "" && strings.Trim(arg, "0123456789") == ""
 }
 
-func goalLine(g readmodel.GoalView) string {
-	parts := []string{"[" + format.GoalStatusLabel(i18n.Default(), g.Status) + "] " + g.Name}
-	if t := format.GoalMetricText(i18n.Default(), g.Metric); t != "" {
+func goalLine(lang i18n.Lang, g readmodel.GoalView) string {
+	parts := []string{"[" + format.GoalStatusLabel(lang, g.Status) + "] " + g.Name}
+	if t := format.GoalMetricText(lang, g.Metric); t != "" {
 		parts = append(parts, t)
 	}
 	if g.TimePeriod != nil {
 		parts = append(parts, g.TimePeriod.DisplayName)
 	} else if g.DueOn != "" {
-		parts = append(parts, "期日 "+g.DueOn)
+		parts = append(parts, tGoalDue.F(lang, g.DueOn))
 	}
 	if g.Owner != nil {
 		parts = append(parts, g.Owner.Name)
@@ -271,85 +271,85 @@ func goalLine(g readmodel.GoalView) string {
 	return strings.Join(parts, " · ")
 }
 
-func printGoalList(out io.Writer, l *readmodel.GoalList, period string) {
+func printGoalList(out io.Writer, lang i18n.Lang, l *readmodel.GoalList, period string) {
 	switch {
 	case l.Period != nil:
-		fmt.Fprintf(out, "期間: %s（%s 〜 %s）\n", l.Period.DisplayName, l.Period.StartOn, l.Period.EndOn)
+		fmt.Fprintln(out, tGoalPeriodHead.F(lang, l.Period.DisplayName, l.Period.StartOn, l.Period.EndOn))
 	case period == usecase.PeriodCurrent:
-		fmt.Fprintln(out, "期間: 今日を含む期間")
+		fmt.Fprintln(out, tGoalPeriodNow.In(lang))
 	}
 	if len(l.Goals) == 0 {
 		if l.FetchedAt == "" {
-			fmt.Fprintln(out, "ゴールはまだ取得していません（オンラインで実行してください）")
+			fmt.Fprintln(out, tGoalNotYet.In(lang))
 		} else {
-			fmt.Fprintln(out, "ゴールはありません")
+			fmt.Fprintln(out, tGoalNone.In(lang))
 		}
 	}
 	for _, g := range l.Goals {
-		fmt.Fprintf(out, "%s  (%s)\n", goalLine(g), g.GID)
+		fmt.Fprintf(out, "%s  (%s)\n", goalLine(lang, g), g.GID)
 	}
 }
 
-func printGoal(out io.Writer, g *readmodel.GoalDetail, now time.Time) {
+func printGoal(out io.Writer, l i18n.Lang, g *readmodel.GoalDetail, now time.Time) {
 	fmt.Fprintf(out, "%s  (%s)\n", g.Name, g.GID)
 	line := func(label, v string) {
 		if v != "" {
 			fmt.Fprintf(out, "  %s: %s\n", label, v)
 		}
 	}
-	line("ステータス", format.GoalStatusLabel(i18n.Default(), g.Status))
-	line("進み具合", format.GoalMetricText(i18n.Default(), g.Metric))
+	line(tGoalStatus.In(l), format.GoalStatusLabel(l, g.Status))
+	line(tGoalProgress.In(l), format.GoalMetricText(l, g.Metric))
 	if g.TimePeriod != nil {
-		line("期間", g.TimePeriod.DisplayName)
+		line(tGoalPeriod.In(l), g.TimePeriod.DisplayName)
 	}
 	if g.StartOn != "" || g.DueOn != "" {
-		line("日付", strings.TrimSpace(g.StartOn+" 〜 "+g.DueOn))
+		line(tGoalDates.In(l), strings.TrimSpace(tDateRange.F(l, g.StartOn, g.DueOn)))
 	}
 	if g.Owner != nil {
-		line("オーナー", g.Owner.Name)
+		line(tGoalOwner.In(l), g.Owner.Name)
 	}
 	if g.WorkspaceLevel {
-		line("範囲", "ワークスペース全体")
+		line(tGoalScope.In(l), tGoalWorkspace.In(l))
 	} else {
-		line("チーム", g.TeamName)
+		line(tGoalTeam.In(l), g.TeamName)
 	}
 	if notes := strings.TrimSpace(g.Notes); notes != "" {
-		fmt.Fprintf(out, "\n説明:\n%s\n", indent(notes))
+		fmt.Fprintf(out, "\n%s\n%s\n", tGoalNotes.In(l), indent(notes))
 	}
 	if g.FetchedAt == "" {
-		fmt.Fprintln(out, "\n（サブゴールや支えているプロジェクトは、オンラインで開いたときに取得します）")
+		fmt.Fprintln(out, "\n"+tGoalSupportLater.In(l))
 		return
 	}
 	if len(g.Supporting) > 0 {
-		fmt.Fprintln(out, "\n支えているもの:")
+		fmt.Fprintln(out, "\n"+tGoalSupporting.In(l))
 		for _, s := range g.Supporting {
-			fmt.Fprintf(out, "  %s  %s  (%s)\n", supportLabel(s.Type), s.Name, s.GID)
+			fmt.Fprintf(out, "  %s  %s  (%s)\n", supportLabel(l, s.Type), s.Name, s.GID)
 		}
 	}
 }
 
 // supportLabel names what supports a goal.
-func supportLabel(t string) string {
+func supportLabel(l i18n.Lang, t string) string {
 	switch t {
 	case "goal":
-		return "サブゴール"
+		return tGoalSubgoal.In(l)
 	case "project":
-		return "プロジェクト"
+		return tGoalProject.In(l)
 	case "portfolio":
-		return "ポートフォリオ"
+		return tGoalPortfolio.In(l)
 	case "task":
-		return "タスク"
+		return tGoalTask.In(l)
 	}
 	return t
 }
 
-func portfolioLine(name string, st *readmodel.StatusBrief, owner *readmodel.UserRef, due string) string {
+func portfolioLine(l i18n.Lang, name string, st *readmodel.StatusBrief, owner *readmodel.UserRef, due string) string {
 	parts := []string{name}
 	if st != nil {
-		parts[0] = "[" + format.StatusLabel(i18n.Default(), st.StatusType) + "] " + name
+		parts[0] = "[" + format.StatusLabel(l, st.StatusType) + "] " + name
 	}
 	if due != "" {
-		parts = append(parts, "期日 "+due)
+		parts = append(parts, tGoalDue.F(l, due))
 	}
 	if owner != nil {
 		parts = append(parts, owner.Name)
@@ -357,29 +357,29 @@ func portfolioLine(name string, st *readmodel.StatusBrief, owner *readmodel.User
 	return strings.Join(parts, " · ")
 }
 
-func printPortfolio(out io.Writer, p *readmodel.PortfolioDetail) {
-	fmt.Fprintf(out, "%s  (%s)\n", portfolioLine(p.Name, p.Status, p.Owner, p.DueOn), p.GID)
+func printPortfolio(out io.Writer, l i18n.Lang, p *readmodel.PortfolioDetail) {
+	fmt.Fprintf(out, "%s  (%s)\n", portfolioLine(l, p.Name, p.Status, p.Owner, p.DueOn), p.GID)
 	if p.PermalinkURL != "" {
 		fmt.Fprintf(out, "  URL: %s\n", p.PermalinkURL)
 	}
 	if p.FetchedAt == "" {
-		fmt.Fprintln(out, "\n（中身は、オンラインで開いたときに取得します）")
+		fmt.Fprintln(out, "\n"+tGoalItemsLater.In(l))
 		return
 	}
 	if len(p.Items) == 0 {
-		fmt.Fprintln(out, "\n（中身はありません）")
+		fmt.Fprintln(out, "\n"+tGoalNoItems.In(l))
 		return
 	}
 	fmt.Fprintln(out)
 	for _, it := range p.Items {
-		kind := "プロジェクト"
+		kind := tGoalProject.In(l)
 		if it.Type == "portfolio" {
-			kind = "ポートフォリオ"
+			kind = tGoalPortfolio.In(l)
 		}
 		name := it.Name
 		if it.Archived {
-			name += "（アーカイブ済み）"
+			name = tGoalArchived.F(l, name)
 		}
-		fmt.Fprintf(out, "  %s  %s  (%s)\n", kind, portfolioLine(name, it.Status, it.Owner, it.DueOn), it.GID)
+		fmt.Fprintf(out, "  %s  %s  (%s)\n", kind, portfolioLine(l, name, it.Status, it.Owner, it.DueOn), it.GID)
 	}
 }

@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -125,7 +124,7 @@ func (a *app) runAPI(cmd *cobra.Command, path string, o apiOpts) error {
 	}
 	rc, ok := api.(rawAPI)
 	if !ok {
-		return errors.New("この Asana クライアントは直接の呼び出しに対応していません")
+		return i18n.Errorf(tAPINoRaw)
 	}
 	if o.paginate {
 		return a.apiPaginate(cmd, rc, req)
@@ -197,7 +196,7 @@ func (a *app) auditAPI(ctx context.Context, req apiRequest, status int, err erro
 // token does not go elsewhere.
 func redirectError(status int) error {
 	if status >= 300 && status < 400 {
-		return fmt.Errorf("asana: %d リダイレクトはたどりません", status)
+		return i18n.Errorf(tAPIRedirect, status)
 	}
 	return nil
 }
@@ -208,7 +207,7 @@ func (a *app) apiPaginate(cmd *cobra.Command, rc rawAPI, req apiRequest) error {
 	p, rawQuery, _ := strings.Cut(req.path, "?")
 	q, err := url.ParseQuery(rawQuery)
 	if err != nil {
-		return fmt.Errorf("クエリを読めません: %w", err)
+		return i18n.Errorf(tAPIQuery, err)
 	}
 	if q.Get("limit") == "" {
 		q.Set("limit", "100") // Asana pages only a request with a limit
@@ -233,18 +232,18 @@ func (a *app) apiPaginate(cmd *cobra.Command, rc rawAPI, req apiRequest) error {
 			} `json:"next_page"`
 		}
 		if err := json.Unmarshal(body, &page); err != nil {
-			return fmt.Errorf("asana: 応答を読めません: %w", err)
+			return i18n.Errorf(tAPIResponse, err)
 		}
 		var items []json.RawMessage
 		if err := json.Unmarshal(page.Data, &items); err != nil {
-			return errors.New("--paginate は、data が配列の応答 (一覧) にだけ使えます")
+			return i18n.Errorf(tAPIPaginateList)
 		}
 		all = append(all, items...)
 		if page.NextPage == nil || page.NextPage.Offset == "" {
 			break
 		}
 		if seen[page.NextPage.Offset] {
-			return errors.New("asana: 同じ offset が 2 回返ったので、ページをたどるのをやめました")
+			return i18n.Errorf(tAPIOffsetTwice)
 		}
 		seen[page.NextPage.Offset] = true
 		q.Set("offset", page.NextPage.Offset)
@@ -285,11 +284,11 @@ func buildAPIRequest(path string, o apiOpts, stdin io.Reader) (apiRequest, error
 	switch method {
 	case http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete:
 	default:
-		return apiRequest{}, fmt.Errorf("メソッドは GET / POST / PUT / DELETE のどれかにしてください: %q", o.method)
+		return apiRequest{}, i18n.Errorf(tAPIMethod, o.method)
 	}
 	if !strings.HasPrefix(path, "/") {
 		if p, _, _ := strings.Cut(path, "?"); strings.Contains(p, ":") {
-			return apiRequest{}, fmt.Errorf("%w (URL ではなくパスを渡してください)", model.ErrRawPath)
+			return apiRequest{}, i18n.Errorf(tAPIPathNotURL, model.ErrRawPath)
 		}
 		path = "/" + path
 	}
@@ -297,7 +296,7 @@ func buildAPIRequest(path string, o apiOpts, stdin io.Reader) (apiRequest, error
 		return apiRequest{}, err
 	}
 	if o.paginate && method != http.MethodGet {
-		return apiRequest{}, errors.New("--paginate は GET にだけ使えます")
+		return apiRequest{}, i18n.Errorf(tAPIPaginateGET)
 	}
 
 	data := map[string]any{}
@@ -309,7 +308,7 @@ func buildAPIRequest(path string, o apiOpts, stdin io.Reader) (apiRequest, error
 	add := func(kv string, typed bool) error {
 		key, val, ok := strings.Cut(kv, "=")
 		if !ok || key == "" {
-			return fmt.Errorf("フィールドは key=value の形にしてください: %q", kv)
+			return i18n.Errorf(tAPIKeyValue, kv)
 		}
 		if inQuery {
 			query.Add(key, val)
@@ -343,14 +342,14 @@ func buildAPIRequest(path string, o apiOpts, stdin io.Reader) (apiRequest, error
 	switch {
 	case o.input != "":
 		if method == http.MethodGet || method == http.MethodDelete {
-			return apiRequest{}, fmt.Errorf("%s には本文 (--input) を付けられません。-X POST か -X PUT を指定してください", method)
+			return apiRequest{}, i18n.Errorf(tAPINoBody, method)
 		}
 		b, err := readInput(o.input, stdin)
 		if err != nil {
 			return apiRequest{}, err
 		}
 		if !json.Valid(b) {
-			return apiRequest{}, fmt.Errorf("--input の中身が JSON として読めません: %s", o.input)
+			return apiRequest{}, i18n.Errorf(tAPIInputJSON, o.input)
 		}
 		req.body = b
 	case !inQuery && len(data) > 0:
@@ -369,7 +368,7 @@ func readInput(name string, stdin io.Reader) ([]byte, error) {
 	}
 	b, err := os.ReadFile(name)
 	if err != nil {
-		return nil, fmt.Errorf("--input を読めません: %w", err)
+		return nil, i18n.Errorf(tAPIInputRead, err)
 	}
 	return b, nil
 }
@@ -396,18 +395,18 @@ func typedValue(s string) any {
 func setField(data map[string]any, key string, v any) error {
 	name, rest, bracket := strings.Cut(key, "[")
 	if name == "" {
-		return fmt.Errorf("フィールド名がありません: %q", key)
+		return i18n.Errorf(tAPINoFieldName, key)
 	}
 	parts := []string{name}
 	if bracket {
 		rest = "[" + rest
 		for rest != "" {
 			if rest[0] != '[' {
-				return fmt.Errorf("フィールド名の [] の形が正しくありません: %q", key)
+				return i18n.Errorf(tAPIBrackets, key)
 			}
 			end := strings.IndexByte(rest, ']')
 			if end < 0 {
-				return fmt.Errorf("フィールド名の [] の形が正しくありません: %q", key)
+				return i18n.Errorf(tAPIBrackets, key)
 			}
 			parts = append(parts, rest[1:end])
 			rest = rest[end+1:]
@@ -419,7 +418,7 @@ func setField(data map[string]any, key string, v any) error {
 		if p == "" {
 			// "[]": only at the end, after a name.
 			if !last || i == 0 {
-				return fmt.Errorf("[] は最後にだけ書けます: %q", key)
+				return i18n.Errorf(tAPIBracketsLast, key)
 			}
 			continue
 		}
@@ -429,13 +428,13 @@ func setField(data map[string]any, key string, v any) error {
 			cur, exists := m[p]
 			arr, isArr := cur.([]any)
 			if exists && !isArr {
-				return fmt.Errorf("フィールド %q が、配列とそれ以外の両方で指定されています", key)
+				return i18n.Errorf(tAPIArrayAndOther, key)
 			}
 			m[p] = append(arr, v)
 			return nil
 		case last:
 			if _, exists := m[p]; exists {
-				return fmt.Errorf("フィールド %q が 2 回指定されています", key)
+				return i18n.Errorf(tAPIFieldTwice, key)
 			}
 			m[p] = v
 			return nil
@@ -443,7 +442,7 @@ func setField(data map[string]any, key string, v any) error {
 			cur, exists := m[p]
 			sub, isMap := cur.(map[string]any)
 			if exists && !isMap {
-				return fmt.Errorf("フィールド %q が、オブジェクトとそれ以外の両方で指定されています", key)
+				return i18n.Errorf(tAPIObjectAndOther, key)
 			}
 			if !exists {
 				sub = map[string]any{}
