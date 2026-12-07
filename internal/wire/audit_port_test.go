@@ -225,8 +225,54 @@ func TestAuditedPortTargetAndMaybeMade(t *testing.T) {
 	if target["gid"] != "p9" || target["name"] != "新しい" || target["kind"] != "project" || changes["team"] == nil {
 		t.Errorf("line = %v", lines[0])
 	}
-	if lines[1]["note"] != NoteMaybeMade || lines[1]["result"] != "failed" {
+	// a connection lost after sending may have made it: never offline
+	if r, _ := lines[1]["reason"].(map[string]any); lines[1]["note"] != NoteMaybeMade || lines[1]["result"] != "failed" || r["code"] != "other" {
 		t.Errorf("line = %v", lines[1])
+	}
+}
+
+// madePort makes what it is asked to and then fails (fetching what it made, a part of
+// a template's job): it returns both.
+type madePort struct {
+	directPort
+}
+
+func (p *madePort) InstantiateTask(context.Context, model.TaskTemplate, string) (*readmodel.Made, error) {
+	return &readmodel.Made{GID: "t5"}, p.err
+}
+
+func (p *madePort) InstantiateProject(context.Context, model.ProjectTemplate, readmodel.ProjectInput) (*readmodel.Made, error) {
+	return &readmodel.Made{GID: "p5"}, p.err
+}
+
+func (p *madePort) DuplicateProject(context.Context, string, string, string) (*readmodel.Made, error) {
+	return &readmodel.Made{GID: "p6"}, p.err
+}
+
+func (p *madePort) CreateProjectUnchecked(context.Context, string, string) (*model.Project, bool, error) {
+	return &model.Project{GID: "p7"}, false, p.err
+}
+
+// What Asana made is sent, even when the write failed after making it (with a note).
+func TestAuditedPortMadeThenFailed(t *testing.T) {
+	src, path := newLogSource(t)
+	fail := errors.New("fetching what was made failed")
+	p := audited(&madePort{directPort{err: fail}}, src)
+	ctx := context.Background()
+	_, _ = p.InstantiateTask(ctx, model.TaskTemplate{GID: "tt"}, "x")
+	_, _ = p.InstantiateProject(ctx, model.ProjectTemplate{GID: "pt"}, readmodel.ProjectInput{Name: "y"})
+	_, _ = p.DuplicateProject(ctx, "p1", "z", "")
+	_, _, _ = p.CreateProjectUnchecked(ctx, "w", "")
+	lines := readLines(t, path)
+	if len(lines) != 4 {
+		t.Fatalf("lines = %v", lines)
+	}
+	for i, want := range []string{"t5", "p5", "p6", "p7"} {
+		l := lines[i]
+		target, _ := l["target"].(map[string]any)
+		if l["result"] != "sent" || l["note"] != NoteMadeWithError || target["gid"] != want || l["reason"] != nil {
+			t.Errorf("line %d = %v", i, l)
+		}
 	}
 }
 

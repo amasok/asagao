@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net"
 	"net/http"
-	"net/url"
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/audit"
@@ -41,9 +40,10 @@ func RefusalCode(err error) string {
 
 // SendFailCode is the reason code of the failed result line of a write sent to Asana at
 // once, not through the outbox (Issue #190, design-record.md 2.2), for err, the error it
-// ended with: offline when Asana was not reached (no client, the offline mode, a request
-// that could not be sent), rejected when Asana refused it (4xx but 429), else other (a
-// cancelled request included: it may have reached Asana).
+// ended with: offline when the request never left (no client, the offline mode, no token,
+// no connection made, the name not found), rejected when Asana refused it (4xx but 429),
+// else other (a cancelled request or a connection lost after sending included: it may
+// have reached Asana).
 func SendFailCode(err error) string {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return audit.ReasonOther
@@ -55,14 +55,18 @@ func SendFailCode(err error) string {
 		}
 		return audit.ReasonOther
 	}
-	var netErr net.Error
-	var urlErr *url.Error
+	var opErr *net.OpError
+	var dnsErr *net.DNSError
 	var noToken interface{ RequestNotSent() bool }
 	switch {
 	case errors.Is(err, readmodel.ErrOffline), errors.Is(err, ErrNeverConnects),
-		errors.As(err, &netErr), errors.As(err, &urlErr),
-		errors.As(err, &noToken) && noToken.RequestNotSent():
+		errors.As(err, &noToken) && noToken.RequestNotSent(),
+		errors.As(err, &opErr) && (opErr.Op == "dial" || opErr.Op == "proxyconnect"),
+		errors.As(err, &dnsErr):
+		// stopped before the request left: Asana has nothing of it
 		return audit.ReasonOffline
 	}
+	// a connection lost after the request left (reset, a read that timed out) may have
+	// been applied: not offline
 	return audit.ReasonOther
 }

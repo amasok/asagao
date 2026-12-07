@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -48,7 +49,10 @@ func TestAuditedPortClassifiesErrorsAttack(t *testing.T) {
 		{"3xx", &model.Error{Status: 302}, "other"},
 		{"status 0", &model.Error{Status: 0}, "other"},
 		{"plain error", errors.New("boom"), "other"},
-		{"url.Error dial", &url.Error{Op: "Post", URL: "https://x", Err: errors.New("dial tcp: no such host")}, "offline"},
+		{"url.Error dial", &url.Error{Op: "Post", URL: "https://x", Err: &net.OpError{Op: "dial", Err: errors.New("refused")}}, "offline"},
+		{"url.Error DNS", &url.Error{Op: "Post", URL: "https://x", Err: &net.DNSError{Err: "no such host", Name: "x"}}, "offline"},
+		{"url.Error reset after sending", &url.Error{Op: "Post", URL: "https://x", Err: &net.OpError{Op: "read", Err: errors.New("connection reset")}}, "other"},
+		{"url.Error EOF", &url.Error{Op: "Post", URL: "https://x", Err: errors.New("EOF")}, "other"},
 		{"offline mode", app.ErrNeverConnects, "offline"},
 		{"wrapped offline mode", fmt.Errorf("Asana: %w", app.ErrNeverConnects), "offline"},
 		{"readmodel offline", readmodel.ErrOffline, "offline"},

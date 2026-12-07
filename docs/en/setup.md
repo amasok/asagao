@@ -164,7 +164,7 @@ jq -c 'select(.event == "refused") | {ts, by, tool, reason}' ~/.local/state/asag
 
 `jq -r` turns the `\uXXXX` back into the control characters, which then reach the terminal. When you print what an AI wrote with `-r`, add `| cat -v`, or read it without `-r`.
 
-To count the changes sent, group the `sent` lines by `op` and `queued_at`: a sync that stops halfway may make the next sync write one more line for the same change (`verified: true`); asagao writes a line twice rather than miss one. Tell `failed` lines apart by `attempts`, as a retry may really fail a second time.
+To count the changes sent, group the `sent` lines by `op` and `queued_at`: a sync that stops halfway may make the next sync write one more line for the same change (`verified: true`); asagao writes a line twice rather than miss one. Tell `failed` lines apart by `attempts`, as a retry may really fail a second time. Writes sent at once, past the outbox (lines without `op`), are never written twice: count them apart from the example below. One that made what it names and then failed after (reading it back, say) is `sent`, with `note` `made_with_error`, as Asana has it.
 
 ```sh
 jq -s '[.[] | select(.event == "result" and .result == "sent" and .op)] | unique_by([.op, .queued_at]) | length' ~/.local/state/asagao/audit.jsonl
