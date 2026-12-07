@@ -297,7 +297,7 @@ func (s *Pusher) pushEntry(ctx context.Context, snapshot outbox.Op, first int, v
 				}
 				return err
 			case isRejected(err): // e.g. not ours (403)
-				if err := s.Store.MarkOpFailed(ctx, op.ID, i18n.Errorf(tCheckRefused, err)); err != nil {
+				if err := s.Store.MarkOpFailed(withFailCode(ctx, audit.ReasonRejected), op.ID, i18n.Errorf(tCheckRefused, err)); err != nil {
 					return err
 				}
 				res.Failed++
@@ -317,7 +317,7 @@ func (s *Pusher) pushEntry(ctx context.Context, snapshot outbox.Op, first int, v
 				}
 				sendIt = false
 			case m == ambiguous:
-				if err := s.Store.MarkOpFailed(ctx, op.ID, i18n.Errorf(tAmbiguous)); err != nil {
+				if err := s.Store.MarkOpFailed(withFailCode(ctx, audit.ReasonAmbiguous), op.ID, i18n.Errorf(tAmbiguous)); err != nil {
 					return err
 				}
 				res.Failed++

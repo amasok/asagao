@@ -42,10 +42,21 @@
 
 ## 3. 送ったとき (`result`)
 
-- [ ] 3.1 `internal/sync`: `PushStore` を包む `auditedPushStore` (design-record.md 2.2 の表、記録を書いてから元のメソッド)、`verified`・`attempts`。`Push`・`Run` は ctx に `audit.Internal`
-- [ ] 3.2 `internal/ghsync`: store のポートを包む (2.2)、push の ctx に `audit.Internal`
-- [ ] 3.3 `internal/app`: `Outbox.Resolve`・`reset` の `discarded`・`queued`
-- [ ] 3.4 テスト (9 章の sync・ghsync、二重を許すことの確かめ)
+- [x] 3.1 `internal/sync`: `PushStore` を包む `auditedPushStore` (design-record.md 2.2 の表、記録を書いてから元のメソッド)、`verified`・`attempts`。`Push`・`Run` は ctx に `audit.Internal`
+- [x] 3.2 `internal/ghsync`: store のポートを包む (2.2)、push の ctx に `audit.Internal`
+- [x] 3.3 `internal/app`: `Outbox.Resolve`・`reset` の `discarded`・`queued`
+- [x] 3.4 テスト (9 章の sync・ghsync、二重を許すことの確かめ)
+
+### 段 4 への申し送り
+
+- 包みは `internal/sync/audit.go` の `auditedPushStore` (`Syncer.Pusher()` が包む。直に組んだ `&Pusher{}` は包まない) と `internal/ghsync/audit.go` の `auditedStore` (`New` が包む)。store が `AuditSource` (`AuditLog`・`ResultRecord`、sync は `TaskTreeOpIDs`・`NotificationMarkIDs`、ghsync は `GetOp`) を持つときだけ包み、wire が `*store.Store` で満たすことを確かめている。記録先は store の `AuditLog()` なので、`--dry-run` の写し (`SetAudit(nil)`) は何も書かない。
+- 行は `store.ResultRecord(ctx, op)` が作る (`entryRecord` と `opChanges(kind, nil, payload, base, false)`、`attempts`)。包みが `by` をプロセスの入り口 (`Log.Entry()`)、`tool` を `push` (`audit.ToolPush`) にする。push を呼んだ ctx に主があっても使わない。`verified` は、完了のときの 1 件の `verify` が立っていたとき (照合で `matched`)。GitHub の `SettleGitHubField` (読んだら GitHub がもう同じ値だった) も `verified`。
+- **CompleteDelete で一緒に消える未送信の分 (段 2 の申し送り)**: 包みが、自分の `sent` のあとで、そのタスクと子の残りの 1 件ごとに `discarded`・`superseded` (`message`: its task was deleted by the change sent before it) を書いてから store を完了させる。送らずに消えた書き込みも記録に残す、という設計の意図に合わせ、理由は「手元の書き込み (削除) が無意味にした」の `superseded` にした。`by` は送ったプロセスの入り口 (削除を積んだ主は、その `queued` の行で分かる)。
+- 書く順の例外: 結果を store が決めるもの (`DiscardRejectedSend` の handled、`Withdraw*`、GitHub の `SettleGitHubField`) は、前に読んだ 1 件で、store の答えのあとに書く (その間で落ちると、その 1 行は残らない)。`MarkGitHubOpConflict` は store と同じ確かめ (`asksValue`) を先にして、前に書く。
+- `Withdraw*`: 1 件が消えたら、`applied` (Asana が残りを受けた) なら `sent` に `note`、そうでなければ `discarded`・`withdrawn`。1 件が残ったら行は書かず、`note` (何を引っ込めたか) をその 1 件の次の行に付ける。`RecordStartOnIgnored` は、同じ push でそのタスクに書いた最後の `sent` の行の写しに `note` を付けてもう 1 行 (読み手は `op`+`queued_at` でまとめるので数は変わらない)。無ければ `op` なしの行。
+- `MarkOpFailed` の `reason.code` は、ctx の `withFailCode` (照合の `ambiguous`・`rejected`)、無ければ原因が Asana の 4xx なら `rejected`、ほかは `other`。`discarded` の `message` は英語の決まった文 (store に渡す理由は表示の言語のため使わない)。**GitHub の `failed` は `message` を出さない** (store に渡す文が表示の言語の文字列のため)。英語で出すなら ghsync の `MarkGitHubOpFailed` に error を渡す形に変える (段 4 か別の Issue)。
+- 利用者が捨てる (`DiscardOp`) は `withDropWhy(user_discarded)`: その 1 件と、取り消しで一緒に消える分が `discarded`・`user_discarded` (取り消す `queued` の行は書かない。それは `superseded` だけ)。`RetryOp`・`ResolveKeepLocal` は 1 件全体 (`base` → `payload`、keep_local は Asana の値が `before`) の `queued` を 1 行。`app.Outbox.Resolve` は、主に `tool` がない (TUI) とき `resolve_outbox` を付ける。`ResetUpTo` は消した未送信の 1 件ごとに `discarded`・`reset` (確定のあと)。GitHub のログアウトで消える分 (`discardGitHubOpsTx`) は、まだ行を書いていない。
+- 段 4 の直接送る書き込みは wire で包む (`audit.ToolPush` でなくメソッドの名前)。`reason.code` の `offline` (`audit.ReasonOffline`) はある。
 
 ## 4. 直接送る書き込みと文書
 

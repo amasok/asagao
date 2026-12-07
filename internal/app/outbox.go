@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/i18n"
@@ -92,7 +93,15 @@ type Resolution struct {
 }
 
 // Resolve applies action to outbox entry id in the local store.
+//
+// The store records what it does (Issue #190, design-record.md 2.2): a discard is a
+// discarded line (user_discarded), a retry or keep_local a queued line, by the entry point
+// of ctx; one that says no tool (the TUI) gets resolve_outbox.
 func (o *Outbox) Resolve(ctx context.Context, id int64, action ResolveAction) (Resolution, error) {
+	if who, ok := audit.WhoFrom(ctx); ok && who.Tool == "" {
+		who.Tool = audit.ToolResolveOutbox
+		ctx = audit.WithWho(ctx, who)
+	}
 	op, err := o.Store.GetOp(ctx, id)
 	if err != nil {
 		return Resolution{}, err

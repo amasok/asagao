@@ -161,7 +161,8 @@ func New(c Client, st Store, cfg Config) *Provider {
 	if cfg.Sleep == nil {
 		cfg.Sleep = sleep
 	}
-	return &Provider{c: c, st: st, cfg: cfg}
+	// the push's decisions on GitHub's entries write the record's result lines (audit.go)
+	return &Provider{c: c, st: withAudit(st), cfg: cfg}
 }
 
 // Place is GitHub.

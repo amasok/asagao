@@ -124,6 +124,9 @@ func (s *Store) ResetUpTo(ctx context.Context, upTo int64, now time.Time) (unsen
 			if _, err := s.recordDiscard(ctx, tx, op, reason, now); err != nil {
 				return err
 			}
+			if err := resetLine(ctx, tx, op); err != nil {
+				return err
+			}
 			if onDesk {
 				if err := deskReturnOp(ctx, tx, op, desk.ActionReturnReset, false, now); err != nil {
 					return err
