@@ -82,6 +82,8 @@ type FieldOptions struct {
 	// Desk takes the local values of local-only tasks (Issue #151 段 3): no option is
 	// added for them (that is a change to Asana's field).
 	Desk *Desk
+	// required says whether a confirm token is required (Relations.Guarded; nil: never).
+	required func() (bool, error)
 }
 
 // Addable says (nil) whether options can be added to field f of task taskGID, else why not.
@@ -191,6 +193,9 @@ func (u *FieldOptions) Set(ctx context.Context, taskGID string, fv FieldValue) (
 		return u.Desk.SetField(ctx, taskGID, fv.Field.GID, fv.Value)
 	}
 	if err := refuseFields(capability.Task, taskGID, capability.FieldCustomFields); err != nil {
+		return "", err
+	}
+	if err := requireConfirm(u.required); err != nil { // Issue #189
 		return "", err
 	}
 	return setFieldValue(ctx, u.Store, u.Clock(), taskGID, fv)

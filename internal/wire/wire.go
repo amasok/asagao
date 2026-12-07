@@ -129,8 +129,18 @@ func UseCases[S UseCaseStore](st S) *app.UseCases {
 		Notifications: st, Outbox: st, Goals: st, TimeTracking: st, Push: st, GitLink: st,
 		CustomIDs: st, QuickAdd: st, Query: st, ProjectOpen: st, ViewState: st, Reset: st,
 		Desk: st, DeskQuery: st, PullLinks: st, PullQuery: st, GitHubProjects: st, GitHubWrites: st,
-		AgentSend: reloadAgentSend,
+		AgentSend: reloadAgentSend, RequireConfirm: reloadRequireConfirm,
 	}, richtext.Converter{})
+}
+
+// reloadRequireConfirm reads [write] require_confirm from config.toml again, at every write
+// (Issue #189): a running MCP server follows it without starting again.
+func reloadRequireConfirm() (bool, error) {
+	c, err := config.Load()
+	if err != nil {
+		return true, err
+	}
+	return c.Write.RequireConfirm, nil
 }
 
 // reloadAgentSend reads [local] agent_send from config.toml again: a running MCP server

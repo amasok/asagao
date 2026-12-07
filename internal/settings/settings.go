@@ -32,6 +32,8 @@ type Config struct {
 	GitHub GitHubConfig `toml:"github"`
 	// Local is [local]: the local-only data.
 	Local LocalConfig `toml:"local"`
+	// Write is [write]: the rules of every write by the CLI and MCP (Issue #189).
+	Write WriteConfig `toml:"write"`
 	// Keys rebinds TUI shortcuts: action name = "key" or ["key", ...] (see `asagao keys`).
 	Keys map[string]any `toml:"keys"`
 	// Agent is [agent]: the agent asked about a task (Issue #173).
@@ -234,6 +236,13 @@ type LocalConfig struct {
 
 // AgentSendOn reports whether [local] agent_send allows an agent's sends by itself.
 func (c LocalConfig) AgentSendOn() bool { return c.AgentSend == nil || *c.AgentSend }
+
+// WriteConfig is [write] (Issue #189).
+type WriteConfig struct {
+	// RequireConfirm refuses, in the CLI and MCP (not the TUI), a change of an Asana task's
+	// custom fields and a comment written without the confirm token of a dry run.
+	RequireConfirm bool `toml:"require_confirm"`
+}
 
 type GitHubConfig struct {
 	// Token is where the token comes from: "store" (the default) or "gh".
