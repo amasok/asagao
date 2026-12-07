@@ -539,7 +539,7 @@ func (a *app) projectRmCmd() *cobra.Command {
 			}
 			if a.json {
 				return a.printJSON(projectDeleteResult{ProjectGID: g, Name: projectRowName(del.Rows), Sections: len(del.Rows.Sections),
-					Tasks: len(del.Rows.Tasks), Comments: len(del.Rows.Comments), LocalOnly: true, Backup: del.BackupPath, Note: noteLocalOnly})
+					Tasks: len(del.Rows.Tasks), Comments: len(del.Rows.Comments), LocalOnly: true, Backup: del.BackupPath, Note: tNoteLocalOnly.In(a.lang)})
 			}
 			w := cmd.OutOrStdout()
 			fmt.Fprintln(w, tProjectRemoved.F(a.lang, deskRowsSummary(a.lang, del.Rows), tLocalOnlyDone.In(a.lang)))

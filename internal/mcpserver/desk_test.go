@@ -162,7 +162,7 @@ func TestDeskWorkingNotes(t *testing.T) {
 
 	var top WriteOutput
 	mustCall(t, cs, "create_task", map[string]any{"name": "#123 を直す手順", "local_only": true}, &top)
-	if !gid.IsDesk(top.TaskGID) || top.Sent || !top.LocalOnly || top.Note != app.NoteLocalOnly+`; placed in local-only project "作業メモ"` {
+	if !gid.IsDesk(top.TaskGID) || top.Sent || !top.LocalOnly || top.Note != "local-only: kept on this computer, nothing to send to Asana"+`; placed in local-only project "作業メモ"` {
 		t.Fatalf("create_task local_only = %+v, want a desk: task, not sent, with the local-only note", top)
 	}
 	var subs []string

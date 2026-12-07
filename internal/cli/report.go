@@ -62,9 +62,6 @@ type writeResult struct {
 	confirmed bool
 }
 
-// noteLocalOnly is the note of a write to local-only data (as the MCP tools word it).
-const noteLocalOnly = usecase.NoteLocalOnly
-
 // wrote is r with what the use cases' writes did.
 func (r writeResult) wrote(rs ...usecase.WriteResult) writeResult {
 	r.results = append(r.results, rs...)
@@ -106,7 +103,7 @@ func (r writeResult) stays(g string) bool {
 
 // reportLocalOnly reports a write to local-only data: nothing is pushed.
 func (a *app) reportLocalOnly(cmd *cobra.Command, r writeResult, done string) error {
-	r.LocalOnly, r.Sent, r.Note = true, false, noteLocalOnly
+	r.LocalOnly, r.Sent, r.Note = true, false, tNoteLocalOnly.In(a.lang)
 	if a.json {
 		return a.printJSON(r)
 	}

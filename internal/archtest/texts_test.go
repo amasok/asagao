@@ -227,6 +227,7 @@ var englishOnlyFiles = []string{
 // stays English in every language (design.md chapter 5: the errors of the settings).
 var englishAllowed = []string{
 	"config [keys]: unknown action %q (see `asagao keys`)", // cli/tui.go: an error of config.toml
+	"asagao reset", // mcpserver/server.go: a command, given to a note
 }
 
 func TestEntriesWriteNoEnglishOutsidePairs(t *testing.T) {
@@ -308,6 +309,15 @@ func englishLiterals(fset *token.FileSet, f *ast.File, allowed []string) []strin
 		}
 		return false
 	}
+	i18nPkg := i18nName(f)
+	isPair := func(e ast.Expr) bool { // i18n.New / NewN: a pair, not a note written straight
+		call, ok := e.(*ast.CallExpr)
+		if !ok || i18nPkg == "" {
+			return false
+		}
+		_, ok = isI18nCall(call, i18nPkg, "New", "NewN")
+		return ok
+	}
 	ast.Inspect(f, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.KeyValueExpr:
@@ -319,6 +329,23 @@ func englishLiterals(fset *token.FileSet, f *ast.File, allowed []string) []strin
 				if isNote(l) && i < len(n.Rhs) && len(n.Lhs) == len(n.Rhs) {
 					checkAll(n.Rhs[i])
 				}
+			}
+		case *ast.ValueSpec: // const fooNote = "..."
+			for i, name := range n.Names {
+				if strings.HasSuffix(strings.ToLower(name.Name), "note") && i < len(n.Values) && !isPair(n.Values[i]) {
+					checkAll(n.Values[i])
+				}
+			}
+		case *ast.FuncDecl: // func fooNote(...) string { return "..." }
+			if n.Body != nil && strings.HasSuffix(strings.ToLower(n.Name.Name), "note") {
+				ast.Inspect(n.Body, func(m ast.Node) bool {
+					if r, ok := m.(*ast.ReturnStmt); ok {
+						for _, e := range r.Results {
+							checkAll(e)
+						}
+					}
+					return true
+				})
 			}
 		}
 		call, ok := n.(*ast.CallExpr)
@@ -809,6 +836,8 @@ import (
 	f "fmt"
 	"io"
 	"strings"
+
+	t "github.com/amasok/asagao/internal/i18n"
 )
 
 type out struct{ Note string }
@@ -825,6 +854,19 @@ func g(w io.Writer, b *strings.Builder, o *out, err error) error {
 	_ = f.Sprint("not shown here")
 	return f.Errorf("team: %w", err)
 }
+
+const someNote = "kept on this computer"
+
+var pairNote = t.New("手元", "kept here only")
+
+func moreNote(n int) string {
+	if n > 0 {
+		return f.Sprintf("%d were left out", n)
+	}
+	return ""
+}
+
+func other() string { return "not a note at all" }
 `
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, "x.go", src, 0)
@@ -833,12 +875,14 @@ func g(w io.Writer, b *strings.Builder, o *out, err error) error {
 	}
 	got := englishLiterals(fset, file, []string{"let through this"})
 	want := []string{
-		`x.go:13: "nothing to update"`,
-		`x.go:15: "sent to Asana"`,
-		`x.go:16: "press a key"`,
-		`x.go:17: "from the cache: "`,
-		`x.go:18: "dry run: %s"`,
-		`x.go:19: "the next sync"`,
+		`x.go:15: "nothing to update"`,
+		`x.go:17: "sent to Asana"`,
+		`x.go:18: "press a key"`,
+		`x.go:19: "from the cache: "`,
+		`x.go:20: "dry run: %s"`,
+		`x.go:21: "the next sync"`,
+		`x.go:27: "kept on this computer"`,
+		`x.go:33: "%d were left out"`,
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("englishLiterals =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

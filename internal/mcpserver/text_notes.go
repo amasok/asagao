@@ -88,6 +88,7 @@ var (
 	tNoteFromCacheOffline  = i18n.New("手元のキャッシュから (Asana につながりません: %s)", "from the local cache (Asana not reachable: %s)")
 	tNoteNoChange          = i18n.New("変わったところはありません", "no change")
 	tNoteNothingToChange   = i18n.New("変えるものはありません", "nothing to change")
+	tNoteUnapplied         = i18n.New("GitHub の Project の Item は一覧にありません: %s の絞り込みは Item には効きません。", "GitHub Project items are not listed: the %s filter cannot apply to them.")
 	tNoteGitHubSame        = i18n.New("GitHub はもうこの値です: 送るものはありません", "GitHub already has these values: nothing to send")
 	tNoteGoalsNotFetched   = i18n.New("ゴールはまだ取っていません (Asana につながりませんでした)", "goals were not fetched yet (Asana could not be reached)")
 	tNoteMySectionsUnknown = i18n.New("My Tasks のセクションが分かりません (まだ同期していないか、このプランでは使えません)", "the sections of My Tasks are not known (not synced yet, or not available on this plan)")

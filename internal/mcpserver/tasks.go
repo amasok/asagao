@@ -102,7 +102,7 @@ func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.Cal
 			probe.Filter.Limit++ // one more, to tell when the file lacks some
 		}
 		res, err := s.query().ListTasksNoted(ctx, probe)
-		tasks, note := res.Tasks, addNote(note, unappliedNote(res.Unapplied))
+		tasks, note := res.Tasks, addNote(note, unappliedNote(s.Lang, res.Unapplied))
 		if in.Out != "" && len(tasks) > list.Filter.Limit {
 			tasks = tasks[:list.Filter.Limit]
 			note = addNote(note, tNoteOutCut.F(s.Lang, list.Filter.Limit))
@@ -126,7 +126,7 @@ func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.Cal
 		if err != nil {
 			return nil, TasksOutput{}, err
 		}
-		tasks, note = res.Tasks, addNote(note, unappliedNote(res.Unapplied))
+		tasks, note = res.Tasks, addNote(note, unappliedNote(s.Lang, res.Unapplied))
 	} else if tasks, err = s.query().ListTasks(ctx, f); err != nil {
 		return nil, TasksOutput{}, err
 	}
@@ -168,7 +168,7 @@ func (s *Server) searchTasksAsIs(ctx context.Context, in SearchInput) (*mcp.Call
 		if f.ProjectGID == "" && where.Has(idgid.PlaceAsana) {
 			note = s.unfetchedNote(ctx)
 		}
-		return nil, SearchOutput{Tasks: lr.Tasks, Count: len(lr.Tasks), Note: addNote(note, unappliedNote(lr.Unapplied))}, err
+		return nil, SearchOutput{Tasks: lr.Tasks, Count: len(lr.Tasks), Note: addNote(note, unappliedNote(s.Lang, lr.Unapplied))}, err
 	}
 	res, err := app.SearchWithAsana(ctx, s.query(), finder{s}, f)
 	if err != nil {
@@ -193,7 +193,7 @@ func (s *Server) searchTasksAsIs(ctx context.Context, in SearchInput) (*mcp.Call
 	case res.ByName:
 		out.Note = tNoteSearchByName.In(s.Lang)
 	}
-	out.Note = addNote(out.Note, unappliedNote(unapplied))
+	out.Note = addNote(out.Note, unappliedNote(s.Lang, unapplied))
 	return nil, out, nil
 }
 

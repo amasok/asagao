@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -148,8 +149,10 @@ func TestTaskAndDeskCommandsInEnglish(t *testing.T) {
 }
 
 // The --json output does not depend on the language: the same store gives the same JSON
-// in Japanese and English.
+// in Japanese and English, but for the notes for people (local_note: design.md 5 章, a
+// note in JSON follows the language as MCP's Note does).
 func TestTaskJSONSameInEnglish(t *testing.T) {
+	notes := regexp.MustCompile(`(?m)^\s*"local_note": .*$`)
 	langCLIEnv(t)
 	t.Cleanup(func() { i18n.SetDefault(i18n.Ja) })
 	mustRun(t, "local", "comment", "t1", "A note to compare")
@@ -163,7 +166,10 @@ func TestTaskJSONSameInEnglish(t *testing.T) {
 		en, _ := mustRun(t, args...)
 		t.Setenv("ASAGAO_LANG", "ja")
 		i18n.SetDefault(i18n.Ja)
-		if ja != en {
+		if strings.Contains(en, `"local_note"`) && !strings.Contains(en, `"local_note": "local_subtasks and local_thread are kept`) {
+			t.Errorf("%v: local_note not in English:\n%s", args, en)
+		}
+		if ja, en := notes.ReplaceAllString(ja, ""), notes.ReplaceAllString(en, ""); ja != en {
 			t.Errorf("%v differs by language:\nja: %s\nen: %s", args, ja, en)
 		}
 	}

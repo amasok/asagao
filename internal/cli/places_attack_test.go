@@ -89,7 +89,7 @@ func TestPlacesCLICompleteMixedOnline(t *testing.T) {
 		t.Errorf("local-only text = %q", out)
 	}
 	w := decode[writeResult](t, must("--json", "task", "complete", d1, d2))
-	if !w.LocalOnly || w.Sent || w.Note != noteLocalOnly || w.TaskGID != d1+","+d2 {
+	if !w.LocalOnly || w.Sent || w.Note != tNoteLocalOnly.In(i18n.Ja) || w.TaskGID != d1+","+d2 {
 		t.Errorf("local-only complete = %+v", w)
 	}
 	if got := fake.requests()[before:]; len(got) != 0 {
@@ -142,7 +142,7 @@ func TestPlacesCLIWritesSendOrStay(t *testing.T) {
 		t.Helper()
 		before := len(fake.requests())
 		w := must(args...)
-		if !w.LocalOnly || w.Sent || w.Note != noteLocalOnly || w.Push != nil {
+		if !w.LocalOnly || w.Sent || w.Note != tNoteLocalOnly.In(i18n.Ja) || w.Push != nil {
 			t.Errorf("%v = %+v, want local-only", args, w)
 		}
 		if got := fake.requests()[before:]; len(got) != 0 {
@@ -276,7 +276,7 @@ func TestPlacesCLIProjectsOnlineAndOffline(t *testing.T) {
 	deskCLIEnv(t)
 	out, _ := mustRun(t, "--json", "project", "create", "手元", "--local-only")
 	pw := decode[projectWriteResult](t, out)
-	if !pw.LocalOnly || pw.Sent || pw.Note != noteLocalOnly || !strings.HasPrefix(pw.ProjectGID, "desk:") {
+	if !pw.LocalOnly || pw.Sent || pw.Note != tNoteLocalOnly.In(i18n.Ja) || !strings.HasPrefix(pw.ProjectGID, "desk:") {
 		t.Errorf("local project create = %+v", pw)
 	}
 	for _, args := range [][]string{{"project", "archive", "手元"}, {"project", "archive", "手元", "--undo"}} {

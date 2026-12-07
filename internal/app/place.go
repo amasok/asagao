@@ -85,10 +85,6 @@ func LocalOnly(g string) bool { return route(g) == gid.PlaceDesk }
 // Can reports whether op works in the place that takes the writes to g.
 func Can(g string, op capability.Op) bool { return CapabilitiesOf(g).Can(op) }
 
-// NoteLocalOnly is the note of a write that stays on this computer: nothing is sent, so
-// nothing is to be retried or synced (the MCP tools' and `--json`'s "note").
-const NoteLocalOnly = "local-only: kept on this computer, nothing to send to Asana"
-
 // WriteResult is what a write did: where it went (Place), whether it was queued in the
 // outbox to be sent (NeedsPush: an entry point that sends at once pushes it), and the gids
 // it wrote (a task's, or the one it created: GIDs, "" left out).

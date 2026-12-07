@@ -153,7 +153,7 @@ func (s *Server) addGitHubSendTool(srv *mcp.Server) {
 // GitHub's words) are without terminal control characters.
 func (s *Server) sendToGitHub(ctx context.Context, req *mcp.CallToolRequest, in SendToGitHubInput) (*mcp.CallToolResult, SendToGitHubOutput, error) {
 	r, out, err := s.sendToGitHubIn(ctx, req, in)
-	if err != nil && (len(err.Error()) > maxErrorText || !termsafe.Safe(err.Error())) {
+	if msg := i18n.Message(s.Lang, err); err != nil && (len(msg) > maxErrorText || !termsafe.Safe(msg)) {
 		err = safeError{err}
 	}
 	return r, out, err
