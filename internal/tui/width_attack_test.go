@@ -56,6 +56,10 @@ func TestAttackGitHubFieldsSaid(t *testing.T) {
 	if got := githubFieldsSaid(i18n.En, mixed); got != "3 items: Set Status to Done" {
 		t.Errorf("mixed: %q", got)
 	}
+	mixedClear := append(q(1, true, ""), q(1, false, "")...)
+	if got := githubFieldsSaid(i18n.En, mixedClear); got != "2 items: Cleared Status" {
+		t.Errorf("mixed clear: %q", got)
+	}
 }
 
 // The bulk chooser of a GitHub field's value says the count of the marked items still in
