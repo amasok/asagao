@@ -313,7 +313,7 @@ func (r *Relations) WriteFields(ctx context.Context, taskGID string, fields []Fi
 	if err := onceEach(fields); err != nil {
 		return err // with a token or not
 	}
-	if confirm == nil {
+	if confirm == nil { // refused there when a token is required (Issue #189)
 		return r.Apply(ctx, taskGID, RelationEdit{}, fields)
 	}
 	given := strings.TrimSpace(*confirm)

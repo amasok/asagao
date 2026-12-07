@@ -113,7 +113,17 @@ func fieldErr(err error) error {
 // relationUseCases is the use cases on a task's relations on st, reading the clock at
 // each write.
 func relationUseCases(st *Local) *usecase.Relations {
-	return st.App.Relations(time.Now)
+	return st.App.Relations(time.Now).Guarded(requiredOn(st))
+}
+
+// requiredOn is what says whether a confirm token is required ([write] require_confirm,
+// read again at each write, Issue #189) for the writes on st: nil (never) on a dry run's
+// copy, which writes for real to show what would change.
+func requiredOn(st *Local) func() (bool, error) {
+	if _, ok := st.Store.(*dryRunStore); ok {
+		return nil
+	}
+	return st.App.RequireConfirm()
 }
 
 // flagErr puts the command's flag before the error inside a *usecase.FieldError, as

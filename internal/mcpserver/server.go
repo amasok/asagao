@@ -98,6 +98,9 @@ type Server struct {
 	Remote *app.Remote
 	// ReadOnly hides the write tools (create_task, update_task, add_comment, ...).
 	ReadOnly bool
+	// RequireConfirm is `asagao mcp --require-confirm` (Issue #189): a confirm token is
+	// required whatever [write] require_confirm says (which also makes it required).
+	RequireConfirm bool
 	// CacheDir is where files to upload are copied before sending.
 	CacheDir string
 	// Upload limits which files upload_attachment may send (nothing when empty).

@@ -1,6 +1,9 @@
 package app
 
 import (
+	"bytes"
+	"encoding/json"
+	"io"
 	"strings"
 
 	"github.com/amasok/asagao/internal/domain/gid"
@@ -14,6 +17,9 @@ import (
 // (send_to_asana, copy_to_local, delete_local_project, and any tool added later until it
 // is given one) is never allowed, whatever its arguments: the user is asked as usual.
 // Nothing else of the input is looked at (a "desk:" in a task's notes allows nothing).
+// The tools whose dry run writes nothing (update_task and the 3 comment tools, Issue #189)
+// are also allowed with dry_run true and no confirm, wherever they work: then the user
+// is asked once, at the write with the token.
 
 // DefaultHookServer is the name the MCP server is registered under in the docs
 // (`claude mcp add asana -- asagao mcp`).
@@ -28,11 +34,18 @@ type LocalOnlyRule struct {
 	DeskOrAbsent []string
 	// Always: every call works on the desk only (a tool that never reaches Asana).
 	Always bool
+	// DryRun: a call with dry_run the JSON boolean true and no confirm writes nothing
+	// (Issue #189, design.md 9 章の 4), wherever it works.
+	DryRun bool
 }
 
-// allows reports whether the call with input works on the desk only.
+// allows reports whether the call with input works on the desk only (or, DryRun, writes
+// nothing).
 func (r LocalOnlyRule) allows(in map[string]any) bool {
 	if r.Always {
+		return true
+	}
+	if r.DryRun && dryRunOnly(in) {
 		return true
 	}
 	if r.Flag != "" && in[r.Flag] == true {
@@ -68,6 +81,71 @@ func AllowLocalOnlyCall(rules map[string]LocalOnlyRule, server, toolName string,
 	}
 	rule, ok := rules[tool]
 	return ok && rule.allows(input)
+}
+
+// dryRunOnly reports whether in asks a dry run alone: dry_run is the JSON boolean true (not
+// "true"), and there is no confirm, nor a key that differs from dry_run or confirm only in
+// case (the MCP server reads the keys case-sensitively, but a reader that does not would
+// take them for these).
+func dryRunOnly(in map[string]any) bool {
+	if in["dry_run"] != true {
+		return false
+	}
+	for k := range in {
+		if k == "dry_run" {
+			continue
+		}
+		if strings.EqualFold(k, "dry_run") || strings.EqualFold(k, "confirm") {
+			return false
+		}
+	}
+	return true
+}
+
+// DuplicateKeys reports whether the JSON b has an object with a key given twice (anywhere
+// in it), or is not JSON: readers differ on which of the two counts, so the hook allows
+// nothing for it.
+func DuplicateKeys(b []byte) bool {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	var walk func() bool // reads one value; false: a key given twice, or bad JSON
+	walk = func() bool {
+		t, err := dec.Token()
+		if err != nil {
+			return false
+		}
+		switch t {
+		case json.Delim('{'):
+			seen := map[string]bool{}
+			for dec.More() {
+				k, err := dec.Token()
+				key, ok := k.(string)
+				if err != nil || !ok || seen[key] {
+					return false
+				}
+				seen[key] = true
+				if !walk() {
+					return false
+				}
+			}
+			_, err = dec.Token() // '}'
+			return err == nil
+		case json.Delim('['):
+			for dec.More() {
+				if !walk() {
+					return false
+				}
+			}
+			_, err = dec.Token() // ']'
+			return err == nil
+		}
+		return true
+	}
+	if !walk() {
+		return true
+	}
+	_, err := dec.Token()
+	return err != io.EOF // something after the value
 }
 
 // deskArg reports whether argument key is a string that starts with the desk prefix.

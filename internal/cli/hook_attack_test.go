@@ -80,13 +80,21 @@ func TestHookAttackNeverAllows(t *testing.T) {
 	}
 }
 
-// The output is exactly Claude Code's allow form, and extra keys, other events and
-// duplicate keys do not change what is decided.
+// The output is exactly Claude Code's allow form, and extra keys and other events do not
+// change what is decided. A key given twice allows nothing (Issue #189: readers differ on
+// which one counts).
 func TestHookAttackAllowedForm(t *testing.T) {
+	for _, in := range []string{
+		`{"tool_name":"mcp__asana__update_task","tool_input":{"gid":"1","gid":"desk:1"}}`,
+		`{"tool_name":"mcp__asana__update_task","tool_name":"mcp__asana__update_task","tool_input":{"gid":"desk:1"}}`,
+	} {
+		if out := runHook(t, in); out != "" {
+			t.Errorf("%q: allowed: %q", in, out)
+		}
+	}
 	ok := []string{
 		`{"tool_name":"mcp__asana__update_task","tool_input":{"gid":"desk:1","x":"y"},"extra":[1,2]}`,
 		`{"hook_event_name":"PostToolUse","tool_name":"mcp__asana__update_task","tool_input":{"gid":"desk:1"}}`,
-		`{"tool_name":"mcp__asana__update_task","tool_input":{"gid":"1","gid":"desk:1"}}`, // last duplicate wins in encoding/json
 		"  \n" + `{"tool_name":"mcp__asana__update_task","tool_input":{"gid":"desk:1"}}` + "\n\n",
 	}
 	for _, in := range ok {

@@ -111,10 +111,11 @@
 
 ## 13. 全体の英語のテスト
 
-触るファイル: `internal/cli/lang_e2e_test.go` (新)、取りこぼしの見つかったファイル
+触るファイル: `internal/cli/lang_e2e_test.go` (新)、`internal/archtest/texts_test.go`、取りこぼしの見つかったファイル
 
 - [ ] 13.1 `ASAGAO_LANG=en` で `fakeasana` (ASCII のデータ) を相手に、同期のあとの主なコマンドと TUI の主な画面に日本語の文字がない。見つかった取りこぼしを直す
 - [ ] 13.2 archtest の「日本語のリテラルを書けないパッケージ」の表が、`scripts/` を除くすべてのパッケージを覆う
+- [ ] 13.3 英語だけの直書きの検査 (`internal/archtest/texts_test.go`): 入り口 (`tui`・`cli`・`mcpserver`) で、利用者に見せる場所 (`errors.New`・`fmt.Errorf`・`fmt.Fprint*` の書く先が利用者の出力のもの・画面に描く関数) の引数に、文字が入った文字列リテラルを直に渡していない。例外 (キーの名前・JSON の項目名・コマンド名・`%s` だけの書式など) は表で許す。今ある直書きは組に移す
 
 ## 14. 文書と `auto` の切り替え (design.md 8 章)
 
