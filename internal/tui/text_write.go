@@ -184,6 +184,24 @@ var (
 	tFieldLoadError   = i18n.New("カスタムフィールドを読み込めませんでした: %s", "Could not read the custom fields: %s")
 )
 
+// The keys of a chooser (board.go renderPicker) and the choices of a due date
+// (pickers.go dueItems).
+var (
+	tPickerKeys    = i18n.New("j/k 移動   enter 決定   esc 取り消し", "j/k move   enter choose   esc cancel")
+	tPickerEsc     = i18n.New("   esc 取り消し", "   esc cancel")
+	tDueTitle      = i18n.New("期日（%s）", "Due date (%s)")
+	tDueToday      = i18n.New("今日", "Today")
+	tDueTomorrow   = i18n.New("明日", "Tomorrow")
+	tDueDayAfter   = i18n.New("明後日", "In 2 days")
+	tDueWeekend    = i18n.New("今週末", "This weekend")
+	tDueNextMonday = i18n.New("来週の月曜", "Next Monday")
+	tDueInWeek     = i18n.New("1週間後", "In a week")
+	tDueIn2Weeks   = i18n.New("2週間後", "In 2 weeks")
+	tDueInMonth    = i18n.New("1か月後", "In a month")
+	tDueType       = i18n.New("日付を入力…", "Type a date…")
+	tDueNone       = i18n.New("期日なし", "No due date")
+)
+
 // The choices of a confirmation.
 var (
 	tPickCancel = i18n.New("やめる", "Cancel")

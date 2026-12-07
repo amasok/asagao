@@ -585,7 +585,7 @@ func (m *Model) showBulkAssignee(msg bulkUsersMsg) {
 
 // bulkDue chooses the due date of the marked tasks (the same choices as for one task).
 func (m *Model) bulkDue(tasks []readmodel.TaskSummary) tea.Cmd {
-	m.picker = &picker{kind: pickDue, items: dueItems(m.deps.Now())}
+	m.picker = &picker{kind: pickDue, items: dueItems(m.lang, m.deps.Now())}
 	m.picker.setBulk(tasks, tBulkDueTitle, m.lang)
 	return nil
 }

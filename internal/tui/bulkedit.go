@@ -380,7 +380,7 @@ func (m *Model) editFieldChosen(p *picker, item pickerItem) tea.Cmd {
 	case editDue:
 		return m.bulkDue(tasks)
 	case editStart:
-		items := dueItems(m.deps.Now())
+		items := dueItems(m.lang, m.deps.Now())
 		items[len(items)-1].label = tBulkNoStart.In(m.lang)
 		m.picker = &picker{kind: pickBulkStart, items: items}
 		m.picker.setBulk(tasks, tBulkStartTitle, m.lang)

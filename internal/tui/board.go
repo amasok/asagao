@@ -642,9 +642,9 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 
 func (m *Model) renderPicker(w, h int) string {
 	p := m.picker
-	help := "j/k 移動   enter 決定   esc 取り消し"
+	help := tPickerKeys.In(m.lang)
 	if p.note != "" {
-		help = p.note + "   esc 取り消し"
+		help = p.note + tPickerEsc.In(m.lang)
 	}
 	var lines []string
 	for _, b := range p.body {
