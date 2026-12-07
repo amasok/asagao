@@ -119,13 +119,13 @@ func (a *app) reportLocalOnly(cmd *cobra.Command, r writeResult, done string) er
 
 // printDiscard prints a dropped change with what the user wrote in full, so it can be
 // recovered (copied back into Asana).
-func printDiscard(w io.Writer, d readmodel.Discard) {
+func printDiscard(w io.Writer, lang i18n.Lang, d readmodel.Discard) {
 	when := ""
 	if t, err := time.Parse(time.RFC3339, d.DiscardedAt); err == nil {
 		when = "  (" + t.Local().Format("2006-01-02 15:04") + ")"
 	}
-	fmt.Fprintln(w, "  - "+format.DiscardLine(i18n.Default(), d)+when)
-	for _, dt := range format.DiscardDetails(i18n.Default(), d, richtext.ToEditableMarkdown) {
+	fmt.Fprintln(w, "  - "+format.DiscardLine(lang, d)+when)
+	for _, dt := range format.DiscardDetails(lang, d, richtext.ToEditableMarkdown) {
 		fmt.Fprintf(w, "      %s:\n", dt.Label)
 		for _, l := range strings.Split(strings.TrimRight(dt.Text, "\n"), "\n") {
 			fmt.Fprintln(w, "        "+l)
@@ -135,14 +135,14 @@ func printDiscard(w io.Writer, d readmodel.Discard) {
 
 // takeDiscards returns the dropped changes not shown yet and marks them as shown. When
 // print is set they are printed to w first.
-func takeDiscards(ctx context.Context, st *Local, w io.Writer, print bool) []readmodel.Discard {
+func (a *app) takeDiscards(ctx context.Context, st *Local, w io.Writer, print bool) []readmodel.Discard {
 	// on a failure to mark them, they are shown again next time
 	t, err := st.App.Outbox().TakeDiscards(ctx)
 	if err != nil {
 		return nil
 	}
 	if print { // changes deleted by a reset were confirmed by the user
-		printAnnounced(w, t.Announce)
+		printAnnounced(w, a.lang, t.Announce)
 	}
 	return t.All
 }
@@ -150,11 +150,11 @@ func takeDiscards(ctx context.Context, st *Local, w io.Writer, print bool) []rea
 // printAnnounced prints the dropped changes to tell, under their headings: the changes to
 // something deleted in Asana, then the sends of local-only tasks that Asana refused (they
 // went back to the desk).
-func printAnnounced(w io.Writer, ds []readmodel.Discard) {
+func printAnnounced(w io.Writer, l i18n.Lang, ds []readmodel.Discard) {
 	if len(ds) == 0 {
 		return
 	}
-	for i, heading := range format.DiscardHeadings(i18n.Default()) {
+	for i, heading := range format.DiscardHeadings(l) {
 		first := true
 		for _, d := range ds {
 			if format.DiscardGroup(d) != i {
@@ -164,10 +164,10 @@ func printAnnounced(w io.Writer, ds []readmodel.Discard) {
 				fmt.Fprintln(w, heading+":")
 				first = false
 			}
-			printDiscard(w, d)
+			printDiscard(w, l, d)
 		}
 	}
-	fmt.Fprintln(w, tDiscardsLater.In(i18n.Default()))
+	fmt.Fprintln(w, tDiscardsLater.In(l))
 }
 
 func (a *app) reportWrite(cmd *cobra.Command, st *Local, r writeResult, done string) error {
@@ -191,7 +191,7 @@ func (a *app) reportWrite(cmd *cobra.Command, st *Local, r writeResult, done str
 	out := cmd.OutOrStdout()
 	// The discards not shown yet: this push's and those of an earlier push or another
 	// process's (which may have dropped this change while it sent the outbox).
-	r.Discarded = takeDiscards(ctx, st, out, !a.json)
+	r.Discarded = a.takeDiscards(ctx, st, out, !a.json)
 	rep.Drop(r.Discarded)
 	r.Push, r.Sent = rep.Result, rep.Sent
 	if rep.Err != nil {
@@ -223,7 +223,7 @@ func (a *app) pushText(ctx context.Context, st *Local, rep usecase.PushReport, d
 	case rep.Outcome == usecase.PushInboxReadOnly:
 		return tPushRefused.F(a.lang, done, readmodel.InboxReadOnlyMessage(a.lang, a.cfg.Auth.Scopes))
 	case rep.Outcome == usecase.PushAccountChanged:
-		return tPushAccount.F(a.lang, done, i18n.Message(a.lang, accountChanged(ctx, st)))
+		return tPushAccount.F(a.lang, done, i18n.Message(a.lang, accountChanged(ctx, a.lang, st)))
 	case rep.Dropped && rep.BeforeChanged:
 		return tPushBefore.F(a.lang, done)
 	case rep.Dropped:

@@ -152,7 +152,7 @@ Local writes from any entry point return `local_only: true`. `sent: false` means
 ### Creating
 
 - `space N` in the TUI first asks "⌂ 手元に作る / Asana に作る" (create locally / create in Asana). When offline or not logged in, "Asana に作る" is not shown.
-- With the CLI's `--local-only` and MCP's `local_only: true`, if no project is given, the task is created in the local project "作業メモ" (work notes) (created on the spot if missing). "作業メモ" is remembered by its gid, not its name, so renaming it does not make another one.
+- With the CLI's `--local-only` and MCP's `local_only: true`, if no project is given, the task is created in the local project "作業メモ" or "Work notes" (created on the spot if missing). "作業メモ" is remembered by its gid, not its name, so renaming it does not make another one.
 - With `--local-only`, `--project` (`project`) looks in the local projects first. If there is none locally, the task is placed, still local, in the Asana project (a gid, or the exact name) ([Placing in an Asana project](#placing-in-an-asana-project); not sent to Asana). Part of a name does not match an Asana project; it is an error. If a local project and an Asana project have the same name, the task is created in the local one. The CLI does not use `.asana.json`'s project for local tasks either.
 - If the parent (`--parent`, `parent`) is a local task, the task becomes a local subtask even without `--local-only`. Under an Asana task, a local subtask can be created only with `--local-only` (`local_only: true`) ([Attaching to an Asana task, below](#attaching-to-an-asana-task)).
 - Quick add (`a`) in the TUI reads only the due date for local tasks. `@name` and `#tag` stay in the name, and "手元のタスクには担当とタグを付けられないので、名前に残しました" (local tasks cannot have assignees or tags, so they were left in the name) is shown.
@@ -266,7 +266,7 @@ If you sync the Projects in the setting `[github] projects`, a local task can be
 
 - **Copy**: creates an Asana task locally, with its description, subtasks and comments. Asana is not changed. For comments, the writer and the time are put at the start of the text. Assignees, tags, custom fields, attachments, followers and dependencies cannot be copied; they are shown in the confirmation and the result (`dropped`).
 - **Move**: after copying, deletes the Asana task (the deletion is queued in the outbox, and can be canceled with `!` before it is sent; canceling keeps the local copy). So that subtasks not in the cache are not deleted with it in Asana, moving works only when the task can be fetched again online. MCP has no move.
-- The TUI copies into "作業メモ" (work notes). With the CLI's `--project` and MCP's `project`, you can copy into other local projects too.
+- The TUI copies into "作業メモ" or "Work notes". With the CLI's `--project` and MCP's `project`, you can copy into other local projects too.
 
 ### Deleting and restoring
 

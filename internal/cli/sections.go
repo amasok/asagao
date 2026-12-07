@@ -11,6 +11,7 @@ import (
 	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/tag"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // Commands that change sections and tags themselves (#33). Deleting cannot be undone in
@@ -37,7 +38,7 @@ func (a *app) sectionCreateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return a.reportWrite(cmd, st, writeResult{SectionGID: res.GID()}.wrote(res), "セクションを作りました: "+name)
+			return a.reportWrite(cmd, st, writeResult{SectionGID: res.GID()}.wrote(res), tSectionCreated.F(a.lang, name))
 		},
 	}
 	cmd.Flags().StringVar(&project, "project", "", "Project (gid or name)")
@@ -95,15 +96,15 @@ func (a *app) sectionRmCmd() *cobra.Command {
 			}
 			if !yes && !a.dryRun {
 				if !sent {
-					return fmt.Errorf("手元のセクション「%s」を削除します。よろしければ --yes を付けて実行してください（--dry-run で確かめられます）", name)
+					return i18n.Errorf(tSectionDeskAsk, name)
 				}
-				return fmt.Errorf("セクション「%s」を削除します。Asana でも取り消せません。よろしければ --yes を付けて実行してください（--dry-run で確かめられます）", name)
+				return i18n.Errorf(tSectionAsk, name)
 			}
 			res, err := sections.DeleteHere(ctx, gid)
 			if err != nil {
 				return err
 			}
-			return a.reportWrite(cmd, st, writeResult{}.wrote(res), "セクションを削除しました: "+name)
+			return a.reportWrite(cmd, st, writeResult{}.wrote(res), tSectionDeleted.F(a.lang, name))
 		},
 	}
 	cmd.Flags().StringVar(&project, "project", "", "Project (gid or name)")
@@ -131,7 +132,7 @@ func (a *app) sectionMoveCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return a.reportWrite(cmd, st, writeResult{}.wrote(res), "セクションを並べ替えました: "+args[0])
+			return a.reportWrite(cmd, st, writeResult{}.wrote(res), tSectionMoved.F(a.lang, args[0]))
 		},
 	}
 	cmd.Flags().StringVar(&project, "project", "", "Project (gid or name)")
@@ -160,7 +161,7 @@ func (a *app) tagRenameCmd() *cobra.Command {
 			if err := st.App.Tags(time.Now).Rename(ctx, args[0], name); err != nil {
 				return err
 			}
-			return a.reportWrite(cmd, st, writeResult{}, "タグの名前を変えました: "+name)
+			return a.reportWrite(cmd, st, writeResult{}, tTagRenamed.F(a.lang, name))
 		},
 	}
 	return a.addDryRunFlag(cmd)
@@ -187,7 +188,7 @@ func (a *app) tagColorCmd() *cobra.Command {
 			if err := st.App.Tags(time.Now).SetColor(ctx, args[0], args[1]); err != nil {
 				return err
 			}
-			return a.reportWrite(cmd, st, writeResult{}, "タグの色を変えました: "+args[1])
+			return a.reportWrite(cmd, st, writeResult{}, tTagRecolored.F(a.lang, args[1]))
 		},
 	}
 	return a.addDryRunFlag(cmd)
@@ -215,12 +216,12 @@ func (a *app) tagRmCmd() *cobra.Command {
 				return err
 			}
 			if !yes && !a.dryRun {
-				return fmt.Errorf("タグ「%s」を削除します（このキャッシュにあるタスクでは %d 件から外れます）。Asana でも取り消せません。よろしければ --yes を付けて実行してください（--dry-run で確かめられます）", t.Name, t.Total)
+				return i18n.Errorf(tTagAsk, t.Name, t.Total)
 			}
 			if err := tags.DeleteHere(ctx, t.GID); err != nil {
 				return err
 			}
-			return a.reportWrite(cmd, st, writeResult{}, fmt.Sprintf("タグを削除しました: %s（キャッシュにあるタスク %d 件から外しました）", t.Name, t.Total))
+			return a.reportWrite(cmd, st, writeResult{}, tTagDeleted.F(a.lang, t.Name, t.Total))
 		},
 	}
 	cmd.Flags().BoolVar(&yes, "yes", false, "Delete without asking")
@@ -247,7 +248,7 @@ func (a *app) sectionMineCmd() *cobra.Command {
 				return a.printJSON(secs)
 			}
 			if len(secs) == 0 {
-				fmt.Fprintln(cmd.OutOrStdout(), "マイタスクのセクションはまだ分かりません（同期のあとに表示します）")
+				fmt.Fprintln(cmd.OutOrStdout(), tMyTasksSectionsNot.In(a.lang))
 				return nil
 			}
 			rows := [][]string{}

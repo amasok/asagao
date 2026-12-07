@@ -53,7 +53,7 @@ func (a *app) sendToGitHub(cmd *cobra.Command, st *Local, g string, t usecase.De
 	rep := a.pushUseCase(st).Run(ctx, func(ctx context.Context) (usecase.Pusher, error) {
 		return a.remote(ctx, st).Pusher(ctx, idgid.PlaceGitHub)
 	}, usecase.PushTarget{})
-	rep.Drop(takeDiscards(ctx, st, cmd.OutOrStdout(), !a.json))
+	rep.Drop(a.takeDiscards(ctx, st, cmd.OutOrStdout(), !a.json))
 	out.TaskGID = d.GitHubSentAs(ctx, out.TaskGID)
 	for k := range out.Moved {
 		out.Moved[k].To = d.GitHubSentAs(ctx, out.Moved[k].To)

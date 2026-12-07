@@ -40,6 +40,7 @@ import (
 	_ "github.com/amasok/asagao/internal/github"
 	_ "github.com/amasok/asagao/internal/gitrepo"
 	_ "github.com/amasok/asagao/internal/imageview"
+	_ "github.com/amasok/asagao/internal/mcpserver"
 	_ "github.com/amasok/asagao/internal/privfile"
 	_ "github.com/amasok/asagao/internal/readmodel"
 	_ "github.com/amasok/asagao/internal/repoctx"
@@ -83,6 +84,14 @@ var inputWords = map[string][]string{
 	"internal/app": {"期日", "締め切り", "＠", "＃", `\＠`, `\＃`},
 }
 
+// quotedWords are, per package, the Japanese words it may quote inside a literal that is
+// otherwise English: values kept in every language (design.md chapter 5) that the tools'
+// descriptions of MCP (English only) name: the editable image form ![画像](asana:GID), the
+// role words of redact, and the names of a GitHub Project's due date field.
+var quotedWords = map[string][]string{
+	"internal/mcpserver": {"![画像]", "フォロワー", "書いた人", "作成者", "レビュアー", "期日", "締め切り"},
+}
+
 // noJapanesePackages are the packages whose text has all moved to pairs: they may write a
 // Japanese string literal only as an argument of i18n.New / NewN, one of japaneseAllowed,
 // or one of inputWords. Each stage of the change adds the packages it finished.
@@ -107,6 +116,8 @@ var noJapanesePackages = []string{
 	"internal/tui",
 	// made with pairs from the start: the record of the writes (#190)
 	"internal/audit",
+	// stages 11 and 12: the CLI and MCP
+	"internal/cli", "internal/mcpserver",
 }
 
 func TestTextsHaveBothLanguages(t *testing.T) {
@@ -192,7 +203,7 @@ func TestMovedPackagesWriteNoJapanese(t *testing.T) {
 			continue
 		}
 		for _, f := range parsePackage(t, fset, g, p) {
-			bad = append(bad, japaneseLiterals(fset, withoutVars(f, frozenVars[p]), inputWords[p])...)
+			bad = append(bad, japaneseLiterals(fset, withoutVars(f, frozenVars[p]), inputWords[p], quotedWords[p]...)...)
 		}
 	}
 	report(t, bad, "Japanese string literals outside i18n.New / NewN in a package that has moved to pairs (write them as a pair):")
@@ -474,9 +485,9 @@ func textCallProblems(fset *token.FileSet, f *ast.File, texts map[string]string)
 }
 
 // japaneseLiterals returns "file:line: "…"" for each string literal of f with Japanese
-// (outside japaneseAllowed) that is not an argument of i18n.New / NewN, nor one of words
-// (the input words of f's package) as a whole.
-func japaneseLiterals(fset *token.FileSet, f *ast.File, words []string) []string {
+// (outside japaneseAllowed and quoted, the quoted words of f's package) that is not an
+// argument of i18n.New / NewN, nor one of words (the input words of f's package) as a whole.
+func japaneseLiterals(fset *token.FileSet, f *ast.File, words []string, quoted ...string) []string {
 	name := i18nName(f)
 	inText := map[*ast.BasicLit]bool{}
 	ast.Inspect(f, func(n ast.Node) bool {
@@ -506,7 +517,7 @@ func japaneseLiterals(fset *token.FileSet, f *ast.File, words []string) []string
 		if err != nil || slices.Contains(words, s) {
 			return true
 		}
-		for _, w := range japaneseAllowed {
+		for _, w := range slices.Concat(japaneseAllowed, quoted) {
 			s = strings.ReplaceAll(s, w, "")
 		}
 		if i18n.HasJapanese(s) {

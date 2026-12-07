@@ -96,13 +96,11 @@ func TestAgentGuideIsEnglish(t *testing.T) {
 	}
 }
 
-// sync's lines on GitHub's held changes and a changed account are in English (the quoted
-// heading of docs/github.md aside).
+// sync's lines on GitHub's held changes and a changed account are in English.
 func TestSyncHeldAndAccountLinesAreEnglish(t *testing.T) {
 	for _, held := range []string{readmodel.HeldScope, readmodel.HeldAccount, readmodel.HeldPause} {
 		for _, gh := range []bool{false, true} {
 			got := githubHeldLine(held, "2026-12-01T10:00:00Z", gh)
-			got = strings.ReplaceAll(got, `"書き込み（フィールドを変える）"`, "")
 			if got == "" || japaneseRe.MatchString(got) {
 				t.Errorf("%s %v: %q", held, gh, got)
 			}

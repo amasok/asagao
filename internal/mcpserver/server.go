@@ -243,8 +243,8 @@ func (s *Server) accountChangedNote(ctx context.Context) string {
 	return fmt.Sprintf("the Asana account now logged in is not the one this local data was synced with, so syncing is stopped "+
 		"(%d unsent change(s) from the previous account). Tell the user, and let them choose: log in again with the previous "+
 		"account (`asagao auth login`) to send the changes, or reset the local data to use the new account "+
-		"(`asagao reset`, or \"ローカルデータを初期化\" in the TUI menu; unsent changes are backed up to a JSON file first). "+
-		"This MCP server cannot reset. (%s)", n, format.AccountChangedHelp(s.Lang, n, "asagao reset"))
+		"(`asagao reset`, or %q in the TUI menu; unsent changes are backed up to a JSON file first). "+
+		"This MCP server cannot reset. (%s)", n, tResetMenu.In(s.Lang), format.AccountChangedHelp(s.Lang, n, "asagao reset"))
 }
 
 // push sends the outbox now, after a write to task taskGID ("" for none). A failure is
@@ -374,12 +374,12 @@ func (s *Server) takeGitHubResend(ctx context.Context, id int64, action app.Reso
 	now := s.Now()
 	if op.Kind == outbox.KindGitHubSetField {
 		if !s.githubFieldWrites.take(now, githubFieldWritesPerHour) {
-			return giveBack, fmt.Errorf("1 時間に GitHub に書ける回数 (%d) を超えました。あとでやり直してください", githubFieldWritesPerHour)
+			return giveBack, i18n.Errorf(tGitHubWritesHour, githubFieldWritesPerHour)
 		}
 		return func() { s.githubFieldWrites.giveBack(now) }, nil
 	}
 	if !s.githubSends.take(now, githubSendsPerHour) {
-		return giveBack, fmt.Errorf("1 時間に GitHub に送れる回数 (%d) を超えました。あとでやり直してください", githubSendsPerHour)
+		return giveBack, i18n.Errorf(tGitHubSendsHour, githubSendsPerHour)
 	}
 	return func() { s.githubSends.giveBack(now) }, nil
 }

@@ -1,0 +1,35 @@
+package cli
+
+import "github.com/amasok/asagao/internal/i18n"
+
+// The texts of the goal and portfolio commands (goals.go) (#184, design 3 章).
+var (
+	tGoalStaleNote     = i18n.New("（Asana から取れなかったため、キャッシュの内容です: %v）", "(could not reach Asana, so this is the cache: %v)")
+	tGoalStaleNotFound = i18n.New("%w（Asana から取れませんでした: %v）", "%w (could not reach Asana: %v)")
+	tGoalNoPeriods     = i18n.New("期間はありません", "No time periods")
+	tGoalNoPortfolios  = i18n.New("ポートフォリオはありません（Asana の API では、自分がオーナーのものだけが見えます）", "No portfolios (Asana's API shows only the ones you own)")
+	tGoalPortNotYet    = i18n.New("ポートフォリオはまだ取得していません（オンラインで実行してください）", "Portfolios are not fetched yet (run it online)")
+	tGoalDue           = i18n.New("期日 %s", "due %s")
+	tGoalPeriodHead    = i18n.New("期間: %s（%s 〜 %s）", "Period: %s (%s - %s)")
+	tGoalPeriodNow     = i18n.New("期間: 今日を含む期間", "Period: the one that includes today")
+	tGoalNotYet        = i18n.New("ゴールはまだ取得していません（オンラインで実行してください）", "Goals are not fetched yet (run it online)")
+	tGoalNone          = i18n.New("ゴールはありません", "No goals")
+	tGoalStatus        = i18n.New("ステータス", "Status")
+	tGoalProgress      = i18n.New("進み具合", "Progress")
+	tGoalPeriod        = i18n.New("期間", "Period")
+	tGoalDates         = i18n.New("日付", "Dates")
+	tGoalOwner         = i18n.New("オーナー", "Owner")
+	tGoalScope         = i18n.New("範囲", "Scope")
+	tGoalWorkspace     = i18n.New("ワークスペース全体", "the whole workspace")
+	tGoalTeam          = i18n.New("チーム", "Team")
+	tGoalNotes         = i18n.New("説明:", "Description:")
+	tGoalSupportLater  = i18n.New("（サブゴールや支えているプロジェクトは、オンラインで開いたときに取得します）", "(subgoals and supporting projects are fetched when it is opened online)")
+	tGoalSupporting    = i18n.New("支えているもの:", "Supported by:")
+	tGoalSubgoal       = i18n.New("サブゴール", "Subgoal")
+	tGoalProject       = i18n.New("プロジェクト", "Project")
+	tGoalPortfolio     = i18n.New("ポートフォリオ", "Portfolio")
+	tGoalTask          = i18n.New("タスク", "Task")
+	tGoalItemsLater    = i18n.New("（中身は、オンラインで開いたときに取得します）", "(its items are fetched when it is opened online)")
+	tGoalNoItems       = i18n.New("（中身はありません）", "(no items)")
+	tGoalArchived      = i18n.New("%s（アーカイブ済み）", "%s (archived)")
+)

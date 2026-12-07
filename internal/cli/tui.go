@@ -73,7 +73,7 @@ func (a *app) tuiAgent() tui.AgentDeps {
 	case len(a.cfg.Agent.Command) > 0:
 		ag.Name = filepath.Base(a.cfg.Agent.Command[0])
 	case a.cfg.Agent.ExchangeDir != "":
-		ag.Name = "共有フォルダ"
+		ag.Name = tAgentSharedDir.In(a.lang)
 	}
 	return ag
 }
@@ -128,13 +128,13 @@ func (a *app) keysCmd() *cobra.Command {
 		Use:   "keys",
 		Short: "List the TUI's action names (for changing keys in [keys] of config.toml)",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			fmt.Fprintln(cmd.OutOrStdout(), "config.toml の例:\n\n[keys]\ncomplete = \"d\"\ndue = [\"D\", \"ctrl+t\"]\n\n使える操作名:")
+			fmt.Fprintln(cmd.OutOrStdout(), tKeysExample.In(a.lang))
 			for _, id := range tui.ActionIDs() {
 				fmt.Fprintln(cmd.OutOrStdout(), "  "+id)
 			}
 			if keys, err := a.cfg.KeyBindings(); err == nil {
 				for _, c := range tui.KeyConflicts(a.lang, keys) {
-					fmt.Fprintln(cmd.ErrOrStderr(), "注意: "+c)
+					fmt.Fprintln(cmd.ErrOrStderr(), tKeysConflict.F(a.lang, c))
 				}
 			}
 			return nil

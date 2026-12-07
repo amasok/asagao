@@ -3,8 +3,6 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -43,7 +41,7 @@ type PullReviewsOutput struct {
 
 var taskGIDRe = regexp.MustCompile(`^[0-9]{1,30}$`)
 
-var errPullReviewsArgs = errors.New("task か pull_request のどちらか 1 つを指定してください")
+var errPullReviewsArgs = i18n.Errorf(tPullReviewsArgs)
 
 func (s *Server) addPullReviewTools(srv *mcp.Server) {
 	addTool(s, srv, &mcp.Tool{Name: "get_pull_request_reviews", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
@@ -65,7 +63,7 @@ func (s *Server) getPullRequestReviews(ctx context.Context, _ *mcp.CallToolReque
 	var ids []string
 	if task != "" {
 		if !taskGIDRe.MatchString(task) {
-			return nil, out, fmt.Errorf("task はタスクの gid (数字) で指定してください")
+			return nil, out, i18n.Errorf(tPullReviewsTask)
 		}
 		v, err := q.PullsOfTask(ctx, task)
 		if err != nil {
@@ -105,10 +103,10 @@ func (s *Server) getPullRequestReviews(ctx context.Context, _ *mcp.CallToolReque
 		}
 	}
 	if failed && !oldest.IsZero() {
-		out.Note = "GitHub につながらないので " + pullreq.Ago(i18n.Ja, oldest, s.Now()) + "の情報です"
+		out.Note = tGitHubAsOf.F(s.Lang, pullreq.Ago(s.Lang, oldest, s.Now()))
 	}
 	if n := capReviews(&out, maxReviewsOutput); n > 0 {
-		out.Note = strings.TrimSpace(out.Note + fmt.Sprintf(" ほか %d 件は省きました (GitHub で見てください)", n))
+		out.Note = strings.TrimSpace(out.Note + " " + tPullReviewsMore.F(s.Lang, n))
 	}
 	return nil, out, nil
 }

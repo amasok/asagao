@@ -153,7 +153,7 @@ A write to local returns the usual `WriteOutput` with `local_only: true`.
 |---|---|
 | A `desk:` `parent` | Local (in the parent's project) |
 | `local_only: true` and `project` | `project` is looked for among the local projects first. If there is none, the task is put, still local-only, in the Asana project (by gid or exact name; a part of a name is an error), and is not sent to Asana (`note` says where it was put) |
-| `local_only: true` only | The local project "作業メモ" (work notes), created if missing. In its first section |
+| `local_only: true` only | The local project "作業メモ" or "Work notes", created if missing. In its first section |
 | `local_only: true` and an Asana parent | A local subtask on that Asana task ([below](#local-subtasks-and-threads-on-asana-tasks)) |
 | A local (`desk:`) gid for `project` or `section` | Local |
 | None of these | Asana (names are looked for among Asana projects only; if only a local project matches, the error asks you to add `local_only: true`) |
@@ -236,7 +236,7 @@ Copies an Asana task to local, with its description, subtasks and comments. Asan
 | Argument | Type | Meaning |
 |---|---|---|
 | `gid` * | string | The Asana task |
-| `project` / `section` | string | The local project and section to copy into. Without them, "作業メモ" (work notes) |
+| `project` / `section` | string | The local project and section to copy into. Without them, "作業メモ" or "Work notes" |
 | `include_subtasks` / `include_comments` | bool | Default true |
 
 Returns `{"task_gid": "desk:…", "local_only": true, "sent": false, "dropped": ["attachments: 2", "assignee", "tags", "custom_fields"]}`. `dropped` is what could not be copied. MCP has no "move" (removing it from Asana). To remove it, call the usual `delete_task` afterwards (with its usual confirmation).

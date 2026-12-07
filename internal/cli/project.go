@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -46,11 +45,11 @@ func (a *app) projectCmd() *cobra.Command {
 			// Under headings (favorites, then each team) when there is more than one.
 			groups := map[string]bool{}
 			for _, p := range projects {
-				groups[projectGroup(p)] = true
+				groups[projectGroup(a.lang, p)] = true
 			}
 			group := ""
 			for _, p := range projects {
-				if g := projectGroup(p); len(groups) > 1 && g != group {
+				if g := projectGroup(a.lang, p); len(groups) > 1 && g != group {
 					group = g
 					fmt.Fprintf(out, "[%s]\n", g)
 				}
@@ -58,12 +57,12 @@ func (a *app) projectCmd() *cobra.Command {
 				switch {
 				case isGitHubProject(p):
 					name = githubMark + " " + p.GitHub.Spec + " " + name
-					mark = githubProjectMark(p)
+					mark = githubProjectMark(a.lang, p)
 				case p.Place.IsDesk():
 					name = localMark + " " + name
-					mark = fmt.Sprintf("  [手元だけ・未完了 %d 件]", p.OpenTasks)
+					mark = "  [" + tProjectLocalMark.F(a.lang, p.OpenTasks) + "]"
 				case p.Unfetched:
-					mark = "  [タスク未取得]"
+					mark = "  [" + tProjectUnfetched.In(a.lang) + "]"
 				}
 				fmt.Fprintf(out, "%s  (%s)%s\n", name, p.GID, mark)
 				for _, s := range p.Sections {
@@ -81,15 +80,15 @@ func (a *app) projectCmd() *cobra.Command {
 	return cmd
 }
 
-// projectGroup is the heading project p is listed under: the local-only ones under 手元.
-func projectGroup(p readmodel.ProjectView) string {
+// projectGroup is the heading project p is listed under: the local-only ones under Local.
+func projectGroup(l i18n.Lang, p readmodel.ProjectView) string {
 	if p.Place.IsDesk() {
-		return localMark + " 手元（Asana には送りません）"
+		return localMark + " " + tProjectGroupDesk.In(l)
 	}
 	if isGitHubProject(p) {
-		return githubMark + " GitHub（読み取りだけ）"
+		return githubMark + " " + tProjectGroupGH.In(l)
 	}
-	return format.ProjectGroup(i18n.Default(), p)
+	return format.ProjectGroup(l, p)
 }
 
 func (a *app) projectTeamsCmd() *cobra.Command {
@@ -112,7 +111,7 @@ func (a *app) projectTeamsCmd() *cobra.Command {
 				return a.printJSON(teams)
 			}
 			if len(teams) == 0 {
-				fmt.Fprintln(cmd.OutOrStdout(), "チームはありません（チームのないワークスペースか、まだ同期していません）")
+				fmt.Fprintln(cmd.OutOrStdout(), tProjectNoTeams.In(a.lang))
 			}
 			for _, t := range teams {
 				fmt.Fprintf(cmd.OutOrStdout(), "%s  (%s)\n", t.Name, t.GID)
@@ -147,7 +146,7 @@ func (a *app) projectShowCmd() *cobra.Command {
 				if a.json {
 					return a.printJSON(p)
 				}
-				printGitHubProject(cmd.OutOrStdout(), p)
+				printGitHubProject(cmd.OutOrStdout(), a.lang, p)
 				return nil
 			}
 			if place == idgid.PlaceDesk { // read from this computer only
@@ -158,8 +157,8 @@ func (a *app) projectShowCmd() *cobra.Command {
 				if a.json {
 					return a.printJSON(o)
 				}
-				fmt.Fprintf(cmd.OutOrStdout(), "%s 手元だけのプロジェクト（Asana には送りません）\n", localMark)
-				printProjectOverview(cmd.OutOrStdout(), &o)
+				fmt.Fprintln(cmd.OutOrStdout(), tProjectDeskHead.F(a.lang, localMark))
+				printProjectOverview(cmd.OutOrStdout(), a.lang, &o)
 				return nil
 			}
 			var stale error
@@ -176,9 +175,9 @@ func (a *app) projectShowCmd() *cobra.Command {
 			if a.json {
 				return a.printJSON(o)
 			}
-			printProjectOverview(cmd.OutOrStdout(), o)
+			printProjectOverview(cmd.OutOrStdout(), a.lang, o)
 			if stale != nil {
-				fmt.Fprintf(cmd.ErrOrStderr(), "（Asana から取れなかったため、一部はキャッシュの内容です: %v）\n", stale)
+				fmt.Fprintln(cmd.ErrOrStderr(), tProjectStaleCache.F(a.lang, i18n.Message(a.lang, stale)))
 			}
 			return nil
 		},
@@ -188,7 +187,7 @@ func (a *app) projectShowCmd() *cobra.Command {
 }
 
 // printProjectOverview prints a project's overview as text.
-func printProjectOverview(out io.Writer, o *readmodel.ProjectOverview) {
+func printProjectOverview(out io.Writer, l i18n.Lang, o *readmodel.ProjectOverview) {
 	title := o.Name
 	if o.Favorite {
 		title = "★ " + title
@@ -199,38 +198,38 @@ func printProjectOverview(out io.Writer, o *readmodel.ProjectOverview) {
 			fmt.Fprintf(out, "  %s: %s\n", label, v)
 		}
 	}
-	line("チーム", o.TeamName)
+	line(tProjectTeam.In(l), o.TeamName)
 	if o.Owner != nil {
-		line("オーナー", o.Owner.Name)
+		line(tProjectOwner.In(l), o.Owner.Name)
 	}
 	if o.StartOn != "" || o.DueOn != "" {
-		line("期間", strings.TrimSpace(o.StartOn+" 〜 "+o.DueOn))
+		line(tProjectPeriod.In(l), strings.TrimSpace(tDateRange.F(l, o.StartOn, o.DueOn)))
 	}
-	line("色", o.Color)
+	line(tProjectColor.In(l), o.Color)
 	if o.Counts != nil {
-		progress := fmt.Sprintf("%d / %d 件完了", o.Counts.CompletedTasks, o.Counts.Tasks)
+		progress := tProjectDoneOf.F(l, o.Counts.CompletedTasks, o.Counts.Tasks)
 		if o.Counts.Tasks > 0 {
-			progress += fmt.Sprintf("（%d%%）", o.Counts.CompletedTasks*100/o.Counts.Tasks)
+			progress += tProjectPercent.F(l, o.Counts.CompletedTasks*100/o.Counts.Tasks)
 		}
 		if o.Counts.Milestones > 0 {
-			progress += fmt.Sprintf("、マイルストーン %d / %d", o.Counts.CompletedMilestones, o.Counts.Milestones)
+			progress += tProjectMilestones.F(l, o.Counts.CompletedMilestones, o.Counts.Milestones)
 		}
-		line("進み具合", progress)
+		line(tProjectProgress.In(l), progress)
 	}
 	if o.Status != nil {
-		line("最新のステータス", strings.TrimSpace("["+format.StatusLabel(i18n.Default(), o.Status.StatusType)+"] "+o.Status.Title+"  "+o.Status.CreatedAt))
+		line(tProjectLatest.In(l), strings.TrimSpace("["+format.StatusLabel(l, o.Status.StatusType)+"] "+o.Status.Title+"  "+o.Status.CreatedAt))
 	}
 	if o.Pending {
-		line("未送信", "説明などの変更がまだ Asana に送られていません")
+		line(tProjectUnsent.In(l), tProjectUnsentText.In(l))
 	}
 	line("URL", o.PermalinkURL)
 	if notes := strings.TrimSpace(o.Notes); notes != "" {
-		fmt.Fprintf(out, "\n説明:\n%s\n", indent(notes))
+		fmt.Fprintf(out, "\n%s\n%s\n", tProjectNotes.In(l), indent(notes))
 	}
 	if o.Brief != nil {
-		heading := "ブリーフ"
+		heading := tProjectBrief.In(l)
 		if o.Brief.Title != "" {
-			heading += "「" + o.Brief.Title + "」"
+			heading = tProjectBriefTitle.F(l, o.Brief.Title)
 		}
 		fmt.Fprintf(out, "\n%s:\n%s\n", heading, indent(strings.TrimSpace(o.Brief.Text)))
 	}
@@ -257,7 +256,7 @@ func (a *app) projectEditCmd() *cobra.Command {
 				}
 			}
 			if in == (usecase.UpdateProjectInput{}) {
-				return errors.New("変える項目を --notes / --owner / --start / --due / --color（手元のプロジェクトは --name も）で指定してください")
+				return i18n.Errorf(tProjectEditWhat)
 			}
 			st, err := a.openStore(ctx)
 			if err != nil {
@@ -269,7 +268,7 @@ func (a *app) projectEditCmd() *cobra.Command {
 			if err != nil {
 				return flagErr(err, map[string]string{"owner": "owner", "start_on": "start", "due_on": "due", "color": "color", "name": "name"})
 			}
-			return a.reportWrite(cmd, st, writeResult{}.wrote(res), "プロジェクトを変更しました")
+			return a.reportWrite(cmd, st, writeResult{}.wrote(res), tProjectEdited.In(a.lang))
 		},
 	}
 	cmd.Flags().StringVar(&notes, "notes", "", "Description (Markdown; replaces the whole of it)")
@@ -321,7 +320,7 @@ func (a *app) projectStatusCmd() *cobra.Command {
 				return a.printJSON(updates)
 			}
 			if len(updates) == 0 {
-				fmt.Fprintln(cmd.OutOrStdout(), "ステータス更新はまだありません")
+				fmt.Fprintln(cmd.OutOrStdout(), tProjectNoStatus.In(a.lang))
 			}
 			for _, u := range updates {
 				fmt.Fprintf(cmd.OutOrStdout(), "[%s] %s  %s %s\n%s\n\n", format.StatusLabel(a.lang, u.StatusType), u.Title, u.Author, u.CreatedAt, indent(u.Text))
@@ -345,7 +344,7 @@ func (a *app) projectStatusCmd() *cobra.Command {
 			if _, err := statuses.Create(ctx, usecase.StatusInput{Project: args[0], Status: status, Title: title, Text: text}); err != nil {
 				return err
 			}
-			return a.reportWrite(cmd, st, writeResult{}, "ステータスを投稿しました")
+			return a.reportWrite(cmd, st, writeResult{}, tProjectStatusPosted.In(a.lang))
 		},
 	}
 	post.Flags().StringVar(&status, "status", "on_track", "on_track / at_risk / off_track / on_hold / complete")
@@ -368,7 +367,7 @@ func (a *app) projectCreateCmd() *cobra.Command {
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if localOnly && team != "" {
-				return errors.New("--team: 手元のプロジェクトはチームに入りません（Asana に作るなら --local-only を外してください）")
+				return i18n.Errorf(tProjectDeskNoTeam)
 			}
 			ctx := cmd.Context()
 			st, err := a.openStore(ctx)
@@ -385,7 +384,7 @@ func (a *app) projectCreateCmd() *cobra.Command {
 				return fmt.Errorf("--team: %w", err)
 			}
 			if a.dryRun {
-				planned := plannedChange{Kind: "create_project", Description: "プロジェクト「" + name + "」の作成"}
+				planned := plannedChange{Kind: "create_project", Description: tProjectPlanCreate.F(a.lang, name)}
 				if teamGID != "" {
 					planned.Payload = map[string]any{"team": teamGID}
 				}
@@ -399,9 +398,9 @@ func (a *app) projectCreateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			msg := fmt.Sprintf("プロジェクトを作りました: %s (%s)", p.Name, p.GID)
+			msg := tProjectCreated.F(a.lang, p.Name, p.GID)
 			if p.Team != nil && p.Team.Name != "" {
-				msg += "  チーム: " + p.Team.Name // a partial --team names the team it picked
+				msg += tProjectCreatedTeam.F(a.lang, p.Team.Name) // a partial --team names the team it picked
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), msg)
 			return nil
@@ -434,7 +433,7 @@ func (a *app) createDeskProject(cmd *cobra.Command, st *Local, name string) erro
 	if a.json {
 		return a.printJSON(projectWriteResult{ProjectGID: g, LocalOnly: true, Note: noteLocalOnly})
 	}
-	fmt.Fprintf(cmd.OutOrStdout(), "手元のプロジェクトを作りました: %s (%s)%s\n", name, g, tLocalOnlyDone.In(a.lang))
+	fmt.Fprintln(cmd.OutOrStdout(), tProjectDeskCreated.F(a.lang, name, g, tLocalOnlyDone.In(a.lang)))
 	return nil
 }
 
@@ -461,14 +460,14 @@ func (a *app) projectArchiveCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				return a.reportWrite(cmd, st, writeResult{}.wrote(res), map[bool]string{true: "アーカイブを解除しました", false: "アーカイブしました"}[undo])
+				return a.reportWrite(cmd, st, writeResult{}.wrote(res), archivedText(a.lang, undo))
 			}
 			if a.dryRun {
-				kind, what := "archive_project", "アーカイブ"
+				kind, what := "archive_project", tProjectPlanArchive
 				if undo {
-					kind, what = "unarchive_project", "アーカイブの解除"
+					kind, what = "unarchive_project", tProjectPlanUnarch
 				}
-				return a.dryRunPlan(cmd, plannedChange{Kind: kind, TaskGID: gid, Description: fmt.Sprintf("プロジェクト「%s」の%s", projectName(ctx, st, gid), what)})
+				return a.dryRunPlan(cmd, plannedChange{Kind: kind, TaskGID: gid, Description: what.F(a.lang, projectName(ctx, st, gid))})
 			}
 			s, err := a.onlineAsana(ctx, st)
 			if err != nil {
@@ -477,7 +476,7 @@ func (a *app) projectArchiveCmd() *cobra.Command {
 			if _, err := st.App.Online(time.Now, s).ArchiveProject(ctx, gid, !undo); err != nil {
 				return err
 			}
-			fmt.Fprintln(cmd.OutOrStdout(), map[bool]string{true: "アーカイブを解除しました", false: "アーカイブしました"}[undo])
+			fmt.Fprintln(cmd.OutOrStdout(), archivedText(a.lang, undo))
 			return nil
 		},
 	}
@@ -522,10 +521,10 @@ func (a *app) projectMembersCmd() *cobra.Command {
 					pname := projectName(ctx, st, gid)
 					var planned []plannedChange
 					for i, g := range addG {
-						planned = append(planned, plannedChange{Kind: "add_member", TaskGID: gid, Description: fmt.Sprintf("プロジェクト「%s」にメンバー「%s」を追加", pname, add[i]), Payload: map[string]any{"user": g}})
+						planned = append(planned, plannedChange{Kind: "add_member", TaskGID: gid, Description: tProjectPlanAddMem.F(a.lang, pname, add[i]), Payload: map[string]any{"user": g}})
 					}
 					for i, g := range remG {
-						planned = append(planned, plannedChange{Kind: "remove_member", TaskGID: gid, Description: fmt.Sprintf("プロジェクト「%s」からメンバー「%s」を外す", pname, remove[i]), Payload: map[string]any{"user": g}})
+						planned = append(planned, plannedChange{Kind: "remove_member", TaskGID: gid, Description: tProjectPlanRmMem.F(a.lang, pname, remove[i]), Payload: map[string]any{"user": g}})
 					}
 					return a.dryRunPlan(cmd, planned...)
 				}

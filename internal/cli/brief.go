@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -13,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	usecase "github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/richtext"
 )
 
@@ -54,7 +54,7 @@ as Asana's HTML. Blocks left in place are sent back as they are (the text of a t
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			if file != "" && edit {
-				return errors.New("--file と --edit は一緒に使えません")
+				return i18n.Errorf(tFileOrEdit)
 			}
 			writing := cmd.Flags().Changed("title") || file != "" || edit
 			st, err := a.openStore(ctx)
@@ -72,7 +72,7 @@ as Asana's HTML. Blocks left in place are sent back as they are (the text of a t
 			if !offline && !a.dryRun && (!writing || edit) {
 				if s, err := a.onlineAsana(ctx, st); err == nil {
 					if err := s.FetchProjectOverview(ctx, gid); err != nil && !writing {
-						fmt.Fprintf(cmd.ErrOrStderr(), "（Asana から取れなかったため、キャッシュの内容です: %v）\n", err)
+						fmt.Fprintln(cmd.ErrOrStderr(), tStaleCache.F(a.lang, i18n.Message(a.lang, err)))
 					}
 				}
 			}
@@ -109,10 +109,10 @@ as Asana's HTML. Blocks left in place are sent back as they are (the text of a t
 				if a.json {
 					return a.printJSON(briefWriteJSON{ProjectGID: gid, Changed: false})
 				}
-				fmt.Fprintln(cmd.ErrOrStderr(), "変更はありません")
+				fmt.Fprintln(cmd.ErrOrStderr(), tNoChange.In(a.lang))
 				return nil
 			}
-			return a.reportWrite(cmd, st, writeResult{}, "ブリーフを変更しました")
+			return a.reportWrite(cmd, st, writeResult{}, tBriefChanged.In(a.lang))
 		},
 	}
 	cmd.Flags().StringVar(&title, "title", "", "Title")
@@ -139,7 +139,7 @@ func (a *app) projectBriefRmCmd() *cobra.Command {
 			if _, err := briefs.Delete(ctx, args[0]); err != nil {
 				return err
 			}
-			return a.reportWrite(cmd, st, writeResult{}, "ブリーフを削除しました")
+			return a.reportWrite(cmd, st, writeResult{}, tBriefDeleted.In(a.lang))
 		},
 	}
 	return a.addDryRunFlag(cmd)
@@ -163,18 +163,18 @@ func (a *app) printBrief(cmd *cobra.Command, st *Local, gid string) error {
 	switch {
 	case o.Brief != nil:
 		if out.Title != "" {
-			fmt.Fprintf(cmd.ErrOrStderr(), "タイトル: %s\n", out.Title)
+			fmt.Fprintln(cmd.ErrOrStderr(), tBriefTitle.F(a.lang, out.Title))
 		}
 		fmt.Fprintln(w, out.Markdown)
 	case o.BriefState == "unavailable":
-		return errors.New("このプロジェクトのブリーフは Asana から取得できません（プランにないか、権限がないか、API がプレビューのため）")
+		return i18n.Errorf(tBriefForbidden)
 	case o.BriefState == "":
-		return errors.New("ブリーフはまだ取得していません（オンラインで、もう一度実行してください）")
+		return i18n.Errorf(tBriefNotYet)
 	default:
-		fmt.Fprintln(cmd.ErrOrStderr(), "ブリーフはありません（--title・--file・--edit で作れます）")
+		fmt.Fprintln(cmd.ErrOrStderr(), tBriefNone.In(a.lang))
 	}
 	if o.BriefPending {
-		fmt.Fprintln(cmd.ErrOrStderr(), "（ブリーフの変更がまだ Asana に送られていません）")
+		fmt.Fprintln(cmd.ErrOrStderr(), tBriefUnsent.In(a.lang))
 	}
 	return nil
 }
@@ -227,7 +227,7 @@ func (a *app) editBriefBody(ctx context.Context, st *Local, gid string) (string,
 	c := exec.CommandContext(ctx, args[0], append(args[1:], path)...)
 	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := c.Run(); err != nil {
-		return "", fmt.Errorf("エディタがエラーで終了しました（内容は %s に残っています）: %w", path, err)
+		return "", i18n.Errorf(tEditorFailed, path, err)
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {

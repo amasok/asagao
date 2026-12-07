@@ -30,7 +30,7 @@ import (
 // command would have queued, and it is shown instead of the usual result.
 
 // errDryRunSend guards the paths that reach Asana: a dry run must never get there.
-var errDryRunSend = errors.New("--dry-run では Asana に送りません")
+var errDryRunSend = i18n.Errorf(tDryRunSend)
 
 // addDryRunFlag gives a write command the --dry-run flag.
 func (a *app) addDryRunFlag(cmd *cobra.Command) *cobra.Command {
@@ -192,7 +192,7 @@ type dryRunResult struct {
 
 // queuedChanges compares the copy's outbox with what it was before the command: the
 // entries added or changed, and the ids of those that went away.
-func (d *dryRunStore) queuedChanges(ctx context.Context) ([]plannedChange, []cancelledChange, error) {
+func (d *dryRunStore) queuedChanges(ctx context.Context, l i18n.Lang) ([]plannedChange, []cancelledChange, error) {
 	after, err := d.app.Query().ListOps(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -211,10 +211,10 @@ func (d *dryRunStore) queuedChanges(ctx context.Context) ([]plannedChange, []can
 		}
 		planned = append(planned, plannedChange{
 			Kind: string(op.Kind), TaskGID: dryRunGID(op.TaskGID), TaskName: op.TaskName,
-			Description: format.DescribeOp(i18n.Default(), op), Payload: op.Payload,
+			Description: format.DescribeOp(l, op), Payload: op.Payload,
 		})
 	}
-	onDesk, err := d.deskChanges(ctx)
+	onDesk, err := d.deskChanges(ctx, l)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -222,7 +222,7 @@ func (d *dryRunStore) queuedChanges(ctx context.Context) ([]plannedChange, []can
 	var cancelled []cancelledChange
 	for _, op := range d.before {
 		if _, gone := old[op.ID]; gone {
-			cancelled = append(cancelled, cancelledChange{ID: op.ID, Description: format.DescribeOp(i18n.Default(), op)})
+			cancelled = append(cancelled, cancelledChange{ID: op.ID, Description: format.DescribeOp(l, op)})
 		}
 	}
 	return planned, cancelled, nil
@@ -230,7 +230,7 @@ func (d *dryRunStore) queuedChanges(ctx context.Context) ([]plannedChange, []can
 
 // deskChanges are the changes to the local-only data the command made on the copy, oldest
 // first: the copy's desk activity since the command started (the outbox does not see them).
-func (d *dryRunStore) deskChanges(ctx context.Context) ([]plannedChange, error) {
+func (d *dryRunStore) deskChanges(ctx context.Context, l i18n.Lang) ([]plannedChange, error) {
 	acts, err := d.app.Query().DeskActivity(ctx, d.deskAfter, 0)
 	if err != nil {
 		return nil, err
@@ -247,7 +247,7 @@ func (d *dryRunStore) deskChanges(ctx context.Context) ([]plannedChange, error) 
 			g = "" // made on the thrown-away copy only
 		}
 		out = append(out, plannedChange{Kind: "desk_" + a.Action, TaskGID: g, TaskName: a.Name,
-			Description: format.DescribeDeskActivity(i18n.Default(), a) + "（手元だけ。Asana には送りません）", LocalOnly: true})
+			Description: tDryRunLocalOnly.F(l, format.DescribeDeskActivity(l, a)), LocalOnly: true})
 	}
 	return out, nil
 }
@@ -268,7 +268,7 @@ func dryRunGID(gid string) string {
 
 // reportDryRun shows what a write command would have queued (instead of reportWrite).
 func (a *app) reportDryRun(cmd *cobra.Command, d *dryRunStore, r writeResult) error {
-	planned, cancelled, err := d.queuedChanges(cmd.Context())
+	planned, cancelled, err := d.queuedChanges(cmd.Context(), a.lang)
 	if err != nil {
 		return err
 	}
@@ -300,12 +300,12 @@ func (a *app) printDryRun(cmd *cobra.Command, r dryRunResult) error {
 	}
 	out := cmd.OutOrStdout()
 	if len(r.Planned) == 0 && len(r.Cancelled) == 0 {
-		fmt.Fprintln(out, "--dry-run: 変更はありません")
+		fmt.Fprintln(out, tDryRunNone.In(a.lang))
 		if r.Changes != nil {
 			printFieldPlan(out, a.lang, r.Changes, r.Confirm)
 		}
 		if r.CommentDryRun != nil {
-			printCommentPlan(out, r.CommentDryRun, r.Confirm)
+			printCommentPlan(out, a.lang, r.CommentDryRun, r.Confirm)
 		}
 		return nil
 	}
@@ -313,14 +313,14 @@ func (a *app) printDryRun(cmd *cobra.Command, r dryRunResult) error {
 		defer printFieldPlan(out, a.lang, r.Changes, r.Confirm)
 	}
 	if r.CommentDryRun != nil {
-		defer printCommentPlan(out, r.CommentDryRun, r.Confirm)
+		defer printCommentPlan(out, a.lang, r.CommentDryRun, r.Confirm)
 	}
-	fmt.Fprintln(out, "--dry-run: 次の変更をするところでした（何も変えていません）:")
+	fmt.Fprintln(out, tDryRunHead.In(a.lang))
 	for _, p := range r.Planned {
 		fmt.Fprintln(out, "  - "+p.Description)
 	}
 	for _, c := range r.Cancelled {
-		fmt.Fprintf(out, "  - 未送信の変更 #%d（%s）の取り消し\n", c.ID, c.Description)
+		fmt.Fprintln(out, tDryRunCancel.F(a.lang, c.ID, c.Description))
 	}
 	return nil
 }
@@ -340,11 +340,11 @@ func attachmentCacheDir(st *Local) string {
 }
 
 // resolveLabels say what resolving an outbox entry would do.
-var resolveLabels = map[usecase.ResolveAction]string{
-	usecase.KeepLocal:  "こちらの値で Asana を上書き",
-	usecase.KeepRemote: "Asana の値を採用して取り消し",
-	usecase.Retry:      "もう一度送信",
-	usecase.Discard:    "取り消し",
+var resolveLabels = map[usecase.ResolveAction]i18n.Text{
+	usecase.KeepLocal:  tResolveKeepLocal,
+	usecase.KeepRemote: tResolveKeepRemote,
+	usecase.Retry:      tResolveRetry,
+	usecase.Discard:    tResolveDiscard,
 }
 
 // dryRunResolve resolves outbox entry id on the copy (so that the same checks run) and
@@ -356,7 +356,7 @@ func (a *app) dryRunResolve(cmd *cobra.Command, d *dryRunStore, id int64, act us
 	}
 	return a.dryRunPlan(cmd, plannedChange{
 		Kind: string(act), TaskGID: dryRunGID(r.Op.TaskGID), TaskName: r.Op.TaskName,
-		Description: fmt.Sprintf("#%d %s の%s", id, format.DescribeOp(a.lang, r.Op), resolveLabels[act]),
+		Description: tDryRunResolve.F(a.lang, id, format.DescribeOp(a.lang, r.Op), resolveLabels[act].In(a.lang)),
 	})
 }
 

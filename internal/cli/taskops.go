@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"errors"
-	"fmt"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -10,6 +8,7 @@ import (
 	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/capability"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -18,13 +17,13 @@ func taskOpsUseCases(st *Local) *usecase.TaskOps {
 }
 
 // deleteSummary says what deleting a task takes with it, for the confirmation.
-func deleteSummary(p readmodel.DeletePlan) string {
-	s := fmt.Sprintf("「%s」", p.Name)
+func deleteSummary(l i18n.Lang, p readmodel.DeletePlan) string {
+	s := tDeleteName.F(l, p.Name)
 	if p.Subtasks > 0 {
-		s += fmt.Sprintf("とサブタスク %d 件", p.Subtasks)
+		s = tDeleteSubtasks.F(l, s, p.Subtasks)
 	}
 	if p.Queued > 0 {
-		s += fmt.Sprintf("（未送信の変更 %d 件も消えます）", p.Queued)
+		s = tDeleteQueued.F(l, s, p.Queued)
 	}
 	return s
 }
@@ -40,7 +39,7 @@ func (a *app) taskRemoveCmd() *cobra.Command {
 			"Until it is sent, the task is only hidden from the lists, and `asagao outbox discard` undoes it.\n" +
 			"A task not sent to Asana yet is deleted at once.\n\n" +
 			"A local task (desk:…) is deleted at once with its subtasks and comments (nothing is sent to Asana).\n" +
-			"What is deleted is kept in a backup and can be put back from \"手元の動き\" (local activity) in the TUI.",
+			"What is deleted is kept in a backup and can be put back from " + quoteBoth(tHelpLocalActivity) + " in the TUI.",
 		Example: `  asagao task rm 1203455468597469 --dry-run
   asagao task rm 1203455468597469 --yes`,
 		Args: cobra.ExactArgs(1),
@@ -59,9 +58,9 @@ func (a *app) taskRemoveCmd() *cobra.Command {
 			sent := usecase.CapabilitiesOf(args[0]).Can(capability.OpSend)
 			if !yes && !a.dryRun {
 				if !sent {
-					return fmt.Errorf("手元の%sを削除します。よろしければ --yes を付けて実行してください（消したものは TUI の「手元の動き」から戻せます）", deleteSummary(plan))
+					return i18n.Errorf(tDeleteDeskAsk, deleteSummary(a.lang, plan))
 				}
-				return fmt.Errorf("%sを削除します。よろしければ --yes を付けて実行してください（--dry-run で、積まれる変更を確かめられます）", deleteSummary(plan))
+				return i18n.Errorf(tDeleteAsk, deleteSummary(a.lang, plan))
 			}
 			_, res, err := ops.Delete(ctx, args[0])
 			if err != nil {
@@ -71,7 +70,7 @@ func (a *app) taskRemoveCmd() *cobra.Command {
 			if plan.Local && res.NeedsPush {
 				gid = "" // gone: nothing to send for it
 			}
-			return a.reportWrite(cmd, st, taskWrite(gid, res), "削除しました: "+deleteSummary(plan))
+			return a.reportWrite(cmd, st, taskWrite(gid, res), tDeleted.F(a.lang, deleteSummary(a.lang, plan)))
 		},
 	}
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Delete without asking")
@@ -93,11 +92,11 @@ func (a *app) taskParentCmd() *cobra.Command {
 			parent := ""
 			switch {
 			case len(args) == 2 && none:
-				return errors.New("親タスクと --none は、どちらか一方だけ指定してください")
+				return i18n.Errorf(tParentOneOf)
 			case len(args) == 2:
 				parent = args[1]
 			case !none:
-				return errors.New("親タスクの gid か --none を指定してください")
+				return i18n.Errorf(tParentWhich)
 			}
 			ctx := cmd.Context()
 			st, err := a.openStore(ctx)
@@ -109,9 +108,9 @@ func (a *app) taskParentCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			msg := "親タスクを付け替えました"
+			msg := tParentSet.In(a.lang)
 			if parent == "" {
-				msg = "親タスクから外しました"
+				msg = tParentRemoved.In(a.lang)
 			}
 			return a.reportWrite(cmd, st, taskWrite(args[0], res), msg)
 		},

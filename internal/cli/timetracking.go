@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	usecase "github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -50,9 +51,9 @@ func (a *app) timeCmd() *cobra.Command {
 			if a.json {
 				return a.printJSON(es)
 			}
-			printTimeEntries(cmd.OutOrStdout(), es)
+			printTimeEntries(cmd.OutOrStdout(), a.lang, es)
 			if stale != nil {
-				fmt.Fprintf(cmd.ErrOrStderr(), "（Asana から取れなかったため、キャッシュの内容です: %v）\n", stale)
+				fmt.Fprintln(cmd.ErrOrStderr(), tStaleCache.F(a.lang, i18n.Message(a.lang, stale)))
 			}
 			return nil
 		},
@@ -77,7 +78,7 @@ func (a *app) timeCmd() *cobra.Command {
 			if err != nil {
 				return flagError(err)
 			}
-			return a.reportWrite(cmd, st, writeResult{TaskGID: args[0], TimeEntryID: gid}, "作業時間を記録しました")
+			return a.reportWrite(cmd, st, writeResult{TaskGID: args[0], TimeEntryID: gid}, tTimeLogged.In(a.lang))
 		},
 	})
 	add.Flags().StringVar(&day, "date", "", "Day to record it on (YYYY-MM-DD / today / yesterday / -Nd; today when omitted)")
@@ -87,9 +88,9 @@ func (a *app) timeCmd() *cobra.Command {
 			duration, _ := cmd.Flags().GetString("duration")
 			on, _ := cmd.Flags().GetString("date")
 			if duration == "" && on == "" {
-				return writeResult{}, "", fmt.Errorf("--duration か --date を指定してください")
+				return writeResult{}, "", i18n.Errorf(tTimeWhich)
 			}
-			return writeResult{}, "作業時間を直しました", flagError(tracking(st).Edit(cmd.Context(), args[0], duration, on))
+			return writeResult{}, tTimeEdited.In(a.lang), flagError(tracking(st).Edit(cmd.Context(), args[0], duration, on))
 		})
 	edit.Flags().String("duration", "", "New duration (90, 1h30m and so on)")
 	edit.Flags().String("date", "", "New day (YYYY-MM-DD / today / yesterday / -Nd)")
@@ -100,7 +101,7 @@ func (a *app) timeCmd() *cobra.Command {
 			if err := a.confirmDelete(cmd, tWhatTimeEntry, args[0]); err != nil {
 				return writeResult{}, "", err
 			}
-			return writeResult{}, "作業時間の記録を削除しました", tracking(st).Delete(cmd.Context(), args[0])
+			return writeResult{}, tTimeDeleted.In(a.lang), tracking(st).Delete(cmd.Context(), args[0])
 		})
 	del.Flags().Bool("yes", false, "Delete without asking")
 
@@ -116,7 +117,7 @@ func flagError(err error) error {
 	}
 	switch fe.Field {
 	case "duration":
-		return fmt.Errorf("時間: %w", fe.Err)
+		return i18n.Errorf(tTimeDuration, fe.Err)
 	case "date":
 		return fmt.Errorf("--date: %w", fe.Err)
 	}
@@ -124,12 +125,12 @@ func flagError(err error) error {
 }
 
 // printTimeEntries prints a task's entries, newest day first, and their total.
-func printTimeEntries(out io.Writer, es readmodel.TimeEntries) {
+func printTimeEntries(out io.Writer, l i18n.Lang, es readmodel.TimeEntries) {
 	if len(es.Entries) == 0 {
-		fmt.Fprintln(out, "作業時間の記録はありません")
+		fmt.Fprintln(out, tTimeNone.In(l))
 		return
 	}
-	rows := [][]string{{"GID", "日付", "時間", "記録した人", "プロジェクト", ""}}
+	rows := [][]string{{"GID", tTimeColDate.In(l), tTimeColDuration.In(l), tTimeColBy.In(l), tTimeColProject.In(l), ""}}
 	for _, e := range es.Entries {
 		who := ""
 		if e.Assignee != nil {
@@ -139,10 +140,10 @@ func printTimeEntries(out io.Writer, es readmodel.TimeEntries) {
 		}
 		mark := ""
 		if e.Pending {
-			mark = "未送信"
+			mark = tTimeUnsent.In(l)
 		}
 		rows = append(rows, []string{e.GID, e.EnteredOn, e.Duration, who, e.Project, mark})
 	}
 	printTable(out, rows)
-	fmt.Fprintf(out, "合計 %s（%d 件）\n", es.Total, len(es.Entries))
+	fmt.Fprintln(out, tTimeTotal.F(l, es.Total, len(es.Entries)))
 }

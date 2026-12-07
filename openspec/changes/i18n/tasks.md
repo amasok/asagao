@@ -110,8 +110,10 @@
 
 触るファイル: `internal/cli/ghprojects.go`・`project.go`・`goals.go`・`git.go`・`template.go` (`what == "タスク"` は値で比べる、複製の名前のヘルプ)・`api.go`・`ghfield.go`・`report.go` と残り (ヘルプ・`auth`・`sync` の英語は触らない)、`internal/mcpserver/ghprojects.go`・`pull_reviews.go`・`pulls.go`・`desk_github.go`・`projects.go`・`templates.go`・`desk.go`・`tasks.go`・`io.go` (複製の名前の説明)、`internal/cli/text_*.go`・`internal/mcpserver/text.go` (新)
 
-- [ ] 12.1 文言を組に。道具の説明とヘルプの「`"作業メモ" (work notes)`」(`mcpserver/io.go`・`desk.go`・`register.go`、`cli/write.go`・`desk.go`) を、agent-guide と同じ「`"作業メモ" or "Work notes"`」にする (文書の写しも)。MCP の `Note` は `s.Lang` で作る。構造化した結果の値と `redact` の役割名は変えない
-- [ ] 12.2 テスト: 英語で、残りのコマンドと MCP の道具 (`pull_reviews` の省略のメモ、引数の誤り、GitHub の上限) に日本語の文字がない。archtest の表に `internal/cli`・`internal/mcpserver`
+- [x] 12.1 文言を組に。道具の説明とヘルプの「`"作業メモ" (work notes)`」(`mcpserver/io.go`・`desk.go`・`register.go`、`cli/write.go`・`desk.go`) を、agent-guide と同じ「`"作業メモ" or "Work notes"`」にする (文書の写しも)。MCP の `Note` は `s.Lang` で作る。構造化した結果の値と `redact` の役割名は変えない
+- [x] 12.2 テスト: 英語で、残りのコマンドと MCP の道具 (`pull_reviews` の省略のメモ、引数の誤り、GitHub の上限) に日本語の文字がない。archtest の表に `internal/cli`・`internal/mcpserver`
+
+- 段 12 からの申し送り: CLI の文言は `text_github.go`・`text_project.go`・`text_goal.go`・`text_git.go`・`text_dryrun.go`・`text_template.go`・`text_api.go`・`text_misc.go`・`text_help.go`、MCP は `internal/mcpserver/text.go` に置いた。表示の関数は言語を引数に取る (`printGitHubItem`・`printProjectOverview`・`printGoalList`・`printGitScan`・`hookScript`・`printNotifications`・`printSearches`・`printWorkContext`・`printTimeEntries`・`printCommentPlan`・`printAnnounced`・`capItem` など)、`takeDiscards` は `app` のメソッド。git のフックは言語に従い、`isOurHook` は日本語と英語のどちらの台本も自分のものと見る。ヘルプは英語のまま、日本語の名前は `quoteBoth` で「`"<英語>" or "<日本語>"`」と両方を挙げる (agent-guide も。docs/agents.md・docs/en/agents.md を合わせた)。MCP の道具の説明 (英語だけ) が挙げる値の日本語 (`![画像]`・`redact` の役割名・期日の項目名) は archtest の `quotedWords` で許す。英語のテストは `cli/lang_rest_test.go`・`mcpserver/lang_en_test.go`。残るもの: `root.go` の `cliMessage` と `write.go` の `reworded.Error` の `i18n.Default()` (言語の決まる前のエラー用にそのまま)、docs/en の TUI の説明の「(work notes)」などは日本語の画面の写しなのでそのまま。同期のあとのコマンドと TUI は 13.1 で確かめる
 
 ## 13. 全体の英語のテスト
 

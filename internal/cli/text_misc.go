@@ -1,0 +1,126 @@
+package cli
+
+import "github.com/amasok/asagao/internal/i18n"
+
+// The texts of the smaller commands (reset.go, taskops.go, brief.go, timetracking.go,
+// sections.go, fields.go, inbox.go, searches.go, context.go, ask.go, tui.go, redact.go,
+// quickadd.go, pr.go) (#184, design 3 章).
+
+// reset.go
+var (
+	tResetUnsent = i18n.New("Asana に送っていない変更が %d 件あり、初期化すると消えます。"+
+		"消した変更の内容は、初期化の後も `asagao outbox discarded` で確認できます（JSON ファイルにも自動でバックアップします）。"+
+		"今の内容は `asagao outbox list` で見られます。よろしければ --force を付けて実行してください",
+		"Changes not sent to Asana yet: %d. A reset deletes them. "+
+			"What was deleted can still be seen with `asagao outbox discarded` after the reset (it is also backed up to a JSON file automatically). "+
+			"See them now with `asagao outbox list`. Run it with --force to go ahead")
+	tResetBusy     = i18n.New("別の asagao が同期・送信中のため初期化できません。終わってからやり直してください", "another asagao is syncing or sending, so it cannot be reset; try again when it is done")
+	tResetDone     = i18n.New("ローカルのデータを初期化しました。次の `asagao sync` で、ログイン中のアカウントのデータを取り込みます", "Reset the local data. The next `asagao sync` brings in the data of the logged-in account")
+	tResetBackup   = i18n.New("消す前に、未送信の変更 %d 件と破棄した変更の記録を書き出しました: %s", "Before deleting, wrote out the unsent changes (%d) and the record of discarded changes: %s")
+	tResetDiscards = i18n.New("消した変更の内容は `asagao outbox discarded` でも確認できます", "What was deleted can also be seen with `asagao outbox discarded`")
+)
+
+// taskops.go
+var (
+	tDeleteName      = i18n.New("「%s」", "\"%s\"")
+	tDeleteSubtasks  = i18n.New("%sとサブタスク %d 件", "%s and %d subtasks")
+	tDeleteQueued    = i18n.New("%s（未送信の変更 %d 件も消えます）", "%s (its %d unsent changes go too)")
+	tDeleteDeskAsk   = i18n.New("手元の%sを削除します。よろしければ --yes を付けて実行してください（消したものは TUI の「手元の動き」から戻せます）", "this deletes the local %s; run it with --yes to go ahead (it can be put back from \"Local activity\" in the TUI)")
+	tDeleteAsk       = i18n.New("%sを削除します。よろしければ --yes を付けて実行してください（--dry-run で、積まれる変更を確かめられます）", "this deletes %s; run it with --yes to go ahead (--dry-run shows the changes that would be queued)")
+	tDeleted         = i18n.New("削除しました: %s", "Deleted: %s")
+	tParentOneOf     = i18n.New("親タスクと --none は、どちらか一方だけ指定してください", "give either a parent task or --none, not both")
+	tParentWhich     = i18n.New("親タスクの gid か --none を指定してください", "give the parent task's gid or --none")
+	tParentSet       = i18n.New("親タスクを付け替えました", "Changed the parent task")
+	tParentRemoved   = i18n.New("親タスクから外しました", "Removed it from its parent task")
+	tStaleCache      = i18n.New("（Asana から取れなかったため、キャッシュの内容です: %s）", "(could not reach Asana, so this is the cache: %s)")
+	tNoChange        = i18n.New("変更はありません", "No changes")
+	tFileOrEdit      = i18n.New("--file と --edit は一緒に使えません", "--file and --edit cannot be used together")
+	tBriefChanged    = i18n.New("ブリーフを変更しました", "Changed the brief")
+	tBriefDeleted    = i18n.New("ブリーフを削除しました", "Deleted the brief")
+	tBriefTitle      = i18n.New("タイトル: %s", "Title: %s")
+	tBriefForbidden  = i18n.New("このプロジェクトのブリーフは Asana から取得できません（プランにないか、権限がないか、API がプレビューのため）", "this project's brief cannot be fetched from Asana (not in the plan, no permission, or the API is a preview)")
+	tBriefNotYet     = i18n.New("ブリーフはまだ取得していません（オンラインで、もう一度実行してください）", "the brief is not fetched yet (run it again online)")
+	tBriefNone       = i18n.New("ブリーフはありません（--title・--file・--edit で作れます）", "No brief (--title, --file or --edit makes one)")
+	tBriefUnsent     = i18n.New("（ブリーフの変更がまだ Asana に送られていません）", "(the brief's changes are not sent to Asana yet)")
+	tEditorFailed    = i18n.New("エディタがエラーで終了しました（内容は %s に残っています）: %w", "the editor ended with an error (the text is kept in %s): %w")
+	tTimeLogged      = i18n.New("作業時間を記録しました", "Logged the time")
+	tTimeWhich       = i18n.New("--duration か --date を指定してください", "give --duration or --date")
+	tTimeEdited      = i18n.New("作業時間を直しました", "Changed the time entry")
+	tTimeDeleted     = i18n.New("作業時間の記録を削除しました", "Deleted the time entry")
+	tTimeDuration    = i18n.New("時間: %w", "duration: %w")
+	tTimeNone        = i18n.New("作業時間の記録はありません", "No time entries")
+	tTimeColDate     = i18n.New("日付", "Date")
+	tTimeColDuration = i18n.New("時間", "Duration")
+	tTimeColBy       = i18n.New("記録した人", "By")
+	tTimeColProject  = i18n.New("プロジェクト", "Project")
+	tTimeUnsent      = i18n.New("未送信", "unsent")
+	tTimeTotal       = i18n.New("合計 %s（%d 件）", "Total %s (%d)")
+)
+
+// sections.go and fields.go
+var (
+	tSectionCreated     = i18n.New("セクションを作りました: %s", "Created the section: %s")
+	tSectionDeskAsk     = i18n.New("手元のセクション「%s」を削除します。よろしければ --yes を付けて実行してください（--dry-run で確かめられます）", "this deletes the local section \"%s\"; run it with --yes to go ahead (--dry-run shows it first)")
+	tSectionAsk         = i18n.New("セクション「%s」を削除します。Asana でも取り消せません。よろしければ --yes を付けて実行してください（--dry-run で確かめられます）", "this deletes the section \"%s\", and Asana cannot undo it either; run it with --yes to go ahead (--dry-run shows it first)")
+	tSectionDeleted     = i18n.New("セクションを削除しました: %s", "Deleted the section: %s")
+	tSectionMoved       = i18n.New("セクションを並べ替えました: %s", "Moved the section: %s")
+	tTagRenamed         = i18n.New("タグの名前を変えました: %s", "Renamed the tag: %s")
+	tTagRecolored       = i18n.New("タグの色を変えました: %s", "Changed the tag's color: %s")
+	tTagAsk             = i18n.New("タグ「%s」を削除します（このキャッシュにあるタスクでは %d 件から外れます）。Asana でも取り消せません。よろしければ --yes を付けて実行してください（--dry-run で確かめられます）", "this deletes the tag \"%s\" (it comes off %d tasks in this cache), and Asana cannot undo it either; run it with --yes to go ahead (--dry-run shows it first)")
+	tTagDeleted         = i18n.New("タグを削除しました: %s（キャッシュにあるタスク %d 件から外しました）", "Deleted the tag: %s (took it off %d tasks in the cache)")
+	tMyTasksSectionsNot = i18n.New("マイタスクのセクションはまだ分かりません（同期のあとに表示します）", "My Tasks' sections are not known yet (shown after a sync)")
+	tFieldRemoveAsk     = i18n.New("フィールドを外すと、このプロジェクトのタスクからそのフィールドと値が外れます。外すには --yes を付けてください（--dry-run で何が変わるか確かめられます）", "removing a field takes it and its values off this project's tasks; add --yes to remove it (--dry-run shows what changes)")
+	tFieldAdded         = i18n.New("「%s」を追加しました", "added \"%s\"")
+	tFieldRemoved       = i18n.New("「%s」を外しました", "removed \"%s\"")
+	tFieldDone          = i18n.New("カスタムフィールド%s", "Custom fields: %s")
+	tFieldAddable       = i18n.New("[追加できるフィールド]", "[fields that can be added]")
+	tFieldImportant     = i18n.New("[重要]", "[important]")
+	tFieldUnsent        = i18n.New("[未送信]", "[unsent]")
+	tFieldNone          = i18n.New("カスタムフィールドはありません（--all でワークスペースのフィールドも表示）", "No custom fields (--all shows the workspace's fields too)")
+)
+
+// inbox.go, searches.go, context.go
+var (
+	tInboxRecent      = i18n.New("最近の更新（直近 %d 日）:", "Recent updates (the last %d days):")
+	tInboxCount       = i18n.New("%d 件（未読 %d 件）", "%d (%d unread)")
+	tInboxWhich       = i18n.New("通知の ID を指定してください（すべて既読にするなら --all）", "give the notification IDs (--all to mark them all read)")
+	tInboxAlreadyRead = i18n.New("すでに既読です", "Already read")
+	tInboxAlreadyNew  = i18n.New("すでに未読です", "Already unread")
+	tInboxMarkedRead  = i18n.NewN("%d 件を既読にしました", "Marked %d read", "Marked %d read")
+	tInboxMarkedNew   = i18n.NewN("%d 件を未読にしました", "Marked %d unread", "Marked %d unread")
+	tInboxNone        = i18n.New("通知はありません", "No notifications")
+	tSearchForce      = i18n.New("%w（上書きするには --force）", "%w (--force to overwrite it)")
+	tSearchSaved      = i18n.New("保存しました: %s", "Saved: %s")
+	tSearchOneOf      = i18n.New("--open・--completed・--all はどれか 1 つだけ指定してください", "give only one of --open, --completed and --all")
+	tSearchNone       = i18n.New("保存した検索はありません（asagao searches save <名前> で保存）", "No saved searches (asagao searches save <name> saves one)")
+	tSearchNoCond     = i18n.New("（条件なし: 自分の未完了のタスク）", "(no conditions: my open tasks)")
+	tSearchDeleted    = i18n.New("削除しました: %s", "Deleted: %s")
+	tSearchLimit      = i18n.New("--limit: 0 以上を指定してください", "--limit: give 0 or more")
+	tContextNone      = i18n.New(".asana.json はありません（このフォルダから、リポジトリのルートまで）", "No .asana.json (from this folder up to the repository's root)")
+	tContextError     = i18n.New("%s: %s（%s）", "%s: %s (%s)")
+	tContextProject   = i18n.New("プロジェクト", "Project")
+	tContextSection   = i18n.New("セクション", "Section")
+	tContextTask      = i18n.New("タスク", "Task")
+	tContextDone      = i18n.New("[完了]", "[done]")
+	tContextOpen      = i18n.New("[未完了]", "[open]")
+	tContextDue       = i18n.New("期日 %s", "due %s")
+)
+
+// ask.go, tui.go, redact.go, quickadd.go, pr.go
+var (
+	tAskNoQuestion  = i18n.New("質問を書いてください (引数か標準入力で)", "write a question (as an argument or on standard input)")
+	tAskTooLong     = i18n.New("質問は %d 文字までです", "a question is up to %d characters")
+	tAskNoAgent     = i18n.New("[agent] を使えません", "[agent] cannot be used")
+	tAskCut         = i18n.New("注意: 答えが大きいので 64 KiB で切りました", "note: the answer was large, so it was cut at 64 KiB")
+	tAskStale       = i18n.New("注意: Asana から取れなかったので、キャッシュの内容で聞きます (%s)", "note: could not reach Asana, so the cache is asked about (%s)")
+	tAgentSharedDir = i18n.New("共有フォルダ", "shared folder")
+	tKeysExample    = i18n.New("config.toml の例:\n\n[keys]\ncomplete = \"d\"\ndue = [\"D\", \"ctrl+t\"]\n\n使える操作名:", "An example of config.toml:\n\n[keys]\ncomplete = \"d\"\ndue = [\"D\", \"ctrl+t\"]\n\nAction names:")
+	tKeysConflict   = i18n.New("注意: %s", "note: %s")
+	tRedactWith     = i18n.New("--redact は --json か --output と一緒に使ってください", "--redact goes with --json or --output")
+	tQuickDue       = i18n.New("--quick: 期日が --due と名前の両方で指定されています", "--quick: the due date is given both by --due and in the name")
+	tQuickAssignee  = i18n.New("--quick: 担当が --assignee と名前の両方で指定されています", "--quick: the assignee is given both by --assignee and in the name")
+	tQuickRead      = i18n.New("読み取り: %s", "Read: %s")
+	tPRLinked       = i18n.New("PR をタスクに結び付けました", "Linked the PR to the task")
+	tPRUnlinked     = i18n.New("PR とタスクの結び付けを外しました", "Unlinked the PR from the task")
+	tPRLinkDone     = i18n.New("%s（%s → タスク %s）", "%s (%s → task %s)")
+)
