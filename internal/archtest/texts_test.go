@@ -118,6 +118,24 @@ var noJapanesePackages = []string{
 	"internal/audit",
 	// stages 11 and 12: the CLI and MCP
 	"internal/cli", "internal/mcpserver",
+	// stage 13: the rest, which had no Japanese to move (i18n's own is its weekdays, frozenVars)
+	"cmd/asagao", "internal/archtest", "internal/i18n", "internal/settings", "internal/termsafe", "internal/testguard",
+	"internal/testsupport/fakeasana", "internal/testsupport/fakegithub", "internal/testsupport/fakehttp",
+	"internal/testsupport/storefile", "internal/xdg",
+}
+
+// TestNoJapaneseTableCoversAll: every package but the developers' tools (scripts/, not
+// translated, design.md chapter 5) is in noJapanesePackages, so a new package is checked
+// from the start (#184 段 13).
+func TestNoJapaneseTableCoversAll(t *testing.T) {
+	g := loadModule(t)
+	var missing []string
+	for _, p := range g.packages() {
+		if !strings.HasPrefix(p, "scripts/") && !slices.Contains(noJapanesePackages, p) {
+			missing = append(missing, p)
+		}
+	}
+	report(t, missing, "packages missing from noJapanesePackages (archtest/texts_test.go): add them, and move their Japanese to pairs:")
 }
 
 func TestTextsHaveBothLanguages(t *testing.T) {
@@ -209,11 +227,13 @@ func TestMovedPackagesWriteNoJapanese(t *testing.T) {
 	report(t, bad, "Japanese string literals outside i18n.New / NewN in a package that has moved to pairs (write them as a pair):")
 }
 
-// frozenVars are, per package, the package variables whose literals are history that must
-// not change, and so are not checked: the store's migrations (an applied migration is
-// never edited; one matches a reason stored in Japanese by older versions).
+// frozenVars are, per package, the package variables whose literals are not checked: the
+// store's migrations (history that must not change: an applied migration is never edited;
+// one matches a reason stored in Japanese by older versions), and i18n's Japanese weekdays
+// (the Japanese half of Weekday, which makes no pairs of its own).
 var frozenVars = map[string][]string{
 	"internal/store": {"migrations"},
+	"internal/i18n":  {"weekdaysJa"},
 }
 
 // withoutVars is f without the declarations of the package variables named in names (a
