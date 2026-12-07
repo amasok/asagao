@@ -29,7 +29,7 @@ func noStartMark(t *testing.T, st *store.Store) {
 // sent, and the cache learns that it is a milestone.
 func TestPushMilestoneStartOnBlocked(t *testing.T) {
 	f, s, st := setupStart(t, map[string]any{"due_on": "2026-12-10"})
-	st.SetDescribeChange(format.DescribeChange)
+	st.SetDescribeChange(format.DescribeChangeNow)
 	ctx := context.Background()
 	s.now = func() time.Time { return now }
 	if err := st.UpdateTaskLocal(ctx, "t1", map[string]any{"name": "リリース", "start_on": "2026-12-01"}, now); err != nil {
@@ -144,7 +144,7 @@ func TestPushStartOnOther400Fails(t *testing.T) {
 // goes.
 func TestPushMilestoneKeepsStartSetInAsana(t *testing.T) {
 	f, s, st := setupStart(t, map[string]any{"due_on": "2026-12-10", "resource_subtype": "default_task"})
-	st.SetDescribeChange(format.DescribeChange)
+	st.SetDescribeChange(format.DescribeChangeNow)
 	ctx := context.Background()
 	s.now = func() time.Time { return now }
 	if err := st.UpdateTaskLocal(ctx, "t1", map[string]any{"name": "リリース", "resource_subtype": "milestone"}, now); err != nil {

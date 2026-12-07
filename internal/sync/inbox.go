@@ -90,14 +90,6 @@ func inboxStateFor(err error) readmodel.InboxState {
 	return st
 }
 
-// InboxUnavailableMessage is readmodel.InboxUnavailableMessage.
-func InboxUnavailableMessage(st readmodel.InboxState, scopes []string) string {
-	return readmodel.InboxUnavailableMessage(st, scopes)
-}
-
-// InboxReadOnlyMessage is readmodel.InboxReadOnlyMessage.
-func InboxReadOnlyMessage(scopes []string) string { return readmodel.InboxReadOnlyMessage(scopes) }
-
 // fetchNotificationTargets fetches tasks that notifications are about but the sync did not
 // bring (keep: tasks already fetched by this sync), newest notifications first: on a full
 // sync every one (so the prune keeps them); otherwise the ones not cached yet and those

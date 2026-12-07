@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/project"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -128,7 +129,7 @@ func (m *Model) renderOverview(w, h int) string {
 	}
 	if o.Status != nil {
 		field("最新のステータス", m.statusBadge(o.Status.StatusType)+" "+o.Status.Title+"  "+
-			m.st.dim.Render(o.Status.Author+"  "+commentTime(o.Status.CreatedAt, m.deps.Now())))
+			m.st.dim.Render(o.Status.Author+"  "+commentTime(m.lang, o.Status.CreatedAt, m.deps.Now())))
 	}
 	if o.Pending {
 		lines = append(lines, m.st.today.Render("（変更は未送信です）"))
@@ -333,7 +334,7 @@ func (m *Model) applyProjectEdit(msg projectEditDoneMsg) tea.Cmd {
 func fieldMessage(err error) error {
 	var fe *app.FieldError
 	if errors.As(err, &fe) {
-		if label := project.FieldLabel(fe.Field); label != "" {
+		if label := project.FieldLabel(i18n.Ja, fe.Field); label != "" {
 			return fmt.Errorf("%s: %w", label, fe.Err)
 		}
 	}

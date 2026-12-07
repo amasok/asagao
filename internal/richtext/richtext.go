@@ -15,10 +15,17 @@ import (
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // ImageToken marks where an image appeared; %s is the attachment gid.
 const imageTokenFormat = "⟦img:%s⟧"
+
+// editableImageAlt is the alt text of an image in the editable Markdown (![画像](asana:GID)):
+// part of the form the editors, the TUI's help and MCP's tools all write, kept in every
+// language (FromMarkdown reads an image back whatever its alt text).
+const editableImageAlt = "画像"
 
 // ImageTokenRe matches image tokens in rendered output.
 var ImageTokenRe = regexp.MustCompile(`⟦img:(\d+)⟧`)
@@ -1528,14 +1535,14 @@ func (c *converter) image(n *html.Node) {
 	gid := imageGID(n)
 	if gid == "" {
 		if alt := attr(n, "alt"); alt != "" {
-			c.write("[画像: " + escape(alt, false) + "]")
+			c.write(tImageAlt.F(i18n.Default(), escape(alt, false)))
 		}
 		return
 	}
 	if c.editable {
 		// in place, as FromMarkdown reads it back (a paragraph break would be added text)
 		c.token("![", true, false)
-		c.write("画像](" + EditableImageDest(gid, c.imageDest))
+		c.write(editableImageAlt + "](" + EditableImageDest(gid, c.imageDest))
 		c.token(")", false, false)
 		return
 	}

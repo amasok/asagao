@@ -444,16 +444,16 @@ Keys in the detail screen:
 
 Pressing `enter` on a custom field's row changes its value. For select fields (single and multi), "＋ 選択肢を足して設定する…" (+ add an option and set it…) in the list of options adds an option that does not exist by name and sets it (queued even offline; on sync, the option is created first and then the value is sent).
 
-Pressing `+` on a text field's row opens an input for appending. Above it, the "今" (now) value is shown, and as you type, the "後" (after) value (the text added with a half-width space; if it is already there, "（変わりません）", unchanged). `enter` appends, `esc` cancels. It is added to Asana's value just before sending, so it does not remove what others added. On rows that are not text, "追記できるのはテキストの項目だけです" (only text fields can be appended to) is shown.
+Pressing `+` on a text field's row opens an input for appending. Above it, the "今" (now) value is shown, and as you type, the "後" (after) value (the text added with a half-width space; if it is already there, "（変わりません）", unchanged). `tab` switches the separator between a space and a line break (a space when it opens; a line break is shown as " ⏎ " on one line). `enter` appends, `esc` cancels. It is added to Asana's value just before sending, so it does not remove what others added. On rows that are not text, "追記できるのはテキストの項目だけです" (only text fields can be appended to) is shown.
 
 ```
  今: https://github.com/o/r/pull/1
  後: https://github.com/o/r/pull/1 https://github.com/o/r/pull/2
 PR に追記: https://github.com/o/r/pull/2█
- enter 追記  esc やめる
+ enter 追記  tab 区切り: 空白  esc やめる
 ```
 
-(`PR に追記` is "append to PR"; the bottom line is "enter append, esc cancel".)
+(`PR に追記` is "append to PR"; the bottom line is "enter append, tab separator: space, esc cancel".)
 
 When saved, the status line shows before and after (for both setting and appending; each cut at 40 characters).
 

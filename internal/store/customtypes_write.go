@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/task"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -63,7 +64,7 @@ func customTypeChanges(ctx context.Context, tx *sql.Tx, gid string, cur, changes
 			return nil, err
 		}
 		if !offered {
-			return nil, fmt.Errorf("カスタムタイプ %q は、このタスクのプロジェクトにありません（同期すると最新の一覧を取ります）", typ)
+			return nil, i18n.Errorf(tCustomTypeMissing, typ)
 		}
 	}
 	// The status the task has in Asana (an unsent edit's base) stays allowed too.

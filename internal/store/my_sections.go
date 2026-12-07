@@ -4,12 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -85,13 +85,13 @@ func (s *Store) ResolveMySection(ctx context.Context, taskGID, arg string) (stri
 		WHERE t.gid = ? AND (ms.gid = ? OR ms.name = ?) AND ms.name <> '' ORDER BY ms.gid = ? DESC LIMIT 1`,
 		taskGID, strings.TrimSpace(arg), strings.TrimSpace(arg), strings.TrimSpace(arg)).Scan(&gid)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", fmt.Errorf("マイタスクのセクション %q: %w", arg, ErrNotFound)
+		return "", i18n.Errorf(tMySection, arg, ErrNotFound)
 	}
 	return gid, err
 }
 
 // ErrNotMine is returned when moving a task that is not assigned to me within My Tasks.
-var ErrNotMine = errors.New("自分が担当のタスクだけ、マイタスクのセクションを移せます")
+var ErrNotMine = i18n.Errorf(tNotMine)
 
 // MoveMySectionLocal moves task gid (assigned to me) to section sectionGID of my My Tasks
 // list and queues the move. Moving it back cancels it.
@@ -113,7 +113,7 @@ func (s *Store) MoveMySectionLocal(ctx context.Context, gid, sectionGID string, 
 		var name string
 		err = tx.QueryRowContext(ctx, "SELECT name FROM my_task_sections WHERE gid = ? AND workspace_gid = ?", sectionGID, workspace).Scan(&name)
 		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("マイタスクのセクション %s: %w", sectionGID, ErrNotFound)
+			return i18n.Errorf(tMySectionGID, sectionGID, ErrNotFound)
 		}
 		if err != nil {
 			return err

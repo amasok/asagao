@@ -382,13 +382,14 @@ func (m *Model) changeGitHubField(items []readmodel.TaskSummary, f readmodel.Git
 		what = "を " + oneLine(said) + " にします"
 	}
 	question := func(n int) string {
-		q := fmt.Sprintf("の %s %s。GitHub に %d 件の変更を送ります (約 %d 秒)", oneLine(f.Name), what, n, (n+9)/10)
+		// TODO(#184 段 9): a pair with the count (bulkPlan's question says it whole)
+		q := fmt.Sprintf("%d 件の %s %s。GitHub に %d 件の変更を送ります (約 %d 秒)", n, oneLine(f.Name), what, n, (n+9)/10)
 		if skipped > 0 {
 			q += fmt.Sprintf("（Asana の %d 件は飛ばします）", skipped)
 		}
 		return q
 	}
-	m.bulkAsk = &bulkPlan{question: question(len(items)), tasks: items, recount: question,
+	m.bulkAsk = &bulkPlan{question: question, tasks: items,
 		whole: func(m *Model, tasks []readmodel.TaskSummary) tea.Cmd { return m.setGitHubFields(changes(tasks)) }}
 	return nil
 }
@@ -484,7 +485,7 @@ func (m *Model) startGitHubPush(said string) tea.Cmd {
 // githubHeldLine is why GitHub's changes are not being sent, for the outbox's heading
 // ("" when they are).
 func (m *Model) githubHeldLine() string {
-	return readmodel.GitHubHeldMessage(m.githubHeld.held, m.githubHeld.until, m.deps.App.GitHubViaGH())
+	return readmodel.GitHubHeldMessage(m.lang, m.githubHeld.held, m.githubHeld.until, m.deps.App.GitHubViaGH())
 }
 
 // githubHeldShown is githubHeldLine while the outbox has GitHub's changes ("" otherwise).
@@ -559,6 +560,6 @@ func (m *Model) githubPushed(msg githubPushedMsg) tea.Cmd {
 			return githubPushAgainMsg{said: said}
 		}))
 	}
-	m.status = msg.said + " (" + app.GitHubPushNote(rep, m.deps.App.GitHubViaGH()) + ")"
+	m.status = msg.said + " (" + app.GitHubPushNote(m.lang, rep, m.deps.App.GitHubViaGH()) + ")"
 	return m.reloadShown()
 }

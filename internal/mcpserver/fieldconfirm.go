@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/amasok/asagao/internal/app"
@@ -55,9 +56,35 @@ func fieldCall(in UpdateTaskInput) (bool, error) {
 // fieldsOnly says whether in asks nothing but custom field changes.
 func fieldsOnly(in UpdateTaskInput) bool {
 	in.GID, in.CustomFields, in.AppendCustomFields, in.AddMissingOptions, in.DryRun, in.Confirm = "", nil, nil, false, false, nil
+	in.AppendSeparator = nil
 	got, err1 := json.Marshal(in)
 	none, err2 := json.Marshal(UpdateTaskInput{})
 	return err1 == nil && err2 == nil && string(got) == string(none)
+}
+
+// errSeparatorAlone refuses append_separator without a text to append (Issue #187).
+var (
+	errSeparatorAlone = errors.New("append_separator: pass it with append_custom_fields (it is the separator of the texts appended)")
+	errSeparatorEmpty = errors.New("append_separator is empty: pass space or newline, or leave it out for a space")
+)
+
+// appendSeparator is in's append_separator (Issue #187): a space when it is left out, and
+// refused when it names no separator or comes without append_custom_fields.
+func appendSeparator(in UpdateTaskInput) (string, error) {
+	if in.AppendSeparator == nil {
+		return app.AppendSeparator("")
+	}
+	if len(in.AppendCustomFields) == 0 {
+		return "", errSeparatorAlone
+	}
+	if *in.AppendSeparator == "" { // given, it names one
+		return "", errSeparatorEmpty
+	}
+	sep, err := app.AppendSeparator(*in.AppendSeparator)
+	if err != nil {
+		return "", fmt.Errorf("append_separator: %w", err)
+	}
+	return sep, nil
 }
 
 // resolveFieldValues resolves custom_fields and append_custom_fields, writing nothing, and
@@ -67,7 +94,11 @@ func resolveFieldValues(ctx context.Context, relations *app.Relations, in Update
 	if err != nil {
 		return nil, err // "custom_fields: …"
 	}
-	adds, err := relations.ResolveAppends(ctx, in.GID, in.AppendCustomFields)
+	sep, err := appendSeparator(in)
+	if err != nil {
+		return nil, err
+	}
+	adds, err := relations.ResolveAppends(ctx, in.GID, sep, in.AppendCustomFields)
 	if err != nil {
 		return nil, err // "append_custom_fields: …"
 	}
@@ -109,6 +140,15 @@ func (s *Server) fieldDryRunOrConfirm(ctx context.Context, relations *app.Relati
 	return s.push(ctx, in.GID), nil
 }
 
+// separatorShown is a change's separator as dry_run shows it: "newline", or none for a
+// space (Issue #187).
+func separatorShown(sep string) string {
+	if sep == "" {
+		return ""
+	}
+	return app.AppendSeparatorName(sep)
+}
+
 // dryRunOutput is what plan would change, with its token and what to do next.
 func dryRunOutput(gid string, plan app.FieldPlan, localOnly bool) WriteOutput {
 	out := WriteOutput{TaskGID: gid, LocalOnly: localOnly, DryRun: &FieldDryRunOutput{Changes: []FieldChangeOutput{}},
@@ -116,7 +156,8 @@ func dryRunOutput(gid string, plan app.FieldPlan, localOnly bool) WriteOutput {
 	unsent := false
 	for _, c := range plan.Changes {
 		out.DryRun.Changes = append(out.DryRun.Changes, FieldChangeOutput{Field: c.FieldName, FieldGID: c.FieldGID,
-			Type: c.Type, Op: c.Op, Before: c.Before, After: c.After, Unchanged: c.Unchanged, Unsent: c.Unsent, NewOption: c.NewOption})
+			Type: c.Type, Op: c.Op, Before: c.Before, After: c.After, Unchanged: c.Unchanged, Unsent: c.Unsent, NewOption: c.NewOption,
+			Separator: separatorShown(c.Separator)})
 		unsent = unsent || c.Unsent
 	}
 	switch {

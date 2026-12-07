@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
 	"github.com/amasok/asagao/internal/xdg"
@@ -72,5 +73,5 @@ func (a *app) resetCmd() *cobra.Command {
 // accountChanged explains readmodel.ErrAccountChanged with the number of unsent changes.
 func accountChanged(ctx context.Context, st *Local) error {
 	n, _ := st.App.Query().UnsentCount(ctx)
-	return fmt.Errorf("%s: %w", format.AccountChangedHelp(n, "asagao reset"), readmodel.ErrAccountChanged)
+	return fmt.Errorf("%s: %w", format.AccountChangedHelp(i18n.Default(), n, "asagao reset"), readmodel.ErrAccountChanged)
 }

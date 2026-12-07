@@ -7,6 +7,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -56,12 +57,15 @@ type StateError struct {
 	Action ResolveAction
 }
 
-func (e *StateError) Error() string {
-	want := "競合している変更"
+func (e *StateError) Error() string { return e.Localize(i18n.Default()) }
+
+// Localize writes the error in l.
+func (e *StateError) Localize(l i18n.Lang) string {
+	t := tNotConflict
 	if e.Action == Retry {
-		want = "送信に失敗した変更"
+		t = tNotFailed
 	}
-	return fmt.Sprintf("#%d は%sではありません（状態: %s）。%s は%sにだけ使えます", e.ID, want, format.OpStateLabel(e.State), e.Action, want)
+	return t.F(l, e.ID, format.OpStateLabel(l, e.State), e.Action)
 }
 
 func (e *StateError) Is(target error) bool { return target == ErrWrongState }

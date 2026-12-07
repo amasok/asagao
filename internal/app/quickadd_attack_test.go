@@ -5,6 +5,7 @@ import (
 	"testing"
 	"unicode"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -30,7 +31,7 @@ func FuzzParseQuickAddAttack(f *testing.F) {
 				t.Fatalf("%q: first word %q is not the start of the name %q", line, first[0], r.Name)
 			}
 		}
-		if (r.Unread == "") != (r.UnreadReason == "") {
+		if (r.Unread == "") != (r.UnreadReason(i18n.Ja) == "") {
 			t.Fatalf("unread/reason mismatch")
 		}
 		// the name is the line's own text up to a word boundary (apart from unescaping)
@@ -40,7 +41,7 @@ func FuzzParseQuickAddAttack(f *testing.F) {
 		if strings.IndexFunc(r.Name, unicode.IsSpace) == 0 || strings.LastIndexFunc(r.Name, unicode.IsSpace) == len(r.Name)-1 && r.Name != "" {
 			t.Fatalf("name %q has outer spaces", r.Name)
 		}
-		if r.Summary() != "" && strings.ContainsAny(r.Summary(), "\x1b\x00\x07") {
+		if r.Summary(i18n.Ja) != "" && strings.ContainsAny(r.Summary(i18n.Ja), "\x1b\x00\x07") {
 			t.Fatalf("summary has control characters")
 		}
 	})
@@ -100,8 +101,8 @@ func TestParseQuickAddAttack(t *testing.T) {
 			if r.Name != tc.w.name || r.Due != tc.w.due || r.Unread != tc.w.unread || as != tc.w.assignee || strings.Join(tags, ",") != strings.Join(tc.w.tags, ",") {
 				t.Errorf("%q: name=%q due=%q unread=%q assignee=%q tags=%v", tc.in, r.Name, r.Due, r.Unread, as, tags)
 			}
-			if strings.ContainsAny(r.Summary(), "\x1b\x00\x07") {
-				t.Errorf("summary %q", r.Summary())
+			if strings.ContainsAny(r.Summary(i18n.Ja), "\x1b\x00\x07") {
+				t.Errorf("summary %q", r.Summary(i18n.Ja))
 			}
 		})
 	}

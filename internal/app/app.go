@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/task"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -70,5 +71,8 @@ type FieldError struct {
 	Err   error
 }
 
-func (e *FieldError) Error() string { return e.Field + ": " + e.Err.Error() }
-func (e *FieldError) Unwrap() error { return e.Err }
+func (e *FieldError) Error() string { return e.Localize(i18n.Default()) }
+
+// Localize writes the error in l (the error inside it too).
+func (e *FieldError) Localize(l i18n.Lang) string { return e.Field + ": " + i18n.Message(l, e.Err) }
+func (e *FieldError) Unwrap() error               { return e.Err }

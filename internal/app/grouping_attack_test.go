@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -41,7 +42,7 @@ func TestGroupTasksPartition(t *testing.T) {
 			ts[0].Memberships = []readmodel.MembershipView{{ProjectGID: "other", SectionGID: "s1"}, {ProjectGID: "p", SectionGID: "s1"}}
 			ts[1].Memberships = []readmodel.MembershipView{{ProjectGID: "other", SectionGID: "s1"}}
 		}
-		groups, bucket := GroupTasks(g, "p", []readmodel.SectionView{{GID: "s1", Name: "S1"}}, ts)
+		groups, bucket := GroupTasks(i18n.Ja, g, "p", []readmodel.SectionView{{GID: "s1", Name: "S1"}}, ts)
 		for _, tk := range ts {
 			if i := bucket(tk); i < 0 || i >= len(groups) {
 				t.Fatalf("%s: task %s bucket %d of %d", name, tk.GID, i, len(groups))
@@ -56,7 +57,7 @@ func TestGroupTasksPartition(t *testing.T) {
 		}
 	}
 	// section grouping: a task in another project's section with the same gid is not in ours
-	groups, bucket := GroupTasks(Grouping{}, "p", []readmodel.SectionView{{GID: "s1", Name: "S1"}}, nil)
+	groups, bucket := GroupTasks(i18n.Ja, Grouping{}, "p", []readmodel.SectionView{{GID: "s1", Name: "S1"}}, nil)
 	other := readmodel.TaskSummary{Memberships: []readmodel.MembershipView{{ProjectGID: "other", SectionGID: "s1"}}}
 	if groups[bucket(other)].Name != "その他" {
 		t.Errorf("another project's section leaked: %s", groups[bucket(other)].Name)

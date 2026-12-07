@@ -20,6 +20,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/privfile"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
@@ -37,7 +38,7 @@ const instructions = `Asana tasks from a local cache that asagao keeps in sync.
   Asana task waiting to be sent, and it WILL reach Asana on the next sync.
 - Use local-only tasks for your own working notes: step lists, TODOs while you work, drafts
   the user has not approved. Always pass local_only: true when creating one; without
-  project it goes to the local project "作業メモ" (work notes). update_task, delete_task, move_task,
+  project it goes to the local project ("作業メモ" or "Work notes"). update_task, delete_task, move_task,
   add_comment, get_task, list_tasks / search_tasks (where: "local") work on them as usual.
   You may delete local-only tasks you created as notes without asking.
 - Fine-grained progress stays local. When you work on an Asana task, keep your steps as local
@@ -130,6 +131,9 @@ type Server struct {
 	// are the confirms its dry runs gave.
 	githubSends    callWindow
 	githubConfirms confirms
+	// Lang is the language of the notes and errors of the results (#184; the zero value is
+	// Japanese). The descriptions of the tools stay in English.
+	Lang i18n.Lang
 }
 
 // remote is how the tools reach Asana (Server.Remote, or one that never connects). The
@@ -183,7 +187,9 @@ func (s *Server) status(ctx context.Context) (SyncStatusOutput, error) {
 	if out.Outbox, err = s.query().ListOps(ctx); err != nil {
 		return out, err
 	}
-	if out.LocalOnly, err = s.query().DeskStatus(ctx, s.Now()); err != nil {
+	// returned[].reason is a value of the structured result, which stays English
+	// whatever the server's language (design.md 5).
+	if out.LocalOnly, err = s.query().DeskStatus(ctx, i18n.En, s.Now()); err != nil {
 		return out, err
 	}
 	if gh, err := s.query().GitHubProviderStatus(ctx); err == nil && gh != nil {
@@ -224,7 +230,7 @@ func (s *Server) accountChangedNote(ctx context.Context) string {
 		"(%d unsent change(s) from the previous account). Tell the user, and let them choose: log in again with the previous "+
 		"account (`asagao auth login`) to send the changes, or reset the local data to use the new account "+
 		"(`asagao reset`, or \"ローカルデータを初期化\" in the TUI menu; unsent changes are backed up to a JSON file first). "+
-		"This MCP server cannot reset. (%s)", n, format.AccountChangedHelp(n, "asagao reset"))
+		"This MCP server cannot reset. (%s)", n, format.AccountChangedHelp(s.Lang, n, "asagao reset"))
 }
 
 // push sends the outbox now, after a write to task taskGID ("" for none). A failure is
@@ -295,7 +301,7 @@ func (s *Server) pushReport(ctx context.Context, t app.PushTarget) (WriteOutput,
 	case app.PushOffline:
 		out.Note += "saved locally; Asana could not be reached, will be sent to Asana on the next sync (" + rep.Err.Error() + ")"
 	case app.PushInboxReadOnly:
-		out.Note += "Asana refused to mark notifications read / unread, so the change was undone: " + readmodel.InboxReadOnlyMessage(s.AuthScopes)
+		out.Note += "Asana refused to mark notifications read / unread, so the change was undone: " + readmodel.InboxReadOnlyMessage(s.Lang, s.AuthScopes)
 	case app.PushIncomplete:
 		res := rep.Result
 		if res.Conflicts > 0 || res.Failed > 0 {

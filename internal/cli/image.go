@@ -18,7 +18,7 @@ func (a *app) imageViewCmd() *cobra.Command {
 			if protocol == "" {
 				protocol = a.cfg.UI.ImageProtocol
 			}
-			return imageview.Run(args, protocol)
+			return imageview.Run(a.lang, args, protocol)
 		},
 	}
 	cmd.Flags().StringVar(&protocol, "protocol", "", "auto / iterm / kitty / open")

@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/plan"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -340,7 +341,7 @@ func (m *Model) openGoalRow() tea.Cmd {
 
 // goalBadge is a goal's status, colored.
 func (m *Model) goalBadge(status string) string {
-	label := "[" + format.GoalStatusLabel(status) + "]"
+	label := "[" + format.GoalStatusLabel(m.lang, status) + "]"
 	switch status {
 	case "green", "achieved":
 		return m.st.tag.Render(label)
@@ -353,8 +354,8 @@ func (m *Model) goalBadge(status string) string {
 }
 
 // metricBar is "■■■□□□ 40 / 100（40%）", or the text alone when the progress is unknown.
-func metricBar(mt *readmodel.GoalMetric, width int) string {
-	text := format.GoalMetricText(mt)
+func metricBar(l i18n.Lang, mt *readmodel.GoalMetric, width int) string {
+	text := format.GoalMetricText(l, mt)
 	p, ok := mt.Progress()
 	if !ok {
 		return text
@@ -387,7 +388,7 @@ func (m *Model) renderGoals(w, h int) string {
 		lines = append(lines, m.st.dim.Render("j/k 選ぶ  enter 開く（サブゴール・ポートフォリオ・タスク・プロジェクトへ）  r 取り直す  esc 戻る"), "")
 		field("ステータス", m.goalBadge(d.Status))
 		if d.Metric != nil {
-			field("進み具合", metricBar(d.Metric, max(10, min(30, w-30))))
+			field("進み具合", metricBar(m.lang, d.Metric, max(10, min(30, w-30))))
 		}
 		if d.TimePeriod != nil {
 			field("期間", d.TimePeriod.DisplayName)
@@ -512,7 +513,7 @@ func (m *Model) renderGoals(w, h int) string {
 		for i, gl := range g.list.Goals {
 			s := m.goalBadge(gl.Status) + " " + gl.Name
 			if gl.Metric != nil {
-				s += "  " + m.st.dim.Render(metricBar(gl.Metric, barW))
+				s += "  " + m.st.dim.Render(metricBar(m.lang, gl.Metric, barW))
 			}
 			if gl.TimePeriod != nil {
 				s += m.st.dim.Render("  " + gl.TimePeriod.DisplayName)

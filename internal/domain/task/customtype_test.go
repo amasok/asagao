@@ -3,6 +3,8 @@ package task
 import (
 	"strings"
 	"testing"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 func TestCheckCustomType(t *testing.T) {
@@ -58,8 +60,8 @@ func TestValidateCustomTypeFields(t *testing.T) {
 		!TouchesCustomType(map[string]any{"custom_type_status_option": "x"}) {
 		t.Error("TouchesCustomType")
 	}
-	if SubtypeLabel("custom") != "カスタムタイプ" {
-		t.Error(SubtypeLabel("custom"))
+	if SubtypeLabel(i18n.Ja, "custom") != "カスタムタイプ" {
+		t.Error(SubtypeLabel(i18n.Ja, "custom"))
 	}
 	if _, err := ParseSubtype("custom"); err == nil {
 		t.Error(`ParseSubtype("custom") is set with a type, not by itself`)

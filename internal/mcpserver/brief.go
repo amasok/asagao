@@ -15,7 +15,7 @@ import (
 // replaces or deletes it through the outbox.
 
 func (s *Server) addBriefTools(srv *mcp.Server) {
-	addTool(srv, &mcp.Tool{Name: "get_project_brief", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+	addTool(s, srv, &mcp.Tool{Name: "get_project_brief", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 		Description: "Get a project's brief (its overview page): the title and the body as Markdown. Tables and embeds " +
 			"(external media, milestones, goals) are fenced ```asana-html blocks holding Asana's HTML: keep them as they " +
 			"are when the body is given back to update_project_brief (the text in a table's cells may be edited there). " +
@@ -23,7 +23,7 @@ func (s *Server) addBriefTools(srv *mcp.Server) {
 }
 
 func (s *Server) addBriefWriteTools(srv *mcp.Server, write func(destructive bool) *mcp.ToolAnnotations) {
-	addTool(srv, &mcp.Tool{Name: "update_project_brief", Annotations: write(true),
+	addTool(s, srv, &mcp.Tool{Name: "update_project_brief", Annotations: write(true),
 		Description: "Create or change a project's brief (title and/or the whole Markdown body, as get_project_brief gives it), " +
 			"or delete it (delete: true; ask the user first, it cannot be undone once sent). Queued, sent now if Asana is " +
 			"reachable; a brief changed in Asana meanwhile becomes a conflict (sync_status.outbox, resolve_outbox)."}, s.updateBrief)

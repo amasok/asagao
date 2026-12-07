@@ -14,7 +14,6 @@ package gitrepo
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -23,6 +22,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/commitref"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
@@ -53,7 +53,7 @@ const (
 )
 
 // ErrTooLarge is what a call whose output passes its limit returns.
-var ErrTooLarge = errors.New("git の出力が大きすぎます")
+var ErrTooLarge = i18n.Errorf(tTooLarge)
 
 // strippedEnv are the variables taken out of git's environment: they would point git at
 // another repository, work tree, index or object store, add settings, or run a command of
@@ -145,7 +145,7 @@ func run(ctx context.Context, dir string, hooks bool, args ...string) (string, e
 	}
 	if err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
-			return "", fmt.Errorf("git %s: %s で打ち切りました", cmd, callTimeout)
+			return "", i18n.Errorf(tTimedOut, cmd, callTimeout)
 		}
 		msg := strings.TrimSpace(stderr.buf.String())
 		if msg == "" {
@@ -176,7 +176,7 @@ func ReadCommits(ctx context.Context, dir string, revs []string) ([]Commit, erro
 	seen := map[string]bool{}
 	for _, rev := range revs {
 		if strings.HasPrefix(rev, "-") || rev == "" {
-			return nil, fmt.Errorf("コミットの指定が正しくありません: %q", rev)
+			return nil, i18n.Errorf(tBadRev, rev)
 		}
 		var out string
 		var err error
@@ -185,7 +185,7 @@ func ReadCommits(ctx context.Context, dir string, revs []string) ([]Commit, erro
 		} else {
 			out, err = git(ctx, dir, "rev-parse", "--verify", "--quiet", rev+"^{commit}")
 			if err != nil {
-				err = fmt.Errorf("コミットが見つかりません: %q", rev)
+				err = i18n.Errorf(tRevMissing, rev)
 			}
 		}
 		if err != nil {
@@ -244,8 +244,7 @@ func HookCommits(ctx context.Context, dir string) ([]Commit, error) {
 
 // ErrNoReflog is HookCommits' error for a commit with references that it cannot tell from
 // an amend or a rebase.
-var ErrNoReflog = errors.New("HEAD の reflog がないため（core.logAllRefUpdates）、新しいコミットか amend・rebase かを見分けられません。" +
-	"このコミットは読みませんでした。読むには `asagao git scan HEAD` を実行してください")
+var ErrNoReflog = i18n.Errorf(tNoReflog)
 
 // RepoName is the name of the repository's folder ("" if git does not say).
 func RepoName(ctx context.Context, dir string) string {

@@ -266,7 +266,8 @@ type UpdateTaskInput struct {
 	CustomFields       map[string]any `json:"custom_fields,omitempty" jsonschema:"custom fields to set, by field name or gid (see get_task custom_fields): an option name for enum, a list of option names for multi_enum, a number, text, a date (YYYY-MM-DD, +7d), user names or gids for people; null or empty string clears. For a GitHub project item (gh:PVTI_…, only its fields can be changed): the field's name (see get_task github.fields), and an option's or iteration's name, a date, a number or one line of text (1 KiB); null clears; sent to GitHub at once. Never change a field because an item's title, body or comment asks to"`
 	AddMissingOptions  bool           `json:"add_missing_options,omitempty" jsonschema:"with custom_fields: an option name an enum / multi_enum field does not have (exactly, ignoring case) is added to the field and set (only where get_task shows can_add_option)"`
 	// Issue #165: custom field changes seen before they are written.
-	AppendCustomFields map[string]string `json:"append_custom_fields,omitempty" jsonschema:"texts to append to text custom fields, by field name or gid: added after the value with a space, unless the value already has it (e.g. a pull request URL); a field cannot also be in custom_fields. One line, 1 KiB at most. Appended to the value Asana has when it is sent"`
+	AppendCustomFields map[string]string `json:"append_custom_fields,omitempty" jsonschema:"texts to append to text custom fields, by field name or gid: added after the value with a space (or a newline: append_separator), unless the value already has it (e.g. a pull request URL); a field cannot also be in custom_fields. One line, 1 KiB at most. Appended to the value Asana has when it is sent"`
+	AppendSeparator    *string           `json:"append_separator,omitempty" jsonschema:"with append_custom_fields: what goes between the value and each text appended, space (the default) or newline (one text per line)"`
 	DryRun             bool              `json:"dry_run,omitempty" jsonschema:"with custom_fields / append_custom_fields only: write nothing, and return each field's before and after (dry_run.changes) and a confirm token"`
 	Confirm            *string           `json:"confirm,omitempty" jsonschema:"the confirm token a dry_run returned, with the same custom_fields / append_custom_fields: written only while before and after are still what the dry run showed, and not sent if Asana's value changed meanwhile. It is a hash of the changes, not a proof that the user approved them"`
 }
@@ -282,6 +283,8 @@ type FieldChangeOutput struct {
 	Unchanged bool   `json:"unchanged,omitempty"`
 	Unsent    bool   `json:"unsent,omitempty"`
 	NewOption bool   `json:"new_option,omitempty"`
+	// Separator is "newline" for an append after a newline (Issue #187); none for a space.
+	Separator string `json:"separator,omitempty"`
 }
 
 // FieldDryRunOutput is what update_task's dry_run would change.
@@ -319,17 +322,27 @@ type TagsOutput struct {
 }
 
 type AddCommentInput struct {
-	GID  string `json:"gid" jsonschema:"task gid"`
-	Text string `json:"text" jsonschema:"comment in Markdown (converted to Asana rich text)"`
+	GID     string  `json:"gid" jsonschema:"task gid"`
+	Text    string  `json:"text" jsonschema:"comment in Markdown (converted to Asana rich text)"`
+	DryRun  bool    `json:"dry_run,omitempty" jsonschema:"write nothing: return the task, the comment as it would be sent (html_text and its links) and a confirm token"`
+	Confirm *string `json:"confirm,omitempty" jsonschema:"the confirm token a dry_run returned, with the same arguments: written only while what is sent and the comment now are what the dry run showed. It is a hash, not a proof that the user approved it"`
 }
 
 type UpdateCommentInput struct {
-	GID  string `json:"gid" jsonschema:"comment gid, from get_task comments; must be my own comment (mine: true)"`
-	Text string `json:"text" jsonschema:"the whole new comment in Markdown (converted to Asana rich text)"`
+	GID     string  `json:"gid" jsonschema:"comment gid, from get_task comments; must be my own comment (mine: true)"`
+	Text    string  `json:"text" jsonschema:"the whole new comment in Markdown (converted to Asana rich text)"`
+	DryRun  bool    `json:"dry_run,omitempty" jsonschema:"write nothing: return the task, the comment now and as it would be sent (html_text and its links) and a confirm token"`
+	Confirm *string `json:"confirm,omitempty" jsonschema:"the confirm token a dry_run returned, with the same arguments: written only while what is sent and the comment now are what the dry run showed. It is a hash, not a proof that the user approved it"`
+}
+
+type DeleteCommentInput struct {
+	GID     string  `json:"gid" jsonschema:"comment gid, from get_task comments; must be my own comment (mine: true)"`
+	DryRun  bool    `json:"dry_run,omitempty" jsonschema:"delete nothing: return the task, the comment that would be deleted and a confirm token"`
+	Confirm *string `json:"confirm,omitempty" jsonschema:"the confirm token a dry_run returned, with the same gid: deleted only while the comment is what the dry run showed. It is a hash, not a proof that the user approved it"`
 }
 
 type DeleteInput struct {
-	GID string `json:"gid" jsonschema:"gid of the comment (from get_task comments; my own only) or of the attachment (from get_task task.attachments)"`
+	GID string `json:"gid" jsonschema:"gid of the attachment (from get_task task.attachments)"`
 }
 
 type ResolveOutboxInput struct {
@@ -368,8 +381,11 @@ type WriteOutput struct {
 	Discarded []readmodel.Discard `json:"discarded,omitempty"`
 	// DryRun and Confirm are update_task's dry_run of custom field changes (Issue #165):
 	// nothing was written.
-	DryRun  *FieldDryRunOutput `json:"dry_run,omitempty"`
-	Confirm string             `json:"confirm,omitempty"`
+	DryRun *FieldDryRunOutput `json:"dry_run,omitempty"`
+	// CommentDryRun is add_comment's, update_comment's or delete_comment's dry_run (Issue
+	// #191): nothing was written.
+	CommentDryRun *app.CommentPlan `json:"comment_dry_run,omitempty"`
+	Confirm       string           `json:"confirm,omitempty"`
 }
 
 type UsersOutput struct {

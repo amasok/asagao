@@ -9,6 +9,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
 )
@@ -214,7 +215,7 @@ func TestDeskFieldsDetachedDeleteRestore(t *testing.T) {
 	settings := fieldSettings(false)
 	settings[0].CustomField.EnumOptions[0].Enabled = &off
 	e.must(e.st.ReplaceProjectCustomFields(e.ctx, "p1", settings))
-	if f, _ := fieldShown(e.detail(g).CustomFields, "優先度"); !strings.HasPrefix(f.Display, "高") || !strings.Contains(f.Display, store.OptionNotUsable) {
+	if f, _ := fieldShown(e.detail(g).CustomFields, "優先度"); !strings.HasPrefix(f.Display, "高") || !strings.Contains(f.Display, store.OptionNotUsable(i18n.Ja)) {
 		t.Errorf("a disabled option: %+v", f)
 	}
 	e.noOutbox()

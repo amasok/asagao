@@ -21,6 +21,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -255,7 +256,7 @@ var ErrStaleToken = fmt.Errorf("%w (the token was changed)", readmodel.ErrGitHub
 // GitHub refuses, readmodel.ErrGitHubGeneration for a login since the connection (nothing
 // written: connect again).
 func (p *Provider) Sync(ctx context.Context, o readmodel.SyncOptions) (readmodel.SyncResult, error) {
-	res := readmodel.PlaceSyncResult{Place: gid.PlaceGitHub.String(), Warnings: []string{}}
+	res := readmodel.PlaceSyncResult{Place: gid.PlaceGitHub.String(), Warnings: []readmodel.Warning{}}
 	err := p.sync(ctx, o, &res)
 	if errors.Is(err, ghmodel.ErrUnauthorized) {
 		err = fmt.Errorf("%w: %w", readmodel.ErrTokenRefused, err)
@@ -337,7 +338,7 @@ func (p *Provider) sync(ctx context.Context, o readmodel.SyncOptions, res *readm
 			pulls: map[string]readmodel.PulledPR{}, counted: map[string]bool{}, reset: true, viewer: viewer, viewerChecked: true,
 			specs: specs, interactive: o.Interactive, forgetPasses: true}
 		res.Projects, res.Items = 0, 0
-		res.Warnings = append(res.Warnings, "GitHub のアカウントが変わったので、GitHub のキャッシュを消して取り直しました")
+		res.Warnings = append(res.Warnings, warn(tAccountChanged))
 		runErr = r.fetch(ctx)
 	}
 	if errors.Is(runErr, errAccountChanged) {
@@ -444,9 +445,9 @@ func (r *run) ask() error {
 		if !r.outOfBudget {
 			r.outOfBudget = true
 			if r.reserved > 0 {
-				r.res.Warnings = append(r.res.Warnings, fmt.Sprintf("PR への要求が 1 回の同期の PR の分 (%d 本。残りは Projects に使います) に達したので、残りは次の同期で取ります", MaxRequests-r.reserved))
+				r.res.Warnings = append(r.res.Warnings, warn(tPRBudget, MaxRequests-r.reserved))
 			} else {
-				r.res.Warnings = append(r.res.Warnings, fmt.Sprintf("GitHub への要求が 1 回の同期の上限 (%d 本) に達したので、残りは次の同期で取ります", MaxRequests))
+				r.res.Warnings = append(r.res.Warnings, warn(tBudget, MaxRequests))
 			}
 		}
 		return errStop
@@ -602,7 +603,7 @@ func (r *run) repo(ctx context.Context, repo string) error {
 		page, err := r.p.c.RepoPulls(ctx, repo, after)
 		pages++
 		if errors.Is(err, ghmodel.ErrRepoNotFound) {
-			r.res.Warnings = append(r.res.Warnings, fmt.Sprintf("リポジトリ %s が見つかりません (名前か、トークンの権限を確かめてください)", repo))
+			r.res.Warnings = append(r.res.Warnings, warn(tRepoNotFound, repo))
 			return nil
 		}
 		if err != nil {
@@ -628,7 +629,7 @@ func (r *run) repo(ctx context.Context, repo string) error {
 		after = page.EndCursor
 	}
 	if !reached {
-		r.res.Warnings = append(r.res.Warnings, fmt.Sprintf("%s: 1 回の同期で取るのは %d 件までなので、それより前の PR は取りませんでした", repo, RepoPages*50))
+		r.res.Warnings = append(r.res.Warnings, warn(tRepoPages, repo, RepoPages*50))
 	}
 	if newest.After(parseTime(r.state[key])) {
 		r.set[key] = newest.UTC().Format(time.RFC3339)
@@ -701,7 +702,7 @@ func (r *run) search(ctx context.Context) error {
 	if !top.IsZero() {
 		r.set[keySearchTop] = top.UTC().Format(time.RFC3339)
 	}
-	r.res.Warnings = append(r.res.Warnings, fmt.Sprintf("自分が関わる PR は 1 回の同期で %d 件まで取ります。続きは次の同期で取ります", SearchPages*50))
+	r.res.Warnings = append(r.res.Warnings, warn(tSearchPages, SearchPages*50))
 	return nil
 }
 
@@ -732,7 +733,7 @@ func (r *run) save(ctx context.Context, runErr error) error {
 	if !r.pausedUntil.IsZero() {
 		w.State[keyPausedUntil] = r.pausedUntil.UTC().Format(time.RFC3339)
 		r.res.PausedUntil = w.State[keyPausedUntil]
-		r.res.Warnings = append(r.res.Warnings, "GitHub の上限のため "+r.pausedUntil.Local().Format("15:04")+" まで休みます")
+		r.res.Warnings = append(r.res.Warnings, warn(tPaused, r.pausedUntil.Local().Format("15:04")))
 	} else {
 		w.State[keyPausedUntil] = ""
 	}
@@ -761,23 +762,27 @@ func parseTime(s string) time.Time {
 	return t
 }
 
-// Message is the line shown for an error of GitHub's sync (providers[].error, last_error).
-// It never carries the token: the client's errors do not.
-func Message(err error) string {
+// Message is the line shown for an error of GitHub's sync (providers[].error, last_error),
+// in i18n.Default(). It never carries the token: the client's errors do not.
+func Message(err error) string { return i18n.Message(i18n.Default(), syncMessage(err)) }
+
+// syncMessage is Message as an error of a pair, written in the language of whoever shows it
+// (an argument of a warning).
+func syncMessage(err error) error {
 	var rl *ghmodel.RateLimitedError
 	switch {
 	case errors.Is(err, readmodel.ErrTokenRefused), errors.Is(err, ghmodel.ErrUnauthorized):
-		return "GitHub がトークンを受け付けません (asagao auth login --provider github でログインし直してください)"
+		return i18n.Errorf(tTokenRefused)
 	case errors.Is(err, readmodel.ErrGitHubGeneration):
-		return "GitHub のログインが変わったので、この回は取りませんでした (次の同期で取ります)"
+		return i18n.Errorf(tLoginChanged)
 	case errors.As(err, &rl):
-		return "GitHub の上限のため " + rl.Until.Local().Format("15:04") + " まで休みます"
+		return i18n.Errorf(tPaused, rl.Until.Local().Format("15:04"))
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
-		return "GitHub の同期を取り消しました"
+		return i18n.Errorf(tSyncCanceled)
 	}
 	msg := []rune(termsafe.String(err.Error()))
 	if len(msg) > 300 {
 		msg = msg[:300]
 	}
-	return "GitHub の同期に失敗しました: " + string(msg)
+	return i18n.Errorf(tSyncFailed, string(msg))
 }

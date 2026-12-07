@@ -24,6 +24,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -158,7 +159,8 @@ func (w *deskWrite) defaultProject() (string, error) {
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return "", err
 	}
-	g, err = w.createProject(desk.NewProject{Name: desk.DefaultProjectName})
+	// made in the language of the moment, and data after that (design.md 10 章 2)
+	g, err = w.createProject(desk.NewProject{Name: desk.DefaultProjectName(i18n.Default())})
 	if err != nil {
 		return "", err
 	}

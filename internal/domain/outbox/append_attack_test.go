@@ -90,17 +90,17 @@ func TestAttackAppendTextIdempotentAndDelimited(t *testing.T) {
 }
 
 func TestAttackAppendAllOrderAndIdempotence(t *testing.T) {
-	got, changed := AppendAll("A", []string{"B", "C", "B", "A"})
+	got, changed := AppendAllSeps("A", []string{"B", "C", "B", "A"}, nil)
 	if !changed || got != "A B C" {
 		t.Fatalf("got %q, %v", got, changed)
 	}
-	if again, changed := AppendAll(got, []string{"B", "C"}); changed || again != got {
+	if again, changed := AppendAllSeps(got, []string{"B", "C"}, nil); changed || again != got {
 		t.Fatalf("again: %q, %v", again, changed)
 	}
-	if got, changed := AppendAll("A", nil); changed || got != "A" {
+	if got, changed := AppendAllSeps("A", nil, nil); changed || got != "A" {
 		t.Fatalf("no adds: %q, %v", got, changed)
 	}
-	if got, changed := AppendAll("", []string{"x", "y"}); !changed || got != "x y" {
+	if got, changed := AppendAllSeps("", []string{"x", "y"}, nil); !changed || got != "x y" {
 		t.Fatalf("from empty: %q, %v", got, changed)
 	}
 }

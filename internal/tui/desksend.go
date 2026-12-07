@@ -15,8 +15,10 @@ import (
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/desk"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
+	"github.com/amasok/asagao/internal/ui/format"
 )
 
 // Sending local-only data to Asana and bringing Asana's into the desk, from the TUI
@@ -30,7 +32,6 @@ import (
 const (
 	deskSendingRefused = "Asana に上げている途中です（送り終わると、Asana のタスクとして変えられます）"
 	deskKeyRefused     = "手元のタスクには使えません。%s で Asana に上げてから設定してください"
-	deskSkipped        = "手元の %d 件は飛ばしました"
 	deskSendVisible    = "上げると Asana のメンバーに見え、手元からは外れます。"
 	deskDeleteKept     = "Asana には残っていません。消したものは「" + markLocal + " " + deskActivityName + "」から戻せます"
 	deskMarksKept      = "手元のタスクには担当とタグを付けられないので、名前に残しました"
@@ -367,7 +368,7 @@ func (m *Model) startTaskSend(t *readmodel.TaskSummary) tea.Cmd {
 	}
 	switch {
 	case t.MaybeInAsana:
-		m.status = fmt.Sprintf(deskMaybeDetail, desk.MemoName(t.Name))
+		m.status = fmt.Sprintf(deskMaybeDetail, desk.MemoName(i18n.Default(), t.Name))
 		return nil
 	case t.SendingTo != "":
 		m.status = deskSendingRefusal(t)
@@ -514,7 +515,7 @@ func droppedSummary(fs []readmodel.DeskDroppedField) []string {
 			subs[f.TaskGID] = true
 			continue
 		}
-		others = append(others, termsafe.String(f.Field+": "+f.Display+"（"+desk.DroppedReasonText(f.Reason)+"）"))
+		others = append(others, termsafe.String(f.Field+": "+format.OneLineValue(f.Display)+"（"+desk.DroppedReasonText(i18n.Ja, f.Reason)+"）"))
 	}
 	var out []string
 	if len(subs) > 0 {
@@ -568,7 +569,7 @@ func (m *Model) startDeskCopy() tea.Cmd {
 // showCopyConfirm is the confirmation of a copy (and, online, of a move).
 func (m *Model) showCopyConfirm(msg deskCopyAskMsg) {
 	c, d := msg.c, msg.d
-	body := []string{"「" + d.Name + "」→ " + markLocal + " " + desk.DefaultProjectName}
+	body := []string{"「" + d.Name + "」→ " + markLocal + " " + desk.DefaultProjectName(i18n.Default())}
 	var dropped []string
 	if n := len(d.Attachments); n > 0 {
 		dropped = append(dropped, fmt.Sprintf("添付 %d 件", n))
@@ -617,7 +618,7 @@ func (m *Model) deskCopy(c deskChoice, move bool) tea.Cmd {
 			if err != nil {
 				return writeDoneMsg{err: err}
 			}
-			return writeDoneMsg{status: "手元に写しました: " + name + "（" + desk.DefaultProjectName + "）" + copyDropped(res)}
+			return writeDoneMsg{status: "手元に写しました: " + name + "（" + desk.DefaultProjectName(i18n.Default()) + "）" + copyDropped(res)}
 		}
 		var fetch app.DetailsFetcher
 		if syncer != nil {
@@ -627,7 +628,7 @@ func (m *Model) deskCopy(c deskChoice, move bool) tea.Cmd {
 		if err != nil {
 			return writeDoneMsg{err: err}
 		}
-		return writeDoneMsg{status: "手元に移しました: " + name + "（" + desk.DefaultProjectName + "）。Asana のタスクは削除します" + copyDropped(res)}
+		return writeDoneMsg{status: "手元に移しました: " + name + "（" + desk.DefaultProjectName(i18n.Default()) + "）。Asana のタスクは削除します" + copyDropped(res)}
 	}
 }
 
@@ -855,7 +856,7 @@ func (m *Model) showRestoreConfirm(msg deskRestoreAskMsg) {
 	case n > 1:
 		what += fmt.Sprintf("とサブタスク %d 件", n-1)
 	}
-	where := "元のプロジェクト（無ければ「" + desk.DefaultProjectName + "」）に戻します。"
+	where := "元のプロジェクト（無ければ「" + desk.DefaultProjectName(i18n.Default()) + "」）に戻します。"
 	switch msg.rec.Kind {
 	case "comment":
 		where = "元のタスクに戻します。"
@@ -1010,7 +1011,7 @@ func (m *Model) updateDeskSend(msg tea.Msg) (tea.Cmd, bool) {
 // deskCountLocal is how many local-only tasks there are, for the reset's confirmation
 // (they are not deleted by it).
 func deskCountLocal(ctx context.Context, st *app.UseCases) int {
-	s, err := st.Query().DeskStatus(ctx, time.Time{})
+	s, err := st.Query().DeskStatus(ctx, i18n.Ja, time.Time{}) // the counts only: no words are used
 	if err != nil {
 		return 0
 	}

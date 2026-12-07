@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/desk"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/wire"
@@ -254,7 +255,7 @@ func TestDeskDetailLeavesOutAsanaItems(t *testing.T) {
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow.Add(-2*time.Minute))
 	ai.task(desk.NewTask{Name: "手順", NotesMD: "説明です"})
 	h := deskHarness(t, st, 140, 30)
-	h.openDeskProject(desk.DefaultProjectName)
+	h.openDeskProject(desk.DefaultProjectName(i18n.Ja))
 	h.key("tab") // into the detail: its empty items show too
 	s := h.screen()
 	if !strings.Contains(s, "⌂ 手元だけ — Asana には送りません") || !strings.Contains(s, "期日") {
@@ -629,10 +630,10 @@ func TestDeskNoticeCountsByFrontEnd(t *testing.T) {
 		{ID: 2, By: desk.ByCLI, TargetGID: "c"},
 		{ID: 1, By: "mcp:claude", TargetGID: "z"},
 	}
-	if got := deskNotice(acts, 1); got != "AI が手元のタスクを 2 件、CLI が 1 件変えました" {
+	if got := deskNotice(i18n.Ja, acts, 1); got != "AI が手元のタスクを 2 件、CLI が 1 件変えました" {
 		t.Errorf("deskNotice: %q", got)
 	}
-	if got := deskNotice(acts[:1], 0); got != "" {
+	if got := deskNotice(i18n.Ja, acts[:1], 0); got != "" {
 		t.Errorf("the TUI's own change only: %q", got)
 	}
 }

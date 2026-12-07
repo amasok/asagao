@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -107,7 +108,7 @@ func (w *deskWrite) placedSection(project, section string) (string, error) {
 	case in != project:
 		return "", fmt.Errorf("Asana section %s is not in project %s: %w", section, project, ErrNotPlace)
 	}
-	if err := w.checkNotDeleted(OpDeleteSection, section, "セクション"); err != nil {
+	if err := w.checkNotDeleted(OpDeleteSection, section, tSectionPendingDelete); err != nil {
 		return "", err
 	}
 	_, err = w.exec(`INSERT INTO desk_anchors(gid, kind, name, project_gid, created_at, changed_at) VALUES(?1, ?2, ?3, ?4, ?5, ?5)
@@ -118,13 +119,13 @@ func (w *deskWrite) placedSection(project, section string) (string, error) {
 
 // checkNotDeleted refuses to place something on Asana's g (a task or a section) while
 // its delete waits in the outbox: it is going away.
-func (w *deskWrite) checkNotDeleted(kind Kind, g, what string) error {
+func (w *deskWrite) checkNotDeleted(kind Kind, g string, refused i18n.Text) error {
 	var n int
 	if err := w.tx.QueryRowContext(w.ctx, "SELECT count(*) FROM outbox WHERE kind = ? AND task_gid = ?", kind, g).Scan(&n); err != nil {
 		return err
 	}
 	if n > 0 {
-		return fmt.Errorf("この%sは削除を送るのを待っています。手元のものは置けません: %w", what, ErrNotFound)
+		return i18n.Errorf(refused, ErrNotFound)
 	}
 	return nil
 }
@@ -141,7 +142,7 @@ func (w *deskWrite) checkProjectTasks(g string, more int) error {
 		return err
 	}
 	if n+more > desk.MaxProjectTasks {
-		return fmt.Errorf("このプロジェクトの手元のタスクは %d 件までです: %w", desk.MaxProjectTasks, ErrDeskFull)
+		return i18n.Errorf(tProjectTasksFull, desk.MaxProjectTasks, ErrDeskFull)
 	}
 	return nil
 }

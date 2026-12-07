@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -16,7 +17,7 @@ import (
 //
 // found are the tasks Asana found for query (remotesearch.go): they are listed after the
 // cache's matches, when they pass the filter.
-func queryRows(ctx context.Context, st *app.UseCases, sc scope, g grouping, query string, filter filterMode, tag string, field fieldFilter, now time.Time, found []string) ([]row, error) {
+func queryRows(ctx context.Context, l i18n.Lang, st *app.UseCases, sc scope, g grouping, query string, filter filterMode, tag string, field fieldFilter, now time.Time, found []string) ([]row, error) {
 	f := readmodel.TaskFilter{Query: query, Tag: tag, Field: field.field, FieldValue: field.value}
 	today := now.Format(time.DateOnly)
 	f.Completed = boolPtr(false)
@@ -84,7 +85,7 @@ func queryRows(ctx context.Context, st *app.UseCases, sc scope, g grouping, quer
 		return rows, nil
 	case scopeProject:
 		if sc.gh != nil { // a Project of GitHub (ghprojects.go)
-			return githubRows(ctx, st, sc, g, f)
+			return githubRows(ctx, l, st, sc, g, f)
 		}
 		f.ProjectGID = sc.project
 		// An Asana project's tasks, then the local-only ones placed in it (Issue #151 段 2);
@@ -93,7 +94,7 @@ func queryRows(ctx context.Context, st *app.UseCases, sc scope, g grouping, quer
 		if err != nil {
 			return nil, err
 		}
-		groups, bucket := projectGroups(sc, g, tasks)
+		groups, bucket := projectGroups(l, sc, g, tasks)
 		names := make([]string, len(groups))
 		keys := make([]string, len(groups))
 		for i, gr := range groups {
@@ -194,7 +195,7 @@ func modifiedDay(modifiedAt string, now time.Time) string {
 	case now.AddDate(0, 0, -1).Format(time.DateOnly):
 		return "昨日"
 	}
-	return t.Format("1/2") + "(" + weekdays[t.Weekday()] + ")"
+	return t.Format("1/2") + "(" + i18n.Weekday(i18n.Ja, t.Weekday()) + ")" // (Japanese until the stage of the rest, tasks.md 10)
 }
 
 // groupByMySection groups my tasks by their section of My Tasks, in the list's order;

@@ -82,7 +82,7 @@ func count(t *testing.T, st *store.Store) counts {
 	}
 	c.ops = len(ops)
 	for _, op := range ops {
-		if op.Kind == store.OpAddComment && op.Payload["text"] == articleNote {
+		if op.Kind == store.OpAddComment && (op.Payload["text"] == outboxNote || op.Payload["text"] == articleNote) {
 			c.outboxNotes++
 		}
 	}
@@ -106,7 +106,7 @@ func TestArticle(t *testing.T) {
 		t.Errorf("the desk thread of top has %d notes %q, want 1", c.thread, articleNote)
 	}
 	if c.outboxNotes != 0 {
-		t.Errorf("the outbox has %d comments %q, want none (it is on the desk)", c.outboxNotes, articleNote)
+		t.Errorf("the outbox has %d comments %q or %q, want none (the note is on the desk)", c.outboxNotes, outboxNote, articleNote)
 	}
 }
 

@@ -29,13 +29,13 @@ func (m *Model) inboxScope() scope {
 		}
 		sc := scope{kind: scopeInbox, name: name}
 		if m.inbox.WriteForbidden {
-			sc.notice = readmodel.InboxReadOnlyMessage(m.deps.AuthScopes)
+			sc.notice = readmodel.InboxReadOnlyMessage(m.lang, m.deps.AuthScopes)
 		}
 		return sc
 	}
 	sc := scope{kind: scopeRecent, name: "最近の更新"}
 	if m.inbox.Status != "" { // tried and failed (not merely "not synced yet")
-		sc.notice = readmodel.InboxUnavailableMessage(m.inbox, m.deps.AuthScopes)
+		sc.notice = readmodel.InboxUnavailableMessage(m.lang, m.inbox, m.deps.AuthScopes)
 	}
 	return sc
 }
@@ -180,7 +180,7 @@ func (m *Model) notificationLine(n *readmodel.Notification, w int, selected bool
 	if t, err := time.Parse(time.RFC3339, n.CreatedAt); err == nil {
 		when = t.In(m.deps.Now().Location()).Format("15:04")
 	}
-	what := readmodel.NotificationLabel(n.Subtype)
+	what := readmodel.NotificationLabel(m.lang, n.Subtype)
 	who := n.ActorName
 	if what != "" {
 		who += " " + what

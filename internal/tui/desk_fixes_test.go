@@ -20,6 +20,7 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/desk"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -213,7 +214,7 @@ func TestDeskCommentTooLongIsKept(t *testing.T) {
 	kept("長長末尾")
 
 	path := filepath.Join(t.TempDir(), "c.md")
-	if err := os.WriteFile(path, []byte(commentTemplate+long), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(commentTemplate(i18n.Ja)+long), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	h.run(h.m.applyComment(commentDoneMsg{gid: task, path: path}))
@@ -455,7 +456,7 @@ func TestDeskActivityPutsBackDeletes(t *testing.T) {
 // project, a section) as 手元, not as tasks.
 func TestDeskNoticeWords(t *testing.T) {
 	sync := []readmodel.DeskActivity{{ID: 2, By: desk.BySystem, Action: string(desk.ActionSent), TargetGID: "a"}}
-	if got := deskNotice(sync, 0); got != "同期で手元のタスクが 1 件変わりました" {
+	if got := deskNotice(i18n.Ja, sync, 0); got != "同期で手元のタスクが 1 件変わりました" {
 		t.Errorf("the sync: %q", got)
 	}
 	mixed := []readmodel.DeskActivity{
@@ -463,7 +464,7 @@ func TestDeskNoticeWords(t *testing.T) {
 		{ID: 3, By: "mcp:claude", Action: string(desk.ActionCreateProject), TargetGID: "q"},
 		{ID: 2, By: "mcp:claude", Action: string(desk.ActionCreateTask), TargetGID: "b"},
 	}
-	if got := deskNotice(mixed, 0); got != "AI が手元を 2 件変えました。同期で手元が 1 件変わりました" {
+	if got := deskNotice(i18n.Ja, mixed, 0); got != "AI が手元を 2 件変えました。同期で手元が 1 件変わりました" {
 		t.Errorf("projects: %q", got)
 	}
 }

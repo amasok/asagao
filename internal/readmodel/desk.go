@@ -7,6 +7,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // The local-only (desk) data of Issue #99: projects, sections, tasks and comments kept on
@@ -165,9 +166,11 @@ type AgentSendLimitError struct {
 	Next    time.Time
 }
 
-func (e *AgentSendLimitError) Error() string {
-	return fmt.Sprintf("agent だけで送れるのは 1 時間に %d 回 (1 つのタスクに %d 回) までです。次に送れるのは %s です。急ぐときは利用者に TUI で送ってもらってください",
-		desk.MaxAgentSendsPerHour, desk.MaxAgentSendsPerTaskHour, e.Next.Local().Format("15:04"))
+func (e *AgentSendLimitError) Error() string { return e.Localize(i18n.Default()) }
+
+// Localize is the message in l.
+func (e *AgentSendLimitError) Localize(l i18n.Lang) string {
+	return tAgentSendLimit.F(l, desk.MaxAgentSendsPerHour, desk.MaxAgentSendsPerTaskHour, e.Next.Local().Format("15:04"))
 }
 
 // DeskRows are rows of the desk tables: what a delete removes (the store hands them to
@@ -192,6 +195,9 @@ type DeskFieldSet struct {
 	// Append, when not "", appends this text to the local value of a text field instead
 	// of setting Value (Issue #165).
 	Append string
+	// Separator puts Append after the value: "\n", or a space for anything else (Issue
+	// #187).
+	Separator string
 	// Check: the local value must be Expect (stored form), else nothing is written
 	// (ErrFieldConfirm).
 	Check  bool

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -113,7 +114,7 @@ func ParseWhere(s string, def Where) (Where, error) {
 			return n.w, nil
 		}
 	}
-	return Where{}, &FieldError{Field: "where", Err: fmt.Errorf("asana, local, github, all のどれかです: %q", s)}
+	return Where{}, &FieldError{Field: "where", Err: i18n.Errorf(tWhereOneOf, s)}
 }
 
 // TaskList is a list or a search of tasks: the filter (as the cache reads it), where, and

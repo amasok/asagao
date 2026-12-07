@@ -26,7 +26,7 @@ type ContextOutput struct {
 }
 
 func (s *Server) addAgentTools(srv *mcp.Server) {
-	addTool(srv, &mcp.Tool{Name: "get_context", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true},
+	addTool(s, srv, &mcp.Tool{Name: "get_context", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true},
 		Description: "Get the project, section and task this repository works on, from its .asana.json " +
 			"(looked for from the server's working directory up to the repository root), with their gids and names from the cache. " +
 			"Use the project as the default for list_tasks and create_task, and the task for progress comments."}, s.getContext)
@@ -77,7 +77,7 @@ func (s *Server) askTaskPrompt(ctx context.Context, req *mcp.GetPromptRequest) (
 	if fetch != "" {
 		stale = s.fetchDetails(ctx, fetch) != nil
 	}
-	text, err := s.query().AskText(ctx, app.AskInput{Task: g, Question: question, Stale: stale,
+	text, err := s.query().AskText(ctx, s.Lang, app.AskInput{Task: g, Question: question, Stale: stale,
 		For: app.AskForMCP, ReadOnly: s.ReadOnly, Markdown: editableMarkdown})
 	if err != nil {
 		return nil, err
@@ -99,7 +99,7 @@ func (s *Server) getContext(ctx context.Context, _ *mcp.CallToolRequest, _ struc
 	if err != nil || c == nil {
 		return nil, ContextOutput{}, err
 	}
-	return nil, ContextOutput{Found: true, WorkContext: app.LookupWorkContext(ctx, s.query(), c)}, nil
+	return nil, ContextOutput{Found: true, WorkContext: app.LookupWorkContext(ctx, s.Lang, s.query(), c)}, nil
 }
 
 // promptScope is what a prompt works on: a project (the argument, else .asana.json's) or

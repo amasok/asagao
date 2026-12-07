@@ -8,6 +8,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -48,7 +49,10 @@ var errOffline = &offlineError{}
 
 type offlineError struct{}
 
-func (*offlineError) Error() string { return "Asana に接続できません" }
+func (e *offlineError) Error() string { return e.Localize(i18n.Default()) }
+
+// Localize writes the error in l.
+func (*offlineError) Localize(l i18n.Lang) string { return tOffline.In(l) }
 
 func (o *Online) writer() (OnlineWriter, error) {
 	if o.W == nil {

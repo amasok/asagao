@@ -3,7 +3,6 @@ package ghsync
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net"
 	"slices"
 	"time"
@@ -68,16 +67,16 @@ func (r *run) projects(ctx context.Context) error {
 		case ghmodel.MissingScope:
 			if !scopeSaid {
 				scopeSaid = true
-				msg := "トークンに Projects を読む権限がありません (docs/github.md の「Projects」)"
+				msg := tNoProjectScope
 				if r.p.cfg.TokenFromGH {
-					msg += "。gh auth refresh -s read:project で足せます"
+					msg = tNoProjectScopeG
 				}
-				r.res.Warnings = append(r.res.Warnings, msg)
+				r.res.Warnings = append(r.res.Warnings, warn(msg))
 			}
 		case ghmodel.MissingSSO:
-			r.res.Warnings = append(r.res.Warnings, fmt.Sprintf("Project %s の組織の SSO で、トークンを許可してください (GitHub のトークンの設定の Configure SSO)", spec))
+			r.res.Warnings = append(r.res.Warnings, warn(tProjectSSO, spec))
 		default:
-			r.res.Warnings = append(r.res.Warnings, fmt.Sprintf("Project %s が見つかりません (owner と番号か、トークンの権限を確かめてください)", spec))
+			r.res.Warnings = append(r.res.Warnings, warn(tProjectNotFound, spec))
 		}
 	}
 	defs := map[string]ghmodel.Project{}
@@ -125,7 +124,7 @@ func (r *run) projects(ctx context.Context) error {
 			}
 			// This project failing (a heavy page's 502) goes last next time.
 			r.set[keyNextProject] = r.specs[(start+k+1)%len(r.specs)]
-			r.res.Warnings = append(r.res.Warnings, fmt.Sprintf("Project %s の Item を取れませんでした (次の同期で取り直します): %s", spec, Message(err)))
+			r.res.Warnings = append(r.res.Warnings, warn(tProjectItems, spec, syncMessage(err)))
 			return nil
 		}
 	}
@@ -147,7 +146,7 @@ func (r *run) projectsFailed(err error) error {
 	if isHard(err) {
 		return err
 	}
-	r.res.Warnings = append(r.res.Warnings, "GitHub の Project を取れませんでした: "+Message(err))
+	r.res.Warnings = append(r.res.Warnings, warn(tProjectsFailed, syncMessage(err)))
 	return nil
 }
 
@@ -177,7 +176,7 @@ func (r *run) round(ctx context.Context, def ghmodel.Project, st readmodel.GitHu
 	dropped := 0
 	defer func() {
 		if dropped > 0 {
-			r.res.Warnings = append(r.res.Warnings, fmt.Sprintf("Project %s: 形の合わない Item %d 件を捨てました", def.Spec, dropped))
+			r.res.Warnings = append(r.res.Warnings, warn(tItemsDropped, def.Spec, dropped))
 		}
 	}()
 	finish := func(complete bool) {
@@ -189,7 +188,7 @@ func (r *run) round(ctx context.Context, def ghmodel.Project, st readmodel.GitHu
 	}
 	for {
 		if offset >= MaxItems {
-			r.res.Warnings = append(r.res.Warnings, fmt.Sprintf("%s は Item が %d を超えるので、先頭の %d だけを取りました", def.Spec, MaxItems, MaxItems))
+			r.res.Warnings = append(r.res.Warnings, warn(tItemsCut, def.Spec, MaxItems, MaxItems))
 			finish(true)
 			return w, nil
 		}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	usecase "github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // quickAddJSON is what `task create --quick --json` says it read from the name.
@@ -20,8 +21,8 @@ type quickAddJSON struct {
 	UnreadReason string   `json:"unread_reason,omitempty"`
 }
 
-func newQuickAddJSON(q usecase.QuickAddResult) *quickAddJSON {
-	j := &quickAddJSON{Name: q.Name, Due: q.Due, Unread: q.Unread, UnreadReason: q.UnreadReason}
+func newQuickAddJSON(l i18n.Lang, q usecase.QuickAddResult) *quickAddJSON {
+	j := &quickAddJSON{Name: q.Name, Due: q.Due, Unread: q.Unread, UnreadReason: q.UnreadReason(l)}
 	if q.Assignee != nil {
 		j.Assignee = q.Assignee.GID
 	}
@@ -62,11 +63,11 @@ func readQuickAdd(ctx context.Context, st *Local, o *createOpts, now time.Time) 
 }
 
 // printQuickAdd says what --quick read, and which token it did not read and why.
-func printQuickAdd(w io.Writer, q usecase.QuickAddResult) {
-	if s := q.Read(); s != "" {
+func printQuickAdd(w io.Writer, l i18n.Lang, q usecase.QuickAddResult) {
+	if s := q.Read(l); s != "" {
 		fmt.Fprintf(w, "読み取り: %s\n", s)
 	}
-	if s := q.Problem(); s != "" {
+	if s := q.Problem(l); s != "" {
 		fmt.Fprintln(w, s)
 	}
 }

@@ -89,7 +89,7 @@ func TestReadQuickAddFindingWithoutAsana(t *testing.T) {
 		"unknown": &fakeFinder{st: st},
 	} {
 		r, err := ReadQuickAddFinding(ctx, st, f, "牛乳を買う @nobody", now)
-		if err != nil || r.Name != "牛乳を買う @nobody" || r.Unread != "@nobody" || r.UnreadReason != reasonNoUser {
+		if err != nil || r.Name != "牛乳を買う @nobody" || r.Unread != "@nobody" || !r.why.is(reasonNoUser) {
 			t.Errorf("%s: %+v %v", name, r, err)
 		}
 	}

@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -71,7 +72,7 @@ const (
 
 // ErrNotOwnComment is returned when a comment that the logged-in user did not write is
 // edited or deleted (Asana lets users change only their own comments).
-var ErrNotOwnComment = errors.New("自分のコメントだけを編集・削除できます")
+var ErrNotOwnComment = i18n.Errorf(tNotOwnComment)
 
 // storyRow is a stored comment, as kept in a delete_story's base to put it back.
 type storyRow struct {
@@ -84,7 +85,7 @@ func (r storyRow) base() map[string]any {
 		"reactions": r.Reactions}
 }
 
-func getStoryRow(ctx context.Context, tx *sql.Tx, gid string) (*storyRow, error) {
+func getStoryRow(ctx context.Context, tx dbQuerier, gid string) (*storyRow, error) {
 	var r storyRow
 	err := tx.QueryRowContext(ctx, `SELECT gid, task_gid, type, resource_subtype, text, html_text, created_by_gid,
 		created_by_name, created_at, reactions FROM stories WHERE gid = ?`, gid).
@@ -96,13 +97,13 @@ func getStoryRow(ctx context.Context, tx *sql.Tx, gid string) (*storyRow, error)
 }
 
 // ownComment returns the comment gid if the logged-in user (me) wrote it.
-func ownComment(ctx context.Context, tx *sql.Tx, gid, me string) (*storyRow, error) {
+func ownComment(ctx context.Context, tx dbQuerier, gid, me string) (*storyRow, error) {
 	r, err := getStoryRow(ctx, tx, gid)
 	if err != nil {
 		return nil, err
 	}
 	if r.Type != "comment" {
-		return nil, fmt.Errorf("%s はコメントではありません", gid)
+		return nil, i18n.Errorf(tNotComment, gid)
 	}
 	if me == "" || r.ByGID != me {
 		return nil, ErrNotOwnComment
@@ -120,11 +121,41 @@ func unsentCreate(ctx context.Context, tx *sql.Tx, kind Kind, gid string) (*Op, 
 	return &ops[0], nil
 }
 
+// OwnComment reads one of the user's comments as it is now (Issue #191): refused, as an
+// edit is, when it is not a comment or someone else wrote it.
+func (s *Store) OwnComment(ctx context.Context, storyGID string) (readmodel.CommentState, error) {
+	me, err := s.MeGID(ctx)
+	if err != nil {
+		return readmodel.CommentState{}, err
+	}
+	r, err := ownComment(ctx, s.db, storyGID, me)
+	if err != nil {
+		return readmodel.CommentState{}, err
+	}
+	return readmodel.CommentState{GID: r.GID, TaskGID: r.TaskGID, Text: r.Text, HTMLText: r.HTMLText}, nil
+}
+
+// expectComment refuses a write with a confirm token (expect not nil) to row when its text
+// is no longer what expect says (readmodel.ErrCommentChanged).
+func expectComment(row *storyRow, expect *readmodel.CommentExpect) error {
+	if expect != nil && (row.Text != expect.Text || row.HTMLText != expect.HTMLText) {
+		return readmodel.ErrCommentChanged
+	}
+	return nil
+}
+
 // EditCommentLocal changes the text of one of the user's comments (htmlText, Asana rich
 // text, is sent instead of text if set) and queues it.
 func (s *Store) EditCommentLocal(ctx context.Context, storyGID, text, htmlText string, now time.Time) error {
+	return s.EditCommentLocalExpect(ctx, storyGID, text, htmlText, nil, now)
+}
+
+// EditCommentLocalExpect is EditCommentLocal written only while the comment's text and
+// html_text are still expect's (nil: whatever they are), compared in the write's
+// transaction: else nothing is written (readmodel.ErrCommentChanged).
+func (s *Store) EditCommentLocalExpect(ctx context.Context, storyGID, text, htmlText string, expect *readmodel.CommentExpect, now time.Time) error {
 	if strings.TrimSpace(text) == "" {
-		return errors.New("コメントが空です")
+		return i18n.Errorf(tEmptyComment)
 	}
 	me, err := s.MeGID(ctx)
 	if err != nil {
@@ -133,6 +164,9 @@ func (s *Store) EditCommentLocal(ctx context.Context, storyGID, text, htmlText s
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		row, err := ownComment(ctx, tx, storyGID, me)
 		if err != nil {
+			return err
+		}
+		if err := expectComment(row, expect); err != nil {
 			return err
 		}
 		if row.Text == text && row.HTMLText == htmlText {
@@ -179,6 +213,12 @@ func (s *Store) EditCommentLocal(ctx context.Context, storyGID, text, htmlText s
 
 // DeleteCommentLocal deletes one of the user's comments and queues the delete.
 func (s *Store) DeleteCommentLocal(ctx context.Context, storyGID string, now time.Time) error {
+	return s.DeleteCommentLocalExpect(ctx, storyGID, nil, now)
+}
+
+// DeleteCommentLocalExpect is DeleteCommentLocal done only while the comment's text and
+// html_text are still expect's (nil: whatever they are), as EditCommentLocalExpect.
+func (s *Store) DeleteCommentLocalExpect(ctx context.Context, storyGID string, expect *readmodel.CommentExpect, now time.Time) error {
 	me, err := s.MeGID(ctx)
 	if err != nil {
 		return err
@@ -186,6 +226,9 @@ func (s *Store) DeleteCommentLocal(ctx context.Context, storyGID string, now tim
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		row, err := ownComment(ctx, tx, storyGID, me)
 		if err != nil {
+			return err
+		}
+		if err := expectComment(row, expect); err != nil {
 			return err
 		}
 		if IsLocalGID(storyGID) {
@@ -254,7 +297,7 @@ func (s *Store) DeleteAttachmentLocal(ctx context.Context, gid string, now time.
 	})
 	if err == nil && remove != "" {
 		if rerr := s.RemoveAttachmentFile(remove); rerr != nil {
-			return fmt.Errorf("添付は削除しましたが、ローカルのファイル %s を消せませんでした: %w", remove, rerr)
+			return i18n.Errorf(tAttachmentNotGone, remove, rerr)
 		}
 	}
 	return err

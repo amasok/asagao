@@ -2,11 +2,11 @@ package store
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -14,11 +14,19 @@ import (
 // (Issue #151): comments whose task_gid is the Asana task's gid, which only who wrote
 // them may change (desk.CanEditComment, desk.CanDeleteComment).
 
-var errEmptyComment = errors.New("コメントが空です")
+var errEmptyComment = i18n.Errorf(tEmptyComment)
 
 // DeskAddComment adds a comment to a local-only task, or to the thread of Asana task task
 // (in the cache; desk.IsAnchor), and returns its gid.
 func (s *Store) DeskAddComment(ctx context.Context, task, textMD string, by string, now time.Time) (string, error) {
+	return s.DeskAddCommentExpect(ctx, task, textMD, by, nil, now)
+}
+
+// DeskAddCommentExpect is DeskAddComment written only while by's comments on task are
+// still expect's (nil: whatever they are; deskCommentsMine), compared in the write's
+// transaction: else nothing is written (readmodel.ErrCommentChanged), so that the same
+// expect adds one comment (Issue #191).
+func (s *Store) DeskAddCommentExpect(ctx context.Context, task, textMD string, by string, expect *readmodel.CommentsMine, now time.Time) (string, error) {
 	if isBlank(textMD) {
 		return "", errEmptyComment
 	}
@@ -30,6 +38,15 @@ func (s *Store) DeskAddComment(ctx context.Context, task, textMD string, by stri
 		at, err := w.commentPlace(task)
 		if err != nil {
 			return err
+		}
+		if expect != nil {
+			mine, err := deskCommentsMine(w.ctx, w.tx, task, w.by)
+			if err != nil {
+				return err
+			}
+			if mine != *expect {
+				return readmodel.ErrCommentChanged
+			}
 		}
 		if desk.IsAnchor(task) {
 			if err := w.checkThread(task, 1); err != nil {
@@ -114,6 +131,13 @@ type NotAuthorError = readmodel.NotAuthorError
 // DeskEditComment replaces the text of a comment of a local-only task, or of a thread
 // (only who wrote it may).
 func (s *Store) DeskEditComment(ctx context.Context, g, textMD string, by string, now time.Time) error {
+	return s.DeskEditCommentExpect(ctx, g, textMD, by, nil, now)
+}
+
+// DeskEditCommentExpect is DeskEditComment written only while the comment's Markdown is
+// still expect.Text (nil: whatever it is), compared in the write's transaction: else
+// nothing is written (readmodel.ErrCommentChanged).
+func (s *Store) DeskEditCommentExpect(ctx context.Context, g, textMD string, by string, expect *readmodel.CommentExpect, now time.Time) error {
 	if isBlank(textMD) {
 		return errEmptyComment
 	}
@@ -121,15 +145,67 @@ func (s *Store) DeskEditComment(ctx context.Context, g, textMD string, by string
 		return err
 	}
 	return s.deskTx(ctx, by, now, func(w *deskWrite) error {
-		_, at, err := w.writableComment(g, true)
+		c, at, err := w.writableComment(g, true)
 		if err != nil {
 			return err
+		}
+		if expect != nil && c.TextMD != expect.Text {
+			return readmodel.ErrCommentChanged
 		}
 		if _, err := w.exec("UPDATE desk_comments SET text_md = ?, changed_at = ? WHERE gid = ?", textMD, w.at, g); err != nil {
 			return err
 		}
 		return w.log(desk.ActionEditComment, at.target, at.project, at.name)
 	})
+}
+
+// deskCommentsMine is how many comments of task (a local-only task or a thread) by wrote,
+// and the last one's gid.
+func deskCommentsMine(ctx context.Context, q dbQuerier, task, by string) (readmodel.CommentsMine, error) {
+	var m readmodel.CommentsMine
+	err := q.QueryRowContext(ctx, `SELECT count(*), COALESCE((SELECT gid FROM desk_comments
+			WHERE task_gid = ?1 AND created_by = ?2 ORDER BY created_at DESC, rowid DESC LIMIT 1), '')
+		FROM desk_comments WHERE task_gid = ?1 AND created_by = ?2`, task, by).Scan(&m.Count, &m.Last)
+	return m, err
+}
+
+// DeskCommentRecord reads comment g as it is now (Issue #191).
+func (s *Store) DeskCommentRecord(ctx context.Context, g string) (readmodel.DeskCommentRow, error) {
+	if err := checkDeskGID("comment", g); err != nil {
+		return readmodel.DeskCommentRow{}, err
+	}
+	return deskCommentRow(ctx, s.db, g)
+}
+
+// DeskCommentTarget is task (a local-only task, or the Asana task of a thread) as a
+// comment's dry run shows it: its name, its project's name and by's comments on it.
+// ErrNotFound when it is neither.
+func (s *Store) DeskCommentTarget(ctx context.Context, task, by string) (readmodel.CommentTarget, error) {
+	t := readmodel.CommentTarget{TaskGID: task, Projects: []string{}}
+	if desk.IsAnchor(task) {
+		name, err := anchorName(ctx, s.db, task)
+		if err != nil {
+			return t, err
+		}
+		t.TaskName = name
+	} else {
+		if err := checkDeskGID("task", task); err != nil {
+			return t, err
+		}
+		row, err := deskTaskRow(ctx, s.db, task)
+		if err != nil {
+			return t, err
+		}
+		t.TaskName = desk.OneLine(row.Name)
+		if row.ProjectGID != "" {
+			if p, err := deskProjectRow(ctx, s.db, row.ProjectGID); err == nil {
+				t.Projects = append(t.Projects, desk.OneLine(p.Name))
+			}
+		}
+	}
+	var err error
+	t.Mine, err = deskCommentsMine(ctx, s.db, task, by)
+	return t, err
 }
 
 func isBlank(s string) bool {

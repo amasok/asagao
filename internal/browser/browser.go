@@ -3,18 +3,19 @@ package browser
 
 import (
 	"errors"
-	"fmt"
 	"net/url"
 	"os"
 	"os/exec"
 	"runtime"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // Open opens url in the default browser (macOS: open, Linux: xdg-open). Only https URLs
 // are opened: `open` would also run file:// paths and custom schemes (other apps).
 func Open(rawURL string) error {
 	if u, err := url.Parse(rawURL); err != nil || u.Scheme != "https" || u.Host == "" {
-		return fmt.Errorf("https 以外の URL は開きません: %q", rawURL)
+		return i18n.Errorf(tNotHTTPS, rawURL)
 	}
 	var cmd string
 	switch runtime.GOOS {
@@ -22,7 +23,7 @@ func Open(rawURL string) error {
 		cmd = "open"
 	case "linux":
 		if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
-			return errors.New("ブラウザを開ける環境ではありません（DISPLAY が未設定）")
+			return i18n.Errorf(tNoDisplay)
 		}
 		cmd = "xdg-open"
 	default:

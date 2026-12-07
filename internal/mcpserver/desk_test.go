@@ -536,7 +536,7 @@ func TestSendToAsanaOffline(t *testing.T) {
 	mustCall(t, cs, "resolve_outbox", map[string]any{"id": status.Outbox[0].ID, "action": "discard"}, nil)
 	mustCall(t, cs, "sync_status", map[string]any{}, &status)
 	if got := status.LocalOnly; got.Sending != 0 || got.Tasks != 1 || len(got.Returned) != 1 ||
-		got.Returned[0].GID != w.TaskGID || !strings.Contains(got.Returned[0].Reason, "discarded") {
+		got.Returned[0].GID != w.TaskGID || !strings.Contains(got.Returned[0].Reason, "discarded") { // English whatever the server's language (#184, design.md 5)
 		t.Errorf("after the discard, local_only = %+v", got)
 	}
 	var p ProjectWriteOutput

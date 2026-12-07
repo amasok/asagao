@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
@@ -55,7 +56,7 @@ func TestAttackGoalMetricsRoundTrip(t *testing.T) {
 	} {
 		g, err := s.GoalDetail(ctx, gid)
 		must(t, err)
-		if got := format.GoalMetricText(g.Metric); got != want {
+		if got := format.GoalMetricText(i18n.Ja, g.Metric); got != want {
 			t.Errorf("%s: %q, want %q", gid, got, want)
 		}
 	}

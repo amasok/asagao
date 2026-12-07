@@ -3,6 +3,8 @@ package tui
 import (
 	"context"
 	"os"
+
+	"github.com/amasok/asagao/internal/i18n"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -44,7 +46,7 @@ func TestTUICommentAndStatusWithoutLayoutTags(t *testing.T) {
 		return p
 	}
 	run(m.addComment("t1", md))
-	run(m.applyComment(commentDoneMsg{gid: "t2", path: write("c.md", commentTemplate+md)}))
+	run(m.applyComment(commentDoneMsg{gid: "t2", path: write("c.md", commentTemplate(i18n.Ja)+md)}))
 	run(m.applyStatus(statusEditDoneMsg{project: "p1", path: write("s.md", "---\nstatus: on_track\ntitle: 週報\n---\n\n"+md)}))
 	ops, err := st.ListOps(ctx)
 	if err != nil {

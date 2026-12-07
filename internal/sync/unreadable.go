@@ -22,9 +22,9 @@ func (e *unreadableError) Unwrap() error { return e.err }
 // heldNote is what an entry held for err (outbox.Readable) shows as its last error.
 func heldNote(err error) string {
 	if errors.Is(err, outbox.ErrUnknownKind) {
-		return "この版の asagao では送れない種類の変更です。新しい版で送れるよう、そのまま残しています"
+		return kept(tUnknownKind)
 	}
-	return "変更の内容を読めないため、送らずに残しています (新しい版の asagao なら送れるかもしれません): " + err.Error()
+	return kept(tUnreadable, err.Error())
 }
 
 // holdUnreadable holds op (pending, not sent yet in this push) if this version cannot

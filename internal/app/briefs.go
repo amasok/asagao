@@ -2,13 +2,13 @@ package app
 
 import (
 	"context"
-	"errors"
 	"html"
 	"strings"
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/plan"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -49,14 +49,14 @@ type BriefInput struct {
 }
 
 // ErrEmptyBrief: a new brief needs a title or a body.
-var ErrEmptyBrief = errors.New("ブリーフのタイトルも本文も空です")
+var ErrEmptyBrief = i18n.Errorf(tBriefEmpty)
 
 // ErrBriefForbidden: Asana does not let us read or change this project's brief (it
 // answered 403; the overview asks again when it is opened).
-var ErrBriefForbidden = errors.New(format.BriefForbiddenMessage)
+var ErrBriefForbidden = format.ErrBriefForbidden
 
 // ErrNoBrief: the project has no brief (to delete).
-var ErrNoBrief = errors.New("このプロジェクトにはブリーフがありません")
+var ErrNoBrief = i18n.Errorf(tBriefNone)
 
 // Available returns nil when the project's brief can be changed here: ErrPlanUnavailable
 // while a 402 hides the brief API in its workspace (for plan.RecheckAfter), and

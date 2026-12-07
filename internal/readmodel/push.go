@@ -1,6 +1,10 @@
 package readmodel
 
-import "time"
+import (
+	"time"
+
+	"github.com/amasok/asagao/internal/i18n"
+)
 
 // PushResult is what one push of the outbox did (sync.Syncer.Push). It is here, not in
 // internal/sync, so that the use case that sends a change right away (app.PushNow) can
@@ -26,7 +30,7 @@ type PushResult struct {
 	HeldUntil string `json:"held_until,omitempty"`
 	// Warnings are what GitHub's send has to say without stopping (two made with the same
 	// marker, Issue #106 段 3).
-	Warnings []string `json:"warnings,omitempty"`
+	Warnings []Warning `json:"warnings,omitempty"`
 }
 
 // The reasons GitHub's changes are held (PushResult.Held).
@@ -37,21 +41,21 @@ const (
 )
 
 // GitHubHeldMessage is the line saying why GitHub's changes wait (held, until RFC 3339 for
-// a pause); tokenFromGH: the token is gh's (how to add the scope). sync's output has an
-// English copy (internal/cli/sync.go githubHeldLine): change both.
-func GitHubHeldMessage(held, until string, tokenFromGH bool) string {
+// a pause), in l; tokenFromGH: the token is gh's (how to add the scope). sync's output has
+// an English copy (internal/cli/sync.go githubHeldLine): change both.
+func GitHubHeldMessage(l i18n.Lang, held, until string, tokenFromGH bool) string {
 	switch held {
 	case HeldScope:
-		w := "GitHub に書く権限がありません (docs/github.md の「書き込み」)"
+		w := tHeldScope.In(l)
 		if tokenFromGH {
-			w += "。gh を借りているときは gh auth refresh -s project"
+			w = tHeldScopeGH.F(l, w)
 		}
 		return w
 	case HeldAccount:
-		return "GitHub のアカウントが変わったので、前のアカウントで積んだ変更は送りません"
+		return tHeldAccount.In(l)
 	case HeldPause:
 		if t, err := time.Parse(time.RFC3339, until); err == nil {
-			return "GitHub の上限のため、変更を送るのを " + t.Local().Format("15:04") + " まで休みます"
+			return tHeldPause.F(l, t.Local().Format("15:04"))
 		}
 	}
 	return ""

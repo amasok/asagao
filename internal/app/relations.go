@@ -2,13 +2,13 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"maps"
 	"slices"
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/task"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -99,6 +99,9 @@ type FieldValue struct {
 	Value      any
 	NewOptions []string
 	Append     string
+	// Separator puts Append after the value: outbox.AppendSepNewline, else a space
+	// (Issue #187).
+	Separator string
 
 	confirmed bool // written with a confirm token: the value must still be expect
 	expect    any
@@ -301,7 +304,7 @@ func (r *Relations) SetFollower(ctx context.Context, taskGID, userGID string, fo
 		return err
 	}
 	if isDesk(userGID) {
-		return deskCross(fmt.Sprintf("%s は手元だけの gid で、Asana のユーザーではありません。フォロワーには Asana のユーザーを指定してください", userGID),
+		return deskCross(i18n.Errorf(tLocalFollower, userGID),
 			"%s is a local-only gid, not an Asana user; a follower must be an Asana user", userGID)
 	}
 	return r.Store.SetFollowerLocal(ctx, taskGID, userGID, follow, r.Clock())
@@ -317,7 +320,7 @@ func (r *Relations) SetProject(ctx context.Context, taskGID, projectGID string, 
 		return err
 	}
 	if isDesk(projectGID) {
-		return deskCross(fmt.Sprintf("Asana のタスク %s は手元のプロジェクト %s に入れられません。task copy-local で手元に写してください", taskGID, projectGID),
+		return deskCross(i18n.Errorf(tAsanaIntoLocalPrj, taskGID, projectGID),
 			"Asana task %s cannot be put in local-only project %s; use copy_to_local", taskGID, projectGID)
 	}
 	return r.Store.SetProjectLocal(ctx, taskGID, projectGID, "", add, r.Clock())

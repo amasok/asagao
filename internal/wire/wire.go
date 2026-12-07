@@ -19,6 +19,7 @@ import (
 	"github.com/amasok/asagao/internal/auth/tokenstore"
 	"github.com/amasok/asagao/internal/config"
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/richtext"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/sync"
@@ -156,7 +157,8 @@ func CLIActor() string { return desk.CLIActor(os.Getenv) }
 var noticeOut io.Writer = os.Stderr
 
 // OpenStore opens (creating it if need be) the local store at path. Dropped changes are
-// recorded with the display's description of them (format.DescribeChange).
+// recorded with the display's description of them, in the language of the moment
+// (format.DescribeChangeNow).
 func OpenStore(ctx context.Context, path string) (*store.Store, error) {
 	st, err := store.Open(ctx, path)
 	if err != nil {
@@ -165,9 +167,9 @@ func OpenStore(ctx context.Context, path string) (*store.Store, error) {
 	if n := st.BackupNotice(); n != "" {
 		// Migrated without a copy of the store (Issue #123): said on stderr, which an MCP
 		// client keeps as the server's log.
-		fmt.Fprintln(noticeOut, "注意:", termsafe.String(n))
+		fmt.Fprintln(noticeOut, tNotice.F(i18n.Default(), termsafe.String(n)))
 	}
-	st.SetDescribeChange(format.DescribeChange)
+	st.SetDescribeChange(format.DescribeChangeNow)
 	// What an older asagao process sent of the local-only data is put right (Issue #99,
 	// design.md 5 章 "片付けの見回り"); best effort: a busy store leaves it for the next push.
 	_, _ = st.SettleDeskSends(ctx, time.Now())

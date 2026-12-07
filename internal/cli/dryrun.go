@@ -18,6 +18,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/desk"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/ui/format"
 	"github.com/amasok/asagao/internal/xdg"
 )
@@ -182,7 +183,10 @@ type dryRunResult struct {
 	// Changes and Confirm are task field's custom field change, before and after, and
 	// its confirm token (Issue #165).
 	Changes []fieldChangeJSON `json:"changes,omitempty"`
-	Confirm string            `json:"confirm,omitempty"`
+	// CommentDryRun is comment add/edit/delete's comment as it would be written (Issue
+	// #191, the same form as MCP's), Confirm its token.
+	CommentDryRun *usecase.CommentPlan `json:"comment_dry_run,omitempty"`
+	Confirm       string               `json:"confirm,omitempty"`
 }
 
 // queuedChanges compares the copy's outbox with what it was before the command: the
@@ -206,7 +210,7 @@ func (d *dryRunStore) queuedChanges(ctx context.Context) ([]plannedChange, []can
 		}
 		planned = append(planned, plannedChange{
 			Kind: string(op.Kind), TaskGID: dryRunGID(op.TaskGID), TaskName: op.TaskName,
-			Description: format.DescribeOp(op), Payload: op.Payload,
+			Description: format.DescribeOp(i18n.Default(), op), Payload: op.Payload,
 		})
 	}
 	onDesk, err := d.deskChanges(ctx)
@@ -217,7 +221,7 @@ func (d *dryRunStore) queuedChanges(ctx context.Context) ([]plannedChange, []can
 	var cancelled []cancelledChange
 	for _, op := range d.before {
 		if _, gone := old[op.ID]; gone {
-			cancelled = append(cancelled, cancelledChange{ID: op.ID, Description: format.DescribeOp(op)})
+			cancelled = append(cancelled, cancelledChange{ID: op.ID, Description: format.DescribeOp(i18n.Default(), op)})
 		}
 	}
 	return planned, cancelled, nil
@@ -242,7 +246,7 @@ func (d *dryRunStore) deskChanges(ctx context.Context) ([]plannedChange, error) 
 			g = "" // made on the thrown-away copy only
 		}
 		out = append(out, plannedChange{Kind: "desk_" + a.Action, TaskGID: g, TaskName: a.Name,
-			Description: format.DescribeDeskActivity(a) + "（手元だけ。Asana には送りません）", LocalOnly: true})
+			Description: format.DescribeDeskActivity(i18n.Default(), a) + "（手元だけ。Asana には送りません）", LocalOnly: true})
 	}
 	return out, nil
 }
@@ -275,6 +279,12 @@ func (a *app) reportDryRun(cmd *cobra.Command, d *dryRunStore, r writeResult) er
 	if r.fieldPlan != nil {
 		res.Changes, res.Confirm = fieldChangesJSON(*r.fieldPlan), r.fieldPlan.Confirm
 	}
+	if r.commentPlan != nil {
+		res.CommentDryRun, res.Confirm = r.commentPlan, r.commentPlan.Confirm
+		if res.TaskGID == "" && !r.commentPlan.LocalOnly {
+			res.TaskGID = r.commentPlan.TaskGID
+		}
+	}
 	return a.printDryRun(cmd, res)
 }
 
@@ -293,10 +303,16 @@ func (a *app) printDryRun(cmd *cobra.Command, r dryRunResult) error {
 		if r.Changes != nil {
 			printFieldPlan(out, r.Changes, r.Confirm)
 		}
+		if r.CommentDryRun != nil {
+			printCommentPlan(out, r.CommentDryRun, r.Confirm)
+		}
 		return nil
 	}
 	if r.Changes != nil {
 		defer printFieldPlan(out, r.Changes, r.Confirm)
+	}
+	if r.CommentDryRun != nil {
+		defer printCommentPlan(out, r.CommentDryRun, r.Confirm)
 	}
 	fmt.Fprintln(out, "--dry-run: 次の変更をするところでした（何も変えていません）:")
 	for _, p := range r.Planned {
@@ -339,7 +355,7 @@ func (a *app) dryRunResolve(cmd *cobra.Command, d *dryRunStore, id int64, act us
 	}
 	return a.dryRunPlan(cmd, plannedChange{
 		Kind: string(act), TaskGID: dryRunGID(r.Op.TaskGID), TaskName: r.Op.TaskName,
-		Description: fmt.Sprintf("#%d %s の%s", id, format.DescribeOp(r.Op), resolveLabels[act]),
+		Description: fmt.Sprintf("#%d %s の%s", id, format.DescribeOp(a.lang, r.Op), resolveLabels[act]),
 	})
 }
 

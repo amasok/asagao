@@ -137,6 +137,9 @@ type UIConfig struct {
 	Theme string `toml:"theme"`
 	// Accent is the accent color, e.g. "#7aa2f7" ("" = default).
 	Accent string `toml:"accent"`
+	// Language is the display language of the TUI, the CLI and MCP: "auto" (or "")
+	// follows the environment, "ja" or "en" (#184). ASAGAO_LANG overrides it.
+	Language string `toml:"language"`
 }
 
 type MCPConfig struct {
@@ -305,7 +308,7 @@ func Default() Config {
 			OnePassword:  OnePasswordConfig{Vault: "Private", Item: xdg.AppName, LegacyItem: xdg.LegacyAppName},
 		},
 		Sync:   SyncConfig{CompletedDays: 14, LazyProjects: true},
-		UI:     UIConfig{ImageProtocol: "auto", InlineImages: "auto"},
+		UI:     UIConfig{ImageProtocol: "auto", InlineImages: "auto", Language: "auto"},
 		GitHub: GitHubConfig{Token: GitHubTokenStore, Involves: true},
 	}
 }

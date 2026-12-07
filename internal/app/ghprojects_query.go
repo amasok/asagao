@@ -14,6 +14,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/gid"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/settings"
 )
@@ -89,9 +90,9 @@ func (s *GitHubScope) Repos() []string {
 var (
 	// ErrItemNotKept is an item asked for that asagao did not fetch (design 8 章): nothing
 	// is asked of GitHub for it.
-	ErrItemNotKept = errors.New("この Item は asagao が取っていません (同期する Project は config.toml の [github] projects)")
+	ErrItemNotKept = i18n.Errorf(tItemNotKept)
 	// ErrNotAnItem is a GitHub id asked for as a task that is not a Project's item.
-	ErrNotAnItem = errors.New("GitHub の Project の Item の id (gh:PVTI_…) を渡してください (PR のレビューは get_pull_request_reviews か asagao pr show)")
+	ErrNotAnItem = i18n.Errorf(tNotAnItem)
 )
 
 // GitHubItemDetailsAge is how old an item's details must be to be fetched again when it is
@@ -353,7 +354,7 @@ func (v githubView) summary(r readmodel.GitHubItemRow, p readmodel.GitHubProject
 		Tags:         []string{},
 	}
 	if t.Name == "" {
-		t.Name = "(タイトルなし)"
+		t.Name = tNoTitle.In(i18n.Default()) // a value of the item as read, in the language of the moment
 	}
 	mod := it.UpdatedAt
 	if it.ContentUpdatedAt.After(mod) {
@@ -567,7 +568,7 @@ func (q Query) resolveGitHubProject(ctx context.Context, arg string) (string, er
 		}
 		if spec != "" && p.Spec == spec {
 			if p.ID == "" {
-				return "", fmt.Errorf("GitHub の Project %s はまだ取れていません (%s)。asagao sync のあとで読めます: %w", p.Spec, missingText(p.Missing), readmodel.ErrNotFound)
+				return "", i18n.Errorf(tProjectNotFetched, p.Spec, missingText(p.Missing), readmodel.ErrNotFound)
 			}
 			return p.ID, nil
 		}
@@ -596,17 +597,18 @@ func (q Query) resolveGitHubProject(ctx context.Context, arg string) (string, er
 	return "", fmt.Errorf("GitHub project %q matches %s: %w", arg, strings.Join(names, ", "), readmodel.ErrAmbiguous)
 }
 
-// missingText is why a project is not fetched, in words.
-func missingText(m string) string {
+// missingText is why a project is not fetched, in words (an argument of i18n.Errorf,
+// written in the language of whoever shows it).
+func missingText(m string) textList {
 	switch m {
 	case ghmodel.MissingNotFound:
-		return "見つかりません"
+		return textList{tMissingNotFound}
 	case ghmodel.MissingSSO:
-		return "組織の SSO でトークンを許可してください"
+		return textList{tMissingSSO}
 	case ghmodel.MissingScope:
-		return "トークンに Projects を読む権限がありません (docs/github.md の「Projects」)"
+		return textList{tMissingScope}
 	}
-	return "まだ同期していません"
+	return textList{tMissingNotSynced}
 }
 
 // GitHubItem reads item id ("gh:PVTI_…") of a project of the settings, from GitHub's cache

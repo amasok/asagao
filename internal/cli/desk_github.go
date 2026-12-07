@@ -72,18 +72,18 @@ func (a *app) sendToGitHub(cmd *cobra.Command, st *Local, g string, t usecase.De
 	case out.Sent:
 		text = fmt.Sprintf("「%s」を %sとして送りました: %s（これからは %s を使ってください）", name, where, out.TaskGID, out.TaskGID)
 	case res.Already:
-		text = fmt.Sprintf("「%s」はもう GitHub に送る途中です（%s）", name, usecase.GitHubPushNote(rep, a.githubUsesGH()))
+		text = fmt.Sprintf("「%s」はもう GitHub に送る途中です（%s）", name, usecase.GitHubPushNote(a.lang, rep, a.githubUsesGH()))
 	default:
-		text = fmt.Sprintf("「%s」を %sとして送る途中です（%s）", name, where, usecase.GitHubPushNote(rep, a.githubUsesGH()))
+		text = fmt.Sprintf("「%s」を %sとして送る途中です（%s）", name, where, usecase.GitHubPushNote(a.lang, rep, a.githubUsesGH()))
 	}
 	if out.Sent {
 		out.Note = fmt.Sprintf("sent to GitHub as %s; use %s from now on", out.TaskGID, out.TaskGID)
 	} else {
-		out.Note = usecase.GitHubPushNote(rep, a.githubUsesGH())
+		out.Note = usecase.GitHubPushNote(a.lang, rep, a.githubUsesGH())
 	}
 	if rep.Result != nil {
 		for _, w := range rep.Result.Warnings {
-			text += "\n" + w
+			text += "\n" + w.In(a.lang)
 		}
 	}
 	return a.printSend(cmd, out, text)

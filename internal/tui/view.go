@@ -11,6 +11,7 @@ import (
 
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/task"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -66,9 +67,9 @@ func (m *Model) render() string {
 // one page of it when it is too high for the screen.
 func (m *Model) renderMenuPane(bodyH int) string {
 	menu, p, n, alone := m.currentMenuPage()
-	title := "メニュー（キーを押す・esc で閉じる）"
+	title := tMenuTitle.In(m.lang)
 	if n > 1 {
-		title = fmt.Sprintf("メニュー %d/%d（tab で次のページ・キーを押す・esc で閉じる）", p+1, n)
+		title = tMenuTitlePaged.F(m.lang, p+1, n)
 	}
 	if alone {
 		return m.pane(title, menu, m.width, bodyH, true)
@@ -136,50 +137,51 @@ func (m *Model) ensureListVisible() {
 
 func (m *Model) renderBody(h int) string {
 	sw, lw, dw := m.paneWidths()
+	projects := tPaneProjects.In(m.lang)
 	if m.calendarActive() && !m.zoom {
 		if m.narrow() {
 			if m.focus == paneSidebar {
-				return m.pane("プロジェクト", m.sidebarLines(m.width-4, h-3), m.width, h, true)
+				return m.pane(projects, m.sidebarLines(m.width-4, h-3), m.width, h, true)
 			}
 			return m.renderCalendar(m.width, h)
 		}
 		if sw == 0 {
 			return m.renderCalendar(m.width, h)
 		}
-		side := m.pane("プロジェクト", m.sidebarLines(sw-4, h-3), sw, h, m.focus == paneSidebar)
+		side := m.pane(projects, m.sidebarLines(sw-4, h-3), sw, h, m.focus == paneSidebar)
 		return lipgloss.JoinHorizontal(lipgloss.Top, side, m.renderCalendar(m.width-sw, h))
 	}
 	if m.timelineActive() && !m.zoom {
 		// Like the board, the timeline takes the list and detail area.
 		if m.narrow() {
 			if m.focus == paneSidebar {
-				return m.pane("プロジェクト", m.sidebarLines(m.width-4, h-3), m.width, h, true)
+				return m.pane(projects, m.sidebarLines(m.width-4, h-3), m.width, h, true)
 			}
 			return m.renderTimeline(m.width, h)
 		}
 		if sw == 0 {
 			return m.renderTimeline(m.width, h)
 		}
-		side := m.pane("プロジェクト", m.sidebarLines(sw-4, h-3), sw, h, m.focus == paneSidebar)
+		side := m.pane(projects, m.sidebarLines(sw-4, h-3), sw, h, m.focus == paneSidebar)
 		return lipgloss.JoinHorizontal(lipgloss.Top, side, m.renderTimeline(m.width-sw, h))
 	}
 	if m.boardActive() && !m.zoom {
 		// The board takes the list and detail area; enter opens the zoomed detail.
 		if m.narrow() {
 			if m.focus == paneSidebar {
-				return m.pane("プロジェクト", m.sidebarLines(m.width-4, h-3), m.width, h, true)
+				return m.pane(projects, m.sidebarLines(m.width-4, h-3), m.width, h, true)
 			}
 			return m.renderBoard(m.width, h)
 		}
 		if sw == 0 {
 			return m.renderBoard(m.width, h)
 		}
-		side := m.pane("プロジェクト", m.sidebarLines(sw-4, h-3), sw, h, m.focus == paneSidebar)
+		side := m.pane(projects, m.sidebarLines(sw-4, h-3), sw, h, m.focus == paneSidebar)
 		return lipgloss.JoinHorizontal(lipgloss.Top, side, m.renderBoard(m.width-sw, h))
 	}
 	var panes []string
 	if sw > 0 {
-		panes = append(panes, m.pane("プロジェクト", m.sidebarLines(sw-4, h-3), sw, h, m.focus == paneSidebar))
+		panes = append(panes, m.pane(projects, m.sidebarLines(sw-4, h-3), sw, h, m.focus == paneSidebar))
 	}
 	if lw > 0 {
 		panes = append(panes, m.pane(m.listTitle(), m.listLines(lw-4, h-3), lw, h, m.focus == paneList))
@@ -190,9 +192,9 @@ func (m *Model) renderBody(h int) string {
 			m.refreshDetailView() // re-wrap for the new width (e.g. after z)
 		}
 		m.detail.view.SetHeight(h - 3)
-		title := "詳細"
+		title := tPaneDetail.In(m.lang)
 		if m.zoom {
-			title = "詳細（z / esc で戻る）"
+			title = tPaneDetailZoom.In(m.lang)
 		}
 		if m.detail.fetchingFor != "" && m.detail.task != nil && m.detail.fetchingFor == m.detail.task.GID {
 			title += " " + markSyncing
@@ -254,7 +256,8 @@ func (m *Model) renderHeader() string {
 	if sc.status != "" {
 		scopeName += " " + m.statusBadge(sc.status) // latest project status
 	}
-	left := "  " + m.st.headerFilter.Render("["+m.list.filter.String()+"]")
+	l := m.lang
+	left := "  " + m.st.headerFilter.Render("["+m.list.filter.Label(l)+"]")
 	if l := m.savedSearchLabel(); l != "" {
 		left += "  " + m.st.headerFilter.Render(l)
 	}
@@ -265,19 +268,19 @@ func (m *Model) renderHeader() string {
 		left += "  " + m.st.tag.Render(m.list.fieldFilter.label())
 	}
 	if m.boardActive() {
-		left += "  " + m.st.headerFilter.Render("[ボード]")
+		left += "  " + m.st.headerFilter.Render(tHeadBoard.In(l))
 	}
 	if g := m.list.grouping; g.Kind != groupSection && sc.kind == scopeProject && m.search.query == "" && !m.calendarActive() {
-		left += "  " + m.st.headerFilter.Render("[グループ: "+g.Label()+"]")
+		left += "  " + m.st.headerFilter.Render(tHeadGroup.F(l, g.Label(l)))
 	}
 	if m.timelineActive() {
-		left += "  " + m.st.headerFilter.Render("[タイムライン]")
+		left += "  " + m.st.headerFilter.Render(tHeadTimeline.In(l))
 	}
 	if m.calendarActive() {
-		left += "  " + m.st.headerFilter.Render("[カレンダー]")
+		left += "  " + m.st.headerFilter.Render(tHeadCalendar.In(l))
 	}
 	if m.search.query != "" {
-		left += "  " + m.st.headerFilter.Render("検索: "+m.search.query)
+		left += "  " + m.st.headerFilter.Render(tHeadSearch.F(l, m.search.query))
 	}
 	status, ok := m.syncStatus()
 	style := m.st.dim
@@ -287,13 +290,13 @@ func (m *Model) renderHeader() string {
 	syncPart := style.Render(status + " ")
 	var counts []string
 	if n := m.outbox.pending; n > 0 {
-		counts = append(counts, m.st.today.Render(fmt.Sprintf("%s 未送信 %d", markPending, n)))
+		counts = append(counts, m.st.today.Render(tHeadPending.F(l, markPending, n)))
 	}
 	if n := m.outbox.conflict; n > 0 {
-		counts = append(counts, m.st.errorText.Render(fmt.Sprintf("%s 競合 %d", markConflict, n)))
+		counts = append(counts, m.st.errorText.Render(tHeadConflict.F(l, markConflict, n)))
 	}
 	if n := m.outbox.failed; n > 0 {
-		counts = append(counts, m.st.errorText.Render(fmt.Sprintf("%s 失敗 %d", markFailed, n)))
+		counts = append(counts, m.st.errorText.Render(tHeadFailed.F(l, markFailed, n)))
 	}
 	countPart := ""
 	if len(counts) > 0 {
@@ -337,7 +340,8 @@ func (m *Model) renderHeader() string {
 
 func (m *Model) renderFooter() string {
 	if m.prompt.mode != promptNone {
-		m.prompt.input.SetWidth(max(10, m.width-4))
+		// the width of what is typed: the line less the prompt before it
+		m.prompt.input.SetWidth(max(10, m.width-4-ansi.StringWidth(m.prompt.input.Prompt)))
 		if m.prompt.mode == promptFieldAppend { // the value now and after, above it (Issue #165)
 			above, below := m.appendPromptLines()
 			return strings.Join(append(above, m.prompt.input.View(), below), "\n")
@@ -355,9 +359,9 @@ func (m *Model) renderFooter() string {
 		return ansi.Truncate(" "+m.st.footer.Render(m.status), m.width, "…")
 	}
 	if m.showing(overlayMenu) {
-		hint := "メニュー: キーを押してください（esc で閉じる）"
+		hint := tMenuFooter.In(m.lang)
 		if _, _, n, _ := m.currentMenuPage(); n > 1 {
-			hint = "メニュー: キーを押してください（tab / j・k でページを切り替え・esc で閉じる）"
+			hint = tMenuFooterPaged.In(m.lang)
 		}
 		return ansi.Truncate(" "+m.st.footer.Render(hint), m.width, "…")
 	}
@@ -366,7 +370,23 @@ func (m *Model) renderFooter() string {
 	for _, k := range keys {
 		parts = append(parts, m.st.footerKey.Render(k[0])+" "+m.st.footer.Render(k[1]))
 	}
-	return ansi.Truncate(" "+strings.Join(parts, "  "), m.width, "…")
+	return ansi.Truncate(" "+strings.Join(fitFooter(parts, m.width-1), "  "), m.width, "…")
+}
+
+// footerKept is how many hints at the end of the footer stay when it is too wide (the
+// menu and the help, or the last ones).
+const footerKept = 2
+
+// fitFooter leaves out whole hints, from the last before the kept ones backwards, until
+// the hints joined fit w; a hint is not cut in the middle (#184: the English ones are
+// longer). When even the kept ones are too wide, renderFooter cuts them.
+func fitFooter(parts []string, w int) []string {
+	width := func(ps []string) int { return ansi.StringWidth(strings.Join(ps, "  ")) }
+	for width(parts) > w && len(parts) > footerKept {
+		i := len(parts) - footerKept - 1
+		parts = append(parts[:i:i], parts[i+1:]...)
+	}
+	return parts
 }
 
 func (m *Model) renderHelp(w, h int) string {
@@ -382,13 +402,14 @@ func (m *Model) renderHelp(w, h int) string {
 		}
 		return out
 	}
-	nav := block("移動（この画面）", m.navHelp())
+	l := m.lang
+	nav := block(tHelpNavTitle.In(l), m.navHelp())
 	nav = append(nav, "")
-	nav = append(nav, block("どこでも", [][2]string{{"space", "メニュー（ここでできる操作）"}, {"/", "検索"},
-		{"esc / q", "戻る / 終了"}, {"?", "このヘルプ"}})...)
+	nav = append(nav, block(tHelpAnywhere.In(l), [][2]string{{"space", tHelpMenu.In(l)}, {"/", tHelpSearch.In(l)},
+		{"esc / q", tHelpBackQuit.In(l)}, {"?", tHelpThis.In(l)}})...)
 	groups := map[string][][2]string{}
 	for _, a := range m.available() {
-		keys := "space " + helpMenuKey(a.key)
+		keys := "space " + helpMenuKey(l, a.key)
 		switch {
 		case a.key == "":
 			keys = strings.Join(a.shortcut, " / ")
@@ -400,19 +421,19 @@ func (m *Model) renderHelp(w, h int) string {
 	cols := [][]string{nav}
 	for _, g := range groupOrder {
 		if len(groups[g]) > 0 {
-			cols = append(cols, block(g, groups[g]))
+			cols = append(cols, block(groupTitle(l, g), groups[g]))
 		}
 	}
-	lines := append([]string{m.st.dim.Render("「x / space x」は x を直接押しても、space のあと x を押しても同じです。何かキーを押すと閉じます。"), ""},
+	lines := append([]string{m.st.dim.Render(tHelpNote.In(l)), ""},
 		layoutColumns(cols, w-4)...)
-	return m.pane("ヘルプ", lines, w, h, true)
+	return m.pane(tHelpTitle.In(l), lines, w, h, true)
 }
 
 // helpMenuKey is a menu key as the help writes it: "^ (上向き)" for ^, which reads as Ctrl
 // otherwise.
-func helpMenuKey(k string) string {
+func helpMenuKey(l i18n.Lang, k string) string {
 	if k == "^" {
-		return "^ (上向き)"
+		return tHelpCaret.In(l)
 	}
 	return k
 }
@@ -553,14 +574,14 @@ func (m *Model) listTitle() string {
 		}
 	}
 	marked := ""
-	if len(m.list.marked) > 0 {
-		marked = fmt.Sprintf("  印 %d 件", len(m.list.marked))
+	if k := len(m.list.marked); k > 0 {
+		marked = tListMarked.N(m.lang, k, k)
 	}
 	if m.search.query != "" {
-		return fmt.Sprintf("検索 (%d)", n) + marked
+		return tListSearch.F(m.lang, n) + marked
 	}
 	if m.currentScope().kind == scopeInbox {
-		return fmt.Sprintf("通知 (未読 %d)", m.inboxUnread)
+		return tListInbox.F(m.lang, m.inboxUnread)
 	}
 	if m.currentScope().kind == scopeDeskActivity {
 		return markLocal + " " + deskActivityName
@@ -574,7 +595,7 @@ func (m *Model) listTitle() string {
 	if t := m.githubPaneTitle(); t != "" {
 		return fmt.Sprintf("%s (%d)", t, n)
 	}
-	return "タスク (" + countWithLocal(n, local) + ")" + marked
+	return tListTasks.F(m.lang, countWithLocal(n, local)) + marked
 }
 
 // countWithLocal is "12", or "12 ⌂3" when local of the n tasks are local-only ones placed
@@ -588,9 +609,9 @@ func countWithLocal(n, local int) string {
 
 func (m *Model) listLines(w, h int) []string {
 	if len(m.list.rows) == 0 {
-		msg := "該当するタスクはありません"
+		msg := tListEmpty.In(m.lang)
 		if m.syncState.running && m.syncState.last.IsZero() {
-			msg = "同期しています…"
+			msg = tSyncStarting.In(m.lang)
 		}
 		return []string{m.st.dim.Render(msg)}
 	}
@@ -652,9 +673,9 @@ func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, s
 	if depth > 0 { // expanded subtask: indent under its parent
 		check = strings.Repeat("  ", depth-1) + markChild + " " + check
 	}
-	due := shortDue(t.DueOn, m.deps.Now())
+	due := shortDue(m.lang, t.DueOn, m.deps.Now())
 	extra := fieldBadges(t)
-	if badges := format.TaskBadges(*t); badges != "" {
+	if badges := format.TaskBadges(m.lang, *t); badges != "" {
 		extra = " " + badges + extra
 	}
 	extra += ghExtra
@@ -679,7 +700,7 @@ func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, s
 		if dest == "" {
 			dest = "Asana"
 		}
-		extra += " → " + dest + " (上げています)"
+		extra += tListSending.F(m.lang, dest)
 	}
 	if depth == 0 && (m.currentScope().kind == scopeMyTasks || m.search.query != "") {
 		switch {
@@ -790,8 +811,9 @@ func (m *Model) refreshDetailView() {
 func (m *Model) renderDetail(w int) string {
 	d := m.detail.task
 	m.detail.items = m.detail.items[:0]
+	l := m.lang
 	if d == nil {
-		return m.st.dim.Render("タスクを選択してください")
+		return m.st.dim.Render(tDetailNone.In(l))
 	}
 	if d.GitHub != nil { // an item of a GitHub Project: read only, nothing to select (ghprojects.go)
 		m.detail.renderedActive = m.inDetail()
@@ -815,7 +837,7 @@ func (m *Model) renderDetail(w int) string {
 	}
 
 	if len(m.detail.stack) > 1 {
-		b.WriteString(m.st.dim.Render("← backspace で戻る") + "\n")
+		b.WriteString(m.st.dim.Render(tDetailBack.In(l)) + "\n")
 	}
 	// A local-only task has none of Asana's people, tags, fields, files or dependencies:
 	// those items are not drawn (design.md 4 章).
@@ -829,13 +851,14 @@ func (m *Model) renderDetail(w int) string {
 	}
 	sel := item(itemName, 0)
 	if sel {
-		row(true, title+m.st.dim.Render("  enter で名前・説明を編集"))
+		row(true, title+m.st.dim.Render(tDetailEditName.In(l)))
 	} else {
 		b.WriteString(lipgloss.NewStyle().Width(w).Bold(true).Render(title) + "\n")
 	}
 	b.WriteString("\n")
 
-	const labelW = 12 // display width; "プロジェクト" is 12 columns
+	const labelW = 12 // display width; "プロジェクト" is 12 columns (the English labels are shorter)
+	none := tDetailNone2.In(l)
 	field := func(kind itemKind, label, value, empty string) {
 		if value == "" {
 			if !active {
@@ -851,20 +874,20 @@ func (m *Model) renderDetail(w int) string {
 		assignee = d.Assignee.Name
 	}
 	if !local {
-		field(itemAssignee, "担当", assignee, "未割り当て")
+		field(itemAssignee, tDetailAssignee.In(l), assignee, tDetailUnassigned.In(l))
 	}
-	field(itemDue, "期日", longDue(d.DueOn, d.DueAt), "なし")
+	field(itemDue, tDetailDue.In(l), longDue(l, d.DueOn, d.DueAt), none)
 	if m.detail.startOffered {
-		field(itemStart, "開始日", d.StartOn, "なし")
+		field(itemStart, tDetailStart.In(l), d.StartOn, none)
 	} else if d.StartOn != "" { // the plan lacks start dates (a recent 402): shown, not offered
-		b.WriteString(m.st.label.Render(padRight("開始日", labelW)) + " " + d.StartOn + "\n")
+		b.WriteString(m.st.label.Render(padRight(tDetailStart.In(l), labelW)) + " " + d.StartOn + "\n")
 	}
 	for i, ms := range d.Memberships {
 		v := ms.ProjectName
 		if ms.SectionName != "" && ms.SectionName != "(no section)" && ms.SectionName != "Untitled section" {
 			v += " / " + ms.SectionName
 		}
-		label := "プロジェクト"
+		label := tDetailProject.In(l)
 		if i > 0 {
 			label = ""
 		}
@@ -873,9 +896,9 @@ func (m *Model) renderDetail(w int) string {
 	if active && !local {
 		label := ""
 		if len(d.Memberships) == 0 {
-			label = "プロジェクト"
+			label = tDetailProject.In(l)
 		}
-		row(item(itemProjects, 0), m.st.label.Render(padRight(label, labelW))+" "+m.st.dim.Render("＋ プロジェクトに追加 / 外す"))
+		row(item(itemProjects, 0), m.st.label.Render(padRight(label, labelW))+" "+m.st.dim.Render(tDetailAddProject.In(l)))
 	}
 	tags := ""
 	if len(d.Tags) > 0 {
@@ -889,67 +912,67 @@ func (m *Model) renderDetail(w int) string {
 	if d.NumLikes > 0 || d.Liked {
 		likes = fmt.Sprintf("%s %d", markLike, d.NumLikes)
 		if d.Liked {
-			likes += "（いいね済み）"
+			likes += tDetailLiked.In(l)
 		}
 	}
 	if !local {
-		field(itemTags, "タグ", tags, "なし")
-		field(itemFollowers, "フォロワー", strings.Join(followers, "、"), "なし")
-		field(itemLike, "いいね", likes, markNoLike+" なし")
+		field(itemTags, tDetailTags.In(l), tags, none)
+		field(itemFollowers, tDetailFollowers.In(l), strings.Join(followers, tDetailListSep.In(l)), none)
+		field(itemLike, tDetailLikes.In(l), likes, tDetailNoLikes.F(l, markNoLike))
 	}
 	// (a local-only task placed in Asana: its local values of the fields of where it is,
 	// Issue #151 段 3; the others have none)
 	for i, f := range d.CustomFields {
-		value := f.Display
+		value := format.OneLineValue(f.Display) // a newline as ⏎ (Issue #187)
 		if value == "" {
 			if !active {
 				continue
 			}
-			value = m.st.dim.Render("なし")
+			value = m.st.dim.Render(none)
 		} else if f.OptionNotUsable {
 			value = m.st.dim.Render(value)
 		}
 		if active && !f.Editable {
-			value += m.st.dim.Render("  （変更不可）")
+			value += m.st.dim.Render(tDetailReadOnly.In(l))
 		}
 		row(item(itemCustomField, i), m.st.label.Render(padRight(ansi.Truncate(f.Name, labelW, "…"), labelW))+" "+value)
 	}
 	for i, f := range d.DetachedFields { // values of fields it can no longer have: cleared only
 		if i == 0 {
-			b.WriteString(m.st.dim.Render("外れたフィールド（enter で消す）") + "\n")
+			b.WriteString(m.st.dim.Render(tDetailDetached.In(l)) + "\n")
 		}
-		row(item(itemDetachedField, i), m.st.dim.Render(padRight(ansi.Truncate(f.Name, labelW, "…"), labelW)+" "+f.Display))
+		row(item(itemDetachedField, i), m.st.dim.Render(padRight(ansi.Truncate(f.Name, labelW, "…"), labelW)+" "+format.OneLineValue(f.Display)))
 	}
 	if active {
-		done := "☐ 未完了"
+		done := tDetailOpen.In(l)
 		if d.Completed {
-			done = "☑ 完了"
+			done = tDetailDone.In(l)
 		}
-		field(itemCompleted, "状態", done, "")
+		field(itemCompleted, tDetailState.In(l), done, "")
 	}
 	if subtype := d.ResourceSubtype; !local && (active || (subtype != "" && subtype != "default_task")) {
-		label := format.KindLabel(d.TaskSummary)
+		label := format.KindLabel(l, d.TaskSummary)
 		if subtype == "milestone" {
 			label = "◆ " + label
 		}
-		field(itemSubtype, "種類", label, "タスク")
+		field(itemSubtype, tDetailKind.In(l), label, tDetailKindTask.In(l))
 	}
 	if d.ResourceSubtype == "approval" {
 		status := d.ApprovalStatus
 		if status == "" {
 			status = "pending"
 		}
-		field(itemApproval, "承認", task.ApprovalLabel(status), "")
+		field(itemApproval, tDetailApproval.In(l), task.ApprovalLabel(l, status), "")
 	}
 	if d.ResourceSubtype == task.SubtypeCustom && d.CustomType != nil {
 		status := ""
 		if d.CustomTypeStatus != nil {
 			status = d.CustomTypeStatus.Name
 		}
-		field(itemCustomStatus, "ステータス", status, "なし")
+		field(itemCustomStatus, tDetailStatus.In(l), status, none)
 	}
 	if d.Parent != nil {
-		field(itemParent, "親タスク", d.Parent.Name, "")
+		field(itemParent, tDetailParent.In(l), d.Parent.Name, "")
 	}
 
 	imageNo := map[string]int{}
@@ -962,9 +985,9 @@ func (m *Model) renderDetail(w int) string {
 	}
 	if active {
 		b.WriteString("\n")
-		hint := "説明"
+		hint := tDetailNotes.In(l)
 		if md == "" {
-			hint += m.st.dim.Render("  なし（enter で書く）")
+			hint += m.st.dim.Render(tDetailNoNotes.In(l))
 		}
 		row(item(itemNotes, 0), m.st.sectionHeader.Render(hint))
 	}
@@ -975,21 +998,21 @@ func (m *Model) renderDetail(w int) string {
 		b.WriteString(m.withImages(m.markdown(md, w), w, imageNo) + "\n")
 	}
 	if n := len(imageNo); n > 0 {
-		b.WriteString(m.st.dim.Render(fmt.Sprintf("画像 %d 件（space i で全画面表示）", n)) + "\n")
+		b.WriteString(m.st.dim.Render(tDetailImages.N(l, n, n)) + "\n")
 	}
 	if !local && (len(d.Attachments) > 0 || active) {
-		b.WriteString("\n" + m.st.sectionHeader.Render(fmt.Sprintf("添付ファイル (%d)", len(d.Attachments))) + "\n")
+		b.WriteString("\n" + m.st.sectionHeader.Render(tDetailAttachments.F(l, len(d.Attachments))) + "\n")
 		for i, a := range d.Attachments {
-			kind := "[ファイル]"
+			kind := tDetailFile.In(l)
 			if a.IsImage {
-				kind = "[画像]"
+				kind = tDetailImage.In(l)
 			}
 			text := kind + " " + a.Name
 			if sz := formatSize(a.Size); sz != "" {
 				text += "  " + m.st.dim.Render(sz)
 			}
 			if a.LocalPath != "" {
-				text += m.st.dim.Render("  ✓保存済み")
+				text += m.st.dim.Render(tDetailSaved.In(l))
 			}
 			if localgid.IsLocal(a.GID) {
 				text += " ↑"
@@ -997,7 +1020,7 @@ func (m *Model) renderDetail(w int) string {
 			row(item(itemAttachment, i), ansi.Truncate(text, w, "…"))
 		}
 		if active {
-			row(item(itemAddAttachment, 0), m.st.dim.Render("＋ ファイルを添付"))
+			row(item(itemAddAttachment, 0), m.st.dim.Render(tDetailAttach.In(l)))
 		}
 	}
 
@@ -1005,9 +1028,9 @@ func (m *Model) renderDetail(w int) string {
 	// (Asana) when there is some.
 	anchored := m.detailAnchored()
 	if len(d.Subtasks) > 0 || active {
-		heading := fmt.Sprintf("サブタスク (%d)", len(d.Subtasks))
+		heading := tDetailSubtasks.F(l, len(d.Subtasks))
 		if anchored != nil {
-			heading = fmt.Sprintf("サブタスク (Asana) %d", len(d.Subtasks))
+			heading = tDetailSubtasksA.F(l, len(d.Subtasks))
 		}
 		b.WriteString("\n" + m.st.sectionHeader.Render(heading) + "\n")
 		for i, s := range d.Subtasks {
@@ -1023,7 +1046,7 @@ func (m *Model) renderDetail(w int) string {
 				text += "  " + m.st.dim.Render(s.Assignee.Name)
 			}
 			if s.DueOn != "" {
-				text += "  " + m.st.dim.Render(shortDue(s.DueOn, m.deps.Now()))
+				text += "  " + m.st.dim.Render(shortDue(l, s.DueOn, m.deps.Now()))
 			}
 			if s.Pending && !s.Place.IsDesk() {
 				text += " " + markPending
@@ -1031,7 +1054,7 @@ func (m *Model) renderDetail(w int) string {
 			row(item(itemSubtask, i), ansi.Truncate(text, w, "…"))
 		}
 		if active {
-			row(item(itemAddSubtask, 0), m.st.dim.Render("＋ サブタスクを追加"))
+			row(item(itemAddSubtask, 0), m.st.dim.Render(tDetailAddSubtask.In(l)))
 		}
 	}
 	if anchored != nil {
@@ -1048,8 +1071,8 @@ func (m *Model) renderDetail(w int) string {
 		kind, add itemKind
 		addLabel  string
 	}{
-		{"待っているタスク", d.Dependencies, itemDependency, itemAddDependency, "＋ 待つタスクを追加（依存関係）"},
-		{"待たれているタスク", d.Dependents, itemDependent, itemAddDependent, "＋ このタスクを待つタスクを追加"},
+		{tDetailWaitingOn.In(l), d.Dependencies, itemDependency, itemAddDependency, tDetailAddWaitingOn.In(l)},
+		{tDetailWaitedBy.In(l), d.Dependents, itemDependent, itemAddDependent, tDetailAddWaitedBy.In(l)},
 	} {
 		if local {
 			break
@@ -1075,13 +1098,13 @@ func (m *Model) renderDetail(w int) string {
 		}
 	}
 	if len(comments) > 0 || active {
-		heading := fmt.Sprintf("コメント (%d)", len(comments))
+		heading := tDetailComments.F(l, len(comments))
 		if anchored != nil {
-			heading = fmt.Sprintf("コメント (Asana) %d", len(comments))
+			heading = tDetailCommentsA.F(l, len(comments))
 		}
 		b.WriteString("\n" + m.st.sectionHeader.Render(heading) + "\n")
 		if active {
-			row(item(itemAddComment, 0), m.st.dim.Render("＋ コメントを書く（エディタ）"))
+			row(item(itemAddComment, 0), m.st.dim.Render(tDetailAddComment.In(l)))
 		}
 	}
 	switch {
@@ -1090,7 +1113,8 @@ func (m *Model) renderDetail(w int) string {
 		shown := comments
 		if !m.zoom && len(comments) > sidePaneComments {
 			shown = comments[len(comments)-sidePaneComments:]
-			b.WriteString(m.st.dim.Render(fmt.Sprintf("… 古いコメント %d 件（z で全部表示）", len(comments)-len(shown))) + "\n")
+			older := len(comments) - len(shown)
+			b.WriteString(m.st.dim.Render(tDetailOlder.N(l, older, older)) + "\n")
 		}
 		rule := m.st.dim.Render(strings.Repeat("─", max(1, w)))
 		for i, c := range shown {
@@ -1102,15 +1126,15 @@ func (m *Model) renderDetail(w int) string {
 				who = c.CreatedBy.Name
 			}
 			if local { // who wrote it on the desk (tui, mcp:…)
-				who = format.DeskActor(who)
+				who = format.DeskActor(m.lang, who)
 			}
-			meta := m.st.headerScope.Render(who) + "  " + m.st.dim.Render(commentTime(c.CreatedAt, m.deps.Now()))
+			meta := m.st.headerScope.Render(who) + "  " + m.st.dim.Render(commentTime(l, c.CreatedAt, m.deps.Now()))
 			if c.Pending {
-				meta += "  " + m.st.today.Render("（未送信）")
+				meta += "  " + m.st.today.Render(tDetailUnsent.In(l))
 			}
 			if idx := storyIndex(d.Stories, c.GID); active && idx >= 0 && m.isMyComment(c) {
 				// my own comment: enter rewrites or deletes it
-				row(item(itemComment, idx), meta+m.st.dim.Render("  （enter で編集・削除）"))
+				row(item(itemComment, idx), meta+m.st.dim.Render(tDetailEditComment.In(l)))
 			} else {
 				b.WriteString(meta + "\n")
 			}
@@ -1125,7 +1149,7 @@ func (m *Model) renderDetail(w int) string {
 			}
 		}
 	case d.DetailsFetchedAt == "" && !local:
-		b.WriteString(m.st.dim.Width(w).Render("コメントは未取得です（オンライン時に自動で取得します）") + "\n")
+		b.WriteString(m.st.dim.Width(w).Render(tDetailNoComments.In(l)) + "\n")
 	}
 	if anchored != nil {
 		b.WriteString(m.anchoredThreadSection(*anchored, w))
@@ -1141,8 +1165,9 @@ func indentLines(s string, n int) string {
 // sidePaneComments is how many of the latest comments the (unzoomed) detail pane shows.
 const sidePaneComments = 3
 
-// commentTime formats a comment timestamp: "今日 14:03", "11/02 09:15" or "2024/03/01 09:15".
-func commentTime(s string, now time.Time) string {
+// commentTime formats a comment timestamp: "今日 14:03" (Today 14:03), "11/02 09:15" or
+// "2024/03/01 09:15".
+func commentTime(l i18n.Lang, s string, now time.Time) string {
 	t, err := time.Parse(time.RFC3339, s)
 	if err != nil {
 		return s
@@ -1150,7 +1175,7 @@ func commentTime(s string, now time.Time) string {
 	t = t.Local()
 	switch {
 	case t.Format(time.DateOnly) == now.Format(time.DateOnly):
-		return "今日 " + t.Format("15:04")
+		return tTodayAt.F(l, t.Format("15:04"))
 	case t.Year() == now.Year():
 		return t.Format("01/02 15:04")
 	}
@@ -1159,9 +1184,9 @@ func commentTime(s string, now time.Time) string {
 
 // --- formatting ---
 
-var weekdays = [...]string{"日", "月", "火", "水", "木", "金", "土"}
-
-func shortDue(dueOn string, now time.Time) string {
+// shortDue is a due date in a few columns: Today, Tomorrow, a weekday within the week,
+// "1/2" or "06/1/2".
+func shortDue(l i18n.Lang, dueOn string, now time.Time) string {
 	if dueOn == "" {
 		return ""
 	}
@@ -1172,13 +1197,13 @@ func shortDue(dueOn string, now time.Time) string {
 	today, _ := time.Parse(time.DateOnly, now.Format(time.DateOnly))
 	switch days := int(d.Sub(today).Hours() / 24); {
 	case days == 0:
-		return "今日"
+		return tToday.In(l)
 	case days == 1:
-		return "明日"
+		return tTomorrow.In(l)
 	case days == -1:
-		return "昨日"
+		return tYesterday.In(l)
 	case days > 1 && days < 7:
-		return weekdays[d.Weekday()] + "曜"
+		return tWeekday.F(l, i18n.Weekday(l, d.Weekday()))
 	}
 	if d.Year() != now.Year() {
 		return d.Format("06/1/2")
@@ -1186,15 +1211,17 @@ func shortDue(dueOn string, now time.Time) string {
 	return d.Format("1/2")
 }
 
-func longDue(dueOn, dueAt string) string {
+// longDue is a due date with its weekday: "2026/11/20(金)" / "2026/11/20(Fri)", and the
+// time when it has one.
+func longDue(l i18n.Lang, dueOn, dueAt string) string {
 	if dueAt != "" {
 		if t, err := time.Parse(time.RFC3339, dueAt); err == nil {
 			t = t.Local()
-			return t.Format("2006/01/02") + "(" + weekdays[t.Weekday()] + ") " + t.Format("15:04")
+			return t.Format("2006/01/02") + "(" + i18n.Weekday(l, t.Weekday()) + ") " + t.Format("15:04")
 		}
 	}
 	if d, err := time.Parse(time.DateOnly, dueOn); err == nil {
-		return d.Format("2006/01/02") + "(" + weekdays[d.Weekday()] + ")"
+		return d.Format("2006/01/02") + "(" + i18n.Weekday(l, d.Weekday()) + ")"
 	}
 	return dueOn
 }

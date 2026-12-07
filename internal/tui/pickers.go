@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -30,10 +31,10 @@ func (m *Model) openDuePicker() tea.Cmd {
 	if t == nil {
 		return nil
 	}
-	p := &picker{kind: pickDue, title: "期日（" + truncateRunes(t.Name, 30) + "）", task: *t, items: dueItems(m.deps.Now())}
+	p := &picker{kind: pickDue, title: tDueTitle.F(m.lang, truncateRunes(t.Name, 30)), task: *t, items: dueItems(m.lang, m.deps.Now())}
 	for i, item := range p.items {
 		if item.value == t.DueOn && item.value != "?" {
-			p.items[i].hint = "現在"
+			p.items[i].hint = tCurrent.In(m.lang)
 			p.cursor = i
 		}
 	}
@@ -43,10 +44,10 @@ func (m *Model) openDuePicker() tea.Cmd {
 
 // dueItems are the choices of the due date picker: common dates, "日付を入力…" (value "?")
 // and "期日なし" (value "").
-func dueItems(now time.Time) []pickerItem {
+func dueItems(l i18n.Lang, now time.Time) []pickerItem {
 	day := func(d time.Time) string { return d.Format(time.DateOnly) }
-	label := func(name string, d time.Time) string {
-		return padRight(name, 12) + fmt.Sprintf("%s(%s)", d.Format("1/2"), weekdays[d.Weekday()])
+	label := func(name i18n.Text, d time.Time) string {
+		return padRight(name.In(l), 12) + fmt.Sprintf("%s(%s)", d.Format("1/2"), i18n.Weekday(l, d.Weekday()))
 	}
 	saturday := now.AddDate(0, 0, (int(time.Saturday)-int(now.Weekday())+7)%7)
 	monday := now.AddDate(0, 0, (int(time.Monday)-int(now.Weekday())+7)%7)
@@ -54,22 +55,22 @@ func dueItems(now time.Time) []pickerItem {
 		monday = monday.AddDate(0, 0, 7)
 	}
 	options := []struct {
-		name string
+		name i18n.Text
 		d    time.Time
 	}{
-		{"今日", now}, {"明日", now.AddDate(0, 0, 1)}, {"明後日", now.AddDate(0, 0, 2)},
-		{"今週末", saturday}, {"来週の月曜", monday}, {"1週間後", now.AddDate(0, 0, 7)},
-		{"2週間後", now.AddDate(0, 0, 14)}, {"1か月後", now.AddDate(0, 1, 0)},
+		{tDueToday, now}, {tDueTomorrow, now.AddDate(0, 0, 1)}, {tDueDayAfter, now.AddDate(0, 0, 2)},
+		{tDueWeekend, saturday}, {tDueNextMonday, monday}, {tDueInWeek, now.AddDate(0, 0, 7)},
+		{tDueIn2Weeks, now.AddDate(0, 0, 14)}, {tDueInMonth, now.AddDate(0, 1, 0)},
 	}
 	var items []pickerItem
 	for _, o := range options {
 		items = append(items, pickerItem{label: label(o.name, o.d), value: day(o.d)})
 	}
-	return append(items, pickerItem{label: "日付を入力…", value: "?"}, pickerItem{label: "期日なし", value: ""})
+	return append(items, pickerItem{label: tDueType.In(l), value: "?"}, pickerItem{label: tDueNone.In(l), value: ""})
 }
 
 func (m *Model) setDue(t readmodel.TaskSummary, due string) tea.Cmd {
-	status := "期日を " + longDue(due, "") + " にしました"
+	status := "期日を " + longDue(m.lang, due, "") + " にしました"
 	if due == "" {
 		status = "期日をなしにしました: " + t.Name
 	}
@@ -103,7 +104,7 @@ func (m *Model) submitDue(input string) tea.Cmd {
 func (m *Model) openFilterPicker() tea.Cmd {
 	p := &picker{kind: pickFilter, title: "絞り込み", cursor: int(m.list.filter)}
 	for f := range filterCount {
-		item := pickerItem{label: f.String(), value: fmt.Sprint(int(f))}
+		item := pickerItem{label: f.Label(m.lang), value: fmt.Sprint(int(f))}
 		if f == m.list.filter {
 			item.hint = "現在"
 		}

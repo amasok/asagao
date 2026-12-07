@@ -1,0 +1,605 @@
+package archtest
+
+// Checks of the pairs of text (i18n.New / NewN, Issue #184, design.md 3.3): every pair has
+// both languages and the same arguments in both, each package that makes pairs is
+// imported here (so its pairs are registered when this test runs), pairs are made only in
+// package variable declarations, the calls of F, N and i18n.Errorf give as many arguments
+// as the text takes, and the packages that have moved write no Japanese outside pairs.
+
+import (
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/amasok/asagao/internal/i18n"
+	// Every package that makes pairs is imported here, blank (TestTextPackagesAreImported).
+	_ "github.com/amasok/asagao/internal/agentask"
+	_ "github.com/amasok/asagao/internal/app"
+	_ "github.com/amasok/asagao/internal/asana/model"
+	_ "github.com/amasok/asagao/internal/auth"
+	_ "github.com/amasok/asagao/internal/auth/tokenstore"
+	_ "github.com/amasok/asagao/internal/browser"
+	_ "github.com/amasok/asagao/internal/cli"
+	_ "github.com/amasok/asagao/internal/config"
+	_ "github.com/amasok/asagao/internal/dates"
+	_ "github.com/amasok/asagao/internal/domain/desk"
+	_ "github.com/amasok/asagao/internal/domain/outbox"
+	_ "github.com/amasok/asagao/internal/domain/project"
+	_ "github.com/amasok/asagao/internal/domain/pullreq"
+	_ "github.com/amasok/asagao/internal/domain/tag"
+	_ "github.com/amasok/asagao/internal/domain/task"
+	_ "github.com/amasok/asagao/internal/domain/timetrack"
+	_ "github.com/amasok/asagao/internal/ghsync"
+	_ "github.com/amasok/asagao/internal/github"
+	_ "github.com/amasok/asagao/internal/gitrepo"
+	_ "github.com/amasok/asagao/internal/imageview"
+	_ "github.com/amasok/asagao/internal/privfile"
+	_ "github.com/amasok/asagao/internal/readmodel"
+	_ "github.com/amasok/asagao/internal/repoctx"
+	_ "github.com/amasok/asagao/internal/richtext"
+	_ "github.com/amasok/asagao/internal/store"
+	_ "github.com/amasok/asagao/internal/sync"
+	_ "github.com/amasok/asagao/internal/tui"
+	_ "github.com/amasok/asagao/internal/ui/format"
+	_ "github.com/amasok/asagao/internal/wire"
+)
+
+const i18nPath = modulePath + "internal/i18n"
+
+// japaneseAllowed are the Japanese words that English may quote and that a moved package
+// may write outside pairs (design.md chapter 5): names of data (the default desk project,
+// the roles of redact, the name of a copy) and words read as input (tui/edit.go).
+var japaneseAllowed = []string{
+	"作業メモ", "自分", "担当者", "のコピー", // names of data
+	"未完了", "完了", // input words, both languages (未完了 before 完了: it contains it)
+}
+
+// inputWords are, per package, the Japanese words it reads as input (in either language)
+// and so may write as a whole string literal (only as the whole literal, only in that
+// package, and not in English pairs): relative dates, units of a duration, and other names
+// of the approval statuses. The same words are display words elsewhere, so they are not
+// allowed in other packages.
+var inputWords = map[string][]string{
+	"internal/dates":            {"今日", "明日", "明後日", "昨日"},
+	"internal/domain/timetrack": {"時間", "分"},
+	"internal/domain/task":      {"承認", "却下する", "修正依頼"},
+	// Not input but values of the JSON output, kept in every language (design.md 10.4): the
+	// role words of redact and the count of people it leaves.
+	"internal/readmodel": {"フォロワー", "書いた人", "作成者", "レビュアー", " 人"},
+	// Not input but the form of the editable Markdown, kept in every language: the alt text
+	// of an image (![画像](asana:GID)), as the editors and MCP's tools write it.
+	"internal/richtext": {"画像"},
+	// The names of a GitHub Project's date field that is an item's due date (dueNames), and
+	// the full-width signs quick add reads (and their escapes).
+	"internal/app": {"期日", "締め切り", "＠", "＃", `\＠`, `\＃`},
+}
+
+// noJapanesePackages are the packages whose text has all moved to pairs: they may write a
+// Japanese string literal only as an argument of i18n.New / NewN, one of japaneseAllowed,
+// or one of inputWords. Each stage of the change adds the packages it finished.
+var noJapanesePackages = []string{
+	"internal/dates",
+	"internal/domain/capability", "internal/domain/commitref", "internal/domain/desk",
+	"internal/domain/gid", "internal/domain/outbox", "internal/domain/plan",
+	"internal/domain/project", "internal/domain/pullreq", "internal/domain/rich",
+	"internal/domain/tag", "internal/domain/task", "internal/domain/timetrack",
+	"internal/readmodel", "internal/store",
+	// stage 4: the other adapters
+	"internal/agentask", "internal/asana", "internal/asana/model", "internal/auth",
+	"internal/auth/tokenstore", "internal/browser", "internal/config", "internal/ghsync",
+	"internal/github", "internal/github/model", "internal/gitrepo", "internal/imageview",
+	"internal/privfile", "internal/repoctx", "internal/richtext", "internal/sync",
+	"internal/wire",
+	// stage 5: the use cases
+	"internal/app",
+	// stage 6: the display names
+	"internal/ui/format",
+}
+
+func TestTextsHaveBothLanguages(t *testing.T) {
+	report(t, i18n.Problems(japaneseAllowed...), "pairs of text with a mistake (internal/i18n, design.md 3.3):")
+}
+
+func TestTextPackagesAreImported(t *testing.T) {
+	g := loadModule(t)
+	fset := token.NewFileSet()
+	self, err := parser.ParseFile(fset, "texts_test.go", nil, parser.ImportsOnly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	imported := map[string]bool{}
+	for _, imp := range self.Imports {
+		if imp.Name != nil && imp.Name.Name == "_" {
+			path, _ := strconv.Unquote(imp.Path.Value)
+			imported[strings.TrimPrefix(path, modulePath)] = true
+		}
+	}
+	var missing []string
+	for _, p := range g.packages() {
+		if p == "internal/i18n" || imported[p] {
+			continue
+		}
+		for _, f := range parsePackage(t, fset, g, p) {
+			if makesTexts(f) {
+				missing = append(missing, p)
+				break
+			}
+		}
+	}
+	report(t, missing, "packages that make pairs of text but are not imported (blank) in archtest/texts_test.go, so their pairs are not checked:")
+}
+
+func TestTextsAreMadeInPackageVars(t *testing.T) {
+	g := loadModule(t)
+	fset := token.NewFileSet()
+	var bad []string
+	for _, p := range g.packages() {
+		for _, f := range parsePackage(t, fset, g, p) {
+			bad = append(bad, textsOutsideVars(fset, f)...)
+		}
+	}
+	dirs, err := testFiles(g.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, files := range dirs {
+		for _, tf := range files {
+			bad = append(bad, textsOutsideVars(fset, tf.f)...)
+		}
+	}
+	report(t, bad, "i18n.New / NewN called outside a package variable declaration (each call adds to the registry, design.md 3.3):")
+}
+
+func TestTextCallsGiveTheirArguments(t *testing.T) {
+	g := loadModule(t)
+	fset := token.NewFileSet()
+	var bad []string
+	for _, p := range g.packages() {
+		files := parsePackage(t, fset, g, p)
+		texts := map[string]string{}
+		for _, f := range files {
+			for name, format := range textDecls(f) {
+				texts[name] = format
+			}
+		}
+		for _, f := range files {
+			bad = append(bad, textCallProblems(fset, f, texts)...)
+		}
+	}
+	report(t, bad, "calls of a pair's F / N or i18n.Errorf whose arguments differ from what the text takes:")
+}
+
+func TestMovedPackagesWriteNoJapanese(t *testing.T) {
+	g := loadModule(t)
+	fset := token.NewFileSet()
+	var bad []string
+	for _, p := range noJapanesePackages {
+		if g.pkgs[p] == nil {
+			bad = append(bad, p+": no such package (noJapanesePackages)")
+			continue
+		}
+		for _, f := range parsePackage(t, fset, g, p) {
+			bad = append(bad, japaneseLiterals(fset, withoutVars(f, frozenVars[p]), inputWords[p])...)
+		}
+	}
+	report(t, bad, "Japanese string literals outside i18n.New / NewN in a package that has moved to pairs (write them as a pair):")
+}
+
+// frozenVars are, per package, the package variables whose literals are history that must
+// not change, and so are not checked: the store's migrations (an applied migration is
+// never edited; one matches a reason stored in Japanese by older versions).
+var frozenVars = map[string][]string{
+	"internal/store": {"migrations"},
+}
+
+// withoutVars is f without the declarations of the package variables named in names (a
+// shallow copy: f itself is not changed).
+func withoutVars(f *ast.File, names []string) *ast.File {
+	if len(names) == 0 {
+		return f
+	}
+	out := *f
+	out.Decls = nil
+	for _, d := range f.Decls {
+		if gd, ok := d.(*ast.GenDecl); ok && gd.Tok == token.VAR && declaresAny(gd, names) {
+			continue
+		}
+		out.Decls = append(out.Decls, d)
+	}
+	return &out
+}
+
+func declaresAny(gd *ast.GenDecl, names []string) bool {
+	for _, spec := range gd.Specs {
+		for _, n := range spec.(*ast.ValueSpec).Names {
+			if slices.Contains(names, n.Name) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// parsePackage parses the non-test files of p, file names relative to the module.
+func parsePackage(t *testing.T, fset *token.FileSet, g *graph, p string) []*ast.File {
+	t.Helper()
+	var out []*ast.File
+	for _, name := range g.pkgs[p].files {
+		path := filepath.Join(g.pkgs[p].dir, name)
+		f, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
+// i18nName is the name f gives internal/i18n ("" when f does not import it, or imports
+// it with a dot or blank).
+func i18nName(f *ast.File) string {
+	for _, imp := range f.Imports {
+		path, _ := strconv.Unquote(imp.Path.Value)
+		if path != i18nPath {
+			continue
+		}
+		if imp.Name == nil {
+			return "i18n"
+		}
+		if imp.Name.Name == "_" || imp.Name.Name == "." {
+			return ""
+		}
+		return imp.Name.Name
+	}
+	return ""
+}
+
+// isI18nCall reports whether call is name.fn(...) for one of fns, name being the package.
+func isI18nCall(call *ast.CallExpr, name string, fns ...string) (string, bool) {
+	if name == "" {
+		return "", false
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return "", false
+	}
+	id, ok := sel.X.(*ast.Ident)
+	if !ok || id.Name != name || !slices.Contains(fns, sel.Sel.Name) {
+		return "", false
+	}
+	return sel.Sel.Name, true
+}
+
+// makesTexts reports whether f uses i18n.New or NewN at all (whatever the arguments).
+func makesTexts(f *ast.File) bool {
+	name := i18nName(f)
+	if name == "" {
+		return false
+	}
+	found := false
+	ast.Inspect(f, func(n ast.Node) bool {
+		if sel, ok := n.(*ast.SelectorExpr); ok {
+			if id, ok := sel.X.(*ast.Ident); ok && id.Name == name && (sel.Sel.Name == "New" || sel.Sel.Name == "NewN") {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
+}
+
+// i18nDotImport returns "file:line: dot import of internal/i18n" when f imports it with a
+// dot: its New and SetDefault could not be told from other names, so it is not allowed.
+func i18nDotImport(fset *token.FileSet, f *ast.File) []string {
+	for _, imp := range f.Imports {
+		path, _ := strconv.Unquote(imp.Path.Value)
+		if path == i18nPath && imp.Name != nil && imp.Name.Name == "." {
+			return []string{where(fset, imp.Pos()) + ": dot import of internal/i18n"}
+		}
+	}
+	return nil
+}
+
+func where(fset *token.FileSet, pos token.Pos) string {
+	p := fset.Position(pos)
+	return fmt.Sprintf("%s:%d", relPath(p.Filename), p.Line)
+}
+
+// relPath shortens a path to start at internal/ or cmd/ when it can.
+func relPath(path string) string {
+	path = filepath.ToSlash(path)
+	for _, top := range []string{"/internal/", "/cmd/"} {
+		if i := strings.LastIndex(path, top); i >= 0 {
+			return path[i+1:]
+		}
+	}
+	return path
+}
+
+// textsOutsideVars returns "file:line: i18n.New" for each use of New / NewN that is not the
+// call in the value of a package-level var declaration (a call in a function, or the
+// function taken as a value), and a dot import of i18n.
+func textsOutsideVars(fset *token.FileSet, f *ast.File) []string {
+	if dot := i18nDotImport(fset, f); dot != nil {
+		return dot
+	}
+	name := i18nName(f)
+	if name == "" {
+		return nil
+	}
+	allowed := map[ast.Expr]bool{} // the i18n.New of the allowed calls
+	for _, d := range f.Decls {
+		gd, ok := d.(*ast.GenDecl)
+		if !ok || gd.Tok != token.VAR {
+			continue
+		}
+		for _, spec := range gd.Specs {
+			for _, v := range spec.(*ast.ValueSpec).Values {
+				if call, ok := v.(*ast.CallExpr); ok {
+					allowed[call.Fun] = true
+				}
+			}
+		}
+	}
+	var out []string
+	ast.Inspect(f, func(n ast.Node) bool {
+		sel, ok := n.(*ast.SelectorExpr)
+		if !ok || allowed[sel] {
+			return true
+		}
+		if id, ok := sel.X.(*ast.Ident); ok && id.Name == name && (sel.Sel.Name == "New" || sel.Sel.Name == "NewN") {
+			out = append(out, where(fset, sel.Pos())+": "+name+"."+sel.Sel.Name)
+		}
+		return true
+	})
+	return out
+}
+
+// textDecls returns, for each package-level var of f made with New / NewN, its Japanese
+// text (when it is written as a string literal, or literals joined with +).
+func textDecls(f *ast.File) map[string]string {
+	name := i18nName(f)
+	out := map[string]string{}
+	if name == "" {
+		return out
+	}
+	for _, d := range f.Decls {
+		gd, ok := d.(*ast.GenDecl)
+		if !ok || gd.Tok != token.VAR {
+			continue
+		}
+		for _, spec := range gd.Specs {
+			vs := spec.(*ast.ValueSpec)
+			for i, v := range vs.Values {
+				call, ok := v.(*ast.CallExpr)
+				if !ok || i >= len(vs.Names) || len(call.Args) == 0 {
+					continue
+				}
+				if _, ok := isI18nCall(call, name, "New", "NewN"); !ok {
+					continue
+				}
+				if s, ok := stringValue(call.Args[0]); ok {
+					out[vs.Names[i].Name] = s
+				}
+			}
+		}
+	}
+	return out
+}
+
+// stringValue reads a string literal, or literals joined with +.
+func stringValue(e ast.Expr) (string, bool) {
+	switch e := e.(type) {
+	case *ast.BasicLit:
+		if e.Kind != token.STRING {
+			return "", false
+		}
+		s, err := strconv.Unquote(e.Value)
+		return s, err == nil
+	case *ast.BinaryExpr:
+		if e.Op != token.ADD {
+			return "", false
+		}
+		x, ok1 := stringValue(e.X)
+		y, ok2 := stringValue(e.Y)
+		return x + y, ok1 && ok2
+	case *ast.ParenExpr:
+		return stringValue(e.X)
+	}
+	return "", false
+}
+
+// textCallProblems checks the calls in f of t.F(l, args...), t.N(l, n, args...) and
+// i18n.Errorf(t, args...) where t is one of texts (the package's pairs, by name): the
+// number of args must be what the text takes. A call that spreads a slice (args...) is not
+// checked.
+func textCallProblems(fset *token.FileSet, f *ast.File, texts map[string]string) []string {
+	name := i18nName(f)
+	var out []string
+	ast.Inspect(f, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok || call.Ellipsis.IsValid() {
+			return true
+		}
+		var text string
+		var args int
+		if _, ok := isI18nCall(call, name, "Errorf"); ok {
+			if len(call.Args) == 0 {
+				return true
+			}
+			id, ok := call.Args[0].(*ast.Ident)
+			if !ok {
+				return true
+			}
+			text, args = id.Name, len(call.Args)-1
+		} else if sel, ok := call.Fun.(*ast.SelectorExpr); ok && (sel.Sel.Name == "F" || sel.Sel.Name == "N") {
+			id, ok := sel.X.(*ast.Ident)
+			if !ok {
+				return true
+			}
+			skip := 1 // the language
+			if sel.Sel.Name == "N" {
+				skip = 2 // and the count
+			}
+			if len(call.Args) < skip {
+				return true
+			}
+			text, args = id.Name, len(call.Args)-skip
+		} else {
+			return true
+		}
+		format, ok := texts[text]
+		if !ok {
+			return true
+		}
+		if want := i18n.ArgCount(format); want != args {
+			out = append(out, fmt.Sprintf("%s: %s takes %d arguments, given %d", where(fset, call.Pos()), text, want, args))
+		}
+		return true
+	})
+	return out
+}
+
+// japaneseLiterals returns "file:line: "…"" for each string literal of f with Japanese
+// (outside japaneseAllowed) that is not an argument of i18n.New / NewN, nor one of words
+// (the input words of f's package) as a whole.
+func japaneseLiterals(fset *token.FileSet, f *ast.File, words []string) []string {
+	name := i18nName(f)
+	inText := map[*ast.BasicLit]bool{}
+	ast.Inspect(f, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		if _, ok := isI18nCall(call, name, "New", "NewN"); ok {
+			for _, a := range call.Args {
+				ast.Inspect(a, func(n ast.Node) bool {
+					if lit, ok := n.(*ast.BasicLit); ok {
+						inText[lit] = true
+					}
+					return true
+				})
+			}
+		}
+		return true
+	})
+	var out []string
+	ast.Inspect(f, func(n ast.Node) bool {
+		lit, ok := n.(*ast.BasicLit)
+		if !ok || lit.Kind != token.STRING || inText[lit] {
+			return true
+		}
+		s, err := strconv.Unquote(lit.Value)
+		if err != nil || slices.Contains(words, s) {
+			return true
+		}
+		for _, w := range japaneseAllowed {
+			s = strings.ReplaceAll(s, w, "")
+		}
+		if i18n.HasJapanese(s) {
+			out = append(out, where(fset, lit.Pos())+": "+lit.Value)
+		}
+		return true
+	})
+	return out
+}
+
+// The checkers find what they should in a sample file (the tables above are still empty,
+// so the tests over the module would pass with checkers that find nothing).
+func TestTextCheckers(t *testing.T) {
+	const src = `package x
+
+import (
+	"fmt"
+
+	t "github.com/amasok/asagao/internal/i18n"
+)
+
+var (
+	tOne  = t.New("%d 件", "%d items")
+	tTwo  = t.NewN("%[2]s の %[1]d 件", "%[1]d of %[2]s", "%[1]d of %[2]s")
+	tWrap = t.New("送れません: %w", "cannot send: " + "%w")
+	tOK   = t.New("作業メモ", "Notes")
+)
+
+var x, y = 1, t.New("a", "b")
+
+func f(l t.Lang, err error, args []any) {
+	_ = t.New("中", "inside") // made in a function
+	_ = tOne.F(l, 1)
+	_ = tOne.F(l)           // too few
+	_ = tTwo.N(l, 2, 2, "p")
+	_ = tTwo.N(l, 2, 2)     // too few
+	_ = t.Errorf(tWrap, err)
+	_ = t.Errorf(tWrap)     // too few
+	_ = tOne.F(l, args...)  // not checked
+	_ = fmt.Sprintf("同期 %s", "x") // Japanese outside a pair
+	_ = "作業メモ"           // allowed data name
+	_ = "完了"               // allowed input word
+	_ = tOK
+}
+`
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "/m/internal/x/x.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := textsOutsideVars(fset, f), []string{"internal/x/x.go:19: t.New"}; !slices.Equal(got, want) {
+		t.Errorf("textsOutsideVars = %q, want %q", got, want)
+	}
+
+	decls := textDecls(f)
+	wantDecls := map[string]string{"tOne": "%d 件", "tTwo": "%[2]s の %[1]d 件", "tWrap": "送れません: %w", "tOK": "作業メモ", "y": "a"}
+	if fmt.Sprint(decls) != fmt.Sprint(wantDecls) {
+		t.Errorf("textDecls = %v, want %v", decls, wantDecls)
+	}
+
+	gotCalls := textCallProblems(fset, f, decls)
+	wantCalls := []string{
+		"internal/x/x.go:21: tOne takes 1 arguments, given 0",
+		"internal/x/x.go:23: tTwo takes 2 arguments, given 1",
+		"internal/x/x.go:25: tWrap takes 1 arguments, given 0",
+	}
+	if !slices.Equal(gotCalls, wantCalls) {
+		t.Errorf("textCallProblems = %q, want %q", gotCalls, wantCalls)
+	}
+
+	gotLits := japaneseLiterals(fset, f, nil)
+	wantLits := []string{`internal/x/x.go:27: "同期 %s"`}
+	if !slices.Equal(gotLits, wantLits) {
+		t.Errorf("japaneseLiterals = %q, want %q", gotLits, wantLits)
+	}
+}
+
+// A file that does not import internal/i18n has no pairs: a method named F or New of
+// another type is not taken for one.
+func TestTextCheckersIgnoreOtherPackages(t *testing.T) {
+	const src = `package x
+
+type v struct{}
+
+func (v) F(int, ...any) string { return "" }
+
+var tOne = v{}
+
+func f() { _ = tOne.F(1) }
+`
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "x.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := textsOutsideVars(fset, f); got != nil {
+		t.Errorf("textsOutsideVars = %q", got)
+	}
+	if got := textCallProblems(fset, f, textDecls(f)); got != nil {
+		t.Errorf("textCallProblems = %q", got)
+	}
+}

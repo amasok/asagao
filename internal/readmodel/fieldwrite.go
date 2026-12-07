@@ -1,11 +1,11 @@
 package readmodel
 
-import "errors"
+import "github.com/amasok/asagao/internal/i18n"
 
 // ErrFieldConfirm refuses a change of custom fields written with a confirm token when
 // the token, or the values it was made from, are no longer the same (Issue #165): nothing
 // is written.
-var ErrFieldConfirm = errors.New("前か後が確かめたときと違います（誰かが変えたか、引数が違います）。dry_run からやり直してください")
+var ErrFieldConfirm = i18n.Errorf(tFieldConfirm)
 
 // FieldWrite is one custom field change of a task, for SetCustomFieldsLocal (Issue #165).
 type FieldWrite struct {
@@ -18,6 +18,9 @@ type FieldWrite struct {
 	// Append, when not "", appends this text (outbox.CleanAppend) to a text field's
 	// value as it is when written.
 	Append string
+	// Separator puts Append after the value: outbox.AppendSepNewline, or a space for
+	// anything else (Issue #187).
+	Separator string
 	// Confirmed: written with a confirm token. The field's value must be Expect (in the
 	// stored form) and the field must have no unsent change, else nothing is written
 	// (ErrFieldConfirm). The change queued is marked confirmed.

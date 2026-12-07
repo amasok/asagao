@@ -44,7 +44,7 @@ func (m *Model) boardColumns() []boardColumn {
 		tasks = append(tasks, *r.task)
 		refs = append(refs, r.task)
 	}
-	groups, bucket := projectGroups(m.currentScope(), m.list.grouping, tasks)
+	groups, bucket := projectGroups(m.lang, m.currentScope(), m.list.grouping, tasks)
 	cols := make([]boardColumn, len(groups))
 	for i, g := range groups {
 		cols[i].taskGroup = g
@@ -158,7 +158,7 @@ func (m *Model) renderBoard(w, h int) string {
 func (m *Model) renderBoardColumns(w, h int) string {
 	cols := m.boardColumns()
 	if len(cols) == 0 {
-		return m.pane("ボード", []string{m.st.dim.Render("セクションがありません")}, w, h, m.focus == paneList)
+		return m.pane(tPaneBoard.In(m.lang), []string{m.st.dim.Render(tBoardNoSection.In(m.lang))}, w, h, m.focus == paneList)
 	}
 	visible := clamp(w/minBoardColumn, 1, len(cols))
 	if m.board.col < m.board.colOffset {
@@ -190,7 +190,7 @@ func (m *Model) renderBoardColumns(w, h int) string {
 			lines = append(lines, m.cardLine(col.tasks[r], inner, today, i == m.board.col && r == m.board.row))
 		}
 		if len(col.tasks) == 0 {
-			lines = []string{m.st.dim.Render("（なし）")}
+			lines = []string{m.st.dim.Render(tBoardEmpty.In(m.lang))}
 		}
 		local := 0
 		for _, t := range col.tasks {
@@ -218,11 +218,11 @@ func (m *Model) cardLine(t *readmodel.TaskSummary, w int, today string, selected
 	if t.Completed {
 		check = "☑"
 	}
-	due := shortDue(t.DueOn, m.deps.Now())
+	due := shortDue(m.lang, t.DueOn, m.deps.Now())
 	name := t.Name + fieldBadges(t)
 	if t.GitHub != nil { // kind, number, title, assignees (ghprojects.go)
 		name = githubCardName(t)
-	} else if badges := format.TaskBadges(*t); badges != "" {
+	} else if badges := format.TaskBadges(m.lang, *t); badges != "" {
 		name = t.Name + " " + badges + fieldBadges(t)
 	}
 	if t.Pending && !t.Place.IsDesk() { // (never on the local-only: ⌂ is never sent)
@@ -360,7 +360,10 @@ const (
 
 type pickerItem struct {
 	label, value, hint string
-	checked            bool // pickTags: the task has this tag
+	// name: the plain name the label shows (an assignee's, without the mark of me), for
+	// what is said after the choice
+	name    string
+	checked bool // pickTags: the task has this tag
 	// header: a heading of the items below it; disabled: shown (with why, in hint) but not
 	// choosable. The cursor stops on neither.
 	header, disabled bool
@@ -398,6 +401,8 @@ type picker struct {
 	dependents bool
 	// bulk: the marked tasks the choice is for (pickSection, pickAssignee, pickDue; bulk.go)
 	bulk []readmodel.TaskSummary
+	// retitle says the title for n marked tasks (setBulk): when some leave the list
+	retitle func(n int) string
 	// fields: the custom fields to choose from (pickEditFields); groups: the groups
 	// (pickGroupValue); detail: the one task (pickEditFields without marks)
 	fields []readmodel.CustomFieldView
@@ -629,7 +634,7 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 		case pickMySection:
 			return m, m.moveMine(p.task, item.value, item.label)
 		case pickAssignee:
-			return m, m.assign(p.task, item.value, item.label)
+			return m, m.assign(p.task, item.value, item.name)
 		}
 	}
 	return m, nil
@@ -637,9 +642,9 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 
 func (m *Model) renderPicker(w, h int) string {
 	p := m.picker
-	help := "j/k 移動   enter 決定   esc 取り消し"
+	help := tPickerKeys.In(m.lang)
 	if p.note != "" {
-		help = p.note + "   esc 取り消し"
+		help = p.note + tPickerEsc.In(m.lang)
 	}
 	var lines []string
 	for _, b := range p.body {

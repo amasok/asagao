@@ -142,7 +142,7 @@ type SendToGitHubOutput struct {
 }
 
 func (s *Server) addGitHubSendTool(srv *mcp.Server) {
-	addTool(srv, &mcp.Tool{Name: "send_to_github", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false), OpenWorldHint: ptr(true)},
+	addTool(s, srv, &mcp.Tool{Name: "send_to_github", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false), OpenWorldHint: ptr(true)},
 		Description: "Send a local-only (desk:) task to a GitHub project (of the projects synced, that I may change) as a draft, or as an issue " +
 			"of issue_repo (one of the settings' [github] repos), where other people see it. Use it only when the user asks for it. " +
 			"Call it with dry_run: true first, show the user what would be sent (and what not), then call it again with the same arguments and " +
@@ -261,7 +261,7 @@ func (s *Server) sendToGitHubIn(ctx context.Context, _ *mcp.CallToolRequest, in 
 	}
 	out.Sent = !idgid.IsGitHubNew(out.TaskGID)
 	if rep.Result != nil {
-		out.Warnings = rep.Result.Warnings
+		out.Warnings = readmodel.WarningsIn(s.Lang, rep.Result.Warnings)
 	}
 	var note []string
 	if res.Already {
@@ -270,7 +270,7 @@ func (s *Server) sendToGitHubIn(ctx context.Context, _ *mcp.CallToolRequest, in 
 	if out.Sent {
 		note = append(note, fmt.Sprintf("sent to GitHub as %s; %s is no longer local-only, use %s from now on", out.TaskGID, in.GID, out.TaskGID))
 	} else {
-		note = append(note, app.GitHubPushNote(rep, s.App.GitHubViaGH()))
+		note = append(note, app.GitHubPushNote(s.Lang, rep, s.App.GitHubViaGH()))
 	}
 	if len(out.Kept) > 0 {
 		note = append(note, fmt.Sprintf("%d item(s) stay on this computer (kept_local); comments not sent go to a local-only memo task", len(out.Kept)))

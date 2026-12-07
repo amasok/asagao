@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/commitref"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -142,7 +143,7 @@ func (g *GitLink) apply(ctx context.Context, c GitCommit, ref commitref.Ref, dry
 	}
 	// The check above is again in the store's transaction with the writes: another process
 	// handling the same commit meanwhile (the hook and a scan) makes this one a no-op.
-	html, plain := g.Text.Comment(GitComment(c, act.Completed))
+	html, plain := g.Text.Comment(GitComment(i18n.Default(), c, act.Completed)) // written in the language of the moment
 	gid, added, err := g.Store.AddCommentOnceLocal(ctx, ref.TaskGID, marker, changes, plain, html, me, g.Clock())
 	if err != nil {
 		return act, err
@@ -156,17 +157,18 @@ func (g *GitLink) apply(ctx context.Context, c GitCommit, ref commitref.Ref, dry
 }
 
 // GitComment is the comment (Markdown) for commit c: what happened, the message in a code
-// block (so that it is not read as Markdown) and the marker.
-func GitComment(c GitCommit, completed bool) string {
+// block (so that it is not read as Markdown) and the marker. Its words are in l (once
+// written, the comment is Asana's data).
+func GitComment(l i18n.Lang, c GitCommit, completed bool) string {
 	var b strings.Builder
-	b.WriteString("コミット `" + shortSHA(c.SHA) + "`")
+	commit := "`" + shortSHA(c.SHA) + "`"
 	if repo := strings.TrimSpace(strings.Map(repoRune, c.Repo)); repo != "" { // in code: "my_repo" is not emphasis
-		b.WriteString(" (`" + repo + "`)")
+		commit += " (`" + repo + "`)"
 	}
 	if completed {
-		b.WriteString(" で完了にしました:\n\n")
+		b.WriteString(tGitCompleted.F(l, commit))
 	} else {
-		b.WriteString(" で言及されました:\n\n")
+		b.WriteString(tGitMentioned.F(l, commit))
 	}
 	msg := strings.Trim(c.Message, "\n")
 	fence := strings.Repeat("`", max(3, longestRun(msg, '`')+1))

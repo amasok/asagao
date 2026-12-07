@@ -3,13 +3,16 @@ package store
 import (
 	"context"
 	"strings"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
-// irreplaceable says what the store holds that a sync does not bring back: local-only
-// data (rows in a desk_* table other than desk_meta) or unsent changes (rows in outbox).
-// "" when it holds neither. Tables an older version does not have yet hold nothing.
-// It lives in a desk*.go file because it names the desk tables (archtest).
+// irreplaceable says (in i18n.Default()) what the store holds that a sync does not bring
+// back: local-only data (rows in a desk_* table other than desk_meta) or unsent changes
+// (rows in outbox). "" when it holds neither. Tables an older version does not have yet
+// hold nothing. It lives in a desk*.go file because it names the desk tables (archtest).
 func (s *Store) irreplaceable(ctx context.Context) (string, error) {
+	l := i18n.Default()
 	rows, err := s.db.QueryContext(ctx, `SELECT name FROM sqlite_master WHERE type = 'table'
 		AND (name = 'outbox' OR (name LIKE 'desk\_%' ESCAPE '\' AND name != 'desk_meta'))`)
 	if err != nil {
@@ -52,19 +55,21 @@ func (s *Store) irreplaceable(ctx context.Context) (string, error) {
 	}
 	var what []string
 	if desk {
-		what = append(what, "手元だけのデータ")
+		what = append(what, tKeptDesk.In(l))
 	}
 	if manual {
-		what = append(what, "手で結んだ・外した PR の結び付け")
+		what = append(what, tKeptManual.In(l))
 	}
 	if outbox {
-		what = append(what, "未送信の変更")
+		what = append(what, tKeptOutbox.In(l))
 	}
 	switch len(what) {
 	case 0:
 		return "", nil
 	case 1:
 		return what[0], nil
+	case 2:
+		return tKeptListTwo.F(l, what[0], what[1]), nil
 	}
-	return strings.Join(what[:len(what)-1], "・") + "と" + what[len(what)-1], nil
+	return tKeptListAll.F(l, what[0], what[1], what[2]), nil
 }

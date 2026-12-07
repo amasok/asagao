@@ -137,8 +137,9 @@ func (m *Model) rewriteComment(c readmodel.StoryView) tea.Cmd {
 	if c.HTMLText != "" {
 		md = strings.TrimSpace(richtext.ToEditableMarkdown(c.HTMLText))
 	}
+	template := commentTemplate(m.lang)
 	return func() tea.Msg {
-		path, err := writeTemp("asagao-comment-*.md", commentTemplate+md+"\n")
+		path, err := writeTemp("asagao-comment-*.md", template+md+"\n")
 		return commentReadyMsg{gid: m.detail.task.GID, story: c.GID, original: md, path: path, err: err}
 	}
 }

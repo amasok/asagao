@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -78,15 +79,15 @@ type CommentSendOutput struct {
 
 // The refusals of a send of a thread comment.
 var (
-	ErrCommentConfirm = worded(nil, "送る内容が確かめたときと違います (発言かアカウントが変わりました)。--dry-run からやり直してください",
+	ErrCommentConfirm = worded(nil, i18n.Errorf(tCommentConfirm),
 		"confirm does not match what would be sent now (the comment or the account changed since the dry run): dry_run again")
-	ErrAgentSendOff = worded(nil, "agent だけで Asana に送ることは設定で止められています ([local] agent_send = false)。利用者に TUI で送ってもらってください",
+	ErrAgentSendOff = worded(nil, i18n.Errorf(tAgentSendOff),
 		"sending to Asana without the user is turned off ([local] agent_send = false): ask the user to send it in the TUI (; then u)")
-	ErrNotOwnComment = worded(nil, "agent だけで送れるのは、自分の発言だけです",
+	ErrNotOwnComment = worded(nil, i18n.Errorf(tNotOwnComment),
 		"an agent sends by itself only its own thread comments")
-	ErrAnchorGone = worded(nil, "Asana のタスクが見つからないので送れません",
+	ErrAnchorGone = worded(nil, i18n.Errorf(tAnchorGone),
 		"the Asana task of this thread is not in the cache: it cannot be sent")
-	ErrNoMe = worded(nil, "ログインしているユーザーが分かりません。一度同期してから送ってください",
+	ErrNoMe = worded(nil, i18n.Errorf(tNoMe),
 		"the logged-in user is not known yet: sync once, then send")
 )
 
@@ -199,7 +200,7 @@ func (d *Desk) commentPreview(c readmodel.DeskCommentRow, name, me string, auto 
 	pv := &CommentSendPreview{GID: c.GID, TaskGID: c.TaskGID, TaskName: name, Author: c.CreatedBy, Head: string(head),
 		Lines: strings.Count(text, "\n") + 1, Text: text, State: c.SendState(), Confirm: commentConfirm(c, me, auto, d.By)}
 	if auto {
-		pv.Signature = desk.AsanaSignature(d.By)
+		pv.Signature = desk.AsanaSignature(i18n.Default(), d.By)
 	}
 	return pv
 }

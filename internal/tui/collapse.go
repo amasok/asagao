@@ -191,7 +191,7 @@ func (m *Model) sectionUnderCursor() (gid, name string) {
 func (m *Model) startRenameSection() tea.Cmd {
 	gid, name := m.sectionUnderCursor()
 	if gid == "" && m.sectionsNotGroups() && !m.inDetail() {
-		m.status = sectionsOnlyBySection
+		m.status = tSectionsOnlyBySection.In(m.lang)
 		return nil
 	}
 	if gid == "" {

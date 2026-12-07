@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/plan"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -182,7 +183,7 @@ func (s *Templates) InstantiateTask(ctx context.Context, tmpl model.TaskTemplate
 		name = tmpl.Name // always named, so that a dropped connection can be checked
 	}
 	if strings.TrimSpace(name) == "" {
-		return nil, errors.New("タスク名が空です")
+		return nil, i18n.Errorf(tTaskNameEmpty)
 	}
 	if !localgid.IsServer(tmpl.GID) || (tmpl.Project != nil && !localgid.IsServer(tmpl.Project.GID)) {
 		g := tmpl.GID
@@ -206,27 +207,26 @@ func (s *Templates) InstantiateTask(ctx context.Context, tmpl model.TaskTemplate
 		if notMade(ctx, err) {
 			return nil, err
 		}
-		return s.foundTask(ctx, tmpl.Project.GID, name, started, err,
-			"タスクが作られたか、まだ分かりません。次の同期の後にプロジェクトに無ければ、もう一度作ってください")
+		return s.foundTask(ctx, tmpl.Project.GID, name, started, err, &tMaybeTask)
 	}
 	job, done, err := s.waitJob(ctx, job, func(j *model.Job) bool { return j.NewTask != nil })
 	if err != nil {
 		// Asana took the job but asagao does not know what it made yet: look for it.
-		err = fmt.Errorf("%s: %w", jobAccepted, err)
+		err = i18n.Errorf(tJobAccepted, err)
 		if tmpl.Project == nil {
 			return nil, err
 		}
-		return s.foundTask(ctx, tmpl.Project.GID, name, started, err, "")
+		return s.foundTask(ctx, tmpl.Project.GID, name, started, err, nil)
 	}
 	if job.NewTask == nil {
-		return nil, jobError(job, "タスク")
+		return nil, jobError(job, tJobFailedTask, tJobNoTask)
 	}
 	made := &Made{GID: job.NewTask.GID, Name: name, Pending: !done}
 	if err := s.Details.FetchDetails(ctx, made.GID); err != nil && !isAttachmentsError(err) {
-		return made, fmt.Errorf("タスクは作られましたが、取り込めませんでした (次の同期で取り込みます): %w", err)
+		return made, i18n.Errorf(tTaskNotFetched, err)
 	}
 	if job.Status == model.JobFailed {
-		return made, jobError(job, "タスク")
+		return made, jobError(job, tJobFailedTask, tJobNoTask)
 	}
 	return made, nil
 }
@@ -238,7 +238,7 @@ func isAttachmentsError(err error) bool {
 
 // errNotInAsana refuses what names a gid Asana does not have (created offline and not
 // sent yet): nothing is asked of Asana for it.
-var errNotInAsana = errors.New("Asana にまだ無いもの (オフラインで作って、まだ送っていないもの) です")
+var errNotInAsana = i18n.Errorf(tNotInAsana)
 
 // notInAsana is the error for what (a project, a template) of gid g, which Asana does
 // not have: errNotInAsana for one created offline (a local gid), model.ErrNotAsanaGID
@@ -247,31 +247,28 @@ func notInAsana(what, g string) error {
 	if localgid.PlaceOf(g) != localgid.PlaceAsana {
 		return fmt.Errorf("%s %q: %w", what, g, model.ErrNotAsanaGID)
 	}
-	return fmt.Errorf("%s %q: %w", what, g, errNotInAsana)
+	return i18n.Errorf(tNamedNotInAsana, what, g, errNotInAsana)
 }
-
-// jobAccepted says that Asana took a job whose result is not known yet.
-const jobAccepted = "Asana は作る処理を受け付けましたが、できたものをまだ確かめられません。作り直さないでください (できたものは次の同期で取り込みます)"
 
 // foundTask looks for the task that a failed or unfinished instantiateTask may have made
 // (findMadeTask) and stores it, as Pending: the job's state is unknown, so the subtasks
 // may still be coming.
-func (s *Templates) foundTask(ctx context.Context, projectGID, name string, started time.Time, cause error, notFound string) (*Made, error) {
+func (s *Templates) foundTask(ctx context.Context, projectGID, name string, started time.Time, cause error, notFound *i18n.Text) (*Made, error) {
 	t, err := s.findMadeTask(ctx, projectGID, name, started, cause, notFound)
 	if err != nil {
 		return nil, err
 	}
 	made := &Made{GID: t.GID, Name: name, Pending: true}
 	if err := s.Details.FetchDetails(ctx, t.GID); err != nil && !isAttachmentsError(err) {
-		return made, fmt.Errorf("タスクは作られましたが、取り込めませんでした (次の同期で取り込みます): %w", err)
+		return made, i18n.Errorf(tTaskNotFetched, err)
 	}
 	return made, nil
 }
 
 // findMadeTask looks for the task of that name created in the project since started
 // (twice, projectSettle apart). Not found, it is not made again (that could make a
-// duplicate): the error is notFound wrapping cause (cause alone if notFound is "").
-func (s *Templates) findMadeTask(ctx context.Context, projectGID, name string, started time.Time, cause error, notFound string) (*model.Task, error) {
+// duplicate): the error is notFound wrapping cause (cause alone if notFound is nil).
+func (s *Templates) findMadeTask(ctx context.Context, projectGID, name string, started time.Time, cause error, notFound *i18n.Text) (*model.Task, error) {
 	for try := 0; try < 2; try++ {
 		if try > 0 {
 			if err := s.wait(ctx, projectSettle); err != nil {
@@ -281,20 +278,20 @@ func (s *Templates) findMadeTask(ctx context.Context, projectGID, name string, s
 		since := started.Add(s.API.ClockOffset()).Add(-clockSkew)
 		tasks, err := s.API.Tasks(ctx, model.TaskQuery{Project: projectGID, ModifiedSince: since})
 		if err != nil {
-			return nil, fmt.Errorf("タスクが作られたか確かめられませんでした (%v): %w", err, cause)
+			return nil, i18n.Errorf(tTaskUnchecked, err, cause)
 		}
 		t, m := pick(tasks, func(t model.Task) bool { return t.Name == name && !t.CreatedAt.Before(since) })
 		switch m {
 		case matched:
 			return &t, nil
 		case ambiguous:
-			return nil, fmt.Errorf("同じ名前のタスクが複数作られています。Asana で確認してください: %w", cause)
+			return nil, i18n.Errorf(tTasksAlike, cause)
 		}
 	}
-	if notFound == "" {
+	if notFound == nil {
 		return nil, cause
 	}
-	return nil, fmt.Errorf("%s: %w", notFound, cause)
+	return nil, i18n.Errorf(*notFound, cause)
 }
 
 // InstantiateProject makes a project from template tmpl (from ProjectTemplates) and
@@ -304,7 +301,7 @@ func (s *Templates) InstantiateProject(ctx context.Context, tmpl model.ProjectTe
 		return nil, ErrOffline
 	}
 	if strings.TrimSpace(in.Name) == "" {
-		return nil, errors.New("プロジェクト名が空です")
+		return nil, i18n.Errorf(tProjectNameEmpty)
 	}
 	dates, err := s.requestedDates(tmpl, in.Dates)
 	if err != nil {
@@ -328,7 +325,7 @@ func (s *Templates) DuplicateProject(ctx context.Context, projectGID, name, team
 		return nil, ErrOffline
 	}
 	if strings.TrimSpace(name) == "" {
-		return nil, errors.New("プロジェクト名が空です")
+		return nil, i18n.Errorf(tProjectNameEmpty)
 	}
 	return s.makeProject(ctx, name, "", func() (*model.Job, error) {
 		return s.API.DuplicateProject(ctx, projectGID, name, teamGID)
@@ -362,19 +359,19 @@ func (s *Templates) makeProject(ctx context.Context, name, feature string, start
 	job, done, err := s.waitJob(ctx, job, func(j *model.Job) bool { return j.NewProject != nil })
 	if err != nil {
 		// Asana took the job but asagao does not know what it made yet: look for it.
-		err = fmt.Errorf("%s: %w", jobAccepted, err)
-		p, err := s.Projects.findCreatedProject(ctx, ws, name, started, err, "")
+		err = i18n.Errorf(tJobAccepted, err)
+		p, err := s.Projects.findCreatedProject(ctx, ws, name, started, err, nil)
 		if err != nil {
 			return nil, err
 		}
 		return s.storeMadeProject(ctx, p.GID, name, true)
 	}
 	if job.NewProject == nil {
-		return nil, jobError(job, "プロジェクト")
+		return nil, jobError(job, tJobFailedProject, tJobNoProject)
 	}
 	made, err := s.storeMadeProject(ctx, job.NewProject.GID, name, !done)
 	if err == nil && job.Status == model.JobFailed {
-		err = jobError(job, "プロジェクト")
+		err = jobError(job, tJobFailedProject, tJobNoProject)
 	}
 	return made, err
 }
@@ -400,7 +397,7 @@ func (s *Templates) storeMadeProject(ctx context.Context, gid, name string, pend
 		}
 	}
 	if err != nil {
-		return made, fmt.Errorf("プロジェクトは作られましたが、取り込めませんでした (次の同期で取り込みます): %w", err)
+		return made, i18n.Errorf(tProjectNotFetched, err)
 	}
 	return made, nil
 }
@@ -415,7 +412,7 @@ func (s *Templates) waitJob(ctx context.Context, job *model.Job, has func(*model
 			if has(job) {
 				return job, false, nil
 			}
-			return nil, false, fmt.Errorf("%v たっても終わりませんでした", jobWait)
+			return nil, false, i18n.Errorf(tJobTimeout, jobWait)
 		}
 		if err := s.wait(ctx, pause); err != nil {
 			if has(job) {
@@ -430,7 +427,7 @@ func (s *Templates) waitJob(ctx context.Context, job *model.Job, has func(*model
 			if has(job) {
 				return job, false, nil // the rest is fetched by the next sync
 			}
-			return nil, false, fmt.Errorf("Asana の処理の状態を確かめられませんでした: %w", err)
+			return nil, false, i18n.Errorf(tJobUnchecked, err)
 		}
 		if next.NewTask == nil {
 			next.NewTask = job.NewTask
@@ -443,17 +440,18 @@ func (s *Templates) waitJob(ctx context.Context, job *model.Job, has func(*model
 	return job, true, nil
 }
 
-func jobError(job *model.Job, what string) error {
+// jobError is failed when the job failed, none when it did not say what it made.
+func jobError(job *model.Job, failed, none i18n.Text) error {
 	if job.Status == model.JobFailed {
-		return fmt.Errorf("Asana で%sを作る処理が失敗しました", what)
+		return i18n.Errorf(failed)
 	}
-	return fmt.Errorf("Asana が作った%sを返しませんでした", what)
+	return i18n.Errorf(none)
 }
 
 // requestedDates fills the template's requested dates: given ones (by gid or name) must
 // be dates YYYY-MM-DD, the others are today.
 func (s *Templates) requestedDates(tmpl model.ProjectTemplate, given map[string]string) (map[string]string, error) {
-	out, err := byGIDOrName(tmpl.RequestedDates, given, func(d model.TemplateDate) (string, string) { return d.GID, d.Name }, "日付")
+	out, err := byGIDOrName(tmpl.RequestedDates, given, func(d model.TemplateDate) (string, string) { return d.GID, d.Name }, tDateTwice, tNoSuchDate)
 	if err != nil {
 		return nil, err
 	}
@@ -464,7 +462,7 @@ func (s *Templates) requestedDates(tmpl model.ProjectTemplate, given map[string]
 			continue
 		}
 		if _, err := time.Parse(time.DateOnly, v); err != nil || !dateRE.MatchString(v) {
-			return nil, fmt.Errorf("日付「%s」は YYYY-MM-DD の日付で書いてください: %s", d.Name, termsafe.String(v))
+			return nil, i18n.Errorf(tDateFormat, d.Name, termsafe.String(v))
 		}
 	}
 	return out, nil
@@ -472,12 +470,13 @@ func (s *Templates) requestedDates(tmpl model.ProjectTemplate, given map[string]
 
 // requestedRoles maps the given roles (by gid or name) to the template's role gids.
 func requestedRoles(tmpl model.ProjectTemplate, given map[string]string) (map[string]string, error) {
-	return byGIDOrName(tmpl.RequestedRoles, given, func(r model.Ref) (string, string) { return r.GID, r.Name }, "役割")
+	return byGIDOrName(tmpl.RequestedRoles, given, func(r model.Ref) (string, string) { return r.GID, r.Name }, tRoleTwice, tNoSuchRole)
 }
 
 // byGIDOrName maps values given by an item's gid or name to the item's gid. The same item
-// given both ways must have the same value; a key that is no item is an error.
-func byGIDOrName[T any](items []T, given map[string]string, keys func(T) (gid, name string), what string) (map[string]string, error) {
+// given both ways must have the same value (else the error twice); a key that is no item
+// is an error (missing).
+func byGIDOrName[T any](items []T, given map[string]string, keys func(T) (gid, name string), twice, missing i18n.Text) (map[string]string, error) {
 	out := map[string]string{}
 	used := map[string]bool{}
 	for _, it := range items {
@@ -488,14 +487,14 @@ func byGIDOrName[T any](items []T, given map[string]string, keys func(T) (gid, n
 				continue
 			}
 			if prev, dup := out[gid]; dup && prev != v {
-				return nil, fmt.Errorf("%s「%s」に違う値が 2 つあります: %s / %s", what, name, termsafe.String(prev), termsafe.String(v))
+				return nil, i18n.Errorf(twice, name, termsafe.String(prev), termsafe.String(v))
 			}
 			out[gid], used[k] = v, true
 		}
 	}
 	for k := range given {
 		if !used[k] {
-			return nil, fmt.Errorf("テンプレートに%s「%s」はありません", what, termsafe.String(k))
+			return nil, i18n.Errorf(missing, termsafe.String(k))
 		}
 	}
 	return out, nil

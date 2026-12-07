@@ -48,7 +48,7 @@ func (a *app) runTUI(ctx context.Context) error {
 		InlineImages: a.inlineImages(), RunEditor: a.runEditor,
 		Theme: a.cfg.UI.Theme, Accent: a.cfg.UI.Accent, KeyBindings: keys,
 		CacheDir: filepath.Join(xdg.CacheDir(), "attachments"), BackupDir: backupDir(), AuthScopes: a.cfg.Auth.Scopes,
-		Searches: a.wiring.Searches, DeskPoll: tui.DeskPollInterval}
+		Searches: a.wiring.Searches, DeskPoll: tui.DeskPollInterval, Lang: a.lang}
 	// The connection outlives the call that makes it: it lives with the TUI's context.
 	deps.Remote = a.remote(ctx, st)
 	if a.offline {
@@ -132,7 +132,7 @@ func (a *app) keysCmd() *cobra.Command {
 				fmt.Fprintln(cmd.OutOrStdout(), "  "+id)
 			}
 			if keys, err := a.cfg.KeyBindings(); err == nil {
-				for _, c := range tui.KeyConflicts(keys) {
+				for _, c := range tui.KeyConflicts(a.lang, keys) {
 					fmt.Fprintln(cmd.ErrOrStderr(), "注意: "+c)
 				}
 			}

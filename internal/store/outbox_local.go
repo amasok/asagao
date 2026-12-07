@@ -13,6 +13,8 @@ import (
 	"github.com/amasok/asagao/internal/domain/commitref"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/task"
+	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 func init() {
@@ -143,7 +145,7 @@ func (s *Store) MoveTaskLocal(ctx context.Context, gid, projectGID, sectionGID s
 // else at the top of a section it comes from another one to.
 func (s *Store) MoveTaskAtLocal(ctx context.Context, gid, projectGID, sectionGID string, pos Position, now time.Time) error {
 	if pos.Before != "" && pos.After != "" {
-		return errors.New("前と後は、どちらか一方だけ指定してください")
+		return i18n.Errorf(tBeforeAndAfter)
 	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		if err := refuseDeleted(ctx, tx, gid, pos.Before, pos.After); err != nil {
@@ -159,7 +161,7 @@ func (s *Store) MoveTaskAtLocal(ctx context.Context, gid, projectGID, sectionGID
 				return err
 			}
 			if n == 0 || anchor == gid {
-				return fmt.Errorf("位置の目印 %s は、移動先のセクションにあるほかのタスクを指定してください", anchor)
+				return i18n.Errorf(tAnchorNotInSection, anchor)
 			}
 		}
 		var sectionName string
@@ -173,7 +175,7 @@ func (s *Store) MoveTaskAtLocal(ctx context.Context, gid, projectGID, sectionGID
 		var current string
 		err = tx.QueryRowContext(ctx, "SELECT section_gid FROM task_memberships WHERE task_gid = ? AND project_gid = ?", gid, projectGID).Scan(&current)
 		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("タスク %s はこのプロジェクトに入っていません", gid)
+			return i18n.Errorf(tTaskNotInProject, gid)
 		}
 		if err != nil {
 			return err
@@ -315,7 +317,7 @@ func (s *Store) CreateTaskLocal(ctx context.Context, nt NewTask, now time.Time) 
 // local-only task sent to Asana as it is, Issue #99).
 func createTaskTx(ctx context.Context, tx *sql.Tx, nt NewTask, completed bool, now time.Time) (string, error) {
 	if strings.TrimSpace(nt.Name) == "" {
-		return "", errors.New("タスク名が空です")
+		return "", i18n.Errorf(tTaskNameEmpty)
 	}
 	if nt.ParentGID != "" {
 		// its own workspace, else its project's (as TaskWorkspace: the 402 of a start date
@@ -335,14 +337,14 @@ func createTaskTx(ctx context.Context, tx *sql.Tx, nt NewTask, completed bool, n
 		}
 	}
 	if nt.WorkspaceGID == "" && nt.ParentGID == "" { // subtasks inherit it from the parent in Asana
-		return "", errors.New("ワークスペースが決まりません（--project または --workspace を指定してください）")
+		return "", i18n.Errorf(tNoWorkspace)
 	}
 	if err := task.CheckDates(nt.StartOn, nt.DueOn, false); err != nil {
 		return "", err
 	}
 	if nt.StartOn != "" {
 		if _, err := time.Parse(time.DateOnly, nt.StartOn); err != nil {
-			return "", fmt.Errorf("start_on は YYYY-MM-DD で書いてください: %q", nt.StartOn)
+			return "", i18n.Errorf(tStartOnFormat, nt.StartOn)
 		}
 		if err := startOnOffered(ctx, tx, nt.WorkspaceGID, now); err != nil {
 			return "", err
@@ -396,12 +398,90 @@ func (s *Store) AddCommentLocal(ctx context.Context, taskGID, text string, autho
 
 // AddRichCommentLocal adds a comment; htmlText (Asana rich text) is sent instead of text if set.
 func (s *Store) AddRichCommentLocal(ctx context.Context, taskGID, text, htmlText string, author UserRef, now time.Time) (string, error) {
+	return s.AddRichCommentLocalExpect(ctx, taskGID, text, htmlText, author, nil, now)
+}
+
+// AddRichCommentLocalExpect is AddRichCommentLocal written only while author's comments
+// on the task are still expect's (nil: whatever they are; commentsMine), compared in the
+// write's transaction: else nothing is written (readmodel.ErrCommentChanged). Once added,
+// they are not: the same expect adds one comment, however many times it is given.
+func (s *Store) AddRichCommentLocalExpect(ctx context.Context, taskGID, text, htmlText string, author UserRef, expect *readmodel.CommentsMine, now time.Time) (string, error) {
 	if strings.TrimSpace(text) == "" {
-		return "", errors.New("コメントが空です")
+		return "", i18n.Errorf(tEmptyComment)
 	}
 	gid := newLocalGID()
-	err := s.tx(ctx, func(tx *sql.Tx) error { return addCommentLocal(ctx, tx, gid, taskGID, text, htmlText, author, now) })
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		if expect != nil {
+			mine, err := commentsMine(ctx, tx, taskGID, author.GID)
+			if err != nil {
+				return err
+			}
+			if mine != *expect {
+				return readmodel.ErrCommentChanged
+			}
+		}
+		return addCommentLocal(ctx, tx, gid, taskGID, text, htmlText, author, now)
+	})
 	return gid, err
+}
+
+// commentsMine is how many comments of task taskGID me wrote, and the last one's gid.
+func commentsMine(ctx context.Context, q dbQuerier, taskGID, me string) (readmodel.CommentsMine, error) {
+	var m readmodel.CommentsMine
+	err := q.QueryRowContext(ctx, `SELECT count(*), COALESCE((SELECT gid FROM stories
+			WHERE task_gid = ?1 AND type = 'comment' AND created_by_gid = ?2 ORDER BY created_at DESC, rowid DESC LIMIT 1), '')
+		FROM stories WHERE task_gid = ?1 AND type = 'comment' AND created_by_gid = ?2`, taskGID, me).Scan(&m.Count, &m.Last)
+	return m, err
+}
+
+// CommentTarget is task taskGID as a comment's dry run shows it (Issue #191): its name, its
+// projects' names and me's comments on it. ErrNotFound when it is not in the cache.
+func (s *Store) CommentTarget(ctx context.Context, taskGID, me string) (readmodel.CommentTarget, error) {
+	t := readmodel.CommentTarget{TaskGID: taskGID, Projects: []string{}}
+	err := s.db.QueryRowContext(ctx, "SELECT name FROM tasks WHERE gid = ?", taskGID).Scan(&t.TaskName)
+	if errors.Is(err, sql.ErrNoRows) {
+		return t, fmt.Errorf("task %s: %w", taskGID, ErrNotFound)
+	}
+	if err != nil {
+		return t, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT COALESCE(p.name, '') FROM task_memberships m
+		LEFT JOIN projects p ON p.gid = m.project_gid WHERE m.task_gid = ? ORDER BY p.name, m.project_gid`, taskGID)
+	if err != nil {
+		return t, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return t, err
+		}
+		if name != "" {
+			t.Projects = append(t.Projects, name)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return t, err
+	}
+	t.Mine, err = commentsMine(ctx, s.db, taskGID, me)
+	return t, err
+}
+
+// UserNames returns the cached names of users gids (a gid not cached is left out).
+func (s *Store) UserNames(ctx context.Context, gids []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, g := range gids {
+		var name string
+		err := s.db.QueryRowContext(ctx, "SELECT name FROM users WHERE gid = ?", g).Scan(&name)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out[g] = name
+	}
+	return out, nil
 }
 
 // addCommentLocal is AddRichCommentLocal within tx, for the comment's local gid.
@@ -457,10 +537,10 @@ func storyMarked(ctx context.Context, tx *sql.Tx, taskGID, marker string) (bool,
 // there already.
 func (s *Store) AddCommentOnceLocal(ctx context.Context, taskGID, marker string, changes map[string]any, text, htmlText string, author UserRef, now time.Time) (gid string, added bool, err error) {
 	if strings.TrimSpace(text) == "" {
-		return "", false, errors.New("コメントが空です")
+		return "", false, i18n.Errorf(tEmptyComment)
 	}
 	if !commitref.Marked(text, htmlText, marker) {
-		return "", false, errors.New("コメントに印がありません")
+		return "", false, i18n.Errorf(tCommentNoMark)
 	}
 	if len(changes) > 0 {
 		if err := task.ValidateFields(changes); err != nil {

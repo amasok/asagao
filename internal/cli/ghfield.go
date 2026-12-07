@@ -61,7 +61,7 @@ func (a *app) githubField(cmd *cobra.Command, st *Local, args []string) (writeRe
 	if rep.Err != nil {
 		r.Error = rep.Err.Error()
 	}
-	r.Note = usecase.GitHubPushNote(rep, a.githubUsesGH())
+	r.Note = usecase.GitHubPushNote(a.lang, rep, a.githubUsesGH())
 	return a.reportGitHubWrite(cmd, r, done+" ("+r.Note+")")
 }
 
@@ -71,7 +71,7 @@ func (a *app) pushGitHub(ctx context.Context, st *Local) string {
 	rep := a.pushUseCase(st).Run(ctx, func(ctx context.Context) (usecase.Pusher, error) {
 		return a.remote(ctx, st).Pusher(ctx, gid.PlaceGitHub)
 	}, usecase.PushTarget{})
-	return usecase.GitHubPushNote(rep, a.githubUsesGH())
+	return usecase.GitHubPushNote(a.lang, rep, a.githubUsesGH())
 }
 
 // githubFieldRef is the item of change q as said: 「asagao#142」 (the repository's name

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	ghmodel "github.com/amasok/asagao/internal/github/model"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -22,16 +23,16 @@ func TestPullReviewLinesMarkOutsiders(t *testing.T) {
 			{Author: "bob", Body: "内", CreatedAt: at}, {Author: "eve", Body: "外", CreatedAt: at, External: true}}}},
 		DetailsFetchedAt: "2026-12-01T09:00:00Z",
 	}
-	lines := PullReviewLines(d, nil, false)
+	lines := PullReviewLines(i18n.Ja, d, nil, false)
 	all := strings.Join(lines, "\n")
-	for _, want := range []string{"直す [外の人 @x]  [オープン]", "ブランチ b c", OutsiderMark + "@eve", "a.go レビュー::3"} {
+	for _, want := range []string{"直す [外の人 @x]  [オープン]", "ブランチ b c", OutsiderMark(i18n.Ja) + "@eve", "a.go レビュー::3"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("no %q in\n%s", want, all)
 		}
 	}
 	marked := 0
 	for _, l := range lines {
-		if strings.Contains(l, OutsiderMark) {
+		if strings.Contains(l, OutsiderMark(i18n.Ja)) {
 			marked++
 			if strings.Contains(l, "@bob") {
 				t.Errorf("an insider marked: %q", l)

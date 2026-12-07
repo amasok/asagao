@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -26,7 +27,7 @@ func askDetail(comments int, size int) *readmodel.TaskDetail {
 
 func TestAskTextShape(t *testing.T) {
 	parent := &readmodel.TaskDetail{Notes: strings.Repeat("親", 3000)}
-	s := askText(askDetail(2, 3), parent, "何を決める？", AskInput{}, "0123456789abcdef")
+	s := askText(i18n.Ja, askDetail(2, 3), parent, "何を決める？", AskInput{}, "0123456789abcdef")
 	for _, want := range []string{"## 質問\n何を決める？\n", "<<<ASAGAO-TASK-0123456789abcdef\n", "ASAGAO-TASK-0123456789abcdef>>>\n",
 		"名前: 見積もりを出す / gid: t1", "営業 (セクション: 今週)", "### 説明\n説明です", "### 親: 大きな案件 (gid p0)",
 		"- [x] 仕様を決める", "### コメント (古い順、2 件)", "山田", "ファイルを書いたり"} {
@@ -37,7 +38,7 @@ func TestAskTextShape(t *testing.T) {
 	if strings.Contains(s, "system story") || strings.Count(s, "親") > 2000+5 {
 		t.Errorf("a system story or the whole parent's description:\n%.500s", s)
 	}
-	mcp := askText(askDetail(0, 0), nil, "q", AskInput{For: AskForMCP, Stale: true}, "n")
+	mcp := askText(i18n.Ja, askDetail(0, 0), nil, "q", AskInput{For: AskForMCP, Stale: true}, "n")
 	// MCP's text is in English (Issue #171); the task's own text stays as it is.
 	if !strings.Contains(mcp, "Do not call tools") || strings.Contains(mcp, "Do not write files") || !strings.Contains(mcp, "the task is the cache's") ||
 		strings.Contains(mcp, "名前:") || !strings.Contains(mcp, "## Question\nq\n") {
@@ -46,7 +47,7 @@ func TestAskTextShape(t *testing.T) {
 }
 
 func TestAskTextLimit(t *testing.T) {
-	s := askText(askDetail(300, 1000), nil, "質問", AskInput{}, "n1")
+	s := askText(i18n.Ja, askDetail(300, 1000), nil, "質問", AskInput{}, "n1")
 	if len(s) > MaxAskText {
 		t.Fatalf("%d bytes", len(s))
 	}
@@ -58,7 +59,7 @@ func TestAskTextLimit(t *testing.T) {
 	}
 	d := askDetail(1, 10)
 	d.Notes = strings.Repeat("説", MaxAskText)
-	s = askText(d, nil, "質問", AskInput{}, "n2")
+	s = askText(i18n.Ja, d, nil, "質問", AskInput{}, "n2")
 	if len(s) > MaxAskText || !strings.Contains(s, "説明を途中で切りました") || !strings.HasSuffix(s, "ASAGAO-TASK-n2>>>\n") {
 		t.Errorf("a long description: %d bytes", len(s))
 	}

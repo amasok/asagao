@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/gid"
-	"github.com/amasok/asagao/internal/domain/plan"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // What one sync, one project opened or a fetch of a task's details did, and the errors and
@@ -95,8 +95,11 @@ type OpenResult struct {
 // AttachmentsError means a task's details were refreshed except for its attachments.
 type AttachmentsError struct{ Err error }
 
-func (e *AttachmentsError) Error() string {
-	return "添付ファイルを取得できませんでした: " + e.Err.Error()
+func (e *AttachmentsError) Error() string { return e.Localize(i18n.Default()) }
+
+// Localize is the message in l.
+func (e *AttachmentsError) Localize(l i18n.Lang) string {
+	return i18n.Message(l, i18n.Errorf(tAttachments, e.Err))
 }
 func (e *AttachmentsError) Unwrap() error { return e.Err }
 
@@ -106,45 +109,39 @@ type TemplatePlanError struct {
 	Err     error
 }
 
-func (e *TemplatePlanError) Error() string {
-	what := map[string]string{
-		plan.TaskTemplates:    "タスクテンプレート",
-		plan.ProjectTemplates: "プロジェクトテンプレート",
-	}[e.Feature]
-	return "このワークスペースのプランでは、" + what + "を API で使えません (Asana が 402 を返しました)"
+func (e *TemplatePlanError) Error() string { return e.Localize(i18n.Default()) }
+
+// Localize is the message in l.
+func (e *TemplatePlanError) Localize(l i18n.Lang) string {
+	return tTemplatePlan.F(l, planFeatures[e.Feature].In(l))
 }
 func (e *TemplatePlanError) Unwrap() error { return e.Err }
 
-// InboxUnavailableMessage explains (in Japanese) why the inbox shows recent updates
+// InboxUnavailableMessage explains in l why the inbox shows recent updates
 // instead, and what to do about it. scopes is config auth.scopes (empty: full permissions).
 // sync's output has an English copy (internal/cli/sync.go inboxUnavailableLine): change both.
-func InboxUnavailableMessage(st InboxState, scopes []string) string {
+func InboxUnavailableMessage(l i18n.Lang, st InboxState, scopes []string) string {
 	switch st.Status {
 	case InboxOK:
 		return ""
 	case "":
-		return "受信トレイ（Asana の通知）は次の同期で取得します。それまでは最近の更新を表示します"
+		return tInboxNotYet.In(l)
 	case InboxForbidden:
 		if len(scopes) > 0 && !slices.Contains(scopes, "notifications:read") {
-			return "受信トレイ（Asana の通知）を見るには、config.toml の auth.scopes と Asana のアプリ設定に " +
-				"notifications:read と notifications:write を追加し、asagao auth login でログインし直してください。" +
-				"それまでは最近の更新を表示します"
+			return tInboxNoScope.In(l)
 		}
-		return "受信トレイ（Asana の通知）を見る権限がありません。asagao auth login でログインし直してください" +
-			"（Asana のアプリ設定で通知の権限 notifications:read / notifications:write も許可してください）。それまでは最近の更新を表示します"
+		return tInboxForbidden.In(l)
 	case InboxPayment:
-		return "このワークスペースのプランでは Asana の通知を API で取得できません。最近の更新を表示します"
+		return tInboxPayment.In(l)
 	}
-	return "Asana の通知を取得できませんでした（" + st.Error + "）。最近の更新を表示します"
+	return tInboxFailed.F(l, st.Error)
 }
 
-// InboxReadOnlyMessage explains (in Japanese) that notifications cannot be marked read /
-// unread, and what to do about it. scopes is config auth.scopes.
-func InboxReadOnlyMessage(scopes []string) string {
+// InboxReadOnlyMessage explains in l that notifications cannot be marked read / unread,
+// and what to do about it. scopes is config auth.scopes.
+func InboxReadOnlyMessage(l i18n.Lang, scopes []string) string {
 	if len(scopes) > 0 && !slices.Contains(scopes, "notifications:write") {
-		return "通知を既読・未読にするには、config.toml の auth.scopes と Asana のアプリ設定に notifications:write を追加し、" +
-			"asagao auth login でログインし直してください（通知を見ることはできます）"
+		return tInboxRONoScope.In(l)
 	}
-	return "通知を既読・未読にする権限がありません。Asana のアプリ設定で notifications:write を許可し、" +
-		"asagao auth login でログインし直してください（通知を見ることはできます）"
+	return tInboxROForbid.In(l)
 }

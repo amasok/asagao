@@ -5,7 +5,6 @@ package agentask
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -15,6 +14,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // stderrKeep is how much of the end of the standard error is kept, stderrLines how many of
@@ -63,15 +64,15 @@ const (
 func (c *command) Ask(ctx context.Context, text string) (Answer, error) {
 	start := time.Now()
 	if len(c.argv) == 0 || c.argv[0] == "" {
-		return Answer{}, errors.New("[agent] command が空です")
+		return Answer{}, i18n.Errorf(tCommandEmpty)
 	}
 	if err := ctx.Err(); err != nil {
-		return Answer{}, fmt.Errorf("質問を止めました: %w", err)
+		return Answer{}, i18n.Errorf(tStopped, err)
 	}
 	name := c.argv[0]
 	path, err := exec.LookPath(name)
 	if err != nil {
-		return Answer{}, fmt.Errorf("%s が見つかりません", name)
+		return Answer{}, i18n.Errorf(tCommandMissing, name)
 	}
 	dir, err := os.MkdirTemp("", "asagao-ask-") // 0700
 	if err != nil {
@@ -112,7 +113,7 @@ func (c *command) Ask(ctx context.Context, text string) (Answer, error) {
 	outW.Close()
 	errW.Close()
 	if err != nil {
-		return Answer{}, fmt.Errorf("%s を動かせません: %w", name, err)
+		return Answer{}, i18n.Errorf(tCommandStart, name, err)
 	}
 	pgid := cmd.Process.Pid
 
@@ -154,9 +155,9 @@ func (c *command) Ask(ctx context.Context, text string) (Answer, error) {
 
 	switch stopped {
 	case stoppedByCaller:
-		return Answer{}, fmt.Errorf("質問を止めました: %w", ctx.Err())
+		return Answer{}, i18n.Errorf(tStopped, ctx.Err())
 	case stoppedByTimeout:
-		return Answer{}, fmt.Errorf("%s で答えが返りませんでした", minutes(c.timeout))
+		return Answer{}, i18n.Errorf(tCommandTimeout, minutes(c.timeout))
 	}
 	answer, truncated := clean(out.bytes())
 	ans := Answer{Text: answer, Truncated: truncated || out.over(), Took: time.Since(start)}
@@ -167,7 +168,7 @@ func (c *command) Ask(ctx context.Context, text string) (Answer, error) {
 		return Answer{}, failure(name, waitErr, errTail.bytes())
 	}
 	if strings.TrimSpace(ans.Text) == "" {
-		return Answer{}, errors.New("答えが空でした")
+		return Answer{}, i18n.Errorf(tEmpty)
 	}
 	return ans, nil
 }
@@ -221,31 +222,28 @@ func (c *command) waitGroupGone(pgid int) {
 func failure(name string, err error, stderr []byte) error {
 	var ee *exec.ExitError
 	if !errors.As(err, &ee) {
-		return fmt.Errorf("%s が失敗しました: %w", name, err)
+		return i18n.Errorf(tFailed, name, err)
 	}
-	var b strings.Builder
+	e := &failedError{}
 	code := ee.ExitCode()
-	if code < 0 {
-		fmt.Fprintf(&b, "%s がシグナルで止まりました", name)
-	} else {
-		fmt.Fprintf(&b, "%s が失敗しました (終わりの状態 %d)", name, code)
-	}
-	if filepath.Base(name) == "sbx" {
-		switch code {
-		case 125:
-			b.WriteString("。sbx が動かせませんでした (sandbox がない、など)")
-		case 127:
-			b.WriteString("。sandbox の中にそのコマンドがありません")
-		}
+	switch {
+	case code < 0:
+		e.head = i18n.Errorf(tFailedSignal, name)
+	case filepath.Base(name) == "sbx" && code == 125:
+		e.head = i18n.Errorf(tFailedSbx125, name, code)
+	case filepath.Base(name) == "sbx" && code == 127:
+		e.head = i18n.Errorf(tFailedSbx127, name, code)
+	default:
+		e.head = i18n.Errorf(tFailedCode, name, code)
 	}
 	if s, _ := clean(stderr); strings.TrimSpace(s) != "" {
 		lines := strings.Split(strings.TrimRight(s, "\n"), "\n")
 		if len(lines) > stderrLines {
 			lines = lines[len(lines)-stderrLines:]
 		}
-		b.WriteString("\n" + strings.Join(lines, "\n"))
+		e.stderr = strings.Join(lines, "\n")
 	}
-	return errors.New(b.String())
+	return e
 }
 
 // env is environ without what would hand asagao's tokens to the agent (design-command.md,

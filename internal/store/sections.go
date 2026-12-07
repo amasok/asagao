@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 func init() {
@@ -29,7 +30,7 @@ const OpRenameSection = outbox.KindRenameSection
 func (s *Store) RenameSectionLocal(ctx context.Context, sectionGID, name string, now time.Time) error {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return errors.New("セクション名が空です")
+		return i18n.Errorf(tSectionNameEmpty)
 	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		var current string

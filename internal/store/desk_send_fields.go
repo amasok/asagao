@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -94,13 +95,13 @@ func planSendFields(ctx context.Context, q dbQuerier, send []readmodel.DeskTaskR
 			continue
 		}
 		drop := func(r readmodel.DeskFieldRow, d *fieldDef, reason string) {
-			name := "（Asana に無いフィールド）"
+			name := tFieldNotInAsana.In(i18n.Default())
 			if d != nil {
 				name = d.Name
 			}
 			p.dropped = append(p.dropped, readmodel.DeskDroppedField{TaskGID: t.GID, TaskName: t.Name, FieldGID: r.FieldGID,
 				Field: name, Display: r.Display, Reason: reason})
-			p.kept[t.GID] = append(p.kept[t.GID], name+": "+r.Display+" ("+desk.DroppedReasonText(reason)+")")
+			p.kept[t.GID] = append(p.kept[t.GID], name+": "+r.Display+" ("+desk.DroppedReasonText(i18n.Default(), reason)+")")
 		}
 		subtask := i > 0 || target.Parent != ""
 		var usable []string
@@ -290,11 +291,12 @@ func rejectedFields(ctx context.Context, q dbQuerier, op *Op, cause string) stri
 		}
 		names = append(names, name)
 	}
+	l := i18n.Default() // (kept with the send: in the language of the moment)
 	if len(names) == 0 {
-		return "手元の値のどれかを Asana が受け付けませんでした。"
+		return tValuesRefused.In(l)
 	}
 	slices.Sort(names)
-	return "Asana が手元の値 (" + strings.Join(names, "、") + ") を受け付けませんでした。値を直すか消してから上げ直してください。"
+	return tValuesRefusedSome.F(l, strings.Join(names, tValuesSeparator.In(l)))
 }
 
 // keptFieldsNow is what of desk task t's local values, now, the Asana task it was sent as
@@ -315,26 +317,30 @@ func keptFieldsNow(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow, sv
 		if err != nil {
 			return "", err
 		}
-		name := "（Asana に無いフィールド）"
+		// A field Asana no longer has is named in the language the send was written in.
+		names := []string{tFieldNotInAsana.In(i18n.Default()), tFieldNotInAsana.In(i18n.Ja), tFieldNotInAsana.In(i18n.En)}
 		if d, err := getFieldDef(ctx, q, r.FieldGID); err == nil {
-			name = d.Name
+			names = []string{d.Name}
 			if sent, ok := sv.Fields[r.FieldGID]; ok && sameJSON(CustomFieldAPIValue(d.Type, v), sent) {
 				continue // in Asana as it is here
 			}
 		} else if !errors.Is(err, ErrNotFound) {
 			return "", err
 		}
-		head := name + ": " + r.Display + " ("
-		line := head + "送ったあとに手元で変えた値)"
-		for _, k := range sv.KeptFields {
-			if strings.HasPrefix(k, head) {
-				line = k
-				break
+		line := tChangedAfterSent.F(i18n.Default(), names[0]+": "+r.Display+" (")
+	kept:
+		for _, name := range names {
+			head := name + ": " + r.Display + " ("
+			for _, k := range sv.KeptFields {
+				if strings.HasPrefix(k, head) {
+					line = k
+					break kept
+				}
 			}
 		}
 		lines = append(lines, line)
 	}
-	return desk.KeptFieldsNotes(lines), nil
+	return desk.KeptFieldsNotes(i18n.Default(), lines), nil
 }
 
 // sameJSON reports whether a and b are the same as JSON (a value read back from JSON is

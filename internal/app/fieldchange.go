@@ -14,6 +14,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -57,6 +58,9 @@ type FieldChange struct {
 	Unsent bool
 	// NewOption: After names an option to add to the field.
 	NewOption bool
+	// Separator: an append's separator, outbox.AppendSepNewline; "" for a space (and for
+	// a set) (Issue #187).
+	Separator string
 
 	before, after any // the stored forms, which the token is made from
 }
@@ -71,9 +75,10 @@ type FieldPlan struct {
 
 // ResolveAppends resolves the text custom fields of task taskGID given by name or gid
 // (in), and checks the texts to append to them (outbox.CleanAppend), without writing
-// anything. They are read in the order of their names; the first that fails is a
-// *FieldError with Field "append_custom_fields".
-func (r *Relations) ResolveAppends(ctx context.Context, taskGID string, in map[string]string) ([]FieldValue, error) {
+// anything. Each is appended after sep (Issue #187: outbox.AppendSepNewline, else a space;
+// AppendSeparator reads the name an entry point is given). They are read in the order of
+// their names; the first that fails is a *FieldError with Field "append_custom_fields".
+func (r *Relations) ResolveAppends(ctx context.Context, taskGID, sep string, in map[string]string) ([]FieldValue, error) {
 	if err := refuseReadOnly(taskGID); err != nil {
 		return nil, err
 	}
@@ -99,15 +104,42 @@ func (r *Relations) ResolveAppends(ctx context.Context, taskGID string, in map[s
 			return nil, &FieldError{Field: "append_custom_fields", Err: err}
 		}
 		if f.Type != readmodel.CFText {
-			return nil, &FieldError{Field: "append_custom_fields", Err: fmt.Errorf("「%s」: %w", f.Name, outbox.ErrAppendNotText)}
+			return nil, &FieldError{Field: "append_custom_fields", Err: i18n.Errorf(tFieldNamed, f.Name, outbox.ErrAppendNotText)}
 		}
 		add, err := outbox.CleanAppend(in[name])
 		if err != nil {
-			return nil, &FieldError{Field: "append_custom_fields", Err: fmt.Errorf("「%s」: %w", f.Name, err)}
+			return nil, &FieldError{Field: "append_custom_fields", Err: i18n.Errorf(tFieldNamed, f.Name, err)}
 		}
-		out = append(out, FieldValue{Field: f, Append: add})
+		out = append(out, FieldValue{Field: f, Append: add, Separator: outbox.AppendSepOf(sep)})
 	}
 	return out, nil
+}
+
+// The names of the separators of an append, as the MCP and the CLI take them (Issue #187).
+const (
+	AppendSeparatorSpace   = "space"
+	AppendSeparatorNewline = "newline"
+)
+
+// AppendSeparator is the separator named name ("" is a space), or an error naming the
+// ones there are.
+func AppendSeparator(name string) (string, error) {
+	switch name {
+	case "", AppendSeparatorSpace:
+		return outbox.AppendSepSpace, nil
+	case AppendSeparatorNewline:
+		return outbox.AppendSepNewline, nil
+	}
+	return "", i18n.Errorf(tAppendSeparator, name, AppendSeparatorSpace, AppendSeparatorNewline)
+}
+
+// AppendSeparatorName is the name of separator sep: AppendSeparatorNewline for a newline,
+// else AppendSeparatorSpace.
+func AppendSeparatorName(sep string) string {
+	if outbox.AppendSepOf(sep) == outbox.AppendSepNewline {
+		return AppendSeparatorNewline
+	}
+	return AppendSeparatorSpace
 }
 
 // PlanFields lists the changes fields (resolved: ResolveFields, ResolveFieldsAdding,
@@ -165,7 +197,7 @@ func onceEach(fields []FieldValue) error {
 	for _, f := range fields {
 		if seen[f.Field.GID] {
 			return &FieldError{Field: "append_custom_fields",
-				Err: fmt.Errorf("「%s」は custom_fields と append_custom_fields の両方にあります", f.Field.Name)}
+				Err: i18n.Errorf(tFieldBothSetAppend, f.Field.Name)}
 		}
 		seen[f.Field.GID] = true
 	}
@@ -179,13 +211,16 @@ func (r *Relations) fieldChange(ctx context.Context, f FieldValue) (FieldChange,
 		Before: f.Field.Display, before: before}
 	if f.Append != "" {
 		cur, _ := before.(string)
-		after, changed := outbox.AppendText(cur, f.Append)
+		after, changed := outbox.AppendTextSep(cur, f.Append, f.Separator)
 		if changed {
 			if err := outbox.CheckTextFieldSize(f.Field.Name, after); err != nil {
 				return FieldChange{}, &FieldError{Field: "append_custom_fields", Err: err}
 			}
 		}
 		c.Op, c.After, c.after, c.Unchanged = FieldOpAppend, after, after, !changed
+		if outbox.AppendSepOf(f.Separator) == outbox.AppendSepNewline {
+			c.Separator = outbox.AppendSepNewline
+		}
 		return c, nil
 	}
 	after := normalizeValue(f.Value)
@@ -246,11 +281,22 @@ func normalizeValue(v any) any {
 // taskGID made as account: the first hex digits of the SHA-256 of a JSON array, so that
 // nothing in it can run into what follows.
 func confirmToken(taskGID, account string, changes []FieldChange) string {
-	parts := []any{confirmVersion, taskGID, account}
+	parts := []any{taskGID, account}
 	for _, c := range changes {
-		parts = append(parts, []any{c.FieldGID, c.Op, c.before, c.after})
+		part := []any{c.FieldGID, c.Op, c.before, c.after}
+		if c.Separator != "" { // a newline only: a space's token stays as it was (Issue #187)
+			part = append(part, c.Separator)
+		}
+		parts = append(parts, part)
 	}
-	b, err := json.Marshal(parts)
+	return confirmHash(confirmVersion, parts...)
+}
+
+// confirmHash is a confirm token: the first hex digits of the SHA-256 of the JSON array of
+// version and parts, so that nothing in it can run into what follows ("" when a part does
+// not marshal). Each kind of token has its own version (Issue #191).
+func confirmHash(version string, parts ...any) string {
+	b, err := json.Marshal(append([]any{version}, parts...))
 	if err != nil { // (stored values always marshal)
 		return ""
 	}
@@ -272,7 +318,7 @@ func (r *Relations) WriteFields(ctx context.Context, taskGID string, fields []Fi
 	}
 	given := strings.TrimSpace(*confirm)
 	if given == "" {
-		return fmt.Errorf("確認札が空です: %w", ErrFieldConfirm)
+		return i18n.Errorf(tConfirmEmpty, ErrFieldConfirm)
 	}
 	plan, err := r.PlanFields(ctx, taskGID, fields)
 	if err != nil {
@@ -304,7 +350,7 @@ func fieldWrites(fields []FieldValue) []readmodel.FieldWrite {
 	out := make([]readmodel.FieldWrite, len(fields))
 	for i, f := range fields {
 		out[i] = readmodel.FieldWrite{FieldGID: f.Field.GID, Value: f.Value, NewOptions: f.NewOptions, Append: f.Append,
-			Confirmed: f.confirmed, Expect: f.expect}
+			Separator: f.Separator, Confirmed: f.confirmed, Expect: f.expect}
 	}
 	return out
 }

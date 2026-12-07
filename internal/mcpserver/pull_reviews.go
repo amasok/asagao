@@ -15,6 +15,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/pullreq"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -45,7 +46,7 @@ var taskGIDRe = regexp.MustCompile(`^[0-9]{1,30}$`)
 var errPullReviewsArgs = errors.New("task か pull_request のどちらか 1 つを指定してください")
 
 func (s *Server) addPullReviewTools(srv *mcp.Server) {
-	addTool(srv, &mcp.Tool{Name: "get_pull_request_reviews", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+	addTool(s, srv, &mcp.Tool{Name: "get_pull_request_reviews", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 		Description: "Get the reviews of GitHub pull requests linked to Asana tasks: each reviewer's latest review with its text, " +
 			"the requested reviewers, CI, and the unresolved review threads with their comments (include_resolved for all). " +
 			"Give exactly one of task (every pull request linked to it) or pull_request. " +
@@ -104,7 +105,7 @@ func (s *Server) getPullRequestReviews(ctx context.Context, _ *mcp.CallToolReque
 		}
 	}
 	if failed && !oldest.IsZero() {
-		out.Note = "GitHub につながらないので " + pullreq.Ago(oldest, s.Now()) + "の情報です"
+		out.Note = "GitHub につながらないので " + pullreq.Ago(i18n.Ja, oldest, s.Now()) + "の情報です"
 	}
 	if n := capReviews(&out, maxReviewsOutput); n > 0 {
 		out.Note = strings.TrimSpace(out.Note + fmt.Sprintf(" ほか %d 件は省きました (GitHub で見てください)", n))

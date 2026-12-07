@@ -16,6 +16,7 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/task"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -180,13 +181,13 @@ func (a *app) taskCreateCmd() *cobra.Command {
 			}
 			r := taskWrite(res.GID(), res)
 			if q != nil {
-				r.Quick = newQuickAddJSON(*q)
+				r.Quick = newQuickAddJSON(a.lang, *q)
 				if !a.json {
-					printQuickAdd(cmd.OutOrStdout(), *q)
+					printQuickAdd(cmd.OutOrStdout(), a.lang, *q)
 				}
 			}
 			if res.Placed != nil { // where a local-only task went (Issue #151 段 2)
-				r.Placed = res.Placed.Said()
+				r.Placed = res.Placed.Said(a.lang)
 			}
 			return a.reportWrite(cmd, st, r, "タスクを作成しました: "+o.name)
 		},
@@ -336,7 +337,7 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 				return writeResult{}, "", err
 			}
 			if ff.appending { // to a text field's value (Issue #165)
-				fvs, err := relationUseCases(st).ResolveAppends(ctx, args[0], map[string]string{args[1]: ff.add})
+				fvs, err := relationUseCases(st).ResolveAppends(ctx, args[0], ff.sep, map[string]string{args[1]: ff.add})
 				if err != nil {
 					return writeResult{}, "", flagErr(err, map[string]string{"append_custom_fields": "append"})
 				}
@@ -388,7 +389,8 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 		})
 	field.Flags().Bool("clear", false, "Empty the value")
 	field.Flags().Bool("add-option", false, "For a select field, add the option if it is not there and set it (only an option with exactly the same name counts as existing)")
-	field.Flags().String("append", "", "For a text field, add the value after a space (nothing if it is there already; added to Asana's value when sent)")
+	field.Flags().String("append", "", "For a text field, add the value after a space or, with --separator newline, a line break (nothing if it is there already; added to Asana's value when sent)")
+	field.Flags().String("separator", "space", "With --append: what goes between the value and the text, space or newline (one per line)")
 	field.Flags().String("confirm", "", "The confirmation token (\"確認札\") --dry-run printed: write only if the before and after are still as checked, and do not send if Asana's value has changed")
 	field.Example = `  asagao task field 1203455468597469 Priority High
   asagao task field 1203455468597469 Estimate 3.5
@@ -397,6 +399,7 @@ func (a *app) taskExtraCmds() []*cobra.Command {
   asagao task field 1203455468597469 Priority --clear
   asagao task field 1203455468597469 Priority Urgent --add-option   # add the option if missing
   asagao task field 1203455468597469 PR --append https://github.com/o/r/pull/2
+  asagao task field 1203455468597469 PR --append https://github.com/o/r/pull/3 --separator newline   # on a line of its own
   asagao task field 1203455468597469 Priority High --dry-run          # print before, after and a confirmation token
   asagao task field 1203455468597469 Priority High --confirm <token>  # write only if before has not changed`
 	depend := a.writeCommand("depend <gid> [--add <task>]... [--remove <task>]... [--add-dependent <task>]... [--remove-dependent <task>]...",
@@ -432,7 +435,7 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 			if err != nil {
 				return writeResult{}, "", fieldErr(err)
 			}
-			label := task.SubtypeLabel(*u.Subtype)
+			label := task.SubtypeLabel(i18n.Ja, *u.Subtype)
 			if u.CustomType != nil {
 				label = u.CustomTypeName
 			}
@@ -474,7 +477,7 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 				return writeResult{}, "", fmt.Errorf("「%s」は承認タスクではありません（task type %s approval で変えられます）", d.Name, args[0])
 			}
 			res, err := tasks.UpdateHere(cmd.Context(), args[0], u)
-			return taskWrite(args[0], res), "承認の状態を「" + task.ApprovalLabel(*u.Approval) + "」にしました", err
+			return taskWrite(args[0], res), "承認の状態を「" + task.ApprovalLabel(i18n.Ja, *u.Approval) + "」にしました", err
 		})
 	return []*cobra.Command{like, follow, project, duplicate, attach, detach, field, depend, kind, status, approve, a.taskStartCmd()}
 }
@@ -625,38 +628,29 @@ func (a *app) tagCmd() *cobra.Command {
 
 func (a *app) commentCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "comment", Short: "Comments"}
-	cmd.AddCommand(a.addDryRunFlag(&cobra.Command{
-		Use:   "add <task-gid> <comment>",
-		Short: "Comment on a task (Markdown allowed)",
-		Args:  cobra.MinimumNArgs(2),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			ctx := cmd.Context()
-			st, err := a.openStore(ctx)
+	add := a.writeCommand("add <task-gid> <comment>", "Comment on a task (Markdown allowed)", cobra.MinimumNArgs(2),
+		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
+			r, err := a.commentWrite(cmd, st, usecase.CommentOp{Op: usecase.CommentOpAdd, GID: args[0], MD: strings.Join(args[1:], " ")})
 			if err != nil {
-				return err
+				return r, "", err
 			}
-			defer st.Close()
-			comments := st.App.Comments(time.Now)
-			res, err := comments.Add(ctx, args[0], strings.Join(args[1:], " "))
-			if err != nil {
-				return err
-			}
-			if !res.LocalOnly() && !a.dryRun { // made an Asana comment: say where the thread is, if there is one
-				if note := threadNote(ctx, st.App.Query(), args[0]); note != "" {
+			if !r.onDesk() && !a.dryRun { // made an Asana comment: say where the thread is, if there is one
+				if note := threadNote(cmd.Context(), st.App.Query(), args[0]); note != "" {
 					fmt.Fprintln(cmd.ErrOrStderr(), note)
 				}
 			}
-			return a.reportWrite(cmd, st, writeResult{TaskGID: args[0], CommentID: res.GID()}.wrote(res), "コメントしました")
-		},
-	}))
-	comments := func(st *Local) *usecase.Comments {
-		return st.App.Comments(time.Now)
-	}
+			r.TaskGID = args[0]
+			if len(r.results) > 0 {
+				r.CommentID = r.results[0].GID()
+			}
+			return r, "コメントしました", nil
+		})
+	add.Example = "  asagao comment add 1209000000000001 \"Fixed: [PR #2](https://github.com/o/r/pull/2)\" --dry-run   # print the comment and a confirmation token\n" +
+		"  asagao comment add 1209000000000001 \"Fixed: [PR #2](https://github.com/o/r/pull/2)\" --confirm <token>"
 	edit := a.writeCommand("edit <comment-gid> <comment>", "Rewrite your own comment (Markdown allowed)", cobra.MinimumNArgs(2),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
-			c := comments(st)
-			res, err := c.Edit(cmd.Context(), args[0], strings.Join(args[1:], " "))
-			return writeResult{}.wrote(res), "コメントを書き直しました", err
+			r, err := a.commentWrite(cmd, st, usecase.CommentOp{Op: usecase.CommentOpEdit, GID: args[0], MD: strings.Join(args[1:], " ")})
+			return r, "コメントを書き直しました", err
 		})
 	edit.Example = "  asagao comment edit 1209876543210 \"Fixed the typo\"   # task show shows the gid"
 	del := a.writeCommand("delete <comment-gid> --yes", "Delete your own comment (cannot be undone)", cobra.ExactArgs(1),
@@ -664,12 +658,11 @@ func (a *app) commentCmd() *cobra.Command {
 			if err := a.confirmDelete(cmd, "コメント ", args[0]); err != nil {
 				return writeResult{}, "", err
 			}
-			c := comments(st)
-			res, err := c.Delete(cmd.Context(), args[0])
-			return writeResult{}.wrote(res), "コメントを削除しました", err
+			r, err := a.commentWrite(cmd, st, usecase.CommentOp{Op: usecase.CommentOpDelete, GID: args[0]})
+			return r, "コメントを削除しました", err
 		})
 	del.Flags().Bool("yes", false, "Delete without asking")
-	cmd.AddCommand(edit, del)
+	cmd.AddCommand(addCommentConfirmFlag(add), addCommentConfirmFlag(edit), addCommentConfirmFlag(del))
 	return cmd
 }
 
@@ -745,11 +738,11 @@ func (a *app) outboxCmd() *cobra.Command {
 				return nil
 			}
 			for _, op := range ops {
-				fmt.Fprintf(cmd.OutOrStdout(), "#%d  [%s]  %s\n", op.ID, format.OpLabel(op), format.DescribeOp(op))
-				for _, c := range format.ConflictLines(op) {
+				fmt.Fprintf(cmd.OutOrStdout(), "#%d  [%s]  %s\n", op.ID, format.OpLabel(a.lang, op), format.DescribeOp(a.lang, op))
+				for _, c := range format.ConflictLines(a.lang, op) {
 					fmt.Fprintf(cmd.OutOrStdout(), "      %s\n", c)
 				}
-				if heading, text := format.OpNote(op); text != "" {
+				if heading, text := format.OpNote(a.lang, op); text != "" {
 					fmt.Fprintf(cmd.OutOrStdout(), "      %s: %s\n", heading, text)
 				}
 			}
@@ -829,7 +822,7 @@ func (a *app) resolve(ctx context.Context, st *Local, out io.Writer, id int64, a
 		rep.Drop(takeDiscards(ctx, st, out, true))
 		switch {
 		case rep.Outcome == usecase.PushInboxReadOnly:
-			return fmt.Sprintf("#%d: Asana が受け付けなかったため、元に戻しました\n%s", id, readmodel.InboxReadOnlyMessage(a.cfg.Auth.Scopes)), nil
+			return fmt.Sprintf("#%d: Asana が受け付けなかったため、元に戻しました\n%s", id, readmodel.InboxReadOnlyMessage(a.lang, a.cfg.Auth.Scopes)), nil
 		case rep.Outcome == usecase.PushAccountChanged:
 			return fmt.Sprintf("#%d: まだ送っていません。%v", id, accountChanged(ctx, st)), nil
 		case rep.Dropped:

@@ -46,6 +46,14 @@ func TestSetupMovesHomeAndXDG(t *testing.T) {
 	}
 }
 
+// The display language is Japanese, what the tests expect, whatever the machine's locale
+// is (#184).
+func TestSetupFixesTheLanguage(t *testing.T) {
+	if v := os.Getenv(EnvLang); v != "ja" {
+		t.Errorf("%s = %q, want ja", EnvLang, v)
+	}
+}
+
 // The go command's folders stay where they were (not in the private directory), so tests
 // that run `go` still find the caches and settings.
 func TestGoDirsAreKept(t *testing.T) {

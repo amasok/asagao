@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -49,7 +50,7 @@ func TestDiscardDetailsConvertsWithTheGivenFunction(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			seen = nil
-			if got := DiscardDetails(tc.d, toMarkdown); !reflect.DeepEqual(got, tc.want) {
+			if got := DiscardDetails(i18n.Ja, tc.d, toMarkdown); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("got %+v, want %+v", got, tc.want)
 			}
 			if !reflect.DeepEqual(seen, tc.seen) {

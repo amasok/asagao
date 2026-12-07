@@ -2,11 +2,11 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/plan"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -138,9 +138,9 @@ func findPeriod(periods []readmodel.TimePeriodView, goals []readmodel.GoalView, 
 		}
 	}
 	if len(names) == 0 {
-		return nil, fmt.Errorf("期間 %q はありません（期間がまだ取得されていません）", arg)
+		return nil, i18n.Errorf(tNoPeriods, arg)
 	}
-	return nil, fmt.Errorf("期間 %q はありません（%s、または %s）", arg, strings.Join(names, "・"), PeriodCurrent)
+	return nil, i18n.Errorf(tNoPeriod, arg, joined{names, tPeriodSep}, PeriodCurrent)
 }
 
 // Get returns a cached goal (a gid, its name, or a unique part of it) and what supports it.

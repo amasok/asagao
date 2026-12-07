@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -180,11 +181,21 @@ func (s *Store) DeskCommentDeletion(ctx context.Context, g string) (readmodel.De
 // DeskDeleteComment deletes a comment of a local-only task, after handing it to keep
 // (nil: nothing kept), and returns it.
 func (s *Store) DeskDeleteComment(ctx context.Context, g string, by string, now time.Time, keep func(readmodel.DeskRows) error) (readmodel.DeskRows, error) {
+	return s.DeskDeleteCommentExpect(ctx, g, by, nil, now, keep)
+}
+
+// DeskDeleteCommentExpect is DeskDeleteComment done only while the comment's Markdown is
+// still expect.Text (nil: whatever it is), compared in the transaction: else nothing is
+// deleted (readmodel.ErrCommentChanged).
+func (s *Store) DeskDeleteCommentExpect(ctx context.Context, g string, by string, expect *readmodel.CommentExpect, now time.Time, keep func(readmodel.DeskRows) error) (readmodel.DeskRows, error) {
 	var out readmodel.DeskRows
 	err := s.deskTx(ctx, by, now, func(w *deskWrite) error {
 		c, at, err := w.writableComment(g, false)
 		if err != nil {
 			return err
+		}
+		if expect != nil && c.TextMD != expect.Text {
+			return readmodel.ErrCommentChanged
 		}
 		out.Comments = []readmodel.DeskCommentRow{c}
 		if out.Anchors, err = anchorsOfRows(w.ctx, w.tx, out); err != nil {
@@ -262,7 +273,7 @@ func keepRows(keep func(readmodel.DeskRows) error, rows readmodel.DeskRows) erro
 		return nil
 	}
 	if err := keep(rows); err != nil {
-		return fmt.Errorf("消すものを書き残せなかったため、消していません: %w", err)
+		return i18n.Errorf(tDeleteNotKept, err)
 	}
 	return nil
 }

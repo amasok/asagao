@@ -3,11 +3,11 @@ package store
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"strings"
 
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/rich"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // richTextTarget is the destination of the html_text of an entry of kind (false if it has
@@ -24,7 +24,7 @@ func richTextTarget(kind Kind) (rich.Target, bool) {
 
 // ErrNoFit is returned by FitQueuedRichText when there is an entry to check but no fit
 // function to check it with (the Syncer was built without RichText).
-var ErrNoFit = errors.New("送り待ちのコメントと status update を今の形に直す変換が渡されていません (Syncer.RichText)")
+var ErrNoFit = i18n.Errorf(tNoFit)
 
 // FitQueuedRichText rewrites the html_text (and text) of queued comments and status updates
 // as they are converted now (fit, richtext.Converter.Fit), and returns how many it rewrote. Before

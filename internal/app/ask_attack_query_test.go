@@ -7,6 +7,7 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // AskText on a real store (Issue #173 stage 1, design.md 3 章): what it asks about, and what
@@ -16,7 +17,7 @@ func TestAskTextAttackTargets(t *testing.T) {
 	e := newDeskEnv(t)
 	q := e.uc.Query()
 	ask := func(task string) (string, error) {
-		return q.AskText(e.ctx, app.AskInput{Task: task, Question: "どうする？"})
+		return q.AskText(e.ctx, i18n.Ja, app.AskInput{Task: task, Question: "どうする？"})
 	}
 
 	// An Asana task of the cache.
@@ -43,7 +44,7 @@ func TestAskTextAttackTargets(t *testing.T) {
 	}
 	// A bad question is refused first, for anything.
 	for _, bad := range []string{"", " \x00 ", strings.Repeat("あ", app.MaxAskQuestion+1)} {
-		if _, err := q.AskText(e.ctx, app.AskInput{Task: "t1", Question: bad}); err == nil {
+		if _, err := q.AskText(e.ctx, i18n.Ja, app.AskInput{Task: "t1", Question: bad}); err == nil {
 			t.Errorf("question %.10q accepted", bad)
 		}
 	}
@@ -58,13 +59,13 @@ func TestAskTextAttackNoTaskRead(t *testing.T) {
 	toGH, err := e.st.DeskCreateTask(e.ctx, desk.NewTask{Name: "GitHub へ送った"}, desk.ByTUI, e.now)
 	e.must(err)
 	markSentTo(e, toGH, "gh:PVTI_made")
-	if _, err := q.AskText(e.ctx, app.AskInput{Task: toGH, Question: "q"}); !errors.Is(err, app.ErrAskGitHub) {
+	if _, err := q.AskText(e.ctx, i18n.Ja, app.AskInput{Task: toGH, Question: "q"}); !errors.Is(err, app.ErrAskGitHub) {
 		t.Errorf("sent to GitHub: %v", err)
 	}
 	toAsana, err := e.st.DeskCreateTask(e.ctx, desk.NewTask{Name: "Asana へ送った"}, desk.ByTUI, e.now)
 	e.must(err)
 	markSentTo(e, toAsana, "999000111")
-	_, err = q.AskText(e.ctx, app.AskInput{Task: toAsana, Question: "q"})
+	_, err = q.AskText(e.ctx, i18n.Ja, app.AskInput{Task: toAsana, Question: "q"})
 	if err == nil || errors.Is(err, app.ErrAskGitHub) || !strings.Contains(err.Error(), "キャッシュにありません") || !strings.Contains(err.Error(), "999000111") {
 		t.Errorf("sent to an uncached Asana task: %v", err)
 	}
@@ -72,7 +73,7 @@ func TestAskTextAttackNoTaskRead(t *testing.T) {
 	cached, err := e.st.DeskCreateTask(e.ctx, desk.NewTask{Name: "t1 へ送った"}, desk.ByTUI, e.now)
 	e.must(err)
 	markSentTo(e, cached, "t1")
-	s, err := q.AskText(e.ctx, app.AskInput{Task: cached, Question: "q"})
+	s, err := q.AskText(e.ctx, i18n.Ja, app.AskInput{Task: cached, Question: "q"})
 	if err != nil || !strings.Contains(s, "gid: t1") {
 		t.Errorf("sent to a cached task: %v\n%s", err, s)
 	}
@@ -85,7 +86,7 @@ func TestAskTextAttackMarkerPerQuestion(t *testing.T) {
 	q := e.uc.Query()
 	seen := map[string]bool{}
 	for range 30 {
-		s, err := q.AskText(e.ctx, app.AskInput{Task: "t1", Question: "q"})
+		s, err := q.AskText(e.ctx, i18n.Ja, app.AskInput{Task: "t1", Question: "q"})
 		if err != nil {
 			t.Fatal(err)
 		}

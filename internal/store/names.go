@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/task"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // Name resolution shared by the CLI and the MCP server. Resolving is separate from
@@ -46,7 +47,7 @@ func (s *Store) ResolveTagEdit(ctx context.Context, add, remove []string) (TagEd
 		}
 		name := strings.TrimSpace(strings.TrimPrefix(a, "#"))
 		if name == "" {
-			return TagEdit{}, fmt.Errorf("add tag %q: タグ名が空です", a)
+			return TagEdit{}, i18n.Errorf(tAddTagEmpty, a)
 		}
 		e.Add = append(e.Add, TagRef{Name: name})
 	}

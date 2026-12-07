@@ -9,6 +9,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/pullreq"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/settings"
 )
@@ -241,8 +242,8 @@ func PullOf(s readmodel.PullSummary) pullreq.Pull {
 
 // PullBadges are the marks of the pull requests of the tasks taskGIDs at now (a list's
 // rows, design 7 章「印」), read in one query: a task without a mark is not in the map, and
-// none is when GitHub is not in use.
-func (q Query) PullBadges(ctx context.Context, taskGIDs []string, now time.Time) (map[string]pullreq.Badge, error) {
+// none is when GitHub is not in use. Their words are in l.
+func (q Query) PullBadges(ctx context.Context, l i18n.Lang, taskGIDs []string, now time.Time) (map[string]pullreq.Badge, error) {
 	out := map[string]pullreq.Badge{}
 	if q.Pulls == nil || len(taskGIDs) == 0 {
 		return out, nil
@@ -260,7 +261,7 @@ func (q Query) PullBadges(ctx context.Context, taskGIDs []string, now time.Time)
 		for i, s := range ps {
 			in[i] = PullOf(s)
 		}
-		if b, ok := pullreq.BadgeOf(in, now); ok {
+		if b, ok := pullreq.BadgeOf(l, in, now); ok {
 			out[task] = b
 		}
 	}
@@ -269,7 +270,7 @@ func (q Query) PullBadges(ctx context.Context, taskGIDs []string, now time.Time)
 
 // ErrPullNotKept is a pull request asked for that asagao did not fetch (design 7 章: `pr
 // show` and get_pull_request_reviews read only the cache's).
-var ErrPullNotKept = errors.New("この PR は asagao が取っていません。`asagao pr link` で結び付けてください")
+var ErrPullNotKept = i18n.Errorf(tPullNotKept)
 
 // PullByID is pull request spec from GitHub's cache with its details: ErrPullNotKept when it
 // is not kept.

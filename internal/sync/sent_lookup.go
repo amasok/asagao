@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -124,7 +125,7 @@ func (s *Projects) whoAmI(ctx context.Context) (string, error) {
 }
 
 // errWhoAmI reports that who the user is in Asana could not be told.
-var errWhoAmI = errors.New("Asana で誰が作ったかを確かめられないので、次の同期のあとにもう一度確かめます")
+var errWhoAmI = i18n.Errorf(tWhoAmI)
 
 func whoAmI(ctx context.Context, synced func(context.Context) (string, error), clockKnown func() bool,
 	ask func(context.Context) (*model.User, error)) (string, error) {
@@ -235,7 +236,7 @@ func (s *Projects) CreateProjectUnchecked(ctx context.Context, name, teamGID str
 		return nil, false, ErrOffline
 	}
 	if strings.TrimSpace(name) == "" {
-		return nil, false, errors.New("プロジェクト名が空です")
+		return nil, false, i18n.Errorf(tProjectNameEmpty)
 	}
 	ws, err := s.Store.DefaultWorkspace(ctx)
 	if err != nil {
@@ -289,7 +290,7 @@ func (s *Projects) FindProjectMadeSince(ctx context.Context, name string, since 
 	p, m := pick(projects, func(p model.Project) bool { return p.Name == name && f.recent(p.CreatedAt) && f.byMe(p.Owner) })
 	switch m {
 	case ambiguous:
-		return nil, fmt.Errorf("同じ名前のプロジェクト「%s」が Asana に複数あります。Asana で確認してください", name)
+		return nil, i18n.Errorf(tProjectsNamed, name)
 	case notFound:
 		return nil, nil
 	}

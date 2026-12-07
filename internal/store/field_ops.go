@@ -5,13 +5,13 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -39,7 +39,7 @@ const (
 type ProjectFieldView = readmodel.ProjectFieldView
 
 // ErrOptionsUnknown is returned when the options of an enum field were never fetched.
-var ErrOptionsUnknown = errors.New("選択肢がまだ取得されていません（オンラインで同期してください）")
+var ErrOptionsUnknown = i18n.Errorf(tOptionsUnknown)
 
 // --- options ---
 
@@ -63,7 +63,7 @@ func (s *Store) AddEnumOptionLocal(ctx context.Context, fieldGID, name string, n
 func addEnumOptionTx(ctx context.Context, tx *sql.Tx, fieldGID, name string, now time.Time) (gid string, created bool, err error) {
 	name = strings.TrimSpace(termsafe.String(name))
 	if name == "" {
-		return "", false, errors.New("選択肢の名前が空です")
+		return "", false, i18n.Errorf(tOptionNameEmpty)
 	}
 	err = func() error {
 		d, err := getFieldDef(ctx, tx, fieldGID)
@@ -71,13 +71,13 @@ func addEnumOptionTx(ctx context.Context, tx *sql.Tx, fieldGID, name string, now
 			return err
 		}
 		if d.Type != CFEnum && d.Type != CFMultiEnum {
-			return fmt.Errorf("カスタムフィールド「%s」は選択式ではありません（%s）", d.Name, d.Type)
+			return i18n.Errorf(tFieldNotEnum, d.Name, d.Type)
 		}
 		if d.ReadOnly {
-			return fmt.Errorf("カスタムフィールド「%s」は変更できません", d.Name)
+			return i18n.Errorf(tFieldReadOnly, d.Name)
 		}
 		if !d.OptionsKnown {
-			return fmt.Errorf("カスタムフィールド「%s」: %w", d.Name, ErrOptionsUnknown)
+			return i18n.Errorf(tFieldError, d.Name, ErrOptionsUnknown)
 		}
 		if o, ok := d.optionNamed(name); ok {
 			gid = o.GID
@@ -472,9 +472,9 @@ func (s *Store) SetProjectFieldLocal(ctx context.Context, projectGID, fieldGID s
 		}
 		if attached == add {
 			if add {
-				return fmt.Errorf("カスタムフィールド「%s」はすでにこのプロジェクトにあります", d.Name)
+				return i18n.Errorf(tFieldInProject, d.Name)
 			}
-			return fmt.Errorf("カスタムフィールド「%s」はこのプロジェクトにありません", d.Name)
+			return i18n.Errorf(tFieldNotInThisProj, d.Name)
 		}
 		// The opposite change, not sent yet: drop it instead (back to what Asana has).
 		undo, other := OpAddFieldSetting, OpRemoveFieldSetting
@@ -745,13 +745,13 @@ func (s *Store) ResolveProjectField(ctx context.Context, projectGID, arg string)
 		return partial[0], nil
 	case 0:
 		if len(fields) == 0 {
-			return ProjectFieldView{}, fmt.Errorf("カスタムフィールド %q: このワークスペースのカスタムフィールドがまだ取得されていません（オンラインで同期してください）: %w", arg, ErrNotFound)
+			return ProjectFieldView{}, i18n.Errorf(tWorkspaceFieldsUnset, arg, ErrNotFound)
 		}
-		return ProjectFieldView{}, fmt.Errorf("カスタムフィールド %q: %w", arg, ErrNotFound)
+		return ProjectFieldView{}, i18n.Errorf(tFieldArg, arg, ErrNotFound)
 	}
 	var names []string
 	for _, f := range partial {
 		names = append(names, f.Name)
 	}
-	return ProjectFieldView{}, fmt.Errorf("カスタムフィールド %q matches %s: %w", arg, strings.Join(names, ", "), ErrAmbiguous)
+	return ProjectFieldView{}, i18n.Errorf(tFieldAmbiguous, arg, strings.Join(names, ", "), ErrAmbiguous)
 }

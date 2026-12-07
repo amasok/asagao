@@ -3,7 +3,6 @@ package sync
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -11,6 +10,7 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/plan"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -57,7 +57,7 @@ func (s *Search) SearchTasks(ctx context.Context, text string, completed *bool, 
 	var res SearchResult
 	text = strings.TrimSpace(text)
 	if text == "" {
-		return res, errors.New("検索する語がありません")
+		return res, i18n.Errorf(tNoSearchText)
 	}
 	ws, err := s.Store.DefaultWorkspace(ctx)
 	if err != nil {
@@ -76,7 +76,7 @@ func (s *Search) SearchTasks(ctx context.Context, text string, completed *bool, 
 	// is never overwritten with only a name.
 	tasks, _, err := s.API.TasksByGID(ctx, gids)
 	if err != nil {
-		return res, fmt.Errorf("見つけたタスクを読めませんでした: %w", err)
+		return res, i18n.Errorf(tFoundUnread, err)
 	}
 	byGID := make(map[string]model.Task, len(tasks))
 	var keep []model.Task
@@ -198,11 +198,11 @@ func (s *Search) TaskByCustomID(ctx context.Context, customID string) (string, e
 	case err == nil:
 		if t == nil || t.GID == "" {
 			_ = s.Store.SetCustomIDTaskGID(ctx, customID, "")
-			return "", fmt.Errorf("タスクの ID %q: %w", customID, readmodel.ErrNotFound)
+			return "", i18n.Errorf(tCustomID, customID, readmodel.ErrNotFound)
 		}
 	case errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound:
 		_ = s.Store.SetCustomIDTaskGID(ctx, customID, "")
-		return "", fmt.Errorf("タスクの ID %q: %w", customID, readmodel.ErrNotFound)
+		return "", i18n.Errorf(tCustomID, customID, readmodel.ErrNotFound)
 	case errors.As(err, &apiErr) && apiErr.Status == http.StatusInternalServerError,
 		// not the form of a custom ID that can go in the path (Issue #107): the search
 		// API takes it as text
@@ -214,7 +214,7 @@ func (s *Search) TaskByCustomID(ctx context.Context, customID string) (string, e
 		_ = s.Store.ClearPlanRefusal(ctx, plan.CustomID, ws)
 		if t == nil || t.GID == "" {
 			_ = s.Store.SetCustomIDTaskGID(ctx, customID, "")
-			return "", fmt.Errorf("タスクの ID %q: %w", customID, readmodel.ErrNotFound)
+			return "", i18n.Errorf(tCustomID, customID, readmodel.ErrNotFound)
 		}
 	default:
 		return "", err

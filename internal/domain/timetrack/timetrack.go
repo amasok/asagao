@@ -3,10 +3,11 @@
 package timetrack
 
 import (
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // MaxMinutes is the longest duration accepted for one entry (a guard against typos such
@@ -14,14 +15,14 @@ import (
 const MaxMinutes = 24 * 60
 
 // ErrDuration is returned for a duration that cannot be read.
-var ErrDuration = errors.New("時間は 90 / 90m / 1h30m / 1.5h / 1:30 のように書いてください")
+var ErrDuration = i18n.Errorf(tDuration)
 
 // ParseDuration reads a duration in minutes. Accepted forms: "90" (minutes), "90m",
 // "2h", "1h30m", "1.5h", "1:30" (hours:minutes), with "分" / "時間" for "m" / "h".
 // It must be at least 1 minute and at most MaxMinutes.
 func ParseDuration(s string) (int, error) {
 	s = strings.ToLower(strings.TrimSpace(s))
-	s = strings.NewReplacer("時間", "h", "分", "m", " ", "").Replace(s)
+	s = strings.NewReplacer("時間", "h", "分", "m", " ", "").Replace(s) // input words
 	if s == "" {
 		return 0, ErrDuration
 	}
@@ -30,10 +31,10 @@ func ParseDuration(s string) (int, error) {
 		return 0, err
 	}
 	if minutes < 1 {
-		return 0, errors.New("時間は 1 分以上にしてください")
+		return 0, i18n.Errorf(tTooShort)
 	}
 	if minutes > MaxMinutes {
-		return 0, fmt.Errorf("1 件の時間は %s までです", Format(MaxMinutes))
+		return 0, i18n.Errorf(tTooLong, Format(MaxMinutes))
 	}
 	return minutes, nil
 }
@@ -88,7 +89,7 @@ func hoursToMinutes(h string) (int, error) {
 			scale *= 10
 		}
 		if n*60%scale != 0 {
-			return 0, errors.New("時間は分単位にしてください (1.5h は 90 分)")
+			return 0, i18n.Errorf(tWholeMinutes)
 		}
 		minutes += n * 60 / scale
 	}

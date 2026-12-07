@@ -140,7 +140,7 @@ func (a *app) askText(cmd *cobra.Command, g, question string) (string, error) {
 			fmt.Fprintf(cmd.ErrOrStderr(), "注意: Asana から取れなかったので、キャッシュの内容で聞きます (%v)\n", err)
 		}
 	}
-	return st.App.Query().AskText(ctx, usecase.AskInput{Task: g, Question: question, Stale: stale,
+	return st.App.Query().AskText(ctx, a.lang, usecase.AskInput{Task: g, Question: question, Stale: stale,
 		For: usecase.AskForCommand, Markdown: askMarkdown})
 }
 

@@ -14,6 +14,7 @@ import (
 
 	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/ui/format"
@@ -107,7 +108,7 @@ func (a *app) localSendCmd() *cobra.Command {
 		Short: "Send a post of a local thread as a comment on its Asana task",
 		Long: "Send one post of a local thread to its Asana task, as a comment by you, the logged-in user. Members are notified, and it cannot be undone.\n" +
 			"Run in a terminal, it shows what will be sent and asks y/N.\n" +
-			"--yes counts as an agent sending on its own: give the token --dry-run printed to --confirm. Only the writer's own posts can be sent, up to 10 an hour (3 per task), with \"— asagao から cli:agent が送信\" (sent by cli:agent from asagao) at the end. [local] agent_send = false in the settings stops it.\n" +
+			"--yes counts as an agent sending on its own: give the token --dry-run printed to --confirm. Only the writer's own posts can be sent, up to 10 an hour (3 per task), with \"— asagao から cli:agent が送信\" (or \"— sent by cli:agent from asagao\" in English) at the end. [local] agent_send = false in the settings stops it.\n" +
 			"The y/N in a terminal is a handrail (an agent can pretend to be a terminal). The real line of defense is Claude Code's permission prompt.",
 		Example: "  asagao local send desk:1a2b3c4d5e6f7a8b\n  asagao local send desk:1a2b3c4d5e6f7a8b --dry-run\n  asagao local send desk:1a2b3c4d5e6f7a8b --yes --confirm 0123456789abcdef0123",
 		Args:    cobra.ExactArgs(1),
@@ -189,7 +190,7 @@ func printCommentPreview(w io.Writer, pv *usecase.CommentSendPreview, auto bool)
 	}
 	fmt.Fprintln(w, "Asana のコメントとして送ります")
 	fmt.Fprintf(w, "  行き先: %s  %s\n", where, pv.TaskGID)
-	fmt.Fprintf(w, "  書いた人: %s   あなたのコメントとして送られ、メンバーに通知が飛びます\n", format.ThreadWho(pv.Author))
+	fmt.Fprintf(w, "  書いた人: %s   あなたのコメントとして送られ、メンバーに通知が飛びます\n", format.ThreadWho(i18n.Default(), pv.Author))
 	lines := format.ThreadText(pv.Text)
 	for i, l := range lines {
 		if i == 8 {
@@ -202,7 +203,7 @@ func printCommentPreview(w io.Writer, pv *usecase.CommentSendPreview, auto bool)
 		fmt.Fprintf(w, "  末尾に付ける署名: %s\n", pv.Signature)
 	}
 	if pv.State != "" {
-		fmt.Fprintf(w, "  今: %s\n", format.ThreadSent(pv.State, "", "", time.Local))
+		fmt.Fprintf(w, "  今: %s\n", format.ThreadSent(i18n.Default(), pv.State, "", "", time.Local))
 	}
 	if auto {
 		fmt.Fprintf(w, "  札: %s  (送るには --yes --confirm %s)\n", pv.Confirm, pv.Confirm)
@@ -265,8 +266,8 @@ func readWholeThread(ctx context.Context, q usecase.Query, g string, all bool) (
 // line.
 func printThread(w io.Writer, cs []readmodel.DeskCommentRow) {
 	for _, c := range cs {
-		head := format.ThreadHeading(c.CreatedBy, c.CreatedAt, c.GID, time.Local)
-		if sent := format.ThreadSent(c.SendState(), c.SentAt, c.SentBy, time.Local); sent != "" {
+		head := format.ThreadHeading(i18n.Default(), c.CreatedBy, c.CreatedAt, c.GID, time.Local)
+		if sent := format.ThreadSent(i18n.Default(), c.SendState(), c.SentAt, c.SentBy, time.Local); sent != "" {
 			head += "  " + sent
 		}
 		fmt.Fprintln(w, "  "+head)
@@ -292,7 +293,7 @@ func printAnchored(w io.Writer, a readmodel.DeskAnchored) {
 			if t.Completed {
 				mark = "☑"
 			}
-			fmt.Fprintf(w, "  %s %s  %s  %s\n", mark, desk.OneLine(t.Name), format.ThreadWho(t.ChangedBy), t.GID)
+			fmt.Fprintf(w, "  %s %s  %s  %s\n", mark, desk.OneLine(t.Name), format.ThreadWho(i18n.Default(), t.ChangedBy), t.GID)
 		}
 	}
 	if a.CommentsTotal > 0 {

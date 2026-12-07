@@ -13,9 +13,11 @@ import (
 	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
 	"github.com/amasok/asagao/internal/domain/desk"
 	idgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/privfile"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
+	"github.com/amasok/asagao/internal/ui/format"
 )
 
 // The commands of the local-only (desk:) data of Issue #99 that have no Asana
@@ -173,7 +175,7 @@ func sendWhere(in usecase.DeskSendInput) string {
 func droppedLines(fs []readmodel.DeskDroppedField) []string {
 	var out []string
 	for _, f := range fs {
-		out = append(out, termsafe.String(fmt.Sprintf("「%s」の %s: %s（%s）", f.TaskName, f.Field, f.Display, desk.DroppedReasonText(f.Reason))))
+		out = append(out, termsafe.String(fmt.Sprintf("「%s」の %s: %s（%s）", f.TaskName, f.Field, format.OneLineValue(f.Display), desk.DroppedReasonText(i18n.Ja, f.Reason))))
 	}
 	return out
 }

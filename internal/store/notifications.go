@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -249,7 +250,7 @@ func (s *Store) NotificationTargets(ctx context.Context, since string) (gids []s
 func (s *Store) ResolveNotification(ctx context.Context, arg string) (string, error) {
 	arg = strings.TrimSpace(arg)
 	if arg == "" {
-		return "", errors.New("通知の ID が空です")
+		return "", i18n.Errorf(tNotificationIDEmpty)
 	}
 	rows, err := s.db.QueryContext(ctx, "SELECT gid FROM notifications ORDER BY gid = ? DESC", arg)
 	if err != nil {
@@ -274,11 +275,11 @@ func (s *Store) ResolveNotification(ctx context.Context, arg string) (string, er
 	}
 	switch len(gids) {
 	case 0:
-		return "", fmt.Errorf("通知 %s: %w", arg, ErrNotFound)
+		return "", i18n.Errorf(tNotification, arg, ErrNotFound)
 	case 1:
 		return gids[0], nil
 	}
-	return "", fmt.Errorf("通知 %s に当てはまるものが %d 件あります。もっと長く指定してください", arg, len(gids))
+	return "", i18n.Errorf(tNotificationAmbiguous, arg, len(gids))
 }
 
 // MarkNotificationsLocal marks notifications read (or unread) locally and queues the change
@@ -293,7 +294,7 @@ func (s *Store) MarkNotificationsLocal(ctx context.Context, gids []string, read 
 			err := tx.QueryRowContext(ctx, `SELECT n.workspace_gid, n.is_read, COALESCE(t.name, n.target_name) FROM notifications n
 				LEFT JOIN tasks t ON n.target_type = 'task' AND t.gid = n.target_gid WHERE n.gid = ?`, gid).Scan(&ws, &cur, &name)
 			if errors.Is(err, sql.ErrNoRows) {
-				return fmt.Errorf("通知 %s: %w", gid, ErrNotFound)
+				return i18n.Errorf(tNotification, gid, ErrNotFound)
 			}
 			if err != nil {
 				return err
@@ -369,9 +370,6 @@ func (s *Store) PendingNotificationMarks(ctx context.Context, op Op, limit int) 
 	}
 	return out, nil
 }
-
-// NotificationLabel is readmodel.NotificationLabel.
-func NotificationLabel(subtype string) string { return readmodel.NotificationLabel(subtype) }
 
 // TaskSummaries returns the cached tasks among gids, by gid.
 func (s *Store) TaskSummaries(ctx context.Context, gids []string) (map[string]TaskSummary, error) {

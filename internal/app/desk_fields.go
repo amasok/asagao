@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/amasok/asagao/internal/domain/capability"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -17,8 +18,8 @@ import (
 // Asana's field.
 var errDeskNewOption = &DeskUnsupportedError{
 	Msg: "an option cannot be added to Asana's field for a local-only task's value; choose one of its options",
-	CLI: "手元のタスクの値のために、Asana のフィールドに選択肢は足せません。今ある選択肢から選んでください",
-	TUI: "手元のタスクの値のために、Asana のフィールドに選択肢は足せません。今ある選択肢から選んでください",
+	CLI: i18n.Errorf(tDeskNewOption),
+	TUI: i18n.Errorf(tDeskNewOption),
 }
 
 // SetField sets the local value of custom field fieldGID on local-only task g (value in the
@@ -60,7 +61,7 @@ func (d *Desk) fieldSets(fields []FieldValue) ([]readmodel.DeskFieldSet, error) 
 			return nil, errDeskNewOption
 		}
 		sets = append(sets, readmodel.DeskFieldSet{FieldGID: f.Field.GID, Value: f.Value, Append: f.Append,
-			Check: f.confirmed, Expect: f.expect})
+			Separator: f.Separator, Check: f.confirmed, Expect: f.expect})
 	}
 	return sets, nil
 }

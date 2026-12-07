@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -45,7 +46,7 @@ func (e *sendEnv) memoNotes(name string) string {
 	ts, err := e.st.DeskTasks(e.ctx, readmodel.TaskFilter{})
 	e.must(err)
 	for _, x := range ts {
-		if x.Name == desk.MemoName(name) {
+		if x.Name == desk.MemoName(i18n.Ja, name) {
 			d, err := e.st.DeskTask(e.ctx, x.GID)
 			e.must(err)
 			return d.Notes

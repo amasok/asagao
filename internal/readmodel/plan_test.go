@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/domain/plan"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 func TestPlanUnavailableError(t *testing.T) {
@@ -23,7 +24,7 @@ func TestPlanUnavailableMessageNamesEveryFeature(t *testing.T) {
 		plan.TaskTemplates, plan.ProjectTemplates,
 	}
 	for _, f := range allFeatures {
-		msg := PlanUnavailableMessage(f)
+		msg := PlanUnavailableMessage(i18n.Ja, f)
 		if strings.Contains(msg, "では、を API") {
 			t.Errorf("PlanUnavailableMessage(%q) produced empty feature description: %q", f, msg)
 		}

@@ -13,7 +13,7 @@ import (
 // false), the detail shows the date without offering to change it.
 
 func (m *Model) openStartPicker(t readmodel.TaskDetail) tea.Cmd {
-	items := dueItems(m.deps.Now())
+	items := dueItems(m.lang, m.deps.Now())
 	items[len(items)-1].label = "開始日なし"
 	title := "開始日（" + truncateRunes(t.Name, 30) + "）"
 	if t.DueOn == "" && t.DueAt == "" {
@@ -31,7 +31,7 @@ func (m *Model) openStartPicker(t readmodel.TaskDetail) tea.Cmd {
 }
 
 func (m *Model) setStart(t readmodel.TaskSummary, start string) tea.Cmd {
-	status := "開始日を " + longDue(start, "") + " にしました"
+	status := "開始日を " + longDue(m.lang, start, "") + " にしました"
 	if start == "" {
 		status = "開始日をなしにしました: " + t.Name
 	}

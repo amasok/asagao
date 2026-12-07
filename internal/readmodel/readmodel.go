@@ -8,9 +8,8 @@
 package readmodel
 
 import (
-	"errors"
-
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // Types of custom fields (CustomFieldView.Type) that asagao shows and edits.
@@ -119,4 +118,4 @@ type ProjectFieldView struct {
 
 // ErrOpSending is returned when an outbox entry that is being sent is retried, resolved
 // or discarded.
-var ErrOpSending = errors.New("この変更は送信中です。送信が終わってからやり直してください")
+var ErrOpSending = i18n.Errorf(tOpSending)

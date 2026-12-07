@@ -18,6 +18,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/sync"
@@ -123,10 +124,10 @@ func TestDeskUSendOrCopyNeverBoth(t *testing.T) {
 	}
 	// The default keys share u only between these two; a [keys] that makes two actions
 	// answer the same key is told.
-	if c := KeyConflicts(nil); len(c) != 0 {
+	if c := KeyConflicts(i18n.Ja, nil); len(c) != 0 {
 		t.Errorf("default keys conflict: %v", c)
 	}
-	c := KeyConflicts(map[string][]string{"complete": {"u"}})
+	c := KeyConflicts(i18n.Ja, map[string][]string{"complete": {"u"}})
 	if len(c) != 2 || !strings.Contains(c[0], "complete と send_to_asana が同じキー「u」") {
 		t.Errorf("conflicts = %q", c)
 	}
@@ -249,7 +250,7 @@ func TestDeskSendRefusals(t *testing.T) {
 	maybe := readmodel.TaskSummary{GID: "desk:00000000000000aa", Name: "見積もり", Place: gid.PlaceDesk, MaybeInAsana: true}
 	h.send(tasksLoadedMsg{seq: h.m.list.seq, rows: []row{{header: "未分類"}, {task: &maybe}}, scope: h.m.scopeKey()})
 	h.key("u")
-	if h.m.picker != nil || h.m.status != fmt.Sprintf(deskMaybeDetail, desk.MemoName("見積もり")) {
+	if h.m.picker != nil || h.m.status != fmt.Sprintf(deskMaybeDetail, desk.MemoName(i18n.Ja, "見積もり")) {
 		t.Errorf("u on a task that may be in Asana: %q %+v", h.m.status, h.m.picker)
 	}
 }

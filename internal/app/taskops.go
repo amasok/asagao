@@ -2,10 +2,10 @@ package app
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -60,7 +60,7 @@ func (o *TaskOps) SetParent(ctx context.Context, gid, parent string, pos model.P
 }
 
 // errNoTarget is MoveAt's error when neither a section nor a place is given.
-var errNoTarget = errors.New("移動先のセクションか、位置の目印 (前・後) を指定してください")
+var errNoTarget = i18n.Errorf(tNoMoveTarget)
 
 // MoveAt moves task taskGID as Move does, to pos in the section: just before or after
 // another task of it. With no section, the task goes to the section of that other task.

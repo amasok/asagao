@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // The refusals the CLI shows for local-only data are said in its words, in Japanese with
@@ -34,7 +35,7 @@ func TestDeskErrorsInCLIWords(t *testing.T) {
 		{"task", "project", "t1", "--add", lp},
 		{"task", "parent", g, "local:x"},
 		{"task", "parent", "t1", g},
-		{"task", "move", "t1", "--project", desk.DefaultProjectName},
+		{"task", "move", "t1", "--project", desk.DefaultProjectName(i18n.Ja)},
 		{"task", "copy-local", "t1", "--section", "x"},
 	} {
 		_, _, err := runCLISplit(t, args...)

@@ -136,7 +136,7 @@ func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.Cal
 	if err := s.query().FillPRFieldMismatch(ctx, tasks); err != nil {
 		return nil, TasksOutput{}, err
 	}
-	groups, err := s.query().GroupProjectTasks(ctx, f.ProjectGID, grouping, tasks)
+	groups, err := s.query().GroupProjectTasks(ctx, s.Lang, f.ProjectGID, grouping, tasks)
 	if err != nil {
 		return nil, TasksOutput{}, err
 	}
@@ -479,6 +479,9 @@ func (s *Server) updateDeskTask(ctx context.Context, in UpdateTaskInput) (*mcp.C
 // updateTask resolves and checks all of its input before writing anything, so that a bad
 // name (tag, follower, project) does not leave half of the update saved.
 func (s *Server) updateTask(ctx context.Context, _ *mcp.CallToolRequest, in UpdateTaskInput) (*mcp.CallToolResult, WriteOutput, error) {
+	if _, err := appendSeparator(in); err != nil { // wherever the task is (Issue #187)
+		return nil, WriteOutput{}, err
+	}
 	if app.LocalOnly(in.GID) {
 		return s.updateDeskTask(ctx, in)
 	}

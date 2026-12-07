@@ -15,6 +15,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // hugeHeaders returns small files whose headers claim w×h pixels.
@@ -104,7 +106,7 @@ func TestUnknownSizeOpensExternally(t *testing.T) {
 	var opened []int
 	external := func(i int) error { opened = append(opened, i); return nil }
 	var out strings.Builder
-	draw(&out, []string{path}, 0, ProtocolITerm, Box{Cols: 80, Rows: 24}, external)
+	draw(i18n.Ja, &out, []string{path}, 0, ProtocolITerm, Box{Cols: 80, Rows: 24}, external)
 	if len(opened) != 1 || strings.Contains(out.String(), "1337;File=") || !strings.Contains(out.String(), "外部ビューアで開きました") {
 		t.Errorf("opened %v, out %q", opened, out.String())
 	}

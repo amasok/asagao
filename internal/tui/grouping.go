@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/tag"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -61,8 +62,8 @@ func resolveGrouping(ctx context.Context, st *app.UseCases, project string) grou
 
 // projectGroups returns the groups of a project's tasks under g, in order, and the group
 // of each task.
-func projectGroups(sc scope, g grouping, tasks []readmodel.TaskSummary) ([]taskGroup, func(readmodel.TaskSummary) int) {
-	return app.GroupTasks(g, sc.project, sc.sections, tasks)
+func projectGroups(l i18n.Lang, sc scope, g grouping, tasks []readmodel.TaskSummary) ([]taskGroup, func(readmodel.TaskSummary) int) {
+	return app.GroupTasks(l, g, sc.project, sc.sections, tasks)
 }
 
 // sectionsNotGroups reports whether the open project's list or board is grouped by
@@ -74,10 +75,6 @@ func (m *Model) sectionsNotGroups() bool {
 	sc := m.currentScope()
 	return sc.kind == scopeProject && m.search.query == "" && m.list.saved == nil && m.list.grouping.Kind != groupSection
 }
-
-// sectionsOnlyBySection is said when a section is to be changed from a list or board whose
-// groups are not sections.
-const sectionsOnlyBySection = "セクションの操作は、セクションでグループ分けしているときだけ使えます（| で切り替え）"
 
 // --- colors ---
 
@@ -135,6 +132,7 @@ type groupFieldsMsg struct {
 
 type groupBySetMsg struct {
 	project, label string
+	none           bool // not grouped (a GitHub Project's 分けない)
 	err            error
 }
 
@@ -142,11 +140,11 @@ type groupBySetMsg struct {
 func (m *Model) openGroupByPicker() tea.Cmd {
 	project := m.currentProject()
 	if project == "" || m.currentScope().kind != scopeProject {
-		m.status = "グループ分けはプロジェクトを開いて選んでください"
+		m.status = tGroupOpenProject.In(m.lang)
 		return nil
 	}
 	if m.search.query != "" || m.list.saved != nil {
-		m.status = "検索中はグループ分けを選べません（esc で検索を解除）"
+		m.status = tGroupSearching.In(m.lang)
 		return nil
 	}
 	st := m.deps.App
@@ -166,52 +164,57 @@ func (m *Model) showGroupByPicker(msg groupFieldsMsg) {
 	if msg.project != m.currentProject() {
 		return
 	}
-	p := &picker{kind: pickGroupBy, title: "グループ分けの基準（リストとボード）", project: msg.project}
+	p := &picker{kind: pickGroupBy, title: tGroupByTitle.In(m.lang), project: msg.project}
 	current := msg.current.Stored()
 	add := func(item pickerItem) {
 		if item.value == current {
-			item.hint = strings.TrimSpace("現在  " + item.hint)
+			item.hint = strings.TrimSpace(tCurrent.In(m.lang) + "  " + item.hint)
 			p.cursor = len(p.items)
 		}
 		p.items = append(p.items, item)
+	}
+	field := func(name string, g grouping) pickerItem {
+		return pickerItem{label: tGroupField.F(m.lang, name), value: g.Stored(), name: name}
 	}
 	if app.OnGitHub(msg.project) { // its single-select and iteration fields, or none
 		if current == "" {
 			current = app.GitHubNoGrouping
 		}
 		for _, f := range msg.fields {
-			add(pickerItem{label: "フィールド: " + oneLine(f.Name), value: grouping{Kind: app.GroupByGitHubField, Field: f}.Stored()})
+			add(field(oneLine(f.Name), grouping{Kind: app.GroupByGitHubField, Field: f}))
 		}
-		add(pickerItem{label: githubNoGroupingLabel, value: app.GitHubNoGrouping})
+		add(pickerItem{label: githubNoGroupingLabel, value: app.GitHubNoGrouping, name: githubNoGroupingLabel})
 		m.picker = p
 		return
 	}
-	add(pickerItem{label: "セクション", value: ""})
+	section := tGroupSection.In(m.lang)
+	add(pickerItem{label: section, value: "", name: section})
 	if !app.Can(msg.project, capability.OpGroupBy) { // a local project: its sections only
 		m.picker = p
 		return
 	}
 	for _, f := range msg.fields {
-		item := pickerItem{label: "フィールド: " + f.Name, value: grouping{Kind: groupField, Field: f}.Stored()}
+		item := field(f.Name, grouping{Kind: groupField, Field: f})
 		if !f.Editable {
-			item.hint, item.checked = "読み取り専用のため選べません", true // checked: not choosable
+			item.hint, item.checked = tGroupReadOnlyHint.In(m.lang), true // checked: not choosable
 		}
 		add(item)
 	}
-	add(pickerItem{label: "担当者", value: grouping{Kind: groupAssignee}.Stored()})
+	assignee := tGroupAssignee.In(m.lang)
+	add(pickerItem{label: assignee, value: grouping{Kind: groupAssignee}.Stored(), name: assignee})
 	m.picker = p
 }
 
 // setGroupBy stores the grouping chosen for project and shows the list again.
 func (m *Model) setGroupBy(project string, item pickerItem) tea.Cmd {
 	if item.checked { // a read-only field
-		m.status = "「" + strings.TrimPrefix(item.label, "フィールド: ") + "」は読み取り専用なので、グループ分けには使えません"
+		m.status = tGroupReadOnly.F(m.lang, item.name)
 		return nil
 	}
 	st, raw := m.deps.App, item.value
-	label := strings.TrimPrefix(item.label, "フィールド: ")
+	label, none := item.name, raw == app.GitHubNoGrouping
 	return func() tea.Msg {
-		return groupBySetMsg{project: project, label: label, err: st.ViewState().SetGroupBy(m.ctx, project, raw)}
+		return groupBySetMsg{project: project, label: label, none: none, err: st.ViewState().SetGroupBy(m.ctx, project, raw)}
 	}
 }
 
@@ -220,22 +223,22 @@ func (m *Model) updateGrouping(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case groupFieldsMsg:
 		if msg.err != nil {
-			m.status = "カスタムフィールドを読み込めませんでした: " + msg.err.Error()
+			m.status = tFieldLoadError.F(m.lang, i18n.Message(m.lang, msg.err))
 		} else {
 			m.showGroupByPicker(msg)
 		}
 		return nil, true
 	case groupBySetMsg:
 		if msg.err != nil {
-			m.status = "エラー: " + msg.err.Error()
+			m.status = tWriteError.F(m.lang, i18n.Message(m.lang, msg.err))
 			return nil, true
 		}
 		if msg.project != m.currentProject() { // moved to another project meanwhile
 			return nil, true
 		}
-		m.status = fmt.Sprintf("「%s」でグループ分けします", msg.label)
-		if msg.label == githubNoGroupingLabel {
-			m.status = "グループに分けずに出します"
+		m.status = tGroupSet.F(m.lang, msg.label)
+		if msg.none {
+			m.status = tGroupNone.In(m.lang)
 		}
 		m.board.col, m.board.row, m.board.colOffset = 0, 0, 0
 		return m.loadTasks(), true
@@ -254,12 +257,12 @@ func (m *Model) moveLabel() string {
 	if m.sectionsNotGroups() {
 		switch g := m.list.grouping; g.Kind {
 		case groupField, app.GroupByGitHubField:
-			return "「" + g.Field.Name + "」の値を変更（グループ分け中）"
+			return tActMoveField.F(m.lang, g.Field.Name)
 		case groupAssignee:
-			return "担当者を変更（グループ分け中）"
+			return tActMoveAssignee.In(m.lang)
 		}
 	}
-	return "セクションを移動"
+	return tActMoveSection.In(m.lang)
 }
 
 // moveHint is the short name of m in the footer while tasks are marked.
@@ -269,10 +272,10 @@ func (m *Model) moveHint() string {
 		case groupField, app.GroupByGitHubField:
 			return truncateRunes(m.list.grouping.Field.Name, 6)
 		case groupAssignee:
-			return "担当"
+			return tHintMoveAssignee.In(m.lang)
 		}
 	}
-	return "移動"
+	return tHintMove.In(m.lang)
 }
 
 // moveOrRegroup is m: moves to a section, or changes what the tasks are grouped by.
@@ -305,12 +308,11 @@ func (m *Model) openGroupValuePicker(g grouping) tea.Cmd {
 		}
 		task, tasks = *t, nil
 	}
-	groups, bucket := projectGroups(m.currentScope(), g, nil)
-	title := g.Field.Name + "（" + truncateRunes(task.Name, 30) + "）"
+	groups, bucket := projectGroups(m.lang, m.currentScope(), g, nil)
+	p := &picker{kind: pickGroupValue, title: tFieldTitle.F(m.lang, g.Field.Name, truncateRunes(task.Name, 30)), task: task}
 	if tasks != nil {
-		title = fmt.Sprintf("%d 件の%s", len(tasks), g.Field.Name)
+		p.setBulk(tasks, tBulkFieldTitle, m.lang, g.Field.Name)
 	}
-	p := &picker{kind: pickGroupValue, title: title, task: task, bulk: tasks}
 	current := -1
 	if tasks == nil {
 		current = bucket(task)
@@ -321,7 +323,7 @@ func (m *Model) openGroupValuePicker(g grouping) tea.Cmd {
 		}
 		item := pickerItem{label: gr.Name, value: gr.Key}
 		if i == current {
-			item.hint = "現在"
+			item.hint = tCurrent.In(m.lang)
 			p.cursor = len(p.items)
 		}
 		p.items = append(p.items, item)

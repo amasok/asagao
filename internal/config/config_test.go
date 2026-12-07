@@ -114,6 +114,13 @@ func TestValidate(t *testing.T) {
 		{"[ui]\ntheme = \"auto\"\n", ""},
 		{"[ui]\ntheme = \"light\"\n", ""},
 		{"[ui]\ntheme = \"blue\"\n", "ui.theme"},
+		// [ui] language (#184)
+		{"[ui]\nlanguage = \"\"\n", ""},
+		{"[ui]\nlanguage = \"auto\"\n", ""},
+		{"[ui]\nlanguage = \"ja\"\n", ""},
+		{"[ui]\nlanguage = \"en\"\n", ""},
+		{"[ui]\nlanguage = \"fr\"\n", `ui.language: unknown value "fr" (want auto, ja or en)`},
+		{"[ui]\nlanguage = \"JA\"\n", "ui.language"},
 		{"[keys]\ndue = [\"D\", 2]\n", "keys.due"},
 		{"[keys]\ndue = {a = \"b\"}\n", "keys.due"},
 		{"[auth\n", "parse "},

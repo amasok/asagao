@@ -1,13 +1,13 @@
 package tui
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/domain/plan"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -36,30 +36,41 @@ func fieldBadges(t *readmodel.TaskSummary) string {
 // editCustomField starts changing field f of task t.
 func (m *Model) editCustomField(t readmodel.TaskSummary, f readmodel.CustomFieldView) tea.Cmd {
 	if !f.Editable {
-		m.status = fmt.Sprintf("「%s」は変更できません（%s）", f.Name, f.Type)
+		m.status = tFieldReadOnly.F(m.lang, f.Name, f.Type)
 		return nil
 	}
 	switch f.Type {
 	case readmodel.CFEnum, readmodel.CFMultiEnum:
 		m.showFieldPicker(t, f)
 		return nil
+	case readmodel.CFText:
+		// The one-line prompt would make its line breaks spaces, and enter would set that
+		// (Issue #187): refused, an append still goes after it.
+		if strings.ContainsAny(fieldInput(f), "\r\n") {
+			m.status = tFieldMultiline.F(m.lang, f.Name)
+			return nil
+		}
 	}
 	m.openPrompt(promptField)
 	m.prompt.fieldTask, m.prompt.fieldEdit = t, f
 	m.prompt.input.Prompt = f.Name + ": "
-	switch f.Type {
-	case readmodel.CFNumber:
-		m.prompt.input.Placeholder = "数値（空欄で空にする）"
-	case readmodel.CFDate:
-		m.prompt.input.Placeholder = "2026-12-01 / 明日 / +3d（空欄で空にする）"
-	case readmodel.CFPeople:
-		m.prompt.input.Placeholder = "me / 名前（カンマ区切りで複数。空欄で空にする）"
-	default:
-		m.prompt.input.Placeholder = "テキスト（空欄で空にする）"
-	}
+	m.prompt.input.Placeholder = fieldPlaceholder(m.lang, f.Type)
 	m.prompt.input.SetValue(fieldInput(f))
 	m.prompt.input.CursorEnd()
 	return m.prompt.input.Focus()
+}
+
+// fieldPlaceholder is the hint of the prompt for a value of a field of type typ.
+func fieldPlaceholder(l i18n.Lang, typ string) string {
+	switch typ {
+	case readmodel.CFNumber:
+		return tFieldHintNumber.In(l)
+	case readmodel.CFDate:
+		return tFieldHintDate.In(l)
+	case readmodel.CFPeople:
+		return tFieldHintPeople.In(l)
+	}
+	return tFieldHintText.In(l)
 }
 
 // fieldInput is a field's value as the prompt takes it back: the raw number (the display
@@ -79,13 +90,13 @@ func fieldInput(f readmodel.CustomFieldView) string {
 // showFieldPicker opens the chooser of an enum field (multi_enum: toggles, stays open).
 func (m *Model) showFieldPicker(t readmodel.TaskSummary, f readmodel.CustomFieldView) {
 	if len(f.Options) == 0 && !(f.CanAddOption && m.planOK(plan.CustomFields)) {
-		m.status = fmt.Sprintf("「%s」の選択肢がまだ取得されていません（同期すると選べます）", f.Name)
+		m.status = tFieldNoOptions.F(m.lang, f.Name)
 		return
 	}
 	multi := f.Type == readmodel.CFMultiEnum
-	kind, title := pickField, f.Name+"（"+truncateRunes(t.Name, 30)+"）"
+	kind, title := pickField, tFieldTitle.F(m.lang, f.Name, truncateRunes(t.Name, 30))
 	if multi {
-		kind, title = pickFieldMulti, title+"  enter / space で付け外し・esc で閉じる"
+		kind, title = pickFieldMulti, title+tFieldMultiKeys.In(m.lang)
 	}
 	p := &picker{kind: kind, title: title, task: t, field: f}
 	if m.picker != nil && m.picker.kind == kind && m.picker.field.GID == f.GID {
@@ -105,18 +116,18 @@ func (m *Model) showFieldPicker(t readmodel.TaskSummary, f readmodel.CustomField
 		if multi {
 			item.label = map[bool]string{true: "[✓] ", false: "[ ] "}[item.checked] + o.Name
 		} else if item.checked {
-			item.hint = "現在"
+			item.hint = tCurrent.In(m.lang)
 			p.cursor = i
 		}
 		p.items = append(p.items, item)
 	}
 	if f.CanAddOption && m.planOK(plan.CustomFields) {
-		p.items = append(p.items, pickerItem{label: "＋ 選択肢を足して設定する…", value: newOptionValue})
+		p.items = append(p.items, pickerItem{label: tFieldAddOption.In(m.lang), value: newOptionValue})
 	}
 	if !multi {
-		none := pickerItem{label: "（空にする）", value: ""}
+		none := pickerItem{label: tFieldClear.In(m.lang), value: ""}
 		if len(selected) == 0 {
-			none.hint = "現在"
+			none.hint = tCurrent.In(m.lang)
 			p.cursor = len(p.items)
 		}
 		p.items = append(p.items, none)
@@ -138,15 +149,15 @@ type fieldSetMsg struct {
 
 // setField sets field f of task t to value (stored form, nil clears).
 func (m *Model) setField(t readmodel.TaskSummary, f readmodel.CustomFieldView, value any, reopen bool) tea.Cmd {
-	relations := m.relations(m.deps.Now())
+	relations, l := m.relations(m.deps.Now()), m.lang
 	return func() tea.Msg {
 		display, err := relations.SetFieldHere(m.ctx, t.GID, f.GID, value)
 		if err != nil {
 			return fieldSetMsg{task: t, field: f.GID, reopen: reopen, err: err}
 		}
-		status := fieldChangeStatus(f.Name, f.Display, display) // before → after (Issue #165)
-		if t.Place.IsDesk() {                                   // its local value (Issue #151 段 3)
-			status += "（Asana には送りません）"
+		status := fieldChangeStatus(l, f.Name, f.Display, display) // before → after (Issue #165)
+		if t.Place.IsDesk() {                                      // its local value (Issue #151 段 3)
+			status += tFieldNotSent.In(l)
 		}
 		return fieldSetMsg{task: t, field: f.GID, status: status, reopen: reopen, display: display}
 	}
@@ -242,13 +253,13 @@ func (m *Model) openFieldFilterPicker() tea.Cmd {
 
 func (m *Model) showFieldFilterPicker(opts []readmodel.FieldOption) {
 	if len(opts) == 0 && m.list.fieldFilter.field == "" {
-		m.status = "絞り込みに使える選択式のカスタムフィールドがありません"
+		m.status = tFieldNoFilter.In(m.lang)
 		return
 	}
-	p := &picker{kind: pickFieldFilter, title: "カスタムフィールドで絞り込む", items: []pickerItem{{label: "（すべてのタスク）"}}}
+	p := &picker{kind: pickFieldFilter, title: tFieldFilterTitle.In(m.lang), items: []pickerItem{{label: tFieldFilterAll.In(m.lang)}}}
 	for _, o := range opts {
 		p.items = append(p.items, pickerItem{label: o.FieldName + ": " + o.Option, value: o.FieldGID + "\x00" + o.FieldName + "\x00" + o.Option,
-			hint: fmt.Sprintf("未完了 %d", o.Tasks)})
+			hint: tFieldFilterOpen.F(m.lang, o.Tasks)})
 		if o.FieldGID == m.list.fieldFilter.field && o.Option == m.list.fieldFilter.value {
 			p.cursor = len(p.items) - 1
 		}
@@ -270,7 +281,7 @@ func (m *Model) updateFields(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case fieldSetMsg:
 		if msg.err != nil {
-			m.status = "エラー: " + msg.err.Error()
+			m.status = tWriteError.F(m.lang, i18n.Message(m.lang, msg.err))
 			if msg.reopen { // show what is stored; later toggles built on the failed one
 				key := fieldKey(msg.task.GID, msg.field)
 				delete(m.fieldSaving, key)
@@ -294,7 +305,7 @@ func (m *Model) updateFields(msg tea.Msg) (tea.Cmd, bool) {
 		return m.afterWrite(), true
 	case fieldPickerMsg:
 		if msg.err != nil {
-			m.status = "エラー: " + msg.err.Error()
+			m.status = tWriteError.F(m.lang, i18n.Message(m.lang, msg.err))
 		} else if msg.field.GID != "" && m.picker != nil && m.picker.kind == pickFieldMulti &&
 			!m.fieldSaving[fieldKey(msg.task.GID, msg.field.GID)] {
 			m.showFieldPicker(msg.task, msg.field)
@@ -302,7 +313,7 @@ func (m *Model) updateFields(msg tea.Msg) (tea.Cmd, bool) {
 		return nil, true
 	case fieldOptionsMsg:
 		if msg.err != nil {
-			m.status = "カスタムフィールドを読み込めませんでした: " + msg.err.Error()
+			m.status = tFieldLoadError.F(m.lang, i18n.Message(m.lang, msg.err))
 		} else {
 			m.showFieldFilterPicker(msg.options)
 		}

@@ -20,7 +20,7 @@ Asana をローカルの SQLite にキャッシュして扱う Go 製ツール�
 | `internal/app` | ユースケース層 (入り口共通の書き込み・プラン判定) |
 | `internal/domain` (`outbox`・`task`・`project`・`tag`・`plan`・`rich`・`gid`・`timetrack`・`commitref`) | 純粋ドメインロジック (`time.Now`・`os`・外部依存禁止、`archtest` で検証) |
 | `internal/readmodel` | store が表示用に返す DTO の型 |
-| `internal/ui/format` | 画面向けの日本語の表示名 (outbox の操作の説明など) |
+| `internal/ui/format` | 画面向けの表示名 (outbox の操作の説明など)。日本語と英語は `internal/i18n` の組で持つ (#184) |
 | `internal/asana` (`model`) | Asana REST クライアント (batch、events、custom fields、dependencies、レート制限と任意のリミッター)。`model` は API が返す型 |
 | `internal/auth` (`tokenstore`) | OAuth (PKCE)・PAT、トークンの保存先 (keychain / 1Password / ファイル) |
 | `internal/store` | SQLite キャッシュ。マイグレーションは `schema.go` の `migrations` (末尾に足すだけ)。outbox もここ |
@@ -32,6 +32,7 @@ Asana をローカルの SQLite にキャッシュして扱う Go 製ツール�
 | `internal/xdg` | 設定・データの置き場所 (XDG ベースディレクトリ) |
 | `internal/repoctx` | フォルダとプロジェクトを結び付ける `.asana.json` を読む |
 | `internal/dates` | 相対・絶対の日付の解釈 (CLI・TUI・MCP 共通) |
+| `internal/i18n` | 表示の言語 (日本語・英語) と文言の組 (`New`・`NewN`)、言語の決め方 (`Detect`)、組で書くエラー (`Errorf`・`Message`)。標準ライブラリだけで、どの層からも使える。言語を決めるのは `cli/root.go` の `a.decideLang` だけ (`archtest`) |
 | `internal/browser` | URL をブラウザで開く |
 | `internal/archtest` / `internal/testguard` | アーキテクチャ依存・`TestMain` 隔離の自動検証 |
 

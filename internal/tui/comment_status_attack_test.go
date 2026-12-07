@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/richtext"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/ui/format"
@@ -34,7 +35,7 @@ func legacyStatus(ctx context.Context, st *store.Store, project, status, title, 
 	if _, err := st.CreateStatusLocal(ctx, project, status, title, richtext.StatusUpdate.PlainFromMarkdown(body), richtext.StatusUpdate.FromMarkdown(body), me, now); err != nil {
 		return writeDoneMsg{err: err}
 	}
-	return writeDoneMsg{status: "ステータスを投稿しました（" + format.StatusLabel(status) + "）"}
+	return writeDoneMsg{status: "ステータスを投稿しました（" + format.StatusLabel(i18n.Ja, status) + "）"}
 }
 
 var commentLocalGID = regexp.MustCompile(`local[-_:][A-Za-z0-9-]+`)
@@ -117,7 +118,7 @@ func TestCommentAndStatusSameAsBeforeA4(t *testing.T) {
 				cmd = func() any { return m.addComment(c.gid, c.text)() }
 			case "editor":
 				want = legacyComment(ctx, a, c.gid, c.text, now)
-				p := write(commentTemplate + c.text)
+				p := write(commentTemplate(i18n.Ja) + c.text)
 				cmd = func() any { return m.applyComment(commentDoneMsg{gid: c.gid, path: p})() }
 			case "status":
 				want = legacyStatus(ctx, a, c.project, c.status, c.ttl, c.text, now)
@@ -149,7 +150,7 @@ func TestCommentAndStatusUseTimeOfKeyPress(t *testing.T) {
 	dir := t.TempDir()
 	p1 := filepath.Join(dir, "c.md")
 	p2 := filepath.Join(dir, "s.md")
-	if err := os.WriteFile(p1, []byte(commentTemplate+"b"), 0o600); err != nil {
+	if err := os.WriteFile(p1, []byte(commentTemplate(i18n.Ja)+"b"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(p2, []byte("---\nstatus: on_track\n---\n\nc"), 0o600); err != nil {

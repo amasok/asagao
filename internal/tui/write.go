@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -13,6 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/richtext"
 	"github.com/amasok/asagao/internal/ui/format"
@@ -42,6 +42,7 @@ type promptState struct {
 	tagTask         readmodel.TaskSummary     // promptNewTag: the task to tag
 	fieldTask       readmodel.TaskSummary     // promptField, promptFieldOption, promptFieldAppend: the task
 	fieldEdit       readmodel.CustomFieldView // promptField, promptFieldOption, promptFieldAppend: the field
+	fieldSep        string                    // promptFieldAppend: the separator, outbox's (tab switches it, Issue #187)
 	depTask         readmodel.TaskSummary     // promptDepSearch: the task
 	depDependents   bool                      // promptDepSearch: add a dependent, not a dependency
 	dupSource       string                    // promptDuplicate: the task duplicated
@@ -64,12 +65,6 @@ type promptState struct {
 	base            string
 }
 
-// Heads of the task prompt that tab switches (createHead).
-const (
-	createHeadAsana = "Asana に追加 ▸ "
-	createHeadLocal = markLocal + " 手元に追加 ▸ "
-)
-
 // offerLocal lets tab switch the open task prompt to the desk; it starts on Asana.
 func (m *Model) offerLocal() {
 	m.prompt.canLocal, m.prompt.local, m.prompt.base = true, false, m.prompt.input.Prompt
@@ -79,12 +74,12 @@ func (m *Model) offerLocal() {
 // setCreateHead puts the head of where the task goes before the prompt.
 func (m *Model) setCreateHead() {
 	if m.prompt.local {
-		m.prompt.input.Prompt = m.st.localText.Render(createHeadLocal) + m.prompt.base
-		m.prompt.input.Placeholder = "タスク名  （例: 計測の手順を決める 明日）— Asana には送りません。tab で Asana に"
+		m.prompt.input.Prompt = m.st.localText.Render(markLocal+" "+tCreateHeadLocal.In(m.lang)) + m.prompt.base
+		m.prompt.input.Placeholder = tCreateHintLocal.In(m.lang)
 		return
 	}
-	m.prompt.input.Prompt = createHeadAsana + m.prompt.base
-	m.prompt.input.Placeholder = "タスク名  （例: 牛乳を買う @me 明日 #買い物 / +3d / 2026-12-01）— tab で手元に"
+	m.prompt.input.Prompt = tCreateHeadAsana.In(m.lang) + m.prompt.base
+	m.prompt.input.Placeholder = tCreateHintAsana.In(m.lang)
 }
 
 // asanaPlaceHere reports whether a local-only task can be made where the user is: an Asana
@@ -293,20 +288,20 @@ func (m *Model) updateWrite(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 				m.status = m.discardStatus(msg.discards)
 			}
 			if msg.discardErr != nil {
-				m.status = "破棄した変更の記録を読み込めませんでした（未送信の変更の一覧は使えます）: " + msg.discardErr.Error()
+				m.status = tWriteDiscardsError.F(m.lang, i18n.Message(m.lang, msg.discardErr))
 			}
 		}
 		return m, nil, true
 	case taskTagsMsg:
 		if msg.err != nil {
-			m.status = "タグを読み込めませんでした: " + msg.err.Error()
+			m.status = tWriteTagsError.F(m.lang, i18n.Message(m.lang, msg.err))
 		} else {
 			m.showTagEditor(msg)
 		}
 		return m, nil, true
 	case followersMsg:
 		if msg.err != nil {
-			m.status = "メンバーを読み込めませんでした: " + msg.err.Error()
+			m.status = tWriteUsersError.F(m.lang, i18n.Message(m.lang, msg.err))
 		} else {
 			m.showFollowers(msg)
 		}
@@ -323,14 +318,14 @@ func (m *Model) updateWrite(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 		return m, m.onImagesReady(msg), true
 	case usersLoadedMsg:
 		if msg.err != nil {
-			m.status = "メンバーを読み込めませんでした: " + msg.err.Error()
+			m.status = tWriteUsersError.F(m.lang, i18n.Message(m.lang, msg.err))
 		} else {
 			m.showAssigneePicker(msg.users)
 		}
 		return m, nil, true
 	case tagsLoadedMsg:
 		if msg.err != nil {
-			m.status = "タグを読み込めませんでした: " + msg.err.Error()
+			m.status = tWriteTagsError.F(m.lang, i18n.Message(m.lang, msg.err))
 		} else {
 			m.showTagPicker(msg.tags)
 		}
@@ -340,7 +335,7 @@ func (m *Model) updateWrite(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 		return m, cmd, true
 	case writeDoneMsg:
 		if msg.err != nil {
-			m.status = "エラー: " + errText(msg.err)
+			m.status = tWriteError.F(m.lang, errText(msg.err))
 			return m, nil, true
 		}
 		m.status = msg.status
@@ -400,75 +395,25 @@ func (m *Model) writeKey(key string) tea.Cmd {
 func (m *Model) toggleComplete(t readmodel.TaskSummary) tea.Cmd {
 	done := !t.Completed
 	if done {
-		return m.updateTask(t, app.TaskUpdate{Completed: &done}, "完了にしました: "+t.Name)
+		return m.updateTask(t, app.TaskUpdate{Completed: &done}, tWriteCompleted.F(m.lang, t.Name))
 	}
-	return m.updateTask(t, app.TaskUpdate{Completed: &done}, "未完了に戻しました: "+t.Name)
+	return m.updateTask(t, app.TaskUpdate{Completed: &done}, tWriteReopened.F(m.lang, t.Name))
 }
 
 func (m *Model) openPrompt(kind promptKind) {
 	m.prompt = promptState{input: m.prompt.input, mode: kind}
 	m.prompt.input.Reset()
+	if p, ok := promptTexts[kind]; ok {
+		m.prompt.input.Prompt, m.prompt.input.Placeholder = p[0].In(m.lang), ""
+		if p[1] != nil {
+			m.prompt.input.Placeholder = p[1].In(m.lang)
+		}
+	}
 	switch kind {
-	case promptCreate:
-		m.prompt.input.Prompt = "新しいタスク: "
-		m.prompt.input.Placeholder = "タスク名  （例: 牛乳を買う @me 明日 #買い物 / +3d / 2026-12-01）"
-	case promptComment:
-		m.prompt.input.Prompt = "コメント: "
-		m.prompt.input.Placeholder = "Enter で投稿 / Esc で取り消し"
-	case promptRenameSection:
-		m.prompt.input.Prompt = "セクション名: "
-		m.prompt.input.Placeholder = "Enter で変更 / Esc で取り消し"
-	case promptNewSection:
-		m.prompt.input.Prompt = "新しいセクション: "
-		m.prompt.input.Placeholder = "Enter で追加 / Esc で取り消し"
-	case promptRenameTag:
-		m.prompt.input.Prompt = "タグ名: "
-		m.prompt.input.Placeholder = "Enter で変更 / Esc で取り消し"
-	case promptTimeAdd, promptTimeEdit:
-		m.prompt.input.Prompt = "作業時間: "
-		m.prompt.input.Placeholder = "1h30m / 45m / 1:30 のあとに日付（昨日 / 2026-11-12。省略で今日）"
-	case promptSubtask:
-		m.prompt.input.Prompt = "サブタスク: "
-		m.prompt.input.Placeholder = "サブタスク名  （例: 見積もりを取る @me +3d）"
-	case promptDue:
-		m.prompt.input.Prompt = "期日: "
-		m.prompt.input.Placeholder = "2026-12-01 / 明日 / +3d（空欄で期日なし）"
-	case promptStart, promptBulkStart:
-		m.prompt.input.Prompt = "開始日: "
-		m.prompt.input.Placeholder = "2026-12-01 / 明日 / +3d（空欄で開始日なし。期日より後にはできません）"
-	case promptNewTag:
-		m.prompt.input.Prompt = "新しいタグ: "
-		m.prompt.input.Placeholder = "タグ名"
-	case promptDuplicate:
-		m.prompt.input.Prompt = "複製したタスクの名前: "
-		m.prompt.input.Placeholder = ""
-	case promptNewProject:
-		m.prompt.input.Prompt = "新しいプロジェクト: "
-		m.prompt.input.Placeholder = "プロジェクト名（すぐ Asana に作られます）"
-	case promptTemplateProject:
-		m.prompt.input.Prompt = "テンプレートから作るプロジェクト: "
-		m.prompt.input.Placeholder = "プロジェクト名（すぐ Asana に作られます）"
-	case promptDuplicateProject:
-		m.prompt.input.Prompt = "複製したプロジェクトの名前: "
-		m.prompt.input.Placeholder = "プロジェクト名（すぐ Asana に作られます）"
-	case promptDepSearch:
-		m.prompt.input.Prompt = "タスクを検索: "
-		m.prompt.input.Placeholder = "タスク名の一部"
-	case promptAttach:
-		m.prompt.input.Prompt = "添付するファイル: "
-		m.prompt.input.Placeholder = "~/Downloads/見積書.pdf（ファイルのパス）"
-	case promptAddPull:
-		m.prompt.input.Prompt = "結び付ける PR: "
-		m.prompt.input.Placeholder = "PR の URL か owner/name#番号"
-	case promptAnchorSubtask:
-		m.prompt.input.Prompt = markLocal + " 手元のサブタスク: "
-		m.prompt.input.Placeholder = "名前（Asana には送りません）"
-	case promptAnchorComment:
-		m.prompt.input.Prompt = markLocal + " 手元の会話: "
-		m.prompt.input.Placeholder = "Enter で書く（Asana には送りません）/ Esc で取り消し"
+	case promptAnchorSubtask, promptAnchorComment:
+		m.prompt.input.Prompt = markLocal + " " + m.prompt.input.Prompt
 	case promptAsk:
-		m.prompt.input.Prompt = "エージェントに聞く: "
-		m.prompt.input.Placeholder = "Enter で送る / Esc でやめる（" + m.agentName() + "）"
+		m.prompt.input.Placeholder = tPromptAskHint.F(m.lang, m.agentName())
 	}
 }
 
@@ -482,6 +427,10 @@ func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if m.prompt.canLocal && (m.prompt.mode == promptCreate || m.prompt.mode == promptSubtask) {
 			m.prompt.local = !m.prompt.local
 			m.setCreateHead()
+			return m, nil
+		}
+		if m.prompt.mode == promptFieldAppend { // a space or a newline (Issue #187)
+			m.switchAppendSeparator()
 			return m, nil
 		}
 	case "enter":
@@ -591,23 +540,23 @@ func (m *Model) createTask(input string) tea.Cmd {
 		if !placeable(in.Section) { // a section made offline is not a place yet: the first one
 			in.Section = ""
 		}
-		return m.quickCreate(input, now, in, defaultDue, deskAddedHere, false)
+		return m.quickCreate(input, now, in, defaultDue, m.deskAddedHere(), false)
 	}
-	return m.quickCreate(input, now, in, defaultDue, "タスクを作成しました: ", false)
+	return m.quickCreate(input, now, in, defaultDue, tWriteCreated.In(m.lang), false)
 }
 
 // deskAddedHere is said when a local-only task was made in an Asana project, or under an
 // Asana task, with tab.
-const deskAddedHere = markLocal + " 手元に追加しました（Asana には送りません）: "
+func (m *Model) deskAddedHere() string { return markLocal + " " + tDeskAddedHere.In(m.lang) }
 
 func (m *Model) addComment(taskGID, text string) tea.Cmd {
-	comments := m.comments(m.deps.Now())
+	comments, l := m.comments(m.deps.Now()), m.lang
 	return func() tea.Msg {
 		// Markdown -> Asana rich text, like the comment editor (C), the CLI and MCP
 		if _, err := comments.Add(m.ctx, taskGID, text); err != nil {
 			return writeDoneMsg{err: deskKeepTyped(err, text, "asagao-comment-*.md")}
 		}
-		return writeDoneMsg{status: "コメントしました"}
+		return writeDoneMsg{status: tWriteCommented.In(l)}
 	}
 }
 
@@ -623,12 +572,12 @@ func (m *Model) handleOutboxKey(key string) (tea.Model, tea.Cmd) {
 			return nil
 		}
 		if op.State == outbox.StateSending { // the keys do nothing while Push has it
-			m.status = "送信中の変更は操作できません（送信が終わると結果が表示されます）"
+			m.status = tOutboxSending.In(m.lang)
 			return nil
 		}
 		st, id, onGitHub := m.deps.App, op.ID, op.Place == outbox.PlaceGitHub
 		if onGitHub && action == app.KeepRemote {
-			status = "GitHub の値を採りました"
+			status = tOutboxKeptGitHub.In(m.lang)
 		}
 		return func() tea.Msg {
 			r, err := st.Outbox().Resolve(m.ctx, id, action)
@@ -660,22 +609,22 @@ func (m *Model) handleOutboxKey(key string) (tea.Model, tea.Cmd) {
 	case "ctrl+u", "pgup":
 		m.outboxView.top = max(0, m.outboxView.top-max(1, m.outboxHeight()/2))
 	case "l":
-		return m, resolve(app.KeepLocal, "こちらの値で上書きします")
+		return m, resolve(app.KeepLocal, tOutboxKeptLocal.In(m.lang))
 	case "s":
-		return m, resolve(app.KeepRemote, "Asana の値を採用しました")
+		return m, resolve(app.KeepRemote, tOutboxKeptAsana.In(m.lang))
 	case "d":
-		return m, resolve(app.Discard, "取り消しました")
+		return m, resolve(app.Discard, tCancelled.In(m.lang))
 	case "R":
-		return m, resolve(app.Retry, "もう一度送ります")
+		return m, resolve(app.Retry, tOutboxRetry.In(m.lang))
 	}
 	return m, nil
 }
 
 // discardStatus is the one-line notice for changes dropped by a push.
 func (m *Model) discardStatus(ds []readmodel.Discard) string {
-	s := format.DiscardHeading(ds[0]) + ": " + format.DiscardLine(ds[0])
+	s := format.DiscardHeading(m.lang, ds[0]) + ": " + format.DiscardLine(m.lang, ds[0])
 	if len(ds) > 1 {
-		s += fmt.Sprintf(" ほか %d 件（%s で一覧）", len(ds)-1, m.actionKey("outbox"))
+		s += tOutboxMoreDiscards.N(m.lang, len(ds)-1, len(ds)-1, m.actionKey("outbox"))
 	}
 	return s
 }
@@ -724,8 +673,8 @@ func (m *Model) outboxCursorLine() int {
 	}
 	for _, op := range m.outboxView.ops[:min(m.outboxView.cursor, len(m.outboxView.ops))] {
 		line++
-		line += len(format.ConflictLines(op))
-		if _, text := format.OpNote(op); text != "" {
+		line += len(format.ConflictLines(m.lang, op))
+		if _, text := format.OpNote(m.lang, op); text != "" {
 			line++
 		}
 	}
@@ -736,20 +685,20 @@ func (m *Model) renderOutbox(w, h int) string {
 	lines := m.outboxLines(w - 4)
 	visible := max(1, h-3)
 	m.outboxView.top = clamp(m.outboxView.top, 0, max(0, len(lines)-visible))
-	return m.pane("未送信の変更", lines[m.outboxView.top:], w, h, true)
+	return m.pane(tOutboxTitle.In(m.lang), lines[m.outboxView.top:], w, h, true)
 }
 
 // outboxLines are all the lines of the outbox overlay for an inner width.
 func (m *Model) outboxLines(inner int) []string {
 	lines := []string{
-		m.st.dim.Render("j/k 移動   l こちらの値で上書き（競合）   s Asana / GitHub の値を採用（競合）   d 取り消し   R 再送（失敗）   ctrl+d/u スクロール   esc 閉じる"),
+		m.st.dim.Render(tOutboxKeys.In(m.lang)),
 		"",
 	}
 	if held := m.githubHeldShown(); held != "" {
 		lines = append(lines, m.st.errorText.Render(markGitHub+" "+held), "")
 	}
 	if len(m.outboxView.ops) == 0 {
-		lines = append(lines, "未送信の変更はありません")
+		lines = append(lines, tOutboxEmpty.In(m.lang))
 	}
 	for i, op := range m.outboxView.ops {
 		style := m.st.dim // pending, sending (Push has it; nothing to resolve)
@@ -759,16 +708,16 @@ func (m *Model) outboxLines(inner int) []string {
 		case outbox.StateFailed:
 			style = m.st.errorText
 		}
-		what := format.DescribeOp(op)
+		what := format.DescribeOp(m.lang, op)
 		if op.Place == outbox.PlaceGitHub { // a change to GitHub (Issue #106)
 			what = m.st.githubText.Render(markGitHub) + " " + what
 		}
-		line := style.Render(padRight("["+format.OpLabel(op)+"]", opStateWidth)) + " " + what
+		line := style.Render(padRight("["+format.OpLabel(m.lang, op)+"]", opStateWidth)) + " " + what
 		lines = append(lines, m.highlight(line, inner, i == m.outboxView.cursor, true))
-		for _, c := range format.ConflictLines(op) {
+		for _, c := range format.ConflictLines(m.lang, op) {
 			lines = append(lines, opDetailIndent+c)
 		}
-		if _, text := format.OpNote(op); text != "" {
+		if _, text := format.OpNote(m.lang, op); text != "" {
 			note := m.st.dim // e.g. being checked against Asana: nothing to do
 			if op.State == outbox.StateFailed {
 				note = m.st.errorText
@@ -777,14 +726,14 @@ func (m *Model) outboxLines(inner int) []string {
 		}
 	}
 	if len(m.outboxView.discards) > 0 {
-		lines = append(lines, "", m.st.dim.Render("最近破棄した変更（Asana で削除されていたもの・初期化で消したもの・Asana が受け付けず手元に戻したもの。書いた内容は下に全文があります）"))
+		lines = append(lines, "", m.st.dim.Render(tOutboxDiscards.In(m.lang)))
 		for _, d := range m.outboxView.discards {
 			mark := ""
 			if d.Place == outbox.PlaceGitHub {
 				mark = m.st.githubText.Render(markGitHub) + " "
 			}
-			lines = append(lines, "  "+mark+format.DiscardLine(d)+m.st.dim.Render("  "+shortTime(d.DiscardedAt)))
-			for _, dt := range format.DiscardDetails(d, richtext.ToEditableMarkdown) {
+			lines = append(lines, "  "+mark+format.DiscardLine(m.lang, d)+m.st.dim.Render("  "+shortTime(d.DiscardedAt)))
+			for _, dt := range format.DiscardDetails(m.lang, d, richtext.ToEditableMarkdown) {
 				lines = append(lines, m.st.dim.Render("    "+dt.Label+":"))
 				for _, l := range strings.Split(ansi.Wrap(dt.Text, max(10, inner-6), ""), "\n") {
 					lines = append(lines, "      "+l)

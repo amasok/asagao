@@ -10,6 +10,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/termsafe"
@@ -31,7 +32,7 @@ func TestPlacedFieldsAttackUnusableColumnNotATarget(t *testing.T) {
 	h.run(h.m.loadTasks())
 	h.m.selectInBoard(plan)
 	cols := h.m.boardColumns()
-	if c := cols[h.m.board.col]; c.Name != app.UnusableOptionGroup {
+	if c := cols[h.m.board.col]; c.Name != app.UnusableOptionGroup(i18n.Ja) {
 		t.Fatalf("column %q: %v", c.Name, h.columns())
 	}
 	// leaving to a usable option is fine; coming back into the unusable one is not
@@ -45,7 +46,7 @@ func TestPlacedFieldsAttackUnusableColumnNotATarget(t *testing.T) {
 		if v == "lo" {
 			for _, k2 := range []string{"H", "L", "H", "L"} {
 				h.key(k2)
-				if c := h.m.boardColumns()[h.m.board.col]; c.Name == app.UnusableOptionGroup {
+				if c := h.m.boardColumns()[h.m.board.col]; c.Name == app.UnusableOptionGroup(i18n.Ja) {
 					t.Fatalf("%s put the cursor in the column that is not a target (%s)", k2, h.m.status)
 				}
 				h.m.selectInBoard(plan)
@@ -80,7 +81,7 @@ func TestPlacedFieldsAttackRemovedOptionIsUnusable(t *testing.T) {
 	h.run(h.m.loadTasks())
 	found := false
 	for _, hd := range h.headers() {
-		if strings.Contains(hd, app.UnusableOptionGroup) {
+		if strings.Contains(hd, app.UnusableOptionGroup(i18n.Ja)) {
 			found = true
 		}
 	}

@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 
@@ -11,6 +10,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/capability"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/plan"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // Keys are organised in three layers:
@@ -66,97 +66,112 @@ type action struct {
 	run         func(m *Model) tea.Cmd
 }
 
+// The menu's groups: ids, whose names are groupTitle's.
 const (
-	groupTask    = "タスク"
-	groupView    = "表示"
-	groupProject = "プロジェクト"
-	groupOther   = "その他"
+	groupTask    = "task"
+	groupView    = "view"
+	groupProject = "project"
+	groupOther   = "other"
 )
 
 var groupOrder = []string{groupTask, groupView, groupProject, groupOther}
 
+// groupTitle is the name of group g in l.
+func groupTitle(l i18n.Lang, g string) string {
+	switch g {
+	case groupTask:
+		return tGroupTask.In(l)
+	case groupView:
+		return tGroupView.In(l)
+	case groupProject:
+		return tGroupProject.In(l)
+	}
+	return tGroupOther.In(l)
+}
+
 func (m *Model) actions() []action {
+	l := m.lang
 	return []action{
 		// task
-		{id: "add_task", key: "a", shortcut: []string{"a"}, group: groupTask, label: "タスクを追加", ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.writeKey("a") }},
-		{id: "add_subtask", key: "s", shortcut: []string{"S"}, group: groupTask, label: "サブタスクを追加", ctx: ctxTask, needTask: true, run: (*Model).startSubtask},
-		{id: "complete", key: "x", shortcut: []string{"x"}, group: groupTask, label: "完了 / 未完了", ctx: ctxTask, needTask: true, bulk: true, run: orMarked((*Model).bulkComplete, func(m *Model) tea.Cmd { return m.writeKey("x") })},
-		{id: "edit", key: "e", shortcut: []string{"e"}, group: groupTask, label: "名前・説明をエディタで編集", ctx: ctxTask, needTask: true, run: func(m *Model) tea.Cmd { return m.writeKey("e") }},
-		{id: "due", key: "d", group: groupTask, label: "期日を変更", ctx: ctxTask, needTask: true, bulk: true, run: orMarked((*Model).bulkDue, (*Model).openDuePicker)},
-		{id: "assignee", key: "u", shortcut: []string{"@"}, group: groupTask, label: "担当者を変更", ctx: ctxTask, needTask: true, bulk: true, run: orMarked(withField(capability.FieldAssignee, (*Model).bulkAssignee), (*Model).openAssigneePicker)},
-		{id: "tags", key: "t", group: groupTask, label: "タグを付ける / 外す", ctx: ctxTask, needTask: true, run: (*Model).openTagEditor},
-		{id: "manage_tags", key: "y", group: groupTask, label: "タグの名前・色を変える / 削除", ctx: ctxAll, plan: plan.Tags, run: (*Model).openTagManager},
+		{id: "add_task", key: "a", shortcut: []string{"a"}, group: groupTask, label: tActAddTask.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.writeKey("a") }},
+		{id: "add_subtask", key: "s", shortcut: []string{"S"}, group: groupTask, label: tActAddSubtask.In(l), ctx: ctxTask, needTask: true, run: (*Model).startSubtask},
+		{id: "complete", key: "x", shortcut: []string{"x"}, group: groupTask, label: tActComplete.In(l), ctx: ctxTask, needTask: true, bulk: true, run: orMarked((*Model).bulkComplete, func(m *Model) tea.Cmd { return m.writeKey("x") })},
+		{id: "edit", key: "e", shortcut: []string{"e"}, group: groupTask, label: tActEdit.In(l), ctx: ctxTask, needTask: true, run: func(m *Model) tea.Cmd { return m.writeKey("e") }},
+		{id: "due", key: "d", group: groupTask, label: tActDue.In(l), ctx: ctxTask, needTask: true, bulk: true, run: orMarked((*Model).bulkDue, (*Model).openDuePicker)},
+		{id: "assignee", key: "u", shortcut: []string{"@"}, group: groupTask, label: tActAssignee.In(l), ctx: ctxTask, needTask: true, bulk: true, run: orMarked(withField(capability.FieldAssignee, (*Model).bulkAssignee), (*Model).openAssigneePicker)},
+		{id: "tags", key: "t", group: groupTask, label: tActTags.In(l), ctx: ctxTask, needTask: true, run: (*Model).openTagEditor},
+		{id: "manage_tags", key: "y", group: groupTask, label: tActManageTags.In(l), ctx: ctxAll, plan: plan.Tags, run: (*Model).openTagManager},
 		{id: "move", key: "m", shortcut: []string{"m"}, group: groupTask, label: m.moveLabel(), ctx: ctxTask, needTask: true, bulk: true, run: (*Model).moveOrRegroup},
-		{id: "edit_fields", key: "$", group: groupTask, label: "フィールドを編集", ctx: ctxTask, needTask: true, bulk: true, run: orMarked(withField(capability.FieldCustomFields, (*Model).bulkEditFields), (*Model).editFields)},
-		{id: "append_field", shortcut: []string{"+"}, group: groupTask, label: "テキストのフィールドに追記（詳細のフィールドの行で）", ctx: ctxDetail, needTask: true, run: (*Model).startAppendField},
-		{id: "comment", key: "c", shortcut: []string{"c"}, group: groupTask, label: "コメント（1 行）", ctx: ctxTask, needTask: true, run: func(m *Model) tea.Cmd { return m.writeKey("c") }},
-		{id: "comment_editor", key: "C", shortcut: []string{"C"}, group: groupTask, label: "コメントをエディタで書く", ctx: ctxTask, needTask: true, run: func(m *Model) tea.Cmd { return m.writeKey("C") }},
-		{id: "like", key: "L", group: groupTask, label: "いいね / 取り消し", ctx: ctxTask, needTask: true, run: (*Model).toggleLike},
-		{id: "followers", key: "w", group: groupTask, label: "フォロワーを追加 / 外す", ctx: ctxTask, needTask: true, run: (*Model).openFollowers},
-		{id: "projects", key: "P", group: groupTask, label: "ほかのプロジェクトに追加 / 外す", ctx: ctxTask, needTask: true, run: (*Model).openProjects},
-		{id: "duplicate", key: "D", group: groupTask, label: "複製", ctx: ctxTask, needTask: true, run: (*Model).startDuplicate},
-		{id: "set_parent", key: "p", group: groupTask, label: "親タスクを付け替える", ctx: ctxTask, needTask: true, run: (*Model).openParentPicker},
-		{id: "delete_task", key: "Z", group: groupTask, label: "タスクを削除（確認あり）", ctx: ctxTask, needTask: true, run: (*Model).confirmDeleteTask},
+		{id: "edit_fields", key: "$", group: groupTask, label: tActEditFields.In(l), ctx: ctxTask, needTask: true, bulk: true, run: orMarked(withField(capability.FieldCustomFields, (*Model).bulkEditFields), (*Model).editFields)},
+		{id: "append_field", shortcut: []string{"+"}, group: groupTask, label: tActAppendField.In(l), ctx: ctxDetail, needTask: true, run: (*Model).startAppendField},
+		{id: "comment", key: "c", shortcut: []string{"c"}, group: groupTask, label: tActComment.In(l), ctx: ctxTask, needTask: true, run: func(m *Model) tea.Cmd { return m.writeKey("c") }},
+		{id: "comment_editor", key: "C", shortcut: []string{"C"}, group: groupTask, label: tActCommentEditor.In(l), ctx: ctxTask, needTask: true, run: func(m *Model) tea.Cmd { return m.writeKey("C") }},
+		{id: "like", key: "L", group: groupTask, label: tActLike.In(l), ctx: ctxTask, needTask: true, run: (*Model).toggleLike},
+		{id: "followers", key: "w", group: groupTask, label: tActFollowers.In(l), ctx: ctxTask, needTask: true, run: (*Model).openFollowers},
+		{id: "projects", key: "P", group: groupTask, label: tActProjects.In(l), ctx: ctxTask, needTask: true, run: (*Model).openProjects},
+		{id: "duplicate", key: "D", group: groupTask, label: tActDuplicate.In(l), ctx: ctxTask, needTask: true, run: (*Model).startDuplicate},
+		{id: "set_parent", key: "p", group: groupTask, label: tActSetParent.In(l), ctx: ctxTask, needTask: true, run: (*Model).openParentPicker},
+		{id: "delete_task", key: "Z", group: groupTask, label: tActDeleteTask.In(l), ctx: ctxTask, needTask: true, run: (*Model).confirmDeleteTask},
 		// ; : what hangs on the Asana task on this computer (anchor.go)
-		{id: "local_thread", key: ";", shortcut: []string{";"}, group: groupTask, label: markLocal + " 手元のサブタスクと会話（Asana には送りません）", ctx: ctxTask, needTask: true, ready: (*Model).anchorReady, run: (*Model).openAnchorOfTask},
+		{id: "local_thread", key: ";", shortcut: []string{";"}, group: groupTask, label: tActLocalThread.F(l, markLocal), ctx: ctxTask, needTask: true, ready: (*Model).anchorReady, run: (*Model).openAnchorOfTask},
 		// u (space ^): a local task (or, in the sidebar, project) goes to Asana; an Asana
 		// task comes to the desk. ready keeps the two apart (desksend.go).
-		{id: "send_to_asana", key: "^", shortcut: []string{"u"}, group: groupTask, label: "Asana に上げる", ctx: ctxTask | ctxSidebar, ready: (*Model).deskReadyToSend, run: (*Model).startDeskSend},
-		{id: "copy_to_local", key: "^", shortcut: []string{"u"}, group: groupTask, label: "手元に写す", ctx: ctxTask, needTask: true, ready: (*Model).deskReadyToCopy, run: (*Model).startDeskCopy},
+		{id: "send_to_asana", key: "^", shortcut: []string{"u"}, group: groupTask, label: tActSendToAsana.In(l), ctx: ctxTask | ctxSidebar, ready: (*Model).deskReadyToSend, run: (*Model).startDeskSend},
+		{id: "copy_to_local", key: "^", shortcut: []string{"u"}, group: groupTask, label: tActCopyToLocal.In(l), ctx: ctxTask, needTask: true, ready: (*Model).deskReadyToCopy, run: (*Model).startDeskCopy},
 		// . : ask the agent of [agent] about the task (ask.go)
-		{id: "ask_agent", key: ".", group: groupTask, label: "エージェントに聞く（[agent] のコマンド）", ctx: ctxTask, needTask: true, run: (*Model).startAskPrompt},
-		{id: "time", key: "h", group: groupTask, label: "作業時間を見る / 記録する", ctx: ctxTask, needTask: true, plan: plan.TimeTracking, run: (*Model).openTimeEntries},
-		{id: "attach", key: "A", group: groupTask, label: "ファイルを添付", ctx: ctxTask, needTask: true, run: (*Model).startAttach},
-		{id: "images", key: "i", shortcut: []string{"i"}, group: groupTask, label: "画像を全画面で見る", ctx: ctxTask, needTask: true, run: (*Model).viewImages},
-		{id: "browser", key: "o", shortcut: []string{"o"}, group: groupTask, label: "ブラウザで開く", ctx: ctxTask, needTask: true, run: (*Model).openInBrowser},
+		{id: "ask_agent", key: ".", group: groupTask, label: tActAskAgent.In(l), ctx: ctxTask, needTask: true, run: (*Model).startAskPrompt},
+		{id: "time", key: "h", group: groupTask, label: tActTime.In(l), ctx: ctxTask, needTask: true, plan: plan.TimeTracking, run: (*Model).openTimeEntries},
+		{id: "attach", key: "A", group: groupTask, label: tActAttach.In(l), ctx: ctxTask, needTask: true, run: (*Model).startAttach},
+		{id: "images", key: "i", shortcut: []string{"i"}, group: groupTask, label: tActImages.In(l), ctx: ctxTask, needTask: true, run: (*Model).viewImages},
+		{id: "browser", key: "o", shortcut: []string{"o"}, group: groupTask, label: tActBrowser.In(l), ctx: ctxTask, needTask: true, run: (*Model).openInBrowser},
 		// view
-		{id: "filter", key: "f", shortcut: []string{"f"}, group: groupView, label: "絞り込み（未完了・期限切れ…）", ctx: ctxAll, run: (*Model).openFilterPicker},
-		{id: "tag_filter", key: "T", shortcut: []string{"T"}, group: groupView, label: "タグで絞り込む", ctx: ctxAll, run: (*Model).openTagPicker},
-		{id: "search_asana", key: "g", group: groupView, label: "Asana でも検索（キャッシュにないタスク。/ で語を入れてから）", ctx: ctxAll, run: (*Model).searchAsana},
-		{id: "saved_search", key: "/", group: groupView, label: "保存した検索を呼び出す", ctx: ctxAll, run: (*Model).openSavedSearchPicker},
-		{id: "field_filter", key: "F", group: groupView, label: "カスタムフィールドで絞り込む", ctx: ctxAll, run: (*Model).openFieldFilterPicker},
-		{id: "view", key: "v", shortcut: []string{"v"}, group: groupView, label: "表示を切り替え（リスト→ボード→タイムライン→カレンダー）", ctx: ctxList | ctxBoard | ctxCalendar, run: func(m *Model) tea.Cmd { return m.viewKey("v") }},
-		{id: "zoom", key: "z", shortcut: []string{"z"}, group: groupView, label: "詳細を全画面 / 戻す", ctx: ctxTask, needTask: true, run: func(m *Model) tea.Cmd { return m.viewKey("z") }},
-		{id: "group_by", key: "|", shortcut: []string{"|"}, group: groupView, label: "グループ分けの基準（セクション・カスタムフィールド・担当者）", ctx: ctxList | ctxBoard, needProject: true, run: (*Model).openGroupByPicker},
-		{id: "collapse", key: "-", shortcut: []string{"-"}, group: groupView, label: "このセクションを折りたたむ / 開く", ctx: ctxList, run: (*Model).toggleGroup},
-		{id: "collapse_all", key: "_", shortcut: []string{"_"}, group: groupView, label: "すべて折りたたむ", ctx: ctxList, run: func(m *Model) tea.Cmd { return m.setAllGroups(true) }},
-		{id: "expand_all", key: "+", shortcut: []string{"+", "="}, group: groupView, label: "すべて開く", ctx: ctxList, run: func(m *Model) tea.Cmd { return m.setAllGroups(false) }},
-		{id: "sidebar", key: "b", shortcut: []string{"b"}, group: groupView, label: "プロジェクト一覧を隠す / 出す", ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.layoutKey("b") }},
-		{id: "wider", key: ">", shortcut: []string{">"}, group: groupView, label: "詳細を広く", ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.layoutKey(">") }},
-		{id: "narrower", key: "<", shortcut: []string{"<"}, group: groupView, label: "詳細を狭く", ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.layoutKey("<") }},
-		{id: "mark", key: "V", shortcut: []string{"V"}, group: groupView, label: "印を付ける / 外す（まとめて操作）", ctx: ctxList, run: (*Model).toggleMark},
-		{id: "mark_down", shortcut: []string{"J", "shift+down"}, group: groupView, label: "印を付けて下へ（押し続けると範囲に付く）", ctx: ctxList, run: func(m *Model) tea.Cmd { return m.markStep(+1) }},
-		{id: "mark_up", shortcut: []string{"K", "shift+up"}, group: groupView, label: "印を付けて上へ（押し続けると範囲に付く）", ctx: ctxList, run: func(m *Model) tea.Cmd { return m.markStep(-1) }},
-		{id: "mark_group", key: "&", shortcut: []string{"ctrl+v"}, group: groupView, label: "このグループの見えているタスクすべてに印 / 外す", ctx: ctxList, run: (*Model).toggleMarkGroup},
-		{id: "mark_all", key: "*", shortcut: []string{"*"}, group: groupView, label: "表示中のタスクすべてに印 / 外す", ctx: ctxList, run: (*Model).toggleMarkAll},
-		{id: "inbox_read", key: "R", shortcut: []string{"R"}, group: groupView, label: "通知を既読 / 未読にする", ctx: ctxList, needInbox: true, run: (*Model).toggleNotificationRead},
-		{id: "inbox_read_all", key: "Y", group: groupView, label: "通知をすべて既読にする", ctx: ctxList, needInbox: true, run: (*Model).markAllNotificationsRead},
+		{id: "filter", key: "f", shortcut: []string{"f"}, group: groupView, label: tActFilter.In(l), ctx: ctxAll, run: (*Model).openFilterPicker},
+		{id: "tag_filter", key: "T", shortcut: []string{"T"}, group: groupView, label: tActTagFilter.In(l), ctx: ctxAll, run: (*Model).openTagPicker},
+		{id: "search_asana", key: "g", group: groupView, label: tActSearchAsana.In(l), ctx: ctxAll, run: (*Model).searchAsana},
+		{id: "saved_search", key: "/", group: groupView, label: tActSavedSearch.In(l), ctx: ctxAll, run: (*Model).openSavedSearchPicker},
+		{id: "field_filter", key: "F", group: groupView, label: tActFieldFilter.In(l), ctx: ctxAll, run: (*Model).openFieldFilterPicker},
+		{id: "view", key: "v", shortcut: []string{"v"}, group: groupView, label: tActView.In(l), ctx: ctxList | ctxBoard | ctxCalendar, run: func(m *Model) tea.Cmd { return m.viewKey("v") }},
+		{id: "zoom", key: "z", shortcut: []string{"z"}, group: groupView, label: tActZoom.In(l), ctx: ctxTask, needTask: true, run: func(m *Model) tea.Cmd { return m.viewKey("z") }},
+		{id: "group_by", key: "|", shortcut: []string{"|"}, group: groupView, label: tActGroupBy.In(l), ctx: ctxList | ctxBoard, needProject: true, run: (*Model).openGroupByPicker},
+		{id: "collapse", key: "-", shortcut: []string{"-"}, group: groupView, label: tActCollapse.In(l), ctx: ctxList, run: (*Model).toggleGroup},
+		{id: "collapse_all", key: "_", shortcut: []string{"_"}, group: groupView, label: tActCollapseAll.In(l), ctx: ctxList, run: func(m *Model) tea.Cmd { return m.setAllGroups(true) }},
+		{id: "expand_all", key: "+", shortcut: []string{"+", "="}, group: groupView, label: tActExpandAll.In(l), ctx: ctxList, run: func(m *Model) tea.Cmd { return m.setAllGroups(false) }},
+		{id: "sidebar", key: "b", shortcut: []string{"b"}, group: groupView, label: tActSidebar.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.layoutKey("b") }},
+		{id: "wider", key: ">", shortcut: []string{">"}, group: groupView, label: tActWider.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.layoutKey(">") }},
+		{id: "narrower", key: "<", shortcut: []string{"<"}, group: groupView, label: tActNarrower.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.layoutKey("<") }},
+		{id: "mark", key: "V", shortcut: []string{"V"}, group: groupView, label: tActMark.In(l), ctx: ctxList, run: (*Model).toggleMark},
+		{id: "mark_down", shortcut: []string{"J", "shift+down"}, group: groupView, label: tActMarkDown.In(l), ctx: ctxList, run: func(m *Model) tea.Cmd { return m.markStep(+1) }},
+		{id: "mark_up", shortcut: []string{"K", "shift+up"}, group: groupView, label: tActMarkUp.In(l), ctx: ctxList, run: func(m *Model) tea.Cmd { return m.markStep(-1) }},
+		{id: "mark_group", key: "&", shortcut: []string{"ctrl+v"}, group: groupView, label: tActMarkGroup.In(l), ctx: ctxList, run: (*Model).toggleMarkGroup},
+		{id: "mark_all", key: "*", shortcut: []string{"*"}, group: groupView, label: tActMarkAll.In(l), ctx: ctxList, run: (*Model).toggleMarkAll},
+		{id: "inbox_read", key: "R", shortcut: []string{"R"}, group: groupView, label: tActInboxRead.In(l), ctx: ctxList, needInbox: true, run: (*Model).toggleNotificationRead},
+		{id: "inbox_read_all", key: "Y", group: groupView, label: tActInboxReadAll.In(l), ctx: ctxList, needInbox: true, run: (*Model).markAllNotificationsRead},
 		// project
-		{id: "rename_section", key: "E", shortcut: []string{"E"}, group: groupProject, label: "セクション名を変更", ctx: ctxList | ctxBoard | ctxDetail, run: (*Model).startRenameSection},
-		{id: "new_section", key: "n", group: groupProject, label: "セクションを追加（このセクションの後）", ctx: ctxList | ctxBoard, needProject: true, plan: plan.Sections, run: (*Model).startNewSection},
-		{id: "section_up", key: "K", group: groupProject, label: "セクションを上（左）へ", ctx: ctxList | ctxBoard, needProject: true, plan: plan.Sections, run: func(m *Model) tea.Cmd { return m.moveSection(-1) }},
-		{id: "section_down", key: "J", group: groupProject, label: "セクションを下（右）へ", ctx: ctxList | ctxBoard, needProject: true, plan: plan.Sections, run: func(m *Model) tea.Cmd { return m.moveSection(+1) }},
-		{id: "delete_section", key: "H", group: groupProject, label: "空のセクションを削除", ctx: ctxList | ctxBoard, needProject: true, plan: plan.Sections, run: (*Model).confirmDeleteSection},
+		{id: "rename_section", key: "E", shortcut: []string{"E"}, group: groupProject, label: tActRenameSection.In(l), ctx: ctxList | ctxBoard | ctxDetail, run: (*Model).startRenameSection},
+		{id: "new_section", key: "n", group: groupProject, label: tActNewSection.In(l), ctx: ctxList | ctxBoard, needProject: true, plan: plan.Sections, run: (*Model).startNewSection},
+		{id: "section_up", key: "K", group: groupProject, label: tActSectionUp.In(l), ctx: ctxList | ctxBoard, needProject: true, plan: plan.Sections, run: func(m *Model) tea.Cmd { return m.moveSection(-1) }},
+		{id: "section_down", key: "J", group: groupProject, label: tActSectionDown.In(l), ctx: ctxList | ctxBoard, needProject: true, plan: plan.Sections, run: func(m *Model) tea.Cmd { return m.moveSection(+1) }},
+		{id: "delete_section", key: "H", group: groupProject, label: tActDeleteSection.In(l), ctx: ctxList | ctxBoard, needProject: true, plan: plan.Sections, run: (*Model).confirmDeleteSection},
 		{id: "new_project", key: "N", group: groupProject, label: m.newProjectLabel(), ctx: ctxAll, run: (*Model).startNewProject},
-		{id: "delete_anchored", key: "Z", group: groupOther, label: markLocal + " このタスクの手元のサブタスクと会話をまとめて消す（確認あり）", ctx: ctxList, ready: func(m *Model) bool { return m.selectedAnchorRow() != nil }, run: (*Model).confirmDeleteAnchored},
-		{id: "delete_local_project", key: "Z", group: groupProject, label: "手元のプロジェクトを削除（確認あり）", ctx: ctxSidebar, ready: func(m *Model) bool { return m.currentScope().local }, run: (*Model).deleteLocalProject},
-		{id: "task_from_template", key: "G", group: groupProject, label: "テンプレートからタスクを作る（オンライン）", ctx: ctxList | ctxBoard, needProject: true, ready: (*Model).hasTaskTemplates, run: (*Model).startTaskFromTemplate},
-		{id: "project_from_template", key: "B", group: groupProject, label: "テンプレートからプロジェクトを作る（オンライン）", ctx: ctxAll, plan: plan.ProjectTemplates, ready: (*Model).hasProjectTemplates, run: (*Model).startProjectFromTemplate},
-		{id: "duplicate_project", key: "S", group: groupProject, label: "このプロジェクトを複製（オンライン）", ctx: ctxAll, needProject: true, run: (*Model).startDuplicateProject},
-		{id: "overview", key: "O", group: groupProject, label: "プロジェクトの概要（説明・期日・進み具合）/ 編集", ctx: ctxAll, needProject: true, run: (*Model).openOverview},
-		{id: "statuses", key: "U", group: groupProject, label: "ステータス更新を見る", ctx: ctxAll, needProject: true, run: (*Model).openStatuses},
-		{id: "write_status", key: "W", group: groupProject, label: "ステータスを書く（エディタ）", ctx: ctxAll, needProject: true, run: (*Model).writeStatus},
-		{id: "project_fields", key: "#", group: groupProject, label: "カスタムフィールドを追加 / 外す", ctx: ctxAll, needProject: true, plan: plan.CustomFields, run: (*Model).openProjectFields},
-		{id: "members", key: "M", group: groupProject, label: "メンバーを追加 / 外す（オンライン）", ctx: ctxAll, needProject: true, run: (*Model).openMembers},
-		{id: "goals", key: "Q", group: groupProject, label: "ゴール（期間・進み具合）", ctx: ctxAll, plan: plan.Goals, run: (*Model).openGoals},
-		{id: "portfolios", key: "l", group: groupProject, label: "ポートフォリオ（自分がオーナーのもの）", ctx: ctxAll, plan: plan.Portfolios, run: (*Model).openPortfolios},
+		{id: "delete_anchored", key: "Z", group: groupOther, label: tActDeleteAnchored.F(l, markLocal), ctx: ctxList, ready: func(m *Model) bool { return m.selectedAnchorRow() != nil }, run: (*Model).confirmDeleteAnchored},
+		{id: "delete_local_project", key: "Z", group: groupProject, label: tActDeleteLocalProject.In(l), ctx: ctxSidebar, ready: func(m *Model) bool { return m.currentScope().local }, run: (*Model).deleteLocalProject},
+		{id: "task_from_template", key: "G", group: groupProject, label: tActTaskFromTemplate.In(l), ctx: ctxList | ctxBoard, needProject: true, ready: (*Model).hasTaskTemplates, run: (*Model).startTaskFromTemplate},
+		{id: "project_from_template", key: "B", group: groupProject, label: tActProjectFromTemplate.In(l), ctx: ctxAll, plan: plan.ProjectTemplates, ready: (*Model).hasProjectTemplates, run: (*Model).startProjectFromTemplate},
+		{id: "duplicate_project", key: "S", group: groupProject, label: tActDuplicateProject.In(l), ctx: ctxAll, needProject: true, run: (*Model).startDuplicateProject},
+		{id: "overview", key: "O", group: groupProject, label: tActOverview.In(l), ctx: ctxAll, needProject: true, run: (*Model).openOverview},
+		{id: "statuses", key: "U", group: groupProject, label: tActStatuses.In(l), ctx: ctxAll, needProject: true, run: (*Model).openStatuses},
+		{id: "write_status", key: "W", group: groupProject, label: tActWriteStatus.In(l), ctx: ctxAll, needProject: true, run: (*Model).writeStatus},
+		{id: "project_fields", key: "#", group: groupProject, label: tActProjectFields.In(l), ctx: ctxAll, needProject: true, plan: plan.CustomFields, run: (*Model).openProjectFields},
+		{id: "members", key: "M", group: groupProject, label: tActMembers.In(l), ctx: ctxAll, needProject: true, run: (*Model).openMembers},
+		{id: "goals", key: "Q", group: groupProject, label: tActGoals.In(l), ctx: ctxAll, plan: plan.Goals, run: (*Model).openGoals},
+		{id: "portfolios", key: "l", group: groupProject, label: tActPortfolios.In(l), ctx: ctxAll, plan: plan.Portfolios, run: (*Model).openPortfolios},
 		{id: "archive", key: "X", group: groupProject, label: m.archiveLabel(), ctx: ctxAll, needProject: true, run: (*Model).confirmArchive},
 		// other
-		{id: "sync", key: "r", shortcut: []string{"r"}, group: groupOther, label: "今すぐ同期", ctx: ctxAll, run: (*Model).syncNow},
-		{id: "reset", key: "I", group: groupOther, label: "ローカルデータを初期化（別のアカウントで使う）", ctx: ctxAll, run: (*Model).startReset},
-		{id: "outbox", key: "!", shortcut: []string{"!"}, group: groupOther, label: "未送信の変更・競合", ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.writeKey("!") }},
-		{id: "help", key: "?", group: groupOther, label: "ヘルプ（すべてのキー）", ctx: ctxAll, run: func(m *Model) tea.Cmd { m.openOverlay(overlayHelp); return nil }},
-		{id: "quit", key: "q", group: groupOther, label: "終了", ctx: ctxAll, run: func(*Model) tea.Cmd { return tea.Quit }},
+		{id: "sync", key: "r", shortcut: []string{"r"}, group: groupOther, label: tActSync.In(l), ctx: ctxAll, run: (*Model).syncNow},
+		{id: "reset", key: "I", group: groupOther, label: tActReset.In(l), ctx: ctxAll, run: (*Model).startReset},
+		{id: "outbox", key: "!", shortcut: []string{"!"}, group: groupOther, label: tActOutbox.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.writeKey("!") }},
+		{id: "help", key: "?", group: groupOther, label: tActHelp.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { m.openOverlay(overlayHelp); return nil }},
+		{id: "quit", key: "q", group: groupOther, label: tActQuit.In(l), ctx: ctxAll, run: func(*Model) tea.Cmd { return tea.Quit }},
 	}
 }
 
@@ -184,11 +199,11 @@ func ActionIDs() []string {
 var keysShared = [][2]string{{"send_to_asana", "copy_to_local"}}
 
 // KeyConflicts says which of the user's [keys] (bindings) make an action answer the same
-// key as another that may be offered at the same place: "complete と due が同じキー「d」
-// です". The default keys have none; only the pairs with an action bindings rebinds are
-// told.
-func KeyConflicts(bindings map[string][]string) []string {
-	m := &Model{deps: Deps{KeyBindings: bindings}}
+// key as another that may be offered at the same place, in l: "[keys] complete and due have
+// the same key "d" …". The default keys have none; only the pairs with an action bindings
+// rebinds are told.
+func KeyConflicts(l i18n.Lang, bindings map[string][]string) []string {
+	m := &Model{deps: Deps{KeyBindings: bindings}, lang: l}
 	acts := m.withBindings(m.actions())
 	var out []string
 	for i, a := range acts {
@@ -201,7 +216,7 @@ func KeyConflicts(bindings map[string][]string) []string {
 			}
 			for _, k := range a.shortcut {
 				if slices.Contains(b.shortcut, k) {
-					out = append(out, fmt.Sprintf("[keys] %s と %s が同じキー「%s」です（先に並ぶ %s だけが動きます）", a.id, b.id, k, a.id))
+					out = append(out, tKeyConflict.F(l, a.id, b.id, k, a.id))
 				}
 			}
 		}
@@ -289,7 +304,7 @@ func (m *Model) runMenuKey(key string) tea.Cmd {
 		m.status = msg
 		return nil
 	}
-	m.status = fmt.Sprintf("「%s」はここでは使えません（space でメニュー）", key)
+	m.status = tKeyNotHere.F(m.lang, key)
 	return nil
 }
 
@@ -299,7 +314,7 @@ func (m *Model) openInBrowser() tea.Cmd {
 		return nil
 	}
 	if localgid.IsLocal(t.GID) {
-		m.status = "まだ Asana に送信されていないタスクです"
+		m.status = tNotSentYet.In(m.lang)
 		return nil
 	}
 	return m.openURL(t.PermalinkURL)
@@ -307,10 +322,10 @@ func (m *Model) openInBrowser() tea.Cmd {
 
 func (m *Model) syncNow() tea.Cmd {
 	if m.syncState.running {
-		m.status = "同期中です"
+		m.status = tSyncRunning.In(m.lang)
 		return nil
 	}
-	m.status = "同期しています…"
+	m.status = tSyncStarting.In(m.lang)
 	return m.startSyncAsked(true)
 }
 
@@ -325,8 +340,9 @@ type menuLine struct {
 // menuPages lays out the which-key style menu: the actions available here, grouped, in
 // as many columns as it takes to be at most maxH lines high (labels are cut to fit the
 // columns when it has to be narrow). When even the narrowest columns are too high, the
-// menu is split into pages of that many columns, turned with the menuNext/menuPrev keys,
-// so every entry can be seen on a short screen too.
+// menu is split into pages, turned with the menuNext/menuPrev keys, so every entry can be
+// seen on a short screen too; the pages keep the labels whole (#184: the English ones
+// are longer), with as many columns on a page as fit.
 func (m *Model) menuPages(w, maxH int) [][]string {
 	maxH = max(1, maxH)
 	groups := map[string][]action{}
@@ -343,7 +359,7 @@ func (m *Model) menuPages(w, maxH int) [][]string {
 		if len(lines) > 0 {
 			lines = append(lines, menuLine{})
 		}
-		lines = append(lines, menuLine{text: m.st.paneTitle.Render(g), title: true})
+		lines = append(lines, menuLine{text: m.st.paneTitle.Render(groupTitle(m.lang, g)), title: true})
 		for _, a := range groups[g] {
 			lines = append(lines, menuLine{text: m.st.footerKey.Render(padRight(a.key, 2)) + " " + a.label})
 		}
@@ -369,10 +385,48 @@ func (m *Model) menuPages(w, maxH int) [][]string {
 		h++
 		cols = flowMenu(lines, h)
 	}
+	if len(cols) > n && cw < widest {
+		// Pages are needed even with the labels cut: keep them whole and fill the pages
+		// with as many columns, each as wide as its own lines, as fit.
+		return packMenuPages(flowMenu(lines, maxH), maxH, inner)
+	}
+	widths := make([]int, len(cols))
+	for i := range widths {
+		widths[i] = cw
+	}
 	var pages [][]string
 	for len(cols) > 0 {
 		k := min(n, len(cols))
-		pages = append(pages, joinMenuColumns(cols[:k], h, cw))
+		pages = append(pages, joinMenuColumns(cols[:k], h, widths[:k]))
+		cols, widths = cols[k:], widths[k:]
+	}
+	return pages
+}
+
+// packMenuPages lays columns h high on pages inner wide: each column as wide as its
+// widest line (cut only when wider than the page), as many on a page as fit.
+func packMenuPages(cols [][]menuLine, h, inner int) [][]string {
+	var pages [][]string
+	for len(cols) > 0 {
+		var widths []int
+		used := 0
+		for len(widths) < len(cols) {
+			w := 0
+			for _, l := range cols[len(widths)] {
+				w = max(w, ansi.StringWidth(l.text))
+			}
+			w = max(1, min(w, inner))
+			if len(widths) > 0 && used+menuGap+w > inner {
+				break
+			}
+			if len(widths) > 0 {
+				used += menuGap
+			}
+			used += w
+			widths = append(widths, w)
+		}
+		k := len(widths)
+		pages = append(pages, joinMenuColumns(cols[:k], h, widths))
 		cols = cols[k:]
 	}
 	return pages
@@ -397,17 +451,17 @@ func flowMenu(lines []menuLine, h int) [][]menuLine {
 	return cols
 }
 
-// joinMenuColumns draws columns of width cw side by side, h lines high.
-func joinMenuColumns(cols [][]menuLine, h, cw int) []string {
+// joinMenuColumns draws columns of the widths side by side, h lines high.
+func joinMenuColumns(cols [][]menuLine, h int, widths []int) []string {
 	out := make([]string, h)
 	for c, col := range cols {
 		for r := range h {
 			cell := ""
 			if r < len(col) {
-				cell = ansi.Truncate(col[r].text, cw, "…")
+				cell = ansi.Truncate(col[r].text, widths[c], "…")
 			}
 			if c < len(cols)-1 {
-				cell = padRight(cell, cw) + strings.Repeat(" ", menuGap)
+				cell = padRight(cell, widths[c]) + strings.Repeat(" ", menuGap)
 			}
 			out[r] += cell
 		}
@@ -502,30 +556,39 @@ func layoutColumns(cols [][]string, w int) []string {
 
 // navHelp describes movement keys for the current context.
 func (m *Model) navHelp() [][2]string {
+	l := m.lang
 	switch m.keyContext() {
 	case ctxDetail:
-		return [][2]string{{"j / k", "項目を移動（担当・期日・タグ・サブタスク…）"}, {"enter", "選んだ項目を変更 / サブタスクを開く"},
-			{"ctrl+d / u", "スクロール"}, {"backspace", "親タスクへ戻る"}, {"esc / q", "詳細を閉じる"}}
+		return [][2]string{{"j / k", tNavDetailMove.In(l)}, {"enter", tNavDetailEnter.In(l)},
+			{"ctrl+d / u", tNavScroll.In(l)}, {"backspace", tNavBackParent.In(l)}, {"esc / q", tNavCloseDetail.In(l)}}
 	case ctxBoard:
-		return [][2]string{{"h / l", "列を移動"}, {"j / k", "カードを移動"}, {"H / L", "カードを左右の列へ移す（セクション・フィールドの値・担当者が変わる）"}, {"enter", "詳細を開く"}}
+		return [][2]string{{"h / l", tNavColumn.In(l)}, {"j / k", tNavCard.In(l)}, {"H / L", tNavCardMove.In(l)}, {"enter", tNavOpenDetail.In(l)}}
 	case ctxSidebar:
-		return [][2]string{{"j / k", "プロジェクトを選ぶ"}, {"enter / l", "タスク一覧へ"}}
+		return [][2]string{{"j / k", tNavChooseProject.In(l)}, {"enter / l", tNavToList.In(l)}}
 	case ctxCalendar:
-		return [][2]string{{"h / l", "前日 / 翌日"}, {"j / k", "1 週間後 / 前"}, {"n / p", "翌月 / 前月"}, {".", "今日"},
-			{"enter", "その日のタスク（選ぶと詳細）"}, {"a", "その日が期日のタスクを追加"}}
+		return [][2]string{{"h / l", tNavDay.In(l)}, {"j / k", tNavWeek.In(l)}, {"n / p", tNavMonth.In(l)}, {".", tNavToday.In(l)},
+			{"enter", tNavDayTasks.In(l)}, {"a", tNavDayAdd.In(l)}}
 	}
 	if m.timelineActive() {
-		return [][2]string{{"j / k", "タスクを移動"}, {"l / →", "サブタスクを開く（なければ詳細）"}, {"h / ←", "閉じる / 親へ / プロジェクト一覧へ"},
-			{"[ / ]", "1 週前 / 後へ"}, {"{ / }", "1 日の幅を狭く / 広く"}, {".", "今日へ戻る"}, {"enter", "詳細を開く"},
-			{"前 / 後", "選んだタスクが待つタスク / 選んだタスクを待つタスク"}, {"待", "ほかのタスクを待っているタスク"}}
+		// 前 / 後 / 待 are the timeline's marks as it draws them (timeline.go)
+		return [][2]string{{"j / k", tNavTask.In(l)}, {"l / →", tNavTimelineOpen.In(l)}, {"h / ←", tNavClose.In(l)},
+			{"[ / ]", tNavWeekShift.In(l)}, {"{ / }", tNavDayWidth.In(l)}, {".", tNavBackToday.In(l)}, {"enter", tNavOpenDetail.In(l)},
+			{"前 / 後", tNavDepBefore.In(l)}, {"待", tNavDepWaiting.In(l)}}
 	}
-	return [][2]string{{"j / k", "タスクを移動"}, {"l / →", "サブタスクを開く"}, {"h / ←", "閉じる / 親へ / プロジェクト一覧へ"},
-		{"enter", "詳細を開く"}, {"g / G", "先頭 / 末尾"}, {"tab", "ペインを切り替え"}}
+	return [][2]string{{"j / k", tNavTask.In(l)}, {"l / →", tNavOpenSubtasks.In(l)}, {"h / ←", tNavClose.In(l)},
+		{"enter", tNavOpenDetail.In(l)}, {"g / G", tNavFirstLast.In(l)}, {"tab", tNavSwitchPane.In(l)}}
+}
+
+// footerCommon are the hints that end the footer (renderFooter keeps them when it has to
+// leave hints out).
+func (m *Model) footerCommon() [][2]string {
+	return [][2]string{{"space", tFootMenu.In(m.lang)}, {"?", tFootHelp.In(m.lang)}}
 }
 
 // footerHints are the few keys shown at the bottom for the current context.
 func (m *Model) footerHints() [][2]string {
-	common := [][2]string{{"space", "メニュー"}, {"?", "ヘルプ"}}
+	l := m.lang
+	common := m.footerCommon()
 	if m.showing(overlayAnchor) {
 		return m.anchorFooter()
 	}
@@ -534,36 +597,36 @@ func (m *Model) footerHints() [][2]string {
 	}
 	switch m.keyContext() {
 	case ctxDetail:
-		return append([][2]string{{"j/k", "項目"}, {"enter", "変更"}, {"x", "完了"}, {"e", "編集"}, {"c", "コメント"}, {"backspace", "戻る"}, {"esc", "閉じる"}}, common...)
+		return append([][2]string{{"j/k", tFootItem.In(l)}, {"enter", tFootChange.In(l)}, {"x", tFootDone.In(l)}, {"e", tFootEdit.In(l)}, {"c", tFootComment.In(l)}, {"backspace", tFootBack.In(l)}, {"esc", tFootClose.In(l)}}, common...)
 	case ctxBoard:
-		return append([][2]string{{"h/l", "列"}, {"j/k", "カード"}, {"H/L", "移す"}, {"enter", "詳細"}, {"x", "完了"}, {"a", "追加"}}, common...)
+		return append([][2]string{{"h/l", tFootColumn.In(l)}, {"j/k", tFootCard.In(l)}, {"H/L", tFootMoveCard.In(l)}, {"enter", tFootOpen.In(l)}, {"x", tFootDone.In(l)}, {"a", tFootAdd.In(l)}}, common...)
 	case ctxSidebar:
-		return append([][2]string{{"j/k", "選ぶ"}, {"enter", "開く"}, {"/", "検索"}}, common...)
+		return append([][2]string{{"j/k", tFootChoose.In(l)}, {"enter", tFootOpenProject.In(l)}, {"/", tFootSearch.In(l)}}, common...)
 	case ctxCalendar:
-		return append([][2]string{{"h/l", "日"}, {"j/k", "週"}, {"n/p", "月"}, {".", "今日"}, {"enter", "その日のタスク"}, {"a", "追加"}, {"v", "表示"}}, common...)
+		return append([][2]string{{"h/l", tFootDay.In(l)}, {"j/k", tFootWeek.In(l)}, {"n/p", tFootMonth.In(l)}, {".", tFootToday.In(l)}, {"enter", tFootDayTasks.In(l)}, {"a", tFootAdd.In(l)}, {"v", tFootView.In(l)}}, common...)
 	}
 	if n := len(m.markedTasks()); n > 0 {
-		return append([][2]string{{fmt.Sprintf("印 %d 件:", n), ""}, {m.actionKey("complete"), "完了"}, {m.actionKey("move"), m.moveHint()}, {m.actionKey("edit_fields"), "編集"},
-			{m.markKeys(), "印"}, {"esc", "外す"}}, common...)
+		return append([][2]string{{tFootMarked.N(l, n, n), ""}, {m.actionKey("complete"), tFootDone.In(l)}, {m.actionKey("move"), m.moveHint()}, {m.actionKey("edit_fields"), tFootEdit.In(l)},
+			{m.markKeys(), tFootMark.In(l)}, {"esc", tFootUnmark.In(l)}}, common...)
 	}
 	if k := m.currentScope().kind; k == scopeDeskProgress || k == scopeDeskMissing { // (anchor.go)
-		return append([][2]string{{"j/k", "移動"}, {"enter", "手元を開く"}, {"space Z", "まとめて消す"}, {"f", "絞り込み"}}, common...)
+		return append([][2]string{{"j/k", tFootMove.In(l)}, {"enter", tFootOpenLocal.In(l)}, {"space Z", tFootDeleteAll.In(l)}, {"f", tFootFilter.In(l)}}, common...)
 	}
 	if m.currentScope().kind == scopeDeskActivity { // no task's operation here (desk.go)
-		enter := "そのタスクへ"
+		enter := tFootToTask.In(l)
 		if a := m.selectedDeskActivity(); a != nil && deskRestorable(a.Action) {
-			enter = "戻す"
+			enter = tFootRestore.In(l)
 		}
-		return append([][2]string{{"j/k", "移動"}, {"enter", enter}, {"/", "検索"}}, common...)
+		return append([][2]string{{"j/k", tFootMove.In(l)}, {"enter", enter}, {"/", tFootSearch.In(l)}}, common...)
 	}
 	if m.timelineActive() {
-		return append([][2]string{{"j/k", "移動"}, {"l/h", "サブタスク"}, {"[/]", "週"}, {"{/}", "幅"}, {".", "今日"}, {"enter", "詳細"}, {m.markKeys(), "印"}, {"v", "表示"}}, common...)
+		return append([][2]string{{"j/k", tFootMove.In(l)}, {"l/h", tFootSubtasks.In(l)}, {"[/]", tFootWeek.In(l)}, {"{/}", tFootWidth.In(l)}, {".", tFootToday.In(l)}, {"enter", tFootOpen.In(l)}, {m.markKeys(), tFootMark.In(l)}, {"v", tFootView.In(l)}}, common...)
 	}
-	hints := [][2]string{{"j/k", "移動"}, {"l/h", "サブタスク"}, {"enter", "詳細"}, {"x", "完了"}, {"a", "追加"}, {"e", "編集"}}
+	hints := [][2]string{{"j/k", tFootMove.In(l)}, {"l/h", tFootSubtasks.In(l)}, {"enter", tFootOpen.In(l)}, {"x", tFootDone.In(l)}, {"a", tFootAdd.In(l)}, {"e", tFootEdit.In(l)}}
 	if m.deskReadyToSend() { // a local task (desksend.go)
-		hints = append(hints, [2]string{m.actionKey("send_to_asana"), "Asana に上げる"})
+		hints = append(hints, [2]string{m.actionKey("send_to_asana"), tFootSendToAsana.In(l)})
 	}
-	return append(append(hints, [2]string{"/", "検索"}, [2]string{m.markKeys(), "印"}), common...)
+	return append(append(hints, [2]string{"/", tFootSearch.In(l)}, [2]string{m.markKeys(), tFootMark.In(l)}), common...)
 }
 
 // markKeys are the keys that mark tasks, for the footer: "V/J/K".

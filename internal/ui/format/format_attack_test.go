@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -29,11 +30,11 @@ func TestFormatEmptyPayloadsAndBoundaries(t *testing.T) {
 	}
 	for _, kind := range allKinds {
 		op := outbox.Op{Kind: kind}
-		_ = DescribeOp(op)
-		_ = DescribeChange(op)
-		_ = ConflictLines(op)
-		_ = OpLabel(op)
-		_, _ = OpNote(op)
+		_ = DescribeOp(i18n.Ja, op)
+		_ = DescribeChange(i18n.Ja, op)
+		_ = ConflictLines(i18n.Ja, op)
+		_ = OpLabel(i18n.Ja, op)
+		_, _ = OpNote(i18n.Ja, op)
 	}
 
 	// Wrongly typed / extreme payload values must not panic.
@@ -48,25 +49,25 @@ func TestFormatEmptyPayloadsAndBoundaries(t *testing.T) {
 		{Kind: outbox.KindUpdateProjectBrief, TaskName: "p", Payload: map[string]any{"title": 123, "text": false}, Conflict: map[string]any{"state": readmodel.BriefAvailable, "title": nil}},
 	}
 	for _, op := range oddOps {
-		_ = DescribeOp(op)
-		_ = ConflictLines(op)
+		_ = DescribeOp(i18n.Ja, op)
+		_ = ConflictLines(i18n.Ja, op)
 	}
 
 	// TaskBadges & KindLabel & ReactionsLine boundary inputs.
-	if got := TaskBadges(readmodel.TaskSummary{OpenDependencies: -3}); got != "" {
+	if got := TaskBadges(i18n.Ja, readmodel.TaskSummary{OpenDependencies: -3}); got != "" {
 		t.Errorf("negative OpenDependencies: got %q, want empty", got)
 	}
-	if got := TaskBadges(readmodel.TaskSummary{ResourceSubtype: "custom"}); got != "[カスタムタイプ]" {
+	if got := TaskBadges(i18n.Ja, readmodel.TaskSummary{ResourceSubtype: "custom"}); got != "[カスタムタイプ]" {
 		t.Errorf("custom with nil refs: got %q, want [カスタムタイプ]", got)
 	}
-	if got := TaskBadges(readmodel.TaskSummary{
+	if got := TaskBadges(i18n.Ja, readmodel.TaskSummary{
 		ResourceSubtype:  "custom",
 		CustomType:       &readmodel.CustomTypeRef{Name: "課題"},
 		CustomTypeStatus: &readmodel.CustomTypeStatusView{Name: ""},
 	}); got != "[課題]" {
 		t.Errorf("custom with empty status name: got %q, want [課題]", got)
 	}
-	if got := TaskBadges(readmodel.TaskSummary{ResourceSubtype: "approval", ApprovalStatus: "unknown_status"}); got != "[unknown_status]" {
+	if got := TaskBadges(i18n.Ja, readmodel.TaskSummary{ResourceSubtype: "approval", ApprovalStatus: "unknown_status"}); got != "[unknown_status]" {
 		t.Errorf("unknown approval status: got %q", got)
 	}
 	if got := ReactionsLine([]readmodel.Reaction{{EmojiBase: "👍", Count: -1}, {EmojiBase: "", Count: 1}}); got != " 1" {
@@ -99,7 +100,7 @@ func TestFormatControlCharactersSanitized(t *testing.T) {
 				{Kind: outbox.KindUpdateProjectBrief, TaskName: a.raw, Payload: map[string]any{"title": a.raw}, Base: map[string]any{"state": readmodel.BriefNone}},
 			}
 			for _, op := range ops {
-				got := DescribeOp(op)
+				got := DescribeOp(i18n.Ja, op)
 				if !termsafe.Safe(got) {
 					t.Errorf("DescribeOp(%s) left unsafe control characters: %q", op.Kind, got)
 				}
@@ -113,7 +114,7 @@ func TestFormatControlCharactersSanitized(t *testing.T) {
 				{Kind: outbox.KindUpdateProjectBrief, Payload: map[string]any{"title": a.raw, "text": a.raw}, Conflict: map[string]any{"state": readmodel.BriefAvailable, "title": a.raw + "_s", "text": a.raw + "_t"}},
 			}
 			for _, op := range ops {
-				for _, line := range ConflictLines(op) {
+				for _, line := range ConflictLines(i18n.Ja, op) {
 					if !termsafe.Safe(line) {
 						t.Errorf("ConflictLines(%s) left unsafe control characters: %q", op.Kind, line)
 					}
@@ -127,7 +128,7 @@ func TestFormatControlCharactersSanitized(t *testing.T) {
 				CustomType:       &readmodel.CustomTypeRef{GID: "ct1", Name: a.raw},
 				CustomTypeStatus: &readmodel.CustomTypeStatusView{GID: "cs1", Name: a.raw},
 			}
-			got := TaskBadges(tk)
+			got := TaskBadges(i18n.Ja, tk)
 			if !termsafe.Safe(got) {
 				t.Errorf("TaskBadges left unsafe control characters: %q", got)
 			}

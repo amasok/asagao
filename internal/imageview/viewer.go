@@ -11,11 +11,14 @@ import (
 
 	"golang.org/x/sys/unix"
 	"golang.org/x/term"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // Run shows images full screen one at a time until the user quits.
 // Keys: n / → / space = next, p / ← = previous, o = open in the OS viewer, q / esc = back.
-func Run(paths []string, protocol string) error {
+// The caption is in l.
+func Run(l i18n.Lang, paths []string, protocol string) error {
 	if len(paths) == 0 {
 		return nil
 	}
@@ -44,7 +47,7 @@ func Run(paths []string, protocol string) error {
 		return OpenExternal(paths[i])
 	}
 	browse(bufio.NewReader(in), len(paths),
-		func(i int) { draw(out, paths, i, protocol, terminalBox(), external) },
+		func(i int) { draw(l, out, paths, i, protocol, terminalBox(), external) },
 		func(i int) { _ = OpenExternal(paths[i]) })
 	return nil
 }
@@ -71,7 +74,7 @@ func browse(keys *bufio.Reader, n int, show, open func(i int)) {
 // draw shows image i of paths in the terminal box b, with a caption on the last line.
 // An image whose size cannot be checked is not drawn but handed to external (the OS
 // viewer, which marks it as downloaded first).
-func draw(out io.Writer, paths []string, i int, protocol string, b Box, external func(i int) error) {
+func draw(l i18n.Lang, out io.Writer, paths []string, i int, protocol string, b Box, external func(i int) error) {
 	Clear(out, protocol)
 	fmt.Fprint(out, "\x1b[2J\x1b[H")
 	b.Rows = max(1, b.Rows-2) // leave room for the caption
@@ -79,16 +82,16 @@ func draw(out io.Writer, paths []string, i int, protocol string, b Box, external
 	if err == nil {
 		err = Write(out, data, protocol, b)
 	}
-	caption := fmt.Sprintf(" %s  (%d/%d)   n/→ 次  p/← 前  o 外部ビューアで開く  q 戻る", displayName(paths[i]), i+1, len(paths))
+	caption := tCaption.F(l, displayName(paths[i]), i+1, len(paths))
 	switch {
 	case errors.Is(err, ErrUnknownSize) && external != nil:
 		if oerr := external(i); oerr != nil {
-			caption = fmt.Sprintf(" %s: %v（外部ビューアで開けませんでした: %v）  q 戻る", displayName(paths[i]), err, oerr)
+			caption = tCaptionNoOpen.F(l, displayName(paths[i]), i18n.Message(l, err), i18n.Message(l, oerr))
 		} else {
-			caption = fmt.Sprintf(" %s: 端末に表示できない形式なので、外部ビューアで開きました  (%d/%d)   n/→ 次  p/← 前  q 戻る", displayName(paths[i]), i+1, len(paths))
+			caption = tCaptionOpened.F(l, displayName(paths[i]), i+1, len(paths))
 		}
 	case err != nil:
-		caption = fmt.Sprintf(" %s: %v   o 外部ビューアで開く  q 戻る", displayName(paths[i]), err)
+		caption = tCaptionErr.F(l, displayName(paths[i]), i18n.Message(l, err))
 	}
 	fmt.Fprintf(out, "\x1b[%d;1H\x1b[2K%s", b.Rows+2, caption)
 }

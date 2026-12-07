@@ -4,7 +4,6 @@ package tokenstore
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -13,6 +12,8 @@ import (
 	"strings"
 	"syscall"
 	"unicode"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // privateDir creates dir (0700) if needed and makes sure only the owner can read it: an
@@ -36,12 +37,12 @@ func privateDir(dir string) error {
 			return err
 		}
 		if !target.IsDir() {
-			return fmt.Errorf("トークンの保存先 %s のリンク先がフォルダではありません", showPath(dir))
+			return i18n.Errorf(tLinkNotDir, showPath(dir))
 		}
 		return ownedUnwritable(dir, target, true)
 	}
 	if !fi.IsDir() {
-		return fmt.Errorf("トークンの保存先 %s がフォルダではありません", showPath(dir))
+		return i18n.Errorf(tNotDir, showPath(dir))
 	}
 	if fi.Mode().Perm() == 0o700 {
 		return nil
@@ -70,7 +71,7 @@ func readPrivate(path string) ([]byte, error) {
 	}
 	link := fi.Mode()&fs.ModeSymlink != 0
 	if !link && !fi.Mode().IsRegular() {
-		return nil, fmt.Errorf("トークンのファイル %s が通常のファイルではありません (%v)", showPath(path), fi.Mode().Type())
+		return nil, i18n.Errorf(tFileNotRegular, showPath(path), fi.Mode().Type())
 	}
 	// O_NONBLOCK: opening a FIFO a link points to does not wait for a writer
 	flags := os.O_RDONLY | syscall.O_NONBLOCK
@@ -87,7 +88,7 @@ func readPrivate(path string) ([]byte, error) {
 		return nil, err
 	}
 	if !st.Mode().IsRegular() {
-		return nil, fmt.Errorf("トークンのファイル %s のリンク先が通常のファイルではありません (%v)", showPath(path), st.Mode().Type())
+		return nil, i18n.Errorf(tLinkNotRegular, showPath(path), st.Mode().Type())
 	}
 	if err := ownedUnwritable(path, st, link); err != nil {
 		return nil, err
@@ -100,35 +101,38 @@ func readPrivate(path string) ([]byte, error) {
 // command that fixes it (chmod go-w): it is not changed here, since what a link points to
 // may be shared for something else.
 func ownedUnwritable(path string, fi fs.FileInfo, link bool) error {
-	what := "ファイル"
-	if fi.IsDir() {
-		what = "フォルダ"
-	}
 	target := path
 	if link {
 		if t, err := filepath.EvalSymlinks(path); err == nil {
 			target = t
 		}
 	}
-	// paths are shown on the terminal (showPath)
-	subject := "トークンの" + what + " " + showPath(path)
-	if link {
-		subject = "トークンの保存先 " + showPath(path) + " はシンボリックリンクで、リンク先の" + what + " " + showPath(target)
+	// paths are shown on the terminal (showPath). The subject is an error only to be
+	// written in the language of the error it is put in.
+	var subject error
+	switch {
+	case link && fi.IsDir():
+		subject = i18n.Errorf(tSubjectLinkDir, showPath(path), showPath(target))
+	case link:
+		subject = i18n.Errorf(tSubjectLinkFile, showPath(path), showPath(target))
+	case fi.IsDir():
+		subject = i18n.Errorf(tSubjectDir, showPath(path))
+	default:
+		subject = i18n.Errorf(tSubjectFile, showPath(path))
 	}
 	st, ok := fi.Sys().(*syscall.Stat_t)
 	if !ok {
-		return fmt.Errorf("%s の持ち主を確かめられません", subject)
+		return i18n.Errorf(tOwnerUnknown, subject)
 	}
 	if int(st.Uid) != os.Geteuid() {
-		return fmt.Errorf("%s の持ち主が自分ではありません", subject)
+		return i18n.Errorf(tNotOwner, subject)
 	}
 	if fi.Mode().Perm()&0o022 != 0 {
-		fix := "chmod go-w " + shellQuote(target)
+		var fix any = "chmod go-w " + shellQuote(target)
 		if !printable(target) { // no command to paste: the path shown is not the path itself
-			fix = "chmod go-w で、グループとほかの人の書き込みを外す"
+			fix = i18n.Errorf(tFixChmod)
 		}
-		return fmt.Errorf("%s にほかの人も書き込めます (%v)。ほかの人が書き込めないようにしてください: %s",
-			subject, fi.Mode().Perm(), fix)
+		return i18n.Errorf(tOthersWrite, subject, fi.Mode().Perm(), fix)
 	}
 	return nil
 }

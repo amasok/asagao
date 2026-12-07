@@ -67,7 +67,7 @@ func (a *app) contextCmd() *cobra.Command {
 				return err
 			}
 			defer st.Close()
-			w := usecase.LookupWorkContext(ctx, st.App.Query(), c)
+			w := usecase.LookupWorkContext(ctx, a.lang, st.App.Query(), c)
 			if a.json {
 				return a.printJSON(struct {
 					Found bool `json:"found"`

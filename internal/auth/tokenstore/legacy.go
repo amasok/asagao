@@ -3,10 +3,10 @@ package tokenstore
 import (
 	"context"
 	"errors"
-	"fmt"
 	"path/filepath"
 
 	"github.com/amasok/asagao/internal/config"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // withLegacy is a store under the current name that falls back to the one under the former
@@ -41,7 +41,7 @@ func (s *withLegacy) Load(ctx context.Context) (*Credentials, error) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
-		return nil, fmt.Errorf("旧名 %s で保存したログインを読めません: %w", config.LegacyAppName, err)
+		return nil, i18n.Errorf(tLegacyUnreadable, config.LegacyAppName, err)
 	}
 	unlock, err := lockCopy(ctx, s.lockPath)
 	if err != nil {
@@ -60,7 +60,7 @@ func (s *withLegacy) Load(ctx context.Context) (*Credentials, error) {
 		if errors.Is(err, ErrNotFound) {
 			return nil, ErrNotFound // logged out meanwhile: do not bring it back
 		}
-		return nil, fmt.Errorf("旧名 %s で保存したログインを読めません: %w", config.LegacyAppName, err)
+		return nil, i18n.Errorf(tLegacyUnreadable, config.LegacyAppName, err)
 	}
 	_ = s.Store.Save(ctx, old) // if this fails, the login is still used, and copied next run
 	return old, nil

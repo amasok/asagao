@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -139,10 +140,10 @@ func (m *Model) openDayPicker() {
 	day := m.cal.day.Format(time.DateOnly)
 	tasks := m.cal.tasks[day]
 	if len(tasks) == 0 {
-		m.status = longDue(day, "") + " のタスクはありません（a で追加）"
+		m.status = tCalNoTasks.F(m.lang, longDue(m.lang, day, ""))
 		return
 	}
-	p := &picker{kind: pickDayTask, title: longDue(day, "") + " のタスク"}
+	p := &picker{kind: pickDayTask, title: tCalDayTasks.F(m.lang, longDue(m.lang, day, ""))}
 	for _, t := range tasks {
 		label := "☐ " + t.Name
 		if t.Completed {
@@ -166,6 +167,15 @@ func (m *Model) openTaskDetail(gid string) tea.Cmd {
 	return tea.Batch(m.loadDetail(gid), m.debounceDetail(gid))
 }
 
+// weekdayWidth is the width of the widest short weekday name in l.
+func weekdayWidth(l i18n.Lang) int {
+	w := 0
+	for d := range 7 {
+		w = max(w, ansi.StringWidth(i18n.Weekday(l, time.Weekday(d))))
+	}
+	return w
+}
+
 func (m *Model) renderCalendar(w, h int) string {
 	if m.cal.day.IsZero() {
 		m.cal.day = m.deps.Now()
@@ -174,7 +184,10 @@ func (m *Model) renderCalendar(w, h int) string {
 	start, end := calendarRange(month)
 	weeks := int(end.Sub(start).Hours()/24+1) / 7
 	inner := w - 4
-	cellW := max(6, (inner-6)/7) // 6 separators
+	l := m.lang
+	// 6 separators; at least as wide as the weekdays' names (2 columns in Japanese, 3 in
+	// English) after a space, and a day with " today"
+	cellW := max(6, weekdayWidth(l)+1, (inner-6)/7)
 	gridW := cellW*7 + 6
 	cellH := max(2, (h-3-2-weeks)/max(1, weeks)) // title, weekday row, rules
 	today := m.deps.Now().Format(time.DateOnly)
@@ -182,10 +195,10 @@ func (m *Model) renderCalendar(w, h int) string {
 
 	var lines []string
 	noDue := ""
-	lines = append(lines, m.st.dim.Render("h/l 日  j/k 週  n/p 月  . 今日  enter その日のタスク  a 追加"+noDue))
+	lines = append(lines, m.st.dim.Render(tCalHint.In(l)+noDue))
 	var head []string
-	for i, wd := range weekdays {
-		s := padRight(" "+wd, cellW)
+	for i := range 7 {
+		s := padRight(" "+i18n.Weekday(l, time.Weekday(i)), cellW)
 		switch i {
 		case 0:
 			s = m.st.overdue.Render(s)
@@ -204,7 +217,7 @@ func (m *Model) renderCalendar(w, h int) string {
 			key := d.Format(time.DateOnly)
 			label := fmt.Sprintf("%d", d.Day())
 			if key == today {
-				label += " 今日"
+				label += tCalToday.In(l)
 			}
 			tasks := m.cal.tasks[key]
 			var cell []string
@@ -215,7 +228,7 @@ func (m *Model) renderCalendar(w, h int) string {
 			cell = append(cell, style.Render(label))
 			for i, t := range tasks {
 				if len(cell) == cellH-1 && len(tasks)-i > 1 {
-					cell = append(cell, m.st.dim.Render(fmt.Sprintf("他 %d 件", len(tasks)-i)))
+					cell = append(cell, m.st.dim.Render(tCalMore.F(l, len(tasks)-i)))
 					break
 				}
 				name := t.Name
@@ -246,7 +259,7 @@ func (m *Model) renderCalendar(w, h int) string {
 			lines = append(lines, strings.Join(row, m.st.dim.Render("│")))
 		}
 	}
-	title := fmt.Sprintf("カレンダー %d年%d月", month.Year(), int(month.Month()))
+	title := tCalTitle.F(l, month.Year(), int(month.Month()))
 	if t := m.deskPaneTitle(); t != "" {
 		title = t + "  " + title
 	}
