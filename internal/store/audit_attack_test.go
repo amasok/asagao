@@ -56,11 +56,15 @@ func TestAuditAttackUploadHasNoLocalPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := audit.WithCall(asTUI(context.Background()))
-	if _, err := s.UploadAttachmentLocal(ctx, "t1", src, t.TempDir(), testNow); err != nil {
+	cache := filepath.Join(t.TempDir(), "secret-cache-dir-qrs")
+	if err := os.MkdirAll(cache, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UploadAttachmentLocal(ctx, "t1", src, cache, testNow); err != nil {
 		t.Fatal(err)
 	}
 	raw := rawAudit(t, path)
-	if strings.Contains(raw, "secret-home-dir-xyz") || strings.Contains(raw, dir) {
+	if strings.Contains(raw, "secret-home-dir-xyz") || strings.Contains(raw, dir) || strings.Contains(raw, "secret-cache-dir-qrs") {
 		t.Fatalf("the local path is in the line: %s", raw)
 	}
 	ls := lines()
