@@ -431,11 +431,12 @@ func declaresAny(gd *ast.GenDecl, names []string) bool {
 	return false
 }
 
-// parsePackage parses the non-test files of p, file names relative to the module.
+// parsePackage parses the non-test files of p, file names relative to the module. It reads
+// the build-tagged files that no system of goosList builds too (Issue #201).
 func parsePackage(t *testing.T, fset *token.FileSet, g *graph, p string) []*ast.File {
 	t.Helper()
 	var out []*ast.File
-	for _, name := range g.pkgs[p].files {
+	for _, name := range slices.Concat(g.pkgs[p].files, g.pkgs[p].tagged) {
 		path := filepath.Join(g.pkgs[p].dir, name)
 		f, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
 		if err != nil {
