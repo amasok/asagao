@@ -233,7 +233,7 @@ func (m *Model) cardLine(t *readmodel.TaskSummary, w int, today string, selected
 		check = markSending
 	}
 	if t.MaybeInAsana || t.MaybeOnGitHub {
-		name += " " + deskMaybeCard
+		name += " " + tDeskMaybeCard.In(m.lang)
 	}
 	// A local-only card among Asana's (placed in an Asana project) starts with ⌂.
 	local := ""
@@ -442,9 +442,10 @@ func (m *Model) openTagPicker() tea.Cmd {
 }
 
 func (m *Model) showTagPicker(tags []readmodel.TagCount) {
-	p := &picker{kind: pickTag, title: "タグで絞り込む", items: []pickerItem{{label: "（すべてのタスク）"}}}
+	l := m.lang
+	p := &picker{kind: pickTag, title: tTagFilterTitle.In(l), items: []pickerItem{{label: tTagFilterAll.In(l)}}}
 	for i, t := range tags {
-		p.items = append(p.items, pickerItem{label: "#" + t.Name, value: t.Name, hint: fmt.Sprintf("未完了 %d", t.Open)})
+		p.items = append(p.items, pickerItem{label: "#" + t.Name, value: t.Name, hint: tTagOpen.F(l, t.Open)})
 		if t.Name == m.list.tagFilter {
 			p.cursor = i + 1
 		}
@@ -470,7 +471,7 @@ func (m *Model) openSectionPicker() {
 		project = t.Memberships[0].ProjectGID
 	}
 	if project == "" {
-		m.status = "どのプロジェクトのセクションに移動するか決められません（プロジェクトを開いてから m を押してください）"
+		m.status = tMoveNoProject.In(m.lang)
 		return
 	}
 	var sections []readmodel.SectionView
@@ -486,17 +487,17 @@ func (m *Model) openSectionPicker() {
 			current = ms.SectionGID
 		}
 	}
-	p := &picker{kind: pickSection, title: "移動先のセクション（" + projectName + "）", task: *t, project: project}
+	p := &picker{kind: pickSection, title: tMoveSectionTitle.F(m.lang, projectName), task: *t, project: project}
 	for i, s := range sections {
 		item := pickerItem{label: s.Name, value: s.GID}
 		if s.GID == current {
-			item.hint = "現在"
+			item.hint = tCurrent.In(m.lang)
 			p.cursor = i
 		}
 		p.items = append(p.items, item)
 	}
 	if len(p.items) == 0 {
-		m.status = "このプロジェクトにはセクションがありません"
+		m.status = tNoSections.In(m.lang)
 		return
 	}
 	m.picker = p
@@ -690,19 +691,19 @@ func (m *Model) renderPicker(w, h int) string {
 }
 
 func (m *Model) moveTask(t readmodel.TaskSummary, project, section, sectionName string) tea.Cmd {
-	sections := m.sections(m.deps.Now())
+	sections, l := m.sections(m.deps.Now()), m.lang
 	placed := t.Place.IsDesk() && !app.LocalOnly(project) // a local-only task in an Asana project
 	return func() tea.Msg {
 		if err := sections.MoveHere(m.ctx, t.GID, project, section); err != nil {
 			return writeDoneMsg{err: err}
 		}
 		if placed {
-			return writeDoneMsg{status: fmt.Sprintf("手元のタスクを「%s」に移しました（Asana には送りません）: %s", sectionName, t.Name) + m.detachedNote(t.GID), gid: t.GID}
+			return writeDoneMsg{status: tMovedLocal.F(l, sectionName, t.Name) + m.detachedNote(t.GID), gid: t.GID}
 		}
 		if t.Place.IsDesk() {
-			return writeDoneMsg{status: fmt.Sprintf("移動しました: %s → %s", t.Name, sectionName) + m.detachedNote(t.GID), gid: t.GID}
+			return writeDoneMsg{status: tMoved.F(l, t.Name, sectionName) + m.detachedNote(t.GID), gid: t.GID}
 		}
-		return writeDoneMsg{status: fmt.Sprintf("移動しました: %s → %s", t.Name, sectionName), gid: t.GID}
+		return writeDoneMsg{status: tMoved.F(l, t.Name, sectionName), gid: t.GID}
 	}
 }
 
@@ -710,7 +711,7 @@ func (m *Model) moveTask(t readmodel.TaskSummary, project, section, sectionName 
 // grouped by (outbox), or its assignee.
 func (m *Model) moveCard(t readmodel.TaskSummary, g taskGroup) tea.Cmd {
 	if t.Place.IsDesk() && t.SendingTo != "" { // waits until it is sent (desksend.go)
-		m.status = deskSendingRefusal(&t)
+		m.status = deskSendingRefusal(m.lang, &t)
 		return nil
 	}
 	if t.GitHub != nil || strings.HasPrefix(t.GID, "gh:") { // its field's value (ghwrite.go)
@@ -746,11 +747,11 @@ func (m *Model) viewKey(key string) tea.Cmd {
 	case "v":
 		// list -> board -> timeline (projects only) -> calendar -> list
 		if m.search.query != "" {
-			m.status = "検索中は表示を切り替えられません（esc で検索を解除）"
+			m.status = tViewSearching.In(m.lang)
 			return nil
 		}
 		if k := m.currentScope().kind; k == scopeRecent || k == scopeInbox {
-			m.status = m.currentScope().name + "はリスト表示だけです"
+			m.status = tListOnly.F(m.lang, m.currentScope().name)
 			return nil
 		}
 		selected := m.selectedTask()

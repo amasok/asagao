@@ -2,11 +2,11 @@ package tui
 
 import (
 	"errors"
-	"fmt"
 	"strconv"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -36,19 +36,19 @@ func (m *Model) startReset() tea.Cmd {
 }
 
 func (m *Model) showResetConfirm(unsent int, newest int64, deskTasks int) {
-	title := "ローカルのデータを初期化しますか？（ログイン情報は残り、次の同期でログイン中のアカウントのデータを取り込みます）"
-	confirm := "初期化する"
+	l := m.lang
+	title := tResetAsk.In(l)
+	confirm := tResetDo.In(l)
 	if unsent > 0 {
-		title = fmt.Sprintf("ローカルのデータを初期化しますか？ Asana に送っていない変更 %d 件も消えます。"+
-			"消した変更の内容は、破棄した変更の一覧（%s）から確認できます（JSON ファイルにも自動でバックアップします）", unsent, m.actionKey("outbox"))
-		confirm = fmt.Sprintf("未送信の %d 件ごと初期化する", unsent)
+		title = tResetAskUnsent.N(l, unsent, unsent, m.actionKey("outbox"))
+		confirm = tResetDoUnsent.N(l, unsent, unsent)
 	}
 	var body []string
 	if deskTasks > 0 { // the desk is not part of the cache (design.md 5 章)
-		body = []string{fmt.Sprintf("手元だけのタスク %d 件は消えません。", deskTasks)}
+		body = []string{tResetDeskKept.N(l, deskTasks, deskTasks)}
 	}
 	m.picker = &picker{kind: pickReset, title: title, body: body,
-		items: []pickerItem{{label: "やめる"}, {label: confirm, value: strconv.FormatInt(newest, 10)}}}
+		items: []pickerItem{{label: tPickCancel.In(l)}, {label: confirm, value: strconv.FormatInt(newest, 10)}}}
 }
 
 // reset runs after the confirmation; value is the newest unsent change the user agreed to
@@ -73,7 +73,7 @@ func (m *Model) updateReset(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case resetAskMsg:
 		if msg.err != nil {
-			m.status = "エラー: " + msg.err.Error()
+			m.status = tWriteError.F(m.lang, i18n.Message(m.lang, msg.err))
 		} else {
 			m.showResetConfirm(msg.unsent, msg.newest, msg.desk)
 		}
@@ -81,18 +81,18 @@ func (m *Model) updateReset(msg tea.Msg) (tea.Cmd, bool) {
 	case resetDoneMsg:
 		switch {
 		case errors.Is(msg.err, readmodel.ErrUnsentChanges):
-			m.status = "未送信の変更が増えたため、何も消さずに初期化をやめました。もう一度確かめてください"
+			m.status = tResetGrew.In(m.lang)
 			return m.startReset(), true
 		case isErr(msg.err, readmodel.ErrPushBusy):
-			m.status = "別の asagao が同期・送信中のため初期化できません。終わってからやり直してください"
+			m.status = tResetBusy.In(m.lang)
 			return nil, true
 		case msg.err != nil:
-			m.status = "エラー: " + msg.err.Error()
+			m.status = tWriteError.F(m.lang, i18n.Message(m.lang, msg.err))
 			return nil, true
 		}
-		m.status = "ローカルのデータを初期化しました。ログイン中のアカウントで同期します"
+		m.status = tResetDone.In(m.lang)
 		if msg.res.BackupPath != "" {
-			m.status += fmt.Sprintf("（未送信の変更 %d 件と破棄の記録のバックアップ: %s）", msg.res.Unsent, msg.res.BackupPath)
+			m.status += tResetBackup.F(m.lang, msg.res.Unsent, msg.res.BackupPath)
 		}
 		// Show the empty store; tasks are loaded again when the sync (as the logged-in
 		// account) is done. Loading them now would only report that no account is set yet.
@@ -107,5 +107,5 @@ func (m *Model) updateReset(msg tea.Msg) (tea.Cmd, bool) {
 // accountChangedStatus explains a sync stopped by sync.ErrAccountChanged.
 func (m *Model) accountChangedStatus() string {
 	unsent := m.outbox.pending + m.outbox.conflict + m.outbox.failed
-	return format.AccountChangedHelp(m.lang, unsent, m.actionKey("reset")+" で初期化")
+	return format.AccountChangedHelp(m.lang, unsent, tResetKey.F(m.lang, m.actionKey("reset")))
 }

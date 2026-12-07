@@ -115,6 +115,13 @@ With `update_task`, you can append to a text field, and check the value before a
 - The confirm token is a hash (20 characters) of the before and after, the task and the account. It does not expire, and is kept neither on the server nor in the store. It is not proof that the user approved ([why](agents.md#append-to-custom-fields-and-check-before-and-after-writing)). It means something different from `send_to_github`'s token (random, expires in 10 minutes, required).
 - **Making it required**: with `asagao mcp --require-confirm` or the setting `[write] require_confirm = true`, a call without a token is refused, writing nothing, for `custom_fields` and `append_custom_fields` of Asana tasks and for comments on Asana (`add_comment`, `update_comment`, `delete_comment`). When `update_task` gets fields together with other arguments, the other arguments are not written either. What is covered and what is not is in [Require the confirm token](agents.md#require-the-confirm-token-write-require_confirm).
 
+### The record of the writes
+
+With `[audit] file` set, the changes the tools write to Asana and GitHub are recorded one line of JSON each ([Record the writes](setup.md#record-the-writes-optional)). A line has `by` `mcp:<client name>` and `tool` the tool's name. No tool reads the record (it never goes back to the agent).
+
+- When the record cannot be written (the file cannot be used, `[audit]` is wrong, the settings cannot be read), the write still goes ahead, and the writing tool's reply says so in `note` (what was found when the server started, once, in the reply of the first write). When the results a `sync` sent cannot be written, the `sync` reply's `note` says so.
+- A tool that writes to Asana or GitHub and refuses without writing anything writes a `refused` line; `dry_run` and writes to local-only data do not. `asagao mcp --read-only` has no writing tools, so it writes no lines.
+
 ## Local-only tasks
 
 [Local-only tasks](local.md), never sent to Asana, can be read and written from MCP too. There are few new tools: creating, changing, deleting, listing, commenting and sections are done by the usual tools, which take `desk:` gids as they are. The gid tells whether it is local or Asana.

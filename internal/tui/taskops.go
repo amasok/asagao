@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -9,6 +8,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/capability"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -54,31 +54,29 @@ func (m *Model) confirmDeleteTask() tea.Cmd {
 }
 
 // deleteQuestion is the confirmation's title: what goes, and how to take it back.
-func deleteQuestion(p readmodel.DeletePlan) string {
-	q := "「" + truncateRunes(p.Name, 30) + "」"
+func deleteQuestion(l i18n.Lang, p readmodel.DeletePlan) string {
+	what := tAnchorQuoted.F(l, truncateRunes(p.Name, 30))
 	if p.Subtasks > 0 {
-		q += fmt.Sprintf("とサブタスク %d 件", p.Subtasks)
+		what = tDeskAndSubtasks.N(l, p.Subtasks, what, p.Subtasks)
 	}
-	q += "を削除しますか？"
+	note := tDelUndoNote.In(l)
 	switch {
 	case p.Local:
-		q += "（まだ送っていないタスクなので、すぐ消えます）"
+		note = tDelLocalNote.In(l)
 	case p.Queued > 0:
-		q += fmt.Sprintf("（未送信の変更 %d 件も消えます。送るまでは「未送信の変更」から取り消せます）", p.Queued)
-	default:
-		q += "（送るまでは「未送信の変更」から取り消せます）"
+		note = tDelQueuedNote.N(l, p.Queued, p.Queued)
 	}
-	return q
+	return tDelAsk.F(l, what, note)
 }
 
 func (m *Model) deleteTask(gid string) tea.Cmd {
-	ops := m.taskOps(m.deps.Now())
+	ops, l := m.taskOps(m.deps.Now()), m.lang
 	return func() tea.Msg {
 		plan, _, err := ops.Delete(m.ctx, gid)
 		if err != nil {
 			return taskDeletedMsg{err: deskDeleteErr(err)}
 		}
-		return taskDeletedMsg{status: "削除しました: " + plan.Name}
+		return taskDeletedMsg{status: tTaskDeleted.F(l, plan.Name)}
 	}
 }
 
@@ -130,9 +128,9 @@ func (m *Model) openParentPicker() tea.Cmd {
 }
 
 func (m *Model) showParentCandidates(msg parentCandidatesMsg) {
-	p := &picker{kind: pickParent, title: "親タスクを選ぶ（" + truncateRunes(msg.task.Name, 24) + " をサブタスクにする）", task: msg.task}
+	p := &picker{kind: pickParent, title: tParentTitle.F(m.lang, truncateRunes(msg.task.Name, 24)), task: msg.task}
 	if msg.task.ParentGID != "" {
-		p.items = append(p.items, pickerItem{label: "（親タスクから外す）", value: "\x00none"})
+		p.items = append(p.items, pickerItem{label: tParentRemove.In(m.lang), value: "\x00none"})
 	}
 	for _, c := range msg.tasks {
 		item := pickerItem{label: c.Name, value: c.GID}
@@ -142,22 +140,22 @@ func (m *Model) showParentCandidates(msg parentCandidatesMsg) {
 		p.items = append(p.items, item)
 	}
 	if len(p.items) == 0 {
-		m.status = "親にできるタスクがありません"
+		m.status = tParentNone.In(m.lang)
 		return
 	}
 	m.picker = p
 }
 
 func (m *Model) setParent(t readmodel.TaskSummary, parent, parentName string) tea.Cmd {
-	ops := m.taskOps(m.deps.Now())
+	ops, l := m.taskOps(m.deps.Now()), m.lang
 	return func() tea.Msg {
 		if _, err := ops.SetParent(m.ctx, t.GID, parent, model.Position{}); err != nil {
 			return writeDoneMsg{err: err}
 		}
 		if parent == "" {
-			return writeDoneMsg{status: "親タスクから外しました: " + t.Name, gid: t.GID}
+			return writeDoneMsg{status: tParentRemoved.F(l, t.Name), gid: t.GID}
 		}
-		return writeDoneMsg{status: fmt.Sprintf("「%s」のサブタスクにしました: %s", parentName, t.Name)}
+		return writeDoneMsg{status: tParentSet.F(l, parentName, t.Name)}
 	}
 }
 
@@ -183,15 +181,15 @@ func (m *Model) updateTaskOps(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case deletePlanMsg:
 		if msg.err != nil {
-			m.status = "エラー: " + errText(msg.err)
+			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
 			return nil, true
 		}
-		m.picker = &picker{kind: pickDeleteTask, title: deleteQuestion(msg.plan), task: msg.task,
-			items: []pickerItem{{label: "やめる"}, {label: "削除する", value: msg.task.GID}}}
+		m.picker = &picker{kind: pickDeleteTask, title: deleteQuestion(m.lang, msg.plan), task: msg.task,
+			items: []pickerItem{{label: tPickCancel.In(m.lang)}, {label: tPickDelete.In(m.lang), value: msg.task.GID}}}
 		return nil, true
 	case taskDeletedMsg:
 		if msg.err != nil {
-			m.status = "エラー: " + errText(msg.err)
+			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
 			return nil, true
 		}
 		m.status = msg.status
@@ -203,7 +201,7 @@ func (m *Model) updateTaskOps(msg tea.Msg) (tea.Cmd, bool) {
 		return m.afterWrite(), true
 	case parentCandidatesMsg:
 		if msg.err != nil {
-			m.status = "エラー: " + errText(msg.err)
+			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
 			return nil, true
 		}
 		m.showParentCandidates(msg)

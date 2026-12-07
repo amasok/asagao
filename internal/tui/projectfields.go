@@ -1,12 +1,12 @@
 package tui
 
 import (
-	"fmt"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -31,19 +31,19 @@ func (m *Model) projectFields(now time.Time) *app.ProjectFields {
 func (m *Model) startNewOption(t readmodel.TaskSummary, f readmodel.CustomFieldView) tea.Cmd {
 	m.openPrompt(promptFieldOption)
 	m.prompt.fieldTask, m.prompt.fieldEdit = t, f
-	m.prompt.input.Prompt = "新しい選択肢（" + f.Name + "）: "
-	m.prompt.input.Placeholder = "名前（Enter で選択肢に足して設定する / Esc で取り消し）"
+	m.prompt.input.Prompt = tNewOptionPrompt.F(m.lang, f.Name)
+	m.prompt.input.Placeholder = tNewOptionHint.In(m.lang)
 	return m.prompt.input.Focus()
 }
 
 func (m *Model) submitNewOption(name string) tea.Cmd {
-	options, t, f := m.fieldOptions(m.deps.Now()), m.prompt.fieldTask, m.prompt.fieldEdit
+	options, t, f, l := m.fieldOptions(m.deps.Now()), m.prompt.fieldTask, m.prompt.fieldEdit, m.lang
 	return func() tea.Msg {
 		display, err := options.SetWithNewOption(m.ctx, t.GID, f, name)
 		if err != nil {
 			return fieldSetMsg{task: t, field: f.GID, err: err}
 		}
-		return fieldSetMsg{task: t, field: f.GID, status: fmt.Sprintf("「%s」を「%s」にしました（選択肢「%s」は同期のときに Asana に足します）", f.Name, display, name)}
+		return fieldSetMsg{task: t, field: f.GID, status: tFieldSetNewOption.F(l, f.Name, display, name)}
 	}
 }
 
@@ -75,8 +75,9 @@ func (m *Model) loadProjectFields(project string) tea.Cmd {
 }
 
 func (m *Model) showProjectFields(msg projectFieldsMsg) {
+	l := m.lang
 	if len(msg.fields) == 0 {
-		m.status = "このワークスペースのカスタムフィールドがまだ取得されていません（同期すると選べます）"
+		m.status = tFieldsNotFetched.In(l)
 		return
 	}
 	cursor := 0
@@ -84,12 +85,12 @@ func (m *Model) showProjectFields(msg projectFieldsMsg) {
 		cursor = m.picker.cursor
 	}
 	p := &picker{kind: pickProjectFields, project: msg.project, cursor: cursor,
-		title: "カスタムフィールド（" + m.currentScope().name + "）  enter / space で追加・外す・esc で閉じる"}
+		title: tProjectFieldsKeys.F(l, m.currentScope().name)}
 	for _, f := range msg.fields {
 		mark := map[bool]string{true: "[✓] ", false: "[ ] "}[f.Attached]
 		item := pickerItem{label: mark + termsafe.String(f.Name), value: f.GID, checked: f.Attached, hint: f.Type}
 		if f.Pending {
-			item.hint = f.Type + "・未送信"
+			item.hint = tUnsentSuffix.F(l, f.Type)
 		}
 		p.items = append(p.items, item)
 	}
@@ -102,8 +103,8 @@ func (m *Model) toggleProjectField(p *picker, item pickerItem) tea.Cmd {
 	if item.checked {
 		name := pickerName(item.label)
 		m.picker = &picker{kind: pickRemoveField, project: p.project,
-			title: fmt.Sprintf("カスタムフィールド「%s」をこのプロジェクトから外しますか？（このプロジェクトのタスクから、このフィールドと値が外れます）", name),
-			items: []pickerItem{{label: "やめる"}, {label: "外す", value: item.value, hint: name}}}
+			title: tFieldRemoveAsk.F(m.lang, name),
+			items: []pickerItem{{label: tPickCancel.In(m.lang)}, {label: tFieldRemove.In(m.lang), value: item.value, hint: name}}}
 		return nil
 	}
 	return m.setProjectField(p.project, item.value, pickerName(item.label), true)
@@ -120,15 +121,15 @@ func pickerName(label string) string {
 }
 
 func (m *Model) setProjectField(project, field, name string, add bool) tea.Cmd {
-	pf := m.projectFields(m.deps.Now())
+	pf, l := m.projectFields(m.deps.Now()), m.lang
 	reload := m.loadProjectFields(project)
 	return func() tea.Msg {
 		if err := pf.SetHere(m.ctx, project, field, add); err != nil {
 			return writeDoneMsg{err: err}
 		}
-		status := fmt.Sprintf("カスタムフィールド「%s」をプロジェクトに追加しました", name)
+		status := tFieldAdded.F(l, name)
 		if !add {
-			status = fmt.Sprintf("カスタムフィールド「%s」をプロジェクトから外しました", name)
+			status = tFieldRemoved.F(l, name)
 		}
 		msg := reload().(projectFieldsMsg)
 		return projectFieldSetMsg{status: status, reload: msg}
@@ -145,7 +146,7 @@ func (m *Model) updateProjectFields(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case projectFieldsMsg:
 		if msg.err != nil {
-			m.status = "エラー: " + msg.err.Error()
+			m.status = tWriteError.F(m.lang, i18n.Message(m.lang, msg.err))
 			return nil, true
 		}
 		m.showProjectFields(msg)

@@ -172,6 +172,6 @@ MCP の Claude Code が期日と説明を変え、オフラインで積み、あ
 - ファイル (攻撃): 名前がシンボリックリンク・FIFO・フォルダ・ハードリンク 2 つ・0644・ほかの人の持ち物なら書かず、リンク先が変わらない。書く間に名前をリンクに差し替える競争で、リンク先に書かない。ロックを持ったままのプロセスがいると 2 秒で諦め、書き込みは進む。2 つのプロセスが 500 行ずつ書いて、行が混ざらず 1,000 行ある。
 - store: `saveOp` 1 回で `queued` が 1 行、fold で重ねてもその書き込みの分だけ、トランザクションが失敗したら出ない、`audit.Internal` の ctx では出ない、主も印もないとテストではエラー。元の場所に戻した移動・元の値に戻した項目で `superseded` と `cancels` の行、`requeue` で `prev_op`。`DELETE FROM outbox` を書く関数が `dropQueued` のほかにない (ソースを読むテスト)。
 - sync・ghsync (偽の Asana・GitHub): design-record.md 2.2 の表の各メソッドで `result` が 1 行 (batch で一緒に送った分、照合で `matched` を含む)。保留・オフラインでは出ず、次の push で 1 行。包みが行を書いたあと store の完了の前で止めると、次の push で `verified: true` の `sent` がもう 1 行 (二重を許すことの確かめ)。push の中の書き換えで `queued` が出ない。
-- 直接送る書き込み: `OnlineWriter` の 6 つと `DeskProjectAPI` で、成功・失敗・オフラインそれぞれ `result` が 1 行、`refused` は出ない。`asagao api` でクエリと本文が出ない。
+- 直接送る書き込み: `OnlineWriter` の 6 つと `DeskProjectAPI` で、成功・失敗・オフライン (接続したあとで送る前に止まったもの) それぞれ `result` が 1 行、`refused` は出ない。`asagao api` でクエリと本文が出ない。
 - 入り口: MCP・CLI・TUI で同じ書き込み (期日を変える) をし、`by`・`tool`・`call` のほかは同じ行になる。MCP と CLI で、何も書かずに断ると `refused`、積んだあとのエラーでは出ない、手元だけの道具では出ない。巨大な gid (1 MB) で断っても行は小さい。記録が書けないとき、MCP の `note`・CLI の標準エラー・TUI の状態の行に出て、書き込みは成功する。
 - 設定: 読み直し (起動中に `[audit]` を足す・外す)、相対パス・`~user` を使わずに知らせる、`[audit]` の値が誤っていても入り口は起動する、壊れた設定で最後の値を使う。

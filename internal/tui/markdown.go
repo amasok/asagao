@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -14,6 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/domain/rich"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/imageview"
 	"github.com/amasok/asagao/internal/richtext"
 )
@@ -161,15 +161,16 @@ type inlineLoadedMsg struct {
 
 // imageBlock returns the lines that show image gid (number n) at most width cells wide.
 func (m *Model) imageBlock(gid string, width, n int) []string {
-	label := m.st.tag.Render(fmt.Sprintf("[画像%d]", n))
+	l := m.lang
+	label := m.st.tag.Render(tImgLabel.F(l, n))
 	img := m.cache.inline[gid]
 	if !m.deps.InlineImages || img == nil || img.png == nil {
-		hint := "（i で表示）"
+		hint := tImgHintShow.In(l)
 		switch {
 		case m.deps.InlineImages && img != nil && img.loading:
-			hint = "（読み込み中…）"
+			hint = tImgHintLoading.In(l)
 		case m.deps.InlineImages && img != nil && img.err != nil:
-			hint = "（表示できません: " + shortError(img.err, max(10, width-ansi.StringWidth(label)-20)) + "）"
+			hint = tImgHintError.F(l, shortError(img.err, max(10, width-ansi.StringWidth(label)-20)))
 		}
 		return []string{ansi.Truncate(label+m.st.dim.Render(hint), max(1, width), "…")}
 	}
@@ -179,7 +180,7 @@ func (m *Model) imageBlock(gid string, width, n int) []string {
 	img.wantCols, img.wantRows = cols, rows
 	if img.sentCols != cols || img.sentRows != rows {
 		m.cache.inlineDirty = true
-		return []string{label + m.st.dim.Render("（表示準備中…）")}
+		return []string{label + m.st.dim.Render(tImgHintPreparing.In(l))}
 	}
 	return imageview.PlaceholderLines(img.id, cols, rows)
 }
@@ -212,7 +213,7 @@ func (m *Model) prepareInline() tea.Cmd {
 			}
 			png, w, h, err := imageview.ToPNG(data)
 			if err != nil {
-				err = fmt.Errorf("画像として読めません（%s）: %w", filepath.Base(path), err)
+				err = i18n.Errorf(tImgUnreadable, filepath.Base(path), err)
 			}
 			return inlineLoadedMsg{gid: gid, png: png, pxW: w, pxH: h, err: err}
 		})
@@ -232,7 +233,7 @@ func (m *Model) onInlineLoaded(msg inlineLoadedMsg) {
 		if d := m.detail.task; d != nil {
 			for i, g := range taskImages(d) {
 				if g == msg.gid {
-					m.status = fmt.Sprintf("画像%d を表示できません: %s", i+1, msg.err.Error())
+					m.status = tImgShowFailed.F(m.lang, i+1, i18n.Message(m.lang, msg.err))
 					break
 				}
 			}

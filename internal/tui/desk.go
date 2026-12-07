@@ -40,18 +40,17 @@ const (
 	deskActivityProjectMinWidth = 56
 )
 
-// The words the screens use for the desk.
-const (
-	deskSectionTitle  = markLocal + " 手元"
-	deskActivityName  = "手元の動き"
-	deskAsanaHeading  = "Asana"
-	deskNotSent       = "Asana には送りません"
-	deskDetailHead    = markLocal + " 手元だけ — " + deskNotSent
-	deskSendingDetail = markSending + " Asana に上げています。次の同期で Asana に作ります（それまでは変えられません）"
-	deskMaybeDetail   = "前に上げたときの結果が分からないので、次の同期で Asana にできているかを確かめています。確かめるまでは上げられません。見つかったら、この画面で書き足した内容は%sに移ります"
-	deskMaybeRow      = "Asana にあるか確かめ中"
-	deskMaybeCard     = "確かめ中" // (a board's card is narrow)
-)
+// The words the screens use for the desk (the others are in text_desk.go).
+const deskAsanaHeading = "Asana"
+
+// deskSectionTitle is the heading of the sidebar's 手元 section, in l.
+func deskSectionTitle(l i18n.Lang) string { return markLocal + " " + tDeskSectionTitle.In(l) }
+
+// deskActivity is the name of 手元の動き with its mark (where a delete can be put back).
+func deskActivity(l i18n.Lang) string { return markLocal + " " + tDeskActivityName.In(l) }
+
+// deskWhoSync is the key of what the sync changed among deskNotice's front ends (AI, CLI).
+const deskWhoSync = "sync"
 
 // deskState is what the TUI knows of the desk besides its projects (the scopes).
 type deskState struct {
@@ -227,8 +226,7 @@ func deskNotice(l i18n.Lang, acts []readmodel.DeskActivity, after int64) string 
 			break
 		}
 		if desk.Action(a.Action) == desk.ActionSendCommentAuto {
-			sends = append(sends, fmt.Sprintf("%s が「%s」に Asana のコメントを送りました",
-				format.DeskActor(l, a.By), truncateRunes(desk.OneLine(a.Name), 30)))
+			sends = append(sends, tDeskNoticeComment.F(l, format.DeskActor(l, a.By), truncateRunes(desk.OneLine(a.Name), 30)))
 			continue
 		}
 		who := ""
@@ -240,42 +238,43 @@ func deskNotice(l i18n.Lang, acts []readmodel.DeskActivity, after int64) string 
 		case a.By == desk.ByCLI:
 			who = "CLI"
 		default:
-			who = "同期"
+			who = deskWhoSync
 		}
 		if targets[who] == nil {
 			targets[who] = map[string]bool{}
 		}
 		targets[who][a.TargetGID] = true
 		if deskProjectActions[desk.Action(a.Action)] {
-			onlyTasks[who == "同期"] = false
+			onlyTasks[who == deskWhoSync] = false
 		}
-	}
-	noun := func(sync bool) string {
-		if onlyTasks[sync] {
-			return "手元のタスク"
-		}
-		return "手元"
 	}
 	var parts, sentences []string
 	for _, who := range []string{"AI", "CLI"} {
 		if n := len(targets[who]); n > 0 {
-			if len(parts) == 0 {
-				parts = append(parts, fmt.Sprintf("%s が%sを %d 件", who, noun(false), n))
-			} else {
-				parts = append(parts, fmt.Sprintf("%s が %d 件", who, n))
+			switch {
+			case len(parts) > 0:
+				parts = append(parts, tDeskNoticeMore.F(l, who, n))
+			case onlyTasks[false]:
+				parts = append(parts, tDeskNoticeFirstTasks.N(l, n, n, who))
+			default:
+				parts = append(parts, tDeskNoticeFirstDesk.N(l, n, n, who))
 			}
 		}
 	}
 	if len(parts) > 0 {
-		sentences = append(sentences, strings.Join(parts, "、")+"変えました")
+		sentences = append(sentences, tDeskNoticeChanged.F(l, strings.Join(parts, tBulkListSep.In(l))))
 	}
-	if n := len(targets["同期"]); n > 0 {
-		sentences = append(sentences, fmt.Sprintf("同期で%sが %d 件変わりました", noun(true), n))
+	if n := len(targets[deskWhoSync]); n > 0 {
+		said := tDeskNoticeSyncDesk
+		if onlyTasks[true] {
+			said = tDeskNoticeSyncTasks
+		}
+		sentences = append(sentences, said.N(l, n, n))
 	}
 	if len(sends) > 1 {
-		sends = []string{fmt.Sprintf("%s ほか %d 件", sends[len(sends)-1], len(sends)-1)}
+		sends = []string{tDeskNoticeOthers.F(l, sends[len(sends)-1], len(sends)-1)}
 	}
-	return strings.Join(append(sends, sentences...), "。")
+	return strings.Join(append(sends, sentences...), tDeskNoticeSep.In(l))
 }
 
 // deskProjectActions are the activity of projects and sections (not of tasks).
@@ -398,7 +397,7 @@ func deskWho(l i18n.Lang, t *readmodel.TaskSummary, now time.Time) (string, bool
 // には送りません"), "" for any other.
 func (m *Model) deskPaneTitle() string {
 	if sc := m.currentScope(); sc.local && m.search.query == "" && m.list.saved == nil {
-		return markLocal + " " + sc.name + " — " + deskNotSent
+		return markLocal + " " + sc.name + " — " + tDeskNotSent.In(m.lang)
 	}
 	return ""
 }
@@ -408,15 +407,15 @@ func (m *Model) deskPaneTitle() string {
 // list is read again without the task) and the Asana task is shown as it was read, if
 // it was.
 func (m *Model) deskMovedOn(msg detailLoadedMsg) (tea.Cmd, bool) {
-	name := ""
+	name, l := "", m.lang
 	if d := m.detail.task; d != nil && d.GID == msg.gid {
-		name = "「" + d.Name + "」は"
+		name = tDeskMovedName.F(l, d.Name)
 	}
-	m.status = name + "Asana に上げ終えました（Asana のタスクを表示しています）"
-	m.detail.sentTo, m.detail.sentNote = msg.movedTo, name+"Asana に上げ終えました"
+	m.status = tDeskSentAsanaShown.F(l, name)
+	m.detail.sentTo, m.detail.sentNote = msg.movedTo, tDeskSentAsana.F(l, name)
 	if localgid.IsGitHub(msg.movedTo) { // sent to GitHub (Issue #106)
-		m.status = name + "GitHub に送り終えました（GitHub の Item を表示しています）"
-		m.detail.sentNote = name + "GitHub に送り終えました"
+		m.status = tDeskSentGitHubShown.F(l, name)
+		m.detail.sentNote = tDeskSentGitHub.F(l, name)
 	}
 	if n := len(m.detail.stack); n > 0 {
 		m.detail.stack[n-1] = msg.movedTo
@@ -428,22 +427,15 @@ func (m *Model) deskMovedOn(msg detailLoadedMsg) (tea.Cmd, bool) {
 
 // --- the desk's errors ---
 
-// deskGone is said of a local task another process deleted.
-const deskGone = "もう手元にありません。ほかの画面か AI が消しました"
-
-// Something being sent to Asana (readmodel.ErrDeskSending), as a delete says it and as
-// anything else does.
-const (
-	deskDeleteSending = "Asana に上げている途中のものを含むので、消せません。送り終わってから消してください"
-	deskSendingNow    = "Asana に上げている途中です。同期で送り終わってから試してください"
-)
-
 // deskDeleteError is the error of a delete (errText says ErrDeskSending as
-// deskDeleteSending only then).
+// tDeskDeleteSending only then, tDeskSendingNow otherwise).
 type deskDeleteError struct{ err error }
 
 func (e *deskDeleteError) Error() string { return e.err.Error() }
 func (e *deskDeleteError) Unwrap() error { return e.err }
+
+// Localize is the error in l, as the error it marks says it (i18n.Message).
+func (e *deskDeleteError) Localize(l i18n.Lang) string { return i18n.Message(l, e.err) }
 
 // deskDeleteErr marks err (nil stays nil) as the error of a delete.
 func deskDeleteErr(err error) error {
@@ -454,50 +446,49 @@ func deskDeleteErr(err error) error {
 }
 
 // errText is err as the status line says it: the errors of the desk (a local task deleted
-// by another process, sent to Asana, put back twice, ...) in Japanese, the others as they
-// are.
-func errText(err error) string {
+// by another process, sent to Asana, put back twice, ...) in l, the others as
+// i18n.Message writes them (in l when they are made of pairs).
+func errText(l i18n.Lang, err error) string {
 	var ns *app.DeskNotSavedError
 	var sent *readmodel.DeskSentError
 	var copying *readmodel.DeskCopySendingError
 	var unsupported *app.DeskUnsupportedError
 	switch {
 	case errors.As(err, &ns):
-		s := "保存できませんでした (" + errText(ns.Err) + ")"
 		if ns.Path != "" {
-			s += "。内容は " + ns.Path + " に残しました"
+			return tDeskNotSavedKept.F(l, errText(l, ns.Err), ns.Path)
 		}
-		return s
+		return tDeskNotSaved.F(l, errText(l, ns.Err))
 	case errors.As(err, &sent):
 		if sent.SentTo == "" || localgid.IsLocal(sent.SentTo) {
-			return deskSendingRefused
+			return tDeskSendingRefused.In(l)
 		}
-		return "Asana に上げ終えています（これからは Asana のタスクとして変えてください）"
+		return tDeskSentAlready.In(l)
 	case errors.As(err, &copying):
-		return "手元から Asana に上げている途中のタスクです。元の手元のタスク (" + copying.Desk + ") がそのまま残っています（写すなら同期で送り終わってから）"
+		return tDeskCopySending.F(l, copying.Desk)
 	case errors.Is(err, readmodel.ErrDeskExists):
-		return "もう戻してあります（手元にあります）"
+		return tDeskRestoredAlready.In(l)
 	case errors.Is(err, readmodel.ErrDeskSending):
 		var del *deskDeleteError
 		if errors.As(err, &del) {
-			return deskDeleteSending
+			return tDeskDeleteSending.In(l)
 		}
-		return deskSendingNow
+		return tDeskSendingNow.In(l)
 	case errors.As(err, &unsupported) && unsupported.TUI != nil:
-		return unsupported.TUIText(i18n.Default()) // TODO(#184 段 10): m.lang, once errText takes it
+		return unsupported.TUIText(l)
 	case errors.Is(err, app.ErrDeskUnsupported):
-		return "手元のデータには使えません"
+		return tDeskUnsupported.In(l)
 	case errors.Is(err, readmodel.ErrNotFound) && strings.Contains(err.Error(), localgid.DeskPrefix):
-		return deskGone
+		return tDeskGone.In(l)
 	}
-	return err.Error()
+	return i18n.Message(l, err)
 }
 
 // --- 手元の動き ---
 
 // deskActivityRows are the rows of 手元の動き: the activity, newest first, with the names
 // of the local projects it was in.
-func deskActivityRows(ctx context.Context, st *app.UseCases) ([]row, error) {
+func deskActivityRows(ctx context.Context, l i18n.Lang, st *app.UseCases) ([]row, error) {
 	acts, err := st.Query().DeskActivity(ctx, 0, 0)
 	if err != nil {
 		return nil, err
@@ -511,7 +502,7 @@ func deskActivityRows(ctx context.Context, st *app.UseCases) ([]row, error) {
 		names[p.GID] = p.Name
 	}
 	if len(acts) == 0 {
-		return []row{{header: "まだ何もありません（AI や CLI が手元のタスクを変えると、ここに出ます）", note: true}}, nil
+		return []row{{header: tDeskActsNone.In(l), note: true}}, nil
 	}
 	placed, _ := st.Query().PlacedAnchors(ctx) // (none on an error: no "Asana: …")
 	rows := make([]row, 0, len(acts))
@@ -533,7 +524,7 @@ func deskActivityRows(ctx context.Context, st *app.UseCases) ([]row, error) {
 }
 
 // deskActivityTime is when an activity row was: 15:02 today, 昨日 15:02, 11/2 15:02.
-func deskActivityTime(s string, now time.Time) string {
+func deskActivityTime(l i18n.Lang, s string, now time.Time) string {
 	at, err := time.Parse(time.RFC3339Nano, s)
 	if err != nil {
 		return "?"
@@ -543,7 +534,7 @@ func deskActivityTime(s string, now time.Time) string {
 	case now.Format(time.DateOnly):
 		return at.Format("15:04")
 	case now.AddDate(0, 0, -1).Format(time.DateOnly):
-		return "昨日 " + at.Format("15:04")
+		return tDeskYesterday.F(l, at.Format("15:04"))
 	}
 	if at.Year() != now.Year() {
 		return at.Format("06/1/2 15:04")
@@ -560,7 +551,7 @@ func (m *Model) deskActivityCols(rows []row) (timeW, whoW, verbW int) {
 			continue
 		}
 		verb, _ := deskActivityVerb(m.lang, *r.act)
-		timeW = max(timeW, ansi.StringWidth(deskActivityTime(r.act.At, now)))
+		timeW = max(timeW, ansi.StringWidth(deskActivityTime(m.lang, r.act.At, now)))
 		whoW = max(whoW, ansi.StringWidth(format.DeskActor(m.lang, r.act.By)))
 		verbW = max(verbW, ansi.StringWidth(verb))
 	}
@@ -572,7 +563,7 @@ func (m *Model) deskActivityCols(rows []row) (timeW, whoW, verbW int) {
 func (m *Model) deskActivityLine(r row, w, timeW, whoW, verbW int, selected bool) string {
 	a := r.act
 	verb, note := deskActivityVerb(m.lang, *a)
-	when := padRight(deskActivityTime(a.At, m.deps.Now()), timeW)
+	when := padRight(deskActivityTime(m.lang, a.At, m.deps.Now()), timeW)
 	who := padRight(format.DeskActor(m.lang, a.By), whoW)
 	verb = padRight(verb, verbW)
 	name := a.Name
@@ -580,7 +571,7 @@ func (m *Model) deskActivityLine(r row, w, timeW, whoW, verbW int, selected bool
 		name += " " + note
 	}
 	if deskRestorable(a.Action) {
-		name += " " + deskRestoreHint
+		name += " " + tDeskRestoreHnt.In(m.lang)
 	}
 	project := ""
 	if w >= deskActivityProjectMinWidth && a.TargetGID != a.ProjectGID { // (not a project's own row)
@@ -605,18 +596,15 @@ func deskActivityVerb(l i18n.Lang, a readmodel.DeskActivity) (verb, note string)
 	if desk.IsAnchor(a.TargetGID) {
 		switch desk.Action(a.Action) {
 		case desk.ActionAddComment:
-			return "発言", ""
+			return tDeskSaid.In(l), ""
 		case desk.ActionEditComment:
-			return "発言を直す", ""
+			return tDeskSaidEdit.In(l), ""
 		case desk.ActionDeleteComment:
-			return "発言を消す", ""
+			return tDeskSaidDelete.In(l), ""
 		}
 	}
 	return format.DeskActivityVerb(l, a.Action)
 }
-
-// deskRestoreHint is put after the name of a delete row of 手元の動き.
-const deskRestoreHint = "(enter で戻す)"
 
 // deskRestorable reports whether an activity row's action is a delete that enter puts
 // back (a task, a project or a comment).
@@ -666,7 +654,7 @@ func (m *Model) openDeskActivity() tea.Cmd {
 
 func (m *Model) goToDeskTarget(msg deskTargetMsg) tea.Cmd {
 	if msg.err != nil {
-		m.status = errText(msg.err)
+		m.status = errText(m.lang, msg.err)
 		return nil
 	}
 	switch msg.kind {
@@ -692,7 +680,7 @@ func (m *Model) goToDeskTarget(msg deskTargetMsg) tea.Cmd {
 			return cmd
 		}
 	}
-	m.status = "「" + msg.act.Name + "」はもう手元にありません"
+	m.status = tDeskGoneNamed.F(m.lang, msg.act.Name)
 	return nil
 }
 
@@ -727,7 +715,7 @@ func (m *Model) selectProjectScopeOK(project, task string) (tea.Cmd, bool) {
 // sendingDestinations names where the local-only tasks being sent of rows go (by their
 // desk gid): the Asana project (or parent task, or マイタスク) of the task they are queued
 // as.
-func sendingDestinations(ctx context.Context, st *app.UseCases, rows []row) map[string]string {
+func sendingDestinations(ctx context.Context, l i18n.Lang, st *app.UseCases, rows []row) map[string]string {
 	var out map[string]string
 	for _, r := range rows {
 		if r.task == nil || r.task.SendingTo == "" {
@@ -752,7 +740,7 @@ func sendingDestinations(ctx context.Context, st *app.UseCases, rows []row) map[
 			case len(d.Memberships) > 0 && d.Memberships[0].ProjectName != "":
 				dest = d.Memberships[0].ProjectName
 			case d.Assignee != nil:
-				dest = "マイタスク"
+				dest = tDeskMyTasks.In(l)
 			}
 		}
 		out[r.task.GID] = dest
@@ -769,9 +757,9 @@ func (m *Model) deskTaskRight(t *readmodel.TaskSummary, w int, selected bool) (s
 	}
 	text, recent := "", false
 	if t.MaybeInAsana {
-		text = deskMaybeRow
+		text = tDeskMaybeRow.In(m.lang)
 	} else if t.MaybeOnGitHub {
-		text = deskMaybeGitHubRow
+		text = tDeskMaybeGitHubRow.In(m.lang)
 	} else {
 		text, recent = deskWho(m.lang, t, m.deps.Now())
 	}
@@ -794,34 +782,37 @@ func (m *Model) deskTaskRight(t *readmodel.TaskSummary, w int, selected bool) (s
 // Asana (wrapped to w).
 func (m *Model) deskDetailHead(d *readmodel.TaskDetail, w int) string {
 	var b strings.Builder
-	b.WriteString(m.st.localHead.Width(w).Render(deskDetailHead) + "\n")
+	l := m.lang
+	b.WriteString(m.st.localHead.Width(w).Render(markLocal+" "+tDeskOnlyHere.In(l)+" — "+tDeskNotSent.In(l)) + "\n")
 	now := m.deps.Now()
+	created, changed := tDeskCreatedBy.In(l), tDeskChangedBy.In(l)
+	labelW := max(ansi.StringWidth(created), ansi.StringWidth(changed))
 	line := func(label, by, at string) {
 		if by == "" {
 			return
 		}
-		text := format.DeskActor(m.lang, by)
+		text := format.DeskActor(l, by)
 		if at != "" {
-			text += " · " + commentTime(m.lang, at, now)
+			text += " · " + commentTime(l, at, now)
 		}
-		b.WriteString(m.st.label.Render(padRight(label, 14)) + " " + text + "\n")
+		b.WriteString(m.st.label.Render(padRight(label, labelW)) + " " + text + "\n")
 	}
-	line("作った人", d.CreatedBy, d.CreatedAt)
-	line("最後に変えた人", d.ChangedBy, d.ChangedAt)
+	line(created, d.CreatedBy, d.CreatedAt)
+	line(changed, d.ChangedBy, d.ChangedAt)
 	wrap := func(s string) {
 		b.WriteString(m.st.dim.Width(w).Render(s) + "\n")
 	}
 	switch {
 	case localgid.IsGitHubNew(d.SendingTo):
-		wrap(deskSendingGitHubDetail)
+		wrap(markSending + " " + tDeskSendingGitHubDetail.In(l))
 	case d.SendingTo != "":
-		wrap(deskSendingDetail)
+		wrap(markSending + " " + tDeskSendingDetail.In(l))
 	}
 	if d.MaybeInAsana {
-		wrap(fmt.Sprintf(deskMaybeDetail, desk.MemoName(i18n.Default(), d.Name)))
+		wrap(tDeskMaybeDetail.F(l, desk.MemoName(l, d.Name)))
 	}
 	if d.MaybeOnGitHub {
-		wrap(deskMaybeGitHubDetail)
+		wrap(tDeskMaybeGitHubDetail.In(l))
 	}
 	return b.String()
 }

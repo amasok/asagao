@@ -927,7 +927,7 @@ func (s *Store) setCustomFieldTx(ctx context.Context, tx *sql.Tx, taskGID string
 		if sameValue(normalizeCFValue(op.Base["value"]), value) ||
 			(op.State == OpConflict && sameValue(normalizeCFValue(op.Conflict["value"]), value)) {
 			if op.ID != 0 {
-				_, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", op.ID)
+				err := dropQueued(ctx, tx, op.ID)
 				return err
 			}
 			return nil

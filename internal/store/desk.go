@@ -111,6 +111,19 @@ func (s *Store) DeskRev(ctx context.Context) (int64, error) {
 	return strconv.ParseInt(v, 10, 64)
 }
 
+// DeskDefaultProjectName is the name of the default local project (desk_meta.default_project)
+// as it is stored, "" while there is none (not made yet, or deleted or sent to Asana: the
+// next copy makes one). It only reads.
+func (s *Store) DeskDefaultProjectName(ctx context.Context) (string, error) {
+	var name string
+	err := s.db.QueryRowContext(ctx, `SELECT p.name FROM desk_meta m JOIN desk_projects p ON p.gid = m.value
+		WHERE m.key = ? AND `+deskNotSent("p"), deskMetaDefaultProject).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return name, err
+}
+
 // DeskActivity returns the activity rows after afterID (0: all), newest first, at most
 // limit (0: all that are kept).
 func (s *Store) DeskActivity(ctx context.Context, afterID int64, limit int) ([]readmodel.DeskActivity, error) {

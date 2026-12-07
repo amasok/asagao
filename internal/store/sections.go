@@ -59,7 +59,7 @@ func (s *Store) RenameSectionLocal(ctx context.Context, sectionGID, name string,
 			if op.ID == 0 {
 				return nil
 			}
-			_, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", op.ID)
+			err := dropQueued(ctx, tx, op.ID)
 			return err
 		}
 		if err := outbox.EditPayload(op, func(p *outbox.RenameSection) { p.Name = name }); err != nil {

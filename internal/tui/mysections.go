@@ -1,8 +1,6 @@
 package tui
 
 import (
-	"fmt"
-
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/readmodel"
@@ -22,11 +20,11 @@ func (m *Model) openMySectionPicker(t readmodel.TaskSummary) bool {
 	if t.Assignee == nil || t.Assignee.GID != me {
 		return false
 	}
-	p := &picker{kind: pickMySection, title: "移動先（マイタスクのセクション）", task: t}
+	p := &picker{kind: pickMySection, title: tMyMoveTitle.In(m.lang), task: t}
 	for i, s := range secs {
 		item := pickerItem{label: s.Name, value: s.GID}
 		if t.MySection != nil && t.MySection.GID == s.GID {
-			item.hint = "現在"
+			item.hint = tCurrent.In(m.lang)
 			p.cursor = i
 		}
 		p.items = append(p.items, item)
@@ -36,11 +34,11 @@ func (m *Model) openMySectionPicker(t readmodel.TaskSummary) bool {
 }
 
 func (m *Model) moveMine(t readmodel.TaskSummary, section, name string) tea.Cmd {
-	sections := m.sections(m.deps.Now())
+	sections, l := m.sections(m.deps.Now()), m.lang
 	return func() tea.Msg {
 		if err := sections.MoveMineHere(m.ctx, t.GID, section); err != nil {
 			return writeDoneMsg{err: err}
 		}
-		return writeDoneMsg{status: fmt.Sprintf("移動しました: %s → %s（マイタスク）", t.Name, name), gid: t.GID}
+		return writeDoneMsg{status: tMovedMy.F(l, t.Name, name), gid: t.GID}
 	}
 }

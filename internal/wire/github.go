@@ -56,6 +56,9 @@ type GitHubStore interface {
 
 var _ GitHubStore = (*store.Store)(nil)
 
+// GitHub's push writes its result lines through the store (Issue #190).
+var _ ghsync.AuditSource = (*store.Store)(nil)
+
 // GitHub connects to GitHub's provider over st (app.RemoteConfig.GitHub): unless a login
 // is recorded (store.LoginGitHub) or gh's token is chosen, GitHub is not in use, without
 // opening the token store. Else it reads the login generation, then the token with load (app.ErrProviderNotSetUp when GitHub is not

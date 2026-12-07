@@ -15,6 +15,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/auth"
 	"github.com/amasok/asagao/internal/auth/tokenstore"
 	"github.com/amasok/asagao/internal/config"
@@ -69,9 +70,14 @@ func Syncer[S sync.LocalStore](api sync.AsanaAPI, st S, cfg config.Config) *sync
 // The Asana service of app.Remote is a Syncer.
 var _ app.AsanaPort = (*sync.Syncer)(nil)
 
+// The push writes its result lines through the store (Issue #190): a store that lost a
+// method of these would record no result, silently (GitHub's: github.go).
+var _ sync.AuditSource = (*store.Store)(nil)
+
 // Port is the Asana service for app.Remote: a Syncer over st for api (nil: none, for the
 // attachments downloaded before) with the settings of cfg, downloading attachments to
-// cacheDir ("" the default). api is what APIClient made.
+// cacheDir ("" the default). api is what APIClient made. Its direct writes write no
+// record: the entry points get AuditedPort.
 func Port[S sync.LocalStore](api app.AsanaClient, st S, cfg config.Config, cacheDir string) (app.AsanaPort, error) {
 	var a sync.AsanaAPI
 	if api != nil {
@@ -180,9 +186,11 @@ func OpenStore(ctx context.Context, path string) (*store.Store, error) {
 		fmt.Fprintln(noticeOut, tNotice.F(i18n.Default(), termsafe.String(n)))
 	}
 	st.SetDescribeChange(format.DescribeChangeNow)
+	st.SetAudit(processAudit)
 	// What an older asagao process sent of the local-only data is put right (Issue #99,
 	// design.md 5 章 "片付けの見回り"); best effort: a busy store leaves it for the next push.
-	_, _ = st.SettleDeskSends(ctx, time.Now())
+	// It finishes the push's work: not a write queued (audit.Internal).
+	_, _ = st.SettleDeskSends(audit.Internal(ctx), time.Now())
 	return st, nil
 }
 

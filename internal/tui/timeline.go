@@ -185,10 +185,10 @@ func (m *Model) renderTimeline(w, h int) string {
 	today := dayOf(m.deps.Now())
 	focused := m.focus == paneList
 
-	title := "タイムライン"
+	title := tTlTitle.In(m.lang)
 	if l.days > 0 {
 		last := origin.AddDate(0, 0, l.days-1)
-		title += fmt.Sprintf(" %d/%d/%d〜", origin.Year(), int(origin.Month()), origin.Day())
+		title += tTlFrom.F(m.lang, origin.Year(), int(origin.Month()), origin.Day())
 		if last.Year() != origin.Year() {
 			title += fmt.Sprintf("%d/", last.Year())
 		}
@@ -206,9 +206,9 @@ func (m *Model) renderTimeline(w, h int) string {
 			pad+m.st.dim.Render("│")+m.tlDayLine(l, origin, today))
 	}
 	if len(m.list.rows) == 0 {
-		msg := "該当するタスクはありません"
+		msg := tTlNone.In(m.lang)
 		if m.syncState.running && m.syncState.last.IsZero() {
-			msg = "同期しています…"
+			msg = tSyncStarting.In(m.lang)
 		}
 		return m.pane(title, append(lines, m.st.dim.Render(msg)), w, h, focused)
 	}
@@ -235,11 +235,11 @@ func (m *Model) renderTimeline(w, h int) string {
 			}
 			switch {
 			case before[t.GID]:
-				gutter = m.st.tag.Render("前")
+				gutter = m.st.tag.Render(tTlBefore.In(m.lang))
 			case after[t.GID]:
-				gutter = m.st.tag.Render("後")
+				gutter = m.st.tag.Render(tTlAfter.In(m.lang))
 			case t.OpenDependencies > 0 && !t.Completed:
-				gutter = m.st.dim.Render("待")
+				gutter = m.st.dim.Render(tTlWaiting.In(m.lang))
 			}
 		case r.isHeader():
 			header := headerText(r)
@@ -313,9 +313,9 @@ func (m *Model) tlMonthLine(l tlLayout, origin time.Time) string {
 		if i != 0 && d.Day() != 1 {
 			continue
 		}
-		label := fmt.Sprintf("%d月", int(d.Month()))
+		label := d.Format(tTlMonth.In(m.lang))
 		if i == 0 || d.Month() == time.January {
-			label = fmt.Sprintf("%d年%d月", d.Year(), int(d.Month()))
+			label = d.Format(tTlYearMonth.In(m.lang))
 		}
 		at := i * l.dayW
 		if at < col {

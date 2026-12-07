@@ -249,8 +249,8 @@ func (m *Model) activateItem() tea.Cmd {
 	case itemDetachedField: // a value it can no longer have: cleared, once confirmed (it cannot be written again)
 		if it.sub < len(d.DetachedFields) {
 			f := d.DetachedFields[it.sub]
-			m.picker = &picker{kind: pickConfirmDel, title: "外れたフィールド「" + f.Name + "」の手元の値を消しますか？（もう書き直せません）",
-				items: []pickerItem{{label: "やめる"}, {label: "消す", value: "clear-detached\x00" + f.GID}}}
+			m.picker = &picker{kind: pickConfirmDel, title: tClearDetachedAsk.F(m.lang, f.Name),
+				items: []pickerItem{{label: tPickCancel.In(m.lang)}, {label: tAnchorDelete.In(m.lang), value: "clear-detached\x00" + f.GID}}}
 		}
 	case itemFollowers:
 		return m.openFollowers()

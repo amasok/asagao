@@ -271,6 +271,20 @@ func (q Query) DeskProjects(ctx context.Context) ([]readmodel.ProjectView, error
 	return q.Desk.DeskProjects(ctx)
 }
 
+// DeskDefaultProjectName is the name of the local project copies go to (作業メモ) as it is
+// stored (it is data once made: renamed, or made in another language); while there is
+// none, the name it will be made with, in l. ("" without the desk.)
+func (q Query) DeskDefaultProjectName(ctx context.Context, l i18n.Lang) (string, error) {
+	if q.Desk == nil {
+		return "", nil
+	}
+	name, err := q.Desk.DeskDefaultProjectName(ctx)
+	if err != nil || name != "" {
+		return name, err
+	}
+	return desk.DefaultProjectName(l), nil
+}
+
 // DeskPlacedOpen is how many incomplete local-only tasks (subtasks too) are placed in each
 // Asana project, by its gid (none without the desk): the sidebar's "⌂3".
 func (q Query) DeskPlacedOpen(ctx context.Context) (map[string]int, error) {

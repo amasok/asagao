@@ -573,7 +573,7 @@ func (m *Model) navHelp() [][2]string {
 		// 前 / 後 / 待 are the timeline's marks as it draws them (timeline.go)
 		return [][2]string{{"j / k", tNavTask.In(l)}, {"l / →", tNavTimelineOpen.In(l)}, {"h / ←", tNavClose.In(l)},
 			{"[ / ]", tNavWeekShift.In(l)}, {"{ / }", tNavDayWidth.In(l)}, {".", tNavBackToday.In(l)}, {"enter", tNavOpenDetail.In(l)},
-			{"前 / 後", tNavDepBefore.In(l)}, {"待", tNavDepWaiting.In(l)}}
+			{tTlBothMarks.In(l), tNavDepBefore.In(l)}, {tTlWaiting.In(l), tNavDepWaiting.In(l)}}
 	}
 	return [][2]string{{"j / k", tNavTask.In(l)}, {"l / →", tNavOpenSubtasks.In(l)}, {"h / ←", tNavClose.In(l)},
 		{"enter", tNavOpenDetail.In(l)}, {"g / G", tNavFirstLast.In(l)}, {"tab", tNavSwitchPane.In(l)}}

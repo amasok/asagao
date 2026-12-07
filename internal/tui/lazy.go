@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -22,7 +23,7 @@ const unfetchedMark = markUnfetched + " "
 const openDelay = 400 * time.Millisecond
 
 // unfetchedNote explains, at the top of a project's list, why its tasks are missing.
-const unfetchedNote = markUnfetched + " このプロジェクトのタスクはまだ取得していません。開くと取得します（オフラインのときは次の同期で）"
+func unfetchedNote(l i18n.Lang) string { return markUnfetched + " " + tUnfetchedNote.In(l) }
 
 type (
 	projectOpenTickMsg struct{ gid string }
@@ -91,7 +92,7 @@ func (m *Model) updateLazy(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 			// Another asagao is syncing: the project is recorded, a sync soon fetches it.
 			return m, m.retrySyncAfter(busyRetryMin), true
 		case msg.err != nil:
-			m.status = "プロジェクトのタスクを取得できませんでした（次の同期で取得します）: " + msg.err.Error()
+			m.status = tProjectFetchFailed.F(m.lang, i18n.Message(m.lang, msg.err))
 			return m, nil, true
 		}
 		cmds := []tea.Cmd{m.loadScopes(), m.loadTasks()}

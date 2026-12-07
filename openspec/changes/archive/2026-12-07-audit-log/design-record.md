@@ -43,7 +43,7 @@ GitHub (`internal/ghsync` の store のポートを包む): `CompleteGitHubField
 - 手元のプロジェクトの送信で使う `DeskProjectAPI` (`createProject` → `CreateProjectUnchecked`、`EnsureSections` の節の作成と名前の変更)。
 - `asagao api` の `POST`・`PUT`・`DELETE` (方法とパスだけ。design-file.md 6.3)。
 
-失敗は `failed`、オフライン (`errOffline`・つながらない) は `failed`・`offline`。
+失敗は `failed`、送る前に止まったもの (API のクライアントがない・つながらない・名前が引けない・トークンがない) は `failed`・`offline`。送ったあとで切れたもの (届いたかもしれない) は `other`。作ったあとで続きが失敗したもの (作ったものとエラーの両方が返る) は `sent` に `note: made_with_error`。接続の前に止まるもの (`Remote` がつながらない、`Online` の `errOffline`) は包みまで届かないので、MCP と CLI では `refused`・`offline` になる。
 
 ### 2.3 `refused`
 

@@ -367,7 +367,7 @@ func (m *Model) editFieldChosen(p *picker, item pickerItem) tea.Cmd {
 	case editAssignee, editTags: // Asana's only: the local-only tasks marked are left out (and told)
 		asana := slices.DeleteFunc(slices.Clone(tasks), func(t readmodel.TaskSummary) bool { return t.Place.IsDesk() })
 		if len(asana) == 0 {
-			m.status = fmt.Sprintf(deskKeyRefused, m.actionKey("send_to_asana"))
+			m.status = tDeskKeyRefused.F(m.lang, m.actionKey("send_to_asana"))
 			return nil
 		}
 		m.bulkDeskSkipped += len(tasks) - len(asana)

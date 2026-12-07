@@ -451,7 +451,7 @@ func (m *Model) sidebarLines(w, h int) []string {
 			}
 			github = true
 		case s.kind == scopeDeskActivity: // the local-only data's section starts with it
-			lines = append(lines, m.st.localHead.Render(ansi.Truncate(deskSectionTitle, max(1, w), "…")))
+			lines = append(lines, m.st.localHead.Render(ansi.Truncate(deskSectionTitle(m.lang), max(1, w), "…")))
 		case s.kind == scopeProject && !s.local:
 			// With the local section above, Asana's projects always start with a heading;
 			// then my favorites and each team (only when there is more than one heading, so
@@ -584,7 +584,7 @@ func (m *Model) listTitle() string {
 		return tListInbox.F(m.lang, m.inboxUnread)
 	}
 	if m.currentScope().kind == scopeDeskActivity {
-		return markLocal + " " + deskActivityName
+		return deskActivity(m.lang)
 	}
 	if t := m.anchorListTitle(); t != "" {
 		return t
@@ -725,10 +725,10 @@ func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, s
 	}
 	right, rightW := m.deskTaskRight(t, w, selected)
 	if t.MaybeInAsana && rightW == 0 { // narrow: after the name
-		extra += "  " + deskMaybeRow
+		extra += "  " + tDeskMaybeRow.In(m.lang)
 	}
 	if t.MaybeOnGitHub && rightW == 0 {
-		extra += "  " + deskMaybeGitHubRow
+		extra += "  " + tDeskMaybeGitHubRow.In(m.lang)
 	}
 	dueW := 7
 	checkW := ansi.StringWidth(check)

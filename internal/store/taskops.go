@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -188,7 +189,7 @@ func removeTaskTree(ctx context.Context, tx *sql.Tx, gid string) ([]string, erro
 	var parent string
 	_ = tx.QueryRowContext(ctx, "SELECT parent_gid FROM tasks WHERE gid = ?", gid).Scan(&parent)
 	for _, id := range ids {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", id); err != nil {
+		if err := dropQueued(ctx, tx, id); err != nil {
 			return nil, err
 		}
 	}
@@ -350,7 +351,7 @@ func (s *Store) SetParentLocal(ctx context.Context, gid, parent string, pos Posi
 			if op.ID == 0 {
 				return nil
 			}
-			_, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", op.ID)
+			err := dropQueued(ctx, tx, op.ID)
 			return err
 		}
 		// Without a place, Asana puts it last, as the cache does with a place not known.
@@ -459,10 +460,16 @@ func (s *Store) TaskDeletesQueuedIn(ctx context.Context, sectionGID string) (boo
 }
 
 // requeue takes entry op out of its place in the queue: saving it adds it at the end
-// (with its base), after the changes queued since.
+// (with its base), after the changes queued since. The record has the old number's
+// discarded line (requeued) and, once it is saved, the new number's queued line with the
+// old number (prev_op).
 func requeue(ctx context.Context, tx *sql.Tx, op *Op, now time.Time) error {
-	if _, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", op.ID); err != nil {
+	old, err := dropQueuedOp(withDropWhy(ctx, audit.ReasonRequeued), tx, op.ID)
+	if err != nil {
 		return err
+	}
+	if buf := auditBufOf(tx); buf != nil && old != nil {
+		buf.requeued[op] = *old
 	}
 	op.ID, op.CreatedAt = 0, formatTime(now)
 	return nil

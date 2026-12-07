@@ -100,6 +100,99 @@ require_confirm = true   # false by default; settings that cannot be read count 
 
 To require it in the MCP server only, register it in the user's settings with `claude mcp add -s user asana -- asagao mcp --require-confirm`. What is covered, what is not, and what it cannot guard are in [Require the confirm token](agents.md#require-the-confirm-token-write-require_confirm).
 
+## Record the writes (optional)
+
+asagao can append each change the TUI, the CLI and the MCP server write to Asana and GitHub as one line of JSON (an audit log), so that you can check later what an AI wrote. Nothing is recorded by default.
+
+```sh
+mkdir -p ~/.local/state/asagao   # asagao does not make the folder: make it first
+```
+
+```toml
+# ~/.config/asagao/config.toml
+[audit]
+file = "~/.local/state/asagao/audit.jsonl"   # an absolute path, or one that starts with ~/; empty records nothing (the default)
+text = "cut"   # how long text (descriptions, comments, bodies) is written: cut (the default) | hide | full
+```
+
+- The settings are read again at every write, so a TUI or an MCP server already running records from its next write.
+- Whichever process sends a change (the TUI's sync sending what the MCP server queued, say), it writes to the same file.
+- Relative paths, `~user` and environment variables cannot be used. The file is made with permissions 600, and asagao does not write to a symbolic link, a file someone else owns, a file others have permissions on, or a file with more than one hard link. Nothing is recorded either while others can write the settings file.
+- When a line cannot be written, the write still goes ahead. The TUI says so in the status line, the CLI on stderr, and the MCP server in the reply's `note` ([Troubleshooting](troubleshooting.md#the-audit-log-cannot-be-written)).
+- `text`: `cut` writes long text over 200 characters as `{"cut":"<first 200 characters>…","len":<characters>}`, `hide` as `{"hidden":true,"len":<characters>}` (without what it says), and `full` as it is (up to 64 KiB a value). Choose `hide` if descriptions or comments may hold secrets. Names (of tasks, projects, ...) are kept up to 500 characters whatever `text` says.
+
+### What a line holds
+
+There are three kinds of lines (`event`).
+
+| `event` | When |
+|---|---|
+| `queued` | A change was queued in the local outbox (written by the process that wrote it) |
+| `result` | What became of a change sent. `result` is `sent`, `conflict`, `failed` or `discarded` |
+| `refused` | A tool of the MCP server or the CLI that writes to Asana or GitHub refused without writing anything |
+
+| Field | What it holds |
+|---|---|
+| `v` | The version of the form (`1`) |
+| `ts` | When it was written (local time, with the offset) |
+| `pid` | The process that wrote it |
+| `by` | The entry point: `tui`, `cli`, `cli:agent`, `mcp:<client name>`. A result line has the entry point of the process that sent it |
+| `tool` | The MCP tool's name, the CLI command's words (`task edit`), or the kind of change for the TUI. `push` for a result the sync sent. Writes sent at once, past the outbox (making, archiving, duplicating projects and their members, templates, sending a local-only project), have a name such as `create_project`; `asagao api` has `api` |
+| `place` | `asana` or `github` |
+| `call` | The mark of one call (`queued`, `refused`): the lines of one call that queued several changes |
+| `op`, `queued_at` | The outbox number and when it was queued: the two join a `queued` line and its `result` lines (none for writes sent at once) |
+| `attempts` | How many times it was sent (`result`) |
+| `target` | What was written (`kind`, `gid`, `name`). For `asagao api`, `kind` is `api` and `name` the method and the path (`PUT /tasks/123`; never the query after `?` nor the body) |
+| `changes` | Each field before and after (`{"due_on":{"before":"…","after":"…"}}`) |
+| `item` | What was added or removed (a tag, a follower, ...) |
+| `reason` | `code` and `message` (in English), for `failed`, `discarded` and `refused`. `code` is `gone`, `rejected`, `offline`, `user_discarded`, ... |
+| `note` | More about it (`changes_cut`, ...) |
+| `verified` | A change whose send was uncertain was found sent by the next sync |
+
+Tokens, HTTP headers, URL queries and the body of `asagao api` are never written; token forms in an error's text are replaced with `[redacted]`. Control characters and characters that change the text direction are written as `\uXXXX`, so `cat` or `tail -f` cannot drive the terminal.
+
+### Reading it with jq
+
+```sh
+# changes not sent, or discarded
+jq -c 'select(.event == "result" and .result != "sent")' ~/.local/state/asagao/audit.jsonl
+# changes an AI (MCP, cli:agent) queued
+jq -c 'select(.event == "queued" and (.by | startswith("mcp:") or . == "cli:agent"))' ~/.local/state/asagao/audit.jsonl
+# calls refused without writing anything
+jq -c 'select(.event == "refused") | {ts, by, tool, reason}' ~/.local/state/asagao/audit.jsonl
+```
+
+`jq -r` turns the `\uXXXX` back into the control characters, which then reach the terminal. When you print what an AI wrote with `-r`, add `| cat -v`, or read it without `-r`.
+
+To count the changes sent, group the `sent` lines by `op` and `queued_at`: a sync that stops halfway may make the next sync write one more line for the same change (`verified: true`); asagao writes a line twice rather than miss one. Tell `failed` lines apart by `attempts`, as a retry may really fail a second time. Writes sent at once, past the outbox (lines without `op`), are never written twice: count them apart from the example below. One that made what it names and then failed after (reading it back, say) is `sent`, with `note` `made_with_error`, as Asana has it.
+
+```sh
+jq -s '[.[] | select(.event == "result" and .result == "sent" and .op)] | unique_by([.op, .queued_at]) | length' ~/.local/state/asagao/audit.jsonl
+```
+
+### Rotating the file
+
+asagao does not rotate the file (a line is mostly 0.5 to 2 KiB: 1,000 writes a day make about 2 MB). It opens and closes the file for each line, so once an outside tool renames it, the next line goes to a new file. Make the new file yours, with permissions 600: asagao does not write to a file root owns.
+
+macOS (newsyslog): write `/etc/newsyslog.d/asagao.conf` (it takes `sudo`). Give the owner as `owner:group`, and the `N` flag so that no signal is sent.
+
+```
+# logfilename                                     [owner:group]    mode count size when flags
+/Users/<you>/.local/state/asagao/audit.jsonl      <you>:staff      600  8     *    $W0  N
+```
+
+Linux (logrotate): give the owner and the permissions with `create`. Do not use `copytruncate` (it may cut a line being written).
+
+```
+/home/<you>/.local/state/asagao/audit.jsonl {
+    weekly
+    rotate 8
+    missingok
+    notifempty
+    create 0600 <you> <group>
+}
+```
+
 ## Environment variables
 
 | Variable | What it does |
@@ -121,6 +214,7 @@ To require it in the MCP server only, register it in the user's settings with `c
 | Deleted local data | `~/.local/share/asagao/backups/desk-deleted.jsonl` (permissions 600, appended). Read when you restore from the TUI's "⌂ 手元の動き" (local activity) |
 | Local content that was overwritten or could not be saved | `~/.local/share/asagao/backups/desk-overwritten.jsonl` (permissions 600, appended) |
 | Changes not sent yet from before a reset | `~/.local/share/asagao/backups/reset-<date and time>-….json` (one for each reset) |
+| The record of the writes | Where `[audit] file` says ([Record the writes](#record-the-writes-optional); e.g. `~/.local/state/asagao/audit.jsonl`, permissions 600, appended to) |
 | The local store from before a migration | `~/.local/share/asagao/backups/store-v<version>-<UTC date and time>.db` (permissions 600; the newest 3 are kept). Used in "Going back to an earlier version after updating" below |
 
 ## Going back to an earlier version after updating

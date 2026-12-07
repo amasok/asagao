@@ -15,6 +15,7 @@ import (
 
 	"modernc.org/sqlite"
 
+	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -30,6 +31,8 @@ type Store struct {
 	describeChange func(Op) string
 	// backupNotice is why Open migrated without a copy of the store (see BackupNotice).
 	backupNotice string
+	// audit is the record of the writes (SetAudit; nil records nothing, audit.go).
+	audit *audit.Log
 }
 
 // SetDescribeChange sets how a dropped change is summed up when it is recorded
@@ -207,11 +210,24 @@ func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
 	if err != nil {
 		return err
 	}
+	// The record's lines of the transaction are written once it committed (audit.go).
+	var buf *auditBuf
+	if s.audit != nil {
+		buf = &auditBuf{requeued: map[*Op]Op{}}
+		txAudit.Store(tx, buf)
+		defer txAudit.Delete(tx)
+	}
 	if err := fn(tx); err != nil {
 		tx.Rollback()
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if buf != nil {
+		s.flushAudit(buf)
+	}
+	return nil
 }
 
 // SyncState is a small key/value table for sync bookkeeping (last sync times, sync tokens).

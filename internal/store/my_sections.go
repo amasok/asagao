@@ -136,7 +136,7 @@ func (s *Store) MoveMySectionLocal(ctx context.Context, gid, sectionGID string, 
 			if op.ID == 0 {
 				return nil
 			}
-			_, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", op.ID)
+			err := dropQueued(ctx, tx, op.ID)
 			return err
 		}
 		return savePayload(ctx, tx, op, outbox.MoveMySection{Section: sectionGID, SectionName: name, Workspace: workspace})

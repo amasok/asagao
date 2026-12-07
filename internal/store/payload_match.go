@@ -107,7 +107,7 @@ func payloadIs[P any](f func(P) bool) func(Op) bool {
 // report: #67).
 func deleteOps(ctx context.Context, tx *sql.Tx, ops []Op) (int, error) {
 	for _, op := range ops {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", op.ID); err != nil {
+		if err := dropQueued(ctx, tx, op.ID); err != nil {
 			return 0, err
 		}
 	}

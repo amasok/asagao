@@ -82,7 +82,9 @@ func (s *Server) receive(next mcp.MethodHandler) mcp.MethodHandler {
 		if !ok {
 			return next(ctx, method, req)
 		}
-		ctx = context.WithValue(ctx, actorKey{}, clientActor(call.Session))
+		by := clientActor(call.Session)
+		ctx = context.WithValue(ctx, actorKey{}, by)
+		s.Audit.SetEntry(by) // the record's entry point: the client, as it named itself
 		if err := s.refuseDesk(ctx, call.Params); err != nil {
 			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}, nil
 		}

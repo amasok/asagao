@@ -69,6 +69,10 @@ func Load() (Config, error) {
 		// why [agent] command is not used (wire says it again in the language shown)
 		cfg.Agent.Command, cfg.AgentRefused = nil, tAgentRefused.In(i18n.Default())
 	}
+	if cfg.Audit.File != "" && fi != nil && writableByOthers(fi) {
+		// another could name any file of the user's to append to (Issue #190)
+		cfg.Audit.File, cfg.Audit.OthersCanWrite = "", true
+	}
 	return cfg, nil
 }
 

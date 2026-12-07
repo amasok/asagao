@@ -1,13 +1,13 @@
 package tui
 
 import (
-	"fmt"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -18,21 +18,11 @@ import (
 // repository of [github] repos), the Status, then confirms what is sent (default: やめる).
 
 const (
-	deskGitHubDest     = "\x00gh:" // the value of a GitHub Project in the destinations: + its owner/number
-	deskGitHubDraft    = "draft"
-	deskGitHubIssue    = "issue:" // + the repository
-	deskGitHubStatus   = "status:"
-	deskGitHubSendIt   = "send"
-	deskGitHubVisible  = "送ると、この Project を見られる人に見えます。"
-	deskGitHubReadOnly = "変える権利がありません"
-	// deskSendingGitHub is the status line for a local task being sent to GitHub.
-	deskSendingGitHub = "GitHub に送っている途中です（送り終わると、GitHub の Project の Item になります）"
-	// deskSendingGitHubDetail is the detail's line for it.
-	deskSendingGitHubDetail = markSending + " GitHub に送っています。送り終わると Project の Item になり、手元から外れます（それまでは変えられません）"
-	// deskMaybeGitHubRow and deskMaybeGitHubDetail: a send to GitHub came back without
-	// knowing whether it was made (readmodel.ErrDeskMaybeOnGitHub).
-	deskMaybeGitHubRow    = "GitHub にあるかもしれません"
-	deskMaybeGitHubDetail = "前に GitHub に送ったときの結果が分かりません。前と同じ Project（Issue なら同じリポジトリ）に送り直すと、GitHub を探して確かめてから送ります（二重には作りません）"
+	deskGitHubDest   = "\x00gh:" // the value of a GitHub Project in the destinations: + its owner/number
+	deskGitHubDraft  = "draft"
+	deskGitHubIssue  = "issue:" // + the repository
+	deskGitHubStatus = "status:"
+	deskGitHubSendIt = "send"
 )
 
 // deskGitHubChoice is what a send to GitHub has chosen so far.
@@ -64,11 +54,11 @@ type (
 )
 
 // deskSendingRefusal is the status line for local task t being sent (to Asana or GitHub).
-func deskSendingRefusal(t *readmodel.TaskSummary) string {
+func deskSendingRefusal(l i18n.Lang, t *readmodel.TaskSummary) string {
 	if t != nil && localgid.IsGitHubNew(t.SendingTo) {
-		return deskSendingGitHub
+		return tDeskSendingGitHub.In(l)
 	}
-	return deskSendingRefused
+	return tDeskSendingRefused.In(l)
 }
 
 // githubDestinations are the GitHub Projects of the sidebar a local task may be sent to,
@@ -81,7 +71,7 @@ func (m *Model) githubDestinations() []pickerItem {
 		}
 		it := pickerItem{label: markGitHub + " " + s.gh.Spec + " " + s.name, value: deskGitHubDest + s.gh.Spec}
 		if !s.gh.CanUpdate {
-			it.disabled, it.hint = true, deskGitHubReadOnly
+			it.disabled, it.hint = true, tDeskGitHubReadOnly.In(m.lang)
 		}
 		items = append(items, it)
 	}
@@ -110,7 +100,9 @@ func (m *Model) showGitHubForm(c deskChoice) tea.Cmd {
 		return m.showGitHubStatus(c)
 	}
 	c.kind = deskChoiceGitHubForm
-	p := &picker{kind: pickDesk, desk: &c, title: "形", items: []pickerItem{{label: "下書き", value: deskGitHubDraft, hint: "Project の下書き"}}}
+	l := m.lang
+	p := &picker{kind: pickDesk, desk: &c, title: tDeskGitHubForm.In(l),
+		items: []pickerItem{{label: tDeskGitHubDraft.In(l), value: deskGitHubDraft, hint: tDeskGitHubDraftHint.In(l)}}}
 	for _, r := range c.gh.repos {
 		p.items = append(p.items, pickerItem{label: "Issue  " + r, value: deskGitHubIssue + r})
 	}
@@ -128,7 +120,7 @@ func (m *Model) showGitHubStatus(c deskChoice) tea.Cmd {
 	for _, s := range c.gh.statuses {
 		p.items = append(p.items, pickerItem{label: s, value: deskGitHubStatus + s})
 	}
-	p.items = append(p.items, pickerItem{label: "（付けない）", value: deskGitHubStatus})
+	p.items = append(p.items, pickerItem{label: tDeskGitHubNoStatus.In(m.lang), value: deskGitHubStatus})
 	m.picker = p
 	return nil
 }
@@ -151,44 +143,45 @@ func (m *Model) deskGitHubPreview(c deskChoice) tea.Cmd {
 
 // showGitHubConfirm is the confirmation of a send to GitHub (design 8 章 TUI のモック).
 func (m *Model) showGitHubConfirm(c deskChoice, p *app.GitHubSendPreview) {
-	body := []string{"「" + c.task.Name + "」", "行き先  " + c.gh.projectName}
+	l := m.lang
+	body := []string{tAnchorQuoted.F(l, c.task.Name), tDeskGitHubTo.F(l, c.gh.projectName)}
 	if c.gh.repo != "" {
-		body = append(body, "形  Issue（"+c.gh.repo+"）")
+		body = append(body, tDeskGitHubAsIssue.F(l, c.gh.repo))
 	} else {
-		body = append(body, "形  下書き")
+		body = append(body, tDeskGitHubAsDraft.In(l))
 	}
 	if c.gh.status != "" {
 		body = append(body, "Status  "+c.gh.status)
 	}
 	if p != nil {
 		if p.Due != "" {
-			body = append(body, "期日  "+p.Due)
+			body = append(body, tDeskGitHubDue.F(l, p.Due))
 		}
 		if n := len(p.Checklist); n > 0 {
-			body = append(body, fmt.Sprintf("サブタスク %d 件は本文のチェックリストにします", n))
+			body = append(body, tDeskGitHubChecklist.N(l, n, n))
 		}
 		if n := len(p.KeptComments); n > 0 {
-			body = append(body, fmt.Sprintf("コメント %d 件は送りません（手元のメモに残します）", n))
+			body = append(body, tDeskGitHubComments.N(l, n, n))
 		}
 	}
-	body = append(body, deskGitHubVisible)
+	body = append(body, tDeskGitHubVisible.In(l))
 	if m.deps.Remote == nil || m.deps.Remote.NeverConnects() {
-		body = append(body, "（オフラインです。次の同期で GitHub に送ります）")
+		body = append(body, tDeskGitHubOffline.In(l))
 	}
 	c.kind = deskChoiceGitHubSend
-	m.picker = &picker{kind: pickDesk, desk: &c, title: "GitHub に送りますか？", body: body,
-		items: []pickerItem{{label: "やめる"}, {label: "送る", value: deskGitHubSendIt}}}
+	m.picker = &picker{kind: pickDesk, desk: &c, title: tDeskGitHubAsk.In(l), body: body,
+		items: []pickerItem{{label: tPickCancel.In(l)}, {label: tDeskGitHubSend.In(l), value: deskGitHubSendIt}}}
 }
 
 // deskGitHubSend queues the send of c to GitHub; it is sent right away when online.
 func (m *Model) deskGitHubSend(c deskChoice) tea.Cmd {
-	d := m.deps.App.Desk(m.deps.Now)
+	d, l := m.deps.App.Desk(m.deps.Now), m.lang
 	ctx := m.ctx
 	return func() tea.Msg {
 		if _, err := d.SendTo(ctx, c.githubSendInput(false), nil); err != nil {
 			return deskGitHubSentMsg{err: err}
 		}
-		return deskGitHubSentMsg{said: "GitHub に送ります: " + termsafe.String(c.task.Name) + " → " + markGitHub + " " + c.gh.project}
+		return deskGitHubSentMsg{said: tDeskGitHubSending.F(l, termsafe.String(c.task.Name), markGitHub+" "+c.gh.project)}
 	}
 }
 
@@ -217,7 +210,7 @@ func (m *Model) updateDeskGitHub(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case deskGitHubChoicesMsg:
 		if msg.err != nil {
-			m.status = "エラー: " + errText(msg.err)
+			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
 			return nil, true
 		}
 		c := msg.c
@@ -227,19 +220,19 @@ func (m *Model) updateDeskGitHub(msg tea.Msg) (tea.Cmd, bool) {
 		return m.showGitHubForm(c), true
 	case deskGitHubPreviewMsg:
 		if msg.err != nil {
-			m.status = "エラー: " + errText(msg.err)
+			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
 			return nil, true
 		}
 		m.showGitHubConfirm(msg.c, msg.preview)
 		return nil, true
 	case deskGitHubSentMsg:
 		if msg.err != nil {
-			m.status = "エラー: " + errText(msg.err)
+			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
 			return nil, true
 		}
-		note := "GitHub に送ります"
+		note := tDeskGitHubNow.In(m.lang)
 		if m.deps.Remote == nil || m.deps.Remote.NeverConnects() {
-			note = "次の同期で GitHub に送ります"
+			note = tDeskGitHubNextSync.In(m.lang)
 		}
 		m.status = msg.said + " (" + note + ")"
 		return tea.Batch(m.reloadShown(), m.pushGitHub(msg.said)), true

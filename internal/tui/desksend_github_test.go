@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // Sending a local task to GitHub from u (Issue #106 段 3, design 8 章「TUI」).
@@ -76,7 +77,7 @@ func TestDeskSendToGitHub(t *testing.T) {
 	}
 	body := strings.Join(p.body, "\n")
 	for _, want := range []string{"「#123 を直す手順」", "行き先  " + markGitHub + " amasok/1 asagao", "形  Issue（amasok/asagao）", "Status  Todo",
-		"サブタスク 2 件は本文のチェックリストにします", "コメント 2 件は送りません（手元のメモに残します）", deskGitHubVisible, "次の同期で GitHub に送ります"} {
+		"サブタスク 2 件は本文のチェックリストにします", "コメント 2 件は送りません（手元のメモに残します）", tDeskGitHubVisible.In(i18n.Ja), "次の同期で GitHub に送ります"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the confirm lacks %q:\n%s", want, body)
 		}
@@ -103,7 +104,7 @@ func TestDeskSendToGitHub(t *testing.T) {
 	// Being sent: u and x say it is on its way to GitHub.
 	h.selectTaskNamed("#123 を直す手順")
 	h.key("u")
-	if h.m.picker != nil || h.m.status != deskSendingGitHub {
+	if h.m.picker != nil || h.m.status != tDeskSendingGitHub.In(i18n.Ja) {
 		t.Errorf("u while sent: %q", h.m.status)
 	}
 }
@@ -144,7 +145,7 @@ func TestDeskSendToGitHubReadOnly(t *testing.T) {
 	}
 	for _, it := range p.items {
 		if it.label == markGitHub+" amasok/1 asagao" {
-			if !it.disabled || it.hint != deskGitHubReadOnly {
+			if !it.disabled || it.hint != tDeskGitHubReadOnly.In(i18n.Ja) {
 				t.Errorf("read only %+v", it)
 			}
 			return

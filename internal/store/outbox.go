@@ -9,6 +9,7 @@ import (
 	"maps"
 	"time"
 
+	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
@@ -182,7 +183,12 @@ func (s *Store) ResolveKeepLocal(ctx context.Context, id int64) error {
 				}
 			}
 		}
-		return saveOp(ctx, tx, op)
+		// Its line is the whole entry over Asana's values (requeuedLine), not saveOp's
+		// (which would compare it with itself).
+		if err := saveOp(audit.Internal(ctx), tx, op); err != nil {
+			return err
+		}
+		return requeuedLine(ctx, tx, op)
 	})
 }
 
@@ -205,14 +211,20 @@ func (s *Store) RetryOp(ctx context.Context, id int64) error {
 		if op.Place == outbox.PlaceGitHub && isGitHubCreate(op.Kind) && (op.SentAt != "" || op.Verify) {
 			verify = 1
 		}
-		_, err = tx.ExecContext(ctx, "UPDATE outbox SET state = 'pending', last_error = '', verify = ?, attempts = 0 WHERE id = ?", verify, id)
-		return err
+		if _, err = tx.ExecContext(ctx, "UPDATE outbox SET state = 'pending', last_error = '', verify = ?, attempts = 0 WHERE id = ?", verify, id); err != nil {
+			return err
+		}
+		op.Attempts = 0
+		return requeuedLine(ctx, tx, op)
 	})
 }
 
 // DiscardOp drops a local change. The task keeps its local values until the next sync
 // (or FetchDetails) brings the server values back; offline-created tasks/comments are removed.
 func (s *Store) DiscardOp(ctx context.Context, id int64) error {
+	// The user drops it, and what undoing it drops with it (design-record.md 2.2): the
+	// discarded lines say user_discarded, by the user's entry point.
+	ctx = withDropWhy(ctx, audit.ReasonUserDiscarded)
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		op, err := getOpTx(ctx, tx, id)
 		if err != nil {
@@ -232,8 +244,7 @@ func discardOpTx(ctx context.Context, tx *sql.Tx, op *Op) error {
 			return err
 		}
 	}
-	_, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", op.ID)
-	return err
+	return dropQueued(ctx, tx, op.ID)
 }
 
 // discardLocalTask removes a task that was never sent, its local subtasks, and every
@@ -272,10 +283,11 @@ func discardLocalTask(ctx context.Context, tx *sql.Tx, gid string, counted bool)
 	}
 	var parent string
 	_ = tx.QueryRowContext(ctx, "SELECT parent_gid FROM tasks WHERE gid = ?", gid).Scan(&parent)
-	for _, q := range []string{"DELETE FROM outbox WHERE task_gid = ?", "DELETE FROM tasks WHERE gid = ?"} {
-		if _, err := tx.ExecContext(ctx, q, gid); err != nil {
-			return err
-		}
+	if err := dropQueuedWhere(ctx, tx, "task_gid = ?", gid); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM tasks WHERE gid = ?", gid); err != nil {
+		return err
 	}
 	if parent != "" && counted {
 		_, err := tx.ExecContext(ctx, "UPDATE tasks SET num_subtasks = max(0, num_subtasks - 1) WHERE gid = ?", parent)
@@ -426,6 +438,11 @@ func saveOp(ctx context.Context, tx *sql.Tx, op *Op) error {
 	if err != nil {
 		return err
 	}
+	// The record's queued line: what the entry was, read before it changes (audit.go).
+	line, err := startQueued(ctx, tx, op)
+	if err != nil {
+		return err
+	}
 	if op.ID == 0 {
 		res, err := tx.ExecContext(ctx, `INSERT INTO outbox(kind, task_gid, payload, base, base_modified_at, state, conflict, created_at, place)
 			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`, op.Kind, op.TaskGID, string(payload), string(base), op.BaseModifiedAt, op.State, string(conflict), op.CreatedAt,
@@ -433,12 +450,18 @@ func saveOp(ctx context.Context, tx *sql.Tx, op *Op) error {
 		if err != nil {
 			return err
 		}
-		op.ID, err = res.LastInsertId()
+		if op.ID, err = res.LastInsertId(); err != nil {
+			return err
+		}
+		line.finish(tx, op)
+		return nil
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE outbox SET payload = ?, base = ?, base_modified_at = ?, state = ?, conflict = ?, last_error = ?
+		WHERE id = ?`, string(payload), string(base), op.BaseModifiedAt, op.State, string(conflict), op.LastError, op.ID); err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE outbox SET payload = ?, base = ?, base_modified_at = ?, state = ?, conflict = ?, last_error = ?
-		WHERE id = ?`, string(payload), string(base), op.BaseModifiedAt, op.State, string(conflict), op.LastError, op.ID)
-	return err
+	line.finish(tx, op)
+	return nil
 }
 
 // savePayload sets the payload of op to p, its kind's struct (outbox.SetPayload: the whole

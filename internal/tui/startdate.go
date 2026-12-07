@@ -14,15 +14,15 @@ import (
 
 func (m *Model) openStartPicker(t readmodel.TaskDetail) tea.Cmd {
 	items := dueItems(m.lang, m.deps.Now())
-	items[len(items)-1].label = "開始日なし"
-	title := "開始日（" + truncateRunes(t.Name, 30) + "）"
+	items[len(items)-1].label = tStartNone.In(m.lang)
+	title := tStartTitle.F(m.lang, truncateRunes(t.Name, 30))
 	if t.DueOn == "" && t.DueAt == "" {
-		title += "  ※先に期日が必要です"
+		title += tStartNeedsDue.In(m.lang)
 	}
 	p := &picker{kind: pickStart, title: title, task: t.TaskSummary, items: items}
 	for i, item := range p.items {
 		if item.value == t.StartOn && item.value != "?" {
-			p.items[i].hint = "現在"
+			p.items[i].hint = tCurrent.In(m.lang)
 			p.cursor = i
 		}
 	}
@@ -31,9 +31,9 @@ func (m *Model) openStartPicker(t readmodel.TaskDetail) tea.Cmd {
 }
 
 func (m *Model) setStart(t readmodel.TaskSummary, start string) tea.Cmd {
-	status := "開始日を " + longDue(m.lang, start, "") + " にしました"
+	status := tStartSet.F(m.lang, longDue(m.lang, start, ""))
 	if start == "" {
-		status = "開始日をなしにしました: " + t.Name
+		status = tStartCleared.F(m.lang, t.Name)
 	}
 	return m.updateTask(t, app.TaskUpdate{Start: &start}, status)
 }

@@ -15,7 +15,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/domain/capability"
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/pullreq"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/imageview"
@@ -65,6 +67,9 @@ type Deps struct {
 	Agent AgentDeps
 	// Lang is the display language (#184; the zero value is Japanese).
 	Lang i18n.Lang
+	// Audit is the record of the writes (Issue #190; nil: none): what it cannot write is
+	// told in the status line (audit.go).
+	Audit *audit.Log
 }
 
 type pane int
@@ -251,6 +256,8 @@ type Model struct {
 		tries   int
 	}
 	status string // transient message for the footer
+	// auditNotes is what the record of the writes could not write, to tell (audit.go).
+	auditNotes *auditNotes
 
 	// writes
 	desk               deskState // the local-only data (desk.go)
@@ -292,6 +299,11 @@ func New(ctx context.Context, deps Deps) *Model {
 	if deps.Remote == nil {
 		deps.Remote = app.NewRemote(app.RemoteConfig{})
 	}
+	// Every write of the TUI is the TUI's (its tool: the outbox kind); what the record of the
+	// writes cannot write comes back to the status line (Issue #190, audit.go).
+	notes := &auditNotes{now: deps.Now}
+	ctx = audit.WithNotify(audit.WithWho(ctx, audit.Who{By: desk.ByTUI}), notes.add)
+	notes.add(deps.Audit.Check())
 	ti := newInput()
 	ti.Prompt = "/ "
 	ti.Placeholder = tSearchHint.In(deps.Lang)
@@ -307,6 +319,7 @@ func New(ctx context.Context, deps Deps) *Model {
 		prompt:      promptState{input: newInput()},
 		dark:        true,
 		detailRatio: defaultDetailRatio,
+		auditNotes:  notes,
 	}
 	if deps.InlineImages {
 		m.cache.cellW, m.cache.cellH = imageview.CellSize()
@@ -465,7 +478,7 @@ func (m *Model) loadList() tea.Cmd {
 		var err error
 		var g grouping
 		if saved != nil {
-			rows, err = savedRows(m.ctx, st, *saved, query, filter, tag, field, now)
+			rows, err = savedRows(m.ctx, m.lang, st, *saved, query, filter, tag, field, now)
 		} else {
 			if sc.kind == scopeProject && query == "" {
 				g = resolveGrouping(m.ctx, st, sc.project)
@@ -477,7 +490,7 @@ func (m *Model) loadList() tea.Cmd {
 		}
 		msg := tasksLoadedMsg{seq: seq, rows: rows, err: err, scope: scopeKey, grouping: g}
 		if err == nil {
-			msg.dest = sendingDestinations(m.ctx, st, rows)
+			msg.dest = sendingDestinations(m.ctx, m.lang, st, rows)
 			msg.pulls = pullBadges(m.ctx, m.lang, st, rows, now)
 			msg.anchors = anchorMarks(m.ctx, st, rows)
 		}
@@ -614,6 +627,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.refreshDetailView() // items appear / disappear with the detail focus
 	}
 	m.syncDetailWidth()
+	if s := m.auditNotes.take(m.lang); s != "" {
+		m.status = s // what the record of the writes could not write (audit.go)
+	}
 	return model, tea.Batch(cmd, m.flushInline())
 }
 
@@ -733,11 +749,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if msg.err != nil {
 			m.detail.task = nil
-			m.status = errText(msg.err)
+			m.status = errText(m.lang, msg.err)
 			switch {
 			case !errors.Is(msg.err, readmodel.ErrNotFound):
 			case app.Can(msg.gid, capability.OpRestore):
-				m.status = "このタスクは" + deskGone + "（消したものは「" + markLocal + " " + deskActivityName + "」から戻せます）"
+				m.status = tDeskTaskGone.F(m.lang, deskActivity(m.lang))
 			case msg.gid == m.detail.sentTo: // a local task sent to Asana, not cached yet
 				m.status = tSentNotFetched.F(m.lang, m.detail.sentNote)
 			default:
@@ -1125,14 +1141,14 @@ func (m *Model) setProjects(ps, deskPs []readmodel.ProjectView, deskOn bool, ghP
 	current := m.currentScope()
 	scopes := []scope{{kind: scopeMyTasks, name: "My Tasks"}, m.inboxScope()}
 	if deskOn {
-		scopes = append(scopes, scope{kind: scopeDeskActivity, name: deskActivityName})
+		scopes = append(scopes, scope{kind: scopeDeskActivity, name: tDeskActivityName.In(m.lang)})
 		scopes = append(scopes, m.anchorScopes()...)
 		for _, p := range deskPs {
 			if p.Archived { // (as Asana's archived projects are not listed)
 				continue
 			}
 			scopes = append(scopes, scope{kind: scopeProject, name: p.Name, project: p.GID, sections: p.Sections,
-				group: deskSectionTitle, fetched: true, local: true, open: p.OpenTasks})
+				group: deskSectionTitle(m.lang), fetched: true, local: true, open: p.OpenTasks})
 		}
 	}
 	for _, p := range ps {

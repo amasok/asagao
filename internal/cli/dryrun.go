@@ -109,6 +109,7 @@ func (a *app) openDryRun(ctx context.Context, st *Local) (_ *Local, err error) {
 		return fail(err)
 	}
 	cp.SetAttachmentDir(filepath.Join(dir, "attachments")) // never the real files
+	cp.SetAudit(nil)                                       // a dry run writes nothing (Issue #190)
 	before, err := cp.App.Query().ListOps(ctx)
 	if err != nil {
 		return fail(errors.Join(err, cp.Close()))
@@ -301,7 +302,7 @@ func (a *app) printDryRun(cmd *cobra.Command, r dryRunResult) error {
 	if len(r.Planned) == 0 && len(r.Cancelled) == 0 {
 		fmt.Fprintln(out, "--dry-run: 変更はありません")
 		if r.Changes != nil {
-			printFieldPlan(out, r.Changes, r.Confirm)
+			printFieldPlan(out, a.lang, r.Changes, r.Confirm)
 		}
 		if r.CommentDryRun != nil {
 			printCommentPlan(out, r.CommentDryRun, r.Confirm)
@@ -309,7 +310,7 @@ func (a *app) printDryRun(cmd *cobra.Command, r dryRunResult) error {
 		return nil
 	}
 	if r.Changes != nil {
-		defer printFieldPlan(out, r.Changes, r.Confirm)
+		defer printFieldPlan(out, a.lang, r.Changes, r.Confirm)
 	}
 	if r.CommentDryRun != nil {
 		defer printCommentPlan(out, r.CommentDryRun, r.Confirm)

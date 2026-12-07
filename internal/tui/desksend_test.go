@@ -250,7 +250,7 @@ func TestDeskSendRefusals(t *testing.T) {
 	maybe := readmodel.TaskSummary{GID: "desk:00000000000000aa", Name: "見積もり", Place: gid.PlaceDesk, MaybeInAsana: true}
 	h.send(tasksLoadedMsg{seq: h.m.list.seq, rows: []row{{header: "未分類"}, {task: &maybe}}, scope: h.m.scopeKey()})
 	h.key("u")
-	if h.m.picker != nil || h.m.status != fmt.Sprintf(deskMaybeDetail, desk.MemoName(i18n.Ja, "見積もり")) {
+	if h.m.picker != nil || h.m.status != tDeskMaybeDetail.F(i18n.Ja, desk.MemoName(i18n.Ja, "見積もり")) {
 		t.Errorf("u on a task that may be in Asana: %q %+v", h.m.status, h.m.picker)
 	}
 }
@@ -512,7 +512,7 @@ func TestDeskQuickAdd(t *testing.T) {
 	h.key("a")
 	h.typeText("牛乳を買う @Partner 明日 #買い物")
 	h.key("enter")
-	if !strings.Contains(h.m.status, "牛乳を買う @Partner #買い物") || !strings.Contains(h.m.status, deskMarksKept) {
+	if !strings.Contains(h.m.status, "牛乳を買う @Partner #買い物") || !strings.Contains(h.m.status, tDeskMarksKept.In(i18n.Ja)) {
 		t.Errorf("status %q", h.m.status)
 	}
 	ts, _ := st.DeskTasks(context.Background(), readmodel.TaskFilter{})
@@ -702,7 +702,7 @@ func TestDeskSendProject(t *testing.T) {
 	h.choose("開発")
 	p := h.m.picker
 	if p == nil || p.title != "Asana に上げますか？" || p.cursor != 0 || len(p.items) != 3 ||
-		!slices.Equal(p.body, []string{"⌂ 作業メモ → 新しい Asana のプロジェクト（チーム: 開発）", "タスク 2 件を上げます。コメント 2 件は手元に残ります。", deskSendVisible}) {
+		!slices.Equal(p.body, []string{"⌂ 作業メモ → 新しい Asana のプロジェクト（チーム: 開発）", "タスク 2 件を上げます。コメント 2 件は手元に残ります。", tDeskSendVisible.In(i18n.Ja)}) {
 		t.Fatalf("confirm = %+v", p)
 	}
 	if l := p.items[2].label; l != "コメント 2 件も上げる" {

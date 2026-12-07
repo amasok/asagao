@@ -76,9 +76,6 @@ func taskWrite(g string, res usecase.WriteResult) writeResult {
 	return writeResult{TaskGID: g}.wrote(res)
 }
 
-// localOnlyDone is what the text output adds to a write to local-only data.
-const localOnlyDone = "（手元だけ。Asana には送りません）"
-
 // onDesk reports whether r is a write to local-only data only: said so, or every write
 // the use cases told of stays on this computer.
 func (r writeResult) onDesk() bool {
@@ -113,7 +110,7 @@ func (a *app) reportLocalOnly(cmd *cobra.Command, r writeResult, done string) er
 	if a.json {
 		return a.printJSON(r)
 	}
-	fmt.Fprintln(cmd.OutOrStdout(), done+localOnlyDone)
+	fmt.Fprintln(cmd.OutOrStdout(), done+tLocalOnlyDone.In(a.lang)) // (what the text output adds to a write to local-only data)
 	if r.Placed != "" {
 		fmt.Fprintln(cmd.OutOrStdout(), r.Placed)
 	}
@@ -170,7 +167,7 @@ func printAnnounced(w io.Writer, ds []readmodel.Discard) {
 			printDiscard(w, d)
 		}
 	}
-	fmt.Fprintln(w, "  （あとで見るには `asagao outbox discarded`）")
+	fmt.Fprintln(w, tDiscardsLater.In(i18n.Default()))
 }
 
 func (a *app) reportWrite(cmd *cobra.Command, st *Local, r writeResult, done string) error {
@@ -224,23 +221,23 @@ func (a *app) reportWrite(cmd *cobra.Command, st *Local, r writeResult, done str
 func (a *app) pushText(ctx context.Context, st *Local, rep usecase.PushReport, done string) string {
 	switch {
 	case rep.Outcome == usecase.PushInboxReadOnly:
-		return fmt.Sprintf("%s。ただし Asana が受け付けなかったため、元に戻しました\n%s", done, readmodel.InboxReadOnlyMessage(a.lang, a.cfg.Auth.Scopes))
+		return tPushRefused.F(a.lang, done, readmodel.InboxReadOnlyMessage(a.lang, a.cfg.Auth.Scopes))
 	case rep.Outcome == usecase.PushAccountChanged:
-		return fmt.Sprintf("%s（まだ送っていません）\n%v", done, accountChanged(ctx, st))
+		return tPushAccount.F(a.lang, done, i18n.Message(a.lang, accountChanged(ctx, st)))
 	case rep.Dropped && rep.BeforeChanged:
-		return fmt.Sprintf("%s。ただし確かめたあとで Asana の値が変わっていたため、送らずに破棄しました", done)
+		return tPushBefore.F(a.lang, done)
 	case rep.Dropped:
-		return fmt.Sprintf("%s。ただし対象のタスクが Asana で削除されていたため、変更は破棄されました", done)
+		return tPushDropped.F(a.lang, done)
 	case rep.Outcome == usecase.PushBusy:
-		return fmt.Sprintf("%s（別の asagao が送信中です。この変更もそちらで送られます）", done)
+		return tPushBusy.F(a.lang, done)
 	case rep.Outcome == usecase.PushNotLoggedIn || rep.Outcome == usecase.PushLoginRejected:
-		return fmt.Sprintf("%s（ログインが必要なため未送信。ログインしたあとの sync で送ります: %s）", done, rep.LoginHelp)
+		return tPushLogin.F(a.lang, done, rep.LoginHelp)
 	case rep.Err != nil:
-		return fmt.Sprintf("%s（オフラインのため未送信。次の sync で送ります: %v）", done, rep.Err)
+		return tPushOffline.F(a.lang, done, i18n.Message(a.lang, rep.Err))
 	case !rep.Sent:
-		return fmt.Sprintf("%s（送信できなかった変更があります。`asagao outbox list` で確認してください）", done)
+		return tPushUnsent.F(a.lang, done)
 	}
-	return fmt.Sprintf("%s（Asana に送信しました）", done)
+	return tPushSent.F(a.lang, done)
 }
 
 // pushUseCase is the use case that sends the outbox right after a write. Failing to send

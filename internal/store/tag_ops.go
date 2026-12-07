@@ -136,7 +136,7 @@ func (s *Store) UpdateTagLocal(ctx context.Context, tagGID string, changes map[s
 			if op.ID == 0 {
 				return nil
 			}
-			_, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", op.ID)
+			err := dropQueued(ctx, tx, op.ID)
 			return err
 		}
 		return saveOp(ctx, tx, op)

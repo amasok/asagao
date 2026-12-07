@@ -99,9 +99,10 @@ func (s *Syncer) env() env {
 // clock is the current time on this machine (replaced in tests).
 func (s *Syncer) clock() time.Time { return s.env().clock() }
 
-// Pusher is the part of s that sends the outbox.
+// Pusher is the part of s that sends the outbox. Its store writes the result lines of the
+// record of the writes, when the store has one (audit.go).
 func (s *Syncer) Pusher() *Pusher {
-	return &Pusher{env: s.env(), API: s.API, Store: s.Store, Cfg: s.Cfg, RichText: s.RichText,
+	return &Pusher{env: s.env(), API: s.API, Store: withAudit(s.Store), Cfg: s.Cfg, RichText: s.RichText,
 		PullOnly: s.PullOnly, accountOK: &s.accountOK}
 }
 
