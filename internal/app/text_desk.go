@@ -125,3 +125,14 @@ var (
 	tReturnRejected  = i18n.New("Asana が受け付けませんでした", "Asana refused it")
 	tReturnLost      = i18n.New("送信がなくなりました (送るものが何も残っていませんでした)", "the send was lost (nothing of it was left to send)")
 )
+
+// What MCP's notes say of a new local-only task and of a local thread (#184 段 13).
+var (
+	tPlacedInAsanaNote   = i18n.New("Asana のプロジェクト %q に手元だけのタスクとして置きました (Asana には送っておらず、誰にも知らせていません)", "placed in Asana project %q as a local-only task (not sent to Asana, nobody is notified)")
+	tPlacedLocalNote     = i18n.New("手元だけのプロジェクト %q に置きました", "placed in local-only project %q")
+	tPlacedAlsoAsanaNote = i18n.New("; 同じ名前の Asana のプロジェクトもあります: そちらに置くなら、その gid を project に渡してください", "; an Asana project of the same name exists too: pass its gid as project to place the task there")
+	tErrThreadNotAnchor  = i18n.New("%q は Asana のタスクの gid ではありません (手元だけのタスクのコメントは get_task で読みます)", "%q is not an Asana task's gid (a local-only task's comments are read with get_task)")
+	tThreadNote          = i18n.New(
+		"このコメントは Asana に書いたので、プロジェクトのメンバーが見ます。タスク %s には、このコンピューターにだけある手元の会話 (%d 件) もあります: そこに書くなら add_local_comment を使ってください",
+		"this comment was posted to Asana, where its members see it; task %s also has a local-only thread (%d comments) kept on this computer: use add_local_comment to write there")
+)

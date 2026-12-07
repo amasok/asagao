@@ -25,7 +25,7 @@ func TestDeskPlacedThroughUseCases(t *testing.T) {
 	if s := r.Placed.Said(i18n.Ja); s != "Asana のプロジェクト「新居」の「家具」に手元のタスクとして置きました（Asana には送りません）" {
 		t.Errorf("said %q", s)
 	}
-	if n := r.Placed.Note(); !strings.Contains(n, `placed in Asana project "新居" as a local-only task`) {
+	if n := r.Placed.Note(i18n.En); !strings.Contains(n, `placed in Asana project "新居" as a local-only task`) {
 		t.Errorf("note %q", n)
 	}
 	g := r.GID()

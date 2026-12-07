@@ -132,7 +132,7 @@ func (a *app) taskSendCmd() *cobra.Command {
 				DroppedFields: res.DroppedFields, SubtaskProjects: res.SubtaskProjects}
 			if res.Already && !idgid.IsLocal(res.TaskGID) { // sent and made in Asana before
 				out.Sent = true
-				out.Note = fmt.Sprintf("already sent: %s is Asana task %s; use that gid", g, res.TaskGID)
+				out.Note = tSendNoteAlready.F(a.lang, g, res.TaskGID)
 				return a.printSend(cmd, out, tSendAlready.F(a.lang, name, res.TaskGID, res.TaskGID))
 			}
 			done := tSendDone.F(a.lang, name, sendWhere(a.lang, in))
@@ -265,7 +265,7 @@ func (a *app) pushSend(cmd *cobra.Command, st *Local, out sendResult, done strin
 		targets = append(targets, m.To)
 	}
 	rep := a.pushUseCase(st).Run(ctx, a.pushConnect(st), usecase.PushTarget{TaskGIDs: targets})
-	rep.Drop(takeDiscards(ctx, st, cmd.OutOrStdout(), !a.json))
+	rep.Drop(a.takeDiscards(ctx, st, cmd.OutOrStdout(), !a.json))
 	if len(rep.TaskGIDs) == len(targets) {
 		i := 0
 		if out.TaskGID != "" {
@@ -280,7 +280,7 @@ func (a *app) pushSend(cmd *cobra.Command, st *Local, out sendResult, done strin
 		out.Error = rep.Err.Error()
 	}
 	if out.Sent && out.TaskGID != "" {
-		out.Note = fmt.Sprintf("sent to Asana as %s; use %s from now on", out.TaskGID, out.TaskGID)
+		out.Note = tSendNoteAsana.F(a.lang, out.TaskGID)
 	}
 	return a.printSend(cmd, out, a.pushText(ctx, st, rep, done))
 }
@@ -291,7 +291,7 @@ func (a *app) taskCopyLocalCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "copy-local <gid> [--project <local-project>] [--section <section>] [--remove-from-asana --yes]",
 		Short: "Copy an Asana task to a local project (--remove-from-asana moves it: deletes it from Asana)",
-		Long: "Copy an Asana task, with its description, subtasks and comments, into a local project (\"作業メモ\" (work notes) when omitted). Asana is not changed.\n" +
+		Long: "Copy an Asana task, with its description, subtasks and comments, into a local project (\"作業メモ\" or \"Work notes\" when omitted). Asana is not changed.\n" +
 			"Assignees, tags, custom fields, attachments and the like cannot be copied; they are listed in dropped.\n" +
 			"With --remove-from-asana, the Asana task is deleted after the copy (a move; --yes is needed).\n" +
 			"It moves only when the task's details could be fetched again from Asana online (otherwise it does nothing).",
@@ -345,7 +345,7 @@ func (a *app) taskCopyLocalCmd() *cobra.Command {
 			return a.reportCopy(cmd, st, g, res, note)
 		},
 	}
-	cmd.Flags().StringVar(&project, "project", "", "Local project to copy to (a desk: gid or a name; only local projects are searched; \"作業メモ\" (work notes) when omitted)")
+	cmd.Flags().StringVar(&project, "project", "", "Local project to copy to (a desk: gid or a name; only local projects are searched; \"作業メモ\" or \"Work notes\" when omitted)")
 	cmd.Flags().StringVar(&section, "section", "", "Section to copy to (gid or name; the first section when omitted)")
 	cmd.Flags().BoolVar(&remove, "remove-from-asana", false, "Delete the Asana task after the copy (a move; needs --yes)")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Delete the Asana task without asking (with --remove-from-asana)")
@@ -398,7 +398,7 @@ func (a *app) reportCopy(cmd *cobra.Command, st *Local, from string, res readmod
 	if res.Removed {
 		out.RemovedFrom = from
 		rep := a.pushUseCase(st).Run(ctx, a.pushConnect(st), usecase.PushTarget{TaskGIDs: []string{from}})
-		rep.Drop(takeDiscards(ctx, st, cmd.OutOrStdout(), !a.json))
+		rep.Drop(a.takeDiscards(ctx, st, cmd.OutOrStdout(), !a.json))
 		out.Sent = rep.Sent
 		if rep.Err != nil {
 			out.Error = rep.Err.Error()
@@ -462,7 +462,7 @@ func (a *app) projectSendCmd() *cobra.Command {
 			out := sendResult{ProjectGID: res.ProjectGID, Moved: res.Moved, Kept: res.Kept(), Progress: res.Progress, Sent: true}
 			done := tProjectSent.F(a.lang, res.ProjectGID)
 			if err != nil {
-				out.Note = fmt.Sprintf("not every task was sent (%v): run project send again to send the rest", err)
+				out.Note = tSendNotePartial.F(a.lang, i18n.Message(a.lang, err))
 				done = tProjectSentPart.F(a.lang, done, i18n.Message(a.lang, err))
 			}
 			if len(out.Moved) == 0 {
@@ -506,7 +506,7 @@ func (a *app) projectRmCmd() *cobra.Command {
 		Aliases: []string{"delete"},
 		Short:   "Delete a local project with its sections, tasks and comments (local only; needs --yes)",
 		Long: "Delete a local-only project, with the sections, tasks and comments in it, from this computer (Asana projects are not searched or changed).\n" +
-			"What is deleted is kept in a backup and can be put back from \"手元の動き\" (local activity) in the TUI. It is not deleted while one of its tasks is being sent to Asana.",
+			"What is deleted is kept in a backup and can be put back from " + quoteBoth(tHelpLocalActivity) + " in the TUI. It is not deleted while one of its tasks is being sent to Asana.",
 		Example: `  asagao project rm "Blog drafts" --dry-run
   asagao project rm "Blog drafts" --yes`,
 		Args: cobra.ExactArgs(1),
@@ -539,7 +539,7 @@ func (a *app) projectRmCmd() *cobra.Command {
 			}
 			if a.json {
 				return a.printJSON(projectDeleteResult{ProjectGID: g, Name: projectRowName(del.Rows), Sections: len(del.Rows.Sections),
-					Tasks: len(del.Rows.Tasks), Comments: len(del.Rows.Comments), LocalOnly: true, Backup: del.BackupPath, Note: noteLocalOnly})
+					Tasks: len(del.Rows.Tasks), Comments: len(del.Rows.Comments), LocalOnly: true, Backup: del.BackupPath, Note: tNoteLocalOnly.In(a.lang)})
 			}
 			w := cmd.OutOrStdout()
 			fmt.Fprintln(w, tProjectRemoved.F(a.lang, deskRowsSummary(a.lang, del.Rows), tLocalOnlyDone.In(a.lang)))

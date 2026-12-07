@@ -2,7 +2,6 @@ package mcpserver
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -10,6 +9,7 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	idgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -86,15 +86,15 @@ func (s *Server) getProject(ctx context.Context, _ *mcp.CallToolRequest, in Proj
 			return nil, out, err
 		}
 		out.Project, out.Members, out.Statuses, out.CustomFields = p, []readmodel.UserRef{}, []StatusOutput{}, []readmodel.ProjectFieldView{}
-		out.Note = "A GitHub Project: read only (see github for its fields and items; list_tasks with this project lists them)."
+		out.Note = tNoteGitHubProject.In(s.Lang)
 		return nil, out, nil
 	}
 	if syncer, err := s.asana(ctx); err == nil {
 		if err := syncer.FetchStatusUpdates(ctx, gid); err != nil {
-			out.Note = "status updates from the local cache: " + err.Error()
+			out.Note = tNoteStatusFromCache.F(s.Lang, i18n.Message(s.Lang, err))
 		}
 		if err := syncer.FetchProjectOverview(ctx, gid); err != nil {
-			out.Note = strings.TrimPrefix(out.Note+"; ", "; ") + "overview from the local cache: " + err.Error()
+			out.Note = strings.TrimPrefix(out.Note+"; ", "; ") + tNoteOverviewFromCache.F(s.Lang, i18n.Message(s.Lang, err))
 		}
 	}
 	o, err := s.query().ProjectOverview(ctx, gid)
@@ -176,24 +176,24 @@ type ProjectWriteOutput struct {
 }
 
 // localProjectOutput is the output of a write to local-only project g.
-func localProjectOutput(g string) ProjectWriteOutput {
-	return ProjectWriteOutput{ProjectGID: g, Sent: ptr(false), LocalOnly: true, Note: app.NoteLocalOnly}
+func (s *Server) localProjectOutput(g string) ProjectWriteOutput {
+	return ProjectWriteOutput{ProjectGID: g, Sent: ptr(false), LocalOnly: true, Note: tNoteLocalOnly.In(s.Lang)}
 }
 
 func (s *Server) createProject(ctx context.Context, _ *mcp.CallToolRequest, in CreateProjectInput) (*mcp.CallToolResult, ProjectWriteOutput, error) {
 	if in.LocalOnly {
 		if in.Team != "" {
-			return nil, ProjectWriteOutput{}, errors.New("team: a local-only project is in no team (leave out local_only to create it in Asana)")
+			return nil, ProjectWriteOutput{}, i18n.Errorf(tErrLocalProjectTeam)
 		}
 		r, _, err := s.usecases(ctx).Online(s.Now, nil).NewProject(ctx, in.Name, "", true)
 		if err != nil {
 			return nil, ProjectWriteOutput{}, err
 		}
-		return nil, localProjectOutput(r.GID()), nil
+		return nil, s.localProjectOutput(r.GID()), nil
 	}
 	syncer, err := s.asana(ctx)
 	if err != nil {
-		return nil, ProjectWriteOutput{}, fmt.Errorf("Asana に接続できないため作れません: %w", err)
+		return nil, ProjectWriteOutput{}, i18n.Errorf(tCannotConnect, tCannotCreate.In(s.Lang), err)
 	}
 	team, err := s.query().TeamForNewProject(ctx, in.Team)
 	if err != nil {
@@ -229,7 +229,7 @@ func (s *Server) updateProject(ctx context.Context, _ *mcp.CallToolRequest, in U
 		return s.updateDeskProject(ctx, gid, in)
 	}
 	if in.Name != nil {
-		return nil, ProjectWriteOutput{}, errors.New("name: an Asana project's name cannot be changed here (only a local-only project's)")
+		return nil, ProjectWriteOutput{}, i18n.Errorf(tErrProjectName)
 	}
 	add, err := s.query().ResolveUsers(ctx, in.AddMembers)
 	if err != nil {
@@ -246,7 +246,7 @@ func (s *Server) updateProject(ctx context.Context, _ *mcp.CallToolRequest, in U
 	}
 	members := len(add)+len(remove) > 0
 	if !members && in.Archived == nil && fields.Count() == 0 {
-		return nil, ProjectWriteOutput{}, errors.New("nothing to update: pass notes, owner, start_on, due_on, color, archived, add_members or remove_members")
+		return nil, ProjectWriteOutput{}, i18n.Errorf(tErrProjectNothing)
 	}
 	if fields.Count() > 0 {
 		// Queued first (it works offline), then sent with the other changes.
@@ -261,10 +261,9 @@ func (s *Server) updateProject(ctx context.Context, _ *mcp.CallToolRequest, in U
 	syncer, err := s.asana(ctx)
 	if err != nil {
 		if fields.Count() > 0 {
-			return nil, ProjectWriteOutput{}, fmt.Errorf("the fields were saved locally and will be sent on the next sync, "+
-				"but archiving / members need Asana, which cannot be reached: %w", err)
+			return nil, ProjectWriteOutput{}, i18n.Errorf(tErrProjectFieldsSaved, err)
 		}
-		return nil, ProjectWriteOutput{}, fmt.Errorf("Asana に接続できないため変更できません: %w", err)
+		return nil, ProjectWriteOutput{}, i18n.Errorf(tCannotConnect, tCannotChange.In(s.Lang), err)
 	}
 	online := s.usecases(ctx).Online(s.Now, syncer)
 	type step struct {
@@ -290,7 +289,7 @@ func (s *Server) updateProject(ctx context.Context, _ *mcp.CallToolRequest, in U
 	for i, st := range steps {
 		if err := st.run(); err != nil {
 			if i > 0 {
-				return nil, ProjectWriteOutput{}, fmt.Errorf("%s was applied, but %s failed: %w", steps[0].name, st.name, err)
+				return nil, ProjectWriteOutput{}, i18n.Errorf(tErrProjectStepFailed, steps[0].name, st.name, err)
 			}
 			return nil, ProjectWriteOutput{}, err
 		}

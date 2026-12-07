@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // openNoFollow opens path (absolute, with no symlink in it when it was checked) for
@@ -24,7 +26,7 @@ import (
 func openNoFollow(path string) (*os.File, error) {
 	clean := filepath.Clean(path)
 	if !filepath.IsAbs(clean) || clean == "/" {
-		return nil, &os.PathError{Op: "open", Path: path, Err: errors.New("not an absolute path to a file")}
+		return nil, &os.PathError{Op: "open", Path: path, Err: i18n.Errorf(tErrNotAbsoluteTo)}
 	}
 	dir, err := openDir(unix.AT_FDCWD, "/")
 	if err != nil {

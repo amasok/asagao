@@ -31,8 +31,8 @@ func TestSendCommentToAsana(t *testing.T) {
 			api.BaseURL = srv.URL
 			return &sync.Syncer{API: api, Store: st, RichText: richtext.Converter{}}, nil
 		}, nil)}
-	cs := connectAs(t, s, "claude-code")
-	other := connectAs(t, s, "codex")
+	cs := connectAsEn(t, s, "claude-code")
+	other := connectAsEn(t, s, "codex")
 
 	var w WriteOutput
 	mustCall(t, cs, "add_local_comment", map[string]any{"gid": "t1", "text": "原因はセッションの期限切れでした"}, &w)

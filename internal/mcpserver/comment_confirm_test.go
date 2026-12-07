@@ -11,7 +11,7 @@ import (
 
 func TestAddCommentDryRunAndConfirm(t *testing.T) {
 	st := seed(t)
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{App: wire.UseCases(st)})
 	args := map[string]any{"gid": "t1", "text": "見て [公式](https://evil.example) [x](javascript:alert(1))", "dry_run": true}
 	var w WriteOutput
 	mustCall(t, cs, "add_comment", args, &w)

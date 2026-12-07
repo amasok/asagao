@@ -81,7 +81,7 @@ func TestDeskCreateOfflineWithoutLogin(t *testing.T) {
 	path := deskCLIEnv(t)
 	out, _ := mustRun(t, "--json", "project", "create", "ブログ下書き", "--local-only")
 	p := decode[projectWriteResult](t, out)
-	if !gid.IsDesk(p.ProjectGID) || !p.LocalOnly || p.Sent || p.Note != noteLocalOnly {
+	if !gid.IsDesk(p.ProjectGID) || !p.LocalOnly || p.Sent || p.Note != tNoteLocalOnly.In(i18n.Ja) {
 		t.Fatalf("project create --local-only = %+v", p)
 	}
 	text, _ := mustRun(t, "project", "create", "旅行の下調べ", "--local-only")
@@ -287,7 +287,7 @@ func TestDeskExistingCommands(t *testing.T) {
 		t.Helper()
 		out, _ := mustRun(t, append([]string{"--json"}, args...)...)
 		w := decode[writeResult](t, out)
-		if !w.LocalOnly || w.Sent || w.Note != noteLocalOnly {
+		if !w.LocalOnly || w.Sent || w.Note != tNoteLocalOnly.In(i18n.Ja) {
 			t.Errorf("%v = %+v, want local_only and not sent", args, w)
 		}
 		return out

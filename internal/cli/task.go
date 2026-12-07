@@ -481,7 +481,7 @@ func (a *app) taskShowCmd() *cobra.Command {
 						return err
 					}
 					rd.Tasks(local.Subtasks) // their local values of people fields
-					return a.printJSON(withLocal(&readmodel.TaskDetail{TaskSummary: readmodel.TaskSummary{GID: args[0], Name: local.Name}}, nil, local))
+					return a.printJSON(withLocal(&readmodel.TaskDetail{TaskSummary: readmodel.TaskSummary{GID: args[0], Name: local.Name}}, nil, local, a.lang))
 				}
 				fmt.Fprintf(cmd.OutOrStdout(), "%s  (%s)\n", desk.OneLine(local.Name), args[0])
 				printAnchored(cmd.OutOrStdout(), a.lang, local)
@@ -518,7 +518,7 @@ func (a *app) taskShowCmd() *cobra.Command {
 						ps = pullSummaries(pulls.Pulls)
 						rd.Pulls(ps)
 					}
-					return a.printJSON(withLocal(d, ps, local))
+					return a.printJSON(withLocal(d, ps, local, a.lang))
 				}
 				if len(pulls.Pulls) == 0 {
 					return a.printJSON(d)
@@ -634,7 +634,7 @@ func printTaskTable(w io.Writer, l i18n.Lang, tasks []readmodel.TaskSummary) {
 		printTable(w, taskRows(l, tasks))
 	}
 	fmt.Fprintf(w, "\n%s\n", tTaskCount.N(l, len(tasks), len(tasks)))
-	printGitHubFetched(w, tasks, time.Now())
+	printGitHubFetched(w, l, tasks, time.Now())
 }
 
 // printTaskTree prints task list --include-subtasks: each subtask indented by how far it
@@ -722,7 +722,7 @@ func taskRows(l i18n.Lang, tasks []readmodel.TaskSummary) [][]string {
 			where = t.ProjectName
 		}
 		if t.GitHub != nil { // an item of a GitHub Project
-			name, where, tags = githubItemName(t), githubMark+" "+t.GitHub.Project.Spec, githubPeople(t.GitHub)
+			name, where, tags = githubItemName(l, t), githubMark+" "+t.GitHub.Project.Spec, githubPeople(t.GitHub)
 		}
 		row := []string{checkbox(t.Completed), formatDue(l, t), name, where, tags, t.GID}
 		if marked { // a column of its own, only when there are local-only tasks: Asana's lists are as they were

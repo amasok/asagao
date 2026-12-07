@@ -41,7 +41,7 @@ var (
 )
 
 // commentConfirmUsage is --confirm's help (the help is in English, as every flag's).
-const commentConfirmUsage = "The confirmation token (\"確認札\") --dry-run printed: write only while the comment is as checked"
+var commentConfirmUsage = "The confirmation token (" + quoteBoth(tHelpConfirmToken) + ") --dry-run printed: write only while the comment is as checked"
 
 // readCommentConfirm reads --confirm (told apart from not given by Changed, so that an
 // empty one is refused): nil when it is not given.
@@ -104,8 +104,7 @@ func (a *app) commentWrite(cmd *cobra.Command, st *Local, op usecase.CommentOp) 
 
 // printCommentPlan prints a comment's dry run: the task, the text, its links and mentions,
 // who is notified and the confirm token.
-func printCommentPlan(w io.Writer, p *usecase.CommentPlan, confirm string) {
-	l := i18n.Default()
+func printCommentPlan(w io.Writer, l i18n.Lang, p *usecase.CommentPlan, confirm string) {
 	task := p.TaskName
 	if len(p.Projects) > 0 {
 		task += " (" + strings.Join(p.Projects, ", ") + ")"

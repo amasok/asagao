@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/config"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/sync"
 )
 
@@ -103,7 +104,7 @@ func TestAccountChangedMessage(t *testing.T) {
 	st := createStore(t)
 	_, _ = createTaskGID(ctx, localFor(st), createOpts{name: "a"}, time.Now())
 	_, _ = createTaskGID(ctx, localFor(st), createOpts{name: "b"}, time.Now())
-	err := accountChanged(ctx, localFor(st))
+	err := accountChanged(ctx, i18n.Ja, localFor(st))
 	if !errors.Is(err, sync.ErrAccountChanged) || !strings.Contains(err.Error(), "2 件") || !strings.Contains(err.Error(), "asagao reset") {
 		t.Fatalf("err = %v", err)
 	}

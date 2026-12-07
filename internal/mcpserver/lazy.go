@@ -2,9 +2,9 @@ package mcpserver
 
 import (
 	"context"
-	"fmt"
 	"time"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -41,15 +41,14 @@ func (s *Server) openProject(ctx context.Context, gid string) (string, *readmode
 	if err == nil && state == readmodel.TasksAll {
 		return "", fetched
 	}
-	what := "this project's tasks are"
+	missing, unfetchable := tNoteProjectTasksUnfetched, tNoteProjectTasksUnfetchable
 	if state == readmodel.TasksOpen {
-		what = "this project's completed tasks are"
+		missing, unfetchable = tNoteProjectDoneUnfetched, tNoteProjectDoneUnfetchable
 	}
 	if err != nil {
-		return fmt.Sprintf("%s not in the local cache yet and could not be fetched now (%v); the next sync fetches them. "+
-			"Only tasks cached otherwise (e.g. the user's own) are listed.", what, err), fetched
+		return unfetchable.F(s.Lang, i18n.Message(s.Lang, err)), fetched
 	}
-	return what + " not in the local cache yet; the next sync fetches them.", fetched
+	return missing.In(s.Lang), fetched
 }
 
 // unfetchedNote says how many projects a search of the cache did not look in.
@@ -58,6 +57,5 @@ func (s *Server) unfetchedNote(ctx context.Context) string {
 	if err != nil || n == 0 {
 		return ""
 	}
-	return fmt.Sprintf("%d of the user's projects are not cached yet (their tasks are fetched once a project is opened, "+
-		"e.g. by list_tasks with that project), so they were not searched; remote=true searches Asana too.", n)
+	return tNoteUnfetchedProjects.F(s.Lang, n)
 }

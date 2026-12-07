@@ -2,7 +2,6 @@ package mcpserver
 
 import (
 	"context"
-	"errors"
 	"slices"
 	stdsync "sync"
 	"time"
@@ -10,6 +9,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // The pull requests of GitHub linked to tasks (Issue #104, design 7 章 MCP):
@@ -22,7 +22,7 @@ import (
 // server process.
 const linkCallsPerHour = 60
 
-var errLinkCalls = errors.New("1 時間に結べる回数を超えました (link_pull_request と unlink_pull_request は合わせて 1 時間に 60 回までです)")
+var errLinkCalls = i18n.Errorf(tLinkCalls)
 
 // callWindow counts calls in the last hour.
 type callWindow struct {

@@ -2,10 +2,10 @@ package cli
 
 import (
 	"context"
-	"errors"
 
 	"github.com/spf13/cobra"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -21,7 +21,7 @@ func (a *app) registerRedact(cmd *cobra.Command) {
 // checkRedact refuses --redact with an output that is not JSON (output: --output's value).
 func (a *app) checkRedact(output string) error {
 	if a.redact && !a.json && output == "" {
-		return errors.New("--redact は --json か --output と一緒に使ってください")
+		return i18n.Errorf(tRedactWith)
 	}
 	return nil
 }

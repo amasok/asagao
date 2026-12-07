@@ -23,7 +23,7 @@
 1. 環境変数 ASAGAO_LANG     ja / en (ほかの値は無視して次へ)
 2. config.toml [ui] language   "ja" / "en" / "auto" ("" は auto)
 3. LC_ALL → LC_MESSAGES → LANG  空でない最初の 1 つ
-   ja・ja_JP.UTF-8・ja-JP のように ja で始まれば日本語、それ以外 (C・POSIX・en_US など) は英語
+   ja・ja_JP.UTF-8・ja-JP のように言語の部分 (_・-・.・@ の前) が ja なら日本語、それ以外 (C・POSIX・en_US・jam_JM など) は英語
 4. どれもない               英語
 ```
 
@@ -130,7 +130,7 @@ func Message(l Lang, err error) string   // 入り口が使う
 
 | もの | 扱い |
 |---|---|
-| TUI の文言、CLI の人向けの出力、MCP の結果のメモ (`Note`。構造化した結果の項目だが人向けの文なので例外として訳す) とエラー、`ui/format` の表示名、domain・app・readmodel・adapter (store・sync・ghsync・agentask・config・privfile・auth・richtext ほか) のエラーと表示の文 | 訳す |
+| TUI の文言、CLI の人向けの出力、MCP の結果のメモ (`Note`) と JSON の中の人向けの文 (`description`・`placed`・`note`) (構造化した結果の項目だが人向けの文なので例外として訳す) とエラー、`ui/format` の表示名、domain・app・readmodel・adapter (store・sync・ghsync・agentask・config・privfile・auth・richtext ほか) のエラーと表示の文 | 訳す |
 | `app` の `AskText` (エージェントに渡す、まとめた文章の見出し) | 訳す (答えの言語がそろう) |
 | Asana・GitHub のデータ、手元のデータ (desk のタスク名・コメント) | 訳さない |
 | 手元のプロジェクトの名前「作業メモ」(`desk.DefaultProjectName`) | 作られた後はデータ。作るときの名前は 10 章 2 |
@@ -141,7 +141,7 @@ func Message(l Lang, err error) string   // 入り口が使う
 | 設定のエラー (`config.validate`)・ログ | 英語のまま |
 | 開発者の道具 (`scripts/realcheck`・`scripts/demodata`・`scripts/hooks`) | 訳さない |
 
-例外の表 (英語にも日本語が入ってよいもの、リテラルを書いてよいもの) は `internal/archtest/texts_test.go` に置き、データの名前 (`作業メモ`・`自分`・`担当者`・`のコピー`、JSON の値の伏せた人の役 `フォロワー`・`書いた人`・`作成者`・`レビュアー` と数の `" 人"`) と入力の語 (`完了`・`未完了`・編集できる画像の `画像`) だけを入れる。
+例外の表 (英語にも日本語が入ってよいもの、リテラルを書いてよいもの) は `internal/archtest/texts_test.go` に置き、データの名前 (`作業メモ`・`自分`・`担当者`・`のコピー`、JSON の値の伏せた人の役 `フォロワー`・`書いた人`・`作成者`・`レビュアー` と数の `" 人"`、道具の説明が挙げる期日の項目名 `期日`・`締め切り`) と入力の語 (`完了`・`未完了`・編集できる画像の `画像`) だけを入れる。
 
 MCP の結果の文も、TUI・CLI と同じ言語に従う (TUI・CLI・MCP をそろえる)。MCP を `LANG` のない GUI のアプリから起こすと英語になるが、読むのはエージェントなので困らない。日本語にしたい人は `[ui] language = "ja"` か `ASAGAO_LANG`。
 

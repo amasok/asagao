@@ -3,10 +3,12 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/spf13/cobra"
 )
 
@@ -35,6 +37,108 @@ func TestDocsCommandsExist(t *testing.T) {
 		files = append(files, m...)
 	}
 	checkDocs(t, func() *cobra.Command { return NewRoot(Wiring{}) }, files, docsSkip)
+}
+
+// englishDocsJapanese are the only Japanese words the English documents (docs/en/*.md and
+// README.md) may have (design.md 8 章): names of data and values that are the same in
+// either display language, and the link to the Japanese documents. The screens are quoted
+// as the English display shows them.
+var englishDocsJapanese = map[string]string{
+	// Only quoted: the screens' "⌂ Work notes" written as "⌂ 作業メモ" is caught.
+	"\"作業メモ\"":            "the name of the local project for work notes when it was made in Japanese (data)",
+	"`作業メモ`":              "the same name, as setup.md writes it",
+	"自分":                  "redact's role words: values of the JSON, the same in either language (design.md 10.4)",
+	"担当者":                 "redact's role words",
+	"フォロワー":               "redact's role words",
+	"書いた人":                "redact's role words",
+	"作成者":                 "redact's role words",
+	"レビュアー":               "redact's role words",
+	"2 人":                 "redact's count of people",
+	"画像":                  "the alt text of an image in the editable Markdown (![画像](asana:…)), the same in either language",
+	"期日":                  "a name of a GitHub Project's due date field that asagao reads (data)",
+	"締め切り":                "a name of a GitHub Project's due date field that asagao reads (data)",
+	"今日":                  "a relative date quick add reads in either language (input)",
+	"明日":                  "a relative date quick add reads in either language (input)",
+	"明後日":                 "a relative date quick add reads in either language (input)",
+	"昨日":                  "a relative date quick add reads in either language (input)",
+	"`＠`":                 "the full-width sign quick add reads (input)",
+	"`＃`":                 "the full-width sign quick add reads (input)",
+	"⌂ 手元の会話":             "agent-guide's text, which names the screens' words in both languages (quoteBoth)",
+	"\"札\"":               "agent-guide's text, which names the screens' words in both languages (quoteBoth)",
+	"Done、https":          "github.md: a PR field value written after a Japanese comma, which is not read (data)",
+	"\"、\"":               "github.md: the Japanese comma of that example",
+	"Done　https":          "github.md: a PR field value after a full-width space, which is not read (data)",
+	"[日本語](README.ja.md)": "README.md: the link to the Japanese README",
+}
+
+func TestEnglishDocsHaveNoJapanese(t *testing.T) {
+	root := filepath.Join("..", "..")
+	files, err := filepath.Glob(filepath.Join(root, "docs", "en", "*.md"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no English documents found (%v)", err)
+	}
+	files = append(files, filepath.Join(root, "README.md"))
+	used := map[string]bool{}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range japaneseInEnglishDoc(string(b), englishDocsJapanese, used) {
+			t.Errorf("%s:%s", filepath.ToSlash(f), p)
+		}
+	}
+	for w := range englishDocsJapanese {
+		if !used[w] {
+			t.Errorf("englishDocsJapanese %q is in no English document: take it out of the table", w)
+		}
+	}
+}
+
+// The check finds Japanese outside the table, and only there.
+func TestEnglishDocsCheckCatches(t *testing.T) {
+	allowed := map[string]string{"\"作業メモ\"": "data"}
+	for _, doc := range []string{
+		"Choose \"今すぐ同期\" (Sync now).\n",
+		"The `[未完了]` filter\n",
+		"Opens \"作業メモ\" and \"手元\".\n",
+		"full-width　space\n",
+		"| `⌂ 作業メモ  4` |\n", // the screen's name, not the quoted data name
+		"| `⌂ 作業メモ — Asana には送りません` |\n",
+	} {
+		if got := japaneseInEnglishDoc(doc, allowed, map[string]bool{}); len(got) == 0 {
+			t.Errorf("no Japanese found in %q", doc)
+		}
+	}
+	used := map[string]bool{}
+	if got := japaneseInEnglishDoc("The local project \"作業メモ\" or \"Work notes\".\n", allowed, used); len(got) != 0 || !used["\"作業メモ\""] {
+		t.Errorf("the allowed word was not allowed: %v %v", got, used)
+	}
+}
+
+// japaneseInEnglishDoc is the lines of doc ("<line>: <text>") with Japanese once the
+// allowed words are taken out (the longest first); the allowed words it took out go in
+// used.
+func japaneseInEnglishDoc(doc string, allowed map[string]string, used map[string]bool) []string {
+	words := make([]string, 0, len(allowed))
+	for w := range allowed {
+		words = append(words, w)
+	}
+	sort.Slice(words, func(i, j int) bool { return len(words[i]) > len(words[j]) })
+	var problems []string
+	for i, line := range strings.Split(doc, "\n") {
+		rest := line
+		for _, w := range words {
+			if strings.Contains(rest, w) {
+				used[w] = true
+				rest = strings.ReplaceAll(rest, w, "")
+			}
+		}
+		if i18n.HasJapanese(rest) {
+			problems = append(problems, strconv.Itoa(i+1)+": "+line)
+		}
+	}
+	return problems
 }
 
 // The check fails on what it is there to catch: a command that is not there, at the top

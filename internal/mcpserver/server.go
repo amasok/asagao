@@ -11,7 +11,6 @@ package mcpserver
 
 import (
 	"context"
-	"fmt"
 	stdsync "sync"
 	"sync/atomic"
 	"time"
@@ -221,16 +220,15 @@ func (s *Server) sync(ctx context.Context, _ *mcp.CallToolRequest, in SyncInput)
 	var err error
 	if out.Result, err = remote.Sync(ctx, readmodel.SyncOptions{ForceFull: in.Full}); err != nil {
 		if help := remote.Help(err); help != "" {
-			return nil, out, fmt.Errorf("sync failed: not logged in to Asana. Tell the user to log in again (they must run it in a terminal): %s", help)
+			return nil, out, i18n.Errorf(tErrSyncNotLoggedIn, help)
 		}
 		if isErr(err, readmodel.ErrAccountChanged) {
-			return nil, out, fmt.Errorf("sync stopped: %s", s.accountChangedNote(ctx))
+			return nil, out, i18n.Errorf(tErrSyncStopped, s.accountChangedNote(ctx))
 		}
 		if !isErr(err, readmodel.ErrPushBusy) {
 			return nil, out, err
 		}
-		out.Note = "another asagao process (the TUI, the CLI or another MCP server) is syncing right now, so nothing was done; " +
-			"queued changes are sent by that process. Try again in a moment if you need fresh data."
+		out.Note = tNoteSyncBusy.In(s.Lang)
 	}
 	out.Status, err = s.status(ctx)
 	return nil, out, err
@@ -240,11 +238,7 @@ func (s *Server) sync(ctx context.Context, _ *mcp.CallToolRequest, in SyncInput)
 // the user (TUI or CLI): this server never deletes local data.
 func (s *Server) accountChangedNote(ctx context.Context) string {
 	n, _ := s.query().UnsentCount(ctx)
-	return fmt.Sprintf("the Asana account now logged in is not the one this local data was synced with, so syncing is stopped "+
-		"(%d unsent change(s) from the previous account). Tell the user, and let them choose: log in again with the previous "+
-		"account (`asagao auth login`) to send the changes, or reset the local data to use the new account "+
-		"(`asagao reset`, or \"ローカルデータを初期化\" in the TUI menu; unsent changes are backed up to a JSON file first). "+
-		"This MCP server cannot reset. (%s)", n, format.AccountChangedHelp(s.Lang, n, "asagao reset"))
+	return tNoteAccountChanged.F(s.Lang, n, tResetMenu.In(s.Lang), format.AccountChangedHelp(s.Lang, n, "asagao reset"))
 }
 
 // push sends the outbox now, after a write to task taskGID ("" for none). A failure is
@@ -258,7 +252,7 @@ func (s *Server) push(ctx context.Context, taskGID string) WriteOutput {
 // computer, that it does; else the push right away of what the use case queued.
 func (s *Server) written(ctx context.Context, r app.WriteResult, taskGID string) WriteOutput {
 	if r.LocalOnly() {
-		return localOnlyOutput(taskGID)
+		return s.localOnlyOutput(taskGID)
 	}
 	return s.push(ctx, taskGID)
 }
@@ -293,44 +287,41 @@ func (s *Server) pushReport(ctx context.Context, t app.PushTarget) (WriteOutput,
 			}
 		}
 		if n > changed {
-			out.Note = fmt.Sprintf("%d change(s) to items deleted in Asana were discarded; ", n-changed)
+			out.Note = tNoteDiscardedDeleted.F(s.Lang, n-changed)
 		}
 		if changed > 0 {
-			out.Note += fmt.Sprintf("%d confirmed custom field change(s) were discarded: the value in Asana changed after the dry run; ", changed)
+			out.Note += tNoteDiscardedConfirmed.F(s.Lang, changed)
 		}
 	}
 	switch rep.Outcome {
 	case app.PushNotLoggedIn:
-		out.Note += "saved locally but NOT sent: not logged in to Asana. Tell the user to log in (in a terminal); " +
-			"the change is sent by the next sync after that: " + rep.LoginHelp
+		out.Note += tNotePushNotLoggedIn.F(s.Lang, rep.LoginHelp)
 	case app.PushNotConnected:
-		out.Note += "saved locally; will be sent to Asana on the next sync (" + rep.Err.Error() + ")"
+		out.Note += tNotePushNotConnected.F(s.Lang, i18n.Message(s.Lang, rep.Err))
 	case app.PushAccountChanged:
-		out.Note += "saved locally but NOT sent: " + s.accountChangedNote(ctx)
+		out.Note += tNotePushNotSent.F(s.Lang, s.accountChangedNote(ctx))
 	case app.PushLoginRejected:
-		out.Note += "saved locally but NOT sent: Asana rejected the login token. Tell the user to log in again (in a terminal); " +
-			"the change is sent by the next sync after that: " + rep.LoginHelp
+		out.Note += tNotePushLoginRejected.F(s.Lang, rep.LoginHelp)
 	case app.PushBusy:
-		out.Note += "saved locally; another asagao process is sending the outbox right now and will send this change too"
+		out.Note += tNotePushBusy.In(s.Lang)
 	case app.PushOffline:
-		out.Note += "saved locally; Asana could not be reached, will be sent to Asana on the next sync (" + rep.Err.Error() + ")"
+		out.Note += tNotePushOffline.F(s.Lang, i18n.Message(s.Lang, rep.Err))
 	case app.PushInboxReadOnly:
-		out.Note += "Asana refused to mark notifications read / unread, so the change was undone: " + readmodel.InboxReadOnlyMessage(s.Lang, s.AuthScopes)
+		out.Note += tNotePushInboxReadOnly.F(s.Lang, readmodel.InboxReadOnlyMessage(s.Lang, s.AuthScopes))
 	case app.PushIncomplete:
 		res := rep.Result
 		if res.Conflicts > 0 || res.Failed > 0 {
-			out.Note += fmt.Sprintf("%d conflict(s) / %d failure(s) in the outbox; see sync_status", res.Conflicts, res.Failed)
+			out.Note += tNotePushConflicts.F(s.Lang, res.Conflicts, res.Failed)
 		} else {
-			out.Note += fmt.Sprintf("%d change(s) still queued (offline, waiting or to be checked in Asana); "+
-				"they will be sent on the next sync, see sync_status", res.Remaining)
+			out.Note += tNotePushRemaining.F(s.Lang, res.Remaining)
 		}
 	}
 	switch {
 	case rep.Dropped && rep.BeforeChanged:
 		out.Sent = false
-		out.Note += noteBeforeChanged
+		out.Note += tNoteBeforeChanged.In(s.Lang)
 	case rep.Dropped && rep.Outcome == app.PushSent:
-		out.Note += "this change was discarded: what it changes was deleted in Asana"
+		out.Note += tNoteDroppedDeleted.In(s.Lang)
 	}
 	return out, rep
 }
@@ -374,12 +365,12 @@ func (s *Server) takeGitHubResend(ctx context.Context, id int64, action app.Reso
 	now := s.Now()
 	if op.Kind == outbox.KindGitHubSetField {
 		if !s.githubFieldWrites.take(now, githubFieldWritesPerHour) {
-			return giveBack, fmt.Errorf("1 時間に GitHub に書ける回数 (%d) を超えました。あとでやり直してください", githubFieldWritesPerHour)
+			return giveBack, i18n.Errorf(tGitHubWritesHour, githubFieldWritesPerHour)
 		}
 		return func() { s.githubFieldWrites.giveBack(now) }, nil
 	}
 	if !s.githubSends.take(now, githubSendsPerHour) {
-		return giveBack, fmt.Errorf("1 時間に GitHub に送れる回数 (%d) を超えました。あとでやり直してください", githubSendsPerHour)
+		return giveBack, i18n.Errorf(tGitHubSendsHour, githubSendsPerHour)
 	}
 	return func() { s.githubSends.giveBack(now) }, nil
 }
@@ -404,10 +395,10 @@ func (s *Server) resolveOutbox(ctx context.Context, _ *mcp.CallToolRequest, in R
 	if r.Push {
 		return nil, s.push(ctx, r.Op.TaskGID), nil
 	}
-	out := WriteOutput{TaskGID: r.Op.TaskGID, Sent: true, Note: "local change dropped"}
+	out := WriteOutput{TaskGID: r.Op.TaskGID, Sent: true, Note: tNoteLocalDropped.In(s.Lang)}
 	if r.RefreshGID != "" {
 		if err := s.fetchDetails(ctx, r.RefreshGID); err != nil {
-			out.Note += "; Asana's values will be loaded on the next sync (" + err.Error() + ")"
+			out.Note += tNoteLoadNextSync.F(s.Lang, i18n.Message(s.Lang, err))
 		}
 	}
 	return nil, out, nil

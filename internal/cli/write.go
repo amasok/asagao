@@ -157,7 +157,7 @@ func (a *app) taskCreateCmd() *cobra.Command {
 		Short: "Create a task (in the project of .asana.json when --project is not given, or else assigned to you)",
 		Long: "Create a task. Without --project it goes to the project of .asana.json, or else it is assigned to you.\n\n" +
 			"With --local-only it is a local-only task that is never sent to Asana (its gid is desk:…). It can be created offline and without logging in.\n" +
-			"--project then looks in the local projects first; without --project the task goes to the local project \"作業メモ\" (work notes). The project of .asana.json is not used.\n" +
+			"--project then looks in the local projects first; without --project the task goes to the local project \"作業メモ\" or \"Work notes\". The project of .asana.json is not used.\n" +
 			"With a local task (desk:…) as --parent, the task is a local subtask even without --local-only.",
 		Example: `  asagao task create "Buy milk" --due tomorrow
   asagao task create "Buy a sofa" --project Home --section Furniture
@@ -221,7 +221,7 @@ func (a *app) taskCreateCmd() *cobra.Command {
 	cmd.Flags().StringVar(&o.notes, "notes", "", "Description (Markdown)")
 	cmd.Flags().StringVar(&o.parent, "parent", "", "Parent task gid (create it as a subtask)")
 	cmd.Flags().BoolVar(&quick, "quick", false, "Read @assignee, a due date and #tags at the end of the name (e.g. Buy milk @me tomorrow #shopping)")
-	cmd.Flags().BoolVar(&o.localOnly, "local-only", false, "Create a local-only task that is never sent to Asana (--project looks in the local projects first, or else keeps it local in an Asana project, by gid or exact name; \"作業メモ\" (work notes) when omitted)")
+	cmd.Flags().BoolVar(&o.localOnly, "local-only", false, "Create a local-only task that is never sent to Asana (--project looks in the local projects first, or else keeps it local in an Asana project, by gid or exact name; \"作業メモ\" or \"Work notes\" when omitted)")
 	return a.addDryRunFlag(cmd)
 }
 
@@ -322,7 +322,7 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 			gid, err := copies.Duplicate(cmd.Context(), args[0], name)
 			return writeResult{TaskGID: gid}, tDuplicated.In(a.lang), err
 		})
-	duplicate.Flags().String("name", "", "Name of the copy (default: \"<name> のコピー\" (copy of <name>))")
+	duplicate.Flags().String("name", "", "Name of the copy (default: \"<name> のコピー\" or \"Copy of <name>\", by the display language)")
 
 	attach := a.writeCommand("attach <gid> <file>", "Attach a file (up to 100MB)", cobra.ExactArgs(2),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
@@ -412,7 +412,7 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 	field.Flags().Bool("add-option", false, "For a select field, add the option if it is not there and set it (only an option with exactly the same name counts as existing)")
 	field.Flags().String("append", "", "For a text field, add the value after a space or, with --separator newline, a line break (nothing if it is there already; added to Asana's value when sent)")
 	field.Flags().String("separator", "space", "With --append: what goes between the value and the text, space or newline (one per line)")
-	field.Flags().String("confirm", "", "The confirmation token (\"確認札\") --dry-run printed: write only if the before and after are still as checked, and do not send if Asana's value has changed")
+	field.Flags().String("confirm", "", "The confirmation token ("+quoteBoth(tHelpConfirmToken)+") --dry-run printed: write only if the before and after are still as checked, and do not send if Asana's value has changed")
 	field.Long = field.Short + ".\n\n" + requireConfirmHelp
 	field.Example = `  asagao task field 1203455468597469 Priority High
   asagao task field 1203455468597469 Estimate 3.5
@@ -753,7 +753,7 @@ func (a *app) outboxCmd() *cobra.Command {
 			if a.json {
 				return a.printJSON(ops)
 			}
-			takeDiscards(cmd.Context(), st, cmd.OutOrStdout(), true)
+			a.takeDiscards(cmd.Context(), st, cmd.OutOrStdout(), true)
 			if len(ops) == 0 {
 				fmt.Fprintln(cmd.OutOrStdout(), tOutboxNone.In(a.lang))
 				return nil
@@ -808,7 +808,7 @@ func (a *app) outboxCmd() *cobra.Command {
 				return nil
 			}
 			for _, d := range ds {
-				printDiscard(cmd.OutOrStdout(), d)
+				printDiscard(cmd.OutOrStdout(), a.lang, d)
 			}
 			return nil
 		},
@@ -835,17 +835,17 @@ func (a *app) resolve(ctx context.Context, st *Local, out io.Writer, id int64, a
 	}
 	if r.Push && usecase.OnGitHub(r.Op.TaskGID) { // a GitHub change goes to GitHub (#106)
 		note := a.pushGitHub(ctx, st)
-		takeDiscards(ctx, st, out, true)
+		a.takeDiscards(ctx, st, out, true)
 		return fmt.Sprintf("#%d: %s", id, note), nil
 	}
 	if r.Push {
 		rep := a.pushUseCase(st).Run(ctx, a.pushConnect(st), usecase.PushTarget{TaskGIDs: []string{r.Op.TaskGID}})
-		rep.Drop(takeDiscards(ctx, st, out, true))
+		rep.Drop(a.takeDiscards(ctx, st, out, true))
 		switch {
 		case rep.Outcome == usecase.PushInboxReadOnly:
 			return tResolveRefused.F(a.lang, id, readmodel.InboxReadOnlyMessage(a.lang, a.cfg.Auth.Scopes)), nil
 		case rep.Outcome == usecase.PushAccountChanged:
-			return tResolveAccount.F(a.lang, id, i18n.Message(a.lang, accountChanged(ctx, st))), nil
+			return tResolveAccount.F(a.lang, id, i18n.Message(a.lang, accountChanged(ctx, a.lang, st))), nil
 		case rep.Dropped:
 			return tResolveDropped.F(a.lang, id), nil
 		case rep.Outcome == usecase.PushBusy:

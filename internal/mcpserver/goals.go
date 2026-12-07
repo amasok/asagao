@@ -8,6 +8,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -80,7 +81,7 @@ func (s *Server) refresh(ctx context.Context, f func(app.AsanaOnline) error) str
 		return ""
 	}
 	if err := f(syncer); err != nil {
-		return "from the local cache: " + err.Error()
+		return tNoteFromCache.F(s.Lang, i18n.Message(s.Lang, err))
 	}
 	return ""
 }
@@ -94,7 +95,7 @@ func (s *Server) listGoals(ctx context.Context, _ *mcp.CallToolRequest, in ListG
 	}
 	out.GoalList = *l
 	if len(l.Goals) == 0 && l.FetchedAt == "" && out.Note == "" {
-		out.Note = "goals were not fetched yet (Asana could not be reached)"
+		out.Note = tNoteGoalsNotFetched.In(s.Lang)
 	}
 	return nil, out, nil
 }

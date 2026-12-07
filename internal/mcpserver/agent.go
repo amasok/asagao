@@ -53,7 +53,7 @@ func (s *Server) addAgentTools(srv *mcp.Server) {
 func (s *Server) askTaskPrompt(ctx context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
 	g := strings.TrimSpace(req.Params.Arguments["task"])
 	if g == "" {
-		return nil, errors.New("no task (the task's gid)")
+		return nil, errors.New(tErrNoTaskGID.In(s.Lang)) // (a prompt's error is not worded by addTool)
 	}
 	question := req.Params.Arguments["question"]
 	if _, err := app.AskQuestion(question); err != nil {

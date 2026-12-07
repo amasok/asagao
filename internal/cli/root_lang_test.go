@@ -65,7 +65,10 @@ func TestRootDecidesLanguage(t *testing.T) {
 		{"ASAGAO_LANG beats language ja", "ja", map[string]string{"ASAGAO_LANG": "en"}, i18n.En},
 		{"language en", "en", map[string]string{}, i18n.En},
 		{"language ja with LANG en", "ja", map[string]string{"LANG": "en_US.UTF-8"}, i18n.Ja},
-		{"auto stays Japanese for now", "auto", map[string]string{"LANG": "en_US.UTF-8"}, i18n.Ja},
+		{"auto follows LANG en", "auto", map[string]string{"LANG": "en_US.UTF-8"}, i18n.En},
+		{"auto follows LANG ja", "auto", map[string]string{"LANG": "ja_JP.UTF-8"}, i18n.Ja},
+		{"empty follows LC_ALL ja", "", map[string]string{"LC_ALL": "ja_JP.UTF-8", "LANG": "C"}, i18n.Ja},
+		{"auto with no locale is English", "auto", map[string]string{}, i18n.En},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

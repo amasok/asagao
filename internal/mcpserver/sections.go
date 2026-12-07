@@ -2,13 +2,13 @@ package mcpserver
 
 import (
 	"context"
-	"fmt"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/tag"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -72,7 +72,7 @@ func (s *Server) createSection(ctx context.Context, _ *mcp.CallToolRequest, in C
 		return nil, WriteOutput{}, err
 	}
 	if r.LocalOnly() {
-		out := localOnlyOutput("")
+		out := s.localOnlyOutput("")
 		out.SectionGID = r.GID()
 		return nil, out, nil
 	}
@@ -115,7 +115,7 @@ func (s *Server) updateTag(ctx context.Context, _ *mcp.CallToolRequest, in Updat
 		changes["color"] = c
 	}
 	if len(changes) == 0 {
-		return nil, WriteOutput{}, fmt.Errorf("name か color を指定してください")
+		return nil, WriteOutput{}, i18n.Errorf(tSectionNameColor)
 	}
 	if err := tags.UpdateHere(ctx, t.GID, changes); err != nil {
 		return nil, WriteOutput{}, err
@@ -143,7 +143,7 @@ func (s *Server) listMySections(ctx context.Context, _ *mcp.CallToolRequest, _ s
 	}
 	out := MySectionsOutput{Sections: secs}
 	if len(secs) == 0 {
-		out.Note = "the sections of My Tasks are not known (not synced yet, or not available on this plan)"
+		out.Note = tNoteMySectionsUnknown.In(s.Lang)
 	}
 	return nil, out, nil
 }

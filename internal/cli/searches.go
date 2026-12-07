@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	usecase "github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -49,12 +50,12 @@ func (a *app) searchesSaveCmd() *cobra.Command {
 			}
 			err = a.searches().Save(s, force)
 			if errors.Is(err, usecase.ErrSearchExists) {
-				return fmt.Errorf("%w（上書きするには --force）", err)
+				return i18n.Errorf(tSearchForce, err)
 			}
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "保存しました: %s\n", strings.TrimSpace(args[0]))
+			fmt.Fprintln(cmd.OutOrStdout(), tSearchSaved.F(a.lang, strings.TrimSpace(args[0])))
 			return nil
 		},
 	}
@@ -89,7 +90,7 @@ func (f *listFlags) savedSearch(cmd *cobra.Command, name, q string, open bool) (
 		}
 	}
 	if n > 1 {
-		return s, errors.New("--open・--completed・--all はどれか 1 つだけ指定してください")
+		return s, i18n.Errorf(tSearchOneOf)
 	}
 	return s, nil
 }
@@ -110,21 +111,21 @@ func (a *app) searchesListCmd() *cobra.Command {
 				}
 				return a.printJSON(ss)
 			}
-			printSearches(cmd.OutOrStdout(), ss)
+			printSearches(cmd.OutOrStdout(), a.lang, ss)
 			return nil
 		},
 	}
 }
 
-func printSearches(w io.Writer, ss []readmodel.SavedSearch) {
+func printSearches(w io.Writer, l i18n.Lang, ss []readmodel.SavedSearch) {
 	if len(ss) == 0 {
-		fmt.Fprintln(w, "保存した検索はありません（asagao searches save <名前> で保存）")
+		fmt.Fprintln(w, tSearchNone.In(l))
 		return
 	}
 	for _, s := range ss {
 		cond := strings.Join(s.Conditions(), " ")
 		if cond == "" {
-			cond = "（条件なし: 自分の未完了のタスク）"
+			cond = tSearchNoCond.In(l)
 		}
 		fmt.Fprintf(w, "%s\t%s\n", s.Name, cond)
 	}
@@ -140,7 +141,7 @@ func (a *app) searchesRmCmd() *cobra.Command {
 			if err := a.searches().Remove(args[0]); err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "削除しました: %s\n", args[0])
+			fmt.Fprintln(cmd.OutOrStdout(), tSearchDeleted.F(a.lang, args[0]))
 			return nil
 		},
 	}
@@ -160,7 +161,7 @@ func (a *app) searchesRunCmd() *cobra.Command {
 			}
 			if cmd.Flags().Changed("limit") {
 				if limit < 0 {
-					return errors.New("--limit: 0 以上を指定してください")
+					return i18n.Errorf(tSearchLimit)
 				}
 				s.Limit = limit
 			}

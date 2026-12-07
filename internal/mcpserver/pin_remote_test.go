@@ -154,7 +154,7 @@ func TestPinSyncAndGetTask(t *testing.T) {
 	srv := httptest.NewServer(f)
 	defer srv.Close()
 	s, made := pinServer(t, st, srv, false)
-	cs := connect(t, s)
+	cs := connectEn(t, s)
 
 	const emptyStatus = `  "conflicts": 0,
   "failed": 0,
@@ -284,7 +284,7 @@ func TestPinWritesAskTheAccountOnce(t *testing.T) {
 	srv := httptest.NewServer(f)
 	defer srv.Close()
 	s, made := pinServer(t, st, srv, false)
-	cs := connect(t, s)
+	cs := connectEn(t, s)
 	for _, g := range []string{"t1", "t2", "t3"} {
 		var w WriteOutput
 		mustCall(t, cs, "update_task", map[string]any{"gid": g, "completed": true}, &w)
@@ -344,7 +344,7 @@ func TestPinSendToAsana(t *testing.T) {
 	fake := newDeskAsana(t)
 	s := deskServer(t, st)
 	s.Remote = remoteFor(fake.syncer(st), nil)
-	cs := connectAs(t, s, "pin")
+	cs := connectAsEn(t, s, "pin")
 	var top WriteOutput
 	mustCall(t, cs, "create_task", map[string]any{"name": "家具を選ぶ", "local_only": true}, &top)
 	var sub WriteOutput

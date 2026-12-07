@@ -59,7 +59,7 @@ func (a *app) contextCmd() *cobra.Command {
 						Found bool `json:"found"`
 					}{})
 				}
-				fmt.Fprintln(cmd.OutOrStdout(), ".asana.json はありません（このフォルダから、リポジトリのルートまで）")
+				fmt.Fprintln(cmd.OutOrStdout(), tContextNone.In(a.lang))
 				return nil
 			}
 			ctx := cmd.Context()
@@ -75,33 +75,36 @@ func (a *app) contextCmd() *cobra.Command {
 					usecase.WorkContext
 				}{true, w})
 			}
-			printWorkContext(cmd.OutOrStdout(), w)
+			printWorkContext(cmd.OutOrStdout(), a.lang, w)
 			return nil
 		},
 	}
 }
 
-func printWorkContext(out io.Writer, w usecase.WorkContext) {
+func printWorkContext(out io.Writer, l i18n.Lang, w usecase.WorkContext) {
 	fmt.Fprintln(out, ".asana.json: "+w.Path)
 	ref := func(label string, r *usecase.ContextRef, extra string) {
 		switch {
 		case r == nil:
 			return
 		case r.Error != "":
-			fmt.Fprintf(out, "%s: %s（%s）\n", label, r.Value, r.Error)
+			fmt.Fprintln(out, tContextError.F(l, label, r.Value, r.Error))
 		case r.Name == "":
 			fmt.Fprintf(out, "%s: %s\n", label, r.GID)
 		default:
 			fmt.Fprintf(out, "%s: %s (%s)%s\n", label, r.Name, r.GID, extra)
 		}
 	}
-	ref("プロジェクト", w.Project, "")
-	ref("セクション", w.Section, "")
+	ref(tContextProject.In(l), w.Project, "")
+	ref(tContextSection.In(l), w.Section, "")
 	if w.Task != nil {
-		extra := map[bool]string{true: "  [完了]", false: "  [未完了]"}[w.Task.Completed]
-		if w.Task.DueOn != "" {
-			extra += "  期日 " + w.Task.DueOn
+		extra := "  " + tContextOpen.In(l)
+		if w.Task.Completed {
+			extra = "  " + tContextDone.In(l)
 		}
-		ref("タスク", &w.Task.ContextRef, extra)
+		if w.Task.DueOn != "" {
+			extra += "  " + tContextDue.F(l, w.Task.DueOn)
+		}
+		ref(tContextTask.In(l), &w.Task.ContextRef, extra)
 	}
 }

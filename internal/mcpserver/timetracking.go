@@ -2,12 +2,12 @@ package mcpserver
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -68,7 +68,7 @@ func (s *Server) addTimeTrackingWriteTools(srv *mcp.Server, write func(destructi
 func (s *Server) listTimeEntries(ctx context.Context, _ *mcp.CallToolRequest, in TimeEntriesInput) (*mcp.CallToolResult, TimeEntriesOutput, error) {
 	var out TimeEntriesOutput
 	if syncer, err := s.asana(ctx); err != nil {
-		out.Note = "from the local cache (Asana not reachable: " + err.Error() + ")"
+		out.Note = tNoteFromCacheOffline.F(s.Lang, i18n.Message(s.Lang, err))
 	} else {
 		fctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		err := syncer.FetchTimeEntries(fctx, in.Task)
@@ -77,7 +77,7 @@ func (s *Server) listTimeEntries(ctx context.Context, _ *mcp.CallToolRequest, in
 			return nil, out, err
 		}
 		if err != nil {
-			out.Note = "from the local cache: " + err.Error()
+			out.Note = tNoteFromCache.F(s.Lang, i18n.Message(s.Lang, err))
 		}
 	}
 	es, err := s.timeTracking().List(ctx, in.Task)
@@ -98,7 +98,7 @@ func (s *Server) addTimeEntry(ctx context.Context, _ *mcp.CallToolRequest, in Ad
 
 func (s *Server) updateTimeEntry(ctx context.Context, _ *mcp.CallToolRequest, in UpdateTimeEntryInput) (*mcp.CallToolResult, WriteOutput, error) {
 	if in.Duration == "" && in.Date == "" {
-		return nil, WriteOutput{}, errors.New("duration か date を指定してください")
+		return nil, WriteOutput{}, i18n.Errorf(tTimeDurationDate)
 	}
 	if err := s.timeTracking().Edit(ctx, in.GID, in.Duration, in.Date); err != nil {
 		return nil, WriteOutput{}, err

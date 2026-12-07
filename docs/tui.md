@@ -911,6 +911,7 @@ inline_images = "auto"     # 本文中に画像を表示するか: auto / on / o
 [ui]
 theme = "auto"       # auto（端末の背景に合わせる）/ dark / light
 accent = "#7aa2f7"   # 強調色（省略で既定のピンク）
+language = "auto"    # 表示の言語: auto（ロケールに従う）/ ja / en（[表示の言語](setup.md#表示の言語)）
 
 [keys]               # 直接押すキーを変える（操作名は `asagao keys` で確認）
 complete = "d"

@@ -8,7 +8,7 @@
 //	var tMenuSync = i18n.New("今すぐ同期", "Sync now")
 //	label := tMenuSync.In(m.lang)
 //
-// See openspec/changes/i18n/design.md (chapter 3).
+// See openspec/changes/archive/2026-12-07-i18n/design.md (chapter 3).
 package i18n
 
 import (

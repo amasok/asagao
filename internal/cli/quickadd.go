@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"time"
@@ -41,10 +40,10 @@ func readQuickAdd(ctx context.Context, st *Local, o *createOpts, now time.Time) 
 		return nil, err
 	}
 	if q.Due != "" && o.due != "" {
-		return nil, errors.New("--quick: 期日が --due と名前の両方で指定されています")
+		return nil, i18n.Errorf(tQuickDue)
 	}
 	if q.Assignee != nil && o.assignee != "" {
-		return nil, errors.New("--quick: 担当が --assignee と名前の両方で指定されています")
+		return nil, i18n.Errorf(tQuickAssignee)
 	}
 	o.name = q.Name
 	if q.Due != "" {
@@ -65,7 +64,7 @@ func readQuickAdd(ctx context.Context, st *Local, o *createOpts, now time.Time) 
 // printQuickAdd says what --quick read, and which token it did not read and why.
 func printQuickAdd(w io.Writer, l i18n.Lang, q usecase.QuickAddResult) {
 	if s := q.Read(l); s != "" {
-		fmt.Fprintf(w, "読み取り: %s\n", s)
+		fmt.Fprintln(w, tQuickRead.F(l, s))
 	}
 	if s := q.Problem(l); s != "" {
 		fmt.Fprintln(w, s)

@@ -129,7 +129,7 @@ func opCount(t *testing.T, st *store.Store) int {
 
 func TestUpdateTaskFieldDryRunWritesNothing(t *testing.T) {
 	st := confirmFields(t)
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{App: wire.UseCases(st)})
 	before := take(t, st, "t1")
 	var w WriteOutput
 	mustCall(t, cs, "update_task", map[string]any{"gid": "t1", "dry_run": true,
@@ -164,7 +164,7 @@ func TestUpdateTaskFieldDryRunWritesNothing(t *testing.T) {
 
 func TestUpdateTaskFieldDryRunWithoutToken(t *testing.T) {
 	st := confirmFields(t)
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{App: wire.UseCases(st)})
 	var w WriteOutput
 	mustCall(t, cs, "update_task", map[string]any{"gid": "t1", "dry_run": true,
 		"custom_fields": map[string]any{"優先度": "中"}, "append_custom_fields": map[string]any{"PR": "A"}}, &w)
@@ -182,7 +182,7 @@ func TestUpdateTaskFieldDryRunWithoutToken(t *testing.T) {
 
 func TestUpdateTaskFieldConfirmRefusals(t *testing.T) {
 	st := confirmFields(t)
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{App: wire.UseCases(st)})
 	var w WriteOutput
 	mustCall(t, cs, "update_task", map[string]any{"gid": "t1", "dry_run": true, "custom_fields": map[string]any{"優先度": "高"}}, &w)
 	token := w.Confirm
@@ -202,7 +202,7 @@ func TestUpdateTaskFieldConfirmRefusals(t *testing.T) {
 		"longer token":         {map[string]any{"gid": "t1", "custom_fields": set, "confirm": token + "0"}, "confirm does not match"},
 		"other after":          {map[string]any{"gid": "t1", "custom_fields": map[string]any{"優先度": "低"}, "confirm": token}, "confirm does not match"},
 		"set and append":       {map[string]any{"gid": "t1", "custom_fields": map[string]any{"PR": "x"}, "append_custom_fields": map[string]any{"PR": "y"}}, "append_custom_fields"},
-		"append to enum":       {map[string]any{"gid": "t1", "append_custom_fields": map[string]any{"優先度": "y"}}, "テキストの項目だけ"},
+		"append to enum":       {map[string]any{"gid": "t1", "append_custom_fields": map[string]any{"優先度": "y"}}, "only a text field"},
 		"append a newline":     {map[string]any{"gid": "t1", "append_custom_fields": map[string]any{"PR": "a\nb"}}, "append_custom_fields"},
 		"append too long":      {map[string]any{"gid": "t1", "append_custom_fields": map[string]any{"PR": strings.Repeat("a", 1025)}}, "append_custom_fields"},
 		"append ESC":           {map[string]any{"gid": "t1", "append_custom_fields": map[string]any{"PR": "a\x1b[31m"}}, "append_custom_fields"},
@@ -233,7 +233,7 @@ func TestUpdateTaskFieldConfirmRefusals(t *testing.T) {
 
 func TestUpdateTaskFieldConfirmSends(t *testing.T) {
 	a, _, srv := onlineFields(t)
-	cs := connect(t, srv)
+	cs := connectEn(t, srv)
 	var w WriteOutput
 	args := map[string]any{"gid": "t1", "custom_fields": map[string]any{"優先度": "高"}, "append_custom_fields": map[string]any{"PR": "B"}}
 	args["dry_run"] = true
@@ -251,7 +251,7 @@ func TestUpdateTaskFieldConfirmSends(t *testing.T) {
 
 func TestUpdateTaskFieldConfirmNotSentWhenAsanaChanged(t *testing.T) {
 	a, st, srv := onlineFields(t)
-	cs := connect(t, srv)
+	cs := connectEn(t, srv)
 	var w WriteOutput
 	mustCall(t, cs, "update_task", map[string]any{"gid": "t1", "dry_run": true, "custom_fields": map[string]any{"優先度": "高"}}, &w)
 	a.set("o3", "A") // someone set 低 in Asana after the dry run
@@ -272,7 +272,7 @@ func TestUpdateTaskFieldConfirmNotSentWhenAsanaChanged(t *testing.T) {
 
 func TestUpdateTaskAppendAppendsToAsanasValue(t *testing.T) {
 	a, _, srv := onlineFields(t)
-	cs := connect(t, srv)
+	cs := connectEn(t, srv)
 	a.set("o2", "A C") // the cache still has "A"
 	var w WriteOutput
 	mustCall(t, cs, "update_task", map[string]any{"gid": "t1", "append_custom_fields": map[string]any{"PR": "B"}}, &w)

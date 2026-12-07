@@ -27,19 +27,19 @@ func TestTakeDiscards(t *testing.T) {
 	}
 
 	var b bytes.Buffer
-	ds := takeDiscards(ctx, localFor(st), &b, true)
+	ds := (&app{}).takeDiscards(ctx, localFor(st), &b, true)
 	if len(ds) != 1 || !strings.Contains(b.String(), format.DiscardNotice(i18n.Ja)) || !strings.Contains(b.String(), "牛乳を買う") {
 		t.Fatalf("discards = %+v, output %q", ds, b.String())
 	}
 	b.Reset()
-	if ds := takeDiscards(ctx, localFor(st), &b, true); len(ds) != 0 || b.Len() != 0 {
+	if ds := (&app{}).takeDiscards(ctx, localFor(st), &b, true); len(ds) != 0 || b.Len() != 0 {
 		t.Fatalf("shown twice: %+v %q", ds, b.String())
 	}
 
 	// --json: not printed, but returned and marked
 	gid, _ = createTaskGID(ctx, localFor(st), createOpts{name: "パンを買う"}, now)
 	_, _ = st.DiscardDeletedTask(ctx, gid, "deleted", now)
-	if ds := takeDiscards(ctx, localFor(st), &b, false); len(ds) != 1 || b.Len() != 0 {
+	if ds := (&app{}).takeDiscards(ctx, localFor(st), &b, false); len(ds) != 1 || b.Len() != 0 {
 		t.Fatalf("json mode: %+v %q", ds, b.String())
 	}
 	if ds, _ := st.PendingDiscards(ctx); len(ds) != 0 {
@@ -49,7 +49,7 @@ func TestTakeDiscards(t *testing.T) {
 
 func TestPrintDiscardShowsFullText(t *testing.T) {
 	var b bytes.Buffer
-	printDiscard(&b, store.Discard{Kind: store.OpAddComment, TaskName: "ソファ", Summary: "コメント「1行目 2行目」",
+	printDiscard(&b, i18n.Ja, store.Discard{Kind: store.OpAddComment, TaskName: "ソファ", Summary: "コメント「1行目 2行目」",
 		DiscardedAt: "2026-11-13T01:00:00Z", Payload: map[string]any{"text": "1行目\n2行目\n"}})
 	out := b.String()
 	for _, want := range []string{"「ソファ」: コメント「1行目 2行目」", "コメント:", "        1行目\n        2行目\n"} {
@@ -63,7 +63,7 @@ func TestPrintDiscardShowsFullText(t *testing.T) {
 // its own heading, not as a change to something deleted in Asana.
 func TestPrintAnnouncedReturnedToDesk(t *testing.T) {
 	var b bytes.Buffer
-	printAnnounced(&b, []readmodel.Discard{
+	printAnnounced(&b, i18n.Ja, []readmodel.Discard{
 		{Kind: outbox.KindCreateTask, TaskName: "下書き", Summary: "タスクを作成", Reason: readmodel.DiscardReasonRejected, DiscardedAt: "2026-11-13T01:00:00Z"},
 	})
 	out := b.String()
@@ -71,7 +71,7 @@ func TestPrintAnnouncedReturnedToDesk(t *testing.T) {
 		t.Errorf("a refused send:\n%s", out)
 	}
 	b.Reset()
-	printAnnounced(&b, []readmodel.Discard{
+	printAnnounced(&b, i18n.Ja, []readmodel.Discard{
 		{Kind: outbox.KindUpdateTask, TaskName: "牛乳", Summary: "名前を変更", Reason: "deleted", DiscardedAt: "2026-11-13T01:00:00Z"},
 		{Kind: outbox.KindCreateTask, TaskName: "下書き", Summary: "タスクを作成", Reason: readmodel.DiscardReasonRejected, DiscardedAt: "2026-11-13T01:00:00Z"},
 	})

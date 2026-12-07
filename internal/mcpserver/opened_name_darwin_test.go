@@ -172,7 +172,7 @@ func TestParseOpenedAttrsRefusesBadReplies(t *testing.T) {
 	} {
 		if a, err := parseOpenedAttrs(spoil(good())); err == nil {
 			t.Errorf("%s: parseOpenedAttrs = %+v, want refused", name, a)
-		} else if !strings.Contains(err.Error(), "did not tell") {
+		} else if !strings.Contains(enMsg(err), "did not tell") {
 			t.Errorf("%s: parseOpenedAttrs = %v", name, err)
 		}
 	}

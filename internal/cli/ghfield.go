@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -12,6 +11,7 @@ import (
 
 	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -21,13 +21,13 @@ func (a *app) githubField(cmd *cobra.Command, st *Local, args []string) (writeRe
 	ctx := cmd.Context()
 	clear, _ := cmd.Flags().GetBool("clear")
 	if addOption, _ := cmd.Flags().GetBool("add-option"); addOption {
-		return writeResult{}, "", errors.New("GitHub の Project の選択肢は asagao から足せません (GitHub で足してください)")
+		return writeResult{}, "", i18n.Errorf(tGHFieldNoOption)
 	}
 	ch := usecase.GitHubFieldChange{Item: args[0], Field: args[1], Clear: clear}
 	if len(args) == 3 && !clear {
 		ch.Value = args[2]
 	} else if !clear {
-		return writeResult{}, "", fmt.Errorf("値を指定してください（空にするなら --clear）")
+		return writeResult{}, "", i18n.Errorf(tGHFieldNoValue)
 	}
 	q, err := st.App.GitHubFields(time.Now, a.actor()).Set(ctx, []usecase.GitHubFieldChange{ch})
 	if err != nil {
@@ -35,15 +35,15 @@ func (a *app) githubField(cmd *cobra.Command, st *Local, args []string) (writeRe
 	}
 	r := writeResult{TaskGID: args[0], Place: gid.PlaceGitHub.String()}
 	if len(q) != 1 {
-		return r, "", fmt.Errorf("変更が %d 件になりました", len(q))
+		return r, "", i18n.Errorf(tGHFieldCount, len(q))
 	}
-	done := githubFieldDone(q[0])
+	done := githubFieldDone(a.lang, q[0])
 	if q[0].ID == 0 { // the value GitHub has: nothing to send
 		r.Sent = true
 		if q[0].Cancelled {
-			done += "（積んでいた変更を取り消しました。GitHub の値のままです）"
+			done = tGHFieldCancelled.F(a.lang, done)
 		} else {
-			done = githubFieldAlready(q[0])
+			done = githubFieldAlready(a.lang, q[0])
 		}
 		return a.reportGitHubWrite(cmd, r, done)
 	}
@@ -75,10 +75,10 @@ func (a *app) pushGitHub(ctx context.Context, st *Local) string {
 }
 
 // githubFieldRef is the item of change q as said: 「asagao#142」 (the repository's name
-// without its owner), 「下書き「…」」.
-func githubFieldRef(q readmodel.GitHubFieldQueued) string {
+// without its owner), or the draft with its title.
+func githubFieldRef(l i18n.Lang, q readmodel.GitHubFieldQueued) string {
 	if q.Draft != "" || q.Repo == "" {
-		return "下書き「" + clipRunes(q.Draft, 40) + "」"
+		return tGHFieldDraft.F(l, clipRunes(q.Draft, 40))
 	}
 	_, repo, ok := strings.Cut(q.Repo, "/")
 	if !ok {
@@ -88,19 +88,19 @@ func githubFieldRef(q readmodel.GitHubFieldQueued) string {
 }
 
 // githubFieldDone says change q: 「◇ asagao#142 の Status を In Progress にしました」.
-func githubFieldDone(q readmodel.GitHubFieldQueued) string {
+func githubFieldDone(l i18n.Lang, q readmodel.GitHubFieldQueued) string {
 	if q.Value == "" {
-		return fmt.Sprintf("◇ %s の %s を消しました", githubFieldRef(q), clipRunes(q.Field, 40))
+		return tGHFieldCleared.F(l, githubFieldRef(l, q), clipRunes(q.Field, 40))
 	}
-	return fmt.Sprintf("◇ %s の %s を %s にしました", githubFieldRef(q), clipRunes(q.Field, 40), clipRunes(q.Value, 80))
+	return tGHFieldSet.F(l, githubFieldRef(l, q), clipRunes(q.Field, 40), clipRunes(q.Value, 80))
 }
 
 // githubFieldAlready says change q asked the value GitHub has.
-func githubFieldAlready(q readmodel.GitHubFieldQueued) string {
+func githubFieldAlready(l i18n.Lang, q readmodel.GitHubFieldQueued) string {
 	if q.Value == "" {
-		return fmt.Sprintf("◇ %s の %s はもう空です", githubFieldRef(q), clipRunes(q.Field, 40))
+		return tGHFieldEmpty.F(l, githubFieldRef(l, q), clipRunes(q.Field, 40))
 	}
-	return fmt.Sprintf("◇ %s の %s はもう %s です", githubFieldRef(q), clipRunes(q.Field, 40), clipRunes(q.Value, 80))
+	return tGHFieldAlready.F(l, githubFieldRef(l, q), clipRunes(q.Field, 40), clipRunes(q.Value, 80))
 }
 
 // clipRunes is s on one line, cut to n runes.

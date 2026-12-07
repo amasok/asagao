@@ -9,6 +9,7 @@ import (
 
 	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -55,7 +56,7 @@ func (a *app) templateTasksCmd() *cobra.Command {
 			}
 			out := cmd.OutOrStdout()
 			if len(list) == 0 {
-				fmt.Fprintln(out, "このプロジェクトにはタスクテンプレートがありません")
+				fmt.Fprintln(out, tTmplNoTask.In(a.lang))
 			}
 			for _, t := range list {
 				fmt.Fprintf(out, "%s  (%s)\n", t.Name, t.GID)
@@ -97,19 +98,19 @@ func (a *app) templateProjectsCmd() *cobra.Command {
 			}
 			out := cmd.OutOrStdout()
 			if len(list) == 0 {
-				fmt.Fprintln(out, "プロジェクトテンプレートがありません")
+				fmt.Fprintln(out, tTmplNoProject.In(a.lang))
 			}
 			for _, t := range list {
 				line := fmt.Sprintf("%s  (%s)", t.Name, t.GID)
 				if t.Team != nil && t.Team.Name != "" {
-					line += "  チーム: " + t.Team.Name
+					line += tTmplTeam.F(a.lang, t.Team.Name)
 				}
 				fmt.Fprintln(out, line)
 				for _, d := range t.RequestedDates {
-					fmt.Fprintf(out, "  日付: %s  (%s)\n", d.Name, d.GID)
+					fmt.Fprintln(out, tTmplDate.F(a.lang, d.Name, d.GID))
 				}
 				for _, r := range t.RequestedRoles {
-					fmt.Fprintf(out, "  役割: %s  (%s)\n", r.Name, r.GID)
+					fmt.Fprintln(out, tTmplRole.F(a.lang, r.Name, r.GID))
 				}
 			}
 			return nil
@@ -138,7 +139,7 @@ func (a *app) templateNewTaskCmd() *cobra.Command {
 			}
 			if a.dryRun {
 				return a.dryRunPlan(cmd, plannedChange{Kind: "instantiate_task",
-					Description: "タスクテンプレート「" + args[1] + "」からタスクを作る",
+					Description: tTmplPlanTask.F(a.lang, args[1]),
 					Payload:     map[string]any{"project": gid, "template": args[1], "name": name}})
 			}
 			s, err := a.onlineAsana(ctx, st)
@@ -154,7 +155,7 @@ func (a *app) templateNewTaskCmd() *cobra.Command {
 				return err
 			}
 			made, err := st.App.Online(time.Now, s).TaskFromTemplate(ctx, tmpl, name)
-			return a.reportMade(cmd, "タスク", made, err)
+			return a.reportMade(cmd, true, made, err)
 		},
 	}
 	cmd.Flags().StringVar(&name, "name", "", "Task name (the template's name when omitted)")
@@ -195,7 +196,7 @@ func (a *app) templateNewProjectCmd() *cobra.Command {
 			}
 			if a.dryRun {
 				return a.dryRunPlan(cmd, plannedChange{Kind: "instantiate_project",
-					Description: "プロジェクトテンプレート「" + args[0] + "」からプロジェクト「" + in.Name + "」を作る",
+					Description: tTmplPlanProject.F(a.lang, args[0], in.Name),
 					Payload:     map[string]any{"template": args[0], "team": in.TeamGID, "dates": in.Dates, "roles": in.Roles, "public": in.Public}})
 			}
 			s, err := a.onlineAsana(ctx, st)
@@ -211,7 +212,7 @@ func (a *app) templateNewProjectCmd() *cobra.Command {
 				return err
 			}
 			made, err := st.App.Online(time.Now, s).ProjectFromTemplate(ctx, tmpl, in)
-			return a.reportMade(cmd, "プロジェクト", made, err)
+			return a.reportMade(cmd, false, made, err)
 		},
 	}
 	cmd.Flags().StringVar(&team, "team", "", "Team (gid or name; part of the name is enough; the template's team when omitted)")
@@ -225,7 +226,7 @@ func (a *app) projectDuplicateCmd() *cobra.Command {
 	var team string
 	cmd := &cobra.Command{
 		Use:   "duplicate <project> [name] [--team <team>]",
-		Short: "Duplicate a project (online only; copies tasks, subtasks, members, dates and more; default name: \"<name> のコピー\" (copy of <name>))",
+		Short: "Duplicate a project (online only; copies tasks, subtasks, members, dates and more; default name: \"<name> のコピー\" or \"Copy of <name>\", by the display language)",
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -244,7 +245,7 @@ func (a *app) projectDuplicateCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				name = o.Name + " のコピー"
+				name = tTmplCopyName.F(a.lang, o.Name)
 			}
 			teamGID := ""
 			if team != "" {
@@ -254,7 +255,7 @@ func (a *app) projectDuplicateCmd() *cobra.Command {
 			}
 			if a.dryRun {
 				return a.dryRunPlan(cmd, plannedChange{Kind: "duplicate_project",
-					Description: "プロジェクトを「" + name + "」として複製",
+					Description: tTmplPlanDuplicate.F(a.lang, name),
 					Payload:     map[string]any{"project": gid, "name": name, "team": teamGID}})
 			}
 			s, err := a.onlineAsana(ctx, st)
@@ -262,7 +263,7 @@ func (a *app) projectDuplicateCmd() *cobra.Command {
 				return err
 			}
 			made, err := st.App.Online(time.Now, s).CopyProject(ctx, gid, name, teamGID)
-			return a.reportMade(cmd, "プロジェクト", made, err)
+			return a.reportMade(cmd, false, made, err)
 		},
 	}
 	cmd.Flags().StringVar(&team, "team", "", "Team of the copy (gid or name; part of the name is enough; the original's when omitted)")
@@ -270,8 +271,9 @@ func (a *app) projectDuplicateCmd() *cobra.Command {
 }
 
 // reportMade prints what a template or a duplicate made (with --json, the sync.Made). A
-// made thing that could not be stored is printed with the error.
-func (a *app) reportMade(cmd *cobra.Command, what string, made *readmodel.Made, err error) error {
+// made thing that could not be stored is printed with the error. task: a task was made
+// (else a project).
+func (a *app) reportMade(cmd *cobra.Command, task bool, made *readmodel.Made, err error) error {
 	if made == nil {
 		return err
 	}
@@ -282,11 +284,15 @@ func (a *app) reportMade(cmd *cobra.Command, what string, made *readmodel.Made, 
 		return err
 	}
 	out := cmd.OutOrStdout()
-	fmt.Fprintf(out, "%sを作りました: %s (%s)\n", what, made.Name, made.GID)
-	if made.Pending && what == "タスク" {
-		fmt.Fprintln(out, "  サブタスクは Asana が作っている途中です。task show で開くと取り込みます")
+	madeText := tTmplMadeProject
+	if task {
+		madeText = tTmplMadeTask
+	}
+	fmt.Fprintln(out, madeText.F(a.lang, made.Name, made.GID))
+	if made.Pending && task {
+		fmt.Fprintln(out, tTmplSubtasksLater.In(a.lang))
 	} else if made.Pending {
-		fmt.Fprintln(out, "  中身は Asana が作っている途中です。次の同期で取り込みます")
+		fmt.Fprintln(out, tTmplContentsLater.In(a.lang))
 	}
 	return err
 }
@@ -301,10 +307,10 @@ func keyValues(flag string, vals []string) (map[string]string, error) {
 		k, v, ok := strings.Cut(kv, "=")
 		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
 		if !ok || k == "" || v == "" {
-			return nil, fmt.Errorf("%s は 名前=値 の形で書いてください: %q", flag, kv)
+			return nil, i18n.Errorf(tTmplKeyValue, flag, kv)
 		}
 		if _, dup := out[k]; dup {
-			return nil, fmt.Errorf("%s %s が 2 回あります", flag, k)
+			return nil, i18n.Errorf(tTmplKeyTwice, flag, k)
 		}
 		out[k] = v
 	}
@@ -315,7 +321,7 @@ func orNoUser(err error) error {
 	if err != nil {
 		return err
 	}
-	return fmt.Errorf("ユーザーを指定してください")
+	return i18n.Errorf(tTmplNoUser)
 }
 
 func nonNil[T any](s []T) []T {

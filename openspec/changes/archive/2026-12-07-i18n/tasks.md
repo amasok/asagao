@@ -110,22 +110,26 @@
 
 触るファイル: `internal/cli/ghprojects.go`・`project.go`・`goals.go`・`git.go`・`template.go` (`what == "タスク"` は値で比べる、複製の名前のヘルプ)・`api.go`・`ghfield.go`・`report.go` と残り (ヘルプ・`auth`・`sync` の英語は触らない)、`internal/mcpserver/ghprojects.go`・`pull_reviews.go`・`pulls.go`・`desk_github.go`・`projects.go`・`templates.go`・`desk.go`・`tasks.go`・`io.go` (複製の名前の説明)、`internal/cli/text_*.go`・`internal/mcpserver/text.go` (新)
 
-- [ ] 12.1 文言を組に。道具の説明とヘルプの「`"作業メモ" (work notes)`」(`mcpserver/io.go`・`desk.go`・`register.go`、`cli/write.go`・`desk.go`) を、agent-guide と同じ「`"作業メモ" or "Work notes"`」にする (文書の写しも)。MCP の `Note` は `s.Lang` で作る。構造化した結果の値と `redact` の役割名は変えない
-- [ ] 12.2 テスト: 英語で、残りのコマンドと MCP の道具 (`pull_reviews` の省略のメモ、引数の誤り、GitHub の上限) に日本語の文字がない。archtest の表に `internal/cli`・`internal/mcpserver`
+- [x] 12.1 文言を組に。道具の説明とヘルプの「`"作業メモ" (work notes)`」(`mcpserver/io.go`・`desk.go`・`register.go`、`cli/write.go`・`desk.go`) を、agent-guide と同じ「`"作業メモ" or "Work notes"`」にする (文書の写しも)。MCP の `Note` は `s.Lang` で作る。構造化した結果の値と `redact` の役割名は変えない
+- [x] 12.2 テスト: 英語で、残りのコマンドと MCP の道具 (`pull_reviews` の省略のメモ、引数の誤り、GitHub の上限) に日本語の文字がない。archtest の表に `internal/cli`・`internal/mcpserver`
+
+- 段 12 からの申し送り: CLI の文言は `text_github.go`・`text_project.go`・`text_goal.go`・`text_git.go`・`text_dryrun.go`・`text_template.go`・`text_api.go`・`text_misc.go`・`text_help.go`、MCP は `internal/mcpserver/text.go` に置いた。表示の関数は言語を引数に取る (`printGitHubItem`・`printProjectOverview`・`printGoalList`・`printGitScan`・`hookScript`・`printNotifications`・`printSearches`・`printWorkContext`・`printTimeEntries`・`printCommentPlan`・`printAnnounced`・`capItem` など)、`takeDiscards` は `app` のメソッド。git のフックは言語に従い、`isOurHook` は日本語と英語のどちらの台本も自分のものと見る。ヘルプは英語のまま、日本語の名前は `quoteBoth` で「`"<英語>" or "<日本語>"`」と両方を挙げる (agent-guide も。docs/agents.md・docs/en/agents.md を合わせた)。MCP の道具の説明 (英語だけ) が挙げる値の日本語 (`![画像]`・`redact` の役割名・期日の項目名) は archtest の `quotedWords` で許す。英語のテストは `cli/lang_rest_test.go`・`mcpserver/lang_en_test.go`。残るもの: `root.go` の `cliMessage` と `write.go` の `reworded.Error` の `i18n.Default()` (言語の決まる前のエラー用にそのまま)、docs/en の TUI の説明の「(work notes)」などは日本語の画面の写しなのでそのまま。同期のあとのコマンドと TUI は 13.1 で確かめる
 
 ## 13. 全体の英語のテスト
 
 触るファイル: `internal/cli/lang_e2e_test.go` (新)、`internal/archtest/texts_test.go`、取りこぼしの見つかったファイル
 
-- [ ] 13.1 `ASAGAO_LANG=en` で `fakeasana` (ASCII のデータ) を相手に、同期のあとの主なコマンドと TUI の主な画面に日本語の文字がない。見つかった取りこぼしを直す
-- [ ] 13.2 archtest の「日本語のリテラルを書けないパッケージ」の表が、`scripts/` を除くすべてのパッケージを覆う
-- [ ] 13.3 英語だけの直書きの検査 (`internal/archtest/texts_test.go`): 入り口 (`tui`・`cli`・`mcpserver`) で、利用者に見せる場所 (`errors.New`・`fmt.Errorf`・`fmt.Fprint*` の書く先が利用者の出力のもの・画面に描く関数) の引数に、文字が入った文字列リテラルを直に渡していない。例外 (キーの名前・JSON の項目名・コマンド名・`%s` だけの書式など) は表で許す。今ある直書きは組に移す
+- [x] 13.1 `ASAGAO_LANG=en` で `fakeasana` (ASCII のデータ) を相手に、同期のあとの主なコマンドと TUI の主な画面に日本語の文字がない。見つかった取りこぼしを直す
+- [x] 13.2 archtest の「日本語のリテラルを書けないパッケージ」の表が、`scripts/` を除くすべてのパッケージを覆う
+- [x] 13.3 英語だけの直書きの検査 (`internal/archtest/texts_test.go`): 入り口 (`tui`・`cli`・`mcpserver`) で、利用者に見せる場所 (`errors.New`・`fmt.Errorf`・`fmt.Fprint*` の書く先が利用者の出力のもの・画面に描く関数) の引数に、文字が入った文字列リテラルを直に渡していない。例外 (キーの名前・JSON の項目名・コマンド名・`%s` だけの書式など) は表で許す。今ある直書きは組に移す
+- 段 13 からの申し送り: 同期のあとの英語の確かめは `cli/lang_e2e_test.go` (ASCII の偽の Asana で、主なコマンド・`git scan`・TUI の主な画面。取りこぼしは見つからなかった)。archtest の `noJapanesePackages` は `scripts/` を除く全パッケージを覆い、覆っていないパッケージを `TestNoJapaneseTableCoversAll` が見つける (`i18n` の `weekdaysJa` は `frozenVars`)。英語の直書きの検査は `TestEntriesWriteNoEnglishOutsidePairs` (`isSentence`: fmt の動詞を除いて英単語が 2 つ以上)。見るのは `errors.New`・`fmt.Errorf` の書式、`fmt.Fprint*` の引数、`WriteString`・`Render` の引数、MCP の `Note` (と `note` 変数) に入れる値の中のリテラル全部、名前が `…Note`・`…note` の定数・変数の値 (組を除く) と関数の `return` の値。ツールの説明に足す英語の文の定数は `…Caution`・`…Desc` と名付ける。例外は `englishOnlyFiles` (`cli` の `auth.go`・`auth_github.go`・`sync.go`・`root.go`) と `englishAllowed` (`config [keys]` の設定のエラー、コマンド名 `asagao reset`)。MCP の `Note` とエラーは `mcpserver/text_notes.go`・`text_errors.go` の組にして `s.Lang` で言う (`dryRunOutput`・`commentDryRunOutput` は `l` を取り、`madeOutput`・`localOnlyOutput`・`localProjectOutput` は `Server` のメソッドに)。`safeError` (send_to_github) は `Localize(l)` を持つ。app の `DeskPlaced.Note(l)`・`Query.ThreadNote(ctx, l, g)`・`ReadThread` のエラーも組に (`app.NoteLocalOnly` は消した)。CLI の `--json` の `note` (手元だけの書き込み・送ったあと) と `task show --json` の `local_note` は `cli/text_desk.go` の組に。mcpserver のテストで英語の文を確かめるものは `connectEn`・`connectAsEn` (`Lang: i18n.En`) と `enMsg(err)` を使う。検査で拾えないもの: 1 語だけのリテラル、名前に note の付かない関数・定数で作る文 (`cli/hook.go` の `PermissionDecisionReason` は英語のまま)、`fmt.Sprintf` の結果を `Note` 以外の項目に入れるもの、テストを動かす OS 向けでないファイル (archtest は `GoFiles` だけを読む)。MCP のエラーの手順の名前 (`projects.go` の `members`・`archive`・`fields (queued)`) は英語のまま組に入る。agent から来た gid・パスを `%s` で入れるエラー (`tErrUploadNotAllowed`・`tErrCopyLocalAlready`・`tErrCopyGitHub`) は前から termsafe を通していない (`brief.go` の `"markdown: "` の前置きは引数の名前なのでそのまま)。`GOOS=windows go build ./...` は `imageview` で前から通らない (この段とは別)
 
 ## 14. 文書と `auto` の切り替え (design.md 8 章)
 
 触るファイル: `internal/i18n/detect.go` (`auto` をロケールに従わせる)、`docs/en/*.md` (多いのは `tui.md`・`local.md`・`github.md`・`cli.md`)、`docs/setup.md`・`docs/en/setup.md`、`README.md`・`README.ja.md`、`internal/tui/docs_test.go` (新)、`internal/tui/marks_test.go`、`internal/cli/docs_test.go`
 
-- [ ] 14.1 `auto` を `LC_ALL`・`LC_MESSAGES`・`LANG` に従わせる。テストを直す
-- [ ] 14.2 docs/en の日本語の表示の引用を英語の表示に直す。日本語の文書を変えたら同じコミットで英語版も
-- [ ] 14.3 言語の決め方と設定を docs/setup.md・docs/en/setup.md に (今まで日本語だった人への案内を含む)。README の「TUI は日本語だけ」の行を直す
-- [ ] 14.4 テスト: docs/tui.md・docs/en/tui.md の space メニューの表と `actions()` の名前 (日本語・英語)、印の表を docs/en/tui.md にも、docs/en/*.md に例外の表のほか日本語の文字がない
+- [x] 14.1 `auto` を `LC_ALL`・`LC_MESSAGES`・`LANG` に従わせる。テストを直す
+- [x] 14.2 docs/en の日本語の表示の引用を英語の表示に直す。日本語の文書を変えたら同じコミットで英語版も
+- [x] 14.3 言語の決め方と設定を docs/setup.md・docs/en/setup.md に (今まで日本語だった人への案内を含む)。README の「TUI は日本語だけ」の行を直す
+- [x] 14.4 テスト: docs/tui.md・docs/en/tui.md の space メニューの表と `actions()` の名前 (日本語・英語)、印の表を docs/en/tui.md にも、docs/en/*.md に例外の表のほか日本語の文字がない
+- 段 14 の覚え書き: `auto` は言語の部分 (`_`・`-`・`.`・`@` の前) が `ja` なら日本語 (`jam_JM` は英語)。space メニューの照合 (`tui/docs_test.go`) は、文書の表の説明が `actions()` の `label` と一致しないので、グループの見出し (`groupTitle`) とその下のキー (`helpMenuKey`) で比べる。英語の文書に残してよい日本語は `cli/docs_test.go` の `englishDocsJapanese` (作業メモは引用符付きだけ、redact の役割名、`画像`、期日の項目名、日付の入力の語、agent-guide の `quoteBoth`、README の日本語版へのリンク)。画面写真の台本 (`scripts/demodata/env.sh`) は `ASAGAO_LANG=ja` で日本語に固定した。英語の画面写真はまだない

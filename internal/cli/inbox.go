@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -46,7 +45,7 @@ func (a *app) inboxCmd() *cobra.Command {
 				return err
 			}
 			defer st.Close()
-			out, err := loadInbox(ctx, st, unread, limit, a.cfg.Auth.Scopes, time.Now())
+			out, err := loadInbox(ctx, a.lang, st, unread, limit, a.cfg.Auth.Scopes, time.Now())
 			if err != nil {
 				return err
 			}
@@ -56,15 +55,15 @@ func (a *app) inboxCmd() *cobra.Command {
 			w := cmd.OutOrStdout()
 			if !out.Available {
 				fmt.Fprintln(cmd.ErrOrStderr(), out.Notice)
-				fmt.Fprintf(w, "最近の更新（直近 %d 日）:\n", usecase.RecentDays)
+				fmt.Fprintln(w, tInboxRecent.F(a.lang, usecase.RecentDays))
 				printTaskTable(w, a.lang, out.Recent)
 				return nil
 			}
 			if out.Notice != "" {
 				fmt.Fprintln(cmd.ErrOrStderr(), out.Notice)
 			}
-			printNotifications(w, out.Notifications, time.Now())
-			fmt.Fprintf(w, "\n%d 件（未読 %d 件）\n", len(out.Notifications), out.Unread)
+			printNotifications(w, a.lang, out.Notifications, time.Now())
+			fmt.Fprintln(w, "\n"+tInboxCount.F(a.lang, len(out.Notifications), out.Unread))
 			return nil
 		},
 	}
@@ -74,7 +73,7 @@ func (a *app) inboxCmd() *cobra.Command {
 	return cmd
 }
 
-func loadInbox(ctx context.Context, st *Local, unread bool, limit int, scopes []string, now time.Time) (inboxOutput, error) {
+func loadInbox(ctx context.Context, l i18n.Lang, st *Local, unread bool, limit int, scopes []string, now time.Time) (inboxOutput, error) {
 	v, err := st.App.Query().Inbox(ctx, unread, limit, now)
 	if err != nil {
 		return inboxOutput{}, err
@@ -82,10 +81,10 @@ func loadInbox(ctx context.Context, st *Local, unread bool, limit int, scopes []
 	out := inboxOutput{Available: v.State.Available(), Notifications: v.Notifications, Unread: v.Unread, Recent: v.Recent}
 	switch {
 	case !out.Available:
-		out.Notice = readmodel.InboxUnavailableMessage(i18n.Ja, v.State, scopes)
+		out.Notice = readmodel.InboxUnavailableMessage(l, v.State, scopes)
 		out.Notifications = []readmodel.Notification{}
 	case v.State.WriteForbidden:
-		out.Notice = readmodel.InboxReadOnlyMessage(i18n.Ja, scopes)
+		out.Notice = readmodel.InboxReadOnlyMessage(l, scopes)
 	}
 	return out, nil
 }
@@ -101,7 +100,7 @@ func (a *app) inboxMarkCmd(use string, read bool) *cobra.Command {
 		Short: short,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 && !all {
-				return errors.New("通知の ID を指定してください（すべて既読にするなら --all）")
+				return i18n.Errorf(tInboxWhich)
 			}
 			ctx := cmd.Context()
 			st, err := a.openStore(ctx)
@@ -118,18 +117,18 @@ func (a *app) inboxMarkCmd(use string, read bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			state := "既読"
+			already, marked := tInboxAlreadyRead, tInboxMarkedRead
 			if !read {
-				state = "未読"
+				already, marked = tInboxAlreadyNew, tInboxMarkedNew
 			}
 			if n == 0 {
 				if a.json {
 					return a.printJSON(writeResult{Sent: true})
 				}
-				fmt.Fprintf(cmd.OutOrStdout(), "すでに%sです\n", state)
+				fmt.Fprintln(cmd.OutOrStdout(), already.In(a.lang))
 				return nil
 			}
-			return a.reportWrite(cmd, st, writeResult{}, fmt.Sprintf("%d 件を%sにしました", n, state))
+			return a.reportWrite(cmd, st, writeResult{}, marked.N(a.lang, n, n))
 		},
 	}
 	cmd.Flags().BoolVar(&all, "all", false, map[bool]string{true: "Mark all notifications read", false: "Mark all notifications unread again"}[read])
@@ -157,9 +156,9 @@ func resolveNotifications(ctx context.Context, st *Local, args []string, all, re
 
 // printNotifications prints one line per notification: unread mark, when, who, what,
 // the task, the story text, and the ID.
-func printNotifications(w io.Writer, ns []readmodel.Notification, now time.Time) {
+func printNotifications(w io.Writer, l i18n.Lang, ns []readmodel.Notification, now time.Time) {
 	if len(ns) == 0 {
-		fmt.Fprintln(w, "通知はありません")
+		fmt.Fprintln(w, tInboxNone.In(l))
 		return
 	}
 	rows := make([][]string, 0, len(ns))
@@ -172,7 +171,7 @@ func printNotifications(w io.Writer, ns []readmodel.Notification, now time.Time)
 			mark += "↑"
 		}
 		rows = append(rows, []string{mark, notificationTime(n.CreatedAt, now), n.ActorName,
-			readmodel.NotificationLabel(i18n.Ja, n.Subtype), n.TargetName, clipText(n.Text, 50), n.GID})
+			readmodel.NotificationLabel(l, n.Subtype), n.TargetName, clipText(n.Text, 50), n.GID})
 	}
 	printTable(w, rows)
 }

@@ -28,7 +28,7 @@ func deskTextTask(t *testing.T) (*store.Store, string) {
 		t.Fatal(err)
 	}
 	srv := deskServer(t, st)
-	cs := connectAs(t, srv, "agent")
+	cs := connectAsEn(t, srv, "agent")
 	var w WriteOutput
 	mustCall(t, cs, "create_task", map[string]any{"name": "棚を測る", "local_only": true, "project": "p1"}, &w)
 	return st, w.TaskGID
@@ -36,7 +36,7 @@ func deskTextTask(t *testing.T) (*store.Store, string) {
 
 func TestFieldExtraDeskDryRunConfirmAppend(t *testing.T) {
 	st, g := deskTextTask(t)
-	cs := connectAs(t, deskServer(t, st), "agent")
+	cs := connectAsEn(t, deskServer(t, st), "agent")
 	mustCall(t, cs, "update_task", map[string]any{"gid": g, "custom_fields": map[string]any{"メモ": "初め"}}, nil)
 
 	var w WriteOutput
@@ -95,7 +95,7 @@ func TestFieldExtraDeskDryRunConfirmAppend(t *testing.T) {
 
 func TestFieldExtraDeskLocalProjectTask(t *testing.T) {
 	st := seedFields(t)
-	cs := connectAs(t, deskServer(t, st), "agent")
+	cs := connectAsEn(t, deskServer(t, st), "agent")
 	var w WriteOutput
 	mustCall(t, cs, "create_task", map[string]any{"name": "メモ", "local_only": true}, &w)
 	for _, args := range []map[string]any{
@@ -110,7 +110,7 @@ func TestFieldExtraDeskLocalProjectTask(t *testing.T) {
 // Hostile appends are refused through MCP, by every route, and nothing is written or queued.
 func TestFieldExtraAppendHostileInput(t *testing.T) {
 	st := confirmFields(t)
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{App: wire.UseCases(st)})
 	before := take(t, st, "t1")
 	bad := map[string]string{
 		"1 KiB + 1":   strings.Repeat("a", 1025),
@@ -168,7 +168,7 @@ func TestFieldExtraAppendHostileInput(t *testing.T) {
 
 func TestFieldExtraTokenLengthsAndShapes(t *testing.T) {
 	st := confirmFields(t)
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{App: wire.UseCases(st)})
 	set := map[string]any{"優先度": "高"}
 	var w WriteOutput
 	mustCall(t, cs, "update_task", map[string]any{"gid": "t1", "dry_run": true, "custom_fields": set}, &w)
@@ -198,7 +198,7 @@ func TestFieldExtraTokenLengthsAndShapes(t *testing.T) {
 // and Asana is untouched. With the value still at the base it goes, appended to Asana's own value.
 func TestFieldExtraOfflineConfirmThenSyncBeforeChanged(t *testing.T) {
 	a, st, online := onlineFields(t)
-	off := connect(t, &Server{App: online.App})
+	off := connectEn(t, &Server{App: online.App})
 	var w WriteOutput
 	args := map[string]any{"gid": "t1", "custom_fields": map[string]any{"優先度": "高"}}
 	mustCall(t, off, "update_task", map[string]any{"gid": "t1", "dry_run": true, "custom_fields": args["custom_fields"]}, &w)
@@ -231,7 +231,7 @@ func TestFieldExtraOfflineConfirmThenSyncBeforeChanged(t *testing.T) {
 // when Asana's value is still the base (the cache's copy is not byte-for-byte Asana's).
 func TestFieldExtraOfflineAppendThenAsanaAddedText(t *testing.T) {
 	a, st, online := onlineFields(t)
-	off := connect(t, &Server{App: online.App})
+	off := connectEn(t, &Server{App: online.App})
 	var w WriteOutput
 	mustCall(t, off, "update_task", map[string]any{"gid": "t1", "append_custom_fields": map[string]any{"PR": "B"}}, &w)
 	if w.Sent || opCount(t, st) != 1 {
@@ -255,7 +255,7 @@ func TestFieldExtraOfflineAppendThenAsanaAddedText(t *testing.T) {
 func TestFieldExtraOfflineConfirmedAppend(t *testing.T) {
 	for _, changed := range []bool{false, true} {
 		a, st, online := onlineFields(t)
-		off := connect(t, &Server{App: online.App})
+		off := connectEn(t, &Server{App: online.App})
 		args := map[string]any{"gid": "t1", "append_custom_fields": map[string]any{"PR": "B"}}
 		var w WriteOutput
 		mustCall(t, off, "update_task", map[string]any{"gid": "t1", "dry_run": true, "append_custom_fields": args["append_custom_fields"]}, &w)

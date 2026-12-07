@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/desk"
 	idgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -25,8 +26,8 @@ import (
 // tool refuses local-only data before anything is asked of Asana.
 
 // localOnlyOutput is the output of a write to local-only task taskGID ("" for none).
-func localOnlyOutput(taskGID string) WriteOutput {
-	return WriteOutput{TaskGID: taskGID, Sent: false, LocalOnly: true, Note: app.NoteLocalOnly}
+func (s *Server) localOnlyOutput(taskGID string) WriteOutput {
+	return WriteOutput{TaskGID: taskGID, Sent: false, LocalOnly: true, Note: tNoteLocalOnly.In(s.Lang)}
 }
 
 // deskError words a change to the desk that could not be saved (*app.DeskNotSavedError:
@@ -40,7 +41,7 @@ func deskError(err error) error {
 	if ns.Path == "" {
 		return ns.Err
 	}
-	return fmt.Errorf("%w (what was given is kept in %s)", ns.Err, ns.Path)
+	return i18n.Errorf(tErrDeskKept, ns.Err, ns.Path)
 }
 
 // --- who writes ---
@@ -208,7 +209,7 @@ func (s *Server) addDeskTools(srv *mcp.Server) {
 			"Calling it again returns the first send with note \"already sent\"."}, s.sendToAsana)
 	addTool(s, srv, &mcp.Tool{Name: "copy_to_local", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false)},
 		Description: "Copy an Asana task, with its subtasks and comments (as Markdown), into a local-only project " +
-			"(project, default \"作業メモ\" (work notes)), e.g. to work on notes about it. Asana is not changed. Returns the new desk: gid and " +
+			"(project, default \"作業メモ\" or \"Work notes\"), e.g. to work on notes about it. Asana is not changed. Returns the new desk: gid and " +
 			"what could not be copied (dropped: attachments, assignee, tags, custom fields, ...)."}, s.copyToLocal)
 	addTool(s, srv, &mcp.Tool{Name: "delete_local_project", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true), OpenWorldHint: ptr(false)},
 		Description: "Delete a local-only (desk:) project with its sections, tasks and comments, on this computer only. " +
@@ -254,7 +255,7 @@ type SendToAsanaOutput struct {
 
 func (s *Server) sendToAsana(ctx context.Context, _ *mcp.CallToolRequest, in SendToAsanaInput) (*mcp.CallToolResult, SendToAsanaOutput, error) {
 	if !app.LocalOnly(in.GID) {
-		return nil, SendToAsanaOutput{}, fmt.Errorf("send_to_asana needs a local-only (desk:) task or project; %q is not one", in.GID)
+		return nil, SendToAsanaOutput{}, i18n.Errorf(tErrSendAsanaNotLocal, in.GID)
 	}
 	kind, err := s.query().DeskKind(ctx, in.GID)
 	if err != nil {
@@ -264,7 +265,7 @@ func (s *Server) sendToAsana(ctx context.Context, _ *mcp.CallToolRequest, in Sen
 		return s.sendProject(ctx, in)
 	}
 	if in.Team != "" {
-		return nil, SendToAsanaOutput{}, errors.New("team is for sending a local-only project; a task goes to project, parent or my_tasks")
+		return nil, SendToAsanaOutput{}, i18n.Errorf(tErrSendTaskTeam)
 	}
 	d := s.usecases(ctx).Desk(s.Now)
 	var check app.DeskChecker // offline: nil (a typed nil would look online)
@@ -281,7 +282,7 @@ func (s *Server) sendToAsana(ctx context.Context, _ *mcp.CallToolRequest, in Sen
 	}
 	if res.DryRun != nil {
 		return nil, SendToAsanaOutput{Moved: []readmodel.DeskMove{}, Kept: []string{}, DryRun: res.DryRun,
-			Note: "dry run: nothing was sent. Show the user what would be sent before sending it"}, nil
+			Note: tNoteSendDryRun.In(s.Lang)}, nil
 	}
 	out := SendToAsanaOutput{TaskGID: res.TaskGID, Moved: res.Moved, Kept: res.Kept(), DroppedFields: res.DroppedFields,
 		SubtaskProjects: res.SubtaskProjects}
@@ -293,7 +294,7 @@ func (s *Server) sendToAsana(ctx context.Context, _ *mcp.CallToolRequest, in Sen
 	}
 	if res.Already && !idgid.IsLocal(res.TaskGID) {
 		out.Sent = true
-		out.Note = fmt.Sprintf("already sent: %s is Asana task %s; use that gid", in.GID, res.TaskGID)
+		out.Note = tNoteAlreadySentTask.F(s.Lang, in.GID, res.TaskGID)
 		return nil, out, nil
 	}
 	s.pushSent(ctx, &out, in.GID, res.Already)
@@ -327,18 +328,18 @@ func (s *Server) pushSent(ctx context.Context, out *SendToAsanaOutput, from stri
 	out.Sent = w.Sent
 	var note []string
 	if already {
-		note = append(note, "already sent")
+		note = append(note, tNoteAlreadySent.In(s.Lang))
 	}
 	switch {
 	case w.Sent && out.TaskGID != "":
-		note = append(note, fmt.Sprintf("sent to Asana as %s; %s is no longer local-only, use %s from now on", out.TaskGID, from, out.TaskGID))
+		note = append(note, tNoteSentAsanaAs.F(s.Lang, out.TaskGID, from))
 	case w.Sent:
-		note = append(note, "sent to Asana; use the Asana gids in moved from now on")
+		note = append(note, tNoteSentAsana.In(s.Lang))
 	default:
 		note = append(note, w.Note)
 	}
 	if len(out.Kept) > 0 {
-		note = append(note, fmt.Sprintf("%d item(s) stay on this computer (kept_local); comments not sent go to a local-only memo task", len(out.Kept)))
+		note = append(note, tNoteKeptLocal.F(s.Lang, len(out.Kept)))
 	}
 	out.Note = strings.Join(note, "; ")
 }
@@ -347,11 +348,10 @@ func (s *Server) pushSent(ctx context.Context, out *SendToAsanaOutput, from stri
 // its tasks queued and pushed.
 func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput) (*mcp.CallToolResult, SendToAsanaOutput, error) {
 	if in.Project != "" || in.Section != "" || in.Parent != "" || in.MyTasks {
-		return nil, SendToAsanaOutput{}, errors.New("project, section, parent and my_tasks are for sending a task; " +
-			"a local-only project is sent as a new Asana project (team picks its team)")
+		return nil, SendToAsanaOutput{}, i18n.Errorf(tErrSendProjectArgs)
 	}
 	if in.IncludeSubtasks != nil && !*in.IncludeSubtasks {
-		return nil, SendToAsanaOutput{}, errors.New("include_subtasks: a local-only project is sent with all of its tasks and subtasks")
+		return nil, SendToAsanaOutput{}, i18n.Errorf(tErrSendProjectSubtasks)
 	}
 	if in.DryRun {
 		tasks, err := s.query().ListTasksWhere(ctx, app.TaskList{Filter: readmodel.TaskFilter{ProjectGID: in.GID}, Where: app.WhereLocal})
@@ -363,11 +363,11 @@ func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput) (*mcp.Cal
 			p.Tasks = append(p.Tasks, app.DeskPreviewTask{GID: t.GID, Name: t.Name})
 		}
 		return nil, SendToAsanaOutput{ProjectGID: in.GID, Moved: []readmodel.DeskMove{}, Kept: []string{}, DryRun: p,
-			Note: "dry run: nothing was sent. The project is made in Asana with these tasks (and their subtasks); show the user before sending it"}, nil
+			Note: tNoteSendProjectDryRun.In(s.Lang)}, nil
 	}
 	syncer, err := s.asana(ctx)
 	if err != nil {
-		return nil, SendToAsanaOutput{}, fmt.Errorf("sending a local-only project needs Asana: %w", err)
+		return nil, SendToAsanaOutput{}, i18n.Errorf(tErrSendProjectAsana, err)
 	}
 	team, err := s.query().TeamForNewProject(ctx, in.Team)
 	if err != nil {
@@ -381,17 +381,17 @@ func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput) (*mcp.Cal
 	if len(out.Moved) > 0 {
 		s.pushSent(ctx, &out, in.GID, false)
 	} else {
-		out.Note = fmt.Sprintf("the project is Asana project %s", res.ProjectGID)
+		out.Note = tNoteProjectIs.F(s.Lang, res.ProjectGID)
 	}
 	if err != nil {
-		out.Note += fmt.Sprintf("; not every task was sent (%v): call send_to_asana again to send the rest", err)
+		out.Note += tNoteNotEveryTask.F(s.Lang, i18n.Message(s.Lang, err))
 	}
 	return nil, out, nil
 }
 
 type CopyToLocalInput struct {
 	GID             string `json:"gid" jsonschema:"the Asana task to copy"`
-	Project         string `json:"project,omitempty" jsonschema:"local-only project to copy it into (desk: gid or name; only local-only projects are looked at; default: \"作業メモ\" (work notes))"`
+	Project         string `json:"project,omitempty" jsonschema:"local-only project to copy it into (desk: gid or name; only local-only projects are looked at; default: \"作業メモ\" or \"Work notes\")"`
 	Section         string `json:"section,omitempty" jsonschema:"section of that project (gid or exact name; default: its first)"`
 	IncludeSubtasks *bool  `json:"include_subtasks,omitempty" jsonschema:"copy its subtasks too (default true)"`
 	IncludeComments *bool  `json:"include_comments,omitempty" jsonschema:"copy its comments too (default true)"`
@@ -411,14 +411,14 @@ type CopyToLocalOutput struct {
 
 func (s *Server) copyToLocal(ctx context.Context, _ *mcp.CallToolRequest, in CopyToLocalInput) (*mcp.CallToolResult, CopyToLocalOutput, error) {
 	if app.LocalOnly(in.GID) {
-		return nil, CopyToLocalOutput{}, fmt.Errorf("copy_to_local needs an Asana task; %s is local-only already", in.GID)
+		return nil, CopyToLocalOutput{}, i18n.Errorf(tErrCopyLocalAlready, in.GID)
 	}
 	if app.OnGitHub(in.GID) { // nothing is asked of Asana for GitHub's (Issue #105)
-		return nil, CopyToLocalOutput{}, fmt.Errorf("copy_to_local needs an Asana task; %s is GitHub's (read only)", in.GID)
+		return nil, CopyToLocalOutput{}, i18n.Errorf(tErrCopyGitHub, in.GID)
 	}
-	note := app.NoteLocalOnly
+	note := tNoteLocalOnly.In(s.Lang)
 	if err := s.fetchDetails(ctx, in.GID); err != nil { // copy what Asana has now, when it can be reached
-		note += "; copied from the local cache (Asana could not be reached: " + err.Error() + ")"
+		note += tNoteCopiedFromCache.F(s.Lang, i18n.Message(s.Lang, err))
 	}
 	res, err := s.usecases(ctx).Desk(s.Now).Copy(ctx, app.DeskCopyInput{GID: in.GID, Project: in.Project, Section: in.Section,
 		IncludeSubtasks: in.IncludeSubtasks == nil || *in.IncludeSubtasks,
@@ -463,14 +463,14 @@ func (s *Server) deleteLocalProject(ctx context.Context, _ *mcp.CallToolRequest,
 		if rows, err = d.PlanDeleteProject(ctx, g); err != nil {
 			return nil, DeleteLocalProjectOutput{}, err
 		}
-		out.Note = "dry run: nothing was deleted"
+		out.Note = tNoteDeleteDryRun.In(s.Lang)
 	} else {
 		del, err := d.DeleteProject(ctx, g)
 		if err != nil {
 			return nil, DeleteLocalProjectOutput{}, err
 		}
 		rows = del.Rows
-		out.Note = "deleted on this computer only (Asana is not changed); kept in " + del.BackupPath + ", the user can restore it in the TUI"
+		out.Note = tNoteDeletedLocal.F(s.Lang, del.BackupPath)
 	}
 	if len(rows.Projects) > 0 {
 		out.Name = rows.Projects[0].Name
@@ -490,7 +490,7 @@ func (s *Server) getDeskProject(ctx context.Context, g string) (*mcp.CallToolRes
 	}
 	return nil, ProjectOutput{Project: v, Markdown: o.Notes, Color: o.Color, Counts: o.Counts,
 		Members: []readmodel.UserRef{}, Statuses: []StatusOutput{}, CustomFields: []readmodel.ProjectFieldView{},
-		Note: "local-only project: kept on this computer only (it has no members, status updates nor custom fields)"}, nil
+		Note: tNoteLocalOnlyProject.In(s.Lang)}, nil
 }
 
 // updateDeskProject is update_project for local-only project g: name, notes, color and
@@ -502,11 +502,11 @@ func (s *Server) updateDeskProject(ctx context.Context, g string, in UpdateProje
 		return nil, ProjectWriteOutput{}, err
 	}
 	if in.Name == nil && in.Notes == nil && in.Color == nil && in.Archived == nil {
-		return nil, ProjectWriteOutput{}, errors.New("nothing to update: pass name, notes, color or archived")
+		return nil, ProjectWriteOutput{}, i18n.Errorf(tErrDeskNothing)
 	}
 	if _, _, err := s.usecases(ctx).Projects(s.Now).Update(ctx, g, app.UpdateProjectInput{
 		Name: in.Name, Notes: in.Notes, Color: in.Color, Archived: in.Archived}); err != nil {
 		return nil, ProjectWriteOutput{}, err
 	}
-	return nil, localProjectOutput(g), nil
+	return nil, s.localProjectOutput(g), nil
 }

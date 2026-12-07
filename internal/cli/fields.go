@@ -1,11 +1,13 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // projectFieldsCmd lists a project's custom fields, and adds a field of the workspace to
@@ -30,28 +32,25 @@ func (a *app) projectFieldsCmd() *cobra.Command {
 			pf := st.App.ProjectFields(time.Now)
 			if len(remove) > 0 {
 				if yes, _ := cmd.Flags().GetBool("yes"); !yes && !a.dryRun {
-					return errors.New("フィールドを外すと、このプロジェクトのタスクからそのフィールドと値が外れます。外すには --yes を付けてください（--dry-run で何が変わるか確かめられます）")
+					return i18n.Errorf(tFieldRemoveAsk)
 				}
 			}
 			var done []string
 			for _, c := range []struct {
 				names []string
 				add   bool
-				verb  string
-			}{{add, true, "追加しました"}, {remove, false, "外しました"}} {
+				verb  i18n.Text
+			}{{add, true, tFieldAdded}, {remove, false, tFieldRemoved}} {
 				for _, name := range c.names {
 					f, err := pf.Set(ctx, args[0], name, c.add)
 					if err != nil {
 						return err
 					}
-					done = append(done, fmt.Sprintf("「%s」を%s", f.Name, c.verb))
+					done = append(done, c.verb.F(a.lang, f.Name))
 				}
 			}
 			if len(done) > 0 {
-				msg := "カスタムフィールド" + done[0]
-				for _, d := range done[1:] {
-					msg += "、" + d
-				}
+				msg := tFieldDone.F(a.lang, strings.Join(done, tListComma.In(a.lang)))
 				return a.reportWrite(cmd, st, writeResult{}, msg)
 			}
 			_, fields, err := pf.List(ctx, args[0], all)
@@ -65,20 +64,20 @@ func (a *app) projectFieldsCmd() *cobra.Command {
 			heading := false
 			for _, f := range fields {
 				if !f.Attached && !heading {
-					fmt.Fprintln(out, "[追加できるフィールド]")
+					fmt.Fprintln(out, tFieldAddable.In(a.lang))
 					heading = true
 				}
 				line := fmt.Sprintf("%s  (%s)  %s", f.Name, f.GID, f.Type)
 				if f.Important {
-					line += "  [重要]"
+					line += "  " + tFieldImportant.In(a.lang)
 				}
 				if f.Pending {
-					line += "  [未送信]"
+					line += "  " + tFieldUnsent.In(a.lang)
 				}
 				fmt.Fprintln(out, line)
 			}
 			if len(fields) == 0 {
-				fmt.Fprintln(out, "カスタムフィールドはありません（--all でワークスペースのフィールドも表示）")
+				fmt.Fprintln(out, tFieldNone.In(a.lang))
 			}
 			return nil
 		},

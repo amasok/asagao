@@ -12,8 +12,8 @@ import (
 func TestLocalThreadTools(t *testing.T) {
 	st := seed(t)
 	srv := deskServer(t, st)
-	cs := connectAs(t, srv, "claude-code")
-	other := connectAs(t, srv, "codex")
+	cs := connectAsEn(t, srv, "claude-code")
+	other := connectAsEn(t, srv, "codex")
 
 	var w WriteOutput
 	mustCall(t, cs, "create_task", map[string]any{"name": "再現テストを書く", "parent": "t1", "local_only": true}, &w)

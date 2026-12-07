@@ -37,7 +37,7 @@ func hostileServer(t *testing.T, st *store.Store, status int) *Server {
 func TestSearchTasksRemoteNoteIsTermsafe(t *testing.T) {
 	for _, status := range []int{http.StatusForbidden, http.StatusBadRequest, http.StatusInternalServerError} {
 		st := seed(t)
-		cs := connect(t, hostileServer(t, st, status))
+		cs := connectEn(t, hostileServer(t, st, status))
 		var out SearchOutput
 		call(t, cs, "search_tasks", map[string]any{"query": "ソファ", "remote": true}, &out)
 		if out.Count != 1 || !strings.Contains(out.Note, "could not be searched") {
@@ -55,7 +55,7 @@ func TestSearchTasksRemoteNoteIsTermsafe(t *testing.T) {
 func TestSearchTasksRemoteBlankQuery(t *testing.T) {
 	st := seed(t)
 	f := &findAsana{}
-	cs := connect(t, findServer(t, st, f, true))
+	cs := connectEn(t, findServer(t, st, f, true))
 	for _, q := range []string{"", "  ", "\t"} {
 		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "search_tasks", Arguments: map[string]any{"query": q, "remote": true}})
 		if err == nil && !res.IsError {

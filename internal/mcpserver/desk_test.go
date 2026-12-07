@@ -158,11 +158,11 @@ func taskNames(ts []readmodel.TaskSummary) []string {
 func TestDeskWorkingNotes(t *testing.T) {
 	st := seed(t)
 	s := deskServer(t, st)
-	cs := connectAs(t, s, "claude-code")
+	cs := connectAsEn(t, s, "claude-code")
 
 	var top WriteOutput
 	mustCall(t, cs, "create_task", map[string]any{"name": "#123 を直す手順", "local_only": true}, &top)
-	if !gid.IsDesk(top.TaskGID) || top.Sent || !top.LocalOnly || top.Note != app.NoteLocalOnly+`; placed in local-only project "作業メモ"` {
+	if !gid.IsDesk(top.TaskGID) || top.Sent || !top.LocalOnly || top.Note != "local-only: kept on this computer, nothing to send to Asana"+`; placed in local-only project "作業メモ"` {
 		t.Fatalf("create_task local_only = %+v, want a desk: task, not sent, with the local-only note", top)
 	}
 	var subs []string
@@ -244,7 +244,7 @@ func TestDeskWorkingNotes(t *testing.T) {
 // Where create_task makes a task (design.md 3 章, create_task の作り先).
 func TestDeskCreateTarget(t *testing.T) {
 	st := seed(t)
-	cs := connectAs(t, deskServer(t, st), "test")
+	cs := connectAsEn(t, deskServer(t, st), "test")
 
 	var p ProjectWriteOutput
 	mustCall(t, cs, "create_project", map[string]any{"name": "調査メモ", "local_only": true}, &p)
@@ -282,7 +282,7 @@ func TestDeskCreateTarget(t *testing.T) {
 // the rest refused at once.
 func TestDeskUpdateTask(t *testing.T) {
 	st := seed(t)
-	cs := connectAs(t, deskServer(t, st), "test")
+	cs := connectAsEn(t, deskServer(t, st), "test")
 	var w WriteOutput
 	mustCall(t, cs, "create_task", map[string]any{"name": "メモ", "local_only": true}, &w)
 	g := w.TaskGID
@@ -313,7 +313,7 @@ func TestDeskUpdateTask(t *testing.T) {
 // Sections, projects and comments of the desk through the tools that have them.
 func TestDeskSectionsProjectsComments(t *testing.T) {
 	st := seed(t)
-	cs := connectAs(t, deskServer(t, st), "test")
+	cs := connectAsEn(t, deskServer(t, st), "test")
 	var p ProjectWriteOutput
 	mustCall(t, cs, "create_project", map[string]any{"name": "ブログ", "local_only": true}, &p)
 	var w WriteOutput
@@ -379,7 +379,7 @@ func TestDeskAsanaOnlyToolsRefused(t *testing.T) {
 	fake := newDeskAsana(t)
 	s := deskServer(t, st)
 	s.Remote = remoteFor(fake.syncer(st), nil)
-	cs := connectAs(t, s, "test")
+	cs := connectAsEn(t, s, "test")
 	var w WriteOutput
 	mustCall(t, cs, "create_task", map[string]any{"name": "メモ", "local_only": true}, &w)
 	res, err := cs.ListTools(context.Background(), nil)
@@ -468,7 +468,7 @@ func TestSendToAsana(t *testing.T) {
 	fake := newDeskAsana(t)
 	s := deskServer(t, st)
 	s.Remote = remoteFor(fake.syncer(st), nil)
-	cs := connectAs(t, s, "test")
+	cs := connectAsEn(t, s, "test")
 	var top, sub, w WriteOutput
 	mustCall(t, cs, "create_task", map[string]any{"name": "家具を選ぶ", "local_only": true, "notes": "- ソファ"}, &top)
 	mustCall(t, cs, "create_task", map[string]any{"name": "寸法を測る", "parent": top.TaskGID}, &sub)
@@ -519,7 +519,7 @@ func TestSendToAsana(t *testing.T) {
 // Offline, a task is queued for the next sync (local: gid); a local project cannot be sent.
 func TestSendToAsanaOffline(t *testing.T) {
 	st := seed(t)
-	cs := connectAs(t, deskServer(t, st), "test")
+	cs := connectAsEn(t, deskServer(t, st), "test")
 	var w WriteOutput
 	mustCall(t, cs, "create_task", map[string]any{"name": "オフラインで上げる", "local_only": true}, &w)
 	var out SendToAsanaOutput
@@ -549,7 +549,7 @@ func TestSendToAsanaOffline(t *testing.T) {
 // copy_to_local copies an Asana task to 作業メモ and leaves Asana (and the outbox) as it is.
 func TestCopyToLocal(t *testing.T) {
 	st := seed(t)
-	cs := connectAs(t, deskServer(t, st), "test")
+	cs := connectAsEn(t, deskServer(t, st), "test")
 	var out CopyToLocalOutput
 	mustCall(t, cs, "copy_to_local", map[string]any{"gid": "t1"}, &out)
 	if !gid.IsDesk(out.TaskGID) || !out.LocalOnly || out.Sent || out.Tasks != 1 || !slices.Contains(out.Dropped, "assignee") {
@@ -574,7 +574,7 @@ func TestCopyToLocal(t *testing.T) {
 // task it is sent from: a copy would make it twice on the desk.
 func TestCopyToLocalBeingSent(t *testing.T) {
 	st := seed(t)
-	cs := connectAs(t, deskServer(t, st), "test")
+	cs := connectAsEn(t, deskServer(t, st), "test")
 	var w WriteOutput
 	mustCall(t, cs, "create_task", map[string]any{"name": "上げ中", "local_only": true}, &w)
 	var out SendToAsanaOutput
@@ -590,7 +590,7 @@ func TestCopyToLocalBeingSent(t *testing.T) {
 func TestDeleteLocalProject(t *testing.T) {
 	st := seed(t)
 	s := deskServer(t, st)
-	cs := connectAs(t, s, "test")
+	cs := connectAsEn(t, s, "test")
 	var p ProjectWriteOutput
 	mustCall(t, cs, "create_project", map[string]any{"name": "片付け", "local_only": true}, &p)
 	var w WriteOutput
@@ -628,7 +628,7 @@ func TestDeleteLocalProject(t *testing.T) {
 // sync_status counts what is on the desk.
 func TestSyncStatusLocalOnly(t *testing.T) {
 	st := seed(t)
-	cs := connectAs(t, deskServer(t, st), "test")
+	cs := connectAsEn(t, deskServer(t, st), "test")
 	var status SyncStatusOutput
 	mustCall(t, cs, "sync_status", map[string]any{}, &status)
 	if status.LocalOnly.Projects != 0 || status.LocalOnly.Tasks != 0 || status.LocalOnly.Returned == nil {
@@ -647,7 +647,7 @@ func TestSyncStatusLocalOnly(t *testing.T) {
 // The instructions tell local-only (desk:) from waiting to be sent (local:), and
 // delete_task's description lets the agent delete its own notes.
 func TestInstructionsTellLocalOnly(t *testing.T) {
-	cs := connectAs(t, deskServer(t, seed(t)), "test")
+	cs := connectAsEn(t, deskServer(t, seed(t)), "test")
 	ins := cs.InitializeResult().Instructions
 	for _, want := range []string{`"desk:"`, `"local:…"`, "WILL reach Asana", "local_only: true", "send_to_asana",
 		"dry_run", "where: \"local\"", "Writes to Asana tasks", "copy_to_local", "do not retry or sync"} {
@@ -679,7 +679,7 @@ func TestInstructionsTellLocalOnly(t *testing.T) {
 
 // A read-only server has none of the new writes.
 func TestDeskToolsNotReadOnly(t *testing.T) {
-	cs := connectAs(t, &Server{App: wire.UseCases(seed(t)), ReadOnly: true}, "test")
+	cs := connectAsEn(t, &Server{App: wire.UseCases(seed(t)), ReadOnly: true}, "test")
 	res, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -693,7 +693,7 @@ func TestDeskToolsNotReadOnly(t *testing.T) {
 
 // Without a name in initialize, the writer is "mcp".
 func TestDeskWriterWithoutClientName(t *testing.T) {
-	cs := connectAs(t, deskServer(t, seed(t)), "")
+	cs := connectAsEn(t, deskServer(t, seed(t)), "")
 	var w WriteOutput
 	mustCall(t, cs, "create_task", map[string]any{"name": "名無し", "local_only": true}, &w)
 	var got GetTaskOutput
@@ -706,7 +706,7 @@ func TestDeskWriterWithoutClientName(t *testing.T) {
 // The hook never allows a tool of this server it does not list, whatever local-only
 // arguments it is given: a tool added later is asked about until it is listed.
 func TestHookAllowsOnlyListedTools(t *testing.T) {
-	cs := connectAs(t, deskServer(t, seed(t)), "test")
+	cs := connectAsEn(t, deskServer(t, seed(t)), "test")
 	res, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -739,7 +739,7 @@ func TestDeskCreateInDeskSection(t *testing.T) {
 	fake := newDeskAsana(t)
 	s := deskServer(t, st)
 	s.Remote = remoteFor(fake.syncer(st), nil)
-	cs := connectAs(t, s, "test")
+	cs := connectAsEn(t, s, "test")
 	var p ProjectWriteOutput
 	mustCall(t, cs, "create_project", map[string]any{"name": "ブログ", "local_only": true}, &p)
 	var sec WriteOutput

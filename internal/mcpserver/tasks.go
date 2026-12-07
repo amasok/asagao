@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/capability"
 	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/rich"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/richtext"
 )
@@ -37,10 +38,10 @@ func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.Cal
 		return nil, TasksOutput{}, err
 	}
 	if in.IncludeSubtasks && in.GroupBy != "" {
-		return nil, TasksOutput{}, errors.New("include_subtasks cannot be used with group_by")
+		return nil, TasksOutput{}, i18n.Errorf(tErrSubtasksGroupBy)
 	}
 	if in.IncludeSubtasks && where != app.WhereAsana {
-		return nil, TasksOutput{}, errors.New(`include_subtasks lists Asana's tasks only: leave where out (or "asana")`)
+		return nil, TasksOutput{}, i18n.Errorf(tErrSubtasksWhere)
 	}
 	subtype, err := readmodel.ParseTaskType(in.Type)
 	if err != nil {
@@ -56,11 +57,11 @@ func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.Cal
 	}
 	f := list.Filter
 	if in.GroupBy != "" && f.ProjectGID == "" {
-		return nil, TasksOutput{}, errors.New("group_by requires project")
+		return nil, TasksOutput{}, i18n.Errorf(tErrGroupByProject)
 	}
 	local := !app.Can(f.ProjectGID, capability.OpFetch)
 	if in.GroupBy != "" && !app.Can(f.ProjectGID, capability.OpGroupBy) {
-		return nil, TasksOutput{}, fmt.Errorf("group_by works on Asana projects only; %s is local-only", f.ProjectGID)
+		return nil, TasksOutput{}, i18n.Errorf(tErrGroupByAsana, f.ProjectGID)
 	}
 	var note string
 	var fetched *readmodel.OpenResult
@@ -73,22 +74,22 @@ func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.Cal
 			return nil, TasksOutput{}, fmt.Errorf("group_by: %w", err)
 		}
 		if in.Redact && grouping.Kind == app.GroupByAssignee {
-			return nil, TasksOutput{}, errors.New("redact cannot be used with group_by assignee: the groups would be named by people")
+			return nil, TasksOutput{}, i18n.Errorf(tErrRedactGroupBy)
 		}
 	}
 	if in.IncludeSubtasks {
 		res, err := s.query().ListTasksTree(ctx, list)
 		if errors.Is(err, app.ErrSubtasksNotAsana) {
-			return nil, TasksOutput{}, errors.New("include_subtasks lists Asana's tasks only, not a local-only or GitHub project's")
+			return nil, TasksOutput{}, i18n.Errorf(tErrSubtasksNotAsana)
 		}
 		if err != nil {
 			return nil, TasksOutput{}, err
 		}
 		if res.Cut {
-			note = addNote(note, fmt.Sprintf("Only the first %d tasks (limit, subtasks included) are listed; raise limit or narrow the filter to see the rest.", f.Limit))
+			note = addNote(note, tNoteListCut.F(s.Lang, f.Limit))
 		}
 		if res.TooDeep {
-			note = addNote(note, fmt.Sprintf("Subtasks more than %d levels down are left out.", readmodel.MaxAncestors))
+			note = addNote(note, tNoteTooDeep.F(s.Lang, readmodel.MaxAncestors))
 		}
 		if err := s.query().FillPRFieldMismatch(ctx, res.Tasks); err != nil {
 			return nil, TasksOutput{}, err
@@ -101,10 +102,10 @@ func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.Cal
 			probe.Filter.Limit++ // one more, to tell when the file lacks some
 		}
 		res, err := s.query().ListTasksNoted(ctx, probe)
-		tasks, note := res.Tasks, addNote(note, unappliedNote(res.Unapplied))
+		tasks, note := res.Tasks, addNote(note, unappliedNote(s.Lang, res.Unapplied))
 		if in.Out != "" && len(tasks) > list.Filter.Limit {
 			tasks = tasks[:list.Filter.Limit]
-			note = addNote(note, fmt.Sprintf("Only the first %d tasks (limit) are written; narrow the filter to see the rest.", list.Filter.Limit))
+			note = addNote(note, tNoteOutCut.F(s.Lang, list.Filter.Limit))
 		}
 		if err == nil {
 			err = s.query().FillPRFieldMismatch(ctx, tasks)
@@ -125,13 +126,13 @@ func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.Cal
 		if err != nil {
 			return nil, TasksOutput{}, err
 		}
-		tasks, note = res.Tasks, addNote(note, unappliedNote(res.Unapplied))
+		tasks, note = res.Tasks, addNote(note, unappliedNote(s.Lang, res.Unapplied))
 	} else if tasks, err = s.query().ListTasks(ctx, f); err != nil {
 		return nil, TasksOutput{}, err
 	}
 	if len(tasks) > limit {
 		tasks = tasks[:limit]
-		note = strings.TrimSpace(note + fmt.Sprintf(" Only the first %d tasks (limit) are grouped, so the groups and their counts are partial; narrow the filter (e.g. section) to see the rest.", limit))
+		note = addNote(note, tNoteGroupCut.F(s.Lang, limit))
 	}
 	if err := s.query().FillPRFieldMismatch(ctx, tasks); err != nil {
 		return nil, TasksOutput{}, err
@@ -145,7 +146,7 @@ func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.Cal
 
 func (s *Server) searchTasksAsIs(ctx context.Context, in SearchInput) (*mcp.CallToolResult, SearchOutput, error) {
 	if strings.TrimSpace(in.Query) == "" {
-		return nil, SearchOutput{}, errors.New("query is required")
+		return nil, SearchOutput{}, i18n.Errorf(tErrQueryRequired)
 	}
 	where, err := app.ParseWhere(in.Where, app.SearchWhere)
 	if err != nil {
@@ -167,7 +168,7 @@ func (s *Server) searchTasksAsIs(ctx context.Context, in SearchInput) (*mcp.Call
 		if f.ProjectGID == "" && where.Has(idgid.PlaceAsana) {
 			note = s.unfetchedNote(ctx)
 		}
-		return nil, SearchOutput{Tasks: lr.Tasks, Count: len(lr.Tasks), Note: addNote(note, unappliedNote(lr.Unapplied))}, err
+		return nil, SearchOutput{Tasks: lr.Tasks, Count: len(lr.Tasks), Note: addNote(note, unappliedNote(s.Lang, lr.Unapplied))}, err
 	}
 	res, err := app.SearchWithAsana(ctx, s.query(), finder{s}, f)
 	if err != nil {
@@ -188,11 +189,11 @@ func (s *Server) searchTasksAsIs(ctx context.Context, in SearchInput) (*mcp.Call
 	out := SearchOutput{Tasks: res.Tasks, Count: len(res.Tasks), RemoteFound: res.Found}
 	switch {
 	case res.RemoteErr != nil:
-		out.Note = "Asana could not be searched; these are the local cache's matches only: " + res.RemoteErr.Error()
+		out.Note = tNoteSearchLocalOnly.F(s.Lang, i18n.Message(s.Lang, res.RemoteErr))
 	case res.ByName:
-		out.Note = "The workspace's plan lacks Asana's search API, so Asana matched the start of task names only (not descriptions or comments)."
+		out.Note = tNoteSearchByName.In(s.Lang)
 	}
-	out.Note = addNote(out.Note, unappliedNote(unapplied))
+	out.Note = addNote(out.Note, unappliedNote(s.Lang, unapplied))
 	return nil, out, nil
 }
 
@@ -263,13 +264,13 @@ func (s *Server) getTaskAsIs(ctx context.Context, in GetTaskInput) (*mcp.CallToo
 	var out GetTaskOutput
 	if !in.Offline {
 		if err := s.fetchDetails(ctx, in.GID); err != nil {
-			out.Note = "Asana could not be reached; showing the local cache: " + err.Error()
+			out.Note = tNoteTaskFromCache.F(s.Lang, i18n.Message(s.Lang, err))
 		}
 	}
 	d, err := s.query().GetTask(ctx, in.GID)
 	if errors.Is(err, readmodel.ErrNotFound) { // gone from the cache: what hangs on it here is still shown
 		if lerr := s.fillLocal(ctx, &out, in.GID); lerr == nil && out.LocalNote != "" {
-			out.Note = strings.TrimSpace(out.Note + " Asana task " + in.GID + " is not in the cache (deleted in Asana, or out of reach); its local-only things are kept.")
+			out.Note = addNote(out.Note, tNoteTaskNotInCache.F(s.Lang, in.GID))
 			return nil, out, nil
 		}
 	}
@@ -311,7 +312,7 @@ func (s *Server) getDeskTask(ctx context.Context, in GetTaskInput) (*mcp.CallToo
 	}
 	if !in.Offline {
 		if err := s.fetchDetails(ctx, r.MovedTo); err != nil && r.Task == nil {
-			out.Note += " (Asana could not be reached to read it: " + err.Error() + ")"
+			out.Note += tNoteMovedUnread.F(s.Lang, i18n.Message(s.Lang, err))
 			return nil, out, nil
 		}
 	}
@@ -387,7 +388,7 @@ func (s *Server) createTask(ctx context.Context, _ *mcp.CallToolRequest, in Crea
 	}
 	out := s.written(ctx, r, r.GID())
 	if r.Placed != nil { // where a local-only task went (Issue #151 段 2)
-		out.Note += "; " + r.Placed.Note()
+		out.Note += "; " + r.Placed.Note(s.Lang)
 	}
 	return nil, out, nil
 }
@@ -454,19 +455,19 @@ func (s *Server) updateDeskTask(ctx context.Context, in UpdateTaskInput) (*mcp.C
 			return nil, WriteOutput{}, deskError(err)
 		}
 		if changes.Count() == 0 {
-			return nil, localOnlyOutput(in.GID), nil
+			return nil, s.localOnlyOutput(in.GID), nil
 		}
 		return nil, s.written(ctx, r, in.GID), nil
 	}
 	if changes.Count() == 0 {
 		if in.Assignee == nil {
-			return nil, WriteOutput{}, errors.New("nothing to update: pass at least one field to change")
+			return nil, WriteOutput{}, i18n.Errorf(tErrTaskNothing)
 		}
 		if _, err := s.query().ReadTask(ctx, in.GID); err != nil { // a gid that is not there is still an error
 			return nil, WriteOutput{}, err
 		}
-		out := localOnlyOutput(in.GID)
-		out.Note += "; assignee does not apply to a local-only task, nothing was changed"
+		out := s.localOnlyOutput(in.GID)
+		out.Note += tNoteAssigneeLocal.In(s.Lang)
 		return nil, out, nil
 	}
 	r, err := tasks.UpdateHere(ctx, in.GID, changes)
@@ -534,7 +535,7 @@ func (s *Server) updateTask(ctx context.Context, _ *mcp.CallToolRequest, in Upda
 		return nil, WriteOutput{}, err // a *app.FieldError reads "add_followers: …", the argument's name
 	}
 	if changes.Count() == 0 && edit.Empty() && len(in.CustomFields) == 0 && len(in.AppendCustomFields) == 0 {
-		return nil, WriteOutput{}, errors.New("nothing to update: pass at least one field to change")
+		return nil, WriteOutput{}, i18n.Errorf(tErrTaskNothing)
 	}
 	if len(in.CustomFields) > 0 || len(in.AppendCustomFields) > 0 { // before anything is written (Issue #189)
 		if err := relations.Required(); err != nil {
@@ -570,10 +571,10 @@ func (s *Server) moveTask(ctx context.Context, _ *mcp.CallToolRequest, in MoveTa
 	sections := s.usecases(ctx).Sections(s.Now)
 	if in.MyTasks {
 		if in.Project != "" {
-			return nil, WriteOutput{}, fmt.Errorf("my_tasks and project cannot be used together")
+			return nil, WriteOutput{}, i18n.Errorf(tErrMyTasksProject)
 		}
 		if in.InsertBefore != "" || in.InsertAfter != "" {
-			return nil, WriteOutput{}, fmt.Errorf("insert_before / insert_after cannot be used with my_tasks")
+			return nil, WriteOutput{}, i18n.Errorf(tErrMyTasksInsert)
 		}
 		if err := sections.MoveMine(ctx, in.GID, in.Section); err != nil {
 			return nil, WriteOutput{}, err

@@ -12,6 +12,7 @@ import (
 	"go/parser"
 	"go/token"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -40,6 +41,7 @@ import (
 	_ "github.com/amasok/asagao/internal/github"
 	_ "github.com/amasok/asagao/internal/gitrepo"
 	_ "github.com/amasok/asagao/internal/imageview"
+	_ "github.com/amasok/asagao/internal/mcpserver"
 	_ "github.com/amasok/asagao/internal/privfile"
 	_ "github.com/amasok/asagao/internal/readmodel"
 	_ "github.com/amasok/asagao/internal/repoctx"
@@ -83,6 +85,14 @@ var inputWords = map[string][]string{
 	"internal/app": {"期日", "締め切り", "＠", "＃", `\＠`, `\＃`},
 }
 
+// quotedWords are, per package, the Japanese words it may quote inside a literal that is
+// otherwise English: values kept in every language (design.md chapter 5) that the tools'
+// descriptions of MCP (English only) name: the editable image form ![画像](asana:GID), the
+// role words of redact, and the names of a GitHub Project's due date field.
+var quotedWords = map[string][]string{
+	"internal/mcpserver": {"![画像]", "フォロワー", "書いた人", "作成者", "レビュアー", "期日", "締め切り"},
+}
+
 // noJapanesePackages are the packages whose text has all moved to pairs: they may write a
 // Japanese string literal only as an argument of i18n.New / NewN, one of japaneseAllowed,
 // or one of inputWords. Each stage of the change adds the packages it finished.
@@ -107,6 +117,26 @@ var noJapanesePackages = []string{
 	"internal/tui",
 	// made with pairs from the start: the record of the writes (#190)
 	"internal/audit",
+	// stages 11 and 12: the CLI and MCP
+	"internal/cli", "internal/mcpserver",
+	// stage 13: the rest, which had no Japanese to move (i18n's own is its weekdays, frozenVars)
+	"cmd/asagao", "internal/archtest", "internal/i18n", "internal/settings", "internal/termsafe", "internal/testguard",
+	"internal/testsupport/fakeasana", "internal/testsupport/fakegithub", "internal/testsupport/fakehttp",
+	"internal/testsupport/storefile", "internal/xdg",
+}
+
+// TestNoJapaneseTableCoversAll: every package but the developers' tools (scripts/, not
+// translated, design.md chapter 5) is in noJapanesePackages, so a new package is checked
+// from the start (#184 段 13).
+func TestNoJapaneseTableCoversAll(t *testing.T) {
+	g := loadModule(t)
+	var missing []string
+	for _, p := range g.packages() {
+		if !strings.HasPrefix(p, "scripts/") && !slices.Contains(noJapanesePackages, p) {
+			missing = append(missing, p)
+		}
+	}
+	report(t, missing, "packages missing from noJapanesePackages (archtest/texts_test.go): add them, and move their Japanese to pairs:")
 }
 
 func TestTextsHaveBothLanguages(t *testing.T) {
@@ -182,6 +212,172 @@ func TestTextCallsGiveTheirArguments(t *testing.T) {
 	report(t, bad, "calls of a pair's F / N or i18n.Errorf whose arguments differ from what the text takes:")
 }
 
+// entryPackages are the entry points, which write what people read: a sentence they show
+// is a pair, not English written straight (it would stay English in Japanese).
+var entryPackages = []string{"internal/tui", "internal/cli", "internal/mcpserver"}
+
+// englishOnlyFiles are the entry points' files whose output stays English in every
+// language (design.md chapter 5, 10 章 5): auth, sync and the root of the CLI.
+var englishOnlyFiles = []string{
+	"internal/cli/auth.go", "internal/cli/auth_github.go", "internal/cli/sync.go", "internal/cli/root.go",
+}
+
+// englishAllowed are the literals the entry points may show as they are: no sentence to
+// translate (a name of a command, a key, a field of JSON, a value given back), or what
+// stays English in every language (design.md chapter 5: the errors of the settings).
+var englishAllowed = []string{
+	"config [keys]: unknown action %q (see `asagao keys`)", // cli/tui.go: an error of config.toml
+	"asagao reset", // mcpserver/server.go: a command, given to a note
+}
+
+func TestEntriesWriteNoEnglishOutsidePairs(t *testing.T) {
+	g := loadModule(t)
+	fset := token.NewFileSet()
+	var bad []string
+	for _, p := range entryPackages {
+		for _, f := range parsePackage(t, fset, g, p) {
+			if slices.Contains(englishOnlyFiles, relPath(fset.Position(f.Package).Filename)) {
+				continue
+			}
+			bad = append(bad, englishLiterals(fset, f, englishAllowed)...)
+		}
+	}
+	report(t, bad, "English sentences written straight where the entry points show them (errors.New, fmt.Errorf, fmt.Fprint*, WriteString, Render): make them pairs (i18n.New), or add them to englishAllowed / englishOnlyFiles in archtest/texts_test.go:")
+}
+
+// verbRE is a verb of fmt (%s, %-8d, %[2]q, %%).
+var verbRE = regexp.MustCompile(`%(\[\d+\])?[-+# 0]*(\d+|\*)?(\.(\d+|\*))?(\[\d+\])?[a-zA-Z%]`)
+
+// wordRE is an English word (not a name such as upload_attachment, --dry-run or gh:PVTI).
+var wordRE = regexp.MustCompile(`^[A-Za-z][a-z]+('s|'t|n't)?$`)
+
+// isSentence reports whether s has words to translate: two English words or more, verbs of
+// fmt aside ("team: %w" and "%s (%s)" are not; "nothing to update" is).
+func isSentence(s string) bool {
+	words := 0
+	for _, tok := range strings.Fields(verbRE.ReplaceAllString(s, " ")) {
+		if wordRE.MatchString(strings.Trim(tok, `.,;:()[]!?"'`+"`")) {
+			words++
+		}
+	}
+	return words >= 2
+}
+
+// importName is the name f gives the package path ("" when f does not import it).
+func importName(f *ast.File, path string) string {
+	for _, imp := range f.Imports {
+		if p, _ := strconv.Unquote(imp.Path.Value); p != path {
+			continue
+		}
+		if imp.Name != nil {
+			return imp.Name.Name
+		}
+		return path[strings.LastIndex(path, "/")+1:]
+	}
+	return ""
+}
+
+// englishLiterals returns "file:line: literal" for each English sentence (isSentence) that
+// f writes straight where people read it: the text of errors.New and fmt.Errorf, what
+// fmt.Fprint / Fprintf / Fprintln write, and the argument of WriteString and Render (the
+// builders and styles that draw a screen). allowed are literals let through as they are.
+func englishLiterals(fset *token.FileSet, f *ast.File, allowed []string) []string {
+	errorsName, fmtName := importName(f, "errors"), importName(f, "fmt")
+	var out []string
+	check := func(e ast.Expr) {
+		s, ok := stringValue(e)
+		if ok && isSentence(s) && !slices.Contains(allowed, s) {
+			out = append(out, where(fset, e.Pos())+": "+strconv.Quote(s))
+		}
+	}
+	// a note of MCP's results (Note: "...", out.Note += "...", note := "..."): every literal
+	// in its value, also inside a fmt.Sprintf or a concatenation
+	checkAll := func(e ast.Expr) {
+		ast.Inspect(e, func(n ast.Node) bool {
+			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+				check(lit)
+			}
+			return true
+		})
+	}
+	isNote := func(e ast.Expr) bool {
+		switch e := e.(type) {
+		case *ast.Ident:
+			return e.Name == "Note" || e.Name == "note"
+		case *ast.SelectorExpr:
+			return e.Sel.Name == "Note"
+		}
+		return false
+	}
+	i18nPkg := i18nName(f)
+	isPair := func(e ast.Expr) bool { // i18n.New / NewN: a pair, not a note written straight
+		call, ok := e.(*ast.CallExpr)
+		if !ok || i18nPkg == "" {
+			return false
+		}
+		_, ok = isI18nCall(call, i18nPkg, "New", "NewN")
+		return ok
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.KeyValueExpr:
+			if isNote(n.Key) {
+				checkAll(n.Value)
+			}
+		case *ast.AssignStmt:
+			for i, l := range n.Lhs {
+				if isNote(l) && i < len(n.Rhs) && len(n.Lhs) == len(n.Rhs) {
+					checkAll(n.Rhs[i])
+				}
+			}
+		case *ast.ValueSpec: // const fooNote = "..."
+			for i, name := range n.Names {
+				if strings.HasSuffix(strings.ToLower(name.Name), "note") && i < len(n.Values) && !isPair(n.Values[i]) {
+					checkAll(n.Values[i])
+				}
+			}
+		case *ast.FuncDecl: // func fooNote(...) string { return "..." }
+			if n.Body != nil && strings.HasSuffix(strings.ToLower(n.Name.Name), "note") {
+				ast.Inspect(n.Body, func(m ast.Node) bool {
+					if r, ok := m.(*ast.ReturnStmt); ok {
+						for _, e := range r.Results {
+							checkAll(e)
+						}
+					}
+					return true
+				})
+			}
+		}
+		call, ok := n.(*ast.CallExpr)
+		if !ok || len(call.Args) == 0 {
+			return true
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		pkg := ""
+		if id, ok := sel.X.(*ast.Ident); ok {
+			pkg = id.Name
+		}
+		switch {
+		case pkg != "" && pkg == errorsName && sel.Sel.Name == "New",
+			pkg != "" && pkg == fmtName && sel.Sel.Name == "Errorf":
+			check(call.Args[0])
+		case pkg != "" && pkg == fmtName && slices.Contains([]string{"Fprint", "Fprintf", "Fprintln"}, sel.Sel.Name):
+			for _, a := range call.Args[1:] {
+				check(a)
+			}
+		case sel.Sel.Name == "WriteString" || sel.Sel.Name == "Render":
+			for _, a := range call.Args {
+				check(a)
+			}
+		}
+		return true
+	})
+	return out
+}
+
 func TestMovedPackagesWriteNoJapanese(t *testing.T) {
 	g := loadModule(t)
 	fset := token.NewFileSet()
@@ -192,17 +388,19 @@ func TestMovedPackagesWriteNoJapanese(t *testing.T) {
 			continue
 		}
 		for _, f := range parsePackage(t, fset, g, p) {
-			bad = append(bad, japaneseLiterals(fset, withoutVars(f, frozenVars[p]), inputWords[p])...)
+			bad = append(bad, japaneseLiterals(fset, withoutVars(f, frozenVars[p]), inputWords[p], quotedWords[p]...)...)
 		}
 	}
 	report(t, bad, "Japanese string literals outside i18n.New / NewN in a package that has moved to pairs (write them as a pair):")
 }
 
-// frozenVars are, per package, the package variables whose literals are history that must
-// not change, and so are not checked: the store's migrations (an applied migration is
-// never edited; one matches a reason stored in Japanese by older versions).
+// frozenVars are, per package, the package variables whose literals are not checked: the
+// store's migrations (history that must not change: an applied migration is never edited;
+// one matches a reason stored in Japanese by older versions), and i18n's Japanese weekdays
+// (the Japanese half of Weekday, which makes no pairs of its own).
 var frozenVars = map[string][]string{
 	"internal/store": {"migrations"},
+	"internal/i18n":  {"weekdaysJa"},
 }
 
 // withoutVars is f without the declarations of the package variables named in names (a
@@ -474,9 +672,9 @@ func textCallProblems(fset *token.FileSet, f *ast.File, texts map[string]string)
 }
 
 // japaneseLiterals returns "file:line: "…"" for each string literal of f with Japanese
-// (outside japaneseAllowed) that is not an argument of i18n.New / NewN, nor one of words
-// (the input words of f's package) as a whole.
-func japaneseLiterals(fset *token.FileSet, f *ast.File, words []string) []string {
+// (outside japaneseAllowed and quoted, the quoted words of f's package) that is not an
+// argument of i18n.New / NewN, nor one of words (the input words of f's package) as a whole.
+func japaneseLiterals(fset *token.FileSet, f *ast.File, words []string, quoted ...string) []string {
 	name := i18nName(f)
 	inText := map[*ast.BasicLit]bool{}
 	ast.Inspect(f, func(n ast.Node) bool {
@@ -506,7 +704,7 @@ func japaneseLiterals(fset *token.FileSet, f *ast.File, words []string) []string
 		if err != nil || slices.Contains(words, s) {
 			return true
 		}
-		for _, w := range japaneseAllowed {
+		for _, w := range slices.Concat(japaneseAllowed, quoted) {
 			s = strings.ReplaceAll(s, w, "")
 		}
 		if i18n.HasJapanese(s) {
@@ -608,5 +806,85 @@ func f() { _ = tOne.F(1) }
 	}
 	if got := textCallProblems(fset, f, textDecls(f)); got != nil {
 		t.Errorf("textCallProblems = %q", got)
+	}
+}
+
+// englishLiterals finds English sentences in errors, output, drawing and notes, and lets
+// through names, fmt verbs alone, allowed literals and what is not shown.
+func TestEnglishLiteralsChecker(t *testing.T) {
+	for s, want := range map[string]bool{
+		"nothing to update":          true,
+		"team: %w":                   false,
+		"%s (%s)":                    false,
+		"upload_attachment: %w":      false,
+		"--dry-run gh:PVTI":          false,
+		"can't send %[1]s":           true,
+		"Q4":                         false,
+		"not logged in: %v (%d)":     true,
+		"見積 %s":                      false,
+		"dry_run and gh:PVTI_x":      false, // one word: "and"
+		"the gid %q is not a task's": true,
+	} {
+		if got := isSentence(s); got != want {
+			t.Errorf("isSentence(%q) = %v, want %v", s, got, want)
+		}
+	}
+	const src = `package x
+
+import (
+	"errors"
+	f "fmt"
+	"io"
+	"strings"
+
+	t "github.com/amasok/asagao/internal/i18n"
+)
+
+type out struct{ Note string }
+
+func g(w io.Writer, b *strings.Builder, o *out, err error) error {
+	_ = errors.New("nothing to update")
+	f.Fprintf(w, "%s: %d\n", "x", 1)
+	f.Fprintln(w, "sent to Asana")
+	b.WriteString("press a key")
+	o.Note = "from the cache: " + err.Error()
+	_ = out{Note: f.Sprintf("dry run: %s", "x")}
+	o.Note, _ = "the next sync", 1
+	_ = errors.New("let through this")
+	_ = f.Sprint("not shown here")
+	return f.Errorf("team: %w", err)
+}
+
+const someNote = "kept on this computer"
+
+var pairNote = t.New("手元", "kept here only")
+
+func moreNote(n int) string {
+	if n > 0 {
+		return f.Sprintf("%d were left out", n)
+	}
+	return ""
+}
+
+func other() string { return "not a note at all" }
+`
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "x.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := englishLiterals(fset, file, []string{"let through this"})
+	want := []string{
+		`x.go:15: "nothing to update"`,
+		`x.go:17: "sent to Asana"`,
+		`x.go:18: "press a key"`,
+		`x.go:19: "from the cache: "`,
+		`x.go:20: "dry run: %s"`,
+		`x.go:21: "the next sync"`,
+		`x.go:27: "kept on this computer"`,
+		`x.go:33: "%d were left out"`,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("englishLiterals =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }

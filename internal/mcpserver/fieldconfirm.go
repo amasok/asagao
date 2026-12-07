@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // update_task's custom field changes seen before they are written (Issue #165, design 2 章):
@@ -15,21 +16,11 @@ import (
 // them only while they are still those.
 
 var (
-	errFieldCallOthers = errors.New("dry_run and confirm take custom_fields and append_custom_fields only: make the other changes in another call")
-	errDryRunConfirm   = errors.New("dry_run and confirm cannot be used together: call dry_run first, then confirm with the token it returned")
-	errConfirmEmpty    = errors.New("confirm is empty: pass the token dry_run returned (or leave confirm out to write without one)")
-	errFieldConfirm    = errors.New("confirm does not match: a field's before or after is not what the dry run showed " +
-		"(someone changed it, or the arguments differ). Nothing was written; call dry_run again")
-	errGitHubFieldCall = errors.New("dry_run, confirm and append_custom_fields are not for a GitHub project item (gh:PVTI_…)")
-)
-
-const (
-	noteFieldDryRun = "dry run: nothing was written. Show the user each field's before and after and wait for their answer; " +
-		"if they agree, call update_task again with the same arguments and this confirm (it goes through only while before and after are still these)"
-	noteFieldNoChange = "dry run: nothing was written. No field would change, so there is no confirm: there is nothing to write"
-	noteFieldUnsent   = "dry run: nothing was written. A field marked unsent has a change not sent to Asana yet, " +
-		"so there is no confirm: call sync, then dry_run again"
-	noteBeforeChanged = "not sent: the value in Asana changed after the dry run. Call dry_run again"
+	errFieldCallOthers = i18n.Errorf(tErrFieldCallOthers)
+	errDryRunConfirm   = i18n.Errorf(tErrDryRunConfirm)
+	errConfirmEmpty    = i18n.Errorf(tErrConfirmEmpty)
+	errFieldConfirm    = i18n.Errorf(tErrFieldConfirm)
+	errGitHubFieldCall = i18n.Errorf(tErrGitHubFieldCall)
 )
 
 // fieldCall reports whether in is a dry run or a confirmed write of custom fields, and
@@ -48,7 +39,7 @@ func fieldCall(in UpdateTaskInput) (bool, error) {
 		return true, errFieldCallOthers
 	}
 	if len(in.CustomFields) == 0 && len(in.AppendCustomFields) == 0 {
-		return true, errors.New("nothing to update: pass custom_fields or append_custom_fields")
+		return true, i18n.Errorf(tErrFieldNothing)
 	}
 	return true, nil
 }
@@ -64,8 +55,8 @@ func fieldsOnly(in UpdateTaskInput) bool {
 
 // errSeparatorAlone refuses append_separator without a text to append (Issue #187).
 var (
-	errSeparatorAlone = errors.New("append_separator: pass it with append_custom_fields (it is the separator of the texts appended)")
-	errSeparatorEmpty = errors.New("append_separator is empty: pass space or newline, or leave it out for a space")
+	errSeparatorAlone = i18n.Errorf(tErrSeparatorAlone)
+	errSeparatorEmpty = i18n.Errorf(tErrSeparatorEmpty)
 )
 
 // appendSeparator is in's append_separator (Issue #187): a space when it is left out, and
@@ -126,7 +117,7 @@ func (s *Server) fieldDryRunOrConfirm(ctx context.Context, relations *app.Relati
 		if err != nil {
 			return WriteOutput{}, err
 		}
-		return dryRunOutput(in.GID, plan, localOnly), nil
+		return dryRunOutput(s.Lang, in.GID, plan, localOnly), nil
 	}
 	if err := relations.WriteFields(ctx, in.GID, fields, in.Confirm); err != nil {
 		if errors.Is(err, app.ErrFieldConfirm) {
@@ -135,7 +126,7 @@ func (s *Server) fieldDryRunOrConfirm(ctx context.Context, relations *app.Relati
 		return WriteOutput{}, err
 	}
 	if localOnly {
-		return localOnlyOutput(in.GID), nil
+		return s.localOnlyOutput(in.GID), nil
 	}
 	return s.push(ctx, in.GID), nil
 }
@@ -150,7 +141,7 @@ func separatorShown(sep string) string {
 }
 
 // dryRunOutput is what plan would change, with its token and what to do next.
-func dryRunOutput(gid string, plan app.FieldPlan, localOnly bool) WriteOutput {
+func dryRunOutput(l i18n.Lang, gid string, plan app.FieldPlan, localOnly bool) WriteOutput {
 	out := WriteOutput{TaskGID: gid, LocalOnly: localOnly, DryRun: &FieldDryRunOutput{Changes: []FieldChangeOutput{}},
 		Confirm: plan.Confirm}
 	unsent := false
@@ -162,11 +153,11 @@ func dryRunOutput(gid string, plan app.FieldPlan, localOnly bool) WriteOutput {
 	}
 	switch {
 	case unsent:
-		out.Note = noteFieldUnsent
+		out.Note = tNoteFieldUnsent.In(l)
 	case plan.Confirm == "":
-		out.Note = noteFieldNoChange
+		out.Note = tNoteFieldNoChange.In(l)
 	default:
-		out.Note = noteFieldDryRun
+		out.Note = tNoteFieldDryRun.In(l)
 	}
 	return out
 }

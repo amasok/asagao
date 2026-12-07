@@ -24,7 +24,7 @@ func listLocal(t *testing.T, cs *mcp.ClientSession, args map[string]any) TasksOu
 // or in move_task; the whole name (any case), and the gid, do.
 func TestPlacedPartOfNameNeverCrosses(t *testing.T) {
 	st := seed(t)
-	cs := connectAs(t, deskServer(t, st), "claude-code")
+	cs := connectAsEn(t, deskServer(t, st), "claude-code")
 	for _, part := range []string{"新居", "家族", "プロジェクト", "[家族]", "新居プロジェクト", "新"} {
 		wantError(t, cs, "create_task", map[string]any{"name": "x", "local_only": true, "project": part}, "exact name or gid")
 	}
@@ -57,7 +57,7 @@ func TestPlacedPartOfNameNeverCrosses(t *testing.T) {
 // to GitHub.
 func TestPlacedStaysLocalListedAndNotSent(t *testing.T) {
 	st := seed(t)
-	cs := connectAs(t, deskServer(t, st), "claude-code")
+	cs := connectAsEn(t, deskServer(t, st), "claude-code")
 	var w WriteOutput
 	mustCall(t, cs, "create_task", map[string]any{"name": "メモ", "local_only": true}, &w)
 	g := w.TaskGID
@@ -108,7 +108,7 @@ func TestPlacedStaysLocalListedAndNotSent(t *testing.T) {
 // A local project of the same whole name wins and the note says the Asana one exists.
 func TestPlacedLocalNameWins(t *testing.T) {
 	st := seed(t)
-	cs := connectAs(t, deskServer(t, st), "claude-code")
+	cs := connectAsEn(t, deskServer(t, st), "claude-code")
 	var p ProjectWriteOutput
 	mustCall(t, cs, "create_project", map[string]any{"name": placedProjectName, "local_only": true}, &p)
 	var w WriteOutput
@@ -130,7 +130,7 @@ func TestPlacedLocalNameWins(t *testing.T) {
 // Nothing new goes on an Asana task or section whose delete waits in the outbox.
 func TestPlacedRefusedOnDeletedAsanaThings(t *testing.T) {
 	st := seed(t)
-	cs := connectAs(t, deskServer(t, st), "claude-code")
+	cs := connectAsEn(t, deskServer(t, st), "claude-code")
 	if err := st.ReplaceSections(context.Background(), "p1", []model.Section{{GID: "s1", Name: "家具"}, {GID: "s2", Name: "手続き"}, {GID: "s3", Name: "空"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +162,7 @@ func TestPlacedNamesAreOneCleanLine(t *testing.T) {
 	}
 	must(st.UpsertProjects(ctx, "w1", []model.Project{{GID: "p9", Name: evil}}, "me"))
 	must(st.ReplaceSections(ctx, "p9", []model.Section{{GID: "s9", Name: evil + "節"}}))
-	cs := connectAs(t, deskServer(t, st), "claude-code")
+	cs := connectAsEn(t, deskServer(t, st), "claude-code")
 	var w WriteOutput
 	mustCall(t, cs, "create_task", map[string]any{"name": "x", "local_only": true, "project": "p9"}, &w)
 	clean := func(what, v string) {
@@ -197,7 +197,7 @@ func TestPlacedNamesAreOneCleanLine(t *testing.T) {
 // (the requirement: where local/all list them).
 func TestPlacedListedByWhereLocalWithAsanaProject(t *testing.T) {
 	st := seed(t)
-	cs := connectAs(t, deskServer(t, st), "claude-code")
+	cs := connectAsEn(t, deskServer(t, st), "claude-code")
 	var w WriteOutput
 	mustCall(t, cs, "create_task", map[string]any{"name": "置いた", "local_only": true, "project": "p1", "section": "手続き"}, &w)
 	for _, args := range []map[string]any{

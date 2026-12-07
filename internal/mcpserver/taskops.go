@@ -52,7 +52,7 @@ func (s *Server) deleteTask(ctx context.Context, _ *mcp.CallToolRequest, in Dele
 		if err != nil {
 			return nil, DeleteTaskOutput{}, err
 		}
-		return nil, DeleteTaskOutput{WriteOutput: WriteOutput{TaskGID: in.GID, LocalOnly: app.LocalOnly(in.GID), Note: "dry run: nothing was changed"},
+		return nil, DeleteTaskOutput{WriteOutput: WriteOutput{TaskGID: in.GID, LocalOnly: app.LocalOnly(in.GID), Note: tNoteDeleteTaskDryRun.In(s.Lang)},
 			DryRun: true, Plan: plan}, nil
 	}
 	plan, r, err := ops.Delete(ctx, in.GID)
@@ -60,13 +60,13 @@ func (s *Server) deleteTask(ctx context.Context, _ *mcp.CallToolRequest, in Dele
 		return nil, DeleteTaskOutput{}, err
 	}
 	if r.LocalOnly() { // removed at once, kept in the backups (the user can restore it in the TUI)
-		out := localOnlyOutput(in.GID)
-		out.Note += "; deleted with its subtasks and comments (the user can restore it in the TUI)"
+		out := s.localOnlyOutput(in.GID)
+		out.Note += tNoteDeletedWithSubs.In(s.Lang)
 		return nil, DeleteTaskOutput{WriteOutput: out, Plan: plan}, nil
 	}
 	if plan.Local { // never sent: removed here, nothing to send
 		return nil, DeleteTaskOutput{WriteOutput: WriteOutput{TaskGID: in.GID, Sent: true,
-			Note: "the task was never sent to Asana; it was removed locally"}, Plan: plan}, nil
+			Note: tNoteNeverSent.In(s.Lang)}, Plan: plan}, nil
 	}
 	return nil, DeleteTaskOutput{WriteOutput: s.push(ctx, in.GID), Plan: plan}, nil
 }

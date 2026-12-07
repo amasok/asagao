@@ -27,12 +27,12 @@ func (a *app) prCmd() *cobra.Command {
 }
 
 func (a *app) prLinkCmd(unlink bool) *cobra.Command {
-	use, short, done := "link <task-gid> <PR>", "Link a PR to a task", "PR をタスクに結び付けました"
+	use, short, done := "link <task-gid> <PR>", "Link a PR to a task", tPRLinked
 	long := "Link a PR to a task. A PR not in the cache is fetched from GitHub first (nothing happens when GitHub cannot be reached).\n" +
 		"Only PRs in the cache, PRs of the watched repositories ([github] repos) and PRs you opened can be linked (others can be linked from the detail screen of the TUI).\n" +
 		"Up to 20 PRs can be linked by hand to one task. A link removed in the TUI cannot be made again here."
 	if unlink {
-		use, short, done = "unlink <task-gid> <PR>", "Unlink a PR from a task", "PR とタスクの結び付けを外しました"
+		use, short, done = "unlink <task-gid> <PR>", "Unlink a PR from a task", tPRUnlinked
 		long = "Unlink a PR from a task. A link read from the PR's body is not shown either once removed.\n" +
 			"A link made in the TUI cannot be removed here."
 	}
@@ -71,7 +71,7 @@ func (a *app) prLinkCmd(unlink bool) *cobra.Command {
 			if a.json {
 				return a.printJSON(res)
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "%s（%s → タスク %s）\n", done, prName(spec, res.Pull.ID), res.Task)
+			fmt.Fprintln(cmd.OutOrStdout(), tPRLinkDone.F(a.lang, done.In(a.lang), prName(spec, res.Pull.ID), res.Task))
 			return nil
 		},
 	}
