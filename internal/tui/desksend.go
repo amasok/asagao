@@ -32,7 +32,6 @@ import (
 const (
 	deskSendingRefused = "Asana に上げている途中です（送り終わると、Asana のタスクとして変えられます）"
 	deskKeyRefused     = "手元のタスクには使えません。%s で Asana に上げてから設定してください"
-	deskSkipped        = "手元の %d 件は飛ばしました"
 	deskSendVisible    = "上げると Asana のメンバーに見え、手元からは外れます。"
 	deskDeleteKept     = "Asana には残っていません。消したものは「" + markLocal + " " + deskActivityName + "」から戻せます"
 	deskMarksKept      = "手元のタスクには担当とタグを付けられないので、名前に残しました"

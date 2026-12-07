@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 
@@ -26,18 +25,18 @@ import (
 // (#59; none where the plan lacks them). A custom type's value is "custom\x00<gid>".
 func (m *Model) openSubtypePicker(d readmodel.TaskDetail) tea.Cmd {
 	t := d.TaskSummary
-	p := &picker{kind: pickSubtype, title: "種類（" + truncateRunes(t.Name, 30) + "）", task: t}
+	p := &picker{kind: pickSubtype, title: tDepsKindTitle.F(m.lang, truncateRunes(t.Name, 30)), task: t}
 	for i, v := range task.Subtypes {
-		item := pickerItem{label: task.SubtypeLabel(i18n.Ja, v), value: v}
+		item := pickerItem{label: task.SubtypeLabel(m.lang, v), value: v}
 		if v == t.ResourceSubtype || (t.ResourceSubtype == "" && v == "default_task") {
-			item.hint, p.cursor = "現在", i
+			item.hint, p.cursor = tCurrent.In(m.lang), i
 		}
 		p.items = append(p.items, item)
 	}
 	for _, c := range d.CustomTypes {
-		item := pickerItem{label: c.Name, value: task.SubtypeCustom + "\x00" + c.GID, hint: "カスタムタイプ"}
+		item := pickerItem{label: c.Name, value: task.SubtypeCustom + "\x00" + c.GID, hint: tDepsCustomType.In(m.lang)}
 		if t.CustomType != nil && t.CustomType.GID == c.GID {
-			item.hint, p.cursor = "現在", len(p.items)
+			item.hint, p.cursor = tCurrent.In(m.lang), len(p.items)
 		}
 		p.items = append(p.items, item)
 	}
@@ -51,7 +50,7 @@ func (m *Model) openCustomStatusPicker(d readmodel.TaskDetail) tea.Cmd {
 	if t.CustomType == nil {
 		return nil
 	}
-	p := &picker{kind: pickTypeStatus, title: "ステータス（" + truncateRunes(t.Name, 30) + "）", task: t}
+	p := &picker{kind: pickTypeStatus, title: tDepsStatusTitle.F(m.lang, truncateRunes(t.Name, 30)), task: t}
 	for _, c := range d.CustomTypes {
 		if c.GID != t.CustomType.GID {
 			continue
@@ -59,16 +58,16 @@ func (m *Model) openCustomStatusPicker(d readmodel.TaskDetail) tea.Cmd {
 		for _, st := range c.Statuses {
 			item := pickerItem{label: st.Name, value: st.GID}
 			if st.Complete {
-				item.hint = "完了"
+				item.hint = tDone.In(m.lang)
 			}
 			if t.CustomTypeStatus != nil && t.CustomTypeStatus.GID == st.GID {
-				item.hint, p.cursor = "現在", len(p.items)
+				item.hint, p.cursor = tCurrent.In(m.lang), len(p.items)
 			}
 			p.items = append(p.items, item)
 		}
 	}
 	if len(p.items) == 0 {
-		m.status = "この種類のステータスがまだ取得されていません（同期すると取得します）"
+		m.status = tDepsNoStatuses.In(m.lang)
 		return nil
 	}
 	m.picker = p
@@ -80,11 +79,11 @@ func (m *Model) openApprovalPicker(t readmodel.TaskSummary) tea.Cmd {
 	if current == "" {
 		current = "pending"
 	}
-	p := &picker{kind: pickApproval, title: "承認（" + truncateRunes(t.Name, 30) + "）", task: t}
+	p := &picker{kind: pickApproval, title: tDepsApprovalTitle.F(m.lang, truncateRunes(t.Name, 30)), task: t}
 	for i, v := range []string{"approved", "changes_requested", "rejected", "pending"} {
-		item := pickerItem{label: task.ApprovalLabel(i18n.Ja, v), value: v}
+		item := pickerItem{label: task.ApprovalLabel(m.lang, v), value: v}
 		if v == current {
-			item.hint, p.cursor = "現在", i
+			item.hint, p.cursor = tCurrent.In(m.lang), i
 		}
 		p.items = append(p.items, item)
 	}
@@ -108,10 +107,10 @@ func (m *Model) updateTask(t readmodel.TaskSummary, u app.TaskUpdate, status str
 // openDependencyActions offers what can be done with a linked task.
 func (m *Model) openDependencyActions(t readmodel.TaskSummary, dep readmodel.DependencyView, dependents bool) tea.Cmd {
 	p := &picker{kind: pickDepAction, title: truncateRunes(dep.Name, 40), task: t, dependents: dependents}
-	p.items = []pickerItem{{label: "開く", value: "open\x00" + dep.GID}}
-	remove := "このタスクを待つのをやめる（依存を外す）"
+	p.items = []pickerItem{{label: tDepsOpen.In(m.lang), value: "open\x00" + dep.GID}}
+	remove := tDepsStopWaiting.In(m.lang)
 	if dependents {
-		remove = "このタスクを待たないようにする（依存を外す）"
+		remove = tDepsStopBlocking.In(m.lang)
 	}
 	p.items = append(p.items, pickerItem{label: remove, value: "remove\x00" + dep.GID})
 	m.picker = p
@@ -129,7 +128,7 @@ func (m *Model) runDependencyAction(p *picker, value string) tea.Cmd {
 // setDependency links (or unlinks) task t and other: t waits for other, or with
 // dependents other waits for t.
 func (m *Model) setDependency(t readmodel.TaskSummary, other string, dependents, add bool) tea.Cmd {
-	relations := m.relations(m.deps.Now())
+	relations, l := m.relations(m.deps.Now()), m.lang
 	return func() tea.Msg {
 		waiting, blocker := t.GID, other
 		if dependents {
@@ -139,9 +138,9 @@ func (m *Model) setDependency(t readmodel.TaskSummary, other string, dependents,
 			return writeDoneMsg{err: err}
 		}
 		if add {
-			return writeDoneMsg{status: "依存関係を追加しました"}
+			return writeDoneMsg{status: tDepsAdded.In(l)}
 		}
-		return writeDoneMsg{status: "依存関係を外しました"}
+		return writeDoneMsg{status: tDepsRemoved.In(l)}
 	}
 }
 
@@ -204,15 +203,15 @@ func (m *Model) openDependencyTargets(t readmodel.TaskSummary, dependents bool, 
 }
 
 func (m *Model) showDependencyTargets(msg depCandidatesMsg) {
-	title := "待つタスクを選ぶ（" + truncateRunes(msg.task.Name, 24) + " が待つ）"
+	title := tDepsWaitTitle.F(m.lang, truncateRunes(msg.task.Name, 24))
 	if msg.dependents {
-		title = "待たせるタスクを選ぶ（" + truncateRunes(msg.task.Name, 24) + " を待つ）"
+		title = tDepsBlockTitle.F(m.lang, truncateRunes(msg.task.Name, 24))
 	}
 	if msg.query != "" {
-		title += "  検索: " + msg.query
+		title += tDepsSearched.F(m.lang, msg.query)
 	}
 	p := &picker{kind: pickDepTarget, title: title, task: msg.task, dependents: msg.dependents}
-	p.items = append(p.items, pickerItem{label: "＋ タスク名で検索…", value: "?"})
+	p.items = append(p.items, pickerItem{label: tDepsSearch.In(m.lang), value: "?"})
 	for _, c := range msg.tasks {
 		label := c.Name
 		if b := format.TaskBadges(m.lang, c); b != "" {
@@ -220,7 +219,7 @@ func (m *Model) showDependencyTargets(msg depCandidatesMsg) {
 		}
 		item := pickerItem{label: label, value: c.GID}
 		if c.Completed {
-			item.hint = "完了"
+			item.hint = tDone.In(m.lang)
 		} else if c.DueOn != "" {
 			item.hint = shortDue(m.lang, c.DueOn, m.deps.Now())
 		}
@@ -243,7 +242,7 @@ func (m *Model) updateDeps(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case depCandidatesMsg:
 		if msg.err != nil {
-			m.status = "タスクを読み込めませんでした: " + msg.err.Error()
+			m.status = tWriteTasksError.F(m.lang, i18n.Message(m.lang, msg.err))
 		} else {
 			m.showDependencyTargets(msg)
 		}
@@ -257,13 +256,13 @@ func (m *Model) handleDepPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 	switch p.kind {
 	case pickSubtype:
 		if custom, gid, ok := strings.Cut(item.value, "\x00"); ok {
-			return m.updateTask(p.task, app.TaskUpdate{Subtype: &custom, CustomType: &gid}, "種類を「"+item.label+"」にしました"), true
+			return m.updateTask(p.task, app.TaskUpdate{Subtype: &custom, CustomType: &gid}, tDepsKindSet.F(m.lang, item.label)), true
 		}
-		return m.updateTask(p.task, app.TaskUpdate{Subtype: &item.value}, "種類を「"+item.label+"」にしました"), true
+		return m.updateTask(p.task, app.TaskUpdate{Subtype: &item.value}, tDepsKindSet.F(m.lang, item.label)), true
 	case pickTypeStatus:
-		return m.updateTask(p.task, app.TaskUpdate{CustomTypeStatus: &item.value}, "ステータスを「"+item.label+"」にしました"), true
+		return m.updateTask(p.task, app.TaskUpdate{CustomTypeStatus: &item.value}, tDepsStatusSet.F(m.lang, item.label)), true
 	case pickApproval:
-		return m.updateTask(p.task, app.TaskUpdate{Approval: &item.value}, "承認の状態を「"+item.label+"」にしました"), true
+		return m.updateTask(p.task, app.TaskUpdate{Approval: &item.value}, tDepsApprovalSet.F(m.lang, item.label)), true
 	case pickDepAction:
 		return m.runDependencyAction(p, item.value), true
 	case pickDepTarget:
@@ -283,7 +282,7 @@ func (m *Model) dependencyLine(d readmodel.DependencyView) string {
 	}
 	name := d.Name
 	if name == "" {
-		name = m.st.dim.Render(fmt.Sprintf("（未取得のタスク %s）", d.GID))
+		name = m.st.dim.Render(tDepsNotFetched.F(m.lang, d.GID))
 	}
 	text := check + " " + name
 	if d.ResourceSubtype == "milestone" {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/plan"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -130,7 +131,7 @@ func (m *Model) startTaskFromTemplate() tea.Cmd {
 		m.showTaskTemplates(p, c.list)
 		return nil
 	}
-	m.status = "タスクテンプレートを取っています…"
+	m.status = tTmplFetchingTask.In(m.lang)
 	return m.fetchTaskTemplates(p, true)
 }
 
@@ -142,7 +143,7 @@ func (m *Model) startProjectFromTemplate() tea.Cmd {
 		m.showProjectTemplates(c.list)
 		return nil
 	}
-	m.status = "プロジェクトテンプレートを取っています…"
+	m.status = tTmplFetchingProject.In(m.lang)
 	return m.fetchProjectTemplates(true)
 }
 
@@ -151,7 +152,7 @@ func (m *Model) showTaskTemplates(project string, list []model.TaskTemplate) {
 	for _, t := range list {
 		items = append(items, pickerItem{label: t.Name, value: t.GID})
 	}
-	m.picker = &picker{kind: pickTaskTemplate, title: "テンプレートからタスクを作る", items: items, project: project}
+	m.picker = &picker{kind: pickTaskTemplate, title: tTmplTaskTitle.In(m.lang), items: items, project: project}
 }
 
 func (m *Model) showProjectTemplates(list []model.ProjectTemplate) {
@@ -162,11 +163,11 @@ func (m *Model) showProjectTemplates(list []model.ProjectTemplate) {
 			hint = append(hint, t.Team.Name)
 		}
 		if len(t.RequestedDates) > 0 {
-			hint = append(hint, "日付は今日から")
+			hint = append(hint, tTmplDatesToday.In(m.lang))
 		}
-		items = append(items, pickerItem{label: t.Name, value: t.GID, hint: strings.Join(hint, "・")})
+		items = append(items, pickerItem{label: t.Name, value: t.GID, hint: strings.Join(hint, tTmplHintSep.In(m.lang))})
 	}
-	m.picker = &picker{kind: pickProjectTemplate, title: "テンプレートからプロジェクトを作る", items: items}
+	m.picker = &picker{kind: pickProjectTemplate, title: tTmplProjectTitle.In(m.lang), items: items}
 }
 
 // makeTaskFromTemplate makes a task from the chosen template (named after it).
@@ -187,19 +188,19 @@ func (m *Model) makeTaskFromTemplate(project, gid string) tea.Cmd {
 	if tmpl.Project == nil {
 		tmpl.Project = &model.Ref{GID: project}
 	}
-	m.status = "「" + tmpl.Name + "」からタスクを作っています…"
-	ctx := m.ctx
+	m.status = tTmplMakingTask.F(m.lang, tmpl.Name)
+	ctx, l := m.ctx, m.lang
 	return func() tea.Msg {
 		made, err := online.TaskFromTemplate(ctx, tmpl, "")
 		if made == nil {
 			return writeDoneMsg{err: err}
 		}
-		status := "タスクを作りました: " + made.Name
+		status := tTmplTaskMade.F(l, made.Name)
 		if made.Pending {
-			status += "（サブタスクは Asana が作っている途中です。タスクを開くと取り込みます）"
+			status += tTmplTaskPending.In(l)
 		}
 		if err != nil {
-			status += "（" + err.Error() + "）"
+			status += tBulkNote.F(l, i18n.Message(l, err))
 		}
 		return writeDoneMsg{status: status, gid: made.GID}
 	}
@@ -225,10 +226,11 @@ func (m *Model) makeProjectFromTemplate(name string) tea.Cmd {
 	if !ok || tmpl.GID == "" {
 		return nil
 	}
-	m.status = "「" + tmpl.Name + "」からプロジェクトを作っています…"
-	ctx := m.ctx
+	m.status = tTmplMakingProject.F(m.lang, tmpl.Name)
+	ctx, l := m.ctx, m.lang
 	return func() tea.Msg {
-		return madeProject(online.ProjectFromTemplate(ctx, tmpl, readmodel.ProjectInput{Name: name}))
+		made, err := online.ProjectFromTemplate(ctx, tmpl, readmodel.ProjectInput{Name: name})
+		return madeProject(l, made, err)
 	}
 }
 
@@ -242,7 +244,7 @@ func (m *Model) startDuplicateProject() tea.Cmd {
 	}
 	m.tmpl.dupProject = p
 	m.openPrompt(promptDuplicateProject)
-	m.prompt.input.SetValue(m.currentScope().name + " のコピー")
+	m.prompt.input.SetValue(tCopyName.F(m.lang, m.currentScope().name))
 	m.prompt.input.CursorEnd()
 	return m.prompt.input.Focus()
 }
@@ -253,23 +255,24 @@ func (m *Model) duplicateProject(name string) tea.Cmd {
 	if !ok || project == "" {
 		return nil
 	}
-	m.status = "プロジェクトを複製しています…"
-	ctx := m.ctx
+	m.status = tTmplCopyingProject.In(m.lang)
+	ctx, l := m.ctx, m.lang
 	return func() tea.Msg {
-		return madeProject(online.CopyProject(ctx, project, name, ""))
+		made, err := online.CopyProject(ctx, project, name, "")
+		return madeProject(l, made, err)
 	}
 }
 
-func madeProject(made *readmodel.Made, err error) tea.Msg {
+func madeProject(l i18n.Lang, made *readmodel.Made, err error) tea.Msg {
 	if made == nil {
 		return projectDoneMsg{err: err}
 	}
-	status := "プロジェクトを作りました: " + made.Name
+	status := tTmplProjectMade.F(l, made.Name)
 	if made.Pending {
-		status += "（中身は Asana が作っている途中です。次の同期で取り込みます）"
+		status += tTmplProjectPending.In(l)
 	}
 	if err != nil {
-		status += "（" + err.Error() + "）"
+		status += tBulkNote.F(l, i18n.Message(l, err))
 	}
 	return projectDoneMsg{status: status, selectProject: made.GID}
 }
@@ -291,7 +294,7 @@ func (m *Model) updateTemplates(msg tea.Msg) (tea.Cmd, bool) {
 		m.tmpl.task[msg.project] = taskTemplates{list: msg.list, at: m.deps.Now()}
 		if msg.open {
 			if len(msg.list) == 0 {
-				m.status = "このプロジェクトにはタスクテンプレートがありません"
+				m.status = tTmplNoTask.In(m.lang)
 				return nil, true
 			}
 			m.status = ""
@@ -311,7 +314,7 @@ func (m *Model) updateTemplates(msg tea.Msg) (tea.Cmd, bool) {
 		m.tmpl.project = projectTemplates{list: msg.list, at: m.deps.Now()}
 		if msg.open {
 			if len(msg.list) == 0 {
-				m.status = "プロジェクトテンプレートがありません（プロジェクトの複製はできます）"
+				m.status = tTmplNoProject.In(m.lang)
 				return nil, true
 			}
 			m.status = ""

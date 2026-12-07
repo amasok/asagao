@@ -2,7 +2,6 @@ package tui
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -28,21 +27,21 @@ const fieldChangeCut = 40
 func (m *Model) startAppendField() tea.Cmd {
 	it, d := m.currentItem(), m.detail.task
 	if it == nil || d == nil || it.kind != itemCustomField || it.sub >= len(d.CustomFields) {
-		m.status = "追記は、詳細のテキストのフィールドの行で + を押します"
+		m.status = tAppendWhere.In(m.lang)
 		return nil
 	}
 	f := d.CustomFields[it.sub]
 	switch {
 	case f.Type != readmodel.CFText:
-		m.status = outbox.ErrAppendNotText.Error()
+		m.status = i18n.Message(m.lang, outbox.ErrAppendNotText)
 		return nil
 	case !f.Editable:
-		m.status = fmt.Sprintf("「%s」は変更できません（%s）", f.Name, f.Type)
+		m.status = tFieldReadOnly.F(m.lang, f.Name, f.Type)
 		return nil
 	}
 	m.openPrompt(promptFieldAppend)
 	m.prompt.fieldTask, m.prompt.fieldEdit, m.prompt.fieldSep = d.TaskSummary, f, outbox.AppendSepSpace
-	m.prompt.input.Prompt = f.Name + " に追記: "
+	m.prompt.input.Prompt = tAppendPrompt.F(m.lang, f.Name)
 	m.prompt.input.Placeholder = tAppendPlaceholder.In(m.lang)
 	return m.prompt.input.Focus()
 }
@@ -56,6 +55,13 @@ var (
 	tAppendKeyAppend    = i18n.New("追記", "append")
 	tAppendKeyCancel    = i18n.New("やめる", "cancel")
 	tAppendUnchangedTag = i18n.New("（変わりません）", " (unchanged)")
+	tAppendWhere        = i18n.New("追記は、詳細のテキストのフィールドの行で + を押します", "To append, press + on a text field's row in the detail")
+	tAppendPrompt       = i18n.New("%s に追記: ", "Append to %s: ")
+	tAppendError        = i18n.New("（%s）", "(%s)")
+	tAppendNow          = i18n.New("今: ", "Now: ")
+	tAppendAfter        = i18n.New("後: ", "After: ")
+	tAppendThere        = i18n.New("「%s」にはすでにあります（変えていません）", "\"%s\" has it already (not changed)")
+	tFieldChanged       = i18n.New("「%s」: %s → %s", "\"%s\": %s → %s")
 )
 
 // switchAppendSeparator switches the append prompt's separator between a space and a
@@ -87,14 +93,14 @@ func (m *Model) appendPreview() (now, after string) {
 	}
 	add, err := outbox.CleanAppend(typed)
 	if err != nil {
-		return now, "（" + err.Error() + "）"
+		return now, tAppendError.F(m.lang, i18n.Message(m.lang, err))
 	}
 	v, changed := outbox.AppendTextSep(cur, add, m.prompt.fieldSep)
 	if !changed {
 		return now, format.OneLineValue(v) + tAppendUnchangedTag.In(m.lang)
 	}
 	if err := outbox.CheckTextFieldSize(m.prompt.fieldEdit.Name, v); err != nil {
-		return now, "（" + err.Error() + "）"
+		return now, tAppendError.F(m.lang, i18n.Message(m.lang, err))
 	}
 	return now, format.OneLineValue(v)
 }
@@ -105,7 +111,7 @@ func (m *Model) appendPromptLines() (above []string, below string) {
 	line := func(label, v string) string {
 		return ansi.Truncate(" "+m.st.footer.Render(label+termsafe.String(v)), m.width, "…")
 	}
-	return []string{line("今: ", now), line("後: ", after)},
+	return []string{line(tAppendNow.In(m.lang), now), line(tAppendAfter.In(m.lang), after)},
 		ansi.Truncate(" "+m.st.footerKey.Render("enter")+" "+m.st.footer.Render(tAppendKeyAppend.In(m.lang))+"  "+
 			m.st.footerKey.Render("tab")+" "+m.st.footer.Render(tAppendSepKey.F(m.lang, m.appendSepName()))+"  "+
 			m.st.footerKey.Render("esc")+" "+m.st.footer.Render(tAppendKeyCancel.In(m.lang)), m.width, "…")
@@ -113,7 +119,7 @@ func (m *Model) appendPromptLines() (above []string, below string) {
 
 // submitAppendField appends text to the prompt's field, then says what it was and is.
 func (m *Model) submitAppendField(text string) tea.Cmd {
-	relations, t, f, sep := m.relations(m.deps.Now()), m.prompt.fieldTask, m.prompt.fieldEdit, m.prompt.fieldSep
+	relations, t, f, sep, l := m.relations(m.deps.Now()), m.prompt.fieldTask, m.prompt.fieldEdit, m.prompt.fieldSep, m.lang
 	return func() tea.Msg {
 		fields, err := relations.ResolveAppends(m.ctx, t.GID, sep, map[string]string{f.GID: text})
 		if err != nil {
@@ -127,12 +133,12 @@ func (m *Model) submitAppendField(text string) tea.Cmd {
 			return fieldSetMsg{task: t, field: f.GID, err: fieldPromptErr(err)}
 		}
 		c := plan.Changes[0]
-		status := fieldChangeStatus(m.lang, f.Name, c.Before, c.After)
+		status := fieldChangeStatus(l, f.Name, c.Before, c.After)
 		if c.Unchanged {
-			status = fmt.Sprintf("「%s」にはすでにあります（変えていません）", f.Name)
+			status = tAppendThere.F(l, f.Name)
 		}
 		if t.Place.IsDesk() {
-			status += "（Asana には送りません）"
+			status += tFieldNotSent.In(l)
 		}
 		return fieldSetMsg{task: t, field: f.GID, status: status}
 	}
@@ -149,5 +155,5 @@ func fieldPromptErr(err error) error {
 // fieldChangeStatus says a saved change of field name: 「name」: before → after, each cut
 // to fieldChangeCut characters.
 func fieldChangeStatus(l i18n.Lang, name, before, after string) string {
-	return fmt.Sprintf("「%s」: %s → %s", name, format.FieldValueShown(l, before, fieldChangeCut), format.FieldValueShown(l, after, fieldChangeCut))
+	return tFieldChanged.F(l, name, format.FieldValueShown(l, before, fieldChangeCut), format.FieldValueShown(l, after, fieldChangeCut))
 }

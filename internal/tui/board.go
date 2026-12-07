@@ -360,7 +360,10 @@ const (
 
 type pickerItem struct {
 	label, value, hint string
-	checked            bool // pickTags: the task has this tag
+	// name: the plain name the label shows (an assignee's, without the mark of me), for
+	// what is said after the choice
+	name    string
+	checked bool // pickTags: the task has this tag
 	// header: a heading of the items below it; disabled: shown (with why, in hint) but not
 	// choosable. The cursor stops on neither.
 	header, disabled bool
@@ -398,6 +401,8 @@ type picker struct {
 	dependents bool
 	// bulk: the marked tasks the choice is for (pickSection, pickAssignee, pickDue; bulk.go)
 	bulk []readmodel.TaskSummary
+	// retitle says the title for n marked tasks (setBulk): when some leave the list
+	retitle func(n int) string
 	// fields: the custom fields to choose from (pickEditFields); groups: the groups
 	// (pickGroupValue); detail: the one task (pickEditFields without marks)
 	fields []readmodel.CustomFieldView
@@ -629,7 +634,7 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 		case pickMySection:
 			return m, m.moveMine(p.task, item.value, item.label)
 		case pickAssignee:
-			return m, m.assign(p.task, item.value, item.label)
+			return m, m.assign(p.task, item.value, item.name)
 		}
 	}
 	return m, nil
@@ -637,9 +642,9 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 
 func (m *Model) renderPicker(w, h int) string {
 	p := m.picker
-	help := "j/k 移動   enter 決定   esc 取り消し"
+	help := tPickerKeys.In(m.lang)
 	if p.note != "" {
-		help = p.note + "   esc 取り消し"
+		help = p.note + tPickerEsc.In(m.lang)
 	}
 	var lines []string
 	for _, b := range p.body {

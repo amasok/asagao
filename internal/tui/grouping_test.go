@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/store"
 )
 
@@ -239,7 +240,7 @@ func TestGroupByRefusesAndFallsBack(t *testing.T) {
 	for _, k := range []string{"E", "n", "K", "J", "H"} {
 		h.m.status = ""
 		h.menu(k)
-		if h.m.prompt.mode != promptNone || h.m.picker != nil || h.m.status != sectionsOnlyBySection {
+		if h.m.prompt.mode != promptNone || h.m.picker != nil || h.m.status != tSectionsOnlyBySection.In(i18n.Ja) {
 			t.Fatalf("%s: prompt %v picker %v status %q: section keys should say they need the section grouping", k, h.m.prompt.mode, h.m.picker, h.m.status)
 		}
 	}

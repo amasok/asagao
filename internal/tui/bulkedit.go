@@ -73,7 +73,7 @@ func (m *Model) editFields() tea.Cmd {
 		return func() tea.Msg {
 			r, err := st.Query().ReadTask(ctx, gid)
 			if err == nil && r.Task == nil {
-				err = fmt.Errorf("手元のタスク %s は Asana に送られました", gid)
+				err = i18n.Errorf(tBulkDeskSent, gid)
 			}
 			if err != nil {
 				return editFieldsMsg{err: err}
@@ -135,16 +135,13 @@ func (m *Model) projectScope(gid string) scope {
 	return scope{}
 }
 
-// notOneProject is why the sections and custom fields of the marked tasks cannot be chosen.
-const notOneProject = "対象が 1 つのプロジェクトにそろっていないため選べません（プロジェクトを開いてください）"
-
 // showEditFields shows the field list.
 func (m *Model) showEditFields(msg editFieldsMsg) {
 	var tasks []readmodel.TaskSummary
 	if msg.bulk != nil {
 		// the list may have been reloaded while the fields were read
 		if tasks = stillShown(msg.bulk, m.shownTasks()); len(tasks) == 0 {
-			m.status = "対象のタスクが一覧から見えなくなったので取り消しました"
+			m.status = tBulkGone.In(m.lang)
 			return
 		}
 	} else if t := m.actionTask(); t == nil || t.GID != msg.detail.GID { // moved meanwhile
@@ -158,31 +155,30 @@ func (m *Model) showEditFields(msg editFieldsMsg) {
 // editFieldsPicker is the field list for tasks (the marked ones as shown now, or the one
 // task of msg.detail), with their values.
 func (m *Model) editFieldsPicker(tasks []readmodel.TaskSummary, msg editFieldsMsg) *picker {
-	title := "フィールドを編集（" + truncateRunes(tasks[0].Name, 30) + "）"
+	l := m.lang
+	p := &picker{kind: pickEditFields, title: tEditFieldsTitle.F(l, truncateRunes(tasks[0].Name, 30)), task: tasks[0], detail: msg.detail, project: msg.project}
 	if msg.bulk != nil {
-		title = fmt.Sprintf("%d 件のフィールドを編集", len(tasks))
+		p.setBulk(tasks, tBulkEditFieldsTitle, l)
 	}
-	p := &picker{kind: pickEditFields, title: title, task: tasks[0], bulk: msg.bulk, detail: msg.detail, project: msg.project}
-	if msg.bulk != nil {
-		p.bulk = tasks
+	sum := func(value func(readmodel.TaskSummary) string) string {
+		return summarize(l, tasks, value, msg.bulk != nil)
 	}
-	sum := func(value func(readmodel.TaskSummary) string) string { return summarize(tasks, value, msg.bulk != nil) }
-	p.items = append(p.items, pickerItem{label: "タスクの項目", header: true},
-		pickerItem{label: "担当者", value: editAssignee, hint: sum(func(t readmodel.TaskSummary) string {
+	p.items = append(p.items, pickerItem{label: tEditFieldsTask.In(l), header: true},
+		pickerItem{label: tGroupAssignee.In(l), value: editAssignee, hint: sum(func(t readmodel.TaskSummary) string {
 			if t.Assignee == nil {
-				return "未割り当て"
+				return tEditFieldsUnassigned.In(l)
 			}
 			return t.Assignee.Name
 		})},
-		pickerItem{label: "期日", value: editDue, hint: sum(func(t readmodel.TaskSummary) string { return dateOrNone(longDue(m.lang, t.DueOn, t.DueAt)) })})
+		pickerItem{label: tEditFieldsDue.In(l), value: editDue, hint: sum(func(t readmodel.TaskSummary) string { return dateOrNone(l, longDue(l, t.DueOn, t.DueAt)) })})
 	if msg.startOK {
-		p.items = append(p.items, pickerItem{label: "開始日", value: editStart, hint: sum(func(t readmodel.TaskSummary) string { return dateOrNone(longDue(m.lang, t.StartOn, "")) })})
+		p.items = append(p.items, pickerItem{label: tEditFieldsStart.In(l), value: editStart, hint: sum(func(t readmodel.TaskSummary) string { return dateOrNone(l, longDue(l, t.StartOn, "")) })})
 	}
-	section := pickerItem{label: "セクション", value: editSection}
+	section := pickerItem{label: tGroupSection.In(l), value: editSection}
 	switch {
 	case msg.bulk == nil:
 	case msg.project == "":
-		section.disabled, section.hint = true, notOneProject
+		section.disabled, section.hint = true, tBulkNotOneProject.In(l)
 	default:
 		sc := m.projectScope(msg.project)
 		section.hint = sum(func(t readmodel.TaskSummary) string {
@@ -192,27 +188,27 @@ func (m *Model) editFieldsPicker(tasks []readmodel.TaskSummary, msg editFieldsMs
 					return s.Name
 				}
 			}
-			return "なし"
+			return tNone.In(l)
 		})
 	}
 	p.items = append(p.items, section,
-		pickerItem{label: "完了 / 未完了", value: editDone, hint: sum(func(t readmodel.TaskSummary) string {
+		pickerItem{label: tEditFieldsDone.In(l), value: editDone, hint: sum(func(t readmodel.TaskSummary) string {
 			if t.Completed {
-				return "完了"
+				return tEditFieldsComplete.In(l)
 			}
-			return "未完了"
+			return tEditFieldsOpen.In(l)
 		})},
-		pickerItem{label: "タグ", value: editTags})
+		pickerItem{label: tEditFieldsTags.In(l), value: editTags})
 
-	heading := "カスタムフィールド"
+	heading := tEditFieldsCustom.In(l)
 	if msg.bulk != nil {
 		if name := m.projectScope(msg.project).name; name != "" {
-			heading += "（" + name + "）"
+			heading = tEditFieldsCustomIn.F(l, name)
 		}
 	}
 	switch {
 	case msg.bulk != nil && msg.project == "":
-		p.items = append(p.items, pickerItem{label: heading, header: true}, pickerItem{label: notOneProject, disabled: true})
+		p.items = append(p.items, pickerItem{label: heading, header: true}, pickerItem{label: tBulkNotOneProject.In(l), disabled: true})
 	default:
 		var fields []pickerItem
 		for _, f := range msg.fields {
@@ -220,7 +216,7 @@ func (m *Model) editFieldsPicker(tasks []readmodel.TaskSummary, msg editFieldsMs
 				continue
 			}
 			p.fields = append(p.fields, f)
-			hint := fieldTypeName(m.lang, f.Type) + "  " + sum(func(t readmodel.TaskSummary) string { return fieldDisplay(t, f) })
+			hint := fieldTypeName(l, f.Type) + "  " + sum(func(t readmodel.TaskSummary) string { return fieldDisplay(l, t, f) })
 			fields = append(fields, pickerItem{label: f.Name, value: editField + f.GID, hint: hint})
 		}
 		if len(fields) > 0 {
@@ -257,7 +253,7 @@ func (m *Model) editFieldsPicker(tasks []readmodel.TaskSummary, msg editFieldsMs
 	for i := range p.items {
 		if it := &p.items[i]; it.value == basis && !it.disabled {
 			if m.sectionsNotGroups() {
-				it.hint = strings.TrimSpace(it.hint + "  グループ分けの基準")
+				it.hint = strings.TrimSpace(it.hint + "  " + tEditFieldsGroupBasis.In(l))
 			}
 			p.cursor = i
 		}
@@ -304,28 +300,28 @@ func keepCursor(q, p *picker) {
 
 // summarize is the value of tasks shown in the field list: the one task's, "すべて <値>"
 // when the marked tasks share it, else "ばらばら".
-func summarize(tasks []readmodel.TaskSummary, value func(readmodel.TaskSummary) string, bulk bool) string {
+func summarize(l i18n.Lang, tasks []readmodel.TaskSummary, value func(readmodel.TaskSummary) string, bulk bool) string {
 	v := value(tasks[0])
 	if !bulk {
 		return v
 	}
 	for _, t := range tasks[1:] {
 		if value(t) != v {
-			return "ばらばら"
+			return tEditFieldsMixed.In(l)
 		}
 	}
-	return "すべて" + v
+	return tEditFieldsAll.F(l, v)
 }
 
-func dateOrNone(s string) string {
+func dateOrNone(l i18n.Lang, s string) string {
 	if s == "" {
-		return "なし"
+		return tNone.In(l)
 	}
 	return s
 }
 
 // fieldDisplay is the value of field f of task t as text ("なし" none).
-func fieldDisplay(t readmodel.TaskSummary, f readmodel.CustomFieldView) string {
+func fieldDisplay(l i18n.Lang, t readmodel.TaskSummary, f readmodel.CustomFieldView) string {
 	for _, cf := range t.CustomFields {
 		if cf.GID == f.GID && !isEmptyFieldValue(cf.Value) {
 			if cf.Display != "" {
@@ -334,7 +330,7 @@ func fieldDisplay(t readmodel.TaskSummary, f readmodel.CustomFieldView) string {
 			return fmt.Sprint(cf.Value)
 		}
 	}
-	return "なし"
+	return tNone.In(l)
 }
 
 // fieldTypeName is the type of a custom field as the list shows it.
@@ -384,9 +380,10 @@ func (m *Model) editFieldChosen(p *picker, item pickerItem) tea.Cmd {
 	case editDue:
 		return m.bulkDue(tasks)
 	case editStart:
-		items := dueItems(m.deps.Now())
-		items[len(items)-1].label = "開始日なし"
-		m.picker = &picker{kind: pickBulkStart, title: fmt.Sprintf("%d 件の開始日", len(tasks)), items: items, bulk: tasks}
+		items := dueItems(m.lang, m.deps.Now())
+		items[len(items)-1].label = tBulkNoStart.In(m.lang)
+		m.picker = &picker{kind: pickBulkStart, items: items}
+		m.picker.setBulk(tasks, tBulkStartTitle, m.lang)
 		return nil
 	case editSection:
 		return m.bulkMove(tasks)
@@ -403,7 +400,7 @@ func (m *Model) editFieldChosen(p *picker, item pickerItem) tea.Cmd {
 	switch f.Type {
 	case readmodel.CFEnum, readmodel.CFMultiEnum:
 		if len(f.Options) == 0 {
-			m.status = fmt.Sprintf("「%s」の選択肢がまだ取得されていません（同期すると選べます）", f.Name)
+			m.status = tFieldNoOptions.F(m.lang, f.Name)
 			return nil
 		}
 		m.showBulkFieldPicker(tasks, f)
@@ -411,17 +408,8 @@ func (m *Model) editFieldChosen(p *picker, item pickerItem) tea.Cmd {
 	}
 	m.openPrompt(promptBulkField)
 	m.prompt.bulkField, m.prompt.fieldEdit = tasks, f
-	m.prompt.input.Prompt = fmt.Sprintf("%d 件の%s: ", len(tasks), f.Name)
-	switch f.Type {
-	case readmodel.CFNumber:
-		m.prompt.input.Placeholder = "数値（空欄で空にする）"
-	case readmodel.CFDate:
-		m.prompt.input.Placeholder = "2026-12-01 / 明日 / +3d（空欄で空にする）"
-	case readmodel.CFPeople:
-		m.prompt.input.Placeholder = "me / 名前（カンマ区切りで複数。空欄で空にする）"
-	default:
-		m.prompt.input.Placeholder = "テキスト（空欄で空にする）"
-	}
+	m.prompt.input.Prompt = tBulkFieldTitle.N(m.lang, len(tasks), len(tasks), f.Name) + ": "
+	m.prompt.input.Placeholder = fieldPlaceholder(m.lang, f.Type)
 	return m.prompt.input.Focus()
 }
 
@@ -442,14 +430,13 @@ func pickedField(p *picker, item pickerItem) (readmodel.CustomFieldView, bool) {
 
 // showDonePicker chooses completed or not, for the marked tasks (bulk) or task.
 func (m *Model) showDonePicker(t readmodel.TaskSummary, bulk []readmodel.TaskSummary) {
-	title := "完了 / 未完了（" + truncateRunes(t.Name, 30) + "）"
+	p := &picker{kind: pickDone, title: tDoneTitle.F(m.lang, truncateRunes(t.Name, 30)), task: t,
+		items: []pickerItem{{label: tDoneComplete.In(m.lang), value: "1"}, {label: tDoneReopen.In(m.lang), value: ""}}}
 	if bulk != nil {
-		title = fmt.Sprintf("%d 件の完了 / 未完了", len(bulk))
+		p.setBulk(bulk, tBulkDoneTitle, m.lang)
 	}
-	p := &picker{kind: pickDone, title: title, task: t, bulk: bulk,
-		items: []pickerItem{{label: "完了にする", value: "1"}, {label: "未完了に戻す", value: ""}}}
 	if bulk == nil {
-		p.items[map[bool]int{true: 0, false: 1}[t.Completed]].hint = "現在"
+		p.items[map[bool]int{true: 0, false: 1}[t.Completed]].hint = tCurrent.In(m.lang)
 		if t.Completed {
 			p.cursor = 1
 		}
@@ -461,9 +448,9 @@ func (m *Model) showDonePicker(t readmodel.TaskSummary, bulk []readmodel.TaskSum
 func (m *Model) doneChosen(p *picker, item pickerItem) tea.Cmd {
 	done := item.value != ""
 	if p.bulk == nil {
-		status := "完了にしました: " + p.task.Name
+		status := tWriteCompleted.F(m.lang, p.task.Name)
 		if !done {
-			status = "未完了に戻しました: " + p.task.Name
+			status = tWriteReopened.F(m.lang, p.task.Name)
 		}
 		return m.updateTask(p.task, app.TaskUpdate{Completed: &done}, status)
 	}
@@ -473,12 +460,13 @@ func (m *Model) doneChosen(p *picker, item pickerItem) tea.Cmd {
 			change = append(change, t)
 		}
 	}
-	plan := &bulkPlan{tasks: change, question: "を完了にします", done: "を完了にしました", already: "完了",
-		apply: updateAll(app.TaskUpdate{Completed: &done})}
+	plan := m.completePlan(done)
+	plan.tasks, plan.apply = change, updateAll(app.TaskUpdate{Completed: &done})
+	unchanged := tBulkAllComplete.In(m.lang)
 	if !done {
-		plan.question, plan.done, plan.already = "を未完了に戻します", "を未完了に戻しました", "未完了"
+		unchanged = tBulkAllOpen.In(m.lang)
 	}
-	return m.ask(plan, len(p.bulk), "すべてすでに"+plan.already+"です")
+	return m.ask(plan, len(p.bulk), unchanged)
 }
 
 // --- 開始日 ---
@@ -488,7 +476,7 @@ func (m *Model) bulkStartChosen(p *picker, item pickerItem) tea.Cmd {
 	if item.value == "?" {
 		m.openPrompt(promptBulkStart)
 		m.prompt.bulkStart = p.bulk
-		m.prompt.input.Prompt = fmt.Sprintf("%d 件の開始日: ", len(p.bulk))
+		m.prompt.input.Prompt = tBulkStartTitle.N(m.lang, len(p.bulk), len(p.bulk)) + ": "
 		return m.prompt.input.Focus()
 	}
 	return m.askStart(p.bulk, item.value)
@@ -517,13 +505,15 @@ func (m *Model) askStart(tasks []readmodel.TaskSummary, start string) tea.Cmd {
 			change = append(change, t)
 		}
 	}
-	label := "開始日を " + longDue(m.lang, start, "") + " に"
-	already := "開始日が " + longDue(m.lang, start, "")
+	l, date := m.lang, longDue(m.lang, start, "")
+	plan := &bulkPlan{tasks: change, question: counted(tBulkAskStart, l, date), done: counted(tBulkDidStart, l, date),
+		already: counted(tBulkAlreadyStart, l, date), apply: updateAll(app.TaskUpdate{Start: &start})}
+	unchanged := tBulkAllStart.F(l, date)
 	if start == "" {
-		label, already = "開始日をなしに", "開始日がない"
+		plan.question, plan.done, plan.already = counted(tBulkAskNoStart, l), counted(tBulkDidNoStart, l), counted(tBulkAlreadyNoStart, l)
+		unchanged = tBulkAllNoStart.In(l)
 	}
-	return m.ask(&bulkPlan{tasks: change, question: "の" + label + "します", done: "の" + label + "しました", already: already,
-		apply: updateAll(app.TaskUpdate{Start: &start})}, len(tasks), unchangedText(already, "開始日がない", "すべてすでに開始日がありません"))
+	return m.ask(plan, len(tasks), unchanged)
 }
 
 // --- タグ ---
@@ -571,23 +561,24 @@ func (m *Model) showBulkTags(msg bulkTagsMsg) {
 		return
 	}
 	if msg.tasks = stillShown(msg.tasks, m.shownTasks()); len(msg.tasks) == 0 {
-		m.status = "対象のタスクが一覧から見えなくなったので取り消しました"
+		m.status = tBulkGone.In(m.lang)
 		return
 	}
 	if len(msg.tags) == 0 {
-		m.status = "タグがありません（1 件のタスクで space t から作れます）"
+		m.status = tBulkNoTags.In(m.lang)
 		return
 	}
-	m.picker = bulkTagPicker(msg.tasks, msg.tags, msg.tagged)
+	m.picker = bulkTagPicker(m.lang, msg.tasks, msg.tags, msg.tagged)
 }
 
 // bulkTagPicker is the tag list for tasks: each tag with how many of them have it.
-func bulkTagPicker(tasks []readmodel.TaskSummary, tags []readmodel.TagCount, tagged map[string][]string) *picker {
-	p := &picker{kind: pickBulkTag, title: fmt.Sprintf("%d 件のタグ", len(tasks)), bulk: tasks, tagged: tagged}
+func bulkTagPicker(l i18n.Lang, tasks []readmodel.TaskSummary, tags []readmodel.TagCount, tagged map[string][]string) *picker {
+	p := &picker{kind: pickBulkTag, tagged: tagged}
+	p.setBulk(tasks, tBulkTagsTitle, l)
 	for _, tg := range tags {
-		hint := "付いていない"
+		hint := tBulkTagNone.In(l)
 		if n := countIn(tagged[tg.GID], tasks); n > 0 {
-			hint = fmt.Sprintf("%d 件に付いている", n)
+			hint = tBulkTagOn.N(l, n, n)
 		}
 		p.items = append(p.items, pickerItem{label: tg.Name, value: tg.GID, hint: hint})
 	}
@@ -606,13 +597,13 @@ func (m *Model) refreshBulkTags(msg bulkTagsMsg) {
 	var q *picker
 	switch p.kind {
 	case pickBulkTag:
-		q = bulkTagPicker(p.bulk, msg.tags, msg.tagged)
+		q = bulkTagPicker(m.lang, p.bulk, msg.tags, msg.tagged)
 		keepCursor(q, p)
 	case pickBulkTagAction:
 		if len(p.items) == 0 {
 			return
 		}
-		q = bulkTagActionPicker(p.bulk, msg.tagged, p.tag, p.items[0].value[1:])
+		q = bulkTagActionPicker(m.lang, p.bulk, msg.tagged, p.tag, p.items[0].value[1:])
 		if p.cursor >= 0 && p.cursor < len(p.items) {
 			for i, it := range q.items {
 				if it.value[0] == p.items[p.cursor].value[0] { // 付ける / 外す
@@ -640,19 +631,20 @@ func countIn(gids []string, tasks []readmodel.TaskSummary) int {
 // bulkTagChosen offers to add the tag chosen to the marked tasks without it, or remove it
 // from those with it (a choice for no task is not offered).
 func (m *Model) bulkTagChosen(p *picker, item pickerItem) tea.Cmd {
-	m.picker = bulkTagActionPicker(p.bulk, p.tagged, item.value, item.label)
+	m.picker = bulkTagActionPicker(m.lang, p.bulk, p.tagged, item.value, item.label)
 	return nil
 }
 
 // bulkTagActionPicker offers to add the tag (gid, name) to tasks or remove it from them.
-func bulkTagActionPicker(tasks []readmodel.TaskSummary, tagged map[string][]string, tag, name string) *picker {
+func bulkTagActionPicker(l i18n.Lang, tasks []readmodel.TaskSummary, tagged map[string][]string, tag, name string) *picker {
 	has := countIn(tagged[tag], tasks)
-	q := &picker{kind: pickBulkTagAction, title: fmt.Sprintf("%d 件に「%s」", len(tasks), name), bulk: tasks, tagged: tagged, tag: tag}
+	q := &picker{kind: pickBulkTagAction, tagged: tagged, tag: tag}
+	q.setBulk(tasks, tBulkTagTitle, l, name)
 	if n := len(tasks) - has; n > 0 {
-		q.items = append(q.items, pickerItem{label: fmt.Sprintf("付ける（%d 件に）", n), value: "+" + name})
+		q.items = append(q.items, pickerItem{label: tBulkTagAdd.N(l, n, n), value: "+" + name})
 	}
 	if has > 0 {
-		q.items = append(q.items, pickerItem{label: fmt.Sprintf("外す（%d 件から）", has), value: "-" + name})
+		q.items = append(q.items, pickerItem{label: tBulkTagRemove.N(l, has, has), value: "-" + name})
 	}
 	return q
 }
@@ -667,17 +659,16 @@ func (m *Model) bulkTagAction(p *picker, item pickerItem) tea.Cmd {
 			change = append(change, t)
 		}
 	}
-	plan := &bulkPlan{tasks: change, question: "に「" + name + "」を付けます", done: "に「" + name + "」を付けました", already: "付いている"}
+	l := m.lang
+	plan := &bulkPlan{tasks: change, question: counted(tBulkAskTag, l, name), done: counted(tBulkDidTag, l, name), already: counted(tBulkAlreadyTagged, l)}
+	unchanged := tBulkAllTagged.F(l, name)
 	if !on {
-		plan.question, plan.done, plan.already = "から「"+name+"」を外します", "から「"+name+"」を外しました", "付いていない"
+		plan.question, plan.done, plan.already = counted(tBulkAskUntag, l, name), counted(tBulkDidUntag, l, name), counted(tBulkAlreadyUntagged, l)
+		unchanged = tBulkAllUntagged.F(l, name)
 	}
 	plan.apply = func(m *Model, now time.Time) func(context.Context, readmodel.TaskSummary) error {
 		relations := m.relations(now)
 		return func(ctx context.Context, t readmodel.TaskSummary) error { return relations.SetTag(ctx, t.GID, tag, on) }
-	}
-	unchanged := "すべてすでに「" + name + "」が付いています"
-	if !on {
-		unchanged = "すべてすでに「" + name + "」が付いていません"
 	}
 	return m.ask(plan, len(p.bulk), unchanged)
 }
@@ -699,27 +690,28 @@ func (m *Model) showBulkFieldPicker(tasks []readmodel.TaskSummary, f readmodel.C
 		current = nil
 	}
 	if f.Type == readmodel.CFMultiEnum {
-		p := &picker{kind: pickBulkFieldMulti, title: fmt.Sprintf("%d 件の%s", len(tasks), f.Name), bulk: tasks, field: f,
-			note: "enter/space 選ぶ  選んだ値に置き換え（足す・外すではない）"}
+		p := &picker{kind: pickBulkFieldMulti, field: f, note: tBulkMultiNote.In(m.lang)}
+		p.setBulk(tasks, tBulkFieldTitle, m.lang, f.Name)
 		for _, o := range f.Options {
 			on := slices.Contains(current, o.GID)
 			p.items = append(p.items, pickerItem{label: checkbox(on) + o.Name, value: o.GID, checked: on})
 		}
-		p.items = append(p.items, pickerItem{label: "→ 選んだ値に置き換える", value: multiApply}, pickerItem{label: "（未設定にする）", value: multiClear})
+		p.items = append(p.items, pickerItem{label: tBulkMultiApply.In(m.lang), value: multiApply}, pickerItem{label: tBulkFieldUnset.In(m.lang), value: multiClear})
 		m.picker = p
 		return
 	}
-	p := &picker{kind: pickBulkField, title: fmt.Sprintf("%d 件の%s", len(tasks), f.Name), bulk: tasks, field: f}
+	p := &picker{kind: pickBulkField, field: f}
+	p.setBulk(tasks, tBulkFieldTitle, m.lang, f.Name)
 	for _, o := range f.Options {
 		item := pickerItem{label: dotText(o.Color) + o.Name, value: o.GID}
 		if slices.Contains(current, o.GID) {
-			item.hint, p.cursor = "現在", len(p.items)
+			item.hint, p.cursor = tCurrent.In(m.lang), len(p.items)
 		}
 		p.items = append(p.items, item)
 	}
-	none := pickerItem{label: "（未設定にする）", value: ""}
+	none := pickerItem{label: tBulkFieldUnset.In(m.lang), value: ""}
 	if same && isEmptyFieldValue(shared) {
-		none.hint, p.cursor = "現在", len(p.items)
+		none.hint, p.cursor = tCurrent.In(m.lang), len(p.items)
 	}
 	p.items = append(p.items, none)
 	m.picker = p
@@ -746,7 +738,7 @@ func (m *Model) toggleBulkOption(p *picker, item pickerItem) tea.Cmd {
 				}
 			}
 			if len(gids) == 0 {
-				m.status = "選択肢を選んでから置き換えてください（すべて外すときは「未設定にする」）"
+				m.status = tBulkMultiNoneChosen.In(m.lang)
 				return nil
 			}
 		}
@@ -756,7 +748,7 @@ func (m *Model) toggleBulkOption(p *picker, item pickerItem) tea.Cmd {
 			slices.Sort(gids)
 			value = gids
 		}
-		return m.askField(p.bulk, p.field, value, strings.Join(names, "、"))
+		return m.askField(p.bulk, p.field, value, strings.Join(names, tBulkListSep.In(m.lang)))
 	}
 	for i := range p.items {
 		if it := &p.items[i]; it.value == item.value {
@@ -807,17 +799,20 @@ func (m *Model) askField(tasks []readmodel.TaskSummary, f readmodel.CustomFieldV
 			}
 		}
 	}
-	name, display := termsafe.String(f.Name), termsafe.String(display)
-	plan := &bulkPlan{tasks: change, question: "の「" + name + "」を「" + display + "」にします", done: "の「" + name + "」を「" + display + "」にしました",
-		already: "「" + display + "」"}
+	name, display, l := termsafe.String(f.Name), termsafe.String(display), m.lang
+	plan := &bulkPlan{tasks: change, question: counted(tBulkAskField, l, name, display), done: counted(tBulkDidField, l, name, display),
+		already: counted(tBulkAlreadyField, l, display)}
+	unchanged := tBulkAllField.F(l, name, display)
 	switch {
 	case isEmptyFieldValue(value):
-		plan.question, plan.done, plan.already = "の「"+name+"」を未設定にします", "の「"+name+"」を未設定にしました", "未設定"
+		plan.question, plan.done, plan.already = counted(tBulkAskUnset, l, name), counted(tBulkDidUnset, l, name), counted(tBulkAlreadyUnset, l)
+		unchanged = tBulkAllUnset.F(l, name)
 	case f.Type == readmodel.CFMultiEnum:
-		plan.question, plan.done = "の「"+name+"」を「"+display+"」に置き換えます（ほかの値は外れます）", "の「"+name+"」を「"+display+"」に置き換えました"
+		plan.question, plan.done = counted(tBulkAskReplace, l, name, display), counted(tBulkDidReplace, l, name, display)
 	}
 	if lost > 0 {
-		plan.question += fmt.Sprintf("（%d 件は一覧にない値も外れます）", lost)
+		question, note := plan.question, tBulkNote.F(l, tBulkLost.N(l, lost, lost))
+		plan.question = func(n int) string { return question(n) + note }
 	}
 	plan.apply = func(m *Model, now time.Time) func(context.Context, readmodel.TaskSummary) error {
 		relations := m.relations(now)
@@ -826,7 +821,7 @@ func (m *Model) askField(tasks []readmodel.TaskSummary, f readmodel.CustomFieldV
 			return err
 		}
 	}
-	return m.ask(plan, len(tasks), "すべてすでに「"+name+"」が"+plan.already+"です")
+	return m.ask(plan, len(tasks), unchanged)
 }
 
 // taskFieldValue is the value of field of task t (nil none).
@@ -931,14 +926,14 @@ func (m *Model) updateEditFields(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case editFieldsMsg:
 		if msg.err != nil {
-			m.status = "フィールドを読み込めませんでした: " + termsafe.String(msg.err.Error())
+			m.status = tWriteFieldsError.F(m.lang, termsafe.String(i18n.Message(m.lang, msg.err)))
 		} else {
 			m.showEditFields(msg)
 		}
 		return nil, true
 	case bulkTagsMsg:
 		if msg.err != nil {
-			m.status = "タグを読み込めませんでした: " + termsafe.String(msg.err.Error())
+			m.status = tWriteTagsError.F(m.lang, termsafe.String(i18n.Message(m.lang, msg.err)))
 		} else {
 			m.showBulkTags(msg)
 		}

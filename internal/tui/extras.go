@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/imageview"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -21,9 +22,9 @@ func (m *Model) toggleLike() tea.Cmd {
 	}
 	liked := !t.Liked
 	if liked {
-		return m.updateTask(*t, app.TaskUpdate{Liked: &liked}, "いいねしました")
+		return m.updateTask(*t, app.TaskUpdate{Liked: &liked}, tExtraLiked.In(m.lang))
 	}
-	return m.updateTask(*t, app.TaskUpdate{Liked: &liked}, "いいねを取り消しました")
+	return m.updateTask(*t, app.TaskUpdate{Liked: &liked}, tExtraUnliked.In(m.lang))
 }
 
 // --- followers (multi-select) ---
@@ -64,7 +65,7 @@ func (m *Model) showFollowers(msg followersMsg) {
 	if m.picker != nil && m.picker.kind == pickFollowers {
 		cursor = m.picker.cursor
 	}
-	p := &picker{kind: pickFollowers, title: "フォロワー（" + truncateRunes(msg.task.Name, 30) + "）  enter / space で切り替え・esc で閉じる", task: msg.task, cursor: cursor}
+	p := &picker{kind: pickFollowers, title: tExtraFollowersTitle.F(m.lang, truncateRunes(msg.task.Name, 30)), task: msg.task, cursor: cursor}
 	for _, u := range msg.users {
 		mark := "[ ]"
 		if msg.has[u.GID] {
@@ -114,7 +115,7 @@ func (m *Model) showProjects(task readmodel.TaskSummary) {
 	for _, ms := range task.Memberships {
 		in[ms.ProjectGID] = true
 	}
-	p := &picker{kind: pickProjects, title: "プロジェクト（" + truncateRunes(task.Name, 30) + "）  enter / space で追加・外す・esc で閉じる", task: task, cursor: cursor}
+	p := &picker{kind: pickProjects, title: tExtraProjectsTitle.F(m.lang, truncateRunes(task.Name, 30)), task: task, cursor: cursor}
 	for _, sc := range m.scopes {
 		if sc.kind != scopeProject {
 			continue
@@ -126,7 +127,7 @@ func (m *Model) showProjects(task readmodel.TaskSummary) {
 		p.items = append(p.items, pickerItem{label: mark + " " + sc.name, value: sc.project, checked: in[sc.project]})
 	}
 	if len(p.items) == 0 {
-		m.status = "プロジェクトがありません"
+		m.status = tExtraNoProjects.In(m.lang)
 		return
 	}
 	p.cursor = clamp(p.cursor, 0, len(p.items)-1)
@@ -156,19 +157,19 @@ func (m *Model) startDuplicate() tea.Cmd {
 	}
 	m.openPrompt(promptDuplicate)
 	m.prompt.dupSource = t.GID
-	m.prompt.input.SetValue(t.Name + " のコピー")
+	m.prompt.input.SetValue(tCopyName.F(m.lang, t.Name))
 	m.prompt.input.CursorEnd()
 	return m.prompt.input.Focus()
 }
 
 func (m *Model) duplicate(name string) tea.Cmd {
-	copies, src := m.copies(m.deps.Now()), m.prompt.dupSource
+	copies, src, l := m.copies(m.deps.Now()), m.prompt.dupSource, m.lang
 	return func() tea.Msg {
 		gid, err := copies.Duplicate(m.ctx, src, name)
 		if err != nil {
 			return writeDoneMsg{err: err}
 		}
-		return writeDoneMsg{status: "複製しました（サブタスク・添付・フォロワーは送信後に Asana 側でコピーされます）: " + name, gid: gid}
+		return writeDoneMsg{status: tExtraDuplicated.F(l, name), gid: gid}
 	}
 }
 
@@ -194,13 +195,13 @@ func expandHome(p string) string {
 }
 
 func (m *Model) attach(path string) tea.Cmd {
-	copies, task := m.copies(m.deps.Now()), m.prompt.attachTask
+	copies, task, l := m.copies(m.deps.Now()), m.prompt.attachTask, m.lang
 	path = expandHome(strings.Trim(path, `"'`))
 	return func() tea.Msg {
 		if _, err := copies.Attach(m.ctx, task, path); err != nil {
 			return writeDoneMsg{err: err}
 		}
-		return writeDoneMsg{status: "ファイルを添付しました: " + filepath.Base(path)}
+		return writeDoneMsg{status: tExtraAttached.F(l, filepath.Base(path))}
 	}
 }
 
@@ -210,19 +211,19 @@ func (m *Model) openAttachment(a readmodel.AttachmentView) tea.Cmd {
 		return m.viewImages()
 	}
 	syncer := m.attachments(false)
-	taskGID := m.detail.task.GID
+	taskGID, l := m.detail.task.GID, m.lang
 	return func() tea.Msg {
 		path, err := syncer.DownloadAttachment(m.ctx, taskGID, a.GID)
 		if err != nil {
-			return statusMsg("開けませんでした: " + err.Error())
+			return statusMsg(tExtraOpenError.F(l, i18n.Message(l, err)))
 		}
 		revealed, err := imageview.OpenFiles(path)
 		if err != nil {
-			return statusMsg("開けませんでした: " + err.Error())
+			return statusMsg(tExtraOpenError.F(l, i18n.Message(l, err)))
 		}
 		if len(revealed) > 0 {
-			return statusMsg("プログラムとして動く種類のファイルなので、開かずにフォルダで表示しました: " + a.Name)
+			return statusMsg(tExtraRevealed.F(l, a.Name))
 		}
-		return statusMsg("開きました: " + a.Name)
+		return statusMsg(tExtraOpened.F(l, a.Name))
 	}
 }

@@ -340,7 +340,8 @@ func (m *Model) renderHeader() string {
 
 func (m *Model) renderFooter() string {
 	if m.prompt.mode != promptNone {
-		m.prompt.input.SetWidth(max(10, m.width-4))
+		// the width of what is typed: the line less the prompt before it
+		m.prompt.input.SetWidth(max(10, m.width-4-ansi.StringWidth(m.prompt.input.Prompt)))
 		if m.prompt.mode == promptFieldAppend { // the value now and after, above it (Issue #165)
 			above, below := m.appendPromptLines()
 			return strings.Join(append(above, m.prompt.input.View(), below), "\n")

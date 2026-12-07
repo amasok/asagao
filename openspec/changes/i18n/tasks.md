@@ -76,8 +76,9 @@
 
 触るファイル: `internal/tui/write.go`・`edit.go` (入力の語「完了」「未完了」は両方の言語で受け付ける)・`bulk.go`・`bulkedit.go`・`fields.go`・`deps.go`・`sectiontags.go`・`grouping.go`・`subtasks.go`・`templates.go`・`extras.go`・`ask.go`、`internal/tui/text_write.go`・`text_bulk.go` (新)、`internal/tui/width_test.go`
 
-- [ ] 8.1 文言を組に。`TrimSuffix(label, "（自分）")` は値で比べる形に
-- [ ] 8.2 テスト: 英語で、一括編集・フィールドの選択・依存の選択・セクションのタグ・質問の画面を描き、幅と日本語の文字を確かめる。英語の画面でも「完了」「未完了」を入力できる
+- [x] 8.1 文言を組に。`TrimSuffix(label, "（自分）")` は値で比べる形に
+- [x] 8.2 テスト: 英語で、一括編集・フィールドの選択・依存の選択・セクションのタグ・質問の画面を描き、幅と日本語の文字を確かめる。英語の画面でも「完了」「未完了」を入力できる
+- 段 8 からの申し送り: 一括の確かめ (`bulkPlan`) は `question`・`done`・`already` を件数を取る関数にした (`counted(t, l, args...)`。件数を最初の引数にした組を `N` で言う)。`recount` は消した。印の付いたタスクの選択肢は `p.setBulk(tasks, title, l, args...)` で作り、一覧から外れたときは `retitle` で言い直す (「N 件」の文字の置き換えはやめた)。`pickerItem.name` は表示の印を付けない名前 (担当者の「（自分）」・グループ分けの「フィールド: 」を外したもの)。`groupBySetMsg.none` で「分けない」を値で見る。`deskSkipped` (desksend.go) は `tBulkDeskSkipped` に移した。`ghwrite.go` の一括の確かめは件数を自分で前に足している (段 9 で組に)。`githubNoGroupingLabel` (ghprojects.go) は段 9。`reasonKind` の gid の消し方は組 `tBulkReasonGID` から作る (日本語のリテラルを書かない)。エディタのファイルの説明 (`taskDoc.Text(l)`) とコメントの頭 (`commentTemplate(l)`) は表示の言語で書き、コメントの頭はどちらの言語でも外す。`edit.go` の `![画像](...)` は入力の形として日本語のまま (TUI の最後の段で `inputWords` の `internal/tui` に「画像」を足す)。`errText` (desk.go、段 10) を通す所は、その先が段 10 まで `err.Error()` のまま。`comment_edit.go` (コメント・添付の操作の選択肢) は段 8 の表に無く、日本語のまま残した (段 10 で)。期日の選択肢 `dueItems` と選択画面の操作の行 (`renderPicker`)、`openDuePicker` の題も組にした (`pickers.go` の `setDue` など残りは段 10)。入力行の幅は前置き (`Prompt`) の幅を引いて決める (`renderFooter`。英語の長い前置きで 80 桁を超えていた)。`askDuration`・`dueItems`・`summarize`・`dateOrNone`・`fieldDisplay`・`fieldPlaceholder`・`mixedNote`・`bulkResult`・`madeProject`・`bulkTagPicker`・`bulkTagActionPicker` は最初の引数に `l` を取る
 
 ## 9. TUI のプロジェクト・ゴール・GitHub
 

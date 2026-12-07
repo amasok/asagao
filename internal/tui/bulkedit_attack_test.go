@@ -205,8 +205,14 @@ func TestBulkEditAttackTermsafe(t *testing.T) {
 			t.Fatalf("control character leaked: %q", s)
 		}
 	}
-	if p := h.m.bulkAsk; p != nil && strings.ContainsAny(p.question+p.done+p.already, "\x1b\x07") {
-		t.Fatalf("plan not termsafe: %q", p.question)
+	if p := h.m.bulkAsk; p != nil {
+		s := p.question(2) + p.done(2)
+		if p.already != nil {
+			s += p.already(1)
+		}
+		if strings.ContainsAny(s, "\x1b\x07") {
+			t.Fatalf("plan not termsafe: %q", s)
+		}
 	}
 	h.key("y")
 	if s := h.m.status; strings.ContainsAny(s, "\x1b\x07") {
