@@ -228,8 +228,10 @@ When putting task lists or details in notes or shared places (other agents, issu
 | `people` custom fields | The count ("2 人", 2 people) |
 | Activity text that is not a comment (sentences Asana makes with names in them, such as "… assigned to …") | Empty |
 | People's gids | Removed |
+| A pull request's branch (`branch`) | Empty (it often holds its author's account name) |
+| The owner of a GitHub item's project (`project.owner`) | Empty for a personal project (an organization's is kept); a personal project's draft loses its link (`permalink_url`) too |
 
-- **What is left**: the text of descriptions and comments, and task names (names and mentions inside the text too). Nothing but the fields that stand for people is changed, so account names in an attachment's `local_path` (a path in your home) or in GitHub repositories, branches and URLs are left too. To hide those, do not hand over the text.
+- **What is left**: the text of descriptions and comments, and task names (names and mentions inside the text too). Nothing but the fields that stand for people is changed, so account names in an attachment's `local_path` (a path in your home) or in GitHub repositories and URLs (of issues and pull requests) are left too. To hide those, do not hand over the text.
 - Not with lists grouped by assignee (the CLI's `--group-by assignee`, MCP's `group_by: "assignee"`).
 
 ```sh

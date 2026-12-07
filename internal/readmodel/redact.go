@@ -63,6 +63,12 @@ func (r *Redactor) Task(t *TaskSummary) {
 		for i := range g.Assignees {
 			g.Assignees[i] = RoleAssignee
 		}
+		if g.Project.OwnerKind == ghmodel.OwnerUser { // a personal project's owner is a login (an organization's is kept)
+			g.Project.Owner = ""
+			if g.Type == ghmodel.ItemDraft { // a draft's link is its project's, with the login in it
+				t.PermalinkURL = ""
+			}
+		}
 		if g.GitHubItemDetails != nil {
 			r.ghComments(g.Comments)
 		}
@@ -95,13 +101,14 @@ func (r *Redactor) Detail(d *TaskDetail) {
 }
 
 // Pulls redacts pull requests ps: their author, reviewers and the reviewers asked (a team
-// asked keeps its name).
+// asked keeps its name), and their branch (often named after its author's login).
 func (r *Redactor) Pulls(ps []PullSummary) {
 	if r == nil {
 		return
 	}
 	for i := range ps {
 		p := &ps[i]
+		p.Branch = ""
 		if p.Author != "" {
 			p.Author = RoleAuthor
 		}

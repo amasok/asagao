@@ -117,11 +117,14 @@ type GitHubItem struct {
 
 // GitHubProjectRef is the project an item is in.
 type GitHubProjectRef struct {
-	ID     string `json:"id"`
-	Spec   string `json:"-"`
-	Owner  string `json:"owner"`
-	Number int    `json:"number"`
-	Title  string `json:"title"`
+	ID    string `json:"id"`
+	Spec  string `json:"-"`
+	Owner string `json:"owner"`
+	// OwnerKind is the owner's kind (ghmodel.OwnerUser or OwnerOrg): a user's login is
+	// redacted (Issue #183).
+	OwnerKind string `json:"-"`
+	Number    int    `json:"number"`
+	Title     string `json:"title"`
 }
 
 // GitHubFieldValue is an item's value of a field of its project: Value as shown (the

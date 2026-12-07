@@ -72,3 +72,29 @@ func TestRedactorPullsAndNil(t *testing.T) {
 		t.Errorf("nil redactor changed %+v", ts[0].Assignee)
 	}
 }
+
+// A pull request's branch (often named after its author) is emptied, and a GitHub item's
+// project owner is emptied when it is a user, kept when an organization (#183).
+func TestRedactorBranchAndProjectOwner(t *testing.T) {
+	ps := []PullSummary{{Author: "login-a", Branch: "login-a/fix-1", Repo: "org/repo"}}
+	(&Redactor{}).Pulls(ps)
+	if b, _ := json.Marshal(ps); strings.Contains(string(b), "login-a") || ps[0].Repo != "org/repo" {
+		t.Errorf("pulls %s", b)
+	}
+	ts := []TaskSummary{
+		{GID: "u", PermalinkURL: "https://github.com/users/login-owner/projects/1",
+			GitHub: &GitHubItem{Type: ghmodel.ItemDraft, Project: GitHubProjectRef{Owner: "login-owner", OwnerKind: ghmodel.OwnerUser, Number: 1, Title: "p"}}},
+		{GID: "o", PermalinkURL: "https://github.com/orgs/my-org/projects/2",
+			GitHub: &GitHubItem{Type: ghmodel.ItemDraft, Project: GitHubProjectRef{Owner: "my-org", OwnerKind: ghmodel.OwnerOrg, Number: 2}}},
+	}
+	(&Redactor{}).Tasks(ts)
+	if b, _ := json.Marshal(ts); strings.Contains(string(b), "login-owner") {
+		t.Errorf("user owner left: %s", b)
+	}
+	if p := ts[0].GitHub.Project; p.Number != 1 || p.Title != "p" {
+		t.Errorf("user project %+v", p)
+	}
+	if o := ts[1].GitHub.Project.Owner; o != "my-org" || ts[1].PermalinkURL == "" {
+		t.Errorf("org owner %q, want kept", o)
+	}
+}

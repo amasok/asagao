@@ -285,7 +285,7 @@ func TestRedactAttackPullRequests(t *testing.T) {
 		t.Fatal(err)
 	}
 	pr := readmodel.PulledPR{Pull: ghmodel.Pull{ID: "PR_1", Repo: "amasok/asagao", Number: 1, Title: "直す", State: "open",
-		Author: "login-author", AuthorAssociation: "NONE", Requests: []ghmodel.Request{{Login: "login-asked"}, {Team: "org/team-kept"}},
+		Author: "login-author", AuthorAssociation: "NONE", HeadRef: "carol-branch/fix", Requests: []ghmodel.Request{{Login: "login-asked"}, {Team: "org/team-kept"}},
 		Reviews: []ghmodel.Review{{Author: "login-reviewer", State: "approved"}}, UpdatedAt: testNow},
 		Refs: []readmodel.PullRef{{TaskGID: prTask}}}
 	if _, err := st.SaveGitHub(ctx, gen, readmodel.GitHubSave{Pulls: []readmodel.PulledPR{pr}}, testNow); err != nil {
@@ -295,8 +295,8 @@ func TestRedactAttackPullRequests(t *testing.T) {
 	var plain GetTaskOutput
 	mustCall(t, cs, "get_task", map[string]any{"gid": prTask, "offline": true}, &plain)
 	pb, _ := json.Marshal(plain.PullRequests)
-	if !strings.Contains(string(pb), "login-author") {
-		t.Fatalf("seed has no author: %s", pb)
+	if !strings.Contains(string(pb), "login-author") || !strings.Contains(string(pb), "carol-branch") {
+		t.Fatalf("seed has no author or branch: %s", pb)
 	}
 	var got GetTaskOutput
 	mustCall(t, cs, "get_task", map[string]any{"gid": prTask, "offline": true, "redact": true}, &got)
@@ -324,13 +324,13 @@ func TestRedactAttackGitHubItems(t *testing.T) {
 	var plain TasksOutput
 	mustCall(t, cs, "list_tasks", map[string]any{"where": "github", "project": "amasok/1"}, &plain)
 	pb, _ := json.Marshal(plain)
-	if !strings.Contains(string(pb), `"author":"mallory"`) {
+	if !strings.Contains(string(pb), `"author":"mallory"`) || !strings.Contains(string(pb), `"owner":"amasok"`) {
 		t.Fatalf("seed: %s", pb)
 	}
 	var list TasksOutput
 	mustCall(t, cs, "list_tasks", map[string]any{"where": "github", "project": "amasok/1", "redact": true}, &list)
 	b, _ := json.Marshal(list)
-	noLeak(t, "github list", string(b), `"author":"mallory"`, `"author":"amasok"`, `"assignees":["me"]`, `"u_me"`)
+	noLeak(t, "github list", string(b), `"owner":"amasok"`, `"author":"mallory"`, `"author":"amasok"`, `"assignees":["me"]`, `"u_me"`)
 	for _, task := range list.Tasks {
 		if g := task.GitHub; g != nil {
 			if g.Author != "" && g.Author != readmodel.RoleAuthor {
@@ -352,7 +352,7 @@ func TestRedactAttackGitHubItems(t *testing.T) {
 	var got GetTaskOutput
 	mustCall(t, cs, "get_task", map[string]any{"gid": "gh:PVTI_1", "offline": true, "redact": true}, &got)
 	b, _ = json.Marshal(got)
-	noLeak(t, "github get_task", string(b), `"author":"mallory"`, `"author":"amasok"`, `"author":"me"`, `"assignees":["me"]`)
+	noLeak(t, "github get_task", string(b), `"owner":"amasok"`, `"author":"mallory"`, `"author":"amasok"`, `"author":"me"`, `"assignees":["me"]`)
 	if got.Task.GitHub == nil || len(got.Task.GitHub.Comments) != 2 {
 		t.Fatalf("details: %+v", got.Task.GitHub)
 	}
