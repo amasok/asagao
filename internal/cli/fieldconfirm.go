@@ -18,11 +18,11 @@ import (
 // --confirm writes it only while they are still those.
 
 var (
-	errFieldConfirm = errors.New("前か後が確かめたときと違います（誰かが変えたか、引数が違います）。--dry-run からやり直してください")
-	errConfirmEmpty = errors.New("--confirm が空です。--dry-run が出した確認札を渡してください（札なしで書くなら --confirm を付けない）")
+	errFieldConfirm = i18n.Errorf(tFieldConfirm)
+	errConfirmEmpty = i18n.Errorf(tConfirmEmpty)
 	// errBeforeChanged ends a write with --confirm that was not sent because the value in
 	// Asana changed after the dry run (the exit status is 1).
-	errBeforeChanged = errors.New("確かめたあとで Asana の値が変わっていたので、送らずに破棄しました。--dry-run からやり直してください")
+	errBeforeChanged = i18n.Errorf(tBeforeChanged)
 )
 
 // fieldChangeJSON is one change of a custom field, as --dry-run --json shows it (the same
@@ -60,13 +60,6 @@ type fieldFlags struct {
 	confirm   *string
 }
 
-// The words of --separator (Issue #187).
-var (
-	tSeparatorAlone        = i18n.New("--separator は --append と一緒に使います", "--separator goes with --append")
-	tSeparatorEmpty        = i18n.New("--separator が空です（space か newline）", "--separator is empty (space or newline)")
-	tSeparatorNewlineShown = i18n.New("（改行で区切る）", " (on a new line)")
-)
-
 // readFieldFlags reads --append and --confirm (told apart from not given by Changed, so
 // that an empty one is refused) and refuses what they cannot go with.
 func (a *app) readFieldFlags(cmd *cobra.Command, args []string) (fieldFlags, error) {
@@ -77,7 +70,7 @@ func (a *app) readFieldFlags(cmd *cobra.Command, args []string) (fieldFlags, err
 		clear, _ := fl.GetBool("clear")
 		addOption, _ := fl.GetBool("add-option")
 		if len(args) == 3 || clear || addOption {
-			return f, errors.New("--append は値の引数・--clear・--add-option と一緒に使えません")
+			return f, i18n.Errorf(tAppendWith)
 		}
 	}
 	if fl.Changed("separator") {
@@ -97,7 +90,7 @@ func (a *app) readFieldFlags(cmd *cobra.Command, args []string) (fieldFlags, err
 	if fl.Changed("confirm") {
 		c, _ := fl.GetString("confirm")
 		if a.dryRun {
-			return f, errors.New("--confirm は --dry-run と一緒に使えません（--dry-run で札を出してから、--confirm で書きます）")
+			return f, i18n.Errorf(tConfirmDryRun)
 		}
 		if strings.TrimSpace(c) == "" {
 			return f, errConfirmEmpty
@@ -135,49 +128,49 @@ func (a *app) fieldChecked(cmd *cobra.Command, st *Local, g string, fv usecase.F
 	c := plan.Changes[0]
 	switch {
 	case c.Op == usecase.FieldOpAppend && c.Unchanged:
-		return res, fmt.Sprintf("「%s」にはすでにあります（変えていません）: %s", c.FieldName, format.OneLineValue(c.After)), nil
+		return res, tFieldHasIt.F(a.lang, c.FieldName, format.OneLineValue(c.After)), nil
 	case c.Op == usecase.FieldOpAppend:
-		return res, fmt.Sprintf("「%s」に追記しました: %s", c.FieldName, format.OneLineValue(c.After)), nil
+		return res, tFieldAppended.F(a.lang, c.FieldName, format.OneLineValue(c.After)), nil
 	case c.After == "":
-		return res, fmt.Sprintf("「%s」を空にしました", c.FieldName), nil
+		return res, tFieldCleared.F(a.lang, c.FieldName), nil
 	}
-	return res, fmt.Sprintf("「%s」を「%s」にしました", c.FieldName, format.OneLineValue(c.After)), nil
+	return res, tFieldSet.F(a.lang, c.FieldName, format.OneLineValue(c.After)), nil
 }
 
 // printFieldPlan prints a dry run's custom field changes, their confirm token and how to
-// use it.
-func printFieldPlan(w io.Writer, changes []fieldChangeJSON, confirm string) {
+// use it, in l.
+func printFieldPlan(w io.Writer, l i18n.Lang, changes []fieldChangeJSON, confirm string) {
 	unsent := false
 	for _, c := range changes {
-		verb := "を設定"
+		verb := tPlanSet.In(l)
 		if c.Op == usecase.FieldOpAppend {
-			verb = "に追記"
+			verb = tPlanAppend.In(l)
 		}
 		if c.Separator == usecase.AppendSeparatorNewline {
-			verb += tSeparatorNewlineShown.In(i18n.Default())
+			verb += tSeparatorNewlineShown.In(l)
 		}
-		fmt.Fprintf(w, "  %s (%s) %s\n", c.Field, format.FieldTypeName(i18n.Default(), c.Type), verb)
-		fmt.Fprintf(w, "    前: %s\n", format.FieldValueShown(i18n.Default(), c.Before, 0))
-		after := format.FieldValueShown(i18n.Default(), c.After, 0)
+		fmt.Fprintf(w, "  %s (%s) %s\n", c.Field, format.FieldTypeName(l, c.Type), verb)
+		fmt.Fprintln(w, tPlanBefore.F(l, format.FieldValueShown(l, c.Before, 0)))
+		after := format.FieldValueShown(l, c.After, 0)
 		switch {
 		case c.Unchanged:
-			after += "（変わりません）"
+			after += tPlanUnchanged.In(l)
 		case c.NewOption:
-			after += "（選択肢に足します）"
+			after += tPlanNewOption.In(l)
 		}
-		fmt.Fprintf(w, "    後: %s\n", after)
+		fmt.Fprintln(w, tPlanAfter.F(l, after))
 		if c.Unsent {
-			fmt.Fprintln(w, "    （まだ送っていない変更があります）")
+			fmt.Fprintln(w, tPlanUnsent.In(l))
 			unsent = true
 		}
 	}
 	switch {
 	case unsent:
-		fmt.Fprintln(w, "  確認札はありません: まだ送っていない変更がある項目は、送るときに前を比べられません。sync してから --dry-run をやり直してください")
+		fmt.Fprintln(w, tPlanNoTokenUnsent.In(l))
 	case confirm == "":
-		fmt.Fprintln(w, "  確認札はありません: 変わる項目がありません")
+		fmt.Fprintln(w, tPlanNoTokenNone.In(l))
 	default:
-		fmt.Fprintf(w, "  確認札: %s\n", confirm)
-		fmt.Fprintf(w, "  前が変わっていないときだけ書くには、同じ引数に --confirm %s を付けて実行します\n", confirm)
+		fmt.Fprintln(w, tPlanToken.F(l, confirm))
+		fmt.Fprintln(w, tPlanTokenHow.F(l, confirm))
 	}
 }

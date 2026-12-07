@@ -289,7 +289,7 @@ func (a *app) onlineAsana(ctx context.Context, st *Local) (usecase.AsanaOnline, 
 	}
 	p, err := a.remote(ctx, st).Port(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("Asana に接続できません: %w", err)
+		return nil, i18n.Errorf(tAsanaUnreachable, err)
 	}
 	return p, nil
 }
@@ -434,7 +434,7 @@ func (a *app) createDeskProject(cmd *cobra.Command, st *Local, name string) erro
 	if a.json {
 		return a.printJSON(projectWriteResult{ProjectGID: g, LocalOnly: true, Note: noteLocalOnly})
 	}
-	fmt.Fprintf(cmd.OutOrStdout(), "手元のプロジェクトを作りました: %s (%s)%s\n", name, g, localOnlyDone)
+	fmt.Fprintf(cmd.OutOrStdout(), "手元のプロジェクトを作りました: %s (%s)%s\n", name, g, tLocalOnlyDone.In(a.lang))
 	return nil
 }
 

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/asana"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/store"
 )
 
@@ -279,12 +280,15 @@ func TestFormatDue(t *testing.T) {
 	for _, tc := range []struct{ due, want string }{
 		{"", ""},
 		{"not-a-date", "not-a-date"},
-		{time.Date(year, 3, 1, 0, 0, 0, 0, time.UTC).Format(time.DateOnly), "03/01(" + weekdays[time.Date(year, 3, 1, 0, 0, 0, 0, time.UTC).Weekday()] + ")"},
+		{time.Date(year, 3, 1, 0, 0, 0, 0, time.UTC).Format(time.DateOnly), "03/01(" + i18n.Weekday(i18n.Ja, time.Date(year, 3, 1, 0, 0, 0, 0, time.UTC).Weekday()) + ")"},
 		{"2020-01-05", "2020/01/05(日)"},
 	} {
-		if got := formatDue(store.TaskSummary{DueOn: tc.due}); got != tc.want {
+		if got := formatDue(i18n.Ja, store.TaskSummary{DueOn: tc.due}); got != tc.want {
 			t.Errorf("formatDue(%q) = %q, want %q", tc.due, got, tc.want)
 		}
+	}
+	if got := formatDue(i18n.En, store.TaskSummary{DueOn: "2020-01-05"}); got != "2020/01/05(Sun)" {
+		t.Errorf("formatDue in English = %q, want 2020/01/05(Sun)", got)
 	}
 }
 

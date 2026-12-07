@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/repoctx"
 )
 
@@ -29,9 +30,9 @@ func (a *app) repoContext() (*repoctx.Context, error) {
 }
 
 // noteContext says on the error output that a default came from .asana.json (the output
-// itself stays as it is, for --json).
-func noteContext(cmd *cobra.Command, c *repoctx.Context, what string) {
-	fmt.Fprintf(cmd.ErrOrStderr(), "（%s の%s）\n", c.Path, what)
+// itself stays as it is, for --json): what says it, in l, of the file's path.
+func noteContext(cmd *cobra.Command, l i18n.Lang, c *repoctx.Context, what i18n.Text) {
+	fmt.Fprintln(cmd.ErrOrStderr(), what.F(l, c.Path))
 }
 
 func (a *app) contextCmd() *cobra.Command {

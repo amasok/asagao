@@ -10,6 +10,7 @@ import (
 	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/desk"
 	idgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // sendToGitHub is `task send <desk:…> --github-project …` (Issue #106 段 3, design 8 章):
@@ -61,20 +62,20 @@ func (a *app) sendToGitHub(cmd *cobra.Command, st *Local, g string, t usecase.De
 	if rep.Err != nil {
 		out.Error = rep.Err.Error()
 	}
-	where := "◇ " + t.Project + " の下書き"
+	where := tGHDraftOf.F(a.lang, t.Project)
 	if t.Repo != "" {
-		where = "◇ " + t.Project + " の Issue（" + t.Repo + "）"
+		where = tGHIssueOf.F(a.lang, t.Project, t.Repo)
 	}
 	var text string
 	switch {
 	case out.Sent && res.Already:
-		text = fmt.Sprintf("「%s」はもう GitHub に送ってあります: %s（これからは %s を使ってください）", name, out.TaskGID, out.TaskGID)
+		text = tGHSentAlready.F(a.lang, name, out.TaskGID, out.TaskGID)
 	case out.Sent:
-		text = fmt.Sprintf("「%s」を %sとして送りました: %s（これからは %s を使ってください）", name, where, out.TaskGID, out.TaskGID)
+		text = tGHSent.F(a.lang, name, where, out.TaskGID, out.TaskGID)
 	case res.Already:
-		text = fmt.Sprintf("「%s」はもう GitHub に送る途中です（%s）", name, usecase.GitHubPushNote(a.lang, rep, a.githubUsesGH()))
+		text = tGHSendingAlrdy.F(a.lang, name, usecase.GitHubPushNote(a.lang, rep, a.githubUsesGH()))
 	default:
-		text = fmt.Sprintf("「%s」を %sとして送る途中です（%s）", name, where, usecase.GitHubPushNote(a.lang, rep, a.githubUsesGH()))
+		text = tGHSending.F(a.lang, name, where, usecase.GitHubPushNote(a.lang, rep, a.githubUsesGH()))
 	}
 	if out.Sent {
 		out.Note = fmt.Sprintf("sent to GitHub as %s; use %s from now on", out.TaskGID, out.TaskGID)
@@ -104,34 +105,34 @@ func (a *app) rememberGitHubDryRun(ctx context.Context, g string, pv *usecase.Gi
 // printGitHubPreview is task send --github-project --dry-run: what would be sent to GitHub.
 func (a *app) printGitHubPreview(cmd *cobra.Command, g string, p *usecase.GitHubSendPreview) error {
 	if p == nil {
-		return fmt.Errorf("%s: 送るものがありません", g)
+		return i18n.Errorf(tGHNothing, g)
 	}
-	kind := "下書き"
+	kind := tGHDraft.In(a.lang)
 	if p.Kind == "issue" {
-		kind = "Issue（" + p.Repo + "）"
+		kind = tGHIssue.F(a.lang, p.Repo)
 	}
-	where := fmt.Sprintf("◇ %s %s（%s）", p.Project, clipRunes(p.ProjectTitle, 40), kind)
+	where := tGHWhere.F(a.lang, p.Project, clipRunes(p.ProjectTitle, 40), kind)
 	planned := []plannedChange{{Kind: "github.create_" + p.Kind, TaskGID: g, TaskName: p.Title,
-		Description: fmt.Sprintf("送るもの: 「%s」→ %s", p.Title, where)}}
+		Description: tGHPlanSend.F(a.lang, p.Title, where)}}
 	if p.Status != "" {
 		planned = append(planned, plannedChange{Kind: "github.set_field", TaskGID: g, Description: "Status: " + p.Status})
 	}
 	if p.Due != "" {
-		planned = append(planned, plannedChange{Kind: "github.set_field", TaskGID: g, Description: "期日: " + p.Due})
+		planned = append(planned, plannedChange{Kind: "github.set_field", TaskGID: g, Description: tGHPlanDue.F(a.lang, p.Due)})
 	}
 	if n := len(p.Checklist); n > 0 {
 		planned = append(planned, plannedChange{Kind: "github.checklist", TaskGID: g,
-			Description: fmt.Sprintf("サブタスク %d 件 → 本文のチェックリスト", n)})
+			Description: tGHPlanChecklist.N(a.lang, n, n)})
 	}
 	for _, c := range p.KeptComments {
 		planned = append(planned, plannedChange{Kind: "desk_keep_comment", TaskGID: c.TaskGID, LocalOnly: true,
-			Description: "送らないもの: コメント（手元のメモに残します）: " + c.Head})
+			Description: tGHPlanKept.F(a.lang, c.Head)})
 	}
 	if p.Signed {
 		planned = append(planned, plannedChange{Kind: "github.signature", TaskGID: g,
-			Description: "本文の末尾に「asagao から " + a.actor() + " が作成」を付けます"})
+			Description: tGHPlanSigned.F(a.lang, a.actor())})
 	}
 	planned = append(planned, plannedChange{Kind: "github.visibility", TaskGID: g,
-		Description: "送ると、この Project を見られる人に見えます"})
+		Description: tGHPlanVisible.In(a.lang)})
 	return a.printDryRun(cmd, dryRunResult{Planned: planned, GitHub: p})
 }

@@ -97,7 +97,7 @@ func (a *app) timeCmd() *cobra.Command {
 
 	del := a.writeCommand("delete <entry-gid> --yes", "Delete a time entry (cannot be undone)", cobra.ExactArgs(1),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
-			if err := a.confirmDelete(cmd, "作業時間の記録 ", args[0]); err != nil {
+			if err := a.confirmDelete(cmd, tWhatTimeEntry, args[0]); err != nil {
 				return writeResult{}, "", err
 			}
 			return writeResult{}, "作業時間の記録を削除しました", tracking(st).Delete(cmd.Context(), args[0])

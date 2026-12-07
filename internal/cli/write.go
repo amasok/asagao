@@ -46,7 +46,7 @@ func (a *app) taskCompleteCmd(use string, completed bool) *cobra.Command {
 				}
 				out = out.wrote(res)
 			}
-			return a.reportWrite(cmd, st, out, fmt.Sprintf("%d 件を更新しました", len(args)))
+			return a.reportWrite(cmd, st, out, tTasksUpdated.N(a.lang, len(args), len(args)))
 		},
 	})
 }
@@ -81,19 +81,30 @@ func createTask(ctx context.Context, st *Local, o createOpts, now time.Time) (us
 	}
 	var lp *usecase.DeskLocalProjectError
 	if errors.As(err, &lp) { // (its own text names MCP's local_only: true)
-		return res, &reworded{msg: fmt.Sprintf("--project: %q は手元だけのプロジェクトです。そこに手元のタスクを作るには --local-only を付けてください", lp.Project), err: err}
+		project := lp.Project
+		return res, &reworded{say: func(l i18n.Lang) string { return tCreateDeskProject.F(l, project) }, err: err}
 	}
 	return res, err
 }
 
-// reworded is err said in the CLI's words (its flags), still matching what err matches.
+// reworded is err said in the CLI's words (its flags), still matching what err matches:
+// msg, or say in the language it is shown in.
 type reworded struct {
 	msg string
+	say func(i18n.Lang) string
 	err error
 }
 
-func (e *reworded) Error() string { return e.msg }
+func (e *reworded) Error() string { return e.Localize(i18n.Default()) }
 func (e *reworded) Unwrap() error { return e.err }
+
+// Localize is the error in l (i18n.Message).
+func (e *reworded) Localize(l i18n.Lang) string {
+	if e.say != nil {
+		return e.say(l)
+	}
+	return e.msg
+}
 
 // taskUseCases is the task use cases on st, reading the clock at each write.
 func taskUseCases(st *Local) *usecase.Tasks {
@@ -174,7 +185,7 @@ func (a *app) taskCreateCmd() *cobra.Command {
 					if !cmd.Flags().Changed("section") {
 						o.section = c.Section
 					}
-					noteContext(cmd, c, "プロジェクトに作ります")
+					noteContext(cmd, a.lang, c, tCtxCreate)
 				}
 			}
 			now := time.Now()
@@ -199,7 +210,7 @@ func (a *app) taskCreateCmd() *cobra.Command {
 			if res.Placed != nil { // where a local-only task went (Issue #151 段 2)
 				r.Placed = res.Placed.Said(a.lang)
 			}
-			return a.reportWrite(cmd, st, r, "タスクを作成しました: "+o.name)
+			return a.reportWrite(cmd, st, r, tTaskCreated.F(a.lang, o.name))
 		},
 	}
 	cmd.Flags().StringVar(&o.project, "project", "", "Project (gid or name)")
@@ -236,7 +247,7 @@ func (a *app) taskTagCmd() *cobra.Command {
 			if err := relations.Apply(ctx, args[0], edit, nil); err != nil {
 				return err
 			}
-			return a.reportWrite(cmd, st, writeResult{TaskGID: args[0]}, "タグを変更しました")
+			return a.reportWrite(cmd, st, writeResult{TaskGID: args[0]}, tTagsChanged.In(a.lang))
 		},
 	}
 	cmd.Flags().StringSliceVar(&add, "add", nil, "Tag to add (name or gid)")
@@ -271,7 +282,7 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 			liked := !off
 			tasks := taskUseCases(st)
 			res, err := tasks.UpdateHere(cmd.Context(), args[0], usecase.TaskUpdate{Liked: &liked})
-			return taskWrite(args[0], res), "いいねを変更しました", err
+			return taskWrite(args[0], res), tLikeChanged.In(a.lang), err
 		})
 	like.Flags().Bool("off", false, "Unlike")
 
@@ -285,7 +296,7 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 			if err != nil {
 				return writeResult{}, "", flagErr(err, map[string]string{"add_followers": "add", "remove_followers": "remove"})
 			}
-			return writeResult{TaskGID: args[0]}, "フォロワーを変更しました", relations.Apply(cmd.Context(), args[0], edit, nil)
+			return writeResult{TaskGID: args[0]}, tFollowersChanged.In(a.lang), relations.Apply(cmd.Context(), args[0], edit, nil)
 		})
 	follow.Flags().StringSlice("add", nil, "User to add")
 	follow.Flags().StringSlice("remove", nil, "User to remove")
@@ -299,7 +310,7 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 			if err != nil {
 				return writeResult{}, "", flagErr(err, map[string]string{"add_projects": "add", "remove_projects": "remove"})
 			}
-			return writeResult{TaskGID: args[0]}, "プロジェクトを変更しました", relations.Apply(cmd.Context(), args[0], edit, nil)
+			return writeResult{TaskGID: args[0]}, tProjectsChanged.In(a.lang), relations.Apply(cmd.Context(), args[0], edit, nil)
 		})
 	project.Flags().StringSlice("add", nil, "Project to add (name or gid)")
 	project.Flags().StringSlice("remove", nil, "Project to remove")
@@ -309,7 +320,7 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 			name, _ := cmd.Flags().GetString("name")
 			copies := st.App.Copies("", time.Now)
 			gid, err := copies.Duplicate(cmd.Context(), args[0], name)
-			return writeResult{TaskGID: gid}, "複製しました", err
+			return writeResult{TaskGID: gid}, tDuplicated.In(a.lang), err
 		})
 	duplicate.Flags().String("name", "", "Name of the copy (default: \"<name> のコピー\" (copy of <name>))")
 
@@ -317,15 +328,15 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			copies := st.App.Copies(attachmentCacheDir(st), time.Now)
 			_, err := copies.Attach(cmd.Context(), args[0], args[1])
-			return writeResult{TaskGID: args[0]}, "添付しました: " + filepath.Base(args[1]), err
+			return writeResult{TaskGID: args[0]}, tAttached.F(a.lang, filepath.Base(args[1])), err
 		})
 	detach := a.writeCommand("detach <attachment-gid> --yes", "Delete an attachment (cannot be undone; task show shows the gid)", cobra.ExactArgs(1),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
-			if err := a.confirmDelete(cmd, "添付 ", args[0]); err != nil {
+			if err := a.confirmDelete(cmd, tWhatAttachment, args[0]); err != nil {
 				return writeResult{}, "", err
 			}
 			copies := st.App.Copies("", time.Now)
-			return writeResult{}, "添付を削除しました", copies.Detach(cmd.Context(), args[0])
+			return writeResult{}, tDetached.In(a.lang), copies.Detach(cmd.Context(), args[0])
 		})
 	detach.Flags().Bool("yes", false, "Delete without asking")
 	field := a.writeCommand("field <gid> <field> [value]", "Set a custom field (no value or --clear empties it)", cobra.RangeArgs(2, 3),
@@ -337,7 +348,7 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 			}
 			if usecase.OnGitHub(args[0]) { // a GitHub project item's field (#106)
 				if ff.appending || ff.confirm != nil {
-					return writeResult{}, "", errors.New("--append・--confirm は GitHub の Item には使えません")
+					return writeResult{}, "", i18n.Errorf(tFieldGitHubFlags)
 				}
 				return a.githubField(cmd, st, args)
 			}
@@ -364,7 +375,7 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 			if clear, _ := cmd.Flags().GetBool("clear"); clear {
 				input = nil
 			} else if input == nil {
-				return writeResult{}, "", fmt.Errorf("値を指定してください（空にするなら --clear）")
+				return writeResult{}, "", i18n.Errorf(tFieldNoValue)
 			}
 			relations := relationUseCases(st)
 			fv := usecase.FieldValue{Field: f}
@@ -376,7 +387,7 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 				// cleared, even a field gone from Asana (its local value, Issue #151 段 3)
 			} else if fv.Value, err = relations.ParseFieldValue(ctx, f.GID, input); err != nil {
 				if errors.Is(err, readmodel.ErrNotFound) && (f.Type == readmodel.CFEnum || f.Type == readmodel.CFMultiEnum) && f.CanAddOption {
-					return writeResult{}, "", fmt.Errorf("%w（選択肢に足して設定するなら --add-option）", err)
+					return writeResult{}, "", i18n.Errorf(tFieldAddOption, err)
 				}
 				return writeResult{}, "", err
 			}
@@ -388,14 +399,14 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 				return writeResult{}, "", err
 			}
 			if len(fv.NewOptions) > 0 {
-				return writeResult{TaskGID: args[0]}, fmt.Sprintf("「%s」を「%s」にしました（選択肢 %s を足しました。同期のときに Asana に送ります）", f.Name, display, strings.Join(fv.NewOptions, "、")), nil
+				return writeResult{TaskGID: args[0]}, tFieldSetAdding.F(a.lang, f.Name, display, strings.Join(fv.NewOptions, tListComma.In(a.lang))), nil
 			}
 			// a local-only task's value stays on this computer (Issue #151 段 3)
 			res := writeResult{TaskGID: args[0], LocalOnly: usecase.LocalOnly(args[0])}
 			if display == "" {
-				return res, fmt.Sprintf("「%s」を空にしました", f.Name), nil
+				return res, tFieldCleared.F(a.lang, f.Name), nil
 			}
-			return res, fmt.Sprintf("「%s」を「%s」にしました", f.Name, display), nil
+			return res, tFieldSet.F(a.lang, f.Name, display), nil
 		})
 	field.Flags().Bool("clear", false, "Empty the value")
 	field.Flags().Bool("add-option", false, "For a select field, add the option if it is not there and set it (only an option with exactly the same name counts as existing)")
@@ -430,9 +441,9 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 				})
 			}
 			if len(edit.Dependencies) == 0 {
-				return writeResult{}, "", errors.New("--add / --remove / --add-dependent / --remove-dependent のどれかを指定してください")
+				return writeResult{}, "", i18n.Errorf(tDependNone)
 			}
-			return writeResult{TaskGID: args[0]}, "依存関係を変更しました", relations.Apply(ctx, args[0], edit, nil)
+			return writeResult{TaskGID: args[0]}, tDependChanged.In(a.lang), relations.Apply(ctx, args[0], edit, nil)
 		})
 	depend.Flags().StringSlice("add", nil, "Add a task this one waits on (gid)")
 	depend.Flags().StringSlice("remove", nil, "Remove a task this one waits on (gid)")
@@ -446,12 +457,12 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 			if err != nil {
 				return writeResult{}, "", fieldErr(err)
 			}
-			label := task.SubtypeLabel(i18n.Ja, *u.Subtype)
+			label := task.SubtypeLabel(a.lang, *u.Subtype)
 			if u.CustomType != nil {
 				label = u.CustomTypeName
 			}
 			res, err := tasks.UpdateHere(cmd.Context(), args[0], u)
-			return taskWrite(args[0], res), "種類を「" + label + "」にしました", err
+			return taskWrite(args[0], res), tTypeSet.F(a.lang, label), err
 		})
 
 	status := a.writeCommand("status <gid> <status>", "Change the status of a custom-type task (task show lists the choices)", cobra.ExactArgs(2),
@@ -462,7 +473,7 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 				return writeResult{}, "", fieldErr(err)
 			}
 			res, err := tasks.UpdateHere(cmd.Context(), args[0], u)
-			return taskWrite(args[0], res), "ステータスを「" + u.CustomTypeStatusName + "」にしました", err
+			return taskWrite(args[0], res), tStatusSet.F(a.lang, u.CustomTypeStatusName), err
 		})
 
 	approve := a.writeCommand("approve <gid> [approved|rejected|changes_requested|pending]", "Change the approval status of an approval task (approved when omitted)", cobra.RangeArgs(1, 2),
@@ -485,10 +496,10 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 				return writeResult{}, "", err
 			}
 			if d.ResourceSubtype != "approval" {
-				return writeResult{}, "", fmt.Errorf("「%s」は承認タスクではありません（task type %s approval で変えられます）", d.Name, args[0])
+				return writeResult{}, "", i18n.Errorf(tNotApproval, d.Name, args[0])
 			}
 			res, err := tasks.UpdateHere(cmd.Context(), args[0], u)
-			return taskWrite(args[0], res), "承認の状態を「" + task.ApprovalLabel(i18n.Ja, *u.Approval) + "」にしました", err
+			return taskWrite(args[0], res), tApprovalSet.F(a.lang, task.ApprovalLabel(a.lang, *u.Approval)), err
 		})
 	return []*cobra.Command{like, follow, project, duplicate, attach, detach, field, depend, kind, status, approve, a.taskStartCmd()}
 }
@@ -511,7 +522,7 @@ func (a *app) taskAssignCmd() *cobra.Command {
 			if err != nil {
 				return fieldErr(err)
 			}
-			return a.reportWrite(cmd, st, taskWrite(args[0], res), "担当者を変更しました")
+			return a.reportWrite(cmd, st, taskWrite(args[0], res), tAssigneeChanged.In(a.lang))
 		},
 	})
 }
@@ -540,29 +551,29 @@ func (a *app) taskMoveCmd() *cobra.Command {
 			sections := st.App.Sections(time.Now)
 			if mine {
 				if project != "" {
-					return fmt.Errorf("--my-tasks と --project は一緒に使えません")
+					return i18n.Errorf(tMineProject)
 				}
 				if before != "" || after != "" {
-					return fmt.Errorf("--my-tasks と --before / --after は一緒に使えません")
+					return i18n.Errorf(tMineBefore)
 				}
 				if section == "" {
-					return fmt.Errorf("--my-tasks では --section を指定してください")
+					return i18n.Errorf(tMineSection)
 				}
 				if err := sections.MoveMine(ctx, args[0], section); err != nil {
 					return err
 				}
-				return a.reportWrite(cmd, st, writeResult{TaskGID: args[0]}, "移動しました: → "+section+"（マイタスク）")
+				return a.reportWrite(cmd, st, writeResult{TaskGID: args[0]}, tMovedMine.F(a.lang, section))
 			}
 			res, err := sections.MoveAt(ctx, args[0], project, section, model.Position{Before: before, After: after})
 			if err != nil {
 				return err
 			}
-			msg := "移動しました: → " + section
+			msg := tMoved.F(a.lang, section)
 			switch {
 			case section == "" && before == "" && after == "":
-				msg = "移動しました: → " + project
+				msg = tMoved.F(a.lang, project)
 			case section == "":
-				msg = "並び順を変えました"
+				msg = tReordered.In(a.lang)
 			}
 			return a.reportWrite(cmd, st, taskWrite(args[0], res), msg)
 		},
@@ -598,7 +609,7 @@ func (a *app) sectionCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return a.reportWrite(cmd, st, writeResult{}.wrote(res), "セクション名を変更しました: "+name)
+			return a.reportWrite(cmd, st, writeResult{}.wrote(res), tSectionRenamed.F(a.lang, name))
 		},
 	}
 	rename.Flags().StringVar(&project, "project", "", "Project (gid or name)")
@@ -627,7 +638,7 @@ func (a *app) tagCmd() *cobra.Command {
 			}
 			rows := [][]string{}
 			for _, t := range tags {
-				rows = append(rows, []string{"#" + t.Name, fmt.Sprintf("未完了 %d / 全 %d", t.Open, t.Total), t.Color})
+				rows = append(rows, []string{"#" + t.Name, tTagCounts.F(a.lang, t.Open, t.Total), t.Color})
 			}
 			printTable(cmd.OutOrStdout(), rows)
 			return nil
@@ -646,7 +657,7 @@ func (a *app) commentCmd() *cobra.Command {
 				return r, "", err
 			}
 			if !r.onDesk() && !a.dryRun { // made an Asana comment: say where the thread is, if there is one
-				if note := threadNote(cmd.Context(), st.App.Query(), args[0]); note != "" {
+				if note := threadNote(cmd.Context(), a.lang, st.App.Query(), args[0]); note != "" {
 					fmt.Fprintln(cmd.ErrOrStderr(), note)
 				}
 			}
@@ -654,41 +665,40 @@ func (a *app) commentCmd() *cobra.Command {
 			if len(r.results) > 0 {
 				r.CommentID = r.results[0].GID()
 			}
-			return r, "コメントしました", nil
+			return r, tCommented.In(a.lang), nil
 		})
 	add.Example = "  asagao comment add 1209000000000001 \"Fixed: [PR #2](https://github.com/o/r/pull/2)\" --dry-run   # print the comment and a confirmation token\n" +
 		"  asagao comment add 1209000000000001 \"Fixed: [PR #2](https://github.com/o/r/pull/2)\" --confirm <token>"
 	edit := a.writeCommand("edit <comment-gid> <comment>", "Rewrite your own comment (Markdown allowed)", cobra.MinimumNArgs(2),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			r, err := a.commentWrite(cmd, st, usecase.CommentOp{Op: usecase.CommentOpEdit, GID: args[0], MD: strings.Join(args[1:], " ")})
-			return r, "コメントを書き直しました", err
+			return r, tCommentEdited.In(a.lang), err
 		})
 	edit.Example = "  asagao comment edit 1209876543210 \"Fixed the typo\"   # task show shows the gid"
 	del := a.writeCommand("delete <comment-gid> --yes", "Delete your own comment (cannot be undone)", cobra.ExactArgs(1),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
-			if err := a.confirmDelete(cmd, "コメント ", args[0]); err != nil {
+			if err := a.confirmDelete(cmd, tWhatComment, args[0]); err != nil {
 				return writeResult{}, "", err
 			}
 			r, err := a.commentWrite(cmd, st, usecase.CommentOp{Op: usecase.CommentOpDelete, GID: args[0]})
-			return r, "コメントを削除しました", err
+			return r, tCommentDeleted.In(a.lang), err
 		})
 	del.Flags().Bool("yes", false, "Delete without asking")
 	cmd.AddCommand(addCommentConfirmFlag(add), addCommentConfirmFlag(edit), addCommentConfirmFlag(del))
 	return cmd
 }
 
-// confirmDelete refuses the delete of g (what g is: "コメント ") unless --yes is given; a
-// dry run, which changes nothing, needs no --yes. What its place keeps a backup of can be
-// put back; the rest cannot be undone once sent.
-func (a *app) confirmDelete(cmd *cobra.Command, what, g string) error {
-	what += g
+// confirmDelete refuses the delete of g (what names it: tWhatComment) unless --yes is
+// given; a dry run, which changes nothing, needs no --yes. What its place keeps a backup
+// of can be put back; the rest cannot be undone once sent.
+func (a *app) confirmDelete(cmd *cobra.Command, what i18n.Text, g string) error {
 	if yes, _ := cmd.Flags().GetBool("yes"); yes || a.dryRun {
 		return nil
 	}
 	if usecase.Can(g, capability.OpRestore) {
-		return fmt.Errorf("手元の%sを削除します。削除するには --yes を付けてください（消したものは TUI の「手元の動き」から戻せます）", what)
+		return i18n.Errorf(tDeleteLocal, what.F(a.lang, g))
 	}
-	return fmt.Errorf("%sを削除します。Asana に送ったあとは取り消せません。削除するには --yes を付けてください（--dry-run で何が変わるか確かめられます）", what)
+	return i18n.Errorf(tDeleteAsana, what.F(a.lang, g))
 }
 
 func (a *app) outboxCmd() *cobra.Command {
@@ -702,7 +712,7 @@ func (a *app) outboxCmd() *cobra.Command {
 			RunE: func(cmd *cobra.Command, args []string) error {
 				id, err := strconv.ParseInt(args[0], 10, 64)
 				if err != nil {
-					return fmt.Errorf("id は数値で指定してください: %q", args[0])
+					return i18n.Errorf(tOutboxID, args[0])
 				}
 				act, err := action()
 				if err != nil {
@@ -745,7 +755,7 @@ func (a *app) outboxCmd() *cobra.Command {
 			}
 			takeDiscards(cmd.Context(), st, cmd.OutOrStdout(), true)
 			if len(ops) == 0 {
-				fmt.Fprintln(cmd.OutOrStdout(), "未送信の変更はありません")
+				fmt.Fprintln(cmd.OutOrStdout(), tOutboxNone.In(a.lang))
 				return nil
 			}
 			for _, op := range ops {
@@ -770,7 +780,7 @@ func (a *app) outboxCmd() *cobra.Command {
 			case "remote":
 				return usecase.KeepRemote, nil
 			}
-			return "", fmt.Errorf(`--keep は "local" か "remote" を指定してください`)
+			return "", i18n.Errorf(tKeepWhich)
 		})
 	resolve.Flags().StringVar(&keep, "keep", "", "local or remote")
 	_ = resolve.MarkFlagRequired("keep")
@@ -794,7 +804,7 @@ func (a *app) outboxCmd() *cobra.Command {
 				return a.printJSON(ds)
 			}
 			if len(ds) == 0 {
-				fmt.Fprintln(cmd.OutOrStdout(), "破棄した変更はありません")
+				fmt.Fprintln(cmd.OutOrStdout(), tDiscardedNone.In(a.lang))
 				return nil
 			}
 			for _, d := range ds {
@@ -833,30 +843,30 @@ func (a *app) resolve(ctx context.Context, st *Local, out io.Writer, id int64, a
 		rep.Drop(takeDiscards(ctx, st, out, true))
 		switch {
 		case rep.Outcome == usecase.PushInboxReadOnly:
-			return fmt.Sprintf("#%d: Asana が受け付けなかったため、元に戻しました\n%s", id, readmodel.InboxReadOnlyMessage(a.lang, a.cfg.Auth.Scopes)), nil
+			return tResolveRefused.F(a.lang, id, readmodel.InboxReadOnlyMessage(a.lang, a.cfg.Auth.Scopes)), nil
 		case rep.Outcome == usecase.PushAccountChanged:
-			return fmt.Sprintf("#%d: まだ送っていません。%v", id, accountChanged(ctx, st)), nil
+			return tResolveAccount.F(a.lang, id, i18n.Message(a.lang, accountChanged(ctx, st))), nil
 		case rep.Dropped:
-			return fmt.Sprintf("#%d: 対象が Asana で削除されていたため、破棄しました", id), nil
+			return tResolveDropped.F(a.lang, id), nil
 		case rep.Outcome == usecase.PushBusy:
-			return fmt.Sprintf("#%d: 別の asagao が送信中です。そちらで送られます", id), nil
+			return tResolveBusy.F(a.lang, id), nil
 		case rep.Outcome == usecase.PushNotLoggedIn || rep.Outcome == usecase.PushLoginRejected:
-			return fmt.Sprintf("#%d: ログインが必要なため未送信。ログインしたあとの sync で送ります: %s", id, rep.LoginHelp), nil
+			return tResolveLogin.F(a.lang, id, rep.LoginHelp), nil
 		case rep.Err != nil:
-			return fmt.Sprintf("#%d: 次の sync で送ります（オフライン: %v）", id, rep.Err), nil
+			return tResolveOffline.F(a.lang, id, i18n.Message(a.lang, rep.Err)), nil
 		case !rep.Sent:
-			return fmt.Sprintf("#%d: 送信できなかった変更があります。`asagao outbox list` で確認してください", id), nil
+			return tResolveUnsent.F(a.lang, id), nil
 		case act == usecase.KeepLocal:
-			return fmt.Sprintf("#%d: こちらの値で上書きしました", id), nil
+			return tResolveKept.F(a.lang, id), nil
 		}
-		return fmt.Sprintf("#%d: 送信しました", id), nil
+		return tResolveSent.F(a.lang, id), nil
 	}
 	if r.RefreshGID != "" {
 		if err := a.fetchDetails(ctx, st, r.RefreshGID); err != nil {
-			return fmt.Sprintf("#%d を取り消しました（Asana の最新値は次の sync で反映されます）", id), nil
+			return tResolveUndone.F(a.lang, id), nil
 		}
 	}
-	return fmt.Sprintf("#%d を取り消しました", id), nil
+	return tResolveCancel.F(a.lang, id), nil
 }
 
 // taskStartCmd is `task start`: the start date of a task, with its due date if --due says.
@@ -876,15 +886,15 @@ func (a *app) taskStartCmd() *cobra.Command {
 				}
 				return writeResult{}, "", flagErr(err, map[string]string{"due": "due"})
 			}
-			msg := "開始日を " + *u.Start + " にしました"
+			msg := tStartSet.F(a.lang, *u.Start)
 			if *u.Start == "" {
-				msg = "開始日を外しました"
+				msg = tStartCleared.In(a.lang)
 			}
 			if u.Due != nil {
 				if *u.Due == "" {
-					msg += "（期日も外しました）"
+					msg = tWithDueCleared.F(a.lang, msg)
 				} else {
-					msg += "（期日 " + *u.Due + "）"
+					msg = tWithDue.F(a.lang, msg, *u.Due)
 				}
 			}
 			return taskWrite(args[0], res), msg, nil
