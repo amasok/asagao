@@ -102,6 +102,7 @@ type CommentConfirmStore interface {
 	OwnComment(ctx context.Context, storyGID string) (readmodel.CommentState, error)
 	CommentTarget(ctx context.Context, taskGID, me string) (readmodel.CommentTarget, error)
 	UserNames(ctx context.Context, gids []string) (map[string]string, error)
+	CommentConfirmsUsed(ctx context.Context, target string) (int, error)
 	AddRichCommentLocalExpect(ctx context.Context, taskGID, text, htmlText string, author readmodel.UserRef, expect *readmodel.CommentsMine, now time.Time) (string, error)
 	EditCommentLocalExpect(ctx context.Context, storyGID, text, htmlText string, expect *readmodel.CommentExpect, now time.Time) error
 	DeleteCommentLocalExpect(ctx context.Context, storyGID string, expect *readmodel.CommentExpect, now time.Time) error
@@ -179,7 +180,15 @@ func (c *Comments) Plan(ctx context.Context, op CommentOp) (CommentPlan, error) 
 			}
 		}
 	}
-	parts := []any{p.Op, p.TaskGID, p.CommentGID, account, p.expect.HTMLText, p.expect.Text, p.HTMLText, p.mine.Count, p.mine.Last}
+	// how many tokens op.GID (the task of an add, the comment of an edit or delete; what
+	// the write records its token on) used: after a write with a token the next dry run
+	// gives a new one, even when the comments are back to what they were (Issue #194)
+	used, err := st.CommentConfirmsUsed(ctx, op.GID)
+	if err != nil {
+		return CommentPlan{}, err
+	}
+	p.mine.Used, p.expect.Used = used, used
+	parts := []any{p.Op, p.TaskGID, p.CommentGID, account, p.expect.HTMLText, p.expect.Text, p.HTMLText, p.mine.Count, p.mine.Last, used}
 	if p.LocalOnly && op.Op != CommentOpDelete { // kept as the Markdown itself
 		parts = append(parts, op.MD)
 	}
@@ -296,7 +305,8 @@ func (c *Comments) Write(ctx context.Context, op CommentOp, confirm *string) (Wr
 		return WriteResult{}, ErrCommentConfirm
 	}
 	// the write uses the token up (Issue #194): given again, it is refused even when what
-	// it was made from comes back (the comment it added deleted)
+	// it was made from comes back (the comment it added deleted); a new dry run gives
+	// another token (Plan counts the tokens used)
 	p.mine.Token, p.expect.Token = p.Confirm, p.Confirm
 	r, err := c.writeChecked(ctx, op, p)
 	if errors.Is(err, readmodel.ErrCommentChanged) {

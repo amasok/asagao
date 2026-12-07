@@ -45,17 +45,25 @@ func TestCommentConfirmNotReusedAfterDelete(t *testing.T) {
 	if deleted != 1 || storeState(t, path) != before {
 		t.Fatalf("deleted %d; the store is not back to the dry run's", deleted)
 	}
-	again, _, err := runCLISplit(t, "comment", "add", "t1", text, "--dry-run")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n := tokenRE.FindStringSubmatch(again); n == nil || n[1] != m[1] {
-		t.Fatalf("the token is not the same after the delete; the test does not test the replay:\n%s", again)
-	}
 	if _, _, err := runCLISplit(t, "comment", "add", "t1", text, "--confirm", m[1]); err == nil {
 		t.Error("the used --confirm added the comment again")
 	}
 	if storeState(t, path) != before {
 		t.Error("the refused add changed the store")
+	}
+	// a new dry run gives a new token, which adds it once
+	again, _, err := runCLISplit(t, "comment", "add", "t1", text, "--dry-run")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := tokenRE.FindStringSubmatch(again)
+	if n == nil || n[1] == m[1] {
+		t.Fatalf("the dry run after the delete gives the used token:\n%s", again)
+	}
+	if _, _, err := runCLISplit(t, "comment", "add", "t1", text, "--confirm", n[1]); err != nil {
+		t.Fatal(err)
+	}
+	if storeState(t, path) == before {
+		t.Error("the new token added nothing")
 	}
 }

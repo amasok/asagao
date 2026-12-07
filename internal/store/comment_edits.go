@@ -145,7 +145,7 @@ func expectComment(ctx context.Context, tx *sql.Tx, row *storyRow, expect *readm
 	if row.Text != expect.Text || row.HTMLText != expect.HTMLText {
 		return readmodel.ErrCommentChanged
 	}
-	return useConfirm(ctx, tx, expect.Token, formatTime(now))
+	return useConfirm(ctx, tx, expect.Token, row.GID, expect.Used, formatTime(now))
 }
 
 // EditCommentLocal changes the text of one of the user's comments (htmlText, Asana rich

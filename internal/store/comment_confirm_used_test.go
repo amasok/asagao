@@ -26,8 +26,16 @@ func TestCommentConfirmTokenUsedOnce(t *testing.T) {
 	if _, err := s.AddRichCommentLocalExpect(ctx, "t1", "x", "", me, &mine, testNow); !errors.Is(err, readmodel.ErrCommentChanged) {
 		t.Errorf("add with a used token: %v", err)
 	}
-	// a refused write records nothing: another token still goes through once
+	// another token made before the first was used (Used 0) is refused too
 	mine.Token = "tok-add-2"
+	if _, err := s.AddRichCommentLocalExpect(ctx, "t1", "x", "", me, &mine, testNow); !errors.Is(err, readmodel.ErrCommentChanged) {
+		t.Errorf("add with a token older than a use: %v", err)
+	}
+	// a refused write records nothing: a token made after the use (Used 1) goes through once
+	if n, err := s.CommentConfirmsUsed(ctx, "t1"); err != nil || n != 1 {
+		t.Fatalf("t1 used %d, %v; want 1", n, err)
+	}
+	mine.Used = 1
 	c, err = s.AddRichCommentLocalExpect(ctx, "t1", "x", "", me, &mine, testNow)
 	must(t, err)
 
@@ -41,7 +49,11 @@ func TestCommentConfirmTokenUsedOnce(t *testing.T) {
 	if err := s.DeleteCommentLocalExpect(ctx, c, &ex, testNow); !errors.Is(err, readmodel.ErrCommentChanged) {
 		t.Errorf("delete with a used token: %v", err)
 	}
-	ex.Token = "tok-del"
+	ex.Token = "tok-del" // made after the edit's use: Used 1
+	if err := s.DeleteCommentLocalExpect(ctx, c, &ex, testNow); !errors.Is(err, readmodel.ErrCommentChanged) {
+		t.Errorf("delete with Used 0 after a use: %v", err)
+	}
+	ex.Used = 1
 	must(t, s.DeleteCommentLocalExpect(ctx, c, &ex, testNow))
 
 	// the desk

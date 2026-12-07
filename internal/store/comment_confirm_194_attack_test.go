@@ -342,6 +342,8 @@ func TestAttackConfirmTokenAcrossKindsAndOddStrings(t *testing.T) {
 		target, err = s.CommentTarget(ctx, "t1", "me")
 		must(t, err)
 		m.Count, m.Last = target.Mine.Count, target.Mine.Last
+		m.Used, err = s.CommentConfirmsUsed(ctx, "t1")
+		must(t, err)
 	}
 	if n := usedTokens(t, s); n != 7 {
 		t.Errorf("%d tokens, want 7 (case and spaces tell tokens apart)", n)

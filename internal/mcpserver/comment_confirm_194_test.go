@@ -37,13 +37,19 @@ func TestAddCommentConfirmNotReusedAfterDelete(t *testing.T) {
 	if deleted != 1 || opCount(t, st) != 0 {
 		t.Fatalf("deleted %d, %d queued; want 1, 0", deleted, opCount(t, st))
 	}
-	var again WriteOutput
-	mustCall(t, cs, "add_comment", map[string]any{"gid": "t1", "text": "直しました", "dry_run": true}, &again)
-	if again.Confirm != w.Confirm {
-		t.Fatal("the token is not the same after the delete; the test does not test the replay")
-	}
 	wantError(t, cs, "add_comment", args, "confirm does not match")
 	if n := opCount(t, st); n != 0 {
 		t.Fatalf("the used confirm queued %d", n)
+	}
+	// a new dry run gives a new token, which adds it once
+	var again WriteOutput
+	mustCall(t, cs, "add_comment", map[string]any{"gid": "t1", "text": "直しました", "dry_run": true}, &again)
+	if again.Confirm == w.Confirm {
+		t.Fatal("the dry run after the delete gives the used token")
+	}
+	args["confirm"] = again.Confirm
+	mustCall(t, cs, "add_comment", args, &done)
+	if n := opCount(t, st); n != 1 {
+		t.Fatalf("%d queued, want 1", n)
 	}
 }

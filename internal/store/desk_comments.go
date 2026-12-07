@@ -48,7 +48,7 @@ func (s *Store) DeskAddCommentExpect(ctx context.Context, task, textMD string, b
 			if !mine.Same(*expect) {
 				return readmodel.ErrCommentChanged
 			}
-			if err := useConfirm(w.ctx, w.tx, expect.Token, w.at); err != nil {
+			if err := useConfirm(w.ctx, w.tx, expect.Token, task, expect.Used, w.at); err != nil {
 				return err
 			}
 		}
@@ -205,7 +205,7 @@ func expectDeskComment(w *deskWrite, c readmodel.DeskCommentRow, expect *readmod
 	if c.TextMD != expect.Text {
 		return readmodel.ErrCommentChanged
 	}
-	return useConfirm(w.ctx, w.tx, expect.Token, w.at)
+	return useConfirm(w.ctx, w.tx, expect.Token, c.GID, expect.Used, w.at)
 }
 
 // DeskCommentTarget is task (a local-only task, or the Asana task of a thread) as a

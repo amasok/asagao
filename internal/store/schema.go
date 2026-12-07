@@ -850,13 +850,18 @@ CREATE TABLE desk_field_values (
 );
 `,
 	// 34: the confirm tokens of comment writes already used (Issue #194): a token is
-	// recorded in the transaction of the write it allows, and a write given a token recorded
-	// here is refused, so that one token writes once even when what it was made from comes
-	// back (a comment added with it, then deleted). Syncs and resets never touch it.
+	// recorded in the transaction of the write it allows, with its target (the task of an
+	// add, the comment of an edit or delete), and a write given a token recorded here is
+	// refused, so that one token writes once even when what it was made from comes back (a
+	// comment added with it, then deleted). How many tokens a target used is part of the
+	// next token, so that a dry run after that gives a new one. Syncs and resets never
+	// touch it.
 	`
 CREATE TABLE comment_confirms_used (
 	token   TEXT PRIMARY KEY,
+	target  TEXT NOT NULL DEFAULT '',
 	used_at TEXT NOT NULL DEFAULT ''
 );
+CREATE INDEX comment_confirms_used_target ON comment_confirms_used(target);
 `,
 }
