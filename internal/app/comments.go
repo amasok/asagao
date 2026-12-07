@@ -13,6 +13,8 @@ type Comments struct {
 	Clock Clock
 	// Desk takes the comments of local-only (desk:) tasks.
 	Desk *Desk
+	// required says whether a confirm token is required (Guarded; nil: never).
+	required func() (bool, error)
 }
 
 // Add adds a comment, written in Markdown, to the task taskGID (a gid, not a name) as me,
@@ -20,7 +22,7 @@ type Comments struct {
 // store's, as they are (no logged-in user, an empty comment, a task not in the cache).
 // The result's GIDs is the comment's gid.
 func (c *Comments) Add(ctx context.Context, taskGID, md string) (WriteResult, error) {
-	b, err := c.backend(taskGID)
+	b, err := c.writer(taskGID)
 	if err != nil {
 		return WriteResult{}, err
 	}
@@ -36,7 +38,7 @@ func (c *Comments) Add(ctx context.Context, taskGID, md string) (WriteResult, er
 // text instead. The errors are the store's, as they are (someone else's comment, an empty
 // comment, a comment not in the cache).
 func (c *Comments) Edit(ctx context.Context, storyGID, md string) (WriteResult, error) {
-	b, err := c.backend(storyGID)
+	b, err := c.writer(storyGID)
 	if err != nil {
 		return WriteResult{}, err
 	}
@@ -49,7 +51,7 @@ func (c *Comments) Edit(ctx context.Context, storyGID, md string) (WriteResult, 
 // Delete deletes one of the user's comments, locally and queued in the outbox (a comment
 // not sent yet is just dropped). The errors are the store's, as they are.
 func (c *Comments) Delete(ctx context.Context, storyGID string) (WriteResult, error) {
-	b, err := c.backend(storyGID)
+	b, err := c.writer(storyGID)
 	if err != nil {
 		return WriteResult{}, err
 	}
@@ -64,6 +66,21 @@ type commentBackend interface {
 	add(ctx context.Context, taskGID, md string) (string, error)
 	edit(ctx context.Context, storyGID, md string) error
 	delete(ctx context.Context, storyGID string) error
+}
+
+// writer is backend for a write without a confirm token: an Asana comment is refused
+// while a token is required (Issue #189), before anything is written.
+func (c *Comments) writer(g string) (commentBackend, error) {
+	b, err := c.backend(g)
+	if err != nil {
+		return nil, err
+	}
+	if _, ok := b.(asanaComments); ok {
+		if err := requireConfirm(c.required); err != nil {
+			return nil, err
+		}
+	}
+	return b, nil
 }
 
 // backend is the comment backend of g's place (route).

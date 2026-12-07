@@ -278,7 +278,7 @@ func TestGitHubReboundKeysAreRefused(t *testing.T) {
 			t.Errorf("rebound %q opened an input", k)
 			h.key("esc")
 		}
-		if h.m.status != githubReadOnly {
+		if h.m.status != tGitHubReadOnly.In(h.m.lang) {
 			t.Errorf("rebound %q said %q", k, h.m.status)
 		}
 	}
@@ -406,7 +406,7 @@ func TestGitHubHostileNarrow(t *testing.T) {
 func TestNoGitHubSettingsKeepsKeys(t *testing.T) {
 	h := newHarness(t, 160, 40)
 	h.key("x")
-	if h.m.status == githubReadOnly {
+	if h.m.status == tGitHubReadOnly.In(h.m.lang) {
 		t.Errorf("x refused as GitHub's on an Asana task")
 	}
 	h.key("V")

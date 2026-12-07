@@ -23,12 +23,13 @@
 
 ## 3. 札を必須にする (#189)
 
-- [ ] 3.1 settings: `[write] require_confirm`。app: `UseCases.RequireConfirm`、`ErrConfirmRequired` (`worded`)、`Relations`・`Comments` の `Guarded` と、札なしで書く道 (`Apply`・`FieldOptions.Set`・`WriteFields`・`Comments.Add/Edit/Delete`) で断る (手元だけと GitHub の Item は対象外、TUI と CLI の写しのストアは Guarded にしない)
-- [ ] 3.2 MCP: `asagao mcp --require-confirm`、`update_task` で項目とほかの引数が一緒なら `UpdateHere` の前に全部断る、instructions と説明の組み替え
-- [ ] 3.3 CLI: 設定を読んで `task field`・`comment add/edit/delete` で断る (`cli`・`cli:agent` とも)。`agent-guide`
-- [ ] 3.4 テスト (design.md 8 章の必須の部分。断る場所は design.md 7 章)
-- [ ] 3.5 フック `hook allow-local-only`: `update_task`・`add_comment`・`update_comment`・`delete_comment` で、`dry_run` が JSON の真偽値の `true` で `confirm` が無い呼び出しを許す (design.md 9 章の 4)。文字列の `"true"`・キーの重なった JSON・`confirm` 付き・ほかの道具は許さない。テスト: 許すもの・許さないものの表と、MCP で同じ引数が何も積まないこと。始める前に Issue #189 の答えを見る
+- [x] 3.1 settings: `[write] require_confirm`。app: `UseCases.RequireConfirm`、`ErrConfirmRequired` (`worded`)、`Relations`・`Comments` の `Guarded` と、札なしで書く道 (`Apply`・`FieldOptions.Set`・`WriteFields`・`Comments.Add/Edit/Delete`) で断る (手元だけと GitHub の Item は対象外、TUI と CLI の写しのストアは Guarded にしない)
+- [x] 3.2 MCP: `asagao mcp --require-confirm`、`update_task` で項目とほかの引数が一緒なら `UpdateHere` の前に全部断る、instructions と説明の組み替え
+- [x] 3.3 CLI: 設定を読んで `task field`・`comment add/edit/delete` で断る (`cli`・`cli:agent` とも)。`agent-guide`
+- [x] 3.4 テスト (design.md 8 章の必須の部分。断る場所は design.md 7 章)
+- [x] 3.5 フック `hook allow-local-only`: `update_task`・`add_comment`・`update_comment`・`delete_comment` で、`dry_run` が JSON の真偽値の `true` で `confirm` が無い呼び出しを許す (design.md 9 章の 4)。文字列の `"true"`・キーの重なった JSON・`confirm` 付き・ほかの道具は許さない。テスト: 許すもの・許さないものの表と、MCP で同じ引数が何も積まないこと。始める前に Issue #189 の答えを見る
 
 ## 4. 文書
 
-- [ ] 4.1 docs/mcp.md・docs/cli.md・docs/tui.md・docs/agents.md・docs/setup.md と、それぞれの docs/en/ の版。必須の対象の一覧と「対象外」、札は承認の証ではないこと
+- [x] 4.1 docs/mcp.md・docs/cli.md・docs/tui.md・docs/agents.md・docs/setup.md と、それぞれの docs/en/ の版。必須の対象の一覧と「対象外」、札は承認の証ではないこと
+  - 段 3 からの申し送り: agent-guide の 1 行 (`[write] require_confirm` のときは `--dry-run` から) は、照合のテストのため段 3 で docs/agents.md・docs/en/agents.md の貼り付け用の欄に入れ済み。残りは次のとおり。MCP の instructions に足した段落 (必須のときだけ出る。docs の instructions の写しは必須でないときのもの)。`asagao mcp --require-confirm` を利用者の設定 (`-s user`) に登録すること。設定が読めなければ必須として扱うこと (CLI は設定を読めないと書き込みの前に止まる)。フック `allow-local-only` が 4 つの道具の `dry_run: true` (`confirm` なし) を許すことと、キーの重なった入力には何も許さないこと。`task field`・`comment` の `--help` に必須の対象を書くこと (今は `asagao mcp --help` だけ)。`asagao api` (Asana に直に書ける) も対象外であること (#195 で、必須のときは `asagao api` の POST・PUT・DELETE を断ることにした)

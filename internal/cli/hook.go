@@ -54,6 +54,10 @@ add_comment, update_comment, delete_comment, the 4 section tools, update_project
 arguments start with desk:. send_to_asana, copy_to_local, delete_local_project and tools not in the list
 are never allowed, whatever the arguments.
 
+update_task, add_comment, update_comment and delete_comment are also allowed with dry_run true (the JSON
+boolean) and no confirm, wherever they work: a dry run writes nothing, so the user is asked once, at the
+call with the confirm token. Input with a key given twice is never allowed.
+
 --server is the name given with claude mcp add (tool names are mcp__<name>__<tool>).`,
 		Example: `  # in hooks.PreToolUse of settings.json, with matcher "mcp__asana__.*":
   asagao hook allow-local-only --server asana`,
@@ -64,13 +68,13 @@ are never allowed, whatever the arguments.
 				return nil // nothing said: Claude Code asks as usual
 			}
 			var in hookInput
-			if json.Unmarshal(b, &in) != nil || !mcpserver.AllowLocalOnlyCall(server, in.ToolName, in.ToolInput) {
+			if usecase.DuplicateKeys(b) || json.Unmarshal(b, &in) != nil || !mcpserver.AllowLocalOnlyCall(server, in.ToolName, in.ToolInput) {
 				return nil
 			}
 			var out hookAllow
 			out.HookSpecificOutput.HookEventName = "PreToolUse"
 			out.HookSpecificOutput.PermissionDecision = "allow"
-			out.HookSpecificOutput.PermissionDecisionReason = "asagao: this call works on local-only (desk:) data only"
+			out.HookSpecificOutput.PermissionDecisionReason = "asagao: this call works on local-only (desk:) data only, or is a dry run that writes nothing"
 			return json.NewEncoder(cmd.OutOrStdout()).Encode(out)
 		},
 	}

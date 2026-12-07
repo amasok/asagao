@@ -60,8 +60,20 @@ func (a *app) readCommentConfirm(cmd *cobra.Command) (*string, error) {
 	return &c, nil
 }
 
-// addCommentConfirmFlag adds --confirm to a comment command.
+// requireConfirmHelp is what [write] require_confirm covers, for the help of the commands
+// it covers (task field, comment add/edit/delete; Issue #189, design-require-confirm.md 4.5).
+const requireConfirmHelp = `While [write] require_confirm is on in config.toml, a confirmation token is required for:
+  task field on an Asana task (a value, --clear, --add-option, --append)
+  comment add / edit / delete on Asana
+Run it with --dry-run first, then again with the same arguments and --confirm <token>.
+Nothing else is covered: local-only (desk:) tasks and comments, GitHub items, and the other
+commands (task create, complete, move, …) write without one (asagao api refuses POST / PUT / DELETE instead).
+The token is a hash of the change, not a proof that the user saw or approved it.`
+
+// addCommentConfirmFlag adds --confirm to a comment command, and says in its help what
+// [write] require_confirm covers.
 func addCommentConfirmFlag(cmd *cobra.Command) *cobra.Command {
+	cmd.Long = cmd.Short + ".\n\n" + requireConfirmHelp
 	cmd.Flags().String("confirm", "", commentConfirmUsage)
 	return cmd
 }
@@ -73,7 +85,7 @@ func (a *app) commentWrite(cmd *cobra.Command, st *Local, op usecase.CommentOp) 
 	if err != nil {
 		return writeResult{}, err
 	}
-	comments := st.App.Comments(time.Now)
+	comments := st.App.Comments(time.Now).Guarded(requiredOn(st))
 	var plan *usecase.CommentPlan
 	if a.dryRun {
 		p, err := comments.Plan(cmd.Context(), op)

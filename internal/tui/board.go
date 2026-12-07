@@ -117,7 +117,7 @@ func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if t.GitHub != nil && (m.list.grouping.Kind != app.GroupByGitHubField || !m.githubWritable()) { // the card stays: so does the cursor
-			m.status = githubReadOnly
+			m.status = tGitHubReadOnly.In(m.lang)
 			return m, nil
 		}
 		step := -1
@@ -221,7 +221,7 @@ func (m *Model) cardLine(t *readmodel.TaskSummary, w int, today string, selected
 	due := shortDue(m.lang, t.DueOn, m.deps.Now())
 	name := t.Name + fieldBadges(t)
 	if t.GitHub != nil { // kind, number, title, assignees (ghprojects.go)
-		name = githubCardName(t)
+		name = githubCardName(m.lang, t)
 	} else if badges := format.TaskBadges(m.lang, *t); badges != "" {
 		name = t.Name + " " + badges + fieldBadges(t)
 	}
@@ -758,7 +758,7 @@ func (m *Model) viewKey(key string) tea.Cmd {
 		case m.currentScope().gh != nil: // a GitHub Project: list <-> board only
 			if m.mode == viewBoard {
 				m.mode = viewList
-				m.status = githubListAndBoardOnly
+				m.status = tGitHubListAndBoardOnly.In(m.lang)
 			} else {
 				m.mode = viewBoard
 			}

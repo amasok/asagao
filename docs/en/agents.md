@@ -149,11 +149,61 @@ asagao task field <gid> Priority High --confirm <token>      # writes only while
 
 - If Asana's value changed after the check, the change is not sent but discarded (the CLI exits with 1; MCP returns `sent: false` and `discarded`). Start again from `--dry-run`.
 - **The confirm token is not proof that the user approved.** It is a hash of the before and after, and an agent can use it without showing the user. All it guards is "write only if before is as it was checked". If the user's confirmation is needed, show the `--dry-run` result and wait for the answer before passing `--confirm`. It means something different from the token of `send_to_github` and `task send --github-project` (random, expiring, required).
-- The token is optional. A write without one is made as before, and if it disagrees with Asana when sent, it becomes an ordinary conflict.
+- The token is usually optional. A write without one is made as before, and if it disagrees with Asana when sent, it becomes an ordinary conflict. The settings can also make it required ([Require the confirm token](#require-the-confirm-token-write-require_confirm)).
 - The token is computed from the before, the after, the task and the account, so it does not expire and is kept neither on the server nor in the store. The checking call and the writing call can be in different processes.
 - Appending reads Asana's value just before sending and adds to it (what others added between the read and the send is not removed). The text is added after a space (after a line break with `--separator newline` or `append_separator: "newline"`, one per line); if it is already there, set off by spaces or line breaks, nothing is done.
 
 The detailed rules for the arguments are in [the CLI's task field](cli.md#appending-and-confirm-tokens-task-field) and [MCP's update_task](mcp.md#appending-to-custom-fields-and-confirm-tokens). In the TUI, press `+` on the field's line in the detail ([TUI](tui.md#custom-fields)).
+
+## Require the confirm token (`[write] require_confirm`)
+
+This keeps agents from writing custom fields and comments on Asana without going through `--dry-run` (`dry_run`).
+
+```toml
+# ~/.config/asagao/config.toml
+[write]
+require_confirm = true   # the CLI and MCP both read it again at every write
+```
+
+```sh
+claude mcp add -s user asana -- asagao mcp --require-confirm   # require it in that MCP server only
+```
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant A as Agent
+    participant G as asagao
+    A->>G: write without a token
+    G-->>A: refused (nothing written)
+    A->>G: --dry-run / dry_run: true
+    G-->>A: before, after and the token
+    A->>U: show before and after
+    U-->>A: OK
+    A->>G: same arguments + --confirm / confirm
+    G-->>A: written only if before and after are unchanged
+```
+
+| Covered | CLI | MCP |
+|---|---|---|
+| Custom fields of Asana tasks (a value, clearing, adding an option, appending) | `task field` | `update_task`'s `custom_fields` and `append_custom_fields` (with other arguments, the whole call is refused) |
+| Comments on Asana | `comment add`, `edit`, `delete` | `add_comment`, `update_comment`, `delete_comment` |
+| Writing to Asana directly | `asagao api`'s `-X POST`, `PUT`, `DELETE` have no token step, so they are **refused** (GET and `--dry-run` work) | none |
+
+| Not covered (written without a token) | Why |
+|---|---|
+| Local-only (`desk:`) tasks and comments | never sent to Asana |
+| Fields of GitHub items | no `dry_run`; decided by GitHub's value before sending |
+| Other changes: name, notes, dates, completion and so on | widening it is for another issue |
+| `git scan`'s comments; the local values and comments `send_to_asana` (`task send`) brings up | the same |
+| The TUI | a person sees the before on screen |
+
+- **The token is not proof of approval.** Even when required, an agent can run `--dry-run` and write with the token at once; asagao cannot tell whether the user saw it. Making it shown is the job of Claude Code's permission prompt (stopping at the call with the token).
+- **It is a guard rail, not a boundary.** The settings file is found through `XDG_CONFIG_HOME` and `HOME`, so an agent can switch it off by pointing them elsewhere.
+- Settings that cannot be read (broken) count as required. The CLI stops before writing when it cannot read the settings.
+- `--require-confirm` works in that MCP server only (the CLI is another process). If agents may run Bash, use the setting. Register it in the user's settings (`-s user`): in a project's `.mcp.json` an agent can remove the flag.
+- A field with a change not sent yet has no token: sync first (while required, you cannot keep writing offline).
+- The hook `asagao hook allow-local-only` allows without asking `dry_run: true` (without `confirm`) of the four tools (`update_task`, `add_comment`, `update_comment`, `delete_comment`), as it writes nothing. With `confirm`, with the string `"true"`, or with repeated keys in the input, it allows nothing and leaves it to the usual prompt ([Permission settings](mcp.md#permission-settings-claude-code)).
 
 ## Redact people's names (`--redact`, `redact`)
 
@@ -328,6 +378,7 @@ The work in this repository is tracked in Asana. Use `asagao` for Asana.
 - The project and task being worked on are in `.asana.json`. Check them first with `asagao context --json`.
 - Read: `asagao task list --json` (the open tasks of .asana.json's project), `asagao task show [<gid>] --json` (without a gid, .asana.json's task), `asagao search <words> --json` (`--remote` searches Asana too).
 - Before writing to Asana, run the same command with `--dry-run` to see what would change. `--dry-run` writes nothing to Asana or the outbox. Writes to local-only tasks (below) do not need it.
+- When the settings require a confirmation token (`[write] require_confirm`), `asagao task field` and `asagao comment add/edit/delete` on Asana are refused without one: always start with `--dry-run`, show the user what it prints, then run the same command with `--confirm <token>` (the token the dry run prints). Sync first when a field has a change not sent yet (it has no token then).
 - Write: `asagao comment add <gid> <text>` (progress reports), `asagao task complete <gid>`, `asagao task create <name> [--due <date>]` (in .asana.json's project), `asagao task move <gid> --section <section>`.
 - Writes are accepted offline too and sent by the next sync. `sent` false in `--json` means not sent yet; but when `local_only` is true, the write was local only and there is nothing to send. Do not resend on your own or touch `asagao outbox`.
 - Keep your own working notes (steps, checklists, findings, drafts not yet shown to the user) in local-only tasks, which are never sent to Asana: `asagao task create <name> --local-only` (the gid is `desk:…`; it goes to the local project, "作業メモ" or "Work notes"), subtasks with `--parent desk:…`. You may complete, rewrite or delete (`asagao task rm <desk:…> --yes`) the local-only tasks you made as your own working notes (`created_by` and `changed_by` in `--json` start with `cli:agent` or `mcp`) without asking. Change the local-only tasks the user made or rewrote (`tui`, `cli`) only when asked. After a compact, find them again with `asagao task list --where local --json`.

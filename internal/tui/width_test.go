@@ -13,7 +13,11 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/agentask"
+	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana"
+	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/domain/desk"
+	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
@@ -527,6 +531,231 @@ func TestTUIEnglishEditFileTakesJapaneseCompleted(t *testing.T) {
 		}
 		if d.Completed != c.want {
 			t.Errorf("completed: %s read as %v", c.word, d.Completed)
+		}
+	}
+}
+
+// projectStore is asciiStore with what the project's, the goals' and GitHub's screens show
+// (#184 段 9), all of it in ASCII: Moving's overview, goals and a portfolio, a pull request
+// linked to t1, a GitHub Project (amasok/1, writable) and local subtasks and a thread on t1.
+func projectStore(t *testing.T) *store.Store {
+	t.Helper()
+	st := asciiStore(t)
+	ctx := context.Background()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(st.UpsertProjects(ctx, "w1", []asana.Project{{GID: "p1", Name: "Moving", Members: []asana.Ref{{GID: "me"}},
+		Owner: &asana.Ref{GID: "me", Name: "Me"}, StartOn: "2026-11-01", DueOn: "2026-12-31", Color: "dark-green",
+		Notes: "Move by the end of the year"}}, "me"))
+	must(st.SaveProjectOverview(ctx, "p1", &asana.TaskCounts{NumTasks: 4, NumCompletedTasks: 1, NumMilestones: 2, NumCompletedMiles: 1},
+		store.BriefNone, nil, testNow))
+
+	// goals and a portfolio
+	must(st.UpsertWorkspaces(ctx, []model.Workspace{{GID: "w1", Name: "Work"}}))
+	q := &model.TimePeriod{GID: "tpq", DisplayName: "Q4 FY26", StartOn: "2026-10-01", EndOn: "2026-12-31"}
+	g1 := model.Goal{GID: "g1", Name: "Grow sales", Status: "green", TimePeriod: q, Notes: "This quarter",
+		Owner: &model.Ref{GID: "me", Name: "Me"}, DueOn: "2026-12-31",
+		Metric: &model.GoalMetric{TargetNumberValue: ptrF(100), CurrentNumberValue: ptrF(40)}}
+	must(st.ReplaceGoals(ctx, "w1", []model.Goal{g1, {GID: "g2", Name: "New clients", Status: "red", TimePeriod: q}}))
+	must(st.SaveGoal(ctx, g1, []model.GoalRelationship{
+		{SupportingResource: &model.SupportingWork{GID: "g2", ResourceType: "goal", Name: "New clients"}},
+		{SupportingResource: &model.SupportingWork{GID: "p1", ResourceType: "project", Name: "Moving"}},
+		{SupportingResource: &model.SupportingWork{GID: "t1", ResourceType: "task", Name: "Buy a sofa"}},
+	}, testNow))
+	pf := model.Portfolio{GID: "pf1", Name: "Plans", DueOn: "2026-12-31"}
+	must(st.ReplacePortfolios(ctx, "w1", []model.Portfolio{pf}))
+	must(st.SavePortfolio(ctx, pf, []model.PortfolioItem{
+		{GID: "p1", ResourceType: "project", Name: "Moving", DueOn: "2026-12-31", CurrentStatusUpdate: &model.StatusBrief{StatusType: "off_track"}},
+		{GID: "p9", ResourceType: "project", Name: "Old", Archived: true}}, testNow))
+
+	// GitHub: a pull request linked to t1, and a Project
+	gen, err := st.LoginGitHub(ctx)
+	must(err)
+	pr := readmodel.PulledPR{Pull: ghmodel.Pull{ID: "PR_7", Repo: "o/r", Number: 7, Title: "Fix the payment", Author: "stranger",
+		AuthorAssociation: "CONTRIBUTOR", State: "open", ReviewDecision: "changes_requested", CI: "failure", Unresolved: 4,
+		Requests: []ghmodel.Request{{Login: "bob"}}, UpdatedAt: testNow.Add(-time.Hour)},
+		Refs: []readmodel.PullRef{{TaskGID: "t1"}}}
+	status := ghmodel.ProjectField{ID: "F_S", Name: "Status", Type: ghmodel.FieldSingleSelect, Options: []ghmodel.FieldOption{
+		{ID: "O_T", Name: "Todo"}, {ID: "O_D", Name: "Done"}}}
+	iter := ghmodel.ProjectField{ID: "F_I", Name: "Iteration", Type: ghmodel.FieldIteration, Iterations: []ghmodel.Iteration{
+		{ID: "IT_1", Title: "Iteration 1", Start: "2026-11-01", Days: 14}}}
+	p := &ghmodel.Project{Spec: "amasok/1", ID: "PVT_1", Owner: "amasok", OwnerKind: ghmodel.OwnerUser, Number: 1,
+		Title: "asagao", UpdatedAt: testNow, Fields: []ghmodel.ProjectField{status, iter}, CanUpdate: true}
+	items := []ghmodel.ProjectItem{
+		{ID: "PVTI_1", Type: ghmodel.ItemIssue, ContentID: "I_1", Repo: "amasok/asagao", Number: 142, Title: "Read",
+			State: "open", Author: "amasok", AuthorAssociation: "OWNER", Assignees: []string{"me"}, Labels: []ghmodel.Label{{Name: "tui"}},
+			Values: map[string]ghmodel.FieldValue{"F_S": {Option: "O_T"}, "F_I": {Iteration: "IT_1"}}, UpdatedAt: testNow},
+		{ID: "PVTI_2", Type: ghmodel.ItemPull, ContentID: "PR_8", Repo: "other/lib", Number: 8, Title: "Fix",
+			State: "open", Author: "mallory", AuthorAssociation: "NONE", Values: map[string]ghmodel.FieldValue{"F_S": {Option: "O_T"}}, UpdatedAt: testNow},
+		{ID: "PVTI_3", Type: ghmodel.ItemDraft, ContentID: "DI_3", Title: "Plan", Author: "me",
+			Values: map[string]ghmodel.FieldValue{"F_S": {Option: "O_D"}}, UpdatedAt: testNow},
+	}
+	w := readmodel.GitHubProjectWrite{Spec: "amasok/1", Project: p, Round: true, Pass: "p", PassMark: "m", NewPass: true, Complete: true, Hidden: 2}
+	for i, it := range items {
+		w.Items = append(w.Items, readmodel.GitHubItemWrite{Item: it, Position: i})
+	}
+	state := map[string]string{"viewer_login": "me", "viewer_id": "U_me", "fetched_at": testNow.UTC().Format(time.RFC3339),
+		"synced_at": testNow.UTC().Format(time.RFC3339)}
+	_, err = st.SaveGitHub(ctx, gen, readmodel.GitHubSave{Pulls: []readmodel.PulledPR{pr}, State: state, Projects: &readmodel.GitHubProjectsSave{
+		Specs:    []string{"amasok/1", "amasok/9"},
+		Projects: []readmodel.GitHubProjectWrite{w, {Spec: "amasok/9", Missing: ghmodel.MissingScope}}}}, testNow)
+	must(err)
+	open, err := st.GitHubOpenRefs(ctx)
+	must(err)
+	for _, r := range open {
+		must(st.SetGitHubRefs(ctx, r.ID, r.Version, []string{"t1"}, false, "", testNow))
+	}
+	thread := ghmodel.Thread{Path: "pay/api.go", Line: 1, Comments: []ghmodel.Comment{{Author: "bob", AuthorAssociation: "MEMBER",
+		Body: "Add a timeout", CreatedAt: testNow.Add(-time.Minute)}, {Author: "me", Body: "Done", CreatedAt: testNow}}}
+	must(st.SaveGitHubDetails(ctx, gen, pr, ghmodel.Details{Threads: []ghmodel.Thread{thread}}, testNow))
+
+	// local subtasks and a thread on t1, by an agent
+	ai := newDeskWriter(t, st, "mcp:claude-code", testNow.Add(-2*time.Minute))
+	ai.complete(ai.task(desk.NewTask{Name: "Write a test", ParentGID: "t1"}))
+	ai.task(desk.NewTask{Name: "Fix it", ParentGID: "t1"})
+	if _, err := ai.d.AddComment(ctx, "t1", "The session\nhad expired"); err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+// englishHarness is the TUI in English on st (with the desk and amasok/1, amasok/9 of
+// GitHub), on a w x h screen, on Moving's list.
+func englishHarness(t *testing.T, st *store.Store, w, h int) *harness {
+	t.Helper()
+	d := onStore(st, Deps{Now: func() time.Time { return testNow }, Lang: i18n.En})
+	d.App = d.App.WithDesk(desk.ByTUI, t.TempDir()).WithGitHubScope(app.NewGitHubScope([]string{"amasok/1", "amasok/9"}, nil, nil))
+	testStores.Store(d.App, st)
+	hs := &harness{t: t, m: New(context.Background(), d)}
+	hs.send(tea.WindowSizeMsg{Width: w, Height: h})
+	hs.run(hs.m.Init())
+	hs.openScopeOf("p1")
+	return hs
+}
+
+// openScopeKind moves the sidebar to the first scope of kind, and the focus to the list.
+func (h *harness) openScopeKind(kind scopeKind) {
+	h.t.Helper()
+	for i, s := range h.m.scopes {
+		if s.kind == kind {
+			h.m.focus = paneSidebar
+			h.run(h.m.moveScope(i - h.m.scopeCursor))
+			h.key("l")
+			return
+		}
+	}
+	h.t.Fatalf("no scope of kind %v", kind)
+}
+
+// checkScreenWhole is checkScreen, and fails when a line is cut short ("…": the data is short).
+func checkScreenWhole(t *testing.T, name, s string, w int) {
+	t.Helper()
+	checkScreen(t, name, s, w)
+	for _, l := range strings.Split(s, "\n") {
+		if strings.Contains(l, "…") {
+			t.Errorf("%s: a line is cut: %q", name, l)
+		}
+	}
+}
+
+// In English, the screens of a project (its overview, status updates), the goals and the
+// portfolios, GitHub's Projects (the sidebar, the list, the board, an item), the pull
+// requests of a task and what hangs on it on this computer (its sections, the ; screen, ⌂
+// Progress) fit 80x24 whole and have no Japanese (#184 段 9).
+func TestTUIEnglishProjectAndGitHubScreensFit(t *testing.T) {
+	const w, h = 80, 24
+	st := projectStore(t)
+	screens := []struct {
+		name, want string // want: a text that shows the screen was reached
+		open       func(hs *harness)
+	}{
+		{"overview", "Project overview (Moving)", func(hs *harness) { hs.key(" ", "O") }},
+		{"statuses", "No status updates yet", func(hs *harness) { hs.key(" ", "O", "U") }},
+		{"goals", "Grow sales", func(hs *harness) { hs.key(" ", "Q") }},
+		{"goals current", "Goals (current periods)", func(hs *harness) { hs.key(" ", "Q", "c") }},
+		{"goal", "Supporting work", func(hs *harness) { hs.key(" ", "Q", "enter") }},
+		{"portfolios", "Portfolios (owned by me)", func(hs *harness) { hs.key(" ", "Q", "tab") }},
+		{"portfolio", "Portfolio (Plans)", func(hs *harness) { hs.key(" ", "Q", "tab", "enter") }},
+		{"pulls", "Pull requests (1)", func(hs *harness) {
+			hs.selectTask("t1")
+			hs.key("enter")
+			if !hs.reachItem(itemPull) {
+				hs.t.Fatalf("no pull request in the detail:\n%s", hs.screen())
+			}
+		}},
+		{"pull actions", "Read the reviews", func(hs *harness) {
+			hs.selectTask("t1")
+			hs.key("enter")
+			hs.reachItem(itemPull)
+			hs.key("enter")
+		}},
+		{"pull reviews", "Reviews of o/r#7", func(hs *harness) {
+			hs.selectTask("t1")
+			hs.key("enter")
+			hs.reachItem(itemPull)
+			hs.key("enter")
+			hs.choose(tPullRead.In(i18n.En))
+		}},
+		{"anchor", "Local on Buy a sofa", func(hs *harness) {
+			hs.selectTask("t1")
+			hs.key(";")
+		}},
+		{"anchor detail", "Local thread", func(hs *harness) {
+			hs.selectTask("t1")
+			hs.key("enter", "G")
+		}},
+		{"anchor progress", "Asana tasks with local subtasks", func(hs *harness) { hs.openScopeKind(scopeDeskProgress) }},
+		{"github list", "2 items you cannot see", func(hs *harness) { hs.openGitHubProject("amasok/1") }},
+		{"github board", "Draft Plan", func(hs *harness) { hs.openGitHubProject("amasok/1"); hs.key("v") }},
+		{"github missing", "needs read:project", func(hs *harness) { hs.openGitHubProject("amasok/9") }},
+		{"github item", "GitHub item", func(hs *harness) { hs.openGitHubProject("amasok/1"); hs.key("enter") }},
+		{"github value chooser", "Clear the value", func(hs *harness) { hs.openGitHubProject("amasok/1"); hs.key("enter", "enter") }},
+	}
+	for _, sc := range screens {
+		t.Run(sc.name, func(t *testing.T) {
+			hs := englishHarness(t, st, w, h)
+			sc.open(hs)
+			s := hs.screen()
+			checkScreenWhole(t, sc.name, s, w)
+			if !strings.Contains(s, sc.want) {
+				t.Errorf("%s: no %q (not on the screen?):\n%s", sc.name, sc.want, s)
+			}
+		})
+	}
+}
+
+// The confirmation of changing a field of marked GitHub items is said with their count, in
+// either language (段 8's counted texts; #184 段 9).
+func TestTUIGitHubBulkAskCounted(t *testing.T) {
+	st := projectStore(t)
+	for _, c := range []struct {
+		l          i18n.Lang
+		one, three string
+	}{
+		{i18n.En, "Set Status of 1 item to Done. Sends 1 change to GitHub (about 1 s) (1 Asana task skipped)",
+			"Set Status of 3 items to Done. Sends 3 changes to GitHub (about 1 s) (1 Asana task skipped)"},
+		{i18n.Ja, "1 件の Status を Done にします。GitHub に 1 件の変更を送ります (約 1 秒)（Asana の 1 件は飛ばします）",
+			"3 件の Status を Done にします。GitHub に 3 件の変更を送ります (約 1 秒)（Asana の 1 件は飛ばします）"},
+	} {
+		hs := englishHarness(t, st, 80, 24)
+		hs.m.lang = c.l
+		item := func(id string) readmodel.TaskSummary {
+			return readmodel.TaskSummary{GID: id, GitHub: &readmodel.GitHubItem{Project: readmodel.GitHubProjectRef{ID: "PVT_1"}}}
+		}
+		f := readmodel.GitHubFieldValue{ID: "F_S", Name: "Status"}
+		hs.m.changeGitHubField([]readmodel.TaskSummary{item("gh:PVTI_1"), item("gh:PVTI_2")}, f, "O_D", "Done", true, 1)
+		if hs.m.bulkAsk == nil {
+			t.Fatalf("%v: no question (status %q)", c.l, hs.m.status)
+		}
+		if got := hs.m.bulkAsk.question(1); got != c.one {
+			t.Errorf("%v: question(1) = %q, want %q", c.l, got, c.one)
+		}
+		if got := hs.m.bulkAsk.question(3); got != c.three {
+			t.Errorf("%v: question(3) = %q, want %q", c.l, got, c.three)
 		}
 	}
 }

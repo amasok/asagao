@@ -459,7 +459,7 @@ PR に追記: https://github.com/o/r/pull/2█
 「PR」: https://github.com/o/r/pull/1 → https://github.com/o/r/pull/1 https://github.com/o/r/pull/2
 ```
 
-TUI の書き込みは確認札を使いません（画面で前を見ているため）。値の設定は、送るときに Asana と食い違えば、今までどおり競合として、どちらを残すかを選べます。追記は競合にならず、送るときの Asana の値に足し直します（そのため、Asana に入る値が状態の行の「後」と違うことがあります）。
+TUI の書き込みは確認札を使いません（画面で前を見ているため）。設定 `[write] require_confirm` も TUI には効きません（[確認札を必須にする](agents.md#確認札を必須にするwrite-require_confirm)）。値の設定は、送るときに Asana と食い違えば、今までどおり競合として、どちらを残すかを選べます。追記は競合にならず、送るときの Asana の値に足し直します（そのため、Asana に入る値が状態の行の「後」と違うことがあります）。
 
 #### 添付ファイル
 

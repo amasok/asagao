@@ -26,14 +26,6 @@ import (
 // only reads them: every key that would change something says so and changes nothing.
 
 const (
-	// githubReadOnly is said for a key that would change a thing of GitHub.
-	githubReadOnly = "GitHub のものは読み取りだけです (o でブラウザで開けます)"
-	// githubListAndBoardOnly is said when a GitHub Project is switched past its board.
-	githubListAndBoardOnly = "GitHub の Project ではリストとボードだけです"
-	// githubFiltersRefused is said for the filters an item cannot have.
-	githubFiltersRefused = "GitHub の Item には、タグとカスタムフィールドの絞り込みが効きません"
-	// githubNoGroupingLabel is the chooser's entry for items not grouped.
-	githubNoGroupingLabel = "分けない"
 	// githubCommentsShown is how many of an item's newest comments its detail shows.
 	githubCommentsShown = 30
 	// githubPullBadgesMax is how many pull requests of a list are looked up for their mark.
@@ -124,30 +116,30 @@ func (m *Model) githubHeading(w int) string {
 	return m.st.githubHead.Render(title) + strings.Repeat(" ", gap) + style.Render(right)
 }
 
-// githubMissingShort is why a Project is not fetched, in a few words (the sidebar).
-func githubMissingShort(missing string) string {
+// githubMissingShort is why a Project is not fetched, in a few words of l (the sidebar).
+func githubMissingShort(l i18n.Lang, missing string) string {
 	switch missing {
 	case ghmodel.MissingNotFound:
-		return "見つかりません"
+		return tGitHubNotFound.In(l)
 	case ghmodel.MissingSSO:
-		return "SSO の許可が要ります"
+		return tGitHubNeedsSSO.In(l)
 	case ghmodel.MissingScope:
-		return "権限がありません"
+		return tGitHubNoScope.In(l)
 	}
-	return "まだ取っていません"
+	return tGitHubNotFetched.In(l)
 }
 
-// githubMissingGuide is what to do about a Project not fetched (its list).
-func githubMissingGuide(missing string) string {
+// githubMissingGuide is what to do about a Project not fetched (its list), in l.
+func githubMissingGuide(l i18n.Lang, missing string) string {
 	switch missing {
 	case ghmodel.MissingNotFound:
-		return "owner/番号が合っているか、トークンでこの Project を見られるかを確かめてください (docs/github.md の「Projects」)"
+		return tGitHubGuideNotFound.In(l)
 	case ghmodel.MissingSSO:
-		return "組織の SSO で、トークンにこの組織を許可してください (docs/github.md の「Projects」)"
+		return tGitHubGuideSSO.In(l)
 	case ghmodel.MissingScope:
-		return "トークンに Projects を読む権限 (read:project) がありません (docs/github.md の「Projects」)"
+		return tGitHubGuideScope.In(l)
 	}
-	return "次の同期で取ります (r で今すぐ同期)"
+	return tGitHubGuideLater.In(l)
 }
 
 // githubUnfetched reports whether the Project of s could not be read (no items to list).
@@ -165,7 +157,7 @@ func (m *Model) githubScopeLine(s scope, w int, selected bool) string {
 	right := ""
 	switch {
 	case githubUnfetched(s):
-		right = githubMissingShort(s.gh.Missing)
+		right = githubMissingShort(m.lang, s.gh.Missing)
 	case s.open > 0:
 		right = fmt.Sprint(s.open)
 	}
@@ -214,16 +206,17 @@ func (m *Model) githubPaneTitle() string {
 		return t
 	}
 	if g := m.list.grouping; g.Kind == app.GroupByGitHubField {
-		return t + " · " + oneLine(g.Field.Name) + " で分ける"
+		return t + " · " + tGitHubGroupedBy.F(m.lang, oneLine(g.Field.Name))
 	}
-	return t + " · " + githubNoGroupingLabel
+	return t + " · " + tGitHubNoGrouping.In(m.lang)
 }
 
 // --- the list ---
 
 // githubUnappliedNames are the filters an item cannot have, in words.
-var githubUnappliedNames = map[string]string{
-	"tag": "タグ", "field": "カスタムフィールド", "section": "セクション", "assignee": "担当", "parent": "親タスク",
+var githubUnappliedNames = map[string]i18n.Text{
+	"tag": tGitHubFilterTag, "field": tGitHubFilterField, "section": tGitHubFilterSection,
+	"assignee": tGitHubFilterAssignee, "parent": tGitHubFilterParent,
 }
 
 // githubRows are the rows of GitHub Project sc: its items grouped by g (none for the zero
@@ -231,8 +224,8 @@ var githubUnappliedNames = map[string]string{
 func githubRows(ctx context.Context, l i18n.Lang, st *app.UseCases, sc scope, g grouping, f readmodel.TaskFilter) ([]row, error) {
 	if githubUnfetched(sc) {
 		return []row{
-			{header: markGitHub + " " + oneLine(sc.gh.Spec) + ": " + githubMissingShort(sc.gh.Missing), note: true},
-			{header: githubMissingGuide(sc.gh.Missing), note: true},
+			{header: markGitHub + " " + oneLine(sc.gh.Spec) + ": " + githubMissingShort(l, sc.gh.Missing), note: true},
+			{header: githubMissingGuide(l, sc.gh.Missing), note: true},
 		}, nil
 	}
 	f.ProjectGID = sc.project
@@ -246,12 +239,12 @@ func githubRows(ctx context.Context, l i18n.Lang, st *app.UseCases, sc scope, g 
 		var names []string
 		for _, u := range res.Unapplied {
 			if n, ok := githubUnappliedNames[u]; ok {
-				names = append(names, n)
+				names = append(names, n.In(l))
 			} else {
 				names = append(names, u)
 			}
 		}
-		rows = append(rows, row{header: "GitHub の Item には" + strings.Join(names, "・") + "の絞り込みが効かないので出していません", note: true})
+		rows = append(rows, row{header: tGitHubUnapplied.F(l, strings.Join(names, tGitHubListSep.In(l))), note: true})
 	}
 	if g.Kind == app.GroupByGitHubField {
 		groups, bucket := app.GroupTasks(l, g, sc.project, nil, tasks)
@@ -275,19 +268,19 @@ func githubRows(ctx context.Context, l i18n.Lang, st *app.UseCases, sc scope, g 
 		}
 	}
 	if n := sc.gh.Hidden; n > 0 {
-		rows = append(rows, row{header: fmt.Sprintf("見る権利の無い Item %d 件 (GitHub で見てください)", n), note: true})
+		rows = append(rows, row{header: tGitHubHidden.N(l, n, n), note: true})
 	}
 	return rows, nil
 }
 
 // githubRef is an item's kind and number before its title: 「PR repo#12 」「repo#12 」
-// 「下書き 」.
-func githubRef(g *readmodel.GitHubItem) string {
+// 「下書き 」 (in l).
+func githubRef(l i18n.Lang, g *readmodel.GitHubItem) string {
 	_, repo, _ := strings.Cut(g.Repo, "/")
 	ref := oneLine(fmt.Sprintf("%s#%d", repo, g.Number))
 	switch g.Type {
 	case ghmodel.ItemDraft:
-		return "下書き "
+		return tGitHubDraft.In(l) + " "
 	case ghmodel.ItemPull:
 		return "PR " + ref + " "
 	}
@@ -295,10 +288,11 @@ func githubRef(g *readmodel.GitHubItem) string {
 }
 
 // githubRowName is an item's name in a list row (its kind, number and title) and what
-// follows it: its assignees (two, then +n), labels (two), iteration, and 外 for an outsider's.
-func githubRowName(t *readmodel.TaskSummary) (name, extra string) {
+// follows it: its assignees (two, then +n), labels (two), iteration, and 外 for an outsider's
+// (in l).
+func githubRowName(l i18n.Lang, t *readmodel.TaskSummary) (name, extra string) {
 	g := t.GitHub
-	name = githubRef(g) + oneLine(t.Name)
+	name = githubRef(l, g) + oneLine(t.Name)
 	var parts []string
 	if len(g.Assignees) > 0 {
 		var who []string
@@ -312,11 +306,11 @@ func githubRowName(t *readmodel.TaskSummary) (name, extra string) {
 		parts = append(parts, strings.Join(who, " "))
 	}
 	var tail []string
-	for i, l := range g.Labels {
+	for i, label := range g.Labels {
 		if i == 2 {
 			break
 		}
-		tail = append(tail, oneLine(l))
+		tail = append(tail, oneLine(label))
 	}
 	for _, f := range g.Fields {
 		if f.Type == ghmodel.FieldIteration && f.Value != "" {
@@ -328,7 +322,7 @@ func githubRowName(t *readmodel.TaskSummary) (name, extra string) {
 		parts = append(parts, strings.Join(tail, " · "))
 	}
 	if g.External {
-		parts = append(parts, "外")
+		parts = append(parts, tGitHubOutsider.In(l))
 	}
 	if len(parts) > 0 {
 		extra = "  " + strings.Join(parts, "  ")
@@ -337,8 +331,8 @@ func githubRowName(t *readmodel.TaskSummary) (name, extra string) {
 }
 
 // githubCardName is an item's card on the board: its kind, number, title and first assignee.
-func githubCardName(t *readmodel.TaskSummary) string {
-	name := githubRef(t.GitHub) + oneLine(t.Name)
+func githubCardName(l i18n.Lang, t *readmodel.TaskSummary) string {
+	name := githubRef(l, t.GitHub) + oneLine(t.Name)
 	if as := t.GitHub.Assignees; len(as) > 0 {
 		name += " @" + oneLine(as[0])
 	}
@@ -347,7 +341,7 @@ func githubCardName(t *readmodel.TaskSummary) string {
 
 // githubPullBadges puts into out the marks of the items of rows that are pull requests
 // GitHub's cache has (design 6 章「リスト」: #104's mark).
-func githubPullBadges(ctx context.Context, st *app.UseCases, rows []row, now time.Time, out map[string]pullreq.Badge) {
+func githubPullBadges(ctx context.Context, l i18n.Lang, st *app.UseCases, rows []row, now time.Time, out map[string]pullreq.Badge) {
 	if out == nil {
 		return
 	}
@@ -360,14 +354,14 @@ func githubPullBadges(ctx context.Context, st *app.UseCases, rows []row, now tim
 		if n++; n > githubPullBadgesMax {
 			return
 		}
-		if b, ok := githubPullBadge(ctx, st, t.GitHub.Repo, t.GitHub.Number, now); ok {
+		if b, ok := githubPullBadge(ctx, l, st, t.GitHub.Repo, t.GitHub.Number, now); ok {
 			out[t.GID] = b
 		}
 	}
 }
 
-// githubPullBadge is the mark of pull request repo#number when GitHub's cache has it.
-func githubPullBadge(ctx context.Context, st *app.UseCases, repo string, number int, now time.Time) (pullreq.Badge, bool) {
+// githubPullBadge is the mark of pull request repo#number when GitHub's cache has it (in l).
+func githubPullBadge(ctx context.Context, l i18n.Lang, st *app.UseCases, repo string, number int, now time.Time) (pullreq.Badge, bool) {
 	if repo == "" || number <= 0 {
 		return pullreq.Badge{}, false
 	}
@@ -375,7 +369,7 @@ func githubPullBadge(ctx context.Context, st *app.UseCases, repo string, number 
 	if err != nil {
 		return pullreq.Badge{}, false
 	}
-	return pullreq.BadgeOf(i18n.Ja, []pullreq.Pull{app.PullOf(d.PullSummary)}, now)
+	return pullreq.BadgeOf(l, []pullreq.Pull{app.PullOf(d.PullSummary)}, now)
 }
 
 // --- keys ---
@@ -472,9 +466,9 @@ func (m *Model) githubHiddenKey(key string, menu bool) string {
 		}
 		if slices.Contains(keys, key) {
 			if a.id == "tag_filter" || a.id == "field_filter" {
-				return githubFiltersRefused
+				return tGitHubFiltersRefused.In(m.lang)
 			}
-			return githubReadOnly
+			return tGitHubReadOnly.In(m.lang)
 		}
 	}
 	return ""
@@ -542,7 +536,7 @@ type githubItemFetchedMsg struct {
 
 // loadGitHubItem reads item id from GitHub's cache for the detail (as loadDetail).
 func (m *Model) loadGitHubItem(id string, seq int) tea.Cmd {
-	st, now := m.deps.App, m.deps.Now()
+	st, now, lang := m.deps.App, m.deps.Now(), m.lang
 	return func() tea.Msg {
 		q := st.Query()
 		t, err := q.GitHubItem(m.ctx, id)
@@ -558,7 +552,7 @@ func (m *Model) loadGitHubItem(id string, seq int) tea.Cmd {
 		}
 		if g.GitHubItemDetails != nil {
 			for _, l := range g.LinkedPulls {
-				if b, ok := githubPullBadge(m.ctx, st, l.Repo, l.Number, now); ok {
+				if b, ok := githubPullBadge(m.ctx, lang, st, l.Repo, l.Number, now); ok {
 					gh.badges[fmt.Sprintf("%s#%d", l.Repo, l.Number)] = b
 				}
 			}
@@ -622,50 +616,41 @@ func (m *Model) updateGitHub(msg tea.Msg) (tea.Cmd, bool) {
 // githubDetailFreshness is the right of the body's heading: when the details were fetched,
 // or why they may be old (ok false).
 func (m *Model) githubDetailFreshness(d *readmodel.TaskDetail) (string, bool) {
-	now := m.deps.Now()
+	now, l := m.deps.Now(), m.lang
 	var at time.Time
 	if det := d.GitHub.GitHubItemDetails; det != nil {
 		at, _ = time.Parse(time.RFC3339Nano, det.DetailsFetchedAt)
 	}
 	switch {
 	case m.detail.ghFetching == d.GID:
-		return "GitHub から取っています…", true
+		return tGitHubFetching.In(l), true
 	case m.detail.ghFailed[d.GID] && at.IsZero():
-		return "GitHub につながりません", false
+		return tGitHubUnreached.In(l), false
 	case m.detail.ghFailed[d.GID]:
-		return "GitHub につながりません · " + pullreq.Ago(i18n.Ja, at, now) + "の情報", false
+		return tGitHubUnreachedAgo.F(l, pullreq.Ago(l, at, now)), false
 	case at.IsZero():
-		return "まだ取っていません", false
+		return tGitHubNotFetched.In(l), false
 	}
-	return "GitHub · " + pullreq.Ago(i18n.Ja, at, now), true
+	return "GitHub · " + pullreq.Ago(l, at, now), true
 }
 
-// githubKind is an item's kind in words.
-func githubKind(g *readmodel.GitHubItem) string {
+// githubKind is an item's kind in words of l.
+func githubKind(l i18n.Lang, g *readmodel.GitHubItem) string {
 	switch g.Type {
 	case ghmodel.ItemPull:
 		return "PR"
 	case ghmodel.ItemDraft:
-		return "下書き"
+		return tGitHubDraft.In(l)
 	}
 	return "Issue"
 }
 
-// githubFieldValue is a field's value as the detail shows it (an iteration with its days).
-func githubFieldValue(f readmodel.GitHubFieldValue) string {
+// githubFieldValue is a field's value as the detail shows it (an iteration with its days,
+// in l).
+func githubFieldValue(l i18n.Lang, f readmodel.GitHubFieldValue) string {
 	v := oneLine(f.Value)
 	if f.Type == ghmodel.FieldIteration && f.Start != "" {
-		day := func(s string) string {
-			if t, err := time.Parse(time.DateOnly, s); err == nil {
-				return t.Format("01/02")
-			}
-			return oneLine(s)
-		}
-		v += " (" + day(f.Start)
-		if f.End != "" {
-			v += "〜" + day(f.End)
-		}
-		v += ")"
+		v += githubDays(l, f.Start, f.End)
 	}
 	return v
 }
@@ -683,20 +668,21 @@ func multiline(s string, w int) string {
 func (m *Model) renderGitHubItem(d *readmodel.TaskDetail, w int) string {
 	m.detail.items = m.detail.items[:0]
 	g := d.GitHub
-	now := m.deps.Now()
+	now, lang := m.deps.Now(), m.lang
 	active, canUpdate := m.inDetail(), githubCanUpdate(d)
 	var b strings.Builder
 	line := func(s string) { b.WriteString(ansi.Truncate(s, w, "…") + "\n") }
 	if len(m.detail.stack) > 1 {
-		line(m.st.dim.Render("← backspace で戻る"))
+		line(m.st.dim.Render(tGitHubBack.In(lang)))
 	}
+	head := m.st.githubHead.Render(tGitHubItem.F(lang, markGitHub))
 	switch {
 	case canUpdate:
-		line(m.st.githubHead.Render(markGitHub+" GitHub の Item") + m.st.dim.Render(" — フィールドを変えられます (ほかは o で GitHub を開く)"))
+		line(head + m.st.dim.Render(tGitHubItemCan.In(lang)))
 	case g.GitHubItemDetails != nil && g.CanUpdate != nil:
-		line(m.st.githubHead.Render(markGitHub+" GitHub の Item") + m.st.dim.Render(" — 読み取りだけです (この Project を変える権利がありません。o で GitHub を開く)"))
+		line(head + m.st.dim.Render(tGitHubItemNoRight.In(lang)))
 	default:
-		line(m.st.githubHead.Render(markGitHub+" GitHub の Item") + m.st.dim.Render(" — 読み取りだけです (変えるときは o で GitHub を開く)"))
+		line(head + m.st.dim.Render(tGitHubItemRead.In(lang)))
 	}
 	title := oneLine(d.Name)
 	if d.Completed {
@@ -704,23 +690,23 @@ func (m *Model) renderGitHubItem(d *readmodel.TaskDetail, w int) string {
 	}
 	b.WriteString(lipgloss.NewStyle().Width(w).Bold(true).Render(title) + "\n")
 
-	var head []string
+	var heads []string
 	if g.Type == ghmodel.ItemDraft {
-		head = append(head, githubKind(g))
+		heads = append(heads, githubKind(lang, g))
 	} else {
-		head = append(head, githubKind(g)+" "+oneLine(fmt.Sprintf("%s#%d", g.Repo, g.Number)))
-		if s := pullreq.StateLabel(i18n.Ja, g.State); s != "" {
-			head = append(head, s)
+		heads = append(heads, githubKind(lang, g)+" "+oneLine(fmt.Sprintf("%s#%d", g.Repo, g.Number)))
+		if s := pullreq.StateLabel(lang, g.State); s != "" {
+			heads = append(heads, s)
 		}
 	}
 	if g.Author != "" {
-		who := "作った人 @" + oneLine(g.Author)
+		who := tGitHubAuthor.F(lang, oneLine(g.Author))
 		if g.External {
 			who = m.outsider() + who
 		}
-		head = append(head, who)
+		heads = append(heads, who)
 	}
-	line(strings.Join(head, " · "))
+	line(strings.Join(heads, " · "))
 	line(m.st.dim.Render(oneLine(d.PermalinkURL)))
 	b.WriteString("\n")
 
@@ -745,17 +731,17 @@ func (m *Model) renderGitHubItem(d *readmodel.TaskDetail, w int) string {
 	for _, a := range g.Assignees {
 		who = append(who, "@"+oneLine(a))
 	}
-	field("担当", strings.Join(who, " · "))
+	field(tGitHubAssignees.In(lang), strings.Join(who, " · "))
 	var labels []string
 	for _, l := range g.Labels {
 		labels = append(labels, oneLine(l))
 	}
-	field("ラベル", strings.Join(labels, " · "))
+	field(tGitHubLabels.In(lang), strings.Join(labels, " · "))
 	// The project's fields: one without a value too while it can be changed (—), the cursor
 	// on them; ↑ a change not sent to GitHub yet.
 	pending := m.githubPendingFields(d.GID)
 	for i, f := range g.Fields {
-		value := githubFieldValue(f)
+		value := githubFieldValue(lang, f)
 		if value == "" {
 			if !canUpdate {
 				continue
@@ -785,17 +771,17 @@ func (m *Model) renderGitHubItem(d *readmodel.TaskDetail, w int) string {
 	}
 	switch {
 	case g.Type == ghmodel.ItemPull && m.detail.gh != nil && m.detail.gh.pull != nil:
-		b.WriteString("\n" + m.st.sectionHeader.Render("プルリクエスト") + "\n")
+		b.WriteString("\n" + m.st.sectionHeader.Render(tGitHubPull.In(lang)) + "\n")
 		h, sub := m.pullLines(*m.detail.gh.pull, w, now)
 		line(h)
 		for _, l := range sub {
 			line(l)
 		}
-		line(m.st.dim.Render("  レビューは `asagao pr show` か、タスクの詳細で"))
+		line(m.st.dim.Render(tGitHubPullReviews.In(lang)))
 	case len(det.LinkedPulls) > 0:
-		b.WriteString("\n" + m.st.sectionHeader.Render("つながっている PR") + "\n")
+		b.WriteString("\n" + m.st.sectionHeader.Render(tGitHubLinkedPulls.In(lang)) + "\n")
 		for _, l := range det.LinkedPulls {
-			right := pullreq.StateLabel(i18n.Ja, l.State)
+			right := pullreq.StateLabel(lang, l.State)
 			if m.detail.gh != nil {
 				if badge, ok := m.detail.gh.badges[fmt.Sprintf("%s#%d", l.Repo, l.Number)]; ok {
 					right += " " + m.prBadge(badge)
@@ -812,12 +798,12 @@ func (m *Model) renderGitHubItem(d *readmodel.TaskDetail, w int) string {
 	if !ok {
 		right = m.st.errorText.Render(fresh)
 	}
-	b.WriteString("\n" + spread(m.st.sectionHeader.Render("本文"), right, w) + "\n")
+	b.WriteString("\n" + spread(m.st.sectionHeader.Render(tGitHubBody.In(lang)), right, w) + "\n")
 	switch {
 	case det.DetailsFetchedAt == "":
-		line(m.st.dim.Render("  (本文とコメントは、開いたときに GitHub から取ります)"))
+		line(m.st.dim.Render(tGitHubBodyLater.In(lang)))
 	case strings.TrimSpace(det.Body) == "":
-		line(m.st.dim.Render("  (本文はありません)"))
+		line(m.st.dim.Render(tGitHubNoBody.In(lang)))
 	default:
 		b.WriteString(indentLines(multiline(det.Body, w-2), 2) + "\n")
 	}
@@ -827,12 +813,12 @@ func (m *Model) renderGitHubItem(d *readmodel.TaskDetail, w int) string {
 
 	comments := det.Comments
 	total := max(det.CommentsTotal, len(comments))
-	b.WriteString("\n" + m.st.sectionHeader.Render(fmt.Sprintf("コメント (%d)", total)) + "\n")
+	b.WriteString("\n" + m.st.sectionHeader.Render(tGitHubComments.F(lang, total)) + "\n")
 	if len(comments) > githubCommentsShown {
 		comments = comments[len(comments)-githubCommentsShown:]
 	}
 	if n := total - len(comments); n > 0 {
-		line(m.st.dim.Render(fmt.Sprintf("  ほか %d 件 (GitHub で見てください)", n)))
+		line(m.st.dim.Render(tGitHubMoreComments.N(lang, n, n)))
 	}
 	for _, c := range comments {
 		who := "@" + oneLine(c.Author)
@@ -841,7 +827,7 @@ func (m *Model) renderGitHubItem(d *readmodel.TaskDetail, w int) string {
 		}
 		at := ""
 		if !c.CreatedAt.IsZero() {
-			at = commentTime(m.lang, c.CreatedAt.Format(time.RFC3339), now)
+			at = commentTime(lang, c.CreatedAt.Format(time.RFC3339), now)
 		}
 		line("  " + who + "  " + m.st.dim.Render(at))
 		b.WriteString(indentLines(multiline(c.Body, w-4), 4) + "\n")

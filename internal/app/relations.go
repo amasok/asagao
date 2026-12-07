@@ -48,6 +48,8 @@ type Relations struct {
 	Clock Clock
 	// Desk takes the custom field values of local-only tasks (Issue #151 段 3).
 	Desk *Desk
+	// required says whether a confirm token is required (Guarded; nil: never).
+	required func() (bool, error)
 }
 
 // RelationsInput is what a user gives to change a task's relations: tags by name or gid
@@ -220,7 +222,7 @@ func (r *Relations) ResolveFieldsAdding(ctx context.Context, taskGID string, in 
 
 // FieldOptions is the use case of adding options, on the same store and clock.
 func (r *Relations) FieldOptions() *FieldOptions {
-	return &FieldOptions{Store: r.Store, Clock: r.Clock, Desk: r.Desk}
+	return &FieldOptions{Store: r.Store, Clock: r.Clock, Desk: r.Desk, required: r.required}
 }
 
 // Apply writes a resolved edit and custom field values to task taskGID, in the order
@@ -241,6 +243,11 @@ func (r *Relations) Apply(ctx context.Context, taskGID string, e RelationEdit, f
 			return errNoDesk
 		}
 		return r.Desk.SetFields(ctx, taskGID, fields) // their local values (段 3)
+	}
+	if len(fields) > 0 { // before anything is written (Issue #189)
+		if err := requireConfirm(r.required); err != nil {
+			return err
+		}
 	}
 	if err := r.Store.ApplyTagEdit(ctx, taskGID, e.Tags, r.Clock()); err != nil {
 		return err
@@ -354,6 +361,9 @@ func (r *Relations) SetFieldHere(ctx context.Context, taskGID, fieldGID string, 
 		return r.Desk.SetField(ctx, taskGID, fieldGID, value)
 	}
 	if err := refuseFields(capability.Task, taskGID, capability.FieldCustomFields); err != nil {
+		return "", err
+	}
+	if err := requireConfirm(r.required); err != nil { // Issue #189 (the TUI never asks)
 		return "", err
 	}
 	return r.Store.SetCustomFieldLocal(ctx, taskGID, fieldGID, value, r.Clock())

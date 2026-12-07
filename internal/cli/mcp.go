@@ -14,7 +14,7 @@ import (
 )
 
 func (a *app) mcpCmd() *cobra.Command {
-	var readOnly bool
+	var readOnly, requireConfirm bool
 	var outDir string
 	cmd := &cobra.Command{
 		Use:   "mcp",
@@ -24,6 +24,13 @@ func (a *app) mcpCmd() *cobra.Command {
 To register it (Claude Code):
   claude mcp add asana -- asagao mcp
   claude mcp add asana -- asagao mcp --read-only   # no write tools (sync only fetches)
+  claude mcp add -s user asana -- asagao mcp --require-confirm   # custom fields and comments need a dry run's confirm token
+
+With --require-confirm (or [write] require_confirm = true in config.toml, which the CLI follows too),
+update_task's custom_fields / append_custom_fields of an Asana task and add_comment / update_comment / delete_comment
+on Asana are refused without the confirm token of a dry run. Nothing else is covered (local-only tasks and comments,
+GitHub items, names and other changes are not). It is a guard rail, not a boundary: register it in the user's settings
+(-s user), not in a project's .mcp.json an agent can edit, and use the setting if agents may run the CLI.
 
 Reads come from the local store, so they are fast and work offline.
 Writes go through the outbox (changes not sent yet), as in the TUI, and are sent to Asana at once when online.
@@ -63,11 +70,13 @@ Only files it wrote before (0600) are overwritten. It writes even with --read-on
 				Upload:     upload,
 				App:        st.App,
 				ReadOnly:   readOnly,
-				CacheDir:   filepath.Join(xdg.CacheDir(), "attachments"),
-				Version:    currentBuild().Version,
-				AuthScopes: a.cfg.Auth.Scopes,
-				Searches:   a.wiring.Searches,
-				Lang:       a.lang,
+				// a confirm token for custom fields and comments (Issue #189)
+				RequireConfirm: requireConfirm,
+				CacheDir:       filepath.Join(xdg.CacheDir(), "attachments"),
+				Version:        currentBuild().Version,
+				AuthScopes:     a.cfg.Auth.Scopes,
+				Searches:       a.wiring.Searches,
+				Lang:           a.lang,
 				// what is deleted or overwritten of the local-only data is kept there
 				BackupDir: backupDir(),
 				OutDir:    out,
@@ -81,5 +90,6 @@ Only files it wrote before (0600) are overwritten. It writes even with --read-on
 	}
 	cmd.Flags().StringVar(&outDir, "out-dir", "", "Folder that out of list_tasks and get_task writes to (a folder only for this; without it, out cannot be used)")
 	cmd.Flags().BoolVar(&readOnly, "read-only", false, "Disable the write tools (create_task / update_task / add_comment and others) and make sync only fetch (changes not sent yet are not sent)")
+	cmd.Flags().BoolVar(&requireConfirm, "require-confirm", false, "Refuse custom field changes of Asana tasks and comments on Asana without the confirm token of a dry run (also on when [write] require_confirm is; this flag cannot turn it off)")
 	return cmd
 }

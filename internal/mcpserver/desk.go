@@ -95,12 +95,13 @@ func (s *Server) receive(next mcp.MethodHandler) mcp.MethodHandler {
 // tools of deskTools are here, and not every one of them: send_to_asana, copy_to_local and
 // delete_local_project are always asked.
 var LocalOnlyHookRules = map[string]app.LocalOnlyRule{
-	"create_task":    {Flag: "local_only", Desk: []string{"parent"}},
-	"update_task":    {Desk: []string{"gid"}},
+	"create_task": {Flag: "local_only", Desk: []string{"parent"}},
+	// DryRun: their dry run writes nothing, wherever they work (Issue #189)
+	"update_task":    {Desk: []string{"gid"}, DryRun: true},
 	"delete_task":    {Desk: []string{"gid"}},
-	"add_comment":    {Desk: []string{"gid"}},
-	"update_comment": {Desk: []string{"gid"}},
-	"delete_comment": {Desk: []string{"gid"}},
+	"add_comment":    {Desk: []string{"gid"}, DryRun: true},
+	"update_comment": {Desk: []string{"gid"}, DryRun: true},
+	"delete_comment": {Desk: []string{"gid"}, DryRun: true},
 	"move_task":      {Desk: []string{"gid"}, DeskOrAbsent: []string{"project", "section"}},
 	"set_parent":     {Desk: []string{"gid"}, DeskOrAbsent: []string{"parent"}}, // under a desk task, or top-level on the desk
 	"create_section": {Desk: []string{"project"}},
