@@ -267,24 +267,24 @@ func (s *Server) updateProject(ctx context.Context, _ *mcp.CallToolRequest, in U
 	}
 	online := s.usecases(ctx).Online(s.Now, syncer)
 	type step struct {
-		name string
+		name i18n.Text // written in the language of whoever shows the error
 		run  func() error
 	}
 	var steps []step
 	if members {
-		steps = append(steps, step{"members", func() error { return online.ChangeMembers(ctx, gid, add, remove) }})
+		steps = append(steps, step{tStepMembers, func() error { return online.ChangeMembers(ctx, gid, add, remove) }})
 	}
 	if in.Archived != nil {
-		archive := step{"archive", func() error { _, err := online.ArchiveProject(ctx, gid, *in.Archived); return err }}
+		archive := step{tStepArchive, func() error { _, err := online.ArchiveProject(ctx, gid, *in.Archived); return err }}
 		if *in.Archived {
 			steps = append(steps, archive) // change members before archiving
 		} else {
-			archive.name = "unarchive"
+			archive.name = tStepUnarchive
 			steps = append([]step{archive}, steps...) // and after unarchiving
 		}
 	}
 	if fields.Count() > 0 {
-		steps = append([]step{{"fields (queued)", func() error { return nil }}}, steps...)
+		steps = append([]step{{tStepFields, func() error { return nil }}}, steps...)
 	}
 	for i, st := range steps {
 		if err := st.run(); err != nil {
