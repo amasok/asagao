@@ -19,12 +19,8 @@ asagao は、質問と、選んだタスク (Asana のタスクか手元のタ�
 - **THEN** 「GitHub の Item には使えません」で断り、何も動かさない
 
 ### Requirement: 設定のコマンドで答えを受け取る
-`[agent] command` (引数の配列) があるとき、asagao はシェルを通さずにそのコマンドを動かし、まとめた文章を標準入力にだけ渡し、標準出力を答えにする (MUST)。子に渡す環境変数から、名前が `ASANA_`・`ASAGAO_`・`OP_` で始まるものと `GH_TOKEN`・`GITHUB_TOKEN`・`GH_ENTERPRISE_TOKEN`・`GITHUB_ENTERPRISE_TOKEN` を外す。作業フォルダは質問ごとの空の一時フォルダにし、子は新しいセッションで動かす。`timeout` (既定 5 分、10 秒〜30 分) を超えるか利用者が止めたら、プロセスグループ全体に SIGTERM、3 秒後に SIGKILL を送る。答えは 64 KiB までで切り、不正な UTF-8 を直して termsafe を通す。終わりの状態が 0 でなければ失敗とし、標準エラーの最後を termsafe を通して出す。
+`[agent] command` (引数の配列) があるとき、asagao はシェルを通さずにそのコマンドを動かし、まとめた文章を標準入力にだけ渡し、標準出力を答えにする (MUST)。作業フォルダは質問ごとの空の一時フォルダにし、子は新しいセッションで動かす。`timeout` (既定 5 分、10 秒〜30 分) を超えるか利用者が止めたら、プロセスグループ全体に SIGTERM、3 秒後に SIGKILL を送る。答えは 64 KiB までで切り、不正な UTF-8 を直して termsafe を通す。終わりの状態が 0 でなければ失敗とし、標準エラーの最後を termsafe を通して出す。
 根拠: Issue #173 (design.md 4 章)
-
-#### Scenario: トークンを渡さない
-- **WHEN** asagao の環境に `GH_TOKEN` と `ASANA_TOKEN` があり、コマンドが自分の環境を出力する
-- **THEN** 答えにその 2 つの名前は出ず、`PATH` と `HOME` は出る
 
 #### Scenario: 時間切れで孫も止まる
 - **WHEN** コマンドが裏で子を起こしたまま `timeout` を超える
@@ -33,6 +29,18 @@ asagao は、質問と、選んだタスク (Asana のタスクか手元のタ�
 #### Scenario: 答えに端末の制御文字がある
 - **WHEN** コマンドの標準出力に ESC で始まる列や OSC 8 のリンクがある
 - **THEN** 画面と CLI の出力には、それらが取り除かれた文字だけが出る
+
+### Requirement: エージェントにトークンを渡さない
+`[agent] command` を動かすとき、asagao は子に渡す環境変数から、名前が `ASANA_`・`ASAGAO_`・`OP_` で始まるものと、`_TOKEN`・`_PAT`・`_API_KEY`・`_APIKEY`・`_ACCESS_KEY`・`_SECRET`・`_SECRET_KEY`・`_PASSWORD`・`_PASSWD`・`_CREDENTIALS` で終わるもの (大文字と小文字を区別しない) を外す (MUST)。ただしエージェント自身の鍵 `ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`・`CLAUDE_CODE_OAUTH_TOKEN`・`OPENAI_API_KEY`・`GEMINI_API_KEY` は渡す (Issue #183)。
+根拠: Issue #173 (design.md 4 章)、Issue #183
+
+#### Scenario: トークンを渡さない
+- **WHEN** asagao の環境に `GH_TOKEN` と `ASANA_TOKEN` があり、コマンドが自分の環境を出力する
+- **THEN** 答えにその 2 つの名前は出ず、`PATH` と `HOME` は出る
+
+#### Scenario: ほかのサービスのトークンも渡さない
+- **WHEN** asagao の環境に `GITHUB_PERSONAL_ACCESS_TOKEN` と `ANTHROPIC_API_KEY` があり、コマンドが自分の環境を出力する
+- **THEN** 答えに `GITHUB_PERSONAL_ACCESS_TOKEN` は出ず、`ANTHROPIC_API_KEY` は出る
 
 ### Requirement: 設定を確かめてから動かす
 `[agent]` に `command` と `exchange_dir` の両方があるとき、`command` が空のとき、引数に NUL があるとき、`timeout` が範囲の外のとき、先頭が名前だけでも絶対パスでもないとき、先頭が `sbx` で `exec` と SANDBOX のあいだのフラグ (まとめた短いフラグはばらし、値を取るフラグは値ごと飛ばす) に `-i` がないか `-t` があるとき、設定を読む段で断る (MUST)。`command` があっても、設定ファイルの持ち主が自分でないか、ほかの人が書けるときは、そのコマンドを動かさない。asagao のどの入り口も設定ファイルを書かない。

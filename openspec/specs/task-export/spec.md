@@ -158,6 +158,18 @@ CLI の `task list`・`search`・`task show` の `--redact` と、MCP の `list_
 - **WHEN** `--redact` も `redact` もない
 - **THEN** 出力はこれまでと同じ
 
+### Requirement: 名前の入りやすいほかの欄も伏せる
+`--redact`・`redact` のとき、PR の `branch` と、個人 (user) のプロジェクトの GitHub の Item の `project.owner` (下書きは `permalink_url` も) を空にする (MUST)。組織のプロジェクトの `project.owner` は残す。手元に写したコメント (`copy_to_local`) の頭の書き手の名前は、写すときに本文と別に持った名前で「書いた人」に置き換える。前の版で写したもの、頭の名前を書き換えたものはそのまま。
+根拠: Issue #183
+
+#### Scenario: 写したコメントの頭の名前
+- **WHEN** ほかの人のコメントがある Asana のタスクを `copy_to_local` で写し、写したタスクの `get_task` に `redact: true` が渡る
+- **THEN** コメントの頭の名前は「書いた人」になり、本文はそのまま残る
+
+#### Scenario: PR のブランチと個人のプロジェクトの持ち主
+- **WHEN** PR が付いたタスクと、個人のプロジェクトの GitHub の Item を `redact: true` で読む
+- **THEN** PR の `branch` と Item の `project.owner` は空で、組織のプロジェクトの `project.owner` は残る
+
 ### Requirement: 伏せる出力の組み合わせ
 CLI の `--redact` は JSON (`--json`、`task list` は `--output` も) のときだけ使え、JSON でない出力と一緒なら断る (MUST)。CLI の `task list --group-by assignee` と MCP の `list_tasks` の `group_by: "assignee"` は、伏せるときは断る (グループの名前が人の名前になるため)。
 根拠: Issue #169
