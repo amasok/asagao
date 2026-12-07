@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: 表示の言語を環境と設定で決める
-asagao は表示の言語を、環境変数 `ASAGAO_LANG`、設定の `[ui] language`、`LC_ALL`・`LC_MESSAGES`・`LANG` (空でない最初の 1 つ) の順に見て決める (MUST)。値が `ja` で始まれば日本語、それ以外と、どれもないときは英語にする。設定の `language` は `auto`・`ja`・`en`・空だけを受け付け、ほかの値は設定のエラーにする。決めた言語は TUI・CLI・MCP で同じにする。
+asagao は表示の言語を、環境変数 `ASAGAO_LANG`、設定の `[ui] language`、`LC_ALL`・`LC_MESSAGES`・`LANG` (空でない最初の 1 つ) の順に見て決める (MUST)。値の言語の部分 (`_`・`-`・`.`・`@` の前) が `ja` なら日本語、それ以外と、どれもないときは英語にする。設定の `language` は `auto`・`ja`・`en`・空だけを受け付け、ほかの値は設定のエラーにする。決めた言語は TUI・CLI・MCP で同じにする。
 根拠: Issue #184
 
 #### Scenario: 日本語のロケール

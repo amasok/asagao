@@ -913,6 +913,7 @@ inline_images = "auto"     # whether to show images in the text: auto / on / off
 [ui]
 theme = "auto"       # auto (follow the terminal's background) / dark / light
 accent = "#7aa2f7"   # the accent color (the default pink when left out)
+language = "auto"    # the display language: auto (follow the locale) / ja / en ([Display language](setup.md#display-language))
 
 [keys]               # change direct keys (check the action names with `asagao keys`)
 complete = "d"

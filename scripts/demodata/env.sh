@@ -11,4 +11,6 @@ go build -o "$dir/bin/asagao" ./cmd/asagao
 go run ./scripts/demodata -db "$dir/data/asagao/store.db" "$@"
 mkdir -p "$dir/config" "$dir/cache" "$dir/home"
 export ASAGAO_DEMO_DIR=$dir
+# The screenshots and the recording are of the Japanese screens, whatever the locale.
+export ASAGAO_LANG=ja
 export PATH="$dir/bin:$PATH" XDG_DATA_HOME="$dir/data" XDG_CONFIG_HOME="$dir/config" XDG_CACHE_HOME="$dir/cache"

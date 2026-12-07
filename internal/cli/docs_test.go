@@ -44,7 +44,9 @@ func TestDocsCommandsExist(t *testing.T) {
 // either display language, and the link to the Japanese documents. The screens are quoted
 // as the English display shows them.
 var englishDocsJapanese = map[string]string{
-	"作業メモ":                "the name of the local project for work notes when it was made in Japanese (data)",
+	// Only quoted: the screens' "⌂ Work notes" written as "⌂ 作業メモ" is caught.
+	"\"作業メモ\"":            "the name of the local project for work notes when it was made in Japanese (data)",
+	"`作業メモ`":              "the same name, as setup.md writes it",
 	"自分":                  "redact's role words: values of the JSON, the same in either language (design.md 10.4)",
 	"担当者":                 "redact's role words",
 	"フォロワー":               "redact's role words",
@@ -95,12 +97,13 @@ func TestEnglishDocsHaveNoJapanese(t *testing.T) {
 
 // The check finds Japanese outside the table, and only there.
 func TestEnglishDocsCheckCatches(t *testing.T) {
-	allowed := map[string]string{"作業メモ": "data"}
+	allowed := map[string]string{"\"作業メモ\"": "data"}
 	for _, doc := range []string{
 		"Choose \"今すぐ同期\" (Sync now).\n",
 		"The `[未完了]` filter\n",
 		"Opens \"作業メモ\" and \"手元\".\n",
 		"full-width　space\n",
+		"| `⌂ 作業メモ  4` |\n", // the screen's name, not the quoted data name
 		"| `⌂ 作業メモ — Asana には送りません` |\n",
 	} {
 		if got := japaneseInEnglishDoc(doc, allowed, map[string]bool{}); len(got) == 0 {
@@ -108,7 +111,7 @@ func TestEnglishDocsCheckCatches(t *testing.T) {
 		}
 	}
 	used := map[string]bool{}
-	if got := japaneseInEnglishDoc("The local project \"作業メモ\" or \"Work notes\".\n", allowed, used); len(got) != 0 || !used["作業メモ"] {
+	if got := japaneseInEnglishDoc("The local project \"作業メモ\" or \"Work notes\".\n", allowed, used); len(got) != 0 || !used["\"作業メモ\""] {
 		t.Errorf("the allowed word was not allowed: %v %v", got, used)
 	}
 }
