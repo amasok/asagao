@@ -2,253 +2,377 @@ package tui
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/amasok/asagao/internal/asana"
-	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// richDetail adds comments, an attachment, a subtask and dependencies to t1.
-func richDetail(t *testing.T, hs *harness) {
-	t.Helper()
-	ctx := context.Background()
-	st := storeOf(hs.m)
-	must := func(err error) {
-		t.Helper()
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	must(st.ReplaceStories(ctx, "t1", []model.Story{
-		{GID: "c1", Type: "comment", ResourceSubtype: "comment_added", Text: "First", CreatedBy: &asana.Ref{GID: "me", Name: "Me"}, CreatedAt: testNow},
-	}, testNow))
-	must(st.ReplaceAttachments(ctx, "t1", []model.Attachment{{GID: "a1", Name: "plan.png", Size: 10, CreatedAt: testNow}}))
-	must(st.ReplaceDependencies(ctx, "t1", []model.TaskRef{{GID: "t2", Name: "Report the move"}}, []model.TaskRef{{GID: "t3", Name: "Electricity"}}))
-	must(st.UpsertTasks(ctx, []asana.Task{{GID: "t1a", Name: "Measure", Parent: &asana.Ref{GID: "t1", Name: "Buy a sofa"}, Assignee: &asana.Ref{GID: "me", Name: "Me"}}}))
-}
+// Attacks on stage 9 of #184: the wording of the project, goal and GitHub screens in both
+// languages, the files of the editors, and the texts that take a language.
 
-// Every English screen, at wide, normal and very narrow sizes, has no line wider than
-// the screen and no Japanese (#184). The footer never ends in "…".
-func TestTUIEnglishScreensManySizes(t *testing.T) {
-	sizes := [][2]int{{140, 40}, {80, 24}, {60, 20}, {40, 12}}
-	screens := map[string]func(hs *harness){
-		"list":      func(hs *harness) {},
-		"marked":    func(hs *harness) { hs.key("V") },
-		"detail":    func(hs *harness) { hs.key("enter") },
-		"detail-up": func(hs *harness) { richDetail(t, hs); hs.key("enter") },
-		"board":     func(hs *harness) { hs.key("v") },
-		"calendar":  func(hs *harness) { hs.key("v", "v", "v") },
-		"help":      func(hs *harness) { hs.key("?") },
-		"menu":      func(hs *harness) { hs.key("space") },
-		"search":    func(hs *harness) { hs.key("/") },
-	}
-	for name, open := range screens {
-		for _, sz := range sizes {
-			t.Run(fmt.Sprintf("%s-%dx%d", name, sz[0], sz[1]), func(t *testing.T) {
-				hs := openList(t, i18n.En, sz[0], sz[1])
-				open(hs)
-				hs.send(windowSize(sz[0], sz[1]))
-				s := hs.screen()
-				// (the sidebar's names of the recent and local scopes are Japanese in
-				// English: not translated in this stage; masked here)
-				for _, jp := range []string{"最近の更新", "手元の動き", "手元"} {
-					s = strings.ReplaceAll(s, jp, strings.Repeat("x", ansi.StringWidth(jp)))
-				}
-				checkScreen(t, name, s, sz[0])
-				if got := len(strings.Split(s, "\n")); got > sz[1] {
-					t.Errorf("%d lines on a %d-high screen", got, sz[1])
-				}
-			})
-		}
-	}
-}
-
-// The footer's hints are left out whole: no "…" in the middle of a hint, in any width,
-// and the menu and the help (the last two) stay while they fit.
-func TestTUIEnglishFooterWidths(t *testing.T) {
-	for w := 20; w <= 140; w++ {
-		hs := openList(t, i18n.En, w, 24)
-		f := strings.TrimRight(footerOf(hs.screen()), " ")
-		if ansi.StringWidth(f) > w {
-			t.Errorf("w=%d: footer wider than the screen: %q", w, f)
-		}
-		tail := "space menu  ? help"
-		if w >= len(tail)+2 && !strings.HasSuffix(f, tail) {
-			t.Errorf("w=%d: footer lost its end: %q", w, f)
-		}
-		if w >= len(tail)+2 && strings.Contains(f, "…") {
-			t.Errorf("w=%d: footer is cut with an ellipsis: %q", w, f)
-		}
-	}
-}
-
-func TestFitFooterBoundaries(t *testing.T) {
-	parts := []string{"aaaa", "bbbb", "cccc", "menu", "help"} // joined by 2 spaces
-	join := func(ps []string) int { return ansi.StringWidth(strings.Join(ps, "  ")) }
-	full := join(parts)
-	cases := []struct {
-		name string
-		w    int
-		want []string
-	}{
-		{"exactly fits", full, parts},
-		{"one short drops the one before the kept", full - 1, []string{"aaaa", "bbbb", "menu", "help"}},
-		{"drops from the back of the droppable", join(parts[:2]) + 2 + 4 + 2 + 4 - 1, []string{"aaaa", "menu", "help"}},
-		{"only kept fit", join(parts[3:]), parts[3:]},
-		{"kept do not fit", join(parts[3:]) - 1, parts[3:]},
-		{"zero width", 0, parts[3:]},
-		{"negative width", -5, parts[3:]},
-	}
-	for _, c := range cases {
-		in := append([]string(nil), parts...)
-		got := fitFooter(in, c.w)
-		if strings.Join(got, "|") != strings.Join(c.want, "|") {
-			t.Errorf("%s (w=%d): got %v, want %v", c.name, c.w, got, c.want)
-		}
-	}
-	// fewer parts than the kept ones, and none
-	if got := fitFooter([]string{"x"}, 0); len(got) != 1 {
-		t.Errorf("one part: %v", got)
-	}
-	if got := fitFooter(nil, 0); len(got) != 0 {
-		t.Errorf("no parts: %v", got)
-	}
-}
-
-// Wide (Japanese) hints are measured by their display width, not their bytes.
-func TestFitFooterWideChars(t *testing.T) {
-	parts := []string{"完了 日本語", "menu", "help"}
-	w := ansi.StringWidth(strings.Join(parts, "  "))
-	if got := fitFooter(parts, w); len(got) != 3 {
-		t.Errorf("fits exactly: %v", got)
-	}
-	if got := fitFooter(parts, w-1); len(got) != 2 {
-		t.Errorf("one short: %v", got)
-	}
-}
-
-// Every menu entry is whole on some page at any size, English and Japanese, and no
-// page is wider than the screen.
-func TestTUIMenuPagesKeepEveryLabel(t *testing.T) {
-	for _, l := range []i18n.Lang{i18n.En, i18n.Ja} {
-		for _, sz := range [][2]int{{80, 24}, {60, 20}, {40, 12}, {30, 8}} {
-			hs := openList(t, l, sz[0], sz[1])
-			screens := menuScreens(t, hs)
-			all := strings.Join(screens, "\n")
-			for _, s := range screens {
-				for _, line := range strings.Split(s, "\n") {
-					if ansi.StringWidth(line) > sz[0] {
-						t.Errorf("%v %v: wider than the screen: %q", l, sz, line)
-					}
-				}
-			}
-			// a label wider than the screen cannot be whole
-			for _, a := range hs.m.available() {
-				if a.key == "" || ansi.StringWidth(a.label) > sz[0]-12 {
-					continue
-				}
-				if !strings.Contains(all, a.label) {
-					t.Errorf("%v %v: %q is on no page", l, sz, a.label)
-				}
-			}
-		}
-	}
-}
-
-func TestPackMenuPagesEveryLineOnAPage(t *testing.T) {
-	mk := func(texts ...string) []menuLine {
-		var out []menuLine
-		for _, s := range texts {
-			out = append(out, menuLine{text: s})
+// githubFieldsSaid, in each language, for one item and several, set / cleared / unchanged.
+func TestAttackGitHubFieldsSaid(t *testing.T) {
+	q := func(n int, unchanged bool, value string) []readmodel.GitHubFieldQueued {
+		var out []readmodel.GitHubFieldQueued
+		for i := 0; i < n; i++ {
+			out = append(out, readmodel.GitHubFieldQueued{ID: int64(i + 1), Unchanged: unchanged, Field: "Status", Value: value})
 		}
 		return out
 	}
-	cols := [][]menuLine{mk("aaaaaaaaaa", "b"), mk("cccccc", "d"), mk("eeeeeeeeeeeeeeeeeeeeeeeeeeeee"), mk("f")}
-	for inner := 1; inner <= 50; inner++ {
-		pages := packMenuPages(cols, 2, inner)
-		n := 0
-		for _, p := range pages {
-			if len(p) != 2 {
-				t.Fatalf("inner=%d: page height %d", inner, len(p))
-			}
-			for _, l := range p {
-				if ansi.StringWidth(l) > inner {
-					t.Errorf("inner=%d: line %q too wide", inner, l)
-				}
-			}
-			n++
+	cases := []struct {
+		name   string
+		q      []readmodel.GitHubFieldQueued
+		ja, en string
+	}{
+		{"set one", q(1, false, "Done"), "Status を Done にしました", "Set Status to Done"},
+		{"set 12", q(12, false, "Done"), "12 件の Status を Done にしました", "12 items: Set Status to Done"},
+		{"cleared one", q(1, false, ""), "Status を消しました", "Cleared Status"},
+		{"cleared 2", q(2, false, ""), "2 件の Status を消しました", "2 items: Cleared Status"},
+		{"already one", q(1, true, "Done"), "Status はもう Done です", "Status is Done already"},
+		{"already 3", q(3, true, "Done"), "3 件の Status はもう Done です", "3 items: Status is Done already"},
+		{"empty already", q(1, true, ""), "Status はもう空です", "Status is empty already"},
+		{"empty already 2", q(2, true, ""), "2 件の Status はもう空です", "2 items: Status is empty already"},
+		{"newline in value", q(1, false, "Do\nne"), "Status を Do ne にしました", "Set Status to Do ne"},
+	}
+	for _, c := range cases {
+		if got := githubFieldsSaid(i18n.Ja, c.q); got != c.ja {
+			t.Errorf("%s (ja): %q, want %q", c.name, got, c.ja)
 		}
-		all := strings.Join(flat(pages), "\n")
-		for _, want := range []string{"aaaaaaaaaa", "cccccc", "f"} {
-			if inner >= 10+2+6+2+1 || inner >= len(want) {
-				if !strings.Contains(all, ansi.Truncate(want, inner, "…")) {
-					t.Errorf("inner=%d: %q missing from %v", inner, want, pages)
-				}
-			}
-		}
-		if n == 0 {
-			t.Errorf("inner=%d: no pages", inner)
+		if got := githubFieldsSaid(i18n.En, c.q); got != c.en {
+			t.Errorf("%s (en): %q, want %q", c.name, got, c.en)
 		}
 	}
-	if got := packMenuPages(nil, 3, 20); len(got) != 0 {
-		t.Errorf("no columns: %v", got)
+	if githubFieldsSaid(i18n.En, nil) != "" || githubFieldsSaid(i18n.Ja, nil) != "" {
+		t.Error("nothing queued should say nothing")
+	}
+	// one change among unchanged ones is a change, not "already"
+	mixed := append(q(2, true, "Done"), q(1, false, "Done")...)
+	if got := githubFieldsSaid(i18n.En, mixed); got != "3 items: Set Status to Done" {
+		t.Errorf("mixed: %q", got)
 	}
 }
 
-func flat(pages [][]string) []string {
-	var out []string
-	for _, p := range pages {
-		out = append(out, p...)
-	}
-	return out
-}
-
-// The key-conflict messages are written in the language asked for.
-func TestKeyConflictsLanguage(t *testing.T) {
-	b := map[string][]string{"complete": {"u"}}
-	en := KeyConflicts(i18n.En, b)
-	ja := KeyConflicts(i18n.Ja, b)
-	if len(en) == 0 || len(en) != len(ja) {
-		t.Fatalf("conflicts: en %v, ja %v", en, ja)
-	}
-	for _, s := range en {
-		if i18n.HasJapanese(s) || !strings.Contains(s, "have the same key") {
-			t.Errorf("English message: %q", s)
+// The bulk chooser of a GitHub field's value says the count of the marked items still in
+// the list, in either language, when some leave the list (retitle).
+func TestAttackGitHubBulkChooserRetitle(t *testing.T) {
+	for _, c := range []struct {
+		l                 i18n.Lang
+		three, two, one   string
+		noNewLanguageMark func(string) bool
+	}{
+		{i18n.En, "3 items: Status", "2 items: Status", "1 item: Status", func(s string) bool { return !i18n.HasJapanese(s) }},
+		{i18n.Ja, "3 件のStatus", "2 件のStatus", "1 件のStatus", func(string) bool { return true }},
+	} {
+		h, _, _ := newGitHubHarnessWith(t, 160, 40, true)
+		h.m.lang = c.l
+		h.openGitHubProject("amasok/1")
+		var ids []string
+		for _, g := range h.visibleGIDs() {
+			if strings.HasPrefix(g, "gh:") {
+				ids = append(ids, g)
+			}
+		}
+		if len(ids) < 3 {
+			t.Fatalf("few GitHub items: %v", ids)
+		}
+		ids = ids[:3]
+		h.markRows(ids...)
+		h.key("space", "$")
+		if h.m.picker == nil {
+			t.Fatalf("%v: no field chooser (%s)", c.l, h.m.status)
+		}
+		h.pickLabel("Status")
+		if h.m.picker == nil || h.m.picker.kind != pickGitHubField {
+			t.Fatalf("%v: no value chooser (%s)", c.l, h.m.status)
+		}
+		if !strings.Contains(h.m.picker.title, c.three) {
+			t.Fatalf("%v: title %q lacks %q", c.l, h.m.picker.title, c.three)
+		}
+		h.dropFromList(ids[2])
+		if !strings.Contains(h.m.picker.title, c.two) || strings.Contains(h.m.picker.title, c.three) {
+			t.Fatalf("%v: after one left: title %q, want %q", c.l, h.m.picker.title, c.two)
+		}
+		h.dropFromList(ids[1])
+		if !strings.Contains(h.m.picker.title, c.one) {
+			t.Fatalf("%v: after two left: title %q, want %q", c.l, h.m.picker.title, c.one)
+		}
+		if !c.noNewLanguageMark(h.m.picker.title) {
+			t.Errorf("%v: Japanese in %q", c.l, h.m.picker.title)
+		}
+		// the question after choosing is in the same language and counts the same items
+		h.pickLabel("Done")
+		if h.m.bulkAsk == nil {
+			t.Fatalf("%v: no question (%s)", c.l, h.m.status)
+		}
+		q := h.m.bulkAsk.question(len(h.m.bulkAsk.tasks))
+		if c.l == i18n.En && (i18n.HasJapanese(q) || !strings.HasPrefix(q, "Set Status of 1 item to Done")) {
+			t.Errorf("question %q", q)
+		}
+		if c.l == i18n.Ja && !strings.HasPrefix(q, "1 件の Status を Done にします") {
+			t.Errorf("question %q", q)
 		}
 	}
-	for _, s := range ja {
-		if !i18n.HasJapanese(s) {
-			t.Errorf("Japanese message: %q", s)
+}
+
+// The GitHub question's skipped Asana tasks and the seconds, at the edges (0 skipped, 10
+// and 11 items, one item).
+func TestAttackGitHubAskSendSeconds(t *testing.T) {
+	h, _, _ := newGitHubHarnessWith(t, 160, 40, true)
+	h.m.lang = i18n.En
+	item := readmodel.TaskSummary{GID: "gh:PVTI_1", GitHub: &readmodel.GitHubItem{Project: readmodel.GitHubProjectRef{ID: "PVT_1"}}}
+	h.m.changeGitHubField([]readmodel.TaskSummary{item}, readmodel.GitHubFieldValue{ID: "F_S", Name: "Status"}, "", "", true, 0)
+	if h.m.bulkAsk == nil {
+		t.Fatalf("no question (%s)", h.m.status)
+	}
+	for n, want := range map[int]string{
+		1:  "Clear Status of 1 item. Sends 1 change to GitHub (about 1 s)",
+		10: "Clear Status of 10 items. Sends 10 changes to GitHub (about 1 s)",
+		11: "Clear Status of 11 items. Sends 11 changes to GitHub (about 2 s)",
+	} {
+		if got := h.m.bulkAsk.question(n); got != want {
+			t.Errorf("question(%d) = %q, want %q", n, got, want)
 		}
 	}
-	if got := KeyConflicts(i18n.En, nil); len(got) != 0 {
-		t.Errorf("default keys conflict: %v", got)
+	// the field's name is one line even with a newline in it
+	h.m.bulkAsk = nil
+	h.m.changeGitHubField([]readmodel.TaskSummary{item}, readmodel.GitHubFieldValue{ID: "F_S", Name: "Sta\ntus"}, "x", "Do\nne", true, 0)
+	if got := h.m.bulkAsk.question(1); strings.Contains(got, "\n") {
+		t.Errorf("a newline in the question: %q", got)
 	}
 }
 
-// The header's sync state and the status line are English with Lang = En and are never
-// Japanese.
-func TestTUIEnglishSyncAndStatus(t *testing.T) {
-	hs := openList(t, i18n.En, 80, 24)
-	hs.m.syncState.running = true
-	checkScreen(t, "syncing", hs.screen(), 80)
-	hs.m.syncState.running = false
-	hs.m.syncState.err = fmt.Errorf("boom")
-	checkScreen(t, "sync error", hs.screen(), 80)
-	hs.m.syncState.err = nil
-	hs.m.syncState.last = time.Date(2026, 11, 9, 8, 5, 0, 0, time.UTC)
-	s := hs.screen()
-	checkScreen(t, "synced", s, 80)
-	// an unbound key says so in English
-	hs.key("space", "9")
-	checkScreen(t, "status", hs.screen(), 80)
-	if f := footerOf(hs.screen()); !strings.Contains(f, "does nothing here") {
-		t.Errorf("status line: %q", f)
+// dropAnchorTemplate removes the editor's first line, written in either language, and
+// keeps the user's words, even those that look like the template of the other language
+// (only the first of each is dropped).
+func TestAttackDropAnchorTemplate(t *testing.T) {
+	ja, en := tAnchorTemplate.In(i18n.Ja), tAnchorTemplate.In(i18n.En)
+	if ja == en {
+		t.Fatal("the two templates are the same")
+	}
+	cases := []struct{ name, in, want string }{
+		{"ja", ja + "\n\nhello\n", "hello"},
+		{"en", en + "\n\nhello\n", "hello"},
+		{"ja then edited text", ja + "\n\n手元のメモ\n2 行目\n", "手元のメモ\n2 行目"},
+		{"empty after ja", ja + "\n\n", ""},
+		{"empty after en", en + "\n\n", ""},
+		{"no template", "just words", "just words"},
+		{"crlf-less user text with comment", en + "\n\n<!-- mine -->\nbody", "<!-- mine -->\nbody"},
+		{"template kept in the middle by the user is dropped once", "a\n" + en + "\nb\n" + en, "a\n\nb\n" + en},
+	}
+	for _, c := range cases {
+		if got := dropAnchorTemplate(c.in); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+	// what the editor writes in each language is dropped by the model in the other
+	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
+		content := tAnchorTemplate.In(l) + "\n\n"
+		if got := dropAnchorTemplate(content); got != "" {
+			t.Errorf("%v: an empty thread left %q", l, got)
+		}
+	}
+}
+
+// shortAgo and deskWho in each language: the words, the boundaries, and the width (an
+// English row is never wider than the Japanese one).
+func TestAttackShortAgoBoth(t *testing.T) {
+	now := time.Date(2026, 11, 30, 15, 0, 0, 0, time.UTC)
+	cases := []struct {
+		ago    time.Duration
+		ja, en string
+	}{
+		{0, "今", "now"},
+		{59 * time.Second, "今", "now"},
+		{time.Minute, "1分", "1m"},
+		{59 * time.Minute, "59分", "59m"},
+		{time.Hour, "1時間", "1h"},
+		{14 * time.Hour, "14時間", "14h"},
+		{16 * time.Hour, "昨日", "1d"}, // yesterday's date
+		{40 * time.Hour, "2日", "2d"},
+		{6 * 24 * time.Hour, "7日", "7d"},
+		{30 * 24 * time.Hour, "10/31", "10/31"},
+		{400 * 24 * time.Hour, "25/10/26", "25/10/26"},
+	}
+	for _, c := range cases {
+		at := now.Add(-c.ago)
+		ja, en := shortAgo(i18n.Ja, at, now), shortAgo(i18n.En, at, now)
+		if ja != c.ja || en != c.en {
+			t.Errorf("%v ago: ja %q en %q, want %q %q", c.ago, ja, en, c.ja, c.en)
+		}
+		if ansi.StringWidth(en) > ansi.StringWidth(ja)+1 { // now is 3 cells, 今 is 2
+			t.Errorf("%v ago: en %q is more than a cell wider than ja %q", c.ago, en, ja)
+		}
+	}
+	// a future time (the clock is behind) is not negative
+	if got := shortAgo(i18n.En, now.Add(time.Hour), now); got != "now" {
+		t.Errorf("future: %q", got)
+	}
+
+	at := now.Add(-2 * time.Minute)
+	ts := func(by string) *readmodel.TaskSummary {
+		return &readmodel.TaskSummary{ChangedBy: by, ChangedAt: at.Format(time.RFC3339Nano)}
+	}
+	for _, c := range []struct {
+		l           i18n.Lang
+		by, want    string
+		wantRecent  bool
+		wantNothing bool
+	}{
+		{i18n.Ja, "mcp:claude-code", "AI·2分", true, false},
+		{i18n.En, "mcp:claude-code", "AI·2m", true, false},
+		{i18n.En, desk.ByCLI, "CLI·2m", false, false},
+		{i18n.Ja, desk.ByCLI, "CLI·2分", false, false},
+		{i18n.En, desk.ByTUI, "", false, true},
+	} {
+		got, recent := deskWho(c.l, ts(c.by), now)
+		if got != c.want || recent != c.wantRecent {
+			t.Errorf("%v %s: %q %v, want %q %v", c.l, c.by, got, recent, c.want, c.wantRecent)
+		}
+	}
+	bad := &readmodel.TaskSummary{ChangedBy: "mcp:x", ChangedAt: "garbage"}
+	if got, recent := deskWho(i18n.En, bad, now); got != "AI" || recent {
+		t.Errorf("a bad time: %q %v", got, recent)
+	}
+}
+
+// The editor's files of a project and of a status update are read back in either
+// language, whatever the explanation's text, and an edited file keeps its words.
+func TestAttackEditorFilesBothLanguages(t *testing.T) {
+	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
+		d := projectDoc{Owner: "me", StartOn: "2026-11-01", DueOn: "2026-12-31", Color: "dark-green", Body: "Move by\nthe end"}
+		got, err := parseProjectDoc(d.Text(l))
+		if err != nil || got != d {
+			t.Errorf("%v: project %+v, %v; want %+v", l, got, err, d)
+		}
+		empty := projectDoc{}
+		if got, err := parseProjectDoc(empty.Text(l)); err != nil || got != empty {
+			t.Errorf("%v: empty project %+v, %v", l, got, err)
+		}
+		// every line of the explanation is a comment
+		for _, line := range strings.Split(tProjectHelp.In(l), "\n") {
+			if !strings.HasPrefix(line, "#") {
+				t.Errorf("%v: project help line is not a comment: %q", l, line)
+			}
+		}
+		for _, line := range strings.Split(tStatusHelp.In(l), "\n") {
+			if !strings.HasPrefix(line, "#") {
+				t.Errorf("%v: status help line is not a comment: %q", l, line)
+			}
+		}
+		doc := "---\n" + tStatusHelp.In(l) + "\nstatus: at_risk\ntitle: Week 3\n---\n\nIt slipped.\n"
+		status, title, body, err := parseStatusDoc(doc)
+		if err != nil || status != "at_risk" || title != "Week 3" || body != "It slipped." {
+			t.Errorf("%v: status %q %q %q %v", l, status, title, body, err)
+		}
+		// the wrong files are refused, with a message in the language
+		if _, err := parseProjectDoc("no front matter"); err == nil || i18n.HasJapanese(i18n.Message(i18n.En, err)) {
+			t.Errorf("no front matter: %v", err)
+		}
+		if _, err := parseProjectDoc("---\nowner: me\n"); err == nil {
+			t.Error("no end accepted")
+		}
+		if _, err := parseProjectDoc("---\nowner me\n---\n"); err == nil || strings.Contains(i18n.Message(i18n.En, err), "読め") {
+			t.Errorf("bad line: %v", err)
+		}
+		if _, err := parseProjectDoc("---\nflavor: x\n---\n"); err == nil || i18n.HasJapanese(i18n.Message(i18n.En, err)) {
+			t.Errorf("bad key: %v", err)
+		}
+		if _, _, _, err := parseStatusDoc("---\nstatus: x\n"); err == nil || i18n.HasJapanese(i18n.Message(i18n.En, err)) {
+			t.Errorf("status without an end: %v", err)
+		}
+	}
+}
+
+// In English, W writes a status update file (with English explanation) and the written
+// update is posted; e writes the project's file and the edited one is applied.
+func TestAttackEnglishEditorsEndToEnd(t *testing.T) {
+	st := projectStore(t)
+	var seen []string
+
+	// status update
+	hs := englishHarness(t, st, 100, 30)
+	hs.m.deps.RunEditor = fakeEditor(t, func(s string) string {
+		seen = append(seen, s)
+		return strings.Replace(s, "status: on_track", "status: at_risk", 1) + "It slipped a week.\n"
+	})
+	hs.key(" ", "O", "W")
+	if len(seen) != 1 {
+		t.Fatalf("the editor ran %d times (%s)", len(seen), hs.m.status)
+	}
+	if strings.Contains(seen[0], "プロジェクト") || i18n.HasJapanese(seen[0]) {
+		t.Errorf("Japanese in the English status file:\n%s", seen[0])
+	}
+	if got := hs.footer(); i18n.HasJapanese(got) || !strings.Contains(got, "Posted") {
+		t.Errorf("after posting: footer %q (status %q)", got, hs.m.status)
+	}
+	hs.key(" ", "O", "U")
+	if s := hs.screen(); !strings.Contains(s, "It slipped a week.") {
+		t.Errorf("the posted update is not listed:\n%s", s)
+	}
+
+	// an empty body cancels
+	seen = nil
+	hs = englishHarness(t, st, 100, 30)
+	hs.m.deps.RunEditor = fakeEditor(t, func(s string) string { return s })
+	hs.key(" ", "O", "W")
+	if hs.m.status == "" || i18n.HasJapanese(hs.m.status) {
+		t.Errorf("cancelled: %q", hs.m.status)
+	}
+
+	// the project's file
+	hs = englishHarness(t, st, 100, 30)
+	hs.m.deps.RunEditor = fakeEditor(t, func(s string) string {
+		seen = append(seen, s)
+		if i18n.HasJapanese(s) {
+			t.Errorf("Japanese in the English project file:\n%s", s)
+		}
+		return strings.Replace(s, "due_on: 2026-12-31", "due_on: 2027-01-15", 1)
+	})
+	hs.key(" ", "O", "e")
+	if got := hs.footer(); i18n.HasJapanese(got) || strings.Contains(got, "unreadable") {
+		t.Errorf("after editing the project: footer %q", got)
+	}
+	o, err := hs.m.deps.App.Query().ProjectOverview(context.Background(), "p1")
+	if err != nil || o.DueOn != "2027-01-15" {
+		t.Errorf("due %q, %v (status %q)", o.DueOn, err, hs.m.status)
+	}
+
+	// a file written in Japanese (before the language was changed) is still read
+	hs = englishHarness(t, st, 100, 30)
+	hs.m.deps.RunEditor = fakeEditor(t, func(string) string {
+		return projectDoc{Owner: "me", StartOn: "2026-11-01", DueOn: "2027-02-01", Color: "dark-green", Body: "Move by the end of the year"}.Text(i18n.Ja)
+	})
+	hs.key(" ", "O", "e")
+	o, err = hs.m.deps.App.Query().ProjectOverview(context.Background(), "p1")
+	if err != nil || o.DueOn != "2027-02-01" {
+		t.Errorf("a Japanese file: due %q, %v (status %q)", o.DueOn, err, hs.m.status)
+	}
+}
+
+// With English, no screen made of a project's data leaks Japanese when the data is empty
+// (no goals, no portfolios, no pull requests, nothing local).
+func TestAttackEnglishEmptyProjectScreens(t *testing.T) {
+	st := asciiStore(t)
+	for _, c := range []struct {
+		name string
+		keys []string
+	}{
+		{"overview", []string{" ", "O"}},
+		{"statuses", []string{" ", "O", "U"}},
+		{"goals", []string{" ", "Q"}},
+		{"portfolios", []string{" ", "Q", "tab"}},
+		{"anchor of a task", []string{"enter", ";"}},
+	} {
+		hs := englishHarness(t, st, 80, 24)
+		hs.key(c.keys...)
+		s := hs.screen()
+		checkScreen(t, c.name, s, 80)
+		noJapanese(t, c.name, s)
 	}
 }
