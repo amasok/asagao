@@ -23,7 +23,7 @@ var (
 	tActTags                = i18n.New("タグを付ける / 外す", "Add / remove tags")
 	tActManageTags          = i18n.New("タグの名前・色を変える / 削除", "Rename, recolor or delete tags")
 	tActEditFields          = i18n.New("フィールドを編集", "Edit fields")
-	tActAppendField         = i18n.New("テキストのフィールドに追記（詳細のフィールドの行で）", "Append to a text field (on its row in the detail)")
+	tActAppendField         = i18n.New("テキストのフィールドに追記（詳細のフィールドの行で。入力欄の tab で区切りを空白・改行に）", "Append to a text field (on its row in the detail; tab in the input switches the separator: space / newline)")
 	tActComment             = i18n.New("コメント（1 行）", "Comment (one line)")
 	tActCommentEditor       = i18n.New("コメントをエディタで書く", "Write a comment in the editor")
 	tActLike                = i18n.New("いいね / 取り消し", "Like / unlike")

@@ -55,6 +55,9 @@ func TestAppendTextSep(t *testing.T) {
 		{"A\nB C", "B", " ", "A\nB C", false}, // between a newline and a space
 		{"A\nBC", "B", "\n", "A\nBC\nB", true},
 		{"A\n\nB", "B", "\n", "A\n\nB", false},
+		{"A\r\nB", "B", "\n", "A\r\nB", false}, // CRLF from Asana
+		{"A\r\nB", "A", " ", "A\r\nB", false},
+		{"A\r\nB\r\nC", "B", "\n", "A\r\nB\r\nC", false},
 	} {
 		got, changed := AppendTextSep(tc.value, tc.add, tc.sep)
 		if got != tc.want || changed != tc.changed {

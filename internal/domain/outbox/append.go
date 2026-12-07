@@ -78,8 +78,9 @@ func AppendSepOf(sep string) string {
 	return AppendSepSpace
 }
 
-// isAppendSep reports whether b is a separator HasAppended takes as a word boundary.
-func isAppendSep(b byte) bool { return b == ' ' || b == '\n' }
+// isAppendSep reports whether b is a separator HasAppended takes as a word boundary: a
+// space or a line break (a CR too: a value from Asana may break its lines with CRLF).
+func isAppendSep(b byte) bool { return b == ' ' || b == '\n' || b == '\r' }
 
 // HasAppended reports whether value already has add as a word: add where it starts the
 // value or follows a space or a newline, and ends the value or is followed by one (Issue

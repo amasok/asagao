@@ -57,4 +57,15 @@ func TestAppendPromptTabSwitchesSeparator(t *testing.T) {
 	if s := norm(h.screen()); !strings.Contains(s, "（変わりません）") {
 		t.Fatalf("already there:\n%s", h.screen())
 	}
+	h.key("esc")
+
+	// enter does not open the one-line prompt on it: its line breaks would become spaces.
+	h.selectDetailField("PR")
+	h.key("enter")
+	if h.m.prompt.mode != promptNone || !strings.Contains(h.m.status, "改行を含むため") {
+		t.Fatalf("enter on a multi-line value: mode %v, status %q", h.m.prompt.mode, h.m.status)
+	}
+	if n := len(h.ops()); n != 1 {
+		t.Fatalf("%d ops", n)
+	}
 }

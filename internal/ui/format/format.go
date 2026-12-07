@@ -156,7 +156,7 @@ func DiscardLine(l i18n.Lang, d readmodel.Discard) string {
 	case d.ConfirmedBeforeChanged():
 		s = tParen.F(l, s, d.Reason)
 	}
-	return termsafe.String(s)
+	return termsafe.String(OneLineValue(s)) // Asana's value in the reason may have line breaks (Issue #187)
 }
 
 // DiscardDetail is a piece of a dropped change worth keeping in full, e.g. a comment.

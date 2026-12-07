@@ -6,6 +6,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 // Issue #187 (design 3.4): a value with newlines is shown on one line, with ⏎.
@@ -27,6 +28,15 @@ func TestFieldValueShownNewlines(t *testing.T) {
 	}
 	if got := FieldValueShown(i18n.Ja, "", 0); got != tEmpty.In(i18n.Ja) {
 		t.Errorf("empty = %q", got)
+	}
+}
+
+// A change dropped because Asana's value changed names that value: on one line.
+func TestDiscardLineBeforeChangedOnOneLine(t *testing.T) {
+	d := readmodel.Discard{Kind: outbox.KindSetCustomField, TaskName: "T", Summary: "PR に追記",
+		BeforeChanged: true, Reason: "Asana の値: A\nB"}
+	if got := DiscardLine(i18n.Ja, d); strings.ContainsAny(got, "\r\n") || !strings.Contains(got, "A ⏎ B") {
+		t.Fatalf("DiscardLine = %q", got)
 	}
 }
 

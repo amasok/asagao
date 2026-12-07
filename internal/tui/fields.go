@@ -8,8 +8,14 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/domain/plan"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
+
+// tFieldMultiline refuses to rewrite a text value with line breaks in the one-line prompt
+// (Issue #187).
+var tFieldMultiline = i18n.New("「%s」は改行を含むため、1 行の欄では書き直せません（追記は +）",
+	"\"%s\" has line breaks, so it cannot be rewritten in the one-line input (+ appends)")
 
 // Custom fields: shown in the detail view (enter changes one: a chooser for enum fields,
 // a prompt for the others), as short badges in the list and on the board (the fields a
@@ -43,6 +49,13 @@ func (m *Model) editCustomField(t readmodel.TaskSummary, f readmodel.CustomField
 	case readmodel.CFEnum, readmodel.CFMultiEnum:
 		m.showFieldPicker(t, f)
 		return nil
+	case readmodel.CFText:
+		// The one-line prompt would make its line breaks spaces, and enter would set that
+		// (Issue #187): refused, an append still goes after it.
+		if strings.ContainsAny(fieldInput(f), "\r\n") {
+			m.status = tFieldMultiline.F(m.lang, f.Name)
+			return nil
+		}
 	}
 	m.openPrompt(promptField)
 	m.prompt.fieldTask, m.prompt.fieldEdit = t, f
