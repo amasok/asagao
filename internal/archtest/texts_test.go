@@ -44,6 +44,7 @@ import (
 	_ "github.com/amasok/asagao/internal/richtext"
 	_ "github.com/amasok/asagao/internal/store"
 	_ "github.com/amasok/asagao/internal/sync"
+	_ "github.com/amasok/asagao/internal/ui/format"
 	_ "github.com/amasok/asagao/internal/wire"
 )
 
@@ -95,6 +96,8 @@ var noJapanesePackages = []string{
 	"internal/wire",
 	// stage 5: the use cases
 	"internal/app",
+	// stage 6: the display names
+	"internal/ui/format",
 }
 
 func TestTextsHaveBothLanguages(t *testing.T) {

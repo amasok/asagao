@@ -630,10 +630,10 @@ func TestDeskNoticeCountsByFrontEnd(t *testing.T) {
 		{ID: 2, By: desk.ByCLI, TargetGID: "c"},
 		{ID: 1, By: "mcp:claude", TargetGID: "z"},
 	}
-	if got := deskNotice(acts, 1); got != "AI が手元のタスクを 2 件、CLI が 1 件変えました" {
+	if got := deskNotice(i18n.Ja, acts, 1); got != "AI が手元のタスクを 2 件、CLI が 1 件変えました" {
 		t.Errorf("deskNotice: %q", got)
 	}
-	if got := deskNotice(acts[:1], 0); got != "" {
+	if got := deskNotice(i18n.Ja, acts[:1], 0); got != "" {
 		t.Errorf("the TUI's own change only: %q", got)
 	}
 }

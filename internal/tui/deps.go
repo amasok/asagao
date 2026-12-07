@@ -215,7 +215,7 @@ func (m *Model) showDependencyTargets(msg depCandidatesMsg) {
 	p.items = append(p.items, pickerItem{label: "＋ タスク名で検索…", value: "?"})
 	for _, c := range msg.tasks {
 		label := c.Name
-		if b := format.TaskBadges(c); b != "" {
+		if b := format.TaskBadges(m.lang, c); b != "" {
 			label += " " + b
 		}
 		item := pickerItem{label: label, value: c.GID}

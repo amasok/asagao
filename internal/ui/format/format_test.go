@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/project"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -19,7 +20,7 @@ func TestOpStateLabel(t *testing.T) {
 		outbox.StateSending:  "送信中",
 		"other":              "other",
 	} {
-		if got := OpStateLabel(state); got != want {
+		if got := OpStateLabel(i18n.Ja, state); got != want {
 			t.Errorf("OpStateLabel(%q) = %q, want %q", state, got, want)
 		}
 	}
@@ -40,7 +41,7 @@ func TestOpLabel(t *testing.T) {
 		{outbox.StateSending, true, "送信中"},
 		{"other", false, "other"},
 	} {
-		if got := OpLabel(outbox.Op{State: tc.state, Verify: tc.verify}); got != tc.want {
+		if got := OpLabel(i18n.Ja, outbox.Op{State: tc.state, Verify: tc.verify}); got != tc.want {
 			t.Errorf("OpLabel(%s, verify=%v) = %q, want %q", tc.state, tc.verify, got, tc.want)
 		}
 	}
@@ -57,12 +58,12 @@ func TestOpNote(t *testing.T) {
 		{"failed without error", outbox.Op{State: outbox.StateFailed}, "エラー", ""},
 		{"pending", outbox.Op{State: outbox.StatePending}, "", ""},
 		{"pending with a note", outbox.Op{State: outbox.StatePending, LastError: "timeout"}, "状況", "timeout"},
-		{"checked", outbox.Op{State: outbox.StatePending, Verify: true}, "状況", "Asana への反映を自動で確認しています。" + VerifyNote},
-		{"checked with a note", outbox.Op{State: outbox.StatePending, Verify: true, LastError: "timeout"}, "状況", "timeout。" + VerifyNote},
+		{"checked", outbox.Op{State: outbox.StatePending, Verify: true}, "状況", "Asana への反映を自動で確認しています。" + VerifyNote(i18n.Ja)},
+		{"checked with a note", outbox.Op{State: outbox.StatePending, Verify: true, LastError: "timeout"}, "状況", "timeout。" + VerifyNote(i18n.Ja)},
 		{"conflict", outbox.Op{State: outbox.StateConflict, LastError: "changed"}, "状況", "changed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			h, text := OpNote(tc.op)
+			h, text := OpNote(i18n.Ja, tc.op)
 			if h != tc.heading || text != tc.text {
 				t.Errorf("OpNote = %q, %q, want %q, %q", h, text, tc.heading, tc.text)
 			}
@@ -90,7 +91,7 @@ func TestDiscardLine(t *testing.T) {
 		{"no summary, reset", readmodel.Discard{Kind: outbox.KindDeleteTask, Reason: readmodel.DiscardReasonReset}, "タスクの削除（初期化で破棄）", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := DiscardLine(tc.d); got != tc.want {
+			if got := DiscardLine(i18n.Ja, tc.d); got != tc.want {
 				t.Errorf("DiscardLine = %q, want %q", got, tc.want)
 			}
 			if got := tc.d.IsReset(); got != tc.reset {
@@ -106,7 +107,7 @@ func TestFieldLabel(t *testing.T) {
 		{"liked", "いいね"}, {"resource_subtype", "種類"}, {"approval_status", "承認"},
 		{"html_notes", ""}, {"", ""}, {"Name", ""},
 	} {
-		if got := FieldLabel(tc.k); got != tc.want {
+		if got := FieldLabel(i18n.Ja, tc.k); got != tc.want {
 			t.Errorf("FieldLabel(%q) = %q, want %q", tc.k, got, tc.want)
 		}
 	}
@@ -137,7 +138,7 @@ func TestConflictLines(t *testing.T) {
 			[]string{"点数: こちら=3 / Asana=（空）"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := ConflictLines(tc.op); !reflect.DeepEqual(got, tc.want) {
+			if got := ConflictLines(i18n.Ja, tc.op); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("ConflictLines = %q, want %q", got, tc.want)
 			}
 		})
@@ -199,10 +200,10 @@ func TestDescribeChangeAndOp(t *testing.T) {
 		{"unknown kind", outbox.Op{Kind: "zap", TaskName: "t"}, "zap", "t: zap"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := DescribeChange(tc.op); got != tc.change {
+			if got := DescribeChange(i18n.Ja, tc.op); got != tc.change {
 				t.Errorf("DescribeChange = %q, want %q", got, tc.change)
 			}
-			if got := DescribeOp(tc.op); got != tc.op1 {
+			if got := DescribeOp(i18n.Ja, tc.op); got != tc.op1 {
 				t.Errorf("DescribeOp = %q, want %q", got, tc.op1)
 			}
 		})
@@ -224,7 +225,7 @@ func TestTaskBadges(t *testing.T) {
 		{"milestone waiting", readmodel.TaskSummary{ResourceSubtype: "milestone", OpenDependencies: 1}, "◆ [待ち1]"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := TaskBadges(tc.t); got != tc.want {
+			if got := TaskBadges(i18n.Ja, tc.t); got != tc.want {
 				t.Errorf("TaskBadges = %q, want %q", got, tc.want)
 			}
 		})
@@ -236,14 +237,14 @@ func TestStatusLabel(t *testing.T) {
 		{"on_track", "順調"}, {"at_risk", "要注意"}, {"off_track", "遅れ"}, {"on_hold", "保留"}, {"complete", "完了"},
 		{"", ""}, {"achieved", "achieved"},
 	} {
-		if got := StatusLabel(tc.t); got != tc.want {
+		if got := StatusLabel(i18n.Ja, tc.t); got != tc.want {
 			t.Errorf("StatusLabel(%q) = %q, want %q", tc.t, got, tc.want)
 		}
 	}
 }
 
 func TestAccountChangedHelp(t *testing.T) {
-	got := AccountChangedHelp(3, "asagao reset")
+	got := AccountChangedHelp(i18n.Ja, 3, "asagao reset")
 	for _, want := range []string{"未送信の変更: 3 件", "asagao auth login", "（asagao reset。"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("AccountChangedHelp = %q, want it to hold %q", got, want)
@@ -262,7 +263,7 @@ func TestDescribeBriefChange(t *testing.T) {
 		{map[string]any{"delete": true}, map[string]any{"state": readmodel.BriefAvailable}, "ブリーフの削除"},
 	} {
 		op := outbox.Op{Kind: outbox.KindUpdateProjectBrief, TaskName: "新居", Payload: tc.payload, Base: tc.base}
-		if got := DescribeOp(op); got != "新居: "+tc.want {
+		if got := DescribeOp(i18n.Ja, op); got != "新居: "+tc.want {
 			t.Errorf("%v: %q, want %q", tc.payload, got, tc.want)
 		}
 	}
@@ -271,7 +272,7 @@ func TestDescribeBriefChange(t *testing.T) {
 func TestBriefConflictDeletedThere(t *testing.T) {
 	op := outbox.Op{Kind: outbox.KindUpdateProjectBrief, Payload: map[string]any{"title": "t", "text": "x"},
 		Conflict: map[string]any{"state": readmodel.BriefNone}}
-	if lines := ConflictLines(op); len(lines) != 1 || lines[0] != "ブリーフ: こちら=t / Asana=（ブリーフがありません。削除されています）" {
+	if lines := ConflictLines(i18n.Ja, op); len(lines) != 1 || lines[0] != "ブリーフ: こちら=t / Asana=（ブリーフがありません。削除されています）" {
 		t.Fatalf("lines = %q", lines)
 	}
 }
@@ -282,28 +283,28 @@ func TestCustomTypeBadgeAndLabel(t *testing.T) {
 		CustomType:       &readmodel.CustomTypeRef{GID: "ct1", Name: "バグ"},
 		CustomTypeStatus: &readmodel.CustomTypeStatusView{GID: "cs1", Name: "対応中"},
 	}
-	if got := TaskBadges(tk); got != "[バグ: 対応中]" {
+	if got := TaskBadges(i18n.Ja, tk); got != "[バグ: 対応中]" {
 		t.Errorf("badge %q", got)
 	}
-	if got := KindLabel(tk); got != "バグ" {
+	if got := KindLabel(i18n.Ja, tk); got != "バグ" {
 		t.Errorf("label %q", got)
 	}
 	tk.CustomTypeStatus = nil
-	if got := TaskBadges(tk); got != "[バグ]" {
+	if got := TaskBadges(i18n.Ja, tk); got != "[バグ]" {
 		t.Errorf("badge without status %q", got)
 	}
 	tk.CustomType = nil
-	if got := KindLabel(tk); got != "カスタムタイプ" {
+	if got := KindLabel(i18n.Ja, tk); got != "カスタムタイプ" {
 		t.Errorf("label of an unknown type %q", got)
 	}
-	if got := KindLabel(readmodel.TaskSummary{ResourceSubtype: "milestone"}); got != "マイルストーン" {
+	if got := KindLabel(i18n.Ja, readmodel.TaskSummary{ResourceSubtype: "milestone"}); got != "マイルストーン" {
 		t.Errorf("milestone %q", got)
 	}
 }
 
 func TestDescribeCustomTypeChange(t *testing.T) {
 	op := outbox.Op{Kind: outbox.KindUpdateTask, Payload: map[string]any{"resource_subtype": "custom", "custom_type": "ct1", "custom_type_status_option": "cs1"}}
-	got := DescribeOp(op)
+	got := DescribeOp(i18n.Ja, op)
 	if !strings.Contains(got, "種類をカスタムタイプに変更") || !strings.Contains(got, "ステータスの変更") || strings.Contains(got, "種類を「") {
 		t.Errorf("describe %q", got)
 	}

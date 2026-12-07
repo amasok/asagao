@@ -119,7 +119,7 @@ func (m *Model) renderPulls(b *strings.Builder, w int, active bool, item func(it
 	if !v.GitHub.InUse {
 		return
 	}
-	mismatch := format.PRFieldMismatch(v.FieldMismatch) // Issue #167: not a row to choose
+	mismatch := format.PRFieldMismatch(m.lang, v.FieldMismatch) // Issue #167: not a row to choose
 	if len(v.Pulls) == 0 && len(v.RemovedByAI) == 0 && mismatch == "" {
 		if active {
 			b.WriteString("\n")
@@ -134,7 +134,7 @@ func (m *Model) renderPulls(b *strings.Builder, w int, active bool, item func(it
 			latest = t
 		}
 	}
-	fresh, ok := format.GitHubFreshness(v.GitHub, latest, now)
+	fresh, ok := format.GitHubFreshness(m.lang, v.GitHub, latest, now)
 	right := m.st.dim.Render(fresh)
 	if !ok {
 		right = m.st.errorText.Render(fresh)
@@ -195,7 +195,7 @@ func (m *Model) pullLines(p readmodel.PullDetail, w int, now time.Time) (string,
 	if p.External {
 		second = append(second, lipgloss.NewStyle().Foreground(m.st.danger).Faint(true).Render("外の人の PR (@"+oneLine(format.OrGhost(p.Author))+")"))
 	}
-	if rs := format.Reviewers(p.PullSummary); len(rs) > 0 {
+	if rs := format.Reviewers(m.lang, p.PullSummary); len(rs) > 0 {
 		outsiders := map[string]bool{}
 		for _, r := range p.Reviews {
 			if r.External {
@@ -257,7 +257,7 @@ func (m *Model) pullLines(p readmodel.PullDetail, w int, now time.Time) (string,
 
 // outsider is the mark before an outsider's review or comment (faint red).
 func (m *Model) outsider() string {
-	return lipgloss.NewStyle().Foreground(m.st.danger).Faint(true).Render(format.OutsiderMark)
+	return lipgloss.NewStyle().Foreground(m.st.danger).Faint(true).Render(format.OutsiderMark(m.lang))
 }
 
 // threadLine is a thread in a line: where, who began it, the first line of what they said.
@@ -470,7 +470,7 @@ func (m *Model) openPullReviews(p readmodel.PullDetail) tea.Cmd {
 }
 
 func (m *Model) loadPullReviews(id string) tea.Cmd {
-	q := m.deps.App.Query()
+	q, lang := m.deps.App.Query(), m.lang
 	return func() tea.Msg {
 		d, err := q.PullByID(m.ctx, readmodel.PullSpec{ID: id})
 		if err != nil {
@@ -484,7 +484,7 @@ func (m *Model) loadPullReviews(id string) tea.Cmd {
 				}
 			}
 		}
-		return pullReviewsLoadedMsg{id: id, lines: format.PullReviewLines(d, names, false)}
+		return pullReviewsLoadedMsg{id: id, lines: format.PullReviewLines(lang, d, names, false)}
 	}
 }
 

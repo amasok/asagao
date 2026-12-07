@@ -99,7 +99,7 @@ func (m *Model) githubFreshness() (string, bool) {
 			latest = t
 		}
 	}
-	text, ok := format.GitHubFreshness(m.ghView, latest, m.deps.Now())
+	text, ok := format.GitHubFreshness(m.lang, m.ghView, latest, m.deps.Now())
 	if ok {
 		text = strings.TrimPrefix(text, "GitHub · ")
 	}

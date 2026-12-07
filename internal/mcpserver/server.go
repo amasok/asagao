@@ -230,7 +230,7 @@ func (s *Server) accountChangedNote(ctx context.Context) string {
 		"(%d unsent change(s) from the previous account). Tell the user, and let them choose: log in again with the previous "+
 		"account (`asagao auth login`) to send the changes, or reset the local data to use the new account "+
 		"(`asagao reset`, or \"ローカルデータを初期化\" in the TUI menu; unsent changes are backed up to a JSON file first). "+
-		"This MCP server cannot reset. (%s)", n, format.AccountChangedHelp(n, "asagao reset"))
+		"This MCP server cannot reset. (%s)", n, format.AccountChangedHelp(s.Lang, n, "asagao reset"))
 }
 
 // push sends the outbox now, after a write to task taskGID ("" for none). A failure is

@@ -18,6 +18,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/desk"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/ui/format"
 	"github.com/amasok/asagao/internal/xdg"
 )
@@ -206,7 +207,7 @@ func (d *dryRunStore) queuedChanges(ctx context.Context) ([]plannedChange, []can
 		}
 		planned = append(planned, plannedChange{
 			Kind: string(op.Kind), TaskGID: dryRunGID(op.TaskGID), TaskName: op.TaskName,
-			Description: format.DescribeOp(op), Payload: op.Payload,
+			Description: format.DescribeOp(i18n.Default(), op), Payload: op.Payload,
 		})
 	}
 	onDesk, err := d.deskChanges(ctx)
@@ -217,7 +218,7 @@ func (d *dryRunStore) queuedChanges(ctx context.Context) ([]plannedChange, []can
 	var cancelled []cancelledChange
 	for _, op := range d.before {
 		if _, gone := old[op.ID]; gone {
-			cancelled = append(cancelled, cancelledChange{ID: op.ID, Description: format.DescribeOp(op)})
+			cancelled = append(cancelled, cancelledChange{ID: op.ID, Description: format.DescribeOp(i18n.Default(), op)})
 		}
 	}
 	return planned, cancelled, nil
@@ -242,7 +243,7 @@ func (d *dryRunStore) deskChanges(ctx context.Context) ([]plannedChange, error) 
 			g = "" // made on the thrown-away copy only
 		}
 		out = append(out, plannedChange{Kind: "desk_" + a.Action, TaskGID: g, TaskName: a.Name,
-			Description: format.DescribeDeskActivity(a) + "（手元だけ。Asana には送りません）", LocalOnly: true})
+			Description: format.DescribeDeskActivity(i18n.Default(), a) + "（手元だけ。Asana には送りません）", LocalOnly: true})
 	}
 	return out, nil
 }
@@ -339,7 +340,7 @@ func (a *app) dryRunResolve(cmd *cobra.Command, d *dryRunStore, id int64, act us
 	}
 	return a.dryRunPlan(cmd, plannedChange{
 		Kind: string(act), TaskGID: dryRunGID(r.Op.TaskGID), TaskName: r.Op.TaskName,
-		Description: fmt.Sprintf("#%d %s の%s", id, format.DescribeOp(r.Op), resolveLabels[act]),
+		Description: fmt.Sprintf("#%d %s の%s", id, format.DescribeOp(a.lang, r.Op), resolveLabels[act]),
 	})
 }
 

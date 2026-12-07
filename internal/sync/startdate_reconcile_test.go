@@ -34,7 +34,7 @@ func TestReconcileCreateStartOn(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, s, st := setupStart(t, nil)
-			st.SetDescribeChange(format.DescribeChange)
+			st.SetDescribeChange(format.DescribeChangeNow)
 			ctx := context.Background()
 			s.now = func() time.Time { return now }
 			f.ignoreStart, f.omitStart, f.loseCreate = tc.ignoreStart, tc.omitStart, true

@@ -61,7 +61,7 @@ func setupStartProject(t *testing.T) (*startProject, *Syncer, *store.Store) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	st.SetDescribeChange(format.DescribeChange) // as wire.OpenStore does
+	st.SetDescribeChange(format.DescribeChangeNow) // as wire.OpenStore does
 	api := asana.NewClient(fake.Client())
 	api.BaseURL = fake.URL
 	api.MaxRetries = 0

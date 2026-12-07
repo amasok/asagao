@@ -3,6 +3,7 @@ package format
 import (
 	"testing"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -26,7 +27,7 @@ func TestPRFieldMismatchLine(t *testing.T) {
 		{&readmodel.PRFieldMismatch{Field: "PR", OnlyLinked: []string{"x\x1b[31m\ny"}},
 			"! PR 欄と食い違い: 結び付きだけ x[31m y"},
 	} {
-		if got := PRFieldMismatch(c.m); got != c.want {
+		if got := PRFieldMismatch(i18n.Ja, c.m); got != c.want {
 			t.Errorf("%+v: %q, want %q", c.m, got, c.want)
 		}
 	}

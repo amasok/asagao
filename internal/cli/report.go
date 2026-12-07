@@ -12,6 +12,7 @@ import (
 
 	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/richtext"
 	"github.com/amasok/asagao/internal/ui/format"
@@ -124,8 +125,8 @@ func printDiscard(w io.Writer, d readmodel.Discard) {
 	if t, err := time.Parse(time.RFC3339, d.DiscardedAt); err == nil {
 		when = "  (" + t.Local().Format("2006-01-02 15:04") + ")"
 	}
-	fmt.Fprintln(w, "  - "+format.DiscardLine(d)+when)
-	for _, dt := range format.DiscardDetails(d, richtext.ToEditableMarkdown) {
+	fmt.Fprintln(w, "  - "+format.DiscardLine(i18n.Default(), d)+when)
+	for _, dt := range format.DiscardDetails(i18n.Default(), d, richtext.ToEditableMarkdown) {
 		fmt.Fprintf(w, "      %s:\n", dt.Label)
 		for _, l := range strings.Split(strings.TrimRight(dt.Text, "\n"), "\n") {
 			fmt.Fprintln(w, "        "+l)
@@ -154,10 +155,10 @@ func printAnnounced(w io.Writer, ds []readmodel.Discard) {
 	if len(ds) == 0 {
 		return
 	}
-	for _, heading := range format.DiscardHeadings {
+	for i, heading := range format.DiscardHeadings(i18n.Default()) {
 		first := true
 		for _, d := range ds {
-			if format.DiscardHeading(d) != heading {
+			if format.DiscardGroup(d) != i {
 				continue
 			}
 			if first {

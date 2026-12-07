@@ -1136,7 +1136,7 @@ func (m *Model) setProjects(ps, deskPs []readmodel.ProjectView, deskOn bool, ghP
 	}
 	for _, p := range ps {
 		scopes = append(scopes, scope{kind: scopeProject, name: p.Name, project: p.GID, sections: p.Sections, status: p.Status,
-			group: format.ProjectGroup(p), fetched: !p.Unfetched})
+			group: format.ProjectGroup(m.lang, p), fetched: !p.Unfetched})
 	}
 	for _, p := range ghPs {
 		scopes = append(scopes, githubScope(p))

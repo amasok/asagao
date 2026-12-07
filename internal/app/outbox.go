@@ -65,8 +65,7 @@ func (e *StateError) Localize(l i18n.Lang) string {
 	if e.Action == Retry {
 		t = tNotFailed
 	}
-	// TODO(#184 段 6): the state's name in l, once format.OpStateLabel takes it.
-	return t.F(l, e.ID, format.OpStateLabel(e.State), e.Action)
+	return t.F(l, e.ID, format.OpStateLabel(l, e.State), e.Action)
 }
 
 func (e *StateError) Is(target error) bool { return target == ErrWrongState }

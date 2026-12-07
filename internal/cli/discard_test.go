@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/ui/format"
@@ -27,7 +28,7 @@ func TestTakeDiscards(t *testing.T) {
 
 	var b bytes.Buffer
 	ds := takeDiscards(ctx, localFor(st), &b, true)
-	if len(ds) != 1 || !strings.Contains(b.String(), format.DiscardNotice) || !strings.Contains(b.String(), "牛乳を買う") {
+	if len(ds) != 1 || !strings.Contains(b.String(), format.DiscardNotice(i18n.Ja)) || !strings.Contains(b.String(), "牛乳を買う") {
 		t.Fatalf("discards = %+v, output %q", ds, b.String())
 	}
 	b.Reset()
@@ -66,7 +67,7 @@ func TestPrintAnnouncedReturnedToDesk(t *testing.T) {
 		{Kind: outbox.KindCreateTask, TaskName: "下書き", Summary: "タスクを作成", Reason: readmodel.DiscardReasonRejected, DiscardedAt: "2026-11-13T01:00:00Z"},
 	})
 	out := b.String()
-	if strings.Contains(out, format.DiscardNotice) || !strings.Contains(out, format.DiscardReturnedNotice) || !strings.Contains(out, "下書き") {
+	if strings.Contains(out, format.DiscardNotice(i18n.Ja)) || !strings.Contains(out, format.DiscardReturnedNotice(i18n.Ja)) || !strings.Contains(out, "下書き") {
 		t.Errorf("a refused send:\n%s", out)
 	}
 	b.Reset()
@@ -75,7 +76,7 @@ func TestPrintAnnouncedReturnedToDesk(t *testing.T) {
 		{Kind: outbox.KindCreateTask, TaskName: "下書き", Summary: "タスクを作成", Reason: readmodel.DiscardReasonRejected, DiscardedAt: "2026-11-13T01:00:00Z"},
 	})
 	out = b.String()
-	deleted, returned := strings.Index(out, format.DiscardNotice), strings.Index(out, format.DiscardReturnedNotice)
+	deleted, returned := strings.Index(out, format.DiscardNotice(i18n.Ja)), strings.Index(out, format.DiscardReturnedNotice(i18n.Ja))
 	if deleted < 0 || returned < 0 || !strings.Contains(out[deleted:returned], "牛乳") || !strings.Contains(out[returned:], "下書き") || strings.Contains(out[returned:], "牛乳") {
 		t.Errorf("both kinds:\n%s", out)
 	}

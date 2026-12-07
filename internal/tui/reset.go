@@ -107,5 +107,5 @@ func (m *Model) updateReset(msg tea.Msg) (tea.Cmd, bool) {
 // accountChangedStatus explains a sync stopped by sync.ErrAccountChanged.
 func (m *Model) accountChangedStatus() string {
 	unsent := m.outbox.pending + m.outbox.conflict + m.outbox.failed
-	return format.AccountChangedHelp(unsent, m.actionKey("reset")+" で初期化")
+	return format.AccountChangedHelp(m.lang, unsent, m.actionKey("reset")+" で初期化")
 }

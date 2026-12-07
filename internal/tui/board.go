@@ -222,7 +222,7 @@ func (m *Model) cardLine(t *readmodel.TaskSummary, w int, today string, selected
 	name := t.Name + fieldBadges(t)
 	if t.GitHub != nil { // kind, number, title, assignees (ghprojects.go)
 		name = githubCardName(t)
-	} else if badges := format.TaskBadges(*t); badges != "" {
+	} else if badges := format.TaskBadges(m.lang, *t); badges != "" {
 		name = t.Name + " " + badges + fieldBadges(t)
 	}
 	if t.Pending && !t.Place.IsDesk() { // (never on the local-only: ⌂ is never sent)

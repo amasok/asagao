@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/asana"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -106,7 +107,7 @@ func TestStoreCustomFieldTextValueIsTerminalSafe(t *testing.T) {
 				assertSafe(t, "outbox payload "+k, str)
 			}
 		}
-		assertSafe(t, "outbox summary", format.DescribeChange(op))
+		assertSafe(t, "outbox summary", format.DescribeChange(i18n.Ja, op))
 	}
 }
 

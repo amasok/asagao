@@ -50,7 +50,7 @@ func latestFetch(ps []readmodel.PullSummary) time.Time {
 
 // freshnessLine is the line that says how fresh the pull requests shown are.
 func freshnessLine(v readmodel.GitHubView, ps []readmodel.PullSummary, now time.Time) string {
-	text, ok := format.GitHubFreshness(v, latestFetch(ps), now)
+	text, ok := format.GitHubFreshness(i18n.Default(), v, latestFetch(ps), now)
 	if ok {
 		return "(GitHub " + pullreq.Ago(i18n.Ja, maxTime(v.SyncedAt, latestFetch(ps)), now) + "の情報)"
 	}
@@ -67,7 +67,7 @@ func maxTime(a, b time.Time) time.Time {
 // printTaskPulls is `task show`'s section of the pull requests (nothing when GitHub is not
 // in use, or none is linked and its PR field names none that is not: Issue #167).
 func printTaskPulls(w io.Writer, v usecase.TaskPullsView, now time.Time) {
-	mismatch := format.PRFieldMismatch(v.FieldMismatch)
+	mismatch := format.PRFieldMismatch(i18n.Default(), v.FieldMismatch)
 	if len(v.Pulls) == 0 && mismatch == "" {
 		return
 	}
@@ -252,7 +252,7 @@ func (a *app) prShowCmd() *cobra.Command {
 				if i > 0 {
 					fmt.Fprintln(w)
 				}
-				for _, l := range format.PullReviewLines(d, names, all) {
+				for _, l := range format.PullReviewLines(a.lang, d, names, all) {
 					fmt.Fprintln(w, l)
 				}
 			}

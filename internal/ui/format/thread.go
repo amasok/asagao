@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
@@ -13,7 +14,7 @@ import (
 // of which starts with desk.TextBar, so that no text can look like another heading.
 
 // ThreadWho names who wrote a thread comment, on one line.
-func ThreadWho(by string) string { return desk.OneLine(DeskActor(by)) }
+func ThreadWho(l i18n.Lang, by string) string { return desk.OneLine(DeskActor(l, by)) }
 
 // ThreadWhen is when a thread comment was written (RFC 3339) as 12/03 15:04 in loc; the
 // time as it is when it does not parse.
@@ -26,17 +27,17 @@ func ThreadWhen(at string, loc *time.Location) string {
 }
 
 // ThreadHeading is the heading line of a thread comment.
-func ThreadHeading(by, at, g string, loc *time.Location) string {
-	return ThreadWho(by) + "  " + ThreadWhen(at, loc) + "  " + desk.OneLine(termsafe.String(g))
+func ThreadHeading(l i18n.Lang, by, at, g string, loc *time.Location) string {
+	return ThreadWho(l, by) + "  " + ThreadWhen(at, loc) + "  " + desk.OneLine(termsafe.String(g))
 }
 
 // ThreadSent says where a thread comment's send to Asana is (Issue #151 段 4, design 7 章):
 // state is readmodel.DeskCommentRow.SendState, at and by when and by whom it was sent. ""
 // for one never sent.
-func ThreadSent(state, at, by string, loc *time.Location) string {
+func ThreadSent(l i18n.Lang, state, at, by string, loc *time.Location) string {
 	switch state {
 	case "sending":
-		return "⇡ Asana に送っています"
+		return tThreadSending.In(l)
 	case "done":
 		when := ""
 		if t, err := time.Parse(time.RFC3339Nano, at); err == nil {
@@ -44,24 +45,24 @@ func ThreadSent(state, at, by string, loc *time.Location) string {
 		}
 		who := ""
 		if by != "" {
-			who = " (" + ThreadWho(by) + ")"
+			who = " (" + ThreadWho(l, by) + ")"
 		}
-		return "→ Asana に送りました" + when + who
+		return tThreadSent.F(l, when, who)
 	case "maybe":
-		return "Asana に届いたか確かめています"
+		return tThreadMaybe.In(l)
 	case "returned":
-		return "送れませんでした (もう一度送れます)"
+		return tThreadReturned.In(l)
 	}
 	return ""
 }
 
 // NotAuthor says why a thread comment of author was not changed (edit) or deleted (design
 // 6 章): only who wrote it changes it.
-func NotAuthor(author string, edit bool) string {
+func NotAuthor(l i18n.Lang, author string, edit bool) string {
 	if edit {
-		return "ほかの書き手 (" + ThreadWho(author) + ") の発言は直せません。新しい発言として書いてください"
+		return tNotAuthorEdit.F(l, ThreadWho(l, author))
 	}
-	return "ほかの書き手 (" + ThreadWho(author) + ") の発言は消せません（消せるのは書いた本人と TUI だけです）"
+	return tNotAuthorDel.F(l, ThreadWho(l, author))
 }
 
 // ThreadText is the lines of a thread comment's text, each starting with desk.TextBar and

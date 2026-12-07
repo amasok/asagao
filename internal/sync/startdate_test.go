@@ -242,7 +242,7 @@ func TestPushStartOnSendsDueDate(t *testing.T) {
 
 func TestPushStartOn402(t *testing.T) {
 	f, s, st := setupStart(t, map[string]any{"due_on": "2026-12-10"})
-	st.SetDescribeChange(format.DescribeChange) // as wire.OpenStore does
+	st.SetDescribeChange(format.DescribeChangeNow) // as wire.OpenStore does
 	ctx := context.Background()
 	s.now = func() time.Time { return now }
 	f.plan402 = true

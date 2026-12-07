@@ -15,6 +15,7 @@ import (
 
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/domain/plan"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -255,7 +256,7 @@ func TestPushBriefConflict(t *testing.T) {
 	if len(ops) != 1 || ops[0].Conflict["text"] != "夏までに" || ops[0].Conflict["state"] != store.BriefAvailable {
 		t.Fatalf("conflict = %+v", ops)
 	}
-	if lines := format.ConflictLines(ops[0]); len(lines) != 1 || lines[0] != "ブリーフ: こちら=春までに / Asana=夏までに" {
+	if lines := format.ConflictLines(i18n.Ja, ops[0]); len(lines) != 1 || lines[0] != "ブリーフ: こちら=春までに / Asana=夏までに" {
 		t.Fatalf("lines = %q", lines)
 	}
 	// another edit while in conflict folds into the same entry, still in conflict

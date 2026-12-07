@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"html"
 	"strings"
 	"time"
@@ -54,7 +53,7 @@ var ErrEmptyBrief = i18n.Errorf(tBriefEmpty)
 
 // ErrBriefForbidden: Asana does not let us read or change this project's brief (it
 // answered 403; the overview asks again when it is opened).
-var ErrBriefForbidden = errors.New(format.BriefForbiddenMessage)
+var ErrBriefForbidden = format.ErrBriefForbidden
 
 // ErrNoBrief: the project has no brief (to delete).
 var ErrNoBrief = i18n.Errorf(tBriefNone)

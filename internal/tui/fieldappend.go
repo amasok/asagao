@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/ui/format"
@@ -50,7 +51,7 @@ func (m *Model) startAppendField() tea.Cmd {
 // them.
 func (m *Model) appendPreview() (now, after string) {
 	cur := fieldInput(m.prompt.fieldEdit)
-	now = format.FieldValueShown(cur, 0)
+	now = format.FieldValueShown(m.lang, cur, 0)
 	typed := m.prompt.input.Value()
 	if strings.TrimSpace(typed) == "" {
 		return now, now
@@ -96,7 +97,7 @@ func (m *Model) submitAppendField(text string) tea.Cmd {
 			return fieldSetMsg{task: t, field: f.GID, err: fieldPromptErr(err)}
 		}
 		c := plan.Changes[0]
-		status := fieldChangeStatus(f.Name, c.Before, c.After)
+		status := fieldChangeStatus(m.lang, f.Name, c.Before, c.After)
 		if c.Unchanged {
 			status = fmt.Sprintf("「%s」にはすでにあります（変えていません）", f.Name)
 		}
@@ -117,6 +118,6 @@ func fieldPromptErr(err error) error {
 
 // fieldChangeStatus says a saved change of field name: 「name」: before → after, each cut
 // to fieldChangeCut characters.
-func fieldChangeStatus(name, before, after string) string {
-	return fmt.Sprintf("「%s」: %s → %s", name, format.FieldValueShown(before, fieldChangeCut), format.FieldValueShown(after, fieldChangeCut))
+func fieldChangeStatus(l i18n.Lang, name, before, after string) string {
+	return fmt.Sprintf("「%s」: %s → %s", name, format.FieldValueShown(l, before, fieldChangeCut), format.FieldValueShown(l, after, fieldChangeCut))
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/ui/format"
@@ -219,7 +220,7 @@ func (m *Model) editFieldsPicker(tasks []readmodel.TaskSummary, msg editFieldsMs
 				continue
 			}
 			p.fields = append(p.fields, f)
-			hint := fieldTypeName(f.Type) + "  " + sum(func(t readmodel.TaskSummary) string { return fieldDisplay(t, f) })
+			hint := fieldTypeName(m.lang, f.Type) + "  " + sum(func(t readmodel.TaskSummary) string { return fieldDisplay(t, f) })
 			fields = append(fields, pickerItem{label: f.Name, value: editField + f.GID, hint: hint})
 		}
 		if len(fields) > 0 {
@@ -337,7 +338,7 @@ func fieldDisplay(t readmodel.TaskSummary, f readmodel.CustomFieldView) string {
 }
 
 // fieldTypeName is the type of a custom field as the list shows it.
-func fieldTypeName(t string) string { return format.FieldTypeName(t) }
+func fieldTypeName(l i18n.Lang, t string) string { return format.FieldTypeName(l, t) }
 
 // editFieldChosen goes on to the value of the item chosen in the field list p.
 func (m *Model) editFieldChosen(p *picker, item pickerItem) tea.Cmd {

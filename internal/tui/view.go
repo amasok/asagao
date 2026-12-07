@@ -655,7 +655,7 @@ func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, s
 	}
 	due := shortDue(t.DueOn, m.deps.Now())
 	extra := fieldBadges(t)
-	if badges := format.TaskBadges(*t); badges != "" {
+	if badges := format.TaskBadges(m.lang, *t); badges != "" {
 		extra = " " + badges + extra
 	}
 	extra += ghExtra
@@ -929,7 +929,7 @@ func (m *Model) renderDetail(w int) string {
 		field(itemCompleted, "状態", done, "")
 	}
 	if subtype := d.ResourceSubtype; !local && (active || (subtype != "" && subtype != "default_task")) {
-		label := format.KindLabel(d.TaskSummary)
+		label := format.KindLabel(m.lang, d.TaskSummary)
 		if subtype == "milestone" {
 			label = "◆ " + label
 		}
@@ -1103,7 +1103,7 @@ func (m *Model) renderDetail(w int) string {
 				who = c.CreatedBy.Name
 			}
 			if local { // who wrote it on the desk (tui, mcp:…)
-				who = format.DeskActor(who)
+				who = format.DeskActor(m.lang, who)
 			}
 			meta := m.st.headerScope.Render(who) + "  " + m.st.dim.Render(commentTime(c.CreatedAt, m.deps.Now()))
 			if c.Pending {

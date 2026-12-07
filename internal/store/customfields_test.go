@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/asana"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
@@ -90,7 +91,7 @@ func TestSetCustomFieldQueuesMergesAndReverts(t *testing.T) {
 	if op.Kind != OpSetCustomField || op.Payload["value"] != "o2" || op.Base["value"] != "o1" {
 		t.Fatalf("op = %+v", op)
 	}
-	if got := format.DescribeChange(op); got != "「優先度」を「中」に変更" {
+	if got := format.DescribeChange(i18n.Ja, op); got != "「優先度」を「中」に変更" {
 		t.Fatalf("describe = %q", got)
 	}
 	// a pull keeps the unsent value

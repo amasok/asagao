@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/domain/plan"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -97,7 +98,7 @@ func TestBriefAttackConflictLinesTermsafe(t *testing.T) {
 		t.Fatal(err)
 	}
 	ops := briefOps(t, st)
-	for _, l := range format.ConflictLines(ops[0]) {
+	for _, l := range format.ConflictLines(i18n.Ja, ops[0]) {
 		if strings.ContainsAny(l, "\x1b\x07\u009b") {
 			t.Fatalf("control char in %q", l)
 		}

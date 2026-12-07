@@ -711,7 +711,7 @@ func taskRows(tasks []readmodel.TaskSummary) [][]string {
 			}
 		}
 		name := t.Name
-		if b := format.TaskBadges(t); b != "" {
+		if b := format.TaskBadges(i18n.Default(), t); b != "" {
 			name += " " + b
 		}
 		where := membershipLabel(t.Memberships)
@@ -779,7 +779,7 @@ func printTaskDetail(w io.Writer, d *readmodel.TaskDetail) {
 		row("親タスク", d.Parent.Name+" ("+d.Parent.GID+")")
 	}
 	if d.ResourceSubtype != "" && d.ResourceSubtype != "default_task" {
-		row("種類", format.KindLabel(d.TaskSummary))
+		row("種類", format.KindLabel(i18n.Default(), d.TaskSummary))
 	}
 	if d.ResourceSubtype == task.SubtypeCustom && d.CustomTypeStatus != nil {
 		row("ステータス", d.CustomTypeStatus.Name)

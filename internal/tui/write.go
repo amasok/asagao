@@ -673,7 +673,7 @@ func (m *Model) handleOutboxKey(key string) (tea.Model, tea.Cmd) {
 
 // discardStatus is the one-line notice for changes dropped by a push.
 func (m *Model) discardStatus(ds []readmodel.Discard) string {
-	s := format.DiscardHeading(ds[0]) + ": " + format.DiscardLine(ds[0])
+	s := format.DiscardHeading(m.lang, ds[0]) + ": " + format.DiscardLine(m.lang, ds[0])
 	if len(ds) > 1 {
 		s += fmt.Sprintf(" ほか %d 件（%s で一覧）", len(ds)-1, m.actionKey("outbox"))
 	}
@@ -724,8 +724,8 @@ func (m *Model) outboxCursorLine() int {
 	}
 	for _, op := range m.outboxView.ops[:min(m.outboxView.cursor, len(m.outboxView.ops))] {
 		line++
-		line += len(format.ConflictLines(op))
-		if _, text := format.OpNote(op); text != "" {
+		line += len(format.ConflictLines(m.lang, op))
+		if _, text := format.OpNote(m.lang, op); text != "" {
 			line++
 		}
 	}
@@ -759,16 +759,16 @@ func (m *Model) outboxLines(inner int) []string {
 		case outbox.StateFailed:
 			style = m.st.errorText
 		}
-		what := format.DescribeOp(op)
+		what := format.DescribeOp(m.lang, op)
 		if op.Place == outbox.PlaceGitHub { // a change to GitHub (Issue #106)
 			what = m.st.githubText.Render(markGitHub) + " " + what
 		}
-		line := style.Render(padRight("["+format.OpLabel(op)+"]", opStateWidth)) + " " + what
+		line := style.Render(padRight("["+format.OpLabel(m.lang, op)+"]", opStateWidth)) + " " + what
 		lines = append(lines, m.highlight(line, inner, i == m.outboxView.cursor, true))
-		for _, c := range format.ConflictLines(op) {
+		for _, c := range format.ConflictLines(m.lang, op) {
 			lines = append(lines, opDetailIndent+c)
 		}
-		if _, text := format.OpNote(op); text != "" {
+		if _, text := format.OpNote(m.lang, op); text != "" {
 			note := m.st.dim // e.g. being checked against Asana: nothing to do
 			if op.State == outbox.StateFailed {
 				note = m.st.errorText
@@ -783,8 +783,8 @@ func (m *Model) outboxLines(inner int) []string {
 			if d.Place == outbox.PlaceGitHub {
 				mark = m.st.githubText.Render(markGitHub) + " "
 			}
-			lines = append(lines, "  "+mark+format.DiscardLine(d)+m.st.dim.Render("  "+shortTime(d.DiscardedAt)))
-			for _, dt := range format.DiscardDetails(d, richtext.ToEditableMarkdown) {
+			lines = append(lines, "  "+mark+format.DiscardLine(m.lang, d)+m.st.dim.Render("  "+shortTime(d.DiscardedAt)))
+			for _, dt := range format.DiscardDetails(m.lang, d, richtext.ToEditableMarkdown) {
 				lines = append(lines, m.st.dim.Render("    "+dt.Label+":"))
 				for _, l := range strings.Split(ansi.Wrap(dt.Text, max(10, inner-6), ""), "\n") {
 					lines = append(lines, "      "+l)

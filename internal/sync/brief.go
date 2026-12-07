@@ -2,7 +2,6 @@ package sync
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
@@ -194,7 +193,8 @@ func (s briefs) briefRefusal(ctx context.Context, projectGID string, err error) 
 		if serr := s.Store.SaveProjectOverview(ctx, projectGID, nil, readmodel.BriefUnavailable, nil, s.clock()); serr != nil {
 			return serr
 		}
-		return fmt.Errorf("%s: %w", format.BriefForbiddenMessage, err)
+		// format.ErrBriefForbidden is written in the language of whoever shows it.
+		return i18n.Errorf(tPlanPrefixed, format.ErrBriefForbidden, err)
 	}
 	return err
 }
