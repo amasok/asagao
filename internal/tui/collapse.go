@@ -195,7 +195,7 @@ func (m *Model) startRenameSection() tea.Cmd {
 		return nil
 	}
 	if gid == "" {
-		m.status = "名前を変えるセクションが決まりません（プロジェクトのリストかボードで使ってください）"
+		m.status = tRenameNoSection.In(m.lang)
 		return nil
 	}
 	m.openPrompt(promptRenameSection)
@@ -206,11 +206,11 @@ func (m *Model) startRenameSection() tea.Cmd {
 }
 
 func (m *Model) renameSection(gid, name string) tea.Cmd {
-	sections := m.sections(m.deps.Now())
+	sections, l := m.sections(m.deps.Now()), m.lang
 	return func() tea.Msg {
 		if _, err := sections.RenameHere(m.ctx, gid, name); err != nil {
 			return writeDoneMsg{err: err}
 		}
-		return writeDoneMsg{status: "セクション名を変更しました: " + name}
+		return writeDoneMsg{status: tSectionRenamed.F(l, name)}
 	}
 }

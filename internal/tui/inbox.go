@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -18,14 +19,12 @@ import (
 // enter opens it and marks the notification read. When the notifications cannot be
 // fetched, the scope is "最近の更新" (tasks modified in the last 7 days) with a note why.
 
-const inboxName = "受信トレイ"
-
 // inboxScope returns the second entry of the scope list: the inbox, or recent updates.
 func (m *Model) inboxScope() scope {
 	if m.inbox.Available() {
-		name := inboxName
+		name := tInboxName.In(m.lang)
 		if m.inboxUnread > 0 {
-			name = fmt.Sprintf("%s (%d)", inboxName, m.inboxUnread)
+			name = fmt.Sprintf("%s (%d)", name, m.inboxUnread)
 		}
 		sc := scope{kind: scopeInbox, name: name}
 		if m.inbox.WriteForbidden {
@@ -33,7 +32,7 @@ func (m *Model) inboxScope() scope {
 		}
 		return sc
 	}
-	sc := scope{kind: scopeRecent, name: "最近の更新"}
+	sc := scope{kind: scopeRecent, name: tRecentName.In(m.lang)}
 	if m.inbox.Status != "" { // tried and failed (not merely "not synced yet")
 		sc.notice = readmodel.InboxUnavailableMessage(m.lang, m.inbox, m.deps.AuthScopes)
 	}
@@ -43,7 +42,7 @@ func (m *Model) inboxScope() scope {
 // inboxRows loads the notifications as list rows. Rows about a cached task carry it (the
 // detail pane shows it, task actions apply to it); enter on one about a task not cached
 // yet fetches it. notice (if any) is shown above the list.
-func inboxRows(ctx context.Context, st *app.UseCases, now time.Time, notice string) ([]row, error) {
+func inboxRows(ctx context.Context, lang i18n.Lang, st *app.UseCases, now time.Time, notice string) ([]row, error) {
 	ns, err := st.Query().ListNotifications(ctx, readmodel.NotificationFilter{})
 	if err != nil {
 		return nil, err
@@ -59,7 +58,7 @@ func inboxRows(ctx context.Context, st *app.UseCases, now time.Time, notice stri
 	var label string
 	for i := range ns {
 		n := &ns[i]
-		if l := modifiedDay(n.CreatedAt, now); l != label || i == 0 {
+		if l := modifiedDay(lang, n.CreatedAt, now); l != label || i == 0 {
 			label = l
 			rows = append(rows, row{header: l, key: "inbox:" + l})
 		}
@@ -120,9 +119,9 @@ func (m *Model) openNotification() tea.Cmd {
 				return tea.Batch(cmds...)
 			}
 		}
-		m.status = "プロジェクト「" + n.TargetName + "」は同期していません"
+		m.status = tInboxProjectNotSynced.F(m.lang, n.TargetName)
 	default:
-		m.status = "タスク以外の通知です（" + n.TargetName + "）。Asana で確認してください"
+		m.status = tInboxNotTask.F(m.lang, n.TargetName)
 	}
 	return tea.Batch(cmds...)
 }
@@ -131,12 +130,12 @@ func (m *Model) openNotification() tea.Cmd {
 func (m *Model) toggleNotificationRead() tea.Cmd {
 	n := m.selectedNotification()
 	if n == nil {
-		m.status = "通知を選んでください"
+		m.status = tInboxChoose.In(m.lang)
 		return nil
 	}
-	status := "既読にしました"
+	status := tInboxMarkedRead.In(m.lang)
 	if n.Read {
-		status = "未読に戻しました"
+		status = tInboxMarkedUnread.In(m.lang)
 	}
 	return m.markNotifications([]string{n.GID}, !n.Read, status)
 }
@@ -150,10 +149,10 @@ func (m *Model) markAllNotificationsRead() tea.Cmd {
 		}
 	}
 	if len(gids) == 0 {
-		m.status = "未読の通知はありません"
+		m.status = tInboxNoUnread.In(m.lang)
 		return nil
 	}
-	return m.markNotifications(gids, true, fmt.Sprintf("%d 件を既読にしました", len(gids)))
+	return m.markNotifications(gids, true, tInboxAllRead.N(m.lang, len(gids), len(gids)))
 }
 
 func (m *Model) markNotifications(gids []string, read bool, status string) tea.Cmd {

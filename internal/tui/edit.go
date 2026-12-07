@@ -119,6 +119,10 @@ func parseTaskDoc(s string) (taskDoc, error) {
 
 // editableBody returns the task description as editable Markdown. imagePath gives the
 // local file of an image (so editor plugins can display it), or "" to use asana:<gid>.
+// imageAlt is the alt text of an image in the editable Markdown (![画像](asana:GID)): the
+// form richtext reads, the same in every language (archtest's inputWords).
+const imageAlt = "画像"
+
 func editableBody(htmlNotes, plain string, imagePath func(gid string) string) string {
 	if htmlNotes != "" {
 		return richtext.ToEditableMarkdownWith(htmlNotes, imagePath)
@@ -128,7 +132,7 @@ func editableBody(htmlNotes, plain string, imagePath func(gid string) string) st
 	}))
 	return richtext.ImageTokenRe.ReplaceAllStringFunc(md, func(tok string) string {
 		gid := richtext.ImageTokenRe.FindStringSubmatch(tok)[1]
-		return "![画像](" + richtext.EditableImageDest(gid, imagePath) + ")"
+		return "![" + imageAlt + "](" + richtext.EditableImageDest(gid, imagePath) + ")"
 	})
 }
 
@@ -361,7 +365,7 @@ func (m *Model) applyComment(msg commentDoneMsg) tea.Cmd {
 	comments, gid, l := m.comments(m.deps.Now()), msg.gid, m.lang
 	return func() tea.Msg {
 		if _, err := comments.Add(m.ctx, gid, text); err != nil {
-			return writeDoneMsg{err: deskKeepTyped(err, text, "asagao-comment-*.md")}
+			return writeDoneMsg{err: deskKeepTyped(l, err, text, "asagao-comment-*.md")}
 		}
 		return writeDoneMsg{status: tWriteCommented.In(l)}
 	}

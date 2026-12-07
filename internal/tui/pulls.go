@@ -399,7 +399,7 @@ func (m *Model) linkPull(value string) tea.Cmd {
 	}
 	spec, err := app.ParsePullSpec(value, false)
 	if err != nil {
-		m.status = errText(err)
+		m.status = errText(m.lang, err)
 		return nil
 	}
 	return m.linkPullSpec(d.GID, spec, tPullLinked.F(m.lang, spec.Repo, spec.Number))
@@ -550,7 +550,7 @@ func (m *Model) updatePulls(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 	case pullDetailsFetchedMsg:
 		if msg.asked {
 			if msg.err != nil {
-				m.status = tPullFetchFailed.F(m.lang, errText(msg.err))
+				m.status = tPullFetchFailed.F(m.lang, errText(m.lang, msg.err))
 			} else {
 				m.status = tPullFetched.In(m.lang)
 			}
@@ -568,7 +568,7 @@ func (m *Model) updatePulls(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 			return m, nil, true
 		}
 		if msg.err != nil {
-			m.pullView.err = errText(msg.err)
+			m.pullView.err = errText(m.lang, msg.err)
 			m.pullView.lines = nil
 		} else {
 			m.pullView.err = ""

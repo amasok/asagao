@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/domain/rich"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/richtext"
 )
@@ -63,26 +64,26 @@ func (m *Model) viewImages() tea.Cmd {
 	images := taskImages(d)
 	if len(images) == 0 {
 		if d.DetailsFetchedAt == "" {
-			m.status = "添付ファイルはまだ取得していません（オンラインでタスクを開くと取得します）"
+			m.status = tImgNotFetched.In(m.lang)
 		} else {
-			m.status = "画像はありません"
+			m.status = tImgNone.In(m.lang)
 		}
 		return nil
 	}
 	if m.deps.ViewImages == nil {
-		m.status = "画像を表示できません"
+		m.status = tImgCannotShow.In(m.lang)
 		return nil
 	}
-	syncer := m.attachments(true) // offline: cached files only
+	syncer, l := m.attachments(true), m.lang // offline: cached files only
 	taskGID := d.GID
-	m.status = fmt.Sprintf("画像を準備しています（%d 件）…", len(images))
+	m.status = tImgPreparing.N(l, len(images), len(images))
 	return func() tea.Msg {
 		var paths []string
 		var errs []string
 		for _, gid := range images {
 			p, err := syncer.DownloadAttachment(m.ctx, taskGID, gid)
 			if err != nil {
-				errs = append(errs, err.Error())
+				errs = append(errs, i18n.Message(l, err))
 				continue
 			}
 			if _, err := os.Stat(p); err == nil {
@@ -99,7 +100,7 @@ func (m *Model) viewImages() tea.Cmd {
 
 func (m *Model) onImagesReady(msg imagesReadyMsg) tea.Cmd {
 	if len(msg.paths) == 0 {
-		m.status = "画像を取得できませんでした"
+		m.status = tImgFetchFailed.In(m.lang)
 		if msg.err != nil {
 			m.status += ": " + msg.err.Error()
 		}
@@ -107,7 +108,7 @@ func (m *Model) onImagesReady(msg imagesReadyMsg) tea.Cmd {
 	}
 	m.status = ""
 	if msg.err != nil {
-		m.status = "一部の画像を取得できませんでした: " + msg.err.Error()
+		m.status = tImgSomeFailed.F(m.lang, msg.err.Error())
 	}
 	return m.deps.ViewImages(msg.paths)
 }

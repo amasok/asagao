@@ -335,7 +335,7 @@ func (m *Model) updateWrite(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 		return m, cmd, true
 	case writeDoneMsg:
 		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, errText(msg.err))
+			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
 			return m, nil, true
 		}
 		m.status = msg.status
@@ -554,7 +554,7 @@ func (m *Model) addComment(taskGID, text string) tea.Cmd {
 	return func() tea.Msg {
 		// Markdown -> Asana rich text, like the comment editor (C), the CLI and MCP
 		if _, err := comments.Add(m.ctx, taskGID, text); err != nil {
-			return writeDoneMsg{err: deskKeepTyped(err, text, "asagao-comment-*.md")}
+			return writeDoneMsg{err: deskKeepTyped(l, err, text, "asagao-comment-*.md")}
 		}
 		return writeDoneMsg{status: tWriteCommented.In(l)}
 	}

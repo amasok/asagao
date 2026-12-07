@@ -324,7 +324,7 @@ func (m *Model) applyAnchor(msg anchorLoadedMsg) {
 		return
 	}
 	if msg.err != nil {
-		v.err = errText(msg.err)
+		v.err = errText(m.lang, msg.err)
 		return
 	}
 	selected := m.anchorSelectedGID()
@@ -590,7 +590,7 @@ const commentSendShown = 8
 // 直してから送る (the editor, then the user's new comment is asked about).
 func (m *Model) showCommentSend(msg commentSendAskMsg) {
 	if msg.err != nil {
-		m.status = tWriteError.F(m.lang, errText(msg.err))
+		m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
 		return
 	}
 	pv, l := msg.pv, m.lang
@@ -670,7 +670,7 @@ func (m *Model) addAnchorComment(g, text string) tea.Cmd {
 	m.anchorView.follow = true // (to the new comment)
 	return func() tea.Msg {
 		if _, err := d.AddComment(m.ctx, g, text); err != nil {
-			return writeDoneMsg{err: deskKeepTyped(err, text, "asagao-comment-*.md")}
+			return writeDoneMsg{err: deskKeepTyped(l, err, text, "asagao-comment-*.md")}
 		}
 		return writeDoneMsg{status: tAnchorCommented.In(l)}
 	}
@@ -765,11 +765,11 @@ func (m *Model) applyAnchorEdit(msg anchorEditDoneMsg) tea.Cmd {
 		m.status = tCancelled.In(m.lang)
 		return nil
 	case msg.send: // 直してから送る: the user's new comment, then the same question
-		d, g := m.deps.App.Desk(m.deps.Now), msg.gid
+		d, g, l := m.deps.App.Desk(m.deps.Now), msg.gid, m.lang
 		return func() tea.Msg {
 			c, err := d.AddComment(m.ctx, g, text)
 			if err != nil {
-				return writeDoneMsg{err: deskKeepTyped(err, text, "asagao-comment-*.md")}
+				return writeDoneMsg{err: deskKeepTyped(l, err, text, "asagao-comment-*.md")}
 			}
 			res, err := d.SendComment(m.ctx, app.CommentSendInput{GID: c, DryRun: true})
 			return commentSendAskMsg{pv: res.Preview, err: err}
@@ -783,7 +783,7 @@ func (m *Model) applyAnchorEdit(msg anchorEditDoneMsg) tea.Cmd {
 	d, g, l := m.deps.App.Desk(m.deps.Now), msg.comment, m.lang
 	return func() tea.Msg {
 		if err := d.EditComment(m.ctx, g, text); err != nil {
-			return writeDoneMsg{err: deskKeepTyped(err, text, "asagao-comment-*.md")}
+			return writeDoneMsg{err: deskKeepTyped(l, err, text, "asagao-comment-*.md")}
 		}
 		return writeDoneMsg{status: tAnchorEdited.In(l)}
 	}
@@ -829,7 +829,7 @@ func (m *Model) confirmAnchorDelete() tea.Cmd {
 	default:
 		return nil
 	}
-	body := []string{what, deskDeleteKept}
+	body := []string{what, tDeskDeleteKept.F(l, deskActivity(l))}
 	if c != nil && c.SendState() == readmodel.CommentSent {
 		body = append(body, tAnchorSentStays.In(l))
 	}
@@ -871,8 +871,7 @@ func (m *Model) handleAnchorPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 	}
 	ch, l := *p.anchor, m.lang
 	d := m.deps.App.Desk(m.deps.Now)
-	// TODO(#184 段 10): deskActivityName in the display language
-	activity := markLocal + " " + deskActivityName
+	activity := deskActivity(l)
 	switch ch.op {
 	case anchorOpSend:
 		switch item.value {
@@ -1094,7 +1093,7 @@ func (m *Model) confirmDeleteAnchored() tea.Cmd {
 
 func (m *Model) showAnchorDeleteAll(msg anchorDeleteAskMsg) {
 	if msg.err != nil {
-		m.status = errText(msg.err)
+		m.status = errText(m.lang, msg.err)
 		return
 	}
 	ch := anchorChoice{op: anchorOpDeleteAll, gid: msg.gid, name: msg.data.Name}
@@ -1110,6 +1109,6 @@ func (m *Model) showAnchorDeleteAll(msg anchorDeleteAskMsg) {
 	}
 	l := m.lang
 	what := tAnchorDeleteWhat.F(l, msg.data.Name, len(ch.subtasks), len(ch.comments))
-	m.picker = &picker{kind: pickAnchor, anchor: &ch, title: tAnchorDeleteAll.In(l), body: []string{what, deskDeleteKept},
+	m.picker = &picker{kind: pickAnchor, anchor: &ch, title: tAnchorDeleteAll.In(l), body: []string{what, tDeskDeleteKept.F(l, deskActivity(l))},
 		items: []pickerItem{{label: tPickCancel.In(l)}, {label: tAnchorDelete.In(l), value: deskYes}}}
 }

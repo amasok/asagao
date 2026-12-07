@@ -465,7 +465,7 @@ func (m *Model) loadList() tea.Cmd {
 		var err error
 		var g grouping
 		if saved != nil {
-			rows, err = savedRows(m.ctx, st, *saved, query, filter, tag, field, now)
+			rows, err = savedRows(m.ctx, m.lang, st, *saved, query, filter, tag, field, now)
 		} else {
 			if sc.kind == scopeProject && query == "" {
 				g = resolveGrouping(m.ctx, st, sc.project)
@@ -477,7 +477,7 @@ func (m *Model) loadList() tea.Cmd {
 		}
 		msg := tasksLoadedMsg{seq: seq, rows: rows, err: err, scope: scopeKey, grouping: g}
 		if err == nil {
-			msg.dest = sendingDestinations(m.ctx, st, rows)
+			msg.dest = sendingDestinations(m.ctx, m.lang, st, rows)
 			msg.pulls = pullBadges(m.ctx, m.lang, st, rows, now)
 			msg.anchors = anchorMarks(m.ctx, st, rows)
 		}
@@ -733,11 +733,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if msg.err != nil {
 			m.detail.task = nil
-			m.status = errText(msg.err)
+			m.status = errText(m.lang, msg.err)
 			switch {
 			case !errors.Is(msg.err, readmodel.ErrNotFound):
 			case app.Can(msg.gid, capability.OpRestore):
-				m.status = "このタスクは" + deskGone + "（消したものは「" + markLocal + " " + deskActivityName + "」から戻せます）"
+				m.status = tDeskTaskGone.F(m.lang, deskActivity(m.lang))
 			case msg.gid == m.detail.sentTo: // a local task sent to Asana, not cached yet
 				m.status = tSentNotFetched.F(m.lang, m.detail.sentNote)
 			default:
@@ -1125,14 +1125,14 @@ func (m *Model) setProjects(ps, deskPs []readmodel.ProjectView, deskOn bool, ghP
 	current := m.currentScope()
 	scopes := []scope{{kind: scopeMyTasks, name: "My Tasks"}, m.inboxScope()}
 	if deskOn {
-		scopes = append(scopes, scope{kind: scopeDeskActivity, name: deskActivityName})
+		scopes = append(scopes, scope{kind: scopeDeskActivity, name: tDeskActivityName.In(m.lang)})
 		scopes = append(scopes, m.anchorScopes()...)
 		for _, p := range deskPs {
 			if p.Archived { // (as Asana's archived projects are not listed)
 				continue
 			}
 			scopes = append(scopes, scope{kind: scopeProject, name: p.Name, project: p.GID, sections: p.Sections,
-				group: deskSectionTitle, fetched: true, local: true, open: p.OpenTasks})
+				group: deskSectionTitle(m.lang), fetched: true, local: true, open: p.OpenTasks})
 		}
 	}
 	for _, p := range ps {

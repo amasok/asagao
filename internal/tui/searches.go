@@ -2,13 +2,13 @@ package tui
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -44,7 +44,7 @@ func (m *Model) updateSearches(msg tea.Msg) (tea.Cmd, bool) {
 		return nil, false
 	}
 	if loaded.err != nil {
-		m.status = "保存した検索を読み込めませんでした: " + termsafe.String(loaded.err.Error())
+		m.status = tSavedLoadFailed.F(m.lang, termsafe.String(i18n.Message(m.lang, loaded.err)))
 		return nil, true
 	}
 	m.showSavedSearchPicker(loaded.searches)
@@ -53,17 +53,17 @@ func (m *Model) updateSearches(msg tea.Msg) (tea.Cmd, bool) {
 
 func (m *Model) showSavedSearchPicker(ss []readmodel.SavedSearch) {
 	if len(ss) == 0 && m.list.saved == nil {
-		m.status = "保存した検索はありません（asagao searches save <名前> で保存）"
+		m.status = tSavedNone.In(m.lang)
 		return
 	}
-	p := &picker{kind: pickSavedSearch, title: "保存した検索"}
+	p := &picker{kind: pickSavedSearch, title: tSavedTitle.In(m.lang)}
 	if m.list.saved != nil {
-		p.items = append(p.items, pickerItem{label: "（解除）", value: clearSavedSearch, hint: termsafe.String(m.list.saved.Name)})
+		p.items = append(p.items, pickerItem{label: tSavedClear.In(m.lang), value: clearSavedSearch, hint: termsafe.String(m.list.saved.Name)})
 	}
 	for _, s := range ss {
 		item := pickerItem{label: termsafe.String(s.Name), value: s.Name, hint: termsafe.String(strings.Join(s.Conditions(), " "))}
 		if m.list.saved != nil && m.list.saved.Name == s.Name {
-			item.label += "（現在）"
+			item.label += tSavedCurrent.In(m.lang)
 			p.cursor = len(p.items)
 		}
 		p.items = append(p.items, item)
@@ -95,7 +95,7 @@ func (m *Model) applySavedSearch(name string) tea.Cmd {
 // savedRows loads what the saved search finds, with the list's own narrowings on top: the
 // filter (other than 未完了, which leaves the search's completion as it is), the tag, the
 // field and the search words (which replace the search's).
-func savedRows(ctx context.Context, st *app.UseCases, x readmodel.SavedSearch, query string, filter filterMode, tag string, field fieldFilter, now time.Time) ([]row, error) {
+func savedRows(ctx context.Context, l i18n.Lang, st *app.UseCases, x readmodel.SavedSearch, query string, filter filterMode, tag string, field fieldFilter, now time.Time) ([]row, error) {
 	f, err := st.Query().SavedSearchFilter(ctx, x.Name, x.Spec(), now)
 	if err != nil {
 		return nil, err
@@ -125,7 +125,7 @@ func savedRows(ctx context.Context, st *app.UseCases, x readmodel.SavedSearch, q
 	if err != nil {
 		return nil, err
 	}
-	label := fmt.Sprintf("保存した検索「%s」(%d)", termsafe.String(x.Name), len(tasks))
+	label := tSavedHeader.F(l, termsafe.String(x.Name), len(tasks))
 	return group(tasks, []string{label}, func(readmodel.TaskSummary) int { return 0 }), nil
 }
 
@@ -134,5 +134,5 @@ func (m *Model) savedSearchLabel() string {
 	if m.list.saved == nil {
 		return ""
 	}
-	return "保存: " + termsafe.String(m.list.saved.Name)
+	return tSavedFoot.F(m.lang, termsafe.String(m.list.saved.Name))
 }

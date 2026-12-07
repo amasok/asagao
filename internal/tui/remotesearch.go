@@ -2,12 +2,12 @@ package tui
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -52,16 +52,16 @@ func searchCompleted(filter filterMode) *bool {
 // searchAsana searches Asana for the current search.
 func (m *Model) searchAsana() tea.Cmd {
 	if m.search.query == "" {
-		m.status = "先に / で検索する語を入れてください（Asana でも探します）"
+		m.status = tRemoteNeedQuery.In(m.lang)
 		return nil
 	}
 	if m.asana() == nil && m.deps.Remote.NeverConnects() {
-		m.status = "オフラインのため Asana では探せません"
+		m.status = tRemoteOffline.In(m.lang)
 		return nil
 	}
 	query, completed := m.search.query, searchCompleted(m.list.filter)
 	asana := m.deps.Remote.Asana() // connects when not online yet
-	m.status = "Asana で「" + termsafe.String(query) + "」を探しています…"
+	m.status = tRemoteSearching.F(m.lang, termsafe.String(query))
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(m.ctx, remoteTimeout)
 		defer cancel()
@@ -78,13 +78,13 @@ func (m *Model) remoteSearchDone(msg remoteSearchMsg) tea.Cmd {
 		return nil
 	}
 	if msg.err != nil {
-		m.status = "Asana では探せませんでした: " + termsafe.String(msg.err.Error())
+		m.status = tRemoteFailed.F(m.lang, termsafe.String(i18n.Message(m.lang, msg.err)))
 		return nil
 	}
 	m.search.remote = remoteFound{query: msg.query, gids: msg.res.GIDs, byName: msg.res.ByName}
-	m.status = fmt.Sprintf("Asana で %d 件見つかりました", len(msg.res.GIDs))
+	m.status = tRemoteFound.N(m.lang, len(msg.res.GIDs), len(msg.res.GIDs))
 	if msg.res.ByName {
-		m.status += "（プランに検索 API がないため、タスク名の先頭で探しました）"
+		m.status += tRemoteTypeahead.In(m.lang)
 	}
 	return m.loadTasks()
 }
