@@ -26,6 +26,7 @@
 - [ ] 3.2 MCP: `asagao mcp --require-confirm`、`update_task` で項目とほかの引数が一緒なら `UpdateHere` の前に全部断る、instructions と説明の組み替え
 - [ ] 3.3 CLI: 設定を読んで `task field`・`comment add/edit/delete` で断る (`cli`・`cli:agent` とも)。`agent-guide`
 - [ ] 3.4 テスト (design.md 8 章の必須の部分。断る場所は design.md 7 章)
+- [ ] 3.5 フック `hook allow-local-only`: `update_task`・`add_comment`・`update_comment`・`delete_comment` で、`dry_run` が JSON の真偽値の `true` で `confirm` が無い呼び出しを許す (design.md 9 章の 4)。文字列の `"true"`・キーの重なった JSON・`confirm` 付き・ほかの道具は許さない。テスト: 許すもの・許さないものの表と、MCP で同じ引数が何も積まないこと。始める前に Issue #189 の答えを見る
 
 ## 4. 文書
 
