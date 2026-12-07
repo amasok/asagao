@@ -416,7 +416,7 @@ func (s *Server) updateDeskTask(ctx context.Context, in UpdateTaskInput) (*mcp.C
 	if checked, err := fieldCall(in); err != nil {
 		return nil, WriteOutput{}, err
 	} else if checked { // the local values, seen before they are written (Issue #165)
-		out, err := s.fieldDryRunOrConfirm(ctx, s.usecases(ctx).Relations(s.Now), in, true)
+		out, err := s.fieldDryRunOrConfirm(ctx, s.relations(s.usecases(ctx), s.Now), in, true)
 		if err != nil {
 			return nil, WriteOutput{}, deskError(err)
 		}
@@ -433,7 +433,7 @@ func (s *Server) updateDeskTask(ctx context.Context, in UpdateTaskInput) (*mcp.C
 	}
 	// The local values of the custom fields of where it is placed in Asana (Issue #151 段 3),
 	// resolved before anything is written.
-	relations := s.usecases(ctx).Relations(s.Now)
+	relations := s.relations(s.usecases(ctx), s.Now)
 	fields, err := resolveFieldValues(ctx, relations, in)
 	if err != nil {
 		return nil, WriteOutput{}, deskError(err) // "custom_fields: …", "append_custom_fields: …"
@@ -495,7 +495,7 @@ func (s *Server) updateTask(ctx context.Context, _ *mcp.CallToolRequest, in Upda
 		if _, err := s.query().GetTask(ctx, in.GID); err != nil {
 			return nil, WriteOutput{}, err
 		}
-		out, err := s.fieldDryRunOrConfirm(ctx, s.App.Relations(func() time.Time { return now }), in, false)
+		out, err := s.fieldDryRunOrConfirm(ctx, s.relations(s.App, func() time.Time { return now }), in, false)
 		if err != nil {
 			return nil, WriteOutput{}, err
 		}
@@ -522,7 +522,7 @@ func (s *Server) updateTask(ctx context.Context, _ *mcp.CallToolRequest, in Upda
 	if err != nil {
 		return nil, WriteOutput{}, err
 	}
-	relations := s.App.Relations(func() time.Time { return now })
+	relations := s.relations(s.App, func() time.Time { return now })
 	edit, err := relations.Resolve(ctx, in.GID, app.RelationsInput{
 		AddTags: in.AddTags, RemoveTags: in.RemoveTags,
 		AddFollowers: in.AddFollowers, RemoveFollowers: in.RemoveFollowers,
@@ -535,6 +535,14 @@ func (s *Server) updateTask(ctx context.Context, _ *mcp.CallToolRequest, in Upda
 	}
 	if changes.Count() == 0 && edit.Empty() && len(in.CustomFields) == 0 && len(in.AppendCustomFields) == 0 {
 		return nil, WriteOutput{}, errors.New("nothing to update: pass at least one field to change")
+	}
+	if len(in.CustomFields) > 0 || len(in.AppendCustomFields) > 0 { // before anything is written (Issue #189)
+		if err := relations.Required(); err != nil {
+			if changes.Count() > 0 || !edit.Empty() {
+				return nil, WriteOutput{}, app.ErrConfirmRequiredAlone
+			}
+			return nil, WriteOutput{}, err
+		}
 	}
 	if _, err := s.query().GetTask(ctx, in.GID); err != nil {
 		return nil, WriteOutput{}, err

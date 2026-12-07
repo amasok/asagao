@@ -41,6 +41,9 @@ type Ports struct {
 	DeskQuery DeskQueryStore
 	// AgentSend reads [local] agent_send from the settings again (Desk.AgentSend).
 	AgentSend func() (bool, error)
+	// RequireConfirm reads [write] require_confirm from the settings again (Issue #189):
+	// what the CLI and MCP give to Relations.Guarded and Comments.Guarded (nil: never).
+	RequireConfirm func() (bool, error)
 	// PullLinks is the pull requests linked to tasks by hand (Issue #104).
 	PullLinks PullLinkWriter
 	// PullQuery reads them, as they are shown (nil: none).
@@ -118,6 +121,11 @@ func (u *UseCases) Desk(clock Clock) *Desk {
 func NewUseCases(ports Ports, text Text) *UseCases {
 	return &UseCases{ports: ports, text: text}
 }
+
+// RequireConfirm is what reads [write] require_confirm (Ports.RequireConfirm; nil: none).
+// The use cases do not use it by themselves (the TUI shares them): the CLI and MCP give it
+// to Relations.Guarded and Comments.Guarded (Issue #189, design.md 7 章).
+func (u *UseCases) RequireConfirm() func() (bool, error) { return u.ports.RequireConfirm }
 
 // WantProject records that a project was opened (ProjectOpenStore).
 func (u *UseCases) WantProject(ctx context.Context, projectGID string) (string, error) {

@@ -35,6 +35,10 @@ var mayBeNil = map[string]string{
 	"app.Query.Scope":          "nil shows no GitHub Project (UseCases.githubScope)",
 	"app.GitHubFields.Scope":   "nil changes no GitHub Project's item (UseCases.githubScope; Issue #106)",
 	"app.GitHubScope.reload":   "nil never reads the settings again (a one-shot command)",
+	// Issue #189: only the CLI and MCP set it (Guarded), not the TUI nor a dry run's copy
+	"app.Relations.required":    "nil never requires a confirm token (Relations.Guarded sets it)",
+	"app.FieldOptions.required": "nil never requires a confirm token (Relations.Guarded sets it)",
+	"app.Comments.required":     "nil never requires a confirm token (Comments.Guarded sets it)",
 }
 
 // wiredPackages are the packages whose structs the walk goes into.
