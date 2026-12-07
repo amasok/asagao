@@ -150,6 +150,12 @@ func (d *Desk) DeleteProject(ctx context.Context, g string) (DeskDeleted, error)
 
 // DeleteComment deletes a comment of a local-only task, kept first as DeleteTask keeps it.
 func (d *Desk) DeleteComment(ctx context.Context, g string) (DeskDeleted, error) {
+	return d.deleteComment(ctx, g, nil)
+}
+
+// deleteComment is DeleteComment, done only while the comment is expect (nil: whatever it
+// is), for a delete with a confirm token (Issue #191).
+func (d *Desk) deleteComment(ctx context.Context, g string, expect *readmodel.CommentExpect) (DeskDeleted, error) {
 	if err := d.ready(); err != nil {
 		return DeskDeleted{}, err
 	}
@@ -163,7 +169,7 @@ func (d *Desk) DeleteComment(ctx context.Context, g string) (DeskDeleted, error)
 	}
 	now := d.Clock()
 	var out DeskDeleted
-	rows, err := d.Store.DeskDeleteComment(ctx, g, d.By, now, d.keeper("comment", g, task, now, &out.BackupPath))
+	rows, err := d.Store.DeskDeleteCommentExpect(ctx, g, d.By, expect, now, d.keeper("comment", g, task, now, &out.BackupPath))
 	out.Rows = rows
 	return out, err
 }

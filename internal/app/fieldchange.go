@@ -281,7 +281,7 @@ func normalizeValue(v any) any {
 // taskGID made as account: the first hex digits of the SHA-256 of a JSON array, so that
 // nothing in it can run into what follows.
 func confirmToken(taskGID, account string, changes []FieldChange) string {
-	parts := []any{confirmVersion, taskGID, account}
+	parts := []any{taskGID, account}
 	for _, c := range changes {
 		part := []any{c.FieldGID, c.Op, c.before, c.after}
 		if c.Separator != "" { // a newline only: a space's token stays as it was (Issue #187)
@@ -289,7 +289,14 @@ func confirmToken(taskGID, account string, changes []FieldChange) string {
 		}
 		parts = append(parts, part)
 	}
-	b, err := json.Marshal(parts)
+	return confirmHash(confirmVersion, parts...)
+}
+
+// confirmHash is a confirm token: the first hex digits of the SHA-256 of the JSON array of
+// version and parts, so that nothing in it can run into what follows ("" when a part does
+// not marshal). Each kind of token has its own version (Issue #191).
+func confirmHash(version string, parts ...any) string {
+	b, err := json.Marshal(append([]any{version}, parts...))
 	if err != nil { // (stored values always marshal)
 		return ""
 	}

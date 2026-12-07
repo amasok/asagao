@@ -183,7 +183,10 @@ type dryRunResult struct {
 	// Changes and Confirm are task field's custom field change, before and after, and
 	// its confirm token (Issue #165).
 	Changes []fieldChangeJSON `json:"changes,omitempty"`
-	Confirm string            `json:"confirm,omitempty"`
+	// CommentDryRun is comment add/edit/delete's comment as it would be written (Issue
+	// #191, the same form as MCP's), Confirm its token.
+	CommentDryRun *usecase.CommentPlan `json:"comment_dry_run,omitempty"`
+	Confirm       string               `json:"confirm,omitempty"`
 }
 
 // queuedChanges compares the copy's outbox with what it was before the command: the
@@ -276,6 +279,12 @@ func (a *app) reportDryRun(cmd *cobra.Command, d *dryRunStore, r writeResult) er
 	if r.fieldPlan != nil {
 		res.Changes, res.Confirm = fieldChangesJSON(*r.fieldPlan), r.fieldPlan.Confirm
 	}
+	if r.commentPlan != nil {
+		res.CommentDryRun, res.Confirm = r.commentPlan, r.commentPlan.Confirm
+		if res.TaskGID == "" && !r.commentPlan.LocalOnly {
+			res.TaskGID = r.commentPlan.TaskGID
+		}
+	}
 	return a.printDryRun(cmd, res)
 }
 
@@ -294,10 +303,16 @@ func (a *app) printDryRun(cmd *cobra.Command, r dryRunResult) error {
 		if r.Changes != nil {
 			printFieldPlan(out, r.Changes, r.Confirm)
 		}
+		if r.CommentDryRun != nil {
+			printCommentPlan(out, r.CommentDryRun, r.Confirm)
+		}
 		return nil
 	}
 	if r.Changes != nil {
 		defer printFieldPlan(out, r.Changes, r.Confirm)
+	}
+	if r.CommentDryRun != nil {
+		defer printCommentPlan(out, r.CommentDryRun, r.Confirm)
 	}
 	fmt.Fprintln(out, "--dry-run: 次の変更をするところでした（何も変えていません）:")
 	for _, p := range r.Planned {

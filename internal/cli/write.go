@@ -628,38 +628,29 @@ func (a *app) tagCmd() *cobra.Command {
 
 func (a *app) commentCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "comment", Short: "Comments"}
-	cmd.AddCommand(a.addDryRunFlag(&cobra.Command{
-		Use:   "add <task-gid> <comment>",
-		Short: "Comment on a task (Markdown allowed)",
-		Args:  cobra.MinimumNArgs(2),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			ctx := cmd.Context()
-			st, err := a.openStore(ctx)
+	add := a.writeCommand("add <task-gid> <comment>", "Comment on a task (Markdown allowed)", cobra.MinimumNArgs(2),
+		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
+			r, err := a.commentWrite(cmd, st, usecase.CommentOp{Op: usecase.CommentOpAdd, GID: args[0], MD: strings.Join(args[1:], " ")})
 			if err != nil {
-				return err
+				return r, "", err
 			}
-			defer st.Close()
-			comments := st.App.Comments(time.Now)
-			res, err := comments.Add(ctx, args[0], strings.Join(args[1:], " "))
-			if err != nil {
-				return err
-			}
-			if !res.LocalOnly() && !a.dryRun { // made an Asana comment: say where the thread is, if there is one
-				if note := threadNote(ctx, st.App.Query(), args[0]); note != "" {
+			if !r.onDesk() && !a.dryRun { // made an Asana comment: say where the thread is, if there is one
+				if note := threadNote(cmd.Context(), st.App.Query(), args[0]); note != "" {
 					fmt.Fprintln(cmd.ErrOrStderr(), note)
 				}
 			}
-			return a.reportWrite(cmd, st, writeResult{TaskGID: args[0], CommentID: res.GID()}.wrote(res), "コメントしました")
-		},
-	}))
-	comments := func(st *Local) *usecase.Comments {
-		return st.App.Comments(time.Now)
-	}
+			r.TaskGID = args[0]
+			if len(r.results) > 0 {
+				r.CommentID = r.results[0].GID()
+			}
+			return r, "コメントしました", nil
+		})
+	add.Example = "  asagao comment add 1209000000000001 \"Fixed: [PR #2](https://github.com/o/r/pull/2)\" --dry-run   # print the comment and a confirmation token\n" +
+		"  asagao comment add 1209000000000001 \"Fixed: [PR #2](https://github.com/o/r/pull/2)\" --confirm <token>"
 	edit := a.writeCommand("edit <comment-gid> <comment>", "Rewrite your own comment (Markdown allowed)", cobra.MinimumNArgs(2),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
-			c := comments(st)
-			res, err := c.Edit(cmd.Context(), args[0], strings.Join(args[1:], " "))
-			return writeResult{}.wrote(res), "コメントを書き直しました", err
+			r, err := a.commentWrite(cmd, st, usecase.CommentOp{Op: usecase.CommentOpEdit, GID: args[0], MD: strings.Join(args[1:], " ")})
+			return r, "コメントを書き直しました", err
 		})
 	edit.Example = "  asagao comment edit 1209876543210 \"Fixed the typo\"   # task show shows the gid"
 	del := a.writeCommand("delete <comment-gid> --yes", "Delete your own comment (cannot be undone)", cobra.ExactArgs(1),
@@ -667,12 +658,11 @@ func (a *app) commentCmd() *cobra.Command {
 			if err := a.confirmDelete(cmd, "コメント ", args[0]); err != nil {
 				return writeResult{}, "", err
 			}
-			c := comments(st)
-			res, err := c.Delete(cmd.Context(), args[0])
-			return writeResult{}.wrote(res), "コメントを削除しました", err
+			r, err := a.commentWrite(cmd, st, usecase.CommentOp{Op: usecase.CommentOpDelete, GID: args[0]})
+			return r, "コメントを削除しました", err
 		})
 	del.Flags().Bool("yes", false, "Delete without asking")
-	cmd.AddCommand(edit, del)
+	cmd.AddCommand(addCommentConfirmFlag(add), addCommentConfirmFlag(edit), addCommentConfirmFlag(del))
 	return cmd
 }
 

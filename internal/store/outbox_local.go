@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 func init() {
@@ -397,12 +398,90 @@ func (s *Store) AddCommentLocal(ctx context.Context, taskGID, text string, autho
 
 // AddRichCommentLocal adds a comment; htmlText (Asana rich text) is sent instead of text if set.
 func (s *Store) AddRichCommentLocal(ctx context.Context, taskGID, text, htmlText string, author UserRef, now time.Time) (string, error) {
+	return s.AddRichCommentLocalExpect(ctx, taskGID, text, htmlText, author, nil, now)
+}
+
+// AddRichCommentLocalExpect is AddRichCommentLocal written only while author's comments
+// on the task are still expect's (nil: whatever they are; commentsMine), compared in the
+// write's transaction: else nothing is written (readmodel.ErrCommentChanged). Once added,
+// they are not: the same expect adds one comment, however many times it is given.
+func (s *Store) AddRichCommentLocalExpect(ctx context.Context, taskGID, text, htmlText string, author UserRef, expect *readmodel.CommentsMine, now time.Time) (string, error) {
 	if strings.TrimSpace(text) == "" {
 		return "", i18n.Errorf(tEmptyComment)
 	}
 	gid := newLocalGID()
-	err := s.tx(ctx, func(tx *sql.Tx) error { return addCommentLocal(ctx, tx, gid, taskGID, text, htmlText, author, now) })
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		if expect != nil {
+			mine, err := commentsMine(ctx, tx, taskGID, author.GID)
+			if err != nil {
+				return err
+			}
+			if mine != *expect {
+				return readmodel.ErrCommentChanged
+			}
+		}
+		return addCommentLocal(ctx, tx, gid, taskGID, text, htmlText, author, now)
+	})
 	return gid, err
+}
+
+// commentsMine is how many comments of task taskGID me wrote, and the last one's gid.
+func commentsMine(ctx context.Context, q dbQuerier, taskGID, me string) (readmodel.CommentsMine, error) {
+	var m readmodel.CommentsMine
+	err := q.QueryRowContext(ctx, `SELECT count(*), COALESCE((SELECT gid FROM stories
+			WHERE task_gid = ?1 AND type = 'comment' AND created_by_gid = ?2 ORDER BY created_at DESC, rowid DESC LIMIT 1), '')
+		FROM stories WHERE task_gid = ?1 AND type = 'comment' AND created_by_gid = ?2`, taskGID, me).Scan(&m.Count, &m.Last)
+	return m, err
+}
+
+// CommentTarget is task taskGID as a comment's dry run shows it (Issue #191): its name, its
+// projects' names and me's comments on it. ErrNotFound when it is not in the cache.
+func (s *Store) CommentTarget(ctx context.Context, taskGID, me string) (readmodel.CommentTarget, error) {
+	t := readmodel.CommentTarget{TaskGID: taskGID, Projects: []string{}}
+	err := s.db.QueryRowContext(ctx, "SELECT name FROM tasks WHERE gid = ?", taskGID).Scan(&t.TaskName)
+	if errors.Is(err, sql.ErrNoRows) {
+		return t, fmt.Errorf("task %s: %w", taskGID, ErrNotFound)
+	}
+	if err != nil {
+		return t, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT COALESCE(p.name, '') FROM task_memberships m
+		LEFT JOIN projects p ON p.gid = m.project_gid WHERE m.task_gid = ? ORDER BY p.name, m.project_gid`, taskGID)
+	if err != nil {
+		return t, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return t, err
+		}
+		if name != "" {
+			t.Projects = append(t.Projects, name)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return t, err
+	}
+	t.Mine, err = commentsMine(ctx, s.db, taskGID, me)
+	return t, err
+}
+
+// UserNames returns the cached names of users gids (a gid not cached is left out).
+func (s *Store) UserNames(ctx context.Context, gids []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, g := range gids {
+		var name string
+		err := s.db.QueryRowContext(ctx, "SELECT name FROM users WHERE gid = ?", g).Scan(&name)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out[g] = name
+	}
+	return out, nil
 }
 
 // addCommentLocal is AddRichCommentLocal within tx, for the comment's local gid.

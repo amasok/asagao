@@ -55,6 +55,8 @@ type writeResult struct {
 	results []usecase.WriteResult
 	// fieldPlan is task field's custom field change, shown by a dry run (Issue #165).
 	fieldPlan *usecase.FieldPlan
+	// commentPlan is comment add/edit/delete's comment, shown by a dry run (Issue #191).
+	commentPlan *usecase.CommentPlan
 	// confirmed: written with --confirm; dropping it because Asana's value changed is an
 	// error (errBeforeChanged).
 	confirmed bool
