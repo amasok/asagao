@@ -23,7 +23,9 @@ func RefusalCode(err error) string {
 		return audit.ReasonConfirmMismatch
 	case IsPlanUnavailable(err):
 		return audit.ReasonPlan
-	case errors.Is(err, readmodel.ErrOffline), errors.Is(err, ErrNeverConnects):
+	case neverLeft(err):
+		// stopped before connecting (no login, no connection made): one refused line,
+		// offline, as a write that stopped in the port would say (Issue #202)
 		return audit.ReasonOffline
 	case errors.Is(err, readmodel.ErrNotFound), errors.Is(err, readmodel.ErrGitHubItemGone):
 		return audit.ReasonNotFound
@@ -55,18 +57,24 @@ func SendFailCode(err error) string {
 		}
 		return audit.ReasonOther
 	}
-	var opErr *net.OpError
-	var dnsErr *net.DNSError
-	var noToken interface{ RequestNotSent() bool }
-	switch {
-	case errors.Is(err, readmodel.ErrOffline), errors.Is(err, ErrNeverConnects),
-		errors.As(err, &noToken) && noToken.RequestNotSent(),
-		errors.As(err, &opErr) && (opErr.Op == "dial" || opErr.Op == "proxyconnect"),
-		errors.As(err, &dnsErr):
-		// stopped before the request left: Asana has nothing of it
+	if neverLeft(err) {
 		return audit.ReasonOffline
 	}
 	// a connection lost after the request left (reset, a read that timed out) may have
 	// been applied: not offline
 	return audit.ReasonOther
+}
+
+// neverLeft reports whether err stopped a write before its request left: no client, the
+// offline mode, no login or no token, no connection made, the name not found. Asana has
+// nothing of it.
+func neverLeft(err error) bool {
+	var opErr *net.OpError
+	var dnsErr *net.DNSError
+	var noToken interface{ RequestNotSent() bool }
+	return errors.Is(err, readmodel.ErrOffline) || errors.Is(err, ErrNeverConnects) ||
+		errors.Is(err, readmodel.ErrNotLoggedIn) || errors.Is(err, readmodel.ErrLoginReplaced) ||
+		errors.As(err, &noToken) && noToken.RequestNotSent() ||
+		errors.As(err, &opErr) && (opErr.Op == "dial" || opErr.Op == "proxyconnect") ||
+		errors.As(err, &dnsErr)
 }

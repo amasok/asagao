@@ -141,6 +141,30 @@ func TestAuditCLIRefusedGitHubSend(t *testing.T) {
 	}
 }
 
+// A write to Asana that stopped before connecting (nobody logged in) is one line, refused
+// and offline, as a write that stopped in the port is offline (Issue #202).
+func TestAuditCLIOfflineBeforeConnectingIsOneOfflineLine(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "audit.log")
+	auditCLIEnv(t, path)
+	if _, _, err := runAuditCLI(t, "project", "create", "loc", "--local-only"); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"project", "archive", "p1"}, {"project", "create", "x"}, {"project", "send", "loc"}} {
+		before := len(cliAuditLines(t, path))
+		if _, _, err := runAuditCLI(t, args...); err == nil {
+			t.Fatalf("%v: no error", args)
+		}
+		ls := cliAuditLines(t, path)[before:]
+		if len(ls) != 1 {
+			t.Fatalf("%v: lines = %v", args, ls)
+		}
+		r, _ := ls[0]["reason"].(map[string]any)
+		if ls[0]["event"] != "refused" || r["code"] != "offline" {
+			t.Errorf("%v: line = %v", args, ls[0])
+		}
+	}
+}
+
 // The TUI (the program itself) and the MCP server are entry points of their own: the CLI
 // puts no Who, call nor stderr notice in their context (one session is not one call).
 func TestAuditCLILongRunningHaveNoCall(t *testing.T) {
