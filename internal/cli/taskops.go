@@ -20,10 +20,10 @@ func taskOpsUseCases(st *Local) *usecase.TaskOps {
 func deleteSummary(l i18n.Lang, p readmodel.DeletePlan) string {
 	s := tDeleteName.F(l, p.Name)
 	if p.Subtasks > 0 {
-		s = tDeleteSubtasks.F(l, s, p.Subtasks)
+		s = tDeleteSubtasks.N(l, p.Subtasks, s, p.Subtasks)
 	}
 	if p.Queued > 0 {
-		s = tDeleteQueued.F(l, s, p.Queued)
+		s = tDeleteQueued.N(l, p.Queued, s, p.Queued)
 	}
 	return s
 }

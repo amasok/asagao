@@ -23,8 +23,8 @@ var (
 // taskops.go
 var (
 	tDeleteName      = i18n.New("「%s」", "\"%s\"")
-	tDeleteSubtasks  = i18n.New("%sとサブタスク %d 件", "%s and %d subtasks")
-	tDeleteQueued    = i18n.New("%s（未送信の変更 %d 件も消えます）", "%s (its %d unsent changes go too)")
+	tDeleteSubtasks  = i18n.NewN("%sとサブタスク %d 件", "%s and %d subtask", "%s and %d subtasks")
+	tDeleteQueued    = i18n.NewN("%s（未送信の変更 %d 件も消えます）", "%s (its %d unsent change goes too)", "%s (its %d unsent changes go too)")
 	tDeleteDeskAsk   = i18n.New("手元の%sを削除します。よろしければ --yes を付けて実行してください（消したものは TUI の「手元の動き」から戻せます）", "this deletes the local %s; run it with --yes to go ahead (it can be put back from \"Local activity\" in the TUI)")
 	tDeleteAsk       = i18n.New("%sを削除します。よろしければ --yes を付けて実行してください（--dry-run で、積まれる変更を確かめられます）", "this deletes %s; run it with --yes to go ahead (--dry-run shows the changes that would be queued)")
 	tDeleted         = i18n.New("削除しました: %s", "Deleted: %s")
@@ -67,7 +67,7 @@ var (
 	tTagRenamed         = i18n.New("タグの名前を変えました: %s", "Renamed the tag: %s")
 	tTagRecolored       = i18n.New("タグの色を変えました: %s", "Changed the tag's color: %s")
 	tTagAsk             = i18n.New("タグ「%s」を削除します（このキャッシュにあるタスクでは %d 件から外れます）。Asana でも取り消せません。よろしければ --yes を付けて実行してください（--dry-run で確かめられます）", "this deletes the tag \"%s\" (it comes off %d tasks in this cache), and Asana cannot undo it either; run it with --yes to go ahead (--dry-run shows it first)")
-	tTagDeleted         = i18n.New("タグを削除しました: %s（キャッシュにあるタスク %d 件から外しました）", "Deleted the tag: %s (took it off %d tasks in the cache)")
+	tTagDeleted         = i18n.NewN("タグを削除しました: %s（キャッシュにあるタスク %d 件から外しました）", "Deleted the tag: %s (took it off %d task in the cache)", "Deleted the tag: %s (took it off %d tasks in the cache)")
 	tMyTasksSectionsNot = i18n.New("マイタスクのセクションはまだ分かりません（同期のあとに表示します）", "My Tasks' sections are not known yet (shown after a sync)")
 	tFieldRemoveAsk     = i18n.New("フィールドを外すと、このプロジェクトのタスクからそのフィールドと値が外れます。外すには --yes を付けてください（--dry-run で何が変わるか確かめられます）", "removing a field takes it and its values off this project's tasks; add --yes to remove it (--dry-run shows what changes)")
 	tFieldAdded         = i18n.New("「%s」を追加しました", "added \"%s\"")

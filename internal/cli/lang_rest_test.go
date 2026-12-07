@@ -121,6 +121,33 @@ func TestHookScriptEitherLanguageIsOurs(t *testing.T) {
 	if i18n.HasJapanese(hookScript(i18n.En, "/bin/asagao")) {
 		t.Error("the English hook has Japanese")
 	}
+	// the hook installed by the versions before #184, as written then
+	old := "#!/bin/sh\n" +
+		"# asagao-git-hook: `asagao git install-hook` が入れた post-commit hook です。\n" +
+		"# コミットメッセージの #<タスクID> でタスクにコメントし、fixes #<タスクID> で完了にします。\n" +
+		"# 外すには `asagao git uninstall-hook`。\n" +
+		"asagao='/bin/asagao'\n" +
+		"if [ ! -x \"$asagao\" ]; then\n" +
+		"\tasagao=$(command -v asagao) || exit 0\n" +
+		"fi\n" +
+		"\"$asagao\" git scan --hook HEAD\n" +
+		"exit 0\n"
+	if !isOurHook(old) {
+		t.Errorf("the hook of older versions is not ours:\n%s", old)
+	}
+	if hookScript(i18n.Ja, "/bin/asagao") != old {
+		t.Errorf("the Japanese hook changed:\n%s", hookScript(i18n.Ja, "/bin/asagao"))
+	}
+}
+
+// What a delete asks about counts in English, one or many.
+func TestDeleteSummaryPluralsInEnglish(t *testing.T) {
+	one := deleteSummary(i18n.En, readmodel.DeletePlan{Name: "Sofa", Subtasks: 1, Queued: 1})
+	two := deleteSummary(i18n.En, readmodel.DeletePlan{Name: "Sofa", Subtasks: 2, Queued: 2})
+	if !strings.Contains(one, "1 subtask (") || !strings.Contains(one, "1 unsent change goes") ||
+		!strings.Contains(two, "2 subtasks") || !strings.Contains(two, "2 unsent changes go") {
+		t.Errorf("one %q, two %q", one, two)
+	}
 }
 
 // The lines of `pr` (a pull request and how fresh the list is) in English.

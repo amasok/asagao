@@ -221,7 +221,7 @@ func (a *app) tagRmCmd() *cobra.Command {
 			if err := tags.DeleteHere(ctx, t.GID); err != nil {
 				return err
 			}
-			return a.reportWrite(cmd, st, writeResult{}, tTagDeleted.F(a.lang, t.Name, t.Total))
+			return a.reportWrite(cmd, st, writeResult{}, tTagDeleted.N(a.lang, t.Total, t.Name, t.Total))
 		},
 	}
 	cmd.Flags().BoolVar(&yes, "yes", false, "Delete without asking")
