@@ -2,7 +2,6 @@ package tui
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"strings"
 
@@ -10,6 +9,7 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/ui/format"
@@ -39,7 +39,7 @@ func isErr(err, target error) bool {
 func (m *Model) online() (app.AsanaOnline, bool) {
 	a := m.asana()
 	if a == nil {
-		m.status = "オフラインのためできません（オンラインになって同期が終わってから試してください）"
+		m.status = tOffline.In(m.lang)
 		return nil, false
 	}
 	return a, true
@@ -106,9 +106,10 @@ func (m *Model) handleStatusKey(key string) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) renderStatuses(w, h int) string {
-	lines := []string{m.st.dim.Render("j/k スクロール  W 新しいステータスを書く  esc 閉じる"), ""}
+	l := m.lang
+	lines := []string{m.st.dim.Render(tStatusesKeys.In(l)), ""}
 	if len(m.statusView.updates) == 0 {
-		lines = append(lines, "ステータス更新はまだありません（W で書く）")
+		lines = append(lines, tStatusesNone.In(l))
 	}
 	for i, u := range m.statusView.updates {
 		if i > 0 {
@@ -117,13 +118,13 @@ func (m *Model) renderStatuses(w, h int) string {
 		badge := m.statusBadge(u.StatusType)
 		meta := badge + "  " + m.st.headerScope.Render(u.Title) + "  " + m.st.dim.Render(u.Author+"  "+commentTime(m.lang, u.CreatedAt, m.deps.Now()))
 		if u.Pending {
-			meta += "  " + m.st.today.Render("（未送信）")
+			meta += "  " + m.st.today.Render(tStatusNotSent.In(l))
 		}
 		lines = append(lines, meta)
 		lines = append(lines, strings.Split(m.markdown(textMarkdown(u.HTMLText, u.Text), max(10, w-6)), "\n")...)
 	}
 	m.statusView.offset = clamp(m.statusView.offset, 0, max(0, len(lines)-(h-3)))
-	return m.pane("ステータス更新（"+m.currentScope().name+"）", lines[m.statusView.offset:], w, h, true)
+	return m.pane(tStatusesTitle.F(l, m.currentScope().name), lines[m.statusView.offset:], w, h, true)
 }
 
 func (m *Model) statusBadge(t string) string {
@@ -138,10 +139,6 @@ func (m *Model) statusBadge(t string) string {
 	}
 	return label
 }
-
-const statusHelp = `# asagao: プロジェクトのステータス更新です。保存してエディタを閉じると投稿します（空のまま閉じると取り消し）。
-# status: on_track（順調）/ at_risk（要注意）/ off_track（遅れ）/ on_hold（保留）/ complete（完了）
-# 本文はマークダウンで書けます。`
 
 type (
 	statusEditReadyMsg struct {
@@ -163,9 +160,10 @@ func (m *Model) writeStatus() tea.Cmd {
 	if sc := m.currentScope(); sc.status != "" {
 		last = sc.status
 	}
-	title := m.deps.Now().Format("1/2") + " の状況"
+	title := tStatusDefaultTitle.F(m.lang, m.deps.Now().Format("1/2"))
+	help := tStatusHelp.In(m.lang)
 	return func() tea.Msg {
-		path, err := writeTemp("asagao-status-*.md", "---\n"+statusHelp+"\nstatus: "+last+"\ntitle: "+title+"\n---\n\n")
+		path, err := writeTemp("asagao-status-*.md", "---\n"+help+"\nstatus: "+last+"\ntitle: "+title+"\n---\n\n")
 		return statusEditReadyMsg{project: project, path: path, err: err}
 	}
 }
@@ -173,7 +171,7 @@ func (m *Model) writeStatus() tea.Cmd {
 func parseStatusDoc(s string) (status, title, body string, err error) {
 	lines := strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
 	if len(lines) == 0 || strings.TrimSpace(lines[0]) != "---" {
-		return "", "", "", errors.New("先頭の --- が見つかりません")
+		return "", "", "", i18n.Errorf(tEditNoStart)
 	}
 	end := -1
 	for i := 1; i < len(lines); i++ {
@@ -183,7 +181,7 @@ func parseStatusDoc(s string) (status, title, body string, err error) {
 		}
 	}
 	if end < 0 {
-		return "", "", "", errors.New("項目の終わりの --- が見つかりません")
+		return "", "", "", i18n.Errorf(tEditNoEnd)
 	}
 	for _, l := range lines[1:end] {
 		if strings.HasPrefix(strings.TrimSpace(l), "#") || strings.TrimSpace(l) == "" {
@@ -246,7 +244,7 @@ func (m *Model) updateProjects(msg tea.Msg) (tea.Cmd, bool) {
 
 func (m *Model) applyStatus(msg statusEditDoneMsg) tea.Cmd {
 	if msg.err != nil {
-		m.status = "エディタがエラーで終了しました: " + msg.err.Error()
+		m.status = tEditEditorError.F(m.lang, i18n.Message(m.lang, msg.err))
 		return nil
 	}
 	data, err := os.ReadFile(msg.path)
@@ -256,20 +254,21 @@ func (m *Model) applyStatus(msg statusEditDoneMsg) tea.Cmd {
 	}
 	status, title, body, err := parseStatusDoc(string(data))
 	if err != nil {
-		m.status = "読めませんでした（" + err.Error() + "）。内容は " + msg.path + " に残っています"
+		m.status = tDocUnreadable.F(m.lang, i18n.Message(m.lang, err), msg.path)
 		return nil
 	}
 	os.Remove(msg.path)
 	if body == "" {
-		m.status = "ステータス更新を取り消しました"
+		m.status = tStatusCancelled.In(m.lang)
 		return nil
 	}
 	statuses, in := m.statusUpdates(m.deps.Now()), app.StatusInput{Project: msg.project, Status: status, Title: title, Text: body}
+	posted := tStatusPosted.F(m.lang, format.StatusLabel(m.lang, status))
 	return func() tea.Msg {
 		if _, err := statuses.CreateHere(m.ctx, in); err != nil {
 			return writeDoneMsg{err: err}
 		}
-		return writeDoneMsg{status: "ステータスを投稿しました（" + format.StatusLabel(m.lang, status) + "）"}
+		return writeDoneMsg{status: posted}
 	}
 }
 
@@ -336,7 +335,7 @@ func createIn(m *Model, online *app.Online, name, team string) tea.Msg {
 	if err != nil {
 		return projectDoneMsg{err: err}
 	}
-	return projectDoneMsg{status: "プロジェクトを作りました: " + p.Name, selectProject: p.GID}
+	return projectDoneMsg{status: tProjectCreated.F(m.lang, p.Name), selectProject: p.GID}
 }
 
 // archiveLabel is the label of X: a local project is archived on this computer, offline
@@ -353,18 +352,18 @@ func (m *Model) confirmArchive() tea.Cmd {
 	if project == "" {
 		return nil
 	}
-	name := m.currentScope().name
+	name, l := m.currentScope().name, m.lang
+	items := []pickerItem{{label: tPickCancel.In(l)}, {label: tArchiveDo.In(l), value: project}}
 	if m.currentScope().local { // on this computer only: no need of Asana
-		m.picker = &picker{kind: pickArchive, title: "「" + name + "」をアーカイブしますか？",
-			body:  []string{markLocal + " 手元のプロジェクトです（Asana には送りません）。サイドバーから外れます。", "戻すには asagao project archive --undo \"" + name + "\""},
-			items: []pickerItem{{label: "やめる"}, {label: "アーカイブする", value: project}}}
+		m.picker = &picker{kind: pickArchive, title: tArchiveAsk.F(l, name),
+			body:  []string{tArchiveLocalNote.F(l, markLocal), tArchiveUndo.F(l, name)},
+			items: items}
 		return nil
 	}
 	if _, ok := m.online(); !ok {
 		return nil
 	}
-	m.picker = &picker{kind: pickArchive, title: "「" + name + "」をアーカイブしますか？（Asana で元に戻せます）",
-		items: []pickerItem{{label: "やめる"}, {label: "アーカイブする", value: project}}}
+	m.picker = &picker{kind: pickArchive, title: tArchiveAskAsana.F(l, name), items: items}
 	return nil
 }
 
@@ -372,14 +371,14 @@ func (m *Model) archive(project string) tea.Cmd {
 	if project == "" {
 		return nil
 	}
-	name := m.currentScope().name
+	name, l := m.currentScope().name, m.lang
 	if app.LocalOnly(project) { // on this computer: offline too
 		online := m.deps.App.Online(m.deps.Now, nil)
 		return func() tea.Msg {
 			if _, err := online.ArchiveProject(m.ctx, project, true); err != nil {
 				return projectDoneMsg{err: err}
 			}
-			return projectDoneMsg{status: "アーカイブしました: " + termsafe.String(name), toMyTasks: true}
+			return projectDoneMsg{status: tArchived.F(l, termsafe.String(name)), toMyTasks: true}
 		}
 	}
 	online, ok := m.onlineWrites()
@@ -390,7 +389,7 @@ func (m *Model) archive(project string) tea.Cmd {
 		if _, err := online.ArchiveProject(m.ctx, project, true); err != nil {
 			return projectDoneMsg{err: err}
 		}
-		return projectDoneMsg{status: "アーカイブしました: " + name, toMyTasks: true}
+		return projectDoneMsg{status: tArchived.F(l, name), toMyTasks: true}
 	}
 }
 
@@ -436,7 +435,7 @@ func (m *Model) showMembers(msg membersMsg) {
 		cursor = m.picker.cursor
 	}
 	p := &picker{kind: pickMembers, project: msg.project, cursor: cursor,
-		title: "メンバー（" + m.currentScope().name + "）  enter / space で追加・外す（すぐ Asana に反映）・esc で閉じる"}
+		title: tMembersTitle.F(m.lang, m.currentScope().name)}
 	for _, u := range msg.users {
 		mark := "[ ]"
 		if msg.members[u.GID] {
@@ -461,7 +460,7 @@ func (m *Model) toggleMember(project string, item pickerItem) tea.Cmd {
 			err = online.ChangeMembers(m.ctx, project, []string{item.value}, nil)
 		}
 		if err != nil {
-			return membersMsg{err: fmt.Errorf("メンバーを変更できませんでした: %w", err)}
+			return membersMsg{err: i18n.Errorf(tMembersFailed, err)}
 		}
 		return m.loadMembers(project)()
 	}

@@ -51,7 +51,7 @@ func TestAnchorRowDetailAndSidebar(t *testing.T) {
 			t.Errorf("a task with nothing on it is marked: %q", l)
 		}
 	}
-	if side := norm(strings.Join(h.sidebar(), "\n")); !strings.Contains(side, "⌂ 進み具合 1") || strings.Contains(side, anchorMissingName) {
+	if side := norm(strings.Join(h.sidebar(), "\n")); !strings.Contains(side, "⌂ 進み具合 1") || strings.Contains(side, tAnchorMissing.In(h.m.lang)) {
 		t.Errorf("sidebar:\n%s", side)
 	}
 

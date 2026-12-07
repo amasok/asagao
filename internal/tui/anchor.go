@@ -26,9 +26,6 @@ import (
 // longer in the cache (⌂ 置き場所が見つからない).
 
 const (
-	anchorProgressName = "進み具合"
-	anchorMissingName  = "置き場所が見つからない"
-	anchorMissingMark  = "(見つかりません)"
 	// detailThreadShown: the detail shows the newest comments of a thread, each cut to
 	// detailThreadLines lines (the ; screen shows them all).
 	detailThreadShown = 2
@@ -38,9 +35,16 @@ const (
 	anchorTextShown = 20
 	// anchorBarCells: the most cells of a row's ■□ bar of 進み具合.
 	anchorBarCells = 10
-	// anchorTemplate is the first line of the editor's file of a thread comment.
-	anchorTemplate = "<!-- asagao: 手元の会話の発言をマークダウンで書いて保存してください（Asana には送りません）。空のまま閉じると取り消します。 -->"
 )
+
+// dropAnchorTemplate is the text of the editor's file of a thread comment without its first
+// line (tAnchorTemplate), in whichever language it was written.
+func dropAnchorTemplate(s string) string {
+	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
+		s = strings.Replace(s, tAnchorTemplate.In(l), "", 1)
+	}
+	return strings.TrimSpace(s)
+}
 
 // --- a list row's mark ---
 
@@ -70,11 +74,11 @@ func anchorMarks(ctx context.Context, st *app.UseCases, rows []row) map[string]r
 // all), or "⌂ 会話 3" when it has only a thread, with who changed them last when that was
 // an agent or the CLI.
 func (m *Model) anchorMark(a readmodel.DeskAnchorSummary) string {
-	text := fmt.Sprintf("%s 会話 %d", markLocal, a.Comments)
+	text := tAnchorThreadMark.F(m.lang, markLocal, a.Comments)
 	if a.Subtasks > 0 {
 		text = fmt.Sprintf("%s %d/%d", markLocal, a.Done, a.Subtasks)
 	}
-	if who, _ := deskWho(&readmodel.TaskSummary{ChangedBy: a.LastBy, ChangedAt: a.LastAt}, m.deps.Now()); who != "" {
+	if who, _ := deskWho(m.lang, &readmodel.TaskSummary{ChangedBy: a.LastBy, ChangedAt: a.LastAt}, m.deps.Now()); who != "" {
 		text += " " + who
 	}
 	return text
@@ -104,7 +108,7 @@ func (m *Model) detailAnchored() *readmodel.DeskAnchored {
 // anchorHeading is the heading of a section of local-only things: ⌂, what, that they are
 // not sent, and the rest (counts, a key), in the local color.
 func (m *Model) anchorHeading(what, rest string, w int) string {
-	text := markLocal + " " + what + " — " + deskNotSent
+	text := markLocal + " " + what + " — " + tDeskNotSent.In(m.lang)
 	if rest != "" {
 		text += "  " + rest
 	}
@@ -117,7 +121,7 @@ func (m *Model) anchoredSubtasksSection(a readmodel.DeskAnchored, w int) string 
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("\n" + m.anchorHeading("手元のサブタスク", subtaskCount(a.Subtasks), w))
+	b.WriteString("\n" + m.anchorHeading(tAnchorSubtasks.In(m.lang), subtaskCount(a.Subtasks), w))
 	for _, s := range a.Subtasks {
 		b.WriteString(m.anchorSubtaskLine(s, w, false, false) + "\n")
 	}
@@ -130,9 +134,9 @@ func (m *Model) anchoredThreadSection(a readmodel.DeskAnchored, w int) string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("\n" + m.anchorHeading("手元の会話", fmt.Sprintf("%d 件   %s で開く", a.CommentsTotal, m.actionKey("local_thread")), w))
+	b.WriteString("\n" + m.anchorHeading(tAnchorThread.In(m.lang), tAnchorThreadOpen.F(m.lang, a.CommentsTotal, m.actionKey("local_thread")), w))
 	if older := a.CommentsTotal - len(a.Comments); older > 0 {
-		b.WriteString(m.st.dim.Render(fmt.Sprintf("  … 前の発言 %d 件", older)) + "\n")
+		b.WriteString(m.st.dim.Render(tAnchorOlder.F(m.lang, older)) + "\n")
 	}
 	for _, c := range a.Comments {
 		b.WriteString("  " + m.anchorCommentHeading(c, max(1, w-2), false) + "\n")
@@ -176,7 +180,7 @@ func (m *Model) anchorSubtaskLine(s readmodel.TaskSummary, w int, selected, focu
 	}
 	right := format.ThreadWho(m.lang, s.ChangedBy)
 	if at, err := time.Parse(time.RFC3339Nano, s.ChangedAt); err == nil && s.ChangedBy != desk.ByTUI {
-		right += " " + shortAgo(at, m.deps.Now())
+		right += " " + shortAgo(m.lang, at, m.deps.Now())
 	}
 	if s.NumSubtasks > 0 {
 		right = fmt.Sprintf("%s%d  ", markSubtasks, s.NumSubtasks) + right
@@ -379,37 +383,37 @@ func (m *Model) anchorItemGID(i int) string {
 func (m *Model) anchorSelectedGID() string { return m.anchorItemGID(m.anchorView.cursor) }
 
 func (m *Model) anchorTitle() string {
-	v := &m.anchorView
-	title := markLocal + " " + v.name + " の手元 — " + deskNotSent
+	v, l := &m.anchorView, m.lang
+	name := v.name
 	if v.loaded && !v.found {
-		title = markLocal + " " + v.name + " " + anchorMissingMark + " の手元 — " + deskNotSent
+		name += " " + tAnchorMissingMark.In(l)
 	}
-	return title
+	return markLocal + " " + tAnchorTitle.F(l, name) + " — " + tDeskNotSent.In(l)
 }
 
 // anchorLines are the lines of the ; screen in w columns, and the line each item starts on.
 func (m *Model) anchorLines(w int) ([]string, []int) {
-	v := &m.anchorView
+	v, l := &m.anchorView, m.lang
 	var lines []string
 	var at []int
 	if v.err != "" {
 		lines = append(lines, m.st.errorText.Render(v.err))
 	}
 	if !v.loaded {
-		return append(lines, m.st.dim.Render("読み込んでいます…")), nil
+		return append(lines, m.st.dim.Render(tLoading.In(l))), nil
 	}
 	d := v.data
-	lines = append(lines, m.st.sectionHeader.Render("手元のサブタスク "+subtaskCount(d.Subtasks)))
+	lines = append(lines, m.st.sectionHeader.Render(tAnchorSubtasksHead.F(l, subtaskCount(d.Subtasks))))
 	if len(d.Subtasks) == 0 {
-		lines = append(lines, m.st.dim.Render("  （まだありません。a で足します）"))
+		lines = append(lines, m.st.dim.Render(tAnchorNoSubtasks.In(l)))
 	}
 	for i, s := range d.Subtasks {
 		at = append(at, len(lines))
 		lines = append(lines, m.anchorSubtaskLine(s, w, i == v.cursor, true))
 	}
-	lines = append(lines, "", m.st.sectionHeader.Render(fmt.Sprintf("会話 %d 件", d.CommentsTotal)))
+	lines = append(lines, "", m.st.sectionHeader.Render(tAnchorThreadHead.N(l, d.CommentsTotal, d.CommentsTotal)))
 	if len(d.Comments) == 0 {
-		lines = append(lines, m.st.dim.Render("  （まだありません。c で書きます）"))
+		lines = append(lines, m.st.dim.Render(tAnchorNoThread.In(l)))
 	}
 	for i, c := range d.Comments {
 		at = append(at, len(lines))
@@ -424,7 +428,7 @@ func (m *Model) anchorLines(w int) ([]string, []int) {
 			lines = append(lines, "  "+l)
 		}
 		if more {
-			lines = append(lines, "  "+m.st.dim.Render(desk.TextBar+" … 続きがあります（enter で全文）"))
+			lines = append(lines, "  "+m.st.dim.Render(desk.TextBar+tAnchorMore.In(l)))
 		}
 	}
 	return lines, at
@@ -569,7 +573,7 @@ type commentSendAskMsg struct {
 func (m *Model) startCommentSend(c readmodel.DeskCommentRow) tea.Cmd {
 	switch c.SendState() {
 	case readmodel.CommentSending, readmodel.CommentSent, readmodel.CommentMaybe:
-		m.status = "この発言は " + format.ThreadSent(m.lang, c.SendState(), c.SentAt, c.SentBy, m.deps.Now().Location())
+		m.status = tAnchorCommentIs.F(m.lang, format.ThreadSent(m.lang, c.SendState(), c.SentAt, c.SentBy, m.deps.Now().Location()))
 		return nil
 	}
 	d := m.deps.App.Desk(m.deps.Now)
@@ -586,10 +590,10 @@ const commentSendShown = 8
 // 直してから送る (the editor, then the user's new comment is asked about).
 func (m *Model) showCommentSend(msg commentSendAskMsg) {
 	if msg.err != nil {
-		m.status = "エラー: " + errText(msg.err)
+		m.status = tWriteError.F(m.lang, errText(msg.err))
 		return
 	}
-	pv := msg.pv
+	pv, l := msg.pv, m.lang
 	where := termsafe.String(pv.TaskName)
 	if len(pv.Projects) > 0 {
 		ps := make([]string, len(pv.Projects))
@@ -598,18 +602,18 @@ func (m *Model) showCommentSend(msg commentSendAskMsg) {
 		}
 		where += " (" + strings.Join(ps, ", ") + ")"
 	}
-	body := []string{"行き先: " + desk.OneLine(where),
-		"書いた人: " + format.ThreadWho(m.lang, pv.Author) + "   あなたのコメントとして送られ、メンバーに通知が飛びます。"}
+	body := []string{tAnchorSendTo.F(l, desk.OneLine(where)), tAnchorSendBy.F(l, format.ThreadWho(l, pv.Author))}
 	lines := format.ThreadText(pv.Text)
 	if len(lines) > commentSendShown {
 		body = append(body, lines[:commentSendShown]...)
-		body = append(body, fmt.Sprintf("（ほか %d 行は省略。全文は会話の画面で見られます）", len(lines)-commentSendShown))
+		n := len(lines) - commentSendShown
+		body = append(body, tAnchorSendCut.N(l, n, n))
 	} else {
 		body = append(body, lines...)
 	}
 	m.picker = &picker{kind: pickAnchor, anchor: &anchorChoice{op: anchorOpSend, gid: pv.GID, name: pv.TaskName, send: pv},
-		title: "Asana のコメントとして送りますか？", body: body,
-		items: []pickerItem{{label: "やめる"}, {label: "送る", value: anchorSendNow}, {label: "直してから送る", value: anchorSendEdit}}}
+		title: tAnchorSendAsk.In(l), body: body,
+		items: []pickerItem{{label: tPickCancel.In(l)}, {label: tAnchorSend.In(l), value: anchorSendNow}, {label: tAnchorSendEdited.In(l), value: anchorSendEdit}}}
 }
 
 const (
@@ -620,15 +624,15 @@ const (
 // sendComment sends the comment of preview pv, as the user confirmed it.
 func (m *Model) sendComment(pv *app.CommentSendPreview) tea.Cmd {
 	d := m.deps.App.Desk(m.deps.Now)
-	online := m.asana() != nil
+	online, l := m.asana() != nil, m.lang
 	return func() tea.Msg {
 		if _, err := d.SendComment(m.ctx, app.CommentSendInput{GID: pv.GID, Confirm: pv.Confirm}); err != nil {
 			return writeDoneMsg{err: err}
 		}
 		if online {
-			return writeDoneMsg{status: "Asana に送ります: " + termsafe.String(pv.TaskName)}
+			return writeDoneMsg{status: tAnchorSending.F(l, termsafe.String(pv.TaskName))}
 		}
-		return writeDoneMsg{status: "次の同期で Asana に送ります: " + termsafe.String(pv.TaskName)}
+		return writeDoneMsg{status: tAnchorSendLater.F(l, termsafe.String(pv.TaskName))}
 	}
 }
 
@@ -637,11 +641,11 @@ func (m *Model) sendComment(pv *app.CommentSendPreview) tea.Cmd {
 // about as it is sent.
 func (m *Model) editToSend(pv *app.CommentSendPreview) tea.Cmd {
 	if m.deps.RunEditor == nil {
-		m.status = "エディタを起動できません"
+		m.status = tEditNoEditor.In(m.lang)
 		return nil
 	}
 	msg := anchorEditReadyMsg{gid: pv.TaskGID, send: true}
-	content := anchorTemplate + "\n\n" + pv.Text + "\n"
+	content := tAnchorTemplate.In(m.lang) + "\n\n" + pv.Text + "\n"
 	return func() tea.Msg {
 		msg.path, msg.err = writeTemp("asagao-comment-*.md", content)
 		return msg
@@ -651,38 +655,38 @@ func (m *Model) editToSend(pv *app.CommentSendPreview) tea.Cmd {
 // --- writing on the ; screen ---
 
 func (m *Model) addAnchorSubtask(g, name string) tea.Cmd {
-	d := m.deps.App.Desk(m.deps.Now)
+	d, l := m.deps.App.Desk(m.deps.Now), m.lang
 	m.anchorView.follow = false
 	return func() tea.Msg {
 		if _, err := d.CreateTask(m.ctx, desk.NewTask{Name: name, ParentGID: g}); err != nil {
 			return writeDoneMsg{err: err}
 		}
-		return writeDoneMsg{status: "手元のサブタスクを足しました（Asana には送りません）: " + name}
+		return writeDoneMsg{status: tAnchorSubtaskAdded.F(l, name)}
 	}
 }
 
 func (m *Model) addAnchorComment(g, text string) tea.Cmd {
-	d := m.deps.App.Desk(m.deps.Now)
+	d, l := m.deps.App.Desk(m.deps.Now), m.lang
 	m.anchorView.follow = true // (to the new comment)
 	return func() tea.Msg {
 		if _, err := d.AddComment(m.ctx, g, text); err != nil {
 			return writeDoneMsg{err: deskKeepTyped(err, text, "asagao-comment-*.md")}
 		}
-		return writeDoneMsg{status: "手元の会話に書きました（Asana には送りません）"}
+		return writeDoneMsg{status: tAnchorCommented.In(l)}
 	}
 }
 
 func (m *Model) toggleAnchorSubtask(s readmodel.TaskSummary) tea.Cmd {
-	d := m.deps.App.Desk(m.deps.Now)
+	d, l := m.deps.App.Desk(m.deps.Now), m.lang
 	done := !s.Completed
 	return func() tea.Msg {
 		if _, err := d.UpdateTask(m.ctx, s.GID, desk.TaskChanges{Completed: &done}); err != nil {
 			return writeDoneMsg{err: err}
 		}
 		if done {
-			return writeDoneMsg{status: "完了にしました: " + s.Name}
+			return writeDoneMsg{status: tAnchorCompleted.F(l, s.Name)}
 		}
-		return writeDoneMsg{status: "未完了に戻しました: " + s.Name}
+		return writeDoneMsg{status: tAnchorReopened.F(l, s.Name)}
 	}
 }
 
@@ -704,11 +708,11 @@ type (
 
 func (m *Model) editAnchorComment(g string, c *readmodel.DeskCommentRow) tea.Cmd {
 	if m.deps.RunEditor == nil {
-		m.status = "エディタを起動できません"
+		m.status = tEditNoEditor.In(m.lang)
 		return nil
 	}
 	msg := anchorEditReadyMsg{gid: g}
-	content := anchorTemplate + "\n\n"
+	content := tAnchorTemplate.In(m.lang) + "\n\n"
 	if c != nil {
 		msg.comment, msg.original = c.GID, strings.TrimSpace(c.TextMD)
 		content += msg.original + "\n"
@@ -726,7 +730,7 @@ func (m *Model) updateAnchor(msg tea.Msg) (tea.Cmd, bool) {
 		return nil, true
 	case anchorEditReadyMsg:
 		if msg.err != nil {
-			m.status = "編集を開始できませんでした: " + msg.err.Error()
+			m.status = tAnchorEditFailed.F(m.lang, i18n.Message(m.lang, msg.err))
 			return nil, true
 		}
 		return m.deps.RunEditor(msg.path, func(err error) tea.Msg {
@@ -746,7 +750,7 @@ func (m *Model) updateAnchor(msg tea.Msg) (tea.Cmd, bool) {
 
 func (m *Model) applyAnchorEdit(msg anchorEditDoneMsg) tea.Cmd {
 	if msg.err != nil {
-		m.status = "エディタがエラーで終了しました: " + msg.err.Error()
+		m.status = tEditEditorError.F(m.lang, i18n.Message(m.lang, msg.err))
 		return nil
 	}
 	data, err := os.ReadFile(msg.path)
@@ -755,10 +759,10 @@ func (m *Model) applyAnchorEdit(msg anchorEditDoneMsg) tea.Cmd {
 		return nil
 	}
 	os.Remove(msg.path)
-	text := strings.TrimSpace(strings.Replace(string(data), anchorTemplate, "", 1))
+	text := dropAnchorTemplate(string(data))
 	switch {
 	case text == "":
-		m.status = "取り消しました"
+		m.status = tCancelled.In(m.lang)
 		return nil
 	case msg.send: // 直してから送る: the user's new comment, then the same question
 		d, g := m.deps.App.Desk(m.deps.Now), msg.gid
@@ -773,15 +777,15 @@ func (m *Model) applyAnchorEdit(msg anchorEditDoneMsg) tea.Cmd {
 	case msg.comment == "":
 		return m.addAnchorComment(msg.gid, text)
 	case text == msg.original:
-		m.status = "発言は変わっていません"
+		m.status = tAnchorUnchanged.In(m.lang)
 		return nil
 	}
-	d, g := m.deps.App.Desk(m.deps.Now), msg.comment
+	d, g, l := m.deps.App.Desk(m.deps.Now), msg.comment, m.lang
 	return func() tea.Msg {
 		if err := d.EditComment(m.ctx, g, text); err != nil {
 			return writeDoneMsg{err: deskKeepTyped(err, text, "asagao-comment-*.md")}
 		}
-		return writeDoneMsg{status: "発言を直しました"}
+		return writeDoneMsg{status: tAnchorEdited.In(l)}
 	}
 }
 
@@ -806,30 +810,31 @@ const (
 // confirmAnchorDelete asks before deleting the item selected on the ; screen.
 func (m *Model) confirmAnchorDelete() tea.Cmd {
 	s, c := m.anchorItem(m.anchorView.cursor)
+	l := m.lang
 	var ch anchorChoice
 	var what string
 	switch {
 	case s != nil:
 		ch = anchorChoice{op: anchorOpDelete, gid: s.GID, name: s.Name}
-		what = "「" + s.Name + "」"
+		what = tAnchorQuoted.F(l, s.Name)
 		if s.NumSubtasks > 0 {
-			what += "（サブタスクも一緒に）"
+			what += tAnchorWithSubtasks.In(l)
 		}
 	case c != nil && !desk.CanDeleteComment(desk.ByTUI, c.CreatedBy):
-		m.status = format.NotAuthor(m.lang, c.CreatedBy, false)
+		m.status = format.NotAuthor(l, c.CreatedBy, false)
 		return nil
 	case c != nil:
-		ch = anchorChoice{op: anchorOpDelete, gid: c.GID, name: format.ThreadWho(m.lang, c.CreatedBy) + " の発言", comment: true}
+		ch = anchorChoice{op: anchorOpDelete, gid: c.GID, name: tAnchorCommentOf.F(l, format.ThreadWho(l, c.CreatedBy)), comment: true}
 		what = ch.name + ": " + desk.CommentHead(c.TextMD)
 	default:
 		return nil
 	}
 	body := []string{what, deskDeleteKept}
 	if c != nil && c.SendState() == readmodel.CommentSent {
-		body = append(body, "Asana に送ったコメントは Asana に残ります。")
+		body = append(body, tAnchorSentStays.In(l))
 	}
-	m.picker = &picker{kind: pickAnchor, anchor: &ch, title: "消しますか？", body: body,
-		items: []pickerItem{{label: "やめる"}, {label: "消す", value: deskYes}}}
+	m.picker = &picker{kind: pickAnchor, anchor: &ch, title: tAnchorDeleteAsk.In(l), body: body,
+		items: []pickerItem{{label: tPickCancel.In(l)}, {label: tAnchorDelete.In(l), value: deskYes}}}
 	return nil
 }
 
@@ -840,7 +845,8 @@ func (m *Model) detachedNote(g string) string {
 	if err != nil || r.Task == nil || len(r.Task.DetachedFields) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("（カスタムフィールドの値 %d 件は詳細の「外れたフィールド」に残ります）", len(r.Task.DetachedFields))
+	n := len(r.Task.DetachedFields)
+	return tAnchorDetached.N(m.lang, n, n)
 }
 
 // openAnchorMove offers the local projects to move subtask s to (with its subtasks).
@@ -852,19 +858,21 @@ func (m *Model) openAnchorMove(s readmodel.TaskSummary) {
 		}
 	}
 	if len(items) == 0 {
-		m.status = "動かせる手元のプロジェクトがありません"
+		m.status = tAnchorNoLocal.In(m.lang)
 		return
 	}
 	m.picker = &picker{kind: pickAnchor, anchor: &anchorChoice{op: anchorOpMove, gid: s.GID, name: s.Name},
-		title: "「" + s.Name + "」を手元のプロジェクトに動かす", items: items}
+		title: tAnchorMoveTitle.F(m.lang, s.Name), items: items}
 }
 
 func (m *Model) handleAnchorPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 	if p.kind != pickAnchor || p.anchor == nil {
 		return nil, false
 	}
-	ch := *p.anchor
+	ch, l := *p.anchor, m.lang
 	d := m.deps.App.Desk(m.deps.Now)
+	// TODO(#184 段 10): deskActivityName in the display language
+	activity := markLocal + " " + deskActivityName
 	switch ch.op {
 	case anchorOpSend:
 		switch item.value {
@@ -880,7 +888,7 @@ func (m *Model) handleAnchorPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 			if err := d.MoveTask(m.ctx, ch.gid, project, "", model.Position{}); err != nil {
 				return writeDoneMsg{err: err}
 			}
-			return writeDoneMsg{status: "手元のプロジェクトに動かしました: " + ch.name + m.detachedNote(ch.gid)}
+			return writeDoneMsg{status: tAnchorMoved.F(l, ch.name, m.detachedNote(ch.gid))}
 		}, true
 	case anchorOpDelete:
 		if item.value != deskYes {
@@ -896,7 +904,7 @@ func (m *Model) handleAnchorPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 			if err != nil {
 				return writeDoneMsg{err: deskDeleteErr(err)}
 			}
-			return writeDoneMsg{status: "消しました: " + ch.name + "（「" + markLocal + " " + deskActivityName + "」から戻せます）"}
+			return writeDoneMsg{status: tAnchorDeleted.F(l, ch.name, activity)}
 		}, true
 	case anchorOpDeleteAll:
 		if item.value != deskYes {
@@ -908,7 +916,7 @@ func (m *Model) handleAnchorPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 			if _, err := d.DeleteAnchored(m.ctx, ch.gid); err != nil {
 				return writeDoneMsg{err: deskDeleteErr(err)}
 			}
-			return writeDoneMsg{status: "消しました: " + ch.name + " の手元のサブタスクと会話（「" + markLocal + " " + deskActivityName + "」からまとめて戻せます）"}
+			return writeDoneMsg{status: tAnchorDeletedAll.F(l, ch.name, activity)}
 		}, true
 	}
 	return nil, true
@@ -933,18 +941,18 @@ func (m *Model) anchorScopes() []scope {
 	}
 	var out []scope
 	if found > 0 {
-		out = append(out, scope{kind: scopeDeskProgress, name: anchorProgressName, open: open})
+		out = append(out, scope{kind: scopeDeskProgress, name: tAnchorProgress.In(m.lang), open: open})
 	}
 	if missing > 0 {
-		out = append(out, scope{kind: scopeDeskMissing, name: anchorMissingName, open: missing})
+		out = append(out, scope{kind: scopeDeskMissing, name: tAnchorMissing.In(m.lang), open: missing})
 	}
 	return out
 }
 
 // anchorRows are the rows of 進み具合 (the tasks in the cache, as filter says: the
 // incomplete ones by default) or of 見つからない (the others): each task, newest change
-// first, with its newest comment under it.
-func anchorRows(ctx context.Context, st *app.UseCases, missing bool, filter filterMode) ([]row, error) {
+// first, with its newest comment under it. Its note (none) is in l.
+func anchorRows(ctx context.Context, l i18n.Lang, st *app.UseCases, missing bool, filter filterMode) ([]row, error) {
 	as, err := st.Query().AnchorSummaries(ctx)
 	if err != nil {
 		return nil, err
@@ -964,12 +972,12 @@ func anchorRows(ctx context.Context, st *app.UseCases, missing bool, filter filt
 		}
 	}
 	if len(rows) == 0 {
-		note := "まだありません（AI が Asana のタスクに手元のサブタスクや会話を書くと、ここに出ます）"
+		note := tAnchorNoneYet.In(l)
 		switch {
 		case missing:
-			note = "ありません"
+			note = tAnchorNone.In(l)
 		case filter != filterAll && len(as) > 0:
-			note = "「" + filter.Label(i18n.Ja) + "」のものはありません（f で絞り込みを変えます）"
+			note = tAnchorNoneIn.F(l, filter.Label(l))
 		}
 		return []row{{header: note, note: true}}, nil
 	}
@@ -986,9 +994,9 @@ func (m *Model) anchorListTitle() string {
 	}
 	switch m.currentScope().kind {
 	case scopeDeskProgress:
-		return fmt.Sprintf("%s %s — 手元のサブタスクと会話のある Asana のタスク (%d)", markLocal, anchorProgressName, n)
+		return tAnchorListTitle.F(m.lang, markLocal, tAnchorProgress.In(m.lang), n)
 	case scopeDeskMissing:
-		return fmt.Sprintf("%s %s — キャッシュに無い Asana のタスクの手元のもの (%d)", markLocal, anchorMissingName, n)
+		return tAnchorMissingTitle.F(m.lang, markLocal, tAnchorMissing.In(m.lang), n)
 	}
 	return ""
 }
@@ -1016,10 +1024,10 @@ func (m *Model) selectedAnchorRow() *readmodel.DeskAnchorSummary {
 	return nil
 }
 
-// anchorBar is a row's "■■□□ 2/4" (its local subtasks), or "会話 3" without any.
-func anchorBar(a readmodel.DeskAnchorSummary) string {
+// anchorBar is a row's "■■□□ 2/4" (its local subtasks), or "会話 3" without any (in l).
+func anchorBar(l i18n.Lang, a readmodel.DeskAnchorSummary) string {
 	if a.Subtasks == 0 {
-		return fmt.Sprintf("会話 %d", a.Comments)
+		return tAnchorBarThread.F(l, a.Comments)
 	}
 	cells := min(a.Subtasks, anchorBarCells)
 	filled := (a.Done*cells + a.Subtasks/2) / a.Subtasks
@@ -1042,13 +1050,13 @@ func (m *Model) anchorLine(r row, w int, selected bool) string {
 	}
 	name := a.Name
 	if !a.Found {
-		name += " " + anchorMissingMark
+		name += " " + tAnchorMissingMark.In(m.lang)
 	}
 	who := format.ThreadWho(m.lang, a.LastBy)
 	if at, err := time.Parse(time.RFC3339Nano, a.LastAt); err == nil {
-		who += " " + shortAgo(at, m.deps.Now())
+		who += " " + shortAgo(m.lang, at, m.deps.Now())
 	}
-	right := anchorBar(*a) + "  " + who
+	right := anchorBar(m.lang, *a) + "  " + who
 	if a.Project != "" {
 		right = a.Project + "  " + right
 	}
@@ -1097,10 +1105,11 @@ func (m *Model) showAnchorDeleteAll(msg anchorDeleteAskMsg) {
 		ch.comments = append(ch.comments, c.GID)
 	}
 	if len(ch.subtasks)+len(ch.comments) == 0 {
-		m.status = "消すものはありません"
+		m.status = tAnchorNothing.In(m.lang)
 		return
 	}
-	what := fmt.Sprintf("「%s」の手元のサブタスク %d 件と会話の発言 %d 件", msg.data.Name, len(ch.subtasks), len(ch.comments))
-	m.picker = &picker{kind: pickAnchor, anchor: &ch, title: "まとめて消しますか？", body: []string{what, deskDeleteKept},
-		items: []pickerItem{{label: "やめる"}, {label: "消す", value: deskYes}}}
+	l := m.lang
+	what := tAnchorDeleteWhat.F(l, msg.data.Name, len(ch.subtasks), len(ch.comments))
+	m.picker = &picker{kind: pickAnchor, anchor: &ch, title: tAnchorDeleteAll.In(l), body: []string{what, deskDeleteKept},
+		items: []pickerItem{{label: tPickCancel.In(l)}, {label: tAnchorDelete.In(l), value: deskYes}}}
 }

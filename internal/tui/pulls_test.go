@@ -194,7 +194,7 @@ func TestTaskPullsWithoutGitHub(t *testing.T) {
 func TestGitHubLoginSaidOnce(t *testing.T) {
 	h := newHarness(t, 140, 30)
 	res := readmodel.SyncResult{Providers: []readmodel.PlaceSyncResult{{Place: "github", Error: "x", LoginProblem: true}}}
-	if got := h.m.githubLoginStatus(res); got != githubLoginAgain {
+	if got := h.m.githubLoginStatus(res); got != tGitHubLoginAgain.F(h.m.lang, "asagao auth login --provider github") {
 		t.Fatalf("first = %q", got)
 	}
 	if got := h.m.githubLoginStatus(res); got != "" {

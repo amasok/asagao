@@ -182,7 +182,7 @@ func (m *Model) updateGoals(msg tea.Msg) (tea.Cmd, bool) {
 		}
 		g.list, g.pfs, g.pfsFetched = msg.list, msg.pfs, msg.pfsAt
 		if msg.fetch != nil {
-			g.note = "Asana から取れなかったため、キャッシュの内容です: " + msg.fetch.Error()
+			g.note = tGoalCached.F(m.lang, i18n.Message(m.lang, msg.fetch))
 		}
 		g.cursor = clamp(g.cursor, 0, max(0, m.goalRows()-1))
 		return nil, true
@@ -200,7 +200,7 @@ func (m *Model) updateGoals(msg tea.Msg) (tea.Cmd, bool) {
 		}
 		g.goal, g.pf = msg.goal, msg.pf
 		if msg.fetch != nil {
-			g.note = "Asana から取れなかったため、キャッシュの内容です: " + msg.fetch.Error()
+			g.note = tGoalCached.F(m.lang, i18n.Message(m.lang, msg.fetch))
 		}
 		g.cursor = clamp(g.cursor, 0, max(0, m.goalRows()-1))
 		return nil, true
@@ -331,7 +331,7 @@ func (m *Model) openGoalRow() tea.Cmd {
 				return m.moveScope(i - m.scopeCursor)
 			}
 		}
-		m.status = "プロジェクト「" + name + "」は同期していません"
+		m.status = tGoalNotSynced.F(m.lang, name)
 	case "task":
 		m.closeOverlay(overlayGoals)
 		return m.openTaskDetail(gid)
@@ -376,79 +376,80 @@ func (m *Model) renderGoals(w, h int) string {
 		}
 		lines = append(lines, s)
 	}
-	field := func(label, v string) {
+	l := m.lang
+	field := func(label i18n.Text, v string) {
 		if v != "" {
-			lines = append(lines, m.st.dim.Render(label+": ")+v)
+			lines = append(lines, m.st.dim.Render(label.In(l)+": ")+v)
 		}
 	}
 	switch {
 	case g.goal != nil:
 		d := g.goal
-		title = "ゴール（" + d.Name + "）"
-		lines = append(lines, m.st.dim.Render("j/k 選ぶ  enter 開く（サブゴール・ポートフォリオ・タスク・プロジェクトへ）  r 取り直す  esc 戻る"), "")
-		field("ステータス", m.goalBadge(d.Status))
+		title = tGoalTitle.F(l, d.Name)
+		lines = append(lines, m.st.dim.Render(tGoalKeys.In(l)), "")
+		field(tGoalStatus, m.goalBadge(d.Status))
 		if d.Metric != nil {
-			field("進み具合", metricBar(m.lang, d.Metric, max(10, min(30, w-30))))
+			field(tLabelProgress, metricBar(l, d.Metric, max(10, min(30, w-30))))
 		}
 		if d.TimePeriod != nil {
-			field("期間", d.TimePeriod.DisplayName)
+			field(tLabelPeriod, d.TimePeriod.DisplayName)
 		}
 		if d.StartOn != "" || d.DueOn != "" {
-			field("日付", strings.TrimSpace(d.StartOn+" 〜 "+d.DueOn))
+			field(tGoalDates, strings.TrimSpace(tSpan.F(l, d.StartOn, d.DueOn)))
 		}
 		if d.Owner != nil {
-			field("オーナー", d.Owner.Name)
+			field(tLabelOwner, d.Owner.Name)
 		}
 		if d.WorkspaceLevel {
-			field("範囲", "ワークスペース全体")
+			field(tGoalScope, tGoalWorkspace.In(l))
 		} else {
-			field("チーム", d.TeamName)
+			field(tLabelTeam, d.TeamName)
 		}
 		if notes := m.markdown(textMarkdown(d.HTMLNotes, d.Notes), max(10, w-6)); notes != "" {
-			lines = append(lines, "", m.st.headerScope.Render("説明"))
+			lines = append(lines, "", m.st.headerScope.Render(tLabelNotes.In(l)))
 			lines = append(lines, strings.Split(notes, "\n")...)
 		}
-		lines = append(lines, "", m.st.headerScope.Render("支えているもの"))
+		lines = append(lines, "", m.st.headerScope.Render(tGoalSupporting.In(l)))
 		switch {
 		case d.FetchedAt == "":
-			lines = append(lines, m.st.dim.Render("（オンラインのときに取得します）"))
+			lines = append(lines, m.st.dim.Render(tFetchOnline.In(l)))
 		case len(d.Supporting) == 0:
-			lines = append(lines, m.st.dim.Render("（ありません）"))
+			lines = append(lines, m.st.dim.Render(tGoalNone.In(l)))
 		}
 		for i, s := range d.Supporting {
-			row(i, supportKind(s.Type)+"  "+s.Name)
+			row(i, supportKind(l, s.Type)+"  "+s.Name)
 		}
 	case g.pf != nil:
 		p := g.pf
-		title = "ポートフォリオ（" + p.Name + "）"
-		lines = append(lines, m.st.dim.Render("j/k 選ぶ  enter 開く（プロジェクトへ移る・ポートフォリオを開く）  r 取り直す  esc 戻る"), "")
+		title = tPortfolioTitle.F(l, p.Name)
+		lines = append(lines, m.st.dim.Render(tPortfolioKeys.In(l)), "")
 		if p.Status != nil {
-			field("最新のステータス", m.statusBadge(p.Status.StatusType)+" "+p.Status.Title)
+			field(tLabelLatestStatus, m.statusBadge(p.Status.StatusType)+" "+p.Status.Title)
 		}
 		if p.Owner != nil {
-			field("オーナー", p.Owner.Name)
+			field(tLabelOwner, p.Owner.Name)
 		}
 		if p.StartOn != "" || p.DueOn != "" {
-			field("期間", strings.TrimSpace(p.StartOn+" 〜 "+p.DueOn))
+			field(tLabelPeriod, strings.TrimSpace(tSpan.F(l, p.StartOn, p.DueOn)))
 		}
 		lines = append(lines, "")
 		switch {
 		case p.FetchedAt == "":
-			lines = append(lines, m.st.dim.Render("（中身はオンラインのときに取得します）"))
+			lines = append(lines, m.st.dim.Render(tPortfolioOnline.In(l)))
 		case len(p.Items) == 0:
-			lines = append(lines, m.st.dim.Render("（中身はありません）"))
+			lines = append(lines, m.st.dim.Render(tPortfolioEmpty.In(l)))
 		}
 		for i, it := range p.Items {
-			s := supportKind(it.Type) + "  "
+			s := supportKind(l, it.Type) + "  "
 			if it.Status != nil {
 				s += m.statusBadge(it.Status.StatusType) + " "
 			}
 			s += it.Name
 			if it.Archived {
-				s += m.st.dim.Render("（アーカイブ済み）")
+				s += m.st.dim.Render(tPortfolioArchived.In(l))
 			}
 			if it.DueOn != "" {
-				s += m.st.dim.Render("  期日 " + it.DueOn)
+				s += m.st.dim.Render(tDueOn.F(l, it.DueOn))
 			}
 			if it.Owner != nil {
 				s += m.st.dim.Render("  " + it.Owner.Name)
@@ -456,23 +457,23 @@ func (m *Model) renderGoals(w, h int) string {
 			row(i, s)
 		}
 	case g.detailOpen():
-		title = "ゴール・ポートフォリオ"
-		lines = append(lines, m.st.dim.Render("esc 戻る"), "")
+		title = tGoalsLoading.In(l)
+		lines = append(lines, m.st.dim.Render(tGoalsBack.In(l)), "")
 		if g.note == "" {
-			lines = append(lines, m.st.dim.Render("読み込んでいます…"))
+			lines = append(lines, m.st.dim.Render(tLoading.In(l)))
 		}
 	case g.portfolios:
-		title = "ポートフォリオ（自分がオーナーのもの）"
-		help := "j/k 選ぶ  enter 開く  r 取り直す  esc 閉じる"
+		title = tPortfoliosTitle.In(l)
+		help := tPortfoliosKeys.In(l)
 		if m.planOK(plan.Goals) {
-			help = "j/k 選ぶ  enter 開く  tab ゴール  r 取り直す  esc 閉じる"
+			help = tPortfoliosKeysTab.In(l)
 		}
 		lines = append(lines, m.st.dim.Render(help), "")
 		if len(g.pfs) == 0 && g.note == "" {
 			if g.pfsFetched == "" {
-				lines = append(lines, m.st.dim.Render("（オンラインのときに取得します）"))
+				lines = append(lines, m.st.dim.Render(tFetchOnline.In(l)))
 			} else {
-				lines = append(lines, m.st.dim.Render("（ポートフォリオはありません。Asana の API では自分がオーナーのものだけが見えます）"))
+				lines = append(lines, m.st.dim.Render(tPortfoliosNone.In(l)))
 			}
 		}
 		for i, p := range g.pfs {
@@ -482,31 +483,31 @@ func (m *Model) renderGoals(w, h int) string {
 			}
 			s += p.Name
 			if p.DueOn != "" {
-				s += m.st.dim.Render("  期日 " + p.DueOn)
+				s += m.st.dim.Render(tDueOn.F(l, p.DueOn))
 			}
 			row(i, s)
 		}
 	default:
-		title = "ゴール"
+		title = tGoalsTitle.In(l)
 		if g.current {
-			title = "ゴール（今日を含む期間）"
+			title = tGoalsTitleCurrent.In(l)
 		}
-		help := "j/k 選ぶ  enter 開く  c 今の期間だけ / すべて  r 取り直す  esc 閉じる"
+		help := tGoalsKeys.In(l)
 		if m.planOK(plan.Portfolios) {
-			help = "j/k 選ぶ  enter 開く  c 今の期間だけ / すべて  tab ポートフォリオ  r 取り直す  esc 閉じる"
+			help = tGoalsKeysTab.In(l)
 		}
 		lines = append(lines, m.st.dim.Render(help), "")
 		if g.list == nil {
 			if g.note == "" {
-				lines = append(lines, m.st.dim.Render("読み込んでいます…"))
+				lines = append(lines, m.st.dim.Render(tLoading.In(l)))
 			}
 			break
 		}
 		if len(g.list.Goals) == 0 && g.note == "" {
 			if g.list.FetchedAt == "" {
-				lines = append(lines, m.st.dim.Render("（オンラインのときに取得します）"))
+				lines = append(lines, m.st.dim.Render(tFetchOnline.In(l)))
 			} else {
-				lines = append(lines, m.st.dim.Render("（ゴールはありません）"))
+				lines = append(lines, m.st.dim.Render(tGoalsNone.In(l)))
 			}
 		}
 		barW := max(6, min(12, w/8))
@@ -543,17 +544,17 @@ func (m *Model) renderGoals(w, h int) string {
 	return m.pane(title, lines[g.offset:], w, h, true)
 }
 
-// supportKind names the kind of a goal's supporting work or a portfolio's item.
-func supportKind(t string) string {
+// supportKind names the kind of a goal's supporting work or a portfolio's item, in l.
+func supportKind(l i18n.Lang, t string) string {
 	switch t {
 	case "goal":
-		return "サブゴール"
+		return tKindSubgoal.In(l)
 	case "project":
-		return "プロジェクト"
+		return tKindProject.In(l)
 	case "portfolio":
-		return "ポートフォリオ"
+		return tKindPortfolio.In(l)
 	case "task":
-		return "タスク"
+		return tKindTask.In(l)
 	}
 	return t
 }
