@@ -5,6 +5,7 @@ Claude Code などの MCP クライアントから、ローカルストアの検
 ```sh
 claude mcp add asana -- asagao mcp               # 読み書き
 claude mcp add asana -- asagao mcp --read-only   # 読み取りだけ
+claude mcp add -s user asana -- asagao mcp --require-confirm   # カスタムフィールドとコメントに確認札を必須にする
 ```
 
 Docker Sandboxes の中の Claude Code から使うときは、[下の手順](#docker-sandboxessbxの中の-claude-code-から使う)で登録します。
@@ -69,10 +70,10 @@ flowchart LR
 | `move_task` | 別のセクションへ移動・セクションの中で並べ替え（`insert_before` / `insert_after`）。手元のタスクは手元のプロジェクトの中で動かす（`project` だけなら先頭のセクションへ） |
 | `set_parent` | 親タスクを付け替える / 親から外す（手元のタスクは手元のタスクどうしだけ） |
 | `delete_task` | タスクをサブタスクごと削除（`dry_run` で消えるものを確かめられる）。手元のタスクはすぐ消え、利用者が TUI から戻せる |
-| `add_comment` | コメント（マークダウン）。Asana のタスクに手元の会話があれば、`note` で `add_local_comment` を案内する |
+| `add_comment` | コメント（マークダウン）。Asana のタスクに手元の会話があれば、`note` で `add_local_comment` を案内する。`dry_run` で送る本文・リンク・メンションと確認札を返し、`confirm` で確かめた中身のときだけ書く |
 | `add_local_comment` | Asana のタスクの手元の会話に書く（Asana に送らず、だれにも通知しない。[手元のサブタスクと会話](#asana-のタスクに付ける手元のサブタスクと会話)） |
 | `send_comment_to_asana` | 手元の会話の自分の発言を、その Asana のタスクのコメントとして送る。利用者に頼まれたときだけ、先に `dry_run` で見せ、返った `confirm` を付けて送る（[下の説明](#send_comment_to_asana)） |
-| `update_comment` / `delete_comment` | 自分のコメントを書き直す / 削除する（`get_task` のコメントの `mine` が true のもの） |
+| `update_comment` / `delete_comment` | 自分のコメントを書き直す / 削除する（`get_task` のコメントの `mine` が true のもの）。`dry_run`・`confirm` は `add_comment` と同じ |
 | `rename_section` | セクションの名前を変更 |
 | `create_section` / `move_section` / `delete_section` | セクションを作成 / 並べ替え / 削除（手元のプロジェクトにも使える） |
 | `create_project` / `update_project` | プロジェクトを作る（`team`。`local_only: true` で手元のプロジェクト、オフラインでも可） / 説明・オーナー・日付・色を変える（オフラインでも積む。開始日 `start_on` は有料プランの機能で、402 のあと 24 時間は断る。送ったあとの 402 では開始日だけを外して残りを送る）、アーカイブ・メンバー（オンラインのみ）。手元のプロジェクトは `name`・`notes`・`color`・`archived` |
@@ -110,6 +111,7 @@ flowchart LR
 - **`confirm` 付きの呼び出し**: 前か後が `dry_run` のときと違えば（誰かが変えた・引数が違う）、何も書かずに「confirm does not match … call dry_run again」で断ります。書けたら今と同じに送ります。送る直前に読んだ Asana の値が確かめた前と違えば、送らずに捨てて記録し、`sent: false`・`discarded`（`reason` が「確かめたあとで Asana の「…」が「…」に変わっていたので送りませんでした」）・`note` が「not sent: the value in Asana changed after the dry run. Call dry_run again」になります。オフラインなら積むだけで、次の同期で同じように比べます。
 - 断る組み合わせ: `dry_run` と `confirm` の両方、空の `confirm`（`""`・空白だけ）、`dry_run`・`confirm` とほかの引数（`name`・`completed` など。`custom_fields`・`append_custom_fields`・`append_separator`・`add_missing_options` だけと一緒に使えます）、GitHub の Item（`gh:PVTI_…`）への `dry_run`・`confirm`・`append_custom_fields`。
 - 確認札は前と後とタスク・アカウントから計算するハッシュ（20 字）で、期限はなく、サーバーにもストアにも置きません。利用者が承認した証ではありません（[考え方](agents.md#カスタムフィールドに追記する前と後を確かめてから書く)）。`send_to_github` の札（乱数・10 分で切れる・必須）とは意味が違います。
+- **必須にする**: `asagao mcp --require-confirm` か設定 `[write] require_confirm = true` のとき、Asana のタスクの `custom_fields`・`append_custom_fields` と、Asana のコメント（`add_comment`・`update_comment`・`delete_comment`）は、札なしの呼び出しを何も書かずに断ります。`update_task` で項目とほかの引数を一緒に渡すと、ほかの引数も書きません。対象と対象外は [確認札を必須にする](agents.md#確認札を必須にするwrite-require_confirm) にあります。
 
 ## 手元のタスク
 
@@ -389,6 +391,16 @@ Asana tasks from a local cache that asagao keeps in sync.
   Prompts standup, triage_overdue and weekly_review are the routine requests.
 ```
 
+確認札が必須のとき（`--require-confirm` か設定 `[write] require_confirm`。起動したときの値で決まる）は、上の箇条の終わりに次の段落が足され、`update_task`・`add_comment`・`update_comment`・`delete_comment` の説明にも必須の一言が付きます。
+
+```text
+- This server requires a confirm token for the custom fields of Asana tasks (update_task's custom_fields and append_custom_fields)
+  and for comments on Asana (add_comment, update_comment, delete_comment): always call with dry_run: true first, show the user
+  what it returns, then call again with the same arguments and its confirm. Pass custom fields to update_task in a call of their
+  own. The token is a hash of the changes, not a proof that the user saw or approved them. Local-only tasks and comments and
+  GitHub items need none.
+```
+
 ## 許可の設定（Claude Code）
 
 Claude Code の許可はツール名ごとなので、「手元への書き込みだけ確認なしで許す」はツール名だけでは書けません（`update_task` は手元にも Asana にも効くため）。そこで、判定を asagao の中に置き、Claude Code の PreToolUse フックから呼びます。
@@ -416,6 +428,7 @@ Claude Code の許可はツール名ごとなので、「手元への書き込�
 |---|---|
 | `create_task` | `local_only` が true、または `parent` が `desk:` で始まる |
 | `update_task`・`delete_task`・`add_comment`・`update_comment`・`delete_comment` | `gid` が `desk:` で始まる（Asana のタスクへの `add_comment` は Asana に送るので許可しない） |
+| `update_task`・`add_comment`・`update_comment`・`delete_comment`（Asana のものにも） | `dry_run` が JSON の真偽値の `true` で、`confirm` が無い（何も書かない。文字列の `"true"`・キーの重なった入力は許可しない） |
 | `add_local_comment`・`get_local_thread` | いつも許可（手元の会話だけを読み書きする） |
 | `move_task` | `gid` が `desk:` で始まり、`project`・`section` が無いか `desk:` で始まる |
 | `set_parent` | `gid` が `desk:` で始まり、`parent` が `desk:` で始まるか空（親から外す） |

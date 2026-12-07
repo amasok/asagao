@@ -461,7 +461,7 @@ When saved, the status line shows before and after (for both setting and appendi
 「PR」: https://github.com/o/r/pull/1 → https://github.com/o/r/pull/1 https://github.com/o/r/pull/2
 ```
 
-Writes from the TUI do not use confirm tokens (because you see "before" on the screen). When setting a value disagrees with Asana at sending, it becomes a conflict as before, and you choose which to keep. Appending does not become a conflict; the text is added again to Asana's value at sending (so the value that goes into Asana can differ from "after" on the status line).
+Writes from the TUI do not use confirm tokens (because you see "before" on the screen). The setting `[write] require_confirm` does not apply to the TUI either ([Require the confirm token](agents.md#require-the-confirm-token-write-require_confirm)). When setting a value disagrees with Asana at sending, it becomes a conflict as before, and you choose which to keep. Appending does not become a conflict; the text is added again to Asana's value at sending (so the value that goes into Asana can differ from "after" on the status line).
 
 #### Attachments
 

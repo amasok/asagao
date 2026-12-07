@@ -149,11 +149,61 @@ asagao task field <gid> 優先度 高 --confirm <確認札>     # 前と後が�
 
 - 確かめたあとで Asana の値が変わっていれば、送らずに捨てます（CLI は終了コード 1、MCP は `sent: false` と `discarded`）。`--dry-run` からやり直してください。
 - **確認札は、利用者が承認した証ではありません。** 前と後から計算するハッシュで、エージェントは利用者に見せずに使うこともできます。守るのは「確かめた前のままなら書く」ことだけです。利用者の確認が要るなら、`--dry-run` の結果を見せて答えを待ってから `--confirm` を付けてください。`send_to_github`・`task send --github-project` の札（乱数・期限付き・必須）とは意味が違います。
-- 札は任意です。札なしの書き込みは今のまま書け、送るときに Asana と食い違えばふつうの競合になります。
+- 札はふだんは任意です。札なしの書き込みは今のまま書け、送るときに Asana と食い違えばふつうの競合になります。設定で必須にもできます（[確認札を必須にする](#確認札を必須にするwrite-require_confirm)）。
 - 札は前・後・タスク・アカウントから計算するので、期限はなく、サーバーにもストアにも置きません。確かめる呼び出しと書く呼び出しが別のプロセスでも使えます。
 - 追記は、送る直前に Asana の値を読み、その値に足します（読んでから送るまでにほかの人が足したものを消しません）。半角空白で区切って足し（`--separator newline`・`append_separator: "newline"` なら改行で区切って、1 行に 1 つずつ）、すでにある文字列なら何もしません（空白と改行のどちらで区切られていても、あるとみなします）。
 
 引数の細かい決まりは [CLI の task field](cli.md#追記と確認札task-field) と [MCP の update_task](mcp.md#カスタムフィールドの追記と確認札) にあります。TUI では詳細のフィールドの行で `+` を押します（[TUI](tui.md#カスタムフィールド)）。
+
+## 確認札を必須にする（`[write] require_confirm`）
+
+エージェントが Asana のカスタムフィールドとコメントを、`--dry-run`（`dry_run`）を通さずに書けないようにします。
+
+```toml
+# ~/.config/asagao/config.toml
+[write]
+require_confirm = true   # CLI と MCP の両方が、書き込みのたびに読み直す
+```
+
+```sh
+claude mcp add -s user asana -- asagao mcp --require-confirm   # その MCP サーバーだけ必須にする
+```
+
+```mermaid
+sequenceDiagram
+    participant U as 利用者
+    participant A as エージェント
+    participant G as asagao
+    A->>G: 札なしで書く
+    G-->>A: 断る（何も書かない）
+    A->>G: --dry-run / dry_run: true
+    G-->>A: 前・後・確認札
+    A->>U: 前と後を見せる
+    U-->>A: よい
+    A->>G: 同じ引数 + --confirm / confirm
+    G-->>A: 前と後がそのままなら書く
+```
+
+| 必須の対象 | CLI | MCP |
+|---|---|---|
+| Asana のタスクのカスタムフィールド（値・消す・選択肢を足す・追記） | `task field` | `update_task` の `custom_fields`・`append_custom_fields`（ほかの引数と一緒なら全部断る） |
+| Asana のコメント | `comment add`・`edit`・`delete` | `add_comment`・`update_comment`・`delete_comment` |
+| Asana への直の書き込み | `asagao api` の `-X POST`・`PUT`・`DELETE` は札の道が無いので**断る**（GET と `--dry-run` は通る） | なし |
+
+| 対象外（札なしで書ける） | 理由 |
+|---|---|
+| 手元だけ（`desk:`）のタスク・コメント | Asana に送らない |
+| GitHub の Item のフィールド | `dry_run` が無い。送る前に GitHub の値で決める |
+| 名前・説明・期日・完了など、ほかの変更 | 対象を広げるのは別の Issue |
+| `git scan` のコメント、`send_to_asana`（`task send`）で上げる手元の値とコメント | 同上 |
+| TUI | 人が画面で前を見て書く |
+
+- **札は承認の証ではありません。** 必須にしても、エージェントは `--dry-run` してすぐ札を付けて書けます。利用者に見せたかは asagao には分かりません。見せることを強いるのは、Claude Code の許可の確認です（札付きの呼び出しで止める）。
+- **守りの境目ではなく手すりです。** 設定ファイルは `XDG_CONFIG_HOME`・`HOME` で決まるので、エージェントは環境変数で別の設定を読ませて外せます。
+- 設定が読めない（壊れている）ときは、必須として扱います。CLI は設定を読めないと、書き込みの前に止まります。
+- `--require-confirm` は MCP サーバーだけに効きます（CLI は別のプロセス）。エージェントに Bash を許しているなら、設定のほうを使ってください。登録は利用者の設定（`-s user`）にします。作業フォルダの `.mcp.json` だと、エージェントが引数を消せます。
+- 項目に送っていない変更があると札が出ません。先に同期してください（必須のときは、オフラインで続けて書けません）。
+- フック `asagao hook allow-local-only` は、4 つの道具（`update_task`・`add_comment`・`update_comment`・`delete_comment`）の `dry_run: true`（`confirm` なし）を確認なしで許します。何も書かないためです。`confirm` 付き・文字列の `"true"`・キーの重なった入力は許さず、ふつうの確認に任せます（[許可の設定](mcp.md#許可の設定claude-code)）。
 
 ## 人の名前を伏せる（`--redact`・`redact`）
 
