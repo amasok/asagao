@@ -156,7 +156,7 @@ func DiscardLine(l i18n.Lang, d readmodel.Discard) string {
 	case d.ConfirmedBeforeChanged():
 		s = tParen.F(l, s, d.Reason)
 	}
-	return termsafe.String(s)
+	return termsafe.String(OneLineValue(s)) // Asana's value in the reason may have line breaks (Issue #187)
 }
 
 // DiscardDetail is a piece of a dropped change worth keeping in full, e.g. a comment.
@@ -262,12 +262,12 @@ func ConflictLines(l i18n.Lang, op outbox.Op) []string {
 	if op.Kind == outbox.KindSetCustomField {
 		text := func(display string, value any) string {
 			if display != "" {
-				return display
+				return OneLineValue(display) // a newline as ⏎ (Issue #187)
 			}
 			if value == nil {
 				return tEmpty.In(l)
 			}
-			return fmt.Sprint(value)
+			return OneLineValue(fmt.Sprint(value))
 		}
 		p, _ := outbox.BestEffortPayload[outbox.SetCustomField](op)
 		display, _ := op.Conflict["display"].(string)

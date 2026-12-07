@@ -37,6 +37,7 @@ type fieldChangeJSON struct {
 	Unchanged bool   `json:"unchanged,omitempty"`
 	Unsent    bool   `json:"unsent,omitempty"`
 	NewOption bool   `json:"new_option,omitempty"`
+	Separator string `json:"separator,omitempty"` // "newline" (Issue #187); none for a space
 }
 
 func fieldChangesJSON(plan usecase.FieldPlan) []fieldChangeJSON {
@@ -44,6 +45,9 @@ func fieldChangesJSON(plan usecase.FieldPlan) []fieldChangeJSON {
 	for _, c := range plan.Changes {
 		out = append(out, fieldChangeJSON{Field: c.FieldName, FieldGID: c.FieldGID, Type: c.Type, Op: c.Op,
 			Before: c.Before, After: c.After, Unchanged: c.Unchanged, Unsent: c.Unsent, NewOption: c.NewOption})
+		if c.Separator != "" {
+			out[len(out)-1].Separator = usecase.AppendSeparatorName(c.Separator)
+		}
 	}
 	return out
 }
@@ -52,8 +56,16 @@ func fieldChangesJSON(plan usecase.FieldPlan) []fieldChangeJSON {
 type fieldFlags struct {
 	appending bool
 	add       string
+	sep       string // --separator (Issue #187): outbox's separator
 	confirm   *string
 }
+
+// The words of --separator (Issue #187).
+var (
+	tSeparatorAlone        = i18n.New("--separator は --append と一緒に使います", "--separator goes with --append")
+	tSeparatorEmpty        = i18n.New("--separator が空です（space か newline）", "--separator is empty (space or newline)")
+	tSeparatorNewlineShown = i18n.New("（改行で区切る）", " (on a new line)")
+)
 
 // readFieldFlags reads --append and --confirm (told apart from not given by Changed, so
 // that an empty one is refused) and refuses what they cannot go with.
@@ -67,6 +79,20 @@ func (a *app) readFieldFlags(cmd *cobra.Command, args []string) (fieldFlags, err
 		if len(args) == 3 || clear || addOption {
 			return f, errors.New("--append は値の引数・--clear・--add-option と一緒に使えません")
 		}
+	}
+	if fl.Changed("separator") {
+		if !f.appending {
+			return f, i18n.Errorf(tSeparatorAlone)
+		}
+		name, _ := fl.GetString("separator")
+		if name == "" {
+			return f, i18n.Errorf(tSeparatorEmpty)
+		}
+		sep, err := usecase.AppendSeparator(name)
+		if err != nil {
+			return f, fmt.Errorf("--separator: %w", err)
+		}
+		f.sep = sep
 	}
 	if fl.Changed("confirm") {
 		c, _ := fl.GetString("confirm")
@@ -109,13 +135,13 @@ func (a *app) fieldChecked(cmd *cobra.Command, st *Local, g string, fv usecase.F
 	c := plan.Changes[0]
 	switch {
 	case c.Op == usecase.FieldOpAppend && c.Unchanged:
-		return res, fmt.Sprintf("「%s」にはすでにあります（変えていません）: %s", c.FieldName, c.After), nil
+		return res, fmt.Sprintf("「%s」にはすでにあります（変えていません）: %s", c.FieldName, format.OneLineValue(c.After)), nil
 	case c.Op == usecase.FieldOpAppend:
-		return res, fmt.Sprintf("「%s」に追記しました: %s", c.FieldName, c.After), nil
+		return res, fmt.Sprintf("「%s」に追記しました: %s", c.FieldName, format.OneLineValue(c.After)), nil
 	case c.After == "":
 		return res, fmt.Sprintf("「%s」を空にしました", c.FieldName), nil
 	}
-	return res, fmt.Sprintf("「%s」を「%s」にしました", c.FieldName, c.After), nil
+	return res, fmt.Sprintf("「%s」を「%s」にしました", c.FieldName, format.OneLineValue(c.After)), nil
 }
 
 // printFieldPlan prints a dry run's custom field changes, their confirm token and how to
@@ -126,6 +152,9 @@ func printFieldPlan(w io.Writer, changes []fieldChangeJSON, confirm string) {
 		verb := "を設定"
 		if c.Op == usecase.FieldOpAppend {
 			verb = "に追記"
+		}
+		if c.Separator == usecase.AppendSeparatorNewline {
+			verb += tSeparatorNewlineShown.In(i18n.Default())
 		}
 		fmt.Fprintf(w, "  %s (%s) %s\n", c.Field, format.FieldTypeName(i18n.Default(), c.Type), verb)
 		fmt.Fprintf(w, "    前: %s\n", format.FieldValueShown(i18n.Default(), c.Before, 0))

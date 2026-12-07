@@ -98,7 +98,8 @@ With `update_task`, you can append to a text field, and check the value before a
 
 | Argument | Type | Meaning |
 |---|---|---|
-| `append_custom_fields` | object | `{"field name or gid": "text to add"}`. Text fields only. Added after a space; nothing is done if the text is already there. Refused for a field also in `custom_fields` |
+| `append_custom_fields` | object | `{"field name or gid": "text to add"}`. Text fields only. Added after a space; nothing is done if the text is already there (set off by spaces or line breaks). Refused for a field also in `custom_fields` |
+| `append_separator` | string | The separator of `append_custom_fields`: `space` (the default) or `newline` (one per line), for every text of the call. Refused without `append_custom_fields`, or with another value. A `dry_run` change has `separator: "newline"` only for a line break |
 | `dry_run` | bool | Writes nothing; returns each field's before and after (`dry_run.changes`) and a confirm token (`confirm`) |
 | `confirm` | string | The token `dry_run` returned. Writes only while before and after are still as they were checked |
 
@@ -109,7 +110,7 @@ With `update_task`, you can append to a text field, and check the value before a
   - `unsent: true`: the field has a change not sent yet. There is no `confirm`, and `note` says "call sync, then dry_run again".
   - `new_option: true`: an option `add_missing_options` would add.
 - **A call with `confirm`**: if before or after differs from the `dry_run` (someone changed it, or the arguments differ), nothing is written, and it is refused with "confirm does not match … call dry_run again". Once written, it is sent as usual. If the Asana value read just before sending differs from the checked before value, the change is not sent but discarded and recorded: `sent: false`, `discarded` (its `reason` is in Japanese: Asana's value changed after the check, so it was not sent), and `note` "not sent: the value in Asana changed after the dry run. Call dry_run again". Offline, it is only queued, and the same comparison is made on the next sync.
-- Refused combinations: both `dry_run` and `confirm`; an empty `confirm` (`""` or only spaces); `dry_run` or `confirm` with other arguments (`name`, `completed` and so on; only `custom_fields`, `append_custom_fields` and `add_missing_options` may come with them); `dry_run`, `confirm` or `append_custom_fields` on a GitHub item (`gh:PVTI_…`).
+- Refused combinations: both `dry_run` and `confirm`; an empty `confirm` (`""` or only spaces); `dry_run` or `confirm` with other arguments (`name`, `completed` and so on; only `custom_fields`, `append_custom_fields`, `append_separator` and `add_missing_options` may come with them); `dry_run`, `confirm` or `append_custom_fields` on a GitHub item (`gh:PVTI_…`).
 - The confirm token is a hash (20 characters) of the before and after, the task and the account. It does not expire, and is kept neither on the server nor in the store. It is not proof that the user approved ([why](agents.md#append-to-custom-fields-and-check-before-and-after-writing)). It means something different from `send_to_github`'s token (random, expires in 10 minutes, required).
 
 ## Local-only tasks

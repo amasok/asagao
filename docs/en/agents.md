@@ -151,7 +151,7 @@ asagao task field <gid> Priority High --confirm <token>      # writes only while
 - **The confirm token is not proof that the user approved.** It is a hash of the before and after, and an agent can use it without showing the user. All it guards is "write only if before is as it was checked". If the user's confirmation is needed, show the `--dry-run` result and wait for the answer before passing `--confirm`. It means something different from the token of `send_to_github` and `task send --github-project` (random, expiring, required).
 - The token is optional. A write without one is made as before, and if it disagrees with Asana when sent, it becomes an ordinary conflict.
 - The token is computed from the before, the after, the task and the account, so it does not expire and is kept neither on the server nor in the store. The checking call and the writing call can be in different processes.
-- Appending reads Asana's value just before sending and adds to it (what others added between the read and the send is not removed). The text is added after a space; if it is already there, nothing is done.
+- Appending reads Asana's value just before sending and adds to it (what others added between the read and the send is not removed). The text is added after a space (after a line break with `--separator newline` or `append_separator: "newline"`, one per line); if it is already there, set off by spaces or line breaks, nothing is done.
 
 The detailed rules for the arguments are in [the CLI's task field](cli.md#appending-and-confirm-tokens-task-field) and [MCP's update_task](mcp.md#appending-to-custom-fields-and-confirm-tokens). In the TUI, press `+` on the field's line in the detail ([TUI](tui.md#custom-fields)).
 

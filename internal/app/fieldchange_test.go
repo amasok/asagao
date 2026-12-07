@@ -42,7 +42,7 @@ func (e *deskEnv) fields(g string, sets map[string]any, appends map[string]strin
 	rel := e.relations()
 	out, err := rel.ResolveFieldsAdding(e.ctx, g, sets, addOptions)
 	e.must(err)
-	more, err := rel.ResolveAppends(e.ctx, g, appends)
+	more, err := rel.ResolveAppends(e.ctx, g, "", appends)
 	e.must(err)
 	return append(out, more...)
 }
@@ -249,11 +249,11 @@ func TestResolveAppendsRefusals(t *testing.T) {
 		"empty":    {"メモ欄": " "},
 		"too long": {"メモ欄": strings.Repeat("x", outbox.MaxAppendBytes+1)},
 	} {
-		if _, err := rel.ResolveAppends(e.ctx, "t1", in); err == nil {
+		if _, err := rel.ResolveAppends(e.ctx, "t1", "", in); err == nil {
 			t.Errorf("%s: no error", name)
 		}
 	}
-	if _, err := rel.ResolveAppends(e.ctx, "gh:PVTI_x", map[string]string{"メモ欄": "B"}); err == nil {
+	if _, err := rel.ResolveAppends(e.ctx, "gh:PVTI_x", "", map[string]string{"メモ欄": "B"}); err == nil {
 		t.Error("a GitHub item: no error")
 	}
 }
@@ -303,7 +303,7 @@ func TestFieldConfirmOnDeskTask(t *testing.T) {
 		t.Fatalf("見積もり = %+v", f)
 	}
 	e.noOutbox()
-	if _, err := rel.ResolveAppends(e.ctx, g, map[string]string{"優先度": "高"}); err == nil {
+	if _, err := rel.ResolveAppends(e.ctx, g, "", map[string]string{"優先度": "高"}); err == nil {
 		t.Fatal("append to an enum: no error")
 	}
 }

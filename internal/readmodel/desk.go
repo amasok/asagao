@@ -195,6 +195,9 @@ type DeskFieldSet struct {
 	// Append, when not "", appends this text to the local value of a text field instead
 	// of setting Value (Issue #165).
 	Append string
+	// Separator puts Append after the value: "\n", or a space for anything else (Issue
+	// #187).
+	Separator string
 	// Check: the local value must be Expect (stored form), else nothing is written
 	// (ErrFieldConfirm).
 	Check  bool

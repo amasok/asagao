@@ -18,6 +18,9 @@ type FieldWrite struct {
 	// Append, when not "", appends this text (outbox.CleanAppend) to a text field's
 	// value as it is when written.
 	Append string
+	// Separator puts Append after the value: outbox.AppendSepNewline, or a space for
+	// anything else (Issue #187).
+	Separator string
 	// Confirmed: written with a confirm token. The field's value must be Expect (in the
 	// stored form) and the field must have no unsent change, else nothing is written
 	// (ErrFieldConfirm). The change queued is marked confirmed.

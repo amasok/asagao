@@ -15,6 +15,7 @@ var (
 	tOptionNameEmpty     = i18n.New("選択肢の名前が空です", "the option's name is empty")
 	tFieldNamed          = i18n.New("「%s」: %w", "\"%s\": %w")
 	tFieldBothSetAppend  = i18n.New("「%s」は custom_fields と append_custom_fields の両方にあります", "\"%s\" is in both custom_fields and append_custom_fields")
+	tAppendSeparator     = i18n.New("追記の区切り %q は使えません（%s か %s）", "the separator %q cannot be used (%s or %s)")
 	tConfirmEmpty        = i18n.New("確認札が空です: %w", "the confirmation is empty: %w")
 
 	// types and custom types (kind.go)

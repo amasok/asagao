@@ -838,7 +838,7 @@ func (s *Store) setCustomFieldTx(ctx context.Context, tx *sql.Tx, taskGID string
 		if err != nil {
 			return err
 		}
-		var appends []string
+		var appends, seps []string
 		if w.Append != "" {
 			if d.Type != CFText {
 				return outbox.ErrAppendNotText
@@ -848,7 +848,7 @@ func (s *Store) setCustomFieldTx(ctx context.Context, tx *sql.Tx, taskGID string
 				return err
 			}
 			cur, _ := curValue.(string)
-			after, changed := outbox.AppendText(cur, add)
+			after, changed := outbox.AppendTextSep(cur, add, w.Separator)
 			if !changed { // the value has it already: nothing to write
 				display = curDisplay
 				return nil
@@ -857,6 +857,7 @@ func (s *Store) setCustomFieldTx(ctx context.Context, tx *sql.Tx, taskGID string
 				return err
 			}
 			value, appends = after, []string{add}
+			seps = outbox.FoldAppendSeps(nil, nil, w.Separator)
 		}
 		if err := d.check(value); err != nil {
 			return err
@@ -914,9 +915,12 @@ func (s *Store) setCustomFieldTx(ctx context.Context, tx *sql.Tx, taskGID string
 			// is a set (of the value computed here).
 			prev, _ := outbox.BestEffortPayload[outbox.SetCustomField](*op)
 			if len(prev.Append) > 0 {
+				// The separators of the texts before (a space for each without one) and
+				// this one's (Issue #187).
+				seps = outbox.FoldAppendSeps(prev.Append, prev.AppendSeps, w.Separator)
 				appends = append(slices.Clone(prev.Append), appends...)
 			} else {
-				appends = nil
+				appends, seps = nil, nil
 			}
 		}
 		// Back to the value in Asana, or (in a conflict) to the value Asana has now: nothing to send.
@@ -929,7 +933,7 @@ func (s *Store) setCustomFieldTx(ctx context.Context, tx *sql.Tx, taskGID string
 			return nil
 		}
 		return savePayload(ctx, tx, op, outbox.SetCustomField{Field: fieldGID, FieldName: d.Name, Type: d.Type, Value: value, Display: display,
-			Append: appends, Confirmed: w.Confirmed})
+			Append: appends, AppendSeps: seps, Confirmed: w.Confirmed})
 	}()
 	return display, err
 }

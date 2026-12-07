@@ -42,6 +42,7 @@ type promptState struct {
 	tagTask         readmodel.TaskSummary     // promptNewTag: the task to tag
 	fieldTask       readmodel.TaskSummary     // promptField, promptFieldOption, promptFieldAppend: the task
 	fieldEdit       readmodel.CustomFieldView // promptField, promptFieldOption, promptFieldAppend: the field
+	fieldSep        string                    // promptFieldAppend: the separator, outbox's (tab switches it, Issue #187)
 	depTask         readmodel.TaskSummary     // promptDepSearch: the task
 	depDependents   bool                      // promptDepSearch: add a dependent, not a dependency
 	dupSource       string                    // promptDuplicate: the task duplicated
@@ -482,6 +483,10 @@ func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if m.prompt.canLocal && (m.prompt.mode == promptCreate || m.prompt.mode == promptSubtask) {
 			m.prompt.local = !m.prompt.local
 			m.setCreateHead()
+			return m, nil
+		}
+		if m.prompt.mode == promptFieldAppend { // a space or a newline (Issue #187)
+			m.switchAppendSeparator()
 			return m, nil
 		}
 	case "enter":
