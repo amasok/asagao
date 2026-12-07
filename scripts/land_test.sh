@@ -54,7 +54,7 @@ JSON
 		;;
 	status_ctrl)
 		cat <<'JSON' | jq -r "$expr"
-[{"number":11,"title":"Evil\u001b]0;pwn\u0007 title\u001b[31m red\u009b2J end\u007f","headRefName":"pr-e","statusCheckRollup":[]}]
+[{"number":11,"title":"Evil\u001b]0;pwn\u0007 title\u001b[31m red\u009b2J end\u007f\u202e\u2066","headRefName":"pr-e","statusCheckRollup":[]}]
 JSON
 		exit 0
 		;;
@@ -281,7 +281,7 @@ assert_contains "$RUN_OUTPUT" "#10 [pr-d] Docs CI: none" "Case 8 (status)"
 run_land MOCK_GH_CASE=status_ctrl -- status
 [ "$RUN_STATUS" -eq 0 ] || fail "Case 8b (status ctrl): expected exit 0, got $RUN_STATUS\n$RUN_OUTPUT"
 assert_contains "$RUN_OUTPUT" "#11 [pr-e] Evil]0;pwn title[31m red2J end CI: none" "Case 8b (status ctrl)"
-if printf '%s' "$RUN_OUTPUT" | LC_ALL=C grep -q $'[\x01-\x08\x0b-\x1f\x7f]\|\xc2[\x80-\x9f]'; then
+if printf '%s' "$RUN_OUTPUT" | LC_ALL=C grep -q $'[\x01-\x08\x0b-\x1f\x7f]\|\xc2[\x80-\x9f]\|\xe2\x80\xae\|\xe2\x81\xa6'; then
 	fail "Case 8b (status ctrl): control characters reached the output\n$(printf '%s' "$RUN_OUTPUT" | od -c)"
 fi
 
