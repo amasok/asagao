@@ -134,7 +134,7 @@ $ asagao task field 1209000000000031 PR --append https://github.com/o/r/pull/2 -
 | Command | What it does |
 |----------|------|
 | `comment add <gid> <comment> [--dry-run] [--confirm <token>]` | Comment (when the Asana task has a local thread, it points you to `local comment`). `--dry-run` shows the text to send, the links, the mentions and a confirm token; `--confirm` writes only while it is as checked |
-| `comment edit <comment gid> <comment> [--confirm <token>]` / `comment delete <comment gid> --yes [--confirm <token>]` | Rewrite / delete your own comment (the token as for `add`) |
+| `comment edit <comment gid> <comment> [--dry-run] [--confirm <token>]` / `comment delete <comment gid> --yes [--dry-run] [--confirm <token>]` | Rewrite / delete your own comment (the token as for `add`) |
 | `time list <gid> [--offline]` | The time recorded on a task, and the total ([Time tracking](features.md#time-tracking)) |
 | `time add <gid> <duration> [--date day]` / `time edit <entry gid> [--duration] [--date]` / `time delete <entry gid> --yes` | Record / fix / delete time worked |
 

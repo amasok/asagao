@@ -66,8 +66,8 @@ const requireConfirmHelp = `While [write] require_confirm is on in config.toml, 
   task field on an Asana task (a value, --clear, --add-option, --append)
   comment add / edit / delete on Asana
 Run it with --dry-run first, then again with the same arguments and --confirm <token>.
-Nothing else is covered: local-only (desk:) tasks and comments, GitHub items, task update and
-the other commands write without one (asagao api refuses POST / PUT / DELETE instead).
+Nothing else is covered: local-only (desk:) tasks and comments, GitHub items, and the other
+commands (task create, complete, move, …) write without one (asagao api refuses POST / PUT / DELETE instead).
 The token is a hash of the change, not a proof that the user saw or approved it.`
 
 // addCommentConfirmFlag adds --confirm to a comment command, and says in its help what
