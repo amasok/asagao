@@ -206,7 +206,7 @@ func (m *Model) noteDeskActivity() {
 		m.desk.notified, m.desk.notifiedKnown = newest, true
 		return
 	}
-	text := deskNotice(m.desk.acts, m.desk.notified)
+	text := deskNotice(m.lang, m.desk.acts, m.desk.notified)
 	m.desk.notified = newest
 	if text == "" || m.status != "" {
 		return
@@ -218,7 +218,7 @@ func (m *Model) noteDeskActivity() {
 // the TUI: how many local-only tasks each changed ("AI が手元のタスクを 2 件、CLI が 1 件変え
 // ました"), or how many things of the desk when some are projects or sections ("手元を"),
 // and what the sync changed ("同期で手元のタスクが 1 件変わりました").
-func deskNotice(acts []readmodel.DeskActivity, after int64) string {
+func deskNotice(l i18n.Lang, acts []readmodel.DeskActivity, after int64) string {
 	targets := map[string]map[string]bool{}
 	onlyTasks := map[bool]bool{false: true, true: true} // by the sync, by the others
 	var sends []string                                  // what agents sent to Asana by themselves (Issue #151 段 4), said first
@@ -228,7 +228,7 @@ func deskNotice(acts []readmodel.DeskActivity, after int64) string {
 		}
 		if desk.Action(a.Action) == desk.ActionSendCommentAuto {
 			sends = append(sends, fmt.Sprintf("%s が「%s」に Asana のコメントを送りました",
-				format.DeskActor(a.By), truncateRunes(desk.OneLine(a.Name), 30)))
+				format.DeskActor(l, a.By), truncateRunes(desk.OneLine(a.Name), 30)))
 			continue
 		}
 		who := ""
@@ -559,9 +559,9 @@ func (m *Model) deskActivityCols(rows []row) (timeW, whoW, verbW int) {
 		if r.act == nil {
 			continue
 		}
-		verb, _ := deskActivityVerb(*r.act)
+		verb, _ := deskActivityVerb(m.lang, *r.act)
 		timeW = max(timeW, ansi.StringWidth(deskActivityTime(r.act.At, now)))
-		whoW = max(whoW, ansi.StringWidth(format.DeskActor(r.act.By)))
+		whoW = max(whoW, ansi.StringWidth(format.DeskActor(m.lang, r.act.By)))
 		verbW = max(verbW, ansi.StringWidth(verb))
 	}
 	return
@@ -571,9 +571,9 @@ func (m *Model) deskActivityCols(rows []row) (timeW, whoW, verbW int) {
 // what, which (and a note), and the project (when wide enough).
 func (m *Model) deskActivityLine(r row, w, timeW, whoW, verbW int, selected bool) string {
 	a := r.act
-	verb, note := deskActivityVerb(*a)
+	verb, note := deskActivityVerb(m.lang, *a)
 	when := padRight(deskActivityTime(a.At, m.deps.Now()), timeW)
-	who := padRight(format.DeskActor(a.By), whoW)
+	who := padRight(format.DeskActor(m.lang, a.By), whoW)
 	verb = padRight(verb, verbW)
 	name := a.Name
 	if note != "" {
@@ -601,7 +601,7 @@ func (m *Model) deskActivityLine(r row, w, timeW, whoW, verbW int, selected bool
 
 // deskActivityVerb is what an activity row says was done (format.DeskActivityVerb): the
 // comments of a thread on an Asana task are 発言 (design 8 章).
-func deskActivityVerb(a readmodel.DeskActivity) (verb, note string) {
+func deskActivityVerb(l i18n.Lang, a readmodel.DeskActivity) (verb, note string) {
 	if desk.IsAnchor(a.TargetGID) {
 		switch desk.Action(a.Action) {
 		case desk.ActionAddComment:
@@ -612,7 +612,7 @@ func deskActivityVerb(a readmodel.DeskActivity) (verb, note string) {
 			return "発言を消す", ""
 		}
 	}
-	return format.DeskActivityVerb(a.Action)
+	return format.DeskActivityVerb(l, a.Action)
 }
 
 // deskRestoreHint is put after the name of a delete row of 手元の動き.
@@ -800,7 +800,7 @@ func (m *Model) deskDetailHead(d *readmodel.TaskDetail, w int) string {
 		if by == "" {
 			return
 		}
-		text := format.DeskActor(by)
+		text := format.DeskActor(m.lang, by)
 		if at != "" {
 			text += " · " + commentTime(at, now)
 		}

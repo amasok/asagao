@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // Describing an entry never panics, whatever its payload holds (nothing, nil, values of
@@ -25,10 +26,10 @@ func TestAttackDescribeUnreadablePayloads(t *testing.T) {
 						t.Errorf("%s payload %d: panic %v", k, i, r)
 					}
 				}()
-				_ = DescribeChange(op)
-				_ = DescribeOp(op)
-				_ = OpLabel(op)
-				_, _ = OpNote(op)
+				_ = DescribeChange(i18n.Ja, op)
+				_ = DescribeOp(i18n.Ja, op)
+				_ = OpLabel(i18n.Ja, op)
+				_, _ = OpNote(i18n.Ja, op)
 			}()
 		}
 	}
@@ -54,11 +55,11 @@ func TestAttackDescribeIgnoresFutureKeys(t *testing.T) {
 		for key, v := range p {
 			future[key] = v
 		}
-		if got, want := DescribeChange(outbox.Op{Kind: k, Payload: future, TaskName: "T"}), DescribeChange(clean); got != want {
+		if got, want := DescribeChange(i18n.Ja, outbox.Op{Kind: k, Payload: future, TaskName: "T"}), DescribeChange(i18n.Ja, clean); got != want {
 			t.Errorf("%s: with a future key %q, without %q", k, got, want)
 		}
-		if DescribeChange(clean) == "" || DescribeChange(clean) == string(k) {
-			t.Errorf("%s: described as %q", k, DescribeChange(clean))
+		if DescribeChange(i18n.Ja, clean) == "" || DescribeChange(i18n.Ja, clean) == string(k) {
+			t.Errorf("%s: described as %q", k, DescribeChange(i18n.Ja, clean))
 		}
 	}
 }

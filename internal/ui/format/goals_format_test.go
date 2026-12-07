@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -34,7 +35,7 @@ func TestGoalMetricProgress(t *testing.T) {
 		{&readmodel.GoalMetric{Kind: "number", Current: f64(3)}, "3"},
 		{&readmodel.GoalMetric{Kind: "number", Precision: 1000, Target: f64(1), Current: f64(1)}, "1.000000 / 1.000000（100%）"},
 	} {
-		if got := GoalMetricText(tc.m); got != tc.want {
+		if got := GoalMetricText(i18n.Ja, tc.m); got != tc.want {
 			t.Errorf("%+v: %q, want %q", tc.m, got, tc.want)
 		}
 	}
@@ -58,7 +59,7 @@ func TestAttackMetricTextDoesNotLoseAPercent(t *testing.T) {
 	for _, cur := range []float64{29, 57, 58, 14, 7} {
 		m := &readmodel.GoalMetric{Initial: f64(0), Target: f64(100), Current: f64(cur)}
 		want := "（" + strconv.Itoa(int(cur)) + "%）"
-		if got := GoalMetricText(m); !strings.HasSuffix(got, want) {
+		if got := GoalMetricText(i18n.Ja, m); !strings.HasSuffix(got, want) {
 			t.Errorf("current %v: %q, want suffix %q", cur, got, want)
 		}
 	}
@@ -73,9 +74,9 @@ func TestAttackMetricTextOddInputs(t *testing.T) {
 		{},
 		nil,
 	} {
-		_ = GoalMetricText(m) // must not panic
+		_ = GoalMetricText(i18n.Ja, m) // must not panic
 	}
-	if got := GoalMetricText(&readmodel.GoalMetric{Kind: "currency", Currency: "JPY", Current: f64(5), Target: f64(10)}); got != "JPY 5 / JPY 10（50%）" {
+	if got := GoalMetricText(i18n.Ja, &readmodel.GoalMetric{Kind: "currency", Currency: "JPY", Current: f64(5), Target: f64(10)}); got != "JPY 5 / JPY 10（50%）" {
 		t.Errorf("currency text = %q", got)
 	}
 }
@@ -85,8 +86,8 @@ func TestAttackMetricTextOddInputs(t *testing.T) {
 func TestAttackPercentageFractionsAreExact(t *testing.T) {
 	for k := 0; k <= 100; k++ {
 		m := &readmodel.GoalMetric{Kind: "percentage", Initial: f64(0), Target: f64(1), Current: f64(float64(k) / 100)}
-		if want := fmt.Sprintf("%d%% / 100%%（%d%%）", k, k); GoalMetricText(m) != want {
-			t.Errorf("k=%d: %q, want %q", k, GoalMetricText(m), want)
+		if want := fmt.Sprintf("%d%% / 100%%（%d%%）", k, k); GoalMetricText(i18n.Ja, m) != want {
+			t.Errorf("k=%d: %q, want %q", k, GoalMetricText(i18n.Ja, m), want)
 		}
 	}
 }
@@ -114,7 +115,7 @@ func TestAttackPercentageShapes(t *testing.T) {
 		{"empty kind is a number", &readmodel.GoalMetric{Target: f64(2), Current: f64(1)}, "1 / 2（50%）"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := GoalMetricText(tc.m); got != tc.want {
+			if got := GoalMetricText(i18n.Ja, tc.m); got != tc.want {
 				t.Errorf("%q, want %q", got, tc.want)
 			}
 		})
@@ -125,9 +126,9 @@ func TestAttackPercentageShapes(t *testing.T) {
 func TestAttackPercentageOddFloats(t *testing.T) {
 	for _, v := range []float64{math.NaN(), math.Inf(1), math.Inf(-1), 1e308, -1e308, math.SmallestNonzeroFloat64} {
 		m := &readmodel.GoalMetric{Kind: "percentage", Initial: f64(0), Target: f64(v), Current: f64(v)}
-		_ = GoalMetricText(m)
+		_ = GoalMetricText(i18n.Ja, m)
 		m = &readmodel.GoalMetric{Kind: "percentage", Initial: f64(v), Target: f64(1), Current: f64(0.5), Precision: -3}
-		_ = GoalMetricText(m)
+		_ = GoalMetricText(i18n.Ja, m)
 		if p, ok := m.Progress(); ok && (p < 0 || p > 1 || math.IsNaN(p)) {
 			t.Errorf("progress %v for %v", p, v)
 		}
@@ -135,25 +136,25 @@ func TestAttackPercentageOddFloats(t *testing.T) {
 }
 
 func TestProjectGroupAndGoalStatusLabel(t *testing.T) {
-	if got := ProjectGroup(readmodel.ProjectView{Favorite: true, TeamName: "Design"}); got != "★ お気に入り" {
+	if got := ProjectGroup(i18n.Ja, readmodel.ProjectView{Favorite: true, TeamName: "Design"}); got != "★ お気に入り" {
 		t.Errorf("favorite ProjectGroup = %q", got)
 	}
-	if got := ProjectGroup(readmodel.ProjectView{TeamName: "Eng\x1b[31m", TeamGID: "t1"}); got != "Eng[31m" {
+	if got := ProjectGroup(i18n.Ja, readmodel.ProjectView{TeamName: "Eng\x1b[31m", TeamGID: "t1"}); got != "Eng[31m" {
 		t.Errorf("team ProjectGroup = %q", got)
 	}
-	if got := ProjectGroup(readmodel.ProjectView{TeamGID: "t1"}); got != "t1" {
+	if got := ProjectGroup(i18n.Ja, readmodel.ProjectView{TeamGID: "t1"}); got != "t1" {
 		t.Errorf("team gid ProjectGroup = %q", got)
 	}
-	if got := ProjectGroup(readmodel.ProjectView{}); got != "チームなし" {
+	if got := ProjectGroup(i18n.Ja, readmodel.ProjectView{}); got != "チームなし" {
 		t.Errorf("empty ProjectGroup = %q", got)
 	}
-	if got := GoalStatusLabel("green"); got != "順調" {
+	if got := GoalStatusLabel(i18n.Ja, "green"); got != "順調" {
 		t.Errorf("GoalStatusLabel(green) = %q", got)
 	}
-	if got := GoalStatusLabel(""); got != "未設定" {
+	if got := GoalStatusLabel(i18n.Ja, ""); got != "未設定" {
 		t.Errorf("GoalStatusLabel('') = %q", got)
 	}
-	if got := GoalStatusLabel("bad\x1b[0m"); got != "bad[0m" {
+	if got := GoalStatusLabel(i18n.Ja, "bad\x1b[0m"); got != "bad[0m" {
 		t.Errorf("GoalStatusLabel(control) = %q", got)
 	}
 }

@@ -15,19 +15,19 @@ import (
 // text, and the unresolved threads with every comment (all of them with all). names are
 // the names of the tasks it is linked to. The texts are GitHub's, as kept (without control
 // characters); a text of several lines goes on below its line.
-func PullReviewLines(d readmodel.PullDetail, names map[string]string, all bool) []string {
+func PullReviewLines(l i18n.Lang, d readmodel.PullDetail, names map[string]string, all bool) []string {
 	var out []string
 	add := func(s string) { out = append(out, s) }
-	head := fmt.Sprintf("%s#%d %s  [%s]", d.Repo, d.Number, Line(d.Title), pullreq.StateLabel(i18n.Ja, d.State))
+	head := fmt.Sprintf("%s#%d %s  [%s]", d.Repo, d.Number, Line(d.Title), pullreq.StateLabel(l, d.State))
 	if d.External {
-		head += "  [外の人 @" + Line(OrGhost(d.Author)) + "]"
+		head += tPROutsider.F(l, Line(OrGhost(d.Author)))
 	}
 	add(head)
-	meta := []string{"作った人 @" + Line(OrGhost(d.Author))}
+	meta := []string{tPRAuthor.F(l, Line(OrGhost(d.Author)))}
 	if d.Branch != "" {
-		meta = append(meta, "ブランチ "+Line(d.Branch))
+		meta = append(meta, tPRBranch.F(l, Line(d.Branch)))
 	}
-	if ci := pullreq.CILabel(i18n.Ja, d.CI); ci != "" {
+	if ci := pullreq.CILabel(l, d.CI); ci != "" {
 		meta = append(meta, ci)
 	}
 	add("  " + strings.Join(meta, " · "))
@@ -35,7 +35,7 @@ func PullReviewLines(d readmodel.PullDetail, names map[string]string, all bool) 
 		add("  " + d.URL)
 	}
 	for _, t := range d.Tasks {
-		add(strings.TrimRight("  タスク: "+t+" "+names[t], " "))
+		add(strings.TrimRight(tPRTask.F(l, t, names[t]), " "))
 	}
 	bodies := map[string]ghmodel.ReviewBody{}
 	for _, rv := range d.ReviewBodies {
@@ -54,12 +54,12 @@ func PullReviewLines(d readmodel.PullDetail, names map[string]string, all bool) 
 			outsiders["@"+strings.ToLower(rv.Author)] = true
 		}
 	}
-	if rs := Reviewers(who); len(rs) > 0 {
-		add("レビュー:")
+	if rs := Reviewers(l, who); len(rs) > 0 {
+		add(tPRReviews.In(l))
 		for _, rv := range rs {
 			name := Line(rv.Who)
 			if outsiders[strings.ToLower(rv.Who)] && rv.State != pullreq.Requested {
-				name = OutsiderMark + name
+				name = OutsiderMark(l) + name
 			}
 			line := fmt.Sprintf("  %-8s %s", name, rv.Label)
 			b, ok := bodies[strings.ToLower(rv.Who)]
@@ -72,7 +72,7 @@ func PullReviewLines(d readmodel.PullDetail, names map[string]string, all bool) 
 			}
 			first, rest := FirstLine(b.Body)
 			if first != "" {
-				line += "  「" + first + "」"
+				line += tReviewQuote.F(l, first)
 			}
 			add(line)
 			out = append(out, indented(rest, "      ")...)
@@ -84,13 +84,13 @@ func PullReviewLines(d readmodel.PullDetail, names map[string]string, all bool) 
 			threads++
 		}
 	}
-	what := "未解決のコメント"
+	what := tPRUnresolved
 	if all {
-		what = "コメント"
+		what = tPRAllComments
 	}
 	switch {
 	case d.DetailsFetchedAt != "" && threads > 0:
-		add(fmt.Sprintf("%s (%d):", what, threads))
+		add(what.F(l, threads))
 		for _, t := range d.Threads {
 			if !all && t.Resolved {
 				continue
@@ -100,32 +100,32 @@ func PullReviewLines(d readmodel.PullDetail, names map[string]string, all bool) 
 				where = fmt.Sprintf("%s:%d", where, t.Line)
 			}
 			if t.Resolved {
-				where += "  (解決済み)"
+				where += tPRResolved.In(l)
 			} else if t.Outdated {
-				where += "  (古い差分)"
+				where += tPROutdated.In(l)
 			}
 			add("  " + where)
 			for _, c := range t.Comments {
 				first, rest := FirstLine(c.Body)
 				who := "@" + Line(OrGhost(c.Author))
 				if c.External {
-					who = OutsiderMark + who
+					who = OutsiderMark(l) + who
 				}
 				add(fmt.Sprintf("    %-8s %s  %s", who, c.CreatedAt.Local().Format("01/02 15:04"), first))
 				out = append(out, indented(rest, "      ")...)
 			}
 		}
 		if d.Omitted > 0 {
-			add(fmt.Sprintf("  ほか %d 件は省きました (GitHub で見てください)", d.Omitted))
+			add(tPROmitted.F(l, d.Omitted))
 		}
 	case d.DetailsFetchedAt == "" && d.UnresolvedThreads > 0:
-		add(fmt.Sprintf("未解決のコメント %s (本文はまだ取っていません。GitHub につながるときに取ります)", pullreq.Count(d.UnresolvedThreads)))
+		add(tPRNotFetched.F(l, pullreq.Count(d.UnresolvedThreads)))
 	}
 	return out
 }
 
 // Reviewers are p's reviews and the reviews asked of it, in words.
-func Reviewers(p readmodel.PullSummary) []pullreq.Reviewer {
+func Reviewers(l i18n.Lang, p readmodel.PullSummary) []pullreq.Reviewer {
 	reviews := make([]pullreq.ReviewInput, 0, len(p.Reviews))
 	for _, r := range p.Reviews {
 		reviews = append(reviews, pullreq.ReviewInput{Author: r.Author, State: r.State})
@@ -134,12 +134,12 @@ func Reviewers(p readmodel.PullSummary) []pullreq.Reviewer {
 	for _, q := range p.Requested {
 		requests = append(requests, pullreq.RequestInput{Login: q.Login, Team: q.Team})
 	}
-	return pullreq.Reviewers(i18n.Ja, reviews, requests)
+	return pullreq.Reviewers(l, reviews, requests)
 }
 
 // OutsiderMark begins a review or a comment by an outsider (design 3 章「外の人の PR」):
 // one on an insider's pull request too.
-const OutsiderMark = "[外の人] "
+func OutsiderMark(l i18n.Lang) string { return tOutsiderMark.In(l) }
 
 // Line is a text of GitHub's (a title, a path, a branch, a login) on one line: its line
 // breaks and tabs made spaces, so that it cannot make a line of its own.

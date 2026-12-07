@@ -25,7 +25,7 @@ func TestPushStartOnIgnoredUpdate(t *testing.T) {
 				task["start_on"] = tc.had
 			}
 			f, s, st := setupStart(t, task)
-			st.SetDescribeChange(format.DescribeChange)
+			st.SetDescribeChange(format.DescribeChangeNow)
 			ctx := context.Background()
 			s.now = func() time.Time { return now }
 			f.ignoreStart = true
@@ -68,7 +68,7 @@ func TestPushStartOnIgnoredUpdate(t *testing.T) {
 
 func TestPushStartOnIgnoredCreate(t *testing.T) {
 	f, s, st := setupStart(t, nil)
-	st.SetDescribeChange(format.DescribeChange)
+	st.SetDescribeChange(format.DescribeChangeNow)
 	ctx := context.Background()
 	s.now = func() time.Time { return now }
 	f.ignoreStart = true

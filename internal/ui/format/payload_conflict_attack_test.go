@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -29,7 +30,7 @@ func TestAttackConflictLinesSameAsMapReading(t *testing.T) {
 			[]string{"見積: こちら=3.5 / Asana=4"}},
 	}
 	for i, c := range cases {
-		got := ConflictLines(c.op)
+		got := ConflictLines(i18n.Ja, c.op)
 		if c.want == nil {
 			if len(got) != 2 {
 				t.Errorf("%d: %q", i, got)
@@ -52,9 +53,9 @@ func TestAttackConflictLinesUnreadable(t *testing.T) {
 					t.Errorf("%s: panic %v", k, r)
 				}
 			}()
-			_ = ConflictLines(op)
-			_ = BriefConflictLines(op)
-			_ = DiscardDetails(readmodel.Discard{Kind: k, Payload: op.Payload}, func(h string) string { return h })
+			_ = ConflictLines(i18n.Ja, op)
+			_ = BriefConflictLines(i18n.Ja, op)
+			_ = DiscardDetails(i18n.Ja, readmodel.Discard{Kind: k, Payload: op.Payload}, func(h string) string { return h })
 		}()
 	}
 }
@@ -64,27 +65,27 @@ func TestAttackBriefConflictLines(t *testing.T) {
 	_ = str
 	avail := map[string]any{"state": readmodel.BriefAvailable, "title": "T", "text": "body"}
 	// only the title changed: one line
-	got := BriefConflictLines(outbox.Op{Kind: outbox.KindUpdateProjectBrief, Payload: map[string]any{"title": "新"}, Conflict: avail})
+	got := BriefConflictLines(i18n.Ja, outbox.Op{Kind: outbox.KindUpdateProjectBrief, Payload: map[string]any{"title": "新"}, Conflict: avail})
 	if len(got) != 1 || got[0] != "ブリーフのタイトル: こちら=新 / Asana=T" {
 		t.Errorf("%q", got)
 	}
 	// delete
-	got = BriefConflictLines(outbox.Op{Kind: outbox.KindUpdateProjectBrief, Payload: map[string]any{"delete": true}, Conflict: avail})
+	got = BriefConflictLines(i18n.Ja, outbox.Op{Kind: outbox.KindUpdateProjectBrief, Payload: map[string]any{"delete": true}, Conflict: avail})
 	if len(got) != 2 || got[0] != "ブリーフのタイトル: こちら=（削除） / Asana=T" {
 		t.Errorf("%q", got)
 	}
 	// same as Asana's: the fallback
-	got = BriefConflictLines(outbox.Op{Kind: outbox.KindUpdateProjectBrief, Payload: map[string]any{"title": "T", "text": "body"}, Conflict: avail})
+	got = BriefConflictLines(i18n.Ja, outbox.Op{Kind: outbox.KindUpdateProjectBrief, Payload: map[string]any{"title": "T", "text": "body"}, Conflict: avail})
 	if len(got) != 1 || got[0] != "ブリーフ: Asana でも変更されています" {
 		t.Errorf("%q", got)
 	}
 	// an empty-string title is a change (cleared), not an absent one
-	got = BriefConflictLines(outbox.Op{Kind: outbox.KindUpdateProjectBrief, Payload: map[string]any{"title": ""}, Conflict: avail})
+	got = BriefConflictLines(i18n.Ja, outbox.Op{Kind: outbox.KindUpdateProjectBrief, Payload: map[string]any{"title": ""}, Conflict: avail})
 	if len(got) != 1 || got[0] != "ブリーフのタイトル: こちら= / Asana=T" {
 		t.Errorf("%q", got)
 	}
 	// Asana's brief gone
-	got = BriefConflictLines(outbox.Op{Kind: outbox.KindUpdateProjectBrief, Payload: map[string]any{"title": "新"}, Conflict: map[string]any{"state": "none"}})
+	got = BriefConflictLines(i18n.Ja, outbox.Op{Kind: outbox.KindUpdateProjectBrief, Payload: map[string]any{"title": "新"}, Conflict: map[string]any{"state": "none"}})
 	if len(got) != 1 {
 		t.Errorf("%q", got)
 	}
@@ -92,24 +93,24 @@ func TestAttackBriefConflictLines(t *testing.T) {
 
 func TestAttackDiscardDetails(t *testing.T) {
 	md := func(h string) string { return "MD:" + h }
-	got := DiscardDetails(readmodel.Discard{Kind: outbox.KindUpdateTask, Payload: map[string]any{"name": "n\x1b[31m", "notes": "p", "html_notes": "<b>"}}, md)
+	got := DiscardDetails(i18n.Ja, readmodel.Discard{Kind: outbox.KindUpdateTask, Payload: map[string]any{"name": "n\x1b[31m", "notes": "p", "html_notes": "<b>"}}, md)
 	if len(got) != 2 || got[0].Text != "n[31m" && got[0].Text != "n" || got[1].Text != "MD:<b>" {
 		t.Errorf("%+v", got)
 	}
-	got = DiscardDetails(readmodel.Discard{Kind: outbox.KindUpdateProject, Payload: map[string]any{"notes": "p"}}, md)
+	got = DiscardDetails(i18n.Ja, readmodel.Discard{Kind: outbox.KindUpdateProject, Payload: map[string]any{"notes": "p"}}, md)
 	if len(got) != 1 || got[0].Text != "p" {
 		t.Errorf("%+v", got)
 	}
 	// html that converts to nothing falls back to the plain text
-	got = DiscardDetails(readmodel.Discard{Kind: outbox.KindAddComment, Payload: map[string]any{"text": "plain", "html_text": "<x/>"}}, func(string) string { return " " })
+	got = DiscardDetails(i18n.Ja, readmodel.Discard{Kind: outbox.KindAddComment, Payload: map[string]any{"text": "plain", "html_text": "<x/>"}}, func(string) string { return " " })
 	if len(got) != 1 || got[0].Text != "plain" {
 		t.Errorf("%+v", got)
 	}
-	got = DiscardDetails(readmodel.Discard{Kind: outbox.KindUpdateProjectBrief, Payload: map[string]any{"title": "t", "text": "x"}}, md)
+	got = DiscardDetails(i18n.Ja, readmodel.Discard{Kind: outbox.KindUpdateProjectBrief, Payload: map[string]any{"title": "t", "text": "x"}}, md)
 	if len(got) != 2 {
 		t.Errorf("%+v", got)
 	}
-	if got := DiscardDetails(readmodel.Discard{Kind: outbox.KindDeleteTask, Payload: map[string]any{"name": "n"}}, md); len(got) != 0 {
+	if got := DiscardDetails(i18n.Ja, readmodel.Discard{Kind: outbox.KindDeleteTask, Payload: map[string]any{"name": "n"}}, md); len(got) != 0 {
 		t.Errorf("%+v", got)
 	}
 }
@@ -122,7 +123,7 @@ func TestConflictLinesShowWhatTheStructDoesNotRead(t *testing.T) {
 		{Kind: outbox.KindUpdateTask, Payload: map[string]any{"name": "こちら", "from_newer": "こちら"},
 			Conflict: map[string]any{"from_newer": "Asana"}},
 	} {
-		got := ConflictLines(op)
+		got := ConflictLines(i18n.Ja, op)
 		if len(got) != 1 || !strings.Contains(got[0], "こちら=こちら / Asana=Asana") {
 			t.Errorf("ConflictLines(%s) = %q, want the stored value", op.Kind, got)
 		}

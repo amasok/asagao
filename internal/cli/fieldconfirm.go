@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
@@ -126,9 +127,9 @@ func printFieldPlan(w io.Writer, changes []fieldChangeJSON, confirm string) {
 		if c.Op == usecase.FieldOpAppend {
 			verb = "に追記"
 		}
-		fmt.Fprintf(w, "  %s (%s) %s\n", c.Field, format.FieldTypeName(c.Type), verb)
-		fmt.Fprintf(w, "    前: %s\n", format.FieldValueShown(c.Before, 0))
-		after := format.FieldValueShown(c.After, 0)
+		fmt.Fprintf(w, "  %s (%s) %s\n", c.Field, format.FieldTypeName(i18n.Default(), c.Type), verb)
+		fmt.Fprintf(w, "    前: %s\n", format.FieldValueShown(i18n.Default(), c.Before, 0))
+		after := format.FieldValueShown(i18n.Default(), c.After, 0)
 		switch {
 		case c.Unchanged:
 			after += "（変わりません）"

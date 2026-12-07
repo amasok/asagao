@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/richtext"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/ui/format"
@@ -34,7 +35,7 @@ func legacyStatus(ctx context.Context, st *store.Store, project, status, title, 
 	if _, err := st.CreateStatusLocal(ctx, project, status, title, richtext.StatusUpdate.PlainFromMarkdown(body), richtext.StatusUpdate.FromMarkdown(body), me, now); err != nil {
 		return writeDoneMsg{err: err}
 	}
-	return writeDoneMsg{status: "ステータスを投稿しました（" + format.StatusLabel(status) + "）"}
+	return writeDoneMsg{status: "ステータスを投稿しました（" + format.StatusLabel(i18n.Ja, status) + "）"}
 }
 
 var commentLocalGID = regexp.MustCompile(`local[-_:][A-Za-z0-9-]+`)

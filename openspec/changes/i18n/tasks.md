@@ -58,9 +58,10 @@
 
 触るファイル: `internal/ui/format/*.go` (表示名を返す関数に `l i18n.Lang`、`text.go` (新))、呼ぶ側 (tui 15・cli 11・mcpserver 1 ファイル。`rg -l 'format\.' internal/tui internal/cli internal/mcpserver`)
 
-- [ ] 6.1 `StatusTypes` は値と組に。`StatusLabel`・`OpStateLabel`・`OpLabel`・`FieldLabel`・`KindLabel`・`GoalStatusLabel`・`DescribeOp`・`DescribeChange`・`TaskBadges`・`desk.go`・`fieldchange.go`・`github.go`・`pullreviews.go`・`thread.go` の関数、`VerifyNote`・`BriefForbiddenMessage` は組に
-- [ ] 6.2 呼ぶ側は `m.lang`・`a.lang`・`s.Lang` を渡す
-- [ ] 6.3 テスト: 英語で、どの関数も日本語の文字を返さない (Asana の値はそのまま)
+- [x] 6.1 `StatusTypes` は値と組に。`StatusLabel`・`OpStateLabel`・`OpLabel`・`FieldLabel`・`KindLabel`・`GoalStatusLabel`・`DescribeOp`・`DescribeChange`・`TaskBadges`・`desk.go`・`fieldchange.go`・`github.go`・`pullreviews.go`・`thread.go` の関数、`VerifyNote`・`BriefForbiddenMessage` は組に
+- [x] 6.2 呼ぶ側は `m.lang`・`a.lang`・`s.Lang` を渡す
+- [x] 6.3 テスト: 英語で、どの関数も日本語の文字を返さない (Asana の値はそのまま)
+- 段 6 からの申し送り: `ui/format` の表示の文を返す関数は、すべて最初の引数に `l` を取る (`DiscardNotice`・`DiscardReturnedNotice`・`DiscardChangedNotice`・`DiscardHeadings`・`OutsiderMark`・`VerifyNote`・`BriefForbiddenMessage` も定数から関数に)。`format` は `archtest` の `noJapanesePackages` に入れた。見出しの組み分けは文字列で比べず `format.DiscardGroup` (見出しの番号) で比べる。`app.ErrBriefForbidden` は `format.ErrBriefForbidden` (`i18n.Errorf` の値) と同じ値、sync の 403 は `i18n.Errorf` で包む。store に渡す `DescribeChange` は `format.DescribeChangeNow` (書く時点の `Default()`。保存した文は訳し直さない)。仮の言語: cli のメソッドでない関数 (`printThread`・`printCommentPreview`・`printAnchored`・`printFieldPlan`・`goalLine`・`printGoal`・`portfolioLine`・`freshnessLine`・`printTaskPulls`・`printProjectOverview`・`projectGroup`・`printDiscard`・`printAnnounced`・`accountChanged`・`taskRows`・`printTaskDetail`・`cliMessage`) と `dryRunStore` のメソッドは `i18n.Default()` (root が決めた後なので `a.lang` と同じ。CLI の段で `l` を引数に)。`cli/reset.go` の `accountChanged` は `fmt.Errorf("%s: %w")` で文が `Default()` に固まる (CLI の段で組に)。tui は全部 `m.lang` (メソッドでない `deskNotice`・`deskActivityVerb`・`fieldChangeStatus`・`metricBar`・`fieldTypeName` は引数 `l` を足した)。mcpserver の `AccountChangedHelp` は `s.Lang` (囲む英語の文の中の「ローカルデータを初期化」は MCP の段で)
 
 ## 7. TUI の枠 (キーの案内・メニュー・ヘルプ・フッター)
 

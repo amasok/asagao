@@ -159,7 +159,7 @@ func subtaskCount(subs []readmodel.TaskSummary) string {
 // anchorWho is who wrote or changed something local-only, on one line, in the local color
 // when it was an agent.
 func (m *Model) anchorWho(by string) string {
-	who := format.ThreadWho(by)
+	who := format.ThreadWho(m.lang, by)
 	if desk.IsAI(by) {
 		return m.st.localText.Render(who)
 	}
@@ -173,7 +173,7 @@ func (m *Model) anchorSubtaskLine(s readmodel.TaskSummary, w int, selected, focu
 	if s.Completed {
 		check = markDone
 	}
-	right := format.ThreadWho(s.ChangedBy)
+	right := format.ThreadWho(m.lang, s.ChangedBy)
 	if at, err := time.Parse(time.RFC3339Nano, s.ChangedAt); err == nil && s.ChangedBy != desk.ByTUI {
 		right += " " + shortAgo(at, m.deps.Now())
 	}
@@ -195,9 +195,9 @@ func (m *Model) anchorSubtaskLine(s readmodel.TaskSummary, w int, selected, focu
 // anchorCommentHeading is the heading line of a thread comment: who wrote it and when.
 func (m *Model) anchorCommentHeading(c readmodel.DeskCommentRow, w int, selected bool) string {
 	when := format.ThreadWhen(c.CreatedAt, m.deps.Now().Location())
-	sent := format.ThreadSent(c.SendState(), c.SentAt, c.SentBy, m.deps.Now().Location()) // (段 4)
+	sent := format.ThreadSent(m.lang, c.SendState(), c.SentAt, c.SentBy, m.deps.Now().Location()) // (段 4)
 	if selected {
-		left := format.ThreadWho(c.CreatedBy) + "  " + when
+		left := format.ThreadWho(m.lang, c.CreatedBy) + "  " + when
 		if sent != "" {
 			left += strings.Repeat(" ", max(2, w-ansi.StringWidth(left)-ansi.StringWidth(sent))) + sent
 		}
@@ -531,7 +531,7 @@ func (m *Model) handleAnchorKey(key string) tea.Cmd {
 		case s != nil:
 			return m.editTask(s.GID) // (the editor of a local-only task)
 		case c != nil && !desk.CanEditComment(desk.ByTUI, c.CreatedBy):
-			m.status = format.NotAuthor(c.CreatedBy, true)
+			m.status = format.NotAuthor(m.lang, c.CreatedBy, true)
 		case c != nil:
 			return m.editAnchorComment(v.gid, c)
 		}
@@ -567,7 +567,7 @@ type commentSendAskMsg struct {
 func (m *Model) startCommentSend(c readmodel.DeskCommentRow) tea.Cmd {
 	switch c.SendState() {
 	case readmodel.CommentSending, readmodel.CommentSent, readmodel.CommentMaybe:
-		m.status = "この発言は " + format.ThreadSent(c.SendState(), c.SentAt, c.SentBy, m.deps.Now().Location())
+		m.status = "この発言は " + format.ThreadSent(m.lang, c.SendState(), c.SentAt, c.SentBy, m.deps.Now().Location())
 		return nil
 	}
 	d := m.deps.App.Desk(m.deps.Now)
@@ -597,7 +597,7 @@ func (m *Model) showCommentSend(msg commentSendAskMsg) {
 		where += " (" + strings.Join(ps, ", ") + ")"
 	}
 	body := []string{"行き先: " + desk.OneLine(where),
-		"書いた人: " + format.ThreadWho(pv.Author) + "   あなたのコメントとして送られ、メンバーに通知が飛びます。"}
+		"書いた人: " + format.ThreadWho(m.lang, pv.Author) + "   あなたのコメントとして送られ、メンバーに通知が飛びます。"}
 	lines := format.ThreadText(pv.Text)
 	if len(lines) > commentSendShown {
 		body = append(body, lines[:commentSendShown]...)
@@ -814,10 +814,10 @@ func (m *Model) confirmAnchorDelete() tea.Cmd {
 			what += "（サブタスクも一緒に）"
 		}
 	case c != nil && !desk.CanDeleteComment(desk.ByTUI, c.CreatedBy):
-		m.status = format.NotAuthor(c.CreatedBy, false)
+		m.status = format.NotAuthor(m.lang, c.CreatedBy, false)
 		return nil
 	case c != nil:
-		ch = anchorChoice{op: anchorOpDelete, gid: c.GID, name: format.ThreadWho(c.CreatedBy) + " の発言", comment: true}
+		ch = anchorChoice{op: anchorOpDelete, gid: c.GID, name: format.ThreadWho(m.lang, c.CreatedBy) + " の発言", comment: true}
 		what = ch.name + ": " + desk.CommentHead(c.TextMD)
 	default:
 		return nil
@@ -1042,7 +1042,7 @@ func (m *Model) anchorLine(r row, w int, selected bool) string {
 	if !a.Found {
 		name += " " + anchorMissingMark
 	}
-	who := format.ThreadWho(a.LastBy)
+	who := format.ThreadWho(m.lang, a.LastBy)
 	if at, err := time.Parse(time.RFC3339Nano, a.LastAt); err == nil {
 		who += " " + shortAgo(at, m.deps.Now())
 	}

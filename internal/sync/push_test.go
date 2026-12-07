@@ -2371,7 +2371,7 @@ func TestRetryResetsAttempts(t *testing.T) {
 
 func TestPushDropsChangesToDeletedTask(t *testing.T) {
 	ws, _, s, st := setupPush(t)
-	st.SetDescribeChange(format.DescribeChange) // as wire.OpenStore does
+	st.SetDescribeChange(format.DescribeChangeNow) // as wire.OpenStore does
 	ctx := context.Background()
 	_ = st.UpsertTasks(ctx, []asana.Task{{GID: "t2", Name: "消されたタスク", Workspace: &asana.Ref{GID: "w1"}}})
 	_ = st.UpdateTaskLocal(ctx, "t2", map[string]any{"completed": true}, now)
@@ -2506,7 +2506,7 @@ func TestPushKeepsChangeWhenDeletionCannotBeChecked(t *testing.T) {
 // A status update on a project deleted in Asana is dropped.
 func TestPushDropsStatusOfDeletedProject(t *testing.T) {
 	ws, _, s, st := setupPush(t)
-	st.SetDescribeChange(format.DescribeChange) // as wire.OpenStore does
+	st.SetDescribeChange(format.DescribeChangeNow) // as wire.OpenStore does
 	ctx := context.Background()
 	if _, err := st.CreateStatusLocal(ctx, "p1", "on_track", "順調", "本文", "", store.UserRef{Name: "Me"}, now); err != nil {
 		t.Fatal(err)

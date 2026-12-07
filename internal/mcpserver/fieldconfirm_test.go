@@ -25,7 +25,7 @@ import (
 func confirmFields(t *testing.T) *store.Store {
 	t.Helper()
 	st := seed(t)
-	st.SetDescribeChange(format.DescribeChange)
+	st.SetDescribeChange(format.DescribeChangeNow)
 	ctx := context.Background()
 	on := true
 	opts := []asana.EnumOption{{GID: "o1", Name: "高", Enabled: &on}, {GID: "o2", Name: "中", Enabled: &on}, {GID: "o3", Name: "低", Enabled: &on}}

@@ -100,7 +100,7 @@ func TestPushStartOnNonDateAnswerNotIgnored(t *testing.T) {
 // A subtask create with an ignored start date: done, discarded, gid is the real one.
 func TestPushStartOnIgnoredSubtask(t *testing.T) {
 	f, s, st := setupStart(t, map[string]any{"due_on": "2026-12-10", "start_on": nil})
-	st.SetDescribeChange(format.DescribeChange)
+	st.SetDescribeChange(format.DescribeChangeNow)
 	ctx := context.Background()
 	s.now = func() time.Time { return now }
 	var subBody map[string]any
@@ -145,7 +145,7 @@ func TestPushStartOnIgnoredSubtask(t *testing.T) {
 // (Sent 1, Discarded 1) over the create and the follow-up move together.
 func TestPushStartOnIgnoredCreateWithSection(t *testing.T) {
 	f, s, st := setupStart(t, nil)
-	st.SetDescribeChange(format.DescribeChange)
+	st.SetDescribeChange(format.DescribeChangeNow)
 	ctx := context.Background()
 	s.now = func() time.Time { return now }
 	f.ignoreStart = true

@@ -13,6 +13,7 @@ import (
 	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
 	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/project"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -88,7 +89,7 @@ func projectGroup(p readmodel.ProjectView) string {
 	if isGitHubProject(p) {
 		return githubMark + " GitHub（読み取りだけ）"
 	}
-	return format.ProjectGroup(p)
+	return format.ProjectGroup(i18n.Default(), p)
 }
 
 func (a *app) projectTeamsCmd() *cobra.Command {
@@ -217,7 +218,7 @@ func printProjectOverview(out io.Writer, o *readmodel.ProjectOverview) {
 		line("進み具合", progress)
 	}
 	if o.Status != nil {
-		line("最新のステータス", strings.TrimSpace("["+format.StatusLabel(o.Status.StatusType)+"] "+o.Status.Title+"  "+o.Status.CreatedAt))
+		line("最新のステータス", strings.TrimSpace("["+format.StatusLabel(i18n.Default(), o.Status.StatusType)+"] "+o.Status.Title+"  "+o.Status.CreatedAt))
 	}
 	if o.Pending {
 		line("未送信", "説明などの変更がまだ Asana に送られていません")
@@ -323,7 +324,7 @@ func (a *app) projectStatusCmd() *cobra.Command {
 				fmt.Fprintln(cmd.OutOrStdout(), "ステータス更新はまだありません")
 			}
 			for _, u := range updates {
-				fmt.Fprintf(cmd.OutOrStdout(), "[%s] %s  %s %s\n%s\n\n", format.StatusLabel(u.StatusType), u.Title, u.Author, u.CreatedAt, indent(u.Text))
+				fmt.Fprintf(cmd.OutOrStdout(), "[%s] %s  %s %s\n%s\n\n", format.StatusLabel(a.lang, u.StatusType), u.Title, u.Author, u.CreatedAt, indent(u.Text))
 			}
 			return nil
 		},

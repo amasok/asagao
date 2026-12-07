@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 	"unicode"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // Issue #151: no text, name or gid can break out of its line in the thread's display.
@@ -33,10 +35,10 @@ func TestAttackThreadHeadingOneLine(t *testing.T) {
 	loc := time.UTC
 	for _, s := range []string{"a\nb", "a\rb", "a b", "a\u0085b", "a\x1b[31mb", "a│b", "a\x00b", "a\x0bb", "a\x0cb"} {
 		for _, h := range []string{
-			ThreadHeading("mcp:"+s, "2026-12-03T15:04:05Z", "desk:x", loc),
-			ThreadHeading("tui", s, "desk:x", loc),
-			ThreadHeading("tui", "2026-12-03T15:04:05Z", s, loc),
-			ThreadWho("mcp:" + s),
+			ThreadHeading(i18n.Ja, "mcp:"+s, "2026-12-03T15:04:05Z", "desk:x", loc),
+			ThreadHeading(i18n.Ja, "tui", s, "desk:x", loc),
+			ThreadHeading(i18n.Ja, "tui", "2026-12-03T15:04:05Z", s, loc),
+			ThreadWho(i18n.Ja, "mcp:"+s),
 		} {
 			for _, r := range h {
 				if r == '\n' || r == '\r' || r == ' ' || r == ' ' || r == '\u0085' || r == '│' || unicode.IsControl(r) {
