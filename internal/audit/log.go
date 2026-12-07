@@ -71,16 +71,12 @@ func (l *Log) Write(ctx context.Context, r Record) error {
 	if l == nil {
 		return nil
 	}
-	cfg, warn := l.config()
-	if cfg.File == "" {
+	path, text, warn := l.target()
+	if path == "" {
 		return warn
 	}
-	path, err := l.path(cfg)
-	if err != nil {
-		return errors.Join(warn, err)
-	}
 	l.fill(ctx, &r)
-	b, err := encode(r, cfg.Text, l.now(), l.pid)
+	b, err := encode(r, text, l.now(), l.pid)
 	if err == nil {
 		err = privfile.AppendLine(path, b)
 	}
@@ -97,18 +93,32 @@ func (l *Log) Check() error {
 	if l == nil {
 		return nil
 	}
-	cfg, warn := l.config()
-	if cfg.File == "" {
+	path, _, warn := l.target()
+	if path == "" {
 		return warn
-	}
-	path, err := l.path(cfg)
-	if err != nil {
-		return errors.Join(warn, err)
 	}
 	if err := privfile.CheckAppend(path); err != nil {
 		return errors.Join(warn, i18n.Errorf(tAuditWriteFailed, path, err))
 	}
 	return warn
+}
+
+// target is the file to write to ("" when none) and [audit] text, and what to tell:
+// [audit] is wrong or refused, or the settings could not be read (the [audit] last read
+// is used).
+func (l *Log) target() (string, string, error) {
+	cfg, warn := l.config()
+	if cfg.OthersCanWrite {
+		return "", "", errors.Join(warn, i18n.Errorf(tOthersCanWrite))
+	}
+	if cfg.File == "" {
+		return "", "", warn
+	}
+	path, err := l.path(cfg)
+	if err != nil {
+		return "", "", errors.Join(warn, err)
+	}
+	return path, cfg.Text, warn
 }
 
 // config reads [audit]: when the settings cannot be read, the [audit] last read, and why.

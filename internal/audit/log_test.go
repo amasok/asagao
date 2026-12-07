@@ -245,6 +245,48 @@ func TestLogTellsWriteFailure(t *testing.T) {
 	}
 }
 
+func TestLogOthersCanWriteSettings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "audit.jsonl")
+	l := New("cli", (&fakeConfig{cfg: settings.AuditConfig{OthersCanWrite: true}}).load)
+	for _, err := range []error{l.Write(context.Background(), Record{Event: EventQueued}), l.Check()} {
+		if err == nil || !strings.Contains(err.Error(), "[audit] file") {
+			t.Errorf("not told: %v", err)
+		}
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Error("written")
+	}
+}
+
+func TestHideNonStringLongValues(t *testing.T) {
+	for name, f := range map[string]Field{
+		"marked map":     Changed("custom_fields.9", nil, map[string]any{"text_value": "TOPSECRET"}).AsLong(),
+		"raw object":     Changed("notes", nil, json.RawMessage(`{"html":"TOPSECRET"}`)),
+		"string slice":   Changed("html_text", nil, []string{"TOPSECRET"}),
+		"struct":         Changed("body", nil, struct{ Body string }{"TOPSECRET"}),
+		"raw string":     Changed("notes", nil, json.RawMessage(`"TOPSECRET"`)),
+		"before, marked": Removed("x", []any{"TOPSECRET"}).AsLong(),
+	} {
+		_, b := encodeMap(t, Record{Event: EventQueued, Changes: []Field{f}}, settings.AuditTextHide)
+		if strings.Contains(string(b), "TOPSECRET") || !strings.Contains(string(b), `"hidden":true`) {
+			t.Errorf("%s: %s", name, b)
+		}
+	}
+	// null stays null
+	m, _ := encodeMap(t, Record{Event: EventQueued, Changes: []Field{Changed("notes", nil, "x")}}, settings.AuditTextHide)
+	if v, ok := m["changes"].(map[string]any)["notes"].(map[string]any)["before"]; !ok || v != nil {
+		t.Errorf("null: %v", v)
+	}
+}
+
+func TestRedactOldPATAndNote(t *testing.T) {
+	_, b := encodeMap(t, Record{Event: EventResult, Note: "token 0/0123456789abcdef0123456789abcdef used",
+		Reason: &Reason{Code: "other", Message: "Bearer: x"}}, "")
+	if strings.Contains(string(b), "0123456789abcdef") {
+		t.Errorf("%s", b)
+	}
+}
+
 func TestNilLog(t *testing.T) {
 	var l *Log
 	if l.Write(context.Background(), Record{}) != nil || l.Check() != nil || l.Entry() != "" {

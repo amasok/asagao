@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -103,6 +104,14 @@ type lineReason struct {
 	Message any    `json:"message,omitempty"`
 }
 
+// optRedactCut is redactCut, nil for "".
+func optRedactCut(s string, max int) any {
+	if s == "" {
+		return nil
+	}
+	return redactCut(s, max)
+}
+
 // optCut is cutString, nil for "" (left out of the line).
 func optCut(s string, max int) any {
 	if s == "" {
@@ -117,6 +126,7 @@ type slot struct {
 	v    any
 	orig string
 	long bool
+	size int // jsonSize(v)
 }
 
 type change struct {
@@ -170,7 +180,7 @@ func encode(r Record, mode string, ts time.Time, pid int) ([]byte, error) {
 		V: Version, TS: ts.Format(tsLayout), PID: pid,
 		Event: short(r.Event), Result: short(r.Result), By: short(r.By), Tool: short(r.Tool),
 		Place: short(r.Place), Call: short(r.Call), Attempts: r.Attempts, Op: r.Op,
-		Cancels: r.Cancels, PrevOp: r.PrevOp, Note: limit(r.Note, MaxName), Verified: r.Verified,
+		Cancels: r.Cancels, PrevOp: r.PrevOp, Note: redactLimitString(r.Note, MaxName), Verified: r.Verified,
 	}
 	if !r.QueuedAt.IsZero() {
 		l.QueuedAt = r.QueuedAt.Local().Format(queuedAtLayout)
@@ -182,7 +192,7 @@ func encode(r Record, mode string, ts time.Time, pid int) ([]byte, error) {
 		l.Item = &lineItem{GID: optCut(it.GID, MaxShort), Name: optCut(it.Name, MaxName)}
 	}
 	if rs := r.Reason; rs != nil {
-		l.Reason = &lineReason{Code: short(rs.Code), Message: optCut(Redact(rs.Message), MaxName)}
+		l.Reason = &lineReason{Code: short(rs.Code), Message: optRedactCut(rs.Message, MaxName)}
 	}
 	fields := r.Changes
 	if len(fields) > MaxFields {
@@ -200,31 +210,53 @@ func encode(r Record, mode string, ts time.Time, pid int) ([]byte, error) {
 		l.Changes = append(l.Changes, c)
 	}
 
-	b, err := marshalLine(l)
-	if err != nil || len(b)+1 <= MaxLine {
-		return b, err
+	// The size of the line is reckoned (jsonSize) before it is made, so that a line far too
+	// long is not made at all: the line without changes, and each value of changes.
+	cs := l.Changes
+	l.Changes = nil
+	rest, err := marshalLine(l)
+	if err != nil {
+		return nil, err
 	}
-	// Too long: the long texts, the longest first, to the cut form of MaxCut characters.
+	l.Changes = cs
+	size := len(rest) + 1 + len(`,"changes":{}`)
 	var longs []*slot
-	for _, c := range l.Changes {
+	for _, c := range cs {
+		size += jsonSize(c.name) + len(`:{},`)
 		for _, s := range []*slot{c.before, c.after} {
-			if s == nil || !s.long {
+			if s == nil {
 				continue
 			}
-			if _, hidden := s.v.(hiddenText); !hidden { // hide never shows the text
+			s.size = jsonSize(s.v)
+			size += len(`"before":,`) + s.size
+			if _, hidden := s.v.(hiddenText); s.long && !hidden { // hide never shows the text
 				longs = append(longs, s)
 			}
 		}
 	}
-	slices.SortStableFunc(longs, func(a, b *slot) int { return len(b.orig) - len(a.orig) })
-	for _, s := range longs {
-		s.v = cutString(s.orig, MaxCut)
-		if b, err = marshalLine(l); err != nil || len(b)+1 <= MaxLine {
-			return b, err
+	if size > MaxLine {
+		// Too long: the long texts, the longest first, to the cut form of MaxCut
+		// characters, until it fits.
+		slices.SortStableFunc(longs, func(a, b *slot) int { return len(b.orig) - len(a.orig) })
+		for _, s := range longs {
+			if size <= MaxLine {
+				break
+			}
+			s.v = cutString(s.orig, MaxCut)
+			n := jsonSize(s.v)
+			size -= s.size - n
+			s.size = n
 		}
 	}
-	// Still too long: without changes. What is left is names and short values.
+	if size <= MaxLine {
+		if b, err := marshalLine(l); err == nil && len(b)+1 <= MaxLine {
+			return b, nil
+		}
+	}
+	// Still too long (or changes could not be written): without changes. What is left is
+	// names and short values.
 	l.Changes = nil
+	var b []byte
 	l.Note = addNote(l.Note, NoteChangesDropped)
 	if b, err = marshalLine(l); err != nil {
 		return nil, err
@@ -233,6 +265,75 @@ func encode(r Record, mode string, ts time.Time, pid int) ([]byte, error) {
 		return nil, i18n.Errorf(tTooLong, len(b))
 	}
 	return b, nil
+}
+
+// jsonSize is how many bytes v (a value as written: bound's kinds, cutText, hiddenText)
+// takes in the line at most, reckoned without making it.
+func jsonSize(v any) int {
+	switch x := v.(type) {
+	case nil:
+		return len("null")
+	case bool:
+		return len("false")
+	case json.Number:
+		return len(x)
+	case string:
+		return stringSize(x)
+	case cutText:
+		return len(`{"cut":,"len":}`) + stringSize(x.Cut) + len(strconv.Itoa(x.Len))
+	case hiddenText:
+		return len(`{"hidden":true,"len":}`) + len(strconv.Itoa(x.Len))
+	case []any:
+		n := 2
+		for _, e := range x {
+			n += jsonSize(e) + 1
+		}
+		return n
+	case map[string]any:
+		n := 2
+		for k, e := range x {
+			n += stringSize(k) + 2 + jsonSize(e)
+		}
+		return n
+	}
+	b, _ := json.Marshal(v)
+	return len(escapeLine(b))
+}
+
+// stringSize is how many bytes s takes as a JSON string of the line at most.
+func stringSize(s string) int {
+	n := 2
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		switch {
+		case r == utf8.RuneError && size == 1, r < 0x20, r == '<', r == '>', r == '&', needsEscape(r):
+			n += 6
+		case r == '"', r == '\\':
+			n += 2
+		default:
+			n += size
+		}
+		i += size
+	}
+	return n
+}
+
+// textLen is how many characters the strings in v (keys too) have together.
+func textLen(v any) int {
+	n := 0
+	switch x := v.(type) {
+	case string:
+		n = utf8.RuneCountInString(x)
+	case []any:
+		for _, e := range x {
+			n += textLen(e)
+		}
+	case map[string]any:
+		for k, e := range x {
+			n += utf8.RuneCountInString(k) + textLen(e)
+		}
+	}
+	return n
 }
 
 func addNote(note, add string) string {
@@ -296,9 +397,14 @@ func needsEscape(r rune) bool {
 func fieldSlot(f Field, v any, mode string) *slot {
 	v = normalize(v)
 	s, isString := v.(string)
+	long := f.Long || slices.Contains(longFields, f.Name)
 	switch {
-	case isString && (f.Long || slices.Contains(longFields, f.Name)):
+	case isString && long:
 		return &slot{v: longText(s, mode), orig: s, long: true}
+	case long && mode == settings.AuditTextHide && v != nil:
+		// a long text given as something else (an object, an array): hide shows no
+		// string of it either
+		return &slot{v: hiddenText{Hidden: true, Len: textLen(v)}}
 	case isString && slices.Contains(nameFields, f.Name):
 		return &slot{v: cutString(s, MaxName)}
 	}
@@ -343,7 +449,16 @@ func cutString(s string, max int) any {
 
 // bound bounds every string of v (a value of encoding/json's kinds) to MaxShort
 // characters, the keys of its objects too.
-func bound(v any) any {
+func bound(v any) any { return boundAt(v, 0) }
+
+// MaxDepth is how deep arrays and objects in a value are written; deeper ones are written
+// as TooDeep.
+const MaxDepth = 32
+
+// TooDeep stands for an array or object deeper than MaxDepth.
+const TooDeep = "[too deep]"
+
+func boundAt(v any, depth int) any {
 	switch x := v.(type) {
 	case string:
 		return cutStringShort(x)
@@ -353,15 +468,21 @@ func bound(v any) any {
 		}
 		return x
 	case []any:
+		if depth >= MaxDepth {
+			return TooDeep
+		}
 		out := make([]any, len(x))
 		for i, e := range x {
-			out[i] = bound(e)
+			out[i] = boundAt(e, depth+1)
 		}
 		return out
 	case map[string]any:
+		if depth >= MaxDepth {
+			return TooDeep
+		}
 		out := make(map[string]any, len(x))
 		for k, e := range x {
-			out[short(k)] = bound(e)
+			out[short(k)] = boundAt(e, depth+1)
 		}
 		return out
 	}

@@ -255,6 +255,10 @@ type AuditConfig struct {
 	// Text is how long text (task descriptions, comments, ...) is written: AuditTextCut
 	// (the default; "" is the same), AuditTextHide or AuditTextFull.
 	Text string `toml:"text"`
+	// OthersCanWrite: the settings file can be written by someone else, so internal/config
+	// emptied File (they could name any file of the user's to append to, such as a
+	// shell's settings), and internal/audit tells that nothing is recorded.
+	OthersCanWrite bool `toml:"-"`
 }
 
 // The values of [audit] text.

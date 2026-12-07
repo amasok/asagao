@@ -127,12 +127,29 @@ func TestAttackHideNeverShowsText(t *testing.T) {
 	}
 }
 
+// a long field given as a non-string (map or list) must not carry text under hide.
+func TestAttackHideLongFieldNotString(t *testing.T) {
+	const secret = "TOPSECRETWORDS"
+	for name, v := range map[string]any{
+		"map":  map[string]any{"k": secret},
+		"list": []any{secret},
+		"struct": struct {
+			A string
+		}{secret},
+	} {
+		b := encodeOK(t, Record{Event: EventQueued, Changes: []Field{Changed("notes", nil, v)}}, settings.AuditTextHide)
+		if bytes.Contains(b, []byte(secret)) {
+			t.Errorf("%s: hide shows the text: %s", name, b)
+		}
+	}
+}
+
 // 1 MB values everywhere, with every character at its widest escape: the line fits.
 func TestAttackHugeInputsFit(t *testing.T) {
 	for _, ch := range []string{"\x00", "<", "‮", "\xff", "あ", "\U0001F600"} {
 		huge := strings.Repeat(ch, 1<<20)
 		var fs []Field
-		for i := range 5 {
+		for i := range 150 {
 			name := strings.Repeat(ch, 300) + string(rune('a'+i%26)) + strings.Repeat("n", i)
 			fs = append(fs, Changed(name, huge, []any{huge, map[string]any{huge: huge}}).AsLong(),
 				Changed("name", huge, huge), Changed("notes", huge, huge))
@@ -140,14 +157,27 @@ func TestAttackHugeInputsFit(t *testing.T) {
 		r := Record{Event: EventResult, Result: huge, By: huge, Tool: huge, Place: huge, Call: huge, Note: huge,
 			Target: &Target{Kind: huge, GID: huge, LocalGID: huge, Name: huge},
 			Item:   &Item{GID: huge, Name: huge}, Reason: &Reason{Code: huge, Message: huge}, Changes: fs}
-		// not "full": its shrinking is slow (see the report)
-		for _, mode := range []string{"", settings.AuditTextHide} {
+		for _, mode := range []string{"", settings.AuditTextFull, settings.AuditTextHide} {
 			start := time.Now()
 			encodeOK(t, r, mode)
-			if d := time.Since(start); d > 15*time.Second { // generous: -race is slow
+			if d := time.Since(start); d > 5*time.Second {
 				t.Errorf("%q %q: %v", ch, mode, d)
 			}
 		}
+	}
+}
+
+// 100 long texts of 64 KiB of characters that escape to 6 bytes: the shrink must not be slow.
+func TestAttackShrinkSpeed(t *testing.T) {
+	big := strings.Repeat("<", MaxFullBytes)
+	var fs []Field
+	for i := range MaxFields {
+		fs = append(fs, Changed("custom_fields."+strings.Repeat("1", i+1), big, big).AsLong())
+	}
+	start := time.Now()
+	encodeOK(t, Record{Event: EventQueued, Changes: fs}, settings.AuditTextFull)
+	if d := time.Since(start); d > 3*time.Second {
+		t.Errorf("shrinking took %v", d)
 	}
 }
 
@@ -168,9 +198,8 @@ func nestMap(depth int, leaf any) any {
 }
 
 // deep nesting: no crash, no stack blow up, and a line within the bound.
-// (10,000 and more fail: encoding/json's depth limit; see the report.)
 func TestAttackDeepNesting(t *testing.T) {
-	for _, depth := range []int{100, 1_000, 5_000} {
+	for _, depth := range []int{100, 10_000, 200_000} {
 		for name, v := range map[string]any{"list": nest(depth, "x"), "map": nestMap(depth, "x")} {
 			func() {
 				defer func() {
@@ -274,7 +303,7 @@ func TestAttackRedactShapes(t *testing.T) {
 	pats := []string{
 		"Bearer " + tok, "bearer " + tok, "BEARER " + tok, "Bearer\t" + tok, "Bearer\n" + tok, "Bearer   " + tok,
 		`"Authorization":"Bearer ` + tok + `"`, `{"Authorization": "Bearer ` + tok + `"}`,
-		`Authorization: Bearer ` + tok + `, next`,
+		`Authorization: Bearer ` + tok + `, next`, `Bearer "` + tok + `"`, `Bearer '` + tok + `'`,
 		"ghp_" + tok, "gho_" + tok, "ghu_" + tok, "ghs_" + tok, "ghr_" + tok, "github_pat_" + tok,
 		"token=ghp_" + tok, "(ghp_" + tok + ")", `"ghp_` + tok + `"`,
 		"1/123:abcdef0123456789", "2/123/456:abcdef0123456789abcdef", "pat=1/12345678:ABCDEF0123456789",
@@ -284,6 +313,12 @@ func TestAttackRedactShapes(t *testing.T) {
 		`{"access_token":"` + tok + `"}`, `{"ACCESS_TOKEN" : "` + tok + `"}`, `{"refresh_token":"` + tok + `"}`,
 		`{"code":"` + tok + `"}`, `{"client_secret":"` + tok + `"}`,
 		`{"access_token":"a\"b` + tok + `"}`,
+		// JSON inside a JSON string (an error that holds Asana's body)
+		`\"access_token\":\"` + tok + `\"`, `{"errors":[{"message":"{\"access_token\":\"` + tok + `\"}"}]}`,
+		// the key then a bare word
+		`{"code": ` + tok + `}`, "access_token: " + tok, "access_token:" + tok,
+		// URL encoded
+		"access_token%3D" + tok, "code%3D" + tok,
 	}
 	for _, p := range pats {
 		if got := Redact(p); strings.Contains(got, tok) || strings.Contains(got, "abcdef0123456789") || strings.Contains(got, "ABCDEF0123456789") {
@@ -301,8 +336,9 @@ func TestAttackRedactShapes(t *testing.T) {
 // redacting a huge message is not slow, and a token at the cut border does not survive in part.
 func TestAttackRedactBigAndBorder(t *testing.T) {
 	start := time.Now()
-	msg := strings.Repeat("Bearer ", 1<<15) + strings.Repeat("a1/2:", 1<<15)
-	got := Redact(msg)
+	msg := strings.Repeat("Bearer ", 1<<17) + strings.Repeat("a1/2:", 1<<17)
+	// the way a message goes into the line (Redact itself is not meant for megabytes)
+	got := redactCut(msg, MaxName).(cutText).Cut
 	if d := time.Since(start); d > 3*time.Second {
 		t.Errorf("took %v", d)
 	}

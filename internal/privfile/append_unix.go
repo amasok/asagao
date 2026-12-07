@@ -34,8 +34,9 @@ func AppendLine(path string, line []byte) (err error) {
 		return i18n.Errorf(tAppendNewline)
 	}
 	// O_NONBLOCK: a FIFO with no reader fails to open, rather than waiting for one.
-	// os.OpenFile adds O_CLOEXEC.
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0o600)
+	// O_NOCTTY: a terminal named there does not become the process's (it is refused
+	// after). os.OpenFile adds O_CLOEXEC.
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_NOCTTY, 0o600)
 	if err != nil {
 		if errors.Is(err, syscall.ELOOP) || errors.Is(err, syscall.EMLINK) || isSymlink(path) {
 			return i18n.Errorf(tAppendSymlink, path)

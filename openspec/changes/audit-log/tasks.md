@@ -14,7 +14,8 @@
 - `internal/audit` は archtest の「共有の型」の層。store (adapter)・sync / ghsync / app (app)・入り口から import できる。`config` は import できないので、`[audit]` を読む関数は wire が `audit.New(entry, load)` に渡す (`load` は `config.Load()` の `Audit`。`Load` がエラーでも値を返すが、壊れたときは `err` を返せば最後の値が使われる)。
 - 主: `audit.WithWho(ctx, audit.Who{By, Tool})`・`WhoFrom`。印: `audit.Internal(ctx)`・`IsInternal`。1 回の呼び出し: `audit.WithCall(ctx)`・`CallID`・`CallLines` (`queued`・`result` の `Write` で数える。`refused` は数えない。`[audit]` が空でも数える)。
 - `Log.Write(ctx, Record)` は `By`・`Tool` が空なら ctx の `Who`、無ければプロセスの入り口と `unknown` で埋め、`queued`・`refused` の `Call` を ctx から埋める。`nil` の `*Log` は何もしない。返すエラーは「入り口で知らせること」(書けない、`[audit]` が誤り、設定が読めず最後の値を使った)。起動のときは `Log.Check()`。MCP はクライアントが名乗ったら `SetEntry`。
-- `changes` は `audit.Changed`・`Created`・`Removed` (`.AsLong()` で長い文)。`notes`・`html_notes`・`text`・`html_text`・`body` は印なしで長い文、`name`・`title` は名前 (500 文字)。値は何でもよい (`json.RawMessage` も可。中の文字列は 200 文字で切る)。
+- `changes` は `audit.Changed`・`Created`・`Removed` (`.AsLong()` で長い文)。`notes`・`html_notes`・`text`・`html_text`・`body` は印なしで長い文、`name`・`title` は名前 (500 文字)。値は何でもよい (`json.RawMessage` も可。中の文字列は 200 文字で切り、入れ子は 32 段まで)。長い文の欄に文字列でない値を渡すと、`hide` では値ごと隠し、`cut`・`full` では中の文字列を 200 文字で切る。
+- 設定ファイルをほかの人が書けるときは、`config.Load` が `[audit] file` を空にして `Audit.OthersCanWrite` を立てる (`[agent] command` と同じ。好きなファイルに追記させないため)。`Log.Write`・`Check` はそれを知らせるエラーを返す。
 - `reason` は `audit.ReasonOf(code, err)` (英語にする。置き換えと 500 文字は書くときに `Log` がする)。`result` の値と `event` は定数 (`audit.ResultSent` など)。`reason.code` の定数はまだない (段 2 で要る分を足す)。
 - 「主も印もないとテストではエラー」(design-record.md 2.1) は store の側で `testing.Testing()` と `WhoFrom`・`IsInternal` を使って作る (`audit` には入れていない)。
 - 書き込みは `privfile.AppendLine` (unix だけ、ほかの OS ではエラー)。`AppendLockWait` (2 秒) はテストで短くできる。
