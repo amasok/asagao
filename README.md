@@ -3,7 +3,6 @@
 [![CI](https://github.com/amasok/asagao/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/amasok/asagao/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/amasok/asagao)](https://github.com/amasok/asagao/releases)
 [![License](https://img.shields.io/github/license/amasok/asagao)](LICENSE)
-[![Go Report Card](https://goreportcard.com/badge/github.com/amasok/asagao)](https://goreportcard.com/report/github.com/amasok/asagao)
 
 > Asana in your terminal: a fast offline cache, with a TUI, a CLI and an MCP server for AI agents.
 
