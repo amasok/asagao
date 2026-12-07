@@ -63,6 +63,29 @@ func TestCommentPlanLinksAndMentions(t *testing.T) {
 	}
 }
 
+// A link in a link (an image that is not Asana's, in a link) lists both: the inner href
+// is not hidden behind the outer one.
+func TestCommentPlanNestedLinks(t *testing.T) {
+	e := newDeskEnv(t)
+	for _, tc := range []struct {
+		md, inner string
+		unsafe    bool
+	}{
+		{"[![ok](javascript:alert(1))](https://ok.example)", "javascript:alert(1)", true},
+		{"[![公式](https://evil.example)](https://ok.example)", "https://evil.example", false},
+	} {
+		p, err := e.comments().Plan(e.ctx, app.CommentOp{Op: app.CommentOpAdd, GID: "t1", MD: tc.md})
+		e.must(err)
+		if len(p.Links) != 2 || p.Links[0].Href != "https://ok.example" || p.Links[1].Href != tc.inner {
+			t.Errorf("%s: links %+v (html %s)", tc.md, p.Links, p.HTMLText)
+			continue
+		}
+		if p.Links[1].UnsafeScheme != tc.unsafe || p.UnsafeLinks() != tc.unsafe {
+			t.Errorf("%s: unsafe %+v", tc.md, p.Links)
+		}
+	}
+}
+
 func TestCommentAddConfirmOnce(t *testing.T) {
 	e := newDeskEnv(t)
 	op := app.CommentOp{Op: app.CommentOpAdd, GID: "t1", MD: "直しました"}

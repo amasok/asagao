@@ -179,8 +179,11 @@ func (c *Comments) Plan(ctx context.Context, op CommentOp) (CommentPlan, error) 
 			}
 		}
 	}
-	p.Confirm = confirmHash(commentConfirmVersion, p.Op, p.TaskGID, p.CommentGID, account,
-		p.expect.HTMLText, p.expect.Text, p.HTMLText, p.mine.Count, p.mine.Last)
+	parts := []any{p.Op, p.TaskGID, p.CommentGID, account, p.expect.HTMLText, p.expect.Text, p.HTMLText, p.mine.Count, p.mine.Last}
+	if p.LocalOnly && op.Op != CommentOpDelete { // kept as the Markdown itself
+		parts = append(parts, op.MD)
+	}
+	p.Confirm = confirmHash(commentConfirmVersion, parts...)
 	return p, nil
 }
 
@@ -352,22 +355,37 @@ func (c *Comments) writeChecked(ctx context.Context, op CommentOp, p CommentPlan
 // The links and mentions of a comment's html_text as RichText.Comment writes them: a link
 // is <a href="…">text</a>, a mention <a data-asana-gid="…"/> (from asana:user:<gid>).
 var (
-	commentAnchorRe = regexp.MustCompile(`(?s)<a href="([^"]*)">(.*?)</a>|<a data-asana-gid="([^"]*)"\s*/>`)
+	commentAnchorRe = regexp.MustCompile(`<a href="([^"]*)">|<a data-asana-gid="([^"]*)"\s*/>|</a>`)
 	commentTagRe    = regexp.MustCompile(`<[^>]*>`)
 )
 
-// commentLinks lists the links of html, in order, and its mentions (without names).
+// commentLinks lists the links of html, in the order they open, and its mentions (without
+// names). A link may hold another (an image that is not Asana's is written as a link, and
+// may be in one): each is listed, its text what it holds up to its own </a>.
 func commentLinks(html string) ([]CommentLink, []CommentMention) {
 	var links []CommentLink
 	var mentions []CommentMention
-	for _, m := range commentAnchorRe.FindAllStringSubmatch(html, -1) {
-		if strings.HasPrefix(m[0], "<a data-asana-gid=") {
-			mentions = append(mentions, CommentMention{GID: stdhtml.UnescapeString(m[3]), Type: "user"})
-			continue
+	type open struct{ link, start int }
+	var stack []open
+	for _, m := range commentAnchorRe.FindAllStringSubmatchIndex(html, -1) {
+		tag := html[m[0]:m[1]]
+		switch {
+		case tag == "</a>":
+			if len(stack) == 0 {
+				continue
+			}
+			o := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			links[o.link].Text = stdhtml.UnescapeString(commentTagRe.ReplaceAllString(html[o.start:m[0]], ""))
+		case m[4] >= 0: // a mention
+			mentions = append(mentions, CommentMention{GID: stdhtml.UnescapeString(html[m[4]:m[5]]), Type: "user"})
+		default:
+			links = append(links, linkOf("", stdhtml.UnescapeString(html[m[2]:m[3]])))
+			stack = append(stack, open{link: len(links) - 1, start: m[1]})
 		}
-		href := stdhtml.UnescapeString(m[1])
-		text := stdhtml.UnescapeString(commentTagRe.ReplaceAllString(m[2], ""))
-		links = append(links, linkOf(text, href))
+	}
+	for _, o := range stack { // not closed: the text up to the end
+		links[o.link].Text = stdhtml.UnescapeString(commentTagRe.ReplaceAllString(html[o.start:], ""))
 	}
 	return links, mentions
 }
