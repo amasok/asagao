@@ -72,6 +72,10 @@ var layers = map[string]layer{
 	"internal/ui/format":    layerShared,
 	"internal/settings":     layerShared,
 	"internal/repoctx":      layerShared,
+	// The record of the writes (#190): who writes is carried in the context from the entry
+	// points to the store and the push, so every layer that writes imports it; it appends
+	// through privfile and reads [audit] through a function the wiring gives.
+	"internal/audit": layerShared,
 
 	"internal/termsafe": layerCommon,
 	"internal/xdg":      layerCommon,

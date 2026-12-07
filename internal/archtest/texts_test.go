@@ -22,6 +22,7 @@ import (
 	_ "github.com/amasok/asagao/internal/agentask"
 	_ "github.com/amasok/asagao/internal/app"
 	_ "github.com/amasok/asagao/internal/asana/model"
+	_ "github.com/amasok/asagao/internal/audit"
 	_ "github.com/amasok/asagao/internal/auth"
 	_ "github.com/amasok/asagao/internal/auth/tokenstore"
 	_ "github.com/amasok/asagao/internal/browser"
@@ -104,6 +105,8 @@ var noJapanesePackages = []string{
 	"internal/ui/format",
 	// stage 10: the TUI's last stage
 	"internal/tui",
+	// made with pairs from the start: the record of the writes (#190)
+	"internal/audit",
 }
 
 func TestTextsHaveBothLanguages(t *testing.T) {
