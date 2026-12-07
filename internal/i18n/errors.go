@@ -16,6 +16,9 @@ type Localizer interface {
 type Error struct {
 	Text Text
 	Args []any
+	// n chooses the English form of a pair made with NewN when counted (ErrorfN).
+	n       int
+	counted bool
 }
 
 // multiError is an Error with two or more %w; its Unwrap returns []error. errors.As
@@ -36,20 +39,36 @@ func Errorf(t Text, args ...any) error {
 	return e
 }
 
+// ErrorfN is Errorf that picks the English singular when n is 1, like Text.N.
+// n only chooses the form; pass the count again in args if the text shows it.
+func ErrorfN(t Text, n int, args ...any) error {
+	e := &Error{Text: t, Args: args, n: n, counted: true}
+	if len(e.wrapped()) > 1 {
+		return &multiError{e}
+	}
+	return e
+}
+
 // Error writes the error in Default().
 func (e *Error) Error() string { return e.Localize(Default()) }
 
-// Localize writes the error in l. %w is written as %s, and every error
-// argument is written with Message(l, arg).
+// Localize writes the error in l. %w is written as %s, every error
+// argument is written with Message(l, arg), and every pair argument (Text)
+// in l.
 func (e *Error) Localize(l Lang) string {
 	if e == nil {
 		return "<nil>"
 	}
 	format := e.Text.In(l)
+	if e.counted {
+		format = e.Text.form(l, e.n)
+	}
 	args := make([]any, len(e.Args))
 	for i, a := range e.Args {
 		if err, ok := a.(error); ok && err != nil {
 			args[i] = Message(l, err)
+		} else if t, ok := a.(Text); ok {
+			args[i] = t.In(l)
 		} else {
 			args[i] = a
 		}
