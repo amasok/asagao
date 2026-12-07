@@ -177,7 +177,6 @@ func TestDetect(t *testing.T) {
 		setting string
 		want    Lang
 	}{
-		{"nothing", nil, "", Ja},
 		{"ASAGAO_LANG en", map[string]string{"ASAGAO_LANG": "en"}, "", En},
 		{"ASAGAO_LANG beats setting", map[string]string{"ASAGAO_LANG": "en"}, "ja", En},
 		{"ASAGAO_LANG ja beats setting en", map[string]string{"ASAGAO_LANG": "ja"}, "en", Ja},
@@ -186,10 +185,7 @@ func TestDetect(t *testing.T) {
 		{"setting en", nil, "en", En},
 		{"setting ja beats LANG", map[string]string{"LANG": "en_US.UTF-8"}, "ja", Ja},
 		{"setting en beats LANG ja", map[string]string{"LANG": "ja_JP.UTF-8"}, "en", En},
-		// Stages 1-13: auto is Japanese whatever the locale says.
-		{"auto with LANG en", map[string]string{"LANG": "en_US.UTF-8"}, "auto", Ja},
-		{"empty with LC_ALL C", map[string]string{"LC_ALL": "C"}, "", Ja},
-		{"unknown setting is auto", map[string]string{"LANG": "en_US.UTF-8"}, "fr", Ja},
+		{"unknown setting is auto", map[string]string{"LANG": "ja_JP.UTF-8"}, "fr", Ja},
 	}
 	for _, c := range cases {
 		if got := Detect(env(c.env), c.setting); got != c.want {
@@ -198,8 +194,8 @@ func TestDetect(t *testing.T) {
 	}
 }
 
-// TestDetectFollowingLocale checks the auto of stage 14 (localeLang) before
-// Detect switches to it.
+// TestDetectFollowingLocale checks auto: it follows the locale (design.md
+// chapter 2, stage 14), and is English when no locale is set.
 func TestDetectFollowingLocale(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -208,6 +204,12 @@ func TestDetectFollowingLocale(t *testing.T) {
 		want    Lang
 	}{
 		{"nothing", nil, "", En},
+		{"auto with LANG en", map[string]string{"LANG": "en_US.UTF-8"}, "auto", En},
+		{"empty with LC_ALL C", map[string]string{"LC_ALL": "C"}, "", En},
+		{"unknown setting with LANG en", map[string]string{"LANG": "en_US.UTF-8"}, "fr", En},
+		{"LANG ja.UTF-8", map[string]string{"LANG": "ja.UTF-8"}, "", Ja},
+		{"LANG ja_JP@x", map[string]string{"LANG": "ja_JP@x"}, "", Ja},
+		{"LANG jam_JM is not Japanese", map[string]string{"LANG": "jam_JM"}, "", En},
 		{"LANG ja_JP.UTF-8", map[string]string{"LANG": "ja_JP.UTF-8"}, "", Ja},
 		{"LANG ja-JP", map[string]string{"LANG": "ja-JP"}, "auto", Ja},
 		{"LANG ja", map[string]string{"LANG": "ja"}, "", Ja},
@@ -224,8 +226,8 @@ func TestDetectFollowingLocale(t *testing.T) {
 		{"ASAGAO_LANG beats all", map[string]string{"ASAGAO_LANG": "ja", "LANG": "C"}, "en", Ja},
 	}
 	for _, c := range cases {
-		if got := detect(env(c.env), c.setting, localeLang); got != c.want {
-			t.Errorf("%s: detect = %v, want %v", c.name, got, c.want)
+		if got := Detect(env(c.env), c.setting); got != c.want {
+			t.Errorf("%s: Detect = %v, want %v", c.name, got, c.want)
 		}
 	}
 }

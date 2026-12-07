@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/asagao/internal/settings"
 )
 
-// decideLang: precedence and the stage 1-13 rule that auto is Japanese, with odd inputs.
+// decideLang: precedence and auto following the locale (English with none), with odd inputs.
 func TestDecideLangAttack(t *testing.T) {
 	t.Cleanup(func() { i18n.SetDefault(i18n.Ja) })
 	for _, c := range []struct {
@@ -16,12 +16,14 @@ func TestDecideLangAttack(t *testing.T) {
 		setting string
 		want    i18n.Lang
 	}{
-		{"nothing", map[string]string{}, "", i18n.Ja},
+		{"nothing", map[string]string{}, "", i18n.En},
 		{"setting en", map[string]string{}, "en", i18n.En},
+		{"setting ja with no locale", map[string]string{}, "ja", i18n.Ja},
 		{"env ja beats setting en", map[string]string{"ASAGAO_LANG": "ja"}, "en", i18n.Ja},
 		{"env garbage falls to setting", map[string]string{"ASAGAO_LANG": "xx"}, "en", i18n.En},
-		{"env garbage, auto, English locale", map[string]string{"ASAGAO_LANG": "xx", "LC_ALL": "en_US.UTF-8"}, "auto", i18n.Ja},
-		{"LC_ALL en with empty setting", map[string]string{"LC_ALL": "en_US.UTF-8"}, "", i18n.Ja},
+		{"env garbage, auto, English locale", map[string]string{"ASAGAO_LANG": "xx", "LC_ALL": "en_US.UTF-8"}, "auto", i18n.En},
+		{"env garbage, auto, Japanese locale", map[string]string{"ASAGAO_LANG": "xx", "LC_ALL": "ja_JP.UTF-8"}, "auto", i18n.Ja},
+		{"LC_ALL en with empty setting", map[string]string{"LC_ALL": "en_US.UTF-8", "LANG": "ja_JP.UTF-8"}, "", i18n.En},
 		{"upper case setting is read", map[string]string{}, "EN", i18n.En},
 	} {
 		a := &app{wiring: Wiring{Getenv: func(k string) string { return c.env[k] }}}
@@ -52,11 +54,15 @@ func TestDecideLangTwice(t *testing.T) {
 }
 
 // Under hook the settings are not read: [ui] language = "en" is ignored (the environment
-// alone decides), and a missing environment gives Japanese.
+// alone decides, by the locale when ASAGAO_LANG is not set).
 func TestHookIgnoresSettingsLanguage(t *testing.T) {
-	a, def := runLang(t, "en", map[string]string{}, true)
+	a, def := runLang(t, "en", map[string]string{"LANG": "ja_JP.UTF-8"}, true)
 	if a.lang != i18n.Ja || def != i18n.Ja {
-		t.Errorf("hook with [ui] language=en: lang=%v Default=%v, want ja", a.lang, def)
+		t.Errorf("hook with [ui] language=en and LANG ja: lang=%v Default=%v, want ja", a.lang, def)
+	}
+	a, def = runLang(t, "ja", map[string]string{"LANG": "en_US.UTF-8"}, true)
+	if a.lang != i18n.En || def != i18n.En {
+		t.Errorf("hook with [ui] language=ja and LANG en: lang=%v Default=%v, want en", a.lang, def)
 	}
 	a, def = runLang(t, "ja", map[string]string{"ASAGAO_LANG": "en"}, true)
 	if a.lang != i18n.En || def != i18n.En {
