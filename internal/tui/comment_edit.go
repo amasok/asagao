@@ -39,19 +39,21 @@ func (m *Model) openCommentActions(c readmodel.StoryView) tea.Cmd {
 	if !m.isMyComment(c) {
 		return nil
 	}
-	m.picker = &picker{kind: pickItemAction, title: "コメント「" + truncateRunes(strings.Join(strings.Fields(c.Text), " "), 30) + "」",
+	l := m.lang
+	m.picker = &picker{kind: pickItemAction, title: tItemComment.F(l, truncateRunes(strings.Join(strings.Fields(c.Text), " "), 30)),
 		items: []pickerItem{
-			{label: "書き直す（エディタ）", value: "edit\x00" + c.GID},
-			{label: "削除する…", value: "delete-comment\x00" + c.GID},
+			{label: tItemRewrite.In(l), value: "edit\x00" + c.GID},
+			{label: tItemDeleteDots.In(l), value: "delete-comment\x00" + c.GID},
 		}}
 	return nil
 }
 
 func (m *Model) openAttachmentActions(a readmodel.AttachmentView) tea.Cmd {
-	m.picker = &picker{kind: pickItemAction, title: "添付「" + truncateRunes(a.Name, 40) + "」",
+	l := m.lang
+	m.picker = &picker{kind: pickItemAction, title: tItemAttachment.F(l, truncateRunes(a.Name, 40)),
 		items: []pickerItem{
-			{label: "開く", value: "open\x00" + a.GID},
-			{label: "削除する…", value: "delete-attachment\x00" + a.GID},
+			{label: tDepsOpen.In(l), value: "open\x00" + a.GID},
+			{label: tItemDeleteDots.In(l), value: "delete-attachment\x00" + a.GID},
 		}}
 	return nil
 }
@@ -77,19 +79,20 @@ func (m *Model) handleItemPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 				return m.rewriteComment(d.Stories[i]), true
 			}
 		case "delete-comment", "delete-attachment":
-			what := "このコメント"
+			l := m.lang
+			what := tDelThisComment.In(l)
 			if action == "delete-attachment" {
-				what = "この添付"
+				what = tDelThisAttachment.In(l)
 				if slices.Contains(notesImages(d), gid) {
-					what = "説明に埋め込まれたこの画像" // the description loses it too
+					what = tDelThisImage.In(l) // the description loses it too
 				}
 			}
-			after := "（Asana に送ったあとは取り消せません）"
+			after := tDelNoUndo.In(l)
 			if app.Can(gid, capability.OpRestore) {
-				after = "（「" + markLocal + " " + deskActivityName + "」から戻せます）"
+				after = tDelRestorable.F(l, deskActivity(l))
 			}
-			m.picker = &picker{kind: pickConfirmDel, title: what + "を削除しますか？" + after,
-				items: []pickerItem{{label: "やめる"}, {label: "削除する", value: item.value}}}
+			m.picker = &picker{kind: pickConfirmDel, title: tDelAsk.F(l, what, after),
+				items: []pickerItem{{label: tPickCancel.In(l)}, {label: tPickDelete.In(l), value: item.value}}}
 		}
 		return nil, true
 	case pickConfirmDel:
@@ -106,20 +109,20 @@ func (m *Model) handleItemPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 		case "delete-brief":
 			return m.deleteBrief(gid), true
 		case "delete-comment":
-			comments := m.comments(m.deps.Now())
+			comments, l := m.comments(m.deps.Now()), m.lang
 			return func() tea.Msg {
 				if _, err := comments.Delete(m.ctx, gid); err != nil {
 					return writeDoneMsg{err: deskDeleteErr(err)}
 				}
-				return writeDoneMsg{status: "コメントを削除しました"}
+				return writeDoneMsg{status: tCommentDeleted.In(l)}
 			}, true
 		case "delete-attachment":
-			copies := m.copies(m.deps.Now())
+			copies, l := m.copies(m.deps.Now()), m.lang
 			return func() tea.Msg {
 				if err := copies.Detach(m.ctx, gid); err != nil {
 					return writeDoneMsg{err: err}
 				}
-				return writeDoneMsg{status: "添付を削除しました"}
+				return writeDoneMsg{status: tAttachmentDeleted.In(l)}
 			}, true
 		}
 		return nil, true // やめる
@@ -130,7 +133,7 @@ func (m *Model) handleItemPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 // rewriteComment opens my comment c in the editor, as Markdown.
 func (m *Model) rewriteComment(c readmodel.StoryView) tea.Cmd {
 	if m.deps.RunEditor == nil {
-		m.status = "エディタを起動できません"
+		m.status = tEditNoEditor.In(m.lang)
 		return nil
 	}
 	md := strings.TrimSpace(c.Text)
@@ -147,19 +150,19 @@ func (m *Model) rewriteComment(c readmodel.StoryView) tea.Cmd {
 // applyCommentEdit queues the rewritten comment (msg.story) read from the editor's file.
 func (m *Model) applyCommentEdit(msg commentDoneMsg, text string) tea.Cmd {
 	if text == "" {
-		m.status = "書き直しを取り消しました（削除は enter →「削除する」）"
+		m.status = tRewriteCancelled.In(m.lang)
 		return nil
 	}
 	if text == msg.original {
-		m.status = "コメントは変わっていません"
+		m.status = tCommentUnchanged.In(m.lang)
 		return nil
 	}
-	comments, story := m.comments(m.deps.Now()), msg.story
+	comments, story, l := m.comments(m.deps.Now()), msg.story, m.lang
 	return func() tea.Msg {
 		if _, err := comments.Edit(m.ctx, story, text); err != nil {
-			return writeDoneMsg{err: deskKeepTyped(err, text, "asagao-comment-*.md")}
+			return writeDoneMsg{err: deskKeepTyped(l, err, text, "asagao-comment-*.md")}
 		}
-		return writeDoneMsg{status: "コメントを書き直しました"}
+		return writeDoneMsg{status: tCommentRewritten.In(l)}
 	}
 }
 

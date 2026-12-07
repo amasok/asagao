@@ -333,7 +333,7 @@ func TestDeskErrorsInJapanese(t *testing.T) {
 	}
 	before := len(h.ops())
 	h.key("L")
-	if h.m.status != deskSendingRefused || len(h.ops()) != before {
+	if h.m.status != tDeskSendingRefused.In(i18n.Ja) || len(h.ops()) != before {
 		t.Errorf("L on a card being sent: status %q", h.m.status)
 	}
 	h.key("v", "v", "v") // back to the list
@@ -471,8 +471,8 @@ func TestDeskNoticeWords(t *testing.T) {
 
 // Sending a local project again after some tasks were not sent names the key as bound.
 func TestDeskSendProjectAgainNamesTheKey(t *testing.T) {
-	if !strings.Contains(deskSendAgain("x", "U"), "もう一度 U で") {
-		t.Errorf("%q", deskSendAgain("x", "U"))
+	if got := tDeskSendAgain.F(i18n.Ja, "x", "U"); !strings.Contains(got, "もう一度 U で") {
+		t.Errorf("%q", got)
 	}
 }
 
@@ -552,7 +552,7 @@ func TestDeskSendConfirmWidth(t *testing.T) {
 	for w := 40; w <= 180; w++ {
 		h := newHarness(t, w, 30)
 		h.m.picker = &picker{kind: pickDesk, desk: &deskChoice{kind: deskChoiceSend}, title: "Asana に上げますか？",
-			body:  []string{"「#123 を直す手順」→ モバイルアプリ v2", "サブタスク 3 件も上げます。コメント 1 件は手元に残ります。", deskSendVisible},
+			body:  []string{"「#123 を直す手順」→ モバイルアプリ v2", "サブタスク 3 件も上げます。コメント 1 件は手元に残ります。", tDeskSendVisible.In(i18n.Ja)},
 			items: []pickerItem{{label: "やめる"}, {label: "上げる", value: deskSendPlain}, {label: "コメント 1 件も上げる", value: deskSendComments}}}
 		s, joined := h.screen(), ""
 		for _, l := range strings.Split(s, "\n") {
@@ -607,18 +607,19 @@ func clearsScreen(cmd tea.Cmd) bool {
 // Something being sent to Asana is said to be so; only a delete says it cannot delete it.
 func TestDeskSendingWordsFitTheScene(t *testing.T) {
 	sending := errors.Join(errors.New("local task desk:01 (local:01)"), readmodel.ErrDeskSending)
-	if got := errText(sending); strings.Contains(got, "消せません") || !strings.Contains(got, "Asana に上げている途中です") {
+	ja := i18n.Ja
+	if got := errText(ja, sending); strings.Contains(got, "消せません") || !strings.Contains(got, "Asana に上げている途中です") {
 		t.Errorf("not a delete: %q", got)
 	}
-	if got := errText(deskDeleteErr(sending)); !strings.Contains(got, "消せません") {
+	if got := errText(ja, deskDeleteErr(sending)); !strings.Contains(got, "消せません") {
 		t.Errorf("a delete: %q", got)
 	}
-	if got := errText(deskDeleteErr(readmodel.ErrDeskExists)); got != errText(readmodel.ErrDeskExists) {
+	if got := errText(ja, deskDeleteErr(readmodel.ErrDeskExists)); got != errText(ja, readmodel.ErrDeskExists) {
 		t.Errorf("another error of a delete: %q", got)
 	}
 	// copying what is being sent from the desk names the desk task it is sent from
 	copying := fmt.Errorf("copy: %w", &readmodel.DeskCopySendingError{GID: "local:01", Desk: "desk:01"})
-	if got := errText(copying); !strings.Contains(got, "上げている途中") || !strings.Contains(got, "desk:01") {
+	if got := errText(ja, copying); !strings.Contains(got, "上げている途中") || !strings.Contains(got, "desk:01") {
 		t.Errorf("a copy of what is being sent: %q", got)
 	}
 }

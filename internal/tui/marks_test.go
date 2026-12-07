@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // Every mark the screens draw (marks.go) is explained in docs/tui.md's list of marks and
@@ -33,7 +35,8 @@ func TestMarksInDocs(t *testing.T) {
 		}
 	}
 	// The words that stand for a mark on the local-only data are there too.
-	for _, words := range []string{deskSectionTitle, deskMaybeRow, deskNotSent, deskActivityName, "AI·", "⌂ AI"} {
+	ja := i18n.Ja
+	for _, words := range []string{deskSectionTitle(ja), tDeskMaybeRow.In(ja), tDeskNotSent.In(ja), tDeskActivityName.In(ja), "AI·", "⌂ AI"} {
 		if !strings.Contains(list, words) {
 			t.Errorf("docs/tui.md's 印と色の一覧 lacks %q", words)
 		}

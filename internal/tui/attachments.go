@@ -2,7 +2,8 @@ package tui
 
 import (
 	"context"
-	"errors"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // attachmentSource downloads a task's attachment (or finds it downloaded before).
@@ -13,7 +14,7 @@ type attachmentSource interface {
 
 // errNoAttachments is what an attachment comes to when there is neither Asana nor the
 // attachments downloaded before (none given by Deps.Remote).
-var errNoAttachments = errors.New("添付ファイルを取得できません（オフライン）")
+var errNoAttachments = i18n.Errorf(tNoAttachments)
 
 // noAttachments finds no attachment.
 type noAttachments struct{}

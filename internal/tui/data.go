@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/amasok/asagao/internal/app"
@@ -42,23 +41,23 @@ func queryRows(ctx context.Context, l i18n.Lang, st *app.UseCases, sc scope, g g
 		if err != nil {
 			return nil, err
 		}
-		label := fmt.Sprintf("検索結果 (%d)", len(tasks))
+		label := tSearchResults.F(l, len(tasks))
 		if found != nil {
 			if tasks, err = app.WithFound(ctx, st.Query(), f, tasks, found); err != nil {
 				return nil, err
 			}
-			label = fmt.Sprintf("検索結果 (%d・Asana も)", len(tasks))
+			label = tSearchResultsAsana.F(l, len(tasks))
 		}
 		return group(tasks, []string{label}, func(readmodel.TaskSummary) int { return 0 }), nil
 	}
 
 	switch sc.kind {
 	case scopeDeskActivity:
-		return deskActivityRows(ctx, st)
+		return deskActivityRows(ctx, l, st)
 	case scopeDeskProgress, scopeDeskMissing:
 		return anchorRows(ctx, l, st, sc.kind == scopeDeskMissing, filter)
 	case scopeInbox:
-		return inboxRows(ctx, st, now, sc.notice)
+		return inboxRows(ctx, l, st, now, sc.notice)
 	case scopeRecent:
 		f.ModifiedAfter = app.RecentSince(now)
 		f.SortByModified = true
@@ -72,13 +71,13 @@ func queryRows(ctx context.Context, l i18n.Lang, st *app.UseCases, sc scope, g g
 		var labels []string
 		index := map[string]int{}
 		for _, t := range tasks {
-			l := modifiedDay(t.ModifiedAt, now)
-			if _, ok := index[l]; !ok {
-				index[l] = len(labels)
-				labels = append(labels, l)
+			day := modifiedDay(l, t.ModifiedAt, now)
+			if _, ok := index[day]; !ok {
+				index[day] = len(labels)
+				labels = append(labels, day)
 			}
 		}
-		rows := groupKeyed(tasks, labels, labels, func(t readmodel.TaskSummary) int { return index[modifiedDay(t.ModifiedAt, now)] })
+		rows := groupKeyed(tasks, labels, labels, func(t readmodel.TaskSummary) int { return index[modifiedDay(l, t.ModifiedAt, now)] })
 		if sc.notice != "" { // why this is shown instead of the inbox
 			rows = append([]row{{header: sc.notice, note: true}}, rows...)
 		}
@@ -111,7 +110,7 @@ func queryRows(ctx context.Context, l i18n.Lang, st *app.UseCases, sc scope, g g
 			}
 		}
 		if !sc.fetched { // only the tasks cached otherwise (e.g. mine) are listed
-			rows = append([]row{{header: unfetchedNote, note: true}}, rows...)
+			rows = append([]row{{header: unfetchedNote(l), note: true}}, rows...)
 		}
 		return rows, nil
 
@@ -126,14 +125,21 @@ func queryRows(ctx context.Context, l i18n.Lang, st *app.UseCases, sc scope, g g
 			return nil, err
 		}
 		if filter == filterCompleted {
-			return group(tasks, []string{"完了済み"}, func(readmodel.TaskSummary) int { return 0 }), nil
+			return groupKeyed(tasks, []string{tFilterCompleted.In(l)}, []string{tFilterCompleted.In(i18n.Ja)},
+				func(readmodel.TaskSummary) int { return 0 }), nil
 		}
 		// By the sections of My Tasks when they are known (as in Asana), else by due date.
 		if secs, err := st.Sections(func() time.Time { return now }).MySections(ctx, ""); err == nil && len(secs) > 0 {
-			return groupByMySection(tasks, secs), nil
+			return groupByMySection(l, tasks, secs), nil
 		}
 		week := now.AddDate(0, 0, 7).Format(time.DateOnly)
-		return group(tasks, []string{"期限切れ", "今日", "7日以内", "それ以降", "期日なし"}, func(t readmodel.TaskSummary) int {
+		// (the keys, which remember the groups collapsed, are the Japanese headers they were)
+		dueGroups := []i18n.Text{tFilterOverdue, tGroupToday, tGroupWeek, tGroupLater, tDueNone}
+		headers, keys := make([]string, len(dueGroups)), make([]string, len(dueGroups))
+		for i, t := range dueGroups {
+			headers[i], keys[i] = t.In(l), t.In(i18n.Ja)
+		}
+		return groupKeyed(tasks, headers, keys, func(t readmodel.TaskSummary) int {
 			switch {
 			case t.DueOn == "":
 				return 4
@@ -182,25 +188,25 @@ func groupKeyedKeep(tasks []readmodel.TaskSummary, headers, keys []string, bucke
 
 func boolPtr(b bool) *bool { return &b }
 
-// modifiedDay labels a modification time: 今日 / 昨日 / 11/10(火).
-func modifiedDay(modifiedAt string, now time.Time) string {
+// modifiedDay labels a modification time in l: 今日 / 昨日 / 11/10(火).
+func modifiedDay(l i18n.Lang, modifiedAt string, now time.Time) string {
 	t, err := time.Parse(time.RFC3339, modifiedAt)
 	if err != nil {
-		return "日時不明"
+		return tDayUnknown.In(l)
 	}
 	t = t.In(now.Location())
 	switch d := t.Format(time.DateOnly); d {
 	case now.Format(time.DateOnly):
-		return "今日"
+		return tGroupToday.In(l)
 	case now.AddDate(0, 0, -1).Format(time.DateOnly):
-		return "昨日"
+		return tDayYesterday.In(l)
 	}
-	return t.Format("1/2") + "(" + i18n.Weekday(i18n.Ja, t.Weekday()) + ")" // (Japanese until the stage of the rest, tasks.md 10)
+	return tDayWeekday.F(l, t.Format("1/2"), i18n.Weekday(l, t.Weekday()))
 }
 
 // groupByMySection groups my tasks by their section of My Tasks, in the list's order;
 // tasks whose section is not known go last.
-func groupByMySection(tasks []readmodel.TaskSummary, secs []readmodel.SectionView) []row {
+func groupByMySection(l i18n.Lang, tasks []readmodel.TaskSummary, secs []readmodel.SectionView) []row {
 	names := make([]string, 0, len(secs)+1)
 	keys := make([]string, 0, len(secs)+1)
 	index := map[string]int{}
@@ -210,7 +216,7 @@ func groupByMySection(tasks []readmodel.TaskSummary, secs []readmodel.SectionVie
 		index[s.GID] = i
 	}
 	other := len(names)
-	names = append(names, "セクション不明")
+	names = append(names, tSectionUnknown.In(l))
 	keys = append(keys, "my:other")
 	return groupKeyed(tasks, names, keys, func(t readmodel.TaskSummary) int {
 		if t.MySection != nil {

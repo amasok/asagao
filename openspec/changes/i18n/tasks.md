@@ -92,8 +92,10 @@
 
 触るファイル: `internal/tui/desk.go` (`who == "同期"` は値で比べる)・`desksend.go`・`desksend_github.go`、`internal/tui` の残りのファイル、`internal/tui/text_desk.go` (新)、`internal/tui/width_test.go`
 
-- [ ] 10.1 文言を組に。手元のプロジェクトの名前を出す所 (`desksend.go` の `desk.DefaultProjectName(i18n.Default())`) は、作られた後はデータなので、store にある実際の名前 (`desk_meta` の既定のプロジェクト) を出す
-- [ ] 10.2 テスト: 英語で、desk の一覧・送る画面・outbox を描いて確かめる。archtest の表に `internal/tui`
+- [x] 10.1 文言を組に。手元のプロジェクトの名前を出す所 (`desksend.go` の `desk.DefaultProjectName(i18n.Default())`) は、作られた後はデータなので、store にある実際の名前 (`desk_meta` の既定のプロジェクト) を出す
+- [x] 10.2 テスト: 英語で、desk の一覧・送る画面・outbox を描いて確かめる。archtest の表に `internal/tui`
+
+- 段 10 からの申し送り: desk の文言は `text_desk.go`、残りの TUI の文言は `text_rest.go` に置いた。`errText(l, err)` は `i18n.Message(l, err)` で終わる (`deskDeleteError` も `Localize(l)` を持つ)。同期の書き手は値 `deskWhoSync` (`"sync"`) で比べる。手元のプロジェクトの名前は `Query().DeskDefaultProjectName(ctx, l)` (store の `DeskDefaultProjectName`: `desk_meta` の既定のプロジェクトの名前。まだ無ければ `desk.DefaultProjectName(l)`) で出し、写したあとはもう一度読む。My Tasks の期日のグループと完了のグループは、畳んだ状態の鍵に日本語の名前 (`t.In(i18n.Ja)`) を使う (保存済みの畳み方を保つため)。`edit.go` の画像の代替文字 `imageAlt` (「画像」) は入力の形として `inputWords` の `internal/tui` に足した。手元のデータの名前 (最初のセクション「無題のセクション」など) は作った時点の `i18n.Default()` で保存されるデータで、表示の言語では変えない。`deskCountLocal` は件数だけなので `i18n.Default()`。`width_attack_test.go` の 3 語を伏せる処理は段 9 で外してあった。`archtest` の `noJapanesePackages` に `internal/tui` を足した
 
 ## 11. CLI のタスクと desk
 

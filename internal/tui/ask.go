@@ -116,7 +116,7 @@ func (m *Model) startAskPrompt() tea.Cmd {
 // openAskPrompt opens the question's prompt for task g (named name), with value typed.
 func (m *Model) openAskPrompt(g, name, value string) tea.Cmd {
 	if _, err := m.agentAsker(); err != nil {
-		m.status = errText(err)
+		m.status = errText(m.lang, err)
 		return nil
 	}
 	if m.asks != nil && m.asks.running.Load() > 0 {
@@ -324,7 +324,7 @@ func (m *Model) updateAsk(msg tea.Msg) (tea.Cmd, bool) {
 		}
 		m.askView.placing = false
 		if msg.err != nil {
-			m.status = tAskPlaceError.F(m.lang, errText(msg.err)) // (the answer stays on its screen)
+			m.status = tAskPlaceError.F(m.lang, errText(m.lang, msg.err)) // (the answer stays on its screen)
 			return nil, true
 		}
 		name := m.askView.name
@@ -466,7 +466,7 @@ func (m *Model) renderAsk(w, h int) string {
 	title := tAskAnswerTitle.F(l, m.agentName(), askDuration(l, m.askView.answer.Took))
 	if m.askView.err != nil {
 		title = tAskFailedTitle.F(l, m.agentName())
-		for _, l := range strings.Split(termsafe.String(errText(m.askView.err)), "\n") { // (with the end of the standard error)
+		for _, l := range strings.Split(termsafe.String(errText(m.lang, m.askView.err)), "\n") { // (with the end of the standard error)
 			for _, w := range wrapLines(l, inner) {
 				lines = append(lines, m.st.errorText.Render(w))
 			}

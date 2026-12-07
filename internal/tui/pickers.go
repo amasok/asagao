@@ -70,9 +70,9 @@ func dueItems(l i18n.Lang, now time.Time) []pickerItem {
 }
 
 func (m *Model) setDue(t readmodel.TaskSummary, due string) tea.Cmd {
-	status := "期日を " + longDue(m.lang, due, "") + " にしました"
+	status := tDueSet.F(m.lang, longDue(m.lang, due, ""))
 	if due == "" {
-		status = "期日をなしにしました: " + t.Name
+		status = tDueCleared.F(m.lang, t.Name)
 	}
 	return m.updateTask(t, app.TaskUpdate{Due: &due}, status)
 }
@@ -102,11 +102,11 @@ func (m *Model) submitDue(input string) tea.Cmd {
 // --- list filter ---
 
 func (m *Model) openFilterPicker() tea.Cmd {
-	p := &picker{kind: pickFilter, title: "絞り込み", cursor: int(m.list.filter)}
+	p := &picker{kind: pickFilter, title: tFilterPickTitle.In(m.lang), cursor: int(m.list.filter)}
 	for f := range filterCount {
 		item := pickerItem{label: f.Label(m.lang), value: fmt.Sprint(int(f))}
 		if f == m.list.filter {
-			item.hint = "現在"
+			item.hint = tCurrent.In(m.lang)
 		}
 		p.items = append(p.items, item)
 	}
@@ -152,7 +152,7 @@ func (m *Model) showTagEditor(msg taskTagsMsg) {
 	if m.picker != nil && m.picker.kind == pickTags {
 		cursor = m.picker.cursor // refresh in place after a toggle
 	}
-	p := &picker{kind: pickTags, title: "タグ（" + truncateRunes(msg.task.Name, 30) + "）  enter / space で付け外し・esc で閉じる", task: msg.task, cursor: cursor}
+	p := &picker{kind: pickTags, title: tTagsTitle.F(m.lang, truncateRunes(msg.task.Name, 30)), task: msg.task, cursor: cursor}
 	for _, tag := range msg.all {
 		mark := "[ ]"
 		if msg.has[tag.GID] {
@@ -160,7 +160,7 @@ func (m *Model) showTagEditor(msg taskTagsMsg) {
 		}
 		p.items = append(p.items, pickerItem{label: mark + " #" + tag.Name, value: tag.GID, checked: msg.has[tag.GID]})
 	}
-	p.items = append(p.items, pickerItem{label: "＋ 新しいタグを作る…", value: "+"})
+	p.items = append(p.items, pickerItem{label: tTagNew.In(m.lang), value: "+"})
 	p.cursor = min(p.cursor, len(p.items)-1)
 	m.picker = p
 }
@@ -184,11 +184,11 @@ func (m *Model) startNewTag(t readmodel.TaskSummary) tea.Cmd {
 }
 
 func (m *Model) submitNewTag(name string) tea.Cmd {
-	relations, t := m.relations(m.deps.Now()), m.prompt.tagTask
+	relations, t, l := m.relations(m.deps.Now()), m.prompt.tagTask, m.lang
 	return func() tea.Msg {
 		if err := relations.AddNewTag(m.ctx, t.GID, name); err != nil {
 			return writeDoneMsg{err: err}
 		}
-		return writeDoneMsg{status: "タグを付けました: #" + name}
+		return writeDoneMsg{status: tTagAdded.F(l, name)}
 	}
 }

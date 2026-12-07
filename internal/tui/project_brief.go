@@ -2,13 +2,13 @@ package tui
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/richtext"
 )
 
@@ -21,20 +21,16 @@ type briefDoc struct {
 	Title, Body string
 }
 
-const briefHelp = `# asagao: プロジェクトブリーフ（概要のページ）です。保存してエディタを閉じると変更します（オフラインでも積み、同期で送ります）。
-# title: ブリーフのタイトル
-# 下の --- のあとが本文（マークダウン。見出し・罫線・画像も使えます。| a | b | の表は Asana の表にします）です。
-# ` + "```" + `asana-html のブロックは、表や埋め込み（Asana の HTML のまま）です。表の文字はその中で直せます。ブロックを消すと、表や埋め込みも消えます。`
-
-func (d briefDoc) String() string {
-	return "---\n" + briefHelp + "\ntitle: " + d.Title + "\n---\n\n" + d.Body + "\n"
+// Text is the file the editor opens, its head (tBriefHelp) in l.
+func (d briefDoc) Text(l i18n.Lang) string {
+	return "---\n" + tBriefHelp.In(l) + "\ntitle: " + d.Title + "\n---\n\n" + d.Body + "\n"
 }
 
 func parseBriefDoc(s string) (briefDoc, error) {
 	var d briefDoc
 	lines := strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
 	if len(lines) == 0 || strings.TrimSpace(lines[0]) != "---" {
-		return d, errors.New("先頭の --- が見つかりません")
+		return d, i18n.Errorf(tEditNoStart)
 	}
 	end := -1
 	for i := 1; i < len(lines); i++ {
@@ -44,7 +40,7 @@ func parseBriefDoc(s string) (briefDoc, error) {
 		}
 	}
 	if end < 0 {
-		return d, errors.New("項目の終わりの --- が見つかりません")
+		return d, i18n.Errorf(tEditNoEnd)
 	}
 	for _, l := range lines[1:end] {
 		if strings.HasPrefix(strings.TrimSpace(l), "#") || strings.TrimSpace(l) == "" {
@@ -52,10 +48,10 @@ func parseBriefDoc(s string) (briefDoc, error) {
 		}
 		key, value, ok := strings.Cut(l, ":")
 		if !ok {
-			return d, fmt.Errorf("読めない行があります: %q", l)
+			return d, i18n.Errorf(tEditBadLine, l)
 		}
 		if strings.TrimSpace(key) != "title" {
-			return d, fmt.Errorf("知らない項目です: %q", strings.TrimSpace(key))
+			return d, i18n.Errorf(tEditBadKey, strings.TrimSpace(key))
 		}
 		d.Title = strings.TrimSpace(value)
 	}
@@ -101,7 +97,7 @@ func (m *Model) editBrief() tea.Cmd {
 		return nil
 	}
 	briefs := m.briefs()
-	st := m.deps.App
+	st, l := m.deps.App, m.lang
 	return func() tea.Msg {
 		if err := briefs.Available(m.ctx, project); err != nil {
 			return briefEditReadyMsg{err: err}
@@ -119,14 +115,14 @@ func (m *Model) editBrief() tea.Cmd {
 				doc.Body = editableBody("", o.Brief.Text, nil)
 			}
 		}
-		path, err := writeTemp("asagao-brief-*.md", doc.String())
+		path, err := writeTemp("asagao-brief-*.md", doc.Text(l))
 		return briefEditReadyMsg{project: project, path: path, original: doc, isNew: o.Brief == nil, err: err}
 	}
 }
 
 func (m *Model) applyBriefEdit(msg briefEditDoneMsg) tea.Cmd {
 	if msg.err != nil {
-		m.status = "エディタがエラーで終了しました: " + msg.err.Error()
+		m.status = tEditEditorError.F(m.lang, i18n.Message(m.lang, msg.err))
 		return nil
 	}
 	data, err := os.ReadFile(msg.path)
@@ -136,16 +132,16 @@ func (m *Model) applyBriefEdit(msg briefEditDoneMsg) tea.Cmd {
 	}
 	doc, err := parseBriefDoc(string(data))
 	if err != nil {
-		m.status = "読めませんでした（" + err.Error() + "）。内容は " + msg.path + " に残っています"
+		m.status = tDocUnreadable.F(m.lang, i18n.Message(m.lang, err), msg.path)
 		return nil
 	}
 	in := doc.input(msg.original)
 	if in == (app.BriefInput{}) || msg.isNew && doc.Title == "" && doc.Body == "" {
 		os.Remove(msg.path)
-		m.status = "変更はありません"
+		m.status = tEditNoChange.In(m.lang)
 		return nil
 	}
-	briefs, path, gid := m.briefs(), msg.path, msg.project
+	briefs, path, gid, l := m.briefs(), msg.path, msg.project, m.lang
 	return func() tea.Msg {
 		changed, err := briefs.SaveHere(m.ctx, gid, in)
 		if err != nil {
@@ -153,13 +149,13 @@ func (m *Model) applyBriefEdit(msg briefEditDoneMsg) tea.Cmd {
 			if errors.As(err, &fe) {
 				err = fe.Err
 			}
-			return projectEditedMsg{project: gid, err: fmt.Errorf("%w（内容は %s に残っています）", err, path)}
+			return projectEditedMsg{project: gid, err: i18n.Errorf(tProjectEditKept, err, path)}
 		}
 		os.Remove(path)
 		if !changed {
-			return projectEditedMsg{project: gid, status: "変更はありません"}
+			return projectEditedMsg{project: gid, status: tEditNoChange.In(l)}
 		}
-		return projectEditedMsg{project: gid, status: "ブリーフを変更しました"}
+		return projectEditedMsg{project: gid, status: tBriefChanged.In(l)}
 	}
 }
 
@@ -167,22 +163,22 @@ func (m *Model) applyBriefEdit(msg briefEditDoneMsg) tea.Cmd {
 func (m *Model) confirmDeleteBrief() tea.Cmd {
 	o := m.overviewView.data
 	if o == nil || o.Brief == nil {
-		m.status = "このプロジェクトにはブリーフがありません"
+		m.status = tBriefNone.In(m.lang)
 		return nil
 	}
-	m.picker = &picker{kind: pickConfirmDel, title: "ブリーフを削除しますか？（Asana に送ったあとは取り消せません）",
-		items: []pickerItem{{label: "やめる"}, {label: "削除する", value: "delete-brief\x00" + o.GID}}}
+	m.picker = &picker{kind: pickConfirmDel, title: tBriefDeleteAsk.In(m.lang),
+		items: []pickerItem{{label: tPickCancel.In(m.lang)}, {label: tPickDelete.In(m.lang), value: "delete-brief\x00" + o.GID}}}
 	return nil
 }
 
 // deleteBrief queues the delete of project gid's brief.
 func (m *Model) deleteBrief(gid string) tea.Cmd {
-	briefs := m.briefs()
+	briefs, l := m.briefs(), m.lang
 	return func() tea.Msg {
 		if err := briefs.DeleteHere(m.ctx, gid); err != nil {
 			return projectEditedMsg{project: gid, err: err}
 		}
-		return projectEditedMsg{project: gid, status: "ブリーフを削除しました"}
+		return projectEditedMsg{project: gid, status: tBriefDeleted.In(l)}
 	}
 }
 

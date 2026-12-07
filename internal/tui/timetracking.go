@@ -75,7 +75,7 @@ func (m *Model) updateTimeTracking(msg tea.Msg) (tea.Cmd, bool) {
 		m.status = msg2.fetchErr.Error()
 		return m.loadPlan(), true // the menu item goes
 	case msg2.err != nil:
-		m.status = "作業時間を読み込めませんでした: " + msg2.err.Error()
+		m.status = tTimeLoadFailed.F(m.lang, i18n.Message(m.lang, msg2.err))
 		return nil, true
 	case msg2.fetched && !open:
 		return nil, true // closed meanwhile
@@ -84,7 +84,7 @@ func (m *Model) updateTimeTracking(msg tea.Msg) (tea.Cmd, bool) {
 	}
 	m.showTimeEntries(msg2.task, msg2.entries)
 	if msg2.fetchErr != nil {
-		m.picker.title += "（Asana から読めなかったため、キャッシュの内容）"
+		m.picker.title += tTimeFromCache.In(m.lang)
 	}
 	return nil, true
 }
@@ -95,8 +95,8 @@ func (m *Model) showTimeEntries(task readmodel.TaskSummary, es readmodel.TimeEnt
 		cursor = m.picker.cursor
 	}
 	m.choosing.timeTask = task
-	title := fmt.Sprintf("作業時間（%s）  合計 %s（%d 件）", truncateRunes(task.Name, 30), es.Total, len(es.Entries))
-	items := []pickerItem{{label: "＋ 作業時間を記録する…", value: "+"}}
+	title := tTimeTitle.N(m.lang, len(es.Entries), len(es.Entries), truncateRunes(task.Name, 30), es.Total)
+	items := []pickerItem{{label: tTimeAdd.In(m.lang), value: "+"}}
 	for _, e := range es.Entries {
 		day := e.EnteredOn
 		if d, err := time.Parse(time.DateOnly, e.EnteredOn); err == nil {
@@ -114,7 +114,7 @@ func (m *Model) showTimeEntries(task readmodel.TaskSummary, es readmodel.TimeEnt
 		}
 		hint := ""
 		if e.Pending {
-			hint = "未送信"
+			hint = tUnsent.In(m.lang)
 		}
 		items = append(items, pickerItem{label: label, value: e.GID, hint: hint})
 	}
@@ -129,11 +129,12 @@ func (m *Model) handleTimePicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 			m.openPrompt(promptTimeAdd)
 			return m.prompt.input.Focus(), true
 		}
-		m.picker = &picker{kind: pickTimeAction, title: "作業時間 " + strings.TrimSpace(item.label), task: p.task,
+		l := m.lang
+		m.picker = &picker{kind: pickTimeAction, title: tTimeEntryTitle.F(l, strings.TrimSpace(item.label)), task: p.task,
 			items: []pickerItem{
-				{label: "時間・日を直す…", value: "edit\x00" + item.value},
-				{label: "削除する…", value: "delete\x00" + item.value},
-				{label: "戻る", value: "back"},
+				{label: tTimeEdit.In(l), value: "edit\x00" + item.value},
+				{label: tItemDeleteDots.In(l), value: "delete\x00" + item.value},
+				{label: tTimeBack.In(l), value: "back"},
 			}}
 		return nil, true
 	case pickTimeAction:
@@ -151,8 +152,8 @@ func (m *Model) handleTimePicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 			m.prompt.input.CursorEnd()
 			return m.prompt.input.Focus(), true
 		case "delete":
-			m.picker = &picker{kind: pickTimeDelete, title: "この作業時間の記録を削除しますか？（Asana に送ったあとは取り消せません）", task: p.task,
-				items: []pickerItem{{label: "やめる", value: "back"}, {label: "削除する", value: gid}}}
+			m.picker = &picker{kind: pickTimeDelete, title: tTimeDeleteAsk.In(m.lang), task: p.task,
+				items: []pickerItem{{label: tPickCancel.In(m.lang), value: "back"}, {label: tPickDelete.In(m.lang), value: gid}}}
 			return nil, true
 		}
 		return m.loadTimeEntries(p.task, false), true // 戻る
@@ -161,7 +162,7 @@ func (m *Model) handleTimePicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 			return m.loadTimeEntries(p.task, false), true
 		}
 		tracking, task, gid := m.timeTracking(m.deps.Now()), p.task, item.value
-		return m.timeWrite(task, func() error { return tracking.Delete(m.ctx, gid) }, "作業時間の記録を削除しました"), true
+		return m.timeWrite(task, func() error { return tracking.Delete(m.ctx, gid) }, tTimeDeleted.In(m.lang)), true
 	}
 	return nil, false
 }
@@ -174,12 +175,12 @@ func (m *Model) submitTime(kind promptKind, input string) tea.Cmd {
 	tracking, task := m.timeTracking(m.deps.Now()), m.choosing.timeTask
 	if kind == promptTimeEdit {
 		gid := m.prompt.timeEntry
-		return m.timeWrite(task, func() error { return tracking.Edit(m.ctx, gid, duration, day) }, "作業時間を直しました")
+		return m.timeWrite(task, func() error { return tracking.Edit(m.ctx, gid, duration, day) }, tTimeChanged.In(m.lang))
 	}
 	return m.timeWrite(task, func() error {
 		_, err := tracking.Add(m.ctx, task.GID, duration, day)
 		return err
-	}, "作業時間を記録しました: "+duration)
+	}, tTimeRecorded.F(m.lang, duration))
 }
 
 // timeWrittenMsg is a write of an entry done (as writeDoneMsg); the task's entries are
