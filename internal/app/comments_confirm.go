@@ -227,7 +227,8 @@ func (c *Comments) planDesk(ctx context.Context, op CommentOp) (CommentPlan, err
 	p := CommentPlan{LocalOnly: true}
 	task := op.GID
 	if op.Op != CommentOpAdd {
-		now, err := d.Store.DeskCommentRecord(ctx, op.GID)
+		// checked as the edit or delete itself checks it (who wrote it, whether it was sent)
+		now, err := d.Store.DeskCommentRecord(ctx, op.GID, d.By, op.Op == CommentOpEdit, d.Clock())
 		if err != nil {
 			return CommentPlan{}, err
 		}
@@ -294,6 +295,9 @@ func (c *Comments) Write(ctx context.Context, op CommentOp, confirm *string) (Wr
 	if p.Confirm == "" || subtle.ConstantTimeCompare([]byte(p.Confirm), []byte(given)) != 1 {
 		return WriteResult{}, ErrCommentConfirm
 	}
+	// the write uses the token up (Issue #194): given again, it is refused even when what
+	// it was made from comes back (the comment it added deleted)
+	p.mine.Token, p.expect.Token = p.Confirm, p.Confirm
 	r, err := c.writeChecked(ctx, op, p)
 	if errors.Is(err, readmodel.ErrCommentChanged) {
 		return WriteResult{}, ErrCommentConfirm

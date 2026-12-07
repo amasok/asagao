@@ -136,12 +136,16 @@ func (s *Store) OwnComment(ctx context.Context, storyGID string) (readmodel.Comm
 }
 
 // expectComment refuses a write with a confirm token (expect not nil) to row when its text
-// is no longer what expect says (readmodel.ErrCommentChanged).
-func expectComment(row *storyRow, expect *readmodel.CommentExpect) error {
-	if expect != nil && (row.Text != expect.Text || row.HTMLText != expect.HTMLText) {
+// is no longer what expect says, or the token was used (readmodel.ErrCommentChanged); else
+// it records the token as used, in tx.
+func expectComment(ctx context.Context, tx *sql.Tx, row *storyRow, expect *readmodel.CommentExpect, now time.Time) error {
+	if expect == nil {
+		return nil
+	}
+	if row.Text != expect.Text || row.HTMLText != expect.HTMLText {
 		return readmodel.ErrCommentChanged
 	}
-	return nil
+	return useConfirm(ctx, tx, expect.Token, formatTime(now))
 }
 
 // EditCommentLocal changes the text of one of the user's comments (htmlText, Asana rich
@@ -166,7 +170,7 @@ func (s *Store) EditCommentLocalExpect(ctx context.Context, storyGID, text, html
 		if err != nil {
 			return err
 		}
-		if err := expectComment(row, expect); err != nil {
+		if err := expectComment(ctx, tx, row, expect, now); err != nil {
 			return err
 		}
 		if row.Text == text && row.HTMLText == htmlText {
@@ -228,7 +232,7 @@ func (s *Store) DeleteCommentLocalExpect(ctx context.Context, storyGID string, e
 		if err != nil {
 			return err
 		}
-		if err := expectComment(row, expect); err != nil {
+		if err := expectComment(ctx, tx, row, expect, now); err != nil {
 			return err
 		}
 		if IsLocalGID(storyGID) {

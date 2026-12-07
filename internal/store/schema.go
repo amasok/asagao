@@ -849,4 +849,14 @@ CREATE TABLE desk_field_values (
 	PRIMARY KEY (task_gid, field_gid)
 );
 `,
+	// 34: the confirm tokens of comment writes already used (Issue #194): a token is
+	// recorded in the transaction of the write it allows, and a write given a token recorded
+	// here is refused, so that one token writes once even when what it was made from comes
+	// back (a comment added with it, then deleted). Syncs and resets never touch it.
+	`
+CREATE TABLE comment_confirms_used (
+	token   TEXT PRIMARY KEY,
+	used_at TEXT NOT NULL DEFAULT ''
+);
+`,
 }
