@@ -88,6 +88,18 @@ AI (MCP, and the CLI with `ASAGAO_ACTOR=agent`) can send its own messages writte
 agent_send = false   # true by default
 ```
 
+## Require a confirm token for AI's writes (optional)
+
+When AI writes custom fields and comments to Asana, this makes it show the before and after with `--dry-run` (`dry_run`) first. It applies to both the CLI and MCP, and is read again at every write. It does not apply to the TUI. While it is on, `asagao api`'s writes (`-X POST` / `PUT` / `DELETE`) are refused too.
+
+```toml
+# ~/.config/asagao/config.toml
+[write]
+require_confirm = true   # false by default; settings that cannot be read count as true
+```
+
+To require it in the MCP server only, register it in the user's settings with `claude mcp add -s user asana -- asagao mcp --require-confirm`. What is covered, what is not, and what it cannot guard are in [Require the confirm token](agents.md#require-the-confirm-token-write-require_confirm).
+
 ## Environment variables
 
 | Variable | What it does |

@@ -88,6 +88,18 @@ AI（MCP・`ASAGAO_ACTOR=agent` の CLI）は、手元の会話に書いた自�
 agent_send = false   # 既定は true
 ```
 
+## AI の書き込みに確認札を必須にする（任意）
+
+AI がカスタムフィールドとコメントを Asana に書くとき、`--dry-run`（`dry_run`）で前と後を出してからでないと書けないようにします。CLI と MCP の両方に効き、書き込みのたびに読み直します。TUI には効きません。必須のあいだは `asagao api` の書き込み（`-X POST` / `PUT` / `DELETE`）も断ります。
+
+```toml
+# ~/.config/asagao/config.toml
+[write]
+require_confirm = true   # 既定は false。読めない設定は必須として扱う
+```
+
+MCP サーバーだけを必須にするなら、利用者の設定に `claude mcp add -s user asana -- asagao mcp --require-confirm` で登録します。対象と対象外、守れないことは [確認札を必須にする](agents.md#確認札を必須にするwrite-require_confirm) にあります。
+
 ## 環境変数
 
 | 変数 | 内容 |

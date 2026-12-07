@@ -402,6 +402,7 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 	field.Flags().String("append", "", "For a text field, add the value after a space or, with --separator newline, a line break (nothing if it is there already; added to Asana's value when sent)")
 	field.Flags().String("separator", "space", "With --append: what goes between the value and the text, space or newline (one per line)")
 	field.Flags().String("confirm", "", "The confirmation token (\"確認札\") --dry-run printed: write only if the before and after are still as checked, and do not send if Asana's value has changed")
+	field.Long = field.Short + ".\n\n" + requireConfirmHelp
 	field.Example = `  asagao task field 1203455468597469 Priority High
   asagao task field 1203455468597469 Estimate 3.5
   asagao task field 1203455468597469 Labels "Bug,UI"     # multi-select: comma-separated

@@ -5,6 +5,7 @@ From Claude Code and other MCP clients, you can search the local store, and crea
 ```sh
 claude mcp add asana -- asagao mcp               # read and write
 claude mcp add asana -- asagao mcp --read-only   # read only
+claude mcp add -s user asana -- asagao mcp --require-confirm   # require a confirm token for custom fields and comments
 ```
 
 To use it from Claude Code inside Docker Sandboxes, register it as in [the steps below](#from-claude-code-inside-docker-sandboxes-sbx).
@@ -71,10 +72,10 @@ None of these is available with `--read-only`.
 | `move_task` | Moves a task to another section, or reorders it in its section (`insert_before` / `insert_after`). A local-only task moves within local projects (with only `project`, to its first section) |
 | `set_parent` | Changes a task's parent / takes it out of its parent (local-only tasks only under local-only tasks) |
 | `delete_task` | Deletes a task with its subtasks (`dry_run` shows what would be deleted). A local-only task is deleted at once, and the user can bring it back from the TUI |
-| `add_comment` | A comment (Markdown). If the Asana task has a local thread, `note` points to `add_local_comment` |
+| `add_comment` | A comment (Markdown). If the Asana task has a local thread, `note` points to `add_local_comment`. `dry_run` returns the text to send, the links, the mentions and a confirm token; with `confirm` it writes only while it is as checked |
 | `add_local_comment` | Writes to the local thread of an Asana task (not sent to Asana, notifies no one; [Local subtasks and threads](#local-subtasks-and-threads-on-asana-tasks)) |
 | `send_comment_to_asana` | Sends your own message in a local thread as a comment on that Asana task. Only when the user asks: show `dry_run` first, then send with the `confirm` it returned ([below](#send_comment_to_asana)) |
-| `update_comment` / `delete_comment` | Rewrites / deletes your own comment (one whose `mine` is true in `get_task`) |
+| `update_comment` / `delete_comment` | Rewrites / deletes your own comment (one whose `mine` is true in `get_task`). `dry_run` and `confirm` as for `add_comment` |
 | `rename_section` | Renames a section |
 | `create_section` / `move_section` / `delete_section` | Creates / reorders / deletes a section (local projects too) |
 | `create_project` / `update_project` | Creates a project (`team`; `local_only: true` for a local project, offline too) / changes its description, owner, dates, color (queued offline too; the start date `start_on` is a paid-plan feature: for 24 hours after a 402 it is refused, and a 402 when sending drops only the start date and sends the rest), archives it or changes members (online only). For a local project, `name`, `notes`, `color`, `archived` |
@@ -112,6 +113,7 @@ With `update_task`, you can append to a text field, and check the value before a
 - **A call with `confirm`**: if before or after differs from the `dry_run` (someone changed it, or the arguments differ), nothing is written, and it is refused with "confirm does not match … call dry_run again". Once written, it is sent as usual. If the Asana value read just before sending differs from the checked before value, the change is not sent but discarded and recorded: `sent: false`, `discarded` (its `reason` is in Japanese: Asana's value changed after the check, so it was not sent), and `note` "not sent: the value in Asana changed after the dry run. Call dry_run again". Offline, it is only queued, and the same comparison is made on the next sync.
 - Refused combinations: both `dry_run` and `confirm`; an empty `confirm` (`""` or only spaces); `dry_run` or `confirm` with other arguments (`name`, `completed` and so on; only `custom_fields`, `append_custom_fields`, `append_separator` and `add_missing_options` may come with them); `dry_run`, `confirm` or `append_custom_fields` on a GitHub item (`gh:PVTI_…`).
 - The confirm token is a hash (20 characters) of the before and after, the task and the account. It does not expire, and is kept neither on the server nor in the store. It is not proof that the user approved ([why](agents.md#append-to-custom-fields-and-check-before-and-after-writing)). It means something different from `send_to_github`'s token (random, expires in 10 minutes, required).
+- **Making it required**: with `asagao mcp --require-confirm` or the setting `[write] require_confirm = true`, a call without a token is refused, writing nothing, for `custom_fields` and `append_custom_fields` of Asana tasks and for comments on Asana (`add_comment`, `update_comment`, `delete_comment`). When `update_task` gets fields together with other arguments, the other arguments are not written either. What is covered and what is not is in [Require the confirm token](agents.md#require-the-confirm-token-write-require_confirm).
 
 ## Local-only tasks
 
@@ -390,6 +392,16 @@ Asana tasks from a local cache that asagao keeps in sync.
   Prompts standup, triage_overdue and weekly_review are the routine requests.
 ```
 
+When a confirm token is required (`--require-confirm` or the setting `[write] require_confirm`, as it is when the server starts), this paragraph is added at the end of the list above, and the descriptions of `update_task`, `add_comment`, `update_comment` and `delete_comment` say it too.
+
+```text
+- This server requires a confirm token for the custom fields of Asana tasks (update_task's custom_fields and append_custom_fields)
+  and for comments on Asana (add_comment, update_comment, delete_comment): always call with dry_run: true first, show the user
+  what it returns, then call again with the same arguments and its confirm. Pass custom fields to update_task in a call of their
+  own. The token is a hash of the changes, not a proof that the user saw or approved them. Local-only tasks and comments and
+  GitHub items need none.
+```
+
 ## Permission settings (Claude Code)
 
 Claude Code's permissions are per tool name, so "allow writes to local-only tasks without asking" cannot be written with tool names alone (`update_task` works on both local and Asana). So the decision lives in asagao, called from a Claude Code PreToolUse hook.
@@ -417,6 +429,7 @@ Claude Code's permissions are per tool name, so "allow writes to local-only task
 |---|---|
 | `create_task` | `local_only` is true, or `parent` starts with `desk:` |
 | `update_task`, `delete_task`, `add_comment`, `update_comment`, `delete_comment` | `gid` starts with `desk:` (`add_comment` on an Asana task sends to Asana, so it is not allowed) |
+| `update_task`, `add_comment`, `update_comment`, `delete_comment` (Asana ones too) | `dry_run` is the JSON boolean `true` and there is no `confirm` (it writes nothing; the string `"true"` and input with repeated keys are not allowed) |
 | `add_local_comment`, `get_local_thread` | Always (they read and write only the local thread) |
 | `move_task` | `gid` starts with `desk:`, and `project` and `section` are absent or start with `desk:` |
 | `set_parent` | `gid` starts with `desk:`, and `parent` starts with `desk:` or is empty (taking it out of its parent) |

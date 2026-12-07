@@ -126,14 +126,15 @@ $ asagao task field 1209000000000031 PR --append https://github.com/o/r/pull/2 -
 - `--append` is for text fields only. It adds the text separated by a half-width space (with `--separator newline`, by a line break, one per line), and does nothing if it is already there. Whichever separator you choose, the text counts as already there when it is set off by spaces or line breaks. `--separator` is `space` (the default) or `newline`, and is refused without `--append`. It is added to Asana's value just before sending, so it does not remove what others added. Up to 1 KiB; line breaks, control characters and invisible characters are refused. Not together with a value argument, `--clear` or `--add-option`.
 - `--dry-run` shows the usual "changes that would be made", plus before, after and the confirm token. In `--json`, besides `dry_run` and `planned`, there are `changes` (the same shape as `dry_run.changes` of MCP's `update_task`) and `confirm`. When the only result is no change (`unchanged`), no token is given, and neither is one for a field with a change not sent yet (`unsent`) (sync, then try again).
 - With `--confirm`, if before or after differs from when it was checked, nothing is written and it ends with "前か後が確かめたときと違います（誰かが変えたか、引数が違います）。--dry-run からやり直してください" (before or after differs from when it was checked (someone changed it, or the arguments differ); start again from --dry-run). After writing, if Asana's value just before sending differs from the checked "before", the change is dropped without being sent, and it prints the reason and exits with code 1. Offline it is only queued, and the same comparison is made on the next sync. An empty token such as `--confirm ""`, and `--confirm` together with `--dry-run`, are refused.
+- With the setting `[write] require_confirm = true`, `task field` on an Asana task and `comment add` / `edit` / `delete` on Asana are refused without `--confirm` (and so are `asagao api`'s writes). What is covered and what is not is in [Require the confirm token](agents.md#require-the-confirm-token-write-require_confirm).
 - The token works even when the call that checks and the call that writes are different processes. What the token protects and what it does not (it is not proof that the user approved) is in [Append to custom fields, and check before and after writing](agents.md#append-to-custom-fields-and-check-before-and-after-writing).
 
 ### Comments and time
 
 | Command | What it does |
 |----------|------|
-| `comment add <gid> <comment>` | Comment (when the Asana task has a local thread, it points you to `local comment`) |
-| `comment edit <comment gid> <comment>` / `comment delete <comment gid> --yes` | Rewrite / delete your own comment |
+| `comment add <gid> <comment> [--dry-run] [--confirm <token>]` | Comment (when the Asana task has a local thread, it points you to `local comment`). `--dry-run` shows the text to send, the links, the mentions and a confirm token; `--confirm` writes only while it is as checked |
+| `comment edit <comment gid> <comment> [--dry-run] [--confirm <token>]` / `comment delete <comment gid> --yes [--dry-run] [--confirm <token>]` | Rewrite / delete your own comment (the token as for `add`) |
 | `time list <gid> [--offline]` | The time recorded on a task, and the total ([Time tracking](features.md#time-tracking)) |
 | `time add <gid> <duration> [--date day]` / `time edit <entry gid> [--duration] [--date]` / `time delete <entry gid> --yes` | Record / fix / delete time worked |
 
@@ -354,6 +355,8 @@ asagao api -X POST /tasks --input task.json               # send the body's JSON
 
 > [!WARNING]
 > **It does not go through the cache or the outbox.** It sends to Asana then and there, and writes (`-X POST` / `PUT` / `DELETE`) change Asana at once. There is no undoing offline and no matching by sync. To bring the change into the local cache, run `asagao sync` afterwards.
+
+With the setting `[write] require_confirm = true`, `-X POST` / `PUT` / `DELETE` are refused, as they have no confirm token step (also when the settings cannot be read). GET and `--dry-run` work. Write fields and comments with `task field` and `comment`, `--dry-run` then `--confirm` ([Require the confirm token](agents.md#require-the-confirm-token-write-require_confirm)).
 
 | Option | Meaning |
 |---|---|

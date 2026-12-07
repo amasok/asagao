@@ -124,14 +124,15 @@ $ asagao task field 1209000000000031 PR --append https://github.com/o/r/pull/2 -
 - `--append` はテキストのフィールドだけ。半角空白で区切って足し（`--separator newline` なら改行で区切って、1 行に 1 つずつ並べる）、すでにあれば何もしません。すでにあるかは、区切りの選び方によらず、空白と改行のどちらで区切られていても見ます。`--separator` は `space`（省いたとき）か `newline` で、`--append` なしでは断ります。送る直前の Asana の値に足すので、ほかの人が足したものを消しません。1 KiB まで、改行・制御文字・見えない文字は断ります。値の引数・`--clear`・`--add-option` とは一緒に使えません。
 - `--dry-run` は、いつもの「行われる変更」に、前・後・確認札を足して出します。`--json` では `dry_run`・`planned` に加えて `changes`（MCP の `update_task` の `dry_run.changes` と同じ形）と `confirm`。変わらない（`unchanged`）だけなら札は出ず、まだ送っていない変更があるフィールド（`unsent`）も札は出ません（sync してからやり直します）。
 - `--confirm` は、前か後が確かめたときと違えば何も書かずに「前か後が確かめたときと違います（誰かが変えたか、引数が違います）。--dry-run からやり直してください」で終わります。書いたあと、送る直前の Asana の値が確かめた前と違えば送らずに捨て、理由を出して終了コード 1 で終わります。オフラインなら積むだけで、次の同期で同じく比べます。`--confirm ""` のような空の札と、`--dry-run` と一緒の `--confirm` は断ります。
+- 設定 `[write] require_confirm = true` のときは、Asana のタスクの `task field` と Asana の `comment add` / `edit` / `delete` は `--confirm` なしでは断ります（`asagao api` の書き込みも断ります）。対象と対象外の一覧は [確認札を必須にする](agents.md#確認札を必須にするwrite-require_confirm) にあります。
 - 札は確かめる呼び出しと書く呼び出しが別のプロセスでも使えます。札が何を守り、何を守らないか（利用者が承認した証ではない）は [カスタムフィールドに追記する・前と後を確かめてから書く](agents.md#カスタムフィールドに追記する前と後を確かめてから書く) にあります。
 
 ### コメントと作業時間
 
 | コマンド | 内容 |
 |----------|------|
-| `comment add <gid> <コメント>` | コメントする（Asana のタスクに手元の会話があれば、`local comment` を案内する） |
-| `comment edit <コメントの gid> <コメント>` / `comment delete <コメントの gid> --yes` | 自分のコメントを書き直す / 削除する |
+| `comment add <gid> <コメント> [--dry-run] [--confirm <札>]` | コメントする（Asana のタスクに手元の会話があれば、`local comment` を案内する）。`--dry-run` は送る本文・リンク・メンション・確認札を出し、`--confirm` は確かめた中身のままのときだけ書く |
+| `comment edit <コメントの gid> <コメント> [--dry-run] [--confirm <札>]` / `comment delete <コメントの gid> --yes [--dry-run] [--confirm <札>]` | 自分のコメントを書き直す / 削除する（札は `add` と同じ） |
 | `time list <gid> [--offline]` | タスクに記録した作業時間と合計（[タイムトラッキング](features.md#タイムトラッキング)） |
 | `time add <gid> <時間> [--date 日]` / `time edit <記録の gid> [--duration] [--date]` / `time delete <記録の gid> --yes` | 作業時間を記録する / 直す / 削除する |
 
@@ -348,6 +349,8 @@ asagao api -X POST /tasks --input task.json               # 本文の JSON を�
 
 > [!WARNING]
 > **キャッシュと outbox を通りません。** その場で Asana に送り、書き込み（`-X POST` / `PUT` / `DELETE`）はすぐ Asana を書き換えます。オフラインでの取り消しや同期の照合はありません。ローカルのキャッシュに反映するには、あとで `asagao sync` を実行してください。
+
+設定 `[write] require_confirm = true` のときは、確認札の道が無いので `-X POST` / `PUT` / `DELETE` を断ります（設定が読めないときも断ります）。GET と `--dry-run` は通ります。フィールドとコメントは `task field`・`comment` の `--dry-run` → `--confirm` で書いてください（[確認札を必須にする](agents.md#確認札を必須にするwrite-require_confirm)）。
 
 | 指定 | 意味 |
 |---|---|

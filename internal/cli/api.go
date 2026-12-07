@@ -14,6 +14,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/settings"
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
@@ -44,7 +46,8 @@ It is the way out for what asagao cannot do yet.
 The request goes straight to Asana, past the local cache and the outbox.
 -X POST / PUT / DELETE change Asana at once: there is no offline undo and no reconciling at sync.
 Run asagao sync afterwards to bring the changes into the cache.
-[write] require_confirm does not cover it (it covers task field and comment add/edit/delete only).
+While [write] require_confirm is on, -X POST / PUT / DELETE are refused (it has no confirm step):
+GET and --dry-run still work; use task field and comment add/edit/delete, which have one.
 
 <path> is a path within the API (e.g. /users/me, /tasks/123?opt_fields=name).
 URLs of other hosts and ".." are refused.
@@ -107,6 +110,13 @@ func (a *app) runAPI(cmd *cobra.Command, path string, o apiOpts) error {
 		}
 		return nil
 	}
+	load := a.wiring.LoadSettings
+	if load == nil {
+		load = func() (settings.Config, error) { return a.cfg, nil }
+	}
+	if err := apiWriteAllowed(req.method, load); err != nil {
+		return err
+	}
 	api, err := a.apiClient(cmd.Context())
 	if err != nil {
 		return err
@@ -126,6 +136,34 @@ func (a *app) runAPI(cmd *cobra.Command, path string, o apiOpts) error {
 		return err
 	}
 	return redirectError(status)
+}
+
+var (
+	tAPIConfirmRequired = i18n.New("確認札が要る設定なので（[write] require_confirm）、asagao api では Asana を書き換えられません（GET と --dry-run だけ使えます）。カスタムフィールドは task field、コメントは comment add/edit/delete を、--dry-run で前と後と札を確かめてから --confirm <札> を付けて使ってください",
+		"a confirmation token is required by the settings ([write] require_confirm), so asagao api cannot change Asana (only GET and --dry-run work): use task field for custom fields and comment add/edit/delete for comments, checking the before, the after and the token with --dry-run first, then running again with --confirm <token>")
+	tAPIConfirmRequiredUnread = i18n.New("設定を読めないので、確認札が要るものとして扱います（%v）: %w",
+		"the settings cannot be read, so a confirmation token is taken as required (%v): %w")
+
+	// errAPIConfirmRequired refuses `asagao api` a request that changes Asana (POST, PUT,
+	// DELETE) while [write] require_confirm is on (Issue #195): it has no confirm step.
+	errAPIConfirmRequired = i18n.Errorf(tAPIConfirmRequired)
+)
+
+// apiWriteAllowed says (nil) whether `asagao api` may send a request of method, reading
+// [write] require_confirm again with load: anything but GET is refused while it is on,
+// and also when the settings cannot be read (taken as required, as the other writes do).
+func apiWriteAllowed(method string, load func() (settings.Config, error)) error {
+	if method == http.MethodGet {
+		return nil
+	}
+	c, err := load()
+	if err != nil {
+		return i18n.Errorf(tAPIConfirmRequiredUnread, err, errAPIConfirmRequired)
+	}
+	if c.Write.RequireConfirm {
+		return errAPIConfirmRequired
+	}
+	return nil
 }
 
 // redirectError is the error for a 3xx answer: Raw does not follow redirects, so that the
