@@ -307,7 +307,7 @@ timeout = "5m"   # 10s〜30m。既定 5m
 | `--tools ""` | 道具を 1 つも持たせない（ファイルを読む・コマンドを動かす・書き込むことができない） |
 | `--strict-mcp-config` | 利用者の設定にある MCP サーバー（asagao の MCP サーバーを含む）を読まない |
 
-コマンドは、新しいセッション（プロセスグループ）で、空の一時フォルダを作業フォルダにして動かします。今いるフォルダの `.claude/settings.json` や `.mcp.json` は読みません。環境変数は asagao のものを写し、`ASANA_`・`ASAGAO_`・`OP_` で始まるものと `GH_TOKEN`・`GITHUB_TOKEN`・`GH_ENTERPRISE_TOKEN`・`GITHUB_ENTERPRISE_TOKEN` を外します。
+コマンドは、新しいセッション（プロセスグループ）で、空の一時フォルダを作業フォルダにして動かします。今いるフォルダの `.claude/settings.json` や `.mcp.json` は読みません。環境変数は asagao のものを写し、`ASANA_`・`ASAGAO_`・`OP_` で始まるものと、ほかのサービスのトークン・鍵・パスワードらしい名前（`_TOKEN`・`_PAT`・`_API_KEY`・`_APIKEY`・`_ACCESS_KEY`・`_SECRET`・`_SECRET_KEY`・`_PASSWORD`・`_PASSWD`・`_CREDENTIALS` で終わるもの。`GH_TOKEN`・`GITHUB_PERSONAL_ACCESS_TOKEN`・`AWS_SECRET_ACCESS_KEY` など）を外します。大文字と小文字は区別しません。エージェント自身が答えるのに使う `ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`・`CLAUDE_CODE_OAUTH_TOKEN`・`OPENAI_API_KEY`・`GEMINI_API_KEY` だけは渡します。これ以外の鍵が要るエージェント（クラウドの認証情報を使うものなど）は、鍵を自分で読むラッパーのスクリプトを `command` に書いてください。名前で外すだけなので、この形に合わない名前の秘密は渡ります。
 
 **限界**: ホストで動くエージェントはあなたと同じ権限で動きます。道具を持てば、keychain やトークンのファイルを読んだり、asagao を動かしたりできます。asagao はトークンを渡さないだけで、取りにいくのは止められません。道具を外す引数を消さないでください。道具を持たせたいなら、sandbox の中で動かします（中にはトークンがありません）。
 
