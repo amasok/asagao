@@ -51,7 +51,8 @@ Confirm *string `json:"confirm,omitempty" jsonschema:"the confirm token a dry_ru
     "html_text": "<body>直しました: <a href=\"https://github.com/o/r/pull/2\">PR #2</a></body>",
     "text": "直しました: PR #2 (https://github.com/o/r/pull/2)",
     "links": [{"text": "PR #2", "href": "https://github.com/o/r/pull/2"}],
-    "notify": "followers of the task are notified"
+    "mentions": [{"gid": "1201", "name": "佐藤", "type": "user"}],
+    "notify": "followers of the task and the people mentioned are notified"
   },
   "confirm": "3f9a0c1d2e4b5a6978c0",
   "note": "dry run: nothing was written. Show the user the task, the text and each link's href, and wait for their answer; if they agree, call add_comment again with the same arguments and this confirm"
@@ -59,9 +60,10 @@ Confirm *string `json:"confirm,omitempty" jsonschema:"the confirm token a dry_ru
 ```
 
 - `op`: `add`・`edit`・`delete`。`edit`・`delete` は `comment_gid` と `before_html_text`・`before_text` (今の本文) を足す。`delete` に `html_text` は無い。
-- `links`: `html_text` の `<a href>` を順に並べたもの。見える文字と行き先が違うリンク (`[公式](https://evil.example)`) や、Asana の人・タスクへのリンク (Asana がメンションに変え、その人に通知が飛ぶ) を、利用者が本文を読まずに見つけられるようにする。`href` が `https://app.asana.com/` で始まるものには `asana: true` を付ける。
-- `notify`: 通知が飛ぶかの一言 (Asana のコメントなら、フォロワーに通知。手元だけなら付けない)。
-- 本文は切らずに全部返す (送るものそのもの)。Asana から来た文字列 (タスク名・今の本文) は今どおり termsafe を通した値。
+- `links`: `html_text` の `<a href>` を順に並べたもの。見える文字と行き先が違うリンク (`[公式](https://evil.example)`) を、利用者が本文を読まずに見つけられるようにする。URL を解析し、ホストが `app.asana.com` (大文字小文字を区別しない) なら `asana: true` (Asana がメンションに変えうる)、scheme が `http`・`https`・`mailto` 以外 (`javascript:` など。今の Markdown→HTML の変換は scheme を確かめずに `href` に書く) なら `unsafe_scheme: true` を付け、note でも知らせる。
+- `mentions`: `href` の無い `<a data-asana-gid>` (Markdown の `[名前](asana:user:<gid>)` の変換。通知が確実に飛ぶ形) を、gid・キャッシュで引いた名前 (termsafe を通す)・種類で並べる。
+- `notify`: 通知が飛ぶかの一言。追加ならフォロワーとメンションした人、書き直しなら「新しく足したメンションの人」。削除と手元だけなら付けない。
+- 本文は切らずに全部返す (送るものそのもの)。ただし `Plan` で Markdown の大きさに上限 (今のコメントの上限があればそれ、なければ 64 KiB) を確かめ、超えれば断る。Asana から来た文字列 (タスク名・今の本文) は今どおり termsafe を通した値。
 
 ### 2.3 confirm 付きの呼び出し
 
@@ -76,6 +78,8 @@ func (c *Comments) Write(ctx context.Context, op CommentOp, confirm *string) (Wr
 - `Plan` は今の `Add`・`Edit`・`Delete` と同じ検査 (自分のコメントか、空でないか、タスクがキャッシュにあるか) をしてから、`RichText.Comment` で変換し、札を作る。何も書かない。
 - `Write` は `confirm` が nil なら今の `Add`・`Edit`・`Delete` (必須のときは 4 章で先に断る)。nil でなければ、`Plan` をやり直し、札が一定時間の比較で同じときだけ書く。違えば `ErrCommentConfirm` (今の送る会話と同じ値。MCP では "confirm does not match …: call dry_run again")。
 - 書き直し・削除は、ストアの `EditCommentLocal`・`DeleteCommentLocal` に「今の本文がこれのときだけ」(`Expect`: 確かめたときの `html_text`) を渡し、書き込みのトランザクションの中で比べる。同期が間にコメントを書き換えていれば何も書かずに `ErrCommentConfirm`。項目の `expect` と同じ考え。
+- **追加の札は 1 回だけ効く**: 追加は同じ札で 2 回書くと 2 件になるので、札にそのタスクの自分のコメントの数と最後の gid を入れ、ストアの `AddRichCommentLocal` に同じ `Expect` を渡して書き込みのトランザクションの中で比べる。1 回書けば数が変わるので、同じ札の 2 回目と、並行した 2 つ目は断られる。
+- 書き直しの `Expect` は `html_text` と `text` の両方を比べる (`html_text` が空の行があるため)。
 - 送るとき (push) には比べ直さない。対象は自分のコメントだけで、ほかの人は変えられない。追加は、送り先のタスクが消えていれば今どおり捨てて記録する。
 
 ### 2.4 札の中身
@@ -83,12 +87,13 @@ func (c *Comments) Write(ctx context.Context, op CommentOp, confirm *string) (Wr
 項目の札と同じ関数で作る (`confirmToken` を版の文字列と部品を取る `confirmHash(version string, parts ...any)` に分け、項目と共有する)。
 
 ```
-["asagao-comment-confirm/1", op, task_gid, comment_gid, account, before_html_text, html_text]
+["asagao-comment-confirm/1", op, task_gid, comment_gid, account, before_html_text, before_text, html_text, mine_count, mine_last_gid]
 ```
 
+- `mine_count`・`mine_last_gid` は追加のときだけ (2.3)。書き直し・削除は空。
 - `account` は同期したアカウントの gid (`SyncedMeGID`)。手元だけなら空。
 - `html_text` は変換後のもの。同じ Markdown でも変換の決まりが変わる版の間では札が変わるが、そのときはやり直せばよい。
-- 期限は持たない。前と後が同じなら、いつ書いても同じ中身になるため (項目と同じ)。
+- 期限は持たない。前と後が同じなら、いつ書いても同じ中身になるため (項目と同じ。追加は上の数で 1 回に限る)。
 
 ### 2.5 CLI
 
@@ -103,7 +108,8 @@ $ asagao comment add 1209000000000001 "直しました: [PR #2](https://github.c
     直しました: PR #2 (https://github.com/o/r/pull/2)
   リンク:
     PR #2 → https://github.com/o/r/pull/2
-  タスクのフォロワーに通知されます
+  メンション: 佐藤
+  タスクのフォロワーとメンションした人に通知されます
   確認札: 3f9a0c1d2e4b5a6978c0
   確かめた中身のまま書くには、同じ引数に --confirm 3f9a0c1d2e4b5a6978c0 を付けて実行します
 ```
@@ -139,65 +145,7 @@ $ asagao comment add 1209000000000001 "直しました: [PR #2](https://github.c
 
 ## 4. 札を必須にする (#189)
 
-### 4.1 有効にする方法
-
-```toml
-# config.toml
-[write]
-require_confirm = true
-```
-
-- 設定の値は、CLI のすべての書き込みと、`asagao mcp` の両方が読む (書き込みのたびに読み直す。`[local] agent_send` と同じ)。
-- `asagao mcp --require-confirm` は、その MCP サーバーだけを必須にする。設定が `false` でも有効。設定が `true` なら、引数なしでも有効 (引数で外すことはできない)。
-- MCP を `--require-confirm` 付きで登録しても、CLI には効かない (別のプロセス)。docs/setup.md・docs/agents.md に「エージェントに Bash を許しているなら、設定のほうを使う」と書く。
-- 環境変数では有効にしない。エージェントが自分の環境を選べるため。
-
-### 4.2 何を断るか
-
-必須が有効なとき、次の書き込みは、札のない呼び出しを断る。札が違う・空なら、今の「札が違う」の断り。
-
-| 入り口 | 対象 | 断る形 |
-|---|---|---|
-| MCP `update_task` | Asana のタスクの `custom_fields`・`append_custom_fields` | 札なし。ほかの引数と一緒 (分けて呼ぶよう言う) |
-| MCP `add_comment`・`update_comment`・`delete_comment` | Asana のタスク・コメント | 札なし |
-| CLI `task field` (設定・追記・`--clear`・`--add-option`) | Asana のタスク | `--confirm` なし |
-| CLI `comment add`・`edit`・`delete` | Asana のタスク・コメント | `--confirm` なし |
-
-- `dry_run`・`--dry-run` はいつでも使える (何も書かない)。
-- **対象にしないもの**: 手元だけ (`desk:`) のタスク・コメント (Asana に送らない)、GitHub の Item の項目 (`dry_run` を持たず、送る前に GitHub の値で決める今の仕様のまま)、TUI。
-- 断るのは書く前 (何も書かず、何も積まない)。`update_task` で項目とほかの引数を一緒に渡したときは、ほかの引数も書かない。
-
-### 4.3 断りの文
-
-MCP (英語の文。i18n の組で、日本語の利用者には日本語):
-
-```
-confirm is required (this asagao requires a confirm token for custom fields and comments):
-call with dry_run: true first, show the user what it returns, then call again with the same arguments and its confirm
-```
-
-`update_task` でほかの引数と一緒のとき: `… custom_fields and append_custom_fields need their own call: make the other changes in another call, then dry_run the fields`。
-
-CLI:
-
-```
-$ asagao task field 1209000000000001 PR --append https://github.com/o/r/pull/2
-error: 確認札が要る設定です（[write] require_confirm）。先に --dry-run で前と後と札を出し、同じ引数に --confirm <札> を付けて実行してください
-```
-
-### 4.4 知らせ方
-
-- MCP: 必須のとき、instructions に 1 段落を足す ("This server requires a confirm token for …: always dry_run first and show the user the result")。`update_task`・コメントの 3 つの説明にも「必須のときは札が要る」を足す (起動の時点で決まるので、説明の文を組み替える。`ReadOnly` と同じやり方)。
-- CLI: `agent-guide` に、設定が有効なら `--dry-run` から始めることを書く。断りの文が設定の名前を言うので、エージェントは最初の断りで気づける。
-- 承認の証ではないことは、今の文 ("The token is a hash of the changes, not a proof that the user saw or approved them") をそのまま使い、必須の段落にも同じ文を置く。
-
-### 4.5 守れないこと
-
-必須は手すりで、守りの境目ではない。
-
-- エージェントは `dry_run` してすぐ札を付けて書ける。利用者に見せたかは asagao には分からない。見せることを強いるのは Claude Code の許可の確認 (札付きの呼び出しで止まる) の仕事。
-- 設定ファイルを書き換えられるエージェントは、必須を外せる。設定のフォルダは作業フォルダの外なので、Claude Code の許可の確認で止まる (docs に書く)。
-- 対象外の書き込み (`send_to_asana` の `include_comments`、`git scan` のコメント、名前・説明などの変更) は、必須でも書ける。docs と `--help` に対象の一覧を書き、「これ以外は対象外」と明記する。対象を広げるのは別の Issue にする (許可リスト #188 とあわせて考える)。
+design-require-confirm.md に分けた (この文書の 4.1〜4.5 は、そちらの章を指す)。7 章のエラーの値と断る場所も、そちらの 4.2 と合わせて読む。
 
 ## 5. CLI と MCP で同じにできないところ
 
@@ -225,17 +173,20 @@ CLI の人 (`cli`) とエージェント (`cli:agent`) は分けずに、設定�
 ## 7. エラーの値
 
 - app: `ErrCommentConfirm` (今の値を使う)、`ErrConfirmRequired` (新しい。`worded` で CLI と MCP の 2 つの言い方を持つ。`errors.Is` で入り口が見分ける)。
-- 必須かどうかは app の `UseCases` に `RequireConfirm func() bool` を持たせ、入り口が組み立てるときに渡す (CLI は設定、MCP は設定か引数)。`Comments.Write`・`Relations.WriteFields` が `confirm == nil` のときに見て断る。入り口だけで断ると、入り口を足したときに抜けるため。
-- 手元だけのタスク・コメント、GitHub の Item は `WriteFields`・`Write` の中で対象外にする (4.2)。
+- 必須かどうか (`RequireConfirm func() (bool, error)`) は、`UseCases` の全体 (TUI と共有) には持たせない。CLI と MCP が `Relations` と `Comments` を組み立てるときだけ渡す (`relations.Guarded(fn)`・`comments.Guarded(fn)`。TUI と CLI の写しのストアは渡さない)。
+- 断るのは、札なしで実際に書くすべての道の入り口: `Relations.Apply` (fields が空でないとき)、`FieldOptions.Set`、`WriteFields` (`confirm == nil`)、`Comments.Add`・`Edit`・`Delete`。札付きの道 (`WriteFields` の `confirm`・`Comments.Write` の `confirm`) は通す。入り口だけで断ると、入り口を足したときに抜けるため。
+- MCP の `update_task` は、名前などを書く `tasks.UpdateHere` より前に、項目があって札が無ければ断る (`Apply` で断ると名前だけが残るため)。
+- 手元だけのタスク・コメント、GitHub の Item は、上の道の中で対象外にする (4.2)。
+- テスト: CLI と MCP の書き込みの道を全部、必須にして札なしで呼び、何も積まないことを確かめる表のテスト (道を足して漏らしたら落ちる)。
 
 ## 8. テスト
 
 - app: コメントの札が変わるもの (本文、タスク、アカウント、op、今の本文) と変わらないもの。札付きの書き直しで、間に同期が本文を変えたら書かない (ストアのトランザクションの中で比べる)。必須で札なしを断り、何も積まない。手元だけは必須でも書ける。
 - outbox・sync: `append_seps` の無い payload を空白として送る。改行区切りの追記を Asana の値に足し直す。空白と改行の追記の畳み込み。すでにあるかの判断 (空白・改行の両方)。
 - MCP: 3 つの道具の `dry_run` の返事 (`links`・`asana: true`)、札付きで書く、札違い・空・`dry_run` と一緒を断る。`--require-confirm` で札なしの `add_comment`・`update_task` の項目を断り、名前だけの `update_task` は書ける。項目と名前を一緒に渡すと、名前も書かない。
-- CLI: `comment add --dry-run` の文字と `--json`、`--confirm` で書く、`[write] require_confirm` で `cli` と `cli:agent` の両方を断る。`--separator` の検査。
+- CLI: `comment add --dry-run` の文字と `--json`、`--confirm` で書く、`[write] require_confirm` で `cli` と `cli:agent` の両方を断る、必須でも `--dry-run` は通る、設定が壊れていれば断る。`--separator` の検査。
 - TUI: 追記の欄の `tab` と見本、改行の ` ⏎ `。
-- 攻撃: 見える文字と `href` が違うリンクが `links` に出る。`javascript:` などの `href` は今の変換で消える (変換の今のテストを指す)。`confirm` に長い文字列・制御文字を渡しても、比べて断るだけ。
+- 攻撃: 見える文字と `href` が違うリンクが `links` に出る。`[x](javascript:alert(1))` が `unsafe_scheme: true` で出て、note が知らせる。`[佐藤](asana:user:1201)` が `mentions` に出る。同じ札の `add_comment` の 2 回目と、並行した 2 つの呼び出しで、コメントは 1 件だけ。`confirm` に長い文字列・制御文字を渡しても、比べて断るだけ。
 - i18n: 新しい組が両方の言語を持つ (今の抜けの検査が見る)。
 
 ## 9. 決めること
@@ -244,3 +195,5 @@ CLI の人 (`cli`) とエージェント (`cli:agent`) は分けずに、設定�
 2. **CLI で人 (`cli`) にも効かせるか**: (a) 効かせる — おすすめ。エージェントは環境変数を変えて `cli` を名乗れるので、`cli:agent` だけにすると手すりにもならない。人のふだんの入り口は TUI で、CLI で書くときも `--dry-run` してから `--confirm` すればよい。(b) `cli:agent` だけ。
 3. **追記の区切りの指定の単位**: (a) 呼び出しごとに 1 つ (`append_separator`) — おすすめ。1 回に区切りの違う追記を混ぜる場面が見当たらず、引数が単純。(b) 項目ごと (`append_custom_fields` の値を `{text, separator}` にもできる形)。
 4. **フック `hook allow-local-only` が `dry_run: true` の呼び出しを許すか**: (a) 今回は入れない — おすすめ。必須にすると 1 回の書き込みで許可の確認が 2 回になるが、まず使ってみて煩わしければ別の Issue にする。(b) 入れる (`dry_run` が真の bool で `confirm` が無いときだけ許す)。
+5. **環境変数で必須を外せること (4.5)**: (a) 文書に書いて受け入れる — おすすめ。store.db に印を置いても別の store で外せ、守りの境目は Claude Code の許可の確認のまま。(b) 印を store.db にも置き、どちらかが真なら必須にする (外すのは TUI だけ)。手間に比べて閉じられる穴が小さい。
+6. **必須のときの `send_to_asana`**: (a) 対象外のまま文書に書き、別の Issue にする — おすすめ。`send_to_asana` は自分の `dry_run` を持ち、フック `allow-local-only` も許さない (Claude Code が毎回聞く) ので、利用者の目は通る。(b) 必須のとき `include_comments` と手元の項目の値の送り出しを断る。

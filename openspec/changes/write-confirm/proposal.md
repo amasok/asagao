@@ -15,7 +15,7 @@
 - **追記の区切り (#187)**: MCP の `update_task` に `append_separator` (`space`・`newline`、既定は今のまま `space`)、CLI の `task field --append` に `--separator`、TUI の追記の入力欄に区切りの切り替えを足す。すでにあるかの判断は、区切りの選び方によらず、空白と改行の両方を境目として見る。
 - **文書**: docs/mcp.md・docs/cli.md・docs/tui.md・docs/agents.md・docs/setup.md (英語版も)、MCP の instructions とツールの説明、`agent-guide`。
 
-詳しくは design.md。9 章に、利用者に決めてもらう点がある。
+詳しくは design.md (必須の部分は design-require-confirm.md)。design.md の 9 章に、利用者に決めてもらう点がある。
 
 ## 変えないこと
 
@@ -26,5 +26,5 @@
 ## やらないこと
 
 - 許可リスト (#188) と、書き込みの記録 (#190)。この変更は札の確かめ方だけを足し、どちらともぶつからない。
-- 必須の対象を、ほかの書き込み (名前・説明・完了・`send_to_asana` の `include_comments`・`git scan` が書くコメント・GitHub の Item の項目) に広げること (design.md 4.5)。
+- 必須の対象を、ほかの書き込み (名前・説明・完了・`send_to_asana` の `include_comments`・`git scan` が書くコメント・GitHub の Item の項目) に広げること (design-require-confirm.md 4.5)。
 - Claude Code のフック (`hook allow-local-only`) が `dry_run` の呼び出しを許すこと (9 章の 4)。
