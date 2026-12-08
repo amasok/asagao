@@ -24,11 +24,15 @@ const maxEventPages = 20
 // projectEvents is what a project's events say needs fetching.
 type projectEvents struct {
 	token    string // to save once the changes are stored ("" = keep the old one)
-	fallback bool   // the events cannot be used: fetch the project with modified_since
-	// fresh: Asana gave the project its first token: fetch it in full once, as what
-	// happened before the token is unknown. (Other failures fetch only what changed since
-	// the last sync, so a project whose events keep failing does not cost a full fetch
-	// every time.)
+	fallback bool   // the events cannot be used: fetch the project (see fresh)
+	// fresh: Asana gave the project a new token (412), its first one or one for an expired
+	// token: fetch it in full once, as what happened before the new token is unknown. An
+	// expired token is not covered by modified_since from the last sync: the project may
+	// have been skipped (#222) by the syncs since its token was saved, and the changes of
+	// that time would be missed until the next full sync (#225). The new token is saved
+	// with the project, so this costs one full fetch per 412. (Other failures fetch only
+	// what changed since the last sync, so a project whose events keep failing does not
+	// cost a full fetch every time.)
 	fresh bool
 	count int
 	// tasks maps a changed task (or subtask) to whether it was added to the project or
@@ -49,13 +53,12 @@ func (s *Puller) readEvents(ctx context.Context, projectGID string) (projectEven
 	if err != nil {
 		return ev, err
 	}
-	hadToken := token != ""
 	for page := 0; page < maxEventPages; page++ {
 		p, err := s.API.Events(ctx, projectGID, token)
 		if fresh, ok := model.SyncToken(err); ok {
 			// No token yet, or it expired: what changed before is unknown. The events read
-			// so far (with the old token) are still applied; the fetch covers the rest.
-			ev.token, ev.fallback, ev.fresh = fresh, true, !hadToken
+			// so far (with the old token) are still applied; the full fetch covers the rest.
+			ev.token, ev.fallback, ev.fresh = fresh, true, true
 			return ev, nil
 		}
 		if err != nil {

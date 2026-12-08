@@ -138,8 +138,8 @@ func TestEventsRemovedAndDeletedTasks(t *testing.T) {
 }
 
 // A 412 on the second page (the token expired while reading): the first page's changes
-// are applied, the project is fetched with modified_since (not in full: the project was
-// known), and the new token from the 412 is saved.
+// are applied, the project is fetched in full (what changed before the new token is
+// unknown, #225), and the new token from the 412 is saved.
 func TestEvents412OnSecondPage(t *testing.T) {
 	e := setupEvents(t)
 	e.run(t, 0)
@@ -158,8 +158,8 @@ func TestEvents412OnSecondPage(t *testing.T) {
 		t.Fatalf("fallbacks = %d\n%v", res.Fallbacks, e.fake.log)
 	}
 	got := e.fake.calls("GET /tasks project=p1")
-	if len(got) != 1 || !strings.Contains(got[0], "modified_since=") {
-		t.Fatalf("fallback fetch = %v, want one with modified_since", got)
+	if len(got) != 1 || strings.Contains(got[0], "modified_since=") {
+		t.Fatalf("fallback fetch = %v, want one in full", got)
 	}
 	if e.taskName(t, "t1") != "from page 1" || e.token(t) != "NEW" {
 		t.Fatalf("t1 %q token %q", e.taskName(t, "t1"), e.token(t))
