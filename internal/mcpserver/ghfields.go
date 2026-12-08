@@ -14,7 +14,6 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/desk"
-	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -105,15 +104,10 @@ func (s *Server) updateGitHubItem(ctx context.Context, in UpdateTaskInput) (*mcp
 
 // pushGitHub sends GitHub's queued changes now, saying what became of them (for item gid).
 func (s *Server) pushGitHub(ctx context.Context, gid string) WriteOutput {
-	pushNow := s.usecases(ctx).PushNow(s.remote().Help)
-	rep := pushNow.Run(ctx, func(ctx context.Context) (app.Pusher, error) {
-		return s.remote().Pusher(ctx, idgid.PlaceGitHub)
-	}, app.PushTarget{})
-	out := WriteOutput{TaskGID: gid}
+	rep := s.usecases(ctx).PushNow(s.remote().Help).PushGitHub(ctx, s.remote())
+	out := WriteOutput{TaskGID: gid, Sent: rep.GitHubAllSent()}
 	if rep.Result != nil {
 		out.Discarded = rep.Result.Discarded
-		out.Sent = rep.Err == nil && rep.Result.Held == "" && rep.Result.Remaining == 0 && rep.Result.Conflicts == 0 &&
-			rep.Result.Failed == 0 && len(rep.Result.Discarded) == 0
 	}
 	out.Note = app.GitHubPushNote(s.Lang, rep, s.App.GitHubViaGH())
 	return out

@@ -1,12 +1,12 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/spf13/cobra"
 
 	"github.com/amasok/asagao/internal/i18n"
-	"github.com/amasok/asagao/internal/readmodel"
 )
 
 var errOfflineFlag = i18n.Errorf(tOfflineFlag)
@@ -20,33 +20,25 @@ var errOfflineFlag = i18n.Errorf(tOfflineFlag)
 // sync fetches it. offline: Asana is not asked.
 func (a *app) openProject(cmd *cobra.Command, st *Local, gid string, offline bool) {
 	ctx := cmd.Context()
-	state, err := st.App.WantProject(ctx, gid)
-	if err != nil || state == readmodel.TasksAll {
-		return
-	}
-	err = errOfflineFlag
-	if !offline {
-		_, err = a.onlineAsana(ctx, st)
-	}
-	if err == nil {
-		if res, oerr := a.remote(ctx, st).OpenProject(ctx, gid, true); oerr != nil {
-			err = oerr
-		} else {
-			state = res.State
-			if res.Fetched {
-				fmt.Fprintln(cmd.ErrOrStderr(), tProjectFetched.F(a.lang, res.Tasks, res.Requests))
-			}
+	o := st.App.OpenProject(ctx, a.remote(ctx, st), gid, 0, func(ctx context.Context) error {
+		if offline {
+			return errOfflineFlag
 		}
+		_, err := a.onlineAsana(ctx, st)
+		return err
+	})
+	if res := o.Fetched; res != nil {
+		fmt.Fprintln(cmd.ErrOrStderr(), tProjectFetched.F(a.lang, res.Tasks, res.Requests))
 	}
-	if err == nil && state == readmodel.TasksAll {
+	if !o.Missing {
 		return
 	}
 	what := tProjectTasks.In(a.lang)
-	if state == readmodel.TasksOpen {
+	if o.DoneMissing {
 		what = tProjectDoneTasks.In(a.lang)
 	}
-	if err != nil {
-		fmt.Fprintln(cmd.ErrOrStderr(), tNotFetchedYetErr.F(a.lang, what, i18n.Message(a.lang, err)))
+	if o.Err != nil {
+		fmt.Fprintln(cmd.ErrOrStderr(), tNotFetchedYetErr.F(a.lang, what, i18n.Message(a.lang, o.Err)))
 		return
 	}
 	fmt.Fprintln(cmd.ErrOrStderr(), tNotFetchedYet.F(a.lang, what))

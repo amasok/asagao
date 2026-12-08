@@ -252,10 +252,7 @@ func (s *Server) sendToGitHubIn(ctx context.Context, _ *mcp.CallToolRequest, in 
 	if out.Kept == nil {
 		out.Kept = []string{}
 	}
-	pushNow := s.usecases(ctx).PushNow(s.remote().Help)
-	rep := pushNow.Run(ctx, func(ctx context.Context) (app.Pusher, error) {
-		return s.remote().Pusher(ctx, idgid.PlaceGitHub)
-	}, app.PushTarget{})
+	rep := s.usecases(ctx).PushNow(s.remote().Help).PushGitHub(ctx, s.remote())
 	out.TaskGID = d.GitHubSentAs(ctx, out.TaskGID)
 	for k := range out.Moved {
 		out.Moved[k].To = d.GitHubSentAs(ctx, out.Moved[k].To)
