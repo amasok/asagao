@@ -17,6 +17,14 @@ ja | en) ;;
 	exit 2
 	;;
 esac
+for a in "$@"; do
+	case $a in
+	-lang | -lang=* | --lang | --lang=*)
+		echo "give the language with ASAGAO_DEMO_LANG=$demo_lang, not $a (the screens follow it too)" >&2
+		exit 2
+		;;
+	esac
+done
 go build -o "$dir/bin/asagao" ./cmd/asagao
 go run ./scripts/demodata -db "$dir/data/asagao/store.db" -lang "$demo_lang" "$@"
 mkdir -p "$dir/config" "$dir/cache" "$dir/home"

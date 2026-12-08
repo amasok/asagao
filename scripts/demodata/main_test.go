@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -146,9 +147,14 @@ func TestEnglish(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		jaMine := gids(myTasks(t, jaStore))
 		st := demoIn(t, article, i18n.En)
 		if en := count(t, st); en != ja {
 			t.Errorf("article=%v: English counts = %+v, Japanese %+v", article, en, ja)
+		}
+		// My Tasks in the same order (demo.tape moves through it); -article is not recorded.
+		if mine := gids(myTasks(t, st)); !article && !slices.Equal(mine, jaMine) {
+			t.Errorf("My Tasks = %v in English, %v in Japanese", mine, jaMine)
 		}
 		projects, err := st.ListProjects(ctx, false)
 		if err != nil {
@@ -192,6 +198,8 @@ func englishData(t *testing.T, st *store.Store, desks []readmodel.ProjectView) m
 	}
 	projects, err := st.ListProjects(ctx, false)
 	add("projects", projects, err)
+	users, err := st.ListUsers(ctx)
+	add("users", users, err)
 	tasks, err := st.ListTasks(ctx, readmodel.TaskFilter{})
 	add("tasks", tasks, err)
 	for _, task := range tasks {
@@ -210,6 +218,14 @@ func englishData(t *testing.T, st *store.Store, desks []readmodel.ProjectView) m
 	add("local thread", thread, err)
 	if len(tasks) < 10 || len(activity) < 10 {
 		t.Errorf("read too little: %d tasks, %d activity rows", len(tasks), len(activity))
+	}
+	return out
+}
+
+func gids(tasks []readmodel.TaskSummary) []string {
+	out := make([]string, len(tasks))
+	for i, t := range tasks {
+		out[i] = t.GID
 	}
 	return out
 }

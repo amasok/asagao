@@ -108,7 +108,7 @@ func (t Text) form(l Lang, n int) string {
 var current atomic.Int32 // Ja at start
 
 // SetDefault sets the language that Error() uses. Only internal/cli/root.go
-// calls it (archtest).
+// calls it (archtest), and the developers' tool scripts/demodata (-lang).
 func SetDefault(l Lang) { current.Store(int32(l)) }
 
 // Default returns the language set by SetDefault (Japanese until then).
