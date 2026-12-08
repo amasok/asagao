@@ -37,6 +37,20 @@ type Context struct {
 	Path string `json:"-"`
 }
 
+// Lookup is Find from the folder where says (the CLI's current folder, the MCP server's
+// folder): nil, and no error, when where is nil (.asana.json is not used) or says ""
+// (no folder is set). An error of where is returned as it is.
+func Lookup(where func() (string, error)) (*Context, error) {
+	if where == nil {
+		return nil, nil
+	}
+	dir, err := where()
+	if err != nil || dir == "" {
+		return nil, err
+	}
+	return Find(dir)
+}
+
 // Find looks for .asana.json in dir and, when dir is in a repository, in each parent
 // folder up to the repository's root (the first folder that has a .git, folder or file).
 // Outside a repository only dir itself is looked at: a .asana.json in a parent folder that
