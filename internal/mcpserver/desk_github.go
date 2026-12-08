@@ -117,7 +117,7 @@ func (v confirm) matches(digest string) bool {
 }
 
 type SendToGitHubInput struct {
-	GID       string `json:"gid" jsonschema:"the local-only (desk:) task to send"`
+	GID       string `json:"gid" jsonschema:"the task's gid (same as gid in get_task): the local-only (desk:) task to send"`
 	Project   string `json:"project" jsonschema:"the GitHub project (owner/number, gh:PVT_… or its title) among the projects synced; only GitHub is looked at"`
 	IssueRepo string `json:"issue_repo,omitempty" jsonschema:"make it an issue of this repository (owner/name, one of the settings' [github] repos); omit for a draft"`
 	Status    string `json:"status,omitempty" jsonschema:"the name of an option of the project's Status field"`
@@ -252,10 +252,7 @@ func (s *Server) sendToGitHubIn(ctx context.Context, _ *mcp.CallToolRequest, in 
 	if out.Kept == nil {
 		out.Kept = []string{}
 	}
-	pushNow := s.usecases(ctx).PushNow(s.remote().Help)
-	rep := pushNow.Run(ctx, func(ctx context.Context) (app.Pusher, error) {
-		return s.remote().Pusher(ctx, idgid.PlaceGitHub)
-	}, app.PushTarget{})
+	rep := s.usecases(ctx).PushNow(s.remote().Help).PushGitHub(ctx, s.remote())
 	out.TaskGID = d.GitHubSentAs(ctx, out.TaskGID)
 	for k := range out.Moved {
 		out.Moved[k].To = d.GitHubSentAs(ctx, out.Moved[k].To)

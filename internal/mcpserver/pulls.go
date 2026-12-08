@@ -63,7 +63,7 @@ func (w *callWindow) giveBack(at time.Time) {
 }
 
 type PullLinkInput struct {
-	Task        string `json:"task" jsonschema:"the Asana task's gid (a task in the cache)"`
+	Task        string `json:"task" jsonschema:"the task's gid (same as gid in get_task): an Asana task in the cache"`
 	PullRequest string `json:"pull_request" jsonschema:"the pull request: https://github.com/<owner>/<name>/pull/<number>, <owner>/<name>#<number>, or its id (gh:…)"`
 }
 

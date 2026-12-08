@@ -51,7 +51,6 @@ var (
 var (
 	tTlTitle     = i18n.New("タイムライン", "Timeline")
 	tTlFrom      = i18n.New(" %d/%d/%d〜", " %d/%d/%d-")
-	tTlNone      = i18n.New("該当するタスクはありません", "No matching tasks")
 	tTlBefore    = i18n.New("前", "B")
 	tTlAfter     = i18n.New("後", "A")
 	tTlWaiting   = i18n.New("待", "W")

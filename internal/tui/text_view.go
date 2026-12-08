@@ -36,7 +36,15 @@ var (
 	tListInbox       = i18n.New("通知 (未読 %d)", "Notifications (%d unread)")
 	tListTasks       = i18n.New("タスク (%s)", "Tasks (%s)")
 	tListEmpty       = i18n.New("該当するタスクはありません", "No matching tasks")
-	tListSending     = i18n.New(" → %s (上げています)", " → %s (sending)")
+	// Why the list is empty and what to press (emptyListLines, #215).
+	tEmptySearch   = i18n.New("検索で絞っています (%s で解除)", "Narrowed by a search (%s to clear)")
+	tEmptySaved    = i18n.New("保存した検索を表示しています (%s で変更)", "Showing a saved search (%s to change)")
+	tEmptyTag      = i18n.New("タグで絞っています (%s で変更)", "Narrowed by a tag (%s to change)")
+	tEmptyField    = i18n.New("フィールドで絞っています (%s で変更)", "Narrowed by a field (%s to change)")
+	tEmptyHideDone = i18n.New("完了済みを隠しています (%s で変更)", "Completed tasks are hidden (%s to change)")
+	tEmptyFilter   = i18n.New("「%s」だけを表示しています (%s で変更)", "Showing only %q (%s to change)")
+	tEmptyAdd      = i18n.New("%s でタスクを追加", "%s to add a task")
+	tListSending   = i18n.New(" → %s (上げています)", " → %s (sending)")
 )
 
 // The detail.

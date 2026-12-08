@@ -72,7 +72,7 @@ type TasksOutput struct {
 }
 
 type GetTaskInput struct {
-	GID     string `json:"gid" jsonschema:"task gid"`
+	GID     string `json:"gid" jsonschema:"the task's gid (same as gid in get_task)"`
 	Offline bool   `json:"offline,omitempty" jsonschema:"do not contact Asana; use only the local cache"`
 	// Redact names people by their role (#169).
 	Redact bool   `json:"redact,omitempty" jsonschema:"name the people in the result by their role (\"自分\" (me) for me; \"担当者\" (assignee), \"フォロワー\" (follower), \"書いた人\" (writer), \"作成者\" (creator), \"レビュアー\" (reviewer) for others) and drop their gids, for sharing the output; the description, comments' text (but for the writer's name at the start of a comment copied to this computer) and task names are kept as they are"`
@@ -156,12 +156,12 @@ type SendCommentToAsanaOutput struct {
 }
 
 type AddLocalCommentInput struct {
-	GID  string `json:"gid" jsonschema:"the Asana task's gid whose local thread to write in"`
+	GID  string `json:"gid" jsonschema:"the task's gid (same as gid in get_task): an Asana task, whose local thread to write in"`
 	Text string `json:"text" jsonschema:"comment in Markdown, kept on this computer only (never sent to Asana, notifies no one)"`
 }
 
 type GetLocalThreadInput struct {
-	GID      string `json:"gid" jsonschema:"the Asana task's gid"`
+	GID      string `json:"gid" jsonschema:"the task's gid (same as gid in get_task): an Asana task, whose local thread to read"`
 	Offset   int    `json:"offset,omitempty" jsonschema:"start at this comment (0: the oldest); next_offset of the last call reads on"`
 	Limit    int    `json:"limit,omitempty" jsonschema:"at most this many comments (default and max 50)"`
 	FullText bool   `json:"full_text,omitempty" jsonschema:"return whole texts (else each is cut at 2000 characters, truncated: true)"`
@@ -241,7 +241,7 @@ type CreateTaskInput struct {
 }
 
 type UpdateTaskInput struct {
-	GID                string         `json:"gid" jsonschema:"task gid"`
+	GID                string         `json:"gid" jsonschema:"the task's gid (same as gid in get_task)"`
 	Completed          *bool          `json:"completed,omitempty" jsonschema:"true to complete, false to reopen"`
 	Name               *string        `json:"name,omitempty" jsonschema:"new name"`
 	Notes              *string        `json:"notes,omitempty" jsonschema:"new description in Markdown, replacing the old one (keep ![画像](asana:<gid>) lines to keep images)"`
@@ -293,17 +293,17 @@ type FieldDryRunOutput struct {
 }
 
 type DuplicateTaskInput struct {
-	GID  string `json:"gid" jsonschema:"task gid to duplicate"`
+	GID  string `json:"gid" jsonschema:"the task's gid (same as gid in get_task): the task to duplicate"`
 	Name string `json:"name,omitempty" jsonschema:"name of the copy (default: \"<name> のコピー\" or \"Copy of <name>\", by the display language)"`
 }
 
 type UploadAttachmentInput struct {
-	TaskGID string `json:"task_gid" jsonschema:"task to attach the file to"`
+	TaskGID string `json:"task_gid" jsonschema:"the task's gid (same as gid in get_task): the task to attach the file to"`
 	Path    string `json:"path" jsonschema:"absolute path of a local file (max 100MB)"`
 }
 
 type MoveTaskInput struct {
-	GID          string `json:"gid" jsonschema:"task gid"`
+	GID          string `json:"gid" jsonschema:"the task's gid (same as gid in get_task)"`
 	Section      string `json:"section,omitempty" jsonschema:"destination section gid or exact name (needed unless insert_before / insert_after is given)"`
 	Project      string `json:"project,omitempty" jsonschema:"project gid or name; only needed if the task is in several projects"`
 	MyTasks      bool   `json:"my_tasks,omitempty" jsonschema:"move within the sections of My Tasks (e.g. Today / Later; see list_my_sections) instead of a project's; the task must be assigned to me"`
@@ -322,7 +322,7 @@ type TagsOutput struct {
 }
 
 type AddCommentInput struct {
-	GID     string  `json:"gid" jsonschema:"task gid"`
+	GID     string  `json:"gid" jsonschema:"the task's gid (same as gid in get_task)"`
 	Text    string  `json:"text" jsonschema:"comment in Markdown (converted to Asana rich text)"`
 	DryRun  bool    `json:"dry_run,omitempty" jsonschema:"write nothing: return the task, the comment as it would be sent (html_text and its links) and a confirm token"`
 	Confirm *string `json:"confirm,omitempty" jsonschema:"the confirm token a dry_run returned, with the same arguments: written only while what is sent and the comment now are what the dry run showed. It is a hash, not a proof that the user approved it"`
@@ -352,7 +352,7 @@ type ResolveOutboxInput struct {
 
 type GetAttachmentInput struct {
 	GID     string `json:"gid" jsonschema:"attachment gid (e.g. from ![画像](asana:<gid>) or task.attachments)"`
-	TaskGID string `json:"task_gid" jsonschema:"the task it belongs to"`
+	TaskGID string `json:"task_gid" jsonschema:"the task's gid (same as gid in get_task): the task the attachment belongs to"`
 }
 
 type AttachmentOutput struct {

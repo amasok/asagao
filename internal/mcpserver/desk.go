@@ -222,7 +222,7 @@ func (s *Server) addDeskTools(srv *mcp.Server) {
 }
 
 type SendToAsanaInput struct {
-	GID             string `json:"gid" jsonschema:"the local-only (desk:) task or project to send"`
+	GID             string `json:"gid" jsonschema:"the task's gid (same as gid in get_task), or a project's: the local-only (desk:) task or project to send"`
 	Project         string `json:"project,omitempty" jsonschema:"for a task: the Asana project (gid or name) to put it in"`
 	Section         string `json:"section,omitempty" jsonschema:"for a task: section of project (gid or exact name; default: its first)"`
 	Parent          string `json:"parent,omitempty" jsonschema:"for a task: the Asana task (gid) to make it a subtask of"`
@@ -393,7 +393,7 @@ func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput) (*mcp.Cal
 }
 
 type CopyToLocalInput struct {
-	GID             string `json:"gid" jsonschema:"the Asana task to copy"`
+	GID             string `json:"gid" jsonschema:"the task's gid (same as gid in get_task): the Asana task to copy"`
 	Project         string `json:"project,omitempty" jsonschema:"local-only project to copy it into (desk: gid or name; only local-only projects are looked at; default: \"作業メモ\" or \"Work notes\")"`
 	Section         string `json:"section,omitempty" jsonschema:"section of that project (gid or exact name; default: its first)"`
 	IncludeSubtasks *bool  `json:"include_subtasks,omitempty" jsonschema:"copy its subtasks too (default true)"`
