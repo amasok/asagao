@@ -13,6 +13,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/project"
 	"github.com/amasok/asagao/internal/domain/task"
@@ -484,7 +485,7 @@ func GoalMetricText(l i18n.Lang, m *readmodel.GoalMetric) string {
 }
 
 func clip(s string, n int) string {
-	s = strings.Join(strings.Fields(s), " ")
+	s = oneline.String(s)
 	if utf8.RuneCountInString(s) <= n {
 		return s
 	}
