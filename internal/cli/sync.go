@@ -103,14 +103,14 @@ func (a *app) syncCmd() *cobra.Command {
 			if a.json {
 				return a.printJSON(stats)
 			}
-			last := "never"
+			last := tSyncNever.In(a.lang)
 			if stats.LastSync != nil {
 				last = stats.LastSync.Local().Format("2006-01-02 15:04:05")
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "Last sync: %s\nworkspaces %d / projects %d / sections %d / tasks %d (%d open)\n",
-				last, stats.Workspaces, stats.Projects, stats.Sections, stats.Tasks, stats.OpenTasks)
+			fmt.Fprint(cmd.OutOrStdout(), tSyncStatus.F(a.lang,
+				last, stats.Workspaces, stats.Projects, stats.Sections, stats.Tasks, stats.OpenTasks))
 			if p, c, f, err := st.App.Query().OutboxCounts(cmd.Context()); err == nil && p+c+f > 0 {
-				fmt.Fprintf(cmd.OutOrStdout(), "not sent %d / conflicts %d / failed %d (`asagao outbox list`)\n", p, c, f)
+				fmt.Fprint(cmd.OutOrStdout(), tSyncStatusQueue.F(a.lang, p, c, f))
 			}
 			return nil
 		},

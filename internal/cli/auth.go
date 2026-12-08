@@ -16,7 +16,6 @@ import (
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/auth"
-	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/xdg"
 )
 
@@ -307,12 +306,12 @@ func (a *app) authStatusCmd() *cobra.Command {
 			out := cmd.OutOrStdout()
 			switch {
 			case !st.LoggedIn:
-				fmt.Fprintf(out, "Not logged in (store: %s)\n%s\n", st.TokenStore, readmodel.ErrNotLoggedIn)
+				fmt.Fprintf(out, "%s\n%s\n", tAuthNotLoggedIn.F(a.lang, st.TokenStore), tAuthHowToLogin.In(a.lang))
 			case st.Env != "":
-				fmt.Fprintf(out, "Using the Personal Access Token in %s\n", st.Env)
+				fmt.Fprintln(out, tAuthEnvToken.F(a.lang, st.Env))
 			default:
-				fmt.Fprintf(out, "Logged in as %s (%s) (method: %s, saved in %s)\n",
-					st.UserName, st.UserEmail, methodLabel(auth.Method(st.Method)), st.TokenStore)
+				fmt.Fprintln(out, tAuthLoggedIn.F(a.lang,
+					st.UserName, st.UserEmail, methodLabel(auth.Method(st.Method)), st.TokenStore))
 			}
 			if st.GitHub != nil {
 				a.printGitHubStatus(cmd, *st.GitHub)

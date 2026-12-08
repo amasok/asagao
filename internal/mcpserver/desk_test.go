@@ -225,7 +225,7 @@ func TestDeskWorkingNotes(t *testing.T) {
 		t.Fatalf("delete_task = %+v", del)
 	}
 	for _, g := range append([]string{top.TaskGID}, subs...) {
-		wantError(t, cs, "get_task", map[string]any{"gid": g}, "not found")
+		wantError(t, cs, "get_task", map[string]any{"gid": g}, "手元のデータにありません")
 	}
 	if b, err := os.ReadFile(filepath.Join(s.BackupDir, app.DeskDeletedFile)); err != nil || !strings.Contains(string(b), "PR を出す") {
 		t.Errorf("backup %q: %v", b, err)
@@ -597,7 +597,7 @@ func TestDeleteLocalProject(t *testing.T) {
 	mustCall(t, cs, "create_task", map[string]any{"name": "箱を捨てる", "project": p.ProjectGID}, &w)
 	mustCall(t, cs, "add_comment", map[string]any{"gid": w.TaskGID, "text": "燃えないごみ"}, nil)
 
-	wantError(t, cs, "delete_local_project", map[string]any{"project": "新居"}, "not found")
+	wantError(t, cs, "delete_local_project", map[string]any{"project": "新居"}, "手元のデータにありません")
 	var out DeleteLocalProjectOutput
 	mustCall(t, cs, "delete_local_project", map[string]any{"project": "片付け", "dry_run": true}, &out)
 	if !out.DryRun || out.Tasks != 1 || out.Comments != 1 || out.Name != "片付け" {
@@ -619,7 +619,7 @@ func TestDeleteLocalProject(t *testing.T) {
 	if out.DryRun || out.ProjectGID != p2.ProjectGID || !out.LocalOnly || !strings.Contains(out.Note, "kept in") {
 		t.Fatalf("delete = %+v", out)
 	}
-	wantError(t, cs, "get_project", map[string]any{"project": p2.ProjectGID}, "not found")
+	wantError(t, cs, "get_project", map[string]any{"project": p2.ProjectGID}, "手元のデータにありません")
 	if _, err := os.Stat(filepath.Join(s.BackupDir, app.DeskDeletedFile)); err != nil {
 		t.Errorf("no backup: %v", err)
 	}

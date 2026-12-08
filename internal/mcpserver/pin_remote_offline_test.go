@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/auth"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/settings"
 	"github.com/amasok/asagao/internal/sync"
 	"github.com/amasok/asagao/internal/wire"
@@ -18,6 +19,10 @@ func TestPinSendAndWriteNotLoggedIn(t *testing.T) {
 	s.Remote = remoteFor(func(context.Context) (*sync.Syncer, error) { return nil, auth.ErrNotLoggedIn },
 		func() *sync.Syncer { return wire.Syncer(nil, st, settings.Default()) })
 	cs := connectAsEn(t, s, "pin")
+	// The root decides the server's language and i18n's default together (cli/root.go);
+	// ErrNotLoggedIn is written in the default (#211).
+	i18n.SetDefault(i18n.En)
+	t.Cleanup(func() { i18n.SetDefault(i18n.Ja) })
 
 	var w WriteOutput
 	mustCall(t, cs, "create_task", map[string]any{"name": "上げる", "local_only": true}, &w)

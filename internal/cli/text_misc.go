@@ -54,7 +54,7 @@ var (
 	tTimeWhich       = i18n.New("--duration か --date を指定してください", "give --duration or --date")
 	tTimeEdited      = i18n.New("作業時間を直しました", "Changed the time entry")
 	tTimeDeleted     = i18n.New("作業時間の記録を削除しました", "Deleted the time entry")
-	tTimeDuration    = i18n.New("時間: %w", "duration: %w")
+	tTimeDuration    = i18n.New("%w", "duration: %w") // the Japanese reason already starts with 時間 (#211)
 	tTimeNone        = i18n.New("作業時間の記録はありません", "No time entries")
 	tTimeColDate     = i18n.New("日付", "Date")
 	tTimeColDuration = i18n.New("時間", "Duration")
@@ -111,6 +111,20 @@ var (
 	tContextDone      = i18n.New("[完了]", "[done]")
 	tContextOpen      = i18n.New("[未完了]", "[open]")
 	tContextDue       = i18n.New("期日 %s", "due %s")
+)
+
+// sync status and auth status (#211)
+var (
+	tSyncStatus = i18n.New("前回の同期: %s\nワークスペース %d / プロジェクト %d / セクション %d / タスク %d (未完了 %d)\n",
+		"Last sync: %s\nworkspaces %d / projects %d / sections %d / tasks %d (%d open)\n")
+	tSyncNever       = i18n.New("まだ同期していません", "never")
+	tSyncStatusQueue = i18n.New("未送信 %d / 競合 %d / 失敗 %d (`asagao outbox list`)\n",
+		"not sent %d / conflicts %d / failed %d (`asagao outbox list`)\n")
+	tAuthNotLoggedIn = i18n.New("ログインしていません (保存先: %s)", "Not logged in (store: %s)")
+	tAuthHowToLogin  = i18n.New("`asagao auth login --pat` で Personal Access Token (https://app.asana.com/0/my-apps で作れます) を保存するか、`asagao auth login` で OAuth でログインしてください",
+		"Save a Personal Access Token (made at https://app.asana.com/0/my-apps) with `asagao auth login --pat`, or log in with OAuth by `asagao auth login`")
+	tAuthEnvToken = i18n.New("%s の Personal Access Token を使っています", "Using the Personal Access Token in %s")
+	tAuthLoggedIn = i18n.New("%s (%s) でログインしています (方法: %s、保存先: %s)", "Logged in as %s (%s) (method: %s, saved in %s)")
 )
 
 // ask.go, tui.go, redact.go, quickadd.go, pr.go

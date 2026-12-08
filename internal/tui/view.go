@@ -1176,6 +1176,8 @@ func commentTime(l i18n.Lang, s string, now time.Time) string {
 	switch {
 	case t.Format(time.DateOnly) == now.Format(time.DateOnly):
 		return tTodayAt.F(l, t.Format("15:04"))
+	case t.Format(time.DateOnly) == now.AddDate(0, 0, -1).Format(time.DateOnly):
+		return tYesterdayAt.F(l, t.Format("15:04"))
 	case t.Year() == now.Year():
 		return t.Format("01/02 15:04")
 	}

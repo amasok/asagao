@@ -98,6 +98,8 @@ var (
 	tYesterday = i18n.New("昨日", "Yesterday")
 	tWeekday   = i18n.New("%s曜", "%s")
 	tTodayAt   = i18n.New("今日 %s", "Today %s")
+	// Yesterday at a time: comments and the desk's activity rows write it alike (#211).
+	tYesterdayAt = i18n.New("昨日 %s", "Yesterday %s")
 )
 
 // The calendar.

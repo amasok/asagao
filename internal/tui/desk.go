@@ -538,7 +538,7 @@ func deskActivityTime(l i18n.Lang, s string, now time.Time) string {
 	case now.Format(time.DateOnly):
 		return at.Format("15:04")
 	case now.AddDate(0, 0, -1).Format(time.DateOnly):
-		return tDeskYesterday.F(l, at.Format("15:04"))
+		return tYesterdayAt.F(l, at.Format("15:04"))
 	}
 	if at.Year() != now.Year() {
 		return at.Format("06/1/2 15:04")

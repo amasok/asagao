@@ -9,6 +9,12 @@ import (
 // languages (Issue #184). The role words of redact are values of the JSON output, not
 // display text, and stay as they are (design.md 10.4).
 var (
+	// Not found and not logged in say what to do next (#211).
+	tNotFound = i18n.New("手元のデータにありません（`asagao sync` で取り込むか、gid を `asagao task list`・`asagao project list` で確かめてください）",
+		"not found in local store (run `asagao sync` to fetch it, or check the gid with `asagao task list` / `asagao project list`)")
+	tNotLoggedIn = i18n.New("ログインしていません。`asagao auth login --pat` で Personal Access Token (https://app.asana.com/0/my-apps で作れます) を保存するか、`asagao auth login` で OAuth でログインしてください",
+		"not logged in. Save a Personal Access Token (made at https://app.asana.com/0/my-apps)"+
+			" with `asagao auth login --pat`, or log in with OAuth by `asagao auth login`")
 	tPushBusy       = i18n.New("別のプロセスが未送信の変更を送信中です", "another process is sending the unsent changes")
 	tAccountChanged = i18n.New("ログイン中の Asana アカウントが、ローカルのデータを同期したアカウントと違うため送れません",
 		"cannot send: the Asana account logged in is not the one the local data was synced with")

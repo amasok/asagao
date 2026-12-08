@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/testsupport/fakeasana"
 )
@@ -18,9 +19,11 @@ var japaneseRe = regexp.MustCompile(`[\x{3000}-\x{30FF}\x{3400}-\x{4DBF}\x{4E00}
 
 // The way to the first sync is in English (Issue #171, design 4.2): `auth login --pat`
 // with the token on stdin, then `sync`, print no Japanese on stdout or stderr except the
-// names that come from Asana.
+// names that come from Asana. sync status and auth status follow the language (#211), so
+// the run is in English.
 func TestFirstRunOutputIsEnglish(t *testing.T) {
 	authTestEnv(t, "")
+	withLang(t, i18n.En)
 	const token = "first-run-pat"
 	// Names from Asana: Japanese on purpose, removed before the check.
 	asanaNames := []string{"山田", "仕事場", "引っ越し", "見積もりを出す"}

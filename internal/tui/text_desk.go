@@ -19,7 +19,6 @@ var (
 	tDeskMyTasks    = i18n.New("マイタスク", "My Tasks")
 	tDeskCreatedBy  = i18n.New("作った人", "Created by")
 	tDeskChangedBy  = i18n.New("最後に変えた人", "Last changed by")
-	tDeskYesterday  = i18n.New("昨日 %s", "yesterday %s")
 	tDeskRestoreHnt = i18n.New("(enter で戻す)", "(enter restores)")
 	// The comments of a thread on an Asana task in 手元の動き (design 8 章).
 	tDeskSaid       = i18n.New("発言", "commented")
