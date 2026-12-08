@@ -435,7 +435,7 @@ func (s *Server) updateDeskTask(ctx context.Context, in UpdateTaskInput) (*mcp.C
 	// The local values of the custom fields of where it is placed in Asana (Issue #151 段 3),
 	// resolved before anything is written.
 	relations := s.relations(s.usecases(ctx), s.Now)
-	fields, err := resolveFieldValues(ctx, relations, in)
+	fields, err := resolveFieldValues(ctx, relations, in, s.AllowWrite)
 	if err != nil {
 		return nil, WriteOutput{}, deskError(err) // "custom_fields: …", "append_custom_fields: …"
 	}
@@ -480,6 +480,10 @@ func (s *Server) updateDeskTask(ctx context.Context, in UpdateTaskInput) (*mcp.C
 // updateTask resolves and checks all of its input before writing anything, so that a bad
 // name (tag, follower, project) does not leave half of the update saved.
 func (s *Server) updateTask(ctx context.Context, _ *mcp.CallToolRequest, in UpdateTaskInput) (*mcp.CallToolResult, WriteOutput, error) {
+	// --allow-write (Issue #188): before anything, wherever the task is
+	if err := s.AllowWrite.checkUpdateArgs(in); err != nil {
+		return nil, WriteOutput{}, err
+	}
 	if _, err := appendSeparator(in); err != nil { // wherever the task is (Issue #187)
 		return nil, WriteOutput{}, err
 	}
@@ -552,7 +556,7 @@ func (s *Server) updateTask(ctx context.Context, _ *mcp.CallToolRequest, in Upda
 		return nil, WriteOutput{}, err
 	}
 	// Resolve every custom field value before changing anything.
-	fields, err := resolveFieldValues(ctx, relations, in)
+	fields, err := resolveFieldValues(ctx, relations, in, s.AllowWrite)
 	if err != nil {
 		return nil, WriteOutput{}, err // "custom_fields: …", "append_custom_fields: …"
 	}

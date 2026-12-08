@@ -102,6 +102,10 @@ type Server struct {
 	// RequireConfirm is `asagao mcp --require-confirm` (Issue #189): a confirm token is
 	// required whatever [write] require_confirm says (which also makes it required).
 	RequireConfirm bool
+	// AllowWrite is `asagao mcp --allow-write` (Issue #188, allow.go): the writes allowed;
+	// nil allows every write. The write tools it does not allow are not listed and are
+	// refused by name.
+	AllowWrite *WriteAllow
 	// CacheDir is where files to upload are copied before sending.
 	CacheDir string
 	// Upload limits which files upload_attachment may send (nothing when empty).
@@ -130,6 +134,9 @@ type Server struct {
 	// told once, in the note of the first write (auditStartTold).
 	auditStartErr  error
 	auditStartTold atomic.Bool
+
+	// registered are the names of the tools New registered (addTool), in order.
+	registered []string
 
 	once stdsync.Once
 	// linkCalls counts link_pull_request and unlink_pull_request (linkCallsPerHour).

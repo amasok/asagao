@@ -57,6 +57,7 @@ const (
 	ReasonConfirmMismatch = "confirm_mismatch"
 	ReasonPlan            = "plan"
 	ReasonOffline         = "offline"
+	ReasonNotAllowed      = "not_allowed" // asagao mcp --allow-write does not allow it (Issue #188)
 	ReasonOther           = "other"
 )
 

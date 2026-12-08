@@ -4,18 +4,23 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/mcpserver"
 	"github.com/amasok/asagao/internal/privfile"
+	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/xdg"
 )
 
 func (a *app) mcpCmd() *cobra.Command {
 	var readOnly, requireConfirm bool
 	var outDir string
+	var allowWrite []string
 	cmd := &cobra.Command{
 		Use:   "mcp",
 		Short: "Run as an MCP server (stdio)",
@@ -25,6 +30,14 @@ To register it (Claude Code):
   claude mcp add asana -- asagao mcp
   claude mcp add asana -- asagao mcp --read-only   # no write tools (sync only fetches)
   claude mcp add -s user asana -- asagao mcp --require-confirm   # custom fields and comments need a dry run's confirm token
+  claude mcp add -s user asana -- asagao mcp --allow-write 'update_task:append_custom_fields=PR' --allow-write add_comment
+
+With --allow-write (any number of times), only the writes named are allowed; the other write tools are not listed
+and are refused. Each value is a write tool (add_comment), update_task:<argument> (update_task:completed), or
+update_task:custom_fields=<field>,<field> / update_task:append_custom_fields=<field> (by name or gid; gh:<field>
+for a GitHub item's field, custom_fields only). Reads and sync need no allowance; sync still sends the whole outbox
+(use --read-only to send nothing). It cannot be used with --read-only. Register it with -s user, where an agent
+cannot change it.
 
 With --require-confirm (or [write] require_confirm = true in config.toml, which the CLI follows too),
 update_task's custom_fields / append_custom_fields of an Asana task and add_comment / update_comment / delete_comment
@@ -45,9 +58,16 @@ With --out-dir, out of list_tasks and get_task writes the result to a .json in t
 Only files it wrote before (0600) are overwritten. It writes even with --read-only.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
+			// --allow-write is checked before anything starts (Issue #188): a wrong value stops here
+			if readOnly && len(allowWrite) > 0 {
+				return i18n.Errorf(tMCPReadOnlyAllowWrite)
+			}
+			allow, err := mcpserver.ParseAllowWrite(allowWrite)
+			if err != nil {
+				return err
+			}
 			var out *privfile.Dir
 			if outDir != "" { // checked before anything starts: a wrong folder stops here
-				var err error
 				if out, err = privfile.OpenDir(outDir, xdg.OwnDirs()); err != nil {
 					return fmt.Errorf("--out-dir: %w", err)
 				}
@@ -87,13 +107,24 @@ Only files it wrote before (0600) are overwritten. It writes even with --read-on
 				// the record of the writes: the server is the process's entry point (mcp, then
 				// mcp:<the client's name>), says who calls each tool, and tells in note what
 				// the record could not write (Issue #190)
-				Audit: a.wiring.Audit,
+				Audit:      a.wiring.Audit,
+				AllowWrite: allow,
+			}
+			// a field no project of the cache has is likely a typo: said, not refused
+			if unknown, err := s.UnknownAllowedFields(ctx); err == nil && len(unknown) > 0 {
+				quoted := make([]string, len(unknown))
+				for i, n := range unknown {
+					quoted[i] = strconv.Quote(termsafe.String(n))
+				}
+				fmt.Fprintln(cmd.ErrOrStderr(), tMCPUnknownFields.F(a.lang, strings.Join(quoted, ", ")))
 			}
 			return s.New().Run(ctx, &mcp.StdioTransport{})
 		},
 	}
 	cmd.Flags().StringVar(&outDir, "out-dir", "", "Folder that out of list_tasks and get_task writes to (a folder only for this; without it, out cannot be used)")
 	cmd.Flags().BoolVar(&readOnly, "read-only", false, "Disable the write tools (create_task / update_task / add_comment and others) and make sync only fetch (changes not sent yet are not sent)")
+	// StringArray, not StringSlice: a value's commas separate fields, not values
+	cmd.Flags().StringArrayVar(&allowWrite, "allow-write", nil, "Allow only this write (repeatable): a write tool, update_task:<argument>, or update_task:custom_fields=<field>,<field> (see above); the other write tools are hidden and refused")
 	cmd.Flags().BoolVar(&requireConfirm, "require-confirm", false, "Refuse custom field changes of Asana tasks and comments on Asana without the confirm token of a dry run (also on when [write] require_confirm is; this flag cannot turn it off)")
 	return cmd
 }

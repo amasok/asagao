@@ -240,6 +240,20 @@ When putting task lists or details in notes or shared places (other agents, issu
 asagao task list --project Prototype --assignee any --redact --output tasks.json
 ```
 
+## Handing it to an agent in a container
+
+When an agent in a container or a sandbox writes to Asana, fix what it can write with the MCP server's start argument `--allow-write` ([Narrowing the writes](mcp.md#narrowing-the-writes---allow-write)).
+
+```sh
+claude mcp add -s user asana -- asagao mcp --allow-write 'update_task:append_custom_fields=PR'
+```
+
+- **Hand it only the MCP server.** Do not give the container asagao's commands, the token, the data folder (`~/.local/share/asagao`) or the settings folder. `--allow-write` is a rule inside the MCP server: an agent that can run asagao's commands or `asagao api` can write outside it.
+- **The CLI has nothing like this.** The CLI's arguments are chosen by the agent that runs it, so they do not bind the agent. Settings in a file would not either: an agent that can run the CLI runs with the user's rights and can rewrite them.
+- Register the server in the user's settings (`-s user`): in a working folder's `.mcp.json` an agent can change the arguments.
+- `sync` sends every change not sent yet (the user's changes from the TUI and the CLI too). To keep them from being sent, use `--read-only`.
+- To only read, use `--read-only`; to only hand over results, [hand files](#hand-files-to-an-agent-in-a-sandbox) instead.
+
 ## Hand files to an agent in a sandbox
 
 An agent inside a container (a sandbox) touches neither Asana nor the token. asagao on the host writes files, and the container side only reads them (share a folder at the same absolute path on the host and in the container).

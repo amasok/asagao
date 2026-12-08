@@ -12,10 +12,17 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
+// ErrWriteNotAllowed is a write the entry point was not allowed to make (`asagao mcp
+// --allow-write`, Issue #188): nothing was written. The entry point's error wraps it and
+// says what is allowed.
+var ErrWriteNotAllowed = errors.New("this write is not allowed (--allow-write)")
+
 // RefusalCode is the reason code of a refused line (Issue #190, design-record.md 2.3) for
 // err, the error a tool that writes to Asana or GitHub ended with before it wrote anything.
 func RefusalCode(err error) string {
 	switch {
+	case errors.Is(err, ErrWriteNotAllowed):
+		return audit.ReasonNotAllowed
 	case errors.Is(err, ErrAgentSendOff):
 		return audit.ReasonAgentSendOff
 	case errors.Is(err, ErrCommentConfirm), errors.Is(err, ErrFieldConfirm), errors.Is(err, ErrConfirmRequired),

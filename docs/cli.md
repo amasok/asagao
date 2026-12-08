@@ -250,7 +250,7 @@ $ asagao task list --where github --project amasok/1
 | コマンド | 内容 |
 |----------|------|
 | `git scan [<コミット>\|<範囲>...]` / `git install-hook` | コミットメッセージのタスク ID でコメント・完了（[git 連携](#git-連携)） |
-| `mcp [--read-only]` | MCP サーバーとして起動（stdio。[MCP サーバー](mcp.md)） |
+| `mcp [--read-only \| --allow-write <書き込み>...]` | MCP サーバーとして起動（stdio。[MCP サーバー](mcp.md)）。`--allow-write` は何回でも書けて、書いた書き込みだけを許す（[書き込みを絞る](mcp.md#書き込みを絞るallow-write)） |
 | `hook allow-local-only [--server <登録名>]` | Claude Code の PreToolUse フックから呼ぶ。手元だけ（`desk:`）に効く MCP の呼び出しだけを確認なしで許可する（[許可の設定](mcp.md#許可の設定claude-code)） |
 | `local comment <Asana のタスクの gid> <本文>` | Asana のタスクの手元の会話に書く（Asana に送らず、だれにも通知しない。[Asana のタスクに付ける](local.md#asana-のタスクに付ける)） |
 | `local thread <Asana のタスクの gid> [--all]` | 手元の会話を読む（既定は新しい 50 件。`--json` は MCP の `get_local_thread` と同じ形）。Asana に送った発言は見出しの行に `→ Asana に送りました 15:06 (AI claude)` |
