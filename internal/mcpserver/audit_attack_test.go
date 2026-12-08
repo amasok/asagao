@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -123,6 +124,78 @@ func TestAuditAttackFailedDryRunIsNotRefused(t *testing.T) {
 		if ls := auditLines(t, path); len(ls) != 0 {
 			t.Errorf("%s %v dry run recorded: %v", c.tool, c.args, ls)
 			_ = os.Remove(path)
+		}
+	}
+}
+
+// dry_run does not hide a write the server does not allow: one refused not_allowed line
+// for each, for a tool without dry_run and for a dry run of one with it, on Asana's data
+// (Issue #204). On the local-only data alone, still no line.
+func TestAuditAttackDryRunDoesNotHideNotAllowed(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "audit.log")
+	s, _ := allowServer(t, path, "add_comment")
+	cs := connectAsEn(t, s, "claude-code")
+	for _, c := range []struct {
+		tool string
+		args map[string]any
+	}{
+		{"delete_section", map[string]any{"project": "p1", "section": "s1", "dry_run": true}},
+		{"set_parent", map[string]any{"gid": "1002", "parent": "1001", "dry_run": true}},
+		{"mark_notifications", map[string]any{"dry_run": true}},
+		{"update_task", map[string]any{"gid": "1002", "custom_fields": map[string]any{"x": "y"}, "dry_run": true}},
+		{"delete_task", map[string]any{"gid": "1002", "dry_run": true}},
+		{"update_comment", map[string]any{"gid": "c1", "text": "x", "dry_run": true}},
+		{"send_comment_to_asana", map[string]any{"gid": "1002", "dry_run": true}},
+	} {
+		wantError(t, cs, c.tool, c.args, "not allowed")
+		ls := auditLines(t, path)
+		if len(ls) != 1 {
+			t.Fatalf("%s with dry_run: lines = %v", c.tool, ls)
+		}
+		if r, _ := ls[0]["reason"].(map[string]any); ls[0]["event"] != "refused" || ls[0]["tool"] != c.tool || r["code"] != "not_allowed" {
+			t.Fatalf("%s with dry_run: line = %v", c.tool, ls[0])
+		}
+		_ = os.Remove(path)
+	}
+	wantError(t, cs, "update_task", map[string]any{"gid": "desk:nothing", "name": "x", "dry_run": true}, "not allowed")
+	if ls := auditLines(t, path); len(ls) != 0 {
+		t.Fatalf("local-only: lines = %v", ls)
+	}
+}
+
+// dryRunTools is the tools of remoteWriteTools whose input has dry_run: one added later
+// with dry_run would have its dry runs recorded as refused; one listed without it would
+// let dry_run hide a refusal.
+func TestAuditDryRunToolsMatchTheirInputs(t *testing.T) {
+	cs := connectAs(t, auditServer(t, filepath.Join(t.TempDir(), "audit.log")), "claude-code")
+	res, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, tl := range res.Tools {
+		if _, ok := remoteWriteTools[tl.Name]; !ok {
+			continue
+		}
+		b, err := json.Marshal(tl.InputSchema)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var s struct {
+			Properties map[string]any `json:"properties"`
+		}
+		if err := json.Unmarshal(b, &s); err != nil {
+			t.Fatal(err)
+		}
+		_, has := s.Properties["dry_run"]
+		if has != dryRunTools[tl.Name] {
+			t.Errorf("%s: dry_run in its input %v, in dryRunTools %v", tl.Name, has, dryRunTools[tl.Name])
+		}
+		seen[tl.Name] = true
+	}
+	for n := range dryRunTools {
+		if !seen[n] {
+			t.Errorf("%s of dryRunTools is not a listed write tool", n)
 		}
 	}
 }

@@ -3,6 +3,8 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"maps"
 	"reflect"
 	"strings"
 	"sync"
@@ -21,7 +23,8 @@ import (
 
 // remoteWriteTools are the tools that write to Asana or GitHub, with what kind of thing
 // their target argument (auditTargetKeys) names ("" for none). A call of one that works
-// on the local-only data alone (LocalOnlyHookRules), or is a dry run, is not refused.
+// on the local-only data alone (LocalOnlyHookRules), or is a dry run (dryRunTools) the
+// server allows, is not refused.
 var remoteWriteTools = map[string]string{
 	"create_task": "", "update_task": "task", "delete_task": "task", "duplicate_task": "task",
 	"move_task": "task", "set_parent": "task", "upload_attachment": "task", "delete_attachment": "attachment",
@@ -33,6 +36,14 @@ var remoteWriteTools = map[string]string{
 	"update_project_custom_fields": "project", "create_status_update": "project", "duplicate_project": "project",
 	"create_task_from_template": "project", "create_project_from_template": "",
 	"send_to_asana": "task", "send_comment_to_asana": "comment", "send_to_github": "task",
+}
+
+// dryRunTools are the tools of remoteWriteTools that have dry_run: only their dry run
+// writes nothing. dry_run given to another tool is not a dry run, and does not keep its
+// refused line out of the record (Issue #204).
+var dryRunTools = map[string]bool{
+	"update_task": true, "delete_task": true, "add_comment": true, "update_comment": true, "delete_comment": true,
+	"send_to_asana": true, "send_comment_to_asana": true, "send_to_github": true,
 }
 
 // auditTargetKeys are the arguments that name a tool's target, the first given wins.
@@ -67,11 +78,24 @@ func (s *Server) refused(ctx context.Context, tool, kind string, req *mcp.CallTo
 	if req != nil && req.Params != nil && len(req.Params.Arguments) > 0 {
 		_ = json.Unmarshal(req.Params.Arguments, &args)
 	}
-	if args["dry_run"] == true || app.AllowLocalOnlyCall(LocalOnlyHookRules, "", "mcp__"+app.DefaultHookServer+"__"+tool, args) {
-		return // a dry run (of any tool), or on the local-only data alone: nothing to Asana or GitHub
-	}
 	if err == nil {
 		err = resultError(res)
+	}
+	// a dry run of a tool that has one asks to write nothing; but a write the server does
+	// not allow is always recorded, dry run or not, so that the attempt stays (Issue #204)
+	notAllowed := errors.Is(err, app.ErrWriteNotAllowed)
+	if dryRunTools[tool] && args["dry_run"] == true && !notAllowed {
+		return // a dry run: nothing to Asana or GitHub
+	}
+	local := args
+	if notAllowed && args["dry_run"] != nil {
+		// whether it works on the local-only data alone, not whether it is a dry run (the
+		// rules let a dry run through anywhere)
+		local = maps.Clone(args)
+		delete(local, "dry_run")
+	}
+	if app.AllowLocalOnlyCall(LocalOnlyHookRules, "", "mcp__"+app.DefaultHookServer+"__"+tool, local) {
+		return // on the local-only data alone: nothing to Asana or GitHub
 	}
 	r := audit.Record{Event: audit.EventRefused, Place: "asana", Reason: audit.ReasonOf(app.RefusalCode(err), err)}
 	target := ""

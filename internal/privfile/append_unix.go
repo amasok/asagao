@@ -25,8 +25,8 @@ const appendLockPoll = 10 * time.Millisecond
 // as [audit] file; Issue #190, design-file.md 6.1). The file is made 0600 if it is not
 // there; the folder must be. It is written only when the name is not a symbolic link (the
 // folders on the way may be), and the open file is a regular file of the user's, that no
-// one else may read or write, with one name (a hard link's other name could be a file such
-// as a shell's settings, which would get the line). Writers of other processes are kept
+// one else may read or write, that is not executable (Issue #204), with one name (a hard
+// link's other name could be a file such as a shell's settings, which would get the line). Writers of other processes are kept
 // apart by flock (waited for AppendLockWait), and the line goes out in one write, synced.
 // line must not hold a newline. Nothing is ever truncated or removed.
 func AppendLine(path string, line []byte) (err error) {
@@ -43,7 +43,12 @@ func AppendLine(path string, line []byte) (err error) {
 		}
 		return err
 	}
-	defer func() { err = errors.Join(err, f.Close()) }()
+	defer func() {
+		// joined only when closing fails: errors.Join(err, nil) would hide err's language
+		if cerr := f.Close(); cerr != nil {
+			err = errors.Join(err, cerr)
+		}
+	}()
 	fi, err := f.Stat()
 	if err != nil {
 		return err
@@ -88,7 +93,8 @@ func CheckAppend(path string) error {
 	return nil
 }
 
-// checkAppendFile: a regular file, the user's, no one else's permissions, one name.
+// checkAppendFile: a regular file, the user's, no one else's permissions, not executable,
+// one name.
 func checkAppendFile(fi os.FileInfo) error {
 	if !fi.Mode().IsRegular() {
 		return phrase{tAppendNotRegular}
@@ -101,6 +107,8 @@ func checkAppendFile(fi os.FileInfo) error {
 		return phrase{tAppendNotMine}
 	case fi.Mode().Perm()&0o077 != 0:
 		return phrase{tAppendOpen}
+	case fi.Mode().Perm()&0o111 != 0:
+		return phrase{tAppendExec} // a script, not a record (Issue #204)
 	case st.Nlink != 1:
 		return phrase{tAppendLinks}
 	}

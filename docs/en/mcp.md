@@ -121,7 +121,7 @@ With `update_task`, you can append to a text field, and check the value before a
 With `[audit] file` set, the changes the tools write to Asana and GitHub are recorded one line of JSON each ([Record the writes](setup.md#record-the-writes-optional)). A line has `by` `mcp:<client name>` and `tool` the tool's name. No tool reads the record (it never goes back to the agent).
 
 - When the record cannot be written (the file cannot be used, `[audit]` is wrong, the settings cannot be read), the write still goes ahead, and the writing tool's reply says so in `note` (what was found when the server started, once, in the reply of the first write). When the results a `sync` sent cannot be written, the `sync` reply's `note` says so.
-- A tool that writes to Asana or GitHub and refuses without writing anything writes a `refused` line; `dry_run` and writes to local-only data do not. `asagao mcp --read-only` has no writing tools, so it writes no lines. A write refused because `--allow-write` does not allow it gets a `refused` line with `reason.code` `not_allowed` ([Narrowing the writes](#narrowing-the-writes---allow-write)).
+- A tool that writes to Asana or GitHub and refuses without writing anything writes a `refused` line; an allowed dry run of a tool that has `dry_run`, and writes to local-only data, do not (a write that is not allowed is recorded even with `dry_run`). `asagao mcp --read-only` has no writing tools, so it writes no lines. A write refused because `--allow-write` does not allow it gets a `refused` line with `reason.code` `not_allowed` ([Narrowing the writes](#narrowing-the-writes---allow-write)).
 
 ## Local-only tasks
 

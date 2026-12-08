@@ -254,11 +254,14 @@ func TestAllowWriteRefusesByName(t *testing.T) {
 		t.Fatalf("line = %v", ls[1])
 	}
 
-	// a dry run and a call on the local-only data alone are refused, not recorded
+	// a dry run not allowed is recorded too, so that dry_run cannot hide the attempt
+	// (Issue #204); a call on the local-only data alone is refused, not recorded
 	wantError(t, cs, "delete_comment", map[string]any{"gid": "c1", "dry_run": true}, "delete_comment is not allowed")
 	wantError(t, cs, "add_local_comment", map[string]any{"gid": "1002", "text": "x"}, "add_local_comment is not allowed")
-	if ls := auditLines(t, path); len(ls) != 2 {
-		t.Fatalf("recorded: %v", ls[2:])
+	if ls := auditLines(t, path); len(ls) != 3 {
+		t.Fatalf("lines = %v", ls)
+	} else if r, _ := ls[2]["reason"].(map[string]any); ls[2]["event"] != "refused" || ls[2]["tool"] != "delete_comment" || r["code"] != "not_allowed" {
+		t.Fatalf("dry run line = %v", ls[2])
 	}
 
 	// a name that is no tool stays the SDK's error
@@ -280,10 +283,15 @@ func TestAllowWriteRefusesByName(t *testing.T) {
 	if after, _, _, _ := st.OutboxCounts(ctx); after != before {
 		t.Fatalf("narrowed update_task: outbox %d -> %d", before, after)
 	}
-	if ls := auditLines(t, path); len(ls) != 4 || ls[3]["tool"] != "update_task" {
+	// three lines: the local-only task is not recorded, the dry run is (Issue #204)
+	if ls := auditLines(t, path); len(ls) != 6 {
 		t.Fatalf("lines = %v", ls)
-	} else if r, _ := ls[3]["reason"].(map[string]any); r["code"] != "not_allowed" {
-		t.Fatalf("line = %v", ls[3])
+	} else {
+		for _, l := range ls[3:] {
+			if r, _ := l["reason"].(map[string]any); l["tool"] != "update_task" || r["code"] != "not_allowed" {
+				t.Fatalf("line = %v", l)
+			}
+		}
 	}
 
 	// update_task allowed whole works

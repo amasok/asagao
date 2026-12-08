@@ -167,8 +167,8 @@ func TestAllowWriteUpdateTaskArgs(t *testing.T) {
 			refused = append(refused, l)
 		}
 	}
-	// the dry run and the local-only task are not recorded (design.md 10)
-	if len(refused) != 1 {
+	// the local-only task is not recorded (design.md 10); the dry run is (Issue #204)
+	if len(refused) != 2 {
 		t.Fatalf("refused lines: %v", refused)
 	}
 	for _, l := range refused {
@@ -218,7 +218,7 @@ func TestAllowWriteAsanaFields(t *testing.T) {
 			n++
 		}
 	}
-	if n != 5 { // each field refusal but the dry run's
+	if n != 6 { // each field refusal, the dry run's too (Issue #204)
 		t.Errorf("refused not_allowed lines: %d", n)
 	}
 }
