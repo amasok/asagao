@@ -449,6 +449,53 @@ func TestAttack223Tags(t *testing.T) {
 	}
 }
 
+// ParentGIDs orders each parent's subtasks by their place (#51), as ParentGID does, not by
+// due date.
+func TestAttack223ParentGIDsKeepsSubtaskPlaces(t *testing.T) {
+	ctx := context.Background()
+	s := newTestStore(t)
+	sub := func(gid, parent, due string) asana.Task {
+		return asana.Task{GID: gid, Name: gid, DueOn: due, Workspace: &asana.Ref{GID: "w1"}, Parent: &asana.Ref{GID: parent}}
+	}
+	attackUpsert(t, s, sub("x1", "xp", "2026-12-01"), sub("x2", "xp", "2026-12-05"), sub("x3", "xp", "2026-12-03"),
+		sub("y1", "yp", "2026-12-09"), sub("y2", "yp", "2026-12-02"))
+	for g, p := range map[string]int{"x1": 3, "x2": 1, "x3": 2, "y1": 1, "y2": 2} {
+		if _, err := s.db.Exec("UPDATE tasks SET subtask_position = ? WHERE gid = ?", p, g); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(f TaskFilter) []string {
+		ts, err := s.ListTasks(ctx, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, x := range ts {
+			out = append(out, x.GID)
+		}
+		return out
+	}
+	byX, byY := read(TaskFilter{ParentGID: "xp"}), read(TaskFilter{ParentGID: "yp"})
+	if !slices.Equal(byX, []string{"x2", "x3", "x1"}) {
+		t.Fatalf("ParentGID order %v; want by place", byX)
+	}
+	all := read(TaskFilter{ParentGIDs: []string{"xp", "yp"}})
+	var gx, gy []string
+	for _, g := range all {
+		if g[0] == 'x' {
+			gx = append(gx, g)
+		} else {
+			gy = append(gy, g)
+		}
+	}
+	if !slices.Equal(gx, byX) || !slices.Equal(gy, byY) {
+		t.Fatalf("ParentGIDs gave %v / %v; want %v / %v", gx, gy, byX, byY)
+	}
+	if got := read(TaskFilter{ParentGIDs: []string{"xp"}, Completed: new(bool)}); !slices.Equal(got, byX) {
+		t.Fatalf("open subtasks %v; want %v", got, byX)
+	}
+}
+
 // The full-text index follows name and notes through pulls that change one of them.
 func TestAttack223FullTextFollowsNotes(t *testing.T) {
 	s := newTestStore(t)

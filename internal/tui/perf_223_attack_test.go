@@ -238,6 +238,21 @@ func TestAttack223BoardMoveWaits(t *testing.T) {
 	}
 }
 
+// Two waits for the same row (the cursor stayed, or the read was asked twice): only the
+// newer one reads.
+func TestAttack223OlderWaitForSameRowIsDropped(t *testing.T) {
+	h := newHarness(t, 140, 30)
+	gid := h.selected()
+	old := soonMsgs(t, h.m.loadDetailSoon(gid))
+	newer := soonMsgs(t, h.m.loadDetailSoon(gid))
+	if _, cmd := h.m.Update(old[0]); cmd != nil {
+		t.Fatal("the older wait for the same row read it")
+	}
+	if _, cmd := h.m.Update(newer[0]); cmd == nil {
+		t.Fatal("the newer wait read nothing")
+	}
+}
+
 // The user read once is kept for later reads, and a sync makes the next read ask again
 // (a different account after a login).
 func TestAttack223MeReadAgainAfterSync(t *testing.T) {
