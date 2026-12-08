@@ -431,11 +431,12 @@ func declaresAny(gd *ast.GenDecl, names []string) bool {
 	return false
 }
 
-// parsePackage parses the non-test files of p, file names relative to the module.
+// parsePackage parses the non-test files of p, file names relative to the module. It reads
+// the build-tagged files that no system of goosList builds too (Issue #201).
 func parsePackage(t *testing.T, fset *token.FileSet, g *graph, p string) []*ast.File {
 	t.Helper()
 	var out []*ast.File
-	for _, name := range g.pkgs[p].files {
+	for _, name := range slices.Concat(g.pkgs[p].files, g.pkgs[p].tagged) {
 		path := filepath.Join(g.pkgs[p].dir, name)
 		f, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
 		if err != nil {
@@ -634,15 +635,19 @@ func textCallProblems(fset *token.FileSet, f *ast.File, texts map[string]string)
 		}
 		var text string
 		var args int
-		if _, ok := isI18nCall(call, name, "Errorf"); ok {
-			if len(call.Args) == 0 {
+		if fn, ok := isI18nCall(call, name, "Errorf", "ErrorfN"); ok {
+			skip := 1 // the pair
+			if fn == "ErrorfN" {
+				skip = 2 // and the count
+			}
+			if len(call.Args) < skip {
 				return true
 			}
 			id, ok := call.Args[0].(*ast.Ident)
 			if !ok {
 				return true
 			}
-			text, args = id.Name, len(call.Args)-1
+			text, args = id.Name, len(call.Args)-skip
 		} else if sel, ok := call.Fun.(*ast.SelectorExpr); ok && (sel.Sel.Name == "F" || sel.Sel.Name == "N") {
 			id, ok := sel.X.(*ast.Ident)
 			if !ok {

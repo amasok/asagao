@@ -257,7 +257,7 @@ func (a *app) taskListCmd() *cobra.Command {
 			if groupBy != "" {
 				if limit > 0 && len(tasks) > limit {
 					tasks = tasks[:limit]
-					fmt.Fprintln(cmd.ErrOrStderr(), tGroupLimit.F(a.lang, limit))
+					fmt.Fprintln(cmd.ErrOrStderr(), tGroupLimit.N(a.lang, limit, limit))
 				}
 				if a.json || output != "" {
 					if err := st.App.Query().FillPRFieldMismatch(ctx, tasks); err != nil {

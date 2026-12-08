@@ -10,6 +10,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/plan"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
@@ -526,7 +527,7 @@ func (m *Model) renderGoals(w, h int) string {
 		}
 	}
 	if g.note != "" {
-		lines = append(lines[:min(2, len(lines))], append([]string{m.st.today.Render(g.note), ""}, lines[min(2, len(lines)):]...)...)
+		lines = append(lines[:min(2, len(lines))], append([]string{m.st.today.Render(termsafe.String(g.note)), ""}, lines[min(2, len(lines)):]...)...)
 		if cursorLine >= 2 {
 			cursorLine += 2
 		}

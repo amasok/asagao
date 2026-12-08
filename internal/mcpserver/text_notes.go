@@ -72,10 +72,10 @@ var (
 
 // Reads from the local cache, and the other tools' notes.
 var (
-	tNoteListCut           = i18n.New("先頭の %d 件 (limit、サブタスクを含む) だけを挙げています。残りを見るには limit を上げるか、絞り込んでください。", "Only the first %d tasks (limit, subtasks included) are listed; raise limit or narrow the filter to see the rest.")
+	tNoteListCut           = i18n.NewN("先頭の %d 件 (limit、サブタスクを含む) だけを挙げています。残りを見るには limit を上げるか、絞り込んでください。", "Only the first %d task (limit, subtasks included) is listed; raise limit or narrow the filter to see the rest.", "Only the first %d tasks (limit, subtasks included) are listed; raise limit or narrow the filter to see the rest.")
 	tNoteTooDeep           = i18n.New("%d 段より深いサブタスクは省いています。", "Subtasks more than %d levels down are left out.")
-	tNoteOutCut            = i18n.New("先頭の %d 件 (limit) だけを書き出しました。残りを見るには絞り込んでください。", "Only the first %d tasks (limit) are written; narrow the filter to see the rest.")
-	tNoteGroupCut          = i18n.New("先頭の %d 件 (limit) だけをまとめたので、まとまりと件数は一部です。残りを見るには (section などで) 絞り込んでください。", "Only the first %d tasks (limit) are grouped, so the groups and their counts are partial; narrow the filter (e.g. section) to see the rest.")
+	tNoteOutCut            = i18n.NewN("先頭の %d 件 (limit) だけを書き出しました。残りを見るには絞り込んでください。", "Only the first %d task (limit) is written; narrow the filter to see the rest.", "Only the first %d tasks (limit) are written; narrow the filter to see the rest.")
+	tNoteGroupCut          = i18n.NewN("先頭の %d 件 (limit) だけをまとめたので、まとまりと件数は一部です。残りを見るには (section などで) 絞り込んでください。", "Only the first %d task (limit) is grouped, so the groups and their counts are partial; narrow the filter (e.g. section) to see the rest.", "Only the first %d tasks (limit) are grouped, so the groups and their counts are partial; narrow the filter (e.g. section) to see the rest.")
 	tNoteSearchLocalOnly   = i18n.New("Asana を検索できなかったので、手元のキャッシュで見つかったものだけです: %s", "Asana could not be searched; these are the local cache's matches only: %s")
 	tNoteSearchByName      = i18n.New("このワークスペースのプランには Asana の検索の API がないので、Asana ではタスク名の始まりだけを照らし合わせました (説明・コメントは見ていません)。", "The workspace's plan lacks Asana's search API, so Asana matched the start of task names only (not descriptions or comments).")
 	tNoteTaskFromCache     = i18n.New("Asana につながらないので、手元のキャッシュを見せています: %s", "Asana could not be reached; showing the local cache: %s")

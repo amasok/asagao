@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/project"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // The local-only (desk) use cases of Issue #99: projects, sections, tasks and comments
@@ -144,7 +145,11 @@ type DeskUnsupportedError struct {
 	TUI error
 }
 
-func (e *DeskUnsupportedError) Error() string {
+// Error is MCP's words. The gid is the agent's, so the text has no terminal control
+// characters (Issue #201): MCP's refusal before a tool (receive) writes it as it is.
+func (e *DeskUnsupportedError) Error() string { return termsafe.String(e.words()) }
+
+func (e *DeskUnsupportedError) words() string {
 	switch {
 	case e.Msg != "":
 		return e.Msg

@@ -94,11 +94,15 @@ func (t Text) F(l Lang, args ...any) string {
 // N is F that picks the English singular when n is 1. n only chooses the
 // form; pass the count again in args if the text shows it.
 func (t Text) N(l Lang, n int, args ...any) string {
-	f := t.In(l)
+	return fmt.Sprintf(t.form(l, n), args...)
+}
+
+// form is the text in l for the count n (the English singular when n is 1).
+func (t Text) form(l Lang, n int) string {
 	if l == En && n == 1 {
-		f = t.enOne
+		return t.enOne
 	}
-	return fmt.Sprintf(f, args...)
+	return t.In(l)
 }
 
 var current atomic.Int32 // Ja at start
