@@ -608,13 +608,75 @@ func countWithLocal(n, local int) string {
 	return fmt.Sprintf("%d %s%d", n, markLocal, local)
 }
 
+// emptyListLines is what an empty list (and the timeline) says: that nothing matches, why
+// (the search, the saved search, the tag, the field and the filter in effect) with the key
+// that undoes each, or, with nothing but the default filter, the key that adds a task where
+// one can be added (#215). The keys are the ones offered here (keymap.go).
+func (m *Model) emptyListLines() []string {
+	if m.syncState.running && m.syncState.last.IsZero() {
+		return []string{m.st.dim.Render(tSyncStarting.In(m.lang))}
+	}
+	lines := []string{tListEmpty.In(m.lang)}
+	if m.currentScope().kind == scopeInbox { // notifications: no task's narrowing or adding
+		return []string{m.st.dim.Render(lines[0])}
+	}
+	offered := map[string]string{}
+	for _, a := range m.available() {
+		if _, ok := offered[a.id]; ok {
+			continue
+		}
+		if len(a.shortcut) > 0 {
+			offered[a.id] = a.shortcut[0]
+		} else {
+			offered[a.id] = "space " + a.key
+		}
+	}
+	say := func(id string, t i18n.Text, args ...any) {
+		if k, ok := offered[id]; ok {
+			lines = append(lines, t.F(m.lang, append(args, k)...))
+		}
+	}
+	narrowed := false
+	if m.search.query != "" {
+		narrowed = true
+		lines = append(lines, tEmptySearch.F(m.lang, keyClearSearch))
+	}
+	if m.list.saved != nil {
+		narrowed = true
+		say("saved_search", tEmptySaved)
+	}
+	if m.list.tagFilter != "" {
+		narrowed = true
+		say("tag_filter", tEmptyTag)
+	}
+	if m.list.fieldFilter != (fieldFilter{}) {
+		narrowed = true
+		say("field_filter", tEmptyField)
+	}
+	switch m.list.filter {
+	case filterAll:
+	case filterOpen:
+		// a search, a saved search and the recent changes show the completed too under
+		// the default filter (queryRows, savedRows): nothing is hidden there
+		if m.search.query == "" && m.list.saved == nil && m.currentScope().kind != scopeRecent {
+			say("filter", tEmptyHideDone)
+		}
+	default:
+		narrowed = true
+		say("filter", tEmptyFilter, m.list.filter.Label(m.lang))
+	}
+	if !narrowed {
+		say("add_task", tEmptyAdd)
+	}
+	for i, l := range lines {
+		lines[i] = m.st.dim.Render(l)
+	}
+	return lines
+}
+
 func (m *Model) listLines(w, h int) []string {
 	if len(m.list.rows) == 0 {
-		msg := tListEmpty.In(m.lang)
-		if m.syncState.running && m.syncState.last.IsZero() {
-			msg = tSyncStarting.In(m.lang)
-		}
-		return []string{m.st.dim.Render(msg)}
+		return m.emptyListLines()
 	}
 	today := m.deps.Now().Format(time.DateOnly)
 	end := min(len(m.list.rows), m.list.offset+h)

@@ -27,7 +27,7 @@ func (s *Server) addTaskOpTools(srv *mcp.Server, write func(destructive bool) *m
 }
 
 type DeleteTaskInput struct {
-	GID    string `json:"gid" jsonschema:"task gid"`
+	GID    string `json:"gid" jsonschema:"the task's gid (same as gid in get_task)"`
 	DryRun bool   `json:"dry_run,omitempty" jsonschema:"only tell what would be deleted; change nothing"`
 }
 
@@ -39,7 +39,7 @@ type DeleteTaskOutput struct {
 }
 
 type SetParentInput struct {
-	GID          string `json:"gid" jsonschema:"task gid"`
+	GID          string `json:"gid" jsonschema:"the task's gid (same as gid in get_task)"`
 	Parent       string `json:"parent" jsonschema:"gid of the new parent task; empty to make it a top-level task"`
 	InsertBefore string `json:"insert_before,omitempty" jsonschema:"gid of a subtask of the parent to put it just before"`
 	InsertAfter  string `json:"insert_after,omitempty" jsonschema:"gid of a subtask of the parent to put it just after"`

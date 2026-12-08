@@ -206,11 +206,7 @@ func (m *Model) renderTimeline(w, h int) string {
 			pad+m.st.dim.Render("│")+m.tlDayLine(l, origin, today))
 	}
 	if len(m.list.rows) == 0 {
-		msg := tTlNone.In(m.lang)
-		if m.syncState.running && m.syncState.last.IsZero() {
-			msg = tSyncStarting.In(m.lang)
-		}
-		return m.pane(title, append(lines, m.st.dim.Render(msg)), w, h, focused)
+		return m.pane(title, append(lines, m.emptyListLines()...), w, h, focused)
 	}
 	before, after := m.tlRelations()
 	rowsH := max(1, h-3-len(lines))
