@@ -197,12 +197,18 @@ func TestAttackEnvAllNames(t *testing.T) {
 		"GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "asana_lower",
 		// other services' tokens and keys (Issue #183)
 		"GITHUB_PERSONAL_ACCESS_TOKEN", "NPM_TOKEN", "gitlab_pat", "SLACK_API_KEY", "AWS_SECRET_ACCESS_KEY",
-		"AWS_SESSION_TOKEN", "STRIPE_SECRET", "DB_PASSWORD", "MAPS_APIKEY", "SOME_CREDENTIALS"}
+		"AWS_SESSION_TOKEN", "STRIPE_SECRET", "DB_PASSWORD", "MAPS_APIKEY", "SOME_CREDENTIALS",
+		// names and values that do not say "token" (Issue #205)
+		"STRIPE_KEY", "NPM_AUTH", "SSH_AUTH_SOCK", "DATABASE_URL", "HTTPS_PROXY"}
 	kept := []string{"OPENAI_API_KEY", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "GEMINI_API_KEY", "ANTHROPIC_AUTH_TOKEN",
-		"GITHUB_ACTIONS", "ASANA", "MY_ASANA_X", "GH_HOST", "LANG_X", "TOKEN_X", "SSH_AUTH_SOCK"}
+		"GITHUB_ACTIONS", "ASANA", "MY_ASANA_X", "GH_HOST", "LANG_X", "TOKEN_X", "PLAIN_URL", "HTTP_PROXY"}
 	for _, k := range append(append([]string{}, dropped...), kept...) {
 		t.Setenv(k, "secretvalue")
 	}
+	t.Setenv("DATABASE_URL", "postgres://user:pass@db.example.com/app")
+	t.Setenv("HTTPS_PROXY", "http://u:p@proxy:8080")
+	t.Setenv("PLAIN_URL", "https://user@example.com/a@b")
+	t.Setenv("HTTP_PROXY", "http://proxy:8080")
 	ans, err := attackCmd([]string{script(t, "env")}, 10*time.Second).Ask(context.Background(), "")
 	if err != nil {
 		t.Fatal(err)
