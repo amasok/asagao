@@ -8,6 +8,18 @@ import (
 	"github.com/amasok/asagao/internal/wire"
 )
 
+// add_comment to a task with a local thread of one comment says "(1 comment)" (Issue #201).
+func TestThreadNoteSingular(t *testing.T) {
+	st := seed(t)
+	cs := connectAsEn(t, deskServer(t, st), "claude-code")
+	var w WriteOutput
+	mustCall(t, cs, "add_local_comment", map[string]any{"gid": "t1", "text": "one"}, &w)
+	mustCall(t, cs, "add_comment", map[string]any{"gid": "t1", "text": "to Asana"}, &w)
+	if !strings.Contains(w.Note, "(1 comment)") {
+		t.Errorf("note = %q, want (1 comment)", w.Note)
+	}
+}
+
 // A limit of 1 that cuts the groups says "the first 1 task", not "1 tasks" (Issue #201).
 func TestListTasksGroupByLimitOneSingular(t *testing.T) {
 	cs := connectEn(t, &Server{App: wire.UseCases(seedGroupBy(t))})
