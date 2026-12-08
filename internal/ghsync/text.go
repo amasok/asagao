@@ -32,7 +32,7 @@ var (
 	tProjectNotFound = i18n.New("Project %s が見つかりません (owner と番号か、トークンの権限を確かめてください)", "Project %s is not found (check its owner and number, or the token's permissions)")
 	tProjectItems    = i18n.New("Project %s の Item を取れませんでした (次の同期で取り直します): %s", "the items of Project %s could not be fetched (fetched again at the next sync): %s")
 	tProjectsFailed  = i18n.New("GitHub の Project を取れませんでした: %s", "GitHub's Projects could not be fetched: %s")
-	tItemsDropped    = i18n.New("Project %s: 形の合わない Item %d 件を捨てました", "Project %s: %d items of an unexpected shape were dropped")
+	tItemsDropped    = i18n.New("Project %s: 形の合わない Item %d 件を捨てました", "Project %s: items of an unexpected shape were dropped (%d)")
 	tItemsCut        = i18n.New("%s は Item が %d を超えるので、先頭の %d だけを取りました", "%s has more than %d items, so only the first %d were fetched")
 
 	// the send

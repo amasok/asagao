@@ -69,7 +69,7 @@ var (
 	tSectionNameEmpty = i18n.New("セクション名が空です", "the section name is empty")
 	tSectionBeforeAft = i18n.New("before と after は片方だけ指定してください", "give only one of before and after")
 	tSectionMoveTo    = i18n.New("移動先 (before か after) を 1 つ指定してください", "give one place to move to (before or after)")
-	tSectionHasTasks  = i18n.New("セクション「%s」(%d 件): %w", "section \"%s\" (%d tasks): %w")
+	tSectionHasTasks  = i18n.NewN("セクション「%s」(%d 件): %w", "section \"%s\" (%d task): %w", "section \"%s\" (%d tasks): %w")
 
 	tSubtaskSelf      = i18n.New("タスクを自分自身のサブタスクにはできません", "a task cannot be its own subtask")
 	tUnparentPosition = i18n.New("親タスクを外すときは、位置 (前・後) を指定できません", "a position (before / after) cannot be given when removing the parent")

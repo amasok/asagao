@@ -355,8 +355,8 @@ func (m *Model) renderFooter() string {
 	if q, ok := m.bulkFooter(); ok {
 		return ansi.Truncate(" "+m.st.today.Render(q), m.width, "…")
 	}
-	if m.status != "" {
-		return ansi.Truncate(" "+m.st.footer.Render(m.status), m.width, "…")
+	if m.status != "" { // (it can hold an error with text from outside: Issue #201)
+		return ansi.Truncate(" "+m.st.footer.Render(oneLine(m.status)), m.width, "…")
 	}
 	if m.showing(overlayMenu) {
 		hint := tMenuFooter.In(m.lang)

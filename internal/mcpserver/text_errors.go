@@ -35,8 +35,13 @@ var (
 	tErrProjectNothing     = i18n.New("変えるものがありません: notes・owner・start_on・due_on・color・archived・add_members・remove_members のどれかを渡してください", "nothing to update: pass notes, owner, start_on, due_on, color, archived, add_members or remove_members")
 	tErrProjectFieldsSaved = i18n.New("フィールドは手元に保存して次の同期で送りますが、アーカイブ・メンバーには Asana が要り、つながりません: %w", "the fields were saved locally and will be sent on the next sync, but archiving / members need Asana, which cannot be reached: %w")
 	tErrProjectStepFailed  = i18n.New("%s は済みましたが、%s に失敗しました: %w", "%s was applied, but %s failed: %w")
-	tErrSyncNotLoggedIn    = i18n.New("同期できませんでした: Asana にログインしていません。ログインし直すよう利用者に伝えてください (ターミナルで動かす必要があります): %s", "sync failed: not logged in to Asana. Tell the user to log in again (they must run it in a terminal): %s")
-	tErrSyncStopped        = i18n.New("同期を止めました: %s", "sync stopped: %s")
+	// the steps of update_project that tErrProjectStepFailed names
+	tStepMembers        = i18n.New("メンバーの変更", "members")
+	tStepArchive        = i18n.New("アーカイブ", "archive")
+	tStepUnarchive      = i18n.New("アーカイブの解除", "unarchive")
+	tStepFields         = i18n.New("フィールドの変更 (送信待ち)", "fields (queued)")
+	tErrSyncNotLoggedIn = i18n.New("同期できませんでした: Asana にログインしていません。ログインし直すよう利用者に伝えてください (ターミナルで動かす必要があります): %s", "sync failed: not logged in to Asana. Tell the user to log in again (they must run it in a terminal): %s")
+	tErrSyncStopped     = i18n.New("同期を止めました: %s", "sync stopped: %s")
 )
 
 // Local-only data: sends and copies (desk.go, desk_github.go, desk_thread.go).

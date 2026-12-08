@@ -22,6 +22,7 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/imageview"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
@@ -1367,7 +1368,7 @@ func (m *Model) syncStatus() (string, bool) {
 			return "", true
 		}
 
-		return tSyncOfflineErr.F(l, shortErr(m.syncState.err)), false
+		return tSyncOfflineErr.F(l, shortErr(l, m.syncState.err)), false
 	case !m.syncState.last.IsZero():
 		return tSyncDone.F(l, m.syncState.last.Format("15:04")), true
 	}
@@ -1382,8 +1383,10 @@ func attachmentsHint(l i18n.Lang, e *readmodel.AttachmentsError) string {
 	return ""
 }
 
-func shortErr(err error) string {
-	s := err.Error()
+// shortErr is the start of err in l, without terminal control characters (a sync error
+// can carry what Asana or the network said; Issue #201).
+func shortErr(l i18n.Lang, err error) string {
+	s := strings.Join(strings.Fields(termsafe.String(i18n.Message(l, err))), " ")
 	if r := []rune(s); len(r) > 40 {
 		s = string(r[:40]) + "…"
 	}

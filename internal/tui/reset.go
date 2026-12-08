@@ -92,7 +92,7 @@ func (m *Model) updateReset(msg tea.Msg) (tea.Cmd, bool) {
 		}
 		m.status = tResetDone.In(m.lang)
 		if msg.res.BackupPath != "" {
-			m.status += tResetBackup.F(m.lang, msg.res.Unsent, msg.res.BackupPath)
+			m.status += tResetBackup.N(m.lang, msg.res.Unsent, msg.res.Unsent, msg.res.BackupPath)
 		}
 		// Show the empty store; tasks are loaded again when the sync (as the logged-in
 		// account) is done. Loading them now would only report that no account is set yet.

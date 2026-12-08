@@ -15,6 +15,7 @@ import (
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
@@ -447,8 +448,11 @@ func deskDeleteErr(err error) error {
 
 // errText is err as the status line says it: the errors of the desk (a local task deleted
 // by another process, sent to Asana, put back twice, ...) in l, the others as
-// i18n.Message writes them (in l when they are made of pairs).
-func errText(l i18n.Lang, err error) string {
+// i18n.Message writes them (in l when they are made of pairs). It has no terminal control
+// characters: an error can carry text from outside (Issue #201).
+func errText(l i18n.Lang, err error) string { return termsafe.String(errWords(l, err)) }
+
+func errWords(l i18n.Lang, err error) string {
 	var ns *app.DeskNotSavedError
 	var sent *readmodel.DeskSentError
 	var copying *readmodel.DeskCopySendingError

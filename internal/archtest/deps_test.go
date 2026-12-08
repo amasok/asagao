@@ -446,6 +446,10 @@ type pkgInfo struct {
 	imports []string // the module's packages relative to the module; others as they are
 	dir     string
 	files   []string // non-test Go files, for any of goosList
+	// tagged are the non-test Go files that no system of goosList builds (e.g. a
+	// `unix && !linux && !darwin` file). Only the text checks read them (parsePackage):
+	// their imports are not in the graph (Issue #201).
+	tagged []string
 }
 
 func (g *graph) packages() []string {
@@ -464,9 +468,12 @@ type listedPackage struct {
 	Standard   bool
 	GoFiles    []string
 	CgoFiles   []string
-	Imports    []string
-	Module     *struct{ Path string }
-	Error      *struct{ Err string }
+	// IgnoredGoFiles are the files the build constraints leave out for this GOOS (test
+	// files among them too).
+	IgnoredGoFiles []string
+	Imports        []string
+	Module         *struct{ Path string }
+	Error          *struct{ Err string }
 }
 
 // loadModule runs `go list -deps -json ./...` at the module's root for each of goosList and
@@ -527,6 +534,11 @@ func loadModule(t *testing.T) *graph {
 						p.files = append(p.files, f)
 					}
 				}
+				for _, f := range lp.IgnoredGoFiles {
+					if !strings.HasSuffix(f, "_test.go") && !slices.Contains(p.tagged, f) {
+						p.tagged = append(p.tagged, f)
+					}
+				}
 			case lp.Module != nil:
 				g.modules[lp.ImportPath] = lp.Module.Path
 			default:
@@ -537,11 +549,14 @@ func loadModule(t *testing.T) *graph {
 	if len(g.pkgs) == 0 {
 		t.Fatal("go list found no packages of the module")
 	}
+	for _, p := range g.pkgs { // a file some system builds is in files, not tagged
+		p.tagged = slices.DeleteFunc(p.tagged, func(f string) bool { return slices.Contains(p.files, f) })
+	}
 	return g
 }
 
 func goList(gocmd, dir, goos string) ([]listedPackage, error) {
-	cmd := exec.Command(gocmd, "list", "-deps", "-json=ImportPath,Dir,Standard,GoFiles,CgoFiles,Imports,Module,Error", "./...")
+	cmd := exec.Command(gocmd, "list", "-deps", "-json=ImportPath,Dir,Standard,GoFiles,CgoFiles,IgnoredGoFiles,Imports,Module,Error", "./...")
 	cmd.Dir = dir
 	cmd.Env = append(cmd.Environ(), "GOOS="+goos, "GOWORK=off")
 	out, err := cmd.Output()

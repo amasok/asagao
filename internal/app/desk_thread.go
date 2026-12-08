@@ -109,5 +109,5 @@ func (q Query) ThreadNote(ctx context.Context, l i18n.Lang, g string) string {
 	if err != nil || total == 0 {
 		return ""
 	}
-	return tThreadNote.F(l, g, total)
+	return tThreadNote.N(l, total, g, total)
 }

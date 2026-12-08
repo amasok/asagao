@@ -211,6 +211,6 @@ var (
 	tResetGrew     = i18n.New("未送信の変更が増えたため、何も消さずに初期化をやめました。もう一度確かめてください", "Unsent changes grew, so nothing was reset. Check again")
 	tResetBusy     = i18n.New("別の asagao が同期・送信中のため初期化できません。終わってからやり直してください", "Another asagao is syncing or sending, so it cannot be reset. Try again once it is done")
 	tResetDone     = i18n.New("ローカルのデータを初期化しました。ログイン中のアカウントで同期します", "Reset the local data. Syncing with the logged-in account")
-	tResetBackup   = i18n.New("（未送信の変更 %d 件と破棄の記録のバックアップ: %s）", " (the backup of the %d unsent changes and the discard records: %s)")
+	tResetBackup   = i18n.NewN("（未送信の変更 %d 件と破棄の記録のバックアップ: %s）", " (the backup of the %d unsent change and the discard records: %s)", " (the backup of the %d unsent changes and the discard records: %s)")
 	tResetKey      = i18n.New("%s で初期化", "%s resets")
 )

@@ -10,6 +10,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // schemaOptions are how the output schemas of the tools are made from their Go types.
@@ -42,6 +43,7 @@ func addTool[In, Out any](s *Server, srv *mcp.Server, t *mcp.Tool, h mcp.ToolHan
 		res, out, err := h(ctx, req, in)
 		note := s.auditDone(ctx, name, req, res, err, notes)
 		err = localize(s.Lang, err)
+		cleanNote(&out)
 		if note != "" {
 			return withAuditNote(res, out, err, note)
 		}
@@ -49,13 +51,35 @@ func addTool[In, Out any](s *Server, srv *mcp.Server, t *mcp.Tool, h mcp.ToolHan
 	})
 }
 
+// cleanNote drops the terminal control characters from the Note of *out, a struct or a
+// pointer to one: a note can say an error with text from outside (i18n.Message(err)), and
+// JSON leaves DEL, the C1 controls and bidi characters as they are (Issue #201).
+func cleanNote[Out any](out *Out) {
+	v := reflect.ValueOf(out).Elem()
+	if v.Kind() == reflect.Pointer && !v.IsNil() {
+		v = v.Elem()
+	}
+	if v.Kind() != reflect.Struct {
+		return
+	}
+	if f := v.FieldByName("Note"); f.IsValid() && f.CanSet() && f.Kind() == reflect.String {
+		f.SetString(termsafe.String(f.String()))
+	}
+}
+
 // localize writes err in l when it can (i18n.Message); the error stays underneath, so
-// errors.Is and errors.As still see it.
+// errors.Is and errors.As still see it. The text has no terminal control characters: an
+// error can carry what the agent passed (a gid, a path) or what a service said (Issue #201).
 func localize(l i18n.Lang, err error) error {
-	if _, ok := err.(i18n.Localizer); !ok {
+	if err == nil {
+		return nil
+	}
+	msg := i18n.Message(l, err)
+	safe := termsafe.String(msg)
+	if _, ok := err.(i18n.Localizer); !ok && safe == msg {
 		return err
 	}
-	return &localizedError{msg: i18n.Message(l, err), err: err}
+	return &localizedError{msg: safe, err: err}
 }
 
 type localizedError struct {
