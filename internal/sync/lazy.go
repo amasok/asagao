@@ -371,8 +371,9 @@ func (s *Puller) pullProject(ctx context.Context, pl *pull, p projectRef, state 
 		return err
 	}
 	pl.res.Events += ev.count
-	// Without usable events, the project is fetched like a poll: in full the first time
-	// (nothing is known before the new token), else what changed since the last sync.
+	// Without usable events, the project is fetched like a poll: in full after a 412 (a
+	// first or expired token: nothing is known before the new one, #225), else what
+	// changed since the last sync.
 	fetch, since := mode.poll, mode.modifiedSince
 	if ev.fallback {
 		pl.res.Fallbacks++
