@@ -899,12 +899,46 @@ func (m *Model) renderDetail(w int) string {
 		}
 	}
 
-	if len(m.detail.stack) > 1 {
-		b.WriteString(m.st.dim.Render(tDetailBack.In(l)) + "\n")
-	}
 	// A local-only task has none of Asana's people, tags, fields, files or dependencies:
 	// those items are not drawn (design.md 4 章).
 	local := d.Place.IsDesk()
+	m.renderDetailHead(&b, d, w, local, item, row)
+	m.renderDetailFields(&b, d, active, local, item, row)
+	m.renderDetailCustomFields(&b, d, active, item, row)
+	m.renderDetailKind(&b, d, active, local, item, row)
+	imageNo := m.renderDetailNotes(&b, d, w, active, local, item, row)
+	if !local {
+		m.renderDetailAttachments(&b, d, w, active, item, row)
+	}
+	// What hangs on this Asana task on this computer (anchor.go): Asana's own are headed
+	// (Asana) when there is some.
+	anchored := m.detailAnchored()
+	m.renderDetailSubtasks(&b, d, w, active, anchored != nil, item, row)
+	if anchored != nil {
+		b.WriteString(m.anchoredSubtasksSection(*anchored, w))
+	}
+	if !local {
+		m.renderDetailDependencies(&b, d, w, active, item, row)
+		m.renderPulls(&b, w, active, item, row)
+	}
+	m.renderDetailComments(&b, d, w, active, local, anchored != nil, imageNo, item, row)
+	if anchored != nil {
+		b.WriteString(m.anchoredThreadSection(*anchored, w))
+	}
+	return b.String()
+}
+
+// detailLabelW is the display width of the detail's labels; "プロジェクト" is 12 columns
+// (the English labels are shorter).
+const detailLabelW = 12
+
+// renderDetailHead draws the way back (a subtask opened in the detail), a local-only
+// task's head and the name.
+func (m *Model) renderDetailHead(b *strings.Builder, d *readmodel.TaskDetail, w int, local bool, item func(itemKind, int) bool, row func(bool, string)) {
+	l := m.lang
+	if len(m.detail.stack) > 1 {
+		b.WriteString(m.st.dim.Render(tDetailBack.In(l)) + "\n")
+	}
 	if local {
 		b.WriteString(m.deskDetailHead(d, w))
 	}
@@ -919,19 +953,29 @@ func (m *Model) renderDetail(w int) string {
 		b.WriteString(lipgloss.NewStyle().Width(w).Bold(true).Render(title) + "\n")
 	}
 	b.WriteString("\n")
+}
 
-	const labelW = 12 // display width; "プロジェクト" is 12 columns (the English labels are shorter)
-	none := tDetailNone2.In(l)
-	field := func(kind itemKind, label, value, empty string) {
+// detailField returns what draws a labelled value as an item: an empty value is drawn
+// (as empty) only while the detail is active.
+func (m *Model) detailField(active bool, item func(itemKind, int) bool, row func(bool, string)) func(kind itemKind, label, value, empty string) {
+	return func(kind itemKind, label, value, empty string) {
 		if value == "" {
 			if !active {
 				return
 			}
 			value = m.st.dim.Render(empty)
 		}
-		text := m.st.label.Render(padRight(label, labelW)) + " " + value
+		text := m.st.label.Render(padRight(label, detailLabelW)) + " " + value
 		row(item(kind, 0), text)
 	}
+}
+
+// renderDetailFields draws the assignee, dates, projects, tags, followers and likes.
+func (m *Model) renderDetailFields(b *strings.Builder, d *readmodel.TaskDetail, active, local bool, item func(itemKind, int) bool, row func(bool, string)) {
+	l := m.lang
+	const labelW = detailLabelW
+	none := tDetailNone2.In(l)
+	field := m.detailField(active, item, row)
 	assignee := ""
 	if d.Assignee != nil {
 		assignee = d.Assignee.Name
@@ -983,6 +1027,14 @@ func (m *Model) renderDetail(w int) string {
 		field(itemFollowers, tDetailFollowers.In(l), strings.Join(followers, tDetailListSep.In(l)), none)
 		field(itemLike, tDetailLikes.In(l), likes, tDetailNoLikes.F(l, markNoLike))
 	}
+}
+
+// renderDetailCustomFields draws the custom fields, and the values of fields the task can
+// no longer have.
+func (m *Model) renderDetailCustomFields(b *strings.Builder, d *readmodel.TaskDetail, active bool, item func(itemKind, int) bool, row func(bool, string)) {
+	l := m.lang
+	const labelW = detailLabelW
+	none := tDetailNone2.In(l)
 	// (a local-only task placed in Asana: its local values of the fields of where it is,
 	// Issue #151 段 3; the others have none)
 	for i, f := range d.CustomFields {
@@ -1006,6 +1058,14 @@ func (m *Model) renderDetail(w int) string {
 		}
 		row(item(itemDetachedField, i), m.st.dim.Render(padRight(ansi.Truncate(f.Name, labelW, "…"), labelW)+" "+format.OneLineValue(f.Display)))
 	}
+}
+
+// renderDetailKind draws the state, the type, the approval, the custom type's status and
+// the parent.
+func (m *Model) renderDetailKind(b *strings.Builder, d *readmodel.TaskDetail, active, local bool, item func(itemKind, int) bool, row func(bool, string)) {
+	l := m.lang
+	none := tDetailNone2.In(l)
+	field := m.detailField(active, item, row)
 	if active {
 		done := tDetailOpen.In(l)
 		if d.Completed {
@@ -1037,7 +1097,12 @@ func (m *Model) renderDetail(w int) string {
 	if d.Parent != nil {
 		field(itemParent, tDetailParent.In(l), d.Parent.Name, "")
 	}
+}
 
+// renderDetailNotes draws the description; it returns the numbers of the task's images,
+// which the comments refer to as well.
+func (m *Model) renderDetailNotes(b *strings.Builder, d *readmodel.TaskDetail, w int, active, local bool, item func(itemKind, int) bool, row func(bool, string)) map[string]int {
+	l := m.lang
 	imageNo := map[string]int{}
 	for i, gid := range taskImages(d) {
 		imageNo[gid] = i + 1
@@ -1063,7 +1128,13 @@ func (m *Model) renderDetail(w int) string {
 	if n := len(imageNo); n > 0 {
 		b.WriteString(m.st.dim.Render(tDetailImages.N(l, n, n)) + "\n")
 	}
-	if !local && (len(d.Attachments) > 0 || active) {
+	return imageNo
+}
+
+// renderDetailAttachments draws the files attached to an Asana task.
+func (m *Model) renderDetailAttachments(b *strings.Builder, d *readmodel.TaskDetail, w int, active bool, item func(itemKind, int) bool, row func(bool, string)) {
+	l := m.lang
+	if len(d.Attachments) > 0 || active {
 		b.WriteString("\n" + m.st.sectionHeader.Render(tDetailAttachments.F(l, len(d.Attachments))) + "\n")
 		for i, a := range d.Attachments {
 			kind := tDetailFile.In(l)
@@ -1086,13 +1157,15 @@ func (m *Model) renderDetail(w int) string {
 			row(item(itemAddAttachment, 0), m.st.dim.Render(tDetailAttach.In(l)))
 		}
 	}
+}
 
-	// What hangs on this Asana task on this computer (anchor.go): Asana's own are headed
-	// (Asana) when there is some.
-	anchored := m.detailAnchored()
+// renderDetailSubtasks draws the subtasks; headed (Asana) when local ones hang on the
+// task too (anchored).
+func (m *Model) renderDetailSubtasks(b *strings.Builder, d *readmodel.TaskDetail, w int, active, anchored bool, item func(itemKind, int) bool, row func(bool, string)) {
+	l := m.lang
 	if len(d.Subtasks) > 0 || active {
 		heading := tDetailSubtasks.F(l, len(d.Subtasks))
-		if anchored != nil {
+		if anchored {
 			heading = tDetailSubtasksA.F(l, len(d.Subtasks))
 		}
 		b.WriteString("\n" + m.st.sectionHeader.Render(heading) + "\n")
@@ -1120,12 +1193,13 @@ func (m *Model) renderDetail(w int) string {
 			row(item(itemAddSubtask, 0), m.st.dim.Render(tDetailAddSubtask.In(l)))
 		}
 	}
-	if anchored != nil {
-		b.WriteString(m.anchoredSubtasksSection(*anchored, w))
-	}
+}
 
-	// Dependencies: headed lists when there are some; otherwise just the "add" rows.
-	if !local && len(d.Dependencies)+len(d.Dependents) > 0 || !local && active {
+// renderDetailDependencies draws an Asana task's dependencies: headed lists when there
+// are some; otherwise just the "add" rows.
+func (m *Model) renderDetailDependencies(b *strings.Builder, d *readmodel.TaskDetail, w int, active bool, item func(itemKind, int) bool, row func(bool, string)) {
+	l := m.lang
+	if len(d.Dependencies)+len(d.Dependents) > 0 || active {
 		b.WriteString("\n")
 	}
 	for _, sec := range []struct {
@@ -1137,9 +1211,6 @@ func (m *Model) renderDetail(w int) string {
 		{tDetailWaitingOn.In(l), d.Dependencies, itemDependency, itemAddDependency, tDetailAddWaitingOn.In(l)},
 		{tDetailWaitedBy.In(l), d.Dependents, itemDependent, itemAddDependent, tDetailAddWaitedBy.In(l)},
 	} {
-		if local {
-			break
-		}
 		if len(sec.deps) > 0 {
 			b.WriteString(m.st.sectionHeader.Render(fmt.Sprintf("%s (%d)", sec.title, len(sec.deps))) + "\n")
 		}
@@ -1150,10 +1221,12 @@ func (m *Model) renderDetail(w int) string {
 			row(item(sec.add, 0), m.st.dim.Render(sec.addLabel))
 		}
 	}
-	if !local {
-		m.renderPulls(&b, w, active, item, row)
-	}
+}
 
+// renderDetailComments draws the comments: the latest few in the side pane, all of them
+// full screen; headed (Asana) when local ones hang on the task too (anchored).
+func (m *Model) renderDetailComments(b *strings.Builder, d *readmodel.TaskDetail, w int, active, local, anchored bool, imageNo map[string]int, item func(itemKind, int) bool, row func(bool, string)) {
+	l := m.lang
 	var comments []readmodel.StoryView
 	for _, s := range d.Stories {
 		if s.Type == "comment" {
@@ -1162,7 +1235,7 @@ func (m *Model) renderDetail(w int) string {
 	}
 	if len(comments) > 0 || active {
 		heading := tDetailComments.F(l, len(comments))
-		if anchored != nil {
+		if anchored {
 			heading = tDetailCommentsA.F(l, len(comments))
 		}
 		b.WriteString("\n" + m.st.sectionHeader.Render(heading) + "\n")
@@ -1214,10 +1287,6 @@ func (m *Model) renderDetail(w int) string {
 	case d.DetailsFetchedAt == "" && !local:
 		b.WriteString(m.st.dim.Width(w).Render(tDetailNoComments.In(l)) + "\n")
 	}
-	if anchored != nil {
-		b.WriteString(m.anchoredThreadSection(*anchored, w))
-	}
-	return b.String()
 }
 
 func indentLines(s string, n int) string {

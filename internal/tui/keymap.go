@@ -579,7 +579,8 @@ func (m *Model) navHelp() [][2]string {
 		{"enter", tNavOpenDetail.In(l)}, {"g / G", tNavFirstLast.In(l)}, {"tab", tNavSwitchPane.In(l)}}
 }
 
-// keyClearSearch takes the search (/) off the list (back, model.go); an empty list says so.
+// keyClearSearch takes the search (/) off the list (back, model.go), after the marks if
+// there are some; an empty list says so.
 const keyClearSearch = "esc"
 
 // footerCommon are the hints that end the footer (renderFooter keeps them when it has to
