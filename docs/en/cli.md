@@ -251,7 +251,7 @@ $ asagao task list --where github --project amasok/1
 | Command | What it does |
 |----------|------|
 | `git scan [<commit>\|<range>...]` / `git install-hook` | Comment on and complete tasks by the task IDs in commit messages ([git integration](#git-integration)) |
-| `mcp [--read-only]` | Start as an MCP server (stdio; [MCP server](mcp.md)) |
+| `mcp [--read-only \| --allow-write <write>...]` | Start as an MCP server (stdio; [MCP server](mcp.md)). `--allow-write` can be given any number of times, and allows only the writes given ([Narrowing the writes](mcp.md#narrowing-the-writes---allow-write)) |
 | `hook allow-local-only [--server <registered name>]` | Called from Claude Code's PreToolUse hook. Allows, without asking, only the MCP calls that act on local-only things (`desk:`) ([Permission settings](mcp.md#permission-settings-claude-code)) |
 | `local comment <Asana task gid> <text>` | Write in the local thread of an Asana task (not sent to Asana, and no one is notified; [Attaching to an Asana task](local.md#attaching-to-an-asana-task)) |
 | `local thread <Asana task gid> [--all]` | Read the local thread (by default the newest 50; `--json` has the same shape as MCP's `get_local_thread`). A message sent to Asana has `→ Sent to Asana 15:06 (AI claude)` on its heading line |

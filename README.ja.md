@@ -87,7 +87,7 @@ asagao                    # TUI を起動（迷ったら space か ? を押す�
 |---|---|---|---|
 | TUI | キーボードでタスクを見る・変える | `asagao` | [docs/tui.md](docs/tui.md) |
 | CLI | スクリプト、`--json` | `asagao --help` | [docs/cli.md](docs/cli.md) |
-| MCP | Claude Code などの AI エージェント | `claude mcp add asana -- asagao mcp`（読み取りだけなら `--read-only`） | [docs/mcp.md](docs/mcp.md) |
+| MCP | Claude Code などの AI エージェント | `claude mcp add asana -- asagao mcp`（読み取りだけなら `--read-only`、決まった書き込みだけなら `--allow-write`） | [docs/mcp.md](docs/mcp.md) |
 
 ## 文書
 

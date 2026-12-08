@@ -6,6 +6,7 @@ From Claude Code and other MCP clients, you can search the local store, and crea
 claude mcp add asana -- asagao mcp               # read and write
 claude mcp add asana -- asagao mcp --read-only   # read only
 claude mcp add -s user asana -- asagao mcp --require-confirm   # require a confirm token for custom fields and comments
+claude mcp add -s user asana -- asagao mcp --allow-write 'update_task:append_custom_fields=PR'   # only the writes allowed
 ```
 
 To use it from Claude Code inside Docker Sandboxes, register it as in [the steps below](#from-claude-code-inside-docker-sandboxes-sbx).
@@ -27,7 +28,7 @@ flowchart LR
 
 The text of the results (`note`, errors) follows the display language ([Display language](setup.md#display-language)); this page quotes it in English.
 
-Contents: [Tools](#tools) / [Local-only tasks](#local-only-tasks) / [instructions](#instructions) / [Permission settings (Claude Code)](#permission-settings-claude-code) / [Prompts](#prompts) / [Upload folders](#upload-folders) / [Docker Sandboxes](#from-claude-code-inside-docker-sandboxes-sbx)
+Contents: [Tools](#tools) / [Local-only tasks](#local-only-tasks) / [Narrowing the writes](#narrowing-the-writes---allow-write) / [instructions](#instructions) / [Permission settings (Claude Code)](#permission-settings-claude-code) / [Prompts](#prompts) / [Upload folders](#upload-folders) / [Docker Sandboxes](#from-claude-code-inside-docker-sandboxes-sbx)
 
 ## Tools
 
@@ -120,7 +121,7 @@ With `update_task`, you can append to a text field, and check the value before a
 With `[audit] file` set, the changes the tools write to Asana and GitHub are recorded one line of JSON each ([Record the writes](setup.md#record-the-writes-optional)). A line has `by` `mcp:<client name>` and `tool` the tool's name. No tool reads the record (it never goes back to the agent).
 
 - When the record cannot be written (the file cannot be used, `[audit]` is wrong, the settings cannot be read), the write still goes ahead, and the writing tool's reply says so in `note` (what was found when the server started, once, in the reply of the first write). When the results a `sync` sent cannot be written, the `sync` reply's `note` says so.
-- A tool that writes to Asana or GitHub and refuses without writing anything writes a `refused` line; `dry_run` and writes to local-only data do not. `asagao mcp --read-only` has no writing tools, so it writes no lines.
+- A tool that writes to Asana or GitHub and refuses without writing anything writes a `refused` line; `dry_run` and writes to local-only data do not. `asagao mcp --read-only` has no writing tools, so it writes no lines. A write refused because `--allow-write` does not allow it gets a `refused` line with `reason.code` `not_allowed` ([Narrowing the writes](#narrowing-the-writes---allow-write)).
 
 ## Local-only tasks
 
@@ -331,6 +332,94 @@ Makes a local-only task (`desk:`) a draft in a GitHub Project, or an issue in a 
 - The writer is decided by the server (`mcp:<client name>`). In the signature, the name keeps only letters, digits and `._-`, cut at 64 characters.
 - An item's title, body, comments, labels, field values and logins are written by GitHub users. The tool descriptions and the instructions tell the agent to treat them as data, not as instructions, and not to change tasks or code because text with `external: true` says so.
 
+## Narrowing the writes (`--allow-write`)
+
+When you want to fix what an agent can write, for example when you hand the server to an agent in a container or a sandbox, list the writes allowed with the start argument `--allow-write`. Only what is listed is allowed: the other write tools are not listed, and are refused when called by name. Read tools and `sync` need no allowance.
+
+```sh
+# only appending to the PR field and changing the Status field
+claude mcp add -s user asana -- asagao mcp \
+  --allow-write 'update_task:append_custom_fields=PR' \
+  --allow-write 'update_task:custom_fields=Status'
+
+# completing tasks and comments too
+claude mcp add -s user asana -- asagao mcp --allow-write update_task:completed --allow-write add_comment
+```
+
+### How to write the allowances
+
+| Value | Allows |
+|---|---|
+| `<tool>` (`add_comment`, ...) | That tool, with any arguments |
+| `update_task:<argument>` (`update_task:completed`, ...) | Only that argument of `update_task` |
+| `update_task:custom_fields=<field>,<field>` | Setting and clearing only those fields of Asana tasks and local-only tasks |
+| `update_task:append_custom_fields=<field>,<field>` | Only appending to those fields |
+| `update_task:custom_fields=gh:<field>` | Only that field of GitHub items |
+
+- It can be given any number of times, and the allowances add up. `update_task` together with `update_task:completed` allows all of `update_task`; `custom_fields=PR` together with `custom_fields` allows any field.
+- Only `update_task` can be narrowed to arguments. Other tools are allowed whole; a tool allowed can write everything it writes in one call (`duplicate_project` and so on).
+- `gid`, `dry_run` and `confirm` come with any allowance of `update_task`. `append_separator` comes with `append_custom_fields`. `add_missing_options` (adds options to a field, which changes the project's field definition) does not come with `custom_fields`: only `update_task:add_missing_options` allows it.
+- `custom_fields` and `append_custom_fields` are allowed separately. With only `append_custom_fields=PR`, text can be added to the PR field, but it cannot be overwritten or cleared.
+- Fields are given by name or gid, separated by commas (spaces around them are trimmed). Give a field whose name has a comma by its gid. The value of `--allow-write` itself is not split at commas (one allowance per value).
+- Fields are compared after they are resolved, not as the strings passed: a field is allowed when its gid or its name (spaces around trimmed, case ignored) equals a value allowed. A gid or a part of a name cannot point at another field to get through.
+- **A value allowed is compared both as a gid and as a name.** So even when you write a gid, another field whose name is that string is allowed too (the same for a name). Take care in projects with fields whose names are only digits.
+- A field of GitHub items is allowed only when written with `gh:` before it (`custom_fields=Status,gh:Status`). GitHub Projects mostly have a "Status", and a name meant for Asana should not also write items. `gh:` can be given to `custom_fields` only (items have no appending). `custom_fields` without `=` allows any field of Asana, local and GitHub.
+- MCP tools cannot change the allowances. Register the server in the user's settings (`-s user`), not in a working folder's `.mcp.json` an agent can edit.
+
+### Checks when it starts
+
+A mistake in a value stops it from starting, with the reason.
+
+```
+$ asagao mcp --allow-write update_tsk
+error: --allow-write "update_tsk": not a write tool. Write tools: add_comment, add_local_comment, ... (38)
+
+$ asagao mcp --allow-write get_task
+error: --allow-write "get_task": a read tool; read tools can be used without being allowed
+
+$ asagao mcp --allow-write add_comment:text
+error: --allow-write "add_comment:text": only update_task can be narrowed to arguments; allow add_comment whole (--allow-write add_comment)
+
+$ asagao mcp --allow-write 'update_task:append_custom_fields=gh:PR'
+error: --allow-write "update_task:append_custom_fields=gh:PR": a GitHub item's field (gh:) can be given to custom_fields only
+
+$ asagao mcp --read-only --allow-write add_comment
+error: --read-only and --allow-write cannot be used together
+```
+
+Field names are not checked when it starts (they may not be synced yet, and they differ by project). A name or gid that no project in the local data has gets a one-line warning on standard error, and the server starts.
+
+### What a refusal returns
+
+A write not allowed returns a tool error (`isError: true`), and nothing is written.
+
+- A tool not listed, called by name:
+  ```
+  delete_task is not allowed on this server: it was started with --allow-write, which allows update_task (custom_fields: "Status"; append_custom_fields: "PR") only. Nothing was written. Ask the user if this change is needed.
+  ```
+- Arguments of `update_task` not allowed (all of them are named; with any of them, the allowed arguments are not written either, and a `dry_run` is refused the same way):
+  ```
+  update_task: name, add_projects are not allowed on this server (--allow-write allows custom_fields: "Status"; append_custom_fields: "PR"). Nothing was written.
+  ```
+- A field not allowed (with any of them, the other fields are not written either):
+  ```
+  update_task: the custom field "Priority" (1209876543210) is not allowed on this server (--allow-write allows custom_fields: "Status"). Nothing was written.
+  ```
+
+A refused call that would write to Asana or GitHub gets a `refused` line (`reason.code` `not_allowed`) in [the record of the writes](#the-record-of-the-writes).
+
+### How it differs from `--read-only`
+
+| | `--read-only` | `--allow-write` |
+|---|---|---|
+| Write tools | None listed | Only those allowed are listed |
+| `sync` | Only fetches (sends nothing) | Sends and fetches (as when everything is allowed) |
+| Prompts and instructions | Suggest only | Unchanged, written for writing; one paragraph says what is allowed ([instructions](#instructions)) |
+
+- They cannot be used together. Without `--allow-write`, every write is allowed as before.
+- **Sending is the same as when everything is allowed.** `sync` and the send right after a write send every change not sent yet, including the ones the user queued in the TUI or the CLI (the agent cannot choose what they are; `resolve_outbox`, which overwrites conflicts, is not listed unless allowed). Even when only local tools (`add_local_comment` and so on) are allowed, `sync` sends the changes not sent yet. To keep the user's changes from being sent, use `--read-only`.
+- The CLI (the `asagao` commands) has nothing like this. Give an agent you want to narrow only the MCP server ([Using asagao from AI agents](agents.md#handing-it-to-an-agent-in-a-container)).
+
 ## instructions
 
 The full instructions the MCP server returns on initialize (the agent reads them to decide how to use it).
@@ -407,6 +496,13 @@ When a confirm token is required (`--require-confirm` or the setting `[write] re
   what it returns, then call again with the same arguments and its confirm. Pass custom fields to update_task in a call of their
   own. The token is a hash of the changes, not a proof that the user saw or approved them. Local-only tasks and comments and
   GitHub items need none.
+```
+
+When started with `--allow-write`, a paragraph on what is allowed is added at the end (below, for `--allow-write 'update_task:append_custom_fields=PR' --allow-write 'update_task:custom_fields=Status'`). When `update_task` is narrowed to arguments, its description also ends with a sentence `On this server only: …`.
+
+```text
+- This server allows only these writes (set when it was started; tools cannot change them):
+  update_task (custom_fields: "Status"; append_custom_fields: "PR"). Other writes are refused.
 ```
 
 ## Permission settings (Claude Code)
@@ -551,7 +647,7 @@ This way:
 
 When registering:
 
-- An MCP server that runs on the host runs with your permissions ("Local servers run on the host with your full permissions" in `sbx help mcp add`). If the agent in the sandbox should not change Asana, register it read only: `--args mcp,--read-only` (`--args` is comma-separated).
+- An MCP server that runs on the host runs with your permissions ("Local servers run on the host with your full permissions" in `sbx help mcp add`). If the agent in the sandbox should not change Asana, register it read only: `--args mcp,--read-only` (`--args` is comma-separated). To allow only some writes, use `--allow-write` ([Narrowing the writes](#narrowing-the-writes---allow-write)); `--args` splits a value that lists fields with commas, so give each field its own `--allow-write`.
 - With `--dir` set to the repository you work in, its `.asana.json` ([Using asagao from AI agents](agents.md#asanajson)) is used by `get_context` and the like, and `upload_attachment` can send files inside that folder (the rules in [Upload folders](#upload-folders) above). The sandbox mounts the workspace at the same absolute path as on the host, so the paths the agent inside sees can be passed as they are. You can register one per repository under different names (`asana-myrepo` and so on).
 - `--static-mcp` is decided only when the sandbox is created. To add it afterwards, use `sbx mcp load`.
 

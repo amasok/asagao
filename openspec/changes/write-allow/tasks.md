@@ -20,8 +20,8 @@
 
 ## 3. 文書
 
-- [ ] 3.1 docs/mcp.md (起動の引数・許可の書き方と例・断ったときの文・`--read-only` との違い・送ることは全部許可と同じこと・`-s user` で登録すること) と docs/en/mcp.md
-- [ ] 3.2 docs/cli.md の `mcp` の行 (`[--read-only | --allow-write ...]`) と docs/en/cli.md
-- [ ] 3.3 docs/agents.md (コンテナのエージェントに渡すとき: MCP だけを渡し、asagao のコマンド・トークン・データを渡さない。CLI には同じ仕組みが無いこと) と docs/en/agents.md
-- [ ] 3.4 書き込みの記録の理由のコードの一覧があれば `not_allowed` を足す
-- [ ] 3.5 README.ja.md の MCP の行 (`--read-only` に触れている所) に `--allow-write` の一言を足し、README.md も直す。docs/getting-started.md の例は変えない
+- [x] 3.1 docs/mcp.md (起動の引数・許可の書き方と例・断ったときの文・`--read-only` との違い・送ることは全部許可と同じこと・`-s user` で登録すること) と docs/en/mcp.md
+- [x] 3.2 docs/cli.md の `mcp` の行 (`[--read-only | --allow-write ...]`) と docs/en/cli.md
+- [x] 3.3 docs/agents.md (コンテナのエージェントに渡すとき: MCP だけを渡し、asagao のコマンド・トークン・データを渡さない。CLI には同じ仕組みが無いこと) と docs/en/agents.md
+- [x] 3.4 書き込みの記録の理由のコードの一覧があれば `not_allowed` を足す
+- [x] 3.5 README.ja.md の MCP の行 (`--read-only` に触れている所) に `--allow-write` の一言を足し、README.md も直す。docs/getting-started.md の例は変えない

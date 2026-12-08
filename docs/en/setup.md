@@ -168,7 +168,7 @@ There are three kinds of lines (`event`).
 | `target` | What was written (`kind`, `gid`, `name`). For `asagao api`, `kind` is `api` and `name` the method and the path (`PUT /tasks/123`; never the query after `?` nor the body) |
 | `changes` | Each field before and after (`{"due_on":{"before":"…","after":"…"}}`) |
 | `item` | What was added or removed (a tag, a follower, ...) |
-| `reason` | `code` and `message` (in English), for `failed`, `discarded` and `refused`. `code` is `gone`, `rejected`, `offline`, `user_discarded`, ... |
+| `reason` | `code` and `message` (in English), for `failed`, `discarded` and `refused`. `code` is `gone`, `rejected`, `offline`, `user_discarded`, `not_allowed` (not allowed by the MCP server's [`--allow-write`](mcp.md#narrowing-the-writes---allow-write)), ... |
 | `note` | More about it (`changes_cut`, ...) |
 | `verified` | A change whose send was uncertain was found sent by the next sync |
 

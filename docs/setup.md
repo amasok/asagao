@@ -168,7 +168,7 @@ text = "cut"   # 長い文（説明・コメント・本文）の書き方: cut�
 | `target` | 書いたもの（`kind`・`gid`・`name`）。`asagao api` は `kind` が `api`、`name` が方法とパス（`PUT /tasks/123`。`?` から後と本文は書かない） |
 | `changes` | 欄ごとの前と後（`{"due_on":{"before":"…","after":"…"}}`） |
 | `item` | 付けた・外したもの（タグ・フォロワーなど） |
-| `reason` | `code` と `message`（英語）。`failed`・`discarded`・`refused` のとき。`code` は `gone`・`rejected`・`offline`・`user_discarded` など |
+| `reason` | `code` と `message`（英語）。`failed`・`discarded`・`refused` のとき。`code` は `gone`・`rejected`・`offline`・`user_discarded`・`not_allowed`（MCP サーバーの [`--allow-write`](mcp.md#書き込みを絞るallow-write) で許していない）など |
 | `note` | 補い（`changes_cut` など） |
 | `verified` | 送れたか分からなかったものを、次の同期で照合して送れていたと確かめた |
 

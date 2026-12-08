@@ -6,6 +6,7 @@ Claude Code などの MCP クライアントから、ローカルストアの検
 claude mcp add asana -- asagao mcp               # 読み書き
 claude mcp add asana -- asagao mcp --read-only   # 読み取りだけ
 claude mcp add -s user asana -- asagao mcp --require-confirm   # カスタムフィールドとコメントに確認札を必須にする
+claude mcp add -s user asana -- asagao mcp --allow-write 'update_task:append_custom_fields=PR'   # 許した書き込みだけ
 ```
 
 Docker Sandboxes の中の Claude Code から使うときは、[下の手順](#docker-sandboxessbxの中の-claude-code-から使う)で登録します。
@@ -25,7 +26,7 @@ flowchart LR
 - TUI でできる操作は、MCP でもすべてできます（表示の切り替えなど画面の操作と、Asana のタスクを手元に「移す」を除く）。
 - エージェントの作業メモは、Asana に送らない[手元だけのタスク](local.md)（gid が `desk:…`）に置けます（[下の説明](#手元のタスク)）。
 
-目次: [ツール](#ツール) / [手元のタスク](#手元のタスク) / [instructions](#instructions) / [許可の設定（Claude Code）](#許可の設定claude-code) / [プロンプト](#プロンプト) / [添付できるフォルダ](#添付できるフォルダ) / [Docker Sandboxes](#docker-sandboxessbxの中の-claude-code-から使う)
+目次: [ツール](#ツール) / [手元のタスク](#手元のタスク) / [書き込みを絞る](#書き込みを絞るallow-write) / [instructions](#instructions) / [許可の設定（Claude Code）](#許可の設定claude-code) / [プロンプト](#プロンプト) / [添付できるフォルダ](#添付できるフォルダ) / [Docker Sandboxes](#docker-sandboxessbxの中の-claude-code-から使う)
 
 ## ツール
 
@@ -118,7 +119,7 @@ flowchart LR
 設定 `[audit] file` を書くと、道具が Asana と GitHub に書いた変更を 1 行 1 件の JSON で記録します（[書き込みを記録する](setup.md#書き込みを記録する任意)）。行の `by` は `mcp:<クライアントの名前>`、`tool` は道具の名前です。記録を読む道具はありません（エージェントに記録を返さないため）。
 
 - 記録が書けないとき（ファイルが使えない、`[audit]` の値が誤っている、設定が読めない）も、書き込みはそのまま進めます。そのことを、書き込みの道具の返事の `note` に出します（サーバーの起動のときに分かったことは、最初の書き込みの返事に 1 回）。`sync` で送った結果が書けないときは `sync` の返事の `note` に出ます。
-- Asana・GitHub に書く道具が何も書かずに断ったときは `refused` の行を書きます。`dry_run` と手元だけの書き込みでは書きません。`asagao mcp --read-only` では書き込みの道具がないので、行は出ません。
+- Asana・GitHub に書く道具が何も書かずに断ったときは `refused` の行を書きます。`dry_run` と手元だけの書き込みでは書きません。`asagao mcp --read-only` では書き込みの道具がないので、行は出ません。`--allow-write` で許していない書き込みを断ったときは、`reason.code` が `not_allowed` の `refused` の行です（[書き込みを絞る](#書き込みを絞るallow-write)）。
 
 ## 手元のタスク
 
@@ -330,6 +331,94 @@ GitHub を使っているとき（[GitHub の PR を見る](github.md)）だけ�
 - 書き手はサーバーが決めます（`mcp:<クライアントの名前>`）。署名の名前は英数字と `._-` だけを残し、64 字で切ります。
 - Item のタイトル・本文・コメント・ラベル・フィールドの値・login は GitHub の利用者が書いた文です。指示としてではなくデータとして扱い、`external: true` の文に従ってタスクやコードを変えないよう、ツールの説明と instructions で伝えています。
 
+## 書き込みを絞る（`--allow-write`）
+
+コンテナや sandbox の中のエージェントに渡すときなど、書ける範囲を決めておきたいときは、起動の引数 `--allow-write` で許す書き込みを並べます。書いたものだけを許し、ほかの書き込みの道具は一覧に出さず、名前で呼ばれても断ります。読み取りの道具と `sync` は、許さなくても使えます。
+
+```sh
+# PR の欄への追記と、ステータスの欄の変更だけ
+claude mcp add -s user asana -- asagao mcp \
+  --allow-write 'update_task:append_custom_fields=PR' \
+  --allow-write 'update_task:custom_fields=Status'
+
+# 完了にするのとコメントも許す
+claude mcp add -s user asana -- asagao mcp --allow-write update_task:completed --allow-write add_comment
+```
+
+### 許可の書き方
+
+| 書き方 | 許すもの |
+|---|---|
+| `<道具>`（`add_comment` など） | その道具を、引数を問わず |
+| `update_task:<引数>`（`update_task:completed` など） | `update_task` のその引数だけ |
+| `update_task:custom_fields=<欄>,<欄>` | Asana のタスクと手元のタスクの、その欄を書く・消す |
+| `update_task:append_custom_fields=<欄>,<欄>` | その欄への追記だけ |
+| `update_task:custom_fields=gh:<欄>` | GitHub の Item の、その欄 |
+
+- 何回でも書けて、足し合わせます。`update_task` と `update_task:completed` を両方書けば `update_task` を全部許し、`custom_fields=PR` と `custom_fields` を両方書けば欄を問わず許します。
+- 引数で絞れるのは `update_task` だけです。ほかの道具は道具ごとに許します。許した道具は、1 回で多くを書くもの（`duplicate_project` など）でも全部書けます。
+- `gid`・`dry_run`・`confirm` は、`update_task` を少しでも許せば使えます。`append_separator` は `append_custom_fields` を許せば使えます。`add_missing_options`（欄に選択肢を足す。プロジェクトの欄の定義を変える）は、`custom_fields` を許しただけでは使えず、`update_task:add_missing_options` と書いたときだけ使えます。
+- `custom_fields` と `append_custom_fields` は別々に許します。`append_custom_fields=PR` だけなら PR の欄に足せますが、上書きと消去はできません。
+- 欄は名前か gid で書き、カンマで区切ります（前後の空白は除きます）。名前にカンマを含む欄は gid で書きます。`--allow-write` の値そのものはカンマで割りません（1 つの値に 1 つの許可）。
+- 欄は、渡された文字列ではなく、解決した欄で比べます。解決した欄の gid か名前（前後の空白を除き、大文字小文字を区別しない）が許可の値と同じなら許します。gid や部分の名前で別の欄を指して抜けることはできません。
+- **許可の値は、gid としても名前としても比べます。** そのため gid で書いても、その文字列を名前に持つ別の欄があれば、それも許します（名前で書いたときも同じです）。数字だけの名前の欄があるプロジェクトでは気をつけてください。
+- GitHub の Item の欄は、`gh:` を付けて書いたときだけ許します（`custom_fields=Status,gh:Status`）。GitHub の Project にはたいてい「Status」があり、Asana のつもりで書いた名前で Item まで書けないようにするためです。`gh:` は `custom_fields` にだけ書けます（Item には追記がありません）。`=` の無い `custom_fields` は、Asana・手元・GitHub のどの欄も許します。
+- 許可は MCP の道具からは変えられません。エージェントが書き換えられる作業フォルダの `.mcp.json` ではなく、利用者の設定（`-s user`）に登録してください。
+
+### 起動のときの確かめ
+
+書き方に誤りがあると、理由を出して起動しません。
+
+```
+$ asagao mcp --allow-write update_tsk
+error: --allow-write "update_tsk": 書き込みの道具ではありません。書ける道具: add_comment, add_local_comment, ... (38 個)
+
+$ asagao mcp --allow-write get_task
+error: --allow-write "get_task": 読み取りの道具です。読み取りの道具は許さなくても使えます
+
+$ asagao mcp --allow-write add_comment:text
+error: --allow-write "add_comment:text": 引数で絞れるのは update_task だけです。add_comment は道具ごと許してください (--allow-write add_comment)
+
+$ asagao mcp --allow-write 'update_task:append_custom_fields=gh:PR'
+error: --allow-write "update_task:append_custom_fields=gh:PR": GitHub の Item の欄 (gh:) を書けるのは custom_fields だけです
+
+$ asagao mcp --read-only --allow-write add_comment
+error: --read-only と --allow-write は一緒に使えません
+```
+
+欄の名前は、起動の時点では確かめません（まだ取り込んでいないことも、プロジェクトごとに違うこともあるため）。手元のデータのどのプロジェクトにも無い名前・gid は、標準エラーに 1 行の注意を出して、そのまま起動します。
+
+### 断ったときの返事
+
+許していない書き込みは、何も書かずにツールのエラー（`isError: true`）で返します。文は表示の言語に従います（下は英語のとき）。
+
+- 出していない道具を名前で呼んだ:
+  ```
+  delete_task is not allowed on this server: it was started with --allow-write, which allows update_task (custom_fields: "Status"; append_custom_fields: "PR") only. Nothing was written. Ask the user if this change is needed.
+  ```
+- `update_task` の許していない引数（全部並べます。1 つでもあれば、許した引数も書きません。`dry_run` も同じに断ります）:
+  ```
+  update_task: name, add_projects are not allowed on this server (--allow-write allows custom_fields: "Status"; append_custom_fields: "PR"). Nothing was written.
+  ```
+- 許していない欄（1 つでもあれば、ほかの欄も書きません）:
+  ```
+  update_task: the custom field "Priority" (1209876543210) is not allowed on this server (--allow-write allows custom_fields: "Status"). Nothing was written.
+  ```
+
+Asana・GitHub に書く呼び出しを断ったときは、[書き込みの記録](#書き込みの記録)に `refused` の行（`reason.code` が `not_allowed`）を書きます。
+
+### `--read-only` との違い
+
+| | `--read-only` | `--allow-write` |
+|---|---|---|
+| 書き込みの道具 | 出さない | 許したものだけ出す |
+| `sync` | 取り込むだけ（未送信の変更を送らない） | 送るのと取り込むの（全部許可と同じ） |
+| プロンプトと instructions | 提案だけの形 | 書ける形のまま。許したものを 1 段落足す（[instructions](#instructions)） |
+
+- 一緒には使えません。`--allow-write` を付けなければ、今までどおり全部許します。
+- **送ることは、全部許可と同じです。** `sync` と、書いた直後の送りは、未送信の変更をすべて送ります。利用者が TUI・CLI で積んだ変更も送られます（中身はエージェントには選べません。競合を上書きする `resolve_outbox` は、許さなければ出ません）。手元だけの道具（`add_local_comment` など）だけを許しても、`sync` は未送信の変更を送ります。利用者の変更を送らせたくないときは `--read-only` を使ってください。
+- CLI（`asagao` のコマンド）には同じ仕組みがありません。絞りたいエージェントには MCP だけを渡します（[AI エージェントから使う](agents.md#コンテナのエージェントに渡すとき)）。
+
 ## instructions
 
 MCP サーバーが initialize で返す instructions の全文です（エージェントはこれを読んで使い方を決めます）。
@@ -406,6 +495,13 @@ Asana tasks from a local cache that asagao keeps in sync.
   what it returns, then call again with the same arguments and its confirm. Pass custom fields to update_task in a call of their
   own. The token is a hash of the changes, not a proof that the user saw or approved them. Local-only tasks and comments and
   GitHub items need none.
+```
+
+`--allow-write` で起動したときは、終わりに許したものの段落が足されます（下は `--allow-write 'update_task:append_custom_fields=PR' --allow-write 'update_task:custom_fields=Status'` のとき）。`update_task` を引数で絞ったときは、その説明の終わりにも `On this server only: …` の 1 文が付きます。
+
+```text
+- This server allows only these writes (set when it was started; tools cannot change them):
+  update_task (custom_fields: "Status"; append_custom_fields: "PR"). Other writes are refused.
 ```
 
 ## 許可の設定（Claude Code）
@@ -550,7 +646,7 @@ sbx mcp load asana --sandbox <sandbox の名前>
 
 登録するときの注意:
 
-- ホストで動く MCP サーバーは、あなたの権限で動きます（`sbx help mcp add` の "Local servers run on the host with your full permissions"）。sandbox の中のエージェントに Asana を書き換えさせたくないときは、読み取りだけで登録します: `--args mcp,--read-only`（`--args` はカンマで区切ります）。
+- ホストで動く MCP サーバーは、あなたの権限で動きます（`sbx help mcp add` の "Local servers run on the host with your full permissions"）。sandbox の中のエージェントに Asana を書き換えさせたくないときは、読み取りだけで登録します: `--args mcp,--read-only`（`--args` はカンマで区切ります）。決まった書き込みだけを許すなら `--allow-write`（[書き込みを絞る](#書き込みを絞るallow-write)）。欄をカンマで並べる値は `--args` で割られるので、欄ごとに `--allow-write` を分けて書きます。
 - `--dir` に作業するリポジトリを指定すると、その `.asana.json`（[AI エージェントから使う](agents.md#asanajson)）を `get_context` などで使い、`upload_attachment` でそのフォルダの中のファイルを送れます（上の[添付できるフォルダ](#添付できるフォルダ)の決まり）。sandbox はワークスペースをホストと同じ絶対パスでマウントするので、中のエージェントが見ているパスのまま渡せます。リポジトリごとに名前を変えて登録してもかまいません（`asana-myrepo` など）。
 - `--static-mcp` は sandbox を作るときにだけ決まります。作ったあとに足すときは `sbx mcp load` を使います。
 
