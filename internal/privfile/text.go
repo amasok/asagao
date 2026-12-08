@@ -33,6 +33,7 @@ var (
 	tAppendNotRegular = i18n.New("ふつうのファイルではありません", "it is not a regular file")
 	tAppendNotMine    = i18n.New("自分のファイルではありません", "it is not your file")
 	tAppendOpen       = i18n.New("ほかの人も読み書きできます (chmod 600 で外してください)", "others can read or write it (take that away with chmod 600)")
+	tAppendExec       = i18n.New("実行できるファイルです (スクリプトに追記しないよう、chmod 600 の記録だけのファイルを指定してください)", "it is executable (so that no script is appended to, give a file only for the record, chmod 600)")
 	tAppendLinks      = i18n.New("ハードリンクでほかの名前があります", "it has other names (hard links)")
 	tAppendBusy       = i18n.New("ほかのプロセスがファイルのロックを放しません", "another process keeps the file locked")
 	tAppendShort      = i18n.New("%d / %d バイトしか書けませんでした", "only %d of %d bytes were written")

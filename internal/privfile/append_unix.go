@@ -43,7 +43,12 @@ func AppendLine(path string, line []byte) (err error) {
 		}
 		return err
 	}
-	defer func() { err = errors.Join(err, f.Close()) }()
+	defer func() {
+		// joined only when closing fails: errors.Join(err, nil) would hide err's language
+		if cerr := f.Close(); cerr != nil {
+			err = errors.Join(err, cerr)
+		}
+	}()
 	fi, err := f.Stat()
 	if err != nil {
 		return err
@@ -88,7 +93,8 @@ func CheckAppend(path string) error {
 	return nil
 }
 
-// checkAppendFile: a regular file, the user's, no one else's permissions, one name.
+// checkAppendFile: a regular file, the user's, no one else's permissions, not executable,
+// one name.
 func checkAppendFile(fi os.FileInfo) error {
 	if !fi.Mode().IsRegular() {
 		return phrase{tAppendNotRegular}
@@ -101,6 +107,8 @@ func checkAppendFile(fi os.FileInfo) error {
 		return phrase{tAppendNotMine}
 	case fi.Mode().Perm()&0o077 != 0:
 		return phrase{tAppendOpen}
+	case fi.Mode().Perm()&0o111 != 0:
+		return phrase{tAppendExec} // a script, not a record (Issue #204)
 	case st.Nlink != 1:
 		return phrase{tAppendLinks}
 	}

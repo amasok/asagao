@@ -144,6 +144,39 @@ func TestAttackHideLongFieldNotString(t *testing.T) {
 	}
 }
 
+// A task name with a command substitution leaves no $ or ` in the line, so that a shell
+// reading the file (an rc the record was pointed at) runs nothing; the JSON reads back as
+// the same values (Issue #204).
+func TestAttackShellSubstitutionEscaped(t *testing.T) {
+	evil := "$(touch /tmp/pwned) `id` ${HOME} $"
+	r := Record{Event: EventQueued, By: evil, Tool: "update_task",
+		Target:  &Target{Kind: "task", GID: "1", Name: evil},
+		Changes: []Field{Changed("name", "a", evil), Changed("notes", nil, evil), Changed(evil, "x", "y")}}
+	for _, mode := range []string{"", settings.AuditTextFull} {
+		b := encodeOK(t, r, mode)
+		if bytes.ContainsAny(b, "$`") {
+			t.Fatalf("%q: $ or ` in the line: %s", mode, b)
+		}
+		var back struct {
+			By      string         `json:"by"`
+			Target  Target         `json:"target"`
+			Changes map[string]any `json:"changes"`
+		}
+		if err := json.Unmarshal(b, &back); err != nil {
+			t.Fatal(err)
+		}
+		if back.By != evil || back.Target.Name != evil {
+			t.Fatalf("%q: read back %q, %q", mode, back.By, back.Target.Name)
+		}
+		if _, ok := back.Changes[evil]; !ok {
+			t.Fatalf("%q: field name %q lost: %v", mode, evil, back.Changes)
+		}
+		if n, _ := back.Changes["name"].(map[string]any); n["after"] != evil {
+			t.Fatalf("%q: name = %v", mode, n)
+		}
+	}
+}
+
 // 1 MB values everywhere, with every character at its widest escape: the line fits.
 func TestAttackHugeInputsFit(t *testing.T) {
 	for _, ch := range []string{"\x00", "<", "‮", "\xff", "あ", "\U0001F600"} {
