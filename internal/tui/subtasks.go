@@ -6,7 +6,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
-	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -71,7 +70,7 @@ func withSubtasks(ctx context.Context, st *app.UseCases, rows []row, expanded ma
 func subtasksOf(ctx context.Context, st *app.UseCases, parents []string, completed *bool) ([]readmodel.TaskSummary, error) {
 	var asana, local []string
 	for _, p := range parents {
-		if localgid.PlaceOf(p) == localgid.PlaceDesk {
+		if app.LocalOnly(p) {
 			local = append(local, p)
 		} else {
 			asana = append(asana, p)
