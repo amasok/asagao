@@ -656,7 +656,11 @@ func (m *Model) emptyListLines() []string {
 	switch m.list.filter {
 	case filterAll:
 	case filterOpen:
-		say("filter", tEmptyHideDone)
+		// a search, a saved search and the recent changes show the completed too under
+		// the default filter (queryRows, savedRows): nothing is hidden there
+		if m.search.query == "" && m.list.saved == nil && m.currentScope().kind != scopeRecent {
+			say("filter", tEmptyHideDone)
+		}
 	default:
 		narrowed = true
 		say("filter", tEmptyFilter, m.list.filter.Label(m.lang))

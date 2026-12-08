@@ -7,6 +7,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 func emptyText(h *harness) string {
@@ -18,8 +19,8 @@ func emptyText(h *harness) string {
 // (#215).
 func TestEmptyListSaysWhyAndWhatToPress(t *testing.T) {
 	type state struct {
-		search, tag, field bool
-		filter             filterMode
+		search, tag, field, saved, recent bool
+		filter                            filterMode
 	}
 	for _, c := range []struct {
 		name   string
@@ -28,8 +29,13 @@ func TestEmptyListSaysWhyAndWhatToPress(t *testing.T) {
 		want   []string
 		unwant []string
 	}{
-		{"search ja", i18n.Ja, state{search: true}, []string{"該当するタスクはありません", "検索で絞っています (esc で解除)", "完了済みを隠しています (f で変更)"}, []string{"追加"}},
-		{"search en", i18n.En, state{search: true}, []string{"No matching tasks", "Narrowed by a search (esc to clear)", "Completed tasks are hidden (f to change)"}, []string{"add a task"}},
+		// a search shows the completed too under the default filter: nothing is hidden
+		{"search ja", i18n.Ja, state{search: true}, []string{"該当するタスクはありません", "検索で絞っています (esc で解除)"}, []string{"追加", "完了済みを隠して"}},
+		{"search en", i18n.En, state{search: true}, []string{"No matching tasks", "Narrowed by a search (esc to clear)"}, []string{"add a task", "hidden"}},
+		{"saved ja", i18n.Ja, state{saved: true}, []string{"保存した検索を表示しています (space / で変更)"}, []string{"追加", "完了済みを隠して"}},
+		{"saved en", i18n.En, state{saved: true}, []string{"Showing a saved search (space / to change)"}, []string{"add a task", "hidden"}},
+		{"recent ja", i18n.Ja, state{recent: true}, []string{"a でタスクを追加"}, []string{"完了済みを隠して"}},
+		{"recent en", i18n.En, state{recent: true}, []string{"a to add a task"}, []string{"hidden"}},
 		{"tag ja", i18n.Ja, state{tag: true}, []string{"タグで絞っています (T で変更)"}, []string{"追加"}},
 		{"tag en", i18n.En, state{tag: true}, []string{"Narrowed by a tag (T to change)"}, []string{"add a task"}},
 		{"field ja", i18n.Ja, state{field: true}, []string{"フィールドで絞っています (space F で変更)"}, []string{"追加"}},
@@ -52,6 +58,12 @@ func TestEmptyListSaysWhyAndWhatToPress(t *testing.T) {
 			}
 			if c.st.field {
 				h.m.list.fieldFilter = fieldFilter{field: "f1", fieldName: "優先度", value: "高"}
+			}
+			if c.st.saved {
+				h.m.list.saved = &readmodel.SavedSearch{Name: "s"}
+			}
+			if c.st.recent {
+				h.m.scopes[h.m.scopeCursor].kind = scopeRecent
 			}
 			h.m.list.filter = c.st.filter
 			got := emptyText(h)
