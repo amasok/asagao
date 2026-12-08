@@ -198,6 +198,10 @@ func upsertTask(ctx context.Context, tx *sql.Tx, t model.Task) error {
 	if subtype == "" {
 		subtype = "default_task"
 	}
+	// A task whose columns are all as stored is not written (#223): writing name and notes
+	// again runs the full-text trigger (tasks_fts_au) for nothing. Any column that differs
+	// writes them all, as before; modified_at alone is not trusted, as Asana does not always
+	// move it (a renamed section).
 	if _, err := tx.ExecContext(ctx, `INSERT INTO tasks
 		(gid, workspace_gid, name, notes, resource_subtype, completed, completed_at, assignee_gid,
 		 due_on, due_at, start_on, parent_gid, num_subtasks, permalink_url, created_at, modified_at, html_notes)
@@ -211,7 +215,15 @@ func upsertTask(ctx context.Context, tx *sql.Tx, t model.Task) error {
 			subtask_position = CASE WHEN tasks.parent_gid = excluded.parent_gid THEN tasks.subtask_position END,
 			parent_gid = excluded.parent_gid, num_subtasks = excluded.num_subtasks,
 			permalink_url = excluded.permalink_url, created_at = excluded.created_at,
-			modified_at = excluded.modified_at`,
+			modified_at = excluded.modified_at
+		WHERE tasks.workspace_gid IS NOT excluded.workspace_gid OR tasks.name IS NOT excluded.name
+			OR tasks.notes IS NOT excluded.notes OR tasks.html_notes IS NOT excluded.html_notes
+			OR tasks.resource_subtype IS NOT excluded.resource_subtype OR tasks.completed IS NOT excluded.completed
+			OR tasks.completed_at IS NOT excluded.completed_at OR tasks.assignee_gid IS NOT excluded.assignee_gid
+			OR tasks.due_on IS NOT excluded.due_on OR tasks.due_at IS NOT excluded.due_at
+			OR tasks.start_on IS NOT excluded.start_on OR tasks.parent_gid IS NOT excluded.parent_gid
+			OR tasks.num_subtasks IS NOT excluded.num_subtasks OR tasks.permalink_url IS NOT excluded.permalink_url
+			OR tasks.created_at IS NOT excluded.created_at OR tasks.modified_at IS NOT excluded.modified_at`,
 		t.GID, workspace, t.Name, t.Notes, subtype, t.Completed, formatTimePtr(t.CompletedAt), assignee,
 		t.DueOn, formatTimePtr(t.DueAt), t.StartOn, parent, t.NumSubtasks, t.PermalinkURL,
 		formatTime(t.CreatedAt), formatTime(t.ModifiedAt), t.HTMLNotes); err != nil {
@@ -224,32 +236,37 @@ func upsertTask(ctx context.Context, tx *sql.Tx, t model.Task) error {
 	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM task_memberships WHERE task_gid = ?", t.GID); err != nil {
-		return err
-	}
-	for _, m := range t.Memberships {
-		if m.Project == nil {
-			continue
-		}
-		var section string
-		if m.Section != nil {
-			section = m.Section.GID
-		}
-		var position sql.NullInt64
-		if p, ok := places[m.Project.GID]; ok && p.section == section {
-			position = p.position
-		}
-		if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO task_memberships(task_gid, project_gid, section_gid, position) VALUES(?, ?, ?, ?)",
-			t.GID, m.Project.GID, section, position); err != nil {
+	// The same projects in the same sections are left as they are (#223): writing them
+	// again would give the same rows, places included.
+	if !sameMemberships(places, t.Memberships) {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM task_memberships WHERE task_gid = ?", t.GID); err != nil {
 			return err
+		}
+		for _, m := range t.Memberships {
+			if m.Project == nil {
+				continue
+			}
+			var section string
+			if m.Section != nil {
+				section = m.Section.GID
+			}
+			var position sql.NullInt64
+			if p, ok := places[m.Project.GID]; ok && p.section == section {
+				position = p.position
+			}
+			if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO task_memberships(task_gid, project_gid, section_gid, position) VALUES(?, ?, ?, ?)",
+				t.GID, m.Project.GID, section, position); err != nil {
+				return err
+			}
 		}
 	}
 
-	if _, err := tx.ExecContext(ctx, "UPDATE tasks SET liked = ?, num_likes = ? WHERE gid = ?", t.Liked, t.NumLikes, t.GID); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE tasks SET liked = ?, num_likes = ? WHERE gid = ? AND (liked IS NOT ? OR num_likes IS NOT ?)",
+		t.Liked, t.NumLikes, t.GID, t.Liked, t.NumLikes); err != nil {
 		return err
 	}
 	if !t.Partial { // fetched without the optional fields: keep what is known
-		if _, err := tx.ExecContext(ctx, "UPDATE tasks SET approval_status = ? WHERE gid = ?", t.ApprovalStatus, t.GID); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE tasks SET approval_status = ? WHERE gid = ? AND approval_status IS NOT ?", t.ApprovalStatus, t.GID, t.ApprovalStatus); err != nil {
 			return err
 		}
 		if !t.NoCustomType { // fetched without its custom type: keep what is known
@@ -282,8 +299,15 @@ func upsertTask(ctx context.Context, tx *sql.Tx, t model.Task) error {
 	if err := upsertAssigneeSection(ctx, tx, t, workspace); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM task_tags WHERE task_gid = ?", t.GID); err != nil {
+	// The same tags are left as they are (#223).
+	same, err := sameTaskTags(ctx, tx, t.GID, t.Tags)
+	if err != nil {
 		return err
+	}
+	if !same {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM task_tags WHERE task_gid = ?", t.GID); err != nil {
+			return err
+		}
 	}
 	tagWS := workspace
 	if tagWS == "" {
@@ -340,6 +364,64 @@ func memberPlaces(ctx context.Context, tx *sql.Tx, gid string) (map[string]membe
 		out[project] = p
 	}
 	return out, rows.Err()
+}
+
+// sameMemberships reports whether ms puts the task in the projects and sections of places,
+// and no other (a project listed twice: the last one, as INSERT OR REPLACE keeps it).
+func sameMemberships(places map[string]memberPlace, ms []model.Membership) bool {
+	want := map[string]string{}
+	for _, m := range ms {
+		if m.Project == nil {
+			continue
+		}
+		var section string
+		if m.Section != nil {
+			section = m.Section.GID
+		}
+		want[m.Project.GID] = section
+	}
+	if len(want) != len(places) {
+		return false
+	}
+	for project, section := range want {
+		if p, ok := places[project]; !ok || p.section != section {
+			return false
+		}
+	}
+	return true
+}
+
+// sameTaskTags reports whether the task has exactly the tags in tags.
+func sameTaskTags(ctx context.Context, tx *sql.Tx, gid string, tags []model.Ref) (bool, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT tag_gid FROM task_tags WHERE task_gid = ?", gid)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	have := map[string]bool{}
+	for rows.Next() {
+		var tag string
+		if err := rows.Scan(&tag); err != nil {
+			return false, err
+		}
+		have[tag] = true
+	}
+	if err := rows.Err(); err != nil {
+		return false, err
+	}
+	want := map[string]bool{}
+	for _, tag := range tags {
+		want[tag.GID] = true
+	}
+	if len(want) != len(have) {
+		return false, nil
+	}
+	for tag := range want {
+		if !have[tag] {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 func formatTime(t time.Time) string {

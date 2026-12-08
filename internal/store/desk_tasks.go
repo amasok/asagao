@@ -460,6 +460,9 @@ func (s *Store) DeskTasks(ctx context.Context, f readmodel.TaskFilter) ([]readmo
 	}
 	if f.ParentGID != "" {
 		add("t.parent_gid = ?", f.ParentGID)
+	} else if len(f.ParentGIDs) > 0 {
+		cond, a := inList("t.parent_gid", f.ParentGIDs)
+		add(cond, a...)
 	} else if f.ProjectGID != "" || f.SectionGID != "" {
 		add("t.parent_gid = ''")
 	}

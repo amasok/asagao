@@ -150,7 +150,7 @@ func upsertAssigneeSection(ctx context.Context, tx *sql.Tx, t model.Task, worksp
 		return nil
 	}
 	gid := t.AssigneeSection.GID()
-	if _, err := tx.ExecContext(ctx, "UPDATE tasks SET assignee_section_gid = ? WHERE gid = ?", gid, t.GID); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE tasks SET assignee_section_gid = ? WHERE gid = ? AND assignee_section_gid IS NOT ?", gid, t.GID, gid); err != nil {
 		return err
 	}
 	var me string

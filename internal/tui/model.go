@@ -508,6 +508,7 @@ func (m *Model) loadDetail(gid string) tea.Cmd {
 	if app.IsGitHubItemID(gid) { // an item of a GitHub Project (ghprojects.go)
 		return m.loadGitHubItem(gid, seq)
 	}
+	me := m.detail.meGID
 	return func() tea.Msg {
 		// ReadTask reads a local-only (desk:) task from the desk, the others from the cache.
 		r, err := st.Query().ReadTask(m.ctx, gid)
@@ -518,7 +519,9 @@ func (m *Model) loadDetail(gid string) tea.Cmd {
 		if err == nil && d == nil {
 			err = readmodel.ErrNotFound
 		}
-		me, _ := st.Query().MeGID(m.ctx) // whose comments can be changed
+		if me == "" {
+			me, _ = st.Query().MeGID(m.ctx) // whose comments can be changed
+		}
 		offered := err == nil && (d.Place.IsDesk() || st.Query().StartDateOffered(m.ctx, gid, m.deps.Now()))
 		msg := detailLoadedMsg{seq: seq, gid: gid, d: d, me: me, startOffered: offered, err: err}
 		if err == nil && !d.Place.IsDesk() {
@@ -528,6 +531,24 @@ func (m *Model) loadDetail(gid string) tea.Cmd {
 		}
 		return msg
 	}
+}
+
+// detailLoadDelay is how long the cursor stays on a task before its detail is read from
+// the cache (#223): holding j reads only the task it stops on.
+var detailLoadDelay = 60 * time.Millisecond
+
+// detailLoadSoonMsg reads the detail of gid, unless another read started meanwhile.
+type detailLoadSoonMsg struct {
+	seq int
+	gid string
+}
+
+// loadDetailSoon reads gid's detail after detailLoadDelay, if the cursor is still on it
+// (no other read of the detail started meanwhile). A read already on its way is dropped.
+func (m *Model) loadDetailSoon(gid string) tea.Cmd {
+	m.detail.seq++
+	seq := m.detail.seq
+	return tea.Tick(detailLoadDelay, func(time.Time) tea.Msg { return detailLoadSoonMsg{seq: seq, gid: gid} })
 }
 
 func (m *Model) startSync() tea.Cmd { return m.startSyncAsked(false) }
@@ -740,6 +761,11 @@ func (m *Model) updateLoaded(msg tea.Msg) (tea.Cmd, bool) {
 		return m.onTasksLoaded(msg), true
 	case detailLoadedMsg:
 		return m.onDetailLoaded(msg), true
+	case detailLoadSoonMsg:
+		if msg.seq != m.detail.seq || msg.gid != m.detailGID() {
+			return nil, true // the cursor moved on
+		}
+		return m.loadDetail(msg.gid), true
 	case detailDebounceMsg:
 		if msg.gid != m.detailGID() || !m.needsDetailFetch() {
 			return nil, true
@@ -843,6 +869,7 @@ func (m *Model) onDetailLoaded(msg detailLoadedMsg) tea.Cmd {
 	} else {
 		keepScroll := m.detail.task != nil && m.detail.task.GID == msg.gid
 		m.detail.task, m.detail.me, m.detail.startOffered = msg.d, msg.me, msg.startOffered
+		m.detail.meGID = msg.me
 		m.detail.pulls = msg.pulls
 		m.detail.gh = msg.gh
 		m.detail.anchored = msg.anchored
@@ -888,6 +915,7 @@ func (m *Model) onDetailFetched(msg detailFetchedMsg) tea.Cmd {
 
 func (m *Model) onSyncDone(msg syncDoneMsg) tea.Cmd {
 	m.syncState.running = false
+	m.detail.meGID = ""                   // a sync may have logged in, or as another account: read it again
 	for _, p := range msg.res.Providers { // why GitHub's changes wait, if they do (ghwrite.go)
 		if p.Place == "github" {
 			m.noteGitHubPush(p.Push)
@@ -1345,7 +1373,7 @@ func (m *Model) moveList(delta int) tea.Cmd {
 	if t == nil { // a collapsed group header
 		return nil
 	}
-	return tea.Batch(m.loadDetail(t.GID), m.debounceDetail(t.GID))
+	return tea.Batch(m.loadDetailSoon(t.GID), m.debounceDetail(t.GID))
 }
 
 // nextTaskRow returns the first task row at or after i in direction dir, or -1.
