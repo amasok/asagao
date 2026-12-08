@@ -4,10 +4,10 @@
 
 ## 1. CLI の別名と確認のフラグ
 
-- [ ] 1.1 cli: `task rm` (`taskops.go` `taskRemoveCmd`)・`project brief rm` (`brief.go` `projectBriefRmCmd`) に `Aliases: delete`、`comment delete` (`write.go` `commentCmd`)・`time delete` (`timetracking.go`) に `Aliases: rm` (design.md 2.1)。`writeCommand` が返す `*cobra.Command` の `Aliases` に足す
-- [ ] 1.2 cli: `--yes` のある 10 か所 (design.md 3.1) を `-y` 付きにする (`BoolVarP` / `BoolP`)。短いフラグがぶつからないことを確かめる
-- [ ] 1.3 cli (`reset.go` `resetCmd`): `--yes`・`-y` を足し、`--force` は同じ変数に入れる。`tResetUnsent` の「--force」を「--yes」に。ヘルプの文 (design.md 3.2)
-- [ ] 1.4 テスト (design.md 8 章の CLI 別名・`-y`・`reset`)
+- [x] 1.1 cli: `task rm` (`taskops.go` `taskRemoveCmd`)・`project brief rm` (`brief.go` `projectBriefRmCmd`) に `Aliases: delete`、`comment delete` (`write.go` `commentCmd`)・`time delete` (`timetracking.go`) に `Aliases: rm` (design.md 2.1)。`writeCommand` が返す `*cobra.Command` の `Aliases` に足す
+- [x] 1.2 cli: `--yes` のある 10 か所 (design.md 3.1) を `-y` 付きにする (`BoolVarP` / `BoolP`)。短いフラグがぶつからないことを確かめる
+- [x] 1.3 cli (`reset.go` `resetCmd`): `--yes`・`-y` を足し、`--force` は同じ変数に入れる。`tResetUnsent` の「--force」を「--yes」に。ヘルプの文 (design.md 3.2)
+- [x] 1.4 テスト (design.md 8 章の CLI 別名・`-y`・`reset`)
 
 ## 2. --json のときのエラー
 

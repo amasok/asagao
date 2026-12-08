@@ -173,7 +173,7 @@ func (a *app) localSendCmd() *cobra.Command {
 			return a.printLocalSend(cmd, sent, sent.State == readmodel.CommentSent, a.pushText(ctx, st, rep, done))
 		},
 	}
-	cmd.Flags().BoolVar(&yes, "yes", false, "Send without asking (counts as an agent sending on its own; --confirm takes the token of --dry-run)")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Send without asking (counts as an agent sending on its own; --confirm takes the token of --dry-run)")
 	cmd.Flags().StringVar(&confirm, "confirm", "", "The token ("+quoteBoth(tGuideToken)+") --dry-run printed")
 	return a.addDryRunFlag(cmd)
 }

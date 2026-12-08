@@ -85,6 +85,6 @@ func (a *app) projectFieldsCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&all, "all", false, "Also show the other workspace fields that can be added to this project")
 	cmd.Flags().StringSliceVar(&add, "add", nil, "Field to add (name or gid, from the workspace's fields)")
 	cmd.Flags().StringSliceVar(&remove, "remove", nil, "Field to remove (needs --yes)")
-	cmd.Flags().Bool("yes", false, "Remove without asking")
+	cmd.Flags().BoolP("yes", "y", false, "Remove without asking")
 	return a.addDryRunFlag(cmd)
 }

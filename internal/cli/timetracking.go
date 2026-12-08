@@ -103,7 +103,8 @@ func (a *app) timeCmd() *cobra.Command {
 			}
 			return writeResult{}, tTimeDeleted.In(a.lang), tracking(st).Delete(cmd.Context(), args[0])
 		})
-	del.Flags().Bool("yes", false, "Delete without asking")
+	del.Flags().BoolP("yes", "y", false, "Delete without asking")
+	del.Aliases = []string{"rm"}
 
 	cmd.AddCommand(list, add, edit, del)
 	return cmd

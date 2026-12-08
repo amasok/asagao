@@ -359,7 +359,7 @@ func (a *app) taskDetachCmd() *cobra.Command {
 			copies := st.App.Copies("", time.Now)
 			return writeResult{}, tDetached.In(a.lang), copies.Detach(cmd.Context(), args[0])
 		})
-	detach.Flags().Bool("yes", false, "Delete without asking")
+	detach.Flags().BoolP("yes", "y", false, "Delete without asking")
 	return detach
 }
 
@@ -720,7 +720,8 @@ func (a *app) commentCmd() *cobra.Command {
 			r, err := a.commentWrite(cmd, st, usecase.CommentOp{Op: usecase.CommentOpDelete, GID: args[0]})
 			return r, tCommentDeleted.In(a.lang), err
 		})
-	del.Flags().Bool("yes", false, "Delete without asking")
+	del.Flags().BoolP("yes", "y", false, "Delete without asking")
+	del.Aliases = []string{"rm"}
 	cmd.AddCommand(addCommentConfirmFlag(add), addCommentConfirmFlag(edit), addCommentConfirmFlag(del))
 	return cmd
 }
