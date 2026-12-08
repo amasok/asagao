@@ -10,6 +10,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // schemaOptions are how the output schemas of the tools are made from their Go types.
@@ -49,12 +50,18 @@ func addTool[In, Out any](s *Server, srv *mcp.Server, t *mcp.Tool, h mcp.ToolHan
 }
 
 // localize writes err in l when it can (i18n.Message); the error stays underneath, so
-// errors.Is and errors.As still see it.
+// errors.Is and errors.As still see it. The text has no terminal control characters: an
+// error can carry what the agent passed (a gid, a path) or what a service said (Issue #201).
 func localize(l i18n.Lang, err error) error {
-	if _, ok := err.(i18n.Localizer); !ok {
+	if err == nil {
+		return nil
+	}
+	msg := i18n.Message(l, err)
+	safe := termsafe.String(msg)
+	if _, ok := err.(i18n.Localizer); !ok && safe == msg {
 		return err
 	}
-	return &localizedError{msg: i18n.Message(l, err), err: err}
+	return &localizedError{msg: safe, err: err}
 }
 
 type localizedError struct {

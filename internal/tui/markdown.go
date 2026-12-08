@@ -16,6 +16,7 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/imageview"
 	"github.com/amasok/asagao/internal/richtext"
+	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // Descriptions and comments are rendered as Markdown (converted from Asana's rich text).
@@ -248,7 +249,7 @@ func (m *Model) onInlineLoaded(msg inlineLoadedMsg) {
 
 // shortError is err's message on one line, at most width cells.
 func shortError(err error, width int) string {
-	msg := strings.Join(strings.Fields(err.Error()), " ")
+	msg := strings.Join(strings.Fields(termsafe.String(err.Error())), " ") // (a file name in it: Issue #201)
 	return ansi.Truncate(msg, width, "…")
 }
 
