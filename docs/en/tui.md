@@ -5,7 +5,7 @@ asagao            # start the TUI (syncs in the background, and on its own every
 asagao --offline  # start with the local store only, without syncing
 ```
 
-![asagao's TUI. On the left, the sidebar with My Tasks, recent changes, the blue "⌂ Local" part (local activity, work notes, blog drafts) and the projects under the "Asana" heading; in the middle, tasks by section; on the right, the detail of the selected task](../images/tui.png)
+![asagao's TUI. On the left, the sidebar with My Tasks, recent changes, the blue "⌂ Local" part (local activity, work notes, blog drafts) and the projects under the "Asana" heading; in the middle, tasks by section; on the right, the detail of the selected task](../images/en/tui.png)
 
 <sub>The projects, tasks and people's names on the screen are made up for explanation (made with [scripts/demodata](../../scripts/demodata/screenshot.sh)).</sub>
 
@@ -186,7 +186,7 @@ Keys are arranged in three layers. When in doubt, press **`space`** (a menu of w
 
 ### The space menu
 
-![After pressing space. At the bottom of the screen are the task actions (with ^ Copy to local, because an Asana task is selected), view, project and other actions](../images/tui-space.png)
+![After pressing space. At the bottom of the screen are the task actions (with ^ Copy to local, because an Asana task is selected), view, project and other actions](../images/en/tui-space.png)
 
 The keys in the "Direct key" column work as they are, without pressing `space`.
 
@@ -269,7 +269,7 @@ The letters of the `space` menu are all taken, so send and copy use the symbol `
 
 ### Task list
 
-![The task list. Tasks by section, with the selected task's subtasks opened as a tree. Tasks with changes not sent yet have ↑](../images/tui.png)
+![The task list. Tasks by section, with the selected task's subtasks opened as a tree. Tasks with changes not sent yet have ↑](../images/en/tui.png)
 
 My Tasks is shown by due date, and projects by section.
 
@@ -287,7 +287,7 @@ My Tasks is shown by due date, and projects by section.
 
 ### Bulk actions
 
-![The task list with 3 tasks marked. Marked tasks have ● on their left, and the bottom line shows the keys that act on the marks](../images/tui-bulk.png)
+![The task list with 3 tasks marked. Marked tasks have ● on their left, and the bottom line shows the keys that act on the marks](../images/en/tui-bulk.png)
 
 In the task list (and the timeline), you can apply the same action to several tasks at once. It is like "Edit fields" when you select several tasks on Asana's web.
 
@@ -317,7 +317,7 @@ In the task list (and the timeline), you can apply the same action to several ta
 
 #### Editing fields
 
-![After marking 3 tasks and pressing space $. The task's fields are listed, with "mixed", "all open" and the current values on the right](../images/tui-bulk-edit.png)
+![After marking 3 tasks and pressing space $. The task's fields are listed, with "mixed", "all open" and the current values on the right](../images/en/tui-bulk-edit.png)
 
 `space $` lets you choose a field first, then a value.
 
@@ -341,7 +341,7 @@ In the task list (and the timeline), you can apply the same action to several ta
 
 ### Adding tasks
 
-![Pressing a and writing the assignee, due date and tags at the end of the name](../images/tui-quickadd.png)
+![Pressing a and writing the assignee, due date and tags at the end of the name](../images/en/tui-quickadd.png)
 
 Add with `a` (subtasks with `S`). You can write the assignee, due date and tags at the end of the name ([Quick add](#quick-add)).
 
@@ -349,7 +349,7 @@ In an Asana project, the input starts with `Add to Asana ▸`. Pressing `tab` sw
 
 ### Board
 
-![The board. Sections are columns, and tasks are lined up as cards](../images/tui-board.png)
+![The board. Sections are columns, and tasks are lined up as cards](../images/en/tui-board.png)
 
 Pressing `v` once in a project shows a board with sections as columns.
 
@@ -365,7 +365,7 @@ When you change what to group by with `|`, the list headings and the board colum
 
 ### Timeline
 
-![The timeline. Tasks on the left, bars along a horizontal date axis on the right, and a vertical line at today](../images/tui-timeline.png)
+![The timeline. Tasks on the left, bars along a horizontal date axis on the right, and a vertical line at today](../images/en/tui-timeline.png)
 
 Pressing `v` twice in a project lines up sections and tasks in the same order as the list, and draws a Gantt chart with dates across on the right.
 
@@ -397,7 +397,7 @@ Pressing `v` twice in a project lines up sections and tasks in the same order as
 
 ### Calendar
 
-![The calendar. A month view, with task names on days with due dates](../images/tui-calendar.png)
+![The calendar. A month view, with task names on days with due dates](../images/en/tui-calendar.png)
 
 Shows tasks with due dates by month. Press `v` three times in a project, or once in My Tasks.
 
@@ -412,7 +412,7 @@ Shows tasks with due dates by month. Press `v` three times in a project, or once
 
 ### Detail
 
-![The detail, full screen. Fields such as assignee, due date, start date, project and tags, the description, attachments and subtasks](../images/tui-detail.png)
+![The detail, full screen. Fields such as assignee, due date, start date, project and tags, the description, attachments and subtasks](../images/en/tui-detail.png)
 
 Pressing `enter` in the list or board opens the task's detail full screen. Choose a field with `j` / `k`, and change it with `enter`.
 
@@ -501,7 +501,7 @@ When you use [GitHub PRs](github.md), the part for linked PRs is shown between "
 
 ### Changes not sent yet and conflicts
 
-![Changes not sent yet. Changes waiting to be sent, conflicts and failures, and the creation of tasks being sent from local, are listed; conflicts show this side's value and Asana's, and failures the reason. Below are recently discarded changes (those Asana did not accept and that were put back locally)](../images/tui-outbox.png)
+![Changes not sent yet. Changes waiting to be sent, conflicts and failures, and the creation of tasks being sent from local, are listed; conflicts show this side's value and Asana's, and failures the reason. Below are recently discarded changes (those Asana did not accept and that were put back locally)](../images/en/tui-outbox.png)
 
 `!` lists the changes not sent to Asana yet. How it works is in [Sync and offline](sync.md#offline-edits).
 
@@ -556,7 +556,7 @@ When notifications cannot be fetched (the login lacks the notification permissio
 
 ### Local projects
 
-![The local project of work notes (the screenshot shows the Japanese screen). The title is "⌂ Work notes — not sent to Asana (4)". The subtasks of a task AI created are open, with when AI changed them (45 min / 2 min ago) on the right, and "API migration plan → Mobile app v2 (sending)" dimmed. The top of the detail is "⌂ Local only — not sent to Asana", with who created it and who changed it last](../images/tui-local.png)
+![The local project of work notes. The title is "⌂ Work notes — not sent to Asana (4)". The subtasks of a task AI created are open, with when AI changed them (AI·45m / AI·2m) on the right, and "API migration plan → Mobile app v2 (sending)" dimmed. The top of the detail is "⌂ Local only — not sent to Asana", with who created it and who changed it last](../images/en/tui-local.png)
 
 Opened by choosing it in the "⌂ Local" part of the sidebar. These are [local-only tasks](local.md), never sent to Asana.
 
@@ -574,7 +574,7 @@ Opened by choosing it in the "⌂ Local" part of the sidebar. These are [local-o
 
 ### Local activity
 
-![Local activity (the screenshot shows the Japanese screen). When, who (AI claude, you, system), what (change, complete, comment, add, delete, send, restore, create), the task and the project are listed, newest first](../images/tui-local-activity.png)
+![Local activity. When, who (AI claude, You, System), what (changed, completed, commented, added, deleted, sending, returned, created), the task and the project are listed, newest first](../images/en/tui-local-activity.png)
 
 Opened with "⌂ Local activity" in the sidebar. Lists changes to local data, newest first (up to the newest 500).
 
@@ -733,7 +733,7 @@ Opened by choosing it in the "◇ GitHub" part at the end of the sidebar. These 
 
 ### Confirming send, copy and move
 
-![The send confirmation (the screenshot shows the Japanese screen). The title is "Send it to Asana?". It shows "Steps to fix #123" → Hiring 2027, that 3 subtasks are sent too and 1 comment stays local, and that once sent it is visible to Asana members and leaves local; the choices are cancel, send, and send with 1 comment](../images/tui-send.png)
+![The send confirmation. The title is "Send it to Asana?". It shows "Steps to fix #123" → Hiring 2027, that 3 subtasks are sent too and 1 comment stays local, and that once sent it is visible to Asana members and leaves local; the choices are Cancel, Send, and Send it with its 1 comment](../images/en/tui-send.png)
 
 `u` (`space ^`) is one of the following, depending on what is selected. Every confirmation starts on "Cancel".
 

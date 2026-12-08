@@ -9,7 +9,7 @@
 
 [日本語](README.ja.md)
 
-![asagao's TUI: moving through My Tasks, opening a task, switching to the board, timeline and calendar, quick add with an assignee, a due date and a tag, and the space menu](docs/images/demo.gif)
+![asagao's TUI: moving through My Tasks, opening a task, switching to the board, timeline and calendar, quick add with an assignee, a due date and a tag, and the space menu](docs/images/en/demo.gif)
 
 <sub>The projects, tasks and people in the recording are made up ([scripts/demodata](scripts/demodata/try.sh)).</sub>
 

@@ -5,12 +5,22 @@
 # XDG_*, so that no real store, setting or token is read or shown. The directory is
 # removed when the script exits. HOME is not changed here (go build uses it): run asagao
 # with HOME="$ASAGAO_DEMO_DIR/home".
+#
+# ASAGAO_DEMO_LANG (ja, the default, or en) is the language of the screens and of the data.
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
+demo_lang=${ASAGAO_DEMO_LANG:-ja}
+case $demo_lang in
+ja | en) ;;
+*)
+	echo "ASAGAO_DEMO_LANG must be ja or en, not $demo_lang" >&2
+	exit 2
+	;;
+esac
 go build -o "$dir/bin/asagao" ./cmd/asagao
-go run ./scripts/demodata -db "$dir/data/asagao/store.db" "$@"
+go run ./scripts/demodata -db "$dir/data/asagao/store.db" -lang "$demo_lang" "$@"
 mkdir -p "$dir/config" "$dir/cache" "$dir/home"
 export ASAGAO_DEMO_DIR=$dir
-# The screenshots and the recording are of the Japanese screens, whatever the locale.
-export ASAGAO_LANG=ja
+# The screens are in ASAGAO_DEMO_LANG, whatever the locale.
+export ASAGAO_LANG=$demo_lang
 export PATH="$dir/bin:$PATH" XDG_DATA_HOME="$dir/data" XDG_CONFIG_HOME="$dir/config" XDG_CACHE_HOME="$dir/cache"
