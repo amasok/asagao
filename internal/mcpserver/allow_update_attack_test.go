@@ -9,7 +9,9 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/settings"
 )
 
 // Attacks on write-allow stage 2 (Issue #188): every argument of update_task is either
@@ -244,15 +246,34 @@ func TestAllowWriteGitHubItemAttacks(t *testing.T) {
 // leaves the hour's count alone.
 func TestAllowWriteGitHubItemRecorded(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "audit.log")
-	s, _ := projectsServer(t, &ghProvider{})
+	s, st := projectsServer(t, &ghProvider{})
+	log := audit.New("mcp", func() (settings.AuditConfig, error) { return settings.AuditConfig{File: path}, nil })
+	st.SetAudit(log)
+	s.Audit = log
 	s.AllowWrite = mustAllow(t, "update_task:custom_fields=gh:Status")
 	cs := connectAsEn(t, s, "claude-code")
 	wantError(t, cs, "update_task", map[string]any{"gid": "gh:PVTI_1", "custom_fields": map[string]any{"Due date": "+1d"}},
 		"update_task: the custom field", "is not allowed on this server")
-	wantError(t, cs, "update_task", map[string]any{"gid": "gh:PVTI_1", "name": "x"}, "name is not allowed")
-	_ = path
 	if len(s.githubFieldWrites.calls) != 0 {
 		t.Errorf("%d writes counted", len(s.githubFieldWrites.calls))
+	}
+	if ops, _ := st.PendingGitHubOps(context.Background()); len(ops) != 0 {
+		t.Errorf("queued %d", len(ops))
+	}
+	var lines []map[string]any
+	for _, l := range auditLines(t, path) {
+		if l["event"] == "refused" {
+			lines = append(lines, l)
+		}
+	}
+	if len(lines) != 1 {
+		t.Fatalf("refused lines: %v (want 1)", lines)
+	}
+	r, _ := lines[0]["reason"].(map[string]any)
+	msg, _ := r["message"].(string)
+	if r["code"] != "not_allowed" || lines[0]["tool"] != "update_task" || lines[0]["by"] != "mcp:claude-code" ||
+		!strings.Contains(msg, "the custom field") {
+		t.Errorf("line %v", lines[0])
 	}
 }
 
