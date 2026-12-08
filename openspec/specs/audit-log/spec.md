@@ -95,7 +95,7 @@ MCP と CLI の Asana・GitHub に書く道具が何も書かずにエラーで�
 - **THEN** 変更は積まれて送られ、返事の `note` に記録を書けなかったことが出る
 
 ### Requirement: 許可にない書き込みを断ったときの理由
-MCP サーバーが `--allow-write` の許可にない書き込みを断ったとき、今の「断ったときを記録する」の決まりで `refused` の行を書く呼び出し (Asana・GitHub に書く道具で、`dry_run` でも手元だけでもないもの) は、`reason.code` を `not_allowed` にする (MUST)。道具の一覧に出していない道具を名前で呼んだときも同じに書く。
+MCP サーバーが `--allow-write` の許可にない書き込みを断ったとき、今の「断ったときを記録する」の決まりで `refused` の行を書く呼び出し (Asana・GitHub に書く道具で、手元だけでないもの) は、`reason.code` を `not_allowed` にする (MUST)。許可にない書き込みは、`dry_run` を付けても記録する (Issue #204)。`dry_run` で行を書かないのは、`dry_run` を持つ道具の、許可にある dry run だけにする。道具の一覧に出していない道具を名前で呼んだときも同じに書く。
 根拠: Issue #188 (design.md 10 章)
 
 #### Scenario: 出していない道具を呼ぶ
@@ -104,4 +104,8 @@ MCP サーバーが `--allow-write` の許可にない書き込みを断った�
 
 #### Scenario: dry_run を断る
 - **WHEN** 同じサーバーで、許していない欄の `update_task` を `dry_run: true` で呼ぶ
-- **THEN** 呼び出しは断られ、記録の行は書かれない
+- **THEN** 呼び出しは断られ、`refused`・`reason.code: "not_allowed"` の行が 1 行書かれる
+
+#### Scenario: dry_run を持たない道具に dry_run を付ける
+- **WHEN** 同じサーバーで、許していない `delete_section` を Asana のセクションに `dry_run: true` を付けて呼ぶ
+- **THEN** `refused`・`reason.code: "not_allowed"` の行が 1 行書かれる
