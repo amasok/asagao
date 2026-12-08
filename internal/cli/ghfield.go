@@ -50,14 +50,11 @@ func (a *app) githubField(cmd *cobra.Command, st *Local, args []string) (writeRe
 	if _, ok := st.Store.(*dryRunStore); ok {
 		return r, done, nil // reportWrite says what would be queued
 	}
-	rep := a.pushUseCase(st).Run(ctx, func(ctx context.Context) (usecase.Pusher, error) {
-		return a.remote(ctx, st).Pusher(ctx, gid.PlaceGitHub)
-	}, usecase.PushTarget{})
+	rep := a.pushUseCase(st).PushGitHub(ctx, a.remote(ctx, st))
 	if res := rep.Result; res != nil {
 		r.Push, r.Discarded = res, res.Discarded
-		r.Sent = rep.Err == nil && res.Held == "" && res.Remaining == 0 && res.Conflicts == 0 && res.Failed == 0 &&
-			len(res.Discarded) == 0
 	}
+	r.Sent = rep.GitHubAllSent()
 	if rep.Err != nil {
 		r.Error = rep.Err.Error()
 	}
@@ -68,9 +65,7 @@ func (a *app) githubField(cmd *cobra.Command, st *Local, args []string) (writeRe
 // pushGitHub sends GitHub's queued changes now (after `outbox retry` / `resolve --keep
 // local` of one), saying what became of them.
 func (a *app) pushGitHub(ctx context.Context, st *Local) string {
-	rep := a.pushUseCase(st).Run(ctx, func(ctx context.Context) (usecase.Pusher, error) {
-		return a.remote(ctx, st).Pusher(ctx, gid.PlaceGitHub)
-	}, usecase.PushTarget{})
+	rep := a.pushUseCase(st).PushGitHub(ctx, a.remote(ctx, st))
 	return usecase.GitHubPushNote(a.lang, rep, a.githubUsesGH())
 }
 

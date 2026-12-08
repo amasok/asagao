@@ -19,36 +19,21 @@ const openTimeout = 2 * time.Minute
 // completed ones). It returns a note for the agent when tasks are still missing, and what
 // was fetched (nil if nothing).
 func (s *Server) openProject(ctx context.Context, gid string) (string, *readmodel.OpenResult) {
-	state, err := s.App.WantProject(ctx, gid)
-	if err != nil || state == readmodel.TasksAll {
-		return "", nil
-	}
-	var fetched *readmodel.OpenResult
-	_, err = s.asana(ctx)
-	if err == nil {
-		octx, cancel := context.WithTimeout(ctx, openTimeout)
-		res, oerr := s.remote().OpenProject(octx, gid, true)
-		cancel()
-		if oerr != nil {
-			err = oerr
-		} else {
-			state = res.State
-			if res.Fetched {
-				fetched = &res
-			}
-		}
-	}
-	if err == nil && state == readmodel.TasksAll {
-		return "", fetched
+	o := s.App.OpenProject(ctx, s.remote(), gid, openTimeout, func(ctx context.Context) error {
+		_, err := s.asana(ctx)
+		return err
+	})
+	if !o.Missing {
+		return "", o.Fetched
 	}
 	missing, unfetchable := tNoteProjectTasksUnfetched, tNoteProjectTasksUnfetchable
-	if state == readmodel.TasksOpen {
+	if o.DoneMissing {
 		missing, unfetchable = tNoteProjectDoneUnfetched, tNoteProjectDoneUnfetchable
 	}
-	if err != nil {
-		return unfetchable.F(s.Lang, i18n.Message(s.Lang, err)), fetched
+	if o.Err != nil {
+		return unfetchable.F(s.Lang, i18n.Message(s.Lang, o.Err)), o.Fetched
 	}
-	return missing.In(s.Lang), fetched
+	return missing.In(s.Lang), o.Fetched
 }
 
 // unfetchedNote says how many projects a search of the cache did not look in.

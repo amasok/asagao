@@ -10,7 +10,6 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/desk"
-	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
@@ -473,10 +472,7 @@ func (m *Model) startGitHubPush(said string) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
-		rep := push.Run(ctx, func(ctx context.Context) (app.Pusher, error) {
-			return remote.Pusher(ctx, gid.PlaceGitHub)
-		}, app.PushTarget{})
-		return githubPushedMsg{said: said, rep: rep}
+		return githubPushedMsg{said: said, rep: push.PushGitHub(ctx, remote)}
 	}
 }
 
@@ -548,9 +544,7 @@ func (m *Model) githubPushed(msg githubPushedMsg) tea.Cmd {
 		m.status = again + " (" + tGitHubSending.In(m.lang) + ")"
 		return tea.Batch(m.reloadShown(), m.startGitHubPush(again))
 	}
-	left := rep.Outcome == app.PushBusy ||
-		rep.Err == nil && rep.Result != nil && rep.Result.Held == "" && rep.Result.Remaining > 0
-	if left && m.githubPush.tries < githubPushTries {
+	if rep.GitHubLeft() && m.githubPush.tries < githubPushTries {
 		m.githubPush.tries++
 		m.status = msg.said + " (" + tGitHubSending.In(m.lang) + ")"
 		said := msg.said
