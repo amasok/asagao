@@ -305,7 +305,7 @@ func (a *app) taskCopyLocalCmd() *cobra.Command {
 				return i18n.Errorf(tCopyIsDesk, g)
 			}
 			if remove && !yes && !a.dryRun {
-				return i18n.Errorf(tCopyRemoveYes)
+				return yesError(tCopyRemoveYes, hCopyRemoveYes)
 			}
 			ctx := cmd.Context()
 			st, err := a.openStore(ctx)
@@ -528,7 +528,7 @@ func (a *app) projectRmCmd() *cobra.Command {
 			}
 			summary := deskRowsSummary(a.lang, rows)
 			if !yes && !a.dryRun {
-				return i18n.Errorf(tProjectRmYes, summary)
+				return yesError(tProjectRmYes, hProjectRmYes, summary)
 			}
 			del, err := d.DeleteProject(ctx, g)
 			if err != nil {

@@ -916,6 +916,8 @@ func (m *Model) onSyncDone(msg syncDoneMsg) tea.Cmd {
 		m.status = loginHelp
 	} else if s := m.githubLoginStatus(msg.res); s != "" {
 		m.status = s
+	} else if s := format.SkippedProjects(m.lang, msg.res.Skipped); s != "" && msg.err == nil {
+		m.status = s // the other projects were synced (#222)
 	}
 	cmds := []tea.Cmd{m.scheduleSync(), m.loadOutbox()}
 	if msg.err == nil && msg.res.CompletedPending {

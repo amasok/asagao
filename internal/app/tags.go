@@ -100,6 +100,19 @@ func (t *Tags) Delete(ctx context.Context, arg string) error {
 	return t.DeleteHere(ctx, gid)
 }
 
+// PlanDelete is Delete without the delete (a dry run): the tag named (or with the gid) arg
+// with how many tasks carry it, or the error Delete would return. It writes nothing.
+func (t *Tags) PlanDelete(ctx context.Context, arg string) (readmodel.TagCount, error) {
+	tc, err := t.Resolve(ctx, arg)
+	if err != nil {
+		return readmodel.TagCount{}, err
+	}
+	if err := t.in(ctx, tc.GID); err != nil {
+		return readmodel.TagCount{}, err
+	}
+	return tc, nil
+}
+
 // DeleteHere deletes the tag tagGID (from every task).
 func (t *Tags) DeleteHere(ctx context.Context, tagGID string) error {
 	if err := t.in(ctx, tagGID); err != nil {

@@ -35,6 +35,7 @@ type DeskStore interface {
 	DeskRenameSection(ctx context.Context, g, name string, by string, now time.Time) error
 	DeskMoveSection(ctx context.Context, g string, pos model.Position, by string, now time.Time) error
 	DeskDeleteSection(ctx context.Context, g string, by string, now time.Time) error
+	DeskCheckDeleteSection(ctx context.Context, g string) (readmodel.SectionOf, error)
 
 	DeskCreateTask(ctx context.Context, nt desk.NewTask, by string, now time.Time) (string, error)
 	DeskUpdateTask(ctx context.Context, g string, c desk.TaskChanges, by string, now time.Time,
@@ -480,6 +481,15 @@ func (d *Desk) DeleteSection(ctx context.Context, g string) error {
 		return err
 	}
 	return d.Store.DeskDeleteSection(ctx, g, d.By, d.Clock())
+}
+
+// CheckDeleteSection is DeleteSection's checks without the delete (a dry run): the
+// section with its project. It writes nothing.
+func (d *Desk) CheckDeleteSection(ctx context.Context, g string) (readmodel.SectionOf, error) {
+	if err := d.ready(); err != nil {
+		return readmodel.SectionOf{}, err
+	}
+	return d.Store.DeskCheckDeleteSection(ctx, g)
 }
 
 // --- tasks ---

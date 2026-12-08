@@ -74,6 +74,35 @@ Events に出たタスクを batch で取るのが Asana のエラー (再試行
 - **WHEN** batch の取得が再試行のあとも 5xx になる
 - **THEN** そのプロジェクトを `modified_since` で取り直し、同期は成功する
 
+### Requirement: 1 つのプロジェクトだけの失敗では止めない
+同期するプロジェクトのタスク・セクション・完了済みの取得が 403・404・5xx・429 (再試行を使い切ったあと) で失敗したら、そのプロジェクトだけを飛ばし、ほかのプロジェクトの同期を続ける (MUST)。飛ばしたプロジェクトの Events の token とタスクの状態は進めず、次の同期でやり直す。全件の同期でも、飛ばしたプロジェクトのキャッシュのタスク (サブタスクを含む) は片付けない。401 と接続のエラーは、どのプロジェクトでも同じに失敗するので、これまでどおり同期を止める。開いた 1 つのプロジェクトを取る (`OpenProject`) ときは飛ばさない。
+根拠: sync/lazy.go (skipProject); sync/sync.go (run); skip_project_test.go
+
+#### Scenario: 真ん中のプロジェクトの権限が外された
+- **WHEN** p1・p2・p3 を同期し、p2 のタスクの取得が 403 になる
+- **THEN** p1 と p3 は同期されて token と状態が保存され、p2 は `skipped` に「権限がありません」として入る
+- **AND** 次の同期では p2 だけを取り直す
+
+#### Scenario: トークンが無効になった
+- **WHEN** p2 のタスクの取得が 401 になる
+- **THEN** 同期はエラーで止まり、どのプロジェクトの token も進めない
+
+### Requirement: Asana 全体が答えないときは止める
+5xx・429 (再試行のあと) で飛ばすプロジェクトが 2 件続いたら、Asana 全体の不調 (回数制限はトークンごと) とみなし、残りのプロジェクトを試さずに同期をエラーで止める (MUST)。同期するプロジェクトが 1 件も同期できず、5xx・429 で飛ばしたものがあるときも、同期の失敗とする。どちらも token を進めない。
+根拠: sync/lazy.go (skipOrStop); sync/sync.go (run); TestSyncStopsWhenAsanaDoesNotAnswerInARow, TestSyncFailsWhenTheOnlyProjectIsNotAnswered
+
+#### Scenario: Asana が 503 を返し続ける
+- **WHEN** p1・p2・p3 のどれもが再試行のあとも 503 になる
+- **THEN** p2 のあとで同期はエラーで止まり、p3 には問い合わせない
+
+### Requirement: 飛ばしたプロジェクトを知らせる
+飛ばしたプロジェクトは同期の結果 (`skipped`: gid・名前・状態・理由) に入れ、CLI の `sync` (英語)・TUI の状態の行・MCP の `sync` の `note` で、件数と理由を知らせる (MUST)。
+根拠: ui/format/skipped.go; cli/sync.go; tui/model.go (onSyncDone); mcpserver/server.go (sync); TestSkippedProjects
+
+#### Scenario: CLI で同期する
+- **WHEN** `asagao sync` で 1 つのプロジェクト Work が 403 で飛ばされる
+- **THEN** 「Could not sync 1 project (the next sync tries again): Work (no access)」と出る
+
 ### Requirement: 途中で失敗してもキャッシュを壊さない
 タスクは 1 件ずつ丸ごと書くか書かないかで、約 500ms ごとのトランザクションに分けて書き、間を空けてほかの書き手を通す (MUST)。全件の同期が書き込みの途中で失敗したら、タスクの片付け (`PruneTasks`) をせず、`last_sync`・`last_full_sync`・`last_poll`・Events の token を変えない。ワークスペースとプロジェクトの片付け (`PruneWorkspaces`・`PruneProjects`) は、タスクを書く前に済んでいる。
 根拠: internal/store/write.go:96-145; sync.go:213-217, :253-257, :383-403; pull_partial_test.go TestFullSyncFailingWhileWritingTasksKeepsTheCache; chunk_attack_test.go TestChunkAttackNoPruneBeforeAllWritten

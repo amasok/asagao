@@ -15,12 +15,21 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-func (s *Server) deleteAttachment(ctx context.Context, _ *mcp.CallToolRequest, in DeleteInput) (*mcp.CallToolResult, WriteOutput, error) {
+func (s *Server) deleteAttachment(ctx context.Context, _ *mcp.CallToolRequest, in DeleteAttachmentInput) (*mcp.CallToolResult, DeleteAttachmentOutput, error) {
 	copies := s.App.Copies("", s.Now)
-	if err := copies.Detach(ctx, in.GID); err != nil {
-		return nil, WriteOutput{}, err
+	if in.DryRun {
+		a, task, err := copies.PlanDetach(ctx, in.GID)
+		if err != nil {
+			return nil, DeleteAttachmentOutput{}, err
+		}
+		a.LocalPath = "" // where it was downloaded is not the agent's
+		return nil, DeleteAttachmentOutput{WriteOutput: WriteOutput{TaskGID: task, Note: tNoteDeleteAttachmentDryRun.In(s.Lang)},
+			DryRun: true, Attachment: &a}, nil
 	}
-	return nil, s.push(ctx, ""), nil
+	if err := copies.Detach(ctx, in.GID); err != nil {
+		return nil, DeleteAttachmentOutput{}, err
+	}
+	return nil, DeleteAttachmentOutput{WriteOutput: s.push(ctx, "")}, nil
 }
 
 // maxImageBytes keeps images returned to the model reasonably small.

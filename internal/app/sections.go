@@ -25,6 +25,7 @@ type SectionStore interface {
 	RenameSectionLocal(ctx context.Context, sectionGID, name string, now time.Time) error
 	CreateSectionLocal(ctx context.Context, projectGID, name, before, after string, now time.Time) (string, error)
 	DeleteSectionLocal(ctx context.Context, sectionGID string, now time.Time) error
+	CheckDeleteSection(ctx context.Context, sectionGID string) (readmodel.SectionOf, error)
 	MoveSectionLocal(ctx context.Context, sectionGID, before, after string, now time.Time) error
 	PlanRefusedAt(ctx context.Context, feature, workspaceGID string) (time.Time, bool, error)
 	SectionName(ctx context.Context, gid string) (string, error)
@@ -214,6 +215,20 @@ func (s *Sections) Delete(ctx context.Context, project, section string) (WriteRe
 		return WriteResult{}, err
 	}
 	return s.DeleteHere(ctx, g)
+}
+
+// PlanDelete is Delete without the delete (a dry run): it resolves and checks as Delete
+// does, returning the same errors, and returns the section that would be deleted with its
+// project. It writes nothing.
+func (s *Sections) PlanDelete(ctx context.Context, project, section string) (readmodel.SectionOf, error) {
+	if err := refuseReadOnly(project, section); err != nil {
+		return readmodel.SectionOf{}, err
+	}
+	_, g, err := s.ResolveIn(ctx, project, section)
+	if err != nil {
+		return readmodel.SectionOf{}, err
+	}
+	return s.backend(g).checkDelete(ctx, g)
 }
 
 // DeleteHere deletes the (empty) section sectionGID.

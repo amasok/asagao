@@ -54,6 +54,8 @@ type app struct {
 	told auditTold
 	// refusing are the commands whose RunE writes a refused line (audit.go).
 	refusing map[*cobra.Command]bool
+	// flagErr is set when the flags could not be parsed (run, design 4.4).
+	flagErr bool
 }
 
 // decideLang decides the display language from the environment and the
@@ -77,7 +79,7 @@ func newRoot(a *app) *cobra.Command {
 	root := &cobra.Command{
 		Use:           "asagao",
 		Short:         "A TUI, CLI and MCP server for Asana in the terminal (with no arguments, starts the TUI)",
-		Args:          cobra.NoArgs,
+		Args:          a.rootArgs,
 		RunE:          func(cmd *cobra.Command, _ []string) error { return a.runTUI(cmd.Context()) },
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -115,6 +117,12 @@ func newRoot(a *app) *cobra.Command {
 	root.AddCommand(a.contextCmd(), a.agentGuideCmd())
 	root.AddCommand(a.authCmd(), a.syncCmd(), a.taskCmd(), a.searchCmd(), a.projectCmd(), a.commentCmd(), a.timeCmd(), a.outboxCmd(), a.mcpCmd(), a.tagCmd(), a.sectionCmd(), a.imageViewCmd(), a.keysCmd(), a.resetCmd(), a.inboxCmd(), a.searchesCmd(), a.apiCmd(), a.goalCmd(), a.portfolioCmd(), a.templateCmd())
 	root.AddCommand(a.gitCmd(), a.hookCmd(), a.localCmd(), a.prCmd())
+	// A wrong flag says where the help is in the JSON of the error (design 4.3).
+	root.SetFlagErrorFunc(func(c *cobra.Command, err error) error {
+		a.decideErrorLang(c)
+		a.flagErr = true // (--json may not be set: run looks for it in the arguments)
+		return usageHint(err, c)
+	})
 	annotateWrites(root)
 	addCompletion(root)
 	a.guardCommands(root)
@@ -160,12 +168,7 @@ type Wiring struct {
 	Getenv func(string) string
 }
 
-func Execute(w Wiring) {
-	if err := NewRoot(w).ExecuteContext(context.Background()); err != nil {
-		fmt.Fprintln(os.Stderr, "error:", termsafe.String(cliMessage(err)))
-		os.Exit(1)
-	}
-}
+func Execute(w Wiring) { os.Exit(run(w, os.Args[1:], os.Stdout, os.Stderr)) }
 
 // cliMessage is err's text in the CLI's words: the part an error said in MCP's words
 // (its tools and arguments, usecase.CLIWorded) is said as the CLI says it (Issue #118).

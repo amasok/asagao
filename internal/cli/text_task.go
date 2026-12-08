@@ -141,8 +141,10 @@ var (
 	tWhatAttachment = i18n.New("添付 %s", "attachment %s")
 	tWhatComment    = i18n.New("コメント %s", "comment %s")
 	tWhatTimeEntry  = i18n.New("作業時間の記録 %s", "time entry %s")
-	tDeleteLocal    = i18n.New("手元の%sを削除します。削除するには --yes を付けてください（消したものは TUI の「手元の動き」から戻せます）", "this deletes the local %s; add --yes to delete it (what is deleted can be put back from Local activity in the TUI)")
-	tDeleteAsana    = i18n.New("%sを削除します。Asana に送ったあとは取り消せません。削除するには --yes を付けてください（--dry-run で何が変わるか確かめられます）", "this deletes %s, which cannot be undone once sent to Asana; add --yes to delete it (--dry-run shows what changes)")
+	tDeleteLocal    = i18n.New("手元の%sを削除します", "this deletes the local %s")
+	hDeleteLocal    = i18n.New("削除するには --yes を付けてください（消したものは TUI の「手元の動き」から戻せます）", "add --yes to delete it (what is deleted can be put back from Local activity in the TUI)")
+	tDeleteAsana    = i18n.New("%sを削除します。Asana に送ったあとは取り消せません", "this deletes %s, which cannot be undone once sent to Asana")
+	hDeleteAsana    = i18n.New("削除するには --yes を付けてください（--dry-run で何が変わるか確かめられます）", "add --yes to delete it (--dry-run shows what changes)")
 )
 
 // outbox (write.go).

@@ -19,13 +19,13 @@ import (
 func backupDir() string { return filepath.Join(xdg.DataDir(), "backups") }
 
 func (a *app) resetCmd() *cobra.Command {
-	var force bool
+	var yes bool
 	cmd := &cobra.Command{
 		Use:   "reset",
 		Short: "Reset the local data (when using another Asana account)",
 		Long: "Delete all the local data: tasks, projects, changes not sent yet and so on. The login is kept.\n" +
 			"The next sync brings in the data of the logged-in account again.\n" +
-			"With changes not sent yet, --force is needed. Before deleting, the changes not sent yet and the record of discarded changes\n" +
+			"With changes not sent yet, --yes is needed (--force works the same). Before deleting, the changes not sent yet and the record of discarded changes\n" +
 			"are written to a JSON file automatically (if that fails, nothing is deleted).",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -35,16 +35,16 @@ func (a *app) resetCmd() *cobra.Command {
 				return err
 			}
 			defer st.Close()
-			// --force agrees to delete whatever is unsent when it runs (the count is shown
-			// without it, and afterwards with the backup and in `outbox discarded`).
+			// --yes (or --force) agrees to delete whatever is unsent when it runs (the count
+			// is shown without it, and afterwards with the backup and in `outbox discarded`).
 			upTo := int64(0)
-			if force {
+			if yes {
 				upTo = readmodel.AnyUnsent
 			}
 			res, err := st.App.Reset(ctx, backupDir(), upTo, time.Now())
 			switch {
 			case errors.Is(err, readmodel.ErrUnsentChanges):
-				return i18n.Errorf(tResetUnsent, res.Unsent)
+				return &hintError{err: i18n.Errorf(tResetUnsent, res.Unsent), sep: sepSentence, hint: hResetUnsent}
 			case readmodel.IsErrorIn(err, readmodel.ErrPushBusy):
 				return i18n.Errorf(tResetBusy)
 			case err != nil:
@@ -64,7 +64,11 @@ func (a *app) resetCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&force, "force", false, "Reset even with changes not sent yet (they are backed up automatically first)")
+	// --yes is the name the other deletes use; --force, the former name, stays as the same
+	// switch (not deprecated, so scripts using it print nothing new).
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Reset even with changes not sent yet (they are backed up automatically first)")
+	cmd.Flags().BoolVar(&yes, "force", false, "The same as --yes (the former name)")
+	cmd.Flags().SortFlags = false // the help lists --yes before --force
 	return cmd
 }
 

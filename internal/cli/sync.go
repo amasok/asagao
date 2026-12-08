@@ -8,8 +8,10 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
+	"github.com/amasok/asagao/internal/ui/format"
 )
 
 func (a *app) syncCmd() *cobra.Command {
@@ -80,6 +82,9 @@ func (a *app) syncCmd() *cobra.Command {
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "Synced (%s): workspaces %d / projects %d (%d more listed only) / tasks fetched %d / removed %d / requests %d (%s)\n",
 				kind, res.Workspaces, res.Projects, res.Listed, res.Tasks, res.Pruned, res.Requests, res.Duration.Round(100*time.Millisecond))
+			if s := format.SkippedProjects(i18n.En, res.Skipped); s != "" { // sync's output stays English (#171)
+				fmt.Fprintln(termsafe.Writer(cmd.OutOrStdout()), s)
+			}
 			if inbox, err := st.App.Query().InboxState(ctx); err == nil && !inbox.Available() {
 				fmt.Fprintln(termsafe.Writer(cmd.ErrOrStderr()), inboxUnavailableLine(inbox, a.cfg.Auth.Scopes))
 			}

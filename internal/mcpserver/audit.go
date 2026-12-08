@@ -44,6 +44,7 @@ var remoteWriteTools = map[string]string{
 var dryRunTools = map[string]bool{
 	"update_task": true, "delete_task": true, "add_comment": true, "update_comment": true, "delete_comment": true,
 	"send_to_asana": true, "send_comment_to_asana": true, "send_to_github": true,
+	"delete_tag": true, "delete_section": true, "delete_time_entry": true, "delete_attachment": true,
 }
 
 // auditTargetKeys are the arguments that name a tool's target, the first given wins.

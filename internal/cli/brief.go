@@ -125,9 +125,10 @@ as Asana's HTML. Blocks left in place are sent back as they are (the text of a t
 
 func (a *app) projectBriefRmCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "rm <project>",
-		Short: "Delete the project brief (queued even offline)",
-		Args:  cobra.ExactArgs(1),
+		Use:     "rm <project>",
+		Aliases: []string{"delete"},
+		Short:   "Delete the project brief (queued even offline)",
+		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			st, err := a.openStore(ctx)
