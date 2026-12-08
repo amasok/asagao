@@ -222,7 +222,8 @@ type SyncStatusOutput struct {
 type SyncOutput struct {
 	Result readmodel.SyncResult `json:"result"`
 	Status SyncStatusOutput     `json:"status"`
-	// Note says why nothing was synced (another asagao process is syncing).
+	// Note says why nothing was synced (another asagao process is syncing), or which
+	// projects could not be synced (result.skipped, #222).
 	Note string `json:"note,omitempty"`
 }
 

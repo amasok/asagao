@@ -316,7 +316,18 @@ func TestChunkAttackServerErrorsAndCancel(t *testing.T) {
 			e.now = e.now.Add(FullSyncInterval + time.Hour)
 			cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 			defer cancel()
-			_, err := e.s.Run(cctx, false)
+			res, err := e.s.Run(cctx, false)
+			if status == 404 {
+				// The project alone is gone: skipped, the sync goes on (#222), and what is
+				// cached of it is kept.
+				if err != nil || len(res.Skipped) != 1 || res.Skipped[0].GID != "p1" {
+					t.Fatalf("status 404: err %v, skipped %+v; want p1 skipped", err, res.Skipped)
+				}
+				if got := e.taskGIDs(t); len(got) != 200 {
+					t.Fatalf("status 404: %d tasks left", len(got))
+				}
+				return
+			}
 			if err == nil {
 				t.Fatalf("status %d: a failed full sync reported success", status)
 			}

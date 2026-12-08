@@ -80,11 +80,31 @@ type SyncResult struct {
 	Pruned   int64 `json:"pruned"`
 	// OrderPending: sections and parents whose order (#51) Asana could not give: the
 	// next sync lists them again.
-	OrderPending int           `json:"order_pending,omitempty"`
-	Duration     time.Duration `json:"duration_ns"`
+	OrderPending int `json:"order_pending,omitempty"`
+	// Skipped is the projects this sync could not bring up to date (#222): Asana refused
+	// them (403), no longer has them (404), or did not answer for them (5xx, 429 after the
+	// retries). The others were synced; the next sync tries these again.
+	Skipped  []SkippedProject `json:"skipped,omitempty"`
+	Duration time.Duration    `json:"duration_ns"`
 	// Providers is what the places other than Asana did (GitHub, #104); none when no
 	// other place is in use.
 	Providers []PlaceSyncResult `json:"providers,omitempty"`
+}
+
+// Why a sync skipped a project (SkippedProject.Reason).
+const (
+	SkipForbidden   = "forbidden"    // 403: not ours to see any more
+	SkipNotFound    = "not_found"    // 404: gone
+	SkipRateLimited = "rate_limited" // 429 after the retries
+	SkipServerError = "server_error" // 5xx after the retries
+)
+
+// SkippedProject is a project a sync skipped (SyncResult.Skipped).
+type SkippedProject struct {
+	GID    string `json:"gid"`
+	Name   string `json:"name"`
+	Status int    `json:"status"` // the HTTP status Asana answered
+	Reason string `json:"reason"` // Skip*
 }
 
 // OpenResult is what OpenProject did.
