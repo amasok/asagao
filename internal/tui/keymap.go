@@ -581,6 +581,9 @@ func (m *Model) navHelp() [][2]string {
 
 // footerCommon are the hints that end the footer (renderFooter keeps them when it has to
 // leave hints out).
+// keyClearSearch takes the search (/) off the list (back, model.go); an empty list says so.
+const keyClearSearch = "esc"
+
 func (m *Model) footerCommon() [][2]string {
 	return [][2]string{{"space", tFootMenu.In(m.lang)}, {"?", tFootHelp.In(m.lang)}}
 }
