@@ -359,7 +359,9 @@ func marshalLine(l line) ([]byte, error) {
 
 // escapeLine writes as \uXXXX the characters a terminal or a viewer acts on that
 // encoding/json leaves as they are: DEL, C1, the ones that change the direction of the
-// text, the line and paragraph separators and the byte order mark. They can only be in
+// text, the line and paragraph separators and the byte order mark; and $ and `, so that a
+// shell that reads the file (an rc it was pointed at) finds no command substitution in
+// it (Issue #204). They can only be in
 // strings (the rest of the JSON is ASCII), where \uXXXX reads back as the same character.
 func escapeLine(b []byte) []byte {
 	var out []byte
@@ -383,6 +385,8 @@ func escapeLine(b []byte) []byte {
 
 func needsEscape(r rune) bool {
 	switch {
+	case r == '$', r == '`': // a shell that reads the file by mistake (an rc) runs neither (Issue #204)
+		return true
 	case r == 0x7f, r >= 0x80 && r <= 0x9f:
 		return true
 	case r == 0x200e, r == 0x200f, r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069:

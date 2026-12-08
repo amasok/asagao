@@ -140,7 +140,7 @@ text = "cut"   # how long text (descriptions, comments, bodies) is written: cut 
 
 - The settings are read again at every write, so a TUI or an MCP server already running records from its next write.
 - Whichever process sends a change (the TUI's sync sending what the MCP server queued, say), it writes to the same file.
-- Relative paths, `~user` and environment variables cannot be used. The file is made with permissions 600, and asagao does not write to a symbolic link, a file someone else owns, a file others have permissions on, or a file with more than one hard link. Nothing is recorded either while others can write the settings file.
+- Relative paths, `~user` and environment variables cannot be used. The file is made with permissions 600, and asagao does not write to a symbolic link, a file someone else owns, a file others have permissions on, an executable file, or a file with more than one hard link. `$` and backquotes in a line are written as `\u0024` and `\u0060` (the same values in JSON). Nothing is recorded either while others can write the settings file.
 - When a line cannot be written, the write still goes ahead. The TUI says so in the status line, the CLI on stderr, and the MCP server in the reply's `note` ([Troubleshooting](troubleshooting.md#the-audit-log-cannot-be-written)).
 - `text`: `cut` writes long text over 200 characters as `{"cut":"<first 200 characters>…","len":<characters>}`, `hide` as `{"hidden":true,"len":<characters>}` (without what it says), and `full` as it is (up to 64 KiB a value). Choose `hide` if descriptions or comments may hold secrets. Names (of tasks, projects, ...) are kept up to 500 characters whatever `text` says.
 
@@ -159,7 +159,7 @@ There are three kinds of lines (`event`).
 | `v` | The version of the form (`1`) |
 | `ts` | When it was written (local time, with the offset) |
 | `pid` | The process that wrote it |
-| `by` | The entry point: `tui`, `cli`, `cli:agent`, `mcp:<client name>`. A result line has the entry point of the process that sent it |
+| `by` | The entry point: `tui`, `cli`, `cli:agent`, `mcp:<client name>`. A result line has the entry point of the process that sent it. The CLI's `cli` and `cli:agent` are what the environment variables (`ASAGAO_ACTOR`, `CLAUDECODE`, ...) claim, not a proof: an AI that unsets them is recorded as `cli`. The MCP `mcp:<name>` is the name the client gives itself, not a proof either |
 | `tool` | The MCP tool's name, the CLI command's words (`task edit`), or the kind of change for the TUI. `push` for a result the sync sent. Writes sent at once, past the outbox (making, archiving, duplicating projects and their members, templates, sending a local-only project), have a name such as `create_project`; `asagao api` has `api` |
 | `place` | `asana` or `github` |
 | `call` | The mark of one call (`queued`, `refused`): the lines of one call that queued several changes |

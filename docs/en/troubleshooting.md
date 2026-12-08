@@ -74,7 +74,7 @@ When `[audit] file` is set but a line cannot be written, the TUI says so in the 
 
 - The folder is not there: asagao does not make it. Make it with `mkdir -p ~/.local/state/asagao`.
 - The path cannot be used: give an absolute path, or one that starts with `~/`. Relative paths, `~user` and environment variables cannot be used.
-- The file is refused: asagao does not write to a symbolic link, a file someone else owns (root, after the file was rotated, say), a file others have permissions on (take them away with `chmod 600`), or a file with more than one hard link.
+- The file is refused: asagao does not write to a symbolic link, a file someone else owns (root, after the file was rotated, say), a file others have permissions on (take them away with `chmod 600`), an executable file (use a file only for the record), or a file with more than one hard link.
 - Others can write the settings file: take that away with `chmod go-w ~/.config/asagao/config.toml`. If someone else owns it, make it yours with `sudo chown "$(id -un)" ~/.config/asagao/config.toml`.
 - `text` is wrong: give `cut`, `hide` or `full`.
 - Another process holds the lock too long: asagao gives up after 2 seconds and does not write that line; it tries again from the next line.
