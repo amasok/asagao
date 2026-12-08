@@ -39,6 +39,8 @@ var mayBeNil = map[string]string{
 	"app.Relations.required":    "nil never requires a confirm token (Relations.Guarded sets it)",
 	"app.FieldOptions.required": "nil never requires a confirm token (Relations.Guarded sets it)",
 	"app.Comments.required":     "nil never requires a confirm token (Comments.Guarded sets it)",
+	// Issue #188: only asagao mcp --allow-write sets it, per call (updateGitHubItem)
+	"app.GitHubFields.Allow": "nil allows every field (no --allow-write)",
 }
 
 // wiredPackages are the packages whose structs the walk goes into.

@@ -168,7 +168,7 @@ text = "cut"   # 長い文（説明・コメント・本文）の書き方: cut�
 | `target` | 書いたもの（`kind`・`gid`・`name`）。`asagao api` は `kind` が `api`、`name` が方法とパス（`PUT /tasks/123`。`?` から後と本文は書かない） |
 | `changes` | 欄ごとの前と後（`{"due_on":{"before":"…","after":"…"}}`） |
 | `item` | 付けた・外したもの（タグ・フォロワーなど） |
-| `reason` | `code` と `message`（英語）。`failed`・`discarded`・`refused` のとき。`code` は `gone`・`rejected`・`offline`・`user_discarded` など |
+| `reason` | `code` と `message`（英語）。`failed`・`discarded`・`refused` のとき。`code` は `gone`・`rejected`・`offline`・`user_discarded`・`not_allowed`（MCP サーバーの [`--allow-write`](mcp.md#書き込みを絞るallow-write) で許していない）など |
 | `note` | 補い（`changes_cut` など） |
 | `verified` | 送れたか分からなかったものを、次の同期で照合して送れていたと確かめた |
 
@@ -187,7 +187,7 @@ jq -c 'select(.event == "refused") | {ts, by, tool, reason}' ~/.local/state/asag
 
 `jq -r` で文字列を取り出すと、`\uXXXX` にした制御文字が元に戻り、端末に届きます。AI の書いた文を `-r` で出すときは `| cat -v` を付けるか、`-r` を使わずに読みます。
 
-送れた件数を数えるときは、`sent` の行を `op` と `queued_at` でまとめます。同期の途中で落ちると、次の同期が同じ 1 件にもう 1 行（`verified: true`）を書くことがあるためです（書き漏らすより、二重に書く側に倒しています）。`failed` の行は、やり直した本当の 2 回目もあるので `attempts` で分けます。outbox を通らずにすぐ送る書き込み（`op` のない行）は二重にならないので、下の例とは別に数えます。作ったあとで続きが失敗したもの（作ったものの読み込みなど）は、Asana にあるので `sent` に `note` の `made_with_error` を付けます。
+送れた件数を数えるときは、`sent` の行を `op` と `queued_at` でまとめます。同期の途中で落ちると、次の同期が同じ 1 件にもう 1 行（`verified: true`）を書くことがあるためです（書き漏らすより、二重に書く側に倒しています）。`failed` の行は、やり直した本当の 2 回目もあるので `attempts` で分けます。outbox を通らずにすぐ送る書き込み（`op` のない行）は、下の例とは別に数えます。ふだんは二重になりませんが、同じ手元のプロジェクトを 2 か所から同時に上げると、`made` の行が二重になることがあります。作ったあとで続きが失敗したもの（作ったものの読み込みなど）は、Asana にあるので `sent` に `note` の `made_with_error` を付けます。手元のプロジェクトを上げるときに、作れたか分からなかったもの（届いたあとで切れたなど）は `failed` に `note` の `maybe_made` を付けます。あとで Asana を探して結果が分かると、もう 1 行書きます。見つかれば `sent`（`verified: true`、`note` の `made`）、探しても見つからず作り直すときは `failed`（`note` の `not_made`）です。
 
 ```sh
 jq -s '[.[] | select(.event == "result" and .result == "sent" and .op)] | unique_by([.op, .queued_at]) | length' ~/.local/state/asagao/audit.jsonl

@@ -1091,6 +1091,25 @@ func reapplyCustomFieldOps(ctx context.Context, tx *sql.Tx, taskGID string) erro
 
 // --- filter ---
 
+// CustomFieldNames are the custom fields the cache knows (Asana's; local-only tasks use
+// them too), sorted by gid.
+func (s *Store) CustomFieldNames(ctx context.Context) ([]readmodel.FieldName, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT gid, name FROM custom_fields ORDER BY gid")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []readmodel.FieldName
+	for rows.Next() {
+		var f readmodel.FieldName
+		if err := rows.Scan(&f.GID, &f.Name); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
 // FieldOption is readmodel.FieldOption.
 type FieldOption = readmodel.FieldOption
 

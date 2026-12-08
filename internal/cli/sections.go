@@ -216,7 +216,7 @@ func (a *app) tagRmCmd() *cobra.Command {
 				return err
 			}
 			if !yes && !a.dryRun {
-				return i18n.Errorf(tTagAsk, t.Name, t.Total)
+				return i18n.ErrorfN(tTagAsk, t.Total, t.Name, t.Total)
 			}
 			if err := tags.DeleteHere(ctx, t.GID); err != nil {
 				return err

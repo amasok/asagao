@@ -29,6 +29,8 @@ type QueryStore interface {
 	RealGID(ctx context.Context, gid string) (string, error)
 	ListTags(ctx context.Context) ([]readmodel.TagCount, error)
 	ListFieldOptions(ctx context.Context) ([]readmodel.FieldOption, error)
+	// CustomFieldNames are the custom fields the cache knows (Issue #188).
+	CustomFieldNames(ctx context.Context) ([]readmodel.FieldName, error)
 	ResolveCustomField(ctx context.Context, taskGID, arg string) (readmodel.CustomFieldView, error)
 
 	// users

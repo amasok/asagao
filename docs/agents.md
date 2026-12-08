@@ -240,6 +240,20 @@ sequenceDiagram
 asagao task list --project 試作 --assignee any --redact --output tasks.json
 ```
 
+## コンテナのエージェントに渡すとき
+
+コンテナや sandbox の中のエージェントに Asana を書かせるときは、書ける範囲を MCP サーバーの起動の引数 `--allow-write` で決めます（[書き込みを絞る](mcp.md#書き込みを絞るallow-write)）。
+
+```sh
+claude mcp add -s user asana -- asagao mcp --allow-write 'update_task:append_custom_fields=PR'
+```
+
+- **渡すのは MCP だけにします。** asagao のコマンド、トークン、データのフォルダ（`~/.local/share/asagao`）と設定のフォルダは、コンテナに渡しません。`--allow-write` は MCP サーバーの中の決まりなので、エージェントが asagao のコマンドや `asagao api` を動かせると、その外で書けます。
+- **CLI には同じ仕組みがありません。** CLI の引数は、呼ぶエージェントが自分で決めるので、エージェントを縛りません。設定ファイルで決める形にしても、CLI を動かせるエージェントは利用者と同じ権限で動くので、設定を書き換えられます。
+- 登録は利用者の設定（`-s user`）にします。作業フォルダの `.mcp.json` だと、エージェントが引数を書き換えられます。
+- `sync` は、未送信の変更をすべて送ります（利用者が TUI・CLI で積んだ変更も）。送らせたくないときは `--read-only` にします。
+- 読むだけでよいなら `--read-only`、結果を渡すだけなら[ファイルで渡す](#サンドボックスのエージェントにファイルで渡す)形も使えます。
+
 ## サンドボックスのエージェントにファイルで渡す
 
 コンテナ（サンドボックス）の中のエージェントは、Asana にもトークンにも触れません。ホストの asagao がファイルに書き出し、コンテナの側はそれを読むだけにします（ホストとコンテナで同じ絶対パスのフォルダを共有しておく）。

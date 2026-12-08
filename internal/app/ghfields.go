@@ -59,6 +59,9 @@ type GitHubFields struct {
 	Scope *GitHubScope
 	Clock Clock
 	By    string // who asks (tui, cli, cli:agent, mcp:<name>), set by the entry point
+	// Allow, if set, checks each field as resolved (its node id and name) before anything
+	// is queued; an error refuses the whole Set (MCP's --allow-write, Issue #188).
+	Allow func(fieldID, fieldName string) error
 }
 
 // GitHubFields is the use case of GitHub's fields, by who asks.
@@ -108,6 +111,13 @@ func (g *GitHubFields) Set(ctx context.Context, changes []GitHubFieldChange) ([]
 		w.By, w.Viewer = g.By, viewer
 		writes = append(writes, w)
 		items = append(items, item)
+	}
+	if g.Allow != nil { // every field resolved, then checked: none is queued if one is refused
+		for _, w := range writes {
+			if err := g.Allow(w.Field, w.FieldName); err != nil {
+				return nil, err
+			}
+		}
 	}
 	q, err := g.Store.QueueGitHubFields(ctx, writes, g.Clock())
 	if err != nil {

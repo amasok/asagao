@@ -2,6 +2,7 @@ package wire
 
 import (
 	"context"
+	"time"
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana/model"
@@ -26,6 +27,18 @@ const (
 // NoteMaybeMade is the note of a failed project creation that may have made the project
 // (DeskProjectAPI.CreateProjectUnchecked's unknown): the next send looks for it.
 const NoteMaybeMade = "maybe_made"
+
+// NoteMade and NoteNotMade are the notes of the line that says what became of a
+// creation recorded with NoteMaybeMade, once a later look in Asana tells (Issue #202):
+// found (sent, verified), or looked for enough without being found (failed), before
+// it is created again.
+const (
+	NoteMade    = "made"
+	NoteNotMade = "not_made"
+)
+
+// msgNotMade is the reason's message of a NoteNotMade line (in English, design.md 8.6).
+const msgNotMade = "looked for in Asana without being found: it was not made, and is created again"
 
 // NoteMadeWithError is the note of a sent line whose write made what it names and then
 // failed after (fetching it, a part of a template's job): Asana has it.
@@ -171,6 +184,12 @@ func (w *auditedPort) DuplicateProject(ctx context.Context, projectGID, name, te
 
 // CreateProjectUnchecked is the project a local-only project is sent as (Desk.SendProject).
 func (w *auditedPort) CreateProjectUnchecked(ctx context.Context, name, teamGID string) (*model.Project, bool, error) {
+	if app.ProjectNotMadeBefore(ctx) {
+		// the creation before this one (maybe_made) was looked for and not found
+		_ = w.src.AuditLog().Write(ctx, audit.Record{Event: audit.EventResult, Result: audit.ResultFailed,
+			Tool: ToolCreateProject, Place: "asana", Target: projectTarget("", name), Note: NoteNotMade,
+			Reason: &audit.Reason{Code: audit.ReasonOther, Message: msgNotMade}})
+	}
 	p, unknown, err := w.AsanaPort.CreateProjectUnchecked(ctx, name, teamGID)
 	g := ""
 	if p != nil {
@@ -184,6 +203,17 @@ func (w *auditedPort) CreateProjectUnchecked(ctx context.Context, name, teamGID 
 	}
 	_ = w.src.AuditLog().Write(ctx, r)
 	return p, unknown, err
+}
+
+// FindProjectMadeSince looks for the project a creation recorded with NoteMaybeMade may
+// have made (it is asked for nothing else): found, the line says it was made.
+func (w *auditedPort) FindProjectMadeSince(ctx context.Context, name string, since time.Time) (*model.Project, error) {
+	p, err := w.AsanaPort.FindProjectMadeSince(ctx, name, since)
+	if err == nil && p != nil && p.GID != "" {
+		_ = w.src.AuditLog().Write(ctx, audit.Record{Event: audit.EventResult, Result: audit.ResultSent,
+			Tool: ToolCreateProject, Place: "asana", Target: projectTarget(p.GID, name), Note: NoteMade, Verified: true})
+	}
+	return p, err
 }
 
 // EnsureSections makes the sections a local-only project is sent with that its project

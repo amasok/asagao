@@ -88,7 +88,7 @@ The token is kept in the keychain. Where there is no keychain (Linux without Sec
 |---|---|---|---|
 | TUI | Reading and changing tasks by keyboard | `asagao` | [docs/en/tui.md](docs/en/tui.md) |
 | CLI | Scripts, `--json` | `asagao --help` | [docs/en/cli.md](docs/en/cli.md) |
-| MCP | Claude Code and other agents | `claude mcp add asana -- asagao mcp` (`--read-only` to only read) | [docs/en/mcp.md](docs/en/mcp.md), [for AI agents](docs/en/agents.md) |
+| MCP | Claude Code and other agents | `claude mcp add asana -- asagao mcp` (`--read-only` to only read, `--allow-write` to allow only some writes) | [docs/en/mcp.md](docs/en/mcp.md), [for AI agents](docs/en/agents.md) |
 
 ## Documentation
 

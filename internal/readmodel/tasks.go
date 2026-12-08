@@ -251,6 +251,13 @@ type FieldOption struct {
 	Tasks     int    `json:"tasks"` // incomplete tasks with this value
 }
 
+// FieldName is a custom field the cache knows, by gid (a GitHub field's id) and name
+// (Issue #188: the fields --allow-write names are looked up among them).
+type FieldName struct {
+	GID  string
+	Name string
+}
+
 // DeletePlan is what deleting a task does: the task, its subtasks (counted with theirs),
 // and the changes queued for them, which are dropped with it.
 type DeletePlan struct {

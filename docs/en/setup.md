@@ -168,7 +168,7 @@ There are three kinds of lines (`event`).
 | `target` | What was written (`kind`, `gid`, `name`). For `asagao api`, `kind` is `api` and `name` the method and the path (`PUT /tasks/123`; never the query after `?` nor the body) |
 | `changes` | Each field before and after (`{"due_on":{"before":"…","after":"…"}}`) |
 | `item` | What was added or removed (a tag, a follower, ...) |
-| `reason` | `code` and `message` (in English), for `failed`, `discarded` and `refused`. `code` is `gone`, `rejected`, `offline`, `user_discarded`, ... |
+| `reason` | `code` and `message` (in English), for `failed`, `discarded` and `refused`. `code` is `gone`, `rejected`, `offline`, `user_discarded`, `not_allowed` (not allowed by the MCP server's [`--allow-write`](mcp.md#narrowing-the-writes---allow-write)), ... |
 | `note` | More about it (`changes_cut`, ...) |
 | `verified` | A change whose send was uncertain was found sent by the next sync |
 
@@ -187,7 +187,7 @@ jq -c 'select(.event == "refused") | {ts, by, tool, reason}' ~/.local/state/asag
 
 `jq -r` turns the `\uXXXX` back into the control characters, which then reach the terminal. When you print what an AI wrote with `-r`, add `| cat -v`, or read it without `-r`.
 
-To count the changes sent, group the `sent` lines by `op` and `queued_at`: a sync that stops halfway may make the next sync write one more line for the same change (`verified: true`); asagao writes a line twice rather than miss one. Tell `failed` lines apart by `attempts`, as a retry may really fail a second time. Writes sent at once, past the outbox (lines without `op`), are never written twice: count them apart from the example below. One that made what it names and then failed after (reading it back, say) is `sent`, with `note` `made_with_error`, as Asana has it.
+To count the changes sent, group the `sent` lines by `op` and `queued_at`: a sync that stops halfway may make the next sync write one more line for the same change (`verified: true`); asagao writes a line twice rather than miss one. Tell `failed` lines apart by `attempts`, as a retry may really fail a second time. Count writes sent at once, past the outbox (lines without `op`), apart from the example below. They are written once as a rule, but sending the same local project from two places at the same time may write its `made` line twice. One that made what it names and then failed after (reading it back, say) is `sent`, with `note` `made_with_error`, as Asana has it. When sending a local project, a creation whose result is not known (the connection was lost after the request left, say) is `failed`, with `note` `maybe_made`. Once a later look in Asana tells, one more line follows: `sent` (`verified: true`, `note` `made`) when it is found, or `failed` (`note` `not_made`) when it was looked for without being found and is created again.
 
 ```sh
 jq -s '[.[] | select(.event == "result" and .result == "sent" and .op)] | unique_by([.op, .queued_at]) | length' ~/.local/state/asagao/audit.jsonl

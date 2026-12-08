@@ -35,8 +35,13 @@ var (
 	tErrProjectNothing     = i18n.New("変えるものがありません: notes・owner・start_on・due_on・color・archived・add_members・remove_members のどれかを渡してください", "nothing to update: pass notes, owner, start_on, due_on, color, archived, add_members or remove_members")
 	tErrProjectFieldsSaved = i18n.New("フィールドは手元に保存して次の同期で送りますが、アーカイブ・メンバーには Asana が要り、つながりません: %w", "the fields were saved locally and will be sent on the next sync, but archiving / members need Asana, which cannot be reached: %w")
 	tErrProjectStepFailed  = i18n.New("%s は済みましたが、%s に失敗しました: %w", "%s was applied, but %s failed: %w")
-	tErrSyncNotLoggedIn    = i18n.New("同期できませんでした: Asana にログインしていません。ログインし直すよう利用者に伝えてください (ターミナルで動かす必要があります): %s", "sync failed: not logged in to Asana. Tell the user to log in again (they must run it in a terminal): %s")
-	tErrSyncStopped        = i18n.New("同期を止めました: %s", "sync stopped: %s")
+	// the steps of update_project that tErrProjectStepFailed names
+	tStepMembers        = i18n.New("メンバーの変更", "members")
+	tStepArchive        = i18n.New("アーカイブ", "archive")
+	tStepUnarchive      = i18n.New("アーカイブの解除", "unarchive")
+	tStepFields         = i18n.New("フィールドの変更 (送信待ち)", "fields (queued)")
+	tErrSyncNotLoggedIn = i18n.New("同期できませんでした: Asana にログインしていません。ログインし直すよう利用者に伝えてください (ターミナルで動かす必要があります): %s", "sync failed: not logged in to Asana. Tell the user to log in again (they must run it in a terminal): %s")
+	tErrSyncStopped     = i18n.New("同期を止めました: %s", "sync stopped: %s")
 )
 
 // Local-only data: sends and copies (desk.go, desk_github.go, desk_thread.go).
@@ -91,4 +96,45 @@ var (
 	tErrNotAsanaTask  = i18n.New(
 		"gid %s は Asana のタスクのものではありません: 手元の会話は Asana のタスクに付きます (手元だけのタスクのコメントは add_comment で足します)",
 		"gid %s is not an Asana task's: a local thread hangs on an Asana task (a local-only task's comments are added with add_comment)")
+)
+
+// `asagao mcp --allow-write` (Issue #188, allow.go): the values it refuses when the server
+// starts, and the refusal of a write it does not allow.
+var (
+	tErrAllowEmpty      = i18n.New("--allow-write %q: 空です。書き込みの道具の名前を書いてください", "--allow-write %q: empty; write the name of a write tool")
+	tErrAllowNotWrite   = i18n.New("--allow-write %q: 書き込みの道具ではありません。書ける道具: %s (%d 個)", "--allow-write %q: not a write tool. Write tools: %s (%d)")
+	tErrAllowRead       = i18n.New("--allow-write %q: 読み取りの道具です。読み取りの道具は許さなくても使えます", "--allow-write %q: a read tool; read tools can be used without being allowed")
+	tErrAllowSync       = i18n.New("--allow-write %q: sync (送るのと取り込むの) は許さなくても使えます", "--allow-write %q: sync (sending and fetching) can be used without being allowed")
+	tErrAllowGitHubOnly = i18n.New("--allow-write %q: GitHub の Item の欄 (gh:) を書けるのは custom_fields だけです",
+		"--allow-write %q: a GitHub item's field (gh:) can be given to custom_fields only")
+	tErrAllowUnknownArg = i18n.New("--allow-write %q: update_task に %q という引数はありません。指定できる引数: %s",
+		"--allow-write %q: update_task has no argument %q. Arguments that can be given: %s")
+	tErrAllowNoFields = i18n.New(`--allow-write %q: "=" の後ろ (欄の名前) を書けるのは custom_fields と append_custom_fields だけです`,
+		`--allow-write %q: only custom_fields and append_custom_fields take field names after "="`)
+	tErrAllowArgsUpdateOnly = i18n.New("--allow-write %q: 引数で絞れるのは update_task だけです。%s は道具ごと許してください (--allow-write %s)",
+		"--allow-write %q: only update_task can be narrowed to arguments; allow %s whole (--allow-write %s)")
+	tErrAllowAlways = i18n.New("--allow-write %q: gid・dry_run・confirm は update_task を許せばいつも使えます。変える引数を書いてください",
+		"--allow-write %q: gid, dry_run and confirm can always be used once update_task is allowed; write an argument that changes something")
+	tErrAllowEmptyArg       = i18n.New(`--allow-write %q: ":" の後ろが空です`, `--allow-write %q: nothing after ":"`)
+	tErrAllowEmptyFields    = i18n.New(`--allow-write %q: "=" の後ろが空です`, `--allow-write %q: nothing after "="`)
+	tErrAllowEmptyField     = i18n.New("--allow-write %q: 空の欄の名前があります", "--allow-write %q: a field name is empty")
+	tErrAllowSeparatorAlone = i18n.New("--allow-write %q: append_separator は append_custom_fields を許したときだけ使えます。append_custom_fields も書いてください",
+		"--allow-write %q: append_separator works only with append_custom_fields; allow append_custom_fields too")
+	tErrAllowMissingAlone = i18n.New("--allow-write %q: add_missing_options は custom_fields を許したときだけ使えます。custom_fields も書いてください",
+		"--allow-write %q: add_missing_options works only with custom_fields; allow custom_fields too")
+	tErrWriteNotAllowed = i18n.New(
+		"この MCP サーバーでは %s を使えません。起動の引数 --allow-write で許されているのは %s だけです。何も書いていません。この変更が要るなら、利用者に頼んでください。",
+		"%s is not allowed on this server: it was started with --allow-write, which allows %s only. Nothing was written. Ask the user if this change is needed.")
+	tErrArgsNotAllowed = i18n.NewN(
+		"%s: この MCP サーバーでは %s を使えません (--allow-write で許されているのは %s)。何も書いていません。",
+		"%s: %s is not allowed on this server (--allow-write allows %s). Nothing was written.",
+		"%s: %s are not allowed on this server (--allow-write allows %s). Nothing was written.")
+	tErrFieldNotAllowed = i18n.New(
+		"%s: この MCP サーバーでは欄 %s (%s) に書けません (--allow-write で許されているのは %s)。何も書いていません。",
+		"%s: the custom field %s (%s) is not allowed on this server (--allow-write allows %s). Nothing was written.")
+	tAllowNone = i18n.New("なし", "none")
+	// how Summary joins the tools, update_task's arguments and their fields
+	tAllowListSep  = i18n.New("、", ", ")
+	tAllowArgSep   = i18n.New("、", "; ")
+	tAllowFieldSep = i18n.New("・", ", ")
 )

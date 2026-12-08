@@ -202,7 +202,7 @@ func (s *Store) DeleteSectionLocal(ctx context.Context, sectionGID string, now t
 			return err
 		}
 		if tasks > 0 {
-			return i18n.Errorf(tSectionHasTasks, name, tasks, ErrSectionNotEmpty)
+			return i18n.ErrorfN(tSectionHasTasks, tasks, name, tasks, ErrSectionNotEmpty)
 		}
 		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM sections WHERE project_gid = ?", projectGID).Scan(&sections); err != nil {
 			return err

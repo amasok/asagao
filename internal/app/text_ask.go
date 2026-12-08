@@ -21,7 +21,7 @@ var (
 	tAskNone        = i18n.New("なし", "none")
 	tAskUnknown     = i18n.New("(不明)", "(unknown)")
 	tAskComments    = i18n.New("### コメント (古い順、%d 件)\n", "### Comments (oldest first, %d)\n")
-	tAskOmitted     = i18n.New("(古いコメント %d 件を省きました)\n", "(%d older comments left out)\n")
+	tAskOmitted     = i18n.New("(古いコメント %d 件を省きました)\n", "(older comments left out: %d)\n")
 	tAskDescCut     = i18n.New("\n(説明を途中で切りました)", "\n(the description was cut)")
 	tAskSectionCut  = i18n.New("\n(タスクの内容が大きいので、途中で切りました)\n", "\n(the task is too large: cut here)\n")
 	tAskName        = i18n.New("名前: %s / gid: %s", "Name: %s / gid: %s")

@@ -32,7 +32,7 @@ var (
 	tGroupByProject      = i18n.New("--group-by は --project と一緒に指定してください", "--group-by goes with --project")
 	tGroupByPlace        = i18n.New("--group-by は Asana のプロジェクトと GitHub の Project だけで使えます（手元のプロジェクトには使えません）", "--group-by works on Asana projects and GitHub Projects only (not on a local project)")
 	tRedactGroupBy       = i18n.New("--redact と --group-by assignee は一緒に使えません（グループの名前が人の名前になるため）", "--redact and --group-by assignee cannot be used together (the groups would be named after people)")
-	tGroupLimit          = i18n.New("注意: --limit の %d 件だけを分けています（グループとその件数は一部です）", "note: only the %d tasks of --limit are grouped (the groups and their counts are partial)")
+	tGroupLimit          = i18n.NewN("注意: --limit の %d 件だけを分けています（グループとその件数は一部です）", "note: only the %d task of --limit is grouped (the groups and their counts are partial)", "note: only the %d tasks of --limit are grouped (the groups and their counts are partial)")
 	tRemoteFailed        = i18n.New("（Asana では探せませんでした: %v。ローカルの結果だけです）", "(could not search Asana: %v; local results only)")
 	tRemoteByName        = i18n.NewN("（Asana で %d 件見つかりました。このワークスペースのプランでは検索 API を使えないため、タスク名の先頭で探しました）",
 		"(found %d in Asana; this workspace's plan has no search API, so the start of task names was searched)",
@@ -48,7 +48,7 @@ var (
 var (
 	tAsanaUnreachable  = i18n.New("Asana に接続できません: %w", "Asana cannot be reached: %w")
 	tOfflineFlag       = i18n.New("--offline のため Asana に問い合わせていません", "Asana was not asked, as --offline was given")
-	tProjectFetched    = i18n.New("（このプロジェクトのタスクを Asana から取得しました: タスク %d 件 / リクエスト %d 回）", "(fetched this project's tasks from Asana: %d tasks / %d requests)")
+	tProjectFetched    = i18n.New("（このプロジェクトのタスクを Asana から取得しました: タスク %d 件 / リクエスト %d 回）", "(fetched this project's tasks from Asana: tasks: %d, requests: %d)")
 	tProjectTasks      = i18n.New("このプロジェクトのタスク", "This project's tasks")
 	tProjectDoneTasks  = i18n.New("このプロジェクトの完了済みのタスク", "This project's completed tasks")
 	tNotFetchedYetErr  = i18n.New("（%sはまだ取得していません: %v。次の同期で取得します）", "(%s are not fetched yet: %v. The next sync fetches them)")

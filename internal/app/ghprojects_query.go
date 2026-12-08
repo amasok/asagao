@@ -464,6 +464,27 @@ func iterationEnd(it ghmodel.Iteration) string {
 	return start.AddDate(0, 0, it.Days-1).Format(time.DateOnly)
 }
 
+// KnownFields are the custom fields the cache knows: Asana's (local-only tasks use them
+// too) and those of the GitHub Projects of the settings (Issue #188: the fields asagao mcp
+// --allow-write names are looked up among them).
+func (q Query) KnownFields(ctx context.Context) (asana, github []readmodel.FieldName, err error) {
+	if asana, err = q.CustomFieldNames(ctx); err != nil {
+		return nil, nil, err
+	}
+	if specs := q.githubSpecs(); len(specs) > 0 {
+		rows, err := q.GitHub.GitHubProjectRows(ctx, specs)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, p := range rows {
+			for _, f := range p.Fields {
+				github = append(github, readmodel.FieldName{GID: f.ID, Name: f.Name})
+			}
+		}
+	}
+	return asana, github, nil
+}
+
 // GitHubProjects are GitHub's Projects of the settings kept, as projects (Place
 // gid.PlaceGitHub), in the settings' order: one not fetched says why (GitHub.Missing).
 func (q Query) GitHubProjects(ctx context.Context) ([]readmodel.ProjectView, error) {

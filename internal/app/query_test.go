@@ -28,25 +28,26 @@ func (f *fakeQueryStore) GitHubStatus(context.Context, []string) (*readmodel.Pro
 }
 
 var (
-	qTasks   = []readmodel.TaskSummary{{GID: "t1"}}
-	qFilter  = readmodel.TaskFilter{ProjectGID: "p1"}
-	qDetail  = &readmodel.TaskDetail{Notes: "n"}
-	qByGID   = map[string]readmodel.TaskSummary{"t1": {GID: "t1"}}
-	qUsers   = []readmodel.UserRef{{GID: "u1"}}
-	qAtt     = &readmodel.AttachmentView{GID: "a1"}
-	qRefs    = []model.Ref{{GID: "g1", Name: "急ぎ"}}
-	qTags    = []readmodel.TagCount{{GID: "g1"}}
-	qOptions = []readmodel.FieldOption{{FieldGID: "f1"}}
-	qField   = readmodel.CustomFieldView{GID: "f1"}
-	qProjs   = []readmodel.ProjectView{{GID: "p1"}}
-	qStatus  = []readmodel.StatusUpdateView{{GID: "s1"}}
-	qOver    = &readmodel.ProjectOverview{GID: "p1"}
-	qTeams   = []readmodel.TeamView{{GID: "tm1", Name: "開発"}}
-	qInbox   = readmodel.InboxState{Status: readmodel.InboxOK}
-	qNotes   = []readmodel.Notification{{GID: "n1"}}
-	qStats   = readmodel.Stats{Tasks: 3}
-	qOps     = []outbox.Op{{ID: 1}}
-	qDiscard = []readmodel.Discard{{ID: 2}}
+	qTasks      = []readmodel.TaskSummary{{GID: "t1"}}
+	qFilter     = readmodel.TaskFilter{ProjectGID: "p1"}
+	qDetail     = &readmodel.TaskDetail{Notes: "n"}
+	qByGID      = map[string]readmodel.TaskSummary{"t1": {GID: "t1"}}
+	qUsers      = []readmodel.UserRef{{GID: "u1"}}
+	qAtt        = &readmodel.AttachmentView{GID: "a1"}
+	qRefs       = []model.Ref{{GID: "g1", Name: "急ぎ"}}
+	qTags       = []readmodel.TagCount{{GID: "g1"}}
+	qOptions    = []readmodel.FieldOption{{FieldGID: "f1"}}
+	qFieldNames = []readmodel.FieldName{{GID: "f1", Name: "PR"}}
+	qField      = readmodel.CustomFieldView{GID: "f1"}
+	qProjs      = []readmodel.ProjectView{{GID: "p1"}}
+	qStatus     = []readmodel.StatusUpdateView{{GID: "s1"}}
+	qOver       = &readmodel.ProjectOverview{GID: "p1"}
+	qTeams      = []readmodel.TeamView{{GID: "tm1", Name: "開発"}}
+	qInbox      = readmodel.InboxState{Status: readmodel.InboxOK}
+	qNotes      = []readmodel.Notification{{GID: "n1"}}
+	qStats      = readmodel.Stats{Tasks: 3}
+	qOps        = []outbox.Op{{ID: 1}}
+	qDiscard    = []readmodel.Discard{{ID: 2}}
 )
 
 func (f *fakeQueryStore) ListTasks(_ context.Context, fl readmodel.TaskFilter) ([]readmodel.TaskSummary, error) {
@@ -92,6 +93,10 @@ func (f *fakeQueryStore) ListTags(context.Context) ([]readmodel.TagCount, error)
 func (f *fakeQueryStore) ListFieldOptions(context.Context) ([]readmodel.FieldOption, error) {
 	f.rec("ListFieldOptions")
 	return qOptions, f.err
+}
+func (f *fakeQueryStore) CustomFieldNames(context.Context) ([]readmodel.FieldName, error) {
+	f.rec("CustomFieldNames")
+	return qFieldNames, f.err
 }
 func (f *fakeQueryStore) ResolveCustomField(_ context.Context, taskGID, arg string) (readmodel.CustomFieldView, error) {
 	f.rec("ResolveCustomField", taskGID, arg)
@@ -217,6 +222,7 @@ func TestQueryCallsTheStore(t *testing.T) {
 		{"RealGID", func(q Query) ([]any, error) { v, err := q.RealGID(ctx, "local:1"); return []any{v}, err }, []any{"local:1"}, []any{"real"}},
 		{"ListTags", func(q Query) ([]any, error) { v, err := q.ListTags(ctx); return []any{v}, err }, nil, []any{qTags}},
 		{"ListFieldOptions", func(q Query) ([]any, error) { v, err := q.ListFieldOptions(ctx); return []any{v}, err }, nil, []any{qOptions}},
+		{"CustomFieldNames", func(q Query) ([]any, error) { v, err := q.CustomFieldNames(ctx); return []any{v}, err }, nil, []any{qFieldNames}},
 		{"ResolveCustomField", func(q Query) ([]any, error) {
 			v, err := q.ResolveCustomField(ctx, "t1", "優先度")
 			return []any{v}, err
