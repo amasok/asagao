@@ -186,7 +186,7 @@ func TestTimeEditDeleteOffline(t *testing.T) {
 	if ops := cliOps(t, path); len(ops) != 0 {
 		t.Errorf("ops %v", opKinds(ops))
 	}
-	if _, err := runCLI(t, "time", "add", "t1", "abc"); err == nil || !strings.Contains(err.Error(), "時間:") {
+	if _, err := runCLI(t, "time", "add", "t1", "abc"); err == nil || !strings.HasPrefix(err.Error(), "時間は 90 / 90m") {
 		t.Errorf("bad duration: %v", err)
 	}
 	if _, err := runCLI(t, "time", "add", "t1", "1h", "--date", "someday"); err == nil || !strings.Contains(err.Error(), "--date") {
