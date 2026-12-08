@@ -118,7 +118,7 @@ Only files it wrote before (0600) are overwritten. It writes even with --read-on
 				}
 				fmt.Fprintln(cmd.ErrOrStderr(), tMCPUnknownFields.F(a.lang, strings.Join(quoted, ", ")))
 			}
-			return s.New().Run(ctx, &mcp.StdioTransport{})
+			return s.New(ctx).Run(ctx, &mcp.StdioTransport{})
 		},
 	}
 	cmd.Flags().StringVar(&outDir, "out-dir", "", "Folder that out of list_tasks and get_task writes to (a folder only for this; without it, out cannot be used)")

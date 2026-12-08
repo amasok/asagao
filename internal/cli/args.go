@@ -43,6 +43,11 @@ func (a *app) guardCommands(root *cobra.Command) {
 }
 
 func (a *app) guardCommand(cmd *cobra.Command) {
+	if !cmd.HasSubCommands() && cmd.Args == nil {
+		// A command that says nothing of its arguments took any (`asagao mcp foo` ran the
+		// server, Issue #220): one that takes some says so (cobra.ArbitraryArgs and the like).
+		cmd.Args = cobra.NoArgs
+	}
 	switch {
 	case cmd.HasSubCommands() && !cmd.Runnable():
 		if cmd.Annotations == nil {
@@ -72,6 +77,21 @@ func (a *app) guardCommand(cmd *cobra.Command) {
 		a.guardCommand(c)
 	}
 }
+
+// addCompletion adds cobra's completion command now, not when root runs, so that
+// guardCommands guards it too: `asagao completion lst` printed the help and succeeded
+// (Issue #220). Its scripts are written where root writes when they run (cobra keeps the
+// writer it is given when it makes the command: a later SetOut would not be followed).
+func addCompletion(root *cobra.Command) {
+	root.SetOut(laterOut{root})
+	root.InitDefaultCompletionCmd()
+	root.SetOut(nil) // (newRoot sets none: the caller's SetOut, or the standard output)
+}
+
+// laterOut writes to root's output as root has it at the time of the write.
+type laterOut struct{ root *cobra.Command }
+
+func (w laterOut) Write(p []byte) (int, error) { return w.root.OutOrStdout().Write(p) }
 
 // unknownSubcommand refuses any argument of a command that only groups others, as cobra's
 // root does: `unknown command "lst" for "asagao task"` and the names like it.

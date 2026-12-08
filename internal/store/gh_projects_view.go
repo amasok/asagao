@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/amasok/asagao/internal/domain/oneline"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
@@ -15,6 +16,10 @@ import (
 // The Projects (v2) and their items as the reads show them (Issue #105, design 5 章): only
 // those of the specs asked for (the settings as the reading process last read them), so a
 // project taken out of the settings is not shown before the next sync removes it.
+//
+// Their titles, names and values are shown on one line (a title with a line break would
+// make a line of its own in a list, that looks like asagao's): oneline.Fold makes each
+// line break and tab a space, keeping the other spaces (a value is matched as it is).
 
 // specsIn is "(?, ?, …)" for specs, with their values ("(”)" for none).
 func specsIn(specs []string) (string, []any) {
@@ -53,15 +58,15 @@ func (s *Store) GitHubProjectRows(ctx context.Context, specs []string) ([]readmo
 			return nil, err
 		}
 		_ = termsafe.Unmarshal([]byte(fields), &p.Fields)
-		p.Title = oneLine(p.Title)
+		p.Title = oneline.Fold(p.Title)
 		for i := range p.Fields {
 			f := &p.Fields[i]
-			f.Name = oneLine(f.Name)
+			f.Name = oneline.Fold(f.Name)
 			for j := range f.Options {
-				f.Options[j].Name = oneLine(f.Options[j].Name)
+				f.Options[j].Name = oneline.Fold(f.Options[j].Name)
 			}
 			for j := range f.Iterations {
-				f.Iterations[j].Title = oneLine(f.Iterations[j].Title)
+				f.Iterations[j].Title = oneline.Fold(f.Iterations[j].Title)
 			}
 		}
 		bySpec[p.Spec] = p
@@ -77,22 +82,6 @@ func (s *Store) GitHubProjectRows(ctx context.Context, specs []string) ([]readmo
 		}
 	}
 	return out, nil
-}
-
-// oneLine is s with its line breaks and tabs as spaces: the titles, names and values of
-// GitHub's Projects are shown on one line (a title with a line break would make a line of
-// its own in a list, that looks like asagao's). The termsafe driver keeps them.
-func oneLine(s string) string {
-	if !strings.ContainsAny(s, "\r\n\t\v\f  \u0085") {
-		return s
-	}
-	return strings.Map(func(r rune) rune {
-		switch r {
-		case '\r', '\n', '\t', '\v', '\f', ' ', ' ', '\u0085':
-			return ' '
-		}
-		return r
-	}, s)
 }
 
 const itemColumns = `i.id, i.project_id, i.position, i.type, i.content_id, i.repo, i.number, i.title, i.state, i.state_reason,
@@ -112,12 +101,12 @@ func scanItem(row scanner, r *readmodel.GitHubItemRow, extra ...any) error {
 	_ = termsafe.Unmarshal([]byte(assignees), &it.Assignees)
 	_ = termsafe.Unmarshal([]byte(labels), &it.Labels)
 	_ = termsafe.Unmarshal([]byte(values), &it.Values)
-	it.Title = oneLine(it.Title)
+	it.Title = oneline.Fold(it.Title)
 	for i := range it.Labels {
-		it.Labels[i].Name = oneLine(it.Labels[i].Name)
+		it.Labels[i].Name = oneline.Fold(it.Labels[i].Name)
 	}
 	for k, v := range it.Values {
-		v.Text = oneLine(v.Text)
+		v.Text = oneline.Fold(v.Text)
 		it.Values[k] = v
 	}
 	it.UpdatedAt, _ = time.Parse(time.RFC3339, updated)

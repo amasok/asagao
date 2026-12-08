@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"context"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -8,8 +9,9 @@ import (
 	"github.com/amasok/asagao/internal/domain/desk"
 )
 
-// New builds the MCP server with all tools registered.
-func (s *Server) New() *mcp.Server {
+// New builds the MCP server with all tools registered. ctx is the server's: what the plan
+// of the workspaces offers is read under it, to leave out the tools it does not.
+func (s *Server) New(ctx context.Context) *mcp.Server {
 	if s.Now == nil {
 		s.Now = time.Now
 	}
@@ -106,10 +108,13 @@ func (s *Server) New() *mcp.Server {
 
 	s.addPullReviewTools(srv)
 	s.addInboxTools(srv)
-	s.addGoalTools(srv)
+	s.addGoalTools(ctx, srv)
 	s.addSearchTools(srv)
 	s.addAgentTools(srv)
-	s.addTimeTrackingTools(srv)
+	timeTracking := s.timeTracking().Available(ctx) // (once, for the reads and the writes)
+	if timeTracking {
+		s.addTimeTrackingTools(srv)
+	}
 	s.addTemplateReadTools(srv)
 
 	if !s.ReadOnly {
@@ -146,9 +151,11 @@ func (s *Server) New() *mcp.Server {
 		s.addTaskOpTools(srv, write)
 		addTool(s, srv, &mcp.Tool{Name: "rename_section", Annotations: write(false),
 			Description: "Rename a section (a list/column) of a project."}, s.renameSection)
-		s.addSectionTagTools(srv, write)
+		s.addSectionTagTools(ctx, srv, write)
 		s.addFieldTools(srv, write)
-		s.addTimeTrackingWriteTools(srv, write)
+		if timeTracking {
+			s.addTimeTrackingWriteTools(srv, write)
+		}
 		addTool(s, srv, &mcp.Tool{Name: "duplicate_task", Annotations: write(false),
 			Description: "Duplicate a task (with its description, assignee, dates, projects, tags, subtasks, attachments and followers)."}, s.duplicateTask)
 		addTool(s, srv, &mcp.Tool{Name: "upload_attachment", Annotations: write(true),
