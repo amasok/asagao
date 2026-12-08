@@ -67,16 +67,17 @@ func TestResetCommand(t *testing.T) {
 	_ = st.Close()
 
 	out, err := runCLI(t, "reset")
-	if err == nil || !strings.Contains(err.Error(), "1 件") || !strings.Contains(err.Error(), "--force") {
-		t.Fatalf("reset without --force: %v\n%s", err, out)
+	if err == nil || !strings.Contains(err.Error(), "1 件") || !strings.Contains(err.Error(), "--yes") ||
+		strings.Contains(err.Error(), "--force") {
+		t.Fatalf("reset without --yes should ask for --yes: %v\n%s", err, out)
 	}
 	if files, _ := os.ReadDir(backupDir()); len(files) != 0 {
-		t.Fatalf("no backup without --force: %v", files)
+		t.Fatalf("no backup without --yes: %v", files)
 	}
 
-	out, err = runCLI(t, "reset", "--force")
+	out, err = runCLI(t, "reset", "--yes")
 	if err != nil {
-		t.Fatalf("reset --force: %v", err)
+		t.Fatalf("reset --yes: %v", err)
 	}
 	files, _ := os.ReadDir(backupDir())
 	if len(files) != 1 || !strings.Contains(out, filepath.Join(backupDir(), files[0].Name())) {

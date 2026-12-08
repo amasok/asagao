@@ -33,8 +33,9 @@ func deleteSummary(l i18n.Lang, p readmodel.DeletePlan) string {
 func (a *app) taskRemoveCmd() *cobra.Command {
 	var yes bool
 	cmd := &cobra.Command{
-		Use:   "rm <gid>",
-		Short: "Delete a task (with its subtasks; confirm with --yes)",
+		Use:     "rm <gid>",
+		Aliases: []string{"delete"},
+		Short:   "Delete a task (with its subtasks; confirm with --yes)",
 		Long: "Delete a task from Asana with its subtasks. It stays in Asana's trash for a while.\n" +
 			"Until it is sent, the task is only hidden from the lists, and `asagao outbox discard` undoes it.\n" +
 			"A task not sent to Asana yet is deleted at once.\n\n" +

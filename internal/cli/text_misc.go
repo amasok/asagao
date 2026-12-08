@@ -17,10 +17,10 @@ var (
 var (
 	tResetUnsent = i18n.New("Asana に送っていない変更が %d 件あり、初期化すると消えます。"+
 		"消した変更の内容は、初期化の後も `asagao outbox discarded` で確認できます（JSON ファイルにも自動でバックアップします）。"+
-		"今の内容は `asagao outbox list` で見られます。よろしければ --force を付けて実行してください",
+		"今の内容は `asagao outbox list` で見られます。よろしければ --yes を付けて実行してください",
 		"Changes not sent to Asana yet: %d. A reset deletes them. "+
 			"What was deleted can still be seen with `asagao outbox discarded` after the reset (it is also backed up to a JSON file automatically). "+
-			"See them now with `asagao outbox list`. Run it with --force to go ahead")
+			"See them now with `asagao outbox list`. Run it with --yes to go ahead")
 	tResetBusy     = i18n.New("別の asagao が同期・送信中のため初期化できません。終わってからやり直してください", "another asagao is syncing or sending, so it cannot be reset; try again when it is done")
 	tResetDone     = i18n.New("ローカルのデータを初期化しました。次の `asagao sync` で、ログイン中のアカウントのデータを取り込みます", "Reset the local data. The next `asagao sync` brings in the data of the logged-in account")
 	tResetBackup   = i18n.New("消す前に、未送信の変更 %d 件と破棄した変更の記録を書き出しました: %s", "Before deleting, wrote out the unsent changes (%d) and the record of discarded changes: %s")

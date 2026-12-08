@@ -108,7 +108,7 @@ func (a *app) sectionRmCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&project, "project", "", "Project (gid or name)")
-	cmd.Flags().BoolVar(&yes, "yes", false, "Delete without asking")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Delete without asking")
 	_ = cmd.MarkFlagRequired("project")
 	return a.addDryRunFlag(cmd)
 }
@@ -224,7 +224,7 @@ func (a *app) tagRmCmd() *cobra.Command {
 			return a.reportWrite(cmd, st, writeResult{}, tTagDeleted.N(a.lang, t.Total, t.Name, t.Total))
 		},
 	}
-	cmd.Flags().BoolVar(&yes, "yes", false, "Delete without asking")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Delete without asking")
 	return a.addDryRunFlag(cmd)
 }
 
