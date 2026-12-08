@@ -15,7 +15,7 @@ import (
 // once it refused them with a 402 the tools are not offered.
 
 type TimeEntriesInput struct {
-	Task string `json:"task" jsonschema:"task gid"`
+	Task string `json:"task" jsonschema:"the task's gid (same as gid in get_task)"`
 }
 
 type TimeEntriesOutput struct {
@@ -24,7 +24,7 @@ type TimeEntriesOutput struct {
 }
 
 type AddTimeEntryInput struct {
-	Task     string `json:"task" jsonschema:"task gid"`
+	Task     string `json:"task" jsonschema:"the task's gid (same as gid in get_task)"`
 	Duration string `json:"duration" jsonschema:"time worked: minutes (90) or 1h30m / 1.5h / 1:30; at most 24h"`
 	Date     string `json:"date,omitempty" jsonschema:"day it was worked: YYYY-MM-DD, today, yesterday or -Nd (default today)"`
 }

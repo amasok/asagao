@@ -117,7 +117,7 @@ func (v confirm) matches(digest string) bool {
 }
 
 type SendToGitHubInput struct {
-	GID       string `json:"gid" jsonschema:"the local-only (desk:) task to send"`
+	GID       string `json:"gid" jsonschema:"the task's gid (same as gid in get_task): the local-only (desk:) task to send"`
 	Project   string `json:"project" jsonschema:"the GitHub project (owner/number, gh:PVT_… or its title) among the projects synced; only GitHub is looked at"`
 	IssueRepo string `json:"issue_repo,omitempty" jsonschema:"make it an issue of this repository (owner/name, one of the settings' [github] repos); omit for a draft"`
 	Status    string `json:"status,omitempty" jsonschema:"the name of an option of the project's Status field"`
