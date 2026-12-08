@@ -267,15 +267,15 @@ func TestAllowWriteRefusesByName(t *testing.T) {
 		t.Fatal("Delete_Task was called")
 	}
 
-	// update_task narrowed to arguments is listed but, until they are checked (stage 2),
-	// refused whole, even with the argument allowed, on a local-only task and as a dry run
+	// update_task narrowed to arguments refuses those not allowed (stage 2), on a local-only
+	// task and as a dry run too
 	for _, args := range []map[string]any{
-		{"gid": "1002", "due_on": "2026-11-12"},
 		{"gid": "1002", "name": "x"},
 		{"gid": "desk:nothing", "name": "x"},
 		{"gid": "1002", "custom_fields": map[string]any{"x": "y"}, "dry_run": true},
+		{"gid": "1002", "due_on": "2026-11-12", "completed": true},
 	} {
-		wantError(t, cs, "update_task", args, "update_task is not allowed")
+		wantError(t, cs, "update_task", args, "are not allowed on this server")
 	}
 	if after, _, _, _ := st.OutboxCounts(ctx); after != before {
 		t.Fatalf("narrowed update_task: outbox %d -> %d", before, after)

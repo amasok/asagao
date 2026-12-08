@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -38,6 +39,13 @@ func (w *callWindow) takeN(now time.Time, limit, n int) bool {
 		w.calls = append(w.calls, now)
 	}
 	return true
+}
+
+// giveBackN forgets n calls takeN recorded at at.
+func (w *callWindow) giveBackN(at time.Time, n int) {
+	for range n {
+		w.giveBack(at)
+	}
 }
 
 // updateGitHubItem is update_task on a GitHub project item (Issue #106): its fields only,
@@ -78,7 +86,14 @@ func (s *Server) updateGitHubItem(ctx context.Context, in UpdateTaskInput) (*mcp
 	if by == "" {
 		by = desk.ByMCP
 	}
-	q, err := s.usecases(ctx).GitHubFields(func() time.Time { return now }, by).Set(ctx, changes)
+	fields := s.usecases(ctx).GitHubFields(func() time.Time { return now }, by)
+	fields.Allow = s.AllowWrite.githubAllow() // --allow-write: "gh:" fields only (Issue #188)
+	q, err := fields.Set(ctx, changes)
+	if na := (*WriteNotAllowedError)(nil); errors.As(err, &na) {
+		// a refused call does not use up the hour's writes the allowed ones need
+		s.githubFieldWrites.giveBackN(now, len(changes))
+		return nil, WriteOutput{}, na
+	}
 	if err != nil {
 		return nil, WriteOutput{}, fmt.Errorf("custom_fields: %w", err)
 	}

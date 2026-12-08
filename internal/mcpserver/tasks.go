@@ -435,7 +435,7 @@ func (s *Server) updateDeskTask(ctx context.Context, in UpdateTaskInput) (*mcp.C
 	// The local values of the custom fields of where it is placed in Asana (Issue #151 段 3),
 	// resolved before anything is written.
 	relations := s.relations(s.usecases(ctx), s.Now)
-	fields, err := resolveFieldValues(ctx, relations, in)
+	fields, err := resolveFieldValues(ctx, relations, in, s.AllowWrite)
 	if err != nil {
 		return nil, WriteOutput{}, deskError(err) // "custom_fields: …", "append_custom_fields: …"
 	}
@@ -556,7 +556,7 @@ func (s *Server) updateTask(ctx context.Context, _ *mcp.CallToolRequest, in Upda
 		return nil, WriteOutput{}, err
 	}
 	// Resolve every custom field value before changing anything.
-	fields, err := resolveFieldValues(ctx, relations, in)
+	fields, err := resolveFieldValues(ctx, relations, in, s.AllowWrite)
 	if err != nil {
 		return nil, WriteOutput{}, err // "custom_fields: …", "append_custom_fields: …"
 	}

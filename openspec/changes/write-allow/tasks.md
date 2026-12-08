@@ -13,10 +13,10 @@
 
 ## 2. `update_task` の引数と欄
 
-- [ ] 2.1 `internal/mcpserver/allow.go`: `(*WriteAllow).checkUpdateArgs(in UpdateTaskInput) error` (ゼロでない欄を反射で集める。`gid`・`dry_run`・`confirm` はいつも、`append_separator` は `append_custom_fields` を許せば)、`checkFields(arg string, fields []allowField) error` (解決した gid と名前で比べる)
-- [ ] 2.2 `internal/mcpserver/tasks.go` の `updateTask`: 最初 (手元・GitHub・Asana に分かれる前) で `checkUpdateArgs`。`update_task` の説明に 1 文 (`register.go`)
-- [ ] 2.3 欄を比べる (design.md 3.3): Asana と手元は `internal/mcpserver/fieldconfirm.go` の `resolveFieldValues` の中 (解決の後、返す前)。GitHub は `internal/app/ghfields.go` の `GitHubFields` に `Allow func(fieldID, fieldName string) error` を足し、`Set` で全件を `fieldWrite` (`pick`) してから積む前に確かめる。`internal/mcpserver/ghfields.go` の `updateGitHubItem` は `gh:` の許可から `Allow` を作って渡し、欄で断ったら `githubFieldWrites` の回数を戻す
-- [ ] 2.4 テスト (design.md 11 章の `update_task`・欄。3 つの道と、`dry_run`・`confirm`・札なし。記録の `not_allowed`)
+- [x] 2.1 `internal/mcpserver/allow.go`: `(*WriteAllow).checkUpdateArgs(in UpdateTaskInput) error` (ゼロでない欄を反射で集める。`gid`・`dry_run`・`confirm` はいつも、`append_separator` は `append_custom_fields` を許せば)、`checkFields(arg string, fields []allowField) error` (解決した gid と名前で比べる)
+- [x] 2.2 `internal/mcpserver/tasks.go` の `updateTask`: 最初 (手元・GitHub・Asana に分かれる前) で `checkUpdateArgs`。`update_task` の説明に 1 文 (`register.go`)
+- [x] 2.3 欄を比べる (design.md 3.3): Asana と手元は `internal/mcpserver/fieldconfirm.go` の `resolveFieldValues` の中 (解決の後、返す前)。GitHub は `internal/app/ghfields.go` の `GitHubFields` に `Allow func(fieldID, fieldName string) error` を足し、`Set` で全件を `fieldWrite` (`pick`) してから積む前に確かめる。`internal/mcpserver/ghfields.go` の `updateGitHubItem` は `gh:` の許可から `Allow` を作って渡し、欄で断ったら `githubFieldWrites` の回数を戻す
+- [x] 2.4 テスト (design.md 11 章の `update_task`・欄。3 つの道と、`dry_run`・`confirm`・札なし。記録の `not_allowed`)
 
 ## 3. 文書
 

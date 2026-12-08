@@ -79,8 +79,11 @@ func appendSeparator(in UpdateTaskInput) (string, error) {
 }
 
 // resolveFieldValues resolves custom_fields and append_custom_fields, writing nothing, and
-// refuses a field in both.
-func resolveFieldValues(ctx context.Context, relations *app.Relations, in UpdateTaskInput) ([]app.FieldValue, error) {
+// refuses a field in both, or one allow does not allow (--allow-write, Issue #188): the
+// fields resolved are compared, before a dry run is planned or anything is written. Every
+// way of update_task with fields (an Asana or local-only task; a dry run, a confirm or
+// none) comes here.
+func resolveFieldValues(ctx context.Context, relations *app.Relations, in UpdateTaskInput, allow *WriteAllow) ([]app.FieldValue, error) {
 	fields, err := relations.ResolveFieldsAdding(ctx, in.GID, in.CustomFields, in.AddMissingOptions)
 	if err != nil {
 		return nil, err // "custom_fields: …"
@@ -92,6 +95,9 @@ func resolveFieldValues(ctx context.Context, relations *app.Relations, in Update
 	adds, err := relations.ResolveAppends(ctx, in.GID, sep, in.AppendCustomFields)
 	if err != nil {
 		return nil, err // "append_custom_fields: …"
+	}
+	if err := allow.fieldValuesAllowed(fields, adds); err != nil {
+		return nil, err
 	}
 	fields = append(fields, adds...)
 	if err := app.CheckFieldsOnce(fields); err != nil {
@@ -108,7 +114,7 @@ func resolveFieldValues(ctx context.Context, relations *app.Relations, in Update
 // fieldDryRunOrConfirm is update_task's dry_run, or its write with confirm, of in's custom
 // fields (fieldCall said it is one).
 func (s *Server) fieldDryRunOrConfirm(ctx context.Context, relations *app.Relations, in UpdateTaskInput, localOnly bool) (WriteOutput, error) {
-	fields, err := resolveFieldValues(ctx, relations, in)
+	fields, err := resolveFieldValues(ctx, relations, in, s.AllowWrite)
 	if err != nil {
 		return WriteOutput{}, err
 	}

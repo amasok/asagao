@@ -255,21 +255,27 @@ func (a *WriteAllow) Summary(l i18n.Lang) string {
 func (a *WriteAllow) argsSummary(l i18n.Lang) string {
 	var parts []string
 	for _, arg := range updateTaskArgs() {
-		f := a.args[arg]
-		if f == nil {
-			continue
+		if a.args[arg] != nil {
+			parts = append(parts, a.argSummary(l, arg))
 		}
-		if f.any || len(f.fields) == 0 {
-			parts = append(parts, arg)
-			continue
-		}
-		names := make([]string, len(f.fields))
-		for i, n := range f.fields {
-			names[i] = strconv.Quote(termsafe.String(n))
-		}
-		parts = append(parts, arg+": "+strings.Join(names, tAllowFieldSep.In(l)))
 	}
 	return strings.Join(parts, tAllowArgSep.In(l))
+}
+
+// argSummary is update_task's argument arg as allowed, with its fields; none: not allowed.
+func (a *WriteAllow) argSummary(l i18n.Lang, arg string) string {
+	f := a.args[arg]
+	if f == nil {
+		return tAllowNone.In(l)
+	}
+	if f.any || len(f.fields) == 0 {
+		return arg
+	}
+	names := make([]string, len(f.fields))
+	for i, n := range f.fields {
+		names[i] = strconv.Quote(termsafe.String(n))
+	}
+	return arg + ": " + strings.Join(names, tAllowFieldSep.In(l))
 }
 
 // fieldNames are the fields a names (with "gh:" for GitHub items' fields), each once, in
@@ -320,29 +326,139 @@ func (s *Server) UnknownAllowedFields(ctx context.Context) ([]string, error) {
 }
 
 // WriteNotAllowedError is a write --allow-write does not allow (design.md 4): nothing was
-// written. It is app.ErrWriteNotAllowed (RefusalCode: not_allowed).
+// written. It is app.ErrWriteNotAllowed (RefusalCode: not_allowed). Args set: update_task's
+// arguments not allowed (4.2). Arg set: a field of that argument not allowed (4.3).
 type WriteNotAllowedError struct {
 	Tool  string
 	Allow *WriteAllow
+	Args  []string
+	// Arg is custom_fields or append_custom_fields; Field and FieldID the field resolved
+	// (its name comes from Asana or GitHub: made safe when written).
+	Arg, Field, FieldID string
 }
 
 func (e *WriteNotAllowedError) Error() string { return e.Localize(i18n.Default()) }
 
 // Localize writes the refusal in l.
 func (e *WriteNotAllowedError) Localize(l i18n.Lang) string {
+	switch {
+	case e.Arg != "":
+		return tErrFieldNotAllowed.F(l, e.Tool, strconv.Quote(termsafe.String(e.Field)), termsafe.String(e.FieldID),
+			e.Allow.argSummary(l, e.Arg))
+	case len(e.Args) > 0:
+		return tErrArgsNotAllowed.F(l, e.Tool, strings.Join(e.Args, tAllowListSep.In(l)), e.Allow.argsSummary(l))
+	}
 	return tErrWriteNotAllowed.F(l, e.Tool, e.Allow.Summary(l))
 }
 
 func (e *WriteNotAllowedError) Unwrap() error { return app.ErrWriteNotAllowed }
 
 // checkUpdateArgs refuses a call of update_task with an argument a does not allow
-// (design.md 3.2). Until its arguments and fields are checked (write-allow stage 2), an
-// update_task narrowed to some arguments is refused whole: closed, not open.
-func (a *WriteAllow) checkUpdateArgs(_ UpdateTaskInput) error {
+// (design.md 3.2), naming all of them. It looks at the decoded input (a key in another
+// case, or null, decodes as Go's JSON does), not the raw arguments: every argument that is
+// not its zero value counts. gid, dry_run and confirm come with any allowance of
+// update_task, append_separator with append_custom_fields.
+func (a *WriteAllow) checkUpdateArgs(in UpdateTaskInput) error {
 	if a == nil || a.tools["update_task"] {
 		return nil
 	}
-	return &WriteNotAllowedError{Tool: "update_task", Allow: a}
+	v := reflect.ValueOf(in)
+	t := v.Type()
+	var refused []string
+	for i := range t.NumField() {
+		name, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ",")
+		if name == "" || name == "-" || v.Field(i).IsZero() || slices.Contains(updateTaskAlways, name) {
+			continue
+		}
+		if a.args[name] != nil || name == "append_separator" && a.args["append_custom_fields"] != nil {
+			continue
+		}
+		refused = append(refused, name)
+	}
+	if len(refused) > 0 {
+		return &WriteNotAllowedError{Tool: "update_task", Allow: a, Args: refused}
+	}
+	return nil
+}
+
+// checkFields refuses a field of arg (custom_fields or append_custom_fields) that a does
+// not allow (design.md 3.3): fields are the fields as resolved (their gid and name), so a
+// gid, a part of a name or another case cannot name another field. github: the fields are
+// a GitHub item's, allowed by the names with "gh:" only. The first not allowed is the
+// error.
+func (a *WriteAllow) checkFields(arg string, github bool, fields []allowField) error {
+	if a == nil || a.tools["update_task"] {
+		return nil
+	}
+	for _, f := range fields {
+		if !a.allowsField(arg, github, f) {
+			return &WriteNotAllowedError{Tool: "update_task", Allow: a, Arg: arg, Field: f.Name, FieldID: f.GID}
+		}
+	}
+	return nil
+}
+
+// allowField is a field as resolved: its gid (a GitHub field's node id) and name.
+type allowField struct{ GID, Name string }
+
+// allowsField reports whether a allows arg to write f (a's update_task not allowed whole).
+func (a *WriteAllow) allowsField(arg string, github bool, f allowField) bool {
+	fa := a.args[arg]
+	if fa == nil {
+		return false
+	}
+	if fa.any {
+		return true
+	}
+	for _, n := range fa.fields {
+		gh, isGH := cutGH(n)
+		if isGH != github {
+			continue
+		}
+		if !isGH {
+			gh = strings.TrimSpace(n)
+		}
+		if f.GID != "" && f.GID == gh || strings.EqualFold(strings.TrimSpace(f.Name), gh) {
+			return true
+		}
+	}
+	return false
+}
+
+// githubAllow is what app.GitHubFields.Allow checks a GitHub item's field with (nil: a
+// allows every field).
+func (a *WriteAllow) githubAllow() func(fieldID, fieldName string) error {
+	if a == nil || a.tools["update_task"] {
+		return nil
+	}
+	return func(fieldID, fieldName string) error {
+		return a.checkFields("custom_fields", true, []allowField{{GID: fieldID, Name: fieldName}})
+	}
+}
+
+// fieldValuesAllowed checks the fields resolved for custom_fields (set) and
+// append_custom_fields (adds) of an Asana or local-only task.
+func (a *WriteAllow) fieldValuesAllowed(set, adds []app.FieldValue) error {
+	view := func(fs []app.FieldValue) []allowField {
+		out := make([]allowField, len(fs))
+		for i, f := range fs {
+			out[i] = allowField{GID: f.Field.GID, Name: f.Field.Name}
+		}
+		return out
+	}
+	if err := a.checkFields("custom_fields", false, view(set)); err != nil {
+		return err
+	}
+	return a.checkFields("append_custom_fields", false, view(adds))
+}
+
+// onThisServer is the sentence update_task's description ends with when a narrows it to
+// some arguments (design.md 3.5); none otherwise.
+func (a *WriteAllow) onThisServer() string {
+	if a == nil || a.tools["update_task"] || len(a.args) == 0 {
+		return ""
+	}
+	return " On this server only: " + a.argsSummary(i18n.En) + ". Other arguments are refused."
 }
 
 // refuseNotAllowed is the answer to a call of a write tool --allow-write does not allow
