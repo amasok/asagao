@@ -25,8 +25,8 @@ const appendLockPoll = 10 * time.Millisecond
 // as [audit] file; Issue #190, design-file.md 6.1). The file is made 0600 if it is not
 // there; the folder must be. It is written only when the name is not a symbolic link (the
 // folders on the way may be), and the open file is a regular file of the user's, that no
-// one else may read or write, with one name (a hard link's other name could be a file such
-// as a shell's settings, which would get the line). Writers of other processes are kept
+// one else may read or write, that is not executable (Issue #204), with one name (a hard
+// link's other name could be a file such as a shell's settings, which would get the line). Writers of other processes are kept
 // apart by flock (waited for AppendLockWait), and the line goes out in one write, synced.
 // line must not hold a newline. Nothing is ever truncated or removed.
 func AppendLine(path string, line []byte) (err error) {

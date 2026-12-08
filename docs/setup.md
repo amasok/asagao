@@ -159,7 +159,7 @@ text = "cut"   # 長い文（説明・コメント・本文）の書き方: cut�
 | `v` | 形の版（`1`） |
 | `ts` | 書いた時刻（手元の時刻、時差付き） |
 | `pid` | 書いたプロセス |
-| `by` | 入り口: `tui`・`cli`・`cli:agent`・`mcp:<クライアントの名前>`。送った結果の行は、送ったプロセスの入り口。CLI の `cli` と `cli:agent` は環境変数（`ASAGAO_ACTOR`・`CLAUDECODE` など）による自己申告で、証明ではありません（環境変数を外せば、AI でも `cli` になります） |
+| `by` | 入り口: `tui`・`cli`・`cli:agent`・`mcp:<クライアントの名前>`。送った結果の行は、送ったプロセスの入り口。CLI の `cli` と `cli:agent` は環境変数（`ASAGAO_ACTOR`・`CLAUDECODE` など）による自己申告で、証明ではありません（環境変数を外せば、AI でも `cli` になります）。MCP の `mcp:<名前>` も、クライアントが名乗る名前で、証明ではありません |
 | `tool` | MCP は道具の名前、CLI は命令の語（`task edit`）、TUI は変更の種類。同期で送った結果は `push`。outbox を通らずにすぐ送るもの（プロジェクトの作成・アーカイブ・メンバー・複製、テンプレート、手元のプロジェクトの送信）は `create_project` などの名前、`asagao api` は `api` |
 | `place` | `asana`・`github` |
 | `call` | 1 回の呼び出しの印（`queued`・`refused`）。1 回で何件も積んだ行をまとめる |

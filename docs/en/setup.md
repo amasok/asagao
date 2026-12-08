@@ -159,7 +159,7 @@ There are three kinds of lines (`event`).
 | `v` | The version of the form (`1`) |
 | `ts` | When it was written (local time, with the offset) |
 | `pid` | The process that wrote it |
-| `by` | The entry point: `tui`, `cli`, `cli:agent`, `mcp:<client name>`. A result line has the entry point of the process that sent it. The CLI's `cli` and `cli:agent` are what the environment variables (`ASAGAO_ACTOR`, `CLAUDECODE`, ...) claim, not a proof: an AI that unsets them is recorded as `cli` |
+| `by` | The entry point: `tui`, `cli`, `cli:agent`, `mcp:<client name>`. A result line has the entry point of the process that sent it. The CLI's `cli` and `cli:agent` are what the environment variables (`ASAGAO_ACTOR`, `CLAUDECODE`, ...) claim, not a proof: an AI that unsets them is recorded as `cli`. The MCP `mcp:<name>` is the name the client gives itself, not a proof either |
 | `tool` | The MCP tool's name, the CLI command's words (`task edit`), or the kind of change for the TUI. `push` for a result the sync sent. Writes sent at once, past the outbox (making, archiving, duplicating projects and their members, templates, sending a local-only project), have a name such as `create_project`; `asagao api` has `api` |
 | `place` | `asana` or `github` |
 | `call` | The mark of one call (`queued`, `refused`): the lines of one call that queued several changes |
