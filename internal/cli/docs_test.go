@@ -346,6 +346,9 @@ func docCode(content string) []docCodeLine {
 		trimmed := strings.TrimSpace(line)
 		if fence != "" {
 			if strings.HasPrefix(trimmed, fence) && strings.Trim(trimmed, "`~") == "" {
+				if cont != "" { // (a block whose last line ends in \)
+					out = append(out, docCodeLine{cont, contLine, false})
+				}
 				fence, cont = "", ""
 				continue
 			}
