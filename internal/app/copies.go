@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/capability"
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 // CopyStore is the part of the local cache that duplicating a task and attaching a file
@@ -15,6 +16,7 @@ type CopyStore interface {
 	UploadAttachmentLocal(ctx context.Context, taskGID, srcPath, cacheDir string, now time.Time) (string, error)
 	UploadAttachmentFileLocal(ctx context.Context, taskGID string, src *os.File, cacheDir string, now time.Time) (string, error)
 	DeleteAttachmentLocal(ctx context.Context, gid string, now time.Time) error
+	AttachmentOfTask(ctx context.Context, gid string) (readmodel.AttachmentView, string, error)
 }
 
 // Copies is the use cases that copy something into Asana: a duplicate of a task, and a
@@ -61,4 +63,10 @@ func (c *Copies) AttachFile(ctx context.Context, taskGID string, src *os.File) (
 // yet is just dropped). The errors are the store's, as they are.
 func (c *Copies) Detach(ctx context.Context, gid string) error {
 	return c.Store.DeleteAttachmentLocal(ctx, gid, c.Clock())
+}
+
+// PlanDetach is Detach without the delete (a dry run): the attachment gid and the gid of
+// its task, or the error Detach would return for one not in the cache. It writes nothing.
+func (c *Copies) PlanDetach(ctx context.Context, gid string) (readmodel.AttachmentView, string, error) {
+	return c.Store.AttachmentOfTask(ctx, gid)
 }

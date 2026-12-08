@@ -17,10 +17,10 @@
 
 ## 3. MCP の削除の dry_run
 
-- [ ] 3.1 app: `Tags.PlanDelete`・`Sections.PlanDelete`・`TimeTracking.PlanDelete`・`Copies.PlanDetach` (design.md 5.2)。セクションは `sectionBackend.checkDelete` (Asana: `ofSection`・空・最後、手元: `Desk.ready`・`writableSection`・空・最後) を本番と dry_run の両方で使う。store: 空・最後を読む部分を `DeleteSectionLocal`・`DeskDeleteSection` から分ける、添付と `parent_gid` を読む関数を足す
-- [ ] 3.2 mcpserver (`sections.go`・`timetracking.go`・`attachments.go`・`io.go`): 4 つの入力に `dry_run`、返事の型 (`WriteOutput` を埋め込み、`dry_run` の bool と対象。`DeleteInput` は `DeleteAttachmentInput` に名前を変えてよい)、説明 (design.md 5.1・5.5)
-- [ ] 3.3 mcpserver (`audit.go`): `dryRunTools` に 4 つを足す (design.md 5.4)
-- [ ] 3.4 テスト (design.md 8 章の MCP)
+- [x] 3.1 app: `Tags.PlanDelete`・`Sections.PlanDelete`・`TimeTracking.PlanDelete`・`Copies.PlanDetach` (design.md 5.2)。セクションは `sectionBackend.checkDelete` (Asana: `ofSection`・空・最後、手元: `Desk.ready`・`writableSection`・空・最後) を本番と dry_run の両方で使う。store: 空・最後を読む部分を `DeleteSectionLocal`・`DeskDeleteSection` から分ける、添付と `parent_gid` を読む関数を足す
+- [x] 3.2 mcpserver (`sections.go`・`timetracking.go`・`attachments.go`・`io.go`): 4 つの入力に `dry_run`、返事の型 (`WriteOutput` を埋め込み、`dry_run` の bool と対象。`DeleteInput` は `DeleteAttachmentInput` に名前を変えてよい)、説明 (design.md 5.1・5.5)
+- [x] 3.3 mcpserver (`audit.go`): `dryRunTools` に 4 つを足す (design.md 5.4)
+- [x] 3.4 テスト (design.md 8 章の MCP)
 
 ## 4. 文書
 

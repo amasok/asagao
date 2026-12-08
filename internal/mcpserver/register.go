@@ -189,7 +189,7 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 				"ask the user before deleting. dry_run returns the comment and a confirm token; confirm deletes it only while it is still that." + commentNote}, s.deleteComment)
 		addTool(s, srv, &mcp.Tool{Name: "delete_attachment", Annotations: write(true),
 			Description: "Delete an attachment of a task (gid from get_task attachments). It cannot be undone once sent: " +
-				"ask the user before deleting."}, s.deleteAttachment)
+				"call it with dry_run first to see the attachment that would be deleted, and ask the user before deleting."}, s.deleteAttachment)
 		s.addDeskTools(srv)
 		s.addThreadWriteTools(srv)
 		s.addGitHubSendTool(srv)

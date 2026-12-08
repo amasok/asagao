@@ -25,6 +25,15 @@ type CreateSectionInput struct {
 type DeleteSectionInput struct {
 	Project string `json:"project" jsonschema:"project gid or name"`
 	Section string `json:"section" jsonschema:"section gid or exact name; it must hold no tasks"`
+	DryRun  bool   `json:"dry_run,omitempty" jsonschema:"only tell what would be deleted; change nothing"`
+}
+
+// DeleteSectionOutput is delete_section's output; with dry_run, the section that would be
+// deleted (nothing was).
+type DeleteSectionOutput struct {
+	WriteOutput
+	DryRun  bool                 `json:"dry_run,omitempty"`
+	Section *readmodel.SectionOf `json:"section,omitempty"`
 }
 
 type MoveSectionInput struct {
@@ -41,7 +50,16 @@ type UpdateTagInput struct {
 }
 
 type DeleteTagInput struct {
-	Tag string `json:"tag" jsonschema:"tag gid or exact name"`
+	Tag    string `json:"tag" jsonschema:"tag gid or exact name"`
+	DryRun bool   `json:"dry_run,omitempty" jsonschema:"only tell what would be deleted; change nothing"`
+}
+
+// DeleteTagOutput is delete_tag's output; with dry_run, the tag that would be deleted with
+// how many tasks carry it (nothing was).
+type DeleteTagOutput struct {
+	WriteOutput
+	DryRun bool                `json:"dry_run,omitempty"`
+	Tag    *readmodel.TagCount `json:"tag,omitempty"`
 }
 
 func (s *Server) addSectionTagTools(ctx context.Context, srv *mcp.Server, write func(destructive bool) *mcp.ToolAnnotations) {
@@ -53,14 +71,15 @@ func (s *Server) addSectionTagTools(ctx context.Context, srv *mcp.Server, write 
 			Description: "Reorder the sections of a project: move a section just before or just after another one."}, s.moveSection)
 		addTool(s, srv, &mcp.Tool{Name: "delete_section", Annotations: write(true),
 			Description: "Delete an empty section of a project (move its tasks elsewhere first). " +
-				"It cannot be undone in Asana: ask the user before deleting."}, s.deleteSection)
+				"It cannot be undone in Asana: call it with dry_run first to see the section that would be deleted, " +
+				"and ask the user before deleting."}, s.deleteSection)
 	}
 	if s.App.Tags(s.Now).Available(ctx) {
 		addTool(s, srv, &mcp.Tool{Name: "update_tag", Annotations: write(true),
 			Description: "Rename a tag and/or change its color (it changes on every task that has it)."}, s.updateTag)
 		addTool(s, srv, &mcp.Tool{Name: "delete_tag", Annotations: write(true),
 			Description: "Delete a tag: it is removed from every task. It cannot be undone in Asana: " +
-				"tell the user how many tasks have it (list_tags) and ask before deleting."}, s.deleteTag)
+				"call it with dry_run first, tell the user how many tasks have it and ask before deleting."}, s.deleteTag)
 	}
 }
 
@@ -87,13 +106,24 @@ func (s *Server) moveSection(ctx context.Context, _ *mcp.CallToolRequest, in Mov
 	return nil, s.written(ctx, r, ""), nil
 }
 
-func (s *Server) deleteSection(ctx context.Context, _ *mcp.CallToolRequest, in DeleteSectionInput) (*mcp.CallToolResult, WriteOutput, error) {
+func (s *Server) deleteSection(ctx context.Context, _ *mcp.CallToolRequest, in DeleteSectionInput) (*mcp.CallToolResult, DeleteSectionOutput, error) {
 	sections := s.usecases(ctx).Sections(s.Now)
+	if in.DryRun {
+		sec, err := sections.PlanDelete(ctx, in.Project, in.Section)
+		if err != nil {
+			return nil, DeleteSectionOutput{}, err
+		}
+		out := WriteOutput{Note: tNoteDeleteSectionDryRun.In(s.Lang)}
+		if app.LocalOnly(sec.GID) {
+			out.LocalOnly, out.Note = true, tNoteDeleteDeskSectionDryRun.In(s.Lang)
+		}
+		return nil, DeleteSectionOutput{WriteOutput: out, DryRun: true, Section: &sec}, nil
+	}
 	r, err := sections.Delete(ctx, in.Project, in.Section)
 	if err != nil {
-		return nil, WriteOutput{}, err
+		return nil, DeleteSectionOutput{}, err
 	}
-	return nil, s.written(ctx, r, ""), nil
+	return nil, DeleteSectionOutput{WriteOutput: s.written(ctx, r, "")}, nil
 }
 
 func (s *Server) updateTag(ctx context.Context, _ *mcp.CallToolRequest, in UpdateTagInput) (*mcp.CallToolResult, WriteOutput, error) {
@@ -122,12 +152,20 @@ func (s *Server) updateTag(ctx context.Context, _ *mcp.CallToolRequest, in Updat
 	return nil, s.push(ctx, ""), nil
 }
 
-func (s *Server) deleteTag(ctx context.Context, _ *mcp.CallToolRequest, in DeleteTagInput) (*mcp.CallToolResult, WriteOutput, error) {
+func (s *Server) deleteTag(ctx context.Context, _ *mcp.CallToolRequest, in DeleteTagInput) (*mcp.CallToolResult, DeleteTagOutput, error) {
 	tags := s.App.Tags(s.Now)
-	if err := tags.Delete(ctx, in.Tag); err != nil {
-		return nil, WriteOutput{}, err
+	if in.DryRun {
+		tc, err := tags.PlanDelete(ctx, in.Tag)
+		if err != nil {
+			return nil, DeleteTagOutput{}, err
+		}
+		return nil, DeleteTagOutput{WriteOutput: WriteOutput{Note: tNoteDeleteTagDryRun.N(s.Lang, tc.Total, tc.Total, tc.Open)},
+			DryRun: true, Tag: &tc}, nil
 	}
-	return nil, s.push(ctx, ""), nil
+	if err := tags.Delete(ctx, in.Tag); err != nil {
+		return nil, DeleteTagOutput{}, err
+	}
+	return nil, DeleteTagOutput{WriteOutput: s.push(ctx, "")}, nil
 }
 
 type MySectionsOutput struct {

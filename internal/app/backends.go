@@ -85,6 +85,9 @@ type sectionBackend interface {
 	createSection(ctx context.Context, projectGID, name, before, after string) (string, error)
 	renameSection(ctx context.Context, g, name string) error
 	deleteSection(ctx context.Context, g string) error
+	// checkDelete is what deleteSection checks before it writes (a dry run): the section
+	// with its project, or the error deleteSection would return. It writes nothing.
+	checkDelete(ctx context.Context, g string) (readmodel.SectionOf, error)
 	moveSection(ctx context.Context, g, before, after string) error
 	// placeSection resolves at (section names or gids of projectGID) to section gids.
 	placeSection(ctx context.Context, projectGID string, at SectionPlace) (before, after string, err error)
@@ -117,10 +120,20 @@ func (a asanaSections) renameSection(ctx context.Context, g, name string) error 
 }
 
 func (a asanaSections) deleteSection(ctx context.Context, g string) error {
-	if err := a.s.ofSection(ctx, g); err != nil {
+	if _, err := a.checkDelete(ctx, g); err != nil {
 		return err
 	}
 	return a.s.Store.DeleteSectionLocal(ctx, g, a.s.Clock())
+}
+
+// checkDelete: the plan offers deleting sections in its workspace (ofSection), and the
+// section is empty and not its project's last (DeleteSectionLocal checks it again in its
+// transaction).
+func (a asanaSections) checkDelete(ctx context.Context, g string) (readmodel.SectionOf, error) {
+	if err := a.s.ofSection(ctx, g); err != nil {
+		return readmodel.SectionOf{}, err
+	}
+	return a.s.Store.CheckDeleteSection(ctx, g)
 }
 
 func (a asanaSections) moveSection(ctx context.Context, g, before, after string) error {
@@ -202,6 +215,17 @@ func (d deskSections) deleteSection(ctx context.Context, g string) error {
 		return err
 	}
 	return dk.DeleteSection(ctx, g)
+}
+
+// checkDelete: the desk can be written (Desk.ready), and the section's project is
+// writable, the section empty and not its last (DeskDeleteSection checks the same in its
+// transaction).
+func (d deskSections) checkDelete(ctx context.Context, g string) (readmodel.SectionOf, error) {
+	dk, err := d.desk()
+	if err != nil {
+		return readmodel.SectionOf{}, err
+	}
+	return dk.CheckDeleteSection(ctx, g)
 }
 
 func (d deskSections) moveSection(ctx context.Context, g, before, after string) error {

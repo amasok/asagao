@@ -32,6 +32,14 @@ type SectionView struct {
 	Name string `json:"name"`
 }
 
+// SectionOf is a section with its project: what deleting it would delete (a dry run).
+type SectionOf struct {
+	GID        string `json:"gid"`
+	Name       string `json:"name"`
+	ProjectGID string `json:"project_gid"`
+	Project    string `json:"project"`
+}
+
 // ProjectRef is a cached project's name and workspace.
 type ProjectRef struct{ GID, Name, WorkspaceGID string }
 

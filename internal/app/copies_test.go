@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 type copyStore struct{ relationStore }
@@ -22,6 +24,14 @@ func (f *copyStore) UploadAttachmentLocal(_ context.Context, taskGID, srcPath, c
 
 func (f *copyStore) UploadAttachmentFileLocal(_ context.Context, taskGID string, src *os.File, cacheDir string, now time.Time) (string, error) {
 	return "local:att", f.write("UploadAttachmentFileLocal", "%s %s into %s at=%s", taskGID, src.Name(), cacheDir, now.Format(time.TimeOnly))
+}
+
+// AttachmentOfTask only reads: it is not logged with the writes.
+func (f *copyStore) AttachmentOfTask(_ context.Context, gid string) (readmodel.AttachmentView, string, error) {
+	if gid != "a1" {
+		return readmodel.AttachmentView{}, "", errNotFound
+	}
+	return readmodel.AttachmentView{GID: gid, Name: "見積もり.pdf"}, "t1", nil
 }
 
 func (f *copyStore) DeleteAttachmentLocal(_ context.Context, gid string, now time.Time) error {

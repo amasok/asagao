@@ -11,6 +11,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 func init() {
@@ -181,35 +182,57 @@ func (s *Store) MoveSectionLocal(ctx context.Context, sectionGID, before, after 
 	})
 }
 
+// CheckDeleteSection is DeleteSectionLocal's checks without the delete (a dry run): the
+// section with its project, or ErrNotFound, ErrSectionNotEmpty (wrapped, with the count)
+// or ErrLastSection. It only reads.
+func (s *Store) CheckDeleteSection(ctx context.Context, sectionGID string) (readmodel.SectionOf, error) {
+	sec, _, err := deletableSection(ctx, s.db, sectionGID)
+	return sec, err
+}
+
+// deletableSection reads section sectionGID for a delete, with its project's name and its
+// position: ErrNotFound, ErrSectionNotEmpty while a task is in it (one whose delete is
+// queued does not count), ErrLastSection for its project's only section.
+func deletableSection(ctx context.Context, q dbQuerier, sectionGID string) (readmodel.SectionOf, int, error) {
+	sec := readmodel.SectionOf{GID: sectionGID}
+	var position int
+	err := q.QueryRowContext(ctx, `SELECT s.project_gid, s.name, s.position, COALESCE(p.name, '')
+		FROM sections s LEFT JOIN projects p ON p.gid = s.project_gid WHERE s.gid = ?`, sectionGID).
+		Scan(&sec.ProjectGID, &sec.Name, &position, &sec.Project)
+	if errors.Is(err, sql.ErrNoRows) {
+		return sec, 0, fmt.Errorf("section %s: %w", sectionGID, ErrNotFound)
+	}
+	if err != nil {
+		return sec, 0, err
+	}
+	var tasks, sections int
+	// Tasks whose delete is queued do not count: their deletes are sent first (earlier
+	// in the queue), and the section's waits for them (sync.Push).
+	if err := q.QueryRowContext(ctx, "SELECT count(*) FROM task_memberships WHERE project_gid = ? AND section_gid = ? AND task_gid NOT IN "+deletedTasks,
+		sec.ProjectGID, sectionGID).Scan(&tasks); err != nil {
+		return sec, 0, err
+	}
+	if tasks > 0 {
+		return sec, 0, i18n.ErrorfN(tSectionHasTasks, tasks, sec.Name, tasks, ErrSectionNotEmpty)
+	}
+	if err := q.QueryRowContext(ctx, "SELECT count(*) FROM sections WHERE project_gid = ?", sec.ProjectGID).Scan(&sections); err != nil {
+		return sec, 0, err
+	}
+	if sections <= 1 {
+		return sec, 0, ErrLastSection
+	}
+	return sec, position, nil
+}
+
 // DeleteSectionLocal deletes an empty section and queues the deletion. A section created
 // offline whose creation was not sent is simply forgotten with its queued changes.
 func (s *Store) DeleteSectionLocal(ctx context.Context, sectionGID string, now time.Time) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		var projectGID, name string
-		var position int
-		err := tx.QueryRowContext(ctx, "SELECT project_gid, name, position FROM sections WHERE gid = ?", sectionGID).Scan(&projectGID, &name, &position)
-		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("section %s: %w", sectionGID, ErrNotFound)
-		}
+		sec, position, err := deletableSection(ctx, tx, sectionGID)
 		if err != nil {
 			return err
 		}
-		var tasks, sections int
-		// Tasks whose delete is queued do not count: their deletes are sent first (earlier
-		// in the queue), and the section's waits for them (sync.Push).
-		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM task_memberships WHERE project_gid = ? AND section_gid = ? AND task_gid NOT IN "+deletedTasks,
-			projectGID, sectionGID).Scan(&tasks); err != nil {
-			return err
-		}
-		if tasks > 0 {
-			return i18n.ErrorfN(tSectionHasTasks, tasks, name, tasks, ErrSectionNotEmpty)
-		}
-		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM sections WHERE project_gid = ?", projectGID).Scan(&sections); err != nil {
-			return err
-		}
-		if sections <= 1 {
-			return ErrLastSection
-		}
+		projectGID, name := sec.ProjectGID, sec.Name
 		if IsLocalGID(sectionGID) {
 			create, err := findOpAnyState(ctx, tx, OpCreateSection, sectionGID)
 			if err != nil {

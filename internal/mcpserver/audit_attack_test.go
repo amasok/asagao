@@ -119,6 +119,11 @@ func TestAuditAttackFailedDryRunIsNotRefused(t *testing.T) {
 		{"send_to_asana", map[string]any{"gid": "desk:nothing", "dry_run": true}},
 		{"send_to_asana", map[string]any{"gid": "99999999", "dry_run": true}},
 		{"send_comment_to_asana", map[string]any{"gid": "99999999", "dry_run": true}},
+		// Issue #216
+		{"delete_tag", map[string]any{"tag": "99999999", "dry_run": true}},
+		{"delete_section", map[string]any{"project": "p1", "section": "99999999", "dry_run": true}},
+		{"delete_time_entry", map[string]any{"gid": "99999999", "dry_run": true}},
+		{"delete_attachment", map[string]any{"gid": "99999999", "dry_run": true}},
 	} {
 		call(t, cs, c.tool, c.args, nil) // an error or not: either way, no line
 		if ls := auditLines(t, path); len(ls) != 0 {

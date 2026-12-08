@@ -140,6 +140,20 @@ func (t *TimeTracking) Delete(ctx context.Context, entryGID string) error {
 	return t.Store.DeleteTimeEntryLocal(ctx, entryGID, t.Clock())
 }
 
+// PlanDelete is Delete without the delete (a dry run): the entry, or the error Delete
+// would return (one not in the cache, the plan not offering time tracking). It writes
+// nothing.
+func (t *TimeTracking) PlanDelete(ctx context.Context, entryGID string) (readmodel.TimeEntryView, error) {
+	e, err := t.entry(ctx, entryGID)
+	if err != nil {
+		return readmodel.TimeEntryView{}, err
+	}
+	if err := t.AvailableFor(ctx, e.TaskGID); err != nil {
+		return readmodel.TimeEntryView{}, err
+	}
+	return e, nil
+}
+
 // Entry returns one entry in the cache (readmodel.ErrNotFound if it is not there).
 func (t *TimeTracking) Entry(ctx context.Context, entryGID string) (readmodel.TimeEntryView, error) {
 	return t.entry(ctx, entryGID)
