@@ -54,7 +54,7 @@ Asana が答えたユーザーの gid が、キャッシュに記録した `me_g
 - **WHEN** 出来事を読んだあと、サブタスクの取得が失敗する
 - **THEN** token は前のまま残り、次の同期で同じ出来事をもう一度読む
 
-### Requirement: Events が使えないときは modified_since で取る
+### Requirement: Events が使えないときはそのプロジェクトを取り直す
 Events が 412 を返したら新しい token を保存し、そのプロジェクトを全件で取る (MUST、初めての token でも期限切れでも。#225)。412 以外の失敗 (4xx・429・5xx・接続の切断) では、読めたページまでの token を残し (1 ページも読めなければ前の token)、`modified_since` で取る。失敗したプロジェクトだけがこの扱いになる。
 根拠: events.go:46-80; lazy.go:374-384; TestEventsFirst412ThenPagedEvents, TestEventsExpiredTokenFallsBack, TestEvents412OnSecondPage, TestExpiredTokenOfSkippedProjectRefetchesItInFull, TestEventsFailuresFallBack, TestEventsFailureOnSecondPage, TestEventsFailureFallsBackOnlyThatProject
 
@@ -396,5 +396,6 @@ sync の入口 (`FetchDetails`・`OpenProject`・`WantProject` など) は、`gi
 ## テストで確かめていない振る舞い (コードから読める)
 
 - catch-up の push が失敗したとき、Events の token・`last_full_sync`・`last_poll` は保存済みで、`last_sync` だけ保存されない (sync.go:375-403)。
+- 412 のあと全件で取り直しても、飛ばしていた間に消されたタスクやプロジェクトから外されたタスクは、次の全件の同期 (`PruneTasks`) までキャッシュに残る (#225 の範囲外)。
 - token のないプロジェクトの Events が 412 以外で失敗したとき、全件ではなく `modified_since` で取る (events.go:61-68 で `fresh` にならない; sync.go:270-277)。
 - `TestRunUnauthorizedDuringPull` は、`Me` のあとのどこかの取得で 401 になると、`Run` が 401 のエラーを返すことだけを確かめている。キャッシュが変わらないことは見ていない。

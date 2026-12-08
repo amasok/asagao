@@ -24,7 +24,7 @@ const maxEventPages = 20
 // projectEvents is what a project's events say needs fetching.
 type projectEvents struct {
 	token    string // to save once the changes are stored ("" = keep the old one)
-	fallback bool   // the events cannot be used: fetch the project with modified_since
+	fallback bool   // the events cannot be used: fetch the project (see fresh)
 	// fresh: Asana gave the project a new token (412), its first one or one for an expired
 	// token: fetch it in full once, as what happened before the new token is unknown. An
 	// expired token is not covered by modified_since from the last sync: the project may
