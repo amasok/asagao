@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 )
@@ -45,12 +46,12 @@ func ByMCPClient(name string) string {
 	return mcpPrefix + name
 }
 
-// OneLine is s on one line: its line breaks, tabs and other spaces become one space, the
-// bar a thread comment's text lines start with (TextBar) is removed, and the ends are
-// trimmed. A name shown on a heading line (who wrote, an Asana task's name) goes through it.
+// OneLine is s on one line (oneline.String: without terminal control characters, its line
+// breaks, tabs and other spaces one space, the ends trimmed), with the bar a thread
+// comment's text lines start with (TextBar) removed. A name shown on a heading line (who
+// wrote, an Asana task's name) goes through it.
 func OneLine(s string) string {
-	s = strings.ReplaceAll(s, TextBar, "")
-	return strings.Join(strings.Fields(s), " ")
+	return oneline.String(strings.ReplaceAll(s, TextBar, ""))
 }
 
 // TextBar starts each line of a thread comment's text on the screens and in the CLI's

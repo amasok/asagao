@@ -229,10 +229,10 @@ func (s *Server) sync(ctx context.Context, _ *mcp.CallToolRequest, in SyncInput)
 		if help := remote.Help(err); help != "" {
 			return nil, out, i18n.Errorf(tErrSyncNotLoggedIn, help)
 		}
-		if isErr(err, readmodel.ErrAccountChanged) {
+		if readmodel.IsErrorIn(err, readmodel.ErrAccountChanged) {
 			return nil, out, i18n.Errorf(tErrSyncStopped, s.accountChangedNote(ctx))
 		}
-		if !isErr(err, readmodel.ErrPushBusy) {
+		if !readmodel.IsErrorIn(err, readmodel.ErrPushBusy) {
 			return nil, out, err
 		}
 		out.Note = tNoteSyncBusy.In(s.Lang)
@@ -341,12 +341,6 @@ func (s *Server) fetchDetails(ctx context.Context, gid string) error {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	return syncer.FetchDetails(ctx, gid)
-}
-
-// isErr reports whether err is target (readmodel.ErrorIn), of whichever place.
-func isErr(err, target error) bool {
-	_, ok := readmodel.ErrorIn(err, target)
-	return ok
 }
 
 func ptr[T any](v T) *T { return &v }

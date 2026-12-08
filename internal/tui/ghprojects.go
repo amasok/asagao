@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/domain/pullreq"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/i18n"
@@ -56,7 +57,7 @@ func githubScope(p readmodel.ProjectView) scope {
 	if info == nil {
 		info = &readmodel.GitHubProjectInfo{}
 	}
-	return scope{kind: scopeProject, name: oneLine(p.Name), project: p.GID, sections: p.Sections, group: "GitHub",
+	return scope{kind: scopeProject, name: oneline.String(p.Name), project: p.GID, sections: p.Sections, group: "GitHub",
 		fetched: true, open: p.OpenTasks, gh: info}
 }
 
@@ -150,7 +151,7 @@ func githubUnfetched(s scope) bool { return s.gh != nil && (s.project == "" || s
 func (m *Model) githubScopeLine(s scope, w int, selected bool) string {
 	const indent = "  "
 	mark := markGitHub + " "
-	name := oneLine(s.gh.Spec)
+	name := oneline.String(s.gh.Spec)
 	if s.name != "" && s.name != s.gh.Spec {
 		name += " " + s.name
 	}
@@ -198,7 +199,7 @@ func (m *Model) githubPaneTitle() string {
 	if s.gh == nil {
 		return ""
 	}
-	t := markGitHub + " " + oneLine(s.gh.Spec)
+	t := markGitHub + " " + oneline.String(s.gh.Spec)
 	if s.name != "" && s.name != s.gh.Spec {
 		t += " " + s.name
 	}
@@ -206,7 +207,7 @@ func (m *Model) githubPaneTitle() string {
 		return t
 	}
 	if g := m.list.grouping; g.Kind == app.GroupByGitHubField {
-		return t + " · " + tGitHubGroupedBy.F(m.lang, oneLine(g.Field.Name))
+		return t + " · " + tGitHubGroupedBy.F(m.lang, oneline.String(g.Field.Name))
 	}
 	return t + " · " + tGitHubNoGrouping.In(m.lang)
 }
@@ -224,7 +225,7 @@ var githubUnappliedNames = map[string]i18n.Text{
 func githubRows(ctx context.Context, l i18n.Lang, st *app.UseCases, sc scope, g grouping, f readmodel.TaskFilter) ([]row, error) {
 	if githubUnfetched(sc) {
 		return []row{
-			{header: markGitHub + " " + oneLine(sc.gh.Spec) + ": " + githubMissingShort(l, sc.gh.Missing), note: true},
+			{header: markGitHub + " " + oneline.String(sc.gh.Spec) + ": " + githubMissingShort(l, sc.gh.Missing), note: true},
 			{header: githubMissingGuide(l, sc.gh.Missing), note: true},
 		}, nil
 	}
@@ -252,7 +253,7 @@ func githubRows(ctx context.Context, l i18n.Lang, st *app.UseCases, sc scope, g 
 		keys := make([]string, len(groups))
 		color := map[string]string{}
 		for i, gr := range groups {
-			names[i], keys[i] = oneLine(gr.Name), gr.Key
+			names[i], keys[i] = oneline.String(gr.Name), gr.Key
 			color[gr.Key] = gr.Color
 		}
 		grouped := groupKeyedKeep(tasks, names, keys, bucket, func(b int) bool { return groups[b].KeepList })
@@ -277,7 +278,7 @@ func githubRows(ctx context.Context, l i18n.Lang, st *app.UseCases, sc scope, g 
 // 「下書き 」 (in l).
 func githubRef(l i18n.Lang, g *readmodel.GitHubItem) string {
 	_, repo, _ := strings.Cut(g.Repo, "/")
-	ref := oneLine(fmt.Sprintf("%s#%d", repo, g.Number))
+	ref := oneline.String(fmt.Sprintf("%s#%d", repo, g.Number))
 	switch g.Type {
 	case ghmodel.ItemDraft:
 		return tGitHubDraft.In(l) + " "
@@ -292,7 +293,7 @@ func githubRef(l i18n.Lang, g *readmodel.GitHubItem) string {
 // (in l).
 func githubRowName(l i18n.Lang, t *readmodel.TaskSummary) (name, extra string) {
 	g := t.GitHub
-	name = githubRef(l, g) + oneLine(t.Name)
+	name = githubRef(l, g) + oneline.String(t.Name)
 	var parts []string
 	if len(g.Assignees) > 0 {
 		var who []string
@@ -301,7 +302,7 @@ func githubRowName(l i18n.Lang, t *readmodel.TaskSummary) (name, extra string) {
 				who = append(who, fmt.Sprintf("+%d", len(g.Assignees)-2))
 				break
 			}
-			who = append(who, "@"+oneLine(a))
+			who = append(who, "@"+oneline.String(a))
 		}
 		parts = append(parts, strings.Join(who, " "))
 	}
@@ -310,11 +311,11 @@ func githubRowName(l i18n.Lang, t *readmodel.TaskSummary) (name, extra string) {
 		if i == 2 {
 			break
 		}
-		tail = append(tail, oneLine(label))
+		tail = append(tail, oneline.String(label))
 	}
 	for _, f := range g.Fields {
 		if f.Type == ghmodel.FieldIteration && f.Value != "" {
-			tail = append(tail, oneLine(f.Value))
+			tail = append(tail, oneline.String(f.Value))
 			break
 		}
 	}
@@ -332,9 +333,9 @@ func githubRowName(l i18n.Lang, t *readmodel.TaskSummary) (name, extra string) {
 
 // githubCardName is an item's card on the board: its kind, number, title and first assignee.
 func githubCardName(l i18n.Lang, t *readmodel.TaskSummary) string {
-	name := githubRef(l, t.GitHub) + oneLine(t.Name)
+	name := githubRef(l, t.GitHub) + oneline.String(t.Name)
 	if as := t.GitHub.Assignees; len(as) > 0 {
-		name += " @" + oneLine(as[0])
+		name += " @" + oneline.String(as[0])
 	}
 	return name
 }
@@ -648,7 +649,7 @@ func githubKind(l i18n.Lang, g *readmodel.GitHubItem) string {
 // githubFieldValue is a field's value as the detail shows it (an iteration with its days,
 // in l).
 func githubFieldValue(l i18n.Lang, f readmodel.GitHubFieldValue) string {
-	v := oneLine(f.Value)
+	v := oneline.String(f.Value)
 	if f.Type == ghmodel.FieldIteration && f.Start != "" {
 		v += githubDays(l, f.Start, f.End)
 	}
@@ -684,7 +685,7 @@ func (m *Model) renderGitHubItem(d *readmodel.TaskDetail, w int) string {
 	default:
 		line(head + m.st.dim.Render(tGitHubItemRead.In(lang)))
 	}
-	title := oneLine(d.Name)
+	title := oneline.String(d.Name)
 	if d.Completed {
 		title = markDone + " " + title
 	}
@@ -694,20 +695,20 @@ func (m *Model) renderGitHubItem(d *readmodel.TaskDetail, w int) string {
 	if g.Type == ghmodel.ItemDraft {
 		heads = append(heads, githubKind(lang, g))
 	} else {
-		heads = append(heads, githubKind(lang, g)+" "+oneLine(fmt.Sprintf("%s#%d", g.Repo, g.Number)))
+		heads = append(heads, githubKind(lang, g)+" "+oneline.String(fmt.Sprintf("%s#%d", g.Repo, g.Number)))
 		if s := pullreq.StateLabel(lang, g.State); s != "" {
 			heads = append(heads, s)
 		}
 	}
 	if g.Author != "" {
-		who := tGitHubAuthor.F(lang, oneLine(g.Author))
+		who := tGitHubAuthor.F(lang, oneline.String(g.Author))
 		if g.External {
 			who = m.outsider() + who
 		}
 		heads = append(heads, who)
 	}
 	line(strings.Join(heads, " · "))
-	line(m.st.dim.Render(oneLine(d.PermalinkURL)))
+	line(m.st.dim.Render(oneline.String(d.PermalinkURL)))
 	b.WriteString("\n")
 
 	const labelW = 12
@@ -719,22 +720,22 @@ func (m *Model) renderGitHubItem(d *readmodel.TaskDetail, w int) string {
 		if value == "" {
 			return
 		}
-		label = padRight(ansi.Truncate(oneLine(label), labelW, "…"), labelW)
+		label = padRight(ansi.Truncate(oneline.String(label), labelW, "…"), labelW)
 		line(indent + m.st.label.Render(label) + " " + value)
 	}
-	project := oneLine(g.Project.Spec)
+	project := oneline.String(g.Project.Spec)
 	if g.Project.Title != "" {
-		project += " " + oneLine(g.Project.Title)
+		project += " " + oneline.String(g.Project.Title)
 	}
 	field("Project", project)
 	var who []string
 	for _, a := range g.Assignees {
-		who = append(who, "@"+oneLine(a))
+		who = append(who, "@"+oneline.String(a))
 	}
 	field(tGitHubAssignees.In(lang), strings.Join(who, " · "))
 	var labels []string
 	for _, l := range g.Labels {
-		labels = append(labels, oneLine(l))
+		labels = append(labels, oneline.String(l))
 	}
 	field(tGitHubLabels.In(lang), strings.Join(labels, " · "))
 	// The project's fields: one without a value too while it can be changed (—), the cursor
@@ -751,7 +752,7 @@ func (m *Model) renderGitHubItem(d *readmodel.TaskDetail, w int) string {
 		if pending[f.ID] {
 			value += " " + markPending
 		}
-		label := padRight(ansi.Truncate(oneLine(f.Name), labelW, "…"), labelW)
+		label := padRight(ansi.Truncate(oneline.String(f.Name), labelW, "…"), labelW)
 		text := m.st.label.Render(label) + " " + value
 		if !canUpdate || f.ID == "" {
 			line(indent + text)
@@ -787,7 +788,7 @@ func (m *Model) renderGitHubItem(d *readmodel.TaskDetail, w int) string {
 					right += " " + m.prBadge(badge)
 				}
 			}
-			left := "  " + oneLine(fmt.Sprintf("%s#%d %s", l.Repo, l.Number, l.Title))
+			left := "  " + oneline.String(fmt.Sprintf("%s#%d %s", l.Repo, l.Number, l.Title))
 			room := max(10, w-ansi.StringWidth(right)-2)
 			line(spread(ansi.Truncate(left, room, "…"), right, w))
 		}
@@ -821,7 +822,7 @@ func (m *Model) renderGitHubItem(d *readmodel.TaskDetail, w int) string {
 		line(m.st.dim.Render(tGitHubMoreComments.N(lang, n, n)))
 	}
 	for _, c := range comments {
-		who := "@" + oneLine(c.Author)
+		who := "@" + oneline.String(c.Author)
 		if c.External {
 			who = m.outsider() + who
 		}

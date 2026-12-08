@@ -225,11 +225,11 @@ func (a *app) gitScan(cmd *cobra.Command, dir string, revs []string, offline, ho
 	case !wrote:
 	case offline:
 		fmt.Fprintln(out, tGitQueued.In(a.lang))
-	case isErr(pushErr, readmodel.ErrAccountChanged):
+	case readmodel.IsErrorIn(pushErr, readmodel.ErrAccountChanged):
 		fmt.Fprintln(out, tGitAccount.F(a.lang, i18n.Message(a.lang, accountChanged(ctx, a.lang, st))))
 	case hook && errors.Is(pushErr, context.DeadlineExceeded):
 		fmt.Fprintln(out, tGitLater.In(a.lang))
-	case isErr(pushErr, readmodel.ErrPushBusy):
+	case readmodel.IsErrorIn(pushErr, readmodel.ErrPushBusy):
 		fmt.Fprintln(out, tGitBusy.In(a.lang))
 	case pushErr != nil:
 		fmt.Fprintln(out, tGitOffline.F(a.lang, i18n.Message(a.lang, pushErr)))

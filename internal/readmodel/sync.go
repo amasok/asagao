@@ -52,6 +52,12 @@ func ErrorIn(err, target error) (gid.Place, bool) {
 	return gid.PlaceUnknown, true
 }
 
+// IsErrorIn reports whether err is target (ErrorIn), of whichever place.
+func IsErrorIn(err, target error) bool {
+	_, ok := ErrorIn(err, target)
+	return ok
+}
+
 // SyncResult is what one sync did.
 type SyncResult struct {
 	Full bool `json:"full"`

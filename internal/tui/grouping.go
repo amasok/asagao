@@ -11,6 +11,7 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/capability"
+	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/domain/tag"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -181,7 +182,7 @@ func (m *Model) showGroupByPicker(msg groupFieldsMsg) {
 			current = app.GitHubNoGrouping
 		}
 		for _, f := range msg.fields {
-			add(field(oneLine(f.Name), grouping{Kind: app.GroupByGitHubField, Field: f}))
+			add(field(oneline.String(f.Name), grouping{Kind: app.GroupByGitHubField, Field: f}))
 		}
 		none := tGitHubNoGrouping.In(m.lang)
 		add(pickerItem{label: none, value: app.GitHubNoGrouping, name: none})
