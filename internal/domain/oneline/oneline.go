@@ -5,12 +5,12 @@
 // superset of termsafe's: C0 controls, DEL, C1 controls (U+0080–U+009F), the bidi marks,
 // embeddings, overrides and isolates (U+200E, U+200F, U+061C, U+202A–U+202E,
 // U+2066–U+2069) and the tag characters (U+E0000–U+E007F). Invalid UTF-8 becomes U+FFFD.
-// Line breaks, tabs and the other spaces (unicode.IsSpace) become spaces, never dropped.
+// Line breaks and tabs (breaks) become spaces, never dropped; the other spaces (U+3000,
+// U+00A0…) are kept by Fold and made ASCII spaces only by String.
 package oneline
 
 import (
 	"strings"
-	"unicode"
 	"unicode/utf8"
 )
 
@@ -21,10 +21,11 @@ func String(s string) string {
 	return strings.Join(strings.Fields(Fold(s)), " ")
 }
 
-// Fold is s on one line keeping its spacing: each space (a line break, a tab, U+3000…)
-// becomes one space, the characters of the package doc are dropped, and nothing is
-// trimmed. It is for a text whose spaces matter: a value put back in an input, a title
-// sent to GitHub, a line of a review whose indent is a code block's.
+// Fold is s on one line keeping its spacing: each break (isBreak: a line break, a tab)
+// becomes one space, the other spaces (U+3000, U+00A0…) stay as they are, the characters
+// of the package doc are dropped, and nothing is trimmed. It is for a text whose spaces
+// matter: a value put back in an input, a title sent to GitHub and read back, a line of a
+// review whose indent is a code block's.
 func Fold(s string) string {
 	if isPlain(s) {
 		return s
@@ -35,7 +36,7 @@ func Fold(s string) string {
 		switch {
 		case r == utf8.RuneError && invalidAt(s, i):
 			b.WriteRune(utf8.RuneError)
-		case unicode.IsSpace(r):
+		case isBreak(r):
 			b.WriteByte(' ')
 		case Dropped(r):
 		default:
@@ -70,11 +71,17 @@ func isPlain(s string) bool {
 		if r == ' ' {
 			continue
 		}
-		if unicode.IsSpace(r) || Dropped(r) || r == utf8.RuneError && invalidAt(s, i) {
+		if isBreak(r) || Dropped(r) || r == utf8.RuneError && invalidAt(s, i) {
 			return false
 		}
 	}
 	return true
+}
+
+// isBreak reports whether r breaks a line or moves to a tab stop: \t \n \v \f \r, U+0085,
+// U+2028 and U+2029.
+func isBreak(r rune) bool {
+	return r >= '\t' && r <= '\r' || r == 0x85 || r == 0x2028 || r == 0x2029
 }
 
 func invalidAt(s string, i int) bool {

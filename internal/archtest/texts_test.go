@@ -99,7 +99,7 @@ var quotedWords = map[string][]string{
 var noJapanesePackages = []string{
 	"internal/dates",
 	"internal/domain/capability", "internal/domain/commitref", "internal/domain/desk",
-	"internal/domain/gid", "internal/domain/outbox", "internal/domain/plan",
+	"internal/domain/gid", "internal/domain/oneline", "internal/domain/outbox", "internal/domain/plan",
 	"internal/domain/project", "internal/domain/pullreq", "internal/domain/rich",
 	"internal/domain/tag", "internal/domain/task", "internal/domain/timetrack",
 	"internal/readmodel", "internal/store",

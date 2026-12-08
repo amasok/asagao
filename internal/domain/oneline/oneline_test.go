@@ -47,7 +47,8 @@ func TestFoldKeepsSpacing(t *testing.T) {
 	cases := []struct{ name, in, want string }{
 		{"plain", "  a  b ", "  a  b "},
 		{"line breaks and tabs one each", "a\r\nb\tc", "a  b c"},
-		{"wide space", "a" + ideoSpace + "b", "a b"},
+		{"other spaces kept", "a" + ideoSpace + "b" + nbsp + "c", "a" + ideoSpace + "b" + nbsp + "c"},
+		{"breaks folded", "a" + lineSep + "b\u0085c\vd\fe", "a b c d e"},
 		{"ESC dropped", "\x1b[2Jtitle", "[2Jtitle"},
 		{"C1 dropped", "a\u0090b\u009cc", "abc"},
 		{"bidi dropped", "a" + rlo + "b", "ab"},
