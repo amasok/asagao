@@ -38,7 +38,8 @@ func upsertTaskCustomType(ctx context.Context, tx *sql.Tx, t model.Task) error {
 			}
 		}
 	}
-	_, err := tx.ExecContext(ctx, "UPDATE tasks SET custom_type_gid = ?, custom_type_status_gid = ? WHERE gid = ?", typ, status, t.GID)
+	_, err := tx.ExecContext(ctx, `UPDATE tasks SET custom_type_gid = ?, custom_type_status_gid = ?
+		WHERE gid = ? AND (custom_type_gid IS NOT ? OR custom_type_status_gid IS NOT ?)`, typ, status, t.GID, typ, status)
 	return err
 }
 

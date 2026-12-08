@@ -89,6 +89,10 @@ func (s *Store) ListTasks(ctx context.Context, f TaskFilter) ([]TaskSummary, err
 	if f.ParentGID != "" {
 		add("t.parent_gid = ?", f.ParentGID)
 	}
+	if len(f.ParentGIDs) > 0 {
+		cond, a := inList("t.parent_gid", f.ParentGIDs)
+		add(cond, a...)
+	}
 	if f.Subtype != "" {
 		add("t.resource_subtype = ?", f.Subtype)
 	}
@@ -150,7 +154,7 @@ func (s *Store) ListTasks(ctx context.Context, f TaskFilter) ([]TaskSummary, err
 			place, group = "om.position", `CASE WHEN EXISTS (SELECT 1 FROM task_memberships km
 				WHERE km.project_gid = ? AND km.position IS NOT NULL) THEN os.position END, `
 			orderArgs = []any{f.ProjectGID}
-		case f.ParentGID != "":
+		case f.ParentGID != "" || len(f.ParentGIDs) > 0:
 			place = "t.subtask_position"
 		}
 	}
@@ -168,6 +172,15 @@ func (s *Store) ListTasks(ctx context.Context, f TaskFilter) ([]TaskSummary, err
 		q += fmt.Sprintf(" LIMIT %d", f.Limit)
 	}
 	return s.queryTasks(ctx, q, args...)
+}
+
+// inList is "col IN (?, …)" for vals (not empty) and its arguments.
+func inList(col string, vals []string) (string, []any) {
+	a := make([]any, len(vals))
+	for i, v := range vals {
+		a[i] = v
+	}
+	return col + " IN (" + strings.TrimSuffix(strings.Repeat("?,", len(vals)), ",") + ")", a
 }
 
 // searchCondition matches one search term against task name/notes and comment text.
