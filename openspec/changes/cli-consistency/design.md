@@ -144,7 +144,7 @@ task 999: not found
 
 | エラー | `error` | `hint` |
 |---|---|---|
-| 知らないコマンド (`tUnknownCommand`、cobra の `Run '… --help' for usage.`) | `\n\n` の前 | `\n\n` の後 (`Run 'asagao task --help' for usage.`) |
+| 知らないコマンド (`tUnknownCommand`。cobra の候補 `Did you mean this?…` が入ることがある) | 最後の `\n\n` の前 | 最後の `\n\n` の後 (`Run 'asagao task --help' for usage.`)。root の知らないコマンド (cobra の文、案内なし) は実装で文を確かめて同じ形にそろえる |
 | 引数の数 (`tArgsMissing`・`tArgsTooMany`・`tArgsNone`) | 今の文のまま (中に `(see … --help)` がある) | なし (二重にしない) |
 | フラグの誤り (pflag の `unknown flag: --jsn` など) | pflag の文 | `asagao <コマンド> --help` を見るよう言う文。**JSON のときだけ** 付け、テキストには足さない (`SetFlagErrorFunc` で包む) |
 | `--yes` が要る (`tDeleteAsk`・`tDeleteDeskAsk`・`tDeleteAsana`・`tDeleteLocal`・`tProjectRmYes`・`tSectionAsk`・`tSectionDeskAsk`・`tTagAsk`・`tFieldRemoveAsk`・`tCopyRemoveYes`・`tResetUnsent`) | 「何が起きるか」の部分 | 「よろしければ --yes を付けて…」の部分 |
