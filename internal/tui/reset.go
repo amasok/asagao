@@ -83,7 +83,7 @@ func (m *Model) updateReset(msg tea.Msg) (tea.Cmd, bool) {
 		case errors.Is(msg.err, readmodel.ErrUnsentChanges):
 			m.status = tResetGrew.In(m.lang)
 			return m.startReset(), true
-		case isErr(msg.err, readmodel.ErrPushBusy):
+		case readmodel.IsErrorIn(msg.err, readmodel.ErrPushBusy):
 			m.status = tResetBusy.In(m.lang)
 			return nil, true
 		case msg.err != nil:

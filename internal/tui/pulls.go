@@ -14,11 +14,11 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/domain/pullreq"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
@@ -102,13 +102,6 @@ func (m *Model) toneStyle(t pullreq.Tone, stale bool) lipgloss.Style {
 	return m.st.dim
 }
 
-// oneLine is a text from GitHub on one line: without control characters, its line breaks
-// and tabs made spaces (the store's driver already drops the controls; this is the screen's
-// own guard).
-func oneLine(s string) string {
-	return strings.NewReplacer("\n", " ", "\r", " ", "\t", " ").Replace(termsafe.String(s))
-}
-
 // renderPulls writes the section of the task's pull requests (design 7 章「TUI の詳細の画面」):
 // none when GitHub is not in use, just the "add" row when none is linked.
 func (m *Model) renderPulls(b *strings.Builder, w int, active bool, item func(itemKind, int) bool, row func(bool, string)) {
@@ -173,7 +166,7 @@ func (m *Model) pullLines(p readmodel.PullDetail, w int, now time.Time) (string,
 	case p.Pending:
 		return "  " + m.st.dim.Render(tPullFetching.In(l)), nil
 	case p.Missing:
-		return "  " + oneLine(fmt.Sprintf("%s#%d", p.Repo, p.Number)) + "  " +
+		return "  " + oneline.String(fmt.Sprintf("%s#%d", p.Repo, p.Number)) + "  " +
 			m.st.errorText.Render(tPullMissing.In(l)), nil
 	}
 	st := pullreq.StatusOf(app.PullOf(p.PullSummary))
@@ -181,7 +174,7 @@ func (m *Model) pullLines(p readmodel.PullDetail, w int, now time.Time) (string,
 	if p.Link == "manual" && desk.IsAI(p.Actor) {
 		right = m.st.dim.Render(tPullLinkedByAI.In(l)) + "  " + right
 	}
-	left := "  " + oneLine(fmt.Sprintf("%s#%d %s", p.Repo, p.Number, p.Title))
+	left := "  " + oneline.String(fmt.Sprintf("%s#%d %s", p.Repo, p.Number, p.Title))
 	room := w - ansi.StringWidth(right) - 2
 	if room < 10 {
 		room = w
@@ -191,7 +184,7 @@ func (m *Model) pullLines(p readmodel.PullDetail, w int, now time.Time) (string,
 	var sub []string
 	var second []string
 	if p.External {
-		second = append(second, lipgloss.NewStyle().Foreground(m.st.danger).Faint(true).Render(tPullOutsider.F(l, oneLine(format.OrGhost(p.Author)))))
+		second = append(second, lipgloss.NewStyle().Foreground(m.st.danger).Faint(true).Render(tPullOutsider.F(l, oneline.String(format.OrGhost(p.Author)))))
 	}
 	if rs := format.Reviewers(l, p.PullSummary); len(rs) > 0 {
 		outsiders := map[string]bool{}
@@ -202,7 +195,7 @@ func (m *Model) pullLines(p readmodel.PullDetail, w int, now time.Time) (string,
 		}
 		var words []string
 		for _, r := range rs {
-			w := r.Label + " " + oneLine(r.Who)
+			w := r.Label + " " + oneline.String(r.Who)
 			if outsiders[strings.ToLower(r.Who)] && r.State != pullreq.Requested {
 				w = m.outsider() + w
 			}
@@ -264,7 +257,7 @@ func (m *Model) threadLine(t ghmodel.Thread) string {
 	if t.Line > 0 {
 		where = fmt.Sprintf("%s:%d", t.Path, t.Line)
 	}
-	s := m.st.dim.Render(oneLine(where))
+	s := m.st.dim.Render(oneline.String(where))
 	if len(t.Comments) > 0 {
 		c := t.Comments[0]
 		first, _ := format.FirstLine(c.Body)
@@ -272,7 +265,7 @@ func (m *Model) threadLine(t ghmodel.Thread) string {
 		if c.External {
 			s += m.outsider()
 		}
-		s += "@" + oneLine(format.OrGhost(c.Author)) + "  " + oneLine(first)
+		s += "@" + oneline.String(format.OrGhost(c.Author)) + "  " + oneline.String(first)
 		if n := len(t.Comments) - 1; n > 0 {
 			s += m.st.dim.Render(tPullReplies.N(m.lang, n, n))
 		}
@@ -314,7 +307,7 @@ func (m *Model) openPullActions(i int) tea.Cmd {
 		return nil
 	}
 	l := m.lang
-	name := oneLine(fmt.Sprintf("%s#%d", p.Repo, p.Number))
+	name := oneline.String(fmt.Sprintf("%s#%d", p.Repo, p.Number))
 	if p.Pending {
 		name = tPullBeingFetched.In(l)
 	}
@@ -342,8 +335,8 @@ func (m *Model) openPullsRemoved() tea.Cmd {
 		if p.Repo != "" {
 			label = fmt.Sprintf("%s#%d %s", p.Repo, p.Number, p.Title)
 		}
-		items = append(items, pickerItem{label: truncateRunes(oneLine(label), 60), value: p.ID,
-			hint: tPullRelinkHint.F(l, oneLine(p.Actor))})
+		items = append(items, pickerItem{label: truncateRunes(oneline.String(label), 60), value: p.ID,
+			hint: tPullRelinkHint.F(l, oneline.String(p.Actor))})
 	}
 	m.picker = &picker{kind: pickPullRelink, title: tPullRelinkTitle.In(l), items: items}
 	return nil
@@ -464,7 +457,7 @@ func (m *Model) refreshPulls(task string) tea.Cmd {
 // openPullReviews shows pull request p's reviews and comments, read from the cache.
 func (m *Model) openPullReviews(p readmodel.PullDetail) tea.Cmd {
 	m.openOverlay(overlayPullReviews)
-	m.pullView = pullScreen{id: p.ID, title: oneLine(tPullReviewsTitle.F(m.lang, fmt.Sprintf("%s#%d", p.Repo, p.Number)))}
+	m.pullView = pullScreen{id: p.ID, title: oneline.String(tPullReviewsTitle.F(m.lang, fmt.Sprintf("%s#%d", p.Repo, p.Number)))}
 	return m.loadPullReviews(p.ID)
 }
 
@@ -515,7 +508,7 @@ func (m *Model) renderPullReviews(w, h int) string {
 		lines = append(lines, m.st.dim.Render(tLoading.In(m.lang)))
 	}
 	for _, l := range m.pullView.lines {
-		lines = append(lines, strings.Split(ansi.Wrap(oneLine(l), inner, ""), "\n")...)
+		lines = append(lines, strings.Split(ansi.Wrap(oneline.Fold(l), inner, ""), "\n")...)
 	}
 	m.pullView.offset = clamp(m.pullView.offset, 0, max(0, len(lines)-(h-3)))
 	return m.pane(m.pullView.title, lines[m.pullView.offset:], w, h, true)

@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/domain/oneline"
 )
 
 // GitHub's entries (Issue #106, design 4 章): kept in the same outbox as Asana's, told apart
@@ -180,6 +181,11 @@ func CheckGitHubText(s string) error {
 		return ErrGitHubText
 	}
 	if strings.ContainsFunc(s, func(r rune) bool { return unicode.IsControl(r) || r == ' ' || r == ' ' }) {
+		return ErrGitHubText
+	}
+	// What GitHub's values are read back as drops these (oneline.Fold, Issue #209): a value
+	// holding one would never read back the same, and look like a conflict.
+	if strings.ContainsFunc(s, oneline.Dropped) {
 		return ErrGitHubText
 	}
 	return nil

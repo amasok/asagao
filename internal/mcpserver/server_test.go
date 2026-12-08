@@ -192,7 +192,7 @@ func TestReadTools(t *testing.T) {
 	}
 
 	// Errors come back as tool errors the model can read.
-	if msg := toolError(call(t, cs, "list_tasks", map[string]any{"project": "存在しない"}, nil)); !strings.Contains(msg, "not found") {
+	if msg := toolError(call(t, cs, "list_tasks", map[string]any{"project": "存在しない"}, nil)); !strings.Contains(msg, "手元のデータにありません") {
 		t.Errorf("unknown project error = %q", msg)
 	}
 	if msg := toolError(call(t, cs, "list_tasks", map[string]any{"due_before": "来週"}, nil)); !strings.Contains(msg, "due_before") {

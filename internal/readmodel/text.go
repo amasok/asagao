@@ -9,6 +9,10 @@ import (
 // languages (Issue #184). The role words of redact are values of the JSON output, not
 // display text, and stay as they are (design.md 10.4).
 var (
+	// Not found says what to do next, without naming a command: it is shown by the CLI,
+	// the TUI and MCP alike (#211).
+	tNotFound = i18n.New("手元のデータにありません（同期して取り込むか、gid を確かめてください）",
+		"not found in local store (sync to fetch it, or check the gid)")
 	tPushBusy       = i18n.New("別のプロセスが未送信の変更を送信中です", "another process is sending the unsent changes")
 	tAccountChanged = i18n.New("ログイン中の Asana アカウントが、ローカルのデータを同期したアカウントと違うため送れません",
 		"cannot send: the Asana account logged in is not the one the local data was synced with")

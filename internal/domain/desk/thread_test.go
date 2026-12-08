@@ -8,6 +8,10 @@ func TestOneLineAndClientName(t *testing.T) {
 		"  a\nb\tc │ d\r\n":      "a b c d",
 		"│":                      "",
 		"evil\nあなた  12/03 15:04": "evil あなた 12/03 15:04",
+		// Issue #209: terminal controls are dropped too (U+202E and U+2066 as UTF-8 bytes).
+		"a\x1b]52;c;eA==\x07b":          "a]52;c;eA==b",
+		"x\u009b2Jy\xe2\x80\xaez":       "x2Jyz",
+		"name\U000E0041 \xe2\x81\xa6ok": "name ok",
 	} {
 		if got := OneLine(in); got != want {
 			t.Errorf("OneLine(%q) = %q, want %q", in, got, want)

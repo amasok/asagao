@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/i18n"
@@ -160,12 +161,12 @@ func (m *Model) showGitHubFields(msg githubFieldsMsg) {
 	if msg.bulk {
 		p.setBulk(msg.items, tGitHubEditMarked, l)
 		n := len(msg.items)
-		p.note = tGitHubBulkNote.N(l, n, markGitHub, oneLine(first.GitHub.Project.Spec), n)
+		p.note = tGitHubBulkNote.N(l, n, markGitHub, oneline.String(first.GitHub.Project.Spec), n)
 		if msg.skipped > 0 {
 			p.note += tGitHubAsanaSkipped.N(l, msg.skipped, msg.skipped)
 		}
 	} else {
-		p.title = tGitHubEditFields.F(l, truncateRunes(oneLine(first.Name), 30))
+		p.title = tGitHubEditFields.F(l, truncateRunes(oneline.String(first.Name), 30))
 		p.task = first
 	}
 	for _, f := range fields {
@@ -175,7 +176,7 @@ func (m *Model) showGitHubFields(msg githubFieldsMsg) {
 				hint = "—"
 			}
 		}
-		p.items = append(p.items, pickerItem{label: oneLine(f.Name), value: f.ID, hint: hint})
+		p.items = append(p.items, pickerItem{label: oneline.String(f.Name), value: f.ID, hint: hint})
 	}
 	m.picker = p
 }
@@ -196,7 +197,7 @@ func (m *Model) editGitHubField(items []readmodel.TaskSummary, f readmodel.GitHu
 	}
 	m.openPrompt(promptGitHubField)
 	m.prompt.ghItems, m.prompt.ghField, m.prompt.ghBulk, m.prompt.ghSkipped = items, f, bulk, skipped
-	m.prompt.input.Prompt = oneLine(f.Name) + ": "
+	m.prompt.input.Prompt = oneline.String(f.Name) + ": "
 	switch f.Type {
 	case ghmodel.FieldDate:
 		m.prompt.input.Placeholder = tGitHubDatePlaceholder.In(m.lang)
@@ -206,7 +207,7 @@ func (m *Model) editGitHubField(items []readmodel.TaskSummary, f readmodel.GitHu
 		m.prompt.input.Placeholder = tGitHubTextPlaceholder.In(m.lang)
 	}
 	if !bulk {
-		m.prompt.input.SetValue(oneLine(f.Value))
+		m.prompt.input.SetValue(oneline.Fold(f.Value))
 		m.prompt.input.CursorEnd()
 	}
 	return m.prompt.input.Focus()
@@ -226,11 +227,11 @@ func (m *Model) githubValuePicker(items []readmodel.TaskSummary, f readmodel.Git
 	l := m.lang
 	p := &picker{kind: pickGitHubField, ghField: f, ghSkipped: skipped}
 	if bulk {
-		p.setBulk(items, tGitHubChooseMarked, l, oneLine(f.Name))
+		p.setBulk(items, tGitHubChooseMarked, l, oneline.String(f.Name))
 	} else {
-		p.title = tGitHubChoose.F(l, oneLine(f.Name))
+		p.title = tGitHubChoose.F(l, oneline.String(f.Name))
 		if g := items[0].GitHub; g != nil && g.Project.Spec != "" {
-			p.title += " (" + oneLine(g.Project.Spec) + " " + oneLine(g.Project.Title) + ")"
+			p.title += " (" + oneline.String(g.Project.Spec) + " " + oneline.String(g.Project.Title) + ")"
 		}
 		p.task = items[0]
 	}
@@ -252,7 +253,7 @@ func (m *Model) githubValuePicker(items []readmodel.TaskSummary, f readmodel.Git
 	switch f.Type {
 	case ghmodel.FieldSingleSelect:
 		for _, o := range f.Options {
-			add("● "+oneLine(o.Name), o.ID, o.Name, "")
+			add("● "+oneline.String(o.Name), o.ID, o.Name, "")
 		}
 	case ghmodel.FieldIteration:
 		for _, it := range githubIterationOrder(f.Iterations, m.deps.Now()) {
@@ -260,7 +261,7 @@ func (m *Model) githubValuePicker(items []readmodel.TaskSummary, f readmodel.Git
 			if it.Completed {
 				hint = tGitHubDone.In(l)
 			}
-			add(oneLine(it.Title)+githubDays(l, it.Start, it.End), it.ID, it.Title, hint)
+			add(oneline.String(it.Title)+githubDays(l, it.Start, it.End), it.ID, it.Title, hint)
 		}
 	}
 	if len(p.items) > 0 {
@@ -301,7 +302,7 @@ func githubDays(l i18n.Lang, start, end string) string {
 		if t, err := time.Parse(time.DateOnly, s); err == nil {
 			return t.Format("01/02")
 		}
-		return oneLine(s)
+		return oneline.String(s)
 	}
 	if start == "" {
 		return ""
@@ -375,9 +376,9 @@ func (m *Model) changeGitHubField(items []readmodel.TaskSummary, f readmodel.Git
 		m.status = why
 		return nil
 	}
-	ask := counted(tGitHubAskClear, l, oneLine(f.Name))
+	ask := counted(tGitHubAskClear, l, oneline.String(f.Name))
 	if !clear {
-		ask = counted(tGitHubAskSet, l, oneLine(f.Name), oneLine(said))
+		ask = counted(tGitHubAskSet, l, oneline.String(f.Name), oneline.String(said))
 	}
 	question := func(n int) string {
 		q := ask(n) + tGitHubAskSend.N(l, n, n, (n+9)/10)
@@ -417,7 +418,7 @@ func githubFieldsSaid(l i18n.Lang, q []readmodel.GitHubFieldQueued) string {
 	if len(q) == 0 {
 		return ""
 	}
-	field, value := oneLine(q[0].Field), oneLine(q[0].Value)
+	field, value := oneline.String(q[0].Field), oneline.String(q[0].Value)
 	prefix := ""
 	if n := len(q); n > 1 {
 		prefix = tGitHubSaidCount.N(l, n, n)
@@ -490,7 +491,7 @@ func (m *Model) githubHeldShown() string {
 	if !slices.ContainsFunc(m.outboxView.ops, func(op outbox.Op) bool { return op.Place == outbox.PlaceGitHub }) {
 		return ""
 	}
-	return oneLine(m.githubHeldLine())
+	return oneline.String(m.githubHeldLine())
 }
 
 // noteGitHubPush keeps what a GitHub push said about why it held the changes back (nothing
@@ -513,7 +514,7 @@ func (m *Model) updateGitHubWrite(msg tea.Msg) (tea.Cmd, bool) {
 		return nil, true
 	case githubFieldsQueuedMsg:
 		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, oneLine(i18n.Message(m.lang, msg.err)))
+			m.status = tWriteError.F(m.lang, oneline.String(i18n.Message(m.lang, msg.err)))
 			return nil, true
 		}
 		if msg.queued == 0 {

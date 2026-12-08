@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	localgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -356,7 +357,7 @@ func (m *Model) renderFooter() string {
 		return ansi.Truncate(" "+m.st.today.Render(q), m.width, "…")
 	}
 	if m.status != "" { // (it can hold an error with text from outside: Issue #201)
-		return ansi.Truncate(" "+m.st.footer.Render(oneLine(m.status)), m.width, "…")
+		return ansi.Truncate(" "+m.st.footer.Render(oneline.String(m.status)), m.width, "…")
 	}
 	if m.showing(overlayMenu) {
 		hint := tMenuFooter.In(m.lang)
@@ -707,7 +708,7 @@ func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, s
 		case t.ParentName != "":
 			extra += "  " + markParent + " " + t.ParentName // a subtask listed on its own
 		case t.GitHub != nil:
-			extra += "  " + markGitHub + " " + oneLine(t.GitHub.Project.Spec)
+			extra += "  " + markGitHub + " " + oneline.String(t.GitHub.Project.Spec)
 		case len(t.Memberships) > 0:
 			extra += "  " + t.Memberships[0].ProjectName
 		}
@@ -1176,6 +1177,8 @@ func commentTime(l i18n.Lang, s string, now time.Time) string {
 	switch {
 	case t.Format(time.DateOnly) == now.Format(time.DateOnly):
 		return tTodayAt.F(l, t.Format("15:04"))
+	case t.Format(time.DateOnly) == now.AddDate(0, 0, -1).Format(time.DateOnly):
+		return tYesterdayAt.F(l, t.Format("15:04"))
 	case t.Year() == now.Year():
 		return t.Format("01/02 15:04")
 	}

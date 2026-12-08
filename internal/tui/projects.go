@@ -29,12 +29,6 @@ func (m *Model) currentProject() string {
 // TUI asks Asana only then. It never waits.
 func (m *Model) asana() app.AsanaOnline { return m.deps.Remote.Ready(gid.PlaceAsana) }
 
-// isErr reports whether err is target (readmodel.ErrorIn), of whichever place.
-func isErr(err, target error) bool {
-	_, ok := readmodel.ErrorIn(err, target)
-	return ok
-}
-
 // online returns Asana for operations that must reach it now.
 func (m *Model) online() (app.AsanaOnline, bool) {
 	a := m.asana()

@@ -49,7 +49,7 @@ func TestErrorsInEnglish(t *testing.T) {
 			t.Errorf("#%d ja: %q", i, ja)
 		}
 	}
-	if got, want := i18n.Message(i18n.En, errs[len(errs)-1]), "notification nope: not found in local store"; got != want {
+	if got, want := i18n.Message(i18n.En, errs[len(errs)-1]), "notification nope: not found in local store (sync to fetch it, or check the gid)"; got != want {
 		t.Errorf("en = %q, want %q", got, want)
 	}
 }

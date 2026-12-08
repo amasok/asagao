@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/domain/oneline"
 )
 
 // Sending a desk task to GitHub (Issue #106 段 3, design 8 章): it is made as a draft of a
@@ -154,30 +155,13 @@ func CheckGitHubTitle(s string) error {
 }
 
 // GitHubTitle is a desk task's name as a title: one line, without control characters.
-func GitHubTitle(name string) string { return strings.TrimSpace(oneLine(name)) }
+// The spaces inside are kept (oneline.Fold, not oneline.String): it is the text sent.
+func GitHubTitle(name string) string { return strings.TrimSpace(oneline.Fold(name)) }
 
-// oneLine folds line breaks and tabs into spaces and drops other control characters.
-func oneLine(s string) string {
-	return strings.Map(func(r rune) rune {
-		switch {
-		case r == '\n' || r == '\r' || r == '\t' || r == ' ' || r == ' ':
-			return ' '
-		case unicode.IsControl(r), isBidiControl(r):
-			return -1
-		}
-		return r
-	}, s)
-}
-
-// isBidiControl reports whether r changes the direction of the text shown around it.
-func isBidiControl(r rune) bool {
-	return r >= 0x202A && r <= 0x202E || r >= 0x2066 && r <= 0x2069 || r == 0x200E || r == 0x200F || r == 0x061C
-}
-
-// cleanNotes drops the control characters of notes but line breaks and tabs.
+// cleanNotes drops the control characters of notes (oneline.Dropped) but line breaks and tabs.
 func cleanNotes(s string) string {
 	return strings.Map(func(r rune) rune {
-		if r != '\n' && r != '\r' && r != '\t' && (unicode.IsControl(r) || isBidiControl(r)) {
+		if r != '\n' && r != '\r' && r != '\t' && oneline.Dropped(r) {
 			return -1
 		}
 		return r
@@ -208,7 +192,7 @@ func GitHubBody(notes string, list []GitHubChecklistItem, signature, r string) (
 			} else {
 				b.WriteString("- [ ] ")
 			}
-			name := strings.TrimSpace(StripGitHubMarkers(oneLine(it.Name))) // folded first: a tab is not a way round
+			name := strings.TrimSpace(StripGitHubMarkers(oneline.Fold(it.Name))) // folded first: a tab is not a way round
 			if r := []rune(name); len(r) > maxChecklist {
 				name = string(r[:maxChecklist-1]) + "…"
 			}

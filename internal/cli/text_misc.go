@@ -54,7 +54,7 @@ var (
 	tTimeWhich       = i18n.New("--duration か --date を指定してください", "give --duration or --date")
 	tTimeEdited      = i18n.New("作業時間を直しました", "Changed the time entry")
 	tTimeDeleted     = i18n.New("作業時間の記録を削除しました", "Deleted the time entry")
-	tTimeDuration    = i18n.New("時間: %w", "duration: %w")
+	tTimeDuration    = i18n.New("%w", "duration: %w") // the Japanese reason already starts with 時間 (#211)
 	tTimeNone        = i18n.New("作業時間の記録はありません", "No time entries")
 	tTimeColDate     = i18n.New("日付", "Date")
 	tTimeColDuration = i18n.New("時間", "Duration")

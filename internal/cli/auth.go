@@ -307,7 +307,9 @@ func (a *app) authStatusCmd() *cobra.Command {
 			out := cmd.OutOrStdout()
 			switch {
 			case !st.LoggedIn:
-				fmt.Fprintf(out, "Not logged in (store: %s)\n%s\n", st.TokenStore, readmodel.ErrNotLoggedIn)
+				// (English in either language: Issue #171. The how-to does not repeat "not
+				// logged in", #211.)
+				fmt.Fprintf(out, "Not logged in (store: %s)\n%s\n", st.TokenStore, readmodel.LoginHowTo)
 			case st.Env != "":
 				fmt.Fprintf(out, "Using the Personal Access Token in %s\n", st.Env)
 			default:

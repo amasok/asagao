@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/amasok/asagao/internal/domain/oneline"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
@@ -197,7 +198,7 @@ func TestTUIPullNothingWithoutGitHub(t *testing.T) {
 }
 
 func TestOneLineIsOneLine(t *testing.T) {
-	got := oneLine(hostile)
+	got := oneline.String(hostile)
 	if strings.ContainsAny(got, "\r\n\t\x1b\x07\u009b‮⁦") || !utf8.ValidString(got) {
 		t.Errorf("%q", got)
 	}
