@@ -55,8 +55,13 @@ Asana が答えたユーザーの gid が、キャッシュに記録した `me_g
 - **THEN** token は前のまま残り、次の同期で同じ出来事をもう一度読む
 
 ### Requirement: Events が使えないときは modified_since で取る
-Events が 412 を返したら新しい token を保存し、初めての token なら全件、期限切れなら `modified_since` でそのプロジェクトを取る (MUST)。412 以外の失敗 (4xx・429・5xx・接続の切断) では、読めたページまでの token を残し (1 ページも読めなければ前の token)、`modified_since` で取る。失敗したプロジェクトだけがこの扱いになる。
-根拠: events.go:55-74; sync.go:268-277; TestEventsFirst412ThenPagedEvents, TestEventsExpiredTokenFallsBack, TestEventsFailuresFallBack, TestEventsFailureOnSecondPage, TestEventsFailureFallsBackOnlyThatProject
+Events が 412 を返したら新しい token を保存し、そのプロジェクトを全件で取る (MUST、初めての token でも期限切れでも。#225)。412 以外の失敗 (4xx・429・5xx・接続の切断) では、読めたページまでの token を残し (1 ページも読めなければ前の token)、`modified_since` で取る。失敗したプロジェクトだけがこの扱いになる。
+根拠: events.go:46-80; lazy.go:374-384; TestEventsFirst412ThenPagedEvents, TestEventsExpiredTokenFallsBack, TestEvents412OnSecondPage, TestExpiredTokenOfSkippedProjectRefetchesItInFull, TestEventsFailuresFallBack, TestEventsFailureOnSecondPage, TestEventsFailureFallsBackOnlyThatProject
+
+#### Scenario: 飛ばしていたプロジェクトの token が期限切れになる
+- **WHEN** 取得の失敗で何回かの同期で飛ばしたプロジェクトが、また取れるようになったとき、その Events が 412 (期限切れ) を返す
+- **THEN** 全件の同期を待たずに、次の同期でそのプロジェクトだけを全件で取り直し、新しい token を保存する。手元の未送信の変更は上書きしない
+- **AND** 前の同期からの `modified_since` では、飛ばしていた間の変更を取りこぼすので使わない
 
 #### Scenario: 1 つのプロジェクトの Events が 5xx
 - **WHEN** プロジェクト A の Events が 5xx を返し、B は正常

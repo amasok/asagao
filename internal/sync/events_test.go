@@ -323,8 +323,9 @@ func TestEventsBatchesOfTen(t *testing.T) {
 	}
 }
 
-// An expired token (412) means events were lost: the project is fetched with
-// modified_since since the last sync, and the new token is kept.
+// An expired token (412) means events were lost: the project is fetched in full (the
+// project may have been skipped by the syncs since the token was saved, #225), and the
+// new token is kept.
 func TestEventsExpiredTokenFallsBack(t *testing.T) {
 	e := setupEvents(t)
 	e.run(t, 0)
@@ -339,8 +340,8 @@ func TestEventsExpiredTokenFallsBack(t *testing.T) {
 	if res.Fallbacks != 1 || res.Poll {
 		t.Fatalf("result = %+v", res)
 	}
-	if got := e.fake.calls("GET /tasks project=p1"); len(got) != 1 || !strings.Contains(got[0], "modified_since=2026-11-13T08:58:00Z") {
-		t.Fatalf("fallback fetch = %v", got)
+	if got := e.fake.calls("GET /tasks project=p1"); len(got) != 1 || strings.Contains(got[0], "modified_since=") {
+		t.Fatalf("fallback fetch = %v, want one in full", got)
 	}
 	if e.token(t) != "T9" || e.taskName(t, "t1") != "changed while the token expired" {
 		t.Fatalf("token %q, t1 %q", e.token(t), e.taskName(t, "t1"))
