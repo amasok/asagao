@@ -11,13 +11,13 @@
 
 ## 2. --json のときのエラー
 
-- [ ] 2.1 cli (`root.go` `Execute`): `--json` のとき (フラグの値か、`os.Args` の `--` より前の `--json`)、標準エラーに `{"error", "hint"}` を `writeSafeJSON` で出し、終了コード 1 (design.md 4.2・4.4)
-- [ ] 2.2 cli: `hinted` のエラー。使い方の誤り (cobra の引数・フラグ・知らないコマンド。`SetFlagErrorFunc` と `Args` の誤りを包む) と、design.md 4.3 の `--yes` の文を「error と hint」の組に分ける。テキストの出し方は今の文と同じにする (`cliMessage` がつなぐ)
+- [ ] 2.1 cli (`root.go` `Execute`): `run(w, args, stdout, stderr) int` に分ける。`--json` のとき (フラグの値か、`args` の `--` より前の真の `--json`)、標準エラーの最後の行に 1 行の `{"error", "hint"}` を `termsafe.JSON` を通して出し、終了コード 1 (design.md 4.1・4.2・4.4)
+- [ ] 2.2 cli: `hinted` のエラー。design.md 4.3 の表のとおり (知らないコマンドは `\n\n` で分ける、引数の数は分けない、フラグの誤りは JSON のときだけ hint、`--yes` の文は組に分ける。`tTagAsk` は数で変わる版)。テキストの出し方は今の文と同じにする
 - [ ] 2.3 テスト (design.md 8 章の `--json` のエラー)。今のエラー文のテストがそのまま通ること
 
 ## 3. MCP の削除の dry_run
 
-- [ ] 3.1 app: `Tags.PlanDelete`・`Sections.PlanDelete`・`TimeTracking.PlanDelete`・`Copies.PlanDetach` (design.md 5.2)。セクションの「空か・最後か」は store の `DeleteSectionLocal` から読む部分を分けて (手元のセクションは desk の削除と同じ条件)、本番と dry_run で同じものを使う
+- [ ] 3.1 app: `Tags.PlanDelete`・`Sections.PlanDelete`・`TimeTracking.PlanDelete`・`Copies.PlanDetach` (design.md 5.2)。セクションは `sectionBackend.checkDelete` (Asana: `ofSection`・空・最後、手元: `Desk.ready`・`writableSection`・空・最後) を本番と dry_run の両方で使う。store: 空・最後を読む部分を `DeleteSectionLocal`・`DeskDeleteSection` から分ける、添付と `parent_gid` を読む関数を足す
 - [ ] 3.2 mcpserver (`sections.go`・`timetracking.go`・`attachments.go`・`io.go`): 4 つの入力に `dry_run`、返事の型 (`WriteOutput` を埋め込み、`dry_run` の bool と対象。`DeleteInput` は `DeleteAttachmentInput` に名前を変えてよい)、説明 (design.md 5.1・5.5)
 - [ ] 3.3 mcpserver (`audit.go`): `dryRunTools` に 4 つを足す (design.md 5.4)
 - [ ] 3.4 テスト (design.md 8 章の MCP)

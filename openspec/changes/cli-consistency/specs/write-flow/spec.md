@@ -25,7 +25,7 @@ CLI で確認を求めるコマンドは、どれも `--yes` と短い `-y` で�
 - **THEN** `--yes` と同じにタグを消す
 
 ### Requirement: MCP の削除の道具の dry_run
-MCP の `delete_tag`・`delete_section`・`delete_time_entry`・`delete_attachment` は `dry_run` を受ける (MUST)。`dry_run: true` なら何も書かずに、`dry_run: true` と消す対象 (タグは外れるタスクの数、セクション、記録、添付) を返す。本番の呼び出しが書く前に断る場合 (無い、空でないセクション、最後のセクション、プランで使えない) は、同じエラーを返す。確認札は返さず、`[write] require_confirm` の対象にもしない。`dry_run` の呼び出しは、失敗しても監査の記録に「断られた書き込み」として残さない。
+MCP の `delete_tag`・`delete_section`・`delete_time_entry`・`delete_attachment` は `dry_run` を受ける (MUST)。`dry_run: true` なら何も書かずに、`dry_run: true` と消す対象 (タグは外れるタスクの数、セクション、記録、添付) を返す。本番の呼び出しが書く前に断る場合 (無い、空でないセクション、最後のセクション、プランで使えない、書けない手元のプロジェクト) は、本番と同じ確かめ方で同じエラーを返す。確認札は返さず、`[write] require_confirm` の対象にもしない。`dry_run` の呼び出しは、失敗しても監査の記録に「断られた書き込み」として残さない。
 根拠: 実装で書く (design.md 5 章)
 
 #### Scenario: タグの dry_run
