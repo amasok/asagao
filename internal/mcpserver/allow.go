@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
-// `asagao mcp --allow-write` (Issue #188, openspec/changes/write-allow/design.md): the
+// `asagao mcp --allow-write` (Issue #188, openspec/changes/archive/2026-12-08-write-allow/design.md): the
 // server lets an agent write only what the user allowed when it started. The tools left
 // out are not listed (New removes them) and refused by name (receive); update_task can be
 // narrowed to some of its arguments and, for custom_fields / append_custom_fields, to some
