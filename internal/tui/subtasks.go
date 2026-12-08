@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
+	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -20,29 +21,76 @@ func withSubtasks(ctx context.Context, st *app.UseCases, rows []row, expanded ma
 	if len(expanded) == 0 {
 		return rows, nil
 	}
-	var out []row
-	var add func(r row) error
-	add = func(r row) error {
-		out = append(out, r)
-		if r.task == nil || !expanded[r.task.GID] || r.depth >= maxSubtaskDepth {
-			return nil
+	// The subtasks are read a level at a time, all the expanded tasks of a level in one read
+	// (#223), then put under their parents.
+	children := map[string][]readmodel.TaskSummary{}
+	var level []string
+	seen := map[string]bool{}
+	want := func(r row) {
+		if r.task != nil && expanded[r.task.GID] && r.depth < maxSubtaskDepth && !seen[r.task.GID] {
+			seen[r.task.GID] = true
+			level = append(level, r.task.GID)
 		}
-		// (a local-only parent's subtasks are read from the desk)
-		subs, err := st.Query().ListTasksWhere(ctx, app.TaskList{Filter: readmodel.TaskFilter{ParentGID: r.task.GID, Completed: completed}})
-		if err != nil {
-			return err
-		}
-		for i := range subs {
-			if err := add(row{task: &subs[i], depth: r.depth + 1}); err != nil {
-				return err
-			}
-		}
-		return nil
 	}
 	for _, r := range rows {
-		if err := add(r); err != nil {
+		want(r)
+	}
+	for depth := 0; len(level) > 0 && depth < maxSubtaskDepth; depth++ {
+		subs, err := subtasksOf(ctx, st, level, completed)
+		if err != nil {
 			return nil, err
 		}
+		level = nil
+		for i := range subs {
+			s := &subs[i]
+			children[s.ParentGID] = append(children[s.ParentGID], *s)
+			want(row{task: s})
+		}
+	}
+
+	var out []row
+	var add func(r row)
+	add = func(r row) {
+		out = append(out, r)
+		if r.task == nil || !expanded[r.task.GID] || r.depth >= maxSubtaskDepth {
+			return
+		}
+		subs := children[r.task.GID]
+		for i := range subs {
+			add(row{task: &subs[i], depth: r.depth + 1})
+		}
+	}
+	for _, r := range rows {
+		add(r)
+	}
+	return out, nil
+}
+
+// subtasksOf reads the subtasks of parents: an Asana task's from the cache, a local-only
+// task's from the desk, each parent's in the order its own read gives.
+func subtasksOf(ctx context.Context, st *app.UseCases, parents []string, completed *bool) ([]readmodel.TaskSummary, error) {
+	var asana, local []string
+	for _, p := range parents {
+		if localgid.PlaceOf(p) == localgid.PlaceDesk {
+			local = append(local, p)
+		} else {
+			asana = append(asana, p)
+		}
+	}
+	var out []readmodel.TaskSummary
+	for _, g := range []struct {
+		parents []string
+		where   app.Where
+	}{{asana, app.WhereAsana}, {local, app.WhereLocal}} {
+		if len(g.parents) == 0 {
+			continue
+		}
+		subs, err := st.Query().ListTasksWhere(ctx, app.TaskList{Where: g.where,
+			Filter: readmodel.TaskFilter{ParentGIDs: g.parents, Completed: completed}})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, subs...)
 	}
 	return out, nil
 }

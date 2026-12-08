@@ -141,7 +141,7 @@ func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
 	m.board.row = clamp(m.board.row, 0, len(cols[m.board.col].tasks)-1)
 	if t := m.boardSelected(); t != nil && (prev == nil || prev.GID != t.GID) {
 		m.resetDetailNav()
-		return m, tea.Batch(m.loadDetail(t.GID), m.debounceDetail(t.GID))
+		return m, tea.Batch(m.loadDetailSoon(t.GID), m.debounceDetail(t.GID))
 	}
 	return m, nil
 }

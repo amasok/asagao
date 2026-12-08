@@ -18,7 +18,10 @@ import (
 type detailState struct {
 	task *readmodel.TaskDetail
 	me   string // the logged-in user when task was loaded: their comments can be changed
-	view viewport.Model
+	// meGID is the logged-in user as last read, given to the next reads of the detail so
+	// they do not read it again (#223); a sync forgets it ("": read it).
+	meGID string
+	view  viewport.Model
 	// startOffered: the task can be given a start date (startdate.go)
 	startOffered bool
 	fetchingFor  string // gid whose details are being fetched from Asana

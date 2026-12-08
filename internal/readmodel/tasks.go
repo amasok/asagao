@@ -197,8 +197,12 @@ type TaskFilter struct {
 	// GIDs, when not nil, keeps only these tasks (an empty list keeps none): the tasks a
 	// search in Asana found (Issue #36). Only set for one read, never saved, so it is left
 	// out of the JSON (which views_test.go fixes) when empty.
-	GIDs  []string `json:",omitempty"`
-	Limit int
+	GIDs []string `json:",omitempty"`
+	// ParentGIDs, when not empty, keeps the subtasks of any of these tasks, each parent's
+	// in the order ParentGID reads them (#223: the TUI's expanded tasks, in one read). Only
+	// set for one read, never saved.
+	ParentGIDs []string `json:",omitempty"`
+	Limit      int
 }
 
 // RemoteSearchResult is what a search in Asana found (Issue #36).
