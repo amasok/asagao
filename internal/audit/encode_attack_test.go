@@ -179,7 +179,7 @@ func TestAttackShellSubstitutionEscaped(t *testing.T) {
 
 // 1 MB values everywhere, with every character at its widest escape: the line fits.
 func TestAttackHugeInputsFit(t *testing.T) {
-	for _, ch := range []string{"\x00", "<", "‮", "\xff", "あ", "\U0001F600"} {
+	for _, ch := range []string{"\x00", "<", "$", "‮", "\xff", "あ", "\U0001F600"} {
 		huge := strings.Repeat(ch, 1<<20)
 		var fs []Field
 		for i := range 150 {
@@ -193,7 +193,9 @@ func TestAttackHugeInputsFit(t *testing.T) {
 		for _, mode := range []string{"", settings.AuditTextFull, settings.AuditTextHide} {
 			start := time.Now()
 			encodeOK(t, r, mode)
-			if d := time.Since(start); d > 5*time.Second {
+			// loose enough for a slow runner (macOS CI took 5.09s for one); a blow-up is
+			// far beyond it
+			if d := time.Since(start); d > 20*time.Second {
 				t.Errorf("%q %q: %v", ch, mode, d)
 			}
 		}
