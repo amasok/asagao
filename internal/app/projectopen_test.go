@@ -79,9 +79,14 @@ func TestOpenProject(t *testing.T) {
 			w := &wantStore{state: c.state, err: c.wantErr}
 			p := &openPort{res: c.res, err: c.fetchErr}
 			u := NewUseCases(Ports{ProjectOpen: w}, nil)
-			got := u.OpenProject(ctx, openRemote(p), "P1", 0, func(context.Context) error { return c.reach })
+			reached := 0
+			got := u.OpenProject(ctx, openRemote(p), "P1", 0, func(context.Context) error { reached++; return c.reach })
 			if len(w.wants) != 1 || w.wants[0] != "P1" {
 				t.Errorf("WantProject calls = %v", w.wants)
+			}
+			// Asana is reached for only when the tasks are not all cached.
+			if wantReach := c.wantErr == nil && c.state != readmodel.TasksAll; (reached == 1) != wantReach || reached > 1 {
+				t.Errorf("reach called %d times, want it %v", reached, wantReach)
 			}
 			if asked := len(p.asked) > 0; asked != c.asked {
 				t.Errorf("asked Asana = %v, want %v", asked, c.asked)
@@ -111,4 +116,12 @@ func TestOpenProjectReachAndTimeout(t *testing.T) {
 	if u.OpenProject(ctx, openRemote(p), "P1", 0, nil); p.hadDeadline {
 		t.Error("no timeout set a deadline")
 	}
+	// The timeout bounds the fetch only, not reaching Asana (the MCP connects unbounded).
+	p = &openPort{res: readmodel.OpenResult{State: readmodel.TasksAll}}
+	u.OpenProject(ctx, openRemote(p), "P1", time.Minute, func(ctx context.Context) error {
+		if _, ok := ctx.Deadline(); ok {
+			t.Error("reach got the fetch's deadline")
+		}
+		return nil
+	})
 }

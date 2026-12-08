@@ -53,9 +53,8 @@ func (a *app) githubField(cmd *cobra.Command, st *Local, args []string) (writeRe
 	rep := a.pushUseCase(st).PushGitHub(ctx, a.remote(ctx, st))
 	if res := rep.Result; res != nil {
 		r.Push, r.Discarded = res, res.Discarded
-		r.Sent = rep.Err == nil && res.Held == "" && res.Remaining == 0 && res.Conflicts == 0 && res.Failed == 0 &&
-			len(res.Discarded) == 0
 	}
+	r.Sent = rep.GitHubAllSent()
 	if rep.Err != nil {
 		r.Error = rep.Err.Error()
 	}
