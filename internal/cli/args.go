@@ -62,7 +62,7 @@ func (a *app) guardCommand(cmd *cobra.Command) {
 		check := cmd.Args
 		cmd.Args = func(c *cobra.Command, args []string) error {
 			if err := check(c, args); err != nil {
-				a.decideErrorLang()
+				a.decideErrorLang(c)
 				return argsError(c, check, args)
 			}
 			return nil
@@ -79,7 +79,7 @@ func (a *app) unknownSubcommand(cmd *cobra.Command, args []string) error {
 	if len(args) == 0 {
 		return nil
 	}
-	a.decideErrorLang()
+	a.decideErrorLang(cmd)
 	msg := fmt.Sprintf("unknown command %q for %q", args[0], cmd.CommandPath())
 	if cmd.SuggestionsMinimumDistance <= 0 {
 		cmd.SuggestionsMinimumDistance = 2 // (cobra's own default, set where it suggests)
@@ -97,7 +97,7 @@ func argsError(cmd *cobra.Command, check cobra.PositionalArgs, args []string) er
 	if check(cmd, nil) == nil && check(cmd, []string{"x"}) != nil {
 		return i18n.Errorf(tArgsNone, path, args[0], path)
 	}
-	want := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(cmd.Use), cmd.Name()))
+	want := usedArgs(cmd)
 	// Too few when some more arguments would do (the checks only count them).
 	more := append([]string{}, args...)
 	for range maxArgsProbe {
@@ -109,15 +109,40 @@ func argsError(cmd *cobra.Command, check cobra.PositionalArgs, args []string) er
 	return i18n.ErrorfN(tArgsTooMany, len(args), path, want, len(args), path)
 }
 
+// usedArgs is the words after cmd's name in its Use, up to the first flag ("[--title ...]",
+// "--edit"): "brief <project> [--title <title>]" is "<project>".
+func usedArgs(cmd *cobra.Command) string {
+	words := strings.Fields(cmd.Use)
+	var kept []string
+	for _, w := range words[min(1, len(words)):] {
+		if strings.HasPrefix(strings.TrimLeft(w, "[("), "-") {
+			break
+		}
+		kept = append(kept, w)
+	}
+	return strings.Join(kept, " ")
+}
+
 // decideErrorLang decides the display language for an error about the arguments, which
 // cobra checks before the root's PersistentPreRunE decides it. A setting it cannot read
-// is left to the environment.
-func (a *app) decideErrorLang() {
+// is left to the environment. Under hook, which reads no settings, the environment alone
+// decides it, as hook's own PersistentPreRunE does.
+func (a *app) decideErrorLang(cmd *cobra.Command) {
 	cfg := settings.Config{}
-	if a.wiring.LoadSettings != nil {
+	if a.wiring.LoadSettings != nil && !underHook(cmd) {
 		if c, err := a.wiring.LoadSettings(); err == nil {
 			cfg = c
 		}
 	}
 	a.decideLang(cfg)
+}
+
+// underHook reports whether cmd is asagao hook or a command under it.
+func underHook(cmd *cobra.Command) bool {
+	for c := cmd; c != nil && c.HasParent(); c = c.Parent() {
+		if c.Name() == "hook" && !c.Parent().HasParent() {
+			return true
+		}
+	}
+	return false
 }

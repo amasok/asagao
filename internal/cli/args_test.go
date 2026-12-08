@@ -111,6 +111,36 @@ func TestArgumentCountErrors(t *testing.T) {
 	}
 }
 
+// The language of an error about the arguments follows the setting when the environment
+// says nothing, and a word with control characters is quoted, not printed raw.
+func TestArgumentErrorLanguageAndControls(t *testing.T) {
+	t.Cleanup(func() { i18n.SetDefault(i18n.Ja) })
+	i18n.SetDefault(i18n.Ja)
+	root := newRoot(&app{wiring: Wiring{
+		MigrateLegacyDirs: func() error { return nil },
+		LoadSettings: func() (settings.Config, error) {
+			cfg := settings.Default()
+			cfg.UI.Language = "en"
+			return cfg, nil
+		},
+		Getenv: func(string) string { return "" },
+	}})
+	root.SetOut(&bytes.Buffer{})
+	root.SetErr(&bytes.Buffer{})
+	root.SetArgs([]string{"agent-guide", "\x1b[31mred"})
+	err := root.Execute()
+	if err == nil || !strings.Contains(err.Error(), "takes no arguments") {
+		t.Fatalf("not in the setting's English: %v", err)
+	}
+	if strings.ContainsRune(err.Error(), 0x1b) {
+		t.Errorf("a raw ESC in %q", err.Error())
+	}
+	_, err = runArgs(t, "en", "project", "brief")
+	if err == nil || !strings.Contains(err.Error(), "needs <project> (see") {
+		t.Errorf("project brief: %v (flags are not needed)", err)
+	}
+}
+
 // Every command that groups others refuses an unknown subcommand, so a command added
 // later is covered too (Issue #212).
 func TestEveryParentRefusesUnknownSubcommands(t *testing.T) {
