@@ -32,7 +32,7 @@ func (a *app) projectFieldsCmd() *cobra.Command {
 			pf := st.App.ProjectFields(time.Now)
 			if len(remove) > 0 {
 				if yes, _ := cmd.Flags().GetBool("yes"); !yes && !a.dryRun {
-					return i18n.Errorf(tFieldRemoveAsk)
+					return yesError(tFieldRemoveAsk, hFieldRemoveAsk)
 				}
 			}
 			var done []string

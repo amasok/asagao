@@ -17,10 +17,11 @@ var (
 var (
 	tResetUnsent = i18n.New("Asana に送っていない変更が %d 件あり、初期化すると消えます。"+
 		"消した変更の内容は、初期化の後も `asagao outbox discarded` で確認できます（JSON ファイルにも自動でバックアップします）。"+
-		"今の内容は `asagao outbox list` で見られます。よろしければ --yes を付けて実行してください",
+		"今の内容は `asagao outbox list` で見られます",
 		"Changes not sent to Asana yet: %d. A reset deletes them. "+
 			"What was deleted can still be seen with `asagao outbox discarded` after the reset (it is also backed up to a JSON file automatically). "+
-			"See them now with `asagao outbox list`. Run it with --yes to go ahead")
+			"See them now with `asagao outbox list`")
+	hResetUnsent   = i18n.New("よろしければ --yes を付けて実行してください", "Run it with --yes to go ahead")
 	tResetBusy     = i18n.New("別の asagao が同期・送信中のため初期化できません。終わってからやり直してください", "another asagao is syncing or sending, so it cannot be reset; try again when it is done")
 	tResetDone     = i18n.New("ローカルのデータを初期化しました。次の `asagao sync` で、ログイン中のアカウントのデータを取り込みます", "Reset the local data. The next `asagao sync` brings in the data of the logged-in account")
 	tResetBackup   = i18n.New("消す前に、未送信の変更 %d 件と破棄した変更の記録を書き出しました: %s", "Before deleting, wrote out the unsent changes (%d) and the record of discarded changes: %s")
@@ -29,11 +30,14 @@ var (
 
 // taskops.go
 var (
-	tDeleteName      = i18n.New("「%s」", "\"%s\"")
-	tDeleteSubtasks  = i18n.NewN("%sとサブタスク %d 件", "%s and %d subtask", "%s and %d subtasks")
-	tDeleteQueued    = i18n.NewN("%s（未送信の変更 %d 件も消えます）", "%s (its %d unsent change goes too)", "%s (its %d unsent changes go too)")
-	tDeleteDeskAsk   = i18n.New("手元の%sを削除します。よろしければ --yes を付けて実行してください（消したものは TUI の「手元の動き」から戻せます）", "this deletes the local %s; run it with --yes to go ahead (it can be put back from \"Local activity\" in the TUI)")
-	tDeleteAsk       = i18n.New("%sを削除します。よろしければ --yes を付けて実行してください（--dry-run で、積まれる変更を確かめられます）", "this deletes %s; run it with --yes to go ahead (--dry-run shows the changes that would be queued)")
+	tDeleteName     = i18n.New("「%s」", "\"%s\"")
+	tDeleteSubtasks = i18n.NewN("%sとサブタスク %d 件", "%s and %d subtask", "%s and %d subtasks")
+	tDeleteQueued   = i18n.NewN("%s（未送信の変更 %d 件も消えます）", "%s (its %d unsent change goes too)", "%s (its %d unsent changes go too)")
+	// (an error of yesError: what it does, and the hint how to go ahead)
+	tDeleteDeskAsk   = i18n.New("手元の%sを削除します", "this deletes the local %s")
+	hDeleteDeskAsk   = i18n.New("よろしければ --yes を付けて実行してください（消したものは TUI の「手元の動き」から戻せます）", "run it with --yes to go ahead (it can be put back from \"Local activity\" in the TUI)")
+	tDeleteAsk       = i18n.New("%sを削除します", "this deletes %s")
+	hDeleteAsk       = i18n.New("よろしければ --yes を付けて実行してください（--dry-run で、積まれる変更を確かめられます）", "run it with --yes to go ahead (--dry-run shows the changes that would be queued)")
 	tDeleted         = i18n.New("削除しました: %s", "Deleted: %s")
 	tParentOneOf     = i18n.New("親タスクと --none は、どちらか一方だけ指定してください", "give either a parent task or --none, not both")
 	tParentWhich     = i18n.New("親タスクの gid か --none を指定してください", "give the parent task's gid or --none")
@@ -67,16 +71,18 @@ var (
 // sections.go and fields.go
 var (
 	tSectionCreated     = i18n.New("セクションを作りました: %s", "Created the section: %s")
-	tSectionDeskAsk     = i18n.New("手元のセクション「%s」を削除します。よろしければ --yes を付けて実行してください（--dry-run で確かめられます）", "this deletes the local section \"%s\"; run it with --yes to go ahead (--dry-run shows it first)")
-	tSectionAsk         = i18n.New("セクション「%s」を削除します。Asana でも取り消せません。よろしければ --yes を付けて実行してください（--dry-run で確かめられます）", "this deletes the section \"%s\", and Asana cannot undo it either; run it with --yes to go ahead (--dry-run shows it first)")
+	tSectionDeskAsk     = i18n.New("手元のセクション「%s」を削除します", "this deletes the local section \"%s\"")
+	tSectionAsk         = i18n.New("セクション「%s」を削除します。Asana でも取り消せません", "this deletes the section \"%s\", and Asana cannot undo it either")
+	hYesFirst           = i18n.New("よろしければ --yes を付けて実行してください（--dry-run で確かめられます）", "run it with --yes to go ahead (--dry-run shows it first)")
 	tSectionDeleted     = i18n.New("セクションを削除しました: %s", "Deleted the section: %s")
 	tSectionMoved       = i18n.New("セクションを並べ替えました: %s", "Moved the section: %s")
 	tTagRenamed         = i18n.New("タグの名前を変えました: %s", "Renamed the tag: %s")
 	tTagRecolored       = i18n.New("タグの色を変えました: %s", "Changed the tag's color: %s")
-	tTagAsk             = i18n.NewN("タグ「%s」を削除します（このキャッシュにあるタスクでは %d 件から外れます）。Asana でも取り消せません。よろしければ --yes を付けて実行してください（--dry-run で確かめられます）", "this deletes the tag \"%s\" (it comes off %d task in this cache), and Asana cannot undo it either; run it with --yes to go ahead (--dry-run shows it first)", "this deletes the tag \"%s\" (it comes off %d tasks in this cache), and Asana cannot undo it either; run it with --yes to go ahead (--dry-run shows it first)")
+	tTagAsk             = i18n.NewN("タグ「%s」を削除します（このキャッシュにあるタスクでは %d 件から外れます）。Asana でも取り消せません", "this deletes the tag \"%s\" (it comes off %d task in this cache), and Asana cannot undo it either", "this deletes the tag \"%s\" (it comes off %d tasks in this cache), and Asana cannot undo it either")
 	tTagDeleted         = i18n.NewN("タグを削除しました: %s（キャッシュにあるタスク %d 件から外しました）", "Deleted the tag: %s (took it off %d task in the cache)", "Deleted the tag: %s (took it off %d tasks in the cache)")
 	tMyTasksSectionsNot = i18n.New("マイタスクのセクションはまだ分かりません（同期のあとに表示します）", "My Tasks' sections are not known yet (shown after a sync)")
-	tFieldRemoveAsk     = i18n.New("フィールドを外すと、このプロジェクトのタスクからそのフィールドと値が外れます。外すには --yes を付けてください（--dry-run で何が変わるか確かめられます）", "removing a field takes it and its values off this project's tasks; add --yes to remove it (--dry-run shows what changes)")
+	tFieldRemoveAsk     = i18n.New("フィールドを外すと、このプロジェクトのタスクからそのフィールドと値が外れます", "removing a field takes it and its values off this project's tasks")
+	hFieldRemoveAsk     = i18n.New("外すには --yes を付けてください（--dry-run で何が変わるか確かめられます）", "add --yes to remove it (--dry-run shows what changes)")
 	tFieldAdded         = i18n.New("「%s」を追加しました", "added \"%s\"")
 	tFieldRemoved       = i18n.New("「%s」を外しました", "removed \"%s\"")
 	tFieldDone          = i18n.New("カスタムフィールド%s", "Custom fields: %s")

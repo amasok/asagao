@@ -734,9 +734,9 @@ func (a *app) confirmDelete(cmd *cobra.Command, what i18n.Text, g string) error 
 		return nil
 	}
 	if usecase.Can(g, capability.OpRestore) {
-		return i18n.Errorf(tDeleteLocal, what.F(a.lang, g))
+		return yesError(tDeleteLocal, hDeleteLocal, what.F(a.lang, g))
 	}
-	return i18n.Errorf(tDeleteAsana, what.F(a.lang, g))
+	return yesError(tDeleteAsana, hDeleteAsana, what.F(a.lang, g))
 }
 
 func (a *app) outboxCmd() *cobra.Command {

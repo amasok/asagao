@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -18,9 +19,6 @@ const annParent = "asagao/parent"
 const maxArgsProbe = 16
 
 var (
-	// (cobra's own words for an unknown command stay as they are, as the root's do.)
-	tUnknownCommand = i18n.New("%s\n\n使い方は %s --help で確かめられます。",
-		"%s\n\nRun '%s --help' for usage.")
 	tArgsMissing = i18n.New("%s には %s が要ります（%s --help）",
 		"%s needs %s (see %s --help)")
 	tArgsTooMany = i18n.NewN("%s が受けつける引数は %s です（%d 個渡されました。%s --help）",
@@ -107,7 +105,7 @@ func (a *app) unknownSubcommand(cmd *cobra.Command, args []string) error {
 	if s := cmd.SuggestionsFor(args[0]); len(s) > 0 {
 		msg += "\n\nDid you mean this?\n\t" + strings.Join(s, "\n\t")
 	}
-	return i18n.Errorf(tUnknownCommand, msg, cmd.CommandPath())
+	return &hintError{err: errors.New(msg), sep: sepPara, hint: tUsageHint, hintArgs: []any{cmd.CommandPath()}}
 }
 
 // argsError is the error for args that check refused: what cmd needs (the words after its

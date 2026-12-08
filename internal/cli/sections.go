@@ -11,7 +11,6 @@ import (
 	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/tag"
-	"github.com/amasok/asagao/internal/i18n"
 )
 
 // Commands that change sections and tags themselves (#33). Deleting cannot be undone in
@@ -96,9 +95,9 @@ func (a *app) sectionRmCmd() *cobra.Command {
 			}
 			if !yes && !a.dryRun {
 				if !sent {
-					return i18n.Errorf(tSectionDeskAsk, name)
+					return yesError(tSectionDeskAsk, hYesFirst, name)
 				}
-				return i18n.Errorf(tSectionAsk, name)
+				return yesError(tSectionAsk, hYesFirst, name)
 			}
 			res, err := sections.DeleteHere(ctx, gid)
 			if err != nil {
@@ -216,7 +215,7 @@ func (a *app) tagRmCmd() *cobra.Command {
 				return err
 			}
 			if !yes && !a.dryRun {
-				return i18n.ErrorfN(tTagAsk, t.Total, t.Name, t.Total)
+				return yesErrorN(tTagAsk, t.Total, hYesFirst, t.Name, t.Total)
 			}
 			if err := tags.DeleteHere(ctx, t.GID); err != nil {
 				return err
