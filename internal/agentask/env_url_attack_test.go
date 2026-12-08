@@ -33,6 +33,9 @@ func TestAttackURLPasswordShapes(t *testing.T) {
 		"https://example.com/?r=https://u:p@h",
 		"https://example.com/#https://u:p@h",
 		"http://http://u:p@h",
+		// the last "@" ends the user info (as net/url does): the first one has no ":" before it.
+		"https://u@x:p@h",
+		"https://user@example.com:secret@host/",
 		"://://u:p@h",
 		"a+b.c-d://u:p@h",
 		"1://u:p@h",
