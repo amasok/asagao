@@ -159,7 +159,8 @@ func TestDocsCheckCatches(t *testing.T) {
 		"    ```sh\n    asagao tsk\n    ```\n", // a block in a list item
 		"`asagao tsk --help`\n",                // --help does not hide a wrong subcommand
 		"`asagao task lst -h`\n",
-		"```sh\nasagao task send\n```\n", // a block runs it: the gid is missing
+		"```sh\nasagao task send\n```\n",              // a block runs it: the gid is missing
+		"```sh\nasagao task list \\\n  --nope\n```\n", // a flag on the next line is checked too
 	} {
 		if got := docProblems(newRoot, "doc.md", doc, nil, map[string]bool{}); len(got) == 0 {
 			t.Errorf("no problem found in %q", doc)
@@ -169,6 +170,7 @@ func TestDocsCheckCatches(t *testing.T) {
 		"```sh\nasagao task list --project 試作 --json | jq '.[] | .name'\n```\n",
 		"`pbpaste | asagao auth login --pat`\n",
 		"```sh\nclaude mcp add asana -- asagao mcp --read-only\n```\n",
+		"```sh\nclaude mcp add asana -- asagao mcp \\\n  --read-only \\\n  --out-dir /tmp\n```\n", // (Issue #220)
 		"`asagao task show <gid> --json`\n",
 		"`asagao local export [--output <file>]`\n",
 		"`asagao auth migrate --to <keychain|1password|file>`\n",
@@ -339,16 +341,26 @@ type docCodeLine struct {
 func docCode(content string) []docCodeLine {
 	var out []docCodeLine
 	fence, skipBlock := "", false
+	cont, contLine := "", 0 // a line of a block ending in \ goes on on the next one
 	for n, line := range strings.Split(content, "\n") {
 		trimmed := strings.TrimSpace(line)
 		if fence != "" {
 			if strings.HasPrefix(trimmed, fence) && strings.Trim(trimmed, "`~") == "" {
-				fence = ""
+				fence, cont = "", ""
 				continue
 			}
-			if !skipBlock {
-				out = append(out, docCodeLine{line, n + 1, false})
+			if skipBlock {
+				continue
 			}
+			if cont == "" {
+				contLine = n + 1
+			}
+			if body, ok := strings.CutSuffix(strings.TrimRight(line, " \t"), `\`); ok {
+				cont += body + " "
+				continue
+			}
+			out = append(out, docCodeLine{cont + line, contLine, false})
+			cont = ""
 			continue
 		}
 		if f := fenceOf(trimmed); f != "" {
