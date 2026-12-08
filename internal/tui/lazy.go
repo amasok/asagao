@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/ui/format"
 )
 
 // Projects whose tasks are fetched when they are opened (#54). The sidebar marks a project
@@ -105,6 +106,8 @@ func (m *Model) updateLazy(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 		m.syncState.running = false
 		if msg.err != nil && !readmodel.IsErrorIn(msg.err, readmodel.ErrPushBusy) {
 			m.syncState.err = msg.err // the next sync fetches them
+		} else if s := format.SkippedProjects(m.lang, msg.res.Skipped); s != "" && msg.err == nil {
+			m.status = s // the other projects' completed tasks were fetched (#222)
 		}
 		cmds := []tea.Cmd{m.loadScopes(), m.loadTasks()}
 		if m.syncState.again {

@@ -218,15 +218,18 @@ func (s *Puller) run(ctx context.Context, forceFull bool) (Result, error) {
 			ref := projectRef{p.GID, p.Name, w.GID}
 			queued := len(pl.withSubtasks)
 			if err := s.pullProject(ctx, pl, ref, states[p.GID], mode); err != nil {
-				sk, ok := skipProject(err, ref)
-				if !ok {
+				if err := s.skipOrStop(pl, ref, err, queued); err != nil {
 					return res, err
 				}
-				s.skip(pl, sk, err, queued) // the others are synced (#222)
-				continue
+				continue // the others are synced (#222)
 			}
+			pl.unansweredInARow = 0
 			res.Projects++
 		}
+	}
+	// Asana answered for no project: not one project's problem, the sync failed.
+	if res.Projects == 0 && pl.unanswered != nil {
+		return res, pl.unanswered
 	}
 	if err := s.syncInboxes(ctx, workspaces); err != nil {
 		return res, err
@@ -268,6 +271,8 @@ func (s *Puller) run(ctx context.Context, forceFull bool) (Result, error) {
 		if res.Pruned, err = s.Store.PruneTasks(ctx, pl.keep); err != nil {
 			return res, err
 		}
+		// A skipped project (#222) keeps its events token: the next sync reads its changes
+		// from there, the others need no full sync again.
 		if err := s.Store.SetLastFullSyncAt(ctx, stamp); err != nil {
 			return res, err
 		}

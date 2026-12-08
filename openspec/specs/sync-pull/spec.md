@@ -87,6 +87,14 @@ Events に出たタスクを batch で取るのが Asana のエラー (再試行
 - **WHEN** p2 のタスクの取得が 401 になる
 - **THEN** 同期はエラーで止まり、どのプロジェクトの token も進めない
 
+### Requirement: Asana 全体が答えないときは止める
+5xx・429 (再試行のあと) で飛ばすプロジェクトが 2 件続いたら、Asana 全体の不調 (回数制限はトークンごと) とみなし、残りのプロジェクトを試さずに同期をエラーで止める (MUST)。同期するプロジェクトが 1 件も同期できず、5xx・429 で飛ばしたものがあるときも、同期の失敗とする。どちらも token を進めない。
+根拠: sync/lazy.go (skipOrStop); sync/sync.go (run); TestSyncStopsWhenAsanaDoesNotAnswerInARow, TestSyncFailsWhenTheOnlyProjectIsNotAnswered
+
+#### Scenario: Asana が 503 を返し続ける
+- **WHEN** p1・p2・p3 のどれもが再試行のあとも 503 になる
+- **THEN** p2 のあとで同期はエラーで止まり、p3 には問い合わせない
+
 ### Requirement: 飛ばしたプロジェクトを知らせる
 飛ばしたプロジェクトは同期の結果 (`skipped`: gid・名前・状態・理由) に入れ、CLI の `sync` (英語)・TUI の状態の行・MCP の `sync` の `note` で、件数と理由を知らせる (MUST)。
 根拠: ui/format/skipped.go; cli/sync.go; tui/model.go (onSyncDone); mcpserver/server.go (sync); TestSkippedProjects

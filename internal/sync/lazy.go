@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // Projects fetched when they are opened (#54).
@@ -36,7 +37,11 @@ type pull struct {
 	tokens        map[string]string // project gid -> events token, saved once everything is stored
 	projectStates map[string]string // project gid -> tasks state, saved with the tokens
 	myStates      map[string]string // workspace gid -> My Tasks state, saved with the tokens
-	res           *Result
+	// Projects skipped because Asana did not answer (5xx, 429; see skipOrStop): how many
+	// in a row, and the last such error (nil: none this pull).
+	unansweredInARow int
+	unanswered       error
+	res              *Result
 }
 
 func newPull(res *Result) *pull {
@@ -298,7 +303,38 @@ func skipProject(err error, p projectRef) (readmodel.SkippedProject, bool) {
 	default:
 		return readmodel.SkippedProject{}, false
 	}
-	return readmodel.SkippedProject{GID: p.gid, Name: p.name, Status: apiErr.Status, Reason: reason}, true
+	// Asana's strings: shown as they are by the MCP sync's result.
+	return readmodel.SkippedProject{GID: termsafe.String(p.gid), Name: termsafe.String(p.name),
+		Status: apiErr.Status, Reason: reason}, true
+}
+
+// maxUnansweredInARow is how many projects in a row Asana may not answer (5xx, 429 after
+// the retries) before the sync stops: then Asana itself is failing, or the rate limit (per
+// token) is reached, and every other project would only wait for its retries in turn.
+const maxUnansweredInARow = 2
+
+// skipOrStop sorts out the failure err of project p: nil if it is skipped (skipProject)
+// and the sync goes on, else the error that stops the sync. withFrom: see skip.
+func (s *Puller) skipOrStop(pl *pull, p projectRef, err error, withFrom int) error {
+	sk, ok := skipProject(err, p)
+	if !ok {
+		return err
+	}
+	if sk.Reason == readmodel.SkipServerError || sk.Reason == readmodel.SkipRateLimited {
+		pl.unanswered = err
+		if pl.unansweredInARow++; pl.unansweredInARow >= maxUnansweredInARow {
+			return fmt.Errorf("Asana did not answer for %d projects in a row: %w", pl.unansweredInARow, err)
+		}
+	} else {
+		pl.unansweredInARow = 0
+	}
+	s.skip(pl, sk, err, withFrom)
+	return nil
+}
+
+// skipped reports whether project gid was skipped by this pull.
+func (pl *pull) skipped(gid string) bool {
+	return slices.ContainsFunc(pl.res.Skipped, func(o readmodel.SkippedProject) bool { return o.GID == gid })
 }
 
 // skip records that project p was skipped (skipProject), and drops the subtasks its
@@ -308,7 +344,7 @@ func (s *Puller) skip(pl *pull, sk readmodel.SkippedProject, err error, withFrom
 		pl.withSubtasks = pl.withSubtasks[:withFrom]
 	}
 	// Skipped once per sync, even if its completed tasks failed too (pullCompleted).
-	if !slices.ContainsFunc(pl.res.Skipped, func(o readmodel.SkippedProject) bool { return o.GID == sk.GID }) {
+	if !pl.skipped(sk.GID) {
 		pl.res.Skipped = append(pl.res.Skipped, sk)
 	}
 	s.progress("Skipped project %s: %v", sk.Name, err)
@@ -523,6 +559,9 @@ func (s *Puller) pullCompleted(ctx context.Context, pl *pull, mode pullMode, onl
 			q: model.TaskQuery{Project: gid, CompletedSince: since, ModifiedSince: since}})
 	}
 	for _, sc := range scopes {
+		if sc.project != "" && pl.skipped(sc.project) {
+			continue // skipped by this sync already: tried again next time
+		}
 		s.progress("Completed tasks: %s", sc.name)
 		before := len(pl.withSubtasks)
 		tasks, err := s.API.Tasks(ctx, sc.q)
@@ -531,13 +570,14 @@ func (s *Puller) pullCompleted(ctx context.Context, pl *pull, mode pullMode, onl
 			// One project of a sync (not the one project opened): the others go on (#222),
 			// this one stays TasksOpen and is tried again next time.
 			if sc.project != "" && only == "" {
-				if sk, ok := skipProject(err, projectRef{gid: sc.project, name: sc.name}); ok {
-					s.skip(pl, sk, err, before)
-					continue
+				if err := s.skipOrStop(pl, projectRef{gid: sc.project, name: sc.name}, err, before); err != nil {
+					return err
 				}
+				continue
 			}
 			return err
 		}
+		pl.unansweredInARow = 0
 		if err := s.upsert(ctx, pl, tasks); err != nil {
 			return err
 		}

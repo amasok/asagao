@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/asana"
+	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -186,5 +187,52 @@ func TestFullSyncKeepsSkippedProjectsTasks(t *testing.T) {
 		if !e.cached(t, gid) {
 			t.Errorf("%s removed by the full sync", gid)
 		}
+	}
+}
+
+// Asana not answering for projects in a row is Asana failing (or the rate limit, which is
+// per token): the sync stops instead of waiting for each project's retries in turn, and
+// advances nothing.
+func TestSyncStopsWhenAsanaDoesNotAnswerInARow(t *testing.T) {
+	for _, status := range []int{http.StatusServiceUnavailable, http.StatusTooManyRequests} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			e, fake := setupFailing(t)
+			for _, p := range []string{"p1", "p2", "p3"} {
+				fake.setFail(p, status)
+			}
+			_, err := e.s.Run(context.Background(), false)
+			if err == nil {
+				t.Fatal("the sync succeeded although Asana answered for no project")
+			}
+			if got := touches(e.fake.requests(), "p3"); len(got) > 0 {
+				t.Errorf("the sync went on to p3 after two projects in a row: %v", got)
+			}
+			if last, err := e.st.LastSyncAt(context.Background()); err != nil || !last.IsZero() {
+				t.Errorf("last sync %v (%v), want none", last, err)
+			}
+		})
+	}
+}
+
+// A single project Asana does not answer for, alone: the sync fails (nothing was synced).
+func TestSyncFailsWhenTheOnlyProjectIsNotAnswered(t *testing.T) {
+	e, fake := setupFailing(t)
+	e.s.Cfg.AllProjects = false // only the favorite p2
+	fake.setFail("p2", http.StatusInternalServerError)
+	if _, err := e.s.Run(context.Background(), false); err == nil {
+		t.Fatal("the sync succeeded although its only project failed")
+	}
+}
+
+// The skipped project's name and gid come from Asana: they are made safe for a terminal,
+// as the MCP sync shows them as they are.
+func TestSkipProjectNameIsTermSafe(t *testing.T) {
+	err := &model.Error{Status: http.StatusForbidden}
+	sk, ok := skipProject(err, projectRef{gid: "1\x1b[2J2", name: "Work\x1b]52;c;eA==\x07"})
+	if !ok {
+		t.Fatal("a 403 is not skipped")
+	}
+	if strings.ContainsAny(sk.Name+sk.GID, "\x1b\x07") {
+		t.Errorf("control characters kept: %q %q", sk.Name, sk.GID)
 	}
 }

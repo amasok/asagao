@@ -40,7 +40,7 @@ func SkippedProjects(l i18n.Lang, skipped []readmodel.SkippedProject) string {
 		}
 		name := Line(termsafe.String(sk.Name))
 		if name == "" {
-			name = sk.GID
+			name = Line(termsafe.String(sk.GID))
 		}
 		parts = append(parts, tSkippedReasonParen.F(l, name, SkipReason(l, sk)))
 	}

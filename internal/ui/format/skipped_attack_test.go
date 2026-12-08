@@ -27,7 +27,7 @@ func TestAttackSkippedProjectsHostileNames(t *testing.T) {
 		"", "\x1b[31m", "\n\n", "\t",
 	}
 	for _, n := range names {
-		for _, gid := range []string{"123"} {
+		for _, gid := range []string{"123", "\x1b[31m123", "9\n9"} {
 			sk := []readmodel.SkippedProject{{GID: gid, Name: n, Status: 403, Reason: readmodel.SkipForbidden}}
 			for _, l := range []i18n.Lang{i18n.En, i18n.Ja} {
 				got := SkippedProjects(l, sk)
