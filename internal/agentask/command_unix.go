@@ -255,7 +255,10 @@ func failure(name string, err error, stderr []byte) error {
 func env(environ []string, dir string) []string {
 	out := make([]string, 0, len(environ)+1)
 	for _, kv := range environ {
-		k, v, _ := strings.Cut(kv, "=")
+		k, v, ok := strings.Cut(kv, "=")
+		if !ok {
+			v = kv // a line without "=": its whole text is also looked at for a URL password
+		}
 		if !dropEnv(k, v) && k != "PWD" && k != "OLDPWD" {
 			out = append(out, kv)
 		}
@@ -264,10 +267,13 @@ func env(environ []string, dir string) []string {
 }
 
 // agentKeys are the agents' own credentials, kept although their names end like a token's
-// (secretSuffixes): the command asked is an agent, which needs its key to answer.
+// (secretSuffixes): the command asked is an agent, which needs its key to answer. The
+// CLAUDE_CODE_SKIP_*_AUTH flags (no secret, "1") tell Claude Code that a gateway signs in
+// for it on Bedrock, Vertex or Foundry; without them it would ask for the cloud's keys.
 var agentKeys = map[string]bool{
 	"ANTHROPIC_API_KEY": true, "ANTHROPIC_AUTH_TOKEN": true, "CLAUDE_CODE_OAUTH_TOKEN": true,
 	"OPENAI_API_KEY": true, "GEMINI_API_KEY": true,
+	"CLAUDE_CODE_SKIP_BEDROCK_AUTH": true, "CLAUDE_CODE_SKIP_VERTEX_AUTH": true, "CLAUDE_CODE_SKIP_FOUNDRY_AUTH": true,
 }
 
 // secretSuffixes end the names of other services' tokens and keys (GITHUB_PERSONAL_ACCESS_TOKEN,

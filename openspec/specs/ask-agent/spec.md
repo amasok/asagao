@@ -31,7 +31,7 @@ asagao は、質問と、選んだタスク (Asana のタスクか手元のタ�
 - **THEN** 画面と CLI の出力には、それらが取り除かれた文字だけが出る
 
 ### Requirement: エージェントにトークンを渡さない
-`[agent] command` を動かすとき、asagao は子に渡す環境変数から、名前が `ASANA_`・`ASAGAO_`・`OP_` で始まるものと、`_TOKEN`・`_PAT`・`_KEY`・`_API_KEY`・`_APIKEY`・`_ACCESS_KEY`・`_SECRET`・`_SECRET_KEY`・`_PASSWORD`・`_PASSWD`・`_CREDENTIALS`・`_AUTH` で終わるもの、名前が `SSH_AUTH_SOCK` のもの (大文字と小文字を区別しない) を外す (MUST)。ただしエージェント自身の鍵 `ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`・`CLAUDE_CODE_OAUTH_TOKEN`・`OPENAI_API_KEY`・`GEMINI_API_KEY` は、値に関係なく渡す (Issue #183)。
+`[agent] command` を動かすとき、asagao は子に渡す環境変数から、名前が `ASANA_`・`ASAGAO_`・`OP_` で始まるもの、`_TOKEN`・`_PAT`・`_KEY`・`_APIKEY`・`_SECRET`・`_PASSWORD`・`_PASSWD`・`_CREDENTIALS`・`_AUTH` で終わるもの (`_API_KEY`・`_SECRET_KEY` なども `_KEY` に当たる)、`SSH_AUTH_SOCK` を、大文字と小文字を区別せずに外す (MUST)。ただし次の要件のエージェント自身の鍵と設定は渡す。
 根拠: Issue #173 (design.md 4 章)、Issue #183、Issue #205
 
 #### Scenario: トークンを渡さない
@@ -46,8 +46,16 @@ asagao は、質問と、選んだタスク (Asana のタスクか手元のタ�
 - **WHEN** asagao の環境に `STRIPE_KEY`・`NPM_AUTH`・`SSH_AUTH_SOCK` があり、コマンドが自分の環境を出力する
 - **THEN** 答えにその 3 つの名前は出ない
 
+### Requirement: エージェント自身の鍵と設定は渡す
+エージェントが答えるのに使う鍵 `ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`・`CLAUDE_CODE_OAUTH_TOKEN`・`OPENAI_API_KEY`・`GEMINI_API_KEY` と、Claude Code をゲートウェイ経由で使う設定 `CLAUDE_CODE_SKIP_BEDROCK_AUTH`・`CLAUDE_CODE_SKIP_VERTEX_AUTH`・`CLAUDE_CODE_SKIP_FOUNDRY_AUTH` は、名前が外す形に当たっても、値に関係なく子に渡す (MUST)。
+根拠: Issue #183、Issue #205
+
+#### Scenario: ゲートウェイ経由の設定は渡す
+- **WHEN** asagao の環境に `CLAUDE_CODE_SKIP_BEDROCK_AUTH=1` と `STRIPE_KEY` があり、コマンドが自分の環境を出力する
+- **THEN** 答えに `CLAUDE_CODE_SKIP_BEDROCK_AUTH` は出て、`STRIPE_KEY` は出ない
+
 ### Requirement: パスワード付きの URL を渡さない
-`[agent] command` を動かすとき、asagao は子に渡す環境変数のうち、名前に関係なく、値にパスワード付きの URL (`scheme://user:pass@host…`) を含むものを外す (MUST)。`://` のあとの `/`・`?`・`#`・空白までを見て、その中の最後の `@` より前に `:` があれば、パスワード付きとする。値に URL がいくつあっても、どれか 1 つが当たれば外す。パスワードのない `https://user@host` や、パスの中の `@` (`https://example.com/a@b`) では外さない。前の要件のエージェント自身の鍵は、値に関係なく渡す。
+`[agent] command` を動かすとき、asagao は子に渡す環境変数のうち、名前に関係なく、値にパスワード付きの URL (`scheme://user:pass@host…`) を含むものを外す (MUST)。`://` のあとの `/`・`?`・`#`・空白までを見て、その中の最後の `@` より前に `:` があれば、パスワード付きとする。値に URL がいくつあっても、どれか 1 つが当たれば外す。パスワードのない `https://user@host` や、パスの中の `@` (`https://example.com/a@b`) では外さない。エージェント自身の鍵と設定は、値に関係なく渡す。
 根拠: Issue #205
 
 #### Scenario: パスワード付きの URL を渡さない

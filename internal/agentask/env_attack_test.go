@@ -18,6 +18,7 @@ func TestAttackDropEnvBoundaries(t *testing.T) {
 	keep := []string{"TOKEN", "PAT", "token", "APIKEY", "SECRET", "PASSWORD", "A_TOKEN_X", "A_PAT_X", "A_TOKENS",
 		"COMPAT", "PATH", "HOME", "OPT", "OPS_X", "OPENAI_API_KEY", "openai_api_key", "Anthropic_Api_Key", "ANTHROPIC_AUTH_TOKEN",
 		"CLAUDE_CODE_OAUTH_TOKEN", "GEMINI_API_KEY", "", "NOEQUALS",
+		"CLAUDE_CODE_SKIP_BEDROCK_AUTH", "claude_code_skip_vertex_auth", "CLAUDE_CODE_SKIP_FOUNDRY_AUTH",
 		// #205: only the exact suffixes and the exact name.
 		"KEY", "AUTH", "KEYS", "MONKEY", "X_KEYS", "X_KEY_ID", "OAUTH", "X_OAUTH", "AUTHOR", "GIT_AUTHOR_NAME", "X_AUTHOR",
 		"SSH_AUTH_SOCKET", "MY_SSH_AUTH_SOCK_DIR", "SSH_AGENT_PID", "SSH_AUTH_SOC"}
@@ -87,14 +88,14 @@ func TestAttackDropEnvURLPassword(t *testing.T) {
 
 // Whole lines: a name is judged by its text (a value that looks like a name does not save
 // or sink a line), a value with a URL password sinks its line, a line without "=" is judged
-// by its text, and PWD/OLDPWD are replaced.
+// by its text (as a name and as a value), and PWD/OLDPWD are replaced.
 func TestAttackEnvLines(t *testing.T) {
 	got := env([]string{"A_TOKEN=x=y_TOKEN", "B=A_TOKEN=1", "NOEQ", "NPM_TOKEN", "", "=v", "PWD=/old", "OLDPWD=/older",
 		"ANTHROPIC_API_KEY=k", "gitlab_pat=p", "DATABASE_URL=postgres://u:p@db/x", "HTTPS_PROXY=http://u:p@proxy:8080",
 		"http_proxy=http://proxy:8080", "REPO=https://user@host/r", "NOTE=https://example.com/a@b", "SSH_AUTH_SOCK=/tmp/s",
 		"STRIPE_KEY=sk", "NPM_AUTH=a", "=http://u:p@h", "NOEQ://u:p@h"}, "/work")
 	want := []string{"B=A_TOKEN=1", "NOEQ", "", "=v", "ANTHROPIC_API_KEY=k", "http_proxy=http://proxy:8080",
-		"REPO=https://user@host/r", "NOTE=https://example.com/a@b", "NOEQ://u:p@h", "PWD=/work"}
+		"REPO=https://user@host/r", "NOTE=https://example.com/a@b", "PWD=/work"}
 	if !slices.Equal(got, want) {
 		t.Errorf("env = %q, want %q", got, want)
 	}
