@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amasok/asagao/internal/auth"
 	"github.com/amasok/asagao/internal/config"
 )
 
@@ -211,25 +212,112 @@ func TestErrorJSONEscapesControls(t *testing.T) {
 	}
 }
 
-func TestJSONRequested(t *testing.T) {
+func TestJSONInArgs(t *testing.T) {
 	for _, c := range []struct {
-		set  bool
 		args []string
 		want bool
 	}{
-		{true, nil, true},
-		{false, []string{"task", "--json"}, true},
-		{false, []string{"--json=true"}, true},
-		{false, []string{"--json=1"}, true},
-		{false, []string{"--json=false"}, false},
-		{false, []string{"--json=yes"}, false},
-		{false, []string{"--json", "--json=false"}, false},
-		{false, []string{"--json=false", "--json"}, true},
-		{false, []string{"--", "--json"}, false},
-		{false, []string{"--jsonx"}, false},
+		{nil, false},
+		{[]string{"task", "--json"}, true},
+		{[]string{"--json=true"}, true},
+		{[]string{"--json=1"}, true},
+		{[]string{"--json=false"}, false},
+		{[]string{"--json=yes"}, false},
+		{[]string{"--json", "--json=false"}, false},
+		{[]string{"--json=false", "--json"}, true},
+		{[]string{"--", "--json"}, false},
+		{[]string{"--jsonx"}, false},
 	} {
-		if got := jsonRequested(c.set, c.args); got != c.want {
-			t.Errorf("%v %v: %v", c.set, c.args, got)
+		if got := jsonInArgs(c.args); got != c.want {
+			t.Errorf("%v: %v", c.args, got)
 		}
+	}
+}
+
+// A --json that is the value of another flag is not --json: the flags were parsed, and the
+// error is the text.
+func TestJSONAsAFlagValueIsNotJSON(t *testing.T) {
+	errorEnv(t, "en")
+	stdout, stderr, code := runSplit(t, testWiring(), "task", "list", "--project", "--json")
+	if code != 1 || stdout != "" || !strings.HasPrefix(stderr, "error: ") || strings.Contains(stderr, `{"error"`) {
+		t.Errorf("code %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+}
+
+// A task that is not there: the error alone, with no hint.
+func TestJSONErrorNotFound(t *testing.T) {
+	errorEnv(t, "en")
+	if err := os.MkdirAll(config.DataDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	_ = createStoreAt(t, filepath.Join(config.DataDir(), "store.db")).Close()
+	_, text, _ := runSplit(t, testWiring(), "task", "rm", "999")
+	stdout, stderr, code := runSplit(t, testWiring(), "task", "rm", "999", "--json")
+	if code != 1 || stdout != "" {
+		t.Fatalf("code %d, stdout %q", code, stdout)
+	}
+	got := lastJSONLine(t, stderr)
+	if got.Hint != "" || !strings.Contains(got.Error, "999") || "error: "+got.Error+"\n" != text {
+		t.Errorf("got %+v, text %q", got, text)
+	}
+}
+
+// task rm that needs --yes, through run: the error and the hint apart.
+func TestJSONErrorTaskRmNeedsYes(t *testing.T) {
+	errorEnv(t, "en")
+	if err := os.MkdirAll(config.DataDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	st := createStoreAt(t, filepath.Join(config.DataDir(), "store.db"))
+	gid, err := createTaskGID(context.Background(), localFor(st), createOpts{name: "buy milk"}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = st.Close()
+	stdout, stderr, code := runSplit(t, testWiring(), "task", "rm", gid, "--json")
+	if code != 1 || stdout != "" {
+		t.Fatalf("code %d, stdout %q", code, stdout)
+	}
+	got := lastJSONLine(t, stderr)
+	if !strings.HasPrefix(got.Error, "this deletes ") || strings.Contains(got.Error, "--yes") ||
+		got.Hint != hDeleteAsk.In(1) && got.Hint != hDeleteDeskAsk.In(1) {
+		t.Errorf("got %+v", got)
+	}
+}
+
+// An error after the result's JSON (errBeforeChanged): the standard output keeps the one
+// JSON of the result, the error's JSON is the last line of stderr.
+func TestJSONErrorAfterResult(t *testing.T) {
+	confirmCLIEnv(t)
+	a := &cliFieldAsana{priority: "o2", pr: "A"}
+	url := cliFieldServer(t, a)
+	out, _, err := runLazyCLI(t, url, "task", "field", "t1", "優先度", "高", "--dry-run")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := tokenRE.FindStringSubmatch(out)
+	if m == nil {
+		t.Fatalf("no token: %s", out)
+	}
+	t.Setenv(auth.EnvToken, "test-pat")
+	a.mu.Lock()
+	a.priority = "" // changed in Asana after the dry run
+	a.mu.Unlock()
+	var stdout, stderr bytes.Buffer
+	code := runApp(&app{wiring: testWiring(), baseURL: url}, []string{"task", "field", "t1", "優先度", "高", "--confirm", m[1], "--json"}, &stdout, &stderr)
+	if code != 1 {
+		t.Fatalf("code %d\n%s\n%s", code, stdout.String(), stderr.String())
+	}
+	dec := json.NewDecoder(&stdout)
+	var result map[string]any
+	if err := dec.Decode(&result); err != nil {
+		t.Fatalf("stdout: %v", err)
+	}
+	if dec.More() {
+		t.Errorf("more than one JSON on stdout")
+	}
+	got := lastJSONLine(t, stderr.String())
+	if got.Error != errBeforeChanged.Error() || got.Hint != "" {
+		t.Errorf("got %+v", got)
 	}
 }

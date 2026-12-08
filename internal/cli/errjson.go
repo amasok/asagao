@@ -38,7 +38,7 @@ func runApp(a *app, args []string, stdout, stderr io.Writer) int {
 	if err == nil {
 		return 0
 	}
-	if jsonRequested(a.json, args) {
+	if a.json || (a.flagErr && jsonInArgs(args)) {
 		msg, hint := errorFields(err)
 		writeErrorJSON(stderr, msg, hint)
 	} else {
@@ -47,13 +47,11 @@ func runApp(a *app, args []string, stdout, stderr io.Writer) int {
 	return 1
 }
 
-// jsonRequested reports whether the error is to be written as JSON: --json was set, or
-// (when the flags could not be parsed, so the value was not set) a true --json is among the
-// arguments before "--" (design 4.4). The last of them counts, as it does for the flag.
-func jsonRequested(set bool, args []string) bool {
-	if set {
-		return true
-	}
+// jsonInArgs reports whether a true --json is among the arguments before "--", for an error
+// of the flags, which stops before --json is set (design 4.4). The last of them counts, as
+// it does for the flag. (Only then: with the flags parsed, a --json that is the value of
+// another flag is not one.)
+func jsonInArgs(args []string) bool {
 	on := false
 	for _, arg := range args {
 		if arg == "--" {
@@ -78,8 +76,8 @@ func errorFields(err error) (msg, hint string) {
 		l := i18n.Default() // (the language cliMessage writes in)
 		if full := h.Error(); full != "" && strings.Contains(msg, full) {
 			msg = strings.Replace(msg, full, h.what(l), 1)
-		}
-		hint = h.Hint(l)
+			hint = h.Hint(l)
+		} // (else the error was said in other words: it stays whole, with no hint twice)
 	}
 	return msg, hint
 }
@@ -102,8 +100,9 @@ func writeErrorJSON(w io.Writer, msg, hint string) {
 			return
 		}
 	}
-	// (not reached: json.Marshal of two strings)
-	fmt.Fprintln(w, `{"error":`+strconv.Quote(termsafe.String(msg))+`}`)
+	// (not reached: json.Marshal of two strings does not fail, nor its output termsafe.JSON)
+	b, _ = json.Marshal(errorJSON{Error: termsafe.String(msg), Hint: termsafe.String(hint)})
+	fmt.Fprintln(w, string(b))
 }
 
 // hintError is an error with a hint, what to do next (design 4.3), which the JSON of an
