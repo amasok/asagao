@@ -6,6 +6,13 @@ import "github.com/amasok/asagao/internal/i18n"
 // sections.go, fields.go, inbox.go, searches.go, context.go, ask.go, tui.go, redact.go,
 // quickadd.go, pr.go) (#184, design 3 章).
 
+// mcp.go: --allow-write (Issue #188)
+var (
+	tMCPReadOnlyAllowWrite = i18n.New("--read-only と --allow-write は一緒に使えません", "--read-only and --allow-write cannot be used together")
+	tMCPUnknownFields      = i18n.New("注意: --allow-write の欄 %s は、手元のデータのどのプロジェクトにもありません (名前の書き間違いかもしれません。まだ取り込んでいないだけなら、そのままで構いません)",
+		"warning: --allow-write names fields no project in the local data has: %s (a typo? if they are just not synced yet, this is fine)")
+)
+
 // reset.go
 var (
 	tResetUnsent = i18n.New("Asana に送っていない変更が %d 件あり、初期化すると消えます。"+

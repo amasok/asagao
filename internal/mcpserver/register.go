@@ -17,10 +17,14 @@ func (s *Server) New() *mcp.Server {
 	// record of the writes can be written is told at the first write (design.md 5).
 	s.Audit.SetEntry(desk.ByMCP)
 	s.auditStartErr = s.Audit.Check()
+	s.registered = nil
 	required := !s.ReadOnly && s.requiredAtStart() // Issue #189: said once, when it starts
 	text, fieldsNote, commentNote := instructions, "", ""
 	if required {
 		text, fieldsNote, commentNote = instructions+requiredInstructions, requiredFieldsDesc, requiredToolDesc
+	}
+	if !s.ReadOnly {
+		text += s.AllowWrite.allowInstructions() // Issue #188: what --allow-write allows
 	}
 	srv := mcp.NewServer(&mcp.Implementation{Name: "asagao", Title: "Asana (asagao)", Version: s.Version},
 		&mcp.ServerOptions{Instructions: text})
@@ -182,6 +186,11 @@ func (s *Server) New() *mcp.Server {
 		s.addThreadWriteTools(srv)
 		s.addGitHubSendTool(srv)
 		s.addPullLinkTools(srv, write)
+		// Issue #188: the write tools --allow-write does not allow are not listed (receive
+		// refuses them by name)
+		if s.AllowWrite != nil {
+			srv.RemoveTools(s.AllowWrite.refusedTools()...)
+		}
 	}
 	return srv
 }

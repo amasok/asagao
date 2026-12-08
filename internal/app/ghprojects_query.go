@@ -466,6 +466,27 @@ func iterationEnd(it ghmodel.Iteration) string {
 
 // GitHubProjects are GitHub's Projects of the settings kept, as projects (Place
 // gid.PlaceGitHub), in the settings' order: one not fetched says why (GitHub.Missing).
+// KnownFields are the custom fields the cache knows: Asana's (local-only tasks use them
+// too) and those of the GitHub Projects of the settings (Issue #188: the fields asagao mcp
+// --allow-write names are looked up among them).
+func (q Query) KnownFields(ctx context.Context) (asana, github []readmodel.FieldName, err error) {
+	if asana, err = q.CustomFieldNames(ctx); err != nil {
+		return nil, nil, err
+	}
+	if specs := q.githubSpecs(); len(specs) > 0 {
+		rows, err := q.GitHub.GitHubProjectRows(ctx, specs)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, p := range rows {
+			for _, f := range p.Fields {
+				github = append(github, readmodel.FieldName{GID: f.ID, Name: f.Name})
+			}
+		}
+	}
+	return asana, github, nil
+}
+
 func (q Query) GitHubProjects(ctx context.Context) ([]readmodel.ProjectView, error) {
 	specs := q.githubSpecs()
 	if len(specs) == 0 {

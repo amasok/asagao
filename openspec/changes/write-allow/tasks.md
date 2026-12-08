@@ -4,12 +4,12 @@
 
 ## 1. 引数を読み、道具を絞る
 
-- [ ] 1.1 `internal/mcpserver/allow.go` (新): 型 `WriteAllow` (道具ごと・`update_task` の引数ごと・欄ごとの許可)、`ParseAllowWrite(values []string) (*WriteAllow, error)` (design.md 2.4 のエラー)、`writeTools` (書き込みの道具の一覧)、`updateTaskArgs()` (`UpdateTaskInput` の json の名前を反射で集める)、`(*WriteAllow).Summary(lang)` (instructions・エラーに出す 1 行、欄の名前は termsafe と引用符)
-- [ ] 1.2 `internal/app/refusal.go`: `ErrWriteNotAllowed`、`RefusalCode` で `audit.ReasonNotAllowed`。`internal/audit/record.go`: `ReasonNotAllowed = "not_allowed"`
-- [ ] 1.3 `internal/mcpserver/server.go`: `Server.AllowWrite *WriteAllow`。`register.go` の `New`: 登録の後に、許していない `writeTools` を `srv.RemoveTools`。instructions に 1 段落 (design.md 3.5)
-- [ ] 1.4 `internal/mcpserver/desk.go` の `receive`: `writeTools` の名前で許していない呼び出しを、`refuseDesk` より前に断る (design.md 4.1)。`audit.go` の `refused` をここから呼ぶ (`auditCall` と同じ「誰が・どの道具」を付け、`*WriteNotAllowedError` を `err` として渡す)
-- [ ] 1.5 `internal/cli/mcp.go` の `mcpCmd`: `--allow-write` (`StringArrayVar`)、`--read-only` と一緒なら止める、`ParseAllowWrite` の誤りで起動しない。キャッシュに無い欄の名前は標準エラーに 1 行の注意。`Long` に例
-- [ ] 1.6 テスト (design.md 11 章の `allow_test.go`・道具・記録のミドルウェアの分)。`writeTools` と「引数なしの登録 − `--read-only` の登録」の突き合わせ
+- [x] 1.1 `internal/mcpserver/allow.go` (新): 型 `WriteAllow` (道具ごと・`update_task` の引数ごと・欄ごとの許可)、`ParseAllowWrite(values []string) (*WriteAllow, error)` (design.md 2.4 のエラー)、`writeTools` (書き込みの道具の一覧)、`updateTaskArgs()` (`UpdateTaskInput` の json の名前を反射で集める)、`(*WriteAllow).Summary(lang)` (instructions・エラーに出す 1 行、欄の名前は termsafe と引用符)
+- [x] 1.2 `internal/app/refusal.go`: `ErrWriteNotAllowed`、`RefusalCode` で `audit.ReasonNotAllowed`。`internal/audit/record.go`: `ReasonNotAllowed = "not_allowed"`
+- [x] 1.3 `internal/mcpserver/server.go`: `Server.AllowWrite *WriteAllow`。`register.go` の `New`: 登録の後に、許していない `writeTools` を `srv.RemoveTools`。instructions に 1 段落 (design.md 3.5)
+- [x] 1.4 `internal/mcpserver/desk.go` の `receive`: `writeTools` の名前で許していない呼び出しを、`refuseDesk` より前に断る (design.md 4.1)。`audit.go` の `refused` をここから呼ぶ (`auditCall` と同じ「誰が・どの道具」を付け、`*WriteNotAllowedError` を `err` として渡す)
+- [x] 1.5 `internal/cli/mcp.go` の `mcpCmd`: `--allow-write` (`StringArrayVar`)、`--read-only` と一緒なら止める、`ParseAllowWrite` の誤りで起動しない。キャッシュに無い欄の名前は標準エラーに 1 行の注意。`Long` に例
+- [x] 1.6 テスト (design.md 11 章の `allow_test.go`・道具・記録のミドルウェアの分)。`writeTools` と「引数なしの登録 − `--read-only` の登録」の突き合わせ
 
 ## 2. `update_task` の引数と欄
 

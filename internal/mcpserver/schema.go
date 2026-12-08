@@ -34,6 +34,7 @@ func addTool[In, Out any](s *Server, srv *mcp.Server, t *mcp.Tool, h mcp.ToolHan
 		t.OutputSchema = sc
 	}
 	name := t.Name
+	s.registered = append(s.registered, name)
 	mcp.AddTool(srv, t, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
 		// The record of the writes (audit.go): who calls, one call, and its note.
 		notes := &auditNotes{}
