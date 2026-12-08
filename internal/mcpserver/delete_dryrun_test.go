@@ -210,8 +210,6 @@ func TestDeleteDryRunsFailAsTheDelete(t *testing.T) {
 	}{
 		{"no tag", "delete_tag", map[string]any{"tag": "ない"}, ""},
 		{"tag plan", "delete_tag", map[string]any{"tag": "急ぎ"}, "plan"},
-		{"section with tasks", "delete_section", map[string]any{"project": "新居", "section": "家具"}, ""},
-		{"last section", "delete_section", map[string]any{"project": "小さな", "section": "ひとつ"}, ""},
 		{"no section", "delete_section", map[string]any{"project": "新居", "section": "ない"}, ""},
 		{"local project being sent", "delete_section", map[string]any{"project": p.ProjectGID, "section": w.SectionGID}, ""},
 		{"no entry", "delete_time_entry", map[string]any{"gid": "e9"}, ""},
@@ -235,6 +233,39 @@ func TestDeleteDryRunsFailAsTheDelete(t *testing.T) {
 	got = wantError(t, cs, "delete_time_entry", map[string]any{"gid": "e1", "dry_run": true}, "plan")
 	if real := wantError(t, cs, "delete_time_entry", map[string]any{"gid": "e1"}, "plan"); got != real {
 		t.Errorf("entry plan: dry run error %q, delete error %q", got, real)
+	}
+	if dbDump(t, st.Path()) != before {
+		t.Error("a refused delete or dry run changed the store")
+	}
+	if got := a.requests(); len(got) != reqs {
+		t.Errorf("asked Asana: %v", got[reqs:])
+	}
+}
+
+// An Asana section with a task, or the last of its project, is refused by the dry run as
+// by the delete (no 402 recorded, so the plan check passes and the store's check decides).
+func TestDeleteSectionDryRunNotEmptyAndLast(t *testing.T) {
+	st := seedDeletes(t)
+	s, a := deleteDryRunServer(t, st)
+	cs := connectAsEn(t, s, "claude-code")
+	before := dbDump(t, st.Path())
+	reqs := len(a.requests())
+	for _, c := range []struct {
+		name string
+		args map[string]any
+		want string
+	}{
+		{"section with tasks", map[string]any{"project": "新居", "section": "家具"}, `section "家具" (1 task)`},
+		{"last section", map[string]any{"project": "小さな", "section": "ひとつ"}, "last section"},
+	} {
+		dry := map[string]any{"dry_run": true}
+		for k, v := range c.args {
+			dry[k] = v
+		}
+		got := wantError(t, cs, "delete_section", dry, c.want)
+		if real := wantError(t, cs, "delete_section", c.args, c.want); got != real {
+			t.Errorf("%s: dry run error %q, delete error %q", c.name, got, real)
+		}
 	}
 	if dbDump(t, st.Path()) != before {
 		t.Error("a refused delete or dry run changed the store")
