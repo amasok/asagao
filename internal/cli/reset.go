@@ -44,7 +44,7 @@ func (a *app) resetCmd() *cobra.Command {
 			res, err := st.App.Reset(ctx, backupDir(), upTo, time.Now())
 			switch {
 			case errors.Is(err, readmodel.ErrUnsentChanges):
-				return i18n.Errorf(tResetUnsent, res.Unsent)
+				return &hintError{err: i18n.Errorf(tResetUnsent, res.Unsent), sep: sepSentence, hint: hResetUnsent}
 			case readmodel.IsErrorIn(err, readmodel.ErrPushBusy):
 				return i18n.Errorf(tResetBusy)
 			case err != nil:

@@ -11,9 +11,9 @@
 
 ## 2. --json のときのエラー
 
-- [ ] 2.1 cli (`root.go` `Execute`): `run(w, args, stdout, stderr) int` に分ける。`--json` のとき (フラグの値か、`args` の `--` より前の真の `--json`)、標準エラーの最後の行に 1 行の `{"error", "hint"}` を `termsafe.JSON` を通して出し、終了コード 1 (design.md 4.1・4.2・4.4)
-- [ ] 2.2 cli: `hinted` のエラー。design.md 4.3 の表のとおり (知らないコマンドは `\n\n` で分ける、引数の数は分けない、フラグの誤りは JSON のときだけ hint、`--yes` の文は組に分ける。`tTagAsk` は数で変わる版)。テキストの出し方は今の文と同じにする
-- [ ] 2.3 テスト (design.md 8 章の `--json` のエラー)。今のエラー文のテストがそのまま通ること
+- [x] 2.1 cli (`root.go` `Execute`): `run(w, args, stdout, stderr) int` に分ける。`--json` のとき (フラグの値か、`args` の `--` より前の真の `--json`)、標準エラーの最後の行に 1 行の `{"error", "hint"}` を `termsafe.JSON` を通して出し、終了コード 1 (design.md 4.1・4.2・4.4)
+- [x] 2.2 cli: `hinted` のエラー。design.md 4.3 の表のとおり (知らないコマンドは `\n\n` で分ける、引数の数は分けない、フラグの誤りは JSON のときだけ hint、`--yes` の文は組に分ける。`tTagAsk` は数で変わる版)。テキストの出し方は今の文と同じにする
+- [x] 2.3 テスト (design.md 8 章の `--json` のエラー)。今のエラー文のテストがそのまま通ること
 
 ## 3. MCP の削除の dry_run
 

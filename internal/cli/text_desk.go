@@ -39,7 +39,8 @@ var (
 // task copy-local (desk.go).
 var (
 	tCopyIsDesk     = i18n.New("%s はもう手元のタスクです（copy-local は Asana のタスクを写します）", "%s is a local task already (copy-local copies an Asana task)")
-	tCopyRemoveYes  = i18n.New("写したあと Asana のタスクを削除します（サブタスク・コメントも。担当者・タグなど写せないものは失われます）。よろしければ --yes を付けて実行してください（--dry-run で確かめられます）", "this deletes the Asana task after the copy (with its subtasks and comments; what cannot be copied, such as the assignee and tags, is lost); add --yes to go ahead (--dry-run shows it first)")
+	tCopyRemoveYes  = i18n.New("写したあと Asana のタスクを削除します（サブタスク・コメントも。担当者・タグなど写せないものは失われます）", "this deletes the Asana task after the copy (with its subtasks and comments; what cannot be copied, such as the assignee and tags, is lost)")
+	hCopyRemoveYes  = i18n.New("よろしければ --yes を付けて実行してください（--dry-run で確かめられます）", "add --yes to go ahead (--dry-run shows it first)")
 	tCopyNeedOnline = i18n.New("手元に移すには、オンラインで Asana からタスクの詳細を取り直す必要があります（写すだけなら --remove-from-asana を外してください）: %w", "moving it here needs its details fetched again from Asana online (leave out --remove-from-asana to only copy it): %w")
 	tCopyFromCache  = i18n.New("Asana に届かなかったため、キャッシュの内容を写しました: %s", "could not reach Asana, so what the cache has was copied: %s")
 	tCopySending    = i18n.New("%s は手元のタスク %s から Asana に上げている途中です。手元にはそのまま %s があるので、それを使ってください（写すなら同期で送り終わってから）: %w", "%s is being sent to Asana from the local task %s; %s is still here, so use it (copy it after the sync has sent it): %w")
@@ -55,7 +56,8 @@ var (
 	tProjectSentPart   = i18n.New("%s（上げられなかったタスクがあります: %v。もう一度実行すると続きから上げます）", "%s (some tasks were not sent: %v; running it again sends the rest)")
 	tPlanCreateProject = i18n.New("Asana にプロジェクト「%s」を作る", "create the project \"%s\" in Asana")
 	tPlanCreateIn      = i18n.New("Asana にタスク「%s」を作る（→ %s）", "create the task \"%s\" in Asana (→ %s)")
-	tProjectRmYes      = i18n.New("手元のプロジェクト%sを削除します。よろしければ --yes を付けて実行してください（消したものは TUI の「手元の動き」から戻せます）", "this deletes the local project%s; add --yes to go ahead (what is deleted can be put back from Local activity in the TUI)")
+	tProjectRmYes      = i18n.New("手元のプロジェクト%sを削除します", "this deletes the local project%s")
+	hProjectRmYes      = i18n.New("よろしければ --yes を付けて実行してください（消したものは TUI の「手元の動き」から戻せます）", "add --yes to go ahead (what is deleted can be put back from Local activity in the TUI)")
 	tProjectRemoved    = i18n.New("手元のプロジェクト%sを削除しました%s", "Deleted the local project%s%s")
 	tProjectRmBackup   = i18n.New("  消したものは %s に残しました（TUI の「手元の動き」から戻せます）", "  What was deleted is kept in %s (Local activity in the TUI puts it back)")
 	tDeskRowsSummary   = i18n.New("「%s」（タスク %d 件・コメント %d 件）", " \"%s\" (tasks: %d, comments: %d)")

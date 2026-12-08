@@ -59,9 +59,9 @@ func (a *app) taskRemoveCmd() *cobra.Command {
 			sent := usecase.CapabilitiesOf(args[0]).Can(capability.OpSend)
 			if !yes && !a.dryRun {
 				if !sent {
-					return i18n.Errorf(tDeleteDeskAsk, deleteSummary(a.lang, plan))
+					return yesError(tDeleteDeskAsk, hDeleteDeskAsk, deleteSummary(a.lang, plan))
 				}
-				return i18n.Errorf(tDeleteAsk, deleteSummary(a.lang, plan))
+				return yesError(tDeleteAsk, hDeleteAsk, deleteSummary(a.lang, plan))
 			}
 			_, res, err := ops.Delete(ctx, args[0])
 			if err != nil {
