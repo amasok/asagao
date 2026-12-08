@@ -75,7 +75,7 @@ func newAtk(t *testing.T, specs, repos []string, ps ...atkProj) *atk {
 	uc := wire.UseCases(st).WithGitHubScope(app.NewGitHubScope(specs, repos, nil))
 	a.srv = &Server{App: uc, Remote: remote, Now: func() time.Time { return time.Unix(0, a.clock.Load()) }}
 	ct, sv := mcp.NewInMemoryTransports()
-	go func() { _ = a.srv.New().Run(ctx, sv) }()
+	go func() { _ = a.srv.New(ctx).Run(ctx, sv) }()
 	a.cs, err = mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, nil).Connect(ctx, ct, nil)
 	if err != nil {
 		t.Fatal(err)

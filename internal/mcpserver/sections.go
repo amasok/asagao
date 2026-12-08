@@ -44,8 +44,7 @@ type DeleteTagInput struct {
 	Tag string `json:"tag" jsonschema:"tag gid or exact name"`
 }
 
-func (s *Server) addSectionTagTools(srv *mcp.Server, write func(destructive bool) *mcp.ToolAnnotations) {
-	ctx := context.Background()
+func (s *Server) addSectionTagTools(ctx context.Context, srv *mcp.Server, write func(destructive bool) *mcp.ToolAnnotations) {
 	if s.App.Sections(s.Now).Available(ctx) {
 		addTool(s, srv, &mcp.Tool{Name: "create_section", Annotations: write(false),
 			Description: "Create a section (a list/column) in a project. Works offline: tasks can be moved to it right away " +

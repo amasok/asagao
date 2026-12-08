@@ -79,7 +79,7 @@ func connect(t *testing.T, s *Server) *mcp.ClientSession {
 	s.Now = func() time.Time { return testNow }
 	ctx := context.Background()
 	ct, st := mcp.NewInMemoryTransports()
-	go func() { _ = s.New().Run(ctx, st) }()
+	go func() { _ = s.New(ctx).Run(ctx, st) }()
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, nil).Connect(ctx, ct, nil)
 	if err != nil {
 		t.Fatal(err)
