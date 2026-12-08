@@ -256,11 +256,57 @@ $ asagao task list --where github --project amasok/1
 | `local thread <Asana のタスクの gid> [--all]` | 手元の会話を読む（既定は新しい 50 件。`--json` は MCP の `get_local_thread` と同じ形）。Asana に送った発言は見出しの行に `→ Asana に送りました 15:06 (AI claude)` |
 | `local send <発言の desk: の gid> [--dry-run] [--yes --confirm <札>]` | 会話の発言を Asana のコメントとして送る。端末で動かすと中身を見せて `y/N`。端末でないとき・agent（`cli:agent`）は `--dry-run` で札を出し、`--yes --confirm <札>` で送る（agent だけで送る扱い: 自分の発言だけ、1 時間に 10 回まで、署名付き。[会話の発言を Asana のコメントにする](local.md#会話の発言を-asana-のコメントにする)） |
 | `local export [--output <file>]` | 手元だけのデータを JSON で書き出す（既定は標準出力。ファイルは 0600 で作り、シンボリックリンクには書かない。[データの安全](local.md#データの安全)） |
-| `reset [--force]` | ローカルのデータ（Asana のキャッシュと未送信の変更）を初期化する。別の Asana アカウントで使うときや、キャッシュを作り直したいとき。ログイン情報と[手元だけのタスク](local.md)は消さない。未送信の変更があるときは `--force` が要り、消す前に未送信の変更と破棄した変更の記録を `~/.local/share/asagao/backups/reset-<日時>-….json` に書き出す（書き出せなければ何も消さない）。次の `sync` で取り込み直す。TUI の `space I` と同じ |
+| `reset [--yes]` | ローカルのデータ（Asana のキャッシュと未送信の変更）を初期化する。別の Asana アカウントで使うときや、キャッシュを作り直したいとき。ログイン情報と[手元だけのタスク](local.md)は消さない。未送信の変更があるときは `--yes`（`-y`。前からの `--force` も同じ）が要り、消す前に未送信の変更と破棄した変更の記録を `~/.local/share/asagao/backups/reset-<日時>-….json` に書き出す（書き出せなければ何も消さない）。次の `sync` で取り込み直す。TUI の `space I` と同じ |
 | `keys` | キー設定（`config.toml` の `[keys]`）で使える操作名の一覧。設定したキーがほかの操作と重なっていれば注意を出す（[見た目とキーの設定](tui.md#見た目とキーの設定)） |
 | `context` | このフォルダの `.asana.json`（作業中のプロジェクト・セクション・タスク）を表示 |
 | `agent-guide` | AI エージェント向けの使い方（CLAUDE.md に貼るブロック）を表示 |
 | `api <パス> [-X メソッド] [-f/-F key=value] [--input]` | Asana の API を直接呼ぶ（[API を直接呼ぶ](#api-を直接呼ぶ)）。キャッシュと outbox を通らない |
+
+### 削除のコマンドと確認（`rm` / `delete`・`--yes`）
+
+何かを消すコマンドは、`rm` と `delete` のどちらの名前でも動きます（ヘルプの一覧に出るのは左の名前で、もう一方は `Aliases:` に出ます）。
+
+| コマンド | 別名 | 確認 |
+|---|---|---|
+| `task rm` | `task delete` | `--yes`（`-y`） |
+| `project rm`（手元） | `project delete` | `--yes`（`-y`） |
+| `project brief rm` | `project brief delete` | なし |
+| `section rm` | `section delete` | `--yes`（`-y`） |
+| `tag rm` | `tag delete` | `--yes`（`-y`） |
+| `searches rm` | `searches remove`・`searches delete` | なし |
+| `comment delete` | `comment rm` | `--yes`（`-y`） |
+| `time delete` | `time rm` | `--yes`（`-y`） |
+
+- 添付の削除（`task detach`）は、`task rm`（タスクの削除）とぶつかるので名前のままです。
+- `--yes` を取るコマンドは、どれも短い `-y` でも同じです（上の表のほか、`task detach`・`task copy-local --remove-from-asana`・`project fields --remove`・`local send`）。
+- `reset` も `--yes`（`-y`）で、未送信の変更があっても初期化します。前からの `--force` は同じ意味の別名として残っています。
+
+### `--json` のときのエラー
+
+`--json` を付けたコマンドが失敗すると、エラーを 1 行の JSON で **標準エラーの最後の行** に出し、終了コード 1 で終わります。標準出力には結果の JSON だけが出て、エラーの JSON は出ません。
+
+```json
+{"error":"this deletes task \"引っ越しの見積もり\" (with 2 subtasks)","hint":"run it with --yes to go ahead (--dry-run shows the changes that would be queued)"}
+```
+
+- `error` はいつもあり、`--json` なしで `error: ` のあとに出る文と同じです（`hint` に分けた部分を除く）。言語も同じです。
+- `hint` は次にすることが分かるときだけ付きます: `--yes` が要るとき（「よろしければ --yes を付けて…」の部分）、知らないコマンド・フラグの誤り（`--help` の案内）。
+- エラーの前に注意の行（`Note: …` など）が標準エラーに出ることがあるので、読むのは最後の行だけにします。
+- フラグの誤り（`--jsn` など）で止まったときも、引数に `--json` があれば JSON で出します（`--json=false` は数えません）。
+
+| | 標準出力 | 標準エラー | 終了コード |
+|---|---|---|---|
+| 成功 | 結果の JSON | 注意の行があれば | 0 |
+| 書けたが送れなかった | 結果の JSON（`"sent": false`・`"error": "…"`） | | 0 |
+| エラー（`--json`） | なし（それまでに出したものだけ） | 最後の行にエラーの JSON | 1 |
+| エラー（`--json` なし） | | `error: …` | 1 |
+| `--dry-run` の途中で止めた（Ctrl-C など） | | | 130 |
+
+成功の JSON の `"error"`（手元には書けて、送るのは次の同期）は、コマンドの失敗ではありません。
+
+```
+asagao task show 999 --json 2>&1 >/dev/null | tail -n 1 | jq -r .error   # → task 999: not found
+```
 
 ## git 連携
 

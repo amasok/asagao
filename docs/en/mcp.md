@@ -69,7 +69,7 @@ None of these is available with `--read-only`.
 | `create_task` | Creates a task (`start_on` for a start date too; it needs `due_on`). `local_only: true` for a local-only task ([Where tasks are created](#where-tasks-are-created)) |
 | `update_task` | Changes complete / incomplete, name, description (Markdown), due date, start date (`start_on`; needs a due date, and cannot be after it), assignee, tags, followers, likes, projects, custom fields and type ([Custom types](features.md#custom-types), and its status) (`add_missing_options` adds an option a select field lacks and sets it; `append_custom_fields` appends to a text field; `dry_run` and `confirm` check before and after first: [Appending to custom fields, and confirm tokens](#appending-to-custom-fields-and-confirm-tokens)). For a local-only task, only `name`, `notes`, `completed`, `due_on`, `start_on`. For a GitHub Project item (`gh:PVTI_…`), only `custom_fields` (the Project's fields; [GitHub Projects](#github-projects)) |
 | `duplicate_task` / `upload_attachment` | Duplicates a task / attaches a file (the folders it can send from are [below](#upload-folders)) |
-| `delete_attachment` | Deletes an attachment (cannot be undone once sent; ask the user first) |
+| `delete_attachment` | Deletes an attachment (cannot be undone once sent; show the attachment with `dry_run` and ask the user first. [`dry_run` of the deletes](#dry_run-of-the-deletes)) |
 | `move_task` | Moves a task to another section, or reorders it in its section (`insert_before` / `insert_after`). A local-only task moves within local projects (with only `project`, to its first section) |
 | `set_parent` | Changes a task's parent / takes it out of its parent (local-only tasks only under local-only tasks) |
 | `delete_task` | Deletes a task with its subtasks (`dry_run` shows what would be deleted). A local-only task is deleted at once, and the user can bring it back from the TUI |
@@ -78,9 +78,9 @@ None of these is available with `--read-only`.
 | `send_comment_to_asana` | Sends your own message in a local thread as a comment on that Asana task. Only when the user asks: show `dry_run` first, then send with the `confirm` it returned ([below](#send_comment_to_asana)) |
 | `update_comment` / `delete_comment` | Rewrites / deletes your own comment (one whose `mine` is true in `get_task`). `dry_run` and `confirm` as for `add_comment` |
 | `rename_section` | Renames a section |
-| `create_section` / `move_section` / `delete_section` | Creates / reorders / deletes a section (local projects too) |
+| `create_section` / `move_section` / `delete_section` | Creates / reorders / deletes a section (local projects too; the delete can be checked with `dry_run`) |
 | `create_project` / `update_project` | Creates a project (`team`; `local_only: true` for a local project, offline too) / changes its description, owner, dates, color (queued offline too; the start date `start_on` is a paid-plan feature: for 24 hours after a 402 it is refused, and a 402 when sending drops only the start date and sends the rest), archives it or changes members (online only). For a local project, `name`, `notes`, `color`, `archived` |
-| `update_tag` / `delete_tag` | Changes a tag's name or color / deletes a tag (it comes off every task; ask the user first). Not shown when the plan lacks them |
+| `update_tag` / `delete_tag` | Changes a tag's name or color / deletes a tag (it comes off every task; show how many tasks have it with `dry_run` and ask the user first). Not shown when the plan lacks them |
 | `send_to_asana` | Sends a local-only task (with its subtasks) or a local project to Asana. Only when the user asks, and show `dry_run` first ([below](#send_to_asana)) |
 | `send_to_github` | Makes a local-only task a draft in a GitHub Project, or an issue in a repository in the `repos` setting. Only when the user asks: show `dry_run` first, then send with the `confirm` it returned ([below](#send_to_github)) |
 | `copy_to_local` | Copies an Asana task to local (Asana is not changed; [below](#copy_to_local)) |
@@ -91,8 +91,28 @@ None of these is available with `--read-only`.
 | `create_task_from_template` / `create_project_from_template` / `duplicate_project` | Creates a task / a project from a template, duplicates a project (online only) |
 | `mark_notifications` | Marks notifications read / unread |
 | `link_pull_request` / `unlink_pull_request` | Links a GitHub PR to a task / unlinks it (`task`, `pull_request`). Only PRs in the cache, PRs of the watched repositories, and your own PRs. A pair decided in the TUI is not redone. Up to 60 an hour in all |
-| `add_time_entry` / `update_time_entry` / `delete_time_entry` | Records / corrects / deletes time spent |
+| `add_time_entry` / `update_time_entry` / `delete_time_entry` | Records / corrects / deletes time spent (the delete can be checked with `dry_run`) |
 | `resolve_outbox` | Resolves a change that could not be sent (keep mine / take Asana's / retry / discard) |
+
+### `dry_run` of the deletes
+
+`delete_tag`, `delete_section`, `delete_time_entry` and `delete_attachment` take `dry_run: true`, as `delete_task` does. They delete nothing, and return what would be deleted with a `note`. The flow: call with `dry_run: true`, show the user what it returns, and if they agree, call again with the same arguments without `dry_run`.
+
+| Tool | Key | Shape |
+|---|---|---|
+| `delete_tag` | `tag` | One entry of `list_tags` (`gid`, `name`, `color`, `tasks`, `open_tasks`) |
+| `delete_section` | `section` | `gid`, `name`, `project_gid`, `project` |
+| `delete_time_entry` | `time_entry` | One entry of `list_time_entries` |
+| `delete_attachment` | `attachment` | One entry of `get_task`'s `attachments` (without `local_path`) |
+
+```json
+{"sent": false, "dry_run": true, "tag": {"gid": "1208000000000001", "name": "urgent", "open_tasks": 2, "tasks": 5}, "note": "Nothing was deleted. Deleting the tag removes it from 5 tasks in the cache (2 open) and cannot be undone in Asana: …"}
+```
+
+- `dry_run` checks the same way the real call does: what the real call refuses (a tag that is not there, a plan that lacks it, a section that is not empty or is the last one, and so on) gets the same error with `dry_run`.
+- These, however, `dry_run` cannot tell, and only the real call can fail on them: an attachment or time entry not sent yet whose change to create it is not found in the outbox, a downloaded attachment's file that cannot be removed, and a state changed by another write or a sync between `dry_run` and the real call.
+- The `dry_run` of the four tools returns no confirm token (`confirm`) and takes none (as `delete_task` and `delete_local_project`). Even with `[write] require_confirm`, they delete without a token.
+- A call refused with `dry_run` is not recorded as `refused` in the write record. A tool not allowed by `--allow-write` is not listed, so its `dry_run` cannot be used either.
 
 ### Appending to custom fields, and confirm tokens
 

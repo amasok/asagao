@@ -83,4 +83,4 @@ Lines not written are not added later.
 
 ## Starting over
 
-To rebuild the local cache, run `asagao reset`. It keeps the login and the local-only tasks, and the next `asagao sync` fetches everything again. With changes not sent yet it needs `--force`, and writes them out before removing them ([CLI: Other](cli.md#other)).
+To rebuild the local cache, run `asagao reset`. It keeps the login and the local-only tasks, and the next `asagao sync` fetches everything again. With changes not sent yet it needs `--yes` (`-y`; the former `--force` works the same), and writes them out before removing them ([CLI: Other](cli.md#other)).

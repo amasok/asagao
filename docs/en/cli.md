@@ -257,11 +257,57 @@ $ asagao task list --where github --project amasok/1
 | `local thread <Asana task gid> [--all]` | Read the local thread (by default the newest 50; `--json` has the same shape as MCP's `get_local_thread`). A message sent to Asana has `→ Sent to Asana 15:06 (AI claude)` on its heading line |
 | `local send <desk: gid of a message> [--dry-run] [--yes --confirm <token>]` | Send a message in the thread as an Asana comment. Run in a terminal, it shows the content and asks `y/N`. When not in a terminal, or for an agent (`cli:agent`), `--dry-run` gives a token and `--yes --confirm <token>` sends it (treated as sent by the agent alone: only its own messages, up to 10 times an hour, with a signature; [Turning a message in a thread into an Asana comment](local.md#turning-a-message-in-a-thread-into-an-asana-comment)) |
 | `local export [--output <file>]` | Write out the local-only data as JSON (standard output by default. The file is created as 0600, and it does not write through symbolic links; [Keeping data safe](local.md#keeping-data-safe)) |
-| `reset [--force]` | Reset the local data (Asana's cache and the changes not sent yet). For using another Asana account, or rebuilding the cache. It does not remove the login or the [local-only tasks](local.md). With changes not sent yet, `--force` is needed, and before removing anything it writes the changes not sent yet and the record of discarded changes to `~/.local/share/asagao/backups/reset-<date and time>-….json` (if it cannot write them, nothing is removed). The next `sync` fetches everything again. The same as `space I` in the TUI |
+| `reset [--yes]` | Reset the local data (Asana's cache and the changes not sent yet). For using another Asana account, or rebuilding the cache. It does not remove the login or the [local-only tasks](local.md). With changes not sent yet, `--yes` (`-y`; the former `--force` works the same) is needed, and before removing anything it writes the changes not sent yet and the record of discarded changes to `~/.local/share/asagao/backups/reset-<date and time>-….json` (if it cannot write them, nothing is removed). The next `sync` fetches everything again. The same as `space I` in the TUI |
 | `keys` | The action names you can use in the key settings (`[keys]` in `config.toml`). Warns when a key you set overlaps another action ([Appearance and key settings](tui.md#appearance-and-key-settings)) |
 | `context` | Show this folder's `.asana.json` (the project, section and task you are working on) |
 | `agent-guide` | Show the usage for AI agents (the block to paste into CLAUDE.md) |
 | `api <path> [-X method] [-f/-F key=value] [--input]` | Call Asana's API directly ([Calling the API directly](#calling-the-api-directly)). It does not go through the cache or the outbox |
+
+### Delete commands and confirmation (`rm` / `delete`, `--yes`)
+
+Commands that delete something work under both names, `rm` and `delete` (the help's list shows the name on the left; the other is under `Aliases:`).
+
+| Command | Alias | Confirmation |
+|---|---|---|
+| `task rm` | `task delete` | `--yes` (`-y`) |
+| `project rm` (local) | `project delete` | `--yes` (`-y`) |
+| `project brief rm` | `project brief delete` | none |
+| `section rm` | `section delete` | `--yes` (`-y`) |
+| `tag rm` | `tag delete` | `--yes` (`-y`) |
+| `searches rm` | `searches remove`, `searches delete` | none |
+| `comment delete` | `comment rm` | `--yes` (`-y`) |
+| `time delete` | `time rm` | `--yes` (`-y`) |
+
+- Deleting an attachment (`task detach`) keeps its name, as `rm` would clash with `task rm` (deleting the task).
+- Every command that takes `--yes` takes the short `-y` too (besides the table: `task detach`, `task copy-local --remove-from-asana`, `project fields --remove` and `local send`).
+- `reset` takes `--yes` (`-y`) too, to reset even with changes not sent yet. The former `--force` stays as an alias with the same meaning.
+
+### Errors with `--json`
+
+When a command with `--json` fails, it writes the error as one line of JSON as **the last line of stderr**, and exits with code 1. Stdout has only the result's JSON, never the error's.
+
+```json
+{"error":"this deletes task \"Moving estimate\" (with 2 subtasks)","hint":"run it with --yes to go ahead (--dry-run shows the changes that would be queued)"}
+```
+
+- `error` is always there: the sentence printed after `error: ` without `--json` (without the part given in `hint`), in the same language.
+- `hint` is there only when the next step is known: when `--yes` is needed (the "run it with --yes …" part), and for an unknown command or a wrong flag (where the `--help` is).
+- A note (such as `Note: …`) can come on stderr before the error, so read only the last line.
+- When it stops at a wrong flag (such as `--jsn`), it still writes JSON if the arguments have `--json` (`--json=false` does not count).
+
+| | Stdout | Stderr | Exit code |
+|---|---|---|---|
+| Success | The result's JSON | Notes, if any | 0 |
+| Written but not sent | The result's JSON (`"sent": false`, `"error": "…"`) | | 0 |
+| Error (`--json`) | Nothing (only what was printed before) | The error's JSON as the last line | 1 |
+| Error (without `--json`) | | `error: …` | 1 |
+| Stopped during `--dry-run` (Ctrl-C and so on) | | | 130 |
+
+The `"error"` in a successful JSON (written locally, to be sent by the next sync) is not a failure of the command.
+
+```
+asagao task show 999 --json 2>&1 >/dev/null | tail -n 1 | jq -r .error   # → task 999: not found
+```
 
 ## git integration
 

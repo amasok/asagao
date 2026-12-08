@@ -24,4 +24,4 @@
 
 ## 4. 文書
 
-- [ ] 4.1 docs/cli.md・docs/mcp.md・docs/agents.md と、それぞれの docs/en/ の版 (design.md 7 章)。`agent-guide` (`agentguide.go`) の 1 行。文書と実装の照合のテストを通す
+- [x] 4.1 docs/cli.md・docs/mcp.md・docs/agents.md と、それぞれの docs/en/ の版 (design.md 7 章)。`agent-guide` (`agentguide.go`) の 1 行。文書と実装の照合のテストを通す
