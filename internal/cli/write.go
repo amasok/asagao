@@ -276,6 +276,12 @@ func (a *app) writeCommand(use, short string, args cobra.PositionalArgs, run fun
 }
 
 func (a *app) taskExtraCmds() []*cobra.Command {
+	return []*cobra.Command{a.taskLikeCmd(), a.taskFollowCmd(), a.taskProjectCmd(), a.taskDuplicateCmd(),
+		a.taskAttachCmd(), a.taskDetachCmd(), a.taskFieldCmd(), a.taskDependCmd(), a.taskTypeCmd(),
+		a.taskStatusCmd(), a.taskApproveCmd(), a.taskStartCmd()}
+}
+
+func (a *app) taskLikeCmd() *cobra.Command {
 	like := a.writeCommand("like <gid>", "Like a task (--off to unlike)", cobra.ExactArgs(1),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			off, _ := cmd.Flags().GetBool("off")
@@ -285,7 +291,10 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 			return taskWrite(args[0], res), tLikeChanged.In(a.lang), err
 		})
 	like.Flags().Bool("off", false, "Unlike")
+	return like
+}
 
+func (a *app) taskFollowCmd() *cobra.Command {
 	follow := a.writeCommand("follow <gid> [--add <user>]... [--remove <user>]...", "Add or remove followers (me, a name or a gid)", cobra.ExactArgs(1),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			// resolve every name before changing anything
@@ -300,7 +309,10 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 		})
 	follow.Flags().StringSlice("add", nil, "User to add")
 	follow.Flags().StringSlice("remove", nil, "User to remove")
+	return follow
+}
 
+func (a *app) taskProjectCmd() *cobra.Command {
 	project := a.writeCommand("project <gid> [--add <project>]... [--remove <project>]...", "Add the task to other projects or remove it from them", cobra.ExactArgs(1),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			addNames, _ := cmd.Flags().GetStringSlice("add")
@@ -314,7 +326,10 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 		})
 	project.Flags().StringSlice("add", nil, "Project to add (name or gid)")
 	project.Flags().StringSlice("remove", nil, "Project to remove")
+	return project
+}
 
+func (a *app) taskDuplicateCmd() *cobra.Command {
 	duplicate := a.writeCommand("duplicate <gid>", "Duplicate a task (with its subtasks, attachments and followers)", cobra.ExactArgs(1),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			name, _ := cmd.Flags().GetString("name")
@@ -323,13 +338,19 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 			return writeResult{TaskGID: gid}, tDuplicated.In(a.lang), err
 		})
 	duplicate.Flags().String("name", "", "Name of the copy (default: \"<name> のコピー\" or \"Copy of <name>\", by the display language)")
+	return duplicate
+}
 
-	attach := a.writeCommand("attach <gid> <file>", "Attach a file (up to 100MB)", cobra.ExactArgs(2),
+func (a *app) taskAttachCmd() *cobra.Command {
+	return a.writeCommand("attach <gid> <file>", "Attach a file (up to 100MB)", cobra.ExactArgs(2),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			copies := st.App.Copies(attachmentCacheDir(st), time.Now)
 			_, err := copies.Attach(cmd.Context(), args[0], args[1])
 			return writeResult{TaskGID: args[0]}, tAttached.F(a.lang, filepath.Base(args[1])), err
 		})
+}
+
+func (a *app) taskDetachCmd() *cobra.Command {
 	detach := a.writeCommand("detach <attachment-gid> --yes", "Delete an attachment (cannot be undone; task show shows the gid)", cobra.ExactArgs(1),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			if err := a.confirmDelete(cmd, tWhatAttachment, args[0]); err != nil {
@@ -339,75 +360,11 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 			return writeResult{}, tDetached.In(a.lang), copies.Detach(cmd.Context(), args[0])
 		})
 	detach.Flags().Bool("yes", false, "Delete without asking")
-	field := a.writeCommand("field <gid> <field> [value]", "Set a custom field (no value or --clear empties it)", cobra.RangeArgs(2, 3),
-		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
-			ctx := cmd.Context()
-			ff, err := a.readFieldFlags(cmd, args)
-			if err != nil {
-				return writeResult{}, "", err
-			}
-			if usecase.OnGitHub(args[0]) { // a GitHub project item's field (#106)
-				if ff.appending || ff.confirm != nil {
-					return writeResult{}, "", i18n.Errorf(tFieldGitHubFlags)
-				}
-				return a.githubField(cmd, st, args)
-			}
-			// before the field is looked up among the task's projects: a local-only task has none
-			// (one placed in Asana has the fields of where it is, Issue #151 段 3)
-			if err := st.App.Tasks(time.Now, nil).RefuseUnsupportedAt(ctx, args[0], usecase.UpdateTaskInput{}, usecase.RelationsInput{}, true); err != nil {
-				return writeResult{}, "", err
-			}
-			if ff.appending { // to a text field's value (Issue #165)
-				fvs, err := relationUseCases(st).ResolveAppends(ctx, args[0], ff.sep, map[string]string{args[1]: ff.add})
-				if err != nil {
-					return writeResult{}, "", flagErr(err, map[string]string{"append_custom_fields": "append"})
-				}
-				return a.fieldChecked(cmd, st, args[0], fvs[0], ff)
-			}
-			f, err := st.App.Query().ResolveCustomField(ctx, args[0], args[1])
-			if err != nil {
-				return writeResult{}, "", err
-			}
-			var input any
-			if len(args) == 3 {
-				input = args[2]
-			}
-			if clear, _ := cmd.Flags().GetBool("clear"); clear {
-				input = nil
-			} else if input == nil {
-				return writeResult{}, "", i18n.Errorf(tFieldNoValue)
-			}
-			relations := relationUseCases(st)
-			fv := usecase.FieldValue{Field: f}
-			if addOption, _ := cmd.Flags().GetBool("add-option"); addOption && input != nil {
-				if fv, err = relations.FieldOptions().ParseAdding(ctx, args[0], f, input); err != nil {
-					return writeResult{}, "", err
-				}
-			} else if input == nil && usecase.LocalOnly(args[0]) {
-				// cleared, even a field gone from Asana (its local value, Issue #151 段 3)
-			} else if fv.Value, err = relations.ParseFieldValue(ctx, f.GID, input); err != nil {
-				if errors.Is(err, readmodel.ErrNotFound) && (f.Type == readmodel.CFEnum || f.Type == readmodel.CFMultiEnum) && f.CanAddOption {
-					return writeResult{}, "", i18n.Errorf(tFieldAddOption, err)
-				}
-				return writeResult{}, "", err
-			}
-			if ff.confirm != nil || a.dryRun { // its before and after (Issue #165)
-				return a.fieldChecked(cmd, st, args[0], fv, ff)
-			}
-			display, err := relations.FieldOptions().Set(ctx, args[0], fv)
-			if err != nil {
-				return writeResult{}, "", err
-			}
-			if len(fv.NewOptions) > 0 {
-				return writeResult{TaskGID: args[0]}, tFieldSetAdding.F(a.lang, f.Name, display, strings.Join(fv.NewOptions, tListComma.In(a.lang))), nil
-			}
-			// a local-only task's value stays on this computer (Issue #151 段 3)
-			res := writeResult{TaskGID: args[0], LocalOnly: usecase.LocalOnly(args[0])}
-			if display == "" {
-				return res, tFieldCleared.F(a.lang, f.Name), nil
-			}
-			return res, tFieldSet.F(a.lang, f.Name, display), nil
-		})
+	return detach
+}
+
+func (a *app) taskFieldCmd() *cobra.Command {
+	field := a.writeCommand("field <gid> <field> [value]", "Set a custom field (no value or --clear empties it)", cobra.RangeArgs(2, 3), a.runTaskField)
 	field.Flags().Bool("clear", false, "Empty the value")
 	field.Flags().Bool("add-option", false, "For a select field, add the option if it is not there and set it (only an option with exactly the same name counts as existing)")
 	field.Flags().String("append", "", "For a text field, add the value after a space or, with --separator newline, a line break (nothing if it is there already; added to Asana's value when sent)")
@@ -424,6 +381,80 @@ func (a *app) taskExtraCmds() []*cobra.Command {
   asagao task field 1203455468597469 PR --append https://github.com/o/r/pull/3 --separator newline   # on a line of its own
   asagao task field 1203455468597469 Priority High --dry-run          # print before, after and a confirmation token
   asagao task field 1203455468597469 Priority High --confirm <token>  # write only if before has not changed`
+	return field
+}
+
+// runTaskField is task field: it sets, clears or appends to a custom field's value.
+func (a *app) runTaskField(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
+	ctx := cmd.Context()
+	ff, err := a.readFieldFlags(cmd, args)
+	if err != nil {
+		return writeResult{}, "", err
+	}
+	if usecase.OnGitHub(args[0]) { // a GitHub project item's field (#106)
+		if ff.appending || ff.confirm != nil {
+			return writeResult{}, "", i18n.Errorf(tFieldGitHubFlags)
+		}
+		return a.githubField(cmd, st, args)
+	}
+	// before the field is looked up among the task's projects: a local-only task has none
+	// (one placed in Asana has the fields of where it is, Issue #151 段 3)
+	if err := st.App.Tasks(time.Now, nil).RefuseUnsupportedAt(ctx, args[0], usecase.UpdateTaskInput{}, usecase.RelationsInput{}, true); err != nil {
+		return writeResult{}, "", err
+	}
+	if ff.appending { // to a text field's value (Issue #165)
+		fvs, err := relationUseCases(st).ResolveAppends(ctx, args[0], ff.sep, map[string]string{args[1]: ff.add})
+		if err != nil {
+			return writeResult{}, "", flagErr(err, map[string]string{"append_custom_fields": "append"})
+		}
+		return a.fieldChecked(cmd, st, args[0], fvs[0], ff)
+	}
+	f, err := st.App.Query().ResolveCustomField(ctx, args[0], args[1])
+	if err != nil {
+		return writeResult{}, "", err
+	}
+	var input any
+	if len(args) == 3 {
+		input = args[2]
+	}
+	if clear, _ := cmd.Flags().GetBool("clear"); clear {
+		input = nil
+	} else if input == nil {
+		return writeResult{}, "", i18n.Errorf(tFieldNoValue)
+	}
+	relations := relationUseCases(st)
+	fv := usecase.FieldValue{Field: f}
+	if addOption, _ := cmd.Flags().GetBool("add-option"); addOption && input != nil {
+		if fv, err = relations.FieldOptions().ParseAdding(ctx, args[0], f, input); err != nil {
+			return writeResult{}, "", err
+		}
+	} else if input == nil && usecase.LocalOnly(args[0]) {
+		// cleared, even a field gone from Asana (its local value, Issue #151 段 3)
+	} else if fv.Value, err = relations.ParseFieldValue(ctx, f.GID, input); err != nil {
+		if errors.Is(err, readmodel.ErrNotFound) && (f.Type == readmodel.CFEnum || f.Type == readmodel.CFMultiEnum) && f.CanAddOption {
+			return writeResult{}, "", i18n.Errorf(tFieldAddOption, err)
+		}
+		return writeResult{}, "", err
+	}
+	if ff.confirm != nil || a.dryRun { // its before and after (Issue #165)
+		return a.fieldChecked(cmd, st, args[0], fv, ff)
+	}
+	display, err := relations.FieldOptions().Set(ctx, args[0], fv)
+	if err != nil {
+		return writeResult{}, "", err
+	}
+	if len(fv.NewOptions) > 0 {
+		return writeResult{TaskGID: args[0]}, tFieldSetAdding.F(a.lang, f.Name, display, strings.Join(fv.NewOptions, tListComma.In(a.lang))), nil
+	}
+	// a local-only task's value stays on this computer (Issue #151 段 3)
+	res := writeResult{TaskGID: args[0], LocalOnly: usecase.LocalOnly(args[0])}
+	if display == "" {
+		return res, tFieldCleared.F(a.lang, f.Name), nil
+	}
+	return res, tFieldSet.F(a.lang, f.Name, display), nil
+}
+
+func (a *app) taskDependCmd() *cobra.Command {
 	depend := a.writeCommand("depend <gid> [--add <task>]... [--remove <task>]... [--add-dependent <task>]... [--remove-dependent <task>]...",
 		"Add or remove dependencies (tasks this one waits on, and tasks that wait on it, by gid)", cobra.ExactArgs(1),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
@@ -449,8 +480,11 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 	depend.Flags().StringSlice("remove", nil, "Remove a task this one waits on (gid)")
 	depend.Flags().StringSlice("add-dependent", nil, "Add a task that waits on this one (gid)")
 	depend.Flags().StringSlice("remove-dependent", nil, "Remove a task that waits on this one (gid)")
+	return depend
+}
 
-	kind := a.writeCommand("type <gid> <task|milestone|approval|custom-type-name>", "Change the task type (task / milestone / approval / a custom type of the project)", cobra.ExactArgs(2),
+func (a *app) taskTypeCmd() *cobra.Command {
+	return a.writeCommand("type <gid> <task|milestone|approval|custom-type-name>", "Change the task type (task / milestone / approval / a custom type of the project)", cobra.ExactArgs(2),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			tasks := taskUseCases(st)
 			u, err := tasks.ResolveUpdateFor(cmd.Context(), args[0], usecase.UpdateTaskInput{Subtype: &args[1]})
@@ -464,8 +498,10 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 			res, err := tasks.UpdateHere(cmd.Context(), args[0], u)
 			return taskWrite(args[0], res), tTypeSet.F(a.lang, label), err
 		})
+}
 
-	status := a.writeCommand("status <gid> <status>", "Change the status of a custom-type task (task show lists the choices)", cobra.ExactArgs(2),
+func (a *app) taskStatusCmd() *cobra.Command {
+	return a.writeCommand("status <gid> <status>", "Change the status of a custom-type task (task show lists the choices)", cobra.ExactArgs(2),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			tasks := taskUseCases(st)
 			u, err := tasks.ResolveUpdateFor(cmd.Context(), args[0], usecase.UpdateTaskInput{CustomTypeStatus: &args[1]})
@@ -475,8 +511,10 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 			res, err := tasks.UpdateHere(cmd.Context(), args[0], u)
 			return taskWrite(args[0], res), tStatusSet.F(a.lang, u.CustomTypeStatusName), err
 		})
+}
 
-	approve := a.writeCommand("approve <gid> [approved|rejected|changes_requested|pending]", "Change the approval status of an approval task (approved when omitted)", cobra.RangeArgs(1, 2),
+func (a *app) taskApproveCmd() *cobra.Command {
+	return a.writeCommand("approve <gid> [approved|rejected|changes_requested|pending]", "Change the approval status of an approval task (approved when omitted)", cobra.RangeArgs(1, 2),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			v := "approved"
 			tasks := taskUseCases(st)
@@ -501,7 +539,6 @@ func (a *app) taskExtraCmds() []*cobra.Command {
 			res, err := tasks.UpdateHere(cmd.Context(), args[0], u)
 			return taskWrite(args[0], res), tApprovalSet.F(a.lang, task.ApprovalLabel(a.lang, *u.Approval)), err
 		})
-	return []*cobra.Command{like, follow, project, duplicate, attach, detach, field, depend, kind, status, approve, a.taskStartCmd()}
 }
 
 func (a *app) taskAssignCmd() *cobra.Command {

@@ -665,217 +665,16 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if cmd, ok := m.updateAsk(msg); ok {
 		return m, cmd
 	}
-	switch msg := msg.(type) {
-	case inlineLoadedMsg:
-		m.onInlineLoaded(msg)
-		return m, nil
-	case calendarLoadedMsg:
-		m.onCalendarLoaded(msg)
-		return m, nil
-	case layoutLoadedMsg:
-		m.applyLayout(msg)
-		return m, nil
-	case tea.BackgroundColorMsg:
-		if m.deps.Theme == "dark" || m.deps.Theme == "light" {
-			return m, nil // fixed by config
-		}
-		m.dark = msg.IsDark()
-		m.st = newStyles(m.dark, m.deps.Accent)
-		m.refreshDetailView()
-		return m, nil
-
-	case tea.WindowSizeMsg:
-		m.width, m.height = msg.Width, msg.Height
-		m.layoutDetail()
-		return m, nil
-
-	case scopesLoadedMsg:
-		if msg.seq != m.scopesSeq { // a newer read was started meanwhile
-			return m, nil
-		}
-		if msg.err != nil {
-			m.status = tProjectLoadError.F(m.lang, msg.err.Error())
-			return m, nil
-		}
-		before := m.currentScope()
-		m.inbox, m.inboxUnread = msg.inbox, msg.unread
-		m.ghView = msg.ghView
-		m.desk.anchors = msg.anchors // (the sidebar's 進み具合 and 見つからない: setProjects)
-		m.setProjects(msg.projects, msg.deskProjects, msg.deskOn, msg.ghProjects)
-		for i, s := range m.scopes {
-			if s.kind == scopeProject && !s.local && s.gh == nil {
-				m.scopes[i].open = msg.placed[s.project]
-			}
-		}
-		seen := m.applyDesk(msg)
-		after := m.currentScope()
-		// The inbox became (un)available, or the local project open is gone.
-		if before.kind != after.kind || before.project != after.project {
-			return m, tea.Batch(seen, m.loadTasks())
-		}
-		// Group headers use section names from the scope, so reload when they changed
-		// (e.g. after a rename or a sync).
-		if !slices.Equal(before.sections, after.sections) || githubScopeChanged(before, after) {
-			return m, tea.Batch(seen, m.loadTasks())
-		}
-		return m, seen
-
-	case tasksLoadedMsg:
-		if msg.seq != m.list.seq {
-			return m, nil
-		}
-		if msg.err != nil {
-			m.list.rows, m.list.all = nil, nil
-			m.pruneMarks()
-			m.status = msg.err.Error()
-			return m, nil
-		}
-		if msg.collapsed != nil && msg.scope == m.scopeKey() {
-			m.list.collapsed, m.list.collapsedScope = msg.collapsed, msg.scope
-		}
-		m.list.grouping = msg.grouping
-		m.list.dest = msg.dest
-		m.list.pulls = msg.pulls
-		m.list.anchors = msg.anchors
-		return m, m.setRows(msg.rows)
-
-	case detailLoadedMsg:
-		if msg.gid != m.detailGID() || msg.seq != m.detail.seq {
-			return m, nil
-		}
-		if msg.movedTo != "" {
-			if cmd, ok := m.deskMovedOn(msg); ok {
-				return m, cmd
-			}
-		}
-		if msg.err != nil {
-			m.detail.task = nil
-			m.status = errText(m.lang, msg.err)
-			switch {
-			case !errors.Is(msg.err, readmodel.ErrNotFound):
-			case app.Can(msg.gid, capability.OpRestore):
-				m.status = tDeskTaskGone.F(m.lang, deskActivity(m.lang))
-			case msg.gid == m.detail.sentTo: // a local task sent to Asana, not cached yet
-				m.status = tSentNotFetched.F(m.lang, m.detail.sentNote)
-			default:
-				m.status = tTaskNotFetched.In(m.lang)
-			}
-			if errors.Is(msg.err, readmodel.ErrNotFound) && m.selectedNotification() != nil {
-				m.status = tNotifNotFetched.In(m.lang)
-			}
-		} else {
-			keepScroll := m.detail.task != nil && m.detail.task.GID == msg.gid
-			m.detail.task, m.detail.me, m.detail.startOffered = msg.d, msg.me, msg.startOffered
-			m.detail.pulls = msg.pulls
-			m.detail.gh = msg.gh
-			m.detail.anchored = msg.anchored
-			m.placeCursorAfterLoad(keepScroll)
-			m.refreshDetailView()
-			m.detail.cursor = clamp(m.detail.cursor, 0, len(m.detail.items)-1)
-			if !keepScroll {
-				m.detail.view.GotoTop()
-			}
-			m.scrollToCursor()
-			if msg.gh != nil { // fetched when opened, not while the cursor passes (ghprojects.go)
-				if m.inDetail() {
-					return m, m.refreshGitHubItem(msg.d)
-				}
-				return m, nil
-			}
-			return m, tea.Batch(m.prepareInline(), m.refreshPulls(msg.gid))
-		}
-		return m, nil
-
-	case detailDebounceMsg:
-		if msg.gid != m.detailGID() || !m.needsDetailFetch() {
-			return m, nil
-		}
-		return m, m.fetchDetails(msg.gid)
-
-	case remoteSearchMsg:
-		return m, m.remoteSearchDone(msg)
-	case detailFetchedMsg:
-		if m.detail.fetchingFor == msg.gid {
-			m.detail.fetchingFor = ""
-		}
-		ask := m.askAfterFetch(msg.gid, msg.err) // a question waiting for these details (ask.go)
-		var attErr *readmodel.AttachmentsError
-		if errors.As(msg.err, &attErr) {
-			m.status = attErr.Error() + attachmentsHint(m.lang, attErr)
-		} else if msg.err != nil {
-			m.status = tDetailOffline.F(m.lang, msg.err.Error())
-			return m, ask
-		}
-		cmds := []tea.Cmd{ask}
-		if m.list.expanded[msg.gid] {
-			cmds = append(cmds, m.loadTasks()) // its subtasks may have just arrived
-		}
-		if msg.gid == m.detailGID() {
-			cmds = append(cmds, m.loadDetail(msg.gid))
-		}
-		return m, tea.Batch(cmds...)
-
-	case syncDoneMsg:
-		m.syncState.running = false
-		for _, p := range msg.res.Providers { // why GitHub's changes wait, if they do (ghwrite.go)
-			if p.Place == "github" {
-				m.noteGitHubPush(p.Push)
-			}
-		}
-		// After a login problem or another account, the Remote connects again next time,
-		// so a login made meanwhile (asagao auth login in another terminal) is picked up.
-		loginHelp := m.deps.Remote.Help(msg.err)
-		if errors.Is(msg.err, readmodel.ErrLoginReplaced) {
-			m.syncState.again = true // check the new login's account now, not in 5 minutes
-		}
-		// Another asagao (CLI, MCP server, another TUI) is syncing or sending: not an
-		// error and not offline. Keep the last state and quietly try again soon.
-		m.syncState.busy = readmodel.IsErrorIn(msg.err, readmodel.ErrPushBusy)
-		if m.syncState.busy {
-			m.syncState.again = false // the retry covers a sync requested meanwhile
-			delay := busyRetryDelay(m.syncState.busyRetries)
-			m.syncState.busyRetries++
-			return m, tea.Batch(m.retrySyncAfter(delay), m.loadOutbox())
-		}
-		m.syncState.busyRetries = 0
-		m.syncState.err = msg.err
-		if readmodel.IsErrorIn(msg.err, readmodel.ErrAccountChanged) {
-			m.status = m.accountChangedStatus()
-		} else if loginHelp != "" {
-			m.status = loginHelp
-		} else if s := m.githubLoginStatus(msg.res); s != "" {
-			m.status = s
-		}
-		cmds := []tea.Cmd{m.scheduleSync(), m.loadOutbox()}
-		if msg.err == nil && msg.res.CompletedPending {
-			cmds = append(cmds, m.fetchCompleted()) // syncs again (syncAgain) after it
-		} else if m.syncState.again {
-			m.syncState.again = false
-			cmds = append(cmds, m.startSync())
-		}
-		if msg.err == nil {
-			m.syncState.last = msg.at
-			cmds = append(cmds, m.loadScopes(), m.loadTasks(), m.prefetchTemplates())
-			if gid := m.detailGID(); gid != "" {
-				cmds = append(cmds, m.loadDetail(gid), m.debounceDetail(gid))
-			}
-		} else if githubSynced(msg.res) {
-			// Asana could not be reached, GitHub could: its marks and section are new.
-			cmds = append(cmds, m.loadTasks())
-			if gid := m.detailGID(); gid != "" {
-				cmds = append(cmds, m.loadDetail(gid))
-			}
-		}
-		return m, tea.Batch(cmds...)
-
-	case syncTickMsg:
-		return m, m.startSync()
-
-	case statusMsg:
-		m.status = string(msg)
-		return m, nil
-
-	case tea.KeyPressMsg:
+	if cmd, ok := m.updateScreen(msg); ok {
+		return m, cmd
+	}
+	if cmd, ok := m.updateLoaded(msg); ok {
+		return m, cmd
+	}
+	if cmd, ok := m.updateSync(msg); ok {
+		return m, cmd
+	}
+	if msg, ok := msg.(tea.KeyPressMsg); ok {
 		return m.handleKey(msg)
 	}
 	if model, cmd, ok := m.updateLazy(msg); ok {
@@ -897,6 +696,248 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	return m, nil
+}
+
+// updateScreen handles what changes how the screen is drawn: its size and colours, the
+// layout, inline images, the calendar's tasks and a status line.
+func (m *Model) updateScreen(msg tea.Msg) (tea.Cmd, bool) {
+	switch msg := msg.(type) {
+	case inlineLoadedMsg:
+		m.onInlineLoaded(msg)
+		return nil, true
+	case calendarLoadedMsg:
+		m.onCalendarLoaded(msg)
+		return nil, true
+	case layoutLoadedMsg:
+		m.applyLayout(msg)
+		return nil, true
+	case tea.BackgroundColorMsg:
+		if m.deps.Theme == "dark" || m.deps.Theme == "light" {
+			return nil, true // fixed by config
+		}
+		m.dark = msg.IsDark()
+		m.st = newStyles(m.dark, m.deps.Accent)
+		m.refreshDetailView()
+		return nil, true
+	case tea.WindowSizeMsg:
+		m.width, m.height = msg.Width, msg.Height
+		m.layoutDetail()
+		return nil, true
+	case statusMsg:
+		m.status = string(msg)
+		return nil, true
+	}
+	return nil, false
+}
+
+// updateLoaded handles what was read from the cache (the sidebar, the list, the detail)
+// and what was fetched from Asana for the detail.
+func (m *Model) updateLoaded(msg tea.Msg) (tea.Cmd, bool) {
+	switch msg := msg.(type) {
+	case scopesLoadedMsg:
+		return m.onScopesLoaded(msg), true
+	case tasksLoadedMsg:
+		return m.onTasksLoaded(msg), true
+	case detailLoadedMsg:
+		return m.onDetailLoaded(msg), true
+	case detailDebounceMsg:
+		if msg.gid != m.detailGID() || !m.needsDetailFetch() {
+			return nil, true
+		}
+		return m.fetchDetails(msg.gid), true
+	case remoteSearchMsg:
+		return m.remoteSearchDone(msg), true
+	case detailFetchedMsg:
+		return m.onDetailFetched(msg), true
+	}
+	return nil, false
+}
+
+// updateSync handles a sync's end and its timer.
+func (m *Model) updateSync(msg tea.Msg) (tea.Cmd, bool) {
+	switch msg := msg.(type) {
+	case syncDoneMsg:
+		return m.onSyncDone(msg), true
+	case syncTickMsg:
+		return m.startSync(), true
+	}
+	return nil, false
+}
+
+func (m *Model) onScopesLoaded(msg scopesLoadedMsg) tea.Cmd {
+	if msg.seq != m.scopesSeq { // a newer read was started meanwhile
+		return nil
+	}
+	if msg.err != nil {
+		m.status = tProjectLoadError.F(m.lang, msg.err.Error())
+		return nil
+	}
+	before := m.currentScope()
+	m.inbox, m.inboxUnread = msg.inbox, msg.unread
+	m.ghView = msg.ghView
+	m.desk.anchors = msg.anchors // (the sidebar's 進み具合 and 見つからない: setProjects)
+	m.setProjects(msg.projects, msg.deskProjects, msg.deskOn, msg.ghProjects)
+	for i, s := range m.scopes {
+		if s.kind == scopeProject && !s.local && s.gh == nil {
+			m.scopes[i].open = msg.placed[s.project]
+		}
+	}
+	seen := m.applyDesk(msg)
+	after := m.currentScope()
+	// The inbox became (un)available, or the local project open is gone.
+	if before.kind != after.kind || before.project != after.project {
+		return tea.Batch(seen, m.loadTasks())
+	}
+	// Group headers use section names from the scope, so reload when they changed
+	// (e.g. after a rename or a sync).
+	if !slices.Equal(before.sections, after.sections) || githubScopeChanged(before, after) {
+		return tea.Batch(seen, m.loadTasks())
+	}
+	return seen
+}
+
+func (m *Model) onTasksLoaded(msg tasksLoadedMsg) tea.Cmd {
+	if msg.seq != m.list.seq {
+		return nil
+	}
+	if msg.err != nil {
+		m.list.rows, m.list.all = nil, nil
+		m.pruneMarks()
+		m.status = msg.err.Error()
+		return nil
+	}
+	if msg.collapsed != nil && msg.scope == m.scopeKey() {
+		m.list.collapsed, m.list.collapsedScope = msg.collapsed, msg.scope
+	}
+	m.list.grouping = msg.grouping
+	m.list.dest = msg.dest
+	m.list.pulls = msg.pulls
+	m.list.anchors = msg.anchors
+	return m.setRows(msg.rows)
+}
+
+func (m *Model) onDetailLoaded(msg detailLoadedMsg) tea.Cmd {
+	if msg.gid != m.detailGID() || msg.seq != m.detail.seq {
+		return nil
+	}
+	if msg.movedTo != "" {
+		if cmd, ok := m.deskMovedOn(msg); ok {
+			return cmd
+		}
+	}
+	if msg.err != nil {
+		m.detail.task = nil
+		m.status = errText(m.lang, msg.err)
+		switch {
+		case !errors.Is(msg.err, readmodel.ErrNotFound):
+		case app.Can(msg.gid, capability.OpRestore):
+			m.status = tDeskTaskGone.F(m.lang, deskActivity(m.lang))
+		case msg.gid == m.detail.sentTo: // a local task sent to Asana, not cached yet
+			m.status = tSentNotFetched.F(m.lang, m.detail.sentNote)
+		default:
+			m.status = tTaskNotFetched.In(m.lang)
+		}
+		if errors.Is(msg.err, readmodel.ErrNotFound) && m.selectedNotification() != nil {
+			m.status = tNotifNotFetched.In(m.lang)
+		}
+	} else {
+		keepScroll := m.detail.task != nil && m.detail.task.GID == msg.gid
+		m.detail.task, m.detail.me, m.detail.startOffered = msg.d, msg.me, msg.startOffered
+		m.detail.pulls = msg.pulls
+		m.detail.gh = msg.gh
+		m.detail.anchored = msg.anchored
+		m.placeCursorAfterLoad(keepScroll)
+		m.refreshDetailView()
+		m.detail.cursor = clamp(m.detail.cursor, 0, len(m.detail.items)-1)
+		if !keepScroll {
+			m.detail.view.GotoTop()
+		}
+		m.scrollToCursor()
+		if msg.gh != nil { // fetched when opened, not while the cursor passes (ghprojects.go)
+			if m.inDetail() {
+				return m.refreshGitHubItem(msg.d)
+			}
+			return nil
+		}
+		return tea.Batch(m.prepareInline(), m.refreshPulls(msg.gid))
+	}
+	return nil
+}
+
+func (m *Model) onDetailFetched(msg detailFetchedMsg) tea.Cmd {
+	if m.detail.fetchingFor == msg.gid {
+		m.detail.fetchingFor = ""
+	}
+	ask := m.askAfterFetch(msg.gid, msg.err) // a question waiting for these details (ask.go)
+	var attErr *readmodel.AttachmentsError
+	if errors.As(msg.err, &attErr) {
+		m.status = attErr.Error() + attachmentsHint(m.lang, attErr)
+	} else if msg.err != nil {
+		m.status = tDetailOffline.F(m.lang, msg.err.Error())
+		return ask
+	}
+	cmds := []tea.Cmd{ask}
+	if m.list.expanded[msg.gid] {
+		cmds = append(cmds, m.loadTasks()) // its subtasks may have just arrived
+	}
+	if msg.gid == m.detailGID() {
+		cmds = append(cmds, m.loadDetail(msg.gid))
+	}
+	return tea.Batch(cmds...)
+}
+
+func (m *Model) onSyncDone(msg syncDoneMsg) tea.Cmd {
+	m.syncState.running = false
+	for _, p := range msg.res.Providers { // why GitHub's changes wait, if they do (ghwrite.go)
+		if p.Place == "github" {
+			m.noteGitHubPush(p.Push)
+		}
+	}
+	// After a login problem or another account, the Remote connects again next time,
+	// so a login made meanwhile (asagao auth login in another terminal) is picked up.
+	loginHelp := m.deps.Remote.Help(msg.err)
+	if errors.Is(msg.err, readmodel.ErrLoginReplaced) {
+		m.syncState.again = true // check the new login's account now, not in 5 minutes
+	}
+	// Another asagao (CLI, MCP server, another TUI) is syncing or sending: not an
+	// error and not offline. Keep the last state and quietly try again soon.
+	m.syncState.busy = readmodel.IsErrorIn(msg.err, readmodel.ErrPushBusy)
+	if m.syncState.busy {
+		m.syncState.again = false // the retry covers a sync requested meanwhile
+		delay := busyRetryDelay(m.syncState.busyRetries)
+		m.syncState.busyRetries++
+		return tea.Batch(m.retrySyncAfter(delay), m.loadOutbox())
+	}
+	m.syncState.busyRetries = 0
+	m.syncState.err = msg.err
+	if readmodel.IsErrorIn(msg.err, readmodel.ErrAccountChanged) {
+		m.status = m.accountChangedStatus()
+	} else if loginHelp != "" {
+		m.status = loginHelp
+	} else if s := m.githubLoginStatus(msg.res); s != "" {
+		m.status = s
+	}
+	cmds := []tea.Cmd{m.scheduleSync(), m.loadOutbox()}
+	if msg.err == nil && msg.res.CompletedPending {
+		cmds = append(cmds, m.fetchCompleted()) // syncs again (syncAgain) after it
+	} else if m.syncState.again {
+		m.syncState.again = false
+		cmds = append(cmds, m.startSync())
+	}
+	if msg.err == nil {
+		m.syncState.last = msg.at
+		cmds = append(cmds, m.loadScopes(), m.loadTasks(), m.prefetchTemplates())
+		if gid := m.detailGID(); gid != "" {
+			cmds = append(cmds, m.loadDetail(gid), m.debounceDetail(gid))
+		}
+	} else if githubSynced(msg.res) {
+		// Asana could not be reached, GitHub could: its marks and section are new.
+		cmds = append(cmds, m.loadTasks())
+		if gid := m.detailGID(); gid != "" {
+			cmds = append(cmds, m.loadDetail(gid))
+		}
+	}
+	return tea.Batch(cmds...)
 }
 
 func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -1053,7 +1094,9 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // back handles esc / backspace / q: leave the innermost thing (a subtask opened in the
 // detail, the full-screen detail, the search, the detail focus); q quits at the top.
 func (m *Model) back(key string) tea.Cmd {
-	if key == "esc" && m.clearMarks() {
+	// esc (keyClearSearch) takes the marks off before anything else, the search after the
+	// detail and the full screen (below)
+	if key == keyClearSearch && m.clearMarks() {
 		return nil
 	}
 	if m.inDetail() {
