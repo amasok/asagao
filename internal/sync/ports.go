@@ -250,6 +250,7 @@ type PullStore interface {
 	PruneProjects(ctx context.Context, workspaceGID string, keep []model.Project) error
 	PruneResults(ctx context.Context, now time.Time) (int, error)
 	PruneTasks(ctx context.Context, keep map[string]bool) (int64, error)
+	ProjectTaskTree(ctx context.Context, projectGID string) ([]string, error)
 	PruneWorkspaces(ctx context.Context, keep []model.Workspace) error
 	ReplaceFavoriteProjects(ctx context.Context, workspaceGID string, favorites []model.Ref) error
 	ReplaceMyTaskSections(ctx context.Context, workspaceGID string, secs []model.Section) error

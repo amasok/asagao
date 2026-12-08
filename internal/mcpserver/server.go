@@ -237,6 +237,8 @@ func (s *Server) sync(ctx context.Context, _ *mcp.CallToolRequest, in SyncInput)
 		}
 		out.Note = tNoteSyncBusy.In(s.Lang)
 	}
+	// The projects this sync could not sync (#222): result.skipped has them, the note says so.
+	out.Note = addNote(out.Note, format.SkippedProjects(s.Lang, out.Result.Skipped))
 	out.Status, err = s.status(ctx)
 	return nil, out, err
 }

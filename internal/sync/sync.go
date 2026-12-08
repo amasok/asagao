@@ -215,8 +215,15 @@ func (s *Puller) run(ctx context.Context, forceFull bool) (Result, error) {
 				continue
 			}
 			s.progress("Project %s", p.Name)
-			if err := s.pullProject(ctx, pl, projectRef{p.GID, p.Name, w.GID}, states[p.GID], mode); err != nil {
-				return res, err
+			ref := projectRef{p.GID, p.Name, w.GID}
+			queued := len(pl.withSubtasks)
+			if err := s.pullProject(ctx, pl, ref, states[p.GID], mode); err != nil {
+				sk, ok := skipProject(err, ref)
+				if !ok {
+					return res, err
+				}
+				s.skip(pl, sk, err, queued) // the others are synced (#222)
+				continue
 			}
 			res.Projects++
 		}
@@ -248,6 +255,16 @@ func (s *Puller) run(ctx context.Context, forceFull bool) (Result, error) {
 	// An account always has a workspace: an empty list is a broken answer, and pruning by
 	// it would delete every task. The full sync is then done again next time.
 	if res.Full && len(workspaces) > 0 {
+		// A project skipped (#222) was not fetched: what is cached of it is not gone.
+		for _, sk := range res.Skipped {
+			gids, err := s.Store.ProjectTaskTree(ctx, sk.GID)
+			if err != nil {
+				return res, err
+			}
+			for _, g := range gids {
+				pl.keep[g] = true
+			}
+		}
 		if res.Pruned, err = s.Store.PruneTasks(ctx, pl.keep); err != nil {
 			return res, err
 		}

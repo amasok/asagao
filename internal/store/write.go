@@ -401,6 +401,29 @@ func (s *Store) ReplaceStories(ctx context.Context, taskGID string, stories []mo
 	})
 }
 
+// ProjectTaskTree returns the gids of the cached tasks of a project, with their subtasks at
+// every level: what a full sync keeps of a project it could not fetch (#222).
+func (s *Store) ProjectTaskTree(ctx context.Context, projectGID string) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `WITH RECURSIVE tree(gid) AS (
+			SELECT task_gid FROM task_memberships WHERE project_gid = ?
+			UNION
+			SELECT t.gid FROM tasks t JOIN tree ON t.parent_gid = tree.gid
+		) SELECT gid FROM tree`, projectGID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var gids []string
+	for rows.Next() {
+		var g string
+		if err := rows.Scan(&g); err != nil {
+			return nil, err
+		}
+		gids = append(gids, g)
+	}
+	return gids, rows.Err()
+}
+
 // PruneTasks deletes tasks that a full sync did not return (deleted in Asana, moved out of
 // synced projects, or completed before the retention window). Subtasks of kept tasks are kept.
 // The WHERE clauses below are task.MayPrune and task.RememberRef, in one DELETE

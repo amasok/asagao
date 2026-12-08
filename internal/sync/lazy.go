@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -270,6 +271,49 @@ func (s *Puller) finishPull(ctx context.Context, pl *pull) error {
 	return nil
 }
 
+// skipProject reports whether a failure to bring project p up to date concerns that
+// project only (#222): Asana refused it (403), no longer has it (404), or did not answer
+// for it (5xx, 429 after the retries). The sync then goes on with the other projects;
+// this one keeps its events token and tasks state, and the next sync tries it again.
+// Offline, without a valid token, or a local error, every project would fail alike: the
+// sync stops as before.
+func skipProject(err error, p projectRef) (readmodel.SkippedProject, bool) {
+	if isNetworkError(err) || model.IsUnauthorized(err) {
+		return readmodel.SkippedProject{}, false
+	}
+	var apiErr *model.Error
+	if !errors.As(err, &apiErr) {
+		return readmodel.SkippedProject{}, false
+	}
+	var reason string
+	switch {
+	case apiErr.Status == http.StatusForbidden:
+		reason = readmodel.SkipForbidden
+	case apiErr.Status == http.StatusNotFound:
+		reason = readmodel.SkipNotFound
+	case apiErr.Status == http.StatusTooManyRequests:
+		reason = readmodel.SkipRateLimited
+	case apiErr.Status >= 500 && apiErr.Status <= 599:
+		reason = readmodel.SkipServerError
+	default:
+		return readmodel.SkippedProject{}, false
+	}
+	return readmodel.SkippedProject{GID: p.gid, Name: p.name, Status: apiErr.Status, Reason: reason}, true
+}
+
+// skip records that project p was skipped (skipProject), and drops the subtasks its
+// failed fetch queued from withFrom on: they are fetched with the project next time.
+func (s *Puller) skip(pl *pull, sk readmodel.SkippedProject, err error, withFrom int) {
+	if withFrom < len(pl.withSubtasks) {
+		pl.withSubtasks = pl.withSubtasks[:withFrom]
+	}
+	// Skipped once per sync, even if its completed tasks failed too (pullCompleted).
+	if !slices.ContainsFunc(pl.res.Skipped, func(o readmodel.SkippedProject) bool { return o.GID == sk.GID }) {
+		pl.res.Skipped = append(pl.res.Skipped, sk)
+	}
+	s.progress("Skipped project %s: %v", sk.Name, err)
+}
+
 // toSync reports whether Run fetches a project's tasks (see the top of this file). states
 // is Store.ProjectTaskStates.
 func (s *Puller) toSync(p model.Project, meGID string, states map[string]string) bool {
@@ -480,11 +524,20 @@ func (s *Puller) pullCompleted(ctx context.Context, pl *pull, mode pullMode, onl
 	}
 	for _, sc := range scopes {
 		s.progress("Completed tasks: %s", sc.name)
+		before := len(pl.withSubtasks)
 		tasks, err := s.API.Tasks(ctx, sc.q)
 		if err != nil {
-			return fmt.Errorf("fetch the completed tasks of %s: %w", sc.name, err)
+			err = fmt.Errorf("fetch the completed tasks of %s: %w", sc.name, err)
+			// One project of a sync (not the one project opened): the others go on (#222),
+			// this one stays TasksOpen and is tried again next time.
+			if sc.project != "" && only == "" {
+				if sk, ok := skipProject(err, projectRef{gid: sc.project, name: sc.name}); ok {
+					s.skip(pl, sk, err, before)
+					continue
+				}
+			}
+			return err
 		}
-		before := len(pl.withSubtasks)
 		if err := s.upsert(ctx, pl, tasks); err != nil {
 			return err
 		}
