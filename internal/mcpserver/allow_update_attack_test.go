@@ -249,7 +249,7 @@ func TestAllowWriteGitHubItemRecorded(t *testing.T) {
 	cs := connectAsEn(t, s, "claude-code")
 	wantError(t, cs, "update_task", map[string]any{"gid": "gh:PVTI_1", "custom_fields": map[string]any{"Due date": "+1d"}},
 		"update_task: the custom field", "is not allowed on this server")
-	wantError(t, cs, "update_task", map[string]any{"gid": "gh:PVTI_1", "name": "x"}, "name are not allowed")
+	wantError(t, cs, "update_task", map[string]any{"gid": "gh:PVTI_1", "name": "x"}, "name is not allowed")
 	_ = path
 	if len(s.githubFieldWrites.calls) != 0 {
 		t.Errorf("%d writes counted", len(s.githubFieldWrites.calls))

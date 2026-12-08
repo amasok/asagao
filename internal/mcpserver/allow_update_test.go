@@ -156,8 +156,8 @@ func TestAllowWriteUpdateTaskArgs(t *testing.T) {
 	wantError(t, cs, "update_task", map[string]any{"gid": "1002", "due_on": "2026-11-14", "name": "x", "add_projects": []any{"p"}},
 		"update_task: name, add_projects are not allowed on this server (--allow-write allows due_on). Nothing was written.")
 	wantError(t, cs, "update_task", map[string]any{"gid": "1002", "Name": "x"}) // the schema refuses another case
-	wantError(t, cs, "update_task", map[string]any{"gid": "1002", "custom_fields": map[string]any{"x": "y"}, "dry_run": true}, "custom_fields are not allowed")
-	wantError(t, cs, "update_task", map[string]any{"gid": "desk:nothing", "name": "x"}, "name are not allowed")
+	wantError(t, cs, "update_task", map[string]any{"gid": "1002", "custom_fields": map[string]any{"x": "y"}, "dry_run": true}, "custom_fields is not allowed")
+	wantError(t, cs, "update_task", map[string]any{"gid": "desk:nothing", "name": "x"}, "update_task: name is not allowed on this server")
 	if n := outboxCount(t, st); n != before {
 		t.Fatalf("refused: outbox %d -> %d", before, n)
 	}

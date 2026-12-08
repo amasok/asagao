@@ -125,8 +125,9 @@ var (
 	tErrWriteNotAllowed = i18n.New(
 		"この MCP サーバーでは %s を使えません。起動の引数 --allow-write で許されているのは %s だけです。何も書いていません。この変更が要るなら、利用者に頼んでください。",
 		"%s is not allowed on this server: it was started with --allow-write, which allows %s only. Nothing was written. Ask the user if this change is needed.")
-	tErrArgsNotAllowed = i18n.New(
+	tErrArgsNotAllowed = i18n.NewN(
 		"%s: この MCP サーバーでは %s を使えません (--allow-write で許されているのは %s)。何も書いていません。",
+		"%s: %s is not allowed on this server (--allow-write allows %s). Nothing was written.",
 		"%s: %s are not allowed on this server (--allow-write allows %s). Nothing was written.")
 	tErrFieldNotAllowed = i18n.New(
 		"%s: この MCP サーバーでは欄 %s (%s) に書けません (--allow-write で許されているのは %s)。何も書いていません。",

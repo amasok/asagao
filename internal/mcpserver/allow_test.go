@@ -275,7 +275,7 @@ func TestAllowWriteRefusesByName(t *testing.T) {
 		{"gid": "1002", "custom_fields": map[string]any{"x": "y"}, "dry_run": true},
 		{"gid": "1002", "due_on": "2026-11-12", "completed": true},
 	} {
-		wantError(t, cs, "update_task", args, "are not allowed on this server")
+		wantError(t, cs, "update_task", args, "not allowed on this server")
 	}
 	if after, _, _, _ := st.OutboxCounts(ctx); after != before {
 		t.Fatalf("narrowed update_task: outbox %d -> %d", before, after)

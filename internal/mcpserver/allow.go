@@ -346,7 +346,7 @@ func (e *WriteNotAllowedError) Localize(l i18n.Lang) string {
 		return tErrFieldNotAllowed.F(l, e.Tool, strconv.Quote(termsafe.String(e.Field)), termsafe.String(e.FieldID),
 			e.Allow.argSummary(l, e.Arg))
 	case len(e.Args) > 0:
-		return tErrArgsNotAllowed.F(l, e.Tool, strings.Join(e.Args, tAllowListSep.In(l)), e.Allow.argsSummary(l))
+		return tErrArgsNotAllowed.N(l, len(e.Args), e.Tool, strings.Join(e.Args, tAllowListSep.In(l)), e.Allow.argsSummary(l))
 	}
 	return tErrWriteNotAllowed.F(l, e.Tool, e.Allow.Summary(l))
 }
