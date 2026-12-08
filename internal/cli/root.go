@@ -83,6 +83,9 @@ func newRoot(a *app) *cobra.Command {
 		SilenceErrors: true,
 		Version:       currentBuild().String(),
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			if cmd.Annotations[annParent] != "" {
+				return nil // a group of commands only prints its help, reading nothing (Issue #212)
+			}
 			// Folders of the former name (asana-tui) move to the new ones. What could not
 			// be moved is left in place: warn and go on with the new folders.
 			if err := a.wiring.MigrateLegacyDirs(); err != nil {
@@ -113,6 +116,7 @@ func newRoot(a *app) *cobra.Command {
 	root.AddCommand(a.authCmd(), a.syncCmd(), a.taskCmd(), a.searchCmd(), a.projectCmd(), a.commentCmd(), a.timeCmd(), a.outboxCmd(), a.mcpCmd(), a.tagCmd(), a.sectionCmd(), a.imageViewCmd(), a.keysCmd(), a.resetCmd(), a.inboxCmd(), a.searchesCmd(), a.apiCmd(), a.goalCmd(), a.portfolioCmd(), a.templateCmd())
 	root.AddCommand(a.gitCmd(), a.hookCmd(), a.localCmd(), a.prCmd())
 	annotateWrites(root)
+	a.guardCommands(root)
 	return root
 }
 
