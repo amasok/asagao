@@ -2,7 +2,7 @@
 
 Projects and tasks kept only on this computer, never sent to Asana. An AI agent's working notes, or drafts you are not ready to show anyone, can be kept here without cluttering Asana.
 
-![The local project of work notes (the screenshot shows the Japanese screen). To the right of the tasks and subtasks an AI created are when the AI changed them (AI, 45 min / 2 min ago), and a task being sent is shown dimmed with ⇡](../images/tui-local.png)
+![The local project of work notes. To the right of the tasks and subtasks an AI created are when the AI changed them (AI·45m / AI·2m), and a task being sent is shown dimmed with ⇡](../images/en/tui-local.png)
 
 - [What local-only tasks are](#what-local-only-tasks-are) / [When to use them](#when-to-use-them) / [How it works](#how-it-works)
 - [Telling them apart on screen](#telling-them-apart-on-screen)
@@ -217,7 +217,7 @@ Local tasks placed in an Asana project, and local subtasks attached to an Asana 
 
 ### Sending (to Asana)
 
-![The send confirmation (the screenshot shows the Japanese screen). "Steps to fix #123" → Hiring 2027, listing that the 3 subtasks are sent too, that 1 comment stays local, and that once sent it is visible to Asana members, with the choices: cancel, send, send the 1 comment too](../images/tui-send.png)
+![The send confirmation. "Steps to fix #123" → Hiring 2027, listing that the 3 subtasks are sent too, that 1 comment stays local, and that once sent it is visible to Asana members, with the choices: Cancel, Send, Send it with its 1 comment](../images/en/tui-send.png)
 
 1. In the TUI, select a local task, press `u`, and choose the destination (My Tasks or an Asana project, and a section if there are several). In the CLI and MCP, always give the destination (one of `--project`, `--parent`, `--my-tasks`). It is not guessed from `.asana.json`.
 2. A confirmation is shown. The default is "Cancel". Subtasks are sent too. Comments are sent only when you choose "Send it with its N comments" in the TUI, with `--with-comments` in the CLI, or with `include_comments: true` in MCP.
@@ -270,7 +270,7 @@ If you sync the Projects in the setting `[github] projects`, a local task can be
 
 ### Deleting and restoring
 
-![Local activity. Time, who (AI claude, you, the system), what was done (add, complete, delete, send, restore), the task and the project, newest first](../images/tui-local-activity.png)
+![Local activity. Time, who (AI claude, You, System), what was done (changed, completed, commented, added, deleted, sending, returned, created), the task and the project, newest first](../images/en/tui-local-activity.png)
 
 - A local task is deleted at once with its subtasks and comments, and a local project with everything in it (nothing is queued in the outbox).
 - Before deleting, the content is written to `backups/desk-deleted.jsonl`. If it cannot be written, nothing is deleted.

@@ -21,7 +21,7 @@ CI does not check gofmt, so please run it yourself.
 - **Features are designed before they are built.** A change in how asagao is used starts as an OpenSpec change in `openspec/changes/<change>/` (proposal, design with screen mockups, tasks, specs), and is implemented once the design is agreed in the issue. Bug fixes can go straight to a pull request.
 - **Never write to a real Asana from tests.** Tests use fake servers (`httptest`; for new tests, the fakes in `internal/testsupport`: `fakeasana`, `fakegithub`). Do not use your own token, keychain or `~/.config/asagao` in tests.
 - **Do not open your real store with a development build.** A newer build moves the store's schema forward, and an older asagao can no longer open it. To try a build, point `XDG_DATA_HOME` and `XDG_CONFIG_HOME` at a temporary folder.
-- **Screenshots and the README's GIF** are taken with `scripts/demodata/screenshot.sh`, on made-up data in a temporary folder (it does not use your data or token). `scripts/demodata/try.sh` opens the TUI on the same data.
+- **Screenshots and the README's GIF** are taken with `scripts/demodata/screenshot.sh`, on made-up data in a temporary folder (it does not use your data or token): the Japanese screens to `docs/images/`, the English ones (on English made-up data) to `docs/images/en/` (`screenshot.sh ja` or `screenshot.sh en` takes only one). `scripts/demodata/try.sh` opens the TUI on the same data.
 - The documents and the code are checked against each other: `internal/cli/docs_test.go` checks that every `asagao …` command and flag in the README and docs exists, and `internal/mcpserver/docs_test.go` that the MCP pages list every tool and have the server's instructions as they are.
 
 ## Documentation

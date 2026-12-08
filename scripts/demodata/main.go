@@ -7,6 +7,10 @@
 //	go run ./scripts/demodata -db "$tmp/data/asagao/store.db"
 //	XDG_DATA_HOME=$tmp/data XDG_CONFIG_HOME=$tmp/config go run ./cmd/asagao --offline
 //
+// With -lang en, the data is in English (for the English screenshots, docs/images/en):
+// the same projects, tasks and people, in the same order and number, so that the tapes
+// move through it with the same keys.
+//
 // With -article, the store is for the screenshots of an article (scripts/demodata/try.sh
 // -article): My Tasks starts with トップページのデザインを確定する, due today, with a question
 // from a colleague and the user's own note on the desk, not sent to Asana.
@@ -27,6 +31,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/wire"
@@ -35,21 +40,49 @@ import (
 func main() {
 	db := flag.String("db", "", "path of the new store.db (must not exist)")
 	article := flag.Bool("article", false, "add the data of the screenshots of an article (a question and a local note on the first task of My Tasks)")
+	language := flag.String("lang", "ja", "language of the data: ja or en")
 	flag.Parse()
 	if *db == "" {
 		fmt.Fprintln(os.Stderr, "demodata: -db is required")
 		os.Exit(2)
 	}
-	if err := run(context.Background(), *db, time.Now(), *article); err != nil {
+	l, ok := map[string]i18n.Lang{"ja": i18n.Ja, "en": i18n.En}[*language]
+	if !ok {
+		fmt.Fprintf(os.Stderr, "demodata: -lang must be ja or en, not %q\n", *language)
+		os.Exit(2)
+	}
+	if err := run(context.Background(), *db, time.Now(), *article, l); err != nil {
 		fmt.Fprintln(os.Stderr, "demodata:", err)
 		os.Exit(1)
 	}
 }
 
-func run(ctx context.Context, path string, now time.Time, article bool) error {
+// lang is the language of the data (-lang), set by run.
+var lang = i18n.Ja
+
+// s returns ja in the language of the data: ja itself, or its English (english). Every
+// Japanese string of the data goes through it, so that none is left in the English data
+// (main_test.go checks it).
+func s(ja string) string {
+	if lang != i18n.En || ja == "" {
+		return ja
+	}
+	en, ok := english[ja]
+	if !ok {
+		panic(fmt.Sprintf("demodata: no English for %q", ja))
+	}
+	return en
+}
+
+func run(ctx context.Context, path string, now time.Time, article bool, l i18n.Lang) error {
 	if _, err := os.Stat(path); err == nil {
 		return fmt.Errorf("%s already exists (give the path of a new store)", path)
 	}
+	lang = l
+	// The default local project (作業メモ / Work notes) is named in the language of the
+	// moment when it is made, as asagao names it on a screen in that language.
+	i18n.SetDefault(l)
+	defer i18n.SetDefault(i18n.Ja)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
@@ -89,54 +122,60 @@ const outboxNote = "実装の担当に共有しました。"
 // the date the user gives the agent in the article (木曜) has a reason.
 const articleNote = "鈴木さんに確認済み。画像の差し替えは木曜までなら実装に間に合う。"
 
+// question is a colleague's question on topGID, with -article.
+const question = "来週の公開に合わせて、画像の差し替えはいつまでに必要ですか？"
+
 func seed(ctx context.Context, st *store.Store, now time.Time, article bool) error {
 	day := func(d int) string { return now.AddDate(0, 0, d).Format("2006-01-02") }
 	ref := func(gid, name string) *model.Ref { return &model.Ref{GID: gid, Name: name} }
 	people := []model.User{
-		{GID: me, Name: "山田 花子", Email: "hanako@example.com"},
-		{GID: "9000000000000101", Name: "佐藤 美咲", Email: "misaki@example.com"},
-		{GID: "9000000000000102", Name: "鈴木 健太", Email: "kenta@example.com"},
-		{GID: "9000000000000103", Name: "高橋 陽菜", Email: "hina@example.com"},
-		{GID: "9000000000000104", Name: "田中 翔", Email: "sho@example.com"},
+		{GID: me, Name: s("山田 花子"), Email: "hanako@example.com"},
+		{GID: "9000000000000101", Name: s("佐藤 美咲"), Email: "misaki@example.com"},
+		{GID: "9000000000000102", Name: s("鈴木 健太"), Email: "kenta@example.com"},
+		{GID: "9000000000000103", Name: s("高橋 陽菜"), Email: "hina@example.com"},
+		{GID: "9000000000000104", Name: s("田中 翔"), Email: "sho@example.com"},
 	}
 	who := func(i int) *model.Ref { return ref(people[i].GID, people[i].Name) }
 	var members []model.Ref
 	for i := range people {
 		members = append(members, *who(i))
 	}
-	teamWeb := ref("9000000000000201", "プロダクト")
-	teamOps := ref("9000000000000202", "コーポレート")
+	// The teams sort the same in both languages (コーポレート/Corporate first): the tapes
+	// count on 採用 2027 being the first project after the favorite.
+	teamWeb := ref("9000000000000201", s("プロダクト"))
+	teamOps := ref("9000000000000202", s("コーポレート"))
 
 	projects := []model.Project{
-		{GID: "9000000000001001", Name: "Web サイトリニューアル", Color: "light-green", Team: teamWeb, Owner: who(0), StartOn: day(-20), DueOn: day(40)},
-		{GID: "9000000000001002", Name: "モバイルアプリ v2", Color: "light-blue", Team: teamWeb, Owner: who(2)},
-		{GID: "9000000000001003", Name: "デザインシステム", Color: "light-purple", Team: teamWeb, Owner: who(3)},
-		{GID: "9000000000001004", Name: "採用 2027", Color: "light-orange", Team: teamOps, Owner: who(1)},
-		{GID: "9000000000001005", Name: "社内勉強会", Color: "light-yellow", Team: teamOps, Owner: who(4)},
+		{GID: "9000000000001001", Name: s("Web サイトリニューアル"), Color: "light-green", Team: teamWeb, Owner: who(0), StartOn: day(-20), DueOn: day(40)},
+		{GID: "9000000000001002", Name: s("モバイルアプリ v2"), Color: "light-blue", Team: teamWeb, Owner: who(2)},
+		{GID: "9000000000001003", Name: s("デザインシステム"), Color: "light-purple", Team: teamWeb, Owner: who(3)},
+		{GID: "9000000000001004", Name: s("採用 2027"), Color: "light-orange", Team: teamOps, Owner: who(1)},
+		{GID: "9000000000001005", Name: s("社内勉強会"), Color: "light-yellow", Team: teamOps, Owner: who(4)},
 	}
+	company := s("サンプル株式会社")
 	for i := range projects {
-		projects[i].Workspace = ref(ws, "サンプル株式会社")
+		projects[i].Workspace = ref(ws, company)
 		projects[i].Members = members
 	}
 	web := projects[0].GID
 
 	steps := []error{
 		st.SetMeGID(ctx, me),
-		st.UpsertWorkspaces(ctx, []model.Workspace{{GID: ws, Name: "サンプル株式会社", IsOrganization: true}}),
+		st.UpsertWorkspaces(ctx, []model.Workspace{{GID: ws, Name: company, IsOrganization: true}}),
 		st.UpsertUsers(ctx, people),
 		st.ReplaceTeams(ctx, ws, []model.Team{{GID: teamWeb.GID, Name: teamWeb.Name}, {GID: teamOps.GID, Name: teamOps.Name}}),
 		st.UpsertProjects(ctx, ws, projects, me),
 		st.ReplaceFavoriteProjects(ctx, ws, []model.Ref{{GID: web, Name: projects[0].Name}}),
 		st.UpsertTags(ctx, []model.Tag{
-			{GID: "9000000000003001", Name: "デザイン", Color: "light-purple", Workspace: ref(ws, "")},
-			{GID: "9000000000003002", Name: "急ぎ", Color: "dark-red", Workspace: ref(ws, "")},
+			{GID: "9000000000003001", Name: s("デザイン"), Color: "light-purple", Workspace: ref(ws, "")},
+			{GID: "9000000000003002", Name: s("急ぎ"), Color: "dark-red", Workspace: ref(ws, "")},
 			{GID: "9000000000003003", Name: "SEO", Color: "light-teal", Workspace: ref(ws, "")},
 		}),
 		st.ReplaceSections(ctx, web, []model.Section{
-			{GID: "9000000000002001", Name: "企画"},
-			{GID: "9000000000002002", Name: "デザイン"},
-			{GID: "9000000000002003", Name: "実装"},
-			{GID: "9000000000002004", Name: "公開準備"},
+			{GID: "9000000000002001", Name: s("企画")},
+			{GID: "9000000000002002", Name: s("デザイン")},
+			{GID: "9000000000002003", Name: s("実装")},
+			{GID: "9000000000002004", Name: s("公開準備")},
 		}),
 	}
 	for _, p := range projects {
@@ -155,14 +194,18 @@ func seed(ctx context.Context, st *store.Store, now time.Time, article bool) err
 		gids := map[string]string{"デザイン": "9000000000003001", "急ぎ": "9000000000003002", "SEO": "9000000000003003"}
 		var rs []model.Ref
 		for _, n := range names {
-			rs = append(rs, model.Ref{GID: gids[n], Name: n})
+			name := n
+			if n != "SEO" {
+				name = s(n)
+			}
+			rs = append(rs, model.Ref{GID: gids[n], Name: name})
 		}
 		return rs
 	}
 	created := now.AddDate(0, 0, -14)
 	task := func(gid, name string, sec string, assignee int, due string) model.Task {
 		t := model.Task{
-			GID: gid, Name: name, Memberships: in(sec), DueOn: due,
+			GID: gid, Name: s(name), Memberships: in(sec), DueOn: due,
 			Workspace: ref(ws, ""), CreatedAt: created, ModifiedAt: now.Add(-time.Hour),
 			CreatedBy: who(0), ResourceSubtype: "default_task",
 		}
@@ -184,8 +227,8 @@ func seed(ctx context.Context, st *store.Store, now time.Time, article bool) err
 	}
 	top := task(topGID, "トップページのデザインを確定する", design, 0, topDue)
 	top.StartOn = day(-3)
-	top.Notes = "来週の定例までに、トップページのデザインを 1 案に絞ります。\n\n- ヒーロー画像は 2 案から選ぶ\n- スマートフォンでの見え方を確かめる\n- 確定したら実装のタスクに渡す"
-	top.HTMLNotes = "<body>来週の定例までに、トップページのデザインを <strong>1 案</strong>に絞ります。\n<ul><li>ヒーロー画像は 2 案から選ぶ</li><li>スマートフォンでの見え方を確かめる</li><li>確定したら実装のタスクに渡す</li></ul></body>"
+	top.Notes = s("来週の定例までに、トップページのデザインを 1 案に絞ります。\n\n- ヒーロー画像は 2 案から選ぶ\n- スマートフォンでの見え方を確かめる\n- 確定したら実装のタスクに渡す")
+	top.HTMLNotes = s("<body>来週の定例までに、トップページのデザインを <strong>1 案</strong>に絞ります。\n<ul><li>ヒーロー画像は 2 案から選ぶ</li><li>スマートフォンでの見え方を確かめる</li><li>確定したら実装のタスクに渡す</li></ul></body>")
 	top.Tags = tag("デザイン", "急ぎ")
 	top.Followers = []model.Ref{*who(0), *who(3)}
 	top.NumSubtasks = 2
@@ -231,14 +274,17 @@ func seed(ctx context.Context, st *store.Store, now time.Time, article bool) err
 	if err := st.UpsertTasks(ctx, tasks); err != nil {
 		return err
 	}
+	comment := func(gid, text string, by int, at time.Time) model.Story {
+		text = s(text)
+		return model.Story{GID: gid, Type: "comment", ResourceSubtype: "comment_added", Text: text, HTMLText: "<body>" + text + "</body>", CreatedBy: who(by), CreatedAt: at}
+	}
 	stories := []model.Story{
-		{GID: "9000000000005001", Type: "system", ResourceSubtype: "assigned", Text: "山田 花子 に割り当てました", CreatedBy: who(0), CreatedAt: created},
-		{GID: "9000000000005002", Type: "comment", ResourceSubtype: "comment_added", Text: "ヒーロー画像の 2 案を並べました。B 案が良さそうです。", HTMLText: "<body>ヒーロー画像の 2 案を並べました。B 案が良さそうです。</body>", CreatedBy: who(3), CreatedAt: now.AddDate(0, 0, -1)},
-		{GID: "9000000000005003", Type: "comment", ResourceSubtype: "comment_added", Text: "ありがとうございます。B 案で進めましょう。", HTMLText: "<body>ありがとうございます。B 案で進めましょう。</body>", CreatedBy: who(0), CreatedAt: now.Add(-3 * time.Hour)},
+		{GID: "9000000000005001", Type: "system", ResourceSubtype: "assigned", Text: s("山田 花子 に割り当てました"), CreatedBy: who(0), CreatedAt: created},
+		comment("9000000000005002", "ヒーロー画像の 2 案を並べました。B 案が良さそうです。", 3, now.AddDate(0, 0, -1)),
+		comment("9000000000005003", "ありがとうございます。B 案で進めましょう。", 0, now.Add(-3*time.Hour)),
 	}
 	if article { // a colleague's question, for the article
-		const q = "来週の公開に合わせて、画像の差し替えはいつまでに必要ですか？"
-		stories = append(stories, model.Story{GID: "9000000000005004", Type: "comment", ResourceSubtype: "comment_added", Text: q, HTMLText: "<body>" + q + "</body>", CreatedBy: who(1), CreatedAt: now.Add(-time.Hour)})
+		stories = append(stories, comment("9000000000005004", question, 1, now.Add(-time.Hour)))
 	}
 	if err := st.ReplaceStories(ctx, top.GID, stories, now); err != nil {
 		return err
@@ -258,7 +304,7 @@ func seedOutbox(ctx context.Context, st *store.Store, now time.Time, day func(in
 	}{
 		{"9000000000004020", map[string]any{"due_on": day(6)}},
 		{"9000000000004012", map[string]any{"due_on": day(3)}},
-		{"9000000000004041", map[string]any{"name": "公開のお知らせを書く"}},
+		{"9000000000004041", map[string]any{"name": s("公開のお知らせを書く")}},
 	}
 	for _, c := range changes {
 		if err := st.UpdateTaskLocal(ctx, c.gid, c.changes, now); err != nil {
@@ -266,7 +312,7 @@ func seedOutbox(ctx context.Context, st *store.Store, now time.Time, day func(in
 		}
 	}
 	if !article {
-		if _, err := st.AddCommentLocal(ctx, topGID, outboxNote, store.UserRef{GID: me, Name: "山田 花子"}, now); err != nil {
+		if _, err := st.AddCommentLocal(ctx, topGID, s(outboxNote), store.UserRef{GID: me, Name: s("山田 花子")}, now); err != nil {
 			return err
 		}
 	}
@@ -279,7 +325,7 @@ func seedOutbox(ctx context.Context, st *store.Store, now time.Time, day func(in
 		case "9000000000004012":
 			err = st.MarkOpConflict(ctx, op.ID, map[string]any{"due_on": day(2)})
 		case "9000000000004041":
-			err = st.MarkOpFailed(ctx, op.ID, errors.New("403 Forbidden: このタスクを変更する権限がありません"))
+			err = st.MarkOpFailed(ctx, op.ID, errors.New(s("403 Forbidden: このタスクを変更する権限がありません")))
 		}
 		if err != nil {
 			return err
@@ -334,12 +380,15 @@ func seedDesk(ctx context.Context, st *store.Store, backups string, now time.Tim
 		}
 		return g
 	}
-	task := func(d *app.Desk, nt desk.NewTask) string { return keep(d.CreateTask(ctx, nt)) }
+	task := func(d *app.Desk, nt desk.NewTask) string {
+		nt.Name, nt.NotesMD = s(nt.Name), s(nt.NotesMD)
+		return keep(d.CreateTask(ctx, nt))
+	}
 
 	// The agent made 作業メモ in an earlier session.
 	memo := keep(ai(50 * time.Hour).DefaultProject(ctx))
 	// The user's drafts, yesterday. One was sent to Asana, which refused it: it is back.
-	blog := keep(user(yesterday(17, 30)).CreateProject(ctx, desk.NewProject{Name: "ブログ下書き"}))
+	blog := keep(user(yesterday(17, 30)).CreateProject(ctx, desk.NewProject{Name: s("ブログ下書き")}))
 	task(user(yesterday(17, 35)), desk.NewTask{ProjectGID: blog, Name: "asagao の紹介記事",
 		NotesMD: "オフラインでも書けることと、AI の作業メモを手元に置けることを紹介する。"})
 	task(user(yesterday(17, 40)), desk.NewTask{ProjectGID: blog, Name: "スクリーンショットを撮り直す", DueOn: day(3)})
@@ -379,11 +428,11 @@ func seedDesk(ctx context.Context, st *store.Store, backups string, now time.Tim
 		return err
 	}
 	task(ai(15*time.Minute), desk.NewTask{ProjectGID: memo, Name: "CHANGELOG に書く"})
-	keep(ai(12*time.Minute).AddComment(ctx, fix, "原因は、ログインの前に読んだキャッシュを使い回していたこと。"))
+	keep(ai(12*time.Minute).AddComment(ctx, fix, s("原因は、ログインの前に読んだキャッシュを使い回していたこと。")))
 	done := true
 	_, e := ai(5*time.Minute).UpdateTask(ctx, repro, desk.TaskChanges{Completed: &done})
 	keep("", e)
-	how := "キャッシュを読み直す処理を足す"
+	how := s("キャッシュを読み直す処理を足す")
 	_, e = ai(2*time.Minute).UpdateTask(ctx, patch, desk.TaskChanges{NotesMD: &how})
 	keep("", e)
 	return err
@@ -393,7 +442,7 @@ func seedDesk(ctx context.Context, st *store.Store, backups string, now time.Tim
 // desk (written in the TUI), which stays local and is not sent to Asana.
 func seedArticle(ctx context.Context, st *store.Store, backups string, now time.Time) error {
 	d := wire.UseCases(st).WithDesk(desk.ByTUI, backups).Desk(func() time.Time { return now.Add(-10 * time.Minute) })
-	_, err := d.AddComment(ctx, topGID, articleNote)
+	_, err := d.AddComment(ctx, topGID, s(articleNote))
 	return err
 }
 
