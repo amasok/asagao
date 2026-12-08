@@ -112,8 +112,13 @@ func TestResetYesYAndForce(t *testing.T) {
 			}
 			_ = st.Close()
 
-			if out, err := runCLI(t, "reset", flag); err != nil {
+			out, err := runCLI(t, "reset", flag)
+			if err != nil {
 				t.Fatalf("reset %s: %v\n%s", flag, err, out)
+			}
+			// --force is not deprecated: scripts using it see no new warning (design 3.2)
+			if strings.Contains(strings.ToLower(out), "deprecated") {
+				t.Errorf("reset %s should print no deprecation warning:\n%s", flag, out)
 			}
 			st = createStoreAt(t, dbPath)
 			defer st.Close()
@@ -130,7 +135,11 @@ func TestResetHelpListsYesFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	flags := out[strings.Index(out, "Flags:"):]
+	i := strings.Index(out, "Flags:")
+	if i < 0 {
+		t.Fatalf("reset --help has no Flags section:\n%s", out)
+	}
+	flags := out[i:]
 	yes, force := strings.Index(flags, "-y, --yes"), strings.Index(flags, "--force")
 	if yes < 0 || force < 0 || yes > force || !strings.Contains(out, "The same as --yes") {
 		t.Errorf("reset --help:\n%s", out)
