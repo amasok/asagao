@@ -1001,7 +1001,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.search.input.SetValue(m.search.query)
 		m.search.input.CursorEnd()
 		return m, m.search.input.Focus()
-	case keyClearSearch, "backspace", "q":
+	case "esc", "backspace", "q":
 		return m, m.back(key)
 	case "tab", "shift+tab":
 		switch {
@@ -1094,7 +1094,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // back handles esc / backspace / q: leave the innermost thing (a subtask opened in the
 // detail, the full-screen detail, the search, the detail focus); q quits at the top.
 func (m *Model) back(key string) tea.Cmd {
-	// esc (keyClearSearch) takes the marks off first, then the search (below)
+	// esc (keyClearSearch) takes the marks off before anything else, the search after the
+	// detail and the full screen (below)
 	if key == keyClearSearch && m.clearMarks() {
 		return nil
 	}
