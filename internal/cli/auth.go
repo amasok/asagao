@@ -16,6 +16,7 @@ import (
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/auth"
+	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/xdg"
 )
 
@@ -306,12 +307,14 @@ func (a *app) authStatusCmd() *cobra.Command {
 			out := cmd.OutOrStdout()
 			switch {
 			case !st.LoggedIn:
-				fmt.Fprintf(out, "%s\n%s\n", tAuthNotLoggedIn.F(a.lang, st.TokenStore), tAuthHowToLogin.In(a.lang))
+				// (English in either language: Issue #171. The how-to does not repeat "not
+				// logged in", #211.)
+				fmt.Fprintf(out, "Not logged in (store: %s)\n%s\n", st.TokenStore, readmodel.LoginHowTo)
 			case st.Env != "":
-				fmt.Fprintln(out, tAuthEnvToken.F(a.lang, st.Env))
+				fmt.Fprintf(out, "Using the Personal Access Token in %s\n", st.Env)
 			default:
-				fmt.Fprintln(out, tAuthLoggedIn.F(a.lang,
-					st.UserName, st.UserEmail, methodLabel(auth.Method(st.Method)), st.TokenStore))
+				fmt.Fprintf(out, "Logged in as %s (%s) (method: %s, saved in %s)\n",
+					st.UserName, st.UserEmail, methodLabel(auth.Method(st.Method)), st.TokenStore)
 			}
 			if st.GitHub != nil {
 				a.printGitHubStatus(cmd, *st.GitHub)

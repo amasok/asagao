@@ -26,33 +26,30 @@ func TestErrorMessages(t *testing.T) {
 	}
 }
 
-// Not found and not logged in are written in both languages and say what to do next;
-// errors.Is still finds them when wrapped (#211).
-func TestNotFoundAndNotLoggedInInBothLanguages(t *testing.T) {
-	for _, tc := range []struct {
-		err    error
-		ja, en string
-		next   []string
-	}{
-		{ErrNotFound, "手元のデータにありません", "not found in local store", []string{"`asagao sync`", "`asagao project list`"}},
-		{ErrNotLoggedIn, "ログインしていません", "not logged in", []string{"`asagao auth login --pat`", "`asagao auth login`", "https://app.asana.com/0/my-apps"}},
-	} {
-		ja, en := i18n.Message(i18n.Ja, tc.err), i18n.Message(i18n.En, tc.err)
-		if !strings.HasPrefix(ja, tc.ja) || !strings.HasPrefix(en, tc.en) || i18n.HasJapanese(en) {
-			t.Errorf("ja %q / en %q", ja, en)
-		}
-		for _, n := range tc.next {
-			if !strings.Contains(ja, n) || !strings.Contains(en, n) {
-				t.Errorf("%q missing in ja %q / en %q", n, ja, en)
-			}
-		}
-		wrapped := fmt.Errorf("task 999: %w", tc.err)
-		if !errors.Is(wrapped, tc.err) {
-			t.Errorf("errors.Is(%v) = false", wrapped)
+// Not found is written in both languages and says what to do next without naming a CLI
+// command (MCP and the TUI show it too); errors.Is still finds it when wrapped (#211).
+func TestNotFoundInBothLanguages(t *testing.T) {
+	if got, want := i18n.Message(i18n.Ja, ErrNotFound), "手元のデータにありません（同期して取り込むか、gid を確かめてください）"; got != want {
+		t.Errorf("ja %q, want %q", got, want)
+	}
+	if got, want := i18n.Message(i18n.En, ErrNotFound), "not found in local store (sync to fetch it, or check the gid)"; got != want {
+		t.Errorf("en %q, want %q", got, want)
+	}
+	if wrapped := fmt.Errorf("task 999: %w", ErrNotFound); !errors.Is(wrapped, ErrNotFound) || errors.Is(wrapped, ErrNotLoggedIn) {
+		t.Errorf("errors.Is(%v) is wrong", wrapped)
+	}
+}
+
+// Not logged in stays English in either language (Issue #171), and is "not logged in. "
+// followed by the how-to auth status prints on its own line (#211).
+func TestNotLoggedInIsEnglish(t *testing.T) {
+	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
+		if got := i18n.Message(l, ErrNotLoggedIn); got != "not logged in. "+LoginHowTo || i18n.HasJapanese(got) {
+			t.Errorf("%v: %q", l, got)
 		}
 	}
-	if errors.Is(ErrNotFound, ErrNotLoggedIn) || errors.Is(ErrNotLoggedIn, ErrNotFound) {
-		t.Error("the two errors match each other")
+	if strings.Contains(strings.ToLower(LoginHowTo), "not logged in") || !strings.Contains(LoginHowTo, "`asagao auth login --pat`") {
+		t.Errorf("LoginHowTo = %q", LoginHowTo)
 	}
 }
 

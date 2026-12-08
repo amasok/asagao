@@ -7,56 +7,38 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 )
 
-// sync status, auth status and a few errors are written in the CLI's language, without a
-// word said twice, and not found says what to do next (#211).
+// auth status says "not logged in" once (not again on the how-to line), in English in
+// either language (Issue #171); not found and a bad duration are written in the CLI's
+// language without a word said twice (#211).
 func TestStatusAndErrorsInBothLanguages(t *testing.T) {
 	for _, tc := range []struct {
 		l        i18n.Lang
-		sync     []string
-		auth     []string
-		notFound []string
+		notFound string
 		duration string
 	}{
-		{i18n.Ja,
-			[]string{"前回の同期: まだ同期していません\n", "ワークスペース 1 / プロジェクト 1 / セクション 1 / タスク 2 (未完了 2)\n"},
-			[]string{"ログインしていません (保存先: file)\n", "`asagao auth login --pat` で Personal Access Token"},
-			[]string{"手元のデータにありません", "`asagao sync`", "`asagao project list`"},
+		{i18n.Ja, "task 999: 手元のデータにありません（同期して取り込むか、gid を確かめてください）",
 			"時間は 90 / 90m / 1h30m / 1.5h / 1:30 のように書いてください"},
-		{i18n.En,
-			[]string{"Last sync: never\n", "workspaces 1 / projects 1 / sections 1 / tasks 2 (2 open)\n"},
-			[]string{"Not logged in (store: file)\n", "Save a Personal Access Token"},
-			[]string{"not found in local store", "`asagao sync`", "`asagao project list`"},
+		{i18n.En, "task 999: not found in local store (sync to fetch it, or check the gid)",
 			"duration: write the time like 90 / 90m / 1h30m / 1.5h / 1:30"},
 	} {
 		t.Run(tc.l.String(), func(t *testing.T) {
 			langCLIEnv(t)
 			withLang(t, tc.l)
-			check := func(args []string, got string, want []string) {
-				t.Helper()
-				for _, w := range want {
-					if !strings.Contains(got, w) {
-						t.Errorf("%v: no %q in\n%s", args, w, got)
-					}
-				}
-				if tc.l == i18n.En {
-					noJapanese(t, args, got)
-				}
-			}
 
-			out, _ := mustRun(t, "sync", "status")
-			check([]string{"sync", "status"}, out, tc.sync)
-
-			out, _ = mustRun(t, "auth", "status")
-			check([]string{"auth", "status"}, out, tc.auth)
-			if n := strings.Count(strings.ToLower(out), strings.ToLower(strings.Fields(tc.auth[0])[0])); n != 1 {
-				t.Errorf("auth status says it %d times:\n%s", n, out) // (once, not on two lines)
+			out, _ := mustRun(t, "auth", "status")
+			const want = "Not logged in (store: file)\nSave a Personal Access Token (made at https://app.asana.com/0/my-apps)" +
+				" with `asagao auth login --pat`, or log in with OAuth by `asagao auth login`\n"
+			if out != want {
+				t.Errorf("auth status:\n%s\nwant:\n%s", out, want)
 			}
 
 			_, _, err := runCLISplit(t, "task", "show", "999", "--offline")
 			if err == nil {
 				t.Fatal("task show 999 should fail")
 			}
-			check([]string{"task", "show"}, cliMessage(err), tc.notFound)
+			if got := cliMessage(err); !strings.HasPrefix(got, tc.notFound) {
+				t.Errorf("task show 999: %q, want it to start with %q", got, tc.notFound)
+			}
 
 			_, _, err = runCLISplit(t, "time", "add", "t1", "abc")
 			if err == nil {

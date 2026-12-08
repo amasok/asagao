@@ -108,8 +108,7 @@ func pinRunAt(t *testing.T, base string, args ...string) (stdout, stderr string,
 	return out.String(), errOut.String(), err
 }
 
-// pinNoLogin is readmodel.ErrNotLoggedIn in Japanese, the tests' language (#211).
-const pinNoLogin = "ログインしていません。`asagao auth login --pat` で Personal Access Token (https://app.asana.com/0/my-apps で作れます) を保存するか、`asagao auth login` で OAuth でログインしてください"
+const pinNoLogin = "not logged in. Save a Personal Access Token (made at https://app.asana.com/0/my-apps) with `asagao auth login --pat`, or log in with OAuth by `asagao auth login`"
 
 // sync --json and sync: the whole fields, with a fake Asana with one workspace.
 func TestPinSyncOutput(t *testing.T) {

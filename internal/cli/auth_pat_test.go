@@ -115,15 +115,15 @@ func TestAuthStatusMethod(t *testing.T) {
 		}
 		return out
 	}
-	if out := status(); !strings.Contains(out, "ログインしていません") {
+	if out := status(); !strings.Contains(out, "Not logged in") {
 		t.Fatalf("logged out: %s", out)
 	}
 	_ = ts.Save(ctx, &tokenstore.Credentials{RefreshToken: "secret-rt", UserName: "U"})
-	if out := status(); !strings.Contains(out, "方法: OAuth") || strings.Contains(out, "secret-rt") {
+	if out := status(); !strings.Contains(out, "method: OAuth") || strings.Contains(out, "secret-rt") {
 		t.Fatalf("oauth: %s", out)
 	}
 	_ = ts.Save(ctx, &tokenstore.Credentials{PersonalAccessToken: "secret-pat", UserName: "U"})
-	if out := status(); !strings.Contains(out, "方法: Personal Access Token") || strings.Contains(out, "secret-pat") {
+	if out := status(); !strings.Contains(out, "method: Personal Access Token") || strings.Contains(out, "secret-pat") {
 		t.Fatalf("pat: %s", out)
 	}
 }

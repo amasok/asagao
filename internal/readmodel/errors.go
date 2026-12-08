@@ -24,8 +24,14 @@ var ErrAccountChanged = i18n.Errorf(tAccountChanged)
 
 // ErrNotLoggedIn is no Asana login: neither ASANA_TOKEN nor stored credentials
 // (internal/auth gives the same value under the same name; the entry points look at this
-// one, #104).
-var ErrNotLoggedIn = i18n.Errorf(tNotLoggedIn)
+// one, #104). It is in English in either language, like the rest of the way to the first
+// sync (Issue #171, openspec/specs/docs-and-help).
+var ErrNotLoggedIn = errors.New("not logged in. " + LoginHowTo)
+
+// LoginHowTo is how to log in, as ErrNotLoggedIn says it (auth status prints it under its
+// own "Not logged in" line, #211).
+const LoginHowTo = "Save a Personal Access Token (made at https://app.asana.com/0/my-apps)" +
+	" with `asagao auth login --pat`, or log in with OAuth by `asagao auth login`"
 
 // ErrLoginReplaced is a running OAuth session finding the store now holds a login for
 // another (or an unknown) user (internal/auth gives the same value under the same name).
