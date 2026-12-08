@@ -480,6 +480,10 @@ func (s *Server) updateDeskTask(ctx context.Context, in UpdateTaskInput) (*mcp.C
 // updateTask resolves and checks all of its input before writing anything, so that a bad
 // name (tag, follower, project) does not leave half of the update saved.
 func (s *Server) updateTask(ctx context.Context, _ *mcp.CallToolRequest, in UpdateTaskInput) (*mcp.CallToolResult, WriteOutput, error) {
+	// --allow-write (Issue #188): before anything, wherever the task is
+	if err := s.AllowWrite.checkUpdateArgs(in); err != nil {
+		return nil, WriteOutput{}, err
+	}
 	if _, err := appendSeparator(in); err != nil { // wherever the task is (Issue #187)
 		return nil, WriteOutput{}, err
 	}

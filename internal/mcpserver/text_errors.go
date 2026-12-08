@@ -102,8 +102,8 @@ var (
 	tErrAllowSync       = i18n.New("--allow-write %q: sync (送るのと取り込むの) は許さなくても使えます", "--allow-write %q: sync (sending and fetching) can be used without being allowed")
 	tErrAllowGitHubOnly = i18n.New("--allow-write %q: GitHub の Item の欄 (gh:) を書けるのは custom_fields だけです",
 		"--allow-write %q: a GitHub item's field (gh:) can be given to custom_fields only")
-	tErrAllowUnknownArg = i18n.New("--allow-write %q: update_task に %s という引数はありません。指定できる引数: %s",
-		"--allow-write %q: update_task has no argument %s. Arguments that can be given: %s")
+	tErrAllowUnknownArg = i18n.New("--allow-write %q: update_task に %q という引数はありません。指定できる引数: %s",
+		"--allow-write %q: update_task has no argument %q. Arguments that can be given: %s")
 	tErrAllowNoFields = i18n.New(`--allow-write %q: "=" の後ろ (欄の名前) を書けるのは custom_fields と append_custom_fields だけです`,
 		`--allow-write %q: only custom_fields and append_custom_fields take field names after "="`)
 	tErrAllowArgsUpdateOnly = i18n.New("--allow-write %q: 引数で絞れるのは update_task だけです。%s は道具ごと許してください (--allow-write %s)",

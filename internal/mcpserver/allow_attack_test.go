@@ -18,7 +18,7 @@ import (
 func TestParseAllowWriteEdges(t *testing.T) {
 	for _, v := range []string{
 		"ADD_COMMENT", "Add_Comment", "add comment", "add_comment,delete_task", "add_comment;", "add_comment=x",
-		"add_comment\x00", "add\x1b[31m_comment", "update_task:completed:x", "update_task::completed",
+		"add_comment\x00", "add\x1b[31m_comment", "update_task:\x1b[31mcompleted", "update_task:completed\x1b[31m", "update_task:completed:x", "update_task::completed",
 		"update_task:completed,due_on", "update_task:Completed", "update_task:custom_fields=PR:x=y,",
 		"update_task:custom_fields=,PR", "update_task:custom_fields=gh:,PR", "update_task:gid=x",
 		":", ":completed", "=", "update_task:=PR", "update_task:custom_fields=\t", "​add_comment",

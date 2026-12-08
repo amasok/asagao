@@ -35,8 +35,8 @@ func TestParseAllowWriteRefuses(t *testing.T) {
 		{[]string{"list_tasks"}, "a read tool"},
 		{[]string{"sync"}, "sync (sending and fetching)"},
 		{[]string{"update_task:append_custom_fields=gh:PR"}, "custom_fields only"},
-		{[]string{"update_task:custom_field=PR"}, "has no argument custom_field"},
-		{[]string{"update_task:Completed"}, "has no argument Completed"},
+		{[]string{"update_task:custom_field=PR"}, `has no argument "custom_field"`},
+		{[]string{"update_task:Completed"}, `has no argument "Completed"`},
 		{[]string{"update_task:completed=true"}, `after "="`},
 		{[]string{"add_comment:text"}, "only update_task can be narrowed"},
 		{[]string{"update_task:gid"}, "gid, dry_run and confirm"},
@@ -267,10 +267,33 @@ func TestAllowWriteRefusesByName(t *testing.T) {
 		t.Fatal("Delete_Task was called")
 	}
 
+	// update_task narrowed to arguments is listed but, until they are checked (stage 2),
+	// refused whole, even with the argument allowed, on a local-only task and as a dry run
+	for _, args := range []map[string]any{
+		{"gid": "1002", "due_on": "2026-11-12"},
+		{"gid": "1002", "name": "x"},
+		{"gid": "desk:nothing", "name": "x"},
+		{"gid": "1002", "custom_fields": map[string]any{"x": "y"}, "dry_run": true},
+	} {
+		wantError(t, cs, "update_task", args, "update_task is not allowed")
+	}
+	if after, _, _, _ := st.OutboxCounts(ctx); after != before {
+		t.Fatalf("narrowed update_task: outbox %d -> %d", before, after)
+	}
+	if ls := auditLines(t, path); len(ls) != 4 || ls[3]["tool"] != "update_task" {
+		t.Fatalf("lines = %v", ls)
+	} else if r, _ := ls[3]["reason"].(map[string]any); r["code"] != "not_allowed" {
+		t.Fatalf("line = %v", ls[3])
+	}
+
+	// update_task allowed whole works
+	s2, st2 := allowServer(t, filepath.Join(t.TempDir(), "audit.log"), "update_task")
+	cs2 := connectEn(t, s2)
+	before2, _, _, _ := st2.OutboxCounts(ctx)
 	var out WriteOutput
-	mustCall(t, cs, "update_task", map[string]any{"gid": "1002", "due_on": "2026-11-12"}, &out)
-	if after, _, _, _ := st.OutboxCounts(ctx); after != before+1 {
-		t.Fatalf("allowed write: outbox %d -> %d", before, after)
+	mustCall(t, cs2, "update_task", map[string]any{"gid": "1002", "due_on": "2026-11-12"}, &out)
+	if after, _, _, _ := st2.OutboxCounts(ctx); after != before2+1 {
+		t.Fatalf("allowed write: outbox %d -> %d", before2, after)
 	}
 }
 

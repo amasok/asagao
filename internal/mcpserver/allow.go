@@ -335,6 +335,16 @@ func (e *WriteNotAllowedError) Localize(l i18n.Lang) string {
 
 func (e *WriteNotAllowedError) Unwrap() error { return app.ErrWriteNotAllowed }
 
+// checkUpdateArgs refuses a call of update_task with an argument a does not allow
+// (design.md 3.2). Until its arguments and fields are checked (write-allow stage 2), an
+// update_task narrowed to some arguments is refused whole: closed, not open.
+func (a *WriteAllow) checkUpdateArgs(_ UpdateTaskInput) error {
+	if a == nil || a.tools["update_task"] {
+		return nil
+	}
+	return &WriteNotAllowedError{Tool: "update_task", Allow: a}
+}
+
 // refuseNotAllowed is the answer to a call of a write tool --allow-write does not allow
 // (design.md 3.1, 4.1), before the SDK would say it does not know the tool: nothing is
 // written, and a write to Asana or GitHub gets its refused line (design.md 10). nil: the
