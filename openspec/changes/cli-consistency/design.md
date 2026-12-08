@@ -209,7 +209,7 @@ MCP の道具のエラーは、今も道具の結果のエラー (`isError` と�
 }
 ```
 
-- `tag` は `list_tags` の 1 件 (`readmodel.TagCount`)、`time_entry` は `list_time_entries` の 1 件 (`readmodel.TimeEntryView`)、`attachment` は `get_task` の `attachments` の 1 件 (`readmodel.AttachmentView`。`local_path` は出さない) と同じ形にする。`section` は新しい型 (`gid`・`name`・`project_gid`・`project`) を mcpserver に置く。
+- `tag` は `list_tags` の 1 件 (`readmodel.TagCount`)、`time_entry` は `list_time_entries` の 1 件 (`readmodel.TimeEntryView`)、`attachment` は `get_task` の `attachments` の 1 件 (`readmodel.AttachmentView`。`local_path` は出さない) と同じ形にする。`section` は新しい型 `readmodel.SectionOf` (`gid`・`name`・`project_gid`・`project`) に置いた (実装に合わせた)。
 - `note` は今の MCP の note と同じく、日本語と英語の組 (`text_notes.go`) で書く。モックは英語の版。
 - 名前は Asana から来た文字列で、今の読み取りと同じ道 (store の termsafe) を通る。
 

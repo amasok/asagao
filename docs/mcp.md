@@ -67,7 +67,7 @@ flowchart LR
 | `create_task` | タスクを作成（`start_on` で開始日も。`due_on` が要る）。`local_only: true` で手元のタスク（[作り先](#作り先)） |
 | `update_task` | 完了 / 未完了・名前・説明（マークダウン）・期日・開始日（`start_on`。期日が要り、期日より後にはできない）・担当者・タグ・フォロワー・いいね・所属プロジェクト・カスタムフィールド・種類（[カスタムタイプ](features.md#カスタムタイプ)とそのステータスも）を変更（`add_missing_options` で、選択式に無い選択肢を足して設定する。`append_custom_fields` でテキストに追記、`dry_run`・`confirm` で前と後を確かめてから書く。[カスタムフィールドの追記と確認札](#カスタムフィールドの追記と確認札)）。手元のタスクは `name`・`notes`・`completed`・`due_on`・`start_on` だけ。GitHub の Project の Item（`gh:PVTI_…`）は `custom_fields`（Project のフィールド）だけ（[GitHub の Project](#github-の-project)） |
 | `duplicate_task` / `upload_attachment` | 複製 / ファイルを添付（添付できるフォルダは[下記](#添付できるフォルダ)） |
-| `delete_attachment` | 添付ファイルを削除（送ったら取り消せない。利用者に聞いてから） |
+| `delete_attachment` | 添付ファイルを削除（送ったら取り消せない。`dry_run` で消える添付を見せ、利用者に聞いてから。[削除の `dry_run`](#削除の-dry_run)） |
 | `move_task` | 別のセクションへ移動・セクションの中で並べ替え（`insert_before` / `insert_after`）。手元のタスクは手元のプロジェクトの中で動かす（`project` だけなら先頭のセクションへ） |
 | `set_parent` | 親タスクを付け替える / 親から外す（手元のタスクは手元のタスクどうしだけ） |
 | `delete_task` | タスクをサブタスクごと削除（`dry_run` で消えるものを確かめられる）。手元のタスクはすぐ消え、利用者が TUI から戻せる |
@@ -76,9 +76,9 @@ flowchart LR
 | `send_comment_to_asana` | 手元の会話の自分の発言を、その Asana のタスクのコメントとして送る。利用者に頼まれたときだけ、先に `dry_run` で見せ、返った `confirm` を付けて送る（[下の説明](#send_comment_to_asana)） |
 | `update_comment` / `delete_comment` | 自分のコメントを書き直す / 削除する（`get_task` のコメントの `mine` が true のもの）。`dry_run`・`confirm` は `add_comment` と同じ |
 | `rename_section` | セクションの名前を変更 |
-| `create_section` / `move_section` / `delete_section` | セクションを作成 / 並べ替え / 削除（手元のプロジェクトにも使える） |
+| `create_section` / `move_section` / `delete_section` | セクションを作成 / 並べ替え / 削除（手元のプロジェクトにも使える。削除は `dry_run` で確かめられる） |
 | `create_project` / `update_project` | プロジェクトを作る（`team`。`local_only: true` で手元のプロジェクト、オフラインでも可） / 説明・オーナー・日付・色を変える（オフラインでも積む。開始日 `start_on` は有料プランの機能で、402 のあと 24 時間は断る。送ったあとの 402 では開始日だけを外して残りを送る）、アーカイブ・メンバー（オンラインのみ）。手元のプロジェクトは `name`・`notes`・`color`・`archived` |
-| `update_tag` / `delete_tag` | タグの名前・色を変える / タグを削除（すべてのタスクから外れる。利用者に聞いてから）。プランで使えなければ出ない |
+| `update_tag` / `delete_tag` | タグの名前・色を変える / タグを削除（すべてのタスクから外れる。`dry_run` で付いているタスクの数を見せ、利用者に聞いてから）。プランで使えなければ出ない |
 | `send_to_asana` | 手元のタスク（サブタスクごと）かプロジェクトを Asana に上げる。利用者に頼まれたときだけ、先に `dry_run` で見せる（[下の説明](#send_to_asana)） |
 | `send_to_github` | 手元のタスクを GitHub の Project の下書きか、設定 `repos` のリポジトリの Issue にする。利用者に頼まれたときだけ、先に `dry_run` で見せ、返った `confirm` を付けて送る（[下の説明](#send_to_github)） |
 | `copy_to_local` | Asana のタスクを手元に写す（Asana は変えない。[下の説明](#copy_to_local)） |
@@ -89,8 +89,28 @@ flowchart LR
 | `create_task_from_template` / `create_project_from_template` / `duplicate_project` | テンプレートからタスク / プロジェクトを作る、プロジェクトを複製（オンラインのみ） |
 | `mark_notifications` | 通知を既読 / 未読にする |
 | `link_pull_request` / `unlink_pull_request` | GitHub の PR をタスクに結ぶ / 結び付けを外す（`task`・`pull_request`）。結べるのはキャッシュにある PR・見るリポジトリの PR・自分の PR だけ。TUI で決めた組はやり直さない。合わせて 1 時間に 60 回まで |
-| `add_time_entry` / `update_time_entry` / `delete_time_entry` | 作業時間を記録する / 直す / 削除する |
+| `add_time_entry` / `update_time_entry` / `delete_time_entry` | 作業時間を記録する / 直す / 削除する（削除は `dry_run` で確かめられる） |
 | `resolve_outbox` | 送れなかった変更を解決（こちらを採用 / Asana を採用 / 再送 / 取り消し） |
+
+### 削除の `dry_run`
+
+`delete_tag`・`delete_section`・`delete_time_entry`・`delete_attachment` は、`delete_task` と同じく `dry_run: true` を取ります。何も消さず、消える対象と `note` を返します。流れは「`dry_run: true` で呼ぶ → 返った対象を利用者に見せる → 同意したら `dry_run` なしで同じ引数で呼ぶ」です。
+
+| 道具 | 返すキー | 形 |
+|---|---|---|
+| `delete_tag` | `tag` | `list_tags` の 1 件（`gid`・`name`・`color`・`tasks`・`open_tasks`） |
+| `delete_section` | `section` | `gid`・`name`・`project_gid`・`project` |
+| `delete_time_entry` | `time_entry` | `list_time_entries` の 1 件 |
+| `delete_attachment` | `attachment` | `get_task` の `attachments` の 1 件（`local_path` は出さない） |
+
+```json
+{"sent": false, "dry_run": true, "tag": {"gid": "1208000000000001", "name": "急ぎ", "open_tasks": 2, "tasks": 5}, "note": "Nothing was deleted. Deleting the tag removes it from 5 tasks in the cache (2 open) and cannot be undone in Asana: …"}
+```
+
+- `dry_run` は本番と同じ確かめ方をし、本番で断られるもの（ないタグ、プランで使えない、空でない・最後のセクションなど）は `dry_run` でも同じエラーになります。
+- ただし次は `dry_run` では分からず、本番だけがエラーになりえます: まだ送っていない添付・作業時間で、作る変更が outbox に見つからないとき、ダウンロード済みの添付のファイルが消せないとき、`dry_run` と本番の間にほかの書き込みや同期で状態が変わったとき。
+- 4 つの道具の `dry_run` は確認札（`confirm`）を返さず、受けもしません（`delete_task`・`delete_local_project` と同じ）。`[write] require_confirm` が有効でも、札なしで消せます。
+- `dry_run` で断られた呼び出しは、書き込みの記録に `refused` として残りません。`--allow-write` で許していない道具は並ばないので、`dry_run` も使えません。
 
 ### カスタムフィールドの追記と確認札
 
