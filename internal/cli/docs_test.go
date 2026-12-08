@@ -314,7 +314,8 @@ func checkCommand(root *cobra.Command, words []string, named bool) string {
 	if help, _ := cmd.Flags().GetBool("help"); help {
 		return ""
 	}
-	if cmd.HasSubCommands() && !cmd.Runnable() {
+	// (a group runs only to print its help or refuse an unknown subcommand: Issue #212)
+	if cmd.HasSubCommands() && (!cmd.Runnable() || cmd.Annotations[annParent] != "") {
 		return cmd.CommandPath() + " does not run on its own: a subcommand is missing"
 	}
 	if named && len(rest) == 0 {
