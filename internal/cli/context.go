@@ -22,11 +22,7 @@ func (a *app) repoContext() (*repoctx.Context, error) {
 	if a.noContext {
 		return nil, nil
 	}
-	dir, err := getwd()
-	if err != nil {
-		return nil, err
-	}
-	return repoctx.Find(dir)
+	return repoctx.Lookup(getwd)
 }
 
 // noteContext says on the error output that a default came from .asana.json (the output

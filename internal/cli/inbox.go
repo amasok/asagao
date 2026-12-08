@@ -4,12 +4,12 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
+	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -98,6 +98,7 @@ func (a *app) inboxMarkCmd(use string, read bool) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   use + " [<ID>...]",
 		Short: short,
+		Args:  cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 && !all {
 				return i18n.Errorf(tInboxWhich)
@@ -193,7 +194,7 @@ func notificationTime(s string, now time.Time) string {
 }
 
 func clipText(s string, n int) string {
-	s = strings.Join(strings.Fields(s), " ")
+	s = oneline.String(s)
 	if r := []rune(s); len(r) > n {
 		return string(r[:n]) + "…"
 	}

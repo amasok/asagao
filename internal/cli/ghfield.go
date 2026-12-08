@@ -11,6 +11,7 @@ import (
 
 	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -100,7 +101,7 @@ func githubFieldAlready(l i18n.Lang, q readmodel.GitHubFieldQueued) string {
 
 // clipRunes is s on one line, cut to n runes.
 func clipRunes(s string, n int) string {
-	s = strings.Join(strings.Fields(s), " ")
+	s = oneline.String(s)
 	if r := []rune(s); len(r) > n {
 		return string(r[:n-1]) + "…"
 	}

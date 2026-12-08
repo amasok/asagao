@@ -1,6 +1,7 @@
 package repoctx
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -152,5 +153,24 @@ func TestLoadRefusesOddFiles(t *testing.T) {
 	write(t, big, `{"project": "`+strings.Repeat("a", maxSize)+`"}`)
 	if _, err := Load(big); err == nil || !strings.Contains(err.Error(), "大きすぎ") {
 		t.Errorf("big: %v", err)
+	}
+}
+
+// Lookup finds from the folder it is told, and finds nothing without one (Issue #220).
+func TestLookup(t *testing.T) {
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, FileName), `{"project": "新居"}`)
+	if c, err := Lookup(func() (string, error) { return dir, nil }); err != nil || c == nil || c.Project != "新居" {
+		t.Errorf("Lookup(dir) = %+v, %v", c, err)
+	}
+	if c, err := Lookup(nil); c != nil || err != nil {
+		t.Errorf("Lookup(nil) = %+v, %v", c, err)
+	}
+	if c, err := Lookup(func() (string, error) { return "", nil }); c != nil || err != nil {
+		t.Errorf(`Lookup("") = %+v, %v`, c, err)
+	}
+	gone := errors.New("no folder")
+	if c, err := Lookup(func() (string, error) { return dir, gone }); c != nil || !errors.Is(err, gone) {
+		t.Errorf("Lookup(error) = %+v, %v", c, err)
 	}
 }

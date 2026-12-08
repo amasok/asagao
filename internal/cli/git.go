@@ -72,6 +72,7 @@ func (a *app) gitScanCmd() *cobra.Command {
 			"A range such as main..HEAD works too. The changes are queued in the outbox and sent at once when online.\n" +
 			"However often a commit is read, there is one comment (told apart by asagao-git: <commit> at the end of the comment).\n" +
 			"Online, the tasks are fetched again from Asana before deciding.",
+		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				args = []string{"HEAD"}

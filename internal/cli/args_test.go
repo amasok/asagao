@@ -171,3 +171,76 @@ func TestEveryParentRefusesUnknownSubcommands(t *testing.T) {
 		}
 	}
 }
+
+// Every command that runs says which arguments it takes (Issue #220): one that takes
+// some names them in its Use, the others take none.
+func TestEveryLeafChecksItsArguments(t *testing.T) {
+	var leaves int
+	var walk func(c *cobra.Command)
+	walk = func(c *cobra.Command) {
+		for _, sub := range c.Commands() {
+			walk(sub)
+			if sub.HasSubCommands() {
+				continue
+			}
+			leaves++
+			if sub.Args == nil {
+				t.Errorf("%s takes any argument", sub.CommandPath())
+				continue
+			}
+			if sub.Args(sub, []string{"x"}) == nil && usedArgs(sub) == "" {
+				t.Errorf("%s takes an argument its Use (%q) does not name", sub.CommandPath(), sub.Use)
+			}
+		}
+	}
+	walk(NewRoot(Wiring{}))
+	if leaves < 50 {
+		t.Fatalf("only %d commands found", leaves)
+	}
+}
+
+func TestCommandsWithoutArgumentsRefuseThem(t *testing.T) {
+	for _, path := range [][]string{{"mcp"}, {"keys"}, {"auth", "status"}, {"task", "list"}, {"completion", "bash"}} {
+		args := append(append([]string{}, path...), "foo")
+		_, err := runArgs(t, "en", args...)
+		want := "asagao " + strings.Join(path, " ") + ` takes no arguments (got "foo"`
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("asagao %s: %v, want %q", strings.Join(args, " "), err, want)
+		}
+	}
+	_, err := runArgs(t, "ja", "keys", "foo")
+	if err == nil || !strings.Contains(err.Error(), "asagao keys は引数を受けつけません") {
+		t.Errorf("asagao keys foo (ja): %v", err)
+	}
+}
+
+func TestCompletionRefusesUnknownShell(t *testing.T) {
+	_, err := runArgs(t, "en", "completion", "lst")
+	if err == nil || !strings.Contains(err.Error(), `unknown command "lst" for "asagao completion"`) {
+		t.Errorf("asagao completion lst: %v", err)
+	}
+}
+
+// The script goes where the caller set the output after the root was made.
+func TestCompletionScriptGoesToTheOutput(t *testing.T) {
+	out, err := runArgs(t, "en", "completion", "bash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "bash completion") {
+		t.Errorf("asagao completion bash printed %.200q", out)
+	}
+}
+
+// git scan and inbox read take any number of IDs: they are not refused.
+func TestCommandsTakingManyArgumentsKeepThem(t *testing.T) {
+	for _, path := range [][]string{{"git", "scan"}, {"inbox", "read"}, {"inbox", "unread"}} {
+		c, rest, err := NewRoot(Wiring{}).Find(path)
+		if err != nil || len(rest) != 0 {
+			t.Fatalf("%v: %v %v", path, err, rest)
+		}
+		if err := c.Args(c, []string{"a", "b", "c"}); err != nil {
+			t.Errorf("%s a b c: %v", c.CommandPath(), err)
+		}
+	}
+}

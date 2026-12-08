@@ -43,19 +43,15 @@ func (s *Server) timeTracking() *app.TimeTracking {
 	return s.App.TimeTracking(s.Now)
 }
 
+// addTimeTrackingTools adds the tools that read time tracking (New adds them where a
+// workspace's plan offers it, as it does addTimeTrackingWriteTools).
 func (s *Server) addTimeTrackingTools(srv *mcp.Server) {
-	if !s.timeTracking().Available(context.Background()) {
-		return
-	}
 	addTool(s, srv, &mcp.Tool{Name: "list_time_entries", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(true)},
 		Description: "List the time worked on a task (Asana time tracking entries: day, duration, who) and the total. " +
 			"Read from Asana when it is reachable, else from the local cache."}, s.listTimeEntries)
 }
 
 func (s *Server) addTimeTrackingWriteTools(srv *mcp.Server, write func(destructive bool) *mcp.ToolAnnotations) {
-	if !s.timeTracking().Available(context.Background()) {
-		return
-	}
 	addTool(s, srv, &mcp.Tool{Name: "add_time_entry", Annotations: write(false),
 		Description: "Record time worked on a task (an Asana time tracking entry) as me, for a day (default today)."}, s.addTimeEntry)
 	addTool(s, srv, &mcp.Tool{Name: "update_time_entry", Annotations: write(true),

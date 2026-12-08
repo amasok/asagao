@@ -88,10 +88,7 @@ func (s *Server) askTaskPrompt(ctx context.Context, req *mcp.GetPromptRequest) (
 // repoContext is the .asana.json for ContextDir (nil when there is none, or ContextDir is
 // not set).
 func (s *Server) repoContext() (*repoctx.Context, error) {
-	if s.ContextDir == "" {
-		return nil, nil
-	}
-	return repoctx.Find(s.ContextDir)
+	return repoctx.Lookup(func() (string, error) { return s.ContextDir, nil })
 }
 
 func (s *Server) getContext(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, ContextOutput, error) {

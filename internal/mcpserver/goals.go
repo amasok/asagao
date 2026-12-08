@@ -52,8 +52,7 @@ type PortfolioOutput struct {
 
 func (s *Server) goals() *app.Goals { return s.App.Goals(s.Now) }
 
-func (s *Server) addGoalTools(srv *mcp.Server) {
-	ctx := context.Background()
+func (s *Server) addGoalTools(ctx context.Context, srv *mcp.Server) {
 	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true}
 	if s.goals().Available(ctx) {
 		addTool(s, srv, &mcp.Tool{Name: "list_goals", Annotations: readOnly,

@@ -132,9 +132,9 @@ func TestWriteToolsAreTheHiddenOnes(t *testing.T) {
 	// (get_context): every tool is registered
 	uc := wire.UseCases(seedNumeric(t))
 	all := &Server{App: uc, ContextDir: t.TempDir()}
-	all.New()
+	all.New(context.Background())
 	ro := &Server{ReadOnly: true, App: uc, ContextDir: t.TempDir()}
-	ro.New()
+	ro.New(context.Background())
 	var read []string
 	for _, n := range ro.registered {
 		if n != "sync" {
