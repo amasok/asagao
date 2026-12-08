@@ -3,17 +3,63 @@
 # (demo.gif): the TUI on a store of made-up data (scripts/demodata), in a temporary
 # directory, so that no real store, setting or token is read or shown.
 #
+# The Japanese screens go to docs/images (README.ja.md, docs/*.md), the English ones, on
+# the English data (-lang en), to docs/images/en (README.md, docs/en/*.md).
+#
 #	brew install vhs && brew install --cask font-udev-gothic
-#	scripts/demodata/screenshot.sh
+#	scripts/demodata/screenshot.sh          # both
+#	scripts/demodata/screenshot.sh en       # English only (ja: Japanese only)
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-# shellcheck source=scripts/demodata/env.sh
-source scripts/demodata/env.sh
-# asagao in the recordings reads only the temporary directories (the tapes set HOME too).
-vhs scripts/demodata/screenshot.tape
-# The GIF starts from a new store, not from what the screenshots changed.
-rm -rf "$ASAGAO_DEMO_DIR/data" "$ASAGAO_DEMO_DIR/config" "$ASAGAO_DEMO_DIR/cache" "$ASAGAO_DEMO_DIR/home"
-go run ./scripts/demodata -db "$ASAGAO_DEMO_DIR/data/asagao/store.db"
-mkdir -p "$ASAGAO_DEMO_DIR/config" "$ASAGAO_DEMO_DIR/cache" "$ASAGAO_DEMO_DIR/home"
-vhs scripts/demodata/demo.tape
-echo "docs/images/demo.gif: $(du -h docs/images/demo.gif | cut -f1) (keep it under 2MB)"
+
+# tape writes the tape $1 for the language $2 to $3: for en, into docs/images/en, typing
+# the English of what the Japanese tape types.
+tape() {
+	if [ "$2" = ja ]; then
+		cp "$1" "$3"
+		return
+	fi
+	sed -e 's#"docs/images/#"docs/images/en/#' \
+		-e 's/公開前にリンク切れを確かめる @kenta 明日 #急ぎ/Check for broken links before launch @kenta tomorrow #Urgent/' \
+		"$1" >"$3"
+	# Anything Japanese still typed would be typed into the English screens.
+	if LC_ALL=C grep -n '^Type .*[^ -~]' "$3" >&2; then
+		echo "$1: a Japanese Type is left for en (add its English above)" >&2
+		exit 1
+	fi
+}
+
+shoot() {
+	local lang=$1
+	(
+		export ASAGAO_DEMO_LANG=$lang
+		set -- # env.sh passes its arguments on to demodata
+		# shellcheck source=scripts/demodata/env.sh
+		source scripts/demodata/env.sh
+		[ "$lang" = ja ] || mkdir -p docs/images/en
+		tape scripts/demodata/screenshot.tape "$lang" "$ASAGAO_DEMO_DIR/screenshot.tape"
+		tape scripts/demodata/demo.tape "$lang" "$ASAGAO_DEMO_DIR/demo.tape"
+		# asagao in the recordings reads only the temporary directories (the tapes set HOME too).
+		vhs "$ASAGAO_DEMO_DIR/screenshot.tape"
+		# The GIF starts from a new store, not from what the screenshots changed.
+		rm -rf "${ASAGAO_DEMO_DIR:?}/data" "${ASAGAO_DEMO_DIR:?}/config" "${ASAGAO_DEMO_DIR:?}/cache" "${ASAGAO_DEMO_DIR:?}/home"
+		go run ./scripts/demodata -db "$ASAGAO_DEMO_DIR/data/asagao/store.db" -lang "$lang"
+		mkdir -p "${ASAGAO_DEMO_DIR:?}/config" "${ASAGAO_DEMO_DIR:?}/cache" "${ASAGAO_DEMO_DIR:?}/home"
+		vhs "$ASAGAO_DEMO_DIR/demo.tape"
+		gif=docs/images/demo.gif
+		[ "$lang" = ja ] || gif=docs/images/en/demo.gif
+		echo "$gif: $(du -h "$gif" | cut -f1) (keep it under 2MB)"
+	)
+}
+
+langs=("$@")
+[ ${#langs[@]} -gt 0 ] || langs=(ja en)
+for lang in "${langs[@]}"; do
+	case $lang in
+	ja | en) shoot "$lang" ;;
+	*)
+		echo "usage: $0 [ja|en]..." >&2
+		exit 2
+		;;
+	esac
+done

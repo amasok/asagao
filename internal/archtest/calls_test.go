@@ -403,6 +403,11 @@ func f(st S) *usecase.Tasks {
 // checked.
 const setDefaultFile = "internal/cli/root.go"
 
+// setDefaultTool is the developers' tool that sets it too: scripts/demodata makes the
+// made-up store in the language of -lang (the default local project is named in it), as
+// asagao run in that language would.
+const setDefaultTool = "scripts/demodata/main.go"
+
 func TestOnlyTheRootSetsTheLanguage(t *testing.T) {
 	g := loadModule(t)
 	fset := token.NewFileSet()
@@ -413,7 +418,7 @@ func TestOnlyTheRootSetsTheLanguage(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if p+"/"+name == setDefaultFile {
+			if file := p + "/" + name; file == setDefaultFile || file == setDefaultTool {
 				continue
 			}
 			bad = append(bad, setDefaultCalls(fset, f)...)
