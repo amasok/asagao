@@ -31,8 +31,8 @@ asagao は、質問と、選んだタスク (Asana のタスクか手元のタ�
 - **THEN** 画面と CLI の出力には、それらが取り除かれた文字だけが出る
 
 ### Requirement: エージェントにトークンを渡さない
-`[agent] command` を動かすとき、asagao は子に渡す環境変数から、名前が `ASANA_`・`ASAGAO_`・`OP_` で始まるものと、`_TOKEN`・`_PAT`・`_API_KEY`・`_APIKEY`・`_ACCESS_KEY`・`_SECRET`・`_SECRET_KEY`・`_PASSWORD`・`_PASSWD`・`_CREDENTIALS` で終わるもの (大文字と小文字を区別しない) を外す (MUST)。ただしエージェント自身の鍵 `ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`・`CLAUDE_CODE_OAUTH_TOKEN`・`OPENAI_API_KEY`・`GEMINI_API_KEY` は渡す (Issue #183)。
-根拠: Issue #173 (design.md 4 章)、Issue #183
+`[agent] command` を動かすとき、asagao は子に渡す環境変数から、名前が `ASANA_`・`ASAGAO_`・`OP_` で始まるもの、`_TOKEN`・`_PAT`・`_KEY`・`_APIKEY`・`_SECRET`・`_PASSWORD`・`_PASSWD`・`_CREDENTIALS`・`_AUTH` で終わるもの (`_API_KEY`・`_SECRET_KEY` なども `_KEY` に当たる)、`SSH_AUTH_SOCK` を、大文字と小文字を区別せずに外す (MUST)。ただし次の要件のエージェント自身の鍵と設定は渡す。
+根拠: Issue #173 (design.md 4 章)、Issue #183、Issue #205
 
 #### Scenario: トークンを渡さない
 - **WHEN** asagao の環境に `GH_TOKEN` と `ASANA_TOKEN` があり、コマンドが自分の環境を出力する
@@ -41,6 +41,26 @@ asagao は、質問と、選んだタスク (Asana のタスクか手元のタ�
 #### Scenario: ほかのサービスのトークンも渡さない
 - **WHEN** asagao の環境に `GITHUB_PERSONAL_ACCESS_TOKEN` と `ANTHROPIC_API_KEY` があり、コマンドが自分の環境を出力する
 - **THEN** 答えに `GITHUB_PERSONAL_ACCESS_TOKEN` は出ず、`ANTHROPIC_API_KEY` は出る
+
+#### Scenario: 名前からトークンと分かりにくい秘密も渡さない
+- **WHEN** asagao の環境に `STRIPE_KEY`・`NPM_AUTH`・`SSH_AUTH_SOCK` があり、コマンドが自分の環境を出力する
+- **THEN** 答えにその 3 つの名前は出ない
+
+### Requirement: エージェント自身の鍵と設定は渡す
+エージェントが答えるのに使う鍵 `ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`・`CLAUDE_CODE_OAUTH_TOKEN`・`OPENAI_API_KEY`・`GEMINI_API_KEY` と、Claude Code をゲートウェイ経由で使う設定 `CLAUDE_CODE_SKIP_BEDROCK_AUTH`・`CLAUDE_CODE_SKIP_VERTEX_AUTH`・`CLAUDE_CODE_SKIP_FOUNDRY_AUTH` は、名前が外す形に当たっても、値に関係なく子に渡す (MUST)。
+根拠: Issue #183、Issue #205
+
+#### Scenario: ゲートウェイ経由の設定は渡す
+- **WHEN** asagao の環境に `CLAUDE_CODE_SKIP_BEDROCK_AUTH=1` と `STRIPE_KEY` があり、コマンドが自分の環境を出力する
+- **THEN** 答えに `CLAUDE_CODE_SKIP_BEDROCK_AUTH` は出て、`STRIPE_KEY` は出ない
+
+### Requirement: パスワード付きの URL を渡さない
+`[agent] command` を動かすとき、asagao は子に渡す環境変数のうち、名前に関係なく、値にパスワード付きの URL (`scheme://user:pass@host…`) を含むものを外す (MUST)。`://` のあとの `/`・`?`・`#`・空白までを見て、その中の最後の `@` より前に `:` があれば、パスワード付きとする。値に URL がいくつあっても、どれか 1 つが当たれば外す。パスワードのない `https://user@host` や、パスの中の `@` (`https://example.com/a@b`) では外さない。エージェント自身の鍵と設定は、値に関係なく渡す。
+根拠: Issue #205
+
+#### Scenario: パスワード付きの URL を渡さない
+- **WHEN** asagao の環境に `DATABASE_URL=postgres://user:pass@db/app`・`HTTPS_PROXY=http://u:p@proxy:8080`・`HTTP_PROXY=http://proxy:8080`・`REPO=https://user@host/a@b` があり、コマンドが自分の環境を出力する
+- **THEN** 答えに `DATABASE_URL` と `HTTPS_PROXY` は出ず、`HTTP_PROXY` と `REPO` は出る
 
 ### Requirement: 設定を確かめてから動かす
 `[agent]` に `command` と `exchange_dir` の両方があるとき、`command` が空のとき、引数に NUL があるとき、`timeout` が範囲の外のとき、先頭が名前だけでも絶対パスでもないとき、先頭が `sbx` で `exec` と SANDBOX のあいだのフラグ (まとめた短いフラグはばらし、値を取るフラグは値ごと飛ばす) に `-i` がないか `-t` があるとき、設定を読む段で断る (MUST)。`command` があっても、設定ファイルの持ち主が自分でないか、ほかの人が書けるときは、そのコマンドを動かさない。asagao のどの入り口も設定ファイルを書かない。

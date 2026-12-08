@@ -248,14 +248,18 @@ func failure(name string, err error, stderr []byte) error {
 
 // env is environ without what would hand asagao's tokens to the agent (design-command.md,
 // 環境変数): names starting with ASANA_, ASAGAO_ or OP_, and the names of tokens, keys and
-// passwords (secretSuffixes) other than the agents' own (agentKeys). PWD is dir
+// passwords (secretSuffixes, secretNames) other than the agents' own (agentKeys), and values
+// holding a URL with a password (dropEnv). PWD is dir
 // (the command's working folder: exec does not set it when Env is given) and OLDPWD is
 // left out, so that neither points the agent at the folder asagao was started in.
 func env(environ []string, dir string) []string {
 	out := make([]string, 0, len(environ)+1)
 	for _, kv := range environ {
-		k, _, _ := strings.Cut(kv, "=")
-		if !dropEnv(k) && k != "PWD" && k != "OLDPWD" {
+		k, v, ok := strings.Cut(kv, "=")
+		if !ok {
+			v = kv // a line without "=": its whole text is also looked at for a URL password
+		}
+		if !dropEnv(k, v) && k != "PWD" && k != "OLDPWD" {
 			out = append(out, kv)
 		}
 	}
@@ -263,19 +267,29 @@ func env(environ []string, dir string) []string {
 }
 
 // agentKeys are the agents' own credentials, kept although their names end like a token's
-// (secretSuffixes): the command asked is an agent, which needs its key to answer.
+// (secretSuffixes): the command asked is an agent, which needs its key to answer. The
+// CLAUDE_CODE_SKIP_*_AUTH flags (no secret, "1") tell Claude Code that a gateway signs in
+// for it on Bedrock, Vertex or Foundry; without them it would ask for the cloud's keys.
 var agentKeys = map[string]bool{
 	"ANTHROPIC_API_KEY": true, "ANTHROPIC_AUTH_TOKEN": true, "CLAUDE_CODE_OAUTH_TOKEN": true,
 	"OPENAI_API_KEY": true, "GEMINI_API_KEY": true,
+	"CLAUDE_CODE_SKIP_BEDROCK_AUTH": true, "CLAUDE_CODE_SKIP_VERTEX_AUTH": true, "CLAUDE_CODE_SKIP_FOUNDRY_AUTH": true,
 }
 
 // secretSuffixes end the names of other services' tokens and keys (GITHUB_PERSONAL_ACCESS_TOKEN,
-// NPM_TOKEN, GITLAB_PAT, AWS_SECRET_ACCESS_KEY…): they are not handed to the agent either
-// (Issue #183).
-var secretSuffixes = []string{"_TOKEN", "_PAT", "_API_KEY", "_APIKEY", "_ACCESS_KEY", "_SECRET", "_SECRET_KEY",
-	"_PASSWORD", "_PASSWD", "_CREDENTIALS"}
+// NPM_TOKEN, GITLAB_PAT, AWS_SECRET_ACCESS_KEY, STRIPE_KEY, NPM_AUTH…): they are not handed
+// to the agent either (Issues #183, #205).
+var secretSuffixes = []string{"_TOKEN", "_PAT", "_KEY", "_API_KEY", "_APIKEY", "_ACCESS_KEY", "_SECRET", "_SECRET_KEY",
+	"_PASSWORD", "_PASSWD", "_CREDENTIALS", "_AUTH"}
 
-func dropEnv(k string) bool {
+// secretNames are dropped by their whole name: SSH_AUTH_SOCK lets the agent sign with the
+// keys in ssh-agent (Issue #205).
+var secretNames = map[string]bool{"SSH_AUTH_SOCK": true}
+
+// dropEnv reports whether the variable k=v is kept from the agent: by its name, or because
+// its value holds a URL with a password (DATABASE_URL, HTTPS_PROXY=http://u:p@proxy…), whatever
+// the name (Issue #205).
+func dropEnv(k, v string) bool {
 	k = strings.ToUpper(k)
 	for _, p := range []string{"ASANA_", "ASAGAO_", "OP_"} {
 		if strings.HasPrefix(k, p) {
@@ -285,12 +299,37 @@ func dropEnv(k string) bool {
 	if agentKeys[k] {
 		return false
 	}
+	if secretNames[k] {
+		return true
+	}
 	for _, s := range secretSuffixes {
 		if strings.HasSuffix(k, s) {
 			return true
 		}
 	}
-	return false
+	return hasURLPassword(v)
+}
+
+// hasURLPassword reports whether any URL in v has a password in its authority
+// (scheme://user:pass@host). Each "://" in v starts an authority, which ends at the first
+// "/", "?", "#" or white space; it has a password when the part before its last "@" holds
+// a ":". "https://user@host" (no password) and "https://example.com/a@b" (an "@" in the
+// path) do not count.
+func hasURLPassword(v string) bool {
+	for {
+		i := strings.Index(v, "://")
+		if i < 0 {
+			return false
+		}
+		v = v[i+3:]
+		auth := v
+		if j := strings.IndexAny(auth, "/?# \t\n\r\v\f"); j >= 0 {
+			auth = auth[:j]
+		}
+		if at := strings.LastIndex(auth, "@"); at >= 0 && strings.Contains(auth[:at], ":") {
+			return true
+		}
+	}
 }
 
 // capped keeps the first max+1 bytes written (one more, to know it was over), and closes
