@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/amasok/asagao/internal/i18n"
@@ -15,6 +16,10 @@ func TestErrorsDrawnWithoutControlCharacters(t *testing.T) {
 
 	h.m.status = "failed: " + evil
 	assertNoControl(t, "status line", h.m.renderFooter())
+	h.m.status = "failed:\nsecond line"
+	if f := h.m.renderFooter(); strings.Contains(f, "\n") {
+		t.Errorf("the status line breaks: %q", f)
+	}
 	h.m.status = ""
 
 	h.m.syncState.err = errors.New(evil)

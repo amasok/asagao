@@ -91,3 +91,29 @@ func TestLocalizeCleansControlCharacters(t *testing.T) {
 		t.Error("nil became an error")
 	}
 }
+
+// cleanNote drops the control characters of a result's Note (a struct or a pointer to one)
+// and leaves other results alone.
+func TestCleanNote(t *testing.T) {
+	type out struct {
+		Note  string
+		Other string
+	}
+	o := out{Note: "sync failed: " + evilText, Other: evilText}
+	cleanNote(&o)
+	if !termsafe.Safe(o.Note) || !strings.HasPrefix(o.Note, "sync failed: ") || o.Other != evilText {
+		t.Errorf("struct = %+v", o)
+	}
+	p := &out{Note: evilText}
+	cleanNote(&p)
+	if !termsafe.Safe(p.Note) {
+		t.Errorf("pointer = %+v", p)
+	}
+	var none *out
+	cleanNote(&none)
+	s := evilText
+	cleanNote(&s) // not a struct: as it is
+	if s != evilText {
+		t.Errorf("string = %q", s)
+	}
+}

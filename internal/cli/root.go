@@ -307,13 +307,30 @@ func (a *app) writeJSON(cmd *cobra.Command, output string, v any, count int) err
 	return nil
 }
 
-// printJSON writes v as indented JSON to the command's output (#25).
+// printJSON writes v as indented JSON to the command's output (#25), with the terminal
+// control characters that JSON leaves raw (DEL, C1, bidi) escaped (Issue #201): an error
+// or a commit's subject in it can come from outside.
 func (a *app) printJSON(v any) error {
 	w := a.jsonOut
 	if w == nil {
 		w = os.Stdout
 	}
-	enc := json.NewEncoder(w)
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
 	enc.SetIndent("", "  ")
-	return enc.Encode(v)
+	if err := enc.Encode(v); err != nil {
+		return err
+	}
+	return writeSafeJSON(w, b.Bytes())
+}
+
+// writeSafeJSON writes the JSON document b to w through termsafe.JSON (the values do not
+// change), with a newline at the end.
+func writeSafeJSON(w io.Writer, b []byte) error {
+	out, ok := termsafe.JSON(b, "  ")
+	if !ok { // (not from json.Marshal)
+		out = []byte(termsafe.String(string(bytes.TrimSpace(b))))
+	}
+	_, err := w.Write(append(out, '\n'))
+	return err
 }

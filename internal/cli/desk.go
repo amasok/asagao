@@ -604,12 +604,11 @@ func (a *app) localCmd() *cobra.Command {
 			}
 			b = append(b, '\n')
 			if output == "" || output == "-" {
-				w := a.jsonOut // as it is: JSON escapes control characters already
+				w := a.jsonOut // JSON leaves DEL, C1 and bidi raw: escaped here (Issue #201)
 				if w == nil {
 					w = cmd.OutOrStdout()
 				}
-				_, err := w.Write(b)
-				return err
+				return writeSafeJSON(w, b)
 			}
 			if err := privfile.WriteFile(output, b); err != nil {
 				return err

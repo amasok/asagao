@@ -13,7 +13,6 @@ import (
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
@@ -357,7 +356,7 @@ func (m *Model) renderFooter() string {
 		return ansi.Truncate(" "+m.st.today.Render(q), m.width, "…")
 	}
 	if m.status != "" { // (it can hold an error with text from outside: Issue #201)
-		return ansi.Truncate(" "+m.st.footer.Render(termsafe.String(m.status)), m.width, "…")
+		return ansi.Truncate(" "+m.st.footer.Render(oneLine(m.status)), m.width, "…")
 	}
 	if m.showing(overlayMenu) {
 		hint := tMenuFooter.In(m.lang)
