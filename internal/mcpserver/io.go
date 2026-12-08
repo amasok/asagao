@@ -341,8 +341,17 @@ type DeleteCommentInput struct {
 	Confirm *string `json:"confirm,omitempty" jsonschema:"the confirm token a dry_run returned, with the same gid: deleted only while the comment is what the dry run showed. It is a hash, not a proof that the user approved it"`
 }
 
-type DeleteInput struct {
-	GID string `json:"gid" jsonschema:"gid of the attachment (from get_task task.attachments)"`
+type DeleteAttachmentInput struct {
+	GID    string `json:"gid" jsonschema:"gid of the attachment (from get_task task.attachments)"`
+	DryRun bool   `json:"dry_run,omitempty" jsonschema:"only tell what would be deleted; change nothing"`
+}
+
+// DeleteAttachmentOutput is delete_attachment's output; with dry_run, the attachment that
+// would be deleted (nothing was), as get_task lists it without local_path.
+type DeleteAttachmentOutput struct {
+	WriteOutput
+	DryRun     bool                      `json:"dry_run,omitempty"`
+	Attachment *readmodel.AttachmentView `json:"attachment,omitempty"`
 }
 
 type ResolveOutboxInput struct {

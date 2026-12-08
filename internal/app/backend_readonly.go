@@ -41,8 +41,11 @@ func (r readOnly) updateTask(_ context.Context, g string, _ TaskUpdate) error { 
 func (r readOnly) createSection(_ context.Context, projectGID, _, _, _ string) (string, error) {
 	return "", r.refuse(projectGID)
 }
-func (r readOnly) renameSection(_ context.Context, g, _ string) error  { return r.refuse(g) }
-func (r readOnly) deleteSection(_ context.Context, g string) error     { return r.refuse(g) }
+func (r readOnly) renameSection(_ context.Context, g, _ string) error { return r.refuse(g) }
+func (r readOnly) deleteSection(_ context.Context, g string) error    { return r.refuse(g) }
+func (r readOnly) checkDelete(_ context.Context, g string) (readmodel.SectionOf, error) {
+	return readmodel.SectionOf{}, r.refuse(g)
+}
 func (r readOnly) moveSection(_ context.Context, g, _, _ string) error { return r.refuse(g) }
 func (r readOnly) placeSection(_ context.Context, projectGID string, _ SectionPlace) (string, string, error) {
 	return "", "", r.refuse(projectGID)

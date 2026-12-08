@@ -48,10 +48,15 @@ func (w *deskWrite) createProject(p desk.NewProject) (string, error) {
 // writableProject reads project g for a write: ErrNotFound, or *readmodel.DeskSentError
 // while it is being sent to Asana or once it was.
 func (w *deskWrite) writableProject(g string) (readmodel.DeskProjectRow, error) {
+	return writableDeskProject(w.ctx, w.tx, g)
+}
+
+// writableDeskProject is writableProject read through q.
+func writableDeskProject(ctx context.Context, q dbQuerier, g string) (readmodel.DeskProjectRow, error) {
 	if err := checkDeskGID("project", g); err != nil {
 		return readmodel.DeskProjectRow{}, err
 	}
-	p, err := deskProjectRow(w.ctx, w.tx, g)
+	p, err := deskProjectRow(ctx, q, g)
 	if err != nil {
 		return p, err
 	}
@@ -230,14 +235,20 @@ func (w *deskWrite) placeSection(project, g string, pos Position) error {
 
 // writableSection reads section g for a write (its project must be writable).
 func (w *deskWrite) writableSection(g string) (readmodel.DeskSectionRow, error) {
+	return writableDeskSection(w.ctx, w.tx, g)
+}
+
+// writableDeskSection is writableSection read through q (a write's or a read's
+// transaction).
+func writableDeskSection(ctx context.Context, q dbQuerier, g string) (readmodel.DeskSectionRow, error) {
 	if err := checkDeskGID("section", g); err != nil {
 		return readmodel.DeskSectionRow{}, err
 	}
-	sec, err := deskSectionRow(w.ctx, w.tx, g)
+	sec, err := deskSectionRow(ctx, q, g)
 	if err != nil {
 		return sec, err
 	}
-	_, err = w.writableProject(sec.ProjectGID)
+	_, err = writableDeskProject(ctx, q, sec.ProjectGID)
 	return sec, err
 }
 
@@ -279,26 +290,57 @@ func (s *Store) DeskMoveSection(ctx context.Context, g string, pos Position, by 
 	})
 }
 
+// DeskCheckDeleteSection is DeskDeleteSection's checks without the delete (a dry run):
+// the section with its project, or the error DeskDeleteSection would return. It only
+// reads.
+func (s *Store) DeskCheckDeleteSection(ctx context.Context, g string) (readmodel.SectionOf, error) {
+	var out readmodel.SectionOf
+	err := s.deskRead(ctx, func(tx *sql.Tx) error {
+		sec, err := deskDeletableSection(ctx, tx, g)
+		if err != nil {
+			return err
+		}
+		p, err := deskProjectRow(ctx, tx, sec.ProjectGID)
+		if err != nil {
+			return err
+		}
+		out = readmodel.SectionOf{GID: sec.GID, Name: sec.Name, ProjectGID: sec.ProjectGID, Project: p.Name}
+		return nil
+	})
+	return out, err
+}
+
+// deskDeletableSection reads section g of a local project for a delete (its project must
+// be writable): ErrSectionNotEmpty while a task is in it, ErrLastSection for the
+// project's only section.
+func deskDeletableSection(ctx context.Context, q dbQuerier, g string) (readmodel.DeskSectionRow, error) {
+	sec, err := writableDeskSection(ctx, q, g)
+	if err != nil {
+		return sec, err
+	}
+	var n int
+	if err := q.QueryRowContext(ctx, "SELECT count(*) FROM desk_tasks WHERE section_gid = ?", g).Scan(&n); err != nil {
+		return sec, err
+	}
+	if n > 0 {
+		return sec, ErrSectionNotEmpty
+	}
+	if err := q.QueryRowContext(ctx, "SELECT count(*) FROM desk_sections WHERE project_gid = ?", sec.ProjectGID).Scan(&n); err != nil {
+		return sec, err
+	}
+	if n <= 1 {
+		return sec, ErrLastSection
+	}
+	return sec, nil
+}
+
 // DeskDeleteSection deletes an empty section of a local project: ErrSectionNotEmpty
 // while a task is in it, ErrLastSection for the project's only section.
 func (s *Store) DeskDeleteSection(ctx context.Context, g string, by string, now time.Time) error {
 	return s.deskTx(ctx, by, now, func(w *deskWrite) error {
-		sec, err := w.writableSection(g)
+		sec, err := deskDeletableSection(w.ctx, w.tx, g)
 		if err != nil {
 			return err
-		}
-		var n int
-		if err := w.tx.QueryRowContext(w.ctx, "SELECT count(*) FROM desk_tasks WHERE section_gid = ?", g).Scan(&n); err != nil {
-			return err
-		}
-		if n > 0 {
-			return ErrSectionNotEmpty
-		}
-		if err := w.tx.QueryRowContext(w.ctx, "SELECT count(*) FROM desk_sections WHERE project_gid = ?", sec.ProjectGID).Scan(&n); err != nil {
-			return err
-		}
-		if n <= 1 {
-			return ErrLastSection
 		}
 		if _, err := w.exec("DELETE FROM desk_sections WHERE gid = ?", g); err != nil {
 			return err

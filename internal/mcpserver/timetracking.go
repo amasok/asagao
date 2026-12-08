@@ -36,7 +36,16 @@ type UpdateTimeEntryInput struct {
 }
 
 type DeleteTimeEntryInput struct {
-	GID string `json:"gid" jsonschema:"time entry gid (from list_time_entries)"`
+	GID    string `json:"gid" jsonschema:"time entry gid (from list_time_entries)"`
+	DryRun bool   `json:"dry_run,omitempty" jsonschema:"only tell what would be deleted; change nothing"`
+}
+
+// DeleteTimeEntryOutput is delete_time_entry's output; with dry_run, the entry that would
+// be deleted (nothing was).
+type DeleteTimeEntryOutput struct {
+	WriteOutput
+	DryRun    bool                     `json:"dry_run,omitempty"`
+	TimeEntry *readmodel.TimeEntryView `json:"time_entry,omitempty"`
 }
 
 func (s *Server) timeTracking() *app.TimeTracking {
@@ -58,7 +67,7 @@ func (s *Server) addTimeTrackingWriteTools(srv *mcp.Server, write func(destructi
 		Description: "Change the duration and/or the day of a time tracking entry (gid from list_time_entries)."}, s.updateTimeEntry)
 	addTool(s, srv, &mcp.Tool{Name: "delete_time_entry", Annotations: write(true),
 		Description: "Delete a time tracking entry (gid from list_time_entries). It cannot be undone once sent: " +
-			"ask the user before deleting."}, s.deleteTimeEntry)
+			"call it with dry_run first to see the entry that would be deleted, and ask the user before deleting."}, s.deleteTimeEntry)
 }
 
 func (s *Server) listTimeEntries(ctx context.Context, _ *mcp.CallToolRequest, in TimeEntriesInput) (*mcp.CallToolResult, TimeEntriesOutput, error) {
@@ -102,9 +111,17 @@ func (s *Server) updateTimeEntry(ctx context.Context, _ *mcp.CallToolRequest, in
 	return nil, s.push(ctx, ""), nil
 }
 
-func (s *Server) deleteTimeEntry(ctx context.Context, _ *mcp.CallToolRequest, in DeleteTimeEntryInput) (*mcp.CallToolResult, WriteOutput, error) {
-	if err := s.timeTracking().Delete(ctx, in.GID); err != nil {
-		return nil, WriteOutput{}, err
+func (s *Server) deleteTimeEntry(ctx context.Context, _ *mcp.CallToolRequest, in DeleteTimeEntryInput) (*mcp.CallToolResult, DeleteTimeEntryOutput, error) {
+	if in.DryRun {
+		e, err := s.timeTracking().PlanDelete(ctx, in.GID)
+		if err != nil {
+			return nil, DeleteTimeEntryOutput{}, err
+		}
+		return nil, DeleteTimeEntryOutput{WriteOutput: WriteOutput{TaskGID: e.TaskGID, Note: tNoteDeleteTimeEntryDryRun.In(s.Lang)},
+			DryRun: true, TimeEntry: &e}, nil
 	}
-	return nil, s.push(ctx, ""), nil
+	if err := s.timeTracking().Delete(ctx, in.GID); err != nil {
+		return nil, DeleteTimeEntryOutput{}, err
+	}
+	return nil, DeleteTimeEntryOutput{WriteOutput: s.push(ctx, "")}, nil
 }

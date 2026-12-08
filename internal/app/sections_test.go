@@ -147,6 +147,12 @@ func (f *sectionStore) DeleteSectionLocal(_ context.Context, sectionGID string, 
 	return f.write("DeleteSectionLocal", "%s at=%s", sectionGID, now.Format(time.TimeOnly))
 }
 
+// CheckDeleteSection only reads: it is not logged with the writes.
+func (f *sectionStore) CheckDeleteSection(ctx context.Context, sectionGID string) (readmodel.SectionOf, error) {
+	name, err := f.SectionName(ctx, sectionGID)
+	return readmodel.SectionOf{GID: sectionGID, Name: name, ProjectGID: "p1", Project: "新居"}, err
+}
+
 func (f *sectionStore) MoveSectionLocal(_ context.Context, sectionGID, before, after string, now time.Time) error {
 	return f.write("MoveSectionLocal", "%s before=%s after=%s at=%s", sectionGID, before, after, now.Format(time.TimeOnly))
 }

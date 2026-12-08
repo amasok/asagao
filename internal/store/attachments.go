@@ -67,6 +67,25 @@ func (s *Store) GetAttachment(ctx context.Context, gid string) (*AttachmentView,
 	return &atts[0], nil
 }
 
+// AttachmentOfTask returns one attachment with the gid of the task it is on (what deleting
+// it would delete, a dry run): ErrNotFound as DeleteAttachmentLocal returns it. It only
+// reads.
+func (s *Store) AttachmentOfTask(ctx context.Context, gid string) (AttachmentView, string, error) {
+	var a AttachmentView
+	var parent string
+	err := s.db.QueryRowContext(ctx, `SELECT gid, name, host, view_url, size, created_at, local_path, parent_gid
+		FROM attachments WHERE gid = ?`, gid).
+		Scan(&a.GID, &a.Name, &a.Host, &a.ViewURL, &a.Size, &a.CreatedAt, &a.LocalPath, &parent)
+	if errors.Is(err, sql.ErrNoRows) {
+		return a, "", fmt.Errorf("attachment %s: %w", gid, ErrNotFound)
+	}
+	if err != nil {
+		return a, "", err
+	}
+	a.IsImage = rich.IsImageName(a.Name)
+	return a, parent, nil
+}
+
 func (s *Store) taskAttachments(ctx context.Context, taskGID string) ([]AttachmentView, error) {
 	return s.queryAttachments(ctx, "WHERE parent_gid = ? ORDER BY created_at", taskGID)
 }
