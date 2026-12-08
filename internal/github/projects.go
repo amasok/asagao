@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/settings"
-	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // GitHub Projects (v2) (Issue #105, design 2 章): the projects of the settings in one query,
@@ -481,7 +481,7 @@ func (r rawFieldValues) values() map[string]model.FieldValue {
 			}
 			fv.Number = &n
 		case v.Text != nil:
-			fv.Text = cutBytes(termsafeLine(*v.Text), maxTextValue)
+			fv.Text = cutBytes(strings.TrimSpace(oneline.Fold(*v.Text)), maxTextValue)
 		default:
 			continue
 		}
@@ -599,17 +599,9 @@ func validDate(s string) bool {
 }
 
 // oneLine is a name or a title of one line: terminal-safe, its line breaks and tabs made
-// spaces, at most n characters.
-func oneLine(s string, n int) string { return cutRunes(termsafeLine(s), n) }
-
-func termsafeLine(s string) string {
-	return strings.TrimSpace(strings.Map(func(r rune) rune {
-		if r == '\n' || r == '\r' || r == '\t' {
-			return ' '
-		}
-		return r
-	}, termsafe.String(s)))
-}
+// spaces (oneline.Fold: the spaces inside kept, a name is matched as it is), the ends
+// trimmed, at most n characters.
+func oneLine(s string, n int) string { return cutRunes(strings.TrimSpace(oneline.Fold(s)), n) }
 
 // cutLong cuts a body to n bytes, saying so at its end.
 func cutLong(s string, n int) string {

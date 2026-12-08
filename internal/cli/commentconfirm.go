@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
+	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/i18n"
 )
 
@@ -138,7 +139,7 @@ func printCommentPlan(w io.Writer, l i18n.Lang, p *usecase.CommentPlan, confirm 
 			} else if k.Asana {
 				mark = tCommentLinkAsana.In(l)
 			}
-			fmt.Fprintf(w, "    %s → %s%s\n", oneLine(k.Text), oneLine(k.Href), mark)
+			fmt.Fprintf(w, "    %s → %s%s\n", oneline.String(k.Text), oneline.String(k.Href), mark)
 		}
 	}
 	if len(p.Mentions) > 0 {
@@ -162,6 +163,3 @@ func printCommentPlan(w io.Writer, l i18n.Lang, p *usecase.CommentPlan, confirm 
 	fmt.Fprintln(w, "  "+tCommentConfirmLine.F(l, confirm))
 	fmt.Fprintln(w, "  "+tCommentConfirmHow.F(l, confirm))
 }
-
-// oneLine is s on one line (a link's text or href, which may hold line breaks).
-func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }

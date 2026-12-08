@@ -17,6 +17,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/desk"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
@@ -464,7 +465,7 @@ func (m *Model) renderAsk(w, h int) string {
 			wait += tAskLimit.F(l, askDuration(l, t))
 		}
 		lines := wrap(m.askView.name)
-		lines = append(lines, wrap(tAskQuoted.F(l, oneLine(m.askView.question)))...)
+		lines = append(lines, wrap(tAskQuoted.F(l, oneline.String(m.askView.question)))...)
 		lines = append(lines, wait, "", m.st.dim.Render(tAskWaitKeys.In(l)))
 		return m.pane(tAskWaitTitle.In(l), lines, w, h, true)
 	}
@@ -477,7 +478,7 @@ func (m *Model) renderAsk(w, h int) string {
 		lines = append(lines, m.st.dim.Render(tAskKeys.In(l)))
 	}
 	lines = append(lines, "", m.st.dim.Render(m.askView.name))
-	lines = append(lines, wrap("Q: "+oneLine(m.askView.question))...)
+	lines = append(lines, wrap("Q: "+oneline.String(m.askView.question))...)
 	lines = append(lines, m.st.dim.Render(strings.Repeat("─", inner)))
 	if m.askView.stale {
 		lines = append(lines, m.st.today.Render(tAskStale.In(l)))
@@ -509,7 +510,7 @@ func wrapLines(s string, width int) []string {
 // agentName is what the screens call the agent.
 func (m *Model) agentName() string {
 	if m.deps.Agent.Name != "" {
-		return oneLine(m.deps.Agent.Name)
+		return oneline.String(m.deps.Agent.Name)
 	}
 	return tAskAgent.In(m.lang)
 }

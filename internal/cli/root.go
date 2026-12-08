@@ -189,12 +189,6 @@ func (a *app) apiClient(ctx context.Context) (usecase.AsanaClient, error) {
 	return a.wiring.APIClient(ctx, ctx, a.cfg, a.baseURL)
 }
 
-// isErr reports whether err is target (readmodel.ErrorIn), of whichever place.
-func isErr(err, target error) bool {
-	_, ok := readmodel.ErrorIn(err, target)
-	return ok
-}
-
 // remote is the command's Remote over st (one for the store): it connects to Asana with
 // the login when first asked. The client lives as long as the command, whatever the
 // context of the call that connects.

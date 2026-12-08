@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
@@ -172,7 +173,7 @@ func askText(l i18n.Lang, d, parent *readmodel.TaskDetail, question string, in A
 		}
 		who := w.unknown
 		if s.CreatedBy != nil && s.CreatedBy.Name != "" {
-			who = oneLine(s.CreatedBy.Name)
+			who = oneline.String(s.CreatedBy.Name)
 		}
 		comments = append(comments, fmt.Sprintf("#### %s %s\n%s\n", askTime(s.CreatedAt), who, strings.TrimSpace(md(s.HTMLText, s.Text))))
 	}
@@ -235,21 +236,21 @@ func askText(l i18n.Lang, d, parent *readmodel.TaskDetail, question string, in A
 // askInfo is the first lines of the task's section: its name, gid and where it is.
 func askInfo(d *readmodel.TaskDetail, w askWords) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, w.name, oneLine(d.Name), d.GID)
+	fmt.Fprintf(&b, w.name, oneline.String(d.Name), d.GID)
 	if d.PermalinkURL != "" {
 		fmt.Fprintf(&b, " / URL: %s", d.PermalinkURL)
 	}
 	b.WriteString("\n")
 	var where []string
 	for _, m := range d.Memberships {
-		p := oneLine(m.ProjectName)
+		p := oneline.String(m.ProjectName)
 		if m.SectionName != "" {
-			p += fmt.Sprintf(w.section, oneLine(m.SectionName))
+			p += fmt.Sprintf(w.section, oneline.String(m.SectionName))
 		}
 		where = append(where, p)
 	}
 	if len(where) == 0 && d.ProjectName != "" {
-		where = append(where, oneLine(d.ProjectName))
+		where = append(where, oneline.String(d.ProjectName))
 	}
 	if len(where) == 0 {
 		where = append(where, "("+w.none+")")
@@ -266,7 +267,7 @@ func askInfo(d *readmodel.TaskDetail, w askWords) string {
 func askRest(d, parent *readmodel.TaskDetail, md func(html, plain string) string, w askWords) string {
 	var b strings.Builder
 	if d.Parent != nil && d.Parent.GID != "" {
-		fmt.Fprintf(&b, w.parent, oneLine(d.Parent.Name), d.Parent.GID)
+		fmt.Fprintf(&b, w.parent, oneline.String(d.Parent.Name), d.Parent.GID)
 		if parent != nil {
 			if t := strings.TrimSpace(md(parent.HTMLNotes, parent.Notes)); t != "" {
 				if cut := cutRunes(t, askParentChars); cut != t {
@@ -283,13 +284,13 @@ func askRest(d, parent *readmodel.TaskDetail, md func(html, plain string) string
 			if s.Completed {
 				mark = "x"
 			}
-			fmt.Fprintf(&b, w.subtask, mark, oneLine(s.Name), askAssignee(s.Assignee, w), askDue(s, w))
+			fmt.Fprintf(&b, w.subtask, mark, oneline.String(s.Name), askAssignee(s.Assignee, w), askDue(s, w))
 		}
 	}
 	if len(d.Attachments) > 0 {
 		fmt.Fprintf(&b, w.attachments, len(d.Attachments))
 		for _, a := range d.Attachments {
-			fmt.Fprintf(&b, "- %s\n", oneLine(a.Name))
+			fmt.Fprintf(&b, "- %s\n", oneline.String(a.Name))
 		}
 	}
 	return b.String()
@@ -305,7 +306,7 @@ func askAssignee(u *readmodel.UserRef, w askWords) string {
 	if u == nil || u.Name == "" {
 		return w.none
 	}
-	return oneLine(u.Name)
+	return oneline.String(u.Name)
 }
 
 func askDue(t readmodel.TaskSummary, w askWords) string {
@@ -351,14 +352,9 @@ func askWordsIn(l i18n.Lang) askWords {
 func askTime(s string) string {
 	t, err := time.Parse(time.RFC3339Nano, s)
 	if err != nil {
-		return oneLine(s)
+		return oneline.String(s)
 	}
 	return t.Local().Format("2006-01-02 15:04")
-}
-
-// oneLine keeps a name on one line, so that it cannot start a heading of its own.
-func oneLine(s string) string {
-	return strings.Join(strings.Fields(s), " ")
 }
 
 // cutBytes is the head of s within n bytes, not cutting a character.

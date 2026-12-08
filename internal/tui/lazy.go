@@ -88,7 +88,7 @@ func (m *Model) updateLazy(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 			m.opening = ""
 		}
 		switch {
-		case isErr(msg.err, readmodel.ErrPushBusy):
+		case readmodel.IsErrorIn(msg.err, readmodel.ErrPushBusy):
 			// Another asagao is syncing: the project is recorded, a sync soon fetches it.
 			return m, m.retrySyncAfter(busyRetryMin), true
 		case msg.err != nil:
@@ -103,7 +103,7 @@ func (m *Model) updateLazy(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 
 	case completedFetchedMsg:
 		m.syncState.running = false
-		if msg.err != nil && !isErr(msg.err, readmodel.ErrPushBusy) {
+		if msg.err != nil && !readmodel.IsErrorIn(msg.err, readmodel.ErrPushBusy) {
 			m.syncState.err = msg.err // the next sync fetches them
 		}
 		cmds := []tea.Cmd{m.loadScopes(), m.loadTasks()}

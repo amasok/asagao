@@ -830,7 +830,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		// Another asagao (CLI, MCP server, another TUI) is syncing or sending: not an
 		// error and not offline. Keep the last state and quietly try again soon.
-		m.syncState.busy = isErr(msg.err, readmodel.ErrPushBusy)
+		m.syncState.busy = readmodel.IsErrorIn(msg.err, readmodel.ErrPushBusy)
 		if m.syncState.busy {
 			m.syncState.again = false // the retry covers a sync requested meanwhile
 			delay := busyRetryDelay(m.syncState.busyRetries)
@@ -839,7 +839,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.syncState.busyRetries = 0
 		m.syncState.err = msg.err
-		if isErr(msg.err, readmodel.ErrAccountChanged) {
+		if readmodel.IsErrorIn(msg.err, readmodel.ErrAccountChanged) {
 			m.status = m.accountChangedStatus()
 		} else if loginHelp != "" {
 			m.status = loginHelp
@@ -1355,7 +1355,7 @@ func (m *Model) syncStatus() (string, bool) {
 		return tSyncing.F(l, markSyncing), true
 	case m.syncState.busy:
 		return tSyncBusy.F(l, markSyncing), true
-	case isErr(m.syncState.err, readmodel.ErrAccountChanged):
+	case readmodel.IsErrorIn(m.syncState.err, readmodel.ErrAccountChanged):
 		return tSyncAccount.F(l, markOffline), false
 	case m.deps.Remote.NeverConnects():
 		return tSyncOffline.F(l, markOffline), false
