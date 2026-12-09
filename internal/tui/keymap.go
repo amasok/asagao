@@ -604,6 +604,9 @@ func (m *Model) footerHints() [][2]string {
 	}
 	switch m.keyContext() {
 	case ctxDetail:
+		if m.zoom { // the full-screen detail: back as its title says (tPaneDetailZoom, #230)
+			return append([][2]string{{"j/k", tFootItem.In(l)}, {"enter", tFootChange.In(l)}, {"x", tFootDone.In(l)}, {"e", tFootEdit.In(l)}, {"c", tFootComment.In(l)}, {"z / esc", tFootBack.In(l)}}, common...)
+		}
 		return append([][2]string{{"j/k", tFootItem.In(l)}, {"enter", tFootChange.In(l)}, {"x", tFootDone.In(l)}, {"e", tFootEdit.In(l)}, {"c", tFootComment.In(l)}, {"backspace", tFootBack.In(l)}, {"esc", tFootClose.In(l)}}, common...)
 	case ctxBoard:
 		return append([][2]string{{"h/l", tFootColumn.In(l)}, {"j/k", tFootCard.In(l)}, {"H/L", tFootMoveCard.In(l)}, {"enter", tFootOpen.In(l)}, {"x", tFootDone.In(l)}, {"a", tFootAdd.In(l)}}, common...)

@@ -590,12 +590,18 @@ func (a *app) fetchDetails(ctx context.Context, st *Local, g string) error {
 
 // formatDue is t's due date as the text output shows it, its weekday in l.
 func formatDue(l i18n.Lang, t readmodel.TaskSummary) string {
-	if t.DueOn == "" {
+	return formatDay(l, t.DueOn)
+}
+
+// formatDay is a day (YYYY-MM-DD) as the text output shows the due date (formatDue): the
+// start date is written the same (#230).
+func formatDay(l i18n.Lang, day string) string {
+	if day == "" {
 		return ""
 	}
-	d, err := time.Parse(time.DateOnly, t.DueOn)
+	d, err := time.Parse(time.DateOnly, day)
 	if err != nil {
-		return t.DueOn
+		return day
 	}
 	s := fmt.Sprintf("%s(%s)", d.Format("01/02"), i18n.Weekday(l, d.Weekday()))
 	if d.Year() != time.Now().Year() {
@@ -774,7 +780,7 @@ func printTaskDetail(w io.Writer, l i18n.Lang, d *readmodel.TaskDetail) {
 		tr(tRowAssignee, d.Assignee.Name)
 	}
 	tr(tRowDue, formatDue(l, d.TaskSummary))
-	tr(tRowStart, d.StartOn)
+	tr(tRowStart, formatDay(l, d.StartOn))
 	tr(tRowProjects, membershipLabel(d.Memberships))
 	if len(d.Tags) > 0 {
 		tr(tRowTags, "#"+strings.Join(d.Tags, " #"))

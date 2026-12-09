@@ -47,8 +47,8 @@ func TestPinGoalOfflineNoNote(t *testing.T) {
 		// (a connection that is refused is not "offline" here: Asana's failing, so the note
 		// says the cache is shown)
 		out2, errOut2, err := pinRunAt(t, unreachableAsana(t), args...)
-		if err != nil || out2 != out || !strings.HasPrefix(pinNorm(errOut2), "（Asana から取れなかったため、キャッシュの内容です: Get \"http://HOST/") ||
-			!strings.HasSuffix(pinNorm(errOut2), ": dial tcp HOST: connect: connection refused）\n") {
+		// (said shortly, without the URL: #230)
+		if err != nil || out2 != out || errOut2 != "（Asana から取れなかったため、キャッシュの内容です: Asana につながりません (connection refused)）\n" {
 			t.Errorf("%v, unreachable: %v\nstdout %q (want %q)\nstderr %q", args, err, out2, out, errOut2)
 		}
 		t.Setenv(auth.EnvToken, "")
@@ -212,14 +212,14 @@ func TestPinOfflineSendFamily(t *testing.T) {
 	url := unreachableAsana(t)
 	for _, tc := range []struct {
 		args   []string
-		prefix string // the error starts with it, and ends with the refused connection
+		prefix string // the error is it and the refused connection, said shortly (#230)
 	}{
-		{[]string{"project", "send", "下書き"}, `sending a local-only project needs Asana: Post "http://HOST/projects?opt_fields=`},
+		{[]string{"project", "send", "下書き"}, `sending a local-only project needs Asana: `},
 		{[]string{"task", "copy-local", "t1", "--remove-from-asana", "--yes"},
-			`Asana からタスクの詳細を取り直せなかったので、移していません (写すことはできます): Get "http://HOST/tasks/t1?opt_fields=`},
+			`Asana からタスクの詳細を取り直せなかったので、移していません (写すことはできます): `},
 	} {
 		out, errOut, err := pinRunAt(t, url, tc.args...)
-		if err == nil || !strings.HasPrefix(pinNorm(err.Error()), tc.prefix) || !strings.HasSuffix(pinNorm(err.Error()), `": dial tcp HOST: connect: connection refused`) || out != "" || errOut != "" {
+		if err == nil || err.Error() != tc.prefix+"Asana につながりません (connection refused)" || out != "" || errOut != "" {
 			t.Errorf("%v: %v\nstdout %q stderr %q\nwant prefix %s", tc.args, err, out, errOut, tc.prefix)
 		}
 	}
@@ -231,7 +231,7 @@ func TestPinOfflineSendFamily(t *testing.T) {
 		t.Fatalf("task complete: %v\n%s%s", err, out, errOut)
 	}
 	pinEq(t, "task complete, unreachable", out+"|"+errOut,
-		"1 件を更新しました（オフラインのため未送信。次の sync で送ります: Get \"http://HOST/users/me?opt_fields=name%2Cemail%2Cworkspaces.name\": dial tcp HOST: connect: connection refused）\n|")
+		"1 件を更新しました（オフラインのため未送信。次の sync で送ります: Asana につながりません (connection refused)）\n|")
 	if got := pinDeskState(t, path, g); got != marked {
 		t.Errorf("the mark changed while Asana was unreachable: %+v -> %+v", marked, got)
 	}

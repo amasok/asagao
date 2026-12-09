@@ -67,6 +67,9 @@ func TestJSONErrors(t *testing.T) {
 		{"unknown command of the root", "en", []string{"frobnicate", "--json"},
 			`unknown command "frobnicate" for "asagao"`,
 			"Run 'asagao --help' for usage."},
+		{"unknown command of the root, like another", "en", []string{"tasks", "--json"},
+			`unknown command "tasks" for "asagao"` + "\n\nDid you mean this?\n\ttask",
+			"Run 'asagao --help' for usage."},
 		{"wrong flag", "en", []string{"task", "list", "--jsn", "--json"},
 			"unknown flag: --jsn",
 			"Run 'asagao task list --help' for usage."},
@@ -100,7 +103,10 @@ func TestTextErrorsUnchanged(t *testing.T) {
 		{[]string{"task", "list", "--jsn"}, "error: unknown flag: --jsn\n"},
 		{[]string{"task", "list", "--jsn", "--json=false"}, "error: unknown flag: --jsn\n"},
 		{[]string{"task", "list", "--json", "--json=0", "--jsn"}, "error: unknown flag: --jsn\n"},
-		{[]string{"frobnicate"}, "error: unknown command \"frobnicate\" for \"asagao\"\n"},
+		// The root's unknown command is like a group's (#230): the names like it, the help.
+		{[]string{"frobnicate"}, "error: unknown command \"frobnicate\" for \"asagao\"\n\nRun 'asagao --help' for usage.\n"},
+		{[]string{"tasks"}, "error: unknown command \"tasks\" for \"asagao\"\n\nDid you mean this?\n\ttask\n\nRun 'asagao --help' for usage.\n"},
+		{[]string{"serach", "foo"}, "error: unknown command \"serach\" for \"asagao\"\n\nDid you mean this?\n\tsearch\n\nRun 'asagao --help' for usage.\n"},
 		{[]string{"task", "lst"}, "error: unknown command \"lst\" for \"asagao task\"\n\nDid you mean this?\n\task\n\tlist\n\nRun 'asagao task --help' for usage.\n"},
 		{[]string{"task", "lst", "--", "--json"}, "error: unknown command \"lst\" for \"asagao task\"\n\nDid you mean this?\n\task\n\tlist\n\nRun 'asagao task --help' for usage.\n"},
 	} {

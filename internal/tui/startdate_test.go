@@ -90,7 +90,7 @@ func TestDetailStartDateHiddenByPlan(t *testing.T) {
 		h.key("j")
 	}
 	h.key("g")
-	if !strings.Contains(h.screen(), "2026-11-10") {
+	if !strings.Contains(h.screen(), "2026/11/10(") { // written as the due date (#230)
 		t.Errorf("the start date is not shown:\n%s", h.screen())
 	}
 }
