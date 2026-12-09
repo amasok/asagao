@@ -12,7 +12,8 @@ import (
 var notificationFields = []string{
 	"is_read", "created_at", "created_by.name", "story_resource_subtype",
 	"story.text", "story.resource_subtype", "story.created_at", "story.created_by.name",
-	"work_objects", "work_objects.name",
+	// (resource_type tells a task from a project: without it the inbox cannot open the task, #228)
+	"work_objects", "work_objects.name", "work_objects.resource_type",
 }
 
 // MaxNotificationGIDs is how many notifications one markRead / markUnread request accepts

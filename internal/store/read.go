@@ -186,16 +186,20 @@ func inList(col string, vals []string) (string, []any) {
 // searchCondition matches one search term against task name/notes and comment text.
 // Terms of 3+ characters use the trigram FTS index; shorter ones (common in Japanese,
 // e.g. "新居") use LIKE, which the trigram tokenizer cannot serve.
+// System stories ("… added this task to …", "… changed the due date …") are not
+// shown as comments, so they are not searched either (#229); stories_fts still
+// holds them, the condition leaves them out.
 func searchCondition(term string) (string, []any) {
 	if utf8.RuneCountInString(term) >= 3 {
 		phrase := `"` + strings.ReplaceAll(term, `"`, `""`) + `"`
 		return `(t.rowid IN (SELECT rowid FROM tasks_fts WHERE tasks_fts MATCH ?)
-			OR t.gid IN (SELECT s.task_gid FROM stories s WHERE s.rowid IN
+			OR t.gid IN (SELECT s.task_gid FROM stories s WHERE s.type <> 'system' AND s.rowid IN
 				(SELECT rowid FROM stories_fts WHERE stories_fts MATCH ?)))`, []any{phrase, phrase}
 	}
 	like := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(term) + "%"
 	return `(t.name LIKE ? ESCAPE '\' OR t.notes LIKE ? ESCAPE '\'
-		OR EXISTS (SELECT 1 FROM stories s WHERE s.task_gid = t.gid AND s.text LIKE ? ESCAPE '\'))`,
+		OR EXISTS (SELECT 1 FROM stories s WHERE s.task_gid = t.gid AND s.type <> 'system'
+			AND s.text LIKE ? ESCAPE '\'))`,
 		[]any{like, like, like}
 }
 
