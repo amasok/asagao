@@ -132,6 +132,35 @@ func TestSearchJapanese(t *testing.T) {
 	}
 }
 
+// System stories are not shown as comments, so search does not match them (#229).
+func TestSearchSkipsSystemStories(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	must(t, s.ReplaceStories(ctx, "t1", []asana.Story{
+		{GID: "sys1", Type: "system", Text: "test added this task to Nov plans"},
+		{GID: "sys2", Type: "system", Text: "test changed the due date to Nov 20 ZZ"},
+		{GID: "c1", Type: "comment", Text: "コメントの合言葉 QQ"},
+	}, time.Now()))
+	for _, tc := range []struct {
+		query string
+		want  []string
+	}{
+		{"added", []string{}}, // FTS (3+ chars)
+		{"Nov", []string{}},
+		{"ZZ", []string{}}, // LIKE (under 3 chars)
+		{"合言葉", []string{"t1"}},
+		{"QQ", []string{"t1"}},
+	} {
+		got, err := s.ListTasks(ctx, TaskFilter{Query: tc.query})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !equal(gids(got), tc.want) {
+			t.Errorf("%q: got %v, want %v", tc.query, gids(got), tc.want)
+		}
+	}
+}
+
 func TestSearchIndexFollowsUpdates(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
