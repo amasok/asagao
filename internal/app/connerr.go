@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/url"
+	"strings"
 
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/i18n"
@@ -32,11 +33,16 @@ func (e *unreachableError) Localize(l i18n.Lang) string {
 func (e *unreachableError) Unwrap() error { return e.err }
 
 // shortenUnreachable makes err short when it is a request that did not reach the service
-// (a *url.Error in its chain); any other error, and one the caller stopped (canceled),
-// stays as it is. Out of time is said "timeout".
+// (a *url.Error in its chain); any other error, one the caller stopped (canceled), and one
+// that was never sent (no token, the login replaced, the limiter: RequestNotSent, which
+// the client also wraps in a *url.Error) stays as it is. Out of time is said "timeout".
 func shortenUnreachable(p gid.Place, err error) error {
 	var ue *url.Error
 	if !errors.As(err, &ue) || errors.Is(err, context.Canceled) {
+		return err
+	}
+	var notSent interface{ RequestNotSent() bool }
+	if errors.As(err, &notSent) && notSent.RequestNotSent() {
 		return err
 	}
 	return &unreachableError{place: p, reason: unreachableReason(ue), err: err}
@@ -65,7 +71,7 @@ func unreachableReason(ue *url.Error) string {
 			reason = e.Error()
 		}
 	}
-	reason = termsafe.String(reason)
+	reason = strings.Join(strings.Fields(termsafe.String(reason)), " ") // on one line
 	if r := []rune(reason); len(r) > maxReasonRunes {
 		reason = string(r[:maxReasonRunes]) + "…"
 	}

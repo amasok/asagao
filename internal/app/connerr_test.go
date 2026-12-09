@@ -68,6 +68,20 @@ func TestConnectRefusedIsShort(t *testing.T) {
 	}
 }
 
+type notSentErr struct{}
+
+func (notSentErr) Error() string        { return "another login replaced this one" }
+func (notSentErr) RequestNotSent() bool { return true }
+
+// A request never sent (no token, the login replaced, the limiter), which the HTTP client
+// also wraps in a *url.Error, is not said "Cannot reach": the login is the problem.
+func TestNotSentIsNotUnreachable(t *testing.T) {
+	err := &url.Error{Op: "Get", URL: "https://app.asana.com/api/1.0/users/me", Err: fmt.Errorf("token: %w", notSentErr{})}
+	if got := shortenUnreachable(gid.PlaceAsana, err); got != error(err) {
+		t.Errorf("not sent: %v", got)
+	}
+}
+
 // What is not a request that failed to reach, and a request the caller canceled, stays as
 // it was; the reason is kept short and without control characters.
 func TestShortenUnreachableKeeps(t *testing.T) {
