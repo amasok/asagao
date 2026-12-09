@@ -985,9 +985,9 @@ func (m *Model) renderDetailFields(b *strings.Builder, d *readmodel.TaskDetail, 
 	}
 	field(itemDue, tDetailDue.In(l), longDue(l, d.DueOn, d.DueAt), none)
 	if m.detail.startOffered {
-		field(itemStart, tDetailStart.In(l), d.StartOn, none)
+		field(itemStart, tDetailStart.In(l), longDue(l, d.StartOn, ""), none)
 	} else if d.StartOn != "" { // the plan lacks start dates (a recent 402): shown, not offered
-		b.WriteString(m.st.label.Render(padRight(tDetailStart.In(l), labelW)) + " " + d.StartOn + "\n")
+		b.WriteString(m.st.label.Render(padRight(tDetailStart.In(l), labelW)) + " " + longDue(l, d.StartOn, "") + "\n")
 	}
 	for i, ms := range d.Memberships {
 		v := ms.ProjectName
