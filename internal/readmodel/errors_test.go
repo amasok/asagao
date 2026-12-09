@@ -26,6 +26,20 @@ func TestErrorMessages(t *testing.T) {
 	}
 }
 
+// Not found by a name says to check the name, and is still ErrNotFound (#236).
+func TestNoSuchNameIsNotFound(t *testing.T) {
+	wrapped := fmt.Errorf("section %q: %w", "x", ErrNoSuchName)
+	if !errors.Is(wrapped, ErrNotFound) || errors.Is(ErrNotFound, ErrNoSuchName) {
+		t.Errorf("errors.Is(%v, ErrNotFound) is wrong", wrapped)
+	}
+	if got := i18n.Message(i18n.En, ErrNoSuchName); !strings.Contains(got, "check the name") {
+		t.Errorf("en %q", got)
+	}
+	if got := i18n.Message(i18n.Ja, ErrNoSuchName); !strings.Contains(got, "名前") {
+		t.Errorf("ja %q", got)
+	}
+}
+
 // Not found is written in both languages and says what to do next without naming a CLI
 // command (MCP and the TUI show it too); errors.Is still finds it when wrapped (#211).
 func TestNotFoundInBothLanguages(t *testing.T) {

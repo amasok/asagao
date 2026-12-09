@@ -10,6 +10,16 @@ import (
 // ErrNotFound is returned when a task or project is not in the local store.
 var ErrNotFound = i18n.Errorf(tNotFound)
 
+// ErrNoSuchName is ErrNotFound (errors.Is says so) for a lookup by a name, or by a name or
+// a gid: it says to check the name, not only the gid (#236).
+var ErrNoSuchName error = noSuchName{}
+
+type noSuchName struct{}
+
+func (noSuchName) Error() string               { return tNoSuchName.In(i18n.Default()) }
+func (noSuchName) Localize(l i18n.Lang) string { return tNoSuchName.In(l) }
+func (noSuchName) Is(target error) bool        { return target == ErrNotFound }
+
 // ErrAmbiguous is returned when a project name matches more than one project.
 var ErrAmbiguous = errors.New("ambiguous name")
 

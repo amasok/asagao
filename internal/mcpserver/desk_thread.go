@@ -106,6 +106,11 @@ func (s *Server) getLocalThread(ctx context.Context, _ *mcp.CallToolRequest, in 
 	if err != nil {
 		return nil, GetLocalThreadOutput{}, err
 	}
+	if th.Total == 0 { // no thread: a gid not in the cache either is an error, not an empty thread (#236)
+		if _, err := s.query().GetTask(ctx, in.GID); err != nil {
+			return nil, GetLocalThreadOutput{}, err
+		}
+	}
 	me := s.actor(ctx)
 	out := GetLocalThreadOutput{TaskGID: th.TaskGID, Name: termsafe.String(th.Name), Comments: []LocalCommentOutput{},
 		Total: th.Total, NextOffset: th.Next, Note: tNoteLocalThings.In(s.Lang)}

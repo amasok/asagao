@@ -262,9 +262,10 @@ func (s *Server) getTaskAsIs(ctx context.Context, in GetTaskInput) (*mcp.CallToo
 		return s.getDeskTask(ctx, in)
 	}
 	var out GetTaskOutput
+	var fetchErr error
 	if !in.Offline {
-		if err := s.fetchDetails(ctx, in.GID); err != nil {
-			out.Note = tNoteTaskFromCache.F(s.Lang, i18n.Message(s.Lang, err))
+		if fetchErr = s.fetchDetails(ctx, in.GID); fetchErr != nil {
+			out.Note = tNoteTaskFromCache.F(s.Lang, i18n.Message(s.Lang, fetchErr))
 		}
 	}
 	d, err := s.query().GetTask(ctx, in.GID)
@@ -272,6 +273,9 @@ func (s *Server) getTaskAsIs(ctx context.Context, in GetTaskInput) (*mcp.CallToo
 		if lerr := s.fillLocal(ctx, &out, in.GID); lerr == nil && out.LocalNote != "" {
 			out.Note = addNote(out.Note, tNoteTaskNotInCache.F(s.Lang, in.GID))
 			return nil, out, nil
+		}
+		if fetchErr != nil { // what Asana said (a 404, no login, ...) is the reason, not only the cache (#236)
+			return nil, out, i18n.Errorf(tErrTaskNotFetched, err, fetchErr)
 		}
 	}
 	if err != nil {

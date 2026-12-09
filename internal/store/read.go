@@ -18,6 +18,9 @@ import (
 // ErrNotFound is readmodel.ErrNotFound.
 var ErrNotFound = readmodel.ErrNotFound
 
+// ErrNoSuchName is readmodel.ErrNoSuchName: ErrNotFound for a lookup by a name (#236).
+var ErrNoSuchName = readmodel.ErrNoSuchName
+
 // notFound reports a lookup's error: only a missing row (sql.ErrNoRows) is ErrNotFound;
 // any other error (busy, I/O, a closed store, a cancelled context) is returned as it is,
 // so that it is not shown as "not found" (#54). what names the thing looked up.
@@ -444,7 +447,7 @@ func (s *Store) GetTask(ctx context.Context, gid string) (*TaskDetail, error) {
 		return nil, err
 	}
 	if len(tasks) == 0 {
-		return nil, fmt.Errorf("task %s: %w", gid, ErrNotFound)
+		return nil, fmt.Errorf("task %q: %w", gid, ErrNotFound) // quoted: a space around the gid shows (#236)
 	}
 	d := &TaskDetail{TaskSummary: tasks[0], Subtasks: []TaskSummary{}, Stories: []StoryView{}}
 	if d.Attachments, err = s.taskAttachments(ctx, gid); err != nil {
@@ -624,7 +627,7 @@ func (s *Store) ResolveProject(ctx context.Context, arg string) (string, error) 
 	}
 	switch len(gids) {
 	case 0:
-		return "", fmt.Errorf("project %q: %w", arg, ErrNotFound)
+		return "", fmt.Errorf("project %q: %w", arg, ErrNoSuchName)
 	case 1:
 		return gids[0], nil
 	}
@@ -649,16 +652,34 @@ func (s *Store) projectsNamed(ctx context.Context, name string) ([]string, error
 	return gids, rows.Err()
 }
 
-// ResolveSection finds a section of a project by gid or exact name.
+// ResolveSection finds a section of a project by gid or exact name. When none matches,
+// the error names the project's sections (#236).
 func (s *Store) ResolveSection(ctx context.Context, projectGID, arg string) (string, error) {
 	var gid string
 	err := s.db.QueryRowContext(ctx, "SELECT gid FROM sections WHERE project_gid = ? AND (gid = ? OR name = ?) LIMIT 1",
 		projectGID, arg, arg).Scan(&gid)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", fmt.Errorf("section %q: %w", arg, ErrNotFound)
+	if !errors.Is(err, sql.ErrNoRows) {
+		return gid, err
 	}
-	return gid, err
+	secs, err := s.ProjectSections(ctx, projectGID)
+	if err != nil {
+		return "", err
+	}
+	if len(secs) == 0 {
+		return "", i18n.Errorf(tSectionNone, arg, ErrNoSuchName)
+	}
+	names := make([]string, 0, min(len(secs), maxNamesListed))
+	for _, sec := range secs[:min(len(secs), maxNamesListed)] {
+		names = append(names, fmt.Sprintf("%q", sec.Name))
+	}
+	if len(secs) > maxNamesListed {
+		names = append(names, "…")
+	}
+	return "", i18n.Errorf(tSectionNotFound, arg, strings.Join(names, ", "), ErrNoSuchName)
 }
+
+// maxNamesListed is how many names an error lists at most (the rest is "…").
+const maxNamesListed = 30
 
 // ResolveMove finds the project and section for moving a task. project may be empty when the
 // task is in exactly one project; section is a gid or exact name.
@@ -765,7 +786,7 @@ func (s *Store) ResolveUser(ctx context.Context, arg string) (string, error) {
 	case len(gids) == 0 && isGID(arg):
 		return arg, nil
 	case len(gids) == 0:
-		return "", fmt.Errorf("user %q: %w", arg, ErrNotFound)
+		return "", fmt.Errorf("user %q: %w", arg, ErrNoSuchName)
 	case len(gids) == 1:
 		return gids[0], nil
 	}

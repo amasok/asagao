@@ -235,7 +235,7 @@ type CreateTaskInput struct {
 	DueOn    string   `json:"due_on,omitempty" jsonschema:"due date (YYYY-MM-DD, today, tomorrow, +7d)"`
 	StartOn  string   `json:"start_on,omitempty" jsonschema:"start date (YYYY-MM-DD, today, +7d); needs due_on and must not be after it (paid plans)"`
 	Assignee string   `json:"assignee,omitempty" jsonschema:"\"me\", \"none\", a user gid or name (default: me when no project)"`
-	Notes    string   `json:"notes,omitempty" jsonschema:"description in Markdown (headings, **bold**, lists, links); converted to Asana rich text"`
+	Notes    string   `json:"notes,omitempty" jsonschema:"description in Markdown (headings, **bold**, lists, links); converted to Asana rich text. Mention someone with [@Name](asana:user:<gid>) (the gid from list_users); a bare @name is plain text"`
 	Tags     []string `json:"tags,omitempty" jsonschema:"tag names (created if they do not exist) or gids"`
 	// LocalOnly creates a local-only (desk:) task (Issue #99).
 	LocalOnly bool `json:"local_only,omitempty" jsonschema:"create a local-only task, kept on this computer and never sent to Asana (for your own notes): project is then a local-only project (looked for first), or an Asana project by its gid or whole name, where the task shows beside the Asana tasks but is never sent (note says where it went); default \"作業メモ\" or \"Work notes\"; assignee and tags are not taken"`
@@ -245,7 +245,7 @@ type UpdateTaskInput struct {
 	GID                string         `json:"gid" jsonschema:"the task's gid (same as gid in get_task)"`
 	Completed          *bool          `json:"completed,omitempty" jsonschema:"true to complete, false to reopen"`
 	Name               *string        `json:"name,omitempty" jsonschema:"new name"`
-	Notes              *string        `json:"notes,omitempty" jsonschema:"new description in Markdown, replacing the old one (keep ![画像](asana:<gid>) lines to keep images)"`
+	Notes              *string        `json:"notes,omitempty" jsonschema:"new description in Markdown, replacing the old one (keep ![画像](asana:<gid>) lines to keep images). Mention someone with [@Name](asana:user:<gid>) (the gid from list_users); a bare @name is plain text"`
 	DueOn              *string        `json:"due_on,omitempty" jsonschema:"new due date (YYYY-MM-DD, today, tomorrow, +7d), or empty string to clear (clear start_on too if the task has one)"`
 	StartOn            *string        `json:"start_on,omitempty" jsonschema:"new start date (YYYY-MM-DD, today, +7d), or empty string to clear; the task needs a due date (now or in due_on) on or after it (paid plans)"`
 	Assignee           *string        `json:"assignee,omitempty" jsonschema:"\"me\", a user gid or name (see list_users), or empty string to unassign"`
@@ -324,14 +324,14 @@ type TagsOutput struct {
 
 type AddCommentInput struct {
 	GID     string  `json:"gid" jsonschema:"the task's gid (same as gid in get_task)"`
-	Text    string  `json:"text" jsonschema:"comment in Markdown (converted to Asana rich text)"`
+	Text    string  `json:"text" jsonschema:"comment in Markdown (converted to Asana rich text). Mention someone with [@Name](asana:user:<gid>) (the gid from list_users); a bare @name is plain text and notifies no one"`
 	DryRun  bool    `json:"dry_run,omitempty" jsonschema:"write nothing: return the task, the comment as it would be sent (html_text and its links) and a confirm token"`
 	Confirm *string `json:"confirm,omitempty" jsonschema:"the confirm token a dry_run returned, with the same arguments: written only while what is sent and the comment now are what the dry run showed. It is a hash, not a proof that the user approved it"`
 }
 
 type UpdateCommentInput struct {
 	GID     string  `json:"gid" jsonschema:"comment gid, from get_task comments; must be my own comment (mine: true)"`
-	Text    string  `json:"text" jsonschema:"the whole new comment in Markdown (converted to Asana rich text)"`
+	Text    string  `json:"text" jsonschema:"the whole new comment in Markdown (converted to Asana rich text). Mention someone with [@Name](asana:user:<gid>) (the gid from list_users); a bare @name is plain text and notifies no one"`
 	DryRun  bool    `json:"dry_run,omitempty" jsonschema:"write nothing: return the task, the comment now and as it would be sent (html_text and its links) and a confirm token"`
 	Confirm *string `json:"confirm,omitempty" jsonschema:"the confirm token a dry_run returned, with the same arguments: written only while what is sent and the comment now are what the dry run showed. It is a hash, not a proof that the user approved it"`
 }

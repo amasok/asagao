@@ -43,6 +43,7 @@ var (
 		"下見: 何も消していません。利用者にタスクとコメントを見せて、答えを待ってください。よければ、同じ gid とこの confirm で delete_comment をもう一度呼んでください",
 		"dry run: nothing was deleted. Show the user the task and the comment, and wait for their answer; if they agree, call delete_comment again with the same gid and this confirm")
 	tNoteUnsafeLinks   = i18n.New(" unsafe_scheme の印のリンクは http・https・mailto 以外 (javascript: など) へ行きます: 利用者に伝えてください。", " A link marked unsafe_scheme goes elsewhere than http, https or mailto (javascript:, say): tell the user.")
+	tNoteBareMention   = i18n.New(" @名前 はただの文字で、誰にもメンションしません。メンションするなら [@名前](asana:user:<gid>) と書いてください (gid は list_users で取れます)。", " An @name is plain text and mentions no one: write [@Name](asana:user:<gid>) to mention someone (the gid from list_users).")
 	tNoteBeforeChanged = i18n.New("送っていません: 下見のあとで Asana の値が変わりました。dry_run からやり直してください", "not sent: the value in Asana changed after the dry run. Call dry_run again")
 )
 

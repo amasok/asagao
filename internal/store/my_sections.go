@@ -85,7 +85,7 @@ func (s *Store) ResolveMySection(ctx context.Context, taskGID, arg string) (stri
 		WHERE t.gid = ? AND (ms.gid = ? OR ms.name = ?) AND ms.name <> '' ORDER BY ms.gid = ? DESC LIMIT 1`,
 		taskGID, strings.TrimSpace(arg), strings.TrimSpace(arg), strings.TrimSpace(arg)).Scan(&gid)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", i18n.Errorf(tMySection, arg, ErrNotFound)
+		return "", i18n.Errorf(tMySection, arg, ErrNoSuchName)
 	}
 	return gid, err
 }

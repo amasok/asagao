@@ -122,6 +122,11 @@ var (
 		"--allow-write %q: append_separator works only with append_custom_fields; allow append_custom_fields too")
 	tErrAllowMissingAlone = i18n.New("--allow-write %q: add_missing_options は custom_fields を許したときだけ使えます。custom_fields も書いてください",
 		"--allow-write %q: add_missing_options works only with custom_fields; allow custom_fields too")
+	// A task neither in the cache nor read from Asana: what Asana said too (#236).
+	tErrTaskNotFetched = i18n.New("%w。Asana からも読めませんでした: %w", "%w; it could not be read from Asana either: %w")
+	// An option an enum field does not have, where options can be added (#236).
+	tErrOptionAddMissing = i18n.New("%w（選択肢に足して設定するなら add_missing_options: true）",
+		"%w (add_missing_options: true adds it to the field's options and sets it)")
 	tErrWriteNotAllowed = i18n.New(
 		"この MCP サーバーでは %s を使えません。起動の引数 --allow-write で許されているのは %s だけです。何も書いていません。この変更が要るなら、利用者に頼んでください。",
 		"%s is not allowed on this server: it was started with --allow-write, which allows %s only. Nothing was written. Ask the user if this change is needed.")

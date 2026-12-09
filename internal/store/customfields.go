@@ -556,7 +556,7 @@ func (s *Store) ResolveCustomField(ctx context.Context, taskGID, arg string) (Cu
 		if len(names) == 0 {
 			return CustomFieldView{}, i18n.Errorf(tFieldNoneOnTask, arg, ErrNotFound)
 		}
-		return CustomFieldView{}, i18n.Errorf(tFieldNotOnTask, arg, strings.Join(names, ", "), ErrNotFound)
+		return CustomFieldView{}, i18n.Errorf(tFieldNotOnTask, arg, strings.Join(names, ", "), ErrNoSuchName)
 	}
 	var names []string
 	for _, f := range partial {
@@ -691,7 +691,7 @@ func (d fieldDef) resolveOption(arg string) (EnumOptionView, error) {
 		}
 		return EnumOptionView{}, i18n.Errorf(tOptionAmbiguous, d.Name, arg, strings.Join(ns, ", "), ErrAmbiguous)
 	}
-	return EnumOptionView{}, i18n.Errorf(tOptionNotFound, d.Name, arg, strings.Join(names, ", "), ErrNotFound)
+	return EnumOptionView{}, i18n.Errorf(tOptionNotFound, d.Name, arg, strings.Join(names, ", "), ErrNoSuchName)
 }
 
 // --- local changes ---
