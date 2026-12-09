@@ -626,6 +626,10 @@ func (m *Model) footerHints() [][2]string {
 		}
 		return append([][2]string{{"j/k", tFootMove.In(l)}, {"enter", enter}, {"/", tFootSearch.In(l)}}, common...)
 	}
+	if m.currentScope().kind == scopeInbox { // notifications, not a task list (#228)
+		return append([][2]string{{"j/k", tFootMove.In(l)}, {"enter", tFootOpen.In(l)},
+			{m.actionKey("inbox_read"), tFootReadUnread.In(l)}, {m.actionKey("inbox_read_all"), tFootAllRead.In(l)}}, common...)
+	}
 	if m.timelineActive() {
 		return append([][2]string{{"j/k", tFootMove.In(l)}, {"l/h", tFootSubtasks.In(l)}, {"[/]", tFootWeek.In(l)}, {"{/}", tFootWidth.In(l)}, {".", tFootToday.In(l)}, {"enter", tFootOpen.In(l)}, {m.markKeys(), tFootMark.In(l)}, {"v", tFootView.In(l)}}, common...)
 	}

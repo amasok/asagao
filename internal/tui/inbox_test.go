@@ -138,3 +138,28 @@ func TestInboxUncachedTaskAndReadOnly(t *testing.T) {
 		t.Fatalf("R should queue the change: %+v", ops)
 	}
 }
+
+// The inbox's footer offers the inbox's keys, not the task list's (#228), and a reminder
+// without a target shows its text instead of ending at the colon.
+func TestInboxFooterAndReminderText(t *testing.T) {
+	h, st := inboxHarness(t, store.InboxState{Status: store.InboxOK})
+	if err := st.ReplaceNotifications(context.Background(), "w2", []asana.Notification{{GID: "n9", CreatedAt: testNow,
+		StoryResourceSubtype: "overdue_tasks_reminder", Story: &asana.Story{Text: "期限切れのタスクが 2 件\nあります"}}}); err != nil {
+		t.Fatal(err)
+	}
+	h.key("h", "j", "l")
+	foot := h.footer()
+	for _, want := range []string{"enter 詳細", "R 既読/未読", "すべて既読"} {
+		if !strings.Contains(foot, want) {
+			t.Errorf("the inbox footer lacks %q:\n%s", want, foot)
+		}
+	}
+	for _, not := range []string{"サブタスク", "x 完了", "a 追加", "e 編集"} {
+		if strings.Contains(foot, not) {
+			t.Errorf("the inbox footer shows the task list's %q:\n%s", not, foot)
+		}
+	}
+	if s := h.screen(); !strings.Contains(s, "期限切れのタスクが 2 件 あります") {
+		t.Errorf("the reminder's text is missing:\n%s", s)
+	}
+}

@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -10,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -180,16 +182,18 @@ func (m *Model) notificationLine(n *readmodel.Notification, w int, selected bool
 		when = t.In(m.deps.Now().Location()).Format("15:04")
 	}
 	what := readmodel.NotificationLabel(m.lang, n.Subtype)
-	who := n.ActorName
-	if what != "" {
-		who += " " + what
-	}
+	who := strings.TrimSpace(n.ActorName + " " + what)
 	if who != "" {
 		who += ": "
 	}
+	// the target and the story's text, as the CLI's inbox shows them (a reminder has no
+	// target: its text is all there is, #228)
 	body := n.TargetName
-	if n.Text != "" && n.Subtype == "comment_added" {
-		body += " — " + n.Text
+	if text := oneline.String(n.Text); text != "" {
+		if body != "" {
+			body += " — "
+		}
+		body += text
 	}
 	timeW := 5
 	nameW := max(4, w-ansi.StringWidth(mark)-1-timeW)
