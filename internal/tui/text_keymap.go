@@ -200,4 +200,6 @@ var (
 	tFootAskAgain     = i18n.New("もう一度聞く", "ask again")
 	tFootPut          = i18n.New("置く", "put")
 	tFootDontPut      = i18n.New("置かない", "don't put")
+	tFootReadUnread   = i18n.New("既読/未読", "read/unread")
+	tFootAllRead      = i18n.New("すべて既読", "all read")
 )
