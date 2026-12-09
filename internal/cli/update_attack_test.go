@@ -15,18 +15,18 @@ func TestTaskUpdateCommandsErrorWording(t *testing.T) {
 	_, errAp := task.ParseApprovalStatus("maybe")
 	for _, tc := range []struct {
 		args []string
-		want string
+		want func() string // in the language the command was run in (read after it)
 		not  []string
 	}{
-		{[]string{"task", "type", "t1", "bug"}, errSub.Error(), []string{"resource_subtype"}},
-		{[]string{"task", "approve", "t1", "maybe"}, errAp.Error(), []string{"approval_status"}},
-		{[]string{"task", "assign", "t1", "誰か"}, `user "誰か"`, []string{"assignee:"}},
+		{[]string{"task", "type", "t1", "bug"}, errSub.Error, []string{"resource_subtype"}},
+		{[]string{"task", "approve", "t1", "maybe"}, errAp.Error, []string{"approval_status"}},
+		{[]string{"task", "assign", "t1", "誰か"}, func() string { return `user "誰か"` }, []string{"assignee:"}},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
 			path := writeCLIEnv(t)
 			_, err := runCLI(t, tc.args...)
-			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("err = %v, want %q", err, tc.want)
+			if want := tc.want(); err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("err = %v, want %q", err, want)
 			}
 			for _, n := range tc.not {
 				if strings.Contains(err.Error(), n) {

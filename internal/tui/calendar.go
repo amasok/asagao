@@ -208,7 +208,9 @@ func (m *Model) renderCalendar(w, h int) string {
 		head = append(head, s)
 	}
 	lines = append(lines, strings.Join(head, m.st.dim.Render("│")))
-	rule := m.st.dim.Render(strings.Repeat("─", gridW))
+	// the rule reaches the right edge as the last column does (its cells are padded to the
+	// pane's width), not only the grid's 7 columns (#230)
+	rule := m.st.dim.Render(strings.Repeat("─", max(gridW, inner)))
 	for wk := range weeks {
 		lines = append(lines, rule)
 		cells := make([][]string, 7)

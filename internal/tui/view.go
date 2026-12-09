@@ -715,7 +715,25 @@ func (m *Model) listLines(w, h int) []string {
 		}
 		lines = append(lines, m.taskLine(r.task, r.depth, w, today, i == m.list.cursor))
 	}
+	if m.listOnlyHeaders() { // a project's sections without a task: why, under them (#230)
+		lines = append(append(lines, ""), m.emptyListLines()...)
+		lines = lines[:min(len(lines), max(h, 0))]
+	}
 	return lines
+}
+
+// listOnlyHeaders reports whether the list has rows but they are all headers (a project's
+// sections, folded or not), so it is empty of tasks as an empty list is (emptyListLines).
+func (m *Model) listOnlyHeaders() bool {
+	if len(m.list.all) == 0 {
+		return false
+	}
+	for _, r := range m.list.all {
+		if r.task != nil || r.act != nil || r.anchor != nil || r.note || r.notif != nil {
+			return false
+		}
+	}
+	return true
 }
 
 func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, selected bool) string {
@@ -985,9 +1003,9 @@ func (m *Model) renderDetailFields(b *strings.Builder, d *readmodel.TaskDetail, 
 	}
 	field(itemDue, tDetailDue.In(l), longDue(l, d.DueOn, d.DueAt), none)
 	if m.detail.startOffered {
-		field(itemStart, tDetailStart.In(l), d.StartOn, none)
+		field(itemStart, tDetailStart.In(l), longDue(l, d.StartOn, ""), none)
 	} else if d.StartOn != "" { // the plan lacks start dates (a recent 402): shown, not offered
-		b.WriteString(m.st.label.Render(padRight(tDetailStart.In(l), labelW)) + " " + d.StartOn + "\n")
+		b.WriteString(m.st.label.Render(padRight(tDetailStart.In(l), labelW)) + " " + longDue(l, d.StartOn, "") + "\n")
 	}
 	for i, ms := range d.Memberships {
 		v := ms.ProjectName

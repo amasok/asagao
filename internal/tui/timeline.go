@@ -252,6 +252,9 @@ func (m *Model) renderTimeline(w, h int) string {
 		}
 		lines = append(lines, line)
 	}
+	if m.listOnlyHeaders() { // sections without a task: why, under them (#230)
+		lines = append(append(lines, ""), m.emptyListLines()...)
+	}
 	return m.pane(title, lines, w, h, focused)
 }
 

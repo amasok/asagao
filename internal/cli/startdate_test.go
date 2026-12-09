@@ -23,8 +23,16 @@ func TestTaskStartCommand(t *testing.T) {
 	if len(ops) != 1 || ops[0].Kind != store.OpUpdateTask || ops[0].Payload["start_on"] != "2026-12-01" || ops[0].Payload["due_on"] != "2026-12-10" {
 		t.Fatalf("ops = %+v", ops)
 	}
-	if out, _ := runCLI(t, "task", "show", "t1"); !strings.Contains(out, "2026-12-01") {
-		t.Errorf("task show lacks the start date:\n%s", out)
+	// task show writes the start date as the due date: "12/01(火)" (#230).
+	out, _ = runCLI(t, "task", "show", "t1")
+	var startRow string
+	for line := range strings.SplitSeq(out, "\n") {
+		if strings.Contains(line, "開始日") {
+			startRow = line
+		}
+	}
+	if !strings.Contains(startRow, "12/01(火)") || strings.Contains(startRow, "2026-12-01") {
+		t.Errorf("task show's start date %q:\n%s", startRow, out)
 	}
 	// Clearing the due date alone is refused while the start date is there.
 	if out, err := runCLI(t, "task", "start", "t1", "2026-12-01", "--due", ""); err == nil || !strings.Contains(err.Error(), "期日だけを消す") {

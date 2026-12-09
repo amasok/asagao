@@ -151,14 +151,10 @@ func yesErrorN(what i18n.Text, n int, hint i18n.Text, args ...any) error {
 	return &hintError{err: i18n.ErrorfN(what, n, args...), sep: sepYes, hint: hint}
 }
 
-// rootArgs refuses any argument of the root, with cobra's words (`unknown command "x" for
-// "asagao"`), and the hint where the help is in the JSON.
+// rootArgs refuses any argument of the root as the groups do (unknownSubcommand): cobra's
+// words (`unknown command "x" for "asagao"`), the names like it, and where the help is.
 func (a *app) rootArgs(cmd *cobra.Command, args []string) error {
-	if err := cobra.NoArgs(cmd, args); err != nil {
-		a.decideErrorLang(cmd)
-		return usageHint(err, cmd)
-	}
-	return nil
+	return a.unknownSubcommand(cmd, args)
 }
 
 // usageHint gives err the hint where cmd's help is, in the JSON alone: the text stays the
