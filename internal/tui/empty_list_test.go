@@ -107,6 +107,32 @@ func TestEmptyListOnScreen(t *testing.T) {
 	}
 }
 
+// #230: a project whose sections hold no task under "Completed" says why, under the
+// sections, in the list and in the timeline.
+func TestEmptySectionsSayWhy(t *testing.T) {
+	h := newHarness(t, 140, 30)
+	h.key("h", "j", "j", "j", "enter") // 新居プロジェクト: its sections 家具, 手続き
+	h.m.list.filter = filterCompleted
+	h.run(h.m.loadTasks())
+	if len(h.m.list.rows) == 0 || !h.m.listOnlyHeaders() {
+		t.Fatalf("not sections without a task: %d rows", len(h.m.list.rows))
+	}
+	const why = "「完了済み」だけを表示しています (f で変更)"
+	if s := h.screen(); !strings.Contains(s, "▾ 家具") || !strings.Contains(s, why) {
+		t.Fatalf("list:\n%s", s)
+	}
+	h.m.mode = viewTimeline
+	if s := h.screen(); !h.m.timelineActive() || !strings.Contains(s, why) {
+		t.Fatalf("timeline:\n%s", s)
+	}
+	h.m.mode = viewList
+	h.m.list.filter = filterOpen
+	h.run(h.m.loadTasks())
+	if h.m.listOnlyHeaders() || strings.Contains(h.screen(), "該当するタスクはありません") {
+		t.Errorf("the reason with tasks listed:\n%s", h.screen())
+	}
+}
+
 // The keys are the ones bound ([keys]), and "add" is not offered where a task cannot be
 // added; the inbox says only that nothing is there.
 func TestEmptyListKeysFollowBindingsAndPlace(t *testing.T) {

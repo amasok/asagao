@@ -715,7 +715,25 @@ func (m *Model) listLines(w, h int) []string {
 		}
 		lines = append(lines, m.taskLine(r.task, r.depth, w, today, i == m.list.cursor))
 	}
+	if m.listOnlyHeaders() { // a project's sections without a task: why, under them (#230)
+		lines = append(append(lines, ""), m.emptyListLines()...)
+		lines = lines[:min(len(lines), max(h, 0))]
+	}
 	return lines
+}
+
+// listOnlyHeaders reports whether the list has rows but they are all headers (a project's
+// sections, folded or not), so it is empty of tasks as an empty list is (emptyListLines).
+func (m *Model) listOnlyHeaders() bool {
+	if len(m.list.all) == 0 {
+		return false
+	}
+	for _, r := range m.list.all {
+		if r.task != nil || r.act != nil || r.anchor != nil || r.note || r.notif != nil {
+			return false
+		}
+	}
+	return true
 }
 
 func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, selected bool) string {
