@@ -53,9 +53,11 @@ var (
 	tGroupOther      = i18n.New("その他", "Other")
 	tGroupNone       = i18n.New("未設定", "Not set")
 	tGroupUnassigned = i18n.New("未割り当て", "Unassigned")
-	tGroupUnusable   = i18n.New("（使えない選択肢）", "(options no longer offered)")
-	tGroupMissing    = i18n.New("⌂ セクションが見つかりません", "⌂ Section not found")
-	tGroupMissingWas = i18n.New("⌂ セクションが見つかりません（元: %s）", "⌂ Section not found (was: %s)")
+	// Issue #231: a free plan cannot read the project's custom field settings (402)
+	tGroupByPlanFields = i18n.New("%q でグループ分けできません。無料プランでは、プロジェクトのフィールド設定を読めないためです。%q か %q から選んでください", "cannot group by %q: a free plan cannot read the project's custom field settings; choose %q or %q")
+	tGroupUnusable     = i18n.New("（使えない選択肢）", "(options no longer offered)")
+	tGroupMissing      = i18n.New("⌂ セクションが見つかりません", "⌂ Section not found")
+	tGroupMissingWas   = i18n.New("⌂ セクションが見つかりません（元: %s）", "⌂ Section not found (was: %s)")
 
 	// a commit's comment (gitlink.go), written into Asana
 	tGitCompleted = i18n.New("コミット %s で完了にしました:\n\n", "Completed by commit %s:\n\n")

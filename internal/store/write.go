@@ -586,6 +586,7 @@ func (s *Store) DeleteGoneTasks(ctx context.Context, gids []string) (int64, erro
 var projectKeys = []struct{ prefix, isProject string }{
 	{keyCustomFields, "1"},
 	{keyCustomTypes, "1"},
+	{keyCustomFieldsRefused, "1"},
 	{keyEvents, "1"},
 	{keyProjectTasks, "1"},
 	{keyTaskOrder, "1"},

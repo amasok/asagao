@@ -308,3 +308,25 @@ func TestWithDotKeepsStyle(t *testing.T) {
 		t.Fatal("no color: the text is styled as a whole")
 	}
 }
+
+// Issue #231: after a 402 to the project's field settings, the chooser says why it offers
+// no field; without one it says nothing of the plan.
+func TestGroupByChooserPlanRefused(t *testing.T) {
+	for _, refused := range []bool{true, false} {
+		st, ctx := fixtureStore(t), context.Background()
+		if err := st.ReplaceProjectCustomFields(ctx, "p1", nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.SetProjectCustomFieldsRefused(ctx, "p1", refused); err != nil {
+			t.Fatal(err)
+		}
+		h := projectHarness(t, st, nil)
+		h.key("|")
+		if h.m.picker == nil || h.m.picker.kind != pickGroupBy {
+			t.Fatalf("| should open the chooser, status %q", h.m.status)
+		}
+		if got := strings.Contains(h.m.status, "無料プラン"); got != refused {
+			t.Fatalf("refused %v: status %q", refused, h.m.status)
+		}
+	}
+}

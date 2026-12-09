@@ -177,6 +177,7 @@ type PushStore interface {
 	SetInboxWriteForbidden(ctx context.Context, forbidden bool) error
 	SetPendingSectionOrders(ctx context.Context, projectGID string, value string) error
 	SetProjectCustomFieldsFetchedAt(ctx context.Context, projectGID string, at time.Time) error
+	SetProjectCustomFieldsRefused(ctx context.Context, projectGID string, refused bool) error
 	SetProjectFieldsLocked(ctx context.Context, projectGID string, at time.Time) error
 	SetSectionTaskOrder(ctx context.Context, sectionGID string, gids []string) error
 	SetSectionsExisting(ctx context.Context, id int64, existing []string) error
@@ -271,6 +272,7 @@ type PullStore interface {
 	SetPendingSectionOrders(ctx context.Context, projectGID string, value string) error
 	SetPendingSubtaskOrders(ctx context.Context, value string) error
 	SetProjectCustomFieldsFetchedAt(ctx context.Context, projectGID string, at time.Time) error
+	SetProjectCustomFieldsRefused(ctx context.Context, projectGID string, refused bool) error
 	SetProjectCustomTypesFetchedAt(ctx context.Context, projectGID string, at time.Time) error
 	SetProjectTaskOrder(ctx context.Context, projectGID string, gids []string) error
 	SetProjectTaskState(ctx context.Context, projectGID string, state string) error

@@ -302,7 +302,9 @@ func (s *Puller) run(ctx context.Context, forceFull bool) (Result, error) {
 
 // syncCustomFields fetches a project's custom fields (with their choices) on a full sync,
 // or if they were never fetched. A workspace without custom fields (Asana answers e.g. 402
-// on a free plan) simply has none; any other failure is retried on the next sync.
+// on a free plan) simply has none; a 402 is recorded for the project, so the entry points
+// say that the plan cannot read them rather than that there are none (Issue #231). Any
+// other failure is retried on the next sync.
 func (s *Puller) syncCustomFields(ctx context.Context, projectGID string, full bool) error {
 	if !full {
 		if last, err := s.Store.ProjectCustomFieldsFetchedAt(ctx, projectGID); err != nil || last != "" {
@@ -310,17 +312,21 @@ func (s *Puller) syncCustomFields(ctx context.Context, projectGID string, full b
 		}
 	}
 	settings, err := s.API.CustomFieldSettings(ctx, projectGID)
+	refused := model.IsPaymentRequired(err)
 	switch {
 	case err == nil:
 		if err := s.Store.ReplaceProjectCustomFields(ctx, projectGID, settings); err != nil {
 			return err
 		}
-	case model.IsPaymentRequired(err) || isForbidden(err): // not available on this plan: no custom fields
+	case refused || isForbidden(err): // not available on this plan: no custom fields
 		if err := s.Store.ReplaceProjectCustomFields(ctx, projectGID, nil); err != nil {
 			return err
 		}
 	default:
 		return nil // e.g. an expired token or a 5xx: keep what is cached, try again next time
+	}
+	if err := s.Store.SetProjectCustomFieldsRefused(ctx, projectGID, refused); err != nil {
+		return err
 	}
 	return s.Store.SetProjectCustomFieldsFetchedAt(ctx, projectGID, s.clock())
 }
