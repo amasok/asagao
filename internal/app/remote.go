@@ -352,6 +352,7 @@ func (r *Remote) done(h *heldPort, err error) error {
 }
 
 // placeErr wraps err with its place (nil stays nil; one wrapped already stays as it is).
+// A request that did not reach the service is said shortly (shortenUnreachable, #230).
 func placeErr(p gid.Place, err error) error {
 	if err == nil {
 		return nil
@@ -360,7 +361,7 @@ func placeErr(p gid.Place, err error) error {
 	if errors.As(err, &pe) {
 		return err
 	}
-	return &readmodel.PlaceError{Place: p, Err: err}
+	return &readmodel.PlaceError{Place: p, Err: shortenUnreachable(p, err)}
 }
 
 // Sync syncs the places into the cache as o asks: Asana, then GitHub when it is in use
