@@ -304,11 +304,19 @@ func (s *Puller) run(ctx context.Context, forceFull bool) (Result, error) {
 // or if they were never fetched. A workspace without custom fields (Asana answers e.g. 402
 // on a free plan) simply has none; a 402 is recorded for the project, so the entry points
 // say that the plan cannot read them rather than that there are none (Issue #231). Any
-// other failure is retried on the next sync.
+// other failure is retried on the next sync. A store synced before that shows no fields
+// without knowing why; any sync fetches them once more to learn it (Issue #238).
 func (s *Puller) syncCustomFields(ctx context.Context, projectGID string, full bool) error {
 	if !full {
-		if last, err := s.Store.ProjectCustomFieldsFetchedAt(ctx, projectGID); err != nil || last != "" {
+		last, err := s.Store.ProjectCustomFieldsFetchedAt(ctx, projectGID)
+		if err != nil {
 			return err
+		}
+		if last != "" {
+			unknown, err := s.Store.ProjectCustomFieldsRefusalUnknown(ctx, projectGID)
+			if err != nil || !unknown {
+				return err
+			}
 		}
 	}
 	settings, err := s.API.CustomFieldSettings(ctx, projectGID)
