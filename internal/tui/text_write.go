@@ -247,6 +247,7 @@ var (
 	tGroupSection      = i18n.New("セクション", "Section")
 	tGroupAssignee     = i18n.New("担当者", "Assignee")
 	tGroupReadOnlyHint = i18n.New("読み取り専用のため選べません", "read only: not choosable")
+	tGroupFieldsPlan   = i18n.New("無料プランでは、プロジェクトのフィールド設定を読めないため、フィールドでは分けられません", "A free plan cannot read the project's custom field settings, so tasks cannot be grouped by a field")
 	tGroupReadOnly     = i18n.New("「%s」は読み取り専用なので、グループ分けには使えません", "\"%s\" is read only, so it cannot group")
 	tGroupSet          = i18n.New("「%s」でグループ分けします", "Grouped by \"%s\"")
 	tGroupNone         = i18n.New("グループに分けずに出します", "Not grouped")

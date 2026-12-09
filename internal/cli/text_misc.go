@@ -90,6 +90,8 @@ var (
 	tFieldImportant     = i18n.New("[重要]", "[important]")
 	tFieldUnsent        = i18n.New("[未送信]", "[unsent]")
 	tFieldNone          = i18n.New("カスタムフィールドはありません（--all でワークスペースのフィールドも表示）", "No custom fields (--all shows the workspace's fields too)")
+	tFieldNoneAll       = i18n.New("カスタムフィールドはありません", "No custom fields")
+	tFieldNonePlan      = i18n.New("無料プランでは、プロジェクトのフィールド設定を読めません（Asana が 402 を返しました）", "A free plan cannot read the project's custom field settings (Asana answered 402)")
 )
 
 // inbox.go, searches.go, context.go

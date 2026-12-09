@@ -127,6 +127,7 @@ func withDot(style lipgloss.Style, text, c string) string {
 type groupFieldsMsg struct {
 	project string
 	fields  []readmodel.GroupField
+	refused bool // Asana answered 402 to the project's field settings (Issue #231)
 	current grouping
 	err     error
 }
@@ -157,7 +158,11 @@ func (m *Model) openGroupByPicker() tea.Cmd {
 	}
 	return func() tea.Msg {
 		fields, err := st.Query().ProjectGroupFields(m.ctx, project)
-		return groupFieldsMsg{project: project, fields: fields, current: resolveGrouping(m.ctx, st, project), err: err}
+		var refused bool
+		if err == nil && len(fields) == 0 {
+			refused, err = st.Query().ProjectCustomFieldsRefused(m.ctx, project)
+		}
+		return groupFieldsMsg{project: project, fields: fields, refused: refused, current: resolveGrouping(m.ctx, st, project), err: err}
 	}
 }
 
@@ -204,6 +209,9 @@ func (m *Model) showGroupByPicker(msg groupFieldsMsg) {
 	}
 	assignee := tGroupAssignee.In(m.lang)
 	add(pickerItem{label: assignee, value: grouping{Kind: groupAssignee}.Stored(), name: assignee})
+	if msg.refused { // why no field is offered: not that the project has none
+		m.status = tGroupFieldsPlan.In(m.lang)
+	}
 	m.picker = p
 }
 

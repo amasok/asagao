@@ -151,6 +151,7 @@ func (s *Pusher) pushFieldSetting(ctx context.Context, op outbox.Op, p outbox.Fi
 	}
 	if err == nil { // else fetched on a later sync
 		if err := s.Store.ReplaceProjectCustomFields(ctx, project, settings); err == nil {
+			_ = s.Store.SetProjectCustomFieldsRefused(ctx, project, false)
 			_ = s.Store.SetProjectCustomFieldsFetchedAt(ctx, project, s.clock())
 		}
 	}

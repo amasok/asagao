@@ -19,6 +19,7 @@ const (
 	keyPlanUnavailable       = "plan_unavailable:"
 	keyCustomFields          = "custom_fields:"
 	keyCustomTypes           = "custom_types:"
+	keyCustomFieldsRefused   = "custom_fields_402:"
 	keyUserTaskList          = "user_task_list:"
 	keyWorkspaceCustomFields = "workspace_custom_fields:"
 	keyFieldOptionsLocked    = "field_options_locked:"
@@ -186,6 +187,24 @@ func (s *Store) ProjectCustomFieldsFetchedAt(ctx context.Context, projectGID str
 
 func (s *Store) SetProjectCustomFieldsFetchedAt(ctx context.Context, projectGID string, at time.Time) error {
 	return s.setSyncTime(ctx, keyCustomFields+projectGID, at)
+}
+
+// ProjectCustomFieldsRefused reports whether Asana answered the last fetch of the
+// project's custom field settings with 402 (a free plan cannot read them, Issue #231),
+// so the entry points can say why the project shows no fields.
+func (s *Store) ProjectCustomFieldsRefused(ctx context.Context, projectGID string) (bool, error) {
+	v, err := s.SyncState(ctx, keyCustomFieldsRefused+projectGID)
+	return v != "", err
+}
+
+// SetProjectCustomFieldsRefused records (refused) or forgets that Asana answered the
+// fetch of the project's custom field settings with 402.
+func (s *Store) SetProjectCustomFieldsRefused(ctx context.Context, projectGID string, refused bool) error {
+	v := ""
+	if refused {
+		v = "1"
+	}
+	return s.SetSyncState(ctx, keyCustomFieldsRefused+projectGID, v)
 }
 
 func (s *Store) ProjectCustomTypesFetchedAt(ctx context.Context, projectGID string) (string, error) {

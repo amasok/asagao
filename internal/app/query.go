@@ -68,6 +68,9 @@ type QueryStore interface {
 	CountUnfetchedProjects(ctx context.Context, memberOnly bool) (int, error)
 	ProjectFields(ctx context.Context, projectGID string) ([]readmodel.ProjectFieldView, error)
 	ProjectGroupFields(ctx context.Context, projectGID string) ([]readmodel.GroupField, error)
+	// ProjectCustomFieldsRefused: Asana answered the fetch of the project's custom field
+	// settings with 402 (a free plan cannot read them, Issue #231).
+	ProjectCustomFieldsRefused(ctx context.Context, projectGID string) (bool, error)
 	ProjectCustomFields(ctx context.Context, projectGID string) ([]readmodel.CustomFieldView, error)
 	ProjectSections(ctx context.Context, projectGID string) ([]readmodel.SectionView, error)
 
