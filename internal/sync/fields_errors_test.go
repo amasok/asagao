@@ -182,6 +182,38 @@ func TestCustomFieldSettingsFailures(t *testing.T) {
 	}
 }
 
+// Issue #231: a 402 to the field settings is recorded for the project (so the entry
+// points can say why it shows no fields); a 403 is not, and a later fetch that succeeds
+// forgets it.
+func TestCustomFieldSettingsRefusalRecorded(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		status  int
+		refused bool
+	}{
+		{http.StatusPaymentRequired, true},
+		{http.StatusForbidden, false},
+	} {
+		t.Run(fmt.Sprint(tc.status), func(t *testing.T) {
+			fs, s, st := setupFieldPush(t)
+			fs.settings = tc.status
+			if err := s.Puller().syncCustomFields(ctx, "p1", true); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := st.ProjectCustomFieldsRefused(ctx, "p1"); err != nil || got != tc.refused {
+				t.Fatalf("refused = %v %v, want %v", got, err, tc.refused)
+			}
+			fs.settings = 0
+			if err := s.Puller().syncCustomFields(ctx, "p1", true); err != nil {
+				t.Fatal(err)
+			}
+			if got, _ := st.ProjectCustomFieldsRefused(ctx, "p1"); got {
+				t.Fatal("a fetch that succeeds should forget the 402")
+			}
+		})
+	}
+}
+
 // Dependencies: no plan (402) and a refused link (400, e.g. a cycle or over 30) fail
 // that entry with Asana's reason and do not hold back the other changes; a 5xx keeps it
 // and it is sent once later.

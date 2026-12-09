@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 // projectFieldsCmd lists a project's custom fields, and adds a field of the workspace to
@@ -53,9 +54,12 @@ func (a *app) projectFieldsCmd() *cobra.Command {
 				msg := tFieldDone.F(a.lang, strings.Join(done, tListComma.In(a.lang)))
 				return a.reportWrite(cmd, st, writeResult{}, msg)
 			}
-			_, fields, err := pf.List(ctx, args[0], all)
+			gid, fields, err := pf.List(ctx, args[0], all)
 			if err != nil {
 				return err
+			}
+			if fields == nil {
+				fields = []readmodel.ProjectFieldView{} // --json: [] rather than null
 			}
 			if a.json {
 				return a.printJSON(fields)
@@ -77,7 +81,18 @@ func (a *app) projectFieldsCmd() *cobra.Command {
 				fmt.Fprintln(out, line)
 			}
 			if len(fields) == 0 {
-				fmt.Fprintln(out, tFieldNone.In(a.lang))
+				refused, err := st.App.Query().ProjectCustomFieldsRefused(ctx, gid)
+				if err != nil {
+					return err
+				}
+				switch {
+				case refused: // Asana answered 402: the plan cannot read them (Issue #231)
+					fmt.Fprintln(out, tFieldNonePlan.In(a.lang))
+				case all:
+					fmt.Fprintln(out, tFieldNoneAll.In(a.lang))
+				default:
+					fmt.Fprintln(out, tFieldNone.In(a.lang))
+				}
 			}
 			return nil
 		},

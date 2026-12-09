@@ -150,7 +150,17 @@ func (q Query) GroupBy(ctx context.Context, project, arg string) (Grouping, erro
 	if err != nil {
 		return Grouping{}, err
 	}
-	return ParseGroupBy(arg, fields)
+	g, err := ParseGroupBy(arg, fields)
+	if err != nil && len(fields) == 0 {
+		// The project shows no fields because Asana refused to give them (402), not
+		// because it has none or the field is of another type (Issue #231).
+		if refused, rerr := q.ProjectCustomFieldsRefused(ctx, project); rerr != nil {
+			return Grouping{}, rerr
+		} else if refused {
+			return Grouping{}, i18n.Errorf(tGroupByPlanFields, arg, GroupBySectionName, GroupByAssigneeName)
+		}
+	}
+	return g, err
 }
 
 // TaskGroup is a group of a project's tasks: a header in a list, a column on the board.

@@ -310,6 +310,10 @@ func (f *fakeQueryStore) ProjectCustomFields(_ context.Context, gid string) ([]r
 	f.rec("ProjectCustomFields", gid)
 	return nil, f.err
 }
+func (f *fakeQueryStore) ProjectCustomFieldsRefused(_ context.Context, gid string) (bool, error) {
+	f.rec("ProjectCustomFieldsRefused", gid)
+	return false, f.err
+}
 func (f *fakeQueryStore) ProjectGroupFields(_ context.Context, gid string) ([]readmodel.GroupField, error) {
 	f.rec("ProjectGroupFields", gid)
 	return nil, f.err
