@@ -1,0 +1,557 @@
+<!-- GENERATED from openspec/specs/ by gen_spec_index.py. Do not edit by hand. -->
+
+# 現在仕様インデックス
+
+正は `openspec/specs/`。ここは「今どうなってるか」を一望するための目次。
+
+| 領域 | 概要 | 要件数 |
+|---|---|---|
+| [agent-support](specs/agent-support/spec.md) | Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.js… | 23 |
+| [ask-agent](specs/ask-agent/spec.md) | TUI・CLI・MCP から、タスクの詳細・コメント・サブタスク・親と質問を 1 つの文章にまとめて、設定 `[agent]` のエージェント (コマンドか共有… | 9 |
+| [audit-log](specs/audit-log/spec.md) | Records the writes that the TUI, the CLI and the MCP server make to Asana and Gi… | 8 |
+| [auth-token](specs/auth-token/spec.md) | Asana にログインし、トークンを保存して使う振る舞いの基準。OAuth (PKCE) と Personal Access Token (PAT)、トークンの… | 13 |
+| [docs-and-help](specs/docs-and-help/spec.md) | How asagao's help and documents are written and kept true: the CLI help, the fir… | 3 |
+| [git-link](specs/git-link/spec.md) | コミットメッセージに書いたタスクの参照 (`#<gid>`、`asana#<gid か custom ID>`) を読み、そのタスクにコミットを記録するコメント… | 8 |
+| [github-pr-review](specs/github-pr-review/spec.md) | Asana のタスクに結び付いた GitHub のプルリクエストを読み取りだけで取り、そのレビューの状態を TUI・CLI・MCP に出す振る舞いの基準 (Is… | 21 |
+| [github-projects](specs/github-projects/spec.md) | GitHub Projects (v2) を読み取りだけで扱う振る舞いの基準 (Issue #105)。設定 `[github] projects` に書いた … | 9 |
+| [github-write](specs/github-write/spec.md) | GitHub Projects (v2) の Item のフィールドを変えることと、手元のタスク (`desk:`) を Project の下書きか、設定 `r… | 14 |
+| [local-tasks](specs/local-tasks/spec.md) | この PC にだけ置き、Asana に送らない「手元」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人に見… | 39 |
+| [outbox-push](specs/outbox-push/spec.md) | ローカルの変更を outbox (送信待ちの操作) に積み、Asana に送り (push)、送れたか分からないときに Asana を見て照合する振る舞いの基準… | 78 |
+| [place-providers](specs/place-providers/spec.md) | TUI・CLI・MCP サーバーの 3 つの入り口が、置き場所のサービス (今は Asana) に `app.Remote` を通して届くときの基準。接続の持ち… | 7 |
+| [remote-search](specs/remote-search/spec.md) | キャッシュにないタスク・ユーザー・タグを Asana で探す振る舞いの基準 (Issue #36)。検索 API と typeahead (プランで使えなければ… | 9 |
+| [rich-text](specs/rich-text/spec.md) | Asana の rich text (`html_notes` / `html_text`) と、エディタで書く Markdown を相互に変換する振る舞いの基… | 29 |
+| [store-lifecycle](specs/store-lifecycle/spec.md) | ローカルのキャッシュ (SQLite の `store.db`) を開く・移行する・排他する・初期化する振る舞いの基準。TUI・CLI・MCP サーバーの複数の… | 11 |
+| [sync-pull](specs/sync-pull/spec.md) | Asana の変更をローカルのキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分… | 41 |
+| [task-export](specs/task-export/spec.md) | タスクの一覧の行の形 (親をたどった `ancestors`、種類の絞り込み、サブタスクを平らに並べること) と、一覧をホストのファイルに書き出す振る舞いの基準… | 14 |
+| [tui-bulk-edit](specs/tui-bulk-edit/spec.md) | TUI のタスク一覧 (とタイムライン) で、印を付けた複数のタスクに同じ変更をまとめてかける操作の基準。Asana の Web の複数選択の「フィールドを編集… | 8 |
+| [ui-language](specs/ui-language/spec.md) | TUI・CLI・MCP の表示を日本語と英語で出す。言語は `ASAGAO_LANG`、設定の `[ui] language`、ロケールの順に決め、3 つの入り… | 4 |
+| [write-flow](specs/write-flow/spec.md) | TUI・CLI・MCP サーバーの 3 つの入り口が、書き込みを受けてからローカルに反映し、outbox に積み、送り、結果を知らせるまでの流れの基準。入り口ご… | 41 |
+
+## agent-support — agent-support Specification
+
+Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.json` の探し方と使い方、書き込み系 CLI の `--dry-run` (ストアの写しの上で試す)、MCP の `get_context` と定型プロンプト、`agent-guide` を書く。今の実装は `internal/repoctx`、`internal/app/workcontext.go`、`internal/cli` (dryrun.go、agentguide.go)、`internal/mcpserver/agent.go`。
+
+- .asana.json を探す
+- .asana.json の検査
+- CLI の既定に .asana.json を使う
+- asagao context
+- MCP の get_context
+- MCP の定型プロンプト
+- エージェント向けの使い方のブロック
+- CLI と MCP でタスクを分けて返す
+- 分けられないときと、分けないとき
+- MCP の instructions に手元の使い方を書く
+- 手元に関わるツールの説明
+- 手元への書き込みだけを許すフック
+- エージェントガイドに書く手元の使い方
+- エージェントガイドの今の行を手元に合わせる
+- MCP の文書とサーバーをずらさない
+- instructions とガイドに Asana に置く手元のものと送り方の決まりを書く
+- フックは手元への書き込みを許し、送るのは許さない
+- 確認札が必須なことをエージェントに知らせる
+- MCP の書き込みを起動の引数で絞る
+- update_task の引数と欄を許可で確かめる
+- 許可の指定の誤りで起動しない
+- 許されている書き込みをエージェントに知らせる
+- --json のときのエラーを JSON で出す
+
+詳細: [specs/agent-support/spec.md](specs/agent-support/spec.md)
+
+## ask-agent — ask-agent Specification
+
+TUI・CLI・MCP から、タスクの詳細・コメント・サブタスク・親と質問を 1 つの文章にまとめて、設定 `[agent]` のエージェント (コマンドか共有フォルダ) に聞く。答えは表示するだけで、TUI で利用者が選んだときだけ手元の会話に下書きとして置き、Asana には送らない。
+
+- 質問とタスクの中身を 1 つの文章にまとめる
+- 設定のコマンドで答えを受け取る
+- エージェントにトークンを渡さない
+- エージェント自身の鍵と設定は渡す
+- パスワード付きの URL を渡さない
+- 設定を確かめてから動かす
+- 共有フォルダで答えを受け取る
+- 答えは表示と人が決めた下書きにだけ使う
+- TUI・CLI・MCP から質問できる
+
+詳細: [specs/ask-agent/spec.md](specs/ask-agent/spec.md)
+
+## audit-log — audit-log Specification
+
+Records the writes that the TUI, the CLI and the MCP server make to Asana and GitHub as one JSON line each (queued, result, refused), when `[audit] file` is set, so that what an AI wrote can be checked later.
+
+- 設定で書き込みの記録を有効にする
+- 積んだときを記録する
+- 送った結果を記録する
+- 断ったときを記録する
+- 長い文の扱いを選べる
+- 記録のファイルを守る
+- 記録が書けなくても書き込みは進める
+- 許可にない書き込みを断ったときの理由
+
+詳細: [specs/audit-log/spec.md](specs/audit-log/spec.md)
+
+## auth-token — auth-token (認証とトークンの保存)
+
+Asana にログインし、トークンを保存して使う振る舞いの基準。OAuth (PKCE) と Personal Access Token (PAT)、トークンの保存先 (keychain / 1Password / ファイル) の選び方、更新したトークンの保存、ログインしていないときの知らせ方を書く。コンテキストは「認証」(docs/design/context-map.md)。今の実装は `internal/auth` (oauth.go、tokensource.go)、`internal/auth/tokenstore`、`internal/cli/auth.go`、`internal/config`。
+
+- OAuth は PKCE と state で守る
+- client ID と client secret
+- PAT は確かめてから保存する
+- トークンの選び方
+- 更新したトークンを保存する
+- 保存先の選び方
+- 旧名 asana-tui で保存したログインも使う
+- ログアウトは旧名のログインも消す
+- ファイルの保存先は自分だけが読める
+- ファイルの保存先のシンボリックリンクは確かめてから使う
+- トークンのファイルは自分のものだけを読む
+- ログインしていないときの知らせ方
+- 保存先を移す
+
+詳細: [specs/auth-token/spec.md](specs/auth-token/spec.md)
+
+## docs-and-help — docs-and-help Specification
+
+How asagao's help and documents are written and kept true: the CLI help, the first-run output and the MCP server are in English, the Japanese pages are the originals with English versions of the main ones in docs/en/, and tests check the documents against the commands and tools.
+
+- CLI のヘルプと最初の同期までの出力は英語
+- MCP の説明とプロンプトは英語
+- 文書の CLI のコマンドとフラグを実装とずらさない
+
+詳細: [specs/docs-and-help/spec.md](specs/docs-and-help/spec.md)
+
+## git-link — git-link Specification
+
+コミットメッセージに書いたタスクの参照 (`#<gid>`、`asana#<gid か custom ID>`) を読み、そのタスクにコミットを記録するコメントを付け、閉じるキーワード付きの参照は完了にする振る舞いの基準 (Issue #8)。`git scan`、post-commit hook (`git install-hook` / `git uninstall-hook`)、同じコミットを二度処理しない印 (`asagao-git:`) を書く。書き込みは outbox を通す。今の実装は `internal/domain/commitref`、`internal/app/gitlink.go`、`internal/cli/git.go`。
+
+- コミットメッセージのタスク参照
+- 完了にするキーワード
+- コミットの印
+- 同じコミットを二重に処理しない
+- git scan の dry-run
+- post-commit hook の出し入れ
+- hook で読むコミット
+- hook はコミットを待たせない
+
+詳細: [specs/git-link/spec.md](specs/git-link/spec.md)
+
+## github-pr-review — github-pr-review (GitHub の PR のレビューの状態)
+
+Asana のタスクに結び付いた GitHub のプルリクエストを読み取りだけで取り、そのレビューの状態を TUI・CLI・MCP に出す振る舞いの基準 (Issue #104)。PR の本文・ブランチ名から読んだ参照と手で結んだもので PR とタスクを結び、取る範囲と頻度を GitHub の上限の中に収め、GitHub から来た文字列を安全に出す。コンテキストは「GitHub 連携」と「GitHub の PR」(docs/design/context-map.md)、決めたことは ADR 0012。今の実装は `internal/github` (GraphQL のクライアント)、`internal/ghsync` (提供元)、`internal/domain/pullreq` (状態と印)、`internal/store/gh*.go`・`links*.go`、`internal/app/pull*.go`。利用者向けは docs/github.md。
+
+- GitHub を使わないときは何も変わらない
+- GitHub には読み取りだけ
+- GitHub のトークンの取り方と送り先
+- 提供元ごとのトークンの保存先
+- PR の参照からタスクに結び付ける
+- 手で結ぶ・外す
+- MCP から結ぶ・外すときの決まり
+- 自分が関わる PR の検索の量
+- PR の取り方
+- GitHub に問い合わせる頻度
+- レート制限で休む
+- GitHub の失敗は Asana に影響しない
+- GitHub のキャッシュの消し方
+- GitHub から来た文字列の扱い
+- 一覧の行の印
+- 詳細の画面とコマンドと MCP でレビューを見る
+- レビューを読める範囲
+- 結び付いた PR と PR 欄の食い違いを出す
+- 片方にだけある PR の決まり
+- 食い違いの行
+- PR 欄の値の読み方
+
+詳細: [specs/github-pr-review/spec.md](specs/github-pr-review/spec.md)
+
+## github-projects — github-projects Specification
+
+GitHub Projects (v2) を読み取りだけで扱う振る舞いの基準 (Issue #105)。設定 `[github] projects` に書いた Project の定義と Item をキャッシュに取り、TUI・CLI・MCP で Asana のタスクと並べて読む。書き込みは Asana にも手元にも混ぜない。今の実装は `internal/github/projects.go`、`internal/ghsync/projects.go`、`internal/store/gh_projects*.go`、`internal/app/ghprojects_*.go`、`internal/tui/ghprojects.go`。
+
+- Project を設定しないときは何も変わらない
+- 同期する Project は設定に書いたものだけ
+- Item の差分の取り方
+- 取れない Project
+- GitHub の Item は読み取りだけで Asana に混ざらない
+- CLI と MCP で GitHub の Item を読む
+- Item の詳細を読む
+- TUI で GitHub の Project を見る
+- GitHub の Project の文字列の扱い
+
+詳細: [specs/github-projects/spec.md](specs/github-projects/spec.md)
+
+## github-write — github-write (GitHub に書く)
+
+GitHub Projects (v2) の Item のフィールドを変えることと、手元のタスク (`desk:`) を Project の下書きか、設定 `repos` のリポジトリの Issue として送ることの基準 (Issue #106)。outbox を通して送り、送る前に GitHub の今の値で決め、secondary rate limit の内側に収め、送れたか分からない作成は本文の印で照合して二重に作らない。agent (CLI・MCP) からの書き込みの守りと、別のアカウントで黙って送らないことも書く。今の実装は `internal/ghsync` (push・push_send)、`internal/github` (write・send)、`internal/app` (ghfields・desk_github)、`internal/store` (gh_outbox・gh_push・gh_send)。利用者向けは docs/github.md。
+
+- 書かない人には何も変わらない
+- Item のフィールドを outbox を通して変える
+- Asana と GitHub の outbox が混ざらない
+- 送る前に GitHub の今の値で決める
+- 送れたか分からないフィールドの変更を二重に扱わない
+- secondary rate limit の中に収める
+- 書く権限が足りないときは止めて案内する
+- 別のアカウントでは黙って送らない
+- 仮の Item と作ったばかりの Item をキャッシュから消さない
+- agent からの書き込みの守り
+- 手元の送る記録を item_links に移す
+- 手元のタスクを GitHub に送る
+- 送れたか分からない作成は印で照合する
+- send_to_github は確認札が要る
+
+詳細: [specs/github-write/spec.md](specs/github-write/spec.md)
+
+## local-tasks — local-tasks (手元だけのプロジェクトとタスク)
+
+この PC にだけ置き、Asana に送らない「手元」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人に見せる前の下書きに使う。キャッシュとは別の `desk_*` の表と `desk:` の gid、同期・初期化・アカウントの切り替えで消えないこと、Asana に上げる (`send_to_asana`・`task send`・TUI の `u`) と手元に写す・移す流れ、上げる途中で失敗したときに手元に戻して照合すること、MCP・CLI・TUI の入り口と文書 (docs/local.md) を書く。今の実装は `internal/store` (desk*.go)・`internal/app` (desk*.go)・`internal/domain/desk`・各入り口。変更の経緯は openspec/changes/archive/2026-12-01-local-tasks。
+
+- 手元のデータの置き場所と ID
+- 手元はオフラインでもログインなしでも使える
+- 手元のタスクで使える項目
+- 作り先の決め方
+- 書いた入り口と時刻を残す
+- 同時の編集で手元の変更を黙って失わない
+- MCP のツールが手元を扱う
+- MCP と CLI の where
+- 手元の出力の形
+- 上げた後の古い gid
+- Asana に上げる
+- 上げるのは 1 回だけ
+- 上げるときのコメントと下見
+- 上げたものの付け替え
+- 上げられなかったら手元に戻す
+- Asana にあるかもしれないものは照合してから決める
+- 上げている途中のものは消させない
+- 手元のプロジェクトを上げる
+- 手元に写す・移す
+- 手元を消すときは書き残し、戻せる
+- 書き出し
+- TUI で手元をひと目で分ける
+- TUI はほかのプロセスの手元の変更に気づく
+- TUI の上げる・写すの操作
+- 手元の説明のページ
+- Asana のタスクに手元のサブタスクと会話を付ける
+- Asana のプロジェクトに手元のタスクを置く
+- Asana の置き場所が消えても手元は残る
+- カスタムフィールドの手元の値
+- フィールドの定義が変わっても手元の値は消さない
+- 書き手と直す権利
+- Asana に置いた手元のものの大きさの上限
+- Asana のものと手元のものを分けて見せる
+- 会話の発言を Asana のコメントとして送る
+- 送ったか分からない発言を照合する
+- 確かめて送ると agent だけで送る
+- agent だけで送るときの手すり
+- Asana に置いた手元のタスクを行き先なしで上げる
+- Asana に置いた手元のものを消す・戻す・書き出す
+
+詳細: [specs/local-tasks/spec.md](specs/local-tasks/spec.md)
+
+## outbox-push — outbox-push (送信待ちの操作・送信・照合)
+
+ローカルの変更を outbox (送信待ちの操作) に積み、Asana に送り (push)、送れたか分からないときに Asana を見て照合する振る舞いの基準。操作の種類、ローカル gid、畳み込みの規則、送る順番、結果ごとの扱い、再送してよいかの判断、照合、利用者による解決を書く。コンテキストは「送信待ち」と「同期」(docs/design/context-map.md)。今の実装は `internal/store` (outbox.go、outbox_send.go、tags.go、relations.go、customfields.go、dependencies.go、sections.go、projects.go、notifications.go、results.go、discard*.go) と `internal/sync` (push.go、batch.go、reconcile.go)、`internal/app/outbox.go` (利用者による解決)。
+
+- 操作の種類
+- タスク以外への操作の種類
+- 操作の状態
+- ローカル gid
+- 未送信の作成への畳み込み
+- 更新の畳み込みと取り消し
+- ほかの操作の畳み込みと打ち消し
+- 更新の検証
+- カスタムの種類の検証
+- 送る順番と排他
+- まとめて送る
+- 1 回の push の上限
+- 作成が成功したときの記録
+- 作成以外が成功したときの記録
+- 競合の判断
+- 404 の扱い
+- 404 以外の応答の扱い
+- 接続のエラーの扱い
+- 自分のコメントだけを変える
+- 送る前のコメントと添付への変更
+- 消した添付のファイルは残さない
+- コメントと添付の変更の送り方
+- 再送してよいかの判断
+- 照合は Asana を見て自動で決める
+- 照合で同じとみなす条件
+- 利用者による解決
+- 自動で捨てた変更を残す
+- 捨てた理由と要約には表示の文言を保存しない
+- 送った記録は使われている間残す
+- 送り先の制限は変換のときにかける
+- 古い形のコメントと status update は送る前に直す
+- タスクの削除
+- タスクの削除の送信
+- 親タスクの付け替え
+- オフラインで作った親への付け替え
+- セクションの中の位置
+- 削除予定のタスクとセクションの削除
+- オフラインで作ったセクション
+- 作ったセクションの取り消し
+- セクションの作成の照合
+- セクションとタグの変更の再適用
+- 消えたものの削除
+- プランにない機能
+- マイタスクのセクションへの移動
+- プロジェクトの編集は update_project に積む
+- プロジェクトの編集の検査
+- 取り込みで未送信のプロジェクトの編集を残す
+- update_project の送り方
+- 作業時間の記録の送信
+- 作業時間の記録の作成の照合
+- 作られていない記録の変更
+- タイムトラッキングがプランにないとき
+- オフラインで足した選択肢
+- 足した選択肢の gid の置き換え
+- 選択肢の照合
+- 足した選択肢の取り消し
+- フィールドの付け外し
+- フィールドの付け外しの送信
+- カスタムフィールドの変更をプランで断られたとき
+- カスタムフィールドの変更を権限で断られたとき
+- カスタムフィールドの値の書き込み形式
+- カスタムタイプの変更
+- ステータスと完了
+- カスタムタイプをやめる
+- オフラインで作ったタスクの種類
+- カスタムタイプを送る
+- Asana が受け付けないカスタムタイプ
+- カスタムタイプの 402
+- 並べ替えはキャッシュにもすぐ出す
+- 並べ替えをやめたら元の場所に戻す
+- 手元が指すローカル gid の対応は残す
+- 手元のものは outbox に積まない
+- 上げたものの付け替えで手元も書き換える
+- 上げる作成を捨てるときは手元に戻す
+- 確認札を付けた項目の変更は Asana の前が変わっていれば送らない
+- 追記は送る直前の Asana の値に足す
+- 項目の変更の畳み込み
+- 追記の区切りを送るときも守る
+
+詳細: [specs/outbox-push/spec.md](specs/outbox-push/spec.md)
+
+## place-providers — place-providers Specification
+
+TUI・CLI・MCP サーバーの 3 つの入り口が、置き場所のサービス (今は Asana) に `app.Remote` を通して届くときの基準。接続の持ち回り (つなぐ・持っておく・ログインの問題で捨てる・上限と後片付け)、エラーの置き場所、読み取りだけと dry-run の守りを書く。設計と、GitHub などの置き場所を足すときの方針は `openspec/changes/archive/2026-12-02-place-providers/design.md` と ADR 0011。
+
+- 入り口は同期の部品を持たない
+- つながらないときの口
+- 接続は失敗を覚えず、ログインの問題で捨て直す
+- 送らないモードでは接続しない
+- 詳細の取り直しは id の置き場所で決める
+- エラーは置き場所を持ち、文は変わらない
+- 書き換えの前後で出力が同じ
+
+詳細: [specs/place-providers/spec.md](specs/place-providers/spec.md)
+
+## remote-search — remote-search Specification
+
+キャッシュにないタスク・ユーザー・タグを Asana で探す振る舞いの基準 (Issue #36)。検索 API と typeahead (プランで使えなければ覚えて切り替える)、custom ID でのタスクの取得、見つかったものをキャッシュに入れる規則、CLI・TUI・MCP の入り口を書く。今の実装は `internal/asana/search.go`、`internal/sync/search.go`、`internal/app/remotesearch.go`。
+
+- Asana でも検索する
+- Asana に届かないときの検索
+- 検索 API がないプランでは typeahead を使う
+- キャッシュにない名前は Asana に聞く
+- 見つけた人とタグはキャッシュにないものだけ入れる
+- タスクの ID (custom ID) の参照
+- タスクの ID を gid に解決する
+- custom ID の API が 500 を返したら検索 API に切り替える
+- タスクの ID がないプラン
+
+詳細: [specs/remote-search/spec.md](specs/remote-search/spec.md)
+
+## rich-text — rich-text (説明文の変換)
+
+Asana の rich text (`html_notes` / `html_text`) と、エディタで書く Markdown を相互に変換する振る舞いの基準。送り先 (タスクの説明・コメント・status update) ごとに、Asana が受け付けるタグだけを送る。コンテキストは「説明文」(docs/design/context-map.md)。今の実装は `internal/richtext` (richtext.go が html → Markdown、frommd.go が Markdown → html、target.go が送り先)。
+
+- 送り先は 3 つ
+- 見出し・区切り線・画像はタスクの説明にだけ送る
+- 表のタグはどの送り先にも送らない
+- タスクの説明の変換は固定の入力集の結果と同じ
+- 入れ子の決まりを守る (#60)
+- 文字にした入れ子は打ったとおりに残す
+- 文字にした入れ子は、もう一度変換しない
+- 生の HTML は文字として扱う
+- コードのブロックは行をそのまま残す
+- コードのブロックの言語名を送る
+- 改行をまたぐインラインのコード
+- 改行は LF にそろえる
+- 書式なしの文字でブロックは行を分ける
+- メンションと画像の書き方
+- エディタの往復は 1 回で落ち着く
+- 隣り合うリストは分けたまま
+- リンクの文字の端の空白はリンクの外に出す
+- 字下げした setext の見出しは、字下げを除いて送る
+- 入れ子のリストのあとの文は、そのリストの最後の項目に入れる
+- 空行のあとでも、項目の内容の桁まで字下げした行は項目の続き
+- リスト項目の中のブロックは、読むときに文字にする
+- 強調は隣の文字によらず残す (#58)
+- 強調を Markdown で書ける形にする (#58)
+- 空白のあとと同じ所で Linkify がリンクにする (#77)
+- エスケープを含む URL は文字のまま残す (#77)
+- 文の文字は往復で落とさない
+- 見出しの中の装飾とメンションを残す
+- 変換で落ちるもの
+- 長い説明でも時間が線形
+
+詳細: [specs/rich-text/spec.md](specs/rich-text/spec.md)
+
+## store-lifecycle — store-lifecycle (キャッシュの開き方・ロック・移行・初期化)
+
+ローカルのキャッシュ (SQLite の `store.db`) を開く・移行する・排他する・初期化する振る舞いの基準。TUI・CLI・MCP サーバーの複数のプロセスが同じファイルを同時に使っても壊れないこと、未送信の変更を失わないことを書く。コンテキストは「ローカルキャッシュ」(docs/design/context-map.md)。今の実装は `internal/store` (store.go、schema.go、lock*.go、reset*.go、termsafe_driver.go)。
+
+- 開き方
+- 旧名 asana-tui のフォルダを移す
+- 旧名のフォルダを移せなくても起動する
+- 移行は末尾に足し、1 回だけ当てる
+- 送信と初期化は 1 つのプロセスだけ
+- 未送信の変更があれば初期化しない
+- 読んだ文字は端末で安全にする
+- 大きな取り込みでもほかの書き手を待たせない
+- ゴールとポートフォリオのキャッシュの片付け
+- 手元の表に触ってよい場所
+- 手元の表の移行
+
+詳細: [specs/store-lifecycle/spec.md](specs/store-lifecycle/spec.md)
+
+## sync-pull — sync-pull (同期: 取り込み)
+
+Asana の変更をローカルのキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つの取り方の選び方、記録 (sync_state) を進める時機、失敗したときにキャッシュを壊さないこと、未送信のローカルの変更を上書きしないこと、消えたタスクの片付け (prune) を書く。コンテキストは「同期」(docs/design/context-map.md)。今の実装は `internal/sync` (sync.go の `Syncer.Run`、events.go、inbox.go) と、`internal/store` の upsert と prune。
+
+- 同期は送ってから取り込む
+- アカウントが変わったら何もしない
+- 取り方の選び方
+- 時刻は Asana の時計で記録する
+- Events の token は全部しまってから進める
+- Events が使えないときはそのプロジェクトを取り直す
+- batch で取れないときも modified_since で取る
+- 1 つのプロジェクトだけの失敗では止めない
+- Asana 全体が答えないときは止める
+- 飛ばしたプロジェクトを知らせる
+- 途中で失敗してもキャッシュを壊さない
+- 未送信の変更は取り込みで上書きしない
+- 未送信のコメントの編集と削除は取り直しで戻さない
+- 消えたタスクの片付け
+- Asana が見せないタスクは消す
+- 受信箱の取り込み
+- 再試行
+- マイタスクのセクションの取得
+- マイタスクのセクションが取れないとき
+- チームとお気に入りの取り込み
+- プロジェクトの概要は開いたときに取る
+- 作業時間の記録は開いたときに取る
+- ワークスペースのカスタムフィールドの取得
+- ゴールとポートフォリオは表示するときに取る
+- プランにない機能は 1 日隠して、また試す
+- カスタムタイプの取得
+- カスタムタイプの取得の 402
+- タスクの種類を読む
+- 種類の gid を名指しして読む
+- 種類を読めていなかったキャッシュ
+- タスクを取るのは同期するプロジェクトだけ
+- 初めて取るものは未完了を先に取る
+- どこまで取れたかを覚える
+- 開いたときに取る
+- 開いても取れないとき
+- 未取得のプロジェクトを見せる
+- タスクの並びを取り込む
+- 並びを取れないとき
+- 並びの分からないタスク
+- 取り込みは手元のデータに触らない
+- 手元の gid で Asana に問い合わせない
+
+詳細: [specs/sync-pull/spec.md](specs/sync-pull/spec.md)
+
+## task-export — task-export Specification
+
+タスクの一覧の行の形 (親をたどった `ancestors`、種類の絞り込み、サブタスクを平らに並べること) と、一覧をホストのファイルに書き出す振る舞いの基準。CLI の `task list --output` と、MCP の `list_tasks`・`get_task` の `out` (`asagao mcp --out-dir` で決めたフォルダの中だけ) が、自分だけが読めるファイルに入れ替えで書く。サンドボックスのエージェントが、会話を通さずにホストの書き出したファイルを読めるようにするため。Issue #163・#164・#166・#168 の変更 `export-to-file` (archive) で作った。共有の場に置くために人の名前を役割の言葉に置き換える `--redact`・`redact` は、Issue #169 の変更 `redact-names` (archive) で足した。
+
+- 行に親をたどった列を付ける
+- 種類で絞る
+- サブタスクを平らな行で足す
+- サブタスクの木の切り方と重なり
+- 自分だけが読めるファイルに入れ替えで書き出す
+- task list の書き出し
+- 定期実行の例を文書に書く
+- MCP の書き出しは決めたフォルダの中だけ
+- 書き出しのフォルダの検査
+- out の名前と上書き
+- MCP の書き出しの返事と上限
+- 人の名前を伏せた出力
+- 名前の入りやすいほかの欄も伏せる
+- 伏せる出力の組み合わせ
+
+詳細: [specs/task-export/spec.md](specs/task-export/spec.md)
+
+## tui-bulk-edit — tui-bulk-edit (TUI のまとめて操作)
+
+TUI のタスク一覧 (とタイムライン) で、印を付けた複数のタスクに同じ変更をまとめてかける操作の基準。Asana の Web の複数選択の「フィールドを編集」にあたる。印の付け方 (`V`・`J`/`K`・`ctrl+v`・`*`)、「フィールドを編集」(space `$`)、グループ分け中の `m`、確かめ (y/n) と 1 件ずつ outbox に積む流れを書く。今の実装は `internal/tui` (bulk.go、bulkedit.go、grouping.go) と、書き込みの守り (`internal/store` の customfields.go、tags.go)。Issue #100 の変更 (openspec/changes/archive/2026-12-01-bulk-edit-fields) で足した。
+
+- まとめて「フィールドを編集」する
+- 印がないときの「フィールドを編集」
+- まとめての書き込みは 1 件ずつ、1 件のときと同じ操作で積む
+- 実行のあとも印は残る
+- 持てないカスタムフィールドは書かない
+- 複数選択のフィールドは選んだ値に置き換える
+- グループ分け中の m は基準の値を変える
+- 範囲とグループで印を付ける
+
+詳細: [specs/tui-bulk-edit/spec.md](specs/tui-bulk-edit/spec.md)
+
+## ui-language — ui-language Specification
+
+TUI・CLI・MCP の表示を日本語と英語で出す。言語は `ASAGAO_LANG`、設定の `[ui] language`、ロケールの順に決め、3 つの入り口で同じ言語を使う。
+
+- 表示の言語を環境と設定で決める
+- 人に見せる文を選んだ言語で出す
+- 文言は両方の言語を持つ
+- 英語でも画面の幅に収まる
+
+詳細: [specs/ui-language/spec.md](specs/ui-language/spec.md)
+
+## write-flow — write-flow (入り口ごとの書き込みの流れ)
+
+TUI・CLI・MCP サーバーの 3 つの入り口が、書き込みを受けてからローカルに反映し、outbox に積み、送り、結果を知らせるまでの流れの基準。入り口ごとの違い (タスク作成の欄、名前の解決、期日の解釈、知らせ方) も、今の振る舞いとして書く。構成を移す段階 a (アプリケーション層) では、この仕様を変えずにユースケースを 1 か所にまとめる。今の実装は `internal/tui` (write.go、edit.go ほか)、`internal/cli` (write.go、project.go)、`internal/mcpserver` (server.go、upload.go)。
+
+- 書き込みはローカルが先
+- 入り口ごとの送り方
+- 即時送信の判定
+- CLI の送れたかの知らせ方
+- MCP と TUI の送れたかの知らせ方
+- タスク作成の入力
+- TUI のタスク作成の入力
+- クイック追加の文法
+- 作成先と担当の決め方
+- 説明とコメントは送り先を決めて変換する
+- 期日の解釈
+- 添付のアップロードの制限
+- 削除は確かめてから行う
+- プロジェクトの作成とアーカイブはオンラインだけ
+- クイック追加で読めないトークン
+- CLI のクイック追加
+- CLI の --dry-run は写しの上で実行する
+- --dry-run の検査と出力
+- セクションとタグの削除の確認
+- タグの色
+- テンプレートからの作成と複製はオンラインだけ
+- 送ったか分からない作成は照合し、作り直さない
+- テンプレートが無いときは出さない
+- 作業時間の書き方
+- 作業時間の記録の削除の確認
+- 無い選択肢を足して設定する
+- 書き込みは gid で手元と Asana に分ける
+- 手元の書き込みの知らせ方
+- テキストのカスタムフィールドへの追記
+- カスタムフィールドの変更の前後を確かめる
+- CLI の項目の変更の前後と確認札
+- 確認札を付けた変更は前が変わっていれば書かない
+- TUI の追記と前後の知らせ
+- コメントを書く前に送る中身を確かめる
+- コメントは確かめた中身のときだけ札で書く
+- CLI のコメントの確認札
+- 確認札を必須にする
+- 必須の札の対象と限り
+- 削除のコマンドは rm と delete の両方で動く
+- 確認のフラグは --yes と -y
+- MCP の削除の道具の dry_run
+
+詳細: [specs/write-flow/spec.md](specs/write-flow/spec.md)

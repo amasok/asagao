@@ -79,6 +79,8 @@ CI は PR のときだけ ubuntu で `go vet`・`go test`・govulncheck (依存�
 - **エージェントの署名**: `git log`・PR・Issue (コメント含む) で書き込み元が分かるよう、Claude Code は system-reminder 指定の `Co-Authored-By` (`LAND_TRAILERS` 含む) と `🤖 Generated with [Claude Code](https://claude.com/claude-code)` を必ず付ける（Gemini 側は `Co-Authored-By: Gemini (Antigravity) <noreply@google.com>` と `🤖 Generated with Gemini (Antigravity)` を使用）。
   - PR の本文と Issue (コメント含む) は日本語で書く。コミットのメッセージと PR のタイトルは英語でよい。
 
+- **現在仕様の目次**: `openspec/SPEC-INDEX.md` は `scripts/gen_spec_index.py` の生成物 (手で編集しない)。変更は同じ PR 内でアーカイブまで行い (実装コミットとアーカイブコミットは分ける)、アーカイブ時に触った領域の `## Purpose` を見直して、`npm run spec:index` の差分をアーカイブコミットに含める。Purpose は要件の言い換えではなく「この領域が担うこと／担わないこと」を人間が読んで分かる 2〜4 行で書く。生成し忘れは CI の spec ジョブが落とす。
+
 ## チームで作業するとき
 
 進め方の決まり (名前付きのチームメイトは 1 Issue につき実装担当だけ、テストとレビューはサブエージェント、など) は `~/.claude/CLAUDE.md` にある。ここには asagao に固有のことだけを書く。
