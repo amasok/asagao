@@ -325,7 +325,6 @@ func TestApprovalAttackAgentCannotDeleteTheUsersUnsentTask(t *testing.T) {
 
 // spec: 人が作った未送信のものを消さない (comment).
 func TestApprovalAttackAgentCannotDeleteTheUsersUnsentComment(t *testing.T) {
-	t.Skip("BUG medium: delete_comment of the user's unsent comment is not refused: a delete_story is queued awaiting approval and the comment leaves the cache (store.DeleteCommentLocalExpect)")
 	r := newAttackRig(t, true, false)
 	gid, err := r.st.AddCommentLocal(tuiCtx(), "t1", "人のコメント", store.UserRef{GID: "me"}, testNow)
 	if err != nil {

@@ -221,7 +221,6 @@ func TestApprovalAttackCommentsBelongToWhoMadeThem(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			t.Skip("BUG medium: DeleteCommentLocalExpect (comment_edits.go) does not refuse: unsentCreate is scoped, so it finds no create and queues a delete_story for another writer's unsent comment, and deletes it from the cache (spec 「人が作った未送信のものを消さない」 says 断り)")
 			s := attackStore(t)
 			gid, err := s.AddCommentLocal(c.owner(), "t1", "コメント", UserRef{GID: "me"}, testNow)
 			must(t, err)
@@ -280,10 +279,9 @@ func TestApprovalAttackIDsAreNotShared(t *testing.T) {
 	}
 }
 
-// BUG (low, not reachable through DecideApproval): a Decision{Queue: true} with no ID is not a
-// queue decision (QueueFrom), and the agent's write is then the user's: pending, to be sent.
+// A Decision{Queue: true} with no ID (not made by DecideApproval) is refused: it is never
+// written as the user's, pending, to be sent.
 func TestApprovalAttackQueueDecisionWithoutIDIsNotTheUsers(t *testing.T) {
-	t.Skip("BUG low: Decision{Queue: true, ID: \"\"} is written as the user's pending row (approvalModeOf)")
 	s := attackStore(t)
 	empty := approval.WithDecision(audit.WithWho(context.Background(), audit.Who{By: "mcp:x", Tool: "update_task"}), approval.Decision{Queue: true})
 	if err := s.UpdateTaskLocal(empty, "t2", map[string]any{"name": "e"}, testNow); err == nil {

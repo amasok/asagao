@@ -72,6 +72,10 @@ func approvalModeOf(ctx context.Context) (approvalMode, approval.Decision, error
 	if d, ok := approval.QueueFrom(ctx); ok {
 		return modeQueue, d, nil
 	}
+	// a Queue decision without a valid ID never writes as the user's
+	if d, ok := approval.DecisionFrom(ctx); ok && d.Queue {
+		return modeQueue, d, approval.ErrUndecided
+	}
 	w, ok := audit.WhoFrom(ctx)
 	if !ok {
 		return modeFree, approval.Decision{}, nil
@@ -164,11 +168,13 @@ func guardApproval(mode approvalMode, d approval.Decision, aid string) error {
 // its approval's (Queue), none's (the user's), any (the push's, no writer). It is always
 // a condition, "1" for any.
 func foldScope(ctx context.Context) (string, []any) {
-	mode, d, _ := approvalModeOf(ctx)
-	switch mode {
-	case modeQueue:
+	mode, d, err := approvalModeOf(ctx)
+	switch {
+	case err != nil:
+		return "0", nil // a write refused (saveOp says why) folds into nothing
+	case mode == modeQueue:
 		return "approval_id = ?", []any{d.ID}
-	case modeUser:
+	case mode == modeUser:
 		return "approval_id = ''", nil
 	}
 	return "1", nil
@@ -193,11 +199,13 @@ func stateIn(ctx context.Context, states string) string {
 // inFoldScope reports whether entry op is one foldScope(ctx) selects (for the entries
 // read before they are picked in Go).
 func inFoldScope(ctx context.Context, op Op) bool {
-	mode, d, _ := approvalModeOf(ctx)
-	switch mode {
-	case modeQueue:
+	mode, d, err := approvalModeOf(ctx)
+	switch {
+	case err != nil:
+		return false
+	case mode == modeQueue:
 		return op.ApprovalID == d.ID
-	case modeUser:
+	case mode == modeUser:
 		return op.ApprovalID == ""
 	}
 	return true

@@ -364,7 +364,8 @@ func ensureCreateQueued(ctx context.Context, tx *sql.Tx, gid string) error {
 	if n == 0 {
 		return fmt.Errorf("task %s: create not found in the outbox: %w", gid, ErrNotFound)
 	}
-	return nil
+	// a task one writer created and did not send is not another's to change (Issue #246)
+	return guardRowsWhere(ctx, tx, "task_gid = ? AND kind IN (?, ?)", gid, OpCreateTask, OpDuplicateTask)
 }
 
 // findUpdateOp returns the pending or conflicted update_task entry of a task.

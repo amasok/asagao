@@ -80,7 +80,12 @@ func (u *UseCases) EndApproval(ctx context.Context, now time.Time) error {
 	if !ok || u.ports.Approvals == nil {
 		return nil
 	}
-	return u.ports.Approvals.SealApproval(context.WithoutCancel(ctx), d.ID, now)
+	ctx = context.WithoutCancel(ctx)
+	// a call that queued nothing (a read) has no approval: no write to seal it
+	if _, _, _, err := u.ports.Approvals.ApprovalState(ctx, d.ID); err != nil {
+		return nil
+	}
+	return u.ports.Approvals.SealApproval(ctx, d.ID, now)
 }
 
 // ApprovalCounts returns how many approvals await the user and how many are held,

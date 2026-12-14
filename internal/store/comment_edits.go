@@ -330,12 +330,19 @@ func getAttachmentRow(ctx context.Context, tx *sql.Tx, gid string) (map[string]a
 // ensureStoryCreateQueued checks that a comment or attachment with a local gid still has
 // its create in the outbox (in any state): a change queued for it waits for that.
 func ensureStoryCreateQueued(ctx context.Context, tx *sql.Tx, kind Kind, gid string) error {
-	queued, err := anyOpWhere(ctx, tx, refIs(gid), "kind = ?", kind)
+	ops, err := opsWhere(ctx, tx, refIs(gid), "kind = ?", kind)
 	if err != nil {
 		return err
 	}
-	if !queued {
+	if len(ops) == 0 {
 		return fmt.Errorf("%s: %w", gid, ErrNotFound)
+	}
+	// What one writer created and did not send is not another's to change or delete: an
+	// agent's call the user's or another approval's, the user an approval's (Issue #246).
+	for _, op := range ops {
+		if err := guardRows(ctx, tx, op.ID); err != nil {
+			return err
+		}
 	}
 	return nil
 }

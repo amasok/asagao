@@ -134,18 +134,20 @@ func TestApprovalCannotDeleteTheUsersUnsentCreates(t *testing.T) {
 	if _, err := s.DeleteTaskLocal(asQueue(testApprovalID, "delete_task"), local, testNow); !errors.Is(err, ErrApprovalFold) {
 		t.Fatalf("delete task: err = %v", err)
 	}
-	err = s.DeleteCommentLocal(asQueue("apv_bbbbbbbbbbbbbbbbbbbb", "delete_comment"), comment, testNow)
-	ops := allOps(t, s)
-	for _, op := range ops[:before] {
-		if op.ApprovalID != "" {
-			t.Fatalf("the user's rows changed: %+v", ops)
-		}
+	if err := s.DeleteCommentLocal(asQueue("apv_bbbbbbbbbbbbbbbbbbbb", "delete_comment"), comment, testNow); !errors.Is(err, ErrApprovalFold) {
+		t.Fatalf("delete comment: err = %v", err)
 	}
-	if err == nil {
-		// queued as an approval's delete at most: the user's create stays
-		if len(ops) < before || ops[before-1].Kind != OpAddComment {
-			t.Fatalf("ops = %+v", ops)
-		}
+	// nor edit the user's unsent task
+	if err := s.UpdateTaskLocal(asQueue("apv_cccccccccccccccccccc", "update_task"), local, map[string]any{"name": "x"}, testNow); !errors.Is(err, ErrApprovalFold) {
+		t.Fatalf("update local task: err = %v", err)
+	}
+	if ops := allOps(t, s); len(ops) != before {
+		t.Fatalf("ops = %+v", ops)
+	}
+	var n int
+	must(t, s.db.QueryRow("SELECT count(*) FROM stories WHERE gid = ?", comment).Scan(&n))
+	if n != 1 {
+		t.Fatal("the user's comment left the cache")
 	}
 }
 
