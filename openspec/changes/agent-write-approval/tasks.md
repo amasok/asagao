@@ -42,6 +42,6 @@
 
 ## 4. GitHub の行の承認
 
-- [ ] 4.1 `internal/ghsync/push.go`: 1.7 の held をやめ、design-send.md 1.1 の確かめ (読み手は今の先読み)、競合を held に、送った後の読み直しと `settleApprovals`。`push_send.go` の作るもの (`github.create_*`) は before なし
-- [ ] 4.2 `internal/app/approvals.go`: `Prepare` の GitHub の行の before、`Approve` の `place='github'` の断りを外す
-- [ ] 4.3 テスト (`fakegithub`): `github.set_field` が承認で 1 回送られる。承認の後に値が変われば held
+- [x] 4.1 `internal/ghsync/push.go`: 1.7 の held をやめ、design-send.md 1.1 の確かめ (読み手は今の先読み)、競合を held に、送った後の読み直しと `settleApprovals`。`push_send.go` の作るもの (`github.create_*`) は before なし
+- [x] 4.2 `internal/app/approvals.go`: `Prepare` の GitHub の行の before、`Approve` の `place='github'` の断りを外す
+- [x] 4.3 テスト (`fakegithub`): `github.set_field` が承認で 1 回送られる。承認の後に値が変われば held
