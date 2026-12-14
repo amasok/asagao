@@ -800,6 +800,52 @@ func TestAttackApproveByTheTUIInsideAnAgentCall(t *testing.T) {
 	}
 }
 
+// Entries of an approval that is not sending (held, failed, awaiting, discarded, done),
+// written back as pending with their valid copy and signature, are not sent.
+func TestAttackPendingRowsOfAStoppedApproval(t *testing.T) {
+	for _, st := range []string{approval.StateHeld, approval.StateFailed, approval.StateAwaiting, approval.StateDiscarded, approval.StateDone} {
+		t.Run(st, func(t *testing.T) {
+			e := newAtk(t)
+			e.queueDue("2026-12-24")
+			e.approve()
+			e.exec(`UPDATE approvals SET state = ? WHERE id = ?`, st, apvID)
+			e.exec(`UPDATE outbox SET state = 'pending' WHERE approval_id = ?`, apvID)
+			_, _ = e.syncer.Push(context.Background())
+			if p, _, _ := e.counts(); p != 0 || e.due() != "2026-12-20" {
+				t.Fatalf("sent: puts %d, due %s", p, e.due())
+			}
+		})
+	}
+}
+
+// An entry that was sent (a comment: nothing in Asana tells it was posted) and is written
+// back as pending while its approval still waits on another entry is not posted again.
+func TestAttackSentEntryWrittenBackWhileApprovalSends(t *testing.T) {
+	e := newAtk(t)
+	e.queue(func(ctx context.Context) error {
+		if _, err := e.st.AddCommentLocal(ctx, "t1", "メモ", store.UserRef{GID: "me"}, e.now); err != nil {
+			return err
+		}
+		return e.st.UpdateTaskLocal(ctx, "t1", map[string]any{"due_on": "2026-12-24"}, e.now)
+	})
+	e.approve()
+	e.setHook(answer(503)) // the second entry waits
+	_, _ = e.syncer.Push(context.Background())
+	e.setHook(nil)
+	if _, c, _ := e.counts(); c != 1 {
+		t.Fatalf("comments = %d", c)
+	}
+	if s, _ := e.state(); s != approval.StateSending {
+		t.Fatalf("state = %s", s)
+	}
+	e.exec(`UPDATE outbox SET state = 'pending' WHERE approval_id = ? AND approval_seq = 1`, apvID)
+	_, _ = e.syncer.Push(context.Background())
+	e.push()
+	if _, c, _ := e.counts(); c != 1 {
+		t.Fatalf("the comment was posted %d times", c)
+	}
+}
+
 // Two pushes at once (two processes) send an approved entry once.
 func TestAttackTwoPushesAtOnce(t *testing.T) {
 	e := newAtk(t)
