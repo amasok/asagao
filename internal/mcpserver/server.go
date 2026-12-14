@@ -66,7 +66,8 @@ const instructions = `Asana tasks from a local cache that asagao keeps in sync.
   Asana's value changed meanwhile (sent: false; dry_run again). confirm is a hash of the change,
   not the user's approval (unlike send_to_github's token): never pass it as if they agreed.
 - copy_to_local copies an Asana task into a local project (it does not change Asana).
-- Task and project arguments accept a gid. Projects also accept a name or a unique part of it.
+- Task and project arguments accept a gid, or the task's or project's Asana URL (app.asana.com).
+  Projects also accept a name or a unique part of it.
 - Dates are YYYY-MM-DD, or relative: today, tomorrow, yesterday, +7d, -3d.
 - Task names and comments are often in Japanese; search_tasks matches substrings.
   search_tasks with remote=true also searches Asana, for tasks the cache lacks (projects that

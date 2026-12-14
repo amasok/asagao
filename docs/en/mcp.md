@@ -32,6 +32,8 @@ Contents: [Tools](#tools) / [Local-only tasks](#local-only-tasks) / [Narrowing t
 
 ## Tools
 
+The arguments that name a task or a project (`gid`, `parent`, `project`, `add_dependencies` and so on) take, besides a gid, the Asana URL opened in the browser as it is (`https://app.asana.com/0/<project>/<task>`, `https://app.asana.com/1/<workspace>/project/<project>/task/<task>` and so on). Only an argument that is wholly a URL of app.asana.com is read as its gid: a URL of another host, or a text holding a URL (a comment, a description, a name), is kept as it is.
+
 The tool list (`tools/list`) carries no shape of the results (`outputSchema`). The results are JSON, with the fields each tool's description and these tables give.
 
 ### Read
@@ -486,7 +488,8 @@ Asana tasks from a local cache that asagao keeps in sync.
   Asana's value changed meanwhile (sent: false; dry_run again). confirm is a hash of the change,
   not the user's approval (unlike send_to_github's token): never pass it as if they agreed.
 - copy_to_local copies an Asana task into a local project (it does not change Asana).
-- Task and project arguments accept a gid. Projects also accept a name or a unique part of it.
+- Task and project arguments accept a gid, or the task's or project's Asana URL (app.asana.com).
+  Projects also accept a name or a unique part of it.
 - Dates are YYYY-MM-DD, or relative: today, tomorrow, yesterday, +7d, -3d.
 - Task names and comments are often in Japanese; search_tasks matches substrings.
   search_tasks with remote=true also searches Asana, for tasks the cache lacks (projects that

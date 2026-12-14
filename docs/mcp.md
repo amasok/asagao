@@ -30,6 +30,8 @@ flowchart LR
 
 ## ツール
 
+タスクとプロジェクトを指す引数（`gid`・`parent`・`project`・`add_dependencies` など）には、gid のほかに、ブラウザで開いた Asana の URL（`https://app.asana.com/0/<プロジェクト>/<タスク>`・`https://app.asana.com/1/<ワークスペース>/project/<プロジェクト>/task/<タスク>` など）をそのまま渡せます。引数の全体が app.asana.com の URL のときだけ gid に読み替え、ほかのホストの URL や、URL を含む文（コメント・説明・名前）はそのままです。
+
 道具の一覧（`tools/list`）には、返り値の形（`outputSchema`）を載せません。返り値は JSON で、各ツールの説明とこの表に書いた項目を返します。
 
 ### 読む
@@ -485,7 +487,8 @@ Asana tasks from a local cache that asagao keeps in sync.
   Asana's value changed meanwhile (sent: false; dry_run again). confirm is a hash of the change,
   not the user's approval (unlike send_to_github's token): never pass it as if they agreed.
 - copy_to_local copies an Asana task into a local project (it does not change Asana).
-- Task and project arguments accept a gid. Projects also accept a name or a unique part of it.
+- Task and project arguments accept a gid, or the task's or project's Asana URL (app.asana.com).
+  Projects also accept a name or a unique part of it.
 - Dates are YYYY-MM-DD, or relative: today, tomorrow, yesterday, +7d, -3d.
 - Task names and comments are often in Japanese; search_tasks matches substrings.
   search_tasks with remote=true also searches Asana, for tasks the cache lacks (projects that
