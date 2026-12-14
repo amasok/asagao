@@ -230,7 +230,7 @@ func (m *Model) showTagPicker(tags []readmodel.TagCount) {
 func (m *Model) refreshTagPicker(p *picker) {
 	l := m.lang
 	mode := tTagMatchAny.In(l)
-	if m.list.tagsAll {
+	if m.list.tagsAll && len(m.list.tagFilters) > 1 { // one tag: all is the same as any
 		mode = tTagMatchAll.In(l)
 	}
 	p.title = narrowTitle(l, tTagFilterTitle, tTagFilterTitleN, len(m.list.tagFilters), mode)
@@ -397,7 +397,9 @@ func (m *Model) showAssigneeFilterPicker(msg assigneeFilterMsg) {
 	}
 	sort.SliceStable(others, func(i, j int) bool { return others[i].Name < others[j].Name })
 	for _, u := range others {
-		people = append(people, namedGID{gid: u.GID, name: u.Name})
+		if !hasGID(people, u.GID) { // once each, should the users come twice
+			people = append(people, namedGID{gid: u.GID, name: u.Name})
+		}
 	}
 	for _, c := range m.list.assigneeFilters { // chosen, gone from the people since
 		if !hasGID(people, c.gid) {

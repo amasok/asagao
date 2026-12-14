@@ -521,3 +521,35 @@ func TestNarrowAttackEmptyAsanaProjectNoNote(t *testing.T) {
 		t.Fatalf("Asana project:\n%s", s)
 	}
 }
+
+// One tag chosen with the match on all: the title says any (they are the same then).
+func TestNarrowAttackOneTagTitleNotAll(t *testing.T) {
+	h := newHarnessWithExtras(t, 160, 30)
+	narrowOpenProject(h)
+	h.m.showTagPicker([]readmodel.TagCount{{GID: "g1", Name: "買い物"}, {GID: "g2", Name: "手続き系"}})
+	pickAt(t, h, narrowMatch)
+	pickAt(t, h, "g1")
+	if got := h.m.picker.title; got != "タグで絞り込む (1 つ・いずれか)" {
+		t.Fatalf("title %q", got)
+	}
+	pickAt(t, h, "g2")
+	if got := h.m.picker.title; got != "タグで絞り込む (2 つ・すべて)" {
+		t.Fatalf("title %q", got)
+	}
+}
+
+// A person the users list twice is in the chooser once.
+func TestNarrowAttackAssigneeTwiceOnce(t *testing.T) {
+	h := newHarnessWithExtras(t, 160, 30)
+	narrowOpenProject(h)
+	h.m.showAssigneeFilterPicker(assigneeFilterMsg{me: "me", users: []readmodel.UserRef{{GID: "u2", Name: "P"}, {GID: "u2", Name: "P"}}})
+	n := 0
+	for _, it := range h.m.picker.items {
+		if it.value == "u2" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("u2 shown %d times", n)
+	}
+}
