@@ -46,6 +46,7 @@ CREATE TABLE approvals (
 	created_by  TEXT NOT NULL DEFAULT '',       -- mcp:<名前> | cli:agent | cli
 	created_at  TEXT NOT NULL,
 	sealed_at   TEXT NOT NULL DEFAULT '',       -- 呼び出しが終わった (3.3)
+	op_count    INTEGER NOT NULL DEFAULT 0,     -- 封のときの行の数
 	state       TEXT NOT NULL DEFAULT 'awaiting_approval',
 	account     TEXT NOT NULL DEFAULT '',       -- Asana の自分の gid (GitHub は login)
 	fingerprint TEXT NOT NULL DEFAULT '',       -- 今の指紋 (積んだとき、承認で作り直す)
@@ -71,7 +72,10 @@ CREATE INDEX outbox_approval ON outbox(approval_id) WHERE approval_id <> '';
 
 ### 3.3 行を変える道を承認の中に閉じる
 
-- **関所 `guardRows(ctx, tx, rows)`**: outbox の行を書き換える・消す低い層 (`saveOp`・`deleteOps`・`dropQueued`・`dropQueuedOp`・`dropQueuedWhere`・`discardLocalTask` と、1 章の 44 か所のうち行を変えるものすべて) が、変える前に通る。ctx の承認 ID (`Queue` の ID、無ければ `''`) と行の `approval_id` が違えば `ErrApprovalFold` で断る。人 (TUI) の ctx は、承認の行 (`approval_id <> ''`) を変えられない (捨てるのは `Approvals.Discard` の道だけ、4 章)。
+- **関所 `guardRows(ctx, tx, rows)`**: outbox の行を書き換える・消す低い層 (`saveOp`・`deleteOps`・`dropQueued`・`dropQueuedOp`・`dropQueuedWhere`・`discardLocalTask` と、1 章の 44 か所のうち行を変えるものすべて) が、変える前に通る。効くのは次の 2 つの ctx だけ。
+  - `Queue` の ctx: 行の `approval_id` が自分の承認 ID と違えば (人の行・ほかの承認の行) `ErrApprovalFold`。
+  - 人の ctx (`Who.By` が `tui`、`off` の `cli`): 承認の行 (`approval_id <> ''`) を変えようとすれば `ErrApprovalFold`。人が自分の未送信の作成 (タスク・コメントほか) を捨てるとき、それを参照する承認の行があれば巻き込まずに断り、「承認待ち apv_… がこれを使っています。先に承認待ちを捨ててください」と出す。
+  - 通すもの: push の内部 (`audit.IsInternal`: local gid の置き換え・`dropGone`・照合) と、`Approvals` の道 (`Approve`・`Discard`・`SettleApprovals`、ctx に `approval.Managing` の印)。Who の無い ctx (store のテスト) も今のまま。
 - **畳み込み・打ち消しの探し方**も承認の中だけを見る (`foldScope(ctx)`: `AND approval_id = ?`)。`findUpdateOp`・`findOp`・`findMoveOp`・`findUnsentCreate`・`cancelUnsentTag` (tags.go)・関係 (relations.go)・依存 (dependencies.go)・`unsentCreate` (comment_edits.go) ほか。見つからなければ新しい行を積む (打ち消さない)。
 - **人が作った未送信のものを消す道は断る**: `Queue` の ctx で、ほかの承認や人の未送信の作成 (タスク・コメント・タグ・セクション・時間) を消す・手元のサブタスクのあるタスクを消す (`deleteLocalTask`・`delete_task` の `locals`) は `ErrApprovalFold`。
 - **封**: `saveOp` は、封をした承認・`awaiting_approval` でない承認への追加を断る。`Prepare`・`Approve` は封をした承認だけを扱う。呼び出しが途中で落ちたものは、10 分たてば `ListApprovals` が封をする。

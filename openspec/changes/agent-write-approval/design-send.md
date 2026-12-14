@@ -31,9 +31,10 @@ design.md の続き。Asana は `sync.Pusher`、GitHub は `ghsync` の push (�
 - 承認の行が送れたら (照合で送れていたと分かったときも)、行の ID を取り消しの一覧に書き、行を消さずに `state = 'sent'` にする (`CompleteOp` の代わりに `CompleteApprovedOp`。作るものの local gid の置き換えなどは今の `Complete*` と同じ)。
 - 読み手で読み直し、after と比べて `approvals.result` に `{seq, after, readback, mismatch}` を書く。比べるときは今の `outbox.SameValue`。コメント・説明は richtext で平らな文にしてから比べる (Asana が HTML を整えるため)。読み直しに失敗したら `readback: null`。再送はしない。
 - push の各パスの終わりに `settleApprovals` を呼び、`sending` の承認ごとに決める:
-  - すべての行が `sent` → `done` (`mismatch` は行のどれかが違えば 1)。承認の ID を取り消しの一覧に書き、`sent` の行を消す。
+  - 残っている行の数が `op_count` より少ない → 下の「行が消えた」。
+  - すべての行 (`op_count` 行) が `sent` → `done` (`mismatch` は行のどれかが違えば 1)。承認の ID を取り消しの一覧に書き、`sent` の行を消す。
   - `failed` の行がある (1.4) → `failed` (`reason`)。`sent` の行はそのまま、送っていない行は `awaiting_approval` に戻す。
-  - 行が消えた (人が作成を捨てて巻き込まれた、など) → `failed` (「対象が手元から消えました」)。
+  - 行が消えた (push の内部が 404 で落とした、など。人の巻き込みは design.md 3.3 で断るので起きない) → `failed` (「対象が手元から消えました」)。送っていない残りの行は `awaiting_approval` に戻す。
 - `sending` のまま止まった承認 (落ちた push) は、次の push の `RecoverInterruptedOps` の後の `settleApprovals` で上のどれかになる。TUI の `Discard` は、push の flock を取れれば `sending` も捨てられる。
 
 ### 1.4 読み取りと送りの失敗
