@@ -307,6 +307,10 @@ func TestApproveVerifiedRemovedKey(t *testing.T) {
 	e.queueTwo()
 	shown := e.prepare(apvID)
 	res, in := e.assert(itemsOf(shown))
+	res2, in2 := e.assert(itemsOf(shown))
+	if err := e.creds.Add(newPasskey(t).cred()); err != nil { // another one stays
+		t.Fatal(err)
+	}
 	if err := e.creds.Remove(e.pk.id); err != nil {
 		t.Fatal(err)
 	}
@@ -314,8 +318,39 @@ func TestApproveVerifiedRemovedKey(t *testing.T) {
 		t.Fatalf("removed key: %v", err)
 	}
 	cs, err := e.creds.Load()
-	if err != nil || len(cs) != 0 {
+	if err != nil || len(cs) != 1 {
 		t.Fatalf("written back: %v, %v", cs, err)
+	}
+	// the last one removed: there is no passkey
+	if err := e.creds.Remove(cs[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.apv.NewWebProof(res2, in2); !errors.Is(err, app.ErrNoWebCredentials) {
+		t.Fatalf("no key left: %v", err)
+	}
+}
+
+// An approval the TUI approved after asagao web showed it is sending: it is refused, and
+// the others are approved.
+func TestApproveVerifiedTUIFirst(t *testing.T) {
+	e := newWebEnv(t)
+	e.queueTwo()
+	shown := e.prepare(apvID, apvID2)
+	p := e.proof(itemsOf(shown))
+	sc, err := e.apv.Prepare(e.ctx, apvID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.apv.Approve(e.ctx, []app.Shown{app.ShownOf(sc)}); err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.apv.ApproveVerified(e.web, shown, p)
+	if err != nil || len(res.Approved) != 1 || res.Approved[0] != apvID2 || len(res.Refused) != 1 ||
+		res.Refused[0].ID != apvID || !errors.Is(res.Refused[0].Err, app.ErrApprovalNotReady) {
+		t.Fatalf("approve = %+v, %v", res, err)
+	}
+	if by := e.approvedBy(apvID); by != string(approval.ByTUI) {
+		t.Fatalf("approved by %q", by)
 	}
 }
 

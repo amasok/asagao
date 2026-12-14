@@ -113,8 +113,9 @@ func TestWebContextReadsPass(t *testing.T) {
 	if err := s.SealStaleApprovals(webCtx(), testNow); err != nil {
 		t.Errorf("seal stale: %v", err)
 	}
-	// who is web but also internal (the push's own): not refused by webWrite
-	if err := webWrite(audit.Internal(webCtx())); err != nil {
+	// who is web but marked as the push's own: still refused (the push asagao web runs
+	// carries no web writer; marking it does not let a write through)
+	if err := webWrite(audit.Internal(webCtx())); !errors.Is(err, ErrWebWrite) {
 		t.Errorf("internal: %v", err)
 	}
 	if err := webWrite(approval.Managing(webCtx())); err != nil {

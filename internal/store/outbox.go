@@ -150,6 +150,9 @@ func (s *Store) CompleteOp(ctx context.Context, id int64) error {
 }
 
 func (s *Store) MarkOpConflict(ctx context.Context, id int64, server map[string]any) error {
+	if err := webWrite(ctx); err != nil {
+		return err
+	}
 	b, err := json.Marshal(server)
 	if err != nil {
 		return err
@@ -159,6 +162,9 @@ func (s *Store) MarkOpConflict(ctx context.Context, id int64, server map[string]
 }
 
 func (s *Store) MarkOpFailed(ctx context.Context, id int64, cause error) error {
+	if err := webWrite(ctx); err != nil {
+		return err
+	}
 	_, err := s.db.ExecContext(ctx, "UPDATE outbox SET state = 'failed', last_error = ? WHERE id = ?", cause.Error(), id)
 	return err
 }

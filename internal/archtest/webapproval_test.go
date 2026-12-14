@@ -37,7 +37,16 @@ var approvalMethodCallers = map[approvalMethod][]string{
 	{"ApproveVerified", 3}: {"internal/webui"},
 	{"NewWebProof", 2}:     {"internal/webui"},
 	{"NewChallenge", 2}:    {"internal/webui"},
+	// the store's approving and discarding: only through app.Approvals (whose checks of
+	// the entry point and of the passkey come first)
+	{"ApproveApproval", 2}: {"internal/store"},
+	{"DiscardApproval", 4}: {"internal/store"},
 }
+
+// webuiForbiddenSelectors are what internal/webui may not select, so that it approves only
+// through ApproveVerified: the fields of app.Approvals that reach the store, the key and
+// the passkeys' file, and the changes of that file (the TUI registers and removes).
+var webuiForbiddenSelectors = []string{"Store", "Key", "WebCreds", "Add", "Remove", "RaiseSignCount", "Sign"}
 
 // qualifiedUsers are the packages that may name each package-qualified identifier
 // (package name.identifier), besides the package that defines it.
@@ -45,6 +54,9 @@ var qualifiedUsers = map[string][]string{
 	"webauthn.VerifyAssertion":    {"internal/webui"},
 	"webauthn.VerifyRegistration": {"internal/webui"},
 	"audit.ByWeb":                 {"internal/webui", "internal/store", "internal/app"},
+	// the push's own mark lets writes through the approvals' guards: only the pushes and
+	// the wiring put it
+	"audit.Internal": {"internal/sync", "internal/ghsync", "internal/store", "internal/wire"},
 }
 
 // managingFiles are the files that may mark a context as the approvals' own
@@ -96,6 +108,11 @@ func webApprovalUses(fset *token.FileSet, f *ast.File, pkg, rel string) []string
 			if pkg == "internal/webui" && id.Name == "app" && !slices.Contains(webuiAppNames, x.Sel.Name) {
 				bad = append(bad, pos(x)+": internal/webui names "+q)
 			}
+		}
+		if x, ok := n.(*ast.SelectorExpr); ok && pkg == "internal/webui" && slices.Contains(webuiForbiddenSelectors, x.Sel.Name) {
+			bad = append(bad, pos(x)+": internal/webui selects ."+x.Sel.Name)
+		}
+		switch x := n.(type) {
 		case *ast.CompositeLit:
 			// audit.Who{By: "web"}: asagao web's writer spelled out
 			if sel, ok := x.Type.(*ast.SelectorExpr); ok && sel.Sel.Name == "Who" && pkg != "internal/webui" {
@@ -154,18 +171,26 @@ func f(a *app.Approvals) {
 	ctx = approval.Managing(ctx)
 	_ = app.UseCases{}
 	db.Prepare("SELECT 1")
+}
+func g(a *app.Approvals) {
+	a.Store.ApproveApproval(ctx, r)
+	a.Store.DiscardApproval(ctx, id, now, true)
+	ctx = audit.Internal(ctx)
+	a.WebCreds.Add(c)
 }`
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, "x.go", src, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := webApprovalUses(fset, f, "internal/mcpserver", "internal/mcpserver/x.go"); len(got) != 11 {
+	if got := webApprovalUses(fset, f, "internal/mcpserver", "internal/mcpserver/x.go"); len(got) != 14 {
 		t.Errorf("in mcpserver: found %d:\n%s", len(got), strings.Join(got, "\n"))
 	}
 	// webui may call its own, and names only the app identifiers of its table
 	got := webApprovalUses(fset, f, "internal/webui", "internal/webui/x.go")
-	want := []string{".Approve(", ".Discard(", "approval.Managing", "names app.UseCases"}
+	want := []string{".Approve(", ".Discard(", "approval.Managing", "names app.UseCases",
+		".ApproveApproval(", "selects .Store", ".DiscardApproval(", "selects .Store", "audit.Internal",
+		"selects .Add", "selects .WebCreds"}
 	if len(got) != len(want) {
 		t.Fatalf("in webui: found %d:\n%s", len(got), strings.Join(got, "\n"))
 	}
@@ -175,7 +200,7 @@ func f(a *app.Approvals) {
 		}
 	}
 	// the TUI approves, discards and prepares
-	if got := webApprovalUses(fset, f, "internal/tui", "internal/tui/x.go"); len(got) != 8 {
+	if got := webApprovalUses(fset, f, "internal/tui", "internal/tui/x.go"); len(got) != 11 {
 		t.Errorf("in tui: found %d:\n%s", len(got), strings.Join(got, "\n"))
 	}
 }

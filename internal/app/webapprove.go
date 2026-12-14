@@ -219,6 +219,9 @@ func (a *Approvals) NewWebProof(result webauthn.Result, input ChallengeInput) (*
 	if err != nil {
 		return nil, err
 	}
+	if len(creds) == 0 {
+		return nil, ErrNoWebCredentials
+	}
 	if !slices.ContainsFunc(creds, func(c webauthn.Credential) bool { return bytes.Equal(c.ID, result.CredentialID()) }) {
 		return nil, ErrWebCredentialGone
 	}
@@ -287,10 +290,11 @@ func (a *Approvals) ApproveVerified(ctx context.Context, shown []Shown, proof *W
 			res.Refused = append(res.Refused, RefusedApproval{ID: s.ID, Err: err})
 			continue
 		}
+		if err := ctx.Err(); err != nil { // checked before, so that one approved is never left out
+			return res, err
+		}
 		changed, err := a.approveOne(ctx, by, Shown{ID: item.ID, Fingerprint: item.Fingerprint, Before: s.Before})
 		switch {
-		case ctx.Err() != nil:
-			return res, ctx.Err()
 		case err != nil:
 			res.Refused = append(res.Refused, RefusedApproval{ID: s.ID, Err: err})
 		case changed:

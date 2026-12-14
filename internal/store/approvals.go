@@ -66,11 +66,11 @@ func agentWriter(by string) bool {
 // approvalModeOf is the mode of ctx, and its decision when it is modeQueue. An agent's
 // context without a decision is approval.ErrUndecided.
 func approvalModeOf(ctx context.Context) (approvalMode, approval.Decision, error) {
-	if audit.IsInternal(ctx) || approval.IsManaging(ctx) {
-		return modeFree, approval.Decision{}, nil
-	}
 	if err := webWrite(ctx); err != nil {
 		return modeUser, approval.Decision{}, err
+	}
+	if audit.IsInternal(ctx) || approval.IsManaging(ctx) {
+		return modeFree, approval.Decision{}, nil
 	}
 	if d, ok := approval.QueueFrom(ctx); ok {
 		return modeQueue, d, nil
@@ -94,11 +94,13 @@ var ErrWebWrite = approval.ErrWebWrite
 
 // webWrite is ErrWebWrite for a context of asagao web (audit.ByWeb, Issue #247 design.md
 // 2.1) that is not the approvals' own (approval.Managing: approving, sealing those whose
-// call never ended) nor the push's (audit.Internal): the browser's entry point only
-// approves, so the store refuses any other change of the outbox, the cache or the local
-// data it would make (every write transaction, s.tx, and the outbox's guards).
+// call never ended): the browser's entry point only approves, so the store refuses any
+// other change of the outbox, the cache or the local data it would make (every write
+// transaction, s.tx, the outbox's guards and the writes outside a transaction). Marking
+// it as the push's own (audit.Internal) does not let it through: the push asagao web
+// runs carries no web writer (design.md 2.1).
 func webWrite(ctx context.Context) error {
-	if audit.IsInternal(ctx) || approval.IsManaging(ctx) {
+	if approval.IsManaging(ctx) {
 		return nil
 	}
 	if w, ok := audit.WhoFrom(ctx); ok && w.By == audit.ByWeb {

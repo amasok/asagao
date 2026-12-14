@@ -79,12 +79,15 @@ func TestWebContextGuards(t *testing.T) {
 	if cond, _ := foldScope(webCtx()); cond != "0" {
 		t.Errorf("foldScope: %q", cond)
 	}
-	// the approvals' own and the push's are let through
+	// the approvals' own are let through; marking web's as the push's own is not
 	if err := guardRows(approval.Managing(webCtx()), tx, ops[0].ID); err != nil {
 		t.Errorf("managing: %v", err)
 	}
-	if err := guardRows(audit.Internal(webCtx()), tx, ops[0].ID); err != nil {
+	if err := guardRows(audit.Internal(webCtx()), tx, ops[0].ID); !errors.Is(err, ErrWebWrite) {
 		t.Errorf("internal: %v", err)
+	}
+	if err := s.UpdateTaskLocal(audit.Internal(webCtx()), "t1", map[string]any{"name": "z"}, testNow); !errors.Is(err, ErrWebWrite) {
+		t.Errorf("internal task write: %v", err)
 	}
 }
 
