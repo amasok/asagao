@@ -244,7 +244,21 @@ type WriteConfig struct {
 	// RequireConfirm refuses, in the CLI and MCP (not the TUI), a change of an Asana task's
 	// custom fields and a comment written without the confirm token of a dry run.
 	RequireConfirm bool `toml:"require_confirm"`
+	// Approval is ApprovalOff ("" is the same) or ApprovalRequired: the agents' writes
+	// (MCP, the CLI) wait for the user's approval in the TUI before they are sent (Issue
+	// #246).
+	Approval string `toml:"approval"`
+	// OthersCanWrite: the settings file can be written by someone else, so that its
+	// [write] cannot be trusted to turn the approvals off (internal/config sets it, and
+	// the approvals are then required).
+	OthersCanWrite bool `toml:"-"`
 }
+
+// The values of [write] approval.
+const (
+	ApprovalOff      = "off"
+	ApprovalRequired = "required"
+)
 
 // AuditConfig is [audit] (Issue #190): the file the writes are recorded in, one JSON line
 // each. Its values are checked by internal/audit when it writes, not by internal/config:

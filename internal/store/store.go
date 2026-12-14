@@ -16,6 +16,7 @@ import (
 	"modernc.org/sqlite"
 
 	"github.com/amasok/asagao/internal/audit"
+	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -220,6 +221,14 @@ func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
 	if err := fn(tx); err != nil {
 		tx.Rollback()
 		return err
+	}
+	// A call whose writes wait for approval: its summary and fingerprint from what it
+	// holds now (approvals.go).
+	if d, ok := approval.QueueFrom(ctx); ok {
+		if err := finishQueueTx(ctx, tx, d.ID); err != nil {
+			tx.Rollback()
+			return err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return err

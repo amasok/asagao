@@ -143,7 +143,7 @@ func githubFieldOpTx(ctx context.Context, tx *sql.Tx, item, field string) (open,
 		}
 		if op.State == OpSending {
 			sending = op
-		} else {
+		} else if inFoldScope(ctx, *op) { // (one of the write's own: approvals.go)
 			open = op
 		}
 	}

@@ -8,11 +8,13 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/audit"
+	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/i18n"
 )
 
@@ -52,10 +54,41 @@ var auditTargetKeys = []string{"gid", "task", "comment", "section", "tag", "proj
 
 // auditCall is ctx for one call of tool: who calls, the call, and notes to collect what
 // the record could not write.
+//
+// It also decides, at every call whatever the tool, whether the call's writes wait for
+// the user's approval (Issue #246, design.md 3.1): the settings are read again each time,
+// and what cannot be read makes them wait.
 func (s *Server) auditCall(ctx context.Context, tool string, notes *auditNotes) context.Context {
-	ctx = audit.WithWho(ctx, audit.Who{By: s.actor(ctx), Tool: tool})
+	by := s.actor(ctx)
+	ctx = audit.WithWho(ctx, audit.Who{By: by, Tool: tool})
 	ctx = audit.WithCall(ctx)
+	ctx = app.DecideApproval(ctx, s.approvalRequired(), by, tool)
 	return audit.WithNotify(ctx, notes.add)
+}
+
+// approvalRequired reports whether the writes wait for approval: --require-approval, or
+// [write] approval (read again; required when it cannot be read).
+func (s *Server) approvalRequired() bool {
+	if s.RequireApproval {
+		return true
+	}
+	if s.App == nil {
+		return false
+	}
+	required, err := s.App.ApprovalRequired()
+	return required || err != nil
+}
+
+// endApproval seals the approval of the call of ctx, which ended (approval.go).
+func (s *Server) endApproval(ctx context.Context) {
+	// (the clock is read only for a call that waits: a write reads it once, #229)
+	if _, queued := approval.QueueFrom(ctx); queued && s.App != nil {
+		now := time.Now()
+		if s.Now != nil {
+			now = s.Now()
+		}
+		_ = s.App.EndApproval(ctx, now)
+	}
 }
 
 // auditDone writes the refused line of a call of tool that failed (err, or a result that is

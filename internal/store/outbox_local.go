@@ -251,7 +251,8 @@ func (s *Store) MoveTaskAtLocal(ctx context.Context, gid, projectGID, sectionGID
 }
 
 func findMoveOp(ctx context.Context, tx *sql.Tx, gid, projectGID string) (*Op, error) {
-	rows, err := tx.QueryContext(ctx, "SELECT id FROM outbox WHERE kind = ? AND task_gid = ? AND state = 'pending' ORDER BY id DESC", OpMoveTask, gid)
+	where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, "'pending'"), OpMoveTask, gid)
+	rows, err := tx.QueryContext(ctx, "SELECT id FROM outbox WHERE "+where+" ORDER BY id DESC", args...)
 	if err != nil {
 		return nil, err
 	}

@@ -114,7 +114,8 @@ func ownComment(ctx context.Context, tx dbQuerier, gid, me string) (*storyRow, e
 // unsentCreate returns the create (kind) of a comment or attachment with a local gid, as
 // long as it was never sent: until then it can be rewritten or dropped.
 func unsentCreate(ctx context.Context, tx *sql.Tx, kind Kind, gid string) (*Op, error) {
-	ops, err := opsWhere(ctx, tx, refIs(gid), "kind = ? AND state IN ('pending', 'failed') AND verify = 0 AND sent_at = '' AND attempts = 0", kind)
+	where, args := scoped(ctx, "kind = ? AND "+stateIn(ctx, "'pending', 'failed'")+" AND verify = 0 AND sent_at = '' AND attempts = 0", kind)
+	ops, err := opsWhere(ctx, tx, refIs(gid), where, args...)
 	if err != nil || len(ops) == 0 {
 		return nil, err
 	}
@@ -342,7 +343,8 @@ func ensureStoryCreateQueued(ctx context.Context, tx *sql.Tx, kind Kind, gid str
 // findStoryOp returns the newest entry of kind whose payload names gid (refOf), in one of
 // states (a SQL list).
 func findStoryOp(ctx context.Context, tx *sql.Tx, kind Kind, gid, states string) (*Op, error) {
-	return lastOpWhere(ctx, tx, refIs(gid), "kind = ? AND state IN ("+states+")", kind)
+	where, args := scoped(ctx, "kind = ? AND "+stateIn(ctx, states), kind)
+	return lastOpWhere(ctx, tx, refIs(gid), where, args...)
 }
 
 // reapplyStoryOps applies the queued edits and deletes of a task's comments to its stories

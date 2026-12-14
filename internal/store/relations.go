@@ -71,8 +71,8 @@ func (s *Store) queueRelation(ctx context.Context, kind Kind, taskGID string, p 
 			return err
 		}
 		target := relationTarget(op)
-		ops, err := opsWhere(ctx, tx, func(o Op) bool { return target != "" && relationTarget(o) == target },
-			"kind = ? AND task_gid = ? AND state = 'pending'", opposite(kind), taskGID)
+		where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, "'pending'"), opposite(kind), taskGID)
+		ops, err := opsWhere(ctx, tx, func(o Op) bool { return target != "" && relationTarget(o) == target }, where, args...)
 		if err != nil {
 			return err
 		}

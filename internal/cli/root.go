@@ -261,6 +261,7 @@ func (a *app) openStore(ctx context.Context) (*Local, error) {
 		dir = filepath.Join(d.dir, "backups")
 	}
 	st.App = st.App.WithDesk(a.actor(), dir).WithGitHubViaGH(viaGH).WithGitHubScope(scope).WithPRField(a.cfg.GitHub.PRField)
+	st.call = ctx
 	return st, nil
 }
 

@@ -66,7 +66,16 @@ func (s *Store) PendingOps(ctx context.Context) ([]Op, error) {
 	return s.queryOps(ctx, "WHERE o.state = ? AND o.place = 'asana'", OpPending)
 }
 
-func (s *Store) ListOps(ctx context.Context) ([]Op, error) { return s.queryOps(ctx, "") }
+// ListOps returns the outbox's entries but those of approvals (Issue #246: they are the
+// approvals', listed apart).
+func (s *Store) ListOps(ctx context.Context) ([]Op, error) {
+	return s.queryOps(ctx, "WHERE o.approval_id = ''")
+}
+
+// ApprovalOps returns the entries of approval id, in their order in it.
+func (s *Store) ApprovalOps(ctx context.Context, id string) ([]Op, error) {
+	return s.queryOps(ctx, "WHERE o.approval_id = ? AND o.approval_id <> ''", id)
+}
 
 func (s *Store) GetOp(ctx context.Context, id int64) (*Op, error) {
 	ops, err := s.queryOps(ctx, "WHERE o.id = ?", id)
@@ -81,7 +90,8 @@ func (s *Store) GetOp(ctx context.Context, id int64) (*Op, error) {
 
 func (s *Store) queryOps(ctx context.Context, where string, args ...any) ([]Op, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT o.id, o.kind, o.task_gid, COALESCE(t.name, sec.name, pr.name), o.payload, o.base,
-		o.base_modified_at, o.state, o.conflict, o.last_error, o.attempts, o.created_at, o.sent_at, o.last_sent_at, o.verify, o.place
+		o.base_modified_at, o.state, o.conflict, o.last_error, o.attempts, o.created_at, o.sent_at, o.last_sent_at, o.verify, o.place,
+		o.approval_id, o.approval_seq
 		FROM outbox o LEFT JOIN tasks t ON t.gid = o.task_gid LEFT JOIN sections sec ON sec.gid = o.task_gid
 		LEFT JOIN projects pr ON pr.gid = o.task_gid `+where+` ORDER BY o.id`, args...)
 	if err != nil {
@@ -94,7 +104,8 @@ func (s *Store) queryOps(ctx context.Context, where string, args ...any) ([]Op, 
 		var name sql.NullString
 		var payload, base, conflict, place string
 		if err := rows.Scan(&op.ID, &op.Kind, &op.TaskGID, &name, &payload, &base, &op.BaseModifiedAt,
-			&op.State, &conflict, &op.LastError, &op.Attempts, &op.CreatedAt, &op.SentAt, &op.LastSentAt, &op.Verify, &place); err != nil {
+			&op.State, &conflict, &op.LastError, &op.Attempts, &op.CreatedAt, &op.SentAt, &op.LastSentAt, &op.Verify, &place,
+			&op.ApprovalID, &op.ApprovalSeq); err != nil {
 			return nil, err
 		}
 		op.Place = opPlace(place)
@@ -119,7 +130,7 @@ func (s *Store) queryOps(ctx context.Context, where string, args ...any) ([]Op, 
 func (s *Store) OutboxCounts(ctx context.Context) (pending, conflict, failed int, err error) {
 	err = s.db.QueryRowContext(ctx, `SELECT
 		COALESCE(SUM(state IN ('pending', 'sending')), 0), COALESCE(SUM(state = 'conflict'), 0), COALESCE(SUM(state = 'failed'), 0)
-		FROM outbox`).Scan(&pending, &conflict, &failed)
+		FROM outbox WHERE approval_id = ''`).Scan(&pending, &conflict, &failed)
 	return
 }
 
@@ -128,7 +139,7 @@ func (s *Store) OutboxCounts(ctx context.Context) (pending, conflict, failed int
 func (s *Store) AsanaOutboxCounts(ctx context.Context) (pending, conflict, failed int, err error) {
 	err = s.db.QueryRowContext(ctx, `SELECT
 		COALESCE(SUM(state IN ('pending', 'sending')), 0), COALESCE(SUM(state = 'conflict'), 0), COALESCE(SUM(state = 'failed'), 0)
-		FROM outbox WHERE place = 'asana'`).Scan(&pending, &conflict, &failed)
+		FROM outbox WHERE place = 'asana' AND approval_id = ''`).Scan(&pending, &conflict, &failed)
 	return
 }
 
@@ -160,7 +171,7 @@ func (s *Store) ResolveKeepLocal(ctx context.Context, id int64) error {
 		if err != nil {
 			return err
 		}
-		if err := ensureNotSending(op); err != nil {
+		if err := ensureResolvable(ctx, tx, op); err != nil {
 			return err
 		}
 		if op.Kind == OpUpdateBrief {
@@ -200,7 +211,7 @@ func (s *Store) RetryOp(ctx context.Context, id int64) error {
 		if err != nil {
 			return err
 		}
-		if err := ensureNotSending(op); err != nil {
+		if err := ensureResolvable(ctx, tx, op); err != nil {
 			return err
 		}
 		// The user asks to send it again as it is: no check in Asana first.
@@ -230,7 +241,7 @@ func (s *Store) DiscardOp(ctx context.Context, id int64) error {
 		if err != nil {
 			return err
 		}
-		if err := ensureNotSending(op); err != nil {
+		if err := ensureResolvable(ctx, tx, op); err != nil {
 			return err
 		}
 		return discardOpTx(ctx, tx, op)
@@ -251,6 +262,12 @@ func discardOpTx(ctx context.Context, tx *sql.Tx, op *Op) error {
 // change queued for them. counted is whether the parent's num_subtasks includes it
 // (CreateTaskLocal counts subtasks; a local duplicate does not).
 func discardLocalTask(ctx context.Context, tx *sql.Tx, gid string, counted bool) error {
+	// what it drops must be the write's to change (approvals.go): an agent's call never
+	// takes the user's unsent task, nor the user an approval's
+	if err := guardRowsWhere(ctx, tx, `task_gid IN (WITH RECURSIVE sub(gid) AS (
+			SELECT ? UNION SELECT t.gid FROM tasks t JOIN sub ON t.parent_gid = sub.gid) SELECT gid FROM sub)`, gid); err != nil {
+		return err
+	}
 	if err := undoSetParentsTo(ctx, tx, gid); err != nil {
 		return err
 	}
@@ -300,7 +317,8 @@ func discardLocalTask(ctx context.Context, tx *sql.Tx, gid string, counted bool)
 
 func findOp(ctx context.Context, tx *sql.Tx, kind Kind, gid string) (*Op, error) {
 	var id int64
-	err := tx.QueryRowContext(ctx, "SELECT id FROM outbox WHERE kind = ? AND task_gid = ? AND state = 'pending' ORDER BY id DESC LIMIT 1", kind, gid).Scan(&id)
+	where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, "'pending'"), kind, gid)
+	err := tx.QueryRowContext(ctx, "SELECT id FROM outbox WHERE "+where+" ORDER BY id DESC LIMIT 1", args...).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -352,8 +370,9 @@ func ensureCreateQueued(ctx context.Context, tx *sql.Tx, gid string) error {
 // findUpdateOp returns the pending or conflicted update_task entry of a task.
 func findUpdateOp(ctx context.Context, tx *sql.Tx, gid string) (*Op, error) {
 	var id int64
-	err := tx.QueryRowContext(ctx, `SELECT id FROM outbox WHERE kind = ? AND task_gid = ? AND state IN ('pending', 'conflict')
-		ORDER BY id DESC LIMIT 1`, OpUpdateTask, gid).Scan(&id)
+	where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, "'pending', 'conflict'"), OpUpdateTask, gid)
+	err := tx.QueryRowContext(ctx, `SELECT id FROM outbox WHERE `+where+`
+		ORDER BY id DESC LIMIT 1`, args...).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -426,6 +445,31 @@ func saveOp(ctx context.Context, tx *sql.Tx, op *Op) error {
 	default:
 		return fmt.Errorf("%w: place %q", outbox.ErrNotGitHubInOutbox, op.Place)
 	}
+	// The approvals (approvals.go): an agent's write without a decision is refused, an
+	// entry is changed only by its approval's call (or the user's entries by the user),
+	// and a new entry of a call whose writes wait for approval joins its approval.
+	mode, d, err := approvalModeOf(ctx)
+	if err != nil {
+		return err
+	}
+	if op.ID != 0 {
+		if err := guardRows(ctx, tx, op.ID); err != nil {
+			return err
+		}
+	}
+	switch {
+	case mode == modeQueue && op.ID == 0:
+		if err := queueOp(ctx, tx, d, op); err != nil {
+			return err
+		}
+	case mode == modeQueue:
+		if err := checkOpen(ctx, tx, d); err != nil {
+			return err
+		}
+		op.State = outbox.StateAwaitingApproval
+	case mode == modeUser && op.ID == 0:
+		op.ApprovalID, op.ApprovalSeq = "", 0
+	}
 	payload, err := json.Marshal(op.Payload)
 	if err != nil {
 		return err
@@ -444,9 +488,10 @@ func saveOp(ctx context.Context, tx *sql.Tx, op *Op) error {
 		return err
 	}
 	if op.ID == 0 {
-		res, err := tx.ExecContext(ctx, `INSERT INTO outbox(kind, task_gid, payload, base, base_modified_at, state, conflict, created_at, place)
-			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`, op.Kind, op.TaskGID, string(payload), string(base), op.BaseModifiedAt, op.State, string(conflict), op.CreatedAt,
-			placeColumn(op))
+		res, err := tx.ExecContext(ctx, `INSERT INTO outbox(kind, task_gid, payload, base, base_modified_at, state, conflict, created_at, place,
+			approval_id, approval_seq)
+			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, op.Kind, op.TaskGID, string(payload), string(base), op.BaseModifiedAt, op.State, string(conflict), op.CreatedAt,
+			placeColumn(op), op.ApprovalID, op.ApprovalSeq)
 		if err != nil {
 			return err
 		}

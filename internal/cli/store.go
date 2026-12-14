@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"time"
 
 	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/audit"
@@ -52,12 +53,19 @@ type Local struct {
 	Links  *usecase.PullLinks
 	// remote is the command's Remote over the store (app.remote), made when first asked.
 	remote *usecase.Remote
+	// call is the context of the command that opened it: its approval is sealed when the
+	// store closes (Issue #246).
+	call context.Context
 }
 
 // Close stops a connection to Asana still being made (so that a 1Password prompt does
-// not outlive the command) and closes the store.
+// not outlive the command), seals the approval of the command's writes (they wait for the
+// user's, nothing more is added to them) and closes the store.
 func (l *Local) Close() error {
 	l.remote.Close()
+	if l.App != nil && l.call != nil {
+		_ = l.App.EndApproval(l.call, time.Now())
+	}
 	return l.Store.Close()
 }
 

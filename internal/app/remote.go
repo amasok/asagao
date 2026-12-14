@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -596,6 +597,25 @@ func (w *remotePort) writable() error {
 	return nil
 }
 
+// direct is why w may not write Asana at once, outside the outbox (writable), or nil:
+// a call whose writes wait for approval never does (approvalFree).
+func (w *remotePort) direct(ctx context.Context) error {
+	if err := approvalFree(ctx); err != nil {
+		return err
+	}
+	return w.writable()
+}
+
+// approvalFree is approval.ErrDirect for a call whose writes wait for the user's
+// approval (Issue #246, design.md 3.5): what is sent at once cannot wait. The push and the
+// reads are not refused.
+func approvalFree(ctx context.Context) error {
+	if _, ok := approval.QueueFrom(ctx); ok {
+		return approval.ErrDirect
+	}
+	return nil
+}
+
 func (w *remotePort) Push(ctx context.Context) (readmodel.PushResult, error) {
 	if err := w.writable(); err != nil {
 		return readmodel.PushResult{}, err
@@ -619,7 +639,7 @@ func (w *remotePort) FindSentComment(ctx context.Context, q readmodel.SentCommen
 }
 
 func (w *remotePort) CreateProjectUnchecked(ctx context.Context, name, teamGID string) (*model.Project, bool, error) {
-	if err := w.writable(); err != nil {
+	if err := w.direct(ctx); err != nil {
 		return nil, false, err
 	}
 	p, unknown, err := w.h.p.CreateProjectUnchecked(ctx, name, teamGID)
@@ -632,7 +652,7 @@ func (w *remotePort) FindProjectMadeSince(ctx context.Context, name string, sinc
 }
 
 func (w *remotePort) EnsureSections(ctx context.Context, projectGID string, names []string) (map[string]string, error) {
-	if err := w.writable(); err != nil {
+	if err := w.direct(ctx); err != nil {
 		return nil, err
 	}
 	m, err := w.h.p.EnsureSections(ctx, projectGID, names)
@@ -640,7 +660,7 @@ func (w *remotePort) EnsureSections(ctx context.Context, projectGID string, name
 }
 
 func (w *remotePort) CreateProject(ctx context.Context, name, teamGID string) (*model.Project, error) {
-	if err := w.writable(); err != nil {
+	if err := w.direct(ctx); err != nil {
 		return nil, err
 	}
 	p, err := w.h.p.CreateProject(ctx, name, teamGID)
@@ -648,21 +668,21 @@ func (w *remotePort) CreateProject(ctx context.Context, name, teamGID string) (*
 }
 
 func (w *remotePort) SetProjectArchived(ctx context.Context, gid string, archived bool) error {
-	if err := w.writable(); err != nil {
+	if err := w.direct(ctx); err != nil {
 		return err
 	}
 	return w.r.done(w.h, w.h.p.SetProjectArchived(ctx, gid, archived))
 }
 
 func (w *remotePort) SetProjectMembers(ctx context.Context, gid string, add, remove []string) error {
-	if err := w.writable(); err != nil {
+	if err := w.direct(ctx); err != nil {
 		return err
 	}
 	return w.r.done(w.h, w.h.p.SetProjectMembers(ctx, gid, add, remove))
 }
 
 func (w *remotePort) InstantiateTask(ctx context.Context, tmpl model.TaskTemplate, name string) (*readmodel.Made, error) {
-	if err := w.writable(); err != nil {
+	if err := w.direct(ctx); err != nil {
 		return nil, err
 	}
 	m, err := w.h.p.InstantiateTask(ctx, tmpl, name)
@@ -670,7 +690,7 @@ func (w *remotePort) InstantiateTask(ctx context.Context, tmpl model.TaskTemplat
 }
 
 func (w *remotePort) InstantiateProject(ctx context.Context, tmpl model.ProjectTemplate, in readmodel.ProjectInput) (*readmodel.Made, error) {
-	if err := w.writable(); err != nil {
+	if err := w.direct(ctx); err != nil {
 		return nil, err
 	}
 	m, err := w.h.p.InstantiateProject(ctx, tmpl, in)
@@ -678,7 +698,7 @@ func (w *remotePort) InstantiateProject(ctx context.Context, tmpl model.ProjectT
 }
 
 func (w *remotePort) DuplicateProject(ctx context.Context, projectGID, name, teamGID string) (*readmodel.Made, error) {
-	if err := w.writable(); err != nil {
+	if err := w.direct(ctx); err != nil {
 		return nil, err
 	}
 	m, err := w.h.p.DuplicateProject(ctx, projectGID, name, teamGID)

@@ -22,6 +22,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/richtext"
+	"github.com/amasok/asagao/internal/settings"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/sync"
 	"github.com/amasok/asagao/internal/termsafe"
@@ -124,6 +125,7 @@ type UseCaseStore interface {
 	app.PullQueryStore
 	app.GitHubProjectStore
 	app.GitHubWriteStore
+	app.ApprovalStore
 }
 
 // UseCases are the use cases over st, writing rich text with richtext.Converter: what the
@@ -135,8 +137,20 @@ func UseCases[S UseCaseStore](st S) *app.UseCases {
 		Notifications: st, Outbox: st, Goals: st, TimeTracking: st, Push: st, GitLink: st,
 		CustomIDs: st, QuickAdd: st, Query: st, ProjectOpen: st, ViewState: st, Reset: st,
 		Desk: st, DeskQuery: st, PullLinks: st, PullQuery: st, GitHubProjects: st, GitHubWrites: st,
-		AgentSend: reloadAgentSend, RequireConfirm: reloadRequireConfirm,
+		AgentSend: reloadAgentSend, RequireConfirm: reloadRequireConfirm, ApprovalRequired: reloadApproval, Approvals: st,
 	}, richtext.Converter{})
+}
+
+// reloadApproval reads [write] approval from config.toml again, at every call of an
+// agent's entry point (Issue #246, design.md 2 章): the agents' writes wait for approval
+// when it is "required", and also when the settings cannot be read or are wrong (with the
+// error) or someone else can write them. Without a settings file, it is off.
+func reloadApproval() (bool, error) {
+	c, err := config.Load()
+	if err != nil {
+		return true, err
+	}
+	return c.Write.Approval == settings.ApprovalRequired || c.Write.OthersCanWrite, nil
 }
 
 // reloadRequireConfirm reads [write] require_confirm from config.toml again, at every write

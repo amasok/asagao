@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -224,6 +225,19 @@ func (s *Store) CompleteUpload(ctx context.Context, id int64, local, real, viewU
 // CompleteStatus records the status update Asana created for entry id.
 func (s *Store) CompleteStatus(ctx context.Context, id int64, local string, u model.StatusUpdate) error {
 	return s.completeOp(ctx, id, func(tx *sql.Tx) error { return replaceLocalStatus(ctx, tx, local, u) })
+}
+
+// ensureResolvable is ensureNotSending for the outbox's resolve, retry and discard of
+// entry op, which the write of ctx must be allowed to change (guardRows: an entry of an
+// approval is not the outbox's to resolve, retry or discard).
+func ensureResolvable(ctx context.Context, tx *sql.Tx, op *Op) error {
+	if err := guardRows(ctx, tx, op.ID); err != nil {
+		return err
+	}
+	if op.ApprovalID != "" && !approval.IsManaging(ctx) {
+		return &approval.UsedError{ID: op.ApprovalID}
+	}
+	return ensureNotSending(op)
 }
 
 // ensureNotSending refuses to change an entry that Push is sending.

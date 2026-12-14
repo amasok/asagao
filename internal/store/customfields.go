@@ -1063,7 +1063,8 @@ func applyCustomFieldOp(ctx context.Context, tx *sql.Tx, op Op, undo bool) error
 
 // findCustomFieldOp returns the pending or conflicted entry setting field of task.
 func findCustomFieldOp(ctx context.Context, tx *sql.Tx, taskGID, fieldGID string) (*Op, error) {
-	return lastOpWhere(ctx, tx, fieldIs(fieldGID), "kind = ? AND task_gid = ? AND state IN ('pending', 'conflict')", OpSetCustomField, taskGID)
+	where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, "'pending', 'conflict'"), OpSetCustomField, taskGID)
+	return lastOpWhere(ctx, tx, fieldIs(fieldGID), where, args...)
 }
 
 // reapplyCustomFieldOps keeps unsent custom field changes after a pull.

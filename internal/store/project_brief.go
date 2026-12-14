@@ -136,8 +136,9 @@ var ErrBriefUnavailable = i18n.Errorf(tBriefUnavailable)
 // waiting to be sent or in conflict (not one being sent, nor a failed one).
 func findBriefOp(ctx context.Context, tx *sql.Tx, projectGID string) (*Op, error) {
 	var id int64
-	err := tx.QueryRowContext(ctx, `SELECT id FROM outbox WHERE kind = ? AND task_gid = ? AND state IN ('pending', 'conflict')
-		ORDER BY id DESC LIMIT 1`, OpUpdateBrief, projectGID).Scan(&id)
+	where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, "'pending', 'conflict'"), OpUpdateBrief, projectGID)
+	err := tx.QueryRowContext(ctx, `SELECT id FROM outbox WHERE `+where+`
+		ORDER BY id DESC LIMIT 1`, args...).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

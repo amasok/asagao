@@ -11,6 +11,7 @@ import (
 	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/settings"
 )
 
 // The record of the writes (Issue #190): every command says who writes (the CLI, or an
@@ -52,8 +53,14 @@ func (a *app) startAudit(cmd *cobra.Command) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	ctx = audit.WithWho(ctx, audit.Who{By: a.actor(), Tool: words})
+	by := a.actor()
+	ctx = audit.WithWho(ctx, audit.Who{By: by, Tool: words})
 	ctx = audit.WithCall(ctx)
+	// Whether the command's writes wait for the user's approval (Issue #246, design.md
+	// 3.1): decided for every command, whoever says they run it (cli or cli:agent is
+	// what the environment says, #204). A dry run writes to a copy thrown away, and shows
+	// what the command would queue.
+	ctx = usecase.DecideApproval(ctx, a.approvalRequired() && !a.dryRun, by, words)
 	ctx = audit.WithNotify(ctx, func(err error) { a.tellAudit(cmd, err) })
 	cmd.SetContext(ctx)
 	if cmd.Annotations[annWrite] != "remote" {
@@ -73,6 +80,12 @@ func (a *app) startAudit(cmd *cobra.Command) {
 			return err
 		}
 	}
+}
+
+// approvalRequired reports whether the agents' writes wait for approval: [write] approval
+// = "required" in the settings the command read, or settings someone else can write.
+func (a *app) approvalRequired() bool {
+	return a.cfg.Write.Approval == settings.ApprovalRequired || a.cfg.Write.OthersCanWrite
 }
 
 // refused writes the refused line of command c, which ended with err having written

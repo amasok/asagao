@@ -36,11 +36,20 @@ func addTool[In, Out any](s *Server, srv *mcp.Server, t *mcp.Tool, h mcp.ToolHan
 	}
 	name := t.Name
 	s.registered = append(s.registered, name)
+	if _, remote := remoteWriteTools[name]; remote && s.approvalNoted {
+		t.Description += approvalToolNote // Issue #246
+	}
 	mcp.AddTool(srv, t, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
 		// The record of the writes (audit.go): who calls, one call, and its note.
 		notes := &auditNotes{}
 		ctx = s.auditCall(ctx, name, notes)
 		res, out, err := h(ctx, req, in)
+		// The call ended: its writes awaiting approval are said, and their approval sealed
+		// (Issue #246).
+		if err == nil {
+			s.markAwaiting(ctx, &out)
+		}
+		s.endApproval(ctx)
 		note := s.auditDone(ctx, name, req, res, err, notes)
 		err = localize(s.Lang, err)
 		cleanNote(&out)

@@ -1,0 +1,53 @@
+package approval
+
+import (
+	"errors"
+
+	"github.com/amasok/asagao/internal/i18n"
+)
+
+var (
+	tUndecided = i18n.New("書き込みの承認の方針が決まっていません（入口の誤りです）。書き込みませんでした",
+		"no approval decision for this write (a bug of the entry point); nothing was written")
+	tFold = i18n.New("承認待ちの変更と、ほかの変更を混ぜられません。書き込みませんでした",
+		"changes awaiting approval and other changes cannot be mixed; nothing was written")
+	tFoldUsed = i18n.New("承認待ち %s がこれを使っています。先に承認待ちを捨ててください",
+		"approval %s awaiting uses this; discard it first")
+	tSealed = i18n.New("この承認待ちはもう閉じています。書き込みませんでした",
+		"this approval is closed; nothing was written")
+	tRequired = i18n.New(`承認が要る設定（[write] approval = "required"）なので、エージェントは outbox を操作できません。TUI で行ってください`,
+		`with [write] approval = "required", agents cannot work on the outbox; use the TUI`)
+	tDirect = i18n.New(`承認待ちに積めない書き込みです（[write] approval = "required"）。TUI で行ってください`,
+		`this write cannot wait for approval ([write] approval = "required"); use the TUI`)
+)
+
+// The errors of the approvals (design.md 3).
+var (
+	// ErrUndecided: an agent's write whose context carries no Decision (an entry point
+	// that forgot to decide): never written, never sent.
+	ErrUndecided = i18n.Errorf(tUndecided)
+	// ErrFold: a write that would change an entry of another approval, or of the user's.
+	ErrFold = i18n.Errorf(tFold)
+	// ErrSealed: a write added to an approval whose call ended, or not awaiting any more.
+	ErrSealed = i18n.Errorf(tSealed)
+	// ErrRequired: an agent's outbox tool (resolve, retry, discard) with approval required.
+	ErrRequired = i18n.Errorf(tRequired)
+	// ErrDirect: a write that does not go through the outbox (sent at once) in a call
+	// whose writes wait for approval.
+	ErrDirect = i18n.Errorf(tDirect)
+)
+
+// UsedError is ErrFold for the user's write that would take with it an entry of approval
+// ID (what it uses: a task, a comment the user created and did not send).
+type UsedError struct{ ID string }
+
+func (e *UsedError) Error() string { return e.Localize(i18n.Default()) }
+
+// Localize writes the error in l.
+func (e *UsedError) Localize(l i18n.Lang) string { return tFoldUsed.F(l, e.ID) }
+
+// Is makes errors.Is(err, ErrFold) true.
+func (e *UsedError) Is(target error) bool { return target == ErrFold }
+
+// IsFold reports whether err is ErrFold (UsedError among them).
+func IsFold(err error) bool { return errors.Is(err, ErrFold) }

@@ -1,0 +1,379 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/amasok/asagao/internal/audit"
+	"github.com/amasok/asagao/internal/domain/approval"
+	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/domain/outbox"
+)
+
+// The approvals of the agents' writes (Issue #246, design.md 3): a call of an entry point
+// whose decision (approval.Decision, in its context) is Queue queues its entries awaiting
+// approval, in one approval (the approvals table, its rows' approval_id). Stage 1 queues
+// them and keeps everything else away from them:
+//
+//   - saveOp gives a new entry of a Queue context the state awaiting_approval and its
+//     approval (made with the first one), and refuses one added to an approval sealed or
+//     no longer awaiting (approval.ErrSealed).
+//   - guardRows, which every low layer that changes or removes entries goes through
+//     (saveOp, dropQueuedOp, discardLocalTask, the outbox's resolve, retry and discard),
+//     refuses with approval.ErrFold a Queue context's change of an entry that is not of its
+//     approval, and the user's change of an entry of an approval (approval.UsedError).
+//   - foldScope keeps the lookups that fold a write into a queued entry, or cancel one,
+//     to the entries of the same approval (Queue) or to those of none (the user's).
+//   - the push's own rewrites (audit.Internal), the approvals' own (approval.Managing)
+//     and a context that says no writer (the store's tests) are let through as before.
+//   - an agent's write whose context carries no decision is refused
+//     (approval.ErrUndecided): an entry point that forgot to decide never gets a write
+//     sent unseen.
+//
+// At the end of each transaction of a Queue context, finishQueueTx writes the approval's
+// summary and fingerprint again; the entry point seals it (SealApproval) when its call ends.
+
+// The errors of the approvals (approval's, for the callers of the store).
+var (
+	ErrApprovalUndecided = approval.ErrUndecided
+	ErrApprovalFold      = approval.ErrFold
+	ErrApprovalSealed    = approval.ErrSealed
+)
+
+// SealAfter is how long an approval may stay unsealed: a call that ended without sealing
+// it (the process stopped) is sealed once it is this old (SealStaleApprovals).
+const SealAfter = 10 * time.Minute
+
+// approvalMode is how the approvals see a write's context.
+type approvalMode int
+
+const (
+	modeFree  approvalMode = iota // the push's, the approvals' own, or no writer: as before
+	modeQueue                     // a call whose writes wait for approval
+	modeUser                      // a writer whose writes are not held: the user's (TUI, the CLI with approval off)
+)
+
+// agentWriter reports whether by is a writer whose entry point decides for each call
+// (approval.Decision): MCP's and the CLI's.
+func agentWriter(by string) bool {
+	return by == desk.ByCLI || by == desk.ByCLIAgent || by == desk.ByMCP || strings.HasPrefix(by, desk.ByMCP+":")
+}
+
+// approvalModeOf is the mode of ctx, and its decision when it is modeQueue. An agent's
+// context without a decision is approval.ErrUndecided.
+func approvalModeOf(ctx context.Context) (approvalMode, approval.Decision, error) {
+	if audit.IsInternal(ctx) || approval.IsManaging(ctx) {
+		return modeFree, approval.Decision{}, nil
+	}
+	if d, ok := approval.QueueFrom(ctx); ok {
+		return modeQueue, d, nil
+	}
+	w, ok := audit.WhoFrom(ctx)
+	if !ok {
+		return modeFree, approval.Decision{}, nil
+	}
+	if _, decided := approval.DecisionFrom(ctx); !decided && agentWriter(w.By) {
+		return modeUser, approval.Decision{}, approval.ErrUndecided
+	}
+	return modeUser, approval.Decision{}, nil
+}
+
+// guardRows checks that the write of ctx may change or remove the entries ids (those not
+// in the outbox are left out): a Queue context only those of its approval, the user's
+// only those of none.
+func guardRows(ctx context.Context, tx *sql.Tx, ids ...int64) error {
+	mode, d, err := approvalModeOf(ctx)
+	if err != nil {
+		return err
+	}
+	if mode == modeFree {
+		return nil
+	}
+	for _, id := range ids {
+		var aid string
+		err := tx.QueryRowContext(ctx, "SELECT approval_id FROM outbox WHERE id = ?", id).Scan(&aid)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if err := guardApproval(mode, d, aid); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// guardRowsWhere is guardRows for the entries where (a condition on the outbox's columns)
+// selects.
+func guardRowsWhere(ctx context.Context, tx *sql.Tx, where string, args ...any) error {
+	mode, d, err := approvalModeOf(ctx)
+	if err != nil {
+		return err
+	}
+	if mode == modeFree {
+		return nil
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT DISTINCT approval_id FROM outbox WHERE "+where, args...)
+	if err != nil {
+		return err
+	}
+	var aids []string
+	for rows.Next() {
+		var aid string
+		if err := rows.Scan(&aid); err != nil {
+			rows.Close()
+			return err
+		}
+		aids = append(aids, aid)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	slices.Sort(aids)
+	for _, aid := range aids {
+		if err := guardApproval(mode, d, aid); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func guardApproval(mode approvalMode, d approval.Decision, aid string) error {
+	switch mode {
+	case modeQueue:
+		if aid != d.ID {
+			return approval.ErrFold
+		}
+	case modeUser:
+		if aid != "" {
+			return &approval.UsedError{ID: aid}
+		}
+	}
+	return nil
+}
+
+// foldScope is the condition (on the outbox's columns, without AND) that keeps a lookup
+// for an entry to fold a write into, or to cancel, to those the write of ctx may change:
+// its approval's (Queue), none's (the user's), any (the push's, no writer). It is always
+// a condition, "1" for any.
+func foldScope(ctx context.Context) (string, []any) {
+	mode, d, _ := approvalModeOf(ctx)
+	switch mode {
+	case modeQueue:
+		return "approval_id = ?", []any{d.ID}
+	case modeUser:
+		return "approval_id = ''", nil
+	}
+	return "1", nil
+}
+
+// scoped appends foldScope(ctx) to where (a condition) and its args to args.
+func scoped(ctx context.Context, where string, args ...any) (string, []any) {
+	cond, extra := foldScope(ctx)
+	return "(" + where + ") AND " + cond, append(slices.Clip(args), extra...)
+}
+
+// stateIn is the condition on the state of the entries a lookup folds into: states (a
+// list of quoted states), or, for a call whose writes wait for approval, its entries'
+// state (they are never pending, conflicted or failed).
+func stateIn(ctx context.Context, states string) string {
+	if mode, _, _ := approvalModeOf(ctx); mode == modeQueue {
+		return "state = '" + outbox.StateAwaitingApproval + "'"
+	}
+	return "state IN (" + states + ")"
+}
+
+// inFoldScope reports whether entry op is one foldScope(ctx) selects (for the entries
+// read before they are picked in Go).
+func inFoldScope(ctx context.Context, op Op) bool {
+	mode, d, _ := approvalModeOf(ctx)
+	switch mode {
+	case modeQueue:
+		return op.ApprovalID == d.ID
+	case modeUser:
+		return op.ApprovalID == ""
+	}
+	return true
+}
+
+// queueOp prepares the new entry op of a Queue context (decision d): it joins its
+// approval (made with its first entry), waits for approval, and gets the next number.
+func queueOp(ctx context.Context, tx *sql.Tx, d approval.Decision, op *Op) error {
+	var sealed, state, by string
+	err := tx.QueryRowContext(ctx, "SELECT sealed_at, state, created_by FROM approvals WHERE id = ?", d.ID).Scan(&sealed, &state, &by)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		if err := createApprovalTx(ctx, tx, d, op); err != nil {
+			return err
+		}
+	case err != nil:
+		return err
+	case sealed != "" || state != approval.StateAwaiting || by != d.By:
+		return approval.ErrSealed
+	}
+	var seq int
+	if err := tx.QueryRowContext(ctx, "SELECT COALESCE(max(approval_seq), 0) FROM outbox WHERE approval_id = ?", d.ID).Scan(&seq); err != nil {
+		return err
+	}
+	op.ApprovalID, op.ApprovalSeq = d.ID, seq+1
+	op.State = outbox.StateAwaitingApproval
+	return nil
+}
+
+// checkOpen refuses a change of the entries of approval d once it is sealed or no longer
+// awaiting (approval.ErrSealed).
+func checkOpen(ctx context.Context, tx *sql.Tx, d approval.Decision) error {
+	var sealed, state, by string
+	err := tx.QueryRowContext(ctx, "SELECT sealed_at, state, created_by FROM approvals WHERE id = ?", d.ID).Scan(&sealed, &state, &by)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && (sealed != "" || state != approval.StateAwaiting || by != d.By) {
+		return approval.ErrSealed
+	}
+	return err
+}
+
+// createApprovalTx records approval d, made by the first entry op of its call.
+func createApprovalTx(ctx context.Context, tx *sql.Tx, d approval.Decision, op *Op) error {
+	if !approval.ValidID(d.ID) || strings.Contains(d.ID, "#") {
+		return approval.ErrUndecided
+	}
+	scope, account := "", ""
+	if op.Place == outbox.PlaceGitHub {
+		scope = outbox.PlaceGitHub
+		account = githubViewerLoginTx(ctx, tx)
+	} else {
+		_ = tx.QueryRowContext(ctx, "SELECT gid FROM workspaces ORDER BY name LIMIT 1").Scan(&scope)
+		_ = tx.QueryRowContext(ctx, "SELECT value FROM sync_state WHERE key = ?", keyMeGID).Scan(&account)
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO approvals(id, scope, kind, created_by, created_at, state, account)
+		VALUES(?, ?, ?, ?, ?, ?, ?)`, d.ID, scope, d.Tool, d.By, formatTime(time.Now()), approval.StateAwaiting, account)
+	return err
+}
+
+// finishQueueTx writes the summary and the fingerprint of approval id again, from the
+// entries it holds now (at the end of each transaction of its call: what the call folded
+// or cancelled counts).
+func finishQueueTx(ctx context.Context, tx *sql.Tx, id string) error {
+	var account, state string
+	err := tx.QueryRowContext(ctx, "SELECT account, state FROM approvals WHERE id = ?", id).Scan(&account, &state)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil || state != approval.StateAwaiting {
+		return err
+	}
+	ops, err := opsWhere(ctx, tx, nil, "approval_id = ?", id)
+	if err != nil {
+		return err
+	}
+	slices.SortStableFunc(ops, func(a, b Op) int { return a.ApprovalSeq - b.ApprovalSeq })
+	rows := make([]approval.FPRow, 0, len(ops))
+	var changes []string
+	name := ""
+	for _, op := range ops {
+		rows = append(rows, approval.FPRow{Seq: op.ApprovalSeq, Kind: string(op.Kind), Place: placeColumn(&op),
+			Target: op.TaskGID, Before: op.Base, After: op.Payload})
+		if name == "" {
+			name = targetName(ctx, tx, op)
+		}
+		changes = append(changes, changeWords(op))
+	}
+	fp, err := approval.Fingerprint(account, rows)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE approvals SET summary = ?, fingerprint = ? WHERE id = ?",
+		approval.Summary(name, slices.Compact(changes)), fp, id)
+	return err
+}
+
+// targetName is the name of what op changes, as the outbox list shows it ("" if unknown).
+func targetName(ctx context.Context, tx *sql.Tx, op Op) string {
+	var name sql.NullString
+	_ = tx.QueryRowContext(ctx, `SELECT COALESCE((SELECT name FROM tasks WHERE gid = ?1), (SELECT name FROM sections WHERE gid = ?1),
+		(SELECT name FROM projects WHERE gid = ?1))`, op.TaskGID).Scan(&name)
+	return name.String
+}
+
+// changeWords is what op changes, in a few words: its kind, and the fields of a task's
+// update.
+func changeWords(op Op) string {
+	if op.Kind != OpUpdateTask {
+		return string(op.Kind)
+	}
+	fields := outbox.PayloadFields(op)
+	keys := make([]string, 0, len(fields))
+	for k := range fields {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return strings.Join(keys, " ")
+}
+
+// SealApproval closes approval id once its call ended: nothing more is added to it, and
+// it counts its entries. An approval left with no entry (the call cancelled what it
+// queued) is removed.
+func (s *Store) SealApproval(ctx context.Context, id string, now time.Time) error {
+	return s.tx(ctx, func(tx *sql.Tx) error { return sealApprovalTx(ctx, tx, id, now) })
+}
+
+func sealApprovalTx(ctx context.Context, tx *sql.Tx, id string, now time.Time) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE approvals SET sealed_at = ?,
+		op_count = (SELECT count(*) FROM outbox WHERE approval_id = approvals.id) WHERE id = ? AND sealed_at = ''`,
+		formatTime(now), id); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `DELETE FROM approvals WHERE id = ? AND state = ? AND op_count = 0
+		AND NOT EXISTS (SELECT 1 FROM outbox WHERE approval_id = approvals.id)`, id, approval.StateAwaiting)
+	return err
+}
+
+// SealStaleApprovals seals the approvals left unsealed for SealAfter (their call never
+// ended: the process stopped).
+func (s *Store) SealStaleApprovals(ctx context.Context, now time.Time) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		ids, err := queryStrings(ctx, tx, "SELECT id FROM approvals WHERE sealed_at = '' AND created_at < ?", formatTime(now.Add(-SealAfter)))
+		if err != nil {
+			return err
+		}
+		for _, id := range ids {
+			if err := sealApprovalTx(ctx, tx, id, now); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// ApprovalCounts returns how many approvals await the user (sealed or not) and how many
+// are held (a check before sending stopped them).
+func (s *Store) ApprovalCounts(ctx context.Context) (awaiting, held int, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(state = ?), 0), COALESCE(SUM(state = ?), 0) FROM approvals`,
+		approval.StateAwaiting, approval.StateHeld).Scan(&awaiting, &held)
+	return
+}
+
+// ApprovalState returns the state, the fingerprint and the number of entries of
+// approval id (ErrNotFound when there is none).
+func (s *Store) ApprovalState(ctx context.Context, id string) (state, fingerprint string, ops int, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT state, fingerprint, (SELECT count(*) FROM outbox WHERE approval_id = approvals.id)
+		FROM approvals WHERE id = ?`, id).Scan(&state, &fingerprint, &ops)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return
+}
+
+// HoldApproval stops approval id (it is not sent) with reason: the push of a place that
+// cannot check it yet (stage 1: GitHub's, design.md 3.4).
+func (s *Store) HoldApproval(ctx context.Context, id, reason string) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE approvals SET state = ?, reason = ? WHERE id = ? AND state IN (?, ?)",
+		approval.StateHeld, reason, id, approval.StateAwaiting, approval.StateApproved)
+	return err
+}

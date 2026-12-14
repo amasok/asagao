@@ -30,6 +30,7 @@ import (
 	_ "github.com/amasok/asagao/internal/cli"
 	_ "github.com/amasok/asagao/internal/config"
 	_ "github.com/amasok/asagao/internal/dates"
+	_ "github.com/amasok/asagao/internal/domain/approval"
 	_ "github.com/amasok/asagao/internal/domain/desk"
 	_ "github.com/amasok/asagao/internal/domain/outbox"
 	_ "github.com/amasok/asagao/internal/domain/project"
@@ -98,7 +99,7 @@ var quotedWords = map[string][]string{
 // or one of inputWords. Each stage of the change adds the packages it finished.
 var noJapanesePackages = []string{
 	"internal/dates",
-	"internal/domain/capability", "internal/domain/commitref", "internal/domain/desk",
+	"internal/domain/approval", "internal/domain/capability", "internal/domain/commitref", "internal/domain/desk",
 	"internal/domain/gid", "internal/domain/oneline", "internal/domain/outbox", "internal/domain/plan",
 	"internal/domain/project", "internal/domain/pullreq", "internal/domain/rich",
 	"internal/domain/tag", "internal/domain/task", "internal/domain/timetrack",
@@ -228,6 +229,9 @@ var englishOnlyFiles = []string{
 var englishAllowed = []string{
 	"config [keys]: unknown action %q (see `asagao keys`)", // cli/tui.go: an error of config.toml
 	"asagao reset", // mcpserver/server.go: a command, given to a note
+	// mcpserver/approval.go: the end of the write tools' descriptions, English as the
+	// descriptions and the instructions are (Issue #246)
+	" With approvals required, the write waits for the user's approval in asagao's TUI (awaiting_approval).",
 }
 
 func TestEntriesWriteNoEnglishOutsidePairs(t *testing.T) {

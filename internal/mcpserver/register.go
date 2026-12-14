@@ -28,6 +28,12 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 	if !s.ReadOnly {
 		text += s.AllowWrite.allowInstructions() // Issue #188: what --allow-write allows
 	}
+	// Issue #246: the writes wait for the user's approval (decided when it starts for what
+	// is said; each call decides again)
+	s.approvalNoted = !s.ReadOnly && s.approvalsAtStart()
+	if s.approvalNoted {
+		text += approvalInstructions
+	}
 	srv := mcp.NewServer(&mcp.Implementation{Name: "asagao", Title: "Asana (asagao)", Version: s.Version},
 		&mcp.ServerOptions{Instructions: text})
 	srv.AddReceivingMiddleware(s.receive)
