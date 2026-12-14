@@ -747,7 +747,7 @@ func (s *Store) ResolveProjectField(ctx context.Context, projectGID, arg string)
 		if len(fields) == 0 {
 			return ProjectFieldView{}, i18n.Errorf(tWorkspaceFieldsUnset, arg, ErrNotFound)
 		}
-		return ProjectFieldView{}, i18n.Errorf(tFieldArg, arg, ErrNotFound)
+		return ProjectFieldView{}, i18n.Errorf(tFieldArg, arg, ErrNoSuchName)
 	}
 	var names []string
 	for _, f := range partial {

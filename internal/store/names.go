@@ -54,7 +54,7 @@ func (s *Store) ResolveTagEdit(ctx context.Context, add, remove []string) (TagEd
 	for _, r := range remove {
 		gid := find(r)
 		if gid == "" {
-			return TagEdit{}, fmt.Errorf("remove tag %q: no such tag: %w", r, ErrNotFound)
+			return TagEdit{}, fmt.Errorf("remove tag %q: no such tag: %w", r, ErrNoSuchName)
 		}
 		e.Remove = append(e.Remove, gid)
 	}

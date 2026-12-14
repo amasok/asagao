@@ -23,6 +23,24 @@ var schemaOptions = &jsonschema.ForOptions{TypeSchemas: map[reflect.Type]*jsonsc
 	reflect.TypeFor[readmodel.Warning](): {Type: "string"},
 }}
 
+// inputSchemaWith is the input schema the SDK makes from In, with the descriptions of the
+// properties in descs replaced: for a tool whose arguments share a type with another's
+// but not their meaning (search_tasks' defaults, #236). A name In does not have panics.
+func inputSchemaWith[In any](descs map[string]string) *jsonschema.Schema {
+	sc, err := jsonschema.For[In](&jsonschema.ForOptions{})
+	if err != nil {
+		panic("mcpserver: input schema: " + err.Error())
+	}
+	for name, d := range descs {
+		p, ok := sc.Properties[name]
+		if !ok {
+			panic("mcpserver: input schema has no property " + name)
+		}
+		p.Description = d
+	}
+	return sc
+}
+
 // addTool is mcp.AddTool with the output schema made with schemaOptions (when the tool
 // does not give its own). Every tool is added through here (TestToolsAreAddedWithSchemaOptions).
 // The error a handler returns is written in s.Lang (the SDK shows err.Error(), #184).

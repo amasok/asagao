@@ -399,7 +399,7 @@ func (s *Store) DeskResolveField(ctx context.Context, g, arg string) (CustomFiel
 	case len(names) == 0:
 		return CustomFieldView{}, i18n.Errorf(tDeskFieldNone, arg, ErrNotFound)
 	}
-	return CustomFieldView{}, i18n.Errorf(tDeskFieldNotOnTask, arg, strings.Join(names, ", "), ErrNotFound)
+	return CustomFieldView{}, i18n.Errorf(tDeskFieldNotOnTask, arg, strings.Join(names, ", "), ErrNoSuchName)
 }
 
 // DeskSetField sets the local value of custom field fieldGID on local-only task g (value

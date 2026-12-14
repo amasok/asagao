@@ -67,7 +67,12 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 			"Set remote=true to also search Asana for tasks the cache lacks (they are cached; " +
 			"without Asana's premium search, Asana matches the start of task names only). " +
 			"The items of the synced GitHub Projects are searched too (where: all or github), by their title and <repo>#<number>, in the cache only " +
-			"(GitHub is never searched). " + githubTextCaution}, s.searchTasks)
+			"(GitHub is never searched). " + githubTextCaution,
+		// The filter is list_tasks', but not its defaults (#236).
+		InputSchema: inputSchemaWith[SearchInput](map[string]string{
+			"assignee":   `"any" (default: everyone's tasks), "me", or a user gid or name`,
+			"completion": `"all" (default: open and completed), "open" or "completed"`,
+		})}, s.searchTasks)
 	addTool(s, srv, &mcp.Tool{Name: "get_task", Annotations: getAnn,
 		Description: "Get one task with its description and comments as Markdown, subtasks, tags and attachments. " +
 			"Refreshes it from Asana when online (set offline=true to use only the cache). " +
