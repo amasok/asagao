@@ -244,7 +244,14 @@ type WriteConfig struct {
 	// RequireConfirm refuses, in the CLI and MCP (not the TUI), a change of an Asana task's
 	// custom fields and a comment written without the confirm token of a dry run.
 	RequireConfirm bool `toml:"require_confirm"`
+	// AgentCommentFooter is the line added at the end of an Asana comment an agent writes
+	// (Issue #248; "": none). "{by}" in it is the writer's name. CheckAgentFooter checks it.
+	AgentCommentFooter string `toml:"agent_comment_footer"`
 }
+
+// AgentFooter is [write] agent_comment_footer as it is used: without the spaces (U+0020,
+// U+3000) around it ("" when only those).
+func (c WriteConfig) AgentFooter() string { return strings.Trim(c.AgentCommentFooter, footerSpaces) }
 
 // AuditConfig is [audit] (Issue #190): the file the writes are recorded in, one JSON line
 // each. Its values are checked by internal/audit when it writes, not by internal/config:

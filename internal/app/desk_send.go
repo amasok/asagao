@@ -205,6 +205,7 @@ func (d *Desk) sendToAsana(ctx context.Context, in DeskSendInput, check DeskChec
 		}
 	}
 	asked := in
+	comment := d.sentComment()
 	for try := 1; ; try++ {
 		in = asked
 		var target readmodel.DeskSendTarget
@@ -219,7 +220,7 @@ func (d *Desk) sendToAsana(ctx context.Context, in DeskSendInput, check DeskChec
 		}
 		send := readmodel.DeskSend{TaskGID: in.GID, Target: target, IncludeSubtasks: in.IncludeSubtasks,
 			IncludeComments: in.IncludeComments, WithSubtaskFields: in.WithSubtaskFields, PlacedAt: placedAt,
-			TaskNotes: d.Text.TaskNotes, Comment: d.Text.Comment}
+			TaskNotes: d.Text.TaskNotes, Comment: comment}
 		if in.DryRun {
 			return d.preview(ctx, st, in, send)
 		}
@@ -569,11 +570,12 @@ func (d *Desk) SendProject(ctx context.Context, in DeskSendProjectInput, api Des
 		return out, err
 	}
 	var firstErr error
+	comment := d.sentComment()
 	for _, t := range toSend {
 		res, err := st.DeskSendTask(ctx, readmodel.DeskSend{TaskGID: t.GID,
 			Target:          readmodel.DeskSendTarget{Project: real, Section: secs[nameOf[t.SectionGID]]},
 			IncludeSubtasks: true, IncludeComments: in.IncludeComments,
-			TaskNotes: d.Text.TaskNotes, Comment: d.Text.Comment, Author: d.author(ctx, st, in.IncludeComments)}, d.By, d.Clock())
+			TaskNotes: d.Text.TaskNotes, Comment: comment, Author: d.author(ctx, st, in.IncludeComments)}, d.By, d.Clock())
 		if err != nil {
 			if firstErr == nil {
 				firstErr = fmt.Errorf("task %s (%s): %w", t.GID, t.Name, err)
@@ -619,6 +621,36 @@ func (d *Desk) ProjectSendComments(ctx context.Context, g string) (int, error) {
 		n += len(rows.Comments)
 	}
 	return n, nil
+}
+
+// sentComment is readmodel.DeskSend.Comment for the comments sent with a task
+// (include_comments, Issue #248 design.md 3.3): one an agent wrote ends with the settings'
+// footer, with its writer's name in "{by}" (whoever sends it); a person's is converted as
+// it is. The settings are read once, at the first agent's comment: unread, the send is
+// refused. A comment with nothing but the footer goes as it is (not stopping the send).
+func (d *Desk) sentComment() func(md, by string) (string, string, error) {
+	var raw string
+	var rerr error
+	read := false
+	return func(md, by string) (string, string, error) {
+		if d.AgentFooter == nil || !desk.IsAI(by) {
+			h, p := d.Text.Comment(md)
+			return h, p, nil
+		}
+		if !read {
+			raw, rerr = d.AgentFooter()
+			read = true
+		}
+		if rerr != nil {
+			return "", "", footerUnread(rerr)
+		}
+		h, p, err := footedComment(d.Text, md, footerLine(raw, by))
+		if errors.Is(err, errCommentEmpty) {
+			h, p = d.Text.Comment(md)
+			return h, p, nil
+		}
+		return h, p, err
+	}
 }
 
 // author is who the comments sent are shown as until Asana answers (with comments only).

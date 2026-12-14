@@ -131,7 +131,7 @@ $ asagao task field 1209000000000031 PR --append https://github.com/o/r/pull/2 -
 
 | コマンド | 内容 |
 |----------|------|
-| `comment add <gid> <コメント> [--dry-run] [--confirm <札>]` | コメントする（Asana のタスクに手元の会話があれば、`local comment` を案内する）。`--dry-run` は送る本文・リンク・メンション・確認札を出し、`--confirm` は確かめた中身のままのときだけ書く |
+| `comment add <gid> <コメント> [--dry-run] [--confirm <札>]` | コメントする（Asana のタスクに手元の会話があれば、`local comment` を案内する）。`--dry-run` は送る本文・リンク・メンション・確認札を出し、`--confirm` は確かめた中身のままのときだけ書く。書き手が `cli:agent` なら、設定 `[write] agent_comment_footer` の 1 行を末尾に付ける（`comment edit` も） |
 | `comment edit <コメントの gid> <コメント> [--dry-run] [--confirm <札>]` / `comment delete <コメントの gid> --yes [--dry-run] [--confirm <札>]` | 自分のコメントを書き直す / 削除する（札は `add` と同じ） |
 | `time list <gid> [--offline]` | タスクに記録した作業時間と合計（[タイムトラッキング](features.md#タイムトラッキング)） |
 | `time add <gid> <時間> [--date 日]` / `time edit <記録の gid> [--duration] [--date]` / `time delete <記録の gid> --yes` | 作業時間を記録する / 直す / 削除する |
