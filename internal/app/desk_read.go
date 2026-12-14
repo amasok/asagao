@@ -27,7 +27,10 @@ func (q Query) BuildFilterWhere(ctx context.Context, spec readmodel.FilterSpec, 
 	if err := spec.CheckSize(); err != nil { // (before Normalize: BuildFilter sees its result)
 		return TaskList{Where: where}, err
 	}
-	spec = spec.Normalize() // (Issue #240: assignees: [""] is no assignee written)
+	spec = spec.Normalize()                   // (Issue #240: assignees: [""] is no assignee written)
+	if err := spec.CheckShape(); err != nil { // before the project's name is looked for
+		return TaskList{Where: where}, err
+	}
 	out := TaskList{Where: where, AssigneeDefaulted: len(spec.Assignees) == 0}
 	reads := where
 	if reads.IsZero() {

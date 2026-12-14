@@ -64,6 +64,7 @@ func TestFilterSpecChecks(t *testing.T) {
 		{"tag_match", FilterSpec{TagMatch: "Any"}, "tag_match", ErrTagMatch},
 		{"any mixed", FilterSpec{Assignees: []string{"me", "any"}}, "assignee", ErrAssigneeAnyMixed},
 		{"none", FilterSpec{Assignees: []string{"none"}}, "assignee", ErrAssigneeNone},
+		{"none and any: the mix first", FilterSpec{Assignees: []string{"none", "any"}}, "assignee", ErrAssigneeAnyMixed},
 		{"field name empty", FilterSpec{Fields: []string{"a", "=b"}}, "field", ErrFieldNameEmpty},
 	} {
 		err := tc.spec.CheckSize()

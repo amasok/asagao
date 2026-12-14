@@ -131,11 +131,11 @@ func CheckTagMatch(m string) error {
 
 // CheckAssignees refuses "none" and "any"/"all" (everyone) with other assignees.
 func CheckAssignees(as []string) error {
-	everyone, other := false, false
+	everyone, other, none := false, false, false
 	for _, a := range as {
 		switch a {
 		case "none":
-			return &FilterError{Field: "assignee", Err: ErrAssigneeNone}
+			none = true
 		case "any", "all":
 			everyone = true
 		case "":
@@ -143,8 +143,11 @@ func CheckAssignees(as []string) error {
 			other = true
 		}
 	}
-	if everyone && other {
+	if everyone && (other || none) { // (design 2 章: the mix first, then none)
 		return &FilterError{Field: "assignee", Err: ErrAssigneeAnyMixed}
+	}
+	if none {
+		return &FilterError{Field: "assignee", Err: ErrAssigneeNone}
 	}
 	return nil
 }

@@ -600,6 +600,12 @@ func TestBuildFilterWhereWithoutMe(t *testing.T) {
 	if _, err := q.BuildFilterWhere(e.ctx, asked, app.WhereLocal, e.now); err == nil {
 		t.Error("an assignee of me asked for without me passed")
 	}
+	// The values' shape is checked before the project's name is looked for (#240).
+	bad := readmodel.FilterSpec{Project: "存在しないプロジェクト", TagMatch: "both"}
+	_, err := q.BuildFilterWhere(e.ctx, bad, app.WhereLocal, e.now)
+	if fe := (*readmodel.FilterError)(nil); !errors.As(err, &fe) || fe.Field != "tag_match" {
+		t.Errorf("shape after the project: %v", err)
+	}
 }
 
 // 上げた後の古い gid: reads give the Asana task it became (with a note and the memo task),
