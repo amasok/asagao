@@ -29,7 +29,7 @@ func reasonCode(l map[string]any) any {
 func TestAuditUserDiscardIsOneLine(t *testing.T) {
 	s, lines := auditStore(t)
 	op := queueDue(t, s)
-	ctx := audit.WithWho(context.Background(), audit.Who{By: "mcp:claude-code", Tool: "resolve_outbox"})
+	ctx := asAgent(context.Background(), audit.Who{By: "mcp:claude-code", Tool: "resolve_outbox"})
 	must(t, s.DiscardOp(ctx, op.ID))
 	ls := lines()
 	if len(ls) != 2 {
@@ -49,7 +49,7 @@ func TestAuditRetryIsQueued(t *testing.T) {
 	ctx := context.Background()
 	must(t, s.CountAttempt(ctx, op.ID, testNow))
 	must(t, s.MarkOpFailed(ctx, op.ID, errors.New("boom")))
-	must(t, s.RetryOp(audit.WithWho(ctx, audit.Who{By: "cli", Tool: "outbox resolve"}), op.ID))
+	must(t, s.RetryOp(asAgent(ctx, audit.Who{By: "cli", Tool: "outbox resolve"}), op.ID))
 	ls := lines()
 	if len(ls) != 2 {
 		t.Fatalf("lines = %v", ls)
@@ -88,7 +88,7 @@ func TestAuditKeepLocalIsQueuedOverAsanasValue(t *testing.T) {
 func TestAuditResetDiscardsEachUnsent(t *testing.T) {
 	s, lines := auditStore(t)
 	op := queueDue(t, s)
-	if _, err := s.ResetUpTo(audit.WithWho(context.Background(), audit.Who{By: "cli", Tool: "reset"}), AnyUnsent, testNow); err != nil {
+	if _, err := s.ResetUpTo(asAgent(context.Background(), audit.Who{By: "cli", Tool: "reset"}), AnyUnsent, testNow); err != nil {
 		t.Fatal(err)
 	}
 	ls := lines()

@@ -91,6 +91,14 @@ var undoNewestMigration = map[int][]string{
 	35: { // who wrote the Asana comment a desk comment was copied from (Issue #183)
 		"ALTER TABLE desk_comments DROP COLUMN source_by",
 	},
+	36: { // the approvals of the agents' writes (Issue #246)
+		"DROP INDEX outbox_approval",
+		"ALTER TABLE outbox DROP COLUMN approval_id",
+		"ALTER TABLE outbox DROP COLUMN approval_seq",
+		"ALTER TABLE outbox DROP COLUMN approved",
+		"ALTER TABLE outbox DROP COLUMN signature",
+		"DROP TABLE approvals",
+	},
 }
 
 // The notice about a missing copy is written to stderr through termsafe, even when the

@@ -123,6 +123,29 @@ require_confirm = true   # false by default; settings that cannot be read count 
 
 To require it in the MCP server only, register it in the user's settings with `claude mcp add -s user asana -- asagao mcp --require-confirm`. What is covered, what is not, and what it cannot guard are in [Require the confirm token](agents.md#require-the-confirm-token-write-require_confirm).
 
+## Approve AI's writes before they are sent (optional)
+
+The changes AI (MCP, the CLI) writes to Asana and GitHub are not sent at once: they are queued awaiting approval, and only what you look at and approve in the TUI is sent. It is read again at every write. It does not apply to the TUI's writes.
+
+```toml
+# ~/.config/asagao/config.toml
+[write]
+approval = "required"   # "off" by default; settings that cannot be read, a wrong value or settings others can write count as required
+```
+
+To make the MCP server always queue its writes, register it with `asagao mcp --require-approval` (the settings cannot turn it off). You approve them under "Awaiting approval" in the TUI's `!` ([Changes not sent yet and conflicts](tui.md#changes-not-sent-yet-and-conflicts)). Agents can only read their state, with `asagao approval list|show` and MCP's `list_approvals` and `get_approval`: they can neither approve nor discard. What it guards and what it cannot are in [Approve the writes before they are sent](agents.md#approve-the-writes-before-they-are-sent-write-approval).
+
+### Approve in the browser with a passkey (optional)
+
+Besides the TUI, you can approve them in the browser (`asagao web`) with a passkey (Touch ID and the like). It is off by default.
+
+```toml
+[web_approval]
+enabled = true   # false by default; settings that cannot be read, are wrong or that others can write turn it off
+```
+
+You register a passkey with `!` then `P` in the TUI. How to use it, and what it cannot guard, are in [asagao web](web.md).
+
 ## Record the writes (optional)
 
 asagao can append each change the TUI, the CLI and the MCP server write to Asana and GitHub as one line of JSON (an audit log), so that you can check later what an AI wrote. Nothing is recorded by default.

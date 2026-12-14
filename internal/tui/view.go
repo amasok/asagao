@@ -290,6 +290,13 @@ func (m *Model) renderHeader() string {
 	}
 	syncPart := style.Render(status + " ")
 	var counts []string
+	if awaiting, held := m.approvalCounts(); awaiting+held > 0 { // (approval.go)
+		s := tApvHeadAwaiting.F(l, awaiting)
+		if held > 0 {
+			s += tApvHeadHeld.F(l, held)
+		}
+		counts = append(counts, m.st.today.Render(s))
+	}
 	if n := m.outbox.pending; n > 0 {
 		counts = append(counts, m.st.today.Render(tHeadPending.F(l, markPending, n)))
 	}
@@ -346,6 +353,9 @@ func (m *Model) renderFooter() string {
 		if m.prompt.mode == promptFieldAppend { // the value now and after, above it (Issue #165)
 			above, below := m.appendPromptLines()
 			return strings.Join(append(above, m.prompt.input.View(), below), "\n")
+		}
+		if m.prompt.notice != "" { // (approval.go)
+			return ansi.Truncate(" "+m.st.today.Render(m.prompt.notice), m.width, "…") + "\n" + m.prompt.input.View()
 		}
 		return m.prompt.input.View()
 	}
@@ -769,6 +779,9 @@ func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, s
 	if t.Pending && !t.Place.IsDesk() { // (never on the local-only: ⌂ is never sent)
 		extra += " " + markPending
 	}
+	if t.AwaitingApproval { // an agent's change awaiting approval (approval.go)
+		extra += " " + markAwaiting
+	}
 	if t.NumSubtasks > 0 {
 		if m.list.expanded[t.GID] {
 			extra += fmt.Sprintf(" %s%d", markExpanded, t.NumSubtasks)
@@ -964,6 +977,7 @@ func (m *Model) renderDetailHead(b *strings.Builder, d *readmodel.TaskDetail, w 
 	if d.Completed {
 		title = "☑ " + title
 	}
+	title += awaitingMark(d, "name", "completed") // (approval.go)
 	sel := item(itemName, 0)
 	if sel {
 		row(true, title+m.st.dim.Render(tDetailEditName.In(l)))
@@ -998,12 +1012,13 @@ func (m *Model) renderDetailFields(b *strings.Builder, d *readmodel.TaskDetail, 
 	if d.Assignee != nil {
 		assignee = d.Assignee.Name
 	}
+	// a field an agent's change awaiting approval changes is marked ⏳ (approval.go)
 	if !local {
-		field(itemAssignee, tDetailAssignee.In(l), assignee, tDetailUnassigned.In(l))
+		field(itemAssignee, tDetailAssignee.In(l)+awaitingMark(d, "assignee"), assignee, tDetailUnassigned.In(l))
 	}
-	field(itemDue, tDetailDue.In(l), longDue(l, d.DueOn, d.DueAt), none)
+	field(itemDue, tDetailDue.In(l)+awaitingMark(d, "due_on", "due_at"), longDue(l, d.DueOn, d.DueAt), none)
 	if m.detail.startOffered {
-		field(itemStart, tDetailStart.In(l), longDue(l, d.StartOn, ""), none)
+		field(itemStart, tDetailStart.In(l)+awaitingMark(d, "start_on"), longDue(l, d.StartOn, ""), none)
 	} else if d.StartOn != "" { // the plan lacks start dates (a recent 402): shown, not offered
 		b.WriteString(m.st.label.Render(padRight(tDetailStart.In(l), labelW)) + " " + longDue(l, d.StartOn, "") + "\n")
 	}
@@ -1065,6 +1080,7 @@ func (m *Model) renderDetailCustomFields(b *strings.Builder, d *readmodel.TaskDe
 		} else if f.OptionNotUsable {
 			value = m.st.dim.Render(value)
 		}
+		value += awaitingMark(d, readmodel.AwaitingKey(f.GID)) // (approval.go)
 		if active && !f.Editable {
 			value += m.st.dim.Render(tDetailReadOnly.In(l))
 		}
@@ -1141,6 +1157,9 @@ func (m *Model) renderDetailNotes(b *strings.Builder, d *readmodel.TaskDetail, w
 		if !active {
 			b.WriteString("\n")
 		}
+		if mark := awaitingMark(d, "notes", "html_notes"); mark != "" { // (approval.go)
+			b.WriteString(m.st.today.Render(strings.TrimSpace(mark)) + "\n")
+		}
 		b.WriteString(m.withImages(m.markdown(md, w), w, imageNo) + "\n")
 	}
 	if n := len(imageNo); n > 0 {
@@ -1204,6 +1223,9 @@ func (m *Model) renderDetailSubtasks(b *strings.Builder, d *readmodel.TaskDetail
 			}
 			if s.Pending && !s.Place.IsDesk() {
 				text += " " + markPending
+			}
+			if s.AwaitingApproval {
+				text += " " + markAwaiting
 			}
 			row(item(itemSubtask, i), ansi.Truncate(text, w, "…"))
 		}

@@ -71,6 +71,24 @@ type Deps struct {
 	// Audit is the record of the writes (Issue #190; nil: none): what it cannot write is
 	// told in the status line (audit.go).
 	Audit *audit.Log
+
+	// The passkeys of asagao web (P in the outbox overlay, webkeys.go; Issue #247):
+	// WebApproval is [web_approval] enabled as config.WebApprovalEnabled reads it, and
+	// WebApprovalOthersCanWrite tells why it is off despite the file saying on.
+	WebApproval               bool
+	WebApprovalOthersCanWrite bool
+	// WebCredentials is the passkeys' file; WebRegistrar starts a registration's server
+	// (internal/webui, which the wiring gives). nil: P says the TUI cannot handle them.
+	WebCredentials app.WebCredentials
+	WebRegistrar   app.WebRegistrar
+	// PrepareApprovalKey makes the approval key (which signs the passkeys' file) before a
+	// registration (nil: nothing is made).
+	PrepareApprovalKey func() error
+	// OpenLoopback opens the registration's page (browser.OpenLoopback; nil: P says the
+	// TUI cannot handle the passkeys).
+	OpenLoopback func(url string) error
+	// WebSettle is how long after the browser was opened y is not taken (0: webSettle).
+	WebSettle time.Duration
 }
 
 type pane int
@@ -226,6 +244,8 @@ type Model struct {
 	overlay    overlayKind
 	menuPage   int // the page of the menu shown, when it is too high for the screen
 	outboxView outboxScreen
+	apv        approvalUI // the approvals of the agents' writes (approval.go)
+	wk         *webKeys   // the passkeys' screen over the outbox overlay (P, webkeys.go)
 	statusView statusScreen
 	pullView   pullScreen   // a pull request's reviews (pulls.go)
 	anchorView anchorScreen // what hangs on an Asana task (anchor.go)
@@ -684,6 +704,12 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	if cmd, ok := m.updateAsk(msg); ok {
+		return m, cmd
+	}
+	if cmd, ok := m.updateApprovals(msg); ok {
+		return m, cmd
+	}
+	if cmd, ok := m.updateWebKeys(msg); ok {
 		return m, cmd
 	}
 	if cmd, ok := m.updateScreen(msg); ok {

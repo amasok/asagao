@@ -150,6 +150,10 @@ func dropQueued(ctx context.Context, tx *sql.Tx, id int64) error {
 // dropQueuedOp is dropQueued, returning the entry it dropped (nil when it was not read:
 // nothing is recorded).
 func dropQueuedOp(ctx context.Context, tx *sql.Tx, id int64) (*Op, error) {
+	// only the entries the write may change (approvals.go)
+	if err := guardRows(ctx, tx, id); err != nil {
+		return nil, err
+	}
 	if d, ok := pushDropping(ctx, tx); ok {
 		op, err := getOpTx(ctx, tx, id)
 		if err != nil {
@@ -234,6 +238,9 @@ func pushDropLine(ctx context.Context, tx *sql.Tx, d audit.PushDrop, op *Op) {
 
 // dropQueuedWhere is dropQueued for every entry the condition where selects, in order.
 func dropQueuedWhere(ctx context.Context, tx *sql.Tx, where string, args ...any) error {
+	if err := guardRowsWhere(ctx, tx, where, args...); err != nil {
+		return err
+	}
 	ids, err := scanIDsQuery(ctx, tx, "SELECT id FROM outbox WHERE "+where+" ORDER BY id", args...)
 	if err != nil {
 		return err
@@ -415,7 +422,7 @@ func opChanges(kind outbox.Kind, prevFields, curFields, baseFields map[string]an
 
 // localPathKeys are the keys of a payload or base that hold a path or a URL of this
 // computer's files, whatever the kind (design-record.md 2.4: no local path in a line).
-var localPathKeys = map[string]bool{"path": true, "local_path": true, "view_url": true}
+var localPathKeys = map[string]bool{"path": true, "local_path": true, "view_url": true, "source": true}
 
 // flatPayload is a payload (or base) as the line's fields: a task's custom fields one by
 // one (custom_fields.<gid>), a set_custom_field's value as its field's, and an upload's

@@ -756,6 +756,11 @@ func (a *app) outboxCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
+				// With the approvals required, the outbox is the user's to resolve, in the
+				// TUI (whoever says they run the CLI, #204; also its dry run): Issue #246
+				if a.approvalRequired() {
+					return usecase.ErrApprovalRequired
+				}
 				ctx := cmd.Context()
 				st, err := a.openStore(ctx)
 				if err != nil {

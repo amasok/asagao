@@ -81,6 +81,7 @@ Some marks mean different things depending on where they appear (`●` and other
 | Mark | Meaning |
 |---|---|
 | `↑` | There are changes not sent to Asana yet (never on local tasks) |
+| `⏳` | An agent's change awaits your approval (approve or discard it under "Awaiting approval" in `!`; in the detail, on the fields it changes) |
 | `↳3` / `▾3` | The number of subtasks. Closed / opened below |
 | `◆` | A milestone |
 | `[Pending]` (waiting for approval), `[Bug: In progress]` | The approval state / the custom type and its status |
@@ -525,6 +526,24 @@ When you use [GitHub PRs](github.md), the part for linked PRs is shown between "
 Changes to GitHub Item fields are in the same list, with `◇` (for example, `[Conflict]  ◇ asagao#150: Set Status on GitHub to "Done"` with `Status: here=Done / GitHub=In Progress` below). The keys are the same as for Asana rows; rows put back with `l` or `R` are sent to GitHub at once. When sending to GitHub is stopped (no permission to write, resting because of limits, the account changed), the reason is shown in red above the list ([When it cannot be sent](github.md#writing-changing-fields)).
 
 Sending a local task to Asana lists it as "Create task "…"". Discarding it with `d` brings the task back to local ([I sent it, but it came back to local](local.md#i-sent-it-but-it-came-back-to-local)).
+
+#### Awaiting approval
+
+When AI's writes must be approved before they are sent (`[write] approval = "required"`, `asagao mcp --require-approval`, [Setup](setup.md#approve-ais-writes-before-they-are-sent-optional)), AI's writes are not sent but queued awaiting approval. The status line at the bottom shows `⏳ awaiting approval 2` (with `· held 1` when some are held or failed), and `!` shows an "Awaiting approval" section above the others (`tab` switches to the "Unsent" section). The tasks and fields a change awaiting approval changes are marked `⏳`.
+
+| Key | Action |
+|---|---|
+| `space` | Choose (with none chosen, the one under the cursor) |
+| `enter` | See what it holds. The values before are read again from Asana (when they cannot be, the cache's, and the heading says why). For one sent, the values read back after it was sent |
+| `a` | Look at the chosen ones one after the other and approve; an approved one is sent at once. One whose content changed while you looked is not approved, and is shown again |
+| `d` | Discard the chosen ones (asks `y`). The cache's view goes back too |
+| `P` | The passkey screen (also from the "Unsent" section): `a` registers a key for approving in [asagao web](web.md), `x` removes one. With `[web_approval]` off it only says so |
+
+- Everything it holds is shown in full, never cut. Control characters, characters that change the direction of text and invisible ones are shown as their code, such as `⟨U+202E⟩`. Links show where they go; mentions, assignees and workspaces show their cached name and gid.
+- While an approval queued earlier on the same field is not decided (awaiting, held or failed), a later one cannot be approved (the ID to decide first is shown). Discarding the earlier one makes the later one's value before again from Asana's.
+- When you edit a field awaiting approval yourself, the input starts from Asana's value now (not the AI's). So do the "Now" and "After" of an append to a text field (`+`).
+- A task awaiting approval is not counted as `pending` (not sent yet) in `--json` and MCP; it has `awaiting_approval: true`.
+- When you register a passkey (`P` then `a`), the registration page opens in the browser. When the TUI asks whether the system's Touch ID (fingerprint) dialog appeared and you touched it, press `y` only if so. While registering, turn off browser automation extensions and remote debugging ([asagao web](web.md#register-tui)).
 
 ### Inbox
 

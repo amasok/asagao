@@ -39,9 +39,17 @@ func (m *Model) editCustomField(t readmodel.TaskSummary, f readmodel.CustomField
 		m.status = tFieldReadOnly.F(m.lang, f.Name, f.Type)
 		return nil
 	}
+	notice := ""
+	if a, ok := m.awaitingField(t.GID, readmodel.AwaitingKey(f.GID)); ok { // Asana's value, not the agent's (approval.go)
+		f.Value, f.Display = a.Base, a.Display
+		notice = tApvEditNotice.F(m.lang, shortID(a.ApprovalID))
+	}
 	switch f.Type {
 	case readmodel.CFEnum, readmodel.CFMultiEnum:
 		m.showFieldPicker(t, f)
+		if notice != "" {
+			m.status = notice
+		}
 		return nil
 	case readmodel.CFText:
 		// The one-line prompt would make its line breaks spaces, and enter would set that
@@ -52,7 +60,7 @@ func (m *Model) editCustomField(t readmodel.TaskSummary, f readmodel.CustomField
 		}
 	}
 	m.openPrompt(promptField)
-	m.prompt.fieldTask, m.prompt.fieldEdit = t, f
+	m.prompt.fieldTask, m.prompt.fieldEdit, m.prompt.notice = t, f, notice
 	m.prompt.input.Prompt = f.Name + ": "
 	m.prompt.input.Placeholder = fieldPlaceholder(m.lang, f.Type)
 	m.prompt.input.SetValue(fieldInput(f))

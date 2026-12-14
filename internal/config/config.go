@@ -73,7 +73,19 @@ func Load() (Config, error) {
 		// another could name any file of the user's to append to (Issue #190)
 		cfg.Audit.File, cfg.Audit.OthersCanWrite = "", true
 	}
+	if fi != nil && writableByOthers(fi) {
+		// another could turn the approvals off (Issue #246): they are required
+		cfg.Write.OthersCanWrite = true
+	}
 	return cfg, nil
+}
+
+// WebApprovalEnabled reports whether [web_approval] enabled is on, as Load returned cfg
+// and err (Issue #247, design.md 1 章の 1): settings that could not be read or are wrong
+// (err), or that someone else can write (Write.OthersCanWrite: they could turn it on),
+// are read as off. Call it as WebApprovalEnabled(config.Load()).
+func WebApprovalEnabled(cfg Config, err error) bool {
+	return err == nil && cfg.WebApproval.Enabled && !cfg.Write.OthersCanWrite
 }
 
 // readConfig reads the config file, with what the open file is (its owner and mode, for
@@ -178,6 +190,11 @@ func validate(c Config) error {
 		if d != "~" && !strings.HasPrefix(d, "~/") && !filepath.IsAbs(d) {
 			return fmt.Errorf("mcp.upload_dirs: %q must be an absolute path or start with ~/", d)
 		}
+	}
+	switch c.Write.Approval {
+	case "", settings.ApprovalOff, settings.ApprovalRequired:
+	default:
+		return fmt.Errorf("write.approval: unknown value %q (want off or required)", c.Write.Approval)
 	}
 	if c.Auth.RedirectPort <= 0 || c.Auth.RedirectPort > 65535 {
 		return fmt.Errorf("auth.redirect_port: invalid port %d", c.Auth.RedirectPort)

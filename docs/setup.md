@@ -123,6 +123,29 @@ require_confirm = true   # 既定は false。読めない設定は必須とし�
 
 MCP サーバーだけを必須にするなら、利用者の設定に `claude mcp add -s user asana -- asagao mcp --require-confirm` で登録します。対象と対象外、守れないことは [確認札を必須にする](agents.md#確認札を必須にするwrite-require_confirm) にあります。
 
+## AI の書き込みを承認してから送る（任意）
+
+AI（MCP・CLI）が Asana と GitHub に書く変更を、すぐには送らず承認待ちに積み、あなたが TUI で見て承認したものだけを送ります。書き込みのたびに読み直します。TUI の書き込みには効きません。
+
+```toml
+# ~/.config/asagao/config.toml
+[write]
+approval = "required"   # 既定は "off"。読めない設定・誤った値・他人が書ける設定は required として扱う
+```
+
+MCP サーバーだけを必ず承認待ちにするなら `asagao mcp --require-approval` で登録します（設定では切れません）。承認は TUI の `!` の「承認待ち」の段でします（[未送信の変更・競合](tui.md#未送信の変更競合)）。エージェントは `asagao approval list|show`・MCP の `list_approvals`・`get_approval` で状態を読めるだけで、承認も却下もできません。守ることと守れないことは [書き込みを承認してから送る](agents.md#書き込みを承認してから送るwrite-approval) にあります。
+
+### ブラウザで passkey で承認する（任意）
+
+承認待ちを、TUI のほかにブラウザ（`asagao web`）でも、passkey（Touch ID など）で承認できます。既定では無効です。
+
+```toml
+[web_approval]
+enabled = true   # 既定は false。読めない設定・誤り・他人が書ける設定なら無効
+```
+
+passkey は TUI の `!` → `P` で登録します。使い方と守れないことは [asagao web](web.md) にあります。
+
 ## 書き込みを記録する（任意）
 
 TUI・CLI・MCP が Asana と GitHub に書いた変更を、1 行 1 件の JSON（監査ログ）として追記します。AI が何を書いたかを、あとから確かめるためのものです。既定では記録しません。

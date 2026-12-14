@@ -13,6 +13,7 @@ English: [en/README.md](en/README.md) (getting started, TUI, CLI, setup, sync, l
 - [TUI](tui.md): 画面の構成、印と色、キー操作（space メニュー）、画面ごとの動き、クイック追加、エディタ、画像、見た目とキーの設定
 - [コマンド (CLI)](cli.md): コマンドの一覧と絞り込み、git 連携、API を直接呼ぶ
 - [MCP サーバー](mcp.md): ツールとプロンプト、手元のタスク、instructions の全文、許可の設定、添付できるフォルダ、Docker Sandboxes（sbx）
+- [asagao web](web.md): AI の書き込みの承認をブラウザで passkey（Touch ID）でする、`web open`、ダッシュボードから
 - [AI エージェントから使う](agents.md): `.asana.json`、`--dry-run`、作業メモに手元のタスクを使う、追記と確認札、人の名前を伏せる、`[agent]` に聞く、CLAUDE.md に貼るブロック
 
 ## しくみと機能

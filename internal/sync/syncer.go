@@ -87,6 +87,10 @@ type Syncer struct {
 	// time (My Tasks, a project opened) to FetchCompleted (Result.CompletedPending), so that
 	// the incomplete ones can be shown first. Without it, Run fetches them last.
 	DeferCompleted bool
+	// ApprovalKey checks the signatures of the approved entries of the agents' writes, and
+	// keeps the list of those revoked (Issue #246). nil: no approval's entry is sent (its
+	// approval is held).
+	ApprovalKey ApprovalKey
 	// accountOK is set once Asana answered as the account the local data belongs to, so
 	// Push asks /users/me only once per Syncer (see Pusher.checkPushAccount).
 	accountOK atomic.Bool
@@ -103,7 +107,7 @@ func (s *Syncer) clock() time.Time { return s.env().clock() }
 // record of the writes, when the store has one (audit.go).
 func (s *Syncer) Pusher() *Pusher {
 	return &Pusher{env: s.env(), API: s.API, Store: withAudit(s.Store), Cfg: s.Cfg, RichText: s.RichText,
-		PullOnly: s.PullOnly, accountOK: &s.accountOK}
+		PullOnly: s.PullOnly, Key: s.ApprovalKey, accountOK: &s.accountOK}
 }
 
 // Puller is the part of s that brings the cache up to date.

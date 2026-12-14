@@ -87,6 +87,8 @@ type PushAPI interface {
 	Sections(ctx context.Context, projectGID string) ([]model.Section, error)
 	SetParent(ctx context.Context, taskGID string, parentGID string, pos model.Position) error
 	StatusUpdates(ctx context.Context, projectGID string) ([]model.StatusUpdate, error)
+	// Story reads one comment (an approved edit of it is checked, Issue #246).
+	Story(ctx context.Context, gid string) (*model.Story, error)
 	Stories(ctx context.Context, taskGID string) ([]model.Story, error)
 	Subtasks(ctx context.Context, taskGID string) ([]model.Task, error)
 	Tag(ctx context.Context, gid string) (*model.Tag, error)
@@ -197,6 +199,13 @@ type PushStore interface {
 	WithdrawStartOn(ctx context.Context, id int64, reason string, now time.Time) (*outbox.Op, readmodel.Discard, error)
 	// RecordStartOnIgnored records a start date Asana answered without keeping (#62).
 	RecordStartOnIgnored(ctx context.Context, taskGID, start, reason string, now time.Time) (readmodel.Discard, error)
+
+	// The approvals of the agents' writes (Issue #246, approval_send.go).
+	GetApprovalRecord(ctx context.Context, id string) (readmodel.ApprovalRecord, error)
+	HoldApproval(ctx context.Context, id, reason string) error
+	FailApproval(ctx context.Context, id, reason string) error
+	RecordApprovalResult(ctx context.Context, id string, r readmodel.ApprovalResult) error
+	SettleApprovals(ctx context.Context, now time.Time) (done []string, err error)
 }
 
 // PullAPI is the part of the Asana API Puller uses to bring the cache up to date.

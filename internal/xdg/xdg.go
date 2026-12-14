@@ -43,8 +43,32 @@ func DataDir() string { return filepath.Join(DataHome(), AppName) }
 // CacheDir is $XDG_CACHE_HOME/asagao or ~/.cache/asagao (downloaded attachments).
 func CacheDir() string { return filepath.Join(CacheHome(), AppName) }
 
+// StateHome is $XDG_STATE_HOME or ~/.local/state.
+func StateHome() string { return base("XDG_STATE_HOME", filepath.Join(".local", "state")) }
+
+// StateDir is $XDG_STATE_HOME/asagao or ~/.local/state/asagao: asagao web's lock and
+// socket when there is no runtime folder (Issue #247, design-web.md 4.1).
+func StateDir() string { return filepath.Join(StateHome(), AppName) }
+
+// RuntimeDir is $XDG_RUNTIME_DIR/asagao when XDG_RUNTIME_DIR is set to an absolute path,
+// "" otherwise. Whether $XDG_RUNTIME_DIR is the user's own and 0700 is left to the caller
+// (internal/webctl), which falls back to StateDir when it is not.
+func RuntimeDir() string {
+	b := os.Getenv("XDG_RUNTIME_DIR")
+	if b == "" || !filepath.IsAbs(b) {
+		return ""
+	}
+	guard(b)
+	return filepath.Join(filepath.Clean(b), AppName)
+}
+
 // ConfigFile is the settings file, config.toml in ConfigDir.
 func ConfigFile() string { return filepath.Join(ConfigDir(), "config.toml") }
+
+// ApprovalKeyFile is the key that signs the user's approvals of the agents' writes, in
+// ConfigDir (Issue #246, design.md 6.4): apart from the store, which a sandboxed agent may
+// write. The list of the revoked approvals is next to it.
+func ApprovalKeyFile() string { return filepath.Join(ConfigDir(), "approval.key") }
 
 // LegacyDirs are the config, data and cache folders under the tool's former name.
 func LegacyDirs() []string {
@@ -101,12 +125,13 @@ func userDirs() []string {
 		homes = append(homes, u.HomeDir)
 	}
 	for _, h := range homes {
-		bases = append(bases, filepath.Join(h, ".config"), filepath.Join(h, ".local", "share"), filepath.Join(h, ".cache"))
+		bases = append(bases, filepath.Join(h, ".config"), filepath.Join(h, ".local", "share"), filepath.Join(h, ".cache"),
+			filepath.Join(h, ".local", "state"))
 	}
 	// A process started by a guarded test (testguard) inherits the test's XDG folders:
 	// they are temporary, not the user's.
 	if os.Getenv(TestguardEnv) == "" {
-		for _, env := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"} {
+		for _, env := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR"} {
 			if v := os.Getenv(env); v != "" {
 				bases = append(bases, v)
 			}

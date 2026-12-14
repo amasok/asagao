@@ -102,6 +102,9 @@ type Server struct {
 	// RequireConfirm is `asagao mcp --require-confirm` (Issue #189): a confirm token is
 	// required whatever [write] require_confirm says (which also makes it required).
 	RequireConfirm bool
+	// RequireApproval is `asagao mcp --require-approval` (Issue #246): the writes wait for
+	// the user's approval whatever [write] approval says (which also makes them wait).
+	RequireApproval bool
 	// AllowWrite is `asagao mcp --allow-write` (Issue #188, allow.go): the writes allowed;
 	// nil allows every write. The write tools it does not allow are not listed and are
 	// refused by name.
@@ -137,6 +140,9 @@ type Server struct {
 
 	// registered are the names of the tools New registered (addTool), in order.
 	registered []string
+	// approvalNoted: the writes waited for approval when the server started, and the
+	// instructions and the write tools' descriptions say so (Issue #246).
+	approvalNoted bool
 
 	once stdsync.Once
 	// linkCalls counts link_pull_request and unlink_pull_request (linkCallsPerHour).
@@ -274,6 +280,13 @@ func (s *Server) pushTarget(ctx context.Context, t app.PushTarget) WriteOutput {
 
 // pushReport is pushTarget with the report of the push (the Asana gids of what t names).
 func (s *Server) pushReport(ctx context.Context, t app.PushTarget) (WriteOutput, app.PushReport) {
+	if s.awaitingPush(ctx) { // its writes wait for approval: nothing to send (addTool says so)
+		gid := ""
+		if len(t.TaskGIDs) > 0 {
+			gid = t.TaskGIDs[0]
+		}
+		return WriteOutput{TaskGID: gid}, app.PushReport{}
+	}
 	pushNow := s.usecases(ctx).PushNow(s.remote().Help)
 	// Asana is reached before the push's timeout starts: the connection is kept for later
 	// calls, and making it (a 1Password prompt) does not use up the push's time.
@@ -379,6 +392,11 @@ func (s *Server) takeGitHubResend(ctx context.Context, id int64, action app.Reso
 }
 
 func (s *Server) resolveOutbox(ctx context.Context, _ *mcp.CallToolRequest, in ResolveOutboxInput) (*mcp.CallToolResult, WriteOutput, error) {
+	// With the approvals required, the outbox is the user's to resolve, in the TUI: an
+	// agent neither drops nor overrides the user's changes, nor its own awaiting (#246).
+	if err := app.RefuseWhenApproving(ctx); err != nil {
+		return nil, WriteOutput{}, err
+	}
 	action, err := app.ParseResolveAction(in.Action)
 	if err != nil {
 		return nil, WriteOutput{}, err

@@ -1,0 +1,238 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/amasok/asagao/internal/domain/approval"
+	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
+)
+
+// The read path of the approvals (Issue #246 段 3, design-read.md 2・3 章): `asagao
+// approval list|show` and MCP's list_approvals and get_approval. Any entry point may read
+// them (also MCP's --read-only): it reads the store only, never Asana nor the key, writes
+// nothing (an approval whose call never ended is seen as sealed, not sealed), and approves
+// or discards nothing.
+
+// ApprovalReads is the reading of the approvals: Approvals without the key nor Asana
+// (List and Show only; Approve and Discard refuse).
+func (u *UseCases) ApprovalReads(clock Clock) *Approvals {
+	return &Approvals{Store: u.ports.ApprovalDecisions, Clock: clock}
+}
+
+// ListView is List as the read path gives it (schema_version, read_at).
+func (a *Approvals) ListView(ctx context.Context, all bool) (readmodel.ApprovalList, error) {
+	items, err := a.List(ctx, all)
+	if items == nil {
+		items = []readmodel.ApprovalItem{}
+	}
+	return readmodel.ApprovalList{SchemaVersion: readmodel.ApprovalSchemaVersion, ReadAt: a.readAt(), Approvals: items}, err
+}
+
+// ShowView is Show as the read path gives it (schema_version, read_at).
+func (a *Approvals) ShowView(ctx context.Context, id string) (readmodel.ApprovalShow, error) {
+	d, err := a.Show(ctx, id)
+	return readmodel.ApprovalShow{SchemaVersion: readmodel.ApprovalSchemaVersion, ReadAt: a.readAt(), Approval: d}, err
+}
+
+func (a *Approvals) readAt() string { return a.now().UTC().Format(time.RFC3339) }
+
+// Show returns approval id with its entries: the fields each changes with their before
+// (the cache's base until it is approved, the before approved after) and after, and what
+// was read back once it was sent; what was recorded when it was approved (its signature
+// is not checked: signature_checked is false) and how sending it ended.
+// approval.ErrNotFound when there is none, or id is not an approval's ID.
+func (a *Approvals) Show(ctx context.Context, id string) (readmodel.ApprovalDetail, error) {
+	var d readmodel.ApprovalDetail
+	if a.Store == nil || !approval.ValidID(id) || strings.Contains(id, "#") {
+		return d, approval.ErrNotFound
+	}
+	src, err := a.Store.GetApproval(ctx, id)
+	if errors.Is(err, readmodel.ErrNotFound) {
+		return d, approval.ErrNotFound
+	}
+	if err != nil {
+		return d, err
+	}
+	rec := src.Record
+	d.ApprovalItem = readmodel.ApprovalItem{Tool: readmodel.ApprovalTool, Scope: rec.Scope, ID: rec.ID, Kind: rec.Kind,
+		Summary: rec.Summary, Fingerprint: rec.Fingerprint, CreatedBy: rec.CreatedBy, CreatedAt: rec.CreatedAt,
+		State: rec.State, WebPath: approval.WebPath(rec.ID, rec.State), Mismatch: src.Mismatch, Sealed: approval.Sealed(rec.SealedAt, rec.CreatedAt, a.now())}
+	if rec.State == approval.StateHeld || rec.State == approval.StateFailed {
+		d.Reason = rec.Reason
+	}
+	results := map[int]readmodel.ApprovalResult{}
+	for _, r := range src.Results {
+		results[r.Seq] = r
+	}
+	gids := []string{rec.Scope}
+	d.Ops = []readmodel.ApprovalOpView{}
+	for _, op := range rec.Ops {
+		v, named := approvalOpView(op, src.TaskNames, results)
+		d.Ops = append(d.Ops, v)
+		gids = append(gids, named...)
+	}
+	names, err := a.Store.ApprovalNames(ctx, gids)
+	if err != nil {
+		return d, err
+	}
+	d.ScopeName = names[rec.Scope]
+	for i, op := range rec.Ops {
+		_, named := approvalOpView(op, src.TaskNames, results)
+		for _, g := range named {
+			if n, ok := names[g]; ok {
+				if d.Ops[i].Names == nil {
+					d.Ops[i].Names = map[string]string{}
+				}
+				d.Ops[i].Names[g] = n
+			}
+		}
+	}
+	if rec.ApprovedBy != "" {
+		d.Recorded = &readmodel.ApprovalRecorded{ApprovedBy: rec.ApprovedBy, ApprovedAt: rec.ApprovedAt.UTC().Format(time.RFC3339),
+			Fingerprint: rec.Fingerprint}
+	}
+	if rec.State == approval.StateDone {
+		d.Result = &readmodel.ApprovalOutcome{Mismatch: src.Mismatch, FinishedAt: src.FinishedAt}
+	}
+	return d, nil
+}
+
+// Names are the cached names of the people and the workspace approval screen sc names by
+// gid (an assignee, a follower, a mention, its scope), for the approval's screen to show
+// them by name (a gid not cached is left out; nil when they cannot be read). The names
+// went through termsafe; the screen shows them as it shows the rest.
+func (a *Approvals) Names(ctx context.Context, sc readmodel.ApprovalScreen) map[string]string {
+	if a.Store == nil {
+		return nil
+	}
+	gids := []string{sc.Approval.Scope}
+	for _, e := range sc.Entries {
+		_, named := approvalOpView(e.Op, nil, nil)
+		gids = append(gids, named...)
+		for _, k := range []string{"assignee"} {
+			if s, ok := e.Before[k].(string); ok {
+				gids = append(gids, s)
+			}
+		}
+	}
+	names, err := a.Store.ApprovalNames(ctx, gids)
+	if err != nil {
+		return nil
+	}
+	return names
+}
+
+// approvalBefore is the before of entry op: the before it was approved with once it was,
+// else its base (the cache's value when it was queued).
+func approvalBefore(op outbox.Op) map[string]any {
+	if op.Approved != "" {
+		if c, err := approval.ParseApproved(op.Approved, termsafe.Unmarshal); err == nil {
+			return c.Base
+		}
+	}
+	return op.Base
+}
+
+// approvalOpView is entry op as the read path shows it, and the gids of people and
+// workspaces it names (to be named from the cache).
+func approvalOpView(op outbox.Op, taskNames map[string]string, results map[int]readmodel.ApprovalResult) (readmodel.ApprovalOpView, []string) {
+	place := op.Place
+	if place == "" {
+		place = "asana"
+	}
+	name, ok := taskNames[op.TaskGID]
+	if !ok {
+		name = op.TaskName
+	}
+	v := readmodel.ApprovalOpView{Seq: op.ApprovalSeq, Op: string(op.Kind), Place: place,
+		Target: readmodel.ApprovalTarget{GID: op.TaskGID, Name: name}}
+	before := approvalBefore(op)
+	res, sent := results[op.ApprovalSeq]
+	rest := copyItems(op.Payload) // (read only: what is left to list)
+	var named []string
+	str := func(m map[string]any, k string) string { s, _ := m[k].(string); return s }
+	switch op.Kind {
+	case outbox.KindUpdateTask, outbox.KindUpdateProject:
+		for _, k := range slices.Sorted(maps.Keys(rest)) {
+			f := readmodel.ApprovalFieldView{Name: k, Before: before[k], After: op.Payload[k]}
+			if sent && res.Readback != nil {
+				f.Readback = res.Readback[k]
+			}
+			v.Fields = append(v.Fields, f)
+			delete(rest, k)
+		}
+		named = append(named, str(before, "assignee"), str(op.Payload, "assignee"))
+	case outbox.KindSetCustomField:
+		p, _ := outbox.BestEffortPayload[outbox.SetCustomField](op)
+		label := p.FieldName
+		if label == "" {
+			label = p.Field
+		}
+		f := readmodel.ApprovalFieldView{Name: label, Before: before["value"], After: p.Value}
+		if s := str(before, "display"); s != "" {
+			f.Before = s
+		}
+		if p.Display != "" {
+			f.After = p.Display
+		}
+		if sent && res.Readback != nil {
+			f.Readback = res.Readback["value"]
+		}
+		v.Fields = []readmodel.ApprovalFieldView{f}
+		for _, k := range []string{"field_name", "value", "display", "type"} {
+			delete(rest, k)
+		}
+	case outbox.KindAddComment, outbox.KindUpdateStory, outbox.KindCreateStatus, outbox.KindUpdateProjectBrief:
+		v.Body = &readmodel.ApprovalBody{Title: str(op.Payload, "title"), Text: str(op.Payload, "text"), HTMLText: str(op.Payload, "html_text")}
+		for _, k := range []string{"title", "text", "html_text"} {
+			delete(rest, k)
+		}
+		if op.Kind == outbox.KindUpdateStory || op.Kind == outbox.KindUpdateProjectBrief {
+			v.BodyBefore = &readmodel.ApprovalBody{Title: str(before, "title"), Text: str(before, "text"), HTMLText: str(before, "html_text")}
+		}
+		if sent {
+			v.Readback = res.Readback
+		}
+		_, mentions := commentLinks(v.Body.HTMLText)
+		for _, m := range mentions {
+			named = append(named, m.GID)
+		}
+	default:
+		if sent {
+			v.Readback = res.Readback
+		}
+		named = append(named, str(op.Payload, "user"), str(op.Payload, "assignee"), str(op.Payload, "workspace"))
+		for _, k := range []string{"html_notes", "html_text"} {
+			_, mentions := commentLinks(str(op.Payload, k))
+			for _, m := range mentions {
+				named = append(named, m.GID)
+			}
+		}
+	}
+	if op.Kind == outbox.KindUpdateTask {
+		_, mentions := commentLinks(str(op.Payload, "html_notes"))
+		for _, m := range mentions {
+			named = append(named, m.GID)
+		}
+	}
+	if len(rest) > 0 {
+		v.Items = rest
+	}
+	return v, slices.DeleteFunc(named, func(s string) bool { return s == "" })
+}
+
+// copyItems is a copy of the items of a payload, to show (the entry is not changed).
+func copyItems(items map[string]any) map[string]any {
+	out := make(map[string]any, len(items))
+	for k, v := range items {
+		out[k] = v
+	}
+	return out
+}

@@ -220,6 +220,9 @@ func taggedTasks(ctx context.Context, tx *sql.Tx, tagGID string) ([]string, erro
 
 // ApplyTag records the server's name, color and workspace for a tag (after a push).
 func (s *Store) ApplyTag(ctx context.Context, t model.Tag) error {
+	if err := webWrite(ctx); err != nil {
+		return err
+	}
 	ws := tagWorkspaceGID(t)
 	_, err := s.db.ExecContext(ctx, `UPDATE tags SET name = ?, color = ?,
 		workspace_gid = CASE WHEN ? <> '' THEN ? ELSE workspace_gid END WHERE gid = ?`,

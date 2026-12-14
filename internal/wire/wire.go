@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/approvalkey"
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/audit"
@@ -22,10 +23,13 @@ import (
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/richtext"
+	"github.com/amasok/asagao/internal/settings"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/sync"
 	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/ui/format"
+	"github.com/amasok/asagao/internal/webui"
+	"github.com/amasok/asagao/internal/xdg"
 )
 
 // APIClient is the Asana client for the login in the token store of cfg (ASANA_TOKEN
@@ -64,8 +68,66 @@ func newClient(hc *http.Client, baseURL string) *asana.Client {
 // Syncer is the Syncer for api and st, with the [sync] settings of cfg and the rich text
 // conversion. A nil api leaves Syncer.API unset (offline).
 func Syncer[S sync.LocalStore](api sync.AsanaAPI, st S, cfg config.Config) *sync.Syncer {
-	return &sync.Syncer{API: api, Store: st, Cfg: sync.Config(cfg.Sync), RichText: richtext.Converter{}}
+	return &sync.Syncer{API: api, Store: st, Cfg: sync.Config(cfg.Sync), RichText: richtext.Converter{},
+		ApprovalKey: ApprovalKey()}
 }
+
+// ApprovalKey is the key that signs the user's approvals of the agents' writes, and the
+// list of the revoked ones, in the settings folder (Issue #246, design.md 6.4).
+func ApprovalKey() *approvalkey.Key { return approvalkey.New(xdg.ApprovalKeyFile()) }
+
+// WebCredentials are the passkeys asagao web approves with (web-credentials.json next to
+// the approval key, signed with it; Issue #247, design.md 3.2).
+func WebCredentials() *approvalkey.WebCredentials {
+	return approvalkey.NewWebCredentials(xdg.ConfigDir(), ApprovalKey())
+}
+
+// PrepareApprovalKey makes the approval key when there is none (the TUI, before a
+// passkey's registration, whose file the key signs; Issue #247, design.md 3.1).
+func PrepareApprovalKey() error { return ApprovalKey().Prepare() }
+
+// WebRegistrar starts the TUI's registrations of a passkey, with pages in l (Issue #247,
+// design.md 3.1). Why a request was refused is not written anywhere: the TUI holds the
+// terminal, and the registration is called off.
+func WebRegistrar(l i18n.Lang) app.WebRegistrar { return webui.Registrar{Lang: l} }
+
+// CheckApprovalKey checks the approval key as the send does, without making it: asagao
+// web does not start without one (Issue #247, design.md 1 章の 3).
+func CheckApprovalKey() error { return ApprovalKey().Check() }
+
+// WebOpen is what asagao web is started with: the use cases over the store, the Remote
+// that reads Asana and pushes after an approval, the record of the writes, where the log
+// goes, and how the store's version is looked at.
+type WebOpen struct {
+	Lang          i18n.Lang
+	App           *app.UseCases
+	Remote        *app.Remote
+	Audit         *audit.Log
+	Log           io.Writer
+	SchemaChanged func(ctx context.Context) (bool, error)
+	// SocketDir is the folder of web.sock (webctl.Dir; "" none).
+	SocketDir string
+}
+
+// OpenWeb starts asagao web (Issue #247, design.md 1 章): webui's options from in. The
+// approvals are made here and handed to webui only; the passkeys' file is the one next to
+// the approval key.
+func OpenWeb(ctx context.Context, in WebOpen) (*webui.Server, error) {
+	var readers app.ApprovalReaders // (a nil *Remote must not be a non-nil interface)
+	if in.Remote != nil {
+		readers = in.Remote
+	}
+	opt := webui.Options{Lang: in.Lang, Approvals: in.App.Approvals(readers, time.Now), WebCredentials: WebCredentials(),
+		Audit: in.Audit, Log: in.Log, VersionChanged: in.SchemaChanged, SocketDir: in.SocketDir}
+	if in.Remote != nil {
+		opt.Push = in.Remote
+	}
+	opt.Desk = in.App.Desk(time.Now)
+	return webui.Start(ctx, opt)
+}
+
+// asagao web puts the desk right after its push, as the TUI does (Issue #247).
+var _ webui.DeskSettler = (*app.Desk)(nil)
 
 // The Asana service of app.Remote is a Syncer.
 var _ app.AsanaPort = (*sync.Syncer)(nil)
@@ -124,6 +186,8 @@ type UseCaseStore interface {
 	app.PullQueryStore
 	app.GitHubProjectStore
 	app.GitHubWriteStore
+	app.ApprovalStore
+	app.ApprovalDecisionStore
 }
 
 // UseCases are the use cases over st, writing rich text with richtext.Converter: what the
@@ -135,8 +199,21 @@ func UseCases[S UseCaseStore](st S) *app.UseCases {
 		Notifications: st, Outbox: st, Goals: st, TimeTracking: st, Push: st, GitLink: st,
 		CustomIDs: st, QuickAdd: st, Query: st, ProjectOpen: st, ViewState: st, Reset: st,
 		Desk: st, DeskQuery: st, PullLinks: st, PullQuery: st, GitHubProjects: st, GitHubWrites: st,
-		AgentSend: reloadAgentSend, RequireConfirm: reloadRequireConfirm,
+		AgentSend: reloadAgentSend, RequireConfirm: reloadRequireConfirm, ApprovalRequired: reloadApproval, Approvals: st,
+		ApprovalDecisions: st, ApprovalKey: ApprovalKey(), WebCredentials: WebCredentials(),
 	}, richtext.Converter{})
+}
+
+// reloadApproval reads [write] approval from config.toml again, at every call of an
+// agent's entry point (Issue #246, design.md 2 章): the agents' writes wait for approval
+// when it is "required", and also when the settings cannot be read or are wrong (with the
+// error) or someone else can write them. Without a settings file, it is off.
+func reloadApproval() (bool, error) {
+	c, err := config.Load()
+	if err != nil {
+		return true, err
+	}
+	return c.Write.Approval == settings.ApprovalRequired || c.Write.OthersCanWrite, nil
 }
 
 // reloadRequireConfirm reads [write] require_confirm from config.toml again, at every write
