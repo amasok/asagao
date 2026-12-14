@@ -64,6 +64,8 @@ flowchart LR
 | `get_approval` | 承認待ち 1 件の中身（変更ごとの前と後・送った後に読み直した値・承認の記録・結果）。`--read-only` でも使える |
 | `sync` | 未送信の変更を送り、Asana の変更を取り込む（`--read-only` では取り込むだけで、未送信の変更は送らない） |
 
+`list_tasks`・`search_tasks`・`run_saved_search` の絞り込みは、結果が「0 件」になるだけの書き間違いや矛盾をエラーにします: キャッシュにないタグ・カスタムフィールドの名前（`assignee`・`project` と同じく、近い名前を並べる）、`overdue` と `completion: "completed"`、`due_before` より後の `due_after`、負の `limit`・`modified_within_days`。`limit` は 500 まで（それより大きいと 500 にする）。`overdue` に `due_before` を添えると、早いほうの日までに絞ります。
+
 ### 書く
 
 どれも `--read-only` では無効です。

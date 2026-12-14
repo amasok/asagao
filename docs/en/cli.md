@@ -46,6 +46,8 @@ asagao search invoice --remote --all       # search Asana too
 asagao task list --project Move --group-by "Work status" --json   # returned grouped by option
 ```
 
+A tag or custom field name the cache does not have (the near names are listed), `--overdue` with `--completed`, a `--due-after` later than `--due-before`, and a negative `--limit` or `--modified-within` are errors, not "0 tasks". `--overdue` with `--due-before` keeps tasks due by the earlier of the two.
+
 `task list --group-by <key>` groups the tasks of a project (`--project` or `.asana.json`). The key is `section`, `assignee`, or a single-select custom field of the project (its name or gid, case ignored). The grouping is the same as the TUI's `|`: for a field, in the order of the options (with colors), and tasks without a value go in "Not set" at the end ("Unassigned" for assignees). Read-only fields and fields that are not single-select cannot be used, and the error lists the keys you can choose. `--json` returns an array of groups (`name`, `color`, `value`, `count`, `tasks`). The grouping chosen in the TUI is not used.
 
 In `--json` rows, Asana tasks with a parent get `ancestors` (the chain of parents followed through the cache, as `{gid, name}`, the root first and the direct parent last). You can tell which milestone a deep subtask is under without following the parents again. When a parent on the way is not in the cache and the root is not reached, `ancestors_partial: true` is added (when even the direct parent is not in the cache, `ancestors` is not added).

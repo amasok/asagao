@@ -36,6 +36,8 @@ type listFlags struct {
 	field                                                string
 	completed, all, overdue                              bool
 	limit, modifiedWithin                                int
+	// namesLater: the tag and the field are checked after a search in Asana (#237)
+	namesLater bool
 }
 
 func (f *listFlags) register(cmd *cobra.Command, defaultAssignee string) {
@@ -61,7 +63,7 @@ func (f *listFlags) spec(cmd *cobra.Command, defaultAssignee string, defaultComp
 		DefaultAssignee: defaultAssignee, DefaultCompleted: defaultCompleted,
 		Project: f.project, Section: f.section, Tag: f.tag, Field: f.field,
 		DueBefore: f.dueBefore, DueAfter: f.dueAfter, Overdue: f.overdue,
-		ModifiedWithinDays: f.modifiedWithin, Limit: f.limit,
+		ModifiedWithinDays: f.modifiedWithin, Limit: f.limit, NamesLater: f.namesLater,
 	}
 	if cmd.Flags().Changed("assignee") {
 		sp.Assignee = f.assignee
@@ -120,6 +122,12 @@ func (f *listFlags) filter(ctx context.Context, st *Local, cmd *cobra.Command, w
 	var fe *readmodel.FilterError
 	if errors.As(err, &fe) {
 		flag := "--" + strings.ReplaceAll(fe.Field, "_", "-")
+		switch fe.Field {
+		case "modified_within_days":
+			flag = "--modified-within"
+		case "completion": // --completed and --all
+			flag = "--completed"
+		}
 		if errors.Is(fe.Err, readmodel.ErrSectionWithoutProject) {
 			return tf, i18n.Errorf(tSectionNeedsProject)
 		}
@@ -327,9 +335,22 @@ func (a *app) searchCmd() *cobra.Command {
 				return err
 			}
 			defer st.Close()
-			// search finds completed tasks too unless told otherwise
-			list, err := f.filter(ctx, st, cmd, where, "any", nil, time.Now())
+			// search finds completed tasks too unless told otherwise. With --remote, a tag
+			// or field the cache lacks may come with the tasks Asana finds: it is checked
+			// after the search, when nothing was found (#237)
+			now := time.Now()
+			f.namesLater = remote && where.Has(idgid.PlaceAsana)
+			list, err := f.filter(ctx, st, cmd, where, "any", nil, now)
 			if err != nil {
+				return err
+			}
+			checkNames := func() error {
+				if !f.namesLater {
+					return nil
+				}
+				g := f
+				g.namesLater = false
+				_, err := g.filter(ctx, st, cmd, where, "any", nil, now)
 				return err
 			}
 			list.Filter.Query = strings.Join(args, " ")
@@ -339,7 +360,10 @@ func (a *app) searchCmd() *cobra.Command {
 				a.openProject(cmd, st, tf.ProjectGID, offline)
 			}
 			if remote && !local && where.Has(idgid.PlaceAsana) { // --remote searches Asana only
-				return a.searchRemote(cmd, st, list)
+				return a.searchRemote(cmd, st, list, checkNames)
+			}
+			if err := checkNames(); err != nil {
+				return err
 			}
 			res, err := st.App.Query().ListTasksNoted(ctx, list)
 			if err != nil {
@@ -375,7 +399,7 @@ func (a *app) searchCmd() *cobra.Command {
 // the same shape as without --remote.
 //
 // With where all, the local-only tasks that match come after Asana's.
-func (a *app) searchRemote(cmd *cobra.Command, st *Local, list usecase.TaskList) error {
+func (a *app) searchRemote(cmd *cobra.Command, st *Local, list usecase.TaskList, checkNames func() error) error {
 	ctx := cmd.Context()
 	tf := list.Filter
 	var find usecase.TaskFinder
@@ -398,6 +422,11 @@ func (a *app) searchRemote(cmd *cobra.Command, st *Local, list usecase.TaskList)
 		out.Tasks = append(out.Tasks, res.Tasks...)
 		if tf.Limit > 0 && len(out.Tasks) > tf.Limit {
 			out.Tasks = out.Tasks[:tf.Limit]
+		}
+	}
+	if len(out.Tasks) == 0 {
+		if err := checkNames(); err != nil { // the cache, with what Asana found, lacks it still
+			return err
 		}
 	}
 	errw := cmd.ErrOrStderr()

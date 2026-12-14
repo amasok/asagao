@@ -66,6 +66,8 @@ Available with `--read-only` too.
 | `get_approval` | What one approval holds (each change's before and after, the values read back after it was sent, the record of the approval, the result). Also with `--read-only` |
 | `sync` | Sends the changes not sent yet and fetches Asana's changes (with `--read-only` it only fetches; nothing is sent) |
 
+The filters of `list_tasks`, `search_tasks` and `run_saved_search` make an error of a typo or a contradiction that could only give "0 tasks": a tag or custom field name the cache does not have (listing the near names, as for `assignee` and `project`), `overdue` with `completion: "completed"`, a `due_after` later than `due_before`, and a negative `limit` or `modified_within_days`. `limit` is at most 500 (a larger one is taken as 500). `overdue` with `due_before` keeps tasks due by the earlier of the two.
+
 ### Write
 
 None of these is available with `--read-only`.
