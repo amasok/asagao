@@ -74,7 +74,8 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 			"completion": `"all" (default: open and completed), "open" or "completed"`,
 		})}, s.searchTasks)
 	addTool(s, srv, &mcp.Tool{Name: "get_task", Annotations: getAnn,
-		Description: "Get one task with its description and comments as Markdown, subtasks, tags and attachments. " +
+		Description: "Get one task with its description (description_markdown) and comments (comments[].markdown) as Markdown, subtasks, tags and attachments. " +
+			"The task's history other than comments comes only with include_activity (activity, newest first, at most 30). " +
 			"Refreshes it from Asana when online (set offline=true to use only the cache). " +
 			"A local-only (desk:) task is read from this computer only; one sent to Asana returns the Asana task with moved_to. " +
 			"An item of a synced GitHub Project (gh:PVTI_…): its \"github\" key adds its body, " +

@@ -4,6 +4,8 @@ Use it as `asagao <command>`. `asagao <command> --help` shows the details (the h
 
 Every command prints JSON with `--json`. Commands that write show only the changes they would make, without changing anything, with `--dry-run` ([Using asagao from AI agents](agents.md)).
 
+Arguments that name a task (`<gid>`, `--parent` and so on) or a project (`<project>`, `--project`) take the Asana URL opened in the browser as it is (`https://app.asana.com/0/<project>/<task>` and so on; `asagao task show https://app.asana.com/0/0/1204567890123456`). Only an argument that is wholly a URL of app.asana.com is read as its gid; names and the text of comments are kept as they are.
+
 ## Commands
 
 - [Logging in and syncing](#logging-in-and-syncing) / [Viewing and finding tasks](#viewing-and-finding-tasks) / [Changing tasks](#changing-tasks) / [Comments and time](#comments-and-time) / [Sections and tags](#sections-and-tags) / [Projects](#projects) / [Goals, portfolios and templates](#goals-portfolios-and-templates) / [Inbox and changes not sent yet](#inbox-and-changes-not-sent-yet) / [GitHub PRs](#github-prs) / [Other](#other)

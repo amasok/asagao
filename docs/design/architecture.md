@@ -65,7 +65,7 @@ Issue #69 の段階 a〜d と、仕上げの e1 が終わったときの形。�
 | `internal/testguard` | テストの支え | (#53 で足した) | なし | テストの前に HOME と XDG のフォルダを一時フォルダに向ける。テストのあるパッケージは、どれも `TestMain` から `testguard.Main` (または `Run`) を呼ぶ。import してよいのはテストのファイルだけ (archtest で確かめる) |
 | `internal/testsupport/...` (`fakehttp`・`fakeasana`・`fakegithub`) | テストの支え | (#111 で足した) | なし | テストが話す偽のサービス。`fakehttp` は要求を記録して、テストが決めた応答を返す土台 (決めていない要求はテストを落とす)。`fakeasana` は Asana の REST、`fakegithub` は GitHub の GraphQL。標準ライブラリとほかのテストの支えだけを使う。import してよいのはテストのファイルだけ (archtest で確かめる) |
 | `internal/tui` | 入り口 | 同じ | bubbletea、bubbles、lipgloss、glamour、x/ansi | 画面 |
-| `internal/mcpserver` | 入り口 | 同じ | MCP go-sdk、jsonschema-go (ツールの出力のスキーマ)、x/sys (添付を開く)、x/text (macOS のファイル名の比較、#126) | MCP のツール |
+| `internal/mcpserver` | 入り口 | 同じ | MCP go-sdk、jsonschema-go (search_tasks の入力のスキーマ、#236)、x/sys (添付を開く)、x/text (macOS のファイル名の比較、#126) | MCP のツール |
 | `internal/webctl` | adapter | (#247 で足した) | x/sys (flock・ソケットの相手の uid) | `asagao web` のロック (`web.lock`)・`web open` が一度きりの URL をもらう UNIX ソケット (`web.sock`、0600、同じ uid だけ)・裏での起動 (`asagao web --serve`、`Setsid`)。フォルダは `$XDG_RUNTIME_DIR/asagao` か `$XDG_STATE_HOME/asagao` (0700、リンク・他人の持ち物を断る)。unix だけ |
 | `internal/webui` | 入り口 | (#247 で足した) | なし (標準ライブラリだけ) | ブラウザの入り口。手元 (`127.0.0.1` と `::1`) だけで待つ Web サーバーの守り (`guard.go`) と、TUI の passkey の登録 (`register.go`)。組み立てが `app.WebRegistrar` として TUI に渡す |
 | `internal/cli` | 入り口 | 同じ | cobra、bubbletea、MCP go-sdk、x/term、go-runewidth | コマンド |

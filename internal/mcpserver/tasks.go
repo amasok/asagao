@@ -299,7 +299,7 @@ func (s *Server) getDeskTask(ctx context.Context, in GetTaskInput) (*mcp.CallToo
 	out := GetTaskOutput{Note: r.Note, MovedTo: r.MovedTo, MemoTask: r.MemoTask}
 	if r.MovedTo == "" {
 		d := r.Task
-		out.Task = d
+		out.Task = &TaskOutput{TaskDetail: d}
 		out.DescriptionMarkdown = d.Notes // kept as Markdown
 		out.Comments = []CommentOutput{}
 		for _, st := range d.Stories {
@@ -331,9 +331,9 @@ func (s *Server) getDeskTask(ctx context.Context, in GetTaskInput) (*mcp.CallToo
 }
 
 // fillTask puts Asana task d (from the cache) in out, with its description and comments
-// as Markdown.
+// as Markdown (only: the task's notes, html_notes and stories are not written, Issue #239).
 func (s *Server) fillTask(ctx context.Context, out *GetTaskOutput, d *readmodel.TaskDetail) {
-	out.Task = d
+	out.Task = &TaskOutput{TaskDetail: d}
 	out.DescriptionMarkdown = editableMarkdown(d.HTMLNotes, d.Notes)
 	if v, err := s.query().PullsOfTask(ctx, d.GID); err == nil {
 		for _, p := range v.Pulls {

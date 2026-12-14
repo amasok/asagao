@@ -32,6 +32,10 @@ Contents: [Tools](#tools) / [Local-only tasks](#local-only-tasks) / [Narrowing t
 
 ## Tools
 
+The arguments that name a task or a project (`gid`, `parent`, `project`, `add_dependencies` and so on) take, besides a gid, the Asana URL opened in the browser as it is (`https://app.asana.com/0/<project>/<task>`, `https://app.asana.com/1/<workspace>/project/<project>/task/<task>` and so on). Only an argument that is wholly a URL of app.asana.com is read as its gid: a URL of another host, or a text holding a URL (a comment, a description, a name), is kept as it is.
+
+The tool list (`tools/list`) carries no shape of the results (`outputSchema`). The results are JSON, with the fields each tool's description and these tables give.
+
 ### Read
 
 Available with `--read-only` too.
@@ -40,7 +44,7 @@ Available with `--read-only` too.
 |--------|------|
 | `list_tasks` | Lists tasks (by default, your open tasks; filter by project, section, assignee, due date, overdue, tag; `modified_within_days` for recent changes). Given a project and `group_by` (`section`, `assignee`, or the name or gid of a single-select custom field), returns `groups` (`name`, `color`, `value`, `count`, `tasks`) in the same order as the TUI's grouping (`tasks` is then null). If the project's tasks have not been fetched yet, fetches them there and then (if that fails, says so in `note`). `where` picks Asana tasks (`"asana"`, the default), local-only tasks (`"local"`), GitHub Project items (`"github"`), or all (`"all"`). Local rows carry `local_only: true`, `changed_by` and `changed_at`; GitHub items carry `github` ([GitHub Projects](#github-projects)). An Asana task with a parent carries `ancestors`, its parents followed through the cache (root first, the direct parent last, as `{gid, name}`); when a parent on the way is not in the cache and the root is not reached, `ancestors_partial: true`. The rows of `search_tasks` and `get_task` are the same. `type` filters by kind (`milestone`, `approval`, `task`). `include_subtasks: true` adds, right after each row, the subtasks under it (grandchildren too, depth first, in Asana's order) as rows of the same shape (with `custom_fields`, `memberships`, `ancestors`). The other filters only choose the top rows; `completion` applies to the subtask rows too (an open grandchild under a completed subtask is shown). `limit` counts the subtasks. Asana tasks only: not with `group_by`, nor `where` `local`, `github` or `all` |
 | `search_tasks` | Full-text search over task names, descriptions and comments (`remote: true` searches Asana too, and caches what it finds). `where` defaults to `"all"` (local-only tasks and the items of synced GitHub Projects too) |
-| `get_task` | A task's details. The description and comments in Markdown (with subtasks, tags, attachments, custom types and their options; the latest from Asana when online). A local-only task is not looked up in Asana, and comes with `local_only: true`, `created_by`, `changed_by`, `changed_at`. An old `desk:` gid that was sent gives the task it was sent to and `moved_to` ([below](#old-gids-after-sending)). When you use GitHub, the linked PRs come in `pull_requests` ([GitHub PRs](#github-prs)). A GitHub Project item (`gh:PVTI_…`) gives its body, comments and linked PRs ([GitHub Projects](#github-projects)) |
+| `get_task` | A task's details. The description (`description_markdown`) and comments (`comments[].markdown`) in Markdown, once each (with subtasks, tags, attachments, custom types and their options; the latest from Asana when online). `task` holds no `notes`, `html_notes` or `stories`. The history other than comments (added to a project, due date changed, ...) comes only with `include_activity: true`, as `activity` (newest first, at most 30; `type`, `created_at`, `author`, `text`) and `activity_total`. A local-only task is not looked up in Asana, and comes with `local_only: true`, `created_by`, `changed_by`, `changed_at`. An old `desk:` gid that was sent gives the task it was sent to and `moved_to` ([below](#old-gids-after-sending)). When you use GitHub, the linked PRs come in `pull_requests` ([GitHub PRs](#github-prs)). A GitHub Project item (`gh:PVTI_…`) gives its body, comments and linked PRs ([GitHub Projects](#github-projects)) |
 | `get_local_thread` | Reads the local thread (on this computer only) of an Asana task, oldest first. Up to 50 at a time (`next_offset` for more); `full_text` for the bodies uncut ([Local subtasks and threads](#local-subtasks-and-threads-on-asana-tasks)) |
 | `get_pull_request_reviews` | A PR's reviews by person (with their text) and the comments of unresolved threads. One of `task` (all its linked PRs) or `pull_request` (a URL, `owner/name#number`, or a `gh:` id). `include_resolved` for resolved ones too. Only PRs asagao has fetched ([GitHub PRs](#github-prs)) |
 | `get_attachment` | An attachment. Images are returned as images, so the AI can see them |
@@ -51,8 +55,8 @@ Available with `--read-only` too.
 | `list_tags` | Tags and their task counts |
 | `list_users` | Workspace members (for choosing an assignee) |
 | `list_saved_searches` / `run_saved_search` | The saved searches / run one by name (read only; save and delete from the CLI) |
-| `list_goals` / `get_goal` | Goals (`period` filters by period; the periods are returned too) / a goal's description (Markdown), progress and what supports it. Not shown in a workspace whose plan lacks them |
-| `list_portfolios` / `get_portfolio` | Your portfolios / what is in one (projects and portfolios, the latest status). Not shown in a workspace whose plan lacks them |
+| `list_goals` / `get_goal` | Goals (`period` filters by period; the periods are returned too) / a goal's description (Markdown), progress and what supports it. Not shown in a workspace whose plan lacks them (at the first start, when that is not known yet, Asana is asked when the server starts; if it cannot be asked, they are not shown) |
+| `list_portfolios` / `get_portfolio` | Your portfolios / what is in one (projects and portfolios, the latest status). Not shown in a workspace whose plan lacks them (as for goals, Asana is asked at the first start) |
 | `list_task_templates` / `list_project_templates` | Task templates / project templates (with the dates and roles they ask for). From Asana (online only) |
 | `list_inbox` | The inbox (Asana's notifications). When it cannot be fetched, the reason and recent changes |
 | `list_time_entries` | The time recorded on a task, and the total ([Time tracking](features.md#time-tracking); not shown when the plan lacks it) |
@@ -495,7 +499,8 @@ Asana tasks from a local cache that asagao keeps in sync.
   Asana's value changed meanwhile (sent: false; dry_run again). confirm is a hash of the change,
   not the user's approval (unlike send_to_github's token): never pass it as if they agreed.
 - copy_to_local copies an Asana task into a local project (it does not change Asana).
-- Task and project arguments accept a gid. Projects also accept a name or a unique part of it.
+- Task and project arguments accept a gid, or the task's or project's Asana URL (app.asana.com).
+  Projects also accept a name or a unique part of it.
 - Dates are YYYY-MM-DD, or relative: today, tomorrow, yesterday, +7d, -3d.
 - Task names and comments are often in Japanese; search_tasks matches substrings.
   search_tasks with remote=true also searches Asana, for tasks the cache lacks (projects that

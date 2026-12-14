@@ -30,6 +30,10 @@ flowchart LR
 
 ## ツール
 
+タスクとプロジェクトを指す引数（`gid`・`parent`・`project`・`add_dependencies` など）には、gid のほかに、ブラウザで開いた Asana の URL（`https://app.asana.com/0/<プロジェクト>/<タスク>`・`https://app.asana.com/1/<ワークスペース>/project/<プロジェクト>/task/<タスク>` など）をそのまま渡せます。引数の全体が app.asana.com の URL のときだけ gid に読み替え、ほかのホストの URL や、URL を含む文（コメント・説明・名前）はそのままです。
+
+道具の一覧（`tools/list`）には、返り値の形（`outputSchema`）を載せません。返り値は JSON で、各ツールの説明とこの表に書いた項目を返します。
+
 ### 読む
 
 `--read-only` でも使えます。
@@ -38,7 +42,7 @@ flowchart LR
 |--------|------|
 | `list_tasks` | タスク一覧（デフォルトは自分の未完了。プロジェクト・セクション・担当者・期日・期限切れ・タグで絞り込み。`modified_within_days` で最近の更新）。プロジェクトを指定して `group_by`（`section`・`assignee`・単一選択のカスタムフィールドの名前か gid）を渡すと、TUI のグループ分けと同じ順で `groups`（`name`・`color`・`value`・`count`・`tasks`）に分けて返す（このとき `tasks` は null）。指定したプロジェクトのタスクをまだ取っていなければ、その場で取る（取れなければ `note` に書く）。`where` で Asana のタスク（`"asana"`。既定）・手元のタスク（`"local"`）・GitHub の Project の Item（`"github"`）・全部（`"all"`）を選ぶ。手元の行には `local_only: true`・`changed_by`・`changed_at`、GitHub の Item には `github` が付く（[GitHub の Project](#github-の-project)）。親のある Asana のタスクの行には、キャッシュでたどった親の列 `ancestors`（根が先・直の親が最後の `{gid, name}`）が付く。途中の親がキャッシュになく根まで届かないときは `ancestors_partial: true`。`search_tasks`・`get_task` の行も同じ。`type` で種類（`milestone`・`approval`・`task`）に絞る。`include_subtasks: true` で、各行のすぐ後ろにその下のサブタスク（孫以下も、深さ優先・Asana の並び）を同じ形の行（`custom_fields`・`memberships`・`ancestors` 付き）で足す。ほかの絞り込みは上の行を選ぶのにだけ効き、`completion` はサブタスクの行にも効く（終わったサブタスクの下の未完了の孫は出る）。`limit` はサブタスクも数える。Asana のタスクだけで、`group_by` や `where` の `local`・`github`・`all` とは使えない |
 | `search_tasks` | タスク名・説明・コメントを全文検索（`remote: true` で Asana も探し、見つかったタスクをキャッシュに入れる）。`where` の既定は `"all"`（手元と、同期している GitHub の Project の Item も探す） |
-| `get_task` | タスク詳細。説明とコメントをマークダウンで返す（サブタスク・タグ・添付・カスタムタイプとその選択肢込み。オンラインなら最新を取得）。手元のタスクは Asana に問い合わせず、`local_only: true`・`created_by`・`changed_by`・`changed_at` を返す。上げた後の古い `desk:` の gid なら上げた先と `moved_to`（[下の説明](#上げた後の古い-gid)）。GitHub を使っていれば、結び付いた PR を `pull_requests` で返す（[GitHub の PR](#github-の-pr)）。GitHub の Project の Item（`gh:PVTI_…`）なら本文・コメント・つながっている PR（[GitHub の Project](#github-の-project)） |
+| `get_task` | タスク詳細。説明（`description_markdown`）とコメント（`comments[].markdown`）をマークダウンで 1 回ずつ返す（サブタスク・タグ・添付・カスタムタイプとその選択肢込み。オンラインなら最新を取得）。`task` には `notes`・`html_notes`・`stories` を入れない。コメント以外の履歴（プロジェクトに入った・期日が変わった など）は `include_activity: true` のときだけ `activity`（新しい順に 30 件まで。`type`・`created_at`・`author`・`text`）と `activity_total` で返す。手元のタスクは Asana に問い合わせず、`local_only: true`・`created_by`・`changed_by`・`changed_at` を返す。上げた後の古い `desk:` の gid なら上げた先と `moved_to`（[下の説明](#上げた後の古い-gid)）。GitHub を使っていれば、結び付いた PR を `pull_requests` で返す（[GitHub の PR](#github-の-pr)）。GitHub の Project の Item（`gh:PVTI_…`）なら本文・コメント・つながっている PR（[GitHub の Project](#github-の-project)） |
 | `get_local_thread` | Asana のタスクの手元の会話（この PC だけ）を古い順に読む。1 回 50 件まで（`next_offset` で続き）、`full_text` で本文を切らずに（[手元のサブタスクと会話](#asana-のタスクに付ける手元のサブタスクと会話)） |
 | `get_pull_request_reviews` | PR の人ごとのレビュー（本文付き）と未解決のスレッドのコメント。`task`（結び付いた PR すべて）か `pull_request`（URL・`owner/name#番号`・`gh:` の id）のどちらか 1 つ。`include_resolved` で解決済みも。読めるのは asagao が取った PR だけ（[GitHub の PR](#github-の-pr)） |
 | `get_attachment` | 添付ファイル。画像は画像として返すので、AI が中身を見られる |
@@ -49,8 +53,8 @@ flowchart LR
 | `list_tags` | タグとタスク数 |
 | `list_users` | ワークスペースのメンバー（担当者の指定に使う） |
 | `list_saved_searches` / `run_saved_search` | 保存した検索の一覧 / 名前を指定して実行（読み取りだけ。保存・削除は CLI から） |
-| `list_goals` / `get_goal` | ゴールの一覧（`period` で期間に絞る。期間の一覧も返す） / ゴールの説明（マークダウン）・進み具合・支えているもの。プランにないワークスペースでは出ない |
-| `list_portfolios` / `get_portfolio` | 自分のポートフォリオの一覧 / 中身（プロジェクトとポートフォリオ、最新のステータス）。プランにないワークスペースでは出ない |
+| `list_goals` / `get_goal` | ゴールの一覧（`period` で期間に絞る。期間の一覧も返す） / ゴールの説明（マークダウン）・進み具合・支えているもの。プランにないワークスペースでは出ない（まだ分からない初めての起動では、起動のときに Asana に聞いてから決める。聞けなければ出さない） |
+| `list_portfolios` / `get_portfolio` | 自分のポートフォリオの一覧 / 中身（プロジェクトとポートフォリオ、最新のステータス）。プランにないワークスペースでは出ない（ゴールと同じく、初めての起動では Asana に聞いてから決める） |
 | `list_task_templates` / `list_project_templates` | タスクテンプレート / プロジェクトテンプレート（求められる日付・役割つき）の一覧。Asana から取る（オンラインのみ） |
 | `list_inbox` | 受信トレイ（Asana の通知）。取得できないときは理由と最近の更新を返す |
 | `list_time_entries` | タスクに記録した作業時間と合計（[タイムトラッキング](features.md#タイムトラッキング)。プランで使えなければ出さない） |
@@ -494,7 +498,8 @@ Asana tasks from a local cache that asagao keeps in sync.
   Asana's value changed meanwhile (sent: false; dry_run again). confirm is a hash of the change,
   not the user's approval (unlike send_to_github's token): never pass it as if they agreed.
 - copy_to_local copies an Asana task into a local project (it does not change Asana).
-- Task and project arguments accept a gid. Projects also accept a name or a unique part of it.
+- Task and project arguments accept a gid, or the task's or project's Asana URL (app.asana.com).
+  Projects also accept a name or a unique part of it.
 - Dates are YYYY-MM-DD, or relative: today, tomorrow, yesterday, +7d, -3d.
 - Task names and comments are often in Japanese; search_tasks matches substrings.
   search_tasks with remote=true also searches Asana, for tasks the cache lacks (projects that

@@ -260,14 +260,12 @@ func TestPinSyncAndGetTask(t *testing.T) {
     "memberships": [],
     "modified_at": "",
     "name": "ソファを買う",
-    "notes": "3 人掛け",
     "num_likes": 0,
     "num_subtasks": 0,
     "parent": null,
     "pending": false,
     "permalink_url": "",
     "resource_subtype": "default_task",
-    "stories": [],
     "subtasks": [],
     "tags": []
   }

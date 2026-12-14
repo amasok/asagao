@@ -101,10 +101,12 @@ func newRoot(a *app) *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Version:       currentBuild().String(),
-		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			if cmd.Annotations[annParent] != "" {
 				return nil // a group of commands only prints its help, reading nothing (Issue #212)
 			}
+			asanaURLArgs(cmd, args) // Asana URLs as gids (Issue #239): args is the slice the command is given
+
 			// Folders of the former name (asana-tui) move to the new ones. What could not
 			// be moved is left in place: warn and go on with the new folders.
 			if err := a.wiring.MigrateLegacyDirs(); err != nil {

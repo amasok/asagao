@@ -59,6 +59,28 @@ func (g *Goals) PortfoliosAvailable(ctx context.Context) bool {
 	return g.plan(ctx, plan.Portfolios) == nil
 }
 
+// Known reports whether Asana has told, in the default workspace, whether its plan offers
+// feature (plan.Goals or plan.Portfolios): they were fetched there, or refused with a 402
+// that still hides them (Issue #239: before either, and once a refusal is older than
+// plan.RecheckAfter, Available is true only because nothing is known now). A cache that
+// cannot say knows nothing.
+func (g *Goals) Known(ctx context.Context, feature string) bool {
+	ws, err := g.Store.DefaultWorkspace(ctx)
+	if err != nil || ws == "" {
+		return false
+	}
+	if at, refused, err := g.Store.PlanRefusedAt(ctx, feature, ws); err == nil && refused {
+		// a refusal to recheck: unknown, whatever was fetched before it
+		return plan.OffAt(at, g.Clock())
+	}
+	fetchedAt := g.Store.GoalsFetchedAt
+	if feature == plan.Portfolios {
+		fetchedAt = g.Store.PortfoliosFetchedAt
+	}
+	at, err := fetchedAt(ctx, ws)
+	return err == nil && at != ""
+}
+
 // List returns the cached goals, narrowed to a period: "" for all, PeriodCurrent for the
 // periods that include today, or a period's name or gid (its goals and those of the
 // periods within it, e.g. a year's quarters).
