@@ -73,11 +73,27 @@ func Load() (Config, error) {
 		// another could name any file of the user's to append to (Issue #190)
 		cfg.Audit.File, cfg.Audit.OthersCanWrite = "", true
 	}
-	if fi != nil && writableByOthers(fi) {
-		// another could turn the approvals off (Issue #246): they are required
+	if fi != nil && writableByOthers(fi) || othersCanReplace(path, fi) {
+		// another could turn the approvals off (Issue #246): they are required. Also when
+		// another could take config.toml away or put another in its place (its folder or a
+		// folder above it is not safe, or it is a link), even when there is no file.
 		cfg.Write.OthersCanWrite = true
 	}
 	return cfg, nil
+}
+
+// othersCanReplace reports whether someone else could change which config.toml is at path
+// (placeUnsafe), or whether the file read (fi, nil when there was none) is not the one
+// at path now.
+func othersCanReplace(path string, fi fs.FileInfo) bool {
+	if placeUnsafe(path) {
+		return true
+	}
+	if fi == nil {
+		return false
+	}
+	lfi, err := os.Lstat(path)
+	return err != nil || !os.SameFile(lfi, fi)
 }
 
 // WebApprovalEnabled reports whether [web_approval] enabled is on, as Load returned cfg
