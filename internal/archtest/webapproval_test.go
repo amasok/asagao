@@ -76,7 +76,7 @@ var managingFiles = []string{
 var webuiAppNames = []string{
 	"DeskChecker",
 	"Approvals", "Shown", "ShownOf", "ApproveResult", "RefusedApproval",
-	"ChallengeItem", "ChallengeInput", "WebProof", "WebCredentials", "MaxWebApprovals",
+	"ChallengeItem", "ChallengeInput", "WebProof", "WebCredentials", "MaxWebApprovals", "WebChallengeTTL",
 	"ErrWebOnly", "ErrWebProof", "ErrNotInChallenge", "ErrNoWebCredentials", "ErrWebCredentialGone",
 	"ErrApprovalNotReady", "ErrApprovalNotHuman", "Clock", "ApprovalLinks", "Remote",
 	"WebRegistrar", "WebRegistration", "ErrWebRegistrationInterrupted", "ErrWebRegistrationTimeout",
