@@ -61,14 +61,14 @@ func (f *listFlags) register(cmd *cobra.Command, defaultAssignee string) {
 func (f *listFlags) spec(cmd *cobra.Command, defaultAssignee string, defaultCompleted *bool) readmodel.FilterSpec {
 	sp := readmodel.FilterSpec{
 		DefaultAssignee: defaultAssignee, DefaultCompleted: defaultCompleted,
-		Project: f.project, Section: f.section, Tag: f.tag, Field: f.field,
+		Project: f.project, Section: f.section, Tags: readmodel.SingleValue(f.tag), Fields: readmodel.SingleValue(f.field),
 		DueBefore: f.dueBefore, DueAfter: f.dueAfter, Overdue: f.overdue,
 		ModifiedWithinDays: f.modifiedWithin, Limit: f.limit, NamesLater: f.namesLater,
 	}
 	if cmd.Flags().Changed("assignee") {
-		sp.Assignee = f.assignee
-		if sp.Assignee == "" {
-			sp.Assignee = "any"
+		sp.Assignees = []string{f.assignee}
+		if f.assignee == "" {
+			sp.Assignees = []string{"any"}
 		}
 	}
 	switch {

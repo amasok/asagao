@@ -488,7 +488,7 @@ func TestDeskQueryWhere(t *testing.T) {
 	l1 := e.task(desk.NewTask{ProjectGID: p, Name: "担当なし 1"})
 	l2 := e.task(desk.NewTask{ProjectGID: p, Name: "担当なし 2"})
 	q := e.uc.Query()
-	mine := readmodel.TaskFilter{AssigneeGID: "me"}
+	mine := readmodel.TaskFilter{AssigneeGIDs: []string{"me"}}
 
 	gids := func(ts []readmodel.TaskSummary) []string {
 		var out []string
@@ -507,7 +507,7 @@ func TestDeskQueryWhere(t *testing.T) {
 		{"all, the default assignee", app.TaskList{Filter: mine, Where: app.WhereAll, AssigneeDefaulted: true}, []string{"a1", "a2", "a3", l1, l2}},
 		{"all, an assignee asked for", app.TaskList{Filter: mine, Where: app.WhereAll}, []string{"a1", "a2", "a3"}},
 		{"a local project reads the desk whatever where says", app.TaskList{Filter: readmodel.TaskFilter{ProjectGID: p}}, []string{l1, l2}},
-		{"a tag leaves the desk out", app.TaskList{Filter: readmodel.TaskFilter{Tag: "x"}, Where: app.WhereLocal}, nil},
+		{"a tag leaves the desk out", app.TaskList{Filter: readmodel.TaskFilter{Tags: []string{"x"}}, Where: app.WhereLocal}, nil},
 		{"search all", app.TaskList{Filter: readmodel.TaskFilter{Query: "担当"}, Where: app.SearchWhere}, []string{"a1", "a2", "a3", l1, l2}},
 		{"the limit over both", app.TaskList{Filter: readmodel.TaskFilter{Query: "担当", Limit: 4}, Where: app.WhereAll}, []string{"a1", "a2", "a3", l1}},
 	} {
@@ -576,7 +576,7 @@ func TestBuildFilterWhereWithoutMe(t *testing.T) {
 		if err != nil {
 			t.Fatalf("where %s without me: %v", w, err)
 		}
-		if !tl.AssigneeDefaulted || tl.Filter.AssigneeGID != "" {
+		if !tl.AssigneeDefaulted || len(tl.Filter.AssigneeGIDs) != 0 {
 			t.Errorf("where %s: %+v", w, tl)
 		}
 		if w != app.WhereLocal {
@@ -596,7 +596,7 @@ func TestBuildFilterWhereWithoutMe(t *testing.T) {
 	}
 	// An assignee asked for is still resolved, whatever where says.
 	asked := spec
-	asked.Assignee = "me"
+	asked.Assignees = []string{"me"}
 	if _, err := q.BuildFilterWhere(e.ctx, asked, app.WhereLocal, e.now); err == nil {
 		t.Error("an assignee of me asked for without me passed")
 	}

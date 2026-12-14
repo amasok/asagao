@@ -67,12 +67,12 @@ func TestCustomFieldsStoredAndListed(t *testing.T) {
 	if calc := fieldOf(t, s, "t1", "cf3"); calc.Editable || calc.Value != nil {
 		t.Fatalf("formula = %+v", calc)
 	}
-	tasks, err := s.ListTasks(ctx, TaskFilter{Field: "優先度", FieldValue: "高"})
+	tasks, err := s.ListTasks(ctx, TaskFilter{Fields: []FieldMatch{{Field: "優先度", Values: []string{"高"}}}})
 	must(t, err)
 	if len(tasks) != 1 || tasks[0].GID != "t1" || len(tasks[0].CustomFields) != 2 {
 		t.Fatalf("filtered = %+v", tasks)
 	}
-	if tasks, _ := s.ListTasks(ctx, TaskFilter{Field: "優先度", FieldValue: "中"}); len(tasks) != 0 {
+	if tasks, _ := s.ListTasks(ctx, TaskFilter{Fields: []FieldMatch{{Field: "優先度", Values: []string{"中"}}}}); len(tasks) != 0 {
 		t.Fatalf("filter by 中 = %+v", tasks)
 	}
 }

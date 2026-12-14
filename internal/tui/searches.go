@@ -103,11 +103,11 @@ func savedRows(ctx context.Context, l i18n.Lang, st *app.UseCases, x readmodel.S
 	if query != "" {
 		f.Query = query
 	}
-	if tag != "" {
-		f.Tag = tag
+	if tag != "" { // (the list's tag replaces the search's)
+		f.Tags, f.TagsAll = tagFilters(tag), false
 	}
 	if field.field != "" {
-		f.Field, f.FieldValue = field.field, field.value
+		f.Fields = field.matches()
 	}
 	switch filter {
 	case filterDueWeek:

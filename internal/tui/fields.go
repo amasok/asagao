@@ -22,6 +22,25 @@ type fieldFilter struct {
 
 func (f fieldFilter) label() string { return f.fieldName + "=" + f.value }
 
+// matches is the filter as a TaskFilter's Fields (none when there is no filter).
+func (f fieldFilter) matches() []readmodel.FieldMatch {
+	switch {
+	case f.field == "":
+		return nil
+	case f.value == "":
+		return []readmodel.FieldMatch{{Field: f.field}}
+	}
+	return []readmodel.FieldMatch{{Field: f.field, Values: []string{f.value}}}
+}
+
+// tagFilters is a tag filter as a TaskFilter's Tags (none for "").
+func tagFilters(tag string) []string {
+	if tag == "" {
+		return nil
+	}
+	return []string{tag}
+}
+
 // fieldBadges is the short text of a task's important enum values, e.g. " [高]".
 func fieldBadges(t *readmodel.TaskSummary) string {
 	var b strings.Builder

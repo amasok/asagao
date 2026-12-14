@@ -276,8 +276,8 @@ func (s *Server) filter(ctx context.Context, in TaskFilterInput, where app.Where
 func (s *Server) filterNames(ctx context.Context, in TaskFilterInput, where app.Where, defaultAssignee string, defaultCompleted *bool, namesLater bool) (app.TaskList, error) {
 	return s.query().BuildFilterWhere(ctx, readmodel.FilterSpec{
 		NamesLater: namesLater,
-		Assignee:   in.Assignee, DefaultAssignee: defaultAssignee,
-		Project: in.Project, Section: in.Section, Tag: in.Tag, Field: in.Field,
+		Assignees:  readmodel.SingleValue(in.Assignee), DefaultAssignee: defaultAssignee,
+		Project: in.Project, Section: in.Section, Tags: readmodel.SingleValue(in.Tag), Fields: readmodel.SingleValue(in.Field),
 		DueBefore: in.DueBefore, DueAfter: in.DueAfter,
 		Completion: in.Completion, DefaultCompleted: defaultCompleted,
 		Overdue: in.Overdue, ModifiedWithinDays: in.ModifiedWithinDays, Limit: filterLimit(in.Limit, 100),

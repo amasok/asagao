@@ -6,15 +6,15 @@
 
 入り口は、この段では単数の入力を 1 つの値の並びに入れるだけ (使い勝手は変えない)。
 
-- [ ] 1.1 readmodel (`filter.go` `FilterSpec`): `Assignees`・`Tags`・`Fields`・`TagMatch` に替え、`Normalize()` を足す。`ErrAssigneeAnyMixed`・`ErrTooManyValues`・`ErrValueTooLong`・`MaxFilterValues = 20` (design.md 1・2・8 章)
-- [ ] 1.2 readmodel (`tasks.go` `TaskFilter`): `AssigneeGIDs`・`Tags`・`TagsAll`・`Fields []FieldMatch` に替える (design.md 8 章)
-- [ ] 1.3 store (`filter.go` `BuildFilter`): `Normalize` → 形の検査 → 名前の検査の順 (design.md 2 章)。#237 の `checkFilterTag`・`checkFilterField`・`ErrFieldNameEmpty` を 1 つずつ、担当者は 1 人ずつ `ResolveUser`、`any` の混在・20 個・`tag_match` (design.md 1・2 章)
-- [ ] 1.4 store (`read.go` `ListTasks`、`customfields.go` `fieldCondition`): 担当者の `IN`、タグの OR/AND、`FieldMatch` ごとの `EXISTS` と値の OR (design.md 8 章)
-- [ ] 1.5 store (`desk_tasks.go` `DeskTasks`): 担当者・タグがあれば何も出さない、項目ごとに `deskFieldCondition`・`deskFieldMatches` (design.md 7 章)
-- [ ] 1.6 app (`ghprojects_query.go` `githubItems`・`githubFilter`): `Tags`・`Fields`・`AssigneeGIDs` で `unapplied` (design.md 7 章)。`desk_read.go` `BuildFilterWhere`: 入口で `Normalize`、`AssigneeDefaulted` と既定の担当者を決める 3 か所を `len(Assignees) == 0` に。`desk_query.go`・`query.go` `SavedSearchFilter` は新しい欄を通す
-- [ ] 1.7 readmodel (`searches.go` `SavedSearch`): `Tags`・`Fields`・`Assignees`・`TagMatch` の鍵を足す。`Spec()` で単数と複数をまとめる、`Conditions()` を値ごとに (design.md 5 章)。app (`searches.go` `ValidateSearch`): 値ごとの制御文字、`any` の混在、20 個、`tag_match` (design.md 2 章)
-- [ ] 1.8 `AssigneeGID`・`Tag`・`Field`・`FieldValue` を使う所を新しい欄に直す (`tui/data.go` `queryRows`・`tui/calendar.go`・`tui/searches.go` `savedRows`・`cli/task.go` `listFlags.spec`・`cli/searches.go` `savedSearch`・`mcpserver/tasks.go` `filter`、`tui/deps.go`・`tui/taskops.go` の `AssigneeGID: me`、`mcpserver/register.go` の search_tasks の既定の説明、ほか `grep`)。入り口は単数の値を 1 つの並びに入れるだけ。`TaskFilter` の JSON を固定している `readmodel/views_test.go`・`store/viewjson_attack_test.go` も直す
-- [ ] 1.9 テスト (design.md 9 章の store・手元・GitHub・app・config)
+- [x] 1.1 readmodel (`filter.go` `FilterSpec`): `Assignees`・`Tags`・`Fields`・`TagMatch` に替え、`Normalize()` を足す。`ErrAssigneeAnyMixed`・`ErrTooManyValues`・`ErrValueTooLong`・`MaxFilterValues = 20` (design.md 1・2・8 章)
+- [x] 1.2 readmodel (`tasks.go` `TaskFilter`): `AssigneeGIDs`・`Tags`・`TagsAll`・`Fields []FieldMatch` に替える (design.md 8 章)
+- [x] 1.3 store (`filter.go` `BuildFilter`): `Normalize` → 形の検査 → 名前の検査の順 (design.md 2 章)。#237 の `checkFilterTag`・`checkFilterField`・`ErrFieldNameEmpty` を 1 つずつ、担当者は 1 人ずつ `ResolveUser`、`any` の混在・20 個・`tag_match` (design.md 1・2 章)
+- [x] 1.4 store (`read.go` `ListTasks`、`customfields.go` `fieldCondition`): 担当者の `IN`、タグの OR/AND、`FieldMatch` ごとの `EXISTS` と値の OR (design.md 8 章)
+- [x] 1.5 store (`desk_tasks.go` `DeskTasks`): 担当者・タグがあれば何も出さない、項目ごとに `deskFieldCondition`・`deskFieldMatches` (design.md 7 章)
+- [x] 1.6 app (`ghprojects_query.go` `githubItems`・`githubFilter`): `Tags`・`Fields`・`AssigneeGIDs` で `unapplied` (design.md 7 章)。`desk_read.go` `BuildFilterWhere`: 入口で `Normalize`、`AssigneeDefaulted` と既定の担当者を決める 3 か所を `len(Assignees) == 0` に。`desk_query.go`・`query.go` `SavedSearchFilter` は新しい欄を通す
+- [x] 1.7 readmodel (`searches.go` `SavedSearch`): `Tags`・`Fields`・`Assignees`・`TagMatch` の鍵を足す。`Spec()` で単数と複数をまとめる、`Conditions()` を値ごとに (design.md 5 章)。app (`searches.go` `ValidateSearch`): 値ごとの制御文字、`any` の混在、20 個、`tag_match` (design.md 2 章)
+- [x] 1.8 `AssigneeGID`・`Tag`・`Field`・`FieldValue` を使う所を新しい欄に直す (`tui/data.go` `queryRows`・`tui/calendar.go`・`tui/searches.go` `savedRows`・`cli/task.go` `listFlags.spec`・`cli/searches.go` `savedSearch`・`mcpserver/tasks.go` `filter`、`tui/deps.go`・`tui/taskops.go` の `AssigneeGID: me`、`mcpserver/register.go` の search_tasks の既定の説明、ほか `grep`)。入り口は単数の値を 1 つの並びに入れるだけ。`TaskFilter` の JSON を固定している `readmodel/views_test.go`・`store/viewjson_attack_test.go` も直す
+- [x] 1.9 テスト (design.md 9 章の store・手元・GitHub・app・config)
 
 ## 2. CLI と MCP
 

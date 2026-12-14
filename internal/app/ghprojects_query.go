@@ -163,8 +163,8 @@ func (q Query) githubFilter(ctx context.Context, spec readmodel.FilterSpec, pg s
 		out.unapplied = append(out.unapplied, "section")
 	}
 	spec.Project, spec.Section = "", ""
-	if spec.Assignee == "" {
-		spec.Assignee = "any" // a project's items are everyone's
+	if len(spec.Assignees) == 0 {
+		spec.Assignees = []string{"any"} // a project's items are everyone's
 	}
 	f, err := q.BuildFilter(ctx, spec, now)
 	if err != nil {
@@ -192,25 +192,26 @@ func (q Query) githubItems(ctx context.Context, in TaskList) (out []readmodel.Ta
 		return nil, nil, err
 	}
 	unapplied = append(unapplied, in.unapplied...)
-	if f.Tag != "" {
+	if len(f.Tags) > 0 {
 		unapplied = append(unapplied, "tag")
 	}
 	if f.SectionGID != "" {
 		unapplied = append(unapplied, "section")
 	}
-	if f.Field != "" {
+	if len(f.Fields) > 0 {
 		unapplied = append(unapplied, "field")
 	}
 	if f.ParentGID != "" {
 		unapplied = append(unapplied, "parent")
 	}
 	mine := false
-	if f.AssigneeGID != "" && !in.AssigneeDefaulted {
+	if len(f.AssigneeGIDs) > 0 && !in.AssigneeDefaulted {
+		// my items when I am one of the assignees: others' cannot be told (design 7 章)
 		me, err := q.MeGID(ctx)
 		if err != nil && !errors.Is(err, readmodel.ErrNotFound) {
 			return nil, nil, err
 		}
-		if me == "" || f.AssigneeGID != me {
+		if me == "" || !slices.Contains(f.AssigneeGIDs, me) {
 			unapplied = append(unapplied, "assignee")
 		}
 		mine = true

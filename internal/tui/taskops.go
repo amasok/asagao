@@ -100,7 +100,7 @@ func (m *Model) openParentPicker() tea.Cmd {
 			if err != nil {
 				return parentCandidatesMsg{err: err}
 			}
-			filters = append(filters, readmodel.TaskFilter{AssigneeGID: me, Completed: &open, Limit: 200})
+			filters = append(filters, readmodel.TaskFilter{AssigneeGIDs: []string{me}, Completed: &open, Limit: 200})
 		}
 		for _, f := range filters {
 			found, err := st.Query().ListTasks(m.ctx, f)

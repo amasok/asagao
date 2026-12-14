@@ -2,9 +2,8 @@ package store
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"strings"
+	"slices"
 	"time"
 
 	"github.com/amasok/asagao/internal/dates"
@@ -13,6 +12,9 @@ import (
 
 // FilterSpec is readmodel.FilterSpec.
 type FilterSpec = readmodel.FilterSpec
+
+// FieldMatch is readmodel.FieldMatch.
+type FieldMatch = readmodel.FieldMatch
 
 // FilterError is readmodel.FilterError.
 type FilterError = readmodel.FilterError
@@ -30,50 +32,68 @@ var (
 	ErrOverdueDueAfter  = readmodel.ErrOverdueDueAfter
 	ErrDueAfterBefore   = readmodel.ErrDueAfterBefore
 	ErrFieldNameEmpty   = readmodel.ErrFieldNameEmpty
+	ErrAssigneeAnyMixed = readmodel.ErrAssigneeAnyMixed
+	ErrTooManyValues    = readmodel.ErrTooManyValues
+	ErrValueTooLong     = readmodel.ErrValueTooLong
+	ErrTagMatch         = readmodel.ErrTagMatch
 )
 
-// BuildFilter resolves names and relative dates in spec.
+// BuildFilter resolves names and relative dates in spec. It checks, and stops at the first
+// error (Issue #240): the lists' size, then (normalized) what needs no cache, then the
+// names: the tags, the custom fields and the assignees, each in the order written.
 func (s *Store) BuildFilter(ctx context.Context, spec FilterSpec, now time.Time) (TaskFilter, error) {
-	f := TaskFilter{Tag: spec.Tag, Limit: spec.Limit, Query: spec.Query}
-	f.Field, f.FieldValue = ParseFieldFilter(spec.Field)
+	f := TaskFilter{Limit: spec.Limit, Query: spec.Query}
 	if spec.Limit < 0 {
 		return f, &FilterError{Field: "limit", Err: readmodel.ErrNegative}
 	}
 	if spec.ModifiedWithinDays < 0 {
 		return f, &FilterError{Field: "modified_within_days", Err: readmodel.ErrNegative}
 	}
-	if spec.Tag != "" && !spec.NamesLater {
-		if err := s.checkFilterTag(ctx, spec.Tag); err != nil {
-			return f, &FilterError{Field: "tag", Err: err}
-		}
+	if err := spec.CheckSize(); err != nil {
+		return f, err
 	}
-	switch {
-	case f.Field != "" && spec.NamesLater:
-	case f.Field != "":
-		if err := s.checkFilterField(ctx, f.Field); err != nil {
-			return f, &FilterError{Field: "field", Err: err}
+	spec = spec.Normalize()
+	if err := spec.CheckShape(); err != nil {
+		return f, err
+	}
+	f.Tags, f.TagsAll = spec.Tags, spec.TagMatch == "all" && len(spec.Tags) > 1
+	f.Fields = readmodel.FieldMatches(spec.Fields)
+	if !spec.NamesLater {
+		for _, tag := range spec.Tags {
+			if err := s.checkFilterTag(ctx, tag); err != nil {
+				return f, &FilterError{Field: "tag", Err: err}
+			}
 		}
-	case strings.TrimSpace(spec.Field) != "":
-		return f, &FilterError{Field: "field", Err: readmodel.ErrFieldNameEmpty}
+		for _, m := range f.Fields {
+			if err := s.checkFilterField(ctx, m.Field); err != nil {
+				return f, &FilterError{Field: "field", Err: err}
+			}
+		}
 	}
 
-	assignee := spec.Assignee
-	if assignee == "" {
-		assignee = spec.DefaultAssignee
+	assignees := spec.Assignees
+	if len(assignees) == 0 {
+		assignees = []string{spec.DefaultAssignee}
 		if spec.Project != "" {
-			assignee = "any"
+			assignees = []string{"any"}
+		}
+		if err := readmodel.CheckAssignees(assignees); err != nil {
+			return f, err
 		}
 	}
-	switch assignee {
-	case "", "any", "all":
-	case "none":
-		return f, &FilterError{Field: "assignee", Err: errors.New(`filtering unassigned tasks is not supported; use "any"`)}
-	default:
-		gid, err := s.ResolveUser(ctx, assignee)
-		if err != nil {
-			return f, &FilterError{Field: "assignee", Err: err}
+	if !readmodel.Everyone(assignees) {
+		for _, a := range assignees {
+			if a == "" {
+				continue
+			}
+			gid, err := s.ResolveUser(ctx, a)
+			if err != nil {
+				return f, &FilterError{Field: "assignee", Err: err}
+			}
+			if !slices.Contains(f.AssigneeGIDs, gid) {
+				f.AssigneeGIDs = append(f.AssigneeGIDs, gid)
+			}
 		}
-		f.AssigneeGID = gid
 	}
 
 	if spec.Project != "" {
