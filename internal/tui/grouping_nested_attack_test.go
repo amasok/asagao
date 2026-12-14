@@ -142,6 +142,21 @@ func TestAttackNestedPinnedParentIsRight(t *testing.T) {
 	}
 }
 
+// On the timeline too, the parent of the top row is pinned on the first row.
+func TestAttackNestedTimelinePinsParent(t *testing.T) {
+	h := projectHarness(t, bigNestedStore(t), nil)
+	h.key("v", "v")
+	h.send(tea.WindowSizeMsg{Width: 140, Height: 11})
+	p := slices.IndexFunc(h.m.list.rows, func(r row) bool { return r.parent && r.header == "Partner" })
+	if p < 3 {
+		t.Fatalf("Partner at %d", p)
+	}
+	h.m.cursorToRow(p - 1) // the last task of Me, deep in its group
+	if !strings.Contains(h.screen(), "▾ Me") {
+		t.Fatalf("Me is not pinned (offset %d):\n%s", h.m.list.offset, h.screen())
+	}
+}
+
 // j / k walk the stops in order: a parent header, then its tasks; open child headers are
 // skipped; a collapsed child header is a stop.
 func TestAttackNestedWalk(t *testing.T) {
