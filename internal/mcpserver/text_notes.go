@@ -85,6 +85,7 @@ var (
 	tNoteMovedUnread       = i18n.New(" (読みに行けませんでした。Asana につながりません: %s)", " (Asana could not be reached to read it: %s)")
 	tNoteStatusFromCache   = i18n.New("状況の報告は手元のキャッシュから: %s", "status updates from the local cache: %s")
 	tNoteOverviewFromCache = i18n.New("概要は手元のキャッシュから: %s", "overview from the local cache: %s")
+	tNoteFieldsPlan        = i18n.New("custom_fields が空なのは、無料プランではプロジェクトのフィールド設定を読めないためです (Asana が 402 を返しました)。タスクの custom_fields は読めます。", "custom_fields is empty because a free plan cannot read the project's custom field settings (Asana answered 402); tasks still show their custom_fields.")
 	tNoteGitHubProject     = i18n.New("GitHub の Project: 読むだけです (フィールドと Item は github を、Item の一覧はこのプロジェクトで list_tasks を見てください)。", "A GitHub Project: read only (see github for its fields and items; list_tasks with this project lists them).")
 	tNoteFromCache         = i18n.New("手元のキャッシュから: %s", "from the local cache: %s")
 	tNoteFromCacheOffline  = i18n.New("手元のキャッシュから (Asana につながりません: %s)", "from the local cache (Asana not reachable: %s)")

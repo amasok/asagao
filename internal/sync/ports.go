@@ -253,6 +253,7 @@ type PullStore interface {
 	PendingSectionOrders(ctx context.Context, projectGID string) (string, error)
 	PendingSubtaskOrders(ctx context.Context) (string, error)
 	ProjectCustomFieldsFetchedAt(ctx context.Context, projectGID string) (string, error)
+	ProjectCustomFieldsRefusalUnknown(ctx context.Context, projectGID string) (bool, error)
 	ProjectCustomTypesFetchedAt(ctx context.Context, projectGID string) (string, error)
 	ProjectRef(ctx context.Context, gid string) (readmodel.ProjectRef, error)
 	ProjectTaskState(ctx context.Context, projectGID string) (string, error)

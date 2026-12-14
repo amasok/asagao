@@ -26,6 +26,8 @@ type fieldServer struct {
 	hasField bool
 	puts     []string
 	settings int // answer of custom_field_settings: 0 = the field, else this status
+	// settingsCalls counts the requests to custom_field_settings.
+	settingsCalls int
 }
 
 func (f *fieldServer) taskJSON() string {
@@ -48,6 +50,7 @@ func (f *fieldServer) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/users/me":
 		fmt.Fprint(rw, `{"data":{"gid":"me","name":"Me"}}`)
 	case r.URL.Path == "/projects/p1/custom_field_settings":
+		f.settingsCalls++
 		if f.settings != 0 {
 			rw.WriteHeader(f.settings)
 			fmt.Fprint(rw, `{"errors":[{"message":"premium only"}]}`)

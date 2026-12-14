@@ -52,6 +52,7 @@ func (m *Model) submitNewOption(name string) tea.Cmd {
 type projectFieldsMsg struct {
 	project string
 	fields  []readmodel.ProjectFieldView
+	refused bool // Asana answered 402 to the project's field settings (Issue #238)
 	err     error
 }
 
@@ -64,20 +65,28 @@ func (m *Model) openProjectFields() tea.Cmd {
 }
 
 func (m *Model) loadProjectFields(project string) tea.Cmd {
-	pf := m.projectFields(m.deps.Now())
+	pf, st := m.projectFields(m.deps.Now()), m.deps.App
 	return func() tea.Msg {
 		if err := pf.Changeable(m.ctx, project); err != nil {
 			return projectFieldsMsg{err: err}
 		}
-		_, fields, err := pf.List(m.ctx, project, true)
-		return projectFieldsMsg{project: project, fields: fields, err: err}
+		gid, fields, err := pf.List(m.ctx, project, true)
+		var refused bool
+		if err == nil && len(fields) == 0 {
+			refused, err = st.Query().ProjectCustomFieldsRefused(m.ctx, gid)
+		}
+		return projectFieldsMsg{project: project, fields: fields, refused: refused, err: err}
 	}
 }
 
 func (m *Model) showProjectFields(msg projectFieldsMsg) {
 	l := m.lang
 	if len(msg.fields) == 0 {
-		m.status = tFieldsNotFetched.In(l)
+		if msg.refused { // not that they are not fetched yet: the plan cannot read them
+			m.status = tFieldsPlan.In(l)
+		} else {
+			m.status = tFieldsNotFetched.In(l)
+		}
 		return
 	}
 	cursor := 0
