@@ -28,7 +28,26 @@ type ApprovalDecisionStore interface {
 	DiscardApproval(ctx context.Context, id string, now time.Time) error
 	SealStaleApprovals(ctx context.Context, now time.Time) error
 	TryLockPush() (unlock func(), err error)
+	ListApprovals(ctx context.Context, all bool) ([]readmodel.ApprovalItem, error)
 }
+
+// List returns the approvals awaiting the user, being sent, held or failed (the oldest
+// first); with all, also the last ones done or discarded. Those whose call never ended are
+// sealed first (store.SealAfter). It only reads: any entry point may.
+func (a *Approvals) List(ctx context.Context, all bool) ([]readmodel.ApprovalItem, error) {
+	if a.Store == nil {
+		return nil, nil
+	}
+	if err := a.Store.SealStaleApprovals(ctx, a.now()); err != nil {
+		return nil, err
+	}
+	return a.Store.ListApprovals(ctx, all)
+}
+
+// ApprovalLinks are the links of an entry's rich text (html) and whom it mentions, as a
+// comment's dry run lists them (the approval's screen shows each link's text and where it
+// goes, design-tui.md 3 章).
+func ApprovalLinks(html string) ([]CommentLink, []CommentMention) { return commentLinks(html) }
 
 // ApprovalSigner is the key that signs the approvals and the list of the revoked ones
 // (*approvalkey.Key, which the wiring gives).

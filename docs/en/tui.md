@@ -81,6 +81,7 @@ Some marks mean different things depending on where they appear (`●` and other
 | Mark | Meaning |
 |---|---|
 | `↑` | There are changes not sent to Asana yet (never on local tasks) |
+| `⏳` | An agent's change awaits your approval (approve or discard it under "Awaiting approval" in `!`; in the detail, on the fields it changes) |
 | `↳3` / `▾3` | The number of subtasks. Closed / opened below |
 | `◆` | A milestone |
 | `[Pending]` (waiting for approval), `[Bug: In progress]` | The approval state / the custom type and its status |

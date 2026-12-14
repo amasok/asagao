@@ -55,9 +55,12 @@ type TaskSummary struct {
 	PermalinkURL     string    `json:"permalink_url"`
 	ModifiedAt       string    `json:"modified_at"`
 	// Pending is true while local changes to this task have not been sent to Asana.
-	Pending  bool `json:"pending"`
-	Liked    bool `json:"liked"`
-	NumLikes int  `json:"num_likes"`
+	Pending bool `json:"pending"`
+	// AwaitingApproval is true while an agent's change to this task waits for the user's
+	// approval (Issue #246); such a change is not Pending.
+	AwaitingApproval bool `json:"awaiting_approval,omitempty"`
+	Liked            bool `json:"liked"`
+	NumLikes         int  `json:"num_likes"`
 	// ApprovalStatus of an approval task: pending, approved, rejected or changes_requested.
 	ApprovalStatus string `json:"approval_status,omitempty"`
 	// CustomType and CustomTypeStatus are the custom task type and its status of a task
@@ -150,6 +153,9 @@ type TaskDetail struct {
 	// have (Issue #151 段 3): the field left its project or Asana task, its definition is
 	// gone or changed type. Shown as written; they can only be cleared, never sent.
 	DetachedFields []CustomFieldView `json:"detached_fields,omitempty"`
+	// AwaitingFields are the fields an entry awaiting approval changes (Issue #246), by
+	// AwaitingKey: what the screens mark, and what a human edit of one starts from.
+	AwaitingFields map[string]AwaitingField `json:"-"`
 }
 
 type TaskRef struct {

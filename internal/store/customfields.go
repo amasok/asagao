@@ -838,6 +838,15 @@ func (s *Store) setCustomFieldTx(ctx context.Context, tx *sql.Tx, taskGID string
 		if err != nil {
 			return err
 		}
+		// The user's change of a field an agent's entry awaiting approval changed starts from
+		// Asana's value, not the agent's in the cache (design-tui.md 6 章): an append too.
+		awaiting, err := userBase(ctx, tx, taskGID)
+		if err != nil {
+			return err
+		}
+		if f, ok := awaiting[readmodel.AwaitingKey(fieldGID)]; ok {
+			curValue, curDisplay = f.Base, f.Display
+		}
 		var appends, seps []string
 		if w.Append != "" {
 			if d.Type != CFText {

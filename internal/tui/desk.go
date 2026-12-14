@@ -126,7 +126,8 @@ func (m *Model) updateDesk(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case deskTickMsg:
 		m.expireDeskNotice()
-		return tea.Batch(m.readDeskRev(), m.deskTick()), true
+		// (the approvals an agent queued meanwhile are counted too: approval.go)
+		return tea.Batch(m.readDeskRev(), m.loadApprovals(), m.deskTick()), true
 	case deskRevMsg:
 		if msg.err != nil || (m.desk.revKnown && msg.rev == m.desk.rev) {
 			return nil, true // (an error: tried again at the next tick)

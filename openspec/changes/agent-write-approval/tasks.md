@@ -28,9 +28,9 @@
 
 ## 2b. TUI の承認の画面
 
-- [ ] 2b.1 `internal/tui`: 状況の行の数 (`marks.go`)、outbox の画面 (`write.go` の `overlayOutbox`) の「承認待ち」の段と `tab`、中身の画面 (`approval.go` 新、欄・本文・汎用の 3 つの形)、`a`・`d`・`space`・`enter`、承認の後の push と結果、タスクの印 `⏳` (design-tui.md 1〜5 章)
-- [ ] 2b.2 承認待ちの欄の編集を base から始める (design-tui.md 6 章、`internal/tui` の編集の入力欄と `app` の書き込み)
-- [ ] 2b.3 テスト: 画面の文字が termsafe を通ること (制御文字・双方向の文字)、長い本文を切らないこと、`a` で 1 回だけ送られること、捨てると表示が戻り人の値が残ること
+- [x] 2b.1 `internal/tui`: 状況の行の数 (`marks.go`)、outbox の画面 (`write.go` の `overlayOutbox`) の「承認待ち」の段と `tab`、中身の画面 (`approval.go` 新、欄・本文・汎用の 3 つの形)、`a`・`d`・`space`・`enter`、承認の後の push と結果、タスクの印 `⏳` (design-tui.md 1〜5 章)
+- [x] 2b.2 承認待ちの欄の編集を base から始める (design-tui.md 6 章、`internal/tui` の編集の入力欄と `app` の書き込み)
+- [x] 2b.3 テスト: 画面の文字が termsafe を通ること (制御文字・双方向の文字)、長い本文を切らないこと、`a` で 1 回だけ送られること、捨てると表示が戻り人の値が残ること
 
 ## 3. 読む道と文書
 

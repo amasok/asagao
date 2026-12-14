@@ -57,8 +57,8 @@ func (s *Store) GetApprovalRecord(ctx context.Context, id string) (ApprovalRecor
 	var r ApprovalRecord
 	var at string
 	err := s.db.QueryRowContext(ctx, `SELECT id, state, account, fingerprint, approved_by, approved_at, op_count, sealed_at,
-		created_by, kind, summary, reason, scope FROM approvals WHERE id = ?`, id).Scan(&r.ID, &r.State, &r.Account, &r.Fingerprint,
-		&r.ApprovedBy, &at, &r.OpCount, &r.SealedAt, &r.CreatedBy, &r.Kind, &r.Summary, &r.Reason, &r.Scope)
+		created_by, created_at, kind, summary, reason, scope FROM approvals WHERE id = ?`, id).Scan(&r.ID, &r.State, &r.Account, &r.Fingerprint,
+		&r.ApprovedBy, &at, &r.OpCount, &r.SealedAt, &r.CreatedBy, &r.CreatedAt, &r.Kind, &r.Summary, &r.Reason, &r.Scope)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}

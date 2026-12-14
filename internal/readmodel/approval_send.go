@@ -18,6 +18,7 @@ type ApprovalRecord struct {
 	OpCount     int
 	SealedAt    string
 	CreatedBy   string
+	CreatedAt   string
 	Kind        string
 	Summary     string
 	Reason      string
