@@ -537,11 +537,13 @@ When AI's writes must be approved before they are sent (`[write] approval = "req
 | `enter` | See what it holds. The values before are read again from Asana (when they cannot be, the cache's, and the heading says why). For one sent, the values read back after it was sent |
 | `a` | Look at the chosen ones one after the other and approve; an approved one is sent at once. One whose content changed while you looked is not approved, and is shown again |
 | `d` | Discard the chosen ones (asks `y`). The cache's view goes back too |
+| `P` | The passkey screen (also from the "Unsent" section): `a` registers a key for approving in [asagao web](web.md), `x` removes one. With `[web_approval]` off it only says so |
 
 - Everything it holds is shown in full, never cut. Control characters, characters that change the direction of text and invisible ones are shown as their code, such as `⟨U+202E⟩`. Links show where they go; mentions, assignees and workspaces show their cached name and gid.
 - While an approval queued earlier on the same field is not decided (awaiting, held or failed), a later one cannot be approved (the ID to decide first is shown). Discarding the earlier one makes the later one's value before again from Asana's.
 - When you edit a field awaiting approval yourself, the input starts from Asana's value now (not the AI's). So do the "Now" and "After" of an append to a text field (`+`).
 - A task awaiting approval is not counted as `pending` (not sent yet) in `--json` and MCP; it has `awaiting_approval: true`.
+- When you register a passkey (`P` then `a`), the registration page opens in the browser. When the TUI asks whether the system's Touch ID (fingerprint) dialog appeared and you touched it, press `y` only if so. While registering, turn off browser automation extensions and remote debugging ([asagao web](web.md#register-tui)).
 
 ### Inbox
 

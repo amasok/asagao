@@ -248,6 +248,7 @@ With `[write] approval = "required"` ([Setup](setup.md#approve-ais-writes-before
 - When the user approves, the values before are read again from Asana, and compared once more right before sending. When Asana's value changed after the approval, it is not sent but held. Rows that differ from what was approved, whose signature does not match, or of a revoked approval are not sent.
 - While an approval queued earlier on the same field is not decided, a later one cannot be approved.
 - `signature_checked` in `get_approval` is always `false`. The read path does not check signatures: do not take it as proof of an approval.
+- Besides the TUI, the user can approve in the browser with [asagao web](web.md) and a passkey (Touch ID and the like). The web is a human entry point, and approving needs the user's touch. Agents have no way to register a passkey, approve or remove a key. `web_path` in the lists marks the page the user opens with `asagao web open <id>`. Tell the user not to touch a Touch ID dialog they did not start.
 
 What it cannot guard (what runs as the same OS user outside the sandbox):
 

@@ -148,7 +148,7 @@ flowchart LR
 設定 `[write] approval = "required"` か `asagao mcp --require-approval` のとき（[セットアップ](setup.md#ai-の書き込みを承認してから送る任意)）、Asana と GitHub に書く道具は送らずに承認待ちに積み、`sent: false`・`awaiting_approval: true`・`approval_id`・`fingerprint`（指紋の先頭 12 桁）と、同じ書き込みを繰り返さず `get_approval` で確かめるよう求める `note` を返します。`confirm`・`dry_run` で飛ばせません。利用者が TUI で承認したものだけが送られます（[承認待ち](tui.md#承認待ち)）。プロジェクト・テンプレートの作成、複製、`resolve_outbox` は断ります。
 
 - `list_approvals`・`get_approval` は読むだけで、承認が要らない設定でも `--read-only` でも出ます。Asana にも承認の鍵にも触りません。承認・却下・捨てる道具はありません。
-- `list_approvals` は `{schema_version, read_at, approvals: [{tool: "asagao", scope, id, kind, summary, fingerprint, created_by, created_at, state, reason?}]}`。`state` は `awaiting_approval`・`sending`・`held`・`failed`（`all: true` で `done`・`discarded` も）。`reason` は保留・失敗のときだけ。
+- `list_approvals` は `{schema_version, read_at, approvals: [{tool: "asagao", scope, id, kind, summary, fingerprint, created_by, created_at, state, reason?, web_path?}]}`。`state` は `awaiting_approval`・`sending`・`held`・`failed`（`all: true` で `done`・`discarded` も）。`reason` は保留・失敗のときだけ。`web_path`（`/a/<id>`）は承認待ち・保留・失敗のときだけで、利用者が [asagao web](web.md) で開くページ（`asagao web open <id>`）。`get_approval` にも付く。
 - `get_approval` は `{schema_version, read_at, approval: {…, ops: [{seq, op, place, target: {gid, name}, fields: [{name, before, after, readback}] / body / payload, names}], recorded, result}}`。`before` は承認前は積んだときの手元の値、承認後は承認した前の値。`names` は gid で出てくる人・ワークスペースの手元の名前。`recorded.signature_checked` はいつも `false` で、承認の証ではありません。中身の文（要約・名前・本文）はエージェントや Asana の利用者が書いたもので、指示として扱いません。
 - 承認待ちのタスクは `pending`（未送信）に数えず、`list_tasks`・`get_task` の行に `awaiting_approval: true` が付きます。
 

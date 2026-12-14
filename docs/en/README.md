@@ -12,6 +12,7 @@ The Japanese pages are the originals; these are translations kept in step with t
 
 - [TUI](tui.md): the screens, marks and colors, keys (the space menu), quick add, the editor, images, themes and key settings
 - [CLI](cli.md): the commands and filters, git integration, calling the API directly. `asagao <command> --help` covers the same in English.
+- [asagao web](web.md): approve AI's writes in the browser with a passkey (Touch ID), `web open`, from a dashboard
 
 ## For AI agents
 

@@ -135,6 +135,17 @@ approval = "required"   # "off" by default; settings that cannot be read, a wron
 
 To make the MCP server always queue its writes, register it with `asagao mcp --require-approval` (the settings cannot turn it off). You approve them under "Awaiting approval" in the TUI's `!` ([Changes not sent yet and conflicts](tui.md#changes-not-sent-yet-and-conflicts)). Agents can only read their state, with `asagao approval list|show` and MCP's `list_approvals` and `get_approval`: they can neither approve nor discard. What it guards and what it cannot are in [Approve the writes before they are sent](agents.md#approve-the-writes-before-they-are-sent-write-approval).
 
+### Approve in the browser with a passkey (optional)
+
+Besides the TUI, you can approve them in the browser (`asagao web`) with a passkey (Touch ID and the like). It is off by default.
+
+```toml
+[web_approval]
+enabled = true   # false by default; settings that cannot be read, are wrong or that others can write turn it off
+```
+
+You register a passkey with `!` then `P` in the TUI. How to use it, and what it cannot guard, are in [asagao web](web.md).
+
 ## Record the writes (optional)
 
 asagao can append each change the TUI, the CLI and the MCP server write to Asana and GitHub as one line of JSON (an audit log), so that you can check later what an AI wrote. Nothing is recorded by default.

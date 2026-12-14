@@ -35,9 +35,9 @@
 
 ## 4. `web open`・ソケット・`web_path`・文書
 
-- [ ] 4.1 `internal/xdg/xdg.go`: `RuntimeDir()`・`StateDir()` (design-web.md 4.1)
-- [ ] 4.2 `internal/webctl` (新、アダプター): `Dir()` (フォルダの確かめ)・`Lock()` (`web.lock`)・`Listen(handler)` (`web.sock`、0600、相手の uid)・`RequestURL(path)`・`Spawn()` (`os.Executable` を `web --serve` で裏に、`Setsid`)。archtest の `os/exec` の許しに `webctl` を足す
-- [ ] 4.3 `internal/webui/server.go`: `webctl.Listen` で `IssueURL` を返す。`internal/cli/web.go`: `web open [<approval_id>] [--print-url]` (design-web.md 4.3)、動いているときの `asagao web` は `web open` と同じ。開く関数・起動の関数は差し替えられる変数
-- [ ] 4.4 `internal/readmodel/approval.go`: `ApprovalItem`・`ApprovalDetail` の `WebPath` (`web_path`、承認できる状態だけ)。`internal/store/approvals.go` の `ListApprovals`・`GetApproval` か `app` の `List`・`Show` で埋める
-- [ ] 4.5 文書 (design-web.md 8 章、英語版も)
-- [ ] 4.6 テスト: 受け入れ条件 5・6・7・8 (design-web.md 9 章の 4〜6 つ目)。`approval list --json` と `list_approvals` の `web_path`
+- [x] 4.1 `internal/xdg/xdg.go`: `RuntimeDir()`・`StateDir()` (design-web.md 4.1)
+- [x] 4.2 `internal/webctl` (新、アダプター): `Dir()` (フォルダの確かめ)・`Lock()` (`web.lock`)・`Listen(handler)` (`web.sock`、0600、相手の uid)・`RequestURL(path)`・`Spawn()` (`os.Executable` を `web --serve` で裏に、`Setsid`)。archtest の `os/exec` の許しに `webctl` を足す
+- [x] 4.3 `internal/webui/server.go`: `webctl.Listen` で `IssueURL` を返す。`internal/cli/web.go`: `web open [<approval_id>] [--print-url]` (design-web.md 4.3)、動いているときの `asagao web` は `web open` と同じ。開く関数・起動の関数は差し替えられる変数
+- [x] 4.4 `internal/readmodel/approval.go`: `ApprovalItem`・`ApprovalDetail` の `WebPath` (`web_path`、承認できる状態だけ)。`internal/store/approvals.go` の `ListApprovals`・`GetApproval` か `app` の `List`・`Show` で埋める
+- [x] 4.5 文書 (design-web.md 8 章、英語版も)
+- [x] 4.6 テスト: 受け入れ条件 5・6・7・8 (design-web.md 9 章の 4〜6 つ目)。`approval list --json` と `list_approvals` の `web_path`
