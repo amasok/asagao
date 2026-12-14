@@ -77,12 +77,12 @@ func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.Cal
 	if f.ProjectGID != "" && !local { // a local project has nothing to fetch from Asana
 		note, fetched = s.openProject(ctx, f.ProjectGID)
 	}
-	var grouping app.Grouping
+	var grouping app.Groupings
 	if in.GroupBy != "" { // after openProject: its fields may have just been fetched
-		if grouping, err = s.query().GroupBy(ctx, f.ProjectGID, in.GroupBy); err != nil {
+		if grouping, err = s.query().Groupings(ctx, f.ProjectGID, in.GroupBy); err != nil {
 			return nil, TasksOutput{}, fmt.Errorf("group_by: %w", err)
 		}
-		if in.Redact && grouping.Kind == app.GroupByAssignee {
+		if in.Redact && grouping.Has(app.GroupByAssignee) { // either level (#241)
 			return nil, TasksOutput{}, i18n.Errorf(tErrRedactGroupBy)
 		}
 	}
