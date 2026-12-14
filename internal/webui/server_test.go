@@ -28,7 +28,7 @@ func TestWebApproveTwo(t *testing.T) {
 	e.start()
 	b := e.browser()
 	sa, sb := e.screen(b, apvA), e.screen(b, apvB)
-	if sa.Fingerprint == "" || len(sa.Fingerprint) != fpLen || sa.Content.ID != apvA {
+	if sa.Fingerprint == "" || len(sa.Fingerprint) != fpLen || sa.Content.ID != apvA || sa.Content.Fingerprint != sa.Fingerprint {
 		t.Fatalf("screen = %+v", sa)
 	}
 	code, r, body := e.begin(b, sa.Screen, sb.Screen)
@@ -194,6 +194,46 @@ func TestWebTUIFirstLeftOut(t *testing.T) {
 	// and its content can no longer be opened to approve (it is not awaiting)
 	if code, _, _ := b.do("POST", "/api/screens", screenRequest{Approval: apvA}); code != http.StatusConflict {
 		t.Errorf("screen of the TUI's = %d", code)
+	}
+}
+
+// stopsAfterFirst approves the first of the approvals and then stops, as ApproveVerified
+// does when the server's context is cancelled part way.
+type stopsAfterFirst struct{ *app.Approvals }
+
+func (a stopsAfterFirst) ApproveVerified(ctx context.Context, shown []app.Shown, p *app.WebProof) (app.ApproveResult, error) {
+	res, err := a.Approvals.ApproveVerified(ctx, shown[:1], p)
+	if err != nil {
+		return res, err
+	}
+	return res, context.Canceled
+}
+
+// Stopped part way, what was approved is recorded and told as approved (waiting to be
+// sent), the rest as left out.
+func TestWebApproveStoppedPartWay(t *testing.T) {
+	e := newWebEnv(t)
+	e.queueTwo()
+	e.start(func(o *Options) { o.Approvals = stopsAfterFirst{e.apv} })
+	b := e.browser()
+	sa, sb := e.screen(b, apvA), e.screen(b, apvB)
+	_, r, body := e.begin(b, sa.Screen, sb.Screen)
+	if len(r.Items) != 2 {
+		t.Fatalf("begin = %s", body)
+	}
+	if code, body := e.finish(b, e.sign(r, e.srv.Origin())); code != http.StatusAccepted {
+		t.Fatalf("finish = %d %s", code, body)
+	}
+	rs := e.results(b, r.Begin)
+	if o := outcomeOf(rs, apvA); o.Outcome != "queued" {
+		t.Errorf("the approved one: %+v", o)
+	}
+	if o := outcomeOf(rs, apvB); o.Outcome != "refused" {
+		t.Errorf("the other: %+v", o)
+	}
+	log, err := os.ReadFile(e.audit)
+	if err != nil || !strings.Contains(string(log), `"approval":"`+apvA) || strings.Contains(string(log), `"approval":"`+apvB) {
+		t.Errorf("the record of the writes: %s, %v", log, err)
 	}
 }
 

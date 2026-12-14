@@ -172,6 +172,16 @@ func TestWebOthersCanWrite(t *testing.T) {
 	}
 }
 
+// A settings file that cannot be read makes asagao web off (exit code 2), not an error.
+func TestWebBadConfig(t *testing.T) {
+	webEnv(t, webOn+"[web_approval\nenabled = \n")
+	opened := 0
+	out, errOut, code := runSplit(t, webWiring(stopped(), &opened), "web", "--print-url")
+	if code != 2 || opened != 0 || out != "" || !strings.Contains(errOut, "asagao web is off") {
+		t.Errorf("code %d, opened %d, stdout %q: %s", code, opened, out, errOut)
+	}
+}
+
 // Another command's error is still exit code 1.
 func TestExitCodeOne(t *testing.T) {
 	if exitCode(errors.New("x")) != 1 || exitCode(webRefused(tWebOff)) != 2 {

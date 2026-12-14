@@ -95,6 +95,9 @@ func newRoot(a *app) *cobra.Command {
 			}
 			cfg, err := a.wiring.LoadSettings()
 			if err != nil {
+				if isWebCmd(cmd) {
+					return webRefused(tWebBadConfig, err.Error()) // off, exit code 2 (design.md 1 章の 1)
+				}
 				return err
 			}
 			a.cfg = cfg

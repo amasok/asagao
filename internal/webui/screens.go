@@ -315,7 +315,9 @@ func (s *Server) webScreenOf(ctx context.Context, sc readmodel.ApprovalScreen) (
 	names := s.opt.Approvals.Names(ctx, sc)
 	p := painter{lang: l, names: names}
 	rec := sc.Approval
-	out := webScreen{ID: one(rec.ID), Fingerprint: one(sc.Fingerprint), CreatedBy: one(rec.CreatedBy),
+	// (the browser is given the fingerprint's head only, design.md 2.2; the whole is the
+	// bound's, compared at the begin)
+	out := webScreen{ID: one(rec.ID), Fingerprint: fpHead(one(sc.Fingerprint)), CreatedBy: one(rec.CreatedBy),
 		CreatedAt: one(rec.CreatedAt), Kind: one(rec.Kind), Summary: one(rec.Summary), Scope: p.person(rec.Scope),
 		State: rec.State, StateWord: s.stateWord(rec.State), Warnings: []string{}, Entries: []screenEntry{}}
 	if rec.State == approval.StateHeld || rec.State == approval.StateFailed {

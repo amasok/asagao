@@ -391,8 +391,19 @@ func (s *Server) approve(bg *begun, proof *app.WebProof, key string, out *outcom
 		byID[results[i].Approval] = &results[i]
 	}
 	if err != nil {
+		// stopped part way (ctrl+c, the store's version): what was approved before stays
+		// approved, so it is recorded and told as waiting to be sent; the rest is left out.
 		s.logf("%s: %v", s.name, err)
+		done := map[string]bool{}
+		for _, id := range res.Approved {
+			done[id] = true
+			s.record(id, key, bg.ch)
+		}
 		for i := range results {
+			if done[results[i].Approval] {
+				results[i].Outcome, results[i].Message = "queued", tQueuedOffline.In(s.lang)
+				continue
+			}
 			results[i].Outcome, results[i].Message = "refused", tExcluded.F(s.lang, i18n.Message(s.lang, err))
 		}
 		out.results = results

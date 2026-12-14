@@ -59,6 +59,7 @@ var (
 	tWebNoKey       = i18n.New("承認の鍵 (approval.key) を使えません: %s (TUI の ! → P で passkey を登録すると作られます)", "the approval key (approval.key) cannot be used: %s (registering a passkey with ! then P in the TUI makes it)")
 	tWebNoPasskey   = i18n.New("passkey がありません。TUI の ! → P で passkey を登録してください", "there is no passkey; register one with ! then P in the TUI")
 	tWebBadPasskeys = i18n.New("passkey のファイルを使えません: %s", "the passkeys' file cannot be used: %s")
+	tWebBadConfig   = i18n.New("設定ファイルを読めないので、asagao web は無効です: %s", "the settings file cannot be read, so asagao web is off: %s")
 	tWebNotWired    = i18n.New("この asagao は asagao web を動かせません", "this asagao cannot run asagao web")
 	tWebOpened      = i18n.New("asagao web: ブラウザで開きました (15 分なにもしなければ止まります。ctrl+c で止める)", "asagao web: opened in the browser (it stops after 15 minutes with nothing done; ctrl+c stops it)")
 	tWebNoBrowser   = i18n.New("asagao web: ブラウザを開けませんでした (%s)。asagao web --print-url で URL を出して開いてください", "asagao web: the browser could not be opened (%s); print the URL with asagao web --print-url and open it")
@@ -102,6 +103,12 @@ func (a *app) webCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&serve, "serve", false, "Run without opening the browser nor printing")
 	_ = cmd.Flags().MarkHidden("serve")
 	return cmd
+}
+
+// isWebCmd reports whether cmd is asagao web (its settings that cannot be read make it
+// off, with exit code 2, not an error of 1).
+func isWebCmd(cmd *cobra.Command) bool {
+	return cmd.Name() == "web" && cmd.HasParent() && !cmd.Parent().HasParent()
 }
 
 // webReady is why asagao web may not start (design.md 1 章 1〜4), nil when it may.
