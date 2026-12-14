@@ -66,6 +66,18 @@ flowchart LR
 
 `list_tasks`・`search_tasks`・`run_saved_search` の絞り込みは、結果が「0 件」になるだけの書き間違いや矛盾をエラーにします: キャッシュにないタグ・カスタムフィールドの名前（`assignee`・`project` と同じく、近い名前を並べる）、`overdue` と `completion: "completed"`、`due_before` より後の `due_after`、負の `limit`・`modified_within_days`。`limit` は 500 まで（それより大きいと 500 にする）。`overdue` に `due_before` を添えると、早いほうの日までに絞ります。
 
+`list_tasks`・`search_tasks` は、値を並びで渡す引数も受け付けます。単数の引数と一緒に書くと、単数を先頭にして 1 つの条件にまとめます（`tag: "A", tags: ["B"]` は A か B）。読み方は [CLI](cli.md) の `--tag` などの繰り返しと同じです。
+
+| 引数 | 型 | 意味 |
+|---|---|---|
+| `tags` | 文字列の配列 | タグ名か gid。既定は「どれかが付いている」 |
+| `tag_match` | 文字列 | `"any"`（既定）か `"all"`（すべて付いている） |
+| `fields` | 文字列の配列 | `"名前=値"` か `"名前"`。同じ項目の値はどれか、違う項目はすべて |
+| `assignees` | 文字列の配列 | `"me"`・gid・名前。どれかの人。`assignee` も `assignees` も無いときだけ、担当者の既定（`list_tasks` は自分、`project` ありなら全員）がかかる |
+
+- 値は種類ごとに 20 個まで（`fields` は項目と値の組の合計）、まとめる前は 100 個まで、1 つの値は 1KB まで。超えるとキャッシュを読む前にエラーになります。`"any"` はほかの担当者と一緒に書けません。
+- 並びの値が誤っていても、エラーは単数の名前（`tag:`・`field:`・`assignee:`）で返ります。
+
 ### 書く
 
 どれも `--read-only` では無効です。
@@ -310,7 +322,7 @@ GitHub を使っているとき（[GitHub の PR を見る](github.md)）だけ�
 
 - **`list_tasks`・`search_tasks` の `where`**: `"github"` で Project の Item だけ、`"all"` で Asana・手元・GitHub の全部（Asana → 手元 → GitHub の順）。既定は今のまま（`list_tasks` は `"asana"`、`search_tasks` は `"all"`。Project を設定していれば `search_tasks` の既定にも Item が出ます）。`search_tasks` はキャッシュの Item のタイトルと `<repo>#<番号>` を探します（`remote: true` でも GitHub には検索を送りません）。
 - **`project`**: GitHub の Project の `gh:` の id・名前・`owner/番号` も受け付けます（`where: "asana"` では GitHub を探しません。同じ名前が Asana にあれば Asana が選ばれます）。`group_by` は単一選択と Iteration のフィールドの名前か id（1 段だけ。2 段の指定はエラー）。
-- **効く絞り込み**: 完了・期日（期日のフィールドがある Project だけ）・`modified_within_days`・`assignee: "me"`（自分の login が担当にいる）・検索の文字。担当の既定（自分）は Item にかけません。ほかの絞り込み（`tag`・`section`・`field`・ほかの人の `assignee`）を付けると Item を出さず、`note` に「GitHub Project items are not listed: the tag filter cannot apply to them.」と書きます。
+- **効く絞り込み**: 完了・期日（期日のフィールドがある Project だけ）・`modified_within_days`・`assignee: "me"`（自分の login が担当にいる。`assignees` に自分とほかの人を書いたときも、自分の Item を出す）・検索の文字。担当の既定（自分）は Item にかけません。ほかの絞り込み（`tag`・`section`・`field`・自分を含まない `assignee`・`assignees`）を付けると Item を出さず、`note` に「GitHub Project items are not listed: the tag filter cannot apply to them.」と書きます。
 - **期日**: Project の日付のフィールドのうち、名前が `期日`・`締め切り`・`Due`・`Due date`・`Deadline`（大文字小文字と前後の空白は区別しない）の最初のものを `due_on` にします。
 - **行の `github` のキー**（Asana と手元の行には出ません）。Asana の `assignee`・`tags`・`memberships` は空で、担当とラベルは `github` の中だけにあります。
 

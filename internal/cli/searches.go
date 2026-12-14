@@ -67,17 +67,30 @@ func (a *app) searchesSaveCmd() *cobra.Command {
 }
 
 // savedSearch is the search the flags of `searches save` describe: only what was given.
+// The repeated values are normalized first (Issue #240): one value goes in the single key
+// (the file an earlier asagao reads too), two or more in the list key only; tag_match only
+// with two or more tags and "all".
 func (f *listFlags) savedSearch(cmd *cobra.Command, name, q string, open bool) (readmodel.SavedSearch, error) {
 	s := readmodel.SavedSearch{
-		Name: name, Query: q, Project: f.project, Section: f.section, Tag: f.tag, Field: f.field,
+		Name: name, Query: q, Project: f.project, Section: f.section,
 		DueBefore: f.dueBefore, DueAfter: f.dueAfter, Overdue: f.overdue,
 		ModifiedWithinDays: f.modifiedWithin, Limit: f.limit,
 	}
+	sp := readmodel.FilterSpec{Tags: f.tags, Fields: f.fields, TagMatch: f.tagMatch}
 	if cmd.Flags().Changed("assignee") {
-		s.Assignee = f.assignee
-		if s.Assignee == "" {
-			s.Assignee = "any"
+		sp.Assignees = assigneesGiven(f.assignees)
+	}
+	for _, err := range []error{sp.CheckSize(), readmodel.CheckTagMatch(sp.TagMatch)} { // before Normalize: many repeated values too
+		if fe := (*readmodel.FilterError)(nil); errors.As(err, &fe) {
+			return s, fmt.Errorf("--%s: %w", strings.ReplaceAll(fe.Field, "_", "-"), fe.Err)
 		}
+	}
+	sp = sp.Normalize()
+	s.Assignee, s.Assignees = oneOrMany(sp.Assignees)
+	s.Tag, s.Tags = oneOrMany(sp.Tags)
+	s.Field, s.Fields = oneOrMany(sp.Fields)
+	if len(sp.Tags) > 1 && sp.TagMatch == "all" {
+		s.TagMatch = "all"
 	}
 	n := 0
 	for _, c := range []struct {
@@ -93,6 +106,18 @@ func (f *listFlags) savedSearch(cmd *cobra.Command, name, q string, open bool) (
 		return s, i18n.Errorf(tSearchOneOf)
 	}
 	return s, nil
+}
+
+// oneOrMany puts normalized values in a saved search's keys: one in the single key, two
+// or more in the list key.
+func oneOrMany(vs []string) (string, []string) {
+	switch len(vs) {
+	case 0:
+		return "", nil
+	case 1:
+		return vs[0], nil
+	}
+	return "", vs
 }
 
 func (a *app) searchesListCmd() *cobra.Command {

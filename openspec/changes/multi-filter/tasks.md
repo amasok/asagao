@@ -18,11 +18,11 @@
 
 ## 2. CLI と MCP
 
-- [ ] 2.1 cli (`task.go` `listFlags.register`・`spec`): `--tag`・`--field`・`--assignee` を `StringArrayVar`、`--tag-match` を足す。`--assignee` の既定と `""` は今と同じ (design.md 3 章)
-- [ ] 2.2 cli (`searches.go` `savedSearch`): `Normalize` してから、値が 1 つなら単数の鍵、2 つ以上なら複数の鍵に入れる。`tag_match` はタグ 2 つ以上で `all` のときだけ (design.md 5 章)
-- [ ] 2.3 mcpserver (`io.go` `TaskFilterInput`、`tasks.go` `filter`): `tags`・`tag_match`・`fields`・`assignees` を足し、単数と合わせる。説明の文 (design.md 4 章)
-- [ ] 2.4 テスト (design.md 9 章の CLI・MCP)
-- [ ] 2.5 docs/cli.md・docs/mcp.md・docs/features.md と docs/en/ の版、`agent-guide` (design.md 10 章)。文書と実装の照合のテストを通す
+- [x] 2.1 cli (`task.go` `listFlags.register`・`spec`): `--tag`・`--field`・`--assignee` を `StringArrayVar`、`--tag-match` を足す。`--assignee` の既定と `""` は今と同じ (design.md 3 章)
+- [x] 2.2 cli (`searches.go` `savedSearch`): `Normalize` してから、値が 1 つなら単数の鍵、2 つ以上なら複数の鍵に入れる。`tag_match` はタグ 2 つ以上で `all` のときだけ (design.md 5 章)
+- [x] 2.3 mcpserver (`io.go` `TaskFilterInput`、`tasks.go` `filter`): `tags`・`tag_match`・`fields`・`assignees` を足し、単数と合わせる。説明の文 (design.md 4 章)
+- [x] 2.4 テスト (design.md 9 章の CLI・MCP)
+- [x] 2.5 docs/cli.md・docs/mcp.md・docs/features.md と docs/en/ の版、`agent-guide` (design.md 10 章)。文書と実装の照合のテストを通す
 
 ## 3. TUI
 

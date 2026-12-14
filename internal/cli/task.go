@@ -32,20 +32,28 @@ func (a *app) taskCmd() *cobra.Command {
 }
 
 type listFlags struct {
-	assignee, project, section, tag, dueBefore, dueAfter string
-	field                                                string
-	completed, all, overdue                              bool
-	limit, modifiedWithin                                int
+	project, section, dueBefore, dueAfter string
+	// each may be repeated (Issue #240): tags and assignees any of them, a field's values
+	// any of them, different fields all; tagMatch "all" wants all of the tags
+	assignees, tags, fields []string
+	tagMatch                string
+	completed, all, overdue bool
+	limit, modifiedWithin   int
 	// namesLater: the tag and the field are checked after a search in Asana (#237)
 	namesLater bool
 }
 
 func (f *listFlags) register(cmd *cobra.Command, defaultAssignee string) {
-	cmd.Flags().StringVar(&f.assignee, "assignee", defaultAssignee, `Assignee: "me", "any" (everyone), or a user's gid`)
+	var def []string // (only shown in the help: spec reads --assignee only when given)
+	if defaultAssignee != "" {
+		def = []string{defaultAssignee}
+	}
+	cmd.Flags().StringArrayVar(&f.assignees, "assignee", def, `Assignee: "me", "any" (everyone), or a user's gid or name; repeat for any of several people`)
 	cmd.Flags().StringVar(&f.project, "project", "", "Project (gid or name; part of the name is enough)")
 	cmd.Flags().StringVar(&f.section, "section", "", "Section (gid or name; with --project)")
-	cmd.Flags().StringVar(&f.tag, "tag", "", "Tag (name or gid)")
-	cmd.Flags().StringVar(&f.field, "field", "", `Custom field value: "Priority=High" ("Priority" alone: tasks with any value)`)
+	cmd.Flags().StringArrayVar(&f.tags, "tag", nil, "Tag (name or gid); repeat for more (any of them, or all with --tag-match all)")
+	cmd.Flags().StringVar(&f.tagMatch, "tag-match", "", `With several --tag: "any" (the default: a task with one of them) or "all" (with all of them)`)
+	cmd.Flags().StringArrayVar(&f.fields, "field", nil, `Custom field value: "Priority=High" ("Priority" alone: tasks with any value); repeat for more: values of one field are any of, different fields all apply`)
 	cmd.Flags().StringVar(&f.dueBefore, "due-before", "", "Due on or before this date (YYYY-MM-DD / today / tomorrow / +Nd)")
 	cmd.Flags().StringVar(&f.dueAfter, "due-after", "", "Due on or after this date (YYYY-MM-DD / today / tomorrow / +Nd)")
 	cmd.Flags().BoolVar(&f.overdue, "overdue", false, "Overdue incomplete tasks")
@@ -61,15 +69,12 @@ func (f *listFlags) register(cmd *cobra.Command, defaultAssignee string) {
 func (f *listFlags) spec(cmd *cobra.Command, defaultAssignee string, defaultCompleted *bool) readmodel.FilterSpec {
 	sp := readmodel.FilterSpec{
 		DefaultAssignee: defaultAssignee, DefaultCompleted: defaultCompleted,
-		Project: f.project, Section: f.section, Tags: readmodel.SingleValue(f.tag), Fields: readmodel.SingleValue(f.field),
+		Project: f.project, Section: f.section, Tags: f.tags, TagMatch: f.tagMatch, Fields: f.fields,
 		DueBefore: f.dueBefore, DueAfter: f.dueAfter, Overdue: f.overdue,
 		ModifiedWithinDays: f.modifiedWithin, Limit: f.limit, NamesLater: f.namesLater,
 	}
 	if cmd.Flags().Changed("assignee") {
-		sp.Assignees = []string{f.assignee}
-		if f.assignee == "" {
-			sp.Assignees = []string{"any"}
-		}
+		sp.Assignees = assigneesGiven(f.assignees)
 	}
 	switch {
 	case f.all:
@@ -78,6 +83,21 @@ func (f *listFlags) spec(cmd *cobra.Command, defaultAssignee string, defaultComp
 		sp.Completion = "completed"
 	}
 	return sp
+}
+
+// assigneesGiven are the --assignee values given: as they are (BuildFilter checks their
+// size and drops the empty ones), or "any" (everyone) when none is given or every one is
+// empty, as `--assignee ""` has always been.
+func assigneesGiven(as []string) []string {
+	if len(as) > readmodel.MaxFilterInput {
+		return as // (refused as too many, like any long list)
+	}
+	for _, a := range as {
+		if a != "" {
+			return as
+		}
+	}
+	return []string{"any"}
 }
 
 // whereFlag reads --where (def when it is not given).

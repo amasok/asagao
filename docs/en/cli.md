@@ -41,6 +41,10 @@ asagao task list --due-before +7d          # due within 7 days
 asagao task list --overdue                 # overdue
 asagao task list --project Move --section Furniture --assignee any
 asagao task list --tag groceries --all     # include completed tasks
+asagao task list --tag urgent --tag waiting                    # either of them
+asagao task list --tag urgent --tag waiting --tag-match all    # both of them
+asagao task list --field Priority=High --field Priority=Medium --field Status=Doing   # (High or Medium) and Doing
+asagao task list --assignee me --assignee Tanaka               # me or Tanaka
 asagao search address change --json        # several words are AND
 asagao search invoice --remote --all       # search Asana too
 asagao task list --project Move --group-by "Work status" --json   # returned grouped by option
@@ -48,6 +52,10 @@ asagao task list --project Move --group-by "assignee,Work status"  # by assignee
 ```
 
 A tag or custom field name the cache does not have (the near names are listed), `--overdue` with `--completed`, a `--due-after` later than `--due-before`, and a negative `--limit` or `--modified-within` are errors, not "0 tasks". `--overdue` with `--due-before` keeps tasks due by the earlier of the two.
+
+`--tag`, `--field` and `--assignee` can be repeated (commas do not split them). Values of one kind (for custom fields, of one field) are "any of them" (OR), different kinds "all of them" (AND). For tags only, `--tag-match all` asks for tasks with all of them (the default is `any`).
+- Repeated values are merged and empty ones dropped (`--assignee ""` alone is everyone, as before). `any` (everyone) cannot be given with other assignees. At most 20 values of each kind (for custom fields, all field and value pairs together), 100 before merging, and 1KB a value.
+- A field written once by gid and once by name counts as two fields (AND). When one of the values is wrong, the error names the single flag (`--tag: …`).
 
 `task list --group-by <key>` groups the tasks of a project (`--project` or `.asana.json`). The key is `section`, `assignee`, or a single-select custom field of the project (its name or gid, case ignored). The grouping is the same as the TUI's `|`: for a field, in the order of the options (with colors), and tasks without a value go in "Not set" at the end ("Unassigned" for assignees). Read-only fields and fields that are not single-select cannot be used, and the error lists the keys you can choose. `--json` returns an array of groups (`name`, `color`, `value`, `count`, `tasks`). The grouping chosen in the TUI is not used.
 
@@ -244,8 +252,8 @@ These can be read while you sync [GitHub Projects](github.md#projects) (the `[gi
 | `project list` | After the local projects, Projects as `◇ owner/number name` (the `github` key in `--json`) |
 | `project show <Project>` | A Project's owner, number, URL, fields and number of Items (Asana is not asked) |
 
-- The filters that apply to Items are only completed, due date (only when the Project has a date field named `期日`, `締め切り`, `Due`, `Due date` or `Deadline`), `--modified-within`, `--assignee me`, and the search text. The default assignee (you) is not applied to Items.
-- With other filters (`--tag`, `--section`, `--field`, `--assignee` for someone else), Items are not shown, and standard error says "note: GitHub Items are left out, as the --tag filter does not apply to them" (on standard error with `--json` too; the shape of standard output does not change).
+- The filters that apply to Items are only completed, due date (only when the Project has a date field named `期日`, `締め切り`, `Due`, `Due date` or `Deadline`), `--modified-within`, `--assignee me` (with you and others, as `--assignee me --assignee Tanaka`, your Items are shown too), and the search text. The default assignee (you) is not applied to Items.
+- With other filters (`--tag`, `--section`, `--field`, `--assignee` without you), Items are not shown, and standard error says "note: GitHub Items are left out, as the --tag filter does not apply to them" (on standard error with `--json` too; the shape of standard output does not change).
 - In the text table, the "where" column shows `◇ owner/number`. When there are only Items, the state column shows the value of the Status field (if none, `open`, `closed` or `merged`). Issues and PRs by outside people get `ext` (outside) after the name.
 
 ```

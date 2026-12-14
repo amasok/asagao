@@ -276,12 +276,23 @@ func (s *Server) filter(ctx context.Context, in TaskFilterInput, where app.Where
 func (s *Server) filterNames(ctx context.Context, in TaskFilterInput, where app.Where, defaultAssignee string, defaultCompleted *bool, namesLater bool) (app.TaskList, error) {
 	return s.query().BuildFilterWhere(ctx, readmodel.FilterSpec{
 		NamesLater: namesLater,
-		Assignees:  readmodel.SingleValue(in.Assignee), DefaultAssignee: defaultAssignee,
-		Project: in.Project, Section: in.Section, Tags: readmodel.SingleValue(in.Tag), Fields: readmodel.SingleValue(in.Field),
+		Assignees:  withSingle(in.Assignee, in.Assignees), DefaultAssignee: defaultAssignee,
+		Project: in.Project, Section: in.Section, Tags: withSingle(in.Tag, in.Tags), TagMatch: in.TagMatch,
+		Fields:    withSingle(in.Field, in.Fields),
 		DueBefore: in.DueBefore, DueAfter: in.DueAfter,
 		Completion: in.Completion, DefaultCompleted: defaultCompleted,
 		Overdue: in.Overdue, ModifiedWithinDays: in.ModifiedWithinDays, Limit: filterLimit(in.Limit, 100),
 	}, where, s.Now())
+}
+
+// withSingle is a filter's values: the single argument (when set) first, then the list's
+// (Issue #240). BuildFilter checks their size before it normalizes them; an empty list
+// (or only empty values) is the default.
+func withSingle(one string, many []string) []string {
+	if one == "" {
+		return many
+	}
+	return append([]string{one}, many...)
 }
 
 func (s *Server) getTaskAsIs(ctx context.Context, in GetTaskInput) (*mcp.CallToolResult, GetTaskOutput, error) {
