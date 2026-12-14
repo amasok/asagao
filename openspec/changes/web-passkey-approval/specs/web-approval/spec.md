@@ -17,7 +17,7 @@
 - **THEN** 終了コード 2 で終わる
 
 ### Requirement: 手元の Web サーバーの守り
-`asagao web` と TUI の登録のサーバーは、`Host` がちょうど `localhost:<port>` で、一度きりのトークンから替えた Cookie のセッションを持つ要求だけに応える (MUST)。トークンは 60 秒で切れ、一度で使えなくなる。状態を変える要求は `POST` だけで、CSRF のトークン・`Origin` の完全一致・`Content-Type: application/json`・(あれば) `Sec-Fetch-Site: same-origin` をすべて求める。CORS のヘッダーを出さず、画面は同梱のものだけを CSP で許す。
+`asagao web` と TUI の登録のサーバーは、`Host` がちょうど `localhost:<port>` で、一度きりのトークンから替えた Cookie のセッションを持つ要求だけに応える (MUST)。トークンは 60 秒で切れ、一度で使えなくなる。`/api/` の要求は GET も含めて CSRF のトークンと (あれば) `Sec-Fetch-Site: same-origin` を求め、状態を変える要求は `POST` だけで、さらに `Origin` の完全一致・`Content-Type: application/json` を求める。待ち受けは同じポートで `127.0.0.1` と `::1` の両方を取れたときだけ始める (その種類の住所が無いときを除く)。CORS のヘッダーを出さず、画面は同梱のものだけを CSP で許す。
 根拠: Issue #247 (design-web.md 3 章)
 
 #### Scenario: 守りに合わない要求
@@ -25,8 +25,16 @@
 - **THEN** どれも断り、チャレンジを作らない
 
 #### Scenario: トークンの 2 回目
-- **WHEN** 一度使ったトークンか、発行から 60 秒を過ぎたトークンで `GET /?t=` を送る
+- **WHEN** 一度使ったトークンか、発行から 60 秒を過ぎたトークンで `POST /api/session` を送る
 - **THEN** 403 で断り、Cookie を渡さない
+
+#### Scenario: 同じ site のほかのポートのページ
+- **WHEN** `Sec-Fetch-Site: same-site` と正しい Cookie で `GET /api/approvals` か `POST /api/screens` を送る
+- **THEN** 断る
+
+#### Scenario: ::1 を先に取られている
+- **WHEN** 別のプロセスが `[::1]:P` を待ち受けている状態で、OS が `127.0.0.1:P` を選ぶ
+- **THEN** `P` では動かず、別のポートで両方を取り直すか、起動しない
 
 ### Requirement: passkey の本人確認つきで承認する
 web の承認は、選んだ承認の指紋をすべて混ぜた一度きりのチャレンジに対する、このサーバーの origin・RP ID `localhost`・UV つきの assertion が、登録した鍵で確かめられたときだけ行う (MUST)。チャレンジはセッションに結び、2 分で切れ、成否によらず 1 度で使えなくなる。承認の前に、サーバーが持つ before で指紋を作り直し、チャレンジの指紋と違う承認は外し、ほかは承認する。記録の書き手は `user:web` で、署名・送る前の確かめは TUI の承認と同じ。ブラウザから受け取るのは画面の id と assertion だけで、中身を開いていない承認は選べない。
@@ -69,7 +77,7 @@ web の入口の書き手 (`web`) は、本人確認の証を受け取る承認�
 根拠: Issue #247 (design.md 3.1)
 
 #### Scenario: 割り込み
-- **WHEN** 登録の途中で、同じトークンでもう一度 `GET` する
+- **WHEN** 登録の途中で、同じトークンをもう一度使う
 - **THEN** その登録を取り消し、`web-credentials.json` に書かない
 
 #### Scenario: エージェントの入口

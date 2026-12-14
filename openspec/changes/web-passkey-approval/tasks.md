@@ -10,25 +10,25 @@
 - [ ] 1.2 `internal/webauthn` (新、yugao を写す): `Config`・`Credential`・`AssertionInput`・`RegistrationInput`・`Result` (欄は外に出さない)・`VerifyAssertion`・`VerifyRegistration`。層は共通 (標準ライブラリだけ)
 - [ ] 1.3 `internal/approvalkey/webcreds.go` (新、yugao を写す): `NewWebCredentials(dir, key)`・`Load`・`Add`・`Remove`・`RaiseSignCount`、`web-credentials.lock`、HMAC の印 `asagao-web-credentials/v1` (design.md 3.2)。`internal/app/ports.go` (か近い所) に `WebCredentials` のポート、`internal/wire/wire.go` でつなぐ
 - [ ] 1.4 `internal/domain/approval`: `ApprovedBy` に `UserWeb = "user:web"`。`internal/audit/context.go`: `ByWeb = "web"`
-- [ ] 1.5 `internal/app/webapprove.go` (新): `ChallengeInput` (`NewChallenge(origin, account, items)`・`JSON`・`Challenge`、20 件まで、ID の順)・`WebProof`・`NewWebProof(result, input)` (同じチャレンジから 1 度だけ、`RaiseSignCount`)。`internal/app/approvals.go`: `ApproveVerified(ctx, []Shown, *WebProof)` (design.md 2.3 の 1〜4、`Who.By == web`)、`Approve` と同じ内側を使うように分ける (`approveTx` に `approvedBy` を渡す)。`Prepare` は web の ctx でも通す
-- [ ] 1.6 `internal/store/approvals.go`・関所 (`guardRows` と #246 3.1 の「決めていない書き込み」の場所): `Who.By == web` で `approval.Managing` の無い ctx の書き込みを `ErrWebWrite` で断る。`ApproveTx` が `approved_by` に `user:web` を受ける
-- [ ] 1.7 `internal/archtest`: design.md 2.1 の archtest の決まり (`Approve`・`Discard` は tui、`ApproveVerified`・`NewWebProof`・`NewChallenge` は webui、`Prepare` は tui と webui、`webauthn.Verify*` は webui、`audit.ByWeb` は webui と audit と store と app)。webui が無い間は、表に名前だけ入れて今の呼び出しが無いことを確かめる
-- [ ] 1.8 テスト: `webauthn` (design-web.md 9 章の 2 つ目)、`webcreds` (リンク・0644・他人の持ち物・HMAC 違い・消した鍵を `RaiseSignCount` で書き戻さない)、`ApproveVerified` (2 件を承認すると `user:web` で記録・署名が合い送られる、1 件の行を書き換えるとその 1 件だけ外れる、チャレンジ違い・使った proof・items に無い ID を断る、tui の ctx を断る)、`Approve` を web の ctx で断る、web の ctx の書き込みの断り
+- [ ] 1.5 `internal/app/webapprove.go` (新): `ChallengeInput` (`NewChallenge(origin, items)`・`JSON`・`Challenge`、20 件まで、ID の順)・`WebProof`・`NewWebProof(result, input)` (同じチャレンジから 1 度だけ、`WebCredentials.Load` に鍵の id があること、`RaiseSignCount`)。`internal/app/approvals.go`: `ApproveVerified(ctx, []Shown, *WebProof)` (design.md 2.3 の 1〜4、`Who.By == web`)、`Approve` と同じ内側を使うように分ける (`approveTx` に `approvedBy` を渡す)。`Prepare` は web の ctx でも通す
+- [ ] 1.6 `internal/store/outbox.go` の `saveOp` (#246 の `ErrApprovalUndecided` の隣)・`guardRows`: `Who.By == web` で `approval.Managing` の無い ctx の書き込みを `ErrWebWrite` で断る (封の時間切れは通す、design.md 2.1)。`internal/store/approvals.go` の `ApproveTx` が `approved_by` に `user:web` を受ける。`internal/app/remote.go` の `approvalFree(ctx)` が `Who.By == web` も断る
+- [ ] 1.7 `internal/archtest`: design.md 2.1 の archtest の決まり (`Approve`・`Discard` は tui、`ApproveVerified`・`NewWebProof`・`NewChallenge` は webui、`Prepare` は tui と webui、`webauthn.Verify*` は webui、`audit.ByWeb` は webui と audit と store と app、webui が参照してよい app の口の絞り込み (design.md 2.1 の 3)、`approval.Managing` を付けるのは `internal/app/approvals.go` だけ)。webui が無い間は、表に名前だけ入れて今の呼び出しが無いことを確かめる
+- [ ] 1.8 テスト: `webauthn` (design-web.md 9 章の 2 つ目)、`webcreds` (リンク・0644・他人の持ち物・HMAC 違い・消した鍵を `RaiseSignCount` で書き戻さない)、`ApproveVerified` (2 件を承認すると `user:web` で記録・署名が合い送られる、1 件の行を書き換えるとその 1 件だけ外れる、チャレンジ違い・使った proof・items に無い ID を断る、tui の ctx を断る、ファイルから消した鍵の `Result` を断る)、`Approve` を web の ctx で断る、web の ctx の書き込み (タスクの書き込み・`Discard`・直に書く道) の断り、web の ctx の `Prepare`・`List` (封の時間切れを含む) は断られない
 
 ## 2. TUI の passkey の登録
 
 - [ ] 2.1 `internal/app`: `WebRegistrar` のポート (`Start(ctx) (Registration, error)`、`Registration` は URL・受け付けた鍵・取り消しの合図・`Close`)
-- [ ] 2.2 `internal/webui/guard.go` (新、yugao を写す): `gate` (`Host`・トークン → Cookie のセッション・`POST` の CSRF・`Origin`・`Content-Type`・`Sec-Fetch-Site`・CSP とヘッダー)、トークンを受けた後の同梱のページで移る (design-web.md 3 章)。`listenLoopback`
+- [ ] 2.2 `internal/webui/guard.go` (新、yugao を写す): `gate` (`Host`・`/api/` の GET も含む CSRF と `Sec-Fetch-Site`・`POST` の `Origin`・`Content-Type`・CSP とヘッダー)。トークンとセッションの持ち主もここ (`issueToken(path)`・つなぎのページと `POST /api/session`: 有効なセッションがあれば結ぶ・無ければ作る、トークン 60 秒・パスに結ぶ・未使用 16、セッション 16 を最後に使った順で捨てる、design-web.md 3 章)。`listenLoopback` (同じポートで `127.0.0.1` と `::1` の両方を取れたときだけ。`EADDRINUSE` は 5 回までやり直す)
 - [ ] 2.3 `internal/webui/register.go` (新、yugao を写す): `Registrar` (`app.WebRegistrar` を満たす)・`postBegin`・`postCreate`・`postProof`・割り込みの取り消し。`assets/register.html`・`register.js` (`navigator.webdriver`)
 - [ ] 2.4 `internal/browser`: `OpenLoopback(url)` (`http://localhost:<port>/` で始まる URL だけ)
 - [ ] 2.5 `internal/tui`: outbox の画面 (`write.go` の `overlayOutbox`) の承認待ちの段の `P`、passkey の画面 (`webkeys.go` 新: 一覧・`a`・`x`・登録の途中と `y`/`n`、design-web.md 5 章)。`tui.Deps` に `WebRegistrar`・`WebCredentials`。`internal/cli/tui.go` で `wire` から渡す。登録の前に `approvalkey.New` で `approval.key` を用意する
-- [ ] 2.6 テスト: 登録 (偽の認証器で create → get、保存は `y` のときだけ)、割り込み (トークンの 2 回目・Cookie なし・2 つ目の登録) で取り消し、`n` で捨てる、無効のときの文
+- [ ] 2.6 テスト: `gate` (design-web.md 9 章の 1 つ目、`[::1]:P` を先に取られた場合を含む)、登録 (偽の認証器で create → get、保存は `y` のときだけ)、割り込み (トークンの 2 回目・Cookie なし・2 つ目の登録) で取り消し、`n` で捨てる、無効のときの文
 
 ## 3. `asagao web` と承認
 
-- [ ] 3.1 `internal/webui/server.go` (新): `Options` (`Approvals`・`WebCredentials`・`Push`・`Lang`・時計・乱数)・`Start`・トークン (60 秒・パスに結ぶ・未使用 16)・セッション (16)・`IssueURL(path)`・15 分で止まる (`touch`)・スキーマの版を見て止まる
-- [ ] 3.2 `internal/webui/screens.go` (新): `GET /api/approvals`・`GET /api/approvals/<id>` (`Prepare`・画面 id に結ぶ 4 つ、design.md 2.2)、見えない文字の形 (`internal/ui/format` に移した TUI の関数)
-- [ ] 3.3 `internal/webui/approve.go` (新): `postBegin`・`postFinish`・`postCancel`・`getResults` (design.md 2.3、design-web.md 6 章)。承認の後の push はサーバーの ctx で、TUI の承認の後と同じ app の口を使う。audit に 1 行 (design.md 2.3 の記録)
+- [ ] 3.1 `internal/webui/server.go` (新): `Options` (`Approvals`・`WebCredentials`・`Push`・`Lang`・時計・乱数)・`Start`・`IssueURL(path)` (2.2 の `issueToken` を使う)・15 分で止まる (`touch`。一覧の取り直しは数えない)・スキーマの版を見て止まる
+- [ ] 3.2 `internal/webui/screens.go` (新): `GET /api/approvals`・`POST /api/screens` (`Prepare`・画面 id に結ぶ 4 つ・`webScreenDigest`、1 秒に 2 回まで、design.md 2.2)、見えない文字の形 (#246 段 2b で TUI の中身の画面 (`internal/tui/approval.go`) に置いた `⟨U+…⟩` の形にする関数を `internal/ui/format` に移して使う)
+- [ ] 3.3 `internal/webui/approve.go` (新): `postBegin`・`postFinish`・`postCancel`・`getResults` (design.md 2.3、design-web.md 6 章)。begin の読み直しは 1 件ずつ・30 秒まで。結果は begin したセッションだけ。承認の後の push はサーバーの ctx で、#246 段 2b の TUI が承認の後に呼ぶのと同じ app の push の口を使う。audit に 1 行 (design.md 2.3 の記録。書き込みの記録の今の書き方 (`internal/audit` の `Record`) に `tool: approve` の行を足す)
 - [ ] 3.4 `internal/webui/assets/` (新): `index.html`・`app.js`・`app.css` (一覧・中身・`<dialog>`、`textContent` だけ)
 - [ ] 3.5 `internal/cli/web.go` (新): `web [--print-url]` と隠しの `--serve`。起動の条件 (design.md 1 章の 1〜4、終了コード 2)、`startAudit` を通さない。`internal/wire`: `OpenWeb` (webui の `Options` を組む)
 - [ ] 3.6 テスト: 受け入れ条件 1・2・3・4 (design-web.md 9 章の 1〜3 つ目)。開いていない承認の begin を断る、TUI が先に承認したものが外れる、本文 64 KiB 超を断る、15 分で止まる (時計を差し替える)

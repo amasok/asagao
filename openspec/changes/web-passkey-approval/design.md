@@ -19,7 +19,7 @@ http://localhost:53122/a/apv_k3m9x2b7q4h8d1w6c5ra?t=Zk3…
   3. `approval.key` が #246 の確かめ (6.4: リンク・持ち主・0600・32 バイト) を通る。web は鍵を作らない (登録のとき TUI が作る、3.1)。
   4. unix である (Windows は断る。proposal の「やらないこと」)。
 - 動かせる `asagao web` は利用者に 1 つ (`web.lock`、design-web.md 4.1)。動いているときの `asagao web` は新しく待ち受けず、`web open` と同じく動いている方の `/` を開いて終了コード 0。TUI とは同時に動いてよい (送りは #246 の push の flock で 1 つずつ)。
-- 止まるとき: `ctrl+c`、15 分のあいだ `POST`・画面の `GET`・ソケットのトークンの発行が無いとき、store のスキーマの版が変わったとき。止まると、メモリの画面・チャレンジ・トークン・Cookie のセッションをすべて捨て、ソケットを消す。
+- 止まるとき: `ctrl+c`、15 分のあいだ `POST`・ページの `GET`・ソケットのトークンの発行が無いとき (一覧の 5 秒ごとの取り直しは数えない)、store のスキーマの版が変わったとき。止まると、メモリの画面・チャレンジ・トークン・Cookie のセッションをすべて捨て、ソケットを消す。
 - エージェントも `asagao web` を起動できる。それでも本人確認 (3 章) が無ければ何も承認できないので、起動は守りにしない (yugao と同じ)。
 
 置き場所: コマンドは `internal/cli/web.go` (`tui` コマンドと同じく、`startAudit` の書き手・方針の決めを通さない)。サーバーは新しい入口 `internal/webui`。ソケット・ロック・裏での起動は新しいアダプター `internal/webctl` (design-web.md 4 章)。
@@ -39,14 +39,18 @@ http://localhost:53122/a/apv_k3m9x2b7q4h8d1w6c5ra?t=Zk3…
 
 - `Approve` は今のまま `Who.By == tui` だけ (web の ctx で呼べば `ErrApprovalNotHuman`)。`ApproveVerified` は `Who.By == web` でなければ `ErrWebOnly`。2 つは同じ内側 (`approveTx`: 封・状態・Shown の before で指紋を作り直して比べる・写し・署名) を使い、違うのは入口の確かめと `approved_by` だけ。指紋 (#246 6.1) と署名の文 (6.2) には入口の違いを持ち込まない (署名の文の `approved_by` に `user:web` が入るだけ)。
 - **archtest**: `Approvals.Approve`・`Discard` は `internal/tui` だけ (#246 のまま)。`ApproveVerified`・`NewWebProof`・`NewChallenge` は `internal/webui` だけ。`Prepare` は tui と webui。`webauthn.VerifyAssertion`・`VerifyRegistration` は webui だけ。`audit.Who{By: "web"}` を作ってよいのは webui だけ (`"web"` の文字列の定数 `audit.ByWeb` を参照できるパッケージを固定する)。`internal/mcpserver`・`internal/cli` (web.go を含む) は `webui` の承認の口を参照しない。
-- **store の関所**: #246 3.3 の `guardRows` と 3.1 の「決めていない書き込み」に 1 つ足す: `Who.By == web` の ctx が、`approval.Managing` の印 (`Approvals` の道だけが付ける) なしに outbox・キャッシュ・手元のデータを変えようとしたら `ErrWebWrite` で断る。web の入口が誤って書き込みの道を呼んでも、承認の外では何も変わらない。
+- **web の書き手の守りは 3 重**:
+  1. store: #246 3.3 の `guardRows` と 3.1 の「決めていない書き込み」(`saveOp` の `ErrApprovalUndecided` の場所) に 1 つ足す: `Who.By == web` の ctx が、`approval.Managing` の印 (`Approvals` の道だけが付ける) なしに outbox・キャッシュ・手元のデータを変えようとしたら `ErrWebWrite` で断る。通すのは、`approvals` の表だけを変える封の時間切れ (#246 3.3 の `ListApprovals` の 10 分) と、`Prepare` の読み (キャッシュを書かない。書くなら `Managing` の印の中)。
+  2. app: #246 3.5 の直に書く道の関所 `approvalFree(ctx)` が、`Queue` の ctx に加えて `Who.By == web` の ctx も `ErrWebWrite` で断る。
+  3. archtest: `internal/webui` が参照してよい app の口を `Approvals.List`・`Show`・`Prepare`・`ApproveVerified`・`NewWebProof`・`NewChallenge`・`WebCredentials`・承認の後の push の口・`WebRegistrar` に絞る。ctx に `approval.Managing` を付けてよいのは `internal/app` の `approvals.go` だけ。
 - web から push は動かす (2.3)。push は今どおり `audit.IsInternal` の ctx で、web の書き手を持たない。
 
 ### 2.2 承認の画面を作り、結ぶ
 
-- web は承認の中身を #246 の `Approvals.Prepare(ctx, id)` で作る (Asana から before を読み直し、指紋を作る)。作った `readmodel.ApprovalScreen` と、その before (`Shown` の材料) はサーバーのメモリに置き、乱数の画面 id (16 バイト) を付ける。画面 id に結ぶのは (1) 承認の ID (2) 指紋 (3) ブラウザに渡した JSON 全体の SHA-256 (4) 承認の状態。ブラウザに渡すのは画面 id と中身と指紋の先頭 12 桁だけ。
+- web は承認の中身を #246 の `Approvals.Prepare(ctx, id)` で作る (Asana から before を読み直し、指紋を作る)。作った `readmodel.ApprovalScreen` と、その before (`Shown` の材料) はサーバーのメモリに置き、乱数の画面 id (16 バイト) を付ける。画面 id に結ぶのは (1) 承認の ID (2) 指紋 (3) 見せた中身の正規の形の SHA-256 (4) 承認の状態。ブラウザに渡すのは画面 id と中身と指紋の先頭 12 桁だけ。
+  - (3) の正規の形 `webScreenDigest(screen)`: 承認の ID・指紋・行ごとの種類と対象 (名前と gid)・欄ごとの表示の before と after・本文・リンク・添付の場所と大きさと SHA-256・書き手を、決まった順の JSON にしたもの。**読んだ時刻と、どこから読んだかの印 (`Asana を読めませんでした` など) は入れない** (begin で読み直すたびに変わるため)。#246 の `readmodel.ApprovalScreen` からこの形を作る関数を `internal/webui/screens.go` に置き、テストで欄を固定する。
 - 画面は Cookie のセッションに属する (ほかのセッションの画面 id は使えない)。1 セッション 20 画面まで、古いものから捨てる。
-- **中身を開いた画面だけ承認できる**: 承認の begin で受け取るのは画面 id の集合だけ。中身の `GET /api/approvals/<id>` で作っていない承認は選べない (一覧の行から直に承認させない。見ていない中身に署名させないため)。
+- **中身を開いた画面だけ承認できる**: 承認の begin で受け取るのは画面 id の集合だけ。中身の `POST /api/screens` で作っていない承認は選べない (一覧の行から直に承認させない。見ていない中身に署名させないため)。
 
 ### 2.3 選んでまとめて承認する
 
@@ -64,7 +68,7 @@ http://localhost:53122/a/apv_k3m9x2b7q4h8d1w6c5ra?t=Zk3…
  ◀──── 承認ごとの結果 (GET /api/results/<begin id> で取り直せる)
 ```
 
-- **チャレンジの元** `ChallengeInput`: JSON の配列 `["asagao-web-approval/v1", <乱数 32 バイトの base64url>, <origin>, <account>, [[<承認の ID>, <指紋 64 桁>], …]]` (承認の ID の順)。チャレンジはその SHA-256。origin を入れて、ほかの起動のチャレンジと混ざらないようにする。`account` は #246 6.1 の Asana の自分の gid。
+- **チャレンジの元** `ChallengeInput`: JSON の配列 `["asagao-web-approval/v1", <乱数 32 バイトの base64url>, <origin>, [[<承認の ID>, <指紋 64 桁>], …]]` (承認の ID の順)。チャレンジはその SHA-256。origin を入れて、ほかの起動のチャレンジと混ざらないようにする。account は入れない (指紋が承認ごとの account を既に含む、#246 6.1)。
 - 1 回で選べるのは 20 件まで。同じ承認は 1 回だけ。GitHub の行を含む承認は、#246 の段 4 までは `ErrApprovalGitHubLater` (TUI と同じ) として外す。
 - **ApproveVerified の確かめ** (どれかが合わなければ、その承認を承認しない):
   1. `proof` の `ChallengeInput` の SHA-256 が、確かめた assertion のチャレンジと同じ。
@@ -110,7 +114,7 @@ TUI の outbox の画面 (`!`) の「承認待ち」の段で `P` を押すと p
 3. authenticatorData の rpIdHash が `SHA-256("localhost")`、UP と UV が立つ。
 4. 鍵の id が、**確かめのときにファイルから読み直した**鍵のどれかで、その公開鍵で署名が合う。
 5. sign count: 保存した値より大きいか、両方 0。それ以外は断り「鍵が写された疑い」を出す。大きければ保存し直す。
-6. `NewWebProof` は同じチャレンジから 2 度作れない (メモリの使用済みの集合。サーバーが止まればチャレンジも消える)。
+6. `NewWebProof` は同じチャレンジから 2 度作れない (メモリの使用済みの集合。サーバーが止まればチャレンジも消える)。`NewWebProof` も `WebCredentials.Load` を読み直し、`Result` の鍵の id があることを確かめる (webui の確かめに頼り切らない)。
 
 ## 4. 守りの考え方 (詳しくは design-web.md 3 章)
 
@@ -152,5 +156,6 @@ tasks.md のとおり 4 段: (1) 土台 (設定・`webauthn`・`webcreds`・`App
 - **同じ OS ユーザーのサンドボックスの外のプロセス**は、`config.toml`・`web-credentials.json`・`approval.key`・ストアを書けるので、自分の鍵を登録したことにできる (#246 design-send.md 4 章の 1 と同じ)。Docker Sandboxes のエージェントは `$XDG_CONFIG_HOME` を書けず、ホストのループバックにもソケットにも届かない前提。
 - **ブラウザを自動で操作できるエージェント**は、登録のときに仮想の認証器を差し込める。OS の Touch ID の画面が出ないことを TUI の問いで利用者に確かめ、docs で「登録の間は自動操作の拡張と remote debugging を止める」と書く。登録の後の承認は、登録した鍵の秘密鍵が要るので通らない。
 - エージェントは `web open` で承認の画面を利用者のブラウザに開ける。中身は asagao が作った本物で、指を置かなければ通らない。docs に「自分で始めていない Touch ID の画面に触れない」と書く。
-- `open <URL>` の引数のトークンは、同じ OS ユーザーなら `ps` で見える (一度きり・60 秒。トークンは守りの根ではない)。
+- `open <URL>` の引数のトークンは、`ps` で見える (macOS と hidepid の無い Linux では、ほかの OS ユーザーにも)。先に使われると中身を読まれ、利用者には 403 が出る (一度きり・60 秒・パスに結ぶ)。承認には UV が要るので、トークンは守りの根ではない。
+- **ダッシュボードのサーバーが `web open` を呼ぶ形**は、そのサーバーがホストの同じ OS ユーザーで動くので、1 つ目の項目と同じく守りの外。エージェントが書き換えられるダッシュボードは `web_path` を表示に使うだけにし、利用者が `asagao web open <id>` で開く (design-web.md 4.4。docs に書く)。
 - Safari の `http://localhost` での WebAuthn は実装のときに確かめ、docs に書く。

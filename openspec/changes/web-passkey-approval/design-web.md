@@ -16,7 +16,7 @@ design.md の続き。
 ```
 
 - 中身は `Approvals.List` (#246 design-read.md 2 章の既定の状態、Asana を読まない)。並びは古い順。`sending` は出すが選べない。`done`・`discarded` は出さない。
-- チェックボックスは、そのセッションで中身 (2 章) を開いた承認だけ有効になる (`[-]` は未だ)。サーバーも begin で同じことを確かめる (design.md 2.2)。
+- チェックボックスは、そのセッションで中身 (2 章、`POST /api/screens`) を開いた承認だけ有効になる (`[-]` は未だ)。サーバーも begin で同じことを確かめる (design.md 2.2)。
 - 一覧は 5 秒ごとに取り直す (`GET /api/approvals`)。TUI が承認・捨てたものは消える。
 
 ## 2. 中身 (`GET /a/<approval_id>`)
@@ -60,16 +60,17 @@ design.md の続き。
 | 脅威 | 守り |
 |---|---|
 | ほかのマシン・コンテナから届く | `127.0.0.1` と `::1` だけで待つ (port は 0 で OS に選ばせる)。待つ先を変える設定は作らない |
+| 同じポートの片方の住所を別のプロセスに取られる (`http://localhost:P` が偽のページにつながり、同じ origin で assertion を取られる) | `listenLoopback` は **同じポートで `127.0.0.1` と `::1` の両方を取れたときだけ**動く。`::1` が `EADDRINUSE` なら両方を閉じて新しいポートでやり直す (5 回まで、だめなら起動しない)。片方だけで動くのは、その種類の住所が無いとき (`EADDRNOTAVAIL`・`EAFNOSUPPORT`) だけ。登録のサーバーも同じ |
 | DNS rebinding | `Host` がちょうど `localhost:<port>` でなければ 421 (`127.0.0.1:<port>` も断る。RP ID が `localhost` のため入口を 1 つにする) |
-| ほかのプロセス・ユーザーが中身を読む | 一度きりのトークン (32 バイト、60 秒) を `GET <path>?t=` で確かめ、新しいセッションの Cookie `asagao_<port>` (`HttpOnly`・`SameSite=Strict`・`Path=/`、32 バイトの乱数) に替える。比べは `subtle.ConstantTimeCompare`。使ったトークン・期限切れ・知らないトークンは 403 (Cookie があっても)。Cookie の無い要求は 403 |
-| 別の site から移ってきた直後に Cookie が付かない | トークンを受けた応答は 303 でなく、同梱の小さなページ (200) を返し、ページの JS が `location.replace(<path>)` で同じ origin から移る (`SameSite=Strict` の Cookie は、ほかの site から始まったリダイレクトでは付かないため。`127.0.0.1:3000` のダッシュボードから移るとき)。移る先は `/` か `/a/<ID の形>` だけ |
-| ほかのサイトのページから呼ぶ (CSRF) | 状態を変える要求は `POST` だけで、(1) Cookie のセッション (2) ページに埋めた CSRF のトークン (セッションごと) を `X-Asagao-CSRF` で (3) `Origin` がちょうど `http://localhost:<port>` (4) `Content-Type: application/json` (5) `Sec-Fetch-Site` があれば `same-origin`、のすべてを求める。CORS のヘッダーは出さない。`GET` は状態を変えない |
+| ほかのプロセス・ユーザーが中身を読む | 一度きりのトークン (32 バイト、60 秒、発行したパスにだけ効く) で Cookie `asagao_<port>` (`HttpOnly`・`SameSite=Strict`・`Path=/`、32 バイトの乱数のセッション) を得る (次の行)。比べは `subtle.ConstantTimeCompare`。使ったトークン・期限切れ・知らないトークン・別のパスのトークンは 403。Cookie の無い要求は 403。Cookie はポートで分かれないので、localhost のほかのポートのサーバー (ダッシュボードを含む) にも送られる。セッションを取られても承認には UV が要る (design.md 4 章) |
+| トークンの使い方 (ほかのタブを壊さない・ほかの site から移ってきても Cookie が付く) | `GET <path>?t=` はトークンを使わず、同梱のつなぎのページ (200) だけを返す。ページの JS がトークンを同じ origin の `POST /api/session` (`Origin`・`Content-Type`・`Sec-Fetch-Site` は下の CSRF の行と同じ。CSRF のトークンと Cookie は求めない) で使う。この要求は同じ origin から始まるので、`SameSite=Strict` の今の Cookie が付く。**有効なセッションがあればそれに結び (Cookie を替えない)、無いときだけ新しいセッションを作る**。そのあと `location.replace(<path>)` で移る (履歴・Referer にトークンを残さない)。移る先は `/` か `/a/<ID の形>` だけ。セッションは 16 まで、最後に使った時刻の古いものから捨てる |
+| ほかのサイトのページから呼ぶ (CSRF) | `localhost` のほかのポートのページ (ダッシュボード) は same-site なので、`SameSite=Strict` の Cookie が `<img>`・`fetch` にも付く。そこで `/api/` の要求は **GET も含めて** (1) Cookie のセッション (2) ページに埋めた CSRF のトークン (セッションごと) を `X-Asagao-CSRF` で (3) `Sec-Fetch-Site` があれば `same-origin` を求め、状態を変える要求 (画面を作るのも含む) は `POST` だけで、さらに (4) `Origin` がちょうど `http://localhost:<port>` (5) `Content-Type: application/json` を求める。CORS のヘッダーは出さない。ページ (`/`・`/a/<id>`) の `GET` は状態を変えない |
 | 中身に入れた文字でページを乗っ取る (XSS) | JSON で受け取り `textContent` だけで描く (`innerHTML` を使わない、Markdown を描かない)。`Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`。`X-Content-Type-Options: nosniff`・`Referrer-Policy: no-referrer`・`Cache-Control: no-store`・`Cross-Origin-Opener-Policy: same-origin`・`X-Frame-Options: DENY` |
 | 外の資源 | HTML・JS・CSS は `go:embed` で同梱。外の URL を読まない。`eval`・`Function` を使わない |
 | 別の port の手元のアプリが passkey を使わせる | clientDataJSON の origin をちょうど比べる。チャレンジはこのサーバーが begin のセッションに作ったものだけ (design.md 4 章) |
 | 承認を取り違えさせる | begin は画面 id だけを受け取り、指紋・中身・before・書き手を受け取る欄を持たない。未知の JSON のキーは 400 |
-| 要求を大きくして止める | 本文は 64 KiB まで。同時の承認 (begin〜finish) はサーバーに 1 つ。`Prepare` (Asana を読む) は 1 秒に 2 回まで。セッションは 16、トークンは未使用 16 まで (古いものから捨てる) |
-| 放っておいたサーバー | 15 分なにもなければ止まり、すべて捨てる |
+| 要求を大きくして止める | 本文は 64 KiB まで。同時の承認 (begin〜finish) はサーバーに 1 つ。画面を作る `POST /api/screens` (Asana を読む) は 1 秒に 2 回まで。begin の中の読み直しはこの上限の外で、1 件ずつ順に読み、begin 全体で 30 秒まで (超えた分は「時間内に読めませんでした」で外す)。トークンは未使用 16 まで (古いものから捨てる) |
+| 放っておいたサーバー | 15 分なにもなければ止まり、すべて捨てる。一覧の 5 秒ごとの取り直しは「なにか」に数えない |
 | 登録のサーバーへの割り込み | トークンの 2 回目・Cookie の無い要求・CSRF や Origin や Host の合わない要求・2 つ目の登録のどれかで、その登録を取り消す (design.md 3.1 の 4) |
 
 出す文字列はすべて termsafe を通した `readmodel` の値。
@@ -94,14 +95,19 @@ design.md の続き。
 
 1. 起動の条件 (design.md 1 章の 1〜4) を確かめる。欠ければ終了コード 2。
 2. `web.lock` を試す。取れない (動いている) → ソケットに URL を頼む。
-3. 動いていない → 自分自身 (`os.Executable()`) を `asagao web --serve` (隠しフラグ: ブラウザを開かず、端末を持たない) として、新しいセッション (`Setsid`)・標準入出力は `/dev/null` で裏で起動し、ソケットが応えるまで 5 秒待ってから URL を頼む。起動の失敗は子の終了コードと 1 行で出す。
+3. 動いていない → 自分自身 (`os.Executable()`) を `asagao web --serve` (隠しフラグ: ブラウザを開かず、端末を持たない) として、新しいセッション (`Setsid`)・標準入出力は `/dev/null` で裏で起動し、ソケットが応えるまで 5 秒待ってから URL を頼む。`web open` が同時に 2 つ走って子がロックを取れずに終わったときも、ソケットが応えれば成功とする (子の終了コードでは決めない)。5 秒たっても応えなければ失敗を 1 行で出す。子は呼んだ側の環境 (`XDG_CONFIG_HOME` など) を受け継ぐ。
 4. `--print-url` なら URL を標準出力に 1 行だけ出して終わる。無ければ `browser.OpenLoopback(url)` (`http://localhost:<port>/` で始まる URL だけ開く。今の `browser.Open` は変えない) で開く。開けなければ「`asagao web open --print-url` で URL を出して開いてください」。
 - 裏での起動は `internal/webctl` の `Spawn` だけが `os/exec` を使う (archtest の許しに足す)。
 - ブラウザを開く処理と自分自身の起動は差し替えられる変数にし、テストで URL を受け取る (受け入れ条件)。
 
 ### 4.4 ダッシュボードから
 
-同じホストのダッシュボードは、`approval list --json` の `web_path` を表示に使い、押されたらサーバー側で `asagao web open --print-url <id>` を呼んで、出た URL へ同じタブのまま移る。ダッシュボードは assertion にも中身にも触れない。
+ダッシュボードの置き場所で 2 つに分ける (docs/web.md に書く)。
+
+- **エージェントが書き換えられるダッシュボード** (サンドボックスの中のコード): `web_path` を表示に使うだけ。利用者が端末で `asagao web open <id>` を動かす。ダッシュボードのサーバーに `web open` を呼ばせない (呼べるなら、それはサンドボックスの外の同じ OS ユーザーのプロセスで、design.md 8 章の守りの外になる)。
+- **エージェントが書けないダッシュボード** (ホストで動き、コードを利用者が持つ): ボタンが押されたらサーバー側で `asagao web open --print-url <id>` を呼び、出た URL へ同じタブのまま移る。
+
+どちらでも、ダッシュボードは assertion にも中身にも触れない。ダッシュボードのページが同じタブで移った先は asagao の同梱のページで、ダッシュボードの JS は届かない (別の origin)。
 
 ## 5. TUI の passkey の画面 (`!` → 承認待ちの段 → `P`)
 
@@ -132,13 +138,14 @@ design.md の続き。
 
 | 道 | 中身 |
 |---|---|
-| `GET /`・`GET /a/<id>` (`?t=`) | ページ (同梱)。トークンは 3 章 |
+| `GET /`・`GET /a/<id>` (`?t=` ならつなぎのページ) | ページ (同梱)。トークンは 3 章 |
+| `POST /api/session` `{"token":"…"}` | トークンを使ってセッションに結ぶ (3 章) |
 | `GET /api/approvals` | 一覧 (1 章) |
-| `GET /api/approvals/<id>` | 中身を作る (`Prepare`)。画面 id と中身と指紋 12 桁 |
+| `POST /api/screens` `{"approval":"apv_…"}` | 中身を作る (`Prepare`)。画面 id と中身と指紋 12 桁 |
 | `POST /api/approve/begin` `{"screens":["…"]}` | design.md 2.3 の 1〜2。チャレンジ・`allowCredentials`・承認するもの・外したもの・begin の id |
 | `POST /api/approve/finish` `{"begin":"…","id":"…","clientDataJSON":"…","authenticatorData":"…","signature":"…"}` (base64url) | 3〜5。受け付けたら 202、結果は次で |
 | `POST /api/approve/cancel` `{"begin":"…"}` | チャレンジを捨てる |
-| `GET /api/results/<begin id>` | 承認ごとの結果 |
+| `GET /api/results/<begin id>` | 承認ごとの結果 (begin したセッションからだけ) |
 | 登録のサーバー: `POST /api/register/begin`・`/create`・`/proof` | design.md 3.1 |
 
 ## 7. 設定
@@ -156,7 +163,7 @@ docs/web.md (新、英語版 docs/en/web.md も): 有効にする・登録する
 
 ## 9. テスト (主なもの)
 
-- `internal/webui` (httptest): Cookie なし・CSRF 違い・`Origin` 違い・`Host` 違い (`127.0.0.1:<port>` を含む)・`Content-Type` 違い・`Sec-Fetch-Site: same-site` を断る。トークンの 2 回目・60 秒後・別のパスのトークンを断る。CORS のヘッダーを出さない。CSP。
+- `internal/webui` (httptest): Cookie なし・CSRF 違い・`Origin` 違い・`Host` 違い (`127.0.0.1:<port>` を含む)・`Content-Type` 違い・`Sec-Fetch-Site: same-site` を断る (`GET /api/approvals` も)。トークンの 2 回目・60 秒後・別のパスのトークンを断る。有効なセッションでトークンを使うと Cookie が替わらず、前のタブの CSRF のトークンが使える。CORS のヘッダーを出さない。CSP。`[::1]:P` を先に取られていたら `P` で動かない (別のポートか、起動しない)。
 - `internal/webauthn`: UV の無い・別の origin・別の rpId・使い終わったチャレンジ・別のセッションのチャレンジ・sign count が下がる、を断る (テスト用の ES256 の認証器を作る)。
 - 承認: 2 件を 1 回の assertion で承認すると 2 件とも `approved_by = 'user:web'`・署名が合い、偽 Asana に送られる。begin の後に 1 件の行を書き換えると、その 1 件だけ外れる。開いていない承認を begin に入れると断る。TUI が先に承認したものは外れる。`Approve` を web の ctx で・`ApproveVerified` を tui の ctx で呼ぶと断る。web の ctx で書き込みの道を呼ぶと `ErrWebWrite`。
 - `webctl`: ソケット 0600・フォルダ 0700・リンクのフォルダを断る・別の uid を断る。`web open` は動いていれば起動しない (起動の関数を差し替えて呼ばれないこと)、開く URL のポートとパスが動いている web のもので、トークンが一度で使えない。トークンがフォルダのファイルに残らない。`--print-url` は 1 行だけ出し、ブラウザを開かず、止まっていれば起動してから出す。
