@@ -29,6 +29,9 @@ type FilterSpec struct {
 	// Field is a custom field filter: "name=value" (an option name or the value as text),
 	// or "name" for any value. The name may also be the field's gid.
 	Field string
+	// NamesLater leaves Tag and Field unchecked against the cache: a search in Asana may
+	// bring the tasks that have them, so the caller checks them after it (Issue #237).
+	NamesLater bool
 }
 
 // ParseTaskType turns the kind of task a list asks for (#166: "milestone", "approval" or

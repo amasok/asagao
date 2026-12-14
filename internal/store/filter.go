@@ -42,12 +42,13 @@ func (s *Store) BuildFilter(ctx context.Context, spec FilterSpec, now time.Time)
 	if spec.ModifiedWithinDays < 0 {
 		return f, &FilterError{Field: "modified_within_days", Err: readmodel.ErrNegative}
 	}
-	if spec.Tag != "" {
+	if spec.Tag != "" && !spec.NamesLater {
 		if err := s.checkFilterTag(ctx, spec.Tag); err != nil {
 			return f, &FilterError{Field: "tag", Err: err}
 		}
 	}
 	switch {
+	case f.Field != "" && spec.NamesLater:
 	case f.Field != "":
 		if err := s.checkFilterField(ctx, f.Field); err != nil {
 			return f, &FilterError{Field: "field", Err: err}

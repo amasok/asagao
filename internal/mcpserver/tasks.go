@@ -161,9 +161,19 @@ func (s *Server) searchTasksAsIs(ctx context.Context, in SearchInput) (*mcp.Call
 	if err != nil {
 		return nil, SearchOutput{}, err
 	}
-	list, err := s.filter(ctx, in.TaskFilterInput, where, "any", nil)
+	// with remote, a tag or field the cache lacks may come with the tasks Asana finds: it is
+	// checked after the search, when nothing was found (#237)
+	remote := in.Remote && where.Has(idgid.PlaceAsana)
+	list, err := s.filterNames(ctx, in.TaskFilterInput, where, "any", nil, remote)
 	if err != nil {
 		return nil, SearchOutput{}, err
+	}
+	checkNames := func() error {
+		if !remote {
+			return nil
+		}
+		_, err := s.filter(ctx, in.TaskFilterInput, where, "any", nil)
+		return err
 	}
 	list.Filter.Query = in.Query
 	f := list.Filter
@@ -173,6 +183,9 @@ func (s *Server) searchTasksAsIs(ctx context.Context, in SearchInput) (*mcp.Call
 		note, _ = s.openProject(ctx, f.ProjectGID)
 	}
 	if !in.Remote || local || !where.Has(idgid.PlaceAsana) { // remote searches Asana only
+		if err := checkNames(); err != nil {
+			return nil, SearchOutput{}, err
+		}
 		lr, err := s.query().ListTasksNoted(ctx, list)
 		if f.ProjectGID == "" && where.Has(idgid.PlaceAsana) {
 			note = s.unfetchedNote(ctx)
@@ -193,6 +206,11 @@ func (s *Server) searchTasksAsIs(ctx context.Context, in SearchInput) (*mcp.Call
 		res.Tasks, unapplied = append(res.Tasks, lr.Tasks...), lr.Unapplied
 		if f.Limit > 0 && len(res.Tasks) > f.Limit {
 			res.Tasks = res.Tasks[:f.Limit]
+		}
+	}
+	if len(res.Tasks) == 0 {
+		if err := checkNames(); err != nil { // the cache, with what Asana found, lacks it still
+			return nil, SearchOutput{}, err
 		}
 	}
 	out := SearchOutput{Tasks: res.Tasks, Count: len(res.Tasks), RemoteFound: res.Found}
@@ -250,8 +268,15 @@ func (f finder) FindTags(ctx context.Context, q string) (int, error) {
 // filter builds the filter of a list or a search that reads where (app.BuildFilterWhere:
 // a local-only project's name lists its tasks).
 func (s *Server) filter(ctx context.Context, in TaskFilterInput, where app.Where, defaultAssignee string, defaultCompleted *bool) (app.TaskList, error) {
+	return s.filterNames(ctx, in, where, defaultAssignee, defaultCompleted, false)
+}
+
+// filterNames is filter; namesLater leaves the tag and the field unchecked against the
+// cache (readmodel.FilterSpec.NamesLater).
+func (s *Server) filterNames(ctx context.Context, in TaskFilterInput, where app.Where, defaultAssignee string, defaultCompleted *bool, namesLater bool) (app.TaskList, error) {
 	return s.query().BuildFilterWhere(ctx, readmodel.FilterSpec{
-		Assignee: in.Assignee, DefaultAssignee: defaultAssignee,
+		NamesLater: namesLater,
+		Assignee:   in.Assignee, DefaultAssignee: defaultAssignee,
 		Project: in.Project, Section: in.Section, Tag: in.Tag, Field: in.Field,
 		DueBefore: in.DueBefore, DueAfter: in.DueAfter,
 		Completion: in.Completion, DefaultCompleted: defaultCompleted,

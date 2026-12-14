@@ -50,7 +50,7 @@ func (s *Store) checkFilterName(ctx context.Context, query, arg string, fold boo
 		if err := rows.Scan(&g, &n); err != nil {
 			return err
 		}
-		if g == arg || n == arg || fold && strings.EqualFold(n, arg) {
+		if g == arg || n == arg || fold && asciiEqualFold(n, arg) {
 			return nil
 		}
 		names = append(names, n)
@@ -62,6 +62,27 @@ func (s *Store) checkFilterName(ctx context.Context, query, arg string, fold boo
 		return i18n.Errorf(unknownNear, arg, strings.Join(near, ", "), ErrNoSuchName)
 	}
 	return i18n.Errorf(unknown, arg, ErrNoSuchName)
+}
+
+// asciiEqualFold is a == b ignoring the case of ASCII letters only, as SQLite's COLLATE
+// NOCASE (fieldCondition) compares: "ＭＥＭＯ" is not "ｍｅｍｏ" there.
+func asciiEqualFold(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := 0; i < len(a); i++ {
+		x, y := a[i], b[i]
+		if 'A' <= x && x <= 'Z' {
+			x += 'a' - 'A'
+		}
+		if 'A' <= y && y <= 'Z' {
+			y += 'a' - 'A'
+		}
+		if x != y {
+			return false
+		}
+	}
+	return true
 }
 
 // nearNames are the names (at most maxNearNames, nearest first) that hold arg or are held

@@ -103,6 +103,7 @@ func TestSearchesValidate(t *testing.T) {
 		"overdue completed":         {Name: "x", Overdue: true, Completion: "completed"},
 		"due after before":          {Name: "x", DueAfter: "2026-12-01", DueBefore: "2026-11-01"},
 		"relative due after before": {Name: "x", DueAfter: "+7d", DueBefore: "today"},
+		"overdue due after today":   {Name: "x", Overdue: true, DueAfter: "today"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := &fakeSearchFile{}
@@ -129,6 +130,29 @@ func TestSearchesValidate(t *testing.T) {
 		if err := ValidateSearch(x); err != nil {
 			t.Errorf("%+v: %v", x, err)
 		}
+	}
+}
+
+// A search an earlier version let be saved with conditions that can never match (#237) does
+// not stop the file from being read: the others are listed and run, and it can be removed
+// (running it is the filter's error).
+func TestSearchesOldContradictionStillReads(t *testing.T) {
+	f := &fakeSearchFile{ss: []readmodel.SavedSearch{
+		{Name: "old", Overdue: true, Completion: "completed", DueAfter: "2026-12-01", DueBefore: "2026-11-01"},
+		{Name: "ok", Query: "x"},
+	}}
+	s := Searches{File: f}
+	if ss, err := s.List(); err != nil || len(ss) != 2 {
+		t.Fatalf("list: %v %v", ss, err)
+	}
+	if _, err := s.Get("ok"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Remove("old"); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.ss) != 1 || f.ss[0].Name != "ok" {
+		t.Fatalf("left %v", f.ss)
 	}
 }
 
