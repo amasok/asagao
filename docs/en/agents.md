@@ -329,7 +329,7 @@ timeout = "5m"   # 10s to 30m. Default 5m
 - `command` is an array of strings, one per argument. No shell is used. The text is handed over on standard input only, never in arguments or environment variables (the task's text cannot add arguments or make shell characters work).
 - The first element is a bare name (looked up in `PATH`) or an absolute path (`~/` is expanded). A relative path such as `./bin/claude` is refused (the command runs in an empty temporary folder made for each question).
 - Without `[agent]`, asking says that there is no `[agent]`. Everything else works as usual.
-- When others can write to the config file (you are not its owner, or it is `g+w` or `o+w`), `command` is not used. No way into asagao writes the config file, so an agent cannot rewrite `command` through MCP or the CLI.
+- When others can write to the config file (you are not its owner, or it is `g+w` or `o+w`), or can change where it is ([the settings folder's rules](setup.md#approve-ais-writes-before-they-are-sent-optional); also when `config.toml` is a symbolic link), `command` is not used. No way into asagao writes the config file, so an agent cannot rewrite `command` through MCP or the CLI.
 - The settings are read at startup. Restart asagao after changing them.
 - `asagao task ask <gid> --prompt-only "question"` only prints the text and runs nothing (it works without `[agent]` too). Use it to check what would be handed over.
 

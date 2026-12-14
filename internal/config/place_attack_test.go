@@ -104,6 +104,48 @@ func TestApprovalPlaceOthersCanReplace(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, true},
+		{"folder above sticky 1777", func(t *testing.T) {
+			h, d := setup(t)
+			write(t, filepath.Join(d, "config.toml"))
+			chmod(t, h, 0o777|os.ModeSticky)
+		}, false},
+		{"a link on the way, in a folder others can write", func(t *testing.T) {
+			// XDG_CONFIG_HOME=<shared>/home/conf, <shared> 0777 and <shared>/home a link to
+			// a folder of the user's: another could point the link elsewhere
+			shared, mine := t.TempDir(), t.TempDir()
+			write(t, filepath.Join(mine, "conf", "asagao", "config.toml"))
+			if err := os.Symlink(mine, filepath.Join(shared, "home")); err != nil {
+				t.Fatal(err)
+			}
+			chmod(t, shared, 0o777)
+			t.Setenv("XDG_CONFIG_HOME", filepath.Join(shared, "home", "conf"))
+		}, true},
+		{"a link on the way, in a folder others can write, no file", func(t *testing.T) {
+			shared, mine := t.TempDir(), t.TempDir()
+			if err := os.Symlink(mine, filepath.Join(shared, "home")); err != nil {
+				t.Fatal(err)
+			}
+			chmod(t, shared, 0o777)
+			t.Setenv("XDG_CONFIG_HOME", filepath.Join(shared, "home", "conf"))
+		}, true},
+		{"a link on the way, in a safe folder", func(t *testing.T) {
+			parent, mine := t.TempDir(), t.TempDir()
+			write(t, filepath.Join(mine, "conf", "asagao", "config.toml"))
+			if err := os.Symlink(mine, filepath.Join(parent, "home")); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("XDG_CONFIG_HOME", filepath.Join(parent, "home", "conf"))
+		}, false},
+		{"a relative link on the way to a folder others can write", func(t *testing.T) {
+			parent := t.TempDir()
+			shared := filepath.Join(parent, "shared")
+			write(t, filepath.Join(shared, "conf", "asagao", "config.toml"))
+			chmod(t, shared, 0o777)
+			if err := os.Symlink("shared/conf", filepath.Join(parent, "conf")); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("XDG_CONFIG_HOME", filepath.Join(parent, "conf"))
+		}, true},
 		{"config.toml is a link to an empty file", func(t *testing.T) {
 			_, d := setup(t)
 			empty := filepath.Join(t.TempDir(), "empty")
@@ -131,5 +173,41 @@ func TestApprovalPlaceOthersCanReplace(t *testing.T) {
 				t.Error("web_approval is on")
 			}
 		})
+	}
+}
+
+// [agent] command and [audit] file are not taken from a config.toml whose place others can
+// change either: a link to a file of the user's that others can fill (a downloaded
+// attachment) would run their command as the user.
+func TestAgentAndAuditPlaceOthersCanReplace(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no unix permissions")
+	}
+	const body = "[agent]\ncommand = [\"claude\"]\n[audit]\nfile = \"~/audit.log\"\n"
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	dir := filepath.Dir(FilePath())
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(FilePath(), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load()
+	if err != nil || len(c.Agent.Command) != 1 || c.Audit.File == "" {
+		t.Fatalf("own file: %v %+v %+v", err, c.Agent, c.Audit)
+	}
+	if err := os.Remove(FilePath()); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(t.TempDir(), "attachment")
+	if err := os.WriteFile(other, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, FilePath()); err != nil {
+		t.Fatal(err)
+	}
+	c, err = Load()
+	if err != nil || len(c.Agent.Command) != 0 || c.AgentRefused == "" || c.Audit.File != "" || !c.Audit.OthersCanWrite {
+		t.Fatalf("a link: %v %+v %q %+v", err, c.Agent, c.AgentRefused, c.Audit)
 	}
 }

@@ -133,7 +133,7 @@ The changes AI (MCP, the CLI) writes to Asana and GitHub are not sent at once: t
 approval = "required"   # "off" by default; settings that cannot be read, a wrong value or settings others can write count as required
 ```
 
-"Settings others can write" also covers these: the settings folder (`~/.config/asagao`) is a link, is not yours, or its group or anyone can write it (remove that with `chmod go-w`); a folder above it can be changed by someone else; `config.toml` is a symbolic link. Then it counts as required even when there is no `config.toml` (if your dotfiles make `config.toml` a link, put the real file there).
+"Settings others can write" also covers these: the settings folder (`~/.config/asagao`) is a link, is not yours, or its group or anyone can write it (remove that with `chmod go-w`); a folder on the way to it (including where a link on the way is) can be changed by someone else; `config.toml` is a symbolic link. Then it counts as required even when there is no `config.toml`, and `[agent] command` and `[audit] file` are not used either (if your dotfiles make `config.toml` a link, put the real file there).
 
 To make the MCP server always queue its writes, register it with `asagao mcp --require-approval` (the settings cannot turn it off). You approve them under "Awaiting approval" in the TUI's `!` ([Changes not sent yet and conflicts](tui.md#changes-not-sent-yet-and-conflicts)). Agents can only read their state, with `asagao approval list|show` and MCP's `list_approvals` and `get_approval`: they can neither approve nor discard. What it guards and what it cannot are in [Approve the writes before they are sent](agents.md#approve-the-writes-before-they-are-sent-write-approval).
 

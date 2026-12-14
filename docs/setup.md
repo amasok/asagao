@@ -133,7 +133,7 @@ AI（MCP・CLI）が Asana と GitHub に書く変更を、すぐには送らず
 approval = "required"   # 既定は "off"。読めない設定・誤った値・他人が書ける設定は required として扱う
 ```
 
-「他人が書ける設定」には、設定のフォルダ（`~/.config/asagao`）がリンク・自分の持ち物でない・グループかほかの人が書ける（`chmod go-w` で外す）、その上のフォルダがほかの人に書き換えられる、`config.toml` がシンボリックリンク、のときも含みます。このときは `config.toml` が無くても required です（dotfiles などで `config.toml` をリンクにしているなら、実のファイルを置いてください）。
+「他人が書ける設定」には、設定のフォルダ（`~/.config/asagao`）がリンク・自分の持ち物でない・グループかほかの人が書ける（`chmod go-w` で外す）、そこまでの道のりのフォルダ（途中のリンクの置き場所を含む）がほかの人に書き換えられる、`config.toml` がシンボリックリンク、のときも含みます。このときは `config.toml` が無くても required で、`[agent] command` と `[audit] file` も使いません（dotfiles などで `config.toml` をリンクにしているなら、実のファイルを置いてください）。
 
 MCP サーバーだけを必ず承認待ちにするなら `asagao mcp --require-approval` で登録します（設定では切れません）。承認は TUI の `!` の「承認待ち」の段でします（[未送信の変更・競合](tui.md#未送信の変更競合)）。エージェントは `asagao approval list|show`・MCP の `list_approvals`・`get_approval` で状態を読めるだけで、承認も却下もできません。守ることと守れないことは [書き込みを承認してから送る](agents.md#書き込みを承認してから送るwrite-approval) にあります。
 

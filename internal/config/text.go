@@ -17,7 +17,7 @@ var (
 	tCommandNamePath    = i18n.New("agent.command: 先頭の %q は、名前だけ (PATH から探す) か絶対パスにしてください", "agent.command: make the first word %q a bare name (looked up in PATH) or an absolute path")
 	tSbxTTY             = i18n.New("agent.command: sbx exec に -t は使えません (答えに端末の制御が混ざるため)", "agent.command: sbx exec cannot take -t (terminal controls would get into the answer)")
 	tSbxNoInteractive   = i18n.New("agent.command: sbx exec には -i が要ります (標準入力を中に渡すため)", "agent.command: sbx exec needs -i (to pass the standard input in)")
-	tAgentRefused       = i18n.New("設定ファイルをほかの人が書けるので [agent] command を使いません", "others can write the settings file, so [agent] command is not used")
+	tAgentRefused       = i18n.New("設定ファイル (またはその置き場所) をほかの人が書けるので [agent] command を使いません", "others can write the settings file (or where it is), so [agent] command is not used")
 
 	tMigrateNewUnchecked = i18n.New("%s を確かめられないため、旧フォルダ %s は移していません: %w", "%s could not be checked, so the old folder %s was not moved: %w")
 	tMigrateOldUnchecked = i18n.New("旧フォルダ %s を確かめられないため、%s に移していません: %w", "the old folder %s could not be checked, so it was not moved to %s: %w")

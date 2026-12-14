@@ -65,18 +65,20 @@ func Load() (Config, error) {
 		cfg.Agent.Command = nil // not run from settings that were refused
 		return cfg, err
 	}
-	if len(cfg.Agent.Command) > 0 && fi != nil && writableByOthers(fi) {
+	// Someone else can write config.toml, or could take it away or put another in its place
+	// (its folder or a folder on the way to it is not safe, or it is a link), even when
+	// there is no file.
+	others := fi != nil && writableByOthers(fi) || othersCanReplace(path, fi)
+	if len(cfg.Agent.Command) > 0 && others {
 		// why [agent] command is not used (wire says it again in the language shown)
 		cfg.Agent.Command, cfg.AgentRefused = nil, tAgentRefused.In(i18n.Default())
 	}
-	if cfg.Audit.File != "" && fi != nil && writableByOthers(fi) {
+	if cfg.Audit.File != "" && others {
 		// another could name any file of the user's to append to (Issue #190)
 		cfg.Audit.File, cfg.Audit.OthersCanWrite = "", true
 	}
-	if fi != nil && writableByOthers(fi) || othersCanReplace(path, fi) {
-		// another could turn the approvals off (Issue #246): they are required. Also when
-		// another could take config.toml away or put another in its place (its folder or a
-		// folder above it is not safe, or it is a link), even when there is no file.
+	if others {
+		// another could turn the approvals off (Issue #246): they are required
 		cfg.Write.OthersCanWrite = true
 	}
 	return cfg, nil
