@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -320,9 +321,9 @@ func TestPlanProbeHangs(t *testing.T) {
 func TestPlanProbeServerErrorsAreNotRemembered(t *testing.T) {
 	for _, code := range []int{http.StatusInternalServerError, http.StatusTooManyRequests, http.StatusUnauthorized, http.StatusForbidden} {
 		st := seed(t)
-		var n int
+		var n atomic.Int32 // goals and portfolios are asked at once
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			n++
+			n.Add(1)
 			w.Header().Set("Retry-After", "0")
 			w.WriteHeader(code)
 			fmt.Fprint(w, `{"errors":[{"message":"x"}]}`)
@@ -341,9 +342,9 @@ func TestPlanProbeServerErrorsAreNotRemembered(t *testing.T) {
 				t.Errorf("%d: %s listed", code, name)
 			}
 		}
-		before := n
+		before := n.Load()
 		listed(t, mk())
-		if n == before {
+		if n.Load() == before {
 			t.Errorf("%d: remembered as known (not asked at the next start)", code)
 		}
 		srv.Close()
