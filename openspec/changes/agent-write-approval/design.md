@@ -150,9 +150,13 @@ CREATE INDEX outbox_approval ON outbox(approval_id) WHERE approval_id <> '';
 
 tasks.md のとおり: (1) 積む、(2a) 承認して送る (鍵・確かめ・読み手)、(2b) TUI の画面、(3) 読む道と文書、(4) GitHub の行の承認。各段は `approval = "off"` で今のテストがそのまま通る。段 1 だけでは承認待ちを捨てる手段が無いので、段 1〜2b は同じリリースに入れる。
 
-## 8. 利用者に決めてもらう点
+## 8. 決めたこと
 
-1. **直に書く道 (3.5)**: (A, 推し) required のとき断る。 (B) outbox の新しい種類にして承認待ちに積む (before が読めず、指紋も粗い)。
-2. **TUI の書き込みの署名 (design-send.md 4 章の 2)**: (A, 推し) 残るものとして docs に書く (yugao と同じ境界)。 (B) required のとき TUI の書き込みにも署名し、署名の無い行を送らない (push の内部の行も含めて全種類に要り、大きい)。
-3. **読み手の範囲 (design-send.md 2 章)**: (A, 推し) タスクとコメントと GitHub の欄だけ。ほかの種類は今の競合の確かめに任せる。 (B) すべての種類に読み手を作る。
-4. **エージェントの outbox の道具 (3.4)**: (A, 推し) required のとき、MCP の `resolve_outbox` と CLI の `outbox resolve|retry|discard` を断る (人の行も)。 (B) 承認の行だけを断る (エージェントが人の変更を捨てる・上書きさせることができる)。
+2026-12-14、利用者が 1〜4 をすべて A に決めた。
+
+1. **直に書く道 (3.5)**: required のとき断る (outbox の新しい種類にはしない)。
+2. **TUI の書き込みの署名 (design-send.md 4 章の 2)**: 署名しない。残るものとして docs に書く (yugao と同じ境界)。
+3. **読み手の範囲 (design-send.md 2 章)**: タスクとコメントと GitHub の欄だけ。ほかの種類は今の競合の確かめに任せる。
+4. **エージェントの outbox の道具 (3.4)**: required のとき、MCP の `resolve_outbox` と CLI の `outbox resolve|retry|discard` を断る (人の行も)。
+
+あわせて、#247 (asagao web) が `user:web` として同じ承認の行・指紋・署名の確かめに乗れる作りを保つ (`approved_by` に CHECK を付けない、`approval.ApprovedBy` で確かめる、指紋と署名の文に入口の違いを持ち込まない)。
