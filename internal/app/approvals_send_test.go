@@ -499,20 +499,6 @@ func TestApprovalOnlyTheTUI(t *testing.T) {
 	}
 }
 
-// An approval with an entry to GitHub is not approved yet (stage 4).
-func TestApprovalWithGitHubEntryRefused(t *testing.T) {
-	e := newApvEnv(t)
-	e.queueDue("2026-12-24")
-	sc, err := e.apv.Prepare(e.ctx, apvID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	e.exec("UPDATE outbox SET place = 'github' WHERE approval_id = ?", apvID)
-	if _, err := e.apv.Approve(e.ctx, []app.Shown{app.ShownOf(sc)}); !errors.Is(err, app.ErrApprovalGitHubLater) {
-		t.Fatalf("approve = %v", err)
-	}
-}
-
 // A key in the wrong place: nothing is approved, nor sent.
 func TestApprovalKeyInTheWrongPlace(t *testing.T) {
 	e := newApvEnv(t)

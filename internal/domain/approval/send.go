@@ -16,6 +16,24 @@ import (
 // long) are never sent again.
 const MaxAge = 90 * 24 * time.Hour
 
+// SealAfter is how long an approval may stay unsealed: a call that ended without sealing
+// it (the process stopped) counts as ended once it is this old. The paths that write seal
+// it then (the store's SealStaleApprovals); the read paths only see it as sealed (Stale).
+const SealAfter = 10 * time.Minute
+
+// Sealed reports whether an approval with sealedAt (its sealed_at column, "" unsealed)
+// made at createdAt (RFC 3339) is sealed at now, or is to be (Stale).
+func Sealed(sealedAt, createdAt string, now time.Time) bool {
+	return sealedAt != "" || Stale(createdAt, now)
+}
+
+// Stale reports whether an approval made at createdAt (RFC 3339) and not sealed is old
+// enough at now to count as ended (SealAfter).
+func Stale(createdAt string, now time.Time) bool {
+	t, err := time.Parse(time.RFC3339Nano, createdAt)
+	return err == nil && t.Before(now.Add(-SealAfter))
+}
+
 // Approved is the copy of an entry as the user approved it: what it changes (TaskGID),
 // what it sends (Payload) and the values it changes from (Base, the before shown). Its
 // JSON is the outbox's approved column, signed with the entry.

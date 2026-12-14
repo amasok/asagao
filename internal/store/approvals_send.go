@@ -36,8 +36,6 @@ var (
 	// ErrApprovalNotReady: the approval is not one that may be approved (unsealed,
 	// sending, done, discarded) or discarded (done, discarded).
 	ErrApprovalNotReady = approval.ErrNotReady
-	// ErrApprovalGitHubLater: an approval with an entry to GitHub (stage 4 of #246).
-	ErrApprovalGitHubLater = approval.ErrGitHubLater
 	// ErrApprovalCannotDiscard: the approval is done or discarded already.
 	ErrApprovalCannotDiscard = i18n.Errorf(tApprovalNoDiscard)
 	// ErrApprovalNotHuman: an approval by someone else than a human entry point
@@ -154,7 +152,7 @@ type ApproveRequest = readmodel.ApproveRequest
 // (changed: what the approval holds changed since), nothing is written. Else each entry
 // not sent yet gets the before as its base, its copy (approval.Approved) and its
 // signature, and is made pending; the approval is sending. An approval awaiting, held or
-// failed may be approved, sealed, and without an entry to GitHub (ErrApprovalGitHubLater).
+// failed may be approved, once sealed.
 func (s *Store) ApproveApproval(ctx context.Context, r ApproveRequest) (changed bool, err error) {
 	if !approval.ApprovedBy(r.By).Valid() || r.Sign == nil {
 		return false, ErrApprovalNotHuman
@@ -191,11 +189,6 @@ func (s *Store) ApproveApproval(ctx context.Context, r ApproveRequest) (changed 
 			return err
 		}
 		slices.SortStableFunc(ops, func(a, b Op) int { return a.ApprovalSeq - b.ApprovalSeq })
-		for _, op := range ops {
-			if op.Place == outbox.PlaceGitHub {
-				return ErrApprovalGitHubLater
-			}
-		}
 		rows, err := approvalFPRows(ops, r.Before)
 		if err != nil {
 			return err
@@ -304,7 +297,7 @@ func (s *Store) DiscardApproval(ctx context.Context, id string, now time.Time, p
 			// the user's entries of the same task left (a custom field, a comment's edit, a
 			// relation) are applied again: the user's value stays shown (design-tui.md 6 章)
 			for _, reapply := range []func(context.Context, *sql.Tx, string) error{
-				reapplyCustomFieldOps, reapplyStoryOps, reapplyRelationOps, reapplyDependencyOps,
+				reapplyCustomFieldOps, reapplyStoryOps, reapplyRelationOps, reapplyDependencyOps, reapplyGitHubFieldOps,
 			} {
 				if err := reapply(ctx, tx, gid); err != nil {
 					return err

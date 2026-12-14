@@ -16,8 +16,9 @@ import (
 
 // The read path of the approvals (Issue #246 段 3, design-read.md 2・3 章): `asagao
 // approval list|show` and MCP's list_approvals and get_approval. Any entry point may read
-// them (also MCP's --read-only): it reads the store only, never Asana nor the key, and
-// approves or discards nothing.
+// them (also MCP's --read-only): it reads the store only, never Asana nor the key, writes
+// nothing (an approval whose call never ended is seen as sealed, not sealed), and approves
+// or discards nothing.
 
 // ApprovalReads is the reading of the approvals: Approvals without the key nor Asana
 // (List and Show only; Approve and Discard refuse).
@@ -52,9 +53,6 @@ func (a *Approvals) Show(ctx context.Context, id string) (readmodel.ApprovalDeta
 	if a.Store == nil || !approval.ValidID(id) || strings.Contains(id, "#") {
 		return d, approval.ErrNotFound
 	}
-	if err := a.Store.SealStaleApprovals(ctx, a.now()); err != nil {
-		return d, err
-	}
 	src, err := a.Store.GetApproval(ctx, id)
 	if errors.Is(err, readmodel.ErrNotFound) {
 		return d, approval.ErrNotFound
@@ -65,7 +63,7 @@ func (a *Approvals) Show(ctx context.Context, id string) (readmodel.ApprovalDeta
 	rec := src.Record
 	d.ApprovalItem = readmodel.ApprovalItem{Tool: readmodel.ApprovalTool, Scope: rec.Scope, ID: rec.ID, Kind: rec.Kind,
 		Summary: rec.Summary, Fingerprint: rec.Fingerprint, CreatedBy: rec.CreatedBy, CreatedAt: rec.CreatedAt,
-		State: rec.State, Mismatch: src.Mismatch, Sealed: rec.SealedAt != ""}
+		State: rec.State, Mismatch: src.Mismatch, Sealed: approval.Sealed(rec.SealedAt, rec.CreatedAt, a.now())}
 	if rec.State == approval.StateHeld || rec.State == approval.StateFailed {
 		d.Reason = rec.Reason
 	}

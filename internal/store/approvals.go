@@ -46,7 +46,7 @@ var (
 
 // SealAfter is how long an approval may stay unsealed: a call that ended without sealing
 // it (the process stopped) is sealed once it is this old (SealStaleApprovals).
-const SealAfter = 10 * time.Minute
+const SealAfter = approval.SealAfter
 
 // approvalMode is how the approvals see a write's context.
 type approvalMode int

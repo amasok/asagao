@@ -26,6 +26,8 @@ design.md の続き。Asana は `sync.Pusher`、GitHub は `ghsync` の push (�
 
 今の送り方 (`send`・照合・`verify`) のまま。ただし push が payload を書き換えて送り直す道 (`withdrawCustomType`・`withdrawStartOn`・`WithdrawMilestone`) は、承認の行では書き換えずに承認を `held` (「Asana が一部を受け付けません: <わけ>」) にする。承認の行は batch (`batchGroup`) と `sendAlong` に入れない。
 
+GitHub (段 4): `github.set_field` は先読みの値が承認した before (`GitHubBaseHas`) でなければ conflict でなく held。作るもの (`github.create_*`) は before なしで 1〜5 だけを確かめる。Issue を作った後の Project への追加は、承認の行を書き換えず (写しと署名が合わなくなる)、承認の行を `sent` にして、承認の無い `github.add_to_project` の行を push が足して送る。`github.set_field` は 1 つの要求に 10 まで束ねてよい (書き換えて送り直す道が無い)。
+
 ### 1.3 送った後と、承認を終える (`settleApprovals`)
 
 - 承認の行が送れたら (照合で送れていたと分かったときも)、行の ID を取り消しの一覧に書き、行を消さずに `state = 'sent'` にする (`CompleteOp` の代わりに `CompleteApprovedOp`。作るものの local gid の置き換えなどは今の `Complete*` と同じ)。

@@ -94,7 +94,13 @@ type Store interface {
 
 	// GitHub's entries of the outbox (Issue #106).
 	PendingGitHubOps(ctx context.Context) ([]outbox.Op, error)
-	HoldGitHubApprovals(ctx context.Context, reason string) (int, error)
+	RealGitHubID(ctx context.Context, placeholder string) (string, error)
+	// The approvals of the agents' writes (Issue #246 段 4).
+	GitHubApprovalRecord(ctx context.Context, id string) (readmodel.ApprovalRecord, error)
+	HoldGitHubApproval(ctx context.Context, id, reason string) error
+	FailGitHubApproval(ctx context.Context, id, reason string) error
+	RecordGitHubApprovalResult(ctx context.Context, id string, r readmodel.ApprovalResult) error
+	SettleGitHubApprovals(ctx context.Context, now time.Time) ([]string, error)
 	RecoverInterruptedGitHubOps(ctx context.Context) (int, error)
 	BeginGitHubSend(ctx context.Context, id int64, value any, now time.Time) (bool, error)
 	ReleaseGitHubOp(ctx context.Context, id int64) error
@@ -132,6 +138,9 @@ type Config struct {
 	TokenFromGH bool
 	// Sleep waits between writes (WriteGap); nil: a timer.
 	Sleep func(ctx context.Context, d time.Duration) error
+	// ApprovalKey checks the approvals of the agents' writes before their entries are sent
+	// (Issue #246 段 4); nil: no approval's entry is sent.
+	ApprovalKey ApprovalKey
 }
 
 // Provider is GitHub's provider (app.Provider).

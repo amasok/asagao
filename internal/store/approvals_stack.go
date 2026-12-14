@@ -18,8 +18,20 @@ import (
 // is not approved until A is approved or discarded (WaitsForError); when A is discarded,
 // B's base is made again from A's base (the value Asana kept).
 
+// stackedKinds are the kinds of entry whose approvals stack on the same field: an update
+// of a task's fields, a custom field, and a field of a GitHub item (段 4).
+var stackedKinds = []any{OpUpdateTask, OpSetCustomField, outbox.KindGitHubSetField}
+
+// stackedKindsIn is the SQL list of stackedKinds' placeholders.
+const stackedKindsIn = "kind IN (?, ?, ?)"
+
+// githubFieldKey is the key fieldKeys gives a field of a GitHub item (apart from Asana's
+// fields: an item's field ID is no task's field name).
+func githubFieldKey(field string) string { return "github:" + field }
+
 // fieldKeys are the keys of the fields entry op changes (readmodel.AwaitingKey for a
-// custom field), for an update of a task's fields or a custom field (nil else).
+// custom field, githubFieldKey for a GitHub item's), for an update of a task's fields, a
+// custom field or a GitHub item's field (nil else).
 func fieldKeys(op Op) []string {
 	switch op.Kind {
 	case OpUpdateTask:
@@ -28,6 +40,11 @@ func fieldKeys(op Op) []string {
 		p, err := outbox.BestEffortPayload[outbox.SetCustomField](op)
 		if err == nil && p.Field != "" {
 			return []string{readmodel.AwaitingKey(p.Field)}
+		}
+	case outbox.KindGitHubSetField:
+		p, err := outbox.BestEffortPayload[outbox.GitHubSetField](op)
+		if err == nil && p.Field != "" {
+			return []string{githubFieldKey(p.Field)}
 		}
 	}
 	return nil
@@ -46,8 +63,8 @@ func waitsForTx(ctx context.Context, q dbQuerier, id string) (string, error) {
 		if len(keys) == 0 {
 			continue
 		}
-		earlier, err := opsWhere(ctx, q, nil, "task_gid = ? AND id < ? AND approval_id <> '' AND approval_id <> ? AND state = ? AND kind IN (?, ?)",
-			op.TaskGID, op.ID, id, outbox.StateAwaitingApproval, OpUpdateTask, OpSetCustomField)
+		earlier, err := opsWhere(ctx, q, nil, "task_gid = ? AND id < ? AND approval_id <> '' AND approval_id <> ? AND state = ? AND "+stackedKindsIn,
+			append([]any{op.TaskGID, op.ID, id, outbox.StateAwaitingApproval}, stackedKinds...)...)
 		if err != nil {
 			return "", err
 		}
@@ -70,6 +87,28 @@ func (s *Store) ApprovalWaitsFor(ctx context.Context, id string) error {
 	return &approval.WaitsForError{ID: w}
 }
 
+// reapplyGitHubFieldOps shows again in the cache of GitHub item g the values its entries
+// left queued set (the newest per field; not one failed, which GitHub does not have, nor
+// one sent): an approval discarded put back its fields' values, under what another
+// approval queued over them (design-tui.md 6 章).
+func reapplyGitHubFieldOps(ctx context.Context, tx *sql.Tx, g string) error {
+	ops, err := opsWhere(ctx, tx, nil, "place = 'github' AND kind = ? AND task_gid = ? AND state NOT IN (?, ?)",
+		outbox.KindGitHubSetField, g, OpFailed, outbox.StateSent)
+	if err != nil {
+		return err
+	}
+	for _, op := range ops {
+		p, err := outbox.BestEffortPayload[outbox.GitHubSetField](op)
+		if err != nil || p.Field == "" {
+			continue
+		}
+		if err := setGitHubItemValueTx(ctx, tx, g, p.Field, p.Type, p.Value); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // rebaseLaterTx makes again, once the entries ops of an approval were discarded, the base
 // of the entry queued right after each of them on the same field: the value of the field
 // before ops (their base: what Asana kept), in place of what ops put in the cache. Only
@@ -83,8 +122,8 @@ func rebaseLaterTx(ctx context.Context, tx *sql.Tx, ops []Op) error {
 		if len(keys) == 0 || op.State == outbox.StateSent {
 			continue
 		}
-		later, err := opsWhere(ctx, tx, nil, "task_gid = ? AND id > ? AND state <> ? AND kind IN (?, ?) AND approval_id <> ?",
-			op.TaskGID, op.ID, outbox.StateSent, OpUpdateTask, OpSetCustomField, op.ApprovalID)
+		later, err := opsWhere(ctx, tx, nil, "task_gid = ? AND id > ? AND state <> ? AND approval_id <> ? AND "+stackedKindsIn,
+			append([]any{op.TaskGID, op.ID, outbox.StateSent, op.ApprovalID}, stackedKinds...)...)
 		if err != nil {
 			return err
 		}
@@ -110,6 +149,15 @@ func rebaseLaterTx(ctx context.Context, tx *sql.Tx, ops []Op) error {
 				base[k] = v
 			case OpSetCustomField:
 				base["value"], base["display"] = op.Base["value"], op.Base["display"]
+			case outbox.KindGitHubSetField:
+				// what GitHub kept, and the values that may have reached it, as op's base says
+				for _, bk := range []string{"value", outbox.GitHubBaseAny, outbox.GitHubBaseMaybe} {
+					if v, ok := op.Base[bk]; ok {
+						base[bk] = v
+					} else {
+						delete(base, bk)
+					}
+				}
 			}
 			b, err := json.Marshal(base)
 			if err != nil {

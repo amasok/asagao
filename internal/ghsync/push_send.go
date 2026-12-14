@@ -86,6 +86,12 @@ func (s *sender) serverNow() time.Time {
 
 // sendOne sends one entry of a send (a create, or an add to the project).
 func (s *sender) sendOne(ctx context.Context, op outbox.Op) (stop bool, err error) {
+	if op.ApprovalID != "" { // an approval's create: checked as approved (it has no before)
+		ok, err := s.checkApproved(ctx, op)
+		if err != nil || !ok {
+			return err != nil, err
+		}
+	}
 	if op.Kind == outbox.KindGitHubAddToProject {
 		return s.addToProject(ctx, op)
 	}
@@ -161,6 +167,9 @@ func (s *sender) made(ctx context.Context, op outbox.Op, made ghmodel.Made) (sto
 	if err := s.p.st.GitHubCreateMade(ctx, op.ID, made, s.now()); err != nil {
 		return true, err
 	}
+	if op.ApprovalID != "" {
+		s.approvedSent(op, outbox.GitHubSetField{})
+	}
 	if op.Kind != outbox.KindGitHubCreateIssue {
 		s.res.Sent++
 		return false, nil
@@ -170,7 +179,10 @@ func (s *sender) made(ctx context.Context, op outbox.Op, made ghmodel.Made) (sto
 		return true, err
 	}
 	for _, next := range ops {
-		if next.ID == op.ID {
+		// the same entry, now adding the issue to the project; for an approval's, a new
+		// entry of no approval on the same placeholder (store.GitHubCreateMade)
+		if next.ID == op.ID || (op.ApprovalID != "" && next.ApprovalID == "" &&
+			next.Kind == outbox.KindGitHubAddToProject && next.TaskGID == op.TaskGID) {
 			return s.addToProject(ctx, next)
 		}
 	}

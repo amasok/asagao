@@ -64,15 +64,18 @@ func (a *Approvals) Sent(ctx context.Context, id string) (readmodel.ApprovalScre
 
 // List returns the approvals awaiting the user, being sent, held or failed (the oldest
 // first); with all, also the last ones done or discarded. Those whose call never ended are
-// sealed first (store.SealAfter). It only reads: any entry point may.
+// seen as sealed (approval.SealAfter), not sealed: it only reads (any entry point may,
+// --read-only too); the paths that write seal them (Prepare, ApprovalCounts).
 func (a *Approvals) List(ctx context.Context, all bool) ([]readmodel.ApprovalItem, error) {
 	if a.Store == nil {
 		return nil, nil
 	}
-	if err := a.Store.SealStaleApprovals(ctx, a.now()); err != nil {
-		return nil, err
+	items, err := a.Store.ListApprovals(ctx, all)
+	now := a.now()
+	for i := range items {
+		items[i].Sealed = items[i].Sealed || approval.Stale(items[i].CreatedAt, now)
 	}
-	return a.Store.ListApprovals(ctx, all)
+	return items, err
 }
 
 // ApprovalLinks are the links of an entry's rich text (html) and whom it mentions, as a
@@ -169,6 +172,7 @@ func (a *Approvals) Prepare(ctx context.Context, id string) (readmodel.ApprovalS
 		}
 	}
 	sc.Offline = reader == nil
+	offline := map[string]bool{} // the places that cannot be reached now: their other entries are not read
 	before := map[int]map[string]any{}
 	for _, op := range rec.Ops {
 		e := readmodel.ApprovalEntry{Op: op, Before: op.Base}
@@ -177,17 +181,19 @@ func (a *Approvals) Prepare(ctx context.Context, id string) (readmodel.ApprovalS
 			if c, err := approval.ParseApproved(op.Approved, termsafe.Unmarshal); err == nil {
 				e.Before = c.Base
 			}
-		case reader != nil && op.Place != outbox.PlaceGitHub:
+		case reader != nil && !offline[approval.PlaceOf(op)]:
 			b, read, err := reader.ApprovalBefore(ctx, op)
 			switch {
 			case err == nil:
 				e.Before, e.BeforeRead = b, read
 			case ctx.Err() != nil:
 				return sc, ctx.Err()
+			case errors.Is(err, errPlaceUnreachable):
+				offline[approval.PlaceOf(op)], sc.Offline = true, true
 			default:
 				e.Unread = err.Error()
-				if isOffline(err) { // the rest is not read either
-					reader, sc.Offline = nil, true
+				if isOffline(err) {
+					offline[approval.PlaceOf(op)], sc.Offline = true, true
 				}
 			}
 		}
@@ -215,10 +221,6 @@ func isOffline(err error) bool {
 // ErrApprovalNotReady is what approving or showing an approval that may not be approved
 // gives (unsealed: its call goes on; sending, done or discarded).
 var ErrApprovalNotReady = approval.ErrNotReady
-
-// ErrApprovalGitHubLater is what approving an approval with an entry to GitHub gives (until
-// stage 4 of #246).
-var ErrApprovalGitHubLater = approval.ErrGitHubLater
 
 // ErrApprovalNotHuman is what approving or discarding from an agent's entry point gives.
 var ErrApprovalNotHuman = approval.ErrNotHuman

@@ -57,9 +57,6 @@ const (
 const (
 	ReasonItemGone   = "github_item_gone"
 	ReasonOptionGone = "github_option_gone"
-	// ReasonApprovalNotChecked is why an approval with GitHub's entries is held: the push
-	// cannot check them before it sends them yet (Issue #246, stage 4).
-	ReasonApprovalNotChecked = "github_approval_not_checked"
 )
 
 // Push sends GitHub's entries now (app.Pusher): readmodel.ErrPushBusy when another
@@ -138,6 +135,8 @@ type sender struct {
 	// this computer's then (serverNow).
 	viewer            ghmodel.Viewer
 	serverAt, localAt time.Time
+	// sentApproved are the fields of the approvals sent in this send, to read back.
+	sentApproved []sentField
 }
 
 // pushBudget is what one send (or the sends of one sync) may ask: PushWrites and
@@ -152,9 +151,8 @@ func (p *Provider) push(ctx context.Context, interactive bool, b *pushBudget) (r
 	if _, err := p.st.RecoverInterruptedGitHubOps(ctx); err != nil {
 		return readmodel.PushResult{}, err
 	}
-	// An approval's entries are not sent: held until the push can check them (Issue #246,
-	// design.md 3.4; PendingGitHubOps leaves them out).
-	if _, err := p.st.HoldGitHubApprovals(ctx, ReasonApprovalNotChecked); err != nil {
+	// approvals a send that stopped left sending are decided first (design-send.md 1.3)
+	if err := p.settleApprovals(ctx); err != nil {
 		return readmodel.PushResult{}, err
 	}
 	ops, err := p.st.PendingGitHubOps(ctx)
@@ -167,6 +165,13 @@ func (p *Provider) push(ctx context.Context, interactive bool, b *pushBudget) (r
 	}
 	s := &sender{p: p, state: state, set: map[string]string{}, pushBudget: b, interactive: interactive, failedProj: map[string]string{}}
 	runErr := s.run(ctx, ops)
+	// what was sent counts, whether the send ended or stopped
+	if err := s.readBack(ctx); err != nil && runErr == nil {
+		runErr = err
+	}
+	if err := p.settleApprovals(ctx); err != nil && runErr == nil {
+		runErr = err
+	}
 	if err := p.st.SetGitHubPushState(ctx, s.set); err != nil && runErr == nil {
 		runErr = err
 	}
@@ -220,6 +225,15 @@ func (s *sender) run(ctx context.Context, ops []outbox.Op) error {
 		f, err := outbox.PayloadOf[outbox.GitHubSetField](op)
 		if err != nil {
 			continue
+		}
+		if op.ApprovalID != "" { // checked as approved before GitHub is read (design-send.md 1.1)
+			ok, err := s.checkApproved(ctx, op)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				continue
+			}
 		}
 		fields[op.ID] = f
 		if id := nodeID(op.TaskGID); !slices.Contains(items, id) {
@@ -294,7 +308,20 @@ func (s *sender) run(ctx context.Context, ops []outbox.Op) error {
 				}
 				if done {
 					s.res.Sent++
+					if op.ApprovalID != "" {
+						s.approvedSent(op, f)
+					}
 				}
+			case op.ApprovalID != "":
+				// GitHub's value must still be the before approved: else the approval is
+				// held (approved again over what GitHub has now), not a conflict
+				if !outbox.GitHubBaseHas(approvedBefore(op), cur) {
+					if err := s.fieldChanged(ctx, op, f); err != nil {
+						return err
+					}
+					continue
+				}
+				send = append(send, op)
 			case outbox.GitHubBaseHas(op.Base, cur):
 				send = append(send, op)
 			default:
@@ -389,6 +416,9 @@ func (s *sender) answered(ctx context.Context, op outbox.Op, f outbox.GitHubSetF
 			return true, err
 		}
 		s.res.Sent++
+		if op.ApprovalID != "" {
+			s.approvedSent(op, f)
+		}
 		if s.state[keyPushBlocked] == HeldScope {
 			s.set[keyPushBlocked], s.set[keyPushBlockGen], s.set[keyPushBlockTop] = "", "", ""
 		}

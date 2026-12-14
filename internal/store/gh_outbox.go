@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -205,25 +204,11 @@ func init() {
 	})
 }
 
-// PendingGitHubOps returns GitHub's pending entries, oldest first: not those of an
-// approval, which GitHub's push does not send before it can check them (Issue #246,
-// design.md 3.4; HoldGitHubApprovals).
+// PendingGitHubOps returns GitHub's pending entries, oldest first: an approval's among them
+// once it was approved (they await approval until then), which GitHub's push checks before
+// it sends them (Issue #246 段 4).
 func (s *Store) PendingGitHubOps(ctx context.Context) ([]Op, error) {
-	return s.queryOps(ctx, "WHERE o.state = ? AND o.place = 'github' AND o.approval_id = ''", OpPending)
-}
-
-// HoldGitHubApprovals holds, with reason, the approvals with a GitHub entry ready to be
-// sent: GitHub's push cannot check an approval before it sends it yet (stage 4 of Issue
-// #246), so it sends none of it. It returns how many it held.
-func (s *Store) HoldGitHubApprovals(ctx context.Context, reason string) (int, error) {
-	res, err := s.db.ExecContext(ctx, `UPDATE approvals SET state = ?, reason = ? WHERE state IN (?, ?)
-		AND id IN (SELECT approval_id FROM outbox WHERE place = 'github' AND approval_id <> '' AND state = ?)`,
-		approval.StateHeld, reason, approval.StateAwaiting, approval.StateSending, OpPending)
-	if err != nil {
-		return 0, err
-	}
-	n, err := res.RowsAffected()
-	return int(n), err
+	return s.queryOps(ctx, "WHERE o.state = ? AND o.place = 'github'", OpPending)
 }
 
 // RecoverInterruptedGitHubOps queues again GitHub's entries left "sending" by a process
@@ -267,8 +252,7 @@ func completeGitHubFieldTx(ctx context.Context, tx *sql.Tx, id int64, now time.T
 		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, keySent+op.TaskGID+":"+p.Field, string(b)); err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", id)
-	return err
+	return finishSentTx(ctx, tx, id) // (an approval's is kept as sent until its approval is done)
 }
 
 // githubOverlay is what is shown over what a sync fetched: by item ("gh:…"), by field,

@@ -3,6 +3,7 @@ package readmodel
 import (
 	"time"
 
+	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/outbox"
 )
 
@@ -25,6 +26,12 @@ type ApprovalRecord struct {
 	Scope       string
 	// Ops are its entries, in their order in it (with their copies and signatures).
 	Ops []outbox.Op
+}
+
+// Checked is r as the check before sending reads it (approval.Check).
+func (r ApprovalRecord) Checked() approval.Record {
+	return approval.Record{ID: r.ID, State: r.State, Account: r.Account, Fingerprint: r.Fingerprint,
+		ApprovedBy: r.ApprovedBy, ApprovedAt: r.ApprovedAt, OpCount: r.OpCount, Ops: r.Ops}
 }
 
 // ApproveRequest is what the user approved of one approval: its ID, the fingerprint the

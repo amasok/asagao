@@ -631,17 +631,56 @@ func (w *remotePort) ApprovalBefore(ctx context.Context, op outbox.Op) (map[stri
 	return before, read, w.r.done(w.h, err)
 }
 
-// ApprovalReader is what reads in Asana the before of an approval's entries (Approvals.
-// Prepare), or why it cannot be had (offline).
+// ApprovalReader is what reads the before of an approval's entries (Approvals.Prepare) in
+// the service of each one's place: Asana's, and GitHub's (段 4), each connected apart. An
+// entry of a place that cannot be reached now is errPlaceUnreachable (Asana) or its place's
+// error (GitHub); nil and ErrNeverConnects when there is no Remote.
 func (r *Remote) ApprovalReader(ctx context.Context) (ApprovalReader, error) {
 	if r == nil {
 		return nil, ErrNeverConnects
 	}
-	w, err := r.port(ctx)
-	if err != nil {
-		return nil, err
+	return &placeReaders{r: r}, nil
+}
+
+// errPlaceUnreachable is the before of an entry whose place cannot be reached now
+// (offline): Prepare shows its cache's base, without an error of its own.
+var errPlaceUnreachable = errors.New("the service of the entry's place cannot be reached")
+
+// GitHubApprovalReader is GitHub's provider as it reads the before of an approval's entry
+// (*ghsync.Provider).
+type GitHubApprovalReader interface {
+	GitHubApprovalBefore(ctx context.Context, op outbox.Op) (before map[string]any, read bool, err error)
+}
+
+// placeReaders reads the before of each entry in its place's service, connecting to each
+// at its first entry.
+type placeReaders struct {
+	r        *Remote
+	asana    *remotePort
+	asanaErr error
+}
+
+func (p *placeReaders) ApprovalBefore(ctx context.Context, op outbox.Op) (map[string]any, bool, error) {
+	if op.Place == outbox.PlaceGitHub {
+		prov, err := p.r.gh.get(ctx, p.r.cfg.ConnectLimit)
+		if err != nil {
+			return nil, false, placeErr(gid.PlaceGitHub, err)
+		}
+		gr, ok := prov.(GitHubApprovalReader)
+		if !ok {
+			return nil, false, placeErr(gid.PlaceGitHub, ErrUnsupportedPlace)
+		}
+		before, read, err := gr.GitHubApprovalBefore(ctx, op)
+		p.r.gh.done(prov, err)
+		return before, read, placeErr(gid.PlaceGitHub, err)
 	}
-	return w, nil
+	if p.asana == nil && p.asanaErr == nil {
+		p.asana, p.asanaErr = p.r.port(ctx)
+	}
+	if p.asanaErr != nil {
+		return nil, false, errPlaceUnreachable
+	}
+	return p.asana.ApprovalBefore(ctx, op)
 }
 
 func (w *remotePort) FetchDetails(ctx context.Context, taskGID string) error {

@@ -72,58 +72,25 @@ func (s *Pusher) checkApproved(ctx context.Context, op outbox.Op, withAsana bool
 	if err != nil {
 		return false, err
 	}
-	if rec.State != approval.StateSending {
-		return hold(tApvNotSending)
-	}
-	if s.Key == nil {
-		return hold(tApvNoKey, "-")
-	}
-	if revoked, err := s.Key.Revoked(op.ApprovalID); err != nil {
-		return hold(tApvNoKey, err.Error())
-	} else if revoked {
-		return hold(tApvRevoked)
-	}
-	if rec.ApprovedAt.IsZero() || s.clock().Sub(rec.ApprovedAt) > approval.MaxAge {
-		return hold(tApvTooOld)
-	}
-	if me, err := s.Store.SyncedMeGID(ctx); err != nil {
-		return false, err
-	} else if me != "" && rec.Account != me {
-		return hold(tApvAccount)
-	}
-	if len(rec.Ops) < rec.OpCount {
-		return false, s.Store.FailApproval(context.WithoutCancel(ctx), op.ApprovalID, kept(tApvGoneAsana, "-"))
-	}
-	// every entry of the approval, as approved, makes the fingerprint approved
-	copies := make([]approval.CopyRow, 0, len(rec.Ops))
-	for _, o := range rec.Ops {
-		c, err := approval.ParseApproved(o.Approved, termsafe.Unmarshal)
-		if err != nil {
-			return hold(tApvFingerprint)
-		}
-		copies = append(copies, approval.CopyRow{Seq: o.ApprovalSeq, Kind: string(o.Kind), Place: placeOf(o), Copy: c})
-	}
-	if fp, err := approval.Fingerprint(rec.Account, approval.FPRows(copies)); err != nil || fp != rec.Fingerprint || len(rec.Ops) != rec.OpCount {
-		return hold(tApvFingerprint)
-	}
-	if revoked, err := s.Key.Revoked(approval.EntryID(op.ApprovalID, op.ApprovalSeq)); err != nil {
-		return hold(tApvNoKey, err.Error())
-	} else if revoked {
-		return hold(tApvRevoked)
-	}
-	ok, err := s.Key.Verify(approval.SignedMessage(approval.Signed{ApprovalID: op.ApprovalID, Seq: op.ApprovalSeq, OutboxID: op.ID,
-		Kind: string(op.Kind), Place: placeOf(op), Approved: op.Approved, Fingerprint: rec.Fingerprint,
-		ApprovedBy: rec.ApprovedBy, ApprovedAt: rec.ApprovedAt}), op.Signature)
+	me, err := s.Store.SyncedMeGID(ctx)
 	if err != nil {
-		return hold(tApvNoKey, err.Error())
+		return false, err
 	}
-	if !ok || !approval.ApprovedBy(rec.ApprovedBy).Valid() {
-		return hold(tApvSignature)
+	var key approval.Verifier
+	if s.Key != nil {
+		key = s.Key
 	}
-	c, err := approval.ParseApproved(op.Approved, termsafe.Unmarshal)
-	if err != nil || !approval.SameAsApproved(c, op.TaskGID, op.Payload, op.Base, s.realOf(ctx)) {
-		return hold(tApvEntryChanged)
+	check := approval.Check{Key: key, Now: s.clock(), Me: me, Unmarshal: termsafe.Unmarshal, Real: s.realOf(ctx)}
+	switch problem, detail := check.Entry(rec.Checked(), op); problem {
+	case approval.ProblemNone:
+	case approval.ProblemIncomplete:
+		return false, s.Store.FailApproval(context.WithoutCancel(ctx), op.ApprovalID, kept(tApvGoneAsana, "-"))
+	case approval.ProblemNoKey:
+		return hold(tApvNoKey, detail)
+	default:
+		return hold(problemText[problem])
 	}
+	c, _ := approval.ParseApproved(op.Approved, termsafe.Unmarshal) // (checked above)
 	if !withAsana {
 		return true, nil
 	}
@@ -160,12 +127,15 @@ func (s *Pusher) checkApproved(ctx context.Context, op outbox.Op, withAsana bool
 	return true, nil
 }
 
-// placeOf is an entry's place as its approval's fingerprint has it.
-func placeOf(op outbox.Op) string {
-	if op.Place == "" {
-		return "asana" // the outbox's place column (store's placeColumn)
-	}
-	return op.Place
+// problemText is why an approval is held, for each problem of approval.Check that holds it.
+var problemText = map[approval.Problem]i18n.Text{
+	approval.ProblemNotSending:   tApvNotSending,
+	approval.ProblemRevoked:      tApvRevoked,
+	approval.ProblemTooOld:       tApvTooOld,
+	approval.ProblemAccount:      tApvAccount,
+	approval.ProblemFingerprint:  tApvFingerprint,
+	approval.ProblemSignature:    tApvSignature,
+	approval.ProblemEntryChanged: tApvEntryChanged,
 }
 
 // realOf gives the gid a local gid became in Asana ("" when it did not): what the push
