@@ -226,7 +226,7 @@ func TestGitHubKeysChangeNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.openGitHubProject("amasok/1")
-	writes := []string{"x", "e", "c", "C", "a", "S", "m", "@", "u", "E", "V", "J", "K", "*", "T"}
+	writes := []string{"x", "e", "c", "C", "a", "S", "m", "@", "~", "E", "V", "J", "K", "*", "T"}
 	menu := []string{"d", "u", "t", "$", "L", "w", "P", "D", "p", "Z", "A", "h", "n", "K", "J", "H", "G", "S", "O", "U", "W", "#", "M", "X", "F", "&"}
 	try := func(where string) {
 		for _, k := range writes {

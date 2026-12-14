@@ -153,7 +153,7 @@ Some marks mean different things depending on where they appear (`●` and other
 
 ## Keys
 
-Keys are arranged in three layers. When in doubt, press **`space`** (a menu of what you can do on that screen) or **`?`** (help).
+Keys are arranged in three layers. When in doubt, press **`space`** (a menu of what you can do on that screen) or **`?`** (help). When the help does not fit the screen, `tab` / `j`, `k` / `pgdn`, `pgup` turn its pages, as in the menu. `esc` / `q` / `?` close it.
 
 | Layer | Where | Keys |
 |---|---|---|
@@ -209,7 +209,7 @@ The keys in the "Direct key" column work as they are, without pressing `space`.
 | `P` | Add to / remove from other projects | |
 | `p` | Change the parent task (choose from the tasks of the same project, or remove it from its parent) | |
 | `Z` | Delete the task (subtasks too) ※ | |
-| `^ (caret)` | Send a local task to Asana / copy or move an Asana task to local ([Confirming send, copy and move](#confirming-send-copy-and-move)). Only one of them is shown, depending on the selected task. When a local project is selected in the sidebar, sends that project (online only) | `u` |
+| `^ (caret)` | Send a local task to Asana / copy or move an Asana task to local ([Confirming send, copy and move](#confirming-send-copy-and-move)). Only one of them is shown, depending on the selected task. When a local project is selected in the sidebar, sends that project (online only) | `~` |
 | `;` | The "⌂ Local" screen of an Asana task (local subtasks and thread; [explained below](#the-local-screen)) | `;` |
 | `.` | Ask an agent (hand the question and the task's content to the command in the `[agent]` setting and see the answer; [explained below](#asking-an-agent)) | |
 | `D` / `A` | Duplicate / attach a file | |
@@ -218,7 +218,7 @@ The keys in the "Direct key" column work as they are, without pressing `space`.
 
 ※ Deleting is queued after you confirm. Until sent, it can be undone from "[changes not sent yet](#changes-not-sent-yet-and-conflicts)". A local task is gone at once, and can be restored from "[local activity](#local-activity)".
 
-The letters of the `space` menu are all taken, so send and copy use the symbol `^`. The help shows "^ (caret)" so that it is not read as Ctrl. When a local task is selected, actions that cannot be used locally (assignee, tags, fields, duplicate, attach and so on) are shown neither in the menu nor in the help ([Local projects](#local-projects)).
+The letters of the `space` menu are all taken, so send and copy use the symbol `^`. The help shows "^ (caret)" so that it is not read as Ctrl. The direct key is `~` (`space u` is the assignee, so `u` alone does nothing). When a local task is selected, actions that cannot be used locally (assignee, tags, fields, duplicate, attach and so on) are shown neither in the menu nor in the help ([Local projects](#local-projects)).
 
 #### View
 
@@ -564,8 +564,8 @@ Opened by choosing it in the "⌂ Local" part of the sidebar. These are [local-o
 - Grouping (`|`) is by section only (local tasks have no assignees or custom fields). Local tasks placed in an Asana project can have local values for that project's fields ([Custom field values](local.md#custom-field-values)). They can be changed on the field rows of the detail, with `space $`, and in board columns, and are not sent to Asana.
 - Descriptions and comments are kept as Markdown, and drawn as Markdown in the detail. Comments can be rewritten or deleted with `enter`, whoever wrote them (deleted comments can be restored from "[local activity](#local-activity)"). When a rewrite or comment cannot be saved because, for example, AI deleted the task meanwhile, what you wrote is kept in a file and its location is shown.
 - The editor (`e`) does not show the assignee line.
-- `u` sends it to Asana ([Confirming send, copy and move](#confirming-send-copy-and-move)).
-- Actions that cannot be used locally (assignee, tags, followers, likes, other projects, fields, duplicate, attach, time tracking, status updates, members, overview, templates, filtering by tag or field, and so on) are not shown in the menu, the help or the bottom line. Only when you press a direct key (such as `@`) is "Not available for a local task. Send it to Asana with u first" shown. The detail does not show the assignee, tags, followers, custom fields, attachments or dependencies. Local tasks placed in an Asana project are different: fields and filtering by field can be used, and the detail shows custom fields too.
+- `~` sends it to Asana ([Confirming send, copy and move](#confirming-send-copy-and-move)).
+- Actions that cannot be used locally (assignee, tags, followers, likes, other projects, fields, duplicate, attach, time tracking, status updates, members, overview, templates, filtering by tag or field, and so on) are not shown in the menu, the help or the bottom line. Only when you press a direct key (such as `@`) is "Not available for a local task. Send it to Asana with ~ first" shown. The detail does not show the assignee, tags, followers, custom fields, attachments or dependencies. Local tasks placed in an Asana project are different: fields and filtering by field can be used, and the detail shows custom fields too.
 - When the marked tasks mix local and Asana tasks, actions apply only to those they can. `@` (assignee) applies only to Asana tasks and shows "2 local tasks skipped". `space $` (edit fields) applies to local tasks placed in an Asana project as local values, and the confirmation says "(Asana: 3, sent; local: 2, not sent)" (tasks of local projects are skipped).
 - `enter` on a task being sent (`⇡`; also shown on board cards) opens the Asana task it is being sent to. `x`, `e`, the board's `H` / `L` and so on are refused, as it is being sent to Asana. Once sent, it leaves the list. If its detail is open when sending finishes, it switches to the Asana task it was sent to.
 - On board cards, a task in "checking Asana" has `checking` after its name.
@@ -589,7 +589,7 @@ Opened with "⌂ Local activity" in the sidebar. Lists changes to local data, ne
 |---|---|
 | `enter` | Go to that task or project (for a sent task, the Asana task it was sent to). **On a delete row (with `(enter restores)` after the name, and "enter restore" on the bottom line), restores what was deleted** (after asking "Put back "Research notes" and 2 subtasks?", it goes back with the same gid to the original project, or to the work notes project if that is gone. The count is what that row deleted). On a comment delete row, restores the comment to its task |
 
-- In this list, task actions (`x`, `a`, `u` and so on) are not shown.
+- In this list, task actions (`x`, `a`, `~` and so on) are not shown.
 - Trying to restore something already restored shows "It was put back already (it is here)".
 - Opening it clears the unread number in the sidebar (just passing the cursor over it counts as opening).
 
@@ -613,18 +613,18 @@ Selecting an Asana task and pressing `;` (`space ;`) opens the local subtasks an
 | `x` | Complete / mark incomplete the chosen subtask |
 | `e` | Fix the chosen subtask in the editor. Of messages, only those you (the TUI) wrote can be fixed (for other writers' messages, "Cannot edit what another writer (AI claude) said: write it as a new comment") |
 | `m` | Move the chosen subtask to a local project (with its subtasks) |
-| `u` | Send the chosen message to that Asana task as your comment (with a confirmation; [below](#sending-a-message-in-a-thread-to-asana)) |
+| `~` | Send the chosen message to that Asana task as your comment (with a confirmation; [below](#sending-a-message-in-a-thread-to-asana)) |
 | `space Z` | Delete the chosen subtask or message (with a confirmation; it can be restored from "⌂ Local activity"). Anyone's messages can be deleted |
 | `esc` / `q` / `;` | Close |
 
 - When AI or another process writes, it is read again within 2 seconds. If the bottom is selected, it moves to the new message.
 - A sent message stays, and `→ Sent to Asana 15:06 (You)` is shown to the right of its line with who wrote it and when. While being sent, `⇡ Sending to Asana`; when it is unknown whether it arrived, `Checking whether Asana got it` (on the next sync, Asana is checked and matched); when Asana refused, `Could not send (it can be sent again)`. Sent messages cannot be fixed (fix the Asana comment). They can be deleted; the Asana comment stays.
-- Choosing a subtask and pressing `u` sends it as a subtask of the Asana task it is attached to (with the tree below it; with a confirmation; [Confirming send, copy and move](#confirming-send-copy-and-move)).
+- Choosing a subtask and pressing `~` sends it as a subtask of the Asana task it is attached to (with the tree below it; with a confirmation; [Confirming send, copy and move](#confirming-send-copy-and-move)).
 - Field values that the place moved to with `m` does not have are kept in "Fields it no longer has", and the bottom line says so.
 
 #### Sending a message in a thread to Asana
 
-Choosing a message and pressing `u` shows a confirmation.
+Choosing a message and pressing `~` shows a confirmation.
 
 ```
 Send it as an Asana comment?
@@ -726,7 +726,7 @@ Opened by choosing it in the "◇ GitHub" part at the end of the sidebar. These 
   - In the detail, move to a field's row (`—` for those without a value) with `j` / `k`, and change it with `enter`. Single select and Iteration are chosen from a list (`current` on the current value, and "Clear the value" last; for Iterations, the current and next first, and finished ones at the end); dates, numbers and text use an input on the bottom line (empty clears it).
   - When grouped by a single-select or Iteration field, moving a card to the next column with the board's `H` / `L` changes it to that value (moving it to the "Not set" column clears it). In the list, `m` chooses the value from a list.
   - `space $` (edit fields) chooses a field, then a value. When applying it to Items marked with `V`, `*` and so on, it asks "Set Status of 2 items to Done. Sends 2 changes to GitHub (about 1 s) (y/n)". Marked Items must be in one Project, up to 50.
-- The title, state, assignees, labels, body and comments cannot be changed. Other writing actions (`x`, `e`, `c`, `a`, `@`, `u` and so on), filtering by tag or field, and `m` and `H` / `L` when not grouped are not shown in the menu, the help or the bottom line. When pressed, "GitHub's things are read only (o opens them in the browser)" is shown, and nothing changes.
+- The title, state, assignees, labels, body and comments cannot be changed. Other writing actions (`x`, `e`, `c`, `a`, `@`, `~` and so on), filtering by tag or field, and `m` and `H` / `L` when not grouped are not shown in the menu, the help or the bottom line. When pressed, "GitHub's things are read only (o opens them in the browser)" is shown, and nothing changes.
 - Without the right to change the Project (GitHub answered `viewerCanUpdate` as false), the detail's heading becomes "— read only (no right to change it; o opens GitHub)", and neither fields nor marks can be changed.
 - Projects that could not be fetched (`not found`, `SSO needed`, `no access`) show the reason and what to do instead of the list ([When Projects cannot be fetched](github.md#when-projects-cannot-be-fetched)).
 - Items show in `/` search too (with `◇ amasok/1` after the name). `enter` opens the detail.
@@ -735,7 +735,7 @@ Opened by choosing it in the "◇ GitHub" part at the end of the sidebar. These 
 
 ![The send confirmation. The title is "Send it to Asana?". It shows "Steps to fix #123" → Hiring 2027, that 3 subtasks are sent too and 1 comment stays local, and that once sent it is visible to Asana members and leaves local; the choices are Cancel, Send, and Send it with its 1 comment](../images/en/tui-send.png)
 
-`u` (`space ^`) is one of the following, depending on what is selected. Every confirmation starts on "Cancel".
+`~` (`space ^`) is one of the following, depending on what is selected. Every confirmation starts on "Cancel".
 
 | What is selected | Flow | Choices in the confirmation |
 |---|---|---|
@@ -748,10 +748,10 @@ Opened by choosing it in the "◇ GitHub" part at the end of the sidebar. These 
 - The send confirmation shows the destination, the number of subtasks sent along (for a project, the number of tasks), the number of comments that stay local, and "Once sent, the Asana members see it, and it leaves here." "Send it with its N comments" can be chosen only when there are comments.
 - Local custom field values that are not sent (the destination does not have them, the options cannot be used and so on) are shown under "Local values not sent (kept in the notes)", and subtasks' values as "The local values of N subtasks are not sent but kept in their notes." Choosing "Send the values too (put the subtasks in "X" too)" adds the subtasks to that project too and sends the values.
 - When the terminal is not tall enough, the confirmation's explanation is cut with "…", and the choices are kept.
-- When some tasks of a local project could not be sent, `u` again continues from where it stopped (if you changed the key, the message names that key).
+- When some tasks of a local project could not be sent, `~` again continues from where it stopped (if you changed the key, the message names that key).
 - The copy confirmation shows what cannot be copied (attachments, assignee, tags, custom fields). It is copied to "⌂ Work notes" (to copy to another project, the CLI's `task copy-local --project`).
 - "Move it here (delete it from Asana)" is shown only when the task could be fetched again online (so as not to delete in Asana subtasks the cache lacks). For a task that is also in other projects, it adds that it disappears from those too. Before it is sent, the deletion can be undone with `!`.
-- Pressing `u` on a task in "checking Asana" shows that it cannot be sent until the check is done, and why.
+- Pressing `~` on a task in "checking Asana" shows that it cannot be sent until the check is done, and why.
 - When GitHub Projects are synced, the list of destinations has the headings "Asana" and "◇ GitHub", and the Projects are listed under "◇ GitHub" as `◇ owner/number name`. Projects you have no right to change show "no permission to change it" and cannot be chosen ([GitHub's "Sending local-only tasks"](github.md#sending-local-only-tasks)).
 
 ```
@@ -921,7 +921,7 @@ complete = "d"
 due = ["D", "ctrl+t"]
 ```
 
-To use another key for `u` (send, copy), change the two action names together. On a local task only `send_to_asana` is shown, and on an Asana task only `copy_to_local`, so the same key is fine.
+To use another key for `~` (send, copy), change the two action names together. On a local task only `send_to_asana` is shown, and on an Asana task only `copy_to_local`, so the same key is fine.
 
 ```toml
 [keys]
@@ -929,5 +929,5 @@ send_to_asana = "U"
 copy_to_local = "U"
 ```
 
-- If you give a key that another action shown in the same situation uses (for example, `complete = "u"`), `asagao keys` and the TUI at startup warn "[keys] complete and send_to_asana have the same key "u" (only complete, listed first, works)".
+- If you give a key that another action shown in the same situation uses (for example, `complete = "~"`), `asagao keys` and the TUI at startup warn "[keys] complete and send_to_asana have the same key "~" (only complete, listed first, works)".
 - Even if `accent` is blue, local things are always shown with `⌂`, so they stay clear.

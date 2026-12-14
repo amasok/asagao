@@ -82,7 +82,7 @@ var (
 	ErrCommentConfirm = worded(nil, i18n.Errorf(tCommentConfirm),
 		"confirm does not match what would be sent now (the comment or the account changed since the dry run), or was already used: dry_run again")
 	ErrAgentSendOff = worded(nil, i18n.Errorf(tAgentSendOff),
-		"sending to Asana without the user is turned off ([local] agent_send = false): ask the user to send it in the TUI (; then u)")
+		"sending to Asana without the user is turned off ([local] agent_send = false): ask the user to send it in the TUI (; then ~)")
 	ErrNotOwnComment = worded(nil, i18n.Errorf(tNotOwnComment),
 		"an agent sends by itself only its own thread comments")
 	ErrAnchorGone = worded(nil, i18n.Errorf(tAnchorGone),

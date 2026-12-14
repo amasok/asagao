@@ -32,8 +32,8 @@ func TestOverlaySlotIsExclusive(t *testing.T) {
 	}
 }
 
-// The help opened from the menu replaces the menu, and the next key closes the help and
-// shows the panes (no menu left behind under it).
+// The help opened from the menu replaces the menu, and esc closes the help and shows the
+// panes (no menu left behind under it). Another key does not close it (Issue #232).
 func TestHelpFromMenuLeavesNoMenu(t *testing.T) {
 	h := newHarness(t, 100, 30)
 	h.key("space")
@@ -45,6 +45,10 @@ func TestHelpFromMenuLeavesNoMenu(t *testing.T) {
 		t.Fatalf("? from the menu did not open the help: overlay = %d", h.m.overlay)
 	}
 	h.key("x")
+	if !h.m.showing(overlayHelp) {
+		t.Fatalf("x closed the help: overlay = %d", h.m.overlay)
+	}
+	h.key("esc")
 	if h.m.overlay != overlayNone {
 		t.Fatalf("a key on the help left overlay %d", h.m.overlay)
 	}

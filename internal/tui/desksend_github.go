@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
-// Sending a local task to GitHub from u / ^ (Issue #106 段 3, design 8 章「TUI」): the
+// Sending a local task to GitHub from ~ / ^ (Issue #106 段 3, design 8 章「TUI」): the
 // destinations list the GitHub Projects synced under ◇ GitHub (the ones the viewer may not
 // change shown, not choosable); one chosen asks the form (a draft, or an issue of a
 // repository of [github] repos), the Status, then confirms what is sent (default: やめる).

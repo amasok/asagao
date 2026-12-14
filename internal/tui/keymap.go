@@ -114,10 +114,11 @@ func (m *Model) actions() []action {
 		{id: "delete_task", key: "Z", group: groupTask, label: tActDeleteTask.In(l), ctx: ctxTask, needTask: true, run: (*Model).confirmDeleteTask},
 		// ; : what hangs on the Asana task on this computer (anchor.go)
 		{id: "local_thread", key: ";", shortcut: []string{";"}, group: groupTask, label: tActLocalThread.F(l, markLocal), ctx: ctxTask, needTask: true, ready: (*Model).anchorReady, run: (*Model).openAnchorOfTask},
-		// u (space ^): a local task (or, in the sidebar, project) goes to Asana; an Asana
-		// task comes to the desk. ready keeps the two apart (desksend.go).
-		{id: "send_to_asana", key: "^", shortcut: []string{"u"}, group: groupTask, label: tActSendToAsana.In(l), ctx: ctxTask | ctxSidebar, ready: (*Model).deskReadyToSend, run: (*Model).startDeskSend},
-		{id: "copy_to_local", key: "^", shortcut: []string{"u"}, group: groupTask, label: tActCopyToLocal.In(l), ctx: ctxTask, needTask: true, ready: (*Model).deskReadyToCopy, run: (*Model).startDeskCopy},
+		// ~ (space ^): a local task (or, in the sidebar, project) goes to Asana; an Asana
+		// task comes to the desk. ready keeps the two apart (desksend.go). Not u: space u is
+		// the assignee, and "x / space x" are the same (Issue #232).
+		{id: "send_to_asana", key: "^", shortcut: []string{"~"}, group: groupTask, label: tActSendToAsana.In(l), ctx: ctxTask | ctxSidebar, ready: (*Model).deskReadyToSend, run: (*Model).startDeskSend},
+		{id: "copy_to_local", key: "^", shortcut: []string{"~"}, group: groupTask, label: tActCopyToLocal.In(l), ctx: ctxTask, needTask: true, ready: (*Model).deskReadyToCopy, run: (*Model).startDeskCopy},
 		// . : ask the agent of [agent] about the task (ask.go)
 		{id: "ask_agent", key: ".", group: groupTask, label: tActAskAgent.In(l), ctx: ctxTask, needTask: true, run: (*Model).startAskPrompt},
 		{id: "time", key: "h", group: groupTask, label: tActTime.In(l), ctx: ctxTask, needTask: true, plan: plan.TimeTracking, run: (*Model).openTimeEntries},
@@ -170,7 +171,7 @@ func (m *Model) actions() []action {
 		{id: "sync", key: "r", shortcut: []string{"r"}, group: groupOther, label: tActSync.In(l), ctx: ctxAll, run: (*Model).syncNow},
 		{id: "reset", key: "I", group: groupOther, label: tActReset.In(l), ctx: ctxAll, run: (*Model).startReset},
 		{id: "outbox", key: "!", shortcut: []string{"!"}, group: groupOther, label: tActOutbox.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.writeKey("!") }},
-		{id: "help", key: "?", group: groupOther, label: tActHelp.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { m.openOverlay(overlayHelp); return nil }},
+		{id: "help", key: "?", group: groupOther, label: tActHelp.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { m.openHelp(); return nil }},
 		{id: "quit", key: "q", group: groupOther, label: tActQuit.In(l), ctx: ctxAll, run: func(*Model) tea.Cmd { return tea.Quit }},
 	}
 }
@@ -495,6 +496,22 @@ func (m *Model) turnMenuPage(d int) {
 	_, p, n, _ := m.currentMenuPage()
 	m.menuPage = ((p+d)%n + n) % n
 }
+
+// openHelp shows the help from its first page.
+func (m *Model) openHelp() {
+	m.openOverlay(overlayHelp)
+	m.helpPage = 0
+}
+
+// turnHelpPage moves to the next (+1) or previous (-1) page of the help, round.
+func (m *Model) turnHelpPage(d int) {
+	_, p, n := m.currentHelpPage(m.width, m.helpBodyHeight())
+	m.helpPage = ((p+d)%n + n) % n
+}
+
+// helpClose are the keys that close the help; the others (but the pages' keys) do nothing
+// there (Issue #232).
+var helpClose = []string{"esc", "q", "?"}
 
 // menuNext and menuPrev turn the menu's pages; none of them is a menu key.
 var (

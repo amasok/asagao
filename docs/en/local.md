@@ -137,11 +137,11 @@ When AI changes a task, the TUI notices within 2 seconds, reads it again, and sh
 | Create a local subtask | `S` | `task create <name> --parent desk:…` | `parent: "desk:…"` in `create_task` |
 | See them | "⌂ Local" in the sidebar | `task list --where local`, `search --where local` | `where: "local"` in `list_tasks` / `search_tasks` |
 | Change them | `x`, `e`, `space d`, `m`, `c`, `p` and so on | `task complete`, `task move`, `comment add` and so on (with the `desk:` gid as it is) | `update_task`, `move_task`, `add_comment` and so on |
-| Send to Asana | `u` (`space ^`) | `task send <desk:…> --project <p>` (check with `--dry-run`) | `send_to_asana` (first with `dry_run: true`) |
-| Send to GitHub | A Project under "◇ GitHub" with `u` (`space ^`) | `task send <desk:…> --github-project <owner/number>` (check with `--dry-run`) | `send_to_github` (first with `dry_run: true`, then with the `confirm` returned) |
-| Send a local project | `u` in the sidebar | `project send <local> [--team]` | The project's gid in `send_to_asana` |
-| Copy an Asana task | `u` on an Asana task → "Copy it here (keep it in Asana)" | `task copy-local <gid>` | `copy_to_local` |
-| Move from Asana | `u` → "Move it here (delete it from Asana)" (online only) | `task copy-local <gid> --remove-from-asana --yes` | None (`delete_task` after `copy_to_local`) |
+| Send to Asana | `~` (`space ^`) | `task send <desk:…> --project <p>` (check with `--dry-run`) | `send_to_asana` (first with `dry_run: true`) |
+| Send to GitHub | A Project under "◇ GitHub" with `~` (`space ^`) | `task send <desk:…> --github-project <owner/number>` (check with `--dry-run`) | `send_to_github` (first with `dry_run: true`, then with the `confirm` returned) |
+| Send a local project | `~` in the sidebar | `project send <local> [--team]` | The project's gid in `send_to_asana` |
+| Copy an Asana task | `~` on an Asana task → "Copy it here (keep it in Asana)" | `task copy-local <gid>` | `copy_to_local` |
+| Move from Asana | `~` → "Move it here (delete it from Asana)" (online only) | `task copy-local <gid> --remove-from-asana --yes` | None (`delete_task` after `copy_to_local`) |
 | Delete | `space Z` (for a project, `space Z` in the sidebar) | `task rm <desk:…> --yes`, `project rm <local> --yes` | `delete_task`, `delete_local_project` |
 | Restore what was deleted | `enter` on a delete line (`(enter restores)`) in "⌂ Local activity". Deleted comments can be restored too | None | None |
 | Archive a local project | `space X` (offline too) | `project archive <local> [--undo]` | `archived` in `update_project` |
@@ -169,7 +169,7 @@ While working on an Asana task, you can keep detailed steps and notes along the 
 - **Editing and deleting**: messages have `desk:` gids. With `comment edit` and `comment delete` (`update_comment`, `delete_comment`), only the writer can edit, and only the writer and you in the TUI can delete. Another agent's message cannot be edited (write a new one).
 - Only synced Asana tasks (in the cache) can have things attached. A task whose deletion is waiting to be sent cannot. If the task later disappears from Asana or can no longer be seen, the local things stay and are shown with the name last seen.
 - Limits: 200 local subtasks (directly under it) and 500 messages for one task, and 20,000 messages in all.
-- **Sending to Asana**: sending with no destination (select it in the TUI's `;` and press `u`, `task send <desk:…>`, or MCP's `send_to_asana` without `project` and the like) makes it a subtask of the Asana task it is attached to (with the tree under it). When the Asana task is not in the cache, give a destination.
+- **Sending to Asana**: sending with no destination (select it in the TUI's `;` and press `~`, `task send <desk:…>`, or MCP's `send_to_asana` without `project` and the like) makes it a subtask of the Asana task it is attached to (with the tree under it). When the Asana task is not in the cache, give a destination.
 
 #### Turning a message in a thread into an Asana comment
 
@@ -177,13 +177,13 @@ One message of a thread can be sent to the Asana task it is attached to, as a co
 
 | | Checked and sent by you | Sent by an agent alone |
 |---|---|---|
-| Where | `;` → `u` in the TUI, and confirm. Run the CLI's `local send <desk:…>` in a terminal and answer `y` | MCP's `send_comment_to_asana` (`dry_run` → `confirm`). The CLI's `local send <desk:…> --yes --confirm <token>` (`--dry-run` gives the token) |
+| Where | `;` → `~` in the TUI, and confirm. Run the CLI's `local send <desk:…>` in a terminal and answer `y` | MCP's `send_comment_to_asana` (`dry_run` → `confirm`). The CLI's `local send <desk:…> --yes --confirm <token>` (`--dry-run` gives the token) |
 | Messages that can be sent | Any message in the thread (AI's drafts too) | Only the writer's own messages |
 | How many | Not counted | 10 an hour, 3 for one task (ones that could not be sent count too) |
 | The end of the Asana comment | Nothing added | `— sent by mcp:claude-code from asagao` |
 | Stopping it | — | The setting `[local] agent_send = false` (read again each time something is sent) |
 
-- **The rule**: by default, you check and send. An agent writes a draft of a comment to leave in Asana in the thread, and tells you that you can send it with `;` → `u` in the TUI. An agent may send on its own only when you said "send it" in that thread in a way that makes clear which message to send, or when you left a fixed kind of report to it in advance ("when it is done, write that it is done in Asana").
+- **The rule**: by default, you check and send. An agent writes a draft of a comment to leave in Asana in the thread, and tells you that you can send it with `;` → `~` in the TUI. An agent may send on its own only when you said "send it" in that thread in a way that makes clear which message to send, or when you left a fixed kind of report to it in advance ("when it is done, write that it is done in Asana").
 - **Where the protection lies**: the CLI's `y/N` in a terminal is a handrail (an agent can pretend to be a terminal). The protection is Claude Code's permission prompt; `send_comment_to_asana` is not in the permissions of `asagao hook allow-local-only`. The CLI run with `!` from inside Claude Code has the writer `cli:agent`, so when you check and send yourself, use the TUI.
 - Sending the same message twice sends it once. Offline, it is sent on the next sync. If Asana refuses, it goes back to "Could not send (it can be sent again)". If it is no longer known whether it arrived (canceled or reset after sending), the next sync looks in Asana: if there is a comment by you with the same text, it becomes sent; if there still is none after a while, it could not be sent (it is not checked while you are logged in to another account).
 
@@ -198,7 +198,7 @@ Local-only tasks can be placed inside an Asana project. They line up in the same
 - **Seeing them**: they show in `task list --where local` and `--where all` (`where` of MCP's `list_tasks`). Each row's project and section are the Asana names. They are not in the default (`asana`). `--where local --project <Asana project>` (a gid or the exact name) shows only the local tasks placed there.
 - Only synced Asana projects (in the cache) and their sections can be used. Sections created offline and not sent yet, and sections whose deletion is waiting to be sent, cannot. If the project or section later disappears from Asana or can no longer be seen, the local tasks stay and are shown with the names last seen.
 - Limit: 1,000 local tasks (subtasks included) in one project.
-- **Sending to Asana**: sending with no destination (the TUI's `u`, `task send <desk:…>`, or MCP's `send_to_asana` without `project` and the like) sends it to the project and section it is placed in. Placed tasks are always sent with their subtasks. If the project or section is gone from the cache, give a destination.
+- **Sending to Asana**: sending with no destination (the TUI's `~`, `task send <desk:…>`, or MCP's `send_to_asana` without `project` and the like) sends it to the project and section it is placed in. Placed tasks are always sent with their subtasks. If the project or section is gone from the cache, give a destination.
 
 ### Custom field values
 
@@ -219,7 +219,7 @@ Local tasks placed in an Asana project, and local subtasks attached to an Asana 
 
 ![The send confirmation. "Steps to fix #123" → Hiring 2027, listing that the 3 subtasks are sent too, that 1 comment stays local, and that once sent it is visible to Asana members, with the choices: Cancel, Send, Send it with its 1 comment](../images/en/tui-send.png)
 
-1. In the TUI, select a local task, press `u`, and choose the destination (My Tasks or an Asana project, and a section if there are several). In the CLI and MCP, always give the destination (one of `--project`, `--parent`, `--my-tasks`). It is not guessed from `.asana.json`.
+1. In the TUI, select a local task, press `~`, and choose the destination (My Tasks or an Asana project, and a section if there are several). In the CLI and MCP, always give the destination (one of `--project`, `--parent`, `--my-tasks`). It is not guessed from `.asana.json`.
 2. A confirmation is shown. The default is "Cancel". Subtasks are sent too. Comments are sent only when you choose "Send it with its N comments" in the TUI, with `--with-comments` in the CLI, or with `include_comments: true` in MCP.
 3. The task is queued in the outbox as an Asana task, and sent right away when online. Offline, it is sent on the next sync. Until then it stays in the local project with `⇡`.
 4. Once sent, it leaves local. `moved` in the CLI's and MCP's results gives the Asana gid for each `desk:` gid.
@@ -257,7 +257,7 @@ flowchart TD
 
 If you sync the Projects in the setting `[github] projects`, a local task can become a draft in a GitHub Project, or an Issue in a repository in the setting `repos` ([GitHub's "Sending local-only tasks"](github.md#sending-local-only-tasks)).
 
-- In the TUI, choose a Project from "◇ GitHub" in the destination list of `u`, choose the kind (draft or Issue; asked only when there is `repos`) and the Status, and confirm. In the CLI, `task send <desk:…> --github-project <owner/number> [--issue-repo <owner/name>] [--status <name>]`; in MCP, `send_to_github` (a confirm token from `dry_run` is needed).
+- In the TUI, choose a Project from "◇ GitHub" in the destination list of `~`, choose the kind (draft or Issue; asked only when there is `repos`) and the Status, and confirm. In the CLI, `task send <desk:…> --github-project <owner/number> [--issue-repo <owner/name>] [--status <name>]`; in MCP, `send_to_github` (a confirm token from `dry_run` is needed).
 - The notes become the body, and subtasks become a checklist at the end of the body. Comments are not sent; when sending is done, they move to the local memo `Notes on "<name>"`.
 - While being sent, it stays local as `⇡ … → ◇ owner/number`. Once sent, it leaves local and becomes an Item in the Project.
 - A task that came back without knowing the result is shown as "may be on GitHub". Sending it again to the same Project as before (the same repository for an Issue) looks in GitHub before sending. It cannot be sent to Asana (if the Project a draft was sent to is gone from GitHub, it can be sent anywhere).

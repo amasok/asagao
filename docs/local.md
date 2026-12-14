@@ -133,11 +133,11 @@ AI がタスクを変えると、TUI は 2 秒のうちに気づいて読み直�
 | 手元のサブタスクを作る | `S` | `task create <名前> --parent desk:…` | `create_task` に `parent: "desk:…"` |
 | 見る | サイドバーの「⌂ 手元」 | `task list --where local`、`search --where local` | `list_tasks` / `search_tasks` に `where: "local"` |
 | 変える | `x`・`e`・`space d`・`m`・`c`・`p` など | `task complete`・`task move`・`comment add` など（`desk:` の gid をそのまま） | `update_task`・`move_task`・`add_comment` など |
-| Asana に上げる | `u`（`space ^`） | `task send <desk:…> --project <p>`（`--dry-run` で確かめる） | `send_to_asana`（先に `dry_run: true`） |
-| GitHub に送る | `u`（`space ^`）で「◇ GitHub」の Project | `task send <desk:…> --github-project <owner/番号>`（`--dry-run` で確かめる） | `send_to_github`（先に `dry_run: true`、返った `confirm` を付ける） |
-| 手元のプロジェクトを上げる | サイドバーで `u` | `project send <手元> [--team]` | `send_to_asana` にプロジェクトの gid |
-| Asana のタスクを写す | Asana のタスクで `u` →「手元に写す」 | `task copy-local <gid>` | `copy_to_local` |
-| Asana から移す | `u` →「手元に移す」（オンラインのみ） | `task copy-local <gid> --remove-from-asana --yes` | なし（`copy_to_local` のあと `delete_task`） |
+| Asana に上げる | `~`（`space ^`） | `task send <desk:…> --project <p>`（`--dry-run` で確かめる） | `send_to_asana`（先に `dry_run: true`） |
+| GitHub に送る | `~`（`space ^`）で「◇ GitHub」の Project | `task send <desk:…> --github-project <owner/番号>`（`--dry-run` で確かめる） | `send_to_github`（先に `dry_run: true`、返った `confirm` を付ける） |
+| 手元のプロジェクトを上げる | サイドバーで `~` | `project send <手元> [--team]` | `send_to_asana` にプロジェクトの gid |
+| Asana のタスクを写す | Asana のタスクで `~` →「手元に写す」 | `task copy-local <gid>` | `copy_to_local` |
+| Asana から移す | `~` →「手元に移す」（オンラインのみ） | `task copy-local <gid> --remove-from-asana --yes` | なし（`copy_to_local` のあと `delete_task`） |
 | 消す | `space Z`（プロジェクトはサイドバーで `space Z`） | `task rm <desk:…> --yes`、`project rm <手元> --yes` | `delete_task`、`delete_local_project` |
 | 消したものを戻す | 「⌂ 手元の動き」の削除の行（`(enter で戻す)`）で `enter`。コメントの削除も戻せる | なし | なし |
 | 手元のプロジェクトをアーカイブする | `space X`（オフラインでも） | `project archive <手元> [--undo]` | `update_project` に `archived` |
@@ -165,7 +165,7 @@ Asana のタスクで作業するとき、細かい手順や途中のメモを�
 - **直す・消す**: 発言は `desk:` の gid です。`comment edit`・`comment delete`（`update_comment`・`delete_comment`）で、直せるのは書いた本人だけ、消せるのは書いた本人と TUI のあなただけです。ほかの agent の発言は直せません（新しく書きます）。
 - 付けられるのは、同期した（キャッシュにある）Asana のタスクだけです。削除を送るのを待っているタスクには付けられません。あとで Asana でタスクが消えたり見えなくなったりしても、手元のものは残り、最後に見た名前で表示します。
 - 上限: 1 つのタスクに手元のサブタスク（直下）200 件・発言 500 件、発言は全部で 20,000 件まで。
-- **Asana に上げる**: 行き先を付けずに上げる（TUI の `;` で選んで `u`、`task send <desk:…>`、MCP の `send_to_asana` で `project` などを省く）と、付けた先の Asana のタスクのサブタスクになります（下の木ごと）。付け先がキャッシュに無いときは行き先を指定します。
+- **Asana に上げる**: 行き先を付けずに上げる（TUI の `;` で選んで `~`、`task send <desk:…>`、MCP の `send_to_asana` で `project` などを省く）と、付けた先の Asana のタスクのサブタスクになります（下の木ごと）。付け先がキャッシュに無いときは行き先を指定します。
 
 #### 会話の発言を Asana のコメントにする
 
@@ -173,13 +173,13 @@ Asana のタスクで作業するとき、細かい手順や途中のメモを�
 
 | | 確かめて送る | agent だけで送る |
 |---|---|---|
-| 入り口 | TUI の `;` → `u` と確認。CLI の `local send <desk:…>` を端末で動かして `y` | MCP の `send_comment_to_asana`（`dry_run` → `confirm`）。CLI の `local send <desk:…> --yes --confirm <札>`（`--dry-run` で札を出す） |
+| 入り口 | TUI の `;` → `~` と確認。CLI の `local send <desk:…>` を端末で動かして `y` | MCP の `send_comment_to_asana`（`dry_run` → `confirm`）。CLI の `local send <desk:…> --yes --confirm <札>`（`--dry-run` で札を出す） |
 | 送れる発言 | 会話のどの発言でも（AI の案も） | その書き手自身の発言だけ |
 | 回数 | 数えない | 1 時間に 10 回、1 つのタスクに 3 回まで（送れなかったものも数える） |
 | Asana のコメントの末尾 | 何も足さない | `— asagao から mcp:claude-code が送信` |
 | 止める | — | 設定 `[local] agent_send = false`（送るたびに読み直す） |
 
-- **決まり**: 既定は確かめて送る。agent は Asana に残すコメントの案を会話に書き、「TUI の `;` → `u` で送れます」と伝えます。agent だけで送ってよいのは、利用者がその会話で、どの発言を送るか分かる形で「送って」と言ったときと、前もって決まった形の報告（「終わったら Asana に終わりましたと書いて」）を任せたときだけです。
+- **決まり**: 既定は確かめて送る。agent は Asana に残すコメントの案を会話に書き、「TUI の `;` → `~` で送れます」と伝えます。agent だけで送ってよいのは、利用者がその会話で、どの発言を送るか分かる形で「送って」と言ったときと、前もって決まった形の報告（「終わったら Asana に終わりましたと書いて」）を任せたときだけです。
 - **守りの境目**: CLI の端末での `y/N` は手すりです（agent は端末を装えます）。守りの境目は Claude Code の許可の確認で、`send_comment_to_asana` は `asagao hook allow-local-only` の許可に入れません。Claude Code の中から `!` で動かした CLI は書き手が `cli:agent` になるので、利用者が確かめて送るときは TUI を使います。
 - 同じ発言を 2 回送っても 1 回だけです。オフラインなら次の同期で送ります。Asana が断ったら「送れませんでした」に戻り、もう一度送れます。届いたか分からなくなったら（送ったあとで取り消した・初期化した）、次の同期で Asana を見て、あなたの同じ本文のコメントがあれば「送りました」に、しばらくして無ければ「送れませんでした」にします（別のアカウントでログインしているあいだは確かめません）。
 
@@ -194,7 +194,7 @@ Asana のプロジェクトの中に、手元だけのタスクを置けます�
 - **見る**: `task list --where local`・`--where all`（MCP の `list_tasks` の `where`）に出ます。各行のプロジェクト・セクションは Asana の名前です。既定（`asana`）には出ません。`--where local --project <Asana のプロジェクト>`（gid か名前そのまま）で、そこに置いた手元のタスクだけを出します。
 - 置けるのは、同期した（キャッシュにある）Asana のプロジェクトとそのセクションだけです。オフラインで作ってまだ送っていないセクションと、削除を送るのを待っているセクションには置けません。あとでプロジェクトやセクションが Asana で消えたり見えなくなったりしても、手元のタスクは残り、最後に見た名前で表示します。
 - 上限: 1 つのプロジェクトに手元のタスク（サブタスクも含めて）1,000 件まで。
-- **Asana に上げる**: 行き先を付けずに上げる（TUI の `u`、`task send <desk:…>`、MCP の `send_to_asana` で `project` などを省く）と、置いたプロジェクト・セクションに上がります。置いたタスクは、いつもサブタスクごと上げます。プロジェクトかセクションがキャッシュから消えていたら、行き先を指定します。
+- **Asana に上げる**: 行き先を付けずに上げる（TUI の `~`、`task send <desk:…>`、MCP の `send_to_asana` で `project` などを省く）と、置いたプロジェクト・セクションに上がります。置いたタスクは、いつもサブタスクごと上げます。プロジェクトかセクションがキャッシュから消えていたら、行き先を指定します。
 
 ### カスタムフィールドの値
 
@@ -215,7 +215,7 @@ Asana のプロジェクトに置いた手元のタスクと、Asana のタス�
 
 ![上げる確認。「#123 を直す手順」→ 採用 2027、サブタスク 3 件も上げてコメント 1 件は手元に残ること、上げると Asana のメンバーに見えることが並び、やめる・上げる・コメント 1 件も上げるを選ぶ](images/tui-send.png)
 
-1. TUI では、手元のタスクを選んで `u` を押し、行き先（マイタスクか Asana のプロジェクト、セクションが複数あればセクション）を選びます。CLI と MCP では、行き先（`--project`・`--parent`・`--my-tasks` のどれか 1 つ）を必ず指定します。`.asana.json` からは推測しません。
+1. TUI では、手元のタスクを選んで `~` を押し、行き先（マイタスクか Asana のプロジェクト、セクションが複数あればセクション）を選びます。CLI と MCP では、行き先（`--project`・`--parent`・`--my-tasks` のどれか 1 つ）を必ず指定します。`.asana.json` からは推測しません。
 2. 確認が出ます。既定は「やめる」です。サブタスクも一緒に上がります。コメントは、TUI では「コメント N 件も上げる」を選んだとき、CLI は `--with-comments`、MCP は `include_comments: true` のときだけ上げます。
 3. 上げたタスクは Asana のタスクとして outbox に積まれ、オンラインならすぐ送ります。オフラインなら次の同期で送ります。それまでは手元のプロジェクトに `⇡` で残ります。
 4. 送れたら手元から外れます。CLI と MCP の結果の `moved` に、`desk:` の gid ごとの Asana の gid が出ます。
@@ -253,7 +253,7 @@ flowchart TD
 
 設定 `[github] projects` の Project を同期していれば、手元のタスクを GitHub の Project の下書きか、設定 `repos` のリポジトリの Issue にできます（[GitHub の「手元のタスクを送る」](github.md#手元のタスクを送る)）。
 
-- TUI は `u` の行き先の一覧の「◇ GitHub」から Project を選び、形（下書きか Issue。`repos` があるときだけ聞く）・Status を選んで確かめます。CLI は `task send <desk:…> --github-project <owner/番号> [--issue-repo <owner/name>] [--status <名前>]`、MCP は `send_to_github`（`dry_run` の確認札が要る）。
+- TUI は `~` の行き先の一覧の「◇ GitHub」から Project を選び、形（下書きか Issue。`repos` があるときだけ聞く）・Status を選んで確かめます。CLI は `task send <desk:…> --github-project <owner/番号> [--issue-repo <owner/name>] [--status <名前>]`、MCP は `send_to_github`（`dry_run` の確認札が要る）。
 - メモが本文に、サブタスクが本文の末尾のチェックリストになります。コメントは送らず、送り終えたときに手元の「「<名前>」のメモ」に移ります。
 - 送っているあいだは、手元に `⇡ … → ◇ owner/番号` で残ります。送れたら手元から外れ、Project の Item になります。
 - 結果が分からないまま戻ったタスクは「GitHub にあるかもしれません」と出ます。前と同じ Project（Issue なら同じリポジトリ）に送り直すと、GitHub を探してから送ります。Asana へは送れません（下書きの送り先の Project が GitHub から消えたときは、どこへでも送れます）。
