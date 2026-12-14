@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/config"
@@ -78,6 +79,23 @@ func TestAgentFooterAdded(t *testing.T) {
 	_, err = e.comments().Add(e.ctx, "t1", "もう一つ")
 	e.must(err)
 	if text, _ := lastComment(t, e, "t1"); text != "もう一つ\n\n"+line {
+		t.Errorf("added %q", text)
+	}
+}
+
+// Many copies of the line at the end are taken out in linear time: an agent cannot make
+// a write spin for a long time (the path without a token has no length limit).
+func TestAgentFooterManyLinesFast(t *testing.T) {
+	e := footerEnv(t, "🤖 {by}")
+	const line = "🤖 mcp:claude-code"
+	md := "本文\n" + strings.Repeat(line+"\n", 30000)
+	start := time.Now()
+	_, err := e.comments().Add(e.ctx, "t1", md)
+	e.must(err)
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("took %v", d)
+	}
+	if text, _ := lastComment(t, e, "t1"); text != "本文\n\n"+line {
 		t.Errorf("added %q", text)
 	}
 }

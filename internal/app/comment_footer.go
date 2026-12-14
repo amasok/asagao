@@ -73,24 +73,30 @@ func footedComment(text RichText, md, line string) (html, plain string, err erro
 }
 
 // withoutFooter is md without its last lines that are line (and the blank lines before them).
+// md is split once and walked back, so many such lines cost linear time.
 func withoutFooter(text RichText, md, line string) string {
+	lines := strings.Split(md, "\n")
+	end, cut := len(lines), false // lines[:end] is what is kept
 	for {
-		lines := strings.Split(md, "\n")
-		k := len(lines) - 1
+		k := end - 1
 		for k >= 0 && strings.TrimSpace(lines[k]) == "" {
 			k--
 		}
 		if k < 0 {
-			return md
+			break
 		}
 		last := strings.TrimSpace(lines[k])
 		if last != line {
 			if _, p := text.Comment(last); strings.TrimSpace(p) != line {
-				return md
+				break
 			}
 		}
-		md = strings.TrimRight(strings.Join(lines[:k], "\n"), "\n")
+		end, cut = k, true
 	}
+	if !cut {
+		return md
+	}
+	return strings.TrimRight(strings.Join(lines[:end], "\n"), "\n")
 }
 
 // appendLine adds line to a converted comment: after a blank line, as plain text (escaped
