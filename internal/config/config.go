@@ -80,6 +80,14 @@ func Load() (Config, error) {
 	return cfg, nil
 }
 
+// WebApprovalEnabled reports whether [web_approval] enabled is on, as Load returned cfg
+// and err (Issue #247, design.md 1 章の 1): settings that could not be read or are wrong
+// (err), or that someone else can write (Write.OthersCanWrite: they could turn it on),
+// are read as off. Call it as WebApprovalEnabled(config.Load()).
+func WebApprovalEnabled(cfg Config, err error) bool {
+	return err == nil && cfg.WebApproval.Enabled && !cfg.Write.OthersCanWrite
+}
+
 // readConfig reads the config file, with what the open file is (its owner and mode, for
 // [agent] command), so that both are of the same file.
 func readConfig(path string) ([]byte, fs.FileInfo, error) {

@@ -37,12 +37,12 @@ http://localhost:53122/a/apv_k3m9x2b7q4h8d1w6c5ra?t=Zk3…
 | 捨てる `Approvals.Discard` | tui | 足さない (web から捨てない) |
 | 読む `List`・`Show` | 全部の入口 | 全部の入口 (webui も) |
 
-- `Approve` は今のまま `Who.By == tui` だけ (web の ctx で呼べば `ErrApprovalNotHuman`)。`ApproveVerified` は `Who.By == web` でなければ `ErrWebOnly`。2 つは同じ内側 (`approveTx`: 封・状態・Shown の before で指紋を作り直して比べる・写し・署名) を使い、違うのは入口の確かめと `approved_by` だけ。指紋 (#246 6.1) と署名の文 (6.2) には入口の違いを持ち込まない (署名の文の `approved_by` に `user:web` が入るだけ)。
+- `Approve` は今のまま `Who.By == tui` だけ (web の ctx で呼べば `ErrApprovalNotHuman`)。`ApproveVerified` は `Who.By == web` でなければ `ErrWebOnly`。2 つは同じ内側 (`Approvals.approveOne` → store の `ApproveApproval`: 封・状態・Shown の before で指紋を作り直して比べる・写し・署名) を使い、違うのは入口の確かめと `approved_by` だけ。指紋 (#246 6.1) と署名の文 (6.2) には入口の違いを持ち込まない (署名の文の `approved_by` に `user:web` が入るだけ)。
 - **archtest**: `Approvals.Approve`・`Discard` は `internal/tui` だけ (#246 のまま)。`ApproveVerified`・`NewWebProof`・`NewChallenge` は `internal/webui` だけ。`Prepare` は tui と webui。`webauthn.VerifyAssertion`・`VerifyRegistration` は webui だけ。`audit.Who{By: "web"}` を作ってよいのは webui だけ (`"web"` の文字列の定数 `audit.ByWeb` を参照できるパッケージを固定する)。`internal/mcpserver`・`internal/cli` (web.go を含む) は `webui` の承認の口を参照しない。
 - **web の書き手の守りは 3 重**:
-  1. store: #246 3.3 の `guardRows` と 3.1 の「決めていない書き込み」(`saveOp` の `ErrApprovalUndecided` の場所) に 1 つ足す: `Who.By == web` の ctx が、`approval.Managing` の印 (`Approvals` の道だけが付ける) なしに outbox・キャッシュ・手元のデータを変えようとしたら `ErrWebWrite` で断る。通すのは、`approvals` の表だけを変える封の時間切れ (#246 3.3 の `ListApprovals` の 10 分) と、`Prepare` の読み (キャッシュを書かない。書くなら `Managing` の印の中)。
+  1. store: #246 3.3 の `guardRows` と 3.1 の「決めていない書き込み」(`saveOp` の `ErrApprovalUndecided` の場所) に 1 つ足す: `Who.By == web` の ctx が、`approval.Managing` の印 (store の承認の道 `ApproveApproval`・`DiscardApproval`・送りの決着と、封の時間切れ `SealStaleApprovals` だけが付ける) なしに outbox・キャッシュ・手元のデータを変えようとしたら `ErrWebWrite` で断る (store の書き込みのトランザクション `s.tx` と、直に書く `SetSyncState` などの入口でも見る)。`ApproveApproval` は web の ctx なら `user:web`、ほかなら `user:tui` だけを受ける。通すのは、`approvals` の表だけを変える封の時間切れ (#246 3.3 の `ListApprovals` の 10 分) と、`Prepare` の読み (キャッシュを書かない。書くなら `Managing` の印の中)。
   2. app: #246 3.5 の直に書く道の関所 `approvalFree(ctx)` が、`Queue` の ctx に加えて `Who.By == web` の ctx も `ErrWebWrite` で断る。
-  3. archtest: `internal/webui` が参照してよい app の口を `Approvals.List`・`Show`・`Prepare`・`ApproveVerified`・`NewWebProof`・`NewChallenge`・`WebCredentials`・承認の後の push の口・`WebRegistrar` に絞る。ctx に `approval.Managing` を付けてよいのは `internal/app` の `approvals.go` だけ。
+  3. archtest: `internal/webui` が参照してよい app の口を `Approvals.List`・`Show`・`Prepare`・`ApproveVerified`・`NewWebProof`・`NewChallenge`・`WebCredentials`・承認の後の push の口・`WebRegistrar` に絞る。ctx に `approval.Managing` を付けてよいのは store の `approvals.go`・`approvals_send.go`・`outbox_send.go` だけ (#246 の実際の置き場所)。
 - web から push は動かす (2.3)。push は今どおり `audit.IsInternal` の ctx で、web の書き手を持たない。
 
 ### 2.2 承認の画面を作り、結ぶ

@@ -45,6 +45,8 @@ var mayBeNil = map[string]string{
 	// service: it reads the store only, and approves nothing
 	"app.Approvals.Key":    "nil on the read path (ApprovalReads): Approve and Discard refuse",
 	"app.Approvals.Remote": "nil on the read path (ApprovalReads), and offline: every before is the cache's",
+	// Issue #247: the read path neither checks nor approves with a passkey
+	"app.Approvals.WebCreds": "nil on the read path (ApprovalReads): NewWebProof refuses",
 }
 
 // wiredPackages are the packages whose structs the walk goes into.

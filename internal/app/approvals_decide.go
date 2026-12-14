@@ -103,6 +103,8 @@ type Approvals struct {
 	Key    ApprovalSigner
 	Remote ApprovalReaders // nil: offline (every before is the cache's)
 	Clock  Clock
+	// WebCreds are the passkeys asagao web approves with (NewWebProof; nil: none).
+	WebCreds WebCredentials
 }
 
 // ApprovalReaders gives the reader of the before in Asana (*Remote), or why it cannot be
@@ -114,7 +116,8 @@ type ApprovalReaders interface {
 // Approvals is the approving and discarding of the approvals over r (a *Remote; nil:
 // offline), with the key of the ports.
 func (u *UseCases) Approvals(r ApprovalReaders, clock Clock) *Approvals {
-	return &Approvals{Store: u.ports.ApprovalDecisions, Key: u.ports.ApprovalKey, Remote: r, Clock: clock}
+	return &Approvals{Store: u.ports.ApprovalDecisions, Key: u.ports.ApprovalKey, Remote: r, Clock: clock,
+		WebCreds: u.ports.WebCredentials}
 }
 
 func (a *Approvals) now() time.Time {
@@ -248,6 +251,9 @@ func ShownOf(sc readmodel.ApprovalScreen) Shown {
 type ApproveResult struct {
 	Approved []string
 	Changed  []string
+	// Refused are those ApproveVerified did not approve, each with why (Approve stops at
+	// the first error instead).
+	Refused []RefusedApproval
 }
 
 // Approve approves the approvals shown, by the human entry point of ctx (the TUI): each
@@ -265,8 +271,7 @@ func (a *Approvals) Approve(ctx context.Context, shown []Shown) (ApproveResult, 
 		return res, approval.ErrNotHuman
 	}
 	for _, s := range shown {
-		changed, err := a.Store.ApproveApproval(ctx, readmodel.ApproveRequest{ID: s.ID, Fingerprint: s.Fingerprint,
-			Before: s.Before, By: string(by), At: a.now(), Sign: a.Key.Sign})
+		changed, err := a.approveOne(ctx, by, s)
 		if err != nil {
 			return res, err
 		}
@@ -277,6 +282,15 @@ func (a *Approvals) Approve(ctx context.Context, shown []Shown) (ApproveResult, 
 		}
 	}
 	return res, nil
+}
+
+// approveOne approves s as by, in one transaction of the store (what Approve and
+// ApproveVerified share, once their entry point is checked): the entries are read again
+// and the fingerprint made again with the before shown; changed when it is not s's
+// (nothing is written), else each entry is signed with the key and made pending.
+func (a *Approvals) approveOne(ctx context.Context, by approval.ApprovedBy, s Shown) (changed bool, err error) {
+	return a.Store.ApproveApproval(ctx, readmodel.ApproveRequest{ID: s.ID, Fingerprint: s.Fingerprint,
+		Before: s.Before, By: string(by), At: a.now(), Sign: a.Key.Sign})
 }
 
 // lockPushes takes the locks of Asana's push and of GitHub's (its sync and push) when both

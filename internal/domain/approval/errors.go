@@ -20,6 +20,8 @@ var (
 	tNotReady = i18n.New("この承認待ちは承認できる状態ではありません", "this approval cannot be approved in its state")
 	tNotHuman = i18n.New("承認と承認待ちを捨てるのは、TUI だけでできます",
 		"only the TUI approves and discards approvals")
+	tWebWrite = i18n.New("asagao web は承認だけができます。書き込みませんでした",
+		"asagao web only approves; nothing was written")
 	tDirect = i18n.New(`承認待ちに積めない書き込みです（[write] approval = "required"）。TUI で行ってください`,
 		`this write cannot wait for approval ([write] approval = "required"); use the TUI`)
 )
@@ -44,6 +46,10 @@ var (
 	// ErrNotReady: an approval that may not be approved now (unsealed: its call goes on;
 	// sending, done or discarded).
 	ErrNotReady = i18n.Errorf(tNotReady)
+	// ErrWebWrite: a write by asagao web (audit.ByWeb) that is not its approval's own
+	// (approval.Managing): the browser's entry point only approves (Issue #247, design.md
+	// 2.1).
+	ErrWebWrite = i18n.Errorf(tWebWrite)
 )
 
 // UsedError is ErrFold for the user's write that would take with it an entry of approval

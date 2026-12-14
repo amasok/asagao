@@ -52,6 +52,7 @@ import (
 	_ "github.com/amasok/asagao/internal/sync"
 	_ "github.com/amasok/asagao/internal/tui"
 	_ "github.com/amasok/asagao/internal/ui/format"
+	_ "github.com/amasok/asagao/internal/webauthn"
 	_ "github.com/amasok/asagao/internal/wire"
 )
 
@@ -121,6 +122,8 @@ var noJapanesePackages = []string{
 	"internal/audit",
 	// stages 11 and 12: the CLI and MCP
 	"internal/cli", "internal/mcpserver",
+	// made with pairs from the start: the passkeys' checks (#247)
+	"internal/webauthn",
 	// stage 13: the rest, which had no Japanese to move (i18n's own is its weekdays, frozenVars)
 	"cmd/asagao", "internal/archtest", "internal/i18n", "internal/settings", "internal/termsafe", "internal/testguard",
 	"internal/testsupport/fakeasana", "internal/testsupport/fakegithub", "internal/testsupport/fakehttp",

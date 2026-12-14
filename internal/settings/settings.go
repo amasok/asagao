@@ -40,6 +40,9 @@ type Config struct {
 	Agent AgentConfig `toml:"agent"`
 	// Audit is [audit]: the record of the writes (Issue #190).
 	Audit AuditConfig `toml:"audit"`
+	// WebApproval is [web_approval]: approving the agents' writes in the browser with a
+	// passkey (asagao web, Issue #247).
+	WebApproval WebApprovalConfig `toml:"web_approval"`
 	// AgentRefused says why [agent] command is not used ("" when it is): config.toml can be
 	// written by someone else (internal/config sets it, and empties Agent.Command).
 	AgentRefused string `toml:"-"`
@@ -252,6 +255,14 @@ type WriteConfig struct {
 	// [write] cannot be trusted to turn the approvals off (internal/config sets it, and
 	// the approvals are then required).
 	OthersCanWrite bool `toml:"-"`
+}
+
+// WebApprovalConfig is [web_approval] (Issue #247): Enabled lets asagao web approve the
+// agents' writes with a passkey (off by default). internal/config reads it as off when
+// the settings cannot be read, are wrong or can be written by someone else
+// (config.WebApprovalEnabled).
+type WebApprovalConfig struct {
+	Enabled bool `toml:"enabled"`
 }
 
 // The values of [write] approval.

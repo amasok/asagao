@@ -54,6 +54,8 @@ type Ports struct {
 	// none), signed with ApprovalKey.
 	ApprovalDecisions ApprovalDecisionStore
 	ApprovalKey       ApprovalSigner
+	// WebCredentials are the passkeys asagao web approves with (Issue #247; nil: none).
+	WebCredentials WebCredentials
 	// PullLinks is the pull requests linked to tasks by hand (Issue #104).
 	PullLinks PullLinkWriter
 	// PullQuery reads them, as they are shown (nil: none).

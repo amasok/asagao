@@ -610,10 +610,14 @@ func (w *remotePort) direct(ctx context.Context) error {
 
 // approvalFree is approval.ErrDirect for a call whose writes wait for the user's
 // approval (Issue #246, design.md 3.5): what is sent at once cannot wait. The push and the
-// reads are not refused.
+// reads are not refused. asagao web (audit.ByWeb) writes nothing at once either: it only
+// approves (approval.ErrWebWrite, Issue #247 design.md 2.1).
 func approvalFree(ctx context.Context) error {
 	if _, ok := approval.QueueFrom(ctx); ok {
 		return approval.ErrDirect
+	}
+	if isWeb(ctx) {
+		return approval.ErrWebWrite
 	}
 	return nil
 }

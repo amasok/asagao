@@ -83,6 +83,8 @@ var layers = map[string]layer{
 	"internal/termsafe": layerCommon,
 	"internal/xdg":      layerCommon,
 	"internal/privfile": layerCommon,
+	// The passkeys' checks (Issue #247): the standard library only, no file nor network.
+	"internal/webauthn": layerCommon,
 
 	// The real-Asana check drives the asagao binary from outside: standard library only.
 	"scripts/realcheck": layerCommon,

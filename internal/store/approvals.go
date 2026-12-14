@@ -69,6 +69,9 @@ func approvalModeOf(ctx context.Context) (approvalMode, approval.Decision, error
 	if audit.IsInternal(ctx) || approval.IsManaging(ctx) {
 		return modeFree, approval.Decision{}, nil
 	}
+	if err := webWrite(ctx); err != nil {
+		return modeUser, approval.Decision{}, err
+	}
 	if d, ok := approval.QueueFrom(ctx); ok {
 		return modeQueue, d, nil
 	}
@@ -84,6 +87,24 @@ func approvalModeOf(ctx context.Context) (approvalMode, approval.Decision, error
 		return modeUser, approval.Decision{}, approval.ErrUndecided
 	}
 	return modeUser, approval.Decision{}, nil
+}
+
+// ErrWebWrite is approval.ErrWebWrite: asagao web's write that is not its approvals' own.
+var ErrWebWrite = approval.ErrWebWrite
+
+// webWrite is ErrWebWrite for a context of asagao web (audit.ByWeb, Issue #247 design.md
+// 2.1) that is not the approvals' own (approval.Managing: approving, sealing those whose
+// call never ended) nor the push's (audit.Internal): the browser's entry point only
+// approves, so the store refuses any other change of the outbox, the cache or the local
+// data it would make (every write transaction, s.tx, and the outbox's guards).
+func webWrite(ctx context.Context) error {
+	if audit.IsInternal(ctx) || approval.IsManaging(ctx) {
+		return nil
+	}
+	if w, ok := audit.WhoFrom(ctx); ok && w.By == audit.ByWeb {
+		return ErrWebWrite
+	}
+	return nil
 }
 
 // guardRows checks that the write of ctx may change or remove the entries ids (those not
@@ -364,6 +385,9 @@ func sealApprovalTx(ctx context.Context, tx *sql.Tx, id string, now time.Time) e
 // SealStaleApprovals seals the approvals left unsealed for SealAfter (their call never
 // ended: the process stopped).
 func (s *Store) SealStaleApprovals(ctx context.Context, now time.Time) error {
+	// the approvals' own: it changes the approvals table only (asagao web lists and shows
+	// them too, Issue #247 design.md 2.1)
+	ctx = approval.Managing(ctx)
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		ids, err := queryStrings(ctx, tx, "SELECT id FROM approvals WHERE sealed_at = '' AND created_at < ?", formatTime(now.Add(-SealAfter)))
 		if err != nil {

@@ -25,3 +25,16 @@ var (
 	tFilePerm       = i18n.New("%s (%s) の権限が 0600 ではないので使いません", "the permissions of %s (%s) are not 0600, so it is not used")
 	tLockBusy       = i18n.New("承認の取り消しの一覧を、ほかのプロセスが使っています", "another process is using the list of the revoked approvals")
 )
+
+// The errors of the file of the passkeys (web-credentials.json, Issue #247).
+var (
+	tWebCredsWhat      = i18n.New("passkey のファイル", "the file of the passkeys")
+	tWebCredsBusy      = i18n.New("passkey のファイルを、ほかのプロセスが使っています", "another process is using the file of the passkeys")
+	tWebCredsSignature = i18n.New("passkey のファイルの署名が合わないので使いません。TUI の ! → P で登録し直してください", "the signature of the file of the passkeys does not match, so it is not used; register again with ! then P in the TUI")
+	tWebCredsBroken    = i18n.New("passkey のファイルを読めないので使いません。TUI の ! → P で登録し直してください", "the file of the passkeys cannot be read, so it is not used; register again with ! then P in the TUI")
+	tWebCredGone       = i18n.New("この passkey は登録から消されています", "this passkey was removed from the registered ones")
+	tWebCredExists     = i18n.New("この passkey はもう登録されています", "this passkey is registered already")
+	tTooManyWebCreds   = i18n.New("passkey は %d 個までです。使わない鍵を消してください", "up to %d passkeys; remove the ones not used")
+	tBadCredential     = i18n.New("登録できない passkey です", "this passkey cannot be registered")
+	tWebCredsIn        = i18n.New("%s (%s): %w", "%s (%s): %w")
+)

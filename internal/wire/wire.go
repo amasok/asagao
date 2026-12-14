@@ -75,6 +75,12 @@ func Syncer[S sync.LocalStore](api sync.AsanaAPI, st S, cfg config.Config) *sync
 // list of the revoked ones, in the settings folder (Issue #246, design.md 6.4).
 func ApprovalKey() *approvalkey.Key { return approvalkey.New(xdg.ApprovalKeyFile()) }
 
+// WebCredentials are the passkeys asagao web approves with (web-credentials.json next to
+// the approval key, signed with it; Issue #247, design.md 3.2).
+func WebCredentials() *approvalkey.WebCredentials {
+	return approvalkey.NewWebCredentials(xdg.ConfigDir(), ApprovalKey())
+}
+
 // The Asana service of app.Remote is a Syncer.
 var _ app.AsanaPort = (*sync.Syncer)(nil)
 
@@ -146,7 +152,7 @@ func UseCases[S UseCaseStore](st S) *app.UseCases {
 		CustomIDs: st, QuickAdd: st, Query: st, ProjectOpen: st, ViewState: st, Reset: st,
 		Desk: st, DeskQuery: st, PullLinks: st, PullQuery: st, GitHubProjects: st, GitHubWrites: st,
 		AgentSend: reloadAgentSend, RequireConfirm: reloadRequireConfirm, ApprovalRequired: reloadApproval, Approvals: st,
-		ApprovalDecisions: st, ApprovalKey: ApprovalKey(),
+		ApprovalDecisions: st, ApprovalKey: ApprovalKey(), WebCredentials: WebCredentials(),
 	}, richtext.Converter{})
 }
 

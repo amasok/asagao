@@ -23,6 +23,11 @@ type Who struct {
 	Tool string
 }
 
+// ByWeb is Who.By of asagao web, the browser's human entry point (Issue #247): it only
+// approves with a passkey (app.Approvals.ApproveVerified); the store refuses its other
+// writes. Only internal/webui puts it in a context (archtest).
+const ByWeb = "web"
+
 type whoKey struct{}
 type internalKey struct{}
 type callKey struct{}

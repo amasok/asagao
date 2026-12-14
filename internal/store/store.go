@@ -207,6 +207,10 @@ func migrate(ctx context.Context, db migrator) error {
 // tx runs fn in a write transaction. It holds the write lock from the start (see Open), so
 // other writers wait for it: keep fn short, with no network calls in it.
 func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
+	// asagao web writes nothing but its approvals' own (approvals.go, webWrite)
+	if err := webWrite(ctx); err != nil {
+		return err
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -250,6 +254,9 @@ func (s *Store) SyncState(ctx context.Context, key string) (string, error) {
 }
 
 func (s *Store) SetSyncState(ctx context.Context, key, value string) error {
+	if err := webWrite(ctx); err != nil {
+		return err
+	}
 	_, err := s.db.ExecContext(ctx,
 		"INSERT INTO sync_state(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
 		key, value)

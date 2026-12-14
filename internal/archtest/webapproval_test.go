@@ -1,0 +1,181 @@
+package archtest
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// Who may call what of the approvals (Issue #247, openspec/changes/web-passkey-approval
+// design.md 2.1): the TUI approves (Approve) and discards (Discard); asagao web
+// (internal/webui) approves only with a passkey (ApproveVerified, with NewChallenge and
+// NewWebProof); both show an approval (Prepare). Only webui checks a passkey
+// (webauthn.Verify*) and puts asagao web's writer (audit.ByWeb) in a context; only the
+// approvals' own code marks a context as theirs (approval.Managing). internal/app, where
+// they are defined, is left out of the method checks. internal/webui does not exist yet
+// (段 3): its names are in the tables, and the checks find no call of it now.
+
+// approvalMethod is a method of app.Approvals by its name and number of arguments (the
+// calls are found by name: a method of another type with the same name and arity would
+// be found too, and must be renamed or allowed here).
+type approvalMethod struct {
+	name string
+	args int
+}
+
+// approvalMethodCallers are the packages that may call each method of app.Approvals.
+var approvalMethodCallers = map[approvalMethod][]string{
+	{"Approve", 2}:         {"internal/tui"},
+	{"Discard", 2}:         {"internal/tui"},
+	{"Prepare", 2}:         {"internal/tui", "internal/webui"},
+	{"ApproveVerified", 3}: {"internal/webui"},
+	{"NewWebProof", 2}:     {"internal/webui"},
+	{"NewChallenge", 2}:    {"internal/webui"},
+}
+
+// qualifiedUsers are the packages that may name each package-qualified identifier
+// (package name.identifier), besides the package that defines it.
+var qualifiedUsers = map[string][]string{
+	"webauthn.VerifyAssertion":    {"internal/webui"},
+	"webauthn.VerifyRegistration": {"internal/webui"},
+	"audit.ByWeb":                 {"internal/webui", "internal/store", "internal/app"},
+}
+
+// managingFiles are the files that may mark a context as the approvals' own
+// (approval.Managing): the store's approving, discarding and settling of the approvals.
+var managingFiles = []string{
+	"internal/store/approvals.go",
+	"internal/store/approvals_send.go",
+	"internal/store/outbox_send.go",
+}
+
+// webuiAppNames are the identifiers of internal/app that internal/webui may name
+// (design.md 2.1 の 3): the approvals' reads, Prepare and the passkey's approval, the
+// passkeys, and what they take and give. The push after an approval and the
+// registration's port (WebRegistrar) are added with them (段 2・3).
+var webuiAppNames = []string{
+	"Approvals", "Shown", "ShownOf", "ApproveResult", "RefusedApproval",
+	"ChallengeItem", "ChallengeInput", "WebProof", "WebCredentials", "MaxWebApprovals",
+	"ErrWebOnly", "ErrWebProof", "ErrNotInChallenge", "ErrNoWebCredentials", "ErrWebCredentialGone",
+	"ErrApprovalNotReady", "ErrApprovalNotHuman", "Clock",
+}
+
+// webApprovalUses are the uses in f (a file of package pkg, at path rel) that break the
+// tables above.
+func webApprovalUses(fset *token.FileSet, f *ast.File, pkg, rel string) []string {
+	var bad []string
+	pos := func(n ast.Node) string { return fset.Position(n.Pos()).String() }
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.CallExpr:
+			sel, ok := x.Fun.(*ast.SelectorExpr)
+			if !ok {
+				break
+			}
+			if callers, ok := approvalMethodCallers[approvalMethod{sel.Sel.Name, len(x.Args)}]; ok && pkg != "internal/app" && !slices.Contains(callers, pkg) {
+				bad = append(bad, pos(x)+": ."+sel.Sel.Name+"(…) outside "+strings.Join(callers, ", "))
+			}
+			if id, ok := sel.X.(*ast.Ident); ok && id.Name == "approval" && sel.Sel.Name == "Managing" && !slices.Contains(managingFiles, rel) {
+				bad = append(bad, pos(x)+": approval.Managing(…) outside "+strings.Join(managingFiles, ", "))
+			}
+		case *ast.SelectorExpr:
+			id, ok := x.X.(*ast.Ident)
+			if !ok {
+				break
+			}
+			q := id.Name + "." + x.Sel.Name
+			if users, ok := qualifiedUsers[q]; ok && !slices.Contains(users, pkg) {
+				bad = append(bad, pos(x)+": "+q+" outside "+strings.Join(users, ", "))
+			}
+			if pkg == "internal/webui" && id.Name == "app" && !slices.Contains(webuiAppNames, x.Sel.Name) {
+				bad = append(bad, pos(x)+": internal/webui names "+q)
+			}
+		case *ast.CompositeLit:
+			// audit.Who{By: "web"}: asagao web's writer spelled out
+			if sel, ok := x.Type.(*ast.SelectorExpr); ok && sel.Sel.Name == "Who" && pkg != "internal/webui" {
+				for _, e := range x.Elts {
+					kv, ok := e.(*ast.KeyValueExpr)
+					if !ok {
+						continue
+					}
+					if lit, ok := kv.Value.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+						if s, err := strconv.Unquote(lit.Value); err == nil && s == "web" {
+							bad = append(bad, pos(x)+`: a Who of "web" outside internal/webui`)
+						}
+					}
+				}
+			}
+		}
+		return true
+	})
+	return bad
+}
+
+func TestWebApprovalCallers(t *testing.T) {
+	g := loadModule(t)
+	var bad []string
+	for _, path := range g.packages() {
+		p := g.pkgs[path]
+		fset := token.NewFileSet()
+		for _, name := range append(slices.Clone(p.files), p.tagged...) {
+			f, err := parser.ParseFile(fset, filepath.Join(p.dir, name), nil, parser.SkipObjectResolution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			bad = append(bad, webApprovalUses(fset, f, path, path+"/"+name)...)
+		}
+	}
+	sort.Strings(bad)
+	if len(bad) > 0 {
+		t.Errorf("uses of the approvals outside the entry points that may (design.md 2.1):\n\t%s", strings.Join(bad, "\n\t"))
+	}
+}
+
+// The check finds what it looks for, in each package it is not allowed in.
+func TestWebApprovalCallersFind(t *testing.T) {
+	src := `package x
+func f(a *app.Approvals) {
+	a.Approve(ctx, nil)
+	a.Discard(ctx, nil)
+	a.Prepare(ctx, "apv_x")
+	a.ApproveVerified(ctx, nil, nil)
+	a.NewWebProof(r, in)
+	a.NewChallenge(o, nil)
+	webauthn.VerifyAssertion(cfg, nil, in)
+	webauthn.VerifyRegistration(cfg, in)
+	_ = audit.ByWeb
+	_ = audit.Who{By: "web"}
+	ctx = approval.Managing(ctx)
+	_ = app.UseCases{}
+	db.Prepare("SELECT 1")
+}`
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "x.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := webApprovalUses(fset, f, "internal/mcpserver", "internal/mcpserver/x.go"); len(got) != 11 {
+		t.Errorf("in mcpserver: found %d:\n%s", len(got), strings.Join(got, "\n"))
+	}
+	// webui may call its own, and names only the app identifiers of its table
+	got := webApprovalUses(fset, f, "internal/webui", "internal/webui/x.go")
+	want := []string{".Approve(", ".Discard(", "approval.Managing", "names app.UseCases"}
+	if len(got) != len(want) {
+		t.Fatalf("in webui: found %d:\n%s", len(got), strings.Join(got, "\n"))
+	}
+	for i, w := range want {
+		if !strings.Contains(got[i], w) {
+			t.Errorf("in webui: %q, want %q", got[i], w)
+		}
+	}
+	// the TUI approves, discards and prepares
+	if got := webApprovalUses(fset, f, "internal/tui", "internal/tui/x.go"); len(got) != 8 {
+		t.Errorf("in tui: found %d:\n%s", len(got), strings.Join(got, "\n"))
+	}
+}

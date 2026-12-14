@@ -157,6 +157,11 @@ func (s *Store) ApproveApproval(ctx context.Context, r ApproveRequest) (changed 
 	if !approval.ApprovedBy(r.By).Valid() || r.Sign == nil {
 		return false, ErrApprovalNotHuman
 	}
+	// user:web is asagao web's approval, and asagao web approves as user:web only (Issue
+	// #247, design.md 2.1)
+	if w, ok := audit.WhoFrom(ctx); (ok && w.By == audit.ByWeb) != (approval.ApprovedBy(r.By) == approval.ByWeb) {
+		return false, ErrApprovalNotHuman
+	}
 	r.Before = cleanBefore(r.Before)
 	ctx = approval.Managing(ctx)
 	err = s.tx(ctx, func(tx *sql.Tx) error {
@@ -242,6 +247,9 @@ func (s *Store) ApproveApproval(ctx context.Context, r ApproveRequest) (changed 
 // (pushHeld; ErrPushBusy else), as the transaction sees its state. The entries of other
 // approvals queued later on the same fields get the base of its entries (rebaseLaterTx).
 func (s *Store) DiscardApproval(ctx context.Context, id string, now time.Time, pushHeld bool) error {
+	if err := webWrite(ctx); err != nil { // asagao web never discards (Issue #247)
+		return err
+	}
 	ctx = withDropWhy(approval.Managing(ctx), audit.ReasonUserDiscarded)
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		var state string
