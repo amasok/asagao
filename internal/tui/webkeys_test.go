@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/webauthn"
 )
 
@@ -290,6 +291,23 @@ func TestWebKeysInterruptedIsNotSaved(t *testing.T) {
 			t.Fatalf("status %q", f.m.wk.status)
 		}
 	})
+}
+
+// A key that waited for y past app.WebRegistrationHold is said to have timed out (the
+// server gave up on it), not to have been interrupted by another request.
+func TestWebKeysHoldRunsOut(t *testing.T) {
+	f := newWKFixture(t, true)
+	watch := f.receive()
+	f.clock.add(app.WebRegistrationHold)
+	close(f.reg.interrupted)
+	f.step(f.step(watch))
+	want := i18n.Message(i18n.Ja, app.ErrWebRegistrationTimeout)
+	if f.m.wk.reg != nil || !strings.Contains(f.m.wk.status, want) || strings.Contains(f.m.wk.status, "ほかの要求") {
+		t.Fatalf("status %q, want %q", f.m.wk.status, want)
+	}
+	if f.creds.count() != 0 {
+		t.Fatal("saved")
+	}
 }
 
 // x removes the key under the cursor after y; the registered keys are excluded from a

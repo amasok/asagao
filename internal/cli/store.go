@@ -33,6 +33,9 @@ type Store interface {
 	// LogoutGitHub empties GitHub's cache (a GitHub logout); the links made by hand stay.
 	// dropped is how many of GitHub's changes not sent went to the dropped changes.
 	LogoutGitHub(ctx context.Context) (dropped int, err error)
+	// SchemaChanged reports whether another asagao migrated the store meanwhile (asagao
+	// web stops then).
+	SchemaChanged(ctx context.Context) (bool, error)
 	Close() error
 }
 

@@ -35,13 +35,16 @@ type Registrar struct {
 	Log io.Writer
 	// Timeout is RegisterTimeout unless set (the tests).
 	Timeout time.Duration
+	// Hold is app.WebRegistrationHold unless set (the tests).
+	Hold time.Duration
 }
 
 var _ app.WebRegistrar = Registrar{}
 
 // Start starts a registration's server.
 func (g Registrar) Start(ctx context.Context, registered []webauthn.Credential) (app.WebRegistration, error) {
-	r, err := StartRegistration(ctx, RegisterOptions{Lang: g.Lang, Registered: registered, Log: g.Log, Timeout: g.Timeout})
+	r, err := StartRegistration(ctx, RegisterOptions{Lang: g.Lang, Registered: registered, Log: g.Log, Timeout: g.Timeout,
+		Hold: g.Hold})
 	if err != nil {
 		return nil, err
 	}
@@ -56,6 +59,9 @@ type RegisterOptions struct {
 	Registered []webauthn.Credential
 	Log        io.Writer
 	Timeout    time.Duration
+	// Hold is how long a key received waits for the user's y: app.WebRegistrationHold
+	// unless set; then the registration is called off and the server stops.
+	Hold time.Duration
 	// Now is time.Now unless set (the tests).
 	Now func() time.Time
 
@@ -102,6 +108,7 @@ type Registration struct {
 	timer  *time.Timer
 
 	mu        sync.Mutex
+	hold      *time.Timer // from the key received: how long it waits for the user's y
 	step      regStep
 	createCh  []byte
 	proofCh   []byte
@@ -120,6 +127,9 @@ var _ app.WebRegistration = (*Registration)(nil)
 func StartRegistration(ctx context.Context, opt RegisterOptions) (*Registration, error) {
 	if opt.Timeout <= 0 {
 		opt.Timeout = RegisterTimeout
+	}
+	if opt.Hold <= 0 {
+		opt.Hold = app.WebRegistrationHold
 	}
 	listen := opt.listen
 	if listen == nil {
@@ -164,6 +174,11 @@ func StartRegistration(ctx context.Context, opt RegisterOptions) (*Registration,
 		cancel()
 		wg.Wait()
 		g.timer.Stop()
+		g.mu.Lock()
+		if g.hold != nil {
+			g.hold.Stop()
+		}
+		g.mu.Unlock()
 		g.forget()
 		g.finish(webauthn.Credential{}, i18n.Errorf(tRegClosed))
 		close(g.done)
@@ -221,6 +236,12 @@ func (g *Registration) finish(cred webauthn.Credential, err error) bool {
 		g.step, g.err = regFailed, err
 	} else {
 		g.step, g.cred = regReceived, cred
+		// The key waits for the user's y only so long: then it is called off and the
+		// server stops (it does not listen without end).
+		g.hold = time.AfterFunc(g.opt.Hold, func() {
+			g.breakOnce.Do(func() { close(g.broken) })
+			g.cancel()
+		})
 	}
 	g.createCh, g.proofCh = nil, nil
 	close(g.finished)

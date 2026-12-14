@@ -256,3 +256,18 @@ func TestRegistrarStarts(t *testing.T) {
 		t.Fatalf("URL %q", r.URL())
 	}
 }
+
+// A key received and not saved (the TUI's y/n) within Hold stops the registration: it is
+// interrupted and the server stops (Issue #247 段 3, the leader's decision).
+func TestRegistrationHoldRunsOut(t *testing.T) {
+	reg := startReg(t, RegisterOptions{Hold: 50 * time.Millisecond})
+	c := openReg(t, reg)
+	if code, body := c.proof(c.create(c.begin())); code != 200 {
+		t.Fatalf("proof = %d %s", code, body)
+	}
+	if _, err := received(t, reg); err != nil {
+		t.Fatal(err)
+	}
+	waitDone(t, reg.Interrupted(), "Interrupted after the hold")
+	waitDone(t, reg.Done(), "the stop after the hold")
+}

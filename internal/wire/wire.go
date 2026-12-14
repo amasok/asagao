@@ -91,6 +91,38 @@ func PrepareApprovalKey() error { return ApprovalKey().Prepare() }
 // terminal, and the registration is called off.
 func WebRegistrar(l i18n.Lang) app.WebRegistrar { return webui.Registrar{Lang: l} }
 
+// CheckApprovalKey checks the approval key as the send does, without making it: asagao
+// web does not start without one (Issue #247, design.md 1 章の 3).
+func CheckApprovalKey() error { return ApprovalKey().Check() }
+
+// WebOpen is what asagao web is started with: the use cases over the store, the Remote
+// that reads Asana and pushes after an approval, the record of the writes, where the log
+// goes, and how the store's version is looked at.
+type WebOpen struct {
+	Lang          i18n.Lang
+	App           *app.UseCases
+	Remote        *app.Remote
+	Audit         *audit.Log
+	Log           io.Writer
+	SchemaChanged func(ctx context.Context) (bool, error)
+}
+
+// OpenWeb starts asagao web (Issue #247, design.md 1 章): webui's options from in. The
+// approvals are made here and handed to webui only; the passkeys' file is the one next to
+// the approval key.
+func OpenWeb(ctx context.Context, in WebOpen) (*webui.Server, error) {
+	var readers app.ApprovalReaders // (a nil *Remote must not be a non-nil interface)
+	if in.Remote != nil {
+		readers = in.Remote
+	}
+	opt := webui.Options{Lang: in.Lang, Approvals: in.App.Approvals(readers, time.Now), WebCredentials: WebCredentials(),
+		Audit: in.Audit, Log: in.Log, VersionChanged: in.SchemaChanged}
+	if in.Remote != nil {
+		opt.Push = in.Remote
+	}
+	return webui.Start(ctx, opt)
+}
+
 // The Asana service of app.Remote is a Syncer.
 var _ app.AsanaPort = (*sync.Syncer)(nil)
 

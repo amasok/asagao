@@ -5,3 +5,14 @@ h1 { font-size: 1.2rem; }
 #status { min-height: 1.2em; }
 .ok { color: #164; }
 .ng { color: #a33; }
+table { border-collapse: collapse; width: 100%; }
+td, th { text-align: left; vertical-align: top; padding: 0.2rem 0.4rem; border-bottom: 1px solid #eee; }
+.pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.box { white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid #ccc; padding: 0.5rem; }
+.dim { color: #666; }
+.warn { color: #a60; }
+.mono { font-family: ui-monospace, monospace; }
+.hint { color: #666; }
+.entry { border-top: 1px solid #ccc; margin-top: 0.8rem; }
+tr.head td { color: #666; }
+dialog { max-width: 720px; }

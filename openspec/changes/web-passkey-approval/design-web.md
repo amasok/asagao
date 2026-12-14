@@ -109,7 +109,7 @@ design.md の続き。
 
 どちらでも、ダッシュボードは assertion にも中身にも触れない。ダッシュボードのページが同じタブで移った先は asagao の同梱のページで、ダッシュボードの JS は届かない (別の origin)。
 
-## 5. TUI の passkey の画面 (`!` → 承認待ちの段 → `P`)
+## 5. TUI の passkey の画面 (`!` → 承認待ちか未送信の段 → `P`)
 
 ```
  passkey (asagao web の承認に使う鍵)                       [web_approval] 有効
@@ -131,7 +131,9 @@ design.md の続き。
  出なかった・置いていないなら n を押してください。          y 保存  n 捨てる
 ```
 
+- `P` は `!` の承認待ちの段でも未送信の段でも効く (どちらも passkey の画面を outbox の重ね表示の上に開く)。
 - 取り消し (割り込み) のときは「ほかの要求が来たので登録を取り消しました。自動操作を止めて、もう一度登録してください」。
+- 鍵を受け付けたあと y/n を 5 分 (`app.WebRegistrationHold`) 待っても押されなければ、登録のサーバーが止まり、登録を取り消す (時間切れとして知らせる)。
 - 登録のサーバーは `app.WebRegistrar` (webui が満たし、wire が作り、`internal/cli/tui.go` が `tui.Deps` に渡す) で立てる。TUI は webui を import しない。
 
 ## 6. API

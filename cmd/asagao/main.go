@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"os"
 
 	"github.com/amasok/asagao/internal/app"
@@ -34,5 +35,17 @@ func wiring() cli.Wiring {
 		WebCredentials:     func() app.WebCredentials { return wire.WebCredentials() },
 		WebRegistrar:       wire.WebRegistrar,
 		PrepareApprovalKey: wire.PrepareApprovalKey,
+		OpenWeb:            openWeb,
+		CheckApprovalKey:   wire.CheckApprovalKey,
 	}
+}
+
+// openWeb starts asagao web (wire.OpenWeb) for the command.
+func openWeb(ctx context.Context, in cli.WebStart) (cli.WebServer, error) {
+	s, err := wire.OpenWeb(ctx, wire.WebOpen{Lang: in.Lang, App: in.App, Remote: in.Remote, Audit: in.Audit,
+		Log: in.Log, SchemaChanged: in.SchemaChanged})
+	if err != nil {
+		return nil, err // (not a nil *webui.Server in the interface)
+	}
+	return s, nil
 }

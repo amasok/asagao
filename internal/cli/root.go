@@ -116,7 +116,7 @@ func newRoot(a *app) *cobra.Command {
 	root.SetHelpTemplate(root.HelpTemplate() + "\nDocs: " + docsURL + "\n")
 	root.AddCommand(a.contextCmd(), a.agentGuideCmd())
 	root.AddCommand(a.authCmd(), a.syncCmd(), a.taskCmd(), a.searchCmd(), a.projectCmd(), a.commentCmd(), a.timeCmd(), a.outboxCmd(), a.mcpCmd(), a.tagCmd(), a.sectionCmd(), a.imageViewCmd(), a.keysCmd(), a.resetCmd(), a.inboxCmd(), a.searchesCmd(), a.apiCmd(), a.goalCmd(), a.portfolioCmd(), a.templateCmd())
-	root.AddCommand(a.gitCmd(), a.hookCmd(), a.localCmd(), a.prCmd(), a.approvalCmd())
+	root.AddCommand(a.gitCmd(), a.hookCmd(), a.localCmd(), a.prCmd(), a.approvalCmd(), a.webCmd())
 	// A wrong flag says where the help is in the JSON of the error (design 4.3).
 	root.SetFlagErrorFunc(func(c *cobra.Command, err error) error {
 		a.decideErrorLang(c)
@@ -175,6 +175,11 @@ type Wiring struct {
 	WebCredentials     func() usecase.WebCredentials
 	WebRegistrar       func(l i18n.Lang) usecase.WebRegistrar
 	PrepareApprovalKey func() error
+	// asagao web (Issue #247): OpenWeb starts its server (wire.OpenWeb), CheckApprovalKey
+	// checks the approval key without making it (wire.CheckApprovalKey). nil: asagao web
+	// does not start.
+	OpenWeb          func(ctx context.Context, in WebStart) (WebServer, error)
+	CheckApprovalKey func() error
 }
 
 func Execute(w Wiring) { os.Exit(run(w, os.Args[1:], os.Stdout, os.Stderr)) }

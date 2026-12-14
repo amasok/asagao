@@ -1,7 +1,8 @@
 // Package webui is the browser's entry point of asagao (Issue #247, openspec/changes/
 // web-passkey-approval design.md, design-web.md): a Web server on this computer's loopback
 // only. For now it is the TUI's registration of a passkey (register.go); asagao web, where
-// the user approves with the passkey, comes on the same guards.
+// the user approves with the passkey (server.go, screens.go, approve.go), runs on the
+// same guards.
 //
 // The guards (gate, design-web.md 3 章, copied from yugao's guard.go): it listens on
 // 127.0.0.1 and ::1 only, on the same port; the Host must be exactly localhost:<port>
@@ -38,7 +39,7 @@ import (
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
-//go:embed assets/connect.html assets/connect.js assets/app.css assets/register.html assets/register.js
+//go:embed assets/connect.html assets/connect.js assets/app.css assets/register.html assets/register.js assets/index.html assets/app.js
 var assets embed.FS
 
 const (

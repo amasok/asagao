@@ -18,8 +18,7 @@ import (
 // NewWebProof); both show an approval (Prepare). Only webui checks a passkey
 // (webauthn.Verify*) and puts asagao web's writer (audit.ByWeb) in a context; only the
 // approvals' own code marks a context as theirs (approval.Managing). internal/app, where
-// they are defined, is left out of the method checks. internal/webui does not exist yet
-// (段 3): its names are in the tables, and the checks find no call of it now.
+// they are defined, is left out of the method checks.
 
 // approvalMethod is a method of app.Approvals by its name and number of arguments (the
 // calls are found by name: a method of another type with the same name and arity would
@@ -70,13 +69,16 @@ var managingFiles = []string{
 // webuiAppNames are the identifiers of internal/app that internal/webui may name
 // (design.md 2.1 の 3): the approvals' reads, Prepare and the passkey's approval, the
 // passkeys, and what they take and give; the registration's port (WebRegistrar, 段 2).
-// The push after an approval is added with it (段 3).
+// The push after an approval (段 3) is the sync the TUI runs after it approves: app.Remote,
+// which webui names only to check that it is its Pusher (its Sync). ApprovalLinks are the
+// links of a text, as the TUI's screen lists them.
 var webuiAppNames = []string{
 	"Approvals", "Shown", "ShownOf", "ApproveResult", "RefusedApproval",
 	"ChallengeItem", "ChallengeInput", "WebProof", "WebCredentials", "MaxWebApprovals",
 	"ErrWebOnly", "ErrWebProof", "ErrNotInChallenge", "ErrNoWebCredentials", "ErrWebCredentialGone",
-	"ErrApprovalNotReady", "ErrApprovalNotHuman", "Clock",
+	"ErrApprovalNotReady", "ErrApprovalNotHuman", "Clock", "ApprovalLinks", "Remote",
 	"WebRegistrar", "WebRegistration", "ErrWebRegistrationInterrupted", "ErrWebRegistrationTimeout",
+	"WebRegistrationHold",
 }
 
 // webApprovalUses are the uses in f (a file of package pkg, at path rel) that break the

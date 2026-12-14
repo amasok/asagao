@@ -1,0 +1,346 @@
+// asagao web (openspec/changes/web-passkey-approval design.md 2 章, design-web.md 1・2・6
+// 章): the list of the approvals, an approval's content, and the approval of those whose
+// content was opened, with a passkey. The page draws with textContent only (no HTML from
+// text, no Markdown drawn), and the dialog lists what the server's begin returned, not
+// what the page chose.
+"use strict";
+
+(function () {
+  const ja = document.documentElement.lang !== "en";
+  const W = ja ? {
+    title: "asagao — 承認待ち",
+    colID: "承認", colState: "状態", colBy: "書き手", colAt: "積んだ時刻", colSummary: "中身",
+    empty: "承認待ちのものはありません。",
+    hintOpen: "中身を開いた承認だけ選べます。",
+    open: "中身", back: "← 一覧",
+    pickThis: "この承認を選ぶ",
+    approveN: (n) => "選んだ " + n + " 件を Touch ID で承認",
+    results: "結果",
+    ownTouch: "自分で押していない Touch ID の確かめには触れないでください。",
+    cancel: "やめる", touch: "Touch ID で承認",
+    confirmTitle: (n) => "Touch ID で " + n + " 件を承認します",
+    excluded: "外したもの: ",
+    nothingLeft: "承認できるものが残りませんでした",
+    noPasskey: "このブラウザは passkey を使えません",
+    cancelled: "やめました",
+    waiting: "承認しています…",
+    failed: (s) => "失敗しました (" + s + ")",
+    scope: "ワークスペース", by: "書き手", at: "積んだ時刻", kind: "呼び出し", reason: "わけ",
+    field: "欄", after: "後", before: "前",
+    links: "リンク", mentions: "知らせる人", notifies: "通知が飛びます", deletes: "消します",
+    fingerprint: "指紋", offline: "Asana を読めませんでした。前の値は手元のものです",
+    unsafe: "⚠ http・https・mailto 以外",
+    none: "(なし)",
+  } : {
+    title: "asagao — awaiting approval",
+    colID: "Approval", colState: "State", colBy: "Writer", colAt: "Queued", colSummary: "What",
+    empty: "Nothing awaits approval.",
+    hintOpen: "Only approvals whose content was opened can be chosen.",
+    open: "Content", back: "← List",
+    pickThis: "Choose this approval",
+    approveN: (n) => "Approve the " + n + " chosen with Touch ID",
+    results: "Results",
+    ownTouch: "Do not touch a Touch ID prompt you did not start.",
+    cancel: "Cancel", touch: "Approve with Touch ID",
+    confirmTitle: (n) => "Approve " + n + " with Touch ID",
+    excluded: "Left out: ",
+    nothingLeft: "Nothing was left to approve",
+    noPasskey: "This browser cannot use passkeys",
+    cancelled: "Cancelled",
+    waiting: "Approving…",
+    failed: (s) => "Failed (" + s + ")",
+    scope: "Workspace", by: "Writer", at: "Queued", kind: "Call", reason: "Why",
+    field: "Field", after: "After", before: "Before",
+    links: "Links", mentions: "Mentions", notifies: "This notifies people", deletes: "This deletes",
+    fingerprint: "Fingerprint", offline: "Asana could not be read: the values before are the local ones",
+    unsafe: "⚠ not http, https nor mailto",
+    none: "(none)",
+  };
+  const csrf = document.querySelector('meta[name="asagao-csrf"]').getAttribute("content");
+  const $ = (id) => document.getElementById(id);
+  const screens = new Map(); // approval ID -> screen id (opened in this page)
+  const picked = new Set(); // approval IDs
+  let items = [];
+  let current = null; // the approval shown
+  let begun = null;
+
+  function el(tag, text, cls) {
+    const e = document.createElement(tag);
+    if (text !== undefined && text !== null) e.textContent = String(text);
+    if (cls) e.className = cls;
+    return e;
+  }
+  function clear(e) { while (e.firstChild) e.removeChild(e.firstChild); }
+  function status(text, bad) { const s = $("status"); s.textContent = text || ""; s.className = bad ? "ng" : ""; }
+  function short(id) { return id.length > 8 ? id.slice(0, 8) + "…" : id; }
+
+  async function call(method, path, body) {
+    const opt = { method: method, credentials: "same-origin", headers: { "X-Asagao-CSRF": csrf } };
+    if (body !== undefined) {
+      opt.headers["Content-Type"] = "application/json";
+      opt.body = JSON.stringify(body);
+    }
+    const r = await fetch(path, opt);
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof j.error === "string" ? j.error : W.failed(r.status));
+    return j;
+  }
+  const post = (path, body) => call("POST", path, body);
+
+  function b64urlToBuf(s) {
+    const b = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
+    const u = new Uint8Array(b.length);
+    for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+    return u.buffer;
+  }
+  function bufToB64url(buf) {
+    const u = new Uint8Array(buf);
+    let s = "";
+    for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]);
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  function updateButton() {
+    for (const id of Array.from(picked)) if (!screens.has(id)) picked.delete(id);
+    const b = $("approve");
+    b.textContent = W.approveN(picked.size);
+    b.disabled = picked.size === 0;
+    if (current) $("detail-pick").checked = picked.has(current);
+  }
+
+  function pick(id, on) {
+    if (on && screens.has(id)) picked.add(id); else picked.delete(id);
+    updateButton();
+    renderList();
+  }
+
+  function renderList() {
+    const body = $("list-body");
+    clear(body);
+    $("list-empty").hidden = items.length > 0;
+    for (const it of items) {
+      const tr = el("tr");
+      const td0 = el("td");
+      const cb = el("input");
+      cb.type = "checkbox";
+      cb.disabled = !it.approvable || !screens.has(it.id);
+      cb.checked = picked.has(it.id) && !cb.disabled;
+      cb.addEventListener("change", () => pick(it.id, cb.checked));
+      td0.appendChild(cb);
+      tr.appendChild(td0);
+      tr.appendChild(el("td", short(it.id), "mono"));
+      tr.appendChild(el("td", it.state_word));
+      tr.appendChild(el("td", it.created_by));
+      tr.appendChild(el("td", it.created_at));
+      const sum = el("td", it.summary);
+      if (it.reason) sum.appendChild(el("div", W.reason + ": " + it.reason, "ng"));
+      tr.appendChild(sum);
+      const td = el("td");
+      if (it.approvable) {
+        const b = el("button", W.open);
+        b.type = "button";
+        b.addEventListener("click", () => openDetail(it.id, true));
+        td.appendChild(b);
+      }
+      tr.appendChild(td);
+      body.appendChild(tr);
+    }
+  }
+
+  async function loadList() {
+    try {
+      const j = await call("GET", "/api/approvals");
+      items = j.items || [];
+      const live = new Set(items.filter((x) => x.approvable).map((x) => x.id));
+      for (const id of Array.from(screens.keys())) if (!live.has(id)) screens.delete(id);
+      updateButton();
+      renderList();
+    } catch (e) { status(e.message, true); }
+  }
+
+  function row(tbl, cells, cls) {
+    const tr = el("tr", null, cls);
+    for (const c of cells) tr.appendChild(el("td", c, "pre"));
+    tbl.appendChild(tr);
+  }
+
+  function renderContent(sc, read, fp) {
+    const box = $("detail-body");
+    clear(box);
+    const meta = el("p");
+    meta.textContent = W.by + " " + sc.created_by + "   " + W.at + " " + sc.created_at + "   " + W.kind + " " + sc.kind +
+      "   " + W.scope + " " + sc.scope;
+    box.appendChild(meta);
+    box.appendChild(el("p", sc.state_word + (sc.reason ? ": " + sc.reason : ""), sc.reason ? "ng" : ""));
+    if (read.offline) box.appendChild(el("p", W.offline, "warn"));
+    for (const w of sc.warnings || []) box.appendChild(el("p", w, "warn"));
+    (sc.entries || []).forEach((e, i) => {
+      const sec = el("section", null, "entry");
+      sec.appendChild(el("h3", e.target));
+      sec.appendChild(el("p", e.what, e.deletes ? "ng" : ""));
+      if (e.deletes) sec.appendChild(el("p", W.deletes, "ng"));
+      if (e.notifies) sec.appendChild(el("p", W.notifies, "warn"));
+      if (e.form === "fields") {
+        const t = el("table");
+        row(t, [W.field, (read.before || [])[i] || W.before, W.after], "head");
+        for (const f of e.fields || []) row(t, [f.label, f.before, f.after]);
+        sec.appendChild(t);
+      }
+      if (e.title) sec.appendChild(el("p", e.title));
+      if (e.before !== undefined) {
+        sec.appendChild(el("p", W.before, "dim"));
+        sec.appendChild(el("pre", e.before, "box dim"));
+        sec.appendChild(el("p", W.after));
+      }
+      if (e.body !== undefined) sec.appendChild(el("pre", e.body, "box"));
+      if (e.form === "body") {
+        const ul = el("ul");
+        if (!(e.links || []).length) ul.appendChild(el("li", W.links + ": " + W.none));
+        for (const l of e.links || []) ul.appendChild(el("li", (l.unsafe ? W.unsafe + " " : "") + l.text + " → " + l.href, l.unsafe ? "ng" : ""));
+        sec.appendChild(ul);
+        sec.appendChild(el("p", W.mentions + ": " + ((e.mentions || []).join(", ") || W.none)));
+      }
+      if (e.attached) sec.appendChild(el("p", e.attached));
+      if ((e.items || []).length) {
+        const t = el("table");
+        for (const it of e.items) row(t, [it.key, it.value]);
+        sec.appendChild(t);
+      }
+      box.appendChild(sec);
+    });
+    box.appendChild(el("p", W.fingerprint + " " + fp + "…", "mono"));
+  }
+
+  async function openDetail(id, push) {
+    current = id;
+    $("list-box").hidden = true;
+    $("detail").hidden = false;
+    $("detail-title").textContent = W.colID + " " + id;
+    clear($("detail-body"));
+    $("detail-pick").disabled = true;
+    if (push) history.pushState(null, "", "/a/" + id);
+    status("");
+    try {
+      const j = await post("/api/screens", { approval: id });
+      if (current !== id) return;
+      screens.set(id, j.screen);
+      renderContent(j.content, j.read || {}, j.fingerprint);
+      $("detail-pick").disabled = false;
+      picked.add(id); // opened directly: chosen
+      updateButton();
+    } catch (e) {
+      if (current === id) status(e.message, true);
+    }
+  }
+
+  function showList(push) {
+    current = null;
+    $("detail").hidden = true;
+    $("list-box").hidden = false;
+    if (push) history.pushState(null, "", "/");
+    renderList();
+  }
+
+  async function approve() {
+    const ids = Array.from(picked).filter((id) => screens.has(id));
+    if (!ids.length) return;
+    if (!window.PublicKeyCredential || !navigator.credentials) { status(W.noPasskey, true); return; }
+    $("approve").disabled = true;
+    try {
+      const j = await post("/api/approve/begin", { screens: ids.map((id) => screens.get(id)) });
+      const list = $("confirm-list"), ex = $("confirm-excluded");
+      clear(list); clear(ex);
+      for (const it of j.items || []) list.appendChild(el("li", short(it.approval) + "  " + it.summary + "  " + it.fingerprint, "mono"));
+      for (const x of j.excluded || []) ex.appendChild(el("li", W.excluded + short(x.approval) + " " + x.message));
+      for (const x of j.excluded || []) { picked.delete(x.approval); screens.delete(x.approval); }
+      if (!j.begin) { status(W.nothingLeft, true); updateButton(); renderList(); return; }
+      begun = j;
+      $("confirm-title").textContent = W.confirmTitle((j.items || []).length);
+      $("confirm").showModal();
+    } catch (e) {
+      status(e.message, true);
+      updateButton();
+    }
+  }
+
+  async function cancel() {
+    $("confirm").close();
+    if (begun) { const b = begun; begun = null; try { await post("/api/approve/cancel", { begin: b.begin }); } catch (e) { /* (the challenge expires) */ } }
+    status(W.cancelled);
+    updateButton();
+  }
+
+  async function touch() {
+    const b = begun;
+    if (!b) return;
+    $("confirm-ok").disabled = true;
+    let cred;
+    try {
+      cred = await navigator.credentials.get({ publicKey: {
+        challenge: b64urlToBuf(b.challenge), rpId: b.rp_id, timeout: b.timeout_ms,
+        userVerification: "required",
+        allowCredentials: (b.allow || []).map((id) => ({ type: "public-key", id: b64urlToBuf(id) })),
+      } });
+    } catch (e) {
+      $("confirm-ok").disabled = false;
+      await cancel();
+      return;
+    }
+    $("confirm-ok").disabled = false;
+    $("confirm").close();
+    begun = null;
+    status(W.waiting);
+    try {
+      await post("/api/approve/finish", {
+        begin: b.begin, id: bufToB64url(cred.rawId),
+        clientDataJSON: bufToB64url(cred.response.clientDataJSON),
+        authenticatorData: bufToB64url(cred.response.authenticatorData),
+        signature: bufToB64url(cred.response.signature),
+      });
+      for (const it of b.items || []) { picked.delete(it.approval); screens.delete(it.approval); }
+      await results(b.begin);
+    } catch (e) {
+      status(e.message, true);
+    }
+    updateButton();
+    loadList();
+  }
+
+  async function results(id) {
+    for (;;) {
+      const j = await call("GET", "/api/results/" + encodeURIComponent(id));
+      if (j.done) {
+        const ul = $("results");
+        clear(ul);
+        for (const r of j.results || []) {
+          ul.appendChild(el("li", short(r.approval) + "  " + r.summary + "  " + r.message,
+            r.outcome === "sent" || r.outcome === "queued" ? "ok" : "ng"));
+        }
+        $("results-box").hidden = false;
+        status("");
+        return;
+      }
+      await new Promise((ok) => setTimeout(ok, 1000));
+    }
+  }
+
+  function route(push) {
+    const m = /^\/a\/([A-Za-z0-9_]{1,64})$/.exec(location.pathname);
+    if (m) openDetail(m[1], push); else showList(push);
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    for (const e of document.querySelectorAll("[data-t]")) e.textContent = W[e.getAttribute("data-t")];
+    $("back").addEventListener("click", () => showList(true));
+    $("detail-pick").addEventListener("change", () => { if (current) pick(current, $("detail-pick").checked); });
+    $("approve").addEventListener("click", approve);
+    $("confirm-cancel").addEventListener("click", cancel);
+    $("confirm").addEventListener("cancel", (ev) => { ev.preventDefault(); cancel(); });
+    $("confirm-ok").addEventListener("click", touch);
+    window.addEventListener("popstate", () => route(false));
+    updateButton();
+    loadList();
+    route(false);
+    setInterval(loadList, 5000);
+  });
+})();

@@ -26,12 +26,12 @@
 
 ## 3. `asagao web` と承認
 
-- [ ] 3.1 `internal/webui/server.go` (新): `Options` (`Approvals`・`WebCredentials`・`Push`・`Lang`・時計・乱数)・`Start`・`IssueURL(path)` (2.2 の `issueToken` を使う)・15 分で止まる (`touch`。一覧の取り直しは数えない)・スキーマの版を見て止まる
-- [ ] 3.2 `internal/webui/screens.go` (新): `GET /api/approvals`・`POST /api/screens` (`Prepare`・画面 id に結ぶ 4 つ・`webScreenDigest`、1 秒に 2 回まで、design.md 2.2)、見えない文字の形 (#246 段 2b で TUI の中身の画面 (`internal/tui/approval.go`) に置いた `⟨U+…⟩` の形にする関数を `internal/ui/format` に移して使う)
-- [ ] 3.3 `internal/webui/approve.go` (新): `postBegin`・`postFinish`・`postCancel`・`getResults` (design.md 2.3、design-web.md 6 章)。begin の読み直しは 1 件ずつ・30 秒まで。結果は begin したセッションだけ。承認の後の push はサーバーの ctx で、#246 段 2b の TUI が承認の後に呼ぶのと同じ app の push の口を使う。audit に 1 行 (design.md 2.3 の記録。書き込みの記録の今の書き方 (`internal/audit` の `Record`) に `tool: approve` の行を足す)
-- [ ] 3.4 `internal/webui/assets/` (新): `index.html`・`app.js`・`app.css` (一覧・中身・`<dialog>`、`textContent` だけ)
-- [ ] 3.5 `internal/cli/web.go` (新): `web [--print-url]` と隠しの `--serve`。起動の条件 (design.md 1 章の 1〜4、終了コード 2)、`startAudit` を通さない。`internal/wire`: `OpenWeb` (webui の `Options` を組む)
-- [ ] 3.6 テスト: 受け入れ条件 1・2・3・4 (design-web.md 9 章の 1〜3 つ目)。開いていない承認の begin を断る、TUI が先に承認したものが外れる、本文 64 KiB 超を断る、15 分で止まる (時計を差し替える)
+- [x] 3.1 `internal/webui/server.go` (新): `Options` (`Approvals`・`WebCredentials`・`Push`・`Lang`・時計・乱数)・`Start`・`IssueURL(path)` (2.2 の `issueToken` を使う)・15 分で止まる (`touch`。一覧の取り直しは数えない)・スキーマの版を見て止まる
+- [x] 3.2 `internal/webui/screens.go` (新): `GET /api/approvals`・`POST /api/screens` (`Prepare`・画面 id に結ぶ 4 つ・`webScreenDigest`、1 秒に 2 回まで、design.md 2.2)、見えない文字の形 (#246 段 2b で TUI の中身の画面 (`internal/tui/approval.go`) に置いた `⟨U+…⟩` の形にする関数を `internal/ui/format` に移して使う)
+- [x] 3.3 `internal/webui/approve.go` (新): `postBegin`・`postFinish`・`postCancel`・`getResults` (design.md 2.3、design-web.md 6 章)。begin の読み直しは 1 件ずつ・30 秒まで。結果は begin したセッションだけ。承認の後の push はサーバーの ctx で、#246 段 2b の TUI が承認の後に呼ぶのと同じ app の push の口を使う。audit に 1 行 (design.md 2.3 の記録。書き込みの記録の今の書き方 (`internal/audit` の `Record`) に `tool: approve` の行を足す)
+- [x] 3.4 `internal/webui/assets/` (新): `index.html`・`app.js`・`app.css` (一覧・中身・`<dialog>`、`textContent` だけ)
+- [x] 3.5 `internal/cli/web.go` (新): `web [--print-url]` と隠しの `--serve`。起動の条件 (design.md 1 章の 1〜4、終了コード 2)、`startAudit` を通さない。`internal/wire`: `OpenWeb` (webui の `Options` を組む)
+- [x] 3.6 テスト: 受け入れ条件 1・2・3・4 (design-web.md 9 章の 1〜3 つ目)。開いていない承認の begin を断る、TUI が先に承認したものが外れる、本文 64 KiB 超を断る、15 分で止まる (時計を差し替える)
 
 ## 4. `web open`・ソケット・`web_path`・文書
 

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"time"
 
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/webauthn"
@@ -29,7 +30,9 @@ type WebRegistration interface {
 	Received(ctx context.Context) (webauthn.Credential, error)
 	// Interrupted is closed once the guards refused a request (the token's second use, a
 	// request without the cookie, a CSRF token, an Origin or a Host that does not match)
-	// or a second registration came: the key received must not be saved.
+	// or a second registration came: the key received must not be saved. It is closed
+	// too, and the server stopped, when the key received waited WebRegistrationHold for
+	// the user's y (the server does not wait without end).
 	Interrupted() <-chan struct{}
 	// Close stops the server and waits for it: no request is handled after it.
 	Close()
@@ -41,6 +44,10 @@ var (
 	tRegistrationTimeout = i18n.New("登録が時間内に終わりませんでした。登録しませんでした",
 		"the registration did not finish in time; nothing was registered")
 )
+
+// WebRegistrationHold is how long a registration's server keeps a key received for the
+// user's y in the TUI: then it is called off (Interrupted) and stops.
+const WebRegistrationHold = 5 * time.Minute
 
 var (
 	// ErrWebRegistrationInterrupted is a registration called off by a request that broke

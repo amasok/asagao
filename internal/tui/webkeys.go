@@ -216,7 +216,12 @@ func (w *webKeys) update(msg wkMsg) tea.Cmd {
 			return nil
 		}
 		w.reg = nil
-		w.setErr(app.ErrWebRegistrationInterrupted)
+		if reg := msg.reg; reg.cred != nil && w.now().Sub(reg.at) >= app.WebRegistrationHold {
+			// the server stopped waiting for y (nothing broke in)
+			w.setErr(app.ErrWebRegistrationTimeout)
+		} else {
+			w.setErr(app.ErrWebRegistrationInterrupted)
+		}
 		reg := msg.reg
 		return func() tea.Msg { reg.stop(); return nil }
 	case wkDoneMsg:
