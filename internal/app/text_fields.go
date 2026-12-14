@@ -55,9 +55,15 @@ var (
 	tGroupUnassigned = i18n.New("未割り当て", "Unassigned")
 	// Issue #231: a free plan cannot read the project's custom field settings (402)
 	tGroupByPlanFields = i18n.New("%q でグループ分けできません。無料プランでは、プロジェクトのフィールド設定を読めないためです。%q か %q から選んでください", "cannot group by %q: a free plan cannot read the project's custom field settings; choose %q or %q")
-	tGroupUnusable     = i18n.New("（使えない選択肢）", "(options no longer offered)")
-	tGroupMissing      = i18n.New("⌂ セクションが見つかりません", "⌂ Section not found")
-	tGroupMissingWas   = i18n.New("⌂ セクションが見つかりません（元: %s）", "⌂ Section not found (was: %s)")
+	// two axes (Issue #241, design 5.1)
+	tGroupByTwice     = i18n.New("%q: 同じ基準は 1 回だけ選べます", "%q: the same grouping can be chosen only once")
+	tGroupByAmbiguous = i18n.New("%q: 2 段に分ける位置が 1 つに決まりません（%s）。名前に「,」を含むフィールドは gid で指定してください", "%q: it can be split into two groupings in more than one way (%s); name the field whose name has a \",\" by its gid")
+	tGroupByTooMany   = i18n.New("%q: グループ分けは 2 段までです", "%q: tasks can be grouped by two levels at most")
+	tGroupByEmptyPart = i18n.New("%q: 空の部分があります。基準を「,」で 2 つまで並べてください", "%q: a part is empty; join up to two groupings with \",\"")
+	tGroupByGitHubOne = i18n.New("%q: GitHub の Project は 1 段だけでグループ分けできます", "%q: a GitHub Project's items can be grouped by one level only")
+	tGroupUnusable    = i18n.New("（使えない選択肢）", "(options no longer offered)")
+	tGroupMissing     = i18n.New("⌂ セクションが見つかりません", "⌂ Section not found")
+	tGroupMissingWas  = i18n.New("⌂ セクションが見つかりません（元: %s）", "⌂ Section not found (was: %s)")
 
 	// a commit's comment (gitlink.go), written into Asana
 	tGitCompleted = i18n.New("コミット %s で完了にしました:\n\n", "Completed by commit %s:\n\n")

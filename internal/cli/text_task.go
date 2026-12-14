@@ -31,7 +31,7 @@ var (
 	tTooDeep             = i18n.New("注意: %d 段より深いサブタスクは出していません", "note: subtasks deeper than %d levels are not listed")
 	tGroupByProject      = i18n.New("--group-by は --project と一緒に指定してください", "--group-by goes with --project")
 	tGroupByPlace        = i18n.New("--group-by は Asana のプロジェクトと GitHub の Project だけで使えます（手元のプロジェクトには使えません）", "--group-by works on Asana projects and GitHub Projects only (not on a local project)")
-	tRedactGroupBy       = i18n.New("--redact と --group-by assignee は一緒に使えません（グループの名前が人の名前になるため）", "--redact and --group-by assignee cannot be used together (the groups would be named after people)")
+	tRedactGroupBy       = i18n.New("--redact と --group-by assignee は一緒に使えません（2 段のどちらでも。グループの名前が人の名前になるため）", "--redact and --group-by assignee cannot be used together (at either level: the groups would be named after people)")
 	tGroupLimit          = i18n.NewN("注意: --limit の %d 件だけを分けています（グループとその件数は一部です）", "note: only the %d task of --limit is grouped (the groups and their counts are partial)", "note: only the %d tasks of --limit are grouped (the groups and their counts are partial)")
 	tRemoteFailed        = i18n.New("（Asana では探せませんでした: %v。ローカルの結果だけです）", "(could not search Asana: %v; local results only)")
 	tRemoteByName        = i18n.NewN("（Asana で %d 件見つかりました。このワークスペースのプランでは検索 API を使えないため、タスク名の先頭で探しました）",
