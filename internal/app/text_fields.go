@@ -60,6 +60,7 @@ var (
 	tGroupByAmbiguous = i18n.New("%q: 2 段に分ける位置が 1 つに決まりません（%s）。名前に「,」を含むフィールドは gid で指定してください", "%q: it can be split into two groupings in more than one way (%s); name the field whose name has a \",\" by its gid")
 	tGroupByTooMany   = i18n.New("%q: グループ分けは 2 段までです", "%q: tasks can be grouped by two levels at most")
 	tGroupByEmptyPart = i18n.New("%q: 空の部分があります。基準を「,」で 2 つまで並べてください", "%q: a part is empty; join up to two groupings with \",\"")
+	tGroupByTooLong   = i18n.New("グループ分けの指定が長すぎます（%d バイトまで）", "the grouping is too long (%d bytes at most)")
 	tGroupByGitHubOne = i18n.New("%q: GitHub の Project は 1 段だけでグループ分けできます", "%q: a GitHub Project's items can be grouped by one level only")
 	tGroupUnusable    = i18n.New("（使えない選択肢）", "(options no longer offered)")
 	tGroupMissing     = i18n.New("⌂ セクションが見つかりません", "⌂ Section not found")

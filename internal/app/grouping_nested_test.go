@@ -284,6 +284,24 @@ func TestGitHubNested(t *testing.T) {
 	}
 }
 
+// A long argument is refused before its splits are tried (each "," is tried: the cost
+// grows with the square of the length), without quoting it.
+func TestParseGroupingsTooLong(t *testing.T) {
+	long := strings.Repeat("x,", 50000)
+	_, err := ParseGroupings(long, nestedFields)
+	if msg := i18n.Message(i18n.En, err); !strings.Contains(msg, "too long") || strings.Contains(msg, "x,x") {
+		t.Fatalf("%.200s", msg)
+	}
+	// at the limit it is read (and fails as an unknown name, quoted)
+	at := strings.Repeat("y", MaxGroupByLen-len("assignee,")) + ",assignee"
+	if _, err := ParseGroupings(at, nestedFields); err == nil || strings.Contains(i18n.Message(i18n.En, err), "too long") {
+		t.Fatalf("at the limit: %v", err)
+	}
+	if _, err := ParseGroupings(" "+at+"x ", nestedFields); !strings.Contains(i18n.Message(i18n.En, err), "too long") {
+		t.Fatalf("past the limit: %v", err)
+	}
+}
+
 func must(b []byte, err error) []byte {
 	if err != nil {
 		panic(err)

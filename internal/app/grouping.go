@@ -188,16 +188,16 @@ func ParseGroupBy(arg string, fields []readmodel.GroupField) (Grouping, error) {
 	return g, err
 }
 
-// parseAxis is ParseGroupBy; readOnly says arg named a field that is read-only.
-func parseAxis(arg string, fields []readmodel.GroupField) (g Grouping, readOnly bool, err error) {
+// lookupAxis reads arg (trimmed) as one axis without making an error: ok when it reads;
+// found is the field it names (nil for none or a keyword), read-only when !ok.
+func lookupAxis(arg string, fields []readmodel.GroupField) (g Grouping, found *readmodel.GroupField, ok bool) {
 	arg = strings.TrimSpace(arg)
 	switch strings.ToLower(arg) {
 	case GroupBySectionName:
-		return Grouping{}, false, nil
+		return Grouping{}, nil, true
 	case GroupByAssigneeName:
-		return Grouping{Kind: GroupByAssignee}, false, nil
+		return Grouping{Kind: GroupByAssignee}, nil, true
 	}
-	var found *readmodel.GroupField
 	for i, f := range fields {
 		if f.GID == arg {
 			found = &fields[i]
@@ -213,7 +213,17 @@ func parseAxis(arg string, fields []readmodel.GroupField) (g Grouping, readOnly 
 		}
 	}
 	if found != nil && found.Editable {
-		return Grouping{Kind: GroupByField, Field: *found}, false, nil
+		return Grouping{Kind: GroupByField, Field: *found}, found, true
+	}
+	return Grouping{}, found, false
+}
+
+// parseAxis is ParseGroupBy; readOnly says arg named a field that is read-only.
+func parseAxis(arg string, fields []readmodel.GroupField) (g Grouping, readOnly bool, err error) {
+	arg = strings.TrimSpace(arg)
+	g, found, ok := lookupAxis(arg, fields)
+	if ok {
+		return g, false, nil
 	}
 	names := []string{GroupBySectionName, GroupByAssigneeName}
 	for _, f := range fields {
@@ -227,6 +237,10 @@ func parseAxis(arg string, fields []readmodel.GroupField) (g Grouping, readOnly 
 	}
 	return Grouping{}, false, fmt.Errorf("%q is not a single-choice custom field of the project; choose one of %s", arg, choices)
 }
+
+// MaxGroupByLen is the longest --group-by / group_by argument read (in bytes, trimmed):
+// two names and a ",", with room; reading tries each "," (Issue #241).
+const MaxGroupByLen = 1024
 
 // groupByPartError is ParseGroupings' error about one part of its argument (Part, trimmed):
 // Query.Groupings says it with the plan's reason when Asana refused the project's fields.
@@ -249,8 +263,12 @@ func (e *groupByPartError) Unwrap() error { return e.err }
 //     read (as ParseGroupBy says it).
 //
 // The same axis twice (by kind and field gid: a field by name and by gid too) is an error.
+// So is an argument longer than MaxGroupByLen (the splits are tried one by one).
 func ParseGroupings(arg string, fields []readmodel.GroupField) (Groupings, error) {
 	whole := strings.TrimSpace(arg)
+	if len(whole) > MaxGroupByLen {
+		return nil, i18n.Errorf(tGroupByTooLong, MaxGroupByLen)
+	}
 	g, readOnly, err := parseAxis(whole, fields)
 	if err == nil {
 		return Groupings{g}, nil
@@ -268,9 +286,9 @@ func ParseGroupings(arg string, fields []readmodel.GroupField) (Groupings, error
 		if a == "" || b == "" {
 			continue
 		}
-		ga, _, ea := parseAxis(a, fields)
-		gb, _, eb := parseAxis(b, fields)
-		if ea == nil && eb == nil {
+		ga, _, oka := lookupAxis(a, fields)
+		gb, _, okb := lookupAxis(b, fields)
+		if oka && okb {
 			found = append(found, Groupings{ga, gb})
 			splits = append(splits, fmt.Sprintf("%q + %q", a, b))
 		}
@@ -289,8 +307,8 @@ func ParseGroupings(arg string, fields []readmodel.GroupField) (Groupings, error
 		parts[i] = strings.TrimSpace(parts[i])
 	}
 	if len(parts) > 2 && !slices.ContainsFunc(parts, func(p string) bool {
-		_, _, err := parseAxis(p, fields)
-		return err != nil
+		_, _, ok := lookupAxis(p, fields)
+		return !ok
 	}) {
 		return nil, i18n.Errorf(tGroupByTooMany, whole)
 	}
@@ -298,7 +316,8 @@ func ParseGroupings(arg string, fields []readmodel.GroupField) (Groupings, error
 		return nil, i18n.Errorf(tGroupByEmptyPart, whole)
 	}
 	for _, p := range parts {
-		if _, _, err := parseAxis(p, fields); err != nil {
+		if _, _, ok := lookupAxis(p, fields); !ok {
+			_, _, err := parseAxis(p, fields) // the one error made
 			return nil, &groupByPartError{Part: p, err: err}
 		}
 	}
@@ -313,6 +332,9 @@ func (q Query) Groupings(ctx context.Context, project, arg string) (Groupings, e
 		fields, err := q.GitHubGroupFields(ctx, project)
 		if err != nil {
 			return nil, err
+		}
+		if len(strings.TrimSpace(arg)) > MaxGroupByLen {
+			return nil, i18n.Errorf(tGroupByTooLong, MaxGroupByLen)
 		}
 		g, err := ParseGitHubGroupBy(arg, fields)
 		if err != nil && githubNested(arg, fields) {
@@ -350,8 +372,10 @@ func githubNested(arg string, fields []readmodel.GroupField) bool {
 		if strings.EqualFold(p, GroupBySectionName) || strings.EqualFold(p, GroupByAssigneeName) {
 			return true
 		}
-		_, err := ParseGitHubGroupBy(p, fields)
-		return err == nil
+		// as ParseGitHubGroupBy finds a field, without making its error
+		return slices.ContainsFunc(fields, func(f readmodel.GroupField) bool {
+			return f.GID == p || strings.EqualFold(f.Name, p)
+		})
 	}
 	for i := range len(arg) {
 		if arg[i] == ',' && reads(arg[:i]) && reads(arg[i+1:]) {
