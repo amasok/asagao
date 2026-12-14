@@ -276,6 +276,15 @@ func (s *Store) DiscardApproval(ctx context.Context, id string, now time.Time) e
 			if err := reapplyTagOps(ctx, tx, gid); err != nil {
 				return err
 			}
+			// the user's entries of the same task left (a custom field, a comment's edit, a
+			// relation) are applied again: the user's value stays shown (design-tui.md 6 章)
+			for _, reapply := range []func(context.Context, *sql.Tx, string) error{
+				reapplyCustomFieldOps, reapplyStoryOps, reapplyRelationOps, reapplyDependencyOps,
+			} {
+				if err := reapply(ctx, tx, gid); err != nil {
+					return err
+				}
+			}
 		}
 		_, err = tx.ExecContext(ctx, "UPDATE approvals SET state = ?, finished_at = ? WHERE id = ?",
 			approval.StateDiscarded, formatTime(now), id)

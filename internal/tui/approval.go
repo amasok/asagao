@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
@@ -65,6 +66,18 @@ type approvalView struct {
 	readAt    string
 	err       error
 	top       int
+	names     map[string]taskName // the tasks' names as Asana has them (an agent may rename one)
+	// sent: an approval done, shown to read what was read back after it was sent (results);
+	// nothing is approved nor discarded there.
+	sent    bool
+	results []readmodel.ApprovalResult
+}
+
+// taskName is the name an approval's screen gives a task: Asana's (the base of a change of
+// its name awaiting approval), and whether such a change awaits.
+type taskName struct {
+	name    string
+	renamed string // the approval whose change of the name awaits ("" when none)
 }
 
 type (
@@ -73,9 +86,12 @@ type (
 		err   error
 	}
 	approvalPreparedMsg struct {
-		id  string
-		sc  readmodel.ApprovalScreen
-		err error
+		id      string
+		sc      readmodel.ApprovalScreen
+		names   map[string]taskName
+		sent    bool
+		results []readmodel.ApprovalResult
+		err     error
 	}
 	approvalApprovedMsg struct {
 		id  string
@@ -96,7 +112,7 @@ func (m *Model) loadApprovals() tea.Cmd {
 	if m.deps.App == nil {
 		return nil
 	}
-	apv, all := m.approvals(), len(m.apv.tracked) > 0
+	apv, all := m.approvals(), len(m.apv.tracked)+len(m.apv.results) > 0
 	return func() tea.Msg {
 		items, err := apv.List(m.ctx, all)
 		return approvalsLoadedMsg{items: items, err: err}
@@ -141,7 +157,11 @@ func (m *Model) updateApprovals(msg tea.Msg) (tea.Cmd, bool) {
 			return nil, true // closed meanwhile
 		}
 		v.loading, v.sc, v.err, v.top = false, msg.sc, msg.err, 0
+		v.names, v.sent, v.results = msg.names, msg.sent, msg.results
 		v.readAt = m.deps.Now().Local().Format("01/02 15:04")
+		if m.status == tApvReading.In(m.lang) {
+			m.status = ""
+		}
 		if msg.err != nil {
 			m.status = tApvError.F(m.lang, errText(m.lang, msg.err))
 		}
@@ -275,11 +295,14 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		it := m.apv.items[m.apv.cursor]
+		m.apv.queue, m.apv.pos, m.apv.total = nil, 1, 1
+		if it.State == approval.StateDone { // what was read back after it was sent
+			return m, m.openSent(it.ID)
+		}
 		if !choosable(it) {
 			m.status = tApvNotChoosable.F(m.lang, m.approvalStateWord(it))
 			return m, nil
 		}
-		m.apv.queue, m.apv.pos, m.apv.total = nil, 1, 1
 		return m, m.openApproval(it.ID)
 	case "a": // the screens of the chosen first: approved there, one by one
 		ids := m.chosenApprovals()
@@ -305,11 +328,45 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 func (m *Model) openApproval(id string) tea.Cmd {
 	m.apv.screen = &approvalView{id: id, loading: true}
 	m.status = tApvReading.In(m.lang)
-	apv := m.approvals()
+	apv, st := m.approvals(), m.deps.App
 	return func() tea.Msg {
 		sc, err := apv.Prepare(m.ctx, id)
-		return approvalPreparedMsg{id: id, sc: sc, err: err}
+		return approvalPreparedMsg{id: id, sc: sc, names: m.asanaNames(st, sc), err: err}
 	}
+}
+
+// openSent shows approval id, done, with what was read back after it was sent (design-tui.md
+// 4 章): nothing is approved nor discarded there.
+func (m *Model) openSent(id string) tea.Cmd {
+	m.apv.screen = &approvalView{id: id, loading: true, sent: true}
+	apv := m.approvals()
+	return func() tea.Msg {
+		sc, results, err := apv.Sent(m.ctx, id)
+		return approvalPreparedMsg{id: id, sc: sc, sent: true, results: results, err: err}
+	}
+}
+
+// asanaNames are the names of the tasks of sc's entries as Asana has them: a change of a
+// name awaiting approval (of this approval or another) is in the cache, and must not name
+// what is approved here.
+func (m *Model) asanaNames(st *app.UseCases, sc readmodel.ApprovalScreen) map[string]taskName {
+	names := map[string]taskName{}
+	for _, e := range sc.Entries {
+		g := e.Op.TaskGID
+		if _, done := names[g]; done || g == "" {
+			continue
+		}
+		n := taskName{name: e.Op.TaskName}
+		if d, err := st.Query().GetTask(m.ctx, g); err == nil && d != nil {
+			n.name = d.Name
+			if f, ok := d.AwaitingFields["name"]; ok {
+				n.name, _ = f.Base.(string)
+				n.renamed = f.ApprovalID
+			}
+		}
+		names[g] = n
+	}
+	return names
 }
 
 func (m *Model) handleApprovalScreenKey(v *approvalView, key string) tea.Cmd {
@@ -329,7 +386,7 @@ func (m *Model) handleApprovalScreenKey(v *approvalView, key string) tea.Cmd {
 	case "ctrl+u", "pgup":
 		v.top = max(0, v.top-page)
 	case "a":
-		if v.loading || v.approving || v.err != nil {
+		if v.loading || v.approving || v.err != nil || v.sent {
 			return nil // (once: a second a while it is approved sends nothing more)
 		}
 		v.approving = true
@@ -339,7 +396,7 @@ func (m *Model) handleApprovalScreenKey(v *approvalView, key string) tea.Cmd {
 			return approvalApprovedMsg{id: shown.ID, res: res, err: err}
 		}
 	case "d":
-		if v.loading || v.approving {
+		if v.loading || v.approving || v.sent {
 			return nil
 		}
 		m.apv.ask = []string{v.id}
@@ -352,7 +409,8 @@ func (m *Model) handleApprovalScreenKey(v *approvalView, key string) tea.Cmd {
 // next one chosen shown; one whose content changed since it was shown is shown again.
 func (m *Model) onApproved(msg approvalApprovedMsg) tea.Cmd {
 	v := m.apv.screen
-	if v != nil && v.id == msg.id {
+	shown := v != nil && v.id == msg.id // (another screen opened meanwhile is left alone)
+	if shown {
 		v.approving = false
 	}
 	if msg.err != nil {
@@ -361,6 +419,9 @@ func (m *Model) onApproved(msg approvalApprovedMsg) tea.Cmd {
 	}
 	if slices.Contains(msg.res.Changed, msg.id) {
 		m.status = tApvChangedSince.In(m.lang)
+		if !shown {
+			return m.loadApprovals()
+		}
 		return m.openApproval(msg.id)
 	}
 	if m.apv.tracked == nil {
@@ -377,14 +438,16 @@ func (m *Model) onApproved(msg approvalApprovedMsg) tea.Cmd {
 		m.status = tApvApproved.In(m.lang)
 	}
 	cmds = append(cmds, m.requestSync())
-	if len(m.apv.queue) > 0 {
+	switch {
+	case !shown:
+	case len(m.apv.queue) > 0:
 		next := m.apv.queue[0]
 		m.apv.queue = m.apv.queue[1:]
 		m.apv.pos++
 		status := m.status
 		cmds = append(cmds, m.openApproval(next))
 		m.status = status
-	} else {
+	default:
 		m.apv.screen = nil
 	}
 	return tea.Batch(cmds...)
@@ -514,7 +577,7 @@ func (m *Model) approvalListLines(inner int) (lines []string, cursorLine int) {
 		if !choosable(it) {
 			mark = "   "
 		}
-		line := mark + " " + padRight(shortID(it.ID), 10) + " " + padRight(visible(it.CreatedBy), 12) + " " +
+		line := mark + " " + padRight(shortID(it.ID), 10) + " " + padRight(one(it.CreatedBy), 12) + " " +
 			padRight(shortTime(it.CreatedAt), 11) + " "
 		if w := m.approvalStateWord(it); w != "" {
 			style := m.st.dim
@@ -523,7 +586,7 @@ func (m *Model) approvalListLines(inner int) (lines []string, cursorLine int) {
 			}
 			line += style.Render("["+w+"]") + " "
 		}
-		line += visible(it.Summary)
+		line += one(it.Summary)
 		lines = append(lines, m.highlight(line, inner, i == m.apv.cursor, true))
 		if it.Reason != "" && (it.State == approval.StateHeld || it.State == approval.StateFailed) {
 			for _, r := range wrapLines(visible(it.Reason), max(10, inner-4)) {
@@ -575,8 +638,14 @@ func (m *Model) renderApprovalScreen(w, h int) string {
 		body = []string{m.st.dim.Render(tApvReading.In(m.lang))}
 	case v.err != nil:
 		body = wrapLines(m.st.errorText.Render(tApvError.F(m.lang, errText(m.lang, v.err))), inner)
+	case v.sent:
+		body = m.sentLines(v, inner)
 	default:
 		body = m.approvalScreenLines(v.sc, v.readAt, inner)
+	}
+	keys := tApvKeys.In(m.lang)
+	if v.sent {
+		keys = tApvSentKeys.In(m.lang)
 	}
 	bodyH := max(1, h-3-2)
 	v.top = clamp(v.top, 0, max(0, len(body)-bodyH))
@@ -589,9 +658,53 @@ func (m *Model) renderApprovalScreen(w, h int) string {
 	if rest := len(body) - (v.top + bodyH); rest > 0 {
 		more = m.st.today.Render(tApvMore.F(m.lang, rest))
 	}
-	lines = append(lines, more, m.st.dim.Render(tApvKeys.In(m.lang)))
+	lines = append(lines, more, m.st.dim.Render(keys))
 	return m.pane(title, lines, w, h, true)
 }
+
+// sentLines are the lines of an approval done: for each entry sent, each field's value
+// approved (after) and the one read back from Asana after it was sent.
+func (m *Model) sentLines(v *approvalView, inner int) []string {
+	l := m.lang
+	rec := v.sc.Approval
+	out := []string{m.st.dim.Render(tApvMeta.F(l, one(rec.CreatedBy), shortTime(rec.CreatedAt), one(rec.Kind), one(rec.Scope))),
+		one(rec.Summary), strings.Repeat("─", inner)}
+	for _, r := range v.results {
+		out = append(out, m.st.label.Render(tApvSentSeq.F(l, r.Seq)))
+		if r.Readback == nil {
+			out = append(out, m.st.dim.Render(tApvNotReadBack.In(l)))
+		}
+		keys := make([]string, 0, len(r.After))
+		for k := range r.After {
+			keys = append(keys, k)
+		}
+		slices.Sort(keys)
+		for _, k := range keys {
+			label := format.FieldLabel(l, k)
+			if label == "" {
+				label = one(k)
+			}
+			style := m.st.dim
+			back := tApvNone.In(l)
+			if r.Readback != nil {
+				back = m.valueText(r.Readback[k])
+				if !sameJSON(r.Readback[k], r.After[k]) {
+					style = m.st.errorText
+				}
+			}
+			out = append(out, label, "  "+tApvAfter.In(l)+" "+m.valueText(r.After[k]), style.Render("  "+tApvReadBack.In(l)+" "+back))
+		}
+	}
+	var lines []string
+	for _, s := range out {
+		lines = append(lines, wrapLines(s, inner)...)
+	}
+	return lines
+}
+
+// one is a value that must stay on one line (a name, a link, who wrote it) as it is shown:
+// visible, its line breaks as ⏎ (no line of its own can be made up on the screen).
+func one(s string) string { return oneLine(visible(s)) }
 
 // approvalScreenLines are all the lines of the screen of an approval, none wider than
 // inner: what it holds is never cut, only wrapped.
@@ -600,9 +713,9 @@ func (m *Model) approvalScreenLines(sc readmodel.ApprovalScreen, readAt string, 
 	rec := sc.Approval
 	var out []string
 	add := func(s ...string) { out = append(out, s...) }
-	add(m.st.dim.Render(tApvMeta.F(l, visible(rec.CreatedBy), shortTime(rec.CreatedAt), visible(rec.Kind), visible(rec.Scope))))
+	add(m.st.dim.Render(tApvMeta.F(l, one(rec.CreatedBy), shortTime(rec.CreatedAt), one(rec.Kind), one(rec.Scope))))
 	if rec.State == approval.StateHeld || rec.State == approval.StateFailed {
-		add(m.st.errorText.Render(m.approvalStateWord(readmodel.ApprovalItem{ID: rec.ID, State: rec.State, Sealed: true}) + ": " + visible(rec.Reason)))
+		add(m.st.errorText.Render(m.approvalStateWord(readmodel.ApprovalItem{ID: rec.ID, State: rec.State, Sealed: true}) + ": " + one(rec.Reason)))
 	}
 	add(strings.Repeat("─", inner))
 	if sc.Offline {
@@ -656,12 +769,20 @@ func (m *Model) approvalEntryLines(e readmodel.ApprovalEntry, offline bool, read
 	l := m.lang
 	op := e.Op
 	var out []string
-	name := op.TaskName
-	out = append(out, m.st.label.Render(tApvTask.F(l, visible(name), visible(op.TaskGID))))
+	name := taskName{name: op.TaskName}
+	if v := m.apv.screen; v != nil {
+		if n, ok := v.names[op.TaskGID]; ok {
+			name = n // Asana's name, not one an agent's change awaiting approval put in the cache
+		}
+	}
+	out = append(out, m.st.label.Render(tApvTask.F(l, one(name.name), one(op.TaskGID))))
+	if name.renamed != "" {
+		out = append(out, m.st.today.Render(tApvRenamed.F(l, shortID(name.renamed), one(op.TaskName))))
+	}
 	k := string(op.Kind)
 	switch {
 	case strings.HasPrefix(k, "delete_") || strings.HasPrefix(k, "remove_"):
-		out = append(out, m.st.errorText.Render(tApvDeletes.F(l, format.DescribeChange(l, op))))
+		out = append(out, m.st.errorText.Render(tApvDeletes.F(l, one(format.DescribeChange(l, op)))))
 	case op.Kind == outbox.KindAddFollower:
 		out = append(out, m.st.today.Render(tApvNotifies.In(l)))
 	}
@@ -669,7 +790,7 @@ func (m *Model) approvalEntryLines(e readmodel.ApprovalEntry, offline bool, read
 	case formFields:
 		out = append(out, m.fieldLines(e, offline, readAt, inner)...)
 	case formBody:
-		out = append(out, m.bodyLines(op, inner)...)
+		out = append(out, m.bodyLines(e, inner)...)
 	default:
 		out = append(out, m.genericLines(op)...)
 	}
@@ -704,7 +825,7 @@ func (m *Model) fieldChanges(e readmodel.ApprovalEntry) []fieldChange {
 		if after == "" {
 			after = m.valueText(p.Value)
 		}
-		return []fieldChange{{label: visible(p.FieldName), before: visible(before), after: visible(after)}}
+		return []fieldChange{{label: one(p.FieldName), before: visible(before), after: visible(after)}}
 	}
 	keys := make([]string, 0, len(op.Payload))
 	for k := range op.Payload {
@@ -734,7 +855,7 @@ func (m *Model) fieldChanges(e readmodel.ApprovalEntry) []fieldChange {
 		if k == "html_notes" || k == "html_text" {
 			before, after = m.richText(e.Before[k]), m.richText(op.Payload[k])
 		}
-		out = append(out, fieldChange{label: visible(label), before: before, after: after})
+		out = append(out, fieldChange{label: one(label), before: before, after: after})
 	}
 	return out
 }
@@ -794,7 +915,7 @@ func (m *Model) changedSinceQueued(e readmodel.ApprovalEntry) []string {
 			p, _ := outbox.BestEffortPayload[outbox.SetCustomField](e.Op)
 			label = p.FieldName
 		}
-		out = append(out, tApvChanged.F(m.lang, visible(label), oneLine(m.valueText(e.Op.Base[k])), oneLine(m.valueText(before))))
+		out = append(out, tApvChanged.F(m.lang, one(label), oneLine(m.valueText(e.Op.Base[k])), oneLine(m.valueText(before))))
 	}
 	return out
 }
@@ -814,8 +935,10 @@ func sameJSON(a, b any) bool {
 }
 
 // bodyLines are a text in full in a box, its links (each one's text and where it goes,
-// ⚠ elsewhere than http, https and mailto) and whom it mentions.
-func (m *Model) bodyLines(op outbox.Op, inner int) []string {
+// ⚠ elsewhere than http, https and mailto) and whom it mentions; a rewrite also shows the
+// text before, and every other item of the payload is listed (nothing approved unseen).
+func (m *Model) bodyLines(e readmodel.ApprovalEntry, inner int) []string {
+	op := e.Op
 	l := m.lang
 	var heading, title, text, html string
 	str := func(k string) string { s, _ := op.Payload[k].(string); return s }
@@ -839,14 +962,28 @@ func (m *Model) bodyLines(op outbox.Op, inner int) []string {
 	}
 	out := []string{heading}
 	if title != "" {
-		out = append(out, visible(title))
+		out = append(out, one(title))
 	}
-	boxW := max(4, inner-2)
-	out = append(out, "┌"+strings.Repeat("─", boxW)+"┐")
-	for _, s := range wrapLines(visible(body), boxW) {
-		out = append(out, "│"+padRight(s, boxW)+"│")
+	if op.Kind == outbox.KindUpdateStory || op.Kind == outbox.KindUpdateProjectBrief {
+		before, _ := e.Before["text"].(string)
+		if h, _ := e.Before["html_text"].(string); h != "" {
+			before = richtext.ToEditableMarkdown(h)
+		}
+		out = append(out, m.st.dim.Render(tApvBefore.In(l)))
+		out = append(out, box(m.st.dim.Render, visible(before), inner)...)
+		out = append(out, tApvAfter.In(l))
 	}
-	out = append(out, "└"+strings.Repeat("─", boxW)+"┘")
+	out = append(out, box(func(s ...string) string { return strings.Join(s, "") }, visible(body), inner)...)
+	keys := make([]string, 0, len(op.Payload))
+	for k := range op.Payload {
+		if !slices.Contains([]string{"text", "html_text", "title", "delete"}, k) {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	for _, k := range keys {
+		out = append(out, "  "+one(k)+": "+m.valueText(op.Payload[k]))
+	}
 	links, mentions := app.ApprovalLinks(html)
 	if len(links) == 0 {
 		out = append(out, m.st.dim.Render(tApvLinks.In(l))+"  "+tApvNone.In(l))
@@ -856,7 +993,7 @@ func (m *Model) bodyLines(op outbox.Op, inner int) []string {
 		if i == 0 {
 			label = tApvLinks.In(l)
 		}
-		s := padRight(label, 8) + " " + visible(ln.Text) + " → " + visible(ln.Href)
+		s := padRight(label, 8) + " " + one(ln.Text) + " → " + one(ln.Href)
 		if ln.UnsafeScheme {
 			s = m.st.errorText.Render(markConflict+" ") + s
 		}
@@ -864,7 +1001,7 @@ func (m *Model) bodyLines(op outbox.Op, inner int) []string {
 	}
 	var who []string
 	for _, mt := range mentions {
-		who = append(who, visible(mt.GID))
+		who = append(who, one(mt.GID))
 	}
 	if len(who) == 0 {
 		who = []string{tApvNone.In(l)}
@@ -879,14 +1016,14 @@ func (m *Model) bodyLines(op outbox.Op, inner int) []string {
 // payload (an attachment: where it was taken from, its size and SHA-256).
 func (m *Model) genericLines(op outbox.Op) []string {
 	l := m.lang
-	out := []string{format.DescribeChange(l, op), m.st.dim.Render(tApvKind.F(l, visible(string(op.Kind))))}
+	out := []string{one(format.DescribeChange(l, op)), m.st.dim.Render(tApvKind.F(l, one(string(op.Kind))))}
 	if op.Kind == outbox.KindUploadAttachment {
 		p, _ := outbox.BestEffortPayload[outbox.UploadAttachment](op)
 		sha := p.SHA256
 		if len(sha) > 16 {
 			sha = sha[:16]
 		}
-		out = append(out, tApvAttachment.F(l, visible(p.Source), visible(p.Size), visible(sha)))
+		out = append(out, tApvAttachment.F(l, one(p.Source), one(p.Size), one(sha)))
 	}
 	keys := make([]string, 0, len(op.Payload))
 	for k := range op.Payload {
@@ -894,9 +1031,20 @@ func (m *Model) genericLines(op outbox.Op) []string {
 	}
 	slices.Sort(keys)
 	for _, k := range keys {
-		out = append(out, "  "+visible(k)+": "+m.valueText(op.Payload[k]))
+		out = append(out, "  "+one(k)+": "+m.valueText(op.Payload[k]))
 	}
 	return out
+}
+
+// box is text (already visible) in full in a box inner wide, its lines wrapped; style
+// draws the frame.
+func box(style func(...string) string, text string, inner int) []string {
+	w := max(4, inner-2)
+	out := []string{style("┌" + strings.Repeat("─", w) + "┐")}
+	for _, s := range wrapLines(text, w) {
+		out = append(out, style("│")+padRight(s, w)+style("│"))
+	}
+	return append(out, style("└"+strings.Repeat("─", w)+"┘"))
 }
 
 // valueText is a value of an entry as text (shown as visible).
@@ -942,44 +1090,55 @@ func oneLine(s string) string { return strings.ReplaceAll(s, "\n", "⏎") }
 // What is left goes through termsafe all the same.
 func visible(s string) string {
 	var b strings.Builder
+	prev := rune(-1)
 	for i, r := range s {
 		switch {
 		case r == utf8.RuneError:
 			if _, w := utf8.DecodeRuneInString(s[i:]); w == 1 {
 				b.WriteString("�")
-				continue
+				break
 			}
 			b.WriteRune(r)
 		case r == '\n':
 			b.WriteRune(r)
 		case r == '\t':
 			b.WriteString("    ")
+		case emojiStyle(prev, r): // ❤️: the one selector right after a symbol
+			b.WriteRune(r)
 		case hiddenRune(r):
 			fmt.Fprintf(&b, "⟨U+%04X⟩", r)
 		default:
 			b.WriteRune(r)
 		}
+		prev = r
 	}
 	return termsafe.String(b.String())
 }
 
-// hiddenRune reports whether r is shown as its code: a control, a character that changes
-// the direction of text, or one that is not seen (the zero width joiner stays: emoji need it).
+// emojiStyle reports whether r is the text or emoji presentation selector (U+FE0E, U+FE0F)
+// right after a symbol (not after another selector, nor after plain ASCII): the one
+// variation selector shown as itself.
+func emojiStyle(prev, r rune) bool {
+	return (r == 0xfe0e || r == 0xfe0f) && prev >= 0x2000 && !unicode.Is(unicode.Variation_Selector, prev) && !hiddenRune(prev)
+}
+
+// hiddenRune reports whether r is shown as its code: a control, a format character (those
+// that change the direction of text, the invisible ones, the tags), a variation selector
+// (a run of them can hide bytes) or a filler that is drawn as nothing. The zero width
+// joiner stays: emoji need it.
 func hiddenRune(r rune) bool {
 	switch {
+	case r == 0x200d:
+		return false
 	case r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f):
 		return true
-	case r == 0x00ad, r == 0x061c, r == 0x180e:
+	case r == 0x2028 || r == 0x2029: // the line and paragraph separators
 		return true
-	case r >= 0x200b && r <= 0x200f && r != 0x200d:
+	case unicode.Is(unicode.Cf, r), unicode.Is(unicode.Variation_Selector, r):
 		return true
-	case r >= 0x2028 && r <= 0x202e:
+	case r == 0x034f, r == 0x115f, r == 0x1160, r == 0x3164, r == 0xffa0, r >= 0x180b && r <= 0x180f:
 		return true
-	case r >= 0x2060 && r <= 0x2069:
-		return true
-	case r == 0xfeff, r >= 0xfff9 && r <= 0xfffb:
-		return true
-	case r >= 0xe0000 && r <= 0xe007f:
+	case r >= 0xe0000 && r <= 0xe0fff:
 		return true
 	}
 	return false

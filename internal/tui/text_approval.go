@@ -48,6 +48,12 @@ var (
 	tApvMore       = i18n.New("(下にあと %d 行)", "(%d more lines below)")
 	tApvKeys       = i18n.New("a 承認して送る   d 捨てる   j/k スクロール   esc 戻る", "a approve and send   d discard   j/k scroll   esc back")
 
+	tApvSentKeys    = i18n.New("j/k スクロール   esc 戻る", "j/k scroll   esc back")
+	tApvSentSeq     = i18n.New("行 %d", "Entry %d")
+	tApvNotReadBack = i18n.New("送った後に読み直せませんでした", "Not read back after it was sent")
+	tApvReadBack    = i18n.New("読み直した値:", "Read back:")
+	tApvRenamed     = i18n.New("⏳ この名前には承認待ちの変更があります (%s: 「%s」)。Asana の名前を出しています", "⏳ A change of this name awaits approval (%s: \"%s\"): Asana's name is shown")
+
 	tApvApproved      = i18n.New("承認しました。送っています…", "Approved: sending…")
 	tApvApprovedLater = i18n.New("承認しました。オフラインなので、つながったら送ります", "Approved: offline, it is sent once connected")
 	tApvChangedSince  = i18n.New("中身が変わったので、もう一度見てください", "What it holds changed: look at it again")

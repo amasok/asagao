@@ -16,6 +16,7 @@ import (
 	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/richtext"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/sync"
@@ -80,6 +81,17 @@ func TestApprovalVisible(t *testing.T) {
 		"c1\u009bq":       "c1⟨U+009B⟩q",
 		"bad\xffutf":      "bad\uFFFDutf",
 		"line1\nline2\tx": "line1\nline2    x",
+		"❤️ ok":           "❤️ ok",
+		"a️":              "a⟨U+FE0F⟩",
+		"❤️️":             "❤️⟨U+FE0F⟩",
+		"vs︁︂":            "vs⟨U+FE01⟩⟨U+FE02⟩",
+		"x\U000E0100":     "x⟨U+E0100⟩",
+		"fㅤᅟ":             "f⟨U+3164⟩⟨U+115F⟩",
+		"g͏h":             "g⟨U+034F⟩h",
+		"m᠋n":             "m⟨U+180B⟩n",
+		"s⁪t":             "s⟨U+206A⟩t",
+		"p q":             "p⟨U+2028⟩q",
+		"u\U0001D173v":    "u⟨U+1D173⟩v",
 		"👨\u200d👩 family": "👨\u200d👩 family",
 	} {
 		if got := visible(in); got != want {
@@ -268,6 +280,75 @@ func TestApprovalApproveOnce(t *testing.T) {
 	h.key("a")
 	if h.m.apv.screen != nil {
 		t.Error("a done approval can be shown to approve again")
+	}
+	// it stays listed (read again later too), and enter shows what was read back
+	h.send(h.m.loadApprovals()())
+	if i := h.m.approvalIndex(tuiApvID); i < 0 {
+		t.Fatal("the approval done here is no longer listed")
+	} else {
+		h.m.apv.cursor = i
+	}
+	h.key("enter")
+	if v := h.m.apv.screen; v == nil || !v.sent {
+		t.Fatalf("enter on a done approval does not show it: %+v", v)
+	}
+	if s := h.screen(); !strings.Contains(s, "読み直した値: 2026-12-24") {
+		t.Errorf("the read back is not shown:\n%s", s)
+	}
+	h.key("a")
+	h.key("d")
+	if h.m.apv.ask != nil || h.m.apv.screen == nil || !h.m.apv.screen.sent {
+		t.Error("a or d act on a done approval")
+	}
+}
+
+// The screen of an approval names a task by Asana's name, not by one an agent's other
+// change awaiting approval put in the cache; one-line values cannot make up lines.
+func TestApprovalScreenTaskNameNotSpoofed(t *testing.T) {
+	st := fixtureStore(t)
+	const other = "apv_zzzzzzzzzzzzzzzzzzzz"
+	agentCall(t, st, other, func(ctx context.Context) error {
+		return st.UpdateTaskLocal(ctx, "t1", map[string]any{"name": "安全なタスク"}, testNow)
+	})
+	agentCall(t, st, tuiApvID, func(ctx context.Context) error {
+		_, err := st.AddRichCommentLocal(ctx, "t1", "見て\u200b", "<body>見て​"+`<a href="https://x.example/">リンク`+"\n"+`欄 前 後</a></body>`,
+			store.UserRef{GID: "me", Name: "Me"}, testNow)
+		return err
+	})
+	h := storeHarness(t, st, 140, 40)
+	h.openApprovals()
+	h.m.apv.cursor = h.m.approvalIndex(tuiApvID)
+	h.key("enter")
+	s := h.screen()
+	for _, want := range []string{"タスク  ソファを買う (t1)", "安全なタスク", "⟨U+200B⟩", "リンク⏎欄 前 後 → https://x.example/"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("lacks %q:\n%s", want, s)
+		}
+	}
+	if strings.Contains(s, "タスク  安全なタスク") {
+		t.Errorf("the task is named by the agent's name:\n%s", s)
+	}
+}
+
+// The body's form shows every item of the payload (a status update's color) and, for a
+// rewrite, the text before.
+func TestApprovalBodyShowsEverything(t *testing.T) {
+	h := newHarness(t, 120, 40)
+	status := readmodel.ApprovalEntry{Op: outbox.Op{Kind: outbox.KindCreateStatus, TaskGID: "p1", Payload: map[string]any{
+		"status": "off_track", "status_type": "off_track", "title": "週報", "text": "遅れています"}}}
+	s := ansi.Strip(strings.Join(h.m.bodyLines(status, 100), "\n"))
+	for _, want := range []string{"status: off_track", "status_type: off_track", "週報", "遅れています"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("create_status lacks %q:\n%s", want, s)
+		}
+	}
+	story := readmodel.ApprovalEntry{Op: outbox.Op{Kind: outbox.KindUpdateStory, TaskGID: "t1", Payload: map[string]any{
+		"story": "st1", "text": "反対です"}}, Before: map[string]any{"text": "賛成です"}}
+	s = ansi.Strip(strings.Join(h.m.bodyLines(story, 100), "\n"))
+	for _, want := range []string{"賛成です", "反対です", "story: st1"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("update_story lacks %q:\n%s", want, s)
+		}
 	}
 }
 

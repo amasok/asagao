@@ -76,6 +76,28 @@ func TestViewAttackHumanSetTextBase(t *testing.T) {
 	}
 }
 
+// Discarding the approval of a custom field the user changed since leaves the user's value
+// shown (its entry is applied again), not Asana's nor the agent's.
+func TestViewDiscardKeepsHumanCustomField(t *testing.T) {
+	s := textFieldStore(t)
+	_, err := s.SetCustomFieldLocal(asQueue(apvA, "update_task"), "t1", "cf9", "エージェント", testNow)
+	must(t, err)
+	sealed(t, s, apvA)
+	_, err = s.SetCustomFieldLocal(asTUI(context.Background()), "t1", "cf9", "人", testNow)
+	must(t, err)
+	must(t, s.DiscardApproval(asTUI(context.Background()), apvA, testNow))
+	fields, err := s.taskCustomFields(context.Background(), "t1")
+	must(t, err)
+	for _, f := range fields {
+		if f.GID == "cf9" && f.Value != "人" {
+			t.Errorf("after discarding, the field shows %v, not the user's value", f.Value)
+		}
+	}
+	if h := humanOps(t, s); len(h) != 1 || h[0].Payload["value"] != "人" {
+		t.Errorf("the user's entry = %+v", h)
+	}
+}
+
 // Several approvals on the same field: the human's base is Asana's value (the oldest's base).
 func TestViewAttackTwoApprovalsBaseIsAsanas(t *testing.T) {
 	s := attackStore(t)

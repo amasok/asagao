@@ -29,6 +29,34 @@ type ApprovalDecisionStore interface {
 	SealStaleApprovals(ctx context.Context, now time.Time) error
 	TryLockPush() (unlock func(), err error)
 	ListApprovals(ctx context.Context, all bool) ([]readmodel.ApprovalItem, error)
+	ApprovalResults(ctx context.Context, id string) ([]readmodel.ApprovalResult, bool, error)
+}
+
+// Sent is approval id once it was sent (done): its record as approved (each entry with the
+// before it was approved with), and what was read back after each entry was sent. It only
+// reads (Asana is not read again).
+func (a *Approvals) Sent(ctx context.Context, id string) (readmodel.ApprovalScreen, []readmodel.ApprovalResult, error) {
+	var sc readmodel.ApprovalScreen
+	if a.Store == nil {
+		return sc, nil, approval.ErrNotHuman
+	}
+	rec, err := a.Store.GetApprovalRecord(ctx, id)
+	if err != nil {
+		return sc, nil, err
+	}
+	results, _, err := a.Store.ApprovalResults(ctx, id)
+	if err != nil {
+		return sc, nil, err
+	}
+	sc.Approval, sc.Fingerprint = rec, rec.Fingerprint
+	for _, op := range rec.Ops { // (a done approval's entries are removed: the results tell)
+		e := readmodel.ApprovalEntry{Op: op, Before: op.Base}
+		if c, err := approval.ParseApproved(op.Approved, termsafe.Unmarshal); err == nil {
+			e.Before = c.Base
+		}
+		sc.Entries = append(sc.Entries, e)
+	}
+	return sc, results, nil
 }
 
 // List returns the approvals awaiting the user, being sent, held or failed (the oldest
