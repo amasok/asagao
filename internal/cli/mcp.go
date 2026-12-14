@@ -90,6 +90,8 @@ Only files it wrote before (0600) are overwritten. It writes even with --read-on
 				Upload:     upload,
 				App:        st.App,
 				ReadOnly:   readOnly,
+				// goals and portfolios are listed only once Asana told the plan offers them (Issue #239)
+				ProbePlan: true,
 				// a confirm token for custom fields and comments (Issue #189)
 				RequireConfirm: requireConfirm,
 				CacheDir:       filepath.Join(xdg.CacheDir(), "attachments"),

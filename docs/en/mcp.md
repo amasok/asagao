@@ -32,6 +32,8 @@ Contents: [Tools](#tools) / [Local-only tasks](#local-only-tasks) / [Narrowing t
 
 ## Tools
 
+The tool list (`tools/list`) carries no shape of the results (`outputSchema`). The results are JSON, with the fields each tool's description and these tables give.
+
 ### Read
 
 Available with `--read-only` too.
@@ -51,8 +53,8 @@ Available with `--read-only` too.
 | `list_tags` | Tags and their task counts |
 | `list_users` | Workspace members (for choosing an assignee) |
 | `list_saved_searches` / `run_saved_search` | The saved searches / run one by name (read only; save and delete from the CLI) |
-| `list_goals` / `get_goal` | Goals (`period` filters by period; the periods are returned too) / a goal's description (Markdown), progress and what supports it. Not shown in a workspace whose plan lacks them |
-| `list_portfolios` / `get_portfolio` | Your portfolios / what is in one (projects and portfolios, the latest status). Not shown in a workspace whose plan lacks them |
+| `list_goals` / `get_goal` | Goals (`period` filters by period; the periods are returned too) / a goal's description (Markdown), progress and what supports it. Not shown in a workspace whose plan lacks them (at the first start, when that is not known yet, Asana is asked when the server starts; if it cannot be asked, they are not shown) |
+| `list_portfolios` / `get_portfolio` | Your portfolios / what is in one (projects and portfolios, the latest status). Not shown in a workspace whose plan lacks them (as for goals, Asana is asked at the first start) |
 | `list_task_templates` / `list_project_templates` | Task templates / project templates (with the dates and roles they ask for). From Asana (online only) |
 | `list_inbox` | The inbox (Asana's notifications). When it cannot be fetched, the reason and recent changes |
 | `list_time_entries` | The time recorded on a task, and the total ([Time tracking](features.md#time-tracking); not shown when the plan lacks it) |

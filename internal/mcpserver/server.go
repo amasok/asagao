@@ -99,6 +99,10 @@ type Server struct {
 	Remote *app.Remote
 	// ReadOnly hides the write tools (create_task, update_task, add_comment, ...).
 	ReadOnly bool
+	// ProbePlan is `asagao mcp` (Issue #239): when the cache does not know yet whether the
+	// plan offers goals and portfolios, New asks Asana (fetching them), and lists their tools
+	// only once Asana told it does. Without it they are listed unless a 402 refused them.
+	ProbePlan bool
 	// RequireConfirm is `asagao mcp --require-confirm` (Issue #189): a confirm token is
 	// required whatever [write] require_confirm says (which also makes it required).
 	RequireConfirm bool
