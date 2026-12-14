@@ -180,7 +180,7 @@ func (m *Model) setAllGroups(collapse bool) tea.Cmd {
 			prevParent = m.list.rows[p].key
 		}
 	}
-	nested := m.nestedRows()
+	nested := m.twoAxes()
 	switch {
 	case collapse && nested:
 		m.collapseNested()
@@ -210,8 +210,8 @@ func (m *Model) setAllGroups(collapse bool) tea.Cmd {
 	return m.saveCollapsed()
 }
 
-// nestedRows reports whether the list has two axes of grouping (a header of the first).
-func (m *Model) nestedRows() bool {
+// twoAxes reports whether the list has two axes of grouping (a header of the first).
+func (m *Model) twoAxes() bool {
 	return slices.ContainsFunc(m.list.all, func(r row) bool { return r.parent })
 }
 

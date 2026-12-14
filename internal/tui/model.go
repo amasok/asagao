@@ -1390,7 +1390,7 @@ func (m *Model) selectInListNear(gid string, near int) {
 	if m.list.cursor < 0 && len(m.list.rows) > 0 {
 		near = clamp(near, 0, len(m.list.rows)-1)
 		// with two axes, a task before the headers the cursor stops on (design 3.1)
-		if m.nestedRows() {
+		if m.twoAxes() {
 			if m.list.cursor = m.nextItemRow(near, 1); m.list.cursor < 0 {
 				m.list.cursor = m.nextItemRow(near, -1)
 			}
