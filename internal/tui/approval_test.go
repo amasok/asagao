@@ -352,6 +352,32 @@ func TestApprovalBodyShowsEverything(t *testing.T) {
 	}
 }
 
+// A value shown in full under its field cannot make up another field: its lines start
+// with a bar, while a field's name starts at the left edge (an agent's notes with lines
+// indented like a field's name and its before and after).
+func TestApprovalFieldValueNotAField(t *testing.T) {
+	h := newHarness(t, 120, 40)
+	fake := "ok\n期日\n  前\n    2026-01-01\n  後\n    2026-12-31"
+	e := readmodel.ApprovalEntry{Op: outbox.Op{Kind: outbox.KindUpdateTask, TaskGID: "t1", Payload: map[string]any{
+		"notes": fake}}, Before: map[string]any{"notes": "x"}}
+	lines := h.m.fieldLines(e, false, "", 100)
+	var inValue int
+	for _, ln := range lines {
+		s := ansi.Strip(ln)
+		for _, part := range []string{"期日", "2026-01-01", "2026-12-31", "ok"} {
+			if strings.Contains(s, part) {
+				inValue++
+				if !strings.HasPrefix(s, "  │ ") {
+					t.Errorf("a value's line %q does not start with the bar:\n%s", s, ansi.Strip(strings.Join(lines, "\n")))
+				}
+			}
+		}
+	}
+	if inValue < 4 {
+		t.Errorf("the value is not shown in full:\n%s", ansi.Strip(strings.Join(lines, "\n")))
+	}
+}
+
 // The user's change of a field awaiting approval starts from Asana's value and is based on
 // it; discarding the approval puts the cache back to the user's value, not the agent's.
 func TestApprovalDiscardKeepsHumanValue(t *testing.T) {

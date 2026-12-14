@@ -13,7 +13,7 @@ var (
 	tWkClaimed       = i18n.New("%s (申告)", "%s (as it says)")
 	tWkUnknownAuth   = i18n.New("認証器は不明", "unknown authenticator")
 	tWkDisabled      = i18n.New("web の承認は設定で無効です。使うには config.toml に [web_approval] enabled = true と書いてください", "approving in the browser is off; to use it, write [web_approval] enabled = true in config.toml")
-	tWkOthersWrite   = i18n.New(" (設定ファイルをほかの人が書けるので、無効として読みました)", " (the settings file can be written by someone else, so it is read as off)")
+	tWkOthersWrite   = i18n.New(" (設定ファイル (またはその置き場所) をほかの人が書けるので、無効として読みました)", " (the settings file, or where it is, can be written by someone else, so it is read as off)")
 	tWkUnavailable   = i18n.New("この TUI では passkey を扱えません", "this TUI cannot handle passkeys")
 	tWkOpened        = i18n.New("ブラウザで登録のページを開きました。Touch ID で登録してください。", "The registration's page was opened in the browser. Register with Touch ID.")
 	tWkNoDriving     = i18n.New("(登録の間は、ブラウザの自動操作の拡張と remote debugging を止めてください)", "(while registering, turn off the browser's automation extensions and remote debugging)")

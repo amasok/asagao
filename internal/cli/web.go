@@ -58,7 +58,7 @@ type WebStart struct {
 var (
 	tWebNotUnix     = i18n.New("asagao web は Windows では動きません", "asagao web does not run on Windows")
 	tWebOff         = i18n.New("asagao web は無効です。config.toml に [web_approval] enabled = true を書いてください", "asagao web is off; write [web_approval] enabled = true in config.toml")
-	tWebOthersWrite = i18n.New("config.toml をほかの人が書けるので、asagao web は無効です。chmod go-w で直してください", "others can write config.toml, so asagao web is off; fix it with chmod go-w")
+	tWebOthersWrite = i18n.New("config.toml (またはその置き場所) をほかの人が書けるので、asagao web は無効です。chmod go-w で外し、config.toml はシンボリックリンクにしないでください (docs/setup.md)", "others can write config.toml (or where it is), so asagao web is off; take that away with chmod go-w, and do not make config.toml a symbolic link (docs/setup.md)")
 	tWebNoKey       = i18n.New("承認の鍵 (approval.key) を使えません: %s (TUI の ! → P で passkey を登録すると作られます)", "the approval key (approval.key) cannot be used: %s (registering a passkey with ! then P in the TUI makes it)")
 	tWebNoPasskey   = i18n.New("passkey がありません。TUI の ! → P で passkey を登録してください", "there is no passkey; register one with ! then P in the TUI")
 	tWebBadPasskeys = i18n.New("passkey のファイルを使えません: %s", "the passkeys' file cannot be used: %s")

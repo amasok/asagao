@@ -14,6 +14,7 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/approvalkey"
@@ -257,6 +258,17 @@ func TestApproveVerifiedRefusals(t *testing.T) {
 	if _, err := e.apv.NewWebProof(res, in); !errors.Is(err, app.ErrWebProof) {
 		t.Fatalf("second proof: %v", err)
 	}
+	// a challenge answered after WebChallengeTTL (its proof is no longer kept by then)
+	res, in = e.assert(items[:1])
+	clock, made := e.apv.Clock, time.Now()
+	if clock != nil {
+		made = clock()
+	}
+	e.apv.Clock = func() time.Time { return made.Add(app.WebChallengeTTL + time.Minute) }
+	if _, err := e.apv.NewWebProof(res, in); !errors.Is(err, app.ErrWebProof) {
+		t.Fatalf("an old challenge: %v", err)
+	}
+	e.apv.Clock = clock
 
 	// not asagao web's context: the TUI's, an agent's, the push's
 	p := e.proof(items[:1])

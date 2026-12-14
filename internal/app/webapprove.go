@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/domain/approval"
@@ -71,6 +72,9 @@ const (
 	challengeVersion = "asagao-web-approval/v1"
 	// MaxWebApprovals is how many approvals one passkey's check approves (design.md 2.3).
 	MaxWebApprovals = 20
+	// WebChallengeTTL is how long a challenge (NewChallenge) may be answered (NewWebProof);
+	// asagao web's challenges live as long (webui.ChallengeTTL).
+	WebChallengeTTL = 2 * time.Minute
 )
 
 // isWeb reports whether ctx is asagao web's (audit.ByWeb).
@@ -104,6 +108,9 @@ type ChallengeInput struct {
 	nonce  string
 	origin string
 	items  []ChallengeItem
+	// created is when NewChallenge made it (not in its JSON): NewWebProof refuses it
+	// after WebChallengeTTL.
+	created time.Time
 }
 
 var fingerprintRE = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -117,7 +124,8 @@ func (a *Approvals) NewChallenge(origin string, items []ChallengeItem) (Challeng
 	if _, err := io.ReadFull(rand.Reader, b[:]); err != nil {
 		return ChallengeInput{}, err
 	}
-	in := ChallengeInput{nonce: base64.RawURLEncoding.EncodeToString(b[:]), origin: origin, items: slices.Clone(items)}
+	in := ChallengeInput{nonce: base64.RawURLEncoding.EncodeToString(b[:]), origin: origin, items: slices.Clone(items),
+		created: a.now()}
 	slices.SortFunc(in.items, func(x, y ChallengeItem) int { return strings.Compare(x.ID, y.ID) })
 	if err := in.check(); err != nil {
 		return ChallengeInput{}, err
@@ -180,11 +188,35 @@ type WebProof struct {
 // webProved are the challenges a WebProof was made from, in this process: one proof a
 // challenge (design.md 3.3 の 6). The challenges are random, so the set is the process's,
 // whatever Approvals makes the proof; it is gone when the process stops, as the server's
-// challenges are.
+// challenges are. Each is kept with when its challenge was made, and dropped once
+// WebChallengeTTL is over: NewWebProof refuses that challenge by its age by then.
 var webProved = struct {
 	sync.Mutex
-	m map[string]bool
-}{m: map[string]bool{}}
+	m map[string]time.Time
+}{m: map[string]time.Time{}}
+
+// takeChallenge marks ch (made at created) as proved, dropping those whose time is over
+// at now; it reports false when ch was proved before.
+func takeChallenge(ch string, created, now time.Time) bool {
+	webProved.Lock()
+	defer webProved.Unlock()
+	for k, c := range webProved.m {
+		if now.Sub(c) > WebChallengeTTL {
+			delete(webProved.m, k)
+		}
+	}
+	if _, again := webProved.m[ch]; again {
+		return false
+	}
+	webProved.m[ch] = created
+	return true
+}
+
+// challengeLive reports whether a challenge made at created may be answered at now.
+func challengeLive(created, now time.Time) bool {
+	age := now.Sub(created)
+	return !created.IsZero() && age >= 0 && age <= WebChallengeTTL
+}
 
 // NewWebProof binds result, an assertion webauthn.VerifyAssertion checked, to input, the
 // challenge's input it was made for: the challenge signed must be input's, and no proof
@@ -207,12 +239,8 @@ func (a *Approvals) NewWebProof(result webauthn.Result, input ChallengeInput) (*
 		return nil, ErrNoWebCredentials
 	}
 	// One proof a challenge: taken before anything else is read, whatever comes of it.
-	ch := string(result.Challenge())
-	webProved.Lock()
-	again := webProved.m[ch]
-	webProved.m[ch] = true
-	webProved.Unlock()
-	if again {
+	now := a.now()
+	if !challengeLive(input.created, now) || !takeChallenge(string(result.Challenge()), input.created, now) {
 		return nil, ErrWebProof
 	}
 	creds, err := a.WebCreds.Load()

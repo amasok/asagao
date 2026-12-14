@@ -863,6 +863,9 @@ func (m *Model) fieldChanges(e readmodel.ApprovalEntry) []fieldChange {
 	return out
 }
 
+// valueBar starts each line of a value shown in full under its field (fieldLines).
+const valueBar = "  │ "
+
 // fieldLines are the values before and after of an entry of the fields' form: a table
 // when they fit, else each in full under its field.
 func (m *Model) fieldLines(e readmodel.ApprovalEntry, offline bool, readAt string, inner int) []string {
@@ -877,14 +880,16 @@ func (m *Model) fieldLines(e readmodel.ApprovalEntry, offline bool, readAt strin
 			out = append(out, padRight(c.label, labelW)+" "+padRight(c.before, colW)+" "+c.after)
 			continue
 		}
+		// each line of a value starts with a bar, so that a value's lines (an agent's
+		// notes) cannot look like another field's name or its before and after
 		out = append(out, c.label)
 		out = append(out, "  "+m.st.dim.Render(tApvBefore.In(l)))
 		for _, s := range wrapLines(c.before, max(8, inner-4)) {
-			out = append(out, "    "+s)
+			out = append(out, valueBar+s)
 		}
 		out = append(out, "  "+tApvAfter.In(l))
 		for _, s := range wrapLines(c.after, max(8, inner-4)) {
-			out = append(out, "    "+s)
+			out = append(out, valueBar+s)
 		}
 	}
 	return out
