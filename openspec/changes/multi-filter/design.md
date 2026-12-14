@@ -174,7 +174,7 @@ assignees = ["me", "田中"]
 ## 7. 手元だけのタスクと GitHub の Item
 
 - 手元だけのタスク (`store.DeskTasks`) は、担当者・タグを持たない。担当者かタグの条件が 1 つでもあれば、今と同じく何も出さない。カスタムフィールドは、手元の値で項目ごとに AND、同じ項目の値は OR で見る (今の `deskFieldCondition`・`deskFieldMatches` を条件ごとに使う)。
-- GitHub の Item (`app.githubItems`) は、タグ・カスタムフィールドの条件があれば今と同じく `unapplied` に `tag`・`field` を出して何も出さない。担当者は、gid に直したあとの条件が「自分」だけのとき今と同じく自分の Item、それ以外の人が 1 人でも入れば `unapplied` に `assignee`。「自分か田中さん」でも自分の Item は出さない (OR としては結果が減る)。決めたこととして docs/mcp.md とツールの説明に書く。
+- GitHub の Item (`app.githubItems`) は、タグ・カスタムフィールドの条件があれば今と同じく `unapplied` に `tag`・`field` を出して何も出さない。担当者は、gid に直したあとの条件が「自分」だけのとき今と同じく自分の Item、条件に「自分」が入っていれば、ほかの人と一緒でも自分の Item を出す (「自分か田中さん」なら自分の Item は出る。ほかの人の Item は GitHub からは分からないので出ない)。条件に「自分」が入っていなければ、`unapplied` に `assignee` を出して何も出さない。決めたこととして docs/mcp.md とツールの説明に書く (ユーザー決定、2026-12-15)。
 
 ## 8. 型
 
