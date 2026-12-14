@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // The approval and the sending of the approvals of the agents' writes (Issue #246 段 2a,
@@ -93,7 +94,7 @@ func approvalFPRows(ops []Op, before map[int]map[string]any) ([]approval.FPRow, 
 	rows := make([]approval.FPRow, 0, len(ops))
 	for _, op := range ops {
 		if op.State == outbox.StateSent {
-			c, err := approval.ParseApproved(op.Approved)
+			c, err := approval.ParseApproved(op.Approved, termsafe.Unmarshal)
 			if err != nil {
 				return nil, err
 			}
@@ -110,6 +111,20 @@ func approvalFPRows(ops []Op, before map[int]map[string]any) ([]approval.FPRow, 
 	return rows, nil
 }
 
+// cleanBefore is the before shown (from Asana, or the caller), as the store keeps it:
+// its strings through termsafe, so that it is what the base and the copy keep.
+func cleanBefore(before map[int]map[string]any) map[int]map[string]any {
+	b, err := json.Marshal(before)
+	if err != nil {
+		return before
+	}
+	var out map[int]map[string]any
+	if err := termsafe.Unmarshal(b, &out); err != nil {
+		return before
+	}
+	return out
+}
+
 // ApprovalFingerprint is the fingerprint of approval id as it would be approved with
 // before (seq → the before shown; an entry without one shows its base).
 func (s *Store) ApprovalFingerprint(ctx context.Context, id string, before map[int]map[string]any) (string, error) {
@@ -117,7 +132,7 @@ func (s *Store) ApprovalFingerprint(ctx context.Context, id string, before map[i
 	if err != nil {
 		return "", err
 	}
-	rows, err := approvalFPRows(r.Ops, before)
+	rows, err := approvalFPRows(r.Ops, cleanBefore(before))
 	if err != nil {
 		return "", err
 	}
@@ -137,6 +152,7 @@ func (s *Store) ApproveApproval(ctx context.Context, r ApproveRequest) (changed 
 	if !approval.ApprovedBy(r.By).Valid() || r.Sign == nil {
 		return false, ErrApprovalNotHuman
 	}
+	r.Before = cleanBefore(r.Before)
 	ctx = approval.Managing(ctx)
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		var state, sealed, account string
@@ -332,7 +348,7 @@ func (s *Store) RecordApprovalResult(ctx context.Context, id string, r ApprovalR
 			return err
 		}
 		var results []ApprovalResult
-		_ = json.Unmarshal([]byte(raw), &results) // '{}' before the first
+		_ = termsafe.Unmarshal([]byte(raw), &results) // '{}' before the first
 		results = slices.DeleteFunc(results, func(x ApprovalResult) bool { return x.Seq == r.Seq })
 		results = append(results, r)
 		slices.SortFunc(results, func(a, b ApprovalResult) int { return a.Seq - b.Seq })
@@ -364,7 +380,7 @@ func (s *Store) ApprovalResults(ctx context.Context, id string) ([]ApprovalResul
 		return nil, false, err
 	}
 	var results []ApprovalResult
-	_ = json.Unmarshal([]byte(raw), &results)
+	_ = termsafe.Unmarshal([]byte(raw), &results)
 	return results, mismatch, nil
 }
 

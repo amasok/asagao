@@ -97,7 +97,7 @@ func (s *Pusher) checkApproved(ctx context.Context, op outbox.Op, withAsana bool
 	// every entry of the approval, as approved, makes the fingerprint approved
 	copies := make([]approval.CopyRow, 0, len(rec.Ops))
 	for _, o := range rec.Ops {
-		c, err := approval.ParseApproved(o.Approved)
+		c, err := approval.ParseApproved(o.Approved, termsafe.Unmarshal)
 		if err != nil {
 			return hold(tApvFingerprint)
 		}
@@ -120,7 +120,7 @@ func (s *Pusher) checkApproved(ctx context.Context, op outbox.Op, withAsana bool
 	if !ok || !approval.ApprovedBy(rec.ApprovedBy).Valid() {
 		return hold(tApvSignature)
 	}
-	c, err := approval.ParseApproved(op.Approved)
+	c, err := approval.ParseApproved(op.Approved, termsafe.Unmarshal)
 	if err != nil || !approval.SameAsApproved(c, op.TaskGID, op.Payload, op.Base, s.realOf(ctx)) {
 		return hold(tApvEntryChanged)
 	}
@@ -148,6 +148,11 @@ func (s *Pusher) checkApproved(ctx context.Context, op outbox.Op, withAsana bool
 		return false, s.Store.FailApproval(context.WithoutCancel(ctx), op.ApprovalID, kept(tApvRefused, err.Error()))
 	default: // a 5xx: it waits for the next push
 		return false, nil
+	}
+	// Asana has what it sets already (sent, the answer lost: the push queued it again):
+	// sending it again, as approved, changes nothing and settles it
+	if alreadyAfter(op, now) {
+		return true, nil
 	}
 	if k := beforeChanged(op, c.Base, now); k != "" {
 		return hold(tApvAsanaChanged, k)

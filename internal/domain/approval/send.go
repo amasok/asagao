@@ -37,12 +37,15 @@ func (a Approved) JSON() (string, error) {
 }
 
 // ParseApproved reads a copy (the outbox's approved column).
-func ParseApproved(s string) (Approved, error) {
+//
+// unmarshal decodes it: termsafe.Unmarshal, the decoding of what the store keeps (its
+// strings may hold control characters, from Asana or an agent).
+func ParseApproved(s string, unmarshal func([]byte, any) error) (Approved, error) {
 	var a Approved
 	if s == "" {
 		return a, fmt.Errorf("no approved copy")
 	}
-	err := json.Unmarshal([]byte(s), &a)
+	err := unmarshal([]byte(s), &a)
 	return a, err
 }
 

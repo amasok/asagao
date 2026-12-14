@@ -407,13 +407,26 @@ func parseLine(line string) (id string, at time.Time, ok bool) {
 	return id, time.Unix(0, n), true
 }
 
+// readTries is how many times Revoked reads the list that changed while it was read.
+const readTries = 5
+
 // Revoked reports whether id was revoked. The list is checked as the key is; one that
 // cannot be read is an error (the caller sends nothing then).
 func (k *Key) Revoked(id string) (bool, error) {
 	if err := k.checkDir(); err != nil {
 		return false, err
 	}
-	b, err := k.readFile(tRevokedWhat, k.revokedPath(), maxRevoked)
+	// a Revoke renaming the list over between the checks of the read is not a swap: read
+	// it again (a list that stays wrong is an error still)
+	var b []byte
+	var err error
+	for try := 0; ; try++ {
+		b, err = k.readFile(tRevokedWhat, k.revokedPath(), maxRevoked)
+		if err == nil || errors.Is(err, fs.ErrNotExist) || try == readTries-1 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}

@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // Approving and discarding the approvals of the agents' writes (Issue #246 段 2a,
@@ -117,7 +118,7 @@ func (a *Approvals) Prepare(ctx context.Context, id string) (readmodel.ApprovalS
 		e := readmodel.ApprovalEntry{Op: op, Before: op.Base}
 		switch {
 		case op.State == outbox.StateSent:
-			if c, err := approval.ParseApproved(op.Approved); err == nil {
+			if c, err := approval.ParseApproved(op.Approved, termsafe.Unmarshal); err == nil {
 				e.Before = c.Base
 			}
 		case reader != nil && op.Place != outbox.PlaceGitHub:

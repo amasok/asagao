@@ -273,8 +273,9 @@ func (s *Pusher) pushEntry(ctx context.Context, snapshot outbox.Op, first int, v
 			break
 		}
 		// An entry of an approval is sent only as the user approved it (Issue #246,
-		// design-send.md 1.1). What follows a create it approved (its move) is part of it.
-		if op.ApprovalID != "" && op.Kind == snapshot.Kind {
+		// design-send.md 1.1). The move that follows a create it approved is an entry of
+		// its own, outside the approval (store's CompleteCreate).
+		if op.ApprovalID != "" {
 			if send, err := s.checkApproved(ctx, *op, !op.Verify, res, drops); err != nil {
 				return err
 			} else if !send {

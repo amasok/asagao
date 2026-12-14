@@ -2,8 +2,11 @@ package sync
 
 import (
 	"context"
+	"encoding/json"
 	"maps"
 	"slices"
+
+	"github.com/amasok/asagao/internal/termsafe"
 
 	"github.com/amasok/asagao/internal/asana/model"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
@@ -195,6 +198,7 @@ func (s *Pusher) readBefore(ctx context.Context, op outbox.Op) (before map[strin
 	if err != nil {
 		return nil, false, err
 	}
+	vals = cleanValues(vals)
 	before = maps.Clone(op.Base)
 	if before == nil {
 		before = map[string]any{}
@@ -224,10 +228,44 @@ func beforeChanged(op outbox.Op, approved, now map[string]any) string {
 	return ""
 }
 
+// alreadyAfter reports whether Asana has now (now) every value entry op sets (its after):
+// a send Asana applied whose answer was lost. Sending it again changes nothing.
+func alreadyAfter(op outbox.Op, now map[string]any) bool {
+	r, ok := approvalReaders[op.Kind]
+	if !ok {
+		return false
+	}
+	after := r.after(op)
+	if len(after) == 0 {
+		return false
+	}
+	for k, want := range after {
+		got, ok := now[k]
+		if !ok || !same(normalize(got), normalize(want)) {
+			return false
+		}
+	}
+	return true
+}
+
 // ApprovalBefore is the before of entry op the approval's screen shows (app.Approvals.
 // Prepare): Asana's values now when its kind has a reader (read), else its base.
 func (s *Syncer) ApprovalBefore(ctx context.Context, op outbox.Op) (map[string]any, bool, error) {
 	return s.Pusher().readBefore(ctx, op)
+}
+
+// cleanValues is vals, Asana's values, as the store keeps them: their strings through
+// termsafe (the base and the copy an approval keeps are compared with them, and shown).
+func cleanValues(vals map[string]any) map[string]any {
+	b, err := json.Marshal(vals)
+	if err != nil {
+		return vals
+	}
+	var out map[string]any
+	if err := termsafe.Unmarshal(b, &out); err != nil {
+		return vals
+	}
+	return out
 }
 
 // readBack reads entry op back once it was sent: what its reader reads now, compared with
@@ -246,6 +284,7 @@ func (s *Pusher) readBack(ctx context.Context, op outbox.Op) *readmodel.Approval
 	if err != nil {
 		return res // not read: readback null, never sent again
 	}
+	vals = cleanValues(vals)
 	res.Readback = map[string]any{}
 	for k, want := range after {
 		got, ok := vals[k]

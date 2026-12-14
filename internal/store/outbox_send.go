@@ -202,6 +202,16 @@ func (s *Store) CompleteCreate(ctx context.Context, id int64, local, real string
 			return err
 		}
 		op.Base = map[string]any{"section": move.From}
+		if op.ApprovalID != "" {
+			// An approval's create stays as approved, sent (its copy and signature are
+			// the create's); the move it still needs is the push's own entry, outside the
+			// approval: what it does (the section) is what was approved (#246).
+			if err := finishSentTx(ctx, tx, id); err != nil {
+				return err
+			}
+			op.ID, op.ApprovalID, op.ApprovalSeq, op.Approved, op.Signature, op.Verify = 0, "", 0, "", "", false
+			return saveOp(approval.Managing(ctx), tx, op)
+		}
 		// A new change: not verified, and its own attempts.
 		if _, err := tx.ExecContext(ctx, "UPDATE outbox SET kind = ?, task_gid = ?, verify = 0, attempts = 0 WHERE id = ?", op.Kind, op.TaskGID, id); err != nil {
 			return err
