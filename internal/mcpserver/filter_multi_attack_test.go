@@ -187,6 +187,24 @@ func TestFilterListMergeAttack(t *testing.T) {
 	}
 }
 
+// The single argument comes first: of two unknown values, its name is the one the error says.
+func TestFilterSingleFirstInErrorAttack(t *testing.T) {
+	cs := connectEn(t, multiFilterServer(t))
+	for _, tc := range []struct {
+		args map[string]any
+		want string
+	}{
+		{map[string]any{"tag": "firstbad", "tags": []string{"secondbad"}}, "firstbad"},
+		{map[string]any{"assignee": "firstbad", "assignees": []string{"secondbad"}}, "firstbad"},
+		{map[string]any{"field": "firstbad=1", "fields": []string{"secondbad=1"}}, "firstbad"},
+	} {
+		msg := toolError(call(t, cs, "list_tasks", tc.args, nil))
+		if !strings.Contains(msg, tc.want) || strings.Contains(msg, "secondbad") {
+			t.Errorf("%v: %q", tc.args, msg)
+		}
+	}
+}
+
 // "any" (everyone) is the default of search_tasks and of an assignees that is only empty,
 // and cannot be with another person, in either argument.
 func TestFilterAssigneesAnyMixedAttack(t *testing.T) {
