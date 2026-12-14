@@ -202,6 +202,9 @@ func validate(c Config) error {
 	if err := validateAgent(c.Agent); err != nil {
 		return err
 	}
+	if err := settings.CheckAgentFooter(c.Write.AgentCommentFooter); err != nil {
+		return err
+	}
 	return validateGitHub(c.GitHub)
 }
 

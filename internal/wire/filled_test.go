@@ -213,7 +213,7 @@ func TestNilPortsFindsThem(t *testing.T) {
 		return ft == reflect.TypeFor[app.NameFinder]()
 	})
 	if strings.Join(got, ",") != "Tasks.Store (app.TaskStore),Tasks.Text (app.RichText),Tasks.Desk.Store (app.DeskStore),Tasks.Desk.Text (app.RichText),"+
-		"Tasks.Desk.GitHub.Store (app.GitHubWriteStore),Tasks.Desk.GitHub.Items (app.GitHubProjectStore),Tasks.Desk.AgentSend (func() (bool, error))" {
+		"Tasks.Desk.GitHub.Store (app.GitHubWriteStore),Tasks.Desk.GitHub.Items (app.GitHubProjectStore),Tasks.Desk.AgentSend (func() (bool, error)),Tasks.Desk.AgentFooter (func() (string, error))" {
 		t.Errorf("nilPorts(Tasks) = %v", got)
 	}
 }

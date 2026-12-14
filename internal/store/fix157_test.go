@@ -20,7 +20,7 @@ func TestDeskSendPlacedAtChecksWhereItIsNow(t *testing.T) {
 	must(t, err)
 	send := readmodel.DeskSend{TaskGID: g, Target: readmodel.DeskSendTarget{Project: placedProject, Section: placedWeek},
 		PlacedAt:  &readmodel.DeskSendPlace{Project: placedProject, Section: placedWeek},
-		TaskNotes: plainText, Comment: plainText}
+		TaskNotes: plainText, Comment: plainComment}
 	// moved to another section after the destination was taken
 	must(t, s.DeskMoveTask(ctx, g, "", placedStudy, Position{}, "mcp:agent", testNow))
 	if _, err := s.DeskSendTask(ctx, send, "tui", testNow); !errors.Is(err, readmodel.ErrDeskPlaceChanged) {

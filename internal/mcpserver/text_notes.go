@@ -67,6 +67,7 @@ var (
 	tNoteCommentDryRun      = i18n.New("下見: 何も送っていません。送るものを利用者に見せてから、confirm を付けてもう一度呼んでください", "dry run: nothing was sent. Show the user what would be sent, then call again with confirm")
 	tNoteCommentAlreadySent = i18n.New("Asana にストーリー %s として送り済みです", "already sent to Asana as story %s")
 	tNoteCommentSent        = i18n.New("利用者のコメントとして Asana に送りました。あなたが送ったことを書き添えています", "sent to Asana as the user's comment, signed as sent by you")
+	tNoteCommentSentFooter  = i18n.New("利用者のコメントとして Asana に送りました。末尾に設定の 1 行 ([write] agent_comment_footer) を付けています", "sent to Asana as the user's comment, ending with the line of the settings ([write] agent_comment_footer)")
 	tNoteCommentQueued      = i18n.New("送る順番に入っています: 次の同期で送ります", "already queued: it is sent at the next sync")
 )
 

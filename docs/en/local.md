@@ -180,7 +180,7 @@ One message of a thread can be sent to the Asana task it is attached to, as a co
 | Where | `;` → `u` in the TUI, and confirm. Run the CLI's `local send <desk:…>` in a terminal and answer `y` | MCP's `send_comment_to_asana` (`dry_run` → `confirm`). The CLI's `local send <desk:…> --yes --confirm <token>` (`--dry-run` gives the token) |
 | Messages that can be sent | Any message in the thread (AI's drafts too) | Only the writer's own messages |
 | How many | Not counted | 10 an hour, 3 for one task (ones that could not be sent count too) |
-| The end of the Asana comment | Nothing added | `— sent by mcp:claude-code from asagao` |
+| The end of the Asana comment | Nothing added | The line of the setting `[write] agent_comment_footer` ([setup](setup.md#add-a-line-at-the-end-of-ais-comments-optional)); without it, `— sent by mcp:claude-code from asagao` |
 | Stopping it | — | The setting `[local] agent_send = false` (read again each time something is sent) |
 
 - **The rule**: by default, you check and send. An agent writes a draft of a comment to leave in Asana in the thread, and tells you that you can send it with `;` → `u` in the TUI. An agent may send on its own only when you said "send it" in that thread in a way that makes clear which message to send, or when you left a fixed kind of report to it in advance ("when it is done, write that it is done in Asana").
@@ -365,7 +365,7 @@ When a task that you added to while it was "checking" is found in Asana, the des
 
 ### Where are the comments I sent?
 
-- Comments sent ("Send it with its N comments", `--with-comments`, `include_comments: true`) are on the Asana task, as comments by you, at the time they were sent.
+- Comments sent ("Send it with its N comments", `--with-comments`, `include_comments: true`) are on the Asana task, as comments by you, at the time they were sent. Messages an AI wrote end with the line of the setting `[write] agent_comment_footer` when it is set (whoever sends them).
 - Comments not sent move, when sending is done, to the local `Notes on "<name>"` memo. Giving the old `desk:` gid to MCP's `get_task` returns this memo's gid in `memo_task`.
 
 ### `local:` and `desk:`

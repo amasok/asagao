@@ -44,6 +44,9 @@ type Ports struct {
 	// RequireConfirm reads [write] require_confirm from the settings again (Issue #189):
 	// what the CLI and MCP give to Relations.Guarded and Comments.Guarded (nil: never).
 	RequireConfirm func() (bool, error)
+	// AgentFooter reads [write] agent_comment_footer from the settings again (Issue #248):
+	// the line added to an agent's Asana comments, "{by}" not filled in ("" or nil: none).
+	AgentFooter func() (string, error)
 	// ApprovalRequired reads [write] approval from the settings again (Issue #246): true
 	// when the agents' writes wait for the user's approval (also when it cannot be read,
 	// with the error). The CLI and MCP read it at each call (nil: never required).
@@ -126,7 +129,7 @@ func (u *UseCases) WithDesk(by, backupDir string) *UseCases {
 // as WithDesk said.
 func (u *UseCases) Desk(clock Clock) *Desk {
 	return &Desk{Store: u.ports.Desk, Clock: clock, By: u.deskBy, BackupDir: u.backupDir, Text: u.text,
-		GitHub: u.GitHubFields(clock, u.deskBy), AgentSend: u.ports.AgentSend}
+		GitHub: u.GitHubFields(clock, u.deskBy), AgentSend: u.ports.AgentSend, AgentFooter: u.ports.AgentFooter}
 }
 
 // NewUseCases makes the use cases over ports, writing rich text with text.
@@ -204,7 +207,7 @@ func (u *UseCases) Tasks(clock Clock, names NameFinder) *Tasks {
 
 // Comments is the comment use cases.
 func (u *UseCases) Comments(clock Clock) *Comments {
-	return &Comments{Store: u.ports.Comments, Text: u.text, Clock: clock, Desk: u.Desk(clock)}
+	return &Comments{Store: u.ports.Comments, Text: u.text, Clock: clock, Desk: u.Desk(clock), footer: u.ports.AgentFooter}
 }
 
 // Status is the status update use cases.
@@ -277,7 +280,8 @@ func (u *UseCases) PushNow(loginHelp func(err error) string) PushNow {
 	if u.ports.Desk != nil { // after the push, the desk is settled (design.md 5 章), by asagao itself
 		clock := func() time.Time { return planNow(nil) }
 		p.Desk = &Desk{Store: u.ports.Desk, Clock: clock, By: desk.BySystem,
-			BackupDir: u.backupDir, Text: u.text, GitHub: u.GitHubFields(clock, desk.BySystem), AgentSend: u.ports.AgentSend}
+			BackupDir: u.backupDir, Text: u.text, GitHub: u.GitHubFields(clock, desk.BySystem), AgentSend: u.ports.AgentSend,
+			AgentFooter: u.ports.AgentFooter}
 	}
 	return p
 }

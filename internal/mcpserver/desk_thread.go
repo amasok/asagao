@@ -25,7 +25,8 @@ func (s *Server) addThreadWriteTools(srv *mcp.Server) {
 			"update_comment / delete_comment change or delete your own comments of it."}, s.addLocalComment)
 	addTool(s, srv, &mcp.Tool{Name: "send_comment_to_asana", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false), OpenWorldHint: ptr(true)},
 		Description: "Send one of your own comments of an Asana task's local thread (gid: its desk: gid) to that task as an Asana comment, " +
-			"posted as the logged-in user with a line saying you sent it. It notifies the task's members and cannot be taken back. " +
+			"posted as the logged-in user with a line at the end saying an agent sent it (the user's [write] agent_comment_footer, " +
+			"else \"— sent by mcp:<you> from asagao\"; do not write it yourself). It notifies the task's members and cannot be taken back. " +
 			"Use it only when the user told you to send that very comment, or gave you a standing rule for it; otherwise write the draft " +
 			"in the thread and ask the user to send it (TUI: ; then u). Call it with dry_run first (it returns confirm), show the user " +
 			"what would be sent, then call it with confirm. At most 10 sends an hour (3 to one task); refused when the user turned it off " +
@@ -66,6 +67,8 @@ func (s *Server) sendCommentToAsana(ctx context.Context, _ *mcp.CallToolRequest,
 		out.Sent = c.SendState() == readmodel.CommentSent
 	}
 	switch {
+	case out.Sent && res.Preview != nil && res.Preview.Footer:
+		out.Note = tNoteCommentSentFooter.In(s.Lang)
 	case out.Sent:
 		out.Note = tNoteCommentSent.In(s.Lang)
 	case res.Sent.Already:

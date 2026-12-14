@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	stdhtml "html"
 	"strings"
 	"time"
 
@@ -67,8 +66,10 @@ type CommentSendPreview struct {
 	Lines     int      `json:"lines"`
 	Text      string   `json:"-"`
 	Signature string   `json:"signature,omitempty"`
-	State     string   `json:"state,omitempty"`
-	Confirm   string   `json:"confirm"`
+	// Footer: Signature is the settings' [write] agent_comment_footer (Issue #248).
+	Footer  bool   `json:"-"`
+	State   string `json:"state,omitempty"`
+	Confirm string `json:"confirm"`
 }
 
 // CommentSendOutput is a preview (DryRun) or the send made.
@@ -158,9 +159,28 @@ func (d *Desk) SendComment(ctx context.Context, in CommentSendInput) (CommentSen
 	if task.Name != "" {
 		name = desk.OneLine(task.Name)
 	}
-	pv := d.commentPreview(c, name, me.GID, in.Auto)
+	footer := "" // the settings' line of an agent sending by itself (Issue #248)
+	if in.Auto {
+		if footer, err = readFooter(d.AgentFooter, d.By); err != nil {
+			return CommentSendOutput{}, err
+		}
+	}
+	pv := d.commentPreview(c, name, me.GID, in.Auto, footer)
 	for _, m := range task.Memberships {
 		pv.Projects = append(pv.Projects, m.ProjectName)
+	}
+	var html, plain string
+	if footer != "" { // the comment's own last line that is it is not added twice
+		if html, plain, err = footedComment(d.Text, c.TextMD, footer); err != nil {
+			return CommentSendOutput{}, err
+		}
+	} else {
+		html, plain = d.Text.Comment(c.TextMD)
+		if pv.Signature != "" { // plain text, not Markdown: never a link nor emphasis
+			if html, plain, err = appendLine(html, plain, pv.Signature); err != nil {
+				return CommentSendOutput{}, err
+			}
+		}
 	}
 	if in.DryRun {
 		return CommentSendOutput{Preview: pv}, nil
@@ -168,18 +188,9 @@ func (d *Desk) SendComment(ctx context.Context, in CommentSendInput) (CommentSen
 	if c.SendState() != readmodel.CommentSent && c.SendState() != readmodel.CommentSending && !sameConfirm(in.Confirm, pv.Confirm) {
 		return CommentSendOutput{}, ErrCommentConfirm
 	}
-	html, plain := d.Text.Comment(c.TextMD)
-	if pv.Signature != "" { // plain text, not Markdown: never a link nor emphasis
-		plain = strings.TrimRight(plain, "\n") + "\n\n" + pv.Signature
-		body, ok := strings.CutSuffix(strings.TrimRight(html, "\n"), "</body>")
-		if !ok {
-			return CommentSendOutput{}, fmt.Errorf("the comment's html_text does not end with </body>: %.40q", html)
-		}
-		html = strings.TrimRight(body, "\n") + "\n\n" + stdhtml.EscapeString(pv.Signature) + "</body>"
-	}
 	sent, err := ts.DeskSendComment(ctx, readmodel.DeskCommentSend{GID: c.GID, Text: plain, HTML: html, Author: me, Me: me.GID,
 		Auto: in.Auto, Check: func(now readmodel.DeskCommentRow, _ string) error {
-			if !sameConfirm(in.Confirm, commentConfirm(now, me.GID, in.Auto, d.By)) {
+			if !sameConfirm(in.Confirm, commentConfirm(now, me.GID, in.Auto, d.By, pv.Signature)) {
 				return ErrCommentConfirm
 			}
 			return nil
@@ -190,26 +201,33 @@ func (d *Desk) SendComment(ctx context.Context, in CommentSendInput) (CommentSen
 	return CommentSendOutput{Preview: pv, Sent: sent}, nil
 }
 
-// commentPreview is the preview of sending c (its Asana task named name) as user me.
-func (d *Desk) commentPreview(c readmodel.DeskCommentRow, name, me string, auto bool) *CommentSendPreview {
+// commentPreview is the preview of sending c (its Asana task named name) as user me. An
+// agent's send by itself (auto) is signed with footer, the settings' line (Issue #248), or
+// without one desk.AsanaSignature.
+func (d *Desk) commentPreview(c readmodel.DeskCommentRow, name, me string, auto bool, footer string) *CommentSendPreview {
 	text := strings.TrimSpace(c.TextMD)
 	head := []rune(strings.Join(strings.Fields(text), " "))
 	if len(head) > 60 {
 		head = append(head[:60], '…')
 	}
 	pv := &CommentSendPreview{GID: c.GID, TaskGID: c.TaskGID, TaskName: name, Author: c.CreatedBy, Head: string(head),
-		Lines: strings.Count(text, "\n") + 1, Text: text, State: c.SendState(), Confirm: commentConfirm(c, me, auto, d.By)}
+		Lines: strings.Count(text, "\n") + 1, Text: text, State: c.SendState()}
 	if auto {
-		pv.Signature = desk.AsanaSignature(i18n.Default(), d.By)
+		pv.Signature, pv.Footer = footer, footer != ""
+		if footer == "" {
+			pv.Signature = desk.AsanaSignature(i18n.Default(), d.By)
+		}
 	}
+	pv.Confirm = commentConfirm(c, me, auto, d.By, pv.Signature)
 	return pv
 }
 
-// commentConfirm is the Confirm of sending c as user me (by an agent by by itself: auto):
-// it changes when the comment's text does, or the user, or the way it is sent.
-func commentConfirm(c readmodel.DeskCommentRow, me string, auto bool, by string) string {
+// commentConfirm is the Confirm of sending c as user me (by an agent by by itself: auto)
+// signed with signature: it changes when the comment's text does, or the user, or the way
+// it is sent, or the line it ends with (the settings' footer changed since the dry run).
+func commentConfirm(c readmodel.DeskCommentRow, me string, auto bool, by, signature string) string {
 	h := sha256.New()
-	for _, s := range []string{"asagao-send-comment/1", c.GID, c.TaskGID, c.TextMD, c.ChangedAt, me, fmt.Sprint(auto), by} {
+	for _, s := range []string{"asagao-send-comment/2", c.GID, c.TaskGID, c.TextMD, c.ChangedAt, me, fmt.Sprint(auto), by, signature} {
 		fmt.Fprintf(h, "%d:%s;", len(s), s)
 	}
 	return hex.EncodeToString(h.Sum(nil))[:20]

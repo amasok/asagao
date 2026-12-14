@@ -242,12 +242,19 @@ func GitHubSignature(l i18n.Lang, by string) string {
 }
 
 // AsanaSignature is the line a comment sent to Asana without the user's confirmation ends
-// with (段 4, design 7 章「署名」): "— asagao から mcp:claude-code が送信". The name is cut
-// to ASCII letters, digits and "_-" (at most 64 of them); the line is added as plain text,
-// after the Markdown is converted (no link, emphasis nor mention). A person's CLI sending with --yes signs as "cli".
+// with (段 4, design 7 章「署名」): "— asagao から mcp:claude-code が送信", the name
+// SignatureName(by); the line is added as plain text, after the Markdown is converted (no
+// link, emphasis nor mention). A person's CLI sending with --yes signs as "cli".
 // The line is in l, the language it is written in.
 func AsanaSignature(l i18n.Lang, by string) string {
-	name := by
+	return tSignatureAsana.F(l, SignatureName(by))
+}
+
+// SignatureName is writer by as an Asana comment names it (AsanaSignature, and the {by} of
+// [write] agent_comment_footer, Issue #248): an MCP client's name is the client's own, so
+// it is cut to ASCII letters, digits and "_-" (at most 64 of them) after "mcp:"; cli:agent,
+// cli and tui are themselves; anything else is "mcp".
+func SignatureName(by string) string {
 	switch {
 	case strings.HasPrefix(by, mcpPrefix):
 		// no '.': a name never reads as a host name (Asana links www.x.com in a comment)
@@ -260,15 +267,14 @@ func AsanaSignature(l i18n.Lang, by string) string {
 		if len(clean) > maxSignatureName {
 			clean = clean[:maxSignatureName]
 		}
-		name = ByMCP
 		if clean != "" {
-			name = mcpPrefix + clean
+			return mcpPrefix + clean
 		}
+		return ByMCP
 	case by == ByCLIAgent, by == ByCLI, by == ByTUI:
-	default:
-		name = ByMCP
+		return by
 	}
-	return tSignatureAsana.F(l, name)
+	return ByMCP
 }
 
 // Kept are the values of a task that may have been in Asana, as they were sent and as the

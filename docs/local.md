@@ -176,7 +176,7 @@ Asana のタスクで作業するとき、細かい手順や途中のメモを�
 | 入り口 | TUI の `;` → `u` と確認。CLI の `local send <desk:…>` を端末で動かして `y` | MCP の `send_comment_to_asana`（`dry_run` → `confirm`）。CLI の `local send <desk:…> --yes --confirm <札>`（`--dry-run` で札を出す） |
 | 送れる発言 | 会話のどの発言でも（AI の案も） | その書き手自身の発言だけ |
 | 回数 | 数えない | 1 時間に 10 回、1 つのタスクに 3 回まで（送れなかったものも数える） |
-| Asana のコメントの末尾 | 何も足さない | `— asagao から mcp:claude-code が送信` |
+| Asana のコメントの末尾 | 何も足さない | 設定 `[write] agent_comment_footer` の 1 行（[設定](setup.md#ai-のコメントの末尾に-1-行を付ける任意)）。無ければ `— asagao から mcp:claude-code が送信` |
 | 止める | — | 設定 `[local] agent_send = false`（送るたびに読み直す） |
 
 - **決まり**: 既定は確かめて送る。agent は Asana に残すコメントの案を会話に書き、「TUI の `;` → `u` で送れます」と伝えます。agent だけで送ってよいのは、利用者がその会話で、どの発言を送るか分かる形で「送って」と言ったときと、前もって決まった形の報告（「終わったら Asana に終わりましたと書いて」）を任せたときだけです。
@@ -361,7 +361,7 @@ asagao local export | jq '.projects[].project.name'
 
 ### 上げたコメントはどこ
 
-- 上げたコメント（「コメントも上げる」・`--with-comments`・`include_comments: true`）は、Asana のタスクに、あなたのコメントとして上げた時刻で付きます。
+- 上げたコメント（「コメントも上げる」・`--with-comments`・`include_comments: true`）は、Asana のタスクに、あなたのコメントとして上げた時刻で付きます。AI が書いた発言には、設定 `[write] agent_comment_footer` があれば末尾にその 1 行が付きます（上げるのが誰でも）。
 - 上げなかったコメントは、上げ終えたときに手元の「「<名前>」のメモ」に移ります。MCP の `get_task` に古い `desk:` の gid を渡すと、`memo_task` でこのメモの gid を返します。
 
 ### `local:` と `desk:` の違い

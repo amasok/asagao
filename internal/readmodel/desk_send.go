@@ -85,7 +85,9 @@ type DeskSend struct {
 	PlacedAt *DeskSendPlace
 
 	TaskNotes func(md string) (html, plain string) `json:"-"`
-	Comment   func(md string) (html, plain string) `json:"-"`
+	// Comment converts a comment written by by (its desk_comments.created_by): an agent's
+	// ends with [write] agent_comment_footer (Issue #248). An error refuses the send.
+	Comment func(md, by string) (html, plain string, err error) `json:"-"`
 }
 
 // DeskSendPlace is where a local-only task is placed: its project and section, and its

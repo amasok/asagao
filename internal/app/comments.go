@@ -15,6 +15,8 @@ type Comments struct {
 	Desk *Desk
 	// required says whether a confirm token is required (Guarded; nil: never).
 	required func() (bool, error)
+	// footer reads [write] agent_comment_footer (Ports.AgentFooter; nil: none).
+	footer func() (string, error)
 }
 
 // Add adds a comment, written in Markdown, to the task taskGID (a gid, not a name) as me,
@@ -106,13 +108,37 @@ func (a asanaComments) add(ctx context.Context, taskGID, md string) (string, err
 	if err != nil {
 		return "", err
 	}
-	html, plain := a.c.Text.Comment(md)
+	html, plain, err := a.c.footed(md)
+	if err != nil {
+		return "", err
+	}
 	return a.c.Store.AddRichCommentLocal(ctx, taskGID, plain, html, me, a.c.Clock())
 }
 
 func (a asanaComments) edit(ctx context.Context, storyGID, md string) error {
-	html, plain := a.c.Text.Comment(md)
+	html, plain, err := a.c.footed(md)
+	if err != nil {
+		return err
+	}
 	return a.c.Store.EditCommentLocal(ctx, storyGID, plain, html, a.c.Clock())
+}
+
+// agentFooter is the line an Asana comment written by c's writer ends with (Issue #248):
+// the settings are read again for an agent, "" for a person (not read).
+func (c *Comments) agentFooter() (string, error) {
+	if c.Desk == nil {
+		return "", nil
+	}
+	return readFooter(c.footer, c.Desk.By)
+}
+
+// footed converts Asana comment md, with the agent's footer (footedComment).
+func (c *Comments) footed(md string) (html, plain string, err error) {
+	line, err := c.agentFooter()
+	if err != nil {
+		return "", "", err
+	}
+	return footedComment(c.Text, md, line)
 }
 
 func (a asanaComments) delete(ctx context.Context, storyGID string) error {

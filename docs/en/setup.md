@@ -146,6 +146,23 @@ enabled = true   # false by default; settings that cannot be read, are wrong or 
 
 You register a passkey with `!` then `P` in the TUI. How to use it, and what it cannot guard, are in [asagao web](web.md).
 
+## Add a line at the end of AI's comments (optional)
+
+asagao adds a fixed line at the end of the Asana comments an AI (an MCP client or `cli:agent`) writes, so that readers can tell a person did not write them. Nothing is added by default.
+
+```toml
+# ~/.config/asagao/config.toml
+[write]
+agent_comment_footer = "🤖 Written by {by}"   # {by} is the sender's name (mcp:claude-code and so on)
+```
+
+- **Where it is added**: `add_comment` and `update_comment` (the CLI's `comment add` and `comment edit`), a message of a local thread an AI sends by itself (`send_comment_to_asana`, `local send --yes`; instead of the usual `— sent by … from asagao`), and an AI's messages sent with a local task (`include_comments`, `--with-comments`). It goes after a blank line at the end, as plain text (never a link, emphasis or mention). When the text already ends with that line, it is not added twice. The text and the confirm token of `--dry-run` (`dry_run`) are those with the line.
+- **Where it is not**: comments of the TUI and of the CLI typed by a person (`cli`), local-only comments, what is sent to GitHub (its own signature as before), and `git scan`'s comments.
+- **`{by}`**: may be written once or not at all. The sender's name is the MCP client's own, so it is cut to ASCII letters, digits and `_-` before it is put in, and characters that break the rules below are taken out after. No other `{` or `}` may be written.
+- **Values refused**: one line, at most 200 characters. With a line break, tab, control character, direction mark, zero-width or invisible character, or a space other than U+0020 and U+3000, asagao does not start (U+200D and U+FE0F in emoji are fine).
+- The CLI and MCP read the setting again at every write. When the settings cannot be read, an AI's Asana comment is refused, not sent without the line.
+- This is not a guard: an AI can run the CLI as `cli` by removing the environment variable, and whoever can edit the settings file can change the line.
+
 ## Record the writes (optional)
 
 asagao can append each change the TUI, the CLI and the MCP server write to Asana and GitHub as one line of JSON (an audit log), so that you can check later what an AI wrote. Nothing is recorded by default.

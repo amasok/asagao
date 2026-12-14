@@ -199,9 +199,21 @@ func UseCases[S UseCaseStore](st S) *app.UseCases {
 		Notifications: st, Outbox: st, Goals: st, TimeTracking: st, Push: st, GitLink: st,
 		CustomIDs: st, QuickAdd: st, Query: st, ProjectOpen: st, ViewState: st, Reset: st,
 		Desk: st, DeskQuery: st, PullLinks: st, PullQuery: st, GitHubProjects: st, GitHubWrites: st,
-		AgentSend: reloadAgentSend, RequireConfirm: reloadRequireConfirm, ApprovalRequired: reloadApproval, Approvals: st,
+		AgentSend: reloadAgentSend, RequireConfirm: reloadRequireConfirm, AgentFooter: reloadAgentFooter,
+		ApprovalRequired: reloadApproval, Approvals: st,
 		ApprovalDecisions: st, ApprovalKey: ApprovalKey(), WebCredentials: WebCredentials(),
 	}, richtext.Converter{})
+}
+
+// reloadAgentFooter reads [write] agent_comment_footer from config.toml again, at every
+// comment an agent writes to Asana (Issue #248): a running MCP server follows it without
+// starting again. It is the line as written ({by} not filled in), trimmed.
+func reloadAgentFooter() (string, error) {
+	c, err := config.Load()
+	if err != nil {
+		return "", err
+	}
+	return c.Write.AgentFooter(), nil
 }
 
 // reloadApproval reads [write] approval from config.toml again, at every call of an
