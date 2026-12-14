@@ -63,7 +63,7 @@ func (a *Approvals) Show(ctx context.Context, id string) (readmodel.ApprovalDeta
 	rec := src.Record
 	d.ApprovalItem = readmodel.ApprovalItem{Tool: readmodel.ApprovalTool, Scope: rec.Scope, ID: rec.ID, Kind: rec.Kind,
 		Summary: rec.Summary, Fingerprint: rec.Fingerprint, CreatedBy: rec.CreatedBy, CreatedAt: rec.CreatedAt,
-		State: rec.State, Mismatch: src.Mismatch, Sealed: approval.Sealed(rec.SealedAt, rec.CreatedAt, a.now())}
+		State: rec.State, WebPath: approval.WebPath(rec.ID, rec.State), Mismatch: src.Mismatch, Sealed: approval.Sealed(rec.SealedAt, rec.CreatedAt, a.now())}
 	if rec.State == approval.StateHeld || rec.State == approval.StateFailed {
 		d.Reason = rec.Reason
 	}

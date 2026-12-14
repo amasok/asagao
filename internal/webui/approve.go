@@ -32,6 +32,7 @@ var (
 	tNotOpened     = i18n.New("中身を開いていない承認は選べません。中身を開いてください", "an approval whose content was not opened cannot be chosen; open its content")
 	tChanged       = i18n.New("中身が変わりました。見直してください", "its content changed; look at it again")
 	tReadTimeout   = i18n.New("時間内に読めませんでした", "it could not be read in time")
+	tReadFailed    = i18n.New("Asana を読めませんでした。あとでもう一度試してください", "Asana could not be read; try again later")
 	tNoBegin       = i18n.New("本人確認ができませんでした。もう一度押してください", "the check could not be made; press again")
 	tBadProof      = i18n.New("本人確認の結果が正しくありません", "the passkey's answer is not right")
 	tCopiedKey     = i18n.New("鍵が写された疑いがあります。TUI の ! → P で鍵を確かめてください", "the key may have been copied; look at the keys with ! then P in the TUI")
@@ -164,7 +165,7 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request, sess *session
 			continue
 		case err != nil:
 			s.logf("%s: %v", s.name, err)
-			exclude(tChanged.In(s.lang))
+			exclude(tReadFailed.In(s.lang))
 			continue
 		}
 		content, _ := s.webScreenOf(rctx, sc)
@@ -453,6 +454,17 @@ func (s *Server) push(webctx context.Context, approved []string, byID map[string
 		if _, perr = s.opt.Push.Sync(s.ctx, readmodel.SyncOptions{DeferCompleted: true}); perr != nil {
 			s.logf(tPushFailed.In(s.lang), s.name, perr)
 		}
+	}
+	// The desk is put right after the push, as the TUI does after its sync (settleDesk):
+	// the tasks that may be in Asana are looked for there when the sync reached it.
+	if s.opt.Desk != nil {
+		var check app.DeskChecker
+		if c, ok := s.opt.Push.(DeskChecker); ok && s.opt.Push != nil && perr == nil {
+			if ch, err := c.Checker(s.ctx); err == nil {
+				check = ch
+			}
+		}
+		_, _ = s.opt.Desk.Settle(s.ctx, check) // best effort: the next sync settles what is left
 	}
 	states := map[string]readmodel.ApprovalItem{}
 	if items, err := s.opt.Approvals.List(webctx, true); err == nil {

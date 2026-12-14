@@ -16,6 +16,7 @@ import (
 	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/browser"
 	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/webctl"
 )
 
 // asagao web (Issue #247, openspec/changes/web-passkey-approval design.md 1 章): the
@@ -50,6 +51,8 @@ type WebStart struct {
 	Log io.Writer
 	// SchemaChanged reports whether another asagao migrated the store.
 	SchemaChanged func(ctx context.Context) (bool, error)
+	// SocketDir is the folder of web.sock (webctl.Dir), whose web.lock the command holds.
+	SocketDir string
 }
 
 var (
@@ -64,6 +67,10 @@ var (
 	tWebOpened      = i18n.New("asagao web: ブラウザで開きました (15 分なにもしなければ止まります。ctrl+c で止める)", "asagao web: opened in the browser (it stops after 15 minutes with nothing done; ctrl+c stops it)")
 	tWebNoBrowser   = i18n.New("asagao web: ブラウザを開けませんでした (%s)。asagao web --print-url で URL を出して開いてください", "asagao web: the browser could not be opened (%s); print the URL with asagao web --print-url and open it")
 	tWebStopped     = i18n.New("asagao web: 止まりました", "asagao web: stopped")
+	tWebOpenOpened  = i18n.New("asagao web: ブラウザで開きました", "asagao web: opened in the browser")
+	tWebOpenNoURL   = i18n.New("asagao web から URL をもらえませんでした: %w", "no URL came from asagao web: %w")
+	tWebOpenBrowser = i18n.New("asagao web: ブラウザを開けませんでした (%s)。asagao web open --print-url で URL を出して開いてください", "asagao web: the browser could not be opened (%s); print the URL with asagao web open --print-url and open it")
+	tWebOpenBadID   = i18n.New("承認の ID ではありません: %q", "not an approval ID: %q")
 )
 
 // exitError is an error with an exit code of its own (runApp).
@@ -80,10 +87,12 @@ func webRefused(t i18n.Text, args ...any) error {
 	return &exitError{code: 2, err: i18n.Errorf(t, args...)}
 }
 
-// webOpenBrowser and webGOOS are browser.OpenLoopback and runtime.GOOS (the tests).
+// webOpenBrowser, webGOOS and webSpawn are browser.OpenLoopback, runtime.GOOS and
+// webctl.Spawn (the tests: they get the URL, and start no asagao).
 var (
 	webOpenBrowser = browser.OpenLoopback
 	webGOOS        = runtime.GOOS
+	webSpawn       = webctl.Spawn
 )
 
 func (a *app) webCmd() *cobra.Command {
@@ -102,12 +111,74 @@ func (a *app) webCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&printURL, "print-url", false, "Print the URL (one use, 60 seconds) instead of opening the browser, and go on running")
 	cmd.Flags().BoolVar(&serve, "serve", false, "Run without opening the browser nor printing")
 	_ = cmd.Flags().MarkHidden("serve")
+	cmd.AddCommand(a.webOpenCmd())
 	return cmd
+}
+
+func (a *app) webOpenCmd() *cobra.Command {
+	var printURL bool
+	cmd := &cobra.Command{
+		Use:   "open [<approval_id>]",
+		Short: "Open the list of the approvals, or one approval, in the running asagao web (started if it is not)",
+		Long: "Opens the list of the approvals (or the approval <approval_id>) of the asagao web that runs, with a URL\n" +
+			"that works once. When none runs, it starts one in the background first. It ends at once.",
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			path := "/"
+			if len(args) == 1 {
+				path = "/a/" + args[0]
+				if !webctl.ValidPath(path) {
+					return i18n.Errorf(tWebOpenBadID, args[0])
+				}
+			}
+			if err := a.webReady(); err != nil {
+				return err
+			}
+			dir, err := webctl.Dir()
+			if err != nil {
+				return err
+			}
+			lock, got, err := webctl.TryLock(dir)
+			if err != nil {
+				return err
+			}
+			if got { // none runs: start one (it takes the lock)
+				lock.Release()
+				if err := webSpawn(); err != nil {
+					return i18n.Errorf(tWebOpenNoURL, err)
+				}
+			}
+			return a.openRunningWeb(cmd, dir, path, printURL)
+		},
+	}
+	cmd.Flags().BoolVar(&printURL, "print-url", false, "Print the URL (one use, 60 seconds) instead of opening the browser")
+	return cmd
+}
+
+// openRunningWeb asks the asagao web whose socket is in dir for a URL of path (waiting
+// for one being started, webctl.SpawnWait at most), and prints it or opens it.
+func (a *app) openRunningWeb(cmd *cobra.Command, dir, path string, printURL bool) error {
+	url, err := webctl.WaitURL(dir, path, webctl.SpawnWait)
+	if err != nil {
+		return i18n.Errorf(tWebOpenNoURL, err)
+	}
+	if printURL {
+		fmt.Fprintln(cmd.OutOrStdout(), url)
+		return nil
+	}
+	if err := webOpenBrowser(url); err != nil {
+		return i18n.Errorf(tWebOpenBrowser, err)
+	}
+	fmt.Fprintln(cmd.ErrOrStderr(), tWebOpenOpened.In(a.lang))
+	return nil
 }
 
 // isWebCmd reports whether cmd is asagao web (its settings that cannot be read make it
 // off, with exit code 2, not an error of 1).
 func isWebCmd(cmd *cobra.Command) bool {
+	if cmd.Name() == "open" && cmd.HasParent() {
+		cmd = cmd.Parent() // asagao web open
+	}
 	return cmd.Name() == "web" && cmd.HasParent() && !cmd.Parent().HasParent()
 }
 
@@ -143,6 +214,23 @@ func (a *app) runWeb(cmd *cobra.Command, printURL, serve bool) error {
 	if err := a.webReady(); err != nil {
 		return err
 	}
+	dir, err := webctl.Dir()
+	if err != nil {
+		return err
+	}
+	lock, got, err := webctl.TryLock(dir)
+	if err != nil {
+		return err
+	}
+	if !got {
+		// One runs already (design.md 1 章): nothing new listens. --serve (a `web open`
+		// that started one meanwhile) ends; else its list is opened, as `web open` does.
+		if serve {
+			return nil
+		}
+		return a.openRunningWeb(cmd, dir, "/", printURL)
+	}
+	defer lock.Release()
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	st, err := a.openStore(ctx)
@@ -152,7 +240,7 @@ func (a *app) runWeb(cmd *cobra.Command, printURL, serve bool) error {
 	defer st.Close()
 	remote := a.remote(ctx, st)
 	srv, err := a.wiring.OpenWeb(ctx, WebStart{Lang: a.lang, App: st.App, Remote: remote,
-		Audit: a.wiring.Audit, Log: cmd.ErrOrStderr(), SchemaChanged: st.SchemaChanged})
+		Audit: a.wiring.Audit, Log: cmd.ErrOrStderr(), SchemaChanged: st.SchemaChanged, SocketDir: dir})
 	if err != nil {
 		return err
 	}

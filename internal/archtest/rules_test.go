@@ -68,6 +68,9 @@ var layers = map[string]layer{
 	// The key that signs the user's approvals of the agents' writes, and the list of the
 	// revoked ones (#246): left to the wiring, which gives it to app and sync as ports.
 	"internal/approvalkey": layerAdapter,
+	// asagao web's lock, its socket for `web open` and starting it in the background
+	// (#247): the only one that starts asagao itself with os/exec for asagao web.
+	"internal/webctl": layerAdapter,
 
 	"internal/asana/model":  layerShared,
 	"internal/github/model": layerShared,
@@ -121,7 +124,7 @@ var displayOnly = []string{"internal/ui/format"}
 
 // entryAdapters are the adapters that entry points may import (rule 4). store, asana,
 // config and tokenstore are left to the wiring.
-var entryAdapters = []string{"internal/auth", "internal/richtext", "internal/imageview", "internal/browser", "internal/gitrepo", "internal/agentask"}
+var entryAdapters = []string{"internal/auth", "internal/richtext", "internal/imageview", "internal/browser", "internal/gitrepo", "internal/agentask", "internal/webctl"}
 
 // entryExecFiles are the files of the entry points that may import os/exec: the cli starts
 // the TUI, an editor and asagao itself with it. Git is run by internal/gitrepo (#112), and
@@ -141,7 +144,7 @@ var entryToEntry = map[string][]string{
 // using a module, delete it here, so that the permission does not stay behind.
 var external = map[string][]string{
 	"modernc.org/sqlite":              {"internal/store"},
-	"golang.org/x/sys":                {"internal/store", "internal/imageview", "internal/mcpserver"},
+	"golang.org/x/sys":                {"internal/store", "internal/imageview", "internal/mcpserver", "internal/webctl"},
 	"golang.org/x/term":               {"internal/imageview", "internal/cli"},
 	"golang.org/x/text":               {"internal/mcpserver"}, // file names compared as macOS does (#126)
 	"github.com/zalando/go-keyring":   {"internal/auth/tokenstore"},

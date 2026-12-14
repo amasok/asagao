@@ -41,12 +41,14 @@ func TestApprovalListAndShow(t *testing.T) {
 			t.Errorf("no %s in %v", k, it)
 		}
 	}
-	for _, k := range []string{"web_path", "reason"} {
-		if _, ok := it[k]; ok {
-			t.Errorf("%s in %v (omitted until it has a value)", k, it)
-		}
+	if _, ok := it["reason"]; ok {
+		t.Errorf("reason in %v (omitted until it has a value)", it)
 	}
 	id, _ := it["id"].(string)
+	// its page in asagao web, whatever [web_approval] says (#247, design.md 5 章)
+	if it["web_path"] != "/a/"+id {
+		t.Errorf("web_path = %v, want /a/%s", it["web_path"], id)
+	}
 	if it["tool"] != "asagao" || it["state"] != "awaiting_approval" || it["created_by"] != "cli:agent" ||
 		!regexp.MustCompile(`^apv_[a-z2-7]{20}$`).MatchString(id) || len(it["fingerprint"].(string)) != 64 {
 		t.Fatalf("item = %v", it)

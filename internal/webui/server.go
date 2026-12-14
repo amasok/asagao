@@ -14,10 +14,10 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/audit"
-	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/webauthn"
+	"github.com/amasok/asagao/internal/webctl"
 )
 
 // asagao web (Issue #247, design.md 1・2 章, design-web.md 1・2・6 章, copied from yugao's
@@ -68,6 +68,21 @@ type Pusher interface {
 
 var _ Pusher = (*app.Remote)(nil)
 
+// DeskChecker is a Pusher that can look for the desk's tasks in Asana once its sync
+// reached it (*app.Remote).
+type DeskChecker interface {
+	Checker(ctx context.Context) (app.DeskChecker, error)
+}
+
+var _ DeskChecker = (*app.Remote)(nil)
+
+// DeskSettler puts the desk right after the push, as the TUI does after a sync (*app.Desk).
+type DeskSettler interface {
+	Settle(ctx context.Context, check app.DeskChecker) (int, error)
+}
+
+var _ DeskSettler = (*app.Desk)(nil)
+
 // Options are what asagao web runs on.
 type Options struct {
 	// Lang is the display language of the process (cli's decideLang).
@@ -78,6 +93,8 @@ type Options struct {
 	WebCredentials app.WebCredentials
 	// Push sends what was approved (nil: the next push of another process does).
 	Push Pusher
+	// Desk is put right after each push (nil: the next sync of another process does).
+	Desk DeskSettler
 	// Audit records each approval with a passkey (nil: none).
 	Audit *audit.Log
 	// Log gets what the browser is not told (why a request or a check failed).
@@ -93,6 +110,10 @@ type Options struct {
 	VersionChanged func(ctx context.Context) (bool, error)
 	// VersionPoll is VersionPoll unless set.
 	VersionPoll time.Duration
+	// SocketDir is the folder of web.sock (webctl.Dir), whose web.lock the caller holds:
+	// `asagao web open` gets its one-time URLs there (design-web.md 4 章). "" listens on
+	// no socket.
+	SocketDir string
 
 	// idlePoll is idlePoll unless a test sets its own; listen is net.Listen.
 	idlePoll time.Duration
@@ -116,6 +137,7 @@ type Server struct {
 	cancel context.CancelFunc
 	http   *http.Server
 	lns    []net.Listener
+	ctl    *webctl.Listener // web.sock (nil: none)
 	done   chan struct{}
 
 	mu        sync.Mutex
@@ -176,6 +198,15 @@ func Start(ctx context.Context, opt Options) (*Server, error) {
 	s.http = &http.Server{Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute,
 		IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10,
 		BaseContext: func(net.Listener) context.Context { return s.ctx }}
+	if opt.SocketDir != "" {
+		if s.ctl, err = webctl.Listen(opt.SocketDir, s.IssueURL); err != nil {
+			s.cancel()
+			for _, ln := range lns {
+				_ = ln.Close()
+			}
+			return nil, err
+		}
+	}
 	var wg sync.WaitGroup
 	for _, ln := range lns {
 		wg.Go(func() { _ = s.http.Serve(ln) })
@@ -183,6 +214,9 @@ func Start(ctx context.Context, opt Options) (*Server, error) {
 	go s.watch()
 	go func() {
 		<-s.ctx.Done()
+		if s.ctl != nil {
+			s.ctl.Close() // (removes web.sock: no new URL once it stops)
+		}
 		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		if err := s.http.Shutdown(sctx); err != nil {
 			_ = s.http.Close()
@@ -202,14 +236,9 @@ func Start(ctx context.Context, opt Options) (*Server, error) {
 	return s, nil
 }
 
-// isPage reports whether path is a page a token may name: / or /a/<approval ID>.
-func isPage(path string) bool {
-	if path == "/" {
-		return true
-	}
-	id, ok := strings.CutPrefix(path, "/a/")
-	return ok && approval.ValidID(id)
-}
+// isPage reports whether path is a page a token may name: / or /a/<approval ID> (not an
+// entry's ID with #).
+func isPage(path string) bool { return webctl.ValidPath(path) }
 
 // IssueURL is a URL that opens path (/ or /a/<ID>) once, within TokenTTL: its one-time
 // token goes in the query. Issuing one counts as something done (the idle stop).

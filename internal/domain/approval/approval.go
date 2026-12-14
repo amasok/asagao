@@ -90,6 +90,20 @@ func ValidID(s string) bool {
 	return true
 }
 
+// WebPath is the page of approval id in asagao web (/a/<id>, Issue #247 design.md 5 章)
+// when it is in a state the web may approve (awaiting it, held or failed), "" otherwise
+// or when id is not an approval's ID (an entry's ID with # included).
+func WebPath(id, state string) string {
+	if !ValidID(id) || strings.Contains(id, "#") {
+		return ""
+	}
+	switch state {
+	case StateAwaiting, StateHeld, StateFailed:
+		return "/a/" + id
+	}
+	return ""
+}
+
 // Decision is what an entry point decided for one call: Off (the writes go to the outbox
 // as before) or Queue (they wait for approval ID, written by By with Tool).
 type Decision struct {

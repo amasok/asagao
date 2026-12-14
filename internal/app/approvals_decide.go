@@ -75,6 +75,7 @@ func (a *Approvals) List(ctx context.Context, all bool) ([]readmodel.ApprovalIte
 	now := a.now()
 	for i := range items {
 		items[i].Sealed = items[i].Sealed || approval.Stale(items[i].CreatedAt, now)
+		items[i].WebPath = approval.WebPath(items[i].ID, items[i].State)
 	}
 	return items, err
 }

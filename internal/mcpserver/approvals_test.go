@@ -52,7 +52,7 @@ func TestApprovalReadToolsAlsoReadOnly(t *testing.T) {
 	}
 	it := list.Approvals[0]
 	if it.Tool != "asagao" || it.ID != w.ApprovalID || it.State != "awaiting_approval" || len(it.Fingerprint) != 64 ||
-		!strings.HasPrefix(it.Fingerprint, w.Fingerprint) || it.CreatedBy != "mcp:claude-code" || it.WebPath != "" {
+		!strings.HasPrefix(it.Fingerprint, w.Fingerprint) || it.CreatedBy != "mcp:claude-code" || it.WebPath != "/a/"+w.ApprovalID {
 		t.Fatalf("item = %+v", it)
 	}
 	var show readmodel.ApprovalShow
@@ -60,7 +60,7 @@ func TestApprovalReadToolsAlsoReadOnly(t *testing.T) {
 	d := show.Approval
 	if d.ID != w.ApprovalID || len(d.Ops) != 1 || d.Ops[0].Op != "update_task" || d.Ops[0].Target.GID != "t1" ||
 		len(d.Ops[0].Fields) != 1 || d.Ops[0].Fields[0].Name != "due_on" || d.Ops[0].Fields[0].Before != "2026-11-20" ||
-		d.Ops[0].Fields[0].After != "2026-12-24" || d.Recorded != nil || d.Result != nil {
+		d.Ops[0].Fields[0].After != "2026-12-24" || d.Recorded != nil || d.Result != nil || d.WebPath != "/a/"+w.ApprovalID {
 		t.Fatalf("approval = %+v", d)
 	}
 	wantError(t, ro, "get_approval", map[string]any{"id": "apv_zzzzzzzzzzzzzzzzzzzz"}, "approval not found")

@@ -43,7 +43,7 @@ func wiring() cli.Wiring {
 // openWeb starts asagao web (wire.OpenWeb) for the command.
 func openWeb(ctx context.Context, in cli.WebStart) (cli.WebServer, error) {
 	s, err := wire.OpenWeb(ctx, wire.WebOpen{Lang: in.Lang, App: in.App, Remote: in.Remote, Audit: in.Audit,
-		Log: in.Log, SchemaChanged: in.SchemaChanged})
+		Log: in.Log, SchemaChanged: in.SchemaChanged, SocketDir: in.SocketDir})
 	if err != nil {
 		return nil, err // (not a nil *webui.Server in the interface)
 	}

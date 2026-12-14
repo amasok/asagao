@@ -16,7 +16,8 @@ type ApprovalItem struct {
 	ScopeName string `json:"scope_name,omitempty"`
 	// Reason is why it is held or failed ("" in the other states).
 	Reason string `json:"reason,omitempty"`
-	// WebPath is its page in asagao web (#247; "" until then).
+	// WebPath is its page in asagao web (/a/<ID>, #247) while the web may approve it
+	// (awaiting approval, held, failed); "" in the other states.
 	WebPath string `json:"web_path,omitempty"`
 	// Mismatch: what was read back after it was sent differs from what was approved.
 	Mismatch bool `json:"mismatch,omitempty"`

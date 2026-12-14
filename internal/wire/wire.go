@@ -105,6 +105,8 @@ type WebOpen struct {
 	Audit         *audit.Log
 	Log           io.Writer
 	SchemaChanged func(ctx context.Context) (bool, error)
+	// SocketDir is the folder of web.sock (webctl.Dir; "" none).
+	SocketDir string
 }
 
 // OpenWeb starts asagao web (Issue #247, design.md 1 章): webui's options from in. The
@@ -116,10 +118,11 @@ func OpenWeb(ctx context.Context, in WebOpen) (*webui.Server, error) {
 		readers = in.Remote
 	}
 	opt := webui.Options{Lang: in.Lang, Approvals: in.App.Approvals(readers, time.Now), WebCredentials: WebCredentials(),
-		Audit: in.Audit, Log: in.Log, VersionChanged: in.SchemaChanged}
+		Audit: in.Audit, Log: in.Log, VersionChanged: in.SchemaChanged, SocketDir: in.SocketDir}
 	if in.Remote != nil {
 		opt.Push = in.Remote
 	}
+	opt.Desk = in.App.Desk(time.Now)
 	return webui.Start(ctx, opt)
 }
 
