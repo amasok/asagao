@@ -168,8 +168,8 @@ func (a *app) taskListCmd() *cobra.Command {
 			"--where chooses Asana tasks (asana, the default), local-only tasks (local), Items of GitHub Projects (github) or all of them (all).\n" +
 			"Local-only tasks have no assignee, so local and all do not apply the default assignee (you); with --assignee they are not listed.\n" +
 			"GitHub Items do not get the default assignee either (only --assignee me narrows them to the Items assigned to you).\n" +
-			"The filters that work on GitHub Items are completion, due date (only in Projects with a date field), --assignee me and modified date.\n" +
-			"With other filters (--tag, --section, --field, --assignee of someone else) GitHub Items are left out, and stderr says so.\n" +
+			"The filters that work on GitHub Items are completion, due date (only in Projects with a date field), --assignee me (also with others: then your Items) and modified date.\n" +
+			"With other filters (--tag, --section, --field, --assignee without you) GitHub Items are left out, and stderr says so.\n" +
 			"In text, a local task's line starts with ⌂, and a GitHub Item's place has ◇. With --json, local tasks have local_only, changed_by and changed_at,\n" +
 			"and GitHub Items have a github key.\n\n" +
 			"--type narrows by type (milestone, approval, task). --include-subtasks lists, right after each task,\n" +

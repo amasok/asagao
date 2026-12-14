@@ -123,6 +123,7 @@ func TestFilterListArgumentMistakes(t *testing.T) {
 		{"a field without a name", map[string]any{"fields": []string{"優先度=高", "=中"}}, []string{"field"}},
 		{"21 tags", map[string]any{"tags": many(readmodel.MaxFilterValues+1, func(i int) string { return "t" + strings.Repeat("x", i) })}, []string{"tag", "20"}},
 		{"101 repeated tags", map[string]any{"tags": many(readmodel.MaxFilterInput+1, func(int) string { return "急ぎ" })}, []string{"tag"}},
+		{"101 tags before an unknown project", map[string]any{"project": "ないプロジェクト", "tags": many(readmodel.MaxFilterInput+1, func(int) string { return "急ぎ" })}, []string{"tag"}},
 		{"101 empty assignees", map[string]any{"assignees": many(readmodel.MaxFilterInput+1, func(int) string { return "" })}, []string{"assignee"}},
 		{"a value over 1KB", map[string]any{"fields": []string{"優先度=" + strings.Repeat("a", readmodel.MaxFilterValueLen)}}, []string{"field"}},
 	} {

@@ -80,12 +80,19 @@ func (f *listFlags) savedSearch(cmd *cobra.Command, name, q string, open bool) (
 	if cmd.Flags().Changed("assignee") {
 		sp.Assignees = assigneesGiven(f.assignees)
 	}
-	for _, err := range []error{sp.CheckSize(), readmodel.CheckTagMatch(sp.TagMatch)} { // before Normalize: many repeated values too
+	flagErr := func(err error) error {
 		if fe := (*readmodel.FilterError)(nil); errors.As(err, &fe) {
-			return s, fmt.Errorf("--%s: %w", strings.ReplaceAll(fe.Field, "_", "-"), fe.Err)
+			return fmt.Errorf("--%s: %w", strings.ReplaceAll(fe.Field, "_", "-"), fe.Err)
 		}
+		return err
+	}
+	if err := sp.CheckSize(); err != nil { // before Normalize: many repeated values too
+		return s, flagErr(err)
 	}
 	sp = sp.Normalize()
+	if err := sp.CheckShape(); err != nil { // 20 values, tag_match, "any" with others: named by the flag as in task list
+		return s, flagErr(err)
+	}
 	s.Assignee, s.Assignees = oneOrMany(sp.Assignees)
 	s.Tag, s.Tags = oneOrMany(sp.Tags)
 	s.Field, s.Fields = oneOrMany(sp.Fields)

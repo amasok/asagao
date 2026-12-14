@@ -185,13 +185,22 @@ func TestSearchesSaveRepeatedFilters(t *testing.T) {
 	if out := must("searches", "list"); !strings.Contains(out, "tag=急ぎ tag=確認待ち tag_match=all") {
 		t.Fatalf("list:\n%s", out)
 	}
-	for _, args := range [][]string{
-		{"searches", "save", "悪い一致", "--tag", "急ぎ", "--tag-match", "both"},
-		append([]string{"searches", "save", "多すぎ"}, repeatFlag("--tag", "急ぎ", readmodel.MaxFilterInput+1)...),
-		{"searches", "save", "全員と田中", "--assignee", "any", "--assignee", "田中"},
+	twentyOne := []string{"searches", "save", "21個"}
+	for i := 0; i <= readmodel.MaxFilterValues; i++ {
+		twentyOne = append(twentyOne, "--tag", "t"+strings.Repeat("x", i))
+	}
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"searches", "save", "悪い一致", "--tag", "急ぎ", "--tag-match", "both"}, "--tag-match:"},
+		{append([]string{"searches", "save", "多すぎ"}, repeatFlag("--tag", "急ぎ", readmodel.MaxFilterInput+1)...), "--tag:"},
+		{append([]string{"searches", "save", "空ばかり"}, repeatFlag("--assignee", "", readmodel.MaxFilterInput+1)...), "--assignee:"},
+		{twentyOne, "--tag:"},
+		{[]string{"searches", "save", "全員と田中", "--assignee", "any", "--assignee", "田中"}, "--assignee:"},
 	} {
-		if out, err := runCLI(t, args...); err == nil {
-			t.Errorf("%v: should be refused\n%s", args, out)
+		if out, err := runCLI(t, tc.args...); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%v: should be refused with %s: %v\n%s", tc.args[:3], tc.want, err, out)
 		}
 	}
 }
