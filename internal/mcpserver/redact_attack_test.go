@@ -108,7 +108,7 @@ func TestRedactAttackGroups(t *testing.T) {
 func TestRedactAttackGetTaskFields(t *testing.T) {
 	cs := connect(t, &Server{App: wire.UseCases(redactSeed(t))})
 	var got GetTaskOutput
-	mustCall(t, cs, "get_task", map[string]any{"gid": "pa", "offline": true, "redact": true}, &got)
+	mustCall(t, cs, "get_task", map[string]any{"gid": "pa", "offline": true, "redact": true, "include_activity": true}, &got)
 	b, _ := json.Marshal(got)
 	noLeak(t, "get_task", string(b), redactLeaks...)
 	for _, want := range []string{readmodel.RoleFollower, readmodel.RoleWriter, readmodel.RoleAssignee} {
@@ -116,9 +116,9 @@ func TestRedactAttackGetTaskFields(t *testing.T) {
 			t.Errorf("%q missing: %s", want, b)
 		}
 	}
-	for _, s := range got.Task.Stories {
-		if s.Type != "comment" && (s.Text != "" || s.HTMLText != "") {
-			t.Errorf("activity text left: %+v", s)
+	for _, a := range got.Activity {
+		if a.Text != "" {
+			t.Errorf("activity text left: %+v", a)
 		}
 	}
 	// the redaction must not write through to the cache: the next call without redact has the names
@@ -133,7 +133,7 @@ func TestRedactAttackGetTaskFields(t *testing.T) {
 	}
 	// the same call twice: stable
 	var again GetTaskOutput
-	mustCall(t, cs, "get_task", map[string]any{"gid": "pa", "offline": true, "redact": true}, &again)
+	mustCall(t, cs, "get_task", map[string]any{"gid": "pa", "offline": true, "redact": true, "include_activity": true}, &again)
 	ab, _ := json.Marshal(again)
 	if string(ab) != string(b) {
 		t.Errorf("redact is not stable:\n%s\n%s", b, ab)
@@ -241,8 +241,8 @@ func TestRedactAttackFalseIsAsBefore(t *testing.T) {
 		b, _ := json.Marshal(res.StructuredContent)
 		return string(b)
 	}
-	a := raw(map[string]any{"gid": "pa", "offline": true})
-	b := raw(map[string]any{"gid": "pa", "offline": true, "redact": false})
+	a := raw(map[string]any{"gid": "pa", "offline": true, "include_activity": true})
+	b := raw(map[string]any{"gid": "pa", "offline": true, "redact": false, "include_activity": true})
 	if a != b || !strings.Contains(a, "Other-Person") || !strings.Contains(a, "Other-Person assigned to Third-Person") {
 		t.Errorf("redact:false differs:\n%s\n%s", a, b)
 	}
@@ -268,7 +268,7 @@ func TestRedactAttackKeepsTextAndNames(t *testing.T) {
 	cs := connect(t, &Server{App: wire.UseCases(st)})
 	var got GetTaskOutput
 	mustCall(t, cs, "get_task", map[string]any{"gid": "n1", "offline": true, "redact": true}, &got)
-	if got.Task.Name != "Other-Person に連絡" || got.Task.Notes != "Other-Person へ" || !strings.Contains(got.DescriptionMarkdown, "Other-Person へ") {
+	if got.Task.Name != "Other-Person に連絡" || !strings.Contains(got.DescriptionMarkdown, "Other-Person へ") {
 		t.Errorf("text changed: %+v %q", got.Task, got.DescriptionMarkdown)
 	}
 	if got.Task.Assignee.GID != "" || got.Task.Assignee.Name == "Other-Person" {

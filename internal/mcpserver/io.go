@@ -77,10 +77,41 @@ type GetTaskInput struct {
 	// Redact names people by their role (#169).
 	Redact bool   `json:"redact,omitempty" jsonschema:"name the people in the result by their role (\"自分\" (me) for me; \"担当者\" (assignee), \"フォロワー\" (follower), \"書いた人\" (writer), \"作成者\" (creator), \"レビュアー\" (reviewer) for others) and drop their gids, for sharing the output; the description, comments' text (but for the writer's name at the start of a comment copied to this computer) and task names are kept as they are"`
 	Out    string `json:"out,omitempty" jsonschema:"write the result to this file name (letters, digits, . _ -, ending in .json) in the folder asagao mcp --out-dir named, and return only its path"`
+	// IncludeActivity adds the task's history (Issue #239), which is left out by default.
+	IncludeActivity bool `json:"include_activity,omitempty" jsonschema:"also return activity: the task's history other than comments (added to a project, due date changed, completed, ...), newest first, at most 30"`
+}
+
+// MaxActivity is how many entries of a task's history get_task's include_activity returns
+// at most (the newest).
+const MaxActivity = 30
+
+// omitted is a field of TaskOutput that is never written (omitzero): it hides the field
+// of readmodel.TaskDetail of the same JSON name.
+type omitted struct{}
+
+// TaskOutput is get_task's task: the cached task without its description and stories
+// (Issue #239), which description_markdown, comments and (with include_activity) activity
+// give once, in the form an agent reads. The detail underneath keeps them, for redaction
+// and for comments and activity to be made from.
+type TaskOutput struct {
+	*readmodel.TaskDetail
+	Notes     omitted `json:"notes,omitzero"`
+	HTMLNotes omitted `json:"html_notes,omitzero"`
+	Stories   omitted `json:"stories,omitzero"`
+}
+
+// ActivityOutput is one entry of a task's history (get_task's activity): what happened
+// (Asana's resource_subtype, e.g. added_to_project, due_date_changed), when, by whom, and
+// Asana's text for it (dropped with redact, as it names people).
+type ActivityOutput struct {
+	Type      string `json:"type"`
+	CreatedAt string `json:"created_at"`
+	Author    string `json:"author,omitempty"`
+	Text      string `json:"text,omitempty"`
 }
 
 type GetTaskOutput struct {
-	Task *readmodel.TaskDetail `json:"task"`
+	Task *TaskOutput `json:"task"`
 	// Path is the file out wrote (#163), and Count 1; the rest is then in the file, not here.
 	Path  string `json:"path,omitempty"`
 	Count int    `json:"count,omitempty"`
@@ -89,6 +120,10 @@ type GetTaskOutput struct {
 	DescriptionMarkdown string `json:"description_markdown"`
 	// Comments are the task's comments as Markdown, oldest first.
 	Comments []CommentOutput `json:"comments"`
+	// Activity is the task's history other than comments (include_activity only), newest
+	// first, at most MaxActivity of ActivityTotal.
+	Activity      []ActivityOutput `json:"activity,omitempty"`
+	ActivityTotal int              `json:"activity_total,omitempty"`
 	// Note explains when the cache was used because Asana could not be reached, or that a
 	// local-only task was sent to Asana.
 	Note string `json:"note,omitempty"`
