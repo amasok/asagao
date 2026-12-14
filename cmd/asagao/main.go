@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 
+	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/cli"
 	"github.com/amasok/asagao/internal/config"
 	"github.com/amasok/asagao/internal/store"
@@ -28,5 +29,10 @@ func wiring() cli.Wiring {
 		LoginHelp:   wire.LoginHelp,
 		Asker:       wire.Asker,
 		Getenv:      os.Getenv,
+
+		WebApprovalEnabled: config.WebApprovalEnabled,
+		WebCredentials:     func() app.WebCredentials { return wire.WebCredentials() },
+		WebRegistrar:       wire.WebRegistrar,
+		PrepareApprovalKey: wire.PrepareApprovalKey,
 	}
 }

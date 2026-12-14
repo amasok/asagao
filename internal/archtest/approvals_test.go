@@ -15,7 +15,9 @@ import (
 // asagao web with #247). MCP and the CLI only read the approvals (List, Show).
 
 // approverPackages are the packages that may have app.Approvals.
-var approverPackages = []string{"internal/tui", "internal/app"}
+// internal/webui approves with a passkey (ApproveVerified, Issue #247); which methods
+// each may call is webapproval_test.go's approvalMethodCallers.
+var approverPackages = []string{"internal/tui", "internal/app", "internal/webui"}
 
 // approvalsUses are, in a file, the uses that give app.Approvals: a call of a method
 // named Approvals (UseCases.Approvals) and the type app.Approvals itself.

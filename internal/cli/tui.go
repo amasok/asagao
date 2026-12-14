@@ -56,10 +56,26 @@ func (a *app) runTUI(ctx context.Context) error {
 		deps.Remote = a.offlineRemote(st)
 	}
 	deps.Agent = a.tuiAgent()
+	a.tuiWeb(&deps)
 	m := tui.New(ctx, deps)
 	_, err = tea.NewProgram(m, tea.WithContext(ctx)).Run()
 	m.StopAgent() // a question still being asked: its processes are stopped first
 	return err
+}
+
+// tuiWeb gives the TUI the passkeys of asagao web (P, Issue #247): whether
+// [web_approval] is on, the passkeys' file and the registration's server.
+func (a *app) tuiWeb(deps *tui.Deps) {
+	w := a.wiring
+	if w.WebApprovalEnabled != nil {
+		deps.WebApproval = w.WebApprovalEnabled(a.cfg, nil)
+	}
+	deps.WebApprovalOthersCanWrite = a.cfg.WebApproval.Enabled && a.cfg.Write.OthersCanWrite
+	if w.WebCredentials != nil && w.WebRegistrar != nil {
+		deps.WebCredentials, deps.WebRegistrar = w.WebCredentials(), w.WebRegistrar(a.lang)
+	}
+	deps.PrepareApprovalKey = w.PrepareApprovalKey
+	deps.OpenLoopback = browser.OpenLoopback
 }
 
 // tuiAgent is [agent] for the TUI's questions (Issue #173).

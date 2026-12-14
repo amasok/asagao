@@ -69,13 +69,14 @@ var managingFiles = []string{
 
 // webuiAppNames are the identifiers of internal/app that internal/webui may name
 // (design.md 2.1 の 3): the approvals' reads, Prepare and the passkey's approval, the
-// passkeys, and what they take and give. The push after an approval and the
-// registration's port (WebRegistrar) are added with them (段 2・3).
+// passkeys, and what they take and give; the registration's port (WebRegistrar, 段 2).
+// The push after an approval is added with it (段 3).
 var webuiAppNames = []string{
 	"Approvals", "Shown", "ShownOf", "ApproveResult", "RefusedApproval",
 	"ChallengeItem", "ChallengeInput", "WebProof", "WebCredentials", "MaxWebApprovals",
 	"ErrWebOnly", "ErrWebProof", "ErrNotInChallenge", "ErrNoWebCredentials", "ErrWebCredentialGone",
 	"ErrApprovalNotReady", "ErrApprovalNotHuman", "Clock",
+	"WebRegistrar", "WebRegistration", "ErrWebRegistrationInterrupted", "ErrWebRegistrationTimeout",
 }
 
 // webApprovalUses are the uses in f (a file of package pkg, at path rel) that break the

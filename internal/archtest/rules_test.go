@@ -92,6 +92,9 @@ var layers = map[string]layer{
 	"internal/tui":       layerEntry,
 	"internal/cli":       layerEntry,
 	"internal/mcpserver": layerEntry,
+	// The browser's entry point (Issue #247): the TUI's registration of a passkey, then
+	// asagao web (openspec/changes/web-passkey-approval design.md 1 章).
+	"internal/webui": layerEntry,
 
 	"internal/wire": layerWire,
 	"cmd/asagao":    layerWire,

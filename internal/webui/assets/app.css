@@ -1,0 +1,7 @@
+body { font-family: system-ui, sans-serif; margin: 0 auto; max-width: 960px; padding: 1rem; color: #222; }
+header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid #ccc; }
+h1 { font-size: 1.2rem; }
+.actions { margin-top: 1rem; text-align: right; }
+#status { min-height: 1.2em; }
+.ok { color: #164; }
+.ng { color: #a33; }

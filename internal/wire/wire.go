@@ -28,6 +28,7 @@ import (
 	"github.com/amasok/asagao/internal/sync"
 	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/ui/format"
+	"github.com/amasok/asagao/internal/webui"
 	"github.com/amasok/asagao/internal/xdg"
 )
 
@@ -80,6 +81,15 @@ func ApprovalKey() *approvalkey.Key { return approvalkey.New(xdg.ApprovalKeyFile
 func WebCredentials() *approvalkey.WebCredentials {
 	return approvalkey.NewWebCredentials(xdg.ConfigDir(), ApprovalKey())
 }
+
+// PrepareApprovalKey makes the approval key when there is none (the TUI, before a
+// passkey's registration, whose file the key signs; Issue #247, design.md 3.1).
+func PrepareApprovalKey() error { return ApprovalKey().Prepare() }
+
+// WebRegistrar starts the TUI's registrations of a passkey, with pages in l (Issue #247,
+// design.md 3.1). Why a request was refused is not written anywhere: the TUI holds the
+// terminal, and the registration is called off.
+func WebRegistrar(l i18n.Lang) app.WebRegistrar { return webui.Registrar{Lang: l} }
 
 // The Asana service of app.Remote is a Syncer.
 var _ app.AsanaPort = (*sync.Syncer)(nil)

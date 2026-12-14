@@ -568,6 +568,12 @@ func (m *Model) addComment(taskGID, text string) tea.Cmd {
 // --- outbox overlay ---
 
 func (m *Model) handleOutboxKey(key string) (tea.Model, tea.Cmd) {
+	if m.wk != nil { // the passkeys' screen (webkeys.go)
+		return m.handleWebKeysKey(key)
+	}
+	if key == "P" && m.apv.screen == nil && m.apv.ask == nil {
+		return m, m.openWebKeys()
+	}
 	if m.showApprovals() || m.apv.screen != nil || m.apv.ask != nil {
 		return m.handleApprovalKey(key)
 	}
@@ -698,6 +704,9 @@ func (m *Model) outboxCursorLine() int {
 }
 
 func (m *Model) renderOutbox(w, h int) string {
+	if m.wk != nil {
+		return m.renderWebKeys(w, h)
+	}
 	if m.apv.screen != nil {
 		return m.renderApprovalScreen(w, h)
 	}

@@ -7,8 +7,8 @@ var (
 	tApvHeadAwaiting = i18n.New("⏳ 承認待ち %d", "⏳ awaiting approval %d")
 	tApvHeadHeld     = i18n.New("・保留 %d", " · held %d")
 	tApvTabs         = i18n.New("承認待ち (%d)    未送信 (%d)    [tab で切り替え]", "Awaiting approval (%d)    Unsent (%d)    [tab switches]")
-	tApvListKeys     = i18n.New("j/k 移動   space 選ぶ   enter 中身   a 選んだものを見て承認   d 選んだものを捨てる   tab 未送信   esc 閉じる",
-		"j/k move   space select   enter show   a show and approve the selected   d discard the selected   tab unsent   esc close")
+	tApvListKeys     = i18n.New("j/k 移動   space 選ぶ   enter 中身   a 選んだものを見て承認   d 選んだものを捨てる   P passkey   tab 未送信   esc 閉じる",
+		"j/k move   space select   enter show   a show and approve the selected   d discard the selected   P passkeys   tab unsent   esc close")
 	tApvEmpty        = i18n.New("承認待ちはありません", "Nothing awaits approval")
 	tApvStateSending = i18n.New("送信中", "sending")
 	tApvStateHeld    = i18n.New("保留", "held")

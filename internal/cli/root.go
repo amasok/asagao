@@ -166,6 +166,15 @@ type Wiring struct {
 	// Getenv reads the environment for the display language (ASAGAO_LANG and the
 	// locale); nil is os.Getenv.
 	Getenv func(string) string
+	// The passkeys of asagao web, for the TUI's P (Issue #247; nil: the TUI says it cannot
+	// handle them): WebApprovalEnabled is config.WebApprovalEnabled, WebCredentials the
+	// passkeys' file (wire.WebCredentials), WebRegistrar the registration's server
+	// (wire.WebRegistrar), PrepareApprovalKey makes the approval key before a
+	// registration (wire.PrepareApprovalKey).
+	WebApprovalEnabled func(cfg settings.Config, err error) bool
+	WebCredentials     func() usecase.WebCredentials
+	WebRegistrar       func(l i18n.Lang) usecase.WebRegistrar
+	PrepareApprovalKey func() error
 }
 
 func Execute(w Wiring) { os.Exit(run(w, os.Args[1:], os.Stdout, os.Stderr)) }

@@ -17,12 +17,12 @@
 
 ## 2. TUI の passkey の登録
 
-- [ ] 2.1 `internal/app`: `WebRegistrar` のポート (`Start(ctx) (Registration, error)`、`Registration` は URL・受け付けた鍵・取り消しの合図・`Close`)
-- [ ] 2.2 `internal/webui/guard.go` (新、yugao を写す): `gate` (`Host`・`/api/` の GET も含む CSRF と `Sec-Fetch-Site`・`POST` の `Origin`・`Content-Type`・CSP とヘッダー)。トークンとセッションの持ち主もここ (`issueToken(path)`・つなぎのページと `POST /api/session`: 有効なセッションがあれば結ぶ・無ければ作る、トークン 60 秒・パスに結ぶ・未使用 16、セッション 16 を最後に使った順で捨てる、design-web.md 3 章)。`listenLoopback` (同じポートで `127.0.0.1` と `::1` の両方を取れたときだけ。`EADDRINUSE` は 5 回までやり直す)
-- [ ] 2.3 `internal/webui/register.go` (新、yugao を写す): `Registrar` (`app.WebRegistrar` を満たす)・`postBegin`・`postCreate`・`postProof`・割り込みの取り消し。`assets/register.html`・`register.js` (`navigator.webdriver`)
-- [ ] 2.4 `internal/browser`: `OpenLoopback(url)` (`http://localhost:<port>/` で始まる URL だけ)
-- [ ] 2.5 `internal/tui`: outbox の画面 (`write.go` の `overlayOutbox`) の承認待ちの段の `P`、passkey の画面 (`webkeys.go` 新: 一覧・`a`・`x`・登録の途中と `y`/`n`、design-web.md 5 章)。`tui.Deps` に `WebRegistrar`・`WebCredentials`。`internal/cli/tui.go` で `wire` から渡す。登録の前に `approvalkey.New` で `approval.key` を用意する
-- [ ] 2.6 テスト: `gate` (design-web.md 9 章の 1 つ目、`[::1]:P` を先に取られた場合を含む)、登録 (偽の認証器で create → get、保存は `y` のときだけ)、割り込み (トークンの 2 回目・Cookie なし・2 つ目の登録) で取り消し、`n` で捨てる、無効のときの文
+- [x] 2.1 `internal/app`: `WebRegistrar` のポート (`Start(ctx, registered) (WebRegistration, error)`、`WebRegistration` は URL・受け付けた鍵・取り消しの合図・`Close`)
+- [x] 2.2 `internal/webui/guard.go` (新、yugao を写す): `gate` (`Host`・`/api/` の GET も含む CSRF と `Sec-Fetch-Site`・`POST` の `Origin`・`Content-Type`・CSP とヘッダー)。トークンとセッションの持ち主もここ (`issueToken(path)`・つなぎのページと `POST /api/session`: 有効なセッションがあれば結ぶ・無ければ作る、トークン 60 秒・パスに結ぶ・未使用 16、セッション 16 を最後に使った順で捨てる、design-web.md 3 章)。`listenLoopback` (同じポートで `127.0.0.1` と `::1` の両方を取れたときだけ。`EADDRINUSE` は 5 回までやり直す)
+- [x] 2.3 `internal/webui/register.go` (新、yugao を写す): `Registrar` (`app.WebRegistrar` を満たす)・`postBegin`・`postCreate`・`postProof`・割り込みの取り消し。`assets/register.html`・`register.js` (`navigator.webdriver`)
+- [x] 2.4 `internal/browser`: `OpenLoopback(url)` (`http://localhost:<port>/` で始まる URL だけ)
+- [x] 2.5 `internal/tui`: outbox の画面 (`write.go` の `overlayOutbox`) の承認待ちの段の `P`、passkey の画面 (`webkeys.go` 新: 一覧・`a`・`x`・登録の途中と `y`/`n`、design-web.md 5 章)。`tui.Deps` に `WebRegistrar`・`WebCredentials`。`internal/cli/tui.go` で `wire` から渡す。登録の前に `approvalkey.New` で `approval.key` を用意する
+- [x] 2.6 テスト: `gate` (design-web.md 9 章の 1 つ目、`[::1]:P` を先に取られた場合を含む)、登録 (偽の認証器で create → get、保存は `y` のときだけ)、割り込み (トークンの 2 回目・Cookie なし・2 つ目の登録) で取り消し、`n` で捨てる、無効のときの文
 
 ## 3. `asagao web` と承認
 

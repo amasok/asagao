@@ -99,6 +99,14 @@ func (k *Key) Check() error {
 	return err
 }
 
+// Prepare makes the key when there is none, and checks it as Verify does: the TUI calls it
+// before a passkey's registration, whose file the key signs (Issue #247, design.md 3.1).
+func (k *Key) Prepare() error {
+	key, err := k.load(true)
+	zero(key)
+	return err
+}
+
 func mac(key, msg []byte) string {
 	h := hmac.New(sha256.New, key)
 	h.Write(msg)
