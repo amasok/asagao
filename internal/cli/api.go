@@ -162,6 +162,11 @@ func apiWriteAllowed(method string, load func() (settings.Config, error)) error 
 	if err != nil {
 		return i18n.Errorf(tAPIConfirmRequiredUnread, err, errAPIConfirmRequired)
 	}
+	// A request sent at once cannot wait for the user's approval (Issue #246, design.md
+	// 3.5): with the approvals required, only GET is sent.
+	if c.Write.Approval == settings.ApprovalRequired || c.Write.OthersCanWrite {
+		return usecase.ErrApprovalDirect
+	}
 	if c.Write.RequireConfirm {
 		return errAPIConfirmRequired
 	}

@@ -44,6 +44,16 @@ type Ports struct {
 	// RequireConfirm reads [write] require_confirm from the settings again (Issue #189):
 	// what the CLI and MCP give to Relations.Guarded and Comments.Guarded (nil: never).
 	RequireConfirm func() (bool, error)
+	// ApprovalRequired reads [write] approval from the settings again (Issue #246): true
+	// when the agents' writes wait for the user's approval (also when it cannot be read,
+	// with the error). The CLI and MCP read it at each call (nil: never required).
+	ApprovalRequired func() (bool, error)
+	// Approvals is the approvals of the agents' writes (nil: none).
+	Approvals ApprovalStore
+	// ApprovalDecisions approves and discards the approvals (the TUI's, Approvals; nil:
+	// none), signed with ApprovalKey.
+	ApprovalDecisions ApprovalDecisionStore
+	ApprovalKey       ApprovalSigner
 	// PullLinks is the pull requests linked to tasks by hand (Issue #104).
 	PullLinks PullLinkWriter
 	// PullQuery reads them, as they are shown (nil: none).
@@ -126,6 +136,16 @@ func NewUseCases(ports Ports, text Text) *UseCases {
 // The use cases do not use it by themselves (the TUI shares them): the CLI and MCP give it
 // to Relations.Guarded and Comments.Guarded (Issue #189, design.md 7 章).
 func (u *UseCases) RequireConfirm() func() (bool, error) { return u.ports.RequireConfirm }
+
+// ApprovalRequired reads whether the agents' writes wait for approval (Ports.
+// ApprovalRequired; false without one). An error comes with true: the settings that cannot
+// be read never turn the approvals off.
+func (u *UseCases) ApprovalRequired() (bool, error) {
+	if u.ports.ApprovalRequired == nil {
+		return false, nil
+	}
+	return u.ports.ApprovalRequired()
+}
 
 // WantProject records that a project was opened (ProjectOpenStore).
 func (u *UseCases) WantProject(ctx context.Context, projectGID string) (string, error) {

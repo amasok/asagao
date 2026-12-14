@@ -136,8 +136,9 @@ var ErrBriefUnavailable = i18n.Errorf(tBriefUnavailable)
 // waiting to be sent or in conflict (not one being sent, nor a failed one).
 func findBriefOp(ctx context.Context, tx *sql.Tx, projectGID string) (*Op, error) {
 	var id int64
-	err := tx.QueryRowContext(ctx, `SELECT id FROM outbox WHERE kind = ? AND task_gid = ? AND state IN ('pending', 'conflict')
-		ORDER BY id DESC LIMIT 1`, OpUpdateBrief, projectGID).Scan(&id)
+	where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, "'pending', 'conflict'"), OpUpdateBrief, projectGID)
+	err := tx.QueryRowContext(ctx, `SELECT id FROM outbox WHERE `+where+`
+		ORDER BY id DESC LIMIT 1`, args...).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -209,7 +210,7 @@ func undoBriefOp(ctx context.Context, tx *sql.Tx, op *Op, _ outbox.UpdateProject
 // project has none), unless another change of it is queued.
 func (s *Store) CompleteBriefOp(ctx context.Context, id int64, projectGID string, brief *model.ProjectBrief) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", id); err != nil {
+		if err := finishSentTx(ctx, tx, id); err != nil { // an approval's is kept, sent
 			return err
 		}
 		b := cachedBrief{state: BriefNone}

@@ -157,7 +157,7 @@ func (s *Store) CompleteDelete(ctx context.Context, id int64, gid string) error 
 	var files []string
 	err := s.completeOp(ctx, id, func(tx *sql.Tx) error {
 		var err error
-		files, err = removeTaskTree(ctx, tx, gid)
+		files, err = removeTaskTree(ctx, tx, gid, id)
 		return err
 	})
 	if err != nil {
@@ -171,14 +171,17 @@ func (s *Store) CompleteDelete(ctx context.Context, id int64, gid string) error 
 
 // removeTaskTree removes task gid, its subtasks, their dependencies and the changes queued
 // for them. It returns the local attachment files they had, to delete once it is saved.
-func removeTaskTree(ctx context.Context, tx *sql.Tx, gid string) ([]string, error) {
+// The entries of approvals already sent, and entry done (the delete being completed) when
+// it is an approval's, stay: they are kept, sent, until their approval is settled (#246).
+func removeTaskTree(ctx context.Context, tx *sql.Tx, gid string, done int64) ([]string, error) {
 	files, err := taskTreeFiles(ctx, tx, gid, true)
 	if err != nil {
 		return nil, err
 	}
 	rows, err := tx.QueryContext(ctx, `WITH RECURSIVE sub(gid) AS (
-			SELECT ? UNION SELECT t.gid FROM tasks t JOIN sub ON t.parent_gid = sub.gid)
-		SELECT o.id FROM outbox o WHERE o.task_gid IN (SELECT gid FROM sub) ORDER BY o.id`, gid)
+			SELECT ?1 UNION SELECT t.gid FROM tasks t JOIN sub ON t.parent_gid = sub.gid)
+		SELECT o.id FROM outbox o WHERE o.task_gid IN (SELECT gid FROM sub)
+			AND NOT (o.approval_id <> '' AND (o.state = ?2 OR o.id = ?3)) ORDER BY o.id`, gid, outbox.StateSent, done)
 	if err != nil {
 		return nil, err
 	}

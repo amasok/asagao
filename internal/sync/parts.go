@@ -16,6 +16,8 @@ type Pusher struct {
 	RichText RichText
 	// PullOnly: see Syncer.PullOnly.
 	PullOnly bool
+	// Key: see Syncer.ApprovalKey.
+	Key ApprovalKey
 	// accountOK is shared with the Syncer the Pusher was made from (nil: asked each time).
 	accountOK *atomic.Bool
 }

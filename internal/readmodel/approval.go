@@ -1,0 +1,42 @@
+package readmodel
+
+// ApprovalItem is one approval of the agents' writes as a list shows it (Issue #246,
+// design-read.md 2 章, the TUI's list of design-tui.md 2 章).
+type ApprovalItem struct {
+	Tool        string `json:"tool"`
+	Scope       string `json:"scope"`
+	ID          string `json:"id"`
+	Kind        string `json:"kind"`
+	Summary     string `json:"summary"`
+	Fingerprint string `json:"fingerprint"`
+	CreatedBy   string `json:"created_by"`
+	CreatedAt   string `json:"created_at"`
+	State       string `json:"state"`
+	// ScopeName is the name of the workspace Scope is in the cache ("" when it is not).
+	ScopeName string `json:"scope_name,omitempty"`
+	// Reason is why it is held or failed ("" in the other states).
+	Reason string `json:"reason,omitempty"`
+	// WebPath is its page in asagao web (#247; "" until then).
+	WebPath string `json:"web_path,omitempty"`
+	// Mismatch: what was read back after it was sent differs from what was approved.
+	Mismatch bool `json:"mismatch,omitempty"`
+	// Sealed: its call ended (one not sealed is still being written: not shown for approving).
+	Sealed bool `json:"-"`
+}
+
+// ApprovalTool is ApprovalItem.Tool of asagao's approvals.
+const ApprovalTool = "asagao"
+
+// AwaitingField is a field of a task an entry awaiting approval changes (design-tui.md 1・6
+// 章): the approval, and the field's value in Asana the entry was queued over (its base),
+// which a human edit of the field starts from.
+type AwaitingField struct {
+	ApprovalID string
+	Base       any
+	// Display is a custom field's base as text ("" for the task's own fields).
+	Display string
+}
+
+// AwaitingKey is the key of AwaitingFields for custom field gid (the task's own fields are
+// keyed by their update_task name: name, notes, due_on, …).
+func AwaitingKey(customFieldGID string) string { return "custom_field:" + customFieldGID }

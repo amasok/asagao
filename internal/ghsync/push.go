@@ -135,6 +135,8 @@ type sender struct {
 	// this computer's then (serverNow).
 	viewer            ghmodel.Viewer
 	serverAt, localAt time.Time
+	// sentApproved are the fields of the approvals sent in this send, to read back.
+	sentApproved []sentField
 }
 
 // pushBudget is what one send (or the sends of one sync) may ask: PushWrites and
@@ -149,6 +151,10 @@ func (p *Provider) push(ctx context.Context, interactive bool, b *pushBudget) (r
 	if _, err := p.st.RecoverInterruptedGitHubOps(ctx); err != nil {
 		return readmodel.PushResult{}, err
 	}
+	// approvals a send that stopped left sending are decided first (design-send.md 1.3)
+	if err := p.settleApprovals(ctx); err != nil {
+		return readmodel.PushResult{}, err
+	}
 	ops, err := p.st.PendingGitHubOps(ctx)
 	if err != nil || len(ops) == 0 {
 		return readmodel.PushResult{}, err
@@ -159,6 +165,13 @@ func (p *Provider) push(ctx context.Context, interactive bool, b *pushBudget) (r
 	}
 	s := &sender{p: p, state: state, set: map[string]string{}, pushBudget: b, interactive: interactive, failedProj: map[string]string{}}
 	runErr := s.run(ctx, ops)
+	// what was sent counts, whether the send ended or stopped
+	if err := s.readBack(ctx); err != nil && runErr == nil {
+		runErr = err
+	}
+	if err := p.settleApprovals(ctx); err != nil && runErr == nil {
+		runErr = err
+	}
 	if err := p.st.SetGitHubPushState(ctx, s.set); err != nil && runErr == nil {
 		runErr = err
 	}
@@ -212,6 +225,15 @@ func (s *sender) run(ctx context.Context, ops []outbox.Op) error {
 		f, err := outbox.PayloadOf[outbox.GitHubSetField](op)
 		if err != nil {
 			continue
+		}
+		if op.ApprovalID != "" { // checked as approved before GitHub is read (design-send.md 1.1)
+			ok, err := s.checkApproved(ctx, op)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				continue
+			}
 		}
 		fields[op.ID] = f
 		if id := nodeID(op.TaskGID); !slices.Contains(items, id) {
@@ -286,7 +308,21 @@ func (s *sender) run(ctx context.Context, ops []outbox.Op) error {
 				}
 				if done {
 					s.res.Sent++
+					if op.ApprovalID != "" {
+						s.approvedSent(op, f)
+					}
 				}
+			case op.ApprovalID != "":
+				// GitHub's value must still be the before approved: else the approval is
+				// held (approved again over what GitHub has now), not a conflict
+				// (the before was kept through termsafe: GitHub's value is compared so too)
+				if !outbox.GitHubBaseHas(approvedBefore(op), cleanValue(cur)) {
+					if err := s.fieldChanged(ctx, op, f); err != nil {
+						return err
+					}
+					continue
+				}
+				send = append(send, op)
 			case outbox.GitHubBaseHas(op.Base, cur):
 				send = append(send, op)
 			default:
@@ -332,7 +368,7 @@ func (s *sender) sendBatch(ctx context.Context, batch []outbox.Op, fields map[in
 		f := fields[op.ID]
 		project := nodeID(f.Project)
 		if why, ok := s.failedProj[project]; ok {
-			if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, why); err != nil {
+			if err := s.failOp(ctx, op, why); err != nil {
 				return true, err
 			}
 			s.res.Failed++
@@ -381,6 +417,9 @@ func (s *sender) answered(ctx context.Context, op outbox.Op, f outbox.GitHubSetF
 			return true, err
 		}
 		s.res.Sent++
+		if op.ApprovalID != "" {
+			s.approvedSent(op, f)
+		}
 		if s.state[keyPushBlocked] == HeldScope {
 			s.set[keyPushBlocked], s.set[keyPushBlockGen], s.set[keyPushBlockTop] = "", "", ""
 		}
@@ -398,7 +437,7 @@ func (s *sender) answered(ctx context.Context, op outbox.Op, f outbox.GitHubSetF
 		if err := s.p.st.SetGitHubProjectCannotUpdate(ctx, f.Project); err != nil {
 			return true, err
 		}
-		if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, why); err != nil {
+		if err := s.failOp(ctx, op, why); err != nil {
 			return true, err
 		}
 		s.res.Failed++
@@ -417,7 +456,7 @@ func (s *sender) answered(ctx context.Context, op outbox.Op, f outbox.GitHubSetF
 		case mentions(msg, nodeID(f.Project)):
 			return false, s.gone(ctx, op, ReasonItemGone, true)
 		}
-		if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, kept(tNotFoundBy, msg)); err != nil {
+		if err := s.failOp(ctx, op, kept(tNotFoundBy, msg)); err != nil {
 			return true, err
 		}
 		s.res.Failed++
@@ -426,7 +465,7 @@ func (s *sender) answered(ctx context.Context, op outbox.Op, f outbox.GitHubSetF
 		if namesFieldOrValue(msg, f) {
 			return false, s.gone(ctx, op, ReasonOptionGone, false)
 		}
-		if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, kept(tRefusedBy, msg)); err != nil {
+		if err := s.failOp(ctx, op, kept(tRefusedBy, msg)); err != nil {
 			return true, err
 		}
 		s.res.Failed++
@@ -559,6 +598,9 @@ func (s *sender) gone(ctx context.Context, op outbox.Op, reason string, forgetIt
 		return err
 	}
 	s.res.Discarded = append(s.res.Discarded, d)
+	if op.ApprovalID != "" { // its approval fails now: none of its other entries is sent (design-send.md 1.4)
+		return s.p.st.FailGitHubApproval(context.WithoutCancel(ctx), op.ApprovalID, kept(tApvItemGone, op.TaskGID))
+	}
 	return nil
 }
 

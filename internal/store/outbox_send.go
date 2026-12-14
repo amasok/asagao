@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -171,8 +172,7 @@ func (s *Store) completeOp(ctx context.Context, id int64, fn func(*sql.Tx) error
 		if err := fn(tx); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", id)
-		return err
+		return finishSentTx(ctx, tx, id) // an approval's is kept, sent
 	})
 }
 
@@ -189,8 +189,7 @@ func (s *Store) CompleteCreate(ctx context.Context, id int64, local, real string
 			return err
 		}
 		if move == nil || move.Section == "" {
-			_, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", id)
-			return err
+			return finishSentTx(ctx, tx, id) // an approval's is kept, sent
 		}
 		op, err := getOpTx(ctx, tx, id)
 		if err != nil {
@@ -203,6 +202,16 @@ func (s *Store) CompleteCreate(ctx context.Context, id int64, local, real string
 			return err
 		}
 		op.Base = map[string]any{"section": move.From}
+		if op.ApprovalID != "" {
+			// An approval's create stays as approved, sent (its copy and signature are
+			// the create's); the move it still needs is the push's own entry, outside the
+			// approval: what it does (the section) is what was approved (#246).
+			if err := finishSentTx(ctx, tx, id); err != nil {
+				return err
+			}
+			op.ID, op.ApprovalID, op.ApprovalSeq, op.Approved, op.Signature, op.Verify = 0, "", 0, "", "", false
+			return saveOp(approval.Managing(ctx), tx, op)
+		}
 		// A new change: not verified, and its own attempts.
 		if _, err := tx.ExecContext(ctx, "UPDATE outbox SET kind = ?, task_gid = ?, verify = 0, attempts = 0 WHERE id = ?", op.Kind, op.TaskGID, id); err != nil {
 			return err
@@ -224,6 +233,19 @@ func (s *Store) CompleteUpload(ctx context.Context, id int64, local, real, viewU
 // CompleteStatus records the status update Asana created for entry id.
 func (s *Store) CompleteStatus(ctx context.Context, id int64, local string, u model.StatusUpdate) error {
 	return s.completeOp(ctx, id, func(tx *sql.Tx) error { return replaceLocalStatus(ctx, tx, local, u) })
+}
+
+// ensureResolvable is ensureNotSending for the outbox's resolve, retry and discard of
+// entry op, which the write of ctx must be allowed to change (guardRows: an entry of an
+// approval is not the outbox's to resolve, retry or discard).
+func ensureResolvable(ctx context.Context, tx *sql.Tx, op *Op) error {
+	if err := guardRows(ctx, tx, op.ID); err != nil {
+		return err
+	}
+	if op.ApprovalID != "" && !approval.IsManaging(ctx) {
+		return &approval.UsedError{ID: op.ApprovalID}
+	}
+	return ensureNotSending(op)
 }
 
 // ensureNotSending refuses to change an entry that Push is sending.

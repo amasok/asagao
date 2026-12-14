@@ -34,8 +34,10 @@ func TestString(t *testing.T) {
 		{"\U000e0000x\U000e007f", "x"},
 		// Kept: the zero width joiner (family emoji), the marks next to the ranges, RLM.
 		{"👨‍👩‍👧", "👨‍👩‍👧"},
-		{"  ⁥⁪‏", "  ⁥⁪‏"},
 		{"\U000dffff\U000e0080", "\U000dffff\U000e0080"},
+		{"‧ ⁥⁪‏", "‧ ⁥⁪‏"},
+		// The line and paragraph separators break a line for other readers (#246).
+		{"a b c", "abc"},
 	} {
 		if got := String(c.in); got != c.want {
 			t.Errorf("String(%q) = %q, want %q", c.in, got, c.want)

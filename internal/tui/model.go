@@ -226,6 +226,7 @@ type Model struct {
 	overlay    overlayKind
 	menuPage   int // the page of the menu shown, when it is too high for the screen
 	outboxView outboxScreen
+	apv        approvalUI // the approvals of the agents' writes (approval.go)
 	statusView statusScreen
 	pullView   pullScreen   // a pull request's reviews (pulls.go)
 	anchorView anchorScreen // what hangs on an Asana task (anchor.go)
@@ -684,6 +685,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	if cmd, ok := m.updateAsk(msg); ok {
+		return m, cmd
+	}
+	if cmd, ok := m.updateApprovals(msg); ok {
 		return m, cmd
 	}
 	if cmd, ok := m.updateScreen(msg); ok {

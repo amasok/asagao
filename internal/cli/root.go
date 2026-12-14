@@ -116,7 +116,7 @@ func newRoot(a *app) *cobra.Command {
 	root.SetHelpTemplate(root.HelpTemplate() + "\nDocs: " + docsURL + "\n")
 	root.AddCommand(a.contextCmd(), a.agentGuideCmd())
 	root.AddCommand(a.authCmd(), a.syncCmd(), a.taskCmd(), a.searchCmd(), a.projectCmd(), a.commentCmd(), a.timeCmd(), a.outboxCmd(), a.mcpCmd(), a.tagCmd(), a.sectionCmd(), a.imageViewCmd(), a.keysCmd(), a.resetCmd(), a.inboxCmd(), a.searchesCmd(), a.apiCmd(), a.goalCmd(), a.portfolioCmd(), a.templateCmd())
-	root.AddCommand(a.gitCmd(), a.hookCmd(), a.localCmd(), a.prCmd())
+	root.AddCommand(a.gitCmd(), a.hookCmd(), a.localCmd(), a.prCmd(), a.approvalCmd())
 	// A wrong flag says where the help is in the JSON of the error (design 4.3).
 	root.SetFlagErrorFunc(func(c *cobra.Command, err error) error {
 		a.decideErrorLang(c)
@@ -261,6 +261,7 @@ func (a *app) openStore(ctx context.Context) (*Local, error) {
 		dir = filepath.Join(d.dir, "backups")
 	}
 	st.App = st.App.WithDesk(a.actor(), dir).WithGitHubViaGH(viaGH).WithGitHubScope(scope).WithPRField(a.cfg.GitHub.PRField)
+	st.call = ctx
 	return st, nil
 }
 

@@ -254,6 +254,10 @@ type SendToAsanaOutput struct {
 	// SubtaskProjects the projects subtasks were put in to have theirs.
 	DroppedFields   []readmodel.DeskDroppedField   `json:"dropped_fields,omitempty"`
 	SubtaskProjects []readmodel.DeskSubtaskProject `json:"subtask_projects,omitempty"`
+	// AwaitingApproval, ApprovalID, Fingerprint: as WriteOutput's (Issue #246).
+	AwaitingApproval bool   `json:"awaiting_approval,omitempty"`
+	ApprovalID       string `json:"approval_id,omitempty"`
+	Fingerprint      string `json:"fingerprint,omitempty"`
 }
 
 func (s *Server) sendToAsana(ctx context.Context, _ *mcp.CallToolRequest, in SendToAsanaInput) (*mcp.CallToolResult, SendToAsanaOutput, error) {

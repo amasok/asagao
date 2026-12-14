@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
@@ -414,6 +415,22 @@ func (s *Store) GitHubCreateMade(ctx context.Context, id int64, made ghmodel.Mad
 			}
 			add := outbox.GitHubAddToProject{Project: p.Project, Content: real, Repo: p.Repo, Number: made.Number, Marker: p.Marker,
 				ItemName: p.ItemName, By: p.By, Viewer: p.Viewer, From: p.From}
+			if op.ApprovalID != "" {
+				// An approval's create stays as approved (sent; its copy and signature are
+				// of it): adding the issue made to the project is the push's own next step,
+				// a new entry of no approval (Issue #246 段 4).
+				next := &Op{Kind: outbox.KindGitHubAddToProject, TaskGID: op.TaskGID, TaskName: op.TaskName, State: OpPending,
+					Place: outbox.PlaceGitHub, CreatedAt: op.CreatedAt, Base: map[string]any{}}
+				if err := savePayload(audit.Internal(ctx), tx, next, add); err != nil {
+					return err
+				}
+				if err := finishSentTx(ctx, tx, op.ID); err != nil {
+					return err
+				}
+				_, err = tx.ExecContext(ctx, `UPDATE gh_project_items SET content_id = ?, number = ?, state = 'OPEN' WHERE id = ?`,
+					real, made.Number, op.TaskGID)
+				return err
+			}
 			op.Kind = outbox.KindGitHubAddToProject
 			op.State, op.LastError = OpPending, ""
 			if err := savePayload(ctx, tx, op, add); err != nil {
@@ -472,8 +489,7 @@ func completeGitHubSendTx(ctx context.Context, tx *sql.Tx, op *Op, real string, 
 	if err := deskGitHubSent(ctx, tx, placeholder, from, real, now); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", op.ID)
-	return err
+	return finishSentTx(ctx, tx, op.ID) // (an approval's is kept as sent until its approval is done)
 }
 
 // deskGitHubSent makes the desk tasks sent as placeholder marks of real (GitHub's item, or

@@ -2,6 +2,8 @@ package sync
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 
 	"github.com/amasok/asagao/internal/asana/model"
@@ -51,6 +53,13 @@ func (s *Pusher) pushUpload(ctx context.Context, op outbox.Op, p outbox.UploadAt
 	data, err := os.ReadFile(p.Path)
 	if err != nil {
 		return &model.Error{Status: 400} // the copied file is gone: cannot be retried
+	}
+	// the file of an approved upload is the one approved (Issue #246, design.md 3.2): what
+	// is sent is what was read and checked here
+	if op.ApprovalID != "" && p.SHA256 != "" {
+		if sum := sha256.Sum256(data); hex.EncodeToString(sum[:]) != p.SHA256 {
+			return &approvalHeld{reason: kept(tApvFileChanged)}
+		}
 	}
 	att, err := s.API.UploadAttachment(ctx, task, p.Name, data)
 	if err != nil {

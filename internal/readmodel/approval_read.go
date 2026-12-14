@@ -1,0 +1,105 @@
+package readmodel
+
+// What the read path of the approvals gives (Issue #246 段 3, design-read.md 2・3 章):
+// `asagao approval list|show` and MCP's list_approvals and get_approval. It only reads the
+// store: never Asana, never the key (approval.key).
+
+// ApprovalSchemaVersion is the schema_version of ApprovalList and ApprovalShow.
+const ApprovalSchemaVersion = 1
+
+// ApprovalList is the approvals as `approval list --json` and list_approvals give them.
+type ApprovalList struct {
+	SchemaVersion int            `json:"schema_version"`
+	ReadAt        string         `json:"read_at"`
+	Approvals     []ApprovalItem `json:"approvals"`
+}
+
+// ApprovalShow is one approval as `approval show --json` and get_approval give it.
+type ApprovalShow struct {
+	SchemaVersion int            `json:"schema_version"`
+	ReadAt        string         `json:"read_at"`
+	Approval      ApprovalDetail `json:"approval"`
+}
+
+// ApprovalDetail is one approval with its entries, what was recorded when it was approved
+// and the result of sending it.
+type ApprovalDetail struct {
+	ApprovalItem
+	Ops []ApprovalOpView `json:"ops"`
+	// Recorded is what the approval recorded (nil until it is approved).
+	Recorded *ApprovalRecorded `json:"recorded,omitempty"`
+	// Result is how sending it ended (nil until it is done).
+	Result *ApprovalOutcome `json:"result,omitempty"`
+}
+
+// ApprovalOpView is one entry of an approval: the fields it changes (before, after and
+// what was read back), the text it writes, or every item of its payload.
+type ApprovalOpView struct {
+	Seq    int            `json:"seq"`
+	Op     string         `json:"op"`
+	Place  string         `json:"place"`
+	Target ApprovalTarget `json:"target"`
+	// Fields are the fields an update changes (update_task, set_custom_field, update_project).
+	Fields []ApprovalFieldView `json:"fields,omitempty"`
+	// Body is the text a comment, a status update or a brief writes.
+	Body *ApprovalBody `json:"body,omitempty"`
+	// BodyBefore is the text a rewrite (update_story, a brief) replaces.
+	BodyBefore *ApprovalBody `json:"body_before,omitempty"`
+	// Items are every other item of the entry's payload (all of it for the other kinds).
+	Items map[string]any `json:"payload,omitempty"`
+	// Readback is what was read back of a text after it was sent.
+	Readback map[string]any `json:"readback,omitempty"`
+	// Names are the cached names of the people and workspaces the entry names by gid
+	// (assignee, followers, mentions, workspace); a gid not cached is left out.
+	Names map[string]string `json:"names,omitempty"`
+}
+
+// ApprovalTarget is what an entry changes: its gid, and its name as Asana has it (not a
+// change of the name awaiting approval).
+type ApprovalTarget struct {
+	GID  string `json:"gid"`
+	Name string `json:"name"`
+}
+
+// ApprovalFieldView is one field an entry changes.
+type ApprovalFieldView struct {
+	Name   string `json:"name"`
+	Before any    `json:"before"`
+	After  any    `json:"after"`
+	// Readback is the value read back after it was sent (absent before).
+	Readback any `json:"readback,omitempty"`
+}
+
+// ApprovalBody is a text an entry writes.
+type ApprovalBody struct {
+	Title    string `json:"title,omitempty"`
+	Text     string `json:"text"`
+	HTMLText string `json:"html_text,omitempty"`
+}
+
+// ApprovalRecorded is what was recorded when the approval was approved. SignatureChecked
+// is always false: the store can be written, so the read path does not check signatures
+// and what it gives is no proof of an approval.
+type ApprovalRecorded struct {
+	ApprovedBy       string `json:"approved_by"`
+	ApprovedAt       string `json:"approved_at"`
+	Fingerprint      string `json:"fingerprint"`
+	SignatureChecked bool   `json:"signature_checked"`
+}
+
+// ApprovalOutcome is how sending an approval ended.
+type ApprovalOutcome struct {
+	Mismatch   bool   `json:"mismatch"`
+	FinishedAt string `json:"finished_at"`
+}
+
+// ApprovalSource is what the store keeps of one approval, for the read path to show:
+// the record, what was read back of its entries, when it ended, and the name Asana has of
+// each task its entries change (a change of the name awaiting approval is not taken).
+type ApprovalSource struct {
+	Record     ApprovalRecord
+	Results    []ApprovalResult
+	Mismatch   bool
+	FinishedAt string
+	TaskNames  map[string]string
+}

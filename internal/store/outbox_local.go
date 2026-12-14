@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -118,6 +119,20 @@ func updateTaskLocal(ctx context.Context, tx *sql.Tx, gid string, changes map[st
 	// (an entry this version cannot send is folded into too: held with the edit, see above)
 	if err := outbox.CheckFields(OpUpdateTask, changes); err != nil {
 		return err
+	}
+	// The user's change of a field an agent's entry awaiting approval changed is based on
+	// Asana's value, not on the agent's in the cache (design-tui.md 6 章).
+	awaiting, err := userBase(ctx, tx, gid)
+	if err != nil {
+		return err
+	}
+	if len(awaiting) > 0 {
+		cur = maps.Clone(cur)
+		for k, f := range awaiting {
+			if _, ok := cur[k]; ok {
+				cur[k] = f.Base
+			}
+		}
 	}
 	folded, deleteOp := outbox.Fold(*op, cur, changes)
 	if err := applyFields(ctx, tx, gid, changes, now); err != nil {
@@ -251,7 +266,8 @@ func (s *Store) MoveTaskAtLocal(ctx context.Context, gid, projectGID, sectionGID
 }
 
 func findMoveOp(ctx context.Context, tx *sql.Tx, gid, projectGID string) (*Op, error) {
-	rows, err := tx.QueryContext(ctx, "SELECT id FROM outbox WHERE kind = ? AND task_gid = ? AND state = 'pending' ORDER BY id DESC", OpMoveTask, gid)
+	where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, "'pending'"), OpMoveTask, gid)
+	rows, err := tx.QueryContext(ctx, "SELECT id FROM outbox WHERE "+where+" ORDER BY id DESC", args...)
 	if err != nil {
 		return nil, err
 	}

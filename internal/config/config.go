@@ -73,6 +73,10 @@ func Load() (Config, error) {
 		// another could name any file of the user's to append to (Issue #190)
 		cfg.Audit.File, cfg.Audit.OthersCanWrite = "", true
 	}
+	if fi != nil && writableByOthers(fi) {
+		// another could turn the approvals off (Issue #246): they are required
+		cfg.Write.OthersCanWrite = true
+	}
 	return cfg, nil
 }
 
@@ -178,6 +182,11 @@ func validate(c Config) error {
 		if d != "~" && !strings.HasPrefix(d, "~/") && !filepath.IsAbs(d) {
 			return fmt.Errorf("mcp.upload_dirs: %q must be an absolute path or start with ~/", d)
 		}
+	}
+	switch c.Write.Approval {
+	case "", settings.ApprovalOff, settings.ApprovalRequired:
+	default:
+		return fmt.Errorf("write.approval: unknown value %q (want off or required)", c.Write.Approval)
 	}
 	if c.Auth.RedirectPort <= 0 || c.Auth.RedirectPort > 65535 {
 		return fmt.Errorf("auth.redirect_port: invalid port %d", c.Auth.RedirectPort)

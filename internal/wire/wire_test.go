@@ -17,6 +17,7 @@ import (
 	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/auth"
 	"github.com/amasok/asagao/internal/config"
+	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/sync"
 )
@@ -126,7 +127,7 @@ func TestCheckPAT(t *testing.T) {
 // (the store does not import ui/format itself, Issue #82).
 func TestOpenStoreDescribesDroppedChanges(t *testing.T) {
 	// (the store records the writes: they say who writes, as an entry point does)
-	ctx := audit.WithWho(context.Background(), audit.Who{By: "cli", Tool: "test"})
+	ctx := approval.WithDecision(audit.WithWho(context.Background(), audit.Who{By: "cli", Tool: "test"}), approval.Off())
 	st, err := OpenStore(ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -151,7 +152,7 @@ func TestOpenStoreDescribesDroppedChanges(t *testing.T) {
 // A store from OpenStore records the display's description of a dropped change, so the
 // JSON output of the front ends carries a non-empty summary.
 func TestOpenStoreRecordsDiscardSummary(t *testing.T) {
-	ctx := audit.WithWho(context.Background(), audit.Who{By: "cli", Tool: "test"})
+	ctx := approval.WithDecision(audit.WithWho(context.Background(), audit.Who{By: "cli", Tool: "test"}), approval.Off())
 	st, err := OpenStore(ctx, filepath.Join(t.TempDir(), "s.db"))
 	if err != nil {
 		t.Fatal(err)

@@ -1,0 +1,324 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/amasok/asagao/internal/audit"
+	"github.com/amasok/asagao/internal/domain/approval"
+	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
+)
+
+// Approving and discarding the approvals of the agents' writes (Issue #246 段 2a,
+// design.md 4 章): only a human entry point does (the TUI; asagao web with #247), with
+// what it showed the user. Prepare reads the before of each entry from Asana again and
+// makes the fingerprint the screen shows; Approve approves what was shown, signed with
+// the key, unless it changed since; Discard throws approvals away.
+
+// ApprovalDecisionStore is the store's part of approving and discarding.
+type ApprovalDecisionStore interface {
+	GetApprovalRecord(ctx context.Context, id string) (readmodel.ApprovalRecord, error)
+	ApprovalFingerprint(ctx context.Context, id string, before map[int]map[string]any) (string, error)
+	ApproveApproval(ctx context.Context, r readmodel.ApproveRequest) (changed bool, err error)
+	DiscardApproval(ctx context.Context, id string, now time.Time, pushHeld bool) error
+	ApprovalWaitsFor(ctx context.Context, id string) error
+	GetApproval(ctx context.Context, id string) (readmodel.ApprovalSource, error)
+	ApprovalNames(ctx context.Context, gids []string) (map[string]string, error)
+	SealStaleApprovals(ctx context.Context, now time.Time) error
+	TryLockPush() (unlock func(), err error)
+	TryLockGitHub() (unlock func(), err error)
+	ListApprovals(ctx context.Context, all bool) ([]readmodel.ApprovalItem, error)
+	ApprovalResults(ctx context.Context, id string) ([]readmodel.ApprovalResult, bool, error)
+}
+
+// Sent is approval id once it was sent (done): its record as approved (each entry with the
+// before it was approved with), and what was read back after each entry was sent. It only
+// reads (Asana is not read again).
+func (a *Approvals) Sent(ctx context.Context, id string) (readmodel.ApprovalScreen, []readmodel.ApprovalResult, error) {
+	var sc readmodel.ApprovalScreen
+	if a.Store == nil {
+		return sc, nil, approval.ErrNotHuman
+	}
+	rec, err := a.Store.GetApprovalRecord(ctx, id)
+	if err != nil {
+		return sc, nil, err
+	}
+	results, _, err := a.Store.ApprovalResults(ctx, id)
+	if err != nil {
+		return sc, nil, err
+	}
+	sc.Approval, sc.Fingerprint = rec, rec.Fingerprint
+	for _, op := range rec.Ops { // (a done approval's entries are removed: the results tell)
+		e := readmodel.ApprovalEntry{Op: op, Before: op.Base}
+		if c, err := approval.ParseApproved(op.Approved, termsafe.Unmarshal); err == nil {
+			e.Before = c.Base
+		}
+		sc.Entries = append(sc.Entries, e)
+	}
+	return sc, results, nil
+}
+
+// List returns the approvals awaiting the user, being sent, held or failed (the oldest
+// first); with all, also the last ones done or discarded. Those whose call never ended are
+// seen as sealed (approval.SealAfter), not sealed: it only reads (any entry point may,
+// --read-only too); the paths that write seal them (Prepare, ApprovalCounts).
+func (a *Approvals) List(ctx context.Context, all bool) ([]readmodel.ApprovalItem, error) {
+	if a.Store == nil {
+		return nil, nil
+	}
+	items, err := a.Store.ListApprovals(ctx, all)
+	now := a.now()
+	for i := range items {
+		items[i].Sealed = items[i].Sealed || approval.Stale(items[i].CreatedAt, now)
+	}
+	return items, err
+}
+
+// ApprovalLinks are the links of an entry's rich text (html) and whom it mentions, as a
+// comment's dry run lists them (the approval's screen shows each link's text and where it
+// goes, design-tui.md 3 章).
+func ApprovalLinks(html string) ([]CommentLink, []CommentMention) { return commentLinks(html) }
+
+// ApprovalSigner is the key that signs the approvals and the list of the revoked ones
+// (*approvalkey.Key, which the wiring gives).
+type ApprovalSigner interface {
+	Sign(msg []byte) (string, error)
+	Revoke(id string) error
+}
+
+// ApprovalReader reads in Asana the before of an entry of an approval (the sync's
+// readers): Asana's values now when its kind has a reader (read), else its base.
+type ApprovalReader interface {
+	ApprovalBefore(ctx context.Context, op outbox.Op) (before map[string]any, read bool, err error)
+}
+
+// Approvals approves and discards the approvals (design.md 4 章).
+type Approvals struct {
+	Store  ApprovalDecisionStore
+	Key    ApprovalSigner
+	Remote ApprovalReaders // nil: offline (every before is the cache's)
+	Clock  Clock
+}
+
+// ApprovalReaders gives the reader of the before in Asana (*Remote), or why it cannot be
+// had (offline).
+type ApprovalReaders interface {
+	ApprovalReader(ctx context.Context) (ApprovalReader, error)
+}
+
+// Approvals is the approving and discarding of the approvals over r (a *Remote; nil:
+// offline), with the key of the ports.
+func (u *UseCases) Approvals(r ApprovalReaders, clock Clock) *Approvals {
+	return &Approvals{Store: u.ports.ApprovalDecisions, Key: u.ports.ApprovalKey, Remote: r, Clock: clock}
+}
+
+func (a *Approvals) now() time.Time {
+	if a.Clock != nil {
+		return a.Clock()
+	}
+	return time.Now()
+}
+
+// human is the approver of ctx, a human entry point (approval.ErrNotHuman for any other:
+// the agents' entry points never approve nor discard, design-send.md 4 章).
+func human(ctx context.Context) (approval.ApprovedBy, error) {
+	if w, ok := audit.WhoFrom(ctx); ok && w.By == desk.ByTUI && !audit.IsInternal(ctx) {
+		if _, decided := approval.DecisionFrom(ctx); !decided {
+			return approval.ByTUI, nil
+		}
+	}
+	return "", approval.ErrNotHuman
+}
+
+// approvable reports whether an approval in state may be approved (again).
+func approvable(state string) bool {
+	return slices.Contains([]string{approval.StateAwaiting, approval.StateHeld, approval.StateFailed}, state)
+}
+
+// Prepare is what the approval's screen shows of approval id: its entries with their
+// before read from Asana again (a kind without a reader shows the cache's base; offline,
+// every one does), and the fingerprint they make. Only a sealed approval awaiting, held
+// or failed is shown for approving.
+func (a *Approvals) Prepare(ctx context.Context, id string) (readmodel.ApprovalScreen, error) {
+	var sc readmodel.ApprovalScreen
+	if a.Store == nil {
+		return sc, approval.ErrNotHuman
+	}
+	if err := a.Store.SealStaleApprovals(ctx, a.now()); err != nil {
+		return sc, err
+	}
+	rec, err := a.Store.GetApprovalRecord(ctx, id)
+	if err != nil {
+		return sc, err
+	}
+	if rec.SealedAt == "" || !approvable(rec.State) {
+		return sc, ErrApprovalNotReady
+	}
+	if len(rec.Ops) < rec.OpCount { // an entry was dropped: it would only fail when sent
+		return sc, approval.ErrIncomplete
+	}
+	if err := a.Store.ApprovalWaitsFor(ctx, id); err != nil {
+		return sc, err
+	}
+	sc.Approval = rec
+	var reader ApprovalReader
+	if a.Remote != nil {
+		if r, err := a.Remote.ApprovalReader(ctx); err == nil {
+			reader = r
+		}
+	}
+	sc.Offline = reader == nil
+	offline := map[string]bool{} // the places that cannot be reached now: their other entries are not read
+	before := map[int]map[string]any{}
+	for _, op := range rec.Ops {
+		e := readmodel.ApprovalEntry{Op: op, Before: op.Base}
+		switch {
+		case op.State == outbox.StateSent:
+			if c, err := approval.ParseApproved(op.Approved, termsafe.Unmarshal); err == nil {
+				e.Before = c.Base
+			}
+		case reader != nil && !offline[approval.PlaceOf(op)]:
+			b, read, err := reader.ApprovalBefore(ctx, op)
+			switch {
+			case err == nil:
+				e.Before, e.BeforeRead = b, read
+			case ctx.Err() != nil:
+				return sc, ctx.Err()
+			case errors.Is(err, errPlaceUnreachable):
+				offline[approval.PlaceOf(op)], sc.Offline = true, true
+			default:
+				e.Unread = err.Error()
+				if isOffline(err) {
+					offline[approval.PlaceOf(op)], sc.Offline = true, true
+				}
+			}
+		}
+		if e.Before == nil {
+			e.Before = map[string]any{}
+		}
+		before[op.ApprovalSeq] = e.Before
+		sc.Entries = append(sc.Entries, e)
+	}
+	fp, err := a.Store.ApprovalFingerprint(ctx, id, before)
+	if err != nil {
+		return sc, err
+	}
+	sc.Fingerprint = fp
+	return sc, nil
+}
+
+// isOffline reports whether err says Asana cannot be reached now (no connection, the
+// login), as the Remote's errors say it.
+func isOffline(err error) bool {
+	var pe *readmodel.PlaceError
+	return errors.As(err, &pe) || errors.Is(err, context.DeadlineExceeded)
+}
+
+// ErrApprovalNotReady is what approving or showing an approval that may not be approved
+// gives (unsealed: its call goes on; sending, done or discarded).
+var ErrApprovalNotReady = approval.ErrNotReady
+
+// ErrApprovalNotHuman is what approving or discarding from an agent's entry point gives.
+var ErrApprovalNotHuman = approval.ErrNotHuman
+
+// Shown is an approval as the screen showed it (Prepare): its ID, the fingerprint and the
+// before of each entry (seq → values).
+type Shown struct {
+	ID          string
+	Fingerprint string
+	Before      map[int]map[string]any
+}
+
+// ShownOf is the Shown of a screen Prepare made.
+func ShownOf(sc readmodel.ApprovalScreen) Shown {
+	before := map[int]map[string]any{}
+	for _, e := range sc.Entries {
+		before[e.Op.ApprovalSeq] = e.Before
+	}
+	return Shown{ID: sc.Approval.ID, Fingerprint: sc.Fingerprint, Before: before}
+}
+
+// ApproveResult is what Approve did: the approvals approved (to send now), and those
+// left as they were because what they hold changed since they were shown.
+type ApproveResult struct {
+	Approved []string
+	Changed  []string
+}
+
+// Approve approves the approvals shown, by the human entry point of ctx (the TUI): each
+// is read again and its fingerprint made again with the before shown; one that is not
+// the fingerprint shown is left (Changed). The others are signed with the key (made at
+// the first approval) and sent by the next push. The agents' entry points cannot
+// (approval.ErrNotHuman).
+func (a *Approvals) Approve(ctx context.Context, shown []Shown) (ApproveResult, error) {
+	var res ApproveResult
+	by, err := human(ctx)
+	if err != nil {
+		return res, err
+	}
+	if a.Store == nil || a.Key == nil {
+		return res, approval.ErrNotHuman
+	}
+	for _, s := range shown {
+		changed, err := a.Store.ApproveApproval(ctx, readmodel.ApproveRequest{ID: s.ID, Fingerprint: s.Fingerprint,
+			Before: s.Before, By: string(by), At: a.now(), Sign: a.Key.Sign})
+		if err != nil {
+			return res, err
+		}
+		if changed {
+			res.Changed = append(res.Changed, s.ID)
+		} else {
+			res.Approved = append(res.Approved, s.ID)
+		}
+	}
+	return res, nil
+}
+
+// lockPushes takes the locks of Asana's push and of GitHub's (its sync and push) when both
+// are free (held), else none; unlock gives back what it took.
+func (a *Approvals) lockPushes() (held bool, unlock func()) {
+	ua, err := a.Store.TryLockPush()
+	if err != nil {
+		return false, func() {}
+	}
+	ug, err := a.Store.TryLockGitHub()
+	if err != nil {
+		ua()
+		return false, func() {}
+	}
+	return true, func() { ug(); ua() }
+}
+
+// Discard throws the approvals ids away, by the human entry point of ctx: their entries
+// not sent are discarded (the cache goes back), and their IDs are revoked. One sending is
+// discarded only while no push runs (the push lock is free); readmodel.ErrPushBusy else.
+func (a *Approvals) Discard(ctx context.Context, ids []string) error {
+	if _, err := human(ctx); err != nil {
+		return err
+	}
+	if a.Store == nil || a.Key == nil {
+		return approval.ErrNotHuman
+	}
+	for _, id := range ids {
+		// whether it is sending is seen in the store's transaction (it may be approved
+		// meanwhile): the push lock is taken when it is free, and one sending is refused
+		// without it
+		// Both pushes' locks: Asana's and GitHub's (an approval may have entries to either,
+		// and GitHub's push sends them under its own lock, 段 4)
+		held, unlock := a.lockPushes()
+		err := a.Store.DiscardApproval(ctx, id, a.now(), held)
+		unlock()
+		if err != nil {
+			return err
+		}
+		if err := a.Key.Revoke(id); err != nil {
+			return err
+		}
+	}
+	return nil
+}

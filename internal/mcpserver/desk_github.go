@@ -137,6 +137,10 @@ type SendToGitHubOutput struct {
 	DryRun   *app.GitHubSendPreview `json:"dry_run,omitempty"`
 	// Confirm is the confirm of a dry run, to send it (once, within 10 minutes).
 	Confirm string `json:"confirm,omitempty"`
+	// AwaitingApproval, ApprovalID, Fingerprint: as WriteOutput's (Issue #246).
+	AwaitingApproval bool   `json:"awaiting_approval,omitempty"`
+	ApprovalID       string `json:"approval_id,omitempty"`
+	Fingerprint      string `json:"fingerprint,omitempty"`
 }
 
 func (s *Server) addGitHubSendTool(srv *mcp.Server) {

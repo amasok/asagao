@@ -58,7 +58,8 @@ const taskColumns = `t.gid, t.name, t.resource_subtype, t.completed, COALESCE(t.
 	t.due_on, COALESCE(t.due_at, ''), t.start_on, t.assignee_gid, COALESCE(u.name, ''),
 	t.parent_gid, COALESCE((SELECT p.name FROM tasks p WHERE p.gid = t.parent_gid), ''),
 	t.num_subtasks, t.permalink_url, t.modified_at,
-	EXISTS (SELECT 1 FROM outbox o WHERE o.task_gid = t.gid), t.liked, t.num_likes, t.approval_status,
+	EXISTS (SELECT 1 FROM outbox o WHERE o.task_gid = t.gid AND o.state <> 'awaiting_approval'),
+	EXISTS (SELECT 1 FROM outbox o WHERE o.task_gid = t.gid AND o.state = 'awaiting_approval'), t.liked, t.num_likes, t.approval_status,
 	(SELECT count(*) FROM task_dependencies dp LEFT JOIN tasks bt ON bt.gid = dp.dependency_gid
 		LEFT JOIN task_refs br ON br.gid = dp.dependency_gid
 		WHERE dp.task_gid = t.gid AND COALESCE(bt.completed, br.completed) = 0),
@@ -216,7 +217,7 @@ func (s *Store) queryTasks(ctx context.Context, q string, args ...any) ([]TaskSu
 		var customType, customTypeName, customStatus, customStatusName, customStatusColor, customStatusState string
 		if err := rows.Scan(&t.GID, &t.Name, &t.ResourceSubtype, &t.Completed, &t.CompletedAt,
 			&t.DueOn, &t.DueAt, &t.StartOn, &assigneeGID, &assigneeName,
-			&t.ParentGID, &t.ParentName, &t.NumSubtasks, &t.PermalinkURL, &t.ModifiedAt, &t.Pending, &t.Liked, &t.NumLikes,
+			&t.ParentGID, &t.ParentName, &t.NumSubtasks, &t.PermalinkURL, &t.ModifiedAt, &t.Pending, &t.AwaitingApproval, &t.Liked, &t.NumLikes,
 			&t.ApprovalStatus, &t.OpenDependencies, &mySection, &mySectionName,
 			&customType, &customTypeName, &customStatus, &customStatusName, &customStatusColor, &customStatusState); err != nil {
 			return nil, err
@@ -451,6 +452,9 @@ func (s *Store) GetTask(ctx context.Context, gid string) (*TaskDetail, error) {
 		return nil, err
 	}
 	if d.Followers, err = s.TaskFollowers(ctx, gid); err != nil {
+		return nil, err
+	}
+	if d.AwaitingFields, err = awaitingFields(ctx, s.db, gid); err != nil {
 		return nil, err
 	}
 	if d.CustomFields, err = s.taskCustomFields(ctx, gid); err != nil {

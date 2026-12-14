@@ -228,6 +228,9 @@ func (m *Model) cardLine(t *readmodel.TaskSummary, w int, today string, selected
 	if t.Pending && !t.Place.IsDesk() { // (never on the local-only: ⌂ is never sent)
 		name += " " + markPending
 	}
+	if t.AwaitingApproval {
+		name += " " + markAwaiting
+	}
 	sending := t.SendingTo != "" // a local-only task being sent (desk.go): dim, ⇡
 	if sending {
 		check = markSending

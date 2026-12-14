@@ -16,6 +16,7 @@ import (
 
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/audit"
+	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/settings"
 )
 
@@ -55,6 +56,12 @@ func readAuditLines(t *testing.T, path string) []map[string]any {
 
 func asTUI(ctx context.Context) context.Context {
 	return audit.WithWho(ctx, audit.Who{By: "tui"})
+}
+
+// asAgent is who (an agent's entry point: MCP, the CLI) whose call decided approval Off,
+// as the entry points do for each call (Issue #246).
+func asAgent(ctx context.Context, who audit.Who) context.Context {
+	return approval.WithDecision(audit.WithWho(ctx, who), approval.Off())
 }
 
 func change(t *testing.T, line map[string]any, field string) map[string]any {
@@ -264,7 +271,10 @@ func TestOnlyDropQueuedDeletesFromTheOutbox(t *testing.T) {
 		"dropQueuedOp": true, // dropQueued's own
 		// the push's completions (their lines are the push's wrapper's, stage 3)
 		"CompleteOp": true, "completeOp": true, "CompleteCreate": true, "CompleteBriefOp": true,
-		"completeGitHubFieldTx": true, "completeGitHubSendTx": true,
+		"completeGitHubFieldTx": true, "completeGitHubSendTx": true, "finishSentTx": true,
+		// the entries of an approval already sent (their result lines were written when
+		// they were sent, #246): removed when the approval is done or thrown away
+		"SettleApprovals": true, "DiscardApproval": true,
 		// reset (its lines are app's, stage 3)
 		"ResetUpTo": true, "discardGitHubOpsTx": true,
 	}

@@ -12,6 +12,25 @@ import (
 	"github.com/amasok/asagao/internal/github/model"
 )
 
+// Any 429 is a limit to wait for, whatever its text (Issue #246: an approved entry is not
+// failed by it); a 403 only when it says so.
+func TestSecondaryLimitOf429(t *testing.T) {
+	for _, tc := range []struct {
+		err  APIError
+		want bool
+	}{
+		{APIError{Status: http.StatusTooManyRequests, Message: "try later"}, true},
+		{APIError{Status: http.StatusTooManyRequests, Message: "You have exceeded a secondary rate limit"}, true},
+		{APIError{Status: http.StatusForbidden, Message: "You have exceeded a secondary rate limit"}, true},
+		{APIError{Status: http.StatusForbidden, Message: "Resource not accessible"}, false},
+		{APIError{Status: http.StatusOK, Message: "secondary rate limit"}, false},
+	} {
+		if got := tc.err.SecondaryLimit(); got != tc.want {
+			t.Errorf("%d %q: %v, want %v", tc.err.Status, tc.err.Message, got, tc.want)
+		}
+	}
+}
+
 // A request GitHub answered with errors and no data, or with a 4xx, was refused (sending it
 // again gets the same answer); a 5xx or an answer cut off was not (it may have been done).
 func TestSetFieldsAnsweredRefusal(t *testing.T) {

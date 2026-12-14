@@ -153,6 +153,10 @@ type SendCommentToAsanaOutput struct {
 	Note    string                  `json:"note,omitempty"`
 	DryRun  *app.CommentSendPreview `json:"dry_run,omitempty"`
 	Confirm string                  `json:"confirm,omitempty"`
+	// AwaitingApproval, ApprovalID, Fingerprint: as WriteOutput's (Issue #246).
+	AwaitingApproval bool   `json:"awaiting_approval,omitempty"`
+	ApprovalID       string `json:"approval_id,omitempty"`
+	Fingerprint      string `json:"fingerprint,omitempty"`
 }
 
 type AddLocalCommentInput struct {
@@ -396,6 +400,11 @@ type WriteOutput struct {
 	// #191): nothing was written.
 	CommentDryRun *app.CommentPlan `json:"comment_dry_run,omitempty"`
 	Confirm       string           `json:"confirm,omitempty"`
+	// AwaitingApproval, ApprovalID and Fingerprint (its first 12 digits) say that the
+	// call's writes wait for the user's approval in the TUI (Issue #246): nothing was sent.
+	AwaitingApproval bool   `json:"awaiting_approval,omitempty"`
+	ApprovalID       string `json:"approval_id,omitempty"`
+	Fingerprint      string `json:"fingerprint,omitempty"`
 }
 
 type UsersOutput struct {

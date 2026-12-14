@@ -41,7 +41,12 @@ func (m *Model) setStart(t readmodel.TaskSummary, start string) tea.Cmd {
 func (m *Model) startStartPrompt(t readmodel.TaskSummary) tea.Cmd {
 	m.openPrompt(promptStart)
 	m.prompt.dueTask, m.prompt.bulkDue = t, nil
-	m.prompt.input.SetValue(m.detailStartOn(t.GID))
+	start := m.detailStartOn(t.GID)
+	if f, ok := m.awaitingField(t.GID, "start_on"); ok { // Asana's value, not the agent's (approval.go)
+		start, _ = f.Base.(string)
+		m.prompt.notice = tApvEditNotice.F(m.lang, shortID(f.ApprovalID))
+	}
+	m.prompt.input.SetValue(start)
 	m.prompt.input.CursorEnd()
 	return m.prompt.input.Focus()
 }

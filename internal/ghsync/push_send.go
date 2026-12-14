@@ -86,6 +86,12 @@ func (s *sender) serverNow() time.Time {
 
 // sendOne sends one entry of a send (a create, or an add to the project).
 func (s *sender) sendOne(ctx context.Context, op outbox.Op) (stop bool, err error) {
+	if op.ApprovalID != "" { // an approval's create: checked as approved (it has no before)
+		ok, err := s.checkApproved(ctx, op)
+		if err != nil || !ok {
+			return err != nil, err
+		}
+	}
 	if op.Kind == outbox.KindGitHubAddToProject {
 		return s.addToProject(ctx, op)
 	}
@@ -94,7 +100,7 @@ func (s *sender) sendOne(ctx context.Context, op outbox.Op) (stop bool, err erro
 		return false, nil // a newer version's: left as it is
 	}
 	if why, ok := s.failedProj[nodeID(p.Project)]; ok {
-		if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, why); err != nil {
+		if err := s.failOp(ctx, op, why); err != nil {
 			return true, err
 		}
 		s.res.Failed++
@@ -161,6 +167,9 @@ func (s *sender) made(ctx context.Context, op outbox.Op, made ghmodel.Made) (sto
 	if err := s.p.st.GitHubCreateMade(ctx, op.ID, made, s.now()); err != nil {
 		return true, err
 	}
+	if op.ApprovalID != "" {
+		s.approvedSent(op, outbox.GitHubSetField{})
+	}
 	if op.Kind != outbox.KindGitHubCreateIssue {
 		s.res.Sent++
 		return false, nil
@@ -170,7 +179,10 @@ func (s *sender) made(ctx context.Context, op outbox.Op, made ghmodel.Made) (sto
 		return true, err
 	}
 	for _, next := range ops {
-		if next.ID == op.ID {
+		// the same entry, now adding the issue to the project; for an approval's, a new
+		// entry of no approval on the same placeholder (store.GitHubCreateMade)
+		if next.ID == op.ID || (op.ApprovalID != "" && next.ApprovalID == "" &&
+			next.Kind == outbox.KindGitHubAddToProject && next.TaskGID == op.TaskGID) {
 			return s.addToProject(ctx, next)
 		}
 	}
@@ -185,7 +197,7 @@ func (s *sender) addToProject(ctx context.Context, op outbox.Op) (stop bool, err
 		return false, nil
 	}
 	if why, ok := s.failedProj[nodeID(p.Project)]; ok {
-		if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, why); err != nil {
+		if err := s.failOp(ctx, op, why); err != nil {
 			return true, err
 		}
 		s.res.Failed++
@@ -359,7 +371,7 @@ func (s *sender) repoID(ctx context.Context, op outbox.Op, repo string) (id stri
 					msg = kept(tSAML)
 				}
 			}
-			if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, msg); err != nil {
+			if err := s.failOp(ctx, op, msg); err != nil {
 				return "", true, err
 			}
 			s.res.Failed++
@@ -368,7 +380,7 @@ func (s *sender) repoID(ctx context.Context, op outbox.Op, repo string) (id stri
 		return "", true, nil // not answered: the next send asks again
 	}
 	if !r.IssuesEnabled {
-		if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, kept(tNoIssues, repo)); err != nil {
+		if err := s.failOp(ctx, op, kept(tNoIssues, repo)); err != nil {
 			return "", true, err
 		}
 		s.res.Failed++
@@ -417,7 +429,7 @@ func (s *sender) sendFailed(ctx context.Context, op outbox.Op, project string, e
 			if strings.Contains(strings.ToLower(err.Error()), "saml") {
 				why = kept(tSAML)
 			}
-			if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, why); err != nil {
+			if err := s.failOp(ctx, op, why); err != nil {
 				return true, err
 			}
 		case "NOT_FOUND":
@@ -426,7 +438,7 @@ func (s *sender) sendFailed(ctx context.Context, op outbox.Op, project string, e
 			}
 			fallthrough
 		default:
-			if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, kept(tRefusedBy, gitHubMessage(err))); err != nil {
+			if err := s.failOp(ctx, op, kept(tRefusedBy, gitHubMessage(err))); err != nil {
 				return true, err
 			}
 		}
