@@ -36,9 +36,21 @@
 - **WHEN** TUI で期日を変えて送る前に、`required` の MCP が同じタスクの名前を変える
 - **THEN** outbox は 2 行に分かれ、push は TUI の行だけを送る
 
-#### Scenario: 承認の行を outbox の道具で送らせない
-- **WHEN** 承認待ちの行に `resolve_outbox` の `retry` か `keep_local` を呼ぶ
-- **THEN** 断り、行は承認待ちのまま
+#### Scenario: outbox の道具で送らせない
+- **WHEN** `required` で、承認待ちの行か人の未送信の行に `resolve_outbox` の `retry`・`keep_local`・`discard` を呼ぶ
+- **THEN** 断り、行は変わらない
+
+#### Scenario: 人の未送信の行を打ち消さない
+- **WHEN** TUI でタグ T を足して送る前に、`required` の MCP の `update_task` で `remove_tags: [T]` を渡す
+- **THEN** 人の `add_tag` の行は残り、`remove_tag` の行が承認待ちに積まれる
+
+#### Scenario: 人が作った未送信のものを消さない
+- **WHEN** TUI で作って送っていないタスクかコメントを、`required` の MCP の `delete_task`・`delete_comment` で消そうとする
+- **THEN** 断り、人の作成の行は残る
+
+#### Scenario: 呼び出しの途中の承認は承認できない
+- **WHEN** 1 回の呼び出しが 2 つのトランザクションで積む途中で、TUI がその承認を承認しようとする
+- **THEN** 封をしていない承認は一覧の承認の対象に出ず、呼び出しが終わってから承認できる
 
 #### Scenario: 直に書く道
 - **WHEN** `required` で `asagao api -X PUT /tasks/1 -f name=x` を実行するか、MCP の `create_project` で Asana にプロジェクトを作る
@@ -66,7 +78,7 @@
 
 ### Requirement: 送る直前に確かめ、送った後に読み直す
 承認の行を送る直前に、asagao は署名・承認の写しと今の行・承認のすべての行から作り直した指紋・取り消しの一覧・Asana の今の値 (承認した before と同じか) を確かめ、1 つでも合わなければ送らずに承認を `held` (理由つき) にする (MUST)。送った後に読み直して after と比べ、違えば `done` に `mismatch: true` と読み直した値を付け、再送しない。`done`・`discarded` の承認の ID は鍵の隣の取り消しの一覧に書き、ストアの状態を書き戻しても送らない。
-根拠: 実装で書く (design.md 5 章・6 章)
+根拠: 実装で書く (design-send.md 1 章、design.md 6 章)
 
 #### Scenario: 署名の無い承認
 - **WHEN** ストアに直接、`approval_id` を持つ `pending` の行を、署名なしか違う鍵の署名で足して push する

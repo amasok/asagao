@@ -90,4 +90,4 @@ apv_z8w1c4d9…   保留       cli          12/14 10:11  ログインの不具�
 
 ## 5. 文書
 
-- docs/agents.md (サンドボックスに渡すときは `approval = "required"`、残るもの: design.md 7 章)・docs/mcp.md・docs/cli.md (`approval list|show`)・docs/tui.md (承認待ちの段)・docs/setup.md (`[write] approval`)。それぞれ docs/en/ も。
+- docs/agents.md (サンドボックスに渡すときは `approval = "required"`、残るもの: design-send.md 4 章)・docs/mcp.md・docs/cli.md (`approval list|show`)・docs/tui.md (承認待ちの段)・docs/setup.md (`[write] approval`)。それぞれ docs/en/ も。
