@@ -340,7 +340,7 @@ GitHub には、点数とは別に、書き込みの速さの上限（secondary 
 | 選んだ Status | Project の Status のフィールドの値 |
 
 - 送れるのは、設定 `projects` にあって同期していて、自分に変える権利のある Project だけです。Issue を作れるのは、設定 `repos` にあるリポジトリだけです（ほかのリポジトリを探すことはしません）。PR は作りません。
-- 使えるところ: TUI の `u`（`space ^`。[TUI](tui.md#上げる写す移すの確認)）、CLI の `task send <desk:…> --github-project <owner/番号> [--issue-repo <owner/name>] [--status <名前>]`（[CLI](cli.md#github-の-project)）、MCP の `send_to_github`（[MCP](mcp.md#send_to_github)）。
+- 使えるところ: TUI の `~`（`space ^`。[TUI](tui.md#上げる写す移すの確認)）、CLI の `task send <desk:…> --github-project <owner/番号> [--issue-repo <owner/name>] [--status <名前>]`（[CLI](cli.md#github-の-project)）、MCP の `send_to_github`（[MCP](mcp.md#send_to_github)）。
 - 送るとすぐ、手元のタスクは `⇡ … → ◇ owner/番号`（送っています）になり、Project のリストとボードに `⇡` 付きの仮の Item（`gh:new:…`）が出ます。送れたら手元から外れ、Project の Item（`gh:PVTI_…`）になります。オフラインなら次の同期で送ります。
 - 2 回送っても 1 つしか作りません。
 - 要る権限: Issue を作るには、そのリポジトリに Issue を作る権限（classic PAT は `repo`、非公開でなければ `public_repo`）も要ります。

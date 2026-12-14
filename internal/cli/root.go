@@ -72,6 +72,23 @@ func (a *app) decideLang(cfg settings.Config) {
 
 func NewRoot(w Wiring) *cobra.Command { return newRoot(&app{wiring: w}) }
 
+// alias is cmd (a fresh one, with flags of its own) under the root as name: the same as
+// "asagao <of>", with the same flags and arguments.
+func alias(name, of string, cmd *cobra.Command) *cobra.Command {
+	use := name
+	if _, rest, ok := strings.Cut(cmd.Use, " "); ok {
+		use += " " + rest
+	}
+	cmd.Use = use
+	cmd.Short = "Same as " + of + ": " + cmd.Short
+	return cmd
+}
+
+// rootHints are words that are not commands but are typed for one: the unknown command's
+// error suggests the command (Issue #232: list is not an alias, as it does not say what it
+// lists).
+var rootHints = map[string]string{"list": "task list"}
+
 // docsURL is where the documents are, at the end of every help.
 const docsURL = "https://github.com/amasok/asagao/tree/main/docs"
 
@@ -120,6 +137,8 @@ func newRoot(a *app) *cobra.Command {
 	root.AddCommand(a.contextCmd(), a.agentGuideCmd())
 	root.AddCommand(a.authCmd(), a.syncCmd(), a.taskCmd(), a.searchCmd(), a.projectCmd(), a.commentCmd(), a.timeCmd(), a.outboxCmd(), a.mcpCmd(), a.tagCmd(), a.sectionCmd(), a.imageViewCmd(), a.keysCmd(), a.resetCmd(), a.inboxCmd(), a.searchesCmd(), a.apiCmd(), a.goalCmd(), a.portfolioCmd(), a.templateCmd())
 	root.AddCommand(a.gitCmd(), a.hookCmd(), a.localCmd(), a.prCmd(), a.approvalCmd(), a.webCmd())
+	// The words typed first (Issue #232): tasks is task list, show is task show.
+	root.AddCommand(alias("tasks", "task list", a.taskListCmd()), alias("show", "task show", a.taskShowCmd()))
 	// A wrong flag says where the help is in the JSON of the error (design 4.3).
 	root.SetFlagErrorFunc(func(c *cobra.Command, err error) error {
 		a.decideErrorLang(c)

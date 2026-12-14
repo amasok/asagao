@@ -21,7 +21,7 @@ import (
 )
 
 // Sending local-only data to Asana and bringing Asana's into the desk, from the TUI
-// (design.md 4 章 "操作とキー"・"確認の出し方", tasks.md 6.3): u (space ^) sends a local
+// (design.md 4 章 "操作とキー"・"確認の出し方", tasks.md 6.3): ~ (space ^) sends a local
 // task (where to, then a confirmation) or copies / moves an Asana task to the desk (a
 // confirmation); in the sidebar it sends a local project (its team, then a confirmation).
 // Deleting a local task or project and putting back what was deleted ask first too. Every
@@ -319,7 +319,7 @@ func withField(field string, bulk func(*Model, []readmodel.TaskSummary) tea.Cmd)
 	}
 }
 
-// --- u / ^ ---
+// --- ~ / ^ ---
 
 // startDeskSend is send_to_asana: a local project in the sidebar, or a local task.
 func (m *Model) startDeskSend() tea.Cmd {

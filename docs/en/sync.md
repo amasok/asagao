@@ -92,7 +92,7 @@ Changes to the fields of an Item in a [GitHub Project](github.md#writing-changin
 - Before sending, asagao reads GitHub's current value; if the change has already arrived it is not sent, and if the same field was changed in GitHub, it becomes a conflict. If the Item was removed from the Project, the change is dropped and shown in "Changes dropped lately".
 - Even after a sync fetches GitHub's values, the queued values are shown. For 10 minutes after a change is sent, the display does not go back to the old value from before it was sent.
 - Resetting Asana (`asagao reset`, the TUI's `I`) does not touch GitHub changes. Logging out of GitHub, and switching to another account, move the GitHub changes not sent yet to "Changes dropped lately".
-- Sending a local-only task to GitHub (`u`, `task send --github-project`, `send_to_github`) also queues the creation of the draft or Issue and the Status and due date changes in the same outbox, and sends them the same way. When no answer came to a create request, asagao looks for it in GitHub by its marker before sending again, so it is not created twice ([GitHub's "When it is not known whether it was sent"](github.md#when-it-is-not-known-whether-it-was-sent)).
+- Sending a local-only task to GitHub (`~`, `task send --github-project`, `send_to_github`) also queues the creation of the draft or Issue and the Status and due date changes in the same outbox, and sends them the same way. When no answer came to a create request, asagao looks for it in GitHub by its marker before sending again, so it is not created twice ([GitHub's "When it is not known whether it was sent"](github.md#when-it-is-not-known-whether-it-was-sent)).
 
 ### When the plan or permissions do not allow sending
 

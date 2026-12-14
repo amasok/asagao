@@ -28,7 +28,7 @@ func (s *Server) addThreadWriteTools(srv *mcp.Server) {
 			"posted as the logged-in user with a line at the end saying an agent sent it (the user's [write] agent_comment_footer, " +
 			"else \"— sent by mcp:<you> from asagao\"; do not write it yourself). It notifies the task's members and cannot be taken back. " +
 			"Use it only when the user told you to send that very comment, or gave you a standing rule for it; otherwise write the draft " +
-			"in the thread and ask the user to send it (TUI: ; then u). Call it with dry_run first (it returns confirm), show the user " +
+			"in the thread and ask the user to send it (TUI: ; then ~). Call it with dry_run first (it returns confirm), show the user " +
 			"what would be sent, then call it with confirm. At most 10 sends an hour (3 to one task); refused when the user turned it off " +
 			"([local] agent_send = false). Sending it again returns the first send."}, s.sendCommentToAsana)
 }

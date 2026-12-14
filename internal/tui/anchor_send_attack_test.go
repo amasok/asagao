@@ -30,7 +30,7 @@ func commentHarnessWriter(t *testing.T, text string) (*harness, *deskWriter, str
 	h.selectTaskNamed("ソファを買う")
 	h.key(";")
 	h.key("G")
-	h.key("u")
+	h.key("~")
 	if h.m.picker == nil || h.m.picker.anchor == nil {
 		t.Fatalf("no confirmation: %q", h.m.status)
 	}

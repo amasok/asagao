@@ -243,6 +243,7 @@ type Model struct {
 	// overlay is the screen shown over the panes, one at a time (overlay.go)
 	overlay    overlayKind
 	menuPage   int // the page of the menu shown, when it is too high for the screen
+	helpPage   int // the page of the help shown, the same way (Issue #232)
 	outboxView outboxScreen
 	apv        approvalUI // the approvals of the agents' writes (approval.go)
 	wk         *webKeys   // the passkeys' screen over the outbox overlay (P, webkeys.go)
@@ -1039,7 +1040,16 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.closeOverlay(overlayMenu)
 		return m, m.runMenuKey(key)
 	case m.showing(overlayHelp):
-		m.closeOverlay(overlayHelp)
+		// The help turns its pages with the menu's keys; only esc, q and ? close it, so a
+		// key pressed to read on does not close it (Issue #232).
+		switch {
+		case slices.Contains(menuNext, key):
+			m.turnHelpPage(+1)
+		case slices.Contains(menuPrev, key):
+			m.turnHelpPage(-1)
+		case slices.Contains(helpClose, key):
+			m.closeOverlay(overlayHelp)
+		}
 		return m, nil
 	}
 
@@ -1050,7 +1060,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.menuPage = 0
 		return m, tea.Batch(m.loadPlan(), m.prefetchTemplates()) // recheck 402 marks (#68) and templates when opening the menu
 	case "?":
-		m.openOverlay(overlayHelp)
+		m.openHelp()
 		return m, nil
 	case "/":
 		m.search.active = true

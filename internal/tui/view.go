@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -400,7 +401,56 @@ func fitFooter(parts []string, w int) []string {
 	return parts
 }
 
+// renderHelp draws the page of the help shown: on a screen too small for all of it, the
+// help is in pages turned like the menu's (Issue #232), each starting with the note.
 func (m *Model) renderHelp(w, h int) string {
+	lines, p, n := m.currentHelpPage(w, h)
+	title := tHelpTitle.In(m.lang)
+	if n > 1 {
+		title = tHelpTitlePaged.F(m.lang, p+1, n)
+	}
+	return m.pane(title, lines, w, h, true)
+}
+
+// helpBodyHeight is the height of the body the help is drawn in (render's bodyH: the
+// footer is one line while the help is shown).
+func (m *Model) helpBodyHeight() int { return max(3, m.height-2) }
+
+// currentHelpPage returns the lines of the help page shown in a pane w×h, its number and
+// the count of pages.
+func (m *Model) currentHelpPage(w, h int) (lines []string, page, count int) {
+	pages := m.helpPages(w, h)
+	p := min(max(0, m.helpPage), len(pages)-1)
+	return pages[p], p, len(pages)
+}
+
+// helpPages splits the help into pages that fit a pane w×h (its border and title take 3
+// lines). Every page starts with the note (how to turn the pages and close the help); a
+// page does not start with a blank line.
+func (m *Model) helpPages(w, h int) [][]string {
+	head := []string{m.st.dim.Render(tHelpNote.In(m.lang)), ""}
+	body := m.helpLines(w)
+	per := max(1, h-3-len(head))
+	var pages [][]string
+	for len(body) > 0 {
+		for len(body) > 0 && body[0] == "" {
+			body = body[1:]
+		}
+		if len(body) == 0 {
+			break
+		}
+		k := min(per, len(body))
+		pages = append(pages, append(slices.Clone(head), body[:k]...))
+		body = body[k:]
+	}
+	if len(pages) == 0 {
+		pages = [][]string{head}
+	}
+	return pages
+}
+
+// helpLines is every line of the help below its note, laid out in columns w wide.
+func (m *Model) helpLines(w int) []string {
 	// block renders a titled list of (keys, label) rows with the key column aligned.
 	block := func(title string, rows [][2]string) []string {
 		kw := 0
@@ -435,9 +485,7 @@ func (m *Model) renderHelp(w, h int) string {
 			cols = append(cols, block(groupTitle(l, g), groups[g]))
 		}
 	}
-	lines := append([]string{m.st.dim.Render(tHelpNote.In(l)), ""},
-		layoutColumns(cols, w-4)...)
-	return m.pane(tHelpTitle.In(l), lines, w, h, true)
+	return layoutColumns(cols, w-4)
 }
 
 // helpMenuKey is a menu key as the help writes it: "^ (上向き)" for ^, which reads as Ctrl

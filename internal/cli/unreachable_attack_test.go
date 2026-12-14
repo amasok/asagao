@@ -40,12 +40,12 @@ func TestFormatDayAttack(t *testing.T) {
 func TestRootTypoAttack(t *testing.T) {
 	for _, lang := range []string{"en", "ja"} {
 		errorEnv(t, lang)
-		stdout, stderr, code := runSplit(t, testWiring(), "tasks", "--json")
+		stdout, stderr, code := runSplit(t, testWiring(), "projct", "--json")
 		if code != 1 || stdout != "" {
 			t.Fatalf("%s: code %d stdout %q", lang, code, stdout)
 		}
 		got := lastJSONLine(t, stderr)
-		if !strings.Contains(got.Error, "Did you mean this?\n\ttask") || got.Hint == "" || strings.Contains(got.Error, "Run 'asagao") {
+		if !strings.Contains(got.Error, "Did you mean this?\n\tproject") || got.Hint == "" || strings.Contains(got.Error, "Run 'asagao") {
 			t.Errorf("%s: %+v", lang, got)
 		}
 		if lang == "ja" && !i18n.HasJapanese(got.Hint) {

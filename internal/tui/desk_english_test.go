@@ -117,7 +117,7 @@ func TestTUIEnglishDeskScreens(t *testing.T) {
 		hs, _ := englishDesk(t, w, h)
 		hs.openDeskProject("Notes")
 		hs.selectTaskNamed("Fix steps")
-		hs.key("u")
+		hs.key("~")
 		checkPicker(t, "where to", hs)
 		hs.choose("Moving")
 		checkPicker(t, "section", hs)
@@ -145,7 +145,7 @@ func TestTUIEnglishDeskScreens(t *testing.T) {
 	t.Run("copy", func(t *testing.T) {
 		hs, _ := englishDesk(t, w, h)
 		hs.m.selectInList("t1")
-		hs.key("u")
+		hs.key("~")
 		checkPicker(t, "copy", hs)
 		checkScreen(t, "copy", hs.screen(), w)
 		// no local project for copies yet: the one it makes, named in the display language
@@ -170,7 +170,7 @@ func TestDeskCopyNamesTheStoredProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	hs.m.selectInList("t1")
-	hs.key("u")
+	hs.key("~")
 	if s := hs.pickerText(); !strings.Contains(s, markLocal+" "+name) || strings.Contains(s, "Work notes") {
 		t.Errorf("the confirmation does not name %q:\n%s", name, s)
 	}

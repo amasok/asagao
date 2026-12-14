@@ -25,7 +25,7 @@ func TestPlacedSendConfirm(t *testing.T) {
 	}
 	h.run(h.m.reloadShown())
 	h.m.selectInList(plan)
-	h.key("u")
+	h.key("~")
 	s := h.pickerText()
 	for _, want := range []string{"Asana に上げますか？", "「計測の手順を決める」→", "家具", "サブタスク 1 件も上げます",
 		"サブタスク 1 件の手元の値は送らず、メモに残します。", "上げる", "値も送る（サブタスクを「"} {
@@ -81,7 +81,7 @@ func TestPlacedSendPlaceGone(t *testing.T) {
 	if tk := h.m.selectedTask(); tk == nil || tk.GID != plan {
 		t.Fatalf("not selected: %+v", tk)
 	}
-	h.key("u")
+	h.key("~")
 	s := h.pickerText()
 	if !strings.Contains(s, "を上げる先") || !strings.Contains(s, "★ マイタスク") || strings.Contains(s, "エラー") {
 		t.Fatalf("where to:\n%s", s)
@@ -113,7 +113,7 @@ func TestAnchorSubtaskSendAndMove(t *testing.T) {
 			h.m.anchorView.cursor = i
 		}
 	}
-	h.key("u")
+	h.key("~")
 	if s := h.pickerText(); !strings.Contains(s, "「直す」→ 「ソファを買う」のサブタスク") {
 		t.Fatalf("the confirmation:\n%s", s)
 	}
