@@ -167,6 +167,12 @@ type row struct {
 	note      bool                    // header is an explanation, not a group (never collapsed)
 	empty     bool                    // header of a section with no tasks (shown so it can be changed)
 	color     string                  // header of an enum option: its Asana color (grouping.go)
+	// Two axes of grouping (#241, data.go nestedRows): level is 0 for a header of the first
+	// axis (or of one) and its tasks, 1 for a header of the second, 2 for a task under one
+	// (indented by 2 per level); parent: the header of a group of the first of two axes,
+	// where the cursor stops (to fold it).
+	level  int
+	parent bool
 	// act is a row of 手元の動き (desk.go), in the local project actProject (its name).
 	act        *readmodel.DeskActivity
 	actProject string
@@ -177,10 +183,14 @@ type row struct {
 }
 
 // selectable rows: tasks, notifications, activity, collapsed group headers (so they can be
-// expanded again) and empty sections (so they can be renamed, moved or deleted).
+// expanded again), empty sections (so they can be renamed, moved or deleted) and the
+// headers of the first of two axes (design 3.1).
 func (r row) selectable() bool {
-	return r.task != nil || r.notif != nil || r.act != nil || (r.anchor != nil && !r.anchorText) || r.collapsed || r.empty
+	return r.task != nil || r.notif != nil || r.act != nil || (r.anchor != nil && !r.anchorText) || r.collapsed || r.empty || r.parent
 }
+
+// indent is the space before a row of two axes of grouping: 2 per level.
+func (r row) indent() string { return strings.Repeat("  ", r.level) }
 
 // isHeader reports whether r is a group header (or a note).
 func (r row) isHeader() bool {
@@ -394,7 +404,7 @@ type (
 		err       error
 		scope     string
 		collapsed map[string]bool
-		grouping  grouping                               // what a project's rows are grouped by
+		grouping  groupings                              // what a project's rows are grouped by
 		dest      map[string]string                      // where the local-only tasks being sent go (desk.go)
 		pulls     map[string]pullreq.Badge               // the marks of the tasks' pull requests (pulls.go)
 		anchors   map[string]readmodel.DeskAnchorSummary // what hangs on Asana tasks (anchor.go)
@@ -498,7 +508,7 @@ func (m *Model) loadList() tea.Cmd {
 	return func() tea.Msg {
 		var rows []row
 		var err error
-		var g grouping
+		var g groupings
 		if saved != nil {
 			rows, err = savedRows(m.ctx, m.lang, st, *saved, query, filter, tag, field, now)
 		} else {
@@ -1379,11 +1389,31 @@ func (m *Model) selectInListNear(gid string, near int) {
 	}
 	if m.list.cursor < 0 && len(m.list.rows) > 0 {
 		near = clamp(near, 0, len(m.list.rows)-1)
-		if m.list.cursor = m.nextTaskRow(near, 1); m.list.cursor < 0 {
+		// with two axes, a task before the headers the cursor stops on (design 3.1)
+		if m.nestedRows() {
+			if m.list.cursor = m.nextItemRow(near, 1); m.list.cursor < 0 {
+				m.list.cursor = m.nextItemRow(near, -1)
+			}
+		}
+		if m.list.cursor < 0 {
+			m.list.cursor = m.nextTaskRow(near, 1)
+		}
+		if m.list.cursor < 0 {
 			m.list.cursor = m.nextTaskRow(near, -1)
 		}
 	}
 	m.ensureListVisible()
+}
+
+// nextItemRow is nextTaskRow skipping the headers: the first row at or after i in direction
+// dir that is a task (or another item), or -1.
+func (m *Model) nextItemRow(i, dir int) int {
+	for ; i >= 0 && i < len(m.list.rows); i += dir {
+		if r := m.list.rows[i]; r.selectable() && !r.isHeader() {
+			return i
+		}
+	}
+	return -1
 }
 
 func (m *Model) moveList(delta int) tea.Cmd {

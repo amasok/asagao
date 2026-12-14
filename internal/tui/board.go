@@ -44,7 +44,7 @@ func (m *Model) boardColumns() []boardColumn {
 		tasks = append(tasks, *r.task)
 		refs = append(refs, r.task)
 	}
-	groups, bucket := projectGroups(m.lang, m.currentScope(), m.list.grouping, tasks)
+	groups, bucket := projectGroups(m.lang, m.currentScope(), m.list.grouping.First(), tasks) // the board: the first axis only (design 4 章)
 	cols := make([]boardColumn, len(groups))
 	for i, g := range groups {
 		cols[i].taskGroup = g
@@ -116,7 +116,7 @@ func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
 		if t == nil {
 			return m, nil
 		}
-		if t.GitHub != nil && (m.list.grouping.Kind != app.GroupByGitHubField || !m.githubWritable()) { // the card stays: so does the cursor
+		if t.GitHub != nil && (m.list.grouping.First().Kind != app.GroupByGitHubField || !m.githubWritable()) { // the card stays: so does the cursor
 			m.status = tGitHubReadOnly.In(m.lang)
 			return m, nil
 		}
@@ -340,8 +340,9 @@ const (
 	// templates.go
 	pickTaskTemplate
 	pickProjectTemplate
-	pickStart   // a task's start date (startdate.go)
-	pickGroupBy // what a project's tasks are grouped by (grouping.go)
+	pickStart    // a task's start date (startdate.go)
+	pickGroupBy  // what a project's tasks are grouped by (grouping.go)
+	pickGroupBy2 // the second axis of it, inside the first (#241)
 	// bulkfields.go
 	pickEditFields     // フィールドを編集: the field to change
 	pickBulkField      // the value of an enum field for the marked tasks
@@ -411,6 +412,9 @@ type picker struct {
 	fields []readmodel.CustomFieldView
 	groups []taskGroup
 	detail *readmodel.TaskDetail
+	// groupBy: what the grouping chooser carries from its first step to its second
+	// (pickGroupBy, pickGroupBy2; grouping.go)
+	groupBy *groupByChoice
 	// tagged: the gids of the marked tasks that have each tag (pickBulkTag, …Action);
 	// tag: the tag chosen (pickBulkTagAction)
 	tagged map[string][]string
@@ -603,6 +607,8 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 		case pickSavedSearch:
 			return m, m.applySavedSearch(item.value)
 		case pickGroupBy:
+			return m, m.groupByFirstChosen(p, item)
+		case pickGroupBy2:
 			return m, m.setGroupBy(p.project, item)
 		case pickArchive:
 			return m, m.archive(item.value)
@@ -721,7 +727,7 @@ func (m *Model) moveCard(t readmodel.TaskSummary, g taskGroup) tea.Cmd {
 		return m.moveGitHubCard(t, g)
 	}
 	m.list.selectAfter = t.GID // the cursor follows the card to its new column
-	switch gr := m.list.grouping; gr.Kind {
+	switch gr := m.list.grouping.First(); gr.Kind {
 	case groupField:
 		f := groupFieldView(gr)
 		var value any

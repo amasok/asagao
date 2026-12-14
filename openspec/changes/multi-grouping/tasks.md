@@ -13,12 +13,12 @@
 
 ## 2a. TUI: 選び方と入れ子の表示
 
-- [ ] 2a.1 `internal/tui/grouping.go`: `resolveGrouping` を `Groupings` を返す形に (`StoredGroupings`)。`openGroupByPicker`・`showGroupByPicker` を 1 段目 → 2 段目の 2 回に (design.md 2 章。2 段目の一覧は新しい `pickGroupBy2`、`picker` に 1 段目の値を持たせる)、`setGroupBy` は 2 段目で記憶する。`internal/tui/board.go` の `pickGroupBy` の分岐に `pickGroupBy2`
-- [ ] 2a.2 `internal/tui/list.go`: `list.grouping` を `Groupings` に。`.Kind` を見る所 (`grouping.go` の `sectionsNotGroups`・`moveLabel`・`moveHint`・`moveOrRegroup`、`board.go`、`ghprojects.go`、`ghwrite.go`、`bulkedit.go` の初めのカーソルと印 (design.md 3.3、1 段目に付ける)) を `First()` に。`view.go` の状況の行は `gs.Nested() || gs.First().Kind != groupSection` のとき `Label` を出す (3.4)、ボードでは「(ボードは 1 段目だけ)」を足す
-- [ ] 2a.3 `internal/tui/data.go`: プロジェクトの行を `app.NestedGroups` で作る (2 段なら親と子の見出しの行)。`internal/tui/model.go` の `row` に `level int` (0 = 親か 1 段の見出し、1 = 子の見出し)、`selectable` で 2 段の親の見出しを止まる行に。カーソルの代わりの位置 (`selectInListNear`・`nextTaskRow`) はタスクの行を先にとる (3.1)。`grouping.go` の `headerText` と、リストとタイムライン (`timeline.go`) の見出しとタスクの字下げ。`view.go` の `ensureListVisible` まわりで、親の見出しが画面の外なら一番上に固定して出す (3.1)
-- [ ] 2a.4 `internal/tui/collapse.go`: `visibleRows` (親がたたまれていれば子ごと隠す)、`groupAt` (近い見出し)・親の見出しを探す関数、`toggleGroup`、`setAllGroups` の `_` の 2 回 (開いた親の下の子だけを数える、design.md 3.2)
-- [ ] 2a.5 文書: `docs/tui.md` (`|`・入れ子・`-`/`_`/`+`・ボード・タイムライン) と `docs/en/tui.md`。`text_keymap.go` の `tActGroupBy` の説明
-- [ ] 2a.6 テスト: 2 段の選び方 (2 段目の一覧に 1 段目が無い、「分けない」で 1 段、`esc` で変わらない)、記憶の読み直し、入れ子の行と字下げ、開いた直後のカーソルがタスク、`-` の位置ごと・`_` の 2 回 (1 段のときにたたんだ親が残っている場合も)・`+`、たたみのキーの記憶、ボードの列が 1 段目、状況の行 (`section,assignee` でも出る)、1 段のときの見た目が変わらないこと
+- [x] 2a.1 `internal/tui/grouping.go`: `resolveGrouping` を `Groupings` を返す形に (`StoredGroupings`)。`openGroupByPicker`・`showGroupByPicker` を 1 段目 → 2 段目の 2 回に (design.md 2 章。2 段目の一覧は新しい `pickGroupBy2`、`picker` に 1 段目の値を持たせる)、`setGroupBy` は 2 段目で記憶する。`internal/tui/board.go` の `pickGroupBy` の分岐に `pickGroupBy2`
+- [x] 2a.2 `internal/tui/list.go`: `list.grouping` を `Groupings` に。`.Kind` を見る所 (`grouping.go` の `sectionsNotGroups`・`moveLabel`・`moveHint`・`moveOrRegroup`、`board.go`、`ghprojects.go`、`ghwrite.go`、`bulkedit.go` の初めのカーソルと印 (design.md 3.3、1 段目に付ける)) を `First()` に。`view.go` の状況の行は `gs.Nested() || gs.First().Kind != groupSection` のとき `Label` を出す (3.4)、ボードでは「(ボードは 1 段目だけ)」を足す
+- [x] 2a.3 `internal/tui/data.go`: プロジェクトの行を `app.NestedGroups` で作る (2 段なら親と子の見出しの行)。`internal/tui/model.go` の `row` に `level int` (0 = 親か 1 段の見出し、1 = 子の見出し)、`selectable` で 2 段の親の見出しを止まる行に。カーソルの代わりの位置 (`selectInListNear`・`nextTaskRow`) はタスクの行を先にとる (3.1)。`grouping.go` の `headerText` と、リストとタイムライン (`timeline.go`) の見出しとタスクの字下げ。`view.go` の `ensureListVisible` まわりで、親の見出しが画面の外なら一番上に固定して出す (3.1)
+- [x] 2a.4 `internal/tui/collapse.go`: `visibleRows` (親がたたまれていれば子ごと隠す)、`groupAt` (近い見出し)・親の見出しを探す関数、`toggleGroup`、`setAllGroups` の `_` の 2 回 (開いた親の下の子だけを数える、design.md 3.2)
+- [x] 2a.5 文書: `docs/tui.md` (`|`・入れ子・`-`/`_`/`+`・ボード・タイムライン) と `docs/en/tui.md`。`text_keymap.go` の `tActGroupBy` の説明
+- [x] 2a.6 テスト: 2 段の選び方 (2 段目の一覧に 1 段目が無い、「分けない」で 1 段、`esc` で変わらない)、記憶の読み直し、入れ子の行と字下げ、開いた直後のカーソルがタスク、`-` の位置ごと・`_` の 2 回 (1 段のときにたたんだ親が残っている場合も)・`+`、たたみのキーの記憶、ボードの列が 1 段目、状況の行 (`section,assignee` でも出る)、1 段のときの見た目が変わらないこと
 
 ## 2b. TUI: 値を変える・印・セクションの操作
 

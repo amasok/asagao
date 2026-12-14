@@ -240,9 +240,13 @@ var (
 
 // Grouping (grouping.go).
 var (
-	tGroupOpenProject  = i18n.New("グループ分けはプロジェクトを開いて選んでください", "Open a project to choose its grouping")
-	tGroupSearching    = i18n.New("検索中はグループ分けを選べません（esc で検索を解除）", "No grouping while searching (esc clears the search)")
-	tGroupByTitle      = i18n.New("グループ分けの基準（リストとボード）", "Group by (list and board)")
+	tGroupOpenProject = i18n.New("グループ分けはプロジェクトを開いて選んでください", "Open a project to choose its grouping")
+	tGroupSearching   = i18n.New("検索中はグループ分けを選べません（esc で検索を解除）", "No grouping while searching (esc clears the search)")
+	tGroupByTitle     = i18n.New("グループ分けの基準（リストとボード）", "Group by (list and board)")
+	// the two steps of an Asana project's chooser (#241)
+	tGroupByTitle1     = i18n.New("グループ分け（1 段目）", "Group by (first level)")
+	tGroupByTitle2     = i18n.New("グループ分け（2 段目: %s の中を）", "Group by (second level: inside %s)")
+	tGroupNoSecond     = i18n.New("分けない", "No second level")
 	tGroupField        = i18n.New("フィールド: %s", "Field: %s")
 	tGroupSection      = i18n.New("セクション", "Section")
 	tGroupAssignee     = i18n.New("担当者", "Assignee")

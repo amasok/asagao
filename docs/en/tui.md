@@ -230,8 +230,8 @@ The letters of the `space` menu are all taken, so send and copy use the symbol `
 | `/` | Open a saved search ([Saved searches](features.md#saved-searches); move in the sidebar or choose "(clear)" to go back) | |
 | `g` | Search Asana too (after entering words with `/`; [Finding tasks the cache lacks](sync.md#finding-tasks-the-cache-lacks)) | |
 | `v` / `z` | Switch the view (list → board → timeline → calendar) / detail full screen | `v` / `z` |
-| `\|` | What to group by (section, a single-select custom field, assignee; remembered per project; local projects by section only) | `\|` |
-| `-` / `_` / `+` | Collapse or open this section / collapse all / open all (`=` works for `+` too) | The same |
+| `\|` | What to group by (section, a single-select custom field, assignee; up to two levels ([Two levels of grouping](#two-levels-of-grouping)); remembered per project; local projects by section only) | `\|` |
+| `-` / `_` / `+` | Collapse or open this section / collapse all (with two levels, the second, then the first) / open all (`=` works for `+` too) | The same |
 | `b` / `<` / `>` | Hide the project list / narrow the detail / widen it | The same |
 | `V` / `*` | Mark or unmark / mark or unmark all tasks shown ([Bulk actions](#bulk-actions)) | The same |
 | `&` | Mark / unmark all visible tasks in the section (group) under the cursor | `ctrl+v` |
@@ -330,7 +330,7 @@ In the task list (and the timeline), you can apply the same action to several ta
 - The current value is shown to the right of each field. If the marked tasks all have the same value, "all <value>"; if they differ, "mixed".
 - Multi select **replaces** the values with the chosen ones (not add or remove; other values are removed). Choose options with `enter` / `space`, and decide with "→ Replace with the values chosen". "(clear)" removes them all.
 - The start date is not shown when the plan does not have it. It cannot be set on tasks without a due date, so those are counted with the reason.
-- When grouped with `\|`, the cursor starts on the field you are grouping by.
+- When grouped with `\|`, the cursor starts on the field you are grouping by (with two levels, the first level's).
 - In My Tasks and the like, when the marked tasks are not all in one project, sections and custom fields cannot be chosen (the reason is shown). Open the project first.
 - Bulk edits do not create new tags or options (they can be created with `space t` on one task, or in the detail screen).
 - Without marks, the one task under the cursor is changed at once, chosen the same way as in the detail screen (without asking).
@@ -363,6 +363,25 @@ Pressing `v` once in a project shows a board with sections as columns.
 Local tasks placed in an Asana project line up after the Asana tasks in each section, with `⌂` at the start of the row (on the board, at the start of the card). Moving them to another section with `H` / `L` or `m` keeps them local ("Moved the local task to "Paperwork" (not sent to Asana)"). When a section is removed or can no longer be seen in Asana, only those tasks appear under the heading / in the column "⌂ Section not found (was: name)" at the end. Tasks cannot be moved into that column (they can be moved from it to another column).
 
 When you change what to group by with `|`, the list headings and the board columns become the values of a single-select custom field, or assignees (tasks without a value go in "Not set" at the end). Meanwhile `H` / `L` change that value or assignee, and the section actions (`E`, `n`, `K`, `J`, `H`) cannot be used.
+
+#### Two levels of grouping
+
+In an Asana project, `|` can choose up to two levels (assignee → priority, section → assignee, a field → another field, and so on).
+
+- `enter` in the `|` list (the first level) shows the list of the second ("Group by (second level: inside Assignee)"). "No second level" at the top keeps one level; another one makes two. What the first level groups by is not offered. `enter` there remembers the choice; `esc` leaves it as it was. Local projects and GitHub Projects have one level only.
+- The list puts the second level's headings under each heading of the first, indented by 2, and their tasks indented by 2 more. The second level is made from the tasks of that first-level group only; combinations without tasks are not shown. A first-level heading counts all the tasks under it.
+- The cursor stops on first-level headings. When a project is opened the cursor is on the first task. When you scroll down past a first-level heading, it stays on the top line.
+- The status line shows "[Group: Assignee › Priority]" (even when the first level is sections).
+
+| Key | Cursor on | What it does |
+|---|---|---|
+| `-` | A task | Collapses the second-level group of that task |
+| `-` | A collapsed second-level heading | Opens it |
+| `-` | A first-level heading | Collapses / opens it (when opened, the second level stays as it was) |
+| `_` | Anywhere | If an open second-level group is under an open first-level one, collapses every second-level group (a two-level outline); otherwise collapses every first-level group |
+| `+` | Anywhere | Opens everything |
+
+The board uses the first level only for its columns (the status line says "[Group: Assignee (board: first level only)]"). `H` / `L` change the first level's value. The timeline indents the headings as the list does.
 
 ### Timeline
 
