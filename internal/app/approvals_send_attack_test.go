@@ -846,6 +846,38 @@ func TestAttackSentEntryWrittenBackWhileApprovalSends(t *testing.T) {
 	}
 }
 
+// The cache now belongs to another Asana account than the one approved for: held, unsent.
+func TestAttackAnotherAccountIsHeld(t *testing.T) {
+	e := newAtk(t)
+	e.queueDue("2026-12-24")
+	e.approve()
+	if err := e.st.SetMeGID(context.Background(), "someone-else"); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = e.syncer.Push(context.Background())
+	if p, _, _ := e.counts(); p != 0 {
+		t.Fatal("sent for another account")
+	}
+	if s, _ := e.state(); s == approval.StateDone {
+		t.Fatalf("state = %s", s)
+	}
+}
+
+// A push without a key (not set up) sends no approval's entry.
+func TestAttackNoKeyNoSend(t *testing.T) {
+	e := newAtk(t)
+	e.queueDue("2026-12-24")
+	e.approve()
+	e.syncer.ApprovalKey = nil
+	_, _ = e.syncer.Push(context.Background())
+	if p, _, _ := e.counts(); p != 0 {
+		t.Fatal("sent without a key")
+	}
+	if s, r := e.state(); s != approval.StateHeld || r == "" {
+		t.Fatalf("state = %s (%s)", s, r)
+	}
+}
+
 // Two pushes at once (two processes) send an approved entry once.
 func TestAttackTwoPushesAtOnce(t *testing.T) {
 	e := newAtk(t)
