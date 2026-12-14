@@ -184,8 +184,10 @@ func raw(t *testing.T, dir, line string) string {
 		t.Fatal(err)
 	}
 	defer c.Close()
+	// The server may hang up before the line is written (another uid's connection is
+	// closed at once): that is no answer, as when nothing comes back.
 	if _, err := io.WriteString(c, line); err != nil {
-		t.Fatal(err)
+		return ""
 	}
 	b, _ := bufio.NewReader(c).ReadString('\n')
 	return b
