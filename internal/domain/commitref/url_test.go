@@ -24,14 +24,16 @@ func TestGIDFromURL(t *testing.T) {
 		}
 	}
 	projects := map[string]string{
-		"https://app.asana.com/0/1111":                        "1111",
-		"https://app.asana.com/0/1111/list":                   "1111",
-		"https://app.asana.com/0/1111/board":                  "1111",
-		"https://app.asana.com/0/1111/1111":                   "1111",
-		"https://app.asana.com/0/1111/2222/f":                 "1111",
-		"https://app.asana.com/1/9999/project/1111":           "1111",
-		"https://app.asana.com/1/9999/project/1111/list":      "1111",
-		"https://app.asana.com/1/9999/project/1111/board?x=1": "1111",
+		"https://app.asana.com/0/1111":                                       "1111",
+		"https://app.asana.com/0/1111/list":                                  "1111",
+		"https://app.asana.com/0/1111/board":                                 "1111",
+		"https://app.asana.com/0/1111/1111":                                  "1111",
+		"https://app.asana.com/0/1111/2222/f":                                "1111",
+		"https://app.asana.com/1/9999/project/1111":                          "1111",
+		"https://app.asana.com/1/9999/project/1111/list":                     "1111",
+		"https://app.asana.com/1/9999/project/1111/board?x=1":                "1111",
+		"https://app.asana.com/1/9999/project/1111/list/5555":                "1111", // the view's gid, as the browser shows it
+		"https://app.asana.com/1/9999/project/1111/overview/5555?focus=true": "1111",
 	}
 	for in, want := range projects {
 		if got, ok := ProjectGIDFromURL(in); !ok || got != want {
@@ -65,6 +67,15 @@ func TestGIDFromURL(t *testing.T) {
 		if got, ok := ProjectGIDFromURL(in); ok {
 			t.Errorf("ProjectGIDFromURL(%q) = %q", in, got)
 		}
+	}
+	// My Tasks' task URL names no project
+	for _, in := range []string{"https://app.asana.com/0/0/2222", "https://app.asana.com/0/0/2222/f", "https://app.asana.com/0/0"} {
+		if got, ok := ProjectGIDFromURL(in); ok {
+			t.Errorf("ProjectGIDFromURL(%q) = %q", in, got)
+		}
+	}
+	if got, ok := ProjectGIDFromURL("https://app.asana.com/1/9999/project/1111/list/5555/6666"); ok {
+		t.Errorf("more path after the view: %q", got)
 	}
 	// a task URL of the new form is not a project's
 	if got, ok := ProjectGIDFromURL("https://app.asana.com/1/9999/project/1111/task/2222"); ok {

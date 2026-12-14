@@ -69,8 +69,8 @@ func TestGetTaskSlim(t *testing.T) {
 
 	var out GetTaskOutput
 	mustCall(t, cs, "get_task", map[string]any{"gid": "s1", "offline": true, "include_activity": true}, &out)
-	if len(out.Activity) != MaxActivity || out.ActivityTotal != MaxActivity+5 {
-		t.Fatalf("activity %d of %d", len(out.Activity), out.ActivityTotal)
+	if len(out.Activity) != MaxActivity || activityTotal(out) != MaxActivity+5 {
+		t.Fatalf("activity %d of %d", len(out.Activity), activityTotal(out))
 	}
 	first, last := out.Activity[0], out.Activity[len(out.Activity)-1]
 	if first.Text != fmt.Sprintf("changed %02d", MaxActivity+4) || last.Text != "changed 05" ||
@@ -84,5 +84,29 @@ func TestGetTaskSlim(t *testing.T) {
 	}
 	if len(out.Comments) != 1 {
 		t.Errorf("comments %+v", out.Comments)
+	}
+}
+
+// activityTotal is o's activity_total (-1 when it is left out).
+func activityTotal(o GetTaskOutput) int {
+	if o.ActivityTotal == nil {
+		return -1
+	}
+	return *o.ActivityTotal
+}
+
+// include_activity on a task without history says so: activity [] and activity_total 0
+// (not left out as when it is not asked for).
+func TestGetTaskActivityNone(t *testing.T) {
+	cs := connect(t, &Server{App: wire.UseCases(seed(t))})
+	res := call(t, cs, "get_task", map[string]any{"gid": "t1", "offline": true, "include_activity": true}, nil)
+	b, _ := json.Marshal(res.StructuredContent)
+	if !strings.Contains(string(b), `"activity":[]`) || !strings.Contains(string(b), `"activity_total":0`) {
+		t.Errorf("no history: %s", b)
+	}
+	res = call(t, cs, "get_task", map[string]any{"gid": "t1", "offline": true}, nil)
+	b, _ = json.Marshal(res.StructuredContent)
+	if strings.Contains(string(b), `"activity`) {
+		t.Errorf("not asked: %s", b)
 	}
 }

@@ -44,6 +44,7 @@ func TestToolsTakeAsanaURLs(t *testing.T) {
 	for _, u := range []string{
 		"https://app.asana.com/0/1210000000000001/list",
 		"https://app.asana.com/1/1209999999999999/project/1210000000000001/board",
+		"https://app.asana.com/1/1209999999999999/project/1210000000000001/list/1210000000000009",
 	} {
 		var out TasksOutput
 		mustCall(t, cs, "list_tasks", map[string]any{"project": u, "assignee": "any"}, &out)
@@ -63,7 +64,7 @@ func TestAsanaURLArgsOnlyGIDArguments(t *testing.T) {
 	u := "https://app.asana.com/0/1210000000000001/1210000000000002"
 	p := &mcp.CallToolParamsRaw{Name: "update_task"}
 	p.Arguments, _ = json.Marshal(map[string]any{
-		"gid": u, "notes": u, "text": u, "name": u, "add_dependencies": []string{u, "123"},
+		"gid": u, "task_gid": u, "notes": u, "text": u, "name": u, "add_dependencies": []string{u, "123"},
 		"add_projects": []string{"https://app.asana.com/0/1210000000000003/list"}, "project": "新居", "completed": true,
 	})
 	asanaURLArgs(p)
@@ -71,7 +72,7 @@ func TestAsanaURLArgsOnlyGIDArguments(t *testing.T) {
 	if err := json.Unmarshal(p.Arguments, &got); err != nil {
 		t.Fatal(err)
 	}
-	if got["gid"] != "1210000000000002" || got["notes"] != u || got["text"] != u || got["name"] != u ||
+	if got["gid"] != "1210000000000002" || got["task_gid"] != "1210000000000002" || got["notes"] != u || got["text"] != u || got["name"] != u ||
 		got["project"] != "新居" || got["completed"] != true {
 		t.Errorf("args = %v", got)
 	}

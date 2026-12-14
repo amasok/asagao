@@ -90,12 +90,13 @@ func (s *Server) getTask(ctx context.Context, _ *mcp.CallToolRequest, in GetTask
 
 // activity is the history of Asana task t other than comments (get_task's
 // include_activity, Issue #239): the newest MaxActivity entries, newest first, and how
-// many there are. A local-only task or a GitHub item has none.
-func activity(t *TaskOutput) ([]ActivityOutput, int) {
+// many there are ([] and 0 when none). A local-only task or a GitHub item has no history:
+// both are left out.
+func activity(t *TaskOutput) ([]ActivityOutput, *int) {
 	if t == nil || t.TaskDetail == nil || t.Place != gid.PlaceAsana || t.GitHub != nil {
-		return nil, 0
+		return nil, nil
 	}
-	var all []ActivityOutput
+	all := []ActivityOutput{}
 	for _, st := range t.TaskDetail.Stories {
 		if st.Type == "comment" {
 			continue
@@ -114,5 +115,5 @@ func activity(t *TaskOutput) ([]ActivityOutput, int) {
 	if total > MaxActivity {
 		all = all[:MaxActivity]
 	}
-	return all, total
+	return all, &total
 }

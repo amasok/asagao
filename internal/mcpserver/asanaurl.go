@@ -12,7 +12,7 @@ import (
 // (Issue #239, app.TaskArg and app.ProjectArg). Only these: a text (a name, a description,
 // a comment) that is a URL is kept as it is. A string or a list of strings.
 var (
-	taskURLArgs = map[string]bool{"gid": true, "task": true, "parent": true, "insert_before": true, "insert_after": true,
+	taskURLArgs = map[string]bool{"gid": true, "task": true, "task_gid": true, "parent": true, "insert_before": true, "insert_after": true,
 		"add_dependencies": true, "remove_dependencies": true, "add_dependents": true, "remove_dependents": true}
 	projectURLArgs = map[string]bool{"project": true, "add_projects": true, "remove_projects": true}
 )

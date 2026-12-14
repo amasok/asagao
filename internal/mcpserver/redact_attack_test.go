@@ -116,9 +116,12 @@ func TestRedactAttackGetTaskFields(t *testing.T) {
 			t.Errorf("%q missing: %s", want, b)
 		}
 	}
+	if len(got.Activity) == 0 {
+		t.Errorf("no activity: %s", b)
+	}
 	for _, a := range got.Activity {
-		if a.Text != "" {
-			t.Errorf("activity text left: %+v", a)
+		if a.Text != "" || a.Author != readmodel.RoleWriter {
+			t.Errorf("activity not redacted: %+v", a)
 		}
 	}
 	// the redaction must not write through to the cache: the next call without redact has the names

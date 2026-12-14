@@ -114,6 +114,40 @@ func TestPlanProbeHidesWhatThePlanLacks(t *testing.T) {
 	}
 }
 
+// A 402 older than plan.RecheckAfter is asked again (not listed meanwhile): still refused,
+// they stay hidden.
+func TestPlanProbeRechecksAnOldRefusal(t *testing.T) {
+	st := seed(t)
+	ctx := context.Background()
+	old := time.Now().Add(-plan.RecheckAfter - time.Hour)
+	for _, f := range []string{plan.Goals, plan.Portfolios} {
+		if err := st.RecordPlanRefusal(ctx, f, "w1", old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f := &planAsana{}
+	got := listed(t, planServer(t, st, f))
+	for _, n := range goalToolNames {
+		if slices.Contains(got, n) {
+			t.Errorf("%s listed after an old refusal, still refused", n)
+		}
+	}
+	if !slices.Contains(f.asked(), "/goals") || !slices.Contains(f.asked(), "/portfolios") {
+		t.Errorf("not asked again: %v", f.asked())
+	}
+	// the plan changed meanwhile: listed
+	st2 := seed(t)
+	for _, f := range []string{plan.Goals, plan.Portfolios} {
+		if err := st2.RecordPlanRefusal(ctx, f, "w1", old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got = listed(t, planServer(t, st2, &planAsana{paid: true}))
+	if !slices.Contains(got, "list_goals") || !slices.Contains(got, "list_portfolios") {
+		t.Errorf("not listed once the plan offers them: %v", got)
+	}
+}
+
 // A plan with them lists them after asking once; the next start does not ask.
 func TestPlanProbeListsWhatThePlanOffers(t *testing.T) {
 	st := seed(t)

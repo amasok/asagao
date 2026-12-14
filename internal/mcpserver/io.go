@@ -121,9 +121,10 @@ type GetTaskOutput struct {
 	// Comments are the task's comments as Markdown, oldest first.
 	Comments []CommentOutput `json:"comments"`
 	// Activity is the task's history other than comments (include_activity only), newest
-	// first, at most MaxActivity of ActivityTotal.
-	Activity      []ActivityOutput `json:"activity,omitempty"`
-	ActivityTotal int              `json:"activity_total,omitempty"`
+	// first, at most MaxActivity of ActivityTotal. Asked for, they are written even when
+	// there is none ([] and 0); not asked for, they are left out.
+	Activity      []ActivityOutput `json:"activity,omitzero"`
+	ActivityTotal *int             `json:"activity_total,omitempty"`
 	// Note explains when the cache was used because Asana could not be reached, or that a
 	// local-only task was sent to Asana.
 	Note string `json:"note,omitempty"`

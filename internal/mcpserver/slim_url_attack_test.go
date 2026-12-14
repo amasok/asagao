@@ -135,8 +135,8 @@ func TestGetTaskActivityShape(t *testing.T) {
 	cs := connect(t, s)
 	var out GetTaskOutput
 	mustCall(t, cs, "get_task", map[string]any{"gid": g, "offline": true, "include_activity": true}, &out)
-	if out.ActivityTotal != 3 || len(out.Activity) != 3 {
-		t.Fatalf("activity %+v total %d", out.Activity, out.ActivityTotal)
+	if activityTotal(out) != 3 || len(out.Activity) != 3 {
+		t.Fatalf("activity %+v total %d", out.Activity, activityTotal(out))
 	}
 	var texts []string
 	for _, a := range out.Activity {
@@ -189,16 +189,16 @@ func TestGetTaskActivityBoundaries(t *testing.T) {
 		mustCall(t, cs, "get_task", map[string]any{"gid": g, "offline": true, "include_activity": true}, &out)
 		return out
 	}
-	if o := get("e30"); len(o.Activity) != MaxActivity || o.ActivityTotal != MaxActivity {
-		t.Errorf("e30: %d of %d", len(o.Activity), o.ActivityTotal)
+	if o := get("e30"); len(o.Activity) != MaxActivity || activityTotal(o) != MaxActivity {
+		t.Errorf("e30: %d of %d", len(o.Activity), activityTotal(o))
 	}
-	if o := get("e31"); len(o.Activity) != MaxActivity || o.ActivityTotal != MaxActivity+1 {
-		t.Errorf("e31: %d of %d", len(o.Activity), o.ActivityTotal)
+	if o := get("e31"); len(o.Activity) != MaxActivity || activityTotal(o) != MaxActivity+1 {
+		t.Errorf("e31: %d of %d", len(o.Activity), activityTotal(o))
 	}
-	if o := get("e0"); o.Activity != nil || o.ActivityTotal != 0 {
+	if o := get("e0"); len(o.Activity) != 0 || activityTotal(o) != 0 {
 		t.Errorf("e0: %+v", o)
 	}
-	if o := get("ec"); o.Activity != nil || len(o.Comments) != 5 {
+	if o := get("ec"); len(o.Activity) != 0 || activityTotal(o) != 0 || len(o.Comments) != 5 {
 		t.Errorf("only comments: activity %+v, comments %d", o.Activity, len(o.Comments))
 	}
 }
