@@ -32,7 +32,7 @@ const (
 	// issued before it stops (the list's reads are not counted).
 	IdleTimeout = 15 * time.Minute
 	// ChallengeTTL is how long a passkey's challenge may be answered.
-	ChallengeTTL = 2 * time.Minute
+	ChallengeTTL = app.WebChallengeTTL
 	// BeginReadTimeout is how long a begin reads its approvals again, in all.
 	BeginReadTimeout = 30 * time.Second
 	// VersionPoll is how often the store's version is looked at.
