@@ -56,19 +56,23 @@
 |---|---|
 | `\` | リストの詳細ペインを隠す / 出す (一覧が全幅になる) |
 
-- `keymap.go` `actions` の「表示」に足す: `{id: "hide_detail", key: "\\", shortcut: []string{"\\"}, group: groupView, label: tActHideDetail, ctx: ctxSidebar | ctxList | ctxDetail, ready: (*Model).detailPaneToggleable, run: func(m) { return m.layoutKey("\\") }}`。space メニューでも `\`。`[keys]` で変えられる (`hide_detail`)。
+- `keymap.go` `actions` の「表示」に足す: `{id: "hide_detail", key: "\\", shortcut: []string{"\\", "¥"}, group: groupView, label: tActHideDetail, ctx: ctxSidebar | ctxList | ctxDetail, ready: (*Model).detailPaneToggleable, run: func(m) { return m.layoutKey("\\") }}`。space メニューでも `\`。`[keys]` で変えられる (`hide_detail`)。
+- **日本語キーボード**: Mac の JIS 配列では ¥ キーが `¥` (U+00A5) を送り、`\` は option+¥ になる。そのため直接のキーに `¥` も足し、`runMenuKey` は `¥` を `\` として探す (space のあとの `¥` でも動く)。ヘルプ・文書の表記は `\` だけにし、文書に「JIS 配列では ¥ でも」と 1 行書く。
 - `ready` (`detailPaneToggleable`): リスト表示で横に詳細ペインが出る画面のときだけ。`!m.zoom && !m.narrow() && !m.boardActive() && !m.timelineActive() && !m.calendarActive()`。ボード・タイムライン・カレンダー・全画面の詳細・狭い端末では出さない (押しても何も起きない)。
-- `layout.go` `layoutKey` に `"\\"` を足す: `m.hideDetail = !m.hideDetail`。隠すときに `m.focus == paneDetail` なら `paneList` へ。`saveLayout` を返す。
+- 手元の動き・進み具合・見つからない の一覧にも横の詳細ペインがあるので、`deskActivityAction` (keymap.go) の通す操作 (`sidebar`・`wider`・`narrower`) に `hide_detail` を足す。
+- `layout.go` `layoutKey` に `"\\"` を足す: `m.hideDetail = !m.hideDetail`、`m.fixDetailFocus()` (3.2)。`saveLayout` を返す。
 
 ### 3.2 隠しているあいだ
 
-- `paneWidths`: 狭くなく、全画面でもなく、`m.hideDetail` なら `(side, m.width-side, 0)`。狭い端末・全画面のときは今のまま (隠す設定は効かない)。
-- `tab` / `shift+tab` (`model.go` `handleKey`): タイムラインと同じく、サイドバーと一覧だけを行き来する。サイドバーも隠していれば一覧のまま。
-- `l` / `→` (`subtasks.go` `expandOrOpen`): サブタスクが無い (または開いている) とき、横の詳細ペインへ移る代わりに `openDetail` (全画面) を開く。タイムラインの `l` と同じ。
+- **判定は 1 つの関数**: `layout.go` に `(m *Model) detailHidden() bool { return m.hideDetail && m.detailPaneToggleable() }`。`paneWidths`・ヘッダー・`tab`・`expandOrOpen`・`<` / `>` はどれもこれで決める。狭い端末・全画面・ボードなどでは偽なので、そこでの動きは今のまま。
+- `paneWidths`: `m.detailHidden()` なら `(side, m.width-side, 0)`。
+- `tab` / `shift+tab` (`model.go` `handleKey`): `m.detailHidden()` なら、タイムラインと同じく、サイドバーと一覧だけを行き来する。サイドバーも隠していれば一覧のまま。狭い端末では今のまま詳細へも行く。
+- `l` / `→` (`subtasks.go` `expandOrOpen`): `m.detailHidden()` で、サブタスクが無い (または開いている) とき、横の詳細ペインへ移る代わりに `openDetail` (全画面) を開く。タイムラインの `l` (timeline.go `handleTimelineKey`) とそろえる。
 - `enter`・`z` は今も全画面なので変わらない。全画面から `esc` で戻ると一覧 (今の `back` のまま)。
-- 詳細の読み込み (カーソルを動かしたときの `loadDetailSoon`) は今のまま続ける。全画面を開いたときにすぐ出るため。
-- `<` / `>` (`layoutKey`): 隠しているときに押すと、幅 (`detailRatio`) は変えずに詳細ペインを出す (`m.hideDetail = false`)。
-- ヘッダーの左 (`view.go` の `[ボード]` の隣) に `[詳細なし]` (`tHeadNoDetail`、英語 `[No detail]`) を出す。詳細が見えないことに気付けるように。出すのは `paneWidths` が詳細に 0 を返すリスト表示のときだけ。
+- **見えない詳細にフォーカスを残さない**: `(m *Model) fixDetailFocus()` は、`m.detailHidden() && m.focus == paneDetail` なら `m.focus = paneList` にする。呼ぶのは `layoutKey` (隠したとき)・`applyLayout` (起動時、覚えた値が届く前に詳細へ移っていた場合)・`tea.WindowSizeMsg` (model.go。狭い端末で詳細へ移ってから広げた場合)。
+- 詳細の読み込み (カーソルを動かしたときの `loadDetailSoon`) は今のまま続ける。全画面を開いたときにすぐ出るため。`layoutDetail` (view.go) は、詳細の幅が 0 のときは今の `syncDetailWidth` と同じく幅を変えない (1 文字幅での無駄な描き直しをしない)。
+- `<` / `>` (`layoutKey`): `m.detailHidden()` のときに押すと、幅 (`detailRatio`) は変えずに詳細ペインを出す (`m.hideDetail = false`)。ボード・タイムライン・カレンダー・全画面・狭い端末で押したときは今のまま幅だけを変え、隠す設定は変えない。
+- ヘッダーの左 (`view.go` の `[ボード]` の隣) に `[詳細なし]` (`tHeadNoDetail`、英語 `[No detail]`) を出す。詳細が見えないことに気付けるように。出すのは `m.detailHidden()` のときだけ。
 - 詳細ペインへ移るほかの道 (`calendar.go` の日のタスク・`board.go` の `z`) は、どれも `m.zoom = true` を一緒に立てるので変えない。
 
 ### 3.3 画面 (幅 120)
@@ -106,7 +110,8 @@
 ## 5. キーのぶつかり
 
 - `{` / `}` はタイムラインだけで使っている (`handleTimelineKey`、`ctxList` のタイムライン)。ボード (`ctxBoard`) では空いている。同じ「幅を変える」意味でそろえる。
-- `\` はどの画面の直接のキーにも、space メニューにも無い。
+- `\`・`¥` はどの画面の直接のキーにも、space メニューにも無い。利用者が前から `[keys]` で別の操作を `\` / `¥` に当てていると、`available()` の順で先に並ぶ方が動く。今の `KeyConflicts` の注意が出るので、それに任せる。
+- キーはぶつからないが、#244 も `board.go` の `handleBoardKey` の `switch`・`renderBoardColumns` (`boardRows()` に分ける)・`model.go` `handleKey`・`navHelp` の `ctxBoard`・docs/tui.md のボードの表を変える。取り込みでぶつかるので、後から入れる方が両方を残す。
 - 並行する #244 (`openspec/changes/vim-navigation/`) が使うキーは `ctrl+f` / `ctrl+b`・`ctrl+d` / `ctrl+u` (ボード・サイドバー・ピッカーにも)・ボードの `0` / `$`・リストの `(` / `)`。どれとも重ならない。#244 は `{` / `}` を使わない (同 design.md 1 章で「タイムラインの `{` `}`」として今あるキーに数えている)。
 - `[keys]` で `{`・`}` を別の操作に当てたときは、今のタイムラインと同じく `runShortcut` が先に動き、その操作が勝つ (`{` / `}` は移動・表示のキーとして `[keys]` の対象にしない)。`hide_detail` を `[keys]` で変えたときのぶつかりは、今の `KeyConflicts` の確かめに入る。
 - 押したときの文字列: Bubble Tea v2 の `msg.String()` は `{`・`}`・`\` をそのまま返す (`config.toml` では `hide_detail = "\\"`)。
@@ -117,7 +122,7 @@
 - space メニュー・ヘルプの「表示」に `\` (`tActHideDetail`「詳細ペインを隠す / 出す」、"Hide / show the detail pane")。登録で自動的に出る。
 - 文書 (docs/tui.md・docs/en/tui.md):
   - 「画面の構成」の詳細の行: 「`<` / `>` で幅を変える、`\` で隠す、`z` / `enter` で全画面」。
-  - 「表示」の表: `b` / `<` / `>` の行の下に `\` の行。
+  - 「表示」の表: `b` / `<` / `>` の行の下に `\` の行 (表のセルは `` `\` `` と書く。`\\` にしない)。JIS 配列では `¥` でも、と書き添える。
   - 「ボード」の表: `{` / `}` 列を狭く / 広く (幅は 16〜60、覚える)。
   - 「ヘッダー」の表: `[ボード]` の例に `[詳細なし]` を足す。
   - docs/tui.md のボードの表は #244 も書き換える。並行して同じ文書を変えないよう、文書は段 2 でまとめて書き、取り込みの順番はリーダーが決める。
@@ -128,6 +133,8 @@
 - 一覧のペインを全画面にするキー。`b` と `\` で同じになる。
 - CLI・MCP。TUI の画面の幅の話で、CLI・MCP には並べて見せる画面が無い。`asagao keys` の一覧には `hide_detail` が登録から自動で出る。
 - プロジェクトごとの記憶、タイムラインの 1 日の幅の記憶。
+- ボードの画面の下の行 (`footerHints`) への `{/}`。幅が足りないため、ヘルプ (`?`) と文書に載せるだけにする。
+- ボード・カレンダーで `tab` を押すと見えない詳細へ移ってしまう今の動き (model.go `handleKey`)。今からある問題で、この変更の範囲の外 (別の Issue にする)。
 
 ## 8. テスト
 
@@ -136,6 +143,8 @@
 - ボード: 幅 92 で既定は 3 列、`{` 2 回で 5 列、`}` 2 回で 2 列 (`renderBoardColumns` の列の題名の数)。端の段で押しても変わらない。`saveLayout` が `board_column` を書く。
 - 記憶: `applyLayout` に `board_column: 34`・`hide_detail: true` を渡すと戻る。段に無い値 (0・25・999) は既定 26。
 - 詳細を隠す: `\` で `paneWidths` の詳細が 0、一覧が `width - side`。もう一度で戻る。詳細にフォーカスがあるときに隠すと一覧へ。
-- 隠しているあいだ: `tab` が詳細へ行かない。`l` (サブタスクなし) で `m.zoom`。`<` / `>` で出る (`detailRatio` は変わらない)。ヘッダーに `[詳細なし]`。
-- 効かない場面: ボード・タイムライン・カレンダー・狭い端末・全画面では `\` が `available()` に無い。狭い端末では隠す設定があっても今の 1 ペイン。
-- ヘルプ: `navHelp` (ボード) に `{ / }`。文書と実装の照合 (`internal/cli/docs_test.go`) が通る。
+- 隠しているあいだ: `tab` が詳細へ行かない。`l` (サブタスクなし) で `m.zoom`。`<` / `>` で出る (`detailRatio` は変わらない)。ヘッダーに `[詳細なし]`。`¥` でも、space のあとの `¥` でも切り替わる。
+- フォーカス: 狭い端末で `l` で詳細へ移ってから広げる (`WindowSizeMsg`) と一覧にいる。詳細にいるときに `hide_detail: true` の `layoutLoadedMsg` が届くと一覧にいる。
+- 効かない場面: ボード・タイムライン・カレンダー・狭い端末・全画面では `\` が `available()` に無い。狭い端末では隠す設定があっても今の 1 ペインで、`[詳細なし]` も出ず、`tab`・`l` で詳細へ行ける。ボードで `>` を押しても隠したまま。
+- 手元の動きの一覧でも `\` が使える。
+- ヘルプ: `navHelp` (ボード) に `{ / }`。space メニューの表と `actions()` の照合 (`internal/tui/docs_test.go` `TestSpaceMenuInDocs`) が通る。
