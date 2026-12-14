@@ -273,7 +273,7 @@ func fieldOptionValue(f fieldFilter) string {
 }
 
 func parseFieldOption(value string) (fieldFilter, bool) {
-	parts := strings.Split(value, "\x00")
+	parts := strings.SplitN(value, "\x00", 3) // the value last: a NUL in it stays its own
 	if len(parts) != 3 {
 		return fieldFilter{}, false
 	}
