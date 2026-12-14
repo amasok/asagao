@@ -239,6 +239,9 @@ func alreadyAfter(op outbox.Op, now map[string]any) bool {
 	if len(after) == 0 {
 		return false
 	}
+	if _, html := op.Payload["html_notes"]; html {
+		return false // rich notes are not compared: not known to be there
+	}
 	for k, want := range after {
 		got, ok := now[k]
 		if !ok || !same(normalize(got), normalize(want)) {
