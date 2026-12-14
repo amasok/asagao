@@ -268,11 +268,8 @@ func (m *Model) renderHeader() string {
 	if l := m.savedSearchLabel(); l != "" {
 		left += "  " + m.st.headerFilter.Render(l)
 	}
-	if m.list.tagFilter != "" {
-		left += "  " + m.st.tag.Render("#"+m.list.tagFilter)
-	}
-	if m.list.fieldFilter.field != "" {
-		left += "  " + m.st.tag.Render(m.list.fieldFilter.label())
+	for _, b := range m.narrowing().badges(m.width) { // (none of the assignees on My Tasks)
+		left += "  " + m.st.tag.Render(b)
 	}
 	if m.boardActive() {
 		left += "  " + m.st.headerFilter.Render(tHeadBoard.In(l))
@@ -714,13 +711,22 @@ func (m *Model) emptyListLines() []string {
 		narrowed = true
 		say("saved_search", tEmptySaved)
 	}
-	if m.list.tagFilter != "" {
+	n := m.narrowing() // (no assignees on My Tasks)
+	if len(n.tags) > 0 {
 		narrowed = true
 		say("tag_filter", tEmptyTag)
 	}
-	if m.list.fieldFilter != (fieldFilter{}) {
+	if len(n.fields) > 0 {
 		narrowed = true
 		say("field_filter", tEmptyField)
+	}
+	if len(n.assignees) > 0 {
+		narrowed = true
+		say("assignee_filter", tEmptyAssignee)
+	}
+	// a Project of GitHub, a local project: their tasks have neither (design 6.3)
+	if sc := m.currentScope(); (len(n.tags) > 0 || len(n.assignees) > 0) && sc.kind == scopeProject && (sc.gh != nil || sc.local) && m.list.saved == nil && m.search.query == "" {
+		lines = append(lines, tEmptyNoTagsHere.In(m.lang))
 	}
 	switch m.list.filter {
 	case filterAll:

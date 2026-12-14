@@ -26,9 +26,9 @@
 
 ## 3. TUI
 
-- [ ] 3.1 tui (`list.go` `listState`): `tagFilter` → `tagFilters []string` と `tagsAll bool`、`fieldFilter` → `fieldFilters []fieldFilter`、`assigneeFilters` を足す。`model.go` の読み込み (`loadTasks`)・`data.go` `queryRows`・`searches.go` `savedRows`・`calendar.go` に渡す (design.md 6.3)
-- [ ] 3.2 tui (`board.go` `showTagPicker`・`handlePickerKey` の `pickTag`、`fields.go` `showFieldFilterPicker`・`applyFieldFilter`): 複数選択にして開いたまま読み直す、「絞り込みを外す」、タグの一致の切り替え、付いているものを上に (design.md 6.1)
-- [ ] 3.3 tui: 担当者で絞るピッカー (新しい `pickAssigneeFilter`、`keymap.go` に `assignee_filter` の項目、中身は `ListUsers`)。マイタスクでは開かない (design.md 6.1)
-- [ ] 3.4 tui (`view.go` のヘッダーと空のときの説明、`sectiontags.go` のタグを消したとき (gid で比べる)、`board.go` `showTagPicker` の値を gid に、`searches.go` `applySavedSearch`・`savedRows` の置き換え): design.md 6.2・6.3
-- [ ] 3.5 テスト (design.md 9 章の TUI)
+- [x] 3.1 tui (`list.go` `listState`): `tagFilter` → `tagFilters []string` と `tagsAll bool`、`fieldFilter` → `fieldFilters []fieldFilter`、`assigneeFilters` を足す。`model.go` の読み込み (`loadTasks`)・`data.go` `queryRows`・`searches.go` `savedRows`・`calendar.go` に渡す (design.md 6.3)
+- [x] 3.2 tui (`board.go` `showTagPicker`・`handlePickerKey` の `pickTag`、`fields.go` `showFieldFilterPicker`・`applyFieldFilter`): 複数選択にして開いたまま読み直す、「絞り込みを外す」、タグの一致の切り替え、付いているものを上に (design.md 6.1)
+- [x] 3.3 tui: 担当者で絞るピッカー (新しい `pickAssigneeFilter`、`keymap.go` に `assignee_filter` の項目、中身は `ListUsers`)。マイタスクでは開かない (design.md 6.1)
+- [x] 3.4 tui (`view.go` のヘッダーと空のときの説明、`sectiontags.go` のタグを消したとき (gid で比べる)、`board.go` `showTagPicker` の値を gid に、`searches.go` `applySavedSearch`・`savedRows` の置き換え): design.md 6.2・6.3
+- [x] 3.5 テスト (design.md 9 章の TUI)
 - [ ] 3.6 docs/tui.md と docs/en/tui.md (design.md 10 章)

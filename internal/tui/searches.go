@@ -86,16 +86,20 @@ func (m *Model) applySavedSearch(name string) tea.Cmd {
 		return nil
 	}
 	m.list.saved = &x
-	m.list.filter, m.list.tagFilter, m.list.fieldFilter = filterOpen, "", fieldFilter{}
+	m.list.filter = filterOpen
+	m.clearNarrowing()
 	m.search.query = ""
 	m.search.input.SetValue("")
 	return m.loadTasks()
 }
 
 // savedRows loads what the saved search finds, with the list's own narrowings on top: the
-// filter (other than 未完了, which leaves the search's completion as it is), the tag, the
-// field and the search words (which replace the search's).
-func savedRows(ctx context.Context, l i18n.Lang, st *app.UseCases, x readmodel.SavedSearch, query string, filter filterMode, tag string, field fieldFilter, now time.Time) ([]row, error) {
+// filter (other than 未完了, which leaves the search's completion as it is), the tags, the
+// fields, the assignees and the search words. Each kind chosen replaces the search's of
+// that kind whole: any tag its tags (and tag_match), any field value all its fields (not
+// field by field: the list keeps fields by gid, the search by name, so the same field
+// could be ANDed with itself), any person its assignees (design 6.3).
+func savedRows(ctx context.Context, l i18n.Lang, st *app.UseCases, x readmodel.SavedSearch, query string, filter filterMode, n narrowing, now time.Time) ([]row, error) {
 	f, err := st.Query().SavedSearchFilter(ctx, x.Name, x.Spec(), now)
 	if err != nil {
 		return nil, err
@@ -103,12 +107,7 @@ func savedRows(ctx context.Context, l i18n.Lang, st *app.UseCases, x readmodel.S
 	if query != "" {
 		f.Query = query
 	}
-	if tag != "" { // (the list's tag replaces the search's)
-		f.Tags, f.TagsAll = tagFilters(tag), false
-	}
-	if field.field != "" {
-		f.Fields = field.matches()
-	}
+	n.apply(&f)
 	switch filter {
 	case filterDueWeek:
 		f.DueBefore = now.AddDate(0, 0, 7).Format(time.DateOnly)

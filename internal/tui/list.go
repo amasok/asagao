@@ -30,8 +30,11 @@ type listState struct {
 	anchors map[string]readmodel.DeskAnchorSummary
 
 	// what narrows the list
-	filter      filterMode
-	tagFilter   string
-	fieldFilter fieldFilter
-	saved       *readmodel.SavedSearch // the saved search shown (searches.go)
+	// (narrow.go: several of each, Issue #240; the tags and the assignees by gid)
+	filter          filterMode
+	tagFilters      []namedGID
+	tagsAll         bool // the tags all on a task, not any of them
+	fieldFilters    []fieldFilter
+	assigneeFilters []namedGID             // not used on My Tasks
+	saved           *readmodel.SavedSearch // the saved search shown (searches.go)
 }

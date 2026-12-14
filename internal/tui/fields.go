@@ -33,14 +33,6 @@ func (f fieldFilter) matches() []readmodel.FieldMatch {
 	return []readmodel.FieldMatch{{Field: f.field, Values: []string{f.value}}}
 }
 
-// tagFilters is a tag filter as a TaskFilter's Tags (none for "").
-func tagFilters(tag string) []string {
-	if tag == "" {
-		return nil
-	}
-	return []string{tag}
-}
-
 // fieldBadges is the short text of a task's important enum values, e.g. " [高]".
 func fieldBadges(t *readmodel.TaskSummary) string {
 	var b strings.Builder
@@ -278,30 +270,7 @@ func (m *Model) openFieldFilterPicker() tea.Cmd {
 	}
 }
 
-func (m *Model) showFieldFilterPicker(opts []readmodel.FieldOption) {
-	if len(opts) == 0 && m.list.fieldFilter.field == "" {
-		m.status = tFieldNoFilter.In(m.lang)
-		return
-	}
-	p := &picker{kind: pickFieldFilter, title: tFieldFilterTitle.In(m.lang), items: []pickerItem{{label: tFieldFilterAll.In(m.lang)}}}
-	for _, o := range opts {
-		p.items = append(p.items, pickerItem{label: o.FieldName + ": " + o.Option, value: o.FieldGID + "\x00" + o.FieldName + "\x00" + o.Option,
-			hint: tFieldFilterOpen.F(m.lang, o.Tasks)})
-		if o.FieldGID == m.list.fieldFilter.field && o.Option == m.list.fieldFilter.value {
-			p.cursor = len(p.items) - 1
-		}
-	}
-	m.picker = p
-}
-
-func (m *Model) applyFieldFilter(value string) tea.Cmd {
-	m.list.fieldFilter = fieldFilter{}
-	if parts := strings.Split(value, "\x00"); len(parts) == 3 {
-		m.list.fieldFilter = fieldFilter{field: parts[0], fieldName: parts[1], value: parts[2]}
-	}
-	m.list.cursor, m.list.offset = 0, 0
-	return m.loadTasks()
-}
+// (the chooser of the field values: narrow.go)
 
 // updateFields handles the messages of this file.
 func (m *Model) updateFields(msg tea.Msg) (tea.Cmd, bool) {
