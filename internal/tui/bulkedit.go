@@ -902,6 +902,8 @@ func (m *Model) handleEditFieldsPicker(p *picker, item pickerItem) (tea.Cmd, boo
 		return m.bulkTagAction(p, item), true
 	case pickGroupValue:
 		return m.groupValueChosen(p, item), true
+	case pickGroupAxis:
+		return m.groupAxisChosen(p, item), true
 	case pickBulkField:
 		var value any
 		if item.value != "" {

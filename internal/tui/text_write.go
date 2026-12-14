@@ -255,6 +255,10 @@ var (
 	tGroupReadOnly     = i18n.New("「%s」は読み取り専用なので、グループ分けには使えません", "\"%s\" is read only, so it cannot group")
 	tGroupSet          = i18n.New("「%s」でグループ分けします", "Grouped by \"%s\"")
 	tGroupNone         = i18n.New("グループに分けずに出します", "Not grouped")
+	// m in a list of two axes (#241, design 3.3)
+	tMoveAxisTitle = i18n.New("変える項目", "Change which level")
+	tMoveAxisLevel = i18n.New("%d 段目: %s", "Level %d: %s")
+	tMoveNoTask    = i18n.New("値を変えるタスクの上で m を押してください（印を付けたタスクにも使えます）", "Press m on a task to change its value (or mark tasks)")
 )
 
 // Likes, followers, projects, copies and attachments (extras.go), and templates

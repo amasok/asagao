@@ -202,7 +202,7 @@ The keys in the "Direct key" column work as they are, without pressing `space`.
 | `u` | Change the assignee (choose from a list) | `@` |
 | `t` | Add / remove tags (choose from a list, or create one) | |
 | `y` | Rename / recolor / delete a tag (not shown when the plan does not have it) | |
-| `m` | Move to another section (when grouped by a custom field with `\|`, changes that value; when grouped by assignee, changes the assignee) | `m` |
+| `m` | Move to another section (when grouped by a custom field with `\|`, changes that value; when grouped by assignee, changes the assignee; with two levels, first choose which level) | `m` |
 | `$` | Edit fields (choose the assignee, due date, section, tags, custom fields and so on, and change them. With marks, on the marked tasks; [Editing fields](#editing-fields)) | |
 | | (On a text custom field's row in the detail) append to its value ([Custom fields](#custom-fields)) | `+` |
 | `c` / `C` | Comment (one line / editor) | `c` / `C` |
@@ -234,7 +234,7 @@ The letters of the `space` menu are all taken, so send and copy use the symbol `
 | `-` / `_` / `+` | Collapse or open this section / collapse all (with two levels, the second, then the first) / open all (`=` works for `+` too) | The same |
 | `b` / `<` / `>` | Hide the project list / narrow the detail / widen it | The same |
 | `V` / `*` | Mark or unmark / mark or unmark all tasks shown ([Bulk actions](#bulk-actions)) | The same |
-| `&` | Mark / unmark all visible tasks in the section (group) under the cursor | `ctrl+v` |
+| `&` | Mark / unmark all visible tasks in the section (group) under the cursor (with two levels: a task's second-level group, or everything under a first-level heading) | `ctrl+v` |
 | | Mark and move down / up (holding it marks a range) | `J` / `K` (`shift+↓` / `shift+↑`) |
 | `R` / `Y` | (In the inbox) mark a notification read or unread / mark all read | `R` |
 
@@ -309,7 +309,7 @@ In the task list (and the timeline), you can apply the same action to several ta
 |---|---|
 | `space $` | Edit fields (see below) |
 | `x` | Complete (if all are completed, mark them incomplete again) |
-| `m` | Move to another section (when grouped by a custom field with `\|`, changes that value; when grouped by assignee, changes the assignee) |
+| `m` | Move to another section (when grouped by a custom field with `\|`, changes that value; when grouped by assignee, changes the assignee; with two levels, first choose which level) |
 | `@` | Change the assignee |
 | `space d` | Change the due date |
 
@@ -380,6 +380,10 @@ In an Asana project, `|` can choose up to two levels (assignee → priority, sec
 | `-` | A first-level heading | Collapses / opens it (when opened, the second level stays as it was) |
 | `_` | Anywhere | If an open second-level group is under an open first-level one, collapses every second-level group (a two-level outline); otherwise collapses every first-level group |
 | `+` | Anywhere | Opens everything |
+
+- `m` ("Change a grouped value" in the menu) first asks which level to change ("Level 1: Assignee", "Level 2: Priority"; the cursor starts on level 1). Then it shows the same list as with one level for that level (sections, the field's values, or assignees). Only the chosen level's value changes; the other level's stays. With marks, it acts on the marked tasks after the confirmation. Pressed on a heading with no marks, it opens nothing and says so in the status line.
+- `ctrl+v` (`space &`) on a task marks its second-level group; on a first-level heading, every visible task under it. Tasks inside collapsed groups are not marked.
+- The section operations (`E`, `n`, `K`, `J`, `H`) work only when the first level is sections, on the section of the first-level heading the cursor is under (even on a second-level heading or a task). When the first level is not sections, they do not work even if the second level is.
 
 The board uses the first level only for its columns (the status line says "[Group: Assignee (board: first level only)]"). `H` / `L` change the first level's value. The timeline indents the headings as the list does.
 
