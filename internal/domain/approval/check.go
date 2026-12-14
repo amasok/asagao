@@ -146,12 +146,15 @@ func (c Check) Entry(rec Record, op outbox.Op) (Problem, string) {
 		return ProblemSignature, ""
 	}
 	cp, err := ParseApproved(op.Approved, c.Unmarshal)
-	payload := op.Payload
-	if err == nil && c.Ignore != nil {
-		ignored := c.Ignore(op)
-		cp.Payload, payload = withoutKeys(cp.Payload, ignored), withoutKeys(payload, ignored)
+	if err != nil {
+		return ProblemEntryChanged, ""
 	}
-	if err != nil || !SameAsApproved(cp, op.TaskGID, payload, op.Base, c.Real) {
+	approvedPayload, payload := cp.Payload, op.Payload
+	if c.Ignore != nil {
+		ignored := c.Ignore(op)
+		approvedPayload, payload = withoutKeys(approvedPayload, ignored), withoutKeys(payload, ignored)
+	}
+	if !sameEntry(cp.TaskGID, approvedPayload, cp.Base, op.TaskGID, payload, op.Base, c.Real) {
 		return ProblemEntryChanged, ""
 	}
 	return ProblemNone, ""

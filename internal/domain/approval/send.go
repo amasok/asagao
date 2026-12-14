@@ -120,6 +120,12 @@ type CopyRow struct {
 // what it names is created (an earlier entry of the approval): real gives the gid a local
 // one became ("" when it did not), and such a value counts as the local one.
 func SameAsApproved(a Approved, taskGID string, payload, base map[string]any, real func(string) string) bool {
+	return sameEntry(a.TaskGID, a.Payload, a.Base, taskGID, payload, base, real)
+}
+
+// sameEntry is SameAsApproved with the copy's parts given one by one (approvedPayload may
+// be the copy's payload without the keys the check leaves out).
+func sameEntry(approvedTask string, approvedPayload, approvedBase map[string]any, taskGID string, payload, base map[string]any, real func(string) string) bool {
 	norm := func(v any) any { // as the copy was read: JSON's types
 		b, err := json.Marshal(v)
 		if err != nil {
@@ -131,9 +137,9 @@ func SameAsApproved(a Approved, taskGID string, payload, base map[string]any, re
 		}
 		return out
 	}
-	return sameValue(a.TaskGID, taskGID, real) &&
-		sameValue(norm(nonNilMap(a.Payload)), norm(nonNilMap(payload)), real) &&
-		sameValue(norm(nonNilMap(a.Base)), norm(nonNilMap(base)), real)
+	return sameValue(approvedTask, taskGID, real) &&
+		sameValue(norm(nonNilMap(approvedPayload)), norm(nonNilMap(payload)), real) &&
+		sameValue(norm(nonNilMap(approvedBase)), norm(nonNilMap(base)), real)
 }
 
 func nonNilMap(m map[string]any) map[string]any {
