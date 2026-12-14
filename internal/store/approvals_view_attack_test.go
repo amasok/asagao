@@ -85,7 +85,7 @@ func TestViewDiscardKeepsHumanCustomField(t *testing.T) {
 	sealed(t, s, apvA)
 	_, err = s.SetCustomFieldLocal(asTUI(context.Background()), "t1", "cf9", "人", testNow)
 	must(t, err)
-	must(t, s.DiscardApproval(asTUI(context.Background()), apvA, testNow))
+	must(t, s.DiscardApproval(asTUI(context.Background()), apvA, testNow, false))
 	fields, err := s.taskCustomFields(context.Background(), "t1")
 	must(t, err)
 	for _, f := range fields {
@@ -186,7 +186,7 @@ func TestViewAttackPendingAndAwaitingFlags(t *testing.T) {
 		t.Errorf("only user: %+v", got)
 	}
 	must(t, s.SealApproval(ctx, apvA, testNow))
-	must(t, s.DiscardApproval(ctx, apvA, testNow))
+	must(t, s.DiscardApproval(ctx, apvA, testNow, false))
 	if got := get("t1"); !got.Pending || got.AwaitingApproval {
 		t.Errorf("after discard: %+v", got)
 	}
@@ -204,7 +204,7 @@ func TestViewAttackListApprovals(t *testing.T) {
 	if len(items) != 2 || items[0].ID != apvA || !items[0].Sealed || items[1].ID != apvB || items[1].Sealed {
 		t.Fatalf("items = %+v", items)
 	}
-	must(t, s.DiscardApproval(ctx, apvA, testNow))
+	must(t, s.DiscardApproval(ctx, apvA, testNow, false))
 	items, _ = s.ListApprovals(ctx, false)
 	if len(items) != 1 || items[0].ID != apvB {
 		t.Fatalf("discarded still listed: %+v", items)

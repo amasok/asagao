@@ -64,3 +64,29 @@ func (e *UsedError) Is(target error) bool { return target == ErrFold }
 
 // IsFold reports whether err is ErrFold (UsedError among them).
 func IsFold(err error) bool { return errors.Is(err, ErrFold) }
+
+var (
+	tNotFound   = i18n.New("承認待ちが見つかりません（approval not found）", "approval not found")
+	tIncomplete = i18n.New("この承認待ちの行の一部が手元から消えています。捨ててください",
+		"some entries of this approval are no longer in the cache; discard it")
+	tWaitsFor = i18n.New("先に積まれた承認待ち %s が同じ欄を変えます。先にそちらを承認するか捨ててください",
+		"approval %s, queued earlier, changes the same field; approve or discard it first")
+)
+
+// ErrNotFound: no approval has the ID (or it is not an approval's ID).
+var ErrNotFound = i18n.Errorf(tNotFound)
+
+// ErrIncomplete: an approval with fewer entries than it was sealed with (one was dropped):
+// not shown for approving (it would only fail when sent).
+var ErrIncomplete = i18n.Errorf(tIncomplete)
+
+// WaitsForError is an approval that changes a field of a task an approval queued earlier
+// changes too, while that one is not decided (awaiting, held or failed): its before is
+// the earlier one's value, which Asana does not have. It is approved once the earlier one
+// is approved or discarded (its base is then made again from what was decided).
+type WaitsForError struct{ ID string }
+
+func (e *WaitsForError) Error() string { return e.Localize(i18n.Default()) }
+
+// Localize writes the error in l.
+func (e *WaitsForError) Localize(l i18n.Lang) string { return tWaitsFor.F(l, e.ID) }

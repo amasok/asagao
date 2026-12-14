@@ -321,9 +321,9 @@ func finishQueueTx(ctx context.Context, tx *sql.Tx, id string) error {
 }
 
 // targetName is the name of what op changes, as the outbox list shows it ("" if unknown).
-func targetName(ctx context.Context, tx *sql.Tx, op Op) string {
+func targetName(ctx context.Context, q dbQuerier, op Op) string {
 	var name sql.NullString
-	_ = tx.QueryRowContext(ctx, `SELECT COALESCE((SELECT name FROM tasks WHERE gid = ?1), (SELECT name FROM sections WHERE gid = ?1),
+	_ = q.QueryRowContext(ctx, `SELECT COALESCE((SELECT name FROM tasks WHERE gid = ?1), (SELECT name FROM sections WHERE gid = ?1),
 		(SELECT name FROM projects WHERE gid = ?1))`, op.TaskGID).Scan(&name)
 	return name.String
 }

@@ -3,8 +3,11 @@ package sync
 import (
 	"context"
 	"encoding/json"
+	"html"
 	"maps"
+	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/amasok/asagao/internal/termsafe"
 
@@ -221,7 +224,7 @@ func beforeChanged(op outbox.Op, approved, now map[string]any) string {
 		if !inApproved || !inNow {
 			continue
 		}
-		if !same(normalize(a), normalize(n)) {
+		if !sameApproved(k, a, n) {
 			return k
 		}
 	}
@@ -244,7 +247,7 @@ func alreadyAfter(op outbox.Op, now map[string]any) bool {
 	}
 	for k, want := range after {
 		got, ok := now[k]
-		if !ok || !same(normalize(got), normalize(want)) {
+		if !ok || !sameApproved(k, got, want) {
 			return false
 		}
 	}
@@ -256,6 +259,34 @@ func alreadyAfter(op outbox.Op, now map[string]any) bool {
 func (s *Syncer) ApprovalBefore(ctx context.Context, op outbox.Op) (map[string]any, bool, error) {
 	return s.Pusher().readBefore(ctx, op)
 }
+
+// sameApproved reports whether a and b are the same value of key k of an approval's
+// entry: a text (notes, a comment's text) compared flattened (its runs of white space as
+// one), rich notes (html_notes) as their text without the markup (Asana writes HTML its
+// own way: a base the cache kept and what Asana reads differ in their tags, not their
+// text), anything else as it is.
+func sameApproved(k string, a, b any) bool {
+	sa, okA := a.(string)
+	sb, okB := b.(string)
+	if okA && okB {
+		switch k {
+		case "html_notes", "html_text":
+			return flatText(htmlText(sa)) == flatText(htmlText(sb))
+		case "notes", "text":
+			return flatText(sa) == flatText(sb)
+		}
+	}
+	return same(normalize(a), normalize(b))
+}
+
+// markup is a tag of rich text.
+var markup = regexp.MustCompile(`<[^>]*>`)
+
+// htmlText is the text of rich text s: its tags as white space, its entities decoded.
+func htmlText(s string) string { return html.UnescapeString(markup.ReplaceAllString(s, " ")) }
+
+// flatText is s through termsafe with its runs of white space as one space, trimmed.
+func flatText(s string) string { return strings.Join(strings.Fields(termsafe.String(s)), " ") }
 
 // cleanValues is vals, Asana's values, as the store keeps them: their strings through
 // termsafe (the base and the copy an approval keeps are compared with them, and shown).
@@ -295,7 +326,7 @@ func (s *Pusher) readBack(ctx context.Context, op outbox.Op) *readmodel.Approval
 			continue
 		}
 		res.Readback[k] = got
-		if !same(normalize(got), normalize(want)) {
+		if !sameApproved(k, got, want) {
 			res.Mismatch = true
 		}
 	}

@@ -25,7 +25,10 @@ type ApprovalDecisionStore interface {
 	GetApprovalRecord(ctx context.Context, id string) (readmodel.ApprovalRecord, error)
 	ApprovalFingerprint(ctx context.Context, id string, before map[int]map[string]any) (string, error)
 	ApproveApproval(ctx context.Context, r readmodel.ApproveRequest) (changed bool, err error)
-	DiscardApproval(ctx context.Context, id string, now time.Time) error
+	DiscardApproval(ctx context.Context, id string, now time.Time, pushHeld bool) error
+	ApprovalWaitsFor(ctx context.Context, id string) error
+	GetApproval(ctx context.Context, id string) (readmodel.ApprovalSource, error)
+	ApprovalNames(ctx context.Context, gids []string) (map[string]string, error)
 	SealStaleApprovals(ctx context.Context, now time.Time) error
 	TryLockPush() (unlock func(), err error)
 	ListApprovals(ctx context.Context, all bool) ([]readmodel.ApprovalItem, error)
@@ -151,6 +154,12 @@ func (a *Approvals) Prepare(ctx context.Context, id string) (readmodel.ApprovalS
 	}
 	if rec.SealedAt == "" || !approvable(rec.State) {
 		return sc, ErrApprovalNotReady
+	}
+	if len(rec.Ops) < rec.OpCount { // an entry was dropped: it would only fail when sent
+		return sc, approval.ErrIncomplete
+	}
+	if err := a.Store.ApprovalWaitsFor(ctx, id); err != nil {
+		return sc, err
 	}
 	sc.Approval = rec
 	var reader ApprovalReader
@@ -278,18 +287,15 @@ func (a *Approvals) Discard(ctx context.Context, ids []string) error {
 		return approval.ErrNotHuman
 	}
 	for _, id := range ids {
-		rec, err := a.Store.GetApprovalRecord(ctx, id)
-		if err != nil {
-			return err
+		// whether it is sending is seen in the store's transaction (it may be approved
+		// meanwhile): the push lock is taken when it is free, and one sending is refused
+		// without it
+		unlock, lockErr := a.Store.TryLockPush()
+		held := lockErr == nil
+		err := a.Store.DiscardApproval(ctx, id, a.now(), held)
+		if held {
+			unlock()
 		}
-		unlock := func() {}
-		if rec.State == approval.StateSending {
-			if unlock, err = a.Store.TryLockPush(); err != nil {
-				return err
-			}
-		}
-		err = a.Store.DiscardApproval(ctx, id, a.now())
-		unlock()
 		if err != nil {
 			return err
 		}

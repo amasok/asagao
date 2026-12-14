@@ -16,8 +16,8 @@ import (
 
 var (
 	tNoteAwaitingApproval = i18n.New(
-		"ユーザーが asagao の TUI で承認するまで待ちます。Asana には何も送っていません。同じ書き込みを繰り返さないでください。",
-		"Waiting for the user's approval in asagao's TUI. Nothing was sent to Asana. Do not repeat the write.")
+		"ユーザーが asagao の TUI で承認するまで待ちます。Asana には何も送っていません。同じ書き込みを繰り返さず、get_approval で確かめてください。",
+		"Waiting for the user's approval in asagao's TUI. Nothing was sent to Asana. Do not call it again: check it with get_approval.")
 )
 
 // approvalInstructions is the paragraph the instructions end with when the writes wait
@@ -25,7 +25,7 @@ var (
 const approvalInstructions = `
 - This server requires the user's approval for writes to Asana and GitHub: a write is queued, not sent, and
   returns awaiting_approval with an approval_id. The user approves it in asagao's TUI; you cannot approve,
-  and confirm or dry_run does not skip it. Do not repeat the write.
+  and confirm or dry_run does not skip it. Do not repeat the write; check it with get_approval or list_approvals.
   Creating projects, templates, duplicating and the outbox tools (resolve_outbox) are refused.`
 
 // approvalToolNote is the sentence the write tools' descriptions end with then.

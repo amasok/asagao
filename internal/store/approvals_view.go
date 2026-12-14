@@ -7,6 +7,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // What the screens read of the approvals of the agents' writes (Issue #246 段 2b,
@@ -23,12 +24,90 @@ func (s *Store) ListApprovals(ctx context.Context, all bool) ([]readmodel.Approv
 	const cols = `id, scope, kind, summary, fingerprint, created_by, created_at, state, reason, mismatch, sealed_at <> ''`
 	items, err := s.listApprovals(ctx, `SELECT `+cols+` FROM approvals WHERE state IN (?, ?, ?, ?) ORDER BY created_at, id`,
 		approval.StateAwaiting, approval.StateSending, approval.StateHeld, approval.StateFailed)
-	if err != nil || !all {
-		return items, err
+	if err != nil {
+		return nil, err
 	}
-	ended, err := s.listApprovals(ctx, `SELECT `+cols+` FROM approvals WHERE state IN (?, ?) ORDER BY created_at DESC, id DESC LIMIT ?`,
-		approval.StateDone, approval.StateDiscarded, maxListedApprovals)
-	return append(items, ended...), err
+	if all {
+		ended, err := s.listApprovals(ctx, `SELECT `+cols+` FROM approvals WHERE state IN (?, ?) ORDER BY created_at DESC, id DESC LIMIT ?`,
+			approval.StateDone, approval.StateDiscarded, maxListedApprovals)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, ended...)
+	}
+	return items, s.nameScopes(ctx, items)
+}
+
+// nameScopes puts in items the cached name of their workspace.
+func (s *Store) nameScopes(ctx context.Context, items []readmodel.ApprovalItem) error {
+	var gids []string
+	for _, it := range items {
+		gids = append(gids, it.Scope)
+	}
+	names, err := s.ApprovalNames(ctx, gids)
+	if err != nil {
+		return err
+	}
+	for i := range items {
+		items[i].ScopeName = names[items[i].Scope]
+	}
+	return nil
+}
+
+// ApprovalNames returns the cached names of the people and workspaces gids (an approval's
+// entries name them by gid: an assignee, a mention, a workspace); a gid not cached is left
+// out. The names are cleaned with termsafe (an agent may have put them in the cache).
+func (s *Store) ApprovalNames(ctx context.Context, gids []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, g := range gids {
+		if _, done := out[g]; done || g == "" {
+			continue
+		}
+		var name sql.NullString
+		err := s.db.QueryRowContext(ctx, `SELECT COALESCE((SELECT NULLIF(name, '') FROM users WHERE gid = ?1),
+			(SELECT NULLIF(name, '') FROM workspaces WHERE gid = ?1))`, g).Scan(&name)
+		if err != nil {
+			return nil, err
+		}
+		if name.Valid {
+			out[g] = termsafe.String(name.String)
+		}
+	}
+	return out, nil
+}
+
+// GetApproval returns what the store keeps of approval id for the read path (ErrNotFound
+// when there is none): its record and entries, what was read back, when it ended, and the
+// name Asana has of each task its entries change.
+func (s *Store) GetApproval(ctx context.Context, id string) (readmodel.ApprovalSource, error) {
+	var src readmodel.ApprovalSource
+	rec, err := s.GetApprovalRecord(ctx, id)
+	if err != nil {
+		return src, err
+	}
+	src.Record = rec
+	if src.Results, src.Mismatch, err = s.ApprovalResults(ctx, id); err != nil {
+		return src, err
+	}
+	if err := s.db.QueryRowContext(ctx, "SELECT finished_at FROM approvals WHERE id = ?", id).Scan(&src.FinishedAt); err != nil {
+		return src, err
+	}
+	src.TaskNames = map[string]string{}
+	for _, op := range rec.Ops {
+		if _, done := src.TaskNames[op.TaskGID]; done || op.TaskGID == "" {
+			continue
+		}
+		name := targetName(ctx, s.db, op)
+		fields, err := awaitingFields(ctx, s.db, op.TaskGID)
+		if err != nil {
+			return src, err
+		}
+		if f, ok := fields["name"]; ok { // the cache has an agent's name, not Asana's
+			name, _ = f.Base.(string)
+		}
+		src.TaskNames[op.TaskGID] = name
+	}
+	return src, nil
 }
 
 func (s *Store) listApprovals(ctx context.Context, q string, args ...any) ([]readmodel.ApprovalItem, error) {

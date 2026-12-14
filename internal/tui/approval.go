@@ -67,6 +67,7 @@ type approvalView struct {
 	err       error
 	top       int
 	names     map[string]taskName // the tasks' names as Asana has them (an agent may rename one)
+	people    map[string]string   // the cached names of the people and workspaces named by gid
 	// sent: an approval done, shown to read what was read back after it was sent (results);
 	// nothing is approved nor discarded there.
 	sent    bool
@@ -89,6 +90,7 @@ type (
 		id      string
 		sc      readmodel.ApprovalScreen
 		names   map[string]taskName
+		people  map[string]string
 		sent    bool
 		results []readmodel.ApprovalResult
 		err     error
@@ -157,7 +159,7 @@ func (m *Model) updateApprovals(msg tea.Msg) (tea.Cmd, bool) {
 			return nil, true // closed meanwhile
 		}
 		v.loading, v.sc, v.err, v.top = false, msg.sc, msg.err, 0
-		v.names, v.sent, v.results = msg.names, msg.sent, msg.results
+		v.names, v.people, v.sent, v.results = msg.names, msg.people, msg.sent, msg.results
 		v.readAt = m.deps.Now().Local().Format("01/02 15:04")
 		if m.status == tApvReading.In(m.lang) {
 			m.status = ""
@@ -331,7 +333,7 @@ func (m *Model) openApproval(id string) tea.Cmd {
 	apv, st := m.approvals(), m.deps.App
 	return func() tea.Msg {
 		sc, err := apv.Prepare(m.ctx, id)
-		return approvalPreparedMsg{id: id, sc: sc, names: m.asanaNames(st, sc), err: err}
+		return approvalPreparedMsg{id: id, sc: sc, names: m.asanaNames(st, sc), people: apv.Names(m.ctx, sc), err: err}
 	}
 }
 
@@ -342,7 +344,7 @@ func (m *Model) openSent(id string) tea.Cmd {
 	apv := m.approvals()
 	return func() tea.Msg {
 		sc, results, err := apv.Sent(m.ctx, id)
-		return approvalPreparedMsg{id: id, sc: sc, sent: true, results: results, err: err}
+		return approvalPreparedMsg{id: id, sc: sc, sent: true, results: results, people: apv.Names(m.ctx, sc), err: err}
 	}
 }
 
@@ -667,7 +669,7 @@ func (m *Model) renderApprovalScreen(w, h int) string {
 func (m *Model) sentLines(v *approvalView, inner int) []string {
 	l := m.lang
 	rec := v.sc.Approval
-	out := []string{m.st.dim.Render(tApvMeta.F(l, one(rec.CreatedBy), shortTime(rec.CreatedAt), one(rec.Kind), one(rec.Scope))),
+	out := []string{m.st.dim.Render(tApvMeta.F(l, one(rec.CreatedBy), shortTime(rec.CreatedAt), one(rec.Kind), m.person(rec.Scope))),
 		one(rec.Summary), strings.Repeat("─", inner)}
 	for _, r := range v.results {
 		out = append(out, m.st.label.Render(tApvSentSeq.F(l, r.Seq)))
@@ -713,7 +715,7 @@ func (m *Model) approvalScreenLines(sc readmodel.ApprovalScreen, readAt string, 
 	rec := sc.Approval
 	var out []string
 	add := func(s ...string) { out = append(out, s...) }
-	add(m.st.dim.Render(tApvMeta.F(l, one(rec.CreatedBy), shortTime(rec.CreatedAt), one(rec.Kind), one(rec.Scope))))
+	add(m.st.dim.Render(tApvMeta.F(l, one(rec.CreatedBy), shortTime(rec.CreatedAt), one(rec.Kind), m.person(rec.Scope))))
 	if rec.State == approval.StateHeld || rec.State == approval.StateFailed {
 		add(m.st.errorText.Render(m.approvalStateWord(readmodel.ApprovalItem{ID: rec.ID, State: rec.State, Sealed: true}) + ": " + one(rec.Reason)))
 	}
@@ -852,8 +854,11 @@ func (m *Model) fieldChanges(e readmodel.ApprovalEntry) []fieldChange {
 			label = k
 		}
 		before, after := m.valueText(e.Before[k]), m.valueText(op.Payload[k])
-		if k == "html_notes" || k == "html_text" {
+		switch k {
+		case "html_notes", "html_text":
 			before, after = m.richText(e.Before[k]), m.richText(op.Payload[k])
+		case "assignee", "workspace":
+			before, after = m.personValue(e.Before[k]), m.personValue(op.Payload[k])
 		}
 		out = append(out, fieldChange{label: one(label), before: before, after: after})
 	}
@@ -982,7 +987,7 @@ func (m *Model) bodyLines(e readmodel.ApprovalEntry, inner int) []string {
 	}
 	slices.Sort(keys)
 	for _, k := range keys {
-		out = append(out, "  "+one(k)+": "+m.valueText(op.Payload[k]))
+		out = append(out, "  "+one(k)+": "+m.payloadValue(k, op.Payload[k]))
 	}
 	links, mentions := app.ApprovalLinks(html)
 	if len(links) == 0 {
@@ -1001,7 +1006,7 @@ func (m *Model) bodyLines(e readmodel.ApprovalEntry, inner int) []string {
 	}
 	var who []string
 	for _, mt := range mentions {
-		who = append(who, one(mt.GID))
+		who = append(who, m.person(mt.GID))
 	}
 	if len(who) == 0 {
 		who = []string{tApvNone.In(l)}
@@ -1031,7 +1036,7 @@ func (m *Model) genericLines(op outbox.Op) []string {
 	}
 	slices.Sort(keys)
 	for _, k := range keys {
-		out = append(out, "  "+one(k)+": "+m.valueText(op.Payload[k]))
+		out = append(out, "  "+one(k)+": "+m.payloadValue(k, op.Payload[k]))
 	}
 	return out
 }
@@ -1070,6 +1075,35 @@ func (m *Model) valueText(v any) string {
 		return visible(fmt.Sprint(v))
 	}
 	return visible(string(b))
+}
+
+// person is a person or a workspace named by gid on an approval's screen: its name in the
+// cache and its gid ("name (gid)"), or the gid alone when the cache does not have it.
+func (m *Model) person(g string) string {
+	if v := m.apv.screen; v != nil {
+		if n, ok := v.people[g]; ok && n != "" {
+			return one(n) + " (" + one(g) + ")"
+		}
+	}
+	return one(g)
+}
+
+// personValue is a value that names a person or a workspace by gid (an assignee).
+func (m *Model) personValue(v any) string {
+	if g, ok := v.(string); ok && g != "" {
+		return m.person(g)
+	}
+	return m.valueText(v)
+}
+
+// payloadValue is the item k of an entry's payload as its screen lists it (a person or a
+// workspace by name).
+func (m *Model) payloadValue(k string, v any) string {
+	switch k {
+	case "assignee", "user", "workspace":
+		return m.personValue(v)
+	}
+	return m.valueText(v)
 }
 
 // richText is a rich text value (html) as its editable Markdown.

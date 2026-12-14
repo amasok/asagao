@@ -169,7 +169,7 @@ func TestApprovalAttackApproveAfterDiscardedElsewhere(t *testing.T) {
 	if h.m.apv.screen == nil || h.m.apv.screen.loading {
 		t.Fatal("not shown")
 	}
-	if err := st.DiscardApproval(context.Background(), tuiApvID, testNow); err != nil {
+	if err := st.DiscardApproval(context.Background(), tuiApvID, testNow, false); err != nil {
 		t.Fatal(err)
 	}
 	_, cmd := h.m.Update(tea.KeyPressMsg{Code: 'a', Text: "a"})

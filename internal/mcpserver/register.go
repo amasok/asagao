@@ -103,6 +103,7 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 	addTool(s, srv, &mcp.Tool{Name: "sync_status", Annotations: readOnly,
 		Description: "Show when the cache was last synced and any local changes not yet sent " +
 			"(pending, conflicts, failures), and what is local-only (local_only: projects, tasks, those being sent, those that came back)."}, s.syncStatus)
+	s.addApprovalReadTools(srv) // (read only: also with --read-only, Issue #246)
 	syncDesc := "Send queued local changes to Asana, then pull changes from Asana into the cache " +
 		"(incremental; full=true re-fetches everything and removes deleted tasks)."
 	if s.ReadOnly {

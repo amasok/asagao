@@ -70,6 +70,13 @@ func (s *Store) GetApprovalRecord(ctx context.Context, id string) (ApprovalRecor
 	if err != nil {
 		return r, err
 	}
+	if len(ops) == 0 && r.State == approval.StateDone { // removed: what was kept of them
+		var raw string
+		if err := s.db.QueryRowContext(ctx, "SELECT result FROM approvals WHERE id = ?", id).Scan(&raw); err != nil {
+			return r, err
+		}
+		ops = snappedOps(raw)
+	}
 	slices.SortStableFunc(ops, func(a, b Op) int { return a.ApprovalSeq - b.ApprovalSeq })
 	r.Ops = ops
 	return r, nil
@@ -156,7 +163,8 @@ func (s *Store) ApproveApproval(ctx context.Context, r ApproveRequest) (changed 
 	ctx = approval.Managing(ctx)
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		var state, sealed, account string
-		err := tx.QueryRowContext(ctx, "SELECT state, sealed_at, account FROM approvals WHERE id = ?", r.ID).Scan(&state, &sealed, &account)
+		var count int
+		err := tx.QueryRowContext(ctx, "SELECT state, sealed_at, account, op_count FROM approvals WHERE id = ?", r.ID).Scan(&state, &sealed, &account, &count)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -172,6 +180,15 @@ func (s *Store) ApproveApproval(ctx context.Context, r ApproveRequest) (changed 
 		}
 		if len(ops) == 0 {
 			return i18n.Errorf(tApprovalNoEntry)
+		}
+		if len(ops) < count {
+			return approval.ErrIncomplete
+		}
+		if w, err := waitsForTx(ctx, tx, r.ID); err != nil || w != "" {
+			if err == nil {
+				err = &approval.WaitsForError{ID: w}
+			}
+			return err
 		}
 		slices.SortStableFunc(ops, func(a, b Op) int { return a.ApprovalSeq - b.ApprovalSeq })
 		for _, op := range ops {
@@ -228,8 +245,10 @@ func (s *Store) ApproveApproval(ctx context.Context, r ApproveRequest) (changed 
 // DiscardApproval throws approval id away (the user's, design.md 4 章): its entries not
 // sent are discarded as the user's discard of an entry does (the cache goes back), what
 // is left queued for the same tasks is applied again, its entries sent are removed, and
-// it is discarded. One sending may be discarded only by a caller that holds the push lock.
-func (s *Store) DiscardApproval(ctx context.Context, id string, now time.Time) error {
+// it is discarded. One sending may be discarded only by a caller that holds the push lock
+// (pushHeld; ErrPushBusy else), as the transaction sees its state. The entries of other
+// approvals queued later on the same fields get the base of its entries (rebaseLaterTx).
+func (s *Store) DiscardApproval(ctx context.Context, id string, now time.Time, pushHeld bool) error {
 	ctx = withDropWhy(approval.Managing(ctx), audit.ReasonUserDiscarded)
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		var state string
@@ -242,6 +261,9 @@ func (s *Store) DiscardApproval(ctx context.Context, id string, now time.Time) e
 		}
 		if state == approval.StateDone || state == approval.StateDiscarded {
 			return ErrApprovalCannotDiscard
+		}
+		if state == approval.StateSending && !pushHeld {
+			return ErrPushBusy
 		}
 		ops, err := opsWhere(ctx, tx, nil, "approval_id = ?", id)
 		if err != nil {
@@ -268,6 +290,9 @@ func (s *Store) DiscardApproval(ctx context.Context, id string, now time.Time) e
 			if err := discardOpTx(ctx, tx, op); err != nil {
 				return err
 			}
+		}
+		if err := rebaseLaterTx(ctx, tx, ops); err != nil {
+			return err
 		}
 		for _, gid := range tasks {
 			if err := reapplyUpdates(ctx, tx, gid); err != nil {
@@ -356,17 +381,16 @@ func (s *Store) RecordApprovalResult(ctx context.Context, id string, r ApprovalR
 		if err != nil {
 			return err
 		}
-		var results []ApprovalResult
-		_ = termsafe.Unmarshal([]byte(raw), &results) // '{}' before the first
-		results = slices.DeleteFunc(results, func(x ApprovalResult) bool { return x.Seq == r.Seq })
-		results = append(results, r)
-		slices.SortFunc(results, func(a, b ApprovalResult) int { return a.Seq - b.Seq })
-		b, err := json.Marshal(results)
+		doc := parseResultDoc(raw)
+		doc.Results = slices.DeleteFunc(doc.Results, func(x ApprovalResult) bool { return x.Seq == r.Seq })
+		doc.Results = append(doc.Results, r)
+		slices.SortFunc(doc.Results, func(a, b ApprovalResult) int { return a.Seq - b.Seq })
+		b, err := json.Marshal(doc)
 		if err != nil {
 			return err
 		}
 		mismatch := 0
-		for _, x := range results {
+		for _, x := range doc.Results {
 			if x.Mismatch {
 				mismatch = 1
 			}
@@ -374,6 +398,71 @@ func (s *Store) RecordApprovalResult(ctx context.Context, id string, r ApprovalR
 		_, err = tx.ExecContext(ctx, "UPDATE approvals SET result = ?, mismatch = ? WHERE id = ?", string(b), mismatch, id)
 		return err
 	})
+}
+
+// approvalResultDoc is the result column of an approval: what was read back of its
+// entries, and, once it is done (its entries removed from the outbox), what each entry
+// was as approved, for the read path and the TUI to show it.
+type approvalResultDoc struct {
+	Results []ApprovalResult    `json:"results"`
+	Entries []approvalEntrySnap `json:"entries,omitempty"`
+}
+
+// approvalEntrySnap is an entry of an approval done, as it was approved.
+type approvalEntrySnap struct {
+	Seq      int    `json:"seq"`
+	Kind     string `json:"kind"`
+	Place    string `json:"place"`
+	TaskGID  string `json:"task_gid"`
+	TaskName string `json:"task_name"`
+	Approved string `json:"approved"`
+}
+
+// parseResultDoc reads the result column ('{}' before the first result; a list of the
+// results, as kept before the entries were).
+func parseResultDoc(raw string) approvalResultDoc {
+	var doc approvalResultDoc
+	if err := termsafe.Unmarshal([]byte(raw), &doc); err != nil {
+		_ = termsafe.Unmarshal([]byte(raw), &doc.Results)
+	}
+	return doc
+}
+
+// snapEntriesTx keeps in the result of approval id, done, what its entries ops were as
+// approved, before they are removed.
+func snapEntriesTx(ctx context.Context, tx *sql.Tx, id string, ops []Op) error {
+	var raw string
+	if err := tx.QueryRowContext(ctx, "SELECT result FROM approvals WHERE id = ?", id).Scan(&raw); err != nil {
+		return err
+	}
+	doc := parseResultDoc(raw)
+	doc.Entries = nil
+	for _, op := range ops {
+		doc.Entries = append(doc.Entries, approvalEntrySnap{Seq: op.ApprovalSeq, Kind: string(op.Kind), Place: placeColumn(&op),
+			TaskGID: op.TaskGID, TaskName: op.TaskName, Approved: op.Approved})
+	}
+	slices.SortFunc(doc.Entries, func(a, b approvalEntrySnap) int { return a.Seq - b.Seq })
+	b, err := json.Marshal(doc)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE approvals SET result = ? WHERE id = ?", string(b), id)
+	return err
+}
+
+// snappedOps are the entries kept of an approval done (state sent, with their copy).
+func snappedOps(raw string) []Op {
+	var ops []Op
+	for _, e := range parseResultDoc(raw).Entries {
+		c, _ := approval.ParseApproved(e.Approved, termsafe.Unmarshal) // (unreadable: shown empty)
+		op := Op{Kind: outbox.Kind(e.Kind), TaskGID: e.TaskGID, TaskName: e.TaskName, ApprovalSeq: e.Seq,
+			State: outbox.StateSent, Approved: e.Approved, Payload: c.Payload, Base: c.Base}
+		if e.Place != placeAsana {
+			op.Place = e.Place
+		}
+		ops = append(ops, op)
+	}
+	return ops
 }
 
 // ApprovalResults returns what was read back of the entries of approval id, and whether
@@ -388,9 +477,7 @@ func (s *Store) ApprovalResults(ctx context.Context, id string) ([]ApprovalResul
 	if err != nil {
 		return nil, false, err
 	}
-	var results []ApprovalResult
-	_ = termsafe.Unmarshal([]byte(raw), &results)
-	return results, mismatch, nil
+	return parseResultDoc(raw).Results, mismatch, nil
 }
 
 // SettleApprovals decides the approvals sending, at the end of a pass of the push
@@ -435,6 +522,13 @@ func (s *Store) SettleApprovals(ctx context.Context, now time.Time) (done []stri
 			case failed != "":
 				err = stopApprovalTx(ctx, tx, a.id, approval.StateFailed, failed, approval.StateSending)
 			case sent == a.count:
+				var ops []Op
+				if ops, err = opsWhere(ctx, tx, nil, "approval_id = ? AND state = ?", a.id, outbox.StateSent); err != nil {
+					return err
+				}
+				if err = snapEntriesTx(ctx, tx, a.id, ops); err != nil {
+					return err
+				}
 				if _, err = tx.ExecContext(ctx, "DELETE FROM outbox WHERE approval_id = ? AND state = ?", a.id, outbox.StateSent); err == nil {
 					_, err = tx.ExecContext(ctx, "UPDATE approvals SET state = ?, finished_at = ? WHERE id = ?",
 						approval.StateDone, formatTime(now), a.id)

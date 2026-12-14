@@ -82,10 +82,24 @@ func (m *Model) appendSepName() string {
 	return tAppendSepSpace.In(m.lang)
 }
 
+// appendBase is the value the prompt's field is appended to: Asana's (the base) when an
+// agent's change of it awaits approval, as the write appends to it (design-tui.md 6 章),
+// else the cache's.
+func (m *Model) appendBase() string {
+	f := m.prompt.fieldEdit
+	if a, ok := m.awaitingField(m.prompt.fieldTask.GID, readmodel.AwaitingKey(f.GID)); ok {
+		if s, ok := a.Base.(string); ok {
+			return s
+		}
+		return a.Display
+	}
+	return fieldInput(f)
+}
+
 // appendPreview is the value now and after appending what is typed, as the prompt shows
 // them.
 func (m *Model) appendPreview() (now, after string) {
-	cur := fieldInput(m.prompt.fieldEdit)
+	cur := m.appendBase()
 	now = format.FieldValueShown(m.lang, cur, 0)
 	typed := m.prompt.input.Value()
 	if strings.TrimSpace(typed) == "" {

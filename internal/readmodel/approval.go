@@ -12,6 +12,8 @@ type ApprovalItem struct {
 	CreatedBy   string `json:"created_by"`
 	CreatedAt   string `json:"created_at"`
 	State       string `json:"state"`
+	// ScopeName is the name of the workspace Scope is in the cache ("" when it is not).
+	ScopeName string `json:"scope_name,omitempty"`
 	// Reason is why it is held or failed ("" in the other states).
 	Reason string `json:"reason,omitempty"`
 	// WebPath is its page in asagao web (#247; "" until then).
