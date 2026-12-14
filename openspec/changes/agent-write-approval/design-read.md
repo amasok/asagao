@@ -72,6 +72,7 @@ apv_z8w1c4d9…   保留       cli          12/14 10:11  ログインの不具�
 - `before` は、承認前はキャッシュの base (積んだときの値)、承認後は承認した before。`readback` は送った後だけ。
 - `recorded` は承認した後だけ。`signature_checked` はいつも `false` (yugao と同じ: ストアは書き換えられうるので、読む道は署名を確かめず、承認された証として扱わないよう書く)。
 - 無い ID は `approval not found` (CLI は終了コード 1)。ID の形 (`apv_` と英数字) でない引数も同じ。
+- 段 3 で足したもの: 一覧と 1 件の `scope_name` (キャッシュにあるワークスペースの名前)、行ごとの `names` (gid で出てくる担当者・フォロワー・メンション・ワークスペースのキャッシュの名前。termsafe を通す。TUI の承認の画面も「名前 (gid)」で出す)、書き換え (`update_story`・概要) の `body_before`、本文の種類の `body`・`readback`、ほかの項目の `payload`。`done` になると outbox の行は消えるので、消す前に各行の写し (`approved`) を承認の `result` に残し、`show` と TUI の送った後の画面はそれから出す。
 
 ## 4. エージェントへの知らせ
 

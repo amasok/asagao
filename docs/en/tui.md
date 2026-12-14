@@ -527,6 +527,22 @@ Changes to GitHub Item fields are in the same list, with `◇` (for example, `[C
 
 Sending a local task to Asana lists it as "Create task "…"". Discarding it with `d` brings the task back to local ([I sent it, but it came back to local](local.md#i-sent-it-but-it-came-back-to-local)).
 
+#### Awaiting approval
+
+When AI's writes must be approved before they are sent (`[write] approval = "required"`, `asagao mcp --require-approval`, [Setup](setup.md#approve-ais-writes-before-they-are-sent-optional)), AI's writes are not sent but queued awaiting approval. The status line at the bottom shows `⏳ awaiting approval 2` (with `· held 1` when some are held or failed), and `!` shows an "Awaiting approval" section above the others (`tab` switches to the "Unsent" section). The tasks and fields a change awaiting approval changes are marked `⏳`.
+
+| Key | Action |
+|---|---|
+| `space` | Choose (with none chosen, the one under the cursor) |
+| `enter` | See what it holds. The values before are read again from Asana (when they cannot be, the cache's, and the heading says why). For one sent, the values read back after it was sent |
+| `a` | Look at the chosen ones one after the other and approve; an approved one is sent at once. One whose content changed while you looked is not approved, and is shown again |
+| `d` | Discard the chosen ones (asks `y`). The cache's view goes back too |
+
+- Everything it holds is shown in full, never cut. Control characters, characters that change the direction of text and invisible ones are shown as their code, such as `⟨U+202E⟩`. Links show where they go; mentions, assignees and workspaces show their cached name and gid.
+- While an approval queued earlier on the same field is not decided (awaiting, held or failed), a later one cannot be approved (the ID to decide first is shown). Discarding the earlier one makes the later one's value before again from Asana's.
+- When you edit a field awaiting approval yourself, the input starts from Asana's value now (not the AI's). So do the "Now" and "After" of an append to a text field (`+`).
+- A task awaiting approval is not counted as `pending` (not sent yet) in `--json` and MCP; it has `awaiting_approval: true`.
+
 ### Inbox
 
 The second item in the project list. Shows Asana's notifications (comments, assignments, mentions and so on), newest first, by date. When the cursor is on one, the detail pane shows its task.

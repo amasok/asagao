@@ -34,11 +34,11 @@
 
 ## 3. 読む道と文書
 
-- [ ] 3.1 `internal/readmodel/approval.go` (新): `ApprovalItem`・`ApprovalDetail` (design-read.md 2・3 章、`web_path` は `omitempty`)。`internal/store/approvals.go`: `ListApprovals(ctx, all)`・`GetApproval(ctx, id)`。`internal/app/approvals.go`: `List`・`Show`
-- [ ] 3.2 `internal/cli/approval.go` (新): `approval list [--all] [--json]`・`approval show <id> [--json]`。`annWrite` なし
-- [ ] 3.3 `internal/mcpserver/approvals.go` (新): `list_approvals`・`get_approval` を `--read-only` でも登録 (`register.go`)。説明 (design-read.md 4 章)
-- [ ] 3.4 `agent-guide` と docs (design-read.md 5 章、英語版も)。docs/agents.md に残るもの (design-send.md 4 章)
-- [ ] 3.5 テスト: 受け入れ条件 6 (`tools/list` とエージェントの CLI に承認・却下が無い)・7 (`approval list --json` の形、`--read-only` の MCP で読める)。読む道が鍵のファイルを開かないこと
+- [x] 3.1 `internal/readmodel/approval.go` (新): `ApprovalItem`・`ApprovalDetail` (design-read.md 2・3 章、`web_path` は `omitempty`)。`internal/store/approvals.go`: `ListApprovals(ctx, all)`・`GetApproval(ctx, id)`。`internal/app/approvals.go`: `List`・`Show`
+- [x] 3.2 `internal/cli/approval.go` (新): `approval list [--all] [--json]`・`approval show <id> [--json]`。`annWrite` なし
+- [x] 3.3 `internal/mcpserver/approvals.go` (新): `list_approvals`・`get_approval` を `--read-only` でも登録 (`register.go`)。説明 (design-read.md 4 章)
+- [x] 3.4 `agent-guide` と docs (design-read.md 5 章、英語版も)。docs/agents.md に残るもの (design-send.md 4 章)
+- [x] 3.5 テスト: 受け入れ条件 6 (`tools/list` とエージェントの CLI に承認・却下が無い)・7 (`approval list --json` の形、`--read-only` の MCP で読める)。読む道が鍵のファイルを開かないこと
 
 ## 4. GitHub の行の承認
 

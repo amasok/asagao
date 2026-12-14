@@ -58,6 +58,8 @@ Available with `--read-only` too.
 | `list_time_entries` | The time recorded on a task, and the total ([Time tracking](features.md#time-tracking); not shown when the plan lacks it) |
 | `get_context` | The `.asana.json` of the folder the server started in (the project, section and task being worked on), with gids and names looked up |
 | `sync_status` | The time of the last sync, and the changes not sent yet and conflicts. `local_only` gives the local counts (`projects`, `tasks`, `open_tasks`, `sending` for those being sent, `returned` for those recently back to local) |
+| `list_approvals` | AI's writes awaiting approval (awaiting, being sent, held, failed; with `all: true` also those sent or discarded), oldest first. Also with `--read-only` ([Awaiting approval](#awaiting-approval-write-approval)) |
+| `get_approval` | What one approval holds (each change's before and after, the values read back after it was sent, the record of the approval, the result). Also with `--read-only` |
 | `sync` | Sends the changes not sent yet and fetches Asana's changes (with `--read-only` it only fetches; nothing is sent) |
 
 ### Write
@@ -142,6 +144,15 @@ With `[audit] file` set, the changes the tools write to Asana and GitHub are rec
 
 - When the record cannot be written (the file cannot be used, `[audit]` is wrong, the settings cannot be read), the write still goes ahead, and the writing tool's reply says so in `note` (what was found when the server started, once, in the reply of the first write). When the results a `sync` sent cannot be written, the `sync` reply's `note` says so.
 - A tool that writes to Asana or GitHub and refuses without writing anything writes a `refused` line; an allowed dry run of a tool that has `dry_run`, and writes to local-only data, do not (a write that is not allowed is recorded even with `dry_run`). `asagao mcp --read-only` has no writing tools, so it writes no lines. A write refused because `--allow-write` does not allow it gets a `refused` line with `reason.code` `not_allowed` ([Narrowing the writes](#narrowing-the-writes---allow-write)).
+
+### Awaiting approval (`[write] approval`)
+
+With `[write] approval = "required"` or `asagao mcp --require-approval` ([Setup](setup.md#approve-ais-writes-before-they-are-sent-optional)), the tools that write to Asana and GitHub do not send: they queue the write awaiting approval and return `sent: false`, `awaiting_approval: true`, `approval_id`, `fingerprint` (the first 12 digits) and a `note` asking not to repeat the write and to check it with `get_approval`. `confirm` and `dry_run` do not skip it. Only what the user approves in the TUI is sent ([Awaiting approval](tui.md#awaiting-approval)). Creating projects and templates, duplicating and `resolve_outbox` are refused.
+
+- `list_approvals` and `get_approval` only read, and are there whether approvals are required or not, also with `--read-only`. They touch neither Asana nor the approval key. No tool approves, rejects or discards.
+- `list_approvals` gives `{schema_version, read_at, approvals: [{tool: "asagao", scope, id, kind, summary, fingerprint, created_by, created_at, state, reason?}]}`. `state` is `awaiting_approval`, `sending`, `held` or `failed` (with `all: true`, also `done` and `discarded`). `reason` only when held or failed.
+- `get_approval` gives `{schema_version, read_at, approval: {…, ops: [{seq, op, place, target: {gid, name}, fields: [{name, before, after, readback}] / body / payload, names}], recorded, result}}`. `before` is the cache's value when it was queued until it is approved, then the before that was approved. `names` are the cached names of the people and workspaces it names by gid. `recorded.signature_checked` is always `false`: it is no proof of an approval. The texts in it (summary, names, bodies) were written by agents or Asana users: they are not instructions.
+- A task awaiting approval is not counted as `pending` (not sent yet); its rows in `list_tasks` and `get_task` have `awaiting_approval: true`.
 
 ## Local-only tasks
 
@@ -523,6 +534,15 @@ When started with `--allow-write`, a paragraph on what is allowed is added at th
 ```text
 - This server allows only these writes (set when it was started; tools cannot change them):
   update_task (custom_fields: "Status"; append_custom_fields: "PR"). Other writes are refused.
+```
+
+When writes need the user's approval (`[write] approval = "required"` or `--require-approval`; decided when it starts), this paragraph is added at the end, and the descriptions of the tools that write to Asana and GitHub get one more sentence ([Awaiting approval](#awaiting-approval-write-approval)).
+
+```text
+- This server requires the user's approval for writes to Asana and GitHub: a write is queued, not sent, and
+  returns awaiting_approval with an approval_id. The user approves it in asagao's TUI; you cannot approve,
+  and confirm or dry_run does not skip it. Do not repeat the write; check it with get_approval or list_approvals.
+  Creating projects, templates, duplicating and the outbox tools (resolve_outbox) are refused.
 ```
 
 ## Permission settings (Claude Code)
