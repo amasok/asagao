@@ -1,0 +1,177 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+
+	"github.com/amasok/asagao/internal/domain/approval"
+	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
+)
+
+// What the screens read of the approvals of the agents' writes (Issue #246 段 2b,
+// design-tui.md): the list of the approvals, and the fields of a task an entry awaiting
+// approval changes (marked ⏳; a human edit of one starts from Asana's value, 6 章).
+
+// maxListedApprovals is how many approvals done or discarded a list with all adds.
+const maxListedApprovals = 200
+
+// ListApprovals returns the approvals awaiting the user, being sent, held or failed, the
+// oldest first; with all, also the last approvals done or discarded (the newest first, up
+// to 200).
+func (s *Store) ListApprovals(ctx context.Context, all bool) ([]readmodel.ApprovalItem, error) {
+	const cols = `id, scope, kind, summary, fingerprint, created_by, created_at, state, reason, mismatch, sealed_at <> ''`
+	items, err := s.listApprovals(ctx, `SELECT `+cols+` FROM approvals WHERE state IN (?, ?, ?, ?) ORDER BY created_at, id`,
+		approval.StateAwaiting, approval.StateSending, approval.StateHeld, approval.StateFailed)
+	if err != nil {
+		return nil, err
+	}
+	if all {
+		ended, err := s.listApprovals(ctx, `SELECT `+cols+` FROM approvals WHERE state IN (?, ?) ORDER BY created_at DESC, id DESC LIMIT ?`,
+			approval.StateDone, approval.StateDiscarded, maxListedApprovals)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, ended...)
+	}
+	return items, s.nameScopes(ctx, items)
+}
+
+// nameScopes puts in items the cached name of their workspace.
+func (s *Store) nameScopes(ctx context.Context, items []readmodel.ApprovalItem) error {
+	var gids []string
+	for _, it := range items {
+		gids = append(gids, it.Scope)
+	}
+	names, err := s.ApprovalNames(ctx, gids)
+	if err != nil {
+		return err
+	}
+	for i := range items {
+		items[i].ScopeName = names[items[i].Scope]
+	}
+	return nil
+}
+
+// ApprovalNames returns the cached names of the people and workspaces gids (an approval's
+// entries name them by gid: an assignee, a mention, a workspace); a gid not cached is left
+// out. The names are cleaned with termsafe (an agent may have put them in the cache).
+func (s *Store) ApprovalNames(ctx context.Context, gids []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, g := range gids {
+		if _, done := out[g]; done || g == "" {
+			continue
+		}
+		var name sql.NullString
+		err := s.db.QueryRowContext(ctx, `SELECT COALESCE((SELECT NULLIF(name, '') FROM users WHERE gid = ?1),
+			(SELECT NULLIF(name, '') FROM workspaces WHERE gid = ?1))`, g).Scan(&name)
+		if err != nil {
+			return nil, err
+		}
+		if name.Valid {
+			out[g] = termsafe.String(name.String)
+		}
+	}
+	return out, nil
+}
+
+// GetApproval returns what the store keeps of approval id for the read path (ErrNotFound
+// when there is none): its record and entries, what was read back, when it ended, and the
+// name Asana has of each task its entries change.
+func (s *Store) GetApproval(ctx context.Context, id string) (readmodel.ApprovalSource, error) {
+	var src readmodel.ApprovalSource
+	rec, err := s.GetApprovalRecord(ctx, id)
+	if err != nil {
+		return src, err
+	}
+	src.Record = rec
+	if src.Results, src.Mismatch, err = s.ApprovalResults(ctx, id); err != nil {
+		return src, err
+	}
+	if err := s.db.QueryRowContext(ctx, "SELECT finished_at FROM approvals WHERE id = ?", id).Scan(&src.FinishedAt); err != nil {
+		return src, err
+	}
+	src.TaskNames = map[string]string{}
+	for _, op := range rec.Ops {
+		if _, done := src.TaskNames[op.TaskGID]; done || op.TaskGID == "" {
+			continue
+		}
+		name := targetName(ctx, s.db, op)
+		fields, err := awaitingFields(ctx, s.db, op.TaskGID)
+		if err != nil {
+			return src, err
+		}
+		if f, ok := fields["name"]; ok { // the cache has an agent's name, not Asana's
+			name, _ = f.Base.(string)
+		}
+		src.TaskNames[op.TaskGID] = name
+	}
+	return src, nil
+}
+
+func (s *Store) listApprovals(ctx context.Context, q string, args ...any) ([]readmodel.ApprovalItem, error) {
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []readmodel.ApprovalItem
+	for rows.Next() {
+		it := readmodel.ApprovalItem{Tool: readmodel.ApprovalTool}
+		if err := rows.Scan(&it.ID, &it.Scope, &it.Kind, &it.Summary, &it.Fingerprint, &it.CreatedBy, &it.CreatedAt, &it.State,
+			&it.Reason, &it.Mismatch, &it.Sealed); err != nil {
+			return nil, err
+		}
+		if it.State != approval.StateHeld && it.State != approval.StateFailed {
+			it.Reason = ""
+		}
+		items = append(items, it)
+	}
+	return items, rows.Err()
+}
+
+// awaitingFields returns the fields of task gid that an entry awaiting approval changes,
+// by readmodel.AwaitingKey, with the base it was queued over: the oldest entry's, which is
+// Asana's value before any of them (nil when there is none).
+func awaitingFields(ctx context.Context, q dbQuerier, gid string) (map[string]readmodel.AwaitingField, error) {
+	ops, err := opsWhere(ctx, q, nil, "task_gid = ? AND approval_id <> '' AND state = ? AND kind IN (?, ?)",
+		gid, outbox.StateAwaitingApproval, OpUpdateTask, OpSetCustomField)
+	if err != nil || len(ops) == 0 {
+		return nil, err
+	}
+	out := map[string]readmodel.AwaitingField{}
+	add := func(key string, f readmodel.AwaitingField) {
+		if _, ok := out[key]; !ok { // (opsWhere is in the order they were queued)
+			out[key] = f
+		}
+	}
+	for _, op := range ops {
+		switch op.Kind {
+		case OpUpdateTask:
+			for k := range outbox.PayloadFields(op) {
+				add(k, readmodel.AwaitingField{ApprovalID: op.ApprovalID, Base: op.Base[k]})
+			}
+		case OpSetCustomField:
+			p, err := outbox.BestEffortPayload[outbox.SetCustomField](op)
+			if err != nil || p.Field == "" {
+				continue
+			}
+			display, _ := op.Base["display"].(string)
+			add(readmodel.AwaitingKey(p.Field), readmodel.AwaitingField{ApprovalID: op.ApprovalID,
+				Base: normalizeCFValue(op.Base["value"]), Display: display})
+		}
+	}
+	return out, nil
+}
+
+// userBase is, for a write of the user (the TUI, the CLI with approval off) of task gid,
+// the fields an entry awaiting approval changes, whose base the user's entry takes in place
+// of the cache's value (an agent's, not in Asana): sent, it is checked against what Asana
+// has (design-tui.md 6 章). nil for any other write.
+func userBase(ctx context.Context, tx *sql.Tx, gid string) (map[string]readmodel.AwaitingField, error) {
+	if mode, _, err := approvalModeOf(ctx); err != nil || mode != modeUser {
+		return nil, err
+	}
+	return awaitingFields(ctx, tx, gid)
+}

@@ -174,10 +174,12 @@ func (c *Client) SetFields(ctx context.Context, sets []model.FieldSet) (errs []e
 }
 
 // SecondaryLimit reports whether e is GitHub's secondary rate limit without a time to wait
-// (a 403 or 429 saying so; one with Retry-After is a *RateLimitedError).
+// (a 403 saying so, or any 429: too many requests is a limit whatever its text; one with
+// Retry-After is a *RateLimitedError). The request waits, it is not refused (Issue #246:
+// an approval's entry stays approved).
 func (e *APIError) SecondaryLimit() bool {
-	return (e.Status == http.StatusForbidden || e.Status == http.StatusTooManyRequests) &&
-		strings.Contains(strings.ToLower(e.Message), "secondary rate limit")
+	return e.Status == http.StatusTooManyRequests ||
+		e.Status == http.StatusForbidden && strings.Contains(strings.ToLower(e.Message), "secondary rate limit")
 }
 
 // GraphQLType is e's GraphQL error type (INSUFFICIENT_SCOPES, FORBIDDEN, NOT_FOUND, …), ""

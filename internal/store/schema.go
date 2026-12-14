@@ -870,4 +870,36 @@ CREATE INDEX comment_confirms_used_target ON comment_confirms_used(target);
 	`
 ALTER TABLE desk_comments ADD COLUMN source_by TEXT NOT NULL DEFAULT '';
 `,
+	// 36: the approvals of the agents' writes (Issue #246, design.md 3.2): one row per call
+	// of an entry point whose writes wait for the user's approval, and on the outbox the
+	// approval an entry belongs to, its number in it, the copy of what was approved and its
+	// signature. approved_by has no CHECK: the store checks it (approval.ApprovedBy), so
+	// that asagao web (#247) adds user:web without making the table again.
+	`
+CREATE TABLE approvals (
+	id          TEXT PRIMARY KEY,
+	scope       TEXT NOT NULL DEFAULT '',
+	kind        TEXT NOT NULL DEFAULT '',
+	summary     TEXT NOT NULL DEFAULT '',
+	created_by  TEXT NOT NULL DEFAULT '',
+	created_at  TEXT NOT NULL,
+	sealed_at   TEXT NOT NULL DEFAULT '',
+	op_count    INTEGER NOT NULL DEFAULT 0,
+	state       TEXT NOT NULL DEFAULT 'awaiting_approval',
+	account     TEXT NOT NULL DEFAULT '',
+	fingerprint TEXT NOT NULL DEFAULT '',
+	approved_by TEXT NOT NULL DEFAULT '',
+	approved_at TEXT NOT NULL DEFAULT '',
+	reason      TEXT NOT NULL DEFAULT '',
+	result      TEXT NOT NULL DEFAULT '{}',
+	mismatch    INTEGER NOT NULL DEFAULT 0,
+	finished_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX approvals_state ON approvals(state, created_at);
+ALTER TABLE outbox ADD COLUMN approval_id  TEXT NOT NULL DEFAULT '';
+ALTER TABLE outbox ADD COLUMN approval_seq INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE outbox ADD COLUMN approved     TEXT NOT NULL DEFAULT '';
+ALTER TABLE outbox ADD COLUMN signature    TEXT NOT NULL DEFAULT '';
+CREATE INDEX outbox_approval ON outbox(approval_id) WHERE approval_id <> '';
+`,
 }

@@ -394,7 +394,7 @@ func TestAuditAttackConcurrentWrites(t *testing.T) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				ctx := audit.WithCall(audit.WithWho(context.Background(), audit.Who{By: "mcp:x", Tool: "update_task"}))
+				ctx := audit.WithCall(asAgent(context.Background(), audit.Who{By: "mcp:x", Tool: "update_task"}))
 				_ = s.UpdateTaskLocal(ctx, g, map[string]any{"notes": strings.Repeat("n", 3000+i)}, testNow)
 			}()
 		}

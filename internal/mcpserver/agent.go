@@ -6,10 +6,13 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/amasok/asagao/internal/app"
 	idgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/repoctx"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -44,7 +47,40 @@ func (s *Server) addAgentTools(srv *mcp.Server) {
 		Arguments: []*mcp.PromptArgument{
 			{Name: "task", Description: "task gid (an Asana task or a local-only desk: one)", Required: true},
 			{Name: "question", Description: "the question (at most 2,000 characters)", Required: true},
-		}}, s.askTaskPrompt)
+		}}, s.promptErrors(s.askTaskPrompt))
+}
+
+// promptErrors makes the error of prompt handler h a JSON-RPC error with a code (#236):
+// the SDK sends any other error with code 0. A prompt's input is its arguments, so a
+// failure is invalid params (-32602), except a failure of the store or of the context
+// itself (-32603). The text is written in s.Lang without terminal control characters.
+func (s *Server) promptErrors(h mcp.PromptHandler) mcp.PromptHandler {
+	return func(ctx context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
+		res, err := h(ctx, req)
+		if err == nil {
+			return res, nil
+		}
+		var wire *jsonrpc.Error
+		if errors.As(err, &wire) {
+			return nil, err
+		}
+		code := int64(jsonrpc.CodeInvalidParams)
+		if ctx.Err() != nil || !promptInputError(err) {
+			code = jsonrpc.CodeInternalError
+		}
+		return nil, &jsonrpc.Error{Code: code, Message: localize(s.Lang, err).Error()}
+	}
+}
+
+// promptInputError says whether err is about a prompt's arguments: what they name is not
+// there or is ambiguous, or asagao refused them in its own words (an i18n error; a
+// failure of the store or the file system is a plain error).
+func promptInputError(err error) bool {
+	if errors.Is(err, readmodel.ErrNotFound) || errors.Is(err, readmodel.ErrAmbiguous) {
+		return true
+	}
+	var lz i18n.Localizer
+	return errors.As(err, &lz)
 }
 
 // askTaskPrompt is the prompt ask_task (Issue #173, design.md 7 章): app.Query.AskText's
@@ -53,7 +89,7 @@ func (s *Server) addAgentTools(srv *mcp.Server) {
 func (s *Server) askTaskPrompt(ctx context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
 	g := strings.TrimSpace(req.Params.Arguments["task"])
 	if g == "" {
-		return nil, errors.New(tErrNoTaskGID.In(s.Lang)) // (a prompt's error is not worded by addTool)
+		return nil, i18n.Errorf(tErrNoTaskGID) // worded in s.Lang by promptErrors
 	}
 	question := req.Params.Arguments["question"]
 	if _, err := app.AskQuestion(question); err != nil {
@@ -145,7 +181,7 @@ func (s *Server) scope(ctx context.Context, arg string) (promptScope, error) {
 
 // prompt makes the handler of a prompt whose text is build(scope, today, readOnly).
 func (s *Server) prompt(build func(sc promptScope, today string, readOnly bool) string) mcp.PromptHandler {
-	return func(ctx context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
+	return s.promptErrors(func(ctx context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
 		sc, err := s.scope(ctx, strings.TrimSpace(req.Params.Arguments["project"]))
 		if err != nil {
 			return nil, err
@@ -153,7 +189,7 @@ func (s *Server) prompt(build func(sc promptScope, today string, readOnly bool) 
 		// Names come from Asana (through the cache): no terminal control characters.
 		text := termsafe.String(build(sc, s.Now().Format("2006-01-02"), s.ReadOnly))
 		return &mcp.GetPromptResult{Messages: []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: text}}}}, nil
-	}
+	})
 }
 
 // target says what the prompt works on, and the arguments that select it in list_tasks.
@@ -199,7 +235,7 @@ func standupPrompt(sc promptScope, today string, readOnly bool) string {
 2. To do today: list_tasks with %s, due_before: "today", the open ones, and the overdue ones (overdue: true).
 3. Blockers: the overdue tasks, and the ones whose dependencies (the tasks they wait for, from get_task) are still open.
 
-Make each a list of 3 to 5 lines.%s%s`, today, what, sc.taskLine(), args, today, args, promptCommon, writeRule(true))
+Make each a list of 3 to 5 lines.%s%s`, today, what, sc.taskLine(), args, today, args, promptCommon, writeRule(readOnly))
 }
 
 func triagePrompt(sc promptScope, today string, readOnly bool) string {

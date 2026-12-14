@@ -325,7 +325,7 @@ var (
 // The outbox overlay (write.go).
 var (
 	tOutboxTitle        = i18n.New("未送信の変更", "Unsent changes")
-	tOutboxKeys         = i18n.New("j/k 移動   l こちらの値で上書き（競合）   s Asana / GitHub の値を採用（競合）   d 取り消し   R 再送（失敗）   ctrl+d/u スクロール   esc 閉じる", "j/k move   l keep mine (conflict)   s take Asana's / GitHub's (conflict)   d cancel   R resend (failed)   ctrl+d/u scroll   esc close")
+	tOutboxKeys         = i18n.New("j/k 移動   l こちらの値で上書き（競合）   s Asana / GitHub の値を採用（競合）   d 取り消し   R 再送（失敗）   P passkey   ctrl+d/u スクロール   esc 閉じる", "j/k move   l keep mine (conflict)   s take Asana's / GitHub's (conflict)   d cancel   R resend (failed)   P passkeys   ctrl+d/u scroll   esc close")
 	tOutboxEmpty        = i18n.New("未送信の変更はありません", "No unsent changes")
 	tOutboxDiscards     = i18n.New("最近破棄した変更（Asana で削除されていたもの・初期化で消したもの・Asana が受け付けず手元に戻したもの。書いた内容は下に全文があります）", "Changes dropped lately (deleted in Asana, cleared by a reset, or refused by Asana and put back; what was written is below in full)")
 	tOutboxSending      = i18n.New("送信中の変更は操作できません（送信が終わると結果が表示されます）", "A change being sent cannot be touched (its result is shown when it is sent)")

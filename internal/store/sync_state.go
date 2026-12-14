@@ -194,17 +194,32 @@ func (s *Store) SetProjectCustomFieldsFetchedAt(ctx context.Context, projectGID 
 // so the entry points can say why the project shows no fields.
 func (s *Store) ProjectCustomFieldsRefused(ctx context.Context, projectGID string) (bool, error) {
 	v, err := s.SyncState(ctx, keyCustomFieldsRefused+projectGID)
-	return v != "", err
+	return v == "1", err
 }
 
-// SetProjectCustomFieldsRefused records (refused) or forgets that Asana answered the
-// fetch of the project's custom field settings with 402.
+// SetProjectCustomFieldsRefused records whether Asana answered the fetch of the project's
+// custom field settings with 402 ("1") or not ("0"). Either way the answer is then known,
+// which ProjectCustomFieldsRefusalUnknown tells apart from a store that never recorded it.
 func (s *Store) SetProjectCustomFieldsRefused(ctx context.Context, projectGID string, refused bool) error {
-	v := ""
+	v := "0"
 	if refused {
 		v = "1"
 	}
 	return s.SetSyncState(ctx, keyCustomFieldsRefused+projectGID, v)
+}
+
+// ProjectCustomFieldsRefusalUnknown reports whether the project's custom field settings
+// were fetched, none is cached, and whether Asana refused them (402) was never recorded:
+// a store synced before Issue #231 recorded a 402 as "no fields". A sync fetches them
+// once more to learn it (Issue #238); afterwards the answer is recorded and this is false.
+func (s *Store) ProjectCustomFieldsRefusalUnknown(ctx context.Context, projectGID string) (bool, error) {
+	var unknown bool
+	err := s.db.QueryRowContext(ctx, `SELECT
+		EXISTS(SELECT 1 FROM sync_state WHERE key = ? AND value != '')
+		AND NOT EXISTS(SELECT 1 FROM sync_state WHERE key = ? AND value != '')
+		AND NOT EXISTS(SELECT 1 FROM project_custom_fields WHERE project_gid = ?)`,
+		keyCustomFields+projectGID, keyCustomFieldsRefused+projectGID, projectGID).Scan(&unknown)
+	return unknown, err
 }
 
 func (s *Store) ProjectCustomTypesFetchedAt(ctx context.Context, projectGID string) (string, error) {

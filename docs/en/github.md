@@ -342,7 +342,7 @@ A [local-only task](local.md) (`desk:`) can be made a draft in a Project, or an 
 | The Status chosen | The value of the Project's Status field |
 
 - It can be sent only to Projects that are in the setting `projects`, synced, and that you have the right to change. Issues can be created only in repositories in the setting `repos` (other repositories are not looked for). PRs are not created.
-- Where it can be used: the TUI's `u` (`space ^`; [TUI](tui.md#confirming-send-copy-and-move)), the CLI's `task send <desk:…> --github-project <owner/number> [--issue-repo <owner/name>] [--status <name>]` ([CLI](cli.md#github-projects)), and MCP's `send_to_github` ([MCP](mcp.md#send_to_github)).
+- Where it can be used: the TUI's `~` (`space ^`; [TUI](tui.md#confirming-send-copy-and-move)), the CLI's `task send <desk:…> --github-project <owner/number> [--issue-repo <owner/name>] [--status <name>]` ([CLI](cli.md#github-projects)), and MCP's `send_to_github` ([MCP](mcp.md#send_to_github)).
 - As soon as it is sent, the local task becomes `⇡ … → ◇ owner/number` (being sent), and a temporary Item with `⇡` (`gh:new:…`) shows in the Project's list and board. Once sent, it leaves local and becomes the Project's Item (`gh:PVTI_…`). Offline, it is sent on the next sync.
 - Sending twice creates only one.
 - Permissions needed: to create an Issue, the right to create Issues in that repository is needed too (for a classic PAT, `repo`, or `public_repo` if it is not private).

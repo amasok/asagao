@@ -49,6 +49,10 @@ func (a *app) sendToGitHub(cmd *cobra.Command, st *Local, g string, t usecase.De
 		return err
 	}
 	out := sendResult{TaskGID: res.TaskGID, Moved: res.Moved, Kept: res.Kept(), Already: res.Already}
+	if f, line, ok := a.awaiting(ctx, st, name); ok { // nothing of it can be sent (Issue #246)
+		out.approvalFields = f
+		return a.printSend(cmd, out, line)
+	}
 	rep := a.pushUseCase(st).PushGitHub(ctx, a.remote(ctx, st))
 	rep.Drop(a.takeDiscards(ctx, st, cmd.OutOrStdout(), !a.json))
 	out.TaskGID = d.GitHubSentAs(ctx, out.TaskGID)

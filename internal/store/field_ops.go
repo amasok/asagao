@@ -481,8 +481,8 @@ func (s *Store) SetProjectFieldLocal(ctx context.Context, projectGID, fieldGID s
 		if add {
 			undo, other = OpRemoveFieldSetting, OpAddFieldSetting
 		}
-		if op, err := lastOpWhere(ctx, tx, fieldIs(fieldGID), "kind = ? AND task_gid = ? AND state IN ('pending', 'failed')",
-			undo, projectGID); err != nil {
+		where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, "'pending', 'failed'"), undo, projectGID)
+		if op, err := lastOpWhere(ctx, tx, fieldIs(fieldGID), where, args...); err != nil {
 			return err
 		} else if op != nil {
 			return discardOpTx(ctx, tx, op)
@@ -747,7 +747,7 @@ func (s *Store) ResolveProjectField(ctx context.Context, projectGID, arg string)
 		if len(fields) == 0 {
 			return ProjectFieldView{}, i18n.Errorf(tWorkspaceFieldsUnset, arg, ErrNotFound)
 		}
-		return ProjectFieldView{}, i18n.Errorf(tFieldArg, arg, ErrNotFound)
+		return ProjectFieldView{}, i18n.Errorf(tFieldArg, arg, ErrNoSuchName)
 	}
 	var names []string
 	for _, f := range partial {

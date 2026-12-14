@@ -160,7 +160,20 @@ func (c *Comments) Plan(ctx context.Context, op CommentOp) (CommentPlan, error) 
 	p.Op = op.Op
 	var mentioned []CommentMention
 	if op.Op != CommentOpDelete {
-		p.HTMLText, p.Text = c.Text.Comment(op.MD)
+		line := ""
+		if !p.LocalOnly { // an agent's Asana comment ends with the footer (Issue #248)
+			if line, err = c.agentFooter(); err != nil {
+				return CommentPlan{}, err
+			}
+		}
+		if line != "" { // the footer counts in the length
+			if err := desk.CheckComment(op.MD + "\n\n" + line); err != nil {
+				return CommentPlan{}, err
+			}
+		}
+		if p.HTMLText, p.Text, err = footedComment(c.Text, op.MD, line); err != nil {
+			return CommentPlan{}, err
+		}
 		if strings.TrimSpace(p.Text) == "" {
 			return CommentPlan{}, i18n.Errorf(tCommentEmptyPlan)
 		}

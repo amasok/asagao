@@ -556,7 +556,7 @@ func (s *Store) ResolveCustomField(ctx context.Context, taskGID, arg string) (Cu
 		if len(names) == 0 {
 			return CustomFieldView{}, i18n.Errorf(tFieldNoneOnTask, arg, ErrNotFound)
 		}
-		return CustomFieldView{}, i18n.Errorf(tFieldNotOnTask, arg, strings.Join(names, ", "), ErrNotFound)
+		return CustomFieldView{}, i18n.Errorf(tFieldNotOnTask, arg, strings.Join(names, ", "), ErrNoSuchName)
 	}
 	var names []string
 	for _, f := range partial {
@@ -691,7 +691,7 @@ func (d fieldDef) resolveOption(arg string) (EnumOptionView, error) {
 		}
 		return EnumOptionView{}, i18n.Errorf(tOptionAmbiguous, d.Name, arg, strings.Join(ns, ", "), ErrAmbiguous)
 	}
-	return EnumOptionView{}, i18n.Errorf(tOptionNotFound, d.Name, arg, strings.Join(names, ", "), ErrNotFound)
+	return EnumOptionView{}, i18n.Errorf(tOptionNotFound, d.Name, arg, strings.Join(names, ", "), ErrNoSuchName)
 }
 
 // --- local changes ---
@@ -837,6 +837,15 @@ func (s *Store) setCustomFieldTx(ctx context.Context, tx *sql.Tx, taskGID string
 		curValue, curDisplay, err := currentCustomField(ctx, tx, taskGID, fieldGID)
 		if err != nil {
 			return err
+		}
+		// The user's change of a field an agent's entry awaiting approval changed starts from
+		// Asana's value, not the agent's in the cache (design-tui.md 6 章): an append too.
+		awaiting, err := userBase(ctx, tx, taskGID)
+		if err != nil {
+			return err
+		}
+		if f, ok := awaiting[readmodel.AwaitingKey(fieldGID)]; ok {
+			curValue, curDisplay = f.Base, f.Display
 		}
 		var appends, seps []string
 		if w.Append != "" {
@@ -1063,7 +1072,8 @@ func applyCustomFieldOp(ctx context.Context, tx *sql.Tx, op Op, undo bool) error
 
 // findCustomFieldOp returns the pending or conflicted entry setting field of task.
 func findCustomFieldOp(ctx context.Context, tx *sql.Tx, taskGID, fieldGID string) (*Op, error) {
-	return lastOpWhere(ctx, tx, fieldIs(fieldGID), "kind = ? AND task_gid = ? AND state IN ('pending', 'conflict')", OpSetCustomField, taskGID)
+	where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, "'pending', 'conflict'"), OpSetCustomField, taskGID)
+	return lastOpWhere(ctx, tx, fieldIs(fieldGID), where, args...)
 }
 
 // reapplyCustomFieldOps keeps unsent custom field changes after a pull.

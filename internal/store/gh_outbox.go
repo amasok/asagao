@@ -143,7 +143,7 @@ func githubFieldOpTx(ctx context.Context, tx *sql.Tx, item, field string) (open,
 		}
 		if op.State == OpSending {
 			sending = op
-		} else {
+		} else if inFoldScope(ctx, *op) { // (one of the write's own: approvals.go)
 			open = op
 		}
 	}
@@ -204,7 +204,9 @@ func init() {
 	})
 }
 
-// PendingGitHubOps returns GitHub's pending entries, oldest first.
+// PendingGitHubOps returns GitHub's pending entries, oldest first: an approval's among them
+// once it was approved (they await approval until then), which GitHub's push checks before
+// it sends them (Issue #246 段 4).
 func (s *Store) PendingGitHubOps(ctx context.Context) ([]Op, error) {
 	return s.queryOps(ctx, "WHERE o.state = ? AND o.place = 'github'", OpPending)
 }
@@ -250,8 +252,7 @@ func completeGitHubFieldTx(ctx context.Context, tx *sql.Tx, id int64, now time.T
 		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, keySent+op.TaskGID+":"+p.Field, string(b)); err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", id)
-	return err
+	return finishSentTx(ctx, tx, id) // (an approval's is kept as sent until its approval is done)
 }
 
 // githubOverlay is what is shown over what a sync fetched: by item ("gh:…"), by field,
@@ -360,6 +361,9 @@ func (k githubOverlay) over(it *ghmodel.ProjectItem) {
 // logout, another account), undoing nothing: GitHub's cache goes with them. It returns how
 // many it moved.
 func (s *Store) discardGitHubOpsTx(ctx context.Context, tx *sql.Tx, reason string, now time.Time) (int, error) {
+	if err := refuseWipe(ctx); err != nil {
+		return 0, err
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT `+opColumns+` FROM outbox WHERE place = 'github' ORDER BY id`)
 	if err != nil {
 		return 0, err
@@ -394,6 +398,9 @@ func (s *Store) discardGitHubOpsTx(ctx context.Context, tx *sql.Tx, reason strin
 	if _, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE place = 'github'"); err != nil {
 		return 0, err
 	}
+	if err := dropEmptyApprovalsTx(ctx, tx); err != nil { // (Issue #246)
+		return 0, err
+	}
 	return len(ops), nil
 }
 
@@ -411,6 +418,9 @@ func (s *Store) GitHubProjectCanUpdate(ctx context.Context, project string) (boo
 // SetGitHubProjectCannotUpdate records that GitHub refused a change of project's items
 // (FORBIDDEN): it is taken as read-only until a sync of its definition says otherwise.
 func (s *Store) SetGitHubProjectCannotUpdate(ctx context.Context, project string) error {
+	if err := webWrite(ctx); err != nil {
+		return err
+	}
 	_, err := s.db.ExecContext(ctx, "UPDATE gh_projects SET can_update = 0 WHERE id = ?", project)
 	return err
 }

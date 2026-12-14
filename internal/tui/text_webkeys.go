@@ -1,0 +1,38 @@
+package tui
+
+import "github.com/amasok/asagao/internal/i18n"
+
+// The passkeys' screen (P, webkeys.go; Issue #247, design-web.md 5 章).
+var (
+	tWkTitle         = i18n.New("passkey (asagao web の承認に使う鍵)", "passkeys (to approve in asagao web)")
+	tWkEnabled       = i18n.New("[web_approval] 有効", "[web_approval] on")
+	tWkKeys          = i18n.New("a 登録する   x 消す   j/k 移動   esc 戻る", "a register   x remove   j/k move   esc back")
+	tWkNone          = i18n.New("登録した passkey はありません (a で登録すると、asagao web で承認できます)", "no passkey is registered (register one with a to approve in asagao web)")
+	tWkReading       = i18n.New("読んでいます…", "reading…")
+	tWkRegisteredAt  = i18n.New("%s に登録", "registered %s")
+	tWkClaimed       = i18n.New("%s (申告)", "%s (as it says)")
+	tWkUnknownAuth   = i18n.New("認証器は不明", "unknown authenticator")
+	tWkDisabled      = i18n.New("web の承認は設定で無効です。使うには config.toml に [web_approval] enabled = true と書いてください", "approving in the browser is off; to use it, write [web_approval] enabled = true in config.toml")
+	tWkOthersWrite   = i18n.New(" (設定ファイル (またはその置き場所) をほかの人が書けるので、無効として読みました)", " (the settings file, or where it is, can be written by someone else, so it is read as off)")
+	tWkUnavailable   = i18n.New("この TUI では passkey を扱えません", "this TUI cannot handle passkeys")
+	tWkOpened        = i18n.New("ブラウザで登録のページを開きました。Touch ID で登録してください。", "The registration's page was opened in the browser. Register with Touch ID.")
+	tWkNoDriving     = i18n.New("(登録の間は、ブラウザの自動操作の拡張と remote debugging を止めてください)", "(while registering, turn off the browser's automation extensions and remote debugging)")
+	tWkStarting      = i18n.New("登録のページを用意しています…", "preparing the registration's page…")
+	tWkCancelKeys    = i18n.New("esc 取り消す", "esc cancel")
+	tWkReceived      = i18n.New("鍵 %s (%s) を受け付けました。%s", "key %s (%s) was received at %s.")
+	tWkAskTouch      = i18n.New("OS の Touch ID (指紋) の画面が出て、指を置きましたか。", "Did the system's Touch ID (fingerprint) prompt appear, and did you put your finger on it?")
+	tWkAskTouchNo    = i18n.New("出なかった・置いていないなら n を押してください。", "If it did not appear or you did not, press n.")
+	tWkAskTouchWhy   = i18n.New("(出ないときは、ブラウザが自動で操作されている疑いがあります)", "(if it did not appear, the browser may be driven by automation)")
+	tWkYesNoKeys     = i18n.New("y 保存   n 捨てる", "y save   n discard")
+	tWkSettle        = i18n.NewN("ブラウザが開くのを待っています (割り込みがないか見ています)。%d 秒後に y を押してください", "waiting for the browser to open (watching for requests that break in); press y in %d second", "waiting for the browser to open (watching for requests that break in); press y in %d seconds")
+	tWkSaved         = i18n.New("鍵 %s を登録しました", "key %s was registered")
+	tWkDropped       = i18n.New("登録しませんでした", "nothing was registered")
+	tWkNotRegistered = i18n.New("登録しませんでした: %s", "nothing was registered: %s")
+	tWkNoBrowser     = i18n.New("ブラウザを開けません: %s", "the browser cannot be opened: %s")
+	tWkRemoveAsk     = i18n.New("鍵 %s を消します。y で消す", "remove key %s? y to remove")
+	tWkRemoveLastAsk = i18n.New("鍵 %s を消します。最後の 1 つなので、asagao web で承認できなくなります。y で消す", "remove key %s? It is the last one: asagao web will not approve anymore. y to remove")
+	tWkRemoved       = i18n.New("鍵 %s を消しました", "key %s was removed")
+	tWkKept          = i18n.New("やめました", "cancelled")
+	tWkBusy          = i18n.New("鍵のファイルに書いています。終わってから戻れます", "writing the passkeys' file; you can go back when it is done")
+	tWkNoKey         = i18n.New("承認の鍵 (approval.key) を用意できません: %s", "the approval key (approval.key) cannot be made: %s")
+)

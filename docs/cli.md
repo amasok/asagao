@@ -4,6 +4,8 @@
 
 すべてのコマンドで `--json` を付けると JSON で出力します。書き込み系のコマンドは `--dry-run` で、何も変えずに行われる変更だけを表示します（[AI エージェントから使う](agents.md)）。
 
+タスクの gid（`<gid>`・`--parent` など）とプロジェクト（`<project>`・`--project`）を指す引数には、ブラウザで開いた Asana の URL（`https://app.asana.com/0/<プロジェクト>/<タスク>` など）をそのまま渡せます（`asagao task show https://app.asana.com/0/0/1204567890123456`）。引数の全体が app.asana.com の URL のときだけ gid に読み替え、名前やコメントの文はそのままです。
+
 ## コマンド一覧
 
 - [ログインと同期](#ログインと同期) / [タスクを見る・探す](#タスクを見る探す) / [タスクを変える](#タスクを変える) / [コメントと作業時間](#コメントと作業時間) / [セクションとタグ](#セクションとタグ) / [プロジェクト](#プロジェクト) / [ゴール・ポートフォリオ・テンプレート](#ゴールポートフォリオテンプレート) / [受信トレイと未送信の変更](#受信トレイと未送信の変更) / [GitHub の PR](#github-の-pr) / [そのほか](#そのほか)
@@ -28,6 +30,7 @@
 |----------|------|
 | `task list [--offline] [--where asana\|local\|github\|all]` | タスク一覧（デフォルトは自分の未完了タスク。[`.asana.json`](agents.md#asanajson) があればそのプロジェクトの未完了タスク）。`--project` のタスクをまだ取っていなければ、その場で取る（`--offline` なら取らない）。`--where` で Asana のタスク（`asana`。既定）・[手元だけのタスク](local.md)（`local`）・[GitHub の Project の Item](#github-の-project)（`github`）・全部（`all`）を選ぶ |
 | `task show [<gid>] [--offline]` | タスク詳細（サブタスク・コメント込み）。オンラインなら最新を取得。gid を省くと `.asana.json` のタスク。手元のタスク（`desk:…`）は Asana に問い合わせない。GitHub を使っていて PR が結び付いていれば「プルリクエスト:」を足す（`--json` は `pull_requests`。[GitHub の PR](github.md)）。PR と「PR」欄が食い違えば、その節に `! PR 欄と食い違い:` の行を足す（`--json` は `pr_field_mismatch`。`task list --json` にも出る。[PR 欄との食い違い](github.md#pr-欄との食い違い)）。GitHub の Project の Item（`gh:PVTI_…`）なら、その詳細（[下](#github-の-project)）。Asana のタスクに手元のサブタスク・会話があれば「⌂ 手元のサブタスク」「⌂ 手元の会話」を足す（`--json` は `local_subtasks`・`local_thread`・`local_thread_total`） |
+| `tasks` / `show [<gid>]` | `task list` / `task show` の別名（同じフラグと引数が使える）。`list` はコマンドではなく、打つと `task list` を案内する |
 | `task ask <gid> [質問...] [--prompt-only]` | タスクについて、設定 `[agent]` のエージェントに質問し、答えを標準出力に出す（どこにも保存しない）。質問とタスクの詳細・コメント・サブタスク・親を 1 つの文章にまとめて、コマンドの標準入力（か共有フォルダ）で渡す。質問を引数で書かなければ標準入力から読む（端末でないとき、2,000 文字まで）。Ctrl-C・SIGTERM でコマンドを止め、止まってから終わる。答えが 64 KiB で切れた・キャッシュの内容で聞いたことは標準エラーに出す。`--prompt-only` はまとめた文章を出すだけで何も動かさない（`[agent]` がなくても使える。`… --prompt-only "質問" \| claude -p` のように自分で渡せる）。答えを手元の会話に置く引数はない（TUI の `d` だけ）。GitHub の Item には使えない。[設定と限界](agents.md#タスクについてエージェントに聞くagent) |
 | `search <キーワード>... [--remote] [--where]` | タスク名・説明・コメントを全文検索（`--remote` で Asana も。[キャッシュにないタスクを探す](sync.md#キャッシュにないタスクを探す)）。`--where` の既定は `all`（手元と、同期している GitHub の Project の Item も探す） |
 
@@ -131,7 +134,7 @@ $ asagao task field 1209000000000031 PR --append https://github.com/o/r/pull/2 -
 
 | コマンド | 内容 |
 |----------|------|
-| `comment add <gid> <コメント> [--dry-run] [--confirm <札>]` | コメントする（Asana のタスクに手元の会話があれば、`local comment` を案内する）。`--dry-run` は送る本文・リンク・メンション・確認札を出し、`--confirm` は確かめた中身のままのときだけ書く |
+| `comment add <gid> <コメント> [--dry-run] [--confirm <札>]` | コメントする（Asana のタスクに手元の会話があれば、`local comment` を案内する）。`--dry-run` は送る本文・リンク・メンション・確認札を出し、`--confirm` は確かめた中身のままのときだけ書く。書き手が `cli:agent` なら、設定 `[write] agent_comment_footer` の 1 行を末尾に付ける（`comment edit` も） |
 | `comment edit <コメントの gid> <コメント> [--dry-run] [--confirm <札>]` / `comment delete <コメントの gid> --yes [--dry-run] [--confirm <札>]` | 自分のコメントを書き直す / 削除する（札は `add` と同じ） |
 | `time list <gid> [--offline]` | タスクに記録した作業時間と合計（[タイムトラッキング](features.md#タイムトラッキング)） |
 | `time add <gid> <時間> [--date 日]` / `time edit <記録の gid> [--duration] [--date]` / `time delete <記録の gid> --yes` | 作業時間を記録する / 直す / 削除する |
@@ -191,6 +194,10 @@ $ asagao task field 1209000000000031 PR --append https://github.com/o/r/pull/2 -
 | `outbox resolve <id> --keep local\|remote` | 競合を解決（こちらの値で上書き / Asana の値を採用） |
 | `outbox retry <id>` / `outbox discard <id>` | 失敗した変更を再送 / 変更を取り消す |
 | `outbox discarded [--limit N]` | 破棄した変更（Asana で削除されていたもの・初期化で消したもの）を、書いた内容の全文つきで新しい順に表示。残るのは新しい 500 件まで（まだ知らせていないものは、古くても残る）。`--json` の `reason` は、初期化で消したものは `"reset"`、それ以外は Asana の応答を述べる文（書き込みのコマンドの `--json` と MCP の `discarded` も同じ） |
+| `approval list [--all]` | AI の書き込みの承認待ち（`[write] approval = "required"`）を古い順に表示。既定は承認待ち・送信中・保留・失敗、`--all` で送った・捨てたものも新しい順に 200 件まで足す。`--json` は `schema_version`・`read_at`・`approvals`（`tool`・`scope`・`id`・`kind`・`summary`・`fingerprint`・`created_by`・`created_at`・`state`、保留・失敗のときだけ `reason`、承認待ち・保留・失敗のときだけ asagao web のページ `web_path`（`/a/<id>`）） |
+| `approval show <id>` | 承認待ち 1 件の中身。変更ごと（`ops`）に欄の前と後（承認前は積んだときの手元の値、承認後は承認した前の値）、送った後に Asana から読み直した値（`readback`）、名前で出せる人・ワークスペース（`names`）。承認した後は `recorded`（`signature_checked` はいつも `false`: 署名は確かめておらず、承認の証ではない）、送り終えたら `result`。無い ID・ID の形でない引数は `approval not found`（終了コード 1） |
+| `web [--print-url]` | AI の書き込みの承認待ちを、ブラウザで passkey（Touch ID など）で承認する [asagao web](web.md) を動かし、一覧を開く（`[web_approval] enabled = true` と TUI で登録した passkey が要る。欠ければ終了コード 2）。`--print-url` は一度きり・60 秒の URL を出す。動いていれば、動いている方を開いて終わる |
+| `web open [<approval_id>] [--print-url]` | 動いている asagao web の一覧（ID を渡せばその承認）を開いてすぐ終わる。動いていなければ裏で起動する。`--print-url` は URL を 1 行だけ出す |
 
 ### GitHub の PR
 

@@ -36,6 +36,15 @@ const ToolPush = "push"
 // the entry point says no tool of its own (the TUI's outbox view).
 const ToolResolveOutbox = "resolve_outbox"
 
+// EventApproved and ToolApprove are the line of an approval asagao web approved with a
+// passkey (Issue #247, design.md 2.3): by web, tool approve, the approval's ID, the
+// passkey's id (its first 8 hex digits) and the challenge's SHA-256 it signed. It is a
+// record only: the send does not read it.
+const (
+	EventApproved = "approved"
+	ToolApprove   = "approve"
+)
+
 // Codes of reason (design.md 2.5, design-record.md 2.2, 2.3): why an entry failed or was
 // discarded, and why a tool refused a write.
 const (
@@ -91,6 +100,11 @@ type Record struct {
 	// Verified: the push found the entry already sent, and completed it (design-record.md
 	// 2.2).
 	Verified bool
+	// Approval, Passkey and Challenge are an approved line's (EventApproved): the
+	// approval's ID, the passkey's id (8 hex digits) and the challenge (hex).
+	Approval  string
+	Passkey   string
+	Challenge string
 }
 
 // Target is what was written.

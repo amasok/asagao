@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="asagao-csrf" content="{{CSRF}}">
+<title>asagao</title>
+<link rel="stylesheet" href="/app.css">
+<script src="/register.js" defer></script>
+</head>
+<body>
+<header>
+  <h1 data-t="title"></h1>
+</header>
+<main>
+  <p data-t="noDriving"></p>
+  <p data-t="noReload"></p>
+  <p id="status" role="status"></p>
+  <div class="actions">
+    <button id="create" type="button" data-t="create" disabled></button>
+    <button id="proof" type="button" data-t="proof" disabled></button>
+  </div>
+  <p id="done" class="ok" hidden></p>
+</main>
+</body>
+</html>

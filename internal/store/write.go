@@ -14,6 +14,9 @@ import (
 )
 
 func (s *Store) UpsertUser(ctx context.Context, u model.User) error {
+	if err := webWrite(ctx); err != nil {
+		return err
+	}
 	_, err := s.db.ExecContext(ctx, `INSERT INTO users(gid, name, email) VALUES(?, ?, ?)
 		ON CONFLICT(gid) DO UPDATE SET name = excluded.name, email = excluded.email`,
 		u.GID, u.Name, u.Email)

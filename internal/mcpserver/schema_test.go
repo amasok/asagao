@@ -1,21 +1,19 @@
 package mcpserver
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
-	"github.com/google/jsonschema-go/jsonschema"
-
-	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/wire"
 )
 
-// Every tool is added through addTool, so that its output schema describes a gid.Place as
-// the boolean "local_only" flag it is written as (Issue #107).
-func TestToolsAreAddedWithSchemaOptions(t *testing.T) {
+// Every tool is added through addTool, so that it has no output schema (Issue #239) and
+// its errors are written in the server's language.
+func TestToolsAreAddedThroughAddTool(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
@@ -34,25 +32,32 @@ func TestToolsAreAddedWithSchemaOptions(t *testing.T) {
 	}
 }
 
-// The schema of a view's "local_only" is a boolean, as when the views had a bool, and it
-// is not required (left out for Asana's things).
-func TestLocalOnlySchemaIsBoolean(t *testing.T) {
-	type out struct {
-		Task    readmodel.TaskDetail  `json:"task"`
-		Project readmodel.ProjectView `json:"project"`
-	}
-	s, err := jsonschema.For[out](schemaOptions)
+// tools/list describes no tool's output (Issue #239: the output schemas were 157KB of its
+// 227KB), and a tool's result is still JSON, in structuredContent and its text.
+func TestToolsListHasNoOutputSchema(t *testing.T) {
+	cs := connect(t, &Server{App: wire.UseCases(seed(t)), ContextDir: t.TempDir()})
+	res, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, _ := json.Marshal(s)
-	for _, p := range []string{"task", "project"} {
-		v := s.Properties[p]
-		if prop := v.Properties["local_only"]; prop == nil || prop.Type != "boolean" {
-			t.Errorf("%s.local_only: %s", p, b)
+	for _, tool := range res.Tools {
+		if tool.OutputSchema != nil {
+			t.Errorf("%s has an output schema", tool.Name)
 		}
-		if slices.Contains(v.Required, "local_only") {
-			t.Errorf("%s.local_only is required: %s", p, b)
-		}
+	}
+	b, _ := json.Marshal(res)
+	if strings.Contains(string(b), "outputSchema") {
+		t.Errorf("tools/list has outputSchema")
+	}
+	if len(b) > 120_000 {
+		t.Errorf("tools/list is %d bytes", len(b))
+	}
+
+	r := call(t, cs, "list_tags", nil, nil)
+	if r.IsError || r.StructuredContent == nil || len(r.Content) == 0 {
+		t.Fatalf("list_tags: %+v", r)
+	}
+	if _, ok := r.StructuredContent.(map[string]any); !ok {
+		t.Errorf("structuredContent %T", r.StructuredContent)
 	}
 }

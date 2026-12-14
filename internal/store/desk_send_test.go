@@ -16,9 +16,11 @@ import (
 
 func plainText(md string) (string, string) { return "<body>" + md + "</body>", md }
 
+func plainComment(md, _ string) (string, string, error) { h, p := plainText(md); return h, p, nil }
+
 func sendInput(task string) readmodel.DeskSend {
 	return readmodel.DeskSend{TaskGID: task, Target: readmodel.DeskSendTarget{Project: "p1", Section: "s1"},
-		IncludeSubtasks: true, TaskNotes: plainText, Comment: plainText}
+		IncludeSubtasks: true, TaskNotes: plainText, Comment: plainComment}
 }
 
 // A desk task an older process sent: its create went (sync_state has the mapping) without

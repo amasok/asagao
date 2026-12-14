@@ -80,7 +80,12 @@ func (m *Model) setDue(t readmodel.TaskSummary, due string) tea.Cmd {
 func (m *Model) startDuePrompt(t readmodel.TaskSummary) tea.Cmd {
 	m.openPrompt(promptDue)
 	m.prompt.dueTask, m.prompt.bulkDue = t, nil
-	m.prompt.input.SetValue(t.DueOn)
+	due := t.DueOn
+	if f, ok := m.awaitingField(t.GID, "due_on"); ok { // Asana's value, not the agent's (approval.go)
+		due, _ = f.Base.(string)
+		m.prompt.notice = tApvEditNotice.F(m.lang, shortID(f.ApprovalID))
+	}
+	m.prompt.input.SetValue(due)
 	m.prompt.input.CursorEnd()
 	return m.prompt.input.Focus()
 }

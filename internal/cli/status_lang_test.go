@@ -16,9 +16,9 @@ func TestStatusAndErrorsInBothLanguages(t *testing.T) {
 		notFound string
 		duration string
 	}{
-		{i18n.Ja, "task 999: 手元のデータにありません（同期して取り込むか、gid を確かめてください）",
+		{i18n.Ja, `task "999": 手元のデータにありません（同期して取り込むか、gid を確かめてください）`,
 			"時間は 90 / 90m / 1h30m / 1.5h / 1:30 のように書いてください"},
-		{i18n.En, "task 999: not found in local store (sync to fetch it, or check the gid)",
+		{i18n.En, `task "999": not found in local store (sync to fetch it, or check the gid)`,
 			"duration: write the time like 90 / 90m / 1h30m / 1.5h / 1:30"},
 	} {
 		t.Run(tc.l.String(), func(t *testing.T) {

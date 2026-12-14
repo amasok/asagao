@@ -69,6 +69,9 @@ type Clock func() time.Time
 type FieldError struct {
 	Field string
 	Err   error
+	// OptionAddable is an option of an enum / multi_enum field not found where the field
+	// can take new options: each entry point says how to add it (#236).
+	OptionAddable bool
 }
 
 func (e *FieldError) Error() string { return e.Localize(i18n.Default()) }

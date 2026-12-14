@@ -149,6 +149,16 @@ func (c *Client) Stories(ctx context.Context, taskGID string) ([]Story, error) {
 	return list[Story](ctx, c, "/tasks/"+url.PathEscape(taskGID)+"/stories", fields(storyFields))
 }
 
+// Story reads one story (GET /stories/{gid}): the comment an approved edit or delete
+// changes, read before it is sent and after (Issue #246, design-send.md 2 章).
+func (c *Client) Story(ctx context.Context, gid string) (*Story, error) {
+	var s Story
+	if err := c.get(ctx, "/stories/"+url.PathEscape(gid), fields(storyFields), &s); err != nil {
+		return nil, err
+	}
+	return &s, nil
+}
+
 // --- writes ---
 
 // UpdateTask sends changed fields (PUT /tasks/{gid}) and returns the updated task.

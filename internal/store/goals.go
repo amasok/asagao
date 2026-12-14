@@ -291,7 +291,7 @@ func (s *Store) ListTimePeriods(ctx context.Context, workspaceGID string) ([]rea
 // name contains it (what names it in errors).
 func (s *Store) resolveNamed(ctx context.Context, table, where, what, arg string) (string, error) {
 	if strings.TrimSpace(arg) == "" { // a part that is empty (or blank) would name every row
-		return "", fmt.Errorf("%s %q: %w", what, arg, ErrNotFound)
+		return "", fmt.Errorf("%s %q: %w", what, arg, ErrNoSuchName)
 	}
 	cond := ""
 	if where != "" {
@@ -324,7 +324,7 @@ func (s *Store) resolveNamed(ctx context.Context, table, where, what, arg string
 	}
 	switch len(gids) {
 	case 0:
-		return "", fmt.Errorf("%s %q: %w", what, arg, ErrNotFound)
+		return "", fmt.Errorf("%s %q: %w", what, arg, ErrNoSuchName)
 	case 1:
 		return gids[0], nil
 	}

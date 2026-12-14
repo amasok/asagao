@@ -74,9 +74,9 @@ func TestEnglishGitHubItemNotes(t *testing.T) {
 	}
 
 	// an item too big: older comments go, then the body is cut
-	big := &GetTaskOutput{Task: &readmodel.TaskDetail{TaskSummary: readmodel.TaskSummary{GitHub: &readmodel.GitHubItem{
+	big := &GetTaskOutput{Task: &TaskOutput{TaskDetail: &readmodel.TaskDetail{TaskSummary: readmodel.TaskSummary{GitHub: &readmodel.GitHubItem{
 		GitHubItemDetails: &readmodel.GitHubItemDetails{Body: strings.Repeat("b", 8000),
-			Comments: []model.Comment{{Body: strings.Repeat("c", 4000)}}}}}}}
+			Comments: []model.Comment{{Body: strings.Repeat("c", 4000)}}}}}}}}
 	capItem(i18n.En, big, 2000)
 	g := big.Task.GitHub
 	if !strings.HasSuffix(g.Body, "…(the rest on GitHub)") || big.Note != "older comments were left out (see GitHub)" {

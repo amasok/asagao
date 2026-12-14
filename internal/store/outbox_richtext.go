@@ -47,7 +47,8 @@ func (s *Store) FitQueuedRichText(ctx context.Context, fit func(target rich.Targ
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		fixed = 0
 		ops, err := opsWhere(ctx, tx, func(op Op) bool { return strings.Contains(richHTML(op), "<") },
-			"kind IN (?, ?) AND state IN (?, ?)", OpAddComment, OpCreateStatus, OpPending, OpFailed)
+			// (not an approval's: its text is what was approved and signed, Issue #246)
+			"kind IN (?, ?) AND state IN (?, ?) AND approval_id = ''", OpAddComment, OpCreateStatus, OpPending, OpFailed)
 		if err != nil {
 			return err
 		}

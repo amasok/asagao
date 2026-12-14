@@ -65,15 +65,45 @@ func Load() (Config, error) {
 		cfg.Agent.Command = nil // not run from settings that were refused
 		return cfg, err
 	}
-	if len(cfg.Agent.Command) > 0 && fi != nil && writableByOthers(fi) {
+	// Someone else can write config.toml, or could take it away or put another in its place
+	// (its folder or a folder on the way to it is not safe, or it is a link), even when
+	// there is no file.
+	others := fi != nil && writableByOthers(fi) || othersCanReplace(path, fi)
+	if len(cfg.Agent.Command) > 0 && others {
 		// why [agent] command is not used (wire says it again in the language shown)
 		cfg.Agent.Command, cfg.AgentRefused = nil, tAgentRefused.In(i18n.Default())
 	}
-	if cfg.Audit.File != "" && fi != nil && writableByOthers(fi) {
+	if cfg.Audit.File != "" && others {
 		// another could name any file of the user's to append to (Issue #190)
 		cfg.Audit.File, cfg.Audit.OthersCanWrite = "", true
 	}
+	if others {
+		// another could turn the approvals off (Issue #246): they are required
+		cfg.Write.OthersCanWrite = true
+	}
 	return cfg, nil
+}
+
+// othersCanReplace reports whether someone else could change which config.toml is at path
+// (placeUnsafe), or whether the file read (fi, nil when there was none) is not the one
+// at path now.
+func othersCanReplace(path string, fi fs.FileInfo) bool {
+	if placeUnsafe(path) {
+		return true
+	}
+	if fi == nil {
+		return false
+	}
+	lfi, err := os.Lstat(path)
+	return err != nil || !os.SameFile(lfi, fi)
+}
+
+// WebApprovalEnabled reports whether [web_approval] enabled is on, as Load returned cfg
+// and err (Issue #247, design.md 1 章の 1): settings that could not be read or are wrong
+// (err), or that someone else can write (Write.OthersCanWrite: they could turn it on),
+// are read as off. Call it as WebApprovalEnabled(config.Load()).
+func WebApprovalEnabled(cfg Config, err error) bool {
+	return err == nil && cfg.WebApproval.Enabled && !cfg.Write.OthersCanWrite
 }
 
 // readConfig reads the config file, with what the open file is (its owner and mode, for
@@ -179,10 +209,18 @@ func validate(c Config) error {
 			return fmt.Errorf("mcp.upload_dirs: %q must be an absolute path or start with ~/", d)
 		}
 	}
+	switch c.Write.Approval {
+	case "", settings.ApprovalOff, settings.ApprovalRequired:
+	default:
+		return fmt.Errorf("write.approval: unknown value %q (want off or required)", c.Write.Approval)
+	}
 	if c.Auth.RedirectPort <= 0 || c.Auth.RedirectPort > 65535 {
 		return fmt.Errorf("auth.redirect_port: invalid port %d", c.Auth.RedirectPort)
 	}
 	if err := validateAgent(c.Agent); err != nil {
+		return err
+	}
+	if err := settings.CheckAgentFooter(c.Write.AgentCommentFooter); err != nil {
 		return err
 	}
 	return validateGitHub(c.GitHub)

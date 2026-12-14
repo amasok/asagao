@@ -51,6 +51,10 @@ func (a *app) githubField(cmd *cobra.Command, st *Local, args []string) (writeRe
 	if _, ok := st.Store.(*dryRunStore); ok {
 		return r, done, nil // reportWrite says what would be queued
 	}
+	if f, line, ok := a.awaiting(ctx, st, done); ok { // nothing of it can be sent (Issue #246)
+		r.approvalFields = f
+		return a.reportGitHubWrite(cmd, r, line)
+	}
 	rep := a.pushUseCase(st).PushGitHub(ctx, a.remote(ctx, st))
 	if res := rep.Result; res != nil {
 		r.Push, r.Discarded = res, res.Discarded

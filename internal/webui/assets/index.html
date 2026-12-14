@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="asagao-csrf" content="{{CSRF}}">
+<title>asagao</title>
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1 data-t="title"></h1>
+</header>
+<main>
+  <p id="status" role="status"></p>
+  <section id="list-box">
+    <table id="list">
+      <thead><tr><th></th><th data-t="colID"></th><th data-t="colState"></th><th data-t="colBy"></th><th data-t="colAt"></th><th data-t="colSummary"></th><th></th></tr></thead>
+      <tbody id="list-body"></tbody>
+    </table>
+    <p id="list-empty" data-t="empty" hidden></p>
+    <p class="hint" data-t="hintOpen"></p>
+  </section>
+  <section id="detail" hidden>
+    <p><button id="back" type="button" data-t="back"></button></p>
+    <h2 id="detail-title"></h2>
+    <div id="detail-body"></div>
+    <p class="actions"><label><input id="detail-pick" type="checkbox"> <span data-t="pickThis"></span></label></p>
+  </section>
+  <p class="actions"><button id="approve" type="button" disabled></button></p>
+  <section id="results-box" hidden>
+    <h2 data-t="results"></h2>
+    <ul id="results"></ul>
+  </section>
+</main>
+<dialog id="confirm">
+  <h2 id="confirm-title"></h2>
+  <ul id="confirm-list"></ul>
+  <ul id="confirm-excluded" class="ng"></ul>
+  <p data-t="ownTouch"></p>
+  <p class="actions"><button id="confirm-cancel" type="button" data-t="cancel"></button> <button id="confirm-ok" type="button" data-t="touch"></button></p>
+</dialog>
+</body>
+</html>

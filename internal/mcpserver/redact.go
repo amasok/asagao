@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"slices"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -53,12 +54,14 @@ func (s *Server) getTask(ctx context.Context, _ *mcp.CallToolRequest, in GetTask
 		return nil, GetTaskOutput{}, err
 	}
 	res, out, err := s.getTaskAsIs(ctx, in)
+	if rd != nil && out.Task != nil {
+		rd.Detail(out.Task.TaskDetail)
+	}
 	if rd != nil {
-		rd.Detail(out.Task)
 		rd.Pulls(out.PullRequests)
 		if out.Task != nil && out.Task.Place != gid.PlaceAsana { // its comments copied from Asana: their writer's name (Issue #183)
 			text := map[string]string{}
-			for _, st := range out.Task.Stories { // redacted above
+			for _, st := range out.Task.TaskDetail.Stories { // redacted above
 				text[st.GID] = st.Text
 			}
 			for i := range out.Comments {
@@ -79,5 +82,38 @@ func (s *Server) getTask(ctx context.Context, _ *mcp.CallToolRequest, in GetTask
 			}
 		}
 	}
+	if in.IncludeActivity && err == nil {
+		out.Activity, out.ActivityTotal = activity(out.Task) // after redaction: its people are roles
+	}
 	return res, out, err
+}
+
+// activity is the history of Asana task t other than comments (get_task's
+// include_activity, Issue #239): the newest MaxActivity entries, newest first, and how
+// many there are ([] and 0 when none). A local-only task or a GitHub item has no history:
+// both are left out.
+func activity(t *TaskOutput) ([]ActivityOutput, *int) {
+	if t == nil || t.TaskDetail == nil || t.Place != gid.PlaceAsana || t.GitHub != nil {
+		return nil, nil
+	}
+	all := []ActivityOutput{}
+	for _, st := range t.TaskDetail.Stories {
+		if st.Type == "comment" {
+			continue
+		}
+		a := ActivityOutput{Type: st.ResourceSubtype, CreatedAt: st.CreatedAt, Text: st.Text}
+		if a.Type == "" {
+			a.Type = st.Type
+		}
+		if st.CreatedBy != nil {
+			a.Author = st.CreatedBy.Name
+		}
+		all = append(all, a)
+	}
+	slices.Reverse(all) // the cache keeps them oldest first
+	total := len(all)
+	if total > MaxActivity {
+		all = all[:MaxActivity]
+	}
+	return all, &total
 }

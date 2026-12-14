@@ -28,6 +28,12 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 	if !s.ReadOnly {
 		text += s.AllowWrite.allowInstructions() // Issue #188: what --allow-write allows
 	}
+	// Issue #246: the writes wait for the user's approval (decided when it starts for what
+	// is said; each call decides again)
+	s.approvalNoted = !s.ReadOnly && s.approvalsAtStart()
+	if s.approvalNoted {
+		text += approvalInstructions
+	}
 	srv := mcp.NewServer(&mcp.Implementation{Name: "asagao", Title: "Asana (asagao)", Version: s.Version},
 		&mcp.ServerOptions{Instructions: text})
 	srv.AddReceivingMiddleware(s.receive)
@@ -61,9 +67,15 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 			"Set remote=true to also search Asana for tasks the cache lacks (they are cached; " +
 			"without Asana's premium search, Asana matches the start of task names only). " +
 			"The items of the synced GitHub Projects are searched too (where: all or github), by their title and <repo>#<number>, in the cache only " +
-			"(GitHub is never searched). " + githubTextCaution}, s.searchTasks)
+			"(GitHub is never searched). " + githubTextCaution,
+		// The filter is list_tasks', but not its defaults (#236).
+		InputSchema: inputSchemaWith[SearchInput](map[string]string{
+			"assignee":   `"any" (default: everyone's tasks), "me", or a user gid or name`,
+			"completion": `"all" (default: open and completed), "open" or "completed"`,
+		})}, s.searchTasks)
 	addTool(s, srv, &mcp.Tool{Name: "get_task", Annotations: getAnn,
-		Description: "Get one task with its description and comments as Markdown, subtasks, tags and attachments. " +
+		Description: "Get one task with its description (description_markdown) and comments (comments[].markdown) as Markdown, subtasks, tags and attachments. " +
+			"The task's history other than comments comes only with include_activity (activity, newest first, at most 30). " +
 			"Refreshes it from Asana when online (set offline=true to use only the cache). " +
 			"A local-only (desk:) task is read from this computer only; one sent to Asana returns the Asana task with moved_to. " +
 			"An item of a synced GitHub Project (gh:PVTI_…): its \"github\" key adds its body, " +
@@ -97,6 +109,7 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 	addTool(s, srv, &mcp.Tool{Name: "sync_status", Annotations: readOnly,
 		Description: "Show when the cache was last synced and any local changes not yet sent " +
 			"(pending, conflicts, failures), and what is local-only (local_only: projects, tasks, those being sent, those that came back)."}, s.syncStatus)
+	s.addApprovalReadTools(srv) // (read only: also with --read-only, Issue #246)
 	syncDesc := "Send queued local changes to Asana, then pull changes from Asana into the cache " +
 		"(incremental; full=true re-fetches everything and removes deleted tasks)."
 	if s.ReadOnly {
@@ -180,10 +193,10 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 		addTool(s, srv, &mcp.Tool{Name: "add_comment", Annotations: write(false),
 			Description: "Add a comment to a task. dry_run: true writes nothing and returns the comment as it would be sent " +
 				"(html_text, each link's text and href, mentions) and a confirm token; show it to the user, then call again " +
-				"with the same arguments and confirm to write it only as shown (one token adds one comment)." + commentNote}, s.addComment)
+				"with the same arguments and confirm to write it only as shown (one token adds one comment). " + agentFooterDesc + commentNote}, s.addComment)
 		addTool(s, srv, &mcp.Tool{Name: "update_comment", Annotations: write(true),
 			Description: "Rewrite one of my own comments (gid from get_task comments, where mine is true). The new Markdown text replaces the whole comment. " +
-				"Comments by other people cannot be changed. dry_run and confirm work as add_comment's: written only while the comment is still what the dry run showed." + commentNote}, s.updateComment)
+				"Comments by other people cannot be changed. dry_run and confirm work as add_comment's: written only while the comment is still what the dry run showed. " + agentFooterDesc + commentNote}, s.updateComment)
 		addTool(s, srv, &mcp.Tool{Name: "delete_comment", Annotations: write(true),
 			Description: "Delete one of my own comments (gid from get_task comments, where mine is true). It cannot be undone once sent: " +
 				"ask the user before deleting. dry_run returns the comment and a confirm token; confirm deletes it only while it is still that." + commentNote}, s.deleteComment)

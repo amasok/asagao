@@ -85,7 +85,8 @@ func (s *Server) receive(next mcp.MethodHandler) mcp.MethodHandler {
 		}
 		by := clientActor(call.Session)
 		ctx = context.WithValue(ctx, actorKey{}, by)
-		s.Audit.SetEntry(by) // the record's entry point: the client, as it named itself
+		s.Audit.SetEntry(by)      // the record's entry point: the client, as it named itself
+		asanaURLArgs(call.Params) // Asana URLs as gids, before anything reads the arguments (Issue #239)
 		if res := s.refuseNotAllowed(ctx, call); res != nil {
 			return res, nil
 		}
@@ -254,6 +255,10 @@ type SendToAsanaOutput struct {
 	// SubtaskProjects the projects subtasks were put in to have theirs.
 	DroppedFields   []readmodel.DeskDroppedField   `json:"dropped_fields,omitempty"`
 	SubtaskProjects []readmodel.DeskSubtaskProject `json:"subtask_projects,omitempty"`
+	// AwaitingApproval, ApprovalID, Fingerprint: as WriteOutput's (Issue #246).
+	AwaitingApproval bool   `json:"awaiting_approval,omitempty"`
+	ApprovalID       string `json:"approval_id,omitempty"`
+	Fingerprint      string `json:"fingerprint,omitempty"`
 }
 
 func (s *Server) sendToAsana(ctx context.Context, _ *mcp.CallToolRequest, in SendToAsanaInput) (*mcp.CallToolResult, SendToAsanaOutput, error) {

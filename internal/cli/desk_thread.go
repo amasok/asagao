@@ -108,7 +108,7 @@ func (a *app) localSendCmd() *cobra.Command {
 		Short: "Send a post of a local thread as a comment on its Asana task",
 		Long: "Send one post of a local thread to its Asana task, as a comment by you, the logged-in user. Members are notified, and it cannot be undone.\n" +
 			"Run in a terminal, it shows what will be sent and asks y/N.\n" +
-			"--yes counts as an agent sending on its own: give the token --dry-run printed to --confirm. Only the writer's own posts can be sent, up to 10 an hour (3 per task), with a line naming the sender at the end (\"— sent by cli:agent from asagao\" in English). [local] agent_send = false in the settings stops it.\n" +
+			"--yes counts as an agent sending on its own: give the token --dry-run printed to --confirm. Only the writer's own posts can be sent, up to 10 an hour (3 per task), with a line naming the sender at the end ([write] agent_comment_footer in the settings, else \"— sent by cli:agent from asagao\" in English). [local] agent_send = false in the settings stops it.\n" +
 			"The y/N in a terminal is a handrail (an agent can pretend to be a terminal). The real line of defense is Claude Code's permission prompt.",
 		Example: "  asagao local send desk:1a2b3c4d5e6f7a8b\n  asagao local send desk:1a2b3c4d5e6f7a8b --dry-run\n  asagao local send desk:1a2b3c4d5e6f7a8b --yes --confirm 0123456789abcdef0123",
 		Args:    cobra.ExactArgs(1),

@@ -36,7 +36,7 @@ func seedFields(t *testing.T) *store.Store {
 	return st
 }
 
-func fieldByName(t *testing.T, d *store.TaskDetail, name string) store.CustomFieldView {
+func fieldByName(t *testing.T, d *TaskOutput, name string) store.CustomFieldView {
 	t.Helper()
 	for _, f := range d.CustomFields {
 		if f.Name == name {

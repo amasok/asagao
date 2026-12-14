@@ -30,7 +30,9 @@ import (
 
 // Vars are the environment variables pointed at the private directory: HOME, and the XDG
 // base directories that the tool, and the libraries it uses, read.
-var Vars = []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"}
+// XDG_RUNTIME_DIR holds asagao web's socket (Issue #247): a test must not reach the
+// user's running asagao web.
+var Vars = []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR"}
 
 // EnvDir names the private directory in the environment, for the processes a test starts
 // from its own binary (helper processes, `os.Args[0] -test.run=...`): they inherit HOME and

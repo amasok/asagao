@@ -104,6 +104,9 @@ func (s *Server) updateGitHubItem(ctx context.Context, in UpdateTaskInput) (*mcp
 
 // pushGitHub sends GitHub's queued changes now, saying what became of them (for item gid).
 func (s *Server) pushGitHub(ctx context.Context, gid string) WriteOutput {
+	if s.awaitingPush(ctx) { // its writes wait for approval (Issue #246)
+		return WriteOutput{TaskGID: gid}
+	}
 	rep := s.usecases(ctx).PushNow(s.remote().Help).PushGitHub(ctx, s.remote())
 	out := WriteOutput{TaskGID: gid, Sent: rep.GitHubAllSent()}
 	if rep.Result != nil {

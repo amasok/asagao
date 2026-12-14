@@ -8,6 +8,7 @@ const (
 	markGitHub    = "◇" // a Project of GitHub and its items (Issue #105): only read, never written
 	markSending   = "⇡" // a local-only task being sent to Asana (until the sync creates it)
 	markPending   = "↑" // a change not sent to Asana yet (the outbox)
+	markAwaiting  = "⏳" // an agent's change awaiting the user's approval (approval.go)
 	markConflict  = "⚠" // a change Asana has a newer version of
 	markFailed    = "✗" // a change Asana refused
 	markUnfetched = "◌" // a project whose tasks are not cached yet (lazy.go)
@@ -32,6 +33,6 @@ const (
 )
 
 // marks lists every mark above (for the check against docs/tui.md).
-var marks = []string{markLocal, markGitHub, markSending, markPending, markConflict, markFailed, markUnfetched, markMyTasks,
+var marks = []string{markLocal, markGitHub, markSending, markPending, markAwaiting, markConflict, markFailed, markUnfetched, markMyTasks,
 	markInbox, markRecent, markDot, markOpen, markDone, markSubtasks, markExpanded, markFolded, markChild, markParent,
 	markMilestone, markLike, markNoLike, markSyncing, markOffline, markPull}

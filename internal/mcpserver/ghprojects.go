@@ -59,7 +59,7 @@ func (s *Server) getGitHubItem(ctx context.Context, in GetTaskInput) (*GetTaskOu
 	if t.GitHub.DetailsFetchedAt == "" && note == "" && in.Offline {
 		note = tGitHubNoDetails.In(s.Lang)
 	}
-	out := &GetTaskOutput{Task: githubTaskDetail(t), DescriptionMarkdown: "", Comments: []CommentOutput{}, Note: note}
+	out := &GetTaskOutput{Task: &TaskOutput{TaskDetail: githubTaskDetail(t)}, DescriptionMarkdown: "", Comments: []CommentOutput{}, Note: note}
 	capItem(s.Lang, out, maxReviewsOutput)
 	return out, nil
 }

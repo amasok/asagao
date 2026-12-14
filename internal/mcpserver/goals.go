@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	stdsync "sync"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/domain/plan"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -52,9 +55,65 @@ type PortfolioOutput struct {
 
 func (s *Server) goals() *app.Goals { return s.App.Goals(s.Now) }
 
+// planProbeTimeout bounds asking Asana, when the server starts, whether the plan offers
+// goals and portfolios (Server.ProbePlan): both at once, within it, before the server
+// answers the client.
+const planProbeTimeout = 5 * time.Second
+
+// available reports whether a recent 402 does not hide feature (plan.Goals or
+// plan.Portfolios).
+func (s *Server) available(ctx context.Context, feature string) bool {
+	if feature == plan.Portfolios {
+		return s.goals().PortfoliosAvailable(ctx)
+	}
+	return s.goals().Available(ctx)
+}
+
+// offered reports whether the goal tools (plan.Goals) or the portfolio tools
+// (plan.Portfolios) are listed: unless a recent 402 refused them; with ProbePlan, only once
+// Asana told (Issue #239: before the first fetch nothing is refused, so a plan without them
+// listed them; probePlan asks first).
+func (s *Server) offered(ctx context.Context, feature string) bool {
+	return s.available(ctx, feature) && (!s.ProbePlan || s.goals().Known(ctx, feature))
+}
+
+// probePlan asks Asana, with ProbePlan, whether the plan offers what the cache does not
+// know of yet (goals, portfolios: fetching them), both at once within planProbeTimeout. A
+// 402 is recorded; another failure leaves it unknown (asked again at the next start).
+func (s *Server) probePlan(ctx context.Context) {
+	if !s.ProbePlan {
+		return
+	}
+	var ask []string
+	for _, f := range []string{plan.Goals, plan.Portfolios} {
+		if s.available(ctx, f) && !s.goals().Known(ctx, f) {
+			ask = append(ask, f)
+		}
+	}
+	if len(ask) == 0 {
+		return
+	}
+	pctx, cancel := context.WithTimeout(ctx, planProbeTimeout)
+	defer cancel()
+	sy, err := s.asana(pctx)
+	if err != nil {
+		return
+	}
+	var wg stdsync.WaitGroup
+	for _, f := range ask {
+		fetch := sy.FetchGoals
+		if f == plan.Portfolios {
+			fetch = sy.FetchPortfolios
+		}
+		wg.Go(func() { _ = fetch(pctx) })
+	}
+	wg.Wait()
+}
+
 func (s *Server) addGoalTools(ctx context.Context, srv *mcp.Server) {
 	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true}
-	if s.goals().Available(ctx) {
+	s.probePlan(ctx)
+	if s.offered(ctx, plan.Goals) {
 		addTool(s, srv, &mcp.Tool{Name: "list_goals", Annotations: readOnly,
 			Description: "List the workspace's goals: status (green/yellow/red while open; achieved, partial, missed or dropped once closed), " +
 				"progress (metric), time period, owner. Also lists the time periods (fiscal years, halves, quarters) to narrow by. " +
@@ -64,7 +123,7 @@ func (s *Server) addGoalTools(ctx context.Context, srv *mcp.Server) {
 				"and what supports it (subgoals, projects, portfolios, tasks). " +
 				"A metric of kind percentage keeps its values as fractions (target 1 is 100%)."}, s.getGoal)
 	}
-	if s.goals().PortfoliosAvailable(ctx) {
+	if s.offered(ctx, plan.Portfolios) {
 		addTool(s, srv, &mcp.Tool{Name: "list_portfolios", Annotations: readOnly,
 			Description: "List my portfolios (Asana's API shows only the portfolios I own) with their latest status."}, s.listPortfolios)
 		addTool(s, srv, &mcp.Tool{Name: "get_portfolio", Annotations: readOnly,

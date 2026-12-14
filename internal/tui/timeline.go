@@ -293,6 +293,9 @@ func (m *Model) tlNameCell(t *readmodel.TaskSummary, depth, w int, selected, foc
 	if t.Pending {
 		s += " " + markPending
 	}
+	if t.AwaitingApproval {
+		s += " " + markAwaiting
+	}
 	s = padRight(ansi.Truncate(s, w, "…"), w)
 	if selected {
 		return m.highlight(s, w, true, focused)

@@ -473,7 +473,7 @@ func (m *Model) anchorFooter() [][2]string {
 	if v := &m.anchorView; !v.loaded || v.found { // (nothing new hangs on a task not in the cache)
 		out = append(out, [2]string{"a", tFootLocalSubtask.In(l)}, [2]string{"c", tFootSay.In(l)}, [2]string{"C", tFootEditor.In(l)})
 	}
-	return append(out, [][2]string{{"x", tFootDone.In(l)}, {"e", tFootFix.In(l)}, {"m", tFootMoveIt.In(l)}, {"u", tFootToAsana.In(l)}, {"space Z", tFootDelete.In(l)}, {"esc", tFootBack.In(l)}}...)
+	return append(out, [][2]string{{"x", tFootDone.In(l)}, {"e", tFootFix.In(l)}, {"m", tFootMoveIt.In(l)}, {"~", tFootToAsana.In(l)}, {"space Z", tFootDelete.In(l)}, {"esc", tFootBack.In(l)}}...)
 }
 
 func (m *Model) handleAnchorKey(key string) tea.Cmd {
@@ -545,7 +545,7 @@ func (m *Model) handleAnchorKey(key string) tea.Cmd {
 		if s != nil {
 			m.openAnchorMove(*s)
 		}
-	case "u":
+	case "~": // (as on the task: send_to_asana's key, Issue #232)
 		if c != nil {
 			return m.startCommentSend(*c)
 		}

@@ -182,7 +182,8 @@ func (s *Store) SetDependencyLocal(ctx context.Context, taskGID, dependencyGID s
 		if err := applyDependency(ctx, tx, op, false); err != nil {
 			return err
 		}
-		unsent, err := opsWhere(ctx, tx, dependencyIs(dependencyGID), "kind = ? AND task_gid = ? AND state = 'pending'", opposite, taskGID)
+		where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, "'pending'"), opposite, taskGID)
+		unsent, err := opsWhere(ctx, tx, dependencyIs(dependencyGID), where, args...)
 		if err != nil {
 			return err
 		}

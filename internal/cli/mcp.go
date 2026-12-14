@@ -18,7 +18,7 @@ import (
 )
 
 func (a *app) mcpCmd() *cobra.Command {
-	var readOnly, requireConfirm bool
+	var readOnly, requireConfirm, requireApproval bool
 	var outDir string
 	var allowWrite []string
 	cmd := &cobra.Command{
@@ -44,6 +44,10 @@ update_task's custom_fields / append_custom_fields of an Asana task and add_comm
 on Asana are refused without the confirm token of a dry run. Nothing else is covered (local-only tasks and comments,
 GitHub items, names and other changes are not). It is a guard rail, not a boundary: register it in the user's settings
 (-s user), not in a project's .mcp.json an agent can edit, and use the setting if agents may run the CLI.
+
+With --require-approval (or [write] approval = "required" in config.toml, which the CLI follows too), every write
+of a call waits for the user's approval in the TUI and is not sent until then; the outbox tools are refused, and so
+are the writes that would go to Asana at once (project creation and the like).
 
 Reads come from the local store, so they are fast and work offline.
 Writes go through the outbox (changes not sent yet), as in the TUI, and are sent to Asana at once when online.
@@ -90,13 +94,17 @@ Only files it wrote before (0600) are overwritten. It writes even with --read-on
 				Upload:     upload,
 				App:        st.App,
 				ReadOnly:   readOnly,
+				// goals and portfolios are listed only once Asana told the plan offers them (Issue #239)
+				ProbePlan: true,
 				// a confirm token for custom fields and comments (Issue #189)
 				RequireConfirm: requireConfirm,
-				CacheDir:       filepath.Join(xdg.CacheDir(), "attachments"),
-				Version:        currentBuild().Version,
-				AuthScopes:     a.cfg.Auth.Scopes,
-				Searches:       a.wiring.Searches,
-				Lang:           a.lang,
+				// the writes wait for the user's approval (Issue #246)
+				RequireApproval: requireApproval,
+				CacheDir:        filepath.Join(xdg.CacheDir(), "attachments"),
+				Version:         currentBuild().Version,
+				AuthScopes:      a.cfg.Auth.Scopes,
+				Searches:        a.wiring.Searches,
+				Lang:            a.lang,
 				// what is deleted or overwritten of the local-only data is kept there
 				BackupDir: backupDir(),
 				OutDir:    out,
@@ -126,5 +134,6 @@ Only files it wrote before (0600) are overwritten. It writes even with --read-on
 	// StringArray, not StringSlice: a value's commas separate fields, not values
 	cmd.Flags().StringArrayVar(&allowWrite, "allow-write", nil, "Allow only this write (repeatable): a write tool, update_task:<argument>, or update_task:custom_fields=<field>,<field> (see above); the other write tools are hidden and refused")
 	cmd.Flags().BoolVar(&requireConfirm, "require-confirm", false, "Refuse custom field changes of Asana tasks and comments on Asana without the confirm token of a dry run (also on when [write] require_confirm is; this flag cannot turn it off)")
+	cmd.Flags().BoolVar(&requireApproval, "require-approval", false, "Queue every write awaiting the user's approval in the TUI instead of sending it (also on when [write] approval is \"required\"; this flag cannot turn it off)")
 	return cmd
 }

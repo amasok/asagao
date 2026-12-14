@@ -43,6 +43,7 @@ var (
 		"下見: 何も消していません。利用者にタスクとコメントを見せて、答えを待ってください。よければ、同じ gid とこの confirm で delete_comment をもう一度呼んでください",
 		"dry run: nothing was deleted. Show the user the task and the comment, and wait for their answer; if they agree, call delete_comment again with the same gid and this confirm")
 	tNoteUnsafeLinks   = i18n.New(" unsafe_scheme の印のリンクは http・https・mailto 以外 (javascript: など) へ行きます: 利用者に伝えてください。", " A link marked unsafe_scheme goes elsewhere than http, https or mailto (javascript:, say): tell the user.")
+	tNoteBareMention   = i18n.New(" @名前 はただの文字で、誰にもメンションしません。メンションするなら [@名前](asana:user:<gid>) と書いてください (gid は list_users で取れます)。", " An @name is plain text and mentions no one: write [@Name](asana:user:<gid>) to mention someone (the gid from list_users).")
 	tNoteBeforeChanged = i18n.New("送っていません: 下見のあとで Asana の値が変わりました。dry_run からやり直してください", "not sent: the value in Asana changed after the dry run. Call dry_run again")
 )
 
@@ -67,6 +68,7 @@ var (
 	tNoteCommentDryRun      = i18n.New("下見: 何も送っていません。送るものを利用者に見せてから、confirm を付けてもう一度呼んでください", "dry run: nothing was sent. Show the user what would be sent, then call again with confirm")
 	tNoteCommentAlreadySent = i18n.New("Asana にストーリー %s として送り済みです", "already sent to Asana as story %s")
 	tNoteCommentSent        = i18n.New("利用者のコメントとして Asana に送りました。あなたが送ったことを書き添えています", "sent to Asana as the user's comment, signed as sent by you")
+	tNoteCommentSentFooter  = i18n.New("利用者のコメントとして Asana に送りました。末尾に設定の 1 行 ([write] agent_comment_footer) を付けています", "sent to Asana as the user's comment, ending with the line of the settings ([write] agent_comment_footer)")
 	tNoteCommentQueued      = i18n.New("送る順番に入っています: 次の同期で送ります", "already queued: it is sent at the next sync")
 )
 
@@ -83,6 +85,7 @@ var (
 	tNoteMovedUnread       = i18n.New(" (読みに行けませんでした。Asana につながりません: %s)", " (Asana could not be reached to read it: %s)")
 	tNoteStatusFromCache   = i18n.New("状況の報告は手元のキャッシュから: %s", "status updates from the local cache: %s")
 	tNoteOverviewFromCache = i18n.New("概要は手元のキャッシュから: %s", "overview from the local cache: %s")
+	tNoteFieldsPlan        = i18n.New("custom_fields が空なのは、無料プランではプロジェクトのフィールド設定を読めないためです (Asana が 402 を返しました)。タスクの custom_fields は読めます。", "custom_fields is empty because a free plan cannot read the project's custom field settings (Asana answered 402); tasks still show their custom_fields.")
 	tNoteGitHubProject     = i18n.New("GitHub の Project: 読むだけです (フィールドと Item は github を、Item の一覧はこのプロジェクトで list_tasks を見てください)。", "A GitHub Project: read only (see github for its fields and items; list_tasks with this project lists them).")
 	tNoteFromCache         = i18n.New("手元のキャッシュから: %s", "from the local cache: %s")
 	tNoteFromCacheOffline  = i18n.New("手元のキャッシュから (Asana につながりません: %s)", "from the local cache (Asana not reachable: %s)")

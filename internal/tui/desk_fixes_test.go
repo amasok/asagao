@@ -573,7 +573,7 @@ func TestDeskSendConfirmWidth(t *testing.T) {
 	h := deskHarness(t, st, 160, 40)
 	h.openDeskProject("作業メモ")
 	h.selectTaskNamed("#123 を直す手順")
-	h.key("u")
+	h.key("~")
 	h.choose("★ マイタスク") // (no section to choose)
 	h.m.picker = nil
 	_, cmd := h.m.Update(deskPreviewMsg{c: deskChoice{kind: deskChoiceDest, task: readmodel.TaskSummary{Name: "x"}, myTasks: true, projectName: "マイタスク"}})
