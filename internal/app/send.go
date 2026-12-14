@@ -12,7 +12,7 @@ import (
 // Sending a thing of one place to another (Issue #106 段 2, place design 1 章「送る」を
 // 「どこからどこへ」にする): SendInput says from what, to which place and where in it, and
 // the pair of places picks how (senders). For now only the desk's tasks to Asana; the
-// entry points still call Desk.Send (send_to_asana, task send, u).
+// entry points still call Desk.Send (send_to_asana, task send, ~).
 
 // SendInput is a send: From (the id of what is sent), To (the place it goes to), Target
 // (where in To, of the pair's type: for desk → Asana, a DeskAsanaTarget), and what goes

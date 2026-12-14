@@ -3,6 +3,8 @@ package tui
 import (
 	"strings"
 	"testing"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 // The help too high for the screen is in pages turned like the menu's: at 80x24 every
@@ -57,6 +59,21 @@ func TestHelpPagesReachEverything(t *testing.T) {
 		h.key("k")
 		if _, p, _ := h.m.currentHelpPage(h.m.width, h.m.helpBodyHeight()); p != n-1 {
 			t.Errorf("%v: k on the first page went to page %d", size, p+1)
+		}
+		// The other keys of the menu's pages turn the help's too.
+		for _, c := range []struct {
+			key  string
+			code rune
+			mod  tea.KeyMod
+			want int
+		}{
+			{"tab", tea.KeyTab, 0, 0}, {"shift+tab", tea.KeyTab, tea.ModShift, n - 1},
+			{"pgdown", tea.KeyPgDown, 0, 0}, {"pgup", tea.KeyPgUp, 0, n - 1},
+		} {
+			h.send(tea.KeyPressMsg{Code: c.code, Mod: c.mod})
+			if _, p, _ := h.m.currentHelpPage(h.m.width, h.m.helpBodyHeight()); p != c.want || !h.m.showing(overlayHelp) {
+				t.Errorf("%v: %s went to page %d, not %d", size, c.key, p+1, c.want+1)
+			}
 		}
 		// Opened again, from its first page.
 		h.key("esc")
