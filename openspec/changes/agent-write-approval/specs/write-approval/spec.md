@@ -9,8 +9,12 @@
 - **THEN** 承認待ちに積まれ、偽 Asana に何も届かない
 
 #### Scenario: 読めない設定
+- **WHEN** 設定ファイルが TOML として誤りの状態で MCP の `update_task` を呼ぶ
+- **THEN** 承認待ちに積まれ、偽 Asana に何も届かない
+
+#### Scenario: 読めない設定のコメント
 - **WHEN** 設定ファイルが TOML として誤りの状態で `add_comment` を呼ぶ
-- **THEN** 承認待ちに積まれる
+- **THEN** `require_confirm` も必須として働くので、承認待ちに積まれる前に「confirm is required」で断られ、何も積まれず送られない
 
 #### Scenario: 既定
 - **WHEN** 設定も引数も無い状態で `update_task` を呼ぶ

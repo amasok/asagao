@@ -65,6 +65,9 @@ var layers = map[string]layer{
 	// GitHub's GraphQL client and `gh auth token` (#104): left to the wiring, not imported
 	// by the entry points (it is not in entryAdapters).
 	"internal/github": layerAdapter,
+	// The key that signs the user's approvals of the agents' writes, and the list of the
+	// revoked ones (#246): left to the wiring, which gives it to app and sync as ports.
+	"internal/approvalkey": layerAdapter,
 
 	"internal/asana/model":  layerShared,
 	"internal/github/model": layerShared,

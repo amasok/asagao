@@ -271,7 +271,10 @@ func TestOnlyDropQueuedDeletesFromTheOutbox(t *testing.T) {
 		"dropQueuedOp": true, // dropQueued's own
 		// the push's completions (their lines are the push's wrapper's, stage 3)
 		"CompleteOp": true, "completeOp": true, "CompleteCreate": true, "CompleteBriefOp": true,
-		"completeGitHubFieldTx": true, "completeGitHubSendTx": true,
+		"completeGitHubFieldTx": true, "completeGitHubSendTx": true, "finishSentTx": true,
+		// the entries of an approval already sent (their result lines were written when
+		// they were sent, #246): removed when the approval is done or thrown away
+		"SettleApprovals": true, "DiscardApproval": true,
 		// reset (its lines are app's, stage 3)
 		"ResetUpTo": true, "discardGitHubOpsTx": true,
 	}

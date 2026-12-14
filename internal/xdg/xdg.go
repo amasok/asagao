@@ -46,6 +46,11 @@ func CacheDir() string { return filepath.Join(CacheHome(), AppName) }
 // ConfigFile is the settings file, config.toml in ConfigDir.
 func ConfigFile() string { return filepath.Join(ConfigDir(), "config.toml") }
 
+// ApprovalKeyFile is the key that signs the user's approvals of the agents' writes, in
+// ConfigDir (Issue #246, design.md 6.4): apart from the store, which a sandboxed agent may
+// write. The list of the revoked approvals is next to it.
+func ApprovalKeyFile() string { return filepath.Join(ConfigDir(), "approval.key") }
+
 // LegacyDirs are the config, data and cache folders under the tool's former name.
 func LegacyDirs() []string {
 	return []string{

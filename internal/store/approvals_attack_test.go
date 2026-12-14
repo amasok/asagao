@@ -296,7 +296,7 @@ func TestApprovalAttackQueueDecisionWithoutIDIsNotTheUsers(t *testing.T) {
 // An approval that is no longer awaiting (approved or settled between the transactions of its
 // call) takes nothing more, and what the refused write did to the cache is rolled back.
 func TestApprovalAttackNoJoiningAfterTheStateMoved(t *testing.T) {
-	for _, state := range []string{approval.StateApproved, approval.StateHeld, approval.StateDone, approval.StateDiscarded, approval.StateFailed} {
+	for _, state := range []string{approval.StateSending, approval.StateHeld, approval.StateDone, approval.StateDiscarded, approval.StateFailed} {
 		t.Run(state, func(t *testing.T) {
 			s := attackStore(t)
 			ctx := asQueue(apvA, "update_task")

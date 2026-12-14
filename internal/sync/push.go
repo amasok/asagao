@@ -163,6 +163,10 @@ func (s *Pusher) pushPass(ctx context.Context, after int64, drops *dropState) (r
 	if _, _, err := s.Store.RecoverInterruptedOps(ctx); err != nil {
 		return res, last, err
 	}
+	// approvals a push that stopped left sending are decided first (design-send.md 1.3)
+	if err := s.settleApprovals(ctx); err != nil {
+		return res, last, err
+	}
 	// comments and status updates queued before #63 are sent as they are converted now (#71)
 	var fit func(rich.Target, string) (string, string, bool)
 	if s.RichText != nil {
@@ -216,11 +220,12 @@ func (s *Pusher) pushPass(ctx context.Context, after int64, drops *dropState) (r
 			continue
 		}
 		if err := s.pushEntry(ctx, ops[i], 0, verified, &res, drops); err != nil {
+			_ = s.settleApprovals(ctx) // what was sent before it stopped counts
 			return res, last, err
 		}
 		i++
 	}
-	return res, last, nil
+	return res, last, s.settleApprovals(ctx)
 }
 
 // pushEntry handles one entry (snapshot as listed when the pass began), from step first
@@ -266,6 +271,15 @@ func (s *Pusher) pushEntry(ctx context.Context, snapshot outbox.Op, first int, v
 			return err
 		} else if wait {
 			break
+		}
+		// An entry of an approval is sent only as the user approved it (Issue #246,
+		// design-send.md 1.1). What follows a create it approved (its move) is part of it.
+		if op.ApprovalID != "" && op.Kind == snapshot.Kind {
+			if send, err := s.checkApproved(ctx, *op, !op.Verify, res, drops); err != nil {
+				return err
+			} else if !send {
+				break
+			}
 		}
 		if ok, err := s.Store.BeginSend(ctx, op.ID, s.clock()); err != nil {
 			return err
@@ -335,21 +349,44 @@ func (s *Pusher) pushEntry(ctx context.Context, snapshot outbox.Op, first int, v
 			}
 		}
 		if !sendIt {
+			if op.ApprovalID != "" { // found in Asana: sent
+				if err := s.afterApprovedSend(ctx, *op, sent, nil); err != nil {
+					return err
+				}
+			}
 			continue
 		}
 		if err := s.Store.CountAttempt(ctx, op.ID, s.clock()); err != nil {
 			return err
 		}
 		op.Attempts++
-		if h := handlers[op.Kind]; h.sendAlong != nil {
+		if h := handlers[op.Kind]; h.sendAlong != nil && op.ApprovalID == "" {
 			var batched int // entries sent along with this one, whatever happened to it
 			out, batched, err = h.sendAlong(s, ctx, *op)
 			res.Sent += batched
 		} else {
 			out, err = s.send(ctx, *op)
 		}
+		if op.ApprovalID != "" {
+			// what the push would rewrite and send again holds the approval instead (1.2)
+			if reason, stop := isApprovalStop(err); stop {
+				if rerr := s.Store.ReleaseNotSent(context.WithoutCancel(ctx), op.ID); rerr != nil {
+					return rerr
+				}
+				if herr := s.holdApproval(ctx, *op, reason); herr != nil {
+					return herr
+				}
+				break
+			}
+		}
+		sendErr := err
 		if again, err = s.handleOutcome(ctx, *op, out, err, wasFollowUp, res, drops); err != nil {
 			return err
+		}
+		if op.ApprovalID != "" {
+			if err := s.afterApprovedSend(ctx, *op, out, sendErr); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

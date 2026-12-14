@@ -91,7 +91,7 @@ func (s *Store) GetOp(ctx context.Context, id int64) (*Op, error) {
 func (s *Store) queryOps(ctx context.Context, where string, args ...any) ([]Op, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT o.id, o.kind, o.task_gid, COALESCE(t.name, sec.name, pr.name), o.payload, o.base,
 		o.base_modified_at, o.state, o.conflict, o.last_error, o.attempts, o.created_at, o.sent_at, o.last_sent_at, o.verify, o.place,
-		o.approval_id, o.approval_seq
+		o.approval_id, o.approval_seq, o.approved, o.signature
 		FROM outbox o LEFT JOIN tasks t ON t.gid = o.task_gid LEFT JOIN sections sec ON sec.gid = o.task_gid
 		LEFT JOIN projects pr ON pr.gid = o.task_gid `+where+` ORDER BY o.id`, args...)
 	if err != nil {
@@ -105,7 +105,7 @@ func (s *Store) queryOps(ctx context.Context, where string, args ...any) ([]Op, 
 		var payload, base, conflict, place string
 		if err := rows.Scan(&op.ID, &op.Kind, &op.TaskGID, &name, &payload, &base, &op.BaseModifiedAt,
 			&op.State, &conflict, &op.LastError, &op.Attempts, &op.CreatedAt, &op.SentAt, &op.LastSentAt, &op.Verify, &place,
-			&op.ApprovalID, &op.ApprovalSeq); err != nil {
+			&op.ApprovalID, &op.ApprovalSeq, &op.Approved, &op.Signature); err != nil {
 			return nil, err
 		}
 		op.Place = opPlace(place)
@@ -145,8 +145,8 @@ func (s *Store) AsanaOutboxCounts(ctx context.Context) (pending, conflict, faile
 
 // CompleteOp removes a sent entry.
 func (s *Store) CompleteOp(ctx context.Context, id int64) error {
-	_, err := s.db.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", id)
-	return err
+	// an approval's entry is kept, sent, until its approval is done (approvals_send.go)
+	return s.tx(ctx, func(tx *sql.Tx) error { return finishSentTx(ctx, tx, id) })
 }
 
 func (s *Store) MarkOpConflict(ctx context.Context, id int64, server map[string]any) error {

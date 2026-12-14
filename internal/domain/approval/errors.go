@@ -17,6 +17,11 @@ var (
 		"this approval is closed; nothing was written")
 	tRequired = i18n.New(`承認が要る設定（[write] approval = "required"）なので、エージェントは outbox を操作できません。TUI で行ってください`,
 		`with [write] approval = "required", agents cannot work on the outbox; use the TUI`)
+	tNotReady = i18n.New("この承認待ちは承認できる状態ではありません", "this approval cannot be approved in its state")
+	tGitHub   = i18n.New("GitHub への書き込みを含む承認待ちは、まだ承認できません。捨ててください",
+		"an approval with a write to GitHub cannot be approved yet; discard it")
+	tNotHuman = i18n.New("承認と承認待ちを捨てるのは、TUI だけでできます",
+		"only the TUI approves and discards approvals")
 	tDirect = i18n.New(`承認待ちに積めない書き込みです（[write] approval = "required"）。TUI で行ってください`,
 		`this write cannot wait for approval ([write] approval = "required"); use the TUI`)
 )
@@ -35,6 +40,14 @@ var (
 	// ErrDirect: a write that does not go through the outbox (sent at once) in a call
 	// whose writes wait for approval.
 	ErrDirect = i18n.Errorf(tDirect)
+	// ErrNotHuman: an approval or a discard of one by someone else than a human entry
+	// point (the TUI; asagao web with #247).
+	ErrNotHuman = i18n.Errorf(tNotHuman)
+	// ErrNotReady: an approval that may not be approved now (unsealed: its call goes on;
+	// sending, done or discarded).
+	ErrNotReady = i18n.Errorf(tNotReady)
+	// ErrGitHubLater: an approval with an entry to GitHub (approved from stage 4 of #246).
+	ErrGitHubLater = i18n.Errorf(tGitHub)
 )
 
 // UsedError is ErrFold for the user's write that would take with it an entry of approval

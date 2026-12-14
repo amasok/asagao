@@ -218,7 +218,7 @@ func (s *Store) PendingGitHubOps(ctx context.Context) ([]Op, error) {
 func (s *Store) HoldGitHubApprovals(ctx context.Context, reason string) (int, error) {
 	res, err := s.db.ExecContext(ctx, `UPDATE approvals SET state = ?, reason = ? WHERE state IN (?, ?)
 		AND id IN (SELECT approval_id FROM outbox WHERE place = 'github' AND approval_id <> '' AND state = ?)`,
-		approval.StateHeld, reason, approval.StateAwaiting, approval.StateApproved, OpPending)
+		approval.StateHeld, reason, approval.StateAwaiting, approval.StateSending, OpPending)
 	if err != nil {
 		return 0, err
 	}

@@ -172,8 +172,7 @@ func (s *Store) completeOp(ctx context.Context, id int64, fn func(*sql.Tx) error
 		if err := fn(tx); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", id)
-		return err
+		return finishSentTx(ctx, tx, id) // an approval's is kept, sent
 	})
 }
 
@@ -190,8 +189,7 @@ func (s *Store) CompleteCreate(ctx context.Context, id int64, local, real string
 			return err
 		}
 		if move == nil || move.Section == "" {
-			_, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", id)
-			return err
+			return finishSentTx(ctx, tx, id) // an approval's is kept, sent
 		}
 		op, err := getOpTx(ctx, tx, id)
 		if err != nil {

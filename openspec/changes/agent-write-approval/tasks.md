@@ -18,13 +18,13 @@
 
 ## 2a. 承認して Asana に送る (画面なし)
 
-- [ ] 2a.1 `internal/approvalkey` (新、yugao の `internal/approvalkey/approvalkey.go` を写す。リポジトリの中の確かめは要らない): `New(path)`・`Sign`・`Verify`・`Check`・`Revoke(id)`・`Revoked(id)`、`os.Link` で置く、取り消しの一覧の時刻と 90 日の整理 (design.md 6.4)。`internal/xdg` に置き場所
-- [ ] 2a.2 `internal/domain/approval`: `SignedMessage(row)` (6.2)、写し `Approved` の型と JSON
-- [ ] 2a.3 `internal/sync/approval_read.go` (新): `approvalReaders` (design-send.md 2 章の Asana の分)。足りない読み (`GET /stories/{gid}` ほか) は `internal/asana` に
-- [ ] 2a.4 `internal/app/approvals.go` (新): `Approvals` の `Prepare`・`Approve`・`Discard` (design.md 4 章)。`internal/store/approvals.go`: `ApproveTx`・`DiscardApprovalTx` (残った行の当て直し)・`HoldApproval`・`FailApproval`・`CompleteApprovedOp`・`SettleApprovals`
-- [ ] 2a.5 `internal/sync/push.go`: `pushEntry` に `checkApproved` (design-send.md 1.1)、失敗の扱い (1.4)、書き換えて送り直す道を held に (1.2)、`batchGroup`・`sendAlong` から外す、送れた後の読み直しと行の取り消し、パスの終わりの `settleApprovals` (1.3)
-- [ ] 2a.6 `internal/archtest`: `Approvals.Approve`・`Discard` を呼ぶのは `internal/tui` だけ
-- [ ] 2a.7 テスト (`Approvals` を `tui` の ctx で直に呼ぶ): 受け入れ条件 2・3・4・5。2 行の承認がどちらも送られて `done`、送り済みの行・済んだ承認を書き戻しても送らない、記録の無い `approval_id` → failed、鍵の置き場所 (リンク・0644・他人の持ち物・31 バイト)、行を足した・写しと違う → held、5xx は pending のまま・404 は failed、画面と中身が違えば承認しない、`tui` 以外の `Approve` を断る、`place='github'` を含む承認を断る、添付の差し替え → held
+- [x] 2a.1 `internal/approvalkey` (新、yugao の `internal/approvalkey/approvalkey.go` を写す。リポジトリの中の確かめは要らない): `New(path)`・`Sign`・`Verify`・`Check`・`Revoke(id)`・`Revoked(id)`、`os.Link` で置く、取り消しの一覧の時刻と 90 日の整理 (design.md 6.4)。`internal/xdg` に置き場所
+- [x] 2a.2 `internal/domain/approval`: `SignedMessage(row)` (6.2)、写し `Approved` の型と JSON
+- [x] 2a.3 `internal/sync/approval_read.go` (新): `approvalReaders` (design-send.md 2 章の Asana の分)。足りない読み (`GET /stories/{gid}` ほか) は `internal/asana` に
+- [x] 2a.4 `internal/app/approvals.go` (新): `Approvals` の `Prepare`・`Approve`・`Discard` (design.md 4 章)。`internal/store/approvals.go`: `ApproveTx`・`DiscardApprovalTx` (残った行の当て直し)・`HoldApproval`・`FailApproval`・`CompleteApprovedOp`・`SettleApprovals`
+- [x] 2a.5 `internal/sync/push.go`: `pushEntry` に `checkApproved` (design-send.md 1.1)、失敗の扱い (1.4)、書き換えて送り直す道を held に (1.2)、`batchGroup`・`sendAlong` から外す、送れた後の読み直しと行の取り消し、パスの終わりの `settleApprovals` (1.3)
+- [x] 2a.6 `internal/archtest`: `Approvals.Approve`・`Discard` を呼ぶのは `internal/tui` だけ
+- [x] 2a.7 テスト (`Approvals` を `tui` の ctx で直に呼ぶ): 受け入れ条件 2・3・4・5。2 行の承認がどちらも送られて `done`、送り済みの行・済んだ承認を書き戻しても送らない、記録の無い `approval_id` → failed、鍵の置き場所 (リンク・0644・他人の持ち物・31 バイト)、行を足した・写しと違う → held、5xx は pending のまま・404 は failed、画面と中身が違えば承認しない、`tui` 以外の `Approve` を断る、`place='github'` を含む承認を断る、添付の差し替え → held
 
 ## 2b. TUI の承認の画面
 

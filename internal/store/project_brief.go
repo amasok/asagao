@@ -210,7 +210,7 @@ func undoBriefOp(ctx context.Context, tx *sql.Tx, op *Op, _ outbox.UpdateProject
 // project has none), unless another change of it is queued.
 func (s *Store) CompleteBriefOp(ctx context.Context, id int64, projectGID string, brief *model.ProjectBrief) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", id); err != nil {
+		if err := finishSentTx(ctx, tx, id); err != nil { // an approval's is kept, sent
 			return err
 		}
 		b := cachedBrief{state: BriefNone}

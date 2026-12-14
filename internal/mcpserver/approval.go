@@ -69,6 +69,24 @@ func (s *Server) markAwaiting(ctx context.Context, out any) {
 	}
 }
 
+// awaitingErr is err, the error of a call of ctx that queued writes awaiting approval
+// before it failed, saying so (the approval's ID and fingerprint): the agent is not to
+// write them again. err as it is for a call that queued none.
+func (s *Server) awaitingErr(ctx context.Context, err error) error {
+	if s.App == nil {
+		return err
+	}
+	call, ok := s.App.ApprovalOf(ctx)
+	if !ok {
+		return err
+	}
+	return i18n.Errorf(tErrAwaitingApproval, err, call.ID, approval.ShortFingerprint(call.Fingerprint))
+}
+
+var tErrAwaitingApproval = i18n.New(
+	"%w（それまでの書き込みは承認待ちに積みました: approval_id %s、指紋 %s。ユーザーが TUI で承認します。同じ書き込みを繰り返さないでください）",
+	"%w (the writes before it were queued awaiting approval: approval_id %s, fingerprint %s; the user approves them in the TUI. Do not repeat them)")
+
 // awaitingPush reports whether the call of ctx queued writes awaiting approval: its push
 // right away is not made (nothing of it can be sent), and the answer says so instead.
 func (s *Server) awaitingPush(ctx context.Context) bool {

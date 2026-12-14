@@ -10,6 +10,7 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -46,6 +47,7 @@ type AsanaPort interface {
 	FetchDetails(ctx context.Context, taskGID string) error
 	OpenProject(ctx context.Context, projectGID string, withCompleted bool) (readmodel.OpenResult, error)
 	FetchCompleted(ctx context.Context) (readmodel.SyncResult, error)
+	ApprovalReader
 	AsanaReads
 	OnlineWriter
 	DeskChecker
@@ -622,6 +624,24 @@ func (w *remotePort) Push(ctx context.Context) (readmodel.PushResult, error) {
 	}
 	res, err := w.h.p.Push(ctx)
 	return res, w.r.done(w.h, err)
+}
+
+func (w *remotePort) ApprovalBefore(ctx context.Context, op outbox.Op) (map[string]any, bool, error) {
+	before, read, err := w.h.p.ApprovalBefore(ctx, op)
+	return before, read, w.r.done(w.h, err)
+}
+
+// ApprovalReader is what reads in Asana the before of an approval's entries (Approvals.
+// Prepare), or why it cannot be had (offline).
+func (r *Remote) ApprovalReader(ctx context.Context) (ApprovalReader, error) {
+	if r == nil {
+		return nil, ErrNeverConnects
+	}
+	w, err := r.port(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return w, nil
 }
 
 func (w *remotePort) FetchDetails(ctx context.Context, taskGID string) error {

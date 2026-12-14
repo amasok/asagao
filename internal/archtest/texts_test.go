@@ -22,6 +22,7 @@ import (
 	// Every package that makes pairs is imported here, blank (TestTextPackagesAreImported).
 	_ "github.com/amasok/asagao/internal/agentask"
 	_ "github.com/amasok/asagao/internal/app"
+	_ "github.com/amasok/asagao/internal/approvalkey"
 	_ "github.com/amasok/asagao/internal/asana/model"
 	_ "github.com/amasok/asagao/internal/audit"
 	_ "github.com/amasok/asagao/internal/auth"
@@ -105,7 +106,7 @@ var noJapanesePackages = []string{
 	"internal/domain/tag", "internal/domain/task", "internal/domain/timetrack",
 	"internal/readmodel", "internal/store",
 	// stage 4: the other adapters
-	"internal/agentask", "internal/asana", "internal/asana/model", "internal/auth",
+	"internal/agentask", "internal/approvalkey", "internal/asana", "internal/asana/model", "internal/auth",
 	"internal/auth/tokenstore", "internal/browser", "internal/config", "internal/ghsync",
 	"internal/github", "internal/github/model", "internal/gitrepo", "internal/imageview",
 	"internal/privfile", "internal/repoctx", "internal/richtext", "internal/sync",

@@ -48,6 +48,8 @@ func addTool[In, Out any](s *Server, srv *mcp.Server, t *mcp.Tool, h mcp.ToolHan
 		// (Issue #246).
 		if err == nil {
 			s.markAwaiting(ctx, &out)
+		} else {
+			err = s.awaitingErr(ctx, err) // what it queued before it failed is said too
 		}
 		s.endApproval(ctx)
 		note := s.auditDone(ctx, name, req, res, err, notes)

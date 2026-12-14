@@ -67,7 +67,7 @@ func TestApprovalAttackApprovalOf(t *testing.T) {
 	ctx := DecideApproval(context.Background(), true, "cli", "task complete")
 	for name, f := range map[string]*fakeApprovals{
 		"no row":       {state: approval.StateAwaiting, ops: 0},
-		"approved":     {state: approval.StateApproved, ops: 1},
+		"sending":      {state: approval.StateSending, ops: 1},
 		"held":         {state: approval.StateHeld, ops: 1},
 		"store error":  {state: approval.StateAwaiting, ops: 1, err: errors.New("boom")},
 		"discarded":    {state: approval.StateDiscarded, ops: 2},

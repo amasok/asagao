@@ -26,10 +26,12 @@ import (
 )
 
 // States of an approval (the approvals state column). An outbox entry of an approval is
-// outbox.StateAwaitingApproval until it is approved.
+// outbox.StateAwaitingApproval until it is approved. An approved one is sending until
+// all of its entries are sent (done), or a check stops it (held) or Asana refuses it
+// (failed).
 const (
 	StateAwaiting  = "awaiting_approval"
-	StateApproved  = "approved"
+	StateSending   = "sending"
 	StateHeld      = "held"
 	StateFailed    = "failed"
 	StateDone      = "done"

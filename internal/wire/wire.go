@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/approvalkey"
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/audit"
@@ -27,6 +28,7 @@ import (
 	"github.com/amasok/asagao/internal/sync"
 	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/ui/format"
+	"github.com/amasok/asagao/internal/xdg"
 )
 
 // APIClient is the Asana client for the login in the token store of cfg (ASANA_TOKEN
@@ -65,8 +67,13 @@ func newClient(hc *http.Client, baseURL string) *asana.Client {
 // Syncer is the Syncer for api and st, with the [sync] settings of cfg and the rich text
 // conversion. A nil api leaves Syncer.API unset (offline).
 func Syncer[S sync.LocalStore](api sync.AsanaAPI, st S, cfg config.Config) *sync.Syncer {
-	return &sync.Syncer{API: api, Store: st, Cfg: sync.Config(cfg.Sync), RichText: richtext.Converter{}}
+	return &sync.Syncer{API: api, Store: st, Cfg: sync.Config(cfg.Sync), RichText: richtext.Converter{},
+		ApprovalKey: ApprovalKey()}
 }
+
+// ApprovalKey is the key that signs the user's approvals of the agents' writes, and the
+// list of the revoked ones, in the settings folder (Issue #246, design.md 6.4).
+func ApprovalKey() *approvalkey.Key { return approvalkey.New(xdg.ApprovalKeyFile()) }
 
 // The Asana service of app.Remote is a Syncer.
 var _ app.AsanaPort = (*sync.Syncer)(nil)
@@ -126,6 +133,7 @@ type UseCaseStore interface {
 	app.GitHubProjectStore
 	app.GitHubWriteStore
 	app.ApprovalStore
+	app.ApprovalDecisionStore
 }
 
 // UseCases are the use cases over st, writing rich text with richtext.Converter: what the
@@ -138,6 +146,7 @@ func UseCases[S UseCaseStore](st S) *app.UseCases {
 		CustomIDs: st, QuickAdd: st, Query: st, ProjectOpen: st, ViewState: st, Reset: st,
 		Desk: st, DeskQuery: st, PullLinks: st, PullQuery: st, GitHubProjects: st, GitHubWrites: st,
 		AgentSend: reloadAgentSend, RequireConfirm: reloadRequireConfirm, ApprovalRequired: reloadApproval, Approvals: st,
+		ApprovalDecisions: st, ApprovalKey: ApprovalKey(),
 	}, richtext.Converter{})
 }
 

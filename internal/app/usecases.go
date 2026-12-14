@@ -50,6 +50,10 @@ type Ports struct {
 	ApprovalRequired func() (bool, error)
 	// Approvals is the approvals of the agents' writes (nil: none).
 	Approvals ApprovalStore
+	// ApprovalDecisions approves and discards the approvals (the TUI's, Approvals; nil:
+	// none), signed with ApprovalKey.
+	ApprovalDecisions ApprovalDecisionStore
+	ApprovalKey       ApprovalSigner
 	// PullLinks is the pull requests linked to tasks by hand (Issue #104).
 	PullLinks PullLinkWriter
 	// PullQuery reads them, as they are shown (nil: none).

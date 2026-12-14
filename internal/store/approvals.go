@@ -256,12 +256,31 @@ func createApprovalTx(ctx context.Context, tx *sql.Tx, d approval.Decision, op *
 		scope = outbox.PlaceGitHub
 		account = githubViewerLoginTx(ctx, tx)
 	} else {
-		_ = tx.QueryRowContext(ctx, "SELECT gid FROM workspaces ORDER BY name LIMIT 1").Scan(&scope)
+		scope = approvalScopeTx(ctx, tx, op)
 		_ = tx.QueryRowContext(ctx, "SELECT value FROM sync_state WHERE key = ?", keyMeGID).Scan(&account)
 	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO approvals(id, scope, kind, created_by, created_at, state, account)
 		VALUES(?, ?, ?, ?, ?, ?, ?)`, d.ID, scope, d.Tool, d.By, formatTime(time.Now()), approval.StateAwaiting, account)
 	return err
+}
+
+// approvalScopeTx is the Asana workspace of what op (an approval's first entry) changes:
+// its task's, its project's or its section's project's, else the first workspace of the
+// cache (one workspace: the only one).
+func approvalScopeTx(ctx context.Context, tx *sql.Tx, op *Op) string {
+	if ws, err := taskWorkspace(ctx, tx, op.TaskGID); err == nil && ws != "" {
+		return ws
+	}
+	var ws string
+	_ = tx.QueryRowContext(ctx, `SELECT COALESCE(
+		(SELECT workspace_gid FROM projects WHERE gid = ?1 AND workspace_gid <> ''),
+		(SELECT p.workspace_gid FROM sections s JOIN projects p ON p.gid = s.project_gid WHERE s.gid = ?1 AND p.workspace_gid <> ''),
+		'')`, op.TaskGID).Scan(&ws)
+	if ws != "" {
+		return ws
+	}
+	_ = tx.QueryRowContext(ctx, "SELECT gid FROM workspaces ORDER BY name LIMIT 1").Scan(&ws)
+	return ws
 }
 
 // finishQueueTx writes the summary and the fingerprint of approval id again, from the
@@ -395,13 +414,5 @@ func refuseWipe(ctx context.Context) error {
 func dropEmptyApprovalsTx(ctx context.Context, tx *sql.Tx) error {
 	_, err := tx.ExecContext(ctx, `DELETE FROM approvals WHERE state IN (?, ?)
 		AND NOT EXISTS (SELECT 1 FROM outbox WHERE approval_id = approvals.id)`, approval.StateAwaiting, approval.StateHeld)
-	return err
-}
-
-// HoldApproval stops approval id (it is not sent) with reason: the push of a place that
-// cannot check it yet (stage 1: GitHub's, design.md 3.4).
-func (s *Store) HoldApproval(ctx context.Context, id, reason string) error {
-	_, err := s.db.ExecContext(ctx, "UPDATE approvals SET state = ?, reason = ? WHERE id = ? AND state IN (?, ?)",
-		approval.StateHeld, reason, id, approval.StateAwaiting, approval.StateApproved)
 	return err
 }
