@@ -279,11 +279,45 @@ func sameApproved(k string, a, b any) bool {
 	return same(normalize(a), normalize(b))
 }
 
-// markup is a tag of rich text.
-var markup = regexp.MustCompile(`<[^>]*>`)
+// markup is a tag of rich text (its name in group 1); target an attribute of a tag that
+// says what it points at (a link's href, a mention's data-asana-gid).
+var (
+	markup = regexp.MustCompile(`<\s*/?\s*([a-zA-Z0-9]*)[^>]*>`)
+	target = regexp.MustCompile(`(?i)\b(href|data-asana-gid)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))`)
+)
 
-// htmlText is the text of rich text s: its tags as white space, its entities decoded.
-func htmlText(s string) string { return html.UnescapeString(markup.ReplaceAllString(s, " ")) }
+// blockTags are the tags that part the words around them (the others, like strong or a,
+// are inside a word's run: <strong>hello</strong>world is helloworld).
+var blockTags = map[string]bool{
+	"body": true, "p": true, "br": true, "li": true, "ul": true, "ol": true, "hr": true,
+	"h1": true, "h2": true, "h3": true, "h4": true, "h5": true, "h6": true,
+	"blockquote": true, "pre": true, "div": true,
+}
+
+// htmlText is the text of rich text s, to compare: its block tags as white space, its other
+// tags dropped but what they point at kept (a link's target, a mentioned gid: the same text
+// linking elsewhere is another value), its entities decoded. A "<" of the text is doubled,
+// so the text cannot look like what a tag points at.
+func htmlText(s string) string {
+	var b strings.Builder
+	text := func(t string) {
+		b.WriteString(strings.ReplaceAll(html.UnescapeString(t), "<", "<<"))
+	}
+	last := 0
+	for _, m := range markup.FindAllStringSubmatchIndex(s, -1) {
+		text(s[last:m[0]])
+		last = m[1]
+		tag := s[m[0]:m[1]]
+		if blockTags[strings.ToLower(s[m[2]:m[3]])] {
+			b.WriteString(" ")
+		}
+		for _, a := range target.FindAllStringSubmatch(tag, -1) {
+			b.WriteString("<" + strings.ToLower(a[1]) + "=" + html.UnescapeString(a[2]+a[3]+a[4]) + ">")
+		}
+	}
+	text(s[last:])
+	return b.String()
+}
 
 // flatText is s through termsafe with its runs of white space as one space, trimmed.
 func flatText(s string) string { return strings.Join(strings.Fields(termsafe.String(s)), " ") }

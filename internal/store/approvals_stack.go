@@ -71,9 +71,11 @@ func (s *Store) ApprovalWaitsFor(ctx context.Context, id string) error {
 }
 
 // rebaseLaterTx makes again, once the entries ops of an approval were discarded, the base
-// of the entries of the other approvals queued later on the same fields: the value of the
-// field before ops (their base: what Asana kept), in place of what ops put in the cache.
-// The approvals changed get their summary and fingerprint again.
+// of the entry queued right after each of them on the same field: the value of the field
+// before ops (their base: what Asana kept), in place of what ops put in the cache. Only
+// the first later entry on a field is changed, and only when it awaits another approval:
+// the entries after it were queued over its value, which is still in the cache. The
+// approvals changed get their summary and fingerprint again.
 func rebaseLaterTx(ctx context.Context, tx *sql.Tx, ops []Op) error {
 	var touched []string
 	for _, op := range ops {
@@ -81,31 +83,33 @@ func rebaseLaterTx(ctx context.Context, tx *sql.Tx, ops []Op) error {
 		if len(keys) == 0 || op.State == outbox.StateSent {
 			continue
 		}
-		later, err := opsWhere(ctx, tx, nil, "task_gid = ? AND id > ? AND approval_id <> '' AND approval_id <> ? AND state = ? AND kind = ?",
-			op.TaskGID, op.ID, op.ApprovalID, outbox.StateAwaitingApproval, op.Kind)
+		later, err := opsWhere(ctx, tx, nil, "task_gid = ? AND id > ? AND state <> ? AND kind IN (?, ?) AND approval_id <> ?",
+			op.TaskGID, op.ID, outbox.StateSent, OpUpdateTask, OpSetCustomField, op.ApprovalID)
 		if err != nil {
 			return err
 		}
-		for _, l := range later {
+		for _, k := range keys {
+			i := slices.IndexFunc(later, func(l Op) bool { return slices.Contains(fieldKeys(l), k) })
+			if i < 0 {
+				continue
+			}
+			l := later[i]
+			if l.ApprovalID == "" || l.State != outbox.StateAwaitingApproval || l.Kind != op.Kind {
+				continue
+			}
 			base := maps.Clone(l.Base)
 			if base == nil {
 				base = map[string]any{}
 			}
-			changed := false
 			switch op.Kind {
 			case OpUpdateTask:
-				for _, k := range fieldKeys(l) {
-					if v, ok := op.Base[k]; ok && slices.Contains(keys, k) {
-						base[k], changed = v, true
-					}
+				v, ok := op.Base[k]
+				if !ok {
+					continue
 				}
+				base[k] = v
 			case OpSetCustomField:
-				if slices.Equal(fieldKeys(l), keys) {
-					base["value"], base["display"], changed = op.Base["value"], op.Base["display"], true
-				}
-			}
-			if !changed {
-				continue
+				base["value"], base["display"] = op.Base["value"], op.Base["display"]
 			}
 			b, err := json.Marshal(base)
 			if err != nil {
@@ -114,6 +118,7 @@ func rebaseLaterTx(ctx context.Context, tx *sql.Tx, ops []Op) error {
 			if _, err := tx.ExecContext(ctx, "UPDATE outbox SET base = ? WHERE id = ?", string(b), l.ID); err != nil {
 				return err
 			}
+			later[i].Base = base
 			if !slices.Contains(touched, l.ApprovalID) {
 				touched = append(touched, l.ApprovalID)
 			}
