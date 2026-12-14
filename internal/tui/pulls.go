@@ -490,10 +490,11 @@ func (m *Model) handlePullReviewsKey(key string) (tea.Model, tea.Cmd) {
 		m.pullView.offset = max(0, m.pullView.offset-1)
 	case "g", "home":
 		m.pullView.offset = 0
-	case "ctrl+d", "pgdown", "space":
+	case "space":
 		m.pullView.offset += 10
-	case "ctrl+u", "pgup":
-		m.pullView.offset = max(0, m.pullView.offset-10)
+	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "pgdown", "pgup":
+		d, _ := pageDelta(key, 10, m.overlayHeight())
+		m.pullView.offset = max(0, m.pullView.offset+d)
 	}
 	return m, nil
 }
@@ -510,7 +511,7 @@ func (m *Model) renderPullReviews(w, h int) string {
 	for _, l := range m.pullView.lines {
 		lines = append(lines, strings.Split(ansi.Wrap(oneline.Fold(l), inner, ""), "\n")...)
 	}
-	m.pullView.offset = clamp(m.pullView.offset, 0, max(0, len(lines)-(h-3)))
+	m.pullView.offset = clamp(m.pullView.offset, 0, max(0, len(lines)-overlayRows(h)))
 	return m.pane(m.pullView.title, lines[m.pullView.offset:], w, h, true)
 }
 

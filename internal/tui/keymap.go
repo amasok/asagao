@@ -515,8 +515,8 @@ var helpClose = []string{"esc", "q", "?"}
 
 // menuNext and menuPrev turn the menu's pages; none of them is a menu key.
 var (
-	menuNext = []string{"tab", "j", "down", "pgdown", "ctrl+d"}
-	menuPrev = []string{"shift+tab", "k", "up", "pgup", "ctrl+u"}
+	menuNext = []string{"tab", "j", "down", "pgdown", "ctrl+d", "ctrl+f"}
+	menuPrev = []string{"shift+tab", "k", "up", "pgup", "ctrl+u", "ctrl+b"}
 )
 
 // menuGap is the space between the menu's columns; menuMinWidth the narrowest column;
