@@ -23,7 +23,7 @@ agent だけで送るときは、その書き手自身の発言だけを送れ�
 ## ADDED Requirements
 
 ### Requirement: agent だけで送るときの末尾の 1 行
-agent だけで送るときの末尾の 1 行は、書き手がエージェントで設定 `[write] agent_comment_footer` が空でなければその値 (本文が既にその行で終わるなら足さない)、それ以外は `— asagao から <書き手> が送信` とする (MUST)。足す 1 行は `dry_run` の `signature` に出し、`dry_run` のあとに変われば確認札が合わずに断る。設定が読めなければ送らずに断る。
+agent だけで送るときの末尾の 1 行は、書き手がエージェントで設定 `[write] agent_comment_footer` が空でなければその値 (`{by}` には書き手の名前を差し込む。本文が既にその行で終わるなら足さない)、それ以外は `— asagao から <書き手> が送信` とする (MUST)。足す 1 行は `dry_run` の `signature` に出し、`dry_run` のあとに変われば確認札が合わずに断る。設定が読めなければ送らずに断る。
 根拠: 実装で書く (agent-comment-footer の design.md 3.2)
 
 #### Scenario: 設定の 1 行で送る

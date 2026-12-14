@@ -28,6 +28,26 @@
 - **WHEN** `agent_comment_footer` が無い設定で `add_comment` を呼ぶ
 - **THEN** 本文は今と同じ
 
+### Requirement: 一緒に上げるコメントの末尾の 1 行
+手元のタスクを Asana に上げるとき一緒に上げるコメント (`send_to_asana` の `include_comments`) も、発言の書き手がエージェントで設定が空でなければ、同じように末尾に 1 行を足す (MUST)。発言がその 1 行だけなら、足さずに上げる。設定が読めず、エージェントの発言を含むときは上げずに断る。
+根拠: 実装で書く (design.md 3.3)
+
+#### Scenario: 一緒に上げるエージェントの発言
+- **WHEN** 同じ `🤖 AI` の設定で、エージェントの発言と人の発言を持つ手元のタスクを `send_to_asana` の `include_comments` で上げる
+- **THEN** エージェントの発言の末尾には空行と `🤖 AI` が付き、人の発言には付かない
+
+### Requirement: 送り手の名前の差し込み
+設定の値の `{by}` には送り手の名前 (`mcp:<名前>`・`cli:agent` など、`desk.AsanaSignature` と同じ削りをかけたもの) を差し込む (MUST)。`{by}` は 1 回まで書け、ほかの `{`・`}` を含む値は設定の読み込みで断る。差し込んだ後の全文にも設定の検査をかけ、通らない文字は取り除き、200 文字に切る。二重に付けない照合・札・`dry_run` は差し込んだ後の 1 行で行う。
+根拠: 実装で書く (design.md 1 章)
+
+#### Scenario: 送り手の名前を差し込む
+- **WHEN** `agent_comment_footer = "🤖 {by}"` で、名前が `claude.code\u202E` の MCP クライアントが `add_comment` を呼ぶ
+- **THEN** 送った本文の末尾は `🤖 mcp:claudecode` で、U+202E も `.` も無い
+
+#### Scenario: `{by}` の書き方
+- **WHEN** 値が `{by} {by}`、または `{name}`
+- **THEN** 断る
+
 ### Requirement: 末尾の 1 行の見せ方と札
 `dry_run` (CLI の `--dry-run`) の `text`・`html_text` は 1 行を足した後の全文とし、確認札も足した後の全文から作る (MUST)。設定は書き込みのたびに読み直し、読めなければエージェントの Asana のコメントを書かずに断る。本文の長さの上限は足した後の長さで数える。
 根拠: 実装で書く (design.md 1・3・4 章)

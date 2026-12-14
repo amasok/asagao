@@ -32,6 +32,16 @@ write.agent_comment_footer: U+202E at character 3 is not allowed (no line breaks
 write.agent_comment_footer: 214 characters (at most 200)
 ```
 
+- **`{by}`** (9 章 1): 値に `{by}` と書くと、そこに送り手の名前が入る。`{by}` は 0 回か 1 回まで。ほかの `{`・`}` を含む値 (`{name}`・`{by}{by}`・ただの `{`) は設定の読み込みで断る:
+
+```
+write.agent_comment_footer: only one {by} may be written, and no other { or }
+```
+
+  - 差し込む名前は `desk.SignatureName(by)` (今の `desk.AsanaSignature` の名前と同じ削り: `mcp:` の後は ASCII の英数字と `_-` だけ・64 文字まで、`cli:agent`・`cli`・`tui`、それ以外は `mcp`)。例: `🤖 {by} が書きました` → `🤖 mcp:claude-code が書きました`。
+  - 名前はクライアントが名乗った信用できない文字列なので、差し込んだ後の全文にも上の表の検査をかける (`settings.CleanAgentFooter`)。通らない文字は取り除き、200 文字を超えれば 200 文字で切ってから、もう一度通らない文字を取り除く (切った端の U+200D など)。断らずに直すのは、名前で書き込みを止めさせないため。
+  - 付ける 1 行 (`line`) は、この差し込んだ後のもの。二重に付けない照合 (3 章の手順 2)・`dry_run` の本文と札・会話の `signature` も、差し込んだ後の 1 行で行う。
+
 - **読み直し**: CLI と MCP は、エージェントのコメントを書くたびに設定を読み直す (`require_confirm`・`agent_send` と同じ。動いている MCP サーバーも書き直しにすぐ従う)。読めない・誤りがあるときは、そのエージェントの Asana のコメントを書かずに断る (付けずに送ることはしない)。断りの文:
 
 ```
@@ -48,9 +58,10 @@ the settings cannot be read, so the comment is not written (it would go without 
 | MCP `update_comment`・CLI `comment edit` (Asana のコメント) | **付ける** | 付けない |
 | `delete_comment`・`comment delete` | — (本文がない) | — |
 | 手元 (`desk:`) のタスクへのコメント・手元の会話の発言 | 付けない (Asana に送らない) | 付けない |
+| 手元のタスクを上げるときのコメント (`send_to_asana` の `include_comments`・`--with-comments`) | 書き手 (発言の `created_by`) がエージェントの発言に**付ける** (上げる人が誰でも) | 付けない |
 | 会話の発言を送る (`send_comment_to_asana`・`local send --yes`) | **設定があればこの 1 行、無ければ今の `— sent by mcp:… from asagao`** | 確かめて送る: 付けない (今のまま)。`cli` の `--yes`: 今の `— sent by cli from asagao` のまま |
 
-- エージェントかどうかは `desk.IsAI(by)` で決める。`by` は入り口が `UseCases.WithDesk` で渡した書き手 (`Comments.Desk.By`)。入り口ごとの判断は持たない (TUI は `desk.ByTUI` なので付かない)。
+- エージェントかどうかは `desk.IsAI(by)` で決める。`include_comments` は発言ごとにその書き手で決める。それ以外の `by` は入り口が `UseCases.WithDesk` で渡した書き手 (`Comments.Desk.By`)。入り口ごとの判断は持たない (TUI は `desk.ByTUI` なので付かない)。
 - CLI の `--dry-run` の写しの店も同じ `WithDesk` の書き手を持つので、写しの上の書き込みにも付く (`dry_run` と本物が同じになる)。
 
 ## 3. 付け方 (`app` の 1 か所)
@@ -99,6 +110,12 @@ the settings cannot be read, so the comment is not written (it would go without 
  "signature": "🤖 AI エージェントによるコメント", "confirm": "3f9a…"}
 ```
 
+### 3.3 手元のタスクと一緒に上げるコメント (`send_to_asana` の `include_comments`)
+
+- `readmodel.DeskSend.Comment` を `func(md, by string) (html, plain string, err error)` にし、store (`DeskSendTask`) は発言の書き手 (`created_by`) を渡す。エラーなら上げる全体を断る (トランザクションごと戻す)。
+- app (`desk_send.go`) の `Comment` は、`desk.IsAI(by)` で設定が空でなければ、その書き手の名前を差し込んだ 1 行で `footedComment` を使う。発言がその 1 行だけ (空として断られる) なら、付けずに今のまま変換する (上げるのを止めない)。
+- 設定は上げるたび (`include_comments` があるとき) に 1 回読み直す。読めないときは、エージェントの発言を含むときだけ断る (1 章の文)。`dry_run` の返事は先頭だけなので今のまま。
+
 ## 4. 見せ方と札 (#246 との関係)
 
 - MCP の `add_comment`・`update_comment` の `dry_run` の `comment_dry_run.text`・`html_text` は付けた後の全文:
@@ -135,7 +152,7 @@ the settings cannot be read, so the comment is not written (it would go without 
 
 ## 6. 対象外
 
-- `send_to_asana` の `include_comments`・`--with-comments` (手元のタスクを上げるときのコメント)、`git scan` が書くコメント: 付けない。前者はエージェントが書いた発言が署名なしで Asana に行く道として残るので、docs/agents.md の「守れないこと」に書く。
+- `git scan` が書くコメント: 付けない。
 - GitHub に送る下書き・Issue: 今の `desk.GitHubSignature` のまま。
 - 監査ログ (#190) は今のまま。
 - 印は守りではない: エージェントは環境変数を外して `cli` として CLI を動かせる (書き手の決め方の今の説明どおり)。設定ファイルを書き換えられる者は文言も変えられる。docs/setup.md にそう書く。
@@ -152,9 +169,11 @@ the settings cannot be read, so the comment is not written (it would go without 
 - MCP (`fakeasana`): 設定があるとき `add_comment` で送った `html_text`・`text` の末尾が空行と 1 行。既にその行で終わる本文は 1 回だけ。`update_comment` も同じ。`dry_run` の本文と送った本文が同じ。設定が空なら今と同じ (`send_comment_to_asana` の `— sent by …` を含む)。
 - CLI: `ASAGAO_ACTOR=agent` の `comment add` は付く、`cli` は付かない、`--dry-run` の出力に付く。`agent_comment_footer = "a\nb"` で起動しない。
 - TUI: 設定があってもコメントに付かない。
+- `{by}`: 1 つは通る・2 つ・`{name}`・ただの `{` は断る。差し込んだ名前が削られる (`mcp:a.b\u202Ec` → `mcp:abc`)・差し込んだ後に 200 文字を超えれば切る・二重の照合は差し込んだ後の 1 行で。
+- `include_comments`: エージェントの発言には付き、人の発言には付かない。1 行だけの発言は止めずに上げる。設定が読めずエージェントの発言を含むと断る。
 - 会話の発言: 設定があれば `send_comment_to_asana` の末尾がこの 1 行 (固定の行は付かない)、`dry_run` の `signature` がこの 1 行、`dry_run` のあと設定を変えると札で断る。
 
-## 9. 利用者に決めてもらうこと
+## 9. 決めたこと (2026-12-14 利用者)
 
-1. **送り手の名前を 1 行に入れるか**: 設定の 1 行は決まった文なので、会話の発言を送るときの今の印にある送り手の名前 (`mcp:claude-code`) が、設定すると消える。(a) 入れない (docs に書く。この設計) / (b) `{by}` を差し込めるようにする (MCP のクライアント名はエージェントが決めるので、差し込んだ後も 1 章の検査と `desk.AsanaSignature` と同じ削りをかける)。推しは (a)。小さく始め、要るなら別の Issue で足す。
-2. **`send_to_asana` の `include_comments` (手元のタスクと一緒に上げるコメント)**: この変更では付けない (6 章)。推しは別の Issue にすること。
+1. **送り手の名前**: (b) `{by}` で差し込めるようにする (1 章)。差し込む名前は信用できないので、差し込んだ後の全文にも検査をかけ、通らない文字は取り除く。1 行・200 文字に収め、二重の照合も差し込んだ後の 1 行で行う。
+2. **`send_to_asana` の `include_comments`**: 書き手がエージェントの発言にも付ける (3.3)。

@@ -10,7 +10,7 @@
 ## 何を変えるか
 
 - **設定**: `[write] agent_comment_footer = "<1 行>"` を足す。既定は空 (付けない)。1 行・200 文字まで。改行・制御文字・向きを変える文字・見えない文字を含む値は、設定の読み込みで断る (起動しない)。CLI と MCP は書き込みのたびに読み直す (`require_confirm` と同じ)。
-- **付ける先**: 書き手がエージェント (`mcp:<名前>`・`cli:agent`、`desk.IsAI`) のときの、Asana のコメントの追加と書き直し (MCP の `add_comment`・`update_comment`、CLI の `comment add`・`comment edit`)。手元の会話の発言をエージェントだけで送るときは、今の固定の 1 行の代わりにこの 1 行を付ける (空なら今の 1 行のまま)。
+- **付ける先**: 書き手がエージェント (`mcp:<名前>`・`cli:agent`、`desk.IsAI`) のときの、Asana のコメントの追加と書き直し (MCP の `add_comment`・`update_comment`、CLI の `comment add`・`comment edit`)、手元のタスクと一緒に上げるエージェントの発言 (`send_to_asana` の `include_comments`)。値に `{by}` と書くと送り手の名前が入る。手元の会話の発言をエージェントだけで送るときは、今の固定の 1 行の代わりにこの 1 行を付ける (空なら今の 1 行のまま)。
 - **付けない先**: TUI、書き手が `cli` の CLI (人が端末で打ったもの。`local send --yes` の `— sent by cli from asagao` も今のまま)、手元だけ (`desk:`) のコメント、削除。
 - **付け方**: Markdown を Asana の書式に変えたあと、本文の末尾に空行 1 つを挟んで、ただの文字として足す (リンク・強調・メンションにならない)。Asana に送る文字 (`text`) の最後の行が既にこの 1 行なら、もう一度は付けない。
 - **見せ方と札**: `dry_run` (CLI の `--dry-run`) の本文は付けた後の全文。確認札も付けた後の全文から作るので、`dry_run` のあとに設定を変えると札が合わずに断る。送る本文と `dry_run` の本文は同じになる。
@@ -25,5 +25,5 @@
 
 ## やらないこと
 
-- 手元のタスクを Asana に上げるときに一緒に上げるコメント (`send_to_asana` の `include_comments`・`--with-comments`)、`git scan` が書くコメント、GitHub に送る下書き・Issue (GitHub は今の署名のまま)。design.md 6 章。
+- `git scan` が書くコメント、GitHub に送る下書き・Issue (GitHub は今の署名のまま)。design.md 6 章。
 - 承認待ち (#246) の中身。#246 が入るときは、指紋 (札) を「付けた後の全文」で作ることだけを、この変更が決める (design.md 4 章)。
