@@ -41,7 +41,8 @@ var (
 	tApvFingerprint  = i18n.New("承認した後に、承認の行が変わりました（足された・抜かれた・書き換えられた）", "the approval's entries changed after it was approved (added, removed or rewritten)")
 	tApvSignature    = i18n.New("承認の署名が合いません", "the approval's signature does not match")
 	tApvEntryChanged = i18n.New("承認した後に、行の中身が変わりました", "the entry changed after it was approved")
-	tApvGone         = i18n.New("GitHub に対象がありません", "what it changes is not on GitHub")
+	tApvGone         = i18n.New("対象が手元から消えました", "what it changes is no longer in the cache")
+	tApvRefused      = i18n.New("GitHub が断りました: %s", "GitHub refused it: %s")
 	tApvFieldChanged = i18n.New("承認した後に、GitHub の「%s」が変わりました", "%s changed on GitHub after it was approved")
 	tApvItemGone     = i18n.New("GitHub に Item がありません: %s", "the item is not on GitHub: %s")
 )
@@ -86,7 +87,7 @@ func (s *sender) checkApproved(ctx context.Context, op outbox.Op) (bool, error) 
 	if k := s.p.key(); k != nil {
 		key = k
 	}
-	check := approval.Check{Key: key, Now: s.now(), Unmarshal: termsafe.Unmarshal, Real: s.realOf(ctx)}
+	check := approval.Check{Key: key, Now: s.now(), Unmarshal: termsafe.Unmarshal, Real: s.realOf(ctx), Ignore: pushWritten}
 	switch problem, detail := check.Entry(rec.Checked(), op); problem {
 	case approval.ProblemNone:
 		return true, nil
@@ -97,6 +98,29 @@ func (s *sender) checkApproved(ctx context.Context, op outbox.Op) (bool, error) 
 	default:
 		return false, s.holdApproval(ctx, op, kept(apvProblemText[problem]))
 	}
+}
+
+// pushWritten are the keys of a create's payload the push writes as it sends it (store's
+// BeginGitHubCreate, SetGitHubCreateLook): GitHub's time of its first send, and where it
+// looked for it after an answer was lost. They are not what the user approved.
+func pushWritten(op outbox.Op) []string {
+	if isCreate(op.Kind) {
+		return []string{"server_at", "cursor", "seen"}
+	}
+	return nil
+}
+
+// failOp records why GitHub refused entry op; an approval's fails now, its other entries
+// not sent waiting again (design-send.md 1.4, as Asana's push does): none of them is sent
+// in this send.
+func (s *sender) failOp(ctx context.Context, op outbox.Op, why string) error {
+	if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, why); err != nil {
+		return err
+	}
+	if op.ApprovalID == "" {
+		return nil
+	}
+	return s.p.st.FailGitHubApproval(context.WithoutCancel(ctx), op.ApprovalID, kept(tApvRefused, why))
 }
 
 // realOf gives the item a placeholder became once the push made it ("" when it did not):
@@ -233,7 +257,7 @@ func (p *Provider) GitHubApprovalBefore(ctx context.Context, op outbox.Op) (map[
 	}
 	v, ok := a.Items[id]
 	if !ok || v.Archived || "gh:"+v.Project != f.Project {
-		return nil, false, i18n.Errorf(tApvItemGone, op.TaskGID)
+		return nil, false, fmt.Errorf("%w: %w", readmodel.ErrGitHubItemGone, i18n.Errorf(tApvItemGone, op.TaskGID))
 	}
 	// GitHub's value read now is the before: not one that may have reached it before, nor
 	// whatever it has (the item made by asagao) any more

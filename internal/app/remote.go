@@ -672,6 +672,9 @@ func (p *placeReaders) ApprovalBefore(ctx context.Context, op outbox.Op) (map[st
 		}
 		before, read, err := gr.GitHubApprovalBefore(ctx, op)
 		p.r.gh.done(prov, err)
+		if errors.Is(err, readmodel.ErrGitHubItemGone) { // GitHub answered: its other entries are read
+			return nil, false, err
+		}
 		return before, read, placeErr(gid.PlaceGitHub, err)
 	}
 	if p.asana == nil && p.asanaErr == nil {

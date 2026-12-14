@@ -100,7 +100,7 @@ func (s *sender) sendOne(ctx context.Context, op outbox.Op) (stop bool, err erro
 		return false, nil // a newer version's: left as it is
 	}
 	if why, ok := s.failedProj[nodeID(p.Project)]; ok {
-		if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, why); err != nil {
+		if err := s.failOp(ctx, op, why); err != nil {
 			return true, err
 		}
 		s.res.Failed++
@@ -197,7 +197,7 @@ func (s *sender) addToProject(ctx context.Context, op outbox.Op) (stop bool, err
 		return false, nil
 	}
 	if why, ok := s.failedProj[nodeID(p.Project)]; ok {
-		if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, why); err != nil {
+		if err := s.failOp(ctx, op, why); err != nil {
 			return true, err
 		}
 		s.res.Failed++
@@ -371,7 +371,7 @@ func (s *sender) repoID(ctx context.Context, op outbox.Op, repo string) (id stri
 					msg = kept(tSAML)
 				}
 			}
-			if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, msg); err != nil {
+			if err := s.failOp(ctx, op, msg); err != nil {
 				return "", true, err
 			}
 			s.res.Failed++
@@ -380,7 +380,7 @@ func (s *sender) repoID(ctx context.Context, op outbox.Op, repo string) (id stri
 		return "", true, nil // not answered: the next send asks again
 	}
 	if !r.IssuesEnabled {
-		if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, kept(tNoIssues, repo)); err != nil {
+		if err := s.failOp(ctx, op, kept(tNoIssues, repo)); err != nil {
 			return "", true, err
 		}
 		s.res.Failed++
@@ -429,7 +429,7 @@ func (s *sender) sendFailed(ctx context.Context, op outbox.Op, project string, e
 			if strings.Contains(strings.ToLower(err.Error()), "saml") {
 				why = kept(tSAML)
 			}
-			if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, why); err != nil {
+			if err := s.failOp(ctx, op, why); err != nil {
 				return true, err
 			}
 		case "NOT_FOUND":
@@ -438,7 +438,7 @@ func (s *sender) sendFailed(ctx context.Context, op outbox.Op, project string, e
 			}
 			fallthrough
 		default:
-			if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, kept(tRefusedBy, gitHubMessage(err))); err != nil {
+			if err := s.failOp(ctx, op, kept(tRefusedBy, gitHubMessage(err))); err != nil {
 				return true, err
 			}
 		}

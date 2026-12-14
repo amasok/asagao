@@ -66,6 +66,25 @@ type Check struct {
 	// Real gives what a placeholder an entry named became, once the push made it ("" when
 	// it did not): SameAsApproved.
 	Real func(string) string
+	// Ignore gives the keys of entry op's payload the push itself writes as it sends it
+	// (nil: none): they are left out of both the payload and its copy when they are compared
+	// (design-send.md 1.1 の 5, a GitHub create's time and where it looked for it).
+	Ignore func(op outbox.Op) []string
+}
+
+// withoutKeys is m without keys (m itself when there is none to drop).
+func withoutKeys(m map[string]any, keys []string) map[string]any {
+	if len(keys) == 0 || m == nil {
+		return m
+	}
+	out := make(map[string]any, len(m))
+	for k, v := range m {
+		out[k] = v
+	}
+	for _, k := range keys {
+		delete(out, k)
+	}
+	return out
 }
 
 // PlaceOf is an entry's place as its approval's fingerprint and signature have it (the
@@ -127,7 +146,12 @@ func (c Check) Entry(rec Record, op outbox.Op) (Problem, string) {
 		return ProblemSignature, ""
 	}
 	cp, err := ParseApproved(op.Approved, c.Unmarshal)
-	if err != nil || !SameAsApproved(cp, op.TaskGID, op.Payload, op.Base, c.Real) {
+	payload := op.Payload
+	if err == nil && c.Ignore != nil {
+		ignored := c.Ignore(op)
+		cp.Payload, payload = withoutKeys(cp.Payload, ignored), withoutKeys(payload, ignored)
+	}
+	if err != nil || !SameAsApproved(cp, op.TaskGID, payload, op.Base, c.Real) {
 		return ProblemEntryChanged, ""
 	}
 	return ProblemNone, ""

@@ -31,6 +31,7 @@ type ApprovalDecisionStore interface {
 	ApprovalNames(ctx context.Context, gids []string) (map[string]string, error)
 	SealStaleApprovals(ctx context.Context, now time.Time) error
 	TryLockPush() (unlock func(), err error)
+	TryLockGitHub() (unlock func(), err error)
 	ListApprovals(ctx context.Context, all bool) ([]readmodel.ApprovalItem, error)
 	ApprovalResults(ctx context.Context, id string) ([]readmodel.ApprovalResult, bool, error)
 }
@@ -278,6 +279,21 @@ func (a *Approvals) Approve(ctx context.Context, shown []Shown) (ApproveResult, 
 	return res, nil
 }
 
+// lockPushes takes the locks of Asana's push and of GitHub's (its sync and push) when both
+// are free (held), else none; unlock gives back what it took.
+func (a *Approvals) lockPushes() (held bool, unlock func()) {
+	ua, err := a.Store.TryLockPush()
+	if err != nil {
+		return false, func() {}
+	}
+	ug, err := a.Store.TryLockGitHub()
+	if err != nil {
+		ua()
+		return false, func() {}
+	}
+	return true, func() { ug(); ua() }
+}
+
 // Discard throws the approvals ids away, by the human entry point of ctx: their entries
 // not sent are discarded (the cache goes back), and their IDs are revoked. One sending is
 // discarded only while no push runs (the push lock is free); readmodel.ErrPushBusy else.
@@ -292,12 +308,11 @@ func (a *Approvals) Discard(ctx context.Context, ids []string) error {
 		// whether it is sending is seen in the store's transaction (it may be approved
 		// meanwhile): the push lock is taken when it is free, and one sending is refused
 		// without it
-		unlock, lockErr := a.Store.TryLockPush()
-		held := lockErr == nil
+		// Both pushes' locks: Asana's and GitHub's (an approval may have entries to either,
+		// and GitHub's push sends them under its own lock, 段 4)
+		held, unlock := a.lockPushes()
 		err := a.Store.DiscardApproval(ctx, id, a.now(), held)
-		if held {
-			unlock()
-		}
+		unlock()
 		if err != nil {
 			return err
 		}

@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -200,6 +201,32 @@ func TestApprovalGitHubFieldRewrittenIsHeld(t *testing.T) {
 		t.Fatalf("sent %d", n)
 	}
 	if s, _ := e.state(id); s != approval.StateHeld {
+		t.Fatalf("state = %s", s)
+	}
+}
+
+// An approval being sent is not discarded while GitHub's push (its lock) runs: GitHub may
+// be taking it. Once the lock is free, it is.
+func TestApprovalGitHubDiscardWaitsForGitHubsPush(t *testing.T) {
+	e := newGHApprovalEnv(t)
+	id := e.queue()
+	e.approve(id)
+	unlock, err := e.st.TryLockGitHub()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.apv.Discard(e.tui, []string{id}); !errors.Is(err, readmodel.ErrPushBusy) {
+		unlock()
+		t.Fatalf("discard while GitHub's push runs = %v", err)
+	}
+	if s, _ := e.state(id); s != approval.StateSending {
+		t.Fatalf("state = %s", s)
+	}
+	unlock()
+	if err := e.apv.Discard(e.tui, []string{id}); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := e.state(id); s != approval.StateDiscarded {
 		t.Fatalf("state = %s", s)
 	}
 }

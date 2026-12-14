@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -26,8 +27,12 @@ import (
 
 type ghAttackEnv struct {
 	*ghApprovalEnv
-	f *fakegithub.Server
+	f     *fakegithub.Server
+	clock *atomic.Int64 // push's now (unix nanoseconds)
 }
+
+// later moves push's clock past any pause a limit started.
+func (e *ghAttackEnv) later() { e.clock.Add(int64(ghsync.MaxPause + time.Minute)) }
 
 func newGHAttackEnv(t *testing.T) *ghAttackEnv {
 	t.Helper()
@@ -46,11 +51,15 @@ func newGHAttackEnv(t *testing.T) *ghAttackEnv {
 		t.Fatal(err)
 	}
 	key := approvalkey.New(filepath.Join(t.TempDir(), "asagao", approvalkey.FileName))
-	prov := ghsync.New(c, st, ghsync.Config{Generation: gen, ApprovalKey: key, Sleep: func(context.Context, time.Duration) error { return nil }})
+	clock := new(atomic.Int64)
+	clock.Store(time.Now().UnixNano())
+	prov := ghsync.New(c, st, ghsync.Config{Generation: gen, ApprovalKey: key,
+		Now:   func() time.Time { return time.Unix(0, clock.Load()) },
+		Sleep: func(context.Context, time.Duration) error { return nil }})
 	remote := withGitHub(prov)
 	uc := wire.UseCases(st).WithGitHubScope(app.NewGitHubScope([]string{"amasok/1"}, []string{"amasok/asagao"}, nil))
 	s := &Server{App: uc, Remote: remote, RequireApproval: true}
-	return &ghAttackEnv{f: f, ghApprovalEnv: &ghApprovalEnv{t: t, s: s, st: st, items: items, prov: prov,
+	return &ghAttackEnv{f: f, clock: clock, ghApprovalEnv: &ghApprovalEnv{t: t, s: s, st: st, items: items, prov: prov,
 		apv: &app.Approvals{Store: st, Key: key, Remote: remote},
 		tui: audit.WithWho(ctx, audit.Who{By: "tui"})}}
 }
@@ -103,7 +112,7 @@ func TestApprovalGitHubServerErrorsKeepItPending(t *testing.T) {
 	}{
 		"502": {502, "try later"},
 		"500": {500, "try later"},
-		"429 (BUG: low, design-send.md 1.4 says 429 is kept; a bare 429 fails it)": {429, "try later"},
+		"429": {429, "try later"}, // design-send.md 1.4: kept, whatever its text
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -122,6 +131,7 @@ func TestApprovalGitHubServerErrorsKeepItPending(t *testing.T) {
 				t.Fatalf("sets %d", n)
 			}
 			e.f.Clear("SetFields")
+			e.later() // a 429 pauses pushing (SecondaryPause): it is sent after the pause
 			e.pushLoose()
 			e.pushLoose()
 			if s, r := e.state(id); s != approval.StateDone {

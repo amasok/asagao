@@ -315,7 +315,8 @@ func (s *sender) run(ctx context.Context, ops []outbox.Op) error {
 			case op.ApprovalID != "":
 				// GitHub's value must still be the before approved: else the approval is
 				// held (approved again over what GitHub has now), not a conflict
-				if !outbox.GitHubBaseHas(approvedBefore(op), cur) {
+				// (the before was kept through termsafe: GitHub's value is compared so too)
+				if !outbox.GitHubBaseHas(approvedBefore(op), cleanValue(cur)) {
 					if err := s.fieldChanged(ctx, op, f); err != nil {
 						return err
 					}
@@ -367,7 +368,7 @@ func (s *sender) sendBatch(ctx context.Context, batch []outbox.Op, fields map[in
 		f := fields[op.ID]
 		project := nodeID(f.Project)
 		if why, ok := s.failedProj[project]; ok {
-			if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, why); err != nil {
+			if err := s.failOp(ctx, op, why); err != nil {
 				return true, err
 			}
 			s.res.Failed++
@@ -436,7 +437,7 @@ func (s *sender) answered(ctx context.Context, op outbox.Op, f outbox.GitHubSetF
 		if err := s.p.st.SetGitHubProjectCannotUpdate(ctx, f.Project); err != nil {
 			return true, err
 		}
-		if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, why); err != nil {
+		if err := s.failOp(ctx, op, why); err != nil {
 			return true, err
 		}
 		s.res.Failed++
@@ -455,7 +456,7 @@ func (s *sender) answered(ctx context.Context, op outbox.Op, f outbox.GitHubSetF
 		case mentions(msg, nodeID(f.Project)):
 			return false, s.gone(ctx, op, ReasonItemGone, true)
 		}
-		if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, kept(tNotFoundBy, msg)); err != nil {
+		if err := s.failOp(ctx, op, kept(tNotFoundBy, msg)); err != nil {
 			return true, err
 		}
 		s.res.Failed++
@@ -464,7 +465,7 @@ func (s *sender) answered(ctx context.Context, op outbox.Op, f outbox.GitHubSetF
 		if namesFieldOrValue(msg, f) {
 			return false, s.gone(ctx, op, ReasonOptionGone, false)
 		}
-		if err := s.p.st.MarkGitHubOpFailed(ctx, op.ID, kept(tRefusedBy, msg)); err != nil {
+		if err := s.failOp(ctx, op, kept(tRefusedBy, msg)); err != nil {
 			return true, err
 		}
 		s.res.Failed++
@@ -597,6 +598,9 @@ func (s *sender) gone(ctx context.Context, op outbox.Op, reason string, forgetIt
 		return err
 	}
 	s.res.Discarded = append(s.res.Discarded, d)
+	if op.ApprovalID != "" { // its approval fails now: none of its other entries is sent (design-send.md 1.4)
+		return s.p.st.FailGitHubApproval(context.WithoutCancel(ctx), op.ApprovalID, kept(tApvItemGone, op.TaskGID))
+	}
 	return nil
 }
 
