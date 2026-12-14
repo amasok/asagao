@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/amasok/asagao/internal/dates"
@@ -22,10 +23,38 @@ const MaxModifiedWithinDays = readmodel.MaxModifiedWithinDays
 // ErrSectionWithoutProject is readmodel.ErrSectionWithoutProject.
 var ErrSectionWithoutProject = readmodel.ErrSectionWithoutProject
 
+// The errors of a filter that contradicts itself or cannot be: readmodel's (Issue #237).
+var (
+	ErrNegative         = readmodel.ErrNegative
+	ErrOverdueCompleted = readmodel.ErrOverdueCompleted
+	ErrOverdueDueAfter  = readmodel.ErrOverdueDueAfter
+	ErrDueAfterBefore   = readmodel.ErrDueAfterBefore
+	ErrFieldNameEmpty   = readmodel.ErrFieldNameEmpty
+)
+
 // BuildFilter resolves names and relative dates in spec.
 func (s *Store) BuildFilter(ctx context.Context, spec FilterSpec, now time.Time) (TaskFilter, error) {
 	f := TaskFilter{Tag: spec.Tag, Limit: spec.Limit, Query: spec.Query}
 	f.Field, f.FieldValue = ParseFieldFilter(spec.Field)
+	if spec.Limit < 0 {
+		return f, &FilterError{Field: "limit", Err: readmodel.ErrNegative}
+	}
+	if spec.ModifiedWithinDays < 0 {
+		return f, &FilterError{Field: "modified_within_days", Err: readmodel.ErrNegative}
+	}
+	if spec.Tag != "" {
+		if err := s.checkFilterTag(ctx, spec.Tag); err != nil {
+			return f, &FilterError{Field: "tag", Err: err}
+		}
+	}
+	switch {
+	case f.Field != "":
+		if err := s.checkFilterField(ctx, f.Field); err != nil {
+			return f, &FilterError{Field: "field", Err: err}
+		}
+	case strings.TrimSpace(spec.Field) != "":
+		return f, &FilterError{Field: "field", Err: readmodel.ErrFieldNameEmpty}
+	}
 
 	assignee := spec.Assignee
 	if assignee == "" {
@@ -85,8 +114,20 @@ func (s *Store) BuildFilter(ctx context.Context, spec FilterSpec, now time.Time)
 		return f, &FilterError{Field: "completion", Err: fmt.Errorf("must be open, completed or all (got %q)", spec.Completion)}
 	}
 	if spec.Overdue {
-		f.DueBefore = now.AddDate(0, 0, -1).Format(time.DateOnly)
+		if spec.Completion == "completed" {
+			return f, &FilterError{Field: "completion", Err: readmodel.ErrOverdueCompleted}
+		}
+		// overdue tasks are due before today: an earlier due_before narrows them further
+		if yesterday := now.AddDate(0, 0, -1).Format(time.DateOnly); f.DueBefore == "" || f.DueBefore > yesterday {
+			if f.DueAfter > yesterday {
+				return f, &FilterError{Field: "due_after", Err: fmt.Errorf("%w (%s)", readmodel.ErrOverdueDueAfter, yesterday)}
+			}
+			f.DueBefore = yesterday
+		}
 		f.Completed = ptrTo(false)
+	}
+	if f.DueAfter != "" && f.DueBefore != "" && f.DueAfter > f.DueBefore {
+		return f, &FilterError{Field: "due_after", Err: fmt.Errorf("%w (%s > %s)", readmodel.ErrDueAfterBefore, f.DueAfter, f.DueBefore)}
 	}
 	if spec.ModifiedWithinDays > 0 {
 		// more days than this mean "all": a huge N would overflow the date

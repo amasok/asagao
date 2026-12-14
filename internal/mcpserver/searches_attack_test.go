@@ -1,14 +1,16 @@
 package mcpserver
 
 import (
-	"github.com/amasok/asagao/internal/wire"
+	"strings"
 	"testing"
+
+	"github.com/amasok/asagao/internal/wire"
 
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// limit: a negative or huge argument never exceeds the cap or fails; the search's own limit
-// is the default and the argument overrides it.
+// limit: a huge argument never exceeds the cap, a negative one is an error; the search's own
+// limit is the default and the argument overrides it.
 func TestSavedSearchAttackLimit(t *testing.T) {
 	f := searchFile(t,
 		readmodel.SavedSearch{Name: "all", Query: "を", Limit: 1},
@@ -21,10 +23,8 @@ func TestSavedSearchAttackLimit(t *testing.T) {
 		max   int
 	}{
 		{"all", nil, 1},
-		{"all", -5, 1},
 		{"all", 0, 1},
 		{"all", 1 << 30, maxLimit},
-		{"none", -1, maxLimit},
 		{"none", 1, 1},
 	} {
 		args := map[string]any{"name": tc.name}
@@ -37,6 +37,13 @@ func TestSavedSearchAttackLimit(t *testing.T) {
 		}
 		if out.Count > tc.max || out.Count != len(out.Tasks) {
 			t.Errorf("%+v: count %d, max %d", tc, out.Count, tc.max)
+		}
+	}
+	// a negative limit is an error naming limit, not the default (#237)
+	for _, n := range []string{"all", "none"} {
+		res := call(t, cs, "run_saved_search", map[string]any{"name": n, "limit": -1}, nil)
+		if msg := toolError(res); !strings.Contains(msg, "limit") {
+			t.Errorf("%s limit -1: %q", n, msg)
 		}
 	}
 }

@@ -120,6 +120,12 @@ func (f *listFlags) filter(ctx context.Context, st *Local, cmd *cobra.Command, w
 	var fe *readmodel.FilterError
 	if errors.As(err, &fe) {
 		flag := "--" + strings.ReplaceAll(fe.Field, "_", "-")
+		switch fe.Field {
+		case "modified_within_days":
+			flag = "--modified-within"
+		case "completion": // --completed and --all
+			flag = "--completed"
+		}
 		if errors.Is(fe.Err, readmodel.ErrSectionWithoutProject) {
 			return tf, i18n.Errorf(tSectionNeedsProject)
 		}

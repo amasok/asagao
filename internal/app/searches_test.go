@@ -99,6 +99,10 @@ func TestSearchesValidate(t *testing.T) {
 		"too many days":       {Name: "x", ModifiedWithinDays: readmodel.MaxModifiedWithinDays + 1},
 		"negative limit":      {Name: "x", Limit: -1},
 		"escape in condition": {Name: "x", Project: "a\x1b]0;t\x07"},
+		// #237: what can never match is refused when saved, as a run would refuse it
+		"overdue completed":         {Name: "x", Overdue: true, Completion: "completed"},
+		"due after before":          {Name: "x", DueAfter: "2026-12-01", DueBefore: "2026-11-01"},
+		"relative due after before": {Name: "x", DueAfter: "+7d", DueBefore: "today"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := &fakeSearchFile{}
@@ -115,6 +119,16 @@ func TestSearchesValidate(t *testing.T) {
 	ok := readmodel.SavedSearch{Name: "x", DueBefore: "today", DueAfter: "-3d", Completion: "all", Section: "s", Project: "p"}
 	if err := ValidateSearch(ok); err != nil {
 		t.Fatal(err)
+	}
+	// one date absolute, the other relative: which is later hangs on the day it runs
+	for _, x := range []readmodel.SavedSearch{
+		{Name: "x", DueAfter: "2000-01-05", DueBefore: "today"},
+		{Name: "x", DueAfter: "today", DueBefore: "1999-01-01"},
+		{Name: "x", Overdue: true, Completion: "all"},
+	} {
+		if err := ValidateSearch(x); err != nil {
+			t.Errorf("%+v: %v", x, err)
+		}
 	}
 }
 

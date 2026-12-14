@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"testing"
@@ -62,11 +63,19 @@ func TestListTasksRelationsStayWithTheirTaskAcrossBatches(t *testing.T) {
 	}
 }
 
-// Zero or negative modified_within_days is no filter, not a date in the future.
+// Zero modified_within_days is no filter; a negative one is an error, not a date in the
+// future nor no filter (#237).
 func TestModifiedWithinDaysNotPositive(t *testing.T) {
 	s := manyTasks(t, 2)
 	now := time.Date(2026, 11, 16, 0, 0, 0, 0, time.UTC)
-	for _, days := range []int{0, -1, -(1 << 30), -int(^uint(0)>>1) - 1} {
+	for _, days := range []int{-1, -(1 << 30), -int(^uint(0)>>1) - 1} {
+		_, err := s.BuildFilter(context.Background(), FilterSpec{ModifiedWithinDays: days}, now)
+		var fe *FilterError
+		if !errors.As(err, &fe) || fe.Field != "modified_within_days" {
+			t.Fatalf("days %d: err %v", days, err)
+		}
+	}
+	for _, days := range []int{0} {
 		f, err := s.BuildFilter(context.Background(), FilterSpec{ModifiedWithinDays: days}, now)
 		if err != nil {
 			t.Fatal(err)

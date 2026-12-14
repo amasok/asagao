@@ -188,11 +188,36 @@ func ValidateSearch(x readmodel.SavedSearch) error {
 			return bad(f.key, err)
 		}
 	}
+	if x.Overdue && x.Completion == "completed" {
+		return bad("completion", readmodel.ErrOverdueCompleted)
+	}
+	if after, before, ok := comparableDates(x.DueAfter, x.DueBefore); ok && after > before {
+		return bad("due_after", fmt.Errorf("%w (%s > %s)", readmodel.ErrDueAfterBefore, x.DueAfter, x.DueBefore))
+	}
 	if x.ModifiedWithinDays < 0 || x.ModifiedWithinDays > readmodel.MaxModifiedWithinDays {
 		return bad("modified_within_days", fmt.Errorf("must be between 0 and %d", readmodel.MaxModifiedWithinDays))
 	}
 	if x.Limit < 0 {
-		return bad("limit", errors.New("must not be negative"))
+		return bad("limit", readmodel.ErrNegative)
 	}
 	return nil
+}
+
+// comparableDates are a and b (valid dates) read on spellingDay, when which is later does
+// not hang on the day the search runs: both absolute, or both relative (which move
+// together). One absolute and one relative are not compared (ok false): the search's
+// filter says whether they meet on the day it runs.
+func comparableDates(a, b string) (string, string, bool) {
+	if a == "" || b == "" {
+		return "", "", false
+	}
+	da, _ := dates.Parse(a, spellingDay)
+	db, _ := dates.Parse(b, spellingDay)
+	next := spellingDay.AddDate(0, 0, 1)
+	na, _ := dates.Parse(a, next)
+	nb, _ := dates.Parse(b, next)
+	if (da == na) != (db == nb) {
+		return "", "", false
+	}
+	return da, db, true
 }

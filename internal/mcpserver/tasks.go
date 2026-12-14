@@ -32,6 +32,15 @@ func clampLimit(limit, def int) int {
 	return min(limit, maxLimit)
 }
 
+// filterLimit is clampLimit for a task filter's limit, but a negative one is kept, so that
+// BuildFilter rejects it rather than reading it as the default (Issue #237).
+func filterLimit(limit, def int) int {
+	if limit < 0 {
+		return limit
+	}
+	return clampLimit(limit, def)
+}
+
 func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.CallToolResult, TasksOutput, error) {
 	where, err := app.ParseWhere(in.Where, app.ListWhere)
 	if err != nil {
@@ -246,7 +255,7 @@ func (s *Server) filter(ctx context.Context, in TaskFilterInput, where app.Where
 		Project: in.Project, Section: in.Section, Tag: in.Tag, Field: in.Field,
 		DueBefore: in.DueBefore, DueAfter: in.DueAfter,
 		Completion: in.Completion, DefaultCompleted: defaultCompleted,
-		Overdue: in.Overdue, ModifiedWithinDays: in.ModifiedWithinDays, Limit: clampLimit(in.Limit, 100),
+		Overdue: in.Overdue, ModifiedWithinDays: in.ModifiedWithinDays, Limit: filterLimit(in.Limit, 100),
 	}, where, s.Now())
 }
 

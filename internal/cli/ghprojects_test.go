@@ -42,6 +42,10 @@ func projectsEnvWith(t *testing.T, writable bool) {
 	if err := st.SetMeGID(ctx, "me"); err != nil {
 		t.Fatal(err)
 	}
+	// a tag the cache has: an unknown one is an error, not a filter (#237)
+	if err := st.UpsertTags(ctx, []asana.Tag{{GID: "g9", Name: "日用品"}}); err != nil {
+		t.Fatal(err)
+	}
 	gen, err := st.LoginGitHub(ctx)
 	if err != nil {
 		t.Fatal(err)
