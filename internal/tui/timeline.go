@@ -215,6 +215,23 @@ func (m *Model) renderTimeline(w, h int) string {
 		offset = m.list.cursor - rowsH + 1
 	}
 	offset = clamp(offset, 0, max(0, len(m.list.rows)-1))
+	// as in the list, the header of the first of two axes pinned on the top line
+	if m.stickyParent(offset) >= 0 && rowsH > 1 {
+		rowsH--
+		if m.list.cursor >= offset+rowsH {
+			offset = m.list.cursor - rowsH + 1
+		}
+		if p := m.stickyParent(offset); p >= 0 {
+			r := m.list.rows[p]
+			line := withDot(m.st.sectionHeader, padRight(ansi.Truncate(headerText(r), l.nameW, "…"), l.nameW), r.color) + strings.Repeat(" ", tlGutterW)
+			if l.ganttW > 0 {
+				line += m.st.dim.Render("│") + m.tlBar(nil, l, origin, today, false)
+			}
+			lines = append(lines, line)
+		} else {
+			rowsH++
+		}
+	}
 	end := min(len(m.list.rows), offset+rowsH)
 	for i := offset; i < end; i++ {
 		r := m.list.rows[i]
@@ -224,10 +241,12 @@ func (m *Model) renderTimeline(w, h int) string {
 		switch {
 		case r.task != nil:
 			t = r.task
-			if mark, ok := m.markGutter(t); ok && l.nameW > 2 { // V: marked for a bulk action
-				name = mark + m.tlNameCell(t, r.depth, l.nameW-2, selected, focused)
+			indent := r.indent() // under a header of the second of two axes
+			nameW := max(1, l.nameW-len(indent))
+			if mark, ok := m.markGutter(t); ok && nameW > 2 { // V: marked for a bulk action
+				name = indent + mark + m.tlNameCell(t, r.depth, nameW-2, selected, focused)
 			} else {
-				name = m.tlNameCell(t, r.depth, l.nameW, selected, focused)
+				name = indent + m.tlNameCell(t, r.depth, nameW, selected, focused)
 			}
 			switch {
 			case before[t.GID]:

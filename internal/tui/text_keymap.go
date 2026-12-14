@@ -47,7 +47,7 @@ var (
 	tActFieldFilter         = i18n.New("カスタムフィールドで絞り込む", "Filter by custom field")
 	tActView                = i18n.New("表示を切り替え（リスト→ボード→タイムライン→カレンダー）", "Switch view (list, board, timeline, calendar)")
 	tActZoom                = i18n.New("詳細を全画面 / 戻す", "Detail full screen / back")
-	tActGroupBy             = i18n.New("グループ分けの基準（セクション・カスタムフィールド・担当者）", "Group by (section, custom field, assignee)")
+	tActGroupBy             = i18n.New("グループ分けの基準（セクション・カスタムフィールド・担当者、2 段まで）", "Group by (section, custom field, assignee; up to two levels)")
 	tActCollapse            = i18n.New("このセクションを折りたたむ / 開く", "Collapse / expand this section")
 	tActCollapseAll         = i18n.New("すべて折りたたむ", "Collapse all")
 	tActExpandAll           = i18n.New("すべて開く", "Expand all")
