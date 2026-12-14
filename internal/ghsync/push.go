@@ -57,6 +57,9 @@ const (
 const (
 	ReasonItemGone   = "github_item_gone"
 	ReasonOptionGone = "github_option_gone"
+	// ReasonApprovalNotChecked is why an approval with GitHub's entries is held: the push
+	// cannot check them before it sends them yet (Issue #246, stage 4).
+	ReasonApprovalNotChecked = "github_approval_not_checked"
 )
 
 // Push sends GitHub's entries now (app.Pusher): readmodel.ErrPushBusy when another
@@ -147,6 +150,11 @@ func (p *Provider) push(ctx context.Context, interactive bool, b *pushBudget) (r
 		b = &pushBudget{}
 	}
 	if _, err := p.st.RecoverInterruptedGitHubOps(ctx); err != nil {
+		return readmodel.PushResult{}, err
+	}
+	// An approval's entries are not sent: held until the push can check them (Issue #246,
+	// design.md 3.4; PendingGitHubOps leaves them out).
+	if _, err := p.st.HoldGitHubApprovals(ctx, ReasonApprovalNotChecked); err != nil {
 		return readmodel.PushResult{}, err
 	}
 	ops, err := p.st.PendingGitHubOps(ctx)

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -204,9 +205,25 @@ func init() {
 	})
 }
 
-// PendingGitHubOps returns GitHub's pending entries, oldest first.
+// PendingGitHubOps returns GitHub's pending entries, oldest first: not those of an
+// approval, which GitHub's push does not send before it can check them (Issue #246,
+// design.md 3.4; HoldGitHubApprovals).
 func (s *Store) PendingGitHubOps(ctx context.Context) ([]Op, error) {
-	return s.queryOps(ctx, "WHERE o.state = ? AND o.place = 'github'", OpPending)
+	return s.queryOps(ctx, "WHERE o.state = ? AND o.place = 'github' AND o.approval_id = ''", OpPending)
+}
+
+// HoldGitHubApprovals holds, with reason, the approvals with a GitHub entry ready to be
+// sent: GitHub's push cannot check an approval before it sends it yet (stage 4 of Issue
+// #246), so it sends none of it. It returns how many it held.
+func (s *Store) HoldGitHubApprovals(ctx context.Context, reason string) (int, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE approvals SET state = ?, reason = ? WHERE state IN (?, ?)
+		AND id IN (SELECT approval_id FROM outbox WHERE place = 'github' AND approval_id <> '' AND state = ?)`,
+		approval.StateHeld, reason, approval.StateAwaiting, approval.StateApproved, OpPending)
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	return int(n), err
 }
 
 // RecoverInterruptedGitHubOps queues again GitHub's entries left "sending" by a process
@@ -360,6 +377,9 @@ func (k githubOverlay) over(it *ghmodel.ProjectItem) {
 // logout, another account), undoing nothing: GitHub's cache goes with them. It returns how
 // many it moved.
 func (s *Store) discardGitHubOpsTx(ctx context.Context, tx *sql.Tx, reason string, now time.Time) (int, error) {
+	if err := refuseWipe(ctx); err != nil {
+		return 0, err
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT `+opColumns+` FROM outbox WHERE place = 'github' ORDER BY id`)
 	if err != nil {
 		return 0, err
@@ -392,6 +412,9 @@ func (s *Store) discardGitHubOpsTx(ctx context.Context, tx *sql.Tx, reason strin
 		}
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE place = 'github'"); err != nil {
+		return 0, err
+	}
+	if err := dropEmptyApprovalsTx(ctx, tx); err != nil { // (Issue #246)
 		return 0, err
 	}
 	return len(ops), nil

@@ -94,6 +94,7 @@ type Store interface {
 
 	// GitHub's entries of the outbox (Issue #106).
 	PendingGitHubOps(ctx context.Context) ([]outbox.Op, error)
+	HoldGitHubApprovals(ctx context.Context, reason string) (int, error)
 	RecoverInterruptedGitHubOps(ctx context.Context) (int, error)
 	BeginGitHubSend(ctx context.Context, id int64, value any, now time.Time) (bool, error)
 	ReleaseGitHubOp(ctx context.Context, id int64) error

@@ -88,7 +88,7 @@ func TestAuditKeepLocalIsQueuedOverAsanasValue(t *testing.T) {
 func TestAuditResetDiscardsEachUnsent(t *testing.T) {
 	s, lines := auditStore(t)
 	op := queueDue(t, s)
-	if _, err := s.ResetUpTo(audit.WithWho(context.Background(), audit.Who{By: "cli", Tool: "reset"}), AnyUnsent, testNow); err != nil {
+	if _, err := s.ResetUpTo(asAgent(context.Background(), audit.Who{By: "cli", Tool: "reset"}), AnyUnsent, testNow); err != nil {
 		t.Fatal(err)
 	}
 	ls := lines()

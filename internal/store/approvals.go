@@ -370,6 +370,26 @@ func (s *Store) ApprovalState(ctx context.Context, id string) (state, fingerprin
 	return
 }
 
+// refuseWipe refuses, in a call whose writes wait for approval, what throws away every
+// unsent entry of a place at once (a reset, GitHub's logout): the user's entries and the
+// other approvals' are not an agent's to drop (design.md 3.3).
+func refuseWipe(ctx context.Context) error {
+	if mode, _, err := approvalModeOf(ctx); err != nil {
+		return err
+	} else if mode == modeQueue {
+		return approval.ErrFold
+	}
+	return nil
+}
+
+// dropEmptyApprovalsTx removes the approvals left with no entry once the user threw them
+// away with the rest (a reset, GitHub's logout).
+func dropEmptyApprovalsTx(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `DELETE FROM approvals WHERE state IN (?, ?)
+		AND NOT EXISTS (SELECT 1 FROM outbox WHERE approval_id = approvals.id)`, approval.StateAwaiting, approval.StateHeld)
+	return err
+}
+
 // HoldApproval stops approval id (it is not sent) with reason: the push of a place that
 // cannot check it yet (stage 1: GitHub's, design.md 3.4).
 func (s *Store) HoldApproval(ctx context.Context, id, reason string) error {

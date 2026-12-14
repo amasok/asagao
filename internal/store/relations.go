@@ -2,14 +2,18 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/i18n"
 )
@@ -282,7 +286,7 @@ func (s *Store) UploadAttachmentFileLocal(ctx context.Context, taskGID string, s
 		}
 		return r
 	}, name))
-	size, err := copyFile(src, dst, MaxUploadSize)
+	size, sum, err := copyFileSum(src, dst, MaxUploadSize)
 	if err != nil {
 		return "", err
 	}
@@ -302,8 +306,13 @@ func (s *Store) UploadAttachmentFileLocal(ctx context.Context, taskGID string, s
 			VALUES(?, ?, ?, 'asana', 'asana', ?, ?, ?)`, gid, taskGID, name, size, ts, dst); err != nil {
 			return fmt.Errorf("task %s: %w", taskGID, err)
 		}
-		if err := savePayload(ctx, tx, &Op{Kind: OpUploadAttachment, TaskGID: taskGID, State: OpPending, CreatedAt: ts},
-			outbox.UploadAttachment{Attachment: gid, Name: name, Path: dst}); err != nil {
+		p := outbox.UploadAttachment{Attachment: gid, Name: name, Path: dst}
+		if _, queued := approval.QueueFrom(ctx); queued {
+			// what is approved is this file (Issue #246, design.md 3.2): in the fingerprint,
+			// and checked before the copy is sent
+			p.Source, p.Size, p.SHA256 = srcPath, strconv.FormatInt(size, 10), sum
+		}
+		if err := savePayload(ctx, tx, &Op{Kind: OpUploadAttachment, TaskGID: taskGID, State: OpPending, CreatedAt: ts}, p); err != nil {
 			return err
 		}
 		committing = true
@@ -333,12 +342,19 @@ var errTooLarge = i18n.Errorf(tAttachTooLarge)
 // copyFile copies the open file in, from its start, to dst, reading at most limit bytes:
 // the file may grow after it was checked.
 func copyFile(in *os.File, dst string, limit int64) (int64, error) {
+	n, _, err := copyFileSum(in, dst, limit)
+	return n, err
+}
+
+// copyFileSum is copyFile, also returning the SHA-256 (hex) of what it copied.
+func copyFileSum(in *os.File, dst string, limit int64) (int64, string, error) {
 	// O_EXCL: never write over (or, on failure, remove) a file that was already there.
 	out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
-	n, err := io.Copy(out, io.NewSectionReader(in, 0, limit+1))
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(out, h), io.NewSectionReader(in, 0, limit+1))
 	if err == nil && n > limit {
 		err = errTooLarge
 	}
@@ -347,9 +363,9 @@ func copyFile(in *os.File, dst string, limit int64) (int64, error) {
 	}
 	if err != nil {
 		os.Remove(dst)
-		return 0, err
+		return 0, "", err
 	}
-	return n, nil
+	return n, hex.EncodeToString(h.Sum(nil)), nil
 }
 
 // ReplaceLocalAttachment records the Asana gid of an uploaded file.

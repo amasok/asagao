@@ -221,10 +221,18 @@ type CreateStatus struct {
 
 // UploadAttachment is the payload of upload_attachment: the attachment's local gid, its
 // name and the local file sent.
+//
+// Source, Size and SHA256 are the file it was copied from, the copy's size and its
+// SHA-256 (hex), recorded when it is queued awaiting approval (Issue #246, design.md
+// 3.2): they are part of the approval's fingerprint, and the copy sent is checked against
+// them. Size is in bytes, written in decimal ("" when not recorded).
 type UploadAttachment struct {
 	Attachment string `json:"attachment"`
 	Name       string `json:"name"`
 	Path       string `json:"path"`
+	Source     string `json:"source,omitempty"`
+	Size       string `json:"size,omitempty"`
+	SHA256     string `json:"sha256,omitempty"`
 }
 
 // SetCustomField is the payload of set_custom_field. Value is nil (clear), a string

@@ -49,6 +49,8 @@ type writeResult struct {
 	Placed string `json:"placed,omitempty"`
 	// Place is where the write goes when not Asana ("github": a GitHub item's field, #106).
 	Place string `json:"place,omitempty"`
+	// the writes wait for the user's approval (Issue #246)
+	approvalFields
 
 	// results are what the use cases said of the writes: which of them were queued to be
 	// sent (NeedsPush) and which stay on this computer.
@@ -175,6 +177,14 @@ func (a *app) reportWrite(cmd *cobra.Command, st *Local, r writeResult, done str
 		return a.reportLocalOnly(cmd, r, done)
 	}
 	ctx := cmd.Context()
+	if f, line, ok := a.awaiting(ctx, st, done); ok { // nothing of it can be sent (Issue #246)
+		r.approvalFields = f
+		if a.json {
+			return a.printJSON(r)
+		}
+		fmt.Fprintln(cmd.OutOrStdout(), line)
+		return nil
+	}
 	var all, tasks []string // the local-only ones of all are not pushed
 	if r.TaskGID != "" {
 		all = strings.Split(r.TaskGID, ",")
