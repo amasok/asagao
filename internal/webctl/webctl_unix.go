@@ -281,6 +281,7 @@ func Spawn() error {
 	}
 	cmd := exec.Command(exe, "web", "--serve")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.Dir = "/" // (it does not keep the caller's folder busy while it runs)
 	// (Stdin, Stdout and Stderr nil: /dev/null.)
 	if err := cmd.Start(); err != nil {
 		return err

@@ -40,6 +40,7 @@ type fakeTask struct {
 	due  string
 	name string
 	puts int
+	down bool // GET /tasks/t1 answers 503
 }
 
 func (f *fakeTask) task() map[string]any {
@@ -127,6 +128,10 @@ func newWebEnv(t *testing.T) *webEnv {
 	srv.Handle("GET /tasks/t1", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
+		if f.down {
+			http.Error(w, `{"errors":[{"message":"down"}]}`, http.StatusServiceUnavailable)
+			return
+		}
 		fakeasana.WriteValue(w, http.StatusOK, f.task())
 	})
 	srv.Handle("PUT /tasks/t1", func(w http.ResponseWriter, r *http.Request) {

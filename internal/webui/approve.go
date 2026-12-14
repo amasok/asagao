@@ -165,12 +165,18 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request, sess *session
 			continue
 		case err != nil:
 			s.logf("%s: %v", s.name, err)
-			exclude(tReadFailed.In(s.lang))
+			exclude(i18n.Message(s.lang, err))
 			continue
 		}
 		content, _ := s.webScreenOf(rctx, sc)
 		if sc.Fingerprint != b.fingerprint || webScreenDigest(content) != b.digest || sc.Approval.State != b.state {
-			exclude(tChanged.In(s.lang))
+			// Prepare puts the cache's before in place of what Asana did not give: told
+			// apart from a change, which is to be looked at again.
+			if unread(sc) {
+				exclude(tReadFailed.In(s.lang))
+			} else {
+				exclude(tChanged.In(s.lang))
+			}
 			continue
 		}
 		items = append(items, app.ChallengeItem{ID: b.approval, Fingerprint: b.fingerprint})
@@ -444,6 +450,20 @@ func (s *Server) record(id, key string, ch []byte) {
 	if err != nil {
 		s.logf(tAuditFailed.In(s.lang), s.name, err)
 	}
+}
+
+// unread reports whether Prepare could not read Asana for some of sc's befores (it gave
+// the cache's in their place).
+func unread(sc readmodel.ApprovalScreen) bool {
+	if sc.Offline {
+		return true
+	}
+	for _, e := range sc.Entries {
+		if e.Unread != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // push sends what was approved, as the TUI does after it approves (a sync, which pushes

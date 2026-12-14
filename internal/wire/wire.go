@@ -126,6 +126,9 @@ func OpenWeb(ctx context.Context, in WebOpen) (*webui.Server, error) {
 	return webui.Start(ctx, opt)
 }
 
+// asagao web puts the desk right after its push, as the TUI does (Issue #247).
+var _ webui.DeskSettler = (*app.Desk)(nil)
+
 // The Asana service of app.Remote is a Syncer.
 var _ app.AsanaPort = (*sync.Syncer)(nil)
 

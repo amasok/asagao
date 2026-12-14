@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/app"
-	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/webctl"
 )
 
@@ -92,12 +92,14 @@ func (c *countSettle) Settle(_ context.Context, check app.DeskChecker) (int, err
 	return 0, nil
 }
 
-// After the push of an approval, the desk is put right, as the TUI does after its sync.
-func TestApprovalSettlesTheDesk(t *testing.T) {
-	e := newWebEnv(t)
-	e.queueTwo()
-	desk := &countSettle{}
-	e.start(func(o *Options) { o.Desk = desk })
+// checkerPush is a Pusher that can also look for the desk's tasks in Asana (as app.Remote).
+type checkerPush struct{ *syncerPush }
+
+func (c checkerPush) Checker(context.Context) (app.DeskChecker, error) { return c.s, nil }
+
+// approveA approves apvA with the passkey and waits for its result.
+func approveA(t *testing.T, e *webEnv) {
+	t.Helper()
 	b := e.browser()
 	sc := e.screen(b, apvA)
 	code, r, _ := e.begin(b, sc.Screen)
@@ -108,38 +110,62 @@ func TestApprovalSettlesTheDesk(t *testing.T) {
 		t.Fatalf("finish %d %s", code, body)
 	}
 	_ = e.results(b, r.Begin)
-	if desk.n.Load() != 1 {
-		t.Errorf("Settle called %d times", desk.n.Load())
-	}
 }
 
-// failPrepare makes Prepare fail as a read of Asana does, after a screen was made.
-type failPrepare struct {
-	Approver
-	fail atomic.Bool
-}
-
-func (f *failPrepare) Prepare(ctx context.Context, id string) (rm readmodel.ApprovalScreen, err error) {
-	if f.fail.Load() {
-		return rm, errors.New("asana: 503")
-	}
-	return f.Approver.Prepare(ctx, id)
-}
-
-// When Asana cannot be read at begin, the approval is left out as not read, not as changed.
-func TestBeginTellsAsanaCouldNotBeRead(t *testing.T) {
+// After the push of an approval, the desk is put right, as the TUI does after its sync:
+// with the checker of Asana when the sync reached it, without when it did not.
+func TestApprovalSettlesTheDesk(t *testing.T) {
 	e := newWebEnv(t)
 	e.queueTwo()
-	fp := &failPrepare{Approver: e.apv}
-	e.start(func(o *Options) { o.Approvals = fp })
-	b := e.browser()
-	sc := e.screen(b, apvA)
-	fp.fail.Store(true)
-	code, r, _ := e.begin(b, sc.Screen)
-	if code != http.StatusOK || len(r.Excluded) != 1 {
-		t.Fatalf("begin %d %+v", code, r)
+	desk := &countSettle{}
+	e.start(func(o *Options) { o.Desk, o.Push = desk, checkerPush{e.push} })
+	approveA(t, e)
+	if desk.n.Load() != 1 || !desk.check.Load() {
+		t.Errorf("Settle called %d times, with a checker %v", desk.n.Load(), desk.check.Load())
 	}
-	if msg := r.Excluded[0].Message; msg != tReadFailed.In(e.srv.lang) {
-		t.Errorf("message %q", msg)
+
+	e2 := newWebEnv(t)
+	e2.queueTwo()
+	e2.push.fail = errors.New("offline")
+	desk2 := &countSettle{}
+	e2.start(func(o *Options) { o.Desk, o.Push = desk2, checkerPush{e2.push} })
+	approveA(t, e2)
+	if desk2.n.Load() != 1 || desk2.check.Load() {
+		t.Errorf("sync failed: Settle called %d times, with a checker %v", desk2.n.Load(), desk2.check.Load())
+	}
+}
+
+// When Asana cannot be read at begin (the before is then the cache's, which differs from
+// what the screen showed), the approval is left out as not read; when Asana's value
+// changed, as changed.
+func TestBeginTellsAsanaCouldNotBeRead(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		edit func(f *fakeTask)
+		want i18n.Text
+	}{
+		{"down", func(f *fakeTask) { f.down = true }, tReadFailed},
+		{"changed", func(f *fakeTask) { f.due = "2026-12-22" }, tChanged},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newWebEnv(t)
+			e.queueTwo()
+			e.fake.mu.Lock()
+			e.fake.due = "2026-12-21" // Asana's value is not the cache's base
+			e.fake.mu.Unlock()
+			e.start()
+			b := e.browser()
+			sc := e.screen(b, apvA)
+			e.fake.mu.Lock()
+			tc.edit(e.fake)
+			e.fake.mu.Unlock()
+			code, r, _ := e.begin(b, sc.Screen)
+			if code != http.StatusOK || len(r.Excluded) != 1 || len(r.Items) != 0 {
+				t.Fatalf("begin %d %+v", code, r)
+			}
+			if msg := r.Excluded[0].Message; msg != tc.want.In(e.srv.lang) {
+				t.Errorf("message %q, want %q", msg, tc.want.In(e.srv.lang))
+			}
+		})
 	}
 }

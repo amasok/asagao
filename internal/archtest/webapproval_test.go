@@ -71,8 +71,10 @@ var managingFiles = []string{
 // passkeys, and what they take and give; the registration's port (WebRegistrar, 段 2).
 // The push after an approval (段 3) is the sync the TUI runs after it approves: app.Remote,
 // which webui names only to check that it is its Pusher (its Sync). ApprovalLinks are the
-// links of a text, as the TUI's screen lists them.
+// links of a text, as the TUI's screen lists them. DeskChecker (段 4): after the push, the
+// desk is put right as the TUI's settleDesk does, with Remote's checker of Asana.
 var webuiAppNames = []string{
+	"DeskChecker",
 	"Approvals", "Shown", "ShownOf", "ApproveResult", "RefusedApproval",
 	"ChallengeItem", "ChallengeInput", "WebProof", "WebCredentials", "MaxWebApprovals",
 	"ErrWebOnly", "ErrWebProof", "ErrNotInChallenge", "ErrNoWebCredentials", "ErrWebCredentialGone",

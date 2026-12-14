@@ -76,12 +76,11 @@ type DeskChecker interface {
 
 var _ DeskChecker = (*app.Remote)(nil)
 
-// DeskSettler puts the desk right after the push, as the TUI does after a sync (*app.Desk).
+// DeskSettler puts the desk right after the push, as the TUI does after a sync (*app.Desk,
+// which the wiring gives).
 type DeskSettler interface {
 	Settle(ctx context.Context, check app.DeskChecker) (int, error)
 }
-
-var _ DeskSettler = (*app.Desk)(nil)
 
 // Options are what asagao web runs on.
 type Options struct {
