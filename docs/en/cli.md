@@ -387,6 +387,7 @@ The comment contains the commit's short ID, the repository name, the full messag
 - Comments made on this computer are also recorded in the local store (so a comment undone with `outbox discard` is not added again when the same commit is read again).
 - Online, the task is fetched from Asana again before deciding.
 - Changes are queued in the outbox like other writes, and sent at once when online. A task not in the local store is reported as "not found" (try again after `asagao sync`).
+- When writes require approval (`[write] approval = "required"`, `--require-approval`, `ASAGAO_REQUIRE_APPROVAL`), the changes are only queued awaiting approval, as with other writes, and nothing is sent: it prints "The commits' changes — queued awaiting approval: <ID> (fingerprint …)" (the hook too). `--json` has `sent` false, with `awaiting_approval`, `approval_id` and `fingerprint`.
 
 > [!WARNING]
 > Commits are told apart by their ID, so reading again, as a range, commits whose IDs changed by rebase, amend or squash comments again (with `fixes`, a task marked incomplete again is completed again). Use range scans on new commits not pushed yet.

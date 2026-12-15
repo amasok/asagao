@@ -386,6 +386,7 @@ ID は書いたとおり（大文字小文字も）に Asana で引いてタス�
 - このコンピューターで付けたコメントは、ローカルストアにも記録します（そのため、`outbox discard` で取り消したコメントは、同じコミットを読み直しても付け直しません）。
 - オンラインなら、判断の前にタスクを Asana から取り直します。
 - 変更はほかの書き込みと同じく outbox に積み、オンラインならすぐ送ります。ローカルストアにないタスクは「見つかりません」と表示します（`asagao sync` のあとでもう一度）。
+- 承認が必須のとき（`[write] approval = "required"`、`--require-approval`、`ASAGAO_REQUIRE_APPROVAL`）は、ほかの書き込みと同じく承認待ちに積むだけで送らず、「コミットの変更 — 承認待ちに積みました: <ID> (指紋 …)」と表示します（hook でも同じ）。`--json` は `sent` が `false` で、`awaiting_approval`・`approval_id`・`fingerprint` が付きます。
 
 > [!WARNING]
 > 見分けるのはコミットの ID なので、rebase・amend・squash で ID が変わったコミットを範囲で読み直すと、もう一度コメントします（`fixes` なら、未完了に戻したタスクもまた完了にします）。範囲の scan は、まだ push していない新しいコミットに使ってください。

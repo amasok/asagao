@@ -54,6 +54,8 @@ type gitScanResult struct {
 	Planned []plannedChange       `json:"planned,omitempty"`
 	Sent    bool                  `json:"sent"`
 	Push    *readmodel.PushResult `json:"push,omitempty"`
+	// approvalFields say the changes wait for the user's approval (nothing was sent).
+	approvalFields
 	// Discarded lists queued changes dropped because what they changed was deleted in Asana.
 	Discarded []readmodel.Discard `json:"discarded,omitempty"`
 	Error     string              `json:"error,omitempty"`
@@ -190,7 +192,13 @@ func (a *app) gitScan(cmd *cobra.Command, dir string, revs []string, offline, ho
 		}
 	}
 	var pushErr error
-	if wrote && !dryRun && !offline {
+	awaitLine := ""
+	if wrote && !dryRun { // nothing of it can be sent: not pushed (Issues #246, #252)
+		if f, line, ok := a.awaiting(ctx, st, tGitAwaitingDone.In(a.lang)); ok {
+			res.approvalFields, awaitLine = f, line
+		}
+	}
+	if wrote && !dryRun && !offline && awaitLine == "" {
 		push := a.pushUseCase(st)
 		if hook {
 			// One short try: a commit is not held up by a slow network. What is not sent
@@ -224,6 +232,8 @@ func (a *app) gitScan(cmd *cobra.Command, dir string, revs []string, offline, ho
 	printGitScan(out, a.lang, res, hook, false)
 	switch {
 	case !wrote:
+	case awaitLine != "":
+		fmt.Fprintln(out, awaitLine)
 	case offline:
 		fmt.Fprintln(out, tGitQueued.In(a.lang))
 	case readmodel.IsErrorIn(pushErr, readmodel.ErrAccountChanged):
