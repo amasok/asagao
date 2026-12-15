@@ -3,6 +3,8 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -11,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/amasok/asagao/internal/asana"
@@ -451,5 +454,42 @@ func TestToolPrefixKeepsValues(t *testing.T) {
 	}
 	if body := res.Messages[0].Content.(*mcp.TextContent).Text; !strings.Contains(body, `the project "standup" (gid p8)`) {
 		t.Errorf("body = %s", body)
+	}
+}
+
+// The errors of tools/call and prompts/get name the tools by their public names and keep
+// their code and data; a plain error that wraps a JSON-RPC one keeps its code underneath
+// (design.md 2, the tools/call and prompts/get rows).
+func TestToolPrefixErrorsKeepCode(t *testing.T) {
+	s := &Server{ToolPrefix: toolPrefix(t, "zz_"), registered: []string{"get_task"}, registeredPrompts: []string{"standup"}}
+	// a new request each time: the middleware gives the next handler the internal name
+	reqs := map[string]func() mcp.Request{
+		"tools/call":  func() mcp.Request { return &mcp.CallToolRequest{Params: &mcp.CallToolParamsRaw{Name: "zz_get_task"}} },
+		"prompts/get": func() mcp.Request { return &mcp.GetPromptRequest{Params: &mcp.GetPromptParams{Name: "zz_standup"}} },
+	}
+	data := json.RawMessage(`{"tool":"get_task"}`)
+	for method, newReq := range reqs {
+		var next mcp.MethodHandler = func(context.Context, string, mcp.Request) (mcp.Result, error) {
+			return nil, &jsonrpc.Error{Code: 4242, Message: "call get_task, then `sync`", Data: data}
+		}
+		_, err := s.publicNames(next)(context.Background(), method, newReq())
+		var je *jsonrpc.Error
+		if !errors.As(err, &je) || je.Code != 4242 || je.Message != "call zz_get_task, then `zz_sync`" || string(je.Data) != string(data) {
+			t.Errorf("%s: %#v", method, err)
+		}
+		next = func(context.Context, string, mcp.Request) (mcp.Result, error) {
+			return nil, fmt.Errorf("see get_task: %w", &jsonrpc.Error{Code: 4343, Message: "inner"})
+		}
+		_, err = s.publicNames(next)(context.Background(), method, newReq())
+		if err == nil || err.Error() != "see zz_get_task: inner" || !errors.As(err, &je) || je.Code != 4343 {
+			t.Errorf("%s wrapped: %v", method, err)
+		}
+	}
+	// the other methods' errors are as they were
+	next := func(context.Context, string, mcp.Request) (mcp.Result, error) {
+		return nil, errors.New("get_task")
+	}
+	if _, err := s.publicNames(next)(context.Background(), "tools/list", &mcp.ListToolsRequest{}); err == nil || err.Error() != "get_task" {
+		t.Errorf("tools/list: %v", err)
 	}
 }

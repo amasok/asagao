@@ -26,6 +26,9 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 	s.Audit.SetEntry(desk.ByMCP)
 	s.auditStartErr = s.Audit.Check()
 	s.registered, s.registeredPrompts, s.outTypes = nil, nil, nil
+	s.publicToolsMu.Lock()
+	s.publicTools = nil // made again from the tools registered now (Issue #258)
+	s.publicToolsMu.Unlock()
 	required := !s.ReadOnly && s.requiredAtStart() // Issue #189: said once, when it starts
 	text, fieldsNote, commentNote := instructions, "", ""
 	if required {
