@@ -22,7 +22,7 @@
 - **案を手元に残す**: エージェントには、残す案を決まった形のブロックで答えの最後に書いてもらう。asagao はそれを読んで案の一覧にし、**人が選んで確かめたものだけ**を、手元のサブタスク・手元の会話の発言 (作業メモ) として作る。案の置き先は、その会話の材料に入っていたタスクだけに限る。
 - **TUI**: 答えの画面を会話の画面にする (`a` で続けて聞く、`p` で案を選ぶ、`n` で新しい会話)。質問の入力欄で `tab` で範囲を切り替える。会話の一覧を開ける。
 - **CLI**: `task ask` に `--tree`・`--chat`、新しく `project ask`、`chat list|show|delete|apply`。
-- **MCP**: プロンプト `ask_task` に `scope`・`chat`、新しいプロンプト `ask_project`、読み取りの道具 `list_agent_chats`・`get_agent_chat`。案を作るのは今の `create_task` (`local_only`)・`add_local_comment` で、クライアントの許可の確認を通す。
+- **MCP**: プロンプト `ask_task` に `scope`・`chat`、新しいプロンプト `ask_project`、読み取りの道具 `list_agent_chats`・`get_agent_chat`、案を作る道具 `apply_agent_chat_proposals` (保存した回の案を番号で選ぶだけ、手元だけ、1 回 10 件、二度作らない。クライアントの許可の確認を通す)。
 - **文書**: docs/agents.md・docs/tui.md・docs/cli.md・docs/mcp.md・docs/local.md (英語版も)。
 
 詳しくは design.md (方針・文章・保存・安全・決めること)、design-proposals.md (案の取り出しと作り方)、design-tui.md (画面)。
@@ -33,5 +33,5 @@
 - 答えから、人の確認なしに書き込むこと。答えに書かれた gid を読みにいくこと。
 - 案から Asana のタスクを直に作ること (手元に作ってから、今の「上げる」で送る)。
 - 会話の中で範囲を変えること (別の会話にする)。
-- MCP から設定のコマンドを動かすこと、MCP から会話に書き足すこと・案を一括で作る道具。
+- MCP から設定のコマンドを動かすこと、MCP から会話に書き足すこと。MCP で案の中身を書き換えて作ること。
 - GitHub の Item を材料にすること。

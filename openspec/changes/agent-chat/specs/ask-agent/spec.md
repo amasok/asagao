@@ -45,7 +45,7 @@ asagao は、答えが返った回だけを store の会話の表に、質問・
 - **THEN** 古い会話とその回は消える
 
 ### Requirement: 答えの案を、人が選んで確かめてから手元に作る
-asagao は、答えの最後の `asagao-proposals` ブロック (1 行 1 つの JSON、`subtask` と `memo` の 2 種類、20 件まで) を案として読み、ブロックが無ければ答えの一番外の箇条書きをサブタスクの候補にする (MUST)。案は、利用者が選んで確かめたもの (TUI の確認の `y`、CLI の端末での `y`、端末でなければ `--pick` と `--yes`) だけを、手元のサブタスクか手元の会話の発言 (プロジェクトでは手元のタスク) として作り、Asana には送らない。案の置き先は、作る直前に作り直した、その会話の材料の gid の集合にあるものだけとする。書き手は作る操作をした入り口とし、説明・本文の末尾に会話の案から作ったことを 1 行書く。案の各欄は JSON を読んだあとに termsafe を通し、名前は 1 行にして 200 文字、本文は 4,000 文字までとする。選ぶとき、名前だけでなく説明・本文も見せる。
+asagao は、答えの最後の `asagao-proposals` ブロック (1 行 1 つの JSON、`subtask` と `memo` の 2 種類、20 件まで) を案として読み、ブロックが無ければ答えの一番外の箇条書きをサブタスクの候補にする (MUST)。案は、利用者が選んで確かめたもの (TUI・CLI の確認、MCP は「MCP から保存した会話の案を作る」) だけを、手元のサブタスクか手元の会話の発言 (プロジェクトでは手元のタスク) として作り、Asana には送らない。案の置き先は、作る直前に作り直した、その会話の材料の gid の集合にあるものだけとする。書き手は作る操作をした入り口とし、説明・本文の末尾に会話の案から作ったことを 1 行書く。案の各欄は JSON を読んだあとに termsafe を通し、名前は 1 行にして 200 文字、本文は 4,000 文字までとする。選ぶとき、名前だけでなく説明・本文も見せる。
 根拠: Issue #262 (design-proposals.md)
 
 #### Scenario: 選ばずに開く
@@ -73,12 +73,32 @@ asagao は、答えの最後の `asagao-proposals` ブロック (1 行 1 つの 
 - **THEN** 案の一覧を出すだけで、何も作らない
 
 ### Requirement: 会話を CLI と MCP から扱う
-CLI は `asagao chat list|show|delete|apply` で会話の一覧・中身と案・消す・案を作るを行う (MUST)。MCP はプロンプト `ask_task` に `scope` (`task`・`tree`) と `chat`、プロンプト `ask_project` (`project`・`question`・`chat`) を持ち、`chat` で保存した会話のやりとりを文章に入れる。相手か範囲が違う会話は断る。読み取りの道具 `list_agent_chats`・`get_agent_chat` は保存した会話と案 (置けるかどうかと理由) を返し、会話に書き足す道具と案を一括で作る道具は出さない。
+CLI は `asagao chat list|show|delete|apply` で会話の一覧・中身と案・消す・案を作るを行う (MUST)。MCP はプロンプト `ask_task` に `scope` (`task`・`tree`) と `chat`、プロンプト `ask_project` (`project`・`question`・`chat`) を持ち、`chat` で保存した会話のやりとりを文章に入れる。相手か範囲が違う会話は断る。読み取りの道具 `list_agent_chats`・`get_agent_chat` は保存した会話と案 (置けるかどうかと理由) を返す。会話に書き足す道具は出さない。
 根拠: Issue #262 (design.md 1 章、design-proposals.md 4 章)
 
 #### Scenario: MCP で TUI の会話を続ける
 - **WHEN** TUI で始めた木の会話の id を `ask_task` の `chat` に、同じタスクと `scope: tree` で渡す
 - **THEN** そのやりとりと木の材料を入れた文章を返し、会話には何も足さない
+
+### Requirement: MCP から保存した会話の案を作る
+MCP は道具 `apply_agent_chat_proposals` (`chat`・`turn`・`pick`・`dry_run`) で、保存した会話の答えが返った回の案を、番号で選んで手元に作る (MUST)。案の名前・本文・置き先を渡す引数はなく、案は保存した答えから asagao が読む。置き先は作る直前に作り直した会話の材料のタスクだけとし、置けない案を 1 つでも選んでいれば何も作らない。1 回に 10 件までとし、Asana には送らない。書き手は `mcp:<名前>` とし、末尾に会話の案から作ったことを 1 行書く。作った案はもう一度作らない。返す文字は termsafe を通す。道具は `--allow-write` で名指ししないと出ず、`--read-only` では出ない。説明文で、利用者に案を見せて了承を得てから呼ぶよう求め、`hook allow-local-only` は `dry_run` の呼び出しだけを許す。
+根拠: Issue #262 (design-proposals.md 4 章)
+
+#### Scenario: 中身を渡せない
+- **WHEN** `apply_agent_chat_proposals` に `name` や `notes` を付けて呼ぶ
+- **THEN** 知らない引数として断り、何も作らない
+
+#### Scenario: 二度作らない
+- **WHEN** 作った案の番号をもう一度 `pick` に入れて呼ぶ
+- **THEN** 何も作らず、前に作った gid を添えて断る
+
+#### Scenario: 上限
+- **WHEN** `pick` に 11 個の番号を入れて呼ぶ
+- **THEN** 何も作らずに断る
+
+#### Scenario: 許可のフック
+- **WHEN** `hook allow-local-only` に `dry_run` のない `apply_agent_chat_proposals` の呼び出しが渡る
+- **THEN** 確認なしでは許さず、ふつうの確認に任せる
 
 ## MODIFIED Requirements
 
