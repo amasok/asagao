@@ -24,7 +24,7 @@
 ## 3. 本文・ブランチ名から自動で結ぶ (design.md 3 章)
 
 - [ ] 3.1 `internal/domain/commitref/commitref.go`・`pull.go`: `Ref.DeskID`、`ParseText` の `desk:<16 桁>`、`ParseBranch` の `desk` の次の 16 桁の部分。`refKey` に手元の形。`Parse` (コミット) は変えない
-- [ ] 3.2 `internal/store/links.go` (か `gh_pulls.go`): `DeskRefTargets(ctx, ids)` (design.md 3.2 の表)。`replaceRefsTx` を `(dst_place, dst_id)` の組で比べ、トランザクションの中で手元の id を `sent` の行に通して読み直す。本文にまだある手元の id の `text` の行は、手元に無いときも消さない (design.md 3.3)
+- [ ] 3.2 `internal/store/links.go` (か `gh_pulls.go`): `DeskRefTargets(ctx, ids)` (design.md 3.2 の表)。`replaceRefsTx` を `(dst_place, dst_id)` の組で比べ、トランザクションの中で手元の id を `sent` の行に通して読み直す。本文にまだある手元の id の `text` の行は、手元に無いときも消さない (そのため `SetGitHubRefs`・`replaceRefsTx` に、解決した tasks とは別に PR の refs の手元の id を渡す引数を足す。design.md 3.3)
 - [ ] 3.3 `internal/app/pulllinks.go`: `Resolve` が手元の参照を `DeskRefTargets` で解決する。`PullLinkStore` に足す。上げた先がキャッシュに無いときだけ `unresolved`
 - [ ] 3.4 `internal/readmodel/github.go`: refs の JSON に `DeskID` (古い行は無いまま読める)
 - [ ] 3.5 文書: `docs/github.md` の書き方の表と「結ぶのは」の行 (英語版も)
