@@ -21,9 +21,9 @@
 
 ## 2b. カードを既定に (design.md 8 章・9 章・10 章)
 
-- [ ] 2b.1 tui (`internal/tui/layout.go`): 2a.3 の一時の分岐を外し、既定をカード表示に (2a では `BoardLines` を `*bool` にして false も書き、`model.go` の `New` で `board.lines = true` を置いた。`bool` (`omitempty`) に戻し、`New` の初期値・`applyLayout` の分岐・`boardState.linesChosen` (選んだときだけ書く印) を外す)
-- [ ] 2b.2 テスト: `go test ./internal/tui/` が落とすボードのテスト (design.md 10 章の「今のテストの前提」) を直す。カードと関係ないものは `m.board.lines = true` を置き、関係するものは期待をカードに。何も覚えていない起動でカードになるテストを足す
-- [ ] 2b.3 docs: docs/tui.md・docs/en/tui.md のボードの節 (カードの形・崩れ方・既定がカードで `'` で 1 行に戻せること)
+- [x] 2b.1 tui (`internal/tui/layout.go`): 2a.3 の一時の分岐を外し、既定をカード表示に (2a では `BoardLines` を `*bool` にして false も書き、`model.go` の `New` で `board.lines = true` を置いた。`bool` (`omitempty`) に戻し、`New` の初期値・`applyLayout` の分岐・`boardState.linesChosen` (選んだときだけ書く印) を外す)
+- [x] 2b.2 テスト: `go test ./internal/tui/` が落とすボードのテスト (design.md 10 章の「今のテストの前提」) を直す。カードと関係ないものは `m.board.lines = true` を置き、関係するものは期待をカードに。何も覚えていない起動でカードになるテストを足す
+- [x] 2b.3 docs: docs/tui.md・docs/en/tui.md のボードの節 (カードの形・崩れ方・既定がカードで `'` で 1 行に戻せること)
 
 ## 3. カードに出すフィールドを選ぶ (design-fields.md)
 

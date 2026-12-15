@@ -299,6 +299,7 @@ func TestPageKeysBoardRowsMatchDrawing(t *testing.T) {
 					h = projectHarness(t, manyTasksStore(t, 40), nil)
 					h.send(tea.WindowSizeMsg{Width: 120, Height: height})
 				}
+				h.m.board.lines = true // counts lines (cards: TestCardPageKeys)
 				h.key("v")
 				if !h.m.boardActive() {
 					t.Fatal("no board")

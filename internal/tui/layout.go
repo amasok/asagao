@@ -22,10 +22,9 @@ type layoutState struct {
 	BoardColumn int `json:"board_column,omitempty"`
 	// HideDetail hides the detail pane next to the list (\, detailHidden).
 	HideDetail bool `json:"hide_detail,omitempty"`
-	// BoardLines draws the board's cards as one line (', boardcard.go). For now (board-cards
-	// 2a) a pointer, written even when false, so that a layout without it stays one line;
-	// 2b makes cards the default and this a bool (false, or left out: cards).
-	BoardLines *bool `json:"board_lines,omitempty"`
+	// BoardLines draws the board's cards as one line (', boardcard.go); false or left out
+	// draws framed cards, the default.
+	BoardLines bool `json:"board_lines,omitempty"`
 }
 
 type layoutLoadedMsg layoutState
@@ -51,8 +50,7 @@ func (m *Model) applyLayout(l layoutLoadedMsg) {
 		m.board.colW = l.BoardColumn
 	}
 	m.hideDetail = l.HideDetail
-	m.board.lines = l.BoardLines == nil || *l.BoardLines // (for now: none is one line, 2b drops this)
-	m.board.linesChosen = l.BoardLines != nil
+	m.board.lines = l.BoardLines
 	m.fixDetailFocus() // moved to the detail before the layout arrived
 }
 
@@ -75,11 +73,7 @@ func (m *Model) fixDetailFocus() {
 }
 
 func (m *Model) saveLayout() tea.Cmd {
-	var lines *bool // only once chosen: the default (cards, from 2b) is not written down
-	if m.board.linesChosen {
-		lines = &m.board.lines
-	}
-	b, _ := json.Marshal(layoutState{DetailRatio: m.detailRatio, HideSidebar: m.hideSidebar, DeskSeen: m.desk.seen, BoardColumn: m.savedBoardColumn(), HideDetail: m.hideDetail, BoardLines: lines})
+	b, _ := json.Marshal(layoutState{DetailRatio: m.detailRatio, HideSidebar: m.hideSidebar, DeskSeen: m.desk.seen, BoardColumn: m.savedBoardColumn(), HideDetail: m.hideDetail, BoardLines: m.board.lines})
 	st := m.deps.App
 	return func() tea.Msg {
 		_ = st.ViewState().SetLayoutState(m.ctx, string(b))

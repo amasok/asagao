@@ -14,7 +14,8 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// cardModel is the board's model with framed cards (board-cards 2a: chosen with ').
+// cardModel is the board's model with framed cards (the default; set again here so the
+// tests below keep drawing cards whatever the default becomes).
 func cardModel(t *testing.T) (*harness, *Model) {
 	t.Helper()
 	h, _ := boardHarness(t)
@@ -417,33 +418,38 @@ func TestCardFallsBackToLines(t *testing.T) {
 // reads it back. Not in the list.
 func TestBoardCardsToggle(t *testing.T) {
 	h, st := boardHarness(t)
-	if !h.m.board.lines {
-		t.Fatal("2a: the board starts with one line")
+	if h.m.board.lines {
+		t.Fatal("the board does not start with cards")
 	}
-	h.key("}") // another layout key: what was not chosen is not written (2b's default applies)
+	h.key("}") // another layout key: the default (cards) is not written down
 	if v, ok := savedLayout(t, st)["board_lines"]; ok {
-		t.Fatalf("board_lines %v written without '", v)
+		t.Fatalf("board_lines %v written for cards", v)
+	}
+	h.key("'")
+	if !h.m.board.lines || h.m.status != tBoardShownLines.In(h.m.lang) {
+		t.Fatalf("' : lines %v status %q", h.m.board.lines, h.m.status)
+	}
+	if v, ok := savedLayout(t, st)["board_lines"]; !ok || v != true {
+		t.Fatalf("saved board_lines %v (%v)", v, ok)
+	}
+	if s := h.screen(); strings.Contains(s, "┏") { // (╭ is also the panes' border)
+		t.Fatalf("cards after ':\n%s", s)
+	}
+	if h2 := projectHarness(t, st, nil); !h2.m.board.lines {
+		t.Fatal("one line not restored")
 	}
 	h.key("'")
 	if h.m.board.lines || h.m.status != tBoardShownCards.In(h.m.lang) {
-		t.Fatalf("' : lines %v status %q", h.m.board.lines, h.m.status)
+		t.Fatalf("' again: lines %v status %q", h.m.board.lines, h.m.status)
 	}
-	if v, ok := savedLayout(t, st)["board_lines"]; !ok || v != false {
-		t.Fatalf("saved board_lines %v (%v)", v, ok)
+	if v, ok := savedLayout(t, st)["board_lines"]; ok {
+		t.Fatalf("board_lines %v still written for cards", v)
 	}
-	if !strings.Contains(h.screen(), "╭") {
-		t.Fatalf("no cards after ':\n%s", h.screen())
+	if !strings.Contains(h.screen(), "┏") {
+		t.Fatalf("no cards after ' again:\n%s", h.screen())
 	}
-	h2 := projectHarness(t, st, nil)
-	if h2.m.board.lines {
+	if h3 := projectHarness(t, st, nil); h3.m.board.lines {
 		t.Fatal("cards not restored")
-	}
-	h.key("'")
-	if !h.m.board.lines || h.m.status != tBoardShownLines.In(h.m.lang) || savedLayout(t, st)["board_lines"] != true {
-		t.Fatalf("' again: lines %v status %q saved %v", h.m.board.lines, h.m.status, savedLayout(t, st)["board_lines"])
-	}
-	if h3 := projectHarness(t, st, nil); !h3.m.board.lines {
-		t.Fatal("one line not restored")
 	}
 
 	h.m.focus = paneList
@@ -472,13 +478,25 @@ func TestBoardCardsToggle(t *testing.T) {
 	}
 }
 
-// A layout written before board_lines existed stays one line (until 2b).
-func TestBoardLinesMissingIsOneLine(t *testing.T) {
-	st := fixtureStore(t)
-	if err := st.SetLayoutState(t.Context(), `{"detail_ratio":40,"board_column":34}`); err != nil {
+// The board draws framed cards by default (design 8 章): on a start that remembers nothing,
+// and with a layout written before board_lines existed.
+func TestBoardDefaultIsCards(t *testing.T) {
+	h, st := boardHarness(t)
+	if v := savedLayout(t, st); v != nil {
+		t.Fatalf("a layout is remembered: %v", v)
+	}
+	if h.m.board.lines {
+		t.Fatal("nothing remembered: not cards")
+	}
+	if s := h.screen(); !strings.Contains(s, "┏") {
+		t.Fatalf("nothing remembered: no cards drawn:\n%s", s)
+	}
+
+	st2 := fixtureStore(t)
+	if err := st2.SetLayoutState(t.Context(), `{"detail_ratio":40,"board_column":34}`); err != nil {
 		t.Fatal(err)
 	}
-	if h := projectHarness(t, st, nil); !h.m.board.lines {
-		t.Fatal("no board_lines: not one line")
+	if h := projectHarness(t, st2, nil); h.m.board.lines {
+		t.Fatal("no board_lines: not cards")
 	}
 }

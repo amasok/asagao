@@ -38,7 +38,6 @@ func (m *Model) boardCardMode(w, visible, h int) bool {
 // 5 章) and remembers it.
 func (m *Model) toggleBoardCards() tea.Cmd {
 	m.board.lines = !m.board.lines
-	m.board.linesChosen = true
 	m.status = tBoardShownCards.In(m.lang)
 	if m.board.lines {
 		m.status = tBoardShownLines.In(m.lang)

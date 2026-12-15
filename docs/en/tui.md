@@ -297,7 +297,7 @@ My Tasks is shown by due date, and projects by section.
 `↑` in the list marks tasks with changes not sent yet. The other marks are in [Marks and colors](#marks-and-colors).
 
 > [!NOTE]
-> Collapsed sections, the width of the detail pane and whether it is hidden, whether the project list is shown, and the width of the board's columns are remembered.
+> Collapsed sections, the width of the detail pane and whether it is hidden, whether the project list is shown, the width of the board's columns, and whether the board shows cards or one line per task are remembered.
 >
 > While `\` hides the detail pane, `tab` moves only between the project list and the list, and `l` / `→` on a task without subtasks opens the detail full screen (`esc` to go back). Pressing `<` / `>` shows the detail pane again at the same width.
 
@@ -439,6 +439,23 @@ In an Asana project, the input starts with `Add to Asana ▸`. Pressing `tab` sw
 
 Pressing `v` once in a project shows a board with sections as columns.
 
+Tasks line up as framed cards. A card holds, in this order: the name (wrapped onto a second line when it does not fit, and cut with `…` beyond that), the assignee and the due date (on the right), the tags, and the fields. Lines with nothing in them are left out, so a card is 3 to 7 lines high. The selected card has a bold border.
+
+```
+╭──────────────────────────╮
+│☐ Send the estimate (for  │
+│  client A, and the extra…│
+│@Taro Yamada         12/18│
+│#urgent #external         │
+│[High]                    │
+╰──────────────────────────╯
+```
+
+- Cards that do not fit in a column are not drawn; the column's title shows how many are hidden above and below (`In progress (12) ↑3↓4`). A page for `ctrl+f` and the like is the number of cards shown in the selected column.
+- When a column is too low, lines are left out from the bottom (fields → tags → assignee and due date → the name's second line). When the assignee and the due date do not fit side by side, only the due date is shown.
+- When columns are too narrow (less than 8 characters inside) or the screen is too low (not even the 3 lines of a frame), the board is drawn one line per task. Widening the terminal brings the cards back without pressing anything.
+- Cards are the default. `'` switches back to one line per task (remembered).
+
 | Key | Action |
 |---|---|
 | `h` / `l` | Move between columns |
@@ -447,7 +464,7 @@ Pressing `v` once in a project shows a board with sections as columns.
 | `ctrl+f` / `ctrl+b`, `ctrl+d` / `ctrl+u` | A page / half a page forward or back in the column |
 | `H` / `L` | Move the card to the column on the left / right (in the list, `m` chooses the same value) |
 | `{` / `}` | Narrower / wider columns (16 to 60 wide; remembered. Until you choose one, the width follows the screen, up to 4 columns) |
-| `'` | Switch between cards (framed, with the name, assignee and due date, tags and fields on lines of their own) and one line per task (remembered) |
+| `'` | Switch between cards (the default) and one line per task (remembered) |
 
 Local tasks placed in an Asana project line up after the Asana tasks in each section, with `⌂` at the start of the row (on the board, at the start of the card). Moving them to another section with `H` / `L` or `m` keeps them local ("Moved the local task to "Paperwork" (not sent to Asana)"). When a section is removed or can no longer be seen in Asana, only those tasks appear under the heading / in the column "⌂ Section not found (was: name)" at the end. Tasks cannot be moved into that column (they can be moved from it to another column).
 
