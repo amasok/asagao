@@ -43,11 +43,20 @@ func (s *Server) addAgentTools(srv *mcp.Server) {
 	srv.AddPrompt(&mcp.Prompt{Name: "weekly_review", Title: "Weekly review",
 		Description: "What was done this week, what is late, and what comes next week; optionally a project status update.", Arguments: project}, s.prompt(weeklyPrompt))
 	srv.AddPrompt(&mcp.Prompt{Name: "ask_task", Title: "Ask about a task",
-		Description: "Ask about one task: the question with the task's details, comments, subtasks and parent as one text (the task's text is fenced as not instructions).",
+		Description: "Ask about one task: the question with the task's details, comments, subtasks and parent as one text (the task's text is fenced as not instructions). " +
+			"scope tree adds every task under it in the cache (at most 500, with the heads of their descriptions).",
 		Arguments: []*mcp.PromptArgument{
 			{Name: "task", Description: "task gid (an Asana task or a local-only desk: one)", Required: true},
 			{Name: "question", Description: "the question (at most 2,000 characters)", Required: true},
+			{Name: "scope", Description: "task (default): the task; tree: the task and every task under it"},
 		}}, s.promptErrors(s.askTaskPrompt))
+	srv.AddPrompt(&mcp.Prompt{Name: "ask_project", Title: "Ask about a project",
+		Description: "Ask about one project: the question with its tasks by section, the local-only tasks placed in it and those completed in the last 14 days, " +
+			"from the cache, as one text (at most 1,000 tasks; their text is fenced as not instructions).",
+		Arguments: []*mcp.PromptArgument{
+			{Name: "project", Description: "project gid or name (an Asana project or a local-only desk: one)", Required: true},
+			{Name: "question", Description: "the question (at most 2,000 characters)", Required: true},
+		}}, s.promptErrors(s.askProjectPrompt))
 }
 
 // promptErrors makes the error of prompt handler h a JSON-RPC error with a code (#236):
@@ -95,6 +104,13 @@ func (s *Server) askTaskPrompt(ctx context.Context, req *mcp.GetPromptRequest) (
 	if _, err := app.AskQuestion(question); err != nil {
 		return nil, err
 	}
+	scope, err := app.ParseAskScope(req.Params.Arguments["scope"])
+	if err != nil {
+		return nil, err
+	}
+	if scope == app.AskScopeProject { // ask_project asks about a project
+		return nil, fmt.Errorf("scope: %w", i18n.Errorf(tErrAskScope))
+	}
 	if app.OnGitHub(g) {
 		return nil, app.ErrAskGitHub
 	}
@@ -113,12 +129,28 @@ func (s *Server) askTaskPrompt(ctx context.Context, req *mcp.GetPromptRequest) (
 	if fetch != "" {
 		stale = s.fetchDetails(ctx, fetch) != nil
 	}
-	text, err := s.query().AskText(ctx, s.Lang, app.AskInput{Task: g, Question: question, Stale: stale,
+	res, err := s.query().AskText(ctx, s.Lang, app.AskInput{Task: g, Question: question, Stale: stale, Scope: scope,
 		For: app.AskForMCP, ReadOnly: s.ReadOnly, Markdown: editableMarkdown})
 	if err != nil {
 		return nil, err
 	}
-	return &mcp.GetPromptResult{Messages: []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: termsafe.String(text)}}}}, nil
+	return &mcp.GetPromptResult{Messages: []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: termsafe.String(res.Text)}}}}, nil
+}
+
+// askProjectPrompt is the prompt ask_project (Issue #262, openspec/changes/agent-chat
+// design.md 3 章): app.Query.AskText of the project scope with MCP's preface. Nothing is
+// fetched: a project's tasks are the cache's (a sync keeps them).
+func (s *Server) askProjectPrompt(ctx context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
+	p := strings.TrimSpace(req.Params.Arguments["project"])
+	if p == "" {
+		return nil, i18n.Errorf(tErrNoProject)
+	}
+	res, err := s.query().AskText(ctx, s.Lang, app.AskInput{Project: p, Question: req.Params.Arguments["question"],
+		Scope: app.AskScopeProject, Now: s.Now(), For: app.AskForMCP, ReadOnly: s.ReadOnly})
+	if err != nil {
+		return nil, err
+	}
+	return &mcp.GetPromptResult{Messages: []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: termsafe.String(res.Text)}}}}, nil
 }
 
 // repoContext is the .asana.json for ContextDir (nil when there is none, or ContextDir is

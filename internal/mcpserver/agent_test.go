@@ -100,8 +100,15 @@ func TestPromptsListed(t *testing.T) {
 	var got []string
 	for _, p := range res.Prompts {
 		got = append(got, p.Name)
-		if p.Name == "ask_task" { // a task and a question, both required (Issue #173)
-			if len(p.Arguments) != 2 || p.Arguments[0].Name != "task" || !p.Arguments[0].Required || p.Arguments[1].Name != "question" || !p.Arguments[1].Required {
+		if p.Name == "ask_task" { // a task and a question, both required (Issue #173), and the scope (Issue #262)
+			if len(p.Arguments) != 3 || p.Arguments[0].Name != "task" || !p.Arguments[0].Required || p.Arguments[1].Name != "question" || !p.Arguments[1].Required ||
+				p.Arguments[2].Name != "scope" || p.Arguments[2].Required {
+				t.Errorf("%s arguments %+v", p.Name, p.Arguments)
+			}
+			continue
+		}
+		if p.Name == "ask_project" { // a project and a question, both required (Issue #262)
+			if len(p.Arguments) != 2 || p.Arguments[0].Name != "project" || !p.Arguments[0].Required || p.Arguments[1].Name != "question" || !p.Arguments[1].Required {
 				t.Errorf("%s arguments %+v", p.Name, p.Arguments)
 			}
 			continue
@@ -110,7 +117,7 @@ func TestPromptsListed(t *testing.T) {
 			t.Errorf("%s arguments %+v", p.Name, p.Arguments)
 		}
 	}
-	if strings.Join(got, ",") != "ask_task,standup,triage_overdue,weekly_review" {
+	if strings.Join(got, ",") != "ask_project,ask_task,standup,triage_overdue,weekly_review" {
 		t.Errorf("prompts %v", got)
 	}
 }
@@ -190,6 +197,44 @@ func TestAskTaskPrompt(t *testing.T) {
 	for _, args := range []map[string]string{{"question": "x"}, {"task": "t1"}, {"task": "gh:PVTI_x", "question": "x"}, {"task": "nope", "question": "x"}} {
 		if _, err := getPrompt(t, cs, "ask_task", args); err == nil {
 			t.Errorf("ask_task %v: no error", args)
+		}
+	}
+}
+
+// ask_task's scope tree adds the tree under the task, as Material (Issue #262); a scope
+// other than task and tree is refused. ask_project asks about a project from the cache.
+func TestAskTaskScopeAndAskProject(t *testing.T) {
+	cs := connect(t, &Server{App: wire.UseCases(seed(t))})
+	text, err := getPrompt(t, cs, "ask_task", map[string]string{"task": "t1", "question": "q", "scope": "tree"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"## Material (tree: \"ソファを買う\"", "### Tree (", "The Material section is a copy", "Name: ソファを買う / gid: t1"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("ask_task tree lacks %q:\n%s", want, text)
+		}
+	}
+	plain, err := getPrompt(t, cs, "ask_task", map[string]string{"task": "t1", "question": "q", "scope": "task"})
+	if err != nil || strings.Contains(plain, "### Tree") || !strings.Contains(plain, "## Task\n") {
+		t.Errorf("ask_task scope task: %v\n%s", err, plain)
+	}
+	for _, sc := range []string{"project", "everything"} {
+		if _, err := getPrompt(t, cs, "ask_task", map[string]string{"task": "t1", "question": "q", "scope": sc}); err == nil {
+			t.Errorf("ask_task scope %q: no error", sc)
+		}
+	}
+	text, err = getPrompt(t, cs, "ask_project", map[string]string{"project": "p1", "question": "遅れは？"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"You answer a question about an Asana project.", "## Question\n遅れは？", "### Project: ", "(gid p1, from the cache", "<<<ASAGAO-TASK-"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("ask_project lacks %q:\n%s", want, text)
+		}
+	}
+	for _, args := range []map[string]string{{"question": "x"}, {"project": "p1"}, {"project": "ないプロジェクト", "question": "x"}} {
+		if _, err := getPrompt(t, cs, "ask_project", args); err == nil {
+			t.Errorf("ask_project %v: no error", args)
 		}
 	}
 }

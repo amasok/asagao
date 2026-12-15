@@ -44,9 +44,50 @@ const (
 // ErrAskGitHub is a question about an item of GitHub (or a local-only task sent there).
 var ErrAskGitHub = i18n.Errorf(tAskGitHub)
 
+// AskScope is how wide the material of a question is (Issue #262, openspec/changes/agent-chat
+// design.md 3 章): the task, the task and what is under it, or a project.
+type AskScope string
+
+const (
+	AskScopeTask    AskScope = "task"
+	AskScopeTree    AskScope = "tree"
+	AskScopeProject AskScope = "project"
+)
+
+// ParseAskScope is the scope named s ("" is AskScopeTask); an error for any other name.
+func ParseAskScope(s string) (AskScope, error) {
+	switch sc := AskScope(strings.TrimSpace(s)); sc {
+	case "", AskScopeTask:
+		return AskScopeTask, nil
+	case AskScopeTree, AskScopeProject:
+		return sc, nil
+	}
+	return "", i18n.Errorf(tAskBadScope)
+}
+
+// AskMaterial is what the material of a question holds (design.md 3 章「材料の gid の集合」):
+// the tasks read for it (within the limits; those the size left out of the text too), and
+// the project's sections for the project scope. The project itself is in neither.
+type AskMaterial struct {
+	Tasks, Sections []string
+}
+
+// AskResult is AskText's result: the text and what its material holds.
+type AskResult struct {
+	Text     string
+	Material AskMaterial
+}
+
 // AskInput is what AskText puts together.
 type AskInput struct {
 	Task, Question string
+	// Scope is the material's width ("" is AskScopeTask). Project is the project (a gid or
+	// a name) of AskScopeProject; Task is not read then.
+	Scope   AskScope
+	Project string
+	// Now is when the question is asked, for the recently completed tasks of a project
+	// (zero: the clock's time).
+	Now time.Time
 	// Stale says the details could not be fetched (offline): the text says it is the cache's.
 	Stale bool
 	// For picks the preface: AskForCommand (command and folder) or AskForMCP (the prompt).
@@ -92,31 +133,42 @@ func AskQuestion(s string) (string, error) {
 // or a local-only one), its fixed words in l (English for AskForMCP, whatever l):
 // ErrAskGitHub for an item of GitHub, an error when the task is not in the cache. The
 // entry point fetches the details first (design.md 3 章).
-func (q Query) AskText(ctx context.Context, l i18n.Lang, in AskInput) (string, error) {
+//
+// The scope widens the material (Issue #262): AskScopeTree adds what is under the task in
+// the cache (ask_tree.go), AskScopeProject asks about project in.Project instead
+// (ask_project.go). The text of AskScopeTask is as it always was.
+func (q Query) AskText(ctx context.Context, l i18n.Lang, in AskInput) (AskResult, error) {
 	question, err := AskQuestion(in.Question)
 	if err != nil {
-		return "", err
+		return AskResult{}, err
+	}
+	scope, err := ParseAskScope(string(in.Scope))
+	if err != nil {
+		return AskResult{}, err
+	}
+	if scope == AskScopeProject {
+		return q.askProject(ctx, l, in, question)
 	}
 	if isGitHubID(in.Task) {
-		return "", ErrAskGitHub
+		return AskResult{}, ErrAskGitHub
 	}
 	r, err := q.ReadTask(ctx, in.Task)
 	if errors.Is(err, readmodel.ErrNotFound) {
-		return "", i18n.Errorf(tAskNotCached, in.Task)
+		return AskResult{}, i18n.Errorf(tAskNotCached, in.Task)
 	} else if err != nil {
-		return "", err
+		return AskResult{}, err
 	}
 	if r.Task == nil {
 		if gid.IsGitHub(r.MovedTo) {
-			return "", ErrAskGitHub
+			return AskResult{}, ErrAskGitHub
 		}
 		if r.Note != "" {
-			return "", i18n.Errorf(tAskNoTaskBecaus, r.Note)
+			return AskResult{}, i18n.Errorf(tAskNoTaskBecaus, r.Note)
 		}
-		return "", i18n.Errorf(tAskNoTask)
+		return AskResult{}, i18n.Errorf(tAskNoTask)
 	}
 	if r.Task.Place == gid.PlaceGitHub {
-		return "", ErrAskGitHub
+		return AskResult{}, ErrAskGitHub
 	}
 	var parent *readmodel.TaskDetail
 	if p := r.Task.Parent; p != nil && p.GID != "" {
@@ -124,35 +176,40 @@ func (q Query) AskText(ctx context.Context, l i18n.Lang, in AskInput) (string, e
 			parent = pr.Task
 		}
 	}
-	return askText(l, r.Task, parent, question, in, askNonce()), nil
+	res := AskResult{Material: AskMaterial{Tasks: []string{r.Task.GID}}}
+	var tree *askList
+	if scope == AskScopeTree {
+		var gids []string
+		if tree, gids, err = q.askTree(ctx, l, in, r.Task); err != nil {
+			return AskResult{}, err
+		}
+		res.Material.Tasks = append(res.Material.Tasks, gids...)
+	}
+	res.Text = askTextWith(l, r.Task, parent, question, in, askNonce(), tree)
+	return res, nil
 }
 
 // askText puts the text together (design.md 3 章), within MaxAskText: the oldest
 // comments are left out first, then the description is cut, and at last the task's
 // section; the marker and the question always stay.
 func askText(l i18n.Lang, d, parent *readmodel.TaskDetail, question string, in AskInput, nonce string) string {
+	return askTextWith(l, d, parent, question, in, nonce, nil)
+}
+
+// askTextWith is askText with the tree under the task (nil for the task scope) after the
+// task's section. The tree is cut after the comments and before the description
+// (design.md 3 章 tree の削る順).
+func askTextWith(l i18n.Lang, d, parent *readmodel.TaskDetail, question string, in AskInput, nonce string, tree *askList) string {
 	md := func(html, plain string) string {
 		if d.Place == gid.PlaceDesk || in.Markdown == nil { // a local-only task's text is Markdown already
 			return plain
 		}
 		return in.Markdown(html, plain)
 	}
-	if in.For == AskForMCP { // MCP's prompts are in English (Issue #171), whatever the language
-		l = i18n.En
-	}
-	w := askWordsIn(l)
+	w := askWordsIn(askLang(l, in))
 	marker := "ASAGAO-TASK-" + nonce
 	var head strings.Builder
-	head.WriteString(w.intro)
-	head.WriteString(w.fenced)
-	if in.For == AskForMCP && in.ReadOnly {
-		head.WriteString(w.mcpReadOnly)
-	} else if in.For == AskForMCP {
-		head.WriteString(w.mcpWrite)
-	} else {
-		head.WriteString(w.command)
-	}
-	head.WriteString(w.draft)
+	head.WriteString(askPreface(w, w.intro, in, tree != nil))
 	if in.Stale {
 		at := w.notFetched
 		if d.DetailsFetchedAt != "" {
@@ -160,12 +217,16 @@ func askText(l i18n.Lang, d, parent *readmodel.TaskDetail, question string, in A
 		}
 		fmt.Fprintf(&head, w.stale, at)
 	}
-	fmt.Fprintf(&head, w.headings, question, marker)
+	if tree != nil {
+		fmt.Fprintf(&head, w.headingsTree, question, oneline.String(d.Name), tree.count, marker)
+	} else {
+		fmt.Fprintf(&head, w.headings, question, marker)
+	}
 	tail := marker + ">>>\n"
 
 	info := askInfo(d, w)
 	desc := strings.TrimSpace(md(d.HTMLNotes, d.Notes))
-	rest := askRest(d, parent, md, w)
+	rest := askRest(d, parent, md, w, tree == nil) // the tree lists the subtasks itself
 	var comments []string
 	for _, s := range sortedStories(d.Stories) {
 		if s.Type != "comment" {
@@ -178,6 +239,10 @@ func askText(l i18n.Lang, d, parent *readmodel.TaskDetail, question string, in A
 		comments = append(comments, fmt.Sprintf("#### %s %s\n%s\n", askTime(s.CreatedAt), who, strings.TrimSpace(md(s.HTMLText, s.Text))))
 	}
 
+	extra := ""
+	if tree != nil {
+		extra = tree.render()
+	}
 	build := func(desc string, kept []string, omitted int) string {
 		var b strings.Builder
 		b.WriteString(head.String())
@@ -198,6 +263,7 @@ func askText(l i18n.Lang, d, parent *readmodel.TaskDetail, question string, in A
 				b.WriteString(c)
 			}
 		}
+		b.WriteString(extra)
 		b.WriteString(tail)
 		return b.String()
 	}
@@ -215,6 +281,15 @@ func askText(l i18n.Lang, d, parent *readmodel.TaskDetail, question string, in A
 	}
 	if s := build(desc, comments[omitted:], omitted); len(s) <= MaxAskText {
 		return s
+	}
+	// Then the tree, in its own order (askList.fit).
+	if tree != nil {
+		extra = ""
+		base := build(desc, nil, len(comments))
+		extra = tree.fit(MaxAskText - len(base))
+		if s := build(desc, nil, len(comments)); len(s) <= MaxAskText {
+			return s
+		}
 	}
 	// Then the description is cut.
 	cutNote := w.descCut
@@ -263,8 +338,8 @@ func askInfo(d *readmodel.TaskDetail, w askWords) string {
 	return b.String()
 }
 
-// askRest is the parent, the subtasks and the attachments' names.
-func askRest(d, parent *readmodel.TaskDetail, md func(html, plain string) string, w askWords) string {
+// askRest is the parent, the subtasks (when subtasks) and the attachments' names.
+func askRest(d, parent *readmodel.TaskDetail, md func(html, plain string) string, w askWords, subtasks bool) string {
 	var b strings.Builder
 	if d.Parent != nil && d.Parent.GID != "" {
 		fmt.Fprintf(&b, w.parent, oneline.String(d.Parent.Name), d.Parent.GID)
@@ -277,7 +352,7 @@ func askRest(d, parent *readmodel.TaskDetail, md func(html, plain string) string
 			}
 		}
 	}
-	if len(d.Subtasks) > 0 {
+	if subtasks && len(d.Subtasks) > 0 {
 		fmt.Fprintf(&b, w.subtasks, len(d.Subtasks))
 		for _, s := range d.Subtasks {
 			mark := " "
@@ -327,6 +402,43 @@ type askWords struct {
 	desc, none, unknown, comments, omitted, descCut, sectionCut string
 	name, section, info, yes, no, listSep                       string
 	parent, parentCut, subtasks, subtask, attachments           string
+
+	// The wider scopes (Issue #262): the preface names the Material section, not the Task.
+	introProject, fencedMat, mcpReadOnlyMat, mcpWriteMat, headingsTree, headingsProject string
+	tree, treeLine, deskLine, lineDesc, notFetchedBelow, deeper, overLimit              string
+	omitDone, omitOpen, project, projectDesk, projectDesc, projectDescCut               string
+	section0, sectionNone, completedHead, projectLine, subtaskCount                     string
+}
+
+// askLang is the language of the text's fixed words: English for MCP's prompts (Issue
+// #171), whatever the language.
+func askLang(l i18n.Lang, in AskInput) i18n.Lang {
+	if in.For == AskForMCP {
+		return i18n.En
+	}
+	return l
+}
+
+// askPreface is the first lines of the text, up to the stale line: intro, the guards for
+// the fenced section (the Material section for a wider scope), and what the answer may do.
+func askPreface(w askWords, intro string, in AskInput, material bool) string {
+	fenced, ro, rw := w.fenced, w.mcpReadOnly, w.mcpWrite
+	if material {
+		fenced, ro, rw = w.fencedMat, w.mcpReadOnlyMat, w.mcpWriteMat
+	}
+	var b strings.Builder
+	b.WriteString(intro)
+	b.WriteString(fenced)
+	switch {
+	case in.For == AskForMCP && in.ReadOnly:
+		b.WriteString(ro)
+	case in.For == AskForMCP:
+		b.WriteString(rw)
+	default:
+		b.WriteString(w.command)
+	}
+	b.WriteString(w.draft)
+	return b.String()
 }
 
 // askWordsIn is the words of the text in l (text_ask.go).
@@ -344,6 +456,19 @@ func askWordsIn(l i18n.Lang) askWords {
 		parent: tAskParent.In(l), parentCut: tAskParentCut.In(l),
 		subtasks: tAskSubtasks.In(l), subtask: tAskSubtask.In(l),
 		attachments: tAskAttachments.In(l),
+
+		introProject: tAskIntroProject.In(l), fencedMat: tAskFencedMat.In(l),
+		mcpReadOnlyMat: tAskMCPReadOnlyMat.In(l), mcpWriteMat: tAskMCPWriteMat.In(l),
+		headingsTree: tAskHeadingsTree.In(l), headingsProject: tAskHeadingsProject.In(l),
+		tree: tAskTree.In(l), treeLine: tAskTreeLine.In(l), deskLine: tAskDeskLine.In(l),
+		lineDesc: tAskLineDesc.In(l), notFetchedBelow: tAskNotFetchedBelow.In(l),
+		deeper: tAskDeeper.In(l), overLimit: tAskOverLimit.In(l),
+		omitDone: tAskOmitDone.In(l), omitOpen: tAskOmitOpen.In(l),
+		project: tAskProject.In(l), projectDesk: tAskProjectDesk.In(l),
+		projectDesc: tAskProjectDesc.In(l), projectDescCut: tAskProjectDescCut.In(l),
+		section0: tAskSection0.In(l), sectionNone: tAskSectionNone.In(l),
+		completedHead: tAskCompletedHead.In(l), projectLine: tAskProjectLine.In(l),
+		subtaskCount: tAskSubtaskCount.In(l),
 	}
 }
 

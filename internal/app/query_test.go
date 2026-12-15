@@ -58,6 +58,10 @@ func (f *fakeQueryStore) SubtaskTree(_ context.Context, roots []string) ([]readm
 	f.rec("SubtaskTree", roots)
 	return nil, false, f.err
 }
+func (f *fakeQueryStore) TaskNotes(_ context.Context, gids []string) (map[string]readmodel.TaskNote, error) {
+	f.rec("TaskNotes", gids)
+	return nil, f.err
+}
 func (f *fakeQueryStore) BuildFilter(_ context.Context, spec readmodel.FilterSpec, now time.Time) (readmodel.TaskFilter, error) {
 	f.rec("BuildFilter", spec, now)
 	return qFilter, f.err

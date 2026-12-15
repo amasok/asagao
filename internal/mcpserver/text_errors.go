@@ -9,6 +9,8 @@ import "github.com/amasok/asagao/internal/i18n"
 // Arguments that do not go together, or are missing.
 var (
 	tErrNoTaskGID          = i18n.New("タスクがありません (タスクの gid)", "no task (the task's gid)")
+	tErrNoProject          = i18n.New("プロジェクトがありません (プロジェクトの gid か名前)", "no project (the project's gid or name)")
+	tErrAskScope           = i18n.New("ask_task の範囲は task か tree です (プロジェクトは ask_project)", "ask_task's scope is task or tree (ask_project asks about a project)")
 	tErrBriefDeleteWith    = i18n.New("delete は title・markdown と一緒には使えません", "delete cannot be given with title or markdown")
 	tErrBriefNothing       = i18n.New("変えるものがありません: title・markdown・delete のどれかを渡してください", "nothing to update: pass title, markdown or delete")
 	tErrDeskNothing        = i18n.New("変えるものがありません: name・notes・color・archived のどれかを渡してください", "nothing to update: pass name, notes, color or archived")

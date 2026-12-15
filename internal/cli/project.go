@@ -76,7 +76,7 @@ func (a *app) projectCmd() *cobra.Command {
 	list.Flags().StringVar(&team, "team", "", "Only the projects of this team (gid or name; part of the name is enough)")
 	cmd.AddCommand(list, a.projectTeamsCmd(), a.projectShowCmd(), a.projectEditCmd(), a.projectBriefCmd(), a.projectStatusCmd(),
 		a.projectCreateCmd(), a.projectDuplicateCmd(), a.projectArchiveCmd(), a.projectMembersCmd(), a.projectFieldsCmd(),
-		a.projectSendCmd(), a.projectRmCmd())
+		a.projectSendCmd(), a.projectRmCmd(), a.projectAskCmd())
 	return cmd
 }
 

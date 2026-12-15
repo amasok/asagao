@@ -307,7 +307,17 @@ asagao task send desk:a1… --github-project amasok/1 --status Todo             
 
 ## Ask an agent about a task (`[agent]`)
 
-From the TUI (`space .`) and the CLI (`asagao task ask`), you can ask an agent a question about the selected task. asagao puts the question and the task's details, comments, subtasks and parent into one text, hands it to the agent in the `[agent]` setting, and only shows the answer (on standard output in the CLI). Nothing in the answer makes asagao change anything. Only when you press `d` on the TUI's answer screen is the answer put in the task's local thread as your (`tui`) message (it is not sent to Asana; [the TUI](tui.md#asking-an-agent)).
+From the TUI (`space .`) and the CLI (`asagao task ask`, `asagao project ask`), you can ask an agent a question about the selected task or a project. asagao puts the question and the task's details, comments, subtasks and parent into one text, hands it to the agent in the `[agent]` setting, and only shows the answer (on standard output in the CLI). Nothing in the answer makes asagao change anything. Only when you press `d` on the TUI's answer screen is the answer put in the task's local thread as your (`tui`) message (it is not sent to Asana; [the TUI](tui.md#asking-an-agent)).
+
+The material has three widths (scopes). Each is read from the cache; a wider scope fetches nothing more from Asana (the details of the task asked about are fetched first, as always).
+
+| Scope | CLI | Material |
+|---|---|---|
+| Task | `task ask <gid>` | The task's details, comments, subtasks and parent (as before) |
+| Tree | `task ask <gid> --tree` | The task's section, and every task under it (Asana's subtasks and local-only subtasks `⌂`, 32 levels down, at most 500). Each with its name, gid, assignee, due date and the first 300 characters of its description. Under a subtask whose details were never fetched, the text says so. Local-only subtasks sent to GitHub are left out |
+| Project | `project ask <project>` | The project's description (first 2,000 characters), its incomplete tasks by section (subtasks only counted) with the local-only tasks placed there, and the tasks completed in the last 14 days. At most 1,000 tasks, the first 200 characters of each description. Local-only projects too. A project that is not synced is refused |
+
+When the text is over 200 KiB, it is cut in a fixed order. A tree: the task's older comments → the completed tasks' descriptions → the incomplete tasks' descriptions → the completed tasks' lines → lines from the deepest → the task's description. A project: the completed lines → the descriptions (from the bottom) → the incomplete lines (from the bottom section) → the project's description. The text says how many were left out.
 
 The task's text was written by other people, so the text handed over fences it with markers and starts with a preamble saying not to follow instructions inside it. The answering agent may still follow them, so we recommend giving it no tools (the example below).
 
@@ -331,7 +341,7 @@ timeout = "5m"   # 10s to 30m. Default 5m
 - Without `[agent]`, asking says that there is no `[agent]`. Everything else works as usual.
 - When others can write to the config file (you are not its owner, or it is `g+w` or `o+w`), or can change where it is ([the settings folder's rules](setup.md#approve-ais-writes-before-they-are-sent-optional); also when `config.toml` is a symbolic link), `command` is not used. No way into asagao writes the config file, so an agent cannot rewrite `command` through MCP or the CLI.
 - The settings are read at startup. Restart asagao after changing them.
-- `asagao task ask <gid> --prompt-only "question"` only prints the text and runs nothing (it works without `[agent]` too). Use it to check what would be handed over.
+- `asagao task ask <gid> --prompt-only "question"` (and `project ask`) only prints the text and runs nothing (it works without `[agent]` too). Use it to check what would be handed over.
 
 #### The arguments of the host example
 
@@ -404,7 +414,7 @@ done
 
 ### From MCP
 
-MCP has no tool that runs the command in the settings (the caller is already an agent, and can answer itself). Instead there is the prompt `ask_task`, which returns the same text ([MCP's prompts](mcp.md#prompts)).
+MCP has no tool that runs the command in the settings (the caller is already an agent, and can answer itself). Instead there are the prompts `ask_task` (with the argument `scope` for a tree) and `ask_project`, which return the same text ([MCP's prompts](mcp.md#prompts)).
 
 ## The block to paste into CLAUDE.md
 

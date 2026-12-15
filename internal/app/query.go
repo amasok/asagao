@@ -20,6 +20,8 @@ type QueryStore interface {
 	// tasks
 	ListTasks(ctx context.Context, f readmodel.TaskFilter) ([]readmodel.TaskSummary, error)
 	SubtaskTree(ctx context.Context, roots []string) ([]readmodel.SubtaskNode, bool, error)
+	// TaskNotes are the descriptions of tasks, for the material of a question (Issue #262).
+	TaskNotes(ctx context.Context, gids []string) (map[string]readmodel.TaskNote, error)
 	BuildFilter(ctx context.Context, spec readmodel.FilterSpec, now time.Time) (readmodel.TaskFilter, error)
 	GetTask(ctx context.Context, gid string) (*readmodel.TaskDetail, error)
 	TaskSummaries(ctx context.Context, gids []string) (map[string]readmodel.TaskSummary, error)

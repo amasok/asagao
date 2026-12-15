@@ -4,14 +4,14 @@
 
 ## 1. 範囲 (木・プロジェクト) の材料
 
-- [ ] 1.1 app: `internal/app/ask.go` の `AskInput` に `Scope` (`task`・`tree`・`project`) と `Project`、`AskText` の戻り値を `AskResult` (`Text`・`Material.GIDs`) にする。`task` の文章は今と同じ
-- [ ] 1.2 app: 新しい `internal/app/ask_tree.go` (キャッシュの `SubtaskTree` と手元のサブタスクを合わせた木、500 件、説明の頭 300 文字、削る順 design.md 3 章)
-- [ ] 1.3 app: 新しい `internal/app/ask_project.go` (セクションの順、直下のタスクと置いた手元のタスク、完了は最近 14 日、1,000 件、説明の頭 200 文字、削る順)。手元のプロジェクトも
-- [ ] 1.4 app: `internal/app/text_ask.go` に範囲・木・プロジェクトの文言 (日英)
-- [ ] 1.5 CLI: `internal/cli/ask.go` の `task ask` に `--tree`、新しく `project ask <プロジェクト> [質問]` (`--prompt-only` も)
-- [ ] 1.6 MCP: `internal/mcpserver/agent.go` の `ask_task` に `scope` (`task`・`tree`)、新しいプロンプト `ask_project` (`project`・`question`)
-- [ ] 1.7 文書: docs/agents.md の質問の節、docs/cli.md、docs/mcp.md の `ask_task`・`ask_project` (英語版も)
-- [ ] 1.8 テスト (design.md 8 章の段 1)
+- [x] 1.1 app: `internal/app/ask.go` の `AskInput` に `Scope` (`task`・`tree`・`project`) と `Project`、`AskText` の戻り値を `AskResult` (`Text`・`Material.GIDs`) にする。`task` の文章は今と同じ
+- [x] 1.2 app: 新しい `internal/app/ask_tree.go` (キャッシュの `SubtaskTree` と手元のサブタスクを合わせた木、500 件、説明の頭 300 文字、削る順 design.md 3 章)
+- [x] 1.3 app: 新しい `internal/app/ask_project.go` (セクションの順、直下のタスクと置いた手元のタスク、完了は最近 14 日、1,000 件、説明の頭 200 文字、削る順)。手元のプロジェクトも
+- [x] 1.4 app: `internal/app/text_ask.go` に範囲・木・プロジェクトの文言 (日英)
+- [x] 1.5 CLI: `internal/cli/ask.go` の `task ask` に `--tree`、新しく `project ask <プロジェクト> [質問]` (`--prompt-only` も)
+- [x] 1.6 MCP: `internal/mcpserver/agent.go` の `ask_task` に `scope` (`task`・`tree`)、新しいプロンプト `ask_project` (`project`・`question`)
+- [x] 1.7 文書: docs/agents.md の質問の節、docs/cli.md、docs/mcp.md の `ask_task`・`ask_project` (英語版も)
+- [x] 1.8 テスト (design.md 8 章の段 1)
 
 ## 2. 会話の保存と続け方 (CLI まで)
 

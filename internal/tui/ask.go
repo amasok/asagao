@@ -234,7 +234,7 @@ func (m *Model) runAsk(fetch string, stale bool) tea.Cmd {
 			out <- askDoneMsg{seq: seq, err: err, stale: stale}
 			return
 		}
-		ans, err := asker.Ask(ctx, text)
+		ans, err := asker.Ask(ctx, text.Text)
 		out <- askDoneMsg{seq: seq, answer: ans, err: err, stale: stale}
 	}()
 	return func() tea.Msg { return <-out }
