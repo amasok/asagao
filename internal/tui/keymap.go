@@ -137,6 +137,8 @@ func (m *Model) actions() []action {
 		{id: "assignee_filter", key: "%", group: groupView, label: tActAssigneeFilter.In(l), ctx: ctxAll, run: (*Model).openAssigneeFilterPicker},
 		{id: "view", key: "v", shortcut: []string{"v"}, group: groupView, label: tActView.In(l), ctx: ctxList | ctxBoard | ctxCalendar, run: func(m *Model) tea.Cmd { return m.viewKey("v") }},
 		{id: "zoom", key: "z", shortcut: []string{"z"}, group: groupView, label: tActZoom.In(l), ctx: ctxTask, needTask: true, run: func(m *Model) tea.Cmd { return m.viewKey("z") }},
+		// ` : the project's named views (views.go, Issue #242); 1〜9 switch to one (handleKey)
+		{id: "views", key: "`", shortcut: []string{"`"}, group: groupView, label: tActViews.In(l), ctx: ctxList | ctxBoard | ctxCalendar | ctxSidebar, needProject: true, ready: (*Model).viewsReady, run: (*Model).openViewPicker},
 		{id: "group_by", key: "|", shortcut: []string{"|"}, group: groupView, label: tActGroupBy.In(l), ctx: ctxList | ctxBoard, needProject: true, run: (*Model).openGroupByPicker},
 		{id: "collapse", key: "-", shortcut: []string{"-"}, group: groupView, label: tActCollapse.In(l), ctx: ctxList, run: (*Model).toggleGroup},
 		{id: "collapse_all", key: "_", shortcut: []string{"_"}, group: groupView, label: tActCollapseAll.In(l), ctx: ctxList, run: func(m *Model) tea.Cmd { return m.setAllGroups(true) }},
@@ -483,7 +485,7 @@ func joinMenuColumns(cols [][]menuLine, h int, widths []int) []string {
 // one page, otherwise alone in the body (the list would show only its title anyway), in
 // pages when it needs them.
 func (m *Model) menuLayout() (pages [][]string, alone bool) {
-	bodyH := max(3, m.height-2)
+	bodyH := max(3, m.height-m.headerHeight()-1)
 	if bodyH-6 >= menuMinLines { // the pane's border and title, and some of the body
 		if pages := m.menuPages(m.width, bodyH-6); len(pages) == 1 {
 			return pages, false
@@ -582,6 +584,18 @@ func layoutColumns(cols [][]string, w int) []string {
 
 // navHelp describes movement keys for the current context.
 func (m *Model) navHelp() [][2]string {
+	rows := m.contextNavHelp()
+	switch m.keyContext() {
+	case ctxList, ctxBoard, ctxCalendar: // the project's named views (views.go)
+		if m.viewsReady() {
+			rows = append(rows, [2]string{tNavViewsKeys.In(m.lang), tNavViews.In(m.lang)})
+		}
+	}
+	return rows
+}
+
+// contextNavHelp is navHelp without the keys of the named views.
+func (m *Model) contextNavHelp() [][2]string {
 	l := m.lang
 	// ctrl+ is written on both keys: "ctrl+f / b" reads as b alone (the sidebar's key)
 	page := [2]string{"ctrl+f / ctrl+b", tNavPage.In(l)}

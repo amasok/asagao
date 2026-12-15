@@ -172,6 +172,7 @@ Keys are arranged in three layers. When in doubt, press **`space`** (a menu of w
 | `ctrl+f` / `ctrl+b` | A page forward / back |
 | `ctrl+d` / `ctrl+u` | Half a page forward / back |
 | `(` / `)` | Previous / next group (list) |
+| `1`-`9` | Switch to the project's N-th [view](#named-views) (list, board, timeline, calendar) |
 | `enter` | Open / confirm |
 | `esc` / `backspace` | Back |
 | `tab` | Switch panes |
@@ -238,6 +239,7 @@ The letters of the `space` menu are all taken, so send and copy use the symbol `
 | `/` | Open a saved search ([Saved searches](features.md#saved-searches); move in the sidebar or choose "(clear)" to go back) | |
 | `g` | Search Asana too (after entering words with `/`; [Finding tasks the cache lacks](sync.md#finding-tasks-the-cache-lacks)) | |
 | `v` / `z` | Switch the view (list → board → timeline → calendar) / detail full screen | `v` / `z` |
+| `` ` `` | The project's [named views](#named-views) (switch, save what is shown, overwrite, delete; Asana projects only; `shift+@` on a JIS keyboard) | `` ` `` |
 | `\|` | What to group by (section, a single-select custom field, assignee; up to two levels ([Two levels of grouping](#two-levels-of-grouping)); remembered per project; local projects by section only) | `\|` |
 | `-` / `_` / `+` | Collapse or open this section / collapse all (with two levels, the second, then the first) / open all (`=` works for `+` too) | The same |
 | `b` / `<` / `>` | Hide the project list / narrow the detail / widen it | The same |
@@ -331,6 +333,43 @@ With tags set to "all" it is `#urgent&#waiting`. A label wider than a third of t
 
 - While a [saved search](features.md#saved-searches) is shown, a kind you choose in the TUI replaces all of the search's conditions of that kind (choosing one tag replaces the search's tags and its match). The search's other kinds stay. Choosing a saved search clears all the conditions chosen in the TUI.
 - When the filters leave the list empty, it says why ("Narrowed by an assignee" and so on). Tasks of [GitHub Projects](#github-projects) and [local projects](#local-projects) have no assignee or tag, so such a condition shows nothing there, and the empty list says so.
+
+### Named views
+
+For each project you can save, under a name, a set of the mode (`v`), the status filter (`f`), tags (`T`), custom fields (`space F`), assignees (`space %`) and grouping (`|`, up to two levels), and switch to it with one key (Asana projects only; not My Tasks, the inbox, local projects or GitHub Projects). They are kept in `views.toml` in the settings folder, the same file the CLI and MCP use ([Named views of a project](features.md#named-views-of-a-project)). Sort order, search words and collapsed groups are not part of a view.
+
+A project with views shows a line of tabs under the header (a project without views does not, so the list moves by one line).
+
+```
+ New home  [Open]  [Group: Assignee]                            sync 12:03
+ [1 By assignee]  2 Overdue board  3 Urgent calendar                ` views
+```
+
+- **`1`-`9`** switch to the N-th view (in the file's order; from the 10th on, choose it from the list). The mode, status, tags, fields, assignees and grouping all become the view's; the search words go and the cursor goes to the top. The grouping is remembered per project, as when chosen with `|`.
+- The highlighted tab is the current view. Changing what is shown after switching (`f`, `T`, `v`, `|`, ...) adds `*` (the view itself does not change). Pressing the same digit goes back to what was saved. Until you choose one, the first view whose content is what is shown is highlighted.
+- Opening a project puts nothing in (moving in the sidebar does not change the filters).
+- Tab names are cut at 12 characters. When the tabs still do not fit, those around the current one are shown, with `‹` and `›` at the ends. While search words are typed or a saved search is shown, the tabs are not drawn (`1`-`9` still work).
+- When a view's tag was deleted, or a field or person is not found, only that value is left out, and the status line says so ("Left out what view “By assignee” has that is not found (1 tag(s))"). The file is not changed.
+- A digit with no views says "This project has no views"; one past the last view says "There is no view N".
+
+**`` ` ``** opens the list of views (also in the View group of the `space` menu). `views.toml` is read again each time it opens and each time a digit is pressed, so views the CLI or MCP added show at once.
+
+```
+┌ Views: New home ──────────────────────────────────────────┐
+│ > 1 By assignee     List   Assignee › Priority  current   │
+│   2 Overdue board   Board  Overdue                        │
+│   ────────                                                │
+│   + Save what is shown as a new view                      │
+│   ↻ Overwrite “By assignee” with what is shown            │
+│   ✕ Delete a view…                                        │
+└───────────────────────────────────────────────────────────┘
+```
+
+- "Save as a new view" asks for a name and saves what is shown (you are written as `me`). A name is at most 40 characters, without spaces at either end or control characters, and not one the project's views already have. A project has at most 20 views. When it cannot be saved, the reason is shown and the name is asked again.
+- "Overwrite" is offered only when the current view has `*`. It overwrites without asking, and the old content cannot be brought back. Values left out because they were not found (a deleted tag, ...) stay in the view.
+- "Delete" asks which view, then "Delete “By assignee”?". It deletes without switching, so what is shown and the grouping stay.
+- When `views.toml` cannot be read (not TOML, an unknown key, a value against the rules), no tabs are shown and `` ` `` shows the error (the file's path and why). Nothing is saved or deleted. Saving rewrites the file, so comments written by hand are lost.
+- `` ` `` is often tmux's prefix. Then rebind it with `views` in `[keys]`, or open it from the `space` menu. A digit bound to another action in `[keys]` runs that action, and that digit no longer chooses a view.
 
 ### Bulk actions
 

@@ -155,6 +155,24 @@ func (s Views) Save(v readmodel.SavedView, overwrite bool) error {
 	})
 }
 
+// Replace overwrites the saved view of v's project and name with v (the TUI's 上書き,
+// design.md 3.4). Unlike Save with overwrite, a view that is no longer saved (another
+// asagao removed it meanwhile) is ErrViewNotFound, not made again.
+func (s Views) Replace(v readmodel.SavedView) error {
+	v = v.Compact()
+	if err := ValidateView(v); err != nil {
+		return err
+	}
+	return s.update(func(vs []readmodel.SavedView) ([]readmodel.SavedView, error) {
+		i := indexView(vs, v.Project, v.Name)
+		if i < 0 {
+			return nil, &ViewError{Project: v.Project, Name: v.Name, Err: ErrViewNotFound}
+		}
+		vs[i] = v
+		return vs, nil
+	})
+}
+
 // Remove deletes project's view named name. A view that is not saved is ErrViewNotFound
 // (the file is left as it is).
 func (s Views) Remove(project, name string) error {

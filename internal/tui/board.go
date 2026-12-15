@@ -421,6 +421,10 @@ const (
 	pickGitHubFields // the field of GitHub's items to change ($)
 	// narrow.go (pickTag, pickFieldFilter too)
 	pickAssigneeFilter // narrow the list by assignee: toggles
+	// views.go
+	pickView             // the project's named views, and saving, overwriting, deleting one
+	pickDeleteViewTarget // the view to delete
+	pickDeleteView       // confirm deleting it
 )
 
 type pickerItem struct {
@@ -655,6 +659,9 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 			return m, cmd
 		}
 		if cmd, ok := m.handleTimePicker(p, item); ok {
+			return m, cmd
+		}
+		if cmd, ok := m.handleViewPicker(p, item); ok {
 			return m, cmd
 		}
 		switch p.kind {

@@ -156,6 +156,29 @@ func TestViewsSave(t *testing.T) {
 	}
 }
 
+// Replace overwrites a saved view in place; one no longer saved is ErrViewNotFound and the
+// file is not written (the TUI's 上書き does not make again a view another asagao removed).
+func TestViewsReplace(t *testing.T) {
+	m := &memViews{vs: []readmodel.SavedView{{Project: "1", Name: "a"}, {Project: "1", Name: "b"}}}
+	vs := app.Views{File: m}
+	if err := vs.Replace(readmodel.SavedView{Project: "1", Name: "b", Mode: "board", Status: "open"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.vs) != 2 || m.vs[1].Mode != "board" || m.vs[1].Status != "" {
+		t.Fatalf("after replace: %+v", m.vs)
+	}
+	writes := m.writes
+	if err := vs.Replace(readmodel.SavedView{Project: "1", Name: "c"}); !errors.Is(err, app.ErrViewNotFound) {
+		t.Fatalf("replace missing: %v", err)
+	}
+	if err := vs.Replace(readmodel.SavedView{Project: "1", Name: " a"}); err == nil {
+		t.Fatal("a bad name was taken")
+	}
+	if m.writes != writes || len(m.vs) != 2 {
+		t.Fatalf("written: %d -> %d, %+v", writes, m.writes, m.vs)
+	}
+}
+
 // 20 views per project, 500 in the file.
 func TestViewsLimits(t *testing.T) {
 	m := &memViews{}

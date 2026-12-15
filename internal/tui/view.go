@@ -35,6 +35,9 @@ func (m *Model) render() string {
 		return ""
 	}
 	header := m.renderHeader()
+	if tabs := m.renderViewTabs(); tabs != "" { // the project's named views (views.go)
+		header += "\n" + tabs
+	}
 	footer := m.renderFooter()
 	bodyH := m.bodyHeightWith(footer)
 	var body string
@@ -113,14 +116,15 @@ func (m *Model) bodyHeight() int { return m.bodyHeightWith(m.renderFooter()) }
 
 // bodyHeightWith is bodyHeight with the footer already drawn.
 func (m *Model) bodyHeightWith(footer string) int {
-	return max(3, m.height-1-lipgloss.Height(footer)) // the footer is one line, but for the append prompt
+	// the header is one line (two with the views' tabs), the footer one but for the append prompt
+	return max(3, m.height-m.headerHeight()-lipgloss.Height(footer))
 }
 
 // sidebarRows is the number of lines inside the sidebar's pane (less its border and title).
 func (m *Model) sidebarRows() int { return max(1, m.bodyHeight()-3) }
 
 func (m *Model) listHeight() int {
-	h := m.height - 2 - 3 // header, footer, borders, title
+	h := m.height - m.headerHeight() - 1 - 3 // header (and tabs), footer, borders, title
 	if m.timelineActive() && !m.zoom {
 		h -= 2 // the timeline's month and day rows
 	}
@@ -443,7 +447,7 @@ func (m *Model) renderHelp(w, h int) string {
 
 // helpBodyHeight is the height of the body the help is drawn in (render's bodyH: the
 // footer is one line while the help is shown).
-func (m *Model) helpBodyHeight() int { return max(3, m.height-2) }
+func (m *Model) helpBodyHeight() int { return max(3, m.height-m.headerHeight()-1) }
 
 // currentHelpPage returns the lines of the help page shown in a pane w×h, its number and
 // the count of pages.

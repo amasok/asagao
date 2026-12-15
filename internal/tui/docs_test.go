@@ -64,8 +64,9 @@ func TestSpaceMenuCheckCatches(t *testing.T) {
 	}
 }
 
-// menuKeyCell is a key in the first column of a row: `x` (the help's "^ (caret)" too).
-var menuKeyCell = regexp.MustCompile("`([^`]+)`")
+// menuKeyCell is a key in the first column of a row: `x` (the help's "^ (caret)" too), or
+// a backquote as Markdown writes it in code (two backquotes and a space around it).
+var menuKeyCell = regexp.MustCompile("`` (`) ``|`([^`]+)`")
 
 // spaceMenuProblems compares the section head of doc (a document in l) with actions().
 func spaceMenuProblems(doc, head string, l i18n.Lang) []string {
@@ -101,7 +102,7 @@ func spaceMenuProblems(doc, head string, l i18n.Lang) []string {
 				continue
 			}
 			for _, m := range menuKeyCell.FindAllStringSubmatch(cells[1], -1) {
-				got[strings.ReplaceAll(m[1], "\x00", "|")] = true
+				got[strings.ReplaceAll(m[1]+m[2], "\x00", "|")] = true
 			}
 		}
 		for _, k := range want[g] {

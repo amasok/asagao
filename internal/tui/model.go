@@ -61,6 +61,8 @@ type Deps struct {
 	AuthScopes []string
 	// Searches is searches.toml, the saved searches (searches.go; nil: none).
 	Searches SearchFile
+	// Views is views.toml, the projects' named views (views.go, Issue #242; nil: none).
+	Views ViewFile
 	// DeskPoll is how often the local-only data's revision is read, to notice what other
 	// processes change on it (DeskPollInterval; 0: never, as in tests).
 	DeskPoll time.Duration
@@ -241,6 +243,7 @@ type Model struct {
 	// the panes: the task list (shown as a list, a board, a timeline or a calendar) and
 	// the detail
 	list   listState     // list.go
+	vw     viewsState    // the project's named views (views.go)
 	mode   viewMode      // viewmode.go
 	board  boardState    // board.go
 	cal    calendarState // calendar.go
@@ -485,7 +488,7 @@ func (m *Model) loadScopes() tea.Cmd {
 }
 
 func (m *Model) loadTasks() tea.Cmd {
-	return tea.Batch(m.loadList(), m.loadCalendar())
+	return tea.Batch(m.loadList(), m.loadCalendar(), m.loadViewsIfMoved())
 }
 
 func (m *Model) loadList() tea.Cmd {
@@ -707,6 +710,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	if cmd, ok := m.updateSearches(msg); ok {
+		return m, cmd
+	}
+	if cmd, ok := m.updateViews(msg); ok {
 		return m, cmd
 	}
 	if cmd, ok := m.updateDesk(msg); ok {
@@ -1099,6 +1105,15 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if cmd, ok := m.runShortcut(key); ok {
 		return m, cmd
+	}
+
+	// 1〜9: the project's named views (views.go), where a list of tasks is shown; a digit
+	// [keys] binds to an action is that action's (runShortcut, above)
+	if len(key) == 1 && '1' <= key[0] && key[0] <= '9' {
+		switch m.keyContext() {
+		case ctxList, ctxBoard, ctxCalendar:
+			return m, m.viewDigit(int(key[0] - '0'))
+		}
 	}
 
 	// movement, by context

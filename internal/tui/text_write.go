@@ -77,6 +77,7 @@ var promptTexts = map[promptKind][2]*i18n.Text{
 	promptAnchorSubtask:    {&tPromptLocalSubtask, &tPromptLocalSubHint},
 	promptAnchorComment:    {&tPromptLocalNote, &tPromptLocalNoteHint},
 	promptAsk:              {&tPromptAsk, nil},
+	promptViewName:         {&tPromptViewName, &tPromptViewNameHint},
 }
 
 // The task prompt (write.go) and what is said after writing.
