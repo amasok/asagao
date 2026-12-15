@@ -54,10 +54,10 @@ func TestEmptyListSaysWhyAndWhatToPress(t *testing.T) {
 				h.m.search.query = "zzz"
 			}
 			if c.st.tag {
-				h.m.list.tagFilter = "tag1"
+				h.m.list.tagFilters = []namedGID{{gid: "tag1", name: "tag1"}}
 			}
 			if c.st.field {
-				h.m.list.fieldFilter = fieldFilter{field: "f1", fieldName: "優先度", value: "高"}
+				h.m.list.fieldFilters = []fieldFilter{{field: "f1", fieldName: "優先度", value: "高"}}
 			}
 			if c.st.saved {
 				h.m.list.saved = &readmodel.SavedSearch{Name: "s"}

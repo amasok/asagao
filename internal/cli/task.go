@@ -32,18 +32,28 @@ func (a *app) taskCmd() *cobra.Command {
 }
 
 type listFlags struct {
-	assignee, project, section, tag, dueBefore, dueAfter string
-	field                                                string
-	completed, all, overdue                              bool
-	limit, modifiedWithin                                int
+	project, section, dueBefore, dueAfter string
+	// each may be repeated (Issue #240): tags and assignees any of them, a field's values
+	// any of them, different fields all; tagMatch "all" wants all of the tags
+	assignees, tags, fields []string
+	tagMatch                string
+	completed, all, overdue bool
+	limit, modifiedWithin   int
+	// namesLater: the tag and the field are checked after a search in Asana (#237)
+	namesLater bool
 }
 
 func (f *listFlags) register(cmd *cobra.Command, defaultAssignee string) {
-	cmd.Flags().StringVar(&f.assignee, "assignee", defaultAssignee, `Assignee: "me", "any" (everyone), or a user's gid`)
+	var def []string // (only shown in the help: spec reads --assignee only when given)
+	if defaultAssignee != "" {
+		def = []string{defaultAssignee}
+	}
+	cmd.Flags().StringArrayVar(&f.assignees, "assignee", def, `Assignee: "me", "any" (everyone), or a user's gid or name; repeat for any of several people`)
 	cmd.Flags().StringVar(&f.project, "project", "", "Project (gid or name; part of the name is enough)")
 	cmd.Flags().StringVar(&f.section, "section", "", "Section (gid or name; with --project)")
-	cmd.Flags().StringVar(&f.tag, "tag", "", "Tag (name or gid)")
-	cmd.Flags().StringVar(&f.field, "field", "", `Custom field value: "Priority=High" ("Priority" alone: tasks with any value)`)
+	cmd.Flags().StringArrayVar(&f.tags, "tag", nil, "Tag (name or gid); repeat for more (any of them, or all with --tag-match all)")
+	cmd.Flags().StringVar(&f.tagMatch, "tag-match", "", `With several --tag: "any" (the default: a task with one of them) or "all" (with all of them)`)
+	cmd.Flags().StringArrayVar(&f.fields, "field", nil, `Custom field value: "Priority=High" ("Priority" alone: tasks with any value); repeat for more: values of one field are any of, different fields all apply`)
 	cmd.Flags().StringVar(&f.dueBefore, "due-before", "", "Due on or before this date (YYYY-MM-DD / today / tomorrow / +Nd)")
 	cmd.Flags().StringVar(&f.dueAfter, "due-after", "", "Due on or after this date (YYYY-MM-DD / today / tomorrow / +Nd)")
 	cmd.Flags().BoolVar(&f.overdue, "overdue", false, "Overdue incomplete tasks")
@@ -59,15 +69,12 @@ func (f *listFlags) register(cmd *cobra.Command, defaultAssignee string) {
 func (f *listFlags) spec(cmd *cobra.Command, defaultAssignee string, defaultCompleted *bool) readmodel.FilterSpec {
 	sp := readmodel.FilterSpec{
 		DefaultAssignee: defaultAssignee, DefaultCompleted: defaultCompleted,
-		Project: f.project, Section: f.section, Tag: f.tag, Field: f.field,
+		Project: f.project, Section: f.section, Tags: f.tags, TagMatch: f.tagMatch, Fields: f.fields,
 		DueBefore: f.dueBefore, DueAfter: f.dueAfter, Overdue: f.overdue,
-		ModifiedWithinDays: f.modifiedWithin, Limit: f.limit,
+		ModifiedWithinDays: f.modifiedWithin, Limit: f.limit, NamesLater: f.namesLater,
 	}
 	if cmd.Flags().Changed("assignee") {
-		sp.Assignee = f.assignee
-		if sp.Assignee == "" {
-			sp.Assignee = "any"
-		}
+		sp.Assignees = assigneesGiven(f.assignees)
 	}
 	switch {
 	case f.all:
@@ -76,6 +83,21 @@ func (f *listFlags) spec(cmd *cobra.Command, defaultAssignee string, defaultComp
 		sp.Completion = "completed"
 	}
 	return sp
+}
+
+// assigneesGiven are the --assignee values given: as they are (BuildFilter checks their
+// size and drops the empty ones), or "any" (everyone) when none is given or every one is
+// empty, as `--assignee ""` has always been.
+func assigneesGiven(as []string) []string {
+	if len(as) > readmodel.MaxFilterInput {
+		return as // (refused as too many, like any long list)
+	}
+	for _, a := range as {
+		if a != "" {
+			return as
+		}
+	}
+	return []string{"any"}
 }
 
 // whereFlag reads --where (def when it is not given).
@@ -120,6 +142,12 @@ func (f *listFlags) filter(ctx context.Context, st *Local, cmd *cobra.Command, w
 	var fe *readmodel.FilterError
 	if errors.As(err, &fe) {
 		flag := "--" + strings.ReplaceAll(fe.Field, "_", "-")
+		switch fe.Field {
+		case "modified_within_days":
+			flag = "--modified-within"
+		case "completion": // --completed and --all
+			flag = "--completed"
+		}
 		if errors.Is(fe.Err, readmodel.ErrSectionWithoutProject) {
 			return tf, i18n.Errorf(tSectionNeedsProject)
 		}
@@ -133,6 +161,7 @@ func (a *app) taskListCmd() *cobra.Command {
 	var offline bool
 	var groupBy, whereArg, typeArg, output string
 	var subtasks bool
+	var viewName string
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List tasks (from the local store; by default your incomplete tasks; with .asana.json, that project's incomplete tasks)",
@@ -140,8 +169,8 @@ func (a *app) taskListCmd() *cobra.Command {
 			"--where chooses Asana tasks (asana, the default), local-only tasks (local), Items of GitHub Projects (github) or all of them (all).\n" +
 			"Local-only tasks have no assignee, so local and all do not apply the default assignee (you); with --assignee they are not listed.\n" +
 			"GitHub Items do not get the default assignee either (only --assignee me narrows them to the Items assigned to you).\n" +
-			"The filters that work on GitHub Items are completion, due date (only in Projects with a date field), --assignee me and modified date.\n" +
-			"With other filters (--tag, --section, --field, --assignee of someone else) GitHub Items are left out, and stderr says so.\n" +
+			"The filters that work on GitHub Items are completion, due date (only in Projects with a date field), --assignee me (also with others: then your Items) and modified date.\n" +
+			"With other filters (--tag, --section, --field, --assignee without you) GitHub Items are left out, and stderr says so.\n" +
 			"In text, a local task's line starts with ⌂, and a GitHub Item's place has ◇. With --json, local tasks have local_only, changed_by and changed_at,\n" +
 			"and GitHub Items have a github key.\n\n" +
 			"--type narrows by type (milestone, approval, task). --include-subtasks lists, right after each task,\n" +
@@ -154,6 +183,7 @@ func (a *app) taskListCmd() *cobra.Command {
   asagao task list --project Home --json
   asagao task list --project Home --type milestone --include-subtasks
   asagao task list --project Home --group-by Status
+  asagao task list --project Home --group-by assignee,Status
   asagao task list --where local --json
   asagao task list --where github --project amasok/1 --group-by Status`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -164,6 +194,11 @@ func (a *app) taskListCmd() *cobra.Command {
 			subtype, err := readmodel.ParseTaskType(typeArg)
 			if err != nil {
 				return i18n.Errorf(tTypeWhich)
+			}
+			if viewName != "" {
+				if err := checkViewFlags(cmd, subtasks, where); err != nil {
+					return err
+				}
 			}
 			if subtasks && groupBy != "" {
 				return i18n.Errorf(tSubtasksGroupBy)
@@ -180,7 +215,7 @@ func (a *app) taskListCmd() *cobra.Command {
 				return err
 			}
 			defer st.Close()
-			if !cmd.Flags().Changed("project") && where.Has(idgid.PlaceAsana) { // .asana.json names an Asana project
+			if viewName == "" && !cmd.Flags().Changed("project") && where.Has(idgid.PlaceAsana) { // .asana.json names an Asana project
 				c, err := a.repoContext()
 				if err != nil {
 					return err
@@ -190,10 +225,16 @@ func (a *app) taskListCmd() *cobra.Command {
 					noteContext(cmd, a.lang, c, tCtxList)
 				}
 			}
-			open := false
-			list, err := f.filter(ctx, st, cmd, where, "me", &open, time.Now())
-			if err != nil {
-				return err
+			var list usecase.TaskList
+			if viewName != "" { // the view's conditions and grouping (Issue #242)
+				if list, groupBy, err = a.viewList(cmd, st, f, viewName); err != nil {
+					return err
+				}
+			} else {
+				open := false
+				if list, err = f.filter(ctx, st, cmd, where, "me", &open, time.Now()); err != nil {
+					return err
+				}
 			}
 			rd, err := a.redactor(ctx, st)
 			if err != nil {
@@ -229,7 +270,7 @@ func (a *app) taskListCmd() *cobra.Command {
 				printTaskTree(cmd.OutOrStdout(), a.lang, res.Tasks)
 				return nil
 			}
-			var grouping usecase.Grouping
+			var grouping usecase.Groupings
 			if groupBy != "" {
 				if tf.ProjectGID == "" {
 					return i18n.Errorf(tGroupByProject)
@@ -237,10 +278,13 @@ func (a *app) taskListCmd() *cobra.Command {
 				if !usecase.Can(tf.ProjectGID, capability.OpGroupBy) {
 					return i18n.Errorf(tGroupByPlace)
 				}
-				if grouping, err = st.App.Query().GroupBy(ctx, tf.ProjectGID, groupBy); err != nil {
+				if grouping, err = st.App.Query().Groupings(ctx, tf.ProjectGID, groupBy); err != nil {
+					if viewName != "" { // the view's group_by, not a flag given
+						return fmt.Errorf("--view %q: group_by: %w", viewName, err)
+					}
 					return fmt.Errorf("--group-by: %w", err)
 				}
-				if rd != nil && grouping.Kind == usecase.GroupByAssignee {
+				if rd != nil && grouping.Has(usecase.GroupByAssignee) { // either level
 					return i18n.Errorf(tRedactGroupBy)
 				}
 			}
@@ -269,8 +313,8 @@ func (a *app) taskListCmd() *cobra.Command {
 					return err
 				}
 				if a.json || output != "" {
-					for i := range groups {
-						rd.Tasks(groups[i].Tasks)
+					for _, g := range groups { // the second level's tasks too (#241)
+						g.EachTasks(rd.Tasks)
 					}
 					return a.writeJSON(cmd, output, groups, len(tasks))
 				}
@@ -290,13 +334,58 @@ func (a *app) taskListCmd() *cobra.Command {
 	}
 	f.register(cmd, "me")
 	cmd.Flags().StringVar(&whereArg, "where", usecase.ListWhere.String(), whereHelp)
-	cmd.Flags().StringVar(&groupBy, "group-by", "", `Group the project's tasks: "section", "assignee", or a single-select custom field (name or gid; with --project). In a GitHub Project, a single-select or Iteration field`)
+	cmd.Flags().StringVar(&groupBy, "group-by", "", `Group the project's tasks: "section", "assignee", or a single-select custom field (name or gid; with --project); two joined by "," group in two levels (assignee,Status). In a GitHub Project, a single-select or Iteration field (one level only)`)
 	cmd.Flags().BoolVar(&offline, "offline", false, "Do not ask Asana (not even for a project whose tasks have not been fetched yet)")
 	cmd.Flags().StringVar(&typeArg, "type", "", "Narrow by type: milestone, approval or task (an ordinary task)")
 	cmd.Flags().BoolVar(&subtasks, "include-subtasks", false, "List each task's subtasks (all the way down) right after it (Asana tasks only)")
 	cmd.Flags().StringVarP(&output, "output", "o", "", "Write the same JSON as --json to this file (created 0600 and replaced whole; - for stdout)")
+	cmd.Flags().StringVar(&viewName, "view", "", "List as the project's saved view of this name does (asagao views; with --project, not with the filter flags): its status, conditions and grouping")
 	a.registerRedact(cmd)
 	return cmd
+}
+
+// viewFilterFlags are the flags of task list that say what a view says (Issue #242): with
+// --view they are an error, so that which wins is never a question.
+var viewFilterFlags = []string{"tag", "field", "assignee", "tag-match", "completed", "all", "overdue",
+	"due-before", "due-after", "section", "group-by", "modified-within"}
+
+// checkViewFlags refuses what does not go with --view: the filter flags,
+// --include-subtasks, a --where other than asana, and no --project.
+func checkViewFlags(cmd *cobra.Command, subtasks bool, where usecase.Where) error {
+	var with []string
+	for _, name := range viewFilterFlags {
+		if cmd.Flags().Changed(name) {
+			with = append(with, "--"+name)
+		}
+	}
+	switch {
+	case len(with) > 0:
+		return i18n.Errorf(tViewWithFilters, strings.Join(with, ", "))
+	case subtasks:
+		return i18n.Errorf(tViewSubtasks)
+	case where != usecase.WhereAsana:
+		return i18n.Errorf(tViewWhere)
+	case !cmd.Flags().Changed("project"):
+		return i18n.Errorf(tViewNeedProject)
+	}
+	return nil
+}
+
+// viewList is the list of the project's view named name: its filter (with --limit) and its
+// grouping as --group-by takes it ("" for a flat list).
+func (a *app) viewList(cmd *cobra.Command, st *Local, f listFlags, name string) (usecase.TaskList, string, error) {
+	ctx := cmd.Context()
+	now := time.Now()
+	spec, groupBy, err := st.App.Query().ViewSpec(ctx, a.views(), f.project, name, now)
+	if err != nil {
+		return usecase.TaskList{}, "", err
+	}
+	spec.Limit = f.limit
+	list, err := st.App.Query().BuildFilterWhere(ctx, spec, usecase.WhereAsana, now)
+	if err != nil {
+		return list, "", fmt.Errorf("--view %q: %w", name, err)
+	}
+	return list, groupBy, nil
 }
 
 func (a *app) searchCmd() *cobra.Command {
@@ -327,9 +416,22 @@ func (a *app) searchCmd() *cobra.Command {
 				return err
 			}
 			defer st.Close()
-			// search finds completed tasks too unless told otherwise
-			list, err := f.filter(ctx, st, cmd, where, "any", nil, time.Now())
+			// search finds completed tasks too unless told otherwise. With --remote, a tag
+			// or field the cache lacks may come with the tasks Asana finds: it is checked
+			// after the search, when nothing was found (#237)
+			now := time.Now()
+			f.namesLater = remote && where.Has(idgid.PlaceAsana)
+			list, err := f.filter(ctx, st, cmd, where, "any", nil, now)
 			if err != nil {
+				return err
+			}
+			checkNames := func() error {
+				if !f.namesLater {
+					return nil
+				}
+				g := f
+				g.namesLater = false
+				_, err := g.filter(ctx, st, cmd, where, "any", nil, now)
 				return err
 			}
 			list.Filter.Query = strings.Join(args, " ")
@@ -339,7 +441,10 @@ func (a *app) searchCmd() *cobra.Command {
 				a.openProject(cmd, st, tf.ProjectGID, offline)
 			}
 			if remote && !local && where.Has(idgid.PlaceAsana) { // --remote searches Asana only
-				return a.searchRemote(cmd, st, list)
+				return a.searchRemote(cmd, st, list, checkNames)
+			}
+			if err := checkNames(); err != nil {
+				return err
 			}
 			res, err := st.App.Query().ListTasksNoted(ctx, list)
 			if err != nil {
@@ -375,7 +480,7 @@ func (a *app) searchCmd() *cobra.Command {
 // the same shape as without --remote.
 //
 // With where all, the local-only tasks that match come after Asana's.
-func (a *app) searchRemote(cmd *cobra.Command, st *Local, list usecase.TaskList) error {
+func (a *app) searchRemote(cmd *cobra.Command, st *Local, list usecase.TaskList, checkNames func() error) error {
 	ctx := cmd.Context()
 	tf := list.Filter
 	var find usecase.TaskFinder
@@ -398,6 +503,11 @@ func (a *app) searchRemote(cmd *cobra.Command, st *Local, list usecase.TaskList)
 		out.Tasks = append(out.Tasks, res.Tasks...)
 		if tf.Limit > 0 && len(out.Tasks) > tf.Limit {
 			out.Tasks = out.Tasks[:tf.Limit]
+		}
+	}
+	if len(out.Tasks) == 0 {
+		if err := checkNames(); err != nil { // the cache, with what Asana found, lacks it still
+			return err
 		}
 	}
 	errw := cmd.ErrOrStderr()
@@ -682,7 +792,8 @@ func treeDepths(tasks []readmodel.TaskSummary) []int {
 }
 
 // printGroupedTasks prints task list --group-by: a heading per group (its name and count)
-// over its tasks, and the count of all of them.
+// over its tasks, and the count of all of them. With two levels (#241, design 5.2), a group
+// of the second is a heading indented by 2 over its tasks indented by 4.
 func printGroupedTasks(w io.Writer, l i18n.Lang, groups []usecase.GroupedTasks, total int) {
 	if total == 0 && len(groups) == 0 {
 		fmt.Fprintln(w, tNoTasks.In(l))
@@ -693,6 +804,16 @@ func printGroupedTasks(w io.Writer, l i18n.Lang, groups []usecase.GroupedTasks, 
 			fmt.Fprintln(w)
 		}
 		fmt.Fprintf(w, "■ %s (%d)\n", g.Name, g.Count)
+		if g.Groups != nil {
+			if len(g.Groups) == 0 {
+				fmt.Fprintln(w, "  "+tGroupEmpty.In(l))
+			}
+			for _, c := range g.Groups {
+				fmt.Fprintf(w, "  ■ %s (%d)\n", c.Name, c.Count)
+				printTableIndented(w, "    ", taskRows(l, c.Tasks))
+			}
+			continue
+		}
 		if len(g.Tasks) == 0 {
 			fmt.Fprintln(w, "  "+tGroupEmpty.In(l))
 			continue
@@ -896,7 +1017,10 @@ func printTaskDetail(w io.Writer, l i18n.Lang, d *readmodel.TaskDetail) {
 
 // printTable aligns columns by display width (full-width characters count as 2),
 // which text/tabwriter does not do.
-func printTable(w io.Writer, rows [][]string) {
+func printTable(w io.Writer, rows [][]string) { printTableIndented(w, "", rows) }
+
+// printTableIndented is printTable with each line after prefix.
+func printTableIndented(w io.Writer, prefix string, rows [][]string) {
 	var widths []int
 	for _, r := range rows {
 		for i, c := range r {
@@ -908,6 +1032,7 @@ func printTable(w io.Writer, rows [][]string) {
 	}
 	for _, r := range rows {
 		var b strings.Builder
+		b.WriteString(prefix)
 		for i, c := range r {
 			if i == len(r)-1 {
 				b.WriteString(c)

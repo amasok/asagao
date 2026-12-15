@@ -269,10 +269,9 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 	case "k", "up":
 		m.apv.cursor = clamp(m.apv.cursor-1, 0, max(0, len(m.apv.items)-1))
 		m.showApprovalCursor()
-	case "ctrl+d", "pgdown":
-		m.outboxView.top += max(1, m.outboxHeight()/2)
-	case "ctrl+u", "pgup":
-		m.outboxView.top = max(0, m.outboxView.top-max(1, m.outboxHeight()/2))
+	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "pgdown", "pgup":
+		d, _ := pageDelta(key, m.outboxHeight()/2, m.outboxHeight())
+		m.outboxView.top = max(0, m.outboxView.top+d)
 	case "space":
 		if m.apv.cursor >= len(m.apv.items) {
 			return m, nil
@@ -381,10 +380,11 @@ func (m *Model) handleApprovalScreenKey(v *approvalView, key string) tea.Cmd {
 		v.top++
 	case "k", "up":
 		v.top = max(0, v.top-1)
-	case "ctrl+d", "pgdown", "space":
+	case "space":
 		v.top += page
-	case "ctrl+u", "pgup":
-		v.top = max(0, v.top-page)
+	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "pgdown", "pgup":
+		d, _ := pageDelta(key, page, m.approvalBodyHeight())
+		v.top = max(0, v.top+d)
 	case "a":
 		if v.loading || v.approving || v.err != nil || v.sent {
 			return nil // (once: a second a while it is approved sends nothing more)

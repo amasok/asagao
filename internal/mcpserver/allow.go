@@ -39,6 +39,7 @@ var writeTools = map[string]bool{
 	"send_to_asana": true, "copy_to_local": true, "delete_local_project": true,
 	"add_local_comment": true, "send_comment_to_asana": true, "send_to_github": true,
 	"link_pull_request": true, "unlink_pull_request": true, "mark_notifications": true,
+	"save_view": true, "delete_view": true, // views.toml (Issue #242)
 }
 
 // updateTaskAlways are the arguments of update_task any allowance of it brings: they
@@ -206,6 +207,7 @@ var readTools = map[string]bool{
 	"list_inbox": true, "list_goals": true, "get_goal": true, "list_portfolios": true, "get_portfolio": true,
 	"list_saved_searches": true, "run_saved_search": true, "get_context": true, "list_time_entries": true,
 	"list_task_templates": true, "list_project_templates": true, "list_approvals": true, "get_approval": true,
+	"list_views": true,
 }
 
 // AllowsTool reports whether a allows a call of the write tool name at all (update_task:

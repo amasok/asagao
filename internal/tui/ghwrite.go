@@ -337,10 +337,10 @@ func (m *Model) handleGitHubPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 
 // --- the change ---
 
-// moveGitHubCard is H / L (or m) moving item t to group g of the field the items are
-// grouped by: its value becomes g's (未設定 clears it).
-func (m *Model) moveGitHubCard(t readmodel.TaskSummary, g taskGroup) tea.Cmd {
-	gr := m.list.grouping
+// moveGitHubCard is H / L (or m) moving item t to group g of axis, the field the items
+// are grouped by: its value becomes g's (未設定 clears it).
+func (m *Model) moveGitHubCard(t readmodel.TaskSummary, axis grouping, g taskGroup) tea.Cmd {
+	gr := axis
 	if gr.Kind != app.GroupByGitHubField || !m.githubWritable() {
 		m.status = tGitHubReadOnly.In(m.lang)
 		return nil

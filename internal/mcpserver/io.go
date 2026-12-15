@@ -18,12 +18,17 @@ type TaskFilterInput struct {
 	DueBefore  string `json:"due_before,omitempty" jsonschema:"due on or before this date (YYYY-MM-DD, today, tomorrow, +7d)"`
 	DueAfter   string `json:"due_after,omitempty" jsonschema:"due on or after this date"`
 	Overdue    bool   `json:"overdue,omitempty" jsonschema:"only incomplete tasks whose due date has passed"`
-	Tag        string `json:"tag,omitempty" jsonschema:"tag name or gid"`
-	Field      string `json:"field,omitempty" jsonschema:"custom field filter: \"name=value\" (option name or value text), or \"name\" for any value"`
-	Limit      int    `json:"limit,omitempty" jsonschema:"maximum number of tasks (default 100, at most 500)"`
+	Tag        string `json:"tag,omitempty" jsonschema:"tag name or gid (with tags: one more of them, first)"`
+	Field      string `json:"field,omitempty" jsonschema:"custom field filter: \"name=value\" (option name or value text), or \"name\" for any value (with fields: one more of them, first)"`
+	// The lists (Issue #240): each joins its single key, which comes first.
+	Assignees []string `json:"assignees,omitempty" jsonschema:"several assignees (each \"me\", a user gid or name): tasks of any of them; with assignee, it comes first. \"any\" cannot be with others. Neither assignee nor assignees: the default assignee"`
+	Tags      []string `json:"tags,omitempty" jsonschema:"several tags (names or gids): tasks with any of them, or all of them with tag_match \"all\"; with tag, it comes first"`
+	TagMatch  string   `json:"tag_match,omitempty" jsonschema:"with several tags: \"any\" (default: a task with one of them) or \"all\" (with all of them)"`
+	Fields    []string `json:"fields,omitempty" jsonschema:"several custom field filters (each as field): the values of one field are ORed (\"Priority=High\", \"Priority=Medium\": either), different fields ANDed; a field named by gid and by name counts as two fields; with field, it comes first"`
+	Limit     int      `json:"limit,omitempty" jsonschema:"maximum number of tasks (default 100, at most 500)"`
 	// recent updates (an inbox substitute)
 	// Redact names people by their role (#169).
-	Redact             bool `json:"redact,omitempty" jsonschema:"name the people in the result by their role (\"自分\" (me) for me; \"担当者\" (assignee), \"フォロワー\" (follower), \"書いた人\" (writer), \"作成者\" (creator), \"レビュアー\" (reviewer) for others) and drop their gids, for sharing the output; descriptions, comments' text (but for the writer's name at the start of a comment copied to this computer) and task names are kept as they are. list_tasks: not with group_by assignee"`
+	Redact             bool `json:"redact,omitempty" jsonschema:"name the people in the result by their role (\"自分\" (me) for me; \"担当者\" (assignee), \"フォロワー\" (follower), \"書いた人\" (writer), \"作成者\" (creator), \"レビュアー\" (reviewer) for others) and drop their gids, for sharing the output; descriptions, comments' text (but for the writer's name at the start of a comment copied to this computer) and task names are kept as they are. list_tasks: not with group_by assignee (at either level)"`
 	ModifiedWithinDays int  `json:"modified_within_days,omitempty" jsonschema:"only tasks modified in the last N days, newest first (what changed recently)"`
 }
 
@@ -32,11 +37,13 @@ type TaskFilterInput struct {
 type ListTasksInput struct {
 	TaskFilterInput
 	Where   string `json:"where,omitempty" jsonschema:"\"asana\" (default: Asana's tasks), \"local\" (the local-only tasks; no default assignee), \"github\" (the items of the synced GitHub Projects; no default assignee) or \"all\" (every one)"`
-	GroupBy string `json:"group_by,omitempty" jsonschema:"group a project's tasks (requires project): \"section\", \"assignee\", or a single-choice custom field of the project (name or gid); for a GitHub Project, one of its single-select or iteration fields. Without limit, up to 500 tasks are grouped. The groups are in Asana's order (sections, the field's options; assignees by name), tasks with no value last (\"Not set\" / \"Unassigned\", named in the display language); tasks are then in groups, not in tasks"`
+	GroupBy string `json:"group_by,omitempty" jsonschema:"group a project's tasks (requires project): \"section\", \"assignee\", or a single-choice custom field of the project (name or gid); two of them joined by \",\" (\"assignee,Priority\") group in two levels, each group of the first having groups (of the second, those with tasks) instead of tasks; for a GitHub Project, one of its single-select or iteration fields (one level only). Without limit, up to 500 tasks are grouped. The groups are in Asana's order (sections, the field's options; assignees by name), tasks with no value last (\"Not set\" / \"Unassigned\", named in the display language); tasks are then in groups, not in tasks"`
 	// #166
 	Type            string `json:"type,omitempty" jsonschema:"only tasks of this kind: \"milestone\", \"approval\" or \"task\" (a plain task)"`
 	Out             string `json:"out,omitempty" jsonschema:"write the result to this file name (letters, digits, . _ -, ending in .json) in the folder asagao mcp --out-dir named, and return only count and path; limit is then up to 5000, and 5000 when left out"`
 	IncludeSubtasks bool   `json:"include_subtasks,omitempty" jsonschema:"also list, right after each task, the subtasks under it (and theirs, depth first, in Asana's order), as rows of the same shape with custom_fields, memberships and ancestors. The other filters choose the tasks only; completion applies to the subtasks too. limit counts the subtasks. Asana's tasks only (not with where local/github/all, nor group_by)"`
+	// Issue #242
+	View string `json:"view,omitempty" jsonschema:"the name of a saved view of project (list_views; requires project): its status, tags, fields, assignees and group_by (none: a flat list). Not with those filters, include_subtasks, or a where other than asana"`
 }
 
 type SearchInput struct {

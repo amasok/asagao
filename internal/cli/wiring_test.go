@@ -19,6 +19,7 @@ func testWiring() Wiring {
 		CheckGitHub:       wire.CheckGitHubToken,
 		GHToken:           wire.GHToken,
 		Searches:          config.SearchFile{},
+		Views:             config.ViewFile{},
 		Actor:             wire.CLIActor,
 		LoginHelp:         wire.LoginHelp,
 		Asker:             wire.Asker,

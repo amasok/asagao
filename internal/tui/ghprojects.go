@@ -206,7 +206,7 @@ func (m *Model) githubPaneTitle() string {
 	if githubUnfetched(s) {
 		return t
 	}
-	if g := m.list.grouping; g.Kind == app.GroupByGitHubField {
+	if g := m.list.grouping.First(); g.Kind == app.GroupByGitHubField {
 		return t + " · " + tGitHubGroupedBy.F(m.lang, oneline.String(g.Field.Name))
 	}
 	return t + " · " + tGitHubNoGrouping.In(m.lang)
@@ -420,7 +420,7 @@ func (m *Model) githubHides(a action, hasMarked bool) bool {
 				return false
 			}
 		case "move": // the value of the field the items are grouped by (ghwrite.go)
-			if in && m.list.grouping.Kind == app.GroupByGitHubField && m.githubWritable() {
+			if in && m.list.grouping.First().Kind == app.GroupByGitHubField && m.githubWritable() {
 				return false
 			}
 		case "add_task": // (to the project chosen)
@@ -484,7 +484,7 @@ func (m *Model) githubFooterHints() ([][2]string, bool) {
 	}
 	l := m.lang
 	open := [2]string{m.actionKey("browser"), tFootBrowser.In(l)}
-	grouped := m.list.grouping.Kind == app.GroupByGitHubField && m.githubWritable() // H/L and m change the field
+	grouped := m.list.grouping.First().Kind == app.GroupByGitHubField && m.githubWritable() // H/L and m change the field
 	switch m.keyContext() {
 	case ctxDetail:
 		if d := m.detail.task; d != nil && d.GitHub != nil {

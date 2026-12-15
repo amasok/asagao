@@ -22,6 +22,9 @@ func TestSearchFileRoundTrip(t *testing.T) {
 		{Name: "今週", DueBefore: "+7d"},
 		{Name: "請求", Query: "請求書", Assignee: "me", Project: "新居", Section: "Done", Tag: "t", Field: "優先度=高",
 			DueAfter: "today", Completion: "open", Overdue: true, ModifiedWithinDays: 3, Limit: 20},
+		// the lists (Issue #240)
+		{Name: "急ぎの高・中", Tags: []string{"急ぎ", "確認待ち"}, TagMatch: "all", Fields: []string{"優先度=高", "優先度=中"},
+			Assignees: []string{"me", "田中"}},
 	}
 	if err := f.SaveSearches(want); err != nil {
 		t.Fatal(err)
@@ -66,12 +69,32 @@ func TestSearchFileRoundTrip(t *testing.T) {
 	}
 }
 
+// A file written by hand with the single and the list keys reads as written (Issue #240).
+func TestSearchFileReadsLists(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "searches.toml")
+	body := "[[search]]\nname = '急ぎ'\ntag = '急ぎ'\ntags = ['確認待ち']\ntag_match = 'all'\n" +
+		"field = '優先度=高'\nfields = ['優先度=中']\nassignee = 'me'\nassignees = ['田中']\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ss, err := SearchFile{Path: path}.LoadSearches()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []readmodel.SavedSearch{{Name: "急ぎ", Tag: "急ぎ", Tags: []string{"確認待ち"}, TagMatch: "all",
+		Field: "優先度=高", Fields: []string{"優先度=中"}, Assignee: "me", Assignees: []string{"田中"}}}
+	if !reflect.DeepEqual(ss, want) {
+		t.Fatalf("got %+v\nwant %+v", ss, want)
+	}
+}
+
 func TestSearchFileRejectsBrokenAndUnknown(t *testing.T) {
 	for name, body := range map[string]string{
 		"not toml":           "[[search]\nname = 'x'\n",
 		"unknown top key":    "foo = 1\n[[search]]\nname = 'x'\n",
 		"unknown search key": "[[search]]\nname = 'x'\ndue = 'today'\n",
 		"wrong type":         "[[search]]\nname = 'x'\nlimit = 'ten'\n",
+		"tags not a list":    "[[search]]\nname = 'x'\ntags = 'a'\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "searches.toml")

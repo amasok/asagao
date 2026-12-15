@@ -348,6 +348,10 @@ func (m *Model) handleDetailKey(key string) tea.Cmd {
 		m.detail.view.HalfPageDown()
 	case "ctrl+u", "pgup":
 		m.detail.view.HalfPageUp()
+	case "ctrl+f": // a page (Issue #244); the cursor stays, as with ctrl+d
+		m.detail.view.PageDown()
+	case "ctrl+b":
+		m.detail.view.PageUp()
 	case "g", "home":
 		m.detail.cursor = 0
 		m.refreshDetailView()

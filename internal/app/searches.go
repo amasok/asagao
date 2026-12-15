@@ -122,6 +122,9 @@ func (s Searches) Save(x readmodel.SavedSearch, overwrite bool) error {
 	if err := ValidateSearch(x); err != nil {
 		return err
 	}
+	if err := checkNewSearch(x); err != nil {
+		return err
+	}
 	return s.update(func(ss []readmodel.SavedSearch) ([]readmodel.SavedSearch, error) {
 		if i := slices.IndexFunc(ss, func(y readmodel.SavedSearch) bool { return y.Name == x.Name }); i >= 0 {
 			if !overwrite {
@@ -152,8 +155,10 @@ var spellingDay = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 
 // ValidateSearch checks what can be checked without the cache: the name, the completion,
 // the dates' spelling (relative dates are read again when the search runs), a section
-// without a project, and the numbers. Names of projects, users and tags are resolved when
-// the search runs.
+// without a project, and the numbers; and of the tags, the custom fields and the assignees
+// (Issue #240), each value, at most MaxFilterValues of an axis, tag_match, and "any" or
+// "none" with other assignees. Names of projects, users and tags are resolved when the
+// search runs.
 func ValidateSearch(x readmodel.SavedSearch) error {
 	bad := func(field string, err error) error { return &SearchError{Name: x.Name, Field: field, Err: err} }
 	switch {
@@ -164,10 +169,23 @@ func ValidateSearch(x readmodel.SavedSearch) error {
 	case utf8.RuneCountInString(x.Name) > MaxSearchNameLen:
 		return bad("name", fmt.Errorf("must be at most %d characters", MaxSearchNameLen))
 	}
-	for _, f := range []struct{ key, v string }{
-		{"query", x.Query}, {"assignee", x.Assignee}, {"project", x.Project}, {"section", x.Section},
-		{"tag", x.Tag}, {"field", x.Field}, {"due_before", x.DueBefore}, {"due_after", x.DueAfter},
-	} {
+	fields := []struct{ key, v string }{
+		{"query", x.Query}, {"project", x.Project}, {"section", x.Section},
+		{"due_before", x.DueBefore}, {"due_after", x.DueAfter}, {"tag_match", x.TagMatch},
+	}
+	lists := []struct {
+		key string
+		vs  []string
+	}{{"assignee", x.AllAssignees()}, {"tag", x.AllTags()}, {"field", x.AllFields()}}
+	for _, l := range lists { // each value (Issue #240), after the count of what is written
+		if len(l.vs) > readmodel.MaxFilterInput {
+			return bad(l.key, readmodel.ErrTooManyValues)
+		}
+		for _, v := range l.vs {
+			fields = append(fields, struct{ key, v string }{l.key, v})
+		}
+	}
+	for _, f := range fields {
 		if !utf8.ValidString(f.v) || !termsafe.Safe(f.v) || strings.ContainsAny(f.v, "\t\n\r") {
 			return bad(f.key, errors.New("must not contain control characters"))
 		}
@@ -177,8 +195,19 @@ func ValidateSearch(x readmodel.SavedSearch) error {
 	default:
 		return bad("completion", fmt.Errorf("must be open, completed or all (got %q)", termsafe.String(x.Completion)))
 	}
-	if x.Assignee == "none" {
-		return bad("assignee", errors.New(`filtering unassigned tasks is not supported; use "any"`))
+	spec := x.Spec().Normalize()
+	for _, l := range []struct {
+		key string
+		vs  []string
+	}{{"assignee", spec.Assignees}, {"tag", spec.Tags}, {"field", spec.Fields}} {
+		if len(l.vs) > readmodel.MaxFilterValues {
+			return bad(l.key, readmodel.ErrTooManyValues)
+		}
+	}
+	for _, err := range []error{readmodel.CheckTagMatch(x.TagMatch), readmodel.CheckAssignees(spec.Assignees)} {
+		if fe := (*readmodel.FilterError)(nil); errors.As(err, &fe) {
+			return bad(fe.Field, fe.Err)
+		}
 	}
 	if x.Section != "" && x.Project == "" {
 		return bad("section", readmodel.ErrSectionWithoutProject)
@@ -192,7 +221,47 @@ func ValidateSearch(x readmodel.SavedSearch) error {
 		return bad("modified_within_days", fmt.Errorf("must be between 0 and %d", readmodel.MaxModifiedWithinDays))
 	}
 	if x.Limit < 0 {
-		return bad("limit", errors.New("must not be negative"))
+		return bad("limit", readmodel.ErrNegative)
 	}
 	return nil
+}
+
+// checkNewSearch refuses, when a search is saved, the conditions that can never match
+// (Issue #237), as the search's filter does when it runs. A search saved before with one is
+// not refused when the file is read (ValidateSearch): only running it is an error, so the
+// others still run and it can be removed.
+func checkNewSearch(x readmodel.SavedSearch) error {
+	bad := func(field string, err error) error { return &SearchError{Name: x.Name, Field: field, Err: err} }
+	if x.Overdue && x.Completion == "completed" {
+		return bad("completion", readmodel.ErrOverdueCompleted)
+	}
+	if after, before, ok := comparableDates(x.DueAfter, x.DueBefore); ok && after > before {
+		return bad("due_after", fmt.Errorf("%w (%s > %s)", readmodel.ErrDueAfterBefore, x.DueAfter, x.DueBefore))
+	}
+	if x.Overdue {
+		// a relative due_after after yesterday is so on every day the search runs
+		if after, ref, ok := comparableDates(x.DueAfter, "yesterday"); ok && after > ref {
+			return bad("due_after", fmt.Errorf("%w (%s)", readmodel.ErrOverdueDueAfter, x.DueAfter))
+		}
+	}
+	return nil
+}
+
+// comparableDates are a and b (valid dates) read on spellingDay, when which is later does
+// not hang on the day the search runs: both absolute, or both relative (which move
+// together). One absolute and one relative are not compared (ok false): the search's
+// filter says whether they meet on the day it runs.
+func comparableDates(a, b string) (string, string, bool) {
+	if a == "" || b == "" {
+		return "", "", false
+	}
+	da, _ := dates.Parse(a, spellingDay)
+	db, _ := dates.Parse(b, spellingDay)
+	next := spellingDay.AddDate(0, 0, 1)
+	na, _ := dates.Parse(a, next)
+	nb, _ := dates.Parse(b, next)
+	if (da == na) != (db == nb) {
+		return "", "", false
+	}
+	return da, db, true
 }

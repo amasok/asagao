@@ -254,6 +254,7 @@ func TestAuditAttackWriteToolsAreListed(t *testing.T) {
 	known := map[string]bool{ // writes, but never to Asana or GitHub, or not an outbox write
 		"add_local_comment": true, "copy_to_local": true, "delete_local_project": true, "sync": true,
 		"resolve_outbox": true, "link_pull_request": true, "unlink_pull_request": true,
+		"delete_view": true, // views.toml (Issue #242): its own line, never a refused one
 	}
 	for _, n := range tools {
 		w := false

@@ -203,7 +203,7 @@ There are three kinds of lines (`event`).
 | `pid` | The process that wrote it |
 | `by` | The entry point: `tui`, `cli`, `cli:agent`, `mcp:<client name>`. A result line has the entry point of the process that sent it. The CLI's `cli` and `cli:agent` are what the environment variables (`ASAGAO_ACTOR`, `CLAUDECODE`, ...) claim, not a proof: an AI that unsets them is recorded as `cli`. The MCP `mcp:<name>` is the name the client gives itself, not a proof either |
 | `tool` | The MCP tool's name, the CLI command's words (`task edit`), or the kind of change for the TUI. `push` for a result the sync sent. Writes sent at once, past the outbox (making, archiving, duplicating projects and their members, templates, sending a local-only project), have a name such as `create_project`; `asagao api` has `api` |
-| `place` | `asana` or `github` |
+| `place` | `asana`, `github` or `local` (a file on this computer only: saving and deleting views) |
 | `call` | The mark of one call (`queued`, `refused`): the lines of one call that queued several changes |
 | `op`, `queued_at` | The outbox number and when it was queued: the two join a `queued` line and its `result` lines (none for writes sent at once) |
 | `attempts` | How many times it was sent (`result`) |
@@ -276,6 +276,7 @@ Linux (logrotate): give the owner and the permissions with `create`. Do not use 
 |---|---|
 | Config | `~/.config/asagao/config.toml` |
 | Saved searches | `~/.config/asagao/searches.toml` (permissions 600) |
+| Named views of a project | `~/.config/asagao/views.toml` (permissions 600; [Named views](features.md#named-views-of-a-project)) |
 | Local store | `~/.local/share/asagao/store.db` (SQLite, permissions 600). Holds the Asana cache and the [local-only tasks](local.md). Before deleting it, write out the local data with `asagao local export` |
 | Deleted local data | `~/.local/share/asagao/backups/desk-deleted.jsonl` (permissions 600, appended). Read when you restore from the TUI's "⌂ Local activity" |
 | Local content that was overwritten or could not be saved | `~/.local/share/asagao/backups/desk-overwritten.jsonl` (permissions 600, appended) |

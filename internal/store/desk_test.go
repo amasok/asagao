@@ -385,9 +385,10 @@ func TestDeskTasksFilter(t *testing.T) {
 		{"changed since", readmodel.TaskFilter{ModifiedAfter: testNow.Add(time.Second).Format(time.RFC3339)}, []string{"b", "b1"}},
 		{"gids", readmodel.TaskFilter{GIDs: []string{a}}, []string{"牛乳を買う"}},
 		{"no gids", readmodel.TaskFilter{GIDs: []string{}}, nil},
-		{"assignee: none", readmodel.TaskFilter{AssigneeGID: "me"}, nil},
-		{"tag: none", readmodel.TaskFilter{Tag: "急ぎ"}, nil},
-		{"field: none", readmodel.TaskFilter{Field: "優先度"}, nil},
+		{"assignee: none", readmodel.TaskFilter{AssigneeGIDs: []string{"me"}}, nil},
+		{"tag: none", readmodel.TaskFilter{Tags: []string{"急ぎ"}}, nil},
+		{"field: none", readmodel.TaskFilter{Fields: []readmodel.FieldMatch{{Field: "優先度"}}}, nil},
+		{"field without a name: none", readmodel.TaskFilter{Fields: []readmodel.FieldMatch{{Values: []string{"高"}}}}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := deskTitles(mustDeskTasks(t, s, tc.f)); !slices.Equal(got, tc.want) {

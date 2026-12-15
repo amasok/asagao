@@ -434,13 +434,19 @@ func (w *deskWrite) moveDescendants(g, project string) error {
 // DeskTasks returns the local-only tasks the filter selects, as the cache's ListTasks
 // does: by project and section (their top-level tasks), parent (its subtasks), completion,
 // due date, change time (ModifiedAfter, SortByModified), text (Query: name, notes and
-// comments) and gids. Local-only tasks have no assignee, tag or custom field: a filter on
-// one of those selects none. WorkspaceGID is not looked at (the desk is in no workspace).
+// comments) and gids. Local-only tasks have no assignee or tag: a filter on one of those
+// selects none; custom fields are their local values (each field, any of its values).
+// WorkspaceGID is not looked at (the desk is in no workspace).
 // Without SortByModified they come in the desk's order: project, then its top-level
 // tasks by section and position, then the subtasks.
 func (s *Store) DeskTasks(ctx context.Context, f readmodel.TaskFilter) ([]readmodel.TaskSummary, error) {
-	if f.AssigneeGID != "" || f.Tag != "" || (f.Field == "" && f.FieldValue != "") || (f.GIDs != nil && len(f.GIDs) == 0) {
+	if len(f.AssigneeGIDs) > 0 || len(f.Tags) > 0 || (f.GIDs != nil && len(f.GIDs) == 0) {
 		return nil, nil
+	}
+	for _, m := range f.Fields {
+		if m.Field == "" {
+			return nil, nil
+		}
 	}
 	where := []string{deskTaskShown}
 	var args []any
@@ -448,8 +454,8 @@ func (s *Store) DeskTasks(ctx context.Context, f readmodel.TaskFilter) ([]readmo
 		where = append(where, cond)
 		args = append(args, a...)
 	}
-	if f.Field != "" { // their local values (Issue #151 段 3), as fieldCondition does for Asana's
-		cond, a := deskFieldCondition(f.Field) // (narrowed here, decided on the fields shown below)
+	for _, m := range f.Fields { // their local values (Issue #151 段 3), as fieldCondition does for Asana's
+		cond, a := deskFieldCondition(m.Field) // (narrowed here, decided on the fields shown below)
 		add(cond, a...)
 	}
 	if f.ProjectGID != "" {
@@ -501,7 +507,7 @@ func (s *Store) DeskTasks(ctx context.Context, f readmodel.TaskFilter) ([]readmo
 		order = "t.changed_at DESC, t.rowid DESC"
 	}
 	q := "SELECT " + deskTaskColumnsOf("t") + " FROM desk_tasks t WHERE " + strings.Join(where, " AND ") + " ORDER BY " + order
-	if f.Limit > 0 && f.Field == "" { // (with a field filter: after it)
+	if f.Limit > 0 && len(f.Fields) == 0 { // (with a field filter: after it)
 		q += fmt.Sprintf(" LIMIT %d", f.Limit)
 	}
 	var out []readmodel.TaskSummary
@@ -515,7 +521,7 @@ func (s *Store) DeskTasks(ctx context.Context, f readmodel.TaskFilter) ([]readmo
 			if err != nil {
 				return err
 			}
-			if f.Field != "" && !deskFieldMatches(v.CustomFields, f.Field, f.FieldValue) {
+			if !deskFieldsMatch(v.CustomFields, f.Fields) {
 				continue
 			}
 			out = append(out, v)
