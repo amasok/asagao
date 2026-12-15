@@ -362,6 +362,9 @@ func (m *Model) onViewsLoaded(msg viewsLoadedMsg) tea.Cmd {
 		m.status = tViewsLoadFailed.F(m.lang, termsafe.String(i18n.Message(m.lang, msg.err)))
 		return nil
 	}
+	if msg.then != viewsJustLoad && (m.picker != nil || m.prompt.mode != promptNone || m.search.active || m.bulkAsk != nil) {
+		return nil // something else was opened while the views were read: it stays
+	}
 	switch msg.then {
 	case viewsThenDigit:
 		switch {
@@ -412,7 +415,7 @@ func (m *Model) currentView() readmodel.SavedView {
 // the first whose content is the state's; -1 for none.
 func (m *Model) activeView() (int, bool) {
 	vs := m.viewsHere()
-	if len(vs) == 0 {
+	if len(vs) == 0 || m.list.saved != nil { // (a saved search shown is no view's state)
 		return -1, false
 	}
 	cur := m.currentView()
@@ -588,7 +591,11 @@ func (m *Model) showViewPicker() {
 	if len(vs) > 0 {
 		p.items = append(p.items, pickerItem{label: "────────", header: true})
 	}
-	p.items = append(p.items, pickerItem{label: tViewSaveNew.In(l), value: viewItemSave})
+	if m.list.saved != nil { // what is shown is a saved search's, which a view cannot hold
+		p.items = append(p.items, pickerItem{label: tViewSaveNew.In(l), hint: tViewSavedSearchShown.In(l), disabled: true})
+	} else {
+		p.items = append(p.items, pickerItem{label: tViewSaveNew.In(l), value: viewItemSave})
+	}
 	if active >= 0 && dirty {
 		name := vs[active].saved.Name
 		p.items = append(p.items, pickerItem{label: tViewOverwrite.F(l, termsafe.String(name)), value: viewItemOverride, name: name})
@@ -599,6 +606,7 @@ func (m *Model) showViewPicker() {
 	if active >= 0 {
 		p.cursor = active
 	}
+	p.cursor = nextChoosable(p.items, p.cursor, 1)
 	m.picker = p
 }
 
@@ -688,8 +696,15 @@ func (m *Model) viewToWrite(name string) readmodel.SavedView {
 // saveNewView saves the state now as a new view named name (the prompt's).
 func (m *Model) saveNewView(name string) tea.Cmd {
 	project := m.viewsProject()
-	if project == "" || project != m.vw.project || m.vw.err != nil {
+	switch {
+	case project == "" || project != m.vw.project:
 		m.status = tViewsProjectOnly.In(m.lang)
+		return nil
+	case m.vw.err != nil:
+		m.status = tViewsLoadFailed.F(m.lang, termsafe.String(i18n.Message(m.lang, m.vw.err)))
+		return nil
+	case m.list.saved != nil:
+		m.status = tViewSavedSearchShown.In(m.lang)
 		return nil
 	}
 	v, views := m.viewToWrite(name), m.viewsFile()
@@ -708,6 +723,10 @@ func (m *Model) overwriteView(name string) tea.Cmd {
 		if v.saved.Name == name {
 			lv = &m.vw.views[i]
 		}
+	}
+	if m.list.saved != nil {
+		m.status = tViewSavedSearchShown.In(m.lang)
+		return nil
 	}
 	if project == "" || lv == nil {
 		m.status = tViewGone.F(m.lang, termsafe.String(name))

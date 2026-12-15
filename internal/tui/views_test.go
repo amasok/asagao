@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/config"
@@ -319,6 +320,52 @@ func TestViewDigits(t *testing.T) {
 	}
 }
 
+// While a saved search is shown (its conditions are not a view's), ` offers no save nor
+// overwrite, no view is current, and saving is refused without writing.
+func TestViewNotSavedWithSavedSearch(t *testing.T) {
+	st := viewsStore(t)
+	f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "A"})
+	h := viewsHarness(t, st, f)
+	h.key("1")
+	h.m.list.saved = &readmodel.SavedSearch{Name: "急ぎ", Tags: []string{"急ぎ"}}
+	if i, _ := h.m.activeView(); i != -1 {
+		t.Fatalf("current %d with a saved search", i)
+	}
+	h.key("`")
+	if h.m.picker == nil {
+		t.Fatalf("no list: %q", h.m.status)
+	}
+	for _, it := range h.m.picker.items {
+		if it.value == viewItemSave || it.value == viewItemOverride {
+			t.Fatalf("offered %+v", it)
+		}
+	}
+	h.key("esc")
+	if cmd := h.m.saveNewView("B"); cmd != nil || !strings.Contains(h.m.status, "保存した検索") {
+		t.Fatalf("saved: status %q", h.m.status)
+	}
+	if vs := loadedViews(t, f); len(vs) != 1 {
+		t.Fatalf("written %+v", vs)
+	}
+}
+
+// What is opened while the views are read stays: the list of views (or a digit's switch)
+// does not replace it.
+func TestViewLoadDoesNotReplaceAnotherChooser(t *testing.T) {
+	st := viewsStore(t)
+	h := viewsHarness(t, st, viewsFile(t, readmodel.SavedView{Project: "1001", Name: "A", Status: "all"}))
+	for _, then := range []viewsThen{viewsThenPicker, viewsThenDigit} {
+		cmd := h.m.loadViews(then, 1)
+		other := &picker{kind: pickFilter}
+		h.m.picker = other
+		h.run(cmd)
+		if h.m.picker != other || h.m.list.filter != filterOpen {
+			t.Fatalf("then %v: picker %+v filter %v", then, h.m.picker, h.m.list.filter)
+		}
+		h.m.picker = nil
+	}
+}
+
 // The tabs' line fits the width: names cut at 12, and ‹ › around the current one.
 func TestViewTabsWidth(t *testing.T) {
 	st := viewsStore(t)
@@ -333,7 +380,7 @@ func TestViewTabsWidth(t *testing.T) {
 	h.send(tea.WindowSizeMsg{Width: 40, Height: 30})
 	h.key("5")
 	s := h.m.renderViewTabs()
-	if w := len([]rune(s)); w > 80 || !strings.Contains(s, "‹") || !strings.Contains(s, "›") || !strings.Contains(s, "5 E") {
+	if w := ansi.StringWidth(s); w > 40 || !strings.Contains(s, "‹") || !strings.Contains(s, "›") || !strings.Contains(s, "5 E") {
 		t.Fatalf("tabs at 40: %q", s)
 	}
 }

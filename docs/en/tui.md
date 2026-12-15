@@ -341,14 +341,13 @@ For each project you can save, under a name, a set of the mode (`v`), the status
 A project with views shows a line of tabs under the header (a project without views does not, so the list moves by one line).
 
 ```
- New home  [Open]  [Group: Assignee]                            sync 12:03
  [1 By assignee]  2 Overdue board  3 Urgent calendar                ` views
 ```
 
 - **`1`-`9`** switch to the N-th view (in the file's order; from the 10th on, choose it from the list). The mode, status, tags, fields, assignees and grouping all become the view's; the search words go and the cursor goes to the top. The grouping is remembered per project, as when chosen with `|`.
 - The highlighted tab is the current view. Changing what is shown after switching (`f`, `T`, `v`, `|`, ...) adds `*` (the view itself does not change). Pressing the same digit goes back to what was saved. Until you choose one, the first view whose content is what is shown is highlighted.
 - Opening a project puts nothing in (moving in the sidebar does not change the filters).
-- Tab names are cut at 12 characters. When the tabs still do not fit, those around the current one are shown, with `‹` and `›` at the ends. While search words are typed or a saved search is shown, the tabs are not drawn (`1`-`9` still work).
+- Tab names are cut at 12 columns (6 wide characters). When the tabs still do not fit, those around the current one are shown, with `‹` and `›` at the ends. While search words are typed or a saved search is shown, the tabs are not drawn (`1`-`9` still work).
 - When a view's tag was deleted, or a field or person is not found, only that value is left out, and the status line says so ("Left out what view “By assignee” has that is not found (1 tag(s))"). The file is not changed.
 - A digit with no views says "This project has no views"; one past the last view says "There is no view N".
 
@@ -365,7 +364,7 @@ A project with views shows a line of tabs under the header (a project without vi
 └───────────────────────────────────────────────────────────┘
 ```
 
-- "Save as a new view" asks for a name and saves what is shown (you are written as `me`). A name is at most 40 characters, without spaces at either end or control characters, and not one the project's views already have. A project has at most 20 views. When it cannot be saved, the reason is shown and the name is asked again.
+- "Save as a new view" asks for a name and saves what is shown (you are written as `me`). A name is at most 40 characters, without spaces at either end or control characters, and not one the project's views already have. A project has at most 20 views. When it cannot be saved, the reason is shown and the name is asked again. While a [saved search](features.md#saved-searches) is shown, nothing can be saved or overwritten (it has conditions a view cannot hold).
 - "Overwrite" is offered only when the current view has `*`. It overwrites without asking, and the old content cannot be brought back. Values left out because they were not found (a deleted tag, ...) stay in the view.
 - "Delete" asks which view, then "Delete “By assignee”?". It deletes without switching, so what is shown and the grouping stay.
 - When `views.toml` cannot be read (not TOML, an unknown key, a value against the rules), no tabs are shown and `` ` `` shows the error (the file's path and why). Nothing is saved or deleted. Saving rewrites the file, so comments written by hand are lost.
