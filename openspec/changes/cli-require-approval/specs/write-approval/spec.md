@@ -55,7 +55,7 @@ CLI は全体のフラグ `--require-approval` と環境変数 `ASAGAO_REQUIRE_A
 - **THEN** 積む予定を表示し、本物の store に承認の行も outbox の行も増えない
 
 ### Requirement: フラグと環境変数が効く入口
-`asagao mcp` は全体のフラグ `--require-approval` か環境変数 `ASAGAO_REQUIRE_APPROVAL` で、`--require-approval` を付けたのと同じになる (MUST)。TUI と `asagao web` にフラグを付けたら断り、環境変数はこの 2 つでは見ない。オンの CLI が `task ask` で動かす子のエージェントには `ASAGAO_REQUIRE_APPROVAL=1` を渡す。
+`asagao mcp` は全体のフラグ `--require-approval` か環境変数 `ASAGAO_REQUIRE_APPROVAL` で、`--require-approval` を付けたのと同じになる (MUST)。TUI と `asagao web` にフラグを付けたら断り、環境変数はこの 2 つでは見ない。オンの CLI (と、環境変数がオンの TUI) が `task ask` で動かす子のエージェントのコマンドには `ASAGAO_REQUIRE_APPROVAL=1` を渡す (`[agent] exchange_dir` は子を起こさないので除く)。git のフックが動かす CLI には、エージェントのフラグは届かない。
 根拠: 実装で書く (design.md 2.2〜2.4)
 
 #### Scenario: MCP の書き方
@@ -69,3 +69,7 @@ CLI は全体のフラグ `--require-approval` と環境変数 `ASAGAO_REQUIRE_A
 #### Scenario: task ask の子
 - **WHEN** `asagao task ask <gid> 質問 --require-approval` で設定のエージェントを動かす
 - **THEN** 子の環境に `ASAGAO_REQUIRE_APPROVAL=1` が 1 つだけあり、ほかの `ASAGAO_` の変数は無い
+
+#### Scenario: TUI の task ask の子
+- **WHEN** `ASAGAO_REQUIRE_APPROVAL=1` の環境で TUI を起動し、タスクについて設定のエージェントのコマンドに質問する
+- **THEN** TUI の書き込みは今のまま送られ、子の環境には `ASAGAO_REQUIRE_APPROVAL=1` がある

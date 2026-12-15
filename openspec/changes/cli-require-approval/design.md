@@ -25,7 +25,7 @@
 
 - フラグは root の `PersistentFlags()` に置き、`a.requireApproval bool` に入れる。`--json` と同じく、どのコマンドにも付けられる。読むだけのコマンドに付けても何も起こらず、エラーにもしない (書き込みかどうかを呼ぶ側が気にしなくてよいように)。
 - `--require-approval=false` は「付けていない」と同じ。設定の `required` は切れない。
-- 環境変数の値: 前後の空白を除き、大文字小文字を問わず `""`・`0`・`false`・`no`・`off` は「置いていない」。それ以外 (`1`・`true`・`yes`・`on`・誤った値) はオン。誤った値でオンにするとき (上の 8 つの語のどれでもないとき) は、標準エラーに 1 行出す: `ASAGAO_REQUIRE_APPROVAL="maybe" をオンとして扱います (1 か 0 を使ってください)`。読むのは `a.wiring.Getenv` (なければ `os.Getenv`、言語の決め方と同じ)。
+- 環境変数の値: 前後の空白を除き、大文字小文字を問わず `""`・`0`・`false`・`no`・`off` は「置いていない」。それ以外 (`1`・`true`・`yes`・`on`・誤った値) はオン。誤った値でオンにするとき (`""`・`0`・`false`・`no`・`off`・`1`・`true`・`yes`・`on` のどれでもないとき) は、標準エラーに 1 行出す: `ASAGAO_REQUIRE_APPROVAL="maybe" をオンとして扱います (1 か 0 を使ってください)`。値は先頭の 40 文字で切り、`%q` で出す。読むのは `a.wiring.Getenv` (なければ `os.Getenv`、言語の決め方と同じ)。
 - 3 つをまとめる関数: `(*app).approvalRequired()` を次の形にする。
 
 ```go
@@ -37,14 +37,16 @@ func (a *app) approvalRequired() bool {
 }
 ```
 
-- `a.envRequireApproval` は `PersistentPreRunE` で 1 回だけ決める (`decideRequireApproval(cmd)`、警告もそこで出す)。TUI と web では読まない (2.3)。
+- `a.envRequireApproval` は `PersistentPreRunE` で 1 回だけ決める (`decideRequireApproval(cmd)`、警告もそこで出す)。置き場所は `cmd.SetErr(termsafe.Writer…)` の後、`a.startAudit(cmd)` の前 (`startAudit` が `approvalRequired()` を読むため)。TUI と web の書き込みには使わない (2.3)。
+- 例外: `hook` は自前の `PersistentPreRunE` を持ち root の判定が走らない。git のフックが動かす `git scan --hook` は `git` の下なので root の判定が走る (6 章)。
 
 ### 2.2 MCP とそろえる
 
 - `mcpCmd` のローカルのフラグ `require-approval` を消し、全体のフラグを使う。`asagao mcp --require-approval` は cobra が親の persistent flag として読むので、書き方 (`claude mcp add … -- asagao mcp --require-approval`) は今のまま動く。`asagao --require-approval mcp` も同じ意味になる。
 - `mcpserver.Server{RequireApproval: a.requireApproval || a.envRequireApproval}`。起動したときに決まり、設定は今までどおり呼び出しごとに読み直す。instructions の承認の段落 (docs/mcp.md の「起動したときの値で決まる」) も環境変数で出る。
-- `asagao mcp --help` の Long と、フラグの説明は今の文に「環境変数 `ASAGAO_REQUIRE_APPROVAL` でも同じ」を足す。全体のフラグの説明 (`asagao --help`):
-  `Queue every write to Asana and GitHub awaiting the user's approval, as [write] approval = "required" does (also ASAGAO_REQUIRE_APPROVAL=1; it cannot turn the setting off)`
+- フラグを畳むと説明は全体の 1 つだけになり、`asagao mcp --help` では Global Flags に出る。`asagao mcp --help` の Long の承認の段落に「環境変数 `ASAGAO_REQUIRE_APPROVAL` でも同じ」を足す。全体のフラグの説明 (`asagao --help`):
+  `Queue every write to Asana and GitHub awaiting the user's approval, as [write] approval = "required" does (CLI and MCP only; refused by the TUI and web; also ASAGAO_REQUIRE_APPROVAL=1; it cannot turn the setting off)`
+- テストできるよう、`mcpCmd` の RunE で `mcpserver.Server` を組み立てる部分を `(*app).mcpServer(…) *mcpserver.Server` に切り出す (今は `--require-approval` を確かめる CLI のテストが無く、フラグを畳むのが一番壊れやすい)。
 
 ### 2.3 TUI と `asagao web`
 
@@ -56,12 +58,14 @@ $ asagao --require-approval
 Error: --require-approval は CLI と MCP の書き込みに効きます。TUI は利用者の入口なので付けられません
 ```
 
-- 環境変数はこの 2 つでは見ない (利用者が自分のシェルの設定に置いても、TUI が起動できなくならないように)。
+- 環境変数では断らず、TUI と web の書き込みも変えない (利用者が自分のシェルの設定に置いても、TUI が起動できなくならないように)。ただし TUI の `task ask` の子には渡す (2.4)。
 
 ### 2.4 `task ask` の子のエージェント
 
 - `internal/agentask` は子の環境から `ASAGAO_` で始まる変数をすべて落とす (`env`・`dropEnv`)。親の CLI がオン (フラグか環境変数) のとき、子に `ASAGAO_REQUIRE_APPROVAL=1` を足す。オフのときは今のまま落とす (親の値をそのまま渡すことはしない)。
-- `agentask` の起動の引数に `RequireApproval bool` を足し、`env(environ, dir)` の後に足す。TUI の `task ask` (TUI はオンにならない) は今のまま。
+- TUI から質問するときも、環境変数がオンなら子に渡す (TUI の書き込みには効かせないが、子のエージェントはエージェントなので)。TUI ではフラグは断られるので、TUI で見るのは環境変数だけ。
+- 渡す道: `Wiring.Asker func(cfg settings.Config, requireApproval bool)` → `wire.Asker(cfg, requireApproval)` (`internal/wire/agent.go`) → `agentask.NewCommand(argv, timeout, requireApproval)` (`command_unix.go`・`command_other.go`)。`command` に持たせ、`command_unix.go` の `cmd.Env = env(os.Environ(), dir)` の後に `ASAGAO_REQUIRE_APPROVAL=1` を足す。CLI の `task ask` (`internal/cli/ask.go`) は `a.requireApproval || a.envRequireApproval`、TUI (`tuiAgent`、`internal/cli/tui.go`) は `a.envRequireApproval` を渡す。
+- `[agent] exchange_dir` (`agentask.NewFolder`) は子プロセスを起こさない (共有のフォルダを読む別のエージェントが答える) ので渡せない。そのエージェントの環境は利用者が決める。docs と spec にこの例外を書く (断りはしない: 質問を渡すだけで、asagao の書き込みではない)。
 
 ## 3. コマンドごとの振る舞い
 
@@ -76,9 +80,10 @@ Error: --require-approval は CLI と MCP の書き込みに効きます。TUI �
 | `sync` | 今のまま (人の未送信の行は送る。承認待ちの行は送らない) |
 | 手元だけ (`desk:`) の書き込み・`local comment` | 今のまま |
 | 読むだけ・`approval list|show`・`context`・`agent-guide` | 何も変わらない |
+| `git scan --hook` (git のフック) | 環境変数なら承認待ち。エージェントのフラグは届かない (6 章) |
 | `auth`・`hook install`・`searches save`・`reset` (Asana と GitHub に書かない) | 今のまま |
 | `mcp` | `--require-approval` を付けて起動したのと同じ |
-| TUI・`web`・`web open` | フラグは断る (2.3)。環境変数は見ない |
+| TUI・`web`・`web open` | フラグは断る (2.3)。環境変数では断らず、書き込みも変えない (TUI の `task ask` の子には渡す) |
 
 `asagao api` は `a.approvalRequired()` を通らないので、`apiWriteAllowed` に `forced bool` を足し、`runAPI` から `a.requireApproval || a.envRequireApproval` を渡す。forced なら設定を読む前に GET 以外を `ErrApprovalDirect` で断る (読めない設定のときの今の文より、こちらを先にする)。
 
@@ -140,8 +145,9 @@ ASAGAO_REQUIRE_APPROVAL="maybe" をオンとして扱います (1 か 0 を使�
 ## 6. 守れること・守れないこと
 
 - **オフにはできない**: フラグ・環境変数・設定のどれも、ほかの道のオンを切れない (2.1 の OR)。`--require-approval=false`・`ASAGAO_REQUIRE_APPROVAL=0` は「置いていない」と同じ。
+- **git のフック**: `asagao hook install` のフックは `asagao git scan --hook HEAD` をフラグなしで動かし、コミットの文面からのコメントや完了を書く。フラグだけで動くエージェントが `git commit` をすると、この書き込みは承認待ちにならない (今の `required` でない設定のときと同じ)。環境変数ならフックの CLI も受け継ぐ。docs/agents.md と agent-guide に「コミットもするなら、フラグでなく `ASAGAO_REQUIRE_APPROVAL=1` を環境に置く」と書く。
 - **フラグと環境変数は境界ではない**: エージェントは、フラグを付けずに呼べる。環境変数も、自分の動かすコマンドでは外せる (`env -u ASAGAO_REQUIRE_APPROVAL asagao …`)。`ASAGAO_ACTOR` と同じく自己申告の手すり。エージェントの書き込みを必ず承認待ちにしたいなら、エージェントが書けない設定ファイルに `required` を置く (今の docs/agents.md の「守れないこと」のとおり)。docs にこの 1 文を足す。
-- **エージェントが設定を書ける場合**: 設定ファイルを書ければ `approval = "off"` にでき、Claude Code のプロジェクトの `.claude/settings.json` を書ければ `env` の `ASAGAO_REQUIRE_APPROVAL` を外せる。環境変数は利用者の設定 (`~/.claude/settings.json`) かコンテナの起動の設定に置くよう docs に書く (MCP の `-s user` と同じ考え)。
+- **エージェントが設定を書ける場合**: 設定ファイルを書ければ `approval = "off"` にできる。環境変数は、どこに置いてもエージェントが外せる (Claude Code のプロジェクトの `.claude/settings.json`・`.claude/settings.local.json` の `env` は利用者の設定より強く、`ASAGAO_REQUIRE_APPROVAL=0` を書けば利用者の `1` が消える。プロジェクトの `.mcp.json` の `env` も MCP サーバーの値を上書きできる)。docs には「環境変数は付け忘れを防ぐためのもの。エージェントがプロジェクトの `.claude/`・`.mcp.json` や自分の環境を変えられるなら外せる。必ず承認待ちにするには、エージェントが書けない config.toml の `required`」とだけ書く。どこに置くと MCP サーバーまで届くか (Claude Code の設定の `env` が MCP サーバーの環境に入るか) は、実装のときに確かめてから書く。
 - **子のプロセス**: `task ask` の子には 2.4 で渡す。`asagao hook` が git から動かす CLI は、git を動かしたプロセスの環境を受け継ぐ (エージェントの環境で動いた commit なら効く)。
 - **誤った値はオン**: 綴り違いで黙ってオフにならないよう、誤った値はオンにして 1 行知らせる。
 - 新しい入力は環境変数の値だけ (信用できない。比べるだけで表示には `%q` で出す。`termsafe` の writer を通る標準エラーに出す)。
@@ -154,7 +160,9 @@ ASAGAO_REQUIRE_APPROVAL="maybe" をオンとして扱います (1 か 0 を使�
 - docs/agents.md の「書き込みを承認してから送る」: 1 段落目に「CLI では `--require-approval` か `ASAGAO_REQUIRE_APPROVAL=1`」を足す。「守れないこと」の 1 に「フラグと環境変数はエージェントが外せる。必ずにするのは、エージェントが書けない設定の `required`」を足す。
 - docs/setup.md の「AI の書き込みを承認してから送る」: MCP の段落を「MCP サーバーだけ (`asagao mcp --require-approval`)、あるエージェントの環境だけ (`ASAGAO_REQUIRE_APPROVAL=1` を、エージェントの書けない利用者の設定に置く)」に。
 - docs/mcp.md の 152 行・543 行: `--require-approval` に「(か `ASAGAO_REQUIRE_APPROVAL`)」。
-- agent-guide (`internal/cli/agentguide.go` と docs/agents.md の写し): 承認の箇条に 1 文足す: `To have your writes wait for the user's approval whatever the settings say (when the user asks you to), add ¦--require-approval¦ to the command.` 利用者が頼んだときに使う形にし、いつも付けろとは書かない (利用者が off にしているのを勝手に変えないため)。
+- docs/tui.md の承認待ちになる条件 (532 行)、docs/cli.md の `approval list` の説明 (197 行)、`internal/cli/approval_read.go` の Long (`With [write] approval = "required"…`): 「か `--require-approval`・`ASAGAO_REQUIRE_APPROVAL`」を足す。
+- docs/agents.md と docs/local.md (`task ask`) に、`exchange_dir` には環境変数が渡らないこと (2.4)。
+- agent-guide (`internal/cli/agentguide.go` と docs/agents.md の写し): 承認の箇条に 1 文足す: `To have your writes wait for the user's approval whatever the settings say (when the user asks you to), add ¦--require-approval¦ to the command; if you also make git commits, set ¦ASAGAO_REQUIRE_APPROVAL=1¦ in your environment instead (the post-commit hook runs asagao without your flags).` 利用者が頼んだときに使う形にし、いつも付けろとは書かない (利用者が off にしているのを勝手に変えないため)。
 - `asagao context` には載せない (決めること 3)。
 
 ## 8. 実装の場所
@@ -165,7 +173,8 @@ ASAGAO_REQUIRE_APPROVAL="maybe" をオンとして扱います (1 か 0 を使�
 - `internal/cli/api.go`: `apiWriteAllowed(method, forced, load)`。
 - `internal/cli/tui.go`・`internal/cli/web.go`: 2.3 の断り (文言は `i18n.New` の組)。
 - `internal/domain/approval` の `ErrDirect`・`ErrRequired` の文 (4 章)。MCP の応答・テストの文の照合も直す。
-- `internal/agentask`: 起動の引数 `RequireApproval`、`env` の後に足す。`internal/cli/ask.go` から渡す。
+- `internal/agentask`・`internal/wire/agent.go`・`internal/cli/root.go` の `Wiring.Asker`・`internal/cli/ask.go`・`internal/cli/tui.go`: 2.4 の道。`cmd/asagao` の `Wiring` の組み立ても直す。
+- `internal/testguard/testguard.go`: `TestMain` で `ASAGAO_REQUIRE_APPROVAL` を消す (開発者の環境に置いてあっても、今の書き込みのテストが承認待ちにならないように。`ASAGAO_ACTOR` も同じく消すかを確かめる)。テストでオンにするのは `t.Setenv` か `Wiring.Getenv` だけ。
 - 文書: 7 章のとおり。`internal/cli/docs_test.go` (agent-guide の写しの照合) が通ること。
 
 ## 9. テスト
@@ -177,9 +186,11 @@ ASAGAO_REQUIRE_APPROVAL="maybe" をオンとして扱います (1 か 0 を使�
 - `api -X PUT --require-approval` → 断り、偽 Asana に届かない。設定ファイルが読めないときも同じ断り。`api` の GET は通る。
 - `outbox retry 1 --require-approval` → 断る。`project create --require-approval` → 断る。
 - `--dry-run --require-approval` → 写しに書き、承認の行が本物の store に無い。
-- MCP: `asagao mcp --require-approval` と `asagao --require-approval mcp` と環境変数で `Server.RequireApproval` が true (`mcpCmd` の組み立てを見るテスト)。
+- MCP: `asagao mcp --require-approval` と `asagao --require-approval mcp` と環境変数で、`(*app).mcpServer` の `RequireApproval` が true (2.2 で切り出す関数のテスト)。
 - TUI・`web` にフラグ → 断る。環境変数だけなら起動を止めない。
-- `agentask.env` に `RequireApproval` → 子の環境に `ASAGAO_REQUIRE_APPROVAL=1` が 1 つだけ (親の誤った値は渡らない)。
+- `agentask.NewCommand(…, true)` の子の環境に `ASAGAO_REQUIRE_APPROVAL=1` が 1 つだけ (親の誤った値・`0` は渡らない)。false なら無い。TUI の `tuiAgent` は環境変数がオンなら true を渡す。
+- git のフック: フラグだけで `git scan --hook` を動かすと今のまま送る (6 章の振る舞いを固定する)。環境変数なら承認待ち。
+- 開発者の環境に `ASAGAO_REQUIRE_APPROVAL=1` を置いたまま `go test ./internal/cli/...` が通る (testguard)。
 
 ## 10. 決めること
 
