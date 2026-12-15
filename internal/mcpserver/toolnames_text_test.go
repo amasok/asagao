@@ -457,6 +457,25 @@ func TestToolPrefixKeepsValues(t *testing.T) {
 	}
 }
 
+// s.receive's refusal of a desk: gid for a tool of Asana only (refuseDesk) names the tool
+// by its public name (design.md 3.4-4 (a)).
+func TestToolPrefixRefuseDeskNamesPublic(t *testing.T) {
+	for _, lang := range []i18n.Lang{i18n.En, i18n.Ja} {
+		s := &Server{App: wire.UseCases(seed(t)), ContextDir: t.TempDir(), Lang: lang, ToolPrefix: toolPrefix(t, "zz_")}
+		cs := connect(t, s)
+		for _, tool := range []string{"duplicate_task", "get_attachment"} {
+			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "zz_" + tool, Arguments: map[string]any{"gid": "desk:1"}})
+			if err != nil || !res.IsError {
+				t.Fatalf("%s: %v %v", tool, res, err)
+			}
+			text := toolError(res)
+			if !strings.Contains(text, "zz_"+tool) || len(leaks(text)) > 0 || strings.Contains(text, "zz_zz_") {
+				t.Errorf("%v %s: %s", lang, tool, text)
+			}
+		}
+	}
+}
+
 // The errors of tools/call and prompts/get name the tools by their public names and keep
 // their code and data; a plain error that wraps a JSON-RPC one keeps its code underneath
 // (design.md 2, the tools/call and prompts/get rows).
