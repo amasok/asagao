@@ -265,8 +265,16 @@ func (m *Model) sectionUnderCursor() (gid, name string) {
 	}
 	if sc.kind == scopeProject && m.search.query == "" {
 		// (not その他, nor a section of local-only tasks that is not found: no section to change)
-		if h := m.groupAt(m.list.cursor); h >= 0 && m.list.rows[h].key != "other" && !strings.HasPrefix(m.list.rows[h].key, app.MissingSectionKey) {
-			return m.list.rows[h].key, m.list.rows[h].header
+		h := m.groupAt(m.list.cursor)
+		if p := m.parentAt(m.list.cursor); p >= 0 {
+			// two axes, the first by sections (design 3.4): the section is the group of the
+			// first; a header of the second has the key <section>|<its own>, not a section's
+			h = p
+		}
+		if h >= 0 {
+			if key := m.list.rows[h].key; key != "other" && !strings.HasPrefix(key, app.MissingSectionKey) && !strings.Contains(key, "|") {
+				return key, m.list.rows[h].header
+			}
 		}
 		return "", ""
 	}

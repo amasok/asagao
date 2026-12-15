@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -347,8 +348,21 @@ func (m *Model) updateGrouping(msg tea.Msg) (tea.Cmd, bool) {
 // what the tasks are grouped by, as H / L do on the board: the field's value (the same
 // groups as the board's columns) or the assignee. With marks it acts on the marked tasks.
 
+// nestedList reports whether m works on two axes: a project's list (or timeline) grouped
+// by two, not searched; the board uses the first axis only (design 4).
+func (m *Model) nestedList() bool {
+	if len(m.scopes) == 0 { // not started (ActionIDs)
+		return false
+	}
+	sc := m.currentScope()
+	return sc.kind == scopeProject && m.search.query == "" && m.list.saved == nil && m.list.grouping.Nested() && !m.boardActive()
+}
+
 // moveLabel is the label of m: what it changes in the open list or board.
 func (m *Model) moveLabel() string {
+	if m.nestedList() {
+		return tActMoveGrouped.In(m.lang)
+	}
 	if m.sectionsNotGroups() {
 		switch g := m.list.grouping.First(); g.Kind {
 		case groupField, app.GroupByGitHubField:
@@ -362,6 +376,9 @@ func (m *Model) moveLabel() string {
 
 // moveHint is the short name of m in the footer while tasks are marked.
 func (m *Model) moveHint() string {
+	if m.nestedList() {
+		return tHintMoveGrouped.In(m.lang)
+	}
 	if m.sectionsNotGroups() {
 		switch m.list.grouping.First().Kind {
 		case groupField, app.GroupByGitHubField:
@@ -375,19 +392,56 @@ func (m *Model) moveHint() string {
 
 // moveOrRegroup is m: moves to a section, or changes what the tasks are grouped by.
 func (m *Model) moveOrRegroup() tea.Cmd {
+	if m.nestedList() {
+		return m.pickGroupAxis()
+	}
+	var axis grouping // sections
 	if m.sectionsNotGroups() {
-		switch g := m.list.grouping.First(); g.Kind {
-		case groupAssignee:
-			return orMarked((*Model).bulkAssignee, (*Model).openAssigneePicker)(m)
-		case groupField, app.GroupByGitHubField:
-			return m.openGroupValuePicker(g)
-		}
+		axis = m.list.grouping.First()
+	}
+	return m.moveAlong(axis)
+}
+
+// moveAlong is m for one axis: the chooser of its value (a section, an option of the
+// field, an assignee) for the marked tasks or the selected one.
+func (m *Model) moveAlong(axis grouping) tea.Cmd {
+	switch axis.Kind {
+	case groupAssignee:
+		return orMarked((*Model).bulkAssignee, (*Model).openAssigneePicker)(m)
+	case groupField, app.GroupByGitHubField:
+		return m.openGroupValuePicker(axis)
 	}
 	if m.onGitHubScope() || (m.actionTask() != nil && m.actionTask().GitHub != nil) { // not grouped
 		m.status = tGitHubReadOnly.In(m.lang)
 		return nil
 	}
 	return orMarked((*Model).bulkMove, func(m *Model) tea.Cmd { m.openSectionPicker(); return nil })(m)
+}
+
+// pickGroupAxis is m in a list of two axes (design 3.3): first which axis to change (the
+// cursor on the first, as the board's H / L), then that axis's chooser (moveAlong).
+// Without marks nor a task under the cursor (a header) it says so instead.
+func (m *Model) pickGroupAxis() tea.Cmd {
+	if len(m.markedTasks()) == 0 && m.actionTask() == nil {
+		m.status = tMoveNoTask.In(m.lang)
+		return nil
+	}
+	gs := slices.Clone(m.list.grouping)
+	p := &picker{kind: pickGroupAxis, title: tMoveAxisTitle.In(m.lang), axes: gs}
+	for i, g := range gs {
+		p.items = append(p.items, pickerItem{label: tMoveAxisLevel.F(m.lang, i+1, g.Label(m.lang)), value: strconv.Itoa(i)})
+	}
+	m.picker = p
+	return nil
+}
+
+// groupAxisChosen opens the chooser of the axis chosen in p (pickGroupAxis).
+func (m *Model) groupAxisChosen(p *picker, item pickerItem) tea.Cmd {
+	i, err := strconv.Atoi(item.value)
+	if err != nil || i < 0 || i >= len(p.axes) {
+		return nil
+	}
+	return m.moveAlong(p.axes[i])
 }
 
 // openGroupValuePicker lets the user choose the group (an option of the field g, or 未設定)
@@ -404,7 +458,7 @@ func (m *Model) openGroupValuePicker(g grouping) tea.Cmd {
 		task, tasks = *t, nil
 	}
 	groups, bucket := projectGroups(m.lang, m.currentScope(), g, nil)
-	p := &picker{kind: pickGroupValue, title: tFieldTitle.F(m.lang, g.Field.Name, truncateRunes(task.Name, 30)), task: task}
+	p := &picker{kind: pickGroupValue, title: tFieldTitle.F(m.lang, g.Field.Name, truncateRunes(task.Name, 30)), task: task, axis: g}
 	if tasks != nil {
 		p.setBulk(tasks, tBulkFieldTitle, m.lang, g.Field.Name)
 	}
@@ -432,10 +486,10 @@ func (m *Model) openGroupValuePicker(g grouping) tea.Cmd {
 // H / L moves its card, the marked ones after the confirmation.
 func (m *Model) groupValueChosen(p *picker, item pickerItem) tea.Cmd {
 	i := slices.IndexFunc(p.groups, func(g taskGroup) bool { return g.Key == item.value })
-	gr := m.list.grouping.First()
+	gr := p.axis // the axis chosen (design 3.3), not necessarily the list's first
 	if i >= 0 && gr.Kind == app.GroupByGitHubField {
 		if p.bulk == nil {
-			return m.moveCard(p.task, p.groups[i])
+			return m.moveCard(p.task, gr, p.groups[i])
 		}
 		f := readmodel.GitHubFieldValue{ID: gr.Field.GID, Name: gr.Field.Name}
 		return m.changeGitHubField(p.bulk, f, p.groups[i].Value, p.groups[i].Name, true, 0)
@@ -444,7 +498,7 @@ func (m *Model) groupValueChosen(p *picker, item pickerItem) tea.Cmd {
 		return nil
 	}
 	if p.bulk == nil {
-		return m.moveCard(p.task, p.groups[i])
+		return m.moveCard(p.task, gr, p.groups[i])
 	}
 	var value any
 	if v := p.groups[i].Value; v != "" {

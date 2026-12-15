@@ -22,9 +22,9 @@
 
 ## 2b. TUI: 値を変える・印・セクションの操作
 
-- [ ] 2b.1 `internal/tui/board.go`: `moveCard(t, axis grouping, g taskGroup)` で基準を引数で受ける (`m.list.grouping` を見ない)。`H` / `L` は `First()` を渡す
-- [ ] 2b.2 `internal/tui/grouping.go`: `moveOrRegroup` が 2 段のとき「変える項目」の一覧 (新しい `pickGroupAxis`) を先に出し、選んだ段で今の選び方 (`openSectionPicker`・`openAssigneePicker`・`openGroupValuePicker(axis)`) を出す。`picker` に選んだ段を持たせ、`groupValueChosen` と `moveCard` に渡す。印がなく見出しの上なら状況の行で知らせる。`moveLabel`・`moveHint` の 2 段の文言
-- [ ] 2b.3 `internal/tui/bulk.go`: `groupRows` (タスクなら子、親の見出しなら親の範囲)
-- [ ] 2b.4 `internal/tui/collapse.go`: `sectionUnderCursor` は 1 段目がセクションのとき親の見出しを使う (3.4)
-- [ ] 2b.5 文書: `docs/tui.md` の `m`・`ctrl+v`・セクションの操作と `docs/en/tui.md`
-- [ ] 2b.6 テスト: `m` の 2 段 (印なし 1 件で 2 段目を変えると 2 段目の値だけが変わり、1 段目の担当者・セクションは変わらない。1 段目を変える。印があるとき)、見出しの上の `m`、`ctrl+v` の親・子、1 段目がセクションのときのセクションの名前変え
+- [x] 2b.1 `internal/tui/board.go`: `moveCard(t, axis grouping, g taskGroup)` で基準を引数で受ける (`m.list.grouping` を見ない)。`H` / `L` は `First()` を渡す
+- [x] 2b.2 `internal/tui/grouping.go`: `moveOrRegroup` が 2 段のとき「変える項目」の一覧 (新しい `pickGroupAxis`) を先に出し、選んだ段で今の選び方 (`openSectionPicker`・`openAssigneePicker`・`openGroupValuePicker(axis)`) を出す。`picker` に選んだ段を持たせ、`groupValueChosen` と `moveCard` に渡す。印がなく見出しの上なら状況の行で知らせる。`moveLabel`・`moveHint` の 2 段の文言
+- [x] 2b.3 `internal/tui/bulk.go`: `groupRows` (タスクなら子、親の見出しなら親の範囲)
+- [x] 2b.4 `internal/tui/collapse.go`: `sectionUnderCursor` は 1 段目がセクションのとき親の見出しを使う (3.4)
+- [x] 2b.5 文書: `docs/tui.md` の `m`・`ctrl+v`・セクションの操作と `docs/en/tui.md`
+- [x] 2b.6 テスト: `m` の 2 段 (印なし 1 件で 2 段目を変えると 2 段目の値だけが変わり、1 段目の担当者・セクションは変わらない。1 段目を変える。印があるとき)、見出しの上の `m`、`ctrl+v` の親・子、1 段目がセクションのときのセクションの名前変え
