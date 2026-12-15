@@ -41,7 +41,7 @@
 - **読むときの確かめ** (`internal/tui/cardfields.go` `parseCardFields`): 元の文字列が 8 KB を超えたら解かない。JSON を解けなければ「選んでいない」。id は 30 個まで、1 つ 100 バイトまで、形は Asana が数字だけ・GitHub が `[A-Za-z0-9_-]` だけ (それ以外・空・重なりは捨てる)。Asana の 1 プロジェクトのフィールドの上限は 20 なので 30 で足りる。
 - **書くとき**: 一覧で切り替えたときだけ。値はいつも選択の全部 (差分でない)。
   - 書き込みは 1 本ずつ: 書いているあいだに次の切り替えがあれば、最後の値だけを `m.cardFieldsQueued` に置き、今の書き込みが終わってから書く (`fields.go` の `fieldSaving`・`fieldQueued` と同じ形)。古い値が後から書かれて残ることがない。
-  - 手元の変更を、裏の読み込みが戻さないようにする: `Model.cardFieldsGen` (手元で変えるたびに 1 増やす) を持ち、タスクの読み込みの Cmd は始めたときの値を `tasksLoadedMsg.cardFieldsGen` に入れる。届いたとき、同じプロジェクトで `msg.cardFieldsGen != m.cardFieldsGen` なら、読んだ `cardFields` を捨てて手元の値を残す (同期のあとの再読み込みが、書き込みの前の値を持ってきても戻らない)。
+  - 手元の変更を、裏の読み込みが戻さないようにする: `Model.cardFieldsGen` (手元で変えるたびに 1 増やす) を持ち、タスクの読み込みの Cmd は始めたときの値を `tasksLoadedMsg.cardFieldsGen` に入れる。`cardFieldsGen` は、手元で切り替えたときと、書き込みが終わったとき (`cardFieldsSaving` を外すとき。待っている値を書き始めるときも) の両方で 1 増やす。届いたとき、同じプロジェクトで `msg.cardFieldsGen != m.cardFieldsGen` なら、読んだ `cardFields` を捨てて手元の値を残す。書き込みの途中で始まった読み込みは、書き込みが終わった時点で番号が合わなくなるので捨てられる (同期のあとの再読み込みが、書き込みの前の値を持ってきても戻らない)。
 - **読み込み**: `internal/tui/model.go` のタスクの読み込み (`resolveGrouping` を呼ぶ所) で一緒に読み、`tasksLoadedMsg.cardFields` で渡す (`grouping` と同じ流れ。プロジェクトを開くたびに読む)。
 - **views.toml にしない理由**:
   1. `views.toml` は `[[view]]` だけを持ち、知らない鍵があると読み込みを断る (`DisallowUnknownFields`)。新しい鍵を足すと、古い版の asagao が `views.toml` ごと読めなくなる。
@@ -55,7 +55,7 @@
 - 選んでいない → 重要な単一選択だけ。一覧の `[✓]` がカードに出ているものと同じ (重要な数値のフィールドには付かない)。
 - 選ぶ → 数値・テキストも `名前:値`。0 個 → 行が無い。「重要なフィールドに戻す」で鍵が消える。外れたフィールドは出ない。
 - 壊れた JSON・8 KB を超える値・31 個の id・形の合わない id。
-- 切り替えたあとに、切り替える前に始まった `tasksLoadedMsg` が届いても戻らない。素早く 3 回切り替えると、書かれる最後の値が 3 回目のもの。
+- 切り替えたあとに、切り替える前に始まった `tasksLoadedMsg` が届いても戻らない。 書き込みの途中 (切り替えた後、書き込みが終わる前) に始まった `tasksLoadedMsg` が、書き込みの終わった後に届いても戻らない。素早く 3 回切り替えると、書かれる最後の値が 3 回目のもの。
 - 別のプロジェクトへ移ったあとに届いた一覧を捨てる。GitHub の Project で期日のフィールドが一覧に無く、選んだフィールドがカードと 1 行の表示に出る。手元のプロジェクトで「選べるフィールドがありません」。無料プランで読めないときは `tFieldsPlan`。
 - 1 行の表示の印が選んだフィールドに従い、リストの行は変わらない。
 - store: `CardFields`/`SetCardFields`/`ClearCardFields`。`pruneProjectKeys` が消えた Asana のプロジェクトの鍵を消し、`gh:`・`desk:` の鍵を残す。`ProjectCustomFields` の `Important`。
