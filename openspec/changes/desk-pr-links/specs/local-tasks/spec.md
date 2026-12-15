@@ -18,7 +18,11 @@
 
 #### Scenario: GitHub に送る
 - **WHEN** PR を 1 つ結んだ手元のタスクを `send_to_github` の `dry_run` で下見する
-- **THEN** 結果に `pull_requests_not_carried: 1` と、引き継がない旨の文が出る
+- **THEN** 結果に `pull_requests_not_carried: 1` と、引き継がない旨の文が出る。送り終えたあとは、古い gid の `task show --json` にも `pr show` の結び付いたタスクにも出ず、その PR を同期のたびに取り直さない
+
+#### Scenario: 消して戻す
+- **WHEN** 本文で結ばれた手元のタスクを消し、その PR が変わって同期したあと、「⌂ 手元の動き」から戻す
+- **THEN** 本文の結び付きも手で結んだ結び付きも、そのまま出る
 
 #### Scenario: PR 欄のあるプロジェクトに置いた手元のタスク
 - **WHEN** PR 欄を持つ Asana のプロジェクトに置いた手元のタスクに PR を結び、`get_task` で読む

@@ -10,7 +10,7 @@
 
 #### Scenario: 上げた後の手元のタスク
 - **WHEN** Asana に上げて `1209876543210` になった手元のタスクの古い gid に `link_pull_request` を呼ぶ
-- **THEN** `1209876543210` を挙げたエラーになり、`item_links` は変わらない
+- **THEN** 「この手元のタスクは Asana に上げました (1209876543210)。そちらを指定してください」で断り、`item_links` は変わらない
 
 #### Scenario: AI が関係のない PR を手元のタスクに結ぼうとする
 - **WHEN** MCP の `link_pull_request` に、手元のタスクと、キャッシュに無く・見るリポジトリでもなく・作者が自分でもない PR を渡す
@@ -21,7 +21,7 @@
 - **THEN** 書き込みは断られ、手元の gid の結び付けの行は残らない
 
 ### Requirement: PR の本文・ブランチ名の手元の id から結ぶ
-GitHub の提供元は、PR のタイトル・本文の `desk:` と 16 桁の 16 進数 (前が英数字・`_`・`:` でなく、後ろが英数字・`_` でない) と、ブランチ名の `desk` の部分のすぐ次の 16 桁の 16 進数の部分を、手元のタスクの参照として読む (MUST)。解決は、手元にあるならその手元のタスク、Asana に上げ終えたなら上げた先の Asana のタスク (キャッシュに無ければ次の同期で試す)、GitHub に送り終えた・手元に無いなら結ばない。書き込むトランザクションの中で、上げ終えていれば上げた先に替える。git のコミットのメッセージからは手元のタスクを読まない。
+GitHub の提供元は、PR のタイトル・本文の `desk:` と 16 桁の小文字の 16 進数 (前が英数字・`_`・`:` でなく、後ろが英数字・`_` でない) と、ブランチ名の `desk` の部分のすぐ次の 16 桁の 16 進数の部分を、手元のタスクの参照として読む (MUST)。解決は、手元にあるならその手元のタスク、Asana に上げ終えたなら上げた先の Asana のタスク (キャッシュに無ければ次の同期で試す)、GitHub に送り終えた・手元に無いなら結ばない。書き込むトランザクションの中で、上げ終えていれば上げた先に替える。git のコミットのメッセージからは手元のタスクを読まない。
 根拠: Issue #263 (design.md 3 章)
 
 #### Scenario: 本文の手元の id
@@ -43,8 +43,8 @@ GitHub の提供元は、PR のタイトル・本文の `desk:` と 16 桁の 16
 ## MODIFIED Requirements
 
 ### Requirement: 手で結ぶ・外す
-`asagao pr link <タスク> <PR>`・TUI の「＋ PR を結び付ける」・MCP の `link_pull_request` は、PR がキャッシュに無ければ GitHub から取ってから `manual` の結び付けを作り、書き手 (`tui`・`cli:agent`・`mcp:<名前>`) を `actor` に記録する (MUST)。GitHub につながらなければ何も書かない。2 回結んでも 1 行。外す操作は `manual` の行を `removed` にし、本文から読んだ同じ組も出さない。タスクはキャッシュにある Asana のタスクか手元のタスク (`desk:…`)、PR は `https://github.com/<owner>/<name>/pull/<番号>` か `<owner>/<name>#<番号>` の形だけを受け付ける。
-根拠: 実装で書く (design.md 3 章)、Issue #263
+`asagao pr link <タスク> <PR>`・TUI の「＋ PR を結び付ける」・MCP の `link_pull_request` は、PR がキャッシュに無ければ GitHub から取ってから `manual` の結び付けを作り、書き手 (`tui`・`cli:agent`・`mcp:<名前>`) を `actor` に記録する (MUST)。GitHub につながらなければ何も書かない。2 回結んでも 1 行。`pr unlink`・TUI・`unlink_pull_request` で外すと `manual` の行を `removed` にし、本文から読んだ同じ組も出さない。タスクはキャッシュにある Asana のタスクか手元のタスク (`desk:…`)、PR は `https://github.com/<owner>/<name>/pull/<番号>` か `<owner>/<name>#<番号>` の形だけを受け付ける。
+根拠: 実装で書く、Issue #263 (desk-pr-links の design.md 2 章)
 
 #### Scenario: 本文にある結び付けを外す
 - **WHEN** 本文の参照で結ばれた PR を `pr unlink` で外し、もう一度同期する
