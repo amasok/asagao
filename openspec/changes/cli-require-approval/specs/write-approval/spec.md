@@ -55,7 +55,7 @@ CLI は全体のフラグ `--require-approval` と環境変数 `ASAGAO_REQUIRE_A
 - **THEN** 積む予定を表示し、本物の store に承認の行も outbox の行も増えない
 
 ### Requirement: フラグと環境変数が効く入口
-`asagao mcp` は全体のフラグ `--require-approval` か環境変数 `ASAGAO_REQUIRE_APPROVAL` で、`--require-approval` を付けたのと同じになる (MUST)。TUI と `asagao web` にフラグを付けたら断り、環境変数はこの 2 つでは見ない。オンの CLI (と、環境変数がオンの TUI) が `task ask` で動かす子のエージェントのコマンドには `ASAGAO_REQUIRE_APPROVAL=1` を渡す (`[agent] exchange_dir` は子を起こさないので除く)。git のフックが動かす CLI には、エージェントのフラグは届かない。
+`asagao mcp` は全体のフラグ `--require-approval` か環境変数 `ASAGAO_REQUIRE_APPROVAL` で、`--require-approval` を付けたのと同じになる (MUST)。TUI と `asagao web` にフラグを付けたら断る。環境変数では断らず、TUI と web の書き込みにも効かせない。オンの CLI (と、環境変数がオンの TUI) が `task ask` で動かす子のエージェントのコマンドには `ASAGAO_REQUIRE_APPROVAL=1` を渡す (`[agent] exchange_dir` は子を起こさないので除く)。git のフックが動かす CLI には、エージェントのフラグは届かない。
 根拠: 実装で書く (design.md 2.2〜2.4)
 
 #### Scenario: MCP の書き方
