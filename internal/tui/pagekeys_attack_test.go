@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/amasok/asagao/internal/agentask"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -60,7 +59,8 @@ func pageOverlays() []pageOverlay {
 		{name: "ask", half: 10, space: 10,
 			setup: func(t *testing.T) *harness {
 				h := newHarness(t, 100, 24)
-				h.m.askView = askScreen{phase: askAnswered, name: "t", question: "q", answer: agentask.Answer{Text: longText(300)}}
+				h.m.askView = askScreen{phase: askAnswered, target: askTarget{task: "t1", taskName: "t"}, question: "q",
+					turns: []askTurn{{seq: 1, question: "q", answer: longText(300)}}}
 				h.m.openOverlay(overlayAsk)
 				return h
 			},

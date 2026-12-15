@@ -313,10 +313,7 @@ var (
 	tAskWaitKeys      = i18n.New("Esc やめる", "Esc stop")
 	tAskWaitTitle     = i18n.New("エージェントに質問中", "Asking the agent")
 	tAskConfirmCut    = i18n.New("途中で切れた答えです。置きますか (y/n)", "The answer was cut. Put it? (y/n)")
-	tAskErrKeys       = i18n.New("j/k 動く  a もう一度聞く  Esc 閉じる", "j/k move  a ask again  Esc close")
-	tAskKeys          = i18n.New("j/k 動く  d 手元の会話に下書きとして置く  a もう一度聞く  Esc 閉じる", "j/k move  d put on the local notes as a draft  a ask again  Esc close")
 	tAskStale         = i18n.New("※ Asana に届かなかったので、キャッシュの内容で聞きました", "* Asana was not reached, so the cache was asked about")
-	tAskAnswerTitle   = i18n.New("エージェントの答え (%s, %s)", "The agent's answer (%s, %s)")
 	tAskFailedTitle   = i18n.New("エージェントに聞けませんでした (%s)", "Could not ask the agent (%s)")
 	tAskTruncated     = i18n.New("※ 答えが大きいので %d KiB で切りました", "* The answer was large: cut at %d KiB")
 	tAskCheck         = i18n.New("※ エージェントの答えです。中身を確かめてから使ってください", "* An agent's answer: check it before using it")
@@ -324,6 +321,42 @@ var (
 	tAskSeconds       = i18n.New("%d 秒", "%ds")
 	tAskMinutes       = i18n.New("%d 分", "%dm")
 	tAskMinSec        = i18n.New("%d 分 %d 秒", "%dm %ds")
+)
+
+// The conversation with the agent (ask.go, Issue #262 design-tui.md 1・2 章).
+var (
+	tAskScopeTask     = i18n.New("タスク", "task")
+	tAskScopeTree     = i18n.New("木", "tree")
+	tAskScopeProject  = i18n.New("プロジェクト", "project")
+	tPromptAskScope   = i18n.New("エージェントに聞く [%s ▸ %s%s]: ", "Ask the agent [%s ▸ %s%s]: ")
+	tPromptAskGoOn    = i18n.New("続けて聞く (%d 回目) [%s ▸ %s]: ", "Ask on (turn %d) [%s ▸ %s]: ")
+	tPromptAskTabHint = i18n.New("tab 範囲 / Enter 送る / Esc やめる（%s）", "tab: scope / Enter: send / Esc: cancel (%s)")
+	tAskCountTree     = i18n.NewN(" (サブタスク %d)", " (%d subtask)", " (%d subtasks)")
+	tAskCountProject  = i18n.NewN(" (%d 件)", " (%d task)", " (%d tasks)")
+	tAskCountOver     = i18n.New(" (%d 件まで)", " (up to %d)")
+	tAskChatTitle     = i18n.New("エージェントとの会話 — %s: %s (%d 回目)", "Conversation with the agent — %s: %s (turn %d)")
+	tAskTurnFolded    = i18n.New("▸ %d 回目「%s」 (%s)", "▸ Turn %d \"%s\" (%s)")
+	tAskTurnOpen      = i18n.New("▾ %d 回目「%s」 %s・%s", "▾ Turn %d \"%s\" %s · %s")
+	tAskTurnFailed    = i18n.New("▾ %d 回目「%s」 聞けませんでした", "▾ Turn %d \"%s\" could not be asked")
+	tAskAnswerSize    = i18n.New("答え %s", "answer %s")
+	tAskFailedShort   = i18n.New("聞けませんでした", "not asked")
+	tAskTurnNotKept   = i18n.New("※ この回は会話に保存できませんでした（次の質問には渡しません）", "* This turn could not be kept in the conversation (the next question does not get it)")
+	tAskNotKept       = i18n.New("答えを会話に保存できませんでした: %s", "Could not keep the answer in the conversation: %s")
+	tAskChatMoved     = i18n.New("会話が消えていたか、いっぱいだったので、新しい会話に保存しました", "The conversation was gone or full: the turn was kept in a new one")
+	tAskChatFull      = i18n.New("この会話は %d 回までです。n で新しい会話にしてください", "A conversation holds at most %d turns. Press n for a new one")
+)
+
+// The list of the conversations (chatlist.go, Issue #262 design-tui.md 4 章).
+var (
+	tChatListTitle       = i18n.New("エージェントとの会話 (この相手: %d / 全部: %d)", "Conversations with the agent (this one: %d / all: %d)")
+	tChatListTitleAll    = i18n.New("エージェントとの会話 (%d)", "Conversations with the agent (%d)")
+	tChatListEmpty       = i18n.New("保存した会話はありません", "No conversation is kept")
+	tChatListNote        = i18n.New("30 日使わない会話は消えます（この PC のローカルに保存しています）", "A conversation not used for 30 days goes (kept locally on this computer)")
+	tChatListTurns       = i18n.New("%d 回", "%d turns")
+	tChatListError       = i18n.New("会話を読めませんでした: %s", "Could not read the conversations: %s")
+	tChatListDeleteAsk   = i18n.New("この会話 (%d 回) を消しますか (y/n)", "Delete this conversation (%d turns)? (y/n)")
+	tChatListDeleted     = i18n.New("会話を消しました", "Deleted the conversation")
+	tChatListDeleteError = i18n.New("消せませんでした: %s", "Could not delete it: %s")
 )
 
 // Subtasks and the assignee of one task (subtasks.go).

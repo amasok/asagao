@@ -131,12 +131,13 @@ func (s *Store) sweepAgentChats(ctx context.Context, keep string, now time.Time)
 
 const agentChatSummaryCols = `c.id, c.scope, c.target_gid, c.target_name, c.agent, c.created_by, c.created_at, c.updated_at,
 	(SELECT count(*) FROM agent_chat_turns t WHERE t.chat_id = c.id),
-	COALESCE((SELECT t.question FROM agent_chat_turns t WHERE t.chat_id = c.id ORDER BY t.seq LIMIT 1), '')`
+	COALESCE((SELECT t.question FROM agent_chat_turns t WHERE t.chat_id = c.id ORDER BY t.seq LIMIT 1), ''),
+	COALESCE((SELECT t.question FROM agent_chat_turns t WHERE t.chat_id = c.id ORDER BY t.seq DESC LIMIT 1), '')`
 
 func scanAgentChatSummary(sc interface{ Scan(...any) error }) (readmodel.AgentChatSummary, error) {
 	var c readmodel.AgentChatSummary
 	err := sc.Scan(&c.ID, &c.Scope, &c.TargetGID, &c.TargetName, &c.Agent, &c.CreatedBy, &c.CreatedAt, &c.UpdatedAt,
-		&c.Turns, &c.FirstQuestion)
+		&c.Turns, &c.FirstQuestion, &c.LastQuestion)
 	return c, err
 }
 

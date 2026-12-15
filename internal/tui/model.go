@@ -264,10 +264,11 @@ type Model struct {
 	apv        approvalUI // the approvals of the agents' writes (approval.go)
 	wk         *webKeys   // the passkeys' screen over the outbox overlay (P, webkeys.go)
 	statusView statusScreen
-	pullView   pullScreen   // a pull request's reviews (pulls.go)
-	anchorView anchorScreen // what hangs on an Asana task (anchor.go)
-	askView    askScreen    // a question to the agent and its answer (ask.go)
-	asks       *askRuns     // the questions being asked (StopAgent waits for them)
+	pullView   pullScreen     // a pull request's reviews (pulls.go)
+	anchorView anchorScreen   // what hangs on an Asana task (anchor.go)
+	askView    askScreen      // a question to the agent and its answer (ask.go)
+	asks       *askRuns       // the questions being asked (StopAgent waits for them)
+	chatList   chatListScreen // the conversations with the agent kept (chatlist.go)
 	// githubLoginSaid: the GitHub login problem was said once already (pulls.go)
 	githubLoginSaid bool
 	// ghView is GitHub's state when the sidebar was read (the heading of its Projects)
@@ -1053,6 +1054,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handlePullReviewsKey(key)
 	case m.showing(overlayAsk):
 		return m.handleAskKey(key)
+	case m.showing(overlayChatList):
+		return m.handleChatListKey(key)
 	case m.showing(overlayOverview):
 		return m.handleOverviewKey(msg)
 	case m.showing(overlayGoals):

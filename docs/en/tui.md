@@ -220,7 +220,7 @@ The keys in the "Direct key" column work as they are, without pressing `space`.
 | `Z` | Delete the task (subtasks too) ※ | |
 | `^ (caret)` | Send a local task to Asana / copy or move an Asana task to local ([Confirming send, copy and move](#confirming-send-copy-and-move)). Only one of them is shown, depending on the selected task. When a local project is selected in the sidebar, sends that project (online only) | `~` |
 | `;` | The "⌂ Local" screen of an Asana task (local subtasks and thread; [explained below](#the-local-screen)) | `;` |
-| `.` | Ask an agent (hand the question and the task's content to the command in the `[agent]` setting and see the answer; [explained below](#asking-an-agent)) | |
+| `.` | Ask an agent (hand the question and the task's content to the command in the `[agent]` setting and see the answer; with a project chosen in the sidebar, ask about that project; [explained below](#asking-an-agent)) | |
 | `D` / `A` | Duplicate / attach a file | |
 | `h` | See / record time worked ([Time tracking](features.md#time-tracking); not shown when the plan does not have it) | |
 | `i` / `o` | See images full screen / open in the browser | `i` / `o` |
@@ -277,6 +277,7 @@ The letters of the `space` menu are all taken, so send and copy use the symbol `
 | `r` / `!` | Sync now / [changes not sent yet and conflicts](#changes-not-sent-yet-and-conflicts) | `r` / `!` |
 | `Z` | (In "⌂ Progress" and "⌂ Not found") remove that task's local subtasks and thread together (with a confirmation; [Progress and place not found](#progress-and-place-not-found)) | |
 | `I` | Reset the local data (when using another account and so on). Local-only tasks are not removed (the confirmation says "The N local-only tasks stay."; those being sent go back to local) | |
+| `,` | The list of the conversations with the agent (kept locally on this computer; [the list of conversations](#the-list-of-conversations)) | |
 | `?` / `q` | Help (all keys) / quit | `?` / `q` |
 
 ## Screen by screen
@@ -811,21 +812,32 @@ Send it as an Asana comment?
 
 ### Asking an agent
 
-Selecting a task and pressing `space .` opens an input for a question on the bottom line. The question and the task's details, comments, subtasks and parent are handed together to the agent in the `[agent]` setting (settings and limits are in [Using asagao from AI agents](agents.md#ask-an-agent-about-a-task-agent)). Without `[agent]`, "No [agent] is set: see docs/agents.md" is shown. Not shown for GitHub Items.
+Selecting a task and pressing `space .` opens an input for a question on the bottom line. With a project (a local one too) chosen in the sidebar, `space .` asks about that project. The question and the content of the scope are handed together to the agent in the `[agent]` setting (settings and limits are in [Using asagao from AI agents](agents.md#ask-an-agent-about-a-task-agent)). Without `[agent]`, "No [agent] is set: see docs/agents.md" is shown. Not shown for GitHub Items and Projects.
+
+`tab` on the input switches the scope handed over (task → tree → project → task).
+
+| Scope | What is handed over |
+|---|---|
+| task | The task's details, comments, subtasks and parent |
+| tree | The task and every subtask under it (at most 500) |
+| project | The task's first project (for a local task, the project it is placed in): its tasks directly in it and the local tasks placed in it (at most 1,000). Skipped for a task with no project |
 
 ```
-Ask the agent: what should be decided in this task?█        Enter: send / Esc: cancel (claude)
+Ask the agent [tree ▸ Choosing a supplier (14 subtasks)]: what is likely to be late?█
+                                    tab: scope / Enter: send / Esc: cancel (claude)
 ```
 
-- The task asked about is the one selected when the input was opened. Even if a sync reorders the list while waiting, the answer's heading and where `d` puts it do not change.
+- The counts are counted from the cache. Above the limit, it says `(up to 500)` and so on.
+- Opened from a project in the sidebar, the scope stays the project (`tab` does not switch it).
+- What is asked about and the scope are fixed when the question is sent, and stay for the conversation. Even if a sync reorders the list, or another task is selected, while waiting, the conversation's heading and where `d` puts an answer do not change.
 - If the details are being fetched, it asks once they are fetched (with the comments in the text). When Asana cannot be reached, it asks with the text saying it is the cache's content.
 
 The waiting screen (keys other than Esc have no effect):
 
 ```
 ┌ Asking the agent ─────────────────────────────┐
-│ Minutes of the meeting with the supplier        │
-│ "What should be decided in this task?"          │
+│ tree: Choosing a supplier                       │
+│ "What is likely to be late?"                    │
 │ ⠋ waiting… 12s (limit 5m)                       │
 │ Esc stop                                        │
 └─────────────────────────────────────────────────┘
@@ -834,21 +846,61 @@ The waiting screen (keys other than Esc have no effect):
 - `Esc` stops the command and goes back to the previous screen. If you close the TUI while waiting, it stops the command and waits up to 5 seconds for it to stop before exiting.
 - When the command of the previous question has not fully stopped yet, a new question is refused with "The previous question's command is stopping. Ask again in a moment" (only one runs at a time).
 
-The answer screen:
+#### The conversation screen
+
+When the answer comes back, the conversation screen is shown. A turn whose answer came back is kept locally on this computer as a conversation (not sent to Asana; 30 days, at most 200; [Using asagao from AI agents](agents.md)). Older turns are folded, and the current one is shown open.
+
+```
+┌ Conversation with the agent — tree: Choosing a supplier (turn 2) ──────┐
+│ ▸ Turn 1 "What should be decided?" (answer 1.2 KB)                      │
+│ ▾ Turn 2 "What is likely to be late?" claude · 34s                      │
+│                                                                         │
+│   The most likely to be late is "Collect quotes". Company A is off …    │
+│                                                                         │
+│   * An agent's answer: check it before using it                         │
+└─────────────────────────────────────────────────────────────────────────┘
+ j/k move  ctrl+d/u scroll  [ ] prev/next turn  d put on local notes  a ask on  n new chat  l chats  esc close
+```
 
 | Key | Action |
 |---|---|
 | `j` / `k`, `ctrl+f` / `ctrl+b`, `ctrl+d` / `ctrl+u`, `g` | Move |
-| `d` | Put the answer in that task's local thread as your (`tui`) message (a draft; not sent to Asana) |
-| `a` | Ask about the same task again (the previous question and answer are not handed over) |
-| `esc` / `q` | Close (the answer is thrown away) |
+| `[` / `]` | Open the previous / next turn (the turn open is what `d` acts on) |
+| `d` | Put the open turn's answer in that task's local thread as your (`tui`) message (a draft; not sent to Asana). Not shown for the project scope |
+| `a` | Ask on. The input reads `Ask on (turn 3) [tree ▸ Choosing a supplier]:`, and `tab` does not work. The questions and answers of the turns so far are handed to the agent |
+| `n` | Start a new conversation about the same thing (the input; `tab` works) |
+| `l` | [The list of conversations](#the-list-of-conversations) about this one |
+| `esc` / `q` | Close (the conversation is kept, so it can be opened again from the list) |
 
-- While the waiting screen or the answer screen is open, the bottom line shows the keys that work there (`j/k move`, `d put on local notes`, `a ask again`, `esc close` and so on).
+- While the waiting screen or the conversation screen is open, the bottom line shows the keys that work there.
 - The answer is shown as Markdown like comments, with "* An agent's answer: check it before using it" at the end. Terminal control characters are removed.
-- When it could not ask (timeout, the command failed and so on), the reason (and the end of standard error) is shown instead of the answer. `d` is not shown then.
-- Putting it with `d` shows "Put on the local notes (not sent to Asana)" and closes the answer screen. For an Asana task, it opens [the local screen](#the-local-screen); for a local task, it shows in the detail's thread. Sending to Asana is only the usual action of choosing a message in the local thread and sending it ([with a confirmation](#sending-a-message-in-a-thread-to-asana)).
-- When it cannot be put (the task was deleted and so on), the reason is shown without closing the answer screen (the answer is not lost).
+- A conversation holds at most 30 turns. After the 30th, `a` is not shown, and "A conversation holds at most 30 turns. Press n for a new one" is.
+- A turn that could not be asked (timeout, the command failed, stopped) shows the reason (and the end of standard error) in its place instead of the answer. It is not kept, and `d` is not shown. `a` asks again (that turn is not handed to the next question).
+- When the answer could not be kept, the turn says "This turn could not be kept in the conversation" (the next question does not get it). When the conversation was deleted or filled while waiting, the turn is kept in a new conversation, and it says so.
+- The heading's name of what was asked about is the one in the cache now (else the one kept).
+- Putting it with `d` shows "Put on the local notes (not sent to Asana)" and closes the conversation screen. For an Asana task, it opens [the local screen](#the-local-screen); for a local task, it shows in the detail's thread. Sending to Asana is only the usual action of choosing a message in the local thread and sending it ([with a confirmation](#sending-a-message-in-a-thread-to-asana)).
+- When it cannot be put (the task was deleted and so on), the reason is shown without closing the conversation screen (the answer is not lost).
 - One message in a local thread is up to 65,000 characters. Answers longer than that, and answers cut on the agent's side (64 KiB), are confirmed with "The answer was cut. Put it? (y/n)" before being put.
+
+#### The list of conversations
+
+Opened with `l` on the conversation screen (that one's conversations; `tab` for all) or `space ,` (all; anywhere).
+
+```
+┌ Conversations with the agent (this one: 3 / all: 18) ───────────────────┐
+│ 12-15 10:24  tree      Choosing a supplier       4 turns  What is likel… │
+│ 12-14 18:02  task      Choosing a supplier       1 turns  What should b… │
+│ 12-12 09:40  project   Website redesign          7 turns  What is missi… │
+│                                                                          │
+│ A conversation not used for 30 days goes (kept locally on this computer) │
+└──────────────────────────────────────────────────────────────────────────┘
+ j/k move  enter open  x delete  tab this one/all  esc close
+```
+
+- Newest first. Each line is the time of the last turn, the scope, the name of what was asked about, the number of turns and the head of the last question.
+- `enter` opens it on the conversation screen (with its last turn open). `a` there goes on with it.
+- `x` asks "Delete this conversation (4 turns)? (y/n)" first. Deleted, it cannot be brought back (unlike local tasks, it is not shown in "⌂ Local activity").
+- A conversation 30 days old goes when a turn is next added, not when the list is opened.
 
 ### Progress and place not found
 

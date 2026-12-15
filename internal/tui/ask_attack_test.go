@@ -168,7 +168,7 @@ func (h *harness) openAsk(name string) {
 	h.selectTaskNamed(name)
 	h.space()
 	h.key(".")
-	if h.m.prompt.askGID == "" {
+	if h.m.prompt.ask.task == "" {
 		h.t.Fatalf("space . did not open the prompt (%s):\n%s", h.m.status, h.screen())
 	}
 }
@@ -457,7 +457,7 @@ func TestAskFailedAnswerCannotBePlaced(t *testing.T) {
 	f.waitStarted(t)
 	close(f.release)
 	h.deliver(ch)
-	if h.m.askView.err == nil || !strings.Contains(h.screen(), "agent exploded") {
+	if tn := h.m.askView.openTurn(); tn == nil || tn.err == nil || !strings.Contains(h.screen(), "agent exploded") {
 		t.Fatalf("the failure is not shown:\n%s", h.screen())
 	}
 	h.key("d")
@@ -515,7 +515,7 @@ func TestAskNoAgentSaysSo(t *testing.T) {
 			h.selectTaskNamed("ソファを買う")
 			h.space()
 			h.key(".")
-			if h.m.prompt.askGID != "" || h.m.showing(overlayAsk) {
+			if h.m.prompt.ask.task != "" || h.m.showing(overlayAsk) {
 				t.Fatal("a prompt opened without an agent")
 			}
 			want := "[agent]"
@@ -623,8 +623,9 @@ func TestAskAgainReopensThePromptForTheSameTask(t *testing.T) {
 	h, _ := agentHarness(t, askerOf(f))
 	h.askAndAnswer(f, "ソファを買う", agentask.Answer{Text: "x"})
 	h.key("a")
-	if h.m.showing(overlayAsk) || h.m.prompt.askGID != "t1" {
-		t.Fatalf("a: %+v", h.m.prompt.askGID)
+	// (the conversation stays under the prompt: Esc there goes back to it; Issue #262)
+	if h.m.prompt.mode != promptAsk || h.m.prompt.ask.task != "t1" || h.m.prompt.ask.chat == "" {
+		t.Fatalf("a: %+v", h.m.prompt.ask.task)
 	}
 }
 
@@ -649,7 +650,7 @@ func TestAskSecondQuestionAfterTheFirstIsDropped(t *testing.T) {
 		t.Fatalf("phase %v", h.m.askView.phase)
 	}
 	h.deliver(second)
-	if h.m.askView.phase != askAnswered || h.m.askView.answer.Text != "SECOND" || h.m.askView.question != "two" {
+	if tn := h.m.askView.openTurn(); h.m.askView.phase != askAnswered || tn == nil || tn.answer != "SECOND" || tn.question != "two" {
 		t.Fatalf("%+v", h.m.askView)
 	}
 }

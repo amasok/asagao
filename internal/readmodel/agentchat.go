@@ -62,6 +62,9 @@ type AgentChatSummary struct {
 	Turns      int    `json:"turns"`
 	// FirstQuestion is the first turn's question (what the conversation is about).
 	FirstQuestion string `json:"first_question"`
+	// LastQuestion is the last turn's question (the TUI's list of conversations). Not in
+	// the JSON of the CLI and MCP, which name a conversation by its first.
+	LastQuestion string `json:"-"`
 }
 
 // AgentChatTurn is one question and its answer.

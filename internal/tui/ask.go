@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -23,11 +24,16 @@ import (
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
-// Asking the agent of [agent] about a task (Issue #173, openspec/changes/archive/2026-12-05-ask-agent
-// design.md 6 章): space . opens the question's prompt for the task chosen then
-// (promptState.askGID); Enter asks, and a screen (overlayAsk) waits for the answer (Esc
-// stops the agent) and then shows it. The answer is only shown: d puts it, as the user's
-// (tui), on the local thread of the task asked about, never sent to Asana from here.
+// Asking the agent of [agent] (Issue #173, openspec/changes/archive/2026-12-05-ask-agent
+// design.md 6 章), as a conversation (Issue #262, openspec/changes/agent-chat design-tui.md
+// 1・2 章): space . opens the question's prompt for the task chosen then, or in the sidebar
+// for the project chosen (askTarget); tab there switches the scope (task → tree → project).
+// Enter asks, and a screen (overlayAsk) waits for the answer (Esc stops the agent) and then
+// shows the conversation: its older turns folded, the one open shown. A turn whose answer
+// came back is kept (app.AgentChats); a turn asked again goes on in the same conversation,
+// its earlier turns passed in the text. The answer is only shown: d puts the open turn's,
+// as the user's (tui), on the local thread of the task asked about, never sent to Asana
+// from here.
 
 // AgentDeps is [agent] of the settings, for the TUI's questions.
 type AgentDeps struct {
@@ -56,23 +62,107 @@ const (
 	askAnswered
 )
 
+// askTarget is what a question is about, fixed when its prompt opens (design-tui.md 1 章).
+type askTarget struct {
+	scope app.AskScope
+	// task is the task asked about (the task and tree scopes), or the one the prompt was
+	// opened on (a project scope reached with tab); "" for a project from the sidebar.
+	task, taskName string
+	// project is the task's first project (a local-only task's, where it is placed), or
+	// the project chosen in the sidebar; "" when it has none (tab skips the scope).
+	project, projectName string
+	// fixed: tab does not switch the scope (a project from the sidebar, a turn going on).
+	fixed bool
+	// chat is the conversation the question goes on in ("": a new one), turn the number
+	// of the turn asked in it.
+	chat string
+	turn int
+}
+
+// gid is what the question is about: the project of the project scope, else the task.
+func (t askTarget) gid() string {
+	if t.scope == app.AskScopeProject {
+		return t.project
+	}
+	return t.task
+}
+
+// name is the name of what the question is about.
+func (t askTarget) name() string {
+	if t.scope == app.AskScopeProject {
+		return t.projectName
+	}
+	return t.taskName
+}
+
+// scopes are the scopes tab goes through, in order.
+func (t askTarget) scopes() []app.AskScope {
+	if t.fixed || t.task == "" {
+		return []app.AskScope{t.scope}
+	}
+	out := []app.AskScope{app.AskScopeTask, app.AskScopeTree}
+	if t.project != "" {
+		out = append(out, app.AskScopeProject)
+	}
+	return out
+}
+
+// askTurn is a turn of the conversation's screen: one kept, or the last one asked when it
+// could not be asked (err) or its answer not kept (notKept). Neither of those is kept.
+type askTurn struct {
+	seq              int
+	question, answer string
+	truncated        bool
+	took             time.Duration
+	err              error
+	notKept          error
+}
+
 // askScreen is the state of the question's screen (overlayAsk). seq tells one question
 // from the next: what comes back for another one is dropped.
 type askScreen struct {
-	phase      askPhase
-	seq        int
-	gid, name  string // the task asked about (fixed when the prompt was opened)
-	question   string
-	started    time.Time
-	cancel     context.CancelFunc
-	asker      agentask.Asker
-	waitFetch  bool // the task's details are being fetched: asked once they are
-	answer     agentask.Answer
-	err        error
-	stale      bool // asked with the cache's details (Asana could not be reached)
-	offset     int
-	confirmCut bool // asked whether to put an answer that was cut (y/n)
-	placing    bool // d was pressed and the answer is being put
+	phase     askPhase
+	seq       int
+	target    askTarget // what is asked about (fixed when the prompt was opened)
+	question  string    // the question being asked (or last asked)
+	started   time.Time
+	cancel    context.CancelFunc
+	asker     agentask.Asker
+	waitFetch bool // the task's details are being fetched: asked once they are
+	// chatID is the conversation shown ("" when none is kept yet), chatAgent the agent it
+	// was kept with.
+	chatID, chatAgent string
+	turns             []askTurn
+	open              int  // the turn open: d puts its answer
+	jump              bool // the next draw scrolls to the open turn
+	stale             bool // asked with the cache's details (Asana could not be reached)
+	offset            int
+	confirmCut        bool // asked whether to put an answer that was cut (y/n)
+	placing           bool // d was pressed and the answer is being put
+}
+
+// openTurn is the turn open, or nil.
+func (v *askScreen) openTurn() *askTurn {
+	if v.open < 0 || v.open >= len(v.turns) {
+		return nil
+	}
+	return &v.turns[v.open]
+}
+
+// kept is how many of the turns shown are kept in the conversation.
+func (v *askScreen) kept() int {
+	n := 0
+	for _, t := range v.turns {
+		if t.err == nil && t.notKept == nil {
+			n++
+		}
+	}
+	return n
+}
+
+// full: the conversation has its most turns (a needs a new one: n).
+func (v *askScreen) full() bool {
+	return v.chatID != "" && v.kept() >= readmodel.MaxAgentChatTurns
 }
 
 // askRuns are the questions being asked: their stops, and a wait for them all to return.
@@ -83,12 +173,16 @@ type askRuns struct {
 }
 
 type (
-	// askDoneMsg is the answer (or the failure) of question seq.
+	// askDoneMsg is the answer (or the failure) of question seq; chat is its conversation
+	// once the turn was kept (moved says why it went to a new one), keepErr why it was not.
 	askDoneMsg struct {
-		seq    int
-		answer agentask.Answer
-		err    error
-		stale  bool
+		seq     int
+		answer  agentask.Answer
+		err     error
+		stale   bool
+		chat    readmodel.AgentChat
+		moved   string
+		keepErr error
 	}
 	// askTickMsg redraws the waiting screen of question seq (its seconds).
 	askTickMsg struct{ seq int }
@@ -101,21 +195,60 @@ type (
 	}
 )
 
-// startAskPrompt opens the question's prompt for the task chosen (space .).
+// startAskPrompt opens the question's prompt (space .): for the task chosen, or in the
+// sidebar for the project chosen there (its scope fixed).
 func (m *Model) startAskPrompt() tea.Cmd {
+	if m.focus == paneSidebar && !m.inDetail() {
+		sc := m.currentScope()
+		if sc.kind != scopeProject || sc.project == "" || sc.gh != nil || app.OnGitHub(sc.project) {
+			if sc.gh != nil {
+				m.status = app.ErrAskGitHub.Error()
+			}
+			return nil
+		}
+		return m.openAskPrompt(askTarget{scope: app.AskScopeProject, project: sc.project,
+			projectName: desk.OneLine(sc.name), fixed: true}, "")
+	}
 	t := m.actionTask()
-	if t == nil || m.focus == paneSidebar && !m.inDetail() {
+	if t == nil {
 		return nil
 	}
 	if t.GitHub != nil || app.OnGitHub(t.GID) {
 		m.status = app.ErrAskGitHub.Error()
 		return nil
 	}
-	return m.openAskPrompt(t.GID, desk.OneLine(t.Name), "")
+	return m.openAskPrompt(askTaskTarget(*t, app.AskScopeTask), "")
 }
 
-// openAskPrompt opens the question's prompt for task g (named name), with value typed.
-func (m *Model) openAskPrompt(g, name, value string) tea.Cmd {
+// askReady: space . is offered on a task, and in the sidebar on a project only.
+func (m *Model) askReady() bool {
+	return m.keyContext() != ctxSidebar || m.askReadyInSidebar()
+}
+
+// askReadyInSidebar: space . works in the sidebar on a project (not GitHub's).
+func (m *Model) askReadyInSidebar() bool {
+	sc := m.currentScope()
+	return m.focus == paneSidebar && !m.inDetail() && sc.kind == scopeProject && sc.project != "" && sc.gh == nil
+}
+
+// askTaskTarget is task t asked about in scope; its project is its first one (a local-only
+// task's, where it is placed), none when it has none.
+func askTaskTarget(t readmodel.TaskSummary, scope app.AskScope) askTarget {
+	out := askTarget{scope: scope, task: t.GID, taskName: desk.OneLine(t.Name)}
+	for _, ms := range t.Memberships {
+		if ms.ProjectGID != "" && !app.OnGitHub(ms.ProjectGID) {
+			out.project, out.projectName = ms.ProjectGID, desk.OneLine(ms.ProjectName)
+			break
+		}
+	}
+	if out.scope == app.AskScopeProject && out.project == "" {
+		out.scope = app.AskScopeTask
+	}
+	return out
+}
+
+// openAskPrompt opens the question's prompt for t, with value typed.
+func (m *Model) openAskPrompt(t askTarget, value string) tea.Cmd {
 	if _, err := m.agentAsker(); err != nil {
 		m.status = errText(m.lang, err)
 		return nil
@@ -125,9 +258,92 @@ func (m *Model) openAskPrompt(g, name, value string) tea.Cmd {
 		return nil
 	}
 	m.openPrompt(promptAsk)
-	m.prompt.askGID, m.prompt.askName = g, name
+	m.prompt.ask = t
+	m.setAskHead()
 	m.prompt.input.SetValue(value)
 	return m.prompt.input.Focus()
+}
+
+// setAskHead writes the question's prompt: the scope, what it is about and how many tasks
+// that holds, or the turn going on (design-tui.md 1 章).
+func (m *Model) setAskHead() {
+	t, l := m.prompt.ask, m.lang
+	if t.chat != "" {
+		m.prompt.input.Prompt = tPromptAskGoOn.F(l, t.turn, askScopeWord(l, t.scope), t.name())
+		m.prompt.input.Placeholder = tPromptAskHint.F(l, m.agentName())
+		return
+	}
+	m.prompt.input.Prompt = tPromptAskScope.F(l, askScopeWord(l, t.scope), t.name(), m.askCount(t))
+	if len(t.scopes()) > 1 {
+		m.prompt.input.Placeholder = tPromptAskTabHint.F(l, m.agentName())
+	} else {
+		m.prompt.input.Placeholder = tPromptAskHint.F(l, m.agentName())
+	}
+}
+
+// switchAskScope is tab on the question's prompt: the next scope.
+func (m *Model) switchAskScope() {
+	t := &m.prompt.ask
+	if t.chat != "" {
+		return
+	}
+	ss := t.scopes()
+	if len(ss) < 2 {
+		return
+	}
+	i := 0
+	for j, s := range ss {
+		if s == t.scope {
+			i = j
+		}
+	}
+	t.scope = ss[(i+1)%len(ss)]
+	m.setAskHead()
+}
+
+// askCount is how many tasks the scope of t holds, as the prompt says it: those under the
+// task, or the project's (and those placed in it), counted from the cache within the
+// limits of the text; "" for the task scope, or when they cannot be counted.
+func (m *Model) askCount(t askTarget) string {
+	if t.scope == app.AskScopeTask {
+		return ""
+	}
+	if m.prompt.askCounts == nil {
+		m.prompt.askCounts = map[app.AskScope]string{}
+	}
+	if s, ok := m.prompt.askCounts[t.scope]; ok {
+		return s
+	}
+	s := ""
+	res, err := m.deps.App.Query().AskText(m.ctx, m.lang, app.AskInput{Task: t.task, Project: t.project,
+		Scope: t.scope, Question: "?", For: app.AskForCommand})
+	if err == nil {
+		n, most := len(res.Material.Tasks), app.AskProjectMax
+		if t.scope == app.AskScopeTree {
+			n, most = max(0, n-1), app.AskTreeMax // (the task itself is not counted)
+		}
+		switch {
+		case n >= most:
+			s = tAskCountOver.F(m.lang, most)
+		case t.scope == app.AskScopeTree:
+			s = tAskCountTree.N(m.lang, n, n)
+		default:
+			s = tAskCountProject.N(m.lang, n, n)
+		}
+	}
+	m.prompt.askCounts[t.scope] = s
+	return s
+}
+
+// askScopeWord names scope s.
+func askScopeWord(l i18n.Lang, s app.AskScope) string {
+	switch s {
+	case app.AskScopeTree:
+		return tAskScopeTree.In(l)
+	case app.AskScopeProject:
+		return tAskScopeProject.In(l)
+	}
+	return tAskScopeTask.In(l)
 }
 
 // agentAsker is the agent of [agent], or why there is none.
@@ -145,12 +361,13 @@ func (m *Model) agentAsker() (agentask.Asker, error) {
 	return a, nil
 }
 
-// startAsk asks question about task g (named name) and opens the waiting screen. The
-// question is asked once the task's details being fetched (if they are) have come.
-func (m *Model) startAsk(g, name, question string) tea.Cmd {
+// startAsk asks question about t and opens the waiting screen. The question is asked once
+// the task's details being fetched (if they are) have come. A turn going on in the
+// conversation shown keeps its turns, to show them again whatever the answer.
+func (m *Model) startAsk(t askTarget, question string) tea.Cmd {
 	q, err := app.AskQuestion(question)
 	if err != nil { // (the prompt opens again with what was typed)
-		cmd := m.openAskPrompt(g, name, question)
+		cmd := m.openAskPrompt(t, question)
 		m.status = i18n.Message(m.lang, err)
 		return cmd
 	}
@@ -160,28 +377,49 @@ func (m *Model) startAsk(g, name, question string) tea.Cmd {
 		return nil
 	}
 	if m.asks != nil && m.asks.running.Load() > 0 { // (the prompt opens again with what was typed)
-		m.openPrompt(promptAsk)
-		m.prompt.askGID, m.prompt.askName = g, name
-		m.prompt.input.SetValue(question)
+		cmd := m.openAskPrompt(t, question)
 		m.status = tAskStillStopping.In(m.lang)
-		return m.prompt.input.Focus()
+		if cmd == nil {
+			m.openPrompt(promptAsk)
+			m.prompt.ask = t
+			m.setAskHead()
+			m.prompt.input.SetValue(question)
+			cmd = m.prompt.input.Focus()
+		}
+		return cmd
+	}
+	var turns []askTurn
+	var chatAgent string
+	if t.chat != "" && t.chat == m.askView.chatID {
+		for _, tn := range m.askView.turns {
+			if tn.err == nil && tn.notKept == nil {
+				turns = append(turns, tn)
+			}
+		}
+		chatAgent = m.askView.chatAgent
+	} else {
+		t.chat = ""
 	}
 	m.stopAsk() // (none is open: the waiting screen takes every key but Esc)
-	m.askView = askScreen{phase: askWaiting, seq: m.askView.seq + 1, gid: g, name: name, question: q,
-		started: m.deps.Now(), asker: a}
+	m.askView = askScreen{phase: askWaiting, seq: m.askView.seq + 1, target: t, question: q,
+		started: m.deps.Now(), asker: a, chatID: t.chat, chatAgent: chatAgent, turns: turns}
 	m.openOverlay(overlayAsk)
 	tick := m.askTick(m.askView.seq)
-	if m.detail.fetchingFor == g {
+	if t.scope != app.AskScopeProject && m.detail.fetchingFor == t.task {
 		m.askView.waitFetch = true
 		return tick
 	}
-	return tea.Batch(m.runAsk(m.askFetchGID(g), false), tick)
+	fetch := ""
+	if t.scope != app.AskScopeProject {
+		fetch = m.askFetchGID(t.task)
+	}
+	return tea.Batch(m.runAsk(fetch, false), tick)
 }
 
 // askAfterFetch asks the question waiting for task g's details, now fetched (or not:
 // fetchErr, and the text says it is the cache's).
 func (m *Model) askAfterFetch(g string, fetchErr error) tea.Cmd {
-	if m.askView.phase != askWaiting || !m.askView.waitFetch || m.askView.gid != g {
+	if m.askView.phase != askWaiting || !m.askView.waitFetch || m.askView.target.task != g {
 		return nil
 	}
 	m.askView.waitFetch = false
@@ -191,7 +429,8 @@ func (m *Model) askAfterFetch(g string, fetchErr error) tea.Cmd {
 
 // runAsk starts asking the question of m.askView in its own goroutine (so that StopAgent can
 // wait for it even if the program is gone): the details of Asana task fetch are fetched
-// first (fetch "": not), the text is put together, and the agent is asked.
+// first (fetch "": not), the conversation so far is read, the text is put together, the
+// agent is asked, and a turn whose answer came back is kept.
 func (m *Model) runAsk(fetch string, stale bool) tea.Cmd {
 	s := &m.askView
 	ctx, cancel := context.WithCancel(m.ctx)
@@ -203,10 +442,12 @@ func (m *Model) runAsk(fetch string, stale bool) tea.Cmd {
 		m.asks.cancels = map[int]context.CancelFunc{}
 	}
 	m.asks.cancels[s.seq] = cancel
-	seq, g, question, asker := s.seq, s.gid, s.question, s.asker
+	seq, t, question, asker := s.seq, s.target, s.question, s.asker
 	syncer := m.asana()
 	q := m.deps.App.Query()
+	chats := m.deps.App.AgentChats(m.deps.Now)
 	md := m.deps.Agent.Markdown
+	agent := m.deps.Agent.Name
 	l := m.lang
 	out := make(chan askDoneMsg, 1)
 	runs := m.asks
@@ -228,14 +469,41 @@ func (m *Model) runAsk(fetch string, stale bool) tea.Cmd {
 				fcancel()
 			}
 		}
-		text, err := q.AskText(ctx, l, app.AskInput{Task: g, Question: question, Stale: stale,
-			For: app.AskForCommand, Markdown: md})
+		in := app.AskInput{Task: t.task, Project: t.project, Scope: t.scope, Question: question, Stale: stale,
+			For: app.AskForCommand, Markdown: md}
+		if t.chat != "" {
+			target, err := q.AskTarget(ctx, in)
+			if err == nil {
+				var ch readmodel.AgentChat
+				if ch, err = chats.ToContinue(ctx, t.chat, t.scope, target); err == nil {
+					in.History = app.History(ch)
+				}
+			}
+			if err != nil {
+				out <- askDoneMsg{seq: seq, err: err, stale: stale}
+				return
+			}
+		}
+		res, err := q.AskText(ctx, l, in)
 		if err != nil {
 			out <- askDoneMsg{seq: seq, err: err, stale: stale}
 			return
 		}
-		ans, err := asker.Ask(ctx, text.Text)
-		out <- askDoneMsg{seq: seq, answer: ans, err: err, stale: stale}
+		ans, err := asker.Ask(ctx, res.Text)
+		if err != nil {
+			out <- askDoneMsg{seq: seq, answer: ans, err: err, stale: stale}
+			return
+		}
+		done := askDoneMsg{seq: seq, answer: ans, stale: stale}
+		added, err := chats.Add(context.WithoutCancel(ctx), app.AgentChatTurn{ChatID: t.chat, Scope: t.scope,
+			Target: res.Target, TargetName: res.TargetName, Agent: agent, Question: question,
+			Answer: ans.Text, Truncated: ans.Truncated, Took: ans.Took})
+		if err == nil {
+			done.moved = added.Moved
+			done.chat, err = chats.Get(context.WithoutCancel(ctx), added.ChatID)
+		}
+		done.keepErr = err
+		out <- done
 	}()
 	return func() tea.Msg { return <-out }
 }
@@ -309,12 +577,7 @@ func (m *Model) updateAsk(msg tea.Msg) (tea.Cmd, bool) {
 		if msg.seq != m.askView.seq || m.askView.phase != askWaiting {
 			return nil, true // stopped (Esc), or an older question
 		}
-		// The answer is cleaned again here (agentask cleans it already): whatever an Asker
-		// returns, the screen never carries the terminal's control characters.
-		msg.answer.Text = termsafe.String(strings.ToValidUTF8(msg.answer.Text, "�"))
-		m.askView.cancel = nil
-		m.askView.phase, m.askView.answer, m.askView.err, m.askView.offset = askAnswered, msg.answer, msg.err, 0
-		m.askView.stale = msg.stale
+		m.askDone(msg)
 		if !m.showing(overlayAsk) && m.overlay == overlayNone {
 			m.openOverlay(overlayAsk)
 		}
@@ -328,7 +591,7 @@ func (m *Model) updateAsk(msg tea.Msg) (tea.Cmd, bool) {
 			m.status = tAskPlaceError.F(m.lang, errText(m.lang, msg.err)) // (the answer stays on its screen)
 			return nil, true
 		}
-		name := m.askView.name
+		name := m.askView.target.taskName
 		m.closeAsk()
 		m.status = tAskPlaced.In(m.lang)
 		if msg.asanaGID {
@@ -340,6 +603,50 @@ func (m *Model) updateAsk(msg tea.Msg) (tea.Cmd, bool) {
 	return nil, false
 }
 
+// askDone shows the result of the question asked: the conversation kept, the turn open
+// the one asked; a turn not asked, or not kept, after the kept ones.
+func (m *Model) askDone(msg askDoneMsg) {
+	v := &m.askView
+	// The answer is cleaned again here (agentask cleans it already): whatever an Asker
+	// returns, the screen never carries the terminal's control characters.
+	msg.answer.Text = termsafe.String(strings.ToValidUTF8(msg.answer.Text, "�"))
+	v.cancel = nil
+	v.phase, v.offset, v.stale, v.jump = askAnswered, 0, msg.stale, true
+	switch {
+	case msg.err != nil:
+		v.turns = append(v.turns, askTurn{seq: v.kept() + 1, question: v.question, err: msg.err})
+	case msg.keepErr != nil:
+		v.turns = append(v.turns, askTurn{seq: v.kept() + 1, question: v.question, answer: msg.answer.Text,
+			truncated: msg.answer.Truncated, took: msg.answer.Took, notKept: msg.keepErr})
+		m.status = tAskNotKept.F(m.lang, errText(m.lang, msg.keepErr))
+	default:
+		m.showChat(msg.chat)
+		if msg.moved != "" {
+			m.status = tAskChatMoved.In(m.lang)
+		}
+		// The turn just asked shows the answer as the agent returned it (what was kept is cut
+		// at readmodel.MaxAgentChatAnswer bytes, as agentask cuts it already), and the time
+		// it took (kept in milliseconds).
+		if tn := v.openTurn(); tn != nil && tn.question == v.question {
+			tn.answer, tn.took = msg.answer.Text, msg.answer.Took
+			tn.truncated = msg.answer.Truncated
+		}
+		v.target.chat = v.chatID
+	}
+	v.open = len(v.turns) - 1
+}
+
+// showChat puts conversation ch on the question's screen, its last turn open.
+func (m *Model) showChat(ch readmodel.AgentChat) {
+	v := &m.askView
+	v.chatID, v.chatAgent, v.turns = ch.ID, ch.Agent, nil
+	for _, t := range ch.TurnList {
+		v.turns = append(v.turns, askTurn{seq: t.Seq, question: t.Question, answer: t.Answer,
+			truncated: t.Truncated, took: time.Duration(t.TookMS) * time.Millisecond})
+	}
+	v.open, v.jump = len(v.turns)-1, true
+}
+
 // closeAsk closes the question's screen and forgets the answer.
 func (m *Model) closeAsk() {
 	m.stopAsk()
@@ -348,47 +655,90 @@ func (m *Model) closeAsk() {
 }
 
 func (m *Model) handleAskKey(key string) (tea.Model, tea.Cmd) {
-	if m.askView.phase == askWaiting {
+	v := &m.askView
+	if v.phase == askWaiting {
 		if key == "esc" {
 			m.closeAsk()
 			m.status = tAskStopped.In(m.lang)
 		}
 		return m, nil // (nothing else works while waiting)
 	}
-	if m.askView.confirmCut {
-		m.askView.confirmCut = false
+	if v.confirmCut {
+		v.confirmCut = false
 		if key == "y" {
 			return m, m.placeAnswer(true)
 		}
 		return m, nil
 	}
-	if m.askView.placing { // (the answer is being put: told how it went, then closed)
+	if v.placing { // (the answer is being put: told how it went, then closed)
 		return m, nil
 	}
 	switch key {
 	case "esc", "q":
 		m.closeAsk()
 	case "j", "down":
-		m.askView.offset++
+		v.offset++
 	case "k", "up":
-		m.askView.offset = max(0, m.askView.offset-1)
+		v.offset = max(0, v.offset-1)
 	case "g", "home":
-		m.askView.offset = 0
+		v.offset = 0
 	case "space":
-		m.askView.offset += 10
+		v.offset += 10
 	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "pgdown", "pgup":
 		d, _ := pageDelta(key, 10, m.overlayHeight())
-		m.askView.offset = max(0, m.askView.offset+d)
+		v.offset = max(0, v.offset+d)
+	case "[":
+		if v.open > 0 {
+			v.open--
+			v.jump = true
+		}
+	case "]":
+		if v.open < len(v.turns)-1 {
+			v.open++
+			v.jump = true
+		}
 	case "d":
-		if m.askView.err == nil {
+		if m.askCanPlace() {
 			return m, m.placeAnswer(false)
 		}
 	case "a":
-		g, name := m.askView.gid, m.askView.name
-		m.closeAsk()
-		return m, m.openAskPrompt(g, name, "")
+		return m, m.askOn()
+	case "n":
+		t := v.target
+		t.chat, t.turn = "", 0
+		t.fixed = t.task == ""           // (a project from the sidebar, or its conversation: its scope stays)
+		return m, m.openAskPrompt(t, "") // (Esc on the prompt goes back to the conversation)
+	case "l":
+		return m, m.openChatList(v.target.gid(), true)
 	}
 	return m, nil
+}
+
+// askOn is a: the next question in the conversation shown (the open turn's question again
+// when it could not be asked), refused once it has its most turns.
+func (m *Model) askOn() tea.Cmd {
+	v := &m.askView
+	if v.full() {
+		m.status = tAskChatFull.F(m.lang, readmodel.MaxAgentChatTurns)
+		return nil
+	}
+	t := v.target
+	t.chat, t.turn = v.chatID, v.kept()+1
+	if t.chat != "" {
+		t.fixed = true
+	}
+	value := ""
+	if tn := v.openTurn(); tn != nil && tn.err != nil && tn == &v.turns[len(v.turns)-1] {
+		value = tn.question
+	}
+	return m.openAskPrompt(t, value)
+}
+
+// askCanPlace: d puts the open turn's answer (it has one, and a task was asked about).
+func (m *Model) askCanPlace() bool {
+	v := &m.askView
+	tn := v.openTurn()
+	return tn != nil && tn.err == nil && v.target.scope != app.AskScopeProject && v.target.task != ""
 }
 
 // askFooter are the keys of the question's screen for the footer, as handleAskKey takes
@@ -404,21 +754,31 @@ func (m *Model) askFooter() [][2]string {
 		return [][2]string{{"y", tFootPut.In(l)}, {"n", tFootDontPut.In(l)}}
 	}
 	out := [][2]string{{"j/k", tFootMove.In(l)}, {"ctrl+d/u", tFootScroll.In(l)}}
-	if v.err == nil {
+	if len(v.turns) > 1 {
+		out = append(out, [2]string{"[ ]", tFootTurns.In(l)})
+	}
+	if m.askCanPlace() {
 		out = append(out, [2]string{"d", tFootPutLocal.In(l)})
 	}
-	return append(out, [2]string{"a", tFootAskAgain.In(l)}, [2]string{"esc", tFootClose.In(l)})
+	if tn := v.openTurn(); tn != nil && tn.err != nil {
+		out = append(out, [2]string{"a", tFootAskAgain.In(l)})
+	} else if !v.full() {
+		out = append(out, [2]string{"a", tFootAskOn.In(l)})
+	}
+	return append(out, [2]string{"n", tFootNewChat.In(l)}, [2]string{"l", tFootChats.In(l)},
+		[2]string{"esc", tFootClose.In(l)})
 }
 
-// placeAnswer puts the answer on the local thread of the task asked about, as the
-// user's: a comment of a local-only task, or of an Asana task's thread. An answer cut
+// placeAnswer puts the open turn's answer on the local thread of the task asked about, as
+// the user's: a comment of a local-only task, or of an Asana task's thread. An answer cut
 // (by the agent's limit, or here at desk.MaxTextLen) is put only once confirmed.
 func (m *Model) placeAnswer(confirmed bool) tea.Cmd {
-	if m.askView.placing {
+	tn := m.askView.openTurn()
+	if m.askView.placing || tn == nil {
 		return nil
 	}
-	text, cut := cutAnswer(m.askView.answer.Text)
-	cut = cut || m.askView.answer.Truncated
+	text, cut := cutAnswer(tn.answer)
+	cut = cut || tn.truncated
 	if strings.TrimSpace(text) == "" {
 		m.status = tAskEmpty.In(m.lang)
 		return nil
@@ -428,7 +788,7 @@ func (m *Model) placeAnswer(confirmed bool) tea.Cmd {
 		return nil
 	}
 	m.askView.placing = true
-	seq, g := m.askView.seq, m.askView.gid
+	seq, g := m.askView.seq, m.askView.target.task
 	asanaGID := !app.LocalOnly(g)
 	d := m.deps.App.Desk(m.deps.Now)
 	ctx := m.ctx
@@ -457,50 +817,88 @@ func cutAnswer(s string) (string, bool) {
 var askSpinner = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 
 func (m *Model) renderAsk(w, h int) string {
-	inner, l := max(10, w-4), m.lang
+	inner, l, v := max(10, w-4), m.lang, &m.askView
 	wrap := func(s string) []string { return strings.Split(ansi.Wrap(s, inner, ""), "\n") }
-	if m.askView.phase == askWaiting {
-		secs := int(m.deps.Now().Sub(m.askView.started) / time.Second)
+	if v.phase == askWaiting {
+		secs := int(m.deps.Now().Sub(v.started) / time.Second)
 		wait := tAskWaiting.N(l, max(0, secs), askSpinner[max(0, secs)%len(askSpinner)], max(0, secs))
 		if t := m.deps.Agent.Timeout; t > 0 {
 			wait += tAskLimit.F(l, askDuration(l, t))
 		}
-		lines := wrap(m.askView.name)
-		lines = append(lines, wrap(tAskQuoted.F(l, oneline.String(m.askView.question)))...)
+		lines := wrap(askScopeWord(l, v.target.scope) + ": " + v.target.name())
+		lines = append(lines, wrap(tAskQuoted.F(l, oneline.String(v.question)))...)
 		lines = append(lines, wait, "", m.st.dim.Render(tAskWaitKeys.In(l)))
 		return m.pane(tAskWaitTitle.In(l), lines, w, h, true)
 	}
-	var lines []string
-	if m.askView.confirmCut {
-		lines = append(lines, m.st.today.Render(tAskConfirmCut.In(l)))
-	} else if m.askView.err != nil {
-		lines = append(lines, m.st.dim.Render(tAskErrKeys.In(l)))
-	} else {
-		lines = append(lines, m.st.dim.Render(tAskKeys.In(l)))
+	var top, lines []string // top stays above what scrolls
+	if v.confirmCut {
+		top = append(top, m.st.today.Render(tAskConfirmCut.In(l)), "")
 	}
-	lines = append(lines, "", m.st.dim.Render(m.askView.name))
-	lines = append(lines, wrap("Q: "+oneline.String(m.askView.question))...)
-	lines = append(lines, m.st.dim.Render(strings.Repeat("─", inner)))
-	if m.askView.stale {
-		lines = append(lines, m.st.today.Render(tAskStale.In(l)))
+	if v.stale {
+		top = append(top, m.st.today.Render(tAskStale.In(l)))
 	}
-	title := tAskAnswerTitle.F(l, m.agentName(), askDuration(l, m.askView.answer.Took))
-	if m.askView.err != nil {
-		title = tAskFailedTitle.F(l, m.agentName())
-		for _, l := range strings.Split(termsafe.String(errText(m.lang, m.askView.err)), "\n") { // (with the end of the standard error)
-			for _, w := range wrapLines(l, inner) {
-				lines = append(lines, m.st.errorText.Render(w))
+	head := -1
+	for i, tn := range v.turns {
+		q := oneline.String(tn.question)
+		if i != v.open {
+			size := tAskFailedShort.In(l)
+			if tn.err == nil {
+				size = tAskAnswerSize.F(l, askSize(len(tn.answer)))
 			}
+			lines = append(lines, m.st.dim.Render(ansi.Truncate(tAskTurnFolded.F(l, tn.seq, q, size), inner, "…")))
+			continue
 		}
-	} else {
-		lines = append(lines, strings.Split(m.markdown(m.askView.answer.Text, max(10, w-6)), "\n")...)
-		if m.askView.answer.Truncated {
+		head = len(lines)
+		if tn.err != nil {
+			lines = append(lines, wrap(tAskTurnFailed.F(l, tn.seq, q))...)
+			for _, s := range strings.Split(termsafe.String(errText(m.lang, tn.err)), "\n") { // (with the end of the standard error)
+				for _, w := range wrapLines(s, inner) {
+					lines = append(lines, m.st.errorText.Render(w))
+				}
+			}
+			lines = append(lines, "")
+			continue
+		}
+		agent := oneline.String(v.chatAgent)
+		if agent == "" {
+			agent = m.agentName()
+		}
+		lines = append(lines, wrap(tAskTurnOpen.F(l, tn.seq, q, agent, askDuration(l, tn.took)))...)
+		lines = append(lines, "")
+		lines = append(lines, strings.Split(m.markdown(tn.answer, max(10, w-6)), "\n")...)
+		if tn.truncated {
 			lines = append(lines, m.st.today.Render(tAskTruncated.F(l, agentask.MaxAnswer>>10)))
 		}
-		lines = append(lines, m.st.dim.Render(tAskCheck.In(l)))
+		lines = append(lines, "", m.st.dim.Render(tAskCheck.In(l)))
+		if tn.notKept != nil {
+			lines = append(lines, m.st.today.Render(tAskTurnNotKept.In(l)))
+		}
+		lines = append(lines, "")
 	}
-	m.askView.offset = clamp(m.askView.offset, 0, max(0, len(lines)-overlayRows(h)))
-	return m.pane(title, lines[m.askView.offset:], w, h, true)
+	if v.full() {
+		lines = append(lines, m.st.today.Render(tAskChatFull.F(l, readmodel.MaxAgentChatTurns)))
+	}
+	if v.jump && head >= 0 {
+		v.offset, v.jump = max(0, head-1), false
+	}
+	v.offset = clamp(v.offset, 0, max(0, len(lines)-max(1, overlayRows(h)-len(top))))
+	n := 0
+	if tn := v.openTurn(); tn != nil {
+		n = tn.seq
+	}
+	title := tAskChatTitle.F(l, askScopeWord(l, v.target.scope), v.target.name(), n)
+	if tn := v.openTurn(); tn != nil && tn.err != nil {
+		title = tAskFailedTitle.F(l, m.agentName())
+	}
+	return m.pane(title, append(top, lines[v.offset:]...), w, h, true)
+}
+
+// askSize is n bytes as the folded turns say it ("820 B", "1.2 KB").
+func askSize(n int) string {
+	if n < 1024 {
+		return fmt.Sprintf("%d B", n)
+	}
+	return fmt.Sprintf("%.1f KB", float64(n)/1024)
 }
 
 // wrapLines is s wrapped at width, as lines.

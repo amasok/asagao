@@ -123,7 +123,7 @@ func (m *Model) actions() []action {
 		{id: "send_to_asana", key: "^", shortcut: []string{"~"}, group: groupTask, label: tActSendToAsana.In(l), ctx: ctxTask | ctxSidebar, ready: (*Model).deskReadyToSend, run: (*Model).startDeskSend},
 		{id: "copy_to_local", key: "^", shortcut: []string{"~"}, group: groupTask, label: tActCopyToLocal.In(l), ctx: ctxTask, needTask: true, ready: (*Model).deskReadyToCopy, run: (*Model).startDeskCopy},
 		// . : ask the agent of [agent] about the task (ask.go)
-		{id: "ask_agent", key: ".", group: groupTask, label: tActAskAgent.In(l), ctx: ctxTask, needTask: true, run: (*Model).startAskPrompt},
+		{id: "ask_agent", key: ".", group: groupTask, label: tActAskAgent.In(l), ctx: ctxTask | ctxSidebar, needTask: true, noTask: (*Model).askReadyInSidebar, ready: (*Model).askReady, run: (*Model).startAskPrompt},
 		{id: "time", key: "h", group: groupTask, label: tActTime.In(l), ctx: ctxTask, needTask: true, plan: plan.TimeTracking, run: (*Model).openTimeEntries},
 		{id: "attach", key: "A", group: groupTask, label: tActAttach.In(l), ctx: ctxTask, needTask: true, run: (*Model).startAttach},
 		{id: "images", key: "i", shortcut: []string{"i"}, group: groupTask, label: tActImages.In(l), ctx: ctxTask, needTask: true, run: (*Model).viewImages},
@@ -182,6 +182,8 @@ func (m *Model) actions() []action {
 		{id: "sync", key: "r", shortcut: []string{"r"}, group: groupOther, label: tActSync.In(l), ctx: ctxAll, run: (*Model).syncNow},
 		{id: "reset", key: "I", group: groupOther, label: tActReset.In(l), ctx: ctxAll, run: (*Model).startReset},
 		{id: "outbox", key: "!", shortcut: []string{"!"}, group: groupOther, label: tActOutbox.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.writeKey("!") }},
+		// , : the conversations with the agent kept on this computer (chatlist.go, Issue #262)
+		{id: "agent_chats", key: ",", group: groupOther, label: tActAgentChats.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.openChatList("", false) }},
 		{id: "help", key: "?", group: groupOther, label: tActHelp.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { m.openHelp(); return nil }},
 		{id: "quit", key: "q", group: groupOther, label: tActQuit.In(l), ctx: ctxAll, run: func(*Model) tea.Cmd { return tea.Quit }},
 	}
@@ -646,6 +648,9 @@ func (m *Model) footerHints() [][2]string {
 	}
 	if m.showing(overlayAsk) { // the agent's answer: only its keys work (ask.go, #185)
 		return m.askFooter()
+	}
+	if m.showing(overlayChatList) { // the conversations: only the list's keys work (chatlist.go)
+		return m.chatListFooter()
 	}
 	if hints, ok := m.githubFooterHints(); ok { // GitHub's things are only read (ghprojects.go)
 		return append(hints, common...)
