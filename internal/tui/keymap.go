@@ -587,7 +587,7 @@ func (m *Model) navHelp() [][2]string {
 			{"ctrl+d / ctrl+u", tNavScroll.In(l)}, {"backspace", tNavBackParent.In(l)}, {"esc / q", tNavCloseDetail.In(l)}}
 	case ctxBoard:
 		return [][2]string{{"h / l", tNavColumn.In(l)}, {"0 / $", tNavEndColumn.In(l)}, {"j / k", tNavCard.In(l)}, page, half,
-			{"H / L", tNavCardMove.In(l)}, {"enter", tNavOpenDetail.In(l)}}
+			{"H / L", tNavCardMove.In(l)}, {"{ / }", tNavColumnWidth.In(l)}, {"enter", tNavOpenDetail.In(l)}}
 	case ctxSidebar:
 		return [][2]string{{"j / k", tNavChooseProject.In(l)}, page, half, {"enter / l", tNavToList.In(l)}}
 	case ctxCalendar:

@@ -4,11 +4,11 @@
 
 ## 1. ボードの列幅 (design.md 2 章・4 章)
 
-- [ ] 1.1 tui (`internal/tui/board.go`): `minBoardColumn` を `boardColumnWidths`・`defaultBoardColumn` に置き換え、`(m *Model) boardColumnWidth() int` を足して `renderBoardColumns` で使う。`internal/tui/viewmode.go` の `boardState` に `colW int`
-- [ ] 1.2 tui (`internal/tui/board.go` `handleBoardKey`): `"{"`・`"}"` で段を 1 つ動かし `m.saveLayout()` を返す
-- [ ] 1.3 tui (`internal/tui/layout.go`): `layoutState.BoardColumn` (`board_column,omitempty`)、`applyLayout` (段に無い値は既定)、`saveLayout`
-- [ ] 1.4 tui (`internal/tui/keymap.go` `navHelp` の `ctxBoard`、`internal/tui/text_keymap.go`): `{ / }` と `tNavColumnWidth`
-- [ ] 1.5 テスト (design.md 8 章のボードと記憶)
+- [x] 1.1 tui (`internal/tui/board.go`): `minBoardColumn` を `boardColumnWidths`・`defaultBoardColumn` に置き換え、`(m *Model) boardColumnWidth() int` を足して `renderBoardColumns` で使う。`internal/tui/viewmode.go` の `boardState` に `colW int`
+- [x] 1.2 tui (`internal/tui/board.go` `handleBoardKey`): `"{"`・`"}"` で段を 1 つ動かし `m.saveLayout()` を返す
+- [x] 1.3 tui (`internal/tui/layout.go`): `layoutState.BoardColumn` (`board_column,omitempty`)、`applyLayout` (段に無い値は既定)、`saveLayout`
+- [x] 1.4 tui (`internal/tui/keymap.go` `navHelp` の `ctxBoard`、`internal/tui/text_keymap.go`): `{ / }` と `tNavColumnWidth`
+- [x] 1.5 テスト (design.md 8 章のボードと記憶)
 
 ## 2. 詳細ペインを隠す・文書 (design.md 3〜6 章)
 

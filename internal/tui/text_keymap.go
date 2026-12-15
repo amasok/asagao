@@ -140,6 +140,7 @@ var (
 	tNavHalfPage      = i18n.New("半ページ送る / 戻す", "Half a page forward / back")
 	tNavGroup         = i18n.New("前 / 次のグループ", "Previous / next group")
 	tNavEndColumn     = i18n.New("最初 / 最後の列", "First / last column")
+	tNavColumnWidth   = i18n.New("列を狭く / 広く", "Narrower / wider columns")
 	tHelpNavTitle     = i18n.New("移動（この画面）", "Moving (this screen)")
 	tHelpAnywhere     = i18n.New("どこでも", "Anywhere")
 	tHelpMenu         = i18n.New("メニュー（ここでできる操作）", "Menu (what can be done here)")

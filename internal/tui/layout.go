@@ -18,6 +18,8 @@ type layoutState struct {
 	HideSidebar bool `json:"hide_sidebar"`
 	// DeskSeen is the newest activity of the local-only data seen in 手元の動き (desk.go).
 	DeskSeen int64 `json:"desk_seen,omitempty"`
+	// BoardColumn is the board's least column width ({ / }, board.go); 0 is the default.
+	BoardColumn int `json:"board_column,omitempty"`
 }
 
 type layoutLoadedMsg layoutState
@@ -39,15 +41,26 @@ func (m *Model) applyLayout(l layoutLoadedMsg) {
 	}
 	m.hideSidebar = l.HideSidebar
 	m.desk.seen = max(m.desk.seen, l.DeskSeen)
+	if slices.Contains(boardColumnWidths, l.BoardColumn) {
+		m.board.colW = l.BoardColumn
+	}
 }
 
 func (m *Model) saveLayout() tea.Cmd {
-	b, _ := json.Marshal(layoutState{DetailRatio: m.detailRatio, HideSidebar: m.hideSidebar, DeskSeen: m.desk.seen})
+	b, _ := json.Marshal(layoutState{DetailRatio: m.detailRatio, HideSidebar: m.hideSidebar, DeskSeen: m.desk.seen, BoardColumn: m.savedBoardColumn()})
 	st := m.deps.App
 	return func() tea.Msg {
 		_ = st.ViewState().SetLayoutState(m.ctx, string(b))
 		return nil
 	}
+}
+
+// savedBoardColumn is the column width to remember: 0 (left out of the JSON) for the default.
+func (m *Model) savedBoardColumn() int {
+	if w := m.boardColumnWidth(); w != defaultBoardColumn {
+		return w
+	}
+	return 0
 }
 
 func (m *Model) layoutKey(key string) tea.Cmd {

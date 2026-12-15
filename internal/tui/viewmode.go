@@ -23,6 +23,7 @@ const (
 type boardState struct {
 	col, row  int
 	colOffset int // first column on screen
+	colW      int // least column width ({ / }, remembered; 0 or not a step: the default)
 }
 
 // calendarState is the state of the calendar (calendar.go).

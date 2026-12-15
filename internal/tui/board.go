@@ -24,7 +24,29 @@ type boardColumn struct {
 	tasks []*readmodel.TaskSummary
 }
 
-const minBoardColumn = 26
+// boardColumnWidths are the steps of a column's least width ({ / } on the board, remembered
+// in the layout); defaultBoardColumn is the one before any is chosen.
+var boardColumnWidths = []int{16, 20, 26, 34, 44, 60}
+
+const defaultBoardColumn = 26
+
+// boardColumnWidth is the least width of a board column: the chosen step, or the default
+// when none (or one not among the steps) is chosen.
+func (m *Model) boardColumnWidth() int {
+	if slices.Contains(boardColumnWidths, m.board.colW) {
+		return m.board.colW
+	}
+	return defaultBoardColumn
+}
+
+// stepBoardColumn moves the column width a step (-1 narrower, +1 wider); at either end it
+// stays.
+func (m *Model) stepBoardColumn(step int) {
+	i := slices.Index(boardColumnWidths, m.boardColumnWidth()) + step
+	if i >= 0 && i < len(boardColumnWidths) {
+		m.board.colW = boardColumnWidths[i]
+	}
+}
 
 // boardActive reports whether the task area shows the board instead of the list.
 func (m *Model) boardActive() bool {
@@ -86,6 +108,15 @@ func (m *Model) selectInBoard(gid string) {
 }
 
 func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
+	switch key {
+	case "{", "}": // the columns' width: the selected column stays (the drawing keeps it on screen)
+		if key == "{" {
+			m.stepBoardColumn(-1)
+		} else {
+			m.stepBoardColumn(+1)
+		}
+		return m, m.saveLayout()
+	}
 	cols := m.boardColumns()
 	if len(cols) == 0 {
 		if key == "h" || key == "left" {
@@ -187,7 +218,7 @@ func (m *Model) renderBoardColumns(w, h int) string {
 	if len(cols) == 0 {
 		return m.pane(tPaneBoard.In(m.lang), []string{m.st.dim.Render(tBoardNoSection.In(m.lang))}, w, h, m.focus == paneList)
 	}
-	visible := clamp(w/minBoardColumn, 1, len(cols))
+	visible := clamp(w/m.boardColumnWidth(), 1, len(cols))
 	if m.board.col < m.board.colOffset {
 		m.board.colOffset = m.board.col
 	}
