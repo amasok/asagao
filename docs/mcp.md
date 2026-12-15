@@ -46,7 +46,7 @@ flowchart LR
 | `get_task` | タスク詳細。説明（`description_markdown`）とコメント（`comments[].markdown`）をマークダウンで 1 回ずつ返す（サブタスク・タグ・添付・カスタムタイプとその選択肢込み。オンラインなら最新を取得）。`task` には `notes`・`html_notes`・`stories` を入れない。コメント以外の履歴（プロジェクトに入った・期日が変わった など）は `include_activity: true` のときだけ `activity`（新しい順に 30 件まで。`type`・`created_at`・`author`・`text`）と `activity_total` で返す。手元のタスクは Asana に問い合わせず、`local_only: true`・`created_by`・`changed_by`・`changed_at` を返す。上げた後の古い `desk:` の gid なら上げた先と `moved_to`（[下の説明](#上げた後の古い-gid)）。GitHub を使っていれば、結び付いた PR を `pull_requests` で返す（[GitHub の PR](#github-の-pr)）。GitHub の Project の Item（`gh:PVTI_…`）なら本文・コメント・つながっている PR（[GitHub の Project](#github-の-project)） |
 | `get_local_thread` | Asana のタスクの手元の会話（この PC だけ）を古い順に読む。1 回 50 件まで（`next_offset` で続き）、`full_text` で本文を切らずに（[手元のサブタスクと会話](#asana-のタスクに付ける手元のサブタスクと会話)） |
 | `list_agent_chats` | TUI・CLI でエージェントに聞いた会話（この PC だけ、30 日・200 件まで）の一覧。新しい順に id・範囲（`task`・`tree`・`project`）・相手・回数・最初の質問の頭（200 文字）。`target`（相手の gid、手元のものも）・`scope`・`limit`（既定 50、200 まで）で絞る（[会話を読む・続ける](#会話を読む続ける)） |
-| `get_agent_chat` | 保存した会話（`chat`: `list_agent_chats` の id）の回を古い順に読む。1 回で返す質問と答えは合計 200,000 文字まで（`next_offset` で続き。そこで切った答えは `cut: true`）。各回に答えの案の一覧 `proposals`（番号・`kind`・`parent`/`target`・名前・本文・`source`・`placeable` と理由・`applied`） |
+| `get_agent_chat` | 保存した会話（`chat`: `list_agent_chats` の id）の回を古い順に読む。1 回で返す質問と答えは合計 200,000 文字まで（`next_offset` で続き。そこで切った答えは `cut: true`）。各回に答えの案の一覧 `proposals`（番号・`kind`・`parent`/`target`・名前・本文・`source`・`placeable` と理由・置き先の `placed_on`・`place_name`・作った gid の `applied`・作っている途中の `applying`）と、`proposal_source`・読み飛ばした数の `proposals_left_out` |
 | `get_pull_request_reviews` | PR の人ごとのレビュー（本文付き）と未解決のスレッドのコメント。`task`（結び付いた PR すべて）か `pull_request`（URL・`owner/name#番号`・`gh:` の id）のどちらか 1 つ。`include_resolved` で解決済みも。読めるのは asagao が取った PR だけ（[GitHub の PR](#github-の-pr)） |
 | `get_attachment` | 添付ファイル。画像は画像として返すので、AI が中身を見られる |
 | `list_projects` | プロジェクトとセクション（お気に入り → チームの順。`team` で絞る。タスクをまだ取っていないものは `unfetched: true`）。手元のプロジェクトは Asana のあとに `local_only: true` と `open_tasks` 付きで、同期している GitHub の Project はその後に `github` 付きで出る |
@@ -666,6 +666,7 @@ TUI と CLI（`asagao task ask`・`project ask`）でエージェントに聞い
 - `ask_task`・`ask_project` の `chat` に id を渡すと、その会話のやりとり（古い回から省き、直前の回は必ず残す。合計 64 KiB まで）を「これまでのやりとり」として印で囲んで文章に入れます。会話の範囲（`task`・`tree`・`project`）と相手が、今の引数と違えば断ります。`last` は同じ範囲と相手の最新の会話で、無ければ断ります。
 - 返す文字は端末の制御文字を取り除いてあります。
 - `get_agent_chat` の各回の `proposals` は、asagao がその回の答えから読んだ案です（[答えの案を手元に作る](agents.md#答えの案を手元に作る)）。`placeable` が false の案は、置き先が会話の材料にありません（`reason`）。`applied` は作った gid です。
+- `ask_task`・`ask_project` の文章はブロックを頼みません（その答えは会話に残らないため）。残す案は答えの最後に箇条書きで挙げ、作るのは利用者の了承を得てから手元だけに、と頼みます（`--read-only` では挙げるだけ）。
 - `apply_agent_chat_proposals` で、利用者が選んだ案を手元に作ります。引数は会話の id・回の番号（`turn`、省けない）・案の番号（`pick`、1〜10 個、重なりなし）・`dry_run` だけで、名前・本文・置き先は渡せません（答えのものを使う。名前を直すなら作ってから `update_task`）。
   - 置けない案・もう作った案・作っている途中の案を 1 つでも選んでいたら、何も作らずに理由を返します。もう作った案を作り直す道は MCP にはありません（利用者が TUI か CLI で）。同時に 2 回呼ばれても、片方だけが作ります。
   - 作るのは手元のサブタスクと手元の会話の発言（プロジェクトで `target` が無いメモは手元のタスク）だけです。outbox には積まず、Asana にも GitHub にも送りません。書き手は `mcp:<名前>` で、説明・本文の末尾に会話の id・回・案の番号の 1 行が付きます。

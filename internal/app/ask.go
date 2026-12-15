@@ -517,9 +517,17 @@ func askPreface(w askWords, intro string, in AskInput, material bool) string {
 
 // askProposals is how the preface asks for the proposals' block (design.md 2 章,
 // design-proposals.md 1 章): where the gids come from (the Task section for the task
-// scope, the Material one for the wider ones), for MCP with tools to write not to make
-// them itself, and the block's form.
+// scope, the Material one for the wider ones) and the block's form. MCP keeps no turn of
+// its prompts, so it is asked for a list instead (made only once the user agrees).
 func askProposals(l i18n.Lang, in AskInput) string {
+	if in.For == AskForMCP {
+		// the prompt's answer is kept in no conversation: a block of it could be made
+		// by nothing, so the client lists them, and makes them only once the user agrees
+		if in.ReadOnly {
+			return tAskProposalsMCPReadOnly.In(l)
+		}
+		return tAskProposalsMCPWrite.In(l)
+	}
 	scope, _ := ParseAskScope(string(in.Scope))
 	section, parent, target := tAskSectionMaterial.In(l), tAskProposalsTaskDefault.In(l), tAskProposalsTaskDefault.In(l)
 	switch scope {
@@ -528,11 +536,7 @@ func askProposals(l i18n.Lang, in AskInput) string {
 	case AskScopeProject:
 		parent, target = tAskProposalsProjParent.In(l), tAskProposalsProjTarget.In(l)
 	}
-	s := tAskProposals.F(l, section)
-	if in.For == AskForMCP && !in.ReadOnly {
-		s += tAskProposalsMCPWrite.In(l)
-	}
-	return s + tAskProposalsForm.F(l, parent, target)
+	return tAskProposals.F(l, section) + tAskProposalsForm.F(l, parent, target)
 }
 
 // askHistory is the section of the conversation so far (design.md 2 章), "" for none: the

@@ -93,6 +93,9 @@ func (a *app) chatApplyCmd() *cobra.Command {
 			var again []string
 			subtasks, memos := 0, 0
 			for _, n := range picks {
+				if n < 1 || n > len(tp.Items) {
+					continue // parsePick keeps them out; Apply refuses them
+				}
 				st := tp.Items[n-1]
 				if len(st.Applied) > 0 {
 					again = append(again, strconv.Itoa(n))
@@ -153,7 +156,7 @@ func parsePick(s string, n int) ([]int, error) {
 	var out []int
 	for _, f := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' || r == '、' }) {
 		k, err := strconv.Atoi(f)
-		if err != nil {
+		if err != nil || k < 1 || k > n {
 			return nil, i18n.Errorf(tPropBadPick, s)
 		}
 		out = append(out, k)

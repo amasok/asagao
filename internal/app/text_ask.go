@@ -89,8 +89,12 @@ var (
 		"置き先の gid は「%s」の節に出てくるものだけです。案は利用者が選んで手元に作ります。\n",
 		"- If there are things to keep, write one "+agentchat.BlockName+" block at the end of the answer (its form is below). "+
 			"Use only gids that appear in the %s section. The user picks which proposals to make, on this computer only.\n")
-	tAskProposalsMCPWrite = i18n.New("- 案のブロックの中身を、道具で自分から作らないでください。\n",
-		"- Do not make the block's proposals yourself with tools.\n")
+	// MCP keeps no turn of its prompts, so no block can be made from what its client
+	// answers: it is asked for a list, made only once the user agrees (or not at all).
+	tAskProposalsMCPWrite = i18n.New("- 手元に残す案があれば、答えの最後に箇条書きで挙げてください。作るのは利用者に見せて了承を得てからにし、Asana ではなく手元だけに作ってください。\n",
+		"- If there are things to keep, list them at the end of the answer. Make them only after showing them to the user and getting the approval, and only as local-only ones, not in Asana.\n")
+	tAskProposalsMCPReadOnly = i18n.New("- 手元に残す案があれば、答えの最後に箇条書きで挙げてください (このサーバーでは作れません)。\n",
+		"- If there are things to keep, list them at the end of the answer (this server cannot make them).\n")
 	tAskProposalsForm = i18n.New("\n```"+agentchat.BlockName+"\n"+
 		`{"kind":"subtask","parent":"<gid>","name":"<名前>","notes":"<説明>"}`+"\n"+
 		`{"kind":"memo","target":"<gid>","text":"<本文>"}`+"\n```\n"+

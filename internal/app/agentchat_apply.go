@@ -256,7 +256,7 @@ func (p *Proposals) reconcile(ctx context.Context, chat string, seq int, applied
 			if a.GID == "" && reservationStale(a, now) {
 				g, ok := "", false
 				for i, b := range applied {
-					if b == a {
+					if b.GID == "" && b.N == a.N && b.Hash == a.Hash && b.At == a.At {
 						g, ok = found[i]
 						break
 					}
@@ -361,14 +361,17 @@ func (p *Proposals) Apply(ctx context.Context, in ApplyInput) (ApplyResult, erro
 	}
 	res.NotMade = append(res.NotMade, refused...)
 	day := p.Clock().Format("2006-01-02")
+	// the reservations are filled or taken away even when ctx was canceled meanwhile
+	// (Ctrl-C, the MCP call canceled), so that none waits 10 minutes for nothing
+	keep := context.WithoutCancel(ctx)
 	for _, st := range todo {
 		made, err := p.make(ctx, tp, st, day)
 		if err != nil {
-			p.release(ctx, tp, st)
+			p.release(keep, tp, st)
 			res.NotMade = append(res.NotMade, ProposalNotMade{N: st.N, Reason: termsafe.String(i18n.Message(p.Lang, err))})
 			continue
 		}
-		p.fill(ctx, tp, st, made.GID)
+		p.fill(keep, tp, st, made.GID)
 		res.Made = append(res.Made, made)
 	}
 	return res, nil

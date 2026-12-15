@@ -69,11 +69,14 @@ func TestChatApplyUnplaceableAttack(t *testing.T) {
 	if strings.Contains(out, `"gid":"desk:`) {
 		t.Errorf("an unplaceable proposal was made: %s", out)
 	}
-	// (numbers out of range, 0 and negative ones panic without --dry-run: see the report)
-	for _, pick := range []string{"1,1", "1-2", "all,1", "x"} {
-		o, _, _ := runAskCLI(t, "", "--json", "chat", "apply", id, "--pick", pick, "--yes")
+	// numbers out of range, 0 and negative ones are refused (they panicked once)
+	for _, pick := range []string{"1,1", "1-2", "all,1", "x", "0", "-1", "99"} {
+		o, _, err := runAskCLI(t, "", "--json", "chat", "apply", id, "--pick", pick, "--yes")
 		if strings.Contains(o, `"gid":"desk:`) {
 			t.Errorf("--pick %q made something: %s", pick, o)
+		}
+		if err == nil {
+			t.Errorf("--pick %q: no error", pick)
 		}
 	}
 	if o, _, _ := runAskCLI(t, "", "chat", "show", id); strings.Contains(o, "済 (") {

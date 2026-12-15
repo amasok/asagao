@@ -343,7 +343,7 @@ asagao chat show chat:3f9a…
 
 ### Making the answer's proposals on this computer
 
-The preamble of the text asks the agent, when it has things to keep, to write one `asagao-proposals` block at the end of its answer. It has one JSON object a line; `kind` is `subtask` (a local subtask: `parent` is its parent, left out for the target; for a project a section too, left out for the first section) or `memo` (a note in a task's local thread: `target` is the task, left out for the target; for a project left out, a local-only task "Note: …" holding it is made).
+The preamble of the text the TUI and the CLI make asks the agent, when it has things to keep, to write one `asagao-proposals` block at the end of its answer. It has one JSON object a line; `kind` is `subtask` (a local subtask: `parent` is its parent, left out for the target; for a project a section too, left out for the first section) or `memo` (a note in a task's local thread: `target` is the task, left out for the target; for a project left out, a local-only task "Note: …" holding it is made).
 
 ````
 ```asagao-proposals
