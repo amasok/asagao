@@ -105,6 +105,9 @@ func (m *Model) expandOrOpen() tea.Cmd {
 		return nil
 	}
 	if t.NumSubtasks == 0 || m.list.expanded[t.GID] {
+		if m.detailHidden() { // no detail pane next to the list: the full screen, as the timeline's l
+			return m.openDetail()
+		}
 		m.focus = paneDetail
 		return nil
 	}

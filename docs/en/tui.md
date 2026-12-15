@@ -22,7 +22,7 @@ From the left, there are three panes: "projects / task list / detail". In termin
 |---|---|---|
 | Projects (sidebar) | From the top: My Tasks, the inbox (or recent changes), the "⌂ Local" part (local activity, local projects), favorites and projects by team under the "Asana" heading, and last, GitHub Projects under the "◇ GitHub" heading (only when set up) | `b` hides / shows it |
 | Task list | The tasks of the selected project (list, board, timeline, calendar) | `v` switches the view |
-| Detail | The selected task's fields, description, subtasks and comments | `<` / `>` change the width, `z` / `enter` full screen |
+| Detail | The selected task's fields, description, subtasks and comments | `<` / `>` change the width, `\` hides it, `z` / `enter` full screen |
 
 - The "⌂ Local" part is where [local-only tasks](local.md), never sent to Asana, are kept. Even with no local projects, the one row "⌂ Local activity" is shown. It is shown offline and without being logged in too.
 - When the local part is there, the "Asana" heading is always shown before the Asana projects (even with one team).
@@ -108,7 +108,7 @@ Some marks mean different things depending on where they appear (`●` and other
 | What you see | Meaning |
 |---|---|
 | `⌂ Work notes` (left, blue) | The open local project or local activity |
-| `[open]`, `[Board]`, `#tag` and so on (left) | The current filter and view (the labels of tags, custom fields and assignees are in [Filtering](#filtering)) |
+| `[open]`, `[Board]`, `[No detail]`, `#tag` and so on (left) | The current filter and view (`[No detail]` while `\` hides the detail pane; the labels of tags, custom fields and assignees are in [Filtering](#filtering)) |
 | `⌂ AI 2m` (AI, 2 min ago) | When AI last changed local data. Blue within 10 minutes, dim within 24 hours, not shown before that |
 | `↑ Unsent 3` (orange) | Changes not sent yet |
 | `⚠ conflicts 1` (red) | Changes that also changed in Asana, where you choose which to take |
@@ -241,6 +241,7 @@ The letters of the `space` menu are all taken, so send and copy use the symbol `
 | `\|` | What to group by (section, a single-select custom field, assignee; up to two levels ([Two levels of grouping](#two-levels-of-grouping)); remembered per project; local projects by section only) | `\|` |
 | `-` / `_` / `+` | Collapse or open this section / collapse all (with two levels, the second, then the first) / open all (`=` works for `+` too) | The same |
 | `b` / `<` / `>` | Hide the project list / narrow the detail / widen it | The same |
+| `\` | Hide / show the detail pane (the list gets wider; list screens only. `¥` too on a JIS keyboard) | `\` (`¥`) |
 | `V` / `*` | Mark or unmark / mark or unmark all tasks shown ([Bulk actions](#bulk-actions)) | The same |
 | `&` | Mark / unmark all visible tasks in the section (group) under the cursor (with two levels: a task's second-level group, or everything under a first-level heading) | `ctrl+v` |
 | | Mark and move down / up (holding it marks a range) | `J` / `K` (`shift+↓` / `shift+↑`) |
@@ -293,7 +294,9 @@ My Tasks is shown by due date, and projects by section.
 `↑` in the list marks tasks with changes not sent yet. The other marks are in [Marks and colors](#marks-and-colors).
 
 > [!NOTE]
-> Collapsed sections, the width of the detail pane, and whether the project list is shown are remembered.
+> Collapsed sections, the width of the detail pane and whether it is hidden, whether the project list is shown, and the width of the board's columns are remembered.
+>
+> While `\` hides the detail pane, `tab` moves only between the project list and the list, and `l` / `→` on a task without subtasks opens the detail full screen (`esc` to go back). Pressing `<` / `>` shows the detail pane again at the same width.
 
 ### Filtering
 
@@ -404,6 +407,7 @@ Pressing `v` once in a project shows a board with sections as columns.
 | `j` / `k` | Move between cards |
 | `ctrl+f` / `ctrl+b`, `ctrl+d` / `ctrl+u` | A page / half a page forward or back in the column |
 | `H` / `L` | Move the card to the column on the left / right (in the list, `m` chooses the same value) |
+| `{` / `}` | Narrower / wider columns (16 to 60 wide; remembered) |
 
 Local tasks placed in an Asana project line up after the Asana tasks in each section, with `⌂` at the start of the row (on the board, at the start of the card). Moving them to another section with `H` / `L` or `m` keeps them local ("Moved the local task to "Paperwork" (not sent to Asana)"). When a section is removed or can no longer be seen in Asana, only those tasks appear under the heading / in the column "⌂ Section not found (was: name)" at the end. Tasks cannot be moved into that column (they can be moved from it to another column).
 

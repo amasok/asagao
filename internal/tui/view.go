@@ -97,6 +97,9 @@ func (m *Model) paneWidths() (int, int, int) {
 		side = 0
 	}
 	rest := m.width - side
+	if m.detailHidden() {
+		return side, rest, 0
+	}
 	detail := rest * m.detailRatio / 100
 	if rest-detail < minListWidth { // keep the task list usable
 		detail = max(minListWidth, rest-minListWidth)
@@ -128,6 +131,9 @@ func (m *Model) layoutDetail() {
 	_, _, dw := m.paneWidths()
 	if m.narrow() {
 		dw = m.width
+	}
+	if dw == 0 { // the detail is hidden (\): keep its width, no re-wrap at one column
+		return
 	}
 	m.detail.view.SetWidth(max(1, dw-4))
 	m.detail.view.SetHeight(m.listHeight())
@@ -285,6 +291,9 @@ func (m *Model) renderHeader() string {
 	}
 	if m.boardActive() {
 		left += "  " + m.st.headerFilter.Render(tHeadBoard.In(l))
+	}
+	if m.detailHidden() {
+		left += "  " + m.st.headerFilter.Render(tHeadNoDetail.In(l))
 	}
 	// two axes even when the first is sections ("セクション › 担当者"); the board, the first
 	// only (design 3.4, 4 章)

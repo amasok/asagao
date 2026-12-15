@@ -14,6 +14,7 @@ var (
 	tBoardNoSection = i18n.New("セクションがありません", "No sections")
 	tBoardEmpty     = i18n.New("（なし）", "(none)")
 	tHeadBoard      = i18n.New("[ボード]", "[Board]")
+	tHeadNoDetail   = i18n.New("[詳細なし]", "[No detail]")
 	tHeadGroup      = i18n.New("[グループ: %s]", "[Group: %s]")
 	// tHeadBoardFirstOnly follows the first axis of two on the board (#241)
 	tHeadBoardFirstOnly = i18n.New(" (ボードは 1 段目だけ)", " (board: first level only)")
