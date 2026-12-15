@@ -135,6 +135,10 @@ func TestAttackDeskTextCap(t *testing.T) {
 // the middle of a multi-byte character or of an id does no harm.
 func TestAttackDeskText64KiB(t *testing.T) {
 	d := "desk:" + dk
+	const limit = 64 << 10 // the documented 64 KiB, not the constant under test
+	if MaxTextBytes != limit {
+		t.Fatalf("MaxTextBytes = %d, the design says 64 KiB", MaxTextBytes)
+	}
 	if got := deskOf(ParseText(strings.Repeat(" ", MaxTextBytes-len(d)) + d)); len(got) != 1 {
 		t.Errorf("an id ending at the limit: %v", got)
 	}
