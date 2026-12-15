@@ -170,7 +170,7 @@ With `[audit] file` set, the changes the tools write to Asana and GitHub are rec
 
 ### Awaiting approval (`[write] approval`)
 
-With `[write] approval = "required"` or `asagao mcp --require-approval` ([Setup](setup.md#approve-ais-writes-before-they-are-sent-optional)), the tools that write to Asana and GitHub do not send: they queue the write awaiting approval and return `sent: false`, `awaiting_approval: true`, `approval_id`, `fingerprint` (the first 12 digits) and a `note` asking not to repeat the write and to check it with `get_approval`. `confirm` and `dry_run` do not skip it. Only what the user approves in the TUI is sent ([Awaiting approval](tui.md#awaiting-approval)). Creating projects and templates, duplicating and `resolve_outbox` are refused.
+With `[write] approval = "required"` or `asagao mcp --require-approval` (or `ASAGAO_REQUIRE_APPROVAL`) ([Setup](setup.md#approve-ais-writes-before-they-are-sent-optional)), the tools that write to Asana and GitHub do not send: they queue the write awaiting approval and return `sent: false`, `awaiting_approval: true`, `approval_id`, `fingerprint` (the first 12 digits) and a `note` asking not to repeat the write and to check it with `get_approval`. `confirm` and `dry_run` do not skip it. Only what the user approves in the TUI is sent ([Awaiting approval](tui.md#awaiting-approval)). Creating projects and templates, duplicating and `resolve_outbox` are refused.
 
 `save_view` and `delete_view` write only a file on this computer (`views.toml`): they do not wait for approval, and write at once.
 
@@ -563,7 +563,7 @@ When started with `--allow-write`, a paragraph on what is allowed is added at th
   update_task (custom_fields: "Status"; append_custom_fields: "PR"). Other writes are refused.
 ```
 
-When writes need the user's approval (`[write] approval = "required"` or `--require-approval`; decided when it starts), this paragraph is added at the end, and the descriptions of the tools that write to Asana and GitHub get one more sentence ([Awaiting approval](#awaiting-approval-write-approval)).
+When writes need the user's approval (`[write] approval = "required"` or `--require-approval` (or `ASAGAO_REQUIRE_APPROVAL`); decided when it starts), this paragraph is added at the end, and the descriptions of the tools that write to Asana and GitHub get one more sentence ([Awaiting approval](#awaiting-approval-write-approval)).
 
 ```text
 - This server requires the user's approval for writes to Asana and GitHub: a write is queued, not sent, and

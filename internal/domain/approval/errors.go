@@ -15,15 +15,17 @@ var (
 		"approval %s awaiting uses this; discard it first")
 	tSealed = i18n.New("この承認待ちはもう閉じています。書き込みませんでした",
 		"this approval is closed; nothing was written")
-	tRequired = i18n.New(`承認が要る設定（[write] approval = "required"）なので、エージェントは outbox を操作できません。TUI で行ってください`,
-		`with [write] approval = "required", agents cannot work on the outbox; use the TUI`)
+	// (whether the settings, --require-approval or ASAGAO_REQUIRE_APPROVAL require it is not
+	// said: Issue #250)
+	tRequired = i18n.New(`承認が必須なので、エージェントは outbox を操作できません。TUI で行ってください`,
+		`approval is required, so agents cannot work on the outbox; use the TUI`)
 	tNotReady = i18n.New("この承認待ちは承認できる状態ではありません", "this approval cannot be approved in its state")
 	tNotHuman = i18n.New("承認と承認待ちを捨てるのは、TUI だけでできます",
 		"only the TUI approves and discards approvals")
 	tWebWrite = i18n.New("asagao web は承認だけができます。書き込みませんでした",
 		"asagao web only approves; nothing was written")
-	tDirect = i18n.New(`承認待ちに積めない書き込みです（[write] approval = "required"）。TUI で行ってください`,
-		`this write cannot wait for approval ([write] approval = "required"); use the TUI`)
+	tDirect = i18n.New(`承認待ちに積めない書き込みです（承認が必須です）。TUI で行ってください`,
+		`this write cannot wait for approval (approval is required); use the TUI`)
 )
 
 // The errors of the approvals (design.md 3).

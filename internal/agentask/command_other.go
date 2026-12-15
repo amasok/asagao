@@ -11,7 +11,7 @@ import (
 
 // NewCommand: running the agent's command is unix only (its process group is stopped as a
 // whole there).
-func NewCommand([]string, time.Duration) Asker { return unsupported{} }
+func NewCommand([]string, time.Duration, bool) Asker { return unsupported{} }
 
 type unsupported struct{}
 

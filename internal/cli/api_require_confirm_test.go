@@ -122,10 +122,10 @@ func TestRequireConfirmHelp(t *testing.T) {
 // Settings that cannot be read when the write is about to go count as required.
 func TestAPIWriteAllowedUnreadSettings(t *testing.T) {
 	load := func() (settings.Config, error) { return settings.Config{}, errors.New("broken") }
-	if err := apiWriteAllowed(http.MethodPost, load); !errors.Is(err, errAPIConfirmRequired) {
+	if err := apiWriteAllowed(http.MethodPost, false, load); !errors.Is(err, errAPIConfirmRequired) {
 		t.Errorf("POST = %v", err)
 	}
-	if err := apiWriteAllowed(http.MethodGet, load); err != nil {
+	if err := apiWriteAllowed(http.MethodGet, false, load); err != nil {
 		t.Errorf("GET = %v", err)
 	}
 }

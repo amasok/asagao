@@ -4,6 +4,8 @@
 
 すべてのコマンドで `--json` を付けると JSON で出力します。書き込み系のコマンドは `--dry-run` で、何も変えずに行われる変更だけを表示します（[AI エージェントから使う](agents.md)）。
 
+`--require-approval` を付ける（か環境変数 `ASAGAO_REQUIRE_APPROVAL=1` を置く）と、設定によらず、その呼び出しが Asana と GitHub に書く変更を承認待ちに積みます（設定の `[write] approval = "required"` と同じ振る舞い）。設定の `required` を切ることはできません。TUI と `asagao web` には付けられません（[書き込みを承認してから送る](agents.md#書き込みを承認してから送るwrite-approval)）。
+
 タスクの gid（`<gid>`・`--parent` など）とプロジェクト（`<project>`・`--project`）を指す引数には、ブラウザで開いた Asana の URL（`https://app.asana.com/0/<プロジェクト>/<タスク>` など）をそのまま渡せます（`asagao task show https://app.asana.com/0/0/1204567890123456`）。引数の全体が app.asana.com の URL のときだけ gid に読み替え、名前やコメントの文はそのままです。
 
 ## コマンド一覧
@@ -213,7 +215,7 @@ $ asagao task field 1209000000000031 PR --append https://github.com/o/r/pull/2 -
 | `outbox resolve <id> --keep local\|remote` | 競合を解決（こちらの値で上書き / Asana の値を採用） |
 | `outbox retry <id>` / `outbox discard <id>` | 失敗した変更を再送 / 変更を取り消す |
 | `outbox discarded [--limit N]` | 破棄した変更（Asana で削除されていたもの・初期化で消したもの）を、書いた内容の全文つきで新しい順に表示。残るのは新しい 500 件まで（まだ知らせていないものは、古くても残る）。`--json` の `reason` は、初期化で消したものは `"reset"`、それ以外は Asana の応答を述べる文（書き込みのコマンドの `--json` と MCP の `discarded` も同じ） |
-| `approval list [--all]` | AI の書き込みの承認待ち（`[write] approval = "required"`）を古い順に表示。既定は承認待ち・送信中・保留・失敗、`--all` で送った・捨てたものも新しい順に 200 件まで足す。`--json` は `schema_version`・`read_at`・`approvals`（`tool`・`scope`・`id`・`kind`・`summary`・`fingerprint`・`created_by`・`created_at`・`state`、保留・失敗のときだけ `reason`、承認待ち・保留・失敗のときだけ asagao web のページ `web_path`（`/a/<id>`）） |
+| `approval list [--all]` | AI の書き込みの承認待ち（`[write] approval = "required"`、か `--require-approval`・`ASAGAO_REQUIRE_APPROVAL`）を古い順に表示。既定は承認待ち・送信中・保留・失敗、`--all` で送った・捨てたものも新しい順に 200 件まで足す。`--json` は `schema_version`・`read_at`・`approvals`（`tool`・`scope`・`id`・`kind`・`summary`・`fingerprint`・`created_by`・`created_at`・`state`、保留・失敗のときだけ `reason`、承認待ち・保留・失敗のときだけ asagao web のページ `web_path`（`/a/<id>`）） |
 | `approval show <id>` | 承認待ち 1 件の中身。変更ごと（`ops`）に欄の前と後（承認前は積んだときの手元の値、承認後は承認した前の値）、送った後に Asana から読み直した値（`readback`）、名前で出せる人・ワークスペース（`names`）。承認した後は `recorded`（`signature_checked` はいつも `false`: 署名は確かめておらず、承認の証ではない）、送り終えたら `result`。無い ID・ID の形でない引数は `approval not found`（終了コード 1） |
 | `web [--print-url]` | AI の書き込みの承認待ちを、ブラウザで passkey（Touch ID など）で承認する [asagao web](web.md) を動かし、一覧を開く（`[web_approval] enabled = true` と TUI で登録した passkey が要る。欠ければ終了コード 2）。`--print-url` は一度きり・60 秒の URL を出す。動いていれば、動いている方を開いて終わる |
 | `web open [<approval_id>] [--print-url]` | 動いている asagao web の一覧（ID を渡せばその承認）を開いてすぐ終わる。動いていなければ裏で起動する。`--print-url` は URL を 1 行だけ出す |

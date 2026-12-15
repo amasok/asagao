@@ -640,7 +640,7 @@ Sending a local task to Asana lists it as "Create task "…"". Discarding it wit
 
 #### Awaiting approval
 
-When AI's writes must be approved before they are sent (`[write] approval = "required"`, `asagao mcp --require-approval`, [Setup](setup.md#approve-ais-writes-before-they-are-sent-optional)), AI's writes are not sent but queued awaiting approval. The status line at the bottom shows `⏳ awaiting approval 2` (with `· held 1` when some are held or failed), and `!` shows an "Awaiting approval" section above the others (`tab` switches to the "Unsent" section). The tasks and fields a change awaiting approval changes are marked `⏳`.
+When AI's writes must be approved before they are sent (`[write] approval = "required"`, `asagao mcp --require-approval`, the CLI's `--require-approval`, `ASAGAO_REQUIRE_APPROVAL`, [Setup](setup.md#approve-ais-writes-before-they-are-sent-optional)), AI's writes are not sent but queued awaiting approval. The status line at the bottom shows `⏳ awaiting approval 2` (with `· held 1` when some are held or failed), and `!` shows an "Awaiting approval" section above the others (`tab` switches to the "Unsent" section). The tasks and fields a change awaiting approval changes are marked `⏳`.
 
 | Key | Action |
 |---|---|

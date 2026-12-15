@@ -70,7 +70,10 @@ var (
 	tWebOpenOpened  = i18n.New("asagao web: ブラウザで開きました", "asagao web: opened in the browser")
 	tWebOpenNoURL   = i18n.New("asagao web から URL をもらえませんでした: %w", "no URL came from asagao web: %w")
 	tWebOpenBrowser = i18n.New("asagao web: ブラウザを開けませんでした (%s)。asagao web open --print-url で URL を出して開いてください", "asagao web: the browser could not be opened (%s); print the URL with asagao web open --print-url and open it")
-	tWebOpenBadID   = i18n.New("承認の ID ではありません: %q", "not an approval ID: %q")
+	// --require-approval on asagao web (Issue #250, design.md 2.3)
+	tRequireApprovalWeb = i18n.New("--require-approval は CLI と MCP の書き込みに効きます。asagao web は利用者の入口なので付けられません",
+		"--require-approval is for the writes of the CLI and MCP; asagao web is the user's own entry point, so it cannot be given")
+	tWebOpenBadID = i18n.New("承認の ID ではありません: %q", "not an approval ID: %q")
 )
 
 // exitError is an error with an exit code of its own (runApp).

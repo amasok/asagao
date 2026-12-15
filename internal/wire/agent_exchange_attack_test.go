@@ -14,7 +14,7 @@ import (
 
 func exchangeAsker(t *testing.T, dir string) error {
 	t.Helper()
-	a, err := Asker(settings.Config{Agent: settings.AgentConfig{ExchangeDir: dir}})
+	a, err := Asker(settings.Config{Agent: settings.AgentConfig{ExchangeDir: dir}}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
