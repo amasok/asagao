@@ -30,6 +30,8 @@ func TestPruneDeletesProjectAndWorkspaceKeys(t *testing.T) {
 		keyCustomFields + "999",                                  // likewise
 		keyCollapsed + "my", keyCollapsed + "inbox", "ui:layout", // not project keys
 		keyMeGID, keyLastSync, resultPrefixTask + "local:abc", "tag:local:def",
+		// #260: a GitHub Project's and a local project's grouping are not Asana projects'.
+		keyGroupBy + "gh:PVT_abc", keyGroupBy + "desk:p1",
 	}
 	for _, k := range keys {
 		if err := st.SetSyncState(ctx, k, "x"); err != nil {

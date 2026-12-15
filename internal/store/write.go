@@ -594,8 +594,10 @@ var projectKeys = []struct{ prefix, isProject string }{
 	{keyProjectTasks, "1"},
 	{keyTaskOrder, "1"},
 	{keyProjectFieldsLocked, "1"},
-	{keyGroupBy, "1"},
-	{keyCollapsed, "{gid} GLOB '[0-9]*'"}, // Asana gids are digits; "my" and "inbox" are not projects
+	// Asana gids are digits: a GitHub Project's ("gh:…") or a local project's ("desk:…") keys
+	// are kept (they are not in projects; #260), as are "my" and "inbox".
+	{keyGroupBy, "{gid} GLOB '[0-9]*'"},
+	{keyCollapsed, "{gid} GLOB '[0-9]*'"},
 }
 
 // PruneProjects deletes projects (and their sections) of a workspace that are no longer returned.
