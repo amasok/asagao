@@ -194,7 +194,7 @@ asagao task list --project P --view <名前> [--json] [--limit N] [--redact]
 
 ```go
 // readmodel/views.go
-type ProjectView struct {
+type SavedView struct {
 	Project   string   `toml:"project" json:"project"`
 	Name      string   `toml:"name" json:"name"`
 	Mode      string   `toml:"mode,omitempty" json:"mode,omitempty"`
@@ -205,25 +205,26 @@ type ProjectView struct {
 	Assignees []string `toml:"assignees,omitempty" json:"assignees,omitempty"`
 	GroupBy   string   `toml:"group_by,omitempty" json:"group_by,omitempty"`
 }
-func (v ProjectView) Spec(today time.Time) FilterSpec // 4 章の status の読み方
-func (v ProjectView) Same(w ProjectView) bool          // 名前を除き、並びを集合で比べる
+func (v SavedView) Spec(today time.Time) FilterSpec // 4 章の status の読み方
+func (v SavedView) Same(w SavedView) bool          // 名前を除き、並びを集合で比べる
 
 // app/views.go
 type ViewFile interface { // config.ViewFile
-	LoadViews() ([]readmodel.ProjectView, error)
-	UpdateViews(change func([]readmodel.ProjectView) ([]readmodel.ProjectView, error)) error
+	LoadViews() ([]readmodel.SavedView, error)
+	UpdateViews(change func([]readmodel.SavedView) ([]readmodel.SavedView, error)) error
 }
 type Views struct{ File ViewFile }
-func (Views) List(project string) ([]readmodel.ProjectView, error) // "" なら全部
-func (Views) Get(project, name string) (readmodel.ProjectView, error)
-func (Views) Save(v readmodel.ProjectView, overwrite bool) error
+func (Views) List(project string) ([]readmodel.SavedView, error) // "" なら全部
+func (Views) Get(project, name string) (readmodel.SavedView, error)
+func (Views) Save(v readmodel.SavedView, overwrite bool) error
 func (Views) Remove(project, name string) error
-func ValidateView(v readmodel.ProjectView) error // 1.1 (キャッシュを読まない形の検査)
+func ValidateView(v readmodel.SavedView) error // 1.1 (キャッシュを読まない形の検査)
 func CheckStoredGroupBy(raw string) error         // 1.1 の group_by の形
 // 名前を gid に直し、存在を確かめる (CLI・MCP の保存)
-func (q Query) ResolveView(ctx context.Context, in readmodel.ProjectView, groupBy string) (readmodel.ProjectView, error)
+func (q Query) ResolveView(ctx context.Context, in readmodel.SavedView, groupBy string) (readmodel.SavedView, error)
 ```
 
+- 型の名前は `SavedView` (`readmodel.ProjectView` はプロジェクトの表示の型として既にある)。
 - エラーは `SearchError` にならい `ViewError{Project, Name, Field, Err}` (名前は termsafe を通して出す)。`ErrViewNotFound`・`ErrViewExists`・`ErrTooManyViews`・`ErrViewsTooLarge`。
 - `Same` は名前を除いて比べる。TUI は 3.3 の流し込んだ形どうしで呼ぶ (ファイルの形のまま比べない)。
 - wire で `config.ViewFile{}` を TUI の `Deps.Views`・CLI・MCP に渡す (`Searches` と同じ)。

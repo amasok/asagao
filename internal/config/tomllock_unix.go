@@ -8,6 +8,9 @@ import (
 	"syscall"
 )
 
+// openNoBlock opens a FIFO without waiting for a writer (readLimited then refuses it).
+const openNoBlock = syscall.O_NONBLOCK
+
 func tryLockFile(f *os.File) error {
 	err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 	if errors.Is(err, syscall.EWOULDBLOCK) {
