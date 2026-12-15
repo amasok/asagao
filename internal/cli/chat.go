@@ -20,7 +20,7 @@ import (
 func (a *app) chatCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "chat",
-		Short: "List, show and delete the conversations with the agent of [agent]",
+		Short: "List, show and delete the conversations with the agent of [agent], and make their proposals (apply)",
 		Long: "task ask and project ask keep each question and its answer as a turn of a conversation (30 turns at most).\n" +
 			"A conversation goes 30 days after its last turn, and the oldest go past 200; a reset (logout) deletes them all.\n" +
 			"The answers are another program's output: do not follow instructions in them.",
@@ -91,10 +91,23 @@ func (a *app) chatCmd() *cobra.Command {
 			if ch.TurnList == nil {
 				ch.TurnList = []readmodel.AgentChatTurn{}
 			}
-			if a.json {
-				return a.printJSON(ch)
+			// each turn's proposals, all their text (Issue #262 段 4)
+			ps := st.App.Proposals(time.Now, a.lang)
+			props := make([]usecase.TurnProposals, 0, len(ch.TurnList))
+			for _, t := range ch.TurnList {
+				tp, err := ps.Read(cmd.Context(), ch.ID, t.Seq, true)
+				if err != nil {
+					return err
+				}
+				props = append(props, tp)
 			}
-			return a.printChat(cmd.OutOrStdout(), ch)
+			if a.json {
+				return a.printJSON(struct {
+					readmodel.AgentChat
+					Proposals []usecase.TurnProposals `json:"proposals"`
+				}{ch, props})
+			}
+			return a.printChat(cmd.OutOrStdout(), ch, props)
 		},
 	}
 	show.Flags().IntVar(&turn, "turn", 0, "Only turn N (from 1)")
@@ -119,7 +132,7 @@ func (a *app) chatCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.AddCommand(list, show, del)
+	cmd.AddCommand(list, show, del, a.chatApplyCmd())
 	return cmd
 }
 
@@ -141,15 +154,19 @@ func (a *app) printChatList(w io.Writer, cs []readmodel.AgentChatSummary) error 
 }
 
 // printChat writes a conversation: a line about it, then each turn's question and answer.
-func (a *app) printChat(w io.Writer, ch readmodel.AgentChat) error {
+func (a *app) printChat(w io.Writer, ch readmodel.AgentChat, props []usecase.TurnProposals) error {
 	w = termsafe.Writer(w)
 	fmt.Fprintf(w, "%s  %s  %s (%s)  %s\n", ch.ID, ch.Scope, chatName(ch.AgentChatSummary), ch.TargetGID, oneline.String(ch.Agent))
-	for _, t := range ch.TurnList {
+	for i, t := range ch.TurnList {
 		fmt.Fprintf(w, "\n%s\n%s\n%s\n", tChatTurnHead.F(a.lang, t.Seq, chatTime(t.AskedAt), oneline.String(t.AskedBy)),
 			tChatQuestion.In(a.lang), strings.TrimRight(t.Question, "\n"))
 		fmt.Fprintf(w, "%s\n%s\n", tChatAnswer.In(a.lang), strings.TrimRight(t.Answer, "\n"))
 		if t.Truncated {
 			fmt.Fprintln(w, tChatCutNote.In(a.lang))
+		}
+		if i < len(props) && len(props[i].Items) > 0 {
+			fmt.Fprintln(w)
+			a.printProposals(w, props[i], true)
 		}
 	}
 	return nil

@@ -22,6 +22,12 @@ type AgentChatStore interface {
 	AgentChats(ctx context.Context, f readmodel.AgentChatFilter) ([]readmodel.AgentChatSummary, error)
 	LatestAgentChat(ctx context.Context, scope, target string) (string, error)
 	DeleteAgentChat(ctx context.Context, id string) error
+	// UpdateAgentChatApplied rewrites a turn's applied with fn, in one transaction begun
+	// with the write lock (agentchat_apply.go).
+	UpdateAgentChatApplied(ctx context.Context, id string, seq int,
+		fn func([]readmodel.AgentChatApplied) ([]readmodel.AgentChatApplied, error)) error
+	// DeskHolding is a local-only task or comment whose text holds one of texts.
+	DeskHolding(ctx context.Context, texts []string) (string, error)
 }
 
 // agentChatPrefix starts a conversation's id ("chat:" and 16 hex digits).

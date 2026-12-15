@@ -76,6 +76,17 @@ type AgentChatTurn struct {
 	Applied   string `json:"applied"` // JSON (design.md 4 章); "[]" for none
 }
 
+// AgentChatApplied is a line of a turn's applied (design.md 4 章): proposal N (whose
+// contents hash to Hash) was made as GID by By at At. GID "" is a reservation: it is
+// being made (or the process making it stopped).
+type AgentChatApplied struct {
+	N    int    `json:"n"`
+	Hash string `json:"hash"`
+	GID  string `json:"gid"`
+	By   string `json:"by,omitempty"`
+	At   string `json:"at,omitempty"`
+}
+
 // AgentChat is a conversation with its turns, oldest first.
 type AgentChat struct {
 	AgentChatSummary

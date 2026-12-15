@@ -153,10 +153,11 @@ func (q Query) askProject(ctx context.Context, l i18n.Lang, in AskInput, questio
 	}
 
 	// The material's gids, and the descriptions.
-	res := AskResult{Target: g, TargetName: name}
+	res := AskResult{Target: g, TargetName: name, Material: AskMaterial{Names: map[string]string{}}}
 	var asana, local []string
 	for _, r := range append(append([]readmodel.TaskSummary{}, open...), done...) {
 		res.Material.Tasks = append(res.Material.Tasks, r.GID)
+		res.Material.Names[r.GID] = r.Name
 		if isDesk(r.GID) {
 			local = append(local, r.GID)
 		} else {
@@ -165,6 +166,7 @@ func (q Query) askProject(ctx context.Context, l i18n.Lang, in AskInput, questio
 	}
 	for _, s := range sections {
 		res.Material.Sections = append(res.Material.Sections, s.GID)
+		res.Material.Names[s.GID] = s.Name
 	}
 	taskNotes, err := q.askNotes(ctx, asana, local)
 	if err != nil {

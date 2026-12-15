@@ -11,6 +11,7 @@ var (
 	tErrNoTaskGID          = i18n.New("タスクがありません (タスクの gid)", "no task (the task's gid)")
 	tErrNoProject          = i18n.New("プロジェクトがありません (プロジェクトの gid か名前)", "no project (the project's gid or name)")
 	tErrAskScope           = i18n.New("ask_task の範囲は task か tree です (プロジェクトは ask_project)", "ask_task's scope is task or tree (ask_project asks about a project)")
+	tErrApplyTurn          = i18n.New("turn (回の番号、1 から) を指定してください", "give turn (the turn's number, from 1)")
 	tErrChatNoLast         = i18n.New("範囲 %s・相手 %s の会話はまだありません (chat を外すと新しく聞けます)", "there is no conversation of scope %s about %s yet (leave chat out to ask a new question)")
 	tErrBriefDeleteWith    = i18n.New("delete は title・markdown と一緒には使えません", "delete cannot be given with title or markdown")
 	tErrBriefNothing       = i18n.New("変えるものがありません: title・markdown・delete のどれかを渡してください", "nothing to update: pass title, markdown or delete")

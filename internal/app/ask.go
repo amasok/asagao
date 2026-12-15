@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -71,6 +72,9 @@ func ParseAskScope(s string) (AskScope, error) {
 // the project's sections for the project scope. The project itself is in neither.
 type AskMaterial struct {
 	Tasks, Sections []string
+	// Names are the names of the tasks and sections, by gid (where a proposal goes, shown
+	// by its name; Issue #262 design-proposals.md 4 章).
+	Names map[string]string
 }
 
 // AskResult is AskText's result: the text and what its material holds.
@@ -196,7 +200,8 @@ func (q Query) AskText(ctx context.Context, l i18n.Lang, in AskInput) (AskResult
 			parent = pr.Task
 		}
 	}
-	res := AskResult{Material: AskMaterial{Tasks: []string{r.Task.GID}}, Target: r.Task.GID, TargetName: r.Task.Name}
+	res := AskResult{Material: AskMaterial{Tasks: []string{r.Task.GID}, Names: map[string]string{r.Task.GID: r.Task.Name}},
+		Target: r.Task.GID, TargetName: r.Task.Name}
 	var tree *askList
 	if scope == AskScopeTree {
 		var gids []string
@@ -204,6 +209,7 @@ func (q Query) AskText(ctx context.Context, l i18n.Lang, in AskInput) (AskResult
 			return AskResult{}, err
 		}
 		res.Material.Tasks = append(res.Material.Tasks, gids...)
+		maps.Copy(res.Material.Names, tree.names)
 	}
 	res.Text = askTextWith(l, r.Task, parent, question, in, askNonce(), tree)
 	return res, nil
@@ -469,6 +475,9 @@ type askWords struct {
 
 	// The conversation so far (Issue #262).
 	historyNote, historyHead, historyOmitted, turnQuestion, turnAnswer, turnCut string
+
+	// lang is the language of the words (for the proposals' lines, askProposals).
+	lang i18n.Lang
 }
 
 // askLang is the language of the text's fixed words: English for MCP's prompts (Issue
@@ -502,7 +511,28 @@ func askPreface(w askWords, intro string, in AskInput, material bool) string {
 	if len(in.History) > 0 {
 		b.WriteString(w.historyNote)
 	}
+	b.WriteString(askProposals(w.lang, in))
 	return b.String()
+}
+
+// askProposals is how the preface asks for the proposals' block (design.md 2 章,
+// design-proposals.md 1 章): where the gids come from (the Task section for the task
+// scope, the Material one for the wider ones), for MCP with tools to write not to make
+// them itself, and the block's form.
+func askProposals(l i18n.Lang, in AskInput) string {
+	scope, _ := ParseAskScope(string(in.Scope))
+	section, parent, target := tAskSectionMaterial.In(l), tAskProposalsTaskDefault.In(l), tAskProposalsTaskDefault.In(l)
+	switch scope {
+	case AskScopeTask:
+		section = tAskSectionTask.In(l)
+	case AskScopeProject:
+		parent, target = tAskProposalsProjParent.In(l), tAskProposalsProjTarget.In(l)
+	}
+	s := tAskProposals.F(l, section)
+	if in.For == AskForMCP && !in.ReadOnly {
+		s += tAskProposalsMCPWrite.In(l)
+	}
+	return s + tAskProposalsForm.F(l, parent, target)
 }
 
 // askHistory is the section of the conversation so far (design.md 2 章), "" for none: the
@@ -596,6 +626,7 @@ func askWordsIn(l i18n.Lang) askWords {
 		historyNote: tAskHistoryNote.In(l), historyHead: tAskHistoryHead.In(l),
 		historyOmitted: tAskHistoryOmitted.In(l), turnQuestion: tAskTurnQuestion.In(l),
 		turnAnswer: tAskTurnAnswer.In(l), turnCut: tAskTurnCut.In(l),
+		lang: l,
 	}
 }
 

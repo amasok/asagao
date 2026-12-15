@@ -40,6 +40,7 @@ var writeTools = map[string]bool{
 	"add_local_comment": true, "send_comment_to_asana": true, "send_to_github": true,
 	"link_pull_request": true, "unlink_pull_request": true, "mark_notifications": true,
 	"save_view": true, "delete_view": true, // views.toml (Issue #242)
+	"apply_agent_chat_proposals": true, // the desk, from a saved conversation's proposals (Issue #262)
 }
 
 // updateTaskAlways are the arguments of update_task any allowance of it brings: they

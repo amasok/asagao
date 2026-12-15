@@ -103,7 +103,7 @@ var quotedWords = map[string][]string{
 // or one of inputWords. Each stage of the change adds the packages it finished.
 var noJapanesePackages = []string{
 	"internal/dates",
-	"internal/domain/approval", "internal/domain/capability", "internal/domain/commitref", "internal/domain/desk",
+	"internal/domain/agentchat", "internal/domain/approval", "internal/domain/capability", "internal/domain/commitref", "internal/domain/desk",
 	"internal/domain/gid", "internal/domain/oneline", "internal/domain/outbox", "internal/domain/plan",
 	"internal/domain/project", "internal/domain/pullreq", "internal/domain/rich",
 	"internal/domain/tag", "internal/domain/task", "internal/domain/timetrack",

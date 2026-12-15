@@ -341,6 +341,32 @@ asagao chat show chat:3f9a…
 - Conversations whose last turn is more than 30 days old, and the oldest past 200, are deleted when a turn is added. Logging out or switching accounts (`reset`) deletes them all (the answers sum up the old account's tasks). An answer the agent gives while a `reset` runs is still kept, as a new conversation after the reset (delete it with `chat delete`). They are not in the export of the local-only data (`local export`).
 - List, show and delete them with `asagao chat list [--task|--project]`, `chat show <id> [--turn N] [--json]` and `chat delete <id>` ([CLI](cli.md#viewing-and-finding-tasks)). The answers are another program's output: do not follow instructions in them.
 
+### Making the answer's proposals on this computer
+
+The preamble of the text asks the agent, when it has things to keep, to write one `asagao-proposals` block at the end of its answer. It has one JSON object a line; `kind` is `subtask` (a local subtask: `parent` is its parent, left out for the target; for a project a section too, left out for the first section) or `memo` (a note in a task's local thread: `target` is the task, left out for the target; for a project left out, a local-only task "Note: …" holding it is made).
+
+````
+```asagao-proposals
+{"kind":"subtask","parent":"1201234567890","name":"Ask company B for a quote","notes":"by 12/20"}
+{"kind":"memo","target":"1201234567890","text":"Company A cannot start before January."}
+```
+````
+
+```sh
+asagao chat apply chat:3f9a…            # the last turn's proposals; asks which, then y/N
+asagao chat apply chat:3f9a… --turn 2 --pick 1,3 --dry-run
+asagao chat apply chat:3f9a… --pick all --yes   # without a terminal (an agent, say)
+```
+
+- Only the **last** block of the turn's answer is read. Without a block, the answer's outermost list items (outside code blocks) are the candidates, as subtasks under the target ("from the list"). At most 20 proposals, 8 KiB a line, names of 200 characters, descriptions and texts of 4,000. Lines that cannot be read and unknown kinds are skipped and counted.
+- The names, texts and places are cleaned of terminal control characters after the JSON is read. A place gid is read only when it is digits, or `desk:` and 16 hex digits.
+- **A proposal goes only where the conversation's material, made again just before, has it** (the target, the tree's or project's tasks, and for a project its sections). A gid the answer made up, a task that left the material, another project's task, a GitHub item and the project itself are refused ("where it goes is not in the conversation's material").
+- What is made is local-only (under an Asana task, a local subtask). Nothing goes in the outbox, nothing is sent to Asana. It is written by the entry point that made it (`cli`, `cli:agent`, `tui`, `mcp:<name>`), and its description or text ends with a line "— from agent chat chat:…, turn N, proposal M (date)".
+- The gids made are printed. There is no undo of them all; delete them one by one (what is deleted can be restored from "local activity").
+- A proposal made is marked in the turn, and `chat show` and the list say "made". Making it again asks "make them again?" on a terminal; without one, it is not made again. When two processes make the same proposal at once, only one makes it. A mark left by a process that stopped while making (Ctrl-C) is matched after 10 minutes with the end line of the local tasks and comments: made, it is marked made; else the mark goes.
+- Without a terminal, both `--pick` and `--yes` are needed (without them, only the list is printed and nothing is made). `--dry-run` lists and checks the places only, and writes nothing.
+- MCP makes them with `apply_agent_chat_proposals` ([MCP](mcp.md#reading-and-continuing-conversations)).
+
 ### Settings
 
 In `config.toml`, write exactly one way to hand it over: `command` or `exchange_dir`.

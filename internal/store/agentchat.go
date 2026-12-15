@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -226,6 +227,53 @@ func (s *Store) LatestAgentChat(ctx context.Context, scope, target string) (stri
 		return "", nil
 	}
 	return id, err
+}
+
+// UpdateAgentChatApplied reads the applied of turn seq of conversation id, hands it to fn
+// and writes what fn returns, in one transaction begun with the write lock (BEGIN
+// IMMEDIATE, design.md 4 章): two processes reserving the same proposal at once see each
+// other's reservation. Nothing is written when fn fails (its error is returned).
+// readmodel.ErrNotFound when the turn is not there (the conversation was deleted).
+func (s *Store) UpdateAgentChatApplied(ctx context.Context, id string, seq int,
+	fn func([]readmodel.AgentChatApplied) ([]readmodel.AgentChatApplied, error)) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		var raw string
+		err := tx.QueryRowContext(ctx, "SELECT applied FROM agent_chat_turns WHERE chat_id = ? AND seq = ?", id, seq).Scan(&raw)
+		if errors.Is(err, sql.ErrNoRows) {
+			return readmodel.ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		list, err := ParseAgentChatApplied(raw)
+		if err != nil {
+			return err
+		}
+		list, err = fn(list)
+		if err != nil {
+			return err
+		}
+		if list == nil {
+			list = []readmodel.AgentChatApplied{}
+		}
+		b, err := json.Marshal(list)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, "UPDATE agent_chat_turns SET applied = ? WHERE chat_id = ? AND seq = ?", string(b), id, seq)
+		return err
+	})
+}
+
+// ParseAgentChatApplied reads a turn's applied ("" and "[]" are none).
+func ParseAgentChatApplied(raw string) ([]readmodel.AgentChatApplied, error) {
+	var list []readmodel.AgentChatApplied
+	if strings.TrimSpace(raw) == "" {
+		return list, nil
+	}
+	if err := json.Unmarshal([]byte(raw), &list); err != nil {
+		return nil, fmt.Errorf("store: a turn's applied: %w", err)
+	}
+	return list, nil
 }
 
 // DeleteAgentChat deletes conversation id and its turns (readmodel.ErrNotFound when there

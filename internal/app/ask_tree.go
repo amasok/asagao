@@ -42,6 +42,8 @@ type askList struct {
 	// cutHead is the last resort before the section is cut (a project's description):
 	// called with the bytes the head may take, it returns the new head.
 	cutHead func(budget int) string
+	// names are the names of the tasks listed, by gid (AskMaterial.Names).
+	names map[string]string
 }
 
 // askCut is one step of cutting: the description of a line, or the line.
@@ -246,10 +248,11 @@ func (q Query) askTree(ctx context.Context, l i18n.Lang, in AskInput, d *readmod
 		return nil, nil, err
 	}
 
-	a := &askList{w: w, count: len(list)}
+	a := &askList{w: w, count: len(list), names: map[string]string{}}
 	maxDepth := 0
 	for _, e := range list {
 		r := rows[e.gid]
+		a.names[r.GID] = r.Name
 		maxDepth = max(maxDepth, e.depth)
 		indent := strings.Repeat("  ", e.depth-1)
 		mark := " "

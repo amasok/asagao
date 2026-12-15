@@ -1,6 +1,9 @@
 package app
 
-import "github.com/amasok/asagao/internal/i18n"
+import (
+	"github.com/amasok/asagao/internal/domain/agentchat"
+	"github.com/amasok/asagao/internal/i18n"
+)
 
 // The words of the text that asks an agent about a task (AskText), in both languages
 // (Issue #184). The English ones are those of MCP's prompt ask_task (Issue #171), which is
@@ -80,6 +83,50 @@ var (
 		"conversation %s is of another scope or target (scope %s, target %s): ask with the same ones, or start a new conversation")
 	tChatFull     = i18n.New("この会話は %d 回に達しました。新しい会話にしてください", "this conversation has %d turns already: start a new one")
 	tChatNoTarget = i18n.New("会話の相手がありません", "the conversation has no target")
+
+	// The proposals (Issue #262, design-proposals.md 1・2 章, agentchat_apply.go).
+	tAskProposals = i18n.New("- 手元に残す案があれば、答えの最後に "+agentchat.BlockName+" のブロックを 1 つ書いてください (形は下)。"+
+		"置き先の gid は「%s」の節に出てくるものだけです。案は利用者が選んで手元に作ります。\n",
+		"- If there are things to keep, write one "+agentchat.BlockName+" block at the end of the answer (its form is below). "+
+			"Use only gids that appear in the %s section. The user picks which proposals to make, on this computer only.\n")
+	tAskProposalsMCPWrite = i18n.New("- 案のブロックの中身を、道具で自分から作らないでください。\n",
+		"- Do not make the block's proposals yourself with tools.\n")
+	tAskProposalsForm = i18n.New("\n```"+agentchat.BlockName+"\n"+
+		`{"kind":"subtask","parent":"<gid>","name":"<名前>","notes":"<説明>"}`+"\n"+
+		`{"kind":"memo","target":"<gid>","text":"<本文>"}`+"\n```\n"+
+		"- 1 行に 1 つの JSON。kind は subtask (手元のサブタスク。parent はその親%s) か memo (タスクの手元の会話に残すメモ。target はそのタスク%s)。\n"+
+		"- name は 200 文字、notes と text は 4,000 文字まで。案は 20 件まで。\n",
+		"\n```"+agentchat.BlockName+"\n"+
+			`{"kind":"subtask","parent":"<gid>","name":"<name>","notes":"<description>"}`+"\n"+
+			`{"kind":"memo","target":"<gid>","text":"<text>"}`+"\n```\n"+
+			"- One JSON object a line. kind is subtask (a local subtask; parent is its parent%s) or memo (a note in a task's local thread; target is the task%s).\n"+
+			"- name up to 200 characters, notes and text up to 4,000. At most 20 proposals.\n")
+	tAskProposalsTaskDefault = i18n.New("、省けば質問の相手のタスク", "; leave it out for the task asked about")
+	tAskProposalsProjParent  = i18n.New("のタスクかセクション、省けば先頭のセクション", ": a task or a section; leave it out for the first section")
+	tAskProposalsProjTarget  = i18n.New("、省けばプロジェクトにメモのタスクを作る", "; leave it out for a task of its own in the project")
+	tAskSectionTask          = i18n.New("タスク", "Task")
+	tAskSectionMaterial      = i18n.New("材料", "Material")
+
+	// The end of what a proposal made (design-proposals.md 2 章): also what a reservation
+	// left without its gid is matched by (design.md 4 章), with the " (" of the date after
+	// it (so that proposal 1 is not found in proposal 12's).
+	tProposalFooter    = i18n.New("— エージェントとの会話 %s の回 %d の案 %d から", "— from agent chat %s, turn %d, proposal %d")
+	tProposalFooterDay = i18n.New(" (%s)", " (%s)")
+	tProposalMemoName  = i18n.New("メモ: %s", "Note: %s")
+
+	tProposalNoTurn      = i18n.New("会話 %s に回 %d はありません", "conversation %s has no turn %d")
+	tProposalNoTurns     = i18n.New("会話 %s にはまだ回がありません", "conversation %s has no turns yet")
+	tProposalBadPick     = i18n.New("案の番号 %d はありません (1〜%d)", "there is no proposal %d (1 to %d)")
+	tProposalPickTwice   = i18n.New("案 %d を 2 回選んでいます", "proposal %d is picked twice")
+	tProposalPickNone    = i18n.New("作る案を選んでください", "pick the proposals to make")
+	tProposalPickMax     = i18n.New("1 回に選べる案は %d 件までです", "pick at most %d proposals at once")
+	tProposalNotPlace    = i18n.New("置き先が会話の材料にありません", "where it goes is not in the conversation's material")
+	tProposalNoMaterial  = i18n.New("会話の相手の材料を作れません: %s", "the conversation's material cannot be read: %s")
+	tProposalApplied     = i18n.New("この案はもう作りました (%s)", "this proposal was made already (%s)")
+	tProposalApplying    = i18n.New("この案はいま作っている途中です (10 分たっても終わらなければ、もう一度作れます)", "this proposal is being made (if it is not done in 10 minutes, it can be made again)")
+	tProposalRefused     = i18n.New("何も作りませんでした。%s", "nothing was made: %s")
+	tProposalRefusedItem = i18n.New("案 %d: %s", "proposal %d: %s")
+	tProposalRefusedSep  = i18n.New("。", "; ")
 
 	tAskBadScope        = i18n.New("範囲は task・tree・project のどれかです", "the scope is one of task, tree and project")
 	tAskNoProject       = i18n.New("プロジェクトを指定してください", "name a project")

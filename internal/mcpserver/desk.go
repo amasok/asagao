@@ -123,6 +123,9 @@ var LocalOnlyHookRules = map[string]app.LocalOnlyRule{
 	// The conversations with the agent of [agent] are on this computer only (Issue #262).
 	"list_agent_chats": {Always: true},
 	"get_agent_chat":   {Always: true},
+	// Making the proposals writes the desk only, but from another agent's answer: only its
+	// dry run is allowed; a call that makes them is asked (design-proposals.md 4 章).
+	"apply_agent_chat_proposals": {DryRun: true},
 	// A view is a line of views.toml, on this computer only (Issue #242). A new view is
 	// allowed; replacing one (overwrite) or deleting one (delete_view, no rule) is asked,
 	// as it changes what the user's tabs show (Issue #255).

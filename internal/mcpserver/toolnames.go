@@ -33,7 +33,7 @@ var toolPrefixForm = regexp.MustCompile(`^[a-z0-9_]{1,16}$`)
 // registers, so a tool added without its name here fails it.
 var (
 	toolNameList = []string{
-		"add_comment", "add_local_comment", "add_time_entry", "copy_to_local", "create_project",
+		"add_comment", "add_local_comment", "add_time_entry", "apply_agent_chat_proposals", "copy_to_local", "create_project",
 		"create_project_from_template", "create_section", "create_status_update", "create_task",
 		"create_task_from_template", "delete_attachment", "delete_comment", "delete_local_project",
 		"delete_section", "delete_tag", "delete_task", "delete_time_entry", "delete_view",
