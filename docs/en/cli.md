@@ -230,8 +230,8 @@ Commands for when you use [GitHub PRs](github.md).
 
 | Command | What it does |
 |----------|------|
-| `pr show [<task gid> \| <PR>] [--all] [--offline]` | Show a PR's reviews (each person's text) and the comments of unresolved threads. With a task's gid, all the PRs linked to it; without one, the task in `.asana.json`. `--all` includes resolved threads. When connected, it fetches the details again before showing them (once every 60 seconds for the same PR). Only PRs asagao has in its cache are shown |
-| `pr link <task gid> <PR> [--offline]` | Link a PR to a task by hand. `<PR>` is a URL or `owner/name#number`. Only PRs in the cache, PRs of watched repositories, and your own PRs can be linked (others from the TUI) |
+| `pr show [<task gid> \| <PR>] [--all] [--offline]` | Show a PR's reviews (each person's text) and the comments of unresolved threads. With a task's gid (`desk:…` for a local-only task), all the PRs linked to it; without one, the task in `.asana.json`. `--all` includes resolved threads. When connected, it fetches the details again before showing them (once every 60 seconds for the same PR). Only PRs asagao has in its cache are shown |
+| `pr link <task gid> <PR> [--offline]` | Link a PR to a task by hand. `<task gid>` may be a local-only task's `desk:…` (refused once it is being sent, sent to Asana, or sent to GitHub). `<PR>` is a URL or `owner/name#number`. Only PRs in the cache, PRs of watched repositories, and your own PRs can be linked (others from the TUI) |
 | `pr unlink <task gid> <PR>` | Unlink. From then on it is not shown, even if the PR's body refers to the task |
 
 ```

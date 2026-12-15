@@ -2,7 +2,7 @@
 
 ## Purpose
 
-この PC にだけ置き、Asana に送らない「手元」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人に見せる前の下書きに使う。キャッシュとは別の `desk_*` の表と `desk:` の gid、同期・初期化・アカウントの切り替えで消えないこと、Asana に上げる (`send_to_asana`・`task send`・TUI の `~`) と手元に写す・移す流れ、上げる途中で失敗したときに手元に戻して照合すること、MCP・CLI・TUI の入り口と文書 (docs/local.md) を書く。今の実装は `internal/store` (desk*.go)・`internal/app` (desk*.go)・`internal/domain/desk`・各入り口。変更の経緯は openspec/changes/archive/2026-12-01-local-tasks。
+この PC にだけ置き、Asana に送らない「手元」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人に見せる前の下書きに使う。キャッシュとは別の `desk_*` の表と `desk:` の gid、同期・初期化・アカウントの切り替えで消えないこと、Asana に上げる (`send_to_asana`・`task send`・TUI の `~`) と手元に写す・移す流れ、上げる途中で失敗したときに手元に戻して照合すること、MCP・CLI・TUI の入り口と文書 (docs/local.md) を書く。手元のタスクに結んだ GitHub の PR を上げるときにどう扱うかもここで決め、PR の結び付け方と見せ方は github-pr-review が受け持つ。今の実装は `internal/store` (desk*.go)・`internal/app` (desk*.go)・`internal/domain/desk`・各入り口。変更の経緯は openspec/changes/archive/2026-12-01-local-tasks。
 
 ## Requirements
 
@@ -493,3 +493,31 @@ agent だけで送るときの末尾の 1 行は、書き手がエージェン�
 #### Scenario: 設定が空なら今の署名
 - **WHEN** `agent_comment_footer` が無い設定で `send_comment_to_asana` で発言を送る
 - **THEN** 本文の末尾は今どおり `— asagao から mcp:<名前> が送信` (英語なら `— sent by mcp:<名前> from asagao`)
+
+### Requirement: 上げたら PR の結び付きを引き継ぐ
+手元のタスクを Asana に上げ終えて本物の gid に付け替わるとき、同じトランザクションで、その手元のタスクの PR の結び付き (本文から読んだもの・手で結んだもの・外したもの) を上げた先の Asana のタスクに移す (MUST)。`actor`・`state` は変えない。上げた先に同じ PR の同じ `origin` の行があれば、本文から読んだものは上げた先の行を、手で結んだものは `actor` が `tui` の行を (両方同じなら新しいほうを) 残す。上げている途中・照合待ち・手元に戻したときは移さない。GitHub に送り終えたときは移さず、行を手元の gid に残し、送る前の下見に「結び付いた PR n 件は引き継ぎません」と件数を出す。手元のタスクでは PR 欄との食い違いを比べない。
+根拠: Issue #263 (design.md 5 章)
+
+#### Scenario: 結んでから上げる
+- **WHEN** PR を手で結んだ手元のタスクを Asana に上げ、作成が送れて `1209876543210` になる
+- **THEN** `task show 1209876543210 --json` の `pull_requests` に同じ PR が同じ `actor` で出て、手元の gid の結び付けの行は残らない
+
+#### Scenario: TUI が外した組を AI が手元経由で戻そうとする
+- **WHEN** 照合で見つかった上げた先の Asana のタスクに TUI が外した PR の組があり、手元のタスクには AI が同じ PR を結んでいる状態で上げ終える
+- **THEN** 上げた先のその PR は外れたまま
+
+#### Scenario: 上げられずに戻る
+- **WHEN** PR を結んだ手元のタスクを上げ、Asana が断って手元に戻る
+- **THEN** 結び付けは手元のタスクのまま出る
+
+#### Scenario: GitHub に送る
+- **WHEN** PR を 1 つ結んだ手元のタスクを `send_to_github` の `dry_run` で下見する
+- **THEN** 結果に `pull_requests_not_carried: 1` と、引き継がない旨の文が出る。送り終えたあとは、古い gid の `task show --json` にも `pr show` の結び付いたタスクにも出ず、その PR を同期のたびに取り直さない
+
+#### Scenario: 消して戻す
+- **WHEN** 本文で結ばれた手元のタスクを消し、その PR が変わって同期したあと、「⌂ 手元の動き」から戻す
+- **THEN** 本文の結び付きも手で結んだ結び付きも、そのまま出る
+
+#### Scenario: PR 欄のあるプロジェクトに置いた手元のタスク
+- **WHEN** PR 欄を持つ Asana のプロジェクトに置いた手元のタスクに PR を結び、`get_task` で読む
+- **THEN** `pull_requests` は出るが、`pr_field_mismatch` は出ない

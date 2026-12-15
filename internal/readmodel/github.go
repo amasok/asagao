@@ -35,6 +35,8 @@ type PullRef struct {
 	TaskGID   string `json:"task_gid,omitempty"`
 	CustomID  string `json:"custom_id,omitempty"`
 	Candidate bool   `json:"candidate,omitempty"`
+	// DeskID is a desk task's gid ("desk:…", Issue #263). The rows kept before have none.
+	DeskID string `json:"desk_id,omitempty"`
 }
 
 // PulledPR is a pull request fetched, with the task references read from it.

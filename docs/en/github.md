@@ -1,6 +1,6 @@
 # GitHub PRs
 
-asagao shows the review state of the GitHub pull requests (PRs) linked to Asana tasks. It shows in the marks and detail of the TUI's list, the CLI's `task show` and `pr show`, and MCP's `get_task` and `get_pull_request_reviews`.
+asagao shows the review state of the GitHub pull requests (PRs) linked to Asana tasks and [local-only tasks](local.md) (`desk:`). It shows in the marks and detail of the TUI's list, the CLI's `task show` and `pr show`, and MCP's `get_task` and `get_pull_request_reviews`.
 
 - **PRs are read only.** asagao does not reply to reviews or merge. The only things asagao writes to GitHub are the fields of [Projects](#projects) Items, and the drafts and Issues made from local-only tasks.
 - **Nothing changes for those who do not use it.** If you are not logged in to GitHub and do not have `[github] token = "gh"`, asagao does not ask GitHub anything, and the screens and the CLI and MCP output are the same as before GitHub was used.
@@ -72,10 +72,10 @@ If you write the task in the PR's title, body or branch name, it is linked on sy
 
 | Where | How to write it |
 |---|---|
-| Title, body | The task's URL (`https://app.asana.com/…`), `#<task gid>` (10 digits or more), `asana#<gid>`, `asana#ENG-42` (task ID) |
-| Branch name | A part separated by `-`, `_`, `/` or `.` is a gid if it is 10 to 32 digits, and a task ID if it looks like `eng-42` (only when found in the cache) |
+| Title, body | The task's URL (`https://app.asana.com/…`), `#<task gid>` (10 digits or more), `asana#<gid>`, `asana#ENG-42` (task ID), `desk:<16 digits>` (a local-only task's id, lower-case hex) |
+| Branch name | A part separated by `-`, `_`, `/` or `.` is a gid if it is 10 to 32 digits, and a task ID if it looks like `eng-42` (only when found in the cache); the part after a `desk` part is a local-only task if it is 16 hex digits (for example `feat/desk-8f3a1c0e5b7d2a94-login`; `desk` may be in capitals) |
 
-- Only tasks in the Asana cache are linked.
+- Only tasks in the Asana cache, and local-only tasks on this computer, are linked. A local-only task sent to Asana is linked as the Asana task it became. One sent to GitHub, or deleted, is not linked (a deleted one shows again when restored).
 - Writing `Fixes #<gid>` does not complete the Asana task from the PR (only commits through [git integration](cli.md#git-integration) complete it).
 - Removing the task from the PR's body removes the link on the next sync.
 
@@ -87,6 +87,7 @@ If you write the task in the PR's title, body or branch name, it is linked on sy
 | CLI | `asagao pr link <task gid> <PR>` | `asagao pr unlink <task gid> <PR>` |
 | MCP | `link_pull_request` | `unlink_pull_request` |
 
+- `<task gid>` (MCP's `task`) is an Asana task's gid, or a local-only task's `desk:…`. A local-only task being sent to Asana, sent to Asana, or sent to GitHub cannot have one linked (for one sent to Asana, give the Asana task's gid). The TUI does not show "+ Link a PR" on a local-only task being sent.
 - `<PR>` is `https://github.com/<owner>/<name>/pull/<number>` or `<owner>/<name>#<number>`.
 - An unlinked pair is not shown even if the PR's body still refers to it. Linking it again shows it.
 - Up to 20 PRs can be linked by hand to one task.
@@ -94,7 +95,7 @@ If you write the task in the PR's title, body or branch name, it is linked on sy
 
 ### Outside people's PRs
 
-A PR whose author is neither you nor an OWNER, MEMBER or COLLABORATOR of the repository is called an "outside person's PR". In a public repository, anyone can write your task's gid in a PR's body, and that PR is then linked.
+A PR whose author is neither you nor an OWNER, MEMBER or COLLABORATOR of the repository is called an "outside person's PR". In a public repository, anyone can write your task's gid, or a local-only task's id (`desk:…`), in a PR's body, and that PR is then linked.
 
 - It is shown as `An outsider's PR (@name)` in the TUI's detail, ` ext` in the list's mark, `[outsider @name]` in the CLI, and `"external": true` in MCP.
 - Outside people's text also comes in through reviews and comments on PRs by insiders. So each review and comment written by an outside person starts with `[outsider]` (in MCP, `"external": true` on that review or comment).

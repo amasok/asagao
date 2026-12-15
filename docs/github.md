@@ -1,6 +1,6 @@
 # GitHub の PR
 
-Asana のタスクに結び付いた GitHub のプルリクエスト（PR）の、レビューの状態を asagao で見られます。TUI の一覧の印と詳細、CLI の `task show`・`pr show`、MCP の `get_task`・`get_pull_request_reviews` に出ます。
+Asana のタスクと[手元のタスク](local.md)（`desk:`）に結び付いた GitHub のプルリクエスト（PR）の、レビューの状態を asagao で見られます。TUI の一覧の印と詳細、CLI の `task show`・`pr show`、MCP の `get_task`・`get_pull_request_reviews` に出ます。
 
 - **PR は読み取りだけです。** レビューの返事やマージはしません。asagao が GitHub に書くのは、[Projects](#projects) の Item のフィールドと、手元のタスクから作る下書き・Issue だけです。
 - **使わない人には何も変わりません。** GitHub にログインしておらず、`[github] token = "gh"` でもなければ、GitHub には問い合わせず、画面・CLI・MCP の出力も GitHub を使う前と同じです。
@@ -70,10 +70,10 @@ PR のタイトル・本文・ブランチ名にタスクを書けば、同期�
 
 | 書く場所 | 書き方 |
 |---|---|
-| タイトル・本文 | タスクの URL（`https://app.asana.com/…`）、`#<タスクの gid>`（10 桁以上）、`asana#<gid>`、`asana#ENG-42`（タスク ID） |
-| ブランチ名 | `-`・`_`・`/`・`.` で区切った部分が 10〜32 桁の数字なら gid、`eng-42` のような形ならタスク ID（キャッシュで見つかったときだけ） |
+| タイトル・本文 | タスクの URL（`https://app.asana.com/…`）、`#<タスクの gid>`（10 桁以上）、`asana#<gid>`、`asana#ENG-42`（タスク ID）、`desk:<16 桁>`（手元のタスクの id。16 進数の小文字） |
+| ブランチ名 | `-`・`_`・`/`・`.` で区切った部分が 10〜32 桁の数字なら gid、`eng-42` のような形ならタスク ID（キャッシュで見つかったときだけ）、`desk` の次の部分が 16 桁の 16 進数なら手元のタスク（例: `feat/desk-8f3a1c0e5b7d2a94-login`。`desk` は大文字でも可） |
 
-- 結ぶのは、Asana のキャッシュにあるタスクだけです。
+- 結ぶのは、Asana のキャッシュにあるタスクと、手元にある手元のタスクだけです。Asana に上げ終えた手元のタスクは、上げた先の Asana のタスクに結びます。GitHub に送り終えたもの・消したものは結びません（消したものは、戻すとまた出ます）。
 - `Fixes #<gid>` と書いても、PR から Asana のタスクを完了にはしません（完了にするのは [git 連携](cli.md#git-連携)のコミットだけです）。
 - PR の本文からタスクを消すと、次の同期で結び付けも消えます。
 
@@ -85,6 +85,7 @@ PR のタイトル・本文・ブランチ名にタスクを書けば、同期�
 | CLI | `asagao pr link <タスクの gid> <PR>` | `asagao pr unlink <タスクの gid> <PR>` |
 | MCP | `link_pull_request` | `unlink_pull_request` |
 
+- `<タスクの gid>`（MCP の `task`）は、Asana のタスクの gid か、手元のタスクの `desk:…` です。Asana に上げている途中・上げ終えた・GitHub に送った手元のタスクには結べません（上げ終えたものは、上げた先の gid を指定します）。TUI では、上げている途中の手元のタスクに「＋ PR を結び付ける」を出しません。
 - `<PR>` は `https://github.com/<owner>/<name>/pull/<番号>` か `<owner>/<name>#<番号>` です。
 - 外した組は、PR の本文に参照が残っていても出しません。もう一度結べば出ます。
 - 1 つのタスクに手で結べる PR は 20 個までです。
@@ -92,7 +93,7 @@ PR のタイトル・本文・ブランチ名にタスクを書けば、同期�
 
 ### 外の人の PR
 
-作った人が自分でも、リポジトリの OWNER・MEMBER・COLLABORATOR でもない PR を「外の人の PR」と呼びます。公開のリポジトリでは、だれでも PR の本文にあなたのタスクの gid を書けば、その PR が結び付きます。
+作った人が自分でも、リポジトリの OWNER・MEMBER・COLLABORATOR でもない PR を「外の人の PR」と呼びます。公開のリポジトリでは、だれでも PR の本文にあなたのタスクの gid や手元のタスクの id（`desk:…`）を書けば、その PR が結び付きます。
 
 - TUI の詳細では `外の人の PR (@name)`、一覧の印では ` 外`、CLI では `[外の人 @name]`、MCP では `"external": true` と出します。
 - 外の人の文は、内の人の PR に付いたレビューやコメントからも入ります。そのため、外の人が書いたレビューとコメントには、1 つずつ頭に `[外の人]` を付けます（MCP では、そのレビュー・コメントの `"external": true`）。

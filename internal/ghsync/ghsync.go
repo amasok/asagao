@@ -534,7 +534,7 @@ func (r *run) keep(p ghmodel.Pull, always bool) {
 func pullRefs(p ghmodel.Pull) []readmodel.PullRef {
 	var out []readmodel.PullRef
 	for _, ref := range commitref.ParsePull(p.Title, p.Body, p.HeadRef) {
-		out = append(out, readmodel.PullRef{TaskGID: ref.TaskGID, CustomID: ref.CustomID, Candidate: ref.Candidate})
+		out = append(out, readmodel.PullRef{TaskGID: ref.TaskGID, CustomID: ref.CustomID, Candidate: ref.Candidate, DeskID: ref.DeskID})
 	}
 	return out
 }

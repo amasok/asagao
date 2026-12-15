@@ -437,6 +437,9 @@ func (m *Model) showMembers(msg membersMsg) {
 		p.items = append(p.items, pickerItem{label: mark + " " + u.Name, value: u.GID, checked: msg.members[u.GID]})
 	}
 	p.cursor = clamp(p.cursor, 0, len(p.items)-1)
+	if m.picker != nil && m.picker.kind == pickMembers {
+		p.carrySearch(m.picker)
+	}
 	m.picker = p
 }
 

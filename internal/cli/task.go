@@ -676,15 +676,28 @@ func (a *app) showDeskTask(cmd *cobra.Command, st *Local, g string, offline bool
 			return i18n.Errorf(tShowMovedUnread, g, r.MovedTo, err)
 		}
 	}
+	// A desk task's linked pull requests (Issue #263); the Asana task it became, its own
+	// (with the PR field's differences, which a desk task has none of).
+	pulls, err := st.App.Query().PullsOfTask(ctx, d.GID)
+	if err != nil {
+		return err
+	}
+	d.PRFieldMismatch = pulls.FieldMismatch
 	if a.json {
 		rd, err := a.redactor(ctx, st)
 		if err != nil {
 			return err
 		}
 		rd.Detail(d)
-		return a.printJSON(d)
+		if len(pulls.Pulls) == 0 {
+			return a.printJSON(d)
+		}
+		ps := pullSummaries(pulls.Pulls)
+		rd.Pulls(ps)
+		return a.printJSON(taskWithPulls{TaskDetail: d, PullRequests: ps})
 	}
 	printTaskDetail(cmd.OutOrStdout(), a.lang, d)
+	printTaskPulls(cmd.OutOrStdout(), a.lang, pulls, time.Now())
 	return nil
 }
 

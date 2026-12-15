@@ -60,10 +60,11 @@ func (m *Model) loadOverview(project string, fetch bool) tea.Cmd {
 	})
 }
 
-func (m *Model) handleOverviewKey(key string) (tea.Model, tea.Cmd) {
+func (m *Model) handleOverviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.picker != nil { // the confirmation of B, over the overview
-		return m.handlePickerKey(key)
+		return m.handlePickerKey(msg)
 	}
+	key := msg.String()
 	switch key {
 	case "esc", "q", "O":
 		m.closeOverlay(overlayOverview)

@@ -66,6 +66,7 @@ type fakeLinkStore struct {
 	set    map[string][]string
 	opened map[string]bool
 	asked  map[string]string
+	desks  map[string]string // DeskRefTargets' answers
 }
 
 func newLinkStore(open ...readmodel.PullRefs) *fakeLinkStore {
@@ -85,6 +86,15 @@ func (s *fakeLinkStore) CachedTasks(_ context.Context, gids []string) (map[strin
 }
 func (s *fakeLinkStore) CustomIDTaskGID(_ context.Context, id string) (string, error) {
 	return s.known[id], nil
+}
+func (s *fakeLinkStore) DeskRefTargets(_ context.Context, ids []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, id := range ids {
+		if to, ok := s.desks[id]; ok {
+			out[id] = to
+		}
+	}
+	return out, nil
 }
 func (s *fakeLinkStore) SetGitHubRefs(_ context.Context, id, _ string, tasks []string, open bool, askedAt string, _ time.Time) error {
 	s.set[id], s.opened[id] = tasks, open
@@ -203,6 +213,31 @@ func TestResolve(t *testing.T) {
 	}
 	if st.asked["gh:PR_3"] != "u3" || st.opened["gh:PR_3"] || !slices.Equal(st.set["gh:PR_3"], []string{"333"}) {
 		t.Errorf("PR_3 at the end: asked %q open %v links %v", st.asked["gh:PR_3"], st.opened["gh:PR_3"], st.set["gh:PR_3"])
+	}
+}
+
+// Desk tasks (Issue #263, design 3.2): on the desk, itself; sent to Asana, the Asana task
+// once cached (else tried again); sent to GitHub or not on the desk, never (not tried again).
+func TestResolveDesk(t *testing.T) {
+	const onDesk, sent, sentUncached, gone = "desk:0000000000000001", "desk:0000000000000002", "desk:0000000000000003", "desk:0000000000000004"
+	st := newLinkStore(
+		readmodel.PullRefs{ID: "gh:PR_1", UpdatedAt: "u1", Refs: []readmodel.PullRef{{DeskID: onDesk}, {DeskID: sent}, {DeskID: gone}}},
+		readmodel.PullRefs{ID: "gh:PR_2", UpdatedAt: "u2", Refs: []readmodel.PullRef{{DeskID: sentUncached}}},
+	)
+	st.desks = map[string]string{onDesk: onDesk, sent: "777", sentUncached: "888"}
+	st.cached["777"] = true
+	links, err := PullLinks{St: st}.Resolve(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(st.set["gh:PR_1"], []string{onDesk, "777"}) || st.opened["gh:PR_1"] {
+		t.Errorf("PR_1: %v open %v", st.set["gh:PR_1"], st.opened["gh:PR_1"])
+	}
+	if len(st.set["gh:PR_2"]) != 0 || !st.opened["gh:PR_2"] {
+		t.Errorf("PR_2: %v open %v", st.set["gh:PR_2"], st.opened["gh:PR_2"])
+	}
+	if links != 2 {
+		t.Errorf("links = %d", links)
 	}
 }
 

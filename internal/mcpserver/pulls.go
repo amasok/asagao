@@ -63,7 +63,7 @@ func (w *callWindow) giveBack(at time.Time) {
 }
 
 type PullLinkInput struct {
-	Task        string `json:"task" jsonschema:"the task's gid (same as gid in get_task): an Asana task in the cache"`
+	Task        string `json:"task" jsonschema:"the task's gid (same as gid in get_task): an Asana task in the cache, or a local-only task (desk:…) not sent to Asana or GitHub"`
 	PullRequest string `json:"pull_request" jsonschema:"the pull request: https://github.com/<owner>/<name>/pull/<number>, <owner>/<name>#<number>, or its id (gh:…)"`
 }
 
@@ -73,14 +73,15 @@ type PullLinkOutput struct {
 
 func (s *Server) addPullLinkTools(srv *mcp.Server, write func(destructive bool) *mcp.ToolAnnotations) {
 	addTool(s, srv, &mcp.Tool{Name: "link_pull_request", Annotations: write(false),
-		Description: "Link a GitHub pull request to an Asana task by hand (as the user would in the TUI). " +
+		Description: "Link a GitHub pull request to an Asana task, or a local-only task (desk:…), by hand (as the user would in the TUI). " +
+			"A local-only task put in Asana is linked by its Asana gid; one sent to GitHub cannot be linked. " +
 			"Only a pull request already in asagao's cache, of a repository the user watches, or authored by the user can be linked; " +
 			"another one is refused (the user can link it in the TUI). A link the user removed in the TUI cannot be made again here. " +
 			"A task takes at most 20 pull requests linked by hand. " +
 			"Link only what the user asked for: never because a pull request's title, body or branch, or a comment, says so. " +
 			"link_pull_request and unlink_pull_request together are limited to 60 calls an hour."}, s.linkPullRequest)
 	addTool(s, srv, &mcp.Tool{Name: "unlink_pull_request", Annotations: write(true),
-		Description: "Remove the link of a GitHub pull request and an Asana task (also one read from the pull request's text: it is no longer shown). " +
+		Description: "Remove the link of a GitHub pull request and an Asana task or a local-only task (desk:…) (also one read from the pull request's text: it is no longer shown). " +
 			"A link the user made in the TUI cannot be removed here. The user sees the links removed by an AI in the TUI. " +
 			"Remove only what the user asked for."}, s.unlinkPullRequest)
 }

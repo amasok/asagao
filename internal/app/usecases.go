@@ -84,6 +84,10 @@ type ViewStateStore interface {
 	SetCollapsedGroups(ctx context.Context, scope, raw string) error
 	GroupBy(ctx context.Context, projectGID string) (string, error)
 	SetGroupBy(ctx context.Context, projectGID, raw string) error
+	// CardFields is the fields a project's board cards show ("" = not chosen; #259).
+	CardFields(ctx context.Context, projectGID string) (string, error)
+	SetCardFields(ctx context.Context, projectGID, raw string) error
+	ClearCardFields(ctx context.Context, projectGID string) error
 	LayoutState(ctx context.Context) (string, error)
 	SetLayoutState(ctx context.Context, raw string) error
 }

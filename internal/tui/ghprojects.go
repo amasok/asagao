@@ -333,11 +333,28 @@ func githubRowName(l i18n.Lang, t *readmodel.TaskSummary) (name, extra string) {
 
 // githubCardName is an item's card on the board: its kind, number, title and first assignee.
 func githubCardName(l i18n.Lang, t *readmodel.TaskSummary) string {
-	name := githubRef(l, t.GitHub) + oneline.String(t.Name)
+	name := githubCardTitle(l, t)
 	if as := t.GitHub.Assignees; len(as) > 0 {
 		name += " @" + oneline.String(as[0])
 	}
 	return name
+}
+
+// githubCardTitle is an item's name on a framed card (boardcard.go): its kind, number and
+// title; its assignees have a line of their own (githubCardAssignees).
+func githubCardTitle(l i18n.Lang, t *readmodel.TaskSummary) string {
+	return githubRef(l, t.GitHub) + oneline.String(t.Name)
+}
+
+// githubCardAssignees is every assignee of an item as @login separated by spaces.
+func githubCardAssignees(t *readmodel.TaskSummary) string {
+	var who []string
+	for _, a := range t.GitHub.Assignees {
+		if a = oneline.String(a); a != "" {
+			who = append(who, "@"+a)
+		}
+	}
+	return strings.Join(who, " ")
 }
 
 // githubPullBadges puts into out the marks of the items of rows that are pull requests

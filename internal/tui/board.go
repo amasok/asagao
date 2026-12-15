@@ -25,24 +25,53 @@ type boardColumn struct {
 }
 
 // boardColumnWidths are the steps of a column's least width ({ / } on the board, remembered
-// in the layout); defaultBoardColumn is the one before any is chosen.
+// in the layout). Before any is chosen the width is automatic (autoBoardColumn).
 var boardColumnWidths = []int{16, 20, 26, 34, 44, 60}
 
-const defaultBoardColumn = 26
+// autoBoardColumn is the least column width on a board w wide when no step is chosen: at
+// most 4 columns, none narrower than 24 (Issue #259).
+func autoBoardColumn(w int) int { return max(24, w/4) }
 
-// boardColumnWidth is the least width of a board column: the chosen step, or the default
-// when none (or one not among the steps) is chosen.
-func (m *Model) boardColumnWidth() int {
-	if slices.Contains(boardColumnWidths, m.board.colW) {
-		return m.board.colW
+// boardColumnAuto reports whether the column width is automatic: no step (or one not among
+// the steps) is chosen.
+func (m *Model) boardColumnAuto() bool { return !slices.Contains(boardColumnWidths, m.board.colW) }
+
+// boardColumnWidth is the least width of a column on a board w wide: the chosen step, or
+// the automatic width when none is chosen.
+func (m *Model) boardColumnWidth(w int) int {
+	if m.boardColumnAuto() {
+		return autoBoardColumn(w)
 	}
-	return defaultBoardColumn
+	return m.board.colW
+}
+
+// nearestBoardColumn is the step closest to width c (the smaller on a tie).
+func nearestBoardColumn(c int) int {
+	best := boardColumnWidths[0]
+	for _, s := range boardColumnWidths[1:] {
+		if abs(s-c) < abs(best-c) {
+			best = s
+		}
+	}
+	return best
+}
+
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
 }
 
 // stepBoardColumn moves the column width a step (-1 narrower, +1 wider); at either end it
-// stays.
+// stays. From the automatic width it moves from the step nearest to it, so the first press
+// always changes something (unless that step is an end).
 func (m *Model) stepBoardColumn(step int) {
-	i := slices.Index(boardColumnWidths, m.boardColumnWidth()) + step
+	cur := m.board.colW
+	if m.boardColumnAuto() {
+		cur = nearestBoardColumn(autoBoardColumn(m.boardWidth()))
+	}
+	i := slices.Index(boardColumnWidths, cur) + step
 	if i >= 0 && i < len(boardColumnWidths) {
 		m.board.colW = boardColumnWidths[i]
 	}
@@ -207,10 +236,51 @@ func (m *Model) boardColumnsHeight(h int) int {
 // boardColumnRows is the number of cards a column h high shows (less its border and title).
 func boardColumnRows(h int) int { return h - 3 }
 
-// boardRows is the number of cards a column shows on the screen now, at least 1: a page
-// for the paging keys (Issue #244).
+// boardRows is a page for the paging keys (Issue #244), at least 1: the number of lines a
+// column shows on the screen now, or with cards, the cards the selected column draws whole
+// from where it starts now (design 3 章).
 func (m *Model) boardRows() int {
-	return max(1, boardColumnRows(m.boardColumnsHeight(m.bodyHeight())))
+	w, h := m.boardWidth(), m.boardColumnsHeight(m.bodyHeight())
+	rows := boardColumnRows(h)
+	cols := m.boardColumns()
+	if len(cols) == 0 {
+		return max(1, rows)
+	}
+	visible := m.boardFitColumns(w, len(cols))
+	if !m.boardCardMode(w, visible, h) || m.board.col >= len(cols) {
+		return max(1, rows)
+	}
+	tasks := cols[m.board.col].tasks
+	cw := m.boardColW(w, visible, m.board.col) - 6
+	return max(1, m.cardsFit(tasks, m.cardOffset(tasks, m.board.row, cw, rows), cw, rows))
+}
+
+// boardVisibleColumns is how many of n columns a board w wide shows side by side.
+func (m *Model) boardVisibleColumns(w, n int) int {
+	return clamp(w/m.boardColumnWidth(w), 1, n)
+}
+
+// boardFitColumns is boardVisibleColumns, with the first column on screen moved so that the
+// selected one is shown.
+func (m *Model) boardFitColumns(w, n int) int {
+	visible := m.boardVisibleColumns(w, n)
+	if m.board.col < m.board.colOffset {
+		m.board.colOffset = m.board.col
+	}
+	if m.board.col >= m.board.colOffset+visible {
+		m.board.colOffset = m.board.col - visible + 1
+	}
+	m.board.colOffset = clamp(m.board.colOffset, 0, n-visible)
+	return visible
+}
+
+// boardColW is the width of column i on a board w wide with visible columns from
+// colOffset: w/visible, the last one taking the remainder.
+func (m *Model) boardColW(w, visible, i int) int {
+	if i == m.board.colOffset+visible-1 {
+		return w - (visible-1)*(w/visible)
+	}
+	return w / visible
 }
 
 func (m *Model) renderBoardColumns(w, h int) string {
@@ -218,34 +288,41 @@ func (m *Model) renderBoardColumns(w, h int) string {
 	if len(cols) == 0 {
 		return m.pane(tPaneBoard.In(m.lang), []string{m.st.dim.Render(tBoardNoSection.In(m.lang))}, w, h, m.focus == paneList)
 	}
-	visible := clamp(w/m.boardColumnWidth(), 1, len(cols))
-	if m.board.col < m.board.colOffset {
-		m.board.colOffset = m.board.col
-	}
-	if m.board.col >= m.board.colOffset+visible {
-		m.board.colOffset = m.board.col - visible + 1
-	}
-	m.board.colOffset = clamp(m.board.colOffset, 0, len(cols)-visible)
+	visible := m.boardFitColumns(w, len(cols))
+	cards := m.boardCardMode(w, visible, h)
 
 	today := m.deps.Now().Format(time.DateOnly)
 	var panes []string
-	used := 0
 	for i := m.board.colOffset; i < m.board.colOffset+visible; i++ {
-		colW := w / visible
-		if i == m.board.colOffset+visible-1 {
-			colW = w - used // give the remainder to the last column
-		}
-		used += colW
+		colW := m.boardColW(w, visible, i)
 		col := cols[i]
 		inner := colW - 4
 		rows := boardColumnRows(h)
-		offset := 0
-		if i == m.board.col && m.board.row >= rows {
-			offset = m.board.row - rows + 1
-		}
 		var lines []string
-		for r := offset; r < len(col.tasks) && len(lines) < rows; r++ {
-			lines = append(lines, m.cardLine(col.tasks[r], inner, today, i == m.board.col && r == m.board.row))
+		above, below := 0, 0
+		if cards {
+			cw := inner - 2
+			offset := 0
+			if i == m.board.col {
+				offset = m.cardOffset(col.tasks, m.board.row, cw, rows)
+			}
+			r := offset
+			for ; r < len(col.tasks); r++ {
+				box := m.cardBox(col.tasks[r], inner, rows, today, i == m.board.col && r == m.board.row)
+				if len(lines)+len(box) > rows { // never half a card
+					break
+				}
+				lines = append(lines, box...)
+			}
+			above, below = offset, len(col.tasks)-r
+		} else {
+			offset := 0
+			if i == m.board.col && m.board.row >= rows {
+				offset = m.board.row - rows + 1
+			}
+			for r := offset; r < len(col.tasks) && len(lines) < rows; r++ {
+				lines = append(lines, m.cardLine(col.tasks[r], inner, today, i == m.board.col && r == m.board.row))
+			}
 		}
 		if len(col.tasks) == 0 {
 			lines = []string{m.st.dim.Render(tBoardEmpty.In(m.lang))}
@@ -260,6 +337,16 @@ func (m *Model) renderBoardColumns(w, h int) string {
 			local = 0
 		}
 		title := fmt.Sprintf("%s%s (%s)", dotText(col.Color), col.Name, countWithLocal(len(col.tasks), local))
+		if above > 0 {
+			title += fmt.Sprintf(" ↑%d", above)
+		}
+		if below > 0 {
+			if above > 0 {
+				title += fmt.Sprintf("↓%d", below)
+			} else {
+				title += fmt.Sprintf(" ↓%d", below)
+			}
+		}
 		if i == m.board.colOffset && i > 0 {
 			title = "‹ " + title
 		}
@@ -277,11 +364,15 @@ func (m *Model) cardLine(t *readmodel.TaskSummary, w int, today string, selected
 		check = "☑"
 	}
 	due := shortDue(m.lang, t.DueOn, m.deps.Now())
-	name := t.Name + fieldBadges(t)
+	fields := m.cardFieldText(t) // as a framed card's field line (cardfields.go)
+	if fields != "" {
+		fields = " " + fields
+	}
+	name := t.Name + fields
 	if t.GitHub != nil { // kind, number, title, assignees (ghprojects.go)
-		name = githubCardName(m.lang, t)
+		name = githubCardName(m.lang, t) + fields
 	} else if badges := format.TaskBadges(m.lang, *t); badges != "" {
-		name = t.Name + " " + badges + fieldBadges(t)
+		name = t.Name + " " + badges + fields
 	}
 	if t.Pending && !t.Place.IsDesk() { // (never on the local-only: ⌂ is never sent)
 		name += " " + markPending
@@ -425,6 +516,8 @@ const (
 	pickView             // the project's named views, and saving, overwriting, deleting one
 	pickDeleteViewTarget // the view to delete
 	pickDeleteView       // confirm deleting it
+	// cardfields.go
+	pickCardFields // the fields the board's cards show: toggles
 )
 
 type pickerItem struct {
@@ -439,6 +532,8 @@ type pickerItem struct {
 	// header: a heading of the items below it; disabled: shown (with why, in hint) but not
 	// choosable. The cursor stops on neither.
 	header, disabled bool
+	// keep: shown whatever is typed to narrow the items (絞り込みを外す; pickersearch.go)
+	keep bool
 }
 
 // choosable reports whether the cursor can stop on it.
@@ -505,6 +600,12 @@ type picker struct {
 	ghField   readmodel.GitHubFieldValue
 	ghFields  []readmodel.GitHubFieldValue
 	ghSkipped int
+	// cardChoices, cardState: the fields the board's cards can show (pickCardFields;
+	// cardfields.go)
+	cardChoices []readmodel.CardFieldChoice
+	cardState   app.CardFieldsState
+	// search: the words the items are narrowed by (pickersearch.go)
+	search pickerSearch
 }
 
 type tagsLoadedMsg struct {
@@ -572,19 +673,30 @@ func (m *Model) openSectionPicker() {
 	m.picker = p
 }
 
-func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
+func (m *Model) handlePickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	p := m.picker
-	switch key {
-	case "esc", "q":
+	if p.search.typing && m.handlePickerTyping(p, msg) {
+		return m, nil
+	}
+	switch key := msg.String(); key {
+	case "/":
+		p.search.typing = true
+	case "esc":
+		if p.search.query != "" { // the words first, then the chooser
+			p.setQuery("")
+			return m, nil
+		}
+		m.picker = nil
+	case "q":
 		m.picker = nil
 	case "j", "down", "ctrl+n":
-		p.cursor = nextChoosable(p.items, min(p.cursor+1, len(p.items)-1), 1)
+		p.cursor = p.next(min(p.cursor+1, len(p.items)-1), 1)
 	case "k", "up", "ctrl+p":
-		p.cursor = nextChoosable(p.items, max(p.cursor-1, 0), -1)
+		p.cursor = p.next(max(p.cursor-1, 0), -1)
 	case "g", "home":
-		p.cursor = nextChoosable(p.items, 0, 1)
+		p.cursor = p.next(0, 1)
 	case "G", "end":
-		p.cursor = nextChoosable(p.items, len(p.items)-1, -1)
+		p.cursor = p.next(len(p.items)-1, -1)
 	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "pgdown", "pgup":
 		page := m.pickerRows()
 		d, _ := pageDelta(key, page/2, page)
@@ -592,12 +704,13 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 		if d < 0 {
 			dir = -1
 		}
-		p.cursor = nextChoosable(p.items, clamp(p.cursor+d, 0, len(p.items)-1), dir)
+		p.cursor = p.next(clamp(p.cursor+d, 0, len(p.items)-1), dir)
 	case "enter", "space":
-		if p.cursor < 0 || p.cursor >= len(p.items) || !p.items[p.cursor].choosable() {
+		if !p.selectable(p.cursor) {
 			return m, nil
 		}
 		item := p.items[p.cursor]
+		var cmd tea.Cmd
 		switch p.kind { // multi-select choosers stay open
 		case pickTags:
 			if item.value == "+" {
@@ -616,13 +729,23 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 		case pickFieldMulti:
 			return m, m.toggleFieldOption(p, item)
 		case pickBulkFieldMulti:
-			return m, m.toggleBulkOption(p, item)
+			cmd = m.toggleBulkOption(p, item)
+			p.settle() // (taken off, an item that only stayed goes)
+			return m, cmd
 		case pickTag: // the narrowings (narrow.go)
-			return m, m.pickTagFilter(p, item)
+			cmd = m.pickTagFilter(p, item)
+			p.settle()
+			return m, cmd
 		case pickFieldFilter:
-			return m, m.pickFieldFilter(p, item)
+			cmd = m.pickFieldFilter(p, item)
+			p.settle()
+			return m, cmd
 		case pickAssigneeFilter:
-			return m, m.pickAssigneeFilter(p, item)
+			cmd = m.pickAssigneeFilter(p, item)
+			p.settle()
+			return m, cmd
+		case pickCardFields:
+			return m, m.pickCardField(p, item)
 		}
 		if key == "space" {
 			return m, nil
@@ -745,7 +868,11 @@ func (m *Model) pickerHead(w, h int) []string {
 	if len(lines) > 0 {
 		lines = append(lines, "")
 	}
-	return append(lines, m.st.dim.Render(help), "")
+	lines = append(lines, m.st.dim.Render(help))
+	if s := m.pickerSearchLine(); s != "" {
+		lines = append(lines, s)
+	}
+	return append(lines, "")
 }
 
 // pickerItemRows is the number of items the chooser shows in a pane h high below a head
@@ -763,7 +890,14 @@ func (m *Model) renderPicker(w, h int) string {
 	p := m.picker
 	lines := m.pickerHead(w, h)
 	head := len(lines)
+	row := -1 // the cursor's row below the head
 	for i, it := range p.items {
+		if !p.shown(i) {
+			continue
+		}
+		if i == p.cursor {
+			row = len(lines) - head
+		}
 		switch {
 		case it.header:
 			lines = append(lines, m.st.paneTitle.Render(it.label))
@@ -786,8 +920,11 @@ func (m *Model) renderPicker(w, h int) string {
 		}
 		lines = append(lines, m.highlight(line, w-4, i == p.cursor, true))
 	}
+	if p.search.query != "" && !p.matched() {
+		lines = append(lines, m.st.dim.Render("  "+tPickerNoMatch.In(m.lang)))
+	}
 	// keep the cursor visible
-	if extra := p.cursor - pickerItemRows(h, head); extra > 0 && head+extra <= len(lines) {
+	if extra := row - pickerItemRows(h, head); row >= 0 && extra > 0 && head+extra <= len(lines) {
 		lines = append(lines[:head], lines[head+extra:]...)
 	}
 	return m.pane(p.title, lines, w, h, true)
