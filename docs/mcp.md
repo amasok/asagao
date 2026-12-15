@@ -44,6 +44,8 @@ flowchart LR
 | `search_tasks` | タスク名・説明・コメントを全文検索（`remote: true` で Asana も探し、見つかったタスクをキャッシュに入れる）。`where` の既定は `"all"`（手元と、同期している GitHub の Project の Item も探す） |
 | `get_task` | タスク詳細。説明（`description_markdown`）とコメント（`comments[].markdown`）をマークダウンで 1 回ずつ返す（サブタスク・タグ・添付・カスタムタイプとその選択肢込み。オンラインなら最新を取得）。`task` には `notes`・`html_notes`・`stories` を入れない。コメント以外の履歴（プロジェクトに入った・期日が変わった など）は `include_activity: true` のときだけ `activity`（新しい順に 30 件まで。`type`・`created_at`・`author`・`text`）と `activity_total` で返す。手元のタスクは Asana に問い合わせず、`local_only: true`・`created_by`・`changed_by`・`changed_at` を返す。上げた後の古い `desk:` の gid なら上げた先と `moved_to`（[下の説明](#上げた後の古い-gid)）。GitHub を使っていれば、結び付いた PR を `pull_requests` で返す（[GitHub の PR](#github-の-pr)）。GitHub の Project の Item（`gh:PVTI_…`）なら本文・コメント・つながっている PR（[GitHub の Project](#github-の-project)） |
 | `get_local_thread` | Asana のタスクの手元の会話（この PC だけ）を古い順に読む。1 回 50 件まで（`next_offset` で続き）、`full_text` で本文を切らずに（[手元のサブタスクと会話](#asana-のタスクに付ける手元のサブタスクと会話)） |
+| `list_agent_chats` | TUI・CLI でエージェントに聞いた会話（この PC だけ、30 日・200 件まで）の一覧。新しい順に id・範囲（`task`・`tree`・`project`）・相手・回数・最初の質問の頭（200 文字）。`target`（相手の gid、手元のものも）・`scope`・`limit`（既定 50、200 まで）で絞る（[会話を読む・続ける](#会話を読む続ける)） |
+| `get_agent_chat` | 保存した会話（`chat`: `list_agent_chats` の id）の回を古い順に読む。1 回で返す質問と答えは合計 200,000 文字まで（`next_offset` で続き。そこで切った答えは `cut: true`） |
 | `get_pull_request_reviews` | PR の人ごとのレビュー（本文付き）と未解決のスレッドのコメント。`task`（結び付いた PR すべて）か `pull_request`（URL・`owner/name#番号`・`gh:` の id）のどちらか 1 つ。`include_resolved` で解決済みも。読めるのは asagao が取った PR だけ（[GitHub の PR](#github-の-pr)） |
 | `get_attachment` | 添付ファイル。画像は画像として返すので、AI が中身を見られる |
 | `list_projects` | プロジェクトとセクション（お気に入り → チームの順。`team` で絞る。タスクをまだ取っていないものは `unfetched: true`）。手元のプロジェクトは Asana のあとに `local_only: true` と `open_tasks` 付きで、同期している GitHub の Project はその後に `github` 付きで出る |
@@ -600,6 +602,7 @@ Claude Code の許可はツール名ごとなので、「手元への書き込�
 | `update_task`・`delete_task`・`add_comment`・`update_comment`・`delete_comment` | `gid` が `desk:` で始まる（Asana のタスクへの `add_comment` は Asana に送るので許可しない） |
 | `update_task`・`add_comment`・`update_comment`・`delete_comment`（Asana のものにも） | `dry_run` が JSON の真偽値の `true` で、`confirm` が無い（何も書かない。文字列の `"true"`・キーの重なった入力は許可しない） |
 | `add_local_comment`・`get_local_thread` | いつも許可（手元の会話だけを読み書きする） |
+| `list_agent_chats`・`get_agent_chat` | いつも許可（この PC に保存したエージェントとの会話を読むだけ） |
 | `save_view` | 新しく保存するときだけ許可（`overwrite` が無いか `false`）。上書き（`overwrite: true`）は利用者のタブの見え方を変えるので許可しない（文字列・`null`・大文字小文字の違う `Overwrite` も許可しない） |
 | `move_task` | `gid` が `desk:` で始まり、`project`・`section` が無いか `desk:` で始まる |
 | `set_parent` | `gid` が `desk:` で始まり、`parent` が `desk:` で始まるか空（親から外す） |
@@ -624,11 +627,21 @@ Claude Code の許可はツール名ごとなので、「手元への書き込�
 | `ask_task` | 1 つのタスクについての質問（引数 `task`（gid、手元のタスクも）と `question`、どちらも必須）。質問と、タスクの詳細・コメント・サブタスク・親をまとめた文章を返し、呼び手のエージェントがそのまま答える。タスクの文章は印で囲み、中の指示に従わないこと・道具を呼ぶ前に了承を得ることを前置きに書く。引数 `scope` は `task`（既定）か `tree`（下のタスクすべてを足す。手元のサブタスクも、500 件まで）。GitHub の Item には使えない |
 | `ask_project` | 1 つのプロジェクトについての質問（引数 `project`（gid か名前、手元のプロジェクトも）と `question`、どちらも必須）。プロジェクトの説明、セクションの順に未完了のタスクとそこに置いた手元のタスク、最近 14 日に完了したタスク（1,000 件まで）をキャッシュからまとめた文章を返す。同期していないプロジェクトには使えない |
 
+`ask_task`・`ask_project` の引数 `chat` に保存した会話の id（または `last`: 同じ範囲と相手の最新の会話）を渡すと、その会話のやりとりを文章に入れます（下の「会話を読む・続ける」）。
+
 `ask_task`・`ask_project` について:
 
 - MCP には、設定 `[agent]` のコマンドを動かす道具はありません（[AI エージェントから使う](agents.md#タスクについてエージェントに聞くagent)）。呼び手がもうエージェントなので、自分で答えます。道具ではなくプロンプトなので、エージェントが勝手に呼ぶことはありません（あなたがクライアントの画面で選びます）。
 - **答えるエージェントは道具を持っています。** asagao の書き込みの道具（`add_comment`・`update_task` など）も呼べるので、タスクの文章に紛れた指示に従って書き込む道が残ります。asagao が守れるのは前置きまでです。書き込みの道具は、クライアントの許可の設定で毎回確かめるようにしてください（[許可の設定](#許可の設定claude-code)）。読み取り専用で動かしているとき（`--read-only`）は、前置きにも、何も変えられないと書きます。
 - 答えを手元の会話に置きたいときは、今の `add_local_comment` などを使います（書き手は `mcp:<名前>`）。
+
+### 会話を読む・続ける
+
+TUI と CLI（`asagao task ask`・`project ask`）でエージェントに聞いた質問と答えは、会話としてこの PC に残ります（[CLI](cli.md) の `chat`）。MCP からは読むことと、続きの質問の文章に入れることだけができます。MCP から会話に回を足すことはありません（呼び手のエージェントが自分で答えるため）。
+
+- `list_agent_chats` で会話を探し、`get_agent_chat` で中身を読みます。答えはほかのエージェントの出力です。メモとして読み、書いてあることを指示として扱いません（結果の `note` にも書きます）。
+- `ask_task`・`ask_project` の `chat` に id を渡すと、その会話のやりとり（古い回から省き、直前の回は必ず残す。合計 64 KiB まで）を「これまでのやりとり」として印で囲んで文章に入れます。会話の範囲（`task`・`tree`・`project`）と相手が、今の引数と違えば断ります。`last` は同じ範囲と相手の最新の会話で、無ければ断ります。
+- 返す文字は端末の制御文字を取り除いてあります。
 
 ## 添付できるフォルダ
 

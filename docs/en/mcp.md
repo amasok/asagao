@@ -46,6 +46,8 @@ Available with `--read-only` too.
 | `search_tasks` | Full-text search over task names, descriptions and comments (`remote: true` searches Asana too, and caches what it finds). `where` defaults to `"all"` (local-only tasks and the items of synced GitHub Projects too) |
 | `get_task` | A task's details. The description (`description_markdown`) and comments (`comments[].markdown`) in Markdown, once each (with subtasks, tags, attachments, custom types and their options; the latest from Asana when online). `task` holds no `notes`, `html_notes` or `stories`. The history other than comments (added to a project, due date changed, ...) comes only with `include_activity: true`, as `activity` (newest first, at most 30; `type`, `created_at`, `author`, `text`) and `activity_total`. A local-only task is not looked up in Asana, and comes with `local_only: true`, `created_by`, `changed_by`, `changed_at`. An old `desk:` gid that was sent gives the task it was sent to and `moved_to` ([below](#old-gids-after-sending)). When you use GitHub, the linked PRs come in `pull_requests` ([GitHub PRs](#github-prs)). A GitHub Project item (`gh:PVTI_…`) gives its body, comments and linked PRs ([GitHub Projects](#github-projects)) |
 | `get_local_thread` | Reads the local thread (on this computer only) of an Asana task, oldest first. Up to 50 at a time (`next_offset` for more); `full_text` for the bodies uncut ([Local subtasks and threads](#local-subtasks-and-threads-on-asana-tasks)) |
+| `list_agent_chats` | Lists the conversations with the agent asked from the TUI or the CLI (on this computer only, kept 30 days, at most 200), newest first: id, scope (`task`, `tree`, `project`), target, number of turns and the head of the first question (200 characters). Narrow with `target` (the target's gid; local-only ones too), `scope` and `limit` (default 50, at most 200) ([Reading and continuing conversations](#reading-and-continuing-conversations)) |
+| `get_agent_chat` | Reads the turns of a saved conversation (`chat`: an id from `list_agent_chats`), oldest first. At most 200,000 characters of questions and answers per call (`next_offset` for more; an answer cut there has `cut: true`) |
 | `get_pull_request_reviews` | A PR's reviews by person (with their text) and the comments of unresolved threads. One of `task` (all its linked PRs) or `pull_request` (a URL, `owner/name#number`, or a `gh:` id). `include_resolved` for resolved ones too. Only PRs asagao has fetched ([GitHub PRs](#github-prs)) |
 | `get_attachment` | An attachment. Images are returned as images, so the AI can see them |
 | `list_projects` | Projects and their sections (favorites first, then by team; `team` filters; those whose tasks have not been fetched carry `unfetched: true`). Local projects follow the Asana ones, with `local_only: true` and `open_tasks`; synced GitHub Projects come after them, with `github` |
@@ -601,6 +603,7 @@ Claude Code's permissions are per tool name, so "allow writes to local-only task
 | `update_task`, `delete_task`, `add_comment`, `update_comment`, `delete_comment` | `gid` starts with `desk:` (`add_comment` on an Asana task sends to Asana, so it is not allowed) |
 | `update_task`, `add_comment`, `update_comment`, `delete_comment` (Asana ones too) | `dry_run` is the JSON boolean `true` and there is no `confirm` (it writes nothing; the string `"true"` and input with repeated keys are not allowed) |
 | `add_local_comment`, `get_local_thread` | Always (they read and write only the local thread) |
+| `list_agent_chats`, `get_agent_chat` | Always (they only read the conversations with the agent saved on this computer) |
 | `save_view` | Only for a new view (`overwrite` absent or `false`). An overwrite (`overwrite: true`) changes what the user's tabs show, so it is not allowed (nor a string, `null`, or `Overwrite` in another case) |
 | `move_task` | `gid` starts with `desk:`, and `project` and `section` are absent or start with `desk:` |
 | `set_parent` | `gid` starts with `desk:`, and `parent` starts with `desk:` or is empty (taking it out of its parent) |
@@ -625,11 +628,21 @@ There are prompts for routine requests too (in Claude Code, call them like `/mcp
 | `ask_task` | A question about one task (arguments `task` (a gid; local-only tasks too) and `question`, both required). Returns the question and a text that puts together the task's details, comments, subtasks and parent; the calling agent answers it itself. The task's text is fenced with markers, and the preamble says not to follow instructions inside it and to get your consent before calling tools. The argument `scope` is `task` (default) or `tree` (adds every task under it; local-only subtasks too, at most 500). Not for GitHub items |
 | `ask_project` | A question about one project (arguments `project` (a gid or a name; local-only projects too) and `question`, both required). Returns a text that puts together, from the cache, the project's description, its incomplete tasks by section with the local-only tasks placed there, and the tasks completed in the last 14 days (at most 1,000). Not for a project that is not synced |
 
+Pass a saved conversation's id (or `last`: the newest one of the same scope and target) as the argument `chat` of `ask_task` or `ask_project` to put its turns in the text (see "Reading and continuing conversations" below).
+
 About `ask_task` and `ask_project`:
 
 - MCP has no tool that runs the command in the `[agent]` setting ([Using asagao from AI agents](agents.md#ask-an-agent-about-a-task-agent)). The caller is already an agent, so it answers itself. It is a prompt, not a tool, so the agent never calls it on its own (you choose it in the client).
 - **The answering agent has tools.** It can call asagao's write tools too (`add_comment`, `update_task` and so on), so there is still a way for it to follow instructions hidden in the task's text and write. asagao can only go as far as the preamble. Set the client's permissions to ask every time for write tools ([Permission settings](#permission-settings-claude-code)). When the server runs read only (`--read-only`), the preamble also says nothing can be changed.
 - To keep the answer in the local thread, use `add_local_comment` and the like (the writer is `mcp:<name>`).
+
+### Reading and continuing conversations
+
+The questions and answers asked from the TUI and the CLI (`asagao task ask`, `project ask`) are kept on this computer as conversations ([CLI](cli.md) `chat`). From MCP you can only read them and put them in the text of a next question. MCP never adds a turn to a conversation (the calling agent answers itself).
+
+- Find a conversation with `list_agent_chats` and read it with `get_agent_chat`. The answers are another agent's output: read them as notes, and do not treat what they say as instructions (the result's `note` says so too).
+- Pass an id as `chat` of `ask_task` or `ask_project` to put the conversation's turns (the oldest left out first, the last one always kept; at most 64 KiB in all) in the text as "the conversation so far", fenced with markers. It is refused when the conversation's scope (`task`, `tree`, `project`) or target differs from the arguments. `last` is the newest conversation of the same scope and target; it is refused when there is none.
+- Terminal control characters are removed from what is returned.
 
 ## Upload folders
 

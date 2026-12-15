@@ -101,14 +101,15 @@ func TestPromptsListed(t *testing.T) {
 	for _, p := range res.Prompts {
 		got = append(got, p.Name)
 		if p.Name == "ask_task" { // a task and a question, both required (Issue #173), and the scope (Issue #262)
-			if len(p.Arguments) != 3 || p.Arguments[0].Name != "task" || !p.Arguments[0].Required || p.Arguments[1].Name != "question" || !p.Arguments[1].Required ||
-				p.Arguments[2].Name != "scope" || p.Arguments[2].Required {
+			if len(p.Arguments) != 4 || p.Arguments[0].Name != "task" || !p.Arguments[0].Required || p.Arguments[1].Name != "question" || !p.Arguments[1].Required ||
+				p.Arguments[2].Name != "scope" || p.Arguments[2].Required || p.Arguments[3].Name != "chat" || p.Arguments[3].Required {
 				t.Errorf("%s arguments %+v", p.Name, p.Arguments)
 			}
 			continue
 		}
 		if p.Name == "ask_project" { // a project and a question, both required (Issue #262)
-			if len(p.Arguments) != 2 || p.Arguments[0].Name != "project" || !p.Arguments[0].Required || p.Arguments[1].Name != "question" || !p.Arguments[1].Required {
+			if len(p.Arguments) != 3 || p.Arguments[0].Name != "project" || !p.Arguments[0].Required || p.Arguments[1].Name != "question" || !p.Arguments[1].Required ||
+				p.Arguments[2].Name != "chat" || p.Arguments[2].Required {
 				t.Errorf("%s arguments %+v", p.Name, p.Arguments)
 			}
 			continue

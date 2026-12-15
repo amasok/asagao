@@ -120,6 +120,9 @@ var LocalOnlyHookRules = map[string]app.LocalOnlyRule{
 	// A local thread is on this computer only, whatever its arguments (Issue #151).
 	"add_local_comment": {Always: true},
 	"get_local_thread":  {Always: true},
+	// The conversations with the agent of [agent] are on this computer only (Issue #262).
+	"list_agent_chats": {Always: true},
+	"get_agent_chat":   {Always: true},
 	// A view is a line of views.toml, on this computer only (Issue #242). A new view is
 	// allowed; replacing one (overwrite) or deleting one (delete_view, no rule) is asked,
 	// as it changes what the user's tabs show (Issue #255).
@@ -147,7 +150,8 @@ var deskTools = map[string]bool{
 	"send_to_asana": true, "copy_to_local": true, "delete_local_project": true,
 	"send_to_github":    true, // never in LocalOnlyHookRules: it writes to GitHub whatever its arguments
 	"add_local_comment": true, "get_local_thread": true,
-	"send_comment_to_asana": true, // never in LocalOnlyHookRules: it posts to Asana (Issue #151 段 4)
+	"send_comment_to_asana": true,                         // never in LocalOnlyHookRules: it posts to Asana (Issue #151 段 4)
+	"list_agent_chats":      true, "get_agent_chat": true, // a target may be a desk: one (Issue #262)
 }
 
 // deskTextArgs are the arguments of the tools that work on Asana only that hold text (a

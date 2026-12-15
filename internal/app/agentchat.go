@@ -88,16 +88,28 @@ func (c *AgentChats) Latest(ctx context.Context, scope AskScope, target string) 
 	return c.Store.LatestAgentChat(ctx, string(scope), target)
 }
 
-// ToContinue is conversation id, to ask its next question about target in scope: refused
-// when it is of another scope or target (a conversation's are fixed when it starts), and
-// when it has its most turns (start a new one).
-func (c *AgentChats) ToContinue(ctx context.Context, id string, scope AskScope, target string) (readmodel.AgentChat, error) {
+// Of is conversation id when it is of scope and about target: refused otherwise (a
+// conversation's scope and target are fixed when it starts). MCP's ask_task and
+// ask_project put its turns in their text without adding one (design.md 6 章の段 3), so a
+// full conversation is not refused here.
+func (c *AgentChats) Of(ctx context.Context, id string, scope AskScope, target string) (readmodel.AgentChat, error) {
 	ch, err := c.Get(ctx, id)
 	if err != nil {
 		return readmodel.AgentChat{}, err
 	}
 	if ch.Scope != string(scope) || ch.TargetGID != target {
 		return readmodel.AgentChat{}, i18n.Errorf(tChatOther, ch.ID, ch.Scope, ch.TargetGID)
+	}
+	return ch, nil
+}
+
+// ToContinue is conversation id, to ask its next question about target in scope: refused
+// when it is of another scope or target (a conversation's are fixed when it starts), and
+// when it has its most turns (start a new one).
+func (c *AgentChats) ToContinue(ctx context.Context, id string, scope AskScope, target string) (readmodel.AgentChat, error) {
+	ch, err := c.Of(ctx, id, scope, target)
+	if err != nil {
+		return readmodel.AgentChat{}, err
 	}
 	if len(ch.TurnList) >= readmodel.MaxAgentChatTurns {
 		return readmodel.AgentChat{}, i18n.Errorf(tChatFull, readmodel.MaxAgentChatTurns)

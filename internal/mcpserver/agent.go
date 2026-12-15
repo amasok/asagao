@@ -49,6 +49,7 @@ func (s *Server) addAgentTools(srv *mcp.Server) {
 			{Name: "task", Description: "task gid (an Asana task or a local-only desk: one)", Required: true},
 			{Name: "question", Description: "the question (at most 2,000 characters)", Required: true},
 			{Name: "scope", Description: "task (default): the task; tree: the task and every task under it"},
+			chatArg,
 		}}, s.promptErrors(s.askTaskPrompt))
 	srv.AddPrompt(&mcp.Prompt{Name: "ask_project", Title: "Ask about a project",
 		Description: "Ask about one project: the question with its tasks by section, the local-only tasks placed in it and those completed in the last 14 days, " +
@@ -56,7 +57,9 @@ func (s *Server) addAgentTools(srv *mcp.Server) {
 		Arguments: []*mcp.PromptArgument{
 			{Name: "project", Description: "project gid or name (an Asana project or a local-only desk: one)", Required: true},
 			{Name: "question", Description: "the question (at most 2,000 characters)", Required: true},
+			chatArg,
 		}}, s.promptErrors(s.askProjectPrompt))
+	s.addAgentChatTools(srv)
 }
 
 // promptErrors makes the error of prompt handler h a JSON-RPC error with a code (#236):
@@ -125,12 +128,14 @@ func (s *Server) askTaskPrompt(ctx context.Context, req *mcp.GetPromptRequest) (
 			fetch = r.MovedTo
 		}
 	}
-	stale := false
-	if fetch != "" {
-		stale = s.fetchDetails(ctx, fetch) != nil
+	in := app.AskInput{Task: g, Question: question, Scope: scope, For: app.AskForMCP, ReadOnly: s.ReadOnly, Markdown: editableMarkdown}
+	if in.History, err = s.chatHistory(ctx, req.Params.Arguments["chat"], in); err != nil {
+		return nil, err
 	}
-	res, err := s.query().AskText(ctx, s.Lang, app.AskInput{Task: g, Question: question, Stale: stale, Scope: scope,
-		For: app.AskForMCP, ReadOnly: s.ReadOnly, Markdown: editableMarkdown})
+	if fetch != "" {
+		in.Stale = s.fetchDetails(ctx, fetch) != nil
+	}
+	res, err := s.query().AskText(ctx, s.Lang, in)
 	if err != nil {
 		return nil, err
 	}
@@ -145,8 +150,17 @@ func (s *Server) askProjectPrompt(ctx context.Context, req *mcp.GetPromptRequest
 	if p == "" {
 		return nil, i18n.Errorf(tErrNoProject)
 	}
-	res, err := s.query().AskText(ctx, s.Lang, app.AskInput{Project: p, Question: req.Params.Arguments["question"],
-		Scope: app.AskScopeProject, Now: s.Now(), For: app.AskForMCP, ReadOnly: s.ReadOnly})
+	in := app.AskInput{Project: p, Question: req.Params.Arguments["question"],
+		Scope: app.AskScopeProject, Now: s.Now(), For: app.AskForMCP, ReadOnly: s.ReadOnly}
+	if _, err := app.AskQuestion(in.Question); err != nil {
+		return nil, err
+	}
+	history, err := s.chatHistory(ctx, req.Params.Arguments["chat"], in)
+	if err != nil {
+		return nil, err
+	}
+	in.History = history
+	res, err := s.query().AskText(ctx, s.Lang, in)
 	if err != nil {
 		return nil, err
 	}
