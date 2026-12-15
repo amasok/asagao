@@ -113,8 +113,8 @@ func TestAgentChatTools(t *testing.T) {
 		}
 		var rest GetAgentChatOutput
 		call(t, cs, "get_agent_chat", map[string]any{"chat": id, "offset": got.NextOffset}, &rest)
-		if len(got.TurnList)+len(rest.TurnList) != 12 || rest.NextOffset != 0 || rest.TurnList[0].Seq != got.NextOffset+1 {
-			t.Errorf("rest: %d turns from %+v, next %d", len(rest.TurnList), rest.TurnList[0].Seq, rest.NextOffset)
+		if len(rest.TurnList) == 0 || len(got.TurnList)+len(rest.TurnList) != 12 || rest.NextOffset != 0 || rest.TurnList[0].Seq != got.NextOffset+1 {
+			t.Fatalf("rest: %+v, next %d", rest.TurnList, rest.NextOffset)
 		}
 		for _, bad := range []string{"", "chat:0000000000000000", "nope"} {
 			if toolError(call(t, cs, "get_agent_chat", map[string]any{"chat": bad}, nil)) == "" {

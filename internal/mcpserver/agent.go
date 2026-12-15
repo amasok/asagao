@@ -129,11 +129,11 @@ func (s *Server) askTaskPrompt(ctx context.Context, req *mcp.GetPromptRequest) (
 		}
 	}
 	in := app.AskInput{Task: g, Question: question, Scope: scope, For: app.AskForMCP, ReadOnly: s.ReadOnly, Markdown: editableMarkdown}
+	if fetch != "" { // first, as the CLI does: a task the cache lost is read again
+		in.Stale = s.fetchDetails(ctx, fetch) != nil
+	}
 	if in.History, err = s.chatHistory(ctx, req.Params.Arguments["chat"], in); err != nil {
 		return nil, err
-	}
-	if fetch != "" {
-		in.Stale = s.fetchDetails(ctx, fetch) != nil
 	}
 	res, err := s.query().AskText(ctx, s.Lang, in)
 	if err != nil {
