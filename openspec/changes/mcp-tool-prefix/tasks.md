@@ -12,12 +12,12 @@
 
 ## 2. 案内の文の置き換え
 
-- [ ] 2.1 `internal/mcpserver/toolnames.go`: `ToolPrefix.Text` (design.md 3.1。`_` を含む名前は語で、含まない名前はバッククォートの中だけ。長い名前から、替えないもの)。道具・prompt を名指しする `sync`・`standup` の決まった文をバッククォートで書き直す (`internal/mcpserver/text_notes.go`・`text_errors.go`・`register.go` の instructions と説明。起動の誤り `tErrAllowSync` は対象外)。instructions を変えたら docs/mcp.md・docs/en/mcp.md の写しも直す
-- [ ] 2.2 `internal/mcpserver/toolnames.go` の `publicNames`: `tools/list` の `Description`・`InputSchema` の `description` (道具ごとに最初の変換を覚える)、`prompts/list` の説明、`tools/call` の `IsError` の `TextContent`、JSON-RPC の誤りの `Message`、成功の結果の案内の欄 (design.md 3.3。`StructuredContent` の JSON をキーの順を保って書き直し、同じ JSON の `TextContent` を置き換える)。middleware が自分で返す `unknown tool`/`unknown prompt` は通さない
-- [ ] 2.3 `internal/mcpserver/register.go` の `New`: instructions を `Text` に通す。`internal/mcpserver/agent.go`: `promptCommon`・`writeRule` と `standupPrompt`・`triagePrompt`・`weeklyPrompt` の書式の文字列に通してから値を埋める (`build` に P を渡すか、`Server` のメソッドにする)。`askTaskPrompt` は通さない
-- [ ] 2.4 `internal/mcpserver/schema.go` の `addTool`: `withAuditNote` に渡す前の `note` を `Text` に通す。`Out` の型を `s.outTypes` に覚える (テスト 3.4-5 のため)
-- [ ] 2.5 `internal/i18n/i18n.go`: `Each(func(ja string, en ...string))` (登録した組の文を順に。`NewN` の英語は 2 つの形の両方)
-- [ ] 2.6 テスト (`internal/mcpserver/toolnames_text_test.go`): design.md 3.4 の 2〜7。`Text` の単体 (日本語の隣・`asagao sync`・`--allow-write "update_task:…"`・パスの中・「」の中・裸の `sync` と `standup` は替えずバッククォートの中は替える・`sync` と `sync_status`・P = `get_` で二重に付かない・`async` に当たらない)。`ask_task` の決まった文 (`internal/app/text_ask.go`) に道具名が無いこと
+- [x] 2.1 `internal/mcpserver/toolnames.go`: `ToolPrefix.Text` (design.md 3.1。`_` を含む名前は語で、含まない名前はバッククォートの中だけ。長い名前から、替えないもの)。道具・prompt を名指しする `sync`・`standup` の決まった文をバッククォートで書き直す (`internal/mcpserver/text_notes.go`・`text_errors.go`・`register.go` の instructions と説明。起動の誤り `tErrAllowSync` は対象外)。instructions を変えたら docs/mcp.md・docs/en/mcp.md の写しも直す
+- [x] 2.2 `internal/mcpserver/toolnames.go` の `publicNames`: `tools/list` の `Description`・`InputSchema` の `description` (道具ごとに最初の変換を覚える)、`prompts/list` の説明、`tools/call` の `IsError` の `TextContent`、JSON-RPC の誤りの `Message`、成功の結果の案内の欄 (design.md 3.3。`StructuredContent` の JSON をキーの順を保って書き直し、同じ JSON の `TextContent` を置き換える)。middleware が自分で返す `unknown tool`/`unknown prompt` は通さない
+- [x] 2.3 `internal/mcpserver/register.go` の `New`: instructions を `Text` に通す。`internal/mcpserver/agent.go`: `promptCommon`・`writeRule` と `standupPrompt`・`triagePrompt`・`weeklyPrompt` の書式の文字列に通してから値を埋める (`build` に P を渡すか、`Server` のメソッドにする)。`askTaskPrompt` は通さない
+- [x] 2.4 `internal/mcpserver/schema.go` の `addTool`: `withAuditNote` に渡す前の `note` を `Text` に通す。`Out` の型を `s.outTypes` に覚える (テスト 3.4-5 のため)
+- [x] 2.5 `internal/i18n/i18n.go`: `Each(func(ja string, en ...string))` (登録した組の文を順に。`NewN` の英語は 2 つの形の両方)
+- [x] 2.6 テスト (`internal/mcpserver/toolnames_text_test.go`): design.md 3.4 の 2〜7。`Text` の単体 (日本語の隣・`asagao sync`・`--allow-write "update_task:…"`・パスの中・「」の中・裸の `sync` と `standup` は替えずバッククォートの中は替える・`sync` と `sync_status`・P = `get_` で二重に付かない・`async` に当たらない)。`ask_task` の決まった文 (`internal/app/text_ask.go`) に道具名が無いこと
 
 ## 3. フックと文書
 

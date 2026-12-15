@@ -186,15 +186,17 @@ func (s *Server) scope(ctx context.Context, arg string) (promptScope, error) {
 	return sc, nil
 }
 
-// prompt makes the handler of a prompt whose text is build(scope, today, readOnly).
-func (s *Server) prompt(build func(sc promptScope, today string, readOnly bool) string) mcp.PromptHandler {
+// prompt makes the handler of a prompt whose text is build(scope, today, readOnly, p).
+// build names the tools by their public names: it passes its fixed text through p.Text
+// before it puts the values (paths, names) in (Issue #258, design.md 3.2).
+func (s *Server) prompt(build func(sc promptScope, today string, readOnly bool, p ToolPrefix) string) mcp.PromptHandler {
 	return s.promptErrors(func(ctx context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
 		sc, err := s.scope(ctx, strings.TrimSpace(req.Params.Arguments["project"]))
 		if err != nil {
 			return nil, err
 		}
 		// Names come from Asana (through the cache): no terminal control characters.
-		text := termsafe.String(build(sc, s.Now().Format("2006-01-02"), s.ReadOnly))
+		text := termsafe.String(build(sc, s.Now().Format("2006-01-02"), s.ReadOnly, s.ToolPrefix))
 		return &mcp.GetPromptResult{Messages: []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: text}}}}, nil
 	})
 }
@@ -222,10 +224,11 @@ func (sc promptScope) taskLine() string {
 	return fmt.Sprintf("\nThe task .asana.json says is being worked on: %s (gid %s). Always cover it.", name, sc.Task)
 }
 
-const promptCommon = `
-- First call sync to refresh the cache (offline, the cache will do; say so then).
-- Name tasks by their name and gid. Write names as they are, even ones you cannot read.
-- Answer briefly, in the user's language.`
+// promptCommon is the end of the routine prompts, before writeRule. Its fixed text names
+// the tool sync in backquotes, for --tool-prefix (Issue #258, design.md 3.1).
+const promptCommon = "\n- First call `sync` to refresh the cache (offline, the cache will do; say so then)." +
+	"\n- Name tasks by their name and gid. Write names as they are, even ones you cannot read." +
+	"\n- Answer briefly, in the user's language."
 
 func writeRule(readOnly bool) string {
 	if readOnly {
@@ -234,37 +237,37 @@ func writeRule(readOnly bool) string {
 	return "\n- Before changing Asana (update_task, add_comment, ...), list what you will do and get the user's approval first."
 }
 
-func standupPrompt(sc promptScope, today string, readOnly bool) string {
+func standupPrompt(sc promptScope, today string, readOnly bool, p ToolPrefix) string {
 	what, args := sc.target()
-	return fmt.Sprintf(`Today is %s. Write a standup report on %s.%s
+	return fmt.Sprintf(p.Text(`Today is %s. Write a standup report on %s.%s
 
 1. Done yesterday: list_tasks with %s, completion: "completed", modified_within_days: 1 (completed since the day before %s).
 2. To do today: list_tasks with %s, due_before: "today", the open ones, and the overdue ones (overdue: true).
 3. Blockers: the overdue tasks, and the ones whose dependencies (the tasks they wait for, from get_task) are still open.
 
-Make each a list of 3 to 5 lines.%s%s`, today, what, sc.taskLine(), args, today, args, promptCommon, writeRule(readOnly))
+Make each a list of 3 to 5 lines.%s%s`), today, what, sc.taskLine(), args, today, args, p.Text(promptCommon), p.Text(writeRule(readOnly)))
 }
 
-func triagePrompt(sc promptScope, today string, readOnly bool) string {
+func triagePrompt(sc promptScope, today string, readOnly bool, p ToolPrefix) string {
 	what, args := sc.target()
-	return fmt.Sprintf(`Today is %s. Sort out the overdue tasks of %s.%s
+	return fmt.Sprintf(p.Text(`Today is %s. Sort out the overdue tasks of %s.%s
 
 1. list_tasks with %s, overdue: true.
 2. For each, read its details and comments with get_task, and propose one of these with a reason: a new due date (due_on) / complete it / hand it over / if it is not needed, complete it and leave the reason in a comment.
-3. Put it in a table (task, due date, proposal, reason).%s%s`, today, what, sc.taskLine(), args, promptCommon, writeRule(readOnly))
+3. Put it in a table (task, due date, proposal, reason).%s%s`), today, what, sc.taskLine(), args, p.Text(promptCommon), p.Text(writeRule(readOnly)))
 }
 
-func weeklyPrompt(sc promptScope, today string, readOnly bool) string {
+func weeklyPrompt(sc promptScope, today string, readOnly bool, p ToolPrefix) string {
 	what, args := sc.target()
 	status := ""
 	if sc.Project != "" {
-		status = "\n4. When asked, draft a project status update (create_status_update) from this. Post it only after approval."
+		status = p.Text("\n4. When asked, draft a project status update (create_status_update) from this. Post it only after approval.")
 	}
-	return fmt.Sprintf(`Today is %s. Review the past week of %s.%s
+	return fmt.Sprintf(p.Text(`Today is %s. Review the past week of %s.%s
 
 1. Done: list_tasks with %s, completion: "completed", modified_within_days: 7.
 2. Late: list_tasks with %s, overdue: true.
 3. Next week: list_tasks with %s, due_after: "tomorrow", due_before: "+7d". Also list the open tasks with no due date that moved lately (modified_within_days: 7).%s
 
-Write a list under each heading, and end with one line on how things stand overall.%s%s`, today, what, sc.taskLine(), args, args, args, status, promptCommon, writeRule(readOnly))
+Write a list under each heading, and end with one line on how things stand overall.%s%s`), today, what, sc.taskLine(), args, args, args, status, p.Text(promptCommon), p.Text(writeRule(readOnly)))
 }

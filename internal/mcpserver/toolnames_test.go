@@ -219,8 +219,15 @@ func TestToolPrefixNames(t *testing.T) {
 			}
 		}
 	}
-	if len(*lists) >= 2 && (*lists)[0][0] == (*lists)[1][0] {
-		t.Fatal("tools/list gives the registered tool, not a copy")
+	// a copy, made once for each tool (design.md 3.2), with the public name: the registered
+	// tool keeps its name (listing again did not add the prefix twice, above)
+	for _, list := range *lists {
+		if !strings.HasPrefix(list[0].Name, "asagao_") {
+			t.Fatalf("tools/list gives the registered tool %s, not a copy", list[0].Name)
+		}
+	}
+	if len(*lists) >= 2 && (*lists)[0][0] != (*lists)[1][0] {
+		t.Fatal("tools/list made the copy again")
 	}
 	var prompts []string
 	for p, err := range cs.Prompts(ctx, nil) {

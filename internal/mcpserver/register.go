@@ -25,7 +25,7 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 	// record of the writes can be written is told at the first write (design.md 5).
 	s.Audit.SetEntry(desk.ByMCP)
 	s.auditStartErr = s.Audit.Check()
-	s.registered, s.registeredPrompts = nil, nil
+	s.registered, s.registeredPrompts, s.outTypes = nil, nil, nil
 	required := !s.ReadOnly && s.requiredAtStart() // Issue #189: said once, when it starts
 	text, fieldsNote, commentNote := instructions, "", ""
 	if required {
@@ -40,8 +40,9 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 	if s.approvalNoted {
 		text += approvalInstructions
 	}
-	// Issue #258: the text names the tools by their public names here (design.md 3.2;
-	// the second step of mcp-tool-prefix passes text through s.ToolPrefix.Text).
+	// Issue #258: the text names the tools by their public names (design.md 3.2), all of
+	// it (--allow-write's and the approvals' parts too)
+	text = s.ToolPrefix.Text(text)
 	srv := mcp.NewServer(&mcp.Implementation{Name: "asagao", Title: "Asana (asagao)", Version: s.Version},
 		&mcp.ServerOptions{Instructions: text})
 	if s.ToolPrefix.String() != "" {
