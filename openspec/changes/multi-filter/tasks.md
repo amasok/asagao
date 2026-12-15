@@ -31,4 +31,4 @@
 - [x] 3.3 tui: 担当者で絞るピッカー (新しい `pickAssigneeFilter`、`keymap.go` に `assignee_filter` の項目、中身は `ListUsers`)。マイタスクでは開かない (design.md 6.1)
 - [x] 3.4 tui (`view.go` のヘッダーと空のときの説明、`sectiontags.go` のタグを消したとき (gid で比べる)、`board.go` `showTagPicker` の値を gid に、`searches.go` `applySavedSearch`・`savedRows` の置き換え): design.md 6.2・6.3
 - [x] 3.5 テスト (design.md 9 章の TUI)
-- [ ] 3.6 docs/tui.md と docs/en/tui.md (design.md 10 章)
+- [x] 3.6 docs/tui.md と docs/en/tui.md (design.md 10 章)

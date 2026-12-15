@@ -36,7 +36,7 @@ func (m *Model) render() string {
 	}
 	header := m.renderHeader()
 	footer := m.renderFooter()
-	bodyH := max(3, m.height-1-lipgloss.Height(footer)) // the footer is one line, but for the append prompt
+	bodyH := m.bodyHeightWith(footer)
 	var body string
 	switch {
 	case m.showing(overlayHelp):
@@ -103,6 +103,18 @@ func (m *Model) paneWidths() (int, int, int) {
 	}
 	return side, rest - detail, detail
 }
+
+// bodyHeight is the height of the body between the header and the footer, as render
+// draws it: the paging keys take their page from it (Issue #244).
+func (m *Model) bodyHeight() int { return m.bodyHeightWith(m.renderFooter()) }
+
+// bodyHeightWith is bodyHeight with the footer already drawn.
+func (m *Model) bodyHeightWith(footer string) int {
+	return max(3, m.height-1-lipgloss.Height(footer)) // the footer is one line, but for the append prompt
+}
+
+// sidebarRows is the number of lines inside the sidebar's pane (less its border and title).
+func (m *Model) sidebarRows() int { return max(1, m.bodyHeight()-3) }
 
 func (m *Model) listHeight() int {
 	h := m.height - 2 - 3 // header, footer, borders, title

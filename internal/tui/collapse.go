@@ -135,6 +135,49 @@ func (m *Model) stickyParent(offset int) int {
 	return -1
 }
 
+// groupStarts returns, in row order, the rows a group starts on (design 4.2): a header that
+// can be selected (collapsed, an empty section, the first of two axes) itself, otherwise
+// its first selectable row below. Headers in a row share a start; it is listed once.
+func (m *Model) groupStarts() []int {
+	var out []int
+	for i, r := range m.list.rows {
+		if !r.isHeader() || r.note {
+			continue
+		}
+		s := i
+		if !r.selectable() {
+			s = m.nextTaskRow(i, 1)
+		}
+		if s >= 0 && (len(out) == 0 || out[len(out)-1] != s) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// jumpGroup moves the cursor to the start of the next group (dir 1, `)`), or to the start
+// of the current group, or the previous one when already there (dir -1, `(`). Without
+// groups, or past the last one, it does not move.
+func (m *Model) jumpGroup(dir int) tea.Cmd {
+	starts := m.groupStarts()
+	target := -1
+	if dir > 0 {
+		if i := slices.IndexFunc(starts, func(s int) bool { return s > m.list.cursor }); i >= 0 {
+			target = starts[i]
+		}
+	} else {
+		for _, s := range starts {
+			if s < m.list.cursor {
+				target = s
+			}
+		}
+	}
+	if target < 0 {
+		return nil
+	}
+	return m.moveList(target - m.list.cursor)
+}
+
 // toggleGroup collapses the group under the cursor, or expands it if it is collapsed.
 func (m *Model) toggleGroup() tea.Cmd {
 	h := m.groupAt(m.list.cursor)

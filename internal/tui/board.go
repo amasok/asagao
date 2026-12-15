@@ -103,6 +103,10 @@ func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
 		m.board.col--
 	case "l", "right":
 		m.board.col = min(m.board.col+1, len(cols)-1)
+	case "0":
+		m.board.col = 0
+	case "$":
+		m.board.col = len(cols) - 1
 	case "j", "down":
 		m.board.row++
 	case "k", "up":
@@ -136,7 +140,12 @@ func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
 	case "enter":
 		return m, m.openDetail()
 	default:
-		return m, nil
+		page := m.boardRows()
+		d, ok := pageDelta(key, page/2, page)
+		if !ok {
+			return m, nil
+		}
+		m.board.row += d
 	}
 	m.board.row = clamp(m.board.row, 0, len(cols[m.board.col].tasks)-1)
 	if t := m.boardSelected(); t != nil && (prev == nil || prev.GID != t.GID) {
@@ -149,10 +158,28 @@ func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
 // renderBoard draws the board; a local project's starts with a line that says so (the
 // columns have titles of their own).
 func (m *Model) renderBoard(w, h int) string {
-	if t := m.deskPaneTitle(); t != "" && h > 4 {
+	if t := m.deskPaneTitle(); t != "" && m.boardColumnsHeight(h) < h {
 		return m.st.localHead.Render(ansi.Truncate(" "+t, w, "…")) + "\n" + m.renderBoardColumns(w, h-1)
 	}
 	return m.renderBoardColumns(w, h)
+}
+
+// boardColumnsHeight is the height the columns get in a board h high: a local project's
+// line takes one when there is room for it.
+func (m *Model) boardColumnsHeight(h int) int {
+	if m.deskPaneTitle() != "" && h > 4 {
+		return h - 1
+	}
+	return h
+}
+
+// boardColumnRows is the number of cards a column h high shows (less its border and title).
+func boardColumnRows(h int) int { return h - 3 }
+
+// boardRows is the number of cards a column shows on the screen now, at least 1: a page
+// for the paging keys (Issue #244).
+func (m *Model) boardRows() int {
+	return max(1, boardColumnRows(m.boardColumnsHeight(m.bodyHeight())))
 }
 
 func (m *Model) renderBoardColumns(w, h int) string {
@@ -180,7 +207,7 @@ func (m *Model) renderBoardColumns(w, h int) string {
 		used += colW
 		col := cols[i]
 		inner := colW - 4
-		rows := h - 3
+		rows := boardColumnRows(h)
 		offset := 0
 		if i == m.board.col && m.board.row >= rows {
 			offset = m.board.row - rows + 1
@@ -523,6 +550,14 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 		p.cursor = nextChoosable(p.items, 0, 1)
 	case "G", "end":
 		p.cursor = nextChoosable(p.items, len(p.items)-1, -1)
+	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "pgdown", "pgup":
+		page := m.pickerRows()
+		d, _ := pageDelta(key, page/2, page)
+		dir := 1
+		if d < 0 {
+			dir = -1
+		}
+		p.cursor = nextChoosable(p.items, clamp(p.cursor+d, 0, len(p.items)-1), dir)
 	case "enter", "space":
 		if p.cursor < 0 || p.cursor >= len(p.items) || !p.items[p.cursor].choosable() {
 			return m, nil
@@ -650,7 +685,9 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *Model) renderPicker(w, h int) string {
+// pickerHead is the lines the chooser shows above its items in a pane w×h: the body
+// (wrapped, cut short on a low screen), the help and the blank lines.
+func (m *Model) pickerHead(w, h int) []string {
 	p := m.picker
 	help := tPickerKeys.In(m.lang)
 	if p.note != "" {
@@ -670,7 +707,23 @@ func (m *Model) renderPicker(w, h int) string {
 	if len(lines) > 0 {
 		lines = append(lines, "")
 	}
-	lines = append(lines, m.st.dim.Render(help), "")
+	return append(lines, m.st.dim.Render(help), "")
+}
+
+// pickerItemRows is the number of items the chooser shows in a pane h high below a head
+// of head lines.
+func pickerItemRows(h, head int) int { return h - 4 - head }
+
+// pickerRows is the number of items the chooser shows on the screen now, at least 1: a
+// page for the paging keys (Issue #244).
+func (m *Model) pickerRows() int {
+	h := m.bodyHeight()
+	return max(1, pickerItemRows(h, len(m.pickerHead(m.width, h))))
+}
+
+func (m *Model) renderPicker(w, h int) string {
+	p := m.picker
+	lines := m.pickerHead(w, h)
 	head := len(lines)
 	for i, it := range p.items {
 		switch {
@@ -696,7 +749,7 @@ func (m *Model) renderPicker(w, h int) string {
 		lines = append(lines, m.highlight(line, w-4, i == p.cursor, true))
 	}
 	// keep the cursor visible
-	if extra := p.cursor + head - (h - 4); extra > 0 && head+extra <= len(lines) {
+	if extra := p.cursor - pickerItemRows(h, head); extra > 0 && head+extra <= len(lines) {
 		lines = append(lines[:head], lines[head+extra:]...)
 	}
 	return m.pane(p.title, lines, w, h, true)

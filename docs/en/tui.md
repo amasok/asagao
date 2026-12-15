@@ -108,7 +108,7 @@ Some marks mean different things depending on where they appear (`●` and other
 | What you see | Meaning |
 |---|---|
 | `⌂ Work notes` (left, blue) | The open local project or local activity |
-| `[open]`, `[Board]`, `#tag` and so on (left) | The current filter and view |
+| `[open]`, `[Board]`, `#tag` and so on (left) | The current filter and view (the labels of tags, custom fields and assignees are in [Filtering](#filtering)) |
 | `⌂ AI 2m` (AI, 2 min ago) | When AI last changed local data. Blue within 10 minutes, dim within 24 hours, not shown before that |
 | `↑ Unsent 3` (orange) | Changes not sent yet |
 | `⚠ conflicts 1` (red) | Changes that also changed in Asana, where you choose which to take |
@@ -154,7 +154,7 @@ Some marks mean different things depending on where they appear (`●` and other
 
 ## Keys
 
-Keys are arranged in three layers. When in doubt, press **`space`** (a menu of what you can do on that screen) or **`?`** (help). When the help does not fit the screen, `tab` / `j`, `k` / `pgdn`, `pgup` turn its pages, as in the menu. `esc` / `q` / `?` close it.
+Keys are arranged in three layers. When in doubt, press **`space`** (a menu of what you can do on that screen) or **`?`** (help). When the help does not fit the screen, `tab` / `j`, `k` / `pgdn`, `pgup` / `ctrl+f`, `ctrl+b` turn its pages, as in the menu. `esc` / `q` / `?` close it.
 
 | Layer | Where | Keys |
 |---|---|---|
@@ -169,11 +169,18 @@ Keys are arranged in three layers. When in doubt, press **`space`** (a menu of w
 | `j` / `k`, `↑` / `↓` | Up and down |
 | `h` / `l`, `←` / `→` | Close / open |
 | `g` / `G` | Top / bottom |
-| `ctrl+d` / `ctrl+u` | Half a page |
+| `ctrl+f` / `ctrl+b` | A page forward / back |
+| `ctrl+d` / `ctrl+u` | Half a page forward / back |
+| `(` / `)` | Previous / next group (list) |
 | `enter` | Open / confirm |
 | `esc` / `backspace` | Back |
 | `tab` | Switch panes |
 | `q` | Quit |
+
+`ctrl+f` / `ctrl+b` and `ctrl+d` / `ctrl+u` work the same in the list, the detail, the board, the sidebar, the screens for choosing, and the screens that scroll (not in the calendar). `(` goes to the start of the current group (of the previous one when already there), and `)` to the start of the next group (a collapsed group stops on its heading).
+
+> [!NOTE]
+> tmux's default prefix is `ctrl+b`. Inside tmux, use `pgup`, or change tmux's prefix.
 
 ### Common actions
 
@@ -225,8 +232,9 @@ The letters of the `space` menu are all taken, so send and copy use the symbol `
 
 | After space | Action | Direct key |
 |---|---|---|
-| `f` / `T` | Filter / filter by tag (choose from a list) | `f` / `T` |
-| `F` | Filter by a custom field's value | |
+| `f` / `T` | Filter / filter by tag (choose several from a list; [Filtering](#filtering)) | `f` / `T` |
+| `F` | Filter by a custom field's value (several can be chosen) | |
+| `%` | Filter by assignee (several can be chosen; not in My Tasks) | |
 | `/` | Open a saved search ([Saved searches](features.md#saved-searches); move in the sidebar or choose "(clear)" to go back) | |
 | `g` | Search Asana too (after entering words with `/`; [Finding tasks the cache lacks](sync.md#finding-tasks-the-cache-lacks)) | |
 | `v` / `z` | Switch the view (list → board → timeline → calendar) / detail full screen | `v` / `z` |
@@ -280,11 +288,46 @@ My Tasks is shown by due date, and projects by section.
 | `h` | Close / go to the parent |
 | `enter` | Open the detail full screen |
 | `-` / `_` / `+` | Collapse a section / collapse all / open all |
+| `(` / `)` | To the start of the current (previous) / next group |
 
 `↑` in the list marks tasks with changes not sent yet. The other marks are in [Marks and colors](#marks-and-colors).
 
 > [!NOTE]
 > Collapsed sections, the width of the detail pane, and whether the project list is shown are remembered.
+
+### Filtering
+
+You can filter the list by tag (`T`), custom field (`space F`) and assignee (`space %`; it has no direct key). Each lets you choose several from a list.
+
+```
+┌ Filter by tag (2, any) ────────────────────────┐
+│   Clear this filter                            │
+│   Match: any ⇄ all           (enter to switch) │
+│ > [✓] #urgent                          12 open │
+│   [✓] #waiting                          4 open │
+│   [ ] #design                           7 open │
+│ enter/space toggle   esc cancel                │
+└────────────────────────────────────────────────┘
+```
+
+- `enter` / `space` toggles an item. The chooser stays open and the list behind it is read again at once. `esc` closes it (what you chose stays).
+- "Clear this filter" at the top removes all the conditions of that kind (tags, custom fields or assignees).
+- What you chose is gathered at the top (so it is easy to take off). The title shows how many are chosen ("Filter by tag (2, any)", "Filter by a custom field (3)", "Filter by assignee (2)").
+- The tag chooser has a "Match: any ⇄ all" row; `enter` switches it (the current one is bold). With one tag, the title never says "all".
+- The assignee chooser has "me" first, then the others by name. In My Tasks it does not open and says "My Tasks cannot be filtered by assignee" (also while searching). The condition is kept and works again when you go back to a project or another list. While in My Tasks, the assignee label is not shown in the header.
+
+The rule is: **within one kind, any (OR); between kinds, all (AND)** (only tags can be switched to "all"). Each custom field is a kind of its own (priority is high or medium, and status is in progress).
+
+The header shows one label per kind. Inside a label, `|` means any and `&` means all.
+
+```
+  [open]  #urgent|#waiting  Priority=High|Medium  Status=In progress  @me|@Tanaka
+```
+
+With tags set to "all" it is `#urgent&#waiting`. A label wider than a third of the width is cut to its first value and how many more (`#urgent|…(+3)`).
+
+- While a [saved search](features.md#saved-searches) is shown, a kind you choose in the TUI replaces all of the search's conditions of that kind (choosing one tag replaces the search's tags and its match). The search's other kinds stay. Choosing a saved search clears all the conditions chosen in the TUI.
+- When the filters leave the list empty, it says why ("Narrowed by an assignee" and so on). Tasks of [GitHub Projects](#github-projects) and [local projects](#local-projects) have no assignee or tag, so such a condition shows nothing there, and the empty list says so.
 
 ### Bulk actions
 
@@ -357,7 +400,9 @@ Pressing `v` once in a project shows a board with sections as columns.
 | Key | Action |
 |---|---|
 | `h` / `l` | Move between columns |
+| `0` / `$` | To the first / last column (the card stays) |
 | `j` / `k` | Move between cards |
+| `ctrl+f` / `ctrl+b`, `ctrl+d` / `ctrl+u` | A page / half a page forward or back in the column |
 | `H` / `L` | Move the card to the column on the left / right (in the list, `m` chooses the same value) |
 
 Local tasks placed in an Asana project line up after the Asana tasks in each section, with `⌂` at the start of the row (on the board, at the start of the card). Moving them to another section with `H` / `L` or `m` keeps them local ("Moved the local task to "Paperwork" (not sent to Asana)"). When a section is removed or can no longer be seen in Asana, only those tasks appear under the heading / in the column "⌂ Section not found (was: name)" at the end. Tasks cannot be moved into that column (they can be moved from it to another column).
@@ -411,6 +456,7 @@ Pressing `v` twice in a project lines up sections and tasks in the same order as
 | `[` / `]` | Shift by a week |
 | `{` / `}` | Change the width of a day (1 to 4 characters) |
 | `.` | Back to today |
+| `(` / `)` | To the start of the current (previous) / next section |
 | `enter` | Open the detail full screen (also `l` on a task with no subtasks, or one already open) |
 | `x`, `e`, `m`, `V` and so on | The list's keys work as they are |
 
@@ -543,7 +589,7 @@ When you use [GitHub PRs](github.md), the part for linked PRs is shown between "
 | `s` | Take Asana's value (GitHub's for GitHub rows) (conflict) |
 | `d` | Discard |
 | `R` | Send again (failure) |
-| `ctrl+d` / `ctrl+u` | Scroll |
+| `ctrl+f` / `ctrl+b`, `ctrl+d` / `ctrl+u` | Scroll a page / half a page |
 | `esc` | Close |
 
 Changes to GitHub Item fields are in the same list, with `◇` (for example, `[Conflict]  ◇ asagao#150: Set Status on GitHub to "Done"` with `Status: here=Done / GitHub=In Progress` below). The keys are the same as for Asana rows; rows put back with `l` or `R` are sent to GitHub at once. When sending to GitHub is stopped (no permission to write, resting because of limits, the account changed), the reason is shown in red above the list ([When it cannot be sent](github.md#writing-changing-fields)).
@@ -582,6 +628,7 @@ The second item in the project list. Shows Asana's notifications (comments, assi
 | `enter` | Open the task and mark the notification read (a project's notification goes to that project) |
 | `R` | Toggle read / unread |
 | `space Y` | Mark all read |
+| `(` / `)` | Move by date heading |
 
 - On every sync, the latest 100 notifications (per workspace) are saved, so they can be read offline too.
 - Read and unread changes are sent as changes not sent yet like other changes (changes in the same direction are sent together, 50 at a time).
@@ -649,7 +696,7 @@ Selecting an Asana task and pressing `;` (`space ;`) opens the local subtasks an
 |---|---|
 | `j` / `k`, `g` / `G` | Choose a row / go to the top or bottom |
 | `enter` | Show the chosen message in full / back to 20 lines |
-| `ctrl+d` / `ctrl+u` | Scroll forward / back inside a message longer than the screen |
+| `ctrl+f` / `ctrl+b`, `ctrl+d` / `ctrl+u` | Scroll a page / half a page forward or back inside a message longer than the screen |
 | `a` | Add a local subtask |
 | `c` / `C` | Write a message (one line / editor) |
 | `x` | Complete / mark incomplete the chosen subtask |
@@ -714,7 +761,7 @@ The answer screen:
 
 | Key | Action |
 |---|---|
-| `j` / `k`, `ctrl+d` / `ctrl+u`, `g` | Move |
+| `j` / `k`, `ctrl+f` / `ctrl+b`, `ctrl+d` / `ctrl+u`, `g` | Move |
 | `d` | Put the answer in that task's local thread as your (`tui`) message (a draft; not sent to Asana) |
 | `a` | Ask about the same task again (the previous question and answer are not handed over) |
 | `esc` / `q` | Close (the answer is thrown away) |
