@@ -32,18 +32,28 @@ func (a *app) taskCmd() *cobra.Command {
 }
 
 type listFlags struct {
-	assignee, project, section, tag, dueBefore, dueAfter string
-	field                                                string
-	completed, all, overdue                              bool
-	limit, modifiedWithin                                int
+	project, section, dueBefore, dueAfter string
+	// each may be repeated (Issue #240): tags and assignees any of them, a field's values
+	// any of them, different fields all; tagMatch "all" wants all of the tags
+	assignees, tags, fields []string
+	tagMatch                string
+	completed, all, overdue bool
+	limit, modifiedWithin   int
+	// namesLater: the tag and the field are checked after a search in Asana (#237)
+	namesLater bool
 }
 
 func (f *listFlags) register(cmd *cobra.Command, defaultAssignee string) {
-	cmd.Flags().StringVar(&f.assignee, "assignee", defaultAssignee, `Assignee: "me", "any" (everyone), or a user's gid`)
+	var def []string // (only shown in the help: spec reads --assignee only when given)
+	if defaultAssignee != "" {
+		def = []string{defaultAssignee}
+	}
+	cmd.Flags().StringArrayVar(&f.assignees, "assignee", def, `Assignee: "me", "any" (everyone), or a user's gid or name; repeat for any of several people`)
 	cmd.Flags().StringVar(&f.project, "project", "", "Project (gid or name; part of the name is enough)")
 	cmd.Flags().StringVar(&f.section, "section", "", "Section (gid or name; with --project)")
-	cmd.Flags().StringVar(&f.tag, "tag", "", "Tag (name or gid)")
-	cmd.Flags().StringVar(&f.field, "field", "", `Custom field value: "Priority=High" ("Priority" alone: tasks with any value)`)
+	cmd.Flags().StringArrayVar(&f.tags, "tag", nil, "Tag (name or gid); repeat for more (any of them, or all with --tag-match all)")
+	cmd.Flags().StringVar(&f.tagMatch, "tag-match", "", `With several --tag: "any" (the default: a task with one of them) or "all" (with all of them)`)
+	cmd.Flags().StringArrayVar(&f.fields, "field", nil, `Custom field value: "Priority=High" ("Priority" alone: tasks with any value); repeat for more: values of one field are any of, different fields all apply`)
 	cmd.Flags().StringVar(&f.dueBefore, "due-before", "", "Due on or before this date (YYYY-MM-DD / today / tomorrow / +Nd)")
 	cmd.Flags().StringVar(&f.dueAfter, "due-after", "", "Due on or after this date (YYYY-MM-DD / today / tomorrow / +Nd)")
 	cmd.Flags().BoolVar(&f.overdue, "overdue", false, "Overdue incomplete tasks")
@@ -59,15 +69,12 @@ func (f *listFlags) register(cmd *cobra.Command, defaultAssignee string) {
 func (f *listFlags) spec(cmd *cobra.Command, defaultAssignee string, defaultCompleted *bool) readmodel.FilterSpec {
 	sp := readmodel.FilterSpec{
 		DefaultAssignee: defaultAssignee, DefaultCompleted: defaultCompleted,
-		Project: f.project, Section: f.section, Tag: f.tag, Field: f.field,
+		Project: f.project, Section: f.section, Tags: f.tags, TagMatch: f.tagMatch, Fields: f.fields,
 		DueBefore: f.dueBefore, DueAfter: f.dueAfter, Overdue: f.overdue,
-		ModifiedWithinDays: f.modifiedWithin, Limit: f.limit,
+		ModifiedWithinDays: f.modifiedWithin, Limit: f.limit, NamesLater: f.namesLater,
 	}
 	if cmd.Flags().Changed("assignee") {
-		sp.Assignee = f.assignee
-		if sp.Assignee == "" {
-			sp.Assignee = "any"
-		}
+		sp.Assignees = assigneesGiven(f.assignees)
 	}
 	switch {
 	case f.all:
@@ -76,6 +83,21 @@ func (f *listFlags) spec(cmd *cobra.Command, defaultAssignee string, defaultComp
 		sp.Completion = "completed"
 	}
 	return sp
+}
+
+// assigneesGiven are the --assignee values given: as they are (BuildFilter checks their
+// size and drops the empty ones), or "any" (everyone) when none is given or every one is
+// empty, as `--assignee ""` has always been.
+func assigneesGiven(as []string) []string {
+	if len(as) > readmodel.MaxFilterInput {
+		return as // (refused as too many, like any long list)
+	}
+	for _, a := range as {
+		if a != "" {
+			return as
+		}
+	}
+	return []string{"any"}
 }
 
 // whereFlag reads --where (def when it is not given).
@@ -120,6 +142,12 @@ func (f *listFlags) filter(ctx context.Context, st *Local, cmd *cobra.Command, w
 	var fe *readmodel.FilterError
 	if errors.As(err, &fe) {
 		flag := "--" + strings.ReplaceAll(fe.Field, "_", "-")
+		switch fe.Field {
+		case "modified_within_days":
+			flag = "--modified-within"
+		case "completion": // --completed and --all
+			flag = "--completed"
+		}
 		if errors.Is(fe.Err, readmodel.ErrSectionWithoutProject) {
 			return tf, i18n.Errorf(tSectionNeedsProject)
 		}
@@ -140,8 +168,8 @@ func (a *app) taskListCmd() *cobra.Command {
 			"--where chooses Asana tasks (asana, the default), local-only tasks (local), Items of GitHub Projects (github) or all of them (all).\n" +
 			"Local-only tasks have no assignee, so local and all do not apply the default assignee (you); with --assignee they are not listed.\n" +
 			"GitHub Items do not get the default assignee either (only --assignee me narrows them to the Items assigned to you).\n" +
-			"The filters that work on GitHub Items are completion, due date (only in Projects with a date field), --assignee me and modified date.\n" +
-			"With other filters (--tag, --section, --field, --assignee of someone else) GitHub Items are left out, and stderr says so.\n" +
+			"The filters that work on GitHub Items are completion, due date (only in Projects with a date field), --assignee me (also with others: then your Items) and modified date.\n" +
+			"With other filters (--tag, --section, --field, --assignee without you) GitHub Items are left out, and stderr says so.\n" +
 			"In text, a local task's line starts with ⌂, and a GitHub Item's place has ◇. With --json, local tasks have local_only, changed_by and changed_at,\n" +
 			"and GitHub Items have a github key.\n\n" +
 			"--type narrows by type (milestone, approval, task). --include-subtasks lists, right after each task,\n" +
@@ -328,9 +356,22 @@ func (a *app) searchCmd() *cobra.Command {
 				return err
 			}
 			defer st.Close()
-			// search finds completed tasks too unless told otherwise
-			list, err := f.filter(ctx, st, cmd, where, "any", nil, time.Now())
+			// search finds completed tasks too unless told otherwise. With --remote, a tag
+			// or field the cache lacks may come with the tasks Asana finds: it is checked
+			// after the search, when nothing was found (#237)
+			now := time.Now()
+			f.namesLater = remote && where.Has(idgid.PlaceAsana)
+			list, err := f.filter(ctx, st, cmd, where, "any", nil, now)
 			if err != nil {
+				return err
+			}
+			checkNames := func() error {
+				if !f.namesLater {
+					return nil
+				}
+				g := f
+				g.namesLater = false
+				_, err := g.filter(ctx, st, cmd, where, "any", nil, now)
 				return err
 			}
 			list.Filter.Query = strings.Join(args, " ")
@@ -340,7 +381,10 @@ func (a *app) searchCmd() *cobra.Command {
 				a.openProject(cmd, st, tf.ProjectGID, offline)
 			}
 			if remote && !local && where.Has(idgid.PlaceAsana) { // --remote searches Asana only
-				return a.searchRemote(cmd, st, list)
+				return a.searchRemote(cmd, st, list, checkNames)
+			}
+			if err := checkNames(); err != nil {
+				return err
 			}
 			res, err := st.App.Query().ListTasksNoted(ctx, list)
 			if err != nil {
@@ -376,7 +420,7 @@ func (a *app) searchCmd() *cobra.Command {
 // the same shape as without --remote.
 //
 // With where all, the local-only tasks that match come after Asana's.
-func (a *app) searchRemote(cmd *cobra.Command, st *Local, list usecase.TaskList) error {
+func (a *app) searchRemote(cmd *cobra.Command, st *Local, list usecase.TaskList, checkNames func() error) error {
 	ctx := cmd.Context()
 	tf := list.Filter
 	var find usecase.TaskFinder
@@ -399,6 +443,11 @@ func (a *app) searchRemote(cmd *cobra.Command, st *Local, list usecase.TaskList)
 		out.Tasks = append(out.Tasks, res.Tasks...)
 		if tf.Limit > 0 && len(out.Tasks) > tf.Limit {
 			out.Tasks = out.Tasks[:tf.Limit]
+		}
+	}
+	if len(out.Tasks) == 0 {
+		if err := checkNames(); err != nil { // the cache, with what Asana found, lacks it still
+			return err
 		}
 	}
 	errw := cmd.ErrOrStderr()

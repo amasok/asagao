@@ -18,9 +18,14 @@ type TaskFilterInput struct {
 	DueBefore  string `json:"due_before,omitempty" jsonschema:"due on or before this date (YYYY-MM-DD, today, tomorrow, +7d)"`
 	DueAfter   string `json:"due_after,omitempty" jsonschema:"due on or after this date"`
 	Overdue    bool   `json:"overdue,omitempty" jsonschema:"only incomplete tasks whose due date has passed"`
-	Tag        string `json:"tag,omitempty" jsonschema:"tag name or gid"`
-	Field      string `json:"field,omitempty" jsonschema:"custom field filter: \"name=value\" (option name or value text), or \"name\" for any value"`
-	Limit      int    `json:"limit,omitempty" jsonschema:"maximum number of tasks (default 100, at most 500)"`
+	Tag        string `json:"tag,omitempty" jsonschema:"tag name or gid (with tags: one more of them, first)"`
+	Field      string `json:"field,omitempty" jsonschema:"custom field filter: \"name=value\" (option name or value text), or \"name\" for any value (with fields: one more of them, first)"`
+	// The lists (Issue #240): each joins its single key, which comes first.
+	Assignees []string `json:"assignees,omitempty" jsonschema:"several assignees (each \"me\", a user gid or name): tasks of any of them; with assignee, it comes first. \"any\" cannot be with others. Neither assignee nor assignees: the default assignee"`
+	Tags      []string `json:"tags,omitempty" jsonschema:"several tags (names or gids): tasks with any of them, or all of them with tag_match \"all\"; with tag, it comes first"`
+	TagMatch  string   `json:"tag_match,omitempty" jsonschema:"with several tags: \"any\" (default: a task with one of them) or \"all\" (with all of them)"`
+	Fields    []string `json:"fields,omitempty" jsonschema:"several custom field filters (each as field): the values of one field are ORed (\"Priority=High\", \"Priority=Medium\": either), different fields ANDed; a field named by gid and by name counts as two fields; with field, it comes first"`
+	Limit     int      `json:"limit,omitempty" jsonschema:"maximum number of tasks (default 100, at most 500)"`
 	// recent updates (an inbox substitute)
 	// Redact names people by their role (#169).
 	Redact             bool `json:"redact,omitempty" jsonschema:"name the people in the result by their role (\"自分\" (me) for me; \"担当者\" (assignee), \"フォロワー\" (follower), \"書いた人\" (writer), \"作成者\" (creator), \"レビュアー\" (reviewer) for others) and drop their gids, for sharing the output; descriptions, comments' text (but for the writer's name at the start of a comment copied to this computer) and task names are kept as they are. list_tasks: not with group_by assignee (at either level)"`

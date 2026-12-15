@@ -114,7 +114,7 @@ func TestListTasksWhereBoundaries(t *testing.T) {
 		}
 		return strings.Join(out, ",")
 	}
-	any := readmodel.TaskFilter{AssigneeGID: "me"}
+	any := readmodel.TaskFilter{AssigneeGIDs: []string{"me"}}
 	// the zero value is the list's default: Asana's tasks only
 	if got := gids(app.Where{}, any); got != "a1,a2,a3" {
 		t.Errorf("zero where = %q, want Asana's", got)

@@ -419,6 +419,8 @@ const (
 	// ghwrite.go
 	pickGitHubField  // the value of a field of GitHub's items
 	pickGitHubFields // the field of GitHub's items to change ($)
+	// narrow.go (pickTag, pickFieldFilter too)
+	pickAssigneeFilter // narrow the list by assignee: toggles
 )
 
 type pickerItem struct {
@@ -427,6 +429,9 @@ type pickerItem struct {
 	// what is said after the choice
 	name    string
 	checked bool // pickTags: the task has this tag
+	// strong: a part of the label shown bold, but on the selected row (narrow.go: the way
+	// the tags match)
+	strong string
 	// header: a heading of the items below it; disabled: shown (with why, in hint) but not
 	// choosable. The cursor stops on neither.
 	header, disabled bool
@@ -511,17 +516,7 @@ func (m *Model) openTagPicker() tea.Cmd {
 	}
 }
 
-func (m *Model) showTagPicker(tags []readmodel.TagCount) {
-	l := m.lang
-	p := &picker{kind: pickTag, title: tTagFilterTitle.In(l), items: []pickerItem{{label: tTagFilterAll.In(l)}}}
-	for i, t := range tags {
-		p.items = append(p.items, pickerItem{label: "#" + t.Name, value: t.Name, hint: tTagOpen.F(l, t.Open)})
-		if t.Name == m.list.tagFilter {
-			p.cursor = i + 1
-		}
-	}
-	m.picker = p
-}
+// (showTagPicker: narrow.go)
 
 // openSectionPicker lets the user choose a section to move the selected task to.
 func (m *Model) openSectionPicker() {
@@ -618,6 +613,12 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 			return m, m.toggleFieldOption(p, item)
 		case pickBulkFieldMulti:
 			return m, m.toggleBulkOption(p, item)
+		case pickTag: // the narrowings (narrow.go)
+			return m, m.pickTagFilter(p, item)
+		case pickFieldFilter:
+			return m, m.pickFieldFilter(p, item)
+		case pickAssigneeFilter:
+			return m, m.pickAssigneeFilter(p, item)
 		}
 		if key == "space" {
 			return m, nil
@@ -668,8 +669,6 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 				value = item.value
 			}
 			return m, m.setField(p.task, p.field, value, false)
-		case pickFieldFilter:
-			return m, m.applyFieldFilter(item.value)
 		case pickRemoveField:
 			if item.value == "" {
 				return m, nil // やめる
@@ -705,10 +704,6 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 			var f int
 			fmt.Sscan(item.value, &f)
 			m.list.filter = filterMode(f)
-			return m, m.loadTasks()
-		case pickTag:
-			m.list.tagFilter = item.value
-			m.list.cursor, m.list.offset = 0, 0
 			return m, m.loadTasks()
 		case pickSection:
 			return m, m.moveTask(p.task, p.project, item.value, item.label)
@@ -771,6 +766,9 @@ func (m *Model) renderPicker(w, h int) string {
 			continue
 		}
 		line := it.label
+		if it.strong != "" && i != p.cursor { // (plain on the selected row: Issue #118)
+			line = strings.Replace(line, it.strong, m.st.headerScope.Render(it.strong), 1)
+		}
 		switch {
 		case it.hint != "" && i == p.cursor:
 			// plain on the selected row: a style of its own would end the selection's

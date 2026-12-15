@@ -134,6 +134,7 @@ func (m *Model) actions() []action {
 		{id: "search_asana", key: "g", group: groupView, label: tActSearchAsana.In(l), ctx: ctxAll, run: (*Model).searchAsana},
 		{id: "saved_search", key: "/", group: groupView, label: tActSavedSearch.In(l), ctx: ctxAll, run: (*Model).openSavedSearchPicker},
 		{id: "field_filter", key: "F", group: groupView, label: tActFieldFilter.In(l), ctx: ctxAll, run: (*Model).openFieldFilterPicker},
+		{id: "assignee_filter", key: "%", group: groupView, label: tActAssigneeFilter.In(l), ctx: ctxAll, run: (*Model).openAssigneeFilterPicker},
 		{id: "view", key: "v", shortcut: []string{"v"}, group: groupView, label: tActView.In(l), ctx: ctxList | ctxBoard | ctxCalendar, run: func(m *Model) tea.Cmd { return m.viewKey("v") }},
 		{id: "zoom", key: "z", shortcut: []string{"z"}, group: groupView, label: tActZoom.In(l), ctx: ctxTask, needTask: true, run: func(m *Model) tea.Cmd { return m.viewKey("z") }},
 		{id: "group_by", key: "|", shortcut: []string{"|"}, group: groupView, label: tActGroupBy.In(l), ctx: ctxList | ctxBoard, needProject: true, run: (*Model).openGroupByPicker},

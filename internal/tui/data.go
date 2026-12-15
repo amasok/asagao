@@ -16,8 +16,9 @@ import (
 //
 // found are the tasks Asana found for query (remotesearch.go): they are listed after the
 // cache's matches, when they pass the filter.
-func queryRows(ctx context.Context, l i18n.Lang, st *app.UseCases, sc scope, g groupings, query string, filter filterMode, tag string, field fieldFilter, now time.Time, found []string) ([]row, error) {
-	f := readmodel.TaskFilter{Query: query, Tag: tag, Field: field.field, FieldValue: field.value}
+func queryRows(ctx context.Context, l i18n.Lang, st *app.UseCases, sc scope, g groupings, query string, filter filterMode, n narrowing, now time.Time, found []string) ([]row, error) {
+	f := readmodel.TaskFilter{Query: query}
+	n.apply(&f) // (My Tasks: its assignee, me, set below)
 	today := now.Format(time.DateOnly)
 	f.Completed = boolPtr(false)
 	switch filter {
@@ -104,7 +105,7 @@ func queryRows(ctx context.Context, l i18n.Lang, st *app.UseCases, sc scope, g g
 		if err != nil {
 			return nil, err
 		}
-		f.AssigneeGID = me
+		f.AssigneeGIDs = []string{me}
 		tasks, err := st.Query().ListTasks(ctx, f)
 		if err != nil {
 			return nil, err

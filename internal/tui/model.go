@@ -489,7 +489,7 @@ func (m *Model) loadTasks() tea.Cmd {
 
 func (m *Model) loadList() tea.Cmd {
 	m.list.seq++
-	seq, sc, query, filter, tag, field, saved := m.list.seq, m.currentScope(), m.search.query, m.list.filter, m.list.tagFilter, m.list.fieldFilter, m.list.saved
+	seq, sc, query, filter, narrow, saved := m.list.seq, m.currentScope(), m.search.query, m.list.filter, m.narrowing(), m.list.saved
 	found := m.search.remote.foundFor(query)
 	st, now, scopeKey := m.deps.App, m.deps.Now(), m.scopeKey()
 	needCollapsed := scopeKey != m.list.collapsedScope
@@ -510,12 +510,12 @@ func (m *Model) loadList() tea.Cmd {
 		var err error
 		var g groupings
 		if saved != nil {
-			rows, err = savedRows(m.ctx, m.lang, st, *saved, query, filter, tag, field, now)
+			rows, err = savedRows(m.ctx, m.lang, st, *saved, query, filter, narrow, now)
 		} else {
 			if sc.kind == scopeProject && query == "" {
 				g = resolveGrouping(m.ctx, st, sc.project)
 			}
-			rows, err = queryRows(m.ctx, m.lang, st, sc, g, query, filter, tag, field, now, found)
+			rows, err = queryRows(m.ctx, m.lang, st, sc, g, query, filter, narrow, now, found)
 		}
 		if err == nil {
 			rows, err = withSubtasks(m.ctx, st, rows, expanded, subCompleted)

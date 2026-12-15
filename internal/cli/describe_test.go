@@ -41,13 +41,13 @@ func TestListFlagsSpec(t *testing.T) {
 		want store.FilterSpec
 	}{
 		{"defaults", nil, store.FilterSpec{DefaultAssignee: "me", DefaultCompleted: &open}},
-		{"explicit assignee", []string{"--assignee", "Partner"}, store.FilterSpec{Assignee: "Partner", DefaultAssignee: "me", DefaultCompleted: &open}},
-		{"empty assignee means everyone", []string{"--assignee="}, store.FilterSpec{Assignee: "any", DefaultAssignee: "me", DefaultCompleted: &open}},
+		{"explicit assignee", []string{"--assignee", "Partner"}, store.FilterSpec{Assignees: []string{"Partner"}, DefaultAssignee: "me", DefaultCompleted: &open}},
+		{"empty assignee means everyone", []string{"--assignee="}, store.FilterSpec{Assignees: []string{"any"}, DefaultAssignee: "me", DefaultCompleted: &open}},
 		{"--all wins over --completed", []string{"--completed", "--all"}, store.FilterSpec{Completion: "all", DefaultAssignee: "me", DefaultCompleted: &open}},
 		{"--completed", []string{"--completed"}, store.FilterSpec{Completion: "completed", DefaultAssignee: "me", DefaultCompleted: &open}},
 		{"the rest pass through", []string{"--project", "新居", "--section", "家具", "--tag", "急ぎ", "--due-before", "+7d",
 			"--due-after", "today", "--overdue", "--modified-within", "3", "--limit", "5"},
-			store.FilterSpec{DefaultAssignee: "me", DefaultCompleted: &open, Project: "新居", Section: "家具", Tag: "急ぎ",
+			store.FilterSpec{DefaultAssignee: "me", DefaultCompleted: &open, Project: "新居", Section: "家具", Tags: []string{"急ぎ"},
 				DueBefore: "+7d", DueAfter: "today", Overdue: true, ModifiedWithinDays: 3, Limit: 5}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

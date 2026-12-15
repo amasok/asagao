@@ -66,6 +66,20 @@ Available with `--read-only` too.
 | `get_approval` | What one approval holds (each change's before and after, the values read back after it was sent, the record of the approval, the result). Also with `--read-only` |
 | `sync` | Sends the changes not sent yet and fetches Asana's changes (with `--read-only` it only fetches; nothing is sent) |
 
+The filters of `list_tasks`, `search_tasks` and `run_saved_search` make an error of a typo or a contradiction that could only give "0 tasks": a tag or custom field name the cache does not have (listing the near names, as for `assignee` and `project`), `overdue` with `completion: "completed"`, a `due_after` later than `due_before`, and a negative `limit` or `modified_within_days`. `limit` is at most 500 (a larger one is taken as 500). `overdue` with `due_before` keeps tasks due by the earlier of the two.
+
+`list_tasks` and `search_tasks` also take lists of values. Given with the single argument, the single one comes first in one condition (`tag: "A", tags: ["B"]` is A or B). They read as the repeated `--tag` and so on of the [CLI](cli.md).
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `tags` | array of strings | Tag names or gids. By default "with any of them" |
+| `tag_match` | string | `"any"` (the default) or `"all"` (with all of them) |
+| `fields` | array of strings | `"name=value"` or `"name"`. Values of one field: any of them; different fields: all |
+| `assignees` | array of strings | `"me"`, gids, names: any of these people. The default assignee (`list_tasks`: you; everyone with `project`) applies only when there is neither `assignee` nor `assignees` |
+
+- At most 20 values of each kind (`fields`: all field and value pairs together), 100 before merging, and 1KB a value; more is an error before the cache is read. `"any"` cannot be given with other assignees.
+- When a value in a list is wrong, the error still names the single key (`tag:`, `field:`, `assignee:`).
+
 ### Write
 
 None of these is available with `--read-only`.
@@ -309,7 +323,7 @@ Only when GitHub Projects (v2) listed in the setting `[github] projects` are syn
 
 - **`where` of `list_tasks` and `search_tasks`**: `"github"` for Project items only, `"all"` for Asana, local and GitHub together (in that order). The defaults stay as they are (`"asana"` for `list_tasks`, `"all"` for `search_tasks`; with Projects set up, items show in `search_tasks`'s default too). `search_tasks` searches the cached items' titles and `<repo>#<number>` (even with `remote: true`, no search is sent to GitHub).
 - **`project`**: also takes a GitHub Project's `gh:` id, name, or `owner/number` (`where: "asana"` does not look in GitHub; if Asana has the same name, Asana's is chosen). `group_by` takes the name or id of a single-select or Iteration field (one level only; two are an error).
-- **Filters that apply**: completion, due date (only in Projects with a due-date field), `modified_within_days`, `assignee: "me"` (your login is among the assignees), and the search text. The default assignee (you) is not applied to items. With any other filter (`tag`, `section`, `field`, someone else's `assignee`), items are not listed, and `note` says "GitHub Project items are not listed: the tag filter cannot apply to them."
+- **Filters that apply**: completion, due date (only in Projects with a due-date field), `modified_within_days`, `assignee: "me"` (your login is among the assignees; with `assignees` of you and others, your items are listed too), and the search text. The default assignee (you) is not applied to items. With any other filter (`tag`, `section`, `field`, an `assignee` or `assignees` without you), items are not listed, and `note` says "GitHub Project items are not listed: the tag filter cannot apply to them."
 - **Due date**: the first of the Project's date fields named `期日`, `締め切り`, `Due`, `Due date` or `Deadline` (ignoring case and surrounding spaces) becomes `due_on`.
 - **The `github` key on a row** (not on Asana or local rows). Asana's `assignee`, `tags` and `memberships` are empty; the assignees and labels are only inside `github`.
 

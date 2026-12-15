@@ -108,7 +108,7 @@ Some marks mean different things depending on where they appear (`●` and other
 | What you see | Meaning |
 |---|---|
 | `⌂ Work notes` (left, blue) | The open local project or local activity |
-| `[open]`, `[Board]`, `#tag` and so on (left) | The current filter and view |
+| `[open]`, `[Board]`, `#tag` and so on (left) | The current filter and view (the labels of tags, custom fields and assignees are in [Filtering](#filtering)) |
 | `⌂ AI 2m` (AI, 2 min ago) | When AI last changed local data. Blue within 10 minutes, dim within 24 hours, not shown before that |
 | `↑ Unsent 3` (orange) | Changes not sent yet |
 | `⚠ conflicts 1` (red) | Changes that also changed in Asana, where you choose which to take |
@@ -232,8 +232,9 @@ The letters of the `space` menu are all taken, so send and copy use the symbol `
 
 | After space | Action | Direct key |
 |---|---|---|
-| `f` / `T` | Filter / filter by tag (choose from a list) | `f` / `T` |
-| `F` | Filter by a custom field's value | |
+| `f` / `T` | Filter / filter by tag (choose several from a list; [Filtering](#filtering)) | `f` / `T` |
+| `F` | Filter by a custom field's value (several can be chosen) | |
+| `%` | Filter by assignee (several can be chosen; not in My Tasks) | |
 | `/` | Open a saved search ([Saved searches](features.md#saved-searches); move in the sidebar or choose "(clear)" to go back) | |
 | `g` | Search Asana too (after entering words with `/`; [Finding tasks the cache lacks](sync.md#finding-tasks-the-cache-lacks)) | |
 | `v` / `z` | Switch the view (list → board → timeline → calendar) / detail full screen | `v` / `z` |
@@ -293,6 +294,40 @@ My Tasks is shown by due date, and projects by section.
 
 > [!NOTE]
 > Collapsed sections, the width of the detail pane, and whether the project list is shown are remembered.
+
+### Filtering
+
+You can filter the list by tag (`T`), custom field (`space F`) and assignee (`space %`; it has no direct key). Each lets you choose several from a list.
+
+```
+┌ Filter by tag (2, any) ────────────────────────┐
+│   Clear this filter                            │
+│   Match: any ⇄ all           (enter to switch) │
+│ > [✓] #urgent                          12 open │
+│   [✓] #waiting                          4 open │
+│   [ ] #design                           7 open │
+│ enter/space toggle   esc cancel                │
+└────────────────────────────────────────────────┘
+```
+
+- `enter` / `space` toggles an item. The chooser stays open and the list behind it is read again at once. `esc` closes it (what you chose stays).
+- "Clear this filter" at the top removes all the conditions of that kind (tags, custom fields or assignees).
+- What you chose is gathered at the top (so it is easy to take off). The title shows how many are chosen ("Filter by tag (2, any)", "Filter by a custom field (3)", "Filter by assignee (2)").
+- The tag chooser has a "Match: any ⇄ all" row; `enter` switches it (the current one is bold). With one tag, the title never says "all".
+- The assignee chooser has "me" first, then the others by name. In My Tasks it does not open and says "My Tasks cannot be filtered by assignee" (also while searching). The condition is kept and works again when you go back to a project or another list. While in My Tasks, the assignee label is not shown in the header.
+
+The rule is: **within one kind, any (OR); between kinds, all (AND)** (only tags can be switched to "all"). Each custom field is a kind of its own (priority is high or medium, and status is in progress).
+
+The header shows one label per kind. Inside a label, `|` means any and `&` means all.
+
+```
+  [open]  #urgent|#waiting  Priority=High|Medium  Status=In progress  @me|@Tanaka
+```
+
+With tags set to "all" it is `#urgent&#waiting`. A label wider than a third of the width is cut to its first value and how many more (`#urgent|…(+3)`).
+
+- While a [saved search](features.md#saved-searches) is shown, a kind you choose in the TUI replaces all of the search's conditions of that kind (choosing one tag replaces the search's tags and its match). The search's other kinds stay. Choosing a saved search clears all the conditions chosen in the TUI.
+- When the filters leave the list empty, it says why ("Narrowed by an assignee" and so on). Tasks of [GitHub Projects](#github-projects) and [local projects](#local-projects) have no assignee or tag, so such a condition shows nothing there, and the empty list says so.
 
 ### Bulk actions
 

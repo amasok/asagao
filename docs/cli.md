@@ -41,11 +41,21 @@ asagao task list --due-before +7d          # 7 日以内に期限
 asagao task list --overdue                 # 期限切れ
 asagao task list --project 新居 --section 家具 --assignee any
 asagao task list --tag 日用品 --all        # 完了済みも含む
+asagao task list --tag 急ぎ --tag 確認待ち                   # どちらかが付いている
+asagao task list --tag 急ぎ --tag 確認待ち --tag-match all   # 両方付いている
+asagao task list --field 優先度=高 --field 優先度=中 --field ステータス=進行中   # (高か中) かつ進行中
+asagao task list --assignee me --assignee 田中               # 自分か田中さん
 asagao search 転居 届 --json               # 複数語は AND
 asagao search 請求書 --remote --all        # Asana でも探す
 asagao task list --project 新居 --group-by 作業ステータス --json   # 選択肢ごとに分けて返す
 asagao task list --project 新居 --group-by assignee,作業ステータス  # 担当者ごと、その中を選択肢ごとに分ける
 ```
+
+キャッシュにないタグ・カスタムフィールドの名前（近い名前を並べる）、`--overdue` と `--completed`、`--due-before` より後の `--due-after`、負の `--limit`・`--modified-within` は、0 件を返さずにエラーになります。`--overdue` に `--due-before` を添えると、早いほうの日までに絞ります。
+
+`--tag`・`--field`・`--assignee` は繰り返して書けます（カンマでは分けません）。同じ種類（カスタムフィールドは同じ項目）の値は「どれか」（OR）、違う種類は「すべて」（AND）で絞ります。タグだけは `--tag-match all` で「すべて付いている」にできます（既定は `any`）。
+- 同じ値は 1 つにまとめ、空の値は捨てます（`--assignee ""` だけなら今までどおり全員）。`any`（全員）はほかの担当者と一緒に書けません。値は種類ごとに 20 個まで（カスタムフィールドは項目と値の組の合計）、まとめる前は 100 個まで、1 つの値は 1KB までです。
+- 同じ項目を gid と名前で混ぜて書くと、別の項目として AND になります。値の 1 つが誤っていても、エラーは単数のフラグの名前（`--tag: …`）で出ます。
 
 `task list --group-by <基準>` は、プロジェクト（`--project` か `.asana.json`）のタスクを分けて出します。基準は `section`・`assignee`、またはプロジェクトの単一選択のカスタムフィールド（名前か gid。大文字小文字は問わない）。分け方は TUI の `|` と同じで、フィールドなら選択肢の順（色付き）、値のないものは末尾の「未設定」（担当者なら「未割り当て」）に入ります。読み取り専用のフィールドや単一選択でないフィールドは使えず、選べる基準をエラーに書きます。`--json` ではグループの配列（`name`・`color`・`value`・`count`・`tasks`）を返します。TUI で選んだ分け方は使いません。
 
@@ -241,8 +251,8 @@ amasok/asagao#131 決済の API にタイムアウトを付ける  [オープン
 | `project list` | 手元のプロジェクトのあとに、`◇ owner/番号 名前` で Project を出す（`--json` は `github` のキー） |
 | `project show <Project>` | Project の owner・番号・URL・フィールド・Item の数（Asana には問い合わせない） |
 
-- Item に効く絞り込みは、完了・期日（Project に `期日`・`締め切り`・`Due`・`Due date`・`Deadline` という名前の日付のフィールドがあるときだけ）・`--modified-within`・`--assignee me`・検索の文字だけです。担当者の既定（自分）は Item にかけません。
-- ほかの絞り込み（`--tag`・`--section`・`--field`・ほかの人の `--assignee`）を付けると Item を出さず、標準エラーに「注意: GitHub の Item には --tag の絞り込みが効かないので出していません」と出します（`--json` のときも標準エラーに出し、標準出力の形は変えません）。
+- Item に効く絞り込みは、完了・期日（Project に `期日`・`締め切り`・`Due`・`Due date`・`Deadline` という名前の日付のフィールドがあるときだけ）・`--modified-within`・`--assignee me`（`--assignee me --assignee 田中` のように自分とほかの人を書いたときも、自分の Item を出す）・検索の文字だけです。担当者の既定（自分）は Item にかけません。
+- ほかの絞り込み（`--tag`・`--section`・`--field`・自分を含まない `--assignee`）を付けると Item を出さず、標準エラーに「注意: GitHub の Item には --tag の絞り込みが効かないので出していません」と出します（`--json` のときも標準エラーに出し、標準出力の形は変えません）。
 - テキストの表では「どこ」に `◇ owner/番号` を出します。Item だけのときは、状態の列に Status のフィールドの値（無ければ `オープン`・`クローズ`・`マージ済み`）を出します。外の人の Issue・PR は、名前のあとに `外` を付けます。
 
 ```

@@ -179,7 +179,6 @@ var (
 	tFieldNotSent     = i18n.New("（Asana には送りません）", " (not sent to Asana)")
 	tFieldNoFilter    = i18n.New("絞り込みに使える選択式のカスタムフィールドがありません", "No custom field with options to filter by")
 	tFieldFilterTitle = i18n.New("カスタムフィールドで絞り込む", "Filter by a custom field")
-	tFieldFilterAll   = i18n.New("（すべてのタスク）", "(all tasks)")
 	tFieldFilterOpen  = i18n.New("未完了 %d", "%d open")
 	tFieldLoadError   = i18n.New("カスタムフィールドを読み込めませんでした: %s", "Could not read the custom fields: %s")
 )

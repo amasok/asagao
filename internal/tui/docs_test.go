@@ -51,7 +51,7 @@ func TestSpaceMenuCheckCatches(t *testing.T) {
 		"heading in Japanese": strings.Replace(doc, "\n#### View\n", "\n#### 表示\n", 1),
 		"key dropped":         strings.Replace(doc, "| `r` / `!` |", "| `r` |", 1),
 		"key moved":           strings.Replace(strings.Replace(doc, "| `r` / `!` |", "| `!` |", 1), "| `F` |", "| `F` / `r` |", 1),
-		"key made up":         strings.Replace(doc, "| `F` |", "| `F` / `%` |", 1),
+		"key made up":         strings.Replace(doc, "| `F` |", "| `F` / `'` |", 1),
 		"caret in Japanese":   strings.Replace(doc, "| `^ (caret)` |", "| `^ (上向き)` |", 1),
 		"section missing":     strings.Replace(doc, "### The space menu", "### The menu", 1),
 	} {

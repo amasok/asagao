@@ -44,7 +44,7 @@ func TestQueryMatchesStoreForEveryMethod(t *testing.T) {
 			case at == reflect.TypeOf(time.Time{}):
 				in = append(in, reflect.ValueOf(timeArg))
 			case at == reflect.TypeOf(readmodel.FilterSpec{}):
-				in = append(in, reflect.ValueOf(readmodel.FilterSpec{Assignee: s, Project: s, Completion: "open"}))
+				in = append(in, reflect.ValueOf(readmodel.FilterSpec{Assignees: []string{s}, Project: s, Completion: "open"}))
 			default:
 				in = append(in, reflect.Zero(at))
 			}

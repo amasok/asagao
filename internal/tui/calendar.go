@@ -52,7 +52,8 @@ func (m *Model) loadCalendar() tea.Cmd {
 	}
 	month := monthStart(m.cal.day)
 	start, end := calendarRange(month)
-	f := readmodel.TaskFilter{DueAfter: start.Format(time.DateOnly), DueBefore: end.Format(time.DateOnly), Tag: m.list.tagFilter, Field: m.list.fieldFilter.field, FieldValue: m.list.fieldFilter.value}
+	f := readmodel.TaskFilter{DueAfter: start.Format(time.DateOnly), DueBefore: end.Format(time.DateOnly)}
+	m.narrowing().apply(&f) // (outside a project: my tasks, set below)
 	switch m.list.filter {
 	case filterCompleted:
 		f.Completed = boolPtr(true)
@@ -69,7 +70,7 @@ func (m *Model) loadCalendar() tea.Cmd {
 			if err != nil {
 				return calendarLoadedMsg{err: err}
 			}
-			f.AssigneeGID = me
+			f.AssigneeGIDs = []string{me}
 		}
 		tasks, err := st.Query().ListTasksWhere(m.ctx, app.TaskList{Filter: f}) // (a local project: the desk's)
 		byDay := map[string][]readmodel.TaskSummary{}
