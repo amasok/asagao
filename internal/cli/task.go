@@ -154,6 +154,7 @@ func (a *app) taskListCmd() *cobra.Command {
   asagao task list --project Home --json
   asagao task list --project Home --type milestone --include-subtasks
   asagao task list --project Home --group-by Status
+  asagao task list --project Home --group-by assignee,Status
   asagao task list --where local --json
   asagao task list --where github --project amasok/1 --group-by Status`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -229,7 +230,7 @@ func (a *app) taskListCmd() *cobra.Command {
 				printTaskTree(cmd.OutOrStdout(), a.lang, res.Tasks)
 				return nil
 			}
-			var grouping usecase.Grouping
+			var grouping usecase.Groupings
 			if groupBy != "" {
 				if tf.ProjectGID == "" {
 					return i18n.Errorf(tGroupByProject)
@@ -237,10 +238,10 @@ func (a *app) taskListCmd() *cobra.Command {
 				if !usecase.Can(tf.ProjectGID, capability.OpGroupBy) {
 					return i18n.Errorf(tGroupByPlace)
 				}
-				if grouping, err = st.App.Query().GroupBy(ctx, tf.ProjectGID, groupBy); err != nil {
+				if grouping, err = st.App.Query().Groupings(ctx, tf.ProjectGID, groupBy); err != nil {
 					return fmt.Errorf("--group-by: %w", err)
 				}
-				if rd != nil && grouping.Kind == usecase.GroupByAssignee {
+				if rd != nil && grouping.Has(usecase.GroupByAssignee) { // either level
 					return i18n.Errorf(tRedactGroupBy)
 				}
 			}
@@ -269,8 +270,8 @@ func (a *app) taskListCmd() *cobra.Command {
 					return err
 				}
 				if a.json || output != "" {
-					for i := range groups {
-						rd.Tasks(groups[i].Tasks)
+					for _, g := range groups { // the second level's tasks too (#241)
+						g.EachTasks(rd.Tasks)
 					}
 					return a.writeJSON(cmd, output, groups, len(tasks))
 				}
@@ -290,7 +291,7 @@ func (a *app) taskListCmd() *cobra.Command {
 	}
 	f.register(cmd, "me")
 	cmd.Flags().StringVar(&whereArg, "where", usecase.ListWhere.String(), whereHelp)
-	cmd.Flags().StringVar(&groupBy, "group-by", "", `Group the project's tasks: "section", "assignee", or a single-select custom field (name or gid; with --project). In a GitHub Project, a single-select or Iteration field`)
+	cmd.Flags().StringVar(&groupBy, "group-by", "", `Group the project's tasks: "section", "assignee", or a single-select custom field (name or gid; with --project); two joined by "," group in two levels (assignee,Status). In a GitHub Project, a single-select or Iteration field (one level only)`)
 	cmd.Flags().BoolVar(&offline, "offline", false, "Do not ask Asana (not even for a project whose tasks have not been fetched yet)")
 	cmd.Flags().StringVar(&typeArg, "type", "", "Narrow by type: milestone, approval or task (an ordinary task)")
 	cmd.Flags().BoolVar(&subtasks, "include-subtasks", false, "List each task's subtasks (all the way down) right after it (Asana tasks only)")
@@ -682,7 +683,8 @@ func treeDepths(tasks []readmodel.TaskSummary) []int {
 }
 
 // printGroupedTasks prints task list --group-by: a heading per group (its name and count)
-// over its tasks, and the count of all of them.
+// over its tasks, and the count of all of them. With two levels (#241, design 5.2), a group
+// of the second is a heading indented by 2 over its tasks indented by 4.
 func printGroupedTasks(w io.Writer, l i18n.Lang, groups []usecase.GroupedTasks, total int) {
 	if total == 0 && len(groups) == 0 {
 		fmt.Fprintln(w, tNoTasks.In(l))
@@ -693,6 +695,16 @@ func printGroupedTasks(w io.Writer, l i18n.Lang, groups []usecase.GroupedTasks, 
 			fmt.Fprintln(w)
 		}
 		fmt.Fprintf(w, "■ %s (%d)\n", g.Name, g.Count)
+		if g.Groups != nil {
+			if len(g.Groups) == 0 {
+				fmt.Fprintln(w, "  "+tGroupEmpty.In(l))
+			}
+			for _, c := range g.Groups {
+				fmt.Fprintf(w, "  ■ %s (%d)\n", c.Name, c.Count)
+				printTableIndented(w, "    ", taskRows(l, c.Tasks))
+			}
+			continue
+		}
 		if len(g.Tasks) == 0 {
 			fmt.Fprintln(w, "  "+tGroupEmpty.In(l))
 			continue
@@ -896,7 +908,10 @@ func printTaskDetail(w io.Writer, l i18n.Lang, d *readmodel.TaskDetail) {
 
 // printTable aligns columns by display width (full-width characters count as 2),
 // which text/tabwriter does not do.
-func printTable(w io.Writer, rows [][]string) {
+func printTable(w io.Writer, rows [][]string) { printTableIndented(w, "", rows) }
+
+// printTableIndented is printTable with each line after prefix.
+func printTableIndented(w io.Writer, prefix string, rows [][]string) {
 	var widths []int
 	for _, r := range rows {
 		for i, c := range r {
@@ -908,6 +923,7 @@ func printTable(w io.Writer, rows [][]string) {
 	}
 	for _, r := range rows {
 		var b strings.Builder
+		b.WriteString(prefix)
 		for i, c := range r {
 			if i == len(r)-1 {
 				b.WriteString(c)

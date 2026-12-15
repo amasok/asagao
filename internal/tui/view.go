@@ -36,7 +36,7 @@ func (m *Model) render() string {
 	}
 	header := m.renderHeader()
 	footer := m.renderFooter()
-	bodyH := max(3, m.height-1-lipgloss.Height(footer)) // the footer is one line, but for the append prompt
+	bodyH := m.bodyHeightWith(footer)
 	var body string
 	switch {
 	case m.showing(overlayHelp):
@@ -104,6 +104,18 @@ func (m *Model) paneWidths() (int, int, int) {
 	return side, rest - detail, detail
 }
 
+// bodyHeight is the height of the body between the header and the footer, as render
+// draws it: the paging keys take their page from it (Issue #244).
+func (m *Model) bodyHeight() int { return m.bodyHeightWith(m.renderFooter()) }
+
+// bodyHeightWith is bodyHeight with the footer already drawn.
+func (m *Model) bodyHeightWith(footer string) int {
+	return max(3, m.height-1-lipgloss.Height(footer)) // the footer is one line, but for the append prompt
+}
+
+// sidebarRows is the number of lines inside the sidebar's pane (less its border and title).
+func (m *Model) sidebarRows() int { return max(1, m.bodyHeight()-3) }
+
 func (m *Model) listHeight() int {
 	h := m.height - 2 - 3 // header, footer, borders, title
 	if m.timelineActive() && !m.zoom {
@@ -135,6 +147,11 @@ func (m *Model) ensureListVisible() {
 		m.list.offset = m.list.cursor - h + 1
 	}
 	m.list.offset = clamp(m.list.offset, 0, max(0, len(m.list.rows)-h))
+	// The header of the first of two axes pinned on the top line (stickyParent) takes a
+	// row: keep the cursor above the bottom.
+	for h > 1 && m.list.offset < m.list.cursor && m.stickyParent(m.list.offset) >= 0 && m.list.cursor >= m.list.offset+h-1 {
+		m.list.offset++
+	}
 }
 
 func (m *Model) renderBody(h int) string {
@@ -272,8 +289,14 @@ func (m *Model) renderHeader() string {
 	if m.boardActive() {
 		left += "  " + m.st.headerFilter.Render(tHeadBoard.In(l))
 	}
-	if g := m.list.grouping; g.Kind != groupSection && sc.kind == scopeProject && m.search.query == "" && !m.calendarActive() {
-		left += "  " + m.st.headerFilter.Render(tHeadGroup.F(l, g.Label(l)))
+	// two axes even when the first is sections ("セクション › 担当者"); the board, the first
+	// only (design 3.4, 4 章)
+	if gs := m.list.grouping; (gs.Nested() || gs.First().Kind != groupSection) && sc.kind == scopeProject && m.search.query == "" && !m.calendarActive() {
+		label := gs.Label(l)
+		if gs.Nested() && m.boardActive() {
+			label = gs.First().Label(l) + tHeadBoardFirstOnly.In(l)
+		}
+		left += "  " + m.st.headerFilter.Render(tHeadGroup.F(l, label))
 	}
 	if m.timelineActive() {
 		left += "  " + m.st.headerFilter.Render(tHeadTimeline.In(l))
@@ -737,8 +760,14 @@ func (m *Model) listLines(w, h int) []string {
 		return m.emptyListLines()
 	}
 	today := m.deps.Now().Format(time.DateOnly)
+	lines, full := make([]string, 0, h), h
+	// above the top row, the header of the first axis it is under when that is off the top
+	// (design 3.1)
+	if p := m.stickyParent(m.list.offset); p >= 0 && h > 1 {
+		lines = append(lines, withDot(m.st.sectionHeader, ansi.Truncate(headerText(m.list.rows[p]), w, "…"), m.list.rows[p].color))
+		h--
+	}
 	end := min(len(m.list.rows), m.list.offset+h)
-	lines := make([]string, 0, end-m.list.offset)
 	timeW, whoW, verbW := m.deskActivityCols(m.list.rows[m.list.offset:end])
 	for i := m.list.offset; i < end; i++ {
 		r := m.list.rows[i]
@@ -767,15 +796,17 @@ func (m *Model) listLines(w, h int) []string {
 			}
 			continue
 		}
+		indent := r.indent() // under a header of the second of two axes
+		tw := max(1, w-len(indent))
 		if mark, ok := m.markGutter(r.task); ok {
-			lines = append(lines, mark+m.taskLine(r.task, r.depth, w-2, today, i == m.list.cursor))
+			lines = append(lines, indent+mark+m.taskLine(r.task, r.depth, tw-2, today, i == m.list.cursor))
 			continue
 		}
-		lines = append(lines, m.taskLine(r.task, r.depth, w, today, i == m.list.cursor))
+		lines = append(lines, indent+m.taskLine(r.task, r.depth, tw, today, i == m.list.cursor))
 	}
 	if m.listOnlyHeaders() { // a project's sections without a task: why, under them (#230)
 		lines = append(append(lines, ""), m.emptyListLines()...)
-		lines = lines[:min(len(lines), max(h, 0))]
+		lines = lines[:min(len(lines), max(full, 0))]
 	}
 	return lines
 }

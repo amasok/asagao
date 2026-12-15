@@ -229,9 +229,18 @@ func (m *Model) markSelected() {
 func groupHeader(r row) bool { return r.isHeader() && !r.note }
 
 // groupRows are the rows [start, end) of the group row i is in, or whose header it is.
+// With two axes (#241, design 3.4) a task's group is its group of the second; the header
+// of a group of the first has all the rows up to the next group of the first.
 func groupRows(rows []row, i int) (start, end int) {
 	if i < 0 || i >= len(rows) {
 		return 0, 0
+	}
+	if rows[i].parent {
+		start, end = i+1, i+1
+		for end < len(rows) && !rows[end].parent && !(groupHeader(rows[end]) && rows[end].level == 0) {
+			end++
+		}
+		return start, end
 	}
 	start = i
 	if groupHeader(rows[i]) {

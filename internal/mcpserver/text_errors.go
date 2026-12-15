@@ -26,7 +26,7 @@ var (
 	tErrSubtasksNotAsana   = i18n.New("include_subtasks で挙げるのは Asana のタスクだけです。手元だけや GitHub のプロジェクトのものは挙げません", "include_subtasks lists Asana's tasks only, not a local-only or GitHub project's")
 	tErrGroupByProject     = i18n.New("group_by には project が要ります", "group_by requires project")
 	tErrGroupByAsana       = i18n.New("group_by は Asana のプロジェクトにだけ使えます。%s は手元だけのものです", "group_by works on Asana projects only; %s is local-only")
-	tErrRedactGroupBy      = i18n.New("redact は group_by assignee と一緒には使えません: まとまりに人の名前が付くためです", "redact cannot be used with group_by assignee: the groups would be named by people")
+	tErrRedactGroupBy      = i18n.New("redact は group_by assignee と一緒には使えません (2 段のどちらでも): まとまりに人の名前が付くためです", "redact cannot be used with group_by assignee (at either level): the groups would be named by people")
 	tErrTaskNothing        = i18n.New("変えるものがありません: 変える項目を 1 つ以上渡してください", "nothing to update: pass at least one field to change")
 	tErrMyTasksProject     = i18n.New("my_tasks と project は一緒には使えません", "my_tasks and project cannot be used together")
 	tErrMyTasksInsert      = i18n.New("insert_before・insert_after は my_tasks と一緒には使えません", "insert_before / insert_after cannot be used with my_tasks")

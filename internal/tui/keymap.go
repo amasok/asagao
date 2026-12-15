@@ -63,7 +63,10 @@ type action struct {
 	plan        string              // a feature the workspace's plan may lack (plan.*): hidden without it
 	bulk        bool                // also acts on the marked tasks (bulk.go), so usable with them and no selection
 	ready       func(m *Model) bool // offered only when it returns true (nil: always)
-	run         func(m *Model) tea.Cmd
+	// noTask: needTask's action also offered with no task nor marks when it returns true
+	// (its run says in the status line why it does nothing there)
+	noTask func(m *Model) bool
+	run    func(m *Model) tea.Cmd
 }
 
 // The menu's groups: ids, whose names are groupTitle's.
@@ -101,7 +104,7 @@ func (m *Model) actions() []action {
 		{id: "assignee", key: "u", shortcut: []string{"@"}, group: groupTask, label: tActAssignee.In(l), ctx: ctxTask, needTask: true, bulk: true, run: orMarked(withField(capability.FieldAssignee, (*Model).bulkAssignee), (*Model).openAssigneePicker)},
 		{id: "tags", key: "t", group: groupTask, label: tActTags.In(l), ctx: ctxTask, needTask: true, run: (*Model).openTagEditor},
 		{id: "manage_tags", key: "y", group: groupTask, label: tActManageTags.In(l), ctx: ctxAll, plan: plan.Tags, run: (*Model).openTagManager},
-		{id: "move", key: "m", shortcut: []string{"m"}, group: groupTask, label: m.moveLabel(), ctx: ctxTask, needTask: true, bulk: true, run: (*Model).moveOrRegroup},
+		{id: "move", key: "m", shortcut: []string{"m"}, group: groupTask, label: m.moveLabel(), ctx: ctxTask, needTask: true, bulk: true, noTask: (*Model).nestedList, run: (*Model).moveOrRegroup},
 		{id: "edit_fields", key: "$", group: groupTask, label: tActEditFields.In(l), ctx: ctxTask, needTask: true, bulk: true, run: orMarked(withField(capability.FieldCustomFields, (*Model).bulkEditFields), (*Model).editFields)},
 		{id: "append_field", shortcut: []string{"+"}, group: groupTask, label: tActAppendField.In(l), ctx: ctxDetail, needTask: true, run: (*Model).startAppendField},
 		{id: "comment", key: "c", shortcut: []string{"c"}, group: groupTask, label: tActComment.In(l), ctx: ctxTask, needTask: true, run: func(m *Model) tea.Cmd { return m.writeKey("c") }},
@@ -236,7 +239,7 @@ func (m *Model) available() []action {
 		if activity && !deskActivityAction(a) && !m.anchorListAction(a) {
 			continue
 		}
-		if a.ctx&ctx == 0 || (a.needTask && !hasTask && !(a.bulk && hasMarked)) || (a.needProject && m.currentProject() == "") ||
+		if a.ctx&ctx == 0 || (a.needTask && !hasTask && !(a.bulk && hasMarked) && !(a.noTask != nil && a.noTask(m))) || (a.needProject && m.currentProject() == "") ||
 			(a.needInbox && m.currentScope().kind != scopeInbox) || (a.plan != "" && !m.planOK(a.plan)) ||
 			(a.ready != nil && !a.ready(m)) || m.deskHides(a, hasMarked) || m.githubHides(a, hasMarked) {
 			continue
@@ -515,8 +518,8 @@ var helpClose = []string{"esc", "q", "?"}
 
 // menuNext and menuPrev turn the menu's pages; none of them is a menu key.
 var (
-	menuNext = []string{"tab", "j", "down", "pgdown", "ctrl+d"}
-	menuPrev = []string{"shift+tab", "k", "up", "pgup", "ctrl+u"}
+	menuNext = []string{"tab", "j", "down", "pgdown", "ctrl+d", "ctrl+f"}
+	menuPrev = []string{"shift+tab", "k", "up", "pgup", "ctrl+u", "ctrl+b"}
 )
 
 // menuGap is the space between the menu's columns; menuMinWidth the narrowest column;
@@ -574,26 +577,31 @@ func layoutColumns(cols [][]string, w int) []string {
 // navHelp describes movement keys for the current context.
 func (m *Model) navHelp() [][2]string {
 	l := m.lang
+	// ctrl+ is written on both keys: "ctrl+f / b" reads as b alone (the sidebar's key)
+	page := [2]string{"ctrl+f / ctrl+b", tNavPage.In(l)}
+	half := [2]string{"ctrl+d / ctrl+u", tNavHalfPage.In(l)}
+	group := [2]string{"( / )", tNavGroup.In(l)}
 	switch m.keyContext() {
 	case ctxDetail:
-		return [][2]string{{"j / k", tNavDetailMove.In(l)}, {"enter", tNavDetailEnter.In(l)},
-			{"ctrl+d / u", tNavScroll.In(l)}, {"backspace", tNavBackParent.In(l)}, {"esc / q", tNavCloseDetail.In(l)}}
+		return [][2]string{{"j / k", tNavDetailMove.In(l)}, {"enter", tNavDetailEnter.In(l)}, page,
+			{"ctrl+d / ctrl+u", tNavScroll.In(l)}, {"backspace", tNavBackParent.In(l)}, {"esc / q", tNavCloseDetail.In(l)}}
 	case ctxBoard:
-		return [][2]string{{"h / l", tNavColumn.In(l)}, {"j / k", tNavCard.In(l)}, {"H / L", tNavCardMove.In(l)}, {"enter", tNavOpenDetail.In(l)}}
+		return [][2]string{{"h / l", tNavColumn.In(l)}, {"0 / $", tNavEndColumn.In(l)}, {"j / k", tNavCard.In(l)}, page, half,
+			{"H / L", tNavCardMove.In(l)}, {"enter", tNavOpenDetail.In(l)}}
 	case ctxSidebar:
-		return [][2]string{{"j / k", tNavChooseProject.In(l)}, {"enter / l", tNavToList.In(l)}}
+		return [][2]string{{"j / k", tNavChooseProject.In(l)}, page, half, {"enter / l", tNavToList.In(l)}}
 	case ctxCalendar:
 		return [][2]string{{"h / l", tNavDay.In(l)}, {"j / k", tNavWeek.In(l)}, {"n / p", tNavMonth.In(l)}, {".", tNavToday.In(l)},
 			{"enter", tNavDayTasks.In(l)}, {"a", tNavDayAdd.In(l)}}
 	}
 	if m.timelineActive() {
 		// 前 / 後 / 待 are the timeline's marks as it draws them (timeline.go)
-		return [][2]string{{"j / k", tNavTask.In(l)}, {"l / →", tNavTimelineOpen.In(l)}, {"h / ←", tNavClose.In(l)},
+		return [][2]string{{"j / k", tNavTask.In(l)}, page, half, group, {"l / →", tNavTimelineOpen.In(l)}, {"h / ←", tNavClose.In(l)},
 			{"[ / ]", tNavWeekShift.In(l)}, {"{ / }", tNavDayWidth.In(l)}, {".", tNavBackToday.In(l)}, {"enter", tNavOpenDetail.In(l)},
 			{tTlBothMarks.In(l), tNavDepBefore.In(l)}, {tTlWaiting.In(l), tNavDepWaiting.In(l)}}
 	}
 	return [][2]string{{"j / k", tNavTask.In(l)}, {"l / →", tNavOpenSubtasks.In(l)}, {"h / ←", tNavClose.In(l)},
-		{"enter", tNavOpenDetail.In(l)}, {"g / G", tNavFirstLast.In(l)}, {"tab", tNavSwitchPane.In(l)}}
+		{"enter", tNavOpenDetail.In(l)}, {"g / G", tNavFirstLast.In(l)}, page, half, group, {"tab", tNavSwitchPane.In(l)}}
 }
 
 // keyClearSearch takes the search (/) off the list (back, model.go), after the marks if

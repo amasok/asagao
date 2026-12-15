@@ -80,6 +80,23 @@ func (h *harness) chooseGroup(label string) {
 		h.t.Fatalf("| should open the grouping chooser, status %q", h.m.status)
 	}
 	h.pickLabel(label)
+	if h.m.picker != nil && h.m.picker.kind == pickGroupBy2 { // one axis: 分けない
+		h.pickLabel("分けない")
+	}
+}
+
+// chooseGroups opens the grouping chooser (|) and picks first, then second (#241).
+func (h *harness) chooseGroups(first, second string) {
+	h.t.Helper()
+	h.key("|")
+	if h.m.picker == nil || h.m.picker.kind != pickGroupBy {
+		h.t.Fatalf("| should open the grouping chooser, status %q", h.m.status)
+	}
+	h.pickLabel(first)
+	if h.m.picker == nil || h.m.picker.kind != pickGroupBy2 {
+		h.t.Fatalf("the first step should open the second, status %q", h.m.status)
+	}
+	h.pickLabel(second)
 }
 
 func (h *harness) fieldValue(task, field string) any {
@@ -229,7 +246,7 @@ func TestGroupByRefusesAndFallsBack(t *testing.T) {
 	st := groupingStore(t)
 	h := projectHarness(t, st, nil)
 	h.chooseGroup("承認")
-	if !strings.Contains(h.m.status, "読み取り専用") || h.m.list.grouping.Kind != groupSection {
+	if !strings.Contains(h.m.status, "読み取り専用") || h.m.list.grouping.First().Kind != groupSection {
 		t.Fatalf("status %q, grouping %+v", h.m.status, h.m.list.grouping)
 	}
 	if raw, _ := st.GroupBy(context.Background(), "p1"); raw != "" {
@@ -248,7 +265,7 @@ func TestGroupByRefusesAndFallsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.run(h.m.loadTasks())
-	if h.m.list.grouping.Kind != groupSection || !slices.Equal(h.headers(), []string{"家具", "手続き"}) {
+	if h.m.list.grouping.First().Kind != groupSection || !slices.Equal(h.headers(), []string{"家具", "手続き"}) {
 		t.Fatalf("a field no longer on the project should fall back to sections: %v", h.headers())
 	}
 }
