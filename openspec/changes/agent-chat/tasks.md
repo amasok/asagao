@@ -1,0 +1,48 @@
+# タスク
+
+設計のレビューと、利用者の確認の後に実装する。段ごとに PR を分ける (design.md 6 章)。どの段も、変えたパッケージの `go test -race` と `go build ./... && go vet ./...` が通る単位にする。文書は各段で、その段の入り口の分を直す (英語版も)。
+
+## 1. 範囲 (木・プロジェクト) の材料
+
+- [ ] 1.1 app: `internal/app/ask.go` の `AskInput` に `Scope` (`task`・`tree`・`project`) と `Project`、`AskText` の戻り値を `AskResult` (`Text`・`Material.GIDs`) にする。`task` の文章は今と同じ
+- [ ] 1.2 app: 新しい `internal/app/ask_tree.go` (キャッシュの `SubtaskTree` と手元のサブタスクを合わせた木、500 件、説明の頭 300 文字、削る順 design.md 3 章)
+- [ ] 1.3 app: 新しい `internal/app/ask_project.go` (セクションの順、直下のタスクと置いた手元のタスク、完了は最近 14 日、1,000 件、説明の頭 200 文字、削る順)。手元のプロジェクトも
+- [ ] 1.4 app: `internal/app/text_ask.go` に範囲・木・プロジェクトの文言 (日英)
+- [ ] 1.5 CLI: `internal/cli/ask.go` の `task ask` に `--tree`、新しく `project ask <プロジェクト> [質問]` (`--prompt-only` も)
+- [ ] 1.6 MCP: `internal/mcpserver/agent.go` の `ask_task` に `scope` (`task`・`tree`)、新しいプロンプト `ask_project` (`project`・`question`)
+- [ ] 1.7 文書: docs/agents.md の質問の節、docs/cli.md、docs/mcp.md の `ask_task`・`ask_project` (英語版も)
+- [ ] 1.8 テスト (design.md 8 章の段 1)
+
+## 2. 会話の保存と続け方
+
+- [ ] 2.1 store: `internal/store/schema.go` の末尾にマイグレーション (`agent_chats`・`agent_chat_turns`、design.md 4 章)。新しい `internal/store/agentchat.go` (足す・読む・一覧・消す・30 日と 200 件で消す・`applied`)
+- [ ] 2.2 app: 新しい `internal/app/agentchat.go` に `AgentChats` (回を足す (30 回まで、答えが返った回だけ)・会話を読む・一覧・消す)。`chat:` の id
+- [ ] 2.3 app: `ask.go` に「これまでのやりとり」(別の乱数の印、1 つ 16 KiB・全部 64 KiB、古い回から省く、直前の回を残す) と前置きの 1 行
+- [ ] 2.4 CLI: `task ask`・`project ask` に `--chat <id>|last` (相手と範囲が違えば断る)、答えのあとに会話の id を標準エラーに。新しい `internal/cli/chat.go` に `chat list [--task|--project]`・`chat show <id> [--turn N] [--json]`・`chat delete <id>`
+- [ ] 2.5 MCP: `ask_task`・`ask_project` に `chat` (保存した会話のやりとりを入れる。相手と範囲が違えば断る)、新しい `internal/mcpserver/agentchat.go` に読み取りの道具 `list_agent_chats`・`get_agent_chat` (本文は `ThreadReadMax` までで切る)
+- [ ] 2.6 文書: docs/agents.md・docs/cli.md・docs/mcp.md (英語版も)
+- [ ] 2.7 テスト (design.md 8 章の段 2。マイグレーションの前後を含む)
+
+## 3. 案を読む・作る (CLI まで)
+
+- [ ] 3.1 domain: 新しい `internal/domain/agentchat` (ブロックの読み取り、箇条書きの候補、上限。design-proposals.md 1 章)
+- [ ] 3.2 app: 前置きにブロックの形 (コマンド向けと MCP 向け、読み取り専用)、新しい `internal/app/agentchat_apply.go` (置き先の検査 (材料の gid の集合を作り直す)、`Desk.CreateTask`・`Desk.AddComment` で 1 件ずつ、末尾の 1 行、`applied`)
+- [ ] 3.3 CLI: `chat apply` (`--turn`・`--pick`・`--dry-run`・`--yes`・`--json`、端末での番号と `y/N`)、`chat show` に案の一覧
+- [ ] 3.4 MCP: `get_agent_chat` に `proposals`、説明文に作り方
+- [ ] 3.5 文書: docs/agents.md・docs/cli.md・docs/mcp.md・docs/local.md (英語版も)
+- [ ] 3.6 テスト (design-proposals.md 5 章)
+
+## 4. TUI の会話の画面と一覧
+
+- [ ] 4.1 `internal/tui/write.go`・`ask.go`: 入力欄の範囲 (`tab`)、サイドバーのプロジェクトから開く、`keymap.go` の `ask_agent` に `ctxSidebar`
+- [ ] 4.2 `internal/tui/ask.go`: 会話の画面 (回の畳み・`[`/`]`・`a`・`n`・`d` の相手は開いた回、30 回)、回を保存、足のキー
+- [ ] 4.3 新しい `internal/tui/chatlist.go`: 会話の一覧 (`l`・メニューの `,`、この相手/全部、`x` の確認)
+- [ ] 4.4 文書: docs/tui.md の「エージェントに聞く」(英語版も)
+- [ ] 4.5 テスト (design-tui.md 5 章の段 4 の分)
+
+## 5. TUI の案を選ぶ画面
+
+- [ ] 5.1 新しい `internal/tui/proposals.go`: 案の一覧 (何も選ばずに開く、`✗`、`済`、`e`、確認、結果)
+- [ ] 5.2 `internal/tui/ask.go`: `p` と「案 N 件」の行
+- [ ] 5.3 文書: docs/tui.md・docs/local.md (英語版も)
+- [ ] 5.4 テスト (design-tui.md 5 章の段 5 の分)
