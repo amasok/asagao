@@ -22,6 +22,13 @@ import (
 
 // Attack tests for the text of --tool-prefix (Issue #258, step 2; design.md 3).
 
+// The warnings of the attack tests (pairs are made in package variables: archtest).
+var (
+	tAttackWarnX     = i18n.New("x %s", "x %s")
+	tAttackWarnNames = i18n.New("call sync_status and get_task", "call sync_status and get_task")
+	tAttackWarnTicks = i18n.New("use `sync` then `standup`", "use `sync` then `standup`")
+)
+
 type attackOut struct {
 	Note     string                  `json:"note,omitempty"`
 	Warnings []readmodel.Warning     `json:"warnings,omitempty"`
@@ -158,7 +165,7 @@ func TestToolPrefixAttackGuideFieldsHostile(t *testing.T) {
 		cs := attackServer(t, "zz_", func(attackIn) (*mcp.CallToolResult, attackOut, error) {
 			return nil, attackOut{
 				Note: h, Reason: h, Notes: h, Name: h,
-				Warnings: []readmodel.Warning{readmodel.NewWarning(i18n.New("x "+h, "x "+h))},
+				Warnings: []readmodel.Warning{readmodel.NewWarning(tAttackWarnX, h)},
 				Items:    []map[string]any{{"note": []any{h, map[string]any{"reason": h, "name": h}}, "name": h}},
 				Strs:     []string{h},
 				Other:    map[string]any{"warnings": map[string]any{"deep": []any{h}}},
@@ -474,8 +481,8 @@ func TestToolPrefixAttackRefuseDesk(t *testing.T) {
 func TestToolPrefixAttackWarningsList(t *testing.T) {
 	zz := toolPrefix(t, "zz_")
 	w := []readmodel.Warning{
-		readmodel.NewWarning(i18n.New("call sync_status and get_task", "call sync_status and get_task")),
-		readmodel.NewWarning(i18n.New("use `sync` then `standup`", "use `sync` then `standup`")),
+		readmodel.NewWarning(tAttackWarnNames),
+		readmodel.NewWarning(tAttackWarnTicks),
 	}
 	b, _ := json.Marshal(map[string]any{"result": map[string]any{"warnings": w}, "warnings": w})
 	out, changed, err := rewriteJSON(b, guideKeys, true, zz.Text)

@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -49,6 +50,10 @@ var (
 	}
 	promptNameList = []string{"ask_task", "standup", "triage_overdue", "weekly_review"}
 )
+
+// openQuote and closeQuote are the Japanese quotes, 「」, in which Text changes nothing
+// (runes, not strings: no Japanese text outside pairs, archtest).
+const openQuote, closeQuote = '「', '」'
 
 // textWords are the names of the list with "_", which Text changes as words, and
 // textQuoted those without (sync, standup), which it changes only in backquotes: they are
@@ -125,16 +130,16 @@ func (p ToolPrefix) Text(s string) string {
 	quoted := 0 // depth in 「」
 	for i := 0; i < len(s); {
 		switch {
-		case strings.HasPrefix(s[i:], "「"):
+		case strings.HasPrefix(s[i:], string(openQuote)):
 			quoted++
-			b.WriteString("「")
-			i += len("「")
-		case strings.HasPrefix(s[i:], "」"):
+			b.WriteRune(openQuote)
+			i += utf8.RuneLen(openQuote)
+		case strings.HasPrefix(s[i:], string(closeQuote)):
 			if quoted > 0 {
 				quoted--
 			}
-			b.WriteString("」")
-			i += len("」")
+			b.WriteRune(closeQuote)
+			i += utf8.RuneLen(closeQuote)
 		case s[i] == '`':
 			b.WriteByte('`')
 			i++
