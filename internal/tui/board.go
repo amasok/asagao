@@ -364,11 +364,15 @@ func (m *Model) cardLine(t *readmodel.TaskSummary, w int, today string, selected
 		check = "☑"
 	}
 	due := shortDue(m.lang, t.DueOn, m.deps.Now())
-	name := t.Name + fieldBadges(t)
+	fields := m.cardFieldText(t) // as a framed card's field line (cardfields.go)
+	if fields != "" {
+		fields = " " + fields
+	}
+	name := t.Name + fields
 	if t.GitHub != nil { // kind, number, title, assignees (ghprojects.go)
-		name = githubCardName(m.lang, t)
+		name = githubCardName(m.lang, t) + fields
 	} else if badges := format.TaskBadges(m.lang, *t); badges != "" {
-		name = t.Name + " " + badges + fieldBadges(t)
+		name = t.Name + " " + badges + fields
 	}
 	if t.Pending && !t.Place.IsDesk() { // (never on the local-only: ⌂ is never sent)
 		name += " " + markPending
@@ -512,6 +516,8 @@ const (
 	pickView             // the project's named views, and saving, overwriting, deleting one
 	pickDeleteViewTarget // the view to delete
 	pickDeleteView       // confirm deleting it
+	// cardfields.go
+	pickCardFields // the fields the board's cards show: toggles
 )
 
 type pickerItem struct {
@@ -592,6 +598,10 @@ type picker struct {
 	ghField   readmodel.GitHubFieldValue
 	ghFields  []readmodel.GitHubFieldValue
 	ghSkipped int
+	// cardChoices, cardState: the fields the board's cards can show (pickCardFields;
+	// cardfields.go)
+	cardChoices []readmodel.CardFieldChoice
+	cardState   app.CardFieldsState
 }
 
 type tagsLoadedMsg struct {
@@ -710,6 +720,8 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 			return m, m.pickFieldFilter(p, item)
 		case pickAssigneeFilter:
 			return m, m.pickAssigneeFilter(p, item)
+		case pickCardFields:
+			return m, m.pickCardField(p, item)
 		}
 		if key == "space" {
 			return m, nil

@@ -36,6 +36,7 @@ const (
 	keyCollapsed             = "ui:collapsed:"
 	keyLayout                = "ui:layout"
 	keyGroupBy               = "ui:group_by:"
+	keyCardFields            = "ui:card_fields:"
 )
 
 // Unexported sync_state key prefixes mapping local GIDs to what Asana created.
@@ -347,6 +348,25 @@ func (s *Store) GroupBy(ctx context.Context, projectGID string) (string, error) 
 
 func (s *Store) SetGroupBy(ctx context.Context, projectGID, raw string) error {
 	return s.SetSyncState(ctx, keyGroupBy+projectGID, raw)
+}
+
+// CardFields is the fields the TUI's board cards of a project show (#259), as JSON
+// {"fields":[…]}; "" = not chosen (the important ones). Not checked here (tui does).
+func (s *Store) CardFields(ctx context.Context, projectGID string) (string, error) {
+	return s.SyncState(ctx, keyCardFields+projectGID)
+}
+
+func (s *Store) SetCardFields(ctx context.Context, projectGID, raw string) error {
+	return s.SetSyncState(ctx, keyCardFields+projectGID, raw)
+}
+
+// ClearCardFields forgets the choice: the cards show the important fields again.
+func (s *Store) ClearCardFields(ctx context.Context, projectGID string) error {
+	if err := webWrite(ctx); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, "DELETE FROM sync_state WHERE key = ?", keyCardFields+projectGID)
+	return err
 }
 
 func (s *Store) LayoutState(ctx context.Context) (string, error) {

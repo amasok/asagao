@@ -142,6 +142,7 @@ func (m *Model) actions() []action {
 		{id: "group_by", key: "|", shortcut: []string{"|"}, group: groupView, label: tActGroupBy.In(l), ctx: ctxList | ctxBoard, needProject: true, run: (*Model).openGroupByPicker},
 		// ' : framed cards or one line on the board (boardcard.go, Issue #259)
 		{id: "board_cards", key: "'", shortcut: []string{"'"}, group: groupView, label: tActBoardCards.In(l), ctx: ctxBoard, run: (*Model).toggleBoardCards},
+		{id: "card_fields", key: `"`, shortcut: []string{`"`}, group: groupView, label: tActCardFields.In(l), ctx: ctxBoard, needProject: true, run: (*Model).openCardFields},
 		{id: "collapse", key: "-", shortcut: []string{"-"}, group: groupView, label: tActCollapse.In(l), ctx: ctxList, run: (*Model).toggleGroup},
 		{id: "collapse_all", key: "_", shortcut: []string{"_"}, group: groupView, label: tActCollapseAll.In(l), ctx: ctxList, run: func(m *Model) tea.Cmd { return m.setAllGroups(true) }},
 		{id: "expand_all", key: "+", shortcut: []string{"+", "="}, group: groupView, label: tActExpandAll.In(l), ctx: ctxList, run: func(m *Model) tea.Cmd { return m.setAllGroups(false) }},
@@ -609,7 +610,7 @@ func (m *Model) contextNavHelp() [][2]string {
 			{"ctrl+d / ctrl+u", tNavScroll.In(l)}, {"backspace", tNavBackParent.In(l)}, {"esc / q", tNavCloseDetail.In(l)}}
 	case ctxBoard:
 		return [][2]string{{"h / l", tNavColumn.In(l)}, {"0 / $", tNavEndColumn.In(l)}, {"j / k", tNavCard.In(l)}, page, half,
-			{"H / L", tNavCardMove.In(l)}, {"{ / }", tNavColumnWidth.In(l)}, {"'", tNavBoardCards.In(l)}, {"enter", tNavOpenDetail.In(l)}}
+			{"H / L", tNavCardMove.In(l)}, {"{ / }", tNavColumnWidth.In(l)}, {"'", tNavBoardCards.In(l)}, {`"`, tNavCardFields.In(l)}, {"enter", tNavOpenDetail.In(l)}}
 	case ctxSidebar:
 		return [][2]string{{"j / k", tNavChooseProject.In(l)}, page, half, {"enter / l", tNavToList.In(l)}}
 	case ctxCalendar:

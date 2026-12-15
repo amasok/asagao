@@ -598,6 +598,7 @@ var projectKeys = []struct{ prefix, isProject string }{
 	// are kept (they are not in projects; #260), as are "my" and "inbox".
 	{keyGroupBy, "{gid} GLOB '[0-9]*'"},
 	{keyCollapsed, "{gid} GLOB '[0-9]*'"},
+	{keyCardFields, "{gid} GLOB '[0-9]*'"},
 }
 
 // PruneProjects deletes projects (and their sections) of a workspace that are no longer returned.

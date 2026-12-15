@@ -1,13 +1,16 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/oneline"
+	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -124,16 +127,44 @@ func cardTags(t *readmodel.TaskSummary) string {
 	return strings.Join(parts, " ")
 }
 
-// cardFieldText is a card's field line: the important enum values as [値] (as the
-// one-line card's marks); none for a GitHub item until fields are chosen (design 2.1).
+// cardFieldText is a card's field line (and the one-line card's marks): when the project's
+// cards' fields are not chosen, the important enum values as [値] (none for a GitHub item;
+// design 2.1); when they are, the chosen fields with a value, of any type, in the order
+// chosen: a choice as [値], another as 名前:値 (cardfields.go, design-fields.md 7.1).
 func (m *Model) cardFieldText(t *readmodel.TaskSummary) string {
-	if t.GitHub != nil {
-		return ""
-	}
+	chosen, ok := m.chosenCardFields()
 	var parts []string
-	for _, f := range t.CustomFields {
-		if f.Important && f.Display != "" && (f.Type == readmodel.CFEnum || f.Type == readmodel.CFMultiEnum) {
-			parts = append(parts, "["+oneline.String(f.Display)+"]")
+	part := func(choice bool, name, value string) {
+		if value = oneline.String(value); value == "" {
+			return
+		}
+		if choice {
+			parts = append(parts, "["+value+"]")
+		} else {
+			parts = append(parts, oneline.String(name)+":"+value)
+		}
+	}
+	switch {
+	case !ok && t.GitHub != nil:
+	case !ok:
+		for _, f := range t.CustomFields {
+			if app.CardFieldDefault(f) {
+				part(true, f.Name, f.Display)
+			}
+		}
+	case t.GitHub != nil:
+		for _, id := range chosen {
+			if i := slices.IndexFunc(t.GitHub.Fields, func(f readmodel.GitHubFieldValue) bool { return f.FieldID == id }); i >= 0 {
+				f := t.GitHub.Fields[i]
+				part(f.Type == ghmodel.FieldSingleSelect || f.Type == ghmodel.FieldIteration, f.Name, f.Value)
+			}
+		}
+	default:
+		for _, id := range chosen {
+			if i := slices.IndexFunc(t.CustomFields, func(f readmodel.CustomFieldView) bool { return f.GID == id }); i >= 0 {
+				f := t.CustomFields[i]
+				part(f.Type == readmodel.CFEnum || f.Type == readmodel.CFMultiEnum, f.Name, f.Display)
+			}
 		}
 	}
 	return strings.Join(parts, " ")
