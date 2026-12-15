@@ -226,12 +226,13 @@ Asana に送らない[手元だけのタスク](local.md)を、MCP からも読�
 | `set_parent` | 手元のタスクどうし、または Asana のタスクの下へ（`parent` を空にすると親から外す。Asana のタスクに付いた手元のタスクは外せないので、`move_task` で手元のプロジェクトへ） |
 | `add_comment`・`update_comment`・`delete_comment` | 手元のタスク・コメントに使える。手元の会話の発言を直せるのは書いた本人だけ、消せるのは本人と TUI の利用者だけ |
 | `create_section`・`rename_section`・`move_section`・`delete_section` | 手元のプロジェクトに使える（`delete_section` は空のときだけ） |
-| `get_task` | 手元の詳細。オンラインでも Asana に問い合わせない |
+| `get_task` | 手元の詳細。オンラインでも Asana に問い合わせない。GitHub を使っていれば、結び付いた PR も `pull_requests` に |
 | `list_tasks`・`search_tasks` | `where: "local"` か `"all"` で手元も出る（`list_tasks` の既定は `"asana"`、`search_tasks` は `"all"`）。手元には担当者がないので、担当者の既定（`me`）を当てない |
 | `list_projects`・`get_project` | 手元のプロジェクトも返す（`local_only: true`） |
 | `create_project`・`update_project` | `local_only: true` で手元のプロジェクト / 手元なら `name`・`notes`・`color`・`archived` |
 | `sync_status` | `local_only` に手元の数 |
 | `send_to_asana`・`copy_to_local`・`delete_local_project` | 手元のための新しいツール（下） |
+| `link_pull_request`・`unlink_pull_request`・`get_pull_request_reviews` | `task` に手元のタスクを使える（GitHub に問い合わせるので、`asagao hook allow-local-only` の許可には入れない） |
 | それ以外のツール | 文字の引数（`name`・`text`・`title`・`markdown`・`path`）以外のどれかに `desk:` の gid があると、Asana に何も聞かずに断る: `duplicate_task works on Asana only; desk:… is local-only (send_to_asana it first)`。`project` に手元のプロジェクトの名前を渡したときも同じ |
 
 手元のタスクが持たない項目を渡すと、こう断ります:
