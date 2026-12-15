@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/amasok/asagao/internal/domain/gid"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
@@ -171,24 +172,30 @@ func savePullTx(ctx context.Context, tx *sql.Tx, p readmodel.PulledPR, at string
 		return err
 	}
 	if len(p.Refs) == 0 {
-		return replaceRefsTx(ctx, tx, id, nil, at) // its references are gone: so are its links from the text
+		return replaceRefsTx(ctx, tx, id, nil, nil, at) // its references are gone: so are its links from the text
 	}
 	return nil
 }
 
 // SetGitHubRefs writes what resolving pull request pullID's references gave: its links read
-// from the text become exactly tasks; open says some reference is still unresolved (tried
+// from the text become exactly tasks (Asana gids and desk gids, which are resolved again in
+// the transaction; the links to the desk tasks its references still hold stay: see
+// replaceRefsTx, design 3.3); open says some reference is still unresolved (tried
 // again at the next sync); askedAt, when not "", is the pull request's updated_at when Asana
 // was asked for its custom IDs (and how far: "<updated_at>#<n>"). It writes only over the
 // row as resolving read it (version, its fetched_at): a pull request saved since by another
 // process, or no longer kept (GitHub's cache emptied), is left alone, for the next sync.
 func (s *Store) SetGitHubRefs(ctx context.Context, pullID, version string, tasks []string, open bool, askedAt string, now time.Time) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		var n int
-		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM gh_pulls WHERE id = ? AND fetched_at = ?", pullID, version).Scan(&n); err != nil || n == 0 {
+		var refs string
+		err := tx.QueryRowContext(ctx, "SELECT refs FROM gh_pulls WHERE id = ? AND fetched_at = ?", pullID, version).Scan(&refs)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
 			return err
 		}
-		if err := replaceRefsTx(ctx, tx, pullID, tasks, now.UTC().Format(time.RFC3339)); err != nil {
+		if err := replaceRefsTx(ctx, tx, pullID, tasks, deskRefsOf(refs), now.UTC().Format(time.RFC3339)); err != nil {
 			return err
 		}
 		o := 0
@@ -199,9 +206,26 @@ func (s *Store) SetGitHubRefs(ctx context.Context, pullID, version string, tasks
 			_, err := tx.ExecContext(ctx, "UPDATE gh_pulls SET refs_open = ?, refs_asked_at = ? WHERE id = ?", o, askedAt, pullID)
 			return err
 		}
-		_, err := tx.ExecContext(ctx, "UPDATE gh_pulls SET refs_open = ? WHERE id = ?", o, pullID)
+		_, err = tx.ExecContext(ctx, "UPDATE gh_pulls SET refs_open = ? WHERE id = ?", o, pullID)
 		return err
 	})
+}
+
+// deskRefsOf is the desk gids of a pull request's references as kept (gh_pulls.refs): their
+// links read from the text stay while the text holds them (replaceRefsTx). A broken row
+// holds none.
+func deskRefsOf(refs string) []string {
+	var rs []readmodel.PullRef
+	if err := json.Unmarshal([]byte(refs), &rs); err != nil {
+		return nil
+	}
+	var out []string
+	for _, r := range rs {
+		if gid.IsDesk(r.DeskID) {
+			out = append(out, r.DeskID)
+		}
+	}
+	return out
 }
 
 func sameRefs(old string, refs []readmodel.PullRef) bool {

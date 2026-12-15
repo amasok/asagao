@@ -25,28 +25,67 @@ func deleteGitHubTextLinksTx(ctx context.Context, tx *sql.Tx) error {
 }
 
 // replaceRefsTx makes the links read from pull request pullID's text exactly tasks (Asana
-// gids): the others go, the missing ones are added (active). The links made by hand are
-// not touched.
-func replaceRefsTx(ctx context.Context, tx *sql.Tx, pullID string, tasks []string, at string) error {
-	keep := map[string]bool{}
+// gids and desk gids): the others go, the missing ones are added (active). The links made
+// by hand are not touched.
+//
+// A desk gid is resolved again here, in the transaction (design 3.3): one sent to Asana
+// since it was resolved is linked as the Asana task it was sent as; one sent to GitHub, or
+// not on the desk, is not linked. The links to the desk tasks of deskRefs (the desk gids
+// the pull request's references hold) stay even when tasks lacks them (the task is deleted
+// or sent to GitHub: shownLink hides them, and they show again when it is restored), but
+// none is made for them.
+func replaceRefsTx(ctx context.Context, tx *sql.Tx, pullID string, tasks, deskRefs []string, at string) error {
+	type dst struct{ place, id string }
+	var deskIDs []string
 	for _, t := range tasks {
-		keep[t] = true
+		if gid.IsDesk(t) {
+			deskIDs = append(deskIDs, t)
+		}
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT dst_id FROM item_links WHERE kind = 'ref' AND src_place = 'github' AND src_id = ?
-		AND dst_place = 'asana' AND origin = 'text'`, pullID)
+	targets, err := deskRefTargetsTx(ctx, tx, deskIDs)
 	if err != nil {
 		return err
 	}
-	have := map[string]bool{}
-	var gone []string
+	var want []dst
+	keep := map[dst]bool{}
+	for _, t := range tasks {
+		d := dst{gid.PlaceAsana.String(), t}
+		if gid.IsDesk(t) {
+			to, ok := targets[t]
+			if !ok {
+				continue
+			}
+			d = dst{linkPlace(to), to}
+		}
+		if !keep[d] {
+			keep[d] = true
+			want = append(want, d)
+		}
+	}
+	stay := map[dst]bool{}
+	for d := range keep {
+		stay[d] = true
+	}
+	for _, g := range deskRefs {
+		if gid.IsDesk(g) {
+			stay[dst{gid.PlaceDesk.String(), g}] = true
+		}
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT dst_place, dst_id FROM item_links WHERE kind = 'ref' AND src_place = 'github' AND src_id = ?
+		AND origin = 'text'`, pullID)
+	if err != nil {
+		return err
+	}
+	have := map[dst]bool{}
+	var gone []dst
 	for rows.Next() {
-		var d string
-		if err := rows.Scan(&d); err != nil {
+		var d dst
+		if err := rows.Scan(&d.place, &d.id); err != nil {
 			rows.Close()
 			return err
 		}
 		have[d] = true
-		if !keep[d] {
+		if !stay[d] {
 			gone = append(gone, d)
 		}
 	}
@@ -56,20 +95,83 @@ func replaceRefsTx(ctx context.Context, tx *sql.Tx, pullID string, tasks []strin
 	}
 	for _, d := range gone {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM item_links WHERE kind = 'ref' AND src_place = 'github' AND src_id = ?
-			AND dst_place = 'asana' AND dst_id = ? AND origin = 'text'`, pullID, d); err != nil {
+			AND dst_place = ? AND dst_id = ? AND origin = 'text'`, pullID, d.place, d.id); err != nil {
 			return err
 		}
 	}
-	for _, t := range tasks {
-		if have[t] {
+	for _, d := range want {
+		if have[d] {
 			continue
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO item_links(kind, src_place, src_id, dst_place, dst_id, state, origin, actor, created_at, updated_at)
-			VALUES('ref', 'github', ?, 'asana', ?, 'active', 'text', '', ?, ?)`, pullID, t, at, at); err != nil {
+			VALUES('ref', 'github', ?, ?, ?, 'active', 'text', '', ?, ?)`, pullID, d.place, d.id, at, at); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// DeskRefTargets is what the desk gids ids that pull requests refer to are linked as
+// (design 3.2): a desk task on the desk and not sent (it may be being sent, or be waiting to
+// be matched) is itself; one sent to Asana is the Asana task it was sent as (linked once
+// the Asana cache has it). One sent to GitHub, or not on the desk (deleted, or another
+// computer's), is not in the map: it is not linked.
+func (s *Store) DeskRefTargets(ctx context.Context, ids []string) (map[string]string, error) {
+	return deskRefTargetsTx(ctx, s.db, ids)
+}
+
+func deskRefTargetsTx(ctx context.Context, q dbQuerier, ids []string) (map[string]string, error) {
+	out := map[string]string{}
+	for len(ids) > 0 {
+		n := min(len(ids), 500)
+		part := ids[:n]
+		ids = ids[n:]
+		args := make([]any, len(part))
+		for i, g := range part {
+			args[i] = g
+		}
+		in := "(?" + strings.Repeat(",?", len(part)-1) + ")"
+		sent := map[string]bool{}
+		rows, err := q.QueryContext(ctx, `SELECT src_id, dst_place, dst_id FROM item_links WHERE kind = 'sent' AND src_place = 'desk'
+			AND state = '`+sendDone+`' AND src_id IN `+in, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var src, place, real string
+			if err := rows.Scan(&src, &place, &real); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			sent[src] = true
+			if place == gid.PlaceAsana.String() && gid.IsServer(real) {
+				out[src] = real
+			}
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+		rows, err = q.QueryContext(ctx, "SELECT gid FROM desk_tasks WHERE gid IN "+in, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var g string
+			if err := rows.Scan(&g); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			if !sent[g] {
+				out[g] = g
+			}
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // shownLink is the condition of a link l that is shown: active, and not removed by hand
