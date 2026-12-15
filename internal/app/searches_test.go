@@ -99,6 +99,11 @@ func TestSearchesValidate(t *testing.T) {
 		"too many days":       {Name: "x", ModifiedWithinDays: readmodel.MaxModifiedWithinDays + 1},
 		"negative limit":      {Name: "x", Limit: -1},
 		"escape in condition": {Name: "x", Project: "a\x1b]0;t\x07"},
+		// #237: what can never match is refused when saved, as a run would refuse it
+		"overdue completed":         {Name: "x", Overdue: true, Completion: "completed"},
+		"due after before":          {Name: "x", DueAfter: "2026-12-01", DueBefore: "2026-11-01"},
+		"relative due after before": {Name: "x", DueAfter: "+7d", DueBefore: "today"},
+		"overdue due after today":   {Name: "x", Overdue: true, DueAfter: "today"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := &fakeSearchFile{}
@@ -115,6 +120,39 @@ func TestSearchesValidate(t *testing.T) {
 	ok := readmodel.SavedSearch{Name: "x", DueBefore: "today", DueAfter: "-3d", Completion: "all", Section: "s", Project: "p"}
 	if err := ValidateSearch(ok); err != nil {
 		t.Fatal(err)
+	}
+	// one date absolute, the other relative: which is later hangs on the day it runs
+	for _, x := range []readmodel.SavedSearch{
+		{Name: "x", DueAfter: "2000-01-05", DueBefore: "today"},
+		{Name: "x", DueAfter: "today", DueBefore: "1999-01-01"},
+		{Name: "x", Overdue: true, Completion: "all"},
+	} {
+		if err := ValidateSearch(x); err != nil {
+			t.Errorf("%+v: %v", x, err)
+		}
+	}
+}
+
+// A search an earlier version let be saved with conditions that can never match (#237) does
+// not stop the file from being read: the others are listed and run, and it can be removed
+// (running it is the filter's error).
+func TestSearchesOldContradictionStillReads(t *testing.T) {
+	f := &fakeSearchFile{ss: []readmodel.SavedSearch{
+		{Name: "old", Overdue: true, Completion: "completed", DueAfter: "2026-12-01", DueBefore: "2026-11-01"},
+		{Name: "ok", Query: "x"},
+	}}
+	s := Searches{File: f}
+	if ss, err := s.List(); err != nil || len(ss) != 2 {
+		t.Fatalf("list: %v %v", ss, err)
+	}
+	if _, err := s.Get("ok"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Remove("old"); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.ss) != 1 || f.ss[0].Name != "ok" {
+		t.Fatalf("left %v", f.ss)
 	}
 }
 

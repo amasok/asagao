@@ -56,10 +56,10 @@ func (s *Server) runSavedSearch(ctx context.Context, _ *mcp.CallToolRequest, in 
 		return nil, RunSavedSearchOutput{}, err
 	}
 	spec := x.Spec()
-	if in.Limit > 0 {
+	if in.Limit != 0 {
 		spec.Limit = in.Limit
 	}
-	spec.Limit = clampLimit(spec.Limit, 100)
+	spec.Limit = filterLimit(spec.Limit, 100)
 	f, err := s.query().SavedSearchFilter(ctx, x.Name, spec, s.Now())
 	if err != nil {
 		return nil, RunSavedSearchOutput{}, err

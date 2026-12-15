@@ -122,6 +122,9 @@ func (s Searches) Save(x readmodel.SavedSearch, overwrite bool) error {
 	if err := ValidateSearch(x); err != nil {
 		return err
 	}
+	if err := checkNewSearch(x); err != nil {
+		return err
+	}
 	return s.update(func(ss []readmodel.SavedSearch) ([]readmodel.SavedSearch, error) {
 		if i := slices.IndexFunc(ss, func(y readmodel.SavedSearch) bool { return y.Name == x.Name }); i >= 0 {
 			if !overwrite {
@@ -192,7 +195,47 @@ func ValidateSearch(x readmodel.SavedSearch) error {
 		return bad("modified_within_days", fmt.Errorf("must be between 0 and %d", readmodel.MaxModifiedWithinDays))
 	}
 	if x.Limit < 0 {
-		return bad("limit", errors.New("must not be negative"))
+		return bad("limit", readmodel.ErrNegative)
 	}
 	return nil
+}
+
+// checkNewSearch refuses, when a search is saved, the conditions that can never match
+// (Issue #237), as the search's filter does when it runs. A search saved before with one is
+// not refused when the file is read (ValidateSearch): only running it is an error, so the
+// others still run and it can be removed.
+func checkNewSearch(x readmodel.SavedSearch) error {
+	bad := func(field string, err error) error { return &SearchError{Name: x.Name, Field: field, Err: err} }
+	if x.Overdue && x.Completion == "completed" {
+		return bad("completion", readmodel.ErrOverdueCompleted)
+	}
+	if after, before, ok := comparableDates(x.DueAfter, x.DueBefore); ok && after > before {
+		return bad("due_after", fmt.Errorf("%w (%s > %s)", readmodel.ErrDueAfterBefore, x.DueAfter, x.DueBefore))
+	}
+	if x.Overdue {
+		// a relative due_after after yesterday is so on every day the search runs
+		if after, ref, ok := comparableDates(x.DueAfter, "yesterday"); ok && after > ref {
+			return bad("due_after", fmt.Errorf("%w (%s)", readmodel.ErrOverdueDueAfter, x.DueAfter))
+		}
+	}
+	return nil
+}
+
+// comparableDates are a and b (valid dates) read on spellingDay, when which is later does
+// not hang on the day the search runs: both absolute, or both relative (which move
+// together). One absolute and one relative are not compared (ok false): the search's
+// filter says whether they meet on the day it runs.
+func comparableDates(a, b string) (string, string, bool) {
+	if a == "" || b == "" {
+		return "", "", false
+	}
+	da, _ := dates.Parse(a, spellingDay)
+	db, _ := dates.Parse(b, spellingDay)
+	next := spellingDay.AddDate(0, 0, 1)
+	na, _ := dates.Parse(a, next)
+	nb, _ := dates.Parse(b, next)
+	if (da == na) != (db == nb) {
+		return "", "", false
+	}
+	return da, db, true
 }
