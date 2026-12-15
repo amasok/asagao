@@ -42,11 +42,11 @@
 
 ## 5. TUI の会話の画面と一覧
 
-- [ ] 5.1 `internal/tui/write.go`・`ask.go`: 入力欄の範囲 (`tab`)、サイドバーのプロジェクトから開く、`keymap.go` の `ask_agent` に `ctxSidebar`
-- [ ] 5.2 `internal/tui/ask.go`: 会話の画面 (回の畳み・`[`/`]`・`a`・`n`・`d` の相手は開いた回、30 回)、回を保存、足のキー
-- [ ] 5.3 新しい `internal/tui/chatlist.go`: 会話の一覧 (`l`・メニューの `,`、この相手/全部、`x` の確認)
-- [ ] 5.4 文書: docs/tui.md の「エージェントに聞く」(英語版も)
-- [ ] 5.5 テスト (design-tui.md 5 章の段 5 の分)
+- [x] 5.1 `internal/tui/write.go`・`ask.go`: 入力欄の範囲 (`tab`)、サイドバーのプロジェクトから開く、`keymap.go` の `ask_agent` に `ctxSidebar`
+- [x] 5.2 `internal/tui/ask.go`: 会話の画面 (回の畳み・`[`/`]`・`a`・`n`・`d` の相手は開いた回、30 回)、回を保存、足のキー
+- [x] 5.3 新しい `internal/tui/chatlist.go`: 会話の一覧 (`l`・メニューの `,`、この相手/全部、`x` の確認)
+- [x] 5.4 文書: docs/tui.md の「エージェントに聞く」(英語版も)
+- [x] 5.5 テスト (design-tui.md 5 章の段 5 の分)
 
 ## 6. TUI の案を選ぶ画面
 
