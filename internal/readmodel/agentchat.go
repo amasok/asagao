@@ -1,0 +1,91 @@
+package readmodel
+
+// The conversations with the agent of [agent] (Issue #262, openspec/changes/agent-chat
+// design.md 4 章): the store keeps the questions and answers, the use cases (app.AgentChats)
+// put them in the next question's text.
+
+// The limits of the conversations.
+const (
+	// MaxAgentChatTurns is the most turns of one conversation.
+	MaxAgentChatTurns = 30
+	// MaxAgentChats is the most conversations kept: the oldest others go when one is added.
+	MaxAgentChats = 200
+	// AgentChatDays is how many days a conversation is kept after its last turn.
+	AgentChatDays = 30
+	// MaxAgentChatAnswer is the most bytes of an answer kept (agentask.MaxAnswer).
+	MaxAgentChatAnswer = 64 << 10
+	// MaxAgentChatQuestion is the most bytes of a question kept (2,000 characters).
+	MaxAgentChatQuestion = 2000 * 4
+)
+
+// AgentChatTurnIn is a turn to add: to conversation ChatID ("" starts one), or to a new
+// one with ID NewID of Scope and TargetGID when that one is gone or full.
+type AgentChatTurnIn struct {
+	ChatID, NewID string
+	Scope         string
+	TargetGID     string
+	TargetName    string
+	Agent         string
+	By            string
+	Question      string
+	Answer        string
+	Truncated     bool
+	TookMS        int64
+	// MaxTurns is the most turns of a conversation (0: MaxAgentChatTurns).
+	MaxTurns int
+}
+
+// Why a turn went to a new conversation, not the one it was asked in (AgentChatAdded.Moved).
+const (
+	AgentChatGone = "gone" // the conversation was deleted while the agent answered
+	AgentChatFull = "full" // it got its last turn from another process meanwhile
+)
+
+// AgentChatAdded is where a turn went: its conversation and number (from 1). Moved says
+// why it is not in the conversation it was asked in ("" when it is, or started one).
+type AgentChatAdded struct {
+	ChatID string
+	Seq    int
+	Moved  string
+}
+
+// AgentChatSummary is a conversation in the list.
+type AgentChatSummary struct {
+	ID         string `json:"id"`
+	Scope      string `json:"scope"`
+	TargetGID  string `json:"target_gid"`
+	TargetName string `json:"target_name"`
+	Agent      string `json:"agent"`
+	CreatedBy  string `json:"created_by"`
+	CreatedAt  string `json:"created_at"`
+	UpdatedAt  string `json:"updated_at"`
+	Turns      int    `json:"turns"`
+	// FirstQuestion is the first turn's question (what the conversation is about).
+	FirstQuestion string `json:"first_question"`
+}
+
+// AgentChatTurn is one question and its answer.
+type AgentChatTurn struct {
+	Seq       int    `json:"seq"`
+	Question  string `json:"question"`
+	Answer    string `json:"answer"`
+	Truncated bool   `json:"truncated"`
+	AskedBy   string `json:"asked_by"`
+	AskedAt   string `json:"asked_at"`
+	TookMS    int64  `json:"took_ms"`
+	Applied   string `json:"applied"` // JSON (design.md 4 章); "[]" for none
+}
+
+// AgentChat is a conversation with its turns, oldest first.
+type AgentChat struct {
+	AgentChatSummary
+	TurnList []AgentChatTurn `json:"turn_list"`
+}
+
+// AgentChatFilter picks the conversations of the list: of one scope kind (Scopes; empty:
+// all), or of one target (TargetGID; "": any). Limit 0 is no limit.
+type AgentChatFilter struct {
+	Scopes    []string
+	TargetGID string
+	Limit     int
+}

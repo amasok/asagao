@@ -153,7 +153,7 @@ func (q Query) askProject(ctx context.Context, l i18n.Lang, in AskInput, questio
 	}
 
 	// The material's gids, and the descriptions.
-	res := AskResult{}
+	res := AskResult{Target: g, TargetName: name}
 	var asana, local []string
 	for _, r := range append(append([]readmodel.TaskSummary{}, open...), done...) {
 		res.Material.Tasks = append(res.Material.Tasks, r.GID)
@@ -249,7 +249,7 @@ func (q Query) askProject(ctx context.Context, l i18n.Lang, in AskInput, questio
 
 	// The text: the preface, the question, and the fenced material.
 	marker := "ASAGAO-TASK-" + askNonce()
-	head := askPreface(w, w.introProject, in, true) + fmt.Sprintf(w.headingsProject, question, askHeadingName(name), marker)
+	head := askPreface(w, w.introProject, in, true) + fmt.Sprintf(w.headingsProject, question, askHistory(w, in.History), askHeadingName(name), marker)
 	tail := marker + ">>>\n"
 	body := a.fit(MaxAskText - len(head) - len(tail))
 	if len(head)+len(body)+len(tail) > MaxAskText { // at last the section itself

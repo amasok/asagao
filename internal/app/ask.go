@@ -12,6 +12,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/i18n"
@@ -76,7 +77,23 @@ type AskMaterial struct {
 type AskResult struct {
 	Text     string
 	Material AskMaterial
+	// Target is the gid of what was asked about (the task, or the project: a name is
+	// resolved), TargetName its name: what a conversation keeps (Issue #262).
+	Target, TargetName string
 }
+
+// AskTurn is a turn of the conversation so far (AskInput.History): its number, question
+// and answer (the answer was another agent's output: it is fenced, each line barred).
+type AskTurn struct {
+	Seq              int
+	Question, Answer string
+}
+
+// The limits of the conversation so far in the text (design.md 1 章「大きさと削る順」).
+const (
+	askTurnMax    = 16 << 10 // one answer, in bytes: its end is cut
+	askHistoryMax = 64 << 10 // the whole section: the oldest turns are left out, never the last
+)
 
 // AskInput is what AskText puts together.
 type AskInput struct {
@@ -88,6 +105,9 @@ type AskInput struct {
 	// Now is when the question is asked, for the recently completed tasks of a project
 	// (zero: the clock's time).
 	Now time.Time
+	// History is the conversation so far, oldest first (Issue #262; nil: a new one). It goes
+	// in its own fenced section, within askTurnMax and askHistoryMax.
+	History []AskTurn
 	// Stale says the details could not be fetched (offline): the text says it is the cache's.
 	Stale bool
 	// For picks the preface: AskForCommand (command and folder) or AskForMCP (the prompt).
@@ -176,7 +196,7 @@ func (q Query) AskText(ctx context.Context, l i18n.Lang, in AskInput) (AskResult
 			parent = pr.Task
 		}
 	}
-	res := AskResult{Material: AskMaterial{Tasks: []string{r.Task.GID}}}
+	res := AskResult{Material: AskMaterial{Tasks: []string{r.Task.GID}}, Target: r.Task.GID, TargetName: r.Task.Name}
 	var tree *askList
 	if scope == AskScopeTree {
 		var gids []string
@@ -187,6 +207,43 @@ func (q Query) AskText(ctx context.Context, l i18n.Lang, in AskInput) (AskResult
 	}
 	res.Text = askTextWith(l, r.Task, parent, question, in, askNonce(), tree)
 	return res, nil
+}
+
+// AskTarget is the gid AskText's result has as its Target for in (the task, or the project
+// a name names), read before the text is put together: to find the conversation to go on
+// with (Issue #262, `--chat last`). Its errors are AskText's.
+func (q Query) AskTarget(ctx context.Context, in AskInput) (string, error) {
+	scope, err := ParseAskScope(string(in.Scope))
+	if err != nil {
+		return "", err
+	}
+	if scope == AskScopeProject {
+		arg := strings.TrimSpace(in.Project)
+		if arg == "" {
+			return "", i18n.Errorf(tAskNoProject)
+		}
+		g, place, err := q.ResolveProjectAny(ctx, arg)
+		if err != nil {
+			return "", err
+		}
+		if place == gid.PlaceGitHub {
+			return "", ErrAskGitHub
+		}
+		return g, nil
+	}
+	if isGitHubID(in.Task) {
+		return "", ErrAskGitHub
+	}
+	r, err := q.ReadTask(ctx, in.Task)
+	if errors.Is(err, readmodel.ErrNotFound) {
+		return "", i18n.Errorf(tAskNotCached, in.Task)
+	} else if err != nil {
+		return "", err
+	}
+	if r.Task == nil {
+		return "", i18n.Errorf(tAskNoTask)
+	}
+	return r.Task.GID, nil
 }
 
 // askText puts the text together (design.md 3 章), within MaxAskText: the oldest
@@ -217,10 +274,11 @@ func askTextWith(l i18n.Lang, d, parent *readmodel.TaskDetail, question string, 
 		}
 		fmt.Fprintf(&head, w.stale, at)
 	}
+	hist := askHistory(w, in.History)
 	if tree != nil {
-		fmt.Fprintf(&head, w.headingsTree, question, askHeadingName(d.Name), tree.count, marker)
+		fmt.Fprintf(&head, w.headingsTree, question, hist, askHeadingName(d.Name), tree.count, marker)
 	} else {
-		fmt.Fprintf(&head, w.headings, question, marker)
+		fmt.Fprintf(&head, w.headings, question, hist, marker)
 	}
 	tail := marker + ">>>\n"
 
@@ -408,6 +466,9 @@ type askWords struct {
 	tree, treeLine, deskLine, lineDesc, notFetchedBelow, deeper, overLimit              string
 	omitDone, omitOpen, project, projectDesk, projectDesc, projectDescCut               string
 	section0, sectionNone, completedHead, projectLine, subtaskCount                     string
+
+	// The conversation so far (Issue #262).
+	historyNote, historyHead, historyOmitted, turnQuestion, turnAnswer, turnCut string
 }
 
 // askLang is the language of the text's fixed words: English for MCP's prompts (Issue
@@ -438,7 +499,65 @@ func askPreface(w askWords, intro string, in AskInput, material bool) string {
 		b.WriteString(w.command)
 	}
 	b.WriteString(w.draft)
+	if len(in.History) > 0 {
+		b.WriteString(w.historyNote)
+	}
 	return b.String()
+}
+
+// askHistory is the section of the conversation so far (design.md 2 章), "" for none: the
+// questions and answers fenced by a marker with a random part of its own, each of their
+// lines after desk.TextBar, so that an answer can neither close the fence nor write a
+// heading that looks like asagao's (another turn's question). An answer is cut at
+// askTurnMax bytes; then the oldest turns are left out until the section is within
+// askHistoryMax, the last one always kept.
+func askHistory(w askWords, turns []AskTurn) string {
+	if len(turns) == 0 {
+		return ""
+	}
+	marker := "ASAGAO-CHAT-" + askNonce()
+	parts := make([]string, len(turns))
+	for i, t := range turns {
+		var b strings.Builder
+		fmt.Fprintf(&b, w.turnQuestion, t.Seq)
+		b.WriteString(askBarred(t.Question))
+		fmt.Fprintf(&b, w.turnAnswer, t.Seq)
+		a := t.Answer
+		cut := cutBytes(a, askTurnMax)
+		b.WriteString(askBarred(cut))
+		if cut != a {
+			b.WriteString(w.turnCut)
+		}
+		parts[i] = b.String()
+	}
+	fence := len("<<<"+marker+"\n") + len(marker+">>>\n")
+	head := func(kept, omitted int) string {
+		s := fmt.Sprintf(w.historyHead, kept)
+		if omitted > 0 {
+			s += fmt.Sprintf(w.historyOmitted, omitted)
+		}
+		return s
+	}
+	size := fence + len(head(len(parts), len(parts)))
+	for _, p := range parts {
+		size += len(p)
+	}
+	omitted := 0
+	for omitted < len(parts)-1 && size > askHistoryMax {
+		size -= len(parts[omitted])
+		omitted++
+	}
+	kept := parts[omitted:]
+	return head(len(kept), omitted) + "<<<" + marker + "\n" + strings.Join(kept, "") + marker + ">>>\n"
+}
+
+// askBarred is s with desk.TextBar and a space before each of its lines.
+func askBarred(s string) string {
+	s = strings.TrimRight(s, "\n")
+	if s == "" {
+		return desk.TextBar + "\n"
+	}
+	return desk.TextBar + " " + strings.ReplaceAll(s, "\n", "\n"+desk.TextBar+" ") + "\n"
 }
 
 // askWordsIn is the words of the text in l (text_ask.go).
@@ -469,6 +588,10 @@ func askWordsIn(l i18n.Lang) askWords {
 		section0: tAskSection0.In(l), sectionNone: tAskSectionNone.In(l),
 		completedHead: tAskCompletedHead.In(l), projectLine: tAskProjectLine.In(l),
 		subtaskCount: tAskSubtaskCount.In(l),
+
+		historyNote: tAskHistoryNote.In(l), historyHead: tAskHistoryHead.In(l),
+		historyOmitted: tAskHistoryOmitted.In(l), turnQuestion: tAskTurnQuestion.In(l),
+		turnAnswer: tAskTurnAnswer.In(l), turnCut: tAskTurnCut.In(l),
 	}
 }
 

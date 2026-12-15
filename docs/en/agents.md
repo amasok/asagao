@@ -307,7 +307,7 @@ asagao task send desk:a1… --github-project amasok/1 --status Todo             
 
 ## Ask an agent about a task (`[agent]`)
 
-From the TUI (`space .`) and the CLI (`asagao task ask`, `asagao project ask`), you can ask an agent a question about the selected task or a project. asagao puts the question and the task's details, comments, subtasks and parent into one text, hands it to the agent in the `[agent]` setting, and only shows the answer (on standard output in the CLI). Nothing in the answer makes asagao change anything. Only when you press `d` on the TUI's answer screen is the answer put in the task's local thread as your (`tui`) message (it is not sent to Asana; [the TUI](tui.md#asking-an-agent)).
+From the TUI (`space .`) and the CLI (`asagao task ask`, `asagao project ask`), you can ask an agent a question about the selected task or a project. asagao puts the question and the task's details, comments, subtasks and parent into one text, hands it to the agent in the `[agent]` setting, and only shows the answer (on standard output in the CLI). Nothing in the answer makes asagao change anything. In the CLI, the question and the answer are kept as a conversation you can go on with ([Going on with a conversation](#going-on-with-a-conversation)). Only when you press `d` on the TUI's answer screen is the answer put in the task's local thread as your (`tui`) message (it is not sent to Asana; [the TUI](tui.md#asking-an-agent)).
 
 The material has three widths (scopes). Each is read from the cache; a wider scope fetches nothing more from Asana (the details of the task asked about are fetched first, as always).
 
@@ -320,6 +320,26 @@ The material has three widths (scopes). Each is read from the cache; a wider sco
 When the text is over 200 KiB, it is cut in a fixed order. A tree: the task's older comments → the completed tasks' descriptions → the incomplete tasks' descriptions → the completed tasks' lines → lines from the deepest → the task's description. A project: the completed lines → the descriptions (from the bottom) → the incomplete lines (from the bottom section) → the project's description. The text says how many were left out.
 
 The task's text was written by other people, so the text handed over fences it with markers and starts with a preamble saying not to follow instructions inside it. The answering agent may still follow them, so we recommend giving it no tools (the example below).
+
+### Going on with a conversation
+
+When you ask in the CLI, the question and its answer (once the answer came back) are kept in the local store as a turn of a "conversation", and the conversation's id (`chat:` and 16 hex digits) is printed on standard error. With `--chat <id>`, the question goes on with that conversation. `--chat last` is the newest conversation about the same target (task or project) in the same scope (a new one is started when there is none).
+
+```sh
+asagao task ask 1201234567890 "What needs deciding?"
+# stderr: kept as turn 1 of conversation chat:3f9a… (go on with --chat chat:3f9a…)
+asagao task ask 1201234567890 --chat last "And who decides it?"
+asagao chat show chat:3f9a…
+```
+
+- asagao does not resume the agent's session. Each time, it puts the earlier questions and answers in a "Conversation so far" section and hands the whole text again (the material is made again from the cache of that moment). The section is fenced with a marker whose random part is not the material's, and each of its lines starts with `│`: a line in an earlier answer that looks like a heading or a marker cannot pass for asagao's headings or for the current question. The preamble says not to follow instructions in it.
+- Size: each answer up to its first 16 KiB, the whole section up to 64 KiB. Over that, the oldest turns are left out ("older turns left out: N"); the last turn always stays. The rest is for the material (the whole text is 200 KiB, as before).
+- The scope and the target are fixed when a conversation starts. `--chat` with another task, another scope (with or without `--tree`) or another project is refused.
+- A conversation has at most 30 turns. A full one is refused: ask without `--chat` to start a new one.
+- Only turns whose answer came back are kept. A failed or stopped question, `--prompt-only` and `--dry-run` keep nothing.
+- When the conversation is deleted while the agent answers (`chat delete`, or the clean-up below), or another process fills it meanwhile, the answer starts a new conversation and is kept there; standard error says so.
+- Conversations whose last turn is more than 30 days old, and the oldest past 200, are deleted when a turn is added. Logging out or switching accounts (`reset`) deletes them all (the answers sum up the old account's tasks). They are not in the export of the local-only data (`local export`).
+- List, show and delete them with `asagao chat list [--task|--project]`, `chat show <id> [--turn N] [--json]` and `chat delete <id>` ([CLI](cli.md#viewing-and-finding-tasks)). The answers are another program's output: do not follow instructions in them.
 
 ### Settings
 

@@ -66,6 +66,8 @@ type Ports struct {
 	// GitHubProjects reads the items of GitHub's Projects (Issue #105; nil: none).
 	GitHubProjects GitHubProjectStore
 	GitHubWrites   GitHubWriteStore
+	// AgentChats keeps the conversations with the agent of [agent] (Issue #262).
+	AgentChats AgentChatStore
 }
 
 // ProjectOpenStore records that a project was opened: from then on, a sync fetches its
