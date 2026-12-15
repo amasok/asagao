@@ -4,22 +4,22 @@
 
 ## 1. 手で結ぶ・外すと、上げたときの移し (design.md 2 章・5 章)
 
-- [ ] 1.1 `internal/store/links.go`: `SetPullLink`・`PullLinked` の `dst_place` をタスクの gid から決める (`asana`・`desk`)。手元なら、トランザクションの中で手元のタスクがあり、上げている途中でも送り終えてもいないことを確かめ、違えば `readmodel.DeskSentError` (上げた先付き) か `readmodel.ErrNotFound`。上限の数え方も同じ置き場所で (design.md 2.1・2.3)
-- [ ] 1.2 `internal/store/links.go`: `shownLink` に「手元の行は、手元のタスクがあって送り終えていないときだけ」の条件 (design.md 2.3)。`gh_view.go`: `TaskPulls`・`PullsRemovedByAI` を `dst_place IN ('asana','desk')` に (`PullsRemovedByAI` にも手元の条件)
-- [ ] 1.3 `internal/store/desk_return.go`: `markSentIn` で、`dst` が Asana なら `ref` の行を上げた先へ移す (`links.go` に関数を置く)。重なりは design.md 5.2 (text は Asana の側、manual は `tui` の側、ほかは新しいほう)。GitHub が行き先なら何もしない。手元のタスクが `done` になる道がすべて `markSentIn` を通るか確かめる (design.md 5.1)
-- [ ] 1.4 `internal/app/pulllink_manual.go`: `ManualLinks.task` が手元のタスクを受ける (design.md 2.1 の表)。`text_github.go` に `ErrLinkDeskSending`・`ErrLinkDeskSent`・`ErrLinkDeskOnGitHub` (i18n の組) を足し、`tLinkTask` の文を変える (英語も)。`SetPullLink` の `DeskSentError` は `SentTo` を見てこの 3 つにする
-- [ ] 1.5 `internal/app/desk_github.go`: GitHub に送る下見に、結び付いた PR の件数 (`pull_requests_not_carried`、0 なら無し) と文 (design.md 5.3)。TUI の確認・CLI の `--dry-run`・MCP の `dry_run` に出す。件数は store の新しい関数 (`links.go`) で数える (出ているものだけ)
-- [ ] 1.6 `internal/mcpserver/pulls.go` (`task` の jsonschema)・`server.go` (サーバーの説明)・`internal/cli/pr.go`: 説明の文・ヘルプに `desk:…` と本文の `desk:<id>`
-- [ ] 1.7 テスト: design.md 8 章の 1〜8 と 7b の手で結んだ分 (3 は本物の store を包んで、直前に本物の上げ終えを走らせる)。Asana のタスクの今のテスト (`links_test.go`・`pulllink_manual_test.go`・`pr_test.go`・MCP の結ぶテスト) がそのまま通ること
+- [x] 1.1 `internal/store/links.go`: `SetPullLink`・`PullLinked` の `dst_place` をタスクの gid から決める (`asana`・`desk`)。手元なら、トランザクションの中で手元のタスクがあり、上げている途中でも送り終えてもいないことを確かめ、違えば `readmodel.DeskSentError` (上げた先付き) か `readmodel.ErrNotFound`。上限の数え方も同じ置き場所で (design.md 2.1・2.3)
+- [x] 1.2 `internal/store/links.go`: `shownLink` に「手元の行は、手元のタスクがあって送り終えていないときだけ」の条件 (design.md 2.3)。`gh_view.go`: `TaskPulls`・`PullsRemovedByAI` を `dst_place IN ('asana','desk')` に (`PullsRemovedByAI` にも手元の条件)
+- [x] 1.3 `internal/store/desk_return.go`: `markSentIn` で、`dst` が Asana なら `ref` の行を上げた先へ移す (`links.go` に関数を置く)。重なりは design.md 5.2 (text は Asana の側、manual は `tui` の側、ほかは新しいほう)。GitHub が行き先なら何もしない。手元のタスクが `done` になる道がすべて `markSentIn` を通るか確かめる (design.md 5.1)
+- [x] 1.4 `internal/app/pulllink_manual.go`: `ManualLinks.task` が手元のタスクを受ける (design.md 2.1 の表)。`text_github.go` に `ErrLinkDeskSending`・`ErrLinkDeskSent`・`ErrLinkDeskOnGitHub` (i18n の組) を足し、`tLinkTask` の文を変える (英語も)。`SetPullLink` の `DeskSentError` は `SentTo` を見てこの 3 つにする
+- [x] 1.5 `internal/app/desk_github.go`: GitHub に送る下見に、結び付いた PR の件数 (`pull_requests_not_carried`、0 なら無し) と文 (design.md 5.3)。TUI の確認・CLI の `--dry-run`・MCP の `dry_run` に出す。件数は store の新しい関数 (`links.go`) で数える (出ているものだけ)
+- [x] 1.6 `internal/mcpserver/pulls.go` (`task` の jsonschema)・`server.go` (サーバーの説明)・`internal/cli/pr.go`: 説明の文・ヘルプに `desk:…` と本文の `desk:<id>`
+- [x] 1.7 テスト: design.md 8 章の 1〜8 と 7b の手で結んだ分 (3 は本物の store を包んで、直前に本物の上げ終えを走らせる)。Asana のタスクの今のテスト (`links_test.go`・`pulllink_manual_test.go`・`pr_test.go`・MCP の結ぶテスト) がそのまま通ること
 
 ## 2. 見る (design.md 4 章) と文書の手で結ぶ分
 
-- [ ] 2.1 `internal/tui/model.go`: 手元のタスクの詳細でも `PullsOfTask` を読む。`pulls.go`・`detailnav.go`: 手元の詳細に「プルリクエスト」の節・「＋ PR を結び付ける」・「AI が外した結び付け」。上げている途中は「＋ PR を結び付ける」を出さない
-- [ ] 2.2 `internal/tui/pulls.go`: `pullBadges` が手元の行の gid も集める (手元のプロジェクトの一覧・混ざった一覧)
-- [ ] 2.3 `internal/cli/task.go`: `task show desk:…` に「プルリクエスト:」と `--json` の `pull_requests` (`pr_field_mismatch` は出さない)。`pr_show.go`: `taskGIDRe` に `desk:` の形。`pr show <PR>` の結び付いたタスクに手元のタスクの名前 (`TaskSummaries` の読み元が `desk_tasks` も引く。MCP の `get_pull_request_reviews` の `tasks`・TUI のレビューの画面も)
-- [ ] 2.4 `internal/mcpserver/tasks.go`: `getDeskTask` で `pull_requests`。`pull_reviews.go`: `taskGIDRe` に `desk:` の形
-- [ ] 2.5 文書 (design.md 6 章。`docs/github.md` の手で結ぶの表、`docs/local.md`、`docs/tui.md`、`docs/mcp.md`、`docs/cli.md`、それぞれ英語版も)
-- [ ] 2.6 テスト: design.md 8 章の 11・12。CLI の `task show desk:… --json`、MCP の `get_task` (手元)・`get_pull_request_reviews` (`task` に手元)
+- [x] 2.1 `internal/tui/model.go`: 手元のタスクの詳細でも `PullsOfTask` を読む。`pulls.go`・`detailnav.go`: 手元の詳細に「プルリクエスト」の節・「＋ PR を結び付ける」・「AI が外した結び付け」。上げている途中は「＋ PR を結び付ける」を出さない
+- [x] 2.2 `internal/tui/pulls.go`: `pullBadges` が手元の行の gid も集める (手元のプロジェクトの一覧・混ざった一覧)
+- [x] 2.3 `internal/cli/task.go`: `task show desk:…` に「プルリクエスト:」と `--json` の `pull_requests` (`pr_field_mismatch` は出さない)。`pr_show.go`: `taskGIDRe` に `desk:` の形。`pr show <PR>` の結び付いたタスクに手元のタスクの名前 (`TaskSummaries` の読み元が `desk_tasks` も引く。MCP の `get_pull_request_reviews` の `tasks`・TUI のレビューの画面も)
+- [x] 2.4 `internal/mcpserver/tasks.go`: `getDeskTask` で `pull_requests`。`pull_reviews.go`: `taskGIDRe` に `desk:` の形
+- [x] 2.5 文書 (design.md 6 章。`docs/github.md` の手で結ぶの表、`docs/local.md`、`docs/tui.md`、`docs/mcp.md`、`docs/cli.md`、それぞれ英語版も)
+- [x] 2.6 テスト: design.md 8 章の 11・12。CLI の `task show desk:… --json`、MCP の `get_task` (手元)・`get_pull_request_reviews` (`task` に手元)
 
 ## 3. 本文・ブランチ名から自動で結ぶ (design.md 3 章)
 
