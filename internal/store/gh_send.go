@@ -185,6 +185,11 @@ func (s *Store) PlanGitHubSend(ctx context.Context, in readmodel.GitHubSend) (re
 	err := s.deskRead(ctx, func(tx *sql.Tx) error {
 		var err error
 		plan, err = githubSendPlanTx(ctx, tx, in)
+		if err != nil || plan.Already {
+			return err
+		}
+		// The pull requests linked are not carried to GitHub (Issue #263, design 5.3).
+		plan.Pulls, err = shownPullsOfTx(ctx, tx, append([]string{plan.Root.GID}, subtaskGIDs(plan.Subtasks)...))
 		return err
 	})
 	return plan.GitHubSendPlan, err

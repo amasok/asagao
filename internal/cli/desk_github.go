@@ -129,6 +129,9 @@ func (a *app) printGitHubPreview(cmd *cobra.Command, g string, p *usecase.GitHub
 		planned = append(planned, plannedChange{Kind: "desk_keep_comment", TaskGID: c.TaskGID, LocalOnly: true,
 			Description: tGHPlanKept.F(a.lang, c.Head)})
 	}
+	if s := p.PullsNote(a.lang); s != "" {
+		planned = append(planned, plannedChange{Kind: "desk_keep_pull_requests", TaskGID: g, LocalOnly: true, Description: s})
+	}
 	if p.Signed {
 		planned = append(planned, plannedChange{Kind: "github.signature", TaskGID: g,
 			Description: tGHPlanSigned.F(a.lang, a.actor())})

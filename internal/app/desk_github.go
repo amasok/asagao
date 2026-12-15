@@ -61,9 +61,21 @@ type GitHubSendPreview struct {
 	Checklist    []DeskPreviewTask    `json:"checklist"`
 	KeptComments []DeskPreviewComment `json:"kept_comments"`
 	Signed       bool                 `json:"signed,omitempty"`
+	// PullsNotCarried is how many pull requests linked to the task and its subtasks are not
+	// carried to GitHub (an item has none; Issue #263): PullsNote says so.
+	PullsNotCarried int `json:"pull_requests_not_carried,omitempty"`
 	// Digest is a hash of what would be sent (the task, where, the title, the body, the
 	// fields): a send an agent confirmed is let through only while it is the same.
 	Digest string `json:"-"`
+}
+
+// PullsNote says, in l, that the pull requests linked are not carried to GitHub ("" when
+// there are none).
+func (p *GitHubSendPreview) PullsNote(l i18n.Lang) string {
+	if p == nil || p.PullsNotCarried == 0 {
+		return ""
+	}
+	return tPullsNotCarried.N(l, p.PullsNotCarried, p.PullsNotCarried)
 }
 
 // GitHubDryRunTTL is how long a dry run lets the send that follows it through (the CLI's
@@ -357,6 +369,7 @@ func previewGitHub(g string, p readmodel.GitHubProjectRow, send readmodel.GitHub
 		part(c.GID)
 	}
 	pv.Digest = hex.EncodeToString(h.Sum(nil))
+	pv.PullsNotCarried = plan.Pulls // (not in the digest: nothing of them is sent)
 	if send.Repo != "" {
 		pv.Kind = ghmodel.ItemIssue
 	}

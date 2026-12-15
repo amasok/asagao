@@ -37,7 +37,32 @@ var (
 	ErrPullFetchedLately = i18n.Errorf(tPullFetchedLately)
 	ErrLinkTask          = i18n.Errorf(tLinkTask)
 	ErrPullNoLink        = i18n.Errorf(tPullNoLink)
+	// The refusals of a desk task that cannot have links (Issue #263, design 2.1): being put
+	// in Asana, put there (the error says as what), sent to GitHub.
+	ErrLinkDeskSending  = i18n.Errorf(tLinkDeskSending)
+	ErrLinkDeskSent     = i18n.Errorf(tLinkDeskSent)
+	ErrLinkDeskOnGitHub = i18n.Errorf(tLinkDeskOnGitHub)
 )
+
+// deskLinkError is the refusal, as the user reads it, of err (DeskLinkTarget's, or
+// SetPullLink's): a desk task gone is ErrLinkTask; one sent is one of the three above
+// (a DeskSentError's own words name "local:…", which linking refuses). Others are err.
+func deskLinkError(err error) error {
+	var sent *readmodel.DeskSentError
+	switch {
+	case errors.As(err, &sent):
+		switch {
+		case strings.HasPrefix(sent.SentTo, gid.GitHubPrefix): // the item, or a placeholder of it
+			return ErrLinkDeskOnGitHub
+		case sent.SentTo == "" || gid.IsLocal(sent.SentTo):
+			return ErrLinkDeskSending
+		}
+		return i18n.Errorf(tLinkDeskSentAs, ErrLinkDeskSent, sent.SentTo)
+	case errors.Is(err, readmodel.ErrNotFound):
+		return ErrLinkTask
+	}
+	return err
+}
 
 // ParsePullSpec reads a pull request as the user or an agent names it: its URL
 // (https://github.com/<owner>/<name>/pull/<number>, what follows the number and the query
@@ -108,6 +133,9 @@ func nodeID(s string) bool {
 // PullLinkWriter is the store as linking by hand reads and writes it (*store.Store).
 type PullLinkWriter interface {
 	CachedTasks(ctx context.Context, gids []string) (map[string]bool, error)
+	// DeskLinkTarget checks that desk task g can have links: on the desk (else
+	// readmodel.ErrNotFound) and not sent nor being sent (else a readmodel.DeskSentError).
+	DeskLinkTarget(ctx context.Context, g string) error
 	GitHubPullOf(ctx context.Context, spec readmodel.PullSpec) (string, error)
 	PullLinked(ctx context.Context, pullID, taskGID string) (bool, error)
 	SetPullLink(ctx context.Context, w readmodel.ManualLink, now time.Time) error
@@ -176,7 +204,16 @@ func (m *ManualLinks) now() time.Time {
 	return m.Clock()
 }
 
+// task checks, to refuse early, that task can have links: an Asana task in the cache, or a
+// desk task on the desk not sent (design 2.1). SetPullLink checks a desk task again.
 func (m *ManualLinks) task(ctx context.Context, task string) error {
+	if route(task) == gid.PlaceDesk {
+		if len(task) > 64 { // an agent's: never a desk gid
+
+			return ErrLinkTask
+		}
+		return deskLinkError(m.Store.DeskLinkTarget(ctx, task))
+	}
 	if route(task) != gid.PlaceAsana || !gid.IsServer(task) {
 		return ErrLinkTask
 	}
@@ -219,9 +256,18 @@ func (m *ManualLinks) Link(ctx context.Context, task string, spec readmodel.Pull
 		if errors.Is(err, readmodel.ErrGitHubGeneration) {
 			return PullLinkResult{}, ErrGitHubLoginMoved
 		}
-		return PullLinkResult{}, err
+		return PullLinkResult{}, m.setError(task, err)
 	}
 	return m.result(ctx, task, w.Pull, "active", actor)
+}
+
+// setError is SetPullLink's err as the user reads it: for a desk task, sent or gone since
+// it was checked, the refusals of task.
+func (m *ManualLinks) setError(task string, err error) error {
+	if route(task) == gid.PlaceDesk {
+		return deskLinkError(err)
+	}
+	return err
 }
 
 func (m *ManualLinks) fetch(ctx context.Context, spec readmodel.PullSpec, agent bool) (readmodel.FetchedPull, error) {
@@ -281,7 +327,7 @@ func (m *ManualLinks) Unlink(ctx context.Context, task string, spec readmodel.Pu
 	}
 	w := readmodel.ManualLink{Pull: id, Task: task, Actor: actor, Agent: agent, Remove: true}
 	if err := m.Store.SetPullLink(ctx, w, m.now()); err != nil {
-		return PullLinkResult{}, err
+		return PullLinkResult{}, m.setError(task, err)
 	}
 	return m.result(ctx, task, id, "removed", actor)
 }

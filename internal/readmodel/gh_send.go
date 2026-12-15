@@ -59,6 +59,9 @@ type GitHubSendPlan struct {
 	Subtasks []DeskSubtask
 	Comments []DeskCommentRow
 	Already  bool
+	// Pulls is how many pull requests are shown linked to the task and its subtasks (each
+	// once): a send to GitHub does not carry them (the dry run only; Issue #263).
+	Pulls int
 }
 
 // DeskSubtask is a subtask of a desk task sent to GitHub (a line of its checklist).

@@ -138,7 +138,7 @@ func (s *Store) TaskPulls(ctx context.Context, taskGIDs []string) (map[string][]
 		rows, err := s.db.QueryContext(ctx, `SELECT l.dst_id, l.src_id, MAX(l.origin = 'manual'),
 			COALESCE(MAX(CASE WHEN l.origin = 'manual' THEN l.actor END), ''), `+pullColumns+`
 			FROM item_links l LEFT JOIN gh_pulls p ON p.id = l.src_id
-			WHERE l.dst_place = 'asana' AND l.dst_id IN (?`+strings.Repeat(",?", len(part)-1)+`) AND `+shownLink+`
+			WHERE l.dst_place IN ('asana', 'desk') AND l.dst_id IN (?`+strings.Repeat(",?", len(part)-1)+`) AND `+shownLink+`
 			GROUP BY l.dst_id, l.src_id
 			ORDER BY l.dst_id, COALESCE(p.updated_at, '') DESC, l.src_id`, args...)
 		if err != nil {
@@ -240,8 +240,8 @@ func (s *Store) PullsRemovedByAI(ctx context.Context, taskGID string) ([]readmod
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT l.src_id, l.actor, `+pullColumns+`
 		FROM item_links l LEFT JOIN gh_pulls p ON p.id = l.src_id
-		WHERE l.kind = 'ref' AND l.src_place = 'github' AND l.dst_place = 'asana' AND l.dst_id = ?
-		AND l.origin = 'manual' AND l.state = 'removed' AND l.actor <> ?
+		WHERE l.kind = 'ref' AND l.src_place = 'github' AND l.dst_place IN ('asana', 'desk') AND l.dst_id = ?
+		AND l.origin = 'manual' AND l.state = 'removed' AND l.actor <> ? AND `+deskLinkShown("l")+`
 		ORDER BY l.updated_at DESC, l.src_id`, taskGID, desk.ByTUI)
 	if err != nil {
 		return nil, err
