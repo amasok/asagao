@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 
 	"github.com/pelletier/go-toml/v2"
@@ -38,16 +37,20 @@ type searchesDoc struct {
 	Search []readmodel.SavedSearch `toml:"search"`
 }
 
-// LoadSearches reads the saved searches in the file's order; no file means none. A file
-// that is not TOML, or has a key that is not a saved search's, is an error: it is not
-// read in part, and so never rewritten without what it had.
+// LoadSearches reads the saved searches in the file's order; no file means none. It reads
+// at most readmodel.MaxSearchesFileSize bytes (a larger file is
+// readmodel.ErrSearchesTooLarge), and only a regular file (a FIFO is an error, not a
+// wait). A file that is not TOML, or has a key that is not a saved search's, is an error:
+// it is not read in part, and so never rewritten without what it had.
 func (f SearchFile) LoadSearches() ([]readmodel.SavedSearch, error) {
 	path := f.path()
-	b, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
+	b, err := readLimited(path, readmodel.MaxSearchesFileSize)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
 		return nil, nil
-	}
-	if err != nil {
+	case errors.Is(err, errFileTooLarge):
+		return nil, fmt.Errorf("%s: %w", path, readmodel.ErrSearchesTooLarge)
+	case err != nil:
 		return nil, err
 	}
 	var doc searchesDoc
@@ -87,7 +90,9 @@ func (f SearchFile) UpdateSearches(change func([]readmodel.SavedSearch) ([]readm
 // SaveSearches replaces the file with ss: it writes a temporary file (0600) in the same
 // folder, syncs it, and renames it over the file, so a crash leaves the old file or the
 // new one. A symbolic link is followed: the file it points to is replaced (or made). It
-// does not take the lock: changes go through UpdateSearches.
+// does not take the lock: changes go through UpdateSearches. A file that would be larger
+// than readmodel.MaxSearchesFileSize is not written (readmodel.ErrSearchesTooLarge): the
+// old one stays, and can still be read.
 func (f SearchFile) SaveSearches(ss []readmodel.SavedSearch) error {
 	body, err := toml.Marshal(searchesDoc{Search: ss})
 	if err != nil {
@@ -96,5 +101,9 @@ func (f SearchFile) SaveSearches(ss []readmodel.SavedSearch) error {
 	if len(ss) == 0 {
 		body = nil
 	}
-	return replaceFile(f.path(), ".searches-*.toml", tSearchesHeader.In(i18n.Default()), body)
+	header := tSearchesHeader.In(i18n.Default())
+	if len(header)+len(body) > readmodel.MaxSearchesFileSize {
+		return fmt.Errorf("%s: %w", f.path(), readmodel.ErrSearchesTooLarge)
+	}
+	return replaceFile(f.path(), ".searches-*.toml", header, body)
 }

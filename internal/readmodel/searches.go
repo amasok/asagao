@@ -3,7 +3,21 @@ package readmodel
 import (
 	"slices"
 	"strconv"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
+
+// MaxSearchesFileSize is the largest searches.toml asagao reads or writes (1 MiB, as
+// views.toml; Issue #256).
+const MaxSearchesFileSize = 1 << 20
+
+// ErrSearchesTooLarge is returned for a searches.toml larger than MaxSearchesFileSize:
+// read, or about to be written (then nothing is written and the file stays as it was).
+var ErrSearchesTooLarge = i18n.Errorf(tSearchesTooLarge, MaxSearchesFileSize)
+
+var tSearchesTooLarge = i18n.New(
+	"保存した検索のファイルは %d バイトまでです (searches.toml から要らない [[search]] を消してください)",
+	"the saved searches file is at most %d bytes (remove the [[search]] tables you do not need from searches.toml)")
 
 // SavedSearch is a task list query kept under a name in searches.toml (Issue #10). The
 // fields are the list and search conditions of the CLI flags and the MCP tool arguments,
