@@ -26,6 +26,9 @@ type boardState struct {
 	colW      int // least column width ({ / }, remembered; 0 or not a step: automatic, autoBoardColumn)
 	// lines draws a card as one line instead of a framed card (', remembered; boardcard.go).
 	lines bool
+	// linesChosen: lines was chosen (' or a remembered board_lines), so it is saved; until
+	// then the layout leaves it out and the default applies (board-cards 2a: for now).
+	linesChosen bool
 }
 
 // calendarState is the state of the calendar (calendar.go).

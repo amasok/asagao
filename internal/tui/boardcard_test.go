@@ -114,6 +114,28 @@ func TestCardNameWrap(t *testing.T) {
 	}
 }
 
+// A Japanese name has no spaces: its first line is filled by width, not left with ☐ alone
+// (a local task's with ☐ ⌂ alone).
+func TestCardNameWrapNoSpaces(t *testing.T) {
+	_, m := cardModel(t)
+	for _, c := range []struct {
+		task *readmodel.TaskSummary
+		cw   int
+		head string
+	}{
+		{&readmodel.TaskSummary{Name: "見積もりを出す（取引先Aの分と、追加の作業）"}, 22, "☐ 見積もりを出す（取引"},
+		{&readmodel.TaskSummary{GID: "desk:0123456789abcdef", Name: "手元の作業をとても長い名前で書いたもの", Place: gid.PlaceDesk}, 20, "☐ ⌂ 手元の作業をとて"},
+	} {
+		rows := m.cardRows(c.task, c.cw, 20)
+		if len(rows) != 2 || rows[0].text != c.head || ansi.StringWidth(rows[0].text) < c.cw-1 {
+			t.Errorf("%q: %+v", c.task.Name, rows)
+		}
+		if strings.HasPrefix(rows[1].text, "   ") || !strings.HasPrefix(rows[1].text, "  ") {
+			t.Errorf("%q: second line %q", c.task.Name, rows[1].text)
+		}
+	}
+}
+
 // Line breaks and tabs from Asana (a name, a field's value, a tag, an assignee) become
 // spaces: every line stays iw wide and the height is what cardHeight says.
 func TestCardControlCharacters(t *testing.T) {
@@ -283,7 +305,7 @@ func tallHarness(t *testing.T, w, height int) *harness {
 		task := asana.Task{GID: fmt.Sprintf("c%02d", i), Name: fmt.Sprintf("カード%02d", i),
 			Memberships: []asana.Membership{{Project: ref("p1", ""), Section: ref("s1", "")}}}
 		if i%2 == 1 {
-			task.Name += " とても長い名前で二行に折り返すもの"
+			task.Name += "とても長い名前で二行に折り返すもの" // (no space: cut by width)
 			task.Assignee = ref("me", "Me")
 			task.DueOn = "2026-11-20"
 		}
@@ -397,6 +419,10 @@ func TestBoardCardsToggle(t *testing.T) {
 	h, st := boardHarness(t)
 	if !h.m.board.lines {
 		t.Fatal("2a: the board starts with one line")
+	}
+	h.key("}") // another layout key: what was not chosen is not written (2b's default applies)
+	if v, ok := savedLayout(t, st)["board_lines"]; ok {
+		t.Fatalf("board_lines %v written without '", v)
 	}
 	h.key("'")
 	if h.m.board.lines || h.m.status != tBoardShownCards.In(h.m.lang) {

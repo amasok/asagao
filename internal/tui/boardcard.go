@@ -38,6 +38,7 @@ func (m *Model) boardCardMode(w, visible, h int) bool {
 // 5 章) and remembers it.
 func (m *Model) toggleBoardCards() tea.Cmd {
 	m.board.lines = !m.board.lines
+	m.board.linesChosen = true
 	m.status = tBoardShownCards.In(m.lang)
 	if m.board.lines {
 		m.status = tBoardShownLines.In(m.lang)
@@ -148,11 +149,15 @@ func (m *Model) cardRows(t *readmodel.TaskSummary, cw, rows int) []cardRow {
 	if ansi.StringWidth(name) <= cw {
 		out = append(out, cardRow{kind: cardRowName, text: name})
 	} else {
+		// At a space when the line is still more than half full; else (Japanese has no
+		// spaces: Wrap would leave the line with only ☐) by width.
 		first := ansi.Truncate(strings.SplitN(ansi.Wrap(name, cw, ""), "\n", 2)[0], cw, "")
-		rest := strings.TrimLeft(strings.TrimPrefix(name, first), " ")
-		if !strings.HasPrefix(name, first) { // (Wrap changed the text: cut by width instead)
+		if !strings.HasPrefix(name, first) || ansi.StringWidth(strings.TrimRight(first, " "))*2 < cw {
 			first = ansi.Truncate(name, cw, "")
-			rest = strings.TrimLeft(ansi.Cut(name, cw, ansi.StringWidth(name)), " ")
+		}
+		rest := ""
+		if strings.HasPrefix(name, first) { // (always: name is plain text)
+			rest = strings.TrimLeft(name[len(first):], " ")
 		}
 		out = append(out, cardRow{kind: cardRowName, text: strings.TrimRight(first, " ")})
 		if rest != "" {

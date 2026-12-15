@@ -52,7 +52,8 @@ func (m *Model) applyLayout(l layoutLoadedMsg) {
 	}
 	m.hideDetail = l.HideDetail
 	m.board.lines = l.BoardLines == nil || *l.BoardLines // (for now: none is one line, 2b drops this)
-	m.fixDetailFocus()                                   // moved to the detail before the layout arrived
+	m.board.linesChosen = l.BoardLines != nil
+	m.fixDetailFocus() // moved to the detail before the layout arrived
 }
 
 // detailPaneToggleable reports whether the screen has a detail pane next to the list that
@@ -74,7 +75,11 @@ func (m *Model) fixDetailFocus() {
 }
 
 func (m *Model) saveLayout() tea.Cmd {
-	b, _ := json.Marshal(layoutState{DetailRatio: m.detailRatio, HideSidebar: m.hideSidebar, DeskSeen: m.desk.seen, BoardColumn: m.savedBoardColumn(), HideDetail: m.hideDetail, BoardLines: &m.board.lines})
+	var lines *bool // only once chosen: the default (cards, from 2b) is not written down
+	if m.board.linesChosen {
+		lines = &m.board.lines
+	}
+	b, _ := json.Marshal(layoutState{DetailRatio: m.detailRatio, HideSidebar: m.hideSidebar, DeskSeen: m.desk.seen, BoardColumn: m.savedBoardColumn(), HideDetail: m.hideDetail, BoardLines: lines})
 	st := m.deps.App
 	return func() tea.Msg {
 		_ = st.ViewState().SetLayoutState(m.ctx, string(b))
