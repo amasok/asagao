@@ -1143,6 +1143,10 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.moveList(-len(m.list.rows))
 		case "G", "end":
 			return m, m.moveList(len(m.list.rows))
+		case ")":
+			return m, m.jumpGroup(1)
+		case "(":
+			return m, m.jumpGroup(-1)
 		case "enter":
 			if m.selectedNotification() != nil {
 				return m, m.openNotification()

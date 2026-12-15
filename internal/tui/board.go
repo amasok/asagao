@@ -103,6 +103,10 @@ func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
 		m.board.col--
 	case "l", "right":
 		m.board.col = min(m.board.col+1, len(cols)-1)
+	case "0":
+		m.board.col = 0
+	case "$":
+		m.board.col = len(cols) - 1
 	case "j", "down":
 		m.board.row++
 	case "k", "up":

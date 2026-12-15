@@ -13,8 +13,8 @@
 
 ## 2. ボードの端の列・リストのグループ・ヘルプと文書 (design.md 3〜5 章)
 
-- [ ] 2.1 tui: `board.go` `handleBoardKey` に `0` / `$` (design.md 3 章)
-- [ ] 2.2 tui: `collapse.go` に `jumpGroup(dir int) tea.Cmd`、`model.go` `handleKey` の `ctxList` に `(` / `)` (design.md 4 章)
-- [ ] 2.3 tui: `keymap.go` `navHelp` の行と、`text_keymap.go` の文言 (design.md 5.1)
-- [ ] 2.4 docs: docs/tui.md と docs/en/tui.md (design.md 5.2)。文書と実装の照合のテスト (`docs_test.go`) を通す
-- [ ] 2.5 テスト (design.md 8 章のボードの端の列・グループ・`navHelp`)
+- [x] 2.1 tui: `board.go` `handleBoardKey` に `0` / `$` (design.md 3 章)
+- [x] 2.2 tui: `collapse.go` に `jumpGroup(dir int) tea.Cmd`、`model.go` `handleKey` の `ctxList` に `(` / `)` (design.md 4 章)
+- [x] 2.3 tui: `keymap.go` `navHelp` の行と、`text_keymap.go` の文言 (design.md 5.1)
+- [x] 2.4 docs: docs/tui.md と docs/en/tui.md (design.md 5.2)。文書と実装の照合のテスト (`docs_test.go`) を通す
+- [x] 2.5 テスト (design.md 8 章のボードの端の列・グループ・`navHelp`)

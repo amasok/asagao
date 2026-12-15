@@ -380,10 +380,11 @@ func TestPageKeysPickerStillChooses(t *testing.T) {
 			} else {
 				h.send(keyMsg(k))
 			}
-			// enter chooses; space does nothing in a single-choice chooser (as before: it
-			// toggles only in the multi-select ones)
-			if closed := h.m.picker == nil; closed != (k == "enter") {
-				t.Errorf("%s: chooser closed = %v", k, closed)
+			// enter chooses (and goes on to the second axis, #241); space does nothing in a
+			// single-choice chooser (as before: it toggles only in the multi-select ones)
+			chose := h.m.picker == nil || h.m.picker.kind != pickGroupBy
+			if chose != (k == "enter") {
+				t.Errorf("%s: chose = %v", k, chose)
 			}
 		})
 	}
