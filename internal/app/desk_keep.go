@@ -59,6 +59,30 @@ type deskOverwrittenRecord struct {
 	Given  any                    `json:"given,omitempty"`
 }
 
+// ViewsKeptFile is the file in BackupDir that keeps the named views (views.toml) the CLI
+// and the MCP server overwrite or delete (Issue #255), a ViewKeptRecord a line.
+const ViewsKeptFile = "views-kept.jsonl"
+
+// ViewKeptRecord is a line of backups/views-kept.jsonl: a view as it was before it was
+// overwritten (Kind "overwritten") or deleted ("deleted"), and who did it.
+type ViewKeptRecord struct {
+	At   string              `json:"at"`
+	By   string              `json:"by"`
+	Kind string              `json:"kind"`
+	View readmodel.SavedView `json:"view"`
+}
+
+// KeepView keeps the view v before it is overwritten or deleted (kind ViewKeptOverwritten
+// or ViewKeptDeleted): it is Views.Keep for the CLI and the MCP server. An error (no
+// BackupDir, a line not written whole) keeps the view from being changed.
+func (d *Desk) KeepView(kind string, v readmodel.SavedView) error {
+	if d == nil || d.Store == nil {
+		return errNoDesk
+	}
+	_, err := d.keepLine(ViewsKeptFile, ViewKeptRecord{At: deskTime(d.Clock()), By: d.By, Kind: kind, View: v})
+	return err
+}
+
 // keepLine appends v as one JSON line to the file name in BackupDir.
 func (d *Desk) keepLine(name string, v any) (string, error) {
 	line, err := json.Marshal(v)

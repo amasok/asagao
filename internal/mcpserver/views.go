@@ -9,7 +9,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/amasok/asagao/internal/app"
-	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -56,6 +55,14 @@ type DeleteViewOutput struct {
 
 func (s *Server) views() app.Views { return app.Views{File: s.Views} }
 
+// writeViews is views() for the call of ctx that saves or deletes a view: what it
+// overwrites or deletes is kept in BackupDir first, as the client of the call (Issue #255).
+func (s *Server) writeViews(ctx context.Context) app.Views {
+	v := s.views()
+	v.Keep = s.usecases(ctx).Desk(s.Now).KeepView
+	return v
+}
+
 func (s *Server) addViewTools(srv *mcp.Server) {
 	addTool(s, srv, &mcp.Tool{Name: "list_views", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true},
 		Description: "List the projects' named views (the TUI's tabs, kept in views.toml): project, project_name (empty and missing: true when the cache lacks the project), " +
@@ -100,20 +107,15 @@ func (s *Server) saveView(ctx context.Context, _ *mcp.CallToolRequest, in SaveVi
 	if err != nil {
 		return nil, SaveViewOutput{}, err
 	}
-	before, berr := s.views().Get(v.Project, v.Name)
-	existed := berr == nil
-	if err := s.views().Save(v, in.Overwrite); err != nil {
+	c, err := s.writeViews(ctx).SaveChange(v, in.Overwrite)
+	if err != nil {
 		if errors.Is(err, app.ErrViewExists) {
 			return nil, SaveViewOutput{}, i18n.Errorf(tErrViewOverwrite, err)
 		}
 		return nil, SaveViewOutput{}, err
 	}
-	change := audit.Created("view", v)
-	if existed {
-		change = audit.Changed("view", before, v)
-	}
-	s.auditView(ctx, v, change)
-	return nil, SaveViewOutput{View: v, Overwritten: existed}, nil
+	_ = s.Audit.Write(ctx, c.Record()) // told through ctx
+	return nil, SaveViewOutput{View: v, Overwritten: c.Before != nil}, nil
 }
 
 func (s *Server) deleteView(ctx context.Context, _ *mcp.CallToolRequest, in DeleteViewInput) (*mcp.CallToolResult, DeleteViewOutput, error) {
@@ -127,23 +129,14 @@ func (s *Server) deleteView(ctx context.Context, _ *mcp.CallToolRequest, in Dele
 	if err != nil {
 		return nil, DeleteViewOutput{}, fmt.Errorf("project: %w", err)
 	}
-	before, err := s.views().Get(project, in.Name)
+	c, err := s.writeViews(ctx).RemoveChange(project, in.Name)
 	if err != nil {
 		return nil, DeleteViewOutput{}, err
 	}
-	if err := s.views().Remove(project, in.Name); err != nil {
-		return nil, DeleteViewOutput{}, err
-	}
-	s.auditView(ctx, before, audit.Removed("view", before))
-	return nil, DeleteViewOutput{Deleted: before}, nil
-}
-
-// auditView records a change of the view v in the record of the writes: place "local"
-// (a file on this computer), the view's project and name. By, tool and call are the
-// call's (addTool's auditCall); what the record could not write is told in the note.
-func (s *Server) auditView(ctx context.Context, v readmodel.SavedView, change audit.Field) {
-	_ = s.Audit.Write(ctx, audit.Record{Event: audit.EventResult, Result: audit.ResultSent, Place: "local",
-		Target: &audit.Target{Kind: "view", GID: v.Project, Name: v.Name}, Changes: []audit.Field{change}})
+	// The record of the writes (app.ViewChange.Record): by, tool and call are the call's
+	// (addTool's auditCall); what the record could not write is told in the note.
+	_ = s.Audit.Write(ctx, c.Record())
+	return nil, DeleteViewOutput{Deleted: *c.Before}, nil
 }
 
 // viewInput puts the conditions of the view in.View names into in (design.md 5 章): the

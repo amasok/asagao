@@ -170,7 +170,7 @@ flowchart LR
 
 設定 `[write] approval = "required"` か `asagao mcp --require-approval`（か `ASAGAO_REQUIRE_APPROVAL`）のとき（[セットアップ](setup.md#ai-の書き込みを承認してから送る任意)）、Asana と GitHub に書く道具は送らずに承認待ちに積み、`sent: false`・`awaiting_approval: true`・`approval_id`・`fingerprint`（指紋の先頭 12 桁）と、同じ書き込みを繰り返さず `get_approval` で確かめるよう求める `note` を返します。`confirm`・`dry_run` で飛ばせません。利用者が TUI で承認したものだけが送られます（[承認待ち](tui.md#承認待ち)）。プロジェクト・テンプレートの作成、複製、`resolve_outbox` は断ります。
 
-`save_view`・`delete_view` は手元のファイル（`views.toml`）だけを書くので、承認待ちにせず、その場で書きます。
+`save_view`・`delete_view` は手元のファイル（`views.toml`）だけを書くので、承認待ちにせず、その場で書きます。上書き・削除の前のビューは `~/.local/share/asagao/backups/views-kept.jsonl` に残します（残せないときは上書き・削除しません）。
 
 - `list_approvals`・`get_approval` は読むだけで、承認が要らない設定でも `--read-only` でも出ます。Asana にも承認の鍵にも触りません。承認・却下・捨てる道具はありません。
 - `list_approvals` は `{schema_version, read_at, approvals: [{tool: "asagao", scope, id, kind, summary, fingerprint, created_by, created_at, state, reason?, web_path?}]}`。`state` は `awaiting_approval`・`sending`・`held`・`failed`（`all: true` で `done`・`discarded` も）。`reason` は保留・失敗のときだけ。`web_path`（`/a/<id>`）は承認待ち・保留・失敗のときだけで、利用者が [asagao web](web.md) で開くページ（`asagao web open <id>`）。`get_approval` にも付く。
@@ -600,11 +600,11 @@ Claude Code の許可はツール名ごとなので、「手元への書き込�
 | `update_task`・`delete_task`・`add_comment`・`update_comment`・`delete_comment` | `gid` が `desk:` で始まる（Asana のタスクへの `add_comment` は Asana に送るので許可しない） |
 | `update_task`・`add_comment`・`update_comment`・`delete_comment`（Asana のものにも） | `dry_run` が JSON の真偽値の `true` で、`confirm` が無い（何も書かない。文字列の `"true"`・キーの重なった入力は許可しない） |
 | `add_local_comment`・`get_local_thread` | いつも許可（手元の会話だけを読み書きする） |
-| `save_view`・`delete_view` | いつも許可（`views.toml` だけを書く） |
+| `save_view` | 新しく保存するときだけ許可（`overwrite` が無いか `false`）。上書き（`overwrite: true`）は利用者のタブの見え方を変えるので許可しない |
 | `move_task` | `gid` が `desk:` で始まり、`project`・`section` が無いか `desk:` で始まる |
 | `set_parent` | `gid` が `desk:` で始まり、`parent` が `desk:` で始まるか空（親から外す） |
 | `create_section`・`rename_section`・`move_section`・`delete_section`・`update_project` | `project` が `desk:` で始まる（名前では許可しない） |
-| 上の表に無いツール（`send_to_asana`・`send_to_github`・`send_comment_to_asana`・`copy_to_local`・`delete_local_project`、これから足すツールも） | どんな引数でも許可しない |
+| 上の表に無いツール（`send_to_asana`・`send_to_github`・`send_comment_to_asana`・`copy_to_local`・`delete_local_project`・`delete_view`、これから足すツールも） | どんな引数でも許可しない |
 
 - 入力のどこかに `desk:` があるか、のような調べ方はしません。Asana のタスクの説明（`notes`）に `desk:` と書いてあっても許可しません。
 - ツール名は `mcp__<登録名>__<ツール>` の形で、`<登録名>` は `claude mcp add` で付けた名前です。`asana` 以外の名前で登録したときは、`matcher` と `--server` をその名前にします（`--server` の既定は `asana`）。違う登録名のツールは許可しません。
