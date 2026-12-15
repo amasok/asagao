@@ -153,23 +153,14 @@ func deskRefTargetsTx(ctx context.Context, q dbQuerier, ids []string) (map[strin
 		if err := rows.Err(); err != nil {
 			return nil, err
 		}
-		rows, err = q.QueryContext(ctx, "SELECT gid FROM desk_tasks WHERE gid IN "+in, args...)
+		onDesk, err := deskTasksInTx(ctx, q, in, args)
 		if err != nil {
 			return nil, err
 		}
-		for rows.Next() {
-			var g string
-			if err := rows.Scan(&g); err != nil {
-				rows.Close()
-				return nil, err
-			}
+		for _, g := range onDesk {
 			if !sent[g] {
 				out[g] = g
 			}
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return nil, err
 		}
 	}
 	return out, nil
@@ -184,13 +175,6 @@ var shownLink = `l.kind = 'ref' AND l.src_place = 'github' AND l.state = 'active
 	AND r.dst_place = l.dst_place AND r.dst_id = l.dst_id AND r.origin = 'manual' AND r.state = 'removed')
 	AND ` + deskLinkShown("l")
 
-// deskLinkShown is the condition that link alias, if to a desk task, is to one on the desk
-// and not sent (it may be being sent).
-func deskLinkShown(alias string) string {
-	return "(" + alias + ".dst_place <> 'desk' OR EXISTS (SELECT 1 FROM desk_tasks dt WHERE dt.gid = " + alias +
-		".dst_id AND " + deskNotDone("dt") + "))"
-}
-
 // linkPlace is where task g of a link is: 'desk' for a desk task, else 'asana'.
 func linkPlace(g string) string {
 	if gid.IsDesk(g) {
@@ -204,15 +188,15 @@ func linkPlace(g string) string {
 // ErrNotFound, or a readmodel.DeskSentError whose SentTo says where it went ("local:…"
 // or "" being sent to Asana, an Asana gid, "gh:…" to GitHub).
 func deskLinkTargetTx(ctx context.Context, q dbQuerier, g string) error {
-	var n int
-	if err := q.QueryRowContext(ctx, "SELECT count(*) FROM desk_tasks WHERE gid = ?", g).Scan(&n); err != nil {
+	ok, err := deskTaskOnDeskTx(ctx, q, g)
+	if err != nil {
 		return err
 	}
-	if n == 0 {
+	if !ok {
 		return fmt.Errorf("task %s: %w", g, ErrNotFound)
 	}
 	var state, dst string
-	err := q.QueryRowContext(ctx, `SELECT state, dst_id FROM item_links WHERE kind = 'sent' AND src_place = 'desk' AND src_id = ?`,
+	err = q.QueryRowContext(ctx, `SELECT state, dst_id FROM item_links WHERE kind = 'sent' AND src_place = 'desk' AND src_id = ?`,
 		g).Scan(&state, &dst)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
