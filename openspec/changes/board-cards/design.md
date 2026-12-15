@@ -32,7 +32,7 @@
 - **色と印**:
   - 選んでいるカードは太い罫線 (`┏━┓┃┗━┛`)。ボードにフォーカスがあれば `accent` の色、無ければ `muted`。ほかのカードは丸い罫線 (`╭─╮│╰─╯`) を `muted` で。色の無い端末 (`NO_COLOR`) でも罫線の形で分かる。
   - 完了したカードは中身を `done`、上げている途中 (`⇡`) は `dim`。期限切れの未完了は期日だけ `overdue` (今と同じ)。`⌂` は `localText`。タグは `dim`。
-- **文字**: 名前・担当者・タグ・フィールドの名前と値は、今の `cardLine` と同じく store を通った文字 (termsafe 済み)。GitHub の題・login・ラベルは `oneline.String` (今の `githubCardName` と同じ) を通し、改行を 1 行にする。
+- **文字**: カードに置く文字は全部 (名前・担当者・タグ・フィールドの名前と値・GitHub の題・login・ラベル)、置く前に `oneline.String` を通す。store を通った文字は termsafe 済みだが、termsafe は `\n`・`\t` を残す。テキストのフィールドの値は改行を持ちうる (#187) ので、通さないとカードの行が増えて高さの計算と罫線がずれ、タブ (`ansi.StringWidth` で幅 0) で右の罫線がずれる。
 
 ### 2.1 置き場所ごとの中身
 
@@ -48,12 +48,12 @@
 ## 3. 縦のスクロールとカーソル
 
 - カーソルは今と同じく 1 カードずつ (`j`/`k`・`g`/`G`・`H`/`L`・`enter`)。`m.board.row` はカードの番号のまま。
-- 列ごとに、カードの高さ `cardHeight(t, cw, rows)` を先に数える (描かずに行数だけ)。
+- カードの高さは `cardHeight(t, cw, rows)` で、描かずに行数だけ数える。数えるのは要る所だけ: 選んでいる列では選んだカードから上へ `rows` が埋まるまで (`offset` を決める) と、`offset` から下へ `rows` が埋まるまで (描く分)。ほかの列は先頭から `rows` が埋まるまで。カードの多い列でも、描くたびに全部を折り返さない。
 - **選んでいる列**: 先頭から `row` までのカードが `rows` 行に入れば `offset = 0`。入らなければ、`row` のカードが下の端に来る最小の `offset` (後ろから高さを足していき、`rows` を超える手前まで)。今の「選んだカードを下の端に置く」動きと同じ。
 - **ほかの列**: 今と同じく先頭から。
 - `rows` に全部が入らない最後のカードは描かない (半分に切ったカードは出さない)。残りの行は空ける。
 - **隠れたカードの数**: カード表示のときだけ、列の題名の `(数)` の後ろに、上に隠れた数 `↑3`・下に隠れた数 `↓4` を付ける (`進行中 (12) ↑3↓4`)。0 なら付けない。題名が入らなければ今と同じく `…` で切れる。
-- **ページのキー** (`ctrl+f`/`ctrl+b`・`ctrl+d`/`ctrl+u`): カード表示の 1 ページは「選んでいる列に、今の `offset` から全部描けるカードの数」(最小 1)。半ページはその半分 (最小 1)。`boardRows()` をこの数を返すように分ける (1 行の表示では今の `h-3`)。
+- **ページのキー** (`ctrl+f`/`ctrl+b`・`ctrl+d`/`ctrl+u`): カード表示の 1 ページは「選んでいる列に、今の `offset` から全部描けるカードの数」(最小 1)。半ページはその半分 (最小 1)。`boardRows()` をこの数を返すように分ける (1 行の表示では今の `h-3`)。カードの数を数えるには幅 `cw` と 1 行に戻す判断 (4 章) が要るので、段 1 で作る `m.boardWidth()` をここでも使う。tui-navigation の「1 ページはその場で見えている行の数」は、カード表示のボードでは「見えているカードの数」と読む (カードが 1 つの選べる行に当たる)。spec のカードの要件に書き、tui-navigation の要件は変えない。
 
 ## 4. 崩れ方 (狭い・低い)
 
@@ -72,10 +72,10 @@
 
 - **`'`** (アポストロフィ): ボードで、カード表示と 1 行の表示を切り替える。状況の行に「カードで表示」/「1 行で表示」。`layoutState` に覚える (8 章)。
 - **`"`**: ボードで「カードの表示」の一覧 (7 章) を開く。
-- 選んだ理由: `internal/tui/keymap.go` の `actions()` の `shortcut`・space メニューの `key`、`model.go` `handleKey`・`board.go` `handleBoardKey` の `case`、`narrow.go`・`calendar.go`・`timeline.go` のキーを確かめ、`'` と `"` はどこでも使われていない (直接のキーにも space メニューの文字にも無い)。同じキーの上段と下段なので、組で覚えやすい。US 配列では 1 キー、JIS 配列では `shift+7`・`shift+2`。
+- 選んだ理由: `internal/tui/keymap.go` の `actions()` の `shortcut`・space メニューの `key`、`model.go` `handleKey`・`board.go` `handleBoardKey` の `case`、`narrow.go`・`calendar.go`・`timeline.go` のキーを確かめ、`'` と `"` はどこでも使われていない (直接のキーにも space メニューの文字にも無い)。ただし `internal/tui/docs_test.go` `TestSpaceMenuCheckCatches` の「key made up」が、使われていないキーとして `'` を使っている。`'` を登録すると照合が問題を見つけられなくなるので、同じコミットでこのテストの作り物のキーを、今後も使わない文字 (例: `` ` `` は使っているので、`§` など ASCII の外の文字) に替える。同じキーの上段と下段なので、組で覚えやすい。US 配列では 1 キー、JIS 配列では `shift+7`・`shift+2`。
 - 登録: `actions()` の「表示」の組に 2 つ足す。
-  - `{id: "board_cards", key: "'", shortcut: []string{"'"}, group: groupView, label: tActBoardCards, ctx: ctxBoard, run: (*Model).toggleBoardCards}`
-  - `{id: "card_fields", key: "\"", shortcut: []string{"\""}, group: groupView, label: tActCardFields, ctx: ctxBoard, run: (*Model).openCardFields}`
+  - `{id: "board_cards", key: "'", shortcut: []string{"'"}, group: groupView, label: tActBoardCards.In(l), ctx: ctxBoard, run: (*Model).toggleBoardCards}`
+  - `{id: "card_fields", key: "\"", shortcut: []string{"\""}, group: groupView, label: tActCardFields.In(l), ctx: ctxBoard, run: (*Model).openCardFields}`
   - `ctxBoard` だけ (リスト・タイムライン・カレンダーでは出さない)。`[keys]` で変えられる (`board_cards`・`card_fields`。`asagao keys` の一覧に登録から出る)。利用者が前から `[keys]` で `'`/`"` を別の操作に当てていれば、今の `KeyConflicts` の注意に任せる (#243 の `\` と同じ)。
 - 押したときの文字列: Bubble Tea v2 の `msg.String()` は `'`・`"` をそのまま返す (`config.toml` では `card_fields = "\""`)。
 
@@ -101,54 +101,7 @@
 
 ## 7. カードに出すフィールド
 
-### 7.1 何を出すか
-
-- そのプロジェクトで**選んでいない**とき: 今と同じく、Asana が「重要」にした単一・複数選択のフィールド (`fieldBadges` と同じ条件)。GitHub の Project では無し。
-- **選んだ**とき: 選んだフィールドだけを、型を問わず、値があれば出す。並びは一覧 (7.2) の並び (プロジェクトのフィールドの順)。選んだものが 0 個なら、フィールドの行は出ない (「何も出さない」も選べる)。
-- 選んだフィールドがプロジェクトから外れたり、キャッシュに無くなったりしたら、そのフィールドは出さないだけ (覚えた値は、次に一覧で変えたときに書き直される)。
-
-### 7.2 「カードの表示」の一覧 (`"`)
-
-タグの一覧 (`T`)・フィールドの絞り込み (`space F`) と同じく、`enter` / `space` で切り替え、一覧は開いたまま、後ろのボードがすぐ描き直される。`esc` で閉じる。
-
-```
-┌ カードの表示 · 開発 (選んだフィールド 2) ────────────┐
-│ 重要なフィールドに戻す                                │
-│ 列の幅を自動に戻す (今: 34)                           │
-│ [✓] 優先度                        単一選択 · 重要     │
-│ [ ] 見積もり                      数値                │
-│ [✓] 担当チーム                    単一選択            │
-│ [ ] 締め切りの理由                テキスト            │
-└ enter: 切り替え  esc: 閉じる ─────────────────────────┘
-```
-
-- 先頭の 2 行は今の状態で出し分ける: 「重要なフィールドに戻す」は選んであるときだけ、「列の幅を自動に戻す (今: N)」は段を選んであるときだけ。どちらも押すと、その行は消え、カーソルは次の行へ。
-- フィールドの行: 選んでいないあいだは、重要なフィールドに `[✓]` を付けて見せる。1 つ切り替えると、その状態 (重要なもの ± 1 つ) が「選んだ」になる。題名は「(重要なフィールド)」/「(選んだフィールド N)」。
-- 右の薄い字は型と「重要」。
-- フィールドの出どころ:
-  - Asana のプロジェクト: `Query().ProjectCustomFields(ctx, project)` (今のキャッシュ。`bulkedit.go` と同じ読み方)。
-  - GitHub の Project: `Query().GitHubProject(ctx, g)` の `GitHub.Fields` (id・名前・型)。期日に使うフィールド (`DueField`) は担当者の行に出ているので一覧から外す。
-  - 手元のプロジェクト: フィールドが無いので、フィールドの行の代わりに薄い字で「このプロジェクトには選べるフィールドがありません」。先頭の「列の幅を自動に戻す」は出る。
-  - キャッシュにまだ無い (取ってきていない) ときは「フィールドをまだ取ってきていません」(`tFieldsNotFetched`、今の `#` と同じ文言)。
-- 読み込みは非同期 (`cardFieldsMsg`)。開いているあいだに別のプロジェクトへ移ったら、届いた結果は捨てる (`msg.project != m.currentProject()`)。
-
-### 7.3 覚える場所
-
-- store の `sync_state` に、プロジェクトごとの鍵 `ui:card_fields:<project gid>` を足す。値は JSON `{"fields":["<field gid>", …]}`。鍵が無い = 選んでいない (重要なフィールド)。`{"fields":[]}` = 何も出さない。
-  - store: `keyCardFields = "ui:card_fields:"`、`CardFields(ctx, project) (string, error)`・`SetCardFields(ctx, project, raw string) error`・`ClearCardFields(ctx, project) error` (`GroupBy` と並べる)。`projectKeys` に `{keyCardFields, "{gid} GLOB '[0-9]*'"}` を足し、キャッシュから消えた Asana のプロジェクトの鍵を消す (GitHub の `gh:…`・手元の `desk:…` は `projects` 表に無いので消さない)。
-  - app: `ViewStateStore` に同じ 3 つを足す。
-  - tui: `cardfields.go` で読み書きする。読むときは JSON を解き、30 個を超える分・空の文字列・重なりを捨てる (Asana の 1 プロジェクトのフィールドの上限は 20 なので、30 で足りる)。解けない値は「選んでいない」と同じにする。書くのは一覧で切り替えたときだけ。
-  - 読み込み: `model.go` のタスクの読み込み (`resolveGrouping` を呼ぶ所) で一緒に読み、`tasksLoadedMsg.cardFields` で渡す (`grouping` と同じ流れ。プロジェクトを開くたびに読む)。
-- **views.toml にしない理由**:
-  1. `views.toml` は名前付きのビューの `[[view]]` だけを持ち、知らない鍵があると読み込みを断る (`DisallowUnknownFields`)。新しい鍵を足すと、古い版の asagao が `views.toml` ごと読めなくなる。
-  2. `views.toml` のビューは Asana のプロジェクトだけ (`ErrViewNotAsana`)。カードのフィールドは GitHub の Project にも要る。
-  3. ビューは CLI・MCP と共有する名前付きの組で、カードのフィールドは TUI のボードだけの表示。プロジェクトごとの表示の記憶 (`ui:group_by:`) と同じ場所の方が、仕組みを足さずに済む。
-- **layoutState (1 つの JSON) にしない理由**: プロジェクトごとの値で、数が増え続ける。`ui:group_by:` と同じくプロジェクトごとの鍵にすれば、消えたプロジェクトの分を `pruneProjectKeys` が消せる。
-- 初期化 (`I`) で `sync_state` を消すと、`ui:group_by:` と同じく消える (選んでいない状態に戻るだけ)。
-
-### 7.4 1 行の表示
-
-- 1 行の表示 (`cardLine`) の名前の後ろのフィールドの印も、7.1 と同じものを出す (`fieldBadges(t)` を `m.cardFieldText(t)` に置き換える)。今まで選んでいないプロジェクトでは今と同じ。リストの行 (`view.go`) の印は変えない。
+design-fields.md に書く (何を出すか・`"` の一覧・覚える場所と確かめ・書き込みの順番と裏の読み込み・テスト)。段 2 のカードのフィールドの行は、7.1 の「選んでいない」ときのもの (今の `fieldBadges` と同じ) を `m.cardFieldText(t)` から出す。
 
 ## 8. 記憶 (カードか 1 行か)
 
@@ -164,23 +117,24 @@
 - 文書 (docs/tui.md・docs/en/tui.md の「ボード」の節):
   - 最初の段落の後に、カードの形 (2 章の図を短くしたもの) と、中身が無い行は出ないこと、狭い・低いときは 1 行になること。
   - キーの表に `'`・`"`。`{` / `}` の行は「列を狭く / 広く (幅は 16〜60。選ぶまでは画面に合わせて自動。覚える)」。
-  - 「カードに出すフィールド」の小見出し: 7.1・7.2 の要点と、プロジェクトごとに覚えること。
+  - 「カードに出すフィールド」の小見出し: design-fields.md 7.1・7.2 の要点と、プロジェクトごとに覚えること。
   - スクリーンショット (`images/tui-board.png`) は撮り直さない (文書の画像は別の作業でまとめて撮るため。キャプションの「カードとして並ぶ」はそのまま正しい)。
 - `internal/tui/docs_test.go` `TestSpaceMenuInDocs` が space メニューの表を照合するので、キーの登録と文書は同じコミットにする。
 
 ## 10. テスト
 
-`internal/tui` に足す。ボードは `model_test.go` の `boardHarness` を使う。今のボードのテスト (`TestBoardRightEdge`・`TestBoardLeftEdgeAndRows`・`boardwidth_test.go`・`boardwidth_attack_test.go`) は 1 行の表示と既定 26 を前提にしているので、段 1 で既定の幅を、段 2 で表示を前提に合わせる (テストの中で `m.board.colW = 26`・`m.board.lines = true` を置くか、期待を自動とカードに直す。どちらにするかは、テストが確かめたいことで選ぶ)。
+`internal/tui` に足す。ボードは `model_test.go` の `boardHarness` を使う。
 
-- 自動の幅: `w` が 47・48・72・92・96・120・200 で並ぶ列の数 (6 章の表)。`{` / `}` を自動から押したときの段 (92 で 20 と 34、120 で 34)。段を選んでいればそれが勝つ。覚えた 25・0 は自動。
-- カードの形: 名前が 1 行・2 行・3 行分 (2 行目の末尾が `…`)。担当者・タグ・フィールドが無いときにその行が出ない (高さ 3)。全部あるとき高さ 7。期限切れの期日の色。完了の色。手元のタスクは `⌂`・担当者の行が期日だけ。GitHub の Item は `#番号` と全員の `@login`・ラベル。
+**今のテストの前提**: ボードを描くテストは `model_test.go`・`boardwidth*` のほかに、`pagekeys`・`ghprojects`・`grouping*`・`desk*`・`placed*`・`views*`・`split_attack`・`width_test` など 30 ほどのファイルにあり、既定 26 の幅と 1 行の表示を前提にしている。段 1 (自動の幅) と段 2b (既定をカードに) で、`go test ./internal/tui/` が落とすものを直す。直し方は、テストが確かめたいことがカードと関係なければ `boardHarness` などで `m.board.lines = true`・`m.board.colW = 26` を置き、関係するものは期待をカードに直す。
+
+- 自動の幅 (段 1): `w` が 47・48・72・92・96・120・200 で並ぶ列の数 (6 章の表)。`{` / `}` を自動から押したときの段 (92 で 20 と 34、120 で 34)。段を選んでいればそれが勝つ。覚えた 25・0 は自動。
+- カードの形 (段 2a): 名前が 1 行・2 行・3 行分 (2 行目の末尾が `…`)。担当者・タグ・フィールドが無いときにその行が出ない (高さ 3)。全部あるとき高さ 7。改行とタブの入った名前・テキストのフィールドで、どの行の幅も `iw`。期限切れの期日の色。完了の色。手元のタスクは `⌂`・担当者の行が期日だけ。GitHub の Item は `#番号` と全員の `@login`・ラベル。
 - 選んでいるカード: 太い罫線。フォーカスが無いと色が `muted`。
 - スクロール: 高さの違うカードで、`j` を押し続けて選んだカードがいつも全部見える。題名の `↑n↓m`。半分のカードを描かない。`ctrl+f` がカードの数で動く。
 - 崩れ方: `colW` 13 と 14 の境で 1 行の表示とカード。`h` が 5 (`rows` 2) で 1 行の表示。`rows` 3・4 で高いカードが削られる順。担当者が長いときに期日が残る。
-- 切り替え: `'` で 1 行 ⇔ カード、`saveLayout` の `board_lines`、`applyLayout` で戻る。リストでは `'` が `available()` に無い。
-- フィールド: 選んでいない → 重要な単一選択だけ。選ぶ → 数値・テキストも `名前:値`。0 個 → 行が無い。「重要なフィールドに戻す」で鍵が消える。外れたフィールドは出ない。壊れた JSON・31 個の値。別のプロジェクトへ移ったあとに届いた一覧を捨てる。GitHub の Project で期日のフィールドが一覧に無い。手元のプロジェクトで「選べるフィールドがありません」。
-- 1 行の表示の印が選んだフィールドに従い、リストの行は変わらない。
-- store: `CardFields`/`SetCardFields`/`ClearCardFields`。`pruneProjectKeys` が消えた Asana のプロジェクトの鍵を消し、`gh:`・`desk:` の鍵を残す。
+- 切り替え: `'` で 1 行 ⇔ カード、`saveLayout` の `board_lines`、`applyLayout` で戻る。リストでは `'` が `available()` に無い。`TestSpaceMenuCheckCatches` が作り物のキーで問題を見つける。
+- 既定 (段 2b): 何も覚えていない起動でカード表示。
+- フィールド (段 3): design-fields.md 7.4。
 - ヘルプ: `navHelp` (ボード) に `'` と `"`。`TestSpaceMenuInDocs` が通る。
 
 ## 11. 入れないもの
