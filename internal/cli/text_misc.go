@@ -9,8 +9,13 @@ import "github.com/amasok/asagao/internal/i18n"
 // mcp.go: --allow-write (Issue #188)
 var (
 	tMCPReadOnlyAllowWrite = i18n.New("--read-only と --allow-write は一緒に使えません", "--read-only and --allow-write cannot be used together")
-	tMCPUnknownFields      = i18n.New("注意: --allow-write の欄 %s は、手元のデータのどのプロジェクトにもありません (名前の書き間違いかもしれません。まだ取り込んでいないだけなら、そのままで構いません)",
+	tMCPUnknownFields      = i18n.New("注意: --allow-write の欄 %s は、キャッシュのどのプロジェクトにもありません (名前の書き間違いかもしれません。まだ取り込んでいないだけなら、そのままで構いません)",
 		"warning: --allow-write names fields no project in the local data has: %s (a typo? if they are just not synced yet, this is fine)")
+	// --tool-prefix (Issue #258, design.md 1): said once when the server starts with it
+	tMCPToolPrefixNotice = i18n.New("asagao mcp: 道具の名前は %[1]s<道具> です (例: %[1]sadd_comment)。許可の決まり (allow・deny・ask) をこの名前に書き直し、asagao hook allow-local-only にも --tool-prefix を渡してください。",
+		"asagao mcp: tool names are %[1]s<tool> (e.g. %[1]sadd_comment). Rewrite the permission rules (allow, deny, ask) for them, and pass --tool-prefix to asagao hook allow-local-only.")
+	tMCPAllowWritePrefixed = i18n.New("%w (--allow-write には --tool-prefix を付けない名前を書きます: %s)",
+		"%w (--allow-write takes the name without --tool-prefix: %s)")
 )
 
 // reset.go
@@ -23,7 +28,7 @@ var (
 			"See them now with `asagao outbox list`")
 	hResetUnsent   = i18n.New("よろしければ --yes を付けて実行してください", "Run it with --yes to go ahead")
 	tResetBusy     = i18n.New("別の asagao が同期・送信中のため初期化できません。終わってからやり直してください", "another asagao is syncing or sending, so it cannot be reset; try again when it is done")
-	tResetDone     = i18n.New("ローカルのデータを初期化しました。次の `asagao sync` で、ログイン中のアカウントのデータを取り込みます", "Reset the local data. The next `asagao sync` brings in the data of the logged-in account")
+	tResetDone     = i18n.New("キャッシュを初期化しました。次の `asagao sync` で、ログイン中のアカウントのデータを取り込みます", "Reset the local data. The next `asagao sync` brings in the data of the logged-in account")
 	tResetBackup   = i18n.New("消す前に、未送信の変更 %d 件と破棄した変更の記録を書き出しました: %s", "Before deleting, wrote out the unsent changes (%d) and the record of discarded changes: %s")
 	tResetDiscards = i18n.New("消した変更の内容は `asagao outbox discarded` でも確認できます", "What was deleted can also be seen with `asagao outbox discarded`")
 )
@@ -34,8 +39,8 @@ var (
 	tDeleteSubtasks = i18n.NewN("%sとサブタスク %d 件", "%s and %d subtask", "%s and %d subtasks")
 	tDeleteQueued   = i18n.NewN("%s（未送信の変更 %d 件も消えます）", "%s (its %d unsent change goes too)", "%s (its %d unsent changes go too)")
 	// (an error of yesError: what it does, and the hint how to go ahead)
-	tDeleteDeskAsk   = i18n.New("手元の%sを削除します", "this deletes the local %s")
-	hDeleteDeskAsk   = i18n.New("よろしければ --yes を付けて実行してください（消したものは TUI の「手元の動き」から戻せます）", "run it with --yes to go ahead (it can be put back from \"Local activity\" in the TUI)")
+	tDeleteDeskAsk   = i18n.New("ローカルの%sを削除します", "this deletes the local %s")
+	hDeleteDeskAsk   = i18n.New("よろしければ --yes を付けて実行してください（消したものは TUI の「ローカルの動き」から戻せます）", "run it with --yes to go ahead (it can be put back from \"Local activity\" in the TUI)")
 	tDeleteAsk       = i18n.New("%sを削除します", "this deletes %s")
 	hDeleteAsk       = i18n.New("よろしければ --yes を付けて実行してください（--dry-run で、積まれる変更を確かめられます）", "run it with --yes to go ahead (--dry-run shows the changes that would be queued)")
 	tDeleted         = i18n.New("削除しました: %s", "Deleted: %s")
@@ -71,7 +76,7 @@ var (
 // sections.go and fields.go
 var (
 	tSectionCreated     = i18n.New("セクションを作りました: %s", "Created the section: %s")
-	tSectionDeskAsk     = i18n.New("手元のセクション「%s」を削除します", "this deletes the local section \"%s\"")
+	tSectionDeskAsk     = i18n.New("ローカルのセクション「%s」を削除します", "this deletes the local section \"%s\"")
 	tSectionAsk         = i18n.New("セクション「%s」を削除します。Asana でも取り消せません", "this deletes the section \"%s\", and Asana cannot undo it either")
 	hYesFirst           = i18n.New("よろしければ --yes を付けて実行してください（--dry-run で確かめられます）", "run it with --yes to go ahead (--dry-run shows it first)")
 	tSectionDeleted     = i18n.New("セクションを削除しました: %s", "Deleted the section: %s")
@@ -130,11 +135,27 @@ var (
 
 // ask.go, tui.go, redact.go, quickadd.go, pr.go
 var (
-	tAskNoQuestion  = i18n.New("質問を書いてください (引数か標準入力で)", "write a question (as an argument or on standard input)")
-	tAskTooLong     = i18n.New("質問は %d 文字までです", "a question is up to %d characters")
-	tAskNoAgent     = i18n.New("[agent] を使えません", "[agent] cannot be used")
-	tAskCut         = i18n.New("注意: 答えが大きいので 64 KiB で切りました", "note: the answer was large, so it was cut at 64 KiB")
-	tAskStale       = i18n.New("注意: Asana から取れなかったので、キャッシュの内容で聞きます (%s)", "note: could not reach Asana, so the cache is asked about (%s)")
+	tAskNoQuestion = i18n.New("質問を書いてください (引数か標準入力で)", "write a question (as an argument or on standard input)")
+	tAskTooLong    = i18n.New("質問は %d 文字までです", "a question is up to %d characters")
+	tAskNoAgent    = i18n.New("[agent] を使えません", "[agent] cannot be used")
+	tAskCut        = i18n.New("注意: 答えが大きいので 64 KiB で切りました", "note: the answer was large, so it was cut at 64 KiB")
+	tAskStale      = i18n.New("注意: Asana から取れなかったので、キャッシュの内容で聞きます (%s)", "note: could not reach Asana, so the cache is asked about (%s)")
+	// the conversations with the agent (Issue #262): ask.go and chat.go
+	tChatNoLast     = i18n.New("続ける会話がないので、新しい会話にします", "no conversation to go on with: starting a new one")
+	tChatNotKept    = i18n.New("答えは出しましたが、会話に残せませんでした: %s", "the answer was printed, but could not be kept in the conversation: %s")
+	tChatMovedGone  = i18n.New("会話 %s は待つあいだに消えていたので、新しい会話にしました", "conversation %s was deleted meanwhile, so a new one was started")
+	tChatMovedFull  = i18n.New("会話 %s は待つあいだにいっぱいになったので、新しい会話にしました", "conversation %s got full meanwhile, so a new one was started")
+	tChatKept       = i18n.New("会話 %s の %d 回目に残しました (続けるときは --chat %[1]s)", "kept as turn %[2]d of conversation %[1]s (go on with --chat %[1]s)")
+	tChatDryRun     = i18n.New("--dry-run なので会話には残しません", "--dry-run: not kept in a conversation")
+	tChatNone       = i18n.New("会話はありません", "no conversations")
+	tChatTurns      = i18n.New("%d 回", "%d turns")
+	tChatTurnHead   = i18n.New("── %d 回目 (%s、%s) ──", "── turn %d (%s, %s) ──")
+	tChatQuestion   = i18n.New("質問:", "Question:")
+	tChatAnswer     = i18n.New("答え:", "Answer:")
+	tChatCutNote    = i18n.New("(答えは 64 KiB で切ってあります)", "(the answer was cut at 64 KiB)")
+	tChatNoTurn     = i18n.New("会話 %s に %d 回目はありません", "conversation %s has no turn %d")
+	tChatDeleted    = i18n.New("会話 %s を消しました", "deleted conversation %s")
+	tChatBothKinds  = i18n.New("--task と --project は一緒に使えません", "--task and --project cannot be used together")
 	tAgentSharedDir = i18n.New("共有フォルダ", "shared folder")
 	tKeysExample    = i18n.New("config.toml の例:\n\n[keys]\ncomplete = \"d\"\ndue = [\"D\", \"ctrl+t\"]\n\n使える操作名:", "An example of config.toml:\n\n[keys]\ncomplete = \"d\"\ndue = [\"D\", \"ctrl+t\"]\n\nAction names:")
 	tKeysConflict   = i18n.New("注意: %s", "note: %s")

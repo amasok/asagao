@@ -123,7 +123,7 @@ func (m *Model) actions() []action {
 		{id: "send_to_asana", key: "^", shortcut: []string{"~"}, group: groupTask, label: tActSendToAsana.In(l), ctx: ctxTask | ctxSidebar, ready: (*Model).deskReadyToSend, run: (*Model).startDeskSend},
 		{id: "copy_to_local", key: "^", shortcut: []string{"~"}, group: groupTask, label: tActCopyToLocal.In(l), ctx: ctxTask, needTask: true, ready: (*Model).deskReadyToCopy, run: (*Model).startDeskCopy},
 		// . : ask the agent of [agent] about the task (ask.go)
-		{id: "ask_agent", key: ".", group: groupTask, label: tActAskAgent.In(l), ctx: ctxTask, needTask: true, run: (*Model).startAskPrompt},
+		{id: "ask_agent", key: ".", group: groupTask, label: tActAskAgent.In(l), ctx: ctxTask | ctxSidebar, needTask: true, noTask: (*Model).askReadyInSidebar, ready: (*Model).askReady, run: (*Model).startAskPrompt},
 		{id: "time", key: "h", group: groupTask, label: tActTime.In(l), ctx: ctxTask, needTask: true, plan: plan.TimeTracking, run: (*Model).openTimeEntries},
 		{id: "attach", key: "A", group: groupTask, label: tActAttach.In(l), ctx: ctxTask, needTask: true, run: (*Model).startAttach},
 		{id: "images", key: "i", shortcut: []string{"i"}, group: groupTask, label: tActImages.In(l), ctx: ctxTask, needTask: true, run: (*Model).viewImages},
@@ -140,6 +140,9 @@ func (m *Model) actions() []action {
 		// ` : the project's named views (views.go, Issue #242); 1〜9 switch to one (handleKey)
 		{id: "views", key: "`", shortcut: []string{"`"}, group: groupView, label: tActViews.In(l), ctx: ctxList | ctxBoard | ctxCalendar | ctxSidebar, needProject: true, ready: (*Model).viewsReady, run: (*Model).openViewPicker},
 		{id: "group_by", key: "|", shortcut: []string{"|"}, group: groupView, label: tActGroupBy.In(l), ctx: ctxList | ctxBoard, needProject: true, run: (*Model).openGroupByPicker},
+		// ' : framed cards or one line on the board (boardcard.go, Issue #259)
+		{id: "board_cards", key: "'", shortcut: []string{"'"}, group: groupView, label: tActBoardCards.In(l), ctx: ctxBoard, run: (*Model).toggleBoardCards},
+		{id: "card_fields", key: `"`, shortcut: []string{`"`}, group: groupView, label: tActCardFields.In(l), ctx: ctxBoard, needProject: true, run: (*Model).openCardFields},
 		{id: "collapse", key: "-", shortcut: []string{"-"}, group: groupView, label: tActCollapse.In(l), ctx: ctxList, run: (*Model).toggleGroup},
 		{id: "collapse_all", key: "_", shortcut: []string{"_"}, group: groupView, label: tActCollapseAll.In(l), ctx: ctxList, run: func(m *Model) tea.Cmd { return m.setAllGroups(true) }},
 		{id: "expand_all", key: "+", shortcut: []string{"+", "="}, group: groupView, label: tActExpandAll.In(l), ctx: ctxList, run: func(m *Model) tea.Cmd { return m.setAllGroups(false) }},
@@ -179,6 +182,8 @@ func (m *Model) actions() []action {
 		{id: "sync", key: "r", shortcut: []string{"r"}, group: groupOther, label: tActSync.In(l), ctx: ctxAll, run: (*Model).syncNow},
 		{id: "reset", key: "I", group: groupOther, label: tActReset.In(l), ctx: ctxAll, run: (*Model).startReset},
 		{id: "outbox", key: "!", shortcut: []string{"!"}, group: groupOther, label: tActOutbox.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.writeKey("!") }},
+		// , : the conversations with the agent kept on this computer (chatlist.go, Issue #262)
+		{id: "agent_chats", key: ",", group: groupOther, label: tActAgentChats.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.openChatList("", false) }},
 		{id: "help", key: "?", group: groupOther, label: tActHelp.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { m.openHelp(); return nil }},
 		{id: "quit", key: "q", group: groupOther, label: tActQuit.In(l), ctx: ctxAll, run: func(*Model) tea.Cmd { return tea.Quit }},
 	}
@@ -607,7 +612,7 @@ func (m *Model) contextNavHelp() [][2]string {
 			{"ctrl+d / ctrl+u", tNavScroll.In(l)}, {"backspace", tNavBackParent.In(l)}, {"esc / q", tNavCloseDetail.In(l)}}
 	case ctxBoard:
 		return [][2]string{{"h / l", tNavColumn.In(l)}, {"0 / $", tNavEndColumn.In(l)}, {"j / k", tNavCard.In(l)}, page, half,
-			{"H / L", tNavCardMove.In(l)}, {"{ / }", tNavColumnWidth.In(l)}, {"enter", tNavOpenDetail.In(l)}}
+			{"H / L", tNavCardMove.In(l)}, {"{ / }", tNavColumnWidth.In(l)}, {"'", tNavBoardCards.In(l)}, {`"`, tNavCardFields.In(l)}, {"enter", tNavOpenDetail.In(l)}}
 	case ctxSidebar:
 		return [][2]string{{"j / k", tNavChooseProject.In(l)}, page, half, {"enter / l", tNavToList.In(l)}}
 	case ctxCalendar:
@@ -643,6 +648,12 @@ func (m *Model) footerHints() [][2]string {
 	}
 	if m.showing(overlayAsk) { // the agent's answer: only its keys work (ask.go, #185)
 		return m.askFooter()
+	}
+	if m.showing(overlayChatList) { // the conversations: only the list's keys work (chatlist.go)
+		return m.chatListFooter()
+	}
+	if m.showing(overlayProposals) { // the proposals: only their keys work (proposals.go)
+		return m.proposalsFooter()
 	}
 	if hints, ok := m.githubFooterHints(); ok { // GitHub's things are only read (ghprojects.go)
 		return append(hints, common...)

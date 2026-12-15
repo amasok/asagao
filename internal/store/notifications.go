@@ -5,10 +5,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -372,9 +374,23 @@ func (s *Store) PendingNotificationMarks(ctx context.Context, op Op, limit int) 
 	return out, nil
 }
 
-// TaskSummaries returns the cached tasks among gids, by gid.
+// TaskSummaries returns the cached tasks among gids, by gid, and the local-only (desk:)
+// ones on the desk and not sent (a pull request's linked tasks can be both, Issue #263).
 func (s *Store) TaskSummaries(ctx context.Context, gids []string) (map[string]TaskSummary, error) {
 	out := map[string]TaskSummary{}
+	var desks []string
+	gids = slices.DeleteFunc(slices.Clone(gids), func(g string) bool {
+		if gid.IsDesk(g) {
+			desks = append(desks, g)
+			return true
+		}
+		return false
+	})
+	if len(desks) > 0 {
+		if err := s.deskTaskSummaries(ctx, desks, out); err != nil {
+			return nil, err
+		}
+	}
 	for len(gids) > 0 {
 		chunk := gids[:min(len(gids), 500)]
 		gids = gids[len(chunk):]

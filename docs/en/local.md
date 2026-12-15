@@ -18,10 +18,11 @@ Projects and tasks kept only on this computer, never sent to Asana. An AI agent'
 | Sent to Asana? | No. A sync does not take it there | Yes (offline, on the next sync) |
 | Mark | `⌂` (a house) and blue | None. `↑` on changes not sent yet |
 | Visible to others? | No. No one is notified | Yes |
-| Fields it can have | Name, description (Markdown), completed, due date, start date, subtasks, comments, sections | All |
+| Fields it can have | Name, description (Markdown), completed, due date, start date, subtasks, comments, sections, links to GitHub PRs | All |
 
 - It cannot have assignees, tags, followers, custom fields, attachments or dependencies. To add them, [send it](#sending-to-asana) to Asana first.
 - It can be read and written offline, and without being logged in.
+- When you use GitHub, PRs can be linked to it (write `desk:<id>` in the PR's body, or link it by hand; see [GitHub](github.md#how-tasks-are-linked)). They show in the detail's "Pull requests" part, as the `[PR …]` mark in lists, and in `task show` and `get_task`.
 - It is not tied to a workspace or an account. When you send it, you choose the destination in the account you are logged in to at that time.
 
 ## When to use them
@@ -228,6 +229,7 @@ Local tasks placed in an Asana project, and local subtasks attached to an Asana 
 - Sending a local project works only online. asagao creates a project in Asana, creates sections with the same names, and sends the tasks one by one. If it stops partway, sending again continues from where it stopped. Comments, as with local tasks, are sent only when you choose "Send it with its N comments" in the confirmation.
 - Local comments are created in Asana as comments by you, at the time they are sent.
 - Sending only a subtask leaves the parent local.
+- Its linked PRs move to the Asana task it became once it is sent (with who linked them, and what was unlinked). When it comes back unsent, they stay on the local-only task. While it is being sent, PRs cannot be linked to it or unlinked.
 
 #### The sending flow and matching
 
@@ -260,6 +262,7 @@ If you sync the Projects in the setting `[github] projects`, a local task can be
 - In the TUI, choose a Project from "◇ GitHub" in the destination list of `~`, choose the kind (draft or Issue; asked only when there is `repos`) and the Status, and confirm. In the CLI, `task send <desk:…> --github-project <owner/number> [--issue-repo <owner/name>] [--status <name>]`; in MCP, `send_to_github` (a confirm token from `dry_run` is needed).
 - The notes become the body, and subtasks become a checklist at the end of the body. Comments are not sent; when sending is done, they move to the local memo `Notes on "<name>"`.
 - While being sent, it stays local as `⇡ … → ◇ owner/number`. Once sent, it leaves local and becomes an Item in the Project.
+- Its linked PRs are not carried over (the confirmation and `--dry-run`/`dry_run` say how many). Once it is sent, those links are no longer shown.
 - A task that came back without knowing the result is shown as "may be on GitHub". Sending it again to the same Project as before (the same repository for an Issue) looks in GitHub before sending. It cannot be sent to Asana (if the Project a draft was sent to is gone from GitHub, it can be sent anywhere).
 
 ### Copying and moving
@@ -268,6 +271,14 @@ If you sync the Projects in the setting `[github] projects`, a local task can be
 - **Move**: after copying, deletes the Asana task (the deletion is queued in the outbox, and can be canceled with `!` before it is sent; canceling keeps the local copy). So that subtasks not in the cache are not deleted with it in Asana, moving works only when the task can be fetched again online. MCP has no move.
 - The TUI copies into the local project "Work notes" (or "作業メモ" when it was made in Japanese). With the CLI's `--project` and MCP's `project`, you can copy into other local projects too.
 
+### Making them from the proposals of a conversation with the agent
+
+The proposals of an answer in a conversation with the agent (`task ask`, `project ask`) can be made as local subtasks and comments of local threads (the TUI's `p` on the conversation screen ([Picking proposals](tui.md#picking-proposals)), the CLI's `chat apply`, MCP's `apply_agent_chat_proposals`; [Making the answer's proposals](agents.md#making-the-answers-proposals-on-this-computer)).
+
+- They go only where the conversation's material has it (the target, the tree's or project's tasks and sections). Under an Asana task they hang as local subtasks; in an Asana project they are placed as local tasks (with the limits of [Attaching to an Asana task](#attaching-to-an-asana-task) and [Placing in an Asana project](#placing-in-an-asana-project)).
+- Their description or text ends with a line "— from agent chat chat:…, turn N, proposal M (date)". They are written by the entry point that made them.
+- What is made is like any local-only thing: delete it one by one, and restore it from "local activity".
+
 ### Deleting and restoring
 
 ![Local activity. Time, who (AI claude, You, System), what was done (changed, completed, commented, added, deleted, sending, returned, created), the task and the project, newest first](../images/en/tui-local-activity.png)
@@ -275,6 +286,7 @@ If you sync the Projects in the setting `[github] projects`, a local task can be
 - A local task is deleted at once with its subtasks and comments, and a local project with everything in it (nothing is queued in the outbox).
 - Before deleting, the content is written to `backups/desk-deleted.jsonl`. If it cannot be written, nothing is deleted.
 - The TUI's "⌂ Local activity" shows the changes to local data, newest first (who, what, which, in which project). Delete lines have `(enter restores)`; pressing `enter` asks "Put back "Research notes" and 2 subtasks?", then puts them back with the same gids in the original project (the work notes project if it is gone). The count is the one from when that line's deletion was made. On a comment's delete line, the comment goes back to its task. Things AI deleted can be restored here too.
+- Linked PRs are not shown while the task is deleted, and show again when it is restored (the links are kept).
 - Things that include a task being sent cannot be deleted (the reason is shown).
 
 ## Keeping data safe

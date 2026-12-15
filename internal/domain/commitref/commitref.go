@@ -47,10 +47,17 @@ type Ref struct {
 	// Candidate marks a custom ID read from a branch name ("eng-42-login", Issue #104): it
 	// may be no custom ID at all, so it is linked only when the cache knows it.
 	Candidate bool
+	// DeskID is the gid of a desk task ("desk:" and 16 lower-case hex digits, Issue #263),
+	// read from a pull request's text or branch name only: never from a commit message
+	// (Parse), so a commit completes no desk task.
+	DeskID string
 }
 
 // Key is what identifies the referenced task within one commit: the gid, or the custom ID.
 func (r Ref) Key() string {
+	if r.DeskID != "" {
+		return r.DeskID
+	}
 	if r.CustomID != "" {
 		return "id:" + r.CustomID
 	}

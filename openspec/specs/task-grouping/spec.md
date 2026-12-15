@@ -7,7 +7,7 @@
 ## Requirements
 
 ### Requirement: グループ分けは 2 段まで、同じ基準は 1 回
-Asana のプロジェクトのタスクは、1 段目 (親) と 2 段目 (子) の 2 段まで基準を選んで分けられる (MUST)。基準はセクション・単一選択で読み取り専用でないカスタムフィールド・担当者で、同じ基準を 2 回は選べない。手元のプロジェクトはセクションだけ、GitHub の Project は 1 段だけとする。
+Asana のプロジェクトのタスクは、1 段目 (親) と 2 段目 (子) の 2 段まで基準を選んで分けられる (MUST)。基準はセクション・単一選択で読み取り専用でないカスタムフィールド・担当者で、同じ基準を 2 回は選べない。ローカルのプロジェクトはセクションだけ、GitHub の Project は 1 段だけとする。
 根拠: internal/app/grouping.go (Groupings・ParseGroupings・StoredGroupings); TestParseGroupings, TestStoredGroupings
 
 #### Scenario: 担当者の中を優先度で分ける
@@ -19,7 +19,7 @@ Asana のプロジェクトのタスクは、1 段目 (親) と 2 段目 (子) �
 - **THEN** 同じ基準は 1 回だけ、というエラーになり、何も出力しない
 
 ### Requirement: TUI で 2 段を選ぶ
-TUI の `|` は、1 段目の一覧で選んだ後に 2 段目の一覧を出す (MUST)。2 段目の一覧の先頭は「分けない」で、1 段目に選んだ基準を含まない。2 段目で `enter` を押したときに、プロジェクトごとに記憶する。2 段目で `esc` を押すと何も変えない。手元のプロジェクトと GitHub の Project では 2 段目の一覧を出さない。
+TUI の `|` は、1 段目の一覧で選んだ後に 2 段目の一覧を出す (MUST)。2 段目の一覧の先頭は「分けない」で、1 段目に選んだ基準を含まない。2 段目で `enter` を押したときに、プロジェクトごとに記憶する。2 段目で `esc` を押すと何も変えない。ローカルのプロジェクトと GitHub の Project では 2 段目の一覧を出さない。
 根拠: internal/tui/grouping.go (showGroupByPicker・setGroupBy); TestGroupByPickerTwoSteps
 
 #### Scenario: 2 段目で「分けない」を選ぶ

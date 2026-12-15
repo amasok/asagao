@@ -46,9 +46,9 @@ var (
 	tPromptAttachHint      = i18n.New("~/Downloads/見積書.pdf（ファイルのパス）", "~/Downloads/quote.pdf (the file's path)")
 	tPromptAddPull         = i18n.New("結び付ける PR: ", "PR to link: ")
 	tPromptAddPullHint     = i18n.New("PR の URL か owner/name#番号", "The PR's URL or owner/name#number")
-	tPromptLocalSubtask    = i18n.New("手元のサブタスク: ", "Local subtask: ")
+	tPromptLocalSubtask    = i18n.New("ローカルのサブタスク: ", "Local subtask: ")
 	tPromptLocalSubHint    = i18n.New("名前（Asana には送りません）", "Name (not sent to Asana)")
-	tPromptLocalNote       = i18n.New("手元の会話: ", "Local note: ")
+	tPromptLocalNote       = i18n.New("ローカルの会話: ", "Local note: ")
 	tPromptLocalNoteHint   = i18n.New("Enter で書く（Asana には送りません）/ Esc で取り消し", "Enter: write (not sent to Asana) / Esc: cancel")
 	tPromptAsk             = i18n.New("エージェントに聞く: ", "Ask the agent: ")
 )
@@ -78,19 +78,20 @@ var promptTexts = map[promptKind][2]*i18n.Text{
 	promptAnchorComment:    {&tPromptLocalNote, &tPromptLocalNoteHint},
 	promptAsk:              {&tPromptAsk, nil},
 	promptViewName:         {&tPromptViewName, &tPromptViewNameHint},
+	promptProposalName:     {&tPromptProposalName, &tPromptProposalHint},
 }
 
 // The task prompt (write.go) and what is said after writing.
 var (
 	tPromptAskHint   = i18n.New("Enter で送る / Esc でやめる（%s）", "Enter: send / Esc: cancel (%s)")
 	tCreateHeadAsana = i18n.New("Asana に追加 ▸ ", "Add to Asana ▸ ")
-	tCreateHeadLocal = i18n.New("手元に追加 ▸ ", "Add locally ▸ ")
-	tCreateHintAsana = i18n.New("タスク名  （例: 牛乳を買う @me 明日 #買い物 / +3d / 2026-12-01）— tab で手元に",
+	tCreateHeadLocal = i18n.New("ローカルに追加 ▸ ", "Add locally ▸ ")
+	tCreateHintAsana = i18n.New("タスク名  （例: 牛乳を買う @me 明日 #買い物 / +3d / 2026-12-01）— tab でローカルに",
 		"Task name  (e.g. Buy milk @me tomorrow #shopping / +3d / 2026-12-01) — tab: locally")
 	tCreateHintLocal = i18n.New("タスク名  （例: 計測の手順を決める 明日）— Asana には送りません。tab で Asana に",
 		"Task name  (e.g. Decide how to measure tomorrow) — not sent to Asana. tab: to Asana")
 	tWriteCreated       = i18n.New("タスクを作成しました: ", "Created a task: ")
-	tDeskAddedHere      = i18n.New("手元に追加しました（Asana には送りません）: ", "Added locally (not sent to Asana): ")
+	tDeskAddedHere      = i18n.New("ローカルに追加しました（Asana には送りません）: ", "Added locally (not sent to Asana): ")
 	tWriteCommented     = i18n.New("コメントしました", "Commented")
 	tWriteCompleted     = i18n.New("完了にしました: %s", "Completed: %s")
 	tWriteReopened      = i18n.New("未完了に戻しました: %s", "Reopened: %s")
@@ -113,7 +114,7 @@ var (
 # assignee: me / a member's name; empty: unassigned
 # completed: true / false
 # The notes are Markdown. Keep the lines of images (![...](asana:ID)).`)
-	tEditHelpLocal = i18n.New(`# asagao: 保存してエディタを閉じると手元に保存します（Asana には送りません。変えた項目だけ）。
+	tEditHelpLocal = i18n.New(`# asagao: 保存してエディタを閉じるとローカルに保存します（Asana には送りません。変えた項目だけ）。
 # due: YYYY-MM-DD / today / tomorrow / +3d、空欄で期日なし
 # completed: true / false
 # 本文はマークダウンで書けます。`,
@@ -187,19 +188,23 @@ var (
 // The keys of a chooser (board.go renderPicker) and the choices of a due date
 // (pickers.go dueItems).
 var (
-	tPickerKeys    = i18n.New("j/k 移動   enter 決定   esc 取り消し", "j/k move   enter choose   esc cancel")
-	tPickerEsc     = i18n.New("   esc 取り消し", "   esc cancel")
-	tDueTitle      = i18n.New("期日（%s）", "Due date (%s)")
-	tDueToday      = i18n.New("今日", "Today")
-	tDueTomorrow   = i18n.New("明日", "Tomorrow")
-	tDueDayAfter   = i18n.New("明後日", "In 2 days")
-	tDueWeekend    = i18n.New("今週末", "This weekend")
-	tDueNextMonday = i18n.New("来週の月曜", "Next Monday")
-	tDueInWeek     = i18n.New("1週間後", "In a week")
-	tDueIn2Weeks   = i18n.New("2週間後", "In 2 weeks")
-	tDueInMonth    = i18n.New("1か月後", "In a month")
-	tDueType       = i18n.New("日付を入力…", "Type a date…")
-	tDueNone       = i18n.New("期日なし", "No due date")
+	tPickerKeys = i18n.New("j/k 移動   / 絞る   enter 決定   esc 取り消し", "j/k move   / narrow   enter choose   esc cancel")
+	tPickerEsc  = i18n.New("   / 絞る   esc 取り消し", "   / narrow   esc cancel")
+	// narrowing the items by typing (pickersearch.go, Issue #261)
+	tPickerTyping   = i18n.New("   enter 確定   esc 消す", "   enter done   esc clear")
+	tPickerSearched = i18n.New("   esc 検索語を消す", "   esc clear the words")
+	tPickerNoMatch  = i18n.New("一致するものがありません", "Nothing matches")
+	tDueTitle       = i18n.New("期日（%s）", "Due date (%s)")
+	tDueToday       = i18n.New("今日", "Today")
+	tDueTomorrow    = i18n.New("明日", "Tomorrow")
+	tDueDayAfter    = i18n.New("明後日", "In 2 days")
+	tDueWeekend     = i18n.New("今週末", "This weekend")
+	tDueNextMonday  = i18n.New("来週の月曜", "Next Monday")
+	tDueInWeek      = i18n.New("1週間後", "In a week")
+	tDueIn2Weeks    = i18n.New("2週間後", "In 2 weeks")
+	tDueInMonth     = i18n.New("1か月後", "In a month")
+	tDueType        = i18n.New("日付を入力…", "Type a date…")
+	tDueNone        = i18n.New("期日なし", "No due date")
 )
 
 // The choices of a confirmation.
@@ -300,7 +305,7 @@ var (
 	tAskNoAgent       = i18n.New("[agent] がありません。docs/agents.md を見てください", "No [agent] is set: see docs/agents.md")
 	tAskStillStopping = i18n.New("前の質問のコマンドを止めています。少し待ってから聞き直してください", "The previous question's command is stopping. Ask again in a moment")
 	tAskPlaceError    = i18n.New("置けませんでした: %s", "Could not put it: %s")
-	tAskPlaced        = i18n.New("手元の会話に置きました（Asana には送っていません）", "Put on the local notes (not sent to Asana)")
+	tAskPlaced        = i18n.New("ローカルの会話に置きました（Asana には送っていません）", "Put on the local notes (not sent to Asana)")
 	tAskStopped       = i18n.New("エージェントへの質問をやめました", "Stopped asking the agent")
 	tAskEmpty         = i18n.New("答えが空なので置けません", "The answer is empty: nothing to put")
 	tAskWaiting       = i18n.NewN("%s 待っています… %d 秒", "%s waiting… %d second", "%s waiting… %d seconds")
@@ -309,10 +314,7 @@ var (
 	tAskWaitKeys      = i18n.New("Esc やめる", "Esc stop")
 	tAskWaitTitle     = i18n.New("エージェントに質問中", "Asking the agent")
 	tAskConfirmCut    = i18n.New("途中で切れた答えです。置きますか (y/n)", "The answer was cut. Put it? (y/n)")
-	tAskErrKeys       = i18n.New("j/k 動く  a もう一度聞く  Esc 閉じる", "j/k move  a ask again  Esc close")
-	tAskKeys          = i18n.New("j/k 動く  d 手元の会話に下書きとして置く  a もう一度聞く  Esc 閉じる", "j/k move  d put on the local notes as a draft  a ask again  Esc close")
 	tAskStale         = i18n.New("※ Asana に届かなかったので、キャッシュの内容で聞きました", "* Asana was not reached, so the cache was asked about")
-	tAskAnswerTitle   = i18n.New("エージェントの答え (%s, %s)", "The agent's answer (%s, %s)")
 	tAskFailedTitle   = i18n.New("エージェントに聞けませんでした (%s)", "Could not ask the agent (%s)")
 	tAskTruncated     = i18n.New("※ 答えが大きいので %d KiB で切りました", "* The answer was large: cut at %d KiB")
 	tAskCheck         = i18n.New("※ エージェントの答えです。中身を確かめてから使ってください", "* An agent's answer: check it before using it")
@@ -320,6 +322,80 @@ var (
 	tAskSeconds       = i18n.New("%d 秒", "%ds")
 	tAskMinutes       = i18n.New("%d 分", "%dm")
 	tAskMinSec        = i18n.New("%d 分 %d 秒", "%dm %ds")
+)
+
+// The conversation with the agent (ask.go, Issue #262 design-tui.md 1・2 章).
+var (
+	tAskScopeTask     = i18n.New("タスク", "task")
+	tAskScopeTree     = i18n.New("木", "tree")
+	tAskScopeProject  = i18n.New("プロジェクト", "project")
+	tPromptAskScope   = i18n.New("エージェントに聞く [%s ▸ %s%s]: ", "Ask the agent [%s ▸ %s%s]: ")
+	tPromptAskGoOn    = i18n.New("続けて聞く (%d 回目) [%s ▸ %s]: ", "Ask on (turn %d) [%s ▸ %s]: ")
+	tPromptAskTabHint = i18n.New("tab 範囲 / Enter 送る / Esc やめる（%s）", "tab: scope / Enter: send / Esc: cancel (%s)")
+	tAskCountTree     = i18n.NewN(" (サブタスク %d)", " (%d subtask)", " (%d subtasks)")
+	tAskCountProject  = i18n.NewN(" (%d 件)", " (%d task)", " (%d tasks)")
+	tAskCountOver     = i18n.New(" (%d 件まで)", " (up to %d)")
+	tAskChatTitle     = i18n.New("エージェントとの会話 — %s: %s (%d 回目)", "Conversation with the agent — %s: %s (turn %d)")
+	tAskTurnFolded    = i18n.New("▸ %d 回目「%s」 (%s)", "▸ Turn %d \"%s\" (%s)")
+	tAskTurnOpen      = i18n.New("▾ %d 回目「%s」 %s・%s", "▾ Turn %d \"%s\" %s · %s")
+	tAskTurnFailed    = i18n.New("▾ %d 回目「%s」 聞けませんでした", "▾ Turn %d \"%s\" could not be asked")
+	tAskAnswerSize    = i18n.New("答え %s", "answer %s")
+	tAskFailedShort   = i18n.New("聞けませんでした", "not asked")
+	tAskTurnNotKept   = i18n.New("※ この回は会話に保存できませんでした（次の質問には渡しません）", "* This turn could not be kept in the conversation (the next question does not get it)")
+	tAskNotKept       = i18n.New("答えを会話に保存できませんでした: %s", "Could not keep the answer in the conversation: %s")
+	tAskChatMoved     = i18n.New("会話が消えていたか、いっぱいだったので、新しい会話に保存しました", "The conversation was gone or full: the turn was kept in a new one")
+	tAskChatFull      = i18n.New("この会話は %d 回までです。n で新しい会話にしてください", "A conversation holds at most %d turns. Press n for a new one")
+)
+
+// The list of the conversations (chatlist.go, Issue #262 design-tui.md 4 章).
+var (
+	tChatListTitle       = i18n.New("エージェントとの会話 (この相手: %d / 全部: %d)", "Conversations with the agent (this one: %d / all: %d)")
+	tChatListTitleAll    = i18n.New("エージェントとの会話 (%d)", "Conversations with the agent (%d)")
+	tChatListEmpty       = i18n.New("保存した会話はありません", "No conversation is kept")
+	tChatListNote        = i18n.New("30 日使わない会話は消えます（このコンピューターに保存しています）", "A conversation not used for 30 days goes (kept locally on this computer)")
+	tChatListTurns       = i18n.NewN("%d 回", "%d turn", "%d turns")
+	tChatListError       = i18n.New("会話を読めませんでした: %s", "Could not read the conversations: %s")
+	tChatListDeleteAsk   = i18n.NewN("この会話 (%d 回) を消しますか (y/n)", "Delete this conversation (%d turn)? (y/n)", "Delete this conversation (%d turns)? (y/n)")
+	tChatListDeleted     = i18n.New("会話を消しました", "Deleted the conversation")
+	tChatListDeleteError = i18n.New("消せませんでした: %s", "Could not delete it: %s")
+)
+
+// Picking the proposals of a turn (proposals.go, Issue #262 design-tui.md 3 章). What is
+// kept only on this computer is called ローカル in the new texts (not 手元).
+var (
+	tAskProposals         = i18n.NewN("案 %d 件 — p で選んでローカルに作る", "%d proposal — p: pick it and make it locally", "%d proposals — p: pick and make them locally")
+	tAskProposalsList     = i18n.NewN("箇条書きから案 %d 件 — p で選んでローカルに作る", "%d proposal from the list — p: pick it and make it locally", "%d proposals from the list — p: pick and make them locally")
+	tPropsNone            = i18n.New("この答えに案はありません", "This answer has no proposals")
+	tPropsNotKept         = i18n.New("この回は会話に保存していないので、案を作れません", "This turn is not kept in the conversation: its proposals cannot be made")
+	tPropsReadError       = i18n.New("案を読めませんでした: %s", "Could not read the proposals: %s")
+	tPropsTitle           = i18n.New("案を選ぶ — %d 回目の答えから (%d 件)", "Pick proposals — from turn %d's answer (%d)")
+	tPropsTitleList       = i18n.New("案を選ぶ — %d 回目の答えの箇条書きから (%d 件)", "Pick proposals — from the list in turn %d's answer (%d)")
+	tPropsKindSubtask     = i18n.New("サブタスク", "subtask")
+	tPropsKindMemo        = i18n.New("メモ", "note")
+	tPropsMade            = i18n.New("済", "made")
+	tPropsTo              = i18n.New("→ %s", "→ %s")
+	tPropsToThread        = i18n.New("→ %s のローカルの会話", "→ local notes of %s")
+	tPropsToMemoTask      = i18n.New("→ %s に新しいローカルのタスク", "→ a new local task in %s")
+	tPropsBeingMade       = i18n.New("いま作っている途中です", "being made now")
+	tPropsSkipped         = i18n.New("※ 読み飛ばした行 %d", "* %d lines skipped")
+	tPropsBody            = i18n.New("%d の本文", "Proposal %d")
+	tPropsNoText          = i18n.New("(説明なし)", "(no notes)")
+	tPropsRest            = i18n.New("… 残り %d 文字", "… %d more characters")
+	tPropsFullTitle       = i18n.New("案 %d の全文", "Proposal %d in full")
+	tPropsCannotPick      = i18n.New("この案は選べません: %s", "This proposal cannot be picked: %s")
+	tPropsConfirmSubtasks = i18n.NewN("サブタスク %d 件", "%d subtask", "%d subtasks")
+	tPropsConfirmMemos    = i18n.NewN("メモ %d 件", "%d note", "%d notes")
+	tPropsConfirmAnd      = i18n.New("と", " and ")
+	tPropsConfirm         = i18n.New("%sをローカルに作ります。Asana には送りません。%s (y/n)", "Make %s locally? Nothing is sent to Asana.%s (y/n)")
+	tPropsConfirmAgain    = i18n.NewN("もう作りました %d 件も、もう一度作ります。", " %d was made already: it is made again.", " %d were made already: they are made again.")
+	tPropsMaking          = i18n.New("作っています…", "Making them…")
+	tPropsMadeStatus      = i18n.NewN("作りました %d 件 (%s)", "Made %d (%s)", "Made %d (%s)")
+	tPropsNotMade         = i18n.NewN("作れませんでした %d 件: %s", "Could not make %d: %s", "Could not make %d: %s")
+	tPropsNotMadeItem     = i18n.New("案 %d: %s", "proposal %d: %s")
+	tPropsSep             = i18n.New("。", ". ")
+	tPropsApplyError      = i18n.New("作れませんでした: %s", "Could not make them: %s")
+	tPromptProposalName   = i18n.New("案の名前: ", "Proposal's name: ")
+	tPromptProposalHint   = i18n.New("Enter で直す（説明・本文は作ってから直す）/ Esc でやめる", "Enter: rename (edit the notes once made) / Esc: cancel")
 )
 
 // Subtasks and the assignee of one task (subtasks.go).
@@ -335,7 +411,7 @@ var (
 	tOutboxTitle        = i18n.New("未送信の変更", "Unsent changes")
 	tOutboxKeys         = i18n.New("j/k 移動   l こちらの値で上書き（競合）   s Asana / GitHub の値を採用（競合）   d 取り消し   R 再送（失敗）   P passkey   ctrl+d/u スクロール   esc 閉じる", "j/k move   l keep mine (conflict)   s take Asana's / GitHub's (conflict)   d cancel   R resend (failed)   P passkeys   ctrl+d/u scroll   esc close")
 	tOutboxEmpty        = i18n.New("未送信の変更はありません", "No unsent changes")
-	tOutboxDiscards     = i18n.New("最近破棄した変更（Asana で削除されていたもの・初期化で消したもの・Asana が受け付けず手元に戻したもの。書いた内容は下に全文があります）", "Changes dropped lately (deleted in Asana, cleared by a reset, or refused by Asana and put back; what was written is below in full)")
+	tOutboxDiscards     = i18n.New("最近破棄した変更（Asana で削除されていたもの・初期化で消したもの・Asana が受け付けずローカルに戻したもの。書いた内容は下に全文があります）", "Changes dropped lately (deleted in Asana, cleared by a reset, or refused by Asana and put back; what was written is below in full)")
 	tOutboxSending      = i18n.New("送信中の変更は操作できません（送信が終わると結果が表示されます）", "A change being sent cannot be touched (its result is shown when it is sent)")
 	tOutboxKeptGitHub   = i18n.New("GitHub の値を採りました", "Took GitHub's value")
 	tOutboxKeptLocal    = i18n.New("こちらの値で上書きします", "Keeping mine: it will overwrite")

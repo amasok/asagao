@@ -175,7 +175,7 @@ func TestUpdateTaskFieldDryRunWithoutToken(t *testing.T) {
 	// A field with an unsent change (offline) has no token.
 	mustCall(t, cs, "update_task", map[string]any{"gid": "t1", "custom_fields": map[string]any{"優先度": "低"}}, &w)
 	mustCall(t, cs, "update_task", map[string]any{"gid": "t1", "dry_run": true, "custom_fields": map[string]any{"優先度": "高"}}, &w)
-	if w.Confirm != "" || !w.DryRun.Changes[0].Unsent || !strings.Contains(w.Note, "call sync") {
+	if w.Confirm != "" || !w.DryRun.Changes[0].Unsent || !strings.Contains(w.Note, "call `sync`") {
 		t.Fatalf("unsent = %+v", w)
 	}
 }

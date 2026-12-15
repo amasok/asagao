@@ -36,7 +36,7 @@ DDD の考え方で、ドメイン・アプリケーション層・リポジト�
 | [outbox-push](../../openspec/specs/outbox-push/spec.md) | 送信待ちと同期: 積む・送る・照合 |
 | [rich-text](../../openspec/specs/rich-text/spec.md) | 説明文 |
 | [auth-token](../../openspec/specs/auth-token/spec.md) | 認証 |
-| [store-lifecycle](../../openspec/specs/store-lifecycle/spec.md) | ローカルキャッシュ |
+| [store-lifecycle](../../openspec/specs/store-lifecycle/spec.md) | キャッシュ |
 | [write-flow](../../openspec/specs/write-flow/spec.md) | タスクの操作と入り口 |
 | [github-pr-review](../../openspec/specs/github-pr-review/spec.md) | GitHub 連携・GitHub の PR |
 

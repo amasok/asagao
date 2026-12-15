@@ -242,7 +242,7 @@ func TestAgentGuideInDocs(t *testing.T) {
 	}
 	// docs/agents.md has the section on working notes, with every variable the CLI reads
 	// to tell that an agent runs it (desk.CLIActor).
-	for _, want := range append([]string{"## 作業メモに手元のタスクを使う", desk.ActorEnv + "=agent", "list_tasks", `"where": "local"`}, desk.AgentEnvs...) {
+	for _, want := range append([]string{"## 作業メモにローカルのタスクを使う", desk.ActorEnv + "=agent", "list_tasks", `"where": "local"`}, desk.AgentEnvs...) {
 		if !strings.Contains(string(doc), want) {
 			t.Errorf("docs/agents.md lacks %q", want)
 		}

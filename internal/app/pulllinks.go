@@ -22,6 +22,10 @@ type PullLinkStore interface {
 	GitHubOpenRefs(ctx context.Context) ([]readmodel.PullRefs, error)
 	CachedTasks(ctx context.Context, gids []string) (map[string]bool, error)
 	CustomIDTaskGID(ctx context.Context, customID string) (string, error)
+	// DeskRefTargets is what desk gids ids are linked as (Issue #263, design 3.2): itself
+	// while the desk task is on the desk and not sent, the Asana gid it was sent as, or
+	// missing (sent to GitHub, not on the desk): not linked.
+	DeskRefTargets(ctx context.Context, ids []string) (map[string]string, error)
 	// SetGitHubRefs writes pull request pullID's links read from its text, only if it is
 	// still at version (as GitHubOpenRefs read it): else another process saved it since.
 	SetGitHubRefs(ctx context.Context, pullID, version string, tasks []string, open bool, askedAt string, now time.Time) error
@@ -40,7 +44,11 @@ type PullLinks struct {
 //   - a custom ID is asked of Asana (find; nil when offline), at most MaxCustomIDAsks in
 //     one sync, each once for a pull request's updated_at (the rest at the next sync);
 //     else, or when Asana cannot be reached, as found before;
-//   - a candidate (from a branch name) only as found before, never asked.
+//   - a candidate (from a branch name) only as found before, never asked;
+//   - a desk task (Issue #263, design 3.2) as DeskRefTargets says: itself on the desk, the
+//     Asana task it was sent as once the Asana cache has it, else (sent to GitHub, not on
+//     the desk) never. It is linked whoever wrote the pull request, as a gid is: the
+//     outsider's mark and unlinking by hand are the guard.
 //
 // A pull request with a reference that may still resolve is tried again at the next sync.
 // It returns how many links the resolved pull requests have, and Asana's failure (for a
@@ -57,11 +65,25 @@ func (l PullLinks) Resolve(ctx context.Context, find CustomIDFinder) (int, error
 	if err != nil || len(open) == 0 {
 		return 0, err
 	}
-	var gids []string
+	var gids, deskIDs []string
 	for _, p := range open {
 		for _, r := range p.Refs {
-			if r.TaskGID != "" {
+			switch {
+			case r.DeskID != "":
+				deskIDs = append(deskIDs, r.DeskID)
+			case r.TaskGID != "":
 				gids = append(gids, r.TaskGID)
+			}
+		}
+	}
+	desks := map[string]string{}
+	if len(deskIDs) > 0 {
+		if desks, err = l.St.DeskRefTargets(ctx, deskIDs); err != nil {
+			return 0, err
+		}
+		for id, to := range desks {
+			if to != id { // sent to Asana: linked once the cache has the task
+				gids = append(gids, to)
 			}
 		}
 	}
@@ -89,6 +111,14 @@ func (l PullLinks) Resolve(ctx context.Context, find CustomIDFinder) (int, error
 		progress, going, customs := from, true, 0
 		for _, r := range p.Refs {
 			switch {
+			case r.DeskID != "":
+				switch to, ok := desks[r.DeskID]; {
+				case !ok: // sent to GitHub, or not on the desk: never linked
+				case to == r.DeskID || cached[to]:
+					add(to)
+				default:
+					unresolved = true // sent to Asana: the task may come with an Asana sync
+				}
 			case r.TaskGID != "":
 				if cached[r.TaskGID] {
 					add(r.TaskGID)

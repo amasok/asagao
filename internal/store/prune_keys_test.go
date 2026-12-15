@@ -30,6 +30,11 @@ func TestPruneDeletesProjectAndWorkspaceKeys(t *testing.T) {
 		keyCustomFields + "999",                                  // likewise
 		keyCollapsed + "my", keyCollapsed + "inbox", "ui:layout", // not project keys
 		keyMeGID, keyLastSync, resultPrefixTask + "local:abc", "tag:local:def",
+		// #260: a GitHub Project's and a local project's grouping are not Asana projects'.
+		keyGroupBy + "gh:PVT_abc", keyGroupBy + "desk:p1",
+		// #259: the cards' fields, likewise
+		keyCardFields + "111", keyCardFields + "222", keyCardFields + "333",
+		keyCardFields + "gh:PVT_abc", keyCardFields + "desk:p1",
 	}
 	for _, k := range keys {
 		if err := st.SetSyncState(ctx, k, "x"); err != nil {
@@ -60,7 +65,7 @@ func TestPruneDeletesProjectAndWorkspaceKeys(t *testing.T) {
 	if err := st.PruneProjects(ctx, "w1", []asana.Project{{GID: "111"}}); err != nil {
 		t.Fatal(err)
 	}
-	gone := []string{keyCustomFields + "222", keyCollapsed + "222", keyCollapsed + "999", keyCustomFields + "999", keyGroupBy + "222", keyCustomFieldsRefused + "222"}
+	gone := []string{keyCustomFields + "222", keyCollapsed + "222", keyCollapsed + "999", keyCustomFields + "999", keyGroupBy + "222", keyCustomFieldsRefused + "222", keyCardFields + "222"}
 	check("prune projects", gone...)
 
 	// An empty answer is not trusted: nothing is removed.
@@ -73,7 +78,7 @@ func TestPruneDeletesProjectAndWorkspaceKeys(t *testing.T) {
 	if err := st.PruneWorkspaces(ctx, []asana.Workspace{{GID: "w1"}}); err != nil {
 		t.Fatal(err)
 	}
-	gone = append(gone, keyCustomFields+"333", keyCollapsed+"333", keyGroupBy+"333")
+	gone = append(gone, keyCustomFields+"333", keyCollapsed+"333", keyGroupBy+"333", keyCardFields+"333")
 	check("prune workspaces", gone...)
 	if stats, _ := st.Stats(ctx); stats.Workspaces != 1 || stats.Projects != 1 {
 		t.Fatalf("stats = %+v, want 1 workspace and 1 project", stats)

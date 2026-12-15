@@ -130,7 +130,7 @@ func TestKeptNotes(t *testing.T) {
 	}
 	k = same
 	k.NotesMD, k.StartOn = "", "2026-11-30"
-	if got := KeptNotes(i18n.Ja, k); !strings.Contains(got, "手元では消しました") || !strings.Contains(got, "開始日: 2026-11-30（Asana: なし）") {
+	if got := KeptNotes(i18n.Ja, k); !strings.Contains(got, "ローカルでは消しました") || !strings.Contains(got, "開始日: 2026-11-30（Asana: なし）") {
 		t.Errorf("KeptNotes = %q", got)
 	}
 }

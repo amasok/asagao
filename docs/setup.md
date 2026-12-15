@@ -59,7 +59,7 @@ PAT だけで使う場合は `[auth]` の `client_id` は不要です（保存�
 
 ```sh
 asagao auth login     # ブラウザが開く。Client secret を聞かれたら入力
-asagao sync           # ローカルストアに同期
+asagao sync           # キャッシュに同期
 asagao sync status
 ```
 
@@ -81,7 +81,7 @@ language = "ja"   # 既定は "auto"（ロケールに従う）
 
 - 一度だけ変えるなら `ASAGAO_LANG=en asagao task list`。`LANG` を持たない GUI のアプリから MCP サーバーを起こすと英語になるので、日本語にしたいなら `[ui] language = "ja"` か、MCP の設定の環境変数に `ASAGAO_LANG=ja` を書きます。
 - CLI のヘルプ、`auth`・`sync` の出力、MCP の道具の説明は、どちらの言語でも英語です。
-- 手元のプロジェクト「作業メモ」（英語なら `Work notes`）や複製の名前（`<名前> のコピー` / `Copy of <name>`）は、作ったときの言語で決まり、あとで言語を変えても名前は変わりません。`--redact` の役割名（「自分」「担当者」など）は、値で比べられるよう、どちらの言語でも日本語です。
+- ローカルのプロジェクト「作業メモ」（英語なら `Work notes`）や複製の名前（`<名前> のコピー` / `Copy of <name>`）は、作ったときの言語で決まり、あとで言語を変えても名前は変わりません。`--redact` の役割名（「自分」「担当者」など）は、値で比べられるよう、どちらの言語でも日本語です。
 
 > [!IMPORTANT]
 > **今まで日本語の画面で使っていた人へ**: 前の版は、ロケールにかかわらず日本語でした。今の版は `[ui] language` を書かなければロケールに従うので、`LANG` が `en_US.UTF-8` か、設定されていない（macOS で `LC_CTYPE` だけがある場合を含む）と、英語に変わります。日本語のままにするなら、上の `[ui] language = "ja"` を書いてください。
@@ -103,7 +103,7 @@ repos = ["amasok/asagao"]   # 見るリポジトリ（owner/name）
 
 ## AI が Asana にコメントを送るのを止める（任意）
 
-AI（MCP・`ASAGAO_ACTOR=agent` の CLI）は、手元の会話に書いた自分の発言を、決まった手順で Asana のコメントとして送れます（1 時間に 10 回まで。[会話の発言を Asana のコメントにする](local.md#会話の発言を-asana-のコメントにする)）。止めるなら次のように書きます。送るたびに読み直すので、書けばすぐ効きます。あなたが TUI や端末で確かめて送るのは止まりません。
+AI（MCP・`ASAGAO_ACTOR=agent` の CLI）は、ローカルの会話に書いた自分の発言を、決まった手順で Asana のコメントとして送れます（1 時間に 10 回まで。[会話の発言を Asana のコメントにする](local.md#会話の発言を-asana-のコメントにする)）。止めるなら次のように書きます。送るたびに読み直すので、書けばすぐ効きます。あなたが TUI や端末で確かめて送るのは止まりません。
 
 ```toml
 # ~/.config/asagao/config.toml
@@ -158,8 +158,8 @@ AI（MCP のクライアントと `cli:agent`）が Asana に書くコメント�
 agent_comment_footer = "🤖 {by} が書きました"   # {by} は送り手の名前 (mcp:claude-code など)
 ```
 
-- **付けるもの**: `add_comment`・`update_comment`（CLI の `comment add`・`comment edit`）、手元の会話の発言を AI だけで送るとき（`send_comment_to_asana`・`local send --yes`。いつもの `— asagao から … が送信` の代わり）、手元のタスクと一緒に上げる AI の発言（`include_comments`・`--with-comments`）。本文の末尾に空行を挟んで、ただの文字として足します（リンク・強調・メンションになりません）。本文が既にその 1 行で終わっていれば、二重には付けません。`--dry-run`（`dry_run`）の本文と確認札も、付けた後のものです。
-- **付けないもの**: TUI と、人が端末で打った CLI（`cli`）のコメント、手元だけのコメント、GitHub に送るもの（今の署名のまま）、`git scan` のコメント。
+- **付けるもの**: `add_comment`・`update_comment`（CLI の `comment add`・`comment edit`）、ローカルの会話の発言を AI だけで送るとき（`send_comment_to_asana`・`local send --yes`。いつもの `— asagao から … が送信` の代わり）、ローカルのタスクと一緒に上げる AI の発言（`include_comments`・`--with-comments`）。本文の末尾に空行を挟んで、ただの文字として足します（リンク・強調・メンションになりません）。本文が既にその 1 行で終わっていれば、二重には付けません。`--dry-run`（`dry_run`）の本文と確認札も、付けた後のものです。
+- **付けないもの**: TUI と、人が端末で打った CLI（`cli`）のコメント、ローカルだけのコメント、GitHub に送るもの（今の署名のまま）、`git scan` のコメント。
 - **`{by}`**: 0 回か 1 回まで書けます。送り手の名前は MCP のクライアントが名乗るので、英数字と `_-` だけに削ってから差し込み、差し込んだ後も下の決まりに合わない文字は取り除きます。ほかの `{`・`}` は書けません。
 - **断る値**: 1 行・200 文字まで。改行・タブ・制御文字・向きを変える文字・幅のない文字・見えない文字・U+0020 と U+3000 以外の空白を含むと、起動しません（絵文字の U+200D・U+FE0F は使えます）。
 - CLI と MCP は、書くたびに設定を読み直します。設定が読めないときは、AI の Asana のコメントを書かずに断ります（付けずに送ることはしません）。
@@ -192,18 +192,18 @@ text = "cut"   # 長い文（説明・コメント・本文）の書き方: cut�
 
 | `event` | いつ |
 |---|---|
-| `queued` | 変更を手元の outbox に積んだとき（書いたプロセスが書く） |
+| `queued` | 変更を outbox に積んだとき（書いたプロセスが書く） |
 | `result` | 送った結果が決まったとき。`result` は `sent`（送れた）・`conflict`（競合）・`failed`（失敗）・`discarded`（捨てた） |
 | `refused` | MCP・CLI の Asana・GitHub に書く道具が、何も書かずに断ったとき |
 
 | 項目 | 中身 |
 |---|---|
 | `v` | 形の版（`1`） |
-| `ts` | 書いた時刻（手元の時刻、時差付き） |
+| `ts` | 書いた時刻（ローカルの時刻、時差付き） |
 | `pid` | 書いたプロセス |
 | `by` | 入り口: `tui`・`cli`・`cli:agent`・`mcp:<クライアントの名前>`。送った結果の行は、送ったプロセスの入り口。CLI の `cli` と `cli:agent` は環境変数（`ASAGAO_ACTOR`・`CLAUDECODE` など）による自己申告で、証明ではありません（環境変数を外せば、AI でも `cli` になります）。MCP の `mcp:<名前>` も、クライアントが名乗る名前で、証明ではありません |
-| `tool` | MCP は道具の名前、CLI は命令の語（`task edit`）、TUI は変更の種類。同期で送った結果は `push`。outbox を通らずにすぐ送るもの（プロジェクトの作成・アーカイブ・メンバー・複製、テンプレート、手元のプロジェクトの送信）は `create_project` などの名前、`asagao api` は `api` |
-| `place` | `asana`・`github`・`local`（手元のファイルだけ: ビューの保存・削除） |
+| `tool` | MCP は道具の名前、CLI は命令の語（`task edit`）、TUI は変更の種類。同期で送った結果は `push`。outbox を通らずにすぐ送るもの（プロジェクトの作成・アーカイブ・メンバー・複製、テンプレート、ローカルのプロジェクトの送信）は `create_project` などの名前、`asagao api` は `api` |
+| `place` | `asana`・`github`・`local`（ローカルのファイルだけ: ビューの保存・削除） |
 | `call` | 1 回の呼び出しの印（`queued`・`refused`）。1 回で何件も積んだ行をまとめる |
 | `op`・`queued_at` | outbox の番号と、積んだ時刻。この 2 つで `queued` の行と `result` の行を結ぶ（すぐ送るものにはない） |
 | `attempts` | 送った回数（`result`） |
@@ -229,7 +229,7 @@ jq -c 'select(.event == "refused") | {ts, by, tool, reason}' ~/.local/state/asag
 
 `jq -r` で文字列を取り出すと、`\uXXXX` にした制御文字が元に戻り、端末に届きます。AI の書いた文を `-r` で出すときは `| cat -v` を付けるか、`-r` を使わずに読みます。
 
-送れた件数を数えるときは、`sent` の行を `op` と `queued_at` でまとめます。同期の途中で落ちると、次の同期が同じ 1 件にもう 1 行（`verified: true`）を書くことがあるためです（書き漏らすより、二重に書く側に倒しています）。`failed` の行は、やり直した本当の 2 回目もあるので `attempts` で分けます。outbox を通らずにすぐ送る書き込み（`op` のない行）は、下の例とは別に数えます。ふだんは二重になりませんが、同じ手元のプロジェクトを 2 か所から同時に上げると、`made` の行が二重になることがあります。作ったあとで続きが失敗したもの（作ったものの読み込みなど）は、Asana にあるので `sent` に `note` の `made_with_error` を付けます。手元のプロジェクトを上げるときに、作れたか分からなかったもの（届いたあとで切れたなど）は `failed` に `note` の `maybe_made` を付けます。あとで Asana を探して結果が分かると、もう 1 行書きます。見つかれば `sent`（`verified: true`、`note` の `made`）、探しても見つからず作り直すときは `failed`（`note` の `not_made`）です。
+送れた件数を数えるときは、`sent` の行を `op` と `queued_at` でまとめます。同期の途中で落ちると、次の同期が同じ 1 件にもう 1 行（`verified: true`）を書くことがあるためです（書き漏らすより、二重に書く側に倒しています）。`failed` の行は、やり直した本当の 2 回目もあるので `attempts` で分けます。outbox を通らずにすぐ送る書き込み（`op` のない行）は、下の例とは別に数えます。ふだんは二重になりませんが、同じローカルのプロジェクトを 2 か所から同時に上げると、`made` の行が二重になることがあります。作ったあとで続きが失敗したもの（作ったものの読み込みなど）は、Asana にあるので `sent` に `note` の `made_with_error` を付けます。ローカルのプロジェクトを上げるときに、作れたか分からなかったもの（届いたあとで切れたなど）は `failed` に `note` の `maybe_made` を付けます。あとで Asana を探して結果が分かると、もう 1 行書きます。見つかれば `sent`（`verified: true`、`note` の `made`）、探しても見つからず作り直すときは `failed`（`note` の `not_made`）です。
 
 ```sh
 jq -s '[.[] | select(.event == "result" and .result == "sent" and .op)] | unique_by([.op, .queued_at]) | length' ~/.local/state/asagao/audit.jsonl
@@ -265,9 +265,9 @@ Linux（logrotate）: `create` で持ち主と権限を書きます。`copytrunc
 | `ASANA_TOKEN` | Personal Access Token。設定されていれば保存したトークンより優先（CI・ヘッドレス用。ふだんは `auth login --pat` で保存する方が手軽） |
 | `ASANA_CLIENT_ID` | `auth.client_id` を上書き |
 | `ASANA_CLIENT_SECRET` | ログイン時に Client secret を聞かずにこれを使う（例: `op run` と組み合わせる） |
-| `ASAGAO_ACTOR` | CLI で[手元だけのタスク](local.md)を書いたのがだれかを決める。`agent`（または `ai`）なら AI（`cli:agent`）、`cli`（または `human`・`user`）なら人（ただし Claude Code・Gemini CLI の中では AI のまま）。省くと、Claude Code（`CLAUDECODE`）や Gemini CLI（`GEMINI_CLI`）の中では AI、それ以外は人（[書き手](agents.md#書き手asagao_actor)） |
+| `ASAGAO_ACTOR` | CLI で[ローカルだけのタスク](local.md)を書いたのがだれかを決める。`agent`（または `ai`）なら AI（`cli:agent`）、`cli`（または `human`・`user`）なら人（ただし Claude Code・Gemini CLI の中では AI のまま）。省くと、Claude Code（`CLAUDECODE`）や Gemini CLI（`GEMINI_CLI`）の中では AI、それ以外は人（[書き手](agents.md#書き手asagao_actor)） |
 | `ASAGAO_LANG` | 表示の言語（`ja` / `en`）。設定の `[ui] language` とロケールより先に見る（[表示の言語](#表示の言語)） |
-| `ASAGAO_SKIP_MIGRATION_BACKUP` | `1` なら、ローカルストアを新しい版に移行する前の写し（[更新したあと前の版に戻す](#更新したあと前の版に戻す)）を残さずに移行する。空きがなくて写しが取れず、起動が止まったときに使う |
+| `ASAGAO_SKIP_MIGRATION_BACKUP` | `1` なら、キャッシュを新しい版に移行する前の写し（[更新したあと前の版に戻す](#更新したあと前の版に戻す)）を残さずに移行する。空きがなくて写しが取れず、起動が止まったときに使う |
 | `XDG_CONFIG_HOME` / `XDG_DATA_HOME` | 設定 / データの置き場所 |
 
 ## データの置き場所
@@ -277,17 +277,17 @@ Linux（logrotate）: `create` で持ち主と権限を書きます。`copytrunc
 | 設定 | `~/.config/asagao/config.toml` |
 | 保存した検索 | `~/.config/asagao/searches.toml`（権限 600） |
 | プロジェクトの名前付きビュー | `~/.config/asagao/views.toml`（権限 600。[名前付きビュー](features.md#プロジェクトの名前付きビュー)） |
-| ローカルストア | `~/.local/share/asagao/store.db`（SQLite、権限 600）。Asana のキャッシュと、[手元だけのタスク](local.md)が入っている。消す前に `asagao local export` で手元を書き出す |
-| 消した手元のデータ | `~/.local/share/asagao/backups/desk-deleted.jsonl`（権限 600、追記）。TUI の「⌂ 手元の動き」から戻すときに読む |
-| 上書きした・保存できなかった手元の内容 | `~/.local/share/asagao/backups/desk-overwritten.jsonl`（権限 600、追記） |
+| キャッシュ | `~/.local/share/asagao/store.db`（SQLite、権限 600）。Asana のキャッシュと、[ローカルだけのタスク](local.md)が入っている。消す前に `asagao local export` でローカルを書き出す |
+| 消したローカルのデータ | `~/.local/share/asagao/backups/desk-deleted.jsonl`（権限 600、追記）。TUI の「⌂ ローカルの動き」から戻すときに読む |
+| 上書きした・保存できなかったローカルの内容 | `~/.local/share/asagao/backups/desk-overwritten.jsonl`（権限 600、追記） |
 | CLI・MCP で上書き・削除した名前付きビュー | `~/.local/share/asagao/backups/views-kept.jsonl`（権限 600、追記。1 行に `at`・`by`・`kind`（`overwritten`・`deleted`）・`view`） |
 | 初期化の前の未送信の変更 | `~/.local/share/asagao/backups/reset-<日時>-….json`（初期化のたびに 1 つ） |
 | 書き込みの記録 | `[audit] file` に書いた場所（[書き込みを記録する](#書き込みを記録する任意)。例 `~/.local/state/asagao/audit.jsonl`、権限 600、追記） |
-| 移行の前のローカルストア | `~/.local/share/asagao/backups/store-v<版>-<UTC の日時>.db`（権限 600、新しい 3 つを残す）。下の「更新したあと前の版に戻す」で使う |
+| 移行の前のキャッシュ | `~/.local/share/asagao/backups/store-v<版>-<UTC の日時>.db`（権限 600、新しい 3 つを残す）。下の「更新したあと前の版に戻す」で使う |
 
 ## 更新したあと前の版に戻す
 
-asagao を新しい版に更新すると、最初に起動したとき（TUI・CLI・MCP サーバーのどれでも）に、ローカルストアを新しい形に移行します。移行は元に戻せないので、移行の前の `store.db` を `~/.local/share/asagao/backups/store-v027-20261202T150405.000000000Z.db` のような名前で写してから移行します（`v027` は移行の前の版、日時は UTC）。写しは新しいものから 3 つ残します。
+asagao を新しい版に更新すると、最初に起動したとき（TUI・CLI・MCP サーバーのどれでも）に、キャッシュを新しい形に移行します。移行は元に戻せないので、移行の前の `store.db` を `~/.local/share/asagao/backups/store-v027-20261202T150405.000000000Z.db` のような名前で写してから移行します（`v027` は移行の前の版、日時は UTC）。写しは新しいものから 3 つ残します。
 
 更新した版に不具合があって前の版に戻すときは:
 
@@ -301,9 +301,9 @@ asagao を新しい版に更新すると、最初に起動したとき（TUI・C
    ```
 4. 前の版の asagao を起動して、同期する。
 
-写してから後の変更（未送信の変更・手元だけのデータ）は、戻した `store.db` には入っていません。どけた `store.db` は、新しい版でなら開けます。
+写してから後の変更（未送信の変更・ローカルだけのデータ）は、戻した `store.db` には入っていません。どけた `store.db` は、新しい版でなら開けます。
 
-写しを残せないとき（ディスクの空きがない、など）は、同期し直せば戻るキャッシュ（Asana・GitHub）だけなら、注意を出して写しなしで移行します。未送信の変更や手元だけのデータがあるときは、移行せずに止まり、その理由を表示します（MCP サーバーでは、MCP クライアントのログに出ます）。空きを作ってから起動し直すか、写しなしで移行してよければ `ASAGAO_SKIP_MIGRATION_BACKUP=1` を付けて一度起動します。
+写しを残せないとき（ディスクの空きがない、など）は、同期し直せば戻るキャッシュ（Asana・GitHub）だけなら、注意を出して写しなしで移行します。未送信の変更やローカルだけのデータがあるときは、移行せずに止まり、その理由を表示します（MCP サーバーでは、MCP クライアントのログに出ます）。空きを作ってから起動し直すか、写しなしで移行してよければ `ASAGAO_SKIP_MIGRATION_BACKUP=1` を付けて一度起動します。
 
 ## 旧名 asana-tui から
 
@@ -315,4 +315,4 @@ asana-tui から asagao に名前を変えました。手で移すものはあ�
 | キーチェーン（サービス `asana-tui`）と 1Password（設定で項目名を変えていなければ項目 `asana-tui`）に保存したログイン | `asagao` の名前で保存し直して使う。古い方は残す（`auth logout` では両方を消す） |
 | MCP サーバーの登録 | そのまま。都合のよいときに `claude mcp add asana -- asagao mcp` で登録し直す |
 
-古い `asana-tui` が MCP サーバーとして登録されたままでも、同じローカルストアと未送信の変更を使います。
+古い `asana-tui` が MCP サーバーとして登録されたままでも、同じキャッシュと未送信の変更を使います。

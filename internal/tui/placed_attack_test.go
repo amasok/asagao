@@ -128,7 +128,7 @@ func TestPlacedAttackEscResetsToAsana(t *testing.T) {
 	h.key("tab")
 	h.key("esc")
 	h.key("a")
-	if s := h.screen(); !strings.Contains(s, "Asana に追加 ▸") || strings.Contains(s, "手元に追加 ▸") {
+	if s := h.screen(); !strings.Contains(s, "Asana に追加 ▸") || strings.Contains(s, "ローカルに追加 ▸") {
 		t.Errorf("reopened:\n%s", s)
 	}
 	// Heads do not pile up.
@@ -148,7 +148,7 @@ func TestPlacedAttackSubtaskEscResets(t *testing.T) {
 	h.key("tab")
 	h.key("esc")
 	h.key("S")
-	if s := h.screen(); strings.Contains(s, "手元に追加 ▸") || !strings.Contains(s, "Asana に追加 ▸") {
+	if s := h.screen(); strings.Contains(s, "ローカルに追加 ▸") || !strings.Contains(s, "Asana に追加 ▸") {
 		t.Errorf("S again:\n%s", s)
 	}
 }

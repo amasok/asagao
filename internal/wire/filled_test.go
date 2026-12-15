@@ -47,6 +47,8 @@ var mayBeNil = map[string]string{
 	"app.Approvals.Remote": "nil on the read path (ApprovalReads), and offline: every before is the cache's",
 	// Issue #247: the read path neither checks nor approves with a passkey
 	"app.Approvals.WebCreds": "nil on the read path (ApprovalReads): NewWebProof refuses",
+	// Issue #262: the error of the material last made (a cache, not a port)
+	"app.Proposals.matErr": "nil until a material fails to be made (the cache of the last material)",
 }
 
 // wiredPackages are the packages whose structs the walk goes into.

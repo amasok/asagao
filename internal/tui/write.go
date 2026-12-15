@@ -59,8 +59,12 @@ type promptState struct {
 	ghSkipped int
 	// promptAnchorSubtask, promptAnchorComment: the Asana task (anchor.go)
 	anchorGID string
-	// promptAsk: the task asked about, as it was chosen when the prompt opened (ask.go)
-	askGID, askName string
+	// promptAsk: what is asked about, as it was chosen when the prompt opened (tab switches
+	// its scope), and how many tasks each scope holds, counted once (ask.go)
+	ask       askTarget
+	askCounts map[app.AskScope]string
+	// promptProposalName: the number of the proposal renamed (proposals.go)
+	proposalN int
 	// promptCreate, promptSubtask in an Asana project or under an Asana task (Issue #151
 	// 段 2): tab switches between Asana (the default, every time) and the desk (local);
 	// base is the prompt after the switch's head.
@@ -127,6 +131,7 @@ const (
 	promptFieldAppend      // a text to append to a text custom field (fieldappend.go)
 	promptAsk              // a question to the agent of [agent] about a task (ask.go)
 	promptViewName         // the name of a new named view of the project (views.go)
+	promptProposalName     // the name of a proposal to make (proposals.go)
 )
 
 type outboxCounts struct{ pending, conflict, failed int }
@@ -256,6 +261,9 @@ func (m *Model) updateWrite(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 		return m, cmd, true
 	}
 	if cmd, ok := m.updateGrouping(msg); ok {
+		return m, cmd, true
+	}
+	if cmd, ok := m.updateCardFields(msg); ok {
 		return m, cmd, true
 	}
 	if cmd, ok := m.updateFields(msg); ok {
@@ -442,6 +450,10 @@ func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.switchAppendSeparator()
 			return m, nil
 		}
+		if m.prompt.mode == promptAsk { // the scope: task → tree → project (Issue #262)
+			m.switchAskScope()
+			return m, nil
+		}
 	case "enter":
 		value := strings.TrimSpace(m.prompt.input.Value())
 		kind := m.prompt.mode
@@ -498,7 +510,10 @@ func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case promptAnchorComment:
 			return m, m.addAnchorComment(m.prompt.anchorGID, value)
 		case promptAsk:
-			return m, m.startAsk(m.prompt.askGID, m.prompt.askName, value)
+			return m, m.startAsk(m.prompt.ask, value)
+		case promptProposalName:
+			m.renameProposal(m.prompt.proposalN, value)
+			return m, nil
 		case promptViewName: // (as typed: a name with spaces around it is refused, not trimmed)
 			return m, m.saveNewView(m.prompt.input.Value())
 		case promptNewProject:

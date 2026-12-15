@@ -130,6 +130,14 @@ type StoryView struct {
 // Reaction is one emoji's reactions on a comment (Asana's reaction_summary item).
 type Reaction = model.Reaction
 
+// TaskNote is a task's description (plain text; Markdown for a local-only task) and when
+// its details were last fetched ("" if never, and for a local-only task), as the material
+// of a question to an agent reads them for many tasks at once (Issue #262).
+type TaskNote struct {
+	Notes            string
+	DetailsFetchedAt string
+}
+
 type TaskDetail struct {
 	TaskSummary
 	Notes string `json:"notes"`

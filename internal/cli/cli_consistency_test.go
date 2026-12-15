@@ -76,6 +76,7 @@ func TestEveryYesFlagTakesY(t *testing.T) {
 	walk(root)
 	sort.Strings(withYes)
 	want := []string{
+		"asagao chat apply", // Issue #262 段 4
 		"asagao comment delete",
 		"asagao local send",
 		"asagao project fields",

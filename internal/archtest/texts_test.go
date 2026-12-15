@@ -103,7 +103,7 @@ var quotedWords = map[string][]string{
 // or one of inputWords. Each stage of the change adds the packages it finished.
 var noJapanesePackages = []string{
 	"internal/dates",
-	"internal/domain/approval", "internal/domain/capability", "internal/domain/commitref", "internal/domain/desk",
+	"internal/domain/agentchat", "internal/domain/approval", "internal/domain/capability", "internal/domain/commitref", "internal/domain/desk",
 	"internal/domain/gid", "internal/domain/oneline", "internal/domain/outbox", "internal/domain/plan",
 	"internal/domain/project", "internal/domain/pullreq", "internal/domain/rich",
 	"internal/domain/tag", "internal/domain/task", "internal/domain/timetrack",
@@ -239,6 +239,10 @@ var englishOnlyFiles = []string{
 var englishAllowed = []string{
 	"config [keys]: unknown action %q (see `asagao keys`)", // cli/tui.go: an error of config.toml
 	"asagao reset", // mcpserver/server.go: a command, given to a note
+	// mcpserver/toolnames.go: rewriteJSON's errors, never shown (on one, the JSON is kept
+	// as it is; Issue #258)
+	"mcpserver: more than one JSON value",
+	"mcpserver: a JSON key that is not a string",
 	// mcpserver/approval.go: the end of the write tools' descriptions, English as the
 	// descriptions and the instructions are (Issue #246)
 	" With approvals required, the write waits for the user's approval in asagao's TUI (awaiting_approval).",

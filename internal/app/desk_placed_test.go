@@ -22,7 +22,7 @@ func TestDeskPlacedThroughUseCases(t *testing.T) {
 	if r.Placed == nil || !r.Placed.InAsana || r.Placed.ProjectName != "新居" || r.Placed.SectionName != "家具" {
 		t.Fatalf("placed: %+v", r.Placed)
 	}
-	if s := r.Placed.Said(i18n.Ja); s != "Asana のプロジェクト「新居」の「家具」に手元のタスクとして置きました（Asana には送りません）" {
+	if s := r.Placed.Said(i18n.Ja); s != "Asana のプロジェクト「新居」の「家具」にローカルのタスクとして置きました（Asana には送りません）" {
 		t.Errorf("said %q", s)
 	}
 	if n := r.Placed.Note(i18n.En); !strings.Contains(n, `placed in Asana project "新居" as a local-only task`) {

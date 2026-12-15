@@ -153,6 +153,22 @@ func isJapanese(r rune) bool {
 	return unicode.In(r, unicode.Hiragana, unicode.Katakana, unicode.Han)
 }
 
+// Each calls f with every registered pair, in the order they were registered: the
+// Japanese, then the English (both forms of a NewN pair, the singular first). For tests
+// that check every text (mcp-tool-prefix, Issue #258).
+func Each(f func(ja string, en ...string)) {
+	registryMu.Lock()
+	list := append([]Text(nil), registry...)
+	registryMu.Unlock()
+	for _, t := range list {
+		if t.plural {
+			f(t.ja, t.enOne, t.en)
+		} else {
+			f(t.ja, t.en)
+		}
+	}
+}
+
 // Problems checks every registered pair (see problems). allowed lists words
 // that the English text may quote in Japanese (names of data, such as the
 // default desk project name).

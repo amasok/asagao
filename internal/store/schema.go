@@ -902,4 +902,36 @@ ALTER TABLE outbox ADD COLUMN approved     TEXT NOT NULL DEFAULT '';
 ALTER TABLE outbox ADD COLUMN signature    TEXT NOT NULL DEFAULT '';
 CREATE INDEX outbox_approval ON outbox(approval_id) WHERE approval_id <> '';
 `,
+	// 37: the conversations with the agent of [agent] (Issue #262, openspec/changes/archive/2026-12-15-agent-chat
+	// design.md 4 章): one row for each conversation (its scope and target, fixed when it
+	// starts) and one for each turn whose answer came back. touched orders the conversations
+	// by their last turn (one more than the largest, at each turn: updated_at has whole
+	// seconds only). Only agentchat.go reads and
+	// writes them; a reset deletes them all (the answers sum up the old account's tasks).
+	`
+CREATE TABLE agent_chats (
+	id          TEXT PRIMARY KEY,
+	scope       TEXT NOT NULL CHECK (scope IN ('task','tree','project')),
+	target_gid  TEXT NOT NULL,
+	target_name TEXT NOT NULL DEFAULT '',
+	agent       TEXT NOT NULL DEFAULT '',
+	created_by  TEXT NOT NULL,
+	created_at  TEXT NOT NULL,
+	updated_at  TEXT NOT NULL,
+	touched     INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX agent_chats_target ON agent_chats(target_gid, touched);
+CREATE TABLE agent_chat_turns (
+	chat_id   TEXT NOT NULL REFERENCES agent_chats(id) ON DELETE CASCADE,
+	seq       INTEGER NOT NULL,
+	question  TEXT NOT NULL,
+	answer    TEXT NOT NULL,
+	truncated INTEGER NOT NULL DEFAULT 0,
+	asked_by  TEXT NOT NULL,
+	asked_at  TEXT NOT NULL,
+	took_ms   INTEGER NOT NULL DEFAULT 0,
+	applied   TEXT NOT NULL DEFAULT '[]',
+	PRIMARY KEY (chat_id, seq)
+);
+`,
 }

@@ -19,13 +19,13 @@ func TestAskFooterShowsTheAnswersKeys(t *testing.T) {
 		listOnly      []string
 	}{
 		{i18n.Ja,
-			[]string{"j/k 移動", "ctrl+d/u スクロール", "d 手元の会話に置く", "a もう一度聞く", "esc 閉じる"},
+			[]string{"j/k 移動", "ctrl+d/u スクロール", "d ローカルの会話に置く", "a 続けて聞く", "n 新しい会話", "l 会話の一覧", "esc 閉じる"},
 			[]string{"j/k 移動", "a もう一度聞く", "esc 閉じる"},
 			[]string{"esc やめる"},
 			[]string{"y 置く", "n 置かない"},
 			[]string{"a 追加", "x 完了", "space メニュー", "? ヘルプ"}},
 		{i18n.En,
-			[]string{"j/k move", "ctrl+d/u scroll", "d put on local notes", "a ask again", "esc close"},
+			[]string{"j/k move", "ctrl+d/u scroll", "d put on local notes", "a ask on", "n new chat", "l chats", "esc close"},
 			[]string{"j/k move", "a ask again", "esc close"},
 			[]string{"esc stop"},
 			[]string{"y put", "n don't put"},
@@ -59,9 +59,9 @@ func TestAskFooterShowsTheAnswersKeys(t *testing.T) {
 			check("confirming a cut answer", c.cut, append([]string{"d "}, c.listOnly...))
 			h.m.askView.confirmCut = false
 
-			h.m.askView.err = errors.New("boom")
+			h.m.askView.turns[h.m.askView.open].err = errors.New("boom")
 			check("failed", c.wantErr, append([]string{"d "}, c.listOnly...))
-			h.m.askView.err = nil
+			h.m.askView.turns[h.m.askView.open].err = nil
 
 			h.m.askView.phase = askWaiting
 			check("waiting", c.wait, append([]string{"a "}, c.listOnly...))

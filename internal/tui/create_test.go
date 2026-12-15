@@ -108,7 +108,7 @@ func TestCreateTaskWithoutMeWritesNothing(t *testing.T) {
 	h.key("a")
 	h.typeText("牛乳を買う")
 	h.key("enter")
-	if s := h.screen(); !strings.Contains(s, "エラー: 自分のユーザー情報がローカルストアにありません") {
+	if s := h.screen(); !strings.Contains(s, "エラー: 自分のユーザー情報がキャッシュにありません") {
 		t.Fatalf("status:\n%s", s)
 	}
 	if ops, err := st.ListOps(context.Background()); err != nil || len(ops) != 0 {

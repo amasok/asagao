@@ -32,8 +32,8 @@ var (
 
 	// Local-only tasks' values (desk_fields.go, desk_send_fields.go).
 	tDeskFieldGone      = i18n.New("カスタムフィールド %q は使えなくなったフィールドの %s のどれか。gid で指定してください: %w", "custom field %q is one of the fields no longer usable %s; give its gid: %w")
-	tDeskFieldNone      = i18n.New("カスタムフィールド %q: この手元のタスクにはカスタムフィールドがありません（Asana のプロジェクトかタスクに置いたものだけが持てます）: %w", "custom field %q: this local task has no custom fields (only one placed in an Asana project or task has them): %w")
-	tDeskFieldNotOnTask = i18n.New("カスタムフィールド %q（この手元のタスクのフィールド: %s）: %w", "custom field %q (this local task's fields: %s): %w")
+	tDeskFieldNone      = i18n.New("カスタムフィールド %q: このローカルのタスクにはカスタムフィールドがありません（Asana のプロジェクトかタスクに置いたものだけが持てます）: %w", "custom field %q: this local task has no custom fields (only one placed in an Asana project or task has them): %w")
+	tDeskFieldNotOnTask = i18n.New("カスタムフィールド %q（このローカルのタスクのフィールド: %s）: %w", "custom field %q (this local task's fields: %s): %w")
 	tFieldUserUnknown   = i18n.New("カスタムフィールド「%s」: ユーザー %s はキャッシュにありません: %w", "custom field \"%s\": user %s is not in the cache: %w")
 	tFieldTextTooLong   = i18n.New("カスタムフィールド「%s」のテキストが長すぎます（%d 文字まで）", "the text of custom field \"%s\" is too long (up to %d characters)")
 	tFieldTooManyValues = i18n.New("カスタムフィールド「%s」の値が多すぎます（%d 個まで）", "custom field \"%s\" has too many values (up to %d)")
@@ -43,8 +43,8 @@ var (
 	// and after the display of an option Asana disabled.
 	tFieldNotInAsana   = i18n.New("（Asana に無いフィールド）", "(a field not in Asana)")
 	tOptionNotUsable   = i18n.New("(Asana で使えない選択肢)", "(an option not usable in Asana)")
-	tValuesRefused     = i18n.New("手元の値のどれかを Asana が受け付けませんでした。", "Asana refused one of the local values.")
-	tValuesRefusedSome = i18n.New("Asana が手元の値 (%s) を受け付けませんでした。値を直すか消してから上げ直してください。", "Asana refused the local values (%s). Fix or remove them, then send again.")
+	tValuesRefused     = i18n.New("ローカルの値のどれかを Asana が受け付けませんでした。", "Asana refused one of the local values.")
+	tValuesRefusedSome = i18n.New("Asana がローカルの値 (%s) を受け付けませんでした。値を直すか消してから上げ直してください。", "Asana refused the local values (%s). Fix or remove them, then send again.")
 	tValuesSeparator   = i18n.New("、", ", ")
-	tChangedAfterSent  = i18n.New("%s送ったあとに手元で変えた値)", "%sa value changed locally after it was sent)")
+	tChangedAfterSent  = i18n.New("%s送ったあとにローカルで変えた値)", "%sa value changed locally after it was sent)")
 )

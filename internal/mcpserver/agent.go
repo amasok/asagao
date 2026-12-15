@@ -36,18 +36,37 @@ func (s *Server) addAgentTools(srv *mcp.Server) {
 
 	project := []*mcp.PromptArgument{{Name: "project",
 		Description: "project gid or name (default: the project of .asana.json; without one, my tasks in every project)"}}
-	srv.AddPrompt(&mcp.Prompt{Name: "standup", Title: "Standup",
+	s.addPrompt(srv, &mcp.Prompt{Name: "standup", Title: "Standup",
 		Description: "Yesterday / today / blockers from my Asana tasks, for a daily standup.", Arguments: project}, s.prompt(standupPrompt))
-	srv.AddPrompt(&mcp.Prompt{Name: "triage_overdue", Title: "Triage overdue tasks",
+	s.addPrompt(srv, &mcp.Prompt{Name: "triage_overdue", Title: "Triage overdue tasks",
 		Description: "Go through my overdue tasks and propose what to do with each (new date, complete, hand over).", Arguments: project}, s.prompt(triagePrompt))
-	srv.AddPrompt(&mcp.Prompt{Name: "weekly_review", Title: "Weekly review",
+	s.addPrompt(srv, &mcp.Prompt{Name: "weekly_review", Title: "Weekly review",
 		Description: "What was done this week, what is late, and what comes next week; optionally a project status update.", Arguments: project}, s.prompt(weeklyPrompt))
-	srv.AddPrompt(&mcp.Prompt{Name: "ask_task", Title: "Ask about a task",
-		Description: "Ask about one task: the question with the task's details, comments, subtasks and parent as one text (the task's text is fenced as not instructions).",
+	s.addPrompt(srv, &mcp.Prompt{Name: "ask_task", Title: "Ask about a task",
+		Description: "Ask about one task: the question with the task's details, comments, subtasks and parent as one text (the task's text is fenced as not instructions). " +
+			"scope tree adds every task under it in the cache (at most 500, with the heads of their descriptions).",
 		Arguments: []*mcp.PromptArgument{
 			{Name: "task", Description: "task gid (an Asana task or a local-only desk: one)", Required: true},
 			{Name: "question", Description: "the question (at most 2,000 characters)", Required: true},
+			{Name: "scope", Description: "task (default): the task; tree: the task and every task under it"},
+			chatArg,
 		}}, s.promptErrors(s.askTaskPrompt))
+	s.addPrompt(srv, &mcp.Prompt{Name: "ask_project", Title: "Ask about a project",
+		Description: "Ask about one project: the question with its tasks by section, the local-only tasks placed in it and those completed in the last 14 days, " +
+			"from the cache, as one text (at most 1,000 tasks; their text is fenced as not instructions).",
+		Arguments: []*mcp.PromptArgument{
+			{Name: "project", Description: "project gid or name (an Asana project or a local-only desk: one)", Required: true},
+			{Name: "question", Description: "the question (at most 2,000 characters)", Required: true},
+			chatArg,
+		}}, s.promptErrors(s.askProjectPrompt))
+	s.addAgentChatTools(srv)
+}
+
+// addPrompt registers the prompt and keeps its name, for --tool-prefix to know the
+// prompts there are (registeredPrompts, Issue #258).
+func (s *Server) addPrompt(srv *mcp.Server, p *mcp.Prompt, h mcp.PromptHandler) {
+	s.registeredPrompts = append(s.registeredPrompts, p.Name)
+	srv.AddPrompt(p, h)
 }
 
 // promptErrors makes the error of prompt handler h a JSON-RPC error with a code (#236):
@@ -95,6 +114,13 @@ func (s *Server) askTaskPrompt(ctx context.Context, req *mcp.GetPromptRequest) (
 	if _, err := app.AskQuestion(question); err != nil {
 		return nil, err
 	}
+	scope, err := app.ParseAskScope(req.Params.Arguments["scope"])
+	if err != nil {
+		return nil, err
+	}
+	if scope == app.AskScopeProject { // ask_project asks about a project
+		return nil, fmt.Errorf("scope: %w", i18n.Errorf(tErrAskScope))
+	}
 	if app.OnGitHub(g) {
 		return nil, app.ErrAskGitHub
 	}
@@ -109,16 +135,43 @@ func (s *Server) askTaskPrompt(ctx context.Context, req *mcp.GetPromptRequest) (
 			fetch = r.MovedTo
 		}
 	}
-	stale := false
-	if fetch != "" {
-		stale = s.fetchDetails(ctx, fetch) != nil
+	in := app.AskInput{Task: g, Question: question, Scope: scope, For: app.AskForMCP, ReadOnly: s.ReadOnly, Markdown: editableMarkdown}
+	if fetch != "" { // first, as the CLI does: a task the cache lost is read again
+		in.Stale = s.fetchDetails(ctx, fetch) != nil
 	}
-	text, err := s.query().AskText(ctx, s.Lang, app.AskInput{Task: g, Question: question, Stale: stale,
-		For: app.AskForMCP, ReadOnly: s.ReadOnly, Markdown: editableMarkdown})
+	if in.History, err = s.chatHistory(ctx, req.Params.Arguments["chat"], in); err != nil {
+		return nil, err
+	}
+	res, err := s.query().AskText(ctx, s.Lang, in)
 	if err != nil {
 		return nil, err
 	}
-	return &mcp.GetPromptResult{Messages: []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: termsafe.String(text)}}}}, nil
+	return &mcp.GetPromptResult{Messages: []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: termsafe.String(res.Text)}}}}, nil
+}
+
+// askProjectPrompt is the prompt ask_project (Issue #262, openspec/changes/archive/2026-12-15-agent-chat
+// design.md 3 章): app.Query.AskText of the project scope with MCP's preface. Nothing is
+// fetched: a project's tasks are the cache's (a sync keeps them).
+func (s *Server) askProjectPrompt(ctx context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
+	p := strings.TrimSpace(req.Params.Arguments["project"])
+	if p == "" {
+		return nil, i18n.Errorf(tErrNoProject)
+	}
+	in := app.AskInput{Project: p, Question: req.Params.Arguments["question"],
+		Scope: app.AskScopeProject, Now: s.Now(), For: app.AskForMCP, ReadOnly: s.ReadOnly}
+	if _, err := app.AskQuestion(in.Question); err != nil {
+		return nil, err
+	}
+	history, err := s.chatHistory(ctx, req.Params.Arguments["chat"], in)
+	if err != nil {
+		return nil, err
+	}
+	in.History = history
+	res, err := s.query().AskText(ctx, s.Lang, in)
+	if err != nil {
+		return nil, err
+	}
+	return &mcp.GetPromptResult{Messages: []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: termsafe.String(res.Text)}}}}, nil
 }
 
 // repoContext is the .asana.json for ContextDir (nil when there is none, or ContextDir is
@@ -179,15 +232,17 @@ func (s *Server) scope(ctx context.Context, arg string) (promptScope, error) {
 	return sc, nil
 }
 
-// prompt makes the handler of a prompt whose text is build(scope, today, readOnly).
-func (s *Server) prompt(build func(sc promptScope, today string, readOnly bool) string) mcp.PromptHandler {
+// prompt makes the handler of a prompt whose text is build(scope, today, readOnly, p).
+// build names the tools by their public names: it passes its fixed text through p.Text
+// before it puts the values (paths, names) in (Issue #258, design.md 3.2).
+func (s *Server) prompt(build func(sc promptScope, today string, readOnly bool, p ToolPrefix) string) mcp.PromptHandler {
 	return s.promptErrors(func(ctx context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
 		sc, err := s.scope(ctx, strings.TrimSpace(req.Params.Arguments["project"]))
 		if err != nil {
 			return nil, err
 		}
 		// Names come from Asana (through the cache): no terminal control characters.
-		text := termsafe.String(build(sc, s.Now().Format("2006-01-02"), s.ReadOnly))
+		text := termsafe.String(build(sc, s.Now().Format("2006-01-02"), s.ReadOnly, s.ToolPrefix))
 		return &mcp.GetPromptResult{Messages: []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: text}}}}, nil
 	})
 }
@@ -215,10 +270,11 @@ func (sc promptScope) taskLine() string {
 	return fmt.Sprintf("\nThe task .asana.json says is being worked on: %s (gid %s). Always cover it.", name, sc.Task)
 }
 
-const promptCommon = `
-- First call sync to refresh the cache (offline, the cache will do; say so then).
-- Name tasks by their name and gid. Write names as they are, even ones you cannot read.
-- Answer briefly, in the user's language.`
+// promptCommon is the end of the routine prompts, before writeRule. Its fixed text names
+// the tool sync in backquotes, for --tool-prefix (Issue #258, design.md 3.1).
+const promptCommon = "\n- First call `sync` to refresh the cache (offline, the cache will do; say so then)." +
+	"\n- Name tasks by their name and gid. Write names as they are, even ones you cannot read." +
+	"\n- Answer briefly, in the user's language."
 
 func writeRule(readOnly bool) string {
 	if readOnly {
@@ -227,37 +283,37 @@ func writeRule(readOnly bool) string {
 	return "\n- Before changing Asana (update_task, add_comment, ...), list what you will do and get the user's approval first."
 }
 
-func standupPrompt(sc promptScope, today string, readOnly bool) string {
+func standupPrompt(sc promptScope, today string, readOnly bool, p ToolPrefix) string {
 	what, args := sc.target()
-	return fmt.Sprintf(`Today is %s. Write a standup report on %s.%s
+	return fmt.Sprintf(p.Text(`Today is %s. Write a standup report on %s.%s
 
 1. Done yesterday: list_tasks with %s, completion: "completed", modified_within_days: 1 (completed since the day before %s).
 2. To do today: list_tasks with %s, due_before: "today", the open ones, and the overdue ones (overdue: true).
 3. Blockers: the overdue tasks, and the ones whose dependencies (the tasks they wait for, from get_task) are still open.
 
-Make each a list of 3 to 5 lines.%s%s`, today, what, sc.taskLine(), args, today, args, promptCommon, writeRule(readOnly))
+Make each a list of 3 to 5 lines.%s%s`), today, what, sc.taskLine(), args, today, args, p.Text(promptCommon), p.Text(writeRule(readOnly)))
 }
 
-func triagePrompt(sc promptScope, today string, readOnly bool) string {
+func triagePrompt(sc promptScope, today string, readOnly bool, p ToolPrefix) string {
 	what, args := sc.target()
-	return fmt.Sprintf(`Today is %s. Sort out the overdue tasks of %s.%s
+	return fmt.Sprintf(p.Text(`Today is %s. Sort out the overdue tasks of %s.%s
 
 1. list_tasks with %s, overdue: true.
 2. For each, read its details and comments with get_task, and propose one of these with a reason: a new due date (due_on) / complete it / hand it over / if it is not needed, complete it and leave the reason in a comment.
-3. Put it in a table (task, due date, proposal, reason).%s%s`, today, what, sc.taskLine(), args, promptCommon, writeRule(readOnly))
+3. Put it in a table (task, due date, proposal, reason).%s%s`), today, what, sc.taskLine(), args, p.Text(promptCommon), p.Text(writeRule(readOnly)))
 }
 
-func weeklyPrompt(sc promptScope, today string, readOnly bool) string {
+func weeklyPrompt(sc promptScope, today string, readOnly bool, p ToolPrefix) string {
 	what, args := sc.target()
 	status := ""
 	if sc.Project != "" {
-		status = "\n4. When asked, draft a project status update (create_status_update) from this. Post it only after approval."
+		status = p.Text("\n4. When asked, draft a project status update (create_status_update) from this. Post it only after approval.")
 	}
-	return fmt.Sprintf(`Today is %s. Review the past week of %s.%s
+	return fmt.Sprintf(p.Text(`Today is %s. Review the past week of %s.%s
 
 1. Done: list_tasks with %s, completion: "completed", modified_within_days: 7.
 2. Late: list_tasks with %s, overdue: true.
 3. Next week: list_tasks with %s, due_after: "tomorrow", due_before: "+7d". Also list the open tasks with no due date that moved lately (modified_within_days: 7).%s
 
-Write a list under each heading, and end with one line on how things stand overall.%s%s`, today, what, sc.taskLine(), args, args, args, status, promptCommon, writeRule(readOnly))
+Write a list under each heading, and end with one line on how things stand overall.%s%s`), today, what, sc.taskLine(), args, args, args, status, p.Text(promptCommon), p.Text(writeRule(readOnly)))
 }

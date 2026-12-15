@@ -99,6 +99,11 @@ var undoNewestMigration = map[int][]string{
 		"ALTER TABLE outbox DROP COLUMN signature",
 		"DROP TABLE approvals",
 	},
+	37: { // the conversations with the agent (Issue #262)
+		"DROP TABLE agent_chat_turns",
+		"DROP INDEX agent_chats_target",
+		"DROP TABLE agent_chats",
+	},
 }
 
 // The notice about a missing copy is written to stderr through termsafe, even when the

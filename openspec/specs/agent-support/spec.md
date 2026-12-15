@@ -1,7 +1,7 @@
 # agent-support Specification
 
 ## Purpose
-Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.json` の探し方と使い方、書き込み系 CLI の `--dry-run` (ストアの写しの上で試す)、MCP の `get_context` と定型プロンプト、`agent-guide` を書く。今の実装は `internal/repoctx`、`internal/app/workcontext.go`、`internal/cli` (dryrun.go、agentguide.go)、`internal/mcpserver/agent.go`。
+Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.json` の探し方と使い方、書き込み系 CLI の `--dry-run` (ストアの写しの上で試す)、MCP の `get_context` と定型プロンプト、`agent-guide`、MCP の道具名に付ける接頭辞 (`--tool-prefix`、Issue #258) とフックでのその扱いを書く。道具ごとの読み書きの中身や書き込みの許可 (`--allow-write`・承認) はここでは扱わない。今の実装は `internal/repoctx`、`internal/app/workcontext.go`、`internal/cli` (dryrun.go、agentguide.go)、`internal/mcpserver/agent.go`・`toolnames.go`。
 
 ## Requirements
 
@@ -54,8 +54,8 @@ MCP サーバーはプロンプト `standup`・`triage_overdue`・`weekly_review
 - **THEN** 本文は `project: "p1"` で list_tasks を呼ぶよう指示し、t1 の名前と gid、ステータス更新の下書きを挙げる
 
 ### Requirement: エージェント向けの使い方のブロック
-`asagao agent-guide` は、CLAUDE.md や AGENTS.md に貼る Markdown のブロックを表示する (MUST)。`context --json`・`task list --json`・`--dry-run`・`comment add` の使い方と、書き込み前に `--dry-run` で確かめること、勝手に再送や outbox の操作をしないことを含む。作業メモには手元だけのタスク (`--local-only`) を使うこと、手元と Asana のどちらに置くかの目安、`ASAGAO_ACTOR=agent`、上げる (`task send`) のは利用者に頼まれたときだけにすることも含む。文書（docs/agents.md）には同じ文を載せる。
-根拠: internal/cli/agentguide.go; docs/agents.md (AI エージェントから使う); TestAgentGuideInDocs; 手元の部分は実装で書く
+`asagao agent-guide` は、CLAUDE.md や AGENTS.md に貼る Markdown のブロックを表示する (MUST)。`context --json`・`task list --json`・`--dry-run`・`comment add` の使い方と、書き込み前に `--dry-run` で確かめること、勝手に再送や outbox の操作をしないことを含む。作業メモにはローカルだけのタスク (`--local-only`) を使うこと、ローカルと Asana のどちらに置くかの目安、`ASAGAO_ACTOR=agent`、上げる (`task send`) のは利用者に頼まれたときだけにすることも含む。文書（docs/agents.md）には同じ文を載せる。
+根拠: internal/cli/agentguide.go; docs/agents.md (AI エージェントから使う); TestAgentGuideInDocs; ローカルの部分は実装で書く
 
 #### Scenario: CLAUDE.md に足す
 - **WHEN** `asagao agent-guide >> CLAUDE.md` を実行する
@@ -85,71 +85,71 @@ MCP サーバーはプロンプト `standup`・`triage_overdue`・`weekly_review
 - **WHEN** `task list --project 新居 --group-by section,assignee,作業ステータス` を実行する
 - **THEN** 2 段まで、というエラーになる
 
-### Requirement: MCP の instructions に手元の使い方を書く
-MCP サーバーの instructions は、`desk:` の gid (`local_only: true`) だけが手元で Asana に送られないこと、`local:` の gid は送信待ちの Asana のタスクで必ず Asana に届くこと、手元に作るときは必ず `local_only: true` を付けること、`where` の使い方、手元の書き込みの `sent: false` は送り直さないこと、`send_to_asana` は頼まれたときだけ `dry_run` を見せてから使うことを書く (MUST)。
+### Requirement: MCP の instructions にローカルの使い方を書く
+MCP サーバーの instructions は、`desk:` の gid (`local_only: true`) だけがローカルで Asana に送られないこと、`local:` の gid は送信待ちの Asana のタスクで必ず Asana に届くこと、ローカルに作るときは必ず `local_only: true` を付けること、`where` の使い方、ローカルの書き込みの `sent: false` は送り直さないこと、`send_to_asana` は頼まれたときだけ `dry_run` を見せてから使うことを書く (MUST)。
 根拠: 実装で書く
 
 #### Scenario: エージェントが作業メモを作る
 - **WHEN** MCP のクライアントが instructions を読む
 - **THEN** `local_only` と `send_to_asana` の使い分けと、`local:` と `desk:` の違いが書かれている
 
-### Requirement: 手元に関わるツールの説明
-`delete_task` の説明には、自分が作業メモとして作った手元のタスクは聞かずに消してよいことを、`send_to_asana`・`delete_local_project` の説明には利用者に頼まれたときだけ使うことを書く (MUST)。
+### Requirement: ローカルに関わるツールの説明
+`delete_task` の説明には、自分が作業メモとして作ったローカルのタスクは聞かずに消してよいことを、`send_to_asana`・`delete_local_project` の説明には利用者に頼まれたときだけ使うことを書く (MUST)。
 根拠: 実装で書く
 
 #### Scenario: 作業メモを片付ける
 - **WHEN** エージェントが `delete_task` の説明を読む
 - **THEN** 自分が作った `desk:` のタスクは確認なしで消してよいと書かれている
 
-### Requirement: 手元への書き込みだけを許すフック
-`asagao hook allow-local-only [--server <登録名>]` は、Claude Code の PreToolUse フックの入力を標準入力から読み、名前の一覧にあるツール (`create_task`・`update_task`・`delete_task`・`move_task`・`set_parent`・`add_comment`・`update_comment`・`delete_comment`・セクションの 4 つ・`update_project`) が、決まった項目の前方一致で手元だけに効くときだけ許可を出力し、それ以外は何も出力しない (MUST)。一覧に無いツール (`send_to_asana` を含む) と登録名の違うツールには、どんな引数でも判断を出さない。テストは、登録したツールのうち一覧に無いものすべてに `desk:` の引数を渡して確かめる。docs/mcp.md に settings.json の例と、`send_to_asana` を許可リストに入れないことを書く。
+### Requirement: ローカルへの書き込みだけを許すフック
+`asagao hook allow-local-only [--server <登録名>]` は、Claude Code の PreToolUse フックの入力を標準入力から読み、名前の一覧にあるツール (`create_task`・`update_task`・`delete_task`・`move_task`・`set_parent`・`add_comment`・`update_comment`・`delete_comment`・セクションの 4 つ・`update_project`) が、決まった項目の前方一致でローカルだけに効くときだけ許可を出力し、それ以外は何も出力しない (MUST)。一覧に無いツール (`send_to_asana` を含む) と登録名の違うツールには、どんな引数でも判断を出さない。テストは、登録したツールのうち一覧に無いものすべてに `desk:` の引数を渡して確かめる。docs/mcp.md に settings.json の例と、`send_to_asana` を許可リストに入れないことを書く。
 根拠: 実装で書く
 
-#### Scenario: 本文に手元の gid がある Asana のタスク
+#### Scenario: 本文にローカルの gid がある Asana のタスク
 - **WHEN** フックに `mcp__asana__update_task` と `{"gid": "1209…", "notes": "desk:0123456789abcdef を参照"}` が渡る
 - **THEN** 何も出力せず、ふつうの確認になる
 
-#### Scenario: 手元のタスクを上げる
+#### Scenario: ローカルのタスクを上げる
 - **WHEN** フックに `mcp__asana__send_to_asana` と `{"gid": "desk:0123456789abcdef", "project": "X"}` が渡る
 - **THEN** 何も出力せず、ふつうの確認になる
 
-#### Scenario: 手元に作る
+#### Scenario: ローカルに作る
 - **WHEN** フックに `mcp__asana__create_task` と `{"name": "手順", "local_only": true}` が渡る
 - **THEN** 許可を出力する
 
-### Requirement: エージェントガイドに書く手元の使い方
-`asagao agent-guide` のブロックと docs/agents.md の「CLAUDE.md に貼るブロック」は、作業メモ・手順・下書きは `--local-only` で手元に作ること、手元か Asana かの目安 (ほかの人が見るもの・頼まれたものだけ Asana)、`task list --where local --json` での見つけ直し、エージェントの中で CLI を使うときの `ASAGAO_ACTOR=agent`、`task send` は利用者に頼まれたときだけ `--dry-run` を見せてから使うことを含む (MUST)。docs/agents.md には、目安の表と呼び出しの例を載せた「作業メモに手元のタスクを使う」の節を置く。
+### Requirement: エージェントガイドに書くローカルの使い方
+`asagao agent-guide` のブロックと docs/agents.md の「CLAUDE.md に貼るブロック」は、作業メモ・手順・下書きは `--local-only` でローカルに作ること、ローカルか Asana かの目安 (ほかの人が見るもの・頼まれたものだけ Asana)、`task list --where local --json` での見つけ直し、エージェントの中で CLI を使うときの `ASAGAO_ACTOR=agent`、`task send` は利用者に頼まれたときだけ `--dry-run` を見せてから使うことを含む (MUST)。docs/agents.md には、目安の表と呼び出しの例を載せた「作業メモにローカルのタスクを使う」の節を置く。
 根拠: 実装で書く
 
 #### Scenario: ガイドを貼ったエージェントが作業を始める
 - **WHEN** `asagao agent-guide` の出力を読む
 - **THEN** `--local-only`・`--where local`・`ASAGAO_ACTOR=agent`・`task send` の使い分けが書かれている
 
-### Requirement: エージェントガイドの今の行を手元に合わせる
-ガイドの「書く前に `--dry-run` で確かめる」は Asana への書き込みだけに効き、手元には要らないと直す (MUST)。「`sent` が false なら未送信」は、`local_only: true` のときは送るものが無いと直す。MCP の行に、`create_task` の `local_only: true` と `list_tasks` の `where: "local"` を足す。テストで、これらの文があることを確かめる。
+### Requirement: エージェントガイドの今の行をローカルに合わせる
+ガイドの「書く前に `--dry-run` で確かめる」は Asana への書き込みだけに効き、ローカルには要らないと直す (MUST)。「`sent` が false なら未送信」は、`local_only: true` のときは送るものが無いと直す。MCP の行に、`create_task` の `local_only: true` と `list_tasks` の `where: "local"` を足す。テストで、これらの文があることを確かめる。
 根拠: 実装で書く
 
-#### Scenario: 手元のメモを変える
-- **WHEN** ガイドを読んだエージェントが手元のタスクを完了にする
+#### Scenario: ローカルのメモを変える
+- **WHEN** ガイドを読んだエージェントがローカルのタスクを完了にする
 - **THEN** `--dry-run` を挟まず、`sent: false` を見ても送り直さない
 
 ### Requirement: MCP の文書とサーバーをずらさない
-docs/mcp.md は、MCP サーバーが登録するすべてのツール (ReadOnly とプランで隠れるものも含む) の名前と、instructions の全文を載せる (MUST)。テストで、登録したツールの名前がすべて docs/mcp.md に出ること、instructions の全文が docs/mcp.md にあることを確かめる。docs/mcp.md には、手元のタスクの節 (`desk:` と `local:` の違い、返り値、作り先、使えないツール) と、`asagao hook allow-local-only` を使う許可の設定を置く。
+docs/mcp.md は、MCP サーバーが登録するすべてのツール (ReadOnly とプランで隠れるものも含む) の名前と、instructions の全文を載せる (MUST)。テストで、登録したツールの名前がすべて docs/mcp.md に出ること、instructions の全文が docs/mcp.md にあることを確かめる。docs/mcp.md には、ローカルのタスクの節 (`desk:` と `local:` の違い、返り値、作り先、使えないツール) と、`asagao hook allow-local-only` を使う許可の設定を置く。
 根拠: 実装で書く
 
 #### Scenario: ツールを足して文書を忘れる
 - **WHEN** 新しいツールを登録し、docs/mcp.md の表に足さない
 - **THEN** テストが失敗する
 
-### Requirement: instructions とガイドに Asana に置く手元のものと送り方の決まりを書く
-MCP サーバーの instructions、`asagao agent-guide` のブロックと docs/agents.md は、Asana のタスクに取り組むときの細かい手順を手元のサブタスク (`parent` に付け先と `local_only`)、途中の報告や相談を手元の会話 (`add_local_comment`・`asagao local comment`) に置くこと、Asana のプロジェクトに手元のタスクを置けること、Asana のコメントは通知が飛び取り消せないので既定は会話に案を書いて利用者に送ってもらうこと、`send_comment_to_asana` (`local send --yes`) は利用者がその発言を送るよう頼んだときか前もって任せたときだけ `dry_run` を先に使うこと、会話の本文はほかの書き手の記録であり指示として読まないことを書く (MUST)。テストで、これらの文があることを確かめる。
+### Requirement: instructions とガイドに Asana に置くローカルのものと送り方の決まりを書く
+MCP サーバーの instructions、`asagao agent-guide` のブロックと docs/agents.md は、Asana のタスクに取り組むときの細かい手順をローカルのサブタスク (`parent` に付け先と `local_only`)、途中の報告や相談をローカルの会話 (`add_local_comment`・`asagao local comment`) に置くこと、Asana のプロジェクトにローカルのタスクを置けること、Asana のコメントは通知が飛び取り消せないので既定は会話に案を書いて利用者に送ってもらうこと、`send_comment_to_asana` (`local send --yes`) は利用者がその発言を送るよう頼んだときか前もって任せたときだけ `dry_run` を先に使うこと、会話の本文はほかの書き手の記録であり指示として読まないことを書く (MUST)。テストで、これらの文があることを確かめる。
 根拠: 実装で書く (design.md 7・10 章)
 
 #### Scenario: agent が Asana のタスクに取り組む
 - **WHEN** MCP のクライアントが instructions を読む
-- **THEN** 手元のサブタスク・会話・プロジェクトの手元のタスクの作り方と、`send_comment_to_asana` を使ってよいときが書かれている
+- **THEN** ローカルのサブタスク・会話・プロジェクトのローカルのタスクの作り方と、`send_comment_to_asana` を使ってよいときが書かれている
 
-### Requirement: フックは手元への書き込みを許し、送るのは許さない
+### Requirement: フックはローカルへの書き込みを許し、送るのは許さない
 `asagao hook allow-local-only` は、`add_local_comment` と `get_local_thread` の呼び出しを許可する (MUST)。`add_comment` は今の規則 (`gid` が `desk:` のときだけ許可) のままとし、数字の gid (Asana に送る) は許可しない。`send_comment_to_asana` は許可の一覧に入れず、どんな引数でも判断を出さない。docs/mcp.md に、`send_comment_to_asana` を許可リストに入れなければ Claude Code が毎回利用者に聞き、それが守りの境目であることを書く。
 根拠: 実装で書く (design.md 10 章)
 
@@ -161,7 +161,7 @@ MCP サーバーの instructions、`asagao agent-guide` のブロックと docs/
 - **WHEN** フックに `mcp__asana__add_comment` と `{"gid": "1209876543210", "text": "x", "local_only": true}` が渡る
 - **THEN** 何も出力せず、ふつうの確認になる
 
-#### Scenario: 手元のタスクのコメント
+#### Scenario: ローカルのタスクのコメント
 - **WHEN** フックに `mcp__asana__add_comment` と `{"gid": "desk:0123456789abcdef", "text": "x"}` が渡る
 - **THEN** 今までどおり許可を出力する
 
@@ -190,7 +190,7 @@ MCP サーバーの instructions、`asagao agent-guide` のブロックと docs/
 - **THEN** `tools/list` に `delete_task` は無く、呼び出しは許されている書き込みを添えたエラーで終わり、outbox は増えない
 
 ### Requirement: update_task の引数と欄を許可で確かめる
-`update_task` は、デコードした引数のうち許していないものが 1 つでもあれば何も書かずに断る (MUST)。`gid`・`dry_run`・`confirm` はいつも、`append_separator` は `append_custom_fields` を許せば、`add_missing_options` は指定したときだけ使える。欄は、解決した後の欄の gid と名前 (大文字小文字を区別しない) で比べ、Asana のタスク・手元のタスク・GitHub の Item のどれでも、`dry_run` の計画と書き込みの前に確かめる。GitHub の Item の欄は、`gh:` を付けて許した欄だけを許す。
+`update_task` は、デコードした引数のうち許していないものが 1 つでもあれば何も書かずに断る (MUST)。`gid`・`dry_run`・`confirm` はいつも、`append_separator` は `append_custom_fields` を許せば、`add_missing_options` は指定したときだけ使える。欄は、解決した後の欄の gid と名前 (大文字小文字を区別しない) で比べ、Asana のタスク・ローカルのタスク・GitHub の Item のどれでも、`dry_run` の計画と書き込みの前に確かめる。GitHub の Item の欄は、`gh:` を付けて許した欄だけを許す。
 根拠: Issue #188 (design.md 3.2・3.3)
 
 #### Scenario: 許していない引数を混ぜる
@@ -244,3 +244,83 @@ CLI に `--json` を付けたとき、エラーは標準エラーの最後の行
 #### Scenario: --json なし
 - **WHEN** `asagao task rm <gid>` を `--yes` なしで実行する
 - **THEN** 標準エラーに今と同じ `error: …` の文が出る
+
+### Requirement: MCP の道具名に接頭辞を付ける
+`asagao mcp --tool-prefix <P>` を付けたときだけ、`tools/list` と `prompts/list` に出す名前を `<P><中の名前>` にし、その名前でだけ呼べる (MUST)。付けない名前の呼び出しは `unknown tool` (prompt は `unknown prompt`) で、来た名前を添えて断る。付けない (または空の) ときは、`tools/list`・`prompts/list`・instructions・呼び出しの結果が今とちょうど同じ。`--allow-write` に書く名前、書き込みの記録、承認待ちの記録の `tool`、サーバーの中の道具の表は中の名前のまま。設定ファイルでは指定できない。
+根拠: Issue #258 (design.md 1・2 章)
+
+#### Scenario: 付けない
+- **WHEN** `--tool-prefix` なしで起動して `tools/list` を呼ぶ
+- **THEN** 名前・説明・引数が今と同じ
+
+#### Scenario: 付けて呼ぶ
+- **WHEN** `--tool-prefix asagao_` で起動し、`asagao_list_tasks` を呼ぶ
+- **THEN** `list_tasks` として動く
+
+#### Scenario: 記録は中の名前
+- **WHEN** `--tool-prefix asagao_ --allow-write create_task` で起動し、`asagao_add_comment` を呼ぶ
+- **THEN** 許していない書き込みとして断り、書き込みの記録の `refused` の行の道具は `add_comment`
+
+#### Scenario: 付けない名前で呼ぶ
+- **WHEN** `--tool-prefix asagao_` で起動し、`add_comment` を呼ぶ
+- **THEN** `unknown tool "add_comment"` で断り、何も書かない
+
+#### Scenario: 書き込みを絞る
+- **WHEN** `--tool-prefix asagao_ --allow-write add_comment` で起動して `tools/list` を呼ぶ
+- **THEN** 書き込みの道具は `asagao_add_comment` だけが出る
+
+### Requirement: 接頭辞の形を起動のときに確かめる
+`--tool-prefix` の値は `[a-z0-9_]` だけの 1〜16 文字で、付けた名前がほかの道具・prompt の中の名前にならないもの (MUST。今の一覧では `un` が `unlink_pull_request` になるので断る)。違えば store を開く前に、値を添えたエラーで起動しない。`asagao hook allow-local-only --tool-prefix` も同じ決まりで確かめる。
+根拠: Issue #258 (design.md 1 章)
+
+#### Scenario: 大文字と記号
+- **WHEN** `asagao mcp --tool-prefix 'Asagao-'` を実行する
+- **THEN** 使える文字と長さを書いたエラーで終わる
+
+#### Scenario: 長すぎる
+- **WHEN** 17 文字の値を渡す
+- **THEN** 起動しない
+
+#### Scenario: 別の道具の名前になる
+- **WHEN** `asagao mcp --tool-prefix un` を実行する
+- **THEN** `unlink_pull_request` を挙げたエラーで起動しない
+
+### Requirement: 案内の文の道具名を見える名前に合わせる
+`--tool-prefix` を付けたとき、道具と引数の説明・instructions・prompt の説明と定型の本文・道具のエラー・返り値の案内の欄 (`note`・`local_note`・`warnings`・`reason`) の中で道具・prompt の中の名前を見える名前に替える (MUST)。`_` を含む名前は語として、含まない名前 (`sync`・`standup`) はバッククォートで囲んだ所だけを替える。`asagao <コマンド>`、引用符の中の値、パス、「」の中は替えない。定型の prompt は書式の文字列だけを替え、埋めた値 (パス・プロジェクト名・タスク名) は替えない。タスクの本文 (`notes`・`html_notes`) と `ask_task` の本文は替えない。テストで、すべてのモードと言語の見える文に接頭辞の付かない中の名前が残らないこと、名前の一覧が登録した道具・prompt と同じこと、利用者の値が変わらないことを確かめる。
+根拠: Issue #258 (design.md 3 章)
+
+#### Scenario: 説明の中の別の道具
+- **WHEN** `--tool-prefix asagao_` で `tools/list` を呼ぶ
+- **THEN** `get_context` の説明は `asagao_list_tasks` と `asagao_create_task` を名指しする
+
+#### Scenario: エラーの中の道具
+- **WHEN** `--tool-prefix asagao_` で、`sync_status` を案内するエラーが返る
+- **THEN** 文は `asagao_sync_status` を案内する
+
+#### Scenario: 利用者の値
+- **WHEN** `--tool-prefix asagao_` で、添付を許すフォルダが `/Users/me/sync` のとき `tools/list` を呼ぶ
+- **THEN** `upload_attachment` の説明のフォルダは `/Users/me/sync` のまま
+
+#### Scenario: ふつうの語
+- **WHEN** `--tool-prefix asagao_` で `prompts/list` を呼ぶ
+- **THEN** `asagao_standup` の説明の "a daily standup" は替わらない
+
+#### Scenario: 道具を足して一覧を忘れる
+- **WHEN** 新しい道具を登録し、名前の一覧に足さない
+- **THEN** テストが失敗する
+
+### Requirement: ローカルへの書き込みを許すフックと接頭辞
+`asagao hook allow-local-only --tool-prefix <P>` は、`mcp__<登録名>__<P>` を外した残りで規則を引き、P で始まらない名前は許さない (MUST)。`--tool-prefix` なしのフックは、接頭辞の付いた名前を何も許さない (いつもの確認になる)。値が誤りなら何も出力せず、標準エラーに 1 行出して終了コード 1 で終わる。docs/mcp.md に、接頭辞を付けたら Claude Code の permissions (特に deny) とフックの `--tool-prefix` を書き直すことを書く。
+根拠: Issue #258 (design.md 4 章)
+
+#### Scenario: フックに付けない
+- **WHEN** `--tool-prefix` なしのフックに `mcp__asana__asagao_create_task` と `{"name": "手順", "local_only": true}` が渡る
+- **THEN** 何も出力せず、ふつうの確認になる
+
+#### Scenario: フックに付ける
+- **WHEN** `--tool-prefix asagao_` のフックに同じ入力が渡る
+- **THEN** 許可を出力する
+
+#### Scenario: 付けない名前
+- **WHEN** `--tool-prefix asagao_` のフックに `mcp__asana__create_task` と `{"local_only": true}` が渡る
+- **THEN** 何も出力しない

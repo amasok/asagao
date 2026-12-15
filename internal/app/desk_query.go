@@ -40,6 +40,8 @@ type DeskQueryStore interface {
 	DeskPlacedAnchors(ctx context.Context) (map[string]string, error)
 	// The incomplete local-only tasks placed in each Asana project (Issue #151 段 2).
 	DeskPlacedOpen(ctx context.Context) (map[string]int, error)
+	// The descriptions of local-only tasks, for the material of a question (Issue #262).
+	DeskTaskNotes(ctx context.Context, gids []string) (map[string]readmodel.TaskNote, error)
 }
 
 // Where is the set of places whose tasks a list or a search reads: Asana's (the cache),

@@ -105,7 +105,7 @@ func TestDeskRefusalsInEnglish(t *testing.T) {
 		t.Errorf("hereCross: %v", err)
 	}
 	u := &DeskUnsupportedError{What: "task", GID: "desk:1", Fields: []string{capability.FieldAssignee}}
-	if got := u.CLIText(i18n.Ja); got != "手元のタスク desk:1 には 担当者 を設定できません（使えるのは 名前、--notes、完了 (complete / reopen)、--due、--start）。先に task send で Asana に上げてください" {
+	if got := u.CLIText(i18n.Ja); got != "ローカルのタスク desk:1 には 担当者 を設定できません（使えるのは 名前、--notes、完了 (complete / reopen)、--due、--start）。先に task send で Asana に上げてください" {
 		t.Errorf("ja: %q", got)
 	}
 }
@@ -168,7 +168,7 @@ func TestTextsInEnglish(t *testing.T) {
 			t.Errorf("#%d: %q", i, s)
 		}
 	}
-	if got := (DeskPlaced{ProjectName: "新居", SectionName: "家具"}).Said(i18n.Ja); got != "手元のプロジェクト「新居」の「家具」に置きました" {
+	if got := (DeskPlaced{ProjectName: "新居", SectionName: "家具"}).Said(i18n.Ja); got != "ローカルのプロジェクト「新居」の「家具」に置きました" {
 		t.Errorf("ja: %q", got)
 	}
 }

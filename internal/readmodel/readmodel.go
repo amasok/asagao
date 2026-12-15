@@ -103,6 +103,17 @@ type GroupField struct {
 	Options  []EnumOptionView `json:"options"`
 }
 
+// CardFieldChoice is a field a project's board cards can show (the TUI, #259): an Asana
+// custom field of the project (Type a CF* type) or a GitHub Project's field (Type
+// ghmodel's). Default: the cards show it when no fields are chosen (an important single /
+// multi select field of Asana; never one of GitHub).
+type CardFieldChoice struct {
+	ID      string
+	Name    string
+	Type    string
+	Default bool
+}
+
 // ProjectFieldView is a custom field of a project, or of its workspace that can be added
 // to it (#37).
 type ProjectFieldView struct {

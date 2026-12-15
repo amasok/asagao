@@ -588,6 +588,34 @@ func (s *Store) DeskTask(ctx context.Context, g string) (readmodel.TaskDetail, e
 	return out, err
 }
 
+// deskTaskSummaries puts in out the list views of the desk tasks among gids that are on the
+// desk (not sent, not deleted), by gid (TaskSummaries: a pull request's linked tasks).
+func (s *Store) deskTaskSummaries(ctx context.Context, gids []string, out map[string]readmodel.TaskSummary) error {
+	return s.deskRead(ctx, func(tx *sql.Tx) error {
+		for len(gids) > 0 {
+			chunk := gids[:min(len(gids), 500)]
+			gids = gids[len(chunk):]
+			args := make([]any, len(chunk))
+			for i, g := range chunk {
+				args[i] = g
+			}
+			rows, err := deskRows(ctx, tx, scanDeskTask, "SELECT "+deskTaskColumnsOf("t")+" FROM desk_tasks t WHERE t.gid IN (?"+
+				strings.Repeat(", ?", len(chunk)-1)+") AND "+deskTaskShown, args...)
+			if err != nil {
+				return err
+			}
+			for _, r := range rows {
+				v, err := deskTaskSummary(ctx, tx, r)
+				if err != nil {
+					return err
+				}
+				out[v.GID] = v
+			}
+		}
+		return nil
+	})
+}
+
 // deskTaskSummary is the list view of task row t.
 func deskTaskSummary(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow) (readmodel.TaskSummary, error) {
 	v := readmodel.TaskSummary{GID: t.GID, Name: t.Name, ResourceSubtype: "default_task", Completed: t.Completed,

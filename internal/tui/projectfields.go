@@ -104,6 +104,9 @@ func (m *Model) showProjectFields(msg projectFieldsMsg) {
 		p.items = append(p.items, item)
 	}
 	p.cursor = clamp(p.cursor, 0, len(p.items)-1)
+	if m.picker != nil && m.picker.kind == pickProjectFields {
+		p.carrySearch(m.picker)
+	}
 	m.picker = p
 }
 

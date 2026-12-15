@@ -196,8 +196,8 @@ func narrowTitle(l i18n.Lang, plain i18n.Text, counted i18n.Text, n int, args ..
 func (m *Model) showTagPicker(tags []readmodel.TagCount) {
 	l := m.lang
 	p := &picker{kind: pickTag, note: tNarrowPickerKeys.In(l), items: []pickerItem{
-		{label: tNarrowClear.In(l), value: narrowClear},
-		{value: narrowMatch, hint: tTagMatchHint.In(l)},
+		{label: tNarrowClear.In(l), value: narrowClear, keep: true},
+		{value: narrowMatch, hint: tTagMatchHint.In(l), keep: true},
 	}}
 	open := map[string]int{}
 	known := map[string]bool{}
@@ -295,7 +295,7 @@ func (m *Model) showFieldFilterPicker(opts []readmodel.FieldOption) {
 		return
 	}
 	l := m.lang
-	p := &picker{kind: pickFieldFilter, note: tNarrowPickerKeys.In(l), items: []pickerItem{{label: tNarrowClear.In(l), value: narrowClear}}}
+	p := &picker{kind: pickFieldFilter, note: tNarrowPickerKeys.In(l), items: []pickerItem{{label: tNarrowClear.In(l), value: narrowClear, keep: true}}}
 	hints := map[string]string{}
 	for _, o := range opts {
 		hints[fieldOptionValue(fieldFilter{field: o.FieldGID, fieldName: o.FieldName, value: o.Option})] = tFieldFilterOpen.F(l, o.Tasks)
@@ -410,7 +410,7 @@ func (m *Model) showAssigneeFilterPicker(msg assigneeFilterMsg) {
 		m.status = tAssigneeFilterNone.In(l)
 		return
 	}
-	p := &picker{kind: pickAssigneeFilter, note: tNarrowPickerKeys.In(l), items: []pickerItem{{label: tNarrowClear.In(l), value: narrowClear}}}
+	p := &picker{kind: pickAssigneeFilter, note: tNarrowPickerKeys.In(l), items: []pickerItem{{label: tNarrowClear.In(l), value: narrowClear, keep: true}}}
 	for _, chosen := range []bool{true, false} {
 		for _, x := range people {
 			if hasGID(m.list.assigneeFilters, x.gid) == chosen {

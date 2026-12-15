@@ -17,7 +17,8 @@ func TestAskTextAttackTargets(t *testing.T) {
 	e := newDeskEnv(t)
 	q := e.uc.Query()
 	ask := func(task string) (string, error) {
-		return q.AskText(e.ctx, i18n.Ja, app.AskInput{Task: task, Question: "どうする？"})
+		res, err := q.AskText(e.ctx, i18n.Ja, app.AskInput{Task: task, Question: "どうする？"})
+		return res.Text, err
 	}
 
 	// An Asana task of the cache.
@@ -73,8 +74,8 @@ func TestAskTextAttackNoTaskRead(t *testing.T) {
 	cached, err := e.st.DeskCreateTask(e.ctx, desk.NewTask{Name: "t1 へ送った"}, desk.ByTUI, e.now)
 	e.must(err)
 	markSentTo(e, cached, "t1")
-	s, err := q.AskText(e.ctx, i18n.Ja, app.AskInput{Task: cached, Question: "q"})
-	if err != nil || !strings.Contains(s, "gid: t1") {
+	res, err := q.AskText(e.ctx, i18n.Ja, app.AskInput{Task: cached, Question: "q"})
+	if s := res.Text; err != nil || !strings.Contains(s, "gid: t1") {
 		t.Errorf("sent to a cached task: %v\n%s", err, s)
 	}
 	e.noOutbox()
@@ -86,10 +87,11 @@ func TestAskTextAttackMarkerPerQuestion(t *testing.T) {
 	q := e.uc.Query()
 	seen := map[string]bool{}
 	for range 30 {
-		s, err := q.AskText(e.ctx, i18n.Ja, app.AskInput{Task: "t1", Question: "q"})
+		res, err := q.AskText(e.ctx, i18n.Ja, app.AskInput{Task: "t1", Question: "q"})
 		if err != nil {
 			t.Fatal(err)
 		}
+		s := res.Text
 		i := strings.Index(s, "<<<ASAGAO-TASK-")
 		m := s[i+3 : strings.Index(s[i:], "\n")+i]
 		if len(m) != len("ASAGAO-TASK-")+16 || seen[m] || !strings.HasSuffix(s, m+">>>\n") {

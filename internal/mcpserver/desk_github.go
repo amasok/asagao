@@ -220,8 +220,12 @@ func (s *Server) sendToGitHubIn(ctx context.Context, _ *mcp.CallToolRequest, in 
 		if err != nil {
 			return nil, SendToGitHubOutput{}, err
 		}
+		note := tNoteSendGitHubDryRun.In(s.Lang)
+		if p := pv.GitHub.PullsNote(s.Lang); p != "" {
+			note += " " + p
+		}
 		return nil, SendToGitHubOutput{Moved: []readmodel.DeskMove{}, Kept: []string{}, DryRun: pv.GitHub, Confirm: tok,
-			Note: tNoteSendGitHubDryRun.In(s.Lang)}, nil
+			Note: note}, nil
 	}
 	// The confirm is claimed (for this task, in time) and a send of the hour held; what the
 	// confirm was given for is compared with what is sent in the transaction that queues it

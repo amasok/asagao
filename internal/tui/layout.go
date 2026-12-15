@@ -22,6 +22,9 @@ type layoutState struct {
 	BoardColumn int `json:"board_column,omitempty"`
 	// HideDetail hides the detail pane next to the list (\, detailHidden).
 	HideDetail bool `json:"hide_detail,omitempty"`
+	// BoardLines draws the board's cards as one line (', boardcard.go); false or left out
+	// draws framed cards, the default.
+	BoardLines bool `json:"board_lines,omitempty"`
 }
 
 type layoutLoadedMsg layoutState
@@ -47,6 +50,7 @@ func (m *Model) applyLayout(l layoutLoadedMsg) {
 		m.board.colW = l.BoardColumn
 	}
 	m.hideDetail = l.HideDetail
+	m.board.lines = l.BoardLines
 	m.fixDetailFocus() // moved to the detail before the layout arrived
 }
 
@@ -69,7 +73,7 @@ func (m *Model) fixDetailFocus() {
 }
 
 func (m *Model) saveLayout() tea.Cmd {
-	b, _ := json.Marshal(layoutState{DetailRatio: m.detailRatio, HideSidebar: m.hideSidebar, DeskSeen: m.desk.seen, BoardColumn: m.savedBoardColumn(), HideDetail: m.hideDetail})
+	b, _ := json.Marshal(layoutState{DetailRatio: m.detailRatio, HideSidebar: m.hideSidebar, DeskSeen: m.desk.seen, BoardColumn: m.savedBoardColumn(), HideDetail: m.hideDetail, BoardLines: m.board.lines})
 	st := m.deps.App
 	return func() tea.Msg {
 		_ = st.ViewState().SetLayoutState(m.ctx, string(b))
@@ -77,12 +81,13 @@ func (m *Model) saveLayout() tea.Cmd {
 	}
 }
 
-// savedBoardColumn is the column width to remember: 0 (left out of the JSON) for the default.
+// savedBoardColumn is the column width to remember: 0 (left out of the JSON) for the
+// automatic width, when no step is chosen.
 func (m *Model) savedBoardColumn() int {
-	if w := m.boardColumnWidth(); w != defaultBoardColumn {
-		return w
+	if m.boardColumnAuto() {
+		return 0
 	}
-	return 0
+	return m.board.colW
 }
 
 func (m *Model) layoutKey(key string) tea.Cmd {

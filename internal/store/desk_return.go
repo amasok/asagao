@@ -255,6 +255,13 @@ func (w *deskWrite) markSentIn(t readmodel.DeskTaskRow, dst gid.Place, real stri
 	if err := repointSendTx(w.ctx, w.tx, deskRef(t.GID), dst, real, w.at); err != nil {
 		return err
 	}
+	// Its pull requests go with it to Asana; sent to GitHub, they stay on the desk, not
+	// shown (Issue #263, design 5 章).
+	if dst == gid.PlaceAsana {
+		if err := moveDeskLinksTx(w.ctx, w.tx, t.GID, real); err != nil {
+			return err
+		}
+	}
 	return w.log(action, t.GID, t.ProjectGID, t.Name)
 }
 

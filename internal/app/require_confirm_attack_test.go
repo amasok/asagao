@@ -53,7 +53,9 @@ func TestAttackDuplicateKeys(t *testing.T) {
 
 func TestAttackDryRunRule(t *testing.T) {
 	rules := map[string]LocalOnlyRule{"w": {DryRun: true}, "d": {Desk: []string{"gid"}}}
-	allow := func(tool string, in map[string]any) bool { return AllowLocalOnlyCall(rules, "s", "mcp__s__"+tool, in) }
+	allow := func(tool string, in map[string]any) bool {
+		return AllowLocalOnlyCall(rules, "s", "", "mcp__s__"+tool, in)
+	}
 	for _, tc := range []struct {
 		name string
 		in   map[string]any

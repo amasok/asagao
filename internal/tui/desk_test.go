@@ -126,7 +126,7 @@ func TestDeskSidebarSectionAndAsanaHeading(t *testing.T) {
 	index := func(s string) int {
 		return slices.IndexFunc(side, func(l string) bool { return strings.HasPrefix(l, s) })
 	}
-	order := []string{"★ My Tasks", "◷ 最近の更新", "⌂ 手元", "⌂ 手元の動き", "⌂ 作業メモ", "⌂ ブログ", "Asana", "新居プロジェクト"}
+	order := []string{"★ My Tasks", "◷ 最近の更新", "⌂ ローカル", "⌂ ローカルの動き", "⌂ 作業メモ", "⌂ ブログ", "Asana", "新居プロジェクト"}
 	last := -1
 	for _, s := range order {
 		i := index(s)
@@ -148,21 +148,21 @@ func TestDeskSidebarSectionAndAsanaHeading(t *testing.T) {
 	if !strings.Contains(long, "…") {
 		t.Errorf("a long local project's name should be cut: %q", long)
 	}
-	// 手元の動き: the agent's changes not seen yet (2 projects, 2 tasks).
-	if l := side[index("⌂ 手元の動き")]; !strings.HasSuffix(l, " 4") {
-		t.Errorf("手元の動き should count the 4 unseen changes by the agent: %q", l)
+	// ローカルの動き: the agent's changes not seen yet (2 projects, 2 tasks).
+	if l := side[index("⌂ ローカルの動き")]; !strings.HasSuffix(l, " 4") {
+		t.Errorf("ローカルの動き should count the 4 unseen changes by the agent: %q", l)
 	}
 }
 
 func TestDeskSidebarWithoutLocalProjects(t *testing.T) {
 	h := deskHarness(t, fixtureStore(t), 140, 30)
 	side := strings.Join(h.sidebar(), "\n")
-	for _, want := range []string{"⌂ 手元\n", "⌂ 手元の動き", "Asana\n"} {
+	for _, want := range []string{"⌂ ローカル\n", "⌂ ローカルの動き", "Asana\n"} {
 		if !strings.Contains(side+"\n", want) {
 			t.Errorf("sidebar without local projects should have %q:\n%s", want, side)
 		}
 	}
-	if strings.Contains(side, "⌂ 手元の動き ") {
+	if strings.Contains(side, "⌂ ローカルの動き ") {
 		t.Errorf("no unread count when there is nothing:\n%s", side)
 	}
 }
@@ -243,7 +243,7 @@ func TestDeskWhoMovesToTheDetailWhenNarrow(t *testing.T) {
 	if strings.Contains(s, "AI·") {
 		t.Errorf("a list narrower than 40 inside leaves who out:\n%s", s)
 	}
-	for _, want := range []string{"⌂ 手元だけ", "作った人", "最後に変えた人", "AI claude"} {
+	for _, want := range []string{"⌂ ローカルだけ", "作った人", "最後に変えた人", "AI claude"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the detail should show %q:\n%s", want, s)
 		}
@@ -258,7 +258,7 @@ func TestDeskDetailLeavesOutAsanaItems(t *testing.T) {
 	h.openDeskProject(desk.DefaultProjectName(i18n.Ja))
 	h.key("tab") // into the detail: its empty items show too
 	s := h.screen()
-	if !strings.Contains(s, "⌂ 手元だけ — Asana には送りません") || !strings.Contains(s, "期日") {
+	if !strings.Contains(s, "⌂ ローカルだけ — Asana には送りません") || !strings.Contains(s, "期日") {
 		t.Fatalf("the detail of a local-only task:\n%s", s)
 	}
 	for _, no := range []string{"担当", "タグ", "フォロワー", "添付ファイル", "待つタスク", "いいね", "＋ プロジェクトに追加", "未取得"} {
@@ -269,7 +269,7 @@ func TestDeskDetailLeavesOutAsanaItems(t *testing.T) {
 	// An Asana task still has them.
 	h.openScopeOf("p1")
 	h.key("tab")
-	if s := h.screen(); !strings.Contains(s, "担当") || !strings.Contains(s, "タグ") || strings.Contains(s, "手元だけ") {
+	if s := h.screen(); !strings.Contains(s, "担当") || !strings.Contains(s, "タグ") || strings.Contains(s, "ローカルだけ") {
 		t.Errorf("an Asana task's detail is as before:\n%s", s)
 	}
 }
@@ -370,19 +370,19 @@ func TestDeskActivityList(t *testing.T) {
 	ai.now = testNow.Add(-time.Minute)
 	g := ai.task(desk.NewTask{ProjectGID: memo, Name: "直す"})
 	h := deskHarness(t, st, 140, 30)
-	if side := strings.Join(h.sidebar(), "\n"); !strings.Contains(side, "⌂ 手元の動き  4") {
+	if side := strings.Join(h.sidebar(), "\n"); !strings.Contains(side, "⌂ ローカルの動き  4") {
 		t.Fatalf("4 changes by the agent not seen yet:\n%s", side)
 	}
-	h.key("h", "j", "j") // My Tasks → 最近の更新 → 手元の動き
+	h.key("h", "j", "j") // My Tasks → 最近の更新 → ローカルの動き
 	if h.m.currentScope().kind != scopeDeskActivity {
-		t.Fatalf("not on 手元の動き: %+v", h.m.currentScope())
+		t.Fatalf("not on ローカルの動き: %+v", h.m.currentScope())
 	}
 	s := h.screen()
 	want := []string{"09:00 AI claude 完了 再現テストを書く", "09:00 AI claude 追加 再現テストを書く"}
 	norm := strings.Join(strings.Fields(s), " ")
 	for _, w := range want {
 		if !strings.Contains(norm, w) {
-			t.Errorf("手元の動き should have %q:\n%s", w, s)
+			t.Errorf("ローカルの動き should have %q:\n%s", w, s)
 		}
 	}
 	if !strings.Contains(s, "作業メモ") || !strings.Contains(norm, "11/11 10:00 AI claude 作成 作業メモ (プロジェクト)") {
@@ -392,8 +392,8 @@ func TestDeskActivityList(t *testing.T) {
 		t.Errorf("newest first:\n%s", s)
 	}
 	// Opened, the unread count is gone (and stays gone: it is remembered).
-	if side := strings.Join(h.sidebar(), "\n"); strings.Contains(side, "⌂ 手元の動き  4") {
-		t.Errorf("the count should be gone once 手元の動き is opened:\n%s", side)
+	if side := strings.Join(h.sidebar(), "\n"); strings.Contains(side, "⌂ ローカルの動き  4") {
+		t.Errorf("the count should be gone once ローカルの動き is opened:\n%s", side)
 	}
 	if h.m.desk.seen == 0 {
 		t.Errorf("what was seen should be kept")
@@ -402,7 +402,7 @@ func TestDeskActivityList(t *testing.T) {
 	h.key("l")
 	for _, a := range h.m.available() {
 		if a.group == groupTask || a.id == "filter" || a.id == "view" {
-			t.Errorf("手元の動き should not offer %s", a.id)
+			t.Errorf("ローカルの動き should not offer %s", a.id)
 		}
 	}
 	if f := h.footer(); strings.Contains(f, "完了") || strings.Contains(f, "追加") {
@@ -411,7 +411,7 @@ func TestDeskActivityList(t *testing.T) {
 	before, _ := st.DeskCounts(context.Background())
 	h.key("x", "a")
 	if n, _ := st.DeskCounts(context.Background()); n != before || h.m.prompt.mode != promptNone {
-		t.Errorf("x or a did something in 手元の動き: %+v (before %+v), prompt %v", n, before, h.m.prompt.mode)
+		t.Errorf("x or a did something in ローカルの動き: %+v (before %+v), prompt %v", n, before, h.m.prompt.mode)
 	}
 	// enter on a task's row goes to the task, in its project.
 	h.key("g", "enter")
@@ -426,7 +426,7 @@ func TestDeskActivityList(t *testing.T) {
 	h.m.focus = paneList
 	for _, l := range strings.Split(h.screen(), "\n") {
 		if strings.Contains(l, "再現テストを書く") && strings.Contains(l, "作業メモ") {
-			t.Errorf("a narrow 手元の動き leaves the project out: %q", l)
+			t.Errorf("a narrow ローカルの動き leaves the project out: %q", l)
 		}
 	}
 }
@@ -451,7 +451,7 @@ func TestDeskRevReloadsAndTellsWhatAnAgentChanged(t *testing.T) {
 	if !strings.Contains(s, "AI が足した手順") || strings.Contains(s, "最初の手順") {
 		t.Errorf("after the tick the list is read again (the completed one gone):\n%s", s)
 	}
-	if f := h.footer(); !strings.Contains(f, "AI が手元のタスクを 2 件変えました") {
+	if f := h.footer(); !strings.Contains(f, "AI がローカルのタスクを 2 件変えました") {
 		t.Errorf("the footer should tell what the agent did: %q", f)
 	}
 	// It goes away after 5 seconds.
@@ -471,7 +471,7 @@ func TestDeskRevReloadsAndTellsWhatAnAgentChanged(t *testing.T) {
 	cli := newDeskWriter(t, st, desk.ByCLI, testNow)
 	cli.task(desk.NewTask{ProjectGID: memo, Name: "CLI の手順"})
 	h.tick()
-	if f := h.footer(); !strings.Contains(f, "CLI が手元のタスクを 1 件変えました") {
+	if f := h.footer(); !strings.Contains(f, "CLI がローカルのタスクを 1 件変えました") {
 		t.Errorf("the CLI's change: %q", f)
 	}
 	h.m.status = "ほかの知らせ"
@@ -630,7 +630,7 @@ func TestDeskNoticeCountsByFrontEnd(t *testing.T) {
 		{ID: 2, By: desk.ByCLI, TargetGID: "c"},
 		{ID: 1, By: "mcp:claude", TargetGID: "z"},
 	}
-	if got := deskNotice(i18n.Ja, acts, 1); got != "AI が手元のタスクを 2 件、CLI が 1 件変えました" {
+	if got := deskNotice(i18n.Ja, acts, 1); got != "AI がローカルのタスクを 2 件、CLI が 1 件変えました" {
 		t.Errorf("deskNotice: %q", got)
 	}
 	if got := deskNotice(i18n.Ja, acts[:1], 0); got != "" {

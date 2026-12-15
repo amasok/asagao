@@ -107,7 +107,7 @@ OAuth のトークンを更新したら、refresh token が変わったとき (�
 - **THEN** 読まずにエラーにする
 
 ### Requirement: ログインしていないときの知らせ方
-保存先に何もなければ `ErrNotLoggedIn` にし、ログインの方法を案内する (MUST)。CLI の書き込みのコマンドは失敗にせず、未送信として積んだことを知らせる。TUI は「未ログイン」と表示し、MCP の書き込みは「ローカルに保存したが送っていない」と返す。push はこれを「送っていない」(再送してよい) とみなす。
+保存先に何もなければ `ErrNotLoggedIn` にし、ログインの方法を案内する (MUST)。CLI の書き込みのコマンドは失敗にせず、未送信として積んだことを知らせる。TUI は「未ログイン」と表示し、MCP の書き込みは「保存したが送っていない」と返す。push はこれを「送っていない」(再送してよい) とみなす。
 根拠: tokensource.go:19-20,55-91; internal/cli/write.go:83-131; internal/tui/model.go:1040-1043; internal/mcpserver/server.go:722-744; internal/sync/push.go:614-616; TestLoginHelp, TestLoginProblemsAreExplainedAndNewLoginIsUsed
 
 #### Scenario: ログインせずに CLI でコメントする

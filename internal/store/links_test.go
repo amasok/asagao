@@ -163,11 +163,11 @@ func TestIrreplaceableManualLinks(t *testing.T) {
 	}
 	exec("CREATE TABLE desk_zzz (x)")
 	exec("INSERT INTO desk_zzz VALUES(1)")
-	if got, _ := st.irreplaceable(ctx); got != "手元だけのデータと手で結んだ・外した PR の結び付け" {
+	if got, _ := st.irreplaceable(ctx); got != "ローカルだけのデータと手で結んだ・外した PR の結び付け" {
 		t.Errorf("got %q", got)
 	}
 	exec("DROP TABLE item_links") // an older version
-	if got, err := st.irreplaceable(ctx); err != nil || got != "手元だけのデータ" {
+	if got, err := st.irreplaceable(ctx); err != nil || got != "ローカルだけのデータ" {
 		t.Errorf("without item_links: %q, %v", got, err)
 	}
 }

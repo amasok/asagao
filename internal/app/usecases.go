@@ -66,6 +66,8 @@ type Ports struct {
 	// GitHubProjects reads the items of GitHub's Projects (Issue #105; nil: none).
 	GitHubProjects GitHubProjectStore
 	GitHubWrites   GitHubWriteStore
+	// AgentChats keeps the conversations with the agent of [agent] (Issue #262).
+	AgentChats AgentChatStore
 }
 
 // ProjectOpenStore records that a project was opened: from then on, a sync fetches its
@@ -82,6 +84,10 @@ type ViewStateStore interface {
 	SetCollapsedGroups(ctx context.Context, scope, raw string) error
 	GroupBy(ctx context.Context, projectGID string) (string, error)
 	SetGroupBy(ctx context.Context, projectGID, raw string) error
+	// CardFields is the fields a project's board cards show ("" = not chosen; #259).
+	CardFields(ctx context.Context, projectGID string) (string, error)
+	SetCardFields(ctx context.Context, projectGID, raw string) error
+	ClearCardFields(ctx context.Context, projectGID string) error
 	LayoutState(ctx context.Context) (string, error)
 	SetLayoutState(ctx context.Context, raw string) error
 }

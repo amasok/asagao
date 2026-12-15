@@ -94,7 +94,7 @@ func TestSendPlacedTaskWithFields(t *testing.T) {
 	if r := e.record(g); r.SentTo == "" || !strings.HasPrefix(r.SentTo, "9") {
 		t.Errorf("the placed task is not a mark of the Asana one: %+v", r)
 	}
-	if n := e.memoNotes("寸法を測る"); !strings.Contains(n, "手元の値 (Asana には送っていません):") || !strings.Contains(n, "優先度: 低 (サブタスクの値)") {
+	if n := e.memoNotes("寸法を測る"); !strings.Contains(n, "ローカルの値 (Asana には送っていません):") || !strings.Contains(n, "優先度: 低 (サブタスクの値)") {
 		t.Errorf("the subtask's memo: %q", n)
 	}
 }
@@ -121,7 +121,7 @@ func TestSendAnchoredSubtaskWithFields(t *testing.T) {
 	if cf, _ := s["custom_fields"].(map[string]any); cf["cf1"] != "o1" {
 		t.Errorf("custom_fields %+v", s["custom_fields"])
 	}
-	if n := e.memoNotes("再現する"); n != "" && strings.Contains(n, "手元の値") {
+	if n := e.memoNotes("再現する"); n != "" && strings.Contains(n, "ローカルの値") {
 		t.Errorf("a sent value kept in the memo: %q", n)
 	}
 }
@@ -173,7 +173,7 @@ func TestSendPlacedRefusedForValue(t *testing.T) {
 	for _, d := range ds {
 		said += d.Summary
 	}
-	if !strings.Contains(said, "Asana が手元の値 (優先度) を受け付けませんでした") {
+	if !strings.Contains(said, "Asana がローカルの値 (優先度) を受け付けませんでした") {
 		t.Errorf("the discard says %q", said)
 	}
 }
@@ -194,7 +194,7 @@ func TestSendPlacedRefusedNotForValue(t *testing.T) {
 	ds, err := e.st.PendingDiscards(e.ctx)
 	e.must(err)
 	for _, d := range ds {
-		if strings.Contains(d.Summary, "手元の値") {
+		if strings.Contains(d.Summary, "ローカルの値") {
 			t.Errorf("a 403 blamed the values: %q", d.Summary)
 		}
 	}
@@ -246,7 +246,7 @@ func TestSendPlacedSettleKeepsFields(t *testing.T) {
 		t.Fatalf("not found: %+v", r)
 	}
 	n := e.memoNotes("棚")
-	for _, want := range []string{"優先度: 高 (使えない選択肢)", "メモ欄: 壁際 (送ったあとに手元で変えた値)"} {
+	for _, want := range []string{"優先度: 高 (使えない選択肢)", "メモ欄: 壁際 (送ったあとにローカルで変えた値)"} {
 		if !strings.Contains(n, want) {
 			t.Errorf("the memo lacks %q: %q", want, n)
 		}

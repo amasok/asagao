@@ -76,7 +76,11 @@ func TestHookRulesMatchTheOldTable(t *testing.T) {
 			}
 		}
 	})
-	got := slices.DeleteFunc(LocalOnlyHookTools(), func(name string) bool { return LocalOnlyHookRules[name].Always })
+	got := slices.DeleteFunc(LocalOnlyHookTools(), func(name string) bool {
+		r := LocalOnlyHookRules[name]
+		// Always, or a dry run alone (apply_agent_chat_proposals, Issue #262): no desk argument
+		return r.Always || r.Flag == "" && len(r.Desk) == 0 && r.DryRun
+	})
 	if !slices.Equal(got, tools) {
 		t.Fatalf("the hook lists %v, the old table had %v", got, tools)
 	}
@@ -91,7 +95,7 @@ func TestHookRulesMatchTheOldTable(t *testing.T) {
 				if server == "" {
 					name = "mcp__asana__" + tool
 				}
-				if got, want := AllowLocalOnlyCall(server, name, in), oldAllow(server, name, in); got != want {
+				if got, want := AllowLocalOnlyCall(server, ToolPrefix{}, name, in), oldAllow(server, name, in); got != want {
 					t.Fatalf("%s server %q input %v: allow = %v, the old table said %v", tool, server, in, got, want)
 				}
 			}
@@ -155,17 +159,30 @@ func TestHookRulesOddCalls(t *testing.T) {
 		{"add_comment an Asana task", "", "mcp__asana__add_comment", map[string]any{"gid": "123", "text": "x"}, false},
 		{"add_local_comment of another server", "", "mcp__other__add_local_comment", map[string]any{"gid": "123"}, false},
 		{"update_project by gid arg only", "", "mcp__asana__update_project", map[string]any{"gid": d}, false},
+		// The proposals of a conversation (Issue #262): the dry run alone, never the call that makes them.
+		{"apply_agent_chat_proposals dry run", "", "mcp__asana__apply_agent_chat_proposals",
+			map[string]any{"chat": "chat:0123456789abcdef", "turn": 1, "pick": []any{1}, "dry_run": true}, true},
+		{"apply_agent_chat_proposals", "", "mcp__asana__apply_agent_chat_proposals",
+			map[string]any{"chat": "chat:0123456789abcdef", "turn": 1, "pick": []any{1}}, false},
+		{"apply_agent_chat_proposals dry run false", "", "mcp__asana__apply_agent_chat_proposals",
+			map[string]any{"chat": "chat:0123456789abcdef", "turn": 1, "pick": []any{1}, "dry_run": false}, false},
+		{"apply_agent_chat_proposals dry run \"true\"", "", "mcp__asana__apply_agent_chat_proposals",
+			map[string]any{"chat": "chat:0123456789abcdef", "turn": 1, "pick": []any{1}, "dry_run": "true"}, false},
+		{"apply_agent_chat_proposals dry run with DRY_RUN", "", "mcp__asana__apply_agent_chat_proposals",
+			map[string]any{"chat": "chat:0123456789abcdef", "turn": 1, "pick": []any{1}, "dry_run": true, "DRY_RUN": false}, false},
+		{"apply_agent_chat_proposals with a desk gid", "", "mcp__asana__apply_agent_chat_proposals",
+			map[string]any{"chat": "desk:0123456789abcdef", "gid": d, "turn": 1, "pick": []any{1}}, false},
 		// A GitHub item's fields are written to GitHub: always asked (#106).
 		{"update_task a GitHub item", "", "mcp__asana__update_task", map[string]any{"gid": "gh:PVTI_1", "custom_fields": map[string]any{"Status": "Done"}}, false},
 		{"update_task a GitHub item named desk-like", "", "mcp__asana__update_task", map[string]any{"gid": "gh:desk:1"}, false},
 	} {
-		if got := AllowLocalOnlyCall(tc.server, tc.tool, tc.in); got != tc.want {
+		if got := AllowLocalOnlyCall(tc.server, ToolPrefix{}, tc.tool, tc.in); got != tc.want {
 			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
 		}
 	}
 	// every rule is of a tool the server registers (checked by TestHookAllowsOnlyListedTools)
 	for name, r := range LocalOnlyHookRules {
-		if r.Flag == "" && len(r.Desk) == 0 && !r.Always {
+		if r.Flag == "" && len(r.Desk) == 0 && !r.Always && !r.DryRun {
 			t.Errorf("rule %s allows nothing (no flag, no desk argument): a call could never be allowed", name)
 		}
 	}

@@ -163,6 +163,9 @@ func (m *Model) showGitHubConfirm(c deskChoice, p *app.GitHubSendPreview) {
 		if n := len(p.KeptComments); n > 0 {
 			body = append(body, tDeskGitHubComments.N(l, n, n))
 		}
+		if s := p.PullsNote(l); s != "" {
+			body = append(body, s)
+		}
 	}
 	body = append(body, tDeskGitHubVisible.In(l))
 	if m.deps.Remote == nil || m.deps.Remote.NeverConnects() {

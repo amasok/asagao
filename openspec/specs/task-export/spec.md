@@ -7,7 +7,7 @@
 ## Requirements
 
 ### Requirement: 行に親をたどった列を付ける
-一覧・検索の行 (MCP の `list_tasks`・`search_tasks`・`get_task` の `task`、CLI の `task list`・`task search` の JSON) は、親のある Asana のタスクのとき、`ancestors` に根から直の親までの `{gid, name}` を根が先の順で持つ (MUST)。キャッシュに親がない段で止め、たどれた所までを返し、そのときは行に `ancestors_partial: true` を付ける (根まで届いたときは出さない)。直の親がキャッシュにないとき、親のない行、手元のタスク・GitHub の Item の行には `ancestors` を出さない。深さは 32 段までとし、同じ gid を 2 度通らない。
+一覧・検索の行 (MCP の `list_tasks`・`search_tasks`・`get_task` の `task`、CLI の `task list`・`task search` の JSON) は、親のある Asana のタスクのとき、`ancestors` に根から直の親までの `{gid, name}` を根が先の順で持つ (MUST)。キャッシュに親がない段で止め、たどれた所までを返し、そのときは行に `ancestors_partial: true` を付ける (根まで届いたときは出さない)。直の親がキャッシュにないとき、親のない行、ローカルのタスク・GitHub の Item の行には `ancestors` を出さない。深さは 32 段までとし、同じ gid を 2 度通らない。
 根拠: Issue #168 (design.md 2 章)
 
 #### Scenario: 3 段の木
@@ -159,7 +159,7 @@ CLI の `task list`・`search`・`task show` の `--redact` と、MCP の `list_
 - **THEN** 出力はこれまでと同じ
 
 ### Requirement: 名前の入りやすいほかの欄も伏せる
-`--redact`・`redact` のとき、PR の `branch` と、個人 (user) のプロジェクトの GitHub の Item の `project.owner` (下書きは `permalink_url` も) を空にする (MUST)。組織のプロジェクトの `project.owner` は残す。手元に写したコメント (`copy_to_local`) の頭の書き手の名前は、写すときに本文と別に持った名前で「書いた人」に置き換える。前の版で写したもの、頭の名前を書き換えたものはそのまま。
+`--redact`・`redact` のとき、PR の `branch` と、個人 (user) のプロジェクトの GitHub の Item の `project.owner` (下書きは `permalink_url` も) を空にする (MUST)。組織のプロジェクトの `project.owner` は残す。ローカルに写したコメント (`copy_to_local`) の頭の書き手の名前は、写すときに本文と別に持った名前で「書いた人」に置き換える。前の版で写したもの、頭の名前を書き換えたものはそのまま。
 根拠: Issue #183
 
 #### Scenario: 写したコメントの頭の名前

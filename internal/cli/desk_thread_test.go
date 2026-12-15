@@ -40,7 +40,7 @@ func TestDeskCLIThread(t *testing.T) {
 	}
 
 	text, _ := mustRun(t, "task", "show", "t1", "--offline")
-	for _, want := range []string{"⌂ 手元のサブタスク", "☐ 再現テストを書く", "⌂ 手元の会話", "│ 原因は 期限切れ", "│ CLI  12/03 15:04  desk:fake"} {
+	for _, want := range []string{"⌂ ローカルのサブタスク", "☐ 再現テストを書く", "⌂ ローカルの会話", "│ 原因は 期限切れ", "│ CLI  12/03 15:04  desk:fake"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("task show lacks %q:\n%s", want, text)
 		}

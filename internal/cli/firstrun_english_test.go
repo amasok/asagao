@@ -85,7 +85,7 @@ func TestFirstRunOutputIsEnglish(t *testing.T) {
 // The agent guide is in English; the values asagao prints in Japanese are quoted.
 func TestAgentGuideIsEnglish(t *testing.T) {
 	s := agentGuide
-	for _, q := range []string{`"作業メモ"`, `"⌂ 手元の会話"`, `"札"`} {
+	for _, q := range []string{`"作業メモ"`, `"⌂ ローカルの会話"`, `"札"`} {
 		if !strings.Contains(s, q) {
 			t.Errorf("the guide no longer quotes %s: drop it from the list", q)
 		}

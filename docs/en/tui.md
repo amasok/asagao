@@ -220,7 +220,7 @@ The keys in the "Direct key" column work as they are, without pressing `space`.
 | `Z` | Delete the task (subtasks too) ※ | |
 | `^ (caret)` | Send a local task to Asana / copy or move an Asana task to local ([Confirming send, copy and move](#confirming-send-copy-and-move)). Only one of them is shown, depending on the selected task. When a local project is selected in the sidebar, sends that project (online only) | `~` |
 | `;` | The "⌂ Local" screen of an Asana task (local subtasks and thread; [explained below](#the-local-screen)) | `;` |
-| `.` | Ask an agent (hand the question and the task's content to the command in the `[agent]` setting and see the answer; [explained below](#asking-an-agent)) | |
+| `.` | Ask an agent (hand the question and the task's content to the command in the `[agent]` setting and see the answer; with a project chosen in the sidebar, ask about that project; [explained below](#asking-an-agent)) | |
 | `D` / `A` | Duplicate / attach a file | |
 | `h` | See / record time worked ([Time tracking](features.md#time-tracking); not shown when the plan does not have it) | |
 | `i` / `o` | See images full screen / open in the browser | `i` / `o` |
@@ -241,6 +241,8 @@ The letters of the `space` menu are all taken, so send and copy use the symbol `
 | `v` / `z` | Switch the view (list → board → timeline → calendar) / detail full screen | `v` / `z` |
 | `` ` `` | The project's [named views](#named-views) (switch, save what is shown, overwrite, delete; Asana projects only; `shift+@` on a JIS keyboard) | `` ` `` |
 | `\|` | What to group by (section, a single-select custom field, assignee; up to two levels ([Two levels of grouping](#two-levels-of-grouping)); remembered per project; local projects by section only) | `\|` |
+| `'` | Show the board as cards / one line per task (board only; remembered; `shift+7` on a JIS keyboard) | `'` |
+| `"` | Choose the [fields on the cards](#fields-on-the-cards) (board only; remembered per project; `shift+2` on a JIS keyboard) | `"` |
 | `-` / `_` / `+` | Collapse or open this section / collapse all (with two levels, the second, then the first) / open all (`=` works for `+` too) | The same |
 | `b` / `<` / `>` | Hide the project list / narrow the detail / widen it | The same |
 | `\` | Hide / show the detail pane (the list gets wider; list screens only. `¥` too on a JIS keyboard) | `\` (`¥`) |
@@ -275,6 +277,7 @@ The letters of the `space` menu are all taken, so send and copy use the symbol `
 | `r` / `!` | Sync now / [changes not sent yet and conflicts](#changes-not-sent-yet-and-conflicts) | `r` / `!` |
 | `Z` | (In "⌂ Progress" and "⌂ Not found") remove that task's local subtasks and thread together (with a confirmation; [Progress and place not found](#progress-and-place-not-found)) | |
 | `I` | Reset the local data (when using another account and so on). Local-only tasks are not removed (the confirmation says "The N local-only tasks stay."; those being sent go back to local) | |
+| `,` | The list of the conversations with the agent (kept locally on this computer; [the list of conversations](#the-list-of-conversations)) | |
 | `?` / `q` | Help (all keys) / quit | `?` / `q` |
 
 ## Screen by screen
@@ -296,7 +299,7 @@ My Tasks is shown by due date, and projects by section.
 `↑` in the list marks tasks with changes not sent yet. The other marks are in [Marks and colors](#marks-and-colors).
 
 > [!NOTE]
-> Collapsed sections, the width of the detail pane and whether it is hidden, whether the project list is shown, and the width of the board's columns are remembered.
+> Collapsed sections, the width of the detail pane and whether it is hidden, whether the project list is shown, the width of the board's columns, and whether the board shows cards or one line per task are remembered.
 >
 > While `\` hides the detail pane, `tab` moves only between the project list and the list, and `l` / `→` on a task without subtasks opens the detail full screen (`esc` to go back). Pressing `<` / `>` shows the detail pane again at the same width.
 
@@ -311,11 +314,12 @@ You can filter the list by tag (`T`), custom field (`space F`) and assignee (`sp
 │ > [✓] #urgent                          12 open │
 │   [✓] #waiting                          4 open │
 │   [ ] #design                           7 open │
-│ enter/space toggle   esc cancel                │
+│ enter/space toggle   / narrow   esc cancel     │
 └────────────────────────────────────────────────┘
 ```
 
 - `enter` / `space` toggles an item. The chooser stays open and the list behind it is read again at once. `esc` closes it (what you chose stays).
+- Press `/` and type to keep only the items whose name contains what you type (case is ignored). What you chose and "Clear this filter" stay however you narrow. While you type, the bottom line shows `/words`; `enter` ends the typing, and `j` / `k` move through what is left. `esc` clears the words first, and closes the chooser when there are none. When nothing matches, it says "Nothing matches". The words stay when the list is read again after a toggle. This works the same in **every chooser** (changing the assignee, adding tags, the card fields and so on).
 - "Clear this filter" at the top removes all the conditions of that kind (tags, custom fields or assignees).
 - What you chose is gathered at the top (so it is easy to take off). The title shows how many are chosen ("Filter by tag (2, any)", "Filter by a custom field (3)", "Filter by assignee (2)").
 - The tag chooser has a "Match: any ⇄ all" row; `enter` switches it (the current one is bold). With one tag, the title never says "all".
@@ -438,6 +442,23 @@ In an Asana project, the input starts with `Add to Asana ▸`. Pressing `tab` sw
 
 Pressing `v` once in a project shows a board with sections as columns.
 
+Tasks line up as framed cards. A card holds, in this order: the name (wrapped onto a second line when it does not fit, and cut with `…` beyond that), the assignee and the due date (on the right), the tags, and the fields. Lines with nothing in them are left out, so a card is 3 to 7 lines high. The selected card has a bold border.
+
+```
+╭──────────────────────────╮
+│☐ Send the estimate (for  │
+│  client A, and the extra…│
+│@Taro Yamada         12/18│
+│#urgent #external         │
+│[High] Estimate:3         │
+╰──────────────────────────╯
+```
+
+- Cards that do not fit in a column are not drawn; the column's title shows how many are hidden above and below (`In progress (12) ↑3↓4`). A page for `ctrl+f` and the like is the number of cards shown in the selected column.
+- When a column is too low, lines are left out from the bottom (fields → tags → assignee and due date → the name's second line). When the assignee and the due date do not fit side by side, only the due date is shown.
+- When columns are too narrow (less than 8 characters inside) or the screen is too low (not even the 3 lines of a frame), the board is drawn one line per task. Widening the terminal brings the cards back without pressing anything.
+- Cards are the default. `'` switches back to one line per task (remembered).
+
 | Key | Action |
 |---|---|
 | `h` / `l` | Move between columns |
@@ -445,7 +466,22 @@ Pressing `v` once in a project shows a board with sections as columns.
 | `j` / `k` | Move between cards |
 | `ctrl+f` / `ctrl+b`, `ctrl+d` / `ctrl+u` | A page / half a page forward or back in the column |
 | `H` / `L` | Move the card to the column on the left / right (in the list, `m` chooses the same value) |
-| `{` / `}` | Narrower / wider columns (16 to 60 wide; remembered) |
+| `{` / `}` | Narrower / wider columns (16 to 60 wide; remembered. Until you choose one, the width follows the screen, up to 4 columns) |
+| `'` | Switch between cards (the default) and one line per task (remembered) |
+| `"` | Choose the fields the cards show (see "Fields on the cards" below) |
+
+#### Fields on the cards
+
+Until you choose, the last line of a card (after the name, one line per task) shows the values of the important fields (single- and multi-select fields marked important in Asana) as `[High]`. A GitHub Project shows none.
+
+`"` opens the "Cards" chooser, where you choose the project's fields.
+
+- `enter` / `space` turns a field on or off. The chooser stays open and the board behind it is drawn again at once. `esc` closes it.
+- The chosen fields are shown when they have a value, whatever their type: a single- or multi-select field (on GitHub, single select and iteration) as `[value]`, others as `name:value` (e.g. `[High] Estimate:3`). With none chosen, there is no field line.
+- Until you choose, the fields the cards show now (the important ones) have `[✓]`. The dim text on the right is the type, and "important" for those shown by default.
+- "Back to the important fields" drops the choice (shown only when you have chosen). "Column width back to automatic" is shown only when you chose a width with `{` / `}`.
+- In a GitHub Project, the due date field cannot be chosen (the card shows it as the due date). A local project has no fields to choose.
+- The choice is remembered per project on this computer. The marks on the list's rows do not change.
 
 Local tasks placed in an Asana project line up after the Asana tasks in each section, with `⌂` at the start of the row (on the board, at the start of the card). Moving them to another section with `H` / `L` or `m` keeps them local ("Moved the local task to "Paperwork" (not sent to Asana)"). When a section is removed or can no longer be seen in Asana, only those tasks appear under the heading / in the column "⌂ Section not found (was: name)" at the end. Tasks cannot be moved into that column (they can be moved from it to another column).
 
@@ -582,7 +618,7 @@ Attachments are opened with `enter` (images in the viewer, others in the OS's ap
 
 #### Pull requests
 
-When you use [GitHub PRs](github.md), the part for linked PRs is shown between "Waiting on" and "Comments" (not shown when GitHub is not in use).
+When you use [GitHub PRs](github.md), the part for linked PRs is shown between "Waiting on" and "Comments" (not shown when GitHub is not in use). [Local-only tasks](local.md) have it too (before "Comments", as they have no "Waiting on"). A local-only task being sent to Asana has no "+ Link a PR".
 
 ```
  Pull requests (2)                                GitHub · 3 minutes ago
@@ -776,44 +812,133 @@ Send it as an Asana comment?
 
 ### Asking an agent
 
-Selecting a task and pressing `space .` opens an input for a question on the bottom line. The question and the task's details, comments, subtasks and parent are handed together to the agent in the `[agent]` setting (settings and limits are in [Using asagao from AI agents](agents.md#ask-an-agent-about-a-task-agent)). Without `[agent]`, "No [agent] is set: see docs/agents.md" is shown. Not shown for GitHub Items.
+Selecting a task and pressing `space .` opens an input for a question on the bottom line. With a project (a local one too) chosen in the sidebar, `space .` asks about that project. The question and the content of the scope are handed together to the agent in the `[agent]` setting (settings and limits are in [Using asagao from AI agents](agents.md#ask-an-agent-about-a-task-agent)). Without `[agent]`, "No [agent] is set: see docs/agents.md" is shown. Not shown for GitHub Items and Projects.
+
+`tab` on the input switches the scope handed over (task → tree → project → task).
+
+| Scope | What is handed over |
+|---|---|
+| task | The task's details, comments, subtasks and parent |
+| tree | The task and every subtask under it (at most 500) |
+| project | The task's first project (for a local task, the project it is placed in): its tasks directly in it and the local tasks placed in it (at most 1,000). Skipped for a task with no project |
 
 ```
-Ask the agent: what should be decided in this task?█        Enter: send / Esc: cancel (claude)
+Ask the agent [tree ▸ Choosing a supplier (14 subtasks)]: what is likely to be late?█
+                                    tab: scope / Enter: send / Esc: cancel (claude)
 ```
 
-- The task asked about is the one selected when the input was opened. Even if a sync reorders the list while waiting, the answer's heading and where `d` puts it do not change.
+- The counts are counted from the cache. Above the limit, it says `(up to 500)` and so on.
+- Opened from a project in the sidebar, the scope stays the project (`tab` does not switch it).
+- What is asked about and the scope are fixed when the question is sent, and stay for the conversation. Even if a sync reorders the list, or another task is selected, while waiting, the conversation's heading and where `d` puts an answer do not change.
 - If the details are being fetched, it asks once they are fetched (with the comments in the text). When Asana cannot be reached, it asks with the text saying it is the cache's content.
 
 The waiting screen (keys other than Esc have no effect):
 
 ```
 ┌ Asking the agent ─────────────────────────────┐
-│ Minutes of the meeting with the supplier        │
-│ "What should be decided in this task?"          │
+│ tree: Choosing a supplier                       │
+│ "What is likely to be late?"                    │
 │ ⠋ waiting… 12s (limit 5m)                       │
 │ Esc stop                                        │
 └─────────────────────────────────────────────────┘
 ```
 
-- `Esc` stops the command and goes back to the previous screen. If you close the TUI while waiting, it stops the command and waits up to 5 seconds for it to stop before exiting.
+- `Esc` stops the command and goes back to the previous screen (asking on, to the conversation screen). If you close the TUI while waiting, it stops the command and waits up to 5 seconds for it to stop before exiting.
 - When the command of the previous question has not fully stopped yet, a new question is refused with "The previous question's command is stopping. Ask again in a moment" (only one runs at a time).
 
-The answer screen:
+#### The conversation screen
+
+When the answer comes back, the conversation screen is shown. A turn whose answer came back is kept locally on this computer as a conversation (not sent to Asana; 30 days, at most 200; [Using asagao from AI agents](agents.md)). Older turns are folded, and the current one is shown open.
+
+```
+┌ Conversation with the agent — tree: Choosing a supplier (turn 2) ──────┐
+│ ▸ Turn 1 "What should be decided?" (answer 1.2 KB)                      │
+│ ▾ Turn 2 "What is likely to be late?" claude · 34s                      │
+│                                                                         │
+│   The most likely to be late is "Collect quotes". Company A is off …    │
+│                                                                         │
+│   * An agent's answer: check it before using it                         │
+│   3 proposals — p: pick and make them locally                           │
+└─────────────────────────────────────────────────────────────────────────┘
+ j/k move  ctrl+d/u scroll  [ ] prev/next turn  p proposals  d put on local notes  a ask on  n new chat  l chats  esc close
+```
 
 | Key | Action |
 |---|---|
 | `j` / `k`, `ctrl+f` / `ctrl+b`, `ctrl+d` / `ctrl+u`, `g` | Move |
-| `d` | Put the answer in that task's local thread as your (`tui`) message (a draft; not sent to Asana) |
-| `a` | Ask about the same task again (the previous question and answer are not handed over) |
-| `esc` / `q` | Close (the answer is thrown away) |
+| `[` / `]` | Open the previous / next turn (the turn open is what `p` and `d` act on) |
+| `p` | Pick the proposals of the open turn's answer and make them locally ([Picking proposals](#picking-proposals)). With neither proposals nor a list: "This answer has no proposals" |
+| `d` | Put the open turn's answer in that task's local thread as your (`tui`) message (a draft; not sent to Asana). Not shown for the project scope |
+| `a` | Ask on. The input reads `Ask on (turn 3) [tree ▸ Choosing a supplier]:`, and `tab` does not work. The questions and answers of the turns so far are handed to the agent |
+| `n` | Start a new conversation about the same thing (the input; `tab` works) |
+| `l` | [The list of conversations](#the-list-of-conversations) about this one |
+| `esc` / `q` | Close (the conversation is kept, so it can be opened again from the list) |
 
-- While the waiting screen or the answer screen is open, the bottom line shows the keys that work there (`j/k move`, `d put on local notes`, `a ask again`, `esc close` and so on).
+- While the waiting screen or the conversation screen is open, the bottom line shows the keys that work there.
 - The answer is shown as Markdown like comments, with "* An agent's answer: check it before using it" at the end. Terminal control characters are removed.
-- When it could not ask (timeout, the command failed and so on), the reason (and the end of standard error) is shown instead of the answer. `d` is not shown then.
-- Putting it with `d` shows "Put on the local notes (not sent to Asana)" and closes the answer screen. For an Asana task, it opens [the local screen](#the-local-screen); for a local task, it shows in the detail's thread. Sending to Asana is only the usual action of choosing a message in the local thread and sending it ([with a confirmation](#sending-a-message-in-a-thread-to-asana)).
-- When it cannot be put (the task was deleted and so on), the reason is shown without closing the answer screen (the answer is not lost).
+- A conversation holds at most 30 turns. After the 30th, `a` is not shown, and "A conversation holds at most 30 turns. Press n for a new one" is.
+- A turn that could not be asked (timeout, the command failed, stopped) shows the reason (and the end of standard error) in its place instead of the answer. It is not kept, and `d` is not shown. `a` asks again (that turn is not handed to the next question).
+- When the answer could not be kept, the turn says "This turn could not be kept in the conversation" (the next question does not get it). When the conversation was deleted or filled elsewhere (while waiting, or before `a`), the turn is kept in a new conversation, and it says so.
+- The heading's name of what was asked about is the one in the cache now (else the one kept).
+- Putting it with `d` shows "Put on the local notes (not sent to Asana)" and closes the conversation screen. For an Asana task, it opens [the local screen](#the-local-screen); for a local task, it shows in the detail's thread. Sending to Asana is only the usual action of choosing a message in the local thread and sending it ([with a confirmation](#sending-a-message-in-a-thread-to-asana)).
+- When it cannot be put (the task was deleted and so on), the reason is shown without closing the conversation screen (the answer is not lost).
 - One message in a local thread is up to 65,000 characters. Answers longer than that, and answers cut on the agent's side (64 KiB), are confirmed with "The answer was cut. Put it? (y/n)" before being put.
+
+#### Picking proposals
+
+`p` on the conversation screen picks the proposals in the open turn's answer (the `asagao-proposals` block the agent is asked for; without one, the outermost list items) and makes them as local subtasks and notes (messages of local threads). Nothing is sent to Asana ([Local-only tasks](local.md#making-them-from-the-proposals-of-a-conversation-with-the-agent)). The conversation screen says "3 proposals — p: pick and make them locally".
+
+```
+┌ Pick proposals — from turn 2's answer (3) ──────────────────────────────┐
+│ [ ] 1 subtask  Ask company B for a quote                                 │
+│                → Choosing a supplier                                     │
+│ [x] 2 note     Company A is off until the new year.           made       │
+│                → local notes of Choosing a supplier                      │
+│  ✗  3 subtask  A task of another project…                                │
+│                where it goes is not in the conversation's material       │
+│                                                                          │
+│ ── Proposal 1 ────────────────────────────────────────────────────────── │
+│ By 12/20                                                                 │
+│ … 0 more characters                                                      │
+└──────────────────────────────────────────────────────────────────────────┘
+ j/k move  space choose  A all  e rename  v full  enter make  esc back
+```
+
+| Key | Action |
+|---|---|
+| `j` / `k` | Move. The part below shows the head of the notes or text of the line under the cursor (up to 6 lines, and how many characters are left) |
+| `space` | Pick or unpick. A proposal marked `✗` (where it goes is not in the conversation's material, or it is being made now) cannot be picked |
+| `A` | Pick every proposal that can be picked (unpick them all when they all are) |
+| `e` | Rename the line under the cursor (a note: its first line). The notes and text are edited on the local screens once made |
+| `v` | The line under the cursor in full (Markdown; `j` / `k` move, `esc` goes back) |
+| `enter` | Make those picked. It asks "Make 1 subtask and 1 note locally? Nothing is sent to Asana. (y/n)" first |
+| `esc` / `q` | Back to the conversation screen |
+
+- Nothing is picked when it opens.
+- A proposal made before is marked `made`. Making it again, the question adds "1 was made already: it is made again."
+- `y` makes them, says "Made 2 (desk:…, desk:…)" with the gids made, and goes back to the conversation screen (with "Could not make 1: proposal 3: <reason>" for any that could not be made). What was made shows on the local screens and in the detail at once. It is written as `tui`.
+- Proposals taken from the list are headed "Pick proposals — from the list in turn 2's answer", and they are all subtasks.
+- The proposals of a turn that could not be kept cannot be made.
+
+#### The list of conversations
+
+Opened with `l` on the conversation screen (that one's conversations; `tab` for all) or `space ,` (all; anywhere).
+
+```
+┌ Conversations with the agent (this one: 3 / all: 18) ───────────────────┐
+│ 12-15 10:24  tree      Choosing a supplier       4 turns  What is likel… │
+│ 12-14 18:02  task      Choosing a supplier       1 turn   What should b… │
+│ 12-12 09:40  project   Website redesign          7 turns  What is missi… │
+│                                                                          │
+│ A conversation not used for 30 days goes (kept locally on this computer) │
+└──────────────────────────────────────────────────────────────────────────┘
+ j/k move  enter open  x delete  tab this one/all  esc close
+```
+
+- Newest first. Each line is the time of the last turn, the scope, the name of what was asked about, the number of turns and the head of the last question.
+- `enter` opens it on the conversation screen (with its last turn open). `a` there goes on with it.
+- `x` asks "Delete this conversation (4 turns)? (y/n)" first. Deleted, it cannot be brought back (unlike local tasks, it is not shown in "⌂ Local activity").
+- A conversation 30 days old goes when a turn is next added, not when the list is opened.
 
 ### Progress and place not found
 

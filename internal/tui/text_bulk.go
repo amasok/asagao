@@ -17,9 +17,9 @@ var (
 	tBulkMarked        = i18n.NewN("%d 件に印を付けました", "Marked %d task", "Marked %d tasks")
 	// tBulkNote is a note after the question: "（1 件はすでに完了）"
 	tBulkNote              = i18n.New("（%s）", " (%s)")
-	tBulkDeskSkipped       = i18n.NewN("手元の %d 件は飛ばしました", "%d local task skipped", "%d local tasks skipped")
-	tBulkResultDeskSkipped = i18n.NewN("%s。手元の %d 件は飛ばしました", "%s. Skipped %d local task", "%s. Skipped %d local tasks")
-	tBulkMixed             = i18n.New("（Asana %d 件 (送ります)・手元 %d 件 (送りません)）", " (Asana: %d, sent; local: %d, not sent)")
+	tBulkDeskSkipped       = i18n.NewN("ローカルの %d 件は飛ばしました", "%d local task skipped", "%d local tasks skipped")
+	tBulkResultDeskSkipped = i18n.NewN("%s。ローカルの %d 件は飛ばしました", "%s. Skipped %d local task", "%s. Skipped %d local tasks")
+	tBulkMixed             = i18n.New("（Asana %d 件 (送ります)・ローカル %d 件 (送りません)）", " (Asana: %d, sent; local: %d, not sent)")
 	tBulkConflicted        = i18n.NewN("（%d 件は競合中のため、解決するまで送られません）", " (%d is in conflict: not sent until it is resolved)", " (%d are in conflict: not sent until they are resolved)")
 	tBulkReason            = i18n.NewN("%s (%d 件)", "%s (%d task)", "%s (%d tasks)")
 	tBulkFailed            = i18n.NewN("%s。%d 件は変更できませんでした: %s", "%s. %d task could not be changed: %s", "%s. %d tasks could not be changed: %s")
@@ -28,7 +28,7 @@ var (
 	// of one reason together.
 	tBulkReasonGID  = i18n.New("タスク %s は", "task %s is")
 	tBulkReasonTask = i18n.New("タスクは", "the task is")
-	tBulkDeskSent   = i18n.New("手元のタスク %s は Asana に送られました", "the local task %s was sent to Asana")
+	tBulkDeskSent   = i18n.New("ローカルのタスク %s は Asana に送られました", "the local task %s was sent to Asana")
 )
 
 // The changes: question, result, what the tasks left out have, and all unchanged.

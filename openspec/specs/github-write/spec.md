@@ -2,7 +2,7 @@
 
 ## Purpose
 
-GitHub Projects (v2) の Item のフィールドを変えることと、手元のタスク (`desk:`) を Project の下書きか、設定 `repos` のリポジトリの Issue として送ることの基準 (Issue #106)。outbox を通して送り、送る前に GitHub の今の値で決め、secondary rate limit の内側に収め、送れたか分からない作成は本文の印で照合して二重に作らない。agent (CLI・MCP) からの書き込みの守りと、別のアカウントで黙って送らないことも書く。今の実装は `internal/ghsync` (push・push_send)、`internal/github` (write・send)、`internal/app` (ghfields・desk_github)、`internal/store` (gh_outbox・gh_push・gh_send)。利用者向けは docs/github.md。
+GitHub Projects (v2) の Item のフィールドを変えることと、ローカルのタスク (`desk:`) を Project の下書きか、設定 `repos` のリポジトリの Issue として送ることの基準 (Issue #106)。outbox を通して送り、送る前に GitHub の今の値で決め、secondary rate limit の内側に収め、送れたか分からない作成は本文の印で照合して二重に作らない。agent (CLI・MCP) からの書き込みの守りと、別のアカウントで黙って送らないことも書く。今の実装は `internal/ghsync` (push・push_send)、`internal/github` (write・send)、`internal/app` (ghfields・desk_github)、`internal/store` (gh_outbox・gh_push・gh_send)。利用者向けは docs/github.md。
 
 ## Requirements
 
@@ -104,7 +104,7 @@ Project のひと回りを取り切ったときに見なかった Item を消す
 
 #### Scenario: 送っている途中にひと回りを取り切る
 - **WHEN** 下書きの作成を積んで送る前に、その Project のひと回りを取り切る同期を行う
-- **THEN** 仮の Item はキャッシュに残り、手元と Project に `⇡` が出たまま
+- **THEN** 仮の Item はキャッシュに残り、ローカルと Project に `⇡` が出たまま
 
 #### Scenario: 作った直後のひと回りに新しい Item が出ない
 - **WHEN** 下書きを作った直後に、その Item を含まない一覧でひと回りを取り切る同期を行う
@@ -126,20 +126,20 @@ MCP と CLI の agent からの GitHub への書き込みで、asagao は、書�
 - **WHEN** `asagao hook allow-local-only` に `update_task` の `gid: "gh:PVTI_…"` の入力を渡す
 - **THEN** 何も出力しない (許可しない)
 
-### Requirement: 手元の送る記録を item_links に移す
-移行 31 は、手元のタスク・コメント・プロジェクトの送る記録の列を、置き場所の設計 1 章の判定の順で `item_links` の `sent` の行に移し、列を消す (MUST)。移したあとも、Asana に上げる流れの出力は今と同じで、送れたか分からないタスクや送ったプロジェクトを消して戻しても二重に送れない。
+### Requirement: ローカルの送る記録を item_links に移す
+移行 31 は、ローカルのタスク・コメント・プロジェクトの送る記録の列を、置き場所の設計 1 章の判定の順で `item_links` の `sent` の行に移し、列を消す (MUST)。移したあとも、Asana に上げる流れの出力は今と同じで、送れたか分からないタスクや送ったプロジェクトを消して戻しても二重に送れない。
 根拠: 実装で書く (design.md 1 章、place-providers の design.md 1 章)
 
 #### Scenario: returned と maybe が両方入ったタスク
-- **WHEN** `returned_at` と `maybe_in_asana_since` の両方が入った手元のタスクがある store.db を開く
+- **WHEN** `returned_at` と `maybe_in_asana_since` の両方が入ったローカルのタスクがある store.db を開く
 - **THEN** `item_links` に `maybe` の行ができ、そのタスクは Asana に上げられない (照合を待つ)
 
-### Requirement: 手元のタスクを GitHub に送る
-asagao は、手元のタスクを、書ける Project の下書きか、設定 `repos` のリポジトリの Issue として作って Project に入れ、選んだ Status と期日のフィールドを設定する (MUST)。サブタスクは本文のチェックリストにし、コメントは送らず手元のメモに残す。同じ手元のタスクを 2 回送っても、GitHub に作るのは 1 つで、2 回目は 1 回目の結果を返す。送ったものの本文の末尾に、行ごとに違う印 `<!-- asagao:send:… -->` を付ける。
+### Requirement: ローカルのタスクを GitHub に送る
+asagao は、ローカルのタスクを、書ける Project の下書きか、設定 `repos` のリポジトリの Issue として作って Project に入れ、選んだ Status と期日のフィールドを設定する (MUST)。サブタスクは本文のチェックリストにし、コメントは送らずローカルのメモに残す。同じローカルのタスクを 2 回送っても、GitHub に作るのは 1 つで、2 回目は 1 回目の結果を返す。送ったものの本文の末尾に、行ごとに違う印 `<!-- asagao:send:… -->` を付ける。
 根拠: 実装で書く (design.md 8 章)
 
 #### Scenario: 2 回送る
-- **WHEN** 同じ手元のタスクを `send_to_github` で 2 回 (どちらも確認札を付けて) 送る
+- **WHEN** 同じローカルのタスクを `send_to_github` で 2 回 (どちらも確認札を付けて) 送る
 - **THEN** 偽の GitHub に作る mutation は 1 本だけ届き、2 回目は 1 回目と同じ Item の id を返す
 
 #### Scenario: Issue を作ったあと Project に足すのに失敗する
@@ -147,15 +147,15 @@ asagao は、手元のタスクを、書ける Project の下書きか、設定 
 - **THEN** 偽の GitHub の Issue は 1 つで、2 回目の同期で `addProjectV2ItemById` だけが届き、Item ができる
 
 ### Requirement: 送れたか分からない作成は印で照合する
-作る操作に応答が来なかったとき、GitHub の送信は、送り直す前に、viewer が作った下書き・Issue のうち本文の末尾に行の印があるものを探し、見つかればそれを送ったものとする (MUST)。探し切ったか (下書きは Project の Item を全部、Issue は GitHub の時刻で最初に送った 2 分前より古い Issue まで) は手元の時計を使わずに決め、探し切って見つからず最後に送ってから 1 分たっていれば送り直し、探し切れなければ送り直さずに次の回に続ける。2 つ以上見つかったときはいちばん古いものを採り、`warnings` に出す。利用者に聞かない。再送 (`R`・`resolve_outbox` の `retry`) でも、一度送った作る行は照合してから送る。
+作る操作に応答が来なかったとき、GitHub の送信は、送り直す前に、viewer が作った下書き・Issue のうち本文の末尾に行の印があるものを探し、見つかればそれを送ったものとする (MUST)。探し切ったか (下書きは Project の Item を全部、Issue は GitHub の時刻で最初に送った 2 分前より古い Issue まで) はローカルの時計を使わずに決め、探し切って見つからず最後に送ってから 1 分たっていれば送り直し、探し切れなければ送り直さずに次の回に続ける。2 つ以上見つかったときはいちばん古いものを採り、`warnings` に出す。利用者に聞かない。再送 (`R`・`resolve_outbox` の `retry`) でも、一度送った作る行は照合してから送る。
 根拠: 実装で書く (design.md 8 章)
 
 #### Scenario: 作られていた
 - **WHEN** 偽の GitHub が下書きを作ったあと応答を返さず、そのあと同期する
-- **THEN** 2 回目の同期で照合の読む要求が届き、作る mutation は全部で 1 本、手元のタスクは送ったものになる
+- **THEN** 2 回目の同期で照合の読む要求が届き、作る mutation は全部で 1 本、ローカルのタスクは送ったものになる
 
-#### Scenario: 手元の時計が進んでいる
-- **WHEN** 手元の時計が GitHub より 5 分進んだ状態で、偽の GitHub が Issue を作ったあと応答を返さず、そのあと同期する
+#### Scenario: ローカルの時計が進んでいる
+- **WHEN** ローカルの時計が GitHub より 5 分進んだ状態で、偽の GitHub が Issue を作ったあと応答を返さず、そのあと同期する
 - **THEN** 照合で Issue を見つけ、作る mutation は全部で 1 本
 
 #### Scenario: 作られていなかった
@@ -171,5 +171,5 @@ MCP の `send_to_github` は、`dry_run: true` で送るもの・送らないも
 - **THEN** 「先に dry_run: true で呼び、利用者に見せてから、返った confirm を付けてください」で断り、outbox に何も積まない
 
 #### Scenario: dry_run のあとで中身が変わった
-- **WHEN** `dry_run` のあとで手元のタスクのメモを変え、前の札で `send_to_github` を呼ぶ
+- **WHEN** `dry_run` のあとでローカルのタスクのメモを変え、前の札で `send_to_github` を呼ぶ
 - **THEN** 断り、outbox に何も積まない

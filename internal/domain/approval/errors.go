@@ -71,7 +71,7 @@ func IsFold(err error) bool { return errors.Is(err, ErrFold) }
 
 var (
 	tNotFound   = i18n.New("承認待ちが見つかりません（approval not found）", "approval not found")
-	tIncomplete = i18n.New("この承認待ちの行の一部が手元から消えています。捨ててください",
+	tIncomplete = i18n.New("この承認待ちの行の一部がキャッシュから消えています。捨ててください",
 		"some entries of this approval are no longer in the cache; discard it")
 	tWaitsFor = i18n.New("先に積まれた承認待ち %s が同じ欄を変えます。先にそちらを承認するか捨ててください",
 		"approval %s, queued earlier, changes the same field; approve or discard it first")

@@ -63,7 +63,7 @@ Asana のプロジェクトごとに、名前・表示形式 (`list`・`board`�
 - **THEN** ビューは消えず、ファイルも変わらない
 
 ### Requirement: CLI と MCP のビュー
-CLI の `views list|save|rm` と MCP の `list_views`・`save_view`・`delete_view` は、TUI と同じ `views.toml` を同じ決まりで読み書きする (MUST)。保存のときはプロジェクト・タグ・項目・担当者の名前を gid に直し、知らない名前は近い名前を添えたエラーにし、手元のプロジェクトと GitHub の Project はエラーにする。削除は数字の gid ならキャッシュに無いプロジェクトでも受ける。`save_view`・`delete_view` は書き込みのツールで、読み取り専用のサーバーには出さない。
+CLI の `views list|save|rm` と MCP の `list_views`・`save_view`・`delete_view` は、TUI と同じ `views.toml` を同じ決まりで読み書きする (MUST)。保存のときはプロジェクト・タグ・項目・担当者の名前を gid に直し、知らない名前は近い名前を添えたエラーにし、ローカルのプロジェクトと GitHub の Project はエラーにする。削除は数字の gid ならキャッシュに無いプロジェクトでも受ける。`save_view`・`delete_view` は書き込みのツールで、読み取り専用のサーバーには出さない。
 根拠: internal/cli/views.go; internal/mcpserver/views.go; internal/app/views.go (ResolveView); TestCLIViewsRoundTrip, TestMCPSaveViewLimits, TestReadOnlyServerHasNoSaveView
 
 #### Scenario: 消したプロジェクトのビューを消す

@@ -36,13 +36,13 @@ Use the same words as the MCP server's descriptions.
 
 | English | Japanese | Notes |
 |---|---|---|
-| local-only (task, project) | 手元だけ (のタスク) | Kept on this computer, never sent to Asana. gid `desk:…` |
+| local-only (task, project) | ローカルだけ (のタスク) | Kept on this computer, never sent to Asana. gid `desk:…` |
 | desk | — | Only when explaining `desk:` gids |
 | changes not sent yet / outbox | 未送信の変更 | Writes waiting for the next sync. "outbox" in command names and JSON |
 | conflict | 競合 | Asana changed the same thing while a change was waiting |
 | sync | 同期 | |
-| local store / cache | ローカルストア / キャッシュ | The SQLite file asagao reads from |
-| local thread | 手元の会話 | Messages on an Asana task kept on this computer |
+| local store / cache | キャッシュ | The SQLite file asagao reads from |
+| local thread | ローカルの会話 | Messages on an Asana task kept on this computer |
 | working notes | 作業メモ | The local project "作業メモ" is quoted as it is, with "(work notes)" |
 | confirm token | 確認札 | `confirm` of a dry run |
 | send (to Asana / GitHub) | 上げる・送る | Turning a local-only task into an Asana task or a GitHub draft/issue |

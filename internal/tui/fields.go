@@ -118,8 +118,9 @@ func (m *Model) showFieldPicker(t readmodel.TaskSummary, f readmodel.CustomField
 		kind, title = pickFieldMulti, title+tFieldMultiKeys.In(m.lang)
 	}
 	p := &picker{kind: kind, title: title, task: t, field: f}
+	var old *picker
 	if m.picker != nil && m.picker.kind == kind && m.picker.field.GID == f.GID {
-		p.cursor = m.picker.cursor // refresh in place after a toggle
+		p.cursor, old = m.picker.cursor, m.picker // refresh in place after a toggle
 	}
 	selected := map[string]bool{}
 	switch v := f.Value.(type) {
@@ -152,6 +153,7 @@ func (m *Model) showFieldPicker(t readmodel.TaskSummary, f readmodel.CustomField
 		p.items = append(p.items, none)
 	}
 	p.cursor = min(p.cursor, len(p.items)-1)
+	p.carrySearch(old)
 	m.picker = p
 }
 

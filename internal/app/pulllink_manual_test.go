@@ -52,6 +52,16 @@ type fakeLinkWriter struct {
 	linked map[string]bool   // pull + " " + task
 	writes []readmodel.ManualLink
 	err    error
+	// desk: the desk tasks, each with DeskLinkTarget's answer (nil: it can be linked).
+	desk map[string]error
+}
+
+func (f *fakeLinkWriter) DeskLinkTarget(_ context.Context, g string) error {
+	err, ok := f.desk[g]
+	if !ok {
+		return readmodel.ErrNotFound
+	}
+	return err
 }
 
 func (f *fakeLinkWriter) CachedTasks(_ context.Context, gids []string) (map[string]bool, error) {

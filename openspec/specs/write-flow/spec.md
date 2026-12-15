@@ -123,16 +123,16 @@ CLI と MCP は、プロジェクトを gid・完全な名前・一意な部分�
 - **THEN** エラーで止まり、outbox に何も積まない
 
 ### Requirement: プロジェクトの作成とアーカイブはオンラインだけ
-Asana のプロジェクトの作成・アーカイブ・メンバーの変更は outbox に積まず、その場で Asana に送る (MUST)。手元だけのプロジェクト (`--local-only`・`local_only`・TUI で「手元に作る」) は Asana に送らないので、オフラインでも作れて、アーカイブもできる。
-根拠: cli/project.go:130-230; tui/projects.go:270-280; internal/sync/projects.go; TestProjectCommandsOffline, TestCreateProjectDroppedConnectionPCClockAhead; 手元の部分は実装で書く
+Asana のプロジェクトの作成・アーカイブ・メンバーの変更は outbox に積まず、その場で Asana に送る (MUST)。ローカルだけのプロジェクト (`--local-only`・`local_only`・TUI で「ローカルに作る」) は Asana に送らないので、オフラインでも作れて、アーカイブもできる。
+根拠: cli/project.go:130-230; tui/projects.go:270-280; internal/sync/projects.go; TestProjectCommandsOffline, TestCreateProjectDroppedConnectionPCClockAhead; ローカルの部分は実装で書く
 
 #### Scenario: オフラインでプロジェクトを作る
 - **WHEN** オフラインで `project create` を実行する
 - **THEN** エラーになる (TestProjectCommandsOffline)。outbox に積む経路はコードにない
 
-#### Scenario: オフラインで手元のプロジェクトを作る
+#### Scenario: オフラインでローカルのプロジェクトを作る
 - **WHEN** オフラインで `project create メモ --local-only` を実行する
-- **THEN** 手元のプロジェクトができ、outbox は変わらない
+- **THEN** ローカルのプロジェクトができ、outbox は変わらない
 
 ### Requirement: クイック追加で読めないトークン
 クイック追加で、読めないトークン (一致するユーザーやタグがない・複数に一致する・2 つ目の担当や期日・`due:` のあとが日付でない・同期前の `@me`) が来たら、そこで読むのを止め、そのトークンとそれより前を名前に残す (MUST)。黙って捨てない。何が読めなかったかと理由を、TUI はステータス行、CLI は出力 (`--json` では `quick.unread` と `quick.unread_reason`) に出す。新しいタグは作らない。表示に出すユーザー名・タグ名・トークンは termsafe を通す。
@@ -242,24 +242,24 @@ TUI はテンプレートが 1 つもないとき、またはプランで使え�
 - **WHEN** 選択肢「高」があるフィールドに、`--add-option` で「最高」を設定する
 - **THEN** 「最高」が選択肢として足され、そのタスクの値になる
 
-### Requirement: 書き込みは gid で手元と Asana に分ける
-app の書き込みのユースケースは、対象の gid か作り先が `desk:` なら手元の処理に回し、キャッシュに反映して outbox に積む処理 (`*Local`) には渡さない (MUST)。Asana のタスクを手元のプロジェクトに入れる、手元のタスクを Asana のタスクの親・依存・プロジェクトにする操作はエラーにして、`send_to_asana` か `copy_to_local` を案内する。
+### Requirement: 書き込みは gid でローカルと Asana に分ける
+app の書き込みのユースケースは、対象の gid か作り先が `desk:` ならローカルの処理に回し、キャッシュに反映して outbox に積む処理 (`*Local`) には渡さない (MUST)。Asana のタスクをローカルのプロジェクトに入れる、ローカルのタスクを Asana のタスクの親・依存・プロジェクトにする操作はエラーにして、`send_to_asana` か `copy_to_local` を案内する。
 根拠: 実装で書く
 
-#### Scenario: 手元のタスクを Asana のプロジェクトへ動かす
-- **WHEN** MCP の `move_task` に手元のタスクと Asana のプロジェクトを渡す
-- **THEN** `send_to_asana` を案内するエラーになり、手元も outbox も変わらない
+#### Scenario: ローカルのタスクを Asana のプロジェクトへ動かす
+- **WHEN** MCP の `move_task` にローカルのタスクと Asana のプロジェクトを渡す
+- **THEN** `send_to_asana` を案内するエラーになり、ローカルも outbox も変わらない
 
-### Requirement: 手元の書き込みの知らせ方
-手元への書き込みは、CLI の `--json` と MCP で `sent: false`・`local_only: true` を返し、テキストでは「(手元だけ。Asana には送りません)」と出す (MUST)。手元の書き込みのあとに push はしない。CLI の `--dry-run` は、手元の変更を `local_only: true` 付きの `planned` に出す。
+### Requirement: ローカルの書き込みの知らせ方
+ローカルへの書き込みは、CLI の `--json` と MCP で `sent: false`・`local_only: true` を返し、テキストでは「(ローカルだけ。Asana には送りません)」と出す (MUST)。ローカルの書き込みのあとに push はしない。CLI の `--dry-run` は、ローカルの変更を `local_only: true` 付きの `planned` に出す。
 根拠: 実装で書く
 
-#### Scenario: CLI で手元に作る
+#### Scenario: CLI でローカルに作る
 - **WHEN** `asagao task create 手順 --local-only --json` を実行する
 - **THEN** `{"task_gid": "desk:…", "sent": false, "local_only": true}` を出し、Asana に問い合わせない
 
 ### Requirement: テキストのカスタムフィールドへの追記
-TUI・CLI・MCP は、テキストのカスタムフィールドに、今の値を残して後ろに文字列を足す追記を持つ (MUST)。前が空なら後は足す文字列だけ、前があれば区切りでつなぐ。区切りは半角空白 (`space`、既定) か改行 (`newline`) を選べる (MCP の `append_separator`、CLI の `--separator`、TUI の追記の入力欄の `tab`)。前に足す文字列が、空白か改行で区切られた形ですでにあれば (前と同じ、それと空白か改行で始まる、空白か改行とそれで終わる、空白か改行で囲んだそれを含む) 区切りの選び方によらず何もしない。足す文字列は前後の空白を取り、空・1 KiB (バイト) を超える・正しくない UTF-8・制御文字 (C0・DEL・C1。改行・タブを含む)・双方向の書式文字を含むなら断る。区切りに `space`・`newline` 以外を渡す、追記なしで区切りを渡すと断る。テキスト以外の項目への追記は断る。手元だけのタスクの手元の値にも追記できる。
+TUI・CLI・MCP は、テキストのカスタムフィールドに、今の値を残して後ろに文字列を足す追記を持つ (MUST)。前が空なら後は足す文字列だけ、前があれば区切りでつなぐ。区切りは半角空白 (`space`、既定) か改行 (`newline`) を選べる (MCP の `append_separator`、CLI の `--separator`、TUI の追記の入力欄の `tab`)。前に足す文字列が、空白か改行で区切られた形ですでにあれば (前と同じ、それと空白か改行で始まる、空白か改行とそれで終わる、空白か改行で囲んだそれを含む) 区切りの選び方によらず何もしない。足す文字列は前後の空白を取り、空・1 KiB (バイト) を超える・正しくない UTF-8・制御文字 (C0・DEL・C1。改行・タブを含む)・双方向の書式文字を含むなら断る。区切りに `space`・`newline` 以外を渡す、追記なしで区切りを渡すと断る。テキスト以外の項目への追記は断る。ローカルだけのタスクのローカルの値にも追記できる。
 根拠: 実装で書く (design.md 3 章)
 
 #### Scenario: URL を足す
@@ -311,14 +311,14 @@ CLI の `task field --dry-run` は、今の写しの上の実行に加えて、�
 - **THEN** 前・後・確認札を出し、ストアと outbox は変わらない
 
 ### Requirement: 確認札を付けた変更は前が変わっていれば書かない
-MCP の `update_task` に `confirm`、CLI の `task field` に `--confirm` を付けたとき、asagao は、変更を組み立て直して札が同じときだけ書き、全部の項目について、手元の値が前と同じか、未送信の操作がないかを 1 つのトランザクションの中で確かめ、1 つでも違えば何も書かず (足す選択肢も積まず)「前か後が確かめたときと違います」で断る (MUST)。札の比べ方は長さと中身の両方を一定時間で比べる。渡したのに空の札は断る。札なしの書き込みは今のまま書ける。
+MCP の `update_task` に `confirm`、CLI の `task field` に `--confirm` を付けたとき、asagao は、変更を組み立て直して札が同じときだけ書き、全部の項目について、キャッシュの値が前と同じか、未送信の操作がないかを 1 つのトランザクションの中で確かめ、1 つでも違えば何も書かず (足す選択肢も積まず)「前か後が確かめたときと違います」で断る (MUST)。札の比べ方は長さと中身の両方を一定時間で比べる。渡したのに空の札は断る。札なしの書き込みは今のまま書ける。
 根拠: 実装で書く (design.md 2.3)
 
 #### Scenario: 札を付けて書く
 - **WHEN** `dry_run` の札を付けて、同じ引数で `update_task` を呼ぶ (オンライン)
 - **THEN** 書いて送り、`sent: true` を返す
 
-#### Scenario: 間に手元の値が変わった
+#### Scenario: 間にキャッシュの値が変わった
 - **WHEN** `dry_run` のあと TUI で同じ項目を変え、前の札で `update_task` を呼ぶ
 - **THEN** 断り、TUI で変えた値のまま、outbox に新しい変更を積まない
 
@@ -339,7 +339,7 @@ TUI の詳細で、テキストのカスタムフィールドの行で `+` を�
 - **THEN** 「PR」に追記され、状態の行に前と後が出る
 
 ### Requirement: コメントを書く前に送る中身を確かめる
-MCP の `add_comment`・`update_comment`・`delete_comment` は `dry_run: true` のとき、何も書かず、Asana に要求を出さずに、op (`add`・`edit`・`delete`)・対象のタスクの gid と名前とプロジェクト・送る本文 (Asana の書式に変えたあとの `html_text` と `text`)・`html_text` の中のリンクの一覧 (見える文字と `href`、Asana へのリンクには `asana: true`)・メンションの一覧 (gid と名前)・書き直しと削除なら今の本文・確認札 (`confirm`) を返す (MUST)。scheme が `http`・`https`・`mailto` 以外のリンクには `unsafe_scheme: true` を付ける。手元だけのタスク・コメントにも使え、返事に `local_only: true` を付ける。
+MCP の `add_comment`・`update_comment`・`delete_comment` は `dry_run: true` のとき、何も書かず、Asana に要求を出さずに、op (`add`・`edit`・`delete`)・対象のタスクの gid と名前とプロジェクト・送る本文 (Asana の書式に変えたあとの `html_text` と `text`)・`html_text` の中のリンクの一覧 (見える文字と `href`、Asana へのリンクには `asana: true`)・メンションの一覧 (gid と名前)・書き直しと削除なら今の本文・確認札 (`confirm`) を返す (MUST)。scheme が `http`・`https`・`mailto` 以外のリンクには `unsafe_scheme: true` を付ける。ローカルだけのタスク・コメントにも使え、返事に `local_only: true` を付ける。
 根拠: 実装で書く (design.md 2.1・2.2・2.4)
 
 #### Scenario: 追加の前に見る
@@ -403,7 +403,7 @@ CLI の `comment add`・`comment edit`・`comment delete` の `--dry-run` は、
 - **THEN** 今どおり書く
 
 ### Requirement: 必須の札の対象と限り
-確認札の必須は、CLI では書き手 (`cli`・`cli:agent`) によらず効き、環境変数では有効にしない (MUST)。手元だけのタスク・コメント、GitHub の Item の項目、TUI は対象にしない。設定が読めなければ必須として扱う。札は承認の証ではなく、必須にしても利用者に見せたかは asagao には分からないこと、環境変数 (`XDG_CONFIG_HOME`・`HOME`) で設定を外せること、対象の一覧とそれ以外は対象外であることを、説明と文書に書く。
+確認札の必須は、CLI では書き手 (`cli`・`cli:agent`) によらず効き、環境変数では有効にしない (MUST)。ローカルだけのタスク・コメント、GitHub の Item の項目、TUI は対象にしない。設定が読めなければ必須として扱う。札は承認の証ではなく、必須にしても利用者に見せたかは asagao には分からないこと、環境変数 (`XDG_CONFIG_HOME`・`HOME`) で設定を外せること、対象の一覧とそれ以外は対象外であることを、説明と文書に書く。
 根拠: 実装で書く (design-require-confirm.md 4.2・4.5)
 
 #### Scenario: CLI で人が書く
@@ -414,9 +414,9 @@ CLI の `comment add`・`comment edit`・`comment delete` の `--dry-run` は、
 - **WHEN** 設定 `[write] require_confirm = true` で `asagao comment add <gid> "x" --dry-run` を実行する
 - **THEN** 断らずに中身と札を出し、何も変えない
 
-#### Scenario: 手元だけのタスク
+#### Scenario: ローカルだけのタスク
 - **WHEN** 必須のとき、`add_comment` を `desk:` のタスクに `confirm` なしで呼ぶ
-- **THEN** 今どおり手元に書く
+- **THEN** 今どおりローカルに書く
 
 ### Requirement: 削除のコマンドは rm と delete の両方で動く
 1 件を消す CLI のコマンド (`task rm`・`project rm`・`project brief rm`・`section rm`・`tag rm`・`searches rm`・`comment delete`・`time delete`) は、`rm` と `delete` のどちらの名前でも同じに動く (MUST)。今の名前とその別名は残す。`task detach` は `task rm` とぶつかるので別名を付けない。
@@ -443,7 +443,7 @@ CLI で確認を求めるコマンドは、どれも `--yes` と短い `-y` で�
 - **THEN** `--yes` と同じにタグを消す
 
 ### Requirement: MCP の削除の道具の dry_run
-MCP の `delete_tag`・`delete_section`・`delete_time_entry`・`delete_attachment` は `dry_run` を受ける (MUST)。`dry_run: true` なら何も書かずに、`dry_run: true` と消す対象 (タグは外れるタスクの数、セクション、記録、添付) を返す。本番の呼び出しが書く前に断る場合 (無い、空でないセクション、最後のセクション、プランで使えない、書けない手元のプロジェクト) は、本番と同じ確かめ方で同じエラーを返す。確認札は返さず、`[write] require_confirm` の対象にもしない。`dry_run` の呼び出しは、失敗しても監査の記録に「断られた書き込み」として残さない。
+MCP の `delete_tag`・`delete_section`・`delete_time_entry`・`delete_attachment` は `dry_run` を受ける (MUST)。`dry_run: true` なら何も書かずに、`dry_run: true` と消す対象 (タグは外れるタスクの数、セクション、記録、添付) を返す。本番の呼び出しが書く前に断る場合 (無い、空でないセクション、最後のセクション、プランで使えない、書けないローカルのプロジェクト) は、本番と同じ確かめ方で同じエラーを返す。確認札は返さず、`[write] require_confirm` の対象にもしない。`dry_run` の呼び出しは、失敗しても監査の記録に「断られた書き込み」として残さない。
 根拠: 実装で書く (design.md 5 章)
 
 #### Scenario: タグの dry_run
@@ -455,7 +455,7 @@ MCP の `delete_tag`・`delete_section`・`delete_time_entry`・`delete_attachme
 - **THEN** `dry_run` なしの呼び出しと同じエラーを返す
 
 ### Requirement: エージェントのコメントの末尾に設定の 1 行を付ける
-設定 `[write] agent_comment_footer` が空でないとき、書き手がエージェント (`mcp:<名前>`・`cli:agent`) の Asana のコメントの追加と書き直し (MCP の `add_comment`・`update_comment`、CLI の `comment add`・`comment edit`) は、Markdown を Asana の書式に変えたあとの本文の末尾に、空行 1 つを挟んでその 1 行をただの文字として足す (MUST)。Markdown の最後の空でない行が、字のままか Asana の文字にしてその 1 行と同じなら、その行を除いてから足す (飾りのない 1 行がちょうど 1 つになる)。足す前の本文が空 (Asana の文字にして空白だけ) なら、設定があっても空のコメントとして断る。TUI、書き手が `cli` の CLI、手元だけのコメント、削除には足さない。足す行はリンク・強調・メンションにならない。
+設定 `[write] agent_comment_footer` が空でないとき、書き手がエージェント (`mcp:<名前>`・`cli:agent`) の Asana のコメントの追加と書き直し (MCP の `add_comment`・`update_comment`、CLI の `comment add`・`comment edit`) は、Markdown を Asana の書式に変えたあとの本文の末尾に、空行 1 つを挟んでその 1 行をただの文字として足す (MUST)。Markdown の最後の空でない行が、字のままか Asana の文字にしてその 1 行と同じなら、その行を除いてから足す (飾りのない 1 行がちょうど 1 つになる)。足す前の本文が空 (Asana の文字にして空白だけ) なら、設定があっても空のコメントとして断る。TUI、書き手が `cli` の CLI、ローカルだけのコメント、削除には足さない。足す行はリンク・強調・メンションにならない。
 根拠: 実装で書く (design.md 2・3 章)
 
 #### Scenario: MCP で足す
@@ -483,11 +483,11 @@ MCP の `delete_tag`・`delete_section`・`delete_time_entry`・`delete_attachme
 - **THEN** 本文は今と同じ
 
 ### Requirement: 一緒に上げるコメントの末尾の 1 行
-手元のタスクを Asana に上げるとき一緒に上げるコメント (`send_to_asana` の `include_comments`) も、発言の書き手がエージェントで設定が空でなければ、同じように末尾に 1 行を足す (MUST)。発言がその 1 行だけなら、足さずに上げる。設定が読めず、エージェントの発言を含むときは上げずに断る。
+ローカルのタスクを Asana に上げるとき一緒に上げるコメント (`send_to_asana` の `include_comments`) も、発言の書き手がエージェントで設定が空でなければ、同じように末尾に 1 行を足す (MUST)。発言がその 1 行だけなら、足さずに上げる。設定が読めず、エージェントの発言を含むときは上げずに断る。
 根拠: 実装で書く (design.md 3.3)
 
 #### Scenario: 一緒に上げるエージェントの発言
-- **WHEN** 同じ `🤖 AI` の設定で、エージェントの発言と人の発言を持つ手元のタスクを `send_to_asana` の `include_comments` で上げる
+- **WHEN** 同じ `🤖 AI` の設定で、エージェントの発言と人の発言を持つローカルのタスクを `send_to_asana` の `include_comments` で上げる
 - **THEN** エージェントの発言の末尾には空行と `🤖 AI` が付き、人の発言には付かない
 
 ### Requirement: 送り手の名前の差し込み

@@ -490,7 +490,7 @@ func TestTUIEnglishSectionsTagsDepsAskFit(t *testing.T) {
 		hs.m.deps.Agent = AgentDeps{Asker: askerOf(f), Name: "claude", Timeout: 5 * time.Minute}
 		hs.space()
 		hs.key(".")
-		if hs.m.prompt.askGID == "" {
+		if hs.m.prompt.ask.task == "" {
 			t.Fatalf("no prompt: %q\n%s", hs.m.status, hs.screen())
 		}
 		noJapanese(t, "ask prompt", hs.screen())

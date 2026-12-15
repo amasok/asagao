@@ -19,7 +19,7 @@ func (a *app) prCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "pr",
 		Short: "See GitHub PR reviews, and link PRs to tasks",
-		Long: "Show the reviews and comments of GitHub PRs, and link PRs to Asana tasks by hand or unlink them.\n" +
+		Long: "Show the reviews and comments of GitHub PRs, and link PRs to Asana tasks or local-only tasks (desk:…) by hand or unlink them.\n" +
 			"Give <PR> as https://github.com/<owner>/<name>/pull/<number> or <owner>/<name>#<number>.",
 	}
 	cmd.AddCommand(a.prShowCmd(), a.prLinkCmd(false), a.prLinkCmd(true))
@@ -28,7 +28,8 @@ func (a *app) prCmd() *cobra.Command {
 
 func (a *app) prLinkCmd(unlink bool) *cobra.Command {
 	use, short, done := "link <task-gid> <PR>", "Link a PR to a task", tPRLinked
-	long := "Link a PR to a task. A PR not in the cache is fetched from GitHub first (nothing happens when GitHub cannot be reached).\n" +
+	long := "Link a PR to a task: an Asana task in the cache, or a local-only task (desk:…) not sent to Asana or GitHub.\n" +
+		"A PR not in the cache is fetched from GitHub first (nothing happens when GitHub cannot be reached).\n" +
 		"Only PRs in the cache, PRs of the watched repositories ([github] repos) and PRs you opened can be linked (others can be linked from the detail screen of the TUI).\n" +
 		"Up to 20 PRs can be linked by hand to one task. A link removed in the TUI cannot be made again here."
 	if unlink {

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Asana の変更をローカルのキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つの取り方の選び方、記録 (sync_state) を進める時機、失敗したときにキャッシュを壊さないこと、未送信のローカルの変更を上書きしないこと、消えたタスクの片付け (prune) を書く。コンテキストは「同期」(docs/design/context-map.md)。今の実装は `internal/sync` (sync.go の `Syncer.Run`、events.go、inbox.go) と、`internal/store` の upsert と prune。
+Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つの取り方の選び方、記録 (sync_state) を進める時機、失敗したときにキャッシュを壊さないこと、未送信のローカルの変更を上書きしないこと、消えたタスクの片付け (prune) を書く。コンテキストは「同期」(docs/design/context-map.md)。今の実装は `internal/sync` (sync.go の `Syncer.Run`、events.go、inbox.go) と、`internal/store` の upsert と prune。
 
 ## Requirements
 
@@ -60,7 +60,7 @@ Events が 412 を返したら新しい token を保存し、そのプロジェ�
 
 #### Scenario: 飛ばしていたプロジェクトの token が期限切れになる
 - **WHEN** 取得の失敗で何回かの同期で飛ばしたプロジェクトが、また取れるようになったとき、その Events が 412 (期限切れ) を返す
-- **THEN** 全件の同期を待たずに、次の同期でそのプロジェクトだけを全件で取り直し、新しい token を保存する。手元の未送信の変更は上書きしない
+- **THEN** 全件の同期を待たずに、次の同期でそのプロジェクトだけを全件で取り直し、新しい token を保存する。ローカルの未送信の変更は上書きしない
 - **AND** 前の同期からの `modified_since` では、飛ばしていた間の変更を取りこぼすので使わない
 
 #### Scenario: 1 つのプロジェクトの Events が 5xx
@@ -369,24 +369,24 @@ Asana クライアントは、429 をどのメソッドでも、5xx を POST 以
 - **WHEN** #51 より前に取り込んだタスクを、全件の同期の前に一覧する
 - **THEN** 今までの順 (完了・期日・名前) で並ぶ
 
-### Requirement: 取り込みは手元のデータに触らない
-差分・全件の同期、Events、batch の 404/403、プロジェクトとワークスペースの片付け、セクションとコメントの入れ直しは、手元のデータ (`desk_*` の表) を消さず、書き換えない (MUST)。アカウントが変わって同期が止まったときも、手元はそのまま読み書きできる。
+### Requirement: 取り込みはローカルのデータに触らない
+差分・全件の同期、Events、batch の 404/403、プロジェクトとワークスペースの片付け、セクションとコメントの入れ直しは、ローカルのデータ (`desk_*` の表) を消さず、書き換えない (MUST)。アカウントが変わって同期が止まったときも、ローカルはそのまま読み書きできる。
 根拠: 実装で書く
 
 #### Scenario: 全件の同期
-- **WHEN** 手元のプロジェクトとタスクがある store で、全件の同期をする
-- **THEN** 手元のプロジェクトとタスクは 1 件も減らず、中身も変わらない
+- **WHEN** ローカルのプロジェクトとタスクがある store で、全件の同期をする
+- **THEN** ローカルのプロジェクトとタスクは 1 件も減らず、中身も変わらない
 
 #### Scenario: 別のアカウントでログインし直した
 - **WHEN** 同期が `ErrAccountChanged` で止まる
-- **THEN** 手元のタスクは一覧に出て、作る・変えることができる
+- **THEN** ローカルのタスクは一覧に出て、作る・変えることができる
 
-### Requirement: 手元の gid で Asana に問い合わせない
+### Requirement: ローカルの gid で Asana に問い合わせない
 sync の入口 (`FetchDetails`・`OpenProject`・`WantProject` など) は、`gid.IsServer` でない gid (`local:`・`desk:`) を問い合わせずに飛ばし、キャッシュの状態も書かない (MUST)。Asana のクライアントは、パスに `desk:` を含むリクエストを送らずにエラーにする。
 根拠: 実装で書く
 
-#### Scenario: TUI で手元のプロジェクトを開く
-- **WHEN** オンラインの TUI で手元のプロジェクトとタスクを開く
+#### Scenario: TUI でローカルのプロジェクトを開く
+- **WHEN** オンラインの TUI でローカルのプロジェクトとタスクを開く
 - **THEN** 偽の Asana サーバーへのリクエストのどの URL にも `desk:` が出ず、`sync_state` に `desk:` のキーが増えない
 
 ## 未確認

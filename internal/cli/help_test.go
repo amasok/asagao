@@ -17,8 +17,8 @@ var helpQuotes = []string{
 	"自分",                        // redact's role for the logged-in user
 	"作業メモ",                      // the local project of desk
 	"<name> のコピー",               // the name task / project duplicate gives the copy
-	"手元の動き",                     // the TUI view of the local activity
-	"手元の会話",                     // the local thread in task show
+	"ローカルの動き",                   // the TUI view of the local activity
+	"ローカルの会話",                   // the local thread in task show
 	"— asagao から cli:agent が送信", // the line local send adds to an agent's comment
 	"確認札",                       // the confirmation token task field --dry-run prints
 	"札",                         // the token local send --dry-run prints

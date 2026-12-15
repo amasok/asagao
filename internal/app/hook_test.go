@@ -26,17 +26,17 @@ func TestAllowLocalOnlyCallFollowsTheGivenRules(t *testing.T) {
 		{"none", map[string]any{"gid": "desk:1"}, false}, // a rule with nothing allows nothing
 		{"other", map[string]any{"gid": "desk:1"}, false},
 	} {
-		if got := AllowLocalOnlyCall(rules, "", "mcp__asana__"+tc.tool, tc.in); got != tc.want {
+		if got := AllowLocalOnlyCall(rules, "", "", "mcp__asana__"+tc.tool, tc.in); got != tc.want {
 			t.Errorf("%s %v = %v, want %v", tc.tool, tc.in, got, tc.want)
 		}
 	}
-	if AllowLocalOnlyCall(rules, "work", "mcp__asana__move", map[string]any{"gid": "desk:1"}) {
+	if AllowLocalOnlyCall(rules, "work", "", "mcp__asana__move", map[string]any{"gid": "desk:1"}) {
 		t.Error("another server's tool must not be allowed")
 	}
-	if !AllowLocalOnlyCall(rules, "work", "mcp__work__move", map[string]any{"gid": "desk:1"}) {
+	if !AllowLocalOnlyCall(rules, "work", "", "mcp__work__move", map[string]any{"gid": "desk:1"}) {
 		t.Error("the server's own name")
 	}
-	if AllowLocalOnlyCall(rules, "", "mcp__asana__move", nil) {
+	if AllowLocalOnlyCall(rules, "", "", "mcp__asana__move", nil) {
 		t.Error("no input")
 	}
 }

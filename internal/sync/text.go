@@ -15,7 +15,7 @@ var (
 	// reached Asana, when Asana has several candidates for what it created (an older store
 	// shows the same in Japanese).
 	tAmbiguous          = i18n.New("Asana に届いたか自動で確かめられませんでした（同じ内容のものが複数あります）。Asana で確認して、届いていなければ再送、届いていれば破棄してください", "whether it reached Asana could not be checked automatically (more than one is alike). Check in Asana: send it again if it did not reach it, discard it if it did")
-	tSentNotSaved       = i18n.New("Asana には送信済みですが、ローカルへの反映に失敗しました: %w", "sent to Asana, but recording it locally failed: %w")
+	tSentNotSaved       = i18n.New("Asana には送信済みですが、キャッシュへの反映に失敗しました: %w", "sent to Asana, but recording it locally failed: %w")
 	tNotChecked         = i18n.New("Asana に届いたか確かめられませんでした: %s", "whether it reached Asana could not be checked: %s")
 	tCheckRefused       = i18n.New("Asana に届いたか確かめる先にアクセスできません: %w", "what would show whether it reached Asana cannot be accessed: %w")
 	tWaitingAsana       = i18n.New("Asana への反映を待っています", "waiting for Asana to show it")

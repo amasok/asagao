@@ -120,6 +120,12 @@ var LocalOnlyHookRules = map[string]app.LocalOnlyRule{
 	// A local thread is on this computer only, whatever its arguments (Issue #151).
 	"add_local_comment": {Always: true},
 	"get_local_thread":  {Always: true},
+	// The conversations with the agent of [agent] are on this computer only (Issue #262).
+	"list_agent_chats": {Always: true},
+	"get_agent_chat":   {Always: true},
+	// Making the proposals writes the desk only, but from another agent's answer: only its
+	// dry run is allowed; a call that makes them is asked (design-proposals.md 4 章).
+	"apply_agent_chat_proposals": {DryRun: true},
 	// A view is a line of views.toml, on this computer only (Issue #242). A new view is
 	// allowed; replacing one (overwrite) or deleting one (delete_view, no rule) is asked,
 	// as it changes what the user's tabs show (Issue #255).
@@ -131,9 +137,11 @@ func LocalOnlyHookTools() []string { return slices.Sorted(maps.Keys(LocalOnlyHoo
 
 // AllowLocalOnlyCall reports whether the call of toolName ("mcp__<server>__<tool>") with
 // input works on the desk only, so that the hook may allow it (app.AllowLocalOnlyCall
-// with LocalOnlyHookRules).
-func AllowLocalOnlyCall(server, toolName string, input map[string]any) bool {
-	return app.AllowLocalOnlyCall(LocalOnlyHookRules, server, toolName, input)
+// with LocalOnlyHookRules). prefix is the server's --tool-prefix (Issue #258): toolName is
+// then "mcp__<server>__<prefix><tool>", and a name without it is not allowed. It is a
+// ToolPrefix, so that only a value ParseToolPrefix took gets here.
+func AllowLocalOnlyCall(server string, prefix ToolPrefix, toolName string, input map[string]any) bool {
+	return app.AllowLocalOnlyCall(LocalOnlyHookRules, server, prefix.String(), toolName, input)
 }
 
 // deskTools are the tools that take local-only data themselves (design.md 3 章, ツールごとの
@@ -147,7 +155,14 @@ var deskTools = map[string]bool{
 	"send_to_asana": true, "copy_to_local": true, "delete_local_project": true,
 	"send_to_github":    true, // never in LocalOnlyHookRules: it writes to GitHub whatever its arguments
 	"add_local_comment": true, "get_local_thread": true,
-	"send_comment_to_asana": true, // never in LocalOnlyHookRules: it posts to Asana (Issue #151 段 4)
+	"send_comment_to_asana": true,                         // never in LocalOnlyHookRules: it posts to Asana (Issue #151 段 4)
+	"list_agent_chats":      true, "get_agent_chat": true, // a target may be a desk: one (Issue #262)
+	// A desk task takes pull requests linked by hand (Issue #263); never in
+	// LocalOnlyHookRules: they may fetch from GitHub, and an agent's links are kept apart.
+	"link_pull_request": true, "unlink_pull_request": true,
+	// and its pull requests' reviews are read (段 2); never in LocalOnlyHookRules: it
+	// fetches the details from GitHub.
+	"get_pull_request_reviews": true,
 }
 
 // deskTextArgs are the arguments of the tools that work on Asana only that hold text (a

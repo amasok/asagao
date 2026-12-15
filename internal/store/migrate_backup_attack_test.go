@@ -220,7 +220,7 @@ func TestIrreplaceableShapes(t *testing.T) {
 		st := open(t)
 		exec(t, st, "CREATE TABLE desk_zzz (x)")
 		exec(t, st, "INSERT INTO desk_zzz VALUES(1)")
-		if got, _ := st.irreplaceable(ctx); got != "手元だけのデータ" {
+		if got, _ := st.irreplaceable(ctx); got != "ローカルだけのデータ" {
 			t.Errorf("got %q", got)
 		}
 	})
@@ -271,7 +271,7 @@ func TestOpenSkipEnvOverridesLocalDataStop(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "store.db")
 	oldStore(t, path, func(st *Store) {
-		_, err := st.db.Exec("INSERT INTO desk_tasks(gid, name) VALUES('desk:1', '手元')")
+		_, err := st.db.Exec("INSERT INTO desk_tasks(gid, name) VALUES('desk:1', 'ローカル')")
 		must(t, err)
 	})
 	must(t, os.WriteFile(filepath.Join(dir, "backups"), []byte("x"), 0o600))
@@ -311,7 +311,7 @@ func TestOpenDanglingBackupsLink(t *testing.T) {
 	path := filepath.Join(dir, "store.db")
 	target := filepath.Join(t.TempDir(), "newdir")
 	v := oldStore(t, path, func(st *Store) {
-		_, err := st.db.Exec("INSERT INTO desk_tasks(gid, name) VALUES('desk:1', '手元')")
+		_, err := st.db.Exec("INSERT INTO desk_tasks(gid, name) VALUES('desk:1', 'ローカル')")
 		must(t, err)
 	})
 	must(t, os.Symlink(target, filepath.Join(dir, "backups")))
