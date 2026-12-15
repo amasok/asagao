@@ -182,7 +182,7 @@ func (m *Model) renderChatList(w, h int) string {
 	}
 	var head []string
 	if v.confirm && v.cursor < len(v.items) {
-		head = append(head, m.st.today.Render(tChatListDeleteAsk.F(l, v.items[v.cursor].Turns)), "")
+		head = append(head, m.st.today.Render(tChatListDeleteAsk.N(l, v.items[v.cursor].Turns, v.items[v.cursor].Turns)), "")
 	}
 	if v.err != nil {
 		head = append(head, m.st.errorText.Render(ansi.Truncate(tChatListError.F(l, errText(l, v.err)), inner, "…")))
@@ -223,8 +223,12 @@ func (m *Model) chatListRow(c readmodel.AgentChatSummary) string {
 	if name == "" {
 		name = oneline.String(c.TargetGID)
 	}
-	return fmt.Sprintf("%s  %s  %s  %s  %s", chatListTime(c.UpdatedAt), padRight(word, 8),
-		padRight(ansi.Truncate(name, 24, "…"), 24), padRight(tChatListTurns.F(l, c.Turns), 6),
+	wide := 0 // (the widest scope's word, so that the columns line up)
+	for _, s := range []app.AskScope{app.AskScopeTask, app.AskScopeTree, app.AskScopeProject} {
+		wide = max(wide, ansi.StringWidth(askScopeWord(l, s)))
+	}
+	return fmt.Sprintf("%s  %s  %s  %s  %s", chatListTime(c.UpdatedAt), padRight(ansi.Truncate(word, wide, "…"), wide),
+		padRight(ansi.Truncate(name, 24, "…"), 24), padRight(tChatListTurns.N(l, c.Turns, c.Turns), 8),
 		oneline.String(c.LastQuestion))
 }
 

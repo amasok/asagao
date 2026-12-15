@@ -145,6 +145,89 @@ func TestAskBracketsOpenTurnsAndDPutsTheOpenOne(t *testing.T) {
 	}
 }
 
+func TestAskBracketThenDPutsTheSecondTurn(t *testing.T) {
+	f := newFakeAsker()
+	h, _ := agentHarness(t, askerOf(f))
+	h.askAndAnswer(f, "ソファを買う", agentask.Answer{Text: "FIRST-ANSWER"})
+	f.ans = agentask.Answer{Text: "SECOND-ANSWER"}
+	h.key("a")
+	h.askNext("and then")
+	h.key("[", "]")
+	if h.m.askView.open != 1 {
+		t.Fatalf("] did not open the second turn: %d", h.m.askView.open)
+	}
+	h.key("d")
+	cs := h.threadCommentsOf("t1")
+	if len(cs) != 1 || !strings.Contains(cs[0].TextMD, "SECOND-ANSWER") {
+		t.Fatalf("d did not put the second turn's answer: %+v", cs)
+	}
+}
+
+// A conversation deleted, or filled, elsewhere while it is shown: a starts a new one (the
+// question is not refused again and again), and says so (review M1).
+func TestAskOnAConversationGoneOrFullElsewhereStartsANewOne(t *testing.T) {
+	for _, c := range []string{"gone", "full"} {
+		t.Run(c, func(t *testing.T) {
+			f := newFakeAsker()
+			h, _ := agentHarness(t, askerOf(f))
+			h.askAndAnswer(f, "ソファを買う", agentask.Answer{Text: "FIRST-ANSWER"})
+			old := h.m.askView.chatID
+			chats := h.m.deps.App.AgentChats(h.m.deps.Now)
+			if c == "gone" {
+				if err := chats.Delete(h.m.ctx, old); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				for i := 1; i < readmodel.MaxAgentChatTurns; i++ {
+					if _, err := chats.Add(h.m.ctx, app.AgentChatTurn{ChatID: old, Scope: app.AskScopeTask, Target: "t1",
+						Question: "elsewhere", Answer: "x"}); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			f.ans = agentask.Answer{Text: "SECOND-ANSWER"}
+			h.key("a")
+			h.askNext("and then")
+			if tn := h.m.askView.openTurn(); tn == nil || tn.err != nil || tn.answer != "SECOND-ANSWER" {
+				t.Fatalf("a was refused: %+v\n%s", tn, h.screen())
+			}
+			if h.m.askView.chatID == "" || h.m.askView.chatID == old || !strings.Contains(h.m.status, "新しい会話に保存しました") {
+				t.Fatalf("not a new conversation (%s → %s): %q", old, h.m.askView.chatID, h.m.status)
+			}
+			if strings.Contains(f.lastText(), "FIRST-ANSWER") {
+				t.Errorf("the old conversation was passed to the new one")
+			}
+			ch, err := chats.Get(h.m.ctx, h.m.askView.chatID)
+			if err != nil || len(ch.TurnList) != 1 {
+				t.Fatalf("the new conversation: %+v %v", ch, err)
+			}
+		})
+	}
+}
+
+// Esc while asking on goes back to the conversation's kept turns (review L5).
+func TestAskEscWhileAskingOnGoesBackToTheConversation(t *testing.T) {
+	f := newFakeAsker()
+	h, _ := agentHarness(t, askerOf(f))
+	h.askAndAnswer(f, "ソファを買う", agentask.Answer{Text: "FIRST-ANSWER"})
+	f.release = make(chan struct{}) // (the next question waits)
+	h.key("a")
+	ch := h.submit("and then")
+	f.waitStarted(t)
+	h.key("esc")
+	if !h.m.showing(overlayAsk) || h.m.askView.phase != askAnswered || !strings.Contains(h.screen(), "FIRST-ANSWER") {
+		t.Fatalf("esc did not go back to the conversation:\n%s", h.screen())
+	}
+	f.waitReturned(t)
+	h.deliver(ch) // (the stopped question's result is dropped)
+	if len(h.m.askView.turns) != 1 {
+		t.Fatalf("turns: %+v", h.m.askView.turns)
+	}
+	if cs := h.chats(readmodel.AgentChatFilter{}); len(cs) != 1 || cs[0].Turns != 1 {
+		t.Fatalf("the stopped turn was kept: %+v", cs)
+	}
+}
+
 func TestAskFailedTurnIsNotKept(t *testing.T) {
 	f := newFakeAsker()
 	h, _ := agentHarness(t, askerOf(f))

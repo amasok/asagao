@@ -843,7 +843,7 @@ The waiting screen (keys other than Esc have no effect):
 └─────────────────────────────────────────────────┘
 ```
 
-- `Esc` stops the command and goes back to the previous screen. If you close the TUI while waiting, it stops the command and waits up to 5 seconds for it to stop before exiting.
+- `Esc` stops the command and goes back to the previous screen (asking on, to the conversation screen). If you close the TUI while waiting, it stops the command and waits up to 5 seconds for it to stop before exiting.
 - When the command of the previous question has not fully stopped yet, a new question is refused with "The previous question's command is stopping. Ask again in a moment" (only one runs at a time).
 
 #### The conversation screen
@@ -876,7 +876,7 @@ When the answer comes back, the conversation screen is shown. A turn whose answe
 - The answer is shown as Markdown like comments, with "* An agent's answer: check it before using it" at the end. Terminal control characters are removed.
 - A conversation holds at most 30 turns. After the 30th, `a` is not shown, and "A conversation holds at most 30 turns. Press n for a new one" is.
 - A turn that could not be asked (timeout, the command failed, stopped) shows the reason (and the end of standard error) in its place instead of the answer. It is not kept, and `d` is not shown. `a` asks again (that turn is not handed to the next question).
-- When the answer could not be kept, the turn says "This turn could not be kept in the conversation" (the next question does not get it). When the conversation was deleted or filled while waiting, the turn is kept in a new conversation, and it says so.
+- When the answer could not be kept, the turn says "This turn could not be kept in the conversation" (the next question does not get it). When the conversation was deleted or filled elsewhere (while waiting, or before `a`), the turn is kept in a new conversation, and it says so.
 - The heading's name of what was asked about is the one in the cache now (else the one kept).
 - Putting it with `d` shows "Put on the local notes (not sent to Asana)" and closes the conversation screen. For an Asana task, it opens [the local screen](#the-local-screen); for a local task, it shows in the detail's thread. Sending to Asana is only the usual action of choosing a message in the local thread and sending it ([with a confirmation](#sending-a-message-in-a-thread-to-asana)).
 - When it cannot be put (the task was deleted and so on), the reason is shown without closing the conversation screen (the answer is not lost).
@@ -889,7 +889,7 @@ Opened with `l` on the conversation screen (that one's conversations; `tab` for 
 ```
 ┌ Conversations with the agent (this one: 3 / all: 18) ───────────────────┐
 │ 12-15 10:24  tree      Choosing a supplier       4 turns  What is likel… │
-│ 12-14 18:02  task      Choosing a supplier       1 turns  What should b… │
+│ 12-14 18:02  task      Choosing a supplier       1 turn   What should b… │
 │ 12-12 09:40  project   Website redesign          7 turns  What is missi… │
 │                                                                          │
 │ A conversation not used for 30 days goes (kept locally on this computer) │

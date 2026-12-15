@@ -123,6 +123,31 @@ func (c *AgentChats) ToContinue(ctx context.Context, id string, scope AskScope, 
 	return ch, nil
 }
 
+// ToContinueOrNew is ToContinue for a screen that shows conversation id (the TUI): when the
+// conversation is gone (deleted elsewhere, or cleared away) or full meanwhile, it is not
+// refused but the question starts a new one: the conversation returned is empty (its ID
+// ""), and moved says why (readmodel.AgentChatGone, readmodel.AgentChatFull). One of
+// another scope or target is still refused.
+func (c *AgentChats) ToContinueOrNew(ctx context.Context, id string, scope AskScope, target string) (readmodel.AgentChat, string, error) {
+	pid, err := ParseAgentChatID(id)
+	if err != nil {
+		return readmodel.AgentChat{}, "", err
+	}
+	if _, err := c.Store.AgentChat(ctx, pid); errors.Is(err, readmodel.ErrNotFound) {
+		return readmodel.AgentChat{}, readmodel.AgentChatGone, nil
+	} else if err != nil {
+		return readmodel.AgentChat{}, "", err
+	}
+	ch, err := c.Of(ctx, pid, scope, target)
+	if err != nil {
+		return readmodel.AgentChat{}, "", err
+	}
+	if len(ch.TurnList) >= readmodel.MaxAgentChatTurns {
+		return readmodel.AgentChat{}, readmodel.AgentChatFull, nil
+	}
+	return ch, "", nil
+}
+
 // AgentChatTurn is a turn whose answer came back, to add.
 type AgentChatTurn struct {
 	// ChatID is the conversation it was asked in ("" starts one).

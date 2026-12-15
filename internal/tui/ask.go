@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -471,12 +472,18 @@ func (m *Model) runAsk(fetch string, stale bool) tea.Cmd {
 		}
 		in := app.AskInput{Task: t.task, Project: t.project, Scope: t.scope, Question: question, Stale: stale,
 			For: app.AskForCommand, Markdown: md}
+		moved := ""
 		if t.chat != "" {
+			// A conversation deleted or filled elsewhere since it was shown: the question
+			// starts a new one (as Add does when that happens while the agent answers).
 			target, err := q.AskTarget(ctx, in)
 			if err == nil {
 				var ch readmodel.AgentChat
-				if ch, err = chats.ToContinue(ctx, t.chat, t.scope, target); err == nil {
+				if ch, moved, err = chats.ToContinueOrNew(ctx, t.chat, t.scope, target); err == nil {
 					in.History = app.History(ch)
+					if moved != "" {
+						t.chat = ""
+					}
 				}
 			}
 			if err != nil {
@@ -499,7 +506,7 @@ func (m *Model) runAsk(fetch string, stale bool) tea.Cmd {
 			Target: res.Target, TargetName: res.TargetName, Agent: agent, Question: question,
 			Answer: ans.Text, Truncated: ans.Truncated, Took: ans.Took})
 		if err == nil {
-			done.moved = added.Moved
+			done.moved = cmp.Or(added.Moved, moved)
 			done.chat, err = chats.Get(context.WithoutCancel(ctx), added.ChatID)
 		}
 		done.keepErr = err
@@ -658,7 +665,12 @@ func (m *Model) handleAskKey(key string) (tea.Model, tea.Cmd) {
 	v := &m.askView
 	if v.phase == askWaiting {
 		if key == "esc" {
-			m.closeAsk()
+			if len(v.turns) > 0 { // going on: back to the turns kept (what comes back is dropped)
+				m.stopAsk()
+				v.phase, v.waitFetch, v.open, v.jump = askAnswered, false, len(v.turns)-1, true
+			} else {
+				m.closeAsk()
+			}
 			m.status = tAskStopped.In(m.lang)
 		}
 		return m, nil // (nothing else works while waiting)
