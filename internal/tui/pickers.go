@@ -165,7 +165,7 @@ func (m *Model) showTagEditor(msg taskTagsMsg) {
 		}
 		p.items = append(p.items, pickerItem{label: mark + " #" + tag.Name, value: tag.GID, checked: msg.has[tag.GID]})
 	}
-	p.items = append(p.items, pickerItem{label: tTagNew.In(m.lang), value: "+"})
+	p.items = append(p.items, pickerItem{label: tTagNew.In(m.lang), value: "+", keep: true}) // (to make the tag looked for)
 	p.cursor = min(p.cursor, len(p.items)-1)
 	if m.picker != nil && m.picker.kind == pickTags {
 		p.carrySearch(m.picker)

@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 // Issue #261: / and typing narrow the items of every chooser.
@@ -143,5 +145,17 @@ func TestPickerSearchKeptOnReload(t *testing.T) {
 	}
 	if (pickerItem{label: "[ ] Bob"}).matches("[") {
 		t.Fatal("the check box is not matched")
+	}
+}
+
+func TestPickerSearchNewTagStays(t *testing.T) {
+	h := newHarnessWithExtras(t, 160, 30)
+	h.m.showTagEditor(taskTagsMsg{task: readmodel.TaskSummary{GID: "t1", Name: "x"},
+		all: []readmodel.TagCount{{GID: "g1", Name: "a"}}, has: map[string]bool{}})
+	p := h.m.picker
+	p.setQuery("zzz")
+	last := len(p.items) - 1
+	if p.items[last].value != "+" || !p.shown(last) || p.cursor != last {
+		t.Fatalf("新しいタグ stays under any words: %+v", p)
 	}
 }
