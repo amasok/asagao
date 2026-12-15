@@ -25,7 +25,10 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 	// record of the writes can be written is told at the first write (design.md 5).
 	s.Audit.SetEntry(desk.ByMCP)
 	s.auditStartErr = s.Audit.Check()
-	s.registered = nil
+	s.registered, s.registeredPrompts, s.outTypes = nil, nil, nil
+	s.publicToolsMu.Lock()
+	s.publicTools = nil // made again from the tools registered now (Issue #258)
+	s.publicToolsMu.Unlock()
 	required := !s.ReadOnly && s.requiredAtStart() // Issue #189: said once, when it starts
 	text, fieldsNote, commentNote := instructions, "", ""
 	if required {
@@ -40,9 +43,17 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 	if s.approvalNoted {
 		text += approvalInstructions
 	}
+	// Issue #258: the text names the tools by their public names (design.md 3.2), all of
+	// it (--allow-write's and the approvals' parts too)
+	text = s.ToolPrefix.Text(text)
 	srv := mcp.NewServer(&mcp.Implementation{Name: "asagao", Title: "Asana (asagao)", Version: s.Version},
 		&mcp.ServerOptions{Instructions: text})
-	srv.AddReceivingMiddleware(s.receive)
+	if s.ToolPrefix.String() != "" {
+		// the outermost (the SDK runs the first one first): the rest sees the internal names
+		srv.AddReceivingMiddleware(s.publicNames, s.receive)
+	} else {
+		srv.AddReceivingMiddleware(s.receive)
+	}
 
 	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true}
 	// With --out-dir, list_tasks and get_task write files (out, #163): not read-only.

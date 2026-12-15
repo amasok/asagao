@@ -41,7 +41,7 @@ func (a *app) hookCmd() *cobra.Command {
 			return nil
 		},
 	}
-	var server string
+	var server, toolPrefix string
 	allow := &cobra.Command{
 		Use:   "allow-local-only",
 		Short: "Allow MCP calls that work on local-only (desk:) data without asking (a Claude Code PreToolUse hook)",
@@ -58,17 +58,29 @@ update_task, add_comment, update_comment and delete_comment are also allowed wit
 boolean) and no confirm, wherever they work: a dry run writes nothing, so the user is asked once, at the
 call with the confirm token. Input with a key given twice is never allowed.
 
---server is the name given with claude mcp add (tool names are mcp__<name>__<tool>).`,
+--server is the name given with claude mcp add (tool names are mcp__<name>__<tool>).
+
+--tool-prefix is the value given to asagao mcp --tool-prefix (tool names are then mcp__<name>__<prefix><tool>):
+the hook looks up the tool by what follows the prefix, and never allows a name without it. Without it, the
+hook allows nothing of a server started with --tool-prefix (the user is asked as usual). A wrong value prints
+nothing to stdout, one line to stderr, and exits with 1 (Claude Code then asks as usual).`,
 		Example: `  # in hooks.PreToolUse of settings.json, with matcher "mcp__asana__.*":
-  asagao hook allow-local-only --server asana`,
+  asagao hook allow-local-only --server asana
+  # for a server started with asagao mcp --tool-prefix asagao_:
+  asagao hook allow-local-only --server asana --tool-prefix asagao_`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			// checked as asagao mcp checks it (design.md 4.2), before the input is read
+			prefix, err := mcpserver.ParseToolPrefix(toolPrefix)
+			if err != nil {
+				return err
+			}
 			b, err := io.ReadAll(io.LimitReader(cmd.InOrStdin(), maxHookInput))
 			if err != nil {
 				return nil // nothing said: Claude Code asks as usual
 			}
 			var in hookInput
-			if usecase.DuplicateKeys(b) || json.Unmarshal(b, &in) != nil || !mcpserver.AllowLocalOnlyCall(server, in.ToolName, in.ToolInput) {
+			if usecase.DuplicateKeys(b) || json.Unmarshal(b, &in) != nil || !mcpserver.AllowLocalOnlyCall(server, prefix, in.ToolName, in.ToolInput) {
 				return nil
 			}
 			var out hookAllow
@@ -79,6 +91,7 @@ call with the confirm token. Input with a key given twice is never allowed.
 		},
 	}
 	allow.Flags().StringVar(&server, "server", usecase.DefaultHookServer, "Name of the MCP server (the name given with claude mcp add)")
+	allow.Flags().StringVar(&toolPrefix, "tool-prefix", "", "The value given to asagao mcp --tool-prefix (tool names are mcp__<server>__<prefix><tool>)")
 	cmd.AddCommand(allow)
 	return cmd
 }

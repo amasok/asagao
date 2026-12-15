@@ -38,6 +38,7 @@ func inputSchemaWith[In any](descs map[string]string) *jsonschema.Schema {
 func addTool[In, Out any](s *Server, srv *mcp.Server, t *mcp.Tool, h mcp.ToolHandlerFor[In, Out]) {
 	name := t.Name
 	s.registered = append(s.registered, name)
+	s.outTypes = append(s.outTypes, reflect.TypeFor[Out]())
 	if _, remote := remoteWriteTools[name]; remote && s.approvalNoted {
 		t.Description += approvalToolNote // Issue #246
 	}
@@ -60,6 +61,9 @@ func addTool[In, Out any](s *Server, srv *mcp.Server, t *mcp.Tool, h mcp.ToolHan
 		err = localize(s.Lang, err)
 		cleanNote(&out)
 		if note != "" {
+			// a TextContent of its own on success: the tools/call middleware leaves it as
+			// it is, so it names the tools by their public names here (Issue #258)
+			note = s.ToolPrefix.Text(note)
 			res, out, err = withAuditNote(res, out, err, note)
 		}
 		return res, out, err

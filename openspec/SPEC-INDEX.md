@@ -6,7 +6,7 @@
 
 | 領域 | 概要 | 要件数 |
 |---|---|---|
-| [agent-support](specs/agent-support/spec.md) | Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.js… | 23 |
+| [agent-support](specs/agent-support/spec.md) | Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.js… | 27 |
 | [ask-agent](specs/ask-agent/spec.md) | TUI・CLI・MCP から、タスクの詳細・コメント・サブタスク・親と質問を 1 つの文章にまとめて、設定 `[agent]` のエージェント (コマンドか共有… | 9 |
 | [audit-log](specs/audit-log/spec.md) | Records the writes that the TUI, the CLI and the MCP server make to Asana and Gi… | 8 |
 | [auth-token](specs/auth-token/spec.md) | Asana にログインし、トークンを保存して使う振る舞いの基準。OAuth (PKCE) と Personal Access Token (PAT)、トークンの… | 13 |
@@ -36,7 +36,7 @@
 
 ## agent-support — agent-support Specification
 
-Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.json` の探し方と使い方、書き込み系 CLI の `--dry-run` (ストアの写しの上で試す)、MCP の `get_context` と定型プロンプト、`agent-guide` を書く。今の実装は `internal/repoctx`、`internal/app/workcontext.go`、`internal/cli` (dryrun.go、agentguide.go)、`internal/mcpserver/agent.go`。
+Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.json` の探し方と使い方、書き込み系 CLI の `--dry-run` (ストアの写しの上で試す)、MCP の `get_context` と定型プロンプト、`agent-guide`、MCP の道具名に付ける接頭辞 (`--tool-prefix`、Issue #258) とフックでのその扱いを書く。道具ごとの読み書きの中身や書き込みの許可 (`--allow-write`・承認) はここでは扱わない。今の実装は `internal/repoctx`、`internal/app/workcontext.go`、`internal/cli` (dryrun.go、agentguide.go)、`internal/mcpserver/agent.go`・`toolnames.go`。
 
 - .asana.json を探す
 - .asana.json の検査
@@ -61,6 +61,10 @@ Claude Code などの AI エージェントに asagao を使わせるための�
 - 許可の指定の誤りで起動しない
 - 許されている書き込みをエージェントに知らせる
 - --json のときのエラーを JSON で出す
+- MCP の道具名に接頭辞を付ける
+- 接頭辞の形を起動のときに確かめる
+- 案内の文の道具名を見える名前に合わせる
+- 手元への書き込みを許すフックと接頭辞
 
 詳細: [specs/agent-support/spec.md](specs/agent-support/spec.md)
 

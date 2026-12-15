@@ -650,7 +650,7 @@ func TestInstructionsTellLocalOnly(t *testing.T) {
 	cs := connectAsEn(t, deskServer(t, seed(t)), "test")
 	ins := cs.InitializeResult().Instructions
 	for _, want := range []string{`"desk:"`, `"local:…"`, "WILL reach Asana", "local_only: true", "send_to_asana",
-		"dry_run", "where: \"local\"", "Writes to Asana tasks", "copy_to_local", "do not retry or sync"} {
+		"dry_run", "where: \"local\"", "Writes to Asana tasks", "copy_to_local", "do not retry or call `sync`"} {
 		if !strings.Contains(ins, want) {
 			t.Errorf("instructions lack %q", want)
 		}
@@ -720,7 +720,7 @@ func TestHookAllowsOnlyListedTools(t *testing.T) {
 			continue
 		}
 		in := map[string]any{"gid": desk, "project": desk, "parent": desk, "section": desk, "task_gid": desk, "local_only": true}
-		if AllowLocalOnlyCall("asana", "mcp__asana__"+tool.Name, in) {
+		if AllowLocalOnlyCall("asana", ToolPrefix{}, "mcp__asana__"+tool.Name, in) {
 			t.Errorf("the hook allows %s, which it does not list", tool.Name)
 		}
 	}

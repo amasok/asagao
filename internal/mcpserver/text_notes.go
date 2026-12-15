@@ -35,7 +35,7 @@ var (
 		"下見: 何も書いていません。利用者にそれぞれのフィールドの前と後を見せて、答えを待ってください。よければ、同じ引数とこの confirm で update_task をもう一度呼んでください (前と後がこのままのあいだだけ通ります)",
 		"dry run: nothing was written. Show the user each field's before and after and wait for their answer; if they agree, call update_task again with the same arguments and this confirm (it goes through only while before and after are still these)")
 	tNoteFieldNoChange      = i18n.New("下見: 何も書いていません。変わるフィールドがないので confirm はありません: 書くものはありません", "dry run: nothing was written. No field would change, so there is no confirm: there is nothing to write")
-	tNoteFieldUnsent        = i18n.New("下見: 何も書いていません。unsent の印のフィールドには、まだ Asana に送っていない変更があるので confirm はありません: sync を呼んでから、dry_run をやり直してください", "dry run: nothing was written. A field marked unsent has a change not sent to Asana yet, so there is no confirm: call sync, then dry_run again")
+	tNoteFieldUnsent        = i18n.New("下見: 何も書いていません。unsent の印のフィールドには、まだ Asana に送っていない変更があるので confirm はありません: `sync` を呼んでから、dry_run をやり直してください", "dry run: nothing was written. A field marked unsent has a change not sent to Asana yet, so there is no confirm: call `sync`, then dry_run again")
 	tNoteCommentWriteDryRun = i18n.New(
 		"下見: 何も書いていません。利用者にタスク・文・それぞれのリンクの href を見せて、答えを待ってください。よければ、同じ引数とこの confirm で %s をもう一度呼んでください",
 		"dry run: nothing was written. Show the user the task, the text and each link's href, and wait for their answer; if they agree, call %s again with the same arguments and this confirm")

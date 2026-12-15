@@ -343,7 +343,7 @@ func TestAgentChatDeskAttack(t *testing.T) {
 	// the hook may allow both without asking, whatever the arguments
 	for _, tool := range []string{"list_agent_chats", "get_agent_chat"} {
 		for _, in := range []map[string]any{{}, {"chat": id}, {"target": "1234", "scope": "task"}} {
-			if !AllowLocalOnlyCall("asana", "mcp__asana__"+tool, in) {
+			if !AllowLocalOnlyCall("asana", ToolPrefix{}, "mcp__asana__"+tool, in) {
 				t.Errorf("the hook asks about %s %v", tool, in)
 			}
 		}

@@ -145,6 +145,11 @@ var (
 	tErrFieldNotAllowed = i18n.New(
 		"%s: この MCP サーバーでは欄 %s (%s) に書けません (--allow-write で許されているのは %s)。何も書いていません。",
 		"%s: the custom field %s (%s) is not allowed on this server (--allow-write allows %s). Nothing was written.")
+	// --tool-prefix (Issue #258, design.md 1)
+	tErrToolPrefixForm = i18n.New("--tool-prefix %q: 使えるのは a-z・0-9・_ だけで、16 文字までです",
+		"--tool-prefix %q: use only a-z, 0-9 and _, at most 16 characters")
+	tErrToolPrefixCollides = i18n.New("--tool-prefix %[1]q: %[1]s + %[2]s が別の道具の名前 (%[3]s) になります。別の接頭辞にしてください",
+		"--tool-prefix %[1]q: %[3]s would also be the name of %[1]s + %[2]s; choose another prefix")
 	tAllowNone = i18n.New("なし", "none")
 	// how Summary joins the tools, update_task's arguments and their fields
 	tAllowListSep  = i18n.New("、", ", ")
