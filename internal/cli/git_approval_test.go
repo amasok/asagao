@@ -122,8 +122,8 @@ func TestGitScanAwaitingApprovalJSON(t *testing.T) {
 	}
 }
 
-// Without approval the scan sends as before (and has no awaiting_approval).
-func TestGitScanNoApprovalSends(t *testing.T) {
+// Without approval the scan does not say it awaits approval (sending is in git_test.go).
+func TestGitScanNoApprovalNotAwaiting(t *testing.T) {
 	_, run := approvalGitEnv(t, "")
 	repo := gitRepo(t)
 	gitCommit(t, repo, "fixes #"+gitA)
