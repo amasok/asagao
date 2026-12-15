@@ -4,11 +4,11 @@
 
 ## 1. 列の幅を自動に (design.md 6 章)
 
-- [ ] 1.1 tui (`internal/tui/board.go`): `autoBoardColumn(w int) int` (= `max(24, w/4)`) を足し、`(m *Model) boardColumnWidth()` を `boardColumnWidth(w int)` に変える (段に無ければ自動)。`defaultBoardColumn` は消す。`renderBoardColumns` の `visible` の式で使う
-- [ ] 1.2 tui (`internal/tui/board.go` `stepBoardColumn`・`handleBoardKey` の `"{"`・`"}"`): 自動からは最も近い段 (同じ近さなら小さい方) から 1 段動かす。今の画面の幅は `m.boardWidth()` (`renderBody` がボードに渡す幅を返すよう `view.go` から分ける) で得る
-- [ ] 1.3 tui (`internal/tui/layout.go`): `savedBoardColumn` は段を選んでいなければ 0。`applyLayout` は今のまま (段に無い値は 0 = 自動)。`internal/tui/viewmode.go` `boardState.colW` の説明を「0 は自動」に
-- [ ] 1.4 テスト: design.md 10 章の「自動の幅」。`internal/tui/boardwidth_test.go`・`boardwidth_attack_test.go`・`model_test.go` (`TestBoardRightEdge`・`TestBoardLeftEdgeAndRows`) の既定 26 の前提を直す
-- [ ] 1.5 docs: docs/tui.md・docs/en/tui.md のボードの表の `{` / `}` の行 (「選ぶまでは画面に合わせて自動」)
+- [x] 1.1 tui (`internal/tui/board.go`): `autoBoardColumn(w int) int` (= `max(24, w/4)`) を足し、`(m *Model) boardColumnWidth()` を `boardColumnWidth(w int)` に変える (段に無ければ自動)。`defaultBoardColumn` は消す。`renderBoardColumns` の `visible` の式で使う
+- [x] 1.2 tui (`internal/tui/board.go` `stepBoardColumn`・`handleBoardKey` の `"{"`・`"}"`): 自動からは最も近い段 (同じ近さなら小さい方) から 1 段動かす。今の画面の幅は `m.boardWidth()` (`renderBody` がボードに渡す幅を返すよう `view.go` から分ける) で得る
+- [x] 1.3 tui (`internal/tui/layout.go`): `savedBoardColumn` は段を選んでいなければ 0。`applyLayout` は今のまま (段に無い値は 0 = 自動)。`internal/tui/viewmode.go` `boardState.colW` の説明を「0 は自動」に
+- [x] 1.4 テスト: design.md 10 章の「自動の幅」。`internal/tui/boardwidth_test.go`・`boardwidth_attack_test.go`・`model_test.go` (`TestBoardRightEdge`・`TestBoardLeftEdgeAndRows`) の既定 26 の前提を直す
+- [x] 1.5 docs: docs/tui.md・docs/en/tui.md のボードの表の `{` / `}` の行 (「選ぶまでは画面に合わせて自動」)
 
 ## 2a. カードの描画と切り替え (既定は 1 行のまま。design.md 2〜5 章・8 章)
 

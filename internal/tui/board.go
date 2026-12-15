@@ -25,24 +25,53 @@ type boardColumn struct {
 }
 
 // boardColumnWidths are the steps of a column's least width ({ / } on the board, remembered
-// in the layout); defaultBoardColumn is the one before any is chosen.
+// in the layout). Before any is chosen the width is automatic (autoBoardColumn).
 var boardColumnWidths = []int{16, 20, 26, 34, 44, 60}
 
-const defaultBoardColumn = 26
+// autoBoardColumn is the least column width on a board w wide when no step is chosen: at
+// most 4 columns, none narrower than 24 (Issue #259).
+func autoBoardColumn(w int) int { return max(24, w/4) }
 
-// boardColumnWidth is the least width of a board column: the chosen step, or the default
-// when none (or one not among the steps) is chosen.
-func (m *Model) boardColumnWidth() int {
-	if slices.Contains(boardColumnWidths, m.board.colW) {
-		return m.board.colW
+// boardColumnAuto reports whether the column width is automatic: no step (or one not among
+// the steps) is chosen.
+func (m *Model) boardColumnAuto() bool { return !slices.Contains(boardColumnWidths, m.board.colW) }
+
+// boardColumnWidth is the least width of a column on a board w wide: the chosen step, or
+// the automatic width when none is chosen.
+func (m *Model) boardColumnWidth(w int) int {
+	if m.boardColumnAuto() {
+		return autoBoardColumn(w)
 	}
-	return defaultBoardColumn
+	return m.board.colW
+}
+
+// nearestBoardColumn is the step closest to width c (the smaller on a tie).
+func nearestBoardColumn(c int) int {
+	best := boardColumnWidths[0]
+	for _, s := range boardColumnWidths[1:] {
+		if abs(s-c) < abs(best-c) {
+			best = s
+		}
+	}
+	return best
+}
+
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
 }
 
 // stepBoardColumn moves the column width a step (-1 narrower, +1 wider); at either end it
-// stays.
+// stays. From the automatic width it moves from the step nearest to it, so the first press
+// always changes something (unless that step is an end).
 func (m *Model) stepBoardColumn(step int) {
-	i := slices.Index(boardColumnWidths, m.boardColumnWidth()) + step
+	cur := m.board.colW
+	if m.boardColumnAuto() {
+		cur = nearestBoardColumn(autoBoardColumn(m.boardWidth()))
+	}
+	i := slices.Index(boardColumnWidths, cur) + step
 	if i >= 0 && i < len(boardColumnWidths) {
 		m.board.colW = boardColumnWidths[i]
 	}
@@ -218,7 +247,7 @@ func (m *Model) renderBoardColumns(w, h int) string {
 	if len(cols) == 0 {
 		return m.pane(tPaneBoard.In(m.lang), []string{m.st.dim.Render(tBoardNoSection.In(m.lang))}, w, h, m.focus == paneList)
 	}
-	visible := clamp(w/m.boardColumnWidth(), 1, len(cols))
+	visible := clamp(w/m.boardColumnWidth(w), 1, len(cols))
 	if m.board.col < m.board.colOffset {
 		m.board.colOffset = m.board.col
 	}

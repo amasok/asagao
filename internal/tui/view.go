@@ -164,6 +164,16 @@ func (m *Model) ensureListVisible() {
 	}
 }
 
+// boardWidth is the width renderBody gives the board: the whole screen when narrow or
+// without the sidebar, else the screen less the sidebar.
+func (m *Model) boardWidth() int {
+	if m.narrow() {
+		return m.width
+	}
+	sw, _, _ := m.paneWidths()
+	return m.width - sw
+}
+
 func (m *Model) renderBody(h int) string {
 	sw, lw, dw := m.paneWidths()
 	projects := tPaneProjects.In(m.lang)
@@ -200,13 +210,13 @@ func (m *Model) renderBody(h int) string {
 			if m.focus == paneSidebar {
 				return m.pane(projects, m.sidebarLines(m.width-4, h-3), m.width, h, true)
 			}
-			return m.renderBoard(m.width, h)
+			return m.renderBoard(m.boardWidth(), h)
 		}
 		if sw == 0 {
-			return m.renderBoard(m.width, h)
+			return m.renderBoard(m.boardWidth(), h)
 		}
 		side := m.pane(projects, m.sidebarLines(sw-4, h-3), sw, h, m.focus == paneSidebar)
-		return lipgloss.JoinHorizontal(lipgloss.Top, side, m.renderBoard(m.width-sw, h))
+		return lipgloss.JoinHorizontal(lipgloss.Top, side, m.renderBoard(m.boardWidth(), h))
 	}
 	var panes []string
 	if sw > 0 {

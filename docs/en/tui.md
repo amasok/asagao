@@ -445,7 +445,7 @@ Pressing `v` once in a project shows a board with sections as columns.
 | `j` / `k` | Move between cards |
 | `ctrl+f` / `ctrl+b`, `ctrl+d` / `ctrl+u` | A page / half a page forward or back in the column |
 | `H` / `L` | Move the card to the column on the left / right (in the list, `m` chooses the same value) |
-| `{` / `}` | Narrower / wider columns (16 to 60 wide; remembered) |
+| `{` / `}` | Narrower / wider columns (16 to 60 wide; remembered. Until you choose one, the width follows the screen, up to 4 columns) |
 
 Local tasks placed in an Asana project line up after the Asana tasks in each section, with `⌂` at the start of the row (on the board, at the start of the card). Moving them to another section with `H` / `L` or `m` keeps them local ("Moved the local task to "Paperwork" (not sent to Asana)"). When a section is removed or can no longer be seen in Asana, only those tasks appear under the heading / in the column "⌂ Section not found (was: name)" at the end. Tasks cannot be moved into that column (they can be moved from it to another column).
 

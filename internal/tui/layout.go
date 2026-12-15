@@ -77,12 +77,13 @@ func (m *Model) saveLayout() tea.Cmd {
 	}
 }
 
-// savedBoardColumn is the column width to remember: 0 (left out of the JSON) for the default.
+// savedBoardColumn is the column width to remember: 0 (left out of the JSON) for the
+// automatic width, when no step is chosen.
 func (m *Model) savedBoardColumn() int {
-	if w := m.boardColumnWidth(); w != defaultBoardColumn {
-		return w
+	if m.boardColumnAuto() {
+		return 0
 	}
-	return 0
+	return m.board.colW
 }
 
 func (m *Model) layoutKey(key string) tea.Cmd {
