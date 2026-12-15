@@ -242,7 +242,7 @@ The letters of the `space` menu are all taken, so send and copy use the symbol `
 | `` ` `` | The project's [named views](#named-views) (switch, save what is shown, overwrite, delete; Asana projects only; `shift+@` on a JIS keyboard) | `` ` `` |
 | `\|` | What to group by (section, a single-select custom field, assignee; up to two levels ([Two levels of grouping](#two-levels-of-grouping)); remembered per project; local projects by section only) | `\|` |
 | `'` | Show the board as cards / one line per task (board only; remembered; `shift+7` on a JIS keyboard) | `'` |
-| `"` | Choose the [fields on the cards](#fields-on-the-cards) (board only; remembered per project; `shift+2` on a JIS keyboard) | |
+| `"` | Choose the [fields on the cards](#fields-on-the-cards) (board only; remembered per project; `shift+2` on a JIS keyboard) | `"` |
 | `-` / `_` / `+` | Collapse or open this section / collapse all (with two levels, the second, then the first) / open all (`=` works for `+` too) | The same |
 | `b` / `<` / `>` | Hide the project list / narrow the detail / widen it | The same |
 | `\` | Hide / show the detail pane (the list gets wider; list screens only. `¥` too on a JIS keyboard) | `\` (`¥`) |

@@ -40,6 +40,15 @@ type cardFieldsState struct {
 	// meanwhile, written next (one write at a time: an older one never lands last).
 	cardFieldsSaving *cardFieldsWrite
 	cardFieldsQueued *cardFieldsWrite
+	// cardFieldsLocal: each project's choice made here, and cardFieldsGen when it was made
+	// or its write last ended (a read of the project started before that is not taken: on
+	// coming back to a project, too). One entry per project changed in this run.
+	cardFieldsLocal map[string]cardFieldsLocal
+}
+
+type cardFieldsLocal struct {
+	fields []string
+	gen    int
 }
 
 // cardFieldsWrite is a choice to store: fields (nil: forget it).
@@ -103,13 +112,14 @@ func formatCardFields(fields []string) string {
 	return string(b)
 }
 
-// loadCardFields reads the choice of project's cards' fields (nil: not chosen, or not read).
-func loadCardFields(ctx context.Context, st *app.UseCases, project string) []string {
+// loadCardFields reads the choice of project's cards' fields (nil: not chosen; ok false:
+// not read).
+func loadCardFields(ctx context.Context, st *app.UseCases, project string) ([]string, bool) {
 	raw, err := st.ViewState().CardFields(ctx, project)
 	if err != nil {
-		return nil
+		return nil, false
 	}
-	return parseCardFields(project, raw)
+	return parseCardFields(project, raw), true
 }
 
 // chosenCardFields are the fields chosen for the open project's cards (ok false: none are
@@ -125,14 +135,24 @@ func (m *Model) chosenCardFields() ([]string, bool) {
 // it was changed here since the read started, or a write of it has not ended: then the
 // choice made here stays.
 func (m *Model) onCardFieldsLoaded(msg tasksLoadedMsg) {
-	if w := m.pendingCardFields(msg.cardFieldsFor); w != nil {
-		m.cardFields, m.cardFieldsProject = w.fields, w.project
+	m.takeCardFields(msg.cardFieldsFor, msg.cardFields, msg.cardFieldsGen)
+}
+
+// takeCardFields makes fields, read from the store for project when m.cardFieldsGen was
+// gen, the choice shown, unless the choice of project was changed here since (or its write
+// has not ended): then the one made here. A read of no project ("": a saved search, My
+// Tasks…) changes nothing, so a choice is never taken for "not chosen" because it was not
+// read.
+func (m *Model) takeCardFields(project string, fields []string, gen int) {
+	if project == "" {
 		return
 	}
-	if msg.cardFieldsFor == m.cardFieldsProject && msg.cardFieldsGen != m.cardFieldsGen {
-		return
+	if w := m.pendingCardFields(project); w != nil {
+		fields = w.fields
+	} else if l, ok := m.cardFieldsLocal[project]; ok && l.gen > gen {
+		fields = l.fields
 	}
-	m.cardFields, m.cardFieldsProject = msg.cardFields, msg.cardFieldsFor
+	m.cardFields, m.cardFieldsProject = fields, project
 }
 
 // pendingCardFields is the latest choice of project's cards' fields not written yet (nil:
@@ -154,6 +174,7 @@ func (m *Model) pendingCardFields(project string) *cardFieldsWrite {
 func (m *Model) setCardFields(project string, fields []string) tea.Cmd {
 	m.cardFields, m.cardFieldsProject = fields, project
 	m.cardFieldsGen++
+	m.touchCardFields(project, fields)
 	w := &cardFieldsWrite{project: project, fields: fields}
 	if m.cardFieldsSaving != nil {
 		m.cardFieldsQueued = w
@@ -161,6 +182,15 @@ func (m *Model) setCardFields(project string, fields []string) tea.Cmd {
 	}
 	m.cardFieldsSaving = w
 	return m.writeCardFields(w)
+}
+
+// touchCardFields records fields as project's choice made here, at the present
+// cardFieldsGen: a read started before is not taken for project (takeCardFields).
+func (m *Model) touchCardFields(project string, fields []string) {
+	if m.cardFieldsLocal == nil {
+		m.cardFieldsLocal = map[string]cardFieldsLocal{}
+	}
+	m.cardFieldsLocal[project] = cardFieldsLocal{fields: fields, gen: m.cardFieldsGen}
 }
 
 type cardFieldsSavedMsg struct {
@@ -187,8 +217,14 @@ func (m *Model) onCardFieldsSaved(msg cardFieldsSavedMsg) tea.Cmd {
 		return nil
 	}
 	m.cardFieldsGen++ // a read started during the write may have the value before it
+	if l, ok := m.cardFieldsLocal[msg.w.project]; ok {
+		m.touchCardFields(msg.w.project, l.fields)
+	}
 	if msg.err != nil {
 		m.status = tWriteError.F(m.lang, i18n.Message(m.lang, msg.err))
+		if m.pendingCardFields(msg.w.project) == m.cardFieldsSaving { // nothing after it: the next read shows what is stored
+			delete(m.cardFieldsLocal, msg.w.project)
+		}
 	}
 	if q := m.cardFieldsQueued; q != nil {
 		m.cardFieldsQueued, m.cardFieldsSaving = nil, q
@@ -205,19 +241,29 @@ type cardFieldsMsg struct {
 	choices []readmodel.CardFieldChoice
 	state   app.CardFieldsState
 	err     error
+	// stored: the choice read with them when m.cardFieldsGen was gen (the chooser may come
+	// before the tasks' read: it checks what the store has, not "not chosen")
+	stored []string
+	gen    int
 }
 
-// openCardFields reads the fields the open project's cards can show, to choose them.
+// openCardFields reads the fields the open project's cards can show, to choose them, and
+// the choice stored.
 func (m *Model) openCardFields() tea.Cmd {
 	project := m.currentProject()
 	if project == "" {
 		m.status = tCardFieldsOpenProject.In(m.lang)
 		return nil
 	}
-	st := m.deps.App
+	st, gen := m.deps.App, m.cardFieldsGen
 	return func() tea.Msg {
 		choices, state, err := st.Query().CardFieldChoices(m.ctx, project)
-		return cardFieldsMsg{project: project, choices: choices, state: state, err: err}
+		msg := cardFieldsMsg{project: project, choices: choices, state: state, err: err, gen: gen}
+		if err == nil {
+			raw, rerr := st.ViewState().CardFields(m.ctx, project)
+			msg.stored, msg.err = parseCardFields(project, raw), rerr
+		}
+		return msg
 	}
 }
 
@@ -231,6 +277,7 @@ func (m *Model) showCardFields(msg cardFieldsMsg) {
 	if msg.project != m.currentProject() { // moved to another project meanwhile
 		return
 	}
+	m.takeCardFields(msg.project, msg.stored, msg.gen)
 	p := &picker{kind: pickCardFields, project: msg.project, note: tNarrowPickerKeys.In(m.lang),
 		cardChoices: msg.choices, cardState: msg.state}
 	m.picker = p
@@ -264,8 +311,14 @@ func (m *Model) refreshCardFields(p *picker) {
 	_, chosen := m.chosenCardFields()
 	shown := m.cardFieldsShown(p)
 	p.title = tCardFieldsTitle.F(l, oneline.String(m.currentScope().name), tCardFieldsDefault.In(l))
-	if chosen {
-		p.title = tCardFieldsTitle.F(l, oneline.String(m.currentScope().name), tCardFieldsChosen.F(l, len(shown)))
+	if chosen { // those the project has (one it no longer has is not shown)
+		n := 0
+		for _, c := range p.cardChoices {
+			if slices.Contains(shown, c.ID) {
+				n++
+			}
+		}
+		p.title = tCardFieldsTitle.F(l, oneline.String(m.currentScope().name), tCardFieldsChosen.F(l, n))
 	}
 	var items []pickerItem
 	if chosen {
@@ -277,6 +330,8 @@ func (m *Model) refreshCardFields(p *picker) {
 	switch {
 	case p.cardState == app.CardFieldsPlan:
 		items = append(items, pickerItem{label: tFieldsPlan.In(l), disabled: true})
+	case p.cardState == app.CardFieldsNotFetched && app.OnGitHub(p.project):
+		items = append(items, pickerItem{label: tCardFieldsGitHubNotFetched.In(l), disabled: true})
 	case p.cardState == app.CardFieldsNotFetched:
 		items = append(items, pickerItem{label: tFieldsNotFetched.In(l), disabled: true})
 	case p.cardState == app.CardFieldsNone || len(p.cardChoices) == 0:
@@ -342,6 +397,10 @@ func (m *Model) pickCardField(p *picker, item pickerItem) tea.Cmd {
 			if on := slices.Contains(shown, c.ID); on != (c.ID == item.value) {
 				fields = append(fields, c.ID)
 			}
+		}
+		if len(fields) > maxCardFields { // more would not be read back (parseCardFields)
+			m.status = tCardFieldsTooMany.F(m.lang, maxCardFields)
+			return nil
 		}
 		cmd = m.setCardFields(p.project, fields)
 	}

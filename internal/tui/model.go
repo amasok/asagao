@@ -533,8 +533,10 @@ func (m *Model) loadList() tea.Cmd {
 			rows, err = withSubtasks(m.ctx, st, rows, expanded, subCompleted)
 		}
 		msg := tasksLoadedMsg{seq: seq, rows: rows, err: err, scope: scopeKey, grouping: g, cardFieldsGen: cardFieldsGen}
-		if saved == nil && sc.kind == scopeProject {
-			msg.cardFieldsFor, msg.cardFields = sc.project, loadCardFields(m.ctx, st, sc.project)
+		if sc.kind == scopeProject { // (a saved search's too: the board shows the project's cards)
+			if fields, ok := loadCardFields(m.ctx, st, sc.project); ok { // (not read: what is shown stays)
+				msg.cardFieldsFor, msg.cardFields = sc.project, fields
+			}
 		}
 		if err == nil {
 			msg.dest = sendingDestinations(m.ctx, m.lang, st, rows)
