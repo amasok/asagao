@@ -21,9 +21,9 @@
 
 ## 3. フックと文書
 
-- [ ] 3.1 `internal/app/hook.go` の `AllowLocalOnlyCall` に `prefix` を足す (design.md 4.2)。`internal/mcpserver/desk.go` の `AllowLocalOnlyCall(server, prefix, toolName, input)`、`internal/mcpserver/audit.go` の `refused` は `""`
-- [ ] 3.2 `internal/cli/hook.go`: `--tool-prefix` (`ParseToolPrefix`、誤りは標準エラーに 1 行と終了コード 1、何も出さない)、`Long` に 1 段落
-- [ ] 3.3 `internal/cli/agentguide.go`: MCP の行に 1 文 (design.md 5 章)。写しの `docs/agents.md`・`docs/en/agents.md` も直す (`internal/cli/context_test.go` が照合する)
-- [ ] 3.4 `docs/mcp.md`・`docs/en/mcp.md`: 節「道具名に接頭辞を付ける (`--tool-prefix`)」(design.md 5 章の中身)、冒頭の例に 1 行、フックの節に `--tool-prefix`。`docs/cli.md`・`docs/en/cli.md`: `asagao mcp`・`asagao hook allow-local-only` のフラグ
-- [ ] 3.5 テスト: フック (`internal/app/hook_test.go`・`internal/cli/hook_test.go`): design.md 4.3 の表の上 3 行、`--tool-prefix asagao_` で `mcp__asana__asagao_create_task` + `local_only: true` を許す、`mcp__asana__create_task` は許さない、誤った値で何も出さず終了コード 1。`LocalOnlyHookRules` の全部の道具で、P 付きの名前でも P 無しと同じ判断になること
-- [ ] 3.6 archive (asagao-coder の手順 6)
+- [x] 3.1 `internal/app/hook.go` の `AllowLocalOnlyCall` に `prefix` を足す (design.md 4.2)。`internal/mcpserver/desk.go` の `AllowLocalOnlyCall(server, prefix, toolName, input)`、`internal/mcpserver/audit.go` の `refused` は `""`
+- [x] 3.2 `internal/cli/hook.go`: `--tool-prefix` (`ParseToolPrefix`、誤りは標準エラーに 1 行と終了コード 1、何も出さない)、`Long` に 1 段落
+- [x] 3.3 `internal/cli/agentguide.go`: MCP の行に 1 文 (design.md 5 章)。写しの `docs/agents.md`・`docs/en/agents.md` も直す (`internal/cli/context_test.go` が照合する)
+- [x] 3.4 `docs/mcp.md`・`docs/en/mcp.md`: 節「道具名に接頭辞を付ける (`--tool-prefix`)」(design.md 5 章の中身)、冒頭の例に 1 行、フックの節に `--tool-prefix`。`docs/cli.md`・`docs/en/cli.md`: `asagao mcp`・`asagao hook allow-local-only` のフラグ
+- [x] 3.5 テスト: フック (`internal/app/hook_test.go`・`internal/cli/hook_test.go`): design.md 4.3 の表の上 3 行、`--tool-prefix asagao_` で `mcp__asana__asagao_create_task` + `local_only: true` を許す、`mcp__asana__create_task` は許さない、誤った値で何も出さず終了コード 1。`LocalOnlyHookRules` の全部の道具で、P 付きの名前でも P 無しと同じ判断になること
+- [x] 3.6 archive (asagao-coder の手順 6)
