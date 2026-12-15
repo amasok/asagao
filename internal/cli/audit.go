@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 
@@ -82,10 +83,60 @@ func (a *app) startAudit(cmd *cobra.Command) {
 	}
 }
 
-// approvalRequired reports whether the agents' writes wait for approval: [write] approval
-// = "required" in the settings the command read, or settings someone else can write.
+// approvalRequired: [write] approval = "required" in the settings, settings someone else can
+// write, --require-approval, or ASAGAO_REQUIRE_APPROVAL (Issue #250). None of them turns off another.
 func (a *app) approvalRequired() bool {
-	return a.cfg.Write.Approval == settings.ApprovalRequired || a.cfg.Write.OthersCanWrite
+	return a.cfg.Write.Approval == settings.ApprovalRequired || a.cfg.Write.OthersCanWrite ||
+		a.requireApproval || a.envRequireApproval
+}
+
+// envRequireApprovalName is the environment variable that does what --require-approval does.
+const envRequireApprovalName = "ASAGAO_REQUIRE_APPROVAL"
+
+var tRequireApprovalEnvBad = i18n.New("%s=%q をオンとして扱います (1 か 0 を使ってください)",
+	"%s=%q is taken as on (use 1 or 0)")
+
+// requireApprovalEnv reads ASAGAO_REQUIRE_APPROVAL with getenv (Issue #250, design.md 2.1):
+// "", 0, false, no and off (trimmed, in any case) are off; anything else is on, and bad
+// when it is not 1, true, yes or on either (a misspelling is not taken as off). raw is the
+// value as it was.
+func requireApprovalEnv(getenv func(string) string) (on, bad bool, raw string) {
+	raw = getenv(envRequireApprovalName)
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", "0", "false", "no", "off":
+		return false, false, raw
+	case "1", "true", "yes", "on":
+		return true, false, raw
+	}
+	return true, true, raw
+}
+
+// decideRequireApproval refuses --require-approval on the user's own entry points (the TUI,
+// asagao web and web open: design.md 2.3), and reads ASAGAO_REQUIRE_APPROVAL once for every
+// command, telling on stderr a wrong value taken as on. The TUI and web do not use the
+// variable for their writes; the TUI hands it to the agent of task ask (tuiAgent).
+func (a *app) decideRequireApproval(cmd *cobra.Command) error {
+	if a.requireApproval {
+		if commandWords(cmd) == "" {
+			return i18n.Errorf(tRequireApprovalHuman)
+		}
+		if isWebCmd(cmd) {
+			return webRefused(tRequireApprovalWeb)
+		}
+	}
+	getenv := a.wiring.Getenv
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	on, bad, raw := requireApprovalEnv(getenv)
+	a.envRequireApproval = on
+	if bad {
+		if r := []rune(raw); len(r) > 40 {
+			raw = string(r[:40])
+		}
+		fmt.Fprintln(cmd.ErrOrStderr(), tRequireApprovalEnvBad.F(a.lang, envRequireApprovalName, raw))
+	}
+	return nil
 }
 
 // refused writes the refused line of command c, which ended with err having written

@@ -168,7 +168,7 @@ flowchart LR
 
 ### 承認待ち（`[write] approval`）
 
-設定 `[write] approval = "required"` か `asagao mcp --require-approval` のとき（[セットアップ](setup.md#ai-の書き込みを承認してから送る任意)）、Asana と GitHub に書く道具は送らずに承認待ちに積み、`sent: false`・`awaiting_approval: true`・`approval_id`・`fingerprint`（指紋の先頭 12 桁）と、同じ書き込みを繰り返さず `get_approval` で確かめるよう求める `note` を返します。`confirm`・`dry_run` で飛ばせません。利用者が TUI で承認したものだけが送られます（[承認待ち](tui.md#承認待ち)）。プロジェクト・テンプレートの作成、複製、`resolve_outbox` は断ります。
+設定 `[write] approval = "required"` か `asagao mcp --require-approval`（か `ASAGAO_REQUIRE_APPROVAL`）のとき（[セットアップ](setup.md#ai-の書き込みを承認してから送る任意)）、Asana と GitHub に書く道具は送らずに承認待ちに積み、`sent: false`・`awaiting_approval: true`・`approval_id`・`fingerprint`（指紋の先頭 12 桁）と、同じ書き込みを繰り返さず `get_approval` で確かめるよう求める `note` を返します。`confirm`・`dry_run` で飛ばせません。利用者が TUI で承認したものだけが送られます（[承認待ち](tui.md#承認待ち)）。プロジェクト・テンプレートの作成、複製、`resolve_outbox` は断ります。
 
 `save_view`・`delete_view` は手元のファイル（`views.toml`）だけを書くので、承認待ちにせず、その場で書きます。
 
@@ -562,7 +562,7 @@ Asana tasks from a local cache that asagao keeps in sync.
   update_task (custom_fields: "Status"; append_custom_fields: "PR"). Other writes are refused.
 ```
 
-書き込みの承認が要るとき（設定 `[write] approval = "required"` か `--require-approval`。起動したときの値で決まる）は、終わりに次の段落が足され、Asana と GitHub に書く道具の説明にも 1 文が付きます（[承認待ち](#承認待ちwrite-approval)）。
+書き込みの承認が要るとき（設定 `[write] approval = "required"` か `--require-approval`（か `ASAGAO_REQUIRE_APPROVAL`）。起動したときの値で決まる）は、終わりに次の段落が足され、Asana と GitHub に書く道具の説明にも 1 文が付きます（[承認待ち](#承認待ちwrite-approval)）。
 
 ```text
 - This server requires the user's approval for writes to Asana and GitHub: a write is queued, not sent, and

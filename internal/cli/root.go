@@ -56,6 +56,11 @@ type app struct {
 	refusing map[*cobra.Command]bool
 	// flagErr is set when the flags could not be parsed (run, design 4.4).
 	flagErr bool
+	// requireApproval (--require-approval) and envRequireApproval (ASAGAO_REQUIRE_APPROVAL,
+	// decided once by decideRequireApproval) make the call's writes wait for the user's
+	// approval, as [write] approval = "required" does (Issue #250, audit.go).
+	requireApproval    bool
+	envRequireApproval bool
 }
 
 // decideLang decides the display language from the environment and the
@@ -127,12 +132,16 @@ func newRoot(a *app) *cobra.Command {
 			a.jsonOut = cmd.OutOrStdout()
 			cmd.SetOut(termsafe.Writer(cmd.OutOrStdout()))
 			cmd.SetErr(termsafe.Writer(cmd.ErrOrStderr()))
+			if err := a.decideRequireApproval(cmd); err != nil {
+				return err
+			}
 			a.startAudit(cmd)
 			return nil
 		},
 	}
 	root.PersistentFlags().BoolVar(&a.json, "json", false, "Print the result as JSON")
 	root.PersistentFlags().BoolVar(&a.noContext, "no-context", false, "Do not use .asana.json (the project and task being worked on)")
+	root.PersistentFlags().BoolVar(&a.requireApproval, "require-approval", false, `Queue every write to Asana and GitHub awaiting the user's approval, as [write] approval = "required" does (CLI and MCP only; refused by the TUI and web; also ASAGAO_REQUIRE_APPROVAL=1; it cannot turn the setting off)`)
 	root.Flags().BoolVar(&a.offline, "offline", false, "Start the TUI on the local store alone, without syncing with Asana")
 	// Every help ends with where the documents are (docs-english, design.md 4.2).
 	root.SetHelpTemplate(root.HelpTemplate() + "\nDocs: " + docsURL + "\n")
@@ -188,9 +197,10 @@ type Wiring struct {
 	// Remote: the commands ask the Remote (Remote.Help), not the authentication. nil: none.
 	LoginHelp func(err error) string
 	// Asker is the agent of [agent] in the settings (wire.Asker), for task ask (Issue #173).
-	Asker func(cfg settings.Config) (agentask.Asker, error)
+	// With requireApproval, the agent's command gets ASAGAO_REQUIRE_APPROVAL=1 (Issue #250).
+	Asker func(cfg settings.Config, requireApproval bool) (agentask.Asker, error)
 	// Getenv reads the environment for the display language (ASAGAO_LANG and the
-	// locale); nil is os.Getenv.
+	// locale) and ASAGAO_REQUIRE_APPROVAL; nil is os.Getenv.
 	Getenv func(string) string
 	// The passkeys of asagao web, for the TUI's P (Issue #247; nil: the TUI says it cannot
 	// handle them): WebApprovalEnabled is config.WebApprovalEnabled, WebCredentials the

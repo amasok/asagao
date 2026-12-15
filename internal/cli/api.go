@@ -115,7 +115,7 @@ func (a *app) runAPI(cmd *cobra.Command, path string, o apiOpts) error {
 	if load == nil {
 		load = func() (settings.Config, error) { return a.cfg, nil }
 	}
-	if err := apiWriteAllowed(req.method, load); err != nil {
+	if err := apiWriteAllowed(req.method, a.requireApproval || a.envRequireApproval, load); err != nil {
 		return err
 	}
 	api, err := a.apiClient(cmd.Context())
@@ -154,9 +154,14 @@ var (
 // apiWriteAllowed says (nil) whether `asagao api` may send a request of method, reading
 // [write] require_confirm again with load: anything but GET is refused while it is on,
 // and also when the settings cannot be read (taken as required, as the other writes do).
-func apiWriteAllowed(method string, load func() (settings.Config, error)) error {
+// forced (--require-approval or ASAGAO_REQUIRE_APPROVAL, Issue #250) refuses anything but
+// GET as the approvals required do, before the settings are read.
+func apiWriteAllowed(method string, forced bool, load func() (settings.Config, error)) error {
 	if method == http.MethodGet {
 		return nil
+	}
+	if forced {
+		return usecase.ErrApprovalDirect
 	}
 	c, err := load()
 	if err != nil {

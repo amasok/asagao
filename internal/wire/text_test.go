@@ -14,8 +14,8 @@ import (
 // again in the language shown, and the shared folder is called by its English name
 // (Issue #184).
 func TestAgentErrorsInEnglish(t *testing.T) {
-	_, refused := Asker(settings.Config{AgentRefused: "設定ファイルをほかの人が書けるので [agent] command を使いません"})
-	a, err := Asker(settings.Config{Agent: settings.AgentConfig{ExchangeDir: filepath.Join(t.TempDir(), "missing")}})
+	_, refused := Asker(settings.Config{AgentRefused: "設定ファイルをほかの人が書けるので [agent] command を使いません"}, false)
+	a, err := Asker(settings.Config{Agent: settings.AgentConfig{ExchangeDir: filepath.Join(t.TempDir(), "missing")}}, false)
 	if err != nil {
 		t.Fatal(err)
 	}

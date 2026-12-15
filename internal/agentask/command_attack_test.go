@@ -467,7 +467,7 @@ func TestAttackCommandNotFound(t *testing.T) {
 
 // Questions asked at the same time do not mix.
 func TestAttackConcurrentAsks(t *testing.T) {
-	a := NewCommand([]string{script(t, "cat")}, 20*time.Second)
+	a := NewCommand([]string{script(t, "cat")}, 20*time.Second, false)
 	var wg sync.WaitGroup
 	for i := range 12 {
 		wg.Add(1)
