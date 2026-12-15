@@ -626,10 +626,9 @@ func (m *Model) handleOutboxKey(key string) (tea.Model, tea.Cmd) {
 	case "k", "up":
 		m.outboxView.cursor = clamp(m.outboxView.cursor-1, 0, max(0, len(m.outboxView.ops)-1))
 		m.showOpCursor()
-	case "ctrl+d", "pgdown": // scroll, e.g. through the full text of dropped changes
-		m.outboxView.top += max(1, m.outboxHeight()/2)
-	case "ctrl+u", "pgup":
-		m.outboxView.top = max(0, m.outboxView.top-max(1, m.outboxHeight()/2))
+	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "pgdown", "pgup": // scroll, e.g. through the full text of dropped changes
+		d, _ := pageDelta(key, m.outboxHeight()/2, m.outboxHeight())
+		m.outboxView.top = max(0, m.outboxView.top+d)
 	case "l":
 		return m, resolve(app.KeepLocal, tOutboxKeptLocal.In(m.lang))
 	case "s":

@@ -1115,6 +1115,11 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.moveScope(len(m.scopes))
 		case "enter", "l", "right":
 			m.focus = paneList
+		default:
+			page := m.sidebarRows()
+			if d, ok := pageDelta(key, page/2, page); ok {
+				return m, m.moveScope(d)
+			}
 		}
 	case ctxBoard:
 		return m.handleBoardKey(key)
@@ -1126,20 +1131,22 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return m, cmd
 			}
 		}
-		half := max(1, m.listHeight()/2)
+		if d, ok := pageDelta(key, m.listHeight()/2, m.listHeight()); ok {
+			return m, m.moveList(d)
+		}
 		switch key {
 		case "j", "down":
 			return m, m.moveList(1)
 		case "k", "up":
 			return m, m.moveList(-1)
-		case "ctrl+d", "pgdown":
-			return m, m.moveList(half)
-		case "ctrl+u", "pgup":
-			return m, m.moveList(-half)
 		case "g", "home":
 			return m, m.moveList(-len(m.list.rows))
 		case "G", "end":
 			return m, m.moveList(len(m.list.rows))
+		case ")":
+			return m, m.jumpGroup(1)
+		case "(":
+			return m, m.jumpGroup(-1)
 		case "enter":
 			if m.selectedNotification() != nil {
 				return m, m.openNotification()
