@@ -82,9 +82,9 @@ func (e *ViewError) Error() string { return e.Localize(i18n.Default()) }
 func (e *ViewError) Localize(l i18n.Lang) string {
 	name, project := termsafe.String(e.Name), termsafe.String(e.Project)
 	if e.Field == "" {
-		return fmt.Sprintf("view %q of project %s: %s", name, project, i18n.Message(l, e.Err))
+		return fmt.Sprintf("view %q of project %q: %s", name, project, i18n.Message(l, e.Err))
 	}
-	return fmt.Sprintf("view %q of project %s: %s: %s", name, project, e.Field, i18n.Message(l, e.Err))
+	return fmt.Sprintf("view %q of project %q: %s: %s", name, project, e.Field, i18n.Message(l, e.Err))
 }
 
 func (e *ViewError) Unwrap() error { return e.Err }
@@ -146,7 +146,7 @@ func (s Views) Save(v readmodel.SavedView, overwrite bool) error {
 		}
 		vs = append(vs, v)
 		if err := checkViewCounts(vs); err != nil {
-			return nil, &ViewError{Project: v.Project, Name: v.Name, Err: err}
+			return nil, &ViewError{Project: v.Project, Name: v.Name, Err: ErrTooManyViews}
 		}
 		return vs, nil
 	})
@@ -199,8 +199,8 @@ func validateViews(vs []readmodel.SavedView) error {
 	return checkViewCounts(vs)
 }
 
-// checkViewCounts refuses more than MaxViewsPerProject views of a project or MaxViews in
-// all.
+// checkViewCounts refuses more than MaxViewsPerProject views of a project (a ViewError of
+// the project and its first view past the limit) or MaxViews in all (ErrTooManyViews).
 func checkViewCounts(vs []readmodel.SavedView) error {
 	if len(vs) > MaxViews {
 		return ErrTooManyViews
@@ -208,7 +208,7 @@ func checkViewCounts(vs []readmodel.SavedView) error {
 	per := map[string]int{}
 	for _, v := range vs {
 		if per[v.Project]++; per[v.Project] > MaxViewsPerProject {
-			return ErrTooManyViews
+			return &ViewError{Project: v.Project, Name: v.Name, Err: ErrTooManyViews}
 		}
 	}
 	return nil

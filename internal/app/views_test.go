@@ -199,8 +199,12 @@ func TestViewsBrokenFile(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			m := &memViews{vs: broken}
 			vs := app.Views{File: m}
-			if got, err := vs.List(""); err == nil {
+			got, err := vs.List("")
+			if err == nil {
 				t.Fatalf("listed %+v", got)
+			}
+			if name == "21 views" && !strings.Contains(err.Error(), `project "1"`) {
+				t.Errorf("does not name the project: %v", err)
 			}
 			if err := vs.Save(readmodel.SavedView{Project: "2", Name: "new"}, false); err == nil {
 				t.Fatal("saved")
@@ -298,6 +302,11 @@ func TestResolveViewErrors(t *testing.T) {
 				t.Errorf("%q does not say %q", err, tc.has)
 			}
 		})
+	}
+	for _, p := range []string{lp, "手元"} {
+		if _, err := e.q.ResolveView(e.ctx, readmodel.SavedView{Project: p, Name: "x"}, ""); !errors.Is(err, app.ErrViewNotAsana) {
+			t.Errorf("%s: %v, want ErrViewNotAsana", p, err)
+		}
 	}
 	if _, err := e.q.ResolveView(e.ctx, readmodel.SavedView{Project: "gh:PVT_x", Name: "x"}, ""); err == nil {
 		t.Error("a GitHub Project passed")

@@ -136,6 +136,12 @@ var errFileTooLarge = errors.New("file too large")
 // device, a folder) is an error, without waiting on it: it is opened without blocking and
 // checked before it is read. No file is fs.ErrNotExist.
 func readLimited(path string, limit int64) ([]byte, error) {
+	// (checked before it is opened too: opening a device may do something)
+	if fi, err := os.Stat(path); err != nil {
+		return nil, err
+	} else if !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s: not a regular file", path)
+	}
 	f, err := os.OpenFile(path, os.O_RDONLY|openNoBlock, 0)
 	if err != nil {
 		return nil, err
