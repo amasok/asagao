@@ -250,6 +250,29 @@ func TestToolPrefixNames(t *testing.T) {
 	}
 }
 
+// A list with a wrong cursor is invalid params, as without a prefix: the middleware does
+// not read the (typed nil) result of an error, which would stop the server.
+func TestToolPrefixBadCursor(t *testing.T) {
+	ctx := context.Background()
+	s := &Server{App: wire.UseCases(seed(t)), ContextDir: t.TempDir(), ToolPrefix: toolPrefix(t, "asagao_")}
+	cs := connect(t, s)
+	for range 2 {
+		_, err := cs.ListTools(ctx, &mcp.ListToolsParams{Cursor: "!!bad"})
+		var je *jsonrpc.Error
+		if !errors.As(err, &je) || je.Code != jsonrpc.CodeInvalidParams {
+			t.Fatalf("tools/list: %v", err)
+		}
+		_, err = cs.ListPrompts(ctx, &mcp.ListPromptsParams{Cursor: "!!bad"})
+		if !errors.As(err, &je) || je.Code != jsonrpc.CodeInvalidParams {
+			t.Fatalf("prompts/list: %v", err)
+		}
+	}
+	// the server is still there
+	if names := listedTools(t, cs); len(names) == 0 || !strings.HasPrefix(names[0], "asagao_") {
+		t.Fatalf("names = %v", names)
+	}
+}
+
 // wantUnknown: err is the SDK's invalid params error naming name as the client gave it.
 func wantUnknown(t *testing.T, err error, what, name string) {
 	t.Helper()

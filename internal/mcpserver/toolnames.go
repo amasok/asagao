@@ -117,6 +117,10 @@ func (s *Server) publicNames(next mcp.MethodHandler) mcp.MethodHandler {
 			r.Params.Name = name
 		}
 		res, err := next(ctx, method, req)
+		if err != nil {
+			// the result may be a typed nil (a list with a wrong cursor, say)
+			return res, err
+		}
 		switch r := res.(type) {
 		case *mcp.ListToolsResult:
 			tools := make([]*mcp.Tool, len(r.Tools))
