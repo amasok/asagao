@@ -242,10 +242,12 @@ type Model struct {
 
 	// the panes: the task list (shown as a list, a board, a timeline or a calendar) and
 	// the detail
-	list   listState     // list.go
-	vw     viewsState    // the project's named views (views.go)
-	mode   viewMode      // viewmode.go
-	board  boardState    // board.go
+	list  listState  // list.go
+	vw    viewsState // the project's named views (views.go)
+	mode  viewMode   // viewmode.go
+	board boardState // board.go
+	// the fields the open project's board cards show (embedded: cardfields.go)
+	cardFieldsState
 	cal    calendarState // calendar.go
 	tl     timelineState // timeline.go
 	detail detailState   // detailnav.go
@@ -412,6 +414,11 @@ type (
 		dest      map[string]string                      // where the local-only tasks being sent go (desk.go)
 		pulls     map[string]pullreq.Badge               // the marks of the tasks' pull requests (pulls.go)
 		anchors   map[string]readmodel.DeskAnchorSummary // what hangs on Asana tasks (anchor.go)
+		// cardFieldsFor: the project whose cards' fields cardFields are (nil: not chosen;
+		// cardfields.go), read when m.cardFieldsGen was cardFieldsGen
+		cardFieldsFor string
+		cardFields    []string
+		cardFieldsGen int
 	}
 	detailLoadedMsg struct {
 		seq int // as m.detail.seq when the read started: an older read is dropped
@@ -496,6 +503,7 @@ func (m *Model) loadList() tea.Cmd {
 	seq, sc, query, filter, narrow, saved := m.list.seq, m.currentScope(), m.search.query, m.list.filter, m.narrowing(), m.list.saved
 	found := m.search.remote.foundFor(query)
 	st, now, scopeKey := m.deps.App, m.deps.Now(), m.scopeKey()
+	cardFieldsGen := m.cardFieldsGen
 	needCollapsed := scopeKey != m.list.collapsedScope
 	expanded := make(map[string]bool, len(m.list.expanded))
 	for k, v := range m.list.expanded {
@@ -524,7 +532,12 @@ func (m *Model) loadList() tea.Cmd {
 		if err == nil {
 			rows, err = withSubtasks(m.ctx, st, rows, expanded, subCompleted)
 		}
-		msg := tasksLoadedMsg{seq: seq, rows: rows, err: err, scope: scopeKey, grouping: g}
+		msg := tasksLoadedMsg{seq: seq, rows: rows, err: err, scope: scopeKey, grouping: g, cardFieldsGen: cardFieldsGen}
+		if sc.kind == scopeProject { // (a saved search's too: the board shows the project's cards)
+			if fields, ok := loadCardFields(m.ctx, st, sc.project); ok { // (not read: what is shown stays)
+				msg.cardFieldsFor, msg.cardFields = sc.project, fields
+			}
+		}
 		if err == nil {
 			msg.dest = sendingDestinations(m.ctx, m.lang, st, rows)
 			msg.pulls = pullBadges(m.ctx, m.lang, st, rows, now)
@@ -881,6 +894,7 @@ func (m *Model) onTasksLoaded(msg tasksLoadedMsg) tea.Cmd {
 		m.list.collapsed, m.list.collapsedScope = msg.collapsed, msg.scope
 	}
 	m.list.grouping = msg.grouping
+	m.onCardFieldsLoaded(msg)
 	m.list.dest = msg.dest
 	m.list.pulls = msg.pulls
 	m.list.anchors = msg.anchors
@@ -1037,11 +1051,11 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case m.showing(overlayAsk):
 		return m.handleAskKey(key)
 	case m.showing(overlayOverview):
-		return m.handleOverviewKey(key)
+		return m.handleOverviewKey(msg)
 	case m.showing(overlayGoals):
 		return m.handleGoalKey(key)
 	case m.picker != nil:
-		return m.handlePickerKey(key)
+		return m.handlePickerKey(msg)
 	case m.showing(overlayAnchor): // (after the chooser: its confirmations are over it)
 		return m, m.handleAnchorKey(key)
 	case m.search.active:

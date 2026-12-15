@@ -241,6 +241,8 @@ The letters of the `space` menu are all taken, so send and copy use the symbol `
 | `v` / `z` | Switch the view (list → board → timeline → calendar) / detail full screen | `v` / `z` |
 | `` ` `` | The project's [named views](#named-views) (switch, save what is shown, overwrite, delete; Asana projects only; `shift+@` on a JIS keyboard) | `` ` `` |
 | `\|` | What to group by (section, a single-select custom field, assignee; up to two levels ([Two levels of grouping](#two-levels-of-grouping)); remembered per project; local projects by section only) | `\|` |
+| `'` | Show the board as cards / one line per task (board only; remembered; `shift+7` on a JIS keyboard) | `'` |
+| `"` | Choose the [fields on the cards](#fields-on-the-cards) (board only; remembered per project; `shift+2` on a JIS keyboard) | `"` |
 | `-` / `_` / `+` | Collapse or open this section / collapse all (with two levels, the second, then the first) / open all (`=` works for `+` too) | The same |
 | `b` / `<` / `>` | Hide the project list / narrow the detail / widen it | The same |
 | `\` | Hide / show the detail pane (the list gets wider; list screens only. `¥` too on a JIS keyboard) | `\` (`¥`) |
@@ -296,7 +298,7 @@ My Tasks is shown by due date, and projects by section.
 `↑` in the list marks tasks with changes not sent yet. The other marks are in [Marks and colors](#marks-and-colors).
 
 > [!NOTE]
-> Collapsed sections, the width of the detail pane and whether it is hidden, whether the project list is shown, and the width of the board's columns are remembered.
+> Collapsed sections, the width of the detail pane and whether it is hidden, whether the project list is shown, the width of the board's columns, and whether the board shows cards or one line per task are remembered.
 >
 > While `\` hides the detail pane, `tab` moves only between the project list and the list, and `l` / `→` on a task without subtasks opens the detail full screen (`esc` to go back). Pressing `<` / `>` shows the detail pane again at the same width.
 
@@ -311,11 +313,12 @@ You can filter the list by tag (`T`), custom field (`space F`) and assignee (`sp
 │ > [✓] #urgent                          12 open │
 │   [✓] #waiting                          4 open │
 │   [ ] #design                           7 open │
-│ enter/space toggle   esc cancel                │
+│ enter/space toggle   / narrow   esc cancel     │
 └────────────────────────────────────────────────┘
 ```
 
 - `enter` / `space` toggles an item. The chooser stays open and the list behind it is read again at once. `esc` closes it (what you chose stays).
+- Press `/` and type to keep only the items whose name contains what you type (case is ignored). What you chose and "Clear this filter" stay however you narrow. While you type, the bottom line shows `/words`; `enter` ends the typing, and `j` / `k` move through what is left. `esc` clears the words first, and closes the chooser when there are none. When nothing matches, it says "Nothing matches". The words stay when the list is read again after a toggle. This works the same in **every chooser** (changing the assignee, adding tags, the card fields and so on).
 - "Clear this filter" at the top removes all the conditions of that kind (tags, custom fields or assignees).
 - What you chose is gathered at the top (so it is easy to take off). The title shows how many are chosen ("Filter by tag (2, any)", "Filter by a custom field (3)", "Filter by assignee (2)").
 - The tag chooser has a "Match: any ⇄ all" row; `enter` switches it (the current one is bold). With one tag, the title never says "all".
@@ -438,6 +441,23 @@ In an Asana project, the input starts with `Add to Asana ▸`. Pressing `tab` sw
 
 Pressing `v` once in a project shows a board with sections as columns.
 
+Tasks line up as framed cards. A card holds, in this order: the name (wrapped onto a second line when it does not fit, and cut with `…` beyond that), the assignee and the due date (on the right), the tags, and the fields. Lines with nothing in them are left out, so a card is 3 to 7 lines high. The selected card has a bold border.
+
+```
+╭──────────────────────────╮
+│☐ Send the estimate (for  │
+│  client A, and the extra…│
+│@Taro Yamada         12/18│
+│#urgent #external         │
+│[High] Estimate:3         │
+╰──────────────────────────╯
+```
+
+- Cards that do not fit in a column are not drawn; the column's title shows how many are hidden above and below (`In progress (12) ↑3↓4`). A page for `ctrl+f` and the like is the number of cards shown in the selected column.
+- When a column is too low, lines are left out from the bottom (fields → tags → assignee and due date → the name's second line). When the assignee and the due date do not fit side by side, only the due date is shown.
+- When columns are too narrow (less than 8 characters inside) or the screen is too low (not even the 3 lines of a frame), the board is drawn one line per task. Widening the terminal brings the cards back without pressing anything.
+- Cards are the default. `'` switches back to one line per task (remembered).
+
 | Key | Action |
 |---|---|
 | `h` / `l` | Move between columns |
@@ -445,7 +465,22 @@ Pressing `v` once in a project shows a board with sections as columns.
 | `j` / `k` | Move between cards |
 | `ctrl+f` / `ctrl+b`, `ctrl+d` / `ctrl+u` | A page / half a page forward or back in the column |
 | `H` / `L` | Move the card to the column on the left / right (in the list, `m` chooses the same value) |
-| `{` / `}` | Narrower / wider columns (16 to 60 wide; remembered) |
+| `{` / `}` | Narrower / wider columns (16 to 60 wide; remembered. Until you choose one, the width follows the screen, up to 4 columns) |
+| `'` | Switch between cards (the default) and one line per task (remembered) |
+| `"` | Choose the fields the cards show (see "Fields on the cards" below) |
+
+#### Fields on the cards
+
+Until you choose, the last line of a card (after the name, one line per task) shows the values of the important fields (single- and multi-select fields marked important in Asana) as `[High]`. A GitHub Project shows none.
+
+`"` opens the "Cards" chooser, where you choose the project's fields.
+
+- `enter` / `space` turns a field on or off. The chooser stays open and the board behind it is drawn again at once. `esc` closes it.
+- The chosen fields are shown when they have a value, whatever their type: a single- or multi-select field (on GitHub, single select and iteration) as `[value]`, others as `name:value` (e.g. `[High] Estimate:3`). With none chosen, there is no field line.
+- Until you choose, the fields the cards show now (the important ones) have `[✓]`. The dim text on the right is the type, and "important" for those shown by default.
+- "Back to the important fields" drops the choice (shown only when you have chosen). "Column width back to automatic" is shown only when you chose a width with `{` / `}`.
+- In a GitHub Project, the due date field cannot be chosen (the card shows it as the due date). A local project has no fields to choose.
+- The choice is remembered per project on this computer. The marks on the list's rows do not change.
 
 Local tasks placed in an Asana project line up after the Asana tasks in each section, with `⌂` at the start of the row (on the board, at the start of the card). Moving them to another section with `H` / `L` or `m` keeps them local ("Moved the local task to "Paperwork" (not sent to Asana)"). When a section is removed or can no longer be seen in Asana, only those tasks appear under the heading / in the column "⌂ Section not found (was: name)" at the end. Tasks cannot be moved into that column (they can be moved from it to another column).
 

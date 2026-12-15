@@ -617,15 +617,20 @@ func (s *Store) ProjectGroupFields(ctx context.Context, projectGID string) ([]Gr
 // ProjectCustomFields returns the custom fields attached to a project (as changed
 // locally), of every type, in the project's order, without values: what the marked tasks
 // of the project can be set to (#100). Options are the enabled choices of an enum /
-// multi_enum field, as in a task's detail; Editable as there.
+// multi_enum field, as in a task's detail; Editable and Important (some project marks it
+// as important) as there.
 func (s *Store) ProjectCustomFields(ctx context.Context, projectGID string) ([]CustomFieldView, error) {
 	defs, err := s.projectFieldDefs(ctx, projectGID)
 	if err != nil {
 		return nil, err
 	}
+	important, err := importantFields(ctx, s.db)
+	if err != nil {
+		return nil, err
+	}
 	var out []CustomFieldView
 	for _, d := range defs {
-		f := CustomFieldView{GID: d.GID, Name: d.Name, Type: d.Type, Editable: d.editable()}
+		f := CustomFieldView{GID: d.GID, Name: d.Name, Type: d.Type, Editable: d.editable(), Important: important[d.GID]}
 		for _, o := range d.Options {
 			if o.Enabled {
 				f.Options = append(f.Options, o)

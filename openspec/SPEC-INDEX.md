@@ -27,7 +27,7 @@
 | [task-filter](specs/task-filter/spec.md) | タスクの絞り込みで、同じ軸に複数の値を指定する決まり (Issue #240)。同じ軸の値は OR、違う軸は AND、タグは「すべて付いている」も選べる。CLI… | 7 |
 | [task-grouping](specs/task-grouping/spec.md) | タスクの一覧を 2 段までの基準でグループ分けする決まり (Issue #241)。TUI での選び方、入れ子の見出しとたたみ方、ボード・カレンダーでの扱い、記… | 5 |
 | [tui-bulk-edit](specs/tui-bulk-edit/spec.md) | TUI のタスク一覧 (とタイムライン) で、印を付けた複数のタスクに同じ変更をまとめてかける操作の基準。Asana の Web の複数選択の「フィールドを編集… | 8 |
-| [tui-layout](specs/tui-layout/spec.md) | 広い端末と狭い端末での TUI の配置の決まり (Issue #243)。ボードの列幅を段階で変え、リストの詳細ペインを隠せるようにし、その設定を覚える。今の実… | 3 |
+| [tui-layout](specs/tui-layout/spec.md) | TUI の画面の配置と、ボードの見せ方の決まり (Issue #243・#259)。ボードの列幅 (段階と自動)、枠付きのカードと 1 行の表示、カードに出すフ… | 8 |
 | [tui-navigation](specs/tui-navigation/spec.md) | TUI の移動のキーの決まり (Issue #244)。ページ移動のキーをどの画面でもそろえ、ボードの最初と最後の列、リストの次と前のグループへ跳ぶキーを持つ。… | 4 |
 | [ui-language](specs/ui-language/spec.md) | TUI・CLI・MCP の表示を日本語と英語で出す。言語は `ASAGAO_LANG`、設定の `[ui] language`、ロケールの順に決め、3 つの入り… | 4 |
 | [web-approval](specs/web-approval/spec.md) | 承認待ちの書き込みを、TUI の外からブラウザで passkey (WebAuthn) を使って承認するための基準。`asagao web` は localho… | 6 |
@@ -546,11 +546,16 @@ TUI のタスク一覧 (とタイムライン) で、印を付けた複数のタ
 
 ## tui-layout — tui-layout Specification
 
-広い端末と狭い端末での TUI の配置の決まり (Issue #243)。ボードの列幅を段階で変え、リストの詳細ペインを隠せるようにし、その設定を覚える。今の実装は `internal/tui/board.go`、`internal/tui/narrow.go`、`internal/tui/layout.go`。
+TUI の画面の配置と、ボードの見せ方の決まり (Issue #243・#259)。ボードの列幅 (段階と自動)、枠付きのカードと 1 行の表示、カードに出すフィールドの選択 (プロジェクトごと)、リストの詳細ペインを隠すことと、それらを覚えることを担う。リストの行の中身や、タスクのデータそのものは扱わない。今の実装は `internal/tui/board.go`・`boardcard.go`・`cardfields.go`・`layout.go`。
 
 - ボードの列幅を段階で変える
 - リストの詳細ペインを隠す
 - 列幅と詳細ペインの表示を覚える
+- ボードのカードを枠付きの複数行で出す
+- ボードのカードの送りと狭い画面
+- ボードのカードと 1 行の表示を切り替える
+- カードに出すフィールドをプロジェクトごとに選ぶ
+- カードに出すフィールドを覚える
 
 詳細: [specs/tui-layout/spec.md](specs/tui-layout/spec.md)
 
