@@ -37,10 +37,10 @@ var (
 		"create_project_from_template", "create_section", "create_status_update", "create_task",
 		"create_task_from_template", "delete_attachment", "delete_comment", "delete_local_project",
 		"delete_section", "delete_tag", "delete_task", "delete_time_entry", "delete_view",
-		"duplicate_project", "duplicate_task", "get_approval", "get_attachment", "get_context", "get_goal",
+		"duplicate_project", "duplicate_task", "get_agent_chat", "get_approval", "get_attachment", "get_context", "get_goal",
 		"get_local_thread", "get_portfolio", "get_project", "get_project_brief", "get_pull_request_reviews",
 		"get_task", "link_pull_request", "list_approvals", "list_goals", "list_inbox", "list_my_sections",
-		"list_portfolios", "list_project_templates", "list_projects", "list_saved_searches", "list_tags",
+		"list_agent_chats", "list_portfolios", "list_project_templates", "list_projects", "list_saved_searches", "list_tags",
 		"list_task_templates", "list_tasks", "list_time_entries", "list_users", "list_views",
 		"mark_notifications", "move_section", "move_task", "rename_section", "resolve_outbox",
 		"run_saved_search", "save_view", "search_tasks", "send_comment_to_asana", "send_to_asana",
@@ -48,7 +48,7 @@ var (
 		"update_project", "update_project_brief", "update_project_custom_fields", "update_tag",
 		"update_task", "update_time_entry", "upload_attachment",
 	}
-	promptNameList = []string{"ask_task", "standup", "triage_overdue", "weekly_review"}
+	promptNameList = []string{"ask_project", "ask_task", "standup", "triage_overdue", "weekly_review"}
 )
 
 // openQuote and closeQuote are the Japanese quotes, 「」, in which Text changes nothing

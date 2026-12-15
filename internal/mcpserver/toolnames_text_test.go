@@ -170,8 +170,8 @@ func visibleTexts(t *testing.T, cs *mcp.ClientSession) map[string]string {
 		}
 		b, _ := json.Marshal(p)
 		out["prompt "+p.Name] = string(b)
-		if strings.HasSuffix(p.Name, "ask_task") {
-			continue // the task's text and the question (design.md 3.2)
+		if strings.HasSuffix(p.Name, "ask_task") || strings.HasSuffix(p.Name, "ask_project") {
+			continue // the task's (project's) text and the question (design.md 3.2)
 		}
 		for _, project := range []string{"", "p1"} {
 			res, err := cs.GetPrompt(ctx, &mcp.GetPromptParams{Name: p.Name, Arguments: map[string]string{"project": project}})

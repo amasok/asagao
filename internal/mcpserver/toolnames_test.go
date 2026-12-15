@@ -237,7 +237,7 @@ func TestToolPrefixNames(t *testing.T) {
 		prompts = append(prompts, p.Name)
 	}
 	slices.Sort(prompts)
-	if want := []string{"asagao_ask_task", "asagao_standup", "asagao_triage_overdue", "asagao_weekly_review"}; !slices.Equal(prompts, want) {
+	if want := []string{"asagao_ask_project", "asagao_ask_task", "asagao_standup", "asagao_triage_overdue", "asagao_weekly_review"}; !slices.Equal(prompts, want) {
 		t.Fatalf("prompts = %v", prompts)
 	}
 
