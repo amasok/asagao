@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// The conversations with the agent of [agent] (Issue #262, openspec/changes/agent-chat
+// The conversations with the agent of [agent] (Issue #262, openspec/changes/archive/2026-12-15-agent-chat
 // design.md 4 章). Only this file reads and writes agent_chats and agent_chat_turns.
 
 // ErrAgentChatOther is a turn added to a conversation of another scope or target.

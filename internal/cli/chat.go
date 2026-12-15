@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
-// chatCmd is `chat` (Issue #262, openspec/changes/agent-chat design.md 1 章「入り口」): the
+// chatCmd is `chat` (Issue #262, openspec/changes/archive/2026-12-15-agent-chat design.md 1 章「入り口」): the
 // conversations with the agent of [agent] that task ask and project ask keep.
 func (a *app) chatCmd() *cobra.Command {
 	cmd := &cobra.Command{

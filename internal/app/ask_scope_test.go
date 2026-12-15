@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 )
 
-// The wider scopes of a question (Issue #262 段 1, openspec/changes/agent-chat design.md 3
+// The wider scopes of a question (Issue #262 段 1, openspec/changes/archive/2026-12-15-agent-chat design.md 3
 // 章): the tree under a task, and a project, read from the cache.
 
 func aref(g string) *asana.Ref { return &asana.Ref{GID: g} }

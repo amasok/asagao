@@ -7,7 +7,7 @@
 | 領域 | 概要 | 要件数 |
 |---|---|---|
 | [agent-support](specs/agent-support/spec.md) | Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.js… | 27 |
-| [ask-agent](specs/ask-agent/spec.md) | TUI・CLI・MCP から、タスクの詳細・コメント・サブタスク・親と質問を 1 つの文章にまとめて、設定 `[agent]` のエージェント (コマンドか共有… | 9 |
+| [ask-agent](specs/ask-agent/spec.md) | TUI・CLI・MCP から、タスク・木・プロジェクトの中身と質問を 1 つの文章にまとめて、設定 `[agent]` のエージェント (コマンドか共有フォルダ… | 15 |
 | [audit-log](specs/audit-log/spec.md) | Records the writes that the TUI, the CLI and the MCP server make to Asana and Gi… | 8 |
 | [auth-token](specs/auth-token/spec.md) | Asana にログインし、トークンを保存して使う振る舞いの基準。OAuth (PKCE) と Personal Access Token (PAT)、トークンの… | 13 |
 | [docs-and-help](specs/docs-and-help/spec.md) | How asagao's help and documents are written and kept true: the CLI help, the fir… | 3 |
@@ -70,7 +70,7 @@ Claude Code などの AI エージェントに asagao を使わせるための�
 
 ## ask-agent — ask-agent Specification
 
-TUI・CLI・MCP から、タスクの詳細・コメント・サブタスク・親と質問を 1 つの文章にまとめて、設定 `[agent]` のエージェント (コマンドか共有フォルダ) に聞く。答えは表示するだけで、TUI で利用者が選んだときだけ手元の会話に下書きとして置き、Asana には送らない。
+TUI・CLI・MCP から、タスク・木・プロジェクトの中身と質問を 1 つの文章にまとめて、設定 `[agent]` のエージェント (コマンドか共有フォルダ) に聞き、続けて聞ける会話としてこの PC のローカルに残す (30 日・件数の上限で消える)。 答えは表示するだけで、利用者が選んで確かめたときだけ、答えをローカルの会話に下書きとして置くか、答えの案をローカルのサブタスク・メモとして作る。 Asana には何も送らず (送るのはローカルのものを送るいつもの操作)、エージェントを動かす仕組みそのもの (トークンを外す・上限・止める) は `internal/agentask` が担う。
 
 - 質問とタスクの中身を 1 つの文章にまとめる
 - 設定のコマンドで答えを受け取る
@@ -81,6 +81,12 @@ TUI・CLI・MCP から、タスクの詳細・コメント・サブタスク・�
 - 共有フォルダで答えを受け取る
 - 答えは表示と人が決めた下書きにだけ使う
 - TUI・CLI・MCP から質問できる
+- 木とプロジェクトを材料にして聞く
+- 前の質問と答えを踏まえて続けて聞く
+- 会話を手元に残し、決まりで消す
+- 答えの案を、人が選んで確かめてから手元に作る
+- 会話を CLI と MCP から扱う
+- MCP から保存した会話の案を作る
 
 詳細: [specs/ask-agent/spec.md](specs/ask-agent/spec.md)
 

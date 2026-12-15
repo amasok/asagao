@@ -8,7 +8,7 @@ import (
 // DeskHolding is the gid of a local-only task whose notes, or of a local-only comment
 // whose text, ends with a line that starts with one of texts ("" for none): what a
 // proposal of a conversation with the agent made ends with, to find what a reservation
-// left without its gid made (Issue #262, openspec/changes/agent-chat design-proposals.md
+// left without its gid made (Issue #262, openspec/changes/archive/2026-12-15-agent-chat design-proposals.md
 // 4 章). Only the last line counts, so that a note quoting the line in its middle is not
 // taken for it; the newest is taken first.
 func (s *Store) DeskHolding(ctx context.Context, texts []string) (string, error) {

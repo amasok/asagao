@@ -12,7 +12,7 @@ import (
 )
 
 // The material of a question about a task and what is under it (Issue #262,
-// openspec/changes/agent-chat design.md 3 章 tree): Asana's subtasks in the cache
+// openspec/changes/archive/2026-12-15-agent-chat design.md 3 章 tree): Asana's subtasks in the cache
 // (SubtaskTree) and the local-only subtasks hung under them, read from the cache only.
 
 // The limits of the tree's material.

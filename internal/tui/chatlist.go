@@ -15,7 +15,7 @@ import (
 )
 
 // The list of the conversations with the agent kept on this computer (Issue #262,
-// openspec/changes/agent-chat design-tui.md 4 章): l on the conversation's screen (that
+// openspec/changes/archive/2026-12-15-agent-chat design-tui.md 4 章): l on the conversation's screen (that
 // target's, tab for all) or , in the space menu (all). enter opens one on the
 // conversation's screen, x deletes one once confirmed (it cannot be brought back).
 

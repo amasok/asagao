@@ -46,7 +46,7 @@ const (
 // ErrAskGitHub is a question about an item of GitHub (or a local-only task sent there).
 var ErrAskGitHub = i18n.Errorf(tAskGitHub)
 
-// AskScope is how wide the material of a question is (Issue #262, openspec/changes/agent-chat
+// AskScope is how wide the material of a question is (Issue #262, openspec/changes/archive/2026-12-15-agent-chat
 // design.md 3 章): the task, the task and what is under it, or a project.
 type AskScope string
 

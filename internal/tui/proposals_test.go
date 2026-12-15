@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 )
 
-// The screen to pick the proposals of a turn (Issue #262, openspec/changes/agent-chat
+// The screen to pick the proposals of a turn (Issue #262, openspec/changes/archive/2026-12-15-agent-chat
 // design-tui.md 3 章, 5 章の段 6).
 
 const proposalsAnswer = "B 社に先に頼みましょう。\n\n```asagao-proposals\n" +

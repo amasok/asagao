@@ -17,7 +17,7 @@ import (
 )
 
 // Picking the proposals of a turn and making them locally (Issue #262,
-// openspec/changes/agent-chat design-tui.md 3 章, design-proposals.md): p on the
+// openspec/changes/archive/2026-12-15-agent-chat design-tui.md 3 章, design-proposals.md): p on the
 // conversation's screen opens the open turn's proposals, none picked. space picks one
 // (not one marked ✗: where it goes is not in the conversation's material), A all, e
 // writes the name of the one under the cursor again, v shows it in full; enter asks

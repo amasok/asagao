@@ -1,5 +1,5 @@
 // Package agentchat reads the proposals of an answer of the agent of [agent] (Issue #262,
-// openspec/changes/agent-chat design-proposals.md 1 章): the last asagao-proposals block
+// openspec/changes/archive/2026-12-15-agent-chat design-proposals.md 1 章): the last asagao-proposals block
 // of the answer, one JSON object a line, or, without one, the answer's outermost list
 // items. What it reads is another program's output: every field is cleaned of the
 // characters that drive a terminal after the JSON is read (a "\u001b" in JSON comes back

@@ -1,6 +1,6 @@
 package readmodel
 
-// The conversations with the agent of [agent] (Issue #262, openspec/changes/agent-chat
+// The conversations with the agent of [agent] (Issue #262, openspec/changes/archive/2026-12-15-agent-chat
 // design.md 4 章): the store keeps the questions and answers, the use cases (app.AgentChats)
 // put them in the next question's text.
 

@@ -149,7 +149,7 @@ func (s *Server) askTaskPrompt(ctx context.Context, req *mcp.GetPromptRequest) (
 	return &mcp.GetPromptResult{Messages: []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: termsafe.String(res.Text)}}}}, nil
 }
 
-// askProjectPrompt is the prompt ask_project (Issue #262, openspec/changes/agent-chat
+// askProjectPrompt is the prompt ask_project (Issue #262, openspec/changes/archive/2026-12-15-agent-chat
 // design.md 3 章): app.Query.AskText of the project scope with MCP's preface. Nothing is
 // fetched: a project's tasks are the cache's (a sync keeps them).
 func (s *Server) askProjectPrompt(ctx context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {

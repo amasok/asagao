@@ -15,7 +15,7 @@ import (
 )
 
 // The proposals of a saved conversation's turn, and making them on the desk (Issue #262,
-// openspec/changes/agent-chat design-proposals.md 2・3 章, design.md 4 章): the TUI, the
+// openspec/changes/archive/2026-12-15-agent-chat design-proposals.md 2・3 章, design.md 4 章): the TUI, the
 // CLI's `chat apply` and MCP's apply_agent_chat_proposals all go through here. What is
 // made is local-only (Desk.CreateTask, Desk.AddComment): nothing goes in the outbox.
 // Where a proposal goes must be in the conversation's material, made again just before

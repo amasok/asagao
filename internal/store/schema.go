@@ -902,7 +902,7 @@ ALTER TABLE outbox ADD COLUMN approved     TEXT NOT NULL DEFAULT '';
 ALTER TABLE outbox ADD COLUMN signature    TEXT NOT NULL DEFAULT '';
 CREATE INDEX outbox_approval ON outbox(approval_id) WHERE approval_id <> '';
 `,
-	// 37: the conversations with the agent of [agent] (Issue #262, openspec/changes/agent-chat
+	// 37: the conversations with the agent of [agent] (Issue #262, openspec/changes/archive/2026-12-15-agent-chat
 	// design.md 4 章): one row for each conversation (its scope and target, fixed when it
 	// starts) and one for each turn whose answer came back. touched orders the conversations
 	// by their last turn (one more than the largest, at each turn: updated_at has whole

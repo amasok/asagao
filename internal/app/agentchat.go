@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
-// The conversations with the agent of [agent] (Issue #262, openspec/changes/agent-chat
+// The conversations with the agent of [agent] (Issue #262, openspec/changes/archive/2026-12-15-agent-chat
 // design.md 1・4 章): asagao keeps the questions and answers, and puts them in the next
 // question's text (AskInput.History). A turn is added only when its answer came back.
 

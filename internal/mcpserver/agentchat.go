@@ -15,7 +15,7 @@ import (
 )
 
 // The conversations with the agent of [agent] that the TUI and the CLI keep (Issue #262,
-// openspec/changes/agent-chat design.md 1 章「入り口」, 6 章の段 3): ask_task and
+// openspec/changes/archive/2026-12-15-agent-chat design.md 1 章「入り口」, 6 章の段 3): ask_task and
 // ask_project put one's turns in their text (chat), and list_agent_chats / get_agent_chat
 // read them. MCP adds no turn: the agent calling it answers itself.
 

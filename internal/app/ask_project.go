@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// The material of a question about a project (Issue #262, openspec/changes/agent-chat
+// The material of a question about a project (Issue #262, openspec/changes/archive/2026-12-15-agent-chat
 // design.md 3 章 project): its tasks (not their subtasks) by section, the local-only
 // tasks placed in it, and the tasks completed lately, from the cache only. A local-only
 // project too.

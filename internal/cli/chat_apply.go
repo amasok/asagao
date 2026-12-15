@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
-// chatApplyCmd is `chat apply` (Issue #262 段 4, openspec/changes/agent-chat
+// chatApplyCmd is `chat apply` (Issue #262 段 4, openspec/changes/archive/2026-12-15-agent-chat
 // design-proposals.md 4 章): the proposals of a turn, made on this computer only after
 // the user picks them and says yes. Without a terminal, both --pick and --yes are needed.
 func (a *app) chatApplyCmd() *cobra.Command {

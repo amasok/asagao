@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// The conversations with the agent (Issue #262, openspec/changes/agent-chat design.md 4 章).
+// The conversations with the agent (Issue #262, openspec/changes/archive/2026-12-15-agent-chat design.md 4 章).
 
 func chatTurn(chat, q string) readmodel.AgentChatTurnIn {
 	return readmodel.AgentChatTurnIn{ChatID: chat, Scope: "task", TargetGID: "t1", TargetName: "タスク",

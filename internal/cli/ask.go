@@ -72,7 +72,7 @@ func (a *app) taskAskCmd() *cobra.Command {
 	return cmd
 }
 
-// projectAskCmd is `project ask` (Issue #262, openspec/changes/agent-chat design.md 3 章):
+// projectAskCmd is `project ask` (Issue #262, openspec/changes/archive/2026-12-15-agent-chat design.md 3 章):
 // task ask for a project, from the cache (nothing is fetched).
 func (a *app) projectAskCmd() *cobra.Command {
 	var promptOnly bool

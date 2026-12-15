@@ -12,7 +12,7 @@ import (
 )
 
 // get_agent_chat's proposals and apply_agent_chat_proposals (Issue #262 段 4,
-// openspec/changes/agent-chat design-proposals.md 4 章).
+// openspec/changes/archive/2026-12-15-agent-chat design-proposals.md 4 章).
 
 const applyAnswer = "答えです。\n\n```asagao-proposals\n" +
 	`{"kind":"subtask","name":"見積もり\u001b]52;c;Zm9v\u0007を頼む","notes":"12/20 まで‮"}` + "\n" +

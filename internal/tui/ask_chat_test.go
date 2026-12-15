@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// The conversation with the agent in the TUI (Issue #262, openspec/changes/agent-chat
+// The conversation with the agent in the TUI (Issue #262, openspec/changes/archive/2026-12-15-agent-chat
 // design-tui.md 5 章の段 5).
 
 func (h *harness) chats(f readmodel.AgentChatFilter) []readmodel.AgentChatSummary {

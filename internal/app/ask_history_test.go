@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// The conversation so far in the text (Issue #262, openspec/changes/agent-chat design.md
+// The conversation so far in the text (Issue #262, openspec/changes/archive/2026-12-15-agent-chat design.md
 // 1・2 章).
 
 func TestAskHistorySection(t *testing.T) {

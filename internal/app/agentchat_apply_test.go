@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// Making the proposals of a saved turn (Issue #262 段 4, openspec/changes/agent-chat
+// Making the proposals of a saved turn (Issue #262 段 4, openspec/changes/archive/2026-12-15-agent-chat
 // design-proposals.md 2・3 章, design.md 4 章).
 
 // chatTurn keeps a turn of scope about target whose answer is answer, and returns the

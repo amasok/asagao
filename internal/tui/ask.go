@@ -27,7 +27,7 @@ import (
 )
 
 // Asking the agent of [agent] (Issue #173, openspec/changes/archive/2026-12-05-ask-agent
-// design.md 6 章), as a conversation (Issue #262, openspec/changes/agent-chat design-tui.md
+// design.md 6 章), as a conversation (Issue #262, openspec/changes/archive/2026-12-15-agent-chat design-tui.md
 // 1・2 章): space . opens the question's prompt for the task chosen then, or in the sidebar
 // for the project chosen (askTarget); tab there switches the scope (task → tree → project).
 // Enter asks, and a screen (overlayAsk) waits for the answer (Esc stops the agent) and then
