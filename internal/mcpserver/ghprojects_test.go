@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/asana"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
@@ -25,6 +26,10 @@ func projectsSeed(t *testing.T) *store.Store {
 	t.Helper()
 	ctx := context.Background()
 	st := seed(t)
+	// a tag the cache has: an unknown one is an error, not a filter (#237)
+	if err := st.UpsertTags(ctx, []asana.Tag{{GID: "g9", Name: "日用品"}}); err != nil {
+		t.Fatal(err)
+	}
 	gen, err := st.LoginGitHub(ctx)
 	if err != nil {
 		t.Fatal(err)

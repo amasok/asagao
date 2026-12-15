@@ -32,8 +32,8 @@ func (s *Server) listTasks(ctx context.Context, _ *mcp.CallToolRequest, in ListT
 	}
 	res, out, err := s.listTasksAsIs(ctx, in)
 	rd.Tasks(out.Tasks)
-	for i := range out.Groups {
-		rd.Tasks(out.Groups[i].Tasks)
+	for _, g := range out.Groups { // the second level's tasks too (#241)
+		g.EachTasks(rd.Tasks)
 	}
 	return res, out, err
 }

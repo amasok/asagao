@@ -63,7 +63,10 @@ type action struct {
 	plan        string              // a feature the workspace's plan may lack (plan.*): hidden without it
 	bulk        bool                // also acts on the marked tasks (bulk.go), so usable with them and no selection
 	ready       func(m *Model) bool // offered only when it returns true (nil: always)
-	run         func(m *Model) tea.Cmd
+	// noTask: needTask's action also offered with no task nor marks when it returns true
+	// (its run says in the status line why it does nothing there)
+	noTask func(m *Model) bool
+	run    func(m *Model) tea.Cmd
 }
 
 // The menu's groups: ids, whose names are groupTitle's.
@@ -101,7 +104,7 @@ func (m *Model) actions() []action {
 		{id: "assignee", key: "u", shortcut: []string{"@"}, group: groupTask, label: tActAssignee.In(l), ctx: ctxTask, needTask: true, bulk: true, run: orMarked(withField(capability.FieldAssignee, (*Model).bulkAssignee), (*Model).openAssigneePicker)},
 		{id: "tags", key: "t", group: groupTask, label: tActTags.In(l), ctx: ctxTask, needTask: true, run: (*Model).openTagEditor},
 		{id: "manage_tags", key: "y", group: groupTask, label: tActManageTags.In(l), ctx: ctxAll, plan: plan.Tags, run: (*Model).openTagManager},
-		{id: "move", key: "m", shortcut: []string{"m"}, group: groupTask, label: m.moveLabel(), ctx: ctxTask, needTask: true, bulk: true, run: (*Model).moveOrRegroup},
+		{id: "move", key: "m", shortcut: []string{"m"}, group: groupTask, label: m.moveLabel(), ctx: ctxTask, needTask: true, bulk: true, noTask: (*Model).nestedList, run: (*Model).moveOrRegroup},
 		{id: "edit_fields", key: "$", group: groupTask, label: tActEditFields.In(l), ctx: ctxTask, needTask: true, bulk: true, run: orMarked(withField(capability.FieldCustomFields, (*Model).bulkEditFields), (*Model).editFields)},
 		{id: "append_field", shortcut: []string{"+"}, group: groupTask, label: tActAppendField.In(l), ctx: ctxDetail, needTask: true, run: (*Model).startAppendField},
 		{id: "comment", key: "c", shortcut: []string{"c"}, group: groupTask, label: tActComment.In(l), ctx: ctxTask, needTask: true, run: func(m *Model) tea.Cmd { return m.writeKey("c") }},
@@ -131,6 +134,7 @@ func (m *Model) actions() []action {
 		{id: "search_asana", key: "g", group: groupView, label: tActSearchAsana.In(l), ctx: ctxAll, run: (*Model).searchAsana},
 		{id: "saved_search", key: "/", group: groupView, label: tActSavedSearch.In(l), ctx: ctxAll, run: (*Model).openSavedSearchPicker},
 		{id: "field_filter", key: "F", group: groupView, label: tActFieldFilter.In(l), ctx: ctxAll, run: (*Model).openFieldFilterPicker},
+		{id: "assignee_filter", key: "%", group: groupView, label: tActAssigneeFilter.In(l), ctx: ctxAll, run: (*Model).openAssigneeFilterPicker},
 		{id: "view", key: "v", shortcut: []string{"v"}, group: groupView, label: tActView.In(l), ctx: ctxList | ctxBoard | ctxCalendar, run: func(m *Model) tea.Cmd { return m.viewKey("v") }},
 		{id: "zoom", key: "z", shortcut: []string{"z"}, group: groupView, label: tActZoom.In(l), ctx: ctxTask, needTask: true, run: func(m *Model) tea.Cmd { return m.viewKey("z") }},
 		{id: "group_by", key: "|", shortcut: []string{"|"}, group: groupView, label: tActGroupBy.In(l), ctx: ctxList | ctxBoard, needProject: true, run: (*Model).openGroupByPicker},
@@ -236,7 +240,7 @@ func (m *Model) available() []action {
 		if activity && !deskActivityAction(a) && !m.anchorListAction(a) {
 			continue
 		}
-		if a.ctx&ctx == 0 || (a.needTask && !hasTask && !(a.bulk && hasMarked)) || (a.needProject && m.currentProject() == "") ||
+		if a.ctx&ctx == 0 || (a.needTask && !hasTask && !(a.bulk && hasMarked) && !(a.noTask != nil && a.noTask(m))) || (a.needProject && m.currentProject() == "") ||
 			(a.needInbox && m.currentScope().kind != scopeInbox) || (a.plan != "" && !m.planOK(a.plan)) ||
 			(a.ready != nil && !a.ready(m)) || m.deskHides(a, hasMarked) || m.githubHides(a, hasMarked) {
 			continue

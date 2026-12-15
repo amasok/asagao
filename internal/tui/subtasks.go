@@ -56,7 +56,7 @@ func withSubtasks(ctx context.Context, st *app.UseCases, rows []row, expanded ma
 		}
 		subs := children[r.task.GID]
 		for i := range subs {
-			add(row{task: &subs[i], depth: r.depth + 1})
+			add(row{task: &subs[i], depth: r.depth + 1, level: r.level}) // (under its parent's group)
 		}
 	}
 	for _, r := range rows {

@@ -41,12 +41,25 @@ asagao task list --due-before +7d          # due within 7 days
 asagao task list --overdue                 # overdue
 asagao task list --project Move --section Furniture --assignee any
 asagao task list --tag groceries --all     # include completed tasks
+asagao task list --tag urgent --tag waiting                    # either of them
+asagao task list --tag urgent --tag waiting --tag-match all    # both of them
+asagao task list --field Priority=High --field Priority=Medium --field Status=Doing   # (High or Medium) and Doing
+asagao task list --assignee me --assignee Tanaka               # me or Tanaka
 asagao search address change --json        # several words are AND
 asagao search invoice --remote --all       # search Asana too
 asagao task list --project Move --group-by "Work status" --json   # returned grouped by option
+asagao task list --project Move --group-by "assignee,Work status"  # by assignee, and in each by option
 ```
 
+A tag or custom field name the cache does not have (the near names are listed), `--overdue` with `--completed`, a `--due-after` later than `--due-before`, and a negative `--limit` or `--modified-within` are errors, not "0 tasks". `--overdue` with `--due-before` keeps tasks due by the earlier of the two.
+
+`--tag`, `--field` and `--assignee` can be repeated (commas do not split them). Values of one kind (for custom fields, of one field) are "any of them" (OR), different kinds "all of them" (AND). For tags only, `--tag-match all` asks for tasks with all of them (the default is `any`).
+- Repeated values are merged and empty ones dropped (`--assignee ""` alone is everyone, as before). `any` (everyone) cannot be given with other assignees. At most 20 values of each kind (for custom fields, all field and value pairs together), 100 before merging, and 1KB a value.
+- A field written once by gid and once by name counts as two fields (AND). When one of the values is wrong, the error names the single flag (`--tag: …`).
+
 `task list --group-by <key>` groups the tasks of a project (`--project` or `.asana.json`). The key is `section`, `assignee`, or a single-select custom field of the project (its name or gid, case ignored). The grouping is the same as the TUI's `|`: for a field, in the order of the options (with colors), and tasks without a value go in "Not set" at the end ("Unassigned" for assignees). Read-only fields and fields that are not single-select cannot be used, and the error lists the keys you can choose. `--json` returns an array of groups (`name`, `color`, `value`, `count`, `tasks`). The grouping chosen in the TUI is not used.
+
+Join two keys with `,` to group in two levels (`--group-by "assignee,Work status"` groups by assignee, and each group by option). Two levels at most, and the same key only once (`Work status,<its gid>` is the same key). For a field whose name has a `,`, the whole is first read as one name; if it is not one, the parts before and after each `,` are tried. When it can be split in more than one way it is an error: name the field by its gid. In text, the second level's headings are indented by 2 and their tables by 4. In `--json`, a first-level group has `groups` (an array of the second level's groups, each shaped like a one-level group) instead of `tasks`, and `count` is the sum of the tasks in it. The first level keeps empty sections and enabled options as one level does; the second shows only the groups that have tasks. `--limit` counts tasks. A GitHub Project groups by one level only.
 
 In `--json` rows, Asana tasks with a parent get `ancestors` (the chain of parents followed through the cache, as `{gid, name}`, the root first and the direct parent last). You can tell which milestone a deep subtask is under without following the parents again. When a parent on the way is not in the cache and the root is not reached, `ancestors_partial: true` is added (when even the direct parent is not in the cache, `ancestors` is not added).
 
@@ -58,7 +71,7 @@ asagao task list --project Prototype --type milestone --include-subtasks --all -
 
 `task list --output <file>` writes the same JSON as `--json` to a file, and prints the count and the path on standard error (`--json` is not needed; `-` means standard output). The file is readable only by you (0600) and is replaced once fully written, so readers never read it half written. It does not write through symbolic links. An example of syncing and writing on a schedule is in [Sync](sync.md#syncing-on-a-schedule-and-writing-to-a-file).
 
-With `--redact`, `task list`, `search` and `task show` replace people's names in the JSON with words for their roles, in Japanese whatever the display language ("自分" (me), "担当者" (assignee), "書いた人" (author) and so on), and remove people's gids. Use it with `--json` (for `task list`, `--output` too); not with `--group-by assignee`. What is replaced and what is left is in [Redact people's names](agents.md#redact-peoples-names---redact-redact).
+With `--redact`, `task list`, `search` and `task show` replace people's names in the JSON with words for their roles, in Japanese whatever the display language ("自分" (me), "担当者" (assignee), "書いた人" (author) and so on), and remove people's gids. Use it with `--json` (for `task list`, `--output` too); not with `--group-by assignee` (at either of two levels). Grouped in two levels, the tasks in the second level's groups are redacted too. What is replaced and what is left is in [Redact people's names](agents.md#redact-peoples-names---redact-redact).
 
 ```sh
 asagao task list --project Prototype --assignee any --redact --output tasks.json
@@ -231,7 +244,7 @@ These can be read while you sync [GitHub Projects](github.md#projects) (the `[gi
 
 | Command | What it does |
 |----------|------|
-| `task list --where github [--project <Project>] [--group-by <field>]` | A Project's Items. `--project` is the name, `owner/number`, or a `gh:PVT_…` id (with `--where github`, only GitHub is searched). `--group-by` is the name or id of a single-select or Iteration field |
+| `task list --where github [--project <Project>] [--group-by <field>]` | A Project's Items. `--project` is the name, `owner/number`, or a `gh:PVT_…` id (with `--where github`, only GitHub is searched). `--group-by` is the name or id of a single-select or Iteration field (one level only) |
 | `task list --where all` / `search <keyword>...` | Items too, after Asana and local (`search` searches the titles and `<repo>#<number>` of the Items in the cache; no search is sent to GitHub) |
 | `task show gh:PVTI_…` | An Item's detail (fields, body, comments, connected PRs). If the detail was fetched more than 5 minutes ago, it is fetched again before being shown. `--json` has the same shape as `task` of MCP's `get_task` (the `github` key; `fields` with all of the Project's fields and their `id`, `options` and `iterations`; `can_update`) |
 | `task field gh:PVTI_… <field> [value] [--clear]` | Change a Project field of an Item and send it to GitHub at once (if it cannot be sent, it is queued and sent on the next sync). Fields, options and Iterations by name (case ignored) or id; dates can be relative too. `--add-option` is refused. `--json` has `place: "github"`, `sent` and `note`. Values, permissions and limits are in [GitHub's "Writing"](github.md#writing-changing-fields) |
@@ -239,8 +252,8 @@ These can be read while you sync [GitHub Projects](github.md#projects) (the `[gi
 | `project list` | After the local projects, Projects as `◇ owner/number name` (the `github` key in `--json`) |
 | `project show <Project>` | A Project's owner, number, URL, fields and number of Items (Asana is not asked) |
 
-- The filters that apply to Items are only completed, due date (only when the Project has a date field named `期日`, `締め切り`, `Due`, `Due date` or `Deadline`), `--modified-within`, `--assignee me`, and the search text. The default assignee (you) is not applied to Items.
-- With other filters (`--tag`, `--section`, `--field`, `--assignee` for someone else), Items are not shown, and standard error says "note: GitHub Items are left out, as the --tag filter does not apply to them" (on standard error with `--json` too; the shape of standard output does not change).
+- The filters that apply to Items are only completed, due date (only when the Project has a date field named `期日`, `締め切り`, `Due`, `Due date` or `Deadline`), `--modified-within`, `--assignee me` (with you and others, as `--assignee me --assignee Tanaka`, your Items are shown too), and the search text. The default assignee (you) is not applied to Items.
+- With other filters (`--tag`, `--section`, `--field`, `--assignee` without you), Items are not shown, and standard error says "note: GitHub Items are left out, as the --tag filter does not apply to them" (on standard error with `--json` too; the shape of standard output does not change).
 - In the text table, the "where" column shows `◇ owner/number`. When there are only Items, the state column shows the value of the Status field (if none, `open`, `closed` or `merged`). Issues and PRs by outside people get `ext` (outside) after the name.
 
 ```

@@ -178,7 +178,8 @@ const MaxAncestors = 32
 // TaskFilter selects tasks from the store. Zero values mean "no filter".
 type TaskFilter struct {
 	WorkspaceGID string
-	AssigneeGID  string
+	// AssigneeGIDs keep tasks assigned to any of them (none: anyone's).
+	AssigneeGIDs []string
 	ProjectGID   string
 	SectionGID   string
 	ParentGID    string
@@ -190,11 +191,11 @@ type TaskFilter struct {
 	ModifiedAfter string
 	// SortByModified orders by last modification, newest first (instead of due date).
 	SortByModified bool
-	Tag            string // tag name or gid
-	// Field (a custom field's gid or name) keeps tasks whose field has FieldValue (its text,
-	// or one of its options); with FieldValue "" any value.
-	Field      string
-	FieldValue string
+	// Tags (names or gids) keep tasks with any of them, or with all of them when TagsAll.
+	Tags    []string
+	TagsAll bool
+	// Fields keep tasks that match each of them (Issue #240).
+	Fields []FieldMatch
 	// Subtype keeps the tasks whose resource_subtype is this (#166): "milestone",
 	// "approval" or "default_task".
 	Subtype string `json:",omitempty"`
@@ -209,6 +210,43 @@ type TaskFilter struct {
 	// set for one read, never saved.
 	ParentGIDs []string `json:",omitempty"`
 	Limit      int
+}
+
+// FieldMatch keeps tasks whose custom field Field (its gid or name) has one of Values (its
+// text, or one of its options), or any value when Values is empty (Issue #240).
+type FieldMatch struct {
+	Field  string
+	Values []string
+}
+
+// FieldMatches groups a normalized FilterSpec's custom field filters ("name=value" or
+// "name") by field, compared as Normalize compares them (ASCII case and spaces ignored), in
+// the order first written. A field written without a value too matches any value.
+func FieldMatches(fields []string) []FieldMatch {
+	var out []FieldMatch
+	at := map[string]int{}
+	anyValue := map[string]bool{}
+	for _, s := range fields {
+		name, value := ParseFieldFilter(s)
+		k := asciiLower(name)
+		i, ok := at[k]
+		if !ok {
+			i = len(out)
+			at[k] = i
+			out = append(out, FieldMatch{Field: name})
+		}
+		if value == "" {
+			anyValue[k] = true
+		} else {
+			out[i].Values = append(out[i].Values, value)
+		}
+	}
+	for k, i := range at {
+		if anyValue[k] {
+			out[i].Values = nil
+		}
+	}
+	return out
 }
 
 // RemoteSearchResult is what a search in Asana found (Issue #36).

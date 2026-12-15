@@ -81,8 +81,9 @@ func (s *Store) ListTasks(ctx context.Context, f TaskFilter) ([]TaskSummary, err
 	if f.WorkspaceGID != "" {
 		add("t.workspace_gid = ?", f.WorkspaceGID)
 	}
-	if f.AssigneeGID != "" {
-		add("t.assignee_gid = ?", f.AssigneeGID)
+	if len(f.AssigneeGIDs) > 0 {
+		cond, a := inList("t.assignee_gid", f.AssigneeGIDs)
+		add(cond, a...)
 	}
 	if f.ProjectGID != "" {
 		add("EXISTS (SELECT 1 FROM task_memberships m WHERE m.task_gid = t.gid AND m.project_gid = ?)", f.ProjectGID)
@@ -112,12 +113,21 @@ func (s *Store) ListTasks(ctx context.Context, f TaskFilter) ([]TaskSummary, err
 	if f.DueAfter != "" {
 		add("t.due_on <> '' AND t.due_on >= ?", f.DueAfter)
 	}
-	if f.Tag != "" {
-		add(`EXISTS (SELECT 1 FROM task_tags tt JOIN tags g ON g.gid = tt.tag_gid
-			WHERE tt.task_gid = t.gid AND (g.gid = ? OR g.name = ?))`, f.Tag, f.Tag)
+	const tagCond = `EXISTS (SELECT 1 FROM task_tags tt JOIN tags g ON g.gid = tt.tag_gid
+			WHERE tt.task_gid = t.gid AND (%s))`
+	switch {
+	case len(f.Tags) == 0:
+	case f.TagsAll: // each of them (Issue #240)
+		for _, tag := range f.Tags {
+			add(fmt.Sprintf(tagCond, "g.gid = ? OR g.name = ?"), tag, tag)
+		}
+	default: // any of them
+		gids, ga := inList("g.gid", f.Tags)
+		names, na := inList("g.name", f.Tags)
+		add(fmt.Sprintf(tagCond, gids+" OR "+names), append(ga, na...)...)
 	}
-	if f.Field != "" {
-		cond, a := fieldCondition(f.Field, f.FieldValue)
+	for _, m := range f.Fields { // each field, any of its values
+		cond, a := fieldCondition(m.Field, m.Values)
 		add(cond, a...)
 	}
 	for _, term := range strings.Fields(f.Query) {

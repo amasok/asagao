@@ -9,6 +9,12 @@ import (
 	"github.com/amasok/asagao/internal/domain/desk"
 )
 
+// filterListsNote is what list_tasks and search_tasks say of the filters' lists (Issue #240).
+const filterListsNote = "assignees, tags and fields take several values (with assignee, tag, field: the single one first): " +
+	"the values of one kind (of one custom field) are ORed, different kinds ANDed; tags are ANDed with tag_match \"all\". " +
+	"At most 20 values each (fields: all pairs together), 100 before repeated ones are merged, 1KB a value. " +
+	"An error in a list's value names the single key (tag:, field:, assignee:). "
+
 // New builds the MCP server with all tools registered. ctx is the server's: what the plan
 // of the workspaces offers is read under it, to leave out the tools it does not.
 func (s *Server) New(ctx context.Context) *mcp.Server {
@@ -49,16 +55,19 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 	addTool(s, srv, &mcp.Tool{Name: "list_tasks", Annotations: listAnn,
 		Description: "List tasks from the local cache. Defaults to my incomplete tasks, ordered by due date. " +
 			"where picks Asana's tasks (asana, the default), the local-only ones (local: without assignee, all of them) or both (all). " +
-			"Filter by project/section, assignee, due date range, overdue, tag or completion. " +
+			"Filter by project/section, assignee, due date range, overdue, tag, custom field or completion. " +
+			filterListsNote +
 			"A project's or section's tasks are in Asana's order (by section), as are get_task's subtasks. " +
 			"A project whose tasks are not cached yet (unfetched in list_projects) is fetched from Asana first when online. " +
-			"With project, group_by groups the tasks by section, assignee or a single-choice custom field. " +
+			"With project, group_by groups the tasks by section, assignee or a single-choice custom field, " +
+			"or in two levels by two of them joined by \",\" (\"assignee,Priority\"): then each group has name, count (of its tasks) " +
+			"and groups (the second level's, those with tasks; each with tasks) and no tasks. " +
 			"type picks milestones (or approvals, plain tasks); include_subtasks adds the subtasks under each task as rows right after it, " +
 			"so a milestone's subtasks come with their custom_fields in one call. A subtask's row has ancestors (its parents, the root first). " +
 			"where: github (or all) lists the items of the GitHub Projects the user syncs ([github] projects), after Asana's and the local-only ones, " +
 			"each with a \"github\" key; project also takes such a Project by its gh: id, name or owner/number, and group_by its single-select or iteration field. " +
 			"Their due date (due_on) is the project's date field named \"期日\" (due date), \"締め切り\" (deadline), Due, Due date or Deadline. " +
-			"Only the completion, due date, modified, query and assignee=me filters apply to them: with another (tag, section, custom field, another assignee) " +
+			"Only the completion, due date, modified, query and assignee=me filters apply to them (with several assignees including me, they are my items): with another (tag, section, custom field, assignees without me) " +
 			"they are left out, said in note. " + githubTextCaution + outNote}, s.listTasksTool)
 	addTool(s, srv, &mcp.Tool{Name: "search_tasks", Annotations: readOnly,
 		Description: "Full-text search over task names, descriptions and comments in every synced project. " +
@@ -67,7 +76,7 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 			"Set remote=true to also search Asana for tasks the cache lacks (they are cached; " +
 			"without Asana's premium search, Asana matches the start of task names only). " +
 			"The items of the synced GitHub Projects are searched too (where: all or github), by their title and <repo>#<number>, in the cache only " +
-			"(GitHub is never searched). " + githubTextCaution,
+			"(GitHub is never searched). " + filterListsNote + githubTextCaution,
 		// The filter is list_tasks', but not its defaults (#236).
 		InputSchema: inputSchemaWith[SearchInput](map[string]string{
 			"assignee":   `"any" (default: everyone's tasks), "me", or a user gid or name`,

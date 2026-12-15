@@ -40,7 +40,7 @@ flowchart LR
 
 | ツール | 内容 |
 |--------|------|
-| `list_tasks` | タスク一覧（デフォルトは自分の未完了。プロジェクト・セクション・担当者・期日・期限切れ・タグで絞り込み。`modified_within_days` で最近の更新）。プロジェクトを指定して `group_by`（`section`・`assignee`・単一選択のカスタムフィールドの名前か gid）を渡すと、TUI のグループ分けと同じ順で `groups`（`name`・`color`・`value`・`count`・`tasks`）に分けて返す（このとき `tasks` は null）。指定したプロジェクトのタスクをまだ取っていなければ、その場で取る（取れなければ `note` に書く）。`where` で Asana のタスク（`"asana"`。既定）・手元のタスク（`"local"`）・GitHub の Project の Item（`"github"`）・全部（`"all"`）を選ぶ。手元の行には `local_only: true`・`changed_by`・`changed_at`、GitHub の Item には `github` が付く（[GitHub の Project](#github-の-project)）。親のある Asana のタスクの行には、キャッシュでたどった親の列 `ancestors`（根が先・直の親が最後の `{gid, name}`）が付く。途中の親がキャッシュになく根まで届かないときは `ancestors_partial: true`。`search_tasks`・`get_task` の行も同じ。`type` で種類（`milestone`・`approval`・`task`）に絞る。`include_subtasks: true` で、各行のすぐ後ろにその下のサブタスク（孫以下も、深さ優先・Asana の並び）を同じ形の行（`custom_fields`・`memberships`・`ancestors` 付き）で足す。ほかの絞り込みは上の行を選ぶのにだけ効き、`completion` はサブタスクの行にも効く（終わったサブタスクの下の未完了の孫は出る）。`limit` はサブタスクも数える。Asana のタスクだけで、`group_by` や `where` の `local`・`github`・`all` とは使えない |
+| `list_tasks` | タスク一覧（デフォルトは自分の未完了。プロジェクト・セクション・担当者・期日・期限切れ・タグで絞り込み。`modified_within_days` で最近の更新）。プロジェクトを指定して `group_by`（`section`・`assignee`・単一選択のカスタムフィールドの名前か gid）を渡すと、TUI のグループ分けと同じ順で `groups`（`name`・`color`・`value`・`count`・`tasks`）に分けて返す（このとき `tasks` は null）。`group_by` に基準を `,` でつなぐと 2 段に分け（`"assignee,優先度"`。2 段まで、同じ基準は 1 回、読み方は [CLI](cli.md) の `--group-by` と同じ）、1 段目のグループは `tasks` の代わりに `groups`（2 段目のグループの配列。タスクのあるものだけ）を持ち、`count` は中のタスクの合計。指定したプロジェクトのタスクをまだ取っていなければ、その場で取る（取れなければ `note` に書く）。`where` で Asana のタスク（`"asana"`。既定）・手元のタスク（`"local"`）・GitHub の Project の Item（`"github"`）・全部（`"all"`）を選ぶ。手元の行には `local_only: true`・`changed_by`・`changed_at`、GitHub の Item には `github` が付く（[GitHub の Project](#github-の-project)）。親のある Asana のタスクの行には、キャッシュでたどった親の列 `ancestors`（根が先・直の親が最後の `{gid, name}`）が付く。途中の親がキャッシュになく根まで届かないときは `ancestors_partial: true`。`search_tasks`・`get_task` の行も同じ。`type` で種類（`milestone`・`approval`・`task`）に絞る。`include_subtasks: true` で、各行のすぐ後ろにその下のサブタスク（孫以下も、深さ優先・Asana の並び）を同じ形の行（`custom_fields`・`memberships`・`ancestors` 付き）で足す。ほかの絞り込みは上の行を選ぶのにだけ効き、`completion` はサブタスクの行にも効く（終わったサブタスクの下の未完了の孫は出る）。`limit` はサブタスクも数える。Asana のタスクだけで、`group_by` や `where` の `local`・`github`・`all` とは使えない |
 | `search_tasks` | タスク名・説明・コメントを全文検索（`remote: true` で Asana も探し、見つかったタスクをキャッシュに入れる）。`where` の既定は `"all"`（手元と、同期している GitHub の Project の Item も探す） |
 | `get_task` | タスク詳細。説明（`description_markdown`）とコメント（`comments[].markdown`）をマークダウンで 1 回ずつ返す（サブタスク・タグ・添付・カスタムタイプとその選択肢込み。オンラインなら最新を取得）。`task` には `notes`・`html_notes`・`stories` を入れない。コメント以外の履歴（プロジェクトに入った・期日が変わった など）は `include_activity: true` のときだけ `activity`（新しい順に 30 件まで。`type`・`created_at`・`author`・`text`）と `activity_total` で返す。手元のタスクは Asana に問い合わせず、`local_only: true`・`created_by`・`changed_by`・`changed_at` を返す。上げた後の古い `desk:` の gid なら上げた先と `moved_to`（[下の説明](#上げた後の古い-gid)）。GitHub を使っていれば、結び付いた PR を `pull_requests` で返す（[GitHub の PR](#github-の-pr)）。GitHub の Project の Item（`gh:PVTI_…`）なら本文・コメント・つながっている PR（[GitHub の Project](#github-の-project)） |
 | `get_local_thread` | Asana のタスクの手元の会話（この PC だけ）を古い順に読む。1 回 50 件まで（`next_offset` で続き）、`full_text` で本文を切らずに（[手元のサブタスクと会話](#asana-のタスクに付ける手元のサブタスクと会話)） |
@@ -63,6 +63,20 @@ flowchart LR
 | `list_approvals` | AI の書き込みの承認待ち（承認待ち・送信中・保留・失敗。`all: true` で送った・捨てたものも）を古い順に。`--read-only` でも使える（[承認待ち](#承認待ちwrite-approval)） |
 | `get_approval` | 承認待ち 1 件の中身（変更ごとの前と後・送った後に読み直した値・承認の記録・結果）。`--read-only` でも使える |
 | `sync` | 未送信の変更を送り、Asana の変更を取り込む（`--read-only` では取り込むだけで、未送信の変更は送らない） |
+
+`list_tasks`・`search_tasks`・`run_saved_search` の絞り込みは、結果が「0 件」になるだけの書き間違いや矛盾をエラーにします: キャッシュにないタグ・カスタムフィールドの名前（`assignee`・`project` と同じく、近い名前を並べる）、`overdue` と `completion: "completed"`、`due_before` より後の `due_after`、負の `limit`・`modified_within_days`。`limit` は 500 まで（それより大きいと 500 にする）。`overdue` に `due_before` を添えると、早いほうの日までに絞ります。
+
+`list_tasks`・`search_tasks` は、値を並びで渡す引数も受け付けます。単数の引数と一緒に書くと、単数を先頭にして 1 つの条件にまとめます（`tag: "A", tags: ["B"]` は A か B）。読み方は [CLI](cli.md) の `--tag` などの繰り返しと同じです。
+
+| 引数 | 型 | 意味 |
+|---|---|---|
+| `tags` | 文字列の配列 | タグ名か gid。既定は「どれかが付いている」 |
+| `tag_match` | 文字列 | `"any"`（既定）か `"all"`（すべて付いている） |
+| `fields` | 文字列の配列 | `"名前=値"` か `"名前"`。同じ項目の値はどれか、違う項目はすべて |
+| `assignees` | 文字列の配列 | `"me"`・gid・名前。どれかの人。`assignee` も `assignees` も無いときだけ、担当者の既定（`list_tasks` は自分、`project` ありなら全員）がかかる |
+
+- 値は種類ごとに 20 個まで（`fields` は項目と値の組の合計）、まとめる前は 100 個まで、1 つの値は 1KB まで。超えるとキャッシュを読む前にエラーになります。`"any"` はほかの担当者と一緒に書けません。
+- 並びの値が誤っていても、エラーは単数の名前（`tag:`・`field:`・`assignee:`）で返ります。
 
 ### 書く
 
@@ -307,8 +321,8 @@ GitHub を使っているとき（[GitHub の PR を見る](github.md)）だけ�
 設定 `[github] projects` に書いた GitHub Projects (v2) を同期しているとき（[GitHub の「Projects」](github.md#projects)）だけ、その Item を読めます。変えられるのは `update_task` の `custom_fields` で Item の Project のフィールドだけで（下の「フィールドを変える」）、ほかの書き込みのツール（`add_comment`・`move_task`・`create_task` の `project` など）に `gh:` の id や GitHub の Project を渡すと「GitHub のものは読み取りだけです」と断ります（Asana にも手元にも書きません）。
 
 - **`list_tasks`・`search_tasks` の `where`**: `"github"` で Project の Item だけ、`"all"` で Asana・手元・GitHub の全部（Asana → 手元 → GitHub の順）。既定は今のまま（`list_tasks` は `"asana"`、`search_tasks` は `"all"`。Project を設定していれば `search_tasks` の既定にも Item が出ます）。`search_tasks` はキャッシュの Item のタイトルと `<repo>#<番号>` を探します（`remote: true` でも GitHub には検索を送りません）。
-- **`project`**: GitHub の Project の `gh:` の id・名前・`owner/番号` も受け付けます（`where: "asana"` では GitHub を探しません。同じ名前が Asana にあれば Asana が選ばれます）。`group_by` は単一選択と Iteration のフィールドの名前か id。
-- **効く絞り込み**: 完了・期日（期日のフィールドがある Project だけ）・`modified_within_days`・`assignee: "me"`（自分の login が担当にいる）・検索の文字。担当の既定（自分）は Item にかけません。ほかの絞り込み（`tag`・`section`・`field`・ほかの人の `assignee`）を付けると Item を出さず、`note` に「GitHub Project items are not listed: the tag filter cannot apply to them.」と書きます。
+- **`project`**: GitHub の Project の `gh:` の id・名前・`owner/番号` も受け付けます（`where: "asana"` では GitHub を探しません。同じ名前が Asana にあれば Asana が選ばれます）。`group_by` は単一選択と Iteration のフィールドの名前か id（1 段だけ。2 段の指定はエラー）。
+- **効く絞り込み**: 完了・期日（期日のフィールドがある Project だけ）・`modified_within_days`・`assignee: "me"`（自分の login が担当にいる。`assignees` に自分とほかの人を書いたときも、自分の Item を出す）・検索の文字。担当の既定（自分）は Item にかけません。ほかの絞り込み（`tag`・`section`・`field`・自分を含まない `assignee`・`assignees`）を付けると Item を出さず、`note` に「GitHub Project items are not listed: the tag filter cannot apply to them.」と書きます。
 - **期日**: Project の日付のフィールドのうち、名前が `期日`・`締め切り`・`Due`・`Due date`・`Deadline`（大文字小文字と前後の空白は区別しない）の最初のものを `due_on` にします。
 - **行の `github` のキー**（Asana と手元の行には出ません）。Asana の `assignee`・`tags`・`memberships` は空で、担当とラベルは `github` の中だけにあります。
 
@@ -647,7 +661,7 @@ upload_dirs = ["~/Documents/見積", "/Volumes/share/資料"]
 
 ## 人の名前を伏せる（`redact`）
 
-`list_tasks`・`search_tasks`・`get_task` に `redact: true` を渡すと、結果の人の名前を役割の言葉に置き換え、人の gid を外します（`out` で書くファイルも同じ）。置き換えは CLI の `--redact` と同じで、何を置き換え、何が残るかは [人の名前を伏せる](agents.md#人の名前を伏せる--redactredact) にあります。自分は「自分」になり、`comments[].mine` は残ります。`list_tasks` の `group_by: "assignee"` とは一緒に使えません。
+`list_tasks`・`search_tasks`・`get_task` に `redact: true` を渡すと、結果の人の名前を役割の言葉に置き換え、人の gid を外します（`out` で書くファイルも同じ）。置き換えは CLI の `--redact` と同じで、何を置き換え、何が残るかは [人の名前を伏せる](agents.md#人の名前を伏せる--redactredact) にあります。自分は「自分」になり、`comments[].mine` は残ります。`list_tasks` の `group_by` に `assignee` があると（2 段のどちらの段でも）一緒に使えません。2 段で分けたときは、2 段目のグループの中のタスクも伏せます。
 
 ## Docker Sandboxes（sbx）の中の Claude Code から使う
 

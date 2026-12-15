@@ -233,7 +233,7 @@ Besides the permissions for PRs, the following are needed.
 ### How to read them
 
 - TUI: the "◇ GitHub" part at the end of the sidebar ([the TUI's "GitHub Projects"](tui.md#github-projects)). List and board, the Item's detail, and search with `/`. Only the Item's fields can be changed (see "Where it can be used" in [Writing](#writing-changing-fields)).
-- CLI: `asagao task list --where github`, `--project amasok/1`, `--group-by Status`, `asagao task show gh:PVTI_…`, `asagao project list`, `asagao project show amasok/1` ([the CLI's "GitHub Projects"](cli.md#github-projects)).
+- CLI: `asagao task list --where github`, `--project amasok/1`, `--group-by Status` (one level only; two levels, as for an Asana project, are an error), `asagao task show gh:PVTI_…`, `asagao project list`, `asagao project show amasok/1` ([the CLI's "GitHub Projects"](cli.md#github-projects)).
 - MCP: `where: "github"` in `list_tasks` and `search_tasks` (`"all"` is everything: Asana, local and GitHub), `get_task`, `list_projects`, `get_project` ([MCP's "GitHub Projects"](mcp.md#github-projects)).
 - An Item has the same row shape as an Asana task, with a `github` key holding the kind, repo, number, state, author, assignees, labels and field values. Of the Project's date fields, the first one named `期日`, `締め切り`, `Due`, `Due date` or `Deadline` is used as the due date (due date filters and sorting work).
 - Outside people: Issues, PRs and comments by someone who is neither you nor an OWNER, MEMBER or COLLABORATOR of the Project's owner (or of a watched repository) have `external: true` (on screen, "ext" and "[outside]"). An OWNER of someone else's repository is an outside person too.

@@ -179,7 +179,7 @@ func (m *Model) openDependencyTargets(t readmodel.TaskSummary, dependents bool, 
 			if err != nil {
 				return depCandidatesMsg{err: err}
 			}
-			if tasks, err = st.Query().ListTasks(m.ctx, readmodel.TaskFilter{AssigneeGID: me, Completed: &open, Limit: 200}); err != nil {
+			if tasks, err = st.Query().ListTasks(m.ctx, readmodel.TaskFilter{AssigneeGIDs: []string{me}, Completed: &open, Limit: 200}); err != nil {
 				return depCandidatesMsg{err: err}
 			}
 		}

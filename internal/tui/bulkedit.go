@@ -242,7 +242,7 @@ func (m *Model) editFieldsPicker(tasks []readmodel.TaskSummary, msg editFieldsMs
 	// the cursor starts on what the list is grouped by
 	basis := editSection
 	if m.sectionsNotGroups() {
-		switch g := m.list.grouping; g.Kind {
+		switch g := m.list.grouping.First(); g.Kind { // the first axis's (design 3.3)
 		case groupField:
 			basis = editField + g.Field.GID
 		case groupAssignee:
@@ -902,6 +902,8 @@ func (m *Model) handleEditFieldsPicker(p *picker, item pickerItem) (tea.Cmd, boo
 		return m.bulkTagAction(p, item), true
 	case pickGroupValue:
 		return m.groupValueChosen(p, item), true
+	case pickGroupAxis:
+		return m.groupAxisChosen(p, item), true
 	case pickBulkField:
 		var value any
 		if item.value != "" {

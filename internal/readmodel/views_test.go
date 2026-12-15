@@ -69,7 +69,7 @@ func TestViewsJSON(t *testing.T) {
 			`{"workspaces":1,"projects":2,"sections":3,"tasks":4,"open_tasks":5,"last_sync":"2026-01-02T03:04:05Z"}`},
 		// TaskFilter is not shown, but its fields are the query: none has a JSON name
 		{"task filter", TaskFilter{WorkspaceGID: "w1", Completed: &no, Limit: 5},
-			`{"WorkspaceGID":"w1","AssigneeGID":"","ProjectGID":"","SectionGID":"","ParentGID":"","Completed":false,"DueBefore":"","DueAfter":"","ModifiedAfter":"","SortByModified":false,"Tag":"","Field":"","FieldValue":"","Query":"","Limit":5}`},
+			`{"WorkspaceGID":"w1","AssigneeGIDs":null,"ProjectGID":"","SectionGID":"","ParentGID":"","Completed":false,"DueBefore":"","DueAfter":"","ModifiedAfter":"","SortByModified":false,"Tags":null,"TagsAll":false,"Fields":null,"Query":"","Limit":5}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := json.Marshal(tc.v)
