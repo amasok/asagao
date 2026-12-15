@@ -81,7 +81,7 @@ CLI は `asagao chat list|show|delete|apply` で会話の一覧・中身と案�
 - **THEN** そのやりとりと木の材料を入れた文章を返し、会話には何も足さない
 
 ### Requirement: MCP から保存した会話の案を作る
-MCP は道具 `apply_agent_chat_proposals` (`chat`・`turn`・`pick`・`dry_run`) で、保存した会話の答えが返った回の案を、番号で選んで手元に作る (MUST)。案の名前・本文・置き先を渡す引数はなく、案は保存した答えから asagao が読む。置き先は作る直前に作り直した会話の材料のタスクだけとし、置けない案を 1 つでも選んでいれば何も作らない。1 回に 10 件までとし、Asana には送らない。書き手は `mcp:<名前>` とし、末尾に会話の案から作ったことを 1 行書く。作った案はもう一度作らない。返す文字は termsafe を通す。道具は `--allow-write` で名指ししないと出ず、`--read-only` では出ない。説明文で、利用者に案を見せて了承を得てから呼ぶよう求め、`hook allow-local-only` は `dry_run` の呼び出しだけを許す。
+MCP は道具 `apply_agent_chat_proposals` (`chat`・`turn`・`pick`・`dry_run`) で、保存した会話の答えが返った回の案を、番号で選んで手元に作る (MUST)。中身を渡す引数はない。置き先は作る直前に作り直した会話の材料のタスクだけとし、置けない案を 1 つでも選んでいれば何も作らない。1 回に 10 件までとし、Asana には送らない。書き手は `mcp:<名前>` とし、末尾に会話の案から作ったことを 1 行書く。作った案はもう一度作らない。返す文字は termsafe を通す。道具は今の書き込みの道具と同じく、`--allow-write` を付けたときは名指ししないと出ず (名前で呼んでも断る)、`--read-only` では出ない。説明文で、利用者に案を見せて了承を得てから呼ぶよう求め、`hook allow-local-only` は `dry_run` の呼び出しだけを許す。
 根拠: Issue #262 (design-proposals.md 4 章)
 
 #### Scenario: 中身を渡せない
@@ -91,6 +91,10 @@ MCP は道具 `apply_agent_chat_proposals` (`chat`・`turn`・`pick`・`dry_run`
 #### Scenario: 二度作らない
 - **WHEN** 作った案の番号をもう一度 `pick` に入れて呼ぶ
 - **THEN** 何も作らず、前に作った gid を添えて断る
+
+#### Scenario: 予約のまま止まった
+- **WHEN** 案を作る途中で MCP サーバーが止まり、gid が空の予約が 10 分より古くなる
+- **THEN** 次に案を読むとき、末尾の 1 行を持つ手元のものがあればその gid を埋め、無ければ予約を外してもう一度作れるようにする
 
 #### Scenario: 上限
 - **WHEN** `pick` に 11 個の番号を入れて呼ぶ

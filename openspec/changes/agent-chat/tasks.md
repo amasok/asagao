@@ -35,7 +35,7 @@
 - [ ] 4.2 app: 前置きにブロックの頼み方 (コマンド向けと MCP 向け、読み取り専用・`--allow-write` のとき)、新しい `internal/app/agentchat_apply.go` (置き先の検査 (`Tasks`・`Sections` を作り直す)、`Desk.CreateTask`・`Desk.AddComment` で 1 件ずつ、末尾の 1 行、作った gid、`applied`)
 - [ ] 4.3 CLI: `chat apply` (`--turn`・`--pick`・`--dry-run`・`--yes`・`--json`、端末での番号と `y/N`、説明の頭 200 文字、作った gid)、`chat show` に案の一覧と全文
 - [ ] 4.4 MCP: `get_agent_chat` に `proposals`、新しい道具 `apply_agent_chat_proposals` (`internal/mcpserver/agentchat.go`。`chat`・`turn`・`pick` (1〜10)・`dry_run`、置けない案があれば何も作らない、書き手 `mcp:<名前>`、二度作らない、説明文。design-proposals.md 4 章)、`allow.go` の `writeTools` に足す
-- [ ] 4.4a app: `applied` の予約 (`BEGIN IMMEDIATE` で確かめて足し、作ったら gid、失敗したら外す。TUI・CLI・MCP 共通)
+- [ ] 4.4a app: `applied` の予約 (`BEGIN IMMEDIATE` で確かめて足し、作ったら gid、失敗したら外す。10 分以内の空の予約は断り、古いものは末尾の 1 行で照合して埋めるか外す。TUI・CLI・MCP 共通)
 - [ ] 4.4b CLI: `hook allow-local-only` に `apply_agent_chat_proposals` の `dry_run: true` だけを許す
 - [ ] 4.5 文書: docs/agents.md・docs/cli.md・docs/mcp.md・docs/local.md (英語版も)
 - [ ] 4.6 テスト (design-proposals.md 5 章)
