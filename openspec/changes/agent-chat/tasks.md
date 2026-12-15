@@ -15,12 +15,12 @@
 
 ## 2. 会話の保存と続け方 (CLI まで)
 
-- [ ] 2.1 store: `internal/store/schema.go` の末尾にマイグレーション (`agent_chats`・`agent_chat_turns`、design.md 4 章)。新しい `internal/store/agentchat.go` (回を足す (`BEGIN IMMEDIATE`、`MAX(seq)+1`、30 回、会話が消えていたら・いっぱいなら新しい会話)・読む・一覧・消す・足したあとの掃除 (30 日・200 件、足した会話を除く)・`applied`)。`reset.go` の `ResetUpTo` の表に 2 つを足す
-- [ ] 2.2 app: 新しい `internal/app/agentchat.go` に `AgentChats` (回を足す (答えが返った回だけ)・会話を読む・一覧・消す)。`chat:` の id
-- [ ] 2.3 app: `ask.go` に「これまでのやりとり」(別の乱数の印、各行の頭に `desk.TextBar`、1 つ 16 KiB・全部 64 KiB、古い回から省く、直前の回を残す) と前置きの 1 行
-- [ ] 2.4 CLI: `task ask`・`project ask` に `--chat <id>|last` (last は同じ相手・範囲の最新。相手と範囲が違えば断る。`--prompt-only` は保存しない)、答えのあとに会話の id を標準エラーに。新しい `internal/cli/chat.go` に `chat list [--task|--project]`・`chat show <id> [--turn N] [--json]`・`chat delete <id>`
-- [ ] 2.5 文書: docs/agents.md・docs/cli.md (英語版も)
-- [ ] 2.6 テスト (design.md 8 章の段 2。マイグレーションの前後、Reset、同時に足す、消された会話に足す)
+- [x] 2.1 store: `internal/store/schema.go` の末尾にマイグレーション (`agent_chats`・`agent_chat_turns`、design.md 4 章)。新しい `internal/store/agentchat.go` (回を足す (`BEGIN IMMEDIATE`、`MAX(seq)+1`、30 回、会話が消えていたら・いっぱいなら新しい会話)・読む・一覧・消す・足したあとの掃除 (30 日・200 件、足した会話を除く)・`applied`)。`reset.go` の `ResetUpTo` の表に 2 つを足す
+- [x] 2.2 app: 新しい `internal/app/agentchat.go` に `AgentChats` (回を足す (答えが返った回だけ)・会話を読む・一覧・消す)。`chat:` の id
+- [x] 2.3 app: `ask.go` に「これまでのやりとり」(別の乱数の印、各行の頭に `desk.TextBar`、1 つ 16 KiB・全部 64 KiB、古い回から省く、直前の回を残す) と前置きの 1 行
+- [x] 2.4 CLI: `task ask`・`project ask` に `--chat <id>|last` (last は同じ相手・範囲の最新。相手と範囲が違えば断る。`--prompt-only` は保存しない)、答えのあとに会話の id を標準エラーに。新しい `internal/cli/chat.go` に `chat list [--task|--project]`・`chat show <id> [--turn N] [--json]`・`chat delete <id>`
+- [x] 2.5 文書: docs/agents.md・docs/cli.md (英語版も)
+- [x] 2.6 テスト (design.md 8 章の段 2。マイグレーションの前後、Reset、同時に足す、消された会話に足す)
 
 ## 3. MCP の会話
 

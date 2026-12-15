@@ -64,6 +64,21 @@ func TestAskHistoryLimits(t *testing.T) {
 	if !strings.Contains(s, "(答えの後ろを切りました)") || len(s) > askTurnMax+1000 {
 		t.Errorf("one answer: %d bytes", len(s))
 	}
+	// the bars count: an answer of empty lines stays within 16 KiB, and the section, of
+	// such turns only, within 64 KiB (review M1)
+	lines := "a" + strings.Repeat("\n", 16000) + "a"
+	s = askHistory(w, []AskTurn{{Seq: 1, Question: "q", Answer: lines}})
+	if len(s) > askTurnMax+1000 || !strings.Contains(s, "(答えの後ろを切りました)") {
+		t.Errorf("an answer of empty lines: %d bytes", len(s))
+	}
+	q := strings.Repeat("\n", MaxAskQuestion-2)
+	var many []AskTurn
+	for i := range 5 {
+		many = append(many, AskTurn{Seq: i + 1, Question: "q" + q + "q", Answer: lines})
+	}
+	if s = askHistory(w, many); len(s) > askHistoryMax || !strings.Contains(s, "### 5 回目の答え") {
+		t.Errorf("turns of empty lines: %d bytes", len(s))
+	}
 	// the oldest go first, the last one always stays, within 64 KiB
 	var turns []AskTurn
 	for i := range 10 {

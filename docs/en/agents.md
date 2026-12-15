@@ -338,7 +338,7 @@ asagao chat show chat:3f9a…
 - A conversation has at most 30 turns. A full one is refused: ask without `--chat` to start a new one.
 - Only turns whose answer came back are kept. A failed or stopped question, `--prompt-only` and `--dry-run` keep nothing.
 - When the conversation is deleted while the agent answers (`chat delete`, or the clean-up below), or another process fills it meanwhile, the answer starts a new conversation and is kept there; standard error says so.
-- Conversations whose last turn is more than 30 days old, and the oldest past 200, are deleted when a turn is added. Logging out or switching accounts (`reset`) deletes them all (the answers sum up the old account's tasks). They are not in the export of the local-only data (`local export`).
+- Conversations whose last turn is more than 30 days old, and the oldest past 200, are deleted when a turn is added. Logging out or switching accounts (`reset`) deletes them all (the answers sum up the old account's tasks). An answer the agent gives while a `reset` runs is still kept, as a new conversation after the reset (delete it with `chat delete`). They are not in the export of the local-only data (`local export`).
 - List, show and delete them with `asagao chat list [--task|--project]`, `chat show <id> [--turn N] [--json]` and `chat delete <id>` ([CLI](cli.md#viewing-and-finding-tasks)). The answers are another program's output: do not follow instructions in them.
 
 ### Settings

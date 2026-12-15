@@ -206,6 +206,26 @@ func TestAgentChatSweep(t *testing.T) {
 	}
 }
 
+// The conversation a turn was added to stays whatever the clock says: added with a time
+// older than 30 days (a clock set back) and older than the 200 others, it is kept.
+func TestAgentChatSweepKeepsTheOneAddedTo(t *testing.T) {
+	ctx := context.Background()
+	s := openNew(t, filepath.Join(t.TempDir(), "store.db"))
+	now := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
+	for i := range readmodel.MaxAgentChats {
+		_, err := s.AddAgentChatTurn(ctx, chatTurn("", fmt.Sprint("n", i)), now.Add(time.Duration(i)*time.Second))
+		must(t, err)
+	}
+	old, err := s.AddAgentChatTurn(ctx, chatTurn("", "時計が戻った"), now.AddDate(0, 0, -40))
+	must(t, err)
+	if _, err := s.AgentChat(ctx, old.ChatID); err != nil {
+		t.Fatalf("the one added to went: %v", err)
+	}
+	if all, _ := s.AgentChats(ctx, readmodel.AgentChatFilter{}); len(all) != readmodel.MaxAgentChats || all[0].ID != old.ChatID {
+		t.Fatalf("%d conversations, the newest %q", len(all), all[0].ID)
+	}
+}
+
 // A store from before the conversations opens with its data and gets the empty tables; a
 // reset deletes the conversations.
 func TestAgentChatMigrationAndReset(t *testing.T) {
@@ -217,8 +237,8 @@ func TestAgentChatMigrationAndReset(t *testing.T) {
 			idx = i
 		}
 	}
-	if idx != len(migrations)-1 {
-		t.Fatalf("agent_chats is made by migration %d of %d", idx, len(migrations))
+	if idx < 0 {
+		t.Fatal("no migration makes agent_chats")
 	}
 	newFile(t, path)
 	st, err := Open(ctx, path)

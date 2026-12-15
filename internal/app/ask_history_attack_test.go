@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -82,12 +83,13 @@ func TestAskHistoryAttackMarkerDiffers(t *testing.T) {
 	}
 }
 
-// 16 KiB per answer exactly: 16 KiB stays whole, one byte more is cut with a note; a
-// multi-byte character straddling the edge is not split; 64 KiB for the whole.
+// 16 KiB per answer exactly, its bar counted ("│ " and the line break): 16 KiB stays
+// whole, one byte more is cut with a note; a multi-byte character straddling the edge is
+// not split; 64 KiB for the whole.
 func TestAskHistoryAttackSizeEdges(t *testing.T) {
 	w := askWordsIn(i18n.Ja)
 	cutNote := strings.TrimSpace(w.turnCut)
-	exact := strings.Repeat("x", askTurnMax)
+	exact := strings.Repeat("x", askTurnMax-len(desk.TextBar+" \n"))
 	s := askHistory(w, []AskTurn{{Seq: 1, Question: "q", Answer: exact}})
 	if strings.Contains(s, cutNote) || !strings.Contains(s, exact) {
 		t.Error("an answer of exactly 16 KiB was cut")

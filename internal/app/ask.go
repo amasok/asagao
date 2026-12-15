@@ -522,12 +522,16 @@ func askHistory(w askWords, turns []AskTurn) string {
 		fmt.Fprintf(&b, w.turnQuestion, t.Seq)
 		b.WriteString(askBarred(t.Question))
 		fmt.Fprintf(&b, w.turnAnswer, t.Seq)
-		a := t.Answer
-		cut := cutBytes(a, askTurnMax)
-		b.WriteString(askBarred(cut))
-		if cut != a {
-			b.WriteString(w.turnCut)
+		// the bars count: an answer of empty lines grows by 4 bytes a line with them
+		barred := askBarred(t.Answer)
+		if len(barred) > askTurnMax {
+			barred = cutBytes(barred, askTurnMax-1) // with the line break, within askTurnMax
+			if !strings.HasSuffix(barred, "\n") {
+				barred += "\n"
+			}
+			barred += w.turnCut
 		}
+		b.WriteString(barred)
 		parts[i] = b.String()
 	}
 	fence := len("<<<"+marker+"\n") + len(marker+">>>\n")

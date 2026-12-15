@@ -141,6 +141,7 @@ var (
 	tChatMovedGone  = i18n.New("会話 %s は待つあいだに消えていたので、新しい会話にしました", "conversation %s was deleted meanwhile, so a new one was started")
 	tChatMovedFull  = i18n.New("会話 %s は待つあいだにいっぱいになったので、新しい会話にしました", "conversation %s got full meanwhile, so a new one was started")
 	tChatKept       = i18n.New("会話 %s の %d 回目に残しました (続けるときは --chat %[1]s)", "kept as turn %[2]d of conversation %[1]s (go on with --chat %[1]s)")
+	tChatDryRun     = i18n.New("--dry-run なので会話には残しません", "--dry-run: not kept in a conversation")
 	tChatNone       = i18n.New("会話はありません", "no conversations")
 	tChatTurns      = i18n.New("%d 回", "%d turns")
 	tChatTurnHead   = i18n.New("── %d 回目 (%s、%s) ──", "── turn %d (%s, %s) ──")

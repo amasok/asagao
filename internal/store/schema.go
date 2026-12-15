@@ -904,7 +904,9 @@ CREATE INDEX outbox_approval ON outbox(approval_id) WHERE approval_id <> '';
 `,
 	// 37: the conversations with the agent of [agent] (Issue #262, openspec/changes/agent-chat
 	// design.md 4 章): one row for each conversation (its scope and target, fixed when it
-	// starts) and one for each turn whose answer came back. Only agentchat.go reads and
+	// starts) and one for each turn whose answer came back. touched orders the conversations
+	// by their last turn (one more than the largest, at each turn: updated_at has whole
+	// seconds only). Only agentchat.go reads and
 	// writes them; a reset deletes them all (the answers sum up the old account's tasks).
 	`
 CREATE TABLE agent_chats (
@@ -915,9 +917,10 @@ CREATE TABLE agent_chats (
 	agent       TEXT NOT NULL DEFAULT '',
 	created_by  TEXT NOT NULL,
 	created_at  TEXT NOT NULL,
-	updated_at  TEXT NOT NULL
+	updated_at  TEXT NOT NULL,
+	touched     INTEGER NOT NULL DEFAULT 0
 );
-CREATE INDEX agent_chats_target ON agent_chats(target_gid, updated_at);
+CREATE INDEX agent_chats_target ON agent_chats(target_gid, touched);
 CREATE TABLE agent_chat_turns (
 	chat_id   TEXT NOT NULL REFERENCES agent_chats(id) ON DELETE CASCADE,
 	seq       INTEGER NOT NULL,

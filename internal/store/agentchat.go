@@ -20,6 +20,11 @@ var ErrAgentChatOther = errors.New("store: the conversation has another scope or
 // agentChatScopes are the scopes a conversation may have (the table's CHECK).
 var agentChatScopes = map[string]bool{"task": true, "tree": true, "project": true}
 
+// agentChatNextTouched is the touched of a conversation a turn was just added to: one
+// more than any, so that the order of the last turns holds within a second (updated_at has
+// whole seconds), in the write transaction that adds the turn.
+const agentChatNextTouched = "(SELECT COALESCE(MAX(touched), 0) + 1 FROM agent_chats)"
+
 // NewAgentChatID is a new conversation's id: "chat:" and 16 hex digits.
 func NewAgentChatID() string { return "chat:" + randomID() }
 
@@ -71,7 +76,7 @@ func (s *Store) AddAgentChatTurn(ctx context.Context, in readmodel.AgentChatTurn
 				}
 				added.Seq = last + 1
 				name := in.TargetName
-				if _, err := tx.ExecContext(ctx, `UPDATE agent_chats SET updated_at = ?,
+				if _, err := tx.ExecContext(ctx, `UPDATE agent_chats SET updated_at = ?, touched = `+agentChatNextTouched+`,
 					target_name = CASE WHEN ? <> '' THEN ? ELSE target_name END WHERE id = ?`, at, name, name, id); err != nil {
 					return err
 				}
@@ -82,8 +87,8 @@ func (s *Store) AddAgentChatTurn(ctx context.Context, in readmodel.AgentChatTurn
 			if id == "" {
 				id = NewAgentChatID()
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO agent_chats(id, scope, target_gid, target_name, agent, created_by, created_at, updated_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, id, in.Scope, in.TargetGID, in.TargetName, in.Agent, in.By, at, at); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO agent_chats(id, scope, target_gid, target_name, agent, created_by, created_at, updated_at, touched)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, `+agentChatNextTouched+`)`, id, in.Scope, in.TargetGID, in.TargetName, in.Agent, in.By, at, at); err != nil {
 				return err
 			}
 			added.Seq = 1
@@ -113,7 +118,7 @@ func (s *Store) sweepAgentChats(ctx context.Context, keep string, now time.Time)
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM agent_chats WHERE id <> ? AND id NOT IN (
-			SELECT id FROM agent_chats WHERE id <> ? ORDER BY updated_at DESC, rowid DESC LIMIT ?)`,
+			SELECT id FROM agent_chats WHERE id <> ? ORDER BY touched DESC LIMIT ?)`,
 			keep, keep, readmodel.MaxAgentChats-1); err != nil {
 			return err
 		}
@@ -191,7 +196,7 @@ func (s *Store) AgentChats(ctx context.Context, f readmodel.AgentChatFilter) ([]
 	if len(where) > 0 {
 		q += " WHERE " + strings.Join(where, " AND ")
 	}
-	q += " ORDER BY c.updated_at DESC, c.rowid DESC"
+	q += " ORDER BY c.touched DESC"
 	if f.Limit > 0 {
 		q += " LIMIT ?"
 		args = append(args, f.Limit)
@@ -216,7 +221,7 @@ func (s *Store) AgentChats(ctx context.Context, f readmodel.AgentChatFilter) ([]
 func (s *Store) LatestAgentChat(ctx context.Context, scope, target string) (string, error) {
 	var id string
 	err := s.db.QueryRowContext(ctx, `SELECT id FROM agent_chats WHERE scope = ? AND target_gid = ?
-		ORDER BY updated_at DESC, rowid DESC LIMIT 1`, scope, target).Scan(&id)
+		ORDER BY touched DESC LIMIT 1`, scope, target).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}

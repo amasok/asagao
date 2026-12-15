@@ -231,6 +231,7 @@ func (a *app) askPrepare(cmd *cobra.Command, chat string, in usecase.AskInput,
 // kept.
 func (a *app) keepTurn(cmd *cobra.Command, p askPrep, in usecase.AskInput, ans agentask.Answer) error {
 	if a.dryRun {
+		fmt.Fprintln(termsafe.Writer(cmd.ErrOrStderr()), tChatDryRun.In(a.lang))
 		return nil
 	}
 	ctx := cmd.Context()
