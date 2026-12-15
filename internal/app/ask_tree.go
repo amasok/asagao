@@ -98,8 +98,8 @@ func (a *askList) fit(budget int) string {
 	}
 	for _, c := range a.order {
 		l := &a.lines[c.i]
-		if l.gone || (c.desc && (l.noDesc || l.desc == "")) {
-			continue
+		if l.gone || (c.desc && (l.noDesc || l.desc == "")) || (!c.desc && a.keptBelow(c.i)) {
+			continue // a line with a line kept under it stays, so that no line looks like another's child
 		}
 		if !l.noDesc {
 			size -= len(l.desc)
@@ -123,6 +123,20 @@ func (a *askList) fit(budget int) string {
 	}
 	return s
 }
+
+// keptBelow says whether a line under line i (the lines are depth first) is still kept.
+func (a *askList) keptBelow(i int) bool {
+	for j := i + 1; j < len(a.lines) && a.lines[j].depth > a.lines[i].depth; j++ {
+		if !a.lines[j].gone {
+			return true
+		}
+	}
+	return false
+}
+
+// askHeadingName is a name in the heading of the material, which stays when the material
+// is cut: on one line, within 200 characters.
+func askHeadingName(name string) string { return askDescHead(name, 200) }
 
 // askDescHead is the head of a description on one line, within n characters ("" for none).
 func askDescHead(notes string, n int) string {
@@ -270,7 +284,8 @@ func (q Query) askTree(ctx context.Context, l i18n.Lang, in AskInput, d *readmod
 
 // askTreeOrder is the order the tree is cut in (design.md 3 章): the descriptions of the
 // completed tasks, then of the others, then the completed tasks' lines, then the lines
-// from the deepest; each from the bottom.
+// from the deepest; each from the bottom. A completed line with a line kept under it is
+// left for the deepest-first step (askList.fit skips it until what is under it is gone).
 func askTreeOrder(lines []askLine) []askCut {
 	var out []askCut
 	for _, pass := range []struct{ desc, done bool }{{true, true}, {true, false}, {false, true}} {
@@ -286,7 +301,7 @@ func askTreeOrder(lines []askLine) []askCut {
 	}
 	for d := maxDepth; d >= 1; d-- {
 		for i := len(lines) - 1; i >= 0; i-- {
-			if lines[i].depth == d && !lines[i].done {
+			if lines[i].depth == d {
 				out = append(out, askCut{i: i})
 			}
 		}

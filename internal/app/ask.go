@@ -218,7 +218,7 @@ func askTextWith(l i18n.Lang, d, parent *readmodel.TaskDetail, question string, 
 		fmt.Fprintf(&head, w.stale, at)
 	}
 	if tree != nil {
-		fmt.Fprintf(&head, w.headingsTree, question, oneline.String(d.Name), tree.count, marker)
+		fmt.Fprintf(&head, w.headingsTree, question, askHeadingName(d.Name), tree.count, marker)
 	} else {
 		fmt.Fprintf(&head, w.headings, question, marker)
 	}

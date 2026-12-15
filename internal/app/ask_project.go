@@ -249,7 +249,7 @@ func (q Query) askProject(ctx context.Context, l i18n.Lang, in AskInput, questio
 
 	// The text: the preface, the question, and the fenced material.
 	marker := "ASAGAO-TASK-" + askNonce()
-	head := askPreface(w, w.introProject, in, true) + fmt.Sprintf(w.headingsProject, question, oneline.String(name), marker)
+	head := askPreface(w, w.introProject, in, true) + fmt.Sprintf(w.headingsProject, question, askHeadingName(name), marker)
 	tail := marker + ">>>\n"
 	body := a.fit(MaxAskText - len(head) - len(tail))
 	if len(head)+len(body)+len(tail) > MaxAskText { // at last the section itself
@@ -273,7 +273,11 @@ func askProjectHead(w askWords, where, notes string, over bool, room int) string
 			desc, cut = c, true
 		}
 		quoted := "> " + strings.ReplaceAll(desc, "\n", "\n> ") + "\n"
-		if room >= 0 && len(w.projectDesc)+len(quoted) > room {
+		note := 0 // the note that it was cut counts in the room too
+		if cut {
+			note = len(w.projectDescCut)
+		}
+		if room >= 0 && len(w.projectDesc)+len(quoted)+note > room {
 			quoted = cutBytes(quoted, max(room-len(w.projectDesc)-len(w.projectDescCut)-1, 0))
 			if quoted != "" {
 				quoted += "\n"
