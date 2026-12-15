@@ -532,6 +532,8 @@ type pickerItem struct {
 	// header: a heading of the items below it; disabled: shown (with why, in hint) but not
 	// choosable. The cursor stops on neither.
 	header, disabled bool
+	// keep: shown whatever is typed to narrow the items (絞り込みを外す; pickersearch.go)
+	keep bool
 }
 
 // choosable reports whether the cursor can stop on it.
@@ -602,6 +604,8 @@ type picker struct {
 	// cardfields.go)
 	cardChoices []readmodel.CardFieldChoice
 	cardState   app.CardFieldsState
+	// search: the words the items are narrowed by (pickersearch.go)
+	search pickerSearch
 }
 
 type tagsLoadedMsg struct {
@@ -669,19 +673,30 @@ func (m *Model) openSectionPicker() {
 	m.picker = p
 }
 
-func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
+func (m *Model) handlePickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	p := m.picker
-	switch key {
-	case "esc", "q":
+	if p.search.typing && m.handlePickerTyping(p, msg) {
+		return m, nil
+	}
+	switch key := msg.String(); key {
+	case "/":
+		p.search.typing = true
+	case "esc":
+		if p.search.query != "" { // the words first, then the chooser
+			p.setQuery("")
+			return m, nil
+		}
+		m.picker = nil
+	case "q":
 		m.picker = nil
 	case "j", "down", "ctrl+n":
-		p.cursor = nextChoosable(p.items, min(p.cursor+1, len(p.items)-1), 1)
+		p.cursor = p.next(min(p.cursor+1, len(p.items)-1), 1)
 	case "k", "up", "ctrl+p":
-		p.cursor = nextChoosable(p.items, max(p.cursor-1, 0), -1)
+		p.cursor = p.next(max(p.cursor-1, 0), -1)
 	case "g", "home":
-		p.cursor = nextChoosable(p.items, 0, 1)
+		p.cursor = p.next(0, 1)
 	case "G", "end":
-		p.cursor = nextChoosable(p.items, len(p.items)-1, -1)
+		p.cursor = p.next(len(p.items)-1, -1)
 	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "pgdown", "pgup":
 		page := m.pickerRows()
 		d, _ := pageDelta(key, page/2, page)
@@ -689,12 +704,13 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 		if d < 0 {
 			dir = -1
 		}
-		p.cursor = nextChoosable(p.items, clamp(p.cursor+d, 0, len(p.items)-1), dir)
+		p.cursor = p.next(clamp(p.cursor+d, 0, len(p.items)-1), dir)
 	case "enter", "space":
-		if p.cursor < 0 || p.cursor >= len(p.items) || !p.items[p.cursor].choosable() {
+		if !p.selectable(p.cursor) {
 			return m, nil
 		}
 		item := p.items[p.cursor]
+		var cmd tea.Cmd
 		switch p.kind { // multi-select choosers stay open
 		case pickTags:
 			if item.value == "+" {
@@ -713,13 +729,21 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 		case pickFieldMulti:
 			return m, m.toggleFieldOption(p, item)
 		case pickBulkFieldMulti:
-			return m, m.toggleBulkOption(p, item)
+			cmd = m.toggleBulkOption(p, item)
+			p.settle() // (taken off, an item that only stayed goes)
+			return m, cmd
 		case pickTag: // the narrowings (narrow.go)
-			return m, m.pickTagFilter(p, item)
+			cmd = m.pickTagFilter(p, item)
+			p.settle()
+			return m, cmd
 		case pickFieldFilter:
-			return m, m.pickFieldFilter(p, item)
+			cmd = m.pickFieldFilter(p, item)
+			p.settle()
+			return m, cmd
 		case pickAssigneeFilter:
-			return m, m.pickAssigneeFilter(p, item)
+			cmd = m.pickAssigneeFilter(p, item)
+			p.settle()
+			return m, cmd
 		case pickCardFields:
 			return m, m.pickCardField(p, item)
 		}
@@ -844,7 +868,11 @@ func (m *Model) pickerHead(w, h int) []string {
 	if len(lines) > 0 {
 		lines = append(lines, "")
 	}
-	return append(lines, m.st.dim.Render(help), "")
+	lines = append(lines, m.st.dim.Render(help))
+	if s := m.pickerSearchLine(); s != "" {
+		lines = append(lines, s)
+	}
+	return append(lines, "")
 }
 
 // pickerItemRows is the number of items the chooser shows in a pane h high below a head
@@ -862,7 +890,14 @@ func (m *Model) renderPicker(w, h int) string {
 	p := m.picker
 	lines := m.pickerHead(w, h)
 	head := len(lines)
+	row := -1 // the cursor's row below the head
 	for i, it := range p.items {
+		if !p.shown(i) {
+			continue
+		}
+		if i == p.cursor {
+			row = len(lines) - head
+		}
 		switch {
 		case it.header:
 			lines = append(lines, m.st.paneTitle.Render(it.label))
@@ -885,8 +920,11 @@ func (m *Model) renderPicker(w, h int) string {
 		}
 		lines = append(lines, m.highlight(line, w-4, i == p.cursor, true))
 	}
+	if p.search.query != "" && !p.matched() {
+		lines = append(lines, m.st.dim.Render("  "+tPickerNoMatch.In(m.lang)))
+	}
 	// keep the cursor visible
-	if extra := p.cursor - pickerItemRows(h, head); extra > 0 && head+extra <= len(lines) {
+	if extra := row - pickerItemRows(h, head); row >= 0 && extra > 0 && head+extra <= len(lines) {
 		lines = append(lines[:head], lines[head+extra:]...)
 	}
 	return m.pane(p.title, lines, w, h, true)

@@ -167,6 +167,9 @@ func (m *Model) showTagEditor(msg taskTagsMsg) {
 	}
 	p.items = append(p.items, pickerItem{label: tTagNew.In(m.lang), value: "+"})
 	p.cursor = min(p.cursor, len(p.items)-1)
+	if m.picker != nil && m.picker.kind == pickTags {
+		p.carrySearch(m.picker)
+	}
 	m.picker = p
 }
 

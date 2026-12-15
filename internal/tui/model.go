@@ -1051,11 +1051,11 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case m.showing(overlayAsk):
 		return m.handleAskKey(key)
 	case m.showing(overlayOverview):
-		return m.handleOverviewKey(key)
+		return m.handleOverviewKey(msg)
 	case m.showing(overlayGoals):
 		return m.handleGoalKey(key)
 	case m.picker != nil:
-		return m.handlePickerKey(key)
+		return m.handlePickerKey(msg)
 	case m.showing(overlayAnchor): // (after the chooser: its confirmations are over it)
 		return m, m.handleAnchorKey(key)
 	case m.search.active:

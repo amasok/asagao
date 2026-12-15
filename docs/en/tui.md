@@ -313,11 +313,12 @@ You can filter the list by tag (`T`), custom field (`space F`) and assignee (`sp
 │ > [✓] #urgent                          12 open │
 │   [✓] #waiting                          4 open │
 │   [ ] #design                           7 open │
-│ enter/space toggle   esc cancel                │
+│ enter/space toggle   / narrow   esc cancel     │
 └────────────────────────────────────────────────┘
 ```
 
 - `enter` / `space` toggles an item. The chooser stays open and the list behind it is read again at once. `esc` closes it (what you chose stays).
+- Press `/` and type to keep only the items whose name contains what you type (case is ignored). What you chose and "Clear this filter" stay however you narrow. While you type, the bottom line shows `/words`; `enter` ends the typing, and `j` / `k` move through what is left. `esc` clears the words first, and closes the chooser when there are none. When nothing matches, it says "Nothing matches". The words stay when the list is read again after a toggle. This works the same in **every chooser** (changing the assignee, adding tags, the card fields and so on).
 - "Clear this filter" at the top removes all the conditions of that kind (tags, custom fields or assignees).
 - What you chose is gathered at the top (so it is easy to take off). The title shows how many are chosen ("Filter by tag (2, any)", "Filter by a custom field (3)", "Filter by assignee (2)").
 - The tag chooser has a "Match: any ⇄ all" row; `enter` switches it (the current one is bold). With one tag, the title never says "all".

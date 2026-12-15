@@ -74,6 +74,9 @@ func (m *Model) showFollowers(msg followersMsg) {
 		p.items = append(p.items, pickerItem{label: mark + " " + u.Name, value: u.GID, checked: msg.has[u.GID]})
 	}
 	p.cursor = clamp(p.cursor, 0, len(p.items)-1)
+	if m.picker != nil && m.picker.kind == pickFollowers {
+		p.carrySearch(m.picker)
+	}
 	m.picker = p
 }
 
@@ -131,6 +134,9 @@ func (m *Model) showProjects(task readmodel.TaskSummary) {
 		return
 	}
 	p.cursor = clamp(p.cursor, 0, len(p.items)-1)
+	if m.picker != nil && m.picker.kind == pickProjects {
+		p.carrySearch(m.picker)
+	}
 	m.picker = p
 }
 

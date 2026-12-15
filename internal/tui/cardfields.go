@@ -322,7 +322,7 @@ func (m *Model) refreshCardFields(p *picker) {
 	}
 	var items []pickerItem
 	if chosen {
-		items = append(items, pickerItem{label: tCardFieldsReset.In(l), value: cardFieldsReset})
+		items = append(items, pickerItem{label: tCardFieldsReset.In(l), value: cardFieldsReset, keep: true})
 	}
 	if !m.boardColumnAuto() {
 		items = append(items, pickerItem{label: tCardFieldsAutoWidth.F(l, m.board.colW), value: cardFieldsAutoWidth})
@@ -352,7 +352,7 @@ func (m *Model) refreshCardFields(p *picker) {
 		cursor = clamp(p.cursor, 0, max(0, len(items)-1))
 	}
 	p.items = items
-	p.cursor = nextChoosable(items, cursor, 1)
+	p.cursor = p.next(cursor, 1) // (under the words typed, which stay: pickersearch.go)
 }
 
 // cardFieldTypeName is a field's type as the chooser shows it.

@@ -118,7 +118,11 @@ func (m *Model) showTimeEntries(task readmodel.TaskSummary, es readmodel.TimeEnt
 		}
 		items = append(items, pickerItem{label: label, value: e.GID, hint: hint})
 	}
-	m.picker = &picker{kind: pickTimeEntries, title: title, items: items, task: task, cursor: min(cursor, len(items)-1)}
+	p := &picker{kind: pickTimeEntries, title: title, items: items, task: task, cursor: min(cursor, len(items)-1)}
+	if m.picker != nil && m.picker.kind == pickTimeEntries {
+		p.carrySearch(m.picker)
+	}
+	m.picker = p
 }
 
 // handleTimePicker runs the choice made in the pickers of this file.
