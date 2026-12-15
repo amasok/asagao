@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -94,6 +95,49 @@ func (e *ViewError) Unwrap() error { return e.Err }
 // an error, and is not rewritten.
 type Views struct {
 	File ViewFile
+	// Keep, when set, keeps a view before Save (overwrite) or Replace replaces it
+	// (ViewKeptOverwritten) or Remove deletes it (ViewKeptDeleted), while the file is
+	// locked (Issue #255). An error from it changes nothing. The CLI and the MCP server
+	// set it (Desk.KeepView); nil keeps nothing.
+	Keep func(kind string, before readmodel.SavedView) error
+}
+
+// The kinds of Views.Keep.
+const (
+	ViewKeptOverwritten = "overwritten"
+	ViewKeptDeleted     = "deleted"
+)
+
+// ViewChange is what a save or a removal did to one view: Before is the view replaced or
+// deleted (nil: there was none), After the view saved (nil: deleted).
+type ViewChange struct {
+	Before, After *readmodel.SavedView
+}
+
+// Record is c's line in the record of the writes (Issue #190, #255): place "local" (a file
+// on this computer), target the view (gid its project, name its name), and the change.
+// Who writes, the tool and the call are the context's (audit.Log.Write). Both the CLI
+// (views save, views rm) and the MCP server (save_view, delete_view) write it.
+func (c ViewChange) Record() audit.Record {
+	var v readmodel.SavedView
+	var change audit.Field
+	switch {
+	case c.Before == nil && c.After != nil:
+		v, change = *c.After, audit.Created("view", *c.After)
+	case c.After == nil && c.Before != nil:
+		v, change = *c.Before, audit.Removed("view", *c.Before)
+	case c.Before != nil:
+		v, change = *c.After, audit.Changed("view", *c.Before, *c.After)
+	}
+	return audit.Record{Event: audit.EventResult, Result: audit.ResultSent, Place: "local",
+		Target: &audit.Target{Kind: "view", GID: v.Project, Name: v.Name}, Changes: []audit.Field{change}}
+}
+
+func (s Views) keep(kind string, before readmodel.SavedView) error {
+	if s.Keep == nil {
+		return nil
+	}
+	return s.Keep(kind, before)
 }
 
 // List returns the views of project (a gid; "" for all of them) in the file's order. Any
@@ -135,15 +179,29 @@ func (s Views) Get(project, name string) (readmodel.SavedView, error) {
 // Without overwrite a taken name is ErrViewExists; past MaxViewsPerProject or MaxViews,
 // ErrTooManyViews.
 func (s Views) Save(v readmodel.SavedView, overwrite bool) error {
+	_, err := s.SaveChange(v, overwrite)
+	return err
+}
+
+// SaveChange is Save, returning what it did: the view replaced (kept with Keep first) and
+// the view saved.
+func (s Views) SaveChange(v readmodel.SavedView, overwrite bool) (ViewChange, error) {
 	v = v.Compact()
 	if err := ValidateView(v); err != nil {
-		return err
+		return ViewChange{}, err
 	}
-	return s.update(func(vs []readmodel.SavedView) ([]readmodel.SavedView, error) {
+	var before *readmodel.SavedView
+	err := s.update(func(vs []readmodel.SavedView) ([]readmodel.SavedView, error) {
+		before = nil
 		if i := indexView(vs, v.Project, v.Name); i >= 0 {
 			if !overwrite {
 				return nil, &ViewError{Project: v.Project, Name: v.Name, Err: ErrViewExists}
 			}
+			if err := s.keep(ViewKeptOverwritten, vs[i]); err != nil {
+				return nil, err
+			}
+			b := vs[i]
+			before = &b
 			vs[i] = v
 			return vs, nil
 		}
@@ -153,6 +211,10 @@ func (s Views) Save(v readmodel.SavedView, overwrite bool) error {
 		}
 		return vs, nil
 	})
+	if err != nil {
+		return ViewChange{}, err
+	}
+	return ViewChange{Before: before, After: &v}, nil
 }
 
 // Replace overwrites the saved view of v's project and name with v (the TUI's 上書き,
@@ -168,6 +230,9 @@ func (s Views) Replace(v readmodel.SavedView) error {
 		if i < 0 {
 			return nil, &ViewError{Project: v.Project, Name: v.Name, Err: ErrViewNotFound}
 		}
+		if err := s.keep(ViewKeptOverwritten, vs[i]); err != nil {
+			return nil, err
+		}
 		vs[i] = v
 		return vs, nil
 	})
@@ -176,16 +241,31 @@ func (s Views) Replace(v readmodel.SavedView) error {
 // Remove deletes project's view named name. A view that is not saved is ErrViewNotFound
 // (the file is left as it is).
 func (s Views) Remove(project, name string) error {
+	_, err := s.RemoveChange(project, name)
+	return err
+}
+
+// RemoveChange is Remove, returning the view deleted (kept with Keep first) as Before.
+func (s Views) RemoveChange(project, name string) (ViewChange, error) {
 	if !viewNameShape(project, name) {
-		return &ViewError{Project: project, Name: name, Err: ErrViewNotFound}
+		return ViewChange{}, &ViewError{Project: project, Name: name, Err: ErrViewNotFound}
 	}
-	return s.update(func(vs []readmodel.SavedView) ([]readmodel.SavedView, error) {
+	var before readmodel.SavedView
+	err := s.update(func(vs []readmodel.SavedView) ([]readmodel.SavedView, error) {
 		i := indexView(vs, project, name)
 		if i < 0 {
 			return nil, &ViewError{Project: project, Name: name, Err: ErrViewNotFound}
 		}
+		if err := s.keep(ViewKeptDeleted, vs[i]); err != nil {
+			return nil, err
+		}
+		before = vs[i]
 		return slices.Delete(vs, i, i+1), nil
 	})
+	if err != nil {
+		return ViewChange{}, err
+	}
+	return ViewChange{Before: &before}, nil
 }
 
 // update changes the file's views with change, after checking them as List does.

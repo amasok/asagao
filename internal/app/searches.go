@@ -35,6 +35,17 @@ var ErrSearchExists = errors.New("a saved search with this name exists")
 // MaxSearchNameLen is the longest name of a saved search, in characters.
 const MaxSearchNameLen = 100
 
+// MaxSearches is the most saved searches searches.toml may hold (as MaxViews; Issue #256).
+// Saving one more is ErrTooManySearches, and so is reading a file with more.
+const MaxSearches = MaxViews
+
+// ErrTooManySearches is returned for more than MaxSearches saved searches.
+var ErrTooManySearches = i18n.Errorf(tTooManySearches, MaxSearches)
+
+var tTooManySearches = i18n.New(
+	"保存した検索は %d 個までです (asagao searches rm で消すか、searches.toml から要らない [[search]] を消してください)",
+	"at most %d saved searches (remove some with asagao searches rm, or delete the [[search]] tables you do not need from searches.toml)")
+
 // SearchError is a saved search that cannot be used: an invalid name or condition. Name
 // is the search's name as written (it may hold control characters; Error removes them).
 type SearchError struct {
@@ -72,10 +83,14 @@ func (s Searches) List() ([]readmodel.SavedSearch, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(ss) > MaxSearches {
+		return nil, ErrTooManySearches
+	}
 	return ss, validateAll(ss)
 }
 
-// validateAll checks every search and that no name is used twice.
+// validateAll checks every search and that no name is used twice. The count is checked by
+// List and update (MaxSearches).
 func validateAll(ss []readmodel.SavedSearch) error {
 	seen := map[string]bool{}
 	for _, x := range ss {
@@ -90,7 +105,10 @@ func validateAll(ss []readmodel.SavedSearch) error {
 	return nil
 }
 
-// update changes the file's searches with change, after checking them as List does.
+// update changes the file's searches with change, after checking each of them as List
+// does. A change that leaves more than MaxSearches is ErrTooManySearches, unless it leaves
+// fewer than there were: a file already past the limit can still be brought down with
+// Remove.
 func (s Searches) update(change func([]readmodel.SavedSearch) ([]readmodel.SavedSearch, error)) error {
 	if s.File == nil {
 		return errors.New("saved searches are not available")
@@ -99,7 +117,15 @@ func (s Searches) update(change func([]readmodel.SavedSearch) ([]readmodel.Saved
 		if err := validateAll(ss); err != nil {
 			return nil, err
 		}
-		return change(ss)
+		before := len(ss)
+		ss, err := change(ss)
+		if err != nil {
+			return nil, err
+		}
+		if len(ss) > MaxSearches && len(ss) >= before {
+			return nil, ErrTooManySearches
+		}
+		return ss, nil
 	})
 }
 
@@ -186,6 +212,9 @@ func ValidateSearch(x readmodel.SavedSearch) error {
 		}
 	}
 	for _, f := range fields {
+		if len(f.v) > readmodel.MaxFilterValueLen { // Issue #256
+			return bad(f.key, readmodel.ErrValueTooLong)
+		}
 		if !utf8.ValidString(f.v) || !termsafe.Safe(f.v) || strings.ContainsAny(f.v, "\t\n\r") {
 			return bad(f.key, errors.New("must not contain control characters"))
 		}

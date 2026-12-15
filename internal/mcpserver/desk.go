@@ -100,8 +100,8 @@ func (s *Server) receive(next mcp.MethodHandler) mcp.MethodHandler {
 // LocalOnlyHookRules are the tools `asagao hook allow-local-only` may allow, each with
 // the arguments that make a call of it work on the desk only (app.LocalOnlyRule). Only
 // tools of deskTools are here, and not every one of them: send_to_asana, copy_to_local and
-// delete_local_project are always asked. save_view and delete_view are not of deskTools:
-// they write views.toml only, whatever their arguments (Issue #242).
+// delete_local_project are always asked. save_view is not of deskTools: it writes
+// views.toml only, whatever its arguments (Issue #242); delete_view is always asked.
 var LocalOnlyHookRules = map[string]app.LocalOnlyRule{
 	"create_task": {Flag: "local_only", Desk: []string{"parent"}},
 	// DryRun: their dry run writes nothing, wherever they work (Issue #189)
@@ -120,9 +120,10 @@ var LocalOnlyHookRules = map[string]app.LocalOnlyRule{
 	// A local thread is on this computer only, whatever its arguments (Issue #151).
 	"add_local_comment": {Always: true},
 	"get_local_thread":  {Always: true},
-	// A view is a line of views.toml, on this computer only (Issue #242).
-	"save_view":   {Always: true},
-	"delete_view": {Always: true},
+	// A view is a line of views.toml, on this computer only (Issue #242). A new view is
+	// allowed; replacing one (overwrite) or deleting one (delete_view, no rule) is asked,
+	// as it changes what the user's tabs show (Issue #255).
+	"save_view": {Always: true, Unless: []string{"overwrite"}},
 }
 
 // LocalOnlyHookTools lists the tools the hook may allow, sorted.

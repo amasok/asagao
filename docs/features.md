@@ -69,6 +69,7 @@ asagao searches rm 今週
 - 期日の相対指定（`+7d` など）はそのまま保存し、実行した日から数えます。プロジェクト名や担当者は実行するときに探します。
 - `--query` のない検索は `task list` と同じく自分の未完了のタスク（`--project` なら全員の）を、ある検索は `search` と同じく全員の・完了済みも含むタスクを探します。`--assignee`・`--open`・`--completed`・`--all` で変えられます。
 - searches.toml は手で書き換えてもかまいません（`[[search]]` の表を並べ、キーは `name`・`query`・`assignee`・`assignees`・`project`・`section`・`tag`・`tags`・`tag_match`・`field`・`fields`・`due_before`・`due_after`・`completion`・`overdue`・`modified_within_days`・`limit`）。読めない内容や知らないキーがあるとエラーになり、ファイルは書き換えません。保存すると書き直すので、コメントは残りません。
+- 名前は 100 文字まで、保存できる検索は 500 個まで、1 つの値（`query`・`tag` など）は 1024 バイトまで、ファイルは 1MiB までです。超えた searches.toml を読むとエラーになります。500 個を超えたときは `asagao searches rm` で減らせます（増やす保存と上書きはできません）。ファイルが 1MiB を超えたときは、searches.toml から要らない `[[search]]` を手で消してください。値が長すぎる検索があるときも、どの検索のどのキーかがエラーに出るので、searches.toml を手で直してください。
 - `--tag`・`--field`・`--assignee` を繰り返して保存すると（[CLI](cli.md) の絞り込みと同じ読み方）、値が 1 つなら今までの単数のキー（`tag = "急ぎ"`）、2 つ以上なら並びのキー（`tags = ["急ぎ", "確認待ち"]`）に書きます。`tag_match = "all"` は、タグが 2 つ以上で `--tag-match all` のときだけ書きます。単数と並びの両方があれば、単数を先頭にしてまとめます。
 - 並びのキー（`tags`・`fields`・`assignees`・`tag_match`）を使った検索があると、それより前の asagao では保存した検索の一覧がエラーになります（黙って広く出すことはありません）。値が 1 つの検索は今までと同じファイルなので、前の asagao でも読めます。
 
@@ -106,4 +107,5 @@ assignees = ["me"]
 - 名前は 40 文字まで、1 つのプロジェクトに 20 個まで（ファイル全体で 500 個、1 つのビューは 16KB、ファイルは 1MiB まで）。同じプロジェクトに同じ名前は置けず、上書きは `--force`（MCP は `overwrite: true`）です。
 - 保存した検索（`searches.toml`）とは別のファイルで、役目も違います。保存した検索はプロジェクトをまたぐ絞り込み、ビューは 1 つのプロジェクトの見せ方です。
 - 読めない内容や知らないキーがあるとエラーになり、ファイルは書き換えません。保存のたびにファイルを書き直すので、手で書いたコメントは消えます。
+- CLI（`views save --force`・`views rm`）と MCP（`save_view` の `overwrite: true`・`delete_view`）で上書き・削除しようとするビューは、先に `~/.local/share/asagao/backups/views-kept.jsonl` に 1 行ずつ残します（[置き場所](setup.md)）。どちらも書き込みの記録（`[audit] file`）に `place` が `local`、`target` の `kind` が `view` の行を書きます。
 - `task list --view`（MCP は `list_tasks` の `view`）は、ビューの `group_by` が空なら平らな一覧です（TUI のセクションの見出しは出ません）。表示形式の `mode` は TUI だけで使います。
