@@ -333,30 +333,35 @@ func TestProposalsReservationEdgesAttack(t *testing.T) {
 func TestProposalsReconcileMemoAndLanguageAttack(t *testing.T) {
 	e := newDeskEnv(t)
 	e.numeric()
-	id := e.chatTurn(app.AskScopeTask, "1001", proposalBlock(`{"kind":"memo","text":"メモ"}`))
-	tp, err := e.proposals().Read(e.ctx, id, 0, false)
-	e.must(err)
-	e.now = e.now.Add(time.Hour)
-	e.must(e.st.UpdateAgentChatApplied(e.ctx, id, 1, func(l []readmodel.AgentChatApplied) ([]readmodel.AgentChatApplied, error) {
-		return append(l, readmodel.AgentChatApplied{N: 1, Hash: tp.Items[0].Hash, At: e.now.Add(-time.Hour).UTC().Format(time.RFC3339)}), nil
-	}))
-	// made by an English session: the end line is in English
-	en := e.uc.Proposals(e.clock, i18n.En)
-	res, err := en.Apply(e.ctx, app.ApplyInput{Chat: id, Pick: []int{1}, Again: true})
-	if err != nil || len(res.Made) != 1 {
-		t.Fatalf("%v %+v", err, res)
-	}
-	// the stale reservation (no gid) is the first one; reading in Japanese finds it by the
-	// English end line of the memo just made, and the list holds no gid-less entry
-	got, err := e.proposals().Read(e.ctx, id, 0, true)
-	e.must(err)
-	for _, a := range e.appliedOf(id, 1) {
-		if a.GID == "" {
-			t.Errorf("gid-less reservation left: %+v", a)
+	for _, l := range []struct{ made, read i18n.Lang }{{i18n.En, i18n.Ja}, {i18n.Ja, i18n.En}} {
+		e := newDeskEnv(t)
+		e.numeric()
+		id := e.chatTurn(app.AskScopeTask, "1001", proposalBlock(`{"kind":"memo","text":"メモ"}`, `{"kind":"subtask","name":"子"}`))
+		res, err := e.uc.Proposals(e.clock, l.made).Apply(e.ctx, app.ApplyInput{Chat: id, Pick: []int{1, 2}})
+		if err != nil || len(res.Made) != 2 {
+			t.Fatalf("%v %+v", err, res)
 		}
-	}
-	if len(got.Items[0].Applied) == 0 {
-		t.Errorf("not applied: %+v", got.Items[0])
+		// the process stopped before the gids were filled in, a long time ago
+		e.now = e.now.Add(time.Hour)
+		e.must(e.st.UpdateAgentChatApplied(e.ctx, id, 1, func(list []readmodel.AgentChatApplied) ([]readmodel.AgentChatApplied, error) {
+			for i := range list {
+				list[i].GID = ""
+				list[i].At = e.now.Add(-time.Hour).UTC().Format(time.RFC3339)
+			}
+			return list, nil
+		}))
+		got, err := e.uc.Proposals(e.clock, l.read).Read(e.ctx, id, 0, true)
+		e.must(err)
+		for i, st := range got.Items {
+			if len(st.Applied) != 1 || st.Applied[0] != res.Made[i].GID || st.Applying {
+				t.Errorf("made in %v, read in %v: %d not filled in with %s: %+v", l.made, l.read, st.N, res.Made[i].GID, st)
+			}
+		}
+		for _, a := range e.appliedOf(id, 1) {
+			if a.GID == "" {
+				t.Errorf("gid-less reservation left: %+v", a)
+			}
+		}
 	}
 }
 
