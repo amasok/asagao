@@ -126,7 +126,7 @@ func TestPlacedFieldsBulkMixed(t *testing.T) {
 	h.markRows("t1", plan)
 	h.editFields("優先度")
 	h.pickLabel("低")
-	if f := norm(h.footer()); !strings.Contains(f, "Asana 1 件 (送ります)・手元 1 件 (送りません)") {
+	if f := norm(h.footer()); !strings.Contains(f, "Asana 1 件 (送ります)・ローカル 1 件 (送りません)") {
 		t.Fatalf("footer %q", f)
 	}
 	h.key("y")

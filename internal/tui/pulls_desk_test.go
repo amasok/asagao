@@ -33,7 +33,7 @@ func TestDeskTaskPulls(t *testing.T) {
 	}
 	h.key("tab")
 	s := h.screen()
-	for _, want := range []string{"⌂ 手元だけ", "プルリクエスト (1)", "o/r#7 決済", "(AI が結んだ)", "＋ PR を結び付ける"} {
+	for _, want := range []string{"⌂ ローカルだけ", "プルリクエスト (1)", "o/r#7 決済", "(AI が結んだ)", "＋ PR を結び付ける"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("no %q in the local-only task's detail:\n%s", want, s)
 		}

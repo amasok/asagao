@@ -19,7 +19,7 @@ func TestAskFooterShowsTheAnswersKeys(t *testing.T) {
 		listOnly      []string
 	}{
 		{i18n.Ja,
-			[]string{"j/k 移動", "ctrl+d/u スクロール", "d 手元の会話に置く", "a 続けて聞く", "n 新しい会話", "l 会話の一覧", "esc 閉じる"},
+			[]string{"j/k 移動", "ctrl+d/u スクロール", "d ローカルの会話に置く", "a 続けて聞く", "n 新しい会話", "l 会話の一覧", "esc 閉じる"},
 			[]string{"j/k 移動", "a もう一度聞く", "esc 閉じる"},
 			[]string{"esc やめる"},
 			[]string{"y 置く", "n 置かない"},

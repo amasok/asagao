@@ -252,7 +252,7 @@ func TestDeskErrorsInJapanese(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tick()
-	if english(h.m.status) || !strings.Contains(h.m.status, "もう手元にありません") {
+	if english(h.m.status) || !strings.Contains(h.m.status, "もうローカルにありません") {
 		t.Errorf("deleted: status %q", h.m.status)
 	}
 
@@ -356,7 +356,7 @@ func TestPickerBodyKeepsChoicesWhenLow(t *testing.T) {
 	}
 }
 
-// openDeskActivity opens 手元の動き in the list.
+// openDeskActivity opens ローカルの動き in the list.
 func (h *harness) openDeskActivity() {
 	h.t.Helper()
 	for i, s := range h.m.scopes {
@@ -367,7 +367,7 @@ func (h *harness) openDeskActivity() {
 			return
 		}
 	}
-	h.t.Fatal("no 手元の動き")
+	h.t.Fatal("no ローカルの動き")
 }
 
 // selectActivity puts the cursor on the n-th (from 0, newest first) activity row of action.
@@ -386,7 +386,7 @@ func (h *harness) selectActivity(action desk.Action, n int) {
 	h.t.Fatalf("no %s row", action)
 }
 
-// 手元の動き's delete rows say enter puts back (and the footer); a deleted comment is
+// ローカルの動き's delete rows say enter puts back (and the footer); a deleted comment is
 // put back too; an older delete of the same task is counted as it was then.
 func TestDeskActivityPutsBackDeletes(t *testing.T) {
 	st := fixtureStore(t)
@@ -453,10 +453,10 @@ func TestDeskActivityPutsBackDeletes(t *testing.T) {
 }
 
 // The footer's notice reads naturally for the sync, and counts what is not a task (a
-// project, a section) as 手元, not as tasks.
+// project, a section) as ローカル, not as tasks.
 func TestDeskNoticeWords(t *testing.T) {
 	sync := []readmodel.DeskActivity{{ID: 2, By: desk.BySystem, Action: string(desk.ActionSent), TargetGID: "a"}}
-	if got := deskNotice(i18n.Ja, sync, 0); got != "同期で手元のタスクが 1 件変わりました" {
+	if got := deskNotice(i18n.Ja, sync, 0); got != "同期でローカルのタスクが 1 件変わりました" {
 		t.Errorf("the sync: %q", got)
 	}
 	mixed := []readmodel.DeskActivity{
@@ -464,7 +464,7 @@ func TestDeskNoticeWords(t *testing.T) {
 		{ID: 3, By: "mcp:claude", Action: string(desk.ActionCreateProject), TargetGID: "q"},
 		{ID: 2, By: "mcp:claude", Action: string(desk.ActionCreateTask), TargetGID: "b"},
 	}
-	if got := deskNotice(i18n.Ja, mixed, 0); got != "AI が手元を 2 件変えました。同期で手元が 1 件変わりました" {
+	if got := deskNotice(i18n.Ja, mixed, 0); got != "AI がローカルのものを 2 件変えました。同期でローカルのものが 1 件変わりました" {
 		t.Errorf("projects: %q", got)
 	}
 }
@@ -552,7 +552,7 @@ func TestDeskSendConfirmWidth(t *testing.T) {
 	for w := 40; w <= 180; w++ {
 		h := newHarness(t, w, 30)
 		h.m.picker = &picker{kind: pickDesk, desk: &deskChoice{kind: deskChoiceSend}, title: "Asana に上げますか？",
-			body:  []string{"「#123 を直す手順」→ モバイルアプリ v2", "サブタスク 3 件も上げます。コメント 1 件は手元に残ります。", tDeskSendVisible.In(i18n.Ja)},
+			body:  []string{"「#123 を直す手順」→ モバイルアプリ v2", "サブタスク 3 件も上げます。コメント 1 件はローカルに残ります。", tDeskSendVisible.In(i18n.Ja)},
 			items: []pickerItem{{label: "やめる"}, {label: "上げる", value: deskSendPlain}, {label: "コメント 1 件も上げる", value: deskSendComments}}}
 		s, joined := h.screen(), ""
 		for _, l := range strings.Split(s, "\n") {
@@ -561,7 +561,7 @@ func TestDeskSendConfirmWidth(t *testing.T) {
 			}
 			joined += strings.Trim(l, "│ ")
 		}
-		for _, want := range []string{"モバイルアプリ", "v2", "手元に残ります。", "手元からは外れます。"} {
+		for _, want := range []string{"モバイルアプリ", "v2", "ローカルに残ります。", "ローカルからは外れます。"} {
 			if !strings.Contains(joined, want) {
 				t.Fatalf("w=%d: %q is lost:\n%s", w, want, s)
 			}

@@ -28,7 +28,7 @@
     scope: "ワークスペース", by: "書き手", at: "積んだ時刻", kind: "呼び出し", reason: "わけ",
     field: "欄", after: "後", before: "前",
     links: "リンク", mentions: "知らせる人", notifies: "通知が飛びます", deletes: "消します",
-    fingerprint: "指紋", offline: "Asana を読めませんでした。前の値は手元のものです",
+    fingerprint: "指紋", offline: "Asana を読めませんでした。前の値はキャッシュのものです",
     unsafe: "⚠ http・https・mailto 以外",
     none: "(なし)",
   } : {

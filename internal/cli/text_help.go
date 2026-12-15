@@ -6,14 +6,14 @@ import "github.com/amasok/asagao/internal/i18n"
 // asagao prints. They are quoted in both languages, as what is printed follows the
 // language (#184).
 var (
-	tGuideLocalThread  = i18n.New("⌂ 手元の会話", "⌂ Local thread")
+	tGuideLocalThread  = i18n.New("⌂ ローカルの会話", "⌂ Local thread")
 	tGuideToken        = i18n.New("札", "Token")
-	tHelpLocalActivity = i18n.New("手元の動き", "Local activity")
-	tHelpLocalThread   = i18n.New("手元の会話", "Local thread")
+	tHelpLocalActivity = i18n.New("ローカルの動き", "Local activity")
+	tHelpLocalThread   = i18n.New("ローカルの会話", "Local thread")
 	tHelpConfirmToken  = i18n.New("確認札", "Confirmation token")
 )
 
-// quoteBoth quotes what t says in English, then in Japanese: "Local activity" or "手元の動き".
+// quoteBoth quotes what t says in English, then in Japanese: "Local activity" or "ローカルの動き".
 func quoteBoth(t i18n.Text) string {
 	return `"` + t.In(i18n.En) + `" or "` + t.In(i18n.Ja) + `"`
 }

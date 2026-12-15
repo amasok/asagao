@@ -2,7 +2,7 @@
 
 ## Purpose
 
-GitHub Projects (v2) を読み取りだけで扱う振る舞いの基準 (Issue #105)。設定 `[github] projects` に書いた Project の定義と Item をキャッシュに取り、TUI・CLI・MCP で Asana のタスクと並べて読む。書き込みは Asana にも手元にも混ぜない。今の実装は `internal/github/projects.go`、`internal/ghsync/projects.go`、`internal/store/gh_projects*.go`、`internal/app/ghprojects_*.go`、`internal/tui/ghprojects.go`。
+GitHub Projects (v2) を読み取りだけで扱う振る舞いの基準 (Issue #105)。設定 `[github] projects` に書いた Project の定義と Item をキャッシュに取り、TUI・CLI・MCP で Asana のタスクと並べて読む。書き込みは Asana にもローカルにも混ぜない。今の実装は `internal/github/projects.go`、`internal/ghsync/projects.go`、`internal/store/gh_projects*.go`、`internal/app/ghprojects_*.go`、`internal/tui/ghprojects.go`。
 
 ## Requirements
 
@@ -59,7 +59,7 @@ Project が無い・見る権利が無いときはその Project を「見つか
 - **THEN** その回の PR の同期の結果は保存され、`warnings` に Projects の失敗が出る
 
 ### Requirement: GitHub の Item は読み取りだけで Asana に混ざらない
-GitHub の Project と Item の id は `gh:` で始まり、asagao はそれへの書き込み (完了・名前・担当・期日・移動・コメント・作成・まとめての編集・ボードのカードを動かす) を「GitHub のものは読み取りだけです」で断り、Asana の outbox にも手元の表にも書かない (MUST)。GitHub に mutation を送らない。書き込みの道と Asana の道 (タスクの作成・移動、プロジェクトの更新・アーカイブなど) のプロジェクトの解決は GitHub の Project を探さず、`gh:PVT_…` を直に渡されたら断る。Asana のプロジェクトを取りに行く道 (`OpenProject`・ステータスの更新) に GitHub の Project の id を渡さない。`gh_projects`・`gh_project_items` は store の `gh*.go` だけが書き、Asana の初期化は消さず、GitHub のログアウトとアカウントの切り替えは消す。
+GitHub の Project と Item の id は `gh:` で始まり、asagao はそれへの書き込み (完了・名前・担当・期日・移動・コメント・作成・まとめての編集・ボードのカードを動かす) を「GitHub のものは読み取りだけです」で断り、Asana の outbox にもローカルの表にも書かない (MUST)。GitHub に mutation を送らない。書き込みの道と Asana の道 (タスクの作成・移動、プロジェクトの更新・アーカイブなど) のプロジェクトの解決は GitHub の Project を探さず、`gh:PVT_…` を直に渡されたら断る。Asana のプロジェクトを取りに行く道 (`OpenProject`・ステータスの更新) に GitHub の Project の id を渡さない。`gh_projects`・`gh_project_items` は store の `gh*.go` だけが書き、Asana の初期化は消さず、GitHub のログアウトとアカウントの切り替えは消す。
 根拠: TestWritesRefuseGitHub
 
 #### Scenario: GitHub の Project の情報を見る
@@ -68,23 +68,23 @@ GitHub の Project と Item の id は `gh:` で始まり、asagao はそれへ�
 
 #### Scenario: MCP で Item を完了にしようとする
 - **WHEN** MCP の `update_task` に `gh:PVTI_…` と `completed: true` を渡す
-- **THEN** 「GitHub のものは読み取りだけです」のエラーになり、outbox も手元の表も変わらない
+- **THEN** 「GitHub のものは読み取りだけです」のエラーになり、outbox もローカルの表も変わらない
 
 #### Scenario: GitHub の Project にタスクを作ろうとする
 - **WHEN** MCP の `create_task` の `project` に、GitHub にだけある Project の名前を渡す
-- **THEN** エラーになり、Asana の outbox にも手元の表にも何も書かない
+- **THEN** エラーになり、Asana の outbox にもローカルの表にも何も書かない
 
 #### Scenario: TUI のボードでカードを動かす
 - **WHEN** GitHub の Project のボードで、カードを隣の列に動かすキーを押す
 - **THEN** 「GitHub のものは読み取りだけです」と出て、キャッシュも outbox も変わらない
 
 ### Requirement: CLI と MCP で GitHub の Item を読む
-`list_tasks`・`search_tasks` (と CLI の `task list|search`) の `where` は `github` を受け付け、`all` は Asana・手元・GitHub の全部とする (MUST)。既定は今のまま (`list_tasks` は `asana`、`search_tasks` は `all`)。GitHub の Item の行には `github` のキー (種類・repo・番号・状態・作った人・`external`・担当・ラベル・フィールド・Project) を付け、Asana の担当・タグの欄には入れない。名前が `期日`・`締め切り`・`Due`・`Due date`・`Deadline` の最初の日付のフィールドを期日 (`due_on`) にする。GitHub の Item に効かない絞り込み (タグ・セクション・Asana の担当の名前) を付けたときは Item を出さず、`note` に書く。
+`list_tasks`・`search_tasks` (と CLI の `task list|search`) の `where` は `github` を受け付け、`all` は Asana・ローカル・GitHub の全部とする (MUST)。既定は今のまま (`list_tasks` は `asana`、`search_tasks` は `all`)。GitHub の Item の行には `github` のキー (種類・repo・番号・状態・作った人・`external`・担当・ラベル・フィールド・Project) を付け、Asana の担当・タグの欄には入れない。名前が `期日`・`締め切り`・`Due`・`Due date`・`Deadline` の最初の日付のフィールドを期日 (`due_on`) にする。GitHub の Item に効かない絞り込み (タグ・セクション・Asana の担当の名前) を付けたときは Item を出さず、`note` に書く。
 根拠: TestListTasksGitHubItems, TestTaskListGitHubItems
 
 #### Scenario: Asana と GitHub をまとめて探す
 - **WHEN** Project を同期したあと、MCP の `search_tasks` を `where: "all"` で呼ぶ
-- **THEN** Asana のタスク・手元のタスクのあとに、タイトルの合った GitHub の Item が `github` のキー付きで出る
+- **THEN** Asana のタスク・ローカルのタスクのあとに、タイトルの合った GitHub の Item が `github` のキー付きで出る
 
 #### Scenario: タグで絞る
 - **WHEN** `list_tasks` を `where: "all"` と `tag` で呼ぶ

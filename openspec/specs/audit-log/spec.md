@@ -19,7 +19,7 @@ Records the writes that the TUI, the CLI and the MCP server make to Asana and Gi
 - **THEN** その書き込みから記録される
 
 ### Requirement: 積んだときを記録する
-outbox に 1 件を入れる・重ねる書き込みは、確定した直後に 1 件ごとに `queued` を 1 行書き、その書き込みで変えた欄の前と後を持つ (MUST)。手元の書き込みが未送信の 1 件を消したら `result: "discarded"`・`reason.code: "superseded"` を書く。push の中の書き換えは `queued` にしない。
+outbox に 1 件を入れる・重ねる書き込みは、確定した直後に 1 件ごとに `queued` を 1 行書き、その書き込みで変えた欄の前と後を持つ (MUST)。ローカルの書き込みが未送信の 1 件を消したら `result: "discarded"`・`reason.code: "superseded"` を書く。push の中の書き換えは `queued` にしない。
 根拠: Issue #190 (design-record.md 2.1)
 
 #### Scenario: fold で重ねる
@@ -43,7 +43,7 @@ push が 1 件の行き先 (`sent`・`conflict`・`failed`・`discarded`) を決
 - **THEN** その 1 件の `result` の行は書かれず、次に送れた push で 1 行書かれる
 
 ### Requirement: 断ったときを記録する
-MCP と CLI の Asana・GitHub に書く道具が何も書かずにエラーで終わったら、`reason.code` と `reason.message` 付きの `refused` を 1 行書く (MUST)。TUI と手元だけの道具は書かない。
+MCP と CLI の Asana・GitHub に書く道具が何も書かずにエラーで終わったら、`reason.code` と `reason.message` 付きの `refused` を 1 行書く (MUST)。TUI とローカルだけの道具は書かない。
 根拠: Issue #190 (design-record.md 2.3)
 
 #### Scenario: 何も積まずに断る
@@ -95,7 +95,7 @@ MCP と CLI の Asana・GitHub に書く道具が何も書かずにエラーで�
 - **THEN** 変更は積まれて送られ、返事の `note` に記録を書けなかったことが出る
 
 ### Requirement: 許可にない書き込みを断ったときの理由
-MCP サーバーが `--allow-write` の許可にない書き込みを断ったとき、今の「断ったときを記録する」の決まりで `refused` の行を書く呼び出し (Asana・GitHub に書く道具で、手元だけでないもの) は、`reason.code` を `not_allowed` にする (MUST)。許可にない書き込みは、`dry_run` を付けても記録する (Issue #204)。`dry_run` で行を書かないのは、`dry_run` を持つ道具の、許可にある dry run だけにする。道具の一覧に出していない道具を名前で呼んだときも同じに書く。
+MCP サーバーが `--allow-write` の許可にない書き込みを断ったとき、今の「断ったときを記録する」の決まりで `refused` の行を書く呼び出し (Asana・GitHub に書く道具で、ローカルだけでないもの) は、`reason.code` を `not_allowed` にする (MUST)。許可にない書き込みは、`dry_run` を付けても記録する (Issue #204)。`dry_run` で行を書かないのは、`dry_run` を持つ道具の、許可にある dry run だけにする。道具の一覧に出していない道具を名前で呼んだときも同じに書く。
 根拠: Issue #188 (design.md 10 章)
 
 #### Scenario: 出していない道具を呼ぶ

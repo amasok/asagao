@@ -22,7 +22,7 @@
 - **WHEN** `enabled = true` の設定ファイルにグループの書き込みの権限がある状態で `asagao web` を実行する
 - **THEN** 終了コード 2 で終わる
 
-### Requirement: 手元の Web サーバーの守り
+### Requirement: localhost の Web サーバーの守り
 `asagao web` と TUI の登録のサーバーは、`Host` がちょうど `localhost:<port>` で、一度きりのトークンから替えた Cookie のセッションを持つ要求だけに応える (MUST)。トークンは 60 秒で切れ、一度で使えなくなる。`/api/` の要求は GET も含めて CSRF のトークンと (あれば) `Sec-Fetch-Site: same-origin` を求め、状態を変える要求は `POST` だけで、さらに `Origin` の完全一致・`Content-Type: application/json` を求める。待ち受けは同じポートで `127.0.0.1` と `::1` の両方を取れたときだけ始める (その種類の住所が無いときを除く)。CORS のヘッダーを出さず、画面は同梱のものだけを CSP で許す。
 根拠: Issue #247 (design-web.md 3 章)
 

@@ -35,7 +35,7 @@ var (
 	tCommentMentions    = i18n.New("メンション: %s", "Mentions: %s")
 	tCommentNotifyAdd   = i18n.New("タスクのフォロワーとメンションした人に通知されます", "The task's followers and the people mentioned are notified")
 	tCommentNotifyEdit  = i18n.New("新しくメンションした人に通知されます", "The people newly mentioned are notified")
-	tCommentLocalOnly   = i18n.New("手元だけのコメントです（Asana には送りません）", "A local-only comment (not sent to Asana)")
+	tCommentLocalOnly   = i18n.New("ローカルだけのコメントです（Asana には送りません）", "A local-only comment (not sent to Asana)")
 	tCommentConfirmLine = i18n.New("確認札: %s", "Confirmation token: %s")
 	tCommentConfirmHow  = i18n.New("確かめた中身のまま書くには、同じ引数に --confirm %s を付けて実行します",
 		"To write it as checked, run it again with the same arguments and --confirm %s")

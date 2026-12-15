@@ -23,7 +23,7 @@ func TestQuickAddDeskRefusalInJapanese(t *testing.T) {
 				t.Errorf("%+v: %q says %q", in, s, w)
 			}
 		}
-		if !strings.Contains(s, "エラー: ") || !strings.Contains(s, "Asana") || !strings.Contains(s, "手元") {
+		if !strings.Contains(s, "エラー: ") || !strings.Contains(s, "Asana") || !strings.Contains(s, "ローカル") {
 			t.Errorf("%+v: %q should say why in Japanese", in, s)
 		}
 	}

@@ -26,14 +26,14 @@ var (
 	tTypeWhich           = i18n.New("--type には milestone・approval・task のどれかを指定してください", "--type takes milestone, approval or task")
 	tSubtasksGroupBy     = i18n.New("--include-subtasks と --group-by は一緒に使えません", "--include-subtasks and --group-by cannot be used together")
 	tSubtasksAsanaWhere  = i18n.New("--include-subtasks は Asana のタスクだけで使えます（--where は asana か省く）", "--include-subtasks works on Asana tasks only (--where asana, or leave it out)")
-	tSubtasksAsanaPlace  = i18n.New("--include-subtasks は Asana のタスクだけで使えます（手元のプロジェクト・GitHub の Project には使えません）", "--include-subtasks works on Asana tasks only (not on a local project or a GitHub Project)")
+	tSubtasksAsanaPlace  = i18n.New("--include-subtasks は Asana のタスクだけで使えます（ローカルのプロジェクト・GitHub の Project には使えません）", "--include-subtasks works on Asana tasks only (not on a local project or a GitHub Project)")
 	tLimitCut            = i18n.New("注意: --limit の %d 件で切りました（サブタスクも数えます）", "note: cut at --limit %d (subtasks count too)")
 	tTooDeep             = i18n.New("注意: %d 段より深いサブタスクは出していません", "note: subtasks deeper than %d levels are not listed")
 	tGroupByProject      = i18n.New("--group-by は --project と一緒に指定してください", "--group-by goes with --project")
-	tGroupByPlace        = i18n.New("--group-by は Asana のプロジェクトと GitHub の Project だけで使えます（手元のプロジェクトには使えません）", "--group-by works on Asana projects and GitHub Projects only (not on a local project)")
+	tGroupByPlace        = i18n.New("--group-by は Asana のプロジェクトと GitHub の Project だけで使えます（ローカルのプロジェクトには使えません）", "--group-by works on Asana projects and GitHub Projects only (not on a local project)")
 	tRedactGroupBy       = i18n.New("--redact と --group-by assignee は一緒に使えません（2 段のどちらでも。グループの名前が人の名前になるため）", "--redact and --group-by assignee cannot be used together (at either level: the groups would be named after people)")
 	tGroupLimit          = i18n.NewN("注意: --limit の %d 件だけを分けています（グループとその件数は一部です）", "note: only the %d task of --limit is grouped (the groups and their counts are partial)", "note: only the %d tasks of --limit are grouped (the groups and their counts are partial)")
-	tRemoteFailed        = i18n.New("（Asana では探せませんでした: %v。ローカルの結果だけです）", "(could not search Asana: %v; local results only)")
+	tRemoteFailed        = i18n.New("（Asana では探せませんでした: %v。キャッシュの結果だけです）", "(could not search Asana: %v; local results only)")
 	tRemoteByName        = i18n.NewN("（Asana で %d 件見つかりました。このワークスペースのプランでは検索 API を使えないため、タスク名の先頭で探しました）",
 		"(found %d in Asana; this workspace's plan has no search API, so the start of task names was searched)",
 		"(found %d in Asana; this workspace's plan has no search API, so the start of task names was searched)")
@@ -61,14 +61,14 @@ var (
 // task show (task.go).
 var (
 	tShowNoGID       = i18n.New("gid を指定してください（.asana.json に task もありません）", "give a gid (.asana.json has no task either)")
-	tShowGone        = i18n.New("注意: Asana のタスク %s はキャッシュにありません（Asana で消された、見えなくなった、など）。手元のものは残っています", "note: Asana task %s is not in the cache (deleted in Asana, no longer visible, or the like); what is kept here remains")
+	tShowGone        = i18n.New("注意: Asana のタスク %s はキャッシュにありません（Asana で消された、見えなくなった、など）。ローカルのものは残っています", "note: Asana task %s is not in the cache (deleted in Asana, no longer visible, or the like); what is kept here remains")
 	tShowFetchFailed = i18n.New("%w（Asana からの取得にも失敗: %v）", "%w (fetching it from Asana failed too: %v)")
 	tNote            = i18n.New("注意: %v", "note: %v")
-	tShowLocalStore  = i18n.New("注意: Asana から取得できなかったため、ローカルストアの内容を表示します（%v）", "note: could not fetch it from Asana, so this is what the local store has (%v)")
+	tShowLocalStore  = i18n.New("注意: Asana から取得できなかったため、キャッシュの内容を表示します（%v）", "note: could not fetch it from Asana, so this is what the local store has (%v)")
 	tShowMovedFailed = i18n.New("%s は Asana に上げて %s になりましたが、読めませんでした: %w（Asana からの取得にも失敗: %v）", "%s was sent to Asana as %s but could not be read: %w (fetching it from Asana failed too: %v)")
 	tShowMovedUnread = i18n.New("%s は Asana に上げて %s になりましたが、読めませんでした: %w", "%s was sent to Asana as %s but could not be read: %w")
 	tActorAI         = i18n.New("AI（%s）", "AI (%s)")
-	tRowLocal        = i18n.New("手元", "Local")
+	tRowLocal        = i18n.New("ローカル", "Local")
 	tRowLocalValue   = i18n.New("この PC だけのタスク（Asana には送りません。%s）", "a task on this computer only (not sent to Asana; %s)")
 	tRowChanged      = i18n.New("最後の変更", "Last changed")
 	tRowAssignee     = i18n.New("担当", "Assignee")
@@ -97,7 +97,7 @@ var (
 // The writes of write.go.
 var (
 	tTasksUpdated      = i18n.NewN("%d 件を更新しました", "Updated %d task", "Updated %d tasks")
-	tCreateDeskProject = i18n.New("--project: %q は手元だけのプロジェクトです。そこに手元のタスクを作るには --local-only を付けてください", "--project: %q is a local-only project. To create a local task in it, add --local-only")
+	tCreateDeskProject = i18n.New("--project: %q はローカルだけのプロジェクトです。そこにローカルのタスクを作るには --local-only を付けてください", "--project: %q is a local-only project. To create a local task in it, add --local-only")
 	tTaskCreated       = i18n.New("タスクを作成しました: %s", "Created the task: %s")
 	tTagsChanged       = i18n.New("タグを変更しました", "Changed the tags")
 	tLikeChanged       = i18n.New("いいねを変更しました", "Changed the like")
@@ -141,8 +141,8 @@ var (
 	tWhatAttachment = i18n.New("添付 %s", "attachment %s")
 	tWhatComment    = i18n.New("コメント %s", "comment %s")
 	tWhatTimeEntry  = i18n.New("作業時間の記録 %s", "time entry %s")
-	tDeleteLocal    = i18n.New("手元の%sを削除します", "this deletes the local %s")
-	hDeleteLocal    = i18n.New("削除するには --yes を付けてください（消したものは TUI の「手元の動き」から戻せます）", "add --yes to delete it (what is deleted can be put back from Local activity in the TUI)")
+	tDeleteLocal    = i18n.New("ローカルの%sを削除します", "this deletes the local %s")
+	hDeleteLocal    = i18n.New("削除するには --yes を付けてください（消したものは TUI の「ローカルの動き」から戻せます）", "add --yes to delete it (what is deleted can be put back from Local activity in the TUI)")
 	tDeleteAsana    = i18n.New("%sを削除します。Asana に送ったあとは取り消せません", "this deletes %s, which cannot be undone once sent to Asana")
 	hDeleteAsana    = i18n.New("削除するには --yes を付けてください（--dry-run で何が変わるか確かめられます）", "add --yes to delete it (--dry-run shows what changes)")
 )
@@ -168,7 +168,7 @@ var (
 
 // What a write says after it (report.go).
 var (
-	tLocalOnlyDone = i18n.New("（手元だけ。Asana には送りません）", " (local only; not sent to Asana)")
+	tLocalOnlyDone = i18n.New("（ローカルだけ。Asana には送りません）", " (local only; not sent to Asana)")
 	tDiscardsLater = i18n.New("  （あとで見るには `asagao outbox discarded`）", "  (`asagao outbox discarded` shows them later)")
 	tPushRefused   = i18n.New("%s。ただし Asana が受け付けなかったため、元に戻しました\n%s", "%s, but Asana refused it, so it was put back\n%s")
 	tPushAccount   = i18n.New("%s（まだ送っていません）\n%v", "%s (not sent yet)\n%v")

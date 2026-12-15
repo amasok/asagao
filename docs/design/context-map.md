@@ -11,7 +11,7 @@ asagao を、言葉と決まりがまとまる単位 (境界づけられたコ�
 | **Asana** (外部) | Asana の REST API・Events・rich text のタグの決まり | (外部のサービス) | — |
 | **Asana 連携** (腐敗防止層) | HTTP、再試行、任意のリミッター、batch、Events の token、Asana の JSON の型 | `internal/asana` (型は `internal/asana/model`) | sync-pull (再試行) |
 | **認証** | ログイン、トークンの更新と保存、保存先の選び方 | `internal/auth`, `internal/auth/tokenstore`, `internal/cli/auth.go` | auth-token |
-| **ローカルキャッシュ** | キャッシュの表、開き方・移行・排他・初期化、取り込みのときの当て直し | `internal/store` (表示用の型は `internal/readmodel`) | store-lifecycle |
+| **キャッシュ** | キャッシュの表、開き方・移行・排他・初期化、取り込みのときの当て直し | `internal/store` (表示用の型は `internal/readmodel`) | store-lifecycle |
 | **送信待ち** (中心) | 操作の種類、ローカル gid、畳み込み、再送してよいか、捨てた変更、送った記録 | 決まり: `internal/domain/outbox`, `internal/domain/gid` / 表とトランザクション: `internal/store` (outbox*.go ほか) / 利用者の解決: `internal/app/outbox.go` | outbox-push |
 | **同期** | 送る順番と結果の扱い、batch でまとめる、照合、取り込みの取り方と記録の進め方、片付け | `internal/sync` (使う相手は `ports.go` のインターフェース) | sync-pull, outbox-push |
 | **説明文** | Markdown ⇔ rich text、送り先ごとの制限、入れ子の決まり | 決まり: `internal/domain/rich` / 変換: `internal/richtext` | rich-text |
@@ -20,7 +20,7 @@ asagao を、言葉と決まりがまとまる単位 (境界づけられたコ�
 | **GitHub 連携** (腐敗防止層) | GraphQL のクエリ、トークンの送り先、上限、gh のトークンを借りる、GitHub の JSON の型 | `internal/github` (型は `internal/github/model`) | github-pr-review |
 | **GitHub の PR** | PR を取る範囲と頻度、参照の読み方、結び付けの解決、手で結ぶ・外す、レビューの状態の決め方と印、ログインの世代 | 同期: `internal/ghsync` / 決まり: `internal/domain/pullreq`, `internal/domain/commitref` (`ParseText`・`ParseBranch`) / 表: `internal/store/gh*.go`・`links*.go` / ユースケース: `internal/app/pull*.go`・`provider.go` / 画面の言葉: `internal/ui/format/github.go`・`pullreviews.go` (ADR 0012) | github-pr-review |
 | **git 連携** | コミットメッセージのタスク参照、コメントと完了、二重処理の防止 | `internal/domain/commitref`, `internal/app/gitlink.go`, `internal/cli/git.go` | git-link |
-| **手元** (desk) | Asana に送らないプロジェクト・セクション・タスク・コメント (`desk:` の gid)、作業メモ、上げる・写す・移す・戻す、消したものの書き残し、活動の記録 | 決まり: `internal/domain/desk`, `internal/domain/gid` (`DeskPrefix`・`IsDesk`・`IsServer`) / 表とトランザクション: `internal/store/desk*.go` / ユースケース: `internal/app/desk*.go` (`Desk`、`Query` の手元の読み取り) / 画面の言葉: `internal/ui/format/desk.go` | local-tasks |
+| **ローカル** (desk) | Asana に送らないプロジェクト・セクション・タスク・コメント (`desk:` の gid)、作業メモ、上げる・写す・移す・戻す、消したものの書き残し、活動の記録 | 決まり: `internal/domain/desk`, `internal/domain/gid` (`DeskPrefix`・`IsDesk`・`IsServer`) / 表とトランザクション: `internal/store/desk*.go` / ユースケース: `internal/app/desk*.go` (`Desk`、`Query` のローカルの読み取り) / 画面の言葉: `internal/ui/format/desk.go` | local-tasks |
 | **エージェント向け** | `.asana.json` の作業の文脈、`--dry-run`、MCP の定型プロンプト | `internal/repoctx`, `internal/app/workcontext.go`, `internal/cli/dryrun.go`, `internal/mcpserver/agent.go` | agent-support |
 | **表示** (入り口) | 画面・コマンド・MCP のツール。利用者への知らせ方。送り方 (ADR 0008) | `internal/tui`, `internal/cli`, `internal/mcpserver` (日本語の表示名は `internal/ui/format`) | write-flow |
 | 組み立て | アダプター (store・Asana クライアント・トークンの保存先) を作って渡す | `internal/wire` | — |
@@ -42,7 +42,7 @@ asagao を、言葉と決まりがまとまる単位 (境界づけられたコ�
    └──────┬───────────────────────┬───────────────────┬──────────┘            │
           │ 顧客/供給者 (app のポート)                  │ RichText ポート       │
           ▼                       ▼                    ▼                      │
-   ┌─ 送信待ち ─┐  同じパッケージ  ┌─ ローカルキャッシュ ─┐  ┌─ 説明文 ─────────┐  │
+   ┌─ 送信待ち ─┐  同じパッケージ  ┌─ キャッシュ ─┐  ┌─ 説明文 ─────────┐  │
    │ (store の   │◀──────────────▶│ (store)               │  │ richtext         │  │
    │  outbox)    │   共有の核      │ 表示の型は readmodel  │  │ 決まりは          │  │
    │ 決まりは    │                └──────────┬────────────┘  │ domain/rich       │  │
@@ -84,27 +84,27 @@ asagao を、言葉と決まりがまとまる単位 (境界づけられたコ�
 - 入り口 (`tui`・`cli`・`mcpserver`) は `internal/store` を import しない。書き込みは `internal/app` のユースケース (ADR 0006) を呼び、読み取りは `app.Query` を通す (ADR 0009)。名前の解決・期日の解釈・送り先を決めた rich text への変換・outbox に積むことは、app の中で 1 回だけ書く (write-flow の仕様)。
 - 送り方 (すぐ送るか、積むだけか、何秒試すか) は入り口ごとに違うので、ポートにせず入り口に残す (ADR 0008)。入り口は積んだあとで、`app.Remote` から得た口で送る (`app.PushNow`、ADR 0010・0011)。
 
-### タスクの操作 → 送信待ち・ローカルキャッシュ・説明文
+### タスクの操作 → 送信待ち・キャッシュ・説明文
 
 - app は自分の側でポート (`TaskStore`・`CommentStore`・`QueryStore` など) と `RichText` を定義し、`*store.Store` と `richtext.Converter` がそれを満たす。判断の決まり (畳み込み、検証、プランで使えるか) は `internal/domain` の外部依存のない関数で、app と store の両方が使う。
 
-### 送信待ち ⇔ ローカルキャッシュ: 共有の核 (Shared Kernel)
+### 送信待ち ⇔ キャッシュ: 共有の核 (Shared Kernel)
 
 - outbox とキャッシュの表は同じ SQLite のファイルにあり、同じトランザクションで書く必要がある (操作を積むのとローカルに反映するのは同時、取り込みと当て直しも同時、作成の完了と gid の書き換えも同時)。この「同じトランザクション」は #50・#55 の修正の前提で、崩さない。
 - だから、2 つは同じリポジトリ (`internal/store`) に置いたままにする。トランザクションの中で行う**判断** (畳み込みの規則、再送してよいか、片付けてよいか) は、`internal/domain/outbox` と `internal/domain/gid` に出してある (段階 b)。
 
-### 同期 → 送信待ち・ローカルキャッシュ・Asana 連携
+### 同期 → 送信待ち・キャッシュ・Asana 連携
 
 - 同期は store と Asana 連携を、同期の側で定義したインターフェース (`internal/sync/ports.go` の `LocalStore` と `AsanaAPI`) で持つ (段階 d)。組み立ては `internal/wire` の `Syncer`・`Port` が行う。
 - 入り口は同期を直に持たない。`app.Remote` が Asana の提供元 (`app.AsanaPort`、実体は `*sync.Syncer`) を包み、接続の持ち回り・捨て直し・エラーの置き場所 (`readmodel.PlaceError`) を受け持つ (ADR 0011)。オフラインで前に落とした添付・画像も、Remote が渡す口 (`Remote.Downloaded`) で読む。
 
-### 手元 ⇔ ローカルキャッシュ・送信待ち: 別の表、同じファイル
+### ローカル ⇔ キャッシュ・送信待ち: 別の表、同じファイル
 
-- 手元のデータは、キャッシュと同じ `store.db` の別の表 (`desk_*`) に置く。キャッシュの表に `desk:` の行を混ぜないので、同期・片付け・初期化 (`ResetUpTo`) など、キャッシュの行を消す経路は手元に触らない。`desk_` を含む SQL を書いてよい場所は archtest が確かめる (`internal/store/desk*.go`・`schema.go`・付け替えと戻すときの呼び出し口)。`internal/sync` は手元の store の関数を呼ばない。
-- 別のファイルにしないのは、上げるときの「手元の行に印を付ける」と「outbox に `local:` のタスクを積む」を 1 つのトランザクションで行うため (送信待ちとの共有の核と同じ理由)。
-- 上げる: app の `Desk.Send` が、手元のタスクを `local:` のタスクとして outbox に積む (Markdown はここで rich text に変える)。作成が送れると、store の `replaceLocalTaskGID` と同じトランザクションで手元を上げた印にする。作成が捨てられると (`DiscardOp`・`ResetUpTo`・Asana が断った)、同じトランザクションで手元に戻す。送ったか分からなかったものは、同期の照合の部品を使って Asana を探す (`Desk.Settle`)。
+- ローカルのデータは、キャッシュと同じ `store.db` の別の表 (`desk_*`) に置く。キャッシュの表に `desk:` の行を混ぜないので、同期・片付け・初期化 (`ResetUpTo`) など、キャッシュの行を消す経路はローカルに触らない。`desk_` を含む SQL を書いてよい場所は archtest が確かめる (`internal/store/desk*.go`・`schema.go`・付け替えと戻すときの呼び出し口)。`internal/sync` はローカルの store の関数を呼ばない。
+- 別のファイルにしないのは、上げるときの「ローカルの行に印を付ける」と「outbox に `local:` のタスクを積む」を 1 つのトランザクションで行うため (送信待ちとの共有の核と同じ理由)。
+- 上げる: app の `Desk.Send` が、ローカルのタスクを `local:` のタスクとして outbox に積む (Markdown はここで rich text に変える)。作成が送れると、store の `replaceLocalTaskGID` と同じトランザクションでローカルを上げた印にする。作成が捨てられると (`DiscardOp`・`ResetUpTo`・Asana が断った)、同じトランザクションでローカルに戻す。送ったか分からなかったものは、同期の照合の部品を使って Asana を探す (`Desk.Settle`)。
 - 守り (三重): app は `desk:` をキャッシュの書き込みに渡さない。outbox の入口 (`saveOp`・`savePayload`) と push の前で `desk:` を断る (`ErrDeskInOutbox`)。sync と `internal/asana` は `gid.IsServer` でない gid を Asana に問い合わせない。
-- 写す・移す: キャッシュにある Asana のタスクを読んで手元に作る (移すは、詳細を取り直してから削除を outbox に積む)。
+- 写す・移す: キャッシュにある Asana のタスクを読んでローカルに作る (移すは、詳細を取り直してから削除を outbox に積む)。
 
 ### 説明文
 
@@ -119,6 +119,6 @@ asagao を、言葉と決まりがまとまる単位 (境界づけられたコ�
 | エディタの Markdown ⇔ rich text | 決まり: `internal/domain/rich` / 変換: `internal/richtext` |
 | 利用者の入力 (期日・名前・クイック追加) ⇔ 操作 | `internal/app` のユースケース |
 | キャッシュの行 ⇔ 型 | `internal/store` (表示用の型は `internal/readmodel`) |
-| 手元の行 ⇔ 一覧・詳細の型 | `internal/store/desk*.go` が `readmodel.TaskSummary`・`TaskDetail`・`ProjectView` と同じ形で返す (`LocalOnly`)。どちらを読むかは `app.Query` が gid の接頭辞と `where` で決める |
-| 手元の Markdown ⇔ rich text | 上げるとき・戻すとき・写すときだけ、app (と戻すときの store) が `richtext` で変える |
+| ローカルの行 ⇔ 一覧・詳細の型 | `internal/store/desk*.go` が `readmodel.TaskSummary`・`TaskDetail`・`ProjectView` と同じ形で返す (`LocalOnly`)。どちらを読むかは `app.Query` が gid の接頭辞と `where` で決める |
+| ローカルの Markdown ⇔ rich text | 上げるとき・戻すとき・写すときだけ、app (と戻すときの store) が `richtext` で変える |
 | 操作 ⇔ 日本語の表示名 | `internal/ui/format` |

@@ -31,7 +31,7 @@ func TestSendPlacedThroughCLI(t *testing.T) {
 	mustRun(t, "task", "field", sub, "優先度", "低")
 
 	text, _ := mustRun(t, "task", "send", g, "--dry-run")
-	for _, want := range []string{"置いたところ", "「測る」の 優先度: 低（サブタスクの値）", "サブタスク 1 件の手元の値は送らず、メモに残します（--with-subtask-fields で送る）"} {
+	for _, want := range []string{"置いたところ", "「測る」の 優先度: 低（サブタスクの値）", "サブタスク 1 件のローカルの値は送らず、メモに残します（--with-subtask-fields で送る）"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("dry run lacks %q:\n%s", want, text)
 		}

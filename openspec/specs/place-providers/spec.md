@@ -19,13 +19,13 @@ TUI・CLI・MCP のテストでないファイルは `internal/sync` を import 
 
 #### Scenario: オフラインで添付を開く
 - **WHEN** オフラインで、前に落とした添付を TUI で開く
-- **THEN** 今と同じく手元のファイルが開く
+- **THEN** 今と同じくローカルのファイルが開く
 
 #### Scenario: ログインしていないときにプロジェクトを作る
 - **WHEN** ログインしていない状態で `project create` を実行する
 - **THEN** 今と同じくログインの案内が出る
 
-#### Scenario: オフラインで手元のタスクを送る
+#### Scenario: オフラインでローカルのタスクを送る
 - **WHEN** オフラインで `task send` を実行する
 - **THEN** 今と同じ結果と文になり、Asana に問い合わせず、照合の印も変えない
 
@@ -45,7 +45,7 @@ Remote は接続に成功した口を持っておき、失敗は覚えずに次�
 CLI の `--dry-run` では、Remote は Asana に接続しない (MUST)。MCP の読み取りだけのサーバーでは、mcpserver が起動のときに Remote を取り込みだけに制限し、outbox を送らず、すぐ書く口も返さない。
 根拠: internal/cli/write.go (pushConnect); internal/cli/project.go (onlineSyncer); internal/mcpserver/server.go (getSyncer); 実装で書く
 
-#### Scenario: dry-run で手元のタスクを上げる
+#### Scenario: dry-run でローカルのタスクを上げる
 - **WHEN** `task send --dry-run` を実行する
 - **THEN** 偽の Asana に書き込みのリクエストが 1 つも届かない
 
@@ -54,10 +54,10 @@ CLI の `--dry-run` では、Remote は Asana に接続しない (MUST)。MCP �
 - **THEN** 今と同じく取り込みだけを行い、outbox を送らない
 
 ### Requirement: 詳細の取り直しは id の置き場所で決める
-`Remote.Details` は、id の置き場所 (`gid.PlaceOf`) が Asana で、Asana に問い合わせてよい形 (`gid.IsServer`) のときだけ Asana に聞く (MUST)。手元の `desk:`・送る前の `local:`・知らない形の id では、どこにもリクエストを送らず、エラーにもしない。
+`Remote.Details` は、id の置き場所 (`gid.PlaceOf`) が Asana で、Asana に問い合わせてよい形 (`gid.IsServer`) のときだけ Asana に聞く (MUST)。ローカルの `desk:`・送る前の `local:`・知らない形の id では、どこにもリクエストを送らず、エラーにもしない。
 根拠: internal/sync/sync.go (FetchDetails); 実装で書く
 
-#### Scenario: 手元のタスクの詳細
+#### Scenario: ローカルのタスクの詳細
 - **WHEN** 入り口が `desk:` のタスクの詳細の取り直しを頼む
 - **THEN** 偽の Asana にリクエストが届かず、エラーも返らない
 

@@ -6,12 +6,12 @@ import "github.com/amasok/asagao/internal/i18n"
 
 // project list and teams.
 var (
-	tProjectLocalMark  = i18n.New("手元だけ・未完了 %d 件", "local only, %d open")
+	tProjectLocalMark  = i18n.New("ローカルだけ・未完了 %d 件", "local only, %d open")
 	tProjectUnfetched  = i18n.New("タスク未取得", "tasks not fetched")
-	tProjectGroupDesk  = i18n.New("手元（Asana には送りません）", "Local (never sent to Asana)")
+	tProjectGroupDesk  = i18n.New("ローカル（Asana には送りません）", "Local (never sent to Asana)")
 	tProjectGroupGH    = i18n.New("GitHub（読み取りだけ）", "GitHub (read-only)")
 	tProjectNoTeams    = i18n.New("チームはありません（チームのないワークスペースか、まだ同期していません）", "No teams (a workspace without teams, or not synced yet)")
-	tProjectDeskHead   = i18n.New("%s 手元だけのプロジェクト（Asana には送りません）", "%s Local-only project (never sent to Asana)")
+	tProjectDeskHead   = i18n.New("%s ローカルだけのプロジェクト（Asana には送りません）", "%s Local-only project (never sent to Asana)")
 	tProjectStaleCache = i18n.New("（Asana から取れなかったため、一部はキャッシュの内容です: %v）", "(could not reach Asana, so some of this is the cache: %v)")
 )
 
@@ -45,15 +45,15 @@ func archivedText(l i18n.Lang, undo bool) string {
 
 // The writes of the project commands.
 var (
-	tProjectEditWhat     = i18n.New("変える項目を --notes / --owner / --start / --due / --color（手元のプロジェクトは --name も）で指定してください", "say what to change with --notes / --owner / --start / --due / --color (and --name for a local project)")
+	tProjectEditWhat     = i18n.New("変える項目を --notes / --owner / --start / --due / --color（ローカルのプロジェクトは --name も）で指定してください", "say what to change with --notes / --owner / --start / --due / --color (and --name for a local project)")
 	tProjectEdited       = i18n.New("プロジェクトを変更しました", "Changed the project")
 	tProjectNoStatus     = i18n.New("ステータス更新はまだありません", "No status updates yet")
 	tProjectStatusPosted = i18n.New("ステータスを投稿しました", "Posted the status")
-	tProjectDeskNoTeam   = i18n.New("--team: 手元のプロジェクトはチームに入りません（Asana に作るなら --local-only を外してください）", "--team: a local project is in no team (leave out --local-only to create it in Asana)")
+	tProjectDeskNoTeam   = i18n.New("--team: ローカルのプロジェクトはチームに入りません（Asana に作るなら --local-only を外してください）", "--team: a local project is in no team (leave out --local-only to create it in Asana)")
 	tProjectPlanCreate   = i18n.New("プロジェクト「%s」の作成", "create project \"%s\"")
 	tProjectCreated      = i18n.New("プロジェクトを作りました: %s (%s)", "Created the project: %s (%s)")
 	tProjectCreatedTeam  = i18n.New("  チーム: %s", "  team: %s")
-	tProjectDeskCreated  = i18n.New("手元のプロジェクトを作りました: %s (%s)%s", "Created the local project: %s (%s)%s")
+	tProjectDeskCreated  = i18n.New("ローカルのプロジェクトを作りました: %s (%s)%s", "Created the local project: %s (%s)%s")
 	tProjectArchived     = i18n.New("アーカイブしました", "Archived")
 	tProjectUnarchived   = i18n.New("アーカイブを解除しました", "Unarchived")
 	tProjectPlanArchive  = i18n.New("プロジェクト「%s」のアーカイブ", "archive project \"%s\"")

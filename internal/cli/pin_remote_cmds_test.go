@@ -170,14 +170,14 @@ func TestPinNotLoggedInMessages(t *testing.T) {
 		want string
 	}{
 		{[]string{"project", "create", "引っ越し"}, "Asana に接続できません: " + pinNoLogin},
-		{[]string{"project", "send", "下書き"}, "手元のプロジェクトを上げるには Asana に接続する必要があります: Asana に接続できません: " + pinNoLogin},
+		{[]string{"project", "send", "下書き"}, "ローカルのプロジェクトを上げるには Asana に接続する必要があります: Asana に接続できません: " + pinNoLogin},
 		{[]string{"template", "tasks", "新居"}, "Asana に接続できません: " + pinNoLogin},
 		{[]string{"template", "projects"}, "Asana に接続できません: " + pinNoLogin},
 		{[]string{"template", "new-task", "新居", "週次"}, "Asana に接続できません: " + pinNoLogin},
 		{[]string{"template", "new-project", "引っ越し", "x"}, "Asana に接続できません: " + pinNoLogin},
 		{[]string{"project", "duplicate", "新居"}, "Asana に接続できません: " + pinNoLogin},
 		{[]string{"task", "copy-local", "t1", "--remove-from-asana", "--yes"},
-			"手元に移すには、オンラインで Asana からタスクの詳細を取り直す必要があります（写すだけなら --remove-from-asana を外してください）: Asana に接続できません: " + pinNoLogin},
+			"ローカルに移すには、オンラインで Asana からタスクの詳細を取り直す必要があります（写すだけなら --remove-from-asana を外してください）: Asana に接続できません: " + pinNoLogin},
 	} {
 		out, errOut, err := runCLISplit(t, tc.args...)
 		if err == nil || err.Error() != tc.want || out != "" || errOut != "" {

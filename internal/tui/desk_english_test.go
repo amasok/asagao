@@ -43,7 +43,7 @@ func englishDesk(t *testing.T, w, h int) (*harness, *store.Store) {
 	return hs, st
 }
 
-// openDeskActivity opens 手元の動き from the sidebar.
+// openDeskActivity opens ローカルの動き from the sidebar.
 func (h *harness) openDeskActivityScope() {
 	h.t.Helper()
 	for i, s := range h.m.scopes {
@@ -54,7 +54,7 @@ func (h *harness) openDeskActivityScope() {
 			return
 		}
 	}
-	h.t.Fatalf("no 手元の動き in the sidebar: %+v", h.m.scopes)
+	h.t.Fatalf("no ローカルの動き in the sidebar: %+v", h.m.scopes)
 }
 
 // checkPicker fails when the open picker says something in Japanese.
@@ -65,7 +65,7 @@ func checkPicker(t *testing.T, name string, h *harness) {
 	}
 }
 
-// In English, the desk's screens (its list, a local task's detail, 手元の動き, sending a
+// In English, the desk's screens (its list, a local task's detail, ローカルの動き, sending a
 // local task and the outbox after it, copying an Asana task) fit 80x24 and have no
 // Japanese (段 10).
 func TestTUIEnglishDeskScreens(t *testing.T) {
@@ -200,7 +200,7 @@ func TestDeskWordsInEnglish(t *testing.T) {
 	if got, want := deskNotice(en, acts, 0), "AI changed 2 local tasks, CLI 1. The sync changed 1 local task"; got != want {
 		t.Errorf("deskNotice = %q, want %q", got, want)
 	}
-	if got, want := deskNotice(i18n.Ja, acts, 0), "AI が手元のタスクを 2 件、CLI が 1 件変えました。同期で手元のタスクが 1 件変わりました"; got != want {
+	if got, want := deskNotice(i18n.Ja, acts, 0), "AI がローカルのタスクを 2 件、CLI が 1 件変えました。同期でローカルのタスクが 1 件変わりました"; got != want {
 		t.Errorf("deskNotice (ja) = %q, want %q", got, want)
 	}
 }

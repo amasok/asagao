@@ -28,7 +28,7 @@ var (
 	tApprovalNoDiscard = i18n.New("この承認待ちは捨てられる状態ではありません", "this approval cannot be discarded in its state")
 	// TApprovalGone is the reason of an approval whose entries are not all there any
 	// more (the push dropped one).
-	TApprovalGone = i18n.New("対象が手元から消えました", "what it changes is no longer in the cache")
+	TApprovalGone = i18n.New("対象がキャッシュから消えました", "what it changes is no longer in the cache")
 )
 
 // The errors of approving.

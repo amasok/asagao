@@ -32,17 +32,17 @@ var (
 	tErrQueryRequired      = i18n.New("query を渡してください", "query is required")
 	tErrSubtasksGroupBy    = i18n.New("include_subtasks は group_by と一緒には使えません", "include_subtasks cannot be used with group_by")
 	tErrSubtasksWhere      = i18n.New(`include_subtasks で挙げるのは Asana のタスクだけです: where を外してください (または "asana")`, `include_subtasks lists Asana's tasks only: leave where out (or "asana")`)
-	tErrSubtasksNotAsana   = i18n.New("include_subtasks で挙げるのは Asana のタスクだけです。手元だけや GitHub のプロジェクトのものは挙げません", "include_subtasks lists Asana's tasks only, not a local-only or GitHub project's")
+	tErrSubtasksNotAsana   = i18n.New("include_subtasks で挙げるのは Asana のタスクだけです。ローカルだけや GitHub のプロジェクトのものは挙げません", "include_subtasks lists Asana's tasks only, not a local-only or GitHub project's")
 	tErrGroupByProject     = i18n.New("group_by には project が要ります", "group_by requires project")
-	tErrGroupByAsana       = i18n.New("group_by は Asana のプロジェクトにだけ使えます。%s は手元だけのものです", "group_by works on Asana projects only; %s is local-only")
+	tErrGroupByAsana       = i18n.New("group_by は Asana のプロジェクトにだけ使えます。%s はローカルだけのものです", "group_by works on Asana projects only; %s is local-only")
 	tErrRedactGroupBy      = i18n.New("redact は group_by assignee と一緒には使えません (2 段のどちらでも): まとまりに人の名前が付くためです", "redact cannot be used with group_by assignee (at either level): the groups would be named by people")
 	tErrTaskNothing        = i18n.New("変えるものがありません: 変える項目を 1 つ以上渡してください", "nothing to update: pass at least one field to change")
 	tErrMyTasksProject     = i18n.New("my_tasks と project は一緒には使えません", "my_tasks and project cannot be used together")
 	tErrMyTasksInsert      = i18n.New("insert_before・insert_after は my_tasks と一緒には使えません", "insert_before / insert_after cannot be used with my_tasks")
-	tErrLocalProjectTeam   = i18n.New("team: 手元だけのプロジェクトはチームに入りません (Asana に作るなら local_only を外してください)", "team: a local-only project is in no team (leave out local_only to create it in Asana)")
-	tErrProjectName        = i18n.New("name: Asana のプロジェクトの名前はここでは変えられません (変えられるのは手元だけのプロジェクトの名前だけです)", "name: an Asana project's name cannot be changed here (only a local-only project's)")
+	tErrLocalProjectTeam   = i18n.New("team: ローカルだけのプロジェクトはチームに入りません (Asana に作るなら local_only を外してください)", "team: a local-only project is in no team (leave out local_only to create it in Asana)")
+	tErrProjectName        = i18n.New("name: Asana のプロジェクトの名前はここでは変えられません (変えられるのはローカルだけのプロジェクトの名前だけです)", "name: an Asana project's name cannot be changed here (only a local-only project's)")
 	tErrProjectNothing     = i18n.New("変えるものがありません: notes・owner・start_on・due_on・color・archived・add_members・remove_members のどれかを渡してください", "nothing to update: pass notes, owner, start_on, due_on, color, archived, add_members or remove_members")
-	tErrProjectFieldsSaved = i18n.New("フィールドは手元に保存して次の同期で送りますが、アーカイブ・メンバーには Asana が要り、つながりません: %w", "the fields were saved locally and will be sent on the next sync, but archiving / members need Asana, which cannot be reached: %w")
+	tErrProjectFieldsSaved = i18n.New("フィールドは保存して次の同期で送りますが、アーカイブ・メンバーには Asana が要り、つながりません: %w", "the fields were saved locally and will be sent on the next sync, but archiving / members need Asana, which cannot be reached: %w")
 	tErrProjectStepFailed  = i18n.New("%s は済みましたが、%s に失敗しました: %w", "%s was applied, but %s failed: %w")
 	// the steps of update_project that tErrProjectStepFailed names
 	tStepMembers        = i18n.New("メンバーの変更", "members")
@@ -56,16 +56,16 @@ var (
 // Local-only data: sends and copies (desk.go, desk_github.go, desk_thread.go).
 var (
 	tErrDeskKept            = i18n.New("%w (渡されたものは %s に控えてあります)", "%w (what was given is kept in %s)")
-	tErrSendAsanaNotLocal   = i18n.New("send_to_asana に渡せるのは手元だけの (desk:) タスクかプロジェクトです。%q は違います", "send_to_asana needs a local-only (desk:) task or project; %q is not one")
-	tErrSendTaskTeam        = i18n.New("team は手元だけのプロジェクトを送るときのものです。タスクの送り先は project・parent・my_tasks です", "team is for sending a local-only project; a task goes to project, parent or my_tasks")
-	tErrSendProjectArgs     = i18n.New("project・section・parent・my_tasks はタスクを送るときのものです。手元だけのプロジェクトは Asana の新しいプロジェクトとして送ります (チームは team で選びます)", "project, section, parent and my_tasks are for sending a task; a local-only project is sent as a new Asana project (team picks its team)")
-	tErrSendProjectSubtasks = i18n.New("include_subtasks: 手元だけのプロジェクトは、タスクとサブタスクをすべて連れて送ります", "include_subtasks: a local-only project is sent with all of its tasks and subtasks")
-	tErrSendProjectAsana    = i18n.New("手元だけのプロジェクトを送るには Asana が要ります: %w", "sending a local-only project needs Asana: %w")
-	tErrCopyLocalAlready    = i18n.New("copy_to_local に渡せるのは Asana のタスクです。%s はもう手元だけのものです", "copy_to_local needs an Asana task; %s is local-only already")
+	tErrSendAsanaNotLocal   = i18n.New("send_to_asana に渡せるのはローカルだけの (desk:) タスクかプロジェクトです。%q は違います", "send_to_asana needs a local-only (desk:) task or project; %q is not one")
+	tErrSendTaskTeam        = i18n.New("team はローカルだけのプロジェクトを送るときのものです。タスクの送り先は project・parent・my_tasks です", "team is for sending a local-only project; a task goes to project, parent or my_tasks")
+	tErrSendProjectArgs     = i18n.New("project・section・parent・my_tasks はタスクを送るときのものです。ローカルだけのプロジェクトは Asana の新しいプロジェクトとして送ります (チームは team で選びます)", "project, section, parent and my_tasks are for sending a task; a local-only project is sent as a new Asana project (team picks its team)")
+	tErrSendProjectSubtasks = i18n.New("include_subtasks: ローカルだけのプロジェクトは、タスクとサブタスクをすべて連れて送ります", "include_subtasks: a local-only project is sent with all of its tasks and subtasks")
+	tErrSendProjectAsana    = i18n.New("ローカルだけのプロジェクトを送るには Asana が要ります: %w", "sending a local-only project needs Asana: %w")
+	tErrCopyLocalAlready    = i18n.New("copy_to_local に渡せるのは Asana のタスクです。%s はもうローカルだけのものです", "copy_to_local needs an Asana task; %s is local-only already")
 	tErrCopyGitHub          = i18n.New("copy_to_local に渡せるのは Asana のタスクです。%s は GitHub のもの (読むだけ) です", "copy_to_local needs an Asana task; %s is GitHub's (read only)")
-	tErrSendGitHubNotLocal  = i18n.New("send_to_github に渡せるのは手元だけの (desk:) タスクです。%q は違います", "send_to_github needs a local-only (desk:) task; %q is not one")
+	tErrSendGitHubNotLocal  = i18n.New("send_to_github に渡せるのはローカルだけの (desk:) タスクです。%q は違います", "send_to_github needs a local-only (desk:) task; %q is not one")
 	tErrSendGitHubProject   = i18n.New("project を渡してください: 送り先の GitHub の Project (owner/number) です", "project is required: the GitHub project (owner/number) to send it to")
-	tErrSendGitHubTaskOnly  = i18n.New("send_to_github で送るのは手元だけのタスクで、プロジェクトは送れません", "send_to_github sends a local-only task, not a project")
+	tErrSendGitHubTaskOnly  = i18n.New("send_to_github で送るのはローカルだけのタスクで、プロジェクトは送れません", "send_to_github sends a local-only task, not a project")
 	tErrConfirmNotDryRun    = i18n.New("confirm は送るときのもので、下見 (dry run) には使いません", "confirm is for the send, not for a dry run")
 	tErrSendGitHubNothing   = i18n.New("send_to_github: 送るものがありません", "send_to_github: nothing to send")
 	tErrConfirmGitHubFirst  = i18n.New(
@@ -103,7 +103,7 @@ var (
 	tErrNoOutDir      = i18n.New("out は使えません: 利用者が asagao mcp --out-dir <フォルダー> (これらのファイル専用のフォルダー) でサーバーを起こす必要があります", "out is not available: the user has to start the server with asagao mcp --out-dir <folder> (a folder only for these files)")
 	tErrNotAbsoluteTo = i18n.New("ファイルへの絶対パスではありません", "not an absolute path to a file")
 	tErrNotAsanaTask  = i18n.New(
-		"gid %s は Asana のタスクのものではありません: 手元の会話は Asana のタスクに付きます (手元だけのタスクのコメントは add_comment で足します)",
+		"gid %s は Asana のタスクのものではありません: ローカルの会話は Asana のタスクに付きます (ローカルだけのタスクのコメントは add_comment で足します)",
 		"gid %s is not an Asana task's: a local thread hangs on an Asana task (a local-only task's comments are added with add_comment)")
 )
 

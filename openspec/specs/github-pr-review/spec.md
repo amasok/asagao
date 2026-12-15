@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Asana のタスクと手元のタスク (`desk:`、Issue #263) に結び付いた GitHub のプルリクエストを読み取りだけで取り、そのレビューの状態を TUI・CLI・MCP に出す振る舞いの基準 (Issue #104)。PR の本文・ブランチ名から読んだ参照と手で結んだもので PR とタスクを結び、取る範囲と頻度を GitHub の上限の中に収め、GitHub から来た文字列を安全に出す。コンテキストは「GitHub 連携」と「GitHub の PR」(docs/design/context-map.md)、決めたことは ADR 0012。今の実装は `internal/github` (GraphQL のクライアント)、`internal/ghsync` (提供元)、`internal/domain/pullreq` (状態と印)、`internal/store/gh*.go`・`links*.go`、`internal/app/pull*.go`。利用者向けは docs/github.md。
+Asana のタスクとローカルのタスク (`desk:`、Issue #263) に結び付いた GitHub のプルリクエストを読み取りだけで取り、そのレビューの状態を TUI・CLI・MCP に出す振る舞いの基準 (Issue #104)。PR の本文・ブランチ名から読んだ参照と手で結んだもので PR とタスクを結び、取る範囲と頻度を GitHub の上限の中に収め、GitHub から来た文字列を安全に出す。コンテキストは「GitHub 連携」と「GitHub の PR」(docs/design/context-map.md)、決めたことは ADR 0012。今の実装は `internal/github` (GraphQL のクライアント)、`internal/ghsync` (提供元)、`internal/domain/pullreq` (状態と印)、`internal/store/gh*.go`・`links*.go`、`internal/app/pull*.go`。利用者向けは docs/github.md。
 
 ## Requirements
 
@@ -15,12 +15,12 @@ GitHub にログインしておらず、設定 `github.token` が `"gh"` でも�
 - **THEN** 偽の GitHub にリクエストが届かず、出力に `providers` のキーが無い
 
 ### Requirement: GitHub には読み取りだけ
-asagao は GitHub に書き込むリクエスト (GraphQL の mutation) を送らない (MUST)。`gh:` の id への書き込みは `ErrReadOnlyPlace` で断り、Asana の outbox にも手元の表にも書かない。
+asagao は GitHub に書き込むリクエスト (GraphQL の mutation) を送らない (MUST)。`gh:` の id への書き込みは `ErrReadOnlyPlace` で断り、Asana の outbox にもローカルの表にも書かない。
 根拠: 実装で書く (design.md 0 章・6 章)
 
 #### Scenario: MCP で PR を書き換えようとする
 - **WHEN** MCP の `update_task` に `gh:` の id を渡す
-- **THEN** 「GitHub のものは読み取りだけです」のエラーになり、outbox も手元の表も変わらない
+- **THEN** 「GitHub のものは読み取りだけです」のエラーになり、outbox もローカルの表も変わらない
 
 ### Requirement: GitHub のトークンの取り方と送り先
 GitHub のトークンは、設定 `github.token` が `"store"` (既定) なら `auth login --provider github` で保存した PAT を、`"gh"` なら `gh auth token --hostname github.com` の出力を使う (MUST)。`gh` のトークンは保存しない。トークンは `https://api.github.com/graphql` にだけ送り、リダイレクトには従わない。エラーの文・ログ・`--json` にトークンを出さない。
@@ -79,7 +79,7 @@ GitHub の提供元は、見るリポジトリ (設定 `github.repos`) の PR �
 - **THEN** その参照は結ばずに残し、Asana につながった次の同期で結ぶ
 
 ### Requirement: 手で結ぶ・外す
-`asagao pr link <タスク> <PR>`・TUI の「＋ PR を結び付ける」・MCP の `link_pull_request` は、PR がキャッシュに無ければ GitHub から取ってから `manual` の結び付けを作り、書き手 (`tui`・`cli:agent`・`mcp:<名前>`) を `actor` に記録する (MUST)。GitHub につながらなければ何も書かない。2 回結んでも 1 行。`pr unlink`・TUI・`unlink_pull_request` で外すと `manual` の行を `removed` にし、本文から読んだ同じ組も出さない。タスクはキャッシュにある Asana のタスクか手元のタスク (`desk:…`)、PR は `https://github.com/<owner>/<name>/pull/<番号>` か `<owner>/<name>#<番号>` の形だけを受け付ける。
+`asagao pr link <タスク> <PR>`・TUI の「＋ PR を結び付ける」・MCP の `link_pull_request` は、PR がキャッシュに無ければ GitHub から取ってから `manual` の結び付けを作り、書き手 (`tui`・`cli:agent`・`mcp:<名前>`) を `actor` に記録する (MUST)。GitHub につながらなければ何も書かない。2 回結んでも 1 行。`pr unlink`・TUI・`unlink_pull_request` で外すと `manual` の行を `removed` にし、本文から読んだ同じ組も出さない。タスクはキャッシュにある Asana のタスクかローカルのタスク (`desk:…`)、PR は `https://github.com/<owner>/<name>/pull/<番号>` か `<owner>/<name>#<番号>` の形だけを受け付ける。
 根拠: 実装で書く、Issue #263 (desk-pr-links の design.md 2 章)
 
 #### Scenario: 本文にある結び付けを外す
@@ -92,7 +92,7 @@ GitHub の提供元は、見るリポジトリ (設定 `github.repos`) の PR �
 
 #### Scenario: local の gid
 - **WHEN** オフラインで作ってまだ送っていない `local:…` のタスクに `pr link` を実行する
-- **THEN** 「結べるのは、キャッシュにある Asana のタスクか、手元のタスク (desk:) だけです」と出し、`item_links` は変わらない
+- **THEN** 「結べるのは、キャッシュにある Asana のタスクか、ローカルのタスク (desk:) だけです」と出し、`item_links` は変わらない
 
 ### Requirement: MCP から結ぶ・外すときの決まり
 MCP の `link_pull_request` と CLI の `pr link` が結べるのは、キャッシュにある PR、見るリポジトリの PR、作者が自分の PR だけにする (MUST)。ほかの PR は保存せずに、PR が無いときと同じ文で断る。任意の PR を結べるのは TUI だけ。TUI が外した組を MCP と CLI は結び直せず、TUI が結んだ組を MCP と CLI は外せない。読み取りだけで起動した MCP サーバーには `link_pull_request`・`unlink_pull_request` を登録しない。1 つの MCP サーバーのプロセスで、2 つのツールは合わせて 1 時間に 60 回まで。1 つのタスクに手で結べる PR は 20 個まで。
@@ -191,7 +191,7 @@ TUI の一覧の行は、タスクに結び付いた PR のうち「要修正 > 
 - **THEN** 行に `[PR 承認済]` が出る
 
 ### Requirement: 詳細の画面とコマンドと MCP でレビューを見る
-TUI の詳細の画面は、GitHub を使っていて結び付いた PR があるとき「プルリクエスト」の節に、PR ごとの状態・人ごとのレビューと依頼先・CI・未解決のコメント・取った時刻 (取れないときはその理由) を出す (MUST)。CLI の `task show` (と `--json` の `pull_requests`)・`pr show`、MCP の `get_task` の `pull_requests` と `get_pull_request_reviews` も同じ中身を出す。手元のタスク (`desk:…`) の詳細・`task show`・`pr show`・`get_task`・`get_pull_request_reviews` の `task` も同じ。`pr show` と `get_pull_request_reviews` はつながれば取り直してから、だめならキャッシュとその時刻の注記を返す。GitHub を使っていないときは、節も `pull_requests` も出さない。
+TUI の詳細の画面は、GitHub を使っていて結び付いた PR があるとき「プルリクエスト」の節に、PR ごとの状態・人ごとのレビューと依頼先・CI・未解決のコメント・取った時刻 (取れないときはその理由) を出す (MUST)。CLI の `task show` (と `--json` の `pull_requests`)・`pr show`、MCP の `get_task` の `pull_requests` と `get_pull_request_reviews` も同じ中身を出す。ローカルのタスク (`desk:…`) の詳細・`task show`・`pr show`・`get_task`・`get_pull_request_reviews` の `task` も同じ。`pr show` と `get_pull_request_reviews` はつながれば取り直してから、だめならキャッシュとその時刻の注記を返す。GitHub を使っていないときは、節も `pull_requests` も出さない。
 根拠: 実装で書く (design.md 7 章)、Issue #263
 
 #### Scenario: オフラインでレビューを読む
@@ -202,8 +202,8 @@ TUI の詳細の画面は、GitHub を使っていて結び付いた PR があ�
 - **WHEN** 手で結んだ PR を取り直したら GitHub に無かった
 - **THEN** 詳細の画面に「見つかりません」と出て、その行から結び付けを外せる
 
-#### Scenario: 手元のタスクの詳細
-- **WHEN** GitHub を使っていて、PR を結んだ手元のタスクを TUI で開く
+#### Scenario: ローカルのタスクの詳細
+- **WHEN** GitHub を使っていて、PR を結んだローカルのタスクを TUI で開く
 - **THEN** 詳細に「プルリクエスト」の節と「＋ PR を結び付ける」が出て、一覧のその行に `[PR …]` の印が出る
 
 ### Requirement: レビューを読める範囲
@@ -278,42 +278,42 @@ PR 欄の値は信用できない文字列として、先頭 4 KiB まで (URL �
 - **WHEN** PR 欄に、キャッシュにあって結び付いていない PR の URL が 30 個あり、タスクには PR 欄に無い PR が 1 つ結び付いている
 - **THEN** `only_in_field` は先頭の 20 個で、`only_linked` は出ない
 
-### Requirement: 手元のタスクに PR を結び付ける
-`asagao pr link`・`pr unlink`・TUI の「＋ PR を結び付ける」と「結び付けを外す」・MCP の `link_pull_request`・`unlink_pull_request` は、Asana のタスクと同じ決まりで、手元にある手元のタスク (`desk:…`) も受け付ける (MUST)。AI (MCP・CLI) が結べる PR の制限、TUI の決めたことを AI が覆せないこと、1 つのタスクに手で結べる PR は 20 個まで、は Asana のタスクと同じ。上げている途中・上げた後・GitHub に送った後の手元のタスクには結ばず、手元への書き込みと同じく送った先を挙げたエラーにする。手元のタスクが今あって送り終えていないことは、結び付けを書くトランザクションの中で確かめる。
+### Requirement: ローカルのタスクに PR を結び付ける
+`asagao pr link`・`pr unlink`・TUI の「＋ PR を結び付ける」と「結び付けを外す」・MCP の `link_pull_request`・`unlink_pull_request` は、Asana のタスクと同じ決まりで、ローカルのタスク (`desk:…`) も受け付ける (MUST)。AI (MCP・CLI) が結べる PR の制限、TUI の決めたことを AI が覆せないこと、1 つのタスクに手で結べる PR は 20 個まで、は Asana のタスクと同じ。上げている途中・上げた後・GitHub に送った後のローカルのタスクには結ばず、ローカルへの書き込みと同じく送った先を挙げたエラーにする。ローカルのタスクが今あって送り終えていないことは、結び付けを書くトランザクションの中で確かめる。
 根拠: Issue #263 (design.md 2 章)
 
-#### Scenario: 手元のタスクに結ぶ
-- **WHEN** 手元のタスク `desk:8f3a1c0e5b7d2a94` に `asagao pr link desk:8f3a1c0e5b7d2a94 o/r#7` を実行する
+#### Scenario: ローカルのタスクに結ぶ
+- **WHEN** ローカルのタスク `desk:8f3a1c0e5b7d2a94` に `asagao pr link desk:8f3a1c0e5b7d2a94 o/r#7` を実行する
 - **THEN** 結び付けができ、`task show desk:8f3a1c0e5b7d2a94 --json` の `pull_requests` に `o/r#7` が出る
 
-#### Scenario: 上げた後の手元のタスク
-- **WHEN** Asana に上げて `1209876543210` になった手元のタスクの古い gid に `link_pull_request` を呼ぶ
-- **THEN** 「この手元のタスクは Asana に上げました (1209876543210)。そちらを指定してください」で断り、`item_links` は変わらない
+#### Scenario: 上げた後のローカルのタスク
+- **WHEN** Asana に上げて `1209876543210` になったローカルのタスクの古い gid に `link_pull_request` を呼ぶ
+- **THEN** 「このローカルのタスクは Asana に上げました (1209876543210)。そちらを指定してください」で断り、`item_links` は変わらない
 
-#### Scenario: AI が関係のない PR を手元のタスクに結ぼうとする
-- **WHEN** MCP の `link_pull_request` に、手元のタスクと、キャッシュに無く・見るリポジトリでもなく・作者が自分でもない PR を渡す
+#### Scenario: AI が関係のない PR をローカルのタスクに結ぼうとする
+- **WHEN** MCP の `link_pull_request` に、ローカルのタスクと、キャッシュに無く・見るリポジトリでもなく・作者が自分でもない PR を渡す
 - **THEN** 結び付けを作らず、その PR を `gh_pulls` に保存しない
 
 #### Scenario: 確かめと書き込みの間に上げ終える
-- **WHEN** 手元のタスクに結ぶ確かめを通ったあと、書き込む前にそのタスクの上げが終わる
-- **THEN** 書き込みは断られ、手元の gid の結び付けの行は残らない
+- **WHEN** ローカルのタスクに結ぶ確かめを通ったあと、書き込む前にそのタスクの上げが終わる
+- **THEN** 書き込みは断られ、ローカルの gid の結び付けの行は残らない
 
-### Requirement: PR の本文・ブランチ名の手元の id から結ぶ
-GitHub の提供元は、PR のタイトル・本文の `desk:` と 16 桁の小文字の 16 進数 (前が英数字・`_`・`:` でなく、後ろが英数字・`_` でない) と、ブランチ名の `desk` の部分のすぐ次の 16 桁の 16 進数の部分を、手元のタスクの参照として読む (MUST)。解決は、手元にあるならその手元のタスク、Asana に上げ終えたなら上げた先の Asana のタスク (キャッシュに無ければ次の同期で試す)、GitHub に送り終えた・手元に無いなら結ばない。書き込むトランザクションの中で、上げ終えていれば上げた先に替える。git のコミットのメッセージからは手元のタスクを読まない。
+### Requirement: PR の本文・ブランチ名のローカルの id から結ぶ
+GitHub の提供元は、PR のタイトル・本文の `desk:` と 16 桁の小文字の 16 進数 (前が英数字・`_`・`:` でなく、後ろが英数字・`_` でない) と、ブランチ名の `desk` の部分のすぐ次の 16 桁の 16 進数の部分を、ローカルのタスクの参照として読む (MUST)。解決は、ローカルにあるならそのローカルのタスク、Asana に上げ終えたなら上げた先の Asana のタスク (キャッシュに無ければ次の同期で試す)、GitHub に送り終えた・ローカルに無いなら結ばない。書き込むトランザクションの中で、上げ終えていれば上げた先に替える。git のコミットのメッセージからはローカルのタスクを読まない。
 根拠: Issue #263 (design.md 3 章)
 
-#### Scenario: 本文の手元の id
-- **WHEN** 見るリポジトリの PR の本文に、手元にある `desk:8f3a1c0e5b7d2a94` があって同期する
-- **THEN** その PR が手元のタスクに結び付き、TUI の詳細と一覧の行に出る
+#### Scenario: 本文のローカルの id
+- **WHEN** 見るリポジトリの PR の本文に、ローカルにある `desk:8f3a1c0e5b7d2a94` があって同期する
+- **THEN** その PR がローカルのタスクに結び付き、TUI の詳細と一覧の行に出る
 
-#### Scenario: ブランチ名の手元の id
-- **WHEN** PR のブランチ名が `feat/desk-8f3a1c0e5b7d2a94-login` で、その手元のタスクがある
-- **THEN** その PR が手元のタスクに結び付く
+#### Scenario: ブランチ名のローカルの id
+- **WHEN** PR のブランチ名が `feat/desk-8f3a1c0e5b7d2a94-login` で、そのローカルのタスクがある
+- **THEN** その PR がローカルのタスクに結び付く
 
 #### Scenario: desk の無い 16 進数
-- **WHEN** PR のブランチ名が `feat/8f3a1c0e5b7d2a94` で、その id の手元のタスクがある
+- **WHEN** PR のブランチ名が `feat/8f3a1c0e5b7d2a94` で、その id のローカルのタスクがある
 - **THEN** 何も結び付けない
 
-#### Scenario: 上げ終えた手元の id
-- **WHEN** PR の本文の `desk:…` が、Asana に上げて `1209876543210` になった手元のタスクを指す
+#### Scenario: 上げ終えたローカルの id
+- **WHEN** PR の本文の `desk:…` が、Asana に上げて `1209876543210` になったローカルのタスクを指す
 - **THEN** その PR は `1209876543210` に結び付く

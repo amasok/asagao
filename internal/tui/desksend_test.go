@@ -85,7 +85,7 @@ func deskNotes(t *testing.T, st *store.Store) (memo, task string) {
 	return memo, task
 }
 
-// u is "Asana に上げる" on a local task and "手元に写す" on an Asana one, never both; the
+// u is "Asana に上げる" on a local task and "ローカルに写す" on an Asana one, never both; the
 // menu has them as ^, the help as "^ (上向き)", and the footer tells u on a local task.
 func TestDeskUSendOrCopyNeverBoth(t *testing.T) {
 	st := fixtureStore(t)
@@ -113,7 +113,7 @@ func TestDeskUSendOrCopyNeverBoth(t *testing.T) {
 	}
 	h.key("esc")
 	h.key(" ")
-	if s := h.screen(); !strings.Contains(s, "^  Asana に上げる") || strings.Contains(s, "手元に写す") {
+	if s := h.screen(); !strings.Contains(s, "^  Asana に上げる") || strings.Contains(s, "ローカルに写す") {
 		t.Errorf("the menu:\n%s", s)
 	}
 	h.key("esc")
@@ -158,8 +158,8 @@ func TestDeskSendConfirm(t *testing.T) {
 			if p == nil {
 				t.Fatalf("no confirm; status %q", h.m.status)
 			}
-			want := []string{"「#123 を直す手順」→ 新居プロジェクト / 手続き", "サブタスク 2 件も上げます。コメント 2 件は手元に残ります。",
-				"上げると Asana のメンバーに見え、手元からは外れます。"}
+			want := []string{"「#123 を直す手順」→ 新居プロジェクト / 手続き", "サブタスク 2 件も上げます。コメント 2 件はローカルに残ります。",
+				"上げると Asana のメンバーに見え、ローカルからは外れます。"}
 			if p == nil || p.title != "Asana に上げますか？" || !slices.Equal(p.body, want) || p.cursor != 0 {
 				t.Fatalf("confirm = %+v", p)
 			}
@@ -263,16 +263,16 @@ func TestDeskCopyOffline(t *testing.T) {
 	h.m.selectInList("t1")
 	h.key("~")
 	s := h.pickerText()
-	for _, want := range []string{"手元に写しますか？", "「ソファを買う」→ ⌂ 作業メモ", "写らないもの: 担当者", "手元に写す (Asana にも残す)"} {
+	for _, want := range []string{"ローカルに写しますか？", "「ソファを買う」→ ⌂ 作業メモ", "写らないもの: 担当者", "ローカルに写す (Asana にも残す)"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("lacks %q:\n%s", want, s)
 		}
 	}
-	if strings.Contains(s, "手元に移す") || h.m.picker.cursor != 0 {
+	if strings.Contains(s, "ローカルに移す") || h.m.picker.cursor != 0 {
 		t.Errorf("offline offers moving, or does not start on やめる:\n%s", s)
 	}
-	h.choose("手元に写す (Asana にも残す)")
-	if !strings.Contains(h.m.status, "手元に写しました: ソファを買う（作業メモ）") {
+	h.choose("ローカルに写す (Asana にも残す)")
+	if !strings.Contains(h.m.status, "ローカルに写しました: ソファを買う（作業メモ）") {
 		t.Errorf("status %q", h.m.status)
 	}
 	ts, err := st.DeskTasks(context.Background(), readmodel.TaskFilter{})
@@ -330,7 +330,7 @@ func TestDeskMoveOnline(t *testing.T) {
 	h.key("~")
 	s := h.pickerText()
 	for _, want := range []string{"写らないもの: 添付 1 件・担当者", "移すと Asana から削除します (ほかのプロジェクト「経理」からも消えます)。",
-		"送る前なら ! で取り消せます。", "手元に移す (Asana からは削除)"} {
+		"送る前なら ! で取り消せます。", "ローカルに移す (Asana からは削除)"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("lacks %q:\n%s", want, s)
 		}
@@ -338,8 +338,8 @@ func TestDeskMoveOnline(t *testing.T) {
 	if !slices.Contains(reqs(), "GET /tasks/t1") {
 		t.Errorf("the details were not fetched: %v", reqs())
 	}
-	h.choose("手元に移す (Asana からは削除)")
-	if !strings.Contains(h.m.status, "手元に移しました: ソファを買う") {
+	h.choose("ローカルに移す (Asana からは削除)")
+	if !strings.Contains(h.m.status, "ローカルに移しました: ソファを買う") {
 		t.Fatalf("status %q", h.m.status)
 	}
 	var deletes []string
@@ -359,7 +359,7 @@ func TestDeskMoveOnline(t *testing.T) {
 }
 
 // Deleting asks first (やめる first; what goes and where to put it back); one with a task
-// being sent is not deleted; 手元の動き's delete row puts it back after asking.
+// being sent is not deleted; ローカルの動き's delete row puts it back after asking.
 func TestDeskDeleteAndRestore(t *testing.T) {
 	st := fixtureStore(t)
 	memo, task := deskNotes(t, st)
@@ -369,14 +369,14 @@ func TestDeskDeleteAndRestore(t *testing.T) {
 	h.key(" ", "Z")
 	p := h.m.picker
 	if p == nil || p.title != "消しますか？" || p.cursor != 0 ||
-		!slices.Equal(p.body, []string{"「#123 を直す手順」とサブタスク 2 件", "Asana には残っていません。消したものは「⌂ 手元の動き」から戻せます"}) {
+		!slices.Equal(p.body, []string{"「#123 を直す手順」とサブタスク 2 件", "Asana には残っていません。消したものは「⌂ ローカルの動き」から戻せます"}) {
 		t.Fatalf("confirm = %+v", p)
 	}
 	h.choose("消す")
 	if r, err := h.m.deps.App.Query().ReadTask(context.Background(), task); err == nil && r.Task != nil {
 		t.Fatalf("not deleted: %q", h.m.status)
 	}
-	// Put it back from 手元の動き.
+	// Put it back from ローカルの動き.
 	for i, s := range h.m.scopes {
 		if s.kind == scopeDeskActivity {
 			h.m.focus = paneSidebar
@@ -450,7 +450,7 @@ func TestDeskHidesAsanaOnlyActions(t *testing.T) {
 	before := len(h.ops())
 	for _, k := range []string{"@", "o", "i"} {
 		h.key(k)
-		if h.m.status != "手元のタスクには使えません。~ で Asana に上げてから設定してください" || h.m.picker != nil {
+		if h.m.status != "ローカルのタスクには使えません。~ で Asana に上げてから設定してください" || h.m.picker != nil {
 			t.Errorf("%s: status %q picker %+v", k, h.m.status, h.m.picker)
 		}
 	}
@@ -461,7 +461,7 @@ func TestDeskHidesAsanaOnlyActions(t *testing.T) {
 	h.openScopeOf("p1")
 	h.m.selectInList("t1")
 	h.key("@")
-	if h.m.status == "手元のタスクには使えません。~ で Asana に上げてから設定してください" {
+	if h.m.status == "ローカルのタスクには使えません。~ で Asana に上げてから設定してください" {
 		t.Errorf("@ on an Asana task is refused")
 	}
 }
@@ -484,11 +484,11 @@ func TestDeskMixedMarks(t *testing.T) {
 		t.Fatalf("assignee picker = %+v (%q)", h.m.picker, h.m.status)
 	}
 	h.choose("Partner")
-	if f := h.footer(); !strings.Contains(f, "1 件") || !strings.Contains(f, "手元の 2 件は飛ばしました") {
+	if f := h.footer(); !strings.Contains(f, "1 件") || !strings.Contains(f, "ローカルの 2 件は飛ばしました") {
 		t.Fatalf("footer %q", f)
 	}
 	h.key("y")
-	if !strings.Contains(h.m.status, "手元の 2 件は飛ばしました") {
+	if !strings.Contains(h.m.status, "ローカルの 2 件は飛ばしました") {
 		t.Errorf("status %q", h.m.status)
 	}
 	ops := h.opsOf(outbox.KindUpdateTask)
@@ -541,7 +541,7 @@ func TestDeskQuickAdd(t *testing.T) {
 	}
 }
 
-// space N asks where first; offline only 手元に作る is offered, and the project is made on
+// space N asks where first; offline only ローカルに作る is offered, and the project is made on
 // the desk.
 func TestDeskNewProjectWhere(t *testing.T) {
 	st := fixtureStore(t)
@@ -558,7 +558,7 @@ func TestDeskNewProjectWhere(t *testing.T) {
 	h.typeText("ブログ下書き")
 	h.key("enter")
 	ps, _ := h.m.deps.App.Query().DeskProjects(context.Background())
-	if len(ps) != 1 || ps[0].Name != "ブログ下書き" || !strings.Contains(h.m.status, "手元のプロジェクトを作りました") {
+	if len(ps) != 1 || ps[0].Name != "ブログ下書き" || !strings.Contains(h.m.status, "ローカルのプロジェクトを作りました") {
 		t.Errorf("projects %+v status %q", ps, h.m.status)
 	}
 	if sc := h.m.currentScope(); !sc.local || sc.name != "ブログ下書き" {
@@ -639,7 +639,7 @@ func TestDeskResetKeepsLocal(t *testing.T) {
 	deskNotes(t, st)
 	h := deskHarness(t, st, 160, 40)
 	h.key(" ", "I")
-	if s := h.pickerText(); !strings.Contains(s, "手元だけのタスク 4 件は消えません。") {
+	if s := h.pickerText(); !strings.Contains(s, "ローカルだけのタスク 4 件は消えません。") {
 		t.Errorf("reset confirm: %s", s)
 	}
 }
@@ -702,7 +702,7 @@ func TestDeskSendProject(t *testing.T) {
 	h.choose("開発")
 	p := h.m.picker
 	if p == nil || p.title != "Asana に上げますか？" || p.cursor != 0 || len(p.items) != 3 ||
-		!slices.Equal(p.body, []string{"⌂ 作業メモ → 新しい Asana のプロジェクト（チーム: 開発）", "タスク 2 件を上げます。コメント 2 件は手元に残ります。", tDeskSendVisible.In(i18n.Ja)}) {
+		!slices.Equal(p.body, []string{"⌂ 作業メモ → 新しい Asana のプロジェクト（チーム: 開発）", "タスク 2 件を上げます。コメント 2 件はローカルに残ります。", tDeskSendVisible.In(i18n.Ja)}) {
 		t.Fatalf("confirm = %+v", p)
 	}
 	if l := p.items[2].label; l != "コメント 2 件も上げる" {

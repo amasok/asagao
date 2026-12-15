@@ -464,7 +464,7 @@ func TestAskFailedAnswerCannotBePlaced(t *testing.T) {
 	if len(h.threadCommentsOf("t1")) != 0 || h.m.askView.confirmCut || !h.m.showing(overlayAsk) {
 		t.Error("d worked on a failed answer")
 	}
-	if strings.Contains(h.screen(), "d 手元の会話") {
+	if strings.Contains(h.screen(), "d ローカルの会話") {
 		t.Error("the failed screen offers d")
 	}
 }

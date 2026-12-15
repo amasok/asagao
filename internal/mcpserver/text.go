@@ -18,7 +18,7 @@ var (
 	tGitHubOldComments = i18n.New("古いコメントを省きました (GitHub で見てください)", "older comments were left out (see GitHub)")
 	tPullReviewsMore   = i18n.New("ほか %d 件は省きました (GitHub で見てください)", "%d more were left out (see GitHub)")
 	tPullReviewsArgs   = i18n.New("task か pull_request のどちらか 1 つを指定してください", "give exactly one of task or pull_request")
-	tPullReviewsTask   = i18n.New("task はタスクの gid (数字、手元のタスクは desk:…) で指定してください", "task is a task's gid (digits, or desk:… for a local-only task)")
+	tPullReviewsTask   = i18n.New("task はタスクの gid (数字、ローカルのタスクは desk:…) で指定してください", "task is a task's gid (digits, or desk:… for a local-only task)")
 	tLinkCalls         = i18n.New("1 時間に結べる回数を超えました (link_pull_request と unlink_pull_request は合わせて 1 時間に 60 回までです)", "over the links of an hour (link_pull_request and unlink_pull_request make up to 60 an hour together)")
 )
 
@@ -33,5 +33,5 @@ var (
 	tCopyName         = i18n.New("%s のコピー", "Copy of %s")
 	tSectionNameColor = i18n.New("name か color を指定してください", "give name or color")
 	tTimeDurationDate = i18n.New("duration か date を指定してください", "give duration or date")
-	tResetMenu        = i18n.New("ローカルデータを初期化", "Reset local data")
+	tResetMenu        = i18n.New("保存したデータをすべて初期化", "Reset local data")
 )

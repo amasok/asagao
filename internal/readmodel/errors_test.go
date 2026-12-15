@@ -43,7 +43,7 @@ func TestNoSuchNameIsNotFound(t *testing.T) {
 // Not found is written in both languages and says what to do next without naming a CLI
 // command (MCP and the TUI show it too); errors.Is still finds it when wrapped (#211).
 func TestNotFoundInBothLanguages(t *testing.T) {
-	if got, want := i18n.Message(i18n.Ja, ErrNotFound), "手元のデータにありません（同期して取り込むか、gid を確かめてください）"; got != want {
+	if got, want := i18n.Message(i18n.Ja, ErrNotFound), "見つかりません（同期して取り込むか、gid を確かめてください）"; got != want {
 		t.Errorf("ja %q, want %q", got, want)
 	}
 	if got, want := i18n.Message(i18n.En, ErrNotFound), "not found in local store (sync to fetch it, or check the gid)"; got != want {

@@ -78,9 +78,9 @@ func TestEnglishConflictAndDiscardAttack(t *testing.T) {
 		en, ja string
 	}{
 		{readmodel.Discard{Kind: outbox.KindDeleteTask, TaskName: "T", Reason: readmodel.DiscardReasonRejected},
-			`"T": Delete the task (Asana did not take it; back on the desk)`, "「T」: タスクの削除（Asana が受け付けなかったため、手元に戻しました）"},
+			`"T": Delete the task (Asana did not take it; back on the desk)`, "「T」: タスクの削除（Asana が受け付けなかったため、ローカルに戻しました）"},
 		{readmodel.Discard{Kind: outbox.KindDeleteTask, TaskName: "T", Reason: readmodel.DiscardReasonResetReturned},
-			`"T": Delete the task (dropped by a reset; back on the desk)`, "「T」: タスクの削除（初期化で破棄。手元に戻しました）"},
+			`"T": Delete the task (dropped by a reset; back on the desk)`, "「T」: タスクの削除（初期化で破棄。ローカルに戻しました）"},
 		{readmodel.Discard{Kind: outbox.KindDeleteTask, TaskName: "T", Reason: readmodel.DiscardReasonReset},
 			`"T": Delete the task (dropped by a reset)`, "「T」: タスクの削除（初期化で破棄）"},
 		{readmodel.Discard{Kind: outbox.KindDeleteTask, Reason: readmodel.DiscardReasonGitHubLoggedOut},

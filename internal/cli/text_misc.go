@@ -9,7 +9,7 @@ import "github.com/amasok/asagao/internal/i18n"
 // mcp.go: --allow-write (Issue #188)
 var (
 	tMCPReadOnlyAllowWrite = i18n.New("--read-only と --allow-write は一緒に使えません", "--read-only and --allow-write cannot be used together")
-	tMCPUnknownFields      = i18n.New("注意: --allow-write の欄 %s は、手元のデータのどのプロジェクトにもありません (名前の書き間違いかもしれません。まだ取り込んでいないだけなら、そのままで構いません)",
+	tMCPUnknownFields      = i18n.New("注意: --allow-write の欄 %s は、キャッシュのどのプロジェクトにもありません (名前の書き間違いかもしれません。まだ取り込んでいないだけなら、そのままで構いません)",
 		"warning: --allow-write names fields no project in the local data has: %s (a typo? if they are just not synced yet, this is fine)")
 	// --tool-prefix (Issue #258, design.md 1): said once when the server starts with it
 	tMCPToolPrefixNotice = i18n.New("asagao mcp: 道具の名前は %[1]s<道具> です (例: %[1]sadd_comment)。許可の決まり (allow・deny・ask) をこの名前に書き直し、asagao hook allow-local-only にも --tool-prefix を渡してください。",
@@ -28,7 +28,7 @@ var (
 			"See them now with `asagao outbox list`")
 	hResetUnsent   = i18n.New("よろしければ --yes を付けて実行してください", "Run it with --yes to go ahead")
 	tResetBusy     = i18n.New("別の asagao が同期・送信中のため初期化できません。終わってからやり直してください", "another asagao is syncing or sending, so it cannot be reset; try again when it is done")
-	tResetDone     = i18n.New("ローカルのデータを初期化しました。次の `asagao sync` で、ログイン中のアカウントのデータを取り込みます", "Reset the local data. The next `asagao sync` brings in the data of the logged-in account")
+	tResetDone     = i18n.New("保存したデータをすべて初期化しました。次の `asagao sync` で、ログイン中のアカウントのデータを取り込みます", "Reset the local data. The next `asagao sync` brings in the data of the logged-in account")
 	tResetBackup   = i18n.New("消す前に、未送信の変更 %d 件と破棄した変更の記録を書き出しました: %s", "Before deleting, wrote out the unsent changes (%d) and the record of discarded changes: %s")
 	tResetDiscards = i18n.New("消した変更の内容は `asagao outbox discarded` でも確認できます", "What was deleted can also be seen with `asagao outbox discarded`")
 )
@@ -39,8 +39,8 @@ var (
 	tDeleteSubtasks = i18n.NewN("%sとサブタスク %d 件", "%s and %d subtask", "%s and %d subtasks")
 	tDeleteQueued   = i18n.NewN("%s（未送信の変更 %d 件も消えます）", "%s (its %d unsent change goes too)", "%s (its %d unsent changes go too)")
 	// (an error of yesError: what it does, and the hint how to go ahead)
-	tDeleteDeskAsk   = i18n.New("手元の%sを削除します", "this deletes the local %s")
-	hDeleteDeskAsk   = i18n.New("よろしければ --yes を付けて実行してください（消したものは TUI の「手元の動き」から戻せます）", "run it with --yes to go ahead (it can be put back from \"Local activity\" in the TUI)")
+	tDeleteDeskAsk   = i18n.New("ローカルの%sを削除します", "this deletes the local %s")
+	hDeleteDeskAsk   = i18n.New("よろしければ --yes を付けて実行してください（消したものは TUI の「ローカルの動き」から戻せます）", "run it with --yes to go ahead (it can be put back from \"Local activity\" in the TUI)")
 	tDeleteAsk       = i18n.New("%sを削除します", "this deletes %s")
 	hDeleteAsk       = i18n.New("よろしければ --yes を付けて実行してください（--dry-run で、積まれる変更を確かめられます）", "run it with --yes to go ahead (--dry-run shows the changes that would be queued)")
 	tDeleted         = i18n.New("削除しました: %s", "Deleted: %s")
@@ -76,7 +76,7 @@ var (
 // sections.go and fields.go
 var (
 	tSectionCreated     = i18n.New("セクションを作りました: %s", "Created the section: %s")
-	tSectionDeskAsk     = i18n.New("手元のセクション「%s」を削除します", "this deletes the local section \"%s\"")
+	tSectionDeskAsk     = i18n.New("ローカルのセクション「%s」を削除します", "this deletes the local section \"%s\"")
 	tSectionAsk         = i18n.New("セクション「%s」を削除します。Asana でも取り消せません", "this deletes the section \"%s\", and Asana cannot undo it either")
 	hYesFirst           = i18n.New("よろしければ --yes を付けて実行してください（--dry-run で確かめられます）", "run it with --yes to go ahead (--dry-run shows it first)")
 	tSectionDeleted     = i18n.New("セクションを削除しました: %s", "Deleted the section: %s")

@@ -49,7 +49,7 @@ var (
 	tAskHeadingsProject = i18n.New("\n## 質問\n%s\n%s\n## 材料 (プロジェクト: 「%s」)\n<<<%s\n", "\n## Question\n%s\n%s\n## Material (project: \"%s\")\n<<<%s\n")
 	tAskTree            = i18n.New("### 木 (%d 件、深さ %d まで、キャッシュから)\n", "### Tree (%d tasks, %d levels down, from the cache)\n")
 	tAskTreeLine        = i18n.New("%s- [%s] %s (gid %s, 担当 %s, 期日 %s)\n", "%s- [%s] %s (gid %s, assignee %s, due %s)\n")
-	tAskDeskLine        = i18n.New("%s- [%s] ⌂ %s (gid %s, 手元)\n", "%s- [%s] ⌂ %s (gid %s, local-only)\n")
+	tAskDeskLine        = i18n.New("%s- [%s] ⌂ %s (gid %s, ローカル)\n", "%s- [%s] ⌂ %s (gid %s, local-only)\n")
 	tAskLineDesc        = i18n.New("%s  > %s\n", "%s  > %s\n")
 	tAskNotFetchedBelow = i18n.New("%s  (この下はまだ取っていません)\n", "%s  (what is under it was never fetched)\n")
 	tAskDeeper          = i18n.New("(深さ %d より下は省きました)\n", "(left out: more than %d levels down)\n")
@@ -57,7 +57,7 @@ var (
 	tAskOmitDone        = i18n.New("(完了 %d 件を省きました)\n", "(left out: %d completed)\n")
 	tAskOmitOpen        = i18n.New("(未完了 %d 件を省きました)\n", "(left out: %d incomplete)\n")
 	tAskProject         = i18n.New("### プロジェクト: %s (gid %s、キャッシュから。最後の同期 %s)\n", "### Project: %s (gid %s, from the cache; last sync %s)\n")
-	tAskProjectDesk     = i18n.New("### プロジェクト: %s (gid %s、手元)\n", "### Project: %s (gid %s, local-only)\n")
+	tAskProjectDesk     = i18n.New("### プロジェクト: %s (gid %s、ローカル)\n", "### Project: %s (gid %s, local-only)\n")
 	tAskProjectDesc     = i18n.New("説明:\n", "Description:\n")
 	tAskProjectDescCut  = i18n.New("> (説明を途中で切りました)\n", "> (the description was cut)\n")
 	tAskSection0        = i18n.New("### セクション「%s」(未完了 %d 件)\n", "### Section \"%s\" (%d incomplete)\n")
@@ -85,20 +85,20 @@ var (
 	tChatNoTarget = i18n.New("会話の相手がありません", "the conversation has no target")
 
 	// The proposals (Issue #262, design-proposals.md 1・2 章, agentchat_apply.go).
-	tAskProposals = i18n.New("- 手元に残す案があれば、答えの最後に "+agentchat.BlockName+" のブロックを 1 つ書いてください (形は下)。"+
-		"置き先の gid は「%s」の節に出てくるものだけです。案は利用者が選んで手元に作ります。\n",
+	tAskProposals = i18n.New("- ローカルに残す案があれば、答えの最後に "+agentchat.BlockName+" のブロックを 1 つ書いてください (形は下)。"+
+		"置き先の gid は「%s」の節に出てくるものだけです。案は利用者が選んでローカルに作ります。\n",
 		"- If there are things to keep, write one "+agentchat.BlockName+" block at the end of the answer (its form is below). "+
 			"Use only gids that appear in the %s section. The user picks which proposals to make, on this computer only.\n")
 	// MCP keeps no turn of its prompts, so no block can be made from what its client
 	// answers: it is asked for a list, made only once the user agrees (or not at all).
-	tAskProposalsMCPWrite = i18n.New("- 手元に残す案があれば、答えの最後に箇条書きで挙げてください。作るのは利用者に見せて了承を得てからにし、Asana ではなく手元だけに作ってください。\n",
+	tAskProposalsMCPWrite = i18n.New("- ローカルに残す案があれば、答えの最後に箇条書きで挙げてください。作るのは利用者に見せて了承を得てからにし、Asana ではなくローカルだけに作ってください。\n",
 		"- If there are things to keep, list them at the end of the answer. Make them only after showing them to the user and getting the approval, and only as local-only ones, not in Asana.\n")
-	tAskProposalsMCPReadOnly = i18n.New("- 手元に残す案があれば、答えの最後に箇条書きで挙げてください (このサーバーでは作れません)。\n",
+	tAskProposalsMCPReadOnly = i18n.New("- ローカルに残す案があれば、答えの最後に箇条書きで挙げてください (このサーバーでは作れません)。\n",
 		"- If there are things to keep, list them at the end of the answer (this server cannot make them).\n")
 	tAskProposalsForm = i18n.New("\n```"+agentchat.BlockName+"\n"+
 		`{"kind":"subtask","parent":"<gid>","name":"<名前>","notes":"<説明>"}`+"\n"+
 		`{"kind":"memo","target":"<gid>","text":"<本文>"}`+"\n```\n"+
-		"- 1 行に 1 つの JSON。kind は subtask (手元のサブタスク。parent はその親%s) か memo (タスクの手元の会話に残すメモ。target はそのタスク%s)。\n"+
+		"- 1 行に 1 つの JSON。kind は subtask (ローカルのサブタスク。parent はその親%s) か memo (タスクのローカルの会話に残すメモ。target はそのタスク%s)。\n"+
 		"- name は 200 文字、notes と text は 4,000 文字まで。案は 20 件まで。\n",
 		"\n```"+agentchat.BlockName+"\n"+
 			`{"kind":"subtask","parent":"<gid>","name":"<name>","notes":"<description>"}`+"\n"+

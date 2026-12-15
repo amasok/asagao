@@ -28,7 +28,7 @@ func TestPlacedSendConfirm(t *testing.T) {
 	h.key("~")
 	s := h.pickerText()
 	for _, want := range []string{"Asana に上げますか？", "「計測の手順を決める」→", "家具", "サブタスク 1 件も上げます",
-		"サブタスク 1 件の手元の値は送らず、メモに残します。", "上げる", "値も送る（サブタスクを「"} {
+		"サブタスク 1 件のローカルの値は送らず、メモに残します。", "上げる", "値も送る（サブタスクを「"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the confirmation lacks %q:\n%s", want, s)
 		}
@@ -135,7 +135,7 @@ func TestAnchorSubtaskSendAndMove(t *testing.T) {
 	}
 	h.key("m")
 	h.choose(markLocal + " 作業メモ")
-	if !strings.Contains(h.m.status, "手元のプロジェクトに動かしました: 値つき（カスタムフィールドの値 1 件は詳細の「外れたフィールド」に残ります）") {
+	if !strings.Contains(h.m.status, "ローカルのプロジェクトに動かしました: 値つき（カスタムフィールドの値 1 件は詳細の「外れたフィールド」に残ります）") {
 		t.Errorf("status %q", h.m.status)
 	}
 }

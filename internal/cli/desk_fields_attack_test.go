@@ -47,7 +47,7 @@ func TestDeskFieldsCLIAttack(t *testing.T) {
 	if err == nil {
 		t.Fatal("an unplaced task took a field")
 	}
-	if msg := cliMessage(err); !strings.Contains(msg, "手元") {
+	if msg := cliMessage(err); !strings.Contains(msg, "ローカル") {
 		t.Errorf("refusal not in words: %q", msg)
 	}
 	_, _, err = runCLISplit(t, "task", "field", b, "見積", "--clear")

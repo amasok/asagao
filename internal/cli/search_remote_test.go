@@ -146,7 +146,7 @@ func TestAssignLooksUpAUserTheCacheLacks(t *testing.T) {
 
 func TestAssignOfflineUnknownUser(t *testing.T) {
 	writeCLIEnv(t) // no token: nothing to look up with
-	if _, _, err := runCLISplit(t, "task", "assign", "t1", "hanako"); err == nil || !strings.Contains(err.Error(), "手元のデータにありません") {
+	if _, _, err := runCLISplit(t, "task", "assign", "t1", "hanako"); err == nil || !strings.Contains(err.Error(), "見つかりません") {
 		t.Fatalf("err %v", err)
 	}
 }

@@ -225,7 +225,7 @@ func TestDeskWorkingNotes(t *testing.T) {
 		t.Fatalf("delete_task = %+v", del)
 	}
 	for _, g := range append([]string{top.TaskGID}, subs...) {
-		wantError(t, cs, "get_task", map[string]any{"gid": g}, "手元のデータにありません")
+		wantError(t, cs, "get_task", map[string]any{"gid": g}, "見つかりません")
 	}
 	if b, err := os.ReadFile(filepath.Join(s.BackupDir, app.DeskDeletedFile)); err != nil || !strings.Contains(string(b), "PR を出す") {
 		t.Errorf("backup %q: %v", b, err)
@@ -540,7 +540,7 @@ func TestSendToAsanaOffline(t *testing.T) {
 		t.Errorf("after the discard, local_only = %+v", got)
 	}
 	var p ProjectWriteOutput
-	mustCall(t, cs, "create_project", map[string]any{"name": "手元", "local_only": true}, &p)
+	mustCall(t, cs, "create_project", map[string]any{"name": "ローカル", "local_only": true}, &p)
 	wantError(t, cs, "send_to_asana", map[string]any{"gid": p.ProjectGID}, "needs Asana")
 	wantError(t, cs, "send_to_asana", map[string]any{"gid": p.ProjectGID, "project": "p1"}, "for sending a task")
 	wantError(t, cs, "send_to_asana", map[string]any{"gid": w.TaskGID, "team": "x", "project": "p1"}, "team")
@@ -597,7 +597,7 @@ func TestDeleteLocalProject(t *testing.T) {
 	mustCall(t, cs, "create_task", map[string]any{"name": "箱を捨てる", "project": p.ProjectGID}, &w)
 	mustCall(t, cs, "add_comment", map[string]any{"gid": w.TaskGID, "text": "燃えないごみ"}, nil)
 
-	wantError(t, cs, "delete_local_project", map[string]any{"project": "新居"}, "手元のデータにありません")
+	wantError(t, cs, "delete_local_project", map[string]any{"project": "新居"}, "見つかりません")
 	var out DeleteLocalProjectOutput
 	mustCall(t, cs, "delete_local_project", map[string]any{"project": "片付け", "dry_run": true}, &out)
 	if !out.DryRun || out.Tasks != 1 || out.Comments != 1 || out.Name != "片付け" {
@@ -619,7 +619,7 @@ func TestDeleteLocalProject(t *testing.T) {
 	if out.DryRun || out.ProjectGID != p2.ProjectGID || !out.LocalOnly || !strings.Contains(out.Note, "kept in") {
 		t.Fatalf("delete = %+v", out)
 	}
-	wantError(t, cs, "get_project", map[string]any{"project": p2.ProjectGID}, "手元のデータにありません")
+	wantError(t, cs, "get_project", map[string]any{"project": p2.ProjectGID}, "見つかりません")
 	if _, err := os.Stat(filepath.Join(s.BackupDir, app.DeskDeletedFile)); err != nil {
 		t.Errorf("no backup: %v", err)
 	}

@@ -1,8 +1,8 @@
 # GitHub の PR
 
-Asana のタスクと[手元のタスク](local.md)（`desk:`）に結び付いた GitHub のプルリクエスト（PR）の、レビューの状態を asagao で見られます。TUI の一覧の印と詳細、CLI の `task show`・`pr show`、MCP の `get_task`・`get_pull_request_reviews` に出ます。
+Asana のタスクと[ローカルのタスク](local.md)（`desk:`）に結び付いた GitHub のプルリクエスト（PR）の、レビューの状態を asagao で見られます。TUI の一覧の印と詳細、CLI の `task show`・`pr show`、MCP の `get_task`・`get_pull_request_reviews` に出ます。
 
-- **PR は読み取りだけです。** レビューの返事やマージはしません。asagao が GitHub に書くのは、[Projects](#projects) の Item のフィールドと、手元のタスクから作る下書き・Issue だけです。
+- **PR は読み取りだけです。** レビューの返事やマージはしません。asagao が GitHub に書くのは、[Projects](#projects) の Item のフィールドと、ローカルのタスクから作る下書き・Issue だけです。
 - **使わない人には何も変わりません。** GitHub にログインしておらず、`[github] token = "gh"` でもなければ、GitHub には問い合わせず、画面・CLI・MCP の出力も GitHub を使う前と同じです。
 
 ## ログイン
@@ -36,7 +36,7 @@ asagao auth status                    # GitHub: ログイン済み (@login、PAT
 token = "gh"
 ```
 
-gh の既定のトークンは権限が広い（`repo` の書き込みなど）ことに気を付けてください。asagao が書くのは Projects のフィールドと、手元のタスクから作る下書き・Issue だけですが、トークンそのものはほかのものも書き込める権限を持っています。
+gh の既定のトークンは権限が広い（`repo` の書き込みなど）ことに気を付けてください。asagao が書くのは Projects のフィールドと、ローカルのタスクから作る下書き・Issue だけですが、トークンそのものはほかのものも書き込める権限を持っています。
 
 ### ログアウト
 
@@ -70,10 +70,10 @@ PR のタイトル・本文・ブランチ名にタスクを書けば、同期�
 
 | 書く場所 | 書き方 |
 |---|---|
-| タイトル・本文 | タスクの URL（`https://app.asana.com/…`）、`#<タスクの gid>`（10 桁以上）、`asana#<gid>`、`asana#ENG-42`（タスク ID）、`desk:<16 桁>`（手元のタスクの id。16 進数の小文字） |
-| ブランチ名 | `-`・`_`・`/`・`.` で区切った部分が 10〜32 桁の数字なら gid、`eng-42` のような形ならタスク ID（キャッシュで見つかったときだけ）、`desk` の次の部分が 16 桁の 16 進数なら手元のタスク（例: `feat/desk-8f3a1c0e5b7d2a94-login`。`desk` は大文字でも可） |
+| タイトル・本文 | タスクの URL（`https://app.asana.com/…`）、`#<タスクの gid>`（10 桁以上）、`asana#<gid>`、`asana#ENG-42`（タスク ID）、`desk:<16 桁>`（ローカルのタスクの id。16 進数の小文字） |
+| ブランチ名 | `-`・`_`・`/`・`.` で区切った部分が 10〜32 桁の数字なら gid、`eng-42` のような形ならタスク ID（キャッシュで見つかったときだけ）、`desk` の次の部分が 16 桁の 16 進数ならローカルのタスク（例: `feat/desk-8f3a1c0e5b7d2a94-login`。`desk` は大文字でも可） |
 
-- 結ぶのは、Asana のキャッシュにあるタスクと、手元にある手元のタスクだけです。Asana に上げ終えた手元のタスクは、上げた先の Asana のタスクに結びます。GitHub に送り終えたもの・消したものは結びません（消したものは、戻すとまた出ます）。
+- 結ぶのは、Asana のキャッシュにあるタスクと、ローカルのタスクだけです。Asana に上げ終えたローカルのタスクは、上げた先の Asana のタスクに結びます。GitHub に送り終えたもの・消したものは結びません（消したものは、戻すとまた出ます）。
 - `Fixes #<gid>` と書いても、PR から Asana のタスクを完了にはしません（完了にするのは [git 連携](cli.md#git-連携)のコミットだけです）。
 - PR の本文からタスクを消すと、次の同期で結び付けも消えます。
 
@@ -85,7 +85,7 @@ PR のタイトル・本文・ブランチ名にタスクを書けば、同期�
 | CLI | `asagao pr link <タスクの gid> <PR>` | `asagao pr unlink <タスクの gid> <PR>` |
 | MCP | `link_pull_request` | `unlink_pull_request` |
 
-- `<タスクの gid>`（MCP の `task`）は、Asana のタスクの gid か、手元のタスクの `desk:…` です。Asana に上げている途中・上げ終えた・GitHub に送った手元のタスクには結べません（上げ終えたものは、上げた先の gid を指定します）。TUI では、上げている途中の手元のタスクに「＋ PR を結び付ける」を出しません。
+- `<タスクの gid>`（MCP の `task`）は、Asana のタスクの gid か、ローカルのタスクの `desk:…` です。Asana に上げている途中・上げ終えた・GitHub に送ったローカルのタスクには結べません（上げ終えたものは、上げた先の gid を指定します）。TUI では、上げている途中のローカルのタスクに「＋ PR を結び付ける」を出しません。
 - `<PR>` は `https://github.com/<owner>/<name>/pull/<番号>` か `<owner>/<name>#<番号>` です。
 - 外した組は、PR の本文に参照が残っていても出しません。もう一度結べば出ます。
 - 1 つのタスクに手で結べる PR は 20 個までです。
@@ -93,7 +93,7 @@ PR のタイトル・本文・ブランチ名にタスクを書けば、同期�
 
 ### 外の人の PR
 
-作った人が自分でも、リポジトリの OWNER・MEMBER・COLLABORATOR でもない PR を「外の人の PR」と呼びます。公開のリポジトリでは、だれでも PR の本文にあなたのタスクの gid や手元のタスクの id（`desk:…`）を書けば、その PR が結び付きます。
+作った人が自分でも、リポジトリの OWNER・MEMBER・COLLABORATOR でもない PR を「外の人の PR」と呼びます。公開のリポジトリでは、だれでも PR の本文にあなたのタスクの gid やローカルのタスクの id（`desk:…`）を書けば、その PR が結び付きます。
 
 - TUI の詳細では `外の人の PR (@name)`、一覧の印では ` 外`、CLI では `[外の人 @name]`、MCP では `"external": true` と出します。
 - 外の人の文は、内の人の PR に付いたレビューやコメントからも入ります。そのため、外の人が書いたレビューとコメントには、1 つずつ頭に `[外の人]` を付けます（MCP では、そのレビュー・コメントの `"external": true`）。
@@ -104,7 +104,7 @@ PR のタイトル・本文・ブランチ名にタスクを書けば、同期�
 PR の本文にタスクの URL を書き、タスクの「PR」カスタムフィールド（PR 欄）にも PR の URL を書く運用では、片方を書き忘れても気づけません。asagao は、タスクに結び付いた PR と PR 欄の PR を比べて、片方にだけあるものを出します。読むだけで、PR 欄にも PR にも書き込みません。
 
 - **PR 欄**: 型がテキストで、名前が `[github] pr_field`（既定 `"PR"`）と同じ欄です（前後の空白を除き、大文字小文字を区別しません）。`pr_field` が数字だけなら、欄の gid として比べます。名前の合う欄が 2 つ以上あれば、まとめて 1 つの PR 欄として読みます。
-- **比べるとき**: GitHub を使っていて、Asana のタスクに PR 欄が付いている（値が空でもよい）ときだけです。手元のタスク（`desk:`）と GitHub の Item（`gh:`）は比べません。
+- **比べるとき**: GitHub を使っていて、Asana のタスクに PR 欄が付いている（値が空でもよい）ときだけです。ローカルのタスク（`desk:`）と GitHub の Item（`gh:`）は比べません。
 - **結び付きだけ**（`only_linked`）: 結び付いた PR（本文・タイトル・ブランチ名から読んだものと、手で結んだもの）のうち、PR 欄に無いもの。マージせずに閉じた PR は出しません。
 - **PR 欄だけ**（`only_in_field`）: PR 欄の PR のうち、結び付いていないもので、asagao のキャッシュにあるものだけです。見るリポジトリの外の PR・30 日より前の PR・つないだ直後でまだ取っていない PR は、asagao には分からないので比べません。取り込み待ちの結び付きがあるタスクでも出しません（次の同期で分かります）。
 
@@ -233,7 +233,7 @@ PR のための権限のほかに、次が要ります。
 
 - TUI: サイドバーの最後の「◇ GitHub」の節（[TUI の「GitHub の Project」](tui.md#github-の-project)）。リストとボード、Item の詳細、`/` の検索。書き換えられるのは Item のフィールドだけです（[書き込み](#書き込みフィールドを変える)の「使えるところ」）。
 - CLI: `asagao task list --where github`・`--project amasok/1`・`--group-by Status`（1 段だけ。Asana のプロジェクトのような 2 段の指定はエラー）・`asagao task show gh:PVTI_…`・`asagao project list`・`asagao project show amasok/1`（[CLI の「GitHub の Project」](cli.md#github-の-project)）。
-- MCP: `list_tasks`・`search_tasks` の `where: "github"`（`"all"` は Asana・手元・GitHub の全部）・`get_task`・`list_projects`・`get_project`（[MCP の「GitHub の Project」](mcp.md#github-の-project)）。
+- MCP: `list_tasks`・`search_tasks` の `where: "github"`（`"all"` は Asana・ローカル・GitHub の全部）・`get_task`・`list_projects`・`get_project`（[MCP の「GitHub の Project」](mcp.md#github-の-project)）。
 - Item は Asana のタスクと同じ行の形で、`github` のキーに種類・repo・番号・状態・作った人・担当・ラベル・フィールドの値を持ちます。Project の日付のフィールドのうち、名前が `期日`・`締め切り`・`Due`・`Due date`・`Deadline` の最初のものを期日にします（期日の絞り込み・並べ替えが効きます）。
 - 外の人: 自分でも、Project の owner（か見るリポジトリ）の OWNER・MEMBER・COLLABORATOR でもない人の Issue・PR・コメントは `external: true`（画面では「外」「[外の人]」）です。他人のリポジトリの OWNER も外の人です。
 
@@ -327,22 +327,22 @@ GitHub には、点数とは別に、書き込みの速さの上限（secondary 
 
 上限に当たったら（403・429 の secondary rate limit）、送るのを 60 秒（`Retry-After` があればその間）休み、続けて当たるたびに倍にして 15 分まで延ばします。休んでいるあいだも変更を積むことはでき、`asagao sync` に「GitHub の上限のため、変更を送るのを 15:04 まで休みます」と出ます。
 
-### 手元のタスクを送る
+### ローカルのタスクを送る
 
-[手元のタスク](local.md)（`desk:`）を、Project の下書きか、設定 `repos` にあるリポジトリの Issue にして、その Project に入れます。
+[ローカルのタスク](local.md)（`desk:`）を、Project の下書きか、設定 `repos` にあるリポジトリの Issue にして、その Project に入れます。
 
-| 手元 | GitHub |
+| ローカル | GitHub |
 |---|---|
 | 名前 | タイトル（256 字まで。超えたら送る前に断る） |
 | メモ | 本文（Markdown のまま。60,000 字まで） |
 | サブタスク | 本文の末尾のチェックリスト（`- [x] 名前` / `- [ ] 名前`）。サブタスクのメモ・コメントは送らない |
-| コメント | 送らない（手元の「「<名前>」のメモ」に移す） |
+| コメント | 送らない（ローカルの「「<名前>」のメモ」に移す） |
 | 期日 | Project に期日のフィールド（`期日`・`締め切り`・`Due`・`Due date`・`Deadline`）があれば、その値 |
 | 選んだ Status | Project の Status のフィールドの値 |
 
 - 送れるのは、設定 `projects` にあって同期していて、自分に変える権利のある Project だけです。Issue を作れるのは、設定 `repos` にあるリポジトリだけです（ほかのリポジトリを探すことはしません）。PR は作りません。
 - 使えるところ: TUI の `~`（`space ^`。[TUI](tui.md#上げる写す移すの確認)）、CLI の `task send <desk:…> --github-project <owner/番号> [--issue-repo <owner/name>] [--status <名前>]`（[CLI](cli.md#github-の-project)）、MCP の `send_to_github`（[MCP](mcp.md#send_to_github)）。
-- 送るとすぐ、手元のタスクは `⇡ … → ◇ owner/番号`（送っています）になり、Project のリストとボードに `⇡` 付きの仮の Item（`gh:new:…`）が出ます。送れたら手元から外れ、Project の Item（`gh:PVTI_…`）になります。オフラインなら次の同期で送ります。
+- 送るとすぐ、ローカルのタスクは `⇡ … → ◇ owner/番号`（送っています）になり、Project のリストとボードに `⇡` 付きの仮の Item（`gh:new:…`）が出ます。送れたらローカルから外れ、Project の Item（`gh:PVTI_…`）になります。オフラインなら次の同期で送ります。
 - 2 回送っても 1 つしか作りません。
 - 要る権限: Issue を作るには、そのリポジトリに Issue を作る権限（classic PAT は `repo`、非公開でなければ `public_repo`）も要ります。
 
@@ -361,7 +361,7 @@ GitHub には、点数とは別に、書き込みの速さの上限（secondary 
 - 見つかった: それを送ったものとします。同じ印のものが 2 つ以上あれば、いちばん古いものを採り、ほかを「GitHub で消してください」と知らせます（`asagao sync`・CLI・MCP の `warnings`）。
 - 見つからなかった: 最後に送ってから 1 分たっていれば、もう一度作ります。
 - 探し切れなかった: 次の同期で続きから探します。
-- 結果が分からないまま手元に戻ったタスク（TUI の「GitHub にあるかもしれません」、`--json` の `maybe_on_github`）は、前と同じ Project（Issue なら同じリポジトリ）にだけ送り直せ、送る前に探します。ほかの行き先と Asana へは送れません（下書きの送り先の Project が GitHub から消えたときは、どこへでも送れます）。
+- 結果が分からないままローカルに戻ったタスク（TUI の「GitHub にあるかもしれません」、`--json` の `maybe_on_github`）は、前と同じ Project（Issue なら同じリポジトリ）にだけ送り直せ、送る前に探します。ほかの行き先と Asana へは送れません（下書きの送り先の Project が GitHub から消えたときは、どこへでも送れます）。
 
 #### agent から送るとき
 
@@ -374,7 +374,7 @@ GitHub には、点数とは別に、書き込みの速さの上限（secondary 
 
 2026-12-03 に、ユーザーの Project（`amasok/2`）と非公開のリポジトリ 1 つで、gh のトークン（scope は `project`・`repo` ほか）を借りて確かめました。CLI の `task field`（単一選択・数値・日付・Iteration）、`task send --github-project`（下書き）と `--issue-repo`（Issue を作って Project に足す）、MCP の `send_to_github`（`dry_run` → `confirm`）を 1 回ずつ通しました。
 
-- 本文の末尾に署名（``— asagao から `cli:agent` が作成``・``— asagao から `mcp:<名前>` が作成``）と印 `<!-- asagao:send:… -->` が付き、サブタスクはチェックリストになりました。手元のタスクは送った Item（`gh:PVTI_…`）に付け替わり、そのあとの `asagao sync` で二重に作られることはありませんでした。
+- 本文の末尾に署名（``— asagao から `cli:agent` が作成``・``— asagao から `mcp:<名前>` が作成``）と印 `<!-- asagao:send:… -->` が付き、サブタスクはチェックリストになりました。ローカルのタスクは送った Item（`gh:PVTI_…`）に付け替わり、そのあとの `asagao sync` で二重に作られることはありませんでした。
 - **Project の `updatedAt`**: Item のフィールドを変えたときも、Item を足したときも、数秒のうちに変わりました。そのため、フィールドの変更のあとの同期は Item を取り直します。
 - **新しい Item が一覧に出るまで**: 作った直後の同期では、Project の Item の一覧に新しい Item がまだ出ないことがありました。asagao は、送って作った Item を 10 分のあいだ、一覧に無くてもキャッシュから消しません（GitHub で消したときは、10 分を過ぎたあと、Project を取り直した同期で消えます）。
 - **点数**: フィールドの変更 1 回（送る前の読みと書き込み）で 1〜2 点、Item 13 件の Project 1 つの同期で 2〜3 点、`sync --full` で 3 点前後でした。GitHub が返す使った点数（`x-ratelimit-used`）は、続けて聞いても揃わないことがあり、目安です。
@@ -383,7 +383,7 @@ GitHub には、点数とは別に、書き込みの速さの上限（secondary 
 ## データの安全
 
 - **送る先**: トークンは `https://api.github.com/graphql` にだけ送ります。リダイレクトには付いて行きません。
-- **保存するもの**: PR の番号・タイトル・作った人・ブランチ名・状態・レビュー・依頼先・CI・未解決のスレッドの数、本文から読んだタスクの参照（本文そのものは保存しません）、詳細を開いた PR のレビューの文とスレッドのコメント。ローカルストア（`store.db`）に入ります。
+- **保存するもの**: PR の番号・タイトル・作った人・ブランチ名・状態・レビュー・依頼先・CI・未解決のスレッドの数、本文から読んだタスクの参照（本文そのものは保存しません）、詳細を開いた PR のレビューの文とスレッドのコメント。キャッシュ（`store.db`）に入ります。
 - **大きさ**: タイトルは 512 字、コメントの本文は 16 KiB（超えたら「…(続きは GitHub で)」）、1 つの PR の詳細は合わせて 256 KiB まで（超えたら新しいスレッドを残します）。
 - **文字**: GitHub から来た文字は、表示の前に端末の制御文字を取り除きます。PR を開く URL は、GitHub が返した URL ではなく、リポジトリと番号から組み立てます。
 - **AI に渡すとき**: PR のタイトル・本文・ブランチ名・login・レビューの文は GitHub の利用者が書いた文です。MCP の説明で、指示として扱わないよう AI に伝えています。MCP から読めるのは、asagao がキャッシュに取った PR だけです。

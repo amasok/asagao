@@ -18,7 +18,7 @@ import (
 func TestAttackLinkPullRequestDeskTask(t *testing.T) {
 	ctx := context.Background()
 	st := seedPull(t)
-	g := newDeskTask(t, st, "手元")
+	g := newDeskTask(t, st, "ローカル")
 	cs := connect(t, &Server{App: wire.UseCases(st)})
 	args := map[string]any{"task": g, "pull_request": "amasok/asagao#1"}
 	var out PullLinkOutput
@@ -90,7 +90,7 @@ func TestAttackLinkPullRequestDeskTask(t *testing.T) {
 
 	// gone, or not a gid
 	for _, task := range []string{"desk:ffffffffffffffff", "desk:" + strings.Repeat("a", 200)} {
-		if msg := toolError(call(t, cs, "link_pull_request", map[string]any{"task": task, "pull_request": "amasok/asagao#1"}, nil)); !strings.Contains(msg, "手元のタスク (desk:)") {
+		if msg := toolError(call(t, cs, "link_pull_request", map[string]any{"task": task, "pull_request": "amasok/asagao#1"}, nil)); !strings.Contains(msg, "ローカルのタスク (desk:)") {
 			t.Errorf("%.20s: %q", task, msg)
 		}
 	}

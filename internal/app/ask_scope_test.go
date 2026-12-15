@@ -30,9 +30,9 @@ func TestAskTreeMaterial(t *testing.T) {
 		{GID: "g1", Name: "孫", Workspace: aref("w1"), Parent: aref("c1")},
 		{GID: "c3", Name: "下を取っていない子", Workspace: aref("w1"), Parent: aref("t1"), NumSubtasks: 2},
 	}))
-	dc := e.task(desk.NewTask{ParentGID: "c1", Name: "比べる表を作る", NotesMD: "手元の**説明**"})
-	dt := e.task(desk.NewTask{ParentGID: "t1", Name: "手元の子"})
-	dd := e.task(desk.NewTask{ParentGID: dt, Name: "手元の孫"})
+	dc := e.task(desk.NewTask{ParentGID: "c1", Name: "比べる表を作る", NotesMD: "ローカルの**説明**"})
+	dt := e.task(desk.NewTask{ParentGID: "t1", Name: "ローカルの子"})
+	dd := e.task(desk.NewTask{ParentGID: dt, Name: "ローカルの孫"})
 	gh := e.task(desk.NewTask{ParentGID: "t1", Name: "GitHub へ送った子"})
 	markSentTo(e, gh, "gh:PVTI_made")
 
@@ -47,10 +47,10 @@ func TestAskTreeMaterial(t *testing.T) {
 		"名前: ソファを買う / gid: t1", // the task's own section first
 		"### 木 (7 件、深さ 2 まで、キャッシュから)\n",
 		"- [ ] 見積もりを集める (gid c1, 担当 なし, 期日 なし)\n  > 3 社に依頼。 A 社は年明け",
-		"\n  - [ ] 孫 (gid g1, 担当 なし, 期日 なし)\n  - [ ] ⌂ 比べる表を作る (gid " + dc + ", 手元)\n    > 手元の**説明**\n",
+		"\n  - [ ] 孫 (gid g1, 担当 なし, 期日 なし)\n  - [ ] ⌂ 比べる表を作る (gid " + dc + ", ローカル)\n    > ローカルの**説明**\n",
 		"- [x] 済んだ子 (gid c2,",
 		"- [ ] 下を取っていない子 (gid c3, 担当 なし, 期日 なし)\n  (この下はまだ取っていません)\n",
-		"- [ ] ⌂ 手元の子 (gid " + dt + ", 手元)\n  - [ ] ⌂ 手元の孫 (gid " + dd + ", 手元)\n",
+		"- [ ] ⌂ ローカルの子 (gid " + dt + ", ローカル)\n  - [ ] ⌂ ローカルの孫 (gid " + dd + ", ローカル)\n",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("lacks %q:\n%s", want, s)
@@ -166,7 +166,7 @@ func TestAskProjectMaterial(t *testing.T) {
 		"あなたは、Asana のプロジェクトについての質問に答えます。\n- 「材料」の節は",
 		"## 質問\n遅れは？\n\n## 材料 (プロジェクト: 「新居」)\n<<<ASAGAO-TASK-",
 		"### プロジェクト: 新居 (gid p1、キャッシュから。最後の同期 ",
-		"### セクション「家具」(未完了 2 件)\n- [ ] ソファを買う (gid t1, 担当 なし, 期日 なし)\n- [ ] ⌂ 置いたメモ (gid " + placed + ", 手元)\n",
+		"### セクション「家具」(未完了 2 件)\n- [ ] ソファを買う (gid t1, 担当 なし, 期日 なし)\n- [ ] ⌂ 置いたメモ (gid " + placed + ", ローカル)\n",
 		"### セクション「手続き」(未完了 4 件)\n",
 		"- [ ] 説明のある (gid n1, 担当 なし, 期日 なし, サブタスク 3)\n  > " + strings.Repeat("い", 200) + "…\n",
 		"### 完了 (最近 14 日、1 件)\n- [x] 最近済んだ (gid r1,",
@@ -184,11 +184,11 @@ func TestAskProjectMaterial(t *testing.T) {
 	}
 
 	// A local-only project.
-	lp := e.project("手元の計画")
-	lt := e.task(desk.NewTask{ProjectGID: lp, Name: "手元のやること", NotesMD: "メモ"})
+	lp := e.project("ローカルの計画")
+	lt := e.task(desk.NewTask{ProjectGID: lp, Name: "ローカルのやること", NotesMD: "メモ"})
 	res, err = e.uc.Query().AskText(e.ctx, i18n.Ja, app.AskInput{Project: lp, Question: "q", Scope: app.AskScopeProject, Now: e.now})
-	if err != nil || !strings.Contains(res.Text, "### プロジェクト: 手元の計画 (gid "+lp+"、手元)") ||
-		!strings.Contains(res.Text, "- [ ] ⌂ 手元のやること (gid "+lt+", 手元)\n  > メモ\n") || !slices.Equal(res.Material.Tasks, []string{lt}) ||
+	if err != nil || !strings.Contains(res.Text, "### プロジェクト: ローカルの計画 (gid "+lp+"、ローカル)") ||
+		!strings.Contains(res.Text, "- [ ] ⌂ ローカルのやること (gid "+lt+", ローカル)\n  > メモ\n") || !slices.Equal(res.Material.Tasks, []string{lt}) ||
 		len(res.Material.Sections) == 0 {
 		t.Errorf("a local-only project: %v %+v\n%s", err, res.Material, res.Text)
 	}

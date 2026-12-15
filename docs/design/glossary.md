@@ -16,10 +16,10 @@
 | 片付け (prune) | 全件の同期で、取れなかったタスクをキャッシュから消すこと。outbox に操作があるものは消さない | `store.PruneTasks` |
 | Asana の時計 | Asana の応答の Date ヘッダーで測った時刻。`modified_since` と記録する時刻はこれで決める | `API.ClockOffset()` |
 | push のロック | `store.db.push.lock` の排他ロック。送信・同期全体・初期化は 1 つのプロセスだけが行う | `store.TryLockPush`, `ErrPushBusy` |
-| 置き場所 (place) | もの (タスク・プロジェクトなど) がどこのものか。Asana・手元 (`desk:`)・GitHub (`gh:`)・分からないもの | `gid.Place`, `gid.PlaceOf` |
+| 置き場所 (place) | もの (タスク・プロジェクトなど) がどこのものか。Asana・ローカル (`desk:`)・GitHub (`gh:`)・分からないもの | `gid.Place`, `gid.PlaceOf` |
 | 提供元 (provider) | 置き場所のサービスに届く部品。Asana (`internal/sync`) と GitHub (`internal/ghsync`、ADR 0012) | `app.AsanaPort` (実体は `*sync.Syncer`)、`app.Provider` (実体は `*ghsync.Provider`) |
 | 接続 (Remote) | 入り口が提供元に届く口。つなぐ・持っておく・ログインの問題で捨てる、を受け持つ | `app.Remote` |
-| 結び付け (link) | 置き場所をまたいで、同じものや関係するものを結ぶ記録。#104 で GitHub の PR から Asana のタスクへの参照 (`kind = 'ref'`) を表にした。`origin` は本文から読んだ `text` と手で結んだ `manual`、`state` は `active`・`removed` (外した) | `item_links`、手元から送ったものは `desk_tasks.sent_to` |
+| 結び付け (link) | 置き場所をまたいで、同じものや関係するものを結ぶ記録。#104 で GitHub の PR から Asana のタスクへの参照 (`kind = 'ref'`) を表にした。`origin` は本文から読んだ `text` と手で結んだ `manual`、`state` は `active`・`removed` (外した) | `item_links`、ローカルから送ったものは `desk_tasks.sent_to` |
 | 外の人の PR | 作った人が自分 (viewer) でも OWNER・MEMBER・COLLABORATOR でもない PR。画面で書き手が分かるようにし、AI には指示として扱わせない | `pullreq.IsExternal`、`external` |
 | ログインの世代 | GitHub のログイン・ログアウト・アカウントの切り替えで進む番号。古いトークンを持つプロセスが書き戻さないよう、書く前に読み直す | `gh_state.generation` |
 | 仮の id | 置き場所のサービスがまだ id を付けていないもの。Asana は `local:` (GitHub は読み取りだけなので無い) | `gid.Prefix` |
@@ -58,27 +58,27 @@
 | 依存 | タスク同士の「先にやる」の関係 | `task_dependencies` 表 |
 | 対象の参照 (task_refs) | 片付けたあとも、依存の相手の名前と状態だけ残したもの | `task_refs` 表 |
 
-## 手元 (desk)
+## ローカル (desk)
 
 Issue #99。利用者向けの説明は [docs/local.md](../local.md)。コードの名前を `local` にしないのは、`local:` の gid (必ず Asana に届く、送る前のもの) と、store の `*Local` メソッド (キャッシュに反映して outbox に積む書き込み) と紛れるため。
 
 | 用語 | 意味 | コードの名前 |
 |---|---|---|
-| 手元 (desk) | この PC の store.db にだけあり、Asana には送らないデータ。画面では「手元」(`⌂`)、MCP・CLI の引数と出力では `local_only` | `desk_*` 表, `app.Desk`, `internal/domain/desk` |
-| 手元の gid | `desk:` + 16 桁の 16 進数。プロジェクト・セクション・タスク・コメントで共通。Asana の gid とも `local:` とも重ならない | `gid.DeskPrefix`, `gid.IsDesk` |
+| ローカル (desk) | この PC の store.db にだけあり、Asana には送らないデータ。画面では「ローカル」(`⌂`)、MCP・CLI の引数と出力では `local_only` | `desk_*` 表, `app.Desk`, `internal/domain/desk` |
+| ローカルの gid | `desk:` + 16 桁の 16 進数。プロジェクト・セクション・タスク・コメントで共通。Asana の gid とも `local:` とも重ならない | `gid.DeskPrefix`, `gid.IsDesk` |
 | Asana に問い合わせてよい gid | 数字だけの gid。`local:` と `desk:` は問い合わせない | `gid.IsServer` |
-| 作業メモ | `local_only` だけで作ったタスクが入る手元のプロジェクト。名前でなく gid で覚える | `desk.DefaultProjectName`, `desk_meta.default_project` |
-| 上げる | 手元のタスクやプロジェクトを Asana に作り、手元から外す | `Desk.Send`, `Desk.SendProject`, MCP の `send_to_asana` |
-| 上げている途中 | 上げた作成 (`local:` のタスク) がまだ outbox にある手元の行 | `desk_tasks.sent_to` が `local:…` |
-| 上げた印 | 上げ終えた手元の行。gid・名前・行き先 (`sent_to`) だけを持ち、一覧には出ない | `desk_tasks.sent_to` が本物の gid |
-| 戻す | 上げた作成が捨てられた (取り消し・初期化・Asana が断った) とき、手元の行を元に戻すこと。上げている間に変えた項目だけを書き戻す | `deskReturn*` (store), `desk.ActionReturn*` |
+| 作業メモ | `local_only` だけで作ったタスクが入るローカルのプロジェクト。名前でなく gid で覚える | `desk.DefaultProjectName`, `desk_meta.default_project` |
+| 上げる | ローカルのタスクやプロジェクトを Asana に作り、ローカルから外す | `Desk.Send`, `Desk.SendProject`, MCP の `send_to_asana` |
+| 上げている途中 | 上げた作成 (`local:` のタスク) がまだ outbox にあるローカルの行 | `desk_tasks.sent_to` が `local:…` |
+| 上げた印 | 上げ終えたローカルの行。gid・名前・行き先 (`sent_to`) だけを持ち、一覧には出ない | `desk_tasks.sent_to` が本物の gid |
+| 戻す | 上げた作成が捨てられた (取り消し・初期化・Asana が断った) とき、ローカルの行を元に戻すこと。上げている間に変えた項目だけを書き戻す | `deskReturn*` (store), `desk.ActionReturn*` |
 | Asana にあるかもしれない (確かめ中) | 一度送ったか分からないまま戻った行。次の同期で Asana を探し、見つかれば上げた印にする。それまで上げるのを断る | `maybe_in_asana_since`, `Desk.Settle`, `readmodel.ErrDeskMaybeInAsana` |
-| メモのタスク | 上げなかったコメントや、確かめ中に書き足した内容を移す手元のタスク「「<名前>」のメモ」 | `desk.MemoName`, `desk_tasks.memo_for` |
-| 写す / 移す | Asana のタスクを手元に作る。移すは写したあと Asana のタスクを消す (TUI と CLI だけ) | `Desk.Copy`, `Desk.MoveFromAsana`, MCP の `copy_to_local` |
-| 書き手 | 手元に書いた入り口: `tui`・`cli`・`cli:agent`・`mcp:<クライアント名>`・`system`。`mcp:*` と `cli:agent` が AI | `created_by`・`changed_by`, `desk.IsAI`, `ASAGAO_ACTOR` |
-| 手元の動き | 手元への変更の記録 (新しい 500 件)。TUI の一覧と、消したものを戻す入口 | `desk_activity`, `desk.Action*` |
-| 手元の版 | 手元を変えるたびに 1 増える数。TUI が 2 秒ごとに読み、ほかのプロセスの変更に気づく | `desk_meta.rev`, `Query.DeskRev` |
-| 消したものの書き残し | 手元を消す前に中身を書く `backups/desk-deleted.jsonl`。上書きした・保存できなかった内容は `desk-overwritten.jsonl` | `app.DeskDeletedFile`, `app.DeskOverwrittenFile` |
+| メモのタスク | 上げなかったコメントや、確かめ中に書き足した内容を移すローカルのタスク「「<名前>」のメモ」 | `desk.MemoName`, `desk_tasks.memo_for` |
+| 写す / 移す | Asana のタスクをローカルに作る。移すは写したあと Asana のタスクを消す (TUI と CLI だけ) | `Desk.Copy`, `Desk.MoveFromAsana`, MCP の `copy_to_local` |
+| 書き手 | ローカルに書いた入り口: `tui`・`cli`・`cli:agent`・`mcp:<クライアント名>`・`system`。`mcp:*` と `cli:agent` が AI | `created_by`・`changed_by`, `desk.IsAI`, `ASAGAO_ACTOR` |
+| ローカルの動き | ローカルへの変更の記録 (新しい 500 件)。TUI の一覧と、消したものを戻す入口 | `desk_activity`, `desk.Action*` |
+| ローカルの版 | ローカルを変えるたびに 1 増える数。TUI が 2 秒ごとに読み、ほかのプロセスの変更に気づく | `desk_meta.rev`, `Query.DeskRev` |
+| 消したものの書き残し | ローカルを消す前に中身を書く `backups/desk-deleted.jsonl`。上書きした・保存できなかった内容は `desk-overwritten.jsonl` | `app.DeskDeletedFile`, `app.DeskOverwrittenFile` |
 
 ## 説明文 (rich text)
 

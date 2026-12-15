@@ -95,7 +95,7 @@ func TestChatApplyTerminal(t *testing.T) {
 	terminalIO = func(*cobra.Command) bool { return true }
 	t.Cleanup(func() { terminalIO = old })
 	out, _, err := runAskCLI(t, "1\nn\n", "chat", "apply", id)
-	if err != nil || !strings.Contains(out, "作るものを番号で選んでください") || !strings.Contains(out, "サブタスク 1 件とメモ 0 件を手元に作ります") ||
+	if err != nil || !strings.Contains(out, "作るものを番号で選んでください") || !strings.Contains(out, "サブタスク 1 件とメモ 0 件をローカルに作ります") ||
 		!strings.Contains(out, "何も作りませんでした。") {
 		t.Fatalf("no: %v\n%s", err, out)
 	}

@@ -127,7 +127,7 @@ func TestPlacedAddWithTab(t *testing.T) {
 		t.Fatalf("a:\n%s", h.screen())
 	}
 	h.key("tab")
-	if !strings.Contains(h.screen(), "⌂ 手元に追加 ▸") {
+	if !strings.Contains(h.screen(), "⌂ ローカルに追加 ▸") {
 		t.Fatalf("tab:\n%s", h.screen())
 	}
 	h.typeText("見積もりの下書き 明日")
@@ -139,12 +139,12 @@ func TestPlacedAddWithTab(t *testing.T) {
 	if len(tasks) != 2 || tasks[1].Name != "見積もりの下書き" || tasks[1].DueOn != testNow.AddDate(0, 0, 1).Format(time.DateOnly) {
 		t.Fatalf("made: %+v", tasks)
 	}
-	if !strings.Contains(h.m.status, "手元に追加しました（Asana には送りません）") || len(h.ops()) != 0 {
+	if !strings.Contains(h.m.status, "ローカルに追加しました（Asana には送りません）") || len(h.ops()) != 0 {
 		t.Errorf("status %q ops %+v", h.m.status, h.ops())
 	}
 	// Not remembered: Asana again.
 	h.key("a")
-	if s := h.screen(); !strings.Contains(s, "Asana に追加 ▸") || strings.Contains(s, "手元に追加 ▸") {
+	if s := h.screen(); !strings.Contains(s, "Asana に追加 ▸") || strings.Contains(s, "ローカルに追加 ▸") {
 		t.Fatalf("a again:\n%s", s)
 	}
 	h.typeText("Asana のタスク")
@@ -237,7 +237,7 @@ func TestPlacedBoardMove(t *testing.T) {
 	if r, err := st.DeskTaskRecord(context.Background(), plan); err != nil || r.ProjectGID != "p1" || r.SectionGID != "s2" {
 		t.Fatalf("moved: %+v %v", r, err)
 	}
-	if !strings.Contains(h.m.status, "手元のタスクを「手続き」に移しました（Asana には送りません）") || len(h.ops()) != 0 {
+	if !strings.Contains(h.m.status, "ローカルのタスクを「手続き」に移しました（Asana には送りません）") || len(h.ops()) != 0 {
 		t.Errorf("status %q ops %+v", h.m.status, h.ops())
 	}
 	if h.selected() != plan {

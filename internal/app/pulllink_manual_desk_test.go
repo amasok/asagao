@@ -50,7 +50,7 @@ func TestManualLinkDeskTaskRefused(t *testing.T) {
 			"GitHub に送った", "sent to GitHub", ""},
 		{"being sent to GitHub", &readmodel.DeskSentError{What: "task", GID: deskLinkTask, SentTo: "gh:new:abcdefghijklmnopqrstuv"}, ErrLinkDeskOnGitHub,
 			"GitHub に送った", "sent to GitHub", ""},
-		{"gone", readmodel.ErrNotFound, ErrLinkTask, "手元のタスク (desk:)", "local-only task (desk:)", ""},
+		{"gone", readmodel.ErrNotFound, ErrLinkTask, "ローカルのタスク (desk:)", "local-only task (desk:)", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			check := func(err error, writes int, st *fakeLinkWriter) {

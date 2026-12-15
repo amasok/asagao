@@ -31,7 +31,7 @@ func TestGetTaskNotFoundSaysWhatAsanaSaid(t *testing.T) {
 		return &sync.Syncer{API: api, Store: st}, nil
 	}, nil)})
 	msg := toolError(call(t, cs, "get_task", map[string]any{"gid": "999999999"}, nil))
-	if !strings.Contains(msg, "手元のデータにありません") || !strings.Contains(msg, "Unknown object") {
+	if !strings.Contains(msg, "見つかりません") || !strings.Contains(msg, "Unknown object") {
 		t.Errorf("get_task of an unknown gid: %q", msg)
 	}
 }
@@ -199,7 +199,7 @@ func TestUnknownGIDIsAnError(t *testing.T) {
 		{"get_local_thread", map[string]any{"gid": "424242"}},
 		{"list_time_entries", map[string]any{"task": "424242"}},
 	} {
-		if msg := toolError(call(t, cs, tc.tool, tc.args, nil)); !strings.Contains(msg, "手元のデータにありません") {
+		if msg := toolError(call(t, cs, tc.tool, tc.args, nil)); !strings.Contains(msg, "見つかりません") {
 			t.Errorf("%s of an unknown gid: %q", tc.tool, msg)
 		}
 	}

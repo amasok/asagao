@@ -11,13 +11,13 @@ import (
 var (
 	// Not found says what to do next, without naming a command: it is shown by the CLI,
 	// the TUI and MCP alike (#211).
-	tNotFound = i18n.New("手元のデータにありません（同期して取り込むか、gid を確かめてください）",
+	tNotFound = i18n.New("見つかりません（同期して取り込むか、gid を確かめてください）",
 		"not found in local store (sync to fetch it, or check the gid)")
 	// Not found by a name (or a gid or name) says to check the name first (#236).
-	tNoSuchName = i18n.New("手元のデータにありません（名前か gid を確かめるか、同期して取り込んでください）",
+	tNoSuchName = i18n.New("見つかりません（名前か gid を確かめるか、同期して取り込んでください）",
 		"not found in local store (check the name or gid, or sync to fetch it)")
 	tPushBusy       = i18n.New("別のプロセスが未送信の変更を送信中です", "another process is sending the unsent changes")
-	tAccountChanged = i18n.New("ログイン中の Asana アカウントが、ローカルのデータを同期したアカウントと違うため送れません",
+	tAccountChanged = i18n.New("ログイン中の Asana アカウントが、保存したデータを同期したアカウントと違うため送れません",
 		"cannot send: the Asana account logged in is not the one the local data was synced with")
 	tLoginReplaced = i18n.New("別の場所で別のアカウントにログインし直されました。新しいログインで同期し直します",
 		"another account was logged in elsewhere; syncing again with the new login")
@@ -36,11 +36,11 @@ var (
 		"an agent alone can send up to %d times an hour (%d times to one task); the next send is possible at %s. If it is urgent, ask the user to send it in the TUI")
 	tDeskPlaceChanged = i18n.New("上げている間にタスクの置き場所が変わったので、上げていません。もう一度試してください",
 		"the task was moved while it was being sent, so it was not sent; try again")
-	tDeskMoveWhole = i18n.New("手元に移すときは、サブタスクとコメントもまとめて写します (Asana のタスクを消すと、それらも消えるため)。一部だけなら写してください",
+	tDeskMoveWhole = i18n.New("ローカルに移すときは、サブタスクとコメントもまとめて写します (Asana のタスクを消すと、それらも消えるため)。一部だけなら写してください",
 		"moving to the desk takes the subtasks and comments too (deleting the Asana task deletes them); to take only some, copy instead")
 	tDeskMaybeInAsana = i18n.New("Asana にできているかを確かめてから上げます。次の同期のあとにもう一度試してください",
 		"whether it was made in Asana is checked first; try again after the next sync")
-	tDeskSentTaken = i18n.New("この Asana のタスクは、ほかの手元のタスクの送り先になっています",
+	tDeskSentTaken = i18n.New("この Asana のタスクは、ほかのローカルのタスクの送り先になっています",
 		"this Asana task is where another local task was sent")
 	tDeskMaybeOnGitHub = i18n.New("GitHub にできているかもしれません。前と同じ Project (Issue なら同じリポジトリ) に送り直すと、GitHub を探して確かめます (その Project を同期から外したなら、設定に戻してください)",
 		"it may be on GitHub already; send it to the same project (the same repository for an issue) again to look for it on GitHub (if that project was taken out of the sync, put it back in the settings)")

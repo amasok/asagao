@@ -63,7 +63,7 @@ var englishDocsJapanese = map[string]string{
 	"昨日":                  "a relative date quick add reads in either language (input)",
 	"`＠`":                 "the full-width sign quick add reads (input)",
 	"`＃`":                 "the full-width sign quick add reads (input)",
-	"⌂ 手元の会話":             "agent-guide's text, which names the screens' words in both languages (quoteBoth)",
+	"⌂ ローカルの会話":           "agent-guide's text, which names the screens' words in both languages (quoteBoth)",
 	"\"札\"":               "agent-guide's text, which names the screens' words in both languages (quoteBoth)",
 	"Done、https":          "github.md: a PR field value written after a Japanese comma, which is not read (data)",
 	"\"、\"":               "github.md: the Japanese comma of that example",
@@ -101,7 +101,7 @@ func TestEnglishDocsCheckCatches(t *testing.T) {
 	for _, doc := range []string{
 		"Choose \"今すぐ同期\" (Sync now).\n",
 		"The `[未完了]` filter\n",
-		"Opens \"作業メモ\" and \"手元\".\n",
+		"Opens \"作業メモ\" and \"ローカル\".\n",
 		"full-width　space\n",
 		"| `⌂ 作業メモ  4` |\n", // the screen's name, not the quoted data name
 		"| `⌂ 作業メモ — Asana には送りません` |\n",

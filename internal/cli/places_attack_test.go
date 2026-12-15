@@ -44,8 +44,8 @@ func TestPlacesCLICompleteMixedOnline(t *testing.T) {
 		}
 		return out
 	}
-	d1 := decode[writeResult](t, must("--json", "task", "create", "手元1", "--local-only")).TaskGID
-	d2 := decode[writeResult](t, must("--json", "task", "create", "手元2", "--local-only")).TaskGID
+	d1 := decode[writeResult](t, must("--json", "task", "create", "ローカル1", "--local-only")).TaskGID
+	d2 := decode[writeResult](t, must("--json", "task", "create", "ローカル2", "--local-only")).TaskGID
 
 	for i, tc := range []struct {
 		args    []string
@@ -81,11 +81,11 @@ func TestPlacesCLICompleteMixedOnline(t *testing.T) {
 		}
 	}
 	// the text output of a mix says it was sent; of local-only ones only, that it stayed
-	if out := must("task", "reopen", d1, "t1"); !strings.Contains(out, "（Asana に送信しました）") || strings.Contains(out, "手元だけ") {
+	if out := must("task", "reopen", d1, "t1"); !strings.Contains(out, "（Asana に送信しました）") || strings.Contains(out, "ローカルだけ") {
 		t.Errorf("mixed text = %q", out)
 	}
 	before := len(fake.requests())
-	if out := must("task", "reopen", d1, d2); !strings.Contains(out, "2 件を更新しました（手元だけ。Asana には送りません）") {
+	if out := must("task", "reopen", d1, d2); !strings.Contains(out, "2 件を更新しました（ローカルだけ。Asana には送りません）") {
 		t.Errorf("local-only text = %q", out)
 	}
 	w := decode[writeResult](t, must("--json", "task", "complete", d1, d2))
@@ -100,7 +100,10 @@ func TestPlacesCLICompleteMixedOnline(t *testing.T) {
 // Offline, the same mix queues the Asana task only, is not local-only, and is not sent.
 func TestPlacesCLICompleteMixedOffline(t *testing.T) {
 	path := deskCLIEnv(t)
-	d := decode[writeResult](t, func() string { o, _ := mustRun(t, "--json", "task", "create", "手元", "--local-only"); return o }()).TaskGID
+	d := decode[writeResult](t, func() string {
+		o, _ := mustRun(t, "--json", "task", "create", "ローカル", "--local-only")
+		return o
+	}()).TaskGID
 	for _, args := range [][]string{{d, "t1"}, {"t1", d}} {
 		out, _ := mustRun(t, append([]string{"--json", "task", "complete"}, args...)...)
 		w := decode[writeResult](t, out)
@@ -133,8 +136,8 @@ func TestPlacesCLIWritesSendOrStay(t *testing.T) {
 		return decode[writeResult](t, out)
 	}
 	pg := decode[projectWriteResult](t, func() string { o, _, _ := run("--json", "project", "create", "下書", "--local-only"); return o }()).ProjectGID
-	d := must("task", "create", "手元", "--local-only", "--project", "下書").TaskGID
-	d2 := must("task", "create", "手元2", "--local-only", "--project", "下書").TaskGID
+	d := must("task", "create", "ローカル", "--local-only", "--project", "下書").TaskGID
+	d2 := must("task", "create", "ローカル2", "--local-only", "--project", "下書").TaskGID
 	if len(fake.requests()) != 0 {
 		t.Fatalf("local-only creates asked Asana: %v", fake.requests())
 	}
@@ -208,7 +211,7 @@ func TestPlacesCLIWritesSendOrStay(t *testing.T) {
 // from every command that sets it, and nothing is queued or asked.
 func TestPlacesCLIUnsupportedWords(t *testing.T) {
 	path, fake, run := onlineDesk(t)
-	out, _, err := run("--json", "task", "create", "手元", "--local-only")
+	out, _, err := run("--json", "task", "create", "ローカル", "--local-only")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,12 +277,12 @@ func TestPlacesCLIUnsupportedWords(t *testing.T) {
 // offline and without a login; an Asana one needs Asana and is sent through it online.
 func TestPlacesCLIProjectsOnlineAndOffline(t *testing.T) {
 	deskCLIEnv(t)
-	out, _ := mustRun(t, "--json", "project", "create", "手元", "--local-only")
+	out, _ := mustRun(t, "--json", "project", "create", "ローカル", "--local-only")
 	pw := decode[projectWriteResult](t, out)
 	if !pw.LocalOnly || pw.Sent || pw.Note != tNoteLocalOnly.In(i18n.Ja) || !strings.HasPrefix(pw.ProjectGID, "desk:") {
 		t.Errorf("local project create = %+v", pw)
 	}
-	for _, args := range [][]string{{"project", "archive", "手元"}, {"project", "archive", "手元", "--undo"}} {
+	for _, args := range [][]string{{"project", "archive", "ローカル"}, {"project", "archive", "ローカル", "--undo"}} {
 		out, _ := mustRun(t, append([]string{"--json"}, args...)...)
 		if w := decode[writeResult](t, out); !w.LocalOnly || w.Sent {
 			t.Errorf("%v = %+v", args, w)

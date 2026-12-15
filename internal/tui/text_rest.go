@@ -91,7 +91,7 @@ var (
 	tRewriteCancelled  = i18n.New("書き直しを取り消しました（削除は enter →「削除する」）", "Cancelled the rewrite (to delete it: enter, then \"Delete\")")
 	tCommentUnchanged  = i18n.New("コメントは変わっていません", "The comment is unchanged")
 	tCommentRewritten  = i18n.New("コメントを書き直しました", "Rewrote the comment")
-	tClearDetachedAsk  = i18n.New("外れたフィールド「%s」の手元の値を消しますか？（もう書き直せません）", "Clear the local value of the detached field \"%s\"? (it can no longer be changed)")
+	tClearDetachedAsk  = i18n.New("外れたフィールド「%s」のローカルの値を消しますか？（もう書き直せません）", "Clear the local value of the detached field \"%s\"? (it can no longer be changed)")
 )
 
 // Sections, tags, the due and start dates, parents (board.go, collapse.go, mysections.go,
@@ -102,7 +102,7 @@ var (
 	tMoveNoProject    = i18n.New("どのプロジェクトのセクションに移動するか決められません（プロジェクトを開いてから m を押してください）", "Cannot tell which project's sections to move to (open the project, then press m)")
 	tMoveSectionTitle = i18n.New("移動先のセクション（%s）", "Move to section (%s)")
 	tNoSections       = i18n.New("このプロジェクトにはセクションがありません", "This project has no sections")
-	tMovedLocal       = i18n.New("手元のタスクを「%s」に移しました（Asana には送りません）: %s", "Moved the local task to \"%s\" (not sent to Asana): %s")
+	tMovedLocal       = i18n.New("ローカルのタスクを「%s」に移しました（Asana には送りません）: %s", "Moved the local task to \"%s\" (not sent to Asana): %s")
 	tViewSearching    = i18n.New("検索中は表示を切り替えられません（esc で検索を解除）", "The view cannot change while searching (esc clears the search)")
 	tListOnly         = i18n.New("%sはリスト表示だけです", "%s is shown as a list only")
 	tRenameNoSection  = i18n.New("名前を変えるセクションが決まりません（プロジェクトのリストかボードで使ってください）", "No section to rename (use it in a project's list or board)")
@@ -200,16 +200,16 @@ var (
 
 // The reset of the local data (reset.go).
 var (
-	tResetAsk       = i18n.New("ローカルのデータを初期化しますか？（ログイン情報は残り、次の同期でログイン中のアカウントのデータを取り込みます）", "Reset the local data? (the login stays; the next sync brings in the logged-in account's data)")
+	tResetAsk       = i18n.New("保存したデータをすべて初期化しますか？（ログイン情報は残り、次の同期でログイン中のアカウントのデータを取り込みます）", "Reset the local data? (the login stays; the next sync brings in the logged-in account's data)")
 	tResetDo        = i18n.New("初期化する", "Reset")
-	tResetAskUnsent = i18n.NewN("ローカルのデータを初期化しますか？ Asana に送っていない変更 %d 件も消えます。消した変更の内容は、破棄した変更の一覧（%s）から確認できます（JSON ファイルにも自動でバックアップします）",
+	tResetAskUnsent = i18n.NewN("保存したデータをすべて初期化しますか？ Asana に送っていない変更 %d 件も消えます。消した変更の内容は、破棄した変更の一覧（%s）から確認できます（JSON ファイルにも自動でバックアップします）",
 		"Reset the local data? %d change not sent to Asana is lost too. It can be seen in the list of discarded changes (%s) (it is backed up to a JSON file too)",
 		"Reset the local data? %d changes not sent to Asana are lost too. They can be seen in the list of discarded changes (%s) (they are backed up to a JSON file too)")
 	tResetDoUnsent = i18n.NewN("未送信の %d 件ごと初期化する", "Reset with the %d unsent change", "Reset with the %d unsent changes")
-	tResetDeskKept = i18n.NewN("手元だけのタスク %d 件は消えません。", "The %d local-only task stays.", "The %d local-only tasks stay.")
+	tResetDeskKept = i18n.NewN("ローカルだけのタスク %d 件は消えません。", "The %d local-only task stays.", "The %d local-only tasks stay.")
 	tResetGrew     = i18n.New("未送信の変更が増えたため、何も消さずに初期化をやめました。もう一度確かめてください", "Unsent changes grew, so nothing was reset. Check again")
 	tResetBusy     = i18n.New("別の asagao が同期・送信中のため初期化できません。終わってからやり直してください", "Another asagao is syncing or sending, so it cannot be reset. Try again once it is done")
-	tResetDone     = i18n.New("ローカルのデータを初期化しました。ログイン中のアカウントで同期します", "Reset the local data. Syncing with the logged-in account")
+	tResetDone     = i18n.New("保存したデータをすべて初期化しました。ログイン中のアカウントで同期します", "Reset the local data. Syncing with the logged-in account")
 	tResetBackup   = i18n.NewN("（未送信の変更 %d 件と破棄の記録のバックアップ: %s）", " (the backup of the %d unsent change and the discard records: %s)", " (the backup of the %d unsent changes and the discard records: %s)")
 	tResetKey      = i18n.New("%s で初期化", "%s resets")
 )

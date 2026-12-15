@@ -58,8 +58,8 @@ func TestAnchorRowDetailAndSidebar(t *testing.T) {
 	h.send(tea.WindowSizeMsg{Width: 160, Height: 70}) // (all of the detail on the screen)
 	h.key("enter")
 	s := h.screen()
-	for _, want := range []string{"サブタスク (Asana) 0", "⌂ 手元のサブタスク — Asana には送りません 1/2", "直す",
-		"⌂ 手元の会話 — Asana には送りません 1 件 ; で開く", "│ 原因は", "│ セッションの …", "AI claude"} {
+	for _, want := range []string{"サブタスク (Asana) 0", "⌂ ローカルのサブタスク — Asana には送りません 1/2", "直す",
+		"⌂ ローカルの会話 — Asana には送りません 1 件 ; で開く", "│ 原因は", "│ セッションの …", "AI claude"} {
 		if !strings.Contains(norm(s), want) {
 			t.Errorf("the detail lacks %q:\n%s", want, s)
 		}
@@ -78,7 +78,7 @@ func TestAnchorScreen(t *testing.T) {
 		t.Fatalf("; did not open the screen:\n%s", h.screen())
 	}
 	s := norm(h.screen())
-	for _, want := range []string{"⌂ ソファを買う の手元 — Asana には送りません", "手元のサブタスク 1/2", "会話 1 件",
+	for _, want := range []string{"⌂ ソファを買う のローカル — Asana には送りません", "ローカルのサブタスク 1/2", "会話 1 件",
 		"│ 期限切れ", "│ 4 行目", "esc 戻る"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the screen lacks %q:\n%s", want, h.screen())
@@ -174,7 +174,7 @@ func TestAnchorProgressAndMissing(t *testing.T) {
 	}
 	open(scopeDeskProgress)
 	s := norm(h.screen())
-	for _, want := range []string{"⌂ 進み具合 — 手元のサブタスクと会話のある Asana のタスク (1)", "ソファを買う 新居プロジェクト ■□ 1/2 AI claude 2分", "│ 原因は"} {
+	for _, want := range []string{"⌂ 進み具合 — ローカルのサブタスクと会話のある Asana のタスク (1)", "ソファを買う 新居プロジェクト ■□ 1/2 AI claude 2分", "│ 原因は"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("進み具合 lacks %q:\n%s", want, h.screen())
 		}
@@ -200,11 +200,11 @@ func TestAnchorProgressAndMissing(t *testing.T) {
 	if a, _ := h.m.deps.App.Query().Anchored(ctx, "t1", 0); !a.Empty() {
 		t.Errorf("space Z left %+v", a)
 	}
-	// One row of 手元の動き, which puts it all back at once.
+	// One row of ローカルの動き, which puts it all back at once.
 	h.openDeskActivity()
 	h.selectActivity(desk.ActionDeleteAnchored, 0)
 	h.key("enter")
-	if s := h.pickerText(); !strings.Contains(s, "「ソファを買う」の手元のサブタスク 2 件と会話の発言 1 件を戻しますか？") {
+	if s := h.pickerText(); !strings.Contains(s, "「ソファを買う」のローカルのサブタスク 2 件と会話の発言 1 件を戻しますか？") {
 		t.Fatalf("the restore's confirm: %s", s)
 	}
 	h.choose("戻す")
@@ -295,7 +295,7 @@ func TestAnchorMissingTask(t *testing.T) {
 		t.Fatalf("見つからない:\n%s", h.screen())
 	}
 	h.key("enter")
-	if s := norm(h.screen()); !strings.Contains(s, "ソファを買う (見つかりません) の手元") || !strings.Contains(s, "直す") {
+	if s := norm(h.screen()); !strings.Contains(s, "ソファを買う (見つかりません) のローカル") || !strings.Contains(s, "直す") {
 		t.Errorf("the screen of a task not in the cache:\n%s", h.screen())
 	}
 	// A new comment cannot hang on it now: refused, nothing written.
@@ -319,7 +319,7 @@ func TestAnchorActivityRows(t *testing.T) {
 	s := norm(h.screen())
 	for _, want := range []string{"AI claude 発言 ソファを買う Asana", "AI claude 追加 直す Asana: ソファを買う"} {
 		if !strings.Contains(s, want) {
-			t.Errorf("手元の動き lacks %q:\n%s", want, h.screen())
+			t.Errorf("ローカルの動き lacks %q:\n%s", want, h.screen())
 		}
 	}
 }

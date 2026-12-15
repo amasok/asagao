@@ -14,7 +14,7 @@ var (
 	tNotOwnComment     = i18n.New("自分のコメントだけを編集・削除できます", "only your own comments can be edited or deleted")
 	tNotComment        = i18n.New("%s はコメントではありません", "%s is not a comment")
 	tEmptyComment      = i18n.New("コメントが空です", "the comment is empty")
-	tAttachmentNotGone = i18n.New("添付は削除しましたが、ローカルのファイル %s を消せませんでした: %w", "the attachment was deleted, but the local file %s could not be removed: %w")
+	tAttachmentNotGone = i18n.New("添付は削除しましたが、このコンピューターのファイル %s を消せませんでした: %w", "the attachment was deleted, but the local file %s could not be removed: %w")
 	tCommentNoMark     = i18n.New("コメントに印がありません", "the comment does not have the mark")
 
 	tSelfDependency    = i18n.New("タスクは自分自身を待てません", "a task cannot wait for itself")
@@ -59,8 +59,8 @@ var (
 	tTaskNoProject    = i18n.New("タスク %s はどのプロジェクトにも入っていません", "task %s is in no project")
 	tTaskManyProjects = i18n.New("タスク %s は複数のプロジェクトに入っています。project を指定してください", "task %s is in more than one project; give the project")
 	tNoWorkspaceYet   = i18n.New("ワークスペースがありません。先に `asagao sync` を実行してください", "there is no workspace; run `asagao sync` first")
-	tNoMe             = i18n.New("自分のユーザー情報がローカルストアにありません。`asagao sync` を実行してください", "your user is not in the local store; run `asagao sync`")
-	tNewerSchema      = i18n.New("ローカルのストアが、この asagao より新しい版で作られています。asagao を最新の版に更新してください", "the local store was made by a newer version of asagao; update asagao to the latest version")
+	tNoMe             = i18n.New("自分のユーザー情報がキャッシュにありません。`asagao sync` を実行してください", "your user is not in the local store; run `asagao sync`")
+	tNewerSchema      = i18n.New("保存したデータが、この asagao より新しい版で作られています。asagao を最新の版に更新してください", "the local store was made by a newer version of asagao; update asagao to the latest version")
 
 	tUnsentCount       = i18n.New("%d 件: %w", "%d unsent: %w")
 	tResetBackupFailed = i18n.New("バックアップを書き出せなかったため、初期化をやめました: %w", "the reset was stopped because the backup could not be written: %w")

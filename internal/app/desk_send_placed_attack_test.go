@@ -129,7 +129,7 @@ func TestSendPlacedAttackTwiceOnce(t *testing.T) {
 	if n != 2 {
 		t.Errorf("%d creates", n)
 	}
-	if k := strings.Count(e.memoNotes("幅"), "手元の値"); k != 1 {
+	if k := strings.Count(e.memoNotes("幅"), "ローカルの値"); k != 1 {
 		t.Errorf("memo kept the values %d times: %q", k, e.memoNotes("幅"))
 	}
 }
@@ -235,13 +235,13 @@ func TestSendPlacedAttackRefusedUnnamed(t *testing.T) {
 	for _, d := range ds {
 		said += d.Summary
 	}
-	if !strings.Contains(said, "手元の値のどれかを") {
+	if !strings.Contains(said, "ローカルの値のどれかを") {
 		t.Errorf("discard says %q", said)
 	}
 	if r := e.record(g); r.SentTo != "" {
 		t.Errorf("not back: %+v", r)
 	}
-	if n := e.memoNotes("机"); strings.Contains(n, "手元の値 (Asana") {
+	if n := e.memoNotes("机"); strings.Contains(n, "ローカルの値 (Asana") {
 		t.Errorf("a memo for a task never sent: %q", n)
 	}
 }

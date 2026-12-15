@@ -60,7 +60,7 @@ func TestAttackPRLinkDeskTaskAndGitHubDryRun(t *testing.T) {
 
 	// Not a task to link: gone, or the wrong shape.
 	for _, task := range []string{"desk:ffffffffffffffff", "desk:" + strings.Repeat("a", 200)} {
-		if _, err := runPR(t, f, "pr", "link", task, "o/r#7"); err == nil || !strings.Contains(err.Error(), "手元のタスク (desk:)") {
+		if _, err := runPR(t, f, "pr", "link", task, "o/r#7"); err == nil || !strings.Contains(err.Error(), "ローカルのタスク (desk:)") {
 			t.Errorf("%.20s: %v", task, err)
 		}
 	}
@@ -70,10 +70,10 @@ func TestAttackPRLinkDeskTaskAndGitHubDryRun(t *testing.T) {
 	if out, err := runPR(t, f, "task", "send", g, "--github-project", "amasok/1"); err != nil || !strings.Contains(out, "下書きとして送りました") {
 		t.Fatalf("send: %v\n%s", err, out)
 	}
-	if _, err := runPR(t, f, "pr", "link", g, "o/r#7"); err == nil || !strings.Contains(err.Error(), "GitHub に送った手元のタスクには結べません") {
+	if _, err := runPR(t, f, "pr", "link", g, "o/r#7"); err == nil || !strings.Contains(err.Error(), "GitHub に送ったローカルのタスクには結べません") {
 		t.Errorf("link after the send: %v", err)
 	}
-	if _, err := runPR(t, f, "pr", "unlink", g, "o/r#7"); err == nil || !strings.Contains(err.Error(), "GitHub に送った手元のタスクには結べません") {
+	if _, err := runPR(t, f, "pr", "unlink", g, "o/r#7"); err == nil || !strings.Contains(err.Error(), "GitHub に送ったローカルのタスクには結べません") {
 		t.Errorf("unlink after the send: %v", err)
 	}
 }

@@ -44,9 +44,9 @@ var (
 	tBriefTitleDiff  = i18n.New("ブリーフのタイトル: こちら=%s / Asana=%s", "Brief title: here=%s / Asana=%s")
 	tBriefTextDiff   = i18n.New("ブリーフ: こちら=%s / Asana=%s", "Brief: here=%s / Asana=%s")
 	tBriefBothDiffer = i18n.New("ブリーフ: Asana でも変更されています", "Brief: it was changed in Asana too")
-	tAccountChanged  = i18n.New("ログイン中の Asana アカウントが、ローカルのデータを同期したアカウントと違うため、同期を止めています"+
+	tAccountChanged  = i18n.New("ログイン中の Asana アカウントが、保存したデータを同期したアカウントと違うため、同期を止めています"+
 		"（前のアカウントの未送信の変更: %d 件）。前のアカウントでログインし直せば、そのまま送られます（asagao auth login）。"+
-		"新しいアカウントで使うなら、ローカルのデータを初期化してください（%s。未送信の変更は消す前に自動でバックアップします）",
+		"新しいアカウントで使うなら、保存したデータをすべて初期化してください（%s。未送信の変更は消す前に自動でバックアップします）",
 		"Sync is stopped: the Asana account logged in is not the one the local data was synced with"+
 			" (unsent changes of the previous account: %d). Log in again with the previous account and they are sent as they are (asagao auth login)."+
 			" To use the new account, reset the local data (%s; the unsent changes are backed up before they are deleted)")
@@ -55,12 +55,12 @@ var (
 // Dropped changes.
 var (
 	tDiscardNotice      = i18n.New("Asana で削除されたものへの変更を破棄しました", "Dropped changes to things deleted in Asana")
-	tDiscardReturned    = i18n.New("Asana が受け付けなかったので、手元に戻しました", "Asana did not take these, so they went back to the desk")
+	tDiscardReturned    = i18n.New("Asana が受け付けなかったので、ローカルに戻しました", "Asana did not take these, so they went back to the desk")
 	tDiscardChanged     = i18n.New("確かめたあとで Asana の値が変わっていたので、送らずに破棄しました", "Dropped without sending: the value in Asana changed after it was confirmed")
 	tDiscardOn          = i18n.New("「%s」: %s", "\"%s\": %s")
 	tParen              = i18n.New("%s（%s）", "%s (%s)")
-	tResetReturned      = i18n.New("初期化で破棄。手元に戻しました", "dropped by a reset; back on the desk")
-	tRejectedReturned   = i18n.New("Asana が受け付けなかったため、手元に戻しました", "Asana did not take it; back on the desk")
+	tResetReturned      = i18n.New("初期化で破棄。ローカルに戻しました", "dropped by a reset; back on the desk")
+	tRejectedReturned   = i18n.New("Asana が受け付けなかったため、ローカルに戻しました", "Asana did not take it; back on the desk")
 	tReset              = i18n.New("初期化で破棄", "dropped by a reset")
 	tDetailMarkdown     = i18n.New("%s（Markdown）", "%s (Markdown)")
 	tDetailComment      = i18n.New("コメント", "Comment")
@@ -218,7 +218,7 @@ var (
 
 // The local-only data (desk) and its threads.
 var (
-	tDeskUnknown = i18n.New("手元: %s", "Local: %s")
+	tDeskUnknown = i18n.New("ローカル: %s", "Local: %s")
 	tActorYou    = i18n.New("あなた", "You")
 	tActorSystem = i18n.New("システム", "System")
 
@@ -233,40 +233,40 @@ var (
 // deskActions say in a few words what a row of the local-only data's activity
 // (desk_activity) did, before the name of what it did it to.
 var (
-	tDeskCreateTask      = i18n.New("手元のタスクを作る", "Create a local task")
-	tDeskUpdateTask      = i18n.New("手元のタスクを変える", "Change a local task")
-	tDeskCompleteTask    = i18n.New("手元のタスクを完了にする", "Complete a local task")
-	tDeskReopenTask      = i18n.New("手元のタスクを未完了に戻す", "Reopen a local task")
-	tDeskMoveTask        = i18n.New("手元のタスクを動かす", "Move a local task")
-	tDeskSetParent       = i18n.New("手元のタスクの親を変える", "Change a local task's parent")
-	tDeskDeleteTask      = i18n.New("手元のタスクを消す", "Delete a local task")
-	tDeskAddComment      = i18n.New("手元のタスクにコメントする", "Comment on a local task")
-	tDeskEditComment     = i18n.New("手元のコメントを書き直す", "Edit a local comment")
-	tDeskDeleteComment   = i18n.New("手元のコメントを消す", "Delete a local comment")
-	tDeskDeleteAnchored  = i18n.New("Asana のタスクに付けた手元のものをまとめて消す", "Delete everything local on an Asana task")
-	tDeskCreateProject   = i18n.New("手元のプロジェクトを作る", "Create a local project")
-	tDeskUpdateProject   = i18n.New("手元のプロジェクトを変える", "Change a local project")
-	tDeskDeleteProject   = i18n.New("手元のプロジェクトを消す", "Delete a local project")
-	tDeskCreateSection   = i18n.New("手元のセクションを作る", "Create a local section")
-	tDeskRenameSection   = i18n.New("手元のセクションの名前を変える", "Rename a local section")
-	tDeskMoveSection     = i18n.New("手元のセクションを並べ替える", "Reorder a local section")
-	tDeskDeleteSection   = i18n.New("手元のセクションを消す", "Delete a local section")
+	tDeskCreateTask      = i18n.New("ローカルのタスクを作る", "Create a local task")
+	tDeskUpdateTask      = i18n.New("ローカルのタスクを変える", "Change a local task")
+	tDeskCompleteTask    = i18n.New("ローカルのタスクを完了にする", "Complete a local task")
+	tDeskReopenTask      = i18n.New("ローカルのタスクを未完了に戻す", "Reopen a local task")
+	tDeskMoveTask        = i18n.New("ローカルのタスクを動かす", "Move a local task")
+	tDeskSetParent       = i18n.New("ローカルのタスクの親を変える", "Change a local task's parent")
+	tDeskDeleteTask      = i18n.New("ローカルのタスクを消す", "Delete a local task")
+	tDeskAddComment      = i18n.New("ローカルのタスクにコメントする", "Comment on a local task")
+	tDeskEditComment     = i18n.New("ローカルのコメントを書き直す", "Edit a local comment")
+	tDeskDeleteComment   = i18n.New("ローカルのコメントを消す", "Delete a local comment")
+	tDeskDeleteAnchored  = i18n.New("Asana のタスクに付けたローカルのものをまとめて消す", "Delete everything local on an Asana task")
+	tDeskCreateProject   = i18n.New("ローカルのプロジェクトを作る", "Create a local project")
+	tDeskUpdateProject   = i18n.New("ローカルのプロジェクトを変える", "Change a local project")
+	tDeskDeleteProject   = i18n.New("ローカルのプロジェクトを消す", "Delete a local project")
+	tDeskCreateSection   = i18n.New("ローカルのセクションを作る", "Create a local section")
+	tDeskRenameSection   = i18n.New("ローカルのセクションの名前を変える", "Rename a local section")
+	tDeskMoveSection     = i18n.New("ローカルのセクションを並べ替える", "Reorder a local section")
+	tDeskDeleteSection   = i18n.New("ローカルのセクションを消す", "Delete a local section")
 	tDeskRestore         = i18n.New("消したものを戻す", "Restore what was deleted")
 	tDeskSend            = i18n.New("Asana に上げる", "Send to Asana")
 	tDeskSent            = i18n.New("Asana に上げ終える", "Finish sending to Asana")
 	tDeskSentEarliest    = i18n.New("Asana に上げ終える (同じ名前が複数あったので、いちばん早いものを上げた先にしました)", "Finish sending to Asana (several had the same name, so the earliest one was taken)")
-	tDeskSendProject     = i18n.New("手元のプロジェクトを Asana に作る", "Create a local project in Asana")
-	tDeskCopy            = i18n.New("Asana から手元に写す", "Copy from Asana to the desk")
-	tDeskMoveIn          = i18n.New("Asana から手元に移す", "Move from Asana to the desk")
-	tDeskReturn          = i18n.New("手元に戻す", "Return to the desk")
-	tDeskReturnReset     = i18n.New("手元に戻す (初期化)", "Return to the desk (reset)")
-	tDeskReturnRejected  = i18n.New("手元に戻す (Asana が断った)", "Return to the desk (Asana refused)")
+	tDeskSendProject     = i18n.New("ローカルのプロジェクトを Asana に作る", "Create a local project in Asana")
+	tDeskCopy            = i18n.New("Asana からローカルに写す", "Copy from Asana to the desk")
+	tDeskMoveIn          = i18n.New("Asana からローカルに移す", "Move from Asana to the desk")
+	tDeskReturn          = i18n.New("ローカルに戻す", "Return to the desk")
+	tDeskReturnReset     = i18n.New("ローカルに戻す (初期化)", "Return to the desk (reset)")
+	tDeskReturnRejected  = i18n.New("ローカルに戻す (Asana が断った)", "Return to the desk (Asana refused)")
 	tDeskMaybeCleared    = i18n.New("Asana に無いと確かめる", "Confirm it is not in Asana")
 	tDeskSendComment     = i18n.New("会話の発言を Asana のコメントとして送る", "Send a thread comment as an Asana comment")
 	tDeskSendCommentAuto = i18n.New("会話の発言を Asana のコメントとして送る (AI だけで)", "Send a thread comment as an Asana comment (by AI alone)")
 )
 
-// deskVerbs are the short words of the TUI's 手元の動き.
+// deskVerbs are the short words of the TUI's ローカルの動き.
 var (
 	tVerbAdd          = i18n.New("追加", "added")
 	tVerbChange       = i18n.New("変更", "changed")
@@ -291,7 +291,7 @@ var (
 	tVerbChecked      = i18n.New("確かめた", "checked")
 	tVerbSendComment  = i18n.New("送る", "sent")
 	tVerbSendAuto     = i18n.New("送る (AI だけ)", "sent (AI alone)")
-	tNoteSubsAndChats = i18n.New("(手元のサブタスクと会話)", "(local subtasks and thread)")
+	tNoteSubsAndChats = i18n.New("(ローカルのサブタスクと会話)", "(local subtasks and thread)")
 	tNoteProject      = i18n.New("(プロジェクト)", "(project)")
 	tNoteSection      = i18n.New("(セクション)", "(section)")
 	tNoteEarliest     = i18n.New("(同じ名前が複数あったので、いちばん早いものを上げた先にしました)", "(several had the same name, so the earliest one was taken)")

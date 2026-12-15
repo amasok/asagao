@@ -41,7 +41,7 @@ var (
 	tApvFingerprint  = i18n.New("承認した後に、承認の行が変わりました（足された・抜かれた・書き換えられた）", "the approval's entries changed after it was approved (added, removed or rewritten)")
 	tApvSignature    = i18n.New("承認の署名が合いません", "the approval's signature does not match")
 	tApvEntryChanged = i18n.New("承認した後に、行の中身が変わりました", "the entry changed after it was approved")
-	tApvGone         = i18n.New("対象が手元から消えました", "what it changes is no longer in the cache")
+	tApvGone         = i18n.New("対象がキャッシュから消えました", "what it changes is no longer in the cache")
 	tApvRefused      = i18n.New("GitHub が断りました: %s", "GitHub refused it: %s")
 	tApvFieldChanged = i18n.New("承認した後に、GitHub の「%s」が変わりました", "%s changed on GitHub after it was approved")
 	tApvItemGone     = i18n.New("GitHub に Item がありません: %s", "the item is not on GitHub: %s")

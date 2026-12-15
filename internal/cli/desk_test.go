@@ -85,7 +85,7 @@ func TestDeskCreateOfflineWithoutLogin(t *testing.T) {
 		t.Fatalf("project create --local-only = %+v", p)
 	}
 	text, _ := mustRun(t, "project", "create", "旅行の下調べ", "--local-only")
-	if !strings.Contains(text, "手元のプロジェクトを作りました: 旅行の下調べ") || !strings.Contains(text, tLocalOnlyDone.In(i18n.Ja)) {
+	if !strings.Contains(text, "ローカルのプロジェクトを作りました: 旅行の下調べ") || !strings.Contains(text, tLocalOnlyDone.In(i18n.Ja)) {
 		t.Errorf("text = %q", text)
 	}
 	if _, _, err := runCLISplit(t, "project", "create", "x", "--local-only", "--team", "家族"); err == nil {
@@ -107,7 +107,7 @@ func TestDeskCreateOfflineWithoutLogin(t *testing.T) {
 	}
 	// An Asana project's name places it there, still local-only (Issue #151 段 2).
 	text, _ = mustRun(t, "task", "create", "x", "--local-only", "--project", "新居")
-	if !strings.Contains(text, "Asana のプロジェクト「新居」") || !strings.Contains(text, "に手元のタスクとして置きました（Asana には送りません）") {
+	if !strings.Contains(text, "Asana のプロジェクト「新居」") || !strings.Contains(text, "にローカルのタスクとして置きました（Asana には送りません）") {
 		t.Errorf("placed in an Asana project: %q", text)
 	}
 	// Asana-only fields and an Asana parent not synced are refused.
@@ -142,7 +142,7 @@ func TestDeskCreateOfflineWithoutLogin(t *testing.T) {
 // tasks are still listed; a list of Asana's tasks still asks for a sync.
 func TestDeskListWithoutMe(t *testing.T) {
 	path := deskCLIEnv(t)
-	mustRun(t, "task", "create", "手元だけのタスク", "--local-only")
+	mustRun(t, "task", "create", "ローカルだけのタスク", "--local-only")
 	st, err := openStore(t, context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
@@ -157,7 +157,7 @@ func TestDeskListWithoutMe(t *testing.T) {
 		{"--json", "task", "list", "--where", "local"},
 	} {
 		out, _ := mustRun(t, args...)
-		if !strings.Contains(out, "手元だけのタスク") {
+		if !strings.Contains(out, "ローカルだけのタスク") {
 			t.Errorf("%v = %q", args, out)
 		}
 	}
@@ -315,7 +315,7 @@ func TestDeskExistingCommands(t *testing.T) {
 	local("project", "edit", "下書き", "--notes", "# 方針", "--name", "ブログ")
 
 	text, _ := mustRun(t, "task", "show", g)
-	for _, want := range []string{localMark + " ☐ 記事", "手元", "Asana には送りません", "公開"} {
+	for _, want := range []string{localMark + " ☐ 記事", "ローカル", "Asana には送りません", "公開"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("task show lacks %q:\n%s", want, text)
 		}
@@ -323,7 +323,7 @@ func TestDeskExistingCommands(t *testing.T) {
 	if strings.Contains(text, "コメントはまだ取得していません") {
 		t.Errorf("task show of a local task says the comments are not fetched:\n%s", text)
 	}
-	if text, _ := mustRun(t, "project", "show", "ブログ"); !strings.Contains(text, "手元だけのプロジェクト") || !strings.Contains(text, "方針") {
+	if text, _ := mustRun(t, "project", "show", "ブログ"); !strings.Contains(text, "ローカルだけのプロジェクト") || !strings.Contains(text, "方針") {
 		t.Errorf("project show of a local project:\n%s", text)
 	}
 
@@ -423,7 +423,7 @@ func TestDeskDryRun(t *testing.T) {
 		t.Errorf("planned %+v, want the desk's completion and t1's", r.Planned)
 	}
 	text, _ := mustRun(t, "task", "rm", g, "--dry-run")
-	if !strings.Contains(text, "手元のタスクを消す: 手順") {
+	if !strings.Contains(text, "ローカルのタスクを消す: 手順") {
 		t.Errorf("text:\n%s", text)
 	}
 	if ts := deskTasks(t, path); len(ts) != 1 || ts[0].Completed {
@@ -464,7 +464,7 @@ func TestDeskTaskSendOffline(t *testing.T) {
 		t.Fatalf("dry run = %+v", r)
 	}
 	text, _ := mustRun(t, "task", "send", g, "--project", "新居", "--dry-run")
-	for _, want := range []string{"Asana にタスク「家具を選ぶ」を作る", "Asana にタスク「寸法を測る」を作る", "コメントは手元に残す", "memo.txt"} {
+	for _, want := range []string{"Asana にタスク「家具を選ぶ」を作る", "Asana にタスク「寸法を測る」を作る", "コメントはローカルに残す", "memo.txt"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("dry run text lacks %q:\n%s", want, text)
 		}
@@ -639,7 +639,7 @@ func TestDeskCopyLocal(t *testing.T) {
 		t.Fatalf("copy-local = %+v", c)
 	}
 	text, _ := mustRun(t, "task", "copy-local", "t2")
-	if !strings.Contains(text, "手元に写しました") || !strings.Contains(text, "写せなかったもの:") {
+	if !strings.Contains(text, "ローカルに写しました") || !strings.Contains(text, "写せなかったもの:") {
 		t.Errorf("text = %q", text)
 	}
 	if ops := cliOps(t, path); len(ops) != 0 {

@@ -163,7 +163,7 @@ func TestAttack236FailingAsana(t *testing.T) {
 			args map[string]any
 		}{{"get_task", map[string]any{"gid": "888"}}, {"list_time_entries", map[string]any{"task": "888"}}} {
 			msg := toolError(call(t, cs, tool.name, tool.args, nil))
-			if !strings.Contains(msg, "手元のデータにありません") {
+			if !strings.Contains(msg, "見つかりません") {
 				t.Errorf("%d %s: %q", status, tool.name, msg)
 			}
 		}
