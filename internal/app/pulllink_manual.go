@@ -209,7 +209,6 @@ func (m *ManualLinks) now() time.Time {
 func (m *ManualLinks) task(ctx context.Context, task string) error {
 	if route(task) == gid.PlaceDesk {
 		if len(task) > 64 { // an agent's: never a desk gid
-
 			return ErrLinkTask
 		}
 		return deskLinkError(m.Store.DeskLinkTarget(ctx, task))

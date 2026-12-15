@@ -148,6 +148,9 @@ var deskTools = map[string]bool{
 	"send_to_github":    true, // never in LocalOnlyHookRules: it writes to GitHub whatever its arguments
 	"add_local_comment": true, "get_local_thread": true,
 	"send_comment_to_asana": true, // never in LocalOnlyHookRules: it posts to Asana (Issue #151 段 4)
+	// A desk task takes pull requests linked by hand (Issue #263); never in
+	// LocalOnlyHookRules: they may fetch from GitHub, and an agent's links are kept apart.
+	"link_pull_request": true, "unlink_pull_request": true,
 }
 
 // deskTextArgs are the arguments of the tools that work on Asana only that hold text (a
