@@ -18,7 +18,7 @@ var (
 	tGitHubOldComments = i18n.New("古いコメントを省きました (GitHub で見てください)", "older comments were left out (see GitHub)")
 	tPullReviewsMore   = i18n.New("ほか %d 件は省きました (GitHub で見てください)", "%d more were left out (see GitHub)")
 	tPullReviewsArgs   = i18n.New("task か pull_request のどちらか 1 つを指定してください", "give exactly one of task or pull_request")
-	tPullReviewsTask   = i18n.New("task はタスクの gid (数字) で指定してください", "task is a task's gid (digits)")
+	tPullReviewsTask   = i18n.New("task はタスクの gid (数字、手元のタスクは desk:…) で指定してください", "task is a task's gid (digits, or desk:… for a local-only task)")
 	tLinkCalls         = i18n.New("1 時間に結べる回数を超えました (link_pull_request と unlink_pull_request は合わせて 1 時間に 60 回までです)", "over the links of an hour (link_pull_request and unlink_pull_request make up to 60 an hour together)")
 )
 

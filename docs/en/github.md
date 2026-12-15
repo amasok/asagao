@@ -1,6 +1,6 @@
 # GitHub PRs
 
-asagao shows the review state of the GitHub pull requests (PRs) linked to Asana tasks. It shows in the marks and detail of the TUI's list, the CLI's `task show` and `pr show`, and MCP's `get_task` and `get_pull_request_reviews`.
+asagao shows the review state of the GitHub pull requests (PRs) linked to Asana tasks and [local-only tasks](local.md) (`desk:`). It shows in the marks and detail of the TUI's list, the CLI's `task show` and `pr show`, and MCP's `get_task` and `get_pull_request_reviews`.
 
 - **PRs are read only.** asagao does not reply to reviews or merge. The only things asagao writes to GitHub are the fields of [Projects](#projects) Items, and the drafts and Issues made from local-only tasks.
 - **Nothing changes for those who do not use it.** If you are not logged in to GitHub and do not have `[github] token = "gh"`, asagao does not ask GitHub anything, and the screens and the CLI and MCP output are the same as before GitHub was used.
@@ -87,6 +87,7 @@ If you write the task in the PR's title, body or branch name, it is linked on sy
 | CLI | `asagao pr link <task gid> <PR>` | `asagao pr unlink <task gid> <PR>` |
 | MCP | `link_pull_request` | `unlink_pull_request` |
 
+- `<task gid>` (MCP's `task`) is an Asana task's gid, or a local-only task's `desk:…`. A local-only task being sent to Asana, sent to Asana, or sent to GitHub cannot have one linked (for one sent to Asana, give the Asana task's gid). The TUI does not show "+ Link a PR" on a local-only task being sent.
 - `<PR>` is `https://github.com/<owner>/<name>/pull/<number>` or `<owner>/<name>#<number>`.
 - An unlinked pair is not shown even if the PR's body still refers to it. Linking it again shows it.
 - Up to 20 PRs can be linked by hand to one task.

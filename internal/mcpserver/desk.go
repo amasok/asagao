@@ -151,6 +151,9 @@ var deskTools = map[string]bool{
 	// A desk task takes pull requests linked by hand (Issue #263); never in
 	// LocalOnlyHookRules: they may fetch from GitHub, and an agent's links are kept apart.
 	"link_pull_request": true, "unlink_pull_request": true,
+	// and its pull requests' reviews are read (段 2); never in LocalOnlyHookRules: it
+	// fetches the details from GitHub.
+	"get_pull_request_reviews": true,
 }
 
 // deskTextArgs are the arguments of the tools that work on Asana only that hold text (a

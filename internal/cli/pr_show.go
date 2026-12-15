@@ -141,15 +141,16 @@ func orGhost(login string) string {
 	return login
 }
 
-// taskGIDRe is a task's gid as `pr show` takes it.
-var taskGIDRe = regexp.MustCompile(`^[0-9]{1,30}$`)
+// taskGIDRe is a task's gid as `pr show` takes it: an Asana task's, or a local-only
+// task's (desk:<16 hex digits>, Issue #263).
+var taskGIDRe = regexp.MustCompile(`^(?:[0-9]{1,30}|desk:[0-9a-f]{16})$`)
 
 func (a *app) prShowCmd() *cobra.Command {
 	var all, offline bool
 	cmd := &cobra.Command{
 		Use:   "show [<task-gid> | <PR>]",
 		Short: "Show a PR's reviews and comments",
-		Long: "Show a PR's review by each person and its unresolved comments. Given a task gid, all the PRs linked to it are shown.\n" +
+		Long: "Show a PR's review by each person and its unresolved comments. Given a task gid (desk:… for a local-only task), all the PRs linked to it are shown.\n" +
 			"Without an argument, the PRs of the task of .asana.json are shown. Give <PR> as a URL, <owner>/<name>#<number> or a gh: id.\n" +
 			"Only PRs asagao has fetched (linked ones, or ones of the watched repositories) can be shown.\n" +
 			"When GitHub can be reached, the PR is fetched again first (at most once a minute for the same PR).\n" +

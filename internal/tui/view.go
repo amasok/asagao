@@ -1058,8 +1058,10 @@ func (m *Model) renderDetail(w int) string {
 	}
 	if !local {
 		m.renderDetailDependencies(&b, d, w, active, item, row)
-		m.renderPulls(&b, w, active, item, row)
 	}
+	// A local-only task's pull requests too (Issue #263); one being sent cannot have one
+	// linked: no "＋ PR を結び付ける" (the only use of active there).
+	m.renderPulls(&b, w, active && d.SendingTo == "", item, row)
 	m.renderDetailComments(&b, d, w, active, local, anchored != nil, imageNo, item, row)
 	if anchored != nil {
 		b.WriteString(m.anchoredThreadSection(*anchored, w))

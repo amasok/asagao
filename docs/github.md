@@ -1,6 +1,6 @@
 # GitHub の PR
 
-Asana のタスクに結び付いた GitHub のプルリクエスト（PR）の、レビューの状態を asagao で見られます。TUI の一覧の印と詳細、CLI の `task show`・`pr show`、MCP の `get_task`・`get_pull_request_reviews` に出ます。
+Asana のタスクと[手元のタスク](local.md)（`desk:`）に結び付いた GitHub のプルリクエスト（PR）の、レビューの状態を asagao で見られます。TUI の一覧の印と詳細、CLI の `task show`・`pr show`、MCP の `get_task`・`get_pull_request_reviews` に出ます。
 
 - **PR は読み取りだけです。** レビューの返事やマージはしません。asagao が GitHub に書くのは、[Projects](#projects) の Item のフィールドと、手元のタスクから作る下書き・Issue だけです。
 - **使わない人には何も変わりません。** GitHub にログインしておらず、`[github] token = "gh"` でもなければ、GitHub には問い合わせず、画面・CLI・MCP の出力も GitHub を使う前と同じです。
@@ -85,6 +85,7 @@ PR のタイトル・本文・ブランチ名にタスクを書けば、同期�
 | CLI | `asagao pr link <タスクの gid> <PR>` | `asagao pr unlink <タスクの gid> <PR>` |
 | MCP | `link_pull_request` | `unlink_pull_request` |
 
+- `<タスクの gid>`（MCP の `task`）は、Asana のタスクの gid か、手元のタスクの `desk:…` です。Asana に上げている途中・上げ終えた・GitHub に送った手元のタスクには結べません（上げ終えたものは、上げた先の gid を指定します）。TUI では、上げている途中の手元のタスクに「＋ PR を結び付ける」を出しません。
 - `<PR>` は `https://github.com/<owner>/<name>/pull/<番号>` か `<owner>/<name>#<番号>` です。
 - 外した組は、PR の本文に参照が残っていても出しません。もう一度結べば出ます。
 - 1 つのタスクに手で結べる PR は 20 個までです。

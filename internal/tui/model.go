@@ -572,8 +572,11 @@ func (m *Model) loadDetail(gid string) tea.Cmd {
 		}
 		offered := err == nil && (d.Place.IsDesk() || st.Query().StartDateOffered(m.ctx, gid, m.deps.Now()))
 		msg := detailLoadedMsg{seq: seq, gid: gid, d: d, me: me, startOffered: offered, err: err}
+		if err == nil {
+			// a local-only task's too (Issue #263); none on an error: the rest is shown
+			msg.pulls, _ = st.Query().PullsOfTask(m.ctx, d.GID)
+		}
 		if err == nil && !d.Place.IsDesk() {
-			msg.pulls, _ = st.Query().PullsOfTask(m.ctx, d.GID) // none on an error: the rest is shown
 			a, _ := st.Query().Anchored(m.ctx, d.GID, detailThreadShown)
 			msg.anchored = oneLineAnchored(a)
 		}

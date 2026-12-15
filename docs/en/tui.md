@@ -617,7 +617,7 @@ Attachments are opened with `enter` (images in the viewer, others in the OS's ap
 
 #### Pull requests
 
-When you use [GitHub PRs](github.md), the part for linked PRs is shown between "Waiting on" and "Comments" (not shown when GitHub is not in use).
+When you use [GitHub PRs](github.md), the part for linked PRs is shown between "Waiting on" and "Comments" (not shown when GitHub is not in use). [Local-only tasks](local.md) have it too (before "Comments", as they have no "Waiting on"). A local-only task being sent to Asana has no "+ Link a PR".
 
 ```
  Pull requests (2)                                GitHub · 3 minutes ago

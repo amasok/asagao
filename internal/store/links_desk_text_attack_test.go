@@ -96,17 +96,23 @@ func TestAttackResolveDeskThroughStore(t *testing.T) {
 			t.Errorf("%s has %d rows", g, n)
 		}
 	}
-	// pr show: the linked tasks and their names. The desk task's (GitHubLinkedTasks and
-	// TaskSummaries reading desk_tasks) come with 段 2 (tasks.md 2.3).
+	// pr show: the linked tasks and their names, the desk task's too (8 章 9); none of
+	// those sent, deleted or never on the desk.
 	tasks, err := s.GitHubLinkedTasks(ctx, "gh:PR_a")
 	must(t, err)
-	if !slices.Contains(tasks, "777") {
-		t.Errorf("linked tasks %v lack 777", tasks)
+	if !slices.Equal(tasks, []string{"777", onDesk}) {
+		t.Errorf("linked tasks %v", tasks)
 	}
-	sums, err := s.TaskSummaries(ctx, tasks)
+	sums, err := s.TaskSummaries(ctx, append(tasks, toAsana, toGitHub, deleted, other))
 	must(t, err)
 	if sums["777"].Name != "送った先" {
 		t.Errorf("summary of 777: %+v", sums["777"])
+	}
+	if v := sums[onDesk]; v.Name != "PR を結ぶ" || !v.Place.IsDesk() {
+		t.Errorf("summary of the desk task: %+v", v)
+	}
+	if len(sums) != 2 {
+		t.Errorf("summaries of tasks not on the desk: %+v", sums)
 	}
 }
 

@@ -354,6 +354,12 @@ func (s *Server) getDeskTask(ctx context.Context, in GetTaskInput) (*mcp.CallToo
 		d := r.Task
 		out.Task = &TaskOutput{TaskDetail: d}
 		out.DescriptionMarkdown = d.Notes // kept as Markdown
+		// Its linked pull requests (Issue #263), as an Asana task's; no PR field to differ from.
+		if v, err := s.query().PullsOfTask(ctx, d.GID); err == nil {
+			for _, p := range v.Pulls {
+				out.PullRequests = append(out.PullRequests, p.PullSummary)
+			}
+		}
 		out.Comments = []CommentOutput{}
 		for _, st := range d.Stories {
 			c := CommentOutput{GID: st.GID, CreatedAt: st.CreatedAt, Markdown: st.Text, Mine: true}

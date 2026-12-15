@@ -60,7 +60,8 @@ type pullScreen struct {
 func pullBadges(ctx context.Context, l i18n.Lang, st *app.UseCases, rows []row, now time.Time) map[string]pullreq.Badge {
 	var gids []string
 	for _, r := range rows {
-		if r.task != nil { // a local task has no link: nothing is found for it
+		// local-only (desk:) tasks too (Issue #263); a local: one has no link: nothing is found for it
+		if r.task != nil {
 			gids = append(gids, r.task.GID)
 		}
 	}
