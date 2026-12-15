@@ -7,6 +7,7 @@ claude mcp add asana -- asagao mcp               # 読み書き
 claude mcp add asana -- asagao mcp --read-only   # 読み取りだけ
 claude mcp add -s user asana -- asagao mcp --require-confirm   # カスタムフィールドとコメントに確認札を必須にする
 claude mcp add -s user asana -- asagao mcp --allow-write 'update_task:append_custom_fields=PR'   # 許した書き込みだけ
+claude mcp add -s user asana -- asagao mcp --tool-prefix asagao_   # 道具名を asagao_add_comment などにする（許可の決まりを書き直す。下の節）
 ```
 
 Docker Sandboxes の中の Claude Code から使うときは、[下の手順](#docker-sandboxessbxの中の-claude-code-から使う)で登録します。
@@ -26,7 +27,7 @@ flowchart LR
 - TUI でできる操作は、MCP でもすべてできます（表示の切り替えなど画面の操作と、Asana のタスクを手元に「移す」を除く）。
 - エージェントの作業メモは、Asana に送らない[手元だけのタスク](local.md)（gid が `desk:…`）に置けます（[下の説明](#手元のタスク)）。
 
-目次: [ツール](#ツール) / [手元のタスク](#手元のタスク) / [書き込みを絞る](#書き込みを絞るallow-write) / [instructions](#instructions) / [許可の設定（Claude Code）](#許可の設定claude-code) / [プロンプト](#プロンプト) / [添付できるフォルダ](#添付できるフォルダ) / [Docker Sandboxes](#docker-sandboxessbxの中の-claude-code-から使う)
+目次: [ツール](#ツール) / [手元のタスク](#手元のタスク) / [書き込みを絞る](#書き込みを絞るallow-write) / [道具名に接頭辞を付ける](#道具名に接頭辞を付けるtool-prefix) / [instructions](#instructions) / [許可の設定（Claude Code）](#許可の設定claude-code) / [プロンプト](#プロンプト) / [添付できるフォルダ](#添付できるフォルダ) / [Docker Sandboxes](#docker-sandboxessbxの中の-claude-code-から使う)
 
 ## ツール
 
@@ -475,6 +476,25 @@ Asana・GitHub に書く呼び出しを断ったときは、[書き込みの記�
 - **送ることは、全部許可と同じです。** `sync` と、書いた直後の送りは、未送信の変更をすべて送ります。利用者が TUI・CLI で積んだ変更も送られます（中身はエージェントには選べません。競合を上書きする `resolve_outbox` は、許さなければ出ません）。手元だけの道具（`add_local_comment` など）だけを許しても、`sync` は未送信の変更を送ります。利用者の変更を送らせたくないときは `--read-only` を使ってください。
 - CLI（`asagao` のコマンド）には同じ仕組みがありません。絞りたいエージェントには MCP だけを渡します（[AI エージェントから使う](agents.md#コンテナのエージェントに渡すとき)）。
 
+## 道具名に接頭辞を付ける（`--tool-prefix`）
+
+```sh
+claude mcp add -s user asana -- asagao mcp --tool-prefix asagao_
+```
+
+道具と prompt の名前を、クライアントに見せるときだけ接頭辞付きにします（`add_comment` → `asagao_add_comment`、`standup` → `asagao_standup`）。Docker Sandboxes（sbx）の MCP gateway のように、いくつものサーバーの道具を 1 つの名前の並びにまとめるところで、ほかのサーバーの道具（`list_tasks` など）と名前がぶつかるときに使います。付けなければ今までと同じです。
+
+**先に Claude Code の許可の決まりを書き直してください。** `permissions` の allow・deny・ask は道具名で書くので、接頭辞を付けると前の名前の決まりは当たらなくなります。allow が外れても聞かれるだけですが、**deny は効かなくなります**（asagao は Claude Code の設定を読みません）。書き直すときは deny を先にします。道具名の決まりの代わりに、中の名前で効き続けるサーバー側の `--allow-write`・`--read-only` で絞るのもおすすめです。起動のときにも、標準エラーに 1 行でこのことを出します。
+
+- 形は `a-z`・`0-9`・`_` だけで 16 文字まで。最後の `_` は求めません（`asagao` なら `asagaoadd_comment`）。
+- 付けると別の道具の名前になる値は、起動のときに断ります（`un` は `un` + `link_pull_request` が `unlink_pull_request` になるので断ります）。誤った値では、store を開く前に止まります。
+- 次は接頭辞の無い名前（中の名前）のままです:
+  - `--allow-write` の値（`--allow-write add_comment`）。接頭辞付きで書くと、断って、付けない名前を書くよう 1 文足します。
+  - 書き込みの記録の `tool`（[書き込みの記録](#書き込みの記録)）。
+  - 承認待ちの `list_approvals`・`get_approval` の項目の `tool` と中身。
+- instructions・道具と prompt の説明・エラーや `note` の文の中の道具名は、接頭辞付きの名前になります（エージェントが呼ぶ名前）。`asagao sync` のようなコマンド、パス、引用符の中の値は替えません。
+- 手元だけの書き込みを確認なしにするフック（[許可の設定](#許可の設定claude-code)）にも、同じ値を `asagao hook allow-local-only --tool-prefix asagao_` で渡します。sbx では、Claude Code に見えるサーバー名が gateway の名前になるので、`matcher` と `--server` もその名前に合わせます。
+
 ## instructions
 
 MCP サーバーが initialize で返す instructions の全文です（エージェントはこれを読んで使い方を決めます）。
@@ -608,6 +628,7 @@ Claude Code の許可はツール名ごとなので、「手元への書き込�
 
 - 入力のどこかに `desk:` があるか、のような調べ方はしません。Asana のタスクの説明（`notes`）に `desk:` と書いてあっても許可しません。
 - ツール名は `mcp__<登録名>__<ツール>` の形で、`<登録名>` は `claude mcp add` で付けた名前です。`asana` 以外の名前で登録したときは、`matcher` と `--server` をその名前にします（`--server` の既定は `asana`）。違う登録名のツールは許可しません。
+- `asagao mcp` を `--tool-prefix` 付きで動かすサーバーには、フックにも同じ値を `--tool-prefix` で渡します（`asagao hook allow-local-only --server asana --tool-prefix asagao_`）。ツール名は `mcp__<登録名>__<接頭辞><ツール>` になり、接頭辞の後ろで上の表を引きます。接頭辞の無い名前は許可しません。フックに渡し忘れたときは何も許可せず、ふつうの確認になります（守りは減りません）。誤った値のときは何も出力せず、標準エラーに 1 行出して終了コード 1 で終わります（Claude Code はふつうの確認にします）。[道具名に接頭辞を付ける](#道具名に接頭辞を付けるtool-prefix)。
 - **`send_to_asana` は許可リストに入れません。** ほかの人に見えるようになる操作なので、毎回利用者が確かめます。settings.json の `permissions.allow` にも入れないでください。
 - **`send_comment_to_asana` も同じです。** Asana のコメントは通知が飛び、取り消せません。毎回の確認が守りの境目です。
 - **`send_to_github` も同じです。** settings.json の `permissions.allow` に入れないでください。確認札は `dry_run` を飛ばすことを防ぐだけで、送るかどうかを確かめるのは、この毎回の確認です。

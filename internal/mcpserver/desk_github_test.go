@@ -254,7 +254,7 @@ func TestSendToGitHubToolsAndHook(t *testing.T) {
 		{"gid": g, "project": "desk:x", "local_only": true, "dry_run": true},
 		{"gid": g, "project": "amasok/1", "confirm": strings.Repeat("a", confirmLen)},
 	} {
-		if AllowLocalOnlyCall("asana", "mcp__asana__send_to_github", input) {
+		if AllowLocalOnlyCall("asana", ToolPrefix{}, "mcp__asana__send_to_github", input) {
 			t.Errorf("the hook allows %v", input)
 		}
 	}

@@ -278,8 +278,8 @@ $ asagao task list --where github --project amasok/1
 | コマンド | 内容 |
 |----------|------|
 | `git scan [<コミット>\|<範囲>...]` / `git install-hook` | コミットメッセージのタスク ID でコメント・完了（[git 連携](#git-連携)） |
-| `mcp [--read-only \| --allow-write <書き込み>...]` | MCP サーバーとして起動（stdio。[MCP サーバー](mcp.md)）。`--allow-write` は何回でも書けて、書いた書き込みだけを許す（[書き込みを絞る](mcp.md#書き込みを絞るallow-write)） |
-| `hook allow-local-only [--server <登録名>]` | Claude Code の PreToolUse フックから呼ぶ。手元だけ（`desk:`）に効く MCP の呼び出しだけを確認なしで許可する（[許可の設定](mcp.md#許可の設定claude-code)） |
+| `mcp [--read-only \| --allow-write <書き込み>...] [--tool-prefix <接頭辞>]` | MCP サーバーとして起動（stdio。[MCP サーバー](mcp.md)）。`--allow-write` は何回でも書けて、書いた書き込みだけを許す（[書き込みを絞る](mcp.md#書き込みを絞るallow-write)）。`--tool-prefix` は、クライアントに見せる道具と prompt の名前に接頭辞を付ける（`a-z`・`0-9`・`_` で 16 文字まで。[道具名に接頭辞を付ける](mcp.md#道具名に接頭辞を付けるtool-prefix)） |
+| `hook allow-local-only [--server <登録名>] [--tool-prefix <接頭辞>]` | Claude Code の PreToolUse フックから呼ぶ。手元だけ（`desk:`）に効く MCP の呼び出しだけを確認なしで許可する（[許可の設定](mcp.md#許可の設定claude-code)）。`--tool-prefix` には `asagao mcp` の `--tool-prefix` と同じ値を渡す |
 | `views list [--project] [--json]` / `views save <名前> --project <p> [--mode] [--status] [--tag]... [--tag-match] [--field]... [--assignee]... [--group-by] [--force]` / `views rm <名前> --project <p>` | プロジェクトの名前付きビュー（TUI のタブ、`views.toml`）の一覧 / 保存 / 削除（[名前付きビュー](features.md#プロジェクトの名前付きビュー)）。`views list` はキャッシュに無いプロジェクトのビューも出し、「(キャッシュに無い)」と書く（`--json` は `missing: true`）。`views rm` の `--project` は、キャッシュに無い gid でも受ける |
 | `local comment <Asana のタスクの gid> <本文>` | Asana のタスクの手元の会話に書く（Asana に送らず、だれにも通知しない。[Asana のタスクに付ける](local.md#asana-のタスクに付ける)） |
 | `local thread <Asana のタスクの gid> [--all]` | 手元の会話を読む（既定は新しい 50 件。`--json` は MCP の `get_local_thread` と同じ形）。Asana に送った発言は見出しの行に `→ Asana に送りました 15:06 (AI claude)` |

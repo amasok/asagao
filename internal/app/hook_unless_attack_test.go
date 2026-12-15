@@ -39,14 +39,14 @@ func TestAlwaysUnlessAttack(t *testing.T) {
 		{"no Unless", "plain", map[string]any{"overwrite": true}, true},
 		{"empty input", "save", map[string]any{}, true},
 	} {
-		if got := AllowLocalOnlyCall(rules, "", "mcp__asana__"+tc.tool, tc.in); got != tc.want {
+		if got := AllowLocalOnlyCall(rules, "", "", "mcp__asana__"+tc.tool, tc.in); got != tc.want {
 			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
 		}
 	}
-	if AllowLocalOnlyCall(rules, "", "mcp__asana__save", nil) {
+	if AllowLocalOnlyCall(rules, "", "", "mcp__asana__save", nil) {
 		t.Error("nil input allowed")
 	}
-	if AllowLocalOnlyCall(rules, "", "mcp__other__save", map[string]any{}) {
+	if AllowLocalOnlyCall(rules, "", "", "mcp__other__save", map[string]any{}) {
 		t.Error("another server's tool allowed")
 	}
 }

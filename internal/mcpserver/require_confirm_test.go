@@ -184,7 +184,7 @@ func TestHookAllowedDryRunsWriteNothing(t *testing.T) {
 			{"update_task", map[string]any{"gid": "gh:PVTI_x", "dry_run": true, "custom_fields": map[string]any{"Status": "Done"}}},
 		}
 		for _, c := range calls {
-			if !AllowLocalOnlyCall("", "mcp__asana__"+c.tool, c.args) {
+			if !AllowLocalOnlyCall("", ToolPrefix{}, "mcp__asana__"+c.tool, c.args) {
 				t.Fatalf("the hook does not allow %s %v", c.tool, c.args)
 			}
 			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: c.tool, Arguments: c.args})

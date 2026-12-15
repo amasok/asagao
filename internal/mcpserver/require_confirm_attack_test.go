@@ -410,7 +410,7 @@ func hookAllowsRaw(t *testing.T, tool, raw string) bool {
 	if app.DuplicateKeys(b) || json.Unmarshal(b, &in) != nil {
 		return false
 	}
-	return AllowLocalOnlyCall("", in.ToolName, in.ToolInput)
+	return AllowLocalOnlyCall("", ToolPrefix{}, in.ToolName, in.ToolInput)
 }
 
 // The hook still says no to the spellings the server would read as a token, or as no dry
@@ -448,14 +448,14 @@ func TestAttackHookRefusesWhatTheServerReadsAsAToken(t *testing.T) {
 	}
 	// the name of the tool, and of the server, are exact
 	for _, name := range []string{"mcp__asana__add_comment ", "mcp__asana__Add_Comment", "mcp__asana__add_comment\n", "mcp__asana_add_comment", "mcp__asana__", "add_comment", "mcp__asana__mcp__asana__add_comment"} {
-		if AllowLocalOnlyCall("", name, map[string]any{"gid": "1", "text": "x", "dry_run": true}) {
+		if AllowLocalOnlyCall("", ToolPrefix{}, name, map[string]any{"gid": "1", "text": "x", "dry_run": true}) {
 			t.Errorf("allowed: %q", name)
 		}
 	}
-	if AllowLocalOnlyCall("", "mcp__asana__add_comment", nil) {
+	if AllowLocalOnlyCall("", ToolPrefix{}, "mcp__asana__add_comment", nil) {
 		t.Error("allowed: no input")
 	}
-	if AllowLocalOnlyCall("other", "mcp__asana__add_comment", map[string]any{"dry_run": true}) {
+	if AllowLocalOnlyCall("other", ToolPrefix{}, "mcp__asana__add_comment", map[string]any{"dry_run": true}) {
 		t.Error("allowed: another server's name")
 	}
 }

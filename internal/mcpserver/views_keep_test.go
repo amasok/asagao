@@ -30,7 +30,7 @@ func TestHookViewRules(t *testing.T) {
 		{"delete_view", "delete_view", map[string]any{"project": "1", "name": "v"}, false},
 		{"delete_view, desk-like", "delete_view", map[string]any{"project": "desk:1", "name": "v"}, false},
 	} {
-		if got := AllowLocalOnlyCall("", "mcp__asana__"+tc.tool, tc.in); got != tc.want {
+		if got := AllowLocalOnlyCall("", ToolPrefix{}, "mcp__asana__"+tc.tool, tc.in); got != tc.want {
 			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
 		}
 	}

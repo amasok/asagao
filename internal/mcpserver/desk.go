@@ -131,9 +131,11 @@ func LocalOnlyHookTools() []string { return slices.Sorted(maps.Keys(LocalOnlyHoo
 
 // AllowLocalOnlyCall reports whether the call of toolName ("mcp__<server>__<tool>") with
 // input works on the desk only, so that the hook may allow it (app.AllowLocalOnlyCall
-// with LocalOnlyHookRules).
-func AllowLocalOnlyCall(server, toolName string, input map[string]any) bool {
-	return app.AllowLocalOnlyCall(LocalOnlyHookRules, server, toolName, input)
+// with LocalOnlyHookRules). prefix is the server's --tool-prefix (Issue #258): toolName is
+// then "mcp__<server>__<prefix><tool>", and a name without it is not allowed. It is a
+// ToolPrefix, so that only a value ParseToolPrefix took gets here.
+func AllowLocalOnlyCall(server string, prefix ToolPrefix, toolName string, input map[string]any) bool {
+	return app.AllowLocalOnlyCall(LocalOnlyHookRules, server, prefix.String(), toolName, input)
 }
 
 // deskTools are the tools that take local-only data themselves (design.md 3 章, ツールごとの

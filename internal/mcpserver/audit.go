@@ -128,7 +128,8 @@ func (s *Server) refused(ctx context.Context, tool, kind string, req *mcp.CallTo
 		local = maps.Clone(args)
 		delete(local, "dry_run")
 	}
-	if app.AllowLocalOnlyCall(LocalOnlyHookRules, "", "mcp__"+app.DefaultHookServer+"__"+tool, local) {
+	// by the internal name: tool is never the public one (no prefix, Issue #258)
+	if app.AllowLocalOnlyCall(LocalOnlyHookRules, "", "", "mcp__"+app.DefaultHookServer+"__"+tool, local) {
 		return // on the local-only data alone: nothing to Asana or GitHub
 	}
 	r := audit.Record{Event: audit.EventRefused, Place: "asana", Reason: audit.ReasonOf(app.RefusalCode(err), err)}

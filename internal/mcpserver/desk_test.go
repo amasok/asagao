@@ -720,7 +720,7 @@ func TestHookAllowsOnlyListedTools(t *testing.T) {
 			continue
 		}
 		in := map[string]any{"gid": desk, "project": desk, "parent": desk, "section": desk, "task_gid": desk, "local_only": true}
-		if AllowLocalOnlyCall("asana", "mcp__asana__"+tool.Name, in) {
+		if AllowLocalOnlyCall("asana", ToolPrefix{}, "mcp__asana__"+tool.Name, in) {
 			t.Errorf("the hook allows %s, which it does not list", tool.Name)
 		}
 	}

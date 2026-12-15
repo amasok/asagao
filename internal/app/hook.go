@@ -74,12 +74,15 @@ func (r LocalOnlyRule) allows(in map[string]any) bool {
 // AllowLocalOnlyCall reports whether the call of toolName (as Claude Code names it,
 // "mcp__<server>__<tool>") with input works on the desk only by the tool's rule in rules,
 // so that the hook may allow it without asking. server is the name the MCP server is
-// registered under ("" is DefaultHookServer).
-func AllowLocalOnlyCall(rules map[string]LocalOnlyRule, server, toolName string, input map[string]any) bool {
+// registered under ("" is DefaultHookServer). prefix is the server's --tool-prefix (Issue
+// #258, design.md 4.2; checked by the caller): the rules are looked up by what follows
+// "mcp__<server>__<prefix>", and a name without the prefix is never allowed (that server
+// cannot be called by it). "" is no prefix.
+func AllowLocalOnlyCall(rules map[string]LocalOnlyRule, server, prefix, toolName string, input map[string]any) bool {
 	if server == "" {
 		server = DefaultHookServer
 	}
-	tool, ok := strings.CutPrefix(toolName, "mcp__"+server+"__")
+	tool, ok := strings.CutPrefix(toolName, "mcp__"+server+"__"+prefix)
 	if !ok || input == nil {
 		return false
 	}

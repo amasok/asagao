@@ -91,7 +91,7 @@ func TestHookRulesMatchTheOldTable(t *testing.T) {
 				if server == "" {
 					name = "mcp__asana__" + tool
 				}
-				if got, want := AllowLocalOnlyCall(server, name, in), oldAllow(server, name, in); got != want {
+				if got, want := AllowLocalOnlyCall(server, ToolPrefix{}, name, in), oldAllow(server, name, in); got != want {
 					t.Fatalf("%s server %q input %v: allow = %v, the old table said %v", tool, server, in, got, want)
 				}
 			}
@@ -159,7 +159,7 @@ func TestHookRulesOddCalls(t *testing.T) {
 		{"update_task a GitHub item", "", "mcp__asana__update_task", map[string]any{"gid": "gh:PVTI_1", "custom_fields": map[string]any{"Status": "Done"}}, false},
 		{"update_task a GitHub item named desk-like", "", "mcp__asana__update_task", map[string]any{"gid": "gh:desk:1"}, false},
 	} {
-		if got := AllowLocalOnlyCall(tc.server, tc.tool, tc.in); got != tc.want {
+		if got := AllowLocalOnlyCall(tc.server, ToolPrefix{}, tc.tool, tc.in); got != tc.want {
 			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
 		}
 	}
