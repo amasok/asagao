@@ -48,7 +48,7 @@ func (a *app) runTUI(ctx context.Context) error {
 		InlineImages: a.inlineImages(), RunEditor: a.runEditor,
 		Theme: a.cfg.UI.Theme, Accent: a.cfg.UI.Accent, KeyBindings: keys,
 		CacheDir: filepath.Join(xdg.CacheDir(), "attachments"), BackupDir: backupDir(), AuthScopes: a.cfg.Auth.Scopes,
-		Searches: a.wiring.Searches, DeskPoll: tui.DeskPollInterval, Lang: a.lang, Audit: a.wiring.Audit}
+		Searches: a.wiring.Searches, Views: a.wiring.Views, DeskPoll: tui.DeskPollInterval, Lang: a.lang, Audit: a.wiring.Audit}
 	a.wiring.Audit.SetEntry(desk.ByTUI) // the process is the TUI (its push's lines, Issue #190)
 	// The connection outlives the call that makes it: it lives with the TUI's context.
 	deps.Remote = a.remote(ctx, st)

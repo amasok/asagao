@@ -8,6 +8,7 @@ TUI・CLI・MCP のどこからでも使える機能です。カスタムタイ�
 | [タイムトラッキング](#タイムトラッキング) | 有料（Advanced から） | `space h` | `time` | `*_time_entry` |
 | [テンプレート](#テンプレート) | プランによる | `space G` / `space B` / `space S` | `template` / `project duplicate` | `*_template*` / `duplicate_project` |
 | [保存した検索](#保存した検索) | どれでも | `space /` | `searches` | `list_saved_searches` / `run_saved_search` |
+| [プロジェクトの名前付きビュー](#プロジェクトの名前付きビュー) | どれでも | タブの行（`1`〜`9`・`` ` ``） | `views` / `task list --view` | `list_views` / `save_view` / `delete_view` / `list_tasks` の `view` |
 
 ## カスタムタイプ
 
@@ -67,4 +68,42 @@ asagao searches rm 今週
 
 - 期日の相対指定（`+7d` など）はそのまま保存し、実行した日から数えます。プロジェクト名や担当者は実行するときに探します。
 - `--query` のない検索は `task list` と同じく自分の未完了のタスク（`--project` なら全員の）を、ある検索は `search` と同じく全員の・完了済みも含むタスクを探します。`--assignee`・`--open`・`--completed`・`--all` で変えられます。
-- searches.toml は手で書き換えてもかまいません（`[[search]]` の表を並べ、キーは `name`・`query`・`assignee`・`project`・`section`・`tag`・`field`・`due_before`・`due_after`・`completion`・`overdue`・`modified_within_days`・`limit`）。読めない内容や知らないキーがあるとエラーになり、ファイルは書き換えません。保存すると書き直すので、コメントは残りません。
+- searches.toml は手で書き換えてもかまいません（`[[search]]` の表を並べ、キーは `name`・`query`・`assignee`・`assignees`・`project`・`section`・`tag`・`tags`・`tag_match`・`field`・`fields`・`due_before`・`due_after`・`completion`・`overdue`・`modified_within_days`・`limit`）。読めない内容や知らないキーがあるとエラーになり、ファイルは書き換えません。保存すると書き直すので、コメントは残りません。
+- `--tag`・`--field`・`--assignee` を繰り返して保存すると（[CLI](cli.md) の絞り込みと同じ読み方）、値が 1 つなら今までの単数のキー（`tag = "急ぎ"`）、2 つ以上なら並びのキー（`tags = ["急ぎ", "確認待ち"]`）に書きます。`tag_match = "all"` は、タグが 2 つ以上で `--tag-match all` のときだけ書きます。単数と並びの両方があれば、単数を先頭にしてまとめます。
+- 並びのキー（`tags`・`fields`・`assignees`・`tag_match`）を使った検索があると、それより前の asagao では保存した検索の一覧がエラーになります（黙って広く出すことはありません）。値が 1 つの検索は今までと同じファイルなので、前の asagao でも読めます。
+
+## プロジェクトの名前付きビュー
+
+Asana のプロジェクトごとに、表示形式・状態・タグ・カスタムフィールド・担当者・グループ分けの組に名前を付けて保存します。TUI ではプロジェクトの見出しの下にタブとして並び、CLI・MCP からも保存・一覧・削除と、その条件での一覧ができます。保存先は `~/.config/asagao/views.toml` です。
+
+```sh
+asagao views save 担当者別 --project 新居 --group-by assignee,優先度
+asagao views save 期限切れボード --project 新居 --mode board --status overdue
+asagao views save 急ぎ --project 新居 --mode calendar --tag 急ぎ --field 優先度=高 --assignee me
+asagao views list --project 新居                   # 一覧（--json も可）
+asagao task list --project 新居 --view 担当者別      # そのビューの条件で一覧
+asagao views rm 急ぎ --project 新居
+```
+
+```toml
+[[view]]
+project = "1209876543210"
+name = "担当者別"
+group_by = "assignee,field:1203"
+
+[[view]]
+project = "1209876543210"
+name = "急ぎ"
+mode = "calendar"
+tags = ["1201", "1202"]
+tag_match = "all"
+fields = ["1203=高"]
+assignees = ["me"]
+```
+
+- キーは `project`（Asana のプロジェクトの gid）・`name`・`mode`（`list`・`board`・`timeline`・`calendar`）・`status`（`open`・`due_week`・`overdue`・`completed`・`all`）・`tags`・`tag_match`（`any`・`all`）・`fields`（`"<項目の gid>=<値>"` か `"<項目の gid>"`）・`assignees`（`"me"` か人の gid）・`group_by`（`assignee`・`field:<gid>` を `,` で 2 つまで。空はセクション）。既定の値（`list`・`open`・`any`・空）は書きません。
+- 保存するときは、タグ・項目・人の名前をキャッシュで確かめて gid で書きます（名前が変わっても外れません）。手で書くときは名前も使えます。
+- 名前は 40 文字まで、1 つのプロジェクトに 20 個まで（ファイル全体で 500 個、1 つのビューは 16KB、ファイルは 1MiB まで）。同じプロジェクトに同じ名前は置けず、上書きは `--force`（MCP は `overwrite: true`）です。
+- 保存した検索（`searches.toml`）とは別のファイルで、役目も違います。保存した検索はプロジェクトをまたぐ絞り込み、ビューは 1 つのプロジェクトの見せ方です。
+- 読めない内容や知らないキーがあるとエラーになり、ファイルは書き換えません。保存のたびにファイルを書き直すので、手で書いたコメントは消えます。
+- `task list --view`（MCP は `list_tasks` の `view`）は、ビューの `group_by` が空なら平らな一覧です（TUI のセクションの見出しは出ません）。表示形式の `mode` は TUI だけで使います。

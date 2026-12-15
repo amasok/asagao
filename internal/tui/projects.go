@@ -88,10 +88,9 @@ func (m *Model) handleStatusKey(key string) (tea.Model, tea.Cmd) {
 		m.statusView.offset = max(0, m.statusView.offset-1)
 	case "g", "home":
 		m.statusView.offset = 0
-	case "ctrl+d", "pgdown":
-		m.statusView.offset += 10
-	case "ctrl+u", "pgup":
-		m.statusView.offset = max(0, m.statusView.offset-10)
+	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "pgdown", "pgup":
+		d, _ := pageDelta(key, 10, m.overlayHeight())
+		m.statusView.offset = max(0, m.statusView.offset+d)
 	case "W", "a":
 		m.closeOverlay(overlayStatuses)
 		return m, m.writeStatus()
@@ -117,7 +116,7 @@ func (m *Model) renderStatuses(w, h int) string {
 		lines = append(lines, meta)
 		lines = append(lines, strings.Split(m.markdown(textMarkdown(u.HTMLText, u.Text), max(10, w-6)), "\n")...)
 	}
-	m.statusView.offset = clamp(m.statusView.offset, 0, max(0, len(lines)-(h-3)))
+	m.statusView.offset = clamp(m.statusView.offset, 0, max(0, len(lines)-overlayRows(h)))
 	return m.pane(tStatusesTitle.F(l, m.currentScope().name), lines[m.statusView.offset:], w, h, true)
 }
 

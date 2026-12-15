@@ -231,7 +231,7 @@ PR のための権限のほかに、次が要ります。
 ### 読み方
 
 - TUI: サイドバーの最後の「◇ GitHub」の節（[TUI の「GitHub の Project」](tui.md#github-の-project)）。リストとボード、Item の詳細、`/` の検索。書き換えられるのは Item のフィールドだけです（[書き込み](#書き込みフィールドを変える)の「使えるところ」）。
-- CLI: `asagao task list --where github`・`--project amasok/1`・`--group-by Status`・`asagao task show gh:PVTI_…`・`asagao project list`・`asagao project show amasok/1`（[CLI の「GitHub の Project」](cli.md#github-の-project)）。
+- CLI: `asagao task list --where github`・`--project amasok/1`・`--group-by Status`（1 段だけ。Asana のプロジェクトのような 2 段の指定はエラー）・`asagao task show gh:PVTI_…`・`asagao project list`・`asagao project show amasok/1`（[CLI の「GitHub の Project」](cli.md#github-の-project)）。
 - MCP: `list_tasks`・`search_tasks` の `where: "github"`（`"all"` は Asana・手元・GitHub の全部）・`get_task`・`list_projects`・`get_project`（[MCP の「GitHub の Project」](mcp.md#github-の-project)）。
 - Item は Asana のタスクと同じ行の形で、`github` のキーに種類・repo・番号・状態・作った人・担当・ラベル・フィールドの値を持ちます。Project の日付のフィールドのうち、名前が `期日`・`締め切り`・`Due`・`Due date`・`Deadline` の最初のものを期日にします（期日の絞り込み・並べ替えが効きます）。
 - 外の人: 自分でも、Project の owner（か見るリポジトリ）の OWNER・MEMBER・COLLABORATOR でもない人の Issue・PR・コメントは `external: true`（画面では「外」「[外の人]」）です。他人のリポジトリの OWNER も外の人です。

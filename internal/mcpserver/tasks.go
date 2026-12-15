@@ -42,6 +42,11 @@ func filterLimit(limit, def int) int {
 }
 
 func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.CallToolResult, TasksOutput, error) {
+	if in.View != "" { // a saved view's conditions (Issue #242)
+		if err := s.viewInput(ctx, &in); err != nil {
+			return nil, TasksOutput{}, err
+		}
+	}
 	where, err := app.ParseWhere(in.Where, app.ListWhere)
 	if err != nil {
 		return nil, TasksOutput{}, err
@@ -77,12 +82,15 @@ func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.Cal
 	if f.ProjectGID != "" && !local { // a local project has nothing to fetch from Asana
 		note, fetched = s.openProject(ctx, f.ProjectGID)
 	}
-	var grouping app.Grouping
+	var grouping app.Groupings
 	if in.GroupBy != "" { // after openProject: its fields may have just been fetched
-		if grouping, err = s.query().GroupBy(ctx, f.ProjectGID, in.GroupBy); err != nil {
+		if grouping, err = s.query().Groupings(ctx, f.ProjectGID, in.GroupBy); err != nil {
+			if in.View != "" { // the view's group_by, not an argument given
+				return nil, TasksOutput{}, fmt.Errorf("view %q: group_by: %w", in.View, err)
+			}
 			return nil, TasksOutput{}, fmt.Errorf("group_by: %w", err)
 		}
-		if in.Redact && grouping.Kind == app.GroupByAssignee {
+		if in.Redact && grouping.Has(app.GroupByAssignee) { // either level (#241)
 			return nil, TasksOutput{}, i18n.Errorf(tErrRedactGroupBy)
 		}
 	}
@@ -276,12 +284,23 @@ func (s *Server) filter(ctx context.Context, in TaskFilterInput, where app.Where
 func (s *Server) filterNames(ctx context.Context, in TaskFilterInput, where app.Where, defaultAssignee string, defaultCompleted *bool, namesLater bool) (app.TaskList, error) {
 	return s.query().BuildFilterWhere(ctx, readmodel.FilterSpec{
 		NamesLater: namesLater,
-		Assignee:   in.Assignee, DefaultAssignee: defaultAssignee,
-		Project: in.Project, Section: in.Section, Tag: in.Tag, Field: in.Field,
+		Assignees:  withSingle(in.Assignee, in.Assignees), DefaultAssignee: defaultAssignee,
+		Project: in.Project, Section: in.Section, Tags: withSingle(in.Tag, in.Tags), TagMatch: in.TagMatch,
+		Fields:    withSingle(in.Field, in.Fields),
 		DueBefore: in.DueBefore, DueAfter: in.DueAfter,
 		Completion: in.Completion, DefaultCompleted: defaultCompleted,
 		Overdue: in.Overdue, ModifiedWithinDays: in.ModifiedWithinDays, Limit: filterLimit(in.Limit, 100),
 	}, where, s.Now())
+}
+
+// withSingle is a filter's values: the single argument (when set) first, then the list's
+// (Issue #240). BuildFilter checks their size before it normalizes them; an empty list
+// (or only empty values) is the default.
+func withSingle(one string, many []string) []string {
+	if one == "" {
+		return many
+	}
+	return append([]string{one}, many...)
 }
 
 func (s *Server) getTaskAsIs(ctx context.Context, in GetTaskInput) (*mcp.CallToolResult, GetTaskOutput, error) {

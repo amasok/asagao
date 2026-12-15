@@ -23,15 +23,18 @@ type listState struct {
 	expanded       map[string]bool   // tasks whose subtasks are shown under them (subtasks.go)
 	marked         map[string]bool   // gids of the tasks marked (bulk.go)
 	selectAfter    string            // gid to select after the next load (e.g. a created task)
-	grouping       grouping          // what the project's rows are grouped by (grouping.go)
+	grouping       groupings         // what the project's rows are grouped by, one axis or two (grouping.go)
 	dest           map[string]string // where the local-only tasks being sent go (desk.go)
 	pulls          map[string]pullreq.Badge
 	// anchors: what hangs on the Asana tasks of the list on this computer (anchor.go)
 	anchors map[string]readmodel.DeskAnchorSummary
 
 	// what narrows the list
-	filter      filterMode
-	tagFilter   string
-	fieldFilter fieldFilter
-	saved       *readmodel.SavedSearch // the saved search shown (searches.go)
+	// (narrow.go: several of each, Issue #240; the tags and the assignees by gid)
+	filter          filterMode
+	tagFilters      []namedGID
+	tagsAll         bool // the tags all on a task, not any of them
+	fieldFilters    []fieldFilter
+	assigneeFilters []namedGID             // not used on My Tasks
+	saved           *readmodel.SavedSearch // the saved search shown (searches.go)
 }

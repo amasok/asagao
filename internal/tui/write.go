@@ -126,6 +126,7 @@ const (
 	promptAnchorComment    // a comment of an Asana task's local thread (anchor.go)
 	promptFieldAppend      // a text to append to a text custom field (fieldappend.go)
 	promptAsk              // a question to the agent of [agent] about a task (ask.go)
+	promptViewName         // the name of a new named view of the project (views.go)
 )
 
 type outboxCounts struct{ pending, conflict, failed int }
@@ -258,6 +259,9 @@ func (m *Model) updateWrite(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 		return m, cmd, true
 	}
 	if cmd, ok := m.updateFields(msg); ok {
+		return m, cmd, true
+	}
+	if cmd, ok := m.updateNarrow(msg); ok {
 		return m, cmd, true
 	}
 	if cmd, ok := m.updateDeps(msg); ok {
@@ -495,6 +499,8 @@ func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.addAnchorComment(m.prompt.anchorGID, value)
 		case promptAsk:
 			return m, m.startAsk(m.prompt.askGID, m.prompt.askName, value)
+		case promptViewName: // (as typed: a name with spaces around it is refused, not trimmed)
+			return m, m.saveNewView(m.prompt.input.Value())
 		case promptNewProject:
 			if m.prompt.newProjectLocal {
 				return m, m.createLocalProject(value)
@@ -623,10 +629,9 @@ func (m *Model) handleOutboxKey(key string) (tea.Model, tea.Cmd) {
 	case "k", "up":
 		m.outboxView.cursor = clamp(m.outboxView.cursor-1, 0, max(0, len(m.outboxView.ops)-1))
 		m.showOpCursor()
-	case "ctrl+d", "pgdown": // scroll, e.g. through the full text of dropped changes
-		m.outboxView.top += max(1, m.outboxHeight()/2)
-	case "ctrl+u", "pgup":
-		m.outboxView.top = max(0, m.outboxView.top-max(1, m.outboxHeight()/2))
+	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "pgdown", "pgup": // scroll, e.g. through the full text of dropped changes
+		d, _ := pageDelta(key, m.outboxHeight()/2, m.outboxHeight())
+		m.outboxView.top = max(0, m.outboxView.top+d)
 	case "l":
 		return m, resolve(app.KeepLocal, tOutboxKeptLocal.In(m.lang))
 	case "s":
@@ -672,7 +677,7 @@ var opDetailIndent = strings.Repeat(" ", opStateWidth+1)
 const recentDiscards = 20
 
 // outboxHeight is the number of overlay lines on screen (see View and pane).
-func (m *Model) outboxHeight() int { return max(1, max(3, m.height-2)-3) }
+func (m *Model) outboxHeight() int { return max(1, max(3, m.height-m.headerHeight()-1)-3) }
 
 // showOpCursor scrolls the overlay so that the selected entry is on screen.
 func (m *Model) showOpCursor() {

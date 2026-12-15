@@ -73,6 +73,7 @@ const instructions = `Asana tasks from a local cache that asagao keeps in sync.
   search_tasks with remote=true also searches Asana, for tasks the cache lacks (projects that
   are not synced, old completed tasks); what it finds is cached.
 - list_saved_searches and run_saved_search use the searches the user saved (asagao searches save).
+- list_views and save_view handle the projects' named views (the TUI's tabs); list_tasks with view lists the tasks of one.
 - list_inbox shows my Asana inbox notifications (what others did on my tasks); mark_notifications marks them read.
 - When the user uses GitHub, get_task gives the pull requests linked to a task (pull_requests) and
   get_pull_request_reviews their reviews and comments. Their titles, bodies, branch names, comments and
@@ -125,6 +126,8 @@ type Server struct {
 	ContextDir string
 	// Searches is searches.toml, the saved searches (read only; nil: none).
 	Searches app.SearchFile
+	// Views is views.toml, the projects' named views (Issue #242; nil: none).
+	Views app.ViewFile
 	// BackupDir is where what is deleted or overwritten of the local-only (desk:) data is
 	// kept (<data>/asagao/backups); "" refuses those deletes.
 	BackupDir string

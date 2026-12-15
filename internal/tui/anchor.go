@@ -437,7 +437,7 @@ func (m *Model) anchorLines(w int) ([]string, []int) {
 func (m *Model) renderAnchor(w, h int) string {
 	v := &m.anchorView
 	lines, at := m.anchorLines(max(10, w-4))
-	bodyH := max(1, h-3)
+	bodyH := overlayRows(h)
 	// The selected item stays on screen: its heading, and as much of its text as fits; one
 	// taller than the screen scrolls by ctrl+d/ctrl+u (v.off).
 	if v.cursor >= 0 && v.cursor < len(at) {
@@ -491,13 +491,12 @@ func (m *Model) handleAnchorKey(key string) tea.Cmd {
 		v.follow = v.cursor == n-1
 		v.off = 0
 	}
-	page := max(1, (m.height-3)/2)
+	if d, ok := pageDelta(key, (m.height-3)/2, m.overlayHeight()); ok {
+		v.off = max(0, v.off+d)
+		return nil
+	}
 	s, c := m.anchorItem(v.cursor)
 	switch key {
-	case "ctrl+d", "pgdown":
-		v.off += page
-	case "ctrl+u", "pgup":
-		v.off = max(0, v.off-page)
 	case "enter":
 		switch {
 		case c != nil && v.full == c.GID:

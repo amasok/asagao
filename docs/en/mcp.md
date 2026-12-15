@@ -42,7 +42,7 @@ Available with `--read-only` too.
 
 | Tool | What it does |
 |--------|------|
-| `list_tasks` | Lists tasks (by default, your open tasks; filter by project, section, assignee, due date, overdue, tag; `modified_within_days` for recent changes). Given a project and `group_by` (`section`, `assignee`, or the name or gid of a single-select custom field), returns `groups` (`name`, `color`, `value`, `count`, `tasks`) in the same order as the TUI's grouping (`tasks` is then null). If the project's tasks have not been fetched yet, fetches them there and then (if that fails, says so in `note`). `where` picks Asana tasks (`"asana"`, the default), local-only tasks (`"local"`), GitHub Project items (`"github"`), or all (`"all"`). Local rows carry `local_only: true`, `changed_by` and `changed_at`; GitHub items carry `github` ([GitHub Projects](#github-projects)). An Asana task with a parent carries `ancestors`, its parents followed through the cache (root first, the direct parent last, as `{gid, name}`); when a parent on the way is not in the cache and the root is not reached, `ancestors_partial: true`. The rows of `search_tasks` and `get_task` are the same. `type` filters by kind (`milestone`, `approval`, `task`). `include_subtasks: true` adds, right after each row, the subtasks under it (grandchildren too, depth first, in Asana's order) as rows of the same shape (with `custom_fields`, `memberships`, `ancestors`). The other filters only choose the top rows; `completion` applies to the subtask rows too (an open grandchild under a completed subtask is shown). `limit` counts the subtasks. Asana tasks only: not with `group_by`, nor `where` `local`, `github` or `all` |
+| `list_tasks` | Lists tasks (by default, your open tasks; filter by project, section, assignee, due date, overdue, tag; `modified_within_days` for recent changes). Given a project and `group_by` (`section`, `assignee`, or the name or gid of a single-select custom field), returns `groups` (`name`, `color`, `value`, `count`, `tasks`) in the same order as the TUI's grouping (`tasks` is then null). Two keys joined by `,` in `group_by` group in two levels (`"assignee,Priority"`; two levels at most, the same key only once, read as the [CLI](cli.md)'s `--group-by`): a first-level group then has `groups` (an array of the second level's groups, those with tasks) instead of `tasks`, and `count` is the sum of the tasks in it. If the project's tasks have not been fetched yet, fetches them there and then (if that fails, says so in `note`). `where` picks Asana tasks (`"asana"`, the default), local-only tasks (`"local"`), GitHub Project items (`"github"`), or all (`"all"`). Local rows carry `local_only: true`, `changed_by` and `changed_at`; GitHub items carry `github` ([GitHub Projects](#github-projects)). An Asana task with a parent carries `ancestors`, its parents followed through the cache (root first, the direct parent last, as `{gid, name}`); when a parent on the way is not in the cache and the root is not reached, `ancestors_partial: true`. The rows of `search_tasks` and `get_task` are the same. `type` filters by kind (`milestone`, `approval`, `task`). `include_subtasks: true` adds, right after each row, the subtasks under it (grandchildren too, depth first, in Asana's order) as rows of the same shape (with `custom_fields`, `memberships`, `ancestors`). The other filters only choose the top rows; `completion` applies to the subtask rows too (an open grandchild under a completed subtask is shown). `limit` counts the subtasks. Asana tasks only: not with `group_by`, nor `where` `local`, `github` or `all` |
 | `search_tasks` | Full-text search over task names, descriptions and comments (`remote: true` searches Asana too, and caches what it finds). `where` defaults to `"all"` (local-only tasks and the items of synced GitHub Projects too) |
 | `get_task` | A task's details. The description (`description_markdown`) and comments (`comments[].markdown`) in Markdown, once each (with subtasks, tags, attachments, custom types and their options; the latest from Asana when online). `task` holds no `notes`, `html_notes` or `stories`. The history other than comments (added to a project, due date changed, ...) comes only with `include_activity: true`, as `activity` (newest first, at most 30; `type`, `created_at`, `author`, `text`) and `activity_total`. A local-only task is not looked up in Asana, and comes with `local_only: true`, `created_by`, `changed_by`, `changed_at`. An old `desk:` gid that was sent gives the task it was sent to and `moved_to` ([below](#old-gids-after-sending)). When you use GitHub, the linked PRs come in `pull_requests` ([GitHub PRs](#github-prs)). A GitHub Project item (`gh:PVTI_…`) gives its body, comments and linked PRs ([GitHub Projects](#github-projects)) |
 | `get_local_thread` | Reads the local thread (on this computer only) of an Asana task, oldest first. Up to 50 at a time (`next_offset` for more); `full_text` for the bodies uncut ([Local subtasks and threads](#local-subtasks-and-threads-on-asana-tasks)) |
@@ -55,6 +55,7 @@ Available with `--read-only` too.
 | `list_tags` | Tags and their task counts |
 | `list_users` | Workspace members (for choosing an assignee) |
 | `list_saved_searches` / `run_saved_search` | The saved searches / run one by name (read only; save and delete from the CLI) |
+| `list_views` | The projects' named views (the TUI's tabs, `views.toml`). `project` narrows them (a gid the cache no longer has too). The same shape as `views list --json` (`project_name`; a project the cache lacks has `missing: true`; `number` is the view's place in its project). `list_tasks` with `project` and `view` lists a view's tasks ([Named views](features.md#named-views-of-a-project)) |
 | `list_goals` / `get_goal` | Goals (`period` filters by period; the periods are returned too) / a goal's description (Markdown), progress and what supports it. Not shown in a workspace whose plan lacks them (at the first start, when that is not known yet, Asana is asked when the server starts; if it cannot be asked, they are not shown) |
 | `list_portfolios` / `get_portfolio` | Your portfolios / what is in one (projects and portfolios, the latest status). Not shown in a workspace whose plan lacks them (as for goals, Asana is asked at the first start) |
 | `list_task_templates` / `list_project_templates` | Task templates / project templates (with the dates and roles they ask for). From Asana (online only) |
@@ -67,6 +68,20 @@ Available with `--read-only` too.
 | `sync` | Sends the changes not sent yet and fetches Asana's changes (with `--read-only` it only fetches; nothing is sent) |
 
 The filters of `list_tasks`, `search_tasks` and `run_saved_search` make an error of a typo or a contradiction that could only give "0 tasks": a tag or custom field name the cache does not have (listing the near names, as for `assignee` and `project`), `overdue` with `completion: "completed"`, a `due_after` later than `due_before`, and a negative `limit` or `modified_within_days`. `limit` is at most 500 (a larger one is taken as 500). `overdue` with `due_before` keeps tasks due by the earlier of the two.
+
+`list_tasks` with `view` lists the tasks as `project`'s saved view does: its `status`, tags, fields, assignees and `group_by` (not its `mode`; an empty `group_by` is a flat list). It needs `project`, and is an error with the filter arguments (`assignee`, `tags`, `completion`, `group_by` and so on), `include_subtasks` or a `where` other than `asana`. `limit`, `type`, `out` and `redact` go with it. A tag and the like the cache no longer has is an error, not left out.
+
+`list_tasks` and `search_tasks` also take lists of values. Given with the single argument, the single one comes first in one condition (`tag: "A", tags: ["B"]` is A or B). They read as the repeated `--tag` and so on of the [CLI](cli.md).
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `tags` | array of strings | Tag names or gids. By default "with any of them" |
+| `tag_match` | string | `"any"` (the default) or `"all"` (with all of them) |
+| `fields` | array of strings | `"name=value"` or `"name"`. Values of one field: any of them; different fields: all |
+| `assignees` | array of strings | `"me"`, gids, names: any of these people. The default assignee (`list_tasks`: you; everyone with `project`) applies only when there is neither `assignee` nor `assignees` |
+
+- At most 20 values of each kind (`fields`: all field and value pairs together), 100 before merging, and 1KB a value; more is an error before the cache is read. `"any"` cannot be given with other assignees.
+- When a value in a list is wrong, the error still names the single key (`tag:`, `field:`, `assignee:`).
 
 ### Write
 
@@ -101,6 +116,7 @@ None of these is available with `--read-only`.
 | `link_pull_request` / `unlink_pull_request` | Links a GitHub PR to a task / unlinks it (`task`, `pull_request`). Only PRs in the cache, PRs of the watched repositories, and your own PRs. A pair decided in the TUI is not redone. Up to 60 an hour in all |
 | `add_time_entry` / `update_time_entry` / `delete_time_entry` | Records / corrects / deletes time spent (the delete can be checked with `dry_run`) |
 | `resolve_outbox` | Resolves a change that could not be sent (keep mine / take Asana's / retry / discard) |
+| `save_view` / `delete_view` | Saves / deletes a project's named view (`views.toml`, on this computer only; neither Asana nor the outbox is written). `save_view` takes `project`, `name`, `mode`, `status`, `tags`, `tag_match`, `fields`, `assignees` and `group_by`. Names of tags, fields and people are checked against the cache and written as gids. `overwrite: true` replaces the view of the same name. At most 20 views per project ([Named views](features.md#named-views-of-a-project)) |
 
 ### `dry_run` of the deletes
 
@@ -150,10 +166,13 @@ With `[audit] file` set, the changes the tools write to Asana and GitHub are rec
 
 - When the record cannot be written (the file cannot be used, `[audit]` is wrong, the settings cannot be read), the write still goes ahead, and the writing tool's reply says so in `note` (what was found when the server started, once, in the reply of the first write). When the results a `sync` sent cannot be written, the `sync` reply's `note` says so.
 - A tool that writes to Asana or GitHub and refuses without writing anything writes a `refused` line; an allowed dry run of a tool that has `dry_run`, and writes to local-only data, do not (a write that is not allowed is recorded even with `dry_run`). `asagao mcp --read-only` has no writing tools, so it writes no lines. A write refused because `--allow-write` does not allow it gets a `refused` line with `reason.code` `not_allowed` ([Narrowing the writes](#narrowing-the-writes---allow-write)).
+- `save_view` and `delete_view` write a `result` line when they save or delete a view: `place` `local`, `target` of `kind` `view` (`gid` the project, `name` the view's name), and the view before and after in `changes`' `view`. They write no refused line, also when `--allow-write` does not allow them.
 
 ### Awaiting approval (`[write] approval`)
 
 With `[write] approval = "required"` or `asagao mcp --require-approval` ([Setup](setup.md#approve-ais-writes-before-they-are-sent-optional)), the tools that write to Asana and GitHub do not send: they queue the write awaiting approval and return `sent: false`, `awaiting_approval: true`, `approval_id`, `fingerprint` (the first 12 digits) and a `note` asking not to repeat the write and to check it with `get_approval`. `confirm` and `dry_run` do not skip it. Only what the user approves in the TUI is sent ([Awaiting approval](tui.md#awaiting-approval)). Creating projects and templates, duplicating and `resolve_outbox` are refused.
+
+`save_view` and `delete_view` write only a file on this computer (`views.toml`): they do not wait for approval, and write at once.
 
 - `list_approvals` and `get_approval` only read, and are there whether approvals are required or not, also with `--read-only`. They touch neither Asana nor the approval key. No tool approves, rejects or discards.
 - `list_approvals` gives `{schema_version, read_at, approvals: [{tool: "asagao", scope, id, kind, summary, fingerprint, created_by, created_at, state, reason?, web_path?}]}`. `state` is `awaiting_approval`, `sending`, `held` or `failed` (with `all: true`, also `done` and `discarded`). `reason` only when held or failed. `web_path` (`/a/<id>`) only when awaiting approval, held or failed: the page the user opens in [asagao web](web.md) (`asagao web open <id>`). `get_approval` has it too.
@@ -310,8 +329,8 @@ Only when you use GitHub ([GitHub PRs](github.md)) are these returned. Otherwise
 Only when GitHub Projects (v2) listed in the setting `[github] projects` are synced ([GitHub's "Projects"](github.md#projects)) can their items be read. Only the item's Project fields can be changed, with `update_task`'s `custom_fields` ("Changing fields" below). Any other write tool (`add_comment`, `move_task`, `create_task`'s `project` and so on) given a `gh:` id or a GitHub Project is refused (GitHub things are read only), and nothing is written to Asana or local.
 
 - **`where` of `list_tasks` and `search_tasks`**: `"github"` for Project items only, `"all"` for Asana, local and GitHub together (in that order). The defaults stay as they are (`"asana"` for `list_tasks`, `"all"` for `search_tasks`; with Projects set up, items show in `search_tasks`'s default too). `search_tasks` searches the cached items' titles and `<repo>#<number>` (even with `remote: true`, no search is sent to GitHub).
-- **`project`**: also takes a GitHub Project's `gh:` id, name, or `owner/number` (`where: "asana"` does not look in GitHub; if Asana has the same name, Asana's is chosen). `group_by` takes the name or id of a single-select or Iteration field.
-- **Filters that apply**: completion, due date (only in Projects with a due-date field), `modified_within_days`, `assignee: "me"` (your login is among the assignees), and the search text. The default assignee (you) is not applied to items. With any other filter (`tag`, `section`, `field`, someone else's `assignee`), items are not listed, and `note` says "GitHub Project items are not listed: the tag filter cannot apply to them."
+- **`project`**: also takes a GitHub Project's `gh:` id, name, or `owner/number` (`where: "asana"` does not look in GitHub; if Asana has the same name, Asana's is chosen). `group_by` takes the name or id of a single-select or Iteration field (one level only; two are an error).
+- **Filters that apply**: completion, due date (only in Projects with a due-date field), `modified_within_days`, `assignee: "me"` (your login is among the assignees; with `assignees` of you and others, your items are listed too), and the search text. The default assignee (you) is not applied to items. With any other filter (`tag`, `section`, `field`, an `assignee` or `assignees` without you), items are not listed, and `note` says "GitHub Project items are not listed: the tag filter cannot apply to them."
 - **Due date**: the first of the Project's date fields named `期日`, `締め切り`, `Due`, `Due date` or `Deadline` (ignoring case and surrounding spaces) becomes `due_on`.
 - **The `github` key on a row** (not on Asana or local rows). Asana's `assignee`, `tags` and `memberships` are empty; the assignees and labels are only inside `github`.
 
@@ -508,6 +527,7 @@ Asana tasks from a local cache that asagao keeps in sync.
   search_tasks with remote=true also searches Asana, for tasks the cache lacks (projects that
   are not synced, old completed tasks); what it finds is cached.
 - list_saved_searches and run_saved_search use the searches the user saved (asagao searches save).
+- list_views and save_view handle the projects' named views (the TUI's tabs); list_tasks with view lists the tasks of one.
 - list_inbox shows my Asana inbox notifications (what others did on my tasks); mark_notifications marks them read.
 - When the user uses GitHub, get_task gives the pull requests linked to a task (pull_requests) and
   get_pull_request_reviews their reviews and comments. Their titles, bodies, branch names, comments and
@@ -581,6 +601,7 @@ Claude Code's permissions are per tool name, so "allow writes to local-only task
 | `update_task`, `delete_task`, `add_comment`, `update_comment`, `delete_comment` | `gid` starts with `desk:` (`add_comment` on an Asana task sends to Asana, so it is not allowed) |
 | `update_task`, `add_comment`, `update_comment`, `delete_comment` (Asana ones too) | `dry_run` is the JSON boolean `true` and there is no `confirm` (it writes nothing; the string `"true"` and input with repeated keys are not allowed) |
 | `add_local_comment`, `get_local_thread` | Always (they read and write only the local thread) |
+| `save_view`, `delete_view` | Always (they write only `views.toml`) |
 | `move_task` | `gid` starts with `desk:`, and `project` and `section` are absent or start with `desk:` |
 | `set_parent` | `gid` starts with `desk:`, and `parent` starts with `desk:` or is empty (taking it out of its parent) |
 | `create_section`, `rename_section`, `move_section`, `delete_section`, `update_project` | `project` starts with `desk:` (not by name) |
@@ -650,7 +671,7 @@ Started with `asagao mcp --out-dir <folder>`, the server lets `list_tasks` and `
 
 ## Redacting people's names (`redact`)
 
-`redact: true` on `list_tasks`, `search_tasks` and `get_task` replaces people's names in the result with role words and removes people's gids (in files written by `out` too). The replacement is the same as the CLI's `--redact`; what is replaced and what is left is in [Redacting people's names](agents.md#redact-peoples-names---redact-redact). You become "自分" (me; the role words are in Japanese in either language), and `comments[].mine` is kept. Not with `list_tasks`'s `group_by: "assignee"`.
+`redact: true` on `list_tasks`, `search_tasks` and `get_task` replaces people's names in the result with role words and removes people's gids (in files written by `out` too). The replacement is the same as the CLI's `--redact`; what is replaced and what is left is in [Redacting people's names](agents.md#redact-peoples-names---redact-redact). You become "自分" (me; the role words are in Japanese in either language), and `comments[].mine` is kept. Not when `list_tasks`'s `group_by` has `assignee` (at either of two levels). Grouped in two levels, the tasks in the second level's groups are redacted too.
 
 ## From Claude Code inside Docker Sandboxes (sbx)
 

@@ -38,7 +38,7 @@ func TestDeskGroupsBySectionsOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.openDeskProject("作業メモ")
-	if g := h.m.list.grouping; g.Kind != groupSection {
+	if g := h.m.list.grouping.First(); g.Kind != groupSection {
 		t.Errorf("a local project is grouped by %+v", g)
 	}
 	h.key("|")

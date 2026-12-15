@@ -131,7 +131,7 @@ func TestGroupProjectTasks(t *testing.T) {
 		{Grouping{}, []string{"家具||s1=t1,t2,t4", "手続き||s2=", "その他||=t3"}},
 	} {
 		st.asked = nil
-		got, err := q.GroupProjectTasks(ctx, i18n.Ja, "p1", tc.g, tasks)
+		got, err := q.GroupProjectTasks(ctx, i18n.Ja, "p1", Groupings{tc.g}, tasks)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -143,17 +143,17 @@ func TestGroupProjectTasks(t *testing.T) {
 		}
 	}
 	// no tasks: only what the list keeps
-	got, _ := q.GroupProjectTasks(ctx, i18n.Ja, "p1", Grouping{Kind: GroupByAssignee}, nil)
+	got, _ := q.GroupProjectTasks(ctx, i18n.Ja, "p1", Groupings{{Kind: GroupByAssignee}}, nil)
 	if len(got) != 0 {
 		t.Errorf("no tasks by assignee: %v", groupsSummary(got))
 	}
-	got, _ = q.GroupProjectTasks(ctx, i18n.Ja, "p1", Grouping{Kind: GroupByField, Field: groupFields[0]}, nil)
+	got, _ = q.GroupProjectTasks(ctx, i18n.Ja, "p1", Groupings{{Kind: GroupByField, Field: groupFields[0]}}, nil)
 	if s := groupsSummary(got); !slices.Equal(s, []string{"未着手|red|a=", "進行中|blue|b="}) {
 		t.Errorf("no tasks by field: %v", s)
 	}
 	// the store's error is returned
 	st.err = errors.New("boom")
-	if _, err := q.GroupProjectTasks(ctx, i18n.Ja, "p1", Grouping{}, tasks); err == nil {
+	if _, err := q.GroupProjectTasks(ctx, i18n.Ja, "p1", nil, tasks); err == nil {
 		t.Error("the sections' error should be returned")
 	}
 }
@@ -162,11 +162,11 @@ func TestGroupProjectTasks(t *testing.T) {
 func TestQueryGroupBy(t *testing.T) {
 	f := &fakeQueryStore{}
 	q := Query{QueryStore: f}
-	if _, err := q.GroupBy(context.Background(), "p1", "assignee"); err != nil || f.called != "ProjectGroupFields" || f.args[0] != "p1" {
+	if _, err := q.Groupings(context.Background(), "p1", "assignee"); err != nil || f.called != "ProjectGroupFields" || f.args[0] != "p1" {
 		t.Fatalf("%v %s %v", err, f.called, f.args)
 	}
 	f.err = errors.New("boom")
-	if _, err := q.GroupBy(context.Background(), "p1", "assignee"); err == nil {
+	if _, err := q.Groupings(context.Background(), "p1", "assignee"); err == nil {
 		t.Fatal("the store's error should be returned")
 	}
 }

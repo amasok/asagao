@@ -1,0 +1,195 @@
+package mcpserver
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/audit"
+	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/readmodel"
+)
+
+// The projects' named views (views.toml, Issue #242 design.md 5 章): listed, saved and
+// deleted here, as the CLI's `asagao views` does. They are a file on this computer only:
+// neither Asana nor the outbox is written, so the writes do not wait for approval; they
+// are recorded (audit), and hidden by --read-only like every write.
+
+type ListViewsInput struct {
+	Project string `json:"project,omitempty" jsonschema:"only this project's views (gid or name; a gid the cache no longer has too)"`
+}
+
+type ListViewsOutput struct {
+	Views []app.ViewListing `json:"views"`
+}
+
+type SaveViewInput struct {
+	Project   string   `json:"project" jsonschema:"the Asana project (gid or name; partial match allowed)"`
+	Name      string   `json:"name" jsonschema:"the view's name (its tab), at most 40 characters, unique in the project"`
+	Mode      string   `json:"mode,omitempty" jsonschema:"how the TUI shows it: \"list\" (default), \"board\", \"timeline\" or \"calendar\""`
+	Status    string   `json:"status,omitempty" jsonschema:"which tasks: \"open\" (default), \"due_week\" (open, due within 7 days), \"overdue\", \"completed\" or \"all\""`
+	Tags      []string `json:"tags,omitempty" jsonschema:"tags (names or gids): tasks with any of them, or all with tag_match \"all\"; saved as gids"`
+	TagMatch  string   `json:"tag_match,omitempty" jsonschema:"with several tags: \"any\" (default) or \"all\""`
+	Fields    []string `json:"fields,omitempty" jsonschema:"custom field filters, as list_tasks' fields (\"Priority=High\", or \"Priority\" for any value); saved by the field's gid"`
+	Assignees []string `json:"assignees,omitempty" jsonschema:"assignees (each \"me\", a user gid or name); none: everyone"`
+	GroupBy   string   `json:"group_by,omitempty" jsonschema:"as list_tasks' group_by (\"assignee\", a single-choice field, or two joined by \",\"); none: by section"`
+	Overwrite bool     `json:"overwrite,omitempty" jsonschema:"replace the project's view of the same name (in its place); without it a taken name is an error"`
+}
+
+type SaveViewOutput struct {
+	View        readmodel.SavedView `json:"view"`
+	Overwritten bool                `json:"overwritten,omitempty"`
+}
+
+type DeleteViewInput struct {
+	Project string `json:"project" jsonschema:"the project (gid or name; a gid the cache no longer has too)"`
+	Name    string `json:"name" jsonschema:"the view's name, exactly as list_views shows it"`
+}
+
+type DeleteViewOutput struct {
+	Deleted readmodel.SavedView `json:"deleted"`
+}
+
+func (s *Server) views() app.Views { return app.Views{File: s.Views} }
+
+func (s *Server) addViewTools(srv *mcp.Server) {
+	addTool(s, srv, &mcp.Tool{Name: "list_views", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true},
+		Description: "List the projects' named views (the TUI's tabs, kept in views.toml): project, project_name (empty and missing: true when the cache lacks the project), " +
+			"number (its place among the project's views), name, and what it sets (mode, status, tags, tag_match, fields, assignees, group_by; left out: the default). " +
+			"list_tasks with project and view lists the tasks a view shows."}, s.listViews)
+	if s.ReadOnly {
+		return
+	}
+	addTool(s, srv, &mcp.Tool{Name: "save_view", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true), IdempotentHint: true, OpenWorldHint: ptr(false)},
+		Description: "Save a named view of an Asana project (a tab of the TUI, in views.toml on this computer; not in Asana): the mode, status, tags, custom fields, assignees and grouping. " +
+			"Names of tags, fields and people are checked against the cache and saved as gids. At most 20 views per project. " +
+			"overwrite: true replaces the view of the same name. It changes no task, and is not sent anywhere."}, s.saveView)
+	addTool(s, srv, &mcp.Tool{Name: "delete_view", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true), OpenWorldHint: ptr(false)},
+		Description: "Delete a project's named view (views.toml on this computer). It changes no task."}, s.deleteView)
+}
+
+func (s *Server) listViews(ctx context.Context, _ *mcp.CallToolRequest, in ListViewsInput) (*mcp.CallToolResult, ListViewsOutput, error) {
+	project := ""
+	if in.Project != "" {
+		var err error
+		if project, err = s.query().ViewProject(ctx, in.Project); err != nil {
+			return nil, ListViewsOutput{}, fmt.Errorf("project: %w", err)
+		}
+	}
+	vs, err := s.query().ListViews(ctx, s.views(), project)
+	if err != nil {
+		return nil, ListViewsOutput{}, err
+	}
+	return nil, ListViewsOutput{Views: vs}, nil
+}
+
+func (s *Server) saveView(ctx context.Context, _ *mcp.CallToolRequest, in SaveViewInput) (*mcp.CallToolResult, SaveViewOutput, error) {
+	if in.Project == "" {
+		return nil, SaveViewOutput{}, i18n.Errorf(tErrViewProject)
+	}
+	// ResolveView checks the name, the values and their sizes before it reads the cache;
+	// the file is opened only after that (Views.Save).
+	v, err := s.query().ResolveView(ctx, readmodel.SavedView{
+		Project: in.Project, Name: in.Name, Mode: in.Mode, Status: in.Status,
+		Tags: in.Tags, TagMatch: in.TagMatch, Fields: in.Fields, Assignees: in.Assignees,
+	}, in.GroupBy)
+	if err != nil {
+		return nil, SaveViewOutput{}, err
+	}
+	before, berr := s.views().Get(v.Project, v.Name)
+	existed := berr == nil
+	if err := s.views().Save(v, in.Overwrite); err != nil {
+		if errors.Is(err, app.ErrViewExists) {
+			return nil, SaveViewOutput{}, i18n.Errorf(tErrViewOverwrite, err)
+		}
+		return nil, SaveViewOutput{}, err
+	}
+	change := audit.Created("view", v)
+	if existed {
+		change = audit.Changed("view", before, v)
+	}
+	s.auditView(ctx, v, change)
+	return nil, SaveViewOutput{View: v, Overwritten: existed}, nil
+}
+
+func (s *Server) deleteView(ctx context.Context, _ *mcp.CallToolRequest, in DeleteViewInput) (*mcp.CallToolResult, DeleteViewOutput, error) {
+	if in.Project == "" {
+		return nil, DeleteViewOutput{}, i18n.Errorf(tErrViewProject)
+	}
+	if in.Name == "" {
+		return nil, DeleteViewOutput{}, i18n.Errorf(tErrNameRequired)
+	}
+	project, err := s.query().ViewProject(ctx, in.Project)
+	if err != nil {
+		return nil, DeleteViewOutput{}, fmt.Errorf("project: %w", err)
+	}
+	before, err := s.views().Get(project, in.Name)
+	if err != nil {
+		return nil, DeleteViewOutput{}, err
+	}
+	if err := s.views().Remove(project, in.Name); err != nil {
+		return nil, DeleteViewOutput{}, err
+	}
+	s.auditView(ctx, before, audit.Removed("view", before))
+	return nil, DeleteViewOutput{Deleted: before}, nil
+}
+
+// auditView records a change of the view v in the record of the writes: place "local"
+// (a file on this computer), the view's project and name. By, tool and call are the
+// call's (addTool's auditCall); what the record could not write is told in the note.
+func (s *Server) auditView(ctx context.Context, v readmodel.SavedView, change audit.Field) {
+	_ = s.Audit.Write(ctx, audit.Record{Event: audit.EventResult, Result: audit.ResultSent, Place: "local",
+		Target: &audit.Target{Kind: "view", GID: v.Project, Name: v.Name}, Changes: []audit.Field{change}})
+}
+
+// viewInput puts the conditions of the view in.View names into in (design.md 5 章): the
+// view's project, status, tags, fields, assignees and grouping. The conditions given with
+// it, include_subtasks and a where other than asana are errors (which would win is not
+// clear); limit, type, out and redact are kept.
+func (s *Server) viewInput(ctx context.Context, in *ListTasksInput) error {
+	f := in.TaskFilterInput
+	var with []string
+	for _, c := range []struct {
+		name string
+		set  bool
+	}{
+		{"assignee", f.Assignee != ""}, {"assignees", len(f.Assignees) > 0}, {"section", f.Section != ""},
+		{"completion", f.Completion != ""}, {"due_before", f.DueBefore != ""}, {"due_after", f.DueAfter != ""},
+		{"overdue", f.Overdue}, {"tag", f.Tag != ""}, {"tags", len(f.Tags) > 0}, {"tag_match", f.TagMatch != ""},
+		{"field", f.Field != ""}, {"fields", len(f.Fields) > 0}, {"modified_within_days", f.ModifiedWithinDays != 0},
+		{"group_by", in.GroupBy != ""},
+	} {
+		if c.set {
+			with = append(with, c.name)
+		}
+	}
+	if len(with) > 0 {
+		return i18n.Errorf(tErrViewWith, strings.Join(with, ", "))
+	}
+	if in.IncludeSubtasks {
+		return i18n.Errorf(tErrViewSubtasks)
+	}
+	if where, err := app.ParseWhere(in.Where, app.WhereAsana); err != nil || where != app.WhereAsana {
+		return i18n.Errorf(tErrViewWhere)
+	}
+	if in.Project == "" {
+		return i18n.Errorf(tErrViewProject)
+	}
+	spec, groupBy, err := s.query().ViewSpec(ctx, s.views(), in.Project, in.View, s.Now())
+	if err != nil {
+		return err
+	}
+	in.Project, in.Tags, in.TagMatch, in.Fields = spec.Project, spec.Tags, spec.TagMatch, spec.Fields
+	in.Assignees = spec.Assignees
+	if len(in.Assignees) == 0 {
+		in.Assignee = "any" // everyone's, as a project's list is
+	}
+	in.Completion, in.DueBefore, in.Overdue = spec.Completion, spec.DueBefore, spec.Overdue
+	in.GroupBy = groupBy
+	in.Where = ""
+	return nil
+}

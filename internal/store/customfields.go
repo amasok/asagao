@@ -1177,21 +1177,23 @@ func (s *Store) ListFieldOptions(ctx context.Context) ([]FieldOption, error) {
 	return out, nil
 }
 
-// fieldCondition matches tasks whose custom field (gid or name) has value (its text, or
-// one of a multi_enum's options); an empty value matches any value.
-func fieldCondition(field, value string) (string, []any) {
+// fieldCondition matches tasks whose custom field (gid or name) has one of values (its
+// text, or one of a multi_enum's options); no values match any value (Issue #240).
+func fieldCondition(field string, values []string) (string, []any) {
 	cond := `EXISTS (SELECT 1 FROM task_custom_fields cf JOIN custom_fields d ON d.gid = cf.field_gid
 		WHERE cf.task_gid = t.gid AND (d.gid = ? OR d.name = ? COLLATE NOCASE) AND `
-	if value == "" {
+	if len(values) == 0 {
 		return cond + "(cf.value <> 'null' OR cf.display <> ''))", []any{field, field}
 	}
-	like := "%, " + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(value) + ", %"
-	return cond + `(cf.display = ? COLLATE NOCASE OR (', ' || cf.display || ', ') LIKE ? ESCAPE '\'))`,
-		[]any{field, field, value, like}
+	args := []any{field, field}
+	ors := make([]string, len(values))
+	for i, value := range values {
+		like := "%, " + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(value) + ", %"
+		ors[i] = `cf.display = ? COLLATE NOCASE OR (', ' || cf.display || ', ') LIKE ? ESCAPE '\'`
+		args = append(args, value, like)
+	}
+	return cond + "(" + strings.Join(ors, " OR ") + "))", args
 }
 
 // ParseFieldFilter splits "field=value" (or just "field": any value).
-func ParseFieldFilter(s string) (field, value string) {
-	field, value, _ = strings.Cut(s, "=")
-	return strings.TrimSpace(field), strings.TrimSpace(value)
-}
+var ParseFieldFilter = readmodel.ParseFieldFilter

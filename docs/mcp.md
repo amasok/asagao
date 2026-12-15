@@ -40,7 +40,7 @@ flowchart LR
 
 | ツール | 内容 |
 |--------|------|
-| `list_tasks` | タスク一覧（デフォルトは自分の未完了。プロジェクト・セクション・担当者・期日・期限切れ・タグで絞り込み。`modified_within_days` で最近の更新）。プロジェクトを指定して `group_by`（`section`・`assignee`・単一選択のカスタムフィールドの名前か gid）を渡すと、TUI のグループ分けと同じ順で `groups`（`name`・`color`・`value`・`count`・`tasks`）に分けて返す（このとき `tasks` は null）。指定したプロジェクトのタスクをまだ取っていなければ、その場で取る（取れなければ `note` に書く）。`where` で Asana のタスク（`"asana"`。既定）・手元のタスク（`"local"`）・GitHub の Project の Item（`"github"`）・全部（`"all"`）を選ぶ。手元の行には `local_only: true`・`changed_by`・`changed_at`、GitHub の Item には `github` が付く（[GitHub の Project](#github-の-project)）。親のある Asana のタスクの行には、キャッシュでたどった親の列 `ancestors`（根が先・直の親が最後の `{gid, name}`）が付く。途中の親がキャッシュになく根まで届かないときは `ancestors_partial: true`。`search_tasks`・`get_task` の行も同じ。`type` で種類（`milestone`・`approval`・`task`）に絞る。`include_subtasks: true` で、各行のすぐ後ろにその下のサブタスク（孫以下も、深さ優先・Asana の並び）を同じ形の行（`custom_fields`・`memberships`・`ancestors` 付き）で足す。ほかの絞り込みは上の行を選ぶのにだけ効き、`completion` はサブタスクの行にも効く（終わったサブタスクの下の未完了の孫は出る）。`limit` はサブタスクも数える。Asana のタスクだけで、`group_by` や `where` の `local`・`github`・`all` とは使えない |
+| `list_tasks` | タスク一覧（デフォルトは自分の未完了。プロジェクト・セクション・担当者・期日・期限切れ・タグで絞り込み。`modified_within_days` で最近の更新）。プロジェクトを指定して `group_by`（`section`・`assignee`・単一選択のカスタムフィールドの名前か gid）を渡すと、TUI のグループ分けと同じ順で `groups`（`name`・`color`・`value`・`count`・`tasks`）に分けて返す（このとき `tasks` は null）。`group_by` に基準を `,` でつなぐと 2 段に分け（`"assignee,優先度"`。2 段まで、同じ基準は 1 回、読み方は [CLI](cli.md) の `--group-by` と同じ）、1 段目のグループは `tasks` の代わりに `groups`（2 段目のグループの配列。タスクのあるものだけ）を持ち、`count` は中のタスクの合計。指定したプロジェクトのタスクをまだ取っていなければ、その場で取る（取れなければ `note` に書く）。`where` で Asana のタスク（`"asana"`。既定）・手元のタスク（`"local"`）・GitHub の Project の Item（`"github"`）・全部（`"all"`）を選ぶ。手元の行には `local_only: true`・`changed_by`・`changed_at`、GitHub の Item には `github` が付く（[GitHub の Project](#github-の-project)）。親のある Asana のタスクの行には、キャッシュでたどった親の列 `ancestors`（根が先・直の親が最後の `{gid, name}`）が付く。途中の親がキャッシュになく根まで届かないときは `ancestors_partial: true`。`search_tasks`・`get_task` の行も同じ。`type` で種類（`milestone`・`approval`・`task`）に絞る。`include_subtasks: true` で、各行のすぐ後ろにその下のサブタスク（孫以下も、深さ優先・Asana の並び）を同じ形の行（`custom_fields`・`memberships`・`ancestors` 付き）で足す。ほかの絞り込みは上の行を選ぶのにだけ効き、`completion` はサブタスクの行にも効く（終わったサブタスクの下の未完了の孫は出る）。`limit` はサブタスクも数える。Asana のタスクだけで、`group_by` や `where` の `local`・`github`・`all` とは使えない |
 | `search_tasks` | タスク名・説明・コメントを全文検索（`remote: true` で Asana も探し、見つかったタスクをキャッシュに入れる）。`where` の既定は `"all"`（手元と、同期している GitHub の Project の Item も探す） |
 | `get_task` | タスク詳細。説明（`description_markdown`）とコメント（`comments[].markdown`）をマークダウンで 1 回ずつ返す（サブタスク・タグ・添付・カスタムタイプとその選択肢込み。オンラインなら最新を取得）。`task` には `notes`・`html_notes`・`stories` を入れない。コメント以外の履歴（プロジェクトに入った・期日が変わった など）は `include_activity: true` のときだけ `activity`（新しい順に 30 件まで。`type`・`created_at`・`author`・`text`）と `activity_total` で返す。手元のタスクは Asana に問い合わせず、`local_only: true`・`created_by`・`changed_by`・`changed_at` を返す。上げた後の古い `desk:` の gid なら上げた先と `moved_to`（[下の説明](#上げた後の古い-gid)）。GitHub を使っていれば、結び付いた PR を `pull_requests` で返す（[GitHub の PR](#github-の-pr)）。GitHub の Project の Item（`gh:PVTI_…`）なら本文・コメント・つながっている PR（[GitHub の Project](#github-の-project)） |
 | `get_local_thread` | Asana のタスクの手元の会話（この PC だけ）を古い順に読む。1 回 50 件まで（`next_offset` で続き）、`full_text` で本文を切らずに（[手元のサブタスクと会話](#asana-のタスクに付ける手元のサブタスクと会話)） |
@@ -53,6 +53,7 @@ flowchart LR
 | `list_tags` | タグとタスク数 |
 | `list_users` | ワークスペースのメンバー（担当者の指定に使う） |
 | `list_saved_searches` / `run_saved_search` | 保存した検索の一覧 / 名前を指定して実行（読み取りだけ。保存・削除は CLI から） |
+| `list_views` | プロジェクトの名前付きビュー（TUI のタブ、`views.toml`）の一覧。`project` で絞る（キャッシュに無い gid も可）。`views list --json` と同じ形（`project_name`、キャッシュに無いプロジェクトは `missing: true`、`number` はプロジェクトの中の番号）。`list_tasks` に `project` と `view` を渡すと、そのビューの一覧を取れる（[名前付きビュー](features.md#プロジェクトの名前付きビュー)） |
 | `list_goals` / `get_goal` | ゴールの一覧（`period` で期間に絞る。期間の一覧も返す） / ゴールの説明（マークダウン）・進み具合・支えているもの。プランにないワークスペースでは出ない（まだ分からない初めての起動では、起動のときに Asana に聞いてから決める。聞けなければ出さない） |
 | `list_portfolios` / `get_portfolio` | 自分のポートフォリオの一覧 / 中身（プロジェクトとポートフォリオ、最新のステータス）。プランにないワークスペースでは出ない（ゴールと同じく、初めての起動では Asana に聞いてから決める） |
 | `list_task_templates` / `list_project_templates` | タスクテンプレート / プロジェクトテンプレート（求められる日付・役割つき）の一覧。Asana から取る（オンラインのみ） |
@@ -65,6 +66,20 @@ flowchart LR
 | `sync` | 未送信の変更を送り、Asana の変更を取り込む（`--read-only` では取り込むだけで、未送信の変更は送らない） |
 
 `list_tasks`・`search_tasks`・`run_saved_search` の絞り込みは、結果が「0 件」になるだけの書き間違いや矛盾をエラーにします: キャッシュにないタグ・カスタムフィールドの名前（`assignee`・`project` と同じく、近い名前を並べる）、`overdue` と `completion: "completed"`、`due_before` より後の `due_after`、負の `limit`・`modified_within_days`。`limit` は 500 まで（それより大きいと 500 にする）。`overdue` に `due_before` を添えると、早いほうの日までに絞ります。
+
+`list_tasks` の `view` は、`project` の保存したビューの `status`・タグ・項目・担当者・`group_by` で一覧を出します（`mode` は使いません。`group_by` が空なら平らな一覧）。`project` が要り、条件の引数（`assignee`・`tags`・`completion`・`group_by` など）・`include_subtasks`・`asana` 以外の `where` と一緒ならエラーです。`limit`・`type`・`out`・`redact` は使えます。キャッシュから消えたタグなどは外さずにエラーにします。
+
+`list_tasks`・`search_tasks` は、値を並びで渡す引数も受け付けます。単数の引数と一緒に書くと、単数を先頭にして 1 つの条件にまとめます（`tag: "A", tags: ["B"]` は A か B）。読み方は [CLI](cli.md) の `--tag` などの繰り返しと同じです。
+
+| 引数 | 型 | 意味 |
+|---|---|---|
+| `tags` | 文字列の配列 | タグ名か gid。既定は「どれかが付いている」 |
+| `tag_match` | 文字列 | `"any"`（既定）か `"all"`（すべて付いている） |
+| `fields` | 文字列の配列 | `"名前=値"` か `"名前"`。同じ項目の値はどれか、違う項目はすべて |
+| `assignees` | 文字列の配列 | `"me"`・gid・名前。どれかの人。`assignee` も `assignees` も無いときだけ、担当者の既定（`list_tasks` は自分、`project` ありなら全員）がかかる |
+
+- 値は種類ごとに 20 個まで（`fields` は項目と値の組の合計）、まとめる前は 100 個まで、1 つの値は 1KB まで。超えるとキャッシュを読む前にエラーになります。`"any"` はほかの担当者と一緒に書けません。
+- 並びの値が誤っていても、エラーは単数の名前（`tag:`・`field:`・`assignee:`）で返ります。
 
 ### 書く
 
@@ -99,6 +114,7 @@ flowchart LR
 | `link_pull_request` / `unlink_pull_request` | GitHub の PR をタスクに結ぶ / 結び付けを外す（`task`・`pull_request`）。結べるのはキャッシュにある PR・見るリポジトリの PR・自分の PR だけ。TUI で決めた組はやり直さない。合わせて 1 時間に 60 回まで |
 | `add_time_entry` / `update_time_entry` / `delete_time_entry` | 作業時間を記録する / 直す / 削除する（削除は `dry_run` で確かめられる） |
 | `resolve_outbox` | 送れなかった変更を解決（こちらを採用 / Asana を採用 / 再送 / 取り消し） |
+| `save_view` / `delete_view` | プロジェクトの名前付きビューを保存 / 削除（`views.toml`、この PC だけ。Asana にも outbox にも書かない）。`save_view` は `project`・`name`・`mode`・`status`・`tags`・`tag_match`・`fields`・`assignees`・`group_by`。タグ・項目・人の名前はキャッシュで確かめて gid で書く。同じ名前は `overwrite: true` で置き換える。1 つのプロジェクトに 20 個まで（[名前付きビュー](features.md#プロジェクトの名前付きビュー)） |
 
 ### 削除の `dry_run`
 
@@ -148,10 +164,13 @@ flowchart LR
 
 - 記録が書けないとき（ファイルが使えない、`[audit]` の値が誤っている、設定が読めない）も、書き込みはそのまま進めます。そのことを、書き込みの道具の返事の `note` に出します（サーバーの起動のときに分かったことは、最初の書き込みの返事に 1 回）。`sync` で送った結果が書けないときは `sync` の返事の `note` に出ます。
 - Asana・GitHub に書く道具が何も書かずに断ったときは `refused` の行を書きます。`dry_run` を持つ道具の許可にある dry run と、手元だけの書き込みでは書きません（許可にない書き込みは `dry_run` でも記録します）。`asagao mcp --read-only` では書き込みの道具がないので、行は出ません。`--allow-write` で許していない書き込みを断ったときは、`reason.code` が `not_allowed` の `refused` の行です（[書き込みを絞る](#書き込みを絞るallow-write)）。
+- `save_view`・`delete_view` は、保存・削除したときに `place` が `local`、`target` の `kind` が `view`（`gid` がプロジェクト、`name` がビューの名前）の `result` の行を書きます（`changes` の `view` に前と後）。`--allow-write` で許していないときも含め、断ったときの行は書きません。
 
 ### 承認待ち（`[write] approval`）
 
 設定 `[write] approval = "required"` か `asagao mcp --require-approval` のとき（[セットアップ](setup.md#ai-の書き込みを承認してから送る任意)）、Asana と GitHub に書く道具は送らずに承認待ちに積み、`sent: false`・`awaiting_approval: true`・`approval_id`・`fingerprint`（指紋の先頭 12 桁）と、同じ書き込みを繰り返さず `get_approval` で確かめるよう求める `note` を返します。`confirm`・`dry_run` で飛ばせません。利用者が TUI で承認したものだけが送られます（[承認待ち](tui.md#承認待ち)）。プロジェクト・テンプレートの作成、複製、`resolve_outbox` は断ります。
+
+`save_view`・`delete_view` は手元のファイル（`views.toml`）だけを書くので、承認待ちにせず、その場で書きます。
 
 - `list_approvals`・`get_approval` は読むだけで、承認が要らない設定でも `--read-only` でも出ます。Asana にも承認の鍵にも触りません。承認・却下・捨てる道具はありません。
 - `list_approvals` は `{schema_version, read_at, approvals: [{tool: "asagao", scope, id, kind, summary, fingerprint, created_by, created_at, state, reason?, web_path?}]}`。`state` は `awaiting_approval`・`sending`・`held`・`failed`（`all: true` で `done`・`discarded` も）。`reason` は保留・失敗のときだけ。`web_path`（`/a/<id>`）は承認待ち・保留・失敗のときだけで、利用者が [asagao web](web.md) で開くページ（`asagao web open <id>`）。`get_approval` にも付く。
@@ -309,8 +328,8 @@ GitHub を使っているとき（[GitHub の PR を見る](github.md)）だけ�
 設定 `[github] projects` に書いた GitHub Projects (v2) を同期しているとき（[GitHub の「Projects」](github.md#projects)）だけ、その Item を読めます。変えられるのは `update_task` の `custom_fields` で Item の Project のフィールドだけで（下の「フィールドを変える」）、ほかの書き込みのツール（`add_comment`・`move_task`・`create_task` の `project` など）に `gh:` の id や GitHub の Project を渡すと「GitHub のものは読み取りだけです」と断ります（Asana にも手元にも書きません）。
 
 - **`list_tasks`・`search_tasks` の `where`**: `"github"` で Project の Item だけ、`"all"` で Asana・手元・GitHub の全部（Asana → 手元 → GitHub の順）。既定は今のまま（`list_tasks` は `"asana"`、`search_tasks` は `"all"`。Project を設定していれば `search_tasks` の既定にも Item が出ます）。`search_tasks` はキャッシュの Item のタイトルと `<repo>#<番号>` を探します（`remote: true` でも GitHub には検索を送りません）。
-- **`project`**: GitHub の Project の `gh:` の id・名前・`owner/番号` も受け付けます（`where: "asana"` では GitHub を探しません。同じ名前が Asana にあれば Asana が選ばれます）。`group_by` は単一選択と Iteration のフィールドの名前か id。
-- **効く絞り込み**: 完了・期日（期日のフィールドがある Project だけ）・`modified_within_days`・`assignee: "me"`（自分の login が担当にいる）・検索の文字。担当の既定（自分）は Item にかけません。ほかの絞り込み（`tag`・`section`・`field`・ほかの人の `assignee`）を付けると Item を出さず、`note` に「GitHub Project items are not listed: the tag filter cannot apply to them.」と書きます。
+- **`project`**: GitHub の Project の `gh:` の id・名前・`owner/番号` も受け付けます（`where: "asana"` では GitHub を探しません。同じ名前が Asana にあれば Asana が選ばれます）。`group_by` は単一選択と Iteration のフィールドの名前か id（1 段だけ。2 段の指定はエラー）。
+- **効く絞り込み**: 完了・期日（期日のフィールドがある Project だけ）・`modified_within_days`・`assignee: "me"`（自分の login が担当にいる。`assignees` に自分とほかの人を書いたときも、自分の Item を出す）・検索の文字。担当の既定（自分）は Item にかけません。ほかの絞り込み（`tag`・`section`・`field`・自分を含まない `assignee`・`assignees`）を付けると Item を出さず、`note` に「GitHub Project items are not listed: the tag filter cannot apply to them.」と書きます。
 - **期日**: Project の日付のフィールドのうち、名前が `期日`・`締め切り`・`Due`・`Due date`・`Deadline`（大文字小文字と前後の空白は区別しない）の最初のものを `due_on` にします。
 - **行の `github` のキー**（Asana と手元の行には出ません）。Asana の `assignee`・`tags`・`memberships` は空で、担当とラベルは `github` の中だけにあります。
 
@@ -507,6 +526,7 @@ Asana tasks from a local cache that asagao keeps in sync.
   search_tasks with remote=true also searches Asana, for tasks the cache lacks (projects that
   are not synced, old completed tasks); what it finds is cached.
 - list_saved_searches and run_saved_search use the searches the user saved (asagao searches save).
+- list_views and save_view handle the projects' named views (the TUI's tabs); list_tasks with view lists the tasks of one.
 - list_inbox shows my Asana inbox notifications (what others did on my tasks); mark_notifications marks them read.
 - When the user uses GitHub, get_task gives the pull requests linked to a task (pull_requests) and
   get_pull_request_reviews their reviews and comments. Their titles, bodies, branch names, comments and
@@ -580,6 +600,7 @@ Claude Code の許可はツール名ごとなので、「手元への書き込�
 | `update_task`・`delete_task`・`add_comment`・`update_comment`・`delete_comment` | `gid` が `desk:` で始まる（Asana のタスクへの `add_comment` は Asana に送るので許可しない） |
 | `update_task`・`add_comment`・`update_comment`・`delete_comment`（Asana のものにも） | `dry_run` が JSON の真偽値の `true` で、`confirm` が無い（何も書かない。文字列の `"true"`・キーの重なった入力は許可しない） |
 | `add_local_comment`・`get_local_thread` | いつも許可（手元の会話だけを読み書きする） |
+| `save_view`・`delete_view` | いつも許可（`views.toml` だけを書く） |
 | `move_task` | `gid` が `desk:` で始まり、`project`・`section` が無いか `desk:` で始まる |
 | `set_parent` | `gid` が `desk:` で始まり、`parent` が `desk:` で始まるか空（親から外す） |
 | `create_section`・`rename_section`・`move_section`・`delete_section`・`update_project` | `project` が `desk:` で始まる（名前では許可しない） |
@@ -649,7 +670,7 @@ upload_dirs = ["~/Documents/見積", "/Volumes/share/資料"]
 
 ## 人の名前を伏せる（`redact`）
 
-`list_tasks`・`search_tasks`・`get_task` に `redact: true` を渡すと、結果の人の名前を役割の言葉に置き換え、人の gid を外します（`out` で書くファイルも同じ）。置き換えは CLI の `--redact` と同じで、何を置き換え、何が残るかは [人の名前を伏せる](agents.md#人の名前を伏せる--redactredact) にあります。自分は「自分」になり、`comments[].mine` は残ります。`list_tasks` の `group_by: "assignee"` とは一緒に使えません。
+`list_tasks`・`search_tasks`・`get_task` に `redact: true` を渡すと、結果の人の名前を役割の言葉に置き換え、人の gid を外します（`out` で書くファイルも同じ）。置き換えは CLI の `--redact` と同じで、何を置き換え、何が残るかは [人の名前を伏せる](agents.md#人の名前を伏せる--redactredact) にあります。自分は「自分」になり、`comments[].mine` は残ります。`list_tasks` の `group_by` に `assignee` があると（2 段のどちらの段でも）一緒に使えません。2 段で分けたときは、2 段目のグループの中のタスクも伏せます。
 
 ## Docker Sandboxes（sbx）の中の Claude Code から使う
 

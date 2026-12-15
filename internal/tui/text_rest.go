@@ -98,7 +98,6 @@ var (
 // pickers.go, startdate.go, taskops.go, quickadd.go).
 var (
 	tTagFilterTitle   = i18n.New("タグで絞り込む", "Filter by tag")
-	tTagFilterAll     = i18n.New("（すべてのタスク）", "(all tasks)")
 	tTagOpen          = i18n.New("未完了 %d", "%d open")
 	tMoveNoProject    = i18n.New("どのプロジェクトのセクションに移動するか決められません（プロジェクトを開いてから m を押してください）", "Cannot tell which project's sections to move to (open the project, then press m)")
 	tMoveSectionTitle = i18n.New("移動先のセクション（%s）", "Move to section (%s)")
