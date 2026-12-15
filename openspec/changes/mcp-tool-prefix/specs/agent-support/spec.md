@@ -10,7 +10,11 @@
 
 #### Scenario: 付けて呼ぶ
 - **WHEN** `--tool-prefix asagao_` で起動し、`asagao_list_tasks` を呼ぶ
-- **THEN** `list_tasks` として動き、書き込みの記録には `list_tasks` として残る
+- **THEN** `list_tasks` として動く
+
+#### Scenario: 記録は中の名前
+- **WHEN** `--tool-prefix asagao_ --allow-write create_task` で起動し、`asagao_add_comment` を呼ぶ
+- **THEN** 許していない書き込みとして断り、書き込みの記録の `refused` の行の道具は `add_comment`
 
 #### Scenario: 付けない名前で呼ぶ
 - **WHEN** `--tool-prefix asagao_` で起動し、`add_comment` を呼ぶ
@@ -21,7 +25,7 @@
 - **THEN** 書き込みの道具は `asagao_add_comment` だけが出る
 
 ### Requirement: 接頭辞の形を起動のときに確かめる
-`--tool-prefix` の値は `[a-z0-9_]` だけの 1〜16 文字で、付けた名前がほかの道具・prompt の中の名前にならないもの (MUST)。違えば store を開く前に、値を添えたエラーで起動しない。`asagao hook allow-local-only --tool-prefix` も同じ決まりで確かめる。
+`--tool-prefix` の値は `[a-z0-9_]` だけの 1〜16 文字で、付けた名前がほかの道具・prompt の中の名前にならないもの (MUST。今の一覧では `un` が `unlink_pull_request` になるので断る)。違えば store を開く前に、値を添えたエラーで起動しない。`asagao hook allow-local-only --tool-prefix` も同じ決まりで確かめる。
 根拠: Issue #258 (design.md 1 章)
 
 #### Scenario: 大文字と記号
@@ -32,8 +36,12 @@
 - **WHEN** 17 文字の値を渡す
 - **THEN** 起動しない
 
+#### Scenario: 別の道具の名前になる
+- **WHEN** `asagao mcp --tool-prefix un` を実行する
+- **THEN** `unlink_pull_request` を挙げたエラーで起動しない
+
 ### Requirement: 案内の文の道具名を見える名前に合わせる
-`--tool-prefix` を付けたとき、道具と引数の説明・instructions・prompt の説明と定型の本文・道具のエラー・返り値の案内の欄 (`note`・`local_note`・`warnings`・`reason`) の中で道具・prompt の中の名前に当たる語を、見える名前に替える (MUST)。`asagao <コマンド>` と `--allow-write` の値として書いた所は替えない。タスクの本文 (`notes`・`html_notes`) と `ask_task` の囲みの中は替えない。テストで、すべてのモードと言語の見える文に、接頭辞の付かない中の名前が残らないことと、名前の一覧が登録した道具・prompt と同じことを確かめる。
+`--tool-prefix` を付けたとき、道具と引数の説明・instructions・prompt の説明と定型の本文・道具のエラー・返り値の案内の欄 (`note`・`local_note`・`warnings`・`reason`) の中で道具・prompt の中の名前を見える名前に替える (MUST)。`_` を含む名前は語として、含まない名前 (`sync`・`standup`) はバッククォートで囲んだ所だけを替える。`asagao <コマンド>`、引用符の中の値、パス、「」の中は替えない。定型の prompt は書式の文字列だけを替え、埋めた値 (パス・プロジェクト名・タスク名) は替えない。タスクの本文 (`notes`・`html_notes`) と `ask_task` の本文は替えない。テストで、すべてのモードと言語の見える文に接頭辞の付かない中の名前が残らないこと、名前の一覧が登録した道具・prompt と同じこと、利用者の値が変わらないことを確かめる。
 根拠: Issue #258 (design.md 3 章)
 
 #### Scenario: 説明の中の別の道具
@@ -43,6 +51,14 @@
 #### Scenario: エラーの中の道具
 - **WHEN** `--tool-prefix asagao_` で、`sync_status` を案内するエラーが返る
 - **THEN** 文は `asagao_sync_status` を案内する
+
+#### Scenario: 利用者の値
+- **WHEN** `--tool-prefix asagao_` で、添付を許すフォルダが `/Users/me/sync` のとき `tools/list` を呼ぶ
+- **THEN** `upload_attachment` の説明のフォルダは `/Users/me/sync` のまま
+
+#### Scenario: ふつうの語
+- **WHEN** `--tool-prefix asagao_` で `prompts/list` を呼ぶ
+- **THEN** `asagao_standup` の説明の "a daily standup" は替わらない
 
 #### Scenario: 道具を足して一覧を忘れる
 - **WHEN** 新しい道具を登録し、名前の一覧に足さない
