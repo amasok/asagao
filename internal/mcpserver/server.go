@@ -146,8 +146,14 @@ type Server struct {
 	auditStartErr  error
 	auditStartTold atomic.Bool
 
+	// ToolPrefix is `asagao mcp --tool-prefix` (Issue #258, toolnames.go): the client sees
+	// and calls the tools and prompts by their names with it. The zero value: none.
+	ToolPrefix ToolPrefix
+
 	// registered are the names of the tools New registered (addTool), in order.
 	registered []string
+	// registeredPrompts are the names of the prompts New registered (addAgentTools).
+	registeredPrompts []string
 	// approvalNoted: the writes waited for approval when the server started, and the
 	// instructions and the write tools' descriptions say so (Issue #246).
 	approvalNoted bool

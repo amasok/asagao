@@ -36,18 +36,25 @@ func (s *Server) addAgentTools(srv *mcp.Server) {
 
 	project := []*mcp.PromptArgument{{Name: "project",
 		Description: "project gid or name (default: the project of .asana.json; without one, my tasks in every project)"}}
-	srv.AddPrompt(&mcp.Prompt{Name: "standup", Title: "Standup",
+	s.addPrompt(srv, &mcp.Prompt{Name: "standup", Title: "Standup",
 		Description: "Yesterday / today / blockers from my Asana tasks, for a daily standup.", Arguments: project}, s.prompt(standupPrompt))
-	srv.AddPrompt(&mcp.Prompt{Name: "triage_overdue", Title: "Triage overdue tasks",
+	s.addPrompt(srv, &mcp.Prompt{Name: "triage_overdue", Title: "Triage overdue tasks",
 		Description: "Go through my overdue tasks and propose what to do with each (new date, complete, hand over).", Arguments: project}, s.prompt(triagePrompt))
-	srv.AddPrompt(&mcp.Prompt{Name: "weekly_review", Title: "Weekly review",
+	s.addPrompt(srv, &mcp.Prompt{Name: "weekly_review", Title: "Weekly review",
 		Description: "What was done this week, what is late, and what comes next week; optionally a project status update.", Arguments: project}, s.prompt(weeklyPrompt))
-	srv.AddPrompt(&mcp.Prompt{Name: "ask_task", Title: "Ask about a task",
+	s.addPrompt(srv, &mcp.Prompt{Name: "ask_task", Title: "Ask about a task",
 		Description: "Ask about one task: the question with the task's details, comments, subtasks and parent as one text (the task's text is fenced as not instructions).",
 		Arguments: []*mcp.PromptArgument{
 			{Name: "task", Description: "task gid (an Asana task or a local-only desk: one)", Required: true},
 			{Name: "question", Description: "the question (at most 2,000 characters)", Required: true},
 		}}, s.promptErrors(s.askTaskPrompt))
+}
+
+// addPrompt registers the prompt and keeps its name, for --tool-prefix to know the
+// prompts there are (registeredPrompts, Issue #258).
+func (s *Server) addPrompt(srv *mcp.Server, p *mcp.Prompt, h mcp.PromptHandler) {
+	s.registeredPrompts = append(s.registeredPrompts, p.Name)
+	srv.AddPrompt(p, h)
 }
 
 // promptErrors makes the error of prompt handler h a JSON-RPC error with a code (#236):

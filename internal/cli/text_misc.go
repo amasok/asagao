@@ -11,6 +11,11 @@ var (
 	tMCPReadOnlyAllowWrite = i18n.New("--read-only と --allow-write は一緒に使えません", "--read-only and --allow-write cannot be used together")
 	tMCPUnknownFields      = i18n.New("注意: --allow-write の欄 %s は、手元のデータのどのプロジェクトにもありません (名前の書き間違いかもしれません。まだ取り込んでいないだけなら、そのままで構いません)",
 		"warning: --allow-write names fields no project in the local data has: %s (a typo? if they are just not synced yet, this is fine)")
+	// --tool-prefix (Issue #258, design.md 1): said once when the server starts with it
+	tMCPToolPrefixNotice = i18n.New("asagao mcp: 道具の名前は %[1]s<道具> です (例: %[1]sadd_comment)。許可の決まり (allow・deny・ask) をこの名前に書き直し、asagao hook allow-local-only にも --tool-prefix を渡してください。",
+		"asagao mcp: tool names are %[1]s<tool> (e.g. %[1]sadd_comment). Rewrite the permission rules (allow, deny, ask) for them, and pass --tool-prefix to asagao hook allow-local-only.")
+	tMCPAllowWritePrefixed = i18n.New("%w (--allow-write には --tool-prefix を付けない名前を書きます: %s)",
+		"%w (--allow-write takes the name without --tool-prefix: %s)")
 )
 
 // reset.go

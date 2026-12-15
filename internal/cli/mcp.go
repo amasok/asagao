@@ -19,7 +19,7 @@ import (
 
 func (a *app) mcpCmd() *cobra.Command {
 	var readOnly, requireConfirm bool
-	var outDir string
+	var outDir, toolPrefix string
 	var allowWrite []string
 	cmd := &cobra.Command{
 		Use:   "mcp",
@@ -63,13 +63,18 @@ With --out-dir, out of list_tasks and get_task writes the result to a .json in t
 Only files it wrote before (0600) are overwritten. It writes even with --read-only.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
-			// --allow-write is checked before anything starts (Issue #188): a wrong value stops here
+			// --tool-prefix is checked first (Issue #258), then --allow-write (Issue #188):
+			// a wrong value stops here, before anything starts
+			prefix, err := mcpserver.ParseToolPrefix(toolPrefix)
+			if err != nil {
+				return err
+			}
 			if readOnly && len(allowWrite) > 0 {
 				return i18n.Errorf(tMCPReadOnlyAllowWrite)
 			}
 			allow, err := mcpserver.ParseAllowWrite(allowWrite)
 			if err != nil {
-				return err
+				return allowWritePrefixed(err, prefix, allowWrite)
 			}
 			var out *privfile.Dir
 			if outDir != "" { // checked before anything starts: a wrong folder stops here
@@ -82,7 +87,7 @@ Only files it wrote before (0600) are overwritten. It writes even with --read-on
 				return err
 			}
 			defer st.Close()
-			s := a.mcpServer(mcpOptions{readOnly: readOnly, requireConfirm: requireConfirm, allow: allow, out: out})
+			s := a.mcpServer(mcpOptions{readOnly: readOnly, requireConfirm: requireConfirm, allow: allow, out: out, toolPrefix: prefix})
 			s.App = st.App
 			// The connection outlives the tool call that makes it, so it lives with the
 			// server's context, not the request's (token refresh may write to 1Password).
@@ -96,6 +101,9 @@ Only files it wrote before (0600) are overwritten. It writes even with --read-on
 				}
 				fmt.Fprintln(cmd.ErrOrStderr(), tMCPUnknownFields.F(a.lang, strings.Join(quoted, ", ")))
 			}
+			if p := prefix.String(); p != "" { // one line, kept in the client's log
+				fmt.Fprintln(cmd.ErrOrStderr(), tMCPToolPrefixNotice.F(a.lang, p))
+			}
 			return s.New(ctx).Run(ctx, &mcp.StdioTransport{})
 		},
 	}
@@ -103,6 +111,7 @@ Only files it wrote before (0600) are overwritten. It writes even with --read-on
 	cmd.Flags().BoolVar(&readOnly, "read-only", false, "Disable the write tools (create_task / update_task / add_comment and others) and make sync only fetch (changes not sent yet are not sent)")
 	// StringArray, not StringSlice: a value's commas separate fields, not values
 	cmd.Flags().StringArrayVar(&allowWrite, "allow-write", nil, "Allow only this write (repeatable): a write tool, update_task:<argument>, or update_task:custom_fields=<field>,<field> (see above); the other write tools are hidden and refused")
+	cmd.Flags().StringVar(&toolPrefix, "tool-prefix", "", "Start the names of the tools and prompts the client sees with this (a-z, 0-9 and _, at most 16 characters; e.g. asagao_). --allow-write and the record of the writes keep the names without it")
 	cmd.Flags().BoolVar(&requireConfirm, "require-confirm", false, "Refuse custom field changes of Asana tasks and comments on Asana without the confirm token of a dry run (also on when [write] require_confirm is; this flag cannot turn it off)")
 	// --require-approval is the root's flag (Issue #250): asagao mcp --require-approval reads it as before.
 	return cmd
@@ -113,6 +122,20 @@ type mcpOptions struct {
 	readOnly, requireConfirm bool
 	allow                    *mcpserver.WriteAllow
 	out                      *privfile.Dir
+	toolPrefix               mcpserver.ToolPrefix
+}
+
+// allowWritePrefixed is err of ParseAllowWrite, with a sentence when a value is a tool
+// by its name with --tool-prefix (design.md 1): --allow-write takes the names without it.
+// What is refused stays the same.
+func allowWritePrefixed(err error, prefix mcpserver.ToolPrefix, values []string) error {
+	for _, v := range values {
+		tool, _, _ := strings.Cut(strings.TrimSpace(v), ":")
+		if name, ok := prefix.InternalTool(strings.TrimSpace(tool)); ok {
+			return i18n.Errorf(tMCPAllowWritePrefixed, err, name)
+		}
+	}
+	return err
 }
 
 // mcpServer is the MCP server of asagao mcp, without the store's App and the Remote over it
@@ -152,5 +175,7 @@ func (a *app) mcpServer(o mcpOptions) *mcpserver.Server {
 		// the record could not write (Issue #190)
 		Audit:      a.wiring.Audit,
 		AllowWrite: o.allow,
+		// the names the client sees and calls (Issue #258)
+		ToolPrefix: o.toolPrefix,
 	}
 }
