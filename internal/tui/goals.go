@@ -256,10 +256,9 @@ func (m *Model) handleGoalKey(key string) (tea.Model, tea.Cmd) {
 		g.cursor = 0
 	case "G", "end":
 		g.cursor = max(0, n-1)
-	case "ctrl+d", "pgdown":
-		g.cursor = min(g.cursor+10, max(0, n-1))
-	case "ctrl+u", "pgup":
-		g.cursor = max(0, g.cursor-10)
+	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "pgdown", "pgup":
+		d, _ := pageDelta(key, 10, m.overlayHeight())
+		g.cursor = clamp(g.cursor+d, 0, max(0, n-1))
 	case "tab":
 		if g.detailOpen() {
 			return m, nil

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"time"
@@ -213,7 +214,9 @@ func (r *Relations) ResolveFieldsAdding(ctx context.Context, taskGID string, in 
 		}
 		v, err := r.ParseFieldValue(ctx, f.GID, in[name])
 		if err != nil {
-			return nil, &FieldError{Field: "custom_fields", Err: err}
+			addable := !addOptions && errors.Is(err, readmodel.ErrNotFound) && f.CanAddOption &&
+				(f.Type == readmodel.CFEnum || f.Type == readmodel.CFMultiEnum)
+			return nil, &FieldError{Field: "custom_fields", Err: err, OptionAddable: addable}
 		}
 		out = append(out, FieldValue{Field: f, Value: v})
 	}

@@ -18,6 +18,9 @@ import (
 // ErrNotFound is readmodel.ErrNotFound.
 var ErrNotFound = readmodel.ErrNotFound
 
+// ErrNoSuchName is readmodel.ErrNoSuchName: ErrNotFound for a lookup by a name (#236).
+var ErrNoSuchName = readmodel.ErrNoSuchName
+
 // notFound reports a lookup's error: only a missing row (sql.ErrNoRows) is ErrNotFound;
 // any other error (busy, I/O, a closed store, a cancelled context) is returned as it is,
 // so that it is not shown as "not found" (#54). what names the thing looked up.
@@ -58,7 +61,8 @@ const taskColumns = `t.gid, t.name, t.resource_subtype, t.completed, COALESCE(t.
 	t.due_on, COALESCE(t.due_at, ''), t.start_on, t.assignee_gid, COALESCE(u.name, ''),
 	t.parent_gid, COALESCE((SELECT p.name FROM tasks p WHERE p.gid = t.parent_gid), ''),
 	t.num_subtasks, t.permalink_url, t.modified_at,
-	EXISTS (SELECT 1 FROM outbox o WHERE o.task_gid = t.gid), t.liked, t.num_likes, t.approval_status,
+	EXISTS (SELECT 1 FROM outbox o WHERE o.task_gid = t.gid AND o.state <> 'awaiting_approval'),
+	EXISTS (SELECT 1 FROM outbox o WHERE o.task_gid = t.gid AND o.state = 'awaiting_approval'), t.liked, t.num_likes, t.approval_status,
 	(SELECT count(*) FROM task_dependencies dp LEFT JOIN tasks bt ON bt.gid = dp.dependency_gid
 		LEFT JOIN task_refs br ON br.gid = dp.dependency_gid
 		WHERE dp.task_gid = t.gid AND COALESCE(bt.completed, br.completed) = 0),
@@ -77,8 +81,9 @@ func (s *Store) ListTasks(ctx context.Context, f TaskFilter) ([]TaskSummary, err
 	if f.WorkspaceGID != "" {
 		add("t.workspace_gid = ?", f.WorkspaceGID)
 	}
-	if f.AssigneeGID != "" {
-		add("t.assignee_gid = ?", f.AssigneeGID)
+	if len(f.AssigneeGIDs) > 0 {
+		cond, a := inList("t.assignee_gid", f.AssigneeGIDs)
+		add(cond, a...)
 	}
 	if f.ProjectGID != "" {
 		add("EXISTS (SELECT 1 FROM task_memberships m WHERE m.task_gid = t.gid AND m.project_gid = ?)", f.ProjectGID)
@@ -108,12 +113,21 @@ func (s *Store) ListTasks(ctx context.Context, f TaskFilter) ([]TaskSummary, err
 	if f.DueAfter != "" {
 		add("t.due_on <> '' AND t.due_on >= ?", f.DueAfter)
 	}
-	if f.Tag != "" {
-		add(`EXISTS (SELECT 1 FROM task_tags tt JOIN tags g ON g.gid = tt.tag_gid
-			WHERE tt.task_gid = t.gid AND (g.gid = ? OR g.name = ?))`, f.Tag, f.Tag)
+	const tagCond = `EXISTS (SELECT 1 FROM task_tags tt JOIN tags g ON g.gid = tt.tag_gid
+			WHERE tt.task_gid = t.gid AND (%s))`
+	switch {
+	case len(f.Tags) == 0:
+	case f.TagsAll: // each of them (Issue #240)
+		for _, tag := range f.Tags {
+			add(fmt.Sprintf(tagCond, "g.gid = ? OR g.name = ?"), tag, tag)
+		}
+	default: // any of them
+		gids, ga := inList("g.gid", f.Tags)
+		names, na := inList("g.name", f.Tags)
+		add(fmt.Sprintf(tagCond, gids+" OR "+names), append(ga, na...)...)
 	}
-	if f.Field != "" {
-		cond, a := fieldCondition(f.Field, f.FieldValue)
+	for _, m := range f.Fields { // each field, any of its values
+		cond, a := fieldCondition(m.Field, m.Values)
 		add(cond, a...)
 	}
 	for _, term := range strings.Fields(f.Query) {
@@ -216,7 +230,7 @@ func (s *Store) queryTasks(ctx context.Context, q string, args ...any) ([]TaskSu
 		var customType, customTypeName, customStatus, customStatusName, customStatusColor, customStatusState string
 		if err := rows.Scan(&t.GID, &t.Name, &t.ResourceSubtype, &t.Completed, &t.CompletedAt,
 			&t.DueOn, &t.DueAt, &t.StartOn, &assigneeGID, &assigneeName,
-			&t.ParentGID, &t.ParentName, &t.NumSubtasks, &t.PermalinkURL, &t.ModifiedAt, &t.Pending, &t.Liked, &t.NumLikes,
+			&t.ParentGID, &t.ParentName, &t.NumSubtasks, &t.PermalinkURL, &t.ModifiedAt, &t.Pending, &t.AwaitingApproval, &t.Liked, &t.NumLikes,
 			&t.ApprovalStatus, &t.OpenDependencies, &mySection, &mySectionName,
 			&customType, &customTypeName, &customStatus, &customStatusName, &customStatusColor, &customStatusState); err != nil {
 			return nil, err
@@ -444,13 +458,16 @@ func (s *Store) GetTask(ctx context.Context, gid string) (*TaskDetail, error) {
 		return nil, err
 	}
 	if len(tasks) == 0 {
-		return nil, fmt.Errorf("task %s: %w", gid, ErrNotFound)
+		return nil, fmt.Errorf("task %q: %w", gid, ErrNotFound) // quoted: a space around the gid shows (#236)
 	}
 	d := &TaskDetail{TaskSummary: tasks[0], Subtasks: []TaskSummary{}, Stories: []StoryView{}}
 	if d.Attachments, err = s.taskAttachments(ctx, gid); err != nil {
 		return nil, err
 	}
 	if d.Followers, err = s.TaskFollowers(ctx, gid); err != nil {
+		return nil, err
+	}
+	if d.AwaitingFields, err = awaitingFields(ctx, s.db, gid); err != nil {
 		return nil, err
 	}
 	if d.CustomFields, err = s.taskCustomFields(ctx, gid); err != nil {
@@ -624,7 +641,7 @@ func (s *Store) ResolveProject(ctx context.Context, arg string) (string, error) 
 	}
 	switch len(gids) {
 	case 0:
-		return "", fmt.Errorf("project %q: %w", arg, ErrNotFound)
+		return "", fmt.Errorf("project %q: %w", arg, ErrNoSuchName)
 	case 1:
 		return gids[0], nil
 	}
@@ -649,16 +666,34 @@ func (s *Store) projectsNamed(ctx context.Context, name string) ([]string, error
 	return gids, rows.Err()
 }
 
-// ResolveSection finds a section of a project by gid or exact name.
+// ResolveSection finds a section of a project by gid or exact name. When none matches,
+// the error names the project's sections (#236).
 func (s *Store) ResolveSection(ctx context.Context, projectGID, arg string) (string, error) {
 	var gid string
 	err := s.db.QueryRowContext(ctx, "SELECT gid FROM sections WHERE project_gid = ? AND (gid = ? OR name = ?) LIMIT 1",
 		projectGID, arg, arg).Scan(&gid)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", fmt.Errorf("section %q: %w", arg, ErrNotFound)
+	if !errors.Is(err, sql.ErrNoRows) {
+		return gid, err
 	}
-	return gid, err
+	secs, err := s.ProjectSections(ctx, projectGID)
+	if err != nil {
+		return "", err
+	}
+	if len(secs) == 0 {
+		return "", i18n.Errorf(tSectionNone, arg, ErrNoSuchName)
+	}
+	names := make([]string, 0, min(len(secs), maxNamesListed))
+	for _, sec := range secs[:min(len(secs), maxNamesListed)] {
+		names = append(names, fmt.Sprintf("%q", sec.Name))
+	}
+	if len(secs) > maxNamesListed {
+		names = append(names, "…")
+	}
+	return "", i18n.Errorf(tSectionNotFound, arg, strings.Join(names, ", "), ErrNoSuchName)
 }
+
+// maxNamesListed is how many names an error lists at most (the rest is "…").
+const maxNamesListed = 30
 
 // ResolveMove finds the project and section for moving a task. project may be empty when the
 // task is in exactly one project; section is a gid or exact name.
@@ -765,7 +800,7 @@ func (s *Store) ResolveUser(ctx context.Context, arg string) (string, error) {
 	case len(gids) == 0 && isGID(arg):
 		return arg, nil
 	case len(gids) == 0:
-		return "", fmt.Errorf("user %q: %w", arg, ErrNotFound)
+		return "", fmt.Errorf("user %q: %w", arg, ErrNoSuchName)
 	case len(gids) == 1:
 		return gids[0], nil
 	}

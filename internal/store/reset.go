@@ -55,6 +55,9 @@ func (s *Store) ResetUpTo(ctx context.Context, upTo int64, now time.Time) (unsen
 	defer unlock()
 	var files []string
 	err = s.tx(ctx, func(tx *sql.Tx) error {
+		if err := refuseWipe(ctx); err != nil {
+			return err
+		}
 		var maxID int64
 		if err := tx.QueryRowContext(ctx, "SELECT count(*), COALESCE(max(id), 0) FROM outbox WHERE place = 'asana'").Scan(&unsent, &maxID); err != nil {
 			return err
@@ -148,8 +151,10 @@ func (s *Store) ResetUpTo(ctx context.Context, upTo int64, now time.Time) (unsen
 				return err
 			}
 		}
-		_, err = tx.ExecContext(ctx, "DELETE FROM outbox WHERE place = 'asana'")
-		return err
+		if _, err = tx.ExecContext(ctx, "DELETE FROM outbox WHERE place = 'asana'"); err != nil {
+			return err
+		}
+		return dropEmptyApprovalsTx(ctx, tx) // (Issue #246)
 	})
 	if err != nil {
 		return unsent, err

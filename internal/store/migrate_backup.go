@@ -104,6 +104,17 @@ func (s *Store) readVersion(ctx context.Context) (int, error) {
 	return v, err
 }
 
+// SchemaChanged reports whether the store's version is no longer this build's: another
+// asagao migrated it while this one runs (asagao web then stops, Issue #247 design.md 1
+// 章). A version that cannot be read is no answer (false, the error).
+func (s *Store) SchemaChanged(ctx context.Context) (bool, error) {
+	v, err := s.readVersion(ctx)
+	if err != nil {
+		return false, err
+	}
+	return v != len(migrations), nil
+}
+
 // lockMigrate takes the lock file at path, waiting for it at most wait (then
 // errMigrateLockTimeout). The lock is released by unlock, or when the process exits.
 func lockMigrate(ctx context.Context, path string, wait time.Duration) (unlock func(), err error) {

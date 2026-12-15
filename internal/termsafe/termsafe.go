@@ -10,8 +10,10 @@
 // It also drops the characters that change the direction of text (the bidi embeddings and
 // overrides U+202A–U+202E, the isolates U+2066–U+2069), which can show a name or a date
 // backwards, and the tag characters (U+E0000–U+E007F), which are invisible: text hidden in
-// them would reach an agent through MCP without anyone seeing it on the screen. The zero
-// width joiner (U+200D) stays: emoji need it.
+// them would reach an agent through MCP without anyone seeing it on the screen. The line
+// and paragraph separators (U+2028, U+2029) go too: a terminal does not break the line at
+// them, but other readers (an agent, a JSON viewer) do, so a line could look like two. The
+// zero width joiner (U+200D) stays: emoji need it.
 package termsafe
 
 import (
@@ -29,6 +31,8 @@ func unsafeRune(r rune) bool {
 	case r >= 0x80 && r <= 0x9f:
 		return true
 	case r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069: // bidi embeddings, overrides, isolates
+		return true
+	case r == 0x2028 || r == 0x2029: // the line and paragraph separators: a line break not seen as one
 		return true
 	case r >= 0xe0000 && r <= 0xe007f: // tag characters
 		return true

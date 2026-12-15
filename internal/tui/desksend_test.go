@@ -104,11 +104,11 @@ func TestDeskUSendOrCopyNeverBoth(t *testing.T) {
 	if !slices.Contains(ids, "send_to_asana") || slices.Contains(ids, "copy_to_local") {
 		t.Errorf("a local task offers %v", ids)
 	}
-	if !strings.Contains(h.footer(), "u Asana に上げる") {
+	if !strings.Contains(h.footer(), "~ Asana に上げる") {
 		t.Errorf("the footer of a local task: %q", h.footer())
 	}
 	h.key("?")
-	if s := h.screen(); !strings.Contains(s, "u / space ^ (上向き)") || !strings.Contains(s, "Asana に上げる") {
+	if s := h.screen(); !strings.Contains(s, "~ / space ^ (上向き)") || !strings.Contains(s, "Asana に上げる") {
 		t.Errorf("the help:\n%s", s)
 	}
 	h.key("esc")
@@ -122,16 +122,16 @@ func TestDeskUSendOrCopyNeverBoth(t *testing.T) {
 	if ids := h.availableIDs(); !slices.Contains(ids, "send_to_asana") || !slices.Contains(ids, "delete_local_project") || slices.Contains(ids, "copy_to_local") {
 		t.Errorf("the sidebar on a local project offers %v", ids)
 	}
-	// The default keys share u only between these two; a [keys] that makes two actions
+	// The default keys share ~ only between these two; a [keys] that makes two actions
 	// answer the same key is told.
 	if c := KeyConflicts(i18n.Ja, nil); len(c) != 0 {
 		t.Errorf("default keys conflict: %v", c)
 	}
-	c := KeyConflicts(i18n.Ja, map[string][]string{"complete": {"u"}})
-	if len(c) != 2 || !strings.Contains(c[0], "complete と send_to_asana が同じキー「u」") {
+	c := KeyConflicts(i18n.Ja, map[string][]string{"complete": {"~"}})
+	if len(c) != 2 || !strings.Contains(c[0], "complete と send_to_asana が同じキー「~」") {
 		t.Errorf("conflicts = %q", c)
 	}
-	m := New(context.Background(), onStore(st, Deps{Now: func() time.Time { return testNow }, KeyBindings: map[string][]string{"complete": {"u"}}}))
+	m := New(context.Background(), onStore(st, Deps{Now: func() time.Time { return testNow }, KeyBindings: map[string][]string{"complete": {"~"}}}))
 	if !strings.Contains(m.status, "注意: [keys] complete と send_to_asana") {
 		t.Errorf("the TUI does not tell the conflict: %q", m.status)
 	}
@@ -148,7 +148,7 @@ func TestDeskSendConfirm(t *testing.T) {
 			h := deskHarness(t, st, 160, 40)
 			h.openDeskProject("作業メモ")
 			h.selectTaskNamed("#123 を直す手順")
-			h.key("u")
+			h.key("~")
 			if s := h.pickerText(); !strings.Contains(s, "マイタスク") || !strings.Contains(s, "新居プロジェクト") {
 				t.Fatalf("where to: %s", s)
 			}
@@ -205,7 +205,7 @@ func TestDeskSendConfirm(t *testing.T) {
 	h := deskHarness(t, st, 160, 40)
 	h.openDeskProject("作業メモ")
 	h.selectTaskNamed("来週の発表")
-	h.key("u")
+	h.key("~")
 	h.choose("★ マイタスク")
 	if p := h.m.picker; p == nil || len(p.items) != 2 || p.body[0] != "「来週の発表」→ マイタスク" || len(p.body) != 2 {
 		t.Fatalf("confirm = %+v (status %q)", p, h.m.status)
@@ -233,7 +233,7 @@ func TestDeskSendRefusals(t *testing.T) {
 		h.key("j")
 	}
 	before := len(h.ops())
-	for _, k := range []string{"x", "e", "u"} {
+	for _, k := range []string{"x", "e", "~"} {
 		h.key(k)
 		if !strings.Contains(h.m.status, "Asana に上げている途中です") {
 			t.Errorf("%s on a task being sent: status %q", k, h.m.status)
@@ -249,7 +249,7 @@ func TestDeskSendRefusals(t *testing.T) {
 
 	maybe := readmodel.TaskSummary{GID: "desk:00000000000000aa", Name: "見積もり", Place: gid.PlaceDesk, MaybeInAsana: true}
 	h.send(tasksLoadedMsg{seq: h.m.list.seq, rows: []row{{header: "未分類"}, {task: &maybe}}, scope: h.m.scopeKey()})
-	h.key("u")
+	h.key("~")
 	if h.m.picker != nil || h.m.status != tDeskMaybeDetail.F(i18n.Ja, desk.MemoName(i18n.Ja, "見積もり")) {
 		t.Errorf("u on a task that may be in Asana: %q %+v", h.m.status, h.m.picker)
 	}
@@ -261,7 +261,7 @@ func TestDeskCopyOffline(t *testing.T) {
 	st := fixtureStore(t)
 	h := deskHarness(t, st, 160, 40)
 	h.m.selectInList("t1")
-	h.key("u")
+	h.key("~")
 	s := h.pickerText()
 	for _, want := range []string{"手元に写しますか？", "「ソファを買う」→ ⌂ 作業メモ", "写らないもの: 担当者", "手元に写す (Asana にも残す)"} {
 		if !strings.Contains(s, want) {
@@ -327,7 +327,7 @@ func TestDeskMoveOnline(t *testing.T) {
 	goOnline(h.m, syncer)
 	h.openScopeOf("p1")
 	h.m.selectInList("t1")
-	h.key("u")
+	h.key("~")
 	s := h.pickerText()
 	for _, want := range []string{"写らないもの: 添付 1 件・担当者", "移すと Asana から削除します (ほかのプロジェクト「経理」からも消えます)。",
 		"送る前なら ! で取り消せます。", "手元に移す (Asana からは削除)"} {
@@ -450,7 +450,7 @@ func TestDeskHidesAsanaOnlyActions(t *testing.T) {
 	before := len(h.ops())
 	for _, k := range []string{"@", "o", "i"} {
 		h.key(k)
-		if h.m.status != "手元のタスクには使えません。u で Asana に上げてから設定してください" || h.m.picker != nil {
+		if h.m.status != "手元のタスクには使えません。~ で Asana に上げてから設定してください" || h.m.picker != nil {
 			t.Errorf("%s: status %q picker %+v", k, h.m.status, h.m.picker)
 		}
 	}
@@ -461,7 +461,7 @@ func TestDeskHidesAsanaOnlyActions(t *testing.T) {
 	h.openScopeOf("p1")
 	h.m.selectInList("t1")
 	h.key("@")
-	if h.m.status == "手元のタスクには使えません。u で Asana に上げてから設定してください" {
+	if h.m.status == "手元のタスクには使えません。~ で Asana に上げてから設定してください" {
 		t.Errorf("@ on an Asana task is refused")
 	}
 }
@@ -692,13 +692,13 @@ func TestDeskSendProject(t *testing.T) {
 		}
 	}
 	inSidebar()
-	h.key("u")
+	h.key("~")
 	if h.m.picker != nil || !strings.Contains(h.m.status, "Asana に接続している必要があります") {
 		t.Fatalf("offline: %q %+v", h.m.status, h.m.picker)
 	}
 	syncer, reqs := fakeTaskAsana(t, st)
 	goOnline(h.m, syncer)
-	h.key("u")
+	h.key("~")
 	h.choose("開発")
 	p := h.m.picker
 	if p == nil || p.title != "Asana に上げますか？" || p.cursor != 0 || len(p.items) != 3 ||
@@ -765,7 +765,7 @@ func TestDeskSendProjectWhileSendingSinceStays(t *testing.T) {
 	if err := st.DeskProjectSendFailed(ctx, memo, since, true, desk.ByTUI, since); err != nil {
 		t.Fatal(err)
 	}
-	h.key("u")
+	h.key("~")
 	h.choose("開発")
 	h.choose("上げる")
 	if strings.Contains(h.m.status, "消せません") || !strings.Contains(h.m.status, app.ErrDeskProjectPending.Error()) {
@@ -787,7 +787,7 @@ func TestDeskSendProjectWithATaskBeingSent(t *testing.T) {
 	if _, err := h.m.deps.App.Desk(h.m.deps.Now).Send(context.Background(), app.DeskSendInput{GID: task, Project: "p1", IncludeSubtasks: true}, nil); err != nil {
 		t.Fatal(err)
 	}
-	h.key("u")
+	h.key("~")
 	h.choose("開発")
 	if p := h.m.picker; p == nil || p.title != "Asana に上げますか？" {
 		t.Fatalf("no confirmation: %q %+v", h.m.status, p)

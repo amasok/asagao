@@ -130,6 +130,15 @@ func (s *Server) getProject(ctx context.Context, _ *mcp.CallToolRequest, in Proj
 			out.AvailableCustomFields = append(out.AvailableCustomFields, f)
 		}
 	}
+	if len(out.CustomFields) == 0 { // say why: not that the project has none (Issue #238)
+		refused, err := s.query().ProjectCustomFieldsRefused(ctx, gid)
+		if err != nil {
+			return nil, out, err
+		}
+		if refused {
+			out.Note = strings.TrimPrefix(out.Note+"; ", "; ") + tNoteFieldsPlan.In(s.Lang)
+		}
+	}
 	updates, err := s.query().StatusUpdates(ctx, gid)
 	if err != nil {
 		return nil, out, err

@@ -45,6 +45,11 @@ on Asana are refused without the confirm token of a dry run. Nothing else is cov
 GitHub items, names and other changes are not). It is a guard rail, not a boundary: register it in the user's settings
 (-s user), not in a project's .mcp.json an agent can edit, and use the setting if agents may run the CLI.
 
+With --require-approval (or ASAGAO_REQUIRE_APPROVAL=1 in its environment, or [write] approval = "required" in
+config.toml, which the CLI follows too), every write
+of a call waits for the user's approval in the TUI and is not sent until then; the outbox tools are refused, and so
+are the writes that would go to Asana at once (project creation and the like).
+
 Reads come from the local store, so they are fast and work offline.
 Writes go through the outbox (changes not sent yet), as in the TUI, and are sent to Asana at once when online.
 
@@ -77,39 +82,12 @@ Only files it wrote before (0600) are overwritten. It writes even with --read-on
 				return err
 			}
 			defer st.Close()
-			cwd, _ := os.Getwd()
-			home, _ := os.UserHomeDir()
-			upload := mcpserver.NewUploadPolicy(cwd, home, a.cfg.MCP.ExpandedUploadDirs(),
-				xdg.OwnDirs())
-			contextDir := "" // where .asana.json is looked for from
-			if !a.noContext {
-				contextDir, _ = getwd()
-			}
-			s := &mcpserver.Server{
-				ContextDir: contextDir,
-				Upload:     upload,
-				App:        st.App,
-				ReadOnly:   readOnly,
-				// a confirm token for custom fields and comments (Issue #189)
-				RequireConfirm: requireConfirm,
-				CacheDir:       filepath.Join(xdg.CacheDir(), "attachments"),
-				Version:        currentBuild().Version,
-				AuthScopes:     a.cfg.Auth.Scopes,
-				Searches:       a.wiring.Searches,
-				Lang:           a.lang,
-				// what is deleted or overwritten of the local-only data is kept there
-				BackupDir: backupDir(),
-				OutDir:    out,
-				// The connection outlives the tool call that makes it, so it lives with the
-				// server's context, not the request's (token refresh may write to 1Password).
-				// Offline, it gives the attachments downloaded before.
-				Remote: a.remote(ctx, st),
-				// the record of the writes: the server is the process's entry point (mcp, then
-				// mcp:<the client's name>), says who calls each tool, and tells in note what
-				// the record could not write (Issue #190)
-				Audit:      a.wiring.Audit,
-				AllowWrite: allow,
-			}
+			s := a.mcpServer(mcpOptions{readOnly: readOnly, requireConfirm: requireConfirm, allow: allow, out: out})
+			s.App = st.App
+			// The connection outlives the tool call that makes it, so it lives with the
+			// server's context, not the request's (token refresh may write to 1Password).
+			// Offline, it gives the attachments downloaded before.
+			s.Remote = a.remote(ctx, st)
 			// a field no project of the cache has is likely a typo: said, not refused
 			if unknown, err := s.UnknownAllowedFields(ctx); err == nil && len(unknown) > 0 {
 				quoted := make([]string, len(unknown))
@@ -126,5 +104,53 @@ Only files it wrote before (0600) are overwritten. It writes even with --read-on
 	// StringArray, not StringSlice: a value's commas separate fields, not values
 	cmd.Flags().StringArrayVar(&allowWrite, "allow-write", nil, "Allow only this write (repeatable): a write tool, update_task:<argument>, or update_task:custom_fields=<field>,<field> (see above); the other write tools are hidden and refused")
 	cmd.Flags().BoolVar(&requireConfirm, "require-confirm", false, "Refuse custom field changes of Asana tasks and comments on Asana without the confirm token of a dry run (also on when [write] require_confirm is; this flag cannot turn it off)")
+	// --require-approval is the root's flag (Issue #250): asagao mcp --require-approval reads it as before.
 	return cmd
+}
+
+// mcpOptions are asagao mcp's own flags, for mcpServer.
+type mcpOptions struct {
+	readOnly, requireConfirm bool
+	allow                    *mcpserver.WriteAllow
+	out                      *privfile.Dir
+}
+
+// mcpServer is the MCP server of asagao mcp, without the store's App and the Remote over it
+// (the command opens the store). Its writes wait for the user's approval with
+// --require-approval or ASAGAO_REQUIRE_APPROVAL, decided once at the start (Issue #250);
+// the settings are read again for each call.
+func (a *app) mcpServer(o mcpOptions) *mcpserver.Server {
+	cwd, _ := os.Getwd()
+	home, _ := os.UserHomeDir()
+	upload := mcpserver.NewUploadPolicy(cwd, home, a.cfg.MCP.ExpandedUploadDirs(),
+		xdg.OwnDirs())
+	contextDir := "" // where .asana.json is looked for from
+	if !a.noContext {
+		contextDir, _ = getwd()
+	}
+	return &mcpserver.Server{
+		ContextDir: contextDir,
+		Upload:     upload,
+		ReadOnly:   o.readOnly,
+		// goals and portfolios are listed only once Asana told the plan offers them (Issue #239)
+		ProbePlan: true,
+		// a confirm token for custom fields and comments (Issue #189)
+		RequireConfirm: o.requireConfirm,
+		// the writes wait for the user's approval (Issues #246, #250)
+		RequireApproval: a.requireApproval || a.envRequireApproval,
+		CacheDir:        filepath.Join(xdg.CacheDir(), "attachments"),
+		Version:         currentBuild().Version,
+		AuthScopes:      a.cfg.Auth.Scopes,
+		Searches:        a.wiring.Searches,
+		Views:           a.wiring.Views,
+		Lang:            a.lang,
+		// what is deleted or overwritten of the local-only data is kept there
+		BackupDir: backupDir(),
+		OutDir:    o.out,
+		// the record of the writes: the server is the process's entry point (mcp, then
+		// mcp:<the client's name>), says who calls each tool, and tells in note what
+		// the record could not write (Issue #190)
+		Audit:      a.wiring.Audit,
+		AllowWrite: o.allow,
+	}
 }

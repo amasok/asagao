@@ -24,12 +24,19 @@ import (
 // spec's assignee is the default one, not one asked for; that default is not resolved
 // when where does not read Asana.
 func (q Query) BuildFilterWhere(ctx context.Context, spec readmodel.FilterSpec, where Where, now time.Time) (TaskList, error) {
-	out := TaskList{Where: where, AssigneeDefaulted: spec.Assignee == ""}
+	if err := spec.CheckSize(); err != nil { // (before Normalize: BuildFilter sees its result)
+		return TaskList{Where: where}, err
+	}
+	spec = spec.Normalize()                   // (Issue #240: assignees: [""] is no assignee written)
+	if err := spec.CheckShape(); err != nil { // before the project's name is looked for
+		return TaskList{Where: where}, err
+	}
+	out := TaskList{Where: where, AssigneeDefaulted: len(spec.Assignees) == 0}
 	reads := where
 	if reads.IsZero() {
 		reads = ListWhere
 	}
-	if spec.Assignee == "" && !reads.Has(gid.PlaceAsana) {
+	if len(spec.Assignees) == 0 && !reads.Has(gid.PlaceAsana) {
 		// The default assignee (me) filters Asana's tasks only, so a list that does not
 		// read Asana needs no me: it lists without an Asana login (Issue #144).
 		spec.DefaultAssignee = "any"
@@ -62,8 +69,8 @@ func (q Query) BuildFilterWhere(ctx context.Context, spec readmodel.FilterSpec, 
 	}
 	section := spec.Section
 	spec.Project, spec.Section = "", ""
-	if spec.Assignee == "" {
-		spec.Assignee = "any" // a project's tasks are everyone's, as BuildFilter has it
+	if len(spec.Assignees) == 0 {
+		spec.Assignees = []string{"any"} // a project's tasks are everyone's, as BuildFilter has it
 	}
 	f, err := q.BuildFilter(ctx, spec, now)
 	if err != nil {

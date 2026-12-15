@@ -99,6 +99,22 @@ func TestSearchesValidate(t *testing.T) {
 		"too many days":       {Name: "x", ModifiedWithinDays: readmodel.MaxModifiedWithinDays + 1},
 		"negative limit":      {Name: "x", Limit: -1},
 		"escape in condition": {Name: "x", Project: "a\x1b]0;t\x07"},
+		// #237: what can never match is refused when saved, as a run would refuse it
+		"overdue completed":         {Name: "x", Overdue: true, Completion: "completed"},
+		"due after before":          {Name: "x", DueAfter: "2026-12-01", DueBefore: "2026-11-01"},
+		"relative due after before": {Name: "x", DueAfter: "+7d", DueBefore: "today"},
+		"overdue due after today":   {Name: "x", Overdue: true, DueAfter: "today"},
+		// #240: each value of the lists, and what they can be
+		"escape in second tag":     {Name: "x", Tag: "a", Tags: []string{"b\x1b[2J"}},
+		"newline in a field":       {Name: "x", Fields: []string{"優先度=高", "優先度\n=中"}},
+		"escape in an assignee":    {Name: "x", Assignees: []string{"me", "a\x07"}},
+		"unassigned among others":  {Name: "x", Assignees: []string{"me", "none"}},
+		"any with another":         {Name: "x", Assignee: "any", Assignees: []string{"田中"}},
+		"bad tag_match":            {Name: "x", Tags: []string{"a", "b"}, TagMatch: "both"},
+		"escape in tag_match":      {Name: "x", TagMatch: "\x1b[2J"},
+		"21 tags":                  {Name: "x", Tags: manyValues(21)},
+		"21 fields with the field": {Name: "x", Field: "f=0", Fields: manyFields(20)},
+		"101 tags written":         {Name: "x", Tags: make([]string, 101)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := &fakeSearchFile{}
@@ -115,6 +131,81 @@ func TestSearchesValidate(t *testing.T) {
 	ok := readmodel.SavedSearch{Name: "x", DueBefore: "today", DueAfter: "-3d", Completion: "all", Section: "s", Project: "p"}
 	if err := ValidateSearch(ok); err != nil {
 		t.Fatal(err)
+	}
+	// one date absolute, the other relative: which is later hangs on the day it runs
+	for _, x := range []readmodel.SavedSearch{
+		{Name: "x", DueAfter: "2000-01-05", DueBefore: "today"},
+		{Name: "x", DueAfter: "today", DueBefore: "1999-01-01"},
+		{Name: "x", Overdue: true, Completion: "all"},
+		// #240: the lists; the same value many times is one
+		{Name: "x", Tag: "急ぎ", Tags: []string{"確認待ち"}, TagMatch: "all", Assignees: []string{"me", "田中"},
+			Fields: []string{"優先度=高", "優先度=中"}},
+		{Name: "x", Tags: append(manyValues(20), manyValues(20)...), TagMatch: "any"},
+		{Name: "x", Assignee: "any", Assignees: []string{"all", ""}},
+	} {
+		if err := ValidateSearch(x); err != nil {
+			t.Errorf("%+v: %v", x, err)
+		}
+	}
+}
+
+func manyValues(n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = "v" + strings.Repeat("x", i)
+	}
+	return out
+}
+
+func manyFields(n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = "f=" + strings.Repeat("x", i+1)
+	}
+	return out
+}
+
+// A search's single and list keys make one list, the single one first; Conditions name each
+// value (Issue #240).
+func TestSavedSearchLists(t *testing.T) {
+	x := readmodel.SavedSearch{Name: "x", Tag: "急ぎ", Tags: []string{"確認待ち", "急ぎ"}, TagMatch: "all",
+		Assignee: "me", Assignees: []string{"田中"}, Field: "優先度=高", Fields: []string{"優先度=中"}}
+	sp := x.Spec().Normalize()
+	if !reflect.DeepEqual(sp.Tags, []string{"急ぎ", "確認待ち"}) || sp.TagMatch != "all" ||
+		!reflect.DeepEqual(sp.Assignees, []string{"me", "田中"}) || !reflect.DeepEqual(sp.Fields, []string{"優先度=高", "優先度=中"}) {
+		t.Errorf("spec %+v", sp)
+	}
+	want := []string{"assignee=me", "assignee=田中", "tag=急ぎ", "tag=確認待ち", "tag=急ぎ", "tag_match=all", "field=優先度=高", "field=優先度=中"}
+	if got := x.Conditions(); !reflect.DeepEqual(got, want) {
+		t.Errorf("conditions %q, want %q", got, want)
+	}
+	// only the single keys: as before
+	old := readmodel.SavedSearch{Name: "o", Tag: "急ぎ", Assignee: "me"}
+	if sp := old.Spec(); !reflect.DeepEqual(sp.Tags, []string{"急ぎ"}) || !reflect.DeepEqual(sp.Assignees, []string{"me"}) || sp.Fields != nil {
+		t.Errorf("old spec %+v", sp)
+	}
+}
+
+// A search an earlier version let be saved with conditions that can never match (#237) does
+// not stop the file from being read: the others are listed and run, and it can be removed
+// (running it is the filter's error).
+func TestSearchesOldContradictionStillReads(t *testing.T) {
+	f := &fakeSearchFile{ss: []readmodel.SavedSearch{
+		{Name: "old", Overdue: true, Completion: "completed", DueAfter: "2026-12-01", DueBefore: "2026-11-01"},
+		{Name: "ok", Query: "x"},
+	}}
+	s := Searches{File: f}
+	if ss, err := s.List(); err != nil || len(ss) != 2 {
+		t.Fatalf("list: %v %v", ss, err)
+	}
+	if _, err := s.Get("ok"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Remove("old"); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.ss) != 1 || f.ss[0].Name != "ok" {
+		t.Fatalf("left %v", f.ss)
 	}
 }
 

@@ -51,7 +51,7 @@ func TestSpaceMenuCheckCatches(t *testing.T) {
 		"heading in Japanese": strings.Replace(doc, "\n#### View\n", "\n#### 表示\n", 1),
 		"key dropped":         strings.Replace(doc, "| `r` / `!` |", "| `r` |", 1),
 		"key moved":           strings.Replace(strings.Replace(doc, "| `r` / `!` |", "| `!` |", 1), "| `F` |", "| `F` / `r` |", 1),
-		"key made up":         strings.Replace(doc, "| `F` |", "| `F` / `%` |", 1),
+		"key made up":         strings.Replace(doc, "| `F` |", "| `F` / `'` |", 1),
 		"caret in Japanese":   strings.Replace(doc, "| `^ (caret)` |", "| `^ (上向き)` |", 1),
 		"section missing":     strings.Replace(doc, "### The space menu", "### The menu", 1),
 	} {
@@ -64,8 +64,9 @@ func TestSpaceMenuCheckCatches(t *testing.T) {
 	}
 }
 
-// menuKeyCell is a key in the first column of a row: `x` (the help's "^ (caret)" too).
-var menuKeyCell = regexp.MustCompile("`([^`]+)`")
+// menuKeyCell is a key in the first column of a row: `x` (the help's "^ (caret)" too), or
+// a backquote as Markdown writes it in code (two backquotes and a space around it).
+var menuKeyCell = regexp.MustCompile("`` (`) ``|`([^`]+)`")
 
 // spaceMenuProblems compares the section head of doc (a document in l) with actions().
 func spaceMenuProblems(doc, head string, l i18n.Lang) []string {
@@ -101,7 +102,7 @@ func spaceMenuProblems(doc, head string, l i18n.Lang) []string {
 				continue
 			}
 			for _, m := range menuKeyCell.FindAllStringSubmatch(cells[1], -1) {
-				got[strings.ReplaceAll(m[1], "\x00", "|")] = true
+				got[strings.ReplaceAll(m[1]+m[2], "\x00", "|")] = true
 			}
 		}
 		for _, k := range want[g] {

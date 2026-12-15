@@ -56,7 +56,7 @@ func withSubtasks(ctx context.Context, st *app.UseCases, rows []row, expanded ma
 		}
 		subs := children[r.task.GID]
 		for i := range subs {
-			add(row{task: &subs[i], depth: r.depth + 1})
+			add(row{task: &subs[i], depth: r.depth + 1, level: r.level}) // (under its parent's group)
 		}
 	}
 	for _, r := range rows {
@@ -105,6 +105,9 @@ func (m *Model) expandOrOpen() tea.Cmd {
 		return nil
 	}
 	if t.NumSubtasks == 0 || m.list.expanded[t.GID] {
+		if m.detailHidden() { // no detail pane next to the list: the full screen, as the timeline's l
+			return m.openDetail()
+		}
 		m.focus = paneDetail
 		return nil
 	}

@@ -47,7 +47,7 @@ func githubDeskHarnessRepos(t *testing.T, writable bool, repos []string) (*harne
 // 送る queues the issue and its Status, and the desk's list shows it being sent there.
 func TestDeskSendToGitHub(t *testing.T) {
 	h, task := githubDeskHarness(t, true)
-	h.key("u")
+	h.key("~")
 	p := h.m.picker
 	if p == nil {
 		t.Fatalf("no picker: %q", h.m.status)
@@ -103,7 +103,7 @@ func TestDeskSendToGitHub(t *testing.T) {
 	}
 	// Being sent: u and x say it is on its way to GitHub.
 	h.selectTaskNamed("#123 を直す手順")
-	h.key("u")
+	h.key("~")
 	if h.m.picker != nil || h.m.status != tDeskSendingGitHub.In(i18n.Ja) {
 		t.Errorf("u while sent: %q", h.m.status)
 	}
@@ -112,7 +112,7 @@ func TestDeskSendToGitHub(t *testing.T) {
 // A draft (no repository asked without repos), with no Status; やめる queues nothing.
 func TestDeskSendToGitHubDraftAndCancel(t *testing.T) {
 	h, _ := githubDeskHarnessRepos(t, true, nil)
-	h.key("u")
+	h.key("~")
 	h.choose(markGitHub + " amasok/1 asagao")
 	if s := h.pickerText(); strings.Contains(s, "Issue") {
 		t.Fatalf("the form asked without repos: %s", s)
@@ -125,7 +125,7 @@ func TestDeskSendToGitHubDraftAndCancel(t *testing.T) {
 	if n := len(h.ops()); n != 0 || h.m.picker != nil {
 		t.Fatalf("やめる queued %d", n)
 	}
-	h.key("u")
+	h.key("~")
 	h.choose(markGitHub + " amasok/1 asagao")
 	h.choose("（付けない）")
 	h.choose("送る")
@@ -138,7 +138,7 @@ func TestDeskSendToGitHubDraftAndCancel(t *testing.T) {
 // A Project the viewer may not change is listed, not choosable, with why.
 func TestDeskSendToGitHubReadOnly(t *testing.T) {
 	h, _ := githubDeskHarness(t, false)
-	h.key("u")
+	h.key("~")
 	p := h.m.picker
 	if p == nil {
 		t.Fatal("no picker")

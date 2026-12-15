@@ -18,14 +18,15 @@ import (
 
 // opColumns are the columns of the outbox scanOp reads, in its order.
 const opColumns = `id, kind, task_gid, payload, base, base_modified_at, state, conflict, last_error, attempts, created_at,
-	sent_at, last_sent_at, verify, place`
+	sent_at, last_sent_at, verify, place, approval_id, approval_seq, approved, signature`
 
 // scanOp reads an entry (opColumns) with scan (a row's or rows' Scan).
 func scanOp(scan func(dest ...any) error) (*Op, error) {
 	var op Op
 	var payload, base, conflict, place string
 	if err := scan(&op.ID, &op.Kind, &op.TaskGID, &payload, &base, &op.BaseModifiedAt,
-		&op.State, &conflict, &op.LastError, &op.Attempts, &op.CreatedAt, &op.SentAt, &op.LastSentAt, &op.Verify, &place); err != nil {
+		&op.State, &conflict, &op.LastError, &op.Attempts, &op.CreatedAt, &op.SentAt, &op.LastSentAt, &op.Verify, &place,
+		&op.ApprovalID, &op.ApprovalSeq, &op.Approved, &op.Signature); err != nil {
 		return nil, err
 	}
 	op.Place = opPlace(place)

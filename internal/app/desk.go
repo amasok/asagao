@@ -96,6 +96,9 @@ type Desk struct {
 	// AgentSend reads [local] agent_send again (at every send by an agent by itself,
 	// Issue #151 段 4): false refuses them. Nil: allowed.
 	AgentSend func() (bool, error)
+	// AgentFooter reads [write] agent_comment_footer again (Issue #248): the line an
+	// agent's comments sent to Asana end with ({by} not filled in; nil or "": none).
+	AgentFooter func() (string, error)
 }
 
 // The files in BackupDir.

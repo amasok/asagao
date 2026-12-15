@@ -233,7 +233,7 @@ Besides the permissions for PRs, the following are needed.
 ### How to read them
 
 - TUI: the "◇ GitHub" part at the end of the sidebar ([the TUI's "GitHub Projects"](tui.md#github-projects)). List and board, the Item's detail, and search with `/`. Only the Item's fields can be changed (see "Where it can be used" in [Writing](#writing-changing-fields)).
-- CLI: `asagao task list --where github`, `--project amasok/1`, `--group-by Status`, `asagao task show gh:PVTI_…`, `asagao project list`, `asagao project show amasok/1` ([the CLI's "GitHub Projects"](cli.md#github-projects)).
+- CLI: `asagao task list --where github`, `--project amasok/1`, `--group-by Status` (one level only; two levels, as for an Asana project, are an error), `asagao task show gh:PVTI_…`, `asagao project list`, `asagao project show amasok/1` ([the CLI's "GitHub Projects"](cli.md#github-projects)).
 - MCP: `where: "github"` in `list_tasks` and `search_tasks` (`"all"` is everything: Asana, local and GitHub), `get_task`, `list_projects`, `get_project` ([MCP's "GitHub Projects"](mcp.md#github-projects)).
 - An Item has the same row shape as an Asana task, with a `github` key holding the kind, repo, number, state, author, assignees, labels and field values. Of the Project's date fields, the first one named `期日`, `締め切り`, `Due`, `Due date` or `Deadline` is used as the due date (due date filters and sorting work).
 - Outside people: Issues, PRs and comments by someone who is neither you nor an OWNER, MEMBER or COLLABORATOR of the Project's owner (or of a watched repository) have `external: true` (on screen, "ext" and "[outside]"). An OWNER of someone else's repository is an outside person too.
@@ -342,7 +342,7 @@ A [local-only task](local.md) (`desk:`) can be made a draft in a Project, or an 
 | The Status chosen | The value of the Project's Status field |
 
 - It can be sent only to Projects that are in the setting `projects`, synced, and that you have the right to change. Issues can be created only in repositories in the setting `repos` (other repositories are not looked for). PRs are not created.
-- Where it can be used: the TUI's `u` (`space ^`; [TUI](tui.md#confirming-send-copy-and-move)), the CLI's `task send <desk:…> --github-project <owner/number> [--issue-repo <owner/name>] [--status <name>]` ([CLI](cli.md#github-projects)), and MCP's `send_to_github` ([MCP](mcp.md#send_to_github)).
+- Where it can be used: the TUI's `~` (`space ^`; [TUI](tui.md#confirming-send-copy-and-move)), the CLI's `task send <desk:…> --github-project <owner/number> [--issue-repo <owner/name>] [--status <name>]` ([CLI](cli.md#github-projects)), and MCP's `send_to_github` ([MCP](mcp.md#send_to_github)).
 - As soon as it is sent, the local task becomes `⇡ … → ◇ owner/number` (being sent), and a temporary Item with `⇡` (`gh:new:…`) shows in the Project's list and board. Once sent, it leaves local and becomes the Project's Item (`gh:PVTI_…`). Offline, it is sent on the next sync.
 - Sending twice creates only one.
 - Permissions needed: to create an Issue, the right to create Issues in that repository is needed too (for a classic PAT, `repo`, or `public_repo` if it is not private).

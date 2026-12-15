@@ -368,8 +368,8 @@ func (m *Model) handleSectionTagPicker(p *picker, item pickerItem) (tea.Cmd, boo
 		if item.value == "" || item.value != m.choosing.tag.GID {
 			return nil, true // やめる
 		}
-		if m.list.tagFilter == m.choosing.tag.GID {
-			m.list.tagFilter = "" // the list filtered by it would be empty
+		if hasGID(m.list.tagFilters, m.choosing.tag.GID) { // (a list needing it would be empty)
+			m.list.tagFilters = toggleNamed(m.list.tagFilters, namedGID{gid: m.choosing.tag.GID})
 		}
 		return m.deleteTag(m.choosing.tag), true
 	}

@@ -51,6 +51,9 @@ func (s *Store) ReplaceAttachments(ctx context.Context, taskGID string, atts []m
 
 // SetAttachmentPath records where an attachment was downloaded.
 func (s *Store) SetAttachmentPath(ctx context.Context, gid, path string) error {
+	if err := webWrite(ctx); err != nil {
+		return err
+	}
 	_, err := s.db.ExecContext(ctx, "UPDATE attachments SET local_path = ? WHERE gid = ?", path, gid)
 	return err
 }

@@ -83,6 +83,10 @@ type line struct {
 	Reason   *lineReason `json:"reason,omitempty"`
 	Note     string      `json:"note,omitempty"`
 	Verified bool        `json:"verified,omitempty"`
+	// an approved line's (EventApproved)
+	Approval  string `json:"approval,omitempty"`
+	Passkey   string `json:"passkey,omitempty"`
+	Challenge string `json:"challenge,omitempty"`
 }
 
 // lineTarget, lineItem and lineReason are Target, Item and Reason as written: a name or a
@@ -181,6 +185,7 @@ func encode(r Record, mode string, ts time.Time, pid int) ([]byte, error) {
 		Event: short(r.Event), Result: short(r.Result), By: short(r.By), Tool: short(r.Tool),
 		Place: short(r.Place), Call: short(r.Call), Attempts: r.Attempts, Op: r.Op,
 		Cancels: r.Cancels, PrevOp: r.PrevOp, Note: redactLimitString(r.Note, MaxName), Verified: r.Verified,
+		Approval: short(r.Approval), Passkey: short(r.Passkey), Challenge: short(r.Challenge),
 	}
 	if !r.QueuedAt.IsZero() {
 		l.QueuedAt = r.QueuedAt.Local().Format(queuedAtLayout)

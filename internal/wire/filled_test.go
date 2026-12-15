@@ -41,6 +41,12 @@ var mayBeNil = map[string]string{
 	"app.Comments.required":     "nil never requires a confirm token (Comments.Guarded sets it)",
 	// Issue #188: only asagao mcp --allow-write sets it, per call (updateGitHubItem)
 	"app.GitHubFields.Allow": "nil allows every field (no --allow-write)",
+	// Issue #246: the read path of the approvals (ApprovalReads) has neither the key nor a
+	// service: it reads the store only, and approves nothing
+	"app.Approvals.Key":    "nil on the read path (ApprovalReads): Approve and Discard refuse",
+	"app.Approvals.Remote": "nil on the read path (ApprovalReads), and offline: every before is the cache's",
+	// Issue #247: the read path neither checks nor approves with a passkey
+	"app.Approvals.WebCreds": "nil on the read path (ApprovalReads): NewWebProof refuses",
 }
 
 // wiredPackages are the packages whose structs the walk goes into.
@@ -207,7 +213,7 @@ func TestNilPortsFindsThem(t *testing.T) {
 		return ft == reflect.TypeFor[app.NameFinder]()
 	})
 	if strings.Join(got, ",") != "Tasks.Store (app.TaskStore),Tasks.Text (app.RichText),Tasks.Desk.Store (app.DeskStore),Tasks.Desk.Text (app.RichText),"+
-		"Tasks.Desk.GitHub.Store (app.GitHubWriteStore),Tasks.Desk.GitHub.Items (app.GitHubProjectStore),Tasks.Desk.AgentSend (func() (bool, error))" {
+		"Tasks.Desk.GitHub.Store (app.GitHubWriteStore),Tasks.Desk.GitHub.Items (app.GitHubProjectStore),Tasks.Desk.AgentSend (func() (bool, error)),Tasks.Desk.AgentFooter (func() (string, error))" {
 		t.Errorf("nilPorts(Tasks) = %v", got)
 	}
 }

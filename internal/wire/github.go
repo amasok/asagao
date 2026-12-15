@@ -117,6 +117,7 @@ func gitHub[S GitHubStore](ctx context.Context, st S, cfg settings.Config, load 
 			}
 			return again == token, err
 		},
+		ApprovalKey: ApprovalKey(),
 	}), nil
 }
 

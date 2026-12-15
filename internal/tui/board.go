@@ -24,7 +24,29 @@ type boardColumn struct {
 	tasks []*readmodel.TaskSummary
 }
 
-const minBoardColumn = 26
+// boardColumnWidths are the steps of a column's least width ({ / } on the board, remembered
+// in the layout); defaultBoardColumn is the one before any is chosen.
+var boardColumnWidths = []int{16, 20, 26, 34, 44, 60}
+
+const defaultBoardColumn = 26
+
+// boardColumnWidth is the least width of a board column: the chosen step, or the default
+// when none (or one not among the steps) is chosen.
+func (m *Model) boardColumnWidth() int {
+	if slices.Contains(boardColumnWidths, m.board.colW) {
+		return m.board.colW
+	}
+	return defaultBoardColumn
+}
+
+// stepBoardColumn moves the column width a step (-1 narrower, +1 wider); at either end it
+// stays.
+func (m *Model) stepBoardColumn(step int) {
+	i := slices.Index(boardColumnWidths, m.boardColumnWidth()) + step
+	if i >= 0 && i < len(boardColumnWidths) {
+		m.board.colW = boardColumnWidths[i]
+	}
+}
 
 // boardActive reports whether the task area shows the board instead of the list.
 func (m *Model) boardActive() bool {
@@ -44,7 +66,7 @@ func (m *Model) boardColumns() []boardColumn {
 		tasks = append(tasks, *r.task)
 		refs = append(refs, r.task)
 	}
-	groups, bucket := projectGroups(m.lang, m.currentScope(), m.list.grouping, tasks)
+	groups, bucket := projectGroups(m.lang, m.currentScope(), m.list.grouping.First(), tasks) // the board: the first axis only (design 4 章)
 	cols := make([]boardColumn, len(groups))
 	for i, g := range groups {
 		cols[i].taskGroup = g
@@ -86,6 +108,15 @@ func (m *Model) selectInBoard(gid string) {
 }
 
 func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
+	switch key {
+	case "{", "}": // the columns' width: the selected column stays (the drawing keeps it on screen)
+		if key == "{" {
+			m.stepBoardColumn(-1)
+		} else {
+			m.stepBoardColumn(+1)
+		}
+		return m, m.saveLayout()
+	}
 	cols := m.boardColumns()
 	if len(cols) == 0 {
 		if key == "h" || key == "left" {
@@ -103,6 +134,10 @@ func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
 		m.board.col--
 	case "l", "right":
 		m.board.col = min(m.board.col+1, len(cols)-1)
+	case "0":
+		m.board.col = 0
+	case "$":
+		m.board.col = len(cols) - 1
 	case "j", "down":
 		m.board.row++
 	case "k", "up":
@@ -116,7 +151,7 @@ func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
 		if t == nil {
 			return m, nil
 		}
-		if t.GitHub != nil && (m.list.grouping.Kind != app.GroupByGitHubField || !m.githubWritable()) { // the card stays: so does the cursor
+		if t.GitHub != nil && (m.list.grouping.First().Kind != app.GroupByGitHubField || !m.githubWritable()) { // the card stays: so does the cursor
 			m.status = tGitHubReadOnly.In(m.lang)
 			return m, nil
 		}
@@ -132,11 +167,16 @@ func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.board.col = target
-		return m, m.moveCard(*t, cols[target].taskGroup)
+		return m, m.moveCard(*t, m.list.grouping.First(), cols[target].taskGroup)
 	case "enter":
 		return m, m.openDetail()
 	default:
-		return m, nil
+		page := m.boardRows()
+		d, ok := pageDelta(key, page/2, page)
+		if !ok {
+			return m, nil
+		}
+		m.board.row += d
 	}
 	m.board.row = clamp(m.board.row, 0, len(cols[m.board.col].tasks)-1)
 	if t := m.boardSelected(); t != nil && (prev == nil || prev.GID != t.GID) {
@@ -149,10 +189,28 @@ func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
 // renderBoard draws the board; a local project's starts with a line that says so (the
 // columns have titles of their own).
 func (m *Model) renderBoard(w, h int) string {
-	if t := m.deskPaneTitle(); t != "" && h > 4 {
+	if t := m.deskPaneTitle(); t != "" && m.boardColumnsHeight(h) < h {
 		return m.st.localHead.Render(ansi.Truncate(" "+t, w, "…")) + "\n" + m.renderBoardColumns(w, h-1)
 	}
 	return m.renderBoardColumns(w, h)
+}
+
+// boardColumnsHeight is the height the columns get in a board h high: a local project's
+// line takes one when there is room for it.
+func (m *Model) boardColumnsHeight(h int) int {
+	if m.deskPaneTitle() != "" && h > 4 {
+		return h - 1
+	}
+	return h
+}
+
+// boardColumnRows is the number of cards a column h high shows (less its border and title).
+func boardColumnRows(h int) int { return h - 3 }
+
+// boardRows is the number of cards a column shows on the screen now, at least 1: a page
+// for the paging keys (Issue #244).
+func (m *Model) boardRows() int {
+	return max(1, boardColumnRows(m.boardColumnsHeight(m.bodyHeight())))
 }
 
 func (m *Model) renderBoardColumns(w, h int) string {
@@ -160,7 +218,7 @@ func (m *Model) renderBoardColumns(w, h int) string {
 	if len(cols) == 0 {
 		return m.pane(tPaneBoard.In(m.lang), []string{m.st.dim.Render(tBoardNoSection.In(m.lang))}, w, h, m.focus == paneList)
 	}
-	visible := clamp(w/minBoardColumn, 1, len(cols))
+	visible := clamp(w/m.boardColumnWidth(), 1, len(cols))
 	if m.board.col < m.board.colOffset {
 		m.board.colOffset = m.board.col
 	}
@@ -180,7 +238,7 @@ func (m *Model) renderBoardColumns(w, h int) string {
 		used += colW
 		col := cols[i]
 		inner := colW - 4
-		rows := h - 3
+		rows := boardColumnRows(h)
 		offset := 0
 		if i == m.board.col && m.board.row >= rows {
 			offset = m.board.row - rows + 1
@@ -227,6 +285,9 @@ func (m *Model) cardLine(t *readmodel.TaskSummary, w int, today string, selected
 	}
 	if t.Pending && !t.Place.IsDesk() { // (never on the local-only: ⌂ is never sent)
 		name += " " + markPending
+	}
+	if t.AwaitingApproval {
+		name += " " + markAwaiting
 	}
 	sending := t.SendingTo != "" // a local-only task being sent (desk.go): dim, ⇡
 	if sending {
@@ -337,8 +398,9 @@ const (
 	// templates.go
 	pickTaskTemplate
 	pickProjectTemplate
-	pickStart   // a task's start date (startdate.go)
-	pickGroupBy // what a project's tasks are grouped by (grouping.go)
+	pickStart    // a task's start date (startdate.go)
+	pickGroupBy  // what a project's tasks are grouped by (grouping.go)
+	pickGroupBy2 // the second axis of it, inside the first (#241)
 	// bulkfields.go
 	pickEditFields     // フィールドを編集: the field to change
 	pickBulkField      // the value of an enum field for the marked tasks
@@ -348,6 +410,7 @@ const (
 	pickBulkTag        // a tag to add to / remove from the marked tasks
 	pickBulkTagAction  // add or remove it
 	pickGroupValue     // the group to move to (m while grouped by a field; grouping.go)
+	pickGroupAxis      // which of two axes m changes (grouping.go, #241)
 	pickDesk           // sending to Asana, copying to the desk, deleting there (desksend.go)
 	pickAnchor         // deleting or moving what hangs on an Asana task (anchor.go)
 	// pulls.go
@@ -356,6 +419,12 @@ const (
 	// ghwrite.go
 	pickGitHubField  // the value of a field of GitHub's items
 	pickGitHubFields // the field of GitHub's items to change ($)
+	// narrow.go (pickTag, pickFieldFilter too)
+	pickAssigneeFilter // narrow the list by assignee: toggles
+	// views.go
+	pickView             // the project's named views, and saving, overwriting, deleting one
+	pickDeleteViewTarget // the view to delete
+	pickDeleteView       // confirm deleting it
 )
 
 type pickerItem struct {
@@ -364,6 +433,9 @@ type pickerItem struct {
 	// what is said after the choice
 	name    string
 	checked bool // pickTags: the task has this tag
+	// strong: a part of the label shown bold, but on the selected row (narrow.go: the way
+	// the tags match)
+	strong string
 	// header: a heading of the items below it; disabled: shown (with why, in hint) but not
 	// choosable. The cursor stops on neither.
 	header, disabled bool
@@ -408,6 +480,13 @@ type picker struct {
 	fields []readmodel.CustomFieldView
 	groups []taskGroup
 	detail *readmodel.TaskDetail
+	// axis: the axis whose groups p.groups are (pickGroupValue); axes: the two to choose
+	// from (pickGroupAxis), as they were when m was pressed
+	axis grouping
+	axes groupings
+	// groupBy: what the grouping chooser carries from its first step to its second
+	// (pickGroupBy, pickGroupBy2; grouping.go)
+	groupBy *groupByChoice
 	// tagged: the gids of the marked tasks that have each tag (pickBulkTag, …Action);
 	// tag: the tag chosen (pickBulkTagAction)
 	tagged map[string][]string
@@ -441,17 +520,7 @@ func (m *Model) openTagPicker() tea.Cmd {
 	}
 }
 
-func (m *Model) showTagPicker(tags []readmodel.TagCount) {
-	l := m.lang
-	p := &picker{kind: pickTag, title: tTagFilterTitle.In(l), items: []pickerItem{{label: tTagFilterAll.In(l)}}}
-	for i, t := range tags {
-		p.items = append(p.items, pickerItem{label: "#" + t.Name, value: t.Name, hint: tTagOpen.F(l, t.Open)})
-		if t.Name == m.list.tagFilter {
-			p.cursor = i + 1
-		}
-	}
-	m.picker = p
-}
+// (showTagPicker: narrow.go)
 
 // openSectionPicker lets the user choose a section to move the selected task to.
 func (m *Model) openSectionPicker() {
@@ -516,6 +585,14 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 		p.cursor = nextChoosable(p.items, 0, 1)
 	case "G", "end":
 		p.cursor = nextChoosable(p.items, len(p.items)-1, -1)
+	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "pgdown", "pgup":
+		page := m.pickerRows()
+		d, _ := pageDelta(key, page/2, page)
+		dir := 1
+		if d < 0 {
+			dir = -1
+		}
+		p.cursor = nextChoosable(p.items, clamp(p.cursor+d, 0, len(p.items)-1), dir)
 	case "enter", "space":
 		if p.cursor < 0 || p.cursor >= len(p.items) || !p.items[p.cursor].choosable() {
 			return m, nil
@@ -540,6 +617,12 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 			return m, m.toggleFieldOption(p, item)
 		case pickBulkFieldMulti:
 			return m, m.toggleBulkOption(p, item)
+		case pickTag: // the narrowings (narrow.go)
+			return m, m.pickTagFilter(p, item)
+		case pickFieldFilter:
+			return m, m.pickFieldFilter(p, item)
+		case pickAssigneeFilter:
+			return m, m.pickAssigneeFilter(p, item)
 		}
 		if key == "space" {
 			return m, nil
@@ -578,6 +661,9 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 		if cmd, ok := m.handleTimePicker(p, item); ok {
 			return m, cmd
 		}
+		if cmd, ok := m.handleViewPicker(p, item); ok {
+			return m, cmd
+		}
 		switch p.kind {
 		case pickDayTask:
 			return m, m.openTaskDetail(item.value)
@@ -590,8 +676,6 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 				value = item.value
 			}
 			return m, m.setField(p.task, p.field, value, false)
-		case pickFieldFilter:
-			return m, m.applyFieldFilter(item.value)
 		case pickRemoveField:
 			if item.value == "" {
 				return m, nil // やめる
@@ -600,6 +684,8 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 		case pickSavedSearch:
 			return m, m.applySavedSearch(item.value)
 		case pickGroupBy:
+			return m, m.groupByFirstChosen(p, item)
+		case pickGroupBy2:
 			return m, m.setGroupBy(p.project, item)
 		case pickArchive:
 			return m, m.archive(item.value)
@@ -626,10 +712,6 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 			fmt.Sscan(item.value, &f)
 			m.list.filter = filterMode(f)
 			return m, m.loadTasks()
-		case pickTag:
-			m.list.tagFilter = item.value
-			m.list.cursor, m.list.offset = 0, 0
-			return m, m.loadTasks()
 		case pickSection:
 			return m, m.moveTask(p.task, p.project, item.value, item.label)
 		case pickMySection:
@@ -641,7 +723,9 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *Model) renderPicker(w, h int) string {
+// pickerHead is the lines the chooser shows above its items in a pane w×h: the body
+// (wrapped, cut short on a low screen), the help and the blank lines.
+func (m *Model) pickerHead(w, h int) []string {
 	p := m.picker
 	help := tPickerKeys.In(m.lang)
 	if p.note != "" {
@@ -661,7 +745,23 @@ func (m *Model) renderPicker(w, h int) string {
 	if len(lines) > 0 {
 		lines = append(lines, "")
 	}
-	lines = append(lines, m.st.dim.Render(help), "")
+	return append(lines, m.st.dim.Render(help), "")
+}
+
+// pickerItemRows is the number of items the chooser shows in a pane h high below a head
+// of head lines.
+func pickerItemRows(h, head int) int { return h - 4 - head }
+
+// pickerRows is the number of items the chooser shows on the screen now, at least 1: a
+// page for the paging keys (Issue #244).
+func (m *Model) pickerRows() int {
+	h := m.bodyHeight()
+	return max(1, pickerItemRows(h, len(m.pickerHead(m.width, h))))
+}
+
+func (m *Model) renderPicker(w, h int) string {
+	p := m.picker
+	lines := m.pickerHead(w, h)
 	head := len(lines)
 	for i, it := range p.items {
 		switch {
@@ -673,6 +773,9 @@ func (m *Model) renderPicker(w, h int) string {
 			continue
 		}
 		line := it.label
+		if it.strong != "" && i != p.cursor { // (plain on the selected row: Issue #118)
+			line = strings.Replace(line, it.strong, m.st.headerScope.Render(it.strong), 1)
+		}
 		switch {
 		case it.hint != "" && i == p.cursor:
 			// plain on the selected row: a style of its own would end the selection's
@@ -684,7 +787,7 @@ func (m *Model) renderPicker(w, h int) string {
 		lines = append(lines, m.highlight(line, w-4, i == p.cursor, true))
 	}
 	// keep the cursor visible
-	if extra := p.cursor + head - (h - 4); extra > 0 && head+extra <= len(lines) {
+	if extra := p.cursor - pickerItemRows(h, head); extra > 0 && head+extra <= len(lines) {
 		lines = append(lines[:head], lines[head+extra:]...)
 	}
 	return m.pane(p.title, lines, w, h, true)
@@ -707,18 +810,19 @@ func (m *Model) moveTask(t readmodel.TaskSummary, project, section, sectionName 
 	}
 }
 
-// moveCard moves a card to the board column g: to its section, its option of the field
-// grouped by (outbox), or its assignee.
-func (m *Model) moveCard(t readmodel.TaskSummary, g taskGroup) tea.Cmd {
+// moveCard moves a card to group g of axis: to its section, its option of the field
+// (outbox), or its assignee. The board's H / L pass the first axis; m in a list of two
+// axes the one chosen (design 3.3), so a value of the second never goes to the first.
+func (m *Model) moveCard(t readmodel.TaskSummary, axis grouping, g taskGroup) tea.Cmd {
 	if t.Place.IsDesk() && t.SendingTo != "" { // waits until it is sent (desksend.go)
 		m.status = deskSendingRefusal(m.lang, &t)
 		return nil
 	}
 	if t.GitHub != nil || strings.HasPrefix(t.GID, "gh:") { // its field's value (ghwrite.go)
-		return m.moveGitHubCard(t, g)
+		return m.moveGitHubCard(t, axis, g)
 	}
 	m.list.selectAfter = t.GID // the cursor follows the card to its new column
-	switch gr := m.list.grouping; gr.Kind {
+	switch gr := axis; gr.Kind {
 	case groupField:
 		f := groupFieldView(gr)
 		var value any

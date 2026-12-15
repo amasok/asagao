@@ -28,7 +28,7 @@ func TestAnchorSendComment(t *testing.T) {
 	h.selectTaskNamed("ソファを買う")
 	h.key(";")
 	h.key("G") // the comment, last
-	h.key("u")
+	h.key("~")
 	if p := h.m.picker; p == nil || p.anchor == nil || p.anchor.op != anchorOpSend {
 		t.Fatalf("u on a comment: %+v (%s)", h.m.picker, h.m.status)
 	}
@@ -55,7 +55,7 @@ func TestAnchorSendComment(t *testing.T) {
 		t.Errorf("the screen does not say it is being sent:\n%s", h.screen())
 	}
 	// Again: not twice.
-	h.key("u")
+	h.key("~")
 	if h.m.picker != nil || !strings.Contains(h.m.status, "送っています") {
 		t.Errorf("u on a comment being sent: %+v %q", h.m.picker, h.m.status)
 	}
@@ -71,7 +71,7 @@ func TestAnchorEditThenSend(t *testing.T) {
 	h.selectTaskNamed("ソファを買う")
 	h.key(";")
 	h.key("G")
-	h.key("u")
+	h.key("~")
 	h.pickLabel("直してから送る")
 	cs := h.threadComments()
 	if len(cs) != 2 || cs[0].TextMD != "原因は\nセッションの\n期限切れ\n4 行目" || cs[1].CreatedBy != desk.ByTUI ||

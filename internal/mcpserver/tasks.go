@@ -32,7 +32,21 @@ func clampLimit(limit, def int) int {
 	return min(limit, maxLimit)
 }
 
+// filterLimit is clampLimit for a task filter's limit, but a negative one is kept, so that
+// BuildFilter rejects it rather than reading it as the default (Issue #237).
+func filterLimit(limit, def int) int {
+	if limit < 0 {
+		return limit
+	}
+	return clampLimit(limit, def)
+}
+
 func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.CallToolResult, TasksOutput, error) {
+	if in.View != "" { // a saved view's conditions (Issue #242)
+		if err := s.viewInput(ctx, &in); err != nil {
+			return nil, TasksOutput{}, err
+		}
+	}
 	where, err := app.ParseWhere(in.Where, app.ListWhere)
 	if err != nil {
 		return nil, TasksOutput{}, err
@@ -68,12 +82,15 @@ func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.Cal
 	if f.ProjectGID != "" && !local { // a local project has nothing to fetch from Asana
 		note, fetched = s.openProject(ctx, f.ProjectGID)
 	}
-	var grouping app.Grouping
+	var grouping app.Groupings
 	if in.GroupBy != "" { // after openProject: its fields may have just been fetched
-		if grouping, err = s.query().GroupBy(ctx, f.ProjectGID, in.GroupBy); err != nil {
+		if grouping, err = s.query().Groupings(ctx, f.ProjectGID, in.GroupBy); err != nil {
+			if in.View != "" { // the view's group_by, not an argument given
+				return nil, TasksOutput{}, fmt.Errorf("view %q: group_by: %w", in.View, err)
+			}
 			return nil, TasksOutput{}, fmt.Errorf("group_by: %w", err)
 		}
-		if in.Redact && grouping.Kind == app.GroupByAssignee {
+		if in.Redact && grouping.Has(app.GroupByAssignee) { // either level (#241)
 			return nil, TasksOutput{}, i18n.Errorf(tErrRedactGroupBy)
 		}
 	}
@@ -152,9 +169,19 @@ func (s *Server) searchTasksAsIs(ctx context.Context, in SearchInput) (*mcp.Call
 	if err != nil {
 		return nil, SearchOutput{}, err
 	}
-	list, err := s.filter(ctx, in.TaskFilterInput, where, "any", nil)
+	// with remote, a tag or field the cache lacks may come with the tasks Asana finds: it is
+	// checked after the search, when nothing was found (#237)
+	remote := in.Remote && where.Has(idgid.PlaceAsana)
+	list, err := s.filterNames(ctx, in.TaskFilterInput, where, "any", nil, remote)
 	if err != nil {
 		return nil, SearchOutput{}, err
+	}
+	checkNames := func() error {
+		if !remote {
+			return nil
+		}
+		_, err := s.filter(ctx, in.TaskFilterInput, where, "any", nil)
+		return err
 	}
 	list.Filter.Query = in.Query
 	f := list.Filter
@@ -164,6 +191,9 @@ func (s *Server) searchTasksAsIs(ctx context.Context, in SearchInput) (*mcp.Call
 		note, _ = s.openProject(ctx, f.ProjectGID)
 	}
 	if !in.Remote || local || !where.Has(idgid.PlaceAsana) { // remote searches Asana only
+		if err := checkNames(); err != nil {
+			return nil, SearchOutput{}, err
+		}
 		lr, err := s.query().ListTasksNoted(ctx, list)
 		if f.ProjectGID == "" && where.Has(idgid.PlaceAsana) {
 			note = s.unfetchedNote(ctx)
@@ -184,6 +214,11 @@ func (s *Server) searchTasksAsIs(ctx context.Context, in SearchInput) (*mcp.Call
 		res.Tasks, unapplied = append(res.Tasks, lr.Tasks...), lr.Unapplied
 		if f.Limit > 0 && len(res.Tasks) > f.Limit {
 			res.Tasks = res.Tasks[:f.Limit]
+		}
+	}
+	if len(res.Tasks) == 0 {
+		if err := checkNames(); err != nil { // the cache, with what Asana found, lacks it still
+			return nil, SearchOutput{}, err
 		}
 	}
 	out := SearchOutput{Tasks: res.Tasks, Count: len(res.Tasks), RemoteFound: res.Found}
@@ -241,13 +276,31 @@ func (f finder) FindTags(ctx context.Context, q string) (int, error) {
 // filter builds the filter of a list or a search that reads where (app.BuildFilterWhere:
 // a local-only project's name lists its tasks).
 func (s *Server) filter(ctx context.Context, in TaskFilterInput, where app.Where, defaultAssignee string, defaultCompleted *bool) (app.TaskList, error) {
+	return s.filterNames(ctx, in, where, defaultAssignee, defaultCompleted, false)
+}
+
+// filterNames is filter; namesLater leaves the tag and the field unchecked against the
+// cache (readmodel.FilterSpec.NamesLater).
+func (s *Server) filterNames(ctx context.Context, in TaskFilterInput, where app.Where, defaultAssignee string, defaultCompleted *bool, namesLater bool) (app.TaskList, error) {
 	return s.query().BuildFilterWhere(ctx, readmodel.FilterSpec{
-		Assignee: in.Assignee, DefaultAssignee: defaultAssignee,
-		Project: in.Project, Section: in.Section, Tag: in.Tag, Field: in.Field,
+		NamesLater: namesLater,
+		Assignees:  withSingle(in.Assignee, in.Assignees), DefaultAssignee: defaultAssignee,
+		Project: in.Project, Section: in.Section, Tags: withSingle(in.Tag, in.Tags), TagMatch: in.TagMatch,
+		Fields:    withSingle(in.Field, in.Fields),
 		DueBefore: in.DueBefore, DueAfter: in.DueAfter,
 		Completion: in.Completion, DefaultCompleted: defaultCompleted,
-		Overdue: in.Overdue, ModifiedWithinDays: in.ModifiedWithinDays, Limit: clampLimit(in.Limit, 100),
+		Overdue: in.Overdue, ModifiedWithinDays: in.ModifiedWithinDays, Limit: filterLimit(in.Limit, 100),
 	}, where, s.Now())
+}
+
+// withSingle is a filter's values: the single argument (when set) first, then the list's
+// (Issue #240). BuildFilter checks their size before it normalizes them; an empty list
+// (or only empty values) is the default.
+func withSingle(one string, many []string) []string {
+	if one == "" {
+		return many
+	}
+	return append([]string{one}, many...)
 }
 
 func (s *Server) getTaskAsIs(ctx context.Context, in GetTaskInput) (*mcp.CallToolResult, GetTaskOutput, error) {
@@ -262,9 +315,10 @@ func (s *Server) getTaskAsIs(ctx context.Context, in GetTaskInput) (*mcp.CallToo
 		return s.getDeskTask(ctx, in)
 	}
 	var out GetTaskOutput
+	var fetchErr error
 	if !in.Offline {
-		if err := s.fetchDetails(ctx, in.GID); err != nil {
-			out.Note = tNoteTaskFromCache.F(s.Lang, i18n.Message(s.Lang, err))
+		if fetchErr = s.fetchDetails(ctx, in.GID); fetchErr != nil {
+			out.Note = tNoteTaskFromCache.F(s.Lang, i18n.Message(s.Lang, fetchErr))
 		}
 	}
 	d, err := s.query().GetTask(ctx, in.GID)
@@ -272,6 +326,9 @@ func (s *Server) getTaskAsIs(ctx context.Context, in GetTaskInput) (*mcp.CallToo
 		if lerr := s.fillLocal(ctx, &out, in.GID); lerr == nil && out.LocalNote != "" {
 			out.Note = addNote(out.Note, tNoteTaskNotInCache.F(s.Lang, in.GID))
 			return nil, out, nil
+		}
+		if fetchErr != nil { // what Asana said (a 404, no login, ...) is the reason, not only the cache (#236)
+			return nil, out, i18n.Errorf(tErrTaskNotFetched, err, fetchErr)
 		}
 	}
 	if err != nil {
@@ -295,7 +352,7 @@ func (s *Server) getDeskTask(ctx context.Context, in GetTaskInput) (*mcp.CallToo
 	out := GetTaskOutput{Note: r.Note, MovedTo: r.MovedTo, MemoTask: r.MemoTask}
 	if r.MovedTo == "" {
 		d := r.Task
-		out.Task = d
+		out.Task = &TaskOutput{TaskDetail: d}
 		out.DescriptionMarkdown = d.Notes // kept as Markdown
 		out.Comments = []CommentOutput{}
 		for _, st := range d.Stories {
@@ -327,9 +384,9 @@ func (s *Server) getDeskTask(ctx context.Context, in GetTaskInput) (*mcp.CallToo
 }
 
 // fillTask puts Asana task d (from the cache) in out, with its description and comments
-// as Markdown.
+// as Markdown (only: the task's notes, html_notes and stories are not written, Issue #239).
 func (s *Server) fillTask(ctx context.Context, out *GetTaskOutput, d *readmodel.TaskDetail) {
-	out.Task = d
+	out.Task = &TaskOutput{TaskDetail: d}
 	out.DescriptionMarkdown = editableMarkdown(d.HTMLNotes, d.Notes)
 	if v, err := s.query().PullsOfTask(ctx, d.GID); err == nil {
 		for _, p := range v.Pulls {

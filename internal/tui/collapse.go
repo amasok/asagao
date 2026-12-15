@@ -73,22 +73,32 @@ func (m *Model) visibleRows() []row {
 		return out
 	}
 	out := make([]row, 0, len(m.list.all))
-	hiding := false
+	// hidingParent: under a collapsed header of the first axis (its child headers too);
+	// hiding: under a collapsed header of its own group (design 3.2)
+	hiding, hidingParent := false, false
 	for _, r := range m.list.all {
 		if r.isHeader() {
+			if r.level == 0 {
+				hidingParent = false
+			}
+			if hidingParent {
+				continue
+			}
 			r.collapsed = m.list.collapsed[r.key] && !r.note
 			hiding = r.collapsed
+			hidingParent = r.parent && r.collapsed
 			out = append(out, r)
 			continue
 		}
-		if !hiding {
+		if !hiding && !hidingParent {
 			out = append(out, r)
 		}
 	}
 	return out
 }
 
-// groupAt returns the index of the group header for the row at i.
+// groupAt returns the index of the group header for the row at i: with two axes, a task's
+// header of the second axis, a header itself.
 func (m *Model) groupAt(i int) int {
 	for ; i >= 0; i-- {
 		if i < len(m.list.rows) && m.list.rows[i].isHeader() && !m.list.rows[i].note {
@@ -96,6 +106,76 @@ func (m *Model) groupAt(i int) int {
 		}
 	}
 	return -1
+}
+
+// parentAt returns the index of the header of the first of two axes the row at i is under
+// (or is), or -1 (one axis, or above the groups).
+func (m *Model) parentAt(i int) int {
+	for i = min(i, len(m.list.rows)-1); i >= 0; i-- {
+		r := m.list.rows[i]
+		if r.parent {
+			return i
+		}
+		if r.isHeader() && !r.note && r.level == 0 { // a group of one axis
+			return -1
+		}
+	}
+	return -1
+}
+
+// stickyParent is the header of the first of two axes to pin on the top line of the list
+// when the list starts below it, inside its group (design 3.1), or -1.
+func (m *Model) stickyParent(offset int) int {
+	if offset <= 0 || offset >= len(m.list.rows) {
+		return -1
+	}
+	if p := m.parentAt(offset); p >= 0 && p < offset {
+		return p
+	}
+	return -1
+}
+
+// groupStarts returns, in row order, the rows a group starts on (design 4.2): a header that
+// can be selected (collapsed, an empty section, the first of two axes) itself, otherwise
+// its first selectable row below. Headers in a row share a start; it is listed once.
+func (m *Model) groupStarts() []int {
+	var out []int
+	for i, r := range m.list.rows {
+		if !r.isHeader() || r.note {
+			continue
+		}
+		s := i
+		if !r.selectable() {
+			s = m.nextTaskRow(i, 1)
+		}
+		if s >= 0 && (len(out) == 0 || out[len(out)-1] != s) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// jumpGroup moves the cursor to the start of the next group (dir 1, `)`), or to the start
+// of the current group, or the previous one when already there (dir -1, `(`). Without
+// groups, or past the last one, it does not move.
+func (m *Model) jumpGroup(dir int) tea.Cmd {
+	starts := m.groupStarts()
+	target := -1
+	if dir > 0 {
+		if i := slices.IndexFunc(starts, func(s int) bool { return s > m.list.cursor }); i >= 0 {
+			target = starts[i]
+		}
+	} else {
+		for _, s := range starts {
+			if s < m.list.cursor {
+				target = s
+			}
+		}
+	}
+	if target < 0 {
+		return nil
+	}
+	return m.moveList(target - m.list.cursor)
 }
 
 // toggleGroup collapses the group under the cursor, or expands it if it is collapsed.
@@ -133,21 +213,72 @@ func (m *Model) setAllGroups(collapse bool) tea.Cmd {
 	if m.search.query != "" {
 		return nil
 	}
-	var prev string
-	if m.list.cursor >= 0 && m.list.cursor < len(m.list.rows) {
-		prev = m.list.rows[m.list.cursor].id()
+	var prev, prevGroup, prevParent string
+	if c := m.list.cursor; c >= 0 && c < len(m.list.rows) {
+		prev = m.list.rows[c].id()
+		if h := m.groupAt(c); h >= 0 {
+			prevGroup = m.list.rows[h].key
+		}
+		if p := m.parentAt(c); p >= 0 {
+			prevParent = m.list.rows[p].key
+		}
 	}
-	m.list.collapsed = map[string]bool{}
-	if collapse {
+	nested := m.twoAxes()
+	switch {
+	case collapse && nested:
+		m.collapseNested()
+	case collapse:
+		m.list.collapsed = map[string]bool{}
 		for _, r := range m.list.all {
 			if r.isHeader() && !r.note {
 				m.list.collapsed[r.key] = true
 			}
 		}
+	default:
+		m.list.collapsed = map[string]bool{}
 	}
 	m.showRows()
 	m.selectInList(prev)
+	// two axes, a task folded away: the cursor goes to the header it is under (not the
+	// first one of the list)
+	if collapse && nested && (prev == "" || m.list.cursor < 0 || m.list.rows[m.list.cursor].id() != prev) {
+		for _, key := range []string{prevGroup, prevParent} {
+			if i := slices.IndexFunc(m.list.rows, func(r row) bool { return key != "" && r.isHeader() && r.key == key && r.selectable() }); i >= 0 {
+				m.list.cursor = i
+				m.ensureListVisible()
+				break
+			}
+		}
+	}
 	return m.saveCollapsed()
+}
+
+// twoAxes reports whether the list has two axes of grouping (a header of the first).
+func (m *Model) twoAxes() bool {
+	return slices.ContainsFunc(m.list.all, func(r row) bool { return r.parent })
+}
+
+// collapseNested is _ with two axes (design 3.2): when a header of the second axis is open
+// under an open header of the first, every header of the second is collapsed (the first
+// stay as they are: two levels of contents); else every header of the first is.
+func (m *Model) collapseNested() {
+	if m.list.collapsed == nil {
+		m.list.collapsed = map[string]bool{}
+	}
+	openChild, parentOpen := false, false
+	for _, r := range m.list.all {
+		switch {
+		case r.parent:
+			parentOpen = !m.list.collapsed[r.key]
+		case r.isHeader() && r.level == 1 && parentOpen && !m.list.collapsed[r.key]:
+			openChild = true
+		}
+	}
+	for _, r := range m.list.all {
+		if (openChild && r.isHeader() && r.level == 1) || (!openChild && r.parent) {
+			m.list.collapsed[r.key] = true
+		}
+	}
 }
 
 // --- section rename ---
@@ -177,8 +308,16 @@ func (m *Model) sectionUnderCursor() (gid, name string) {
 	}
 	if sc.kind == scopeProject && m.search.query == "" {
 		// (not その他, nor a section of local-only tasks that is not found: no section to change)
-		if h := m.groupAt(m.list.cursor); h >= 0 && m.list.rows[h].key != "other" && !strings.HasPrefix(m.list.rows[h].key, app.MissingSectionKey) {
-			return m.list.rows[h].key, m.list.rows[h].header
+		h := m.groupAt(m.list.cursor)
+		if p := m.parentAt(m.list.cursor); p >= 0 {
+			// two axes, the first by sections (design 3.4): the section is the group of the
+			// first; a header of the second has the key <section>|<its own>, not a section's
+			h = p
+		}
+		if h >= 0 {
+			if key := m.list.rows[h].key; key != "other" && !strings.HasPrefix(key, app.MissingSectionKey) && !strings.Contains(key, "|") {
+				return key, m.list.rows[h].header
+			}
 		}
 		return "", ""
 	}

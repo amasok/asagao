@@ -45,7 +45,7 @@ func demoIn(t *testing.T, article bool, l i18n.Lang) *store.Store {
 func myTasks(t *testing.T, st *store.Store) []readmodel.TaskSummary {
 	t.Helper()
 	incomplete := false
-	tasks, err := st.ListTasks(context.Background(), readmodel.TaskFilter{AssigneeGID: me, Completed: &incomplete})
+	tasks, err := st.ListTasks(context.Background(), readmodel.TaskFilter{AssigneeGIDs: []string{me}, Completed: &incomplete})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -123,6 +123,48 @@ require_confirm = true   # false by default; settings that cannot be read count 
 
 To require it in the MCP server only, register it in the user's settings with `claude mcp add -s user asana -- asagao mcp --require-confirm`. What is covered, what is not, and what it cannot guard are in [Require the confirm token](agents.md#require-the-confirm-token-write-require_confirm).
 
+## Approve AI's writes before they are sent (optional)
+
+The changes AI (MCP, the CLI) writes to Asana and GitHub are not sent at once: they are queued awaiting approval, and only what you look at and approve in the TUI is sent. It is read again at every write. It does not apply to the TUI's writes.
+
+```toml
+# ~/.config/asagao/config.toml
+[write]
+approval = "required"   # "off" by default; settings that cannot be read, a wrong value or settings others can write count as required
+```
+
+"Settings others can write" also covers these: the settings folder (`~/.config/asagao`) is a link, is not yours, or its group or anyone can write it (remove that with `chmod go-w`); a folder on the way to it (including where a link on the way is) can be changed by someone else; `config.toml` is a symbolic link. Then it counts as required even when there is no `config.toml`, and `[agent] command` and `[audit] file` are not used either (if your dotfiles make `config.toml` a link, put the real file there).
+
+To make the MCP server always queue its writes, register it with `asagao mcp --require-approval` (the settings cannot turn it off). For one agent's environment only, put `ASAGAO_REQUIRE_APPROVAL=1` in its environment, from settings of yours that the agent cannot write (it works for the CLI; for the MCP server, put it in the `env` of its registration or use `--require-approval`). You approve them under "Awaiting approval" in the TUI's `!` ([Changes not sent yet and conflicts](tui.md#changes-not-sent-yet-and-conflicts)). Agents can only read their state, with `asagao approval list|show` and MCP's `list_approvals` and `get_approval`: they can neither approve nor discard. What it guards and what it cannot are in [Approve the writes before they are sent](agents.md#approve-the-writes-before-they-are-sent-write-approval).
+
+### Approve in the browser with a passkey (optional)
+
+Besides the TUI, you can approve them in the browser (`asagao web`) with a passkey (Touch ID and the like). It is off by default.
+
+```toml
+[web_approval]
+enabled = true   # false by default; settings that cannot be read, are wrong or that others can write turn it off
+```
+
+You register a passkey with `!` then `P` in the TUI. How to use it, and what it cannot guard, are in [asagao web](web.md).
+
+## Add a line at the end of AI's comments (optional)
+
+asagao adds a fixed line at the end of the Asana comments an AI (an MCP client or `cli:agent`) writes, so that readers can tell a person did not write them. Nothing is added by default.
+
+```toml
+# ~/.config/asagao/config.toml
+[write]
+agent_comment_footer = "🤖 Written by {by}"   # {by} is the sender's name (mcp:claude-code and so on)
+```
+
+- **Where it is added**: `add_comment` and `update_comment` (the CLI's `comment add` and `comment edit`), a message of a local thread an AI sends by itself (`send_comment_to_asana`, `local send --yes`; instead of the usual `— sent by … from asagao`), and an AI's messages sent with a local task (`include_comments`, `--with-comments`). It goes after a blank line at the end, as plain text (never a link, emphasis or mention). When the text already ends with that line, it is not added twice. The text and the confirm token of `--dry-run` (`dry_run`) are those with the line.
+- **Where it is not**: comments of the TUI and of the CLI typed by a person (`cli`), local-only comments, what is sent to GitHub (its own signature as before), and `git scan`'s comments.
+- **`{by}`**: may be written once or not at all. The sender's name is the MCP client's own, so it is cut to ASCII letters, digits and `_-` before it is put in, and characters that break the rules below are taken out after. No other `{` or `}` may be written.
+- **Values refused**: one line, at most 200 characters. With a line break, tab, control character, direction mark, zero-width or invisible character, or a space other than U+0020 and U+3000, asagao does not start (U+200D and U+FE0F in emoji are fine).
+- The CLI and MCP read the setting again at every write. When the settings cannot be read, an AI's Asana comment is refused, not sent without the line.
+- This is not a guard: an AI can run the CLI as `cli` by removing the environment variable, and whoever can edit the settings file can change the line.
+
 ## Record the writes (optional)
 
 asagao can append each change the TUI, the CLI and the MCP server write to Asana and GitHub as one line of JSON (an audit log), so that you can check later what an AI wrote. Nothing is recorded by default.
@@ -161,7 +203,7 @@ There are three kinds of lines (`event`).
 | `pid` | The process that wrote it |
 | `by` | The entry point: `tui`, `cli`, `cli:agent`, `mcp:<client name>`. A result line has the entry point of the process that sent it. The CLI's `cli` and `cli:agent` are what the environment variables (`ASAGAO_ACTOR`, `CLAUDECODE`, ...) claim, not a proof: an AI that unsets them is recorded as `cli`. The MCP `mcp:<name>` is the name the client gives itself, not a proof either |
 | `tool` | The MCP tool's name, the CLI command's words (`task edit`), or the kind of change for the TUI. `push` for a result the sync sent. Writes sent at once, past the outbox (making, archiving, duplicating projects and their members, templates, sending a local-only project), have a name such as `create_project`; `asagao api` has `api` |
-| `place` | `asana` or `github` |
+| `place` | `asana`, `github` or `local` (a file on this computer only: saving and deleting views) |
 | `call` | The mark of one call (`queued`, `refused`): the lines of one call that queued several changes |
 | `op`, `queued_at` | The outbox number and when it was queued: the two join a `queued` line and its `result` lines (none for writes sent at once) |
 | `attempts` | How many times it was sent (`result`) |
@@ -234,6 +276,7 @@ Linux (logrotate): give the owner and the permissions with `create`. Do not use 
 |---|---|
 | Config | `~/.config/asagao/config.toml` |
 | Saved searches | `~/.config/asagao/searches.toml` (permissions 600) |
+| Named views of a project | `~/.config/asagao/views.toml` (permissions 600; [Named views](features.md#named-views-of-a-project)) |
 | Local store | `~/.local/share/asagao/store.db` (SQLite, permissions 600). Holds the Asana cache and the [local-only tasks](local.md). Before deleting it, write out the local data with `asagao local export` |
 | Deleted local data | `~/.local/share/asagao/backups/desk-deleted.jsonl` (permissions 600, appended). Read when you restore from the TUI's "⌂ Local activity" |
 | Local content that was overwritten or could not be saved | `~/.local/share/asagao/backups/desk-overwritten.jsonl` (permissions 600, appended) |

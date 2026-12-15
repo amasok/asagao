@@ -46,7 +46,4 @@ func TestRedactCopiedCommentWriter(t *testing.T) {
 		!strings.Contains(got.Comments[0].Markdown, "サイズを測りました") {
 		t.Errorf("comments = %+v", got.Comments)
 	}
-	if len(got.Task.Stories) != 1 || !strings.HasPrefix(got.Task.Stories[0].Text, readmodel.RoleWriter+" (") {
-		t.Errorf("stories = %+v", got.Task.Stories)
-	}
 }

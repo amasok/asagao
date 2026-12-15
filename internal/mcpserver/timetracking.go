@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -72,7 +73,9 @@ func (s *Server) addTimeTrackingWriteTools(srv *mcp.Server, write func(destructi
 
 func (s *Server) listTimeEntries(ctx context.Context, _ *mcp.CallToolRequest, in TimeEntriesInput) (*mcp.CallToolResult, TimeEntriesOutput, error) {
 	var out TimeEntriesOutput
+	var fetchErr error
 	if syncer, err := s.asana(ctx); err != nil {
+		fetchErr = err
 		out.Note = tNoteFromCacheOffline.F(s.Lang, i18n.Message(s.Lang, err))
 	} else {
 		fctx, cancel := context.WithTimeout(ctx, 15*time.Second)
@@ -82,12 +85,20 @@ func (s *Server) listTimeEntries(ctx context.Context, _ *mcp.CallToolRequest, in
 			return nil, out, err
 		}
 		if err != nil {
+			fetchErr = err
 			out.Note = tNoteFromCache.F(s.Lang, i18n.Message(s.Lang, err))
 		}
 	}
 	es, err := s.timeTracking().List(ctx, in.Task)
 	if err != nil {
 		return nil, out, err
+	}
+	if fetchErr != nil && len(es.Entries) == 0 { // not read from Asana: a gid not in the cache is an error (#236)
+		if _, err := s.query().GetTask(ctx, in.Task); errors.Is(err, readmodel.ErrNotFound) {
+			return nil, out, i18n.Errorf(tErrTaskNotFetched, err, fetchErr)
+		} else if err != nil {
+			return nil, out, err
+		}
 	}
 	out.TimeEntries = es
 	return nil, out, nil

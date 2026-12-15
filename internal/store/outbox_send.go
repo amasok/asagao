@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -38,6 +39,9 @@ var ErrOpSending = readmodel.ErrOpSending
 // longer pending (sent, discarded or resolved by someone else in the meantime). An entry
 // being verified keeps its first sent_at, so the check looks back far enough.
 func (s *Store) BeginSend(ctx context.Context, id int64, now time.Time) (bool, error) {
+	if err := webWrite(ctx); err != nil {
+		return false, err
+	}
 	res, err := s.db.ExecContext(ctx, `UPDATE outbox SET state = 'sending',
 		sent_at = CASE WHEN verify = 1 AND sent_at <> '' THEN sent_at ELSE ? END
 		WHERE id = ? AND state = 'pending'`, formatTime(now), id)
@@ -51,6 +55,9 @@ func (s *Store) BeginSend(ctx context.Context, id int64, now time.Time) (bool, e
 // CountAttempt records that entry id is about to be sent (attempts counts requests that
 // may have reached Asana; see sync.maxSendAttempts).
 func (s *Store) CountAttempt(ctx context.Context, id int64, now time.Time) error {
+	if err := webWrite(ctx); err != nil {
+		return err
+	}
 	_, err := s.db.ExecContext(ctx, "UPDATE outbox SET attempts = attempts + 1, last_sent_at = ? WHERE id = ?", formatTime(now), id)
 	return err
 }
@@ -58,12 +65,18 @@ func (s *Store) CountAttempt(ctx context.Context, id int64, now time.Time) error
 // ReleaseNotSent puts back an entry whose request never left (no connection): the attempt
 // counted for it is taken back.
 func (s *Store) ReleaseNotSent(ctx context.Context, id int64) error {
+	if err := webWrite(ctx); err != nil {
+		return err
+	}
 	_, err := s.db.ExecContext(ctx, "UPDATE outbox SET state = 'pending', attempts = max(0, attempts - 1) WHERE id = ? AND state = 'sending'", id)
 	return err
 }
 
 // ReleaseOp puts an entry that was not sent (e.g. we are offline) back in the queue.
 func (s *Store) ReleaseOp(ctx context.Context, id int64) error {
+	if err := webWrite(ctx); err != nil {
+		return err
+	}
 	_, err := s.db.ExecContext(ctx, "UPDATE outbox SET state = 'pending' WHERE id = ? AND state = 'sending'", id)
 	return err
 }
@@ -72,6 +85,9 @@ func (s *Store) ReleaseOp(ctx context.Context, id int64) error {
 // next push checks Asana before sending it again. note (may be empty) is shown as its
 // last_error meanwhile.
 func (s *Store) MarkOpVerify(ctx context.Context, id int64, note string) error {
+	if err := webWrite(ctx); err != nil {
+		return err
+	}
 	_, err := s.db.ExecContext(ctx, "UPDATE outbox SET state = 'pending', verify = 1, last_error = ? WHERE id = ?", note, id)
 	return err
 }
@@ -79,6 +95,9 @@ func (s *Store) MarkOpVerify(ctx context.Context, id int64, note string) error {
 // HoldOp records why a pending entry is not sent (this version cannot read it, see
 // sync/unreadable.go): it stays in the queue as it is, note shown as its last error.
 func (s *Store) HoldOp(ctx context.Context, id int64, note string) error {
+	if err := webWrite(ctx); err != nil {
+		return err
+	}
 	_, err := s.db.ExecContext(ctx, "UPDATE outbox SET last_error = ? WHERE id = ? AND state = 'pending'", note, id)
 	return err
 }
@@ -86,6 +105,9 @@ func (s *Store) HoldOp(ctx context.Context, id int64, note string) error {
 // ClearVerify records that Asana does not have what entry id would create, so it is sent
 // again (and gets a new sent_at).
 func (s *Store) ClearVerify(ctx context.Context, id int64) error {
+	if err := webWrite(ctx); err != nil {
+		return err
+	}
 	_, err := s.db.ExecContext(ctx, "UPDATE outbox SET verify = 0, last_error = '' WHERE id = ?", id)
 	return err
 }
@@ -171,8 +193,7 @@ func (s *Store) completeOp(ctx context.Context, id int64, fn func(*sql.Tx) error
 		if err := fn(tx); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", id)
-		return err
+		return finishSentTx(ctx, tx, id) // an approval's is kept, sent
 	})
 }
 
@@ -189,8 +210,7 @@ func (s *Store) CompleteCreate(ctx context.Context, id int64, local, real string
 			return err
 		}
 		if move == nil || move.Section == "" {
-			_, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", id)
-			return err
+			return finishSentTx(ctx, tx, id) // an approval's is kept, sent
 		}
 		op, err := getOpTx(ctx, tx, id)
 		if err != nil {
@@ -203,6 +223,16 @@ func (s *Store) CompleteCreate(ctx context.Context, id int64, local, real string
 			return err
 		}
 		op.Base = map[string]any{"section": move.From}
+		if op.ApprovalID != "" {
+			// An approval's create stays as approved, sent (its copy and signature are
+			// the create's); the move it still needs is the push's own entry, outside the
+			// approval: what it does (the section) is what was approved (#246).
+			if err := finishSentTx(ctx, tx, id); err != nil {
+				return err
+			}
+			op.ID, op.ApprovalID, op.ApprovalSeq, op.Approved, op.Signature, op.Verify = 0, "", 0, "", "", false
+			return saveOp(approval.Managing(ctx), tx, op)
+		}
 		// A new change: not verified, and its own attempts.
 		if _, err := tx.ExecContext(ctx, "UPDATE outbox SET kind = ?, task_gid = ?, verify = 0, attempts = 0 WHERE id = ?", op.Kind, op.TaskGID, id); err != nil {
 			return err
@@ -224,6 +254,19 @@ func (s *Store) CompleteUpload(ctx context.Context, id int64, local, real, viewU
 // CompleteStatus records the status update Asana created for entry id.
 func (s *Store) CompleteStatus(ctx context.Context, id int64, local string, u model.StatusUpdate) error {
 	return s.completeOp(ctx, id, func(tx *sql.Tx) error { return replaceLocalStatus(ctx, tx, local, u) })
+}
+
+// ensureResolvable is ensureNotSending for the outbox's resolve, retry and discard of
+// entry op, which the write of ctx must be allowed to change (guardRows: an entry of an
+// approval is not the outbox's to resolve, retry or discard).
+func ensureResolvable(ctx context.Context, tx *sql.Tx, op *Op) error {
+	if err := guardRows(ctx, tx, op.ID); err != nil {
+		return err
+	}
+	if op.ApprovalID != "" && !approval.IsManaging(ctx) {
+		return &approval.UsedError{ID: op.ApprovalID}
+	}
+	return ensureNotSending(op)
 }
 
 // ensureNotSending refuses to change an entry that Push is sending.

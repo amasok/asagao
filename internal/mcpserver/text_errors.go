@@ -20,13 +20,18 @@ var (
 	tErrGitHubOnlyFields   = i18n.New("GitHub の Project の Item (gh:PVTI_…) で変えられるのはプロジェクトのフィールド (custom_fields) だけです。ほかは GitHub で変えてください", "a GitHub project item (gh:PVTI_…) can only have its project fields changed (custom_fields); the rest is changed on GitHub")
 	tErrMarkWhich          = i18n.New("gids か all=true を渡してください", "pass gids or all=true")
 	tErrNameRequired       = i18n.New("name を渡してください", "name is required")
+	tErrViewProject        = i18n.New("project を渡してください (ビューはプロジェクトごと)", "project is required (views belong to a project)")
+	tErrViewWith           = i18n.New("view は %s と一緒には使えません (条件はビューのもの)", "view cannot be used with %s (the view has the conditions)")
+	tErrViewSubtasks       = i18n.New("view は include_subtasks と一緒には使えません", "view cannot be used with include_subtasks")
+	tErrViewWhere          = i18n.New(`view は Asana のタスクだけに使えます: where を外してください (または "asana")`, `view is for Asana's tasks only: leave where out (or "asana")`)
+	tErrViewOverwrite      = i18n.New("%w (置き換えるには overwrite: true)", "%w (overwrite: true replaces it)")
 	tErrQueryRequired      = i18n.New("query を渡してください", "query is required")
 	tErrSubtasksGroupBy    = i18n.New("include_subtasks は group_by と一緒には使えません", "include_subtasks cannot be used with group_by")
 	tErrSubtasksWhere      = i18n.New(`include_subtasks で挙げるのは Asana のタスクだけです: where を外してください (または "asana")`, `include_subtasks lists Asana's tasks only: leave where out (or "asana")`)
 	tErrSubtasksNotAsana   = i18n.New("include_subtasks で挙げるのは Asana のタスクだけです。手元だけや GitHub のプロジェクトのものは挙げません", "include_subtasks lists Asana's tasks only, not a local-only or GitHub project's")
 	tErrGroupByProject     = i18n.New("group_by には project が要ります", "group_by requires project")
 	tErrGroupByAsana       = i18n.New("group_by は Asana のプロジェクトにだけ使えます。%s は手元だけのものです", "group_by works on Asana projects only; %s is local-only")
-	tErrRedactGroupBy      = i18n.New("redact は group_by assignee と一緒には使えません: まとまりに人の名前が付くためです", "redact cannot be used with group_by assignee: the groups would be named by people")
+	tErrRedactGroupBy      = i18n.New("redact は group_by assignee と一緒には使えません (2 段のどちらでも): まとまりに人の名前が付くためです", "redact cannot be used with group_by assignee (at either level): the groups would be named by people")
 	tErrTaskNothing        = i18n.New("変えるものがありません: 変える項目を 1 つ以上渡してください", "nothing to update: pass at least one field to change")
 	tErrMyTasksProject     = i18n.New("my_tasks と project は一緒には使えません", "my_tasks and project cannot be used together")
 	tErrMyTasksInsert      = i18n.New("insert_before・insert_after は my_tasks と一緒には使えません", "insert_before / insert_after cannot be used with my_tasks")
@@ -122,6 +127,11 @@ var (
 		"--allow-write %q: append_separator works only with append_custom_fields; allow append_custom_fields too")
 	tErrAllowMissingAlone = i18n.New("--allow-write %q: add_missing_options は custom_fields を許したときだけ使えます。custom_fields も書いてください",
 		"--allow-write %q: add_missing_options works only with custom_fields; allow custom_fields too")
+	// A task neither in the cache nor read from Asana: what Asana said too (#236).
+	tErrTaskNotFetched = i18n.New("%w。Asana からも読めませんでした: %w", "%w; it could not be read from Asana either: %w")
+	// An option an enum field does not have, where options can be added (#236).
+	tErrOptionAddMissing = i18n.New("%w（選択肢に足して設定するなら add_missing_options: true）",
+		"%w (add_missing_options: true adds it to the field's options and sets it)")
 	tErrWriteNotAllowed = i18n.New(
 		"この MCP サーバーでは %s を使えません。起動の引数 --allow-write で許されているのは %s だけです。何も書いていません。この変更が要るなら、利用者に頼んでください。",
 		"%s is not allowed on this server: it was started with --allow-write, which allows %s only. Nothing was written. Ask the user if this change is needed.")

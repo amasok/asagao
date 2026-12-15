@@ -182,7 +182,10 @@ func (s *Store) DeskSendTask(ctx context.Context, in readmodel.DeskSend, by stri
 				out.KeptLocal = append(out.KeptLocal, c.GID)
 				continue
 			}
-			html, plain := in.Comment(c.TextMD)
+			html, plain, err := in.Comment(c.TextMD, c.CreatedBy)
+			if err != nil {
+				return err
+			}
 			story := newLocalGID()
 			if err := addCommentLocal(w.ctx, w.tx, story, localOf[c.TaskGID], plain, html, in.Author, now); err != nil {
 				return err

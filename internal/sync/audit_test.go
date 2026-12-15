@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/audit"
+	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/settings"
 	"github.com/amasok/asagao/internal/store"
@@ -63,7 +64,8 @@ func results(ls []map[string]any) []map[string]any {
 }
 
 func asMCP(ctx context.Context) context.Context {
-	return audit.WithWho(ctx, audit.Who{By: "mcp:claude-code", Tool: "update_task"})
+	// an agent's entry point decides at each call whether its writes wait (Issue #246): off
+	return approval.WithDecision(audit.WithWho(ctx, audit.Who{By: "mcp:claude-code", Tool: "update_task"}), approval.Off())
 }
 
 func lineReason(l map[string]any) any {

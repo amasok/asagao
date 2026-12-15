@@ -359,7 +359,8 @@ func (s *Store) PendingNotificationMarks(ctx context.Context, op Op, limit int) 
 	mark, _ := outbox.BestEffortPayload[outbox.MarkNotification](op)
 	var out []Op
 	for _, o := range ops {
-		if o.ID == op.ID || o.State != OpPending || o.Verify || first[o.TaskGID] != o.ID || o.TaskGID == op.TaskGID {
+		// (an approval's entry is sent alone, checked first: Issue #246)
+		if o.ID == op.ID || o.State != OpPending || o.Verify || first[o.TaskGID] != o.ID || o.TaskGID == op.TaskGID || o.ApprovalID != "" {
 			continue
 		}
 		// One whose payload does not read is not sent along (it is held when its turn comes).

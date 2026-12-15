@@ -17,6 +17,7 @@ import (
 	"github.com/amasok/asagao/internal/agentask"
 	"github.com/amasok/asagao/internal/browser"
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/imageview"
 	"github.com/amasok/asagao/internal/tui"
 	"github.com/amasok/asagao/internal/xdg"
@@ -24,6 +25,11 @@ import (
 
 // tuiSyncInterval is the background sync interval (requirements 8 章: default 5 minutes).
 const tuiSyncInterval = 5 * time.Minute
+
+// tRequireApprovalHuman refuses --require-approval on the TUI (Issue #250, design.md 2.3):
+// the user's own entry point, whose writes do not wait for approval.
+var tRequireApprovalHuman = i18n.New("--require-approval は CLI と MCP の書き込みに効きます。TUI は利用者の入口なので付けられません",
+	"--require-approval is for the writes of the CLI and MCP; the TUI is the user's own entry point, so it cannot be given")
 
 func (a *app) runTUI(ctx context.Context) error {
 	st, err := a.openStore(ctx)
@@ -48,7 +54,7 @@ func (a *app) runTUI(ctx context.Context) error {
 		InlineImages: a.inlineImages(), RunEditor: a.runEditor,
 		Theme: a.cfg.UI.Theme, Accent: a.cfg.UI.Accent, KeyBindings: keys,
 		CacheDir: filepath.Join(xdg.CacheDir(), "attachments"), BackupDir: backupDir(), AuthScopes: a.cfg.Auth.Scopes,
-		Searches: a.wiring.Searches, DeskPoll: tui.DeskPollInterval, Lang: a.lang, Audit: a.wiring.Audit}
+		Searches: a.wiring.Searches, Views: a.wiring.Views, DeskPoll: tui.DeskPollInterval, Lang: a.lang, Audit: a.wiring.Audit}
 	a.wiring.Audit.SetEntry(desk.ByTUI) // the process is the TUI (its push's lines, Issue #190)
 	// The connection outlives the call that makes it: it lives with the TUI's context.
 	deps.Remote = a.remote(ctx, st)
@@ -56,10 +62,26 @@ func (a *app) runTUI(ctx context.Context) error {
 		deps.Remote = a.offlineRemote(st)
 	}
 	deps.Agent = a.tuiAgent()
+	a.tuiWeb(&deps)
 	m := tui.New(ctx, deps)
 	_, err = tea.NewProgram(m, tea.WithContext(ctx)).Run()
 	m.StopAgent() // a question still being asked: its processes are stopped first
 	return err
+}
+
+// tuiWeb gives the TUI the passkeys of asagao web (P, Issue #247): whether
+// [web_approval] is on, the passkeys' file and the registration's server.
+func (a *app) tuiWeb(deps *tui.Deps) {
+	w := a.wiring
+	if w.WebApprovalEnabled != nil {
+		deps.WebApproval = w.WebApprovalEnabled(a.cfg, nil)
+	}
+	deps.WebApprovalOthersCanWrite = a.cfg.WebApproval.Enabled && a.cfg.Write.OthersCanWrite
+	if w.WebCredentials != nil && w.WebRegistrar != nil {
+		deps.WebCredentials, deps.WebRegistrar = w.WebCredentials(), w.WebRegistrar(a.lang)
+	}
+	deps.PrepareApprovalKey = w.PrepareApprovalKey
+	deps.OpenLoopback = browser.OpenLoopback
 }
 
 // tuiAgent is [agent] for the TUI's questions (Issue #173).
@@ -67,7 +89,10 @@ func (a *app) tuiAgent() tui.AgentDeps {
 	ag := tui.AgentDeps{Timeout: a.cfg.Agent.TimeoutDuration(), Markdown: askMarkdown}
 	if a.wiring.Asker != nil {
 		cfg := a.cfg
-		ag.Asker = func() (agentask.Asker, error) { return a.wiring.Asker(cfg) }
+		// The agent asked gets ASAGAO_REQUIRE_APPROVAL=1 when the environment has it on
+		// (Issue #250, design.md 2.4); the TUI's own writes do not wait for approval.
+		requireApproval := a.envRequireApproval
+		ag.Asker = func() (agentask.Asker, error) { return a.wiring.Asker(cfg, requireApproval) }
 	}
 	switch {
 	case len(a.cfg.Agent.Command) > 0:

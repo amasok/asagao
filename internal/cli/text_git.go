@@ -15,6 +15,7 @@ var (
 	tGitOffline       = i18n.New("（オフラインのため未送信。次の sync で送ります: %s）", "(not sent, as it is offline; the next sync sends it: %s)")
 	tGitUnsent        = i18n.New("（送信できなかった変更があります。`asagao outbox list` で確認してください）", "(some changes could not be sent; see `asagao outbox list`)")
 	tGitSent          = i18n.New("（Asana に送信しました）", "(sent to Asana)")
+	tGitAwaitingDone  = i18n.New("コミットの変更", "The commits' changes")
 	tGitCustomIDs     = i18n.New("Asana でタスクの ID（%s）を引けませんでした。前に見つけたものだけを使います（%s）", "could not look up the task IDs (%s) in Asana; only the ones found before are used (%s)")
 	tGitRefetch       = i18n.New("Asana からタスクを取り直せませんでした。ローカルストアの内容で判断します（%s）", "could not fetch the tasks from Asana again; the local store decides (%s)")
 	tGitRefetchSome   = i18n.New("Asana から取り直せなかったタスクがあります。ローカルストアの内容で判断します: %s（%s）", "some tasks could not be fetched from Asana again; the local store decides: %s (%s)")

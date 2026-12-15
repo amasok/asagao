@@ -56,6 +56,11 @@ type app struct {
 	refusing map[*cobra.Command]bool
 	// flagErr is set when the flags could not be parsed (run, design 4.4).
 	flagErr bool
+	// requireApproval (--require-approval) and envRequireApproval (ASAGAO_REQUIRE_APPROVAL,
+	// decided once by decideRequireApproval) make the call's writes wait for the user's
+	// approval, as [write] approval = "required" does (Issue #250, audit.go).
+	requireApproval    bool
+	envRequireApproval bool
 }
 
 // decideLang decides the display language from the environment and the
@@ -72,6 +77,23 @@ func (a *app) decideLang(cfg settings.Config) {
 
 func NewRoot(w Wiring) *cobra.Command { return newRoot(&app{wiring: w}) }
 
+// alias is cmd (a fresh one, with flags of its own) under the root as name: the same as
+// "asagao <of>", with the same flags and arguments.
+func alias(name, of string, cmd *cobra.Command) *cobra.Command {
+	use := name
+	if _, rest, ok := strings.Cut(cmd.Use, " "); ok {
+		use += " " + rest
+	}
+	cmd.Use = use
+	cmd.Short = "Same as " + of + ": " + cmd.Short
+	return cmd
+}
+
+// rootHints are words that are not commands but are typed for one: the unknown command's
+// error suggests the command (Issue #232: list is not an alias, as it does not say what it
+// lists).
+var rootHints = map[string]string{"list": "task list"}
+
 // docsURL is where the documents are, at the end of every help.
 const docsURL = "https://github.com/amasok/asagao/tree/main/docs"
 
@@ -84,10 +106,12 @@ func newRoot(a *app) *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Version:       currentBuild().String(),
-		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			if cmd.Annotations[annParent] != "" {
 				return nil // a group of commands only prints its help, reading nothing (Issue #212)
 			}
+			asanaURLArgs(cmd, args) // Asana URLs as gids (Issue #239): args is the slice the command is given
+
 			// Folders of the former name (asana-tui) move to the new ones. What could not
 			// be moved is left in place: warn and go on with the new folders.
 			if err := a.wiring.MigrateLegacyDirs(); err != nil {
@@ -95,6 +119,9 @@ func newRoot(a *app) *cobra.Command {
 			}
 			cfg, err := a.wiring.LoadSettings()
 			if err != nil {
+				if isWebCmd(cmd) {
+					return webRefused(tWebBadConfig, err.Error()) // off, exit code 2 (design.md 1 章の 1)
+				}
 				return err
 			}
 			a.cfg = cfg
@@ -105,18 +132,24 @@ func newRoot(a *app) *cobra.Command {
 			a.jsonOut = cmd.OutOrStdout()
 			cmd.SetOut(termsafe.Writer(cmd.OutOrStdout()))
 			cmd.SetErr(termsafe.Writer(cmd.ErrOrStderr()))
+			if err := a.decideRequireApproval(cmd); err != nil {
+				return err
+			}
 			a.startAudit(cmd)
 			return nil
 		},
 	}
 	root.PersistentFlags().BoolVar(&a.json, "json", false, "Print the result as JSON")
 	root.PersistentFlags().BoolVar(&a.noContext, "no-context", false, "Do not use .asana.json (the project and task being worked on)")
+	root.PersistentFlags().BoolVar(&a.requireApproval, "require-approval", false, `Queue every write to Asana and GitHub awaiting the user's approval, as [write] approval = "required" does (CLI and MCP only; refused by the TUI and web; also ASAGAO_REQUIRE_APPROVAL=1; it cannot turn the setting off)`)
 	root.Flags().BoolVar(&a.offline, "offline", false, "Start the TUI on the local store alone, without syncing with Asana")
 	// Every help ends with where the documents are (docs-english, design.md 4.2).
 	root.SetHelpTemplate(root.HelpTemplate() + "\nDocs: " + docsURL + "\n")
 	root.AddCommand(a.contextCmd(), a.agentGuideCmd())
-	root.AddCommand(a.authCmd(), a.syncCmd(), a.taskCmd(), a.searchCmd(), a.projectCmd(), a.commentCmd(), a.timeCmd(), a.outboxCmd(), a.mcpCmd(), a.tagCmd(), a.sectionCmd(), a.imageViewCmd(), a.keysCmd(), a.resetCmd(), a.inboxCmd(), a.searchesCmd(), a.apiCmd(), a.goalCmd(), a.portfolioCmd(), a.templateCmd())
-	root.AddCommand(a.gitCmd(), a.hookCmd(), a.localCmd(), a.prCmd())
+	root.AddCommand(a.authCmd(), a.syncCmd(), a.taskCmd(), a.searchCmd(), a.projectCmd(), a.commentCmd(), a.timeCmd(), a.outboxCmd(), a.mcpCmd(), a.tagCmd(), a.sectionCmd(), a.imageViewCmd(), a.keysCmd(), a.resetCmd(), a.inboxCmd(), a.searchesCmd(), a.viewsCmd(), a.apiCmd(), a.goalCmd(), a.portfolioCmd(), a.templateCmd())
+	root.AddCommand(a.gitCmd(), a.hookCmd(), a.localCmd(), a.prCmd(), a.approvalCmd(), a.webCmd())
+	// The words typed first (Issue #232): tasks is task list, show is task show.
+	root.AddCommand(alias("tasks", "task list", a.taskListCmd()), alias("show", "task show", a.taskShowCmd()))
 	// A wrong flag says where the help is in the JSON of the error (design 4.3).
 	root.SetFlagErrorFunc(func(c *cobra.Command, err error) error {
 		a.decideErrorLang(c)
@@ -152,6 +185,8 @@ type Wiring struct {
 	GHToken func(ctx context.Context) (string, error)
 	// Searches is searches.toml, the saved searches (config.SearchFile).
 	Searches usecase.SearchFile
+	// Views is views.toml, the projects' named views (config.ViewFile; Issue #242).
+	Views usecase.ViewFile
 	// Actor is who the commands write local-only (desk:) data as (wire.CLIActor: "cli", or
 	// "cli:agent" when an agent runs them); nil reads the environment the same way.
 	Actor func() string
@@ -162,10 +197,25 @@ type Wiring struct {
 	// Remote: the commands ask the Remote (Remote.Help), not the authentication. nil: none.
 	LoginHelp func(err error) string
 	// Asker is the agent of [agent] in the settings (wire.Asker), for task ask (Issue #173).
-	Asker func(cfg settings.Config) (agentask.Asker, error)
+	// With requireApproval, the agent's command gets ASAGAO_REQUIRE_APPROVAL=1 (Issue #250).
+	Asker func(cfg settings.Config, requireApproval bool) (agentask.Asker, error)
 	// Getenv reads the environment for the display language (ASAGAO_LANG and the
-	// locale); nil is os.Getenv.
+	// locale) and ASAGAO_REQUIRE_APPROVAL; nil is os.Getenv.
 	Getenv func(string) string
+	// The passkeys of asagao web, for the TUI's P (Issue #247; nil: the TUI says it cannot
+	// handle them): WebApprovalEnabled is config.WebApprovalEnabled, WebCredentials the
+	// passkeys' file (wire.WebCredentials), WebRegistrar the registration's server
+	// (wire.WebRegistrar), PrepareApprovalKey makes the approval key before a
+	// registration (wire.PrepareApprovalKey).
+	WebApprovalEnabled func(cfg settings.Config, err error) bool
+	WebCredentials     func() usecase.WebCredentials
+	WebRegistrar       func(l i18n.Lang) usecase.WebRegistrar
+	PrepareApprovalKey func() error
+	// asagao web (Issue #247): OpenWeb starts its server (wire.OpenWeb), CheckApprovalKey
+	// checks the approval key without making it (wire.CheckApprovalKey). nil: asagao web
+	// does not start.
+	OpenWeb          func(ctx context.Context, in WebStart) (WebServer, error)
+	CheckApprovalKey func() error
 }
 
 func Execute(w Wiring) { os.Exit(run(w, os.Args[1:], os.Stdout, os.Stderr)) }
@@ -261,6 +311,7 @@ func (a *app) openStore(ctx context.Context) (*Local, error) {
 		dir = filepath.Join(d.dir, "backups")
 	}
 	st.App = st.App.WithDesk(a.actor(), dir).WithGitHubViaGH(viaGH).WithGitHubScope(scope).WithPRField(a.cfg.GitHub.PRField)
+	st.call = ctx
 	return st, nil
 }
 

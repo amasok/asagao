@@ -49,6 +49,8 @@ type sendResult struct {
 	// SubtaskProjects the projects subtasks were put in to have theirs (Issue #151 段 4).
 	DroppedFields   []readmodel.DeskDroppedField   `json:"dropped_fields,omitempty"`
 	SubtaskProjects []readmodel.DeskSubtaskProject `json:"subtask_projects,omitempty"`
+	// the send waits for the user's approval (Issue #246)
+	approvalFields
 }
 
 func (a *app) taskSendCmd() *cobra.Command {
@@ -263,6 +265,10 @@ func (a *app) pushSend(cmd *cobra.Command, st *Local, out sendResult, done strin
 	}
 	for _, m := range out.Moved {
 		targets = append(targets, m.To)
+	}
+	if f, line, ok := a.awaiting(ctx, st, done); ok { // nothing of it can be sent (Issue #246)
+		out.approvalFields = f
+		return a.printSend(cmd, out, line)
 	}
 	rep := a.pushUseCase(st).Run(ctx, a.pushConnect(st), usecase.PushTarget{TaskGIDs: targets})
 	rep.Drop(a.takeDiscards(ctx, st, cmd.OutOrStdout(), !a.json))

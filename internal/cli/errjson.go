@@ -44,7 +44,7 @@ func runApp(a *app, args []string, stdout, stderr io.Writer) int {
 	} else {
 		fmt.Fprintln(stderr, "error:", termsafe.String(cliMessage(err)))
 	}
-	return 1
+	return exitCode(err) // (1, or a command's own: asagao web's 2)
 }
 
 // jsonInArgs reports whether a true --json is among the arguments before "--", for an error

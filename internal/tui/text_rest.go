@@ -98,7 +98,6 @@ var (
 // pickers.go, startdate.go, taskops.go, quickadd.go).
 var (
 	tTagFilterTitle   = i18n.New("タグで絞り込む", "Filter by tag")
-	tTagFilterAll     = i18n.New("（すべてのタスク）", "(all tasks)")
 	tTagOpen          = i18n.New("未完了 %d", "%d open")
 	tMoveNoProject    = i18n.New("どのプロジェクトのセクションに移動するか決められません（プロジェクトを開いてから m を押してください）", "Cannot tell which project's sections to move to (open the project, then press m)")
 	tMoveSectionTitle = i18n.New("移動先のセクション（%s）", "Move to section (%s)")
@@ -157,6 +156,7 @@ var (
 	tNewOptionHint     = i18n.New("名前（Enter で選択肢に足して設定する / Esc で取り消し）", "Name (Enter adds the option and sets it / Esc cancels)")
 	tFieldSetNewOption = i18n.New("「%s」を「%s」にしました（選択肢「%s」は同期のときに Asana に足します）", "Set \"%s\" to \"%s\" (the option \"%s\" is added in Asana at the sync)")
 	tFieldsNotFetched  = i18n.New("このワークスペースのカスタムフィールドがまだ取得されていません（同期すると選べます）", "This workspace's custom fields are not fetched yet (sync to choose them)")
+	tFieldsPlan        = i18n.New("無料プランでは、プロジェクトのフィールド設定を読めません（Asana が 402 を返しました）", "A free plan cannot read the project's custom field settings (Asana answered 402)")
 	tProjectFieldsKeys = i18n.New("カスタムフィールド（%s）  enter / space で追加・外す・esc で閉じる", "Custom fields (%s)  enter / space adds or removes · esc closes")
 	tFieldRemoveAsk    = i18n.New("カスタムフィールド「%s」をこのプロジェクトから外しますか？（このプロジェクトのタスクから、このフィールドと値が外れます）", "Remove the custom field \"%s\" from this project? (its tasks lose the field and their values)")
 	tFieldRemove       = i18n.New("外す", "Remove")

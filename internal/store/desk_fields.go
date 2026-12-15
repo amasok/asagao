@@ -262,6 +262,23 @@ func deskFieldMatches(fields []CustomFieldView, field, value string) bool {
 	return false
 }
 
+// deskFieldsMatch reports whether the fields match each of ms (one of its values, or any
+// value when it has none), as ListTasks's fieldCondition for each (Issue #240).
+func deskFieldsMatch(fields []CustomFieldView, ms []readmodel.FieldMatch) bool {
+	for _, m := range ms {
+		ok := len(m.Values) == 0 && deskFieldMatches(fields, m.Field, "")
+		for _, v := range m.Values {
+			if ok = deskFieldMatches(fields, m.Field, v); ok {
+				break
+			}
+		}
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
 // OptionNotUsable follows, in l, the display of a local value whose option Asana disabled
 // or removed (design 4 章).
 func OptionNotUsable(l i18n.Lang) string { return tOptionNotUsable.In(l) }
@@ -399,7 +416,7 @@ func (s *Store) DeskResolveField(ctx context.Context, g, arg string) (CustomFiel
 	case len(names) == 0:
 		return CustomFieldView{}, i18n.Errorf(tDeskFieldNone, arg, ErrNotFound)
 	}
-	return CustomFieldView{}, i18n.Errorf(tDeskFieldNotOnTask, arg, strings.Join(names, ", "), ErrNotFound)
+	return CustomFieldView{}, i18n.Errorf(tDeskFieldNotOnTask, arg, strings.Join(names, ", "), ErrNoSuchName)
 }
 
 // DeskSetField sets the local value of custom field fieldGID on local-only task g (value

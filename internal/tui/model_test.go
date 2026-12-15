@@ -452,12 +452,12 @@ func TestTagFilter(t *testing.T) {
 	if !strings.Contains(s, "タグで絞り込む") || !strings.Contains(s, "#買い物") || !strings.Contains(s, "#手続き系") {
 		t.Fatalf("tag picker:\n%s", s)
 	}
-	h.key("j", "enter") // #手続き系 sorts before #買い物? order is by name: 手続き系, 買い物
-	tag := h.m.list.tagFilter
-	if tag == "" {
-		t.Fatal("tag filter should be set")
+	h.key("enter") // the first tag (the cursor starts on it); the chooser stays open
+	if h.m.picker == nil || len(h.m.list.tagFilters) != 1 {
+		t.Fatalf("one tag chosen, chooser open: %v", h.m.list.tagFilters)
 	}
-	h.key("h", "j", "j", "j", "l") // project view shows all assignees
+	tag := h.m.list.tagFilters[0].name
+	h.key("esc", "h", "j", "j", "j", "l") // project view shows all assignees
 	var gids []string
 	for _, r := range h.m.list.rows {
 		if r.task != nil {
@@ -468,8 +468,8 @@ func TestTagFilter(t *testing.T) {
 	if len(gids) != 1 || gids[0] != want || !strings.Contains(h.screen(), "#"+tag) {
 		t.Fatalf("tag %q: rows %v", tag, gids)
 	}
-	h.key("T", "g", "enter") // "（すべてのタスク）"
-	if h.m.list.tagFilter != "" {
+	h.key("T", "g", "enter") // "絞り込みを外す"
+	if len(h.m.list.tagFilters) != 0 {
 		t.Fatal("first picker item should clear the filter")
 	}
 }

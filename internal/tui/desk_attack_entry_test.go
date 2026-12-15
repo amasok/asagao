@@ -216,7 +216,7 @@ func TestDeskAttackNarrowAndLow(t *testing.T) {
 			h.key("h")
 			h.tick()
 			check("after a tick")
-			for _, k := range []string{"u", "^", " ", "?", "d", "Z", "x"} {
+			for _, k := range []string{"~", "u", "^", " ", "?", "d", "Z", "x"} {
 				h.key(k)
 				check("key " + k)
 				h.key("esc")

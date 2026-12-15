@@ -33,6 +33,9 @@ type taskDoc struct {
 	// Local: a local-only task (saved on this computer; it has no assignee, so the line
 	// is left out)
 	Local bool
+	// Awaiting is a line of help (a # comment) saying which fields start from Asana's value
+	// because an agent's change of them awaits approval ("" when none does, approval.go).
+	Awaiting string
 }
 
 // Text is the file of d, its help in l (the lines of # are not read back).
@@ -42,6 +45,9 @@ func (d taskDoc) Text(l i18n.Lang) string {
 		b.WriteString("---\n" + tEditHelpLocal.In(l) + "\n")
 	} else {
 		b.WriteString("---\n" + tEditHelp.In(l) + "\n")
+	}
+	if d.Awaiting != "" {
+		b.WriteString(d.Awaiting + "\n")
 	}
 	fmt.Fprintf(&b, "name: %s\n", d.Name)
 	fmt.Fprintf(&b, "due: %s\n", d.Due)
@@ -208,6 +214,7 @@ func (m *Model) editTask(gid string) tea.Cmd {
 			}
 		}
 		doc := docFor(m.ctx, st, d, func(img string) string { return paths[img] })
+		doc = awaitingDoc(m.ctx, st, l, doc, d, func(img string) string { return paths[img] }) // (approval.go)
 		path, err := writeTemp("asagao-task-*.md", doc.Text(l))
 		return editReadyMsg{gid: gid, path: path, original: doc, changedAt: d.ChangedAt, err: err}
 	}

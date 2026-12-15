@@ -18,12 +18,17 @@ type TaskFilterInput struct {
 	DueBefore  string `json:"due_before,omitempty" jsonschema:"due on or before this date (YYYY-MM-DD, today, tomorrow, +7d)"`
 	DueAfter   string `json:"due_after,omitempty" jsonschema:"due on or after this date"`
 	Overdue    bool   `json:"overdue,omitempty" jsonschema:"only incomplete tasks whose due date has passed"`
-	Tag        string `json:"tag,omitempty" jsonschema:"tag name or gid"`
-	Field      string `json:"field,omitempty" jsonschema:"custom field filter: \"name=value\" (option name or value text), or \"name\" for any value"`
-	Limit      int    `json:"limit,omitempty" jsonschema:"maximum number of tasks (default 100, at most 500)"`
+	Tag        string `json:"tag,omitempty" jsonschema:"tag name or gid (with tags: one more of them, first)"`
+	Field      string `json:"field,omitempty" jsonschema:"custom field filter: \"name=value\" (option name or value text), or \"name\" for any value (with fields: one more of them, first)"`
+	// The lists (Issue #240): each joins its single key, which comes first.
+	Assignees []string `json:"assignees,omitempty" jsonschema:"several assignees (each \"me\", a user gid or name): tasks of any of them; with assignee, it comes first. \"any\" cannot be with others. Neither assignee nor assignees: the default assignee"`
+	Tags      []string `json:"tags,omitempty" jsonschema:"several tags (names or gids): tasks with any of them, or all of them with tag_match \"all\"; with tag, it comes first"`
+	TagMatch  string   `json:"tag_match,omitempty" jsonschema:"with several tags: \"any\" (default: a task with one of them) or \"all\" (with all of them)"`
+	Fields    []string `json:"fields,omitempty" jsonschema:"several custom field filters (each as field): the values of one field are ORed (\"Priority=High\", \"Priority=Medium\": either), different fields ANDed; a field named by gid and by name counts as two fields; with field, it comes first"`
+	Limit     int      `json:"limit,omitempty" jsonschema:"maximum number of tasks (default 100, at most 500)"`
 	// recent updates (an inbox substitute)
 	// Redact names people by their role (#169).
-	Redact             bool `json:"redact,omitempty" jsonschema:"name the people in the result by their role (\"自分\" (me) for me; \"担当者\" (assignee), \"フォロワー\" (follower), \"書いた人\" (writer), \"作成者\" (creator), \"レビュアー\" (reviewer) for others) and drop their gids, for sharing the output; descriptions, comments' text (but for the writer's name at the start of a comment copied to this computer) and task names are kept as they are. list_tasks: not with group_by assignee"`
+	Redact             bool `json:"redact,omitempty" jsonschema:"name the people in the result by their role (\"自分\" (me) for me; \"担当者\" (assignee), \"フォロワー\" (follower), \"書いた人\" (writer), \"作成者\" (creator), \"レビュアー\" (reviewer) for others) and drop their gids, for sharing the output; descriptions, comments' text (but for the writer's name at the start of a comment copied to this computer) and task names are kept as they are. list_tasks: not with group_by assignee (at either level)"`
 	ModifiedWithinDays int  `json:"modified_within_days,omitempty" jsonschema:"only tasks modified in the last N days, newest first (what changed recently)"`
 }
 
@@ -32,11 +37,13 @@ type TaskFilterInput struct {
 type ListTasksInput struct {
 	TaskFilterInput
 	Where   string `json:"where,omitempty" jsonschema:"\"asana\" (default: Asana's tasks), \"local\" (the local-only tasks; no default assignee), \"github\" (the items of the synced GitHub Projects; no default assignee) or \"all\" (every one)"`
-	GroupBy string `json:"group_by,omitempty" jsonschema:"group a project's tasks (requires project): \"section\", \"assignee\", or a single-choice custom field of the project (name or gid); for a GitHub Project, one of its single-select or iteration fields. Without limit, up to 500 tasks are grouped. The groups are in Asana's order (sections, the field's options; assignees by name), tasks with no value last (\"Not set\" / \"Unassigned\", named in the display language); tasks are then in groups, not in tasks"`
+	GroupBy string `json:"group_by,omitempty" jsonschema:"group a project's tasks (requires project): \"section\", \"assignee\", or a single-choice custom field of the project (name or gid); two of them joined by \",\" (\"assignee,Priority\") group in two levels, each group of the first having groups (of the second, those with tasks) instead of tasks; for a GitHub Project, one of its single-select or iteration fields (one level only). Without limit, up to 500 tasks are grouped. The groups are in Asana's order (sections, the field's options; assignees by name), tasks with no value last (\"Not set\" / \"Unassigned\", named in the display language); tasks are then in groups, not in tasks"`
 	// #166
 	Type            string `json:"type,omitempty" jsonschema:"only tasks of this kind: \"milestone\", \"approval\" or \"task\" (a plain task)"`
 	Out             string `json:"out,omitempty" jsonschema:"write the result to this file name (letters, digits, . _ -, ending in .json) in the folder asagao mcp --out-dir named, and return only count and path; limit is then up to 5000, and 5000 when left out"`
 	IncludeSubtasks bool   `json:"include_subtasks,omitempty" jsonschema:"also list, right after each task, the subtasks under it (and theirs, depth first, in Asana's order), as rows of the same shape with custom_fields, memberships and ancestors. The other filters choose the tasks only; completion applies to the subtasks too. limit counts the subtasks. Asana's tasks only (not with where local/github/all, nor group_by)"`
+	// Issue #242
+	View string `json:"view,omitempty" jsonschema:"the name of a saved view of project (list_views; requires project): its status, tags, fields, assignees and group_by (none: a flat list). Not with those filters, include_subtasks, or a where other than asana"`
 }
 
 type SearchInput struct {
@@ -77,10 +84,41 @@ type GetTaskInput struct {
 	// Redact names people by their role (#169).
 	Redact bool   `json:"redact,omitempty" jsonschema:"name the people in the result by their role (\"自分\" (me) for me; \"担当者\" (assignee), \"フォロワー\" (follower), \"書いた人\" (writer), \"作成者\" (creator), \"レビュアー\" (reviewer) for others) and drop their gids, for sharing the output; the description, comments' text (but for the writer's name at the start of a comment copied to this computer) and task names are kept as they are"`
 	Out    string `json:"out,omitempty" jsonschema:"write the result to this file name (letters, digits, . _ -, ending in .json) in the folder asagao mcp --out-dir named, and return only its path"`
+	// IncludeActivity adds the task's history (Issue #239), which is left out by default.
+	IncludeActivity bool `json:"include_activity,omitempty" jsonschema:"also return activity: the task's history other than comments (added to a project, due date changed, completed, ...), newest first, at most 30"`
+}
+
+// MaxActivity is how many entries of a task's history get_task's include_activity returns
+// at most (the newest).
+const MaxActivity = 30
+
+// omitted is a field of TaskOutput that is never written (omitzero): it hides the field
+// of readmodel.TaskDetail of the same JSON name.
+type omitted struct{}
+
+// TaskOutput is get_task's task: the cached task without its description and stories
+// (Issue #239), which description_markdown, comments and (with include_activity) activity
+// give once, in the form an agent reads. The detail underneath keeps them, for redaction
+// and for comments and activity to be made from.
+type TaskOutput struct {
+	*readmodel.TaskDetail
+	Notes     omitted `json:"notes,omitzero"`
+	HTMLNotes omitted `json:"html_notes,omitzero"`
+	Stories   omitted `json:"stories,omitzero"`
+}
+
+// ActivityOutput is one entry of a task's history (get_task's activity): what happened
+// (Asana's resource_subtype, e.g. added_to_project, due_date_changed), when, by whom, and
+// Asana's text for it (dropped with redact, as it names people).
+type ActivityOutput struct {
+	Type      string `json:"type"`
+	CreatedAt string `json:"created_at"`
+	Author    string `json:"author,omitempty"`
+	Text      string `json:"text,omitempty"`
 }
 
 type GetTaskOutput struct {
-	Task *readmodel.TaskDetail `json:"task"`
+	Task *TaskOutput `json:"task"`
 	// Path is the file out wrote (#163), and Count 1; the rest is then in the file, not here.
 	Path  string `json:"path,omitempty"`
 	Count int    `json:"count,omitempty"`
@@ -89,6 +127,11 @@ type GetTaskOutput struct {
 	DescriptionMarkdown string `json:"description_markdown"`
 	// Comments are the task's comments as Markdown, oldest first.
 	Comments []CommentOutput `json:"comments"`
+	// Activity is the task's history other than comments (include_activity only), newest
+	// first, at most MaxActivity of ActivityTotal. Asked for, they are written even when
+	// there is none ([] and 0); not asked for, they are left out.
+	Activity      []ActivityOutput `json:"activity,omitzero"`
+	ActivityTotal *int             `json:"activity_total,omitempty"`
 	// Note explains when the cache was used because Asana could not be reached, or that a
 	// local-only task was sent to Asana.
 	Note string `json:"note,omitempty"`
@@ -153,6 +196,10 @@ type SendCommentToAsanaOutput struct {
 	Note    string                  `json:"note,omitempty"`
 	DryRun  *app.CommentSendPreview `json:"dry_run,omitempty"`
 	Confirm string                  `json:"confirm,omitempty"`
+	// AwaitingApproval, ApprovalID, Fingerprint: as WriteOutput's (Issue #246).
+	AwaitingApproval bool   `json:"awaiting_approval,omitempty"`
+	ApprovalID       string `json:"approval_id,omitempty"`
+	Fingerprint      string `json:"fingerprint,omitempty"`
 }
 
 type AddLocalCommentInput struct {
@@ -235,7 +282,7 @@ type CreateTaskInput struct {
 	DueOn    string   `json:"due_on,omitempty" jsonschema:"due date (YYYY-MM-DD, today, tomorrow, +7d)"`
 	StartOn  string   `json:"start_on,omitempty" jsonschema:"start date (YYYY-MM-DD, today, +7d); needs due_on and must not be after it (paid plans)"`
 	Assignee string   `json:"assignee,omitempty" jsonschema:"\"me\", \"none\", a user gid or name (default: me when no project)"`
-	Notes    string   `json:"notes,omitempty" jsonschema:"description in Markdown (headings, **bold**, lists, links); converted to Asana rich text"`
+	Notes    string   `json:"notes,omitempty" jsonschema:"description in Markdown (headings, **bold**, lists, links); converted to Asana rich text. Mention someone with [@Name](asana:user:<gid>) (the gid from list_users); a bare @name is plain text"`
 	Tags     []string `json:"tags,omitempty" jsonschema:"tag names (created if they do not exist) or gids"`
 	// LocalOnly creates a local-only (desk:) task (Issue #99).
 	LocalOnly bool `json:"local_only,omitempty" jsonschema:"create a local-only task, kept on this computer and never sent to Asana (for your own notes): project is then a local-only project (looked for first), or an Asana project by its gid or whole name, where the task shows beside the Asana tasks but is never sent (note says where it went); default \"作業メモ\" or \"Work notes\"; assignee and tags are not taken"`
@@ -245,7 +292,7 @@ type UpdateTaskInput struct {
 	GID                string         `json:"gid" jsonschema:"the task's gid (same as gid in get_task)"`
 	Completed          *bool          `json:"completed,omitempty" jsonschema:"true to complete, false to reopen"`
 	Name               *string        `json:"name,omitempty" jsonschema:"new name"`
-	Notes              *string        `json:"notes,omitempty" jsonschema:"new description in Markdown, replacing the old one (keep ![画像](asana:<gid>) lines to keep images)"`
+	Notes              *string        `json:"notes,omitempty" jsonschema:"new description in Markdown, replacing the old one (keep ![画像](asana:<gid>) lines to keep images). Mention someone with [@Name](asana:user:<gid>) (the gid from list_users); a bare @name is plain text"`
 	DueOn              *string        `json:"due_on,omitempty" jsonschema:"new due date (YYYY-MM-DD, today, tomorrow, +7d), or empty string to clear (clear start_on too if the task has one)"`
 	StartOn            *string        `json:"start_on,omitempty" jsonschema:"new start date (YYYY-MM-DD, today, +7d), or empty string to clear; the task needs a due date (now or in due_on) on or after it (paid plans)"`
 	Assignee           *string        `json:"assignee,omitempty" jsonschema:"\"me\", a user gid or name (see list_users), or empty string to unassign"`
@@ -324,14 +371,14 @@ type TagsOutput struct {
 
 type AddCommentInput struct {
 	GID     string  `json:"gid" jsonschema:"the task's gid (same as gid in get_task)"`
-	Text    string  `json:"text" jsonschema:"comment in Markdown (converted to Asana rich text)"`
+	Text    string  `json:"text" jsonschema:"comment in Markdown (converted to Asana rich text). Mention someone with [@Name](asana:user:<gid>) (the gid from list_users); a bare @name is plain text and notifies no one"`
 	DryRun  bool    `json:"dry_run,omitempty" jsonschema:"write nothing: return the task, the comment as it would be sent (html_text and its links) and a confirm token"`
 	Confirm *string `json:"confirm,omitempty" jsonschema:"the confirm token a dry_run returned, with the same arguments: written only while what is sent and the comment now are what the dry run showed. It is a hash, not a proof that the user approved it"`
 }
 
 type UpdateCommentInput struct {
 	GID     string  `json:"gid" jsonschema:"comment gid, from get_task comments; must be my own comment (mine: true)"`
-	Text    string  `json:"text" jsonschema:"the whole new comment in Markdown (converted to Asana rich text)"`
+	Text    string  `json:"text" jsonschema:"the whole new comment in Markdown (converted to Asana rich text). Mention someone with [@Name](asana:user:<gid>) (the gid from list_users); a bare @name is plain text and notifies no one"`
 	DryRun  bool    `json:"dry_run,omitempty" jsonschema:"write nothing: return the task, the comment now and as it would be sent (html_text and its links) and a confirm token"`
 	Confirm *string `json:"confirm,omitempty" jsonschema:"the confirm token a dry_run returned, with the same arguments: written only while what is sent and the comment now are what the dry run showed. It is a hash, not a proof that the user approved it"`
 }
@@ -396,6 +443,11 @@ type WriteOutput struct {
 	// #191): nothing was written.
 	CommentDryRun *app.CommentPlan `json:"comment_dry_run,omitempty"`
 	Confirm       string           `json:"confirm,omitempty"`
+	// AwaitingApproval, ApprovalID and Fingerprint (its first 12 digits) say that the
+	// call's writes wait for the user's approval in the TUI (Issue #246): nothing was sent.
+	AwaitingApproval bool   `json:"awaiting_approval,omitempty"`
+	ApprovalID       string `json:"approval_id,omitempty"`
+	Fingerprint      string `json:"fingerprint,omitempty"`
 }
 
 type UsersOutput struct {

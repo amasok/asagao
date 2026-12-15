@@ -85,7 +85,8 @@ func (s *Server) receive(next mcp.MethodHandler) mcp.MethodHandler {
 		}
 		by := clientActor(call.Session)
 		ctx = context.WithValue(ctx, actorKey{}, by)
-		s.Audit.SetEntry(by) // the record's entry point: the client, as it named itself
+		s.Audit.SetEntry(by)      // the record's entry point: the client, as it named itself
+		asanaURLArgs(call.Params) // Asana URLs as gids, before anything reads the arguments (Issue #239)
 		if res := s.refuseNotAllowed(ctx, call); res != nil {
 			return res, nil
 		}
@@ -99,7 +100,8 @@ func (s *Server) receive(next mcp.MethodHandler) mcp.MethodHandler {
 // LocalOnlyHookRules are the tools `asagao hook allow-local-only` may allow, each with
 // the arguments that make a call of it work on the desk only (app.LocalOnlyRule). Only
 // tools of deskTools are here, and not every one of them: send_to_asana, copy_to_local and
-// delete_local_project are always asked.
+// delete_local_project are always asked. save_view and delete_view are not of deskTools:
+// they write views.toml only, whatever their arguments (Issue #242).
 var LocalOnlyHookRules = map[string]app.LocalOnlyRule{
 	"create_task": {Flag: "local_only", Desk: []string{"parent"}},
 	// DryRun: their dry run writes nothing, wherever they work (Issue #189)
@@ -118,6 +120,9 @@ var LocalOnlyHookRules = map[string]app.LocalOnlyRule{
 	// A local thread is on this computer only, whatever its arguments (Issue #151).
 	"add_local_comment": {Always: true},
 	"get_local_thread":  {Always: true},
+	// A view is a line of views.toml, on this computer only (Issue #242).
+	"save_view":   {Always: true},
+	"delete_view": {Always: true},
 }
 
 // LocalOnlyHookTools lists the tools the hook may allow, sorted.
@@ -254,6 +259,10 @@ type SendToAsanaOutput struct {
 	// SubtaskProjects the projects subtasks were put in to have theirs.
 	DroppedFields   []readmodel.DeskDroppedField   `json:"dropped_fields,omitempty"`
 	SubtaskProjects []readmodel.DeskSubtaskProject `json:"subtask_projects,omitempty"`
+	// AwaitingApproval, ApprovalID, Fingerprint: as WriteOutput's (Issue #246).
+	AwaitingApproval bool   `json:"awaiting_approval,omitempty"`
+	ApprovalID       string `json:"approval_id,omitempty"`
+	Fingerprint      string `json:"fingerprint,omitempty"`
 }
 
 func (s *Server) sendToAsana(ctx context.Context, _ *mcp.CallToolRequest, in SendToAsanaInput) (*mcp.CallToolResult, SendToAsanaOutput, error) {

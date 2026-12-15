@@ -85,6 +85,9 @@ func appendSeparator(in UpdateTaskInput) (string, error) {
 // none) comes here.
 func resolveFieldValues(ctx context.Context, relations *app.Relations, in UpdateTaskInput, allow *WriteAllow) ([]app.FieldValue, error) {
 	fields, err := relations.ResolveFieldsAdding(ctx, in.GID, in.CustomFields, in.AddMissingOptions)
+	if fe := (*app.FieldError)(nil); errors.As(err, &fe) && fe.OptionAddable {
+		return nil, i18n.Errorf(tErrOptionAddMissing, err) // the next step, not a sync (#236)
+	}
 	if err != nil {
 		return nil, err // "custom_fields: …"
 	}

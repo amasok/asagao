@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"regexp"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -70,5 +71,12 @@ func commentDryRunOutput(l i18n.Lang, tool string, plan app.CommentPlan) WriteOu
 	if plan.UnsafeLinks() {
 		out.Note += tNoteUnsafeLinks.In(l)
 	}
+	if plan.Op != app.CommentOpDelete && len(plan.Mentions) == 0 && bareMention.MatchString(plan.Text) {
+		out.Note += tNoteBareMention.In(l) // "@name" mentions no one (#236)
+	}
 	return out
 }
+
+// bareMention is an "@name" at the start of the text or after a space (not an email
+// address): it is plain text, not a mention.
+var bareMention = regexp.MustCompile(`(^|\s)@[^\s@]+`)

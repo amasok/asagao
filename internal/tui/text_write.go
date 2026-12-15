@@ -77,6 +77,7 @@ var promptTexts = map[promptKind][2]*i18n.Text{
 	promptAnchorSubtask:    {&tPromptLocalSubtask, &tPromptLocalSubHint},
 	promptAnchorComment:    {&tPromptLocalNote, &tPromptLocalNoteHint},
 	promptAsk:              {&tPromptAsk, nil},
+	promptViewName:         {&tPromptViewName, &tPromptViewNameHint},
 }
 
 // The task prompt (write.go) and what is said after writing.
@@ -179,7 +180,6 @@ var (
 	tFieldNotSent     = i18n.New("（Asana には送りません）", " (not sent to Asana)")
 	tFieldNoFilter    = i18n.New("絞り込みに使える選択式のカスタムフィールドがありません", "No custom field with options to filter by")
 	tFieldFilterTitle = i18n.New("カスタムフィールドで絞り込む", "Filter by a custom field")
-	tFieldFilterAll   = i18n.New("（すべてのタスク）", "(all tasks)")
 	tFieldFilterOpen  = i18n.New("未完了 %d", "%d open")
 	tFieldLoadError   = i18n.New("カスタムフィールドを読み込めませんでした: %s", "Could not read the custom fields: %s")
 )
@@ -240,9 +240,13 @@ var (
 
 // Grouping (grouping.go).
 var (
-	tGroupOpenProject  = i18n.New("グループ分けはプロジェクトを開いて選んでください", "Open a project to choose its grouping")
-	tGroupSearching    = i18n.New("検索中はグループ分けを選べません（esc で検索を解除）", "No grouping while searching (esc clears the search)")
-	tGroupByTitle      = i18n.New("グループ分けの基準（リストとボード）", "Group by (list and board)")
+	tGroupOpenProject = i18n.New("グループ分けはプロジェクトを開いて選んでください", "Open a project to choose its grouping")
+	tGroupSearching   = i18n.New("検索中はグループ分けを選べません（esc で検索を解除）", "No grouping while searching (esc clears the search)")
+	tGroupByTitle     = i18n.New("グループ分けの基準（リストとボード）", "Group by (list and board)")
+	// the two steps of an Asana project's chooser (#241)
+	tGroupByTitle1     = i18n.New("グループ分け（1 段目）", "Group by (first level)")
+	tGroupByTitle2     = i18n.New("グループ分け（2 段目: %s の中を）", "Group by (second level: inside %s)")
+	tGroupNoSecond     = i18n.New("分けない", "No second level")
 	tGroupField        = i18n.New("フィールド: %s", "Field: %s")
 	tGroupSection      = i18n.New("セクション", "Section")
 	tGroupAssignee     = i18n.New("担当者", "Assignee")
@@ -251,6 +255,10 @@ var (
 	tGroupReadOnly     = i18n.New("「%s」は読み取り専用なので、グループ分けには使えません", "\"%s\" is read only, so it cannot group")
 	tGroupSet          = i18n.New("「%s」でグループ分けします", "Grouped by \"%s\"")
 	tGroupNone         = i18n.New("グループに分けずに出します", "Not grouped")
+	// m in a list of two axes (#241, design 3.3)
+	tMoveAxisTitle = i18n.New("変える項目", "Change which level")
+	tMoveAxisLevel = i18n.New("%d 段目: %s", "Level %d: %s")
+	tMoveNoTask    = i18n.New("値を変えるタスクの上で m を押してください（印を付けたタスクにも使えます）", "Press m on a task to change its value (or mark tasks)")
 )
 
 // Likes, followers, projects, copies and attachments (extras.go), and templates
@@ -325,7 +333,7 @@ var (
 // The outbox overlay (write.go).
 var (
 	tOutboxTitle        = i18n.New("未送信の変更", "Unsent changes")
-	tOutboxKeys         = i18n.New("j/k 移動   l こちらの値で上書き（競合）   s Asana / GitHub の値を採用（競合）   d 取り消し   R 再送（失敗）   ctrl+d/u スクロール   esc 閉じる", "j/k move   l keep mine (conflict)   s take Asana's / GitHub's (conflict)   d cancel   R resend (failed)   ctrl+d/u scroll   esc close")
+	tOutboxKeys         = i18n.New("j/k 移動   l こちらの値で上書き（競合）   s Asana / GitHub の値を採用（競合）   d 取り消し   R 再送（失敗）   P passkey   ctrl+d/u スクロール   esc 閉じる", "j/k move   l keep mine (conflict)   s take Asana's / GitHub's (conflict)   d cancel   R resend (failed)   P passkeys   ctrl+d/u scroll   esc close")
 	tOutboxEmpty        = i18n.New("未送信の変更はありません", "No unsent changes")
 	tOutboxDiscards     = i18n.New("最近破棄した変更（Asana で削除されていたもの・初期化で消したもの・Asana が受け付けず手元に戻したもの。書いた内容は下に全文があります）", "Changes dropped lately (deleted in Asana, cleared by a reset, or refused by Asana and put back; what was written is below in full)")
 	tOutboxSending      = i18n.New("送信中の変更は操作できません（送信が終わると結果が表示されます）", "A change being sent cannot be touched (its result is shown when it is sent)")

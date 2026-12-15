@@ -29,6 +29,9 @@ type promptKind int
 type promptState struct {
 	input textinput.Model
 	mode  promptKind // promptNone: closed
+	// notice is a line shown above the input: the field has a change awaiting approval, and
+	// the input starts from Asana's value (approval.go)
+	notice string
 
 	commentGID      string                    // promptComment: the task commented on
 	renameGID       string                    // promptRenameSection: the section renamed
@@ -123,6 +126,7 @@ const (
 	promptAnchorComment    // a comment of an Asana task's local thread (anchor.go)
 	promptFieldAppend      // a text to append to a text custom field (fieldappend.go)
 	promptAsk              // a question to the agent of [agent] about a task (ask.go)
+	promptViewName         // the name of a new named view of the project (views.go)
 )
 
 type outboxCounts struct{ pending, conflict, failed int }
@@ -146,7 +150,7 @@ type (
 )
 
 func (m *Model) loadOutbox() tea.Cmd {
-	return tea.Batch(m.loadOutboxOnly(), m.loadPlan())
+	return tea.Batch(m.loadOutboxOnly(), m.loadApprovals(), m.loadPlan())
 }
 
 func (m *Model) loadOutboxOnly() tea.Cmd {
@@ -255,6 +259,9 @@ func (m *Model) updateWrite(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 		return m, cmd, true
 	}
 	if cmd, ok := m.updateFields(msg); ok {
+		return m, cmd, true
+	}
+	if cmd, ok := m.updateNarrow(msg); ok {
 		return m, cmd, true
 	}
 	if cmd, ok := m.updateDeps(msg); ok {
@@ -387,6 +394,8 @@ func (m *Model) writeKey(key string) tea.Cmd {
 	case "!":
 		m.openOverlay(overlayOutbox)
 		m.outboxView.top = 0
+		// the approvals first, when there are (approval.go)
+		m.apv.section, m.apv.screen, m.apv.queue, m.apv.ask = sectionApprovals, nil, nil, nil
 		return m.loadOutbox()
 	}
 	return nil
@@ -490,6 +499,8 @@ func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.addAnchorComment(m.prompt.anchorGID, value)
 		case promptAsk:
 			return m, m.startAsk(m.prompt.askGID, m.prompt.askName, value)
+		case promptViewName: // (as typed: a name with spaces around it is refused, not trimmed)
+			return m, m.saveNewView(m.prompt.input.Value())
 		case promptNewProject:
 			if m.prompt.newProjectLocal {
 				return m, m.createLocalProject(value)
@@ -563,6 +574,20 @@ func (m *Model) addComment(taskGID, text string) tea.Cmd {
 // --- outbox overlay ---
 
 func (m *Model) handleOutboxKey(key string) (tea.Model, tea.Cmd) {
+	if m.wk != nil { // the passkeys' screen (webkeys.go)
+		return m.handleWebKeysKey(key)
+	}
+	if key == "P" && m.apv.screen == nil && m.apv.ask == nil {
+		return m, m.openWebKeys()
+	}
+	if m.showApprovals() || m.apv.screen != nil || m.apv.ask != nil {
+		return m.handleApprovalKey(key)
+	}
+	if key == "tab" && len(m.apv.items) > 0 {
+		m.apv.section = sectionApprovals
+		m.outboxView.top = 0
+		return m, nil
+	}
 	var op *outbox.Op
 	if m.outboxView.cursor < len(m.outboxView.ops) {
 		op = &m.outboxView.ops[m.outboxView.cursor]
@@ -604,10 +629,9 @@ func (m *Model) handleOutboxKey(key string) (tea.Model, tea.Cmd) {
 	case "k", "up":
 		m.outboxView.cursor = clamp(m.outboxView.cursor-1, 0, max(0, len(m.outboxView.ops)-1))
 		m.showOpCursor()
-	case "ctrl+d", "pgdown": // scroll, e.g. through the full text of dropped changes
-		m.outboxView.top += max(1, m.outboxHeight()/2)
-	case "ctrl+u", "pgup":
-		m.outboxView.top = max(0, m.outboxView.top-max(1, m.outboxHeight()/2))
+	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "pgdown", "pgup": // scroll, e.g. through the full text of dropped changes
+		d, _ := pageDelta(key, m.outboxHeight()/2, m.outboxHeight())
+		m.outboxView.top = max(0, m.outboxView.top+d)
 	case "l":
 		return m, resolve(app.KeepLocal, tOutboxKeptLocal.In(m.lang))
 	case "s":
@@ -653,7 +677,7 @@ var opDetailIndent = strings.Repeat(" ", opStateWidth+1)
 const recentDiscards = 20
 
 // outboxHeight is the number of overlay lines on screen (see View and pane).
-func (m *Model) outboxHeight() int { return max(1, max(3, m.height-2)-3) }
+func (m *Model) outboxHeight() int { return max(1, max(3, m.height-m.headerHeight()-1)-3) }
 
 // showOpCursor scrolls the overlay so that the selected entry is on screen.
 func (m *Model) showOpCursor() {
@@ -668,6 +692,9 @@ func (m *Model) showOpCursor() {
 // outboxCursorLine is the overlay line of the selected entry (see outboxLines).
 func (m *Model) outboxCursorLine() int {
 	line := 2 // help, blank
+	if len(m.apv.items) > 0 {
+		line += 2 // the sections (approval.go), blank
+	}
 	if m.githubHeldShown() != "" {
 		line += 2 // why GitHub's changes wait, blank
 	}
@@ -682,6 +709,12 @@ func (m *Model) outboxCursorLine() int {
 }
 
 func (m *Model) renderOutbox(w, h int) string {
+	if m.wk != nil {
+		return m.renderWebKeys(w, h)
+	}
+	if m.apv.screen != nil {
+		return m.renderApprovalScreen(w, h)
+	}
 	lines := m.outboxLines(w - 4)
 	visible := max(1, h-3)
 	m.outboxView.top = clamp(m.outboxView.top, 0, max(0, len(lines)-visible))
@@ -690,9 +723,16 @@ func (m *Model) renderOutbox(w, h int) string {
 
 // outboxLines are all the lines of the outbox overlay for an inner width.
 func (m *Model) outboxLines(inner int) []string {
+	if m.showApprovals() { // the approvals' section (approval.go)
+		list, _ := m.approvalListLines(inner)
+		return append([]string{m.st.dim.Render(tApvListKeys.In(m.lang)), "", m.approvalTabs(), ""}, list...)
+	}
 	lines := []string{
 		m.st.dim.Render(tOutboxKeys.In(m.lang)),
 		"",
+	}
+	if len(m.apv.items) > 0 {
+		lines = append(lines, m.approvalTabs(), "")
 	}
 	if held := m.githubHeldShown(); held != "" {
 		lines = append(lines, m.st.errorText.Render(markGitHub+" "+held), "")

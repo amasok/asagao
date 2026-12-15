@@ -240,7 +240,7 @@ func TestMaybeOnGitHubWaysOut(t *testing.T) {
 	maybeOnGitHub(t, st, issue, "amasok/asagao")
 
 	_, err := st.DeskSendTask(ctx, readmodel.DeskSend{TaskGID: draft, Target: readmodel.DeskSendTarget{Project: "1"},
-		TaskNotes: func(md string) (string, string) { return md, md }, Comment: func(md string) (string, string) { return md, md }},
+		TaskNotes: func(md string) (string, string) { return md, md }, Comment: func(md, _ string) (string, string, error) { return md, md, nil }},
 		desk.ByTUI, testNow)
 	if !errors.Is(err, readmodel.ErrDeskMaybeOnGitHub) {
 		t.Errorf("to Asana: %v", err)

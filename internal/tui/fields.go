@@ -22,6 +22,17 @@ type fieldFilter struct {
 
 func (f fieldFilter) label() string { return f.fieldName + "=" + f.value }
 
+// matches is the filter as a TaskFilter's Fields (none when there is no filter).
+func (f fieldFilter) matches() []readmodel.FieldMatch {
+	switch {
+	case f.field == "":
+		return nil
+	case f.value == "":
+		return []readmodel.FieldMatch{{Field: f.field}}
+	}
+	return []readmodel.FieldMatch{{Field: f.field, Values: []string{f.value}}}
+}
+
 // fieldBadges is the short text of a task's important enum values, e.g. " [高]".
 func fieldBadges(t *readmodel.TaskSummary) string {
 	var b strings.Builder
@@ -39,9 +50,17 @@ func (m *Model) editCustomField(t readmodel.TaskSummary, f readmodel.CustomField
 		m.status = tFieldReadOnly.F(m.lang, f.Name, f.Type)
 		return nil
 	}
+	notice := ""
+	if a, ok := m.awaitingField(t.GID, readmodel.AwaitingKey(f.GID)); ok { // Asana's value, not the agent's (approval.go)
+		f.Value, f.Display = a.Base, a.Display
+		notice = tApvEditNotice.F(m.lang, shortID(a.ApprovalID))
+	}
 	switch f.Type {
 	case readmodel.CFEnum, readmodel.CFMultiEnum:
 		m.showFieldPicker(t, f)
+		if notice != "" {
+			m.status = notice
+		}
 		return nil
 	case readmodel.CFText:
 		// The one-line prompt would make its line breaks spaces, and enter would set that
@@ -52,7 +71,7 @@ func (m *Model) editCustomField(t readmodel.TaskSummary, f readmodel.CustomField
 		}
 	}
 	m.openPrompt(promptField)
-	m.prompt.fieldTask, m.prompt.fieldEdit = t, f
+	m.prompt.fieldTask, m.prompt.fieldEdit, m.prompt.notice = t, f, notice
 	m.prompt.input.Prompt = f.Name + ": "
 	m.prompt.input.Placeholder = fieldPlaceholder(m.lang, f.Type)
 	m.prompt.input.SetValue(fieldInput(f))
@@ -251,30 +270,7 @@ func (m *Model) openFieldFilterPicker() tea.Cmd {
 	}
 }
 
-func (m *Model) showFieldFilterPicker(opts []readmodel.FieldOption) {
-	if len(opts) == 0 && m.list.fieldFilter.field == "" {
-		m.status = tFieldNoFilter.In(m.lang)
-		return
-	}
-	p := &picker{kind: pickFieldFilter, title: tFieldFilterTitle.In(m.lang), items: []pickerItem{{label: tFieldFilterAll.In(m.lang)}}}
-	for _, o := range opts {
-		p.items = append(p.items, pickerItem{label: o.FieldName + ": " + o.Option, value: o.FieldGID + "\x00" + o.FieldName + "\x00" + o.Option,
-			hint: tFieldFilterOpen.F(m.lang, o.Tasks)})
-		if o.FieldGID == m.list.fieldFilter.field && o.Option == m.list.fieldFilter.value {
-			p.cursor = len(p.items) - 1
-		}
-	}
-	m.picker = p
-}
-
-func (m *Model) applyFieldFilter(value string) tea.Cmd {
-	m.list.fieldFilter = fieldFilter{}
-	if parts := strings.Split(value, "\x00"); len(parts) == 3 {
-		m.list.fieldFilter = fieldFilter{field: parts[0], fieldName: parts[1], value: parts[2]}
-	}
-	m.list.cursor, m.list.offset = 0, 0
-	return m.loadTasks()
-}
+// (the chooser of the field values: narrow.go)
 
 // updateFields handles the messages of this file.
 func (m *Model) updateFields(msg tea.Msg) (tea.Cmd, bool) {

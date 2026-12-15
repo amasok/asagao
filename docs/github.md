@@ -231,7 +231,7 @@ PR のための権限のほかに、次が要ります。
 ### 読み方
 
 - TUI: サイドバーの最後の「◇ GitHub」の節（[TUI の「GitHub の Project」](tui.md#github-の-project)）。リストとボード、Item の詳細、`/` の検索。書き換えられるのは Item のフィールドだけです（[書き込み](#書き込みフィールドを変える)の「使えるところ」）。
-- CLI: `asagao task list --where github`・`--project amasok/1`・`--group-by Status`・`asagao task show gh:PVTI_…`・`asagao project list`・`asagao project show amasok/1`（[CLI の「GitHub の Project」](cli.md#github-の-project)）。
+- CLI: `asagao task list --where github`・`--project amasok/1`・`--group-by Status`（1 段だけ。Asana のプロジェクトのような 2 段の指定はエラー）・`asagao task show gh:PVTI_…`・`asagao project list`・`asagao project show amasok/1`（[CLI の「GitHub の Project」](cli.md#github-の-project)）。
 - MCP: `list_tasks`・`search_tasks` の `where: "github"`（`"all"` は Asana・手元・GitHub の全部）・`get_task`・`list_projects`・`get_project`（[MCP の「GitHub の Project」](mcp.md#github-の-project)）。
 - Item は Asana のタスクと同じ行の形で、`github` のキーに種類・repo・番号・状態・作った人・担当・ラベル・フィールドの値を持ちます。Project の日付のフィールドのうち、名前が `期日`・`締め切り`・`Due`・`Due date`・`Deadline` の最初のものを期日にします（期日の絞り込み・並べ替えが効きます）。
 - 外の人: 自分でも、Project の owner（か見るリポジトリ）の OWNER・MEMBER・COLLABORATOR でもない人の Issue・PR・コメントは `external: true`（画面では「外」「[外の人]」）です。他人のリポジトリの OWNER も外の人です。
@@ -340,7 +340,7 @@ GitHub には、点数とは別に、書き込みの速さの上限（secondary 
 | 選んだ Status | Project の Status のフィールドの値 |
 
 - 送れるのは、設定 `projects` にあって同期していて、自分に変える権利のある Project だけです。Issue を作れるのは、設定 `repos` にあるリポジトリだけです（ほかのリポジトリを探すことはしません）。PR は作りません。
-- 使えるところ: TUI の `u`（`space ^`。[TUI](tui.md#上げる写す移すの確認)）、CLI の `task send <desk:…> --github-project <owner/番号> [--issue-repo <owner/name>] [--status <名前>]`（[CLI](cli.md#github-の-project)）、MCP の `send_to_github`（[MCP](mcp.md#send_to_github)）。
+- 使えるところ: TUI の `~`（`space ^`。[TUI](tui.md#上げる写す移すの確認)）、CLI の `task send <desk:…> --github-project <owner/番号> [--issue-repo <owner/name>] [--status <名前>]`（[CLI](cli.md#github-の-project)）、MCP の `send_to_github`（[MCP](mcp.md#send_to_github)）。
 - 送るとすぐ、手元のタスクは `⇡ … → ◇ owner/番号`（送っています）になり、Project のリストとボードに `⇡` 付きの仮の Item（`gh:new:…`）が出ます。送れたら手元から外れ、Project の Item（`gh:PVTI_…`）になります。オフラインなら次の同期で送ります。
 - 2 回送っても 1 つしか作りません。
 - 要る権限: Issue を作るには、そのリポジトリに Issue を作る権限（classic PAT は `repo`、非公開でなければ `public_repo`）も要ります。

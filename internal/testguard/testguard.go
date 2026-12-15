@@ -30,7 +30,9 @@ import (
 
 // Vars are the environment variables pointed at the private directory: HOME, and the XDG
 // base directories that the tool, and the libraries it uses, read.
-var Vars = []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"}
+// XDG_RUNTIME_DIR holds asagao web's socket (Issue #247): a test must not reach the
+// user's running asagao web.
+var Vars = []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR"}
 
 // EnvDir names the private directory in the environment, for the processes a test starts
 // from its own binary (helper processes, `os.Args[0] -test.run=...`): they inherit HOME and
@@ -39,6 +41,10 @@ const EnvDir = "ASAGAO_TESTGUARD_DIR"
 
 // EnvLang is the display language asagao reads first (i18n.Detect); Setup sets it to "ja".
 const EnvLang = "ASAGAO_LANG"
+
+// EnvRequireApproval makes asagao's writes wait for the user's approval (Issue #250);
+// Setup removes it.
+const EnvRequireApproval = "ASAGAO_REQUIRE_APPROVAL"
 
 // dirPrefix starts the name of every private directory, in os.TempDir.
 const dirPrefix = "asagao-test-"
@@ -111,6 +117,12 @@ func Setup() error {
 	// The display language is fixed to Japanese, what the tests expect, whatever the
 	// locale of the machine is (#184). A test that wants English sets ASAGAO_LANG itself.
 	if err := os.Setenv(EnvLang, "ja"); err != nil {
+		os.RemoveAll(tmp)
+		return err
+	}
+	// ASAGAO_REQUIRE_APPROVAL in the developer's environment would make every write of the
+	// tests wait for approval (Issue #250); a test that wants it sets it itself.
+	if err := os.Unsetenv(EnvRequireApproval); err != nil {
 		os.RemoveAll(tmp)
 		return err
 	}

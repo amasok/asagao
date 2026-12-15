@@ -22,7 +22,7 @@ From the left, there are three panes: "projects / task list / detail". In termin
 |---|---|---|
 | Projects (sidebar) | From the top: My Tasks, the inbox (or recent changes), the "⌂ Local" part (local activity, local projects), favorites and projects by team under the "Asana" heading, and last, GitHub Projects under the "◇ GitHub" heading (only when set up) | `b` hides / shows it |
 | Task list | The tasks of the selected project (list, board, timeline, calendar) | `v` switches the view |
-| Detail | The selected task's fields, description, subtasks and comments | `<` / `>` change the width, `z` / `enter` full screen |
+| Detail | The selected task's fields, description, subtasks and comments | `<` / `>` change the width, `\` hides it, `z` / `enter` full screen |
 
 - The "⌂ Local" part is where [local-only tasks](local.md), never sent to Asana, are kept. Even with no local projects, the one row "⌂ Local activity" is shown. It is shown offline and without being logged in too.
 - When the local part is there, the "Asana" heading is always shown before the Asana projects (even with one team).
@@ -81,6 +81,7 @@ Some marks mean different things depending on where they appear (`●` and other
 | Mark | Meaning |
 |---|---|
 | `↑` | There are changes not sent to Asana yet (never on local tasks) |
+| `⏳` | An agent's change awaits your approval (approve or discard it under "Awaiting approval" in `!`; in the detail, on the fields it changes) |
 | `↳3` / `▾3` | The number of subtasks. Closed / opened below |
 | `◆` | A milestone |
 | `[Pending]` (waiting for approval), `[Bug: In progress]` | The approval state / the custom type and its status |
@@ -107,7 +108,7 @@ Some marks mean different things depending on where they appear (`●` and other
 | What you see | Meaning |
 |---|---|
 | `⌂ Work notes` (left, blue) | The open local project or local activity |
-| `[open]`, `[Board]`, `#tag` and so on (left) | The current filter and view |
+| `[open]`, `[Board]`, `[No detail]`, `#tag` and so on (left) | The current filter and view (`[No detail]` while `\` hides the detail pane; the labels of tags, custom fields and assignees are in [Filtering](#filtering)) |
 | `⌂ AI 2m` (AI, 2 min ago) | When AI last changed local data. Blue within 10 minutes, dim within 24 hours, not shown before that |
 | `↑ Unsent 3` (orange) | Changes not sent yet |
 | `⚠ conflicts 1` (red) | Changes that also changed in Asana, where you choose which to take |
@@ -153,7 +154,7 @@ Some marks mean different things depending on where they appear (`●` and other
 
 ## Keys
 
-Keys are arranged in three layers. When in doubt, press **`space`** (a menu of what you can do on that screen) or **`?`** (help).
+Keys are arranged in three layers. When in doubt, press **`space`** (a menu of what you can do on that screen) or **`?`** (help). When the help does not fit the screen, `tab` / `j`, `k` / `pgdn`, `pgup` / `ctrl+f`, `ctrl+b` turn its pages, as in the menu. `esc` / `q` / `?` close it.
 
 | Layer | Where | Keys |
 |---|---|---|
@@ -168,11 +169,19 @@ Keys are arranged in three layers. When in doubt, press **`space`** (a menu of w
 | `j` / `k`, `↑` / `↓` | Up and down |
 | `h` / `l`, `←` / `→` | Close / open |
 | `g` / `G` | Top / bottom |
-| `ctrl+d` / `ctrl+u` | Half a page |
+| `ctrl+f` / `ctrl+b` | A page forward / back |
+| `ctrl+d` / `ctrl+u` | Half a page forward / back |
+| `(` / `)` | Previous / next group (list) |
+| `1`-`9` | Switch to the project's N-th [view](#named-views) (list, board, timeline, calendar) |
 | `enter` | Open / confirm |
 | `esc` / `backspace` | Back |
 | `tab` | Switch panes |
 | `q` | Quit |
+
+`ctrl+f` / `ctrl+b` and `ctrl+d` / `ctrl+u` work the same in the list, the detail, the board, the sidebar, the screens for choosing, and the screens that scroll (not in the calendar). `(` goes to the start of the current group (of the previous one when already there), and `)` to the start of the next group (a collapsed group stops on its heading).
+
+> [!NOTE]
+> tmux's default prefix is `ctrl+b`. Inside tmux, use `pgup`, or change tmux's prefix.
 
 ### Common actions
 
@@ -201,7 +210,7 @@ The keys in the "Direct key" column work as they are, without pressing `space`.
 | `u` | Change the assignee (choose from a list) | `@` |
 | `t` | Add / remove tags (choose from a list, or create one) | |
 | `y` | Rename / recolor / delete a tag (not shown when the plan does not have it) | |
-| `m` | Move to another section (when grouped by a custom field with `\|`, changes that value; when grouped by assignee, changes the assignee) | `m` |
+| `m` | Move to another section (when grouped by a custom field with `\|`, changes that value; when grouped by assignee, changes the assignee; with two levels, first choose which level) | `m` |
 | `$` | Edit fields (choose the assignee, due date, section, tags, custom fields and so on, and change them. With marks, on the marked tasks; [Editing fields](#editing-fields)) | |
 | | (On a text custom field's row in the detail) append to its value ([Custom fields](#custom-fields)) | `+` |
 | `c` / `C` | Comment (one line / editor) | `c` / `C` |
@@ -209,7 +218,7 @@ The keys in the "Direct key" column work as they are, without pressing `space`.
 | `P` | Add to / remove from other projects | |
 | `p` | Change the parent task (choose from the tasks of the same project, or remove it from its parent) | |
 | `Z` | Delete the task (subtasks too) ※ | |
-| `^ (caret)` | Send a local task to Asana / copy or move an Asana task to local ([Confirming send, copy and move](#confirming-send-copy-and-move)). Only one of them is shown, depending on the selected task. When a local project is selected in the sidebar, sends that project (online only) | `u` |
+| `^ (caret)` | Send a local task to Asana / copy or move an Asana task to local ([Confirming send, copy and move](#confirming-send-copy-and-move)). Only one of them is shown, depending on the selected task. When a local project is selected in the sidebar, sends that project (online only) | `~` |
 | `;` | The "⌂ Local" screen of an Asana task (local subtasks and thread; [explained below](#the-local-screen)) | `;` |
 | `.` | Ask an agent (hand the question and the task's content to the command in the `[agent]` setting and see the answer; [explained below](#asking-an-agent)) | |
 | `D` / `A` | Duplicate / attach a file | |
@@ -218,22 +227,25 @@ The keys in the "Direct key" column work as they are, without pressing `space`.
 
 ※ Deleting is queued after you confirm. Until sent, it can be undone from "[changes not sent yet](#changes-not-sent-yet-and-conflicts)". A local task is gone at once, and can be restored from "[local activity](#local-activity)".
 
-The letters of the `space` menu are all taken, so send and copy use the symbol `^`. The help shows "^ (caret)" so that it is not read as Ctrl. When a local task is selected, actions that cannot be used locally (assignee, tags, fields, duplicate, attach and so on) are shown neither in the menu nor in the help ([Local projects](#local-projects)).
+The letters of the `space` menu are all taken, so send and copy use the symbol `^`. The help shows "^ (caret)" so that it is not read as Ctrl. The direct key is `~` (`space u` is the assignee, so `u` alone does nothing). When a local task is selected, actions that cannot be used locally (assignee, tags, fields, duplicate, attach and so on) are shown neither in the menu nor in the help ([Local projects](#local-projects)).
 
 #### View
 
 | After space | Action | Direct key |
 |---|---|---|
-| `f` / `T` | Filter / filter by tag (choose from a list) | `f` / `T` |
-| `F` | Filter by a custom field's value | |
+| `f` / `T` | Filter / filter by tag (choose several from a list; [Filtering](#filtering)) | `f` / `T` |
+| `F` | Filter by a custom field's value (several can be chosen) | |
+| `%` | Filter by assignee (several can be chosen; not in My Tasks) | |
 | `/` | Open a saved search ([Saved searches](features.md#saved-searches); move in the sidebar or choose "(clear)" to go back) | |
 | `g` | Search Asana too (after entering words with `/`; [Finding tasks the cache lacks](sync.md#finding-tasks-the-cache-lacks)) | |
 | `v` / `z` | Switch the view (list → board → timeline → calendar) / detail full screen | `v` / `z` |
-| `\|` | What to group by (section, a single-select custom field, assignee; remembered per project; local projects by section only) | `\|` |
-| `-` / `_` / `+` | Collapse or open this section / collapse all / open all (`=` works for `+` too) | The same |
+| `` ` `` | The project's [named views](#named-views) (switch, save what is shown, overwrite, delete; Asana projects only; `shift+@` on a JIS keyboard) | `` ` `` |
+| `\|` | What to group by (section, a single-select custom field, assignee; up to two levels ([Two levels of grouping](#two-levels-of-grouping)); remembered per project; local projects by section only) | `\|` |
+| `-` / `_` / `+` | Collapse or open this section / collapse all (with two levels, the second, then the first) / open all (`=` works for `+` too) | The same |
 | `b` / `<` / `>` | Hide the project list / narrow the detail / widen it | The same |
+| `\` | Hide / show the detail pane (the list gets wider; list screens only. `¥` too on a JIS keyboard) | `\` (`¥`) |
 | `V` / `*` | Mark or unmark / mark or unmark all tasks shown ([Bulk actions](#bulk-actions)) | The same |
-| `&` | Mark / unmark all visible tasks in the section (group) under the cursor | `ctrl+v` |
+| `&` | Mark / unmark all visible tasks in the section (group) under the cursor (with two levels: a task's second-level group, or everything under a first-level heading) | `ctrl+v` |
 | | Mark and move down / up (holding it marks a range) | `J` / `K` (`shift+↓` / `shift+↑`) |
 | `R` / `Y` | (In the inbox) mark a notification read or unread / mark all read | `R` |
 
@@ -279,11 +291,84 @@ My Tasks is shown by due date, and projects by section.
 | `h` | Close / go to the parent |
 | `enter` | Open the detail full screen |
 | `-` / `_` / `+` | Collapse a section / collapse all / open all |
+| `(` / `)` | To the start of the current (previous) / next group |
 
 `↑` in the list marks tasks with changes not sent yet. The other marks are in [Marks and colors](#marks-and-colors).
 
 > [!NOTE]
-> Collapsed sections, the width of the detail pane, and whether the project list is shown are remembered.
+> Collapsed sections, the width of the detail pane and whether it is hidden, whether the project list is shown, and the width of the board's columns are remembered.
+>
+> While `\` hides the detail pane, `tab` moves only between the project list and the list, and `l` / `→` on a task without subtasks opens the detail full screen (`esc` to go back). Pressing `<` / `>` shows the detail pane again at the same width.
+
+### Filtering
+
+You can filter the list by tag (`T`), custom field (`space F`) and assignee (`space %`; it has no direct key). Each lets you choose several from a list.
+
+```
+┌ Filter by tag (2, any) ────────────────────────┐
+│   Clear this filter                            │
+│   Match: any ⇄ all           (enter to switch) │
+│ > [✓] #urgent                          12 open │
+│   [✓] #waiting                          4 open │
+│   [ ] #design                           7 open │
+│ enter/space toggle   esc cancel                │
+└────────────────────────────────────────────────┘
+```
+
+- `enter` / `space` toggles an item. The chooser stays open and the list behind it is read again at once. `esc` closes it (what you chose stays).
+- "Clear this filter" at the top removes all the conditions of that kind (tags, custom fields or assignees).
+- What you chose is gathered at the top (so it is easy to take off). The title shows how many are chosen ("Filter by tag (2, any)", "Filter by a custom field (3)", "Filter by assignee (2)").
+- The tag chooser has a "Match: any ⇄ all" row; `enter` switches it (the current one is bold). With one tag, the title never says "all".
+- The assignee chooser has "me" first, then the others by name. In My Tasks it does not open and says "My Tasks cannot be filtered by assignee" (also while searching). The condition is kept and works again when you go back to a project or another list. While in My Tasks, the assignee label is not shown in the header.
+
+The rule is: **within one kind, any (OR); between kinds, all (AND)** (only tags can be switched to "all"). Each custom field is a kind of its own (priority is high or medium, and status is in progress).
+
+The header shows one label per kind. Inside a label, `|` means any and `&` means all.
+
+```
+  [open]  #urgent|#waiting  Priority=High|Medium  Status=In progress  @me|@Tanaka
+```
+
+With tags set to "all" it is `#urgent&#waiting`. A label wider than a third of the width is cut to its first value and how many more (`#urgent|…(+3)`).
+
+- While a [saved search](features.md#saved-searches) is shown, a kind you choose in the TUI replaces all of the search's conditions of that kind (choosing one tag replaces the search's tags and its match). The search's other kinds stay. Choosing a saved search clears all the conditions chosen in the TUI.
+- When the filters leave the list empty, it says why ("Narrowed by an assignee" and so on). Tasks of [GitHub Projects](#github-projects) and [local projects](#local-projects) have no assignee or tag, so such a condition shows nothing there, and the empty list says so.
+
+### Named views
+
+For each project you can save, under a name, a set of the mode (`v`), the status filter (`f`), tags (`T`), custom fields (`space F`), assignees (`space %`) and grouping (`|`, up to two levels), and switch to it with one key (Asana projects only; not My Tasks, the inbox, local projects or GitHub Projects). They are kept in `views.toml` in the settings folder, the same file the CLI and MCP use ([Named views of a project](features.md#named-views-of-a-project)). Sort order, search words and collapsed groups are not part of a view.
+
+A project with views shows a line of tabs under the header (a project without views does not, so the list moves by one line).
+
+```
+ [1 By assignee]  2 Overdue board  3 Urgent calendar                ` views
+```
+
+- **`1`-`9`** switch to the N-th view (in the file's order; from the 10th on, choose it from the list). The mode, status, tags, fields, assignees and grouping all become the view's; the search words go and the cursor goes to the top. The grouping is remembered per project, as when chosen with `|`.
+- The highlighted tab is the current view. Changing what is shown after switching (`f`, `T`, `v`, `|`, ...) adds `*` (the view itself does not change). Pressing the same digit goes back to what was saved. Until you choose one, the first view whose content is what is shown is highlighted.
+- Opening a project puts nothing in (moving in the sidebar does not change the filters).
+- Tab names are cut at 12 columns (6 wide characters). When the tabs still do not fit, those around the current one are shown, with `‹` and `›` at the ends. While search words are typed or a saved search is shown, the tabs are not drawn (`1`-`9` still work).
+- When a view's tag was deleted, or a field or person is not found, only that value is left out, and the status line says so ("Left out what view “By assignee” has that is not found (1 tag(s))"). The file is not changed.
+- A digit with no views says "This project has no views"; one past the last view says "There is no view N".
+
+**`` ` ``** opens the list of views (also in the View group of the `space` menu). `views.toml` is read again each time it opens and each time a digit is pressed, so views the CLI or MCP added show at once.
+
+```
+┌ Views: New home ──────────────────────────────────────────┐
+│ > 1 By assignee     List   Assignee › Priority  current   │
+│   2 Overdue board   Board  Overdue                        │
+│   ────────                                                │
+│   + Save what is shown as a new view                      │
+│   ↻ Overwrite “By assignee” with what is shown            │
+│   ✕ Delete a view…                                        │
+└───────────────────────────────────────────────────────────┘
+```
+
+- "Save as a new view" asks for a name and saves what is shown (you are written as `me`). A name is at most 40 characters, without spaces at either end or control characters, and not one the project's views already have. A project has at most 20 views. When it cannot be saved, the reason is shown and the name is asked again. While a [saved search](features.md#saved-searches) is shown, nothing can be saved or overwritten (it has conditions a view cannot hold).
+- "Overwrite" is offered only when the current view has `*`. It overwrites without asking, and the old content cannot be brought back. Values left out because they were not found (a deleted tag, ...) stay in the view.
+- "Delete" asks which view, then "Delete “By assignee”?". It deletes without switching, so what is shown and the grouping stay.
+- When `views.toml` cannot be read (not TOML, an unknown key, a value against the rules), no tabs are shown and `` ` `` shows the error (the file's path and why). Nothing is saved or deleted. Saving rewrites the file, so comments written by hand are lost.
+- `` ` `` is often tmux's prefix. Then rebind it with `views` in `[keys]`, or open it from the `space` menu. A digit bound to another action in `[keys]` runs that action, and that digit no longer chooses a view.
 
 ### Bulk actions
 
@@ -308,7 +393,7 @@ In the task list (and the timeline), you can apply the same action to several ta
 |---|---|
 | `space $` | Edit fields (see below) |
 | `x` | Complete (if all are completed, mark them incomplete again) |
-| `m` | Move to another section (when grouped by a custom field with `\|`, changes that value; when grouped by assignee, changes the assignee) |
+| `m` | Move to another section (when grouped by a custom field with `\|`, changes that value; when grouped by assignee, changes the assignee; with two levels, first choose which level) |
 | `@` | Change the assignee |
 | `space d` | Change the due date |
 
@@ -329,7 +414,7 @@ In the task list (and the timeline), you can apply the same action to several ta
 - The current value is shown to the right of each field. If the marked tasks all have the same value, "all <value>"; if they differ, "mixed".
 - Multi select **replaces** the values with the chosen ones (not add or remove; other values are removed). Choose options with `enter` / `space`, and decide with "→ Replace with the values chosen". "(clear)" removes them all.
 - The start date is not shown when the plan does not have it. It cannot be set on tasks without a due date, so those are counted with the reason.
-- When grouped with `\|`, the cursor starts on the field you are grouping by.
+- When grouped with `\|`, the cursor starts on the field you are grouping by (with two levels, the first level's).
 - In My Tasks and the like, when the marked tasks are not all in one project, sections and custom fields cannot be chosen (the reason is shown). Open the project first.
 - Bulk edits do not create new tags or options (they can be created with `space t` on one task, or in the detail screen).
 - Without marks, the one task under the cursor is changed at once, chosen the same way as in the detail screen (without asking).
@@ -356,12 +441,38 @@ Pressing `v` once in a project shows a board with sections as columns.
 | Key | Action |
 |---|---|
 | `h` / `l` | Move between columns |
+| `0` / `$` | To the first / last column (the card stays) |
 | `j` / `k` | Move between cards |
+| `ctrl+f` / `ctrl+b`, `ctrl+d` / `ctrl+u` | A page / half a page forward or back in the column |
 | `H` / `L` | Move the card to the column on the left / right (in the list, `m` chooses the same value) |
+| `{` / `}` | Narrower / wider columns (16 to 60 wide; remembered) |
 
 Local tasks placed in an Asana project line up after the Asana tasks in each section, with `⌂` at the start of the row (on the board, at the start of the card). Moving them to another section with `H` / `L` or `m` keeps them local ("Moved the local task to "Paperwork" (not sent to Asana)"). When a section is removed or can no longer be seen in Asana, only those tasks appear under the heading / in the column "⌂ Section not found (was: name)" at the end. Tasks cannot be moved into that column (they can be moved from it to another column).
 
 When you change what to group by with `|`, the list headings and the board columns become the values of a single-select custom field, or assignees (tasks without a value go in "Not set" at the end). Meanwhile `H` / `L` change that value or assignee, and the section actions (`E`, `n`, `K`, `J`, `H`) cannot be used.
+
+#### Two levels of grouping
+
+In an Asana project, `|` can choose up to two levels (assignee → priority, section → assignee, a field → another field, and so on).
+
+- `enter` in the `|` list (the first level) shows the list of the second ("Group by (second level: inside Assignee)"). "No second level" at the top keeps one level; another one makes two. What the first level groups by is not offered. `enter` there remembers the choice; `esc` leaves it as it was. Local projects and GitHub Projects have one level only.
+- The list puts the second level's headings under each heading of the first, indented by 2, and their tasks indented by 2 more. The second level is made from the tasks of that first-level group only; combinations without tasks are not shown. A first-level heading counts all the tasks under it.
+- The cursor stops on first-level headings. When a project is opened the cursor is on the first task. When you scroll down past a first-level heading, it stays on the top line.
+- The status line shows "[Group: Assignee › Priority]" (even when the first level is sections).
+
+| Key | Cursor on | What it does |
+|---|---|---|
+| `-` | A task | Collapses the second-level group of that task |
+| `-` | A collapsed second-level heading | Opens it |
+| `-` | A first-level heading | Collapses / opens it (when opened, the second level stays as it was) |
+| `_` | Anywhere | If an open second-level group is under an open first-level one, collapses every second-level group (a two-level outline); otherwise collapses every first-level group |
+| `+` | Anywhere | Opens everything |
+
+- `m` ("Change a grouped value" in the menu) first asks which level to change ("Level 1: Assignee", "Level 2: Priority"; the cursor starts on level 1). Then it shows the same list as with one level for that level (sections, the field's values, or assignees). Only the chosen level's value changes; the other level's stays. With marks, it acts on the marked tasks after the confirmation. Pressed on a heading with no marks, it opens nothing and says so in the status line.
+- `ctrl+v` (`space &`) on a task marks its second-level group; on a first-level heading, every visible task under it. Tasks inside collapsed groups are not marked.
+- The section operations (`E`, `n`, `K`, `J`, `H`) work only when the first level is sections, on the section of the first-level heading the cursor is under (even on a second-level heading or a task). When the first level is not sections, they do not work even if the second level is.
+
+The board uses the first level only for its columns (the status line says "[Group: Assignee (board: first level only)]"). `H` / `L` change the first level's value. The timeline indents the headings as the list does.
 
 ### Timeline
 
@@ -387,6 +498,7 @@ Pressing `v` twice in a project lines up sections and tasks in the same order as
 | `[` / `]` | Shift by a week |
 | `{` / `}` | Change the width of a day (1 to 4 characters) |
 | `.` | Back to today |
+| `(` / `)` | To the start of the current (previous) / next section |
 | `enter` | Open the detail full screen (also `l` on a task with no subtasks, or one already open) |
 | `x`, `e`, `m`, `V` and so on | The list's keys work as they are |
 
@@ -519,12 +631,30 @@ When you use [GitHub PRs](github.md), the part for linked PRs is shown between "
 | `s` | Take Asana's value (GitHub's for GitHub rows) (conflict) |
 | `d` | Discard |
 | `R` | Send again (failure) |
-| `ctrl+d` / `ctrl+u` | Scroll |
+| `ctrl+f` / `ctrl+b`, `ctrl+d` / `ctrl+u` | Scroll a page / half a page |
 | `esc` | Close |
 
 Changes to GitHub Item fields are in the same list, with `◇` (for example, `[Conflict]  ◇ asagao#150: Set Status on GitHub to "Done"` with `Status: here=Done / GitHub=In Progress` below). The keys are the same as for Asana rows; rows put back with `l` or `R` are sent to GitHub at once. When sending to GitHub is stopped (no permission to write, resting because of limits, the account changed), the reason is shown in red above the list ([When it cannot be sent](github.md#writing-changing-fields)).
 
 Sending a local task to Asana lists it as "Create task "…"". Discarding it with `d` brings the task back to local ([I sent it, but it came back to local](local.md#i-sent-it-but-it-came-back-to-local)).
+
+#### Awaiting approval
+
+When AI's writes must be approved before they are sent (`[write] approval = "required"`, `asagao mcp --require-approval`, the CLI's `--require-approval`, `ASAGAO_REQUIRE_APPROVAL`, [Setup](setup.md#approve-ais-writes-before-they-are-sent-optional)), AI's writes are not sent but queued awaiting approval. The status line at the bottom shows `⏳ awaiting approval 2` (with `· held 1` when some are held or failed), and `!` shows an "Awaiting approval" section above the others (`tab` switches to the "Unsent" section). The tasks and fields a change awaiting approval changes are marked `⏳`.
+
+| Key | Action |
+|---|---|
+| `space` | Choose (with none chosen, the one under the cursor) |
+| `enter` | See what it holds. The values before are read again from Asana (when they cannot be, the cache's, and the heading says why). For one sent, the values read back after it was sent |
+| `a` | Look at the chosen ones one after the other and approve; an approved one is sent at once. One whose content changed while you looked is not approved, and is shown again |
+| `d` | Discard the chosen ones (asks `y`). The cache's view goes back too |
+| `P` | The passkey screen (also from the "Unsent" section): `a` registers a key for approving in [asagao web](web.md), `x` removes one. With `[web_approval]` off it only says so |
+
+- Everything it holds is shown in full, never cut. Control characters, characters that change the direction of text and invisible ones are shown as their code, such as `⟨U+202E⟩`. Links show where they go; mentions, assignees and workspaces show their cached name and gid.
+- While an approval queued earlier on the same field is not decided (awaiting, held or failed), a later one cannot be approved (the ID to decide first is shown). Discarding the earlier one makes the later one's value before again from Asana's.
+- When you edit a field awaiting approval yourself, the input starts from Asana's value now (not the AI's). So do the "Now" and "After" of an append to a text field (`+`).
+- A task awaiting approval is not counted as `pending` (not sent yet) in `--json` and MCP; it has `awaiting_approval: true`.
+- When you register a passkey (`P` then `a`), the registration page opens in the browser. When the TUI asks whether the system's Touch ID (fingerprint) dialog appeared and you touched it, press `y` only if so. While registering, turn off browser automation extensions and remote debugging ([asagao web](web.md#register-tui)).
 
 ### Inbox
 
@@ -540,6 +670,7 @@ The second item in the project list. Shows Asana's notifications (comments, assi
 | `enter` | Open the task and mark the notification read (a project's notification goes to that project) |
 | `R` | Toggle read / unread |
 | `space Y` | Mark all read |
+| `(` / `)` | Move by date heading |
 
 - On every sync, the latest 100 notifications (per workspace) are saved, so they can be read offline too.
 - Read and unread changes are sent as changes not sent yet like other changes (changes in the same direction are sent together, 50 at a time).
@@ -564,8 +695,8 @@ Opened by choosing it in the "⌂ Local" part of the sidebar. These are [local-o
 - Grouping (`|`) is by section only (local tasks have no assignees or custom fields). Local tasks placed in an Asana project can have local values for that project's fields ([Custom field values](local.md#custom-field-values)). They can be changed on the field rows of the detail, with `space $`, and in board columns, and are not sent to Asana.
 - Descriptions and comments are kept as Markdown, and drawn as Markdown in the detail. Comments can be rewritten or deleted with `enter`, whoever wrote them (deleted comments can be restored from "[local activity](#local-activity)"). When a rewrite or comment cannot be saved because, for example, AI deleted the task meanwhile, what you wrote is kept in a file and its location is shown.
 - The editor (`e`) does not show the assignee line.
-- `u` sends it to Asana ([Confirming send, copy and move](#confirming-send-copy-and-move)).
-- Actions that cannot be used locally (assignee, tags, followers, likes, other projects, fields, duplicate, attach, time tracking, status updates, members, overview, templates, filtering by tag or field, and so on) are not shown in the menu, the help or the bottom line. Only when you press a direct key (such as `@`) is "Not available for a local task. Send it to Asana with u first" shown. The detail does not show the assignee, tags, followers, custom fields, attachments or dependencies. Local tasks placed in an Asana project are different: fields and filtering by field can be used, and the detail shows custom fields too.
+- `~` sends it to Asana ([Confirming send, copy and move](#confirming-send-copy-and-move)).
+- Actions that cannot be used locally (assignee, tags, followers, likes, other projects, fields, duplicate, attach, time tracking, status updates, members, overview, templates, filtering by tag or field, and so on) are not shown in the menu, the help or the bottom line. Only when you press a direct key (such as `@`) is "Not available for a local task. Send it to Asana with ~ first" shown. The detail does not show the assignee, tags, followers, custom fields, attachments or dependencies. Local tasks placed in an Asana project are different: fields and filtering by field can be used, and the detail shows custom fields too.
 - When the marked tasks mix local and Asana tasks, actions apply only to those they can. `@` (assignee) applies only to Asana tasks and shows "2 local tasks skipped". `space $` (edit fields) applies to local tasks placed in an Asana project as local values, and the confirmation says "(Asana: 3, sent; local: 2, not sent)" (tasks of local projects are skipped).
 - `enter` on a task being sent (`⇡`; also shown on board cards) opens the Asana task it is being sent to. `x`, `e`, the board's `H` / `L` and so on are refused, as it is being sent to Asana. Once sent, it leaves the list. If its detail is open when sending finishes, it switches to the Asana task it was sent to.
 - On board cards, a task in "checking Asana" has `checking` after its name.
@@ -589,7 +720,7 @@ Opened with "⌂ Local activity" in the sidebar. Lists changes to local data, ne
 |---|---|
 | `enter` | Go to that task or project (for a sent task, the Asana task it was sent to). **On a delete row (with `(enter restores)` after the name, and "enter restore" on the bottom line), restores what was deleted** (after asking "Put back "Research notes" and 2 subtasks?", it goes back with the same gid to the original project, or to the work notes project if that is gone. The count is what that row deleted). On a comment delete row, restores the comment to its task |
 
-- In this list, task actions (`x`, `a`, `u` and so on) are not shown.
+- In this list, task actions (`x`, `a`, `~` and so on) are not shown.
 - Trying to restore something already restored shows "It was put back already (it is here)".
 - Opening it clears the unread number in the sidebar (just passing the cursor over it counts as opening).
 
@@ -607,24 +738,24 @@ Selecting an Asana task and pressing `;` (`space ;`) opens the local subtasks an
 |---|---|
 | `j` / `k`, `g` / `G` | Choose a row / go to the top or bottom |
 | `enter` | Show the chosen message in full / back to 20 lines |
-| `ctrl+d` / `ctrl+u` | Scroll forward / back inside a message longer than the screen |
+| `ctrl+f` / `ctrl+b`, `ctrl+d` / `ctrl+u` | Scroll a page / half a page forward or back inside a message longer than the screen |
 | `a` | Add a local subtask |
 | `c` / `C` | Write a message (one line / editor) |
 | `x` | Complete / mark incomplete the chosen subtask |
 | `e` | Fix the chosen subtask in the editor. Of messages, only those you (the TUI) wrote can be fixed (for other writers' messages, "Cannot edit what another writer (AI claude) said: write it as a new comment") |
 | `m` | Move the chosen subtask to a local project (with its subtasks) |
-| `u` | Send the chosen message to that Asana task as your comment (with a confirmation; [below](#sending-a-message-in-a-thread-to-asana)) |
+| `~` | Send the chosen message to that Asana task as your comment (with a confirmation; [below](#sending-a-message-in-a-thread-to-asana)) |
 | `space Z` | Delete the chosen subtask or message (with a confirmation; it can be restored from "⌂ Local activity"). Anyone's messages can be deleted |
 | `esc` / `q` / `;` | Close |
 
 - When AI or another process writes, it is read again within 2 seconds. If the bottom is selected, it moves to the new message.
 - A sent message stays, and `→ Sent to Asana 15:06 (You)` is shown to the right of its line with who wrote it and when. While being sent, `⇡ Sending to Asana`; when it is unknown whether it arrived, `Checking whether Asana got it` (on the next sync, Asana is checked and matched); when Asana refused, `Could not send (it can be sent again)`. Sent messages cannot be fixed (fix the Asana comment). They can be deleted; the Asana comment stays.
-- Choosing a subtask and pressing `u` sends it as a subtask of the Asana task it is attached to (with the tree below it; with a confirmation; [Confirming send, copy and move](#confirming-send-copy-and-move)).
+- Choosing a subtask and pressing `~` sends it as a subtask of the Asana task it is attached to (with the tree below it; with a confirmation; [Confirming send, copy and move](#confirming-send-copy-and-move)).
 - Field values that the place moved to with `m` does not have are kept in "Fields it no longer has", and the bottom line says so.
 
 #### Sending a message in a thread to Asana
 
-Choosing a message and pressing `u` shows a confirmation.
+Choosing a message and pressing `~` shows a confirmation.
 
 ```
 Send it as an Asana comment?
@@ -672,7 +803,7 @@ The answer screen:
 
 | Key | Action |
 |---|---|
-| `j` / `k`, `ctrl+d` / `ctrl+u`, `g` | Move |
+| `j` / `k`, `ctrl+f` / `ctrl+b`, `ctrl+d` / `ctrl+u`, `g` | Move |
 | `d` | Put the answer in that task's local thread as your (`tui`) message (a draft; not sent to Asana) |
 | `a` | Ask about the same task again (the previous question and answer are not handed over) |
 | `esc` / `q` | Close (the answer is thrown away) |
@@ -726,7 +857,7 @@ Opened by choosing it in the "◇ GitHub" part at the end of the sidebar. These 
   - In the detail, move to a field's row (`—` for those without a value) with `j` / `k`, and change it with `enter`. Single select and Iteration are chosen from a list (`current` on the current value, and "Clear the value" last; for Iterations, the current and next first, and finished ones at the end); dates, numbers and text use an input on the bottom line (empty clears it).
   - When grouped by a single-select or Iteration field, moving a card to the next column with the board's `H` / `L` changes it to that value (moving it to the "Not set" column clears it). In the list, `m` chooses the value from a list.
   - `space $` (edit fields) chooses a field, then a value. When applying it to Items marked with `V`, `*` and so on, it asks "Set Status of 2 items to Done. Sends 2 changes to GitHub (about 1 s) (y/n)". Marked Items must be in one Project, up to 50.
-- The title, state, assignees, labels, body and comments cannot be changed. Other writing actions (`x`, `e`, `c`, `a`, `@`, `u` and so on), filtering by tag or field, and `m` and `H` / `L` when not grouped are not shown in the menu, the help or the bottom line. When pressed, "GitHub's things are read only (o opens them in the browser)" is shown, and nothing changes.
+- The title, state, assignees, labels, body and comments cannot be changed. Other writing actions (`x`, `e`, `c`, `a`, `@`, `~` and so on), filtering by tag or field, and `m` and `H` / `L` when not grouped are not shown in the menu, the help or the bottom line. When pressed, "GitHub's things are read only (o opens them in the browser)" is shown, and nothing changes.
 - Without the right to change the Project (GitHub answered `viewerCanUpdate` as false), the detail's heading becomes "— read only (no right to change it; o opens GitHub)", and neither fields nor marks can be changed.
 - Projects that could not be fetched (`not found`, `SSO needed`, `no access`) show the reason and what to do instead of the list ([When Projects cannot be fetched](github.md#when-projects-cannot-be-fetched)).
 - Items show in `/` search too (with `◇ amasok/1` after the name). `enter` opens the detail.
@@ -735,7 +866,7 @@ Opened by choosing it in the "◇ GitHub" part at the end of the sidebar. These 
 
 ![The send confirmation. The title is "Send it to Asana?". It shows "Steps to fix #123" → Hiring 2027, that 3 subtasks are sent too and 1 comment stays local, and that once sent it is visible to Asana members and leaves local; the choices are Cancel, Send, and Send it with its 1 comment](../images/en/tui-send.png)
 
-`u` (`space ^`) is one of the following, depending on what is selected. Every confirmation starts on "Cancel".
+`~` (`space ^`) is one of the following, depending on what is selected. Every confirmation starts on "Cancel".
 
 | What is selected | Flow | Choices in the confirmation |
 |---|---|---|
@@ -748,10 +879,10 @@ Opened by choosing it in the "◇ GitHub" part at the end of the sidebar. These 
 - The send confirmation shows the destination, the number of subtasks sent along (for a project, the number of tasks), the number of comments that stay local, and "Once sent, the Asana members see it, and it leaves here." "Send it with its N comments" can be chosen only when there are comments.
 - Local custom field values that are not sent (the destination does not have them, the options cannot be used and so on) are shown under "Local values not sent (kept in the notes)", and subtasks' values as "The local values of N subtasks are not sent but kept in their notes." Choosing "Send the values too (put the subtasks in "X" too)" adds the subtasks to that project too and sends the values.
 - When the terminal is not tall enough, the confirmation's explanation is cut with "…", and the choices are kept.
-- When some tasks of a local project could not be sent, `u` again continues from where it stopped (if you changed the key, the message names that key).
+- When some tasks of a local project could not be sent, `~` again continues from where it stopped (if you changed the key, the message names that key).
 - The copy confirmation shows what cannot be copied (attachments, assignee, tags, custom fields). It is copied to "⌂ Work notes" (to copy to another project, the CLI's `task copy-local --project`).
 - "Move it here (delete it from Asana)" is shown only when the task could be fetched again online (so as not to delete in Asana subtasks the cache lacks). For a task that is also in other projects, it adds that it disappears from those too. Before it is sent, the deletion can be undone with `!`.
-- Pressing `u` on a task in "checking Asana" shows that it cannot be sent until the check is done, and why.
+- Pressing `~` on a task in "checking Asana" shows that it cannot be sent until the check is done, and why.
 - When GitHub Projects are synced, the list of destinations has the headings "Asana" and "◇ GitHub", and the Projects are listed under "◇ GitHub" as `◇ owner/number name`. Projects you have no right to change show "no permission to change it" and cannot be chosen ([GitHub's "Sending local-only tasks"](github.md#sending-local-only-tasks)).
 
 ```
@@ -921,7 +1052,7 @@ complete = "d"
 due = ["D", "ctrl+t"]
 ```
 
-To use another key for `u` (send, copy), change the two action names together. On a local task only `send_to_asana` is shown, and on an Asana task only `copy_to_local`, so the same key is fine.
+To use another key for `~` (send, copy), change the two action names together. On a local task only `send_to_asana` is shown, and on an Asana task only `copy_to_local`, so the same key is fine.
 
 ```toml
 [keys]
@@ -929,5 +1060,5 @@ send_to_asana = "U"
 copy_to_local = "U"
 ```
 
-- If you give a key that another action shown in the same situation uses (for example, `complete = "u"`), `asagao keys` and the TUI at startup warn "[keys] complete and send_to_asana have the same key "u" (only complete, listed first, works)".
+- If you give a key that another action shown in the same situation uses (for example, `complete = "~"`), `asagao keys` and the TUI at startup warn "[keys] complete and send_to_asana have the same key "~" (only complete, listed first, works)".
 - Even if `accent` is blue, local things are always shown with `⌂`, so they stay clear.

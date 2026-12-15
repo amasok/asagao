@@ -80,7 +80,8 @@ func (a *app) runTaskAsk(cmd *cobra.Command, g, question string, promptOnly bool
 			return i18n.Errorf(tAskNoAgent)
 		}
 		var err error
-		if agent, err = a.wiring.Asker(a.cfg); err != nil {
+		// the agent's own asagao waits for approval when this one does (Issue #250)
+		if agent, err = a.wiring.Asker(a.cfg, a.requireApproval || a.envRequireApproval); err != nil {
 			return err
 		}
 	}

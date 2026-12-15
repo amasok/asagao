@@ -14,8 +14,10 @@ var ErrNoAgent = i18n.Errorf(tNoAgent)
 // Asker is the agent of [agent] in cfg (Issue #173): its command, run for each question,
 // or its shared folder (exchange_dir), checked as asagao mcp --out-dir for each question.
 // It refuses when there is none, and when a command is set in a config.toml someone else
-// can write (cfg.AgentRefused).
-func Asker(cfg settings.Config) (agentask.Asker, error) {
+// can write (cfg.AgentRefused). With requireApproval, the command is run with
+// ASAGAO_REQUIRE_APPROVAL=1 (Issue #250); the shared folder runs nothing, so it cannot be
+// handed there.
+func Asker(cfg settings.Config, requireApproval bool) (agentask.Asker, error) {
 	if cfg.AgentRefused != "" {
 		// the one reason config sets, said in the language of whoever shows it
 		return nil, i18n.Errorf(tAgentRefused)
@@ -26,7 +28,7 @@ func Asker(cfg settings.Config) (agentask.Asker, error) {
 		if len(argv) == 0 {
 			return nil, i18n.Errorf(tCommandNoHome)
 		}
-		return agentask.NewCommand(argv, a.TimeoutDuration()), nil
+		return agentask.NewCommand(argv, a.TimeoutDuration(), requireApproval), nil
 	}
 	if a.ExchangeDir != "" {
 		dir := a.ExpandedExchangeDir()

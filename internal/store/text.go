@@ -7,6 +7,9 @@ import "github.com/amasok/asagao/internal/i18n"
 // in i18n.Default(), the language of the moment it is written (design.md 5, 10.3).
 var (
 	tCopyName = i18n.New("%s のコピー", "Copy of %s")
+	// A section not found lists the project's sections (#236).
+	tSectionNotFound = i18n.New("セクション %q（このプロジェクトのセクション: %s）: %w", "section %q (the project's sections: %s): %w")
+	tSectionNone     = i18n.New("セクション %q: このプロジェクトにはセクションがありません: %w", "section %q: the project has no sections: %w")
 
 	tNotOwnComment     = i18n.New("自分のコメントだけを編集・削除できます", "only your own comments can be edited or deleted")
 	tNotComment        = i18n.New("%s はコメントではありません", "%s is not a comment")

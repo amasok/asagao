@@ -437,7 +437,7 @@ func (m *Model) anchorLines(w int) ([]string, []int) {
 func (m *Model) renderAnchor(w, h int) string {
 	v := &m.anchorView
 	lines, at := m.anchorLines(max(10, w-4))
-	bodyH := max(1, h-3)
+	bodyH := overlayRows(h)
 	// The selected item stays on screen: its heading, and as much of its text as fits; one
 	// taller than the screen scrolls by ctrl+d/ctrl+u (v.off).
 	if v.cursor >= 0 && v.cursor < len(at) {
@@ -473,7 +473,7 @@ func (m *Model) anchorFooter() [][2]string {
 	if v := &m.anchorView; !v.loaded || v.found { // (nothing new hangs on a task not in the cache)
 		out = append(out, [2]string{"a", tFootLocalSubtask.In(l)}, [2]string{"c", tFootSay.In(l)}, [2]string{"C", tFootEditor.In(l)})
 	}
-	return append(out, [][2]string{{"x", tFootDone.In(l)}, {"e", tFootFix.In(l)}, {"m", tFootMoveIt.In(l)}, {"u", tFootToAsana.In(l)}, {"space Z", tFootDelete.In(l)}, {"esc", tFootBack.In(l)}}...)
+	return append(out, [][2]string{{"x", tFootDone.In(l)}, {"e", tFootFix.In(l)}, {"m", tFootMoveIt.In(l)}, {"~", tFootToAsana.In(l)}, {"space Z", tFootDelete.In(l)}, {"esc", tFootBack.In(l)}}...)
 }
 
 func (m *Model) handleAnchorKey(key string) tea.Cmd {
@@ -491,13 +491,12 @@ func (m *Model) handleAnchorKey(key string) tea.Cmd {
 		v.follow = v.cursor == n-1
 		v.off = 0
 	}
-	page := max(1, (m.height-3)/2)
+	if d, ok := pageDelta(key, (m.height-3)/2, m.overlayHeight()); ok {
+		v.off = max(0, v.off+d)
+		return nil
+	}
 	s, c := m.anchorItem(v.cursor)
 	switch key {
-	case "ctrl+d", "pgdown":
-		v.off += page
-	case "ctrl+u", "pgup":
-		v.off = max(0, v.off-page)
 	case "enter":
 		switch {
 		case c != nil && v.full == c.GID:
@@ -545,7 +544,7 @@ func (m *Model) handleAnchorKey(key string) tea.Cmd {
 		if s != nil {
 			m.openAnchorMove(*s)
 		}
-	case "u":
+	case "~": // (as on the task: send_to_asana's key, Issue #232)
 		if c != nil {
 			return m.startCommentSend(*c)
 		}

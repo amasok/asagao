@@ -22,6 +22,7 @@ import (
 	// Every package that makes pairs is imported here, blank (TestTextPackagesAreImported).
 	_ "github.com/amasok/asagao/internal/agentask"
 	_ "github.com/amasok/asagao/internal/app"
+	_ "github.com/amasok/asagao/internal/approvalkey"
 	_ "github.com/amasok/asagao/internal/asana/model"
 	_ "github.com/amasok/asagao/internal/audit"
 	_ "github.com/amasok/asagao/internal/auth"
@@ -30,6 +31,7 @@ import (
 	_ "github.com/amasok/asagao/internal/cli"
 	_ "github.com/amasok/asagao/internal/config"
 	_ "github.com/amasok/asagao/internal/dates"
+	_ "github.com/amasok/asagao/internal/domain/approval"
 	_ "github.com/amasok/asagao/internal/domain/desk"
 	_ "github.com/amasok/asagao/internal/domain/outbox"
 	_ "github.com/amasok/asagao/internal/domain/project"
@@ -50,6 +52,9 @@ import (
 	_ "github.com/amasok/asagao/internal/sync"
 	_ "github.com/amasok/asagao/internal/tui"
 	_ "github.com/amasok/asagao/internal/ui/format"
+	_ "github.com/amasok/asagao/internal/webauthn"
+	_ "github.com/amasok/asagao/internal/webctl"
+	_ "github.com/amasok/asagao/internal/webui"
 	_ "github.com/amasok/asagao/internal/wire"
 )
 
@@ -98,13 +103,13 @@ var quotedWords = map[string][]string{
 // or one of inputWords. Each stage of the change adds the packages it finished.
 var noJapanesePackages = []string{
 	"internal/dates",
-	"internal/domain/capability", "internal/domain/commitref", "internal/domain/desk",
+	"internal/domain/approval", "internal/domain/capability", "internal/domain/commitref", "internal/domain/desk",
 	"internal/domain/gid", "internal/domain/oneline", "internal/domain/outbox", "internal/domain/plan",
 	"internal/domain/project", "internal/domain/pullreq", "internal/domain/rich",
 	"internal/domain/tag", "internal/domain/task", "internal/domain/timetrack",
 	"internal/readmodel", "internal/store",
 	// stage 4: the other adapters
-	"internal/agentask", "internal/asana", "internal/asana/model", "internal/auth",
+	"internal/agentask", "internal/approvalkey", "internal/asana", "internal/asana/model", "internal/auth",
 	"internal/auth/tokenstore", "internal/browser", "internal/config", "internal/ghsync",
 	"internal/github", "internal/github/model", "internal/gitrepo", "internal/imageview",
 	"internal/privfile", "internal/repoctx", "internal/richtext", "internal/sync",
@@ -119,6 +124,12 @@ var noJapanesePackages = []string{
 	"internal/audit",
 	// stages 11 and 12: the CLI and MCP
 	"internal/cli", "internal/mcpserver",
+	// made with pairs from the start: the passkeys' checks (#247)
+	"internal/webauthn",
+	// made with pairs from the start: the browser's entry point (#247)
+	"internal/webui",
+	// made with pairs from the start: asagao web's socket and lock (#247)
+	"internal/webctl",
 	// stage 13: the rest, which had no Japanese to move (i18n's own is its weekdays, frozenVars)
 	"cmd/asagao", "internal/archtest", "internal/i18n", "internal/settings", "internal/termsafe", "internal/testguard",
 	"internal/testsupport/fakeasana", "internal/testsupport/fakegithub", "internal/testsupport/fakehttp",
@@ -228,6 +239,15 @@ var englishOnlyFiles = []string{
 var englishAllowed = []string{
 	"config [keys]: unknown action %q (see `asagao keys`)", // cli/tui.go: an error of config.toml
 	"asagao reset", // mcpserver/server.go: a command, given to a note
+	// mcpserver/approval.go: the end of the write tools' descriptions, English as the
+	// descriptions and the instructions are (Issue #246)
+	" With approvals required, the write waits for the user's approval in asagao's TUI (awaiting_approval).",
+	// mcpserver/register.go: the filters' lists in list_tasks and search_tasks, English as
+	// the tools' descriptions are (Issue #240)
+	"assignees, tags and fields take several values (with assignee, tag, field: the single one first): ",
+	"the values of one kind (of one custom field) are ORed, different kinds ANDed; tags are ANDed with tag_match \"all\". ",
+	"At most 20 values each (fields: all pairs together), 100 before repeated ones are merged, 1KB a value. ",
+	"An error in a list's value names the single key (tag:, field:, assignee:). ",
 }
 
 func TestEntriesWriteNoEnglishOutsidePairs(t *testing.T) {

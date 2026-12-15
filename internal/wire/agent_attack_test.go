@@ -13,23 +13,23 @@ import (
 // The attack tests of Issue #173 stage 1: wire.Asker's refusals.
 
 func TestAskerAttackRefusals(t *testing.T) {
-	if _, err := Asker(settings.Config{}); !errors.Is(err, ErrNoAgent) {
+	if _, err := Asker(settings.Config{}, false); !errors.Is(err, ErrNoAgent) {
 		t.Errorf("no [agent]: %v", err)
 	}
 	// Written by someone else: the reason is the settings'.
 	refused := settings.Config{AgentRefused: "設定ファイルをほかの人が書けるので [agent] command を使いません"}
-	if _, err := Asker(refused); err == nil || !strings.Contains(err.Error(), "ほかの人が書ける") {
+	if _, err := Asker(refused, false); err == nil || !strings.Contains(err.Error(), "ほかの人が書ける") {
 		t.Errorf("refused: %v", err)
 	}
 	// Refused wins even if something is left in the command or the folder.
 	refused.Agent = settings.AgentConfig{Command: []string{"claude"}, ExchangeDir: "/x"}
-	if a, err := Asker(refused); err == nil || a != nil {
+	if a, err := Asker(refused, false); err == nil || a != nil {
 		t.Errorf("refused with a command: %v %v", a, err)
 	}
 	// Only the shared folder: its Asker, which checks the folder for each question and
 	// calls it by the setting's name.
 	missing := filepath.Join(t.TempDir(), "missing")
-	a, err := Asker(settings.Config{Agent: settings.AgentConfig{ExchangeDir: missing}})
+	a, err := Asker(settings.Config{Agent: settings.AgentConfig{ExchangeDir: missing}}, false)
 	if err != nil || a == nil {
 		t.Fatalf("exchange_dir only: %v %v", a, err)
 	}
@@ -37,11 +37,11 @@ func TestAskerAttackRefusals(t *testing.T) {
 		t.Errorf("exchange_dir missing: %v", err)
 	}
 	// A command is the Asker.
-	if a, err := Asker(settings.Config{Agent: settings.AgentConfig{Command: []string{"claude", "-p"}, Timeout: "1m"}}); err != nil || a == nil {
+	if a, err := Asker(settings.Config{Agent: settings.AgentConfig{Command: []string{"claude", "-p"}, Timeout: "1m"}}, false); err != nil || a == nil {
 		t.Errorf("command: %v %v", a, err)
 	}
 	// An empty (non-nil) command is no command.
-	if a, err := Asker(settings.Config{Agent: settings.AgentConfig{Command: []string{}}}); a != nil || !errors.Is(err, ErrNoAgent) {
+	if a, err := Asker(settings.Config{Agent: settings.AgentConfig{Command: []string{}}}, false); a != nil || !errors.Is(err, ErrNoAgent) {
 		t.Errorf("empty command: %v %v", a, err)
 	}
 }
@@ -49,12 +49,12 @@ func TestAskerAttackRefusals(t *testing.T) {
 func TestAskerAttackNoHomeForTilde(t *testing.T) {
 	t.Setenv("HOME", "")
 	t.Setenv("USERPROFILE", "")
-	a, err := Asker(settings.Config{Agent: settings.AgentConfig{Command: []string{"~/bin/claude"}}})
+	a, err := Asker(settings.Config{Agent: settings.AgentConfig{Command: []string{"~/bin/claude"}}}, false)
 	if a != nil || err == nil || !strings.Contains(err.Error(), "展開できません") {
 		t.Errorf("%v %v", a, err)
 	}
 	// A command without ~ does not need a home folder.
-	if a, err := Asker(settings.Config{Agent: settings.AgentConfig{Command: []string{"claude"}}}); a == nil || err != nil {
+	if a, err := Asker(settings.Config{Agent: settings.AgentConfig{Command: []string{"claude"}}}, false); a == nil || err != nil {
 		t.Errorf("%v %v", a, err)
 	}
 }

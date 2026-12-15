@@ -61,6 +61,8 @@ type Deps struct {
 	AuthScopes []string
 	// Searches is searches.toml, the saved searches (searches.go; nil: none).
 	Searches SearchFile
+	// Views is views.toml, the projects' named views (views.go, Issue #242; nil: none).
+	Views ViewFile
 	// DeskPoll is how often the local-only data's revision is read, to notice what other
 	// processes change on it (DeskPollInterval; 0: never, as in tests).
 	DeskPoll time.Duration
@@ -71,6 +73,24 @@ type Deps struct {
 	// Audit is the record of the writes (Issue #190; nil: none): what it cannot write is
 	// told in the status line (audit.go).
 	Audit *audit.Log
+
+	// The passkeys of asagao web (P in the outbox overlay, webkeys.go; Issue #247):
+	// WebApproval is [web_approval] enabled as config.WebApprovalEnabled reads it, and
+	// WebApprovalOthersCanWrite tells why it is off despite the file saying on.
+	WebApproval               bool
+	WebApprovalOthersCanWrite bool
+	// WebCredentials is the passkeys' file; WebRegistrar starts a registration's server
+	// (internal/webui, which the wiring gives). nil: P says the TUI cannot handle them.
+	WebCredentials app.WebCredentials
+	WebRegistrar   app.WebRegistrar
+	// PrepareApprovalKey makes the approval key (which signs the passkeys' file) before a
+	// registration (nil: nothing is made).
+	PrepareApprovalKey func() error
+	// OpenLoopback opens the registration's page (browser.OpenLoopback; nil: P says the
+	// TUI cannot handle the passkeys).
+	OpenLoopback func(url string) error
+	// WebSettle is how long after the browser was opened y is not taken (0: webSettle).
+	WebSettle time.Duration
 }
 
 type pane int
@@ -149,6 +169,12 @@ type row struct {
 	note      bool                    // header is an explanation, not a group (never collapsed)
 	empty     bool                    // header of a section with no tasks (shown so it can be changed)
 	color     string                  // header of an enum option: its Asana color (grouping.go)
+	// Two axes of grouping (#241, data.go nestedRows): level is 0 for a header of the first
+	// axis (or of one) and its tasks, 1 for a header of the second, 2 for a task under one
+	// (indented by 2 per level); parent: the header of a group of the first of two axes,
+	// where the cursor stops (to fold it).
+	level  int
+	parent bool
 	// act is a row of 手元の動き (desk.go), in the local project actProject (its name).
 	act        *readmodel.DeskActivity
 	actProject string
@@ -159,10 +185,14 @@ type row struct {
 }
 
 // selectable rows: tasks, notifications, activity, collapsed group headers (so they can be
-// expanded again) and empty sections (so they can be renamed, moved or deleted).
+// expanded again), empty sections (so they can be renamed, moved or deleted) and the
+// headers of the first of two axes (design 3.1).
 func (r row) selectable() bool {
-	return r.task != nil || r.notif != nil || r.act != nil || (r.anchor != nil && !r.anchorText) || r.collapsed || r.empty
+	return r.task != nil || r.notif != nil || r.act != nil || (r.anchor != nil && !r.anchorText) || r.collapsed || r.empty || r.parent
 }
+
+// indent is the space before a row of two axes of grouping: 2 per level.
+func (r row) indent() string { return strings.Repeat("  ", r.level) }
 
 // isHeader reports whether r is a group header (or a note).
 func (r row) isHeader() bool {
@@ -203,6 +233,7 @@ type Model struct {
 	zoom          bool // detail pane fills the screen
 	detailRatio   int  // detail pane width in % of the area right of the sidebar (layout.go)
 	hideSidebar   bool
+	hideDetail    bool // \ hides the detail pane next to the list (layout.go detailHidden)
 
 	// the sidebar
 	scopes      []scope
@@ -212,6 +243,7 @@ type Model struct {
 	// the panes: the task list (shown as a list, a board, a timeline or a calendar) and
 	// the detail
 	list   listState     // list.go
+	vw     viewsState    // the project's named views (views.go)
 	mode   viewMode      // viewmode.go
 	board  boardState    // board.go
 	cal    calendarState // calendar.go
@@ -225,7 +257,10 @@ type Model struct {
 	// overlay is the screen shown over the panes, one at a time (overlay.go)
 	overlay    overlayKind
 	menuPage   int // the page of the menu shown, when it is too high for the screen
+	helpPage   int // the page of the help shown, the same way (Issue #232)
 	outboxView outboxScreen
+	apv        approvalUI // the approvals of the agents' writes (approval.go)
+	wk         *webKeys   // the passkeys' screen over the outbox overlay (P, webkeys.go)
 	statusView statusScreen
 	pullView   pullScreen   // a pull request's reviews (pulls.go)
 	anchorView anchorScreen // what hangs on an Asana task (anchor.go)
@@ -373,7 +408,7 @@ type (
 		err       error
 		scope     string
 		collapsed map[string]bool
-		grouping  grouping                               // what a project's rows are grouped by
+		grouping  groupings                              // what a project's rows are grouped by
 		dest      map[string]string                      // where the local-only tasks being sent go (desk.go)
 		pulls     map[string]pullreq.Badge               // the marks of the tasks' pull requests (pulls.go)
 		anchors   map[string]readmodel.DeskAnchorSummary // what hangs on Asana tasks (anchor.go)
@@ -453,12 +488,12 @@ func (m *Model) loadScopes() tea.Cmd {
 }
 
 func (m *Model) loadTasks() tea.Cmd {
-	return tea.Batch(m.loadList(), m.loadCalendar())
+	return tea.Batch(m.loadList(), m.loadCalendar(), m.loadViewsIfMoved())
 }
 
 func (m *Model) loadList() tea.Cmd {
 	m.list.seq++
-	seq, sc, query, filter, tag, field, saved := m.list.seq, m.currentScope(), m.search.query, m.list.filter, m.list.tagFilter, m.list.fieldFilter, m.list.saved
+	seq, sc, query, filter, narrow, saved := m.list.seq, m.currentScope(), m.search.query, m.list.filter, m.narrowing(), m.list.saved
 	found := m.search.remote.foundFor(query)
 	st, now, scopeKey := m.deps.App, m.deps.Now(), m.scopeKey()
 	needCollapsed := scopeKey != m.list.collapsedScope
@@ -477,14 +512,14 @@ func (m *Model) loadList() tea.Cmd {
 	return func() tea.Msg {
 		var rows []row
 		var err error
-		var g grouping
+		var g groupings
 		if saved != nil {
-			rows, err = savedRows(m.ctx, m.lang, st, *saved, query, filter, tag, field, now)
+			rows, err = savedRows(m.ctx, m.lang, st, *saved, query, filter, narrow, now)
 		} else {
 			if sc.kind == scopeProject && query == "" {
 				g = resolveGrouping(m.ctx, st, sc.project)
 			}
-			rows, err = queryRows(m.ctx, m.lang, st, sc, g, query, filter, tag, field, now, found)
+			rows, err = queryRows(m.ctx, m.lang, st, sc, g, query, filter, narrow, now, found)
 		}
 		if err == nil {
 			rows, err = withSubtasks(m.ctx, st, rows, expanded, subCompleted)
@@ -677,6 +712,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if cmd, ok := m.updateSearches(msg); ok {
 		return m, cmd
 	}
+	if cmd, ok := m.updateViews(msg); ok {
+		return m, cmd
+	}
 	if cmd, ok := m.updateDesk(msg); ok {
 		return m, cmd
 	}
@@ -684,6 +722,12 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	if cmd, ok := m.updateAsk(msg); ok {
+		return m, cmd
+	}
+	if cmd, ok := m.updateApprovals(msg); ok {
+		return m, cmd
+	}
+	if cmd, ok := m.updateWebKeys(msg); ok {
 		return m, cmd
 	}
 	if cmd, ok := m.updateScreen(msg); ok {
@@ -742,6 +786,7 @@ func (m *Model) updateScreen(msg tea.Msg) (tea.Cmd, bool) {
 		return nil, true
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		m.fixDetailFocus() // moved to the detail on a narrow terminal, then widened
 		m.layoutDetail()
 		return nil, true
 	case statusMsg:
@@ -1013,7 +1058,16 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.closeOverlay(overlayMenu)
 		return m, m.runMenuKey(key)
 	case m.showing(overlayHelp):
-		m.closeOverlay(overlayHelp)
+		// The help turns its pages with the menu's keys; only esc, q and ? close it, so a
+		// key pressed to read on does not close it (Issue #232).
+		switch {
+		case slices.Contains(menuNext, key):
+			m.turnHelpPage(+1)
+		case slices.Contains(menuPrev, key):
+			m.turnHelpPage(-1)
+		case slices.Contains(helpClose, key):
+			m.closeOverlay(overlayHelp)
+		}
 		return m, nil
 	}
 
@@ -1024,7 +1078,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.menuPage = 0
 		return m, tea.Batch(m.loadPlan(), m.prefetchTemplates()) // recheck 402 marks (#68) and templates when opening the menu
 	case "?":
-		m.openOverlay(overlayHelp)
+		m.openHelp()
 		return m, nil
 	case "/":
 		m.search.active = true
@@ -1036,8 +1090,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "tab", "shift+tab":
 		switch {
 		case m.zoom:
-		case m.timelineActive(): // no detail pane next to the timeline
-			if m.focus == paneSidebar {
+		case m.timelineActive() || m.detailHidden(): // no detail pane next to the list
+			if m.focus == paneSidebar || (m.detailHidden() && m.hideSidebar) {
 				m.focus = paneList
 			} else {
 				m.focus = paneSidebar
@@ -1051,6 +1105,15 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if cmd, ok := m.runShortcut(key); ok {
 		return m, cmd
+	}
+
+	// 1〜9: the project's named views (views.go), where a list of tasks is shown; a digit
+	// [keys] binds to an action is that action's (runShortcut, above)
+	if len(key) == 1 && '1' <= key[0] && key[0] <= '9' {
+		switch m.keyContext() {
+		case ctxList, ctxBoard, ctxCalendar:
+			return m, m.viewDigit(int(key[0] - '0'))
+		}
 	}
 
 	// movement, by context
@@ -1069,6 +1132,11 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.moveScope(len(m.scopes))
 		case "enter", "l", "right":
 			m.focus = paneList
+		default:
+			page := m.sidebarRows()
+			if d, ok := pageDelta(key, page/2, page); ok {
+				return m, m.moveScope(d)
+			}
 		}
 	case ctxBoard:
 		return m.handleBoardKey(key)
@@ -1080,20 +1148,22 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return m, cmd
 			}
 		}
-		half := max(1, m.listHeight()/2)
+		if d, ok := pageDelta(key, m.listHeight()/2, m.listHeight()); ok {
+			return m, m.moveList(d)
+		}
 		switch key {
 		case "j", "down":
 			return m, m.moveList(1)
 		case "k", "up":
 			return m, m.moveList(-1)
-		case "ctrl+d", "pgdown":
-			return m, m.moveList(half)
-		case "ctrl+u", "pgup":
-			return m, m.moveList(-half)
 		case "g", "home":
 			return m, m.moveList(-len(m.list.rows))
 		case "G", "end":
 			return m, m.moveList(len(m.list.rows))
+		case ")":
+			return m, m.jumpGroup(1)
+		case "(":
+			return m, m.jumpGroup(-1)
 		case "enter":
 			if m.selectedNotification() != nil {
 				return m, m.openNotification()
@@ -1343,11 +1413,31 @@ func (m *Model) selectInListNear(gid string, near int) {
 	}
 	if m.list.cursor < 0 && len(m.list.rows) > 0 {
 		near = clamp(near, 0, len(m.list.rows)-1)
-		if m.list.cursor = m.nextTaskRow(near, 1); m.list.cursor < 0 {
+		// with two axes, a task before the headers the cursor stops on (design 3.1)
+		if m.twoAxes() {
+			if m.list.cursor = m.nextItemRow(near, 1); m.list.cursor < 0 {
+				m.list.cursor = m.nextItemRow(near, -1)
+			}
+		}
+		if m.list.cursor < 0 {
+			m.list.cursor = m.nextTaskRow(near, 1)
+		}
+		if m.list.cursor < 0 {
 			m.list.cursor = m.nextTaskRow(near, -1)
 		}
 	}
 	m.ensureListVisible()
+}
+
+// nextItemRow is nextTaskRow skipping the headers: the first row at or after i in direction
+// dir that is a task (or another item), or -1.
+func (m *Model) nextItemRow(i, dir int) int {
+	for ; i >= 0 && i < len(m.list.rows); i += dir {
+		if r := m.list.rows[i]; r.selectable() && !r.isHeader() {
+			return i
+		}
+	}
+	return -1
 }
 
 func (m *Model) moveList(delta int) tea.Cmd {

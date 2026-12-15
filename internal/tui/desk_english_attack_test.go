@@ -109,7 +109,7 @@ func TestAttackEnglishNewProject(t *testing.T) {
 func TestAttackEnglishCopyAndMove(t *testing.T) {
 	hs, _ := englishDesk(t, 80, 24)
 	hs.m.selectInList("t1")
-	hs.key("u")
+	hs.key("~")
 	onlyData(t, "copy", hs.pickerText())
 	checkScreen(t, "copy", hs.screen(), 80)
 	hs.choose("Copy it here (keep it in Asana)")
@@ -185,7 +185,7 @@ func TestAttackCopyAfterDefaultDeleted(t *testing.T) {
 		t.Fatal(err)
 	}
 	hs.m.selectInList("t1")
-	hs.key("u")
+	hs.key("~")
 	s := hs.pickerText()
 	if !strings.Contains(s, markLocal+" "+desk.DefaultProjectName(i18n.En)) {
 		t.Errorf("confirmation:\n%s", s)
@@ -203,8 +203,8 @@ func TestAttackCollapseKeysSameInBothLanguages(t *testing.T) {
 	st := hs.m.deps.App
 	for _, filter := range []filterMode{filterAll, filterCompleted} {
 		sc := scope{kind: scopeMyTasks}
-		en, err1 := queryRows(ctx, i18n.En, st, sc, grouping{}, "", filter, "", fieldFilter{}, testNow, nil)
-		ja, err2 := queryRows(ctx, i18n.Ja, st, sc, grouping{}, "", filter, "", fieldFilter{}, testNow, nil)
+		en, err1 := queryRows(ctx, i18n.En, st, sc, nil, "", filter, narrowing{}, testNow, nil)
+		ja, err2 := queryRows(ctx, i18n.Ja, st, sc, nil, "", filter, narrowing{}, testNow, nil)
 		if err1 != nil || err2 != nil {
 			t.Fatalf("%v %v", err1, err2)
 		}
@@ -250,7 +250,7 @@ func TestAttackEnglishSendToGitHub(t *testing.T) {
 	h.run(h.m.Init())
 	h.openDeskProject("Notes")
 	h.selectTaskNamed("Fix steps")
-	h.key("u")
+	h.key("~")
 	step := func(name string) {
 		t.Helper()
 		onlyData(t, name, h.pickerText(), "見積もり", "新居プロジェクト")
@@ -273,7 +273,7 @@ func TestAttackEnglishSendToGitHub(t *testing.T) {
 	}
 	h.run(h.m.reloadShown())
 	h.selectTaskNamed("Fix steps")
-	h.key("u")
+	h.key("~")
 	onlyData(t, "refusal", h.m.status)
 	checkScreen(t, "refusal", h.screen(), 80)
 	if h.m.picker != nil || h.m.status != tDeskSendingGitHub.In(i18n.En) {
@@ -288,7 +288,7 @@ func TestAttackEnglishSendFails(t *testing.T) {
 	hs.openDeskProject("Notes")
 	hs.selectTaskNamed("Fix steps")
 	task := hs.selected()
-	hs.key("u")
+	hs.key("~")
 	hs.choose("Moving")
 	other := newDeskWriter(t, st, "mcp:claude-code", testNow)
 	if _, err := other.d.Send(context.Background(), app.DeskSendInput{GID: task, Project: "p1"}, nil); err != nil {

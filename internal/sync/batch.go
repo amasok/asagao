@@ -68,7 +68,8 @@ func (s *Pusher) batchGroup(ctx context.Context, ops []outbox.Op) ([]batchEntry,
 		if err != nil {
 			return nil, err
 		}
-		if op.State != outbox.StatePending || op.Verify || op.Kind != snapshot.Kind {
+		// (an approval's entry is sent alone, checked first: Issue #246, design-send.md 1.2)
+		if op.State != outbox.StatePending || op.Verify || op.Kind != snapshot.Kind || op.ApprovalID != "" {
 			break
 		}
 		e, ok, err := s.batchEntryFor(ctx, *op)

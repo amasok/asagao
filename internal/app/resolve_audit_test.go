@@ -33,7 +33,7 @@ func TestResolveRecordsTheTool(t *testing.T) {
 				return settings.AuditConfig{File: path}, nil
 			}))
 			o := &app.Outbox{Store: st}
-			if _, err := o.Resolve(audit.WithWho(context.Background(), tc.who), id, app.Discard); err != nil {
+			if _, err := o.Resolve(app.DecideApproval(audit.WithWho(context.Background(), tc.who), false, tc.who.By, tc.who.Tool), id, app.Discard); err != nil {
 				t.Fatal(err)
 			}
 			f, err := os.Open(path)

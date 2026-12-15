@@ -1,0 +1,601 @@
+package webui
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/domain/approval"
+	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/richtext"
+	"github.com/amasok/asagao/internal/ui/format"
+)
+
+// The list and the screens (design.md 2.2, design-web.md 1・2 章): a screen is made by
+// Approvals.Prepare (Asana read again) and kept in the server's memory under a random id
+// of the session that made it, bound to (1) the approval's ID (2) its fingerprint (3) the
+// SHA-256 of what was shown (webScreenDigest) and (4) its state. Only a screen made so may
+// be approved (begin takes screen ids only). Every string that came from an agent or
+// Asana is shown as format.Visible makes it (⟨U+202E⟩).
+
+// bound is a screen made for a session, with what its id is bound to.
+type bound struct {
+	id          string
+	approval    string
+	fingerprint string
+	digest      [32]byte
+	state       string
+	summary     string
+	shown       app.Shown // the before shown: never what the browser sends
+}
+
+// fpLen is how much of a fingerprint the browser is shown.
+const fpLen = 12
+
+// The words of the screens (the page's own words are in app.js).
+var (
+	tBadRequest     = i18n.New("要求の形が違います", "the request is not of its form")
+	tTooManyScreen  = i18n.New("中身を作るのは 1 秒に 2 回までです。少し待ってください", "contents are made at most twice a second; wait a little")
+	tNotApprovable  = i18n.New("この承認は承認待ちではありません (状態: %s)", "this approval is not awaiting approval (state: %s)")
+	tNoScreen       = i18n.New("中身を作れません: %s", "the content cannot be made: %s")
+	tNoList         = i18n.New("一覧を読めません: %s", "the list cannot be read: %s")
+	tNone           = i18n.New("(なし)", "(none)")
+	tYes            = i18n.New("はい", "yes")
+	tNo             = i18n.New("いいえ", "no")
+	tBeforeRead     = i18n.New("前 (Asana %s に読んだ値)", "before (Asana's, read at %s)")
+	tBeforeFail     = i18n.New("前 (Asana を読めませんでした。手元の値)", "before (Asana could not be read: the local value)")
+	tBeforeKind     = i18n.New("前 (手元の値)", "before (the local value)")
+	tChangedSince   = i18n.New("⚠ 積んだ後に Asana の値が変わりました: %s %s → %s", "⚠ Asana's value changed after it was queued: %s %s → %s")
+	tAttachment     = i18n.New("添付: %s (%s バイト、SHA-256 %s)", "attachment: %s (%s bytes, SHA-256 %s)")
+	tStateAwaiting  = i18n.New("承認待ち", "awaiting")
+	tStateSending   = i18n.New("送っています", "sending")
+	tStateHeld      = i18n.New("保留", "held")
+	tStateFailed    = i18n.New("失敗", "failed")
+	tStateDone      = i18n.New("送りました", "sent")
+	tStateDiscarded = i18n.New("捨てました", "discarded")
+	tStateOpen      = i18n.New("書いている途中", "still being written")
+	tStateUnknown   = i18n.New("ありません", "none")
+)
+
+// stateWord is the word of an approval's state.
+func (s *Server) stateWord(state string) string {
+	t := tStateUnknown
+	switch state {
+	case approval.StateAwaiting:
+		t = tStateAwaiting
+	case approval.StateSending:
+		t = tStateSending
+	case approval.StateHeld:
+		t = tStateHeld
+	case approval.StateFailed:
+		t = tStateFailed
+	case approval.StateDone:
+		t = tStateDone
+	case approval.StateDiscarded:
+		t = tStateDiscarded
+	}
+	return t.In(s.lang)
+}
+
+// approvable reports whether an approval in the list may be chosen in the browser: its
+// call ended, and it awaits, is held or failed.
+func approvable(it readmodel.ApprovalItem) bool {
+	return it.Sealed && slices.Contains([]string{approval.StateAwaiting, approval.StateHeld, approval.StateFailed}, it.State)
+}
+
+// listItem is one approval of GET /api/approvals.
+type listItem struct {
+	ID        string `json:"id"`
+	State     string `json:"state"`
+	StateWord string `json:"state_word"`
+	CreatedBy string `json:"created_by"`
+	CreatedAt string `json:"created_at"`
+	Kind      string `json:"kind"`
+	Summary   string `json:"summary"`
+	Scope     string `json:"scope"`
+	Reason    string `json:"reason,omitempty"`
+	// Approvable: it may be approved; Opened: this session made its screen (only then may
+	// it be chosen).
+	Approvable bool `json:"approvable"`
+	Opened     bool `json:"opened"`
+}
+
+type listResponse struct {
+	Items []listItem `json:"items"`
+}
+
+// getApprovals is the list (design-web.md 1 章): those awaiting, sending, held or failed,
+// the oldest first. It does not put off the idle stop (the page reads it every 5 seconds).
+func (s *Server) getApprovals(w http.ResponseWriter, r *http.Request, sess *session) {
+	items, err := s.opt.Approvals.List(webCtx(r.Context()), false)
+	if err != nil {
+		s.logf("%s: %v", s.name, err)
+		fail(w, http.StatusInternalServerError, tNoList.F(s.lang, one(i18n.Message(s.lang, err))))
+		return
+	}
+	s.mu.Lock()
+	opened := map[string]bool{}
+	if v := s.viewOf(sess); v != nil {
+		for _, b := range v.screens {
+			opened[b.approval] = true
+		}
+	}
+	s.mu.Unlock()
+	out := listResponse{Items: []listItem{}}
+	for _, it := range items {
+		word := s.stateWord(it.State)
+		if !it.Sealed && it.State == approval.StateAwaiting {
+			word = tStateOpen.In(s.lang)
+		}
+		scope := one(it.Scope)
+		if it.ScopeName != "" {
+			scope = one(it.ScopeName) + " (" + scope + ")"
+		}
+		out.Items = append(out.Items, listItem{ID: one(it.ID), State: it.State, StateWord: word, CreatedBy: one(it.CreatedBy),
+			CreatedAt: one(it.CreatedAt), Kind: one(it.Kind), Summary: one(it.Summary), Scope: scope, Reason: one(it.Reason),
+			Approvable: approvable(it), Opened: opened[it.ID] && approvable(it)})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+type screenRequest struct {
+	Approval string `json:"approval"`
+}
+
+// screenResponse is a screen made: its id, the fingerprint's first 12 digits, and what it
+// shows.
+type screenResponse struct {
+	Screen      string     `json:"screen"`
+	Fingerprint string     `json:"fingerprint"`
+	Content     webScreen  `json:"content"`
+	Read        screenRead `json:"read"`
+}
+
+// postScreen makes the screen of an approval (Prepare), at most screensPerSecond a
+// second, and binds it to the session.
+func (s *Server) postScreen(w http.ResponseWriter, r *http.Request, sess *session) {
+	var req screenRequest
+	if err := decode(w, r, &req); err != nil || !approval.ValidID(req.Approval) {
+		fail(w, http.StatusBadRequest, tBadRequest.In(s.lang))
+		return
+	}
+	s.mu.Lock()
+	now := s.opt.Now()
+	if len(s.made) >= screensPerSecond {
+		if d := now.Sub(s.made[len(s.made)-screensPerSecond]); d >= 0 && d < time.Second {
+			s.mu.Unlock()
+			fail(w, http.StatusTooManyRequests, tTooManyScreen.In(s.lang))
+			return
+		}
+	}
+	s.made = append(s.made, now)
+	if len(s.made) > screensPerSecond {
+		s.made = s.made[len(s.made)-screensPerSecond:]
+	}
+	s.mu.Unlock()
+	ctx := webCtx(r.Context())
+	sc, err := s.opt.Approvals.Prepare(ctx, req.Approval)
+	if err != nil {
+		s.refuseScreen(w, ctx, req.Approval, err)
+		return
+	}
+	content, read := s.webScreenOf(ctx, sc)
+	b := &bound{id: s.newID(16), approval: sc.Approval.ID, fingerprint: sc.Fingerprint, digest: webScreenDigest(content),
+		state: sc.Approval.State, summary: content.Summary, shown: app.ShownOf(sc)}
+	s.mu.Lock()
+	v := s.viewOf(sess)
+	if v == nil {
+		s.mu.Unlock()
+		fail(w, http.StatusServiceUnavailable, tStopped.In(s.lang))
+		return
+	}
+	v.screens = append(v.screens, b)
+	if len(v.screens) > maxScreens {
+		v.screens = slices.Clone(v.screens[len(v.screens)-maxScreens:])
+	}
+	s.mu.Unlock()
+	writeJSON(w, http.StatusOK, screenResponse{Screen: b.id, Fingerprint: fpHead(sc.Fingerprint), Content: content, Read: read})
+}
+
+// refuseScreen answers a screen that could not be made: one not to approve says its state.
+func (s *Server) refuseScreen(w http.ResponseWriter, ctx context.Context, id string, err error) {
+	if errors.Is(err, app.ErrApprovalNotReady) || errors.Is(err, approval.ErrNotFound) {
+		state := tStateUnknown.In(s.lang)
+		if items, lerr := s.opt.Approvals.List(ctx, true); lerr == nil {
+			for _, it := range items {
+				if it.ID == id {
+					state = s.stateWord(it.State)
+					if !it.Sealed && it.State == approval.StateAwaiting {
+						state = tStateOpen.In(s.lang)
+					}
+				}
+			}
+		}
+		fail(w, http.StatusConflict, tNotApprovable.F(s.lang, state))
+		return
+	}
+	s.logf("%s: %v", s.name, err)
+	fail(w, http.StatusInternalServerError, tNoScreen.F(s.lang, one(i18n.Message(s.lang, err))))
+}
+
+// fpHead is the first fpLen digits of a fingerprint.
+func fpHead(fp string) string {
+	if len(fp) > fpLen {
+		return fp[:fpLen]
+	}
+	return fp
+}
+
+// webScreen is what the content of an approval shows: all of it goes in its digest
+// (webScreenDigest). Every string is already as format.Visible makes it.
+type webScreen struct {
+	ID          string        `json:"id"`
+	Fingerprint string        `json:"fingerprint"`
+	CreatedBy   string        `json:"created_by"`
+	CreatedAt   string        `json:"created_at"`
+	Kind        string        `json:"kind"`
+	Summary     string        `json:"summary"`
+	Scope       string        `json:"scope"`
+	State       string        `json:"state"`
+	StateWord   string        `json:"state_word"`
+	Reason      string        `json:"reason,omitempty"`
+	Warnings    []string      `json:"warnings"`
+	Entries     []screenEntry `json:"entries"`
+}
+
+// screenEntry is one entry: its target, what it does, and its values in one of three
+// forms (fields: before and after; body: a text in full with its links; generic: every
+// item of its payload).
+type screenEntry struct {
+	Kind     string        `json:"kind"`
+	What     string        `json:"what"`
+	Target   string        `json:"target"`
+	Deletes  bool          `json:"deletes,omitempty"`
+	Notifies bool          `json:"notifies,omitempty"`
+	Form     string        `json:"form"`
+	Fields   []screenField `json:"fields,omitempty"`
+	Title    string        `json:"title,omitempty"`
+	Before   *string       `json:"before,omitempty"` // the text before (a rewrite)
+	Body     *string       `json:"body,omitempty"`
+	Links    []screenLink  `json:"links,omitempty"`
+	Mentions []string      `json:"mentions,omitempty"`
+	Items    []screenItem  `json:"items,omitempty"`
+	Attached string        `json:"attached,omitempty"`
+}
+
+type screenField struct {
+	Label  string `json:"label"`
+	Before string `json:"before"`
+	After  string `json:"after"`
+}
+
+type screenLink struct {
+	Text   string `json:"text"`
+	Href   string `json:"href"`
+	Unsafe bool   `json:"unsafe,omitempty"` // not http, https nor mailto
+}
+
+type screenItem struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// screenRead is where the values before were read (left out of the digest: a begin
+// reads them again, and that changes when and from where).
+type screenRead struct {
+	Offline bool     `json:"offline,omitempty"`
+	Before  []string `json:"before"` // each entry's heading of its values before
+}
+
+// webScreenDigest is the SHA-256 of what a screen shows (design.md 2.2 の (3)): the
+// approval's ID, fingerprint, its entries' targets and values (before and after), texts,
+// links, attachments and writer, as JSON of a fixed order. When and where the values were
+// read are not in it.
+func webScreenDigest(sc webScreen) [32]byte {
+	b, err := json.Marshal(sc)
+	if err != nil { // cannot be: strings, slices and bools only
+		panic(err)
+	}
+	return sha256.Sum256(b)
+}
+
+// webScreenOf is what Prepare's screen sc shows, and where its values before were read.
+func (s *Server) webScreenOf(ctx context.Context, sc readmodel.ApprovalScreen) (webScreen, screenRead) {
+	l := s.lang
+	names := s.opt.Approvals.Names(ctx, sc)
+	p := painter{lang: l, names: names}
+	rec := sc.Approval
+	// (the browser is given the fingerprint's head only, design.md 2.2; the whole is the
+	// bound's, compared at the begin)
+	out := webScreen{ID: one(rec.ID), Fingerprint: fpHead(one(sc.Fingerprint)), CreatedBy: one(rec.CreatedBy),
+		CreatedAt: one(rec.CreatedAt), Kind: one(rec.Kind), Summary: one(rec.Summary), Scope: p.person(rec.Scope),
+		State: rec.State, StateWord: s.stateWord(rec.State), Warnings: []string{}, Entries: []screenEntry{}}
+	if rec.State == approval.StateHeld || rec.State == approval.StateFailed {
+		out.Reason = one(rec.Reason)
+	}
+	read := screenRead{Offline: sc.Offline, Before: []string{}}
+	for _, e := range sc.Entries {
+		out.Warnings = append(out.Warnings, p.changedSinceQueued(e)...)
+		out.Entries = append(out.Entries, p.entry(e))
+		switch {
+		case e.BeforeRead:
+			read.Before = append(read.Before, tBeforeRead.F(l, s.opt.Now().Local().Format("15:04")))
+		case e.Unread != "" || sc.Offline:
+			read.Before = append(read.Before, tBeforeFail.In(l))
+		default:
+			read.Before = append(read.Before, tBeforeKind.In(l))
+		}
+	}
+	return out, read
+}
+
+// painter words the values of an approval's entries, as the TUI's screen does
+// (internal/tui/approval.go).
+type painter struct {
+	lang  i18n.Lang
+	names map[string]string
+}
+
+// one is a value that must stay on one line (a name, a link, who wrote it): visible, its
+// line breaks as ⏎.
+func one(s string) string { return strings.ReplaceAll(format.Visible(s), "\n", "⏎") }
+
+// person is a person or a workspace by gid: "name (gid)", or the gid alone.
+func (p painter) person(g string) string {
+	if n := p.names[g]; n != "" {
+		return one(n) + " (" + one(g) + ")"
+	}
+	return one(g)
+}
+
+// value is a value of an entry as text.
+func (p painter) value(v any) string {
+	switch v := v.(type) {
+	case nil:
+		return tNone.In(p.lang)
+	case string:
+		if v == "" {
+			return tNone.In(p.lang)
+		}
+		return format.Visible(v)
+	case bool:
+		if v {
+			return tYes.In(p.lang)
+		}
+		return tNo.In(p.lang)
+	case float64:
+		return strconv.FormatFloat(v, 'f', -1, 64)
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return format.Visible(fmt.Sprint(v))
+	}
+	return format.Visible(string(b))
+}
+
+func (p painter) personValue(v any) string {
+	if g, ok := v.(string); ok && g != "" {
+		return p.person(g)
+	}
+	return p.value(v)
+}
+
+func (p painter) payloadValue(k string, v any) string {
+	switch k {
+	case "assignee", "user", "workspace":
+		return p.personValue(v)
+	}
+	return p.value(v)
+}
+
+func (p painter) richText(v any) string {
+	s, _ := v.(string)
+	if s == "" {
+		return tNone.In(p.lang)
+	}
+	return format.Visible(richtext.ToEditableMarkdown(s))
+}
+
+// form is how an entry of kind k is shown.
+func form(k outbox.Kind) string {
+	switch k {
+	case outbox.KindUpdateTask, outbox.KindSetCustomField, outbox.KindUpdateProject:
+		return "fields"
+	case outbox.KindAddComment, outbox.KindUpdateStory, outbox.KindCreateStatus, outbox.KindUpdateProjectBrief:
+		return "body"
+	}
+	return "generic"
+}
+
+// entry is one entry of an approval as its screen shows it.
+func (p painter) entry(e readmodel.ApprovalEntry) screenEntry {
+	op := e.Op
+	k := string(op.Kind)
+	out := screenEntry{Kind: one(k), What: one(format.DescribeChange(p.lang, op)), Target: one(op.TaskName) + " (" + one(op.TaskGID) + ")",
+		Form: form(op.Kind)}
+	out.Deletes = strings.HasPrefix(k, "delete_") || strings.HasPrefix(k, "remove_")
+	out.Notifies = op.Kind == outbox.KindAddFollower || op.Kind == outbox.KindUpdateStory
+	switch out.Form {
+	case "fields":
+		out.Fields = p.fields(e)
+	case "body":
+		p.body(e, &out)
+	default:
+		if op.Kind == outbox.KindUploadAttachment {
+			a, _ := outbox.BestEffortPayload[outbox.UploadAttachment](op)
+			out.Attached = tAttachment.F(p.lang, one(a.Source), one(a.Size), one(a.SHA256))
+		}
+		out.Items = p.items(op, nil)
+	}
+	return out
+}
+
+// fields are the fields an entry of the fields' form changes, before and after.
+func (p painter) fields(e readmodel.ApprovalEntry) []screenField {
+	op := e.Op
+	if op.Kind == outbox.KindSetCustomField {
+		c, _ := outbox.BestEffortPayload[outbox.SetCustomField](op)
+		before, _ := e.Before["display"].(string)
+		if before == "" {
+			before = p.value(e.Before["value"])
+		} else {
+			before = format.Visible(before)
+		}
+		after := format.Visible(c.Display)
+		if c.Display == "" {
+			after = p.value(c.Value)
+		}
+		return []screenField{{Label: one(c.FieldName), Before: before, After: after}}
+	}
+	keys := make([]string, 0, len(op.Payload))
+	for k := range op.Payload {
+		keys = append(keys, k)
+	}
+	order := []string{"name", "due_on", "due_at", "start_on", "assignee", "completed", "notes", "html_notes"}
+	rank := func(k string) int {
+		if i := slices.Index(order, k); i >= 0 {
+			return i
+		}
+		return len(order)
+	}
+	slices.SortFunc(keys, func(a, b string) int {
+		if d := rank(a) - rank(b); d != 0 {
+			return d
+		}
+		return strings.Compare(a, b)
+	})
+	out := []screenField{}
+	for _, k := range keys {
+		label := format.FieldLabel(p.lang, k)
+		if label == "" {
+			label = k
+		}
+		before, after := p.value(e.Before[k]), p.value(op.Payload[k])
+		switch k {
+		case "html_notes", "html_text":
+			before, after = p.richText(e.Before[k]), p.richText(op.Payload[k])
+		case "assignee", "workspace":
+			before, after = p.personValue(e.Before[k]), p.personValue(op.Payload[k])
+		}
+		out = append(out, screenField{Label: one(label), Before: before, After: after})
+	}
+	return out
+}
+
+// body fills an entry of the body's form: the text in full (and the one before for a
+// rewrite), its links and mentions, and every other item of its payload.
+func (p painter) body(e readmodel.ApprovalEntry, out *screenEntry) {
+	op := e.Op
+	str := func(m map[string]any, k string) string { s, _ := m[k].(string); return s }
+	if op.Kind == outbox.KindCreateStatus || op.Kind == outbox.KindUpdateProjectBrief {
+		out.Title = one(str(op.Payload, "title"))
+	}
+	if d, _ := op.Payload["delete"].(bool); d && op.Kind == outbox.KindUpdateProjectBrief {
+		out.Deletes = true
+	}
+	html := str(op.Payload, "html_text")
+	body := str(op.Payload, "text")
+	if html != "" {
+		body = richtext.ToEditableMarkdown(html)
+	}
+	vb := format.Visible(body)
+	out.Body = &vb
+	if op.Kind == outbox.KindUpdateStory || op.Kind == outbox.KindUpdateProjectBrief {
+		before := str(e.Before, "text")
+		if h := str(e.Before, "html_text"); h != "" {
+			before = richtext.ToEditableMarkdown(h)
+		}
+		vbefore := format.Visible(before)
+		out.Before = &vbefore
+	}
+	links, mentions := app.ApprovalLinks(html)
+	for _, ln := range links {
+		out.Links = append(out.Links, screenLink{Text: one(ln.Text), Href: one(ln.Href), Unsafe: ln.UnsafeScheme})
+	}
+	for _, m := range mentions {
+		out.Mentions = append(out.Mentions, p.person(m.GID))
+	}
+	if len(mentions) > 0 {
+		out.Notifies = true
+	}
+	out.Items = p.items(op, []string{"text", "html_text", "title", "delete"})
+}
+
+// items are the items of an entry's payload, but skip, by their keys.
+func (p painter) items(op outbox.Op, skip []string) []screenItem {
+	keys := make([]string, 0, len(op.Payload))
+	for k := range op.Payload {
+		if !slices.Contains(skip, k) {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	out := []screenItem{}
+	for _, k := range keys {
+		out = append(out, screenItem{Key: one(k), Value: p.payloadValue(k, op.Payload[k])})
+	}
+	return out
+}
+
+// changedSinceQueued are the warnings that Asana's value of a field changed after the
+// entry was queued (its base) and before it was shown (read again).
+func (p painter) changedSinceQueued(e readmodel.ApprovalEntry) []string {
+	if !e.BeforeRead || form(e.Op.Kind) != "fields" {
+		return nil
+	}
+	keys := make([]string, 0, len(e.Op.Base))
+	for k := range e.Op.Base {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	var out []string
+	for _, k := range keys {
+		if k == "display" {
+			continue
+		}
+		before, ok := e.Before[k]
+		if !ok || sameJSON(before, e.Op.Base[k]) {
+			continue
+		}
+		label := format.FieldLabel(p.lang, k)
+		if label == "" {
+			label = k
+		}
+		if e.Op.Kind == outbox.KindSetCustomField {
+			c, _ := outbox.BestEffortPayload[outbox.SetCustomField](e.Op)
+			label = c.FieldName
+		}
+		out = append(out, tChangedSince.F(p.lang, one(label), oneLine(p.value(e.Op.Base[k])), oneLine(p.value(before))))
+	}
+	return out
+}
+
+func oneLine(s string) string { return strings.ReplaceAll(s, "\n", "⏎") }
+
+// sameJSON reports whether a and b are the same values once in JSON.
+func sameJSON(a, b any) bool {
+	ja, errA := json.Marshal(a)
+	jb, errB := json.Marshal(b)
+	return errA == nil && errB == nil && string(normalJSON(ja)) == string(normalJSON(jb))
+}
+
+// normalJSON is b decoded and encoded again (a number read back is a float64, one
+// queued may be an int).
+func normalJSON(b []byte) []byte {
+	var v any
+	if json.Unmarshal(b, &v) != nil {
+		return b
+	}
+	out, _ := json.Marshal(v)
+	return out
+}

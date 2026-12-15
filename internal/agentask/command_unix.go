@@ -33,12 +33,16 @@ type command struct {
 	// grace is how long SIGTERM is given before SIGKILL, and how long the pipes and the
 	// process group are waited for once the command has ended.
 	grace time.Duration
+	// requireApproval hands ASAGAO_REQUIRE_APPROVAL=1 to the command (Issue #250).
+	requireApproval bool
 }
 
 // NewCommand is the Asker that runs argv (no shell; argv[0] a bare name looked for in
-// PATH, or an absolute path) for each question, giving up after timeout.
-func NewCommand(argv []string, timeout time.Duration) Asker {
-	return &command{argv: slices.Clone(argv), timeout: timeout, grace: 3 * time.Second}
+// PATH, or an absolute path) for each question, giving up after timeout. With
+// requireApproval, the command's environment has ASAGAO_REQUIRE_APPROVAL=1, so that the
+// asagao it runs queues its writes awaiting the user's approval (Issue #250).
+func NewCommand(argv []string, timeout time.Duration, requireApproval bool) Asker {
+	return &command{argv: slices.Clone(argv), timeout: timeout, grace: 3 * time.Second, requireApproval: requireApproval}
 }
 
 type stopReason int
@@ -104,7 +108,7 @@ func (c *command) Ask(ctx context.Context, text string) (Answer, error) {
 
 	cmd := exec.Command(path, c.argv[1:]...)
 	cmd.Dir = dir
-	cmd.Env = env(os.Environ(), dir)
+	cmd.Env = childEnv(os.Environ(), dir, c.requireApproval)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = inR, outW, errW
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	err = cmd.Start()
@@ -264,6 +268,17 @@ func env(environ []string, dir string) []string {
 		}
 	}
 	return append(out, "PWD="+dir)
+}
+
+// childEnv is env, with ASAGAO_REQUIRE_APPROVAL=1 added when requireApproval (Issue #250,
+// design.md 2.4): env drops every ASAGAO_ variable, so the parent's own value (0, or a
+// wrong one) never reaches the command; only this one does.
+func childEnv(environ []string, dir string, requireApproval bool) []string {
+	out := env(environ, dir)
+	if requireApproval {
+		out = append(out, "ASAGAO_REQUIRE_APPROVAL=1")
+	}
+	return out
 }
 
 // agentKeys are the agents' own credentials, kept although their names end like a token's

@@ -8,7 +8,9 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -45,6 +47,7 @@ type AsanaPort interface {
 	FetchDetails(ctx context.Context, taskGID string) error
 	OpenProject(ctx context.Context, projectGID string, withCompleted bool) (readmodel.OpenResult, error)
 	FetchCompleted(ctx context.Context) (readmodel.SyncResult, error)
+	ApprovalReader
 	AsanaReads
 	OnlineWriter
 	DeskChecker
@@ -596,12 +599,95 @@ func (w *remotePort) writable() error {
 	return nil
 }
 
+// direct is why w may not write Asana at once, outside the outbox (writable), or nil:
+// a call whose writes wait for approval never does (approvalFree).
+func (w *remotePort) direct(ctx context.Context) error {
+	if err := approvalFree(ctx); err != nil {
+		return err
+	}
+	return w.writable()
+}
+
+// approvalFree is approval.ErrDirect for a call whose writes wait for the user's
+// approval (Issue #246, design.md 3.5): what is sent at once cannot wait. The push and the
+// reads are not refused. asagao web (audit.ByWeb) writes nothing at once either: it only
+// approves (approval.ErrWebWrite, Issue #247 design.md 2.1).
+func approvalFree(ctx context.Context) error {
+	if _, ok := approval.QueueFrom(ctx); ok {
+		return approval.ErrDirect
+	}
+	if isWeb(ctx) {
+		return approval.ErrWebWrite
+	}
+	return nil
+}
+
 func (w *remotePort) Push(ctx context.Context) (readmodel.PushResult, error) {
 	if err := w.writable(); err != nil {
 		return readmodel.PushResult{}, err
 	}
 	res, err := w.h.p.Push(ctx)
 	return res, w.r.done(w.h, err)
+}
+
+func (w *remotePort) ApprovalBefore(ctx context.Context, op outbox.Op) (map[string]any, bool, error) {
+	before, read, err := w.h.p.ApprovalBefore(ctx, op)
+	return before, read, w.r.done(w.h, err)
+}
+
+// ApprovalReader is what reads the before of an approval's entries (Approvals.Prepare) in
+// the service of each one's place: Asana's, and GitHub's (段 4), each connected apart. An
+// entry of a place that cannot be reached now is errPlaceUnreachable (Asana) or its place's
+// error (GitHub); nil and ErrNeverConnects when there is no Remote.
+func (r *Remote) ApprovalReader(ctx context.Context) (ApprovalReader, error) {
+	if r == nil {
+		return nil, ErrNeverConnects
+	}
+	return &placeReaders{r: r}, nil
+}
+
+// errPlaceUnreachable is the before of an entry whose place cannot be reached now
+// (offline): Prepare shows its cache's base, without an error of its own.
+var errPlaceUnreachable = errors.New("the service of the entry's place cannot be reached")
+
+// GitHubApprovalReader is GitHub's provider as it reads the before of an approval's entry
+// (*ghsync.Provider).
+type GitHubApprovalReader interface {
+	GitHubApprovalBefore(ctx context.Context, op outbox.Op) (before map[string]any, read bool, err error)
+}
+
+// placeReaders reads the before of each entry in its place's service, connecting to each
+// at its first entry.
+type placeReaders struct {
+	r        *Remote
+	asana    *remotePort
+	asanaErr error
+}
+
+func (p *placeReaders) ApprovalBefore(ctx context.Context, op outbox.Op) (map[string]any, bool, error) {
+	if op.Place == outbox.PlaceGitHub {
+		prov, err := p.r.gh.get(ctx, p.r.cfg.ConnectLimit)
+		if err != nil {
+			return nil, false, placeErr(gid.PlaceGitHub, err)
+		}
+		gr, ok := prov.(GitHubApprovalReader)
+		if !ok {
+			return nil, false, placeErr(gid.PlaceGitHub, ErrUnsupportedPlace)
+		}
+		before, read, err := gr.GitHubApprovalBefore(ctx, op)
+		p.r.gh.done(prov, err)
+		if errors.Is(err, readmodel.ErrGitHubItemGone) { // GitHub answered: its other entries are read
+			return nil, false, err
+		}
+		return before, read, placeErr(gid.PlaceGitHub, err)
+	}
+	if p.asana == nil && p.asanaErr == nil {
+		p.asana, p.asanaErr = p.r.port(ctx)
+	}
+	if p.asanaErr != nil {
+		return nil, false, errPlaceUnreachable
+	}
+	return p.asana.ApprovalBefore(ctx, op)
 }
 
 func (w *remotePort) FetchDetails(ctx context.Context, taskGID string) error {
@@ -619,7 +705,7 @@ func (w *remotePort) FindSentComment(ctx context.Context, q readmodel.SentCommen
 }
 
 func (w *remotePort) CreateProjectUnchecked(ctx context.Context, name, teamGID string) (*model.Project, bool, error) {
-	if err := w.writable(); err != nil {
+	if err := w.direct(ctx); err != nil {
 		return nil, false, err
 	}
 	p, unknown, err := w.h.p.CreateProjectUnchecked(ctx, name, teamGID)
@@ -632,7 +718,7 @@ func (w *remotePort) FindProjectMadeSince(ctx context.Context, name string, sinc
 }
 
 func (w *remotePort) EnsureSections(ctx context.Context, projectGID string, names []string) (map[string]string, error) {
-	if err := w.writable(); err != nil {
+	if err := w.direct(ctx); err != nil {
 		return nil, err
 	}
 	m, err := w.h.p.EnsureSections(ctx, projectGID, names)
@@ -640,7 +726,7 @@ func (w *remotePort) EnsureSections(ctx context.Context, projectGID string, name
 }
 
 func (w *remotePort) CreateProject(ctx context.Context, name, teamGID string) (*model.Project, error) {
-	if err := w.writable(); err != nil {
+	if err := w.direct(ctx); err != nil {
 		return nil, err
 	}
 	p, err := w.h.p.CreateProject(ctx, name, teamGID)
@@ -648,21 +734,21 @@ func (w *remotePort) CreateProject(ctx context.Context, name, teamGID string) (*
 }
 
 func (w *remotePort) SetProjectArchived(ctx context.Context, gid string, archived bool) error {
-	if err := w.writable(); err != nil {
+	if err := w.direct(ctx); err != nil {
 		return err
 	}
 	return w.r.done(w.h, w.h.p.SetProjectArchived(ctx, gid, archived))
 }
 
 func (w *remotePort) SetProjectMembers(ctx context.Context, gid string, add, remove []string) error {
-	if err := w.writable(); err != nil {
+	if err := w.direct(ctx); err != nil {
 		return err
 	}
 	return w.r.done(w.h, w.h.p.SetProjectMembers(ctx, gid, add, remove))
 }
 
 func (w *remotePort) InstantiateTask(ctx context.Context, tmpl model.TaskTemplate, name string) (*readmodel.Made, error) {
-	if err := w.writable(); err != nil {
+	if err := w.direct(ctx); err != nil {
 		return nil, err
 	}
 	m, err := w.h.p.InstantiateTask(ctx, tmpl, name)
@@ -670,7 +756,7 @@ func (w *remotePort) InstantiateTask(ctx context.Context, tmpl model.TaskTemplat
 }
 
 func (w *remotePort) InstantiateProject(ctx context.Context, tmpl model.ProjectTemplate, in readmodel.ProjectInput) (*readmodel.Made, error) {
-	if err := w.writable(); err != nil {
+	if err := w.direct(ctx); err != nil {
 		return nil, err
 	}
 	m, err := w.h.p.InstantiateProject(ctx, tmpl, in)
@@ -678,7 +764,7 @@ func (w *remotePort) InstantiateProject(ctx context.Context, tmpl model.ProjectT
 }
 
 func (w *remotePort) DuplicateProject(ctx context.Context, projectGID, name, teamGID string) (*readmodel.Made, error) {
-	if err := w.writable(); err != nil {
+	if err := w.direct(ctx); err != nil {
 		return nil, err
 	}
 	m, err := w.h.p.DuplicateProject(ctx, projectGID, name, teamGID)

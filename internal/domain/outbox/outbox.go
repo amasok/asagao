@@ -136,6 +136,11 @@ const (
 	StateFailed   = "failed"
 	// StateSending is the state of an entry while Push is sending it.
 	StateSending = "sending"
+	// StateAwaitingApproval is the state of an entry of an approval not approved yet
+	// (Issue #246): no push sends it, and the counts of the outbox leave it out.
+	StateAwaitingApproval = "awaiting_approval"
+	// StateSent is the state of an entry of an approval sent, kept until its approval ends.
+	StateSent = "sent"
 )
 
 // Op is one outbox entry.
@@ -160,6 +165,13 @@ type Op struct {
 	// Place is the outbox place column for an entry sent elsewhere than to Asana
 	// ("github", Issue #106); "" for Asana's (left out of the JSON, as before).
 	Place string `json:"place,omitempty"`
+	// ApprovalID is the approval the entry waits for ("" for an entry sent without one,
+	// Issue #246), ApprovalSeq its number in it. Approved is the copy of what was approved
+	// and Signature its signature (set when it is approved).
+	ApprovalID  string `json:"approval_id,omitempty"`
+	ApprovalSeq int    `json:"approval_seq,omitempty"`
+	Approved    string `json:"-"`
+	Signature   string `json:"-"`
 }
 
 // MoveTarget is where a task created in Asana still has to be moved: a create sends the

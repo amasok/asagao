@@ -2,7 +2,7 @@
 
 ## Purpose
 
-この PC にだけ置き、Asana に送らない「手元」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人に見せる前の下書きに使う。キャッシュとは別の `desk_*` の表と `desk:` の gid、同期・初期化・アカウントの切り替えで消えないこと、Asana に上げる (`send_to_asana`・`task send`・TUI の `u`) と手元に写す・移す流れ、上げる途中で失敗したときに手元に戻して照合すること、MCP・CLI・TUI の入り口と文書 (docs/local.md) を書く。今の実装は `internal/store` (desk*.go)・`internal/app` (desk*.go)・`internal/domain/desk`・各入り口。変更の経緯は openspec/changes/archive/2026-12-01-local-tasks。
+この PC にだけ置き、Asana に送らない「手元」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人に見せる前の下書きに使う。キャッシュとは別の `desk_*` の表と `desk:` の gid、同期・初期化・アカウントの切り替えで消えないこと、Asana に上げる (`send_to_asana`・`task send`・TUI の `~`) と手元に写す・移す流れ、上げる途中で失敗したときに手元に戻して照合すること、MCP・CLI・TUI の入り口と文書 (docs/local.md) を書く。今の実装は `internal/store` (desk*.go)・`internal/app` (desk*.go)・`internal/domain/desk`・各入り口。変更の経緯は openspec/changes/archive/2026-12-01-local-tasks。
 
 ## Requirements
 
@@ -111,7 +111,7 @@ MCP と CLI の `--json` は、手元のタスクとプロジェクトに `local
 - **THEN** `1209…` を挙げたエラーになり、Asana にもキャッシュにもコメントは増えない
 
 ### Requirement: Asana に上げる
-`send_to_asana` (CLI は `task send`、TUI は `u`) は、1 つのトランザクションで、手元のタスクと (既定で) サブタスクをキャッシュに `local:` のタスクとして作って `create_task` を outbox に積み、手元の行に `sent_to` (その `local:` の gid) を書く (MUST)。途中で失敗したら何も積まず、手元も変えない。行き先は `project` (と `section`)・`parent`・`my_tasks` のどれか 1 つを必ず指定させ、推測しない。返り値は上げた先の gid、手元の gid ごとの行き先 (`moved`)、手元に残したもの (`kept_local`)。
+`send_to_asana` (CLI は `task send`、TUI は `~`) は、1 つのトランザクションで、手元のタスクと (既定で) サブタスクをキャッシュに `local:` のタスクとして作って `create_task` を outbox に積み、手元の行に `sent_to` (その `local:` の gid) を書く (MUST)。途中で失敗したら何も積まず、手元も変えない。行き先は `project` (と `section`)・`parent`・`my_tasks` のどれか 1 つを必ず指定させ、推測しない。返り値は上げた先の gid、手元の gid ごとの行き先 (`moved`)、手元に残したもの (`kept_local`)。
 根拠: 実装で書く
 
 #### Scenario: サブタスクごと上げる
@@ -195,15 +195,15 @@ outbox から上げる作成 (`create_task`・`add_comment`) を捨てる処理 
 - **THEN** Asana のプロジェクトは 1 つだけできる
 
 ### Requirement: 手元に写す・移す
-`copy_to_local` (CLI は `task copy-local`、TUI は `u`) は、キャッシュにある Asana のタスクを、説明 (Markdown にする)・サブタスク・コメント (書いた人と時刻を本文の先頭に) ごと、1 つのトランザクションで手元に作り、写せなかったもの (添付・担当者・タグ・カスタムフィールド・フォロワー・依存) を `dropped` で返す (MUST)。移す (Asana から消す) は TUI と CLI だけにし、オンラインで詳細を取り直せたときだけ、写しと同じトランザクションで Asana のタスクの削除を outbox に積む。削除を取り消しても手元の写しは残す。CLI は `--remove-from-asana` に `--yes` を求め、TUI は写らないものとほかのプロジェクトからも消えることを書いた確認を「やめる」を既定にして出す。
+`copy_to_local` (CLI は `task copy-local`、TUI は `~`) は、キャッシュにある Asana のタスクを、説明 (Markdown にする)・サブタスク・コメント (書いた人と時刻を本文の先頭に) ごと、1 つのトランザクションで手元に作り、写せなかったもの (添付・担当者・タグ・カスタムフィールド・フォロワー・依存) を `dropped` で返す (MUST)。移す (Asana から消す) は TUI と CLI だけにし、オンラインで詳細を取り直せたときだけ、写しと同じトランザクションで Asana のタスクの削除を outbox に積む。削除を取り消しても手元の写しは残す。CLI は `--remove-from-asana` に `--yes` を求め、TUI は写らないものとほかのプロジェクトからも消えることを書いた確認を「やめる」を既定にして出す。
 根拠: 実装で書く
 
 #### Scenario: 移す
-- **WHEN** TUI でオンラインのときに Asana のタスクに `u` を押し、「手元に移す」を選ぶ
+- **WHEN** TUI でオンラインのときに Asana のタスクに `~` を押し、「手元に移す」を選ぶ
 - **THEN** 詳細を取り直したうえで手元の「作業メモ」に写しができ、outbox に `delete_task` が 1 件積まれる
 
 #### Scenario: オフラインで移そうとする
-- **WHEN** オフラインで Asana のタスクに `u` を押す
+- **WHEN** オフラインで Asana のタスクに `~` を押す
 - **THEN** 確認には「手元に写す」だけが出る
 
 ### Requirement: 手元を消すときは書き残し、戻せる
@@ -255,12 +255,12 @@ TUI は 2 秒ごとに `desk_meta.rev` を読み、変わっていたら、サ�
 - **THEN** 2 秒以内にサイドバーに「⌂ 作業メモ」が出る
 
 ### Requirement: TUI の上げる・写すの操作
-TUI の `u` (space メニューは `^`) は、手元のタスクなら「Asana に上げる」として行き先を選んでから確認を出し、Asana のタスクなら「手元に写す」として確認を出す (MUST)。確認には題名とは別に折り返す説明の行を出し、どれも「やめる」を既定にし、上げるときはサブタスクとコメントの数・Asana のメンバーに見えること、写すときは写らないものを書く。手元を選んでいるときは手元で使えない操作をメニュー・ヘルプ・フッターに出さず、直接押すキーには `u` で上げるよう案内して何も変えない。印を付けたタスクに手元と Asana が混ざったら、使えるものだけに当て、飛ばした件数を出す。
+TUI の `~` (space メニューは `^`) は、手元のタスクなら「Asana に上げる」として行き先を選んでから確認を出し、Asana のタスクなら「手元に写す」として確認を出す (MUST)。確認には題名とは別に折り返す説明の行を出し、どれも「やめる」を既定にし、上げるときはサブタスクとコメントの数・Asana のメンバーに見えること、写すときは写らないものを書く。手元を選んでいるときは手元で使えない操作をメニュー・ヘルプ・フッターに出さず、直接押すキーには `~` で上げるよう案内して何も変えない。印を付けたタスクに手元と Asana が混ざったら、使えるものだけに当て、飛ばした件数を出す。
 根拠: 実装で書く
 
 #### Scenario: 手元のタスクで担当者のキーを押す
 - **WHEN** 手元のタスクで `@` を押す
-- **THEN** 「手元のタスクには使えません。u で Asana に上げてから設定してください」と出て、何も変わらない
+- **THEN** 「手元のタスクには使えません。~ で Asana に上げてから設定してください」と出て、何も変わらない
 
 #### Scenario: 混ざった印で担当者を変える
 - **WHEN** 手元 2 件と Asana 3 件に印を付けて担当者を変える
@@ -435,8 +435,8 @@ MCP の `get_task` は、付け先の手元のものを `local_subtasks`・`loca
 - **THEN** 断り、outbox に何も積まない
 
 ### Requirement: agent だけで送るときの手すり
-agent だけで送るときは、その書き手自身の発言だけを送れ、`dry_run` が返す確認札 (発言の gid・付け先・本文・`changed_at`・利用者の gid から作る) が合うときだけ送る (MUST)。回数は全体で 1 時間に 10 回・1 つの付け先に 1 時間に 3 回までとし、`desk_activity` の `send_comment_auto` の行を、数える・行を足す・送る権利を取るのと同じ書き込みトランザクションで数える。Asana のコメントの末尾に `— asagao から <書き手> が送信` を足し、TUI に知らせる。設定 `[local] agent_send = false` なら断り、設定は送るたびに読み直す。
-根拠: 実装で書く (design.md 7 章)
+agent だけで送るときは、その書き手自身の発言だけを送れ、`dry_run` が返す確認札 (発言の gid・付け先・本文・`changed_at`・利用者の gid・足す 1 行から作る) が合うときだけ送る (MUST)。回数は全体で 1 時間に 10 回・1 つの付け先に 1 時間に 3 回までとし、`desk_activity` の `send_comment_auto` の行を、数える・行を足す・送る権利を取るのと同じ書き込みトランザクションで数える。Asana のコメントの末尾に送り手の 1 行 (「agent だけで送るときの末尾の 1 行」) を足し、TUI に知らせる。設定 `[local] agent_send = false` なら断り、設定は送るたびに読み直す。
+根拠: 実装で書く (design.md 7 章、agent-comment-footer の design.md 3.2)
 
 #### Scenario: agent が 11 回目を送る
 - **WHEN** 1 時間のうちに agent だけで 10 回送ったあと、MCP のサーバーを起こし直して 11 回目を送る
@@ -481,3 +481,15 @@ Asana に置いた手元のものを消すときは、今の手元と同じく `
 #### Scenario: 送っている発言のある付け先をまとめて消す
 - **WHEN** `sending` の発言がある付け先を「⌂ 進み具合」で `space Z` で消す
 - **THEN** 断り、何も消さない
+
+### Requirement: agent だけで送るときの末尾の 1 行
+agent だけで送るときの末尾の 1 行は、書き手がエージェントで設定 `[write] agent_comment_footer` が空でなければその値 (`{by}` には書き手の名前を差し込む。本文が既にその行で終わるなら足さない)、それ以外は `— asagao から <書き手> が送信` とする (MUST)。足す 1 行は `dry_run` の `signature` に出し、`dry_run` のあとに変われば確認札が合わずに断る。設定が読めなければ送らずに断る。
+根拠: 実装で書く (agent-comment-footer の design.md 3.2)
+
+#### Scenario: 設定の 1 行で送る
+- **WHEN** `agent_comment_footer = "🤖 AI"` で、MCP の `send_comment_to_asana` で発言を送る
+- **THEN** `dry_run` の `signature` は `🤖 AI` で、偽 Asana が受けた本文の末尾は空行と `🤖 AI`、`— asagao から` の行は無い
+
+#### Scenario: 設定が空なら今の署名
+- **WHEN** `agent_comment_footer` が無い設定で `send_comment_to_asana` で発言を送る
+- **THEN** 本文の末尾は今どおり `— asagao から mcp:<名前> が送信` (英語なら `— sent by mcp:<名前> from asagao`)

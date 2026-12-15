@@ -4,6 +4,10 @@
 
 すべてのコマンドで `--json` を付けると JSON で出力します。書き込み系のコマンドは `--dry-run` で、何も変えずに行われる変更だけを表示します（[AI エージェントから使う](agents.md)）。
 
+`--require-approval` を付ける（か環境変数 `ASAGAO_REQUIRE_APPROVAL=1` を置く）と、設定によらず、その呼び出しが Asana と GitHub に書く変更を承認待ちに積みます（設定の `[write] approval = "required"` と同じ振る舞い）。設定の `required` を切ることはできません。TUI と `asagao web` には付けられません（[書き込みを承認してから送る](agents.md#書き込みを承認してから送るwrite-approval)）。
+
+タスクの gid（`<gid>`・`--parent` など）とプロジェクト（`<project>`・`--project`）を指す引数には、ブラウザで開いた Asana の URL（`https://app.asana.com/0/<プロジェクト>/<タスク>` など）をそのまま渡せます（`asagao task show https://app.asana.com/0/0/1204567890123456`）。引数の全体が app.asana.com の URL のときだけ gid に読み替え、名前やコメントの文はそのままです。
+
 ## コマンド一覧
 
 - [ログインと同期](#ログインと同期) / [タスクを見る・探す](#タスクを見る探す) / [タスクを変える](#タスクを変える) / [コメントと作業時間](#コメントと作業時間) / [セクションとタグ](#セクションとタグ) / [プロジェクト](#プロジェクト) / [ゴール・ポートフォリオ・テンプレート](#ゴールポートフォリオテンプレート) / [受信トレイと未送信の変更](#受信トレイと未送信の変更) / [GitHub の PR](#github-の-pr) / [そのほか](#そのほか)
@@ -28,6 +32,7 @@
 |----------|------|
 | `task list [--offline] [--where asana\|local\|github\|all]` | タスク一覧（デフォルトは自分の未完了タスク。[`.asana.json`](agents.md#asanajson) があればそのプロジェクトの未完了タスク）。`--project` のタスクをまだ取っていなければ、その場で取る（`--offline` なら取らない）。`--where` で Asana のタスク（`asana`。既定）・[手元だけのタスク](local.md)（`local`）・[GitHub の Project の Item](#github-の-project)（`github`）・全部（`all`）を選ぶ |
 | `task show [<gid>] [--offline]` | タスク詳細（サブタスク・コメント込み）。オンラインなら最新を取得。gid を省くと `.asana.json` のタスク。手元のタスク（`desk:…`）は Asana に問い合わせない。GitHub を使っていて PR が結び付いていれば「プルリクエスト:」を足す（`--json` は `pull_requests`。[GitHub の PR](github.md)）。PR と「PR」欄が食い違えば、その節に `! PR 欄と食い違い:` の行を足す（`--json` は `pr_field_mismatch`。`task list --json` にも出る。[PR 欄との食い違い](github.md#pr-欄との食い違い)）。GitHub の Project の Item（`gh:PVTI_…`）なら、その詳細（[下](#github-の-project)）。Asana のタスクに手元のサブタスク・会話があれば「⌂ 手元のサブタスク」「⌂ 手元の会話」を足す（`--json` は `local_subtasks`・`local_thread`・`local_thread_total`） |
+| `tasks` / `show [<gid>]` | `task list` / `task show` の別名（同じフラグと引数が使える）。`list` はコマンドではなく、打つと `task list` を案内する |
 | `task ask <gid> [質問...] [--prompt-only]` | タスクについて、設定 `[agent]` のエージェントに質問し、答えを標準出力に出す（どこにも保存しない）。質問とタスクの詳細・コメント・サブタスク・親を 1 つの文章にまとめて、コマンドの標準入力（か共有フォルダ）で渡す。質問を引数で書かなければ標準入力から読む（端末でないとき、2,000 文字まで）。Ctrl-C・SIGTERM でコマンドを止め、止まってから終わる。答えが 64 KiB で切れた・キャッシュの内容で聞いたことは標準エラーに出す。`--prompt-only` はまとめた文章を出すだけで何も動かさない（`[agent]` がなくても使える。`… --prompt-only "質問" \| claude -p` のように自分で渡せる）。答えを手元の会話に置く引数はない（TUI の `d` だけ）。GitHub の Item には使えない。[設定と限界](agents.md#タスクについてエージェントに聞くagent) |
 | `search <キーワード>... [--remote] [--where]` | タスク名・説明・コメントを全文検索（`--remote` で Asana も。[キャッシュにないタスクを探す](sync.md#キャッシュにないタスクを探す)）。`--where` の既定は `all`（手元と、同期している GitHub の Project の Item も探す） |
 
@@ -38,12 +43,25 @@ asagao task list --due-before +7d          # 7 日以内に期限
 asagao task list --overdue                 # 期限切れ
 asagao task list --project 新居 --section 家具 --assignee any
 asagao task list --tag 日用品 --all        # 完了済みも含む
+asagao task list --tag 急ぎ --tag 確認待ち                   # どちらかが付いている
+asagao task list --tag 急ぎ --tag 確認待ち --tag-match all   # 両方付いている
+asagao task list --field 優先度=高 --field 優先度=中 --field ステータス=進行中   # (高か中) かつ進行中
+asagao task list --assignee me --assignee 田中               # 自分か田中さん
 asagao search 転居 届 --json               # 複数語は AND
 asagao search 請求書 --remote --all        # Asana でも探す
 asagao task list --project 新居 --group-by 作業ステータス --json   # 選択肢ごとに分けて返す
+asagao task list --project 新居 --group-by assignee,作業ステータス  # 担当者ごと、その中を選択肢ごとに分ける
 ```
 
+キャッシュにないタグ・カスタムフィールドの名前（近い名前を並べる）、`--overdue` と `--completed`、`--due-before` より後の `--due-after`、負の `--limit`・`--modified-within` は、0 件を返さずにエラーになります。`--overdue` に `--due-before` を添えると、早いほうの日までに絞ります。
+
+`--tag`・`--field`・`--assignee` は繰り返して書けます（カンマでは分けません）。同じ種類（カスタムフィールドは同じ項目）の値は「どれか」（OR）、違う種類は「すべて」（AND）で絞ります。タグだけは `--tag-match all` で「すべて付いている」にできます（既定は `any`）。
+- 同じ値は 1 つにまとめ、空の値は捨てます（`--assignee ""` だけなら今までどおり全員）。`any`（全員）はほかの担当者と一緒に書けません。値は種類ごとに 20 個まで（カスタムフィールドは項目と値の組の合計）、まとめる前は 100 個まで、1 つの値は 1KB までです。
+- 同じ項目を gid と名前で混ぜて書くと、別の項目として AND になります。値の 1 つが誤っていても、エラーは単数のフラグの名前（`--tag: …`）で出ます。
+
 `task list --group-by <基準>` は、プロジェクト（`--project` か `.asana.json`）のタスクを分けて出します。基準は `section`・`assignee`、またはプロジェクトの単一選択のカスタムフィールド（名前か gid。大文字小文字は問わない）。分け方は TUI の `|` と同じで、フィールドなら選択肢の順（色付き）、値のないものは末尾の「未設定」（担当者なら「未割り当て」）に入ります。読み取り専用のフィールドや単一選択でないフィールドは使えず、選べる基準をエラーに書きます。`--json` ではグループの配列（`name`・`color`・`value`・`count`・`tasks`）を返します。TUI で選んだ分け方は使いません。
+
+基準を `,` でつなぐと 2 段に分けます（`--group-by assignee,作業ステータス` なら担当者ごとに分け、その中を選択肢ごとに分ける）。2 段までで、同じ基準は 1 回だけです（`作業ステータス,<その gid>` も同じ基準）。名前に `,` を含むフィールドは、まず全体を 1 つの名前として読み、読めなければ `,` の位置ごとに前と後ろを試します。分け方が 2 つ以上あるときはエラーになるので、gid で指定してください。テキストでは 2 段目の見出しを 2 文字、その表を 4 文字下げます。`--json` では 1 段目のグループが `tasks` の代わりに `groups`（2 段目のグループの配列。形は 1 段のときのグループと同じ）を持ち、`count` は中のタスクの合計です。1 段目は 1 段のときと同じく空のセクション・使える選択肢も残し、2 段目はタスクのあるものだけを出します。`--limit` はタスクを数えます。GitHub の Project は 1 段だけです。
 
 `--json` の行のうち、親のある Asana のタスクには `ancestors`（キャッシュでたどった親の列。根が先、直の親が最後の `{gid, name}`）が付きます。深いサブタスクがどのマイルストーンの下かを、親をたどり直さずに分かります。途中の親がキャッシュになく根まで届かないときは `ancestors_partial: true` が付きます（直の親もキャッシュにないときは `ancestors` を付けません）。
 
@@ -55,10 +73,16 @@ asagao task list --project 試作 --type milestone --include-subtasks --all --js
 
 `task list --output <ファイル>` は、`--json` と同じ JSON をファイルに書き出し、件数とパスを標準エラーに出します（`--json` は付けなくてよい。`-` なら標準出力）。ファイルは自分だけが読める 0600 で、書き終えてから入れ替えるので、読み手が書きかけを読みません。シンボリックリンクには書きません。定期的に同期して書き出す例は [同期](sync.md#定期的に同期してファイルに書き出す) にあります。
 
-`task list`・`search`・`task show` に `--redact` を付けると、JSON の人の名前を役割の言葉（「自分」「担当者」「書いた人」など）に置き換え、人の gid を外します。`--json`（`task list` は `--output` も）と一緒に使い、`--group-by assignee` とは使えません。何を置き換え、何が残るかは [人の名前を伏せる](agents.md#人の名前を伏せる--redactredact) にあります。
+`task list`・`search`・`task show` に `--redact` を付けると、JSON の人の名前を役割の言葉（「自分」「担当者」「書いた人」など）に置き換え、人の gid を外します。`--json`（`task list` は `--output` も）と一緒に使い、`--group-by assignee` とは使えません（2 段のどちらの段でも）。2 段で分けたときは、2 段目のグループの中のタスクも伏せます。何を置き換え、何が残るかは [人の名前を伏せる](agents.md#人の名前を伏せる--redactredact) にあります。
 
 ```sh
 asagao task list --project 試作 --assignee any --redact --output tasks.json
+```
+
+`task list --project <プロジェクト> --view <名前>` は、プロジェクトの[名前付きビュー](features.md#プロジェクトの名前付きビュー)の状態・タグ・項目・担当者・グループ分けで一覧を出します（表示形式の `mode` は使いません）。ビューの `group_by` が空（セクション）なら、`--view` なしの `task list --project` と同じ平らな一覧です（TUI のセクションの見出しは出ません）。条件のフラグ（`--tag`・`--field`・`--assignee`・`--tag-match`・`--completed`・`--all`・`--overdue`・`--due-*`・`--section`・`--group-by`・`--modified-within`）・`--include-subtasks`・`asana` 以外の `--where` と一緒ならエラーで、`--project` が要ります。`--limit`・`--json`・`--output`・`--redact`・`--type` は使えます。キャッシュから消えたタグなどは、外さずにエラーにします。
+
+```sh
+asagao task list --project 新居 --view 担当者別 --json
 ```
 
 日付は `YYYY-MM-DD` / `today` / `tomorrow` / `yesterday` / `+Nd` / `-Nd` で指定できます。
@@ -131,7 +155,7 @@ $ asagao task field 1209000000000031 PR --append https://github.com/o/r/pull/2 -
 
 | コマンド | 内容 |
 |----------|------|
-| `comment add <gid> <コメント> [--dry-run] [--confirm <札>]` | コメントする（Asana のタスクに手元の会話があれば、`local comment` を案内する）。`--dry-run` は送る本文・リンク・メンション・確認札を出し、`--confirm` は確かめた中身のままのときだけ書く |
+| `comment add <gid> <コメント> [--dry-run] [--confirm <札>]` | コメントする（Asana のタスクに手元の会話があれば、`local comment` を案内する）。`--dry-run` は送る本文・リンク・メンション・確認札を出し、`--confirm` は確かめた中身のままのときだけ書く。書き手が `cli:agent` なら、設定 `[write] agent_comment_footer` の 1 行を末尾に付ける（`comment edit` も） |
 | `comment edit <コメントの gid> <コメント> [--dry-run] [--confirm <札>]` / `comment delete <コメントの gid> --yes [--dry-run] [--confirm <札>]` | 自分のコメントを書き直す / 削除する（札は `add` と同じ） |
 | `time list <gid> [--offline]` | タスクに記録した作業時間と合計（[タイムトラッキング](features.md#タイムトラッキング)） |
 | `time add <gid> <時間> [--date 日]` / `time edit <記録の gid> [--duration] [--date]` / `time delete <記録の gid> --yes` | 作業時間を記録する / 直す / 削除する |
@@ -191,6 +215,10 @@ $ asagao task field 1209000000000031 PR --append https://github.com/o/r/pull/2 -
 | `outbox resolve <id> --keep local\|remote` | 競合を解決（こちらの値で上書き / Asana の値を採用） |
 | `outbox retry <id>` / `outbox discard <id>` | 失敗した変更を再送 / 変更を取り消す |
 | `outbox discarded [--limit N]` | 破棄した変更（Asana で削除されていたもの・初期化で消したもの）を、書いた内容の全文つきで新しい順に表示。残るのは新しい 500 件まで（まだ知らせていないものは、古くても残る）。`--json` の `reason` は、初期化で消したものは `"reset"`、それ以外は Asana の応答を述べる文（書き込みのコマンドの `--json` と MCP の `discarded` も同じ） |
+| `approval list [--all]` | AI の書き込みの承認待ち（`[write] approval = "required"`、か `--require-approval`・`ASAGAO_REQUIRE_APPROVAL`）を古い順に表示。既定は承認待ち・送信中・保留・失敗、`--all` で送った・捨てたものも新しい順に 200 件まで足す。`--json` は `schema_version`・`read_at`・`approvals`（`tool`・`scope`・`id`・`kind`・`summary`・`fingerprint`・`created_by`・`created_at`・`state`、保留・失敗のときだけ `reason`、承認待ち・保留・失敗のときだけ asagao web のページ `web_path`（`/a/<id>`）） |
+| `approval show <id>` | 承認待ち 1 件の中身。変更ごと（`ops`）に欄の前と後（承認前は積んだときの手元の値、承認後は承認した前の値）、送った後に Asana から読み直した値（`readback`）、名前で出せる人・ワークスペース（`names`）。承認した後は `recorded`（`signature_checked` はいつも `false`: 署名は確かめておらず、承認の証ではない）、送り終えたら `result`。無い ID・ID の形でない引数は `approval not found`（終了コード 1） |
+| `web [--print-url]` | AI の書き込みの承認待ちを、ブラウザで passkey（Touch ID など）で承認する [asagao web](web.md) を動かし、一覧を開く（`[web_approval] enabled = true` と TUI で登録した passkey が要る。欠ければ終了コード 2）。`--print-url` は一度きり・60 秒の URL を出す。動いていれば、動いている方を開いて終わる |
+| `web open [<approval_id>] [--print-url]` | 動いている asagao web の一覧（ID を渡せばその承認）を開いてすぐ終わる。動いていなければ裏で起動する。`--print-url` は URL を 1 行だけ出す |
 
 ### GitHub の PR
 
@@ -223,7 +251,7 @@ amasok/asagao#131 決済の API にタイムアウトを付ける  [オープン
 
 | コマンド | 内容 |
 |----------|------|
-| `task list --where github [--project <Project>] [--group-by <フィールド>]` | Project の Item の一覧。`--project` は名前・`owner/番号`・`gh:PVT_…` の id（`--where github` なら GitHub だけを探す）。`--group-by` は単一選択と Iteration のフィールドの名前か id |
+| `task list --where github [--project <Project>] [--group-by <フィールド>]` | Project の Item の一覧。`--project` は名前・`owner/番号`・`gh:PVT_…` の id（`--where github` なら GitHub だけを探す）。`--group-by` は単一選択と Iteration のフィールドの名前か id（1 段だけ） |
 | `task list --where all` / `search <キーワード>...` | Asana・手元のあとに、Item も出す（`search` はキャッシュの Item のタイトルと `<repo>#<番号>` を探す。GitHub には検索を送らない） |
 | `task show gh:PVTI_…` | Item の詳細（フィールド・本文・コメント・つながっている PR）。詳細を取ってから 5 分より古ければ取り直してから出す。`--json` は MCP の `get_task` の `task` と同じ形（`github` のキー。`fields` に Project の全部のフィールドと `id`・`options`・`iterations`、`can_update`） |
 | `task field gh:PVTI_… <フィールド> [値] [--clear]` | Item の Project のフィールドを変えて、すぐ GitHub に送る（送れなければ積んで、次の同期で送る）。フィールド・選択肢・Iteration は名前（大文字小文字を区別しない）か id、日付は相対も。`--add-option` は断る。`--json` は `place: "github"`・`sent`・`note`。値・権限・上限は [GitHub の「書き込み」](github.md#書き込みフィールドを変える) |
@@ -231,8 +259,8 @@ amasok/asagao#131 決済の API にタイムアウトを付ける  [オープン
 | `project list` | 手元のプロジェクトのあとに、`◇ owner/番号 名前` で Project を出す（`--json` は `github` のキー） |
 | `project show <Project>` | Project の owner・番号・URL・フィールド・Item の数（Asana には問い合わせない） |
 
-- Item に効く絞り込みは、完了・期日（Project に `期日`・`締め切り`・`Due`・`Due date`・`Deadline` という名前の日付のフィールドがあるときだけ）・`--modified-within`・`--assignee me`・検索の文字だけです。担当者の既定（自分）は Item にかけません。
-- ほかの絞り込み（`--tag`・`--section`・`--field`・ほかの人の `--assignee`）を付けると Item を出さず、標準エラーに「注意: GitHub の Item には --tag の絞り込みが効かないので出していません」と出します（`--json` のときも標準エラーに出し、標準出力の形は変えません）。
+- Item に効く絞り込みは、完了・期日（Project に `期日`・`締め切り`・`Due`・`Due date`・`Deadline` という名前の日付のフィールドがあるときだけ）・`--modified-within`・`--assignee me`（`--assignee me --assignee 田中` のように自分とほかの人を書いたときも、自分の Item を出す）・検索の文字だけです。担当者の既定（自分）は Item にかけません。
+- ほかの絞り込み（`--tag`・`--section`・`--field`・自分を含まない `--assignee`）を付けると Item を出さず、標準エラーに「注意: GitHub の Item には --tag の絞り込みが効かないので出していません」と出します（`--json` のときも標準エラーに出し、標準出力の形は変えません）。
 - テキストの表では「どこ」に `◇ owner/番号` を出します。Item だけのときは、状態の列に Status のフィールドの値（無ければ `オープン`・`クローズ`・`マージ済み`）を出します。外の人の Issue・PR は、名前のあとに `外` を付けます。
 
 ```
@@ -252,6 +280,7 @@ $ asagao task list --where github --project amasok/1
 | `git scan [<コミット>\|<範囲>...]` / `git install-hook` | コミットメッセージのタスク ID でコメント・完了（[git 連携](#git-連携)） |
 | `mcp [--read-only \| --allow-write <書き込み>...]` | MCP サーバーとして起動（stdio。[MCP サーバー](mcp.md)）。`--allow-write` は何回でも書けて、書いた書き込みだけを許す（[書き込みを絞る](mcp.md#書き込みを絞るallow-write)） |
 | `hook allow-local-only [--server <登録名>]` | Claude Code の PreToolUse フックから呼ぶ。手元だけ（`desk:`）に効く MCP の呼び出しだけを確認なしで許可する（[許可の設定](mcp.md#許可の設定claude-code)） |
+| `views list [--project] [--json]` / `views save <名前> --project <p> [--mode] [--status] [--tag]... [--tag-match] [--field]... [--assignee]... [--group-by] [--force]` / `views rm <名前> --project <p>` | プロジェクトの名前付きビュー（TUI のタブ、`views.toml`）の一覧 / 保存 / 削除（[名前付きビュー](features.md#プロジェクトの名前付きビュー)）。`views list` はキャッシュに無いプロジェクトのビューも出し、「(キャッシュに無い)」と書く（`--json` は `missing: true`）。`views rm` の `--project` は、キャッシュに無い gid でも受ける |
 | `local comment <Asana のタスクの gid> <本文>` | Asana のタスクの手元の会話に書く（Asana に送らず、だれにも通知しない。[Asana のタスクに付ける](local.md#asana-のタスクに付ける)） |
 | `local thread <Asana のタスクの gid> [--all]` | 手元の会話を読む（既定は新しい 50 件。`--json` は MCP の `get_local_thread` と同じ形）。Asana に送った発言は見出しの行に `→ Asana に送りました 15:06 (AI claude)` |
 | `local send <発言の desk: の gid> [--dry-run] [--yes --confirm <札>]` | 会話の発言を Asana のコメントとして送る。端末で動かすと中身を見せて `y/N`。端末でないとき・agent（`cli:agent`）は `--dry-run` で札を出し、`--yes --confirm <札>` で送る（agent だけで送る扱い: 自分の発言だけ、1 時間に 10 回まで、署名付き。[会話の発言を Asana のコメントにする](local.md#会話の発言を-asana-のコメントにする)） |
@@ -274,6 +303,7 @@ $ asagao task list --where github --project amasok/1
 | `section rm` | `section delete` | `--yes`（`-y`） |
 | `tag rm` | `tag delete` | `--yes`（`-y`） |
 | `searches rm` | `searches remove`・`searches delete` | なし |
+| `views rm` | `views remove`・`views delete` | なし |
 | `comment delete` | `comment rm` | `--yes`（`-y`） |
 | `time delete` | `time rm` | `--yes`（`-y`） |
 
@@ -356,6 +386,7 @@ ID は書いたとおり（大文字小文字も）に Asana で引いてタス�
 - このコンピューターで付けたコメントは、ローカルストアにも記録します（そのため、`outbox discard` で取り消したコメントは、同じコミットを読み直しても付け直しません）。
 - オンラインなら、判断の前にタスクを Asana から取り直します。
 - 変更はほかの書き込みと同じく outbox に積み、オンラインならすぐ送ります。ローカルストアにないタスクは「見つかりません」と表示します（`asagao sync` のあとでもう一度）。
+- 承認が必須のとき（`[write] approval = "required"`、`--require-approval`、`ASAGAO_REQUIRE_APPROVAL`）は、ほかの書き込みと同じく承認待ちに積むだけで送らず、「コミットの変更 — 承認待ちに積みました: <ID> (指紋 …)」と表示します（hook でも同じ）。`--json` は `sent` が `false` で、`awaiting_approval`・`approval_id`・`fingerprint` が付きます。
 
 > [!WARNING]
 > 見分けるのはコミットの ID なので、rebase・amend・squash で ID が変わったコミットを範囲で読み直すと、もう一度コメントします（`fixes` なら、未完了に戻したタスクもまた完了にします）。範囲の scan は、まだ push していない新しいコミットに使ってください。

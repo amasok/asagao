@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -102,7 +103,11 @@ func (a *app) unknownSubcommand(cmd *cobra.Command, args []string) error {
 	if cmd.SuggestionsMinimumDistance <= 0 {
 		cmd.SuggestionsMinimumDistance = 2 // (cobra's own default, set where it suggests)
 	}
-	if s := cmd.SuggestionsFor(args[0]); len(s) > 0 {
+	s := cmd.SuggestionsFor(args[0])
+	if hint, ok := rootHints[args[0]]; ok && !cmd.HasParent() && !slices.Contains(s, hint) {
+		s = append([]string{hint}, s...)
+	}
+	if len(s) > 0 {
 		msg += "\n\nDid you mean this?\n\t" + strings.Join(s, "\n\t")
 	}
 	return &hintError{err: errors.New(msg), sep: sepPara, hint: tUsageHint, hintArgs: []any{cmd.CommandPath()}}
