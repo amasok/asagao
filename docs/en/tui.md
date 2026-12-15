@@ -241,6 +241,7 @@ The letters of the `space` menu are all taken, so send and copy use the symbol `
 | `v` / `z` | Switch the view (list → board → timeline → calendar) / detail full screen | `v` / `z` |
 | `` ` `` | The project's [named views](#named-views) (switch, save what is shown, overwrite, delete; Asana projects only; `shift+@` on a JIS keyboard) | `` ` `` |
 | `\|` | What to group by (section, a single-select custom field, assignee; up to two levels ([Two levels of grouping](#two-levels-of-grouping)); remembered per project; local projects by section only) | `\|` |
+| `'` | Show the board as cards / one line per task (board only; remembered; `shift+7` on a JIS keyboard) | `'` |
 | `-` / `_` / `+` | Collapse or open this section / collapse all (with two levels, the second, then the first) / open all (`=` works for `+` too) | The same |
 | `b` / `<` / `>` | Hide the project list / narrow the detail / widen it | The same |
 | `\` | Hide / show the detail pane (the list gets wider; list screens only. `¥` too on a JIS keyboard) | `\` (`¥`) |
@@ -446,6 +447,7 @@ Pressing `v` once in a project shows a board with sections as columns.
 | `ctrl+f` / `ctrl+b`, `ctrl+d` / `ctrl+u` | A page / half a page forward or back in the column |
 | `H` / `L` | Move the card to the column on the left / right (in the list, `m` chooses the same value) |
 | `{` / `}` | Narrower / wider columns (16 to 60 wide; remembered. Until you choose one, the width follows the screen, up to 4 columns) |
+| `'` | Switch between cards (framed, with the name, assignee and due date, tags and fields on lines of their own) and one line per task (remembered) |
 
 Local tasks placed in an Asana project line up after the Asana tasks in each section, with `⌂` at the start of the row (on the board, at the start of the card). Moving them to another section with `H` / `L` or `m` keeps them local ("Moved the local task to "Paperwork" (not sent to Asana)"). When a section is removed or can no longer be seen in Asana, only those tasks appear under the heading / in the column "⌂ Section not found (was: name)" at the end. Tasks cannot be moved into that column (they can be moved from it to another column).
 

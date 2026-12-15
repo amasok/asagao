@@ -356,6 +356,9 @@ func New(ctx context.Context, deps Deps) *Model {
 		dark:        true,
 		detailRatio: defaultDetailRatio,
 		auditNotes:  notes,
+		// one line until the layout says otherwise (for now: cards become the default in
+		// board-cards 2b, layout.go)
+		board: boardState{lines: true},
 	}
 	if deps.InlineImages {
 		m.cache.cellW, m.cache.cellH = imageview.CellSize()

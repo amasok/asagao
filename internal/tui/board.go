@@ -236,10 +236,51 @@ func (m *Model) boardColumnsHeight(h int) int {
 // boardColumnRows is the number of cards a column h high shows (less its border and title).
 func boardColumnRows(h int) int { return h - 3 }
 
-// boardRows is the number of cards a column shows on the screen now, at least 1: a page
-// for the paging keys (Issue #244).
+// boardRows is a page for the paging keys (Issue #244), at least 1: the number of lines a
+// column shows on the screen now, or with cards, the cards the selected column draws whole
+// from where it starts now (design 3 章).
 func (m *Model) boardRows() int {
-	return max(1, boardColumnRows(m.boardColumnsHeight(m.bodyHeight())))
+	w, h := m.boardWidth(), m.boardColumnsHeight(m.bodyHeight())
+	rows := boardColumnRows(h)
+	cols := m.boardColumns()
+	if len(cols) == 0 {
+		return max(1, rows)
+	}
+	visible := m.boardFitColumns(w, len(cols))
+	if !m.boardCardMode(w, visible, h) || m.board.col >= len(cols) {
+		return max(1, rows)
+	}
+	tasks := cols[m.board.col].tasks
+	cw := m.boardColW(w, visible, m.board.col) - 6
+	return max(1, m.cardsFit(tasks, m.cardOffset(tasks, m.board.row, cw, rows), cw, rows))
+}
+
+// boardVisibleColumns is how many of n columns a board w wide shows side by side.
+func (m *Model) boardVisibleColumns(w, n int) int {
+	return clamp(w/m.boardColumnWidth(w), 1, n)
+}
+
+// boardFitColumns is boardVisibleColumns, with the first column on screen moved so that the
+// selected one is shown.
+func (m *Model) boardFitColumns(w, n int) int {
+	visible := m.boardVisibleColumns(w, n)
+	if m.board.col < m.board.colOffset {
+		m.board.colOffset = m.board.col
+	}
+	if m.board.col >= m.board.colOffset+visible {
+		m.board.colOffset = m.board.col - visible + 1
+	}
+	m.board.colOffset = clamp(m.board.colOffset, 0, n-visible)
+	return visible
+}
+
+// boardColW is the width of column i on a board w wide with visible columns from
+// colOffset: w/visible, the last one taking the remainder.
+func (m *Model) boardColW(w, visible, i int) int {
+	if i == m.board.colOffset+visible-1 {
+		return w - (visible-1)*(w/visible)
+	}
+	return w / visible
 }
 
 func (m *Model) renderBoardColumns(w, h int) string {
@@ -247,34 +288,41 @@ func (m *Model) renderBoardColumns(w, h int) string {
 	if len(cols) == 0 {
 		return m.pane(tPaneBoard.In(m.lang), []string{m.st.dim.Render(tBoardNoSection.In(m.lang))}, w, h, m.focus == paneList)
 	}
-	visible := clamp(w/m.boardColumnWidth(w), 1, len(cols))
-	if m.board.col < m.board.colOffset {
-		m.board.colOffset = m.board.col
-	}
-	if m.board.col >= m.board.colOffset+visible {
-		m.board.colOffset = m.board.col - visible + 1
-	}
-	m.board.colOffset = clamp(m.board.colOffset, 0, len(cols)-visible)
+	visible := m.boardFitColumns(w, len(cols))
+	cards := m.boardCardMode(w, visible, h)
 
 	today := m.deps.Now().Format(time.DateOnly)
 	var panes []string
-	used := 0
 	for i := m.board.colOffset; i < m.board.colOffset+visible; i++ {
-		colW := w / visible
-		if i == m.board.colOffset+visible-1 {
-			colW = w - used // give the remainder to the last column
-		}
-		used += colW
+		colW := m.boardColW(w, visible, i)
 		col := cols[i]
 		inner := colW - 4
 		rows := boardColumnRows(h)
-		offset := 0
-		if i == m.board.col && m.board.row >= rows {
-			offset = m.board.row - rows + 1
-		}
 		var lines []string
-		for r := offset; r < len(col.tasks) && len(lines) < rows; r++ {
-			lines = append(lines, m.cardLine(col.tasks[r], inner, today, i == m.board.col && r == m.board.row))
+		above, below := 0, 0
+		if cards {
+			cw := inner - 2
+			offset := 0
+			if i == m.board.col {
+				offset = m.cardOffset(col.tasks, m.board.row, cw, rows)
+			}
+			r := offset
+			for ; r < len(col.tasks); r++ {
+				box := m.cardBox(col.tasks[r], inner, rows, today, i == m.board.col && r == m.board.row)
+				if len(lines)+len(box) > rows { // never half a card
+					break
+				}
+				lines = append(lines, box...)
+			}
+			above, below = offset, len(col.tasks)-r
+		} else {
+			offset := 0
+			if i == m.board.col && m.board.row >= rows {
+				offset = m.board.row - rows + 1
+			}
+			for r := offset; r < len(col.tasks) && len(lines) < rows; r++ {
+				lines = append(lines, m.cardLine(col.tasks[r], inner, today, i == m.board.col && r == m.board.row))
+			}
 		}
 		if len(col.tasks) == 0 {
 			lines = []string{m.st.dim.Render(tBoardEmpty.In(m.lang))}
@@ -289,6 +337,16 @@ func (m *Model) renderBoardColumns(w, h int) string {
 			local = 0
 		}
 		title := fmt.Sprintf("%s%s (%s)", dotText(col.Color), col.Name, countWithLocal(len(col.tasks), local))
+		if above > 0 {
+			title += fmt.Sprintf(" ↑%d", above)
+		}
+		if below > 0 {
+			if above > 0 {
+				title += fmt.Sprintf("↓%d", below)
+			} else {
+				title += fmt.Sprintf(" ↓%d", below)
+			}
+		}
 		if i == m.board.colOffset && i > 0 {
 			title = "‹ " + title
 		}

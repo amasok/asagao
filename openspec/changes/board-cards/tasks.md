@@ -12,16 +12,16 @@
 
 ## 2a. カードの描画と切り替え (既定は 1 行のまま。design.md 2〜5 章・8 章)
 
-- [ ] 2a.1 tui (新しい `internal/tui/boardcard.go`): `(m *Model) cardBox(t *readmodel.TaskSummary, iw, rows int, today string, selected bool) []string` と `(m *Model) cardHeight(t, cw, rows int) int`。行の組み立て (名前の折り返し `ansi.Wrap`、担当者と期日、タグ、フィールド)、すべての文字に `oneline.String`、削る順 (design.md 4 章)、罫線と色。フィールドの行は `(m *Model) cardFieldText(t) string` (この段では `fieldBadges` と同じもの)。GitHub の Item は `internal/tui/ghprojects.go` に `githubCardTitle` (番号と題だけ) と `githubCardAssignees` を足し、`githubCardName` は 1 行の表示に残す
-- [ ] 2a.2 tui (`internal/tui/board.go` `renderBoardColumns`): `cw` と `rows` で 1 行かカードかを決め (design.md 4 章)、カードなら要る分だけ高さを数えて `offset` を決め (3 章)、題名に `↑n`・`↓n`。`boardColumnRows`・`boardRows` を、カード表示では「全部描けるカードの数」を返すように分ける (`m.boardWidth()` を使う)
-- [ ] 2a.3 tui (`internal/tui/viewmode.go` `boardState`): `lines bool`。`internal/tui/layout.go`: `layoutState.BoardLines` (`board_lines,omitempty`)、`applyLayout`・`saveLayout`。**この段では読み込んだ値が無いときも 1 行の表示** (`applyLayout` の前と、`BoardLines` の無い JSON は `lines = true` として扱う一時の分岐を置き、2b で外す)。今のテストはそのまま通る
-- [ ] 2a.4 tui (`internal/tui/keymap.go` `actions`): `board_cards` (`'`、`ctxBoard`) と `(m *Model) toggleBoardCards() tea.Cmd` (状況の行と `saveLayout`)。`navHelp` の `ctxBoard` に `'`。`internal/tui/text_keymap.go` に `tActBoardCards`・`tNavBoardCards`・状況の行の文言。`internal/tui/docs_test.go` `TestSpaceMenuCheckCatches` の作り物のキー `'` を使わない文字に替える
-- [ ] 2a.5 docs: docs/tui.md・docs/en/tui.md のボードの表に `'` (space メニューの表の照合 `TestSpaceMenuInDocs` のため、2a.4 と同じコミット)
-- [ ] 2a.6 テスト: design.md 10 章の「カードの形」「選んでいるカード」「スクロール」「崩れ方」「切り替え」 (テストの中で `'` を押すか `m.board.lines = false` を置いてカードにする)
+- [x] 2a.1 tui (新しい `internal/tui/boardcard.go`): `(m *Model) cardBox(t *readmodel.TaskSummary, iw, rows int, today string, selected bool) []string` と `(m *Model) cardHeight(t, cw, rows int) int`。行の組み立て (名前の折り返し `ansi.Wrap`、担当者と期日、タグ、フィールド)、すべての文字に `oneline.String`、削る順 (design.md 4 章)、罫線と色。フィールドの行は `(m *Model) cardFieldText(t) string` (この段では `fieldBadges` と同じもの)。GitHub の Item は `internal/tui/ghprojects.go` に `githubCardTitle` (番号と題だけ) と `githubCardAssignees` を足し、`githubCardName` は 1 行の表示に残す
+- [x] 2a.2 tui (`internal/tui/board.go` `renderBoardColumns`): `cw` と `rows` で 1 行かカードかを決め (design.md 4 章)、カードなら要る分だけ高さを数えて `offset` を決め (3 章)、題名に `↑n`・`↓n`。`boardColumnRows`・`boardRows` を、カード表示では「全部描けるカードの数」を返すように分ける (`m.boardWidth()` を使う)
+- [x] 2a.3 tui (`internal/tui/viewmode.go` `boardState`): `lines bool`。`internal/tui/layout.go`: `layoutState.BoardLines` (`board_lines,omitempty`)、`applyLayout`・`saveLayout`。**この段では読み込んだ値が無いときも 1 行の表示** (`applyLayout` の前と、`BoardLines` の無い JSON は `lines = true` として扱う一時の分岐を置き、2b で外す)。今のテストはそのまま通る
+- [x] 2a.4 tui (`internal/tui/keymap.go` `actions`): `board_cards` (`'`、`ctxBoard`) と `(m *Model) toggleBoardCards() tea.Cmd` (状況の行と `saveLayout`)。`navHelp` の `ctxBoard` に `'`。`internal/tui/text_keymap.go` に `tActBoardCards`・`tNavBoardCards`・状況の行の文言。`internal/tui/docs_test.go` `TestSpaceMenuCheckCatches` の作り物のキー `'` を使わない文字に替える
+- [x] 2a.5 docs: docs/tui.md・docs/en/tui.md のボードの表に `'` (space メニューの表の照合 `TestSpaceMenuInDocs` のため、2a.4 と同じコミット)
+- [x] 2a.6 テスト: design.md 10 章の「カードの形」「選んでいるカード」「スクロール」「崩れ方」「切り替え」 (テストの中で `'` を押すか `m.board.lines = false` を置いてカードにする)
 
 ## 2b. カードを既定に (design.md 8 章・9 章・10 章)
 
-- [ ] 2b.1 tui (`internal/tui/layout.go`): 2a.3 の一時の分岐を外し、既定をカード表示に
+- [ ] 2b.1 tui (`internal/tui/layout.go`): 2a.3 の一時の分岐を外し、既定をカード表示に (2a では `BoardLines` を `*bool` にして false も書き、`model.go` の `New` で `board.lines = true` を置いた。`bool` (`omitempty`) に戻し、`New` の初期値と `applyLayout` の分岐を外す)
 - [ ] 2b.2 テスト: `go test ./internal/tui/` が落とすボードのテスト (design.md 10 章の「今のテストの前提」) を直す。カードと関係ないものは `m.board.lines = true` を置き、関係するものは期待をカードに。何も覚えていない起動でカードになるテストを足す
 - [ ] 2b.3 docs: docs/tui.md・docs/en/tui.md のボードの節 (カードの形・崩れ方・既定がカードで `'` で 1 行に戻せること)
 

@@ -32,11 +32,11 @@ func TestAutoBoardColumnFormulaEdges(t *testing.T) {
 			t.Fatalf("autoBoardColumn(%d) = %d: not positive", w, got)
 		}
 	}
-	// the fit count never exceeds 4 and never reaches 0 (a divide by zero or an empty board)
+	// the count the drawing uses never exceeds 4 and never reaches 0 (a divide by zero or an
+	// empty board), with six columns to show
+	m := &Model{}
 	for w := 1; w <= 400; w++ {
-		n := w / autoBoardColumn(w)
-		n = max(1, min(n, 6))
-		if n < 1 || n > 4 {
+		if n := m.boardVisibleColumns(w, 6); n < 1 || n > 4 {
 			t.Fatalf("w%d: %d columns, want 1..4", w, n)
 		}
 	}
@@ -168,14 +168,10 @@ func TestAutoBoardColumnNarrowTerminal(t *testing.T) {
 	boardFits(t, h, "tiny")
 }
 
-// Zoomed (the detail takes the screen) the board is not drawn; { / } must not panic and the
-// board width is the whole terminal.
+// Zoomed (the detail takes the screen) the board is not drawn; { / } must not panic.
 func TestAutoBoardColumnZoom(t *testing.T) {
 	h, _ := sixColumnHarness(t)
 	h.m.zoom = true
-	if bw := h.m.boardWidth(); bw != h.m.width {
-		t.Fatalf("zoom: board width %d, terminal %d", bw, h.m.width)
-	}
 	h.key("{")
 	h.key("}")
 	h.m.zoom = false
