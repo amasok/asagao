@@ -12,10 +12,10 @@
 | [auth-token](specs/auth-token/spec.md) | Asana にログインし、トークンを保存して使う振る舞いの基準。OAuth (PKCE) と Personal Access Token (PAT)、トークンの… | 13 |
 | [docs-and-help](specs/docs-and-help/spec.md) | How asagao's help and documents are written and kept true: the CLI help, the fir… | 3 |
 | [git-link](specs/git-link/spec.md) | コミットメッセージに書いたタスクの参照 (`#<gid>`、`asana#<gid か custom ID>`) を読み、そのタスクにコミットを記録するコメント… | 8 |
-| [github-pr-review](specs/github-pr-review/spec.md) | Asana のタスクに結び付いた GitHub のプルリクエストを読み取りだけで取り、そのレビューの状態を TUI・CLI・MCP に出す振る舞いの基準 (Is… | 21 |
+| [github-pr-review](specs/github-pr-review/spec.md) | Asana のタスクと手元のタスク (`desk:`、Issue #263) に結び付いた GitHub のプルリクエストを読み取りだけで取り、そのレビューの状… | 23 |
 | [github-projects](specs/github-projects/spec.md) | GitHub Projects (v2) を読み取りだけで扱う振る舞いの基準 (Issue #105)。設定 `[github] projects` に書いた … | 9 |
 | [github-write](specs/github-write/spec.md) | GitHub Projects (v2) の Item のフィールドを変えることと、手元のタスク (`desk:`) を Project の下書きか、設定 `r… | 14 |
-| [local-tasks](specs/local-tasks/spec.md) | この PC にだけ置き、Asana に送らない「手元」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人に見… | 40 |
+| [local-tasks](specs/local-tasks/spec.md) | この PC にだけ置き、Asana に送らない「手元」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人に見… | 41 |
 | [outbox-push](specs/outbox-push/spec.md) | ローカルの変更を outbox (送信待ちの操作) に積み、Asana に送り (push)、送れたか分からないときに Asana を見て照合する振る舞いの基準… | 78 |
 | [place-providers](specs/place-providers/spec.md) | TUI・CLI・MCP サーバーの 3 つの入り口が、置き場所のサービス (今は Asana) に `app.Remote` を通して届くときの基準。接続の持ち… | 7 |
 | [project-views](specs/project-views/spec.md) | プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身と置き場所、TUI の… | 6 |
@@ -142,7 +142,7 @@ How asagao's help and documents are written and kept true: the CLI help, the fir
 
 ## github-pr-review — github-pr-review (GitHub の PR のレビューの状態)
 
-Asana のタスクに結び付いた GitHub のプルリクエストを読み取りだけで取り、そのレビューの状態を TUI・CLI・MCP に出す振る舞いの基準 (Issue #104)。PR の本文・ブランチ名から読んだ参照と手で結んだもので PR とタスクを結び、取る範囲と頻度を GitHub の上限の中に収め、GitHub から来た文字列を安全に出す。コンテキストは「GitHub 連携」と「GitHub の PR」(docs/design/context-map.md)、決めたことは ADR 0012。今の実装は `internal/github` (GraphQL のクライアント)、`internal/ghsync` (提供元)、`internal/domain/pullreq` (状態と印)、`internal/store/gh*.go`・`links*.go`、`internal/app/pull*.go`。利用者向けは docs/github.md。
+Asana のタスクと手元のタスク (`desk:`、Issue #263) に結び付いた GitHub のプルリクエストを読み取りだけで取り、そのレビューの状態を TUI・CLI・MCP に出す振る舞いの基準 (Issue #104)。PR の本文・ブランチ名から読んだ参照と手で結んだもので PR とタスクを結び、取る範囲と頻度を GitHub の上限の中に収め、GitHub から来た文字列を安全に出す。コンテキストは「GitHub 連携」と「GitHub の PR」(docs/design/context-map.md)、決めたことは ADR 0012。今の実装は `internal/github` (GraphQL のクライアント)、`internal/ghsync` (提供元)、`internal/domain/pullreq` (状態と印)、`internal/store/gh*.go`・`links*.go`、`internal/app/pull*.go`。利用者向けは docs/github.md。
 
 - GitHub を使わないときは何も変わらない
 - GitHub には読み取りだけ
@@ -165,6 +165,8 @@ Asana のタスクに結び付いた GitHub のプルリクエストを読み取
 - 片方にだけある PR の決まり
 - 食い違いの行
 - PR 欄の値の読み方
+- 手元のタスクに PR を結び付ける
+- PR の本文・ブランチ名の手元の id から結ぶ
 
 詳細: [specs/github-pr-review/spec.md](specs/github-pr-review/spec.md)
 
@@ -207,7 +209,7 @@ GitHub Projects (v2) の Item のフィールドを変えることと、手元�
 
 ## local-tasks — local-tasks (手元だけのプロジェクトとタスク)
 
-この PC にだけ置き、Asana に送らない「手元」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人に見せる前の下書きに使う。キャッシュとは別の `desk_*` の表と `desk:` の gid、同期・初期化・アカウントの切り替えで消えないこと、Asana に上げる (`send_to_asana`・`task send`・TUI の `~`) と手元に写す・移す流れ、上げる途中で失敗したときに手元に戻して照合すること、MCP・CLI・TUI の入り口と文書 (docs/local.md) を書く。今の実装は `internal/store` (desk*.go)・`internal/app` (desk*.go)・`internal/domain/desk`・各入り口。変更の経緯は openspec/changes/archive/2026-12-01-local-tasks。
+この PC にだけ置き、Asana に送らない「手元」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人に見せる前の下書きに使う。キャッシュとは別の `desk_*` の表と `desk:` の gid、同期・初期化・アカウントの切り替えで消えないこと、Asana に上げる (`send_to_asana`・`task send`・TUI の `~`) と手元に写す・移す流れ、上げる途中で失敗したときに手元に戻して照合すること、MCP・CLI・TUI の入り口と文書 (docs/local.md) を書く。手元のタスクに結んだ GitHub の PR を上げるときにどう扱うかもここで決め、PR の結び付け方と見せ方は github-pr-review が受け持つ。今の実装は `internal/store` (desk*.go)・`internal/app` (desk*.go)・`internal/domain/desk`・各入り口。変更の経緯は openspec/changes/archive/2026-12-01-local-tasks。
 
 - 手元のデータの置き場所と ID
 - 手元はオフラインでもログインなしでも使える
@@ -249,6 +251,7 @@ GitHub Projects (v2) の Item のフィールドを変えることと、手元�
 - Asana に置いた手元のタスクを行き先なしで上げる
 - Asana に置いた手元のものを消す・戻す・書き出す
 - agent だけで送るときの末尾の 1 行
+- 上げたら PR の結び付きを引き継ぐ
 
 詳細: [specs/local-tasks/spec.md](specs/local-tasks/spec.md)
 
