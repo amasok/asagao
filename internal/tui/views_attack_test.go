@@ -425,6 +425,27 @@ func TestAttackViewDeleteCurrentLightsNothing(t *testing.T) {
 	}
 }
 
+// A deleted view is forgotten as the chosen one: a view of the same name that comes later
+// is not "the view last chosen" (it would show * for a state it was never put into).
+func TestAttackViewDeletedChoiceForgotten(t *testing.T) {
+	st := viewsStore(t)
+	f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "A", Status: "all"})
+	h := viewsHarness(t, st, f)
+	h.key("1")
+	h.key("`")
+	h.pickLabel("ビューを削除")
+	h.pickLabel("1 A")
+	h.pickLabel("削除する")
+	if err := f.SaveViews([]readmodel.SavedView{{Project: "1001", Name: "A", Mode: "board"}}); err != nil {
+		t.Fatal(err)
+	}
+	h.key("`")
+	h.key("esc")
+	if i, _ := h.m.activeView(); i != -1 {
+		t.Fatalf("a new view of the deleted one's name is current: %d", i)
+	}
+}
+
 // --- 6. keys ---
 
 func TestAttackViewKeysNoClash(t *testing.T) {
