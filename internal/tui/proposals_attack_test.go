@@ -120,8 +120,9 @@ func TestProposalsAttackRenameMemoKeepsRestWithinLimit(t *testing.T) {
 	if n := utf8.RuneCountInString(body); n > agentchat.MaxText {
 		t.Errorf("the memo's text is %d runes (> %d)", n, agentchat.MaxText)
 	}
-	if !strings.HasPrefix(cs[0].TextMD, strings.Repeat("う", agentchat.MaxName)+"\n") {
-		t.Errorf("the first line is not the (cut) new name: %.60q", cs[0].TextMD)
+	// the first line written is not cut to a name's length (only the memo, to MaxText)
+	if !strings.HasPrefix(cs[0].TextMD, strings.Repeat("う", 600)+"\n") {
+		t.Errorf("the first line is not the new one: %.60q", cs[0].TextMD)
 	}
 }
 

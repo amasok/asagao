@@ -296,9 +296,10 @@ type ApplyInput struct {
 	// being made), and takes at most agentchat.MaxPick (MCP, design-proposals.md 4 章).
 	Strict bool
 	// Names are the names the user wrote again (the TUI's e, design-tui.md 3 章), by the
-	// proposal's number: a subtask's name, a memo's first line. Cleaned as the block's
-	// (agentchat.Name); one that comes out empty is not taken. The proposal is still marked
-	// in applied by its own hash.
+	// proposal's number: a subtask's name (cleaned as the block's, agentchat.Name), a memo's
+	// first line (cleaned on one line, the memo then cut as the block's text: a first line
+	// longer than a name is not cut to one). One that comes out empty is not taken. The
+	// proposal is still marked in applied by its own hash.
 	Names map[int]string
 }
 
@@ -308,19 +309,20 @@ func renamed(st ProposalState, names map[int]string) ProposalState {
 	if !ok {
 		return st
 	}
-	name = agentchat.Name(name)
-	if name == "" {
-		return st
-	}
 	if st.Kind == agentchat.KindMemo {
-		_, rest, more := strings.Cut(st.Text, "\n")
-		if more {
-			name += "\n" + rest
+		first := strings.TrimSpace(desk.OneLine(agentchat.Clean(name)))
+		if first == "" {
+			return st
 		}
-		st.Text = agentchat.Text(name)
+		if _, rest, more := strings.Cut(st.Text, "\n"); more {
+			first += "\n" + rest
+		}
+		st.Text = agentchat.Text(first)
 		return st
 	}
-	st.Name = name
+	if name = agentchat.Name(name); name != "" {
+		st.Name = name
+	}
 	return st
 }
 

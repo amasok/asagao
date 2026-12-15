@@ -33,7 +33,7 @@ func TestProposalsApplyNamesAttackHostile(t *testing.T) {
 	c, _, err := e.st.DeskThreadComment(e.ctx, res.Made[1].GID)
 	e.must(err)
 	first, _, _ := strings.Cut(c.TextMD, "\n")
-	if utf8.RuneCountInString(first) > agentchat.MaxName || strings.ContainsAny(c.TextMD, "\x1b\x00‮") {
+	if utf8.RuneCountInString(first) > agentchat.MaxText || strings.ContainsAny(c.TextMD, "\x1b\x00‮") {
 		t.Errorf("memo %q", c.TextMD)
 	}
 	if !strings.Contains(c.TextMD, "二行目") {

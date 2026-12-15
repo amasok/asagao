@@ -192,13 +192,27 @@ func (m *Model) handleProposalsKey(key string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// renameProposal is e's prompt written: proposal n's name, cleaned as the block's.
+// renameProposal is e's prompt written: proposal n's name (cleaned as Apply cleans it: a
+// subtask's as the block's, a memo's first line on one line, not cut). One left as it was
+// is not kept (Apply makes the proposal as the answer wrote it).
 func (m *Model) renameProposal(n int, name string) {
-	if !m.showing(overlayProposals) || m.proposals.names == nil {
+	v := &m.proposals
+	if !m.showing(overlayProposals) || v.names == nil {
 		return
 	}
-	if name = agentchat.Name(name); name != "" {
-		m.proposals.names[n] = name
+	for _, st := range v.tp.Items {
+		if st.N != n {
+			continue
+		}
+		if st.Kind == agentchat.KindMemo {
+			name = strings.TrimSpace(desk.OneLine(agentchat.Clean(name)))
+		} else {
+			name = agentchat.Name(name)
+		}
+		delete(v.names, n)
+		if name != "" && name != m.proposalName(st) {
+			v.names[n] = name
+		}
 	}
 }
 
@@ -383,8 +397,18 @@ func (m *Model) proposalPlace(st app.ProposalState) string {
 	return tPropsTo.F(l, name)
 }
 
-// proposalText is st's text (a subtask's notes, a memo's text).
-func proposalText(st app.ProposalState) string { return termsafe.String(st.Text) }
+// proposalText is st's text as it will be made (a subtask's notes, a memo's text with its
+// first line written again with e).
+func (m *Model) proposalText(st app.ProposalState) string {
+	text := st.Text
+	if s, ok := m.proposals.names[st.N]; ok && st.Kind == agentchat.KindMemo {
+		if _, rest, more := strings.Cut(text, "\n"); more {
+			s += "\n" + rest
+		}
+		text = agentchat.Text(s)
+	}
+	return termsafe.String(text)
+}
 
 func (m *Model) renderProposals(w, h int) string {
 	inner, l, v := max(10, w-4), m.lang, &m.proposals
@@ -468,7 +492,7 @@ func (m *Model) proposalRows(st app.ProposalState, cursor bool, inner int) []str
 func (m *Model) proposalBody(st app.ProposalState, inner int) []string {
 	l := m.lang
 	out := []string{"", m.st.dim.Render(ansi.Truncate("── "+tPropsBody.F(l, st.N)+" "+strings.Repeat("─", inner), inner, ""))}
-	text := proposalText(st)
+	text := m.proposalText(st)
 	if strings.TrimSpace(text) == "" {
 		return append(out, m.st.dim.Render(tPropsNoText.In(l)))
 	}
@@ -488,7 +512,7 @@ func (m *Model) proposalBody(st app.ProposalState, inner int) []string {
 // renderProposalFull is v: st in full (its name, then its text as Markdown).
 func (m *Model) renderProposalFull(st app.ProposalState, w, h int) string {
 	v := &m.proposals
-	md := proposalText(st)
+	md := m.proposalText(st)
 	if st.Kind != agentchat.KindMemo {
 		md = "# " + m.proposalName(st) + "\n\n" + md
 	}

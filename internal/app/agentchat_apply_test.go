@@ -293,3 +293,21 @@ func TestProposalsApplyNames(t *testing.T) {
 		}
 	}
 }
+
+// A memo of one line longer than a name, its first line written again a little: the memo
+// is not cut to a name's length.
+func TestProposalsApplyNamesLongMemo(t *testing.T) {
+	e := newDeskEnv(t)
+	e.numeric()
+	long := strings.Repeat("あ", 1500)
+	id := e.chatTurn(app.AskScopeTask, "1001", proposalBlock(`{"kind":"memo","text":"`+long+`"}`))
+	res, err := e.proposals().Apply(e.ctx, app.ApplyInput{Chat: id, Pick: []int{1}, Names: map[int]string{1: "い" + long[3:]}})
+	if err != nil || len(res.Made) != 1 {
+		t.Fatalf("%v %+v", err, res)
+	}
+	c, _, err := e.st.DeskThreadComment(e.ctx, res.Made[0].GID)
+	e.must(err)
+	if !strings.HasPrefix(c.TextMD, "い"+long[3:]+"\n\n— ") {
+		t.Errorf("the memo was cut: %d characters", len([]rune(c.TextMD)))
+	}
+}

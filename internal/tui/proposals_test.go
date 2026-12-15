@@ -188,6 +188,42 @@ func TestProposalsRenameWithE(t *testing.T) {
 	}
 }
 
+// e on a memo: the text below shows the first line written; enter with it as it was keeps
+// no name (the memo is made as the answer wrote it).
+func TestProposalsRenameMemoShowsAndUnchangedKeepsNone(t *testing.T) {
+	h := proposalsHarness(t, proposalsAnswer)
+	h.key("p", "j", "e")
+	h.key("enter") // as it was
+	if len(h.m.proposals.names) != 0 {
+		t.Fatalf("a name left as it was is kept: %v", h.m.proposals.names)
+	}
+	h.key("e")
+	h.m.prompt.input.SetValue("B 社は来週から動ける。")
+	h.key("enter")
+	s := h.screen()
+	if !strings.Contains(s, "B 社は来週から動ける。") || !strings.Contains(s, "決めるのは会議で。") || strings.Contains(s, "A 社は年明け") {
+		t.Errorf("the memo's text below does not show the first line written:\n%s", s)
+	}
+}
+
+// [ and ] change the turn p opens (design-tui.md 5 章).
+func TestProposalsFollowTheOpenTurn(t *testing.T) {
+	f := newFakeAsker()
+	h, _ := agentHarness(t, askerOf(f))
+	h.askAndAnswer(f, "ソファを買う", agentask.Answer{Text: proposalsAnswer})
+	f.ans = agentask.Answer{Text: "- 一つだけ\n"}
+	h.key("a")
+	h.askNext("and then")
+	h.key("p")
+	if s := h.screen(); !strings.Contains(s, "2 回目の答えの箇条書きから (1 件)") {
+		t.Fatalf("p on turn 2:\n%s", s)
+	}
+	h.key("esc", "[", "p")
+	if s := h.screen(); !strings.Contains(s, "1 回目の答えから (3 件)") {
+		t.Fatalf("p on turn 1:\n%s", s)
+	}
+}
+
 func TestProposalsNoneInTheAnswer(t *testing.T) {
 	h := proposalsHarness(t, "とくにありません。")
 	if f := h.footer(); strings.Contains(f, "p 案を選ぶ") {
