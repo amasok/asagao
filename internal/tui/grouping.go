@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -24,8 +25,11 @@ import (
 
 // grouping is what the tasks of a project are grouped by, and taskGroup a group of them
 // (a header in the list, a column on the board): app's, shared with the CLI and MCP (#96).
+// groupings is the one or two axes of a project's list, outer first (#241); the board
+// uses the first only.
 type (
 	grouping  = app.Grouping
+	groupings = app.Groupings
 	taskGroup = app.TaskGroup
 )
 
@@ -35,30 +39,32 @@ const (
 	groupAssignee = app.GroupByAssignee
 )
 
-// resolveGrouping reads what project is grouped by. A field that is no longer attached
-// to the project, no longer a single-choice field or read-only falls back to sections; a
-// local project (the desk) is always grouped by its sections (its tasks have no assignee
-// or custom fields).
-func resolveGrouping(ctx context.Context, st *app.UseCases, project string) grouping {
+// resolveGrouping reads what project is grouped by: one axis or two (app.StoredGroupings).
+// A field that is no longer attached to the project, no longer a single-choice field or
+// read-only is dropped (one axis falls back to sections); a local project (the desk) is
+// always grouped by its sections (its tasks have no assignee or custom fields), a GitHub
+// Project by one axis only (design 6 章).
+func resolveGrouping(ctx context.Context, st *app.UseCases, project string) groupings {
 	if project == "" || !app.Can(project, capability.OpGroupBy) {
-		return grouping{}
+		return nil
 	}
 	raw, err := st.ViewState().GroupBy(ctx, project)
 	if app.OnGitHub(project) { // by its Status unless another is chosen (ghprojects.go)
-		g, _ := st.Query().GitHubGrouping(ctx, project, raw)
-		return g
+		first, _, _ := strings.Cut(raw, ",") // one axis only
+		g, _ := st.Query().GitHubGrouping(ctx, project, first)
+		return groupings{g}
 	}
 	if err != nil || raw == "" {
-		return grouping{}
+		return nil
 	}
 	if g := app.StoredGrouping(raw, nil); g.Kind == groupAssignee { // needs no field
-		return g
+		return groupings{g}
 	}
 	fields, err := st.Query().ProjectGroupFields(ctx, project)
 	if err != nil {
-		return grouping{}
+		return nil
 	}
-	return app.StoredGrouping(raw, fields)
+	return app.StoredGroupings(raw, fields)
 }
 
 // projectGroups returns the groups of a project's tasks under g, in order, and the group
@@ -74,7 +80,7 @@ func (m *Model) sectionsNotGroups() bool {
 		return false
 	}
 	sc := m.currentScope()
-	return sc.kind == scopeProject && m.search.query == "" && m.list.saved == nil && m.list.grouping.Kind != groupSection
+	return sc.kind == scopeProject && m.search.query == "" && m.list.saved == nil && m.list.grouping.First().Kind != groupSection
 }
 
 // --- colors ---
@@ -102,12 +108,12 @@ func dotText(c string) string {
 }
 
 // headerText is the text of a group header in the list: ▾ / ▸ (collapsed, with its count),
-// the color dot, the name.
+// the color dot, the name; a header of the second of two axes indented (design 3.1).
 func headerText(r row) string {
 	if r.collapsed {
-		return fmt.Sprintf("%s %s%s (%d)", markFolded, dotText(r.color), r.header, r.count)
+		return fmt.Sprintf("%s%s %s%s (%d)", r.indent(), markFolded, dotText(r.color), r.header, r.count)
 	}
-	return markExpanded + " " + dotText(r.color) + r.header
+	return r.indent() + markExpanded + " " + dotText(r.color) + r.header
 }
 
 // withDot renders text in style, its first dot ("● ", from dotText) in the Asana color c.
@@ -128,7 +134,7 @@ type groupFieldsMsg struct {
 	project string
 	fields  []readmodel.GroupField
 	refused bool // Asana answered 402 to the project's field settings (Issue #231)
-	current grouping
+	current groupings
 	err     error
 }
 
@@ -171,7 +177,7 @@ func (m *Model) showGroupByPicker(msg groupFieldsMsg) {
 		return
 	}
 	p := &picker{kind: pickGroupBy, title: tGroupByTitle.In(m.lang), project: msg.project}
-	current := msg.current.Stored()
+	current := msg.current.First().Stored() // (the second is chosen in the second step)
 	add := func(item pickerItem) {
 		if item.value == current {
 			item.hint = strings.TrimSpace(tCurrent.In(m.lang) + "  " + item.hint)
@@ -194,25 +200,105 @@ func (m *Model) showGroupByPicker(msg groupFieldsMsg) {
 		m.picker = p
 		return
 	}
-	section := tGroupSection.In(m.lang)
-	add(pickerItem{label: section, value: "", name: section})
 	if !app.Can(msg.project, capability.OpGroupBy) { // a local project: its sections only
+		section := tGroupSection.In(m.lang)
+		add(pickerItem{label: section, value: "", name: section})
 		m.picker = p
 		return
 	}
-	for _, f := range msg.fields {
-		item := field(f.Name, grouping{Kind: groupField, Field: f})
-		if !f.Editable {
-			item.hint, item.checked = tGroupReadOnlyHint.In(m.lang), true // checked: not choosable
-		}
-		add(item)
+	// An Asana project: the first of two steps (design 2 章).
+	p.title = tGroupByTitle1.In(m.lang)
+	p.groupBy = &groupByChoice{fields: msg.fields, current: msg.current}
+	for _, it := range m.groupAxisItems(msg.fields, grouping{}, false) {
+		add(it)
 	}
-	assignee := tGroupAssignee.In(m.lang)
-	add(pickerItem{label: assignee, value: grouping{Kind: groupAssignee}.Stored(), name: assignee})
 	if msg.refused { // why no field is offered: not that the project has none
 		m.status = tGroupFieldsPlan.In(m.lang)
 	}
 	m.picker = p
+}
+
+// groupByChoice is what the grouping chooser of an Asana project carries from its first
+// step (pickGroupBy) to its second (pickGroupBy2).
+type groupByChoice struct {
+	fields  []readmodel.GroupField
+	current groupings
+	first   grouping // pickGroupBy2: the first axis chosen
+}
+
+// groupAxisItems are the axes the chooser offers: sections, the project's single-choice
+// fields (a read-only one shown but not choosable) and the assignee, in this order; with
+// skip, all but first. Their value is the axis's Grouping.Stored.
+func (m *Model) groupAxisItems(fields []readmodel.GroupField, first grouping, skip bool) []pickerItem {
+	var items []pickerItem
+	add := func(g grouping, item pickerItem) {
+		if skip && g.Kind == first.Kind && g.Field.GID == first.Field.GID {
+			return
+		}
+		items = append(items, item)
+	}
+	section := tGroupSection.In(m.lang)
+	add(grouping{}, pickerItem{label: section, value: "", name: section})
+	for _, f := range fields {
+		g := grouping{Kind: groupField, Field: f}
+		item := pickerItem{label: tGroupField.F(m.lang, f.Name), value: g.Stored(), name: f.Name}
+		if !f.Editable {
+			item.hint, item.checked = tGroupReadOnlyHint.In(m.lang), true // checked: not choosable
+		}
+		add(g, item)
+	}
+	assignee := tGroupAssignee.In(m.lang)
+	g := grouping{Kind: groupAssignee}
+	add(g, pickerItem{label: assignee, value: g.Stored(), name: assignee})
+	return items
+}
+
+// groupByFirstChosen is enter in the chooser's first step: for an Asana project, the second
+// step (what to group the first axis's groups by, or 分けない); else the grouping is set.
+// Nothing is stored before the second step's enter; its esc leaves the grouping as it was.
+func (m *Model) groupByFirstChosen(p *picker, item pickerItem) tea.Cmd {
+	if p.groupBy == nil || item.checked { // a local or GitHub project; a read-only field
+		return m.setGroupBy(p.project, item)
+	}
+	c := *p.groupBy
+	c.first = app.StoredGrouping(item.value, c.fields)
+	firstLabel := c.first.Label(m.lang)
+	q := &picker{kind: pickGroupBy2, title: tGroupByTitle2.F(m.lang, firstLabel), project: p.project, groupBy: &c}
+	// the second axis now: marked 現在 when the first stays as it is
+	current := "-" // (no item has it)
+	if c.current.First().Stored() == item.value {
+		current = ""
+		if c.current.Nested() {
+			current = c.current[1].Stored()
+			if current == "" {
+				current = "section"
+			}
+		}
+	}
+	none := tGroupNoSecond.In(m.lang)
+	items := []pickerItem{{label: none, value: item.value, name: firstLabel}}
+	if current == "" {
+		items[0].hint = tCurrent.In(m.lang)
+	}
+	for _, it := range m.groupAxisItems(c.fields, c.first, true) {
+		axis := it.value
+		if axis == "" {
+			axis = "section"
+		}
+		if axis == current {
+			it.hint = strings.TrimSpace(tCurrent.In(m.lang) + "  " + it.hint)
+			q.cursor = len(items)
+		}
+		if !it.checked {
+			second := app.StoredGrouping(it.value, c.fields)
+			gs := groupings{c.first, second}
+			it.value, it.name = gs.Stored(), gs.Label(m.lang)
+		}
+		items = append(items, it)
+	}
+	q.items = items
+	m.picker = q
+	return nil
 }
 
 // setGroupBy stores the grouping chosen for project and shows the list again.
@@ -262,10 +348,23 @@ func (m *Model) updateGrouping(msg tea.Msg) (tea.Cmd, bool) {
 // what the tasks are grouped by, as H / L do on the board: the field's value (the same
 // groups as the board's columns) or the assignee. With marks it acts on the marked tasks.
 
+// nestedList reports whether m works on two axes: a project's list (or timeline) grouped
+// by two, not searched; the board uses the first axis only (design 4).
+func (m *Model) nestedList() bool {
+	if len(m.scopes) == 0 { // not started (ActionIDs)
+		return false
+	}
+	sc := m.currentScope()
+	return sc.kind == scopeProject && m.search.query == "" && m.list.saved == nil && m.list.grouping.Nested() && !m.boardActive()
+}
+
 // moveLabel is the label of m: what it changes in the open list or board.
 func (m *Model) moveLabel() string {
+	if m.nestedList() {
+		return tActMoveGrouped.In(m.lang)
+	}
 	if m.sectionsNotGroups() {
-		switch g := m.list.grouping; g.Kind {
+		switch g := m.list.grouping.First(); g.Kind {
 		case groupField, app.GroupByGitHubField:
 			return tActMoveField.F(m.lang, g.Field.Name)
 		case groupAssignee:
@@ -277,10 +376,13 @@ func (m *Model) moveLabel() string {
 
 // moveHint is the short name of m in the footer while tasks are marked.
 func (m *Model) moveHint() string {
+	if m.nestedList() {
+		return tHintMoveGrouped.In(m.lang)
+	}
 	if m.sectionsNotGroups() {
-		switch m.list.grouping.Kind {
+		switch m.list.grouping.First().Kind {
 		case groupField, app.GroupByGitHubField:
-			return truncateRunes(m.list.grouping.Field.Name, 6)
+			return truncateRunes(m.list.grouping.First().Field.Name, 6)
 		case groupAssignee:
 			return tHintMoveAssignee.In(m.lang)
 		}
@@ -290,19 +392,56 @@ func (m *Model) moveHint() string {
 
 // moveOrRegroup is m: moves to a section, or changes what the tasks are grouped by.
 func (m *Model) moveOrRegroup() tea.Cmd {
+	if m.nestedList() {
+		return m.pickGroupAxis()
+	}
+	var axis grouping // sections
 	if m.sectionsNotGroups() {
-		switch g := m.list.grouping; g.Kind {
-		case groupAssignee:
-			return orMarked((*Model).bulkAssignee, (*Model).openAssigneePicker)(m)
-		case groupField, app.GroupByGitHubField:
-			return m.openGroupValuePicker(g)
-		}
+		axis = m.list.grouping.First()
+	}
+	return m.moveAlong(axis)
+}
+
+// moveAlong is m for one axis: the chooser of its value (a section, an option of the
+// field, an assignee) for the marked tasks or the selected one.
+func (m *Model) moveAlong(axis grouping) tea.Cmd {
+	switch axis.Kind {
+	case groupAssignee:
+		return orMarked((*Model).bulkAssignee, (*Model).openAssigneePicker)(m)
+	case groupField, app.GroupByGitHubField:
+		return m.openGroupValuePicker(axis)
 	}
 	if m.onGitHubScope() || (m.actionTask() != nil && m.actionTask().GitHub != nil) { // not grouped
 		m.status = tGitHubReadOnly.In(m.lang)
 		return nil
 	}
 	return orMarked((*Model).bulkMove, func(m *Model) tea.Cmd { m.openSectionPicker(); return nil })(m)
+}
+
+// pickGroupAxis is m in a list of two axes (design 3.3): first which axis to change (the
+// cursor on the first, as the board's H / L), then that axis's chooser (moveAlong).
+// Without marks nor a task under the cursor (a header) it says so instead.
+func (m *Model) pickGroupAxis() tea.Cmd {
+	if len(m.markedTasks()) == 0 && m.actionTask() == nil {
+		m.status = tMoveNoTask.In(m.lang)
+		return nil
+	}
+	gs := slices.Clone(m.list.grouping)
+	p := &picker{kind: pickGroupAxis, title: tMoveAxisTitle.In(m.lang), axes: gs}
+	for i, g := range gs {
+		p.items = append(p.items, pickerItem{label: tMoveAxisLevel.F(m.lang, i+1, g.Label(m.lang)), value: strconv.Itoa(i)})
+	}
+	m.picker = p
+	return nil
+}
+
+// groupAxisChosen opens the chooser of the axis chosen in p (pickGroupAxis).
+func (m *Model) groupAxisChosen(p *picker, item pickerItem) tea.Cmd {
+	i, err := strconv.Atoi(item.value)
+	if err != nil || i < 0 || i >= len(p.axes) {
+		return nil
+	}
+	return m.moveAlong(p.axes[i])
 }
 
 // openGroupValuePicker lets the user choose the group (an option of the field g, or 未設定)
@@ -319,7 +458,7 @@ func (m *Model) openGroupValuePicker(g grouping) tea.Cmd {
 		task, tasks = *t, nil
 	}
 	groups, bucket := projectGroups(m.lang, m.currentScope(), g, nil)
-	p := &picker{kind: pickGroupValue, title: tFieldTitle.F(m.lang, g.Field.Name, truncateRunes(task.Name, 30)), task: task}
+	p := &picker{kind: pickGroupValue, title: tFieldTitle.F(m.lang, g.Field.Name, truncateRunes(task.Name, 30)), task: task, axis: g}
 	if tasks != nil {
 		p.setBulk(tasks, tBulkFieldTitle, m.lang, g.Field.Name)
 	}
@@ -347,10 +486,10 @@ func (m *Model) openGroupValuePicker(g grouping) tea.Cmd {
 // H / L moves its card, the marked ones after the confirmation.
 func (m *Model) groupValueChosen(p *picker, item pickerItem) tea.Cmd {
 	i := slices.IndexFunc(p.groups, func(g taskGroup) bool { return g.Key == item.value })
-	gr := m.list.grouping
+	gr := p.axis // the axis chosen (design 3.3), not necessarily the list's first
 	if i >= 0 && gr.Kind == app.GroupByGitHubField {
 		if p.bulk == nil {
-			return m.moveCard(p.task, p.groups[i])
+			return m.moveCard(p.task, gr, p.groups[i])
 		}
 		f := readmodel.GitHubFieldValue{ID: gr.Field.GID, Name: gr.Field.Name}
 		return m.changeGitHubField(p.bulk, f, p.groups[i].Value, p.groups[i].Name, true, 0)
@@ -359,7 +498,7 @@ func (m *Model) groupValueChosen(p *picker, item pickerItem) tea.Cmd {
 		return nil
 	}
 	if p.bulk == nil {
-		return m.moveCard(p.task, p.groups[i])
+		return m.moveCard(p.task, gr, p.groups[i])
 	}
 	var value any
 	if v := p.groups[i].Value; v != "" {

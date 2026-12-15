@@ -97,10 +97,11 @@ func menuFitsAndReaches(t *testing.T, h *harness, sz [2]int) {
 }
 
 // The menu is on one page where it fits, below the task list as before. (The height
-// leaves room for the menu as it grows: 41 rows are needed with #37's entries.)
+// leaves room for the menu as it grows: 41 rows are needed with #37's entries, one more
+// with #243's \.)
 func TestTUIMenuOnePageWhenItFits(t *testing.T) {
 	h := openProjectList(t, fixtureStore(t))
-	h.send(tea.WindowSizeMsg{Width: 140, Height: 44})
+	h.send(tea.WindowSizeMsg{Width: 140, Height: 46})
 	h.key("space")
 	s := h.screen()
 	if menuPageRe.MatchString(s) || !strings.Contains(s, "メニュー（キーを押す・esc で閉じる）") {
@@ -186,6 +187,10 @@ func keyMsg(k string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl}
 	case "ctrl+u":
 		return tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}
+	case "ctrl+f":
+		return tea.KeyPressMsg{Code: 'f', Mod: tea.ModCtrl}
+	case "ctrl+b":
+		return tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl}
 	}
 	return tea.KeyPressMsg{Code: []rune(k)[0], Text: k}
 }

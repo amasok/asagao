@@ -25,6 +25,7 @@ func wiring() cli.Wiring {
 		CheckGitHub: wire.CheckGitHubToken,
 		GHToken:     wire.GHToken,
 		Searches:    config.SearchFile{},
+		Views:       config.ViewFile{},
 		Actor:       wire.CLIActor,
 		Audit:       wire.Audit(),
 		LoginHelp:   wire.LoginHelp,

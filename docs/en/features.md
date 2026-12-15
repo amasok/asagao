@@ -8,6 +8,7 @@ Features you can use from any of the TUI, the CLI and MCP. Custom types, time tr
 | [Time tracking](#time-tracking) | Paid (from Advanced) | `space h` | `time` | `*_time_entry` |
 | [Templates](#templates) | Depends on the plan | `space G` / `space B` / `space S` | `template` / `project duplicate` | `*_template*` / `duplicate_project` |
 | [Saved searches](#saved-searches) | Any | `space /` | `searches` | `list_saved_searches` / `run_saved_search` |
+| [Named views of a project](#named-views-of-a-project) | Any | The tabs' row (`1`-`9`, `` ` ``) | `views` / `task list --view` | `list_views` / `save_view` / `delete_view` / `list_tasks`' `view` |
 
 ## Custom types
 
@@ -67,4 +68,42 @@ asagao searches rm this-week
 
 - A relative due date (`+7d` and so on) is saved as it is and counted from the day it runs. Project names and assignees are looked up when it runs.
 - A search without `--query` looks, like `task list`, for your own open tasks (everyone's with `--project`); a search with it looks, like `search`, for everyone's tasks, completed ones included. `--assignee`, `--open`, `--completed` and `--all` change this.
-- You may edit searches.toml by hand (a list of `[[search]]` tables, with the keys `name`, `query`, `assignee`, `project`, `section`, `tag`, `field`, `due_before`, `due_after`, `completion`, `overdue`, `modified_within_days`, `limit`). Unreadable content or an unknown key is an error, and the file is not rewritten. Saving rewrites the file, so comments are not kept.
+- You may edit searches.toml by hand (a list of `[[search]]` tables, with the keys `name`, `query`, `assignee`, `assignees`, `project`, `section`, `tag`, `tags`, `tag_match`, `field`, `fields`, `due_before`, `due_after`, `completion`, `overdue`, `modified_within_days`, `limit`). Unreadable content or an unknown key is an error, and the file is not rewritten. Saving rewrites the file, so comments are not kept.
+- Saved with repeated `--tag`, `--field` or `--assignee` (read as the [CLI](cli.md)'s filters), one value goes in the single key as before (`tag = "urgent"`), two or more in the list key (`tags = ["urgent", "waiting"]`). `tag_match = "all"` is written only with two or more tags and `--tag-match all`. When both the single and the list key are there, the single one comes first.
+- With a search that uses a list key (`tags`, `fields`, `assignees`, `tag_match`), an earlier asagao fails to list the saved searches (it never silently shows more). A search of single values is the same file as before, so an earlier asagao reads it too.
+
+## Named views of a project
+
+For each Asana project, save a set of the mode, status, tags, custom fields, assignees and grouping under a name. The TUI shows them as tabs under the project's heading; the CLI and MCP save, list and delete them, and list the tasks a view shows. They are saved in `~/.config/asagao/views.toml`.
+
+```sh
+asagao views save by-assignee --project Home --group-by assignee,Priority
+asagao views save overdue-board --project Home --mode board --status overdue
+asagao views save urgent --project Home --mode calendar --tag urgent --field Priority=High --assignee me
+asagao views list --project Home                     # the list (--json too)
+asagao task list --project Home --view by-assignee   # the tasks a view shows
+asagao views rm urgent --project Home
+```
+
+```toml
+[[view]]
+project = "1209876543210"
+name = "by-assignee"
+group_by = "assignee,field:1203"
+
+[[view]]
+project = "1209876543210"
+name = "urgent"
+mode = "calendar"
+tags = ["1201", "1202"]
+tag_match = "all"
+fields = ["1203=High"]
+assignees = ["me"]
+```
+
+- The keys are `project` (the Asana project's gid), `name`, `mode` (`list`, `board`, `timeline`, `calendar`), `status` (`open`, `due_week`, `overdue`, `completed`, `all`), `tags`, `tag_match` (`any`, `all`), `fields` (`"<field gid>=<value>"` or `"<field gid>"`), `assignees` (`"me"` or people's gids) and `group_by` (up to two of `assignee` and `field:<gid>` joined by `,`; empty for sections). The defaults (`list`, `open`, `any`, empty) are not written.
+- Saving checks the names of tags, fields and people against the cache and writes their gids (so a rename does not break a view). A file written by hand may use names.
+- A name is at most 40 characters, and a project has at most 20 views (500 in the file, 16KB a view, 1MiB the file). A project cannot have two views of the same name; `--force` (MCP: `overwrite: true`) overwrites.
+- It is a separate file from the saved searches (`searches.toml`), with another role: a saved search filters across projects, a view is how one project is shown.
+- Unreadable content or an unknown key is an error, and the file is not rewritten. Saving rewrites the file, so comments written by hand are lost.
+- `task list --view` (MCP: `list_tasks`' `view`) gives a flat list when the view's `group_by` is empty (the TUI's section headings are not shown). The `mode` is used by the TUI only.

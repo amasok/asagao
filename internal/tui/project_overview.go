@@ -73,10 +73,9 @@ func (m *Model) handleOverviewKey(key string) (tea.Model, tea.Cmd) {
 		m.overviewView.offset = max(0, m.overviewView.offset-1)
 	case "g", "home":
 		m.overviewView.offset = 0
-	case "ctrl+d", "pgdown":
-		m.overviewView.offset += 10
-	case "ctrl+u", "pgup":
-		m.overviewView.offset = max(0, m.overviewView.offset-10)
+	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "pgdown", "pgup":
+		d, _ := pageDelta(key, 10, m.overlayHeight())
+		m.overviewView.offset = max(0, m.overviewView.offset+d)
 	case "e":
 		return m, m.editProject()
 	case "b":
@@ -157,7 +156,7 @@ func (m *Model) renderOverview(w, h int) string {
 	case o.BriefState == readmodel.BriefNone:
 		lines = append(lines, "", m.st.headerScope.Render(tOverviewBrief.In(l)), m.st.dim.Render(tOverviewNoBrief.In(l)))
 	}
-	m.overviewView.offset = clamp(m.overviewView.offset, 0, max(0, len(lines)-(h-3)))
+	m.overviewView.offset = clamp(m.overviewView.offset, 0, max(0, len(lines)-overlayRows(h)))
 	return m.pane(tOverviewTitle.F(l, o.Name), lines[m.overviewView.offset:], w, h, true)
 }
 

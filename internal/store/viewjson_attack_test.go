@@ -25,7 +25,7 @@ func TestViewJSONUnchanged(t *testing.T) {
 		"AttachmentView": {AttachmentView{}, `{"gid":"","name":"","host":"","size":0,"created_at":"","is_image":false}`},
 		"DependencyView": {DependencyView{}, `{"gid":"","name":"","completed":false}`},
 		"StatusUpdate":   {StatusUpdateView{}, `{"gid":"","status_type":"","title":"","text":"","author":"","created_at":"","pending":false}`},
-		"TaskFilter":     {TaskFilter{}, `{"WorkspaceGID":"","AssigneeGID":"","ProjectGID":"","SectionGID":"","ParentGID":"","Completed":null,"DueBefore":"","DueAfter":"","ModifiedAfter":"","SortByModified":false,"Tag":"","Field":"","FieldValue":"","Query":"","Limit":0}`},
+		"TaskFilter":     {TaskFilter{}, `{"WorkspaceGID":"","AssigneeGIDs":null,"ProjectGID":"","SectionGID":"","ParentGID":"","Completed":null,"DueBefore":"","DueAfter":"","ModifiedAfter":"","SortByModified":false,"Tags":null,"TagsAll":false,"Fields":null,"Query":"","Limit":0}`},
 	} {
 		b, err := json.Marshal(tc.v)
 		if err != nil || string(b) != tc.want {

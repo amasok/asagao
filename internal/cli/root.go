@@ -137,7 +137,7 @@ func newRoot(a *app) *cobra.Command {
 	// Every help ends with where the documents are (docs-english, design.md 4.2).
 	root.SetHelpTemplate(root.HelpTemplate() + "\nDocs: " + docsURL + "\n")
 	root.AddCommand(a.contextCmd(), a.agentGuideCmd())
-	root.AddCommand(a.authCmd(), a.syncCmd(), a.taskCmd(), a.searchCmd(), a.projectCmd(), a.commentCmd(), a.timeCmd(), a.outboxCmd(), a.mcpCmd(), a.tagCmd(), a.sectionCmd(), a.imageViewCmd(), a.keysCmd(), a.resetCmd(), a.inboxCmd(), a.searchesCmd(), a.apiCmd(), a.goalCmd(), a.portfolioCmd(), a.templateCmd())
+	root.AddCommand(a.authCmd(), a.syncCmd(), a.taskCmd(), a.searchCmd(), a.projectCmd(), a.commentCmd(), a.timeCmd(), a.outboxCmd(), a.mcpCmd(), a.tagCmd(), a.sectionCmd(), a.imageViewCmd(), a.keysCmd(), a.resetCmd(), a.inboxCmd(), a.searchesCmd(), a.viewsCmd(), a.apiCmd(), a.goalCmd(), a.portfolioCmd(), a.templateCmd())
 	root.AddCommand(a.gitCmd(), a.hookCmd(), a.localCmd(), a.prCmd(), a.approvalCmd(), a.webCmd())
 	// The words typed first (Issue #232): tasks is task list, show is task show.
 	root.AddCommand(alias("tasks", "task list", a.taskListCmd()), alias("show", "task show", a.taskShowCmd()))
@@ -176,6 +176,8 @@ type Wiring struct {
 	GHToken func(ctx context.Context) (string, error)
 	// Searches is searches.toml, the saved searches (config.SearchFile).
 	Searches usecase.SearchFile
+	// Views is views.toml, the projects' named views (config.ViewFile; Issue #242).
+	Views usecase.ViewFile
 	// Actor is who the commands write local-only (desk:) data as (wire.CLIActor: "cli", or
 	// "cli:agent" when an agent runs them); nil reads the environment the same way.
 	Actor func() string

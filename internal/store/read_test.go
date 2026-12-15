@@ -76,15 +76,16 @@ func TestListTasksFilters(t *testing.T) {
 		filter TaskFilter
 		want   []string
 	}{
-		{"my open tasks ordered by due date", TaskFilter{AssigneeGID: "me", Completed: &f}, []string{"t2", "t1"}},
+		{"my open tasks ordered by due date", TaskFilter{AssigneeGIDs: []string{"me"}, Completed: &f}, []string{"t2", "t1"}},
+		{"either assignee (#240)", TaskFilter{AssigneeGIDs: []string{"u2", "me"}, Completed: &f}, []string{"t2", "t1", "t3"}},
 		{"project, all assignees", TaskFilter{ProjectGID: "p1", Completed: &f}, []string{"t2", "t1", "t3"}},
 		{"section", TaskFilter{SectionGID: "s2"}, []string{"t2", "t3"}},
 		{"completed only", TaskFilter{Completed: &tr}, []string{"t4"}},
 		{"due before (overdue)", TaskFilter{DueBefore: "2026-11-12", Completed: &f}, []string{"t2"}},
 		{"due after", TaskFilter{DueAfter: "2026-11-15"}, []string{"t1"}},
-		{"tag by name", TaskFilter{Tag: "買い物"}, []string{"t1"}},
+		{"tag by name", TaskFilter{Tags: []string{"買い物"}}, []string{"t1"}},
 		{"subtasks of parent", TaskFilter{ParentGID: "t1"}, []string{"t1a"}},
-		{"limit", TaskFilter{AssigneeGID: "me", Limit: 1}, []string{"t2"}},
+		{"limit", TaskFilter{AssigneeGIDs: []string{"me"}, Limit: 1}, []string{"t2"}},
 		{"gids (found in Asana)", TaskFilter{GIDs: []string{"t1", "t4", "nope"}}, []string{"t1", "t4"}},
 		{"gids with other filters", TaskFilter{GIDs: []string{"t1", "t4"}, Completed: &f}, []string{"t1"}},
 		{"no gids keeps none", TaskFilter{GIDs: []string{}}, nil},

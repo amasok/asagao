@@ -176,7 +176,7 @@ func (q Query) ListTasksNoted(ctx context.Context, in TaskList) (TaskListResult,
 	if where.Has(gid.PlaceDesk) && q.Desk != nil {
 		df := f
 		if in.AssigneeDefaulted {
-			df.AssigneeGID = ""
+			df.AssigneeGIDs = nil
 		}
 		if local, err = q.Desk.DeskTasks(ctx, df); err != nil {
 			return res, err

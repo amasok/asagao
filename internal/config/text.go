@@ -34,4 +34,12 @@ var (
 # The names of the conditions are the flags of asagao search / asagao task list (due_before = "+7d" and so on).
 
 `)
+
+	tViewsHeader = i18n.New(`# asagao のプロジェクトのビュー (TUI のタブ・asagao views save / rm が書き換えます。コメントは残りません)
+# タグ・項目・担当者は gid で書きます (手で書くときは名前も使えます)。
+
+`, `# asagao's project views (the TUI's tabs and asagao views save / rm rewrite this file; comments are not kept)
+# Tags, custom fields and assignees are written as gids (by hand, names work too).
+
+`)
 )

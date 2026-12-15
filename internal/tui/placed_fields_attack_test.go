@@ -153,7 +153,7 @@ func TestPlacedFieldsAttackFilterNoStaleMatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	count := func(f, v string) int {
-		list, err := st.DeskTasks(ctx, readmodel.TaskFilter{ProjectGID: "p1", Field: f, FieldValue: v})
+		list, err := st.DeskTasks(ctx, readmodel.TaskFilter{ProjectGID: "p1", Fields: fieldFilter{field: f, value: v}.matches()})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -195,11 +195,11 @@ func TestPlacedFieldsAttackFilterScope(t *testing.T) {
 	if _, err := st.DeskSetField(ctx, plan, "pf1", "hi", "mcp:claude-code", testNow); err != nil {
 		t.Fatal(err)
 	}
-	list, err := st.DeskTasks(ctx, readmodel.TaskFilter{ProjectGID: "p2", Field: "優先度", FieldValue: "高"})
+	list, err := st.DeskTasks(ctx, readmodel.TaskFilter{ProjectGID: "p2", Fields: fieldFilter{field: "優先度", value: "高"}.matches()})
 	if err != nil || len(list) != 0 {
 		t.Errorf("other project: %+v %v", list, err)
 	}
-	list, err = st.DeskTasks(ctx, readmodel.TaskFilter{ProjectGID: "p1", Field: "優先度", FieldValue: "高", Tag: "x"})
+	list, err = st.DeskTasks(ctx, readmodel.TaskFilter{ProjectGID: "p1", Fields: fieldFilter{field: "優先度", value: "高"}.matches(), Tags: []string{"x"}})
 	if err != nil || len(list) != 0 {
 		t.Errorf("with a tag: %+v %v", list, err)
 	}

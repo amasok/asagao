@@ -8,6 +8,10 @@ import (
 	"unsafe"
 )
 
+// openNoBlock is 0: opening a file on Windows does not wait for a writer, as a FIFO's
+// does on unix.
+const openNoBlock = 0
+
 var (
 	kernel32         = syscall.NewLazyDLL("kernel32.dll")
 	procLockFileEx   = kernel32.NewProc("LockFileEx")

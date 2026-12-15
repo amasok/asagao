@@ -374,10 +374,11 @@ func (m *Model) handleAskKey(key string) (tea.Model, tea.Cmd) {
 		m.askView.offset = max(0, m.askView.offset-1)
 	case "g", "home":
 		m.askView.offset = 0
-	case "ctrl+d", "pgdown", "space":
+	case "space":
 		m.askView.offset += 10
-	case "ctrl+u", "pgup":
-		m.askView.offset = max(0, m.askView.offset-10)
+	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "pgdown", "pgup":
+		d, _ := pageDelta(key, 10, m.overlayHeight())
+		m.askView.offset = max(0, m.askView.offset+d)
 	case "d":
 		if m.askView.err == nil {
 			return m, m.placeAnswer(false)
@@ -498,7 +499,7 @@ func (m *Model) renderAsk(w, h int) string {
 		}
 		lines = append(lines, m.st.dim.Render(tAskCheck.In(l)))
 	}
-	m.askView.offset = clamp(m.askView.offset, 0, max(0, len(lines)-(h-3)))
+	m.askView.offset = clamp(m.askView.offset, 0, max(0, len(lines)-overlayRows(h)))
 	return m.pane(title, lines[m.askView.offset:], w, h, true)
 }
 

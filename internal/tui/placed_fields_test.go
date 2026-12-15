@@ -202,7 +202,7 @@ func TestPlacedFieldsFilter(t *testing.T) {
 	if _, err := st.DeskSetField(ctx, plan, "pf1", "hi", "mcp:claude-code", testNow); err != nil {
 		t.Fatal(err)
 	}
-	list, err := st.DeskTasks(ctx, readmodel.TaskFilter{ProjectGID: "p1", Field: "優先度", FieldValue: "高"})
+	list, err := st.DeskTasks(ctx, readmodel.TaskFilter{ProjectGID: "p1", Fields: fieldFilter{field: "優先度", value: "高"}.matches()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,10 +224,10 @@ func TestPlacedFieldsFilter(t *testing.T) {
 	if err := st.ReplaceProjectCustomFields(ctx, "p1", renamed); err != nil {
 		t.Fatal(err)
 	}
-	if list, _ := st.DeskTasks(ctx, readmodel.TaskFilter{ProjectGID: "p1", Field: "優先度", FieldValue: "最高"}); len(list) != 1 {
+	if list, _ := st.DeskTasks(ctx, readmodel.TaskFilter{ProjectGID: "p1", Fields: fieldFilter{field: "優先度", value: "最高"}.matches()}); len(list) != 1 {
 		t.Errorf("by the new name: %+v", list)
 	}
-	if list, _ := st.DeskTasks(ctx, readmodel.TaskFilter{ProjectGID: "p1", Field: "優先度", FieldValue: "高"}); len(list) != 0 {
+	if list, _ := st.DeskTasks(ctx, readmodel.TaskFilter{ProjectGID: "p1", Fields: fieldFilter{field: "優先度", value: "高"}.matches()}); len(list) != 0 {
 		t.Errorf("by the old name: %+v", list)
 	}
 	if v := deskDisplay(t, st, plan, "pf1"); v != "最高" {
@@ -239,7 +239,7 @@ func TestPlacedFieldsFilter(t *testing.T) {
 	if err := st.DeskMoveTask(ctx, plan, p, "", store.Position{}, "mcp:claude-code", testNow); err != nil {
 		t.Fatal(err)
 	}
-	if list, _ := st.DeskTasks(ctx, readmodel.TaskFilter{Field: "優先度"}); len(list) != 0 {
+	if list, _ := st.DeskTasks(ctx, readmodel.TaskFilter{Fields: fieldFilter{field: "優先度"}.matches()}); len(list) != 0 {
 		t.Errorf("a detached value matched: %+v", list)
 	}
 }

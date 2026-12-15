@@ -242,6 +242,12 @@ var englishAllowed = []string{
 	// mcpserver/approval.go: the end of the write tools' descriptions, English as the
 	// descriptions and the instructions are (Issue #246)
 	" With approvals required, the write waits for the user's approval in asagao's TUI (awaiting_approval).",
+	// mcpserver/register.go: the filters' lists in list_tasks and search_tasks, English as
+	// the tools' descriptions are (Issue #240)
+	"assignees, tags and fields take several values (with assignee, tag, field: the single one first): ",
+	"the values of one kind (of one custom field) are ORed, different kinds ANDed; tags are ANDed with tag_match \"all\". ",
+	"At most 20 values each (fields: all pairs together), 100 before repeated ones are merged, 1KB a value. ",
+	"An error in a list's value names the single key (tag:, field:, assignee:). ",
 }
 
 func TestEntriesWriteNoEnglishOutsidePairs(t *testing.T) {

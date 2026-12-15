@@ -86,7 +86,9 @@ func (q Query) GitHubGrouping(ctx context.Context, g, stored string) (Grouping, 
 	if err != nil {
 		return Grouping{}, err
 	}
-	if gr := StoredGrouping(stored, githubGroupFields(p.Fields)); gr.Kind == GroupByGitHubField {
+	// one axis only: of two stored (as an Asana project's), the first (#241, design 6 章)
+	first, _, _ := strings.Cut(stored, ",")
+	if gr := StoredGrouping(first, githubGroupFields(p.Fields)); gr.Kind == GroupByGitHubField {
 		return gr, nil
 	}
 	gr, _ := DefaultGitHubGrouping(p.Fields)
