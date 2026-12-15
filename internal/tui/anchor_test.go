@@ -78,7 +78,7 @@ func TestAnchorScreen(t *testing.T) {
 		t.Fatalf("; did not open the screen:\n%s", h.screen())
 	}
 	s := norm(h.screen())
-	for _, want := range []string{"⌂ ソファを買う のローカル — Asana には送りません", "ローカルのサブタスク 1/2", "会話 1 件",
+	for _, want := range []string{"⌂ ソファを買う に付けたローカルのもの — Asana には送りません", "ローカルのサブタスク 1/2", "会話 1 件",
 		"│ 期限切れ", "│ 4 行目", "esc 戻る"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the screen lacks %q:\n%s", want, h.screen())
@@ -295,7 +295,7 @@ func TestAnchorMissingTask(t *testing.T) {
 		t.Fatalf("見つからない:\n%s", h.screen())
 	}
 	h.key("enter")
-	if s := norm(h.screen()); !strings.Contains(s, "ソファを買う (見つかりません) のローカル") || !strings.Contains(s, "直す") {
+	if s := norm(h.screen()); !strings.Contains(s, "ソファを買う (見つかりません) に付けたローカルのもの") || !strings.Contains(s, "直す") {
 		t.Errorf("the screen of a task not in the cache:\n%s", h.screen())
 	}
 	// A new comment cannot hang on it now: refused, nothing written.

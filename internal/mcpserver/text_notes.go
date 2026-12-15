@@ -11,7 +11,7 @@ var (
 		"ほかの asagao (TUI・CLI・ほかの MCP サーバー) が同期しているところなので、何もしていません。積んである変更はそちらが送ります。新しいデータが要るなら、少し待ってからやり直してください。",
 		"another asagao process (the TUI, the CLI or another MCP server) is syncing right now, so nothing was done; queued changes are sent by that process. Try again in a moment if you need fresh data.")
 	tNoteAccountChanged = i18n.New(
-		"いまログインしている Asana のアカウントは、保存したデータを同期したアカウントと違うので、同期を止めています (前のアカウントの未送信の変更が %d 件)。利用者に伝えて、選んでもらってください: 変更を送るなら前のアカウントでログインし直す (`asagao auth login`)、新しいアカウントを使うなら保存したデータをすべて初期化する (`asagao reset`、または TUI のメニューの %q。未送信の変更は先に JSON ファイルに控えます)。この MCP サーバーはリセットできません。(%s)",
+		"いまログインしている Asana のアカウントは、キャッシュを同期したアカウントと違うので、同期を止めています (前のアカウントの未送信の変更が %d 件)。利用者に伝えて、選んでもらってください: 変更を送るなら前のアカウントでログインし直す (`asagao auth login`)、新しいアカウントを使うならキャッシュを初期化する (`asagao reset`、または TUI のメニューの %q。未送信の変更は先に JSON ファイルに控えます)。この MCP サーバーはリセットできません。(%s)",
 		"the Asana account now logged in is not the one this local data was synced with, so syncing is stopped (%d unsent change(s) from the previous account). Tell the user, and let them choose: log in again with the previous account (`asagao auth login`) to send the changes, or reset the local data to use the new account (`asagao reset`, or %q in the TUI menu; unsent changes are backed up to a JSON file first). This MCP server cannot reset. (%s)")
 	tNoteDiscardedDeleted   = i18n.New("Asana で消された項目への変更 %d 件を捨てました; ", "%d change(s) to items deleted in Asana were discarded; ")
 	tNoteDiscardedConfirmed = i18n.New("確かめたカスタムフィールドの変更 %d 件を捨てました: 下見のあとで Asana の値が変わりました; ", "%d confirmed custom field change(s) were discarded: the value in Asana changed after the dry run; ")

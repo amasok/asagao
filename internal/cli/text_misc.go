@@ -28,7 +28,7 @@ var (
 			"See them now with `asagao outbox list`")
 	hResetUnsent   = i18n.New("よろしければ --yes を付けて実行してください", "Run it with --yes to go ahead")
 	tResetBusy     = i18n.New("別の asagao が同期・送信中のため初期化できません。終わってからやり直してください", "another asagao is syncing or sending, so it cannot be reset; try again when it is done")
-	tResetDone     = i18n.New("保存したデータをすべて初期化しました。次の `asagao sync` で、ログイン中のアカウントのデータを取り込みます", "Reset the local data. The next `asagao sync` brings in the data of the logged-in account")
+	tResetDone     = i18n.New("キャッシュを初期化しました。次の `asagao sync` で、ログイン中のアカウントのデータを取り込みます", "Reset the local data. The next `asagao sync` brings in the data of the logged-in account")
 	tResetBackup   = i18n.New("消す前に、未送信の変更 %d 件と破棄した変更の記録を書き出しました: %s", "Before deleting, wrote out the unsent changes (%d) and the record of discarded changes: %s")
 	tResetDiscards = i18n.New("消した変更の内容は `asagao outbox discarded` でも確認できます", "What was deleted can also be seen with `asagao outbox discarded`")
 )

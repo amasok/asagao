@@ -44,9 +44,9 @@ var (
 	tBriefTitleDiff  = i18n.New("ブリーフのタイトル: こちら=%s / Asana=%s", "Brief title: here=%s / Asana=%s")
 	tBriefTextDiff   = i18n.New("ブリーフ: こちら=%s / Asana=%s", "Brief: here=%s / Asana=%s")
 	tBriefBothDiffer = i18n.New("ブリーフ: Asana でも変更されています", "Brief: it was changed in Asana too")
-	tAccountChanged  = i18n.New("ログイン中の Asana アカウントが、保存したデータを同期したアカウントと違うため、同期を止めています"+
+	tAccountChanged  = i18n.New("ログイン中の Asana アカウントが、キャッシュを同期したアカウントと違うため、同期を止めています"+
 		"（前のアカウントの未送信の変更: %d 件）。前のアカウントでログインし直せば、そのまま送られます（asagao auth login）。"+
-		"新しいアカウントで使うなら、保存したデータをすべて初期化してください（%s。未送信の変更は消す前に自動でバックアップします）",
+		"新しいアカウントで使うなら、キャッシュを初期化してください（%s。未送信の変更は消す前に自動でバックアップします）",
 		"Sync is stopped: the Asana account logged in is not the one the local data was synced with"+
 			" (unsent changes of the previous account: %d). Log in again with the previous account and they are sent as they are (asagao auth login)."+
 			" To use the new account, reset the local data (%s; the unsent changes are backed up before they are deleted)")

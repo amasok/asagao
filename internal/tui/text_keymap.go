@@ -97,7 +97,7 @@ var (
 	tActGoals                   = i18n.New("ゴール（期間・進み具合）", "Goals (periods, progress)")
 	tActPortfolios              = i18n.New("ポートフォリオ（自分がオーナーのもの）", "Portfolios (that you own)")
 	tActSync                    = i18n.New("今すぐ同期", "Sync now")
-	tActReset                   = i18n.New("保存したデータをすべて初期化（別のアカウントで使う）", "Reset local data (use another account)")
+	tActReset                   = i18n.New("キャッシュを初期化（別のアカウントで使う）", "Reset local data (use another account)")
 	tActOutbox                  = i18n.New("未送信の変更・競合", "Unsent changes and conflicts")
 	tActHelp                    = i18n.New("ヘルプ（すべてのキー）", "Help (all keys)")
 	tActQuit                    = i18n.New("終了", "Quit")

@@ -33,5 +33,5 @@ var (
 	tCopyName         = i18n.New("%s のコピー", "Copy of %s")
 	tSectionNameColor = i18n.New("name か color を指定してください", "give name or color")
 	tTimeDurationDate = i18n.New("duration か date を指定してください", "give duration or date")
-	tResetMenu        = i18n.New("保存したデータをすべて初期化", "Reset local data")
+	tResetMenu        = i18n.New("キャッシュを初期化", "Reset local data")
 )

@@ -135,7 +135,7 @@ var (
 	tAnchorThread       = i18n.New("ローカルの会話", "Local thread")
 	tAnchorThreadOpen   = i18n.New("%d 件   %s で開く", "%d   %s: open")
 	tAnchorOlder        = i18n.New("  … 前の発言 %d 件", "  (%d earlier)")
-	tAnchorTitle        = i18n.New("%s のローカル", "Local on %s")
+	tAnchorTitle        = i18n.New("%s に付けたローカルのもの", "Local on %s")
 	tAnchorSubtasksHead = i18n.New("ローカルのサブタスク %s", "Local subtasks %s")
 	tAnchorNoSubtasks   = i18n.New("  （まだありません。a で足します）", "  (none yet; a adds one)")
 	tAnchorThreadHead   = i18n.NewN("会話 %d 件", "Thread: %d comment", "Thread: %d comments")

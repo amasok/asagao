@@ -46,7 +46,7 @@ var deskActions = map[desk.Action]i18n.Text{
 	desk.ActionSendCommentAuto: tDeskSendCommentAuto,
 }
 
-// DescribeDeskActivity says what activity row a did, in l: "手元のタスクを作る: 手順".
+// DescribeDeskActivity says what activity row a did, in l: "ローカルのタスクを作る: 手順".
 func DescribeDeskActivity(l i18n.Lang, a readmodel.DeskActivity) string {
 	what := tDeskUnknown.F(l, a.Action)
 	if t, ok := deskActions[desk.Action(a.Action)]; ok {
@@ -61,7 +61,7 @@ func DescribeDeskActivity(l i18n.Lang, a readmodel.DeskActivity) string {
 // noNote is a deskVerbs' note that says nothing.
 var noNote i18n.Text
 
-// deskVerbs are the short words of the TUI's 手元の動き for each activity row (the list
+// deskVerbs are the short words of the TUI's ローカルの動き for each activity row (the list
 // shows who, then this, then the name): a note after the name says more when it helps.
 var deskVerbs = map[desk.Action]struct{ verb, note i18n.Text }{
 	desk.ActionCreateTask:      {tVerbAdd, noNote},
@@ -99,7 +99,7 @@ var deskVerbs = map[desk.Action]struct{ verb, note i18n.Text }{
 }
 
 // DeskActivityVerb says in a word or two, in l, what an activity row did (its action), for
-// the TUI's 手元の動き, and a note to show after the name ("" for none).
+// the TUI's ローカルの動き, and a note to show after the name ("" for none).
 func DeskActivityVerb(l i18n.Lang, action string) (verb, note string) {
 	if v, ok := deskVerbs[desk.Action(action)]; ok {
 		return v.verb.In(l), v.note.In(l)

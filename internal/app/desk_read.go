@@ -257,7 +257,7 @@ func (q Query) DeskKind(ctx context.Context, g string) (string, error) {
 }
 
 // DeskActivity returns the desk's activity rows after afterID (0: all that are kept),
-// newest first, at most limit (0: all that are kept): what the TUI's 手元の動き shows, and
+// newest first, at most limit (0: all that are kept): what the TUI's ローカルの動き shows, and
 // what a CLI dry run changed on the desk of its copy.
 func (q Query) DeskActivity(ctx context.Context, afterID int64, limit int) ([]readmodel.DeskActivity, error) {
 	if q.Desk == nil {
@@ -266,7 +266,7 @@ func (q Query) DeskActivity(ctx context.Context, afterID int64, limit int) ([]re
 	return q.Desk.DeskActivity(ctx, afterID, limit)
 }
 
-// HasDesk reports whether the local-only data can be read here (the TUI shows its 手元
+// HasDesk reports whether the local-only data can be read here (the TUI shows its ローカル
 // section only then).
 func (q Query) HasDesk() bool { return q.Desk != nil }
 

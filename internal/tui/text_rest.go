@@ -200,16 +200,16 @@ var (
 
 // The reset of the local data (reset.go).
 var (
-	tResetAsk       = i18n.New("保存したデータをすべて初期化しますか？（ログイン情報は残り、次の同期でログイン中のアカウントのデータを取り込みます）", "Reset the local data? (the login stays; the next sync brings in the logged-in account's data)")
+	tResetAsk       = i18n.New("キャッシュを初期化しますか？（ログイン情報は残り、次の同期でログイン中のアカウントのデータを取り込みます）", "Reset the local data? (the login stays; the next sync brings in the logged-in account's data)")
 	tResetDo        = i18n.New("初期化する", "Reset")
-	tResetAskUnsent = i18n.NewN("保存したデータをすべて初期化しますか？ Asana に送っていない変更 %d 件も消えます。消した変更の内容は、破棄した変更の一覧（%s）から確認できます（JSON ファイルにも自動でバックアップします）",
+	tResetAskUnsent = i18n.NewN("キャッシュを初期化しますか？ Asana に送っていない変更 %d 件も消えます。消した変更の内容は、破棄した変更の一覧（%s）から確認できます（JSON ファイルにも自動でバックアップします）",
 		"Reset the local data? %d change not sent to Asana is lost too. It can be seen in the list of discarded changes (%s) (it is backed up to a JSON file too)",
 		"Reset the local data? %d changes not sent to Asana are lost too. They can be seen in the list of discarded changes (%s) (they are backed up to a JSON file too)")
 	tResetDoUnsent = i18n.NewN("未送信の %d 件ごと初期化する", "Reset with the %d unsent change", "Reset with the %d unsent changes")
 	tResetDeskKept = i18n.NewN("ローカルだけのタスク %d 件は消えません。", "The %d local-only task stays.", "The %d local-only tasks stay.")
 	tResetGrew     = i18n.New("未送信の変更が増えたため、何も消さずに初期化をやめました。もう一度確かめてください", "Unsent changes grew, so nothing was reset. Check again")
 	tResetBusy     = i18n.New("別の asagao が同期・送信中のため初期化できません。終わってからやり直してください", "Another asagao is syncing or sending, so it cannot be reset. Try again once it is done")
-	tResetDone     = i18n.New("保存したデータをすべて初期化しました。ログイン中のアカウントで同期します", "Reset the local data. Syncing with the logged-in account")
+	tResetDone     = i18n.New("キャッシュを初期化しました。ログイン中のアカウントで同期します", "Reset the local data. Syncing with the logged-in account")
 	tResetBackup   = i18n.NewN("（未送信の変更 %d 件と破棄の記録のバックアップ: %s）", " (the backup of the %d unsent change and the discard records: %s)", " (the backup of the %d unsent changes and the discard records: %s)")
 	tResetKey      = i18n.New("%s で初期化", "%s resets")
 )
