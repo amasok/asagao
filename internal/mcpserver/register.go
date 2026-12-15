@@ -52,7 +52,9 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 			"Filter by project/section, assignee, due date range, overdue, tag or completion. " +
 			"A project's or section's tasks are in Asana's order (by section), as are get_task's subtasks. " +
 			"A project whose tasks are not cached yet (unfetched in list_projects) is fetched from Asana first when online. " +
-			"With project, group_by groups the tasks by section, assignee or a single-choice custom field. " +
+			"With project, group_by groups the tasks by section, assignee or a single-choice custom field, " +
+			"or in two levels by two of them joined by \",\" (\"assignee,Priority\"): then each group has name, count (of its tasks) " +
+			"and groups (the second level's, those with tasks; each with tasks) and no tasks. " +
 			"type picks milestones (or approvals, plain tasks); include_subtasks adds the subtasks under each task as rows right after it, " +
 			"so a milestone's subtasks come with their custom_fields in one call. A subtask's row has ancestors (its parents, the root first). " +
 			"where: github (or all) lists the items of the GitHub Projects the user syncs ([github] projects), after Asana's and the local-only ones, " +

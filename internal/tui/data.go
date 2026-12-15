@@ -16,7 +16,7 @@ import (
 //
 // found are the tasks Asana found for query (remotesearch.go): they are listed after the
 // cache's matches, when they pass the filter.
-func queryRows(ctx context.Context, l i18n.Lang, st *app.UseCases, sc scope, g grouping, query string, filter filterMode, tag string, field fieldFilter, now time.Time, found []string) ([]row, error) {
+func queryRows(ctx context.Context, l i18n.Lang, st *app.UseCases, sc scope, g groupings, query string, filter filterMode, tag string, field fieldFilter, now time.Time, found []string) ([]row, error) {
 	f := readmodel.TaskFilter{Query: query, Tag: tag, Field: field.field, FieldValue: field.value}
 	today := now.Format(time.DateOnly)
 	f.Completed = boolPtr(false)
@@ -84,7 +84,7 @@ func queryRows(ctx context.Context, l i18n.Lang, st *app.UseCases, sc scope, g g
 		return rows, nil
 	case scopeProject:
 		if sc.gh != nil { // a Project of GitHub (ghprojects.go)
-			return githubRows(ctx, l, st, sc, g, f)
+			return githubRows(ctx, l, st, sc, g.First(), f) // one axis only (design 1 章)
 		}
 		f.ProjectGID = sc.project
 		// An Asana project's tasks, then the local-only ones placed in it (Issue #151 段 2);
@@ -93,22 +93,7 @@ func queryRows(ctx context.Context, l i18n.Lang, st *app.UseCases, sc scope, g g
 		if err != nil {
 			return nil, err
 		}
-		groups, bucket := projectGroups(l, sc, g, tasks)
-		names := make([]string, len(groups))
-		keys := make([]string, len(groups))
-		for i, gr := range groups {
-			names[i], keys[i] = gr.Name, gr.Key
-		}
-		rows := groupKeyedKeep(tasks, names, keys, bucket, func(b int) bool { return groups[b].KeepList })
-		color := map[string]string{}
-		for _, gr := range groups {
-			color[gr.Key] = gr.Color
-		}
-		for i := range rows {
-			if rows[i].isHeader() {
-				rows[i].color = color[rows[i].key]
-			}
-		}
+		rows := nestedRows(app.NestedGroups(l, g, sc.project, sc.sections, tasks))
 		if !sc.fetched { // only the tasks cached otherwise (e.g. mine) are listed
 			rows = append([]row{{header: unfetchedNote(l), note: true}}, rows...)
 		}
@@ -181,6 +166,38 @@ func groupKeyedKeep(tasks []readmodel.TaskSummary, headers, keys []string, bucke
 		rows = append(rows, row{header: headers[b], key: keys[b], count: len(idx), empty: len(idx) == 0})
 		for _, i := range idx {
 			rows = append(rows, row{task: &tasks[i]})
+		}
+	}
+	return rows
+}
+
+// nestedRows are the rows of a project's groups (app.NestedGroups): a header per group of
+// the first axis and its tasks, or, with two axes, its header (a parent: the cursor stops
+// on it), the headers of its groups of the second axis (level 1) and their tasks (level 2,
+// indented under them; design 3.1).
+func nestedRows(groups []app.NestedGroup) []row {
+	var rows []row
+	header := func(g app.NestedGroup, level int) row {
+		n := g.Count()
+		return row{header: g.Name, key: g.Key, count: n, empty: n == 0, color: g.Color, level: level}
+	}
+	tasksOf := func(g app.NestedGroup, level int) {
+		for i := range g.Tasks {
+			rows = append(rows, row{task: &g.Tasks[i], level: level})
+		}
+	}
+	for _, g := range groups {
+		if g.Children == nil { // one axis
+			rows = append(rows, header(g, 0))
+			tasksOf(g, 0)
+			continue
+		}
+		p := header(g, 0)
+		p.parent = true
+		rows = append(rows, p)
+		for _, c := range g.Children {
+			rows = append(rows, header(c, 1))
+			tasksOf(c, 2)
 		}
 	}
 	return rows

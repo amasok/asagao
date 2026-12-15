@@ -44,7 +44,7 @@ func (m *Model) boardColumns() []boardColumn {
 		tasks = append(tasks, *r.task)
 		refs = append(refs, r.task)
 	}
-	groups, bucket := projectGroups(m.lang, m.currentScope(), m.list.grouping, tasks)
+	groups, bucket := projectGroups(m.lang, m.currentScope(), m.list.grouping.First(), tasks) // the board: the first axis only (design 4 章)
 	cols := make([]boardColumn, len(groups))
 	for i, g := range groups {
 		cols[i].taskGroup = g
@@ -116,7 +116,7 @@ func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
 		if t == nil {
 			return m, nil
 		}
-		if t.GitHub != nil && (m.list.grouping.Kind != app.GroupByGitHubField || !m.githubWritable()) { // the card stays: so does the cursor
+		if t.GitHub != nil && (m.list.grouping.First().Kind != app.GroupByGitHubField || !m.githubWritable()) { // the card stays: so does the cursor
 			m.status = tGitHubReadOnly.In(m.lang)
 			return m, nil
 		}
@@ -132,7 +132,7 @@ func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.board.col = target
-		return m, m.moveCard(*t, cols[target].taskGroup)
+		return m, m.moveCard(*t, m.list.grouping.First(), cols[target].taskGroup)
 	case "enter":
 		return m, m.openDetail()
 	default:
@@ -363,8 +363,9 @@ const (
 	// templates.go
 	pickTaskTemplate
 	pickProjectTemplate
-	pickStart   // a task's start date (startdate.go)
-	pickGroupBy // what a project's tasks are grouped by (grouping.go)
+	pickStart    // a task's start date (startdate.go)
+	pickGroupBy  // what a project's tasks are grouped by (grouping.go)
+	pickGroupBy2 // the second axis of it, inside the first (#241)
 	// bulkfields.go
 	pickEditFields     // フィールドを編集: the field to change
 	pickBulkField      // the value of an enum field for the marked tasks
@@ -374,6 +375,7 @@ const (
 	pickBulkTag        // a tag to add to / remove from the marked tasks
 	pickBulkTagAction  // add or remove it
 	pickGroupValue     // the group to move to (m while grouped by a field; grouping.go)
+	pickGroupAxis      // which of two axes m changes (grouping.go, #241)
 	pickDesk           // sending to Asana, copying to the desk, deleting there (desksend.go)
 	pickAnchor         // deleting or moving what hangs on an Asana task (anchor.go)
 	// pulls.go
@@ -434,6 +436,13 @@ type picker struct {
 	fields []readmodel.CustomFieldView
 	groups []taskGroup
 	detail *readmodel.TaskDetail
+	// axis: the axis whose groups p.groups are (pickGroupValue); axes: the two to choose
+	// from (pickGroupAxis), as they were when m was pressed
+	axis grouping
+	axes groupings
+	// groupBy: what the grouping chooser carries from its first step to its second
+	// (pickGroupBy, pickGroupBy2; grouping.go)
+	groupBy *groupByChoice
 	// tagged: the gids of the marked tasks that have each tag (pickBulkTag, …Action);
 	// tag: the tag chosen (pickBulkTagAction)
 	tagged map[string][]string
@@ -634,6 +643,8 @@ func (m *Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 		case pickSavedSearch:
 			return m, m.applySavedSearch(item.value)
 		case pickGroupBy:
+			return m, m.groupByFirstChosen(p, item)
+		case pickGroupBy2:
 			return m, m.setGroupBy(p.project, item)
 		case pickArchive:
 			return m, m.archive(item.value)
@@ -759,18 +770,19 @@ func (m *Model) moveTask(t readmodel.TaskSummary, project, section, sectionName 
 	}
 }
 
-// moveCard moves a card to the board column g: to its section, its option of the field
-// grouped by (outbox), or its assignee.
-func (m *Model) moveCard(t readmodel.TaskSummary, g taskGroup) tea.Cmd {
+// moveCard moves a card to group g of axis: to its section, its option of the field
+// (outbox), or its assignee. The board's H / L pass the first axis; m in a list of two
+// axes the one chosen (design 3.3), so a value of the second never goes to the first.
+func (m *Model) moveCard(t readmodel.TaskSummary, axis grouping, g taskGroup) tea.Cmd {
 	if t.Place.IsDesk() && t.SendingTo != "" { // waits until it is sent (desksend.go)
 		m.status = deskSendingRefusal(m.lang, &t)
 		return nil
 	}
 	if t.GitHub != nil || strings.HasPrefix(t.GID, "gh:") { // its field's value (ghwrite.go)
-		return m.moveGitHubCard(t, g)
+		return m.moveGitHubCard(t, axis, g)
 	}
 	m.list.selectAfter = t.GID // the cursor follows the card to its new column
-	switch gr := m.list.grouping; gr.Kind {
+	switch gr := axis; gr.Kind {
 	case groupField:
 		f := groupFieldView(gr)
 		var value any
