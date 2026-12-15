@@ -279,6 +279,9 @@ func (a *app) taskListCmd() *cobra.Command {
 					return i18n.Errorf(tGroupByPlace)
 				}
 				if grouping, err = st.App.Query().Groupings(ctx, tf.ProjectGID, groupBy); err != nil {
+					if viewName != "" { // the view's group_by, not a flag given
+						return fmt.Errorf("--view %q: group_by: %w", viewName, err)
+					}
 					return fmt.Errorf("--group-by: %w", err)
 				}
 				if rd != nil && grouping.Has(usecase.GroupByAssignee) { // either level

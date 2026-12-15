@@ -85,6 +85,9 @@ func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.Cal
 	var grouping app.Groupings
 	if in.GroupBy != "" { // after openProject: its fields may have just been fetched
 		if grouping, err = s.query().Groupings(ctx, f.ProjectGID, in.GroupBy); err != nil {
+			if in.View != "" { // the view's group_by, not an argument given
+				return nil, TasksOutput{}, fmt.Errorf("view %q: group_by: %w", in.View, err)
+			}
 			return nil, TasksOutput{}, fmt.Errorf("group_by: %w", err)
 		}
 		if in.Redact && grouping.Has(app.GroupByAssignee) { // either level (#241)

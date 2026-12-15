@@ -191,3 +191,47 @@ func TestViewsFileErrorIsSafe(t *testing.T) {
 		t.Fatalf("the file was rewritten:\n%s", after)
 	}
 }
+
+// The views of a project archived in Asana (still in the cache) are listed with its name,
+// not as missing (the archived projects are not in ListProjects).
+func TestViewsOfArchivedProject(t *testing.T) {
+	viewsCLIEnv(t)
+	if out, err := runCLI(t, "views", "save", "v", "--project", "新居"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	ctx := context.Background()
+	st, err := openStore(t, ctx, filepath.Join(config.DataDir(), "store.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertProjects(ctx, "9", []asana.Project{{GID: "1001", Name: "新居", Archived: true, Members: []asana.Ref{{GID: "1"}}}}, "1"); err != nil {
+		t.Fatal(err)
+	}
+	_ = st.Close()
+	js, _, err := runCLISplit(t, "views", "list", "--json")
+	var got []usecase.ViewListing
+	if err != nil || json.Unmarshal([]byte(js), &got) != nil || len(got) != 1 || got[0].Missing || got[0].ProjectName != "新居" {
+		t.Fatalf("list --json: %v\n%s", err, js)
+	}
+	if out, _ := runCLI(t, "views", "list"); strings.Contains(out, "キャッシュに無い") || strings.Contains(out, "not in the cache") {
+		t.Fatalf("archived shown as missing:\n%s", out)
+	}
+}
+
+// A name no view can have is not found without reading the file: a broken views.toml is
+// not the answer to it.
+func TestViewsBadNameNotLookedFor(t *testing.T) {
+	viewsCLIEnv(t)
+	if err := (config.ViewFile{}).SaveViews(nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config.ViewsFilePath(), []byte("not toml ["), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{" x", strings.Repeat("あ", 41), "a\tb"} {
+		out, err := runCLI(t, "views", "rm", name, "--project", "1001")
+		if err == nil || strings.Contains(err.Error(), "parse") {
+			t.Errorf("%q: %v\n%s", name, err, out)
+		}
+	}
+}

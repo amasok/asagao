@@ -117,6 +117,9 @@ func (s Views) List(project string) ([]readmodel.SavedView, error) {
 
 // Get returns project's view named name (exactly).
 func (s Views) Get(project, name string) (readmodel.SavedView, error) {
+	if !viewNameShape(project, name) { // (no such view can be saved: the file is not read)
+		return readmodel.SavedView{}, &ViewError{Project: project, Name: name, Err: ErrViewNotFound}
+	}
 	vs, err := s.List(project)
 	if err != nil {
 		return readmodel.SavedView{}, err
@@ -155,6 +158,9 @@ func (s Views) Save(v readmodel.SavedView, overwrite bool) error {
 // Remove deletes project's view named name. A view that is not saved is ErrViewNotFound
 // (the file is left as it is).
 func (s Views) Remove(project, name string) error {
+	if !viewNameShape(project, name) {
+		return &ViewError{Project: project, Name: name, Err: ErrViewNotFound}
+	}
 	return s.update(func(vs []readmodel.SavedView) ([]readmodel.SavedView, error) {
 		i := indexView(vs, project, name)
 		if i < 0 {
@@ -175,6 +181,12 @@ func (s Views) update(change func([]readmodel.SavedView) ([]readmodel.SavedView,
 		}
 		return change(vs)
 	})
+}
+
+// viewNameShape reports whether a view of project and name could be saved (ValidateView of
+// those two): a name or project that could not is not looked for in the file.
+func viewNameShape(project, name string) bool {
+	return ValidateView(readmodel.SavedView{Project: project, Name: name}) == nil
 }
 
 func indexView(vs []readmodel.SavedView, project, name string) int {
@@ -566,11 +578,26 @@ func (q Query) ListViews(ctx context.Context, views Views, project string) ([]Vi
 	for _, p := range ps {
 		names[p.GID] = p.Name
 	}
+	// An archived project is not listed, but is in the cache: its name, not missing.
+	missing := map[string]bool{}
+	for _, v := range vs {
+		if _, ok := names[v.Project]; ok || missing[v.Project] {
+			continue
+		}
+		o, err := q.ProjectOverview(ctx, v.Project)
+		switch {
+		case errors.Is(err, readmodel.ErrNotFound):
+			missing[v.Project] = true
+		case err != nil:
+			return nil, err
+		default:
+			names[v.Project] = o.Name
+		}
+	}
 	count := map[string]int{}
 	for _, v := range vs {
 		count[v.Project]++
-		name, ok := names[v.Project]
-		out = append(out, ViewListing{SavedView: v, ProjectName: name, Missing: !ok, Number: count[v.Project]})
+		out = append(out, ViewListing{SavedView: v, ProjectName: names[v.Project], Missing: missing[v.Project], Number: count[v.Project]})
 	}
 	return out, nil
 }
