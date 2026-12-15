@@ -231,6 +231,7 @@ type Model struct {
 	zoom          bool // detail pane fills the screen
 	detailRatio   int  // detail pane width in % of the area right of the sidebar (layout.go)
 	hideSidebar   bool
+	hideDetail    bool // \ hides the detail pane next to the list (layout.go detailHidden)
 
 	// the sidebar
 	scopes      []scope
@@ -779,6 +780,7 @@ func (m *Model) updateScreen(msg tea.Msg) (tea.Cmd, bool) {
 		return nil, true
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		m.fixDetailFocus() // moved to the detail on a narrow terminal, then widened
 		m.layoutDetail()
 		return nil, true
 	case statusMsg:
@@ -1082,8 +1084,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "tab", "shift+tab":
 		switch {
 		case m.zoom:
-		case m.timelineActive(): // no detail pane next to the timeline
-			if m.focus == paneSidebar {
+		case m.timelineActive() || m.detailHidden(): // no detail pane next to the list
+			if m.focus == paneSidebar || (m.detailHidden() && m.hideSidebar) {
 				m.focus = paneList
 			} else {
 				m.focus = paneSidebar

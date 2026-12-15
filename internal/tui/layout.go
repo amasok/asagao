@@ -20,6 +20,8 @@ type layoutState struct {
 	DeskSeen int64 `json:"desk_seen,omitempty"`
 	// BoardColumn is the board's least column width ({ / }, board.go); 0 is the default.
 	BoardColumn int `json:"board_column,omitempty"`
+	// HideDetail hides the detail pane next to the list (\, detailHidden).
+	HideDetail bool `json:"hide_detail,omitempty"`
 }
 
 type layoutLoadedMsg layoutState
@@ -44,10 +46,30 @@ func (m *Model) applyLayout(l layoutLoadedMsg) {
 	if slices.Contains(boardColumnWidths, l.BoardColumn) {
 		m.board.colW = l.BoardColumn
 	}
+	m.hideDetail = l.HideDetail
+	m.fixDetailFocus() // moved to the detail before the layout arrived
+}
+
+// detailPaneToggleable reports whether the screen has a detail pane next to the list that
+// \ can hide: not on the board, the timeline, the calendar, the full-screen detail or a
+// narrow terminal.
+func (m *Model) detailPaneToggleable() bool {
+	return !m.zoom && !m.narrow() && !m.boardActive() && !m.timelineActive() && !m.calendarActive()
+}
+
+// detailHidden reports whether the detail pane next to the list is hidden now. Everything
+// that changes with \ (paneWidths, the header, tab, l, < / >) asks this.
+func (m *Model) detailHidden() bool { return m.hideDetail && m.detailPaneToggleable() }
+
+// fixDetailFocus leaves no focus on a detail pane that is not shown.
+func (m *Model) fixDetailFocus() {
+	if m.detailHidden() && m.focus == paneDetail {
+		m.focus = paneList
+	}
 }
 
 func (m *Model) saveLayout() tea.Cmd {
-	b, _ := json.Marshal(layoutState{DetailRatio: m.detailRatio, HideSidebar: m.hideSidebar, DeskSeen: m.desk.seen, BoardColumn: m.savedBoardColumn()})
+	b, _ := json.Marshal(layoutState{DetailRatio: m.detailRatio, HideSidebar: m.hideSidebar, DeskSeen: m.desk.seen, BoardColumn: m.savedBoardColumn(), HideDetail: m.hideDetail})
 	st := m.deps.App
 	return func() tea.Msg {
 		_ = st.ViewState().SetLayoutState(m.ctx, string(b))
@@ -65,7 +87,14 @@ func (m *Model) savedBoardColumn() int {
 
 func (m *Model) layoutKey(key string) tea.Cmd {
 	i := slices.Index(detailRatios, m.detailRatio)
+	if (key == "<" || key == ">") && m.detailHidden() {
+		m.hideDetail = false // show the hidden detail as it was, not wider or narrower
+		key = ""
+	}
 	switch key {
+	case "\\":
+		m.hideDetail = !m.hideDetail
+		m.fixDetailFocus()
 	case ">":
 		if i < len(detailRatios)-1 {
 			m.detailRatio = detailRatios[i+1]
