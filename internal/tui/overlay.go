@@ -26,6 +26,7 @@ const (
 	overlayAnchor                  // what hangs on an Asana task on this computer (anchor.go)
 	overlayAsk                     // a question to the agent: waiting, then the conversation (ask.go)
 	overlayChatList                // the conversations with the agent kept (chatlist.go)
+	overlayProposals               // the proposals of a turn, to pick and make (proposals.go)
 )
 
 // showing reports whether k is the overlay open.

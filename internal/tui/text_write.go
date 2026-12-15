@@ -78,6 +78,7 @@ var promptTexts = map[promptKind][2]*i18n.Text{
 	promptAnchorComment:    {&tPromptLocalNote, &tPromptLocalNoteHint},
 	promptAsk:              {&tPromptAsk, nil},
 	promptViewName:         {&tPromptViewName, &tPromptViewNameHint},
+	promptProposalName:     {&tPromptProposalName, &tPromptProposalHint},
 }
 
 // The task prompt (write.go) and what is said after writing.
@@ -357,6 +358,44 @@ var (
 	tChatListDeleteAsk   = i18n.NewN("この会話 (%d 回) を消しますか (y/n)", "Delete this conversation (%d turn)? (y/n)", "Delete this conversation (%d turns)? (y/n)")
 	tChatListDeleted     = i18n.New("会話を消しました", "Deleted the conversation")
 	tChatListDeleteError = i18n.New("消せませんでした: %s", "Could not delete it: %s")
+)
+
+// Picking the proposals of a turn (proposals.go, Issue #262 design-tui.md 3 章). What is
+// kept only on this computer is called ローカル in the new texts (not 手元).
+var (
+	tAskProposals         = i18n.NewN("案 %d 件 — p で選んでローカルに作る", "%d proposal — p: pick it and make it locally", "%d proposals — p: pick and make them locally")
+	tAskProposalsList     = i18n.NewN("箇条書きから案 %d 件 — p で選んでローカルに作る", "%d proposal from the list — p: pick it and make it locally", "%d proposals from the list — p: pick and make them locally")
+	tPropsNone            = i18n.New("この答えに案はありません", "This answer has no proposals")
+	tPropsNotKept         = i18n.New("この回は会話に保存していないので、案を作れません", "This turn is not kept in the conversation: its proposals cannot be made")
+	tPropsReadError       = i18n.New("案を読めませんでした: %s", "Could not read the proposals: %s")
+	tPropsTitle           = i18n.New("案を選ぶ — %d 回目の答えから (%d 件)", "Pick proposals — from turn %d's answer (%d)")
+	tPropsTitleList       = i18n.New("案を選ぶ — %d 回目の答えの箇条書きから (%d 件)", "Pick proposals — from the list in turn %d's answer (%d)")
+	tPropsKindSubtask     = i18n.New("サブタスク", "subtask")
+	tPropsKindMemo        = i18n.New("メモ", "note")
+	tPropsMade            = i18n.New("済", "made")
+	tPropsTo              = i18n.New("→ %s", "→ %s")
+	tPropsToThread        = i18n.New("→ %s のローカルの会話", "→ local notes of %s")
+	tPropsToMemoTask      = i18n.New("→ %s に新しいローカルのタスク", "→ a new local task in %s")
+	tPropsBeingMade       = i18n.New("いま作っている途中です", "being made now")
+	tPropsSkipped         = i18n.New("※ 読み飛ばした行 %d", "* %d lines skipped")
+	tPropsBody            = i18n.New("%d の本文", "Proposal %d")
+	tPropsNoText          = i18n.New("(説明なし)", "(no notes)")
+	tPropsRest            = i18n.New("… 残り %d 文字", "… %d more characters")
+	tPropsFullTitle       = i18n.New("案 %d の全文", "Proposal %d in full")
+	tPropsCannotPick      = i18n.New("この案は選べません: %s", "This proposal cannot be picked: %s")
+	tPropsConfirmSubtasks = i18n.NewN("サブタスク %d 件", "%d subtask", "%d subtasks")
+	tPropsConfirmMemos    = i18n.NewN("メモ %d 件", "%d note", "%d notes")
+	tPropsConfirmAnd      = i18n.New("と", " and ")
+	tPropsConfirm         = i18n.New("%sをローカルに作ります。Asana には送りません。%s (y/n)", "Make %s locally? Nothing is sent to Asana.%s (y/n)")
+	tPropsConfirmAgain    = i18n.NewN("もう作りました %d 件も、もう一度作ります。", " %d was made already: it is made again.", " %d were made already: they are made again.")
+	tPropsMaking          = i18n.New("作っています…", "Making them…")
+	tPropsMadeStatus      = i18n.NewN("作りました %d 件 (%s)", "Made %d (%s)", "Made %d (%s)")
+	tPropsNotMade         = i18n.NewN("作れませんでした %d 件: %s", "Could not make %d: %s", "Could not make %d: %s")
+	tPropsNotMadeItem     = i18n.New("案 %d: %s", "proposal %d: %s")
+	tPropsSep             = i18n.New("。", ". ")
+	tPropsApplyError      = i18n.New("作れませんでした: %s", "Could not make them: %s")
+	tPromptProposalName   = i18n.New("案の名前: ", "Proposal's name: ")
+	tPromptProposalHint   = i18n.New("Enter で直す（説明・本文は作ってから直す）/ Esc でやめる", "Enter: rename (edit the notes once made) / Esc: cancel")
 )
 
 // Subtasks and the assignee of one task (subtasks.go).

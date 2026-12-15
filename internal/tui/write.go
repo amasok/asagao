@@ -63,6 +63,8 @@ type promptState struct {
 	// its scope), and how many tasks each scope holds, counted once (ask.go)
 	ask       askTarget
 	askCounts map[app.AskScope]string
+	// promptProposalName: the number of the proposal renamed (proposals.go)
+	proposalN int
 	// promptCreate, promptSubtask in an Asana project or under an Asana task (Issue #151
 	// 段 2): tab switches between Asana (the default, every time) and the desk (local);
 	// base is the prompt after the switch's head.
@@ -129,6 +131,7 @@ const (
 	promptFieldAppend      // a text to append to a text custom field (fieldappend.go)
 	promptAsk              // a question to the agent of [agent] about a task (ask.go)
 	promptViewName         // the name of a new named view of the project (views.go)
+	promptProposalName     // the name of a proposal to make (proposals.go)
 )
 
 type outboxCounts struct{ pending, conflict, failed int }
@@ -508,6 +511,9 @@ func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.addAnchorComment(m.prompt.anchorGID, value)
 		case promptAsk:
 			return m, m.startAsk(m.prompt.ask, value)
+		case promptProposalName:
+			m.renameProposal(m.prompt.proposalN, value)
+			return m, nil
 		case promptViewName: // (as typed: a name with spaces around it is refused, not trimmed)
 			return m, m.saveNewView(m.prompt.input.Value())
 		case promptNewProject:

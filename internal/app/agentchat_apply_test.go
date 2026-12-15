@@ -254,3 +254,42 @@ func TestProposalsReservations(t *testing.T) {
 		t.Errorf("2 again: %v %+v", err, res)
 	}
 }
+
+// Names (the TUI's e, design-tui.md 3 章): a subtask made with the name written again, a
+// memo with its first line written again, the name cleaned; the proposal still marked by
+// its own hash, and one written empty keeps the answer's.
+func TestProposalsApplyNames(t *testing.T) {
+	e := newDeskEnv(t)
+	e.numeric()
+	id := e.chatTurn(app.AskScopeTask, "1001", proposalBlock(
+		`{"kind":"subtask","name":"元の名前","notes":"説明"}`,
+		`{"kind":"memo","text":"元の一行目\n二行目"}`,
+		`{"kind":"subtask","name":"空で直す"}`,
+	))
+	res, err := e.proposals().Apply(e.ctx, app.ApplyInput{Chat: id, Pick: []int{1, 2, 3},
+		Names: map[int]string{1: "直した\x1b" + string(rune(0x202e)) + "名前\n二行", 2: "直した一行目", 3: " \x1b "}})
+	if err != nil || len(res.Made) != 3 {
+		t.Fatalf("%v %+v", err, res)
+	}
+	if d := e.detail(res.Made[0].GID); d.Name != "直した名前 二行" || !strings.HasPrefix(d.Notes, "説明\n\n— ") {
+		t.Errorf("renamed subtask %q %q", d.Name, d.Notes)
+	}
+	if res.Made[0].Name != "直した名前 二行" {
+		t.Errorf("the result's name %q", res.Made[0].Name)
+	}
+	c, _, err := e.st.DeskThreadComment(e.ctx, res.Made[1].GID)
+	e.must(err)
+	if !strings.HasPrefix(c.TextMD, "直した一行目\n二行目\n\n— ") {
+		t.Errorf("renamed memo %q", c.TextMD)
+	}
+	if d := e.detail(res.Made[2].GID); d.Name != "空で直す" {
+		t.Errorf("an empty name was taken: %q", d.Name)
+	}
+	tp, err := e.proposals().Read(e.ctx, id, 0, true)
+	e.must(err)
+	for _, st := range tp.Items {
+		if len(st.Applied) != 1 {
+			t.Errorf("proposal %d not marked as made: %+v", st.N, st)
+		}
+	}
+}

@@ -273,7 +273,7 @@ If you sync the Projects in the setting `[github] projects`, a local task can be
 
 ### Making them from the proposals of a conversation with the agent
 
-The proposals of an answer in a conversation with the agent (`task ask`, `project ask`) can be made as local subtasks and comments of local threads (the CLI's `chat apply`, MCP's `apply_agent_chat_proposals`; [Making the answer's proposals](agents.md#making-the-answers-proposals-on-this-computer)).
+The proposals of an answer in a conversation with the agent (`task ask`, `project ask`) can be made as local subtasks and comments of local threads (the TUI's `p` on the conversation screen ([Picking proposals](tui.md#picking-proposals)), the CLI's `chat apply`, MCP's `apply_agent_chat_proposals`; [Making the answer's proposals](agents.md#making-the-answers-proposals-on-this-computer)).
 
 - They go only where the conversation's material has it (the target, the tree's or project's tasks and sections). Under an Asana task they hang as local subtasks; in an Asana project they are placed as local tasks (with the limits of [Attaching to an Asana task](#attaching-to-an-asana-task) and [Placing in an Asana project](#placing-in-an-asana-project)).
 - Their description or text ends with a line "— from agent chat chat:…, turn N, proposal M (date)". They are written by the entry point that made them.

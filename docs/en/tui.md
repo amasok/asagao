@@ -858,14 +858,16 @@ When the answer comes back, the conversation screen is shown. A turn whose answe
 │   The most likely to be late is "Collect quotes". Company A is off …    │
 │                                                                         │
 │   * An agent's answer: check it before using it                         │
+│   3 proposals — p: pick and make them locally                           │
 └─────────────────────────────────────────────────────────────────────────┘
- j/k move  ctrl+d/u scroll  [ ] prev/next turn  d put on local notes  a ask on  n new chat  l chats  esc close
+ j/k move  ctrl+d/u scroll  [ ] prev/next turn  p proposals  d put on local notes  a ask on  n new chat  l chats  esc close
 ```
 
 | Key | Action |
 |---|---|
 | `j` / `k`, `ctrl+f` / `ctrl+b`, `ctrl+d` / `ctrl+u`, `g` | Move |
-| `[` / `]` | Open the previous / next turn (the turn open is what `d` acts on) |
+| `[` / `]` | Open the previous / next turn (the turn open is what `p` and `d` act on) |
+| `p` | Pick the proposals of the open turn's answer and make them locally ([Picking proposals](#picking-proposals)). With neither proposals nor a list: "This answer has no proposals" |
 | `d` | Put the open turn's answer in that task's local thread as your (`tui`) message (a draft; not sent to Asana). Not shown for the project scope |
 | `a` | Ask on. The input reads `Ask on (turn 3) [tree ▸ Choosing a supplier]:`, and `tab` does not work. The questions and answers of the turns so far are handed to the agent |
 | `n` | Start a new conversation about the same thing (the input; `tab` works) |
@@ -881,6 +883,42 @@ When the answer comes back, the conversation screen is shown. A turn whose answe
 - Putting it with `d` shows "Put on the local notes (not sent to Asana)" and closes the conversation screen. For an Asana task, it opens [the local screen](#the-local-screen); for a local task, it shows in the detail's thread. Sending to Asana is only the usual action of choosing a message in the local thread and sending it ([with a confirmation](#sending-a-message-in-a-thread-to-asana)).
 - When it cannot be put (the task was deleted and so on), the reason is shown without closing the conversation screen (the answer is not lost).
 - One message in a local thread is up to 65,000 characters. Answers longer than that, and answers cut on the agent's side (64 KiB), are confirmed with "The answer was cut. Put it? (y/n)" before being put.
+
+#### Picking proposals
+
+`p` on the conversation screen picks the proposals in the open turn's answer (the `asagao-proposals` block the agent is asked for; without one, the outermost list items) and makes them as local subtasks and notes (messages of local threads). Nothing is sent to Asana ([Local-only tasks](local.md#making-them-from-the-proposals-of-a-conversation-with-the-agent)). The conversation screen says "3 proposals — p: pick and make them locally".
+
+```
+┌ Pick proposals — from turn 2's answer (3) ──────────────────────────────┐
+│ [ ] 1 subtask  Ask company B for a quote                                 │
+│                → Choosing a supplier                                     │
+│ [x] 2 note     Company A is off until the new year.           made       │
+│                → local notes of Choosing a supplier                      │
+│  ✗  3 subtask  A task of another project…                                │
+│                where it goes is not in the conversation's material       │
+│                                                                          │
+│ ── Proposal 1 ────────────────────────────────────────────────────────── │
+│ By 12/20                                                                 │
+│ … 0 more characters                                                      │
+└──────────────────────────────────────────────────────────────────────────┘
+ j/k move  space choose  A all  e rename  v full  enter make  esc back
+```
+
+| Key | Action |
+|---|---|
+| `j` / `k` | Move. The part below shows the head of the notes or text of the line under the cursor (up to 6 lines, and how many characters are left) |
+| `space` | Pick or unpick. A proposal marked `✗` (where it goes is not in the conversation's material, or it is being made now) cannot be picked |
+| `A` | Pick every proposal that can be picked (unpick them all when they all are) |
+| `e` | Rename the line under the cursor (a note: its first line). The notes and text are edited on the local screens once made |
+| `v` | The line under the cursor in full (Markdown; `j` / `k` move, `esc` goes back) |
+| `enter` | Make those picked. It asks "Make 1 subtask and 1 note locally? Nothing is sent to Asana. (y/n)" first |
+| `esc` / `q` | Back to the conversation screen |
+
+- Nothing is picked when it opens.
+- A proposal made before is marked `made`. Making it again, the question adds "1 was made already: it is made again."
+- `y` makes them, says "Made 2 (desk:…, desk:…)" with the gids made, and goes back to the conversation screen (with "Could not make 1: proposal 3: <reason>" for any that could not be made). What was made shows on the local screens and in the detail at once. It is written as `tui`.
+- Proposals taken from the list are headed "Pick proposals — from the list in turn 2's answer", and they are all subtasks.
+- The proposals of a turn that could not be kept cannot be made.
 
 #### The list of conversations
 

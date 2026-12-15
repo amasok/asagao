@@ -295,6 +295,33 @@ type ApplyInput struct {
 	// Strict makes nothing when one picked cannot be made (not placeable, made already,
 	// being made), and takes at most agentchat.MaxPick (MCP, design-proposals.md 4 章).
 	Strict bool
+	// Names are the names the user wrote again (the TUI's e, design-tui.md 3 章), by the
+	// proposal's number: a subtask's name, a memo's first line. Cleaned as the block's
+	// (agentchat.Name); one that comes out empty is not taken. The proposal is still marked
+	// in applied by its own hash.
+	Names map[int]string
+}
+
+// renamed is st with the name the user wrote (ApplyInput.Names), if any.
+func renamed(st ProposalState, names map[int]string) ProposalState {
+	name, ok := names[st.N]
+	if !ok {
+		return st
+	}
+	name = agentchat.Name(name)
+	if name == "" {
+		return st
+	}
+	if st.Kind == agentchat.KindMemo {
+		_, rest, more := strings.Cut(st.Text, "\n")
+		if more {
+			name += "\n" + rest
+		}
+		st.Text = agentchat.Text(name)
+		return st
+	}
+	st.Name = name
+	return st
 }
 
 // ProposalMade is a proposal made.
@@ -346,7 +373,7 @@ func (p *Proposals) Apply(ctx context.Context, in ApplyInput) (ApplyResult, erro
 			refused = append(refused, ProposalNotMade{N: n, Reason: why})
 			continue
 		}
-		todo = append(todo, st)
+		todo = append(todo, renamed(st, in.Names))
 	}
 	if in.Strict && len(refused) > 0 {
 		return ApplyResult{}, p.refusedErr(refused)

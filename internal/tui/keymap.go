@@ -652,6 +652,9 @@ func (m *Model) footerHints() [][2]string {
 	if m.showing(overlayChatList) { // the conversations: only the list's keys work (chatlist.go)
 		return m.chatListFooter()
 	}
+	if m.showing(overlayProposals) { // the proposals: only their keys work (proposals.go)
+		return m.proposalsFooter()
+	}
 	if hints, ok := m.githubFooterHints(); ok { // GitHub's things are only read (ghprojects.go)
 		return append(hints, common...)
 	}

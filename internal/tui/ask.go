@@ -16,6 +16,7 @@ import (
 
 	"github.com/amasok/asagao/internal/agentask"
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/domain/agentchat"
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/desk"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
@@ -34,7 +35,7 @@ import (
 // came back is kept (app.AgentChats); a turn asked again goes on in the same conversation,
 // its earlier turns passed in the text. The answer is only shown: d puts the open turn's,
 // as the user's (tui), on the local thread of the task asked about, never sent to Asana
-// from here.
+// from here. p opens the open turn's proposals, to pick and make locally (proposals.go).
 
 // AgentDeps is [agent] of the settings, for the TUI's questions.
 type AgentDeps struct {
@@ -713,6 +714,8 @@ func (m *Model) handleAskKey(key string) (tea.Model, tea.Cmd) {
 		if m.askCanPlace() {
 			return m, m.placeAnswer(false)
 		}
+	case "p":
+		return m, m.openProposals()
 	case "a":
 		return m, m.askOn()
 	case "n":
@@ -768,6 +771,9 @@ func (m *Model) askFooter() [][2]string {
 	out := [][2]string{{"j/k", tFootMove.In(l)}, {"ctrl+d/u", tFootScroll.In(l)}}
 	if len(v.turns) > 1 {
 		out = append(out, [2]string{"[ ]", tFootTurns.In(l)})
+	}
+	if m.askCanPick() {
+		out = append(out, [2]string{"p", tFootProposals.In(l)})
 	}
 	if m.askCanPlace() {
 		out = append(out, [2]string{"d", tFootPutLocal.In(l)})
@@ -882,6 +888,13 @@ func (m *Model) renderAsk(w, h int) string {
 			lines = append(lines, m.st.today.Render(tAskTruncated.F(l, agentask.MaxAnswer>>10)))
 		}
 		lines = append(lines, "", m.st.dim.Render(tAskCheck.In(l)))
+		if n, src := turnProposals(&tn); n > 0 && tn.notKept == nil && v.chatID != "" {
+			say := tAskProposals
+			if src == agentchat.SourceList {
+				say = tAskProposalsList
+			}
+			lines = append(lines, wrap(say.N(l, n, n))...)
+		}
 		if tn.notKept != nil {
 			lines = append(lines, m.st.today.Render(tAskTurnNotKept.In(l)))
 		}
