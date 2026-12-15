@@ -34,6 +34,10 @@ type LocalOnlyRule struct {
 	DeskOrAbsent []string
 	// Always: every call works on the desk only (a tool that never reaches Asana).
 	Always bool
+	// Unless are the arguments that, given as anything but the JSON boolean false (and a
+	// key that differs from one of them only in case, whatever its value), keep an Always
+	// call from being allowed: what they ask (save_view's overwrite, Issue #255) is asked.
+	Unless []string
 	// DryRun: a call with dry_run the JSON boolean true and no confirm writes nothing
 	// (Issue #189, design.md 9 章の 4), wherever it works.
 	DryRun bool
@@ -43,7 +47,7 @@ type LocalOnlyRule struct {
 // nothing).
 func (r LocalOnlyRule) allows(in map[string]any) bool {
 	if r.Always {
-		return true
+		return !givenAny(in, r.Unless)
 	}
 	if r.DryRun && dryRunOnly(in) {
 		return true
@@ -81,6 +85,20 @@ func AllowLocalOnlyCall(rules map[string]LocalOnlyRule, server, toolName string,
 	}
 	rule, ok := rules[tool]
 	return ok && rule.allows(input)
+}
+
+// givenAny reports whether in has one of keys as anything but the JSON boolean false, or a
+// key that differs from one of them only in case (a reader that matches keys in any case,
+// as encoding/json does, would take it for that one).
+func givenAny(in map[string]any, keys []string) bool {
+	for k, v := range in {
+		for _, key := range keys {
+			if k == key && v != false || k != key && strings.EqualFold(k, key) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // dryRunOnly reports whether in asks a dry run alone: dry_run is the JSON boolean true (not

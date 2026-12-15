@@ -172,7 +172,7 @@ With `[audit] file` set, the changes the tools write to Asana and GitHub are rec
 
 With `[write] approval = "required"` or `asagao mcp --require-approval` (or `ASAGAO_REQUIRE_APPROVAL`) ([Setup](setup.md#approve-ais-writes-before-they-are-sent-optional)), the tools that write to Asana and GitHub do not send: they queue the write awaiting approval and return `sent: false`, `awaiting_approval: true`, `approval_id`, `fingerprint` (the first 12 digits) and a `note` asking not to repeat the write and to check it with `get_approval`. `confirm` and `dry_run` do not skip it. Only what the user approves in the TUI is sent ([Awaiting approval](tui.md#awaiting-approval)). Creating projects and templates, duplicating and `resolve_outbox` are refused.
 
-`save_view` and `delete_view` write only a file on this computer (`views.toml`): they do not wait for approval, and write at once.
+`save_view` and `delete_view` write only a file on this computer (`views.toml`): they do not wait for approval, and write at once. The view they are to overwrite or delete is kept first in `~/.local/share/asagao/backups/views-kept.jsonl` first (when it cannot be kept, nothing is overwritten or deleted).
 
 - `list_approvals` and `get_approval` only read, and are there whether approvals are required or not, also with `--read-only`. They touch neither Asana nor the approval key. No tool approves, rejects or discards.
 - `list_approvals` gives `{schema_version, read_at, approvals: [{tool: "asagao", scope, id, kind, summary, fingerprint, created_by, created_at, state, reason?, web_path?}]}`. `state` is `awaiting_approval`, `sending`, `held` or `failed` (with `all: true`, also `done` and `discarded`). `reason` only when held or failed. `web_path` (`/a/<id>`) only when awaiting approval, held or failed: the page the user opens in [asagao web](web.md) (`asagao web open <id>`). `get_approval` has it too.
@@ -601,11 +601,11 @@ Claude Code's permissions are per tool name, so "allow writes to local-only task
 | `update_task`, `delete_task`, `add_comment`, `update_comment`, `delete_comment` | `gid` starts with `desk:` (`add_comment` on an Asana task sends to Asana, so it is not allowed) |
 | `update_task`, `add_comment`, `update_comment`, `delete_comment` (Asana ones too) | `dry_run` is the JSON boolean `true` and there is no `confirm` (it writes nothing; the string `"true"` and input with repeated keys are not allowed) |
 | `add_local_comment`, `get_local_thread` | Always (they read and write only the local thread) |
-| `save_view`, `delete_view` | Always (they write only `views.toml`) |
+| `save_view` | Only for a new view (`overwrite` absent or `false`). An overwrite (`overwrite: true`) changes what the user's tabs show, so it is not allowed (nor a string, `null`, or `Overwrite` in another case) |
 | `move_task` | `gid` starts with `desk:`, and `project` and `section` are absent or start with `desk:` |
 | `set_parent` | `gid` starts with `desk:`, and `parent` starts with `desk:` or is empty (taking it out of its parent) |
 | `create_section`, `rename_section`, `move_section`, `delete_section`, `update_project` | `project` starts with `desk:` (not by name) |
-| Tools not in this table (`send_to_asana`, `send_to_github`, `send_comment_to_asana`, `copy_to_local`, `delete_local_project`, and tools added later) | Never, whatever the arguments |
+| Tools not in this table (`send_to_asana`, `send_to_github`, `send_comment_to_asana`, `copy_to_local`, `delete_local_project`, `delete_view`, and tools added later) | Never, whatever the arguments |
 
 - It does not look for `desk:` anywhere in the input. An Asana task whose description (`notes`) contains `desk:` is not allowed.
 - Tool names have the form `mcp__<registered name>__<tool>`, where `<registered name>` is the name given to `claude mcp add`. If you registered it under a name other than `asana`, use that name in `matcher` and `--server` (`--server` defaults to `asana`). Tools of another registered name are not allowed.

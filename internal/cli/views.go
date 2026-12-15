@@ -6,6 +6,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -16,6 +17,14 @@ import (
 
 // views are the projects' named views in views.toml (wire: config.ViewFile; Issue #242).
 func (a *app) views() usecase.Views { return usecase.Views{File: a.wiring.Views} }
+
+// writeViews is views() for views save and views rm: what they overwrite or delete is
+// kept in the store's backups first (backups/views-kept.jsonl, Issue #255).
+func (a *app) writeViews(st *Local) usecase.Views {
+	v := a.views()
+	v.Keep = st.App.Desk(time.Now).KeepView
+	return v
+}
 
 func (a *app) viewsCmd() *cobra.Command {
 	cmd := &cobra.Command{
@@ -116,13 +125,14 @@ func (a *app) viewsSaveCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			err = a.views().Save(v, force)
+			c, err := a.writeViews(st).SaveChange(v, force)
 			if errors.Is(err, usecase.ErrViewExists) {
 				return i18n.Errorf(tSearchForce, err)
 			}
 			if err != nil {
 				return err
 			}
+			_ = a.wiring.Audit.Write(ctx, c.Record()) // told through the context
 			fmt.Fprintln(cmd.OutOrStdout(), tSearchSaved.F(a.lang, v.Name))
 			return nil
 		},
@@ -160,9 +170,11 @@ func (a *app) viewsRmCmd() *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("--project: %w", err)
 			}
-			if err := a.views().Remove(pg, args[0]); err != nil {
+			c, err := a.writeViews(st).RemoveChange(pg, args[0])
+			if err != nil {
 				return err
 			}
+			_ = a.wiring.Audit.Write(ctx, c.Record()) // told through the context
 			fmt.Fprintln(cmd.OutOrStdout(), tSearchDeleted.F(a.lang, args[0]))
 			return nil
 		},

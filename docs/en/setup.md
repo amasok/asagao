@@ -280,6 +280,7 @@ Linux (logrotate): give the owner and the permissions with `create`. Do not use 
 | Local store | `~/.local/share/asagao/store.db` (SQLite, permissions 600). Holds the Asana cache and the [local-only tasks](local.md). Before deleting it, write out the local data with `asagao local export` |
 | Deleted local data | `~/.local/share/asagao/backups/desk-deleted.jsonl` (permissions 600, appended). Read when you restore from the TUI's "⌂ Local activity" |
 | Local content that was overwritten or could not be saved | `~/.local/share/asagao/backups/desk-overwritten.jsonl` (permissions 600, appended) |
+| Named views overwritten or deleted through the CLI or MCP | `~/.local/share/asagao/backups/views-kept.jsonl` (permissions 600, appended; a line has `at`, `by`, `kind` (`overwritten`, `deleted`) and `view`) |
 | Changes not sent yet from before a reset | `~/.local/share/asagao/backups/reset-<date and time>-….json` (one for each reset) |
 | The record of the writes | Where `[audit] file` says ([Record the writes](#record-the-writes-optional); e.g. `~/.local/state/asagao/audit.jsonl`, permissions 600, appended to) |
 | The local store from before a migration | `~/.local/share/asagao/backups/store-v<version>-<UTC date and time>.db` (permissions 600; the newest 3 are kept). Used in "Going back to an earlier version after updating" below |

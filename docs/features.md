@@ -106,4 +106,5 @@ assignees = ["me"]
 - 名前は 40 文字まで、1 つのプロジェクトに 20 個まで（ファイル全体で 500 個、1 つのビューは 16KB、ファイルは 1MiB まで）。同じプロジェクトに同じ名前は置けず、上書きは `--force`（MCP は `overwrite: true`）です。
 - 保存した検索（`searches.toml`）とは別のファイルで、役目も違います。保存した検索はプロジェクトをまたぐ絞り込み、ビューは 1 つのプロジェクトの見せ方です。
 - 読めない内容や知らないキーがあるとエラーになり、ファイルは書き換えません。保存のたびにファイルを書き直すので、手で書いたコメントは消えます。
+- CLI（`views save --force`・`views rm`）と MCP（`save_view` の `overwrite: true`・`delete_view`）で上書き・削除しようとするビューは、先に `~/.local/share/asagao/backups/views-kept.jsonl` に 1 行ずつ残します（[置き場所](setup.md)）。どちらも書き込みの記録（`[audit] file`）に `place` が `local`、`target` の `kind` が `view` の行を書きます。
 - `task list --view`（MCP は `list_tasks` の `view`）は、ビューの `group_by` が空なら平らな一覧です（TUI のセクションの見出しは出ません）。表示形式の `mode` は TUI だけで使います。

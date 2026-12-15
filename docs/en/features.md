@@ -106,4 +106,5 @@ assignees = ["me"]
 - A name is at most 40 characters, and a project has at most 20 views (500 in the file, 16KB a view, 1MiB the file). A project cannot have two views of the same name; `--force` (MCP: `overwrite: true`) overwrites.
 - It is a separate file from the saved searches (`searches.toml`), with another role: a saved search filters across projects, a view is how one project is shown.
 - Unreadable content or an unknown key is an error, and the file is not rewritten. Saving rewrites the file, so comments written by hand are lost.
+- A view to be overwritten or deleted through the CLI (`views save --force`, `views rm`) or MCP (`save_view` with `overwrite: true`, `delete_view`) is kept first, a line each, in `~/.local/share/asagao/backups/views-kept.jsonl` ([where things are](setup.md)). Both write a line of `place` `local` and `target` `kind` `view` in the record of the writes (`[audit] file`).
 - `task list --view` (MCP: `list_tasks`' `view`) gives a flat list when the view's `group_by` is empty (the TUI's section headings are not shown). The `mode` is used by the TUI only.

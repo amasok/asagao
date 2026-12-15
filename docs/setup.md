@@ -280,6 +280,7 @@ Linux（logrotate）: `create` で持ち主と権限を書きます。`copytrunc
 | ローカルストア | `~/.local/share/asagao/store.db`（SQLite、権限 600）。Asana のキャッシュと、[手元だけのタスク](local.md)が入っている。消す前に `asagao local export` で手元を書き出す |
 | 消した手元のデータ | `~/.local/share/asagao/backups/desk-deleted.jsonl`（権限 600、追記）。TUI の「⌂ 手元の動き」から戻すときに読む |
 | 上書きした・保存できなかった手元の内容 | `~/.local/share/asagao/backups/desk-overwritten.jsonl`（権限 600、追記） |
+| CLI・MCP で上書き・削除した名前付きビュー | `~/.local/share/asagao/backups/views-kept.jsonl`（権限 600、追記。1 行に `at`・`by`・`kind`（`overwritten`・`deleted`）・`view`） |
 | 初期化の前の未送信の変更 | `~/.local/share/asagao/backups/reset-<日時>-….json`（初期化のたびに 1 つ） |
 | 書き込みの記録 | `[audit] file` に書いた場所（[書き込みを記録する](#書き込みを記録する任意)。例 `~/.local/state/asagao/audit.jsonl`、権限 600、追記） |
 | 移行の前のローカルストア | `~/.local/share/asagao/backups/store-v<版>-<UTC の日時>.db`（権限 600、新しい 3 つを残す）。下の「更新したあと前の版に戻す」で使う |
