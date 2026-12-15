@@ -29,7 +29,8 @@ func deleteGitHubTextLinksTx(ctx context.Context, tx *sql.Tx) error {
 // by hand are not touched.
 //
 // A desk gid is resolved again here, in the transaction (design 3.3): one sent to Asana
-// since it was resolved is linked as the Asana task it was sent as; one sent to GitHub, or
+// since it was resolved is linked as the Asana task it was sent as (without waiting for the
+// Asana cache to have it: the send made it); one sent to GitHub, or
 // not on the desk, is not linked. The links to the desk tasks of deskRefs (the desk gids
 // the pull request's references hold) stay even when tasks lacks them (the task is deleted
 // or sent to GitHub: shownLink hides them, and they show again when it is restored), but

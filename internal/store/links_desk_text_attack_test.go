@@ -96,20 +96,15 @@ func TestAttackResolveDeskThroughStore(t *testing.T) {
 			t.Errorf("%s has %d rows", g, n)
 		}
 	}
-	// pr show: the linked tasks and their names
+	// pr show: the linked tasks and their names. The desk task's (GitHubLinkedTasks and
+	// TaskSummaries reading desk_tasks) come with 段 2 (tasks.md 2.3).
 	tasks, err := s.GitHubLinkedTasks(ctx, "gh:PR_a")
 	must(t, err)
 	if !slices.Contains(tasks, "777") {
 		t.Errorf("linked tasks %v lack 777", tasks)
 	}
-	if !slices.Contains(tasks, onDesk) {
-		t.Errorf("linked tasks %v lack the desk task %s", tasks, onDesk)
-	}
 	sums, err := s.TaskSummaries(ctx, tasks)
 	must(t, err)
-	if sums[onDesk].Name != "PR を結ぶ" {
-		t.Errorf("summary of the desk task: %+v (tasks %v)", sums[onDesk], tasks)
-	}
 	if sums["777"].Name != "送った先" {
 		t.Errorf("summary of 777: %+v", sums["777"])
 	}

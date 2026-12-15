@@ -216,8 +216,6 @@ func TestResolve(t *testing.T) {
 	}
 }
 
-// Asana offline: the cache resolves what it can, the rest is tried again; a pull request
-// asked already (the same updated_at) is not asked again.
 // Desk tasks (Issue #263, design 3.2): on the desk, itself; sent to Asana, the Asana task
 // once cached (else tried again); sent to GitHub or not on the desk, never (not tried again).
 func TestResolveDesk(t *testing.T) {
@@ -243,6 +241,8 @@ func TestResolveDesk(t *testing.T) {
 	}
 }
 
+// Asana offline: the cache resolves what it can, the rest is tried again; a pull request
+// asked already (the same updated_at) is not asked again.
 func TestResolveOffline(t *testing.T) {
 	st := newLinkStore(readmodel.PullRefs{ID: "gh:PR_1", UpdatedAt: "u1", Refs: []readmodel.PullRef{{CustomID: "ENG-1"}, {CustomID: "ENG-2"}}})
 	st.known["ENG-1"] = "111"
