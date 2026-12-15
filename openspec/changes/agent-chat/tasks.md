@@ -50,7 +50,7 @@
 
 ## 6. TUI の案を選ぶ画面
 
-- [ ] 6.1 新しい `internal/tui/proposals.go`: 案の一覧 (何も選ばずに開く、`✗`、`済`、カーソルの行の本文と `v` で全文、`e`、確認、作った gid を出す)
-- [ ] 6.2 `internal/tui/ask.go`: `p` と「案 N 件」の行
-- [ ] 6.3 文書: docs/tui.md・docs/local.md (英語版も)
-- [ ] 6.4 テスト (design-tui.md 5 章の段 6 の分)
+- [x] 6.1 新しい `internal/tui/proposals.go`: 案の一覧 (何も選ばずに開く、`✗`、`済`、カーソルの行の本文と `v` で全文、`e`、確認、作った gid を出す)
+- [x] 6.2 `internal/tui/ask.go`: `p` と「案 N 件」の行
+- [x] 6.3 文書: docs/tui.md・docs/local.md (英語版も)
+- [x] 6.4 テスト (design-tui.md 5 章の段 6 の分)
