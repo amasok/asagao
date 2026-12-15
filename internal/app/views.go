@@ -490,6 +490,91 @@ func (q Query) viewAssigneeGIDs(ctx context.Context, as []string) ([]string, err
 	return out, nil
 }
 
+// GroupByArg is a view's group_by (as Groupings.Stored keeps it: "assignee,field:<gid>")
+// as the CLI's --group-by and MCP's group_by take it ("assignee,<gid>"), for Groupings:
+// a field that is gone, or no longer groups, is then an error, not sections.
+func GroupByArg(stored string) string {
+	if stored == "" {
+		return ""
+	}
+	parts := strings.Split(stored, ",")
+	for i, p := range parts {
+		parts[i] = strings.TrimPrefix(p, groupByFieldPrefix)
+	}
+	return strings.Join(parts, ",")
+}
+
+// ViewProject is the gid of the project arg names, as the views keep it (design.md 4 章):
+// digits are taken as they are (a project the cache no longer has too, so that its views
+// can be listed and removed); anything else is the Asana project of the cache it names (a
+// local-only project or a GitHub Project is ErrViewNotAsana).
+func (q Query) ViewProject(ctx context.Context, arg string) (string, error) {
+	if isNumericGID(arg) {
+		return arg, nil
+	}
+	pg, place, err := q.ResolveProjectAny(ctx, arg)
+	if err != nil {
+		return "", err
+	}
+	if place != gid.PlaceAsana || isGitHubID(pg) || isDesk(pg) {
+		return "", ErrViewNotAsana
+	}
+	return pg, nil
+}
+
+// ViewSpec is the task list of project's (a gid or a name) view named name, on the day
+// today (design.md 4 章): its filter (SavedView.Spec; the mode is not used) and its
+// grouping as --group-by and group_by take it (GroupByArg; "" for a flat list).
+func (q Query) ViewSpec(ctx context.Context, views Views, project, name string, today time.Time) (readmodel.FilterSpec, string, error) {
+	pg, err := q.ViewProject(ctx, project)
+	if err != nil {
+		return readmodel.FilterSpec{}, "", err
+	}
+	v, err := views.Get(pg, name)
+	if err != nil {
+		return readmodel.FilterSpec{}, "", err
+	}
+	return v.Spec(today), GroupByArg(v.GroupBy), nil
+}
+
+// ViewListing is a view as list_views and `views list` show it: views.toml's keys, the
+// project's name (empty, and Missing, when the cache does not have the project) and its
+// number among the project's views (1 for the first: the TUI's key).
+type ViewListing struct {
+	readmodel.SavedView
+	ProjectName string `json:"project_name"`
+	Missing     bool   `json:"missing,omitempty"`
+	Number      int    `json:"number"`
+}
+
+// ListViews lists the views of project (a gid; "" for all), in the file's order, with
+// their project's name from the cache.
+func (q Query) ListViews(ctx context.Context, views Views, project string) ([]ViewListing, error) {
+	vs, err := views.List(project)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ViewListing, 0, len(vs))
+	if len(vs) == 0 {
+		return out, nil
+	}
+	ps, err := q.ListProjects(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	names := make(map[string]string, len(ps))
+	for _, p := range ps {
+		names[p.GID] = p.Name
+	}
+	count := map[string]int{}
+	for _, v := range vs {
+		count[v.Project]++
+		name, ok := names[v.Project]
+		out = append(out, ViewListing{SavedView: v, ProjectName: name, Missing: !ok, Number: count[v.Project]})
+	}
+	return out, nil
+}
+
 // asciiFold is s with ASCII letters in lower case, as SQLite's COLLATE NOCASE compares.
 func asciiFold(s string) string {
 	b := []byte(s)

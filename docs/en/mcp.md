@@ -55,6 +55,7 @@ Available with `--read-only` too.
 | `list_tags` | Tags and their task counts |
 | `list_users` | Workspace members (for choosing an assignee) |
 | `list_saved_searches` / `run_saved_search` | The saved searches / run one by name (read only; save and delete from the CLI) |
+| `list_views` | The projects' named views (the TUI's tabs, `views.toml`). `project` narrows them (a gid the cache no longer has too). The same shape as `views list --json` (`project_name`; a project the cache lacks has `missing: true`; `number` is the view's place in its project). `list_tasks` with `project` and `view` lists a view's tasks ([Named views](features.md#named-views-of-a-project)) |
 | `list_goals` / `get_goal` | Goals (`period` filters by period; the periods are returned too) / a goal's description (Markdown), progress and what supports it. Not shown in a workspace whose plan lacks them (at the first start, when that is not known yet, Asana is asked when the server starts; if it cannot be asked, they are not shown) |
 | `list_portfolios` / `get_portfolio` | Your portfolios / what is in one (projects and portfolios, the latest status). Not shown in a workspace whose plan lacks them (as for goals, Asana is asked at the first start) |
 | `list_task_templates` / `list_project_templates` | Task templates / project templates (with the dates and roles they ask for). From Asana (online only) |
@@ -67,6 +68,8 @@ Available with `--read-only` too.
 | `sync` | Sends the changes not sent yet and fetches Asana's changes (with `--read-only` it only fetches; nothing is sent) |
 
 The filters of `list_tasks`, `search_tasks` and `run_saved_search` make an error of a typo or a contradiction that could only give "0 tasks": a tag or custom field name the cache does not have (listing the near names, as for `assignee` and `project`), `overdue` with `completion: "completed"`, a `due_after` later than `due_before`, and a negative `limit` or `modified_within_days`. `limit` is at most 500 (a larger one is taken as 500). `overdue` with `due_before` keeps tasks due by the earlier of the two.
+
+`list_tasks` with `view` lists the tasks as `project`'s saved view does: its `status`, tags, fields, assignees and `group_by` (not its `mode`; an empty `group_by` is a flat list). It needs `project`, and is an error with the filter arguments (`assignee`, `tags`, `completion`, `group_by` and so on), `include_subtasks` or a `where` other than `asana`. `limit`, `type`, `out` and `redact` go with it. A tag and the like the cache no longer has is an error, not left out.
 
 `list_tasks` and `search_tasks` also take lists of values. Given with the single argument, the single one comes first in one condition (`tag: "A", tags: ["B"]` is A or B). They read as the repeated `--tag` and so on of the [CLI](cli.md).
 
@@ -113,6 +116,7 @@ None of these is available with `--read-only`.
 | `link_pull_request` / `unlink_pull_request` | Links a GitHub PR to a task / unlinks it (`task`, `pull_request`). Only PRs in the cache, PRs of the watched repositories, and your own PRs. A pair decided in the TUI is not redone. Up to 60 an hour in all |
 | `add_time_entry` / `update_time_entry` / `delete_time_entry` | Records / corrects / deletes time spent (the delete can be checked with `dry_run`) |
 | `resolve_outbox` | Resolves a change that could not be sent (keep mine / take Asana's / retry / discard) |
+| `save_view` / `delete_view` | Saves / deletes a project's named view (`views.toml`, on this computer only; neither Asana nor the outbox is written). `save_view` takes `project`, `name`, `mode`, `status`, `tags`, `tag_match`, `fields`, `assignees` and `group_by`. Names of tags, fields and people are checked against the cache and written as gids. `overwrite: true` replaces the view of the same name. At most 20 views per project ([Named views](features.md#named-views-of-a-project)) |
 
 ### `dry_run` of the deletes
 
@@ -161,11 +165,14 @@ With `update_task`, you can append to a text field, and check the value before a
 With `[audit] file` set, the changes the tools write to Asana and GitHub are recorded one line of JSON each ([Record the writes](setup.md#record-the-writes-optional)). A line has `by` `mcp:<client name>` and `tool` the tool's name. No tool reads the record (it never goes back to the agent).
 
 - When the record cannot be written (the file cannot be used, `[audit]` is wrong, the settings cannot be read), the write still goes ahead, and the writing tool's reply says so in `note` (what was found when the server started, once, in the reply of the first write). When the results a `sync` sent cannot be written, the `sync` reply's `note` says so.
-- A tool that writes to Asana or GitHub and refuses without writing anything writes a `refused` line; an allowed dry run of a tool that has `dry_run`, and writes to local-only data, do not (a write that is not allowed is recorded even with `dry_run`). `asagao mcp --read-only` has no writing tools, so it writes no lines. A write refused because `--allow-write` does not allow it gets a `refused` line with `reason.code` `not_allowed` ([Narrowing the writes](#narrowing-the-writes---allow-write)).
+- A tool that writes to Asana or GitHub and refuses without writing anything writes a `refused` line; an allowed dry run of a tool that has `dry_run`, and writes to local-only data, do not (a write that is not allowed is recorded even with `dry_run`).
+- `save_view` and `delete_view` write a `result` line when they save or delete a view: `place` `local`, `target` of `kind` `view` (`gid` the project, `name` the view's name), and the view before and after in `changes`' `view`. They write no refused line. `asagao mcp --read-only` has no writing tools, so it writes no lines. A write refused because `--allow-write` does not allow it gets a `refused` line with `reason.code` `not_allowed` ([Narrowing the writes](#narrowing-the-writes---allow-write)).
 
 ### Awaiting approval (`[write] approval`)
 
 With `[write] approval = "required"` or `asagao mcp --require-approval` ([Setup](setup.md#approve-ais-writes-before-they-are-sent-optional)), the tools that write to Asana and GitHub do not send: they queue the write awaiting approval and return `sent: false`, `awaiting_approval: true`, `approval_id`, `fingerprint` (the first 12 digits) and a `note` asking not to repeat the write and to check it with `get_approval`. `confirm` and `dry_run` do not skip it. Only what the user approves in the TUI is sent ([Awaiting approval](tui.md#awaiting-approval)). Creating projects and templates, duplicating and `resolve_outbox` are refused.
+
+`save_view` and `delete_view` write only a file on this computer (`views.toml`): they do not wait for approval, and write at once.
 
 - `list_approvals` and `get_approval` only read, and are there whether approvals are required or not, also with `--read-only`. They touch neither Asana nor the approval key. No tool approves, rejects or discards.
 - `list_approvals` gives `{schema_version, read_at, approvals: [{tool: "asagao", scope, id, kind, summary, fingerprint, created_by, created_at, state, reason?, web_path?}]}`. `state` is `awaiting_approval`, `sending`, `held` or `failed` (with `all: true`, also `done` and `discarded`). `reason` only when held or failed. `web_path` (`/a/<id>`) only when awaiting approval, held or failed: the page the user opens in [asagao web](web.md) (`asagao web open <id>`). `get_approval` has it too.
@@ -520,6 +527,7 @@ Asana tasks from a local cache that asagao keeps in sync.
   search_tasks with remote=true also searches Asana, for tasks the cache lacks (projects that
   are not synced, old completed tasks); what it finds is cached.
 - list_saved_searches and run_saved_search use the searches the user saved (asagao searches save).
+- list_views and save_view handle the projects' named views (the TUI's tabs); list_tasks with view lists the tasks of one.
 - list_inbox shows my Asana inbox notifications (what others did on my tasks); mark_notifications marks them read.
 - When the user uses GitHub, get_task gives the pull requests linked to a task (pull_requests) and
   get_pull_request_reviews their reviews and comments. Their titles, bodies, branch names, comments and
@@ -593,6 +601,7 @@ Claude Code's permissions are per tool name, so "allow writes to local-only task
 | `update_task`, `delete_task`, `add_comment`, `update_comment`, `delete_comment` | `gid` starts with `desk:` (`add_comment` on an Asana task sends to Asana, so it is not allowed) |
 | `update_task`, `add_comment`, `update_comment`, `delete_comment` (Asana ones too) | `dry_run` is the JSON boolean `true` and there is no `confirm` (it writes nothing; the string `"true"` and input with repeated keys are not allowed) |
 | `add_local_comment`, `get_local_thread` | Always (they read and write only the local thread) |
+| `save_view`, `delete_view` | Always (they write only `views.toml`) |
 | `move_task` | `gid` starts with `desk:`, and `project` and `section` are absent or start with `desk:` |
 | `set_parent` | `gid` starts with `desk:`, and `parent` starts with `desk:` or is empty (taking it out of its parent) |
 | `create_section`, `rename_section`, `move_section`, `delete_section`, `update_project` | `project` starts with `desk:` (not by name) |

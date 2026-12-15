@@ -53,6 +53,7 @@ flowchart LR
 | `list_tags` | タグとタスク数 |
 | `list_users` | ワークスペースのメンバー（担当者の指定に使う） |
 | `list_saved_searches` / `run_saved_search` | 保存した検索の一覧 / 名前を指定して実行（読み取りだけ。保存・削除は CLI から） |
+| `list_views` | プロジェクトの名前付きビュー（TUI のタブ、`views.toml`）の一覧。`project` で絞る（キャッシュに無い gid も可）。`views list --json` と同じ形（`project_name`、キャッシュに無いプロジェクトは `missing: true`、`number` はプロジェクトの中の番号）。`list_tasks` に `project` と `view` を渡すと、そのビューの一覧を取れる（[名前付きビュー](features.md#プロジェクトの名前付きビュー)） |
 | `list_goals` / `get_goal` | ゴールの一覧（`period` で期間に絞る。期間の一覧も返す） / ゴールの説明（マークダウン）・進み具合・支えているもの。プランにないワークスペースでは出ない（まだ分からない初めての起動では、起動のときに Asana に聞いてから決める。聞けなければ出さない） |
 | `list_portfolios` / `get_portfolio` | 自分のポートフォリオの一覧 / 中身（プロジェクトとポートフォリオ、最新のステータス）。プランにないワークスペースでは出ない（ゴールと同じく、初めての起動では Asana に聞いてから決める） |
 | `list_task_templates` / `list_project_templates` | タスクテンプレート / プロジェクトテンプレート（求められる日付・役割つき）の一覧。Asana から取る（オンラインのみ） |
@@ -65,6 +66,8 @@ flowchart LR
 | `sync` | 未送信の変更を送り、Asana の変更を取り込む（`--read-only` では取り込むだけで、未送信の変更は送らない） |
 
 `list_tasks`・`search_tasks`・`run_saved_search` の絞り込みは、結果が「0 件」になるだけの書き間違いや矛盾をエラーにします: キャッシュにないタグ・カスタムフィールドの名前（`assignee`・`project` と同じく、近い名前を並べる）、`overdue` と `completion: "completed"`、`due_before` より後の `due_after`、負の `limit`・`modified_within_days`。`limit` は 500 まで（それより大きいと 500 にする）。`overdue` に `due_before` を添えると、早いほうの日までに絞ります。
+
+`list_tasks` の `view` は、`project` の保存したビューの `status`・タグ・項目・担当者・`group_by` で一覧を出します（`mode` は使いません。`group_by` が空なら平らな一覧）。`project` が要り、条件の引数（`assignee`・`tags`・`completion`・`group_by` など）・`include_subtasks`・`asana` 以外の `where` と一緒ならエラーです。`limit`・`type`・`out`・`redact` は使えます。キャッシュから消えたタグなどは外さずにエラーにします。
 
 `list_tasks`・`search_tasks` は、値を並びで渡す引数も受け付けます。単数の引数と一緒に書くと、単数を先頭にして 1 つの条件にまとめます（`tag: "A", tags: ["B"]` は A か B）。読み方は [CLI](cli.md) の `--tag` などの繰り返しと同じです。
 
@@ -111,6 +114,7 @@ flowchart LR
 | `link_pull_request` / `unlink_pull_request` | GitHub の PR をタスクに結ぶ / 結び付けを外す（`task`・`pull_request`）。結べるのはキャッシュにある PR・見るリポジトリの PR・自分の PR だけ。TUI で決めた組はやり直さない。合わせて 1 時間に 60 回まで |
 | `add_time_entry` / `update_time_entry` / `delete_time_entry` | 作業時間を記録する / 直す / 削除する（削除は `dry_run` で確かめられる） |
 | `resolve_outbox` | 送れなかった変更を解決（こちらを採用 / Asana を採用 / 再送 / 取り消し） |
+| `save_view` / `delete_view` | プロジェクトの名前付きビューを保存 / 削除（`views.toml`、この PC だけ。Asana にも outbox にも書かない）。`save_view` は `project`・`name`・`mode`・`status`・`tags`・`tag_match`・`fields`・`assignees`・`group_by`。タグ・項目・人の名前はキャッシュで確かめて gid で書く。同じ名前は `overwrite: true` で置き換える。1 つのプロジェクトに 20 個まで（[名前付きビュー](features.md#プロジェクトの名前付きビュー)） |
 
 ### 削除の `dry_run`
 
@@ -159,11 +163,14 @@ flowchart LR
 設定 `[audit] file` を書くと、道具が Asana と GitHub に書いた変更を 1 行 1 件の JSON で記録します（[書き込みを記録する](setup.md#書き込みを記録する任意)）。行の `by` は `mcp:<クライアントの名前>`、`tool` は道具の名前です。記録を読む道具はありません（エージェントに記録を返さないため）。
 
 - 記録が書けないとき（ファイルが使えない、`[audit]` の値が誤っている、設定が読めない）も、書き込みはそのまま進めます。そのことを、書き込みの道具の返事の `note` に出します（サーバーの起動のときに分かったことは、最初の書き込みの返事に 1 回）。`sync` で送った結果が書けないときは `sync` の返事の `note` に出ます。
-- Asana・GitHub に書く道具が何も書かずに断ったときは `refused` の行を書きます。`dry_run` を持つ道具の許可にある dry run と、手元だけの書き込みでは書きません（許可にない書き込みは `dry_run` でも記録します）。`asagao mcp --read-only` では書き込みの道具がないので、行は出ません。`--allow-write` で許していない書き込みを断ったときは、`reason.code` が `not_allowed` の `refused` の行です（[書き込みを絞る](#書き込みを絞るallow-write)）。
+- Asana・GitHub に書く道具が何も書かずに断ったときは `refused` の行を書きます。`dry_run` を持つ道具の許可にある dry run と、手元だけの書き込みでは書きません（許可にない書き込みは `dry_run` でも記録します）。
+- `save_view`・`delete_view` は、保存・削除したときに `place` が `local`、`target` の `kind` が `view`（`gid` がプロジェクト、`name` がビューの名前）の `result` の行を書きます（`changes` の `view` に前と後）。断ったときの行は書きません。`asagao mcp --read-only` では書き込みの道具がないので、行は出ません。`--allow-write` で許していない書き込みを断ったときは、`reason.code` が `not_allowed` の `refused` の行です（[書き込みを絞る](#書き込みを絞るallow-write)）。
 
 ### 承認待ち（`[write] approval`）
 
 設定 `[write] approval = "required"` か `asagao mcp --require-approval` のとき（[セットアップ](setup.md#ai-の書き込みを承認してから送る任意)）、Asana と GitHub に書く道具は送らずに承認待ちに積み、`sent: false`・`awaiting_approval: true`・`approval_id`・`fingerprint`（指紋の先頭 12 桁）と、同じ書き込みを繰り返さず `get_approval` で確かめるよう求める `note` を返します。`confirm`・`dry_run` で飛ばせません。利用者が TUI で承認したものだけが送られます（[承認待ち](tui.md#承認待ち)）。プロジェクト・テンプレートの作成、複製、`resolve_outbox` は断ります。
+
+`save_view`・`delete_view` は手元のファイル（`views.toml`）だけを書くので、承認待ちにせず、その場で書きます。
 
 - `list_approvals`・`get_approval` は読むだけで、承認が要らない設定でも `--read-only` でも出ます。Asana にも承認の鍵にも触りません。承認・却下・捨てる道具はありません。
 - `list_approvals` は `{schema_version, read_at, approvals: [{tool: "asagao", scope, id, kind, summary, fingerprint, created_by, created_at, state, reason?, web_path?}]}`。`state` は `awaiting_approval`・`sending`・`held`・`failed`（`all: true` で `done`・`discarded` も）。`reason` は保留・失敗のときだけ。`web_path`（`/a/<id>`）は承認待ち・保留・失敗のときだけで、利用者が [asagao web](web.md) で開くページ（`asagao web open <id>`）。`get_approval` にも付く。
@@ -519,6 +526,7 @@ Asana tasks from a local cache that asagao keeps in sync.
   search_tasks with remote=true also searches Asana, for tasks the cache lacks (projects that
   are not synced, old completed tasks); what it finds is cached.
 - list_saved_searches and run_saved_search use the searches the user saved (asagao searches save).
+- list_views and save_view handle the projects' named views (the TUI's tabs); list_tasks with view lists the tasks of one.
 - list_inbox shows my Asana inbox notifications (what others did on my tasks); mark_notifications marks them read.
 - When the user uses GitHub, get_task gives the pull requests linked to a task (pull_requests) and
   get_pull_request_reviews their reviews and comments. Their titles, bodies, branch names, comments and
@@ -592,6 +600,7 @@ Claude Code の許可はツール名ごとなので、「手元への書き込�
 | `update_task`・`delete_task`・`add_comment`・`update_comment`・`delete_comment` | `gid` が `desk:` で始まる（Asana のタスクへの `add_comment` は Asana に送るので許可しない） |
 | `update_task`・`add_comment`・`update_comment`・`delete_comment`（Asana のものにも） | `dry_run` が JSON の真偽値の `true` で、`confirm` が無い（何も書かない。文字列の `"true"`・キーの重なった入力は許可しない） |
 | `add_local_comment`・`get_local_thread` | いつも許可（手元の会話だけを読み書きする） |
+| `save_view`・`delete_view` | いつも許可（`views.toml` だけを書く） |
 | `move_task` | `gid` が `desk:` で始まり、`project`・`section` が無いか `desk:` で始まる |
 | `set_parent` | `gid` が `desk:` で始まり、`parent` が `desk:` で始まるか空（親から外す） |
 | `create_section`・`rename_section`・`move_section`・`delete_section`・`update_project` | `project` が `desk:` で始まる（名前では許可しない） |

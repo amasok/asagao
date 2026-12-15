@@ -12,11 +12,11 @@
 
 ## 1b. CLI・MCP
 
-- [ ] 1.6 `internal/wire/wire.go`: `config.ViewFile{}` を CLI・MCP・TUI の `Deps` に渡す。`internal/cli/root.go` に `Views app.ViewFile`、`internal/mcpserver/server.go` に `Views`
-- [ ] 1.7 `internal/cli/views.go` (新): `views list|save|rm` (design.md 4 章。`rm` は数字の gid ならキャッシュに無くても受ける、`list` はキャッシュに無いプロジェクトに `missing`)。`internal/cli/task.go`: `--view` (条件のフラグ・`--include-subtasks` と一緒ならエラー、`--project` 必須、`group_by` が空なら平らな一覧、`SavedView.Spec` と `group_by` で今の一覧の道に流す)
-- [ ] 1.8 `internal/mcpserver/views.go` (新): `list_views`・`save_view`・`delete_view` (注記 `DestructiveHint`、承認待ちにしない、`auditCall`・`auditDone` で監査に残す)。`internal/mcpserver/tasks.go`・`io.go`: `list_tasks` の `view` (`include_subtasks`・`where` が `asana` 以外はエラー)。`allow.go`: `writeTools` に `save_view`・`delete_view`、`readTools` に `list_views`。`desk.go`: `LocalOnlyHookRules` に `save_view`・`delete_view`。`server.go` の説明に 1 行
-- [ ] 1.9 文書: `docs/cli.md`・`docs/mcp.md`・`docs/features.md` (`views.toml` の鍵と例、`searches.toml` との違い、保存で手書きのコメントが消えること、`--view` で `group_by` が空なら平らな一覧)・`docs/setup.md` (設定のフォルダのファイルの一覧に `views.toml`) と英語版 `docs/en/` の同じもの
-- [ ] 1.10 テスト (1b): `cli` (`views save`→`list`→`--view`→`rm`、`--view` と `--tag`・`--include-subtasks` でエラー、`--force`、キャッシュに無いプロジェクトの `rm`・`list`)。`mcpserver` (`save_view` の上限と制御文字、読み取り専用のサーバーに `save_view` が無い、`approval = "required"` でも待たずに書く、監査に残る、`list_tasks` の `view`、`delete_view` の注記)
+- [x] 1.6 `internal/wire/wire.go`: `config.ViewFile{}` を CLI・MCP・TUI の `Deps` に渡す。`internal/cli/root.go` に `Views app.ViewFile`、`internal/mcpserver/server.go` に `Views`
+- [x] 1.7 `internal/cli/views.go` (新): `views list|save|rm` (design.md 4 章。`rm` は数字の gid ならキャッシュに無くても受ける、`list` はキャッシュに無いプロジェクトに `missing`)。`internal/cli/task.go`: `--view` (条件のフラグ・`--include-subtasks` と一緒ならエラー、`--project` 必須、`group_by` が空なら平らな一覧、`SavedView.Spec` と `group_by` で今の一覧の道に流す)
+- [x] 1.8 `internal/mcpserver/views.go` (新): `list_views`・`save_view`・`delete_view` (注記 `DestructiveHint`、承認待ちにしない、`auditCall`・`auditDone` で監査に残す)。`internal/mcpserver/tasks.go`・`io.go`: `list_tasks` の `view` (`include_subtasks`・`where` が `asana` 以外はエラー)。`allow.go`: `writeTools` に `save_view`・`delete_view`、`readTools` に `list_views`。`desk.go`: `LocalOnlyHookRules` に `save_view`・`delete_view`。`server.go` の説明に 1 行
+- [x] 1.9 文書: `docs/cli.md`・`docs/mcp.md`・`docs/features.md` (`views.toml` の鍵と例、`searches.toml` との違い、保存で手書きのコメントが消えること、`--view` で `group_by` が空なら平らな一覧)・`docs/setup.md` (設定のフォルダのファイルの一覧に `views.toml`) と英語版 `docs/en/` の同じもの
+- [x] 1.10 テスト (1b): `cli` (`views save`→`list`→`--view`→`rm`、`--view` と `--tag`・`--include-subtasks` でエラー、`--force`、キャッシュに無いプロジェクトの `rm`・`list`)。`mcpserver` (`save_view` の上限と制御文字、読み取り専用のサーバーに `save_view` が無い、`approval = "required"` でも待たずに書く、監査に残る、`list_tasks` の `view`、`delete_view` の注記)
 
 ## 2. TUI
 

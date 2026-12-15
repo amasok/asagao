@@ -132,6 +132,7 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 	s.addInboxTools(srv)
 	s.addGoalTools(ctx, srv)
 	s.addSearchTools(srv)
+	s.addViewTools(srv) // (save_view and delete_view only without --read-only)
 	s.addAgentTools(srv)
 	timeTracking := s.timeTracking().Available(ctx) // (once, for the reads and the writes)
 	if timeTracking {

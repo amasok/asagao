@@ -161,6 +161,7 @@ func (a *app) taskListCmd() *cobra.Command {
 	var offline bool
 	var groupBy, whereArg, typeArg, output string
 	var subtasks bool
+	var viewName string
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List tasks (from the local store; by default your incomplete tasks; with .asana.json, that project's incomplete tasks)",
@@ -194,6 +195,11 @@ func (a *app) taskListCmd() *cobra.Command {
 			if err != nil {
 				return i18n.Errorf(tTypeWhich)
 			}
+			if viewName != "" {
+				if err := checkViewFlags(cmd, subtasks, where); err != nil {
+					return err
+				}
+			}
 			if subtasks && groupBy != "" {
 				return i18n.Errorf(tSubtasksGroupBy)
 			}
@@ -209,7 +215,7 @@ func (a *app) taskListCmd() *cobra.Command {
 				return err
 			}
 			defer st.Close()
-			if !cmd.Flags().Changed("project") && where.Has(idgid.PlaceAsana) { // .asana.json names an Asana project
+			if viewName == "" && !cmd.Flags().Changed("project") && where.Has(idgid.PlaceAsana) { // .asana.json names an Asana project
 				c, err := a.repoContext()
 				if err != nil {
 					return err
@@ -219,10 +225,16 @@ func (a *app) taskListCmd() *cobra.Command {
 					noteContext(cmd, a.lang, c, tCtxList)
 				}
 			}
-			open := false
-			list, err := f.filter(ctx, st, cmd, where, "me", &open, time.Now())
-			if err != nil {
-				return err
+			var list usecase.TaskList
+			if viewName != "" { // the view's conditions and grouping (Issue #242)
+				if list, groupBy, err = a.viewList(cmd, st, f, viewName); err != nil {
+					return err
+				}
+			} else {
+				open := false
+				if list, err = f.filter(ctx, st, cmd, where, "me", &open, time.Now()); err != nil {
+					return err
+				}
 			}
 			rd, err := a.redactor(ctx, st)
 			if err != nil {
@@ -324,8 +336,53 @@ func (a *app) taskListCmd() *cobra.Command {
 	cmd.Flags().StringVar(&typeArg, "type", "", "Narrow by type: milestone, approval or task (an ordinary task)")
 	cmd.Flags().BoolVar(&subtasks, "include-subtasks", false, "List each task's subtasks (all the way down) right after it (Asana tasks only)")
 	cmd.Flags().StringVarP(&output, "output", "o", "", "Write the same JSON as --json to this file (created 0600 and replaced whole; - for stdout)")
+	cmd.Flags().StringVar(&viewName, "view", "", "List as the project's saved view of this name does (asagao views; with --project, not with the filter flags): its status, conditions and grouping")
 	a.registerRedact(cmd)
 	return cmd
+}
+
+// viewFilterFlags are the flags of task list that say what a view says (Issue #242): with
+// --view they are an error, so that which wins is never a question.
+var viewFilterFlags = []string{"tag", "field", "assignee", "tag-match", "completed", "all", "overdue",
+	"due-before", "due-after", "section", "group-by", "modified-within"}
+
+// checkViewFlags refuses what does not go with --view: the filter flags,
+// --include-subtasks, a --where other than asana, and no --project.
+func checkViewFlags(cmd *cobra.Command, subtasks bool, where usecase.Where) error {
+	var with []string
+	for _, name := range viewFilterFlags {
+		if cmd.Flags().Changed(name) {
+			with = append(with, "--"+name)
+		}
+	}
+	switch {
+	case len(with) > 0:
+		return i18n.Errorf(tViewWithFilters, strings.Join(with, ", "))
+	case subtasks:
+		return i18n.Errorf(tViewSubtasks)
+	case where != usecase.WhereAsana:
+		return i18n.Errorf(tViewWhere)
+	case !cmd.Flags().Changed("project"):
+		return i18n.Errorf(tViewNeedProject)
+	}
+	return nil
+}
+
+// viewList is the list of the project's view named name: its filter (with --limit) and its
+// grouping as --group-by takes it ("" for a flat list).
+func (a *app) viewList(cmd *cobra.Command, st *Local, f listFlags, name string) (usecase.TaskList, string, error) {
+	ctx := cmd.Context()
+	now := time.Now()
+	spec, groupBy, err := st.App.Query().ViewSpec(ctx, a.views(), f.project, name, now)
+	if err != nil {
+		return usecase.TaskList{}, "", err
+	}
+	spec.Limit = f.limit
+	list, err := st.App.Query().BuildFilterWhere(ctx, spec, usecase.WhereAsana, now)
+	if err != nil {
+		return list, "", fmt.Errorf("--view %q: %w", name, err)
+	}
+	return list, groupBy, nil
 }
 
 func (a *app) searchCmd() *cobra.Command {

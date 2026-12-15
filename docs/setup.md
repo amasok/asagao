@@ -203,7 +203,7 @@ text = "cut"   # 長い文（説明・コメント・本文）の書き方: cut�
 | `pid` | 書いたプロセス |
 | `by` | 入り口: `tui`・`cli`・`cli:agent`・`mcp:<クライアントの名前>`。送った結果の行は、送ったプロセスの入り口。CLI の `cli` と `cli:agent` は環境変数（`ASAGAO_ACTOR`・`CLAUDECODE` など）による自己申告で、証明ではありません（環境変数を外せば、AI でも `cli` になります）。MCP の `mcp:<名前>` も、クライアントが名乗る名前で、証明ではありません |
 | `tool` | MCP は道具の名前、CLI は命令の語（`task edit`）、TUI は変更の種類。同期で送った結果は `push`。outbox を通らずにすぐ送るもの（プロジェクトの作成・アーカイブ・メンバー・複製、テンプレート、手元のプロジェクトの送信）は `create_project` などの名前、`asagao api` は `api` |
-| `place` | `asana`・`github` |
+| `place` | `asana`・`github`・`local`（手元のファイルだけ: ビューの保存・削除） |
 | `call` | 1 回の呼び出しの印（`queued`・`refused`）。1 回で何件も積んだ行をまとめる |
 | `op`・`queued_at` | outbox の番号と、積んだ時刻。この 2 つで `queued` の行と `result` の行を結ぶ（すぐ送るものにはない） |
 | `attempts` | 送った回数（`result`） |
@@ -276,6 +276,7 @@ Linux（logrotate）: `create` で持ち主と権限を書きます。`copytrunc
 |---|---|
 | 設定 | `~/.config/asagao/config.toml` |
 | 保存した検索 | `~/.config/asagao/searches.toml`（権限 600） |
+| プロジェクトの名前付きビュー | `~/.config/asagao/views.toml`（権限 600。[名前付きビュー](features.md#プロジェクトの名前付きビュー)） |
 | ローカルストア | `~/.local/share/asagao/store.db`（SQLite、権限 600）。Asana のキャッシュと、[手元だけのタスク](local.md)が入っている。消す前に `asagao local export` で手元を書き出す |
 | 消した手元のデータ | `~/.local/share/asagao/backups/desk-deleted.jsonl`（権限 600、追記）。TUI の「⌂ 手元の動き」から戻すときに読む |
 | 上書きした・保存できなかった手元の内容 | `~/.local/share/asagao/backups/desk-overwritten.jsonl`（権限 600、追記） |

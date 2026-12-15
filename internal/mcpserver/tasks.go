@@ -42,6 +42,11 @@ func filterLimit(limit, def int) int {
 }
 
 func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.CallToolResult, TasksOutput, error) {
+	if in.View != "" { // a saved view's conditions (Issue #242)
+		if err := s.viewInput(ctx, &in); err != nil {
+			return nil, TasksOutput{}, err
+		}
+	}
 	where, err := app.ParseWhere(in.Where, app.ListWhere)
 	if err != nil {
 		return nil, TasksOutput{}, err

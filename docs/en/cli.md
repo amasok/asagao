@@ -77,6 +77,12 @@ With `--redact`, `task list`, `search` and `task show` replace people's names in
 asagao task list --project Prototype --assignee any --redact --output tasks.json
 ```
 
+`task list --project <project> --view <name>` lists the tasks as the project's [named view](features.md#named-views-of-a-project) does: its status, tags, fields, assignees and grouping (not its `mode`). A view whose `group_by` is empty (sections) gives the same flat list as `task list --project` without `--view` (the TUI's section headings are not shown). With the filter flags (`--tag`, `--field`, `--assignee`, `--tag-match`, `--completed`, `--all`, `--overdue`, `--due-*`, `--section`, `--group-by`, `--modified-within`), `--include-subtasks` or a `--where` other than `asana` it is an error, and it needs `--project`. `--limit`, `--json`, `--output`, `--redact` and `--type` go with it. A tag and the like the cache no longer has is an error, not left out.
+
+```sh
+asagao task list --project Home --view by-assignee --json
+```
+
 Dates can be `YYYY-MM-DD` / `today` / `tomorrow` / `yesterday` / `+Nd` / `-Nd`.
 
 Local-only tasks are shown with `--where local` or `all`.
@@ -273,6 +279,7 @@ $ asagao task list --where github --project amasok/1
 | `git scan [<commit>\|<range>...]` / `git install-hook` | Comment on and complete tasks by the task IDs in commit messages ([git integration](#git-integration)) |
 | `mcp [--read-only \| --allow-write <write>...]` | Start as an MCP server (stdio; [MCP server](mcp.md)). `--allow-write` can be given any number of times, and allows only the writes given ([Narrowing the writes](mcp.md#narrowing-the-writes---allow-write)) |
 | `hook allow-local-only [--server <registered name>]` | Called from Claude Code's PreToolUse hook. Allows, without asking, only the MCP calls that act on local-only things (`desk:`) ([Permission settings](mcp.md#permission-settings-claude-code)) |
+| `views list [--project] [--json]` / `views save <name> --project <p> [--mode] [--status] [--tag]... [--tag-match] [--field]... [--assignee]... [--group-by] [--force]` / `views rm <name> --project <p>` | List / save / delete the projects' named views (the TUI's tabs, `views.toml`; [Named views](features.md#named-views-of-a-project)). `views list` also lists the views of a project the cache lacks, marked "(not in the cache)" (`--json`: `missing: true`). `views rm` takes in `--project` a gid the cache lacks too |
 | `local comment <Asana task gid> <text>` | Write in the local thread of an Asana task (not sent to Asana, and no one is notified; [Attaching to an Asana task](local.md#attaching-to-an-asana-task)) |
 | `local thread <Asana task gid> [--all]` | Read the local thread (by default the newest 50; `--json` has the same shape as MCP's `get_local_thread`). A message sent to Asana has `→ Sent to Asana 15:06 (AI claude)` on its heading line |
 | `local send <desk: gid of a message> [--dry-run] [--yes --confirm <token>]` | Send a message in the thread as an Asana comment. Run in a terminal, it shows the content and asks `y/N`. When not in a terminal, or for an agent (`cli:agent`), `--dry-run` gives a token and `--yes --confirm <token>` sends it (treated as sent by the agent alone: only its own messages, up to 10 times an hour, with a signature; [Turning a message in a thread into an Asana comment](local.md#turning-a-message-in-a-thread-into-an-asana-comment)) |
@@ -295,6 +302,7 @@ Commands that delete something work under both names, `rm` and `delete` (the hel
 | `section rm` | `section delete` | `--yes` (`-y`) |
 | `tag rm` | `tag delete` | `--yes` (`-y`) |
 | `searches rm` | `searches remove`, `searches delete` | none |
+| `views rm` | `views remove`, `views delete` | none |
 | `comment delete` | `comment rm` | `--yes` (`-y`) |
 | `time delete` | `time rm` | `--yes` (`-y`) |
 

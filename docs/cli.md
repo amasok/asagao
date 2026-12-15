@@ -77,6 +77,12 @@ asagao task list --project 試作 --type milestone --include-subtasks --all --js
 asagao task list --project 試作 --assignee any --redact --output tasks.json
 ```
 
+`task list --project <プロジェクト> --view <名前>` は、プロジェクトの[名前付きビュー](features.md#プロジェクトの名前付きビュー)の状態・タグ・項目・担当者・グループ分けで一覧を出します（表示形式の `mode` は使いません）。ビューの `group_by` が空（セクション）なら、`--view` なしの `task list --project` と同じ平らな一覧です（TUI のセクションの見出しは出ません）。条件のフラグ（`--tag`・`--field`・`--assignee`・`--tag-match`・`--completed`・`--all`・`--overdue`・`--due-*`・`--section`・`--group-by`・`--modified-within`）・`--include-subtasks`・`asana` 以外の `--where` と一緒ならエラーで、`--project` が要ります。`--limit`・`--json`・`--output`・`--redact`・`--type` は使えます。キャッシュから消えたタグなどは、外さずにエラーにします。
+
+```sh
+asagao task list --project 新居 --view 担当者別 --json
+```
+
 日付は `YYYY-MM-DD` / `today` / `tomorrow` / `yesterday` / `+Nd` / `-Nd` で指定できます。
 
 手元だけのタスクは、`--where local` か `all` のときに出ます。
@@ -272,6 +278,7 @@ $ asagao task list --where github --project amasok/1
 | `git scan [<コミット>\|<範囲>...]` / `git install-hook` | コミットメッセージのタスク ID でコメント・完了（[git 連携](#git-連携)） |
 | `mcp [--read-only \| --allow-write <書き込み>...]` | MCP サーバーとして起動（stdio。[MCP サーバー](mcp.md)）。`--allow-write` は何回でも書けて、書いた書き込みだけを許す（[書き込みを絞る](mcp.md#書き込みを絞るallow-write)） |
 | `hook allow-local-only [--server <登録名>]` | Claude Code の PreToolUse フックから呼ぶ。手元だけ（`desk:`）に効く MCP の呼び出しだけを確認なしで許可する（[許可の設定](mcp.md#許可の設定claude-code)） |
+| `views list [--project] [--json]` / `views save <名前> --project <p> [--mode] [--status] [--tag]... [--tag-match] [--field]... [--assignee]... [--group-by] [--force]` / `views rm <名前> --project <p>` | プロジェクトの名前付きビュー（TUI のタブ、`views.toml`）の一覧 / 保存 / 削除（[名前付きビュー](features.md#プロジェクトの名前付きビュー)）。`views list` はキャッシュに無いプロジェクトのビューも出し、「(キャッシュに無い)」と書く（`--json` は `missing: true`）。`views rm` の `--project` は、キャッシュに無い gid でも受ける |
 | `local comment <Asana のタスクの gid> <本文>` | Asana のタスクの手元の会話に書く（Asana に送らず、だれにも通知しない。[Asana のタスクに付ける](local.md#asana-のタスクに付ける)） |
 | `local thread <Asana のタスクの gid> [--all]` | 手元の会話を読む（既定は新しい 50 件。`--json` は MCP の `get_local_thread` と同じ形）。Asana に送った発言は見出しの行に `→ Asana に送りました 15:06 (AI claude)` |
 | `local send <発言の desk: の gid> [--dry-run] [--yes --confirm <札>]` | 会話の発言を Asana のコメントとして送る。端末で動かすと中身を見せて `y/N`。端末でないとき・agent（`cli:agent`）は `--dry-run` で札を出し、`--yes --confirm <札>` で送る（agent だけで送る扱い: 自分の発言だけ、1 時間に 10 回まで、署名付き。[会話の発言を Asana のコメントにする](local.md#会話の発言を-asana-のコメントにする)） |
@@ -294,6 +301,7 @@ $ asagao task list --where github --project amasok/1
 | `section rm` | `section delete` | `--yes`（`-y`） |
 | `tag rm` | `tag delete` | `--yes`（`-y`） |
 | `searches rm` | `searches remove`・`searches delete` | なし |
+| `views rm` | `views remove`・`views delete` | なし |
 | `comment delete` | `comment rm` | `--yes`（`-y`） |
 | `time delete` | `time rm` | `--yes`（`-y`） |
 
