@@ -54,6 +54,7 @@ var (
 	tActSidebar             = i18n.New("プロジェクト一覧を隠す / 出す", "Hide / show the projects")
 	tActWider               = i18n.New("詳細を広く", "Wider detail")
 	tActNarrower            = i18n.New("詳細を狭く", "Narrower detail")
+	tActHideDetail          = i18n.New("詳細ペインを隠す / 出す", "Hide / show the detail pane")
 	tActMark                = i18n.New("印を付ける / 外す（まとめて操作）", "Mark / unmark (to act on many)")
 	tActMarkDown            = i18n.New("印を付けて下へ（押し続けると範囲に付く）", "Mark and move down (hold for a range)")
 	tActMarkUp              = i18n.New("印を付けて上へ（押し続けると範囲に付く）", "Mark and move up (hold for a range)")

@@ -144,6 +144,8 @@ func (m *Model) actions() []action {
 		{id: "sidebar", key: "b", shortcut: []string{"b"}, group: groupView, label: tActSidebar.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.layoutKey("b") }},
 		{id: "wider", key: ">", shortcut: []string{">"}, group: groupView, label: tActWider.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.layoutKey(">") }},
 		{id: "narrower", key: "<", shortcut: []string{"<"}, group: groupView, label: tActNarrower.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.layoutKey("<") }},
+		// ¥ too: the JIS keyboard's ¥ key sends ¥ (\ is option+¥); runMenuKey reads ¥ as \
+		{id: "hide_detail", key: "\\", shortcut: []string{"\\", "¥"}, group: groupView, label: tActHideDetail.In(l), ctx: ctxSidebar | ctxList | ctxDetail, ready: (*Model).detailPaneToggleable, run: func(m *Model) tea.Cmd { return m.layoutKey("\\") }},
 		{id: "mark", key: "V", shortcut: []string{"V"}, group: groupView, label: tActMark.In(l), ctx: ctxList, run: (*Model).toggleMark},
 		{id: "mark_down", shortcut: []string{"J", "shift+down"}, group: groupView, label: tActMarkDown.In(l), ctx: ctxList, run: func(m *Model) tea.Cmd { return m.markStep(+1) }},
 		{id: "mark_up", shortcut: []string{"K", "shift+up"}, group: groupView, label: tActMarkUp.In(l), ctx: ctxList, run: func(m *Model) tea.Cmd { return m.markStep(-1) }},
@@ -259,7 +261,7 @@ func deskActivityAction(a action) bool {
 		return false
 	case groupView:
 		switch a.id {
-		case "sidebar", "wider", "narrower":
+		case "sidebar", "wider", "narrower", "hide_detail":
 			return true
 		}
 		return false
@@ -295,6 +297,9 @@ func (m *Model) runShortcut(key string) (tea.Cmd, bool) {
 func (m *Model) runMenuKey(key string) tea.Cmd {
 	if key == "esc" || key == "space" {
 		return nil
+	}
+	if key == "¥" { // the JIS keyboard's ¥ key (hide_detail's \)
+		key = "\\"
 	}
 	for _, a := range m.available() {
 		if a.key == key {
