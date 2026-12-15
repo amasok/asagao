@@ -320,6 +320,9 @@ func TestPickerSearchAttackControlsAndModifiers(t *testing.T) {
 			t.Fatalf("%v closed the chooser", k)
 		}
 		q := h.m.picker.search.query
+		if k.Mod != 0 && strings.Contains(q, "a") {
+			t.Fatalf("%v typed through a modifier: %q", k, q)
+		}
 		for _, r := range q {
 			if r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) || r == 0xfffd {
 				t.Fatalf("%v: control left in %q", k, q)
