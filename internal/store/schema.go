@@ -957,6 +957,7 @@ CREATE TABLE asana_changes_meta (
 	key   TEXT PRIMARY KEY,
 	value TEXT NOT NULL DEFAULT ''
 );
+INSERT INTO asana_changes_meta(key, value) SELECT 'me', value FROM sync_state WHERE key = 'me_gid' AND value <> '';
 ALTER TABLE tasks ADD COLUMN local_sent_at TEXT NOT NULL DEFAULT '';
 ALTER TABLE tasks ADD COLUMN pulled_at     TEXT NOT NULL DEFAULT '';
 `,

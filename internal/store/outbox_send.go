@@ -193,6 +193,14 @@ func (s *Store) completeOp(ctx context.Context, id int64, fn func(*sql.Tx) error
 		if err := fn(tx); err != nil {
 			return err
 		}
+		// what the send moves in Asana (modified_at) is not recorded as a change (Issue #279)
+		var task string
+		if err := tx.QueryRowContext(ctx, "SELECT task_gid FROM outbox WHERE id = ?", id).Scan(&task); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if err := markSent(ctx, tx, task); err != nil {
+			return err
+		}
 		return finishSentTx(ctx, tx, id) // an approval's is kept, sent
 	})
 }

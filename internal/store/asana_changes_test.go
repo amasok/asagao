@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -286,5 +287,47 @@ func TestCompleteOpMarksSent(t *testing.T) {
 	must(t, s.db.QueryRow("SELECT local_sent_at FROM tasks WHERE gid = 't1'").Scan(&sent))
 	if sent == "" {
 		t.Fatal("local_sent_at not written")
+	}
+}
+
+// A time entry (or an attachment) sent moves the task's modified_at only: not recorded.
+func TestPulledTimeEntryEchoIsNotRecorded(t *testing.T) {
+	s := changesStore(t)
+	ctx := context.Background()
+	gid, err := s.AddTimeEntryLocal(ctx, "t1", 45, "2026-12-16", me, chNew)
+	must(t, err)
+	add := opsOfKind(t, s, OpAddTimeEntry)[0]
+	if ok, err := s.BeginSend(ctx, add.ID, chNew); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	must(t, s.CompleteTimeEntry(ctx, add.ID, gid, "t1", model.TimeEntry{GID: "e9", DurationMinutes: 45, EnteredOn: "2026-12-16"}))
+	t1 := myTask()
+	t1.ModifiedAt = chNew
+	pullMine(t, s, t1)
+	if got := changes(t, s); len(got) != 0 {
+		t.Fatalf("the time entry's echo recorded: %+v", got)
+	}
+}
+
+// A store migrated from before the record knows whose it is (the account of sync_state):
+// another account afterwards empties it even without a sync in between.
+func TestMigrationKeepsTheRecordsAccount(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "store.db")
+	s := openNew(t, path)
+	must(t, s.SetSyncState(ctx, keyMeGID, "me"))
+	idx := slices.IndexFunc(migrations, func(m string) bool { return strings.Contains(m, "CREATE TABLE asana_changes ") })
+	if idx < 0 {
+		t.Fatal("no migration of asana_changes")
+	}
+	rollbackTo(t, s.db, idx)
+	s.Close()
+	s, err := Open(ctx, path)
+	must(t, err)
+	defer s.Close()
+	var v string
+	must(t, s.db.QueryRow("SELECT value FROM asana_changes_meta WHERE key = 'me'").Scan(&v))
+	if v != "me" {
+		t.Fatalf("meta me = %q", v)
 	}
 }
