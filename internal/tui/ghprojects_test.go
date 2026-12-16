@@ -162,7 +162,8 @@ func TestGitHubProjectListByStatus(t *testing.T) {
 	}
 	raw := strings.Join(h.m.listLines(300, 40), "\n")
 	s := ansi.Strip(raw)
-	for _, want := range []string{"asagao#142 Projects を読む", "@me @bob +1", "enhancement]52;c;aGk= · tui · Iteration 2",
+	// (#271: the assignees and the labels are columns; the iteration, not one, stays)
+	for _, want := range []string{"asagao#142 Projects を読む", "@me @bob", "Iteration 2", " enhancement",
 		"PR lib#7 外の PR  Iteration 1  外", "下書き 設計を書く", "web#8 README を書く", "見る権利の無い Item 2 件"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the list lacks %q:\n%s", want, s)

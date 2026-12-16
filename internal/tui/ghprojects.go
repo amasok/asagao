@@ -290,12 +290,13 @@ func githubRef(l i18n.Lang, g *readmodel.GitHubItem) string {
 
 // githubRowName is an item's name in a list row (its kind, number and title) and what
 // follows it: its assignees (two, then +n), labels (two), iteration, and 外 for an outsider's
-// (in l).
-func githubRowName(l i18n.Lang, t *readmodel.TaskSummary) (name, extra string) {
+// (in l). In a list with columns (cols, #271 design.md 4.2) the assignees and labels are
+// left to them, and the iteration too when its field is one of them.
+func githubRowName(l i18n.Lang, t *readmodel.TaskSummary, cols *listCols) (name, extra string) {
 	g := t.GitHub
 	name = githubRef(l, g) + oneline.String(t.Name)
 	var parts []string
-	if len(g.Assignees) > 0 {
+	if len(g.Assignees) > 0 && cols == nil {
 		var who []string
 		for i, a := range g.Assignees {
 			if i == 2 {
@@ -308,13 +309,16 @@ func githubRowName(l i18n.Lang, t *readmodel.TaskSummary) (name, extra string) {
 	}
 	var tail []string
 	for i, label := range g.Labels {
-		if i == 2 {
+		if i == 2 || cols != nil {
 			break
 		}
 		tail = append(tail, oneline.String(label))
 	}
 	for _, f := range g.Fields {
 		if f.Type == ghmodel.FieldIteration && f.Value != "" {
+			if cols != nil && shows(cols.items, cardItemField+f.FieldID) {
+				break
+			}
 			tail = append(tail, oneline.String(f.Value))
 			break
 		}

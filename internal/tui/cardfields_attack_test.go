@@ -353,8 +353,8 @@ func TestCardFieldsAttackChoiceIsPerProject(t *testing.T) {
 	}
 }
 
-// #259 attack: the one-line card follows the choice and the list's rows do not.
-func TestCardFieldsAttackListRowsUnchanged(t *testing.T) {
+// #259 attack: the one-line card follows the choice, and so do the list's columns (#271).
+func TestCardFieldsAttackListRowsFollow(t *testing.T) {
 	h, _ := cardFieldHarness(t)
 	h.run(h.m.setCardFields("p1", cardChoice{items: []string{}}))
 	h.m.board.lines = true
@@ -369,8 +369,8 @@ func TestCardFieldsAttackListRowsUnchanged(t *testing.T) {
 	if h.m.boardActive() {
 		t.Fatal("board still active")
 	}
-	if s := h.screen(); !strings.Contains(s, "[高]") || strings.Contains(s, "見積:3") {
-		t.Fatalf("list row changed with the card choice:\n%s", s)
+	if s := h.screen(); strings.Contains(s, "[高]") || !strings.Contains(s, "見積:3") {
+		t.Fatalf("list row does not follow the choice:\n%s", s)
 	}
 }
 

@@ -24,10 +24,10 @@
 
 ## 3. 一覧の列 (design.md 4・5・6 章)
 
-- [ ] 3.1 `internal/tui/listcols.go` (新): `listCols`、`(m *Model) listColumns(w int) *listCols` (出す一覧かどうか、列と幅は `m.list.all` から、結果を取っておく、名前に 20 字残して後ろの列から省く)、`(m *Model) colCells(t, cols, faded, selected) string`
-- [ ] 3.2 `internal/tui/view.go` `listLines`・`taskLine`: `listColumns` を 1 回作って `taskLine` に渡す (呼ぶのは `listLines` の 2 か所)。`cols != nil` のとき `fieldBadges` と `githubRowName` の担当者・ラベルを付けず (イテレーションは列に無いとき・`外` はいつも残す。`githubRowName` に引数を足すか部分を分けて返す)、`deskTaskRight` には列を引いた幅を渡し、右端の期日の代わりに列を描く。選んでいる行も同じ位置
-- [ ] 3.3 テスト: design.md 8 章の「リストの列」
-- [ ] 3.4 文書: `docs/tui.md`・`docs/en/tui.md` のリストの行の説明 (列・順・省き方・色、期日を残したいなら先頭に並べる)
+- [x] 3.1 `internal/tui/listcols.go` (新): `listCols`、`(m *Model) listColumns(w int) *listCols` (出す一覧かどうか、列と幅は `m.list.all` から、結果を取っておく、名前に 20 字残して後ろの列から省く)、`(m *Model) colCells(t, cols, faded, selected) string`
+- [x] 3.2 `internal/tui/view.go` `listLines`・`taskLine`: `listColumns` を 1 回作って `taskLine` に渡す (呼ぶのは `listLines` の 2 か所)。`cols != nil` のとき `fieldBadges` と `githubRowName` の担当者・ラベルを付けず (イテレーションは列に無いとき・`外` はいつも残す。`githubRowName` に引数を足すか部分を分けて返す)、`deskTaskRight` には列を引いた幅を渡し、右端の期日の代わりに列を描く。選んでいる行も同じ位置
+- [x] 3.3 テスト: design.md 8 章の「リストの列」
+- [x] 3.4 文書: `docs/tui.md`・`docs/en/tui.md` のリストの行の説明 (列・順・省き方・色、期日を残したいなら先頭に並べる)
 
 ## 4. マウスのドラッグ (design-picker.md 3 章)
 

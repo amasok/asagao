@@ -547,7 +547,24 @@ A card shows the assignee and the due date under the name, the tags, and a line 
 - The fields are shown when they have a value, whatever their type, in the line of fields in their order: a single- or multi-select field (on GitHub, single select and iteration) as `[value]`, others as `name:value` (e.g. `[High] Estimate:3`). Up to 30 fields can be shown.
 - "Back to the default" drops the choice (shown only when you have chosen). "Column width back to automatic" is shown only on the board when you chose a width with `{` / `}`.
 - In a GitHub Project, the due date field cannot be chosen (the card shows it as the due date). A local project has the assignee, the due date and the tags only. A field no longer in the project is not shown, and goes from the choice the next time you change it.
-- The choice is remembered per project on this computer. The list's rows do not change for now.
+- The choice is remembered per project on this computer. The list shows the same items as columns after the name (see "The list's columns" below).
+
+##### The list's columns
+
+In a project's list, the items shown are columns after the name, in the order they are chosen (one column per field).
+
+```
+☐ Review the API design [waits 1] ▸2   @Sato      12/18   urgent  external +1   [High]   Estimate:3
+☐ ◆ First release                      @Suzuki    Today                         [Mid]
+☑ Login screen                         @Sato      12/01   UI                             Estimate:1
+```
+
+- The assignee is `@name` (a GitHub item's `@login`s) up to 14 wide, the due date 7 wide on the right, the tags as chips on one line up to 24 wide (`+n` for those that do not fit), and a field `[value]` or `name:value` up to 16 wide. Longer ones are cut with `…`.
+- A column is as wide as its longest value among the list's tasks (the tasks of folded sections count too, so opening one does not move the columns). A column no task has a value for is not shown.
+- Colors: the assignee teal; the due date green ahead, orange today, red past; the tags on their colors (gray for a tag without one and a GitHub label); the fields gray. A done task and a local task being sent have every column dim. On a terminal without colors the tags are `#urgent`. The selected row is reversed, its columns in the same places.
+- A row with columns does not put an important field's `[High]` or a GitHub item's assignees and labels after the name (the columns show them; nor those taken off). The iteration stays after the name unless it is a column. An outsider's item's `ext` and the other marks (an approval's mark, the pull requests' mark, `↑`, the number of subtasks and so on) stay as before. Who changed a local task and when is right after the name, before the columns.
+- In a narrow list the name keeps 20 and the last columns are left out. To keep the due date, put it first with `"`.
+- Only the lists of projects (Asana, a GitHub Project, a local project) show columns. My Tasks, Recent, the inbox, a saved search, typed search words and the timeline show the due date at the right and `[High]` after the name, as before.
 - When a [named view](#named-views) is chosen and has columns (`columns`), its items are shown. The chooser's title is "Shown · view "<name>"", and changing them with `"` puts `*` on the view's tab (they are not written to this computer's settings; "Overwrite" saves them in the view). "Follow the project's choice" at the top stops using the view's items. When the chosen view has no columns, `"` changes the project's choice (the title ends with "· view "<name>" follows the project"); "Give this view its own choice" at the top makes the items shown the view's.
 - Going back and forth with an older asagao: an older one reads only the chosen fields, so the order and the assignee, due date or tags taken off do not apply there. Using `"` in an older one brings the assignee, the due date and the tags back to the top in this one.
 
