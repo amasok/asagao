@@ -11,8 +11,10 @@ type listState struct {
 	rows   []row // the rows shown: all minus collapsed groups
 	all    []row // every row
 	cursor int   // index into rows; always on a task row when any exist
-	offset int
-	seq    int // drops stale task loads
+	// colsCache: the columns last made for all (listcols.go, Issue #271)
+	colsCache *listColsCache
+	offset    int
+	seq       int // drops stale task loads
 	// scope is the scope whose tasks are in all (to tell a reload from a switch).
 	scope string
 
@@ -38,4 +40,5 @@ type listState struct {
 	fieldFilters    []fieldFilter
 	assigneeFilters []namedGID             // not used on My Tasks
 	saved           *readmodel.SavedSearch // the saved search shown (searches.go)
+	viewCols        map[string]viewColumns // by project: what its chosen view shows (views.go, Issue #271)
 }

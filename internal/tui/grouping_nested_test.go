@@ -294,7 +294,7 @@ func TestGroupByNestedStickyParent(t *testing.T) {
 		t.Fatalf("%d lines for a height of %d", len(lines), h.m.listHeight())
 	}
 	h.m.selectInList("t1")
-	if lines := h.m.listLines(60, h.m.listHeight()); strings.Count(ansi.Strip(strings.Join(lines, "\n")), "Me") != 1 {
+	if lines := h.m.listLines(60, h.m.listHeight()); strings.Count(ansi.Strip(strings.Join(lines, "\n")), "▾ Me") != 1 { // (@Me is the assignee's column)
 		t.Fatalf("at the top the header is not pinned again: %q", lines)
 	}
 }

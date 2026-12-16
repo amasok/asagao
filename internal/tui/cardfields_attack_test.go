@@ -49,7 +49,11 @@ func TestCardFieldsAttackParseLimits(t *testing.T) {
 		"github path-ish dropped":   {"gh:PVT_1", `{"fields":["../x","a/b","a.b","a:b","é"]}`, []string{}},
 		"30 ids kept":               {"p1", ids(30), nil}, // checked below
 	} {
-		got := parseCardFields(c.project, c.raw)
+		parsed := parseCardFields(c.project, c.raw)
+		got := choiceFields(parsed)
+		if parsed.items != nil && !slices.Equal(parsed.items[:3], cardItemWords) {
+			t.Errorf("%s: an older value lacks the three words: %v", name, parsed.items)
+		}
 		if name == "30 ids kept" {
 			if len(got) != 30 || got[0] != "1000" || got[29] != "1029" {
 				t.Errorf("%s: %d kept %v", name, len(got), got)
@@ -65,7 +69,7 @@ func TestCardFieldsAttackParseLimits(t *testing.T) {
 	for i := 0; i < 40; i++ {
 		s = append(s, `"x"`, `"1"`, fmt.Sprintf(`"%d"`, 2000+i))
 	}
-	got := parseCardFields("p1", `{"fields":[`+strings.Join(s, ",")+`]}`)
+	got := choiceFields(parseCardFields("p1", `{"fields":[`+strings.Join(s, ",")+`]}`))
 	if len(got) != 30 || got[0] != "1" || got[1] != "2000" {
 		t.Errorf("mixed: %d %v", len(got), got)
 	}
@@ -118,7 +122,7 @@ func TestCardFieldsAttackBrokenStoredValues(t *testing.T) {
 			t.Errorf("%s: chooser rendered %s", name, bad)
 		}
 		for _, it := range h.m.picker.items {
-			if it.value != "" && !strings.HasPrefix(it.value, "\x00") && !slices.Contains([]string{"101", "102", "103"}, it.value) {
+			if it.value != "" && !strings.HasPrefix(it.value, "\x00") && !slices.Contains(withWords("101", "102", "103"), it.value) {
 				t.Errorf("%s: odd item %q", name, it.value)
 			}
 		}
@@ -203,19 +207,19 @@ func TestCardFieldsAttackOldReadAfterChoice(t *testing.T) {
 	if len(old) != 1 {
 		t.Fatalf("%d msgs", len(old))
 	}
-	h.run(m.setCardFields("p1", []string{"102"}))
+	h.run(m.setCardFields("p1", cardChoice{items: fieldItems("102")}))
 	h.send(old[0])
-	if !slices.Equal(m.cardFields, []string{"102"}) {
+	if !slices.Equal(m.cardFields.items, fieldItems("102")) {
 		t.Fatalf("the old read brought back %v", m.cardFields)
 	}
-	if got := storedCardFields(t, st, "p1"); got != `{"fields":["102"]}` {
+	if got := storedCardFields(t, st, "p1"); got != `{"columns":["field:102"],"fields":["102"]}` {
 		t.Fatalf("stored %s", got)
 	}
 	// and the reset: an old read of "chosen" arriving after the reset
 	old = loadedMsgs(m.loadList())
-	h.run(m.setCardFields("p1", nil))
+	h.run(m.setCardFields("p1", cardChoice{}))
 	h.send(old[0])
-	if m.cardFields != nil {
+	if m.cardFields.items != nil {
 		t.Fatalf("the old read brought back %v after a reset", m.cardFields)
 	}
 }
@@ -224,16 +228,16 @@ func TestCardFieldsAttackOldReadAfterChoice(t *testing.T) {
 func TestCardFieldsAttackChoiceThenResetWhileSaving(t *testing.T) {
 	h, st := cardFieldHarness(t)
 	m := h.m
-	w1 := m.setCardFields("p1", []string{"101"})
-	m.setCardFields("p1", []string{"101", "102"})
-	if m.setCardFields("p1", nil) != nil {
+	w1 := m.setCardFields("p1", cardChoice{items: fieldItems("101")})
+	m.setCardFields("p1", cardChoice{items: fieldItems("101", "102")})
+	if m.setCardFields("p1", cardChoice{}) != nil {
 		t.Fatal("second write started")
 	}
 	h.run(w1)
 	if got := storedCardFields(t, st, "p1"); got != "" {
 		t.Fatalf("stored %q, want the reset to be last", got)
 	}
-	if m.cardFields != nil || m.cardFieldsSaving != nil || m.cardFieldsQueued != nil {
+	if m.cardFields.items != nil || m.cardFieldsSaving != nil || m.cardFieldsQueued != nil {
 		t.Fatalf("state %v %v %v", m.cardFields, m.cardFieldsSaving, m.cardFieldsQueued)
 	}
 }
@@ -242,7 +246,7 @@ func TestCardFieldsAttackChoiceThenResetWhileSaving(t *testing.T) {
 func TestCardFieldsAttackForeignSavedMsg(t *testing.T) {
 	h, _ := cardFieldHarness(t)
 	m := h.m
-	w := m.setCardFields("p1", []string{"101"})
+	w := m.setCardFields("p1", cardChoice{items: fieldItems("101")})
 	gen := m.cardFieldsGen
 	h.send(cardFieldsSavedMsg{w: &cardFieldsWrite{project: "p1"}})
 	if m.cardFieldsSaving == nil || m.cardFieldsGen != gen {
@@ -266,7 +270,7 @@ func TestCardFieldsAttackWriteError(t *testing.T) {
 	if err := st.Close(); err != nil {
 		t.Fatal(err)
 	}
-	h.cursorToCardField("102")
+	h.cursorToCardField("field:102")
 	h.key("enter")
 	if m.cardFieldsSaving != nil || m.cardFieldsQueued != nil {
 		t.Fatal("a failed write is left running")
@@ -274,7 +278,7 @@ func TestCardFieldsAttackWriteError(t *testing.T) {
 	if m.status == "" {
 		t.Error("no status for a failed write")
 	}
-	if !slices.Equal(m.cardFields, []string{"101", "102"}) {
+	if !slices.Equal(m.cardFields.items, withWords("101", "102")) {
 		t.Errorf("cards %v", m.cardFields)
 	}
 	h.cursorToCardField(cardFieldsReset)
@@ -289,10 +293,10 @@ func TestCardFieldsAttackWriteError(t *testing.T) {
 func TestCardFieldsAttackChooserCursorAndRedraw(t *testing.T) {
 	h, _ := cardFieldHarness(t)
 	h.key(`"`)
-	h.cursorToCardField("103")
+	h.cursorToCardField("field:103")
 	h.key("enter") // chosen: the reset item appears above
 	p := h.m.picker
-	if p.cursor < 0 || p.cursor >= len(p.items) || p.items[p.cursor].value != "103" {
+	if p.cursor < 0 || p.cursor >= len(p.items) || p.items[p.cursor].value != "field:103" {
 		t.Fatalf("cursor on %d of %v", p.cursor, h.pickerLabels())
 	}
 	h.cursorToCardField(cardFieldsReset)
@@ -323,7 +327,7 @@ func TestCardFieldsAttackOtherProjectChooser(t *testing.T) {
 	h.key(`"`)
 	p := m.picker
 	p.project = "p2" // the chooser belongs to a project we are not in
-	h.m.pickCardField(p, pickerItem{value: "101"})
+	h.m.pickCardField(p, pickerItem{value: "field:101"})
 	if m.picker != nil {
 		t.Error("the chooser of another project stays")
 	}
@@ -340,7 +344,7 @@ func TestCardFieldsAttackOtherProjectChooser(t *testing.T) {
 func TestCardFieldsAttackChoiceIsPerProject(t *testing.T) {
 	h, _ := cardFieldHarness(t)
 	m := h.m
-	m.cardFields, m.cardFieldsProject = []string{"102"}, "p2"
+	m.cardFields, m.cardFieldsProject = cardChoice{items: fieldItems("102")}, "p2"
 	if got := h.taskByGID("t1").fields(); got != "[高]" {
 		t.Fatalf("another project's choice showed: %q", got)
 	}
@@ -349,15 +353,15 @@ func TestCardFieldsAttackChoiceIsPerProject(t *testing.T) {
 	}
 }
 
-// #259 attack: the one-line card follows the choice and the list's rows do not.
-func TestCardFieldsAttackListRowsUnchanged(t *testing.T) {
+// #259 attack: the one-line card follows the choice, and so do the list's columns (#271).
+func TestCardFieldsAttackListRowsFollow(t *testing.T) {
 	h, _ := cardFieldHarness(t)
-	h.run(h.m.setCardFields("p1", []string{}))
+	h.run(h.m.setCardFields("p1", cardChoice{items: []string{}}))
 	h.m.board.lines = true
 	if s := h.screen(); strings.Contains(s, "[高]") {
 		t.Fatalf("one-line card keeps the mark with none chosen:\n%s", s)
 	}
-	h.run(h.m.setCardFields("p1", []string{"102"}))
+	h.run(h.m.setCardFields("p1", cardChoice{items: fieldItems("102")}))
 	if s := h.screen(); strings.Contains(s, "[高]") || !strings.Contains(s, "見積:3") {
 		t.Fatalf("one-line card with 見積 chosen:\n%s", s)
 	}
@@ -365,8 +369,8 @@ func TestCardFieldsAttackListRowsUnchanged(t *testing.T) {
 	if h.m.boardActive() {
 		t.Fatal("board still active")
 	}
-	if s := h.screen(); !strings.Contains(s, "[高]") || strings.Contains(s, "見積:3") {
-		t.Fatalf("list row changed with the card choice:\n%s", s)
+	if s := h.screen(); strings.Contains(s, "[高]") || !strings.Contains(s, "見積:3") {
+		t.Fatalf("list row does not follow the choice:\n%s", s)
 	}
 }
 
@@ -414,14 +418,10 @@ func TestCardFieldsAttackGitHubDueNotOffered(t *testing.T) {
 	if h.m.picker == nil || h.m.picker.kind != pickCardFields {
 		t.Fatalf("no chooser: %s", h.m.status)
 	}
-	var ids []string
-	for _, it := range h.m.picker.items {
-		ids = append(ids, it.value)
-	}
-	if !slices.Equal(ids, []string{"F_S", "F_B"}) {
+	if ids := h.uncheckedCardFields(); !slices.Equal(ids, fieldItems("F_S", "F_B")) {
 		t.Fatalf("choices %v, want [F_S F_B]", ids)
 	}
-	h.cursorToCardField("F_B")
+	h.cursorToCardField("field:F_B")
 	h.key("enter")
 	item := h.taskByGID("gh:PVTI_3")
 	if got := item.fields(); !strings.Contains(got, "開始:2026-11-01") || strings.Contains(got, "期日") {
@@ -489,15 +489,16 @@ func TestCardFieldsAttackStates(t *testing.T) {
 		if want != "" && !strings.Contains(strings.Join(h.pickerLabels(), "\n"), want) {
 			t.Errorf("state %v: labels %v lack %q", state, h.pickerLabels(), want)
 		}
+		p.cursor = slices.IndexFunc(p.items, func(it pickerItem) bool { return it.disabled })
 		h.key("enter") // acting on a disabled item changes nothing
-		if got := h.m.cardFields; got != nil {
+		if got := h.m.cardFields; got.items != nil {
 			t.Errorf("state %v: enter chose %v", state, got)
 		}
 	}
 }
 
-// #259 attack: the fields chosen at the chooser are only the ones the project has now, in
-// its order, even when the stored choice has more or another order.
+// #259 attack (#271): the fields chosen at the chooser are only the ones the project has
+// now, in the order shown, the new one last.
 func TestCardFieldsAttackOrderAndGone(t *testing.T) {
 	h, st := cardFieldHarness(t)
 	if err := st.SetCardFields(context.Background(), "p1", `{"fields":["103","999","101"]}`); err != nil {
@@ -505,9 +506,9 @@ func TestCardFieldsAttackOrderAndGone(t *testing.T) {
 	}
 	h.run(h.m.loadTasks())
 	h.key(`"`)
-	h.cursorToCardField("102")
+	h.cursorToCardField("field:102")
 	h.key("enter")
-	if got := storedCardFields(t, st, "p1"); got != `{"fields":["101","102","103"]}` {
+	if got := storedCardFields(t, st, "p1"); got != storedChoice(withWords("103", "101", "102")...) {
 		t.Fatalf("stored %s", got)
 	}
 }

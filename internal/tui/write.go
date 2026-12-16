@@ -684,10 +684,23 @@ func (m *Model) createTask(input string) tea.Cmd {
 		if m.calendarActive() { // (the calendar shows Asana's only)
 			return m.quickCreate(input, now, in, defaultDue, markLocal+" "+tDeskAddedHidden.In(m.lang), true)
 		}
+		if m.shownWhere() == whereAsana { // (not shown: say so, the selection stays, Issue #274)
+			return m.quickCreate(input, now, in, defaultDue, markLocal+" "+tDeskAddedWhereHidden.In(m.lang), true)
+		}
 		if m.search.query != "" { // (shown if it matches the search: the selection stays)
 			return m.quickCreate(input, now, in, defaultDue, m.deskAddedHere(), true)
 		}
 		return m.quickCreate(input, now, in, defaultDue, m.deskAddedHere(), false)
+	}
+	// Not shown by the where (a search's, too): say so, the selection stays (Issue #274).
+	// In a local project the task is a local-only one; in a GitHub Project, not Asana's.
+	switch where := m.shownWhere(); {
+	case app.LocalOnly(in.Project) || app.LocalOnly(in.Section):
+		if where == whereAsana {
+			return m.quickCreate(input, now, in, defaultDue, markLocal+" "+tDeskAddedWhereHidden.In(m.lang), true)
+		}
+	case where == whereLocal && sc.gh == nil && !app.OnGitHub(in.Project):
+		return m.quickCreate(input, now, in, defaultDue, tWriteCreatedWhereHidden.In(m.lang), true)
 	}
 	return m.quickCreate(input, now, in, defaultDue, tWriteCreated.In(m.lang), false)
 }

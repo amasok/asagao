@@ -27,6 +27,11 @@ func (m *Model) View() tea.View {
 	v := tea.NewView(m.render())
 	v.AltScreen = true
 	v.WindowTitle = "asagao"
+	// The mouse only while the chooser of what is shown is open (design-picker.md 3.1): a
+	// drag reorders its items. Elsewhere the terminal keeps its own selection of text.
+	if m.picker != nil && m.picker.kind == pickCardFields {
+		v.MouseMode = tea.MouseModeCellMotion
+	}
 	return v
 }
 
@@ -40,6 +45,9 @@ func (m *Model) render() string {
 	}
 	footer := m.renderFooter()
 	bodyH := m.bodyHeightWith(footer)
+	if m.picker != nil {
+		m.picker.area = pickerArea{} // (set again when the chooser is drawn)
+	}
 	var body string
 	switch {
 	case m.showing(overlayHelp):
@@ -64,6 +72,7 @@ func (m *Model) render() string {
 		body = m.renderGoals(m.width, bodyH)
 	case m.picker != nil:
 		body = m.renderPicker(m.width, bodyH)
+		m.picker.area.top += lipgloss.Height(header) // (the rows above the body)
 	case m.showing(overlayMenu):
 		body = m.renderMenuPane(bodyH)
 	default:
@@ -818,6 +827,7 @@ func (m *Model) listLines(w, h int) []string {
 	}
 	end := min(len(m.list.rows), m.list.offset+h)
 	timeW, whoW, verbW := m.deskActivityCols(m.list.rows[m.list.offset:end])
+	cols := m.listColumns(w) // (#271: the same for every row, so they line up)
 	for i := m.list.offset; i < end; i++ {
 		r := m.list.rows[i]
 		if r.act != nil {
@@ -848,10 +858,10 @@ func (m *Model) listLines(w, h int) []string {
 		indent := r.indent() // under a header of the second of two axes
 		tw := max(1, w-len(indent))
 		if mark, ok := m.markGutter(r.task); ok {
-			lines = append(lines, indent+mark+m.taskLine(r.task, r.depth, tw-2, today, i == m.list.cursor))
+			lines = append(lines, indent+mark+m.taskLineCols(r.task, r.depth, tw-2, today, i == m.list.cursor, cols))
 			continue
 		}
-		lines = append(lines, indent+m.taskLine(r.task, r.depth, tw, today, i == m.list.cursor))
+		lines = append(lines, indent+m.taskLineCols(r.task, r.depth, tw, today, i == m.list.cursor, cols))
 	}
 	if m.listOnlyHeaders() { // a project's sections without a task: why, under them (#230)
 		lines = append(append(lines, ""), m.emptyListLines()...)
@@ -874,11 +884,18 @@ func (m *Model) listOnlyHeaders() bool {
 	return true
 }
 
+// taskLine is t's row in a list without columns: its due date on the right.
 func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, selected bool) string {
+	return m.taskLineCols(t, depth, w, today, selected, nil)
+}
+
+// taskLineCols is t's row w wide: the check, the name and its marks, then the columns cols
+// (listcols.go, #271 design.md 4 章), or the due date when cols is nil.
+func (m *Model) taskLineCols(t *readmodel.TaskSummary, depth, w int, today string, selected bool, cols *listCols) string {
 	ghExtra := ""
 	if t.GitHub != nil { // an item of a GitHub Project: its kind and number before its title (ghprojects.go)
 		item := *t
-		item.Name, ghExtra = githubRowName(m.lang, t)
+		item.Name, ghExtra = githubRowName(m.lang, t, cols)
 		t = &item
 	}
 	check := markOpen
@@ -893,7 +910,10 @@ func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, s
 		check = strings.Repeat("  ", depth-1) + markChild + " " + check
 	}
 	due := shortDue(m.lang, t.DueOn, m.deps.Now())
-	extra := fieldBadges(t)
+	extra := ""
+	if cols == nil { // (with columns, the fields are in them)
+		extra = fieldBadges(t)
+	}
 	// A milestone's ◆ is at the head of its name, in gold; an approval's mark, the first of
 	// its badges, is purple: bytes [apStart, apEnd) of extra (Issue #268 design 6 章).
 	ms := ""
@@ -961,28 +981,43 @@ func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, s
 	if t.Place.IsDesk() && !m.currentScope().local {
 		local = markLocal + " "
 	}
-	right, rightW := m.deskTaskRight(t, w, selected)
+	// On the right: the due date (a space and 7), or the columns (each with its gap).
+	tailW := 1 + 7
+	if cols != nil {
+		tailW = cols.width
+	}
+	deskW := w // (who changed a local-only task is left out by the width the columns leave)
+	if cols != nil {
+		deskW -= cols.width
+	}
+	right, rightW := m.deskTaskRight(t, deskW, selected)
 	if t.MaybeInAsana && rightW == 0 { // narrow: after the name
 		extra += "  " + tDeskMaybeRow.In(m.lang)
 	}
 	if t.MaybeOnGitHub && rightW == 0 {
 		extra += "  " + tDeskMaybeGitHubRow.In(m.lang)
 	}
-	dueW := 7
 	checkW := ansi.StringWidth(check)
 	rightCol := 0
 	if rightW > 0 {
 		rightCol = rightW + 1
 	}
-	nameW := max(4, w-checkW-1-ansi.StringWidth(local)-ansi.StringWidth(ms)-dueW-1-rightCol)
+	nameW := max(4, w-checkW-1-ansi.StringWidth(local)-ansi.StringWidth(ms)-tailW-rightCol)
 	name := ansi.Truncate(t.Name+extra, nameW, "…")
+	faded := t.Completed || sending
+	tail := func(s lipgloss.Style) string {
+		if cols != nil {
+			return m.colCells(t, cols, faded, selected)
+		}
+		return " " + s.Render(padLeft(due, 7))
+	}
 
 	if selected {
-		plain := check + " " + local + ms + padRight(name, nameW) + " "
+		plain := check + " " + local + ms + padRight(name, nameW)
 		if rightW > 0 {
-			plain += right + " "
+			plain += " " + right
 		}
-		plain += padLeft(due, dueW)
+		plain += tail(lipgloss.NewStyle())
 		return m.highlight(plain, w, true, m.focus == paneList)
 	}
 	nameStyle := lipgloss.NewStyle()
@@ -992,7 +1027,6 @@ func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, s
 	if sending {
 		nameStyle = m.st.dim
 	}
-	faded := t.Completed || sending
 	if sending {
 		check = m.st.dim.Render(check)
 	}
@@ -1035,11 +1069,11 @@ func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, s
 		}
 		styledName += ansi.Truncate(styled, rest, "…")
 	}
-	line := check + " " + local + ms + padRight(styledName, nameW) + " "
+	line := check + " " + local + ms + padRight(styledName, nameW)
 	if rightW > 0 {
-		line += right + " "
+		line += " " + right
 	}
-	return line + m.dueStyle(t, today).Render(padLeft(due, dueW))
+	return line + tail(m.dueStyle(t, today))
 }
 
 func (m *Model) highlight(s string, w int, selected, focused bool) string {

@@ -98,7 +98,7 @@ func printViews(w io.Writer, l i18n.Lang, vs []usecase.ViewListing) {
 func (a *app) viewsSaveCmd() *cobra.Command {
 	var (
 		project, mode, status, tagMatch, groupBy, where string
-		tags, fields, assignees                         []string
+		tags, fields, assignees, columns                []string
 		force                                           bool
 	)
 	cmd := &cobra.Command{
@@ -107,7 +107,9 @@ func (a *app) viewsSaveCmd() *cobra.Command {
 		Example: `  asagao views save by-assignee --project Home --group-by assignee,Priority
   asagao views save overdue-board --project Home --mode board --status overdue
   asagao views save urgent --project Home --mode calendar --tag urgent --field Priority=High --assignee me --force
-  asagao views save notes --project Home --mode board --where local`,
+  asagao views save notes --project Home --mode board --where local
+  asagao views save today --project Home --status due_week --assignee me --column tags --column "field:Estimate"
+  asagao views save bare --project Home --column none`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if project == "" {
@@ -122,6 +124,7 @@ func (a *app) viewsSaveCmd() *cobra.Command {
 			v, err := st.App.Query().ResolveView(ctx, readmodel.SavedView{
 				Project: project, Name: args[0], Mode: mode, Status: status,
 				Tags: tags, TagMatch: tagMatch, Fields: fields, Assignees: assignees, Where: where,
+				Columns: columns,
 			}, groupBy)
 			if err != nil {
 				return err
@@ -147,6 +150,7 @@ func (a *app) viewsSaveCmd() *cobra.Command {
 	cmd.Flags().StringArrayVar(&assignees, "assignee", nil, `Assignee: "me", or a user's gid or name; repeat for any of several people (none: everyone)`)
 	cmd.Flags().StringVar(&groupBy, "group-by", "", `Group by "assignee" or a single-select custom field (name or gid); two joined by "," (assignee,Priority). None: by section`)
 	cmd.Flags().StringVar(&where, "where", "", "Whose tasks: all (the default: Asana's and the local-only ones), local (the local-only ones) or asana")
+	cmd.Flags().StringArrayVar(&columns, "column", nil, "Column to show, in order: assignee, due, tags, field:<name or gid>; none for no column. None given: the project's choice")
 	cmd.Flags().BoolVar(&force, "force", false, "Overwrite the project's view of the same name (in its place)")
 	return cmd
 }

@@ -165,6 +165,8 @@ var (
 	tViewMissingTags      = i18n.New("タグ %d つ", "%d tag(s)")
 	tViewMissingFields    = i18n.New("項目 %d つ", "%d field value(s)")
 	tViewMissingPeople    = i18n.New("担当者 %d 人", "%d person(s)")
+	tViewMissingColumns   = i18n.New("列 %d つ", "%d column(s)")
+	tViewColumnsCount     = i18n.New("列 %d", "%d column(s)")
 	tViewMissingJoin      = i18n.New("、", ", ")
 	tViewCurrent          = i18n.New("現在", "current")
 	tViewChanged          = i18n.New("変更あり", "changed")
