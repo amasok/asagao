@@ -13,6 +13,7 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/audit"
@@ -116,6 +117,69 @@ const (
 // Label is the name of f in l.
 func (f filterMode) Label(l i18n.Lang) string {
 	return [...]i18n.Text{tFilterOpen, tFilterDueWeek, tFilterOverdue, tFilterCompleted, tFilterAll}[f].In(l)
+}
+
+// listWhere is whose tasks the list shows where Asana's and the local-only ones mix
+// (whereApplies; Issue #270): both, the local-only ones, or Asana's. It is chosen in f's
+// chooser and kept for the whole screen until asagao closes.
+type listWhere int
+
+const (
+	whereAll listWhere = iota
+	whereLocal
+	whereAsana
+	whereCount
+)
+
+// name is w as a view writes it (readmodel.ViewWheres).
+func (w listWhere) name() string { return readmodel.ViewWheres[w] }
+
+// label is w as f's chooser and the header write it.
+func (w listWhere) label(l i18n.Lang) string {
+	return [...]i18n.Text{tWhereAll, tWhereLocal, tWhereAsana}[w].In(l)
+}
+
+// places is the places w reads: in a search (Asana's, the local-only and GitHub's items
+// for all) or in an Asana project (Asana's and the local-only ones).
+func (w listWhere) places(search bool) app.Where {
+	switch w {
+	case whereLocal:
+		return app.WhereLocal
+	case whereAsana:
+		return app.WhereAsana
+	}
+	if search {
+		return app.SearchWhere
+	}
+	return app.WhereWritable
+}
+
+// whereOf is the listWhere of a view's where ("" and unknown values: all).
+func whereOf(name string) listWhere {
+	return listWhere(max(0, slices.Index(readmodel.ViewWheres, name)))
+}
+
+// mixedProject reports whether sc is an Asana project, whose list holds the local-only
+// tasks placed in it too (as viewsProject says).
+func mixedProject(sc scope) bool {
+	return sc.kind == scopeProject && !sc.local && sc.gh == nil && !app.LocalOnly(sc.project) && !app.OnGitHub(sc.project)
+}
+
+// whereApplies reports whether m.list.where narrows what is shown (design.md 2 章): a
+// search (not a saved search) or an Asana project. Elsewhere it is kept but not used.
+func (m *Model) whereApplies() bool {
+	if m.list.saved != nil || len(m.scopes) == 0 {
+		return false
+	}
+	return m.search.query != "" || mixedProject(m.currentScope())
+}
+
+// shownWhere is the where that narrows the list now (whereAll where it does not apply).
+func (m *Model) shownWhere() listWhere {
+	if m.whereApplies() {
+		return m.list.where
+	}
+	return whereAll
 }
 
 type scopeKind int
@@ -225,8 +289,11 @@ type Model struct {
 	deps Deps
 	ctx  context.Context
 	st   styles
-	dark bool      // terminal background
-	lang i18n.Lang // display language (Deps.Lang)
+	dark bool // terminal background
+	// noColor: the terminal shows no colors (NO_COLOR, not a TTY; tea.ColorProfileMsg):
+	// the cards' tags are #name, not colored chips (Issue #268 design 7 章).
+	noColor bool
+	lang    i18n.Lang // display language (Deps.Lang)
 
 	width, height int
 	focus         pane
@@ -401,6 +468,7 @@ type (
 		rev          int64
 		anchors      []readmodel.DeskAnchorSummary // what hangs on Asana tasks (anchor.go)
 		placed       map[string]int                // incomplete local-only tasks in each Asana project
+		deskDefault  string                        // the local default project's name ("": not read)
 		// GitHub's Projects of the settings (ghprojects.go) and GitHub's state for the
 		// heading of their section
 		ghProjects []readmodel.ProjectView
@@ -459,7 +527,7 @@ func (m *Model) Init() tea.Cmd {
 
 func (m *Model) loadScopes() tea.Cmd {
 	m.scopesSeq++
-	st, seq := m.deps.App, m.scopesSeq
+	st, seq, l := m.deps.App, m.scopesSeq, m.lang
 	return func() tea.Msg {
 		q := st.Query()
 		msg := scopesLoadedMsg{seq: seq}
@@ -480,6 +548,8 @@ func (m *Model) loadScopes() tea.Cmd {
 			if msg.placed, msg.err = q.DeskPlacedOpen(m.ctx); msg.err != nil {
 				return msg
 			}
+			// (not read: the default name; the scopes are not lost for it, Issue #269)
+			msg.deskDefault, _ = q.DeskDefaultProjectName(m.ctx, l)
 		}
 		ps, err := q.ListProjects(m.ctx, true)
 		msg.projects, msg.err = ps, err
@@ -503,6 +573,7 @@ func (m *Model) loadTasks() tea.Cmd {
 func (m *Model) loadList() tea.Cmd {
 	m.list.seq++
 	seq, sc, query, filter, narrow, saved := m.list.seq, m.currentScope(), m.search.query, m.list.filter, m.narrowing(), m.list.saved
+	where := m.shownWhere()
 	found := m.search.remote.foundFor(query)
 	st, now, scopeKey := m.deps.App, m.deps.Now(), m.scopeKey()
 	cardFieldsGen := m.cardFieldsGen
@@ -529,7 +600,7 @@ func (m *Model) loadList() tea.Cmd {
 			if sc.kind == scopeProject && query == "" {
 				g = resolveGrouping(m.ctx, st, sc.project)
 			}
-			rows, err = queryRows(m.ctx, m.lang, st, sc, g, query, filter, narrow, now, found)
+			rows, err = queryRows(m.ctx, m.lang, st, sc, g, query, filter, where, narrow, now, found)
 		}
 		if err == nil {
 			rows, err = withSubtasks(m.ctx, st, rows, expanded, subCompleted)
@@ -804,6 +875,9 @@ func (m *Model) updateScreen(msg tea.Msg) (tea.Cmd, bool) {
 		m.dark = msg.IsDark()
 		m.st = newStyles(m.dark, m.deps.Accent)
 		m.refreshDetailView()
+		return nil, true
+	case tea.ColorProfileMsg:
+		m.noColor = msg.Profile == colorprofile.NoTTY || msg.Profile == colorprofile.Ascii
 		return nil, true
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height

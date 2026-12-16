@@ -153,13 +153,14 @@ var external = map[string][]string{
 	"golang.org/x/net":                {"internal/richtext"},
 	"golang.org/x/oauth2":             {"internal/auth"},
 
-	"charm.land/bubbletea/v2":         {"internal/tui", "internal/cli"},
-	"charm.land/bubbles/v2":           {"internal/tui"},
-	"charm.land/lipgloss/v2":          {"internal/tui"},
-	"charm.land/glamour/v2":           {"internal/tui"},
-	"github.com/charmbracelet/x/ansi": {"internal/tui"},
-	"github.com/mattn/go-runewidth":   {"internal/cli"},
-	"github.com/spf13/cobra":          {"internal/cli"},
+	"charm.land/bubbletea/v2":               {"internal/tui", "internal/cli"},
+	"charm.land/bubbles/v2":                 {"internal/tui"},
+	"charm.land/lipgloss/v2":                {"internal/tui"},
+	"charm.land/glamour/v2":                 {"internal/tui"},
+	"github.com/charmbracelet/x/ansi":       {"internal/tui"},
+	"github.com/charmbracelet/colorprofile": {"internal/tui"}, // the terminal's color profile for card colors (#268)
+	"github.com/mattn/go-runewidth":         {"internal/cli"},
+	"github.com/spf13/cobra":                {"internal/cli"},
 
 	"github.com/modelcontextprotocol/go-sdk": {"internal/mcpserver", "internal/cli"},
 	"github.com/google/jsonschema-go":        {"internal/mcpserver"}, // search_tasks' input schema (#236)

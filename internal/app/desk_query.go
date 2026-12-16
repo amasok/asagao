@@ -30,6 +30,8 @@ type DeskQueryStore interface {
 	DeskProject(ctx context.Context, g string) (readmodel.ProjectView, error)
 	DeskProjectOverview(ctx context.Context, g string) (readmodel.ProjectOverview, error)
 	DeskActivity(ctx context.Context, afterID int64, limit int) ([]readmodel.DeskActivity, error)
+	// The activity after an id, as one state of the store (Issue #267, LocalActivity).
+	DeskActivityAfter(ctx context.Context, after int64, limit int) (readmodel.DeskActivityPage, error)
 	DeskRev(ctx context.Context) (int64, error)
 	DeskDefaultProjectName(ctx context.Context) (string, error)
 	DeskCounts(ctx context.Context) (readmodel.DeskCounts, error)

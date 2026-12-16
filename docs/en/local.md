@@ -156,6 +156,7 @@ Local writes from any entry point return `local_only: true`. `sent: false` means
 - With the CLI's `--local-only` and MCP's `local_only: true`, if no project is given, the task is created in the local project "Work notes" (created on the spot if missing; its name is in the display language at that time, so "作業メモ" in Japanese). It is remembered by its gid, not its name, so renaming it does not make another one.
 - With `--local-only`, `--project` (`project`) looks in the local projects first. If there is none locally, the task is placed, still local, in the Asana project (a gid, or the exact name) ([Placing in an Asana project](#placing-in-an-asana-project); not sent to Asana). Part of a name does not match an Asana project; it is an error. If a local project and an Asana project have the same name, the task is created in the local one. The CLI does not use `.asana.json`'s project for local tasks either.
 - If the parent (`--parent`, `parent`) is a local task, the task becomes a local subtask even without `--local-only`. Under an Asana task, a local subtask can be created only with `--local-only` (`local_only: true`) ([Attaching to an Asana task, below](#attaching-to-an-asana-task)).
+- In the TUI's My Tasks, inbox and recent changes, `a` then `tab` creates the task in "Work notes" (created on the spot if missing; the same place as the CLI's `--local-only` without a project; [Adding tasks in the TUI](tui.md#adding-tasks)).
 - Quick add (`a`) in the TUI reads only the due date for local tasks. `@name` and `#tag` stay in the name, and "a local task has no assignee or tags, so they were kept in its name" is shown.
 - There are length limits. Names (of projects, sections and tasks) up to 1,024 characters; descriptions and comments up to 65,000 characters. They match what can be sent to Asana. Over the limit, it is refused with a message that says which is too long, and nothing is written.
 
@@ -195,7 +196,7 @@ Local-only tasks can be placed inside an Asana project. They line up in the same
 - **Creating**: `task create <name> --local-only --project <Asana project> [--section <section>]` (in MCP, `project` and `local_only: true` in `create_task`). Without a section, the first section is used. With the gid of a synced Asana section, `--section <gid>` alone, without `--project`, also works (the task is placed in that section's project).
 - **How the project is looked up**: local projects first, then Asana projects. An Asana project is given by its gid or its exact name (part of a name does not place it). When several Asana projects have the same name, asagao refuses rather than pick one, so give the gid. When both a local and an Asana project have the name, the task is placed in the local one, with "an Asana project of the same name exists too: give its gid to place the task there". The result always says where it was placed ("placed in "This week" of Asana project "Website redesign" as a local-only task (not sent to Asana)").
 - **Moving**: `task move <desk:…> --project <Asana project> [--section <section>]` (MCP's `move_task`) moves it, with its subtasks, between local projects and Asana projects and sections. It stays local.
-- **TUI**: in an Asana project, press `a`, then `tab` to switch to `⌂ Add locally ▸`, and create it (the default is always Asana). In each section they line up after the Asana tasks with `⌂`, and `H` / `L` and `m` move them, still local, to another section. `⌂2` in the sidebar and the pane title is the number of local tasks placed there ([the TUI's board](tui.md#board)).
+- **TUI**: in an Asana project (list, board, calendar, while searching), press `a`, then `tab` to switch to `⌂ Add locally ▸`, and create it (the default is always Asana; a guide line shows above the input). In each section they line up after the Asana tasks with `⌂`, and `H` / `L` and `m` move them, still local, to another section. `⌂2` in the sidebar and the pane title is the number of local tasks placed there ([the TUI's board](tui.md#board)).
 - **Seeing them**: they show in `task list --where local` and `--where all` (`where` of MCP's `list_tasks`). Each row's project and section are the Asana names. They are not in the default (`asana`). `--where local --project <Asana project>` (a gid or the exact name) shows only the local tasks placed there.
 - Only synced Asana projects (in the cache) and their sections can be used. Sections created offline and not sent yet, and sections whose deletion is waiting to be sent, cannot. If the project or section later disappears from Asana or can no longer be seen, the local tasks stay and are shown with the names last seen.
 - Limit: 1,000 local tasks (subtasks included) in one project.
@@ -288,6 +289,33 @@ The proposals of an answer in a conversation with the agent (`task ask`, `projec
 - The TUI's "⌂ Local activity" shows the changes to local data, newest first (who, what, which, in which project). Delete lines have `(enter restores)`; pressing `enter` asks "Put back "Research notes" and 2 subtasks?", then puts them back with the same gids in the original project (the work notes project if it is gone). The count is the one from when that line's deletion was made. On a comment's delete line, the comment goes back to its task. Things AI deleted can be restored here too.
 - Linked PRs are not shown while the task is deleted, and show again when it is restored (the links are kept).
 - Things that include a task being sent cannot be deleted (the reason is shown).
+
+### Reading the local activity from outside
+
+The record that "⌂ Local activity" shows can be read from outside asagao (by another agent or a script). The CLI is `asagao local activity --json` (`--after`, `--since` and `--limit` choose what to read), and MCP is `list_local_activity` (`after`, `since`, `limit`). Both return the same shape.
+
+```json
+{
+  "items": [
+    {"seq": 1042, "at": "2026-12-15T00:50:00.123Z", "by": "tui", "op": "add_comment", "task_gid": "1209876543210"},
+    {"seq": 1041, "at": "2026-12-15T00:49:12Z", "by": "mcp:claude-code", "op": "complete_task",
+     "task_gid": "desk:8f3a1c0e5b7d2a94", "project_gid": "desk:0b1c2d3e4f5a6b7c"}
+  ],
+  "next_after": 1042,
+  "has_more": false,
+  "gap": false
+}
+```
+
+- Each row has `seq` (the record's number), `at` (when it was written, as recorded), `by` (who wrote), `op` (what was done), the gid it is about (one of `task_gid`, `section_gid`, `project_gid`) and `project_gid` when there is one. **No names nor bodies.** Read a thread's text with `asagao local thread <gid>` (MCP: `get_local_thread`), and a local task with `task show` (`get_task`).
+- **Watching**: read first without `--after` nor `--since` (the newest rows and `next_after` to go on from). From then on, pass the last result's `next_after` as `--after`. Every row comes exactly once, none missed and none twice (`seq` grows in the order the writes finished; `at` is not used to go on, as two processes writing at once may record it in the other order).
+- **`has_more: true`**: read again at once with `next_after`. Within one read the rows are newest first, but the reads go on from the older side, so the first row is then not the newest of all.
+- **`gap: true`** says rows you had not read were dropped (only the newest 500 are kept). Read again the tasks you watch. With old data (a store that dropped rows before this feature), `gap` may be `true` even when no row was dropped (it is approximate).
+- `--since <RFC3339>` is for the first read only (the rows written after that time; rows written at the same time by another process are approximate). `--since` never sets `gap`. Use `--after` from the second read on. `--after 0` reads from the oldest row kept, but on a store that ever dropped rows it returns `gap: true` every time: start without arguments instead.
+- When the store was made again (deleted), and the `--after` you pass is larger than the newest `seq`, it reads from the start and returns `gap: true`. But if more rows than your `--after` were written after it was made again, this is not noticed (the rows written since then are skipped).
+- `--limit` is 1 to 500 (default 100).
+- **`op`** is the kind of record as it is. For threads: `add_comment` (wrote), `edit_comment` (edited), `delete_comment` (deleted), `delete_anchored` (everything placed on an Asana task deleted at once), `send_comment` (sent to Asana as the user confirmed), `send_comment_auto` (an agent sent it by itself). For tasks: `create_task`, `update_task`, `complete_task`, `reopen_task`, `move_task`, `set_parent`, `delete_task`; and others such as `create_project`, `create_section`, `restore`, `send`, `return`.
+- **`by`** is `tui` (the user in the TUI), `cli`, `cli:agent`, `mcp`, `mcp:<client name>` or `system`. `mcp:<name>` is the name an MCP client gave itself (cut at 64 characters), not checked. Use it to tell the user (`tui`) from agents, not as a proof of which agent it was. To notice the user's writes, pick the rows whose `by` is `tui`.
 
 ## Keeping data safe
 

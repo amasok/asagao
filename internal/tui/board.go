@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/app"
@@ -363,61 +364,109 @@ func (m *Model) cardLine(t *readmodel.TaskSummary, w int, today string, selected
 	if t.Completed {
 		check = "☑"
 	}
-	due := shortDue(m.lang, t.DueOn, m.deps.Now())
-	fields := m.cardFieldText(t) // as a framed card's field line (cardfields.go)
-	if fields != "" {
-		fields = " " + fields
-	}
-	name := t.Name + fields
-	if t.GitHub != nil { // kind, number, title, assignees (ghprojects.go)
-		name = githubCardName(m.lang, t) + fields
-	} else if badges := format.TaskBadges(m.lang, *t); badges != "" {
-		name = t.Name + " " + badges + fields
-	}
-	if t.Pending && !t.Place.IsDesk() { // (never on the local-only: ⌂ is never sent)
-		name += " " + markPending
-	}
-	if t.AwaitingApproval {
-		name += " " + markAwaiting
-	}
 	sending := t.SendingTo != "" // a local-only task being sent (desk.go): dim, ⇡
 	if sending {
 		check = markSending
 	}
-	if t.MaybeInAsana || t.MaybeOnGitHub {
-		name += " " + tDeskMaybeCard.In(m.lang)
-	}
+	due := shortDue(m.lang, t.DueOn, m.deps.Now())
 	// A local-only card among Asana's (placed in an Asana project) starts with ⌂.
 	local := ""
 	if t.Place.IsDesk() && !m.currentScope().local {
 		local = markLocal + " "
 	}
+	name, spans := m.cardLineName(t)
 	nameW := max(4, w-2-ansi.StringWidth(local)-ansi.StringWidth(due)-1)
-	line := check + " " + local + padRight(ansi.Truncate(name, nameW, "…"), nameW)
-	if due != "" {
-		line += " " + due
-	}
-	if selected {
-		return m.highlight(line, w, true, m.focus == paneList)
-	}
-	if local != "" {
-		local = m.st.localText.Render(markLocal) + " "
-	}
-	switch {
-	case sending:
-		return m.st.dim.Render(line)
-	case t.Completed:
-		return m.st.done.Render(line)
-	case t.DueOn != "" && t.DueOn < today:
-		return check + " " + local + padRight(ansi.Truncate(name, nameW, "…"), nameW) + " " + m.st.overdue.Render(due)
-	}
-	if local != "" {
-		line = check + " " + local + padRight(ansi.Truncate(name, nameW, "…"), nameW)
+	cut := ansi.Truncate(name, nameW, "…")
+	if selected { // reversed, without colors (◆ at the same place)
+		line := check + " " + local + padRight(cut, nameW)
 		if due != "" {
 			line += " " + due
 		}
+		return m.highlight(line, w, true, m.focus == paneList)
+	}
+	// Drawn in parts as a list's row (Issue #268 design 6 章): the name in the terminal's
+	// color, ◆ gold, the approval's mark purple, the rest muted, the due date by dueStyle.
+	content := lipgloss.NewStyle()
+	switch {
+	case sending:
+		content = m.st.dim
+	case t.Completed:
+		content = m.st.done
+	}
+	line := content.Render(check) + " "
+	if local != "" {
+		line += m.st.localText.Render(markLocal) + " "
+	}
+	spans = clipSpans(spans, 0, keptLen(name, cut), 0)
+	line += m.renderSpans(padRight(cut, nameW), spans, content, sending || t.Completed)
+	if due != "" {
+		line += " " + m.dueStyle(t, today).Render(due)
 	}
 	return line
+}
+
+// cardLineName is the plain text of a one-line card after its check and ⌂: a milestone's ◆,
+// the name, its marks and fields, with the parts to color: ◆ and the approval's mark in
+// their colors, what follows the name muted.
+func (m *Model) cardLineName(t *readmodel.TaskSummary) (string, []span) {
+	s := ""
+	var spans []span
+	mark := func(text string, role spanRole) {
+		spans = append(spans, span{start: len(s), end: len(s) + len(text), role: role})
+		s += text
+	}
+	milestone := t.GitHub == nil && t.ResourceSubtype == "milestone"
+	if t.GitHub != nil { // kind, number, title, assignees (ghprojects.go)
+		s = githubCardName(m.lang, t)
+	} else {
+		if milestone {
+			mark(markMilestone, spanMilestone)
+			s += " "
+		}
+		s += t.Name
+	}
+	nameEnd := len(s)
+	if t.GitHub == nil {
+		badges := format.TaskBadges(m.lang, *t)
+		if milestone { // ◆ is at the head
+			badges = strings.TrimSpace(strings.TrimPrefix(badges, markMilestone))
+		}
+		if badges != "" {
+			s += " "
+			// An approval's mark is the first of its badges: [承認待ち].
+			if i := strings.Index(badges, "]"); t.ResourceSubtype == "approval" && strings.HasPrefix(badges, "[") && i > 0 {
+				mark(badges[:i+1], spanApproval)
+				badges = badges[i+1:]
+			}
+			s += badges
+		}
+	}
+	if fields := m.cardFieldText(t); fields != "" { // as a framed card's field line (cardfields.go)
+		s += " " + fields
+	}
+	if t.Pending && !t.Place.IsDesk() { // (never on the local-only: ⌂ is never sent)
+		s += " " + markPending
+	}
+	if t.AwaitingApproval {
+		s += " " + markAwaiting
+	}
+	if t.MaybeInAsana || t.MaybeOnGitHub {
+		s += " " + tDeskMaybeCard.In(m.lang)
+	}
+	// What follows the name is muted, but the approval's mark.
+	var out []span
+	at := nameEnd
+	for _, sp := range spans {
+		if sp.start > at {
+			out = append(out, span{start: at, end: sp.start, role: spanMuted})
+		}
+		out = append(out, sp)
+		at = max(at, sp.end)
+	}
+	if at < len(s) {
+		out = append(out, span{start: at, end: len(s), role: spanMuted})
+	}
+	return s, out
 }
 
 // joinColumns places rendered panes side by side line by line.
@@ -529,6 +578,9 @@ type pickerItem struct {
 	// strong: a part of the label shown bold, but on the selected row (narrow.go: the way
 	// the tags match)
 	strong string
+	// localMark: a part of the label shown in the local-only color, but on the selected row
+	// (the ⌂ of a local-only task in a day's list of the calendar, Issue #270)
+	localMark string
 	// header: a heading of the items below it; disabled: shown (with why, in hint) but not
 	// choosable. The cursor stops on neither.
 	header, disabled bool
@@ -831,10 +883,7 @@ func (m *Model) handlePickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			}
 			return m, m.setStart(p.task, item.value)
 		case pickFilter:
-			var f int
-			fmt.Sscan(item.value, &f)
-			m.list.filter = filterMode(f)
-			return m, m.loadTasks()
+			return m, m.chooseFilter(item.value)
 		case pickSection:
 			return m, m.moveTask(p.task, p.project, item.value, item.label)
 		case pickMySection:
@@ -909,6 +958,9 @@ func (m *Model) renderPicker(w, h int) string {
 		line := it.label
 		if it.strong != "" && i != p.cursor { // (plain on the selected row: Issue #118)
 			line = strings.Replace(line, it.strong, m.st.headerScope.Render(it.strong), 1)
+		}
+		if it.localMark != "" && i != p.cursor {
+			line = strings.Replace(line, it.localMark, m.st.localText.Render(it.localMark), 1)
 		}
 		switch {
 		case it.hint != "" && i == p.cursor:

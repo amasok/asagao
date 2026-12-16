@@ -175,7 +175,7 @@ func flowViews(ctx context.Context, l i18n.Lang, st *app.UseCases, project strin
 	out := make([]loadedView, 0, len(vs))
 	for _, v := range vs {
 		lv := loadedView{saved: v}
-		f := readmodel.SavedView{Project: v.Project, Name: v.Name, Mode: v.Mode, Status: v.Status}
+		f := readmodel.SavedView{Project: v.Project, Name: v.Name, Mode: v.Mode, Status: v.Status, Where: v.Where}
 		for _, t := range v.Tags {
 			g, name, ok := findTag(tags, t)
 			if !ok {
@@ -403,6 +403,7 @@ func (m *Model) currentView() readmodel.SavedView {
 		Fields:    fieldStrings(m.list.fieldFilters),
 		Assignees: gidsOf(m.list.assigneeFilters),
 		GroupBy:   m.list.grouping.Stored(),
+		Where:     m.list.where.name(), // (a view's project is one where it applies)
 	}
 	if m.list.tagsAll && len(m.list.tagFilters) > 1 {
 		v.TagMatch = "all"
@@ -457,6 +458,7 @@ func (m *Model) applyView(lv loadedView) tea.Cmd {
 	}
 	m.mode = viewMode(max(0, slices.Index(readmodel.ViewModes, orDefault(lv.flow.Mode, readmodel.ViewModes[0]))))
 	m.list.filter = filterMode(max(0, slices.Index(readmodel.ViewStatuses, orDefault(lv.flow.Status, readmodel.ViewStatuses[0]))))
+	m.list.where = whereOf(lv.flow.Where)
 	m.list.tagFilters = slices.Clone(lv.narrow.tags)
 	m.list.tagsAll = lv.narrow.tagsAll
 	m.list.fieldFilters = slices.Clone(lv.narrow.fields)
@@ -532,6 +534,9 @@ func (m *Model) viewSummary(lv loadedView) string {
 	if lv.flow.Status != "" {
 		f := filterMode(max(0, slices.Index(readmodel.ViewStatuses, lv.flow.Status)))
 		parts = append(parts, f.Label(l))
+	}
+	if w := whereOf(lv.flow.Where); w != whereAll {
+		parts = append(parts, w.label(l))
 	}
 	parts = append(parts, lv.narrow.badges(m.width)...)
 	if gs := lv.groups; gs.Nested() || gs.First().Kind != groupSection {

@@ -126,6 +126,14 @@ var (
 	tReturnLost      = i18n.New("送信がなくなりました (送るものが何も残っていませんでした)", "the send was lost (nothing of it was left to send)")
 )
 
+// The errors of a read of the local activity (desk_activity.go, Issue #267).
+var (
+	tActivityLimit    = i18n.New("limit は 1〜%d で指定してください: %d", "limit is 1 to %d: %d")
+	tActivityAfterNeg = i18n.New("after は 0 以上で指定してください: %d", "after is 0 or more: %d")
+	tActivityBoth     = i18n.New("after と since は一緒に指定できません (since は最初の 1 回だけ、続きは after で読みます)", "after and since cannot go together (since is for the first read only; after reads on)")
+	tActivitySinceBad = i18n.New("since は RFC 3339 の時刻で指定してください (例: 2026-12-15T09:00:00+09:00): %q", "since is an RFC 3339 time (e.g. 2026-12-15T09:00:00+09:00): %q")
+)
+
 // What MCP's notes say of a new local-only task and of a local thread (#184 段 13).
 var (
 	tPlacedInAsanaNote   = i18n.New("Asana のプロジェクト %q にローカルだけのタスクとして置きました (Asana には送っておらず、誰にも知らせていません)", "placed in Asana project %q as a local-only task (not sent to Asana, nobody is notified)")

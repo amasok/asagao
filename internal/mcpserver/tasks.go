@@ -42,13 +42,13 @@ func filterLimit(limit, def int) int {
 }
 
 func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.CallToolResult, TasksOutput, error) {
-	if in.View != "" { // a saved view's conditions (Issue #242)
-		if err := s.viewInput(ctx, &in); err != nil {
+	var where app.Where
+	var err error
+	if in.View != "" { // a saved view's conditions and where (Issues #242, #270)
+		if where, err = s.viewInput(ctx, &in); err != nil {
 			return nil, TasksOutput{}, err
 		}
-	}
-	where, err := app.ParseWhere(in.Where, app.ListWhere)
-	if err != nil {
+	} else if where, err = app.ParseWhere(in.Where, app.ListWhere); err != nil {
 		return nil, TasksOutput{}, err
 	}
 	if in.IncludeSubtasks && in.GroupBy != "" {
@@ -79,7 +79,9 @@ func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.Cal
 	}
 	var note string
 	var fetched *readmodel.OpenResult
-	if f.ProjectGID != "" && !local { // a local project has nothing to fetch from Asana
+	// A local project has nothing to fetch from Asana; a view of the local-only tasks
+	// (Issue #270) does not read Asana's.
+	if f.ProjectGID != "" && !local && (in.View == "" || where.Has(idgid.PlaceAsana)) {
 		note, fetched = s.openProject(ctx, f.ProjectGID)
 	}
 	var grouping app.Groupings
@@ -137,7 +139,9 @@ func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.Cal
 	}
 	f.Limit = limit + 1
 	var tasks []readmodel.TaskSummary
-	if app.OnGitHub(f.ProjectGID) { // a GitHub Project's items
+	// A GitHub Project's items, or a list that reads the local-only tasks too (a view's
+	// where, Issue #270; --where in the CLI reads them grouped the same way).
+	if app.OnGitHub(f.ProjectGID) || where != app.WhereAsana {
 		list.Filter = f
 		res, err := s.query().ListTasksNoted(ctx, list)
 		if err != nil {

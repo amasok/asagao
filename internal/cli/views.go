@@ -31,7 +31,7 @@ func (a *app) viewsCmd() *cobra.Command {
 		Use:   "views",
 		Short: "Save, list and delete the projects' named views (views.toml)",
 		Long: "A view is a project's tab in the TUI: how its tasks are shown (mode), which of them (status, tags, custom fields,\n" +
-			"assignees) and how they are grouped. They are saved in $XDG_CONFIG_HOME/asagao/views.toml, by gid.\n" +
+			"assignees, and with where: Asana's, the local-only ones or both) and how they are grouped. They are saved in $XDG_CONFIG_HOME/asagao/views.toml, by gid.\n" +
 			"Saving rewrites the file: comments written in it by hand are lost.\n" +
 			"`asagao task list --project P --view <name>` lists the tasks of a view.",
 	}
@@ -97,16 +97,17 @@ func printViews(w io.Writer, l i18n.Lang, vs []usecase.ViewListing) {
 
 func (a *app) viewsSaveCmd() *cobra.Command {
 	var (
-		project, mode, status, tagMatch, groupBy string
-		tags, fields, assignees                  []string
-		force                                    bool
+		project, mode, status, tagMatch, groupBy, where string
+		tags, fields, assignees                         []string
+		force                                           bool
 	)
 	cmd := &cobra.Command{
 		Use:   "save <name>",
 		Short: "Save a project's view under a name",
 		Example: `  asagao views save by-assignee --project Home --group-by assignee,Priority
   asagao views save overdue-board --project Home --mode board --status overdue
-  asagao views save urgent --project Home --mode calendar --tag urgent --field Priority=High --assignee me --force`,
+  asagao views save urgent --project Home --mode calendar --tag urgent --field Priority=High --assignee me --force
+  asagao views save notes --project Home --mode board --where local`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if project == "" {
@@ -120,7 +121,7 @@ func (a *app) viewsSaveCmd() *cobra.Command {
 			defer st.Close()
 			v, err := st.App.Query().ResolveView(ctx, readmodel.SavedView{
 				Project: project, Name: args[0], Mode: mode, Status: status,
-				Tags: tags, TagMatch: tagMatch, Fields: fields, Assignees: assignees,
+				Tags: tags, TagMatch: tagMatch, Fields: fields, Assignees: assignees, Where: where,
 			}, groupBy)
 			if err != nil {
 				return err
@@ -145,6 +146,7 @@ func (a *app) viewsSaveCmd() *cobra.Command {
 	cmd.Flags().StringArrayVar(&fields, "field", nil, `Custom field value: "Priority=High" ("Priority" alone: any value); repeat for more`)
 	cmd.Flags().StringArrayVar(&assignees, "assignee", nil, `Assignee: "me", or a user's gid or name; repeat for any of several people (none: everyone)`)
 	cmd.Flags().StringVar(&groupBy, "group-by", "", `Group by "assignee" or a single-select custom field (name or gid); two joined by "," (assignee,Priority). None: by section`)
+	cmd.Flags().StringVar(&where, "where", "", "Whose tasks: all (the default: Asana's and the local-only ones), local (the local-only ones) or asana")
 	cmd.Flags().BoolVar(&force, "force", false, "Overwrite the project's view of the same name (in its place)")
 	return cmd
 }

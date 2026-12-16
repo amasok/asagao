@@ -196,7 +196,7 @@ func (a *app) taskListCmd() *cobra.Command {
 				return i18n.Errorf(tTypeWhich)
 			}
 			if viewName != "" {
-				if err := checkViewFlags(cmd, subtasks, where); err != nil {
+				if err := checkViewFlags(cmd, subtasks); err != nil {
 					return err
 				}
 			}
@@ -243,7 +243,9 @@ func (a *app) taskListCmd() *cobra.Command {
 			tf := &list.Filter
 			tf.Subtype = subtype
 			local := !usecase.Can(tf.ProjectGID, capability.OpFetch)
-			if tf.ProjectGID != "" && !local { // a local-only project has nothing to fetch
+			// A local-only project has nothing to fetch; a view of the local-only tasks
+			// (Issue #270) does not read Asana's.
+			if tf.ProjectGID != "" && !local && (viewName == "" || list.Where.Has(idgid.PlaceAsana)) {
 				a.openProject(cmd, st, tf.ProjectGID, offline)
 			}
 			if subtasks {
@@ -339,7 +341,7 @@ func (a *app) taskListCmd() *cobra.Command {
 	cmd.Flags().StringVar(&typeArg, "type", "", "Narrow by type: milestone, approval or task (an ordinary task)")
 	cmd.Flags().BoolVar(&subtasks, "include-subtasks", false, "List each task's subtasks (all the way down) right after it (Asana tasks only)")
 	cmd.Flags().StringVarP(&output, "output", "o", "", "Write the same JSON as --json to this file (created 0600 and replaced whole; - for stdout)")
-	cmd.Flags().StringVar(&viewName, "view", "", "List as the project's saved view of this name does (asagao views; with --project, not with the filter flags): its status, conditions and grouping")
+	cmd.Flags().StringVar(&viewName, "view", "", "List as the project's saved view of this name does (asagao views; with --project, not with the filter flags or --where): its status, conditions, grouping and where")
 	a.registerRedact(cmd)
 	return cmd
 }
@@ -350,8 +352,9 @@ var viewFilterFlags = []string{"tag", "field", "assignee", "tag-match", "complet
 	"due-before", "due-after", "section", "group-by", "modified-within"}
 
 // checkViewFlags refuses what does not go with --view: the filter flags,
-// --include-subtasks, a --where other than asana, and no --project.
-func checkViewFlags(cmd *cobra.Command, subtasks bool, where usecase.Where) error {
+// --include-subtasks, --where (the view's where says whose tasks, Issue #270), and no
+// --project.
+func checkViewFlags(cmd *cobra.Command, subtasks bool) error {
 	var with []string
 	for _, name := range viewFilterFlags {
 		if cmd.Flags().Changed(name) {
@@ -363,7 +366,7 @@ func checkViewFlags(cmd *cobra.Command, subtasks bool, where usecase.Where) erro
 		return i18n.Errorf(tViewWithFilters, strings.Join(with, ", "))
 	case subtasks:
 		return i18n.Errorf(tViewSubtasks)
-	case where != usecase.WhereAsana:
+	case cmd.Flags().Changed("where"):
 		return i18n.Errorf(tViewWhere)
 	case !cmd.Flags().Changed("project"):
 		return i18n.Errorf(tViewNeedProject)
@@ -376,12 +379,12 @@ func checkViewFlags(cmd *cobra.Command, subtasks bool, where usecase.Where) erro
 func (a *app) viewList(cmd *cobra.Command, st *Local, f listFlags, name string) (usecase.TaskList, string, error) {
 	ctx := cmd.Context()
 	now := time.Now()
-	spec, groupBy, err := st.App.Query().ViewSpec(ctx, a.views(), f.project, name, now)
+	spec, where, groupBy, err := st.App.Query().ViewSpec(ctx, a.views(), f.project, name, now)
 	if err != nil {
 		return usecase.TaskList{}, "", err
 	}
 	spec.Limit = f.limit
-	list, err := st.App.Query().BuildFilterWhere(ctx, spec, usecase.WhereAsana, now)
+	list, err := st.App.Query().BuildFilterWhere(ctx, spec, where, now)
 	if err != nil {
 		return list, "", fmt.Errorf("--view %q: %w", name, err)
 	}

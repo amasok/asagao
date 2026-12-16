@@ -173,8 +173,8 @@ func TestListTasksViewRefusesEveryCondition(t *testing.T) {
 	} {
 		wantError(t, cs, "list_tasks", map[string]any{"project": "新居", "view": "v", k: v})
 	}
-	// where: asana is the same as nothing.
-	mustCall(t, cs, "list_tasks", map[string]any{"project": "新居", "view": "v", "where": "asana"}, nil)
+	// where: asana is refused too (Issue #270: the view's where says whose tasks).
+	wantError(t, cs, "list_tasks", map[string]any{"project": "新居", "view": "v", "where": "asana"}, "where")
 }
 
 // What save_view refuses, and that the error shows no terminal control character.

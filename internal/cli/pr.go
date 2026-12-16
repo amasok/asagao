@@ -22,7 +22,7 @@ func (a *app) prCmd() *cobra.Command {
 		Long: "Show the reviews and comments of GitHub PRs, and link PRs to Asana tasks or local-only tasks (desk:…) by hand or unlink them.\n" +
 			"Give <PR> as https://github.com/<owner>/<name>/pull/<number> or <owner>/<name>#<number>.",
 	}
-	cmd.AddCommand(a.prShowCmd(), a.prLinkCmd(false), a.prLinkCmd(true))
+	cmd.AddCommand(a.prShowCmd(), a.prLinksCmd(), a.prLinkCmd(false), a.prLinkCmd(true))
 	return cmd
 }
 

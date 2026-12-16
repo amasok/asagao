@@ -65,7 +65,11 @@ var (
 	tViewAmbiguous = i18n.New("%q という名前が %d 個あります。gid で指定してください (%s)", "%[2]d have the name %[1]q; give the gid of one (%[3]s)")
 	tGroupByForm   = i18n.New("%q は section・assignee・field:<gid> のどれかを , で 2 つまで並べてください (セクションだけなら空)", "%q: give up to two of section, assignee and field:<gid>, joined by , (empty for sections alone)")
 	tGroupByRepeat = i18n.New("%q は同じものを 2 回書いています", "%q names the same grouping twice")
+	tViewWhere     = i18n.New("ビューは Asana のプロジェクトのものなので、all・local・asana のどれかにしてください (%q)", "views are for Asana projects: all, local or asana (got %q)")
 )
+
+// maxViewWhereEcho is the most of a where given (by the CLI or MCP) that an error repeats.
+const maxViewWhereEcho = 64
 
 // ViewError is a view that cannot be used or saved: Project and Name are the view's (as
 // written; Error removes control characters), Field the key in views.toml ("" for the view
@@ -326,7 +330,7 @@ func checkViewCounts(vs []readmodel.SavedView) error {
 
 // ValidateView checks what can be checked of a view without the cache (design.md 1.1):
 // the name (as ValidateSearch's, at most MaxViewNameLen characters), the project's gid,
-// the mode, the status, the conditions' shape and limits (Issue #240), the grouping's form
+// the mode, the status, the where, the conditions' shape and limits (Issue #240), the grouping's form
 // (CheckStoredGroupBy) and the view's size. Names of tags, fields and people are allowed
 // (a hand-written file); they are resolved when the view is used.
 func ValidateView(v readmodel.SavedView) error {
@@ -354,6 +358,9 @@ func ValidateView(v readmodel.SavedView) error {
 	}
 	if v.Status != "" && !slices.Contains(readmodel.ViewStatuses, v.Status) {
 		return bad("status", i18n.Errorf(tViewOneOf, strings.Join(readmodel.ViewStatuses, ", "), termsafe.String(v.Status)))
+	}
+	if v.Where != "" && !slices.Contains(readmodel.ViewWheres, v.Where) {
+		return bad("where", i18n.Errorf(tViewOneOf, strings.Join(readmodel.ViewWheres, ", "), termsafe.String(v.Where)))
 	}
 	for _, l := range []struct {
 		key string
@@ -449,12 +456,19 @@ func CheckStoredGroupBy(raw string) error {
 // "me"; "any" or "all" is everyone, no condition), checked as a task list checks them
 // (Issue #240: an unknown tag is an error naming the near ones), and groupBy (the CLI's
 // --group-by, MCP's group_by; in.GroupBy is not read) read as ParseGroupings reads it and
-// kept as Groupings.Stored. The result is Compact and passes ValidateView.
+// kept as Groupings.Stored, and its where read as ParseWhere reads it (Issue #270: spaces
+// and capitals allowed; github is not) and kept by its name. The result is Compact and
+// passes ValidateView.
 func (q Query) ResolveView(ctx context.Context, in readmodel.SavedView, groupBy string) (readmodel.SavedView, error) {
 	bad := func(field string, err error) error {
 		return &ViewError{Project: in.Project, Name: in.Name, Field: field, Err: err}
 	}
 	in.GroupBy = ""
+	w, err := parseViewWhere(in.Where) // before ValidateView, which takes the names only
+	if err != nil {
+		return in, bad("where", err)
+	}
+	in.Where = w
 	shape := in
 	shape.Project = "0" // (the project is resolved below)
 	if err := ValidateView(shape.Compact()); err != nil {
@@ -633,18 +647,43 @@ func (q Query) ViewProject(ctx context.Context, arg string) (string, error) {
 }
 
 // ViewSpec is the task list of project's (a gid or a name) view named name, on the day
-// today (design.md 4 章): its filter (SavedView.Spec; the mode is not used) and its
-// grouping as --group-by and group_by take it (GroupByArg; "" for a flat list).
-func (q Query) ViewSpec(ctx context.Context, views Views, project, name string, today time.Time) (readmodel.FilterSpec, string, error) {
+// today (design.md 4 章): its filter (SavedView.Spec; the mode is not used), whose tasks
+// it reads (ViewWhere) and its grouping as --group-by and group_by take it (GroupByArg;
+// "" for a flat list).
+func (q Query) ViewSpec(ctx context.Context, views Views, project, name string, today time.Time) (readmodel.FilterSpec, Where, string, error) {
 	pg, err := q.ViewProject(ctx, project)
 	if err != nil {
-		return readmodel.FilterSpec{}, "", err
+		return readmodel.FilterSpec{}, Where{}, "", err
 	}
 	v, err := views.Get(pg, name)
 	if err != nil {
-		return readmodel.FilterSpec{}, "", err
+		return readmodel.FilterSpec{}, Where{}, "", err
 	}
-	return v.Spec(today), GroupByArg(v.GroupBy), nil
+	return v.Spec(today), ViewWhere(v), GroupByArg(v.GroupBy), nil
+}
+
+// ViewWhere is whose tasks view v shows (Issue #270 design.md 4.5): Asana's and the
+// local-only ones (WhereWritable) for no where or "all", the local-only ones for "local",
+// Asana's for "asana". v has passed ValidateView.
+func ViewWhere(v readmodel.SavedView) Where {
+	switch v.Where {
+	case "local":
+		return WhereLocal
+	case "asana":
+		return WhereAsana
+	}
+	return WhereWritable
+}
+
+// parseViewWhere is s (the CLI's --where, MCP's where) as a view keeps it: read as
+// ParseWhere reads it (spaces around and capitals allowed), "" for none, an error for
+// github and the unknown (repeating at most maxViewWhereEcho bytes of s).
+func parseViewWhere(s string) (string, error) {
+	t := strings.ToLower(strings.TrimSpace(s))
+	if t == "" || slices.Contains(readmodel.ViewWheres, t) {
+		return t, nil
+	}
+	return "", i18n.Errorf(tViewWhere, termsafe.String(cutBytes(s, maxViewWhereEcho)))
 }
 
 // ViewListing is a view as list_views and `views list` show it: views.toml's keys, the
