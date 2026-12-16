@@ -945,14 +945,15 @@ func (m *Model) onViewSaved(msg viewSavedMsg) tea.Cmd {
 		return m.loadViews(viewsJustLoad, 0)
 	}
 	switch msg.kind {
-	case viewSaveNew:
-		if _, ok := m.viewItems(); ok && msg.project == m.list.viewCols.project { // (they are the new view's now)
+	case viewSaveNew, viewSaveOverwrite:
+		if _, ok := m.viewItems(); ok && msg.project == m.list.viewCols.project { // (they are the saved view's now)
 			m.list.viewCols.view = msg.name
 		}
 		m.chooseView(msg.project, msg.name)
-		m.status = tViewSaved.F(l, name)
-	case viewSaveOverwrite:
-		m.chooseView(msg.project, msg.name)
+		if msg.kind == viewSaveNew {
+			m.status = tViewSaved.F(l, name)
+			break
+		}
 		m.status = tViewOverwritten.F(l, name)
 	case viewSaveDelete:
 		if m.vw.chosen[msg.project] == msg.name {
