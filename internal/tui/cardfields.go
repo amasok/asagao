@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -12,27 +13,49 @@ import (
 	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
-// The fields a project's board cards show (Issue #259, design-fields.md): the important
-// ones until some are chosen with ", then those. The choice is kept per project in the
-// store (ui:card_fields:<project>) as {"fields":[…]}; no key = not chosen.
+// What a project's board cards and list rows show (Issue #259, #271 design.md 2・3 章):
+// "the shown items", in order: "assignee", "due", "tags" and "field:<id>". The choice is
+// kept per project in the store (ui:card_fields:<project>) as
+// {"columns":[…],"fields":[…]} (fields: the field ids of columns, for an older asagao);
+// no key = not chosen (the default: the three words and the important fields).
 
-// The limits of a stored choice (design-fields.md 7.3): a longer value is not read; ids past
-// the 30th, longer than 100 bytes, empty, repeated or of another form are dropped.
+// The limits of a stored choice (design-fields.md 7.3, #271 design.md 3 章): a longer value
+// is not read; ids past the 30th, longer than 100 bytes, empty, repeated or of another
+// form are dropped, and items past the 33rd.
 const (
 	maxCardFieldsRaw = 8 << 10
 	maxCardFields    = 30
 	maxCardFieldID   = 100
+	maxCardColumns   = 3 + maxCardFields
 )
 
-// cardFieldsState is the Model's part about the open project's cards' fields.
+// The shown items that are not a field; a field's is cardItemField and its id.
+const (
+	cardItemAssignee = "assignee"
+	cardItemDue      = "due"
+	cardItemTags     = "tags"
+	cardItemField    = "field:"
+)
+
+// cardItemWords are the items that are not a field, in the order the default shows them.
+var cardItemWords = []string{cardItemAssignee, cardItemDue, cardItemTags}
+
+// cardChoice is a project's stored choice of what its cards and list rows show (#271).
+type cardChoice struct {
+	items []string // the items in order; nil: not chosen (the default), empty: none
+}
+
+// cardFieldsState is the Model's part about what the open project's cards show.
 type cardFieldsState struct {
-	// cardFields are the fields chosen for cardFieldsProject's cards, in the project's
-	// order (nil: not chosen, the important ones; empty: none).
-	cardFields        []string
+	// cardFields is the choice of cardFieldsProject (read or made here).
+	cardFields        cardChoice
 	cardFieldsProject string
+	// cardFieldsKnown are the fields of a project as last read (with the tasks or by ").
+	cardFieldsKnown cardFieldsKnown
 	// cardFieldsGen goes up when cardFields change here and when a write of them ends: a
 	// read started before (tasksLoadedMsg.cardFieldsGen) does not bring an older value back.
 	cardFieldsGen int
@@ -46,44 +69,118 @@ type cardFieldsState struct {
 	cardFieldsLocal map[string]cardFieldsLocal
 }
 
+// cardFieldsKnown are the fields project has (CardFieldChoices): ids in the project's
+// order and those shown by default (the important single / multi selects). listed false:
+// they are not known (not fetched, the plan has none): no field is left out for it.
+type cardFieldsKnown struct {
+	project       string
+	ids, defaults []string
+	listed        bool
+}
+
+func knownCardFields(project string, choices []readmodel.CardFieldChoice, state app.CardFieldsState) cardFieldsKnown {
+	k := cardFieldsKnown{project: project, listed: state == app.CardFieldsListed || state == app.CardFieldsNone}
+	for _, c := range choices {
+		k.ids = append(k.ids, c.ID)
+		if c.Default {
+			k.defaults = append(k.defaults, c.ID)
+		}
+	}
+	return k
+}
+
 type cardFieldsLocal struct {
-	fields []string
+	choice cardChoice
 	gen    int
 }
 
-// cardFieldsWrite is a choice to store: fields (nil: forget it).
+// cardFieldsWrite is a choice to store (items nil: forget it).
 type cardFieldsWrite struct {
 	project string
-	fields  []string
+	choice  cardChoice
 }
 
+// cardFieldsJSON is the stored form; each key is read on its own (parseCardFields).
 type cardFieldsJSON struct {
-	Fields []string `json:"fields"`
+	Columns json.RawMessage `json:"columns"`
+	Fields  json.RawMessage `json:"fields"`
 }
 
-// parseCardFields reads a stored choice of project's cards' fields: nil (not chosen) for
-// none, one too long or one that is not the JSON; otherwise the ids that are of the form of
-// project's place (an Asana field's digits, a GitHub field's [A-Za-z0-9_-]), each once, the
-// first maxCardFields of them (an empty, non-nil slice for none).
-func parseCardFields(project, raw string) []string {
+// parseCardFields reads a stored choice of project's cards (#271 design.md 3 章): not
+// chosen for none, one too long or one that is not the JSON. columns is read first: the
+// known items of the form of project's place, each once, the first maxCardColumns (and
+// maxCardFields fields); [] is "none". When columns is missing, not an array or has only
+// items dropped, fields (an older asagao's) is read: the three words and its fields.
+func parseCardFields(project, raw string) cardChoice {
 	if raw == "" || len(raw) > maxCardFieldsRaw {
-		return nil
+		return cardChoice{}
 	}
 	var v cardFieldsJSON
-	if err := json.Unmarshal([]byte(raw), &v); err != nil || v.Fields == nil {
-		return nil
+	if err := json.Unmarshal([]byte(raw), &v); err != nil {
+		return cardChoice{}
 	}
 	github := app.OnGitHub(project)
-	out := []string{}
-	for _, id := range v.Fields {
-		if len(out) == maxCardFields {
+	if items, ok := parseCardColumns(v.Columns, github); ok {
+		return cardChoice{items: items}
+	}
+	var ids []string
+	if len(v.Fields) == 0 || json.Unmarshal(v.Fields, &ids) != nil || ids == nil {
+		return cardChoice{}
+	}
+	items := slices.Clone(cardItemWords)
+	n := 0
+	for _, id := range ids {
+		if n == maxCardFields {
 			break
 		}
-		if cardFieldIDValid(id, github) && !slices.Contains(out, id) {
-			out = append(out, id)
+		if it := cardItemField + id; cardFieldIDValid(id, github) && !slices.Contains(items, it) {
+			items = append(items, it)
+			n++
 		}
 	}
-	return out
+	return cardChoice{items: items}
+}
+
+// parseCardColumns reads the stored columns (ok false: none to use, see parseCardFields).
+func parseCardColumns(raw json.RawMessage, github bool) ([]string, bool) {
+	var elems []json.RawMessage
+	if len(raw) == 0 || json.Unmarshal(raw, &elems) != nil || elems == nil {
+		return nil, false
+	}
+	if len(elems) == 0 {
+		return []string{}, true
+	}
+	out, fields := []string{}, 0
+	for _, e := range elems {
+		if len(out) == maxCardColumns {
+			break
+		}
+		var s string
+		if json.Unmarshal(e, &s) != nil || !cardItemValid(s, github) || slices.Contains(out, s) {
+			continue
+		}
+		if strings.HasPrefix(s, cardItemField) {
+			if fields == maxCardFields {
+				continue
+			}
+			fields++
+		}
+		out = append(out, s)
+	}
+	if len(out) == 0 { // (a later asagao's items only)
+		return nil, false
+	}
+	return out, true
+}
+
+// cardItemValid reports whether s is a shown item: a word or a field of the form of its
+// place.
+func cardItemValid(s string, github bool) bool {
+	if slices.Contains(cardItemWords, s) {
+		return true
+	}
+	id, ok := strings.CutPrefix(s, cardItemField)
+	return ok && cardFieldIDValid(id, github)
 }
 
 // cardFieldIDValid reports whether id is of the form of a field's id: digits (Asana's) or,
@@ -103,60 +200,119 @@ func cardFieldIDValid(id string, github bool) bool {
 	return true
 }
 
-// formatCardFields is the stored form of a choice.
-func formatCardFields(fields []string) string {
-	if fields == nil {
-		fields = []string{}
+// formatCardFields is the stored form of a choice: its items, and their fields' ids in
+// the same order for an older asagao.
+func formatCardFields(c cardChoice) string {
+	items, fields := c.items, []string{}
+	if items == nil {
+		items = []string{}
 	}
-	b, _ := json.Marshal(cardFieldsJSON{Fields: fields})
+	for _, it := range items {
+		if id, ok := strings.CutPrefix(it, cardItemField); ok {
+			fields = append(fields, id)
+		}
+	}
+	b, _ := json.Marshal(struct {
+		Columns []string `json:"columns"`
+		Fields  []string `json:"fields"`
+	}{items, fields})
 	return string(b)
 }
 
-// loadCardFields reads the choice of project's cards' fields (nil: not chosen; ok false:
-// not read).
-func loadCardFields(ctx context.Context, st *app.UseCases, project string) ([]string, bool) {
+// loadCardFields reads the choice of project's cards (ok false: not read).
+func loadCardFields(ctx context.Context, st *app.UseCases, project string) (cardChoice, bool) {
 	raw, err := st.ViewState().CardFields(ctx, project)
 	if err != nil {
-		return nil, false
+		return cardChoice{}, false
 	}
 	return parseCardFields(project, raw), true
 }
 
-// chosenCardFields are the fields chosen for the open project's cards (ok false: none are
-// chosen, or they are another project's).
-func (m *Model) chosenCardFields() ([]string, bool) {
-	if m.cardFields == nil || m.cardFieldsProject != m.currentProject() {
-		return nil, false
+// loadCardFieldsKnown reads the fields project has (nil: not read).
+func loadCardFieldsKnown(ctx context.Context, st *app.UseCases, project string) *cardFieldsKnown {
+	choices, state, err := st.Query().CardFieldChoices(ctx, project)
+	if err != nil {
+		return nil
+	}
+	k := knownCardFields(project, choices, state)
+	return &k
+}
+
+// chosenCardFields is the open project's choice (ok false: it is not read, or is
+// another project's).
+func (m *Model) chosenCardFields() (cardChoice, bool) {
+	if m.cardFieldsProject == "" || m.cardFieldsProject != m.currentProject() {
+		return cardChoice{}, false
 	}
 	return m.cardFields, true
 }
+
+// shownItems are what the open project's cards and list rows show (#271 design.md 2 章):
+// the chosen view's, else the project's choice, else the default; a field the project no
+// longer has is left out.
+func (m *Model) shownItems() []string {
+	items, ok := m.viewItems()
+	if !ok {
+		c, read := m.chosenCardFields()
+		if !read || c.items == nil {
+			return m.defaultItems()
+		}
+		items = c.items
+	}
+	k := m.cardFieldsKnown
+	out := make([]string, 0, len(items))
+	for _, it := range items {
+		if id, field := strings.CutPrefix(it, cardItemField); field && k.project == m.currentProject() && k.listed && !slices.Contains(k.ids, id) {
+			continue
+		}
+		out = append(out, it)
+	}
+	return out
+}
+
+// defaultItems are what is shown when nothing is chosen: the three words, then the
+// project's important single / multi select fields (as they are known).
+func (m *Model) defaultItems() []string {
+	out := slices.Clone(cardItemWords)
+	if k := m.cardFieldsKnown; k.project == m.currentProject() {
+		for _, id := range k.defaults {
+			out = append(out, cardItemField+id)
+		}
+	}
+	return out
+}
+
+// shows reports whether items has item.
+func shows(items []string, item string) bool { return slices.Contains(items, item) }
 
 // onCardFieldsLoaded takes the choice a read of the tasks brought (onTasksLoaded), unless
 // it was changed here since the read started, or a write of it has not ended: then the
 // choice made here stays.
 func (m *Model) onCardFieldsLoaded(msg tasksLoadedMsg) {
+	if msg.cardKnown != nil {
+		m.cardFieldsKnown = *msg.cardKnown
+	}
 	m.takeCardFields(msg.cardFieldsFor, msg.cardFields, msg.cardFieldsGen)
 }
 
-// takeCardFields makes fields, read from the store for project when m.cardFieldsGen was
-// gen, the choice shown, unless the choice of project was changed here since (or its write
-// has not ended): then the one made here. A read of no project ("": a saved search, My
+// takeCardFields makes c, read from the store for project when m.cardFieldsGen was gen,
+// the choice shown, unless the choice of project was changed here since (or its write has
+// not ended): then the one made here. A read of no project ("": a saved search, My
 // Tasks…) changes nothing, so a choice is never taken for "not chosen" because it was not
 // read.
-func (m *Model) takeCardFields(project string, fields []string, gen int) {
+func (m *Model) takeCardFields(project string, c cardChoice, gen int) {
 	if project == "" {
 		return
 	}
 	if w := m.pendingCardFields(project); w != nil {
-		fields = w.fields
+		c = w.choice
 	} else if l, ok := m.cardFieldsLocal[project]; ok && l.gen > gen {
-		fields = l.fields
+		c = l.choice
 	}
-	m.cardFields, m.cardFieldsProject = fields, project
+	m.cardFields, m.cardFieldsProject = c, project
 }
 
-// pendingCardFields is the latest choice of project's cards' fields not written yet (nil:
-// none).
+// pendingCardFields is the latest choice of project's cards not written yet (nil: none).
 func (m *Model) pendingCardFields(project string) *cardFieldsWrite {
 	if project == "" {
 		return nil
@@ -169,13 +325,13 @@ func (m *Model) pendingCardFields(project string) *cardFieldsWrite {
 	return nil
 }
 
-// setCardFields makes fields (nil: not chosen) the open project's choice and writes it, one
-// write at a time.
-func (m *Model) setCardFields(project string, fields []string) tea.Cmd {
-	m.cardFields, m.cardFieldsProject = fields, project
+// setCardFields makes c (items nil: not chosen) the open project's choice and writes it,
+// one write at a time.
+func (m *Model) setCardFields(project string, c cardChoice) tea.Cmd {
+	m.cardFields, m.cardFieldsProject = c, project
 	m.cardFieldsGen++
-	m.touchCardFields(project, fields)
-	w := &cardFieldsWrite{project: project, fields: fields}
+	m.touchCardFields(project, c)
+	w := &cardFieldsWrite{project: project, choice: c}
 	if m.cardFieldsSaving != nil {
 		m.cardFieldsQueued = w
 		return nil
@@ -184,13 +340,13 @@ func (m *Model) setCardFields(project string, fields []string) tea.Cmd {
 	return m.writeCardFields(w)
 }
 
-// touchCardFields records fields as project's choice made here, at the present
-// cardFieldsGen: a read started before is not taken for project (takeCardFields).
-func (m *Model) touchCardFields(project string, fields []string) {
+// touchCardFields records c as project's choice made here, at the present cardFieldsGen:
+// a read started before is not taken for project (takeCardFields).
+func (m *Model) touchCardFields(project string, c cardChoice) {
 	if m.cardFieldsLocal == nil {
 		m.cardFieldsLocal = map[string]cardFieldsLocal{}
 	}
-	m.cardFieldsLocal[project] = cardFieldsLocal{fields: fields, gen: m.cardFieldsGen}
+	m.cardFieldsLocal[project] = cardFieldsLocal{choice: c, gen: m.cardFieldsGen}
 }
 
 type cardFieldsSavedMsg struct {
@@ -202,10 +358,10 @@ func (m *Model) writeCardFields(w *cardFieldsWrite) tea.Cmd {
 	st := m.deps.App
 	return func() tea.Msg {
 		var err error
-		if w.fields == nil {
+		if w.choice.items == nil {
 			err = st.ViewState().ClearCardFields(m.ctx, w.project)
 		} else {
-			err = st.ViewState().SetCardFields(m.ctx, w.project, formatCardFields(w.fields))
+			err = st.ViewState().SetCardFields(m.ctx, w.project, formatCardFields(w.choice))
 		}
 		return cardFieldsSavedMsg{w: w, err: err}
 	}
@@ -218,7 +374,7 @@ func (m *Model) onCardFieldsSaved(msg cardFieldsSavedMsg) tea.Cmd {
 	}
 	m.cardFieldsGen++ // a read started during the write may have the value before it
 	if l, ok := m.cardFieldsLocal[msg.w.project]; ok {
-		m.touchCardFields(msg.w.project, l.fields)
+		m.touchCardFields(msg.w.project, l.choice)
 	}
 	if msg.err != nil {
 		m.status = tWriteError.F(m.lang, i18n.Message(m.lang, msg.err))
@@ -243,7 +399,7 @@ type cardFieldsMsg struct {
 	err     error
 	// stored: the choice read with them when m.cardFieldsGen was gen (the chooser may come
 	// before the tasks' read: it checks what the store has, not "not chosen")
-	stored []string
+	stored cardChoice
 	gen    int
 }
 
@@ -267,66 +423,126 @@ func (m *Model) openCardFields() tea.Cmd {
 	}
 }
 
-// The values of the chooser's first two items; a field's is its id.
+// The values of the chooser's items that are not a shown item.
 const (
-	cardFieldsReset     = "\x00reset"
-	cardFieldsAutoWidth = "\x00auto"
+	cardFieldsReset         = "\x00reset"
+	cardFieldsAutoWidth     = "\x00auto"
+	cardFieldsFollowProject = "\x00follow"
+	cardFieldsOwnView       = "\x00own"
 )
 
 func (m *Model) showCardFields(msg cardFieldsMsg) {
 	if msg.project != m.currentProject() { // moved to another project meanwhile
 		return
 	}
+	m.cardFieldsKnown = knownCardFields(msg.project, msg.choices, msg.state)
 	m.takeCardFields(msg.project, msg.stored, msg.gen)
-	p := &picker{kind: pickCardFields, project: msg.project, note: tNarrowPickerKeys.In(m.lang),
+	p := &picker{kind: pickCardFields, project: msg.project, note: tCardFieldsOrderKeys.In(m.lang),
 		cardChoices: msg.choices, cardState: msg.state}
 	m.picker = p
 	m.refreshCardFields(p)
 	p.cursor = nextChoosable(p.items, 0, 1)
 }
 
-// cardFieldsShown are the fields project's cards show now: those chosen, or (none chosen)
-// the choices shown by default.
+// cardFieldsShown are the items project's cards show now (shownItems).
 func (m *Model) cardFieldsShown(p *picker) []string {
-	if chosen, ok := m.chosenCardFields(); ok && m.cardFieldsProject == p.project {
-		return chosen
+	if p.project != m.currentProject() {
+		return nil
 	}
-	var out []string
-	for _, c := range p.cardChoices {
-		if c.Default {
-			out = append(out, c.ID)
-		}
-	}
-	return out
+	return m.shownItems()
 }
 
-// refreshCardFields shows in p the choice as it is now, the cursor staying on its item (on
-// the next one when its item went away).
+// cardItemLabel is the chooser's name of item and its hint (ok false: a field p does not
+// list).
+func (m *Model) cardItemLabel(p *picker, item string) (name, hint string, ok bool) {
+	l := m.lang
+	switch item {
+	case cardItemAssignee:
+		return tCardFieldsAssignee.In(l), "", true
+	case cardItemDue:
+		return tCardFieldsDue.In(l), "", true
+	case cardItemTags:
+		if app.OnGitHub(p.project) {
+			return tCardFieldsLabels.In(l), "", true
+		}
+		return tCardFieldsTags.In(l), "", true
+	}
+	id, _ := strings.CutPrefix(item, cardItemField)
+	i := slices.IndexFunc(p.cardChoices, func(c readmodel.CardFieldChoice) bool { return c.ID == id })
+	if i < 0 || p.cardState != app.CardFieldsListed {
+		return "", "", false
+	}
+	c := p.cardChoices[i]
+	hint = cardFieldTypeName(l, p.project, c.Type)
+	if c.Default {
+		hint = tCardFieldsTypeImportant.F(l, hint)
+	}
+	return oneline.String(c.Name), hint, true
+}
+
+// refreshCardFields shows in p the choice as it is now (design-picker.md 1 章): the first
+// rows, the items shown in their order, the others in a fixed order; the cursor staying on
+// its item (on the next one when its item went away).
 func (m *Model) refreshCardFields(p *picker) {
 	l := m.lang
 	at := ""
 	if p.cursor >= 0 && p.cursor < len(p.items) {
 		at = p.items[p.cursor].value
 	}
-	_, chosen := m.chosenCardFields()
+	lv, viewChosen := m.chosenView()
+	_, viewOwn := m.viewItems()
+	c, read := m.chosenCardFields()
+	projectChosen := read && c.items != nil
 	shown := m.cardFieldsShown(p)
-	p.title = tCardFieldsTitle.F(l, oneline.String(m.currentScope().name), tCardFieldsDefault.In(l))
-	if chosen { // those the project has (one it no longer has is not shown)
-		n := 0
-		for _, c := range p.cardChoices {
-			if slices.Contains(shown, c.ID) {
-				n++
-			}
+
+	var on, off []pickerItem
+	add := func(to *[]pickerItem, item string, checked bool) {
+		if name, hint, ok := m.cardItemLabel(p, item); ok {
+			*to = append(*to, pickerItem{label: checkbox(checked) + name, value: item, name: name, hint: hint, checked: checked})
 		}
-		p.title = tCardFieldsTitle.F(l, oneline.String(m.currentScope().name), tCardFieldsChosen.F(l, n))
 	}
+	for _, it := range shown {
+		add(&on, it, true)
+	}
+	for _, w := range cardItemWords {
+		if !shows(shown, w) {
+			add(&off, w, false)
+		}
+	}
+	for _, ch := range p.cardChoices {
+		if it := cardItemField + ch.ID; !shows(shown, it) {
+			add(&off, it, false)
+		}
+	}
+
+	now := tCardFieldsDefault.In(l)
+	if viewOwn || projectChosen {
+		now = tCardFieldsChosen.F(l, len(on))
+	}
+	scope := oneline.String(m.currentScope().name)
+	switch {
+	case viewOwn:
+		p.title = tCardFieldsTitleView.F(l, termsafe.String(lv.saved.Name), now)
+	case viewChosen:
+		p.title = tCardFieldsTitle.F(l, scope, now) + " " + tCardFieldsViewFollows.F(l, termsafe.String(lv.saved.Name))
+	default:
+		p.title = tCardFieldsTitle.F(l, scope, now)
+	}
+
 	var items []pickerItem
-	if chosen {
+	switch {
+	case viewOwn:
+		items = append(items, pickerItem{label: tCardFieldsFollowProject.In(l), value: cardFieldsFollowProject, keep: true})
+	case viewChosen:
+		items = append(items, pickerItem{label: tCardFieldsOwnView.In(l), value: cardFieldsOwnView, keep: true})
+	case projectChosen:
 		items = append(items, pickerItem{label: tCardFieldsReset.In(l), value: cardFieldsReset, keep: true})
 	}
-	if !m.boardColumnAuto() {
+	if m.mode == viewBoard && !m.boardColumnAuto() {
 		items = append(items, pickerItem{label: tCardFieldsAutoWidth.F(l, m.board.colW), value: cardFieldsAutoWidth})
 	}
+	items = append(items, on...)
+	items = append(items, off...)
 	switch {
 	case p.cardState == app.CardFieldsPlan:
 		items = append(items, pickerItem{label: tFieldsPlan.In(l), disabled: true})
@@ -336,16 +552,6 @@ func (m *Model) refreshCardFields(p *picker) {
 		items = append(items, pickerItem{label: tFieldsNotFetched.In(l), disabled: true})
 	case p.cardState == app.CardFieldsNone || len(p.cardChoices) == 0:
 		items = append(items, pickerItem{label: tCardFieldsNone.In(l), disabled: true})
-	default:
-		for _, c := range p.cardChoices {
-			on := slices.Contains(shown, c.ID)
-			hint := cardFieldTypeName(l, p.project, c.Type)
-			if c.Default {
-				hint = tCardFieldsTypeImportant.F(l, hint)
-			}
-			name := oneline.String(c.Name)
-			items = append(items, pickerItem{label: checkbox(on) + name, value: c.ID, name: name, hint: hint, checked: on})
-		}
 	}
 	cursor := slices.IndexFunc(items, func(it pickerItem) bool { return it.value == at && at != "" })
 	if cursor < 0 {
@@ -375,9 +581,20 @@ func cardFieldTypeName(l i18n.Lang, project, t string) string {
 	return oneline.String(t)
 }
 
-// pickCardField acts on the item chosen in the chooser, which stays open: a field is
-// shown or not (what the cards show now ± it becomes the choice, in the project's order),
-// the choice is forgotten, or the column width goes back to automatic.
+// countCardFields is how many of items are fields.
+func countCardFields(items []string) int {
+	n := 0
+	for _, it := range items {
+		if strings.HasPrefix(it, cardItemField) {
+			n++
+		}
+	}
+	return n
+}
+
+// pickCardField acts on the item chosen in the chooser, which stays open: an item is
+// shown (last) or not, the view gets its own choice or follows the project's, the
+// project's choice is forgotten, or the column width goes back to automatic.
 func (m *Model) pickCardField(p *picker, item pickerItem) tea.Cmd {
 	if p.project != m.currentProject() {
 		m.picker = nil
@@ -386,24 +603,84 @@ func (m *Model) pickCardField(p *picker, item pickerItem) tea.Cmd {
 	var cmd tea.Cmd
 	switch item.value {
 	case cardFieldsReset:
-		cmd = m.setCardFields(p.project, nil)
+		cmd = m.setCardFields(p.project, cardChoice{})
 	case cardFieldsAutoWidth:
 		m.board.colW = 0
 		cmd = m.saveLayout()
+	case cardFieldsFollowProject:
+		m.list.viewCols.set = false
+	case cardFieldsOwnView:
+		if lv, ok := m.chosenView(); ok {
+			m.list.viewCols = viewColumns{project: p.project, view: lv.saved.Name, items: slices.Clone(m.shownItems()), set: true}
+		}
 	default:
 		shown := m.cardFieldsShown(p)
-		fields := []string{}
-		for _, c := range p.cardChoices { // only the fields the project has now
-			if on := slices.Contains(shown, c.ID); on != (c.ID == item.value) {
-				fields = append(fields, c.ID)
+		var items []string
+		if shows(shown, item.value) {
+			items = slices.DeleteFunc(slices.Clone(shown), func(it string) bool { return it == item.value })
+		} else {
+			if strings.HasPrefix(item.value, cardItemField) && countCardFields(shown) >= maxCardFields { // more would not be read back (parseCardFields)
+				m.status = tCardFieldsTooMany.F(m.lang, maxCardFields)
+				return nil
 			}
+			items = append(slices.Clone(shown), item.value)
 		}
-		if len(fields) > maxCardFields { // more would not be read back (parseCardFields)
-			m.status = tCardFieldsTooMany.F(m.lang, maxCardFields)
-			return nil
-		}
-		cmd = m.setCardFields(p.project, fields)
+		cmd = m.writeShownItems(p, items)
 	}
+	m.refreshCardFields(p)
+	return cmd
+}
+
+// writeShownItems makes items what is shown (design-views.md 3.3): the chosen view's
+// when it uses its own (not stored until it is overwritten), else the project's choice.
+func (m *Model) writeShownItems(p *picker, items []string) tea.Cmd {
+	if items == nil {
+		items = []string{}
+	}
+	if _, ok := m.viewItems(); ok {
+		m.list.viewCols.items = items
+		return nil
+	}
+	return m.setCardFields(p.project, cardChoice{items: items})
+}
+
+// cardFieldsMoveKey moves the shown item under the cursor d places (J・K・shift+↑↓,
+// design-picker.md 2 章): only a shown item, not while the list is searched, not past the
+// ends.
+func (m *Model) cardFieldsMoveKey(p *picker, d int) tea.Cmd {
+	if p.project != m.currentProject() {
+		m.picker = nil
+		return nil
+	}
+	if p.search.query != "" {
+		m.status = tCardFieldsOrderSearch.In(m.lang)
+		return nil
+	}
+	shown := m.cardFieldsShown(p)
+	from := -1
+	if p.selectable(p.cursor) && p.items[p.cursor].checked {
+		from = slices.Index(shown, p.items[p.cursor].value)
+	}
+	if from < 0 {
+		m.status = tCardFieldsOrderShownOnly.In(m.lang)
+		return nil
+	}
+	to := from + d
+	if to < 0 || to >= len(shown) {
+		return nil
+	}
+	return m.cardFieldsMove(p, from, to)
+}
+
+// cardFieldsMove puts the shown item at from at to, and writes what is shown.
+func (m *Model) cardFieldsMove(p *picker, from, to int) tea.Cmd {
+	items := slices.Clone(m.cardFieldsShown(p))
+	if from < 0 || from >= len(items) || to < 0 || to >= len(items) || from == to {
+		return nil
+	}
+	it := items[from]
+	items = slices.Insert(slices.Delete(items, from, from+1), to, it)
+	cmd := m.writeShownItems(p, items)
 	m.refreshCardFields(p)
 	return cmd
 }

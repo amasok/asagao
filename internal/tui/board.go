@@ -368,7 +368,10 @@ func (m *Model) cardLine(t *readmodel.TaskSummary, w int, today string, selected
 	if sending {
 		check = markSending
 	}
-	due := shortDue(m.lang, t.DueOn, m.deps.Now())
+	due := ""
+	if shows(m.shownItems(), cardItemDue) { // (#271)
+		due = shortDue(m.lang, t.DueOn, m.deps.Now())
+	}
 	// A local-only card among Asana's (placed in an Asana project) starts with ⌂.
 	local := ""
 	if t.Place.IsDesk() && !m.currentScope().local {
@@ -417,7 +420,7 @@ func (m *Model) cardLineName(t *readmodel.TaskSummary) (string, []span) {
 	}
 	milestone := t.GitHub == nil && t.ResourceSubtype == "milestone"
 	if t.GitHub != nil { // kind, number, title, assignees (ghprojects.go)
-		s = githubCardName(m.lang, t)
+		s = githubCardName(m.lang, t, shows(m.shownItems(), cardItemAssignee))
 	} else {
 		if milestone {
 			mark(markMilestone, spanMilestone)
@@ -749,6 +752,14 @@ func (m *Model) handlePickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		p.cursor = p.next(0, 1)
 	case "G", "end":
 		p.cursor = p.next(len(p.items)-1, -1)
+	case "K", "shift+up", "J", "shift+down": // the shown items' order (cardfields.go)
+		if p.kind == pickCardFields {
+			d := 1
+			if key == "K" || key == "shift+up" {
+				d = -1
+			}
+			return m, m.cardFieldsMoveKey(p, d)
+		}
 	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "pgdown", "pgup":
 		page := m.pickerRows()
 		d, _ := pageDelta(key, page/2, page)

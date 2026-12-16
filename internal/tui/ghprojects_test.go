@@ -296,7 +296,7 @@ func TestGitHubProjectListAndBoardOnly(t *testing.T) {
 	if s := h.screen(); !strings.Contains(s, "asagao#142") {
 		t.Errorf("the cards lack the number:\n%s", s)
 	}
-	if got := githubCardName(h.m.lang, cols[0].tasks[0]); got != "asagao#142 Projects を読む]52;c;aGk= @me" {
+	if got := githubCardName(h.m.lang, cols[0].tasks[0], true); got != "asagao#142 Projects を読む]52;c;aGk= @me" {
 		t.Errorf("card = %q", got)
 	}
 	h.key("v")

@@ -242,7 +242,7 @@ The letters of the `space` menu are all taken, so send and copy use the symbol `
 | `` ` `` | The project's [named views](#named-views) (switch, save what is shown, overwrite, delete; Asana projects only; `shift+@` on a JIS keyboard) | `` ` `` |
 | `\|` | What to group by (section, a single-select custom field, assignee; up to two levels ([Two levels of grouping](#two-levels-of-grouping)); remembered per project; local projects by section only) | `\|` |
 | `'` | Show the board as cards / one line per task (board only; remembered; `shift+7` on a JIS keyboard) | `'` |
-| `"` | Choose the [fields on the cards](#fields-on-the-cards) (board only; remembered per project; `shift+2` on a JIS keyboard) | `"` |
+| `"` | Choose and order [what is shown](#what-is-shown) on the cards and the list (with a project open; remembered per project or view; `shift+2` on a JIS keyboard) | `"` |
 | `-` / `_` / `+` | Collapse or open this section / collapse all (with two levels, the second, then the first) / open all (`=` works for `+` too) | The same |
 | `b` / `<` / `>` | Hide the project list / narrow the detail / widen it | The same |
 | `\` | Hide / show the detail pane (the list gets wider; list screens only. `¥` too on a JIS keyboard) | `\` (`¥`) |
@@ -518,20 +518,38 @@ Card colors:
 | `H` / `L` | Move the card to the column on the left / right (in the list, `m` chooses the same value) |
 | `{` / `}` | Narrower / wider columns (16 to 60 wide; remembered. Until you choose one, the width follows the screen, up to 4 columns) |
 | `'` | Switch between cards (the default) and one line per task (remembered) |
-| `"` | Choose the fields the cards show (see "Fields on the cards" below) |
+| `"` | Choose and order what the cards show (see "What is shown" below) |
 
-#### Fields on the cards
+#### What is shown
 
-Until you choose, the last line of a card (after the name, one line per task) shows the values of the important fields (single- and multi-select fields marked important in Asana) as `[High]`. A GitHub Project shows none.
+A card shows the assignee and the due date under the name, the tags, and a line of fields. What it shows ("what is shown") can be chosen and ordered per project with `"`. `"` opens on the board and on the list (only with a project open; on My Tasks and the like it does nothing).
 
-`"` opens the "Cards" chooser, where you choose the project's fields.
+- The items are "Assignee", "Due date", "Tags" ("Labels" in a GitHub Project) and the project's fields.
+- Until you choose ("the default"), the assignee, the due date, the tags and the important fields (single- and multi-select fields marked important in Asana) are shown. An important field's value is shown as `[High]`. A GitHub Project shows no fields.
+- The assignee, the due date or the tags taken off are not shown on the cards nor one line per task (one line per task, the due date at the right goes when it is taken off, and a GitHub item's `@login` when the assignee is).
 
-- `enter` / `space` turns a field on or off. The chooser stays open and the board behind it is drawn again at once. `esc` closes it.
-- The chosen fields are shown when they have a value, whatever their type: a single- or multi-select field (on GitHub, single select and iteration) as `[value]`, others as `name:value` (e.g. `[High] Estimate:3`). With none chosen, there is no field line.
-- Until you choose, the fields the cards show now (the important ones) have `[✓]`. The dim text on the right is the type, and "important" for those shown by default.
-- "Back to the important fields" drops the choice (shown only when you have chosen). "Column width back to automatic" is shown only when you chose a width with `{` / `}`.
-- In a GitHub Project, the due date field cannot be chosen (the card shows it as the due date). A local project has no fields to choose.
-- The choice is remembered per project on this computer. The marks on the list's rows do not change.
+```
+╭ Shown · Dev (4 chosen) ─────────────────────────────╮
+│ Back to the default                                 │
+│ ☑ Due date                                          │
+│ ☑ Assignee                                          │
+│ ☑ Priority                    Single select · important │
+│ ☑ Tags                                              │
+│ ☐ Estimate                    Number                │
+│ ☐ Team                        Text                  │
+│ J/K or shift+↑↓ to reorder                          │
+╰─────────────────────────────────────────────────────╯
+```
+
+- The items shown (`☑`) come first in the order they are shown, then the items not shown (`☐`) in a fixed order (assignee, due date, tags, then the project's fields in its order). The dim text on the right is a field's type, and "important" for those the default shows.
+- `enter` / `space` shows an item or takes it off. An item shown goes last. The chooser stays open and the screen behind it is drawn again at once. `esc` closes it.
+- **`K` / `shift+↑`** moves the item under the cursor one up, **`J` / `shift+↓`** one down. Only the items shown can be moved ("Only the shown items can be reordered" on another). While the chooser is searched with `/`, it says "Clear the search to reorder" and nothing moves. While you type after `/`, `J` and `K` are letters.
+- The fields are shown when they have a value, whatever their type, in the line of fields in their order: a single- or multi-select field (on GitHub, single select and iteration) as `[value]`, others as `name:value` (e.g. `[High] Estimate:3`). Up to 30 fields can be shown.
+- "Back to the default" drops the choice (shown only when you have chosen). "Column width back to automatic" is shown only on the board when you chose a width with `{` / `}`.
+- In a GitHub Project, the due date field cannot be chosen (the card shows it as the due date). A local project has the assignee, the due date and the tags only. A field no longer in the project is not shown, and goes from the choice the next time you change it.
+- The choice is remembered per project on this computer. The list's rows do not change for now.
+- When a [named view](#named-views) is chosen and has columns (`columns`), its items are shown. The chooser's title is "Shown · view "<name>"", and changing them with `"` puts `*` on the view's tab (they are not written to this computer's settings; "Overwrite" saves them in the view). "Follow the project's choice" at the top stops using the view's items. When the chosen view has no columns, `"` changes the project's choice (the title ends with "· view "<name>" follows the project"); "Give this view its own choice" at the top makes the items shown the view's.
+- Going back and forth with an older asagao: an older one reads only the chosen fields, so the order and the assignee, due date or tags taken off do not apply there. Using `"` in an older one brings the assignee, the due date and the tags back to the top in this one.
 
 Local tasks placed in an Asana project line up after the Asana tasks in each section, with `⌂` at the start of the row (on the board, at the start of the card). Moving them to another section with `H` / `L` or `m` keeps them local ("Moved the local task to "Paperwork" (not sent to Asana)"). When a section is removed or can no longer be seen in Asana, only those tasks appear under the heading / in the column "⌂ Section not found (was: name)" at the end. Tasks cannot be moved into that column (they can be moved from it to another column).
 

@@ -484,11 +484,13 @@ type (
 		dest      map[string]string                      // where the local-only tasks being sent go (desk.go)
 		pulls     map[string]pullreq.Badge               // the marks of the tasks' pull requests (pulls.go)
 		anchors   map[string]readmodel.DeskAnchorSummary // what hangs on Asana tasks (anchor.go)
-		// cardFieldsFor: the project whose cards' fields cardFields are (nil: not chosen;
-		// cardfields.go), read when m.cardFieldsGen was cardFieldsGen
+		// cardFieldsFor: the project whose choice of what its cards show cardFields is
+		// (cardfields.go), read when m.cardFieldsGen was cardFieldsGen; cardKnown: the
+		// fields it has (nil: not read)
 		cardFieldsFor string
-		cardFields    []string
+		cardFields    cardChoice
 		cardFieldsGen int
+		cardKnown     *cardFieldsKnown
 	}
 	detailLoadedMsg struct {
 		seq int // as m.detail.seq when the read started: an older read is dropped
@@ -607,9 +609,10 @@ func (m *Model) loadList() tea.Cmd {
 		}
 		msg := tasksLoadedMsg{seq: seq, rows: rows, err: err, scope: scopeKey, grouping: g, cardFieldsGen: cardFieldsGen}
 		if sc.kind == scopeProject { // (a saved search's too: the board shows the project's cards)
-			if fields, ok := loadCardFields(m.ctx, st, sc.project); ok { // (not read: what is shown stays)
-				msg.cardFieldsFor, msg.cardFields = sc.project, fields
+			if c, ok := loadCardFields(m.ctx, st, sc.project); ok { // (not read: what is shown stays)
+				msg.cardFieldsFor, msg.cardFields = sc.project, c
 			}
+			msg.cardKnown = loadCardFieldsKnown(m.ctx, st, sc.project)
 		}
 		if err == nil {
 			msg.dest = sendingDestinations(m.ctx, m.lang, st, rows)

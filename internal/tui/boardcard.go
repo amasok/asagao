@@ -10,7 +10,6 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/oneline"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -345,12 +344,15 @@ func (m *Model) cardTags(t *readmodel.TaskSummary, cw, lines int) []cardRow {
 	return out
 }
 
-// cardFieldText is a card's field line (and the one-line card's marks): when the project's
-// cards' fields are not chosen, the important enum values as [値] (none for a GitHub item;
-// design 2.1); when they are, the chosen fields with a value, of any type, in the order
-// chosen: a choice as [値], another as 名前:値 (cardfields.go, design-fields.md 7.1).
+// cardFieldText is a card's field line (and the one-line card's marks): the fields of the
+// shown items (#271 design.md 2 章) with a value, of any type, in their order: a choice as
+// [値], another as 名前:値 (cardfields.go, design-fields.md 7.1).
 func (m *Model) cardFieldText(t *readmodel.TaskSummary) string {
-	chosen, ok := m.chosenCardFields()
+	return m.cardFieldTextOf(t, m.shownItems())
+}
+
+// cardFieldTextOf is cardFieldText with the shown items items.
+func (m *Model) cardFieldTextOf(t *readmodel.TaskSummary, items []string) string {
 	var parts []string
 	part := func(choice bool, name, value string) {
 		if value = oneline.String(value); value == "" {
@@ -362,27 +364,19 @@ func (m *Model) cardFieldText(t *readmodel.TaskSummary) string {
 			parts = append(parts, oneline.String(name)+":"+value)
 		}
 	}
-	switch {
-	case !ok && t.GitHub != nil:
-	case !ok:
-		for _, f := range t.CustomFields {
-			if app.CardFieldDefault(f) {
-				part(true, f.Name, f.Display)
-			}
+	for _, it := range items {
+		id, ok := strings.CutPrefix(it, cardItemField)
+		if !ok {
+			continue
 		}
-	case t.GitHub != nil:
-		for _, id := range chosen {
+		if t.GitHub != nil {
 			if i := slices.IndexFunc(t.GitHub.Fields, func(f readmodel.GitHubFieldValue) bool { return f.FieldID == id }); i >= 0 {
 				f := t.GitHub.Fields[i]
 				part(f.Type == ghmodel.FieldSingleSelect || f.Type == ghmodel.FieldIteration, f.Name, f.Value)
 			}
-		}
-	default:
-		for _, id := range chosen {
-			if i := slices.IndexFunc(t.CustomFields, func(f readmodel.CustomFieldView) bool { return f.GID == id }); i >= 0 {
-				f := t.CustomFields[i]
-				part(f.Type == readmodel.CFEnum || f.Type == readmodel.CFMultiEnum, f.Name, f.Display)
-			}
+		} else if i := slices.IndexFunc(t.CustomFields, func(f readmodel.CustomFieldView) bool { return f.GID == id }); i >= 0 {
+			f := t.CustomFields[i]
+			part(f.Type == readmodel.CFEnum || f.Type == readmodel.CFMultiEnum, f.Name, f.Display)
 		}
 	}
 	return strings.Join(parts, " ")
@@ -416,8 +410,15 @@ func (m *Model) cardRows(t *readmodel.TaskSummary, cw, rows int) []cardRow {
 				spans: clipSpans(spans, at, at+keptLen(rest, cut), 2-at)})
 		}
 	}
-	due := oneline.String(shortDue(m.lang, t.DueOn, m.deps.Now()))
-	if who := cardWho(t); who != "" || due != "" {
+	items := m.shownItems() // (#271: what is not shown is left out)
+	due, who := "", ""
+	if shows(items, cardItemDue) {
+		due = oneline.String(shortDue(m.lang, t.DueOn, m.deps.Now()))
+	}
+	if shows(items, cardItemAssignee) {
+		who = cardWho(t)
+	}
+	if who != "" || due != "" {
 		dueW := ansi.StringWidth(due)
 		switch {
 		case due == "":
@@ -428,8 +429,10 @@ func (m *Model) cardRows(t *readmodel.TaskSummary, cw, rows int) []cardRow {
 			out = append(out, cardRow{kind: cardRowWho, text: ansi.Truncate(who, cw-dueW-1, "…"), due: due})
 		}
 	}
-	out = append(out, m.cardTags(t, cw, cardTagLines)...)
-	if f := m.cardFieldText(t); f != "" {
+	if shows(items, cardItemTags) {
+		out = append(out, m.cardTags(t, cw, cardTagLines)...)
+	}
+	if f := m.cardFieldTextOf(t, items); f != "" {
 		out = append(out, cardRow{kind: cardRowFields, text: ansi.Truncate(f, cw, "…")})
 	}
 	for len(out)+2 > rows && len(out) > 1 {

@@ -331,10 +331,11 @@ func githubRowName(l i18n.Lang, t *readmodel.TaskSummary) (name, extra string) {
 	return name, extra
 }
 
-// githubCardName is an item's card on the board: its kind, number, title and first assignee.
-func githubCardName(l i18n.Lang, t *readmodel.TaskSummary) string {
+// githubCardName is an item's card on the board: its kind, number, title and first assignee
+// (when the assignee is shown, #271).
+func githubCardName(l i18n.Lang, t *readmodel.TaskSummary, assignee bool) string {
 	name := githubCardTitle(l, t)
-	if as := t.GitHub.Assignees; len(as) > 0 {
+	if as := t.GitHub.Assignees; assignee && len(as) > 0 {
 		name += " @" + oneline.String(as[0])
 	}
 	return name

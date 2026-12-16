@@ -28,14 +28,14 @@ func TestCardFieldsAwayAndBackDuringWrite(t *testing.T) {
 		t.Fatal("no other scope")
 	}
 	m.focus = paneSidebar
-	write := m.setCardFields("p1", []string{"102"}) // running, not landed
-	h.run(m.moveScope(other - proj))                // away
-	back := loadedMsgs(m.moveScope(proj - other))   // back: reads the store before the write
+	write := m.setCardFields("p1", cardChoice{items: fieldItems("102")}) // running, not landed
+	h.run(m.moveScope(other - proj))                                     // away
+	back := loadedMsgs(m.moveScope(proj - other))                        // back: reads the store before the write
 	if len(back) == 0 {
 		t.Fatal("no read on coming back")
 	}
 	h.run(write) // the write lands and ends
-	if got := storedCardFields(t, st, "p1"); got != `{"fields":["102"]}` {
+	if got := storedCardFields(t, st, "p1"); got != storedChoice(fieldItems("102")...) {
 		t.Fatalf("stored %s", got)
 	}
 	for _, msg := range back {
@@ -44,7 +44,7 @@ func TestCardFieldsAwayAndBackDuringWrite(t *testing.T) {
 	if m.currentProject() != "p1" {
 		t.Fatalf("not back at p1: %q", m.currentProject())
 	}
-	if !slices.Equal(m.cardFields, []string{"102"}) {
+	if !slices.Equal(m.cardFields.items, fieldItems("102")) {
 		t.Fatalf("the cards show %v, the store has [102]", m.cardFields)
 	}
 }
@@ -59,13 +59,13 @@ func TestCardFieldsSavedSearchKeepsChoice(t *testing.T) {
 	h.run(h.m.loadTasks())
 	h.m.list.saved = &readmodel.SavedSearch{Name: "s", Query: "ソファ"}
 	h.run(h.m.loadTasks())
-	if !slices.Equal(h.m.cardFields, []string{"102", "103"}) {
+	if !slices.Equal(h.m.cardFields.items, withWords("102", "103")) {
 		t.Fatalf("with a saved search: %v", h.m.cardFields)
 	}
 	h.key(`"`)
-	h.cursorToCardField("101")
+	h.cursorToCardField("field:101")
 	h.key("enter")
-	if got := storedCardFields(t, st, "p1"); got != `{"fields":["101","102","103"]}` {
+	if got := storedCardFields(t, st, "p1"); got != storedChoice(withWords("102", "103", "101")...) {
 		t.Fatalf("stored %s", got)
 	}
 }
@@ -77,17 +77,17 @@ func TestCardFieldsChooserBeforeTasksRead(t *testing.T) {
 	if err := st.SetCardFields(context.Background(), "p1", `{"fields":["103"]}`); err != nil {
 		t.Fatal(err)
 	}
-	h.m.cardFields, h.m.cardFieldsProject = nil, "" // the tasks' read has not come yet
+	h.m.cardFields, h.m.cardFieldsProject = cardChoice{}, "" // the tasks' read has not come yet
 	h.key(`"`)
-	if got := h.checkedCardFields(); !slices.Equal(got, []string{"103"}) {
+	if got := h.checkedCardFields(); !slices.Equal(got, withWords("103")) {
 		t.Fatalf("checked %v, want what is stored", got)
 	}
-	if !strings.Contains(h.m.picker.title, "選んだフィールド 1") {
+	if !strings.Contains(h.m.picker.title, "選んだ項目 4") {
 		t.Errorf("title %q", h.m.picker.title)
 	}
-	h.cursorToCardField("102")
+	h.cursorToCardField("field:102")
 	h.key("enter")
-	if got := storedCardFields(t, st, "p1"); got != `{"fields":["102","103"]}` {
+	if got := storedCardFields(t, st, "p1"); got != storedChoice(withWords("103", "102")...) {
 		t.Fatalf("stored %s", got)
 	}
 }
@@ -102,7 +102,7 @@ func TestCardFieldsChooserTexts(t *testing.T) {
 	}
 	h.run(h.m.loadTasks())
 	h.key(`"`)
-	if !strings.Contains(h.m.picker.title, "選んだフィールド 1") {
+	if !strings.Contains(h.m.picker.title, "選んだ項目 4") {
 		t.Errorf("title %q counts a field the project no longer has", h.m.picker.title)
 	}
 	h.m.picker = nil
@@ -122,22 +122,33 @@ func TestCardFieldsChooserTexts(t *testing.T) {
 func TestCardFieldsAtMostMax(t *testing.T) {
 	h, st := cardFieldHarness(t)
 	var choices []readmodel.CardFieldChoice
-	var chosen []string
+	chosen := cardChoice{items: []string{}}
 	for i := range maxCardFields + 1 {
 		id := strings.Repeat("1", i+1)
 		choices = append(choices, readmodel.CardFieldChoice{ID: id, Name: id, Type: readmodel.CFText})
 		if i < maxCardFields {
-			chosen = append(chosen, id)
+			chosen.items = append(chosen.items, cardItemField+id)
 		}
 	}
 	h.run(h.m.setCardFields("p1", chosen))
-	h.m.showCardFields(cardFieldsMsg{project: "p1", choices: choices, stored: chosen, gen: h.m.cardFieldsGen})
-	h.cursorToCardField(choices[maxCardFields].ID)
+	h.m.showCardFields(cardFieldsMsg{project: "p1", choices: choices, state: app.CardFieldsListed, stored: chosen, gen: h.m.cardFieldsGen})
+	h.cursorToCardField(cardItemField + choices[maxCardFields].ID)
 	h.key("enter")
-	if len(h.m.cardFields) != maxCardFields || !strings.Contains(h.m.status, "30") {
-		t.Fatalf("%d chosen, status %q", len(h.m.cardFields), h.m.status)
+	if len(h.m.cardFields.items) != maxCardFields || !strings.Contains(h.m.status, "30") {
+		t.Fatalf("%d chosen, status %q", len(h.m.cardFields.items), h.m.status)
 	}
-	if got := parseCardFields("p1", storedCardFields(t, st, "p1")); len(got) != maxCardFields {
+	if got := choiceFields(parseCardFields("p1", storedCardFields(t, st, "p1"))); len(got) != maxCardFields {
 		t.Fatalf("stored %d", len(got))
+	}
+	// the words can still be shown, and a field taken off
+	h.cursorToCardField("due")
+	h.key("enter")
+	if !slices.Contains(h.m.cardFields.items, "due") {
+		t.Fatalf("due refused: %q", h.m.status)
+	}
+	h.cursorToCardField(cardItemField + choices[0].ID)
+	h.key("enter")
+	if len(h.m.cardFields.items) != maxCardFields {
+		t.Fatalf("taking one off: %d", len(h.m.cardFields.items))
 	}
 }
