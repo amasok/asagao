@@ -5,6 +5,7 @@
 package pullreq
 
 import (
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -405,3 +406,8 @@ func IsExternal(author, assoc, viewer string) bool {
 func URL(repo string, number int) string {
 	return "https://github.com/" + repo + "/pull/" + strconv.Itoa(number)
 }
+
+var repoRe = regexp.MustCompile(`^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$`)
+
+// ValidRepo says whether s is a repository as owner/name (Issue #266: `pr links --repo`).
+func ValidRepo(s string) bool { return repoRe.MatchString(s) }

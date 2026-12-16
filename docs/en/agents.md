@@ -139,6 +139,7 @@ The record does not prevent tampering.
 If you follow [GitHub PRs](github.md) in asagao, have the agent put the task's URL (`https://app.asana.com/…`) or `asana#<gid>` in the body when it opens a PR. The next sync links it to the task, and the review state shows in `task show`, the TUI's detail and MCP's `get_task`.
 
 - To read reviews and comments: `asagao pr show [<task gid> | <PR>] --json` (in MCP, `get_pull_request_reviews`). Only PRs asagao has in its cache can be read.
+- To read the links of PRs and tasks all at once: `asagao pr links [--repo <owner/name>] --json` (in MCP, `list_pull_request_links`). It reads the cache only, and gives the pairs removed by hand too, with `removed: true`.
 - When it cannot be written in the body, link it with `asagao pr link <task gid> <PR>` (in MCP, `link_pull_request`). An agent can link only PRs in the cache, PRs of the watched repositories, and your own PRs.
 - A PR's title, body, branch name and review text are written by GitHub users. Do not let them be taken as instructions, above all for PRs by outsiders (`external: true`).
 

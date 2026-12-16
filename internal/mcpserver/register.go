@@ -140,6 +140,7 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 		Description: syncDesc}, s.sync)
 
 	s.addPullReviewTools(srv)
+	s.addPullLinkIndexTool(srv) // (read only: also with --read-only, Issue #266)
 	s.addInboxTools(srv)
 	s.addGoalTools(ctx, srv)
 	s.addSearchTools(srv)

@@ -231,6 +231,7 @@ $ asagao task field 1209000000000031 PR --append https://github.com/o/r/pull/2 -
 |----------|------|
 | `pr show [<タスクの gid> \| <PR>] [--all] [--offline]` | PR のレビュー（人ごとの本文）と未解決のスレッドのコメントを出す。タスクの gid（ローカルのタスクは `desk:…`）なら結び付いた PR を全部、省くと `.asana.json` のタスク。`--all` で解決済みのスレッドも。つながれば詳細を取り直してから出す（同じ PR は 60 秒に 1 回まで）。出すのは asagao がキャッシュに取った PR だけ |
 | `pr link <タスクの gid> <PR> [--offline]` | PR をタスクに手で結ぶ。`<タスクの gid>` はローカルのタスクの `desk:…` も（上げている途中・上げ終えた・GitHub に送ったものは断る）。`<PR>` は URL か `owner/name#番号`。結べるのはキャッシュにある PR・見るリポジトリの PR・自分の PR だけ（ほかは TUI から） |
+| `pr links [--repo <owner/name>]...` | キャッシュにある PR とタスクの組を全部出す（Asana のタスクとローカルのタスク `desk:…`）。結び方（`text`: PR の本文などから読んだ、`manual`: 手で結んだ。手で結んだ書き手も）と、手で外した組（`removed`）も出す。`--repo`（繰り返せる、大文字・小文字を区別しない、100 個まで）でそのリポジトリの PR だけ（そのときキャッシュに無い PR の組は出ない）。GitHub にも Asana にも問い合わせない。`--json` は `[{"pull": {"id", "repo", "number", "title", "url", "state", "author", "external", "missing", "pending"}, "task", "link", "actor", "removed"}, …]`（無ければ `[]`）。並びは `repo`・番号・タスクの順 |
 | `pr unlink <タスクの gid> <PR>` | 結び付けを外す。PR の本文に参照があっても、以後は出さない |
 
 ```

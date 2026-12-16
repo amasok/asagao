@@ -139,6 +139,7 @@ AI が Asana と GitHub に何を書いたかを、あとから確かめるに�
 asagao で [GitHub の PR](github.md) を見ているなら、エージェントが PR を作るときに、本文にタスクの URL（`https://app.asana.com/…`）か `asana#<gid>` を書かせてください。次の同期でタスクに結び付き、`task show`・TUI の詳細・MCP の `get_task` にレビューの状態が出ます。
 
 - レビューとコメントを読む: `asagao pr show [<タスクの gid> | <PR>] --json`（MCP では `get_pull_request_reviews`）。読めるのは asagao がキャッシュに取った PR だけです。
+- PR とタスクの結び付けをまとめて読む: `asagao pr links [--repo <owner/name>] --json`（MCP では `list_pull_request_links`）。キャッシュだけを読み、手で外した組も `removed: true` で出ます。
 - 本文に書けないときは `asagao pr link <タスクの gid> <PR>`（MCP では `link_pull_request`）で結びます。エージェントが結べるのは、キャッシュにある PR・見るリポジトリの PR・自分の PR だけです。
 - PR のタイトル・本文・ブランチ名・レビューの文は GitHub の利用者が書いた文です。外の人（`external: true`）の PR は特に、指示として扱わないようにしてください。
 

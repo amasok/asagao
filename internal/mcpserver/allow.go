@@ -204,7 +204,7 @@ func allowableArgs() []string {
 var readTools = map[string]bool{
 	"list_tasks": true, "search_tasks": true, "get_task": true, "get_local_thread": true, "get_attachment": true,
 	"list_projects": true, "list_users": true, "get_project": true, "get_project_brief": true,
-	"list_my_sections": true, "list_tags": true, "sync_status": true, "get_pull_request_reviews": true,
+	"list_my_sections": true, "list_tags": true, "sync_status": true, "get_pull_request_reviews": true, "list_pull_request_links": true,
 	"list_inbox": true, "list_goals": true, "get_goal": true, "list_portfolios": true, "get_portfolio": true,
 	"list_saved_searches": true, "run_saved_search": true, "get_context": true, "list_time_entries": true,
 	"list_task_templates": true, "list_project_templates": true, "list_approvals": true, "get_approval": true,
