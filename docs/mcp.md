@@ -68,7 +68,7 @@ flowchart LR
 | `sync_status` | 最終同期の時刻と、未送信の変更・競合。`local_only` にローカルの数（`projects`・`tasks`・`open_tasks`・上げている途中の `sending`・最近ローカルに戻った `returned`） |
 | `list_approvals` | AI の書き込みの承認待ち（承認待ち・送信中・保留・失敗。`all: true` で送った・捨てたものも）を古い順に。`--read-only` でも使える（[承認待ち](#承認待ちwrite-approval)） |
 | `get_approval` | 承認待ち 1 件の中身（変更ごとの前と後・送った後に読み直した値・承認の記録・結果）。`--read-only` でも使える |
-| `sync` | 未送信の変更を送り、Asana の変更を取り込む（`--read-only` では取り込むだけで、未送信の変更は送らない） |
+| `sync` | 未送信の変更を送り、Asana の変更を取り込む。`pull_only: true` なら取り込むだけで、未送信の変更（利用者が TUI・CLI で積んだものも）は送らずに残す。残した数は `result.push.remaining`（Asana）と `result.providers[].push.remaining`（GitHub）に出し、`note` で知らせる。`--read-only` では、引数に関係なく取り込むだけ（Asana・GitHub のどちらの未送信も送らない。`note` も同じ） |
 
 `list_tasks`・`search_tasks`・`run_saved_search` の絞り込みは、結果が「0 件」になるだけの書き間違いや矛盾をエラーにします: キャッシュにないタグ・カスタムフィールドの名前（`assignee`・`project` と同じく、近い名前を並べる）、`overdue` と `completion: "completed"`、`due_before` より後の `due_after`、負の `limit`・`modified_within_days`。`limit` は 500 まで（それより大きいと 500 にする）。`overdue` に `due_before` を添えると、早いほうの日までに絞ります。
 
@@ -482,7 +482,7 @@ Asana・GitHub に書く呼び出しを断ったときは、[書き込みの記�
 | プロンプトと instructions | 提案だけの形 | 書ける形のまま。許したものを 1 段落足す（[instructions](#instructions)） |
 
 - 一緒には使えません。`--allow-write` を付けなければ、今までどおり全部許します。
-- **送ることは、全部許可と同じです。** `sync` と、書いた直後の送りは、未送信の変更をすべて送ります。利用者が TUI・CLI で積んだ変更も送られます（中身はエージェントには選べません。競合を上書きする `resolve_outbox` は、許さなければ出ません）。ローカルだけの道具（`add_local_comment` など）だけを許しても、`sync` は未送信の変更を送ります。利用者の変更を送らせたくないときは `--read-only` を使ってください。
+- **送ることは、全部許可と同じです。** `sync` と、書いた直後の送りは、未送信の変更をすべて送ります。利用者が TUI・CLI で積んだ変更も送られます（中身はエージェントには選べません。競合を上書きする `resolve_outbox` は、許さなければ出ません）。ローカルだけの道具（`add_local_comment` など）だけを許しても、`sync` は未送信の変更を送ります。利用者の変更を送らせたくないときは、`sync` に `pull_only: true` を付けるか、`--read-only` を使ってください。
 - CLI（`asagao` のコマンド）には同じ仕組みがありません。絞りたいエージェントには MCP だけを渡します（[AI エージェントから使う](agents.md#コンテナのエージェントに渡すとき)）。
 
 ## 道具名に接頭辞を付ける（`--tool-prefix`）

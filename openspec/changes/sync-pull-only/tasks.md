@@ -4,14 +4,14 @@
 
 ## 1. `sync` の `pull_only`・CLI の `--pull-only`・GitHub の穴
 
-- [ ] 1.1 `internal/app/remote.go`: `Sync` で `r.restricted()` なら Asana につなぐ前に `o.PullOnly = true`。`Pusher(ctx, gid.PlaceGitHub)` は `r.restricted()` なら `ErrPullOnly` (design.md 1.2・3.1)
-- [ ] 1.2 `internal/ghsync/ghsync.go`・`push.go`: `sync` で `o.PullOnly` なら `pushInSync` を前後とも呼ばず、`res.Push.Remaining` に未送信の GitHub の行の数。`internal/store` に Asana の `AsanaOutboxCounts` と同じ数え方 (`pending`・`sending`、承認待ちを除く) の GitHub の数の関数 (design.md 1.1・1.2)
-- [ ] 1.2b 「ほかの asagao が同期中」の文: `cli/sync.go`、`tNoteSyncBusy`・`tNotePushBusy` (design.md 1.2)
-- [ ] 1.3 `internal/mcpserver/io.go`・`server.go`・`register.go`: `SyncInput.PullOnly`、`s.sync` で渡す、`syncDesc` の文、残りの数の `note` (`tNoteSyncPullOnly`。`--read-only` でも) (design.md 1・1.1)
-- [ ] 1.4 `internal/cli/sync.go`: `--pull-only`、残りの 1 行 (design.md 2 章)
-- [ ] 1.5 `internal/mcpserver/text_errors.go`: `tErrAllowSync` の文 (design.md 4 章)
-- [ ] 1.6 文書: `docs/mcp.md`・`docs/cli.md`・`docs/github.md` と `docs/en/` の同じもの (design.md 4 章の段 1 の分)。`asagao sync` の help
-- [ ] 1.7 テスト: `sync` の `pull_only: true` で Asana の偽サーバーに書き込みが来ず、outbox が残り、`push.remaining` と `note` が出る。`pull_only` なしは今どおり送る。`--read-only` と `pull_only` で GitHub の偽サーバーに書き込み (mutation) が来ず、GitHub の outbox が残り `providers[].push.remaining` に出る。`RestrictToPull` した `app.Remote` の `Sync` を直に呼び (MCP の `sync` は Asana につながらないと手前で返るため)、Asana につながらないときも GitHub に送らない。`RestrictToPull` のあと `PushNow.PushGitHub` で偽の GitHub に mutation が 0 本。承認待ちの GitHub の行は `remaining` に入らない。CLI の `sync --pull-only` で送らず 1 行目が出る、`--json` に `remaining`。取り込み (Asana の変更・GitHub の Item) は `pull_only` でも入る
+- [x] 1.1 `internal/app/remote.go`: `Sync` で `r.restricted()` なら Asana につなぐ前に `o.PullOnly = true`。`Pusher(ctx, gid.PlaceGitHub)` は `r.restricted()` なら `ErrPullOnly` (design.md 1.2・3.1)
+- [x] 1.2 `internal/ghsync/ghsync.go`・`push.go`: `sync` で `o.PullOnly` なら `pushInSync` を前後とも呼ばず、`res.Push.Remaining` に未送信の GitHub の行の数。`internal/store` に Asana の `AsanaOutboxCounts` と同じ数え方 (`pending`・`sending`、承認待ちを除く) の GitHub の数の関数 (design.md 1.1・1.2)
+- [x] 1.2b 「ほかの asagao が同期中」の文: `cli/sync.go`、`tNoteSyncBusy`・`tNotePushBusy` (design.md 1.2)
+- [x] 1.3 `internal/mcpserver/io.go`・`server.go`・`register.go`: `SyncInput.PullOnly`、`s.sync` で渡す、`syncDesc` の文、残りの数の `note` (`tNoteSyncPullOnly`。`--read-only` でも) (design.md 1・1.1)
+- [x] 1.4 `internal/cli/sync.go`: `--pull-only`、残りの 1 行 (design.md 2 章)
+- [x] 1.5 `internal/mcpserver/text_errors.go`: `tErrAllowSync` の文 (design.md 4 章)
+- [x] 1.6 文書: `docs/mcp.md`・`docs/cli.md`・`docs/github.md` と `docs/en/` の同じもの (design.md 4 章の段 1 の分)。`asagao sync` の help
+- [x] 1.7 テスト: `sync` の `pull_only: true` で Asana の偽サーバーに書き込みが来ず、outbox が残り、`push.remaining` と `note` が出る。`pull_only` なしは今どおり送る。`--read-only` と `pull_only` で GitHub の偽サーバーに書き込み (mutation) が来ず、GitHub の outbox が残り `providers[].push.remaining` に出る。`RestrictToPull` した `app.Remote` の `Sync` を直に呼び (MCP の `sync` は Asana につながらないと手前で返るため)、Asana につながらないときも GitHub に送らない。`RestrictToPull` のあと `PushNow.PushGitHub` で偽の GitHub に mutation が 0 本。承認待ちの GitHub の行は `remaining` に入らない。CLI の `sync --pull-only` で送らず 1 行目が出る、`--json` に `remaining`。取り込み (Asana の変更・GitHub の Item) は `pull_only` でも入る
 
 ## 2. `asagao mcp --pull-only`
 

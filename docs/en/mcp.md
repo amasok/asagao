@@ -70,7 +70,7 @@ Available with `--read-only` too.
 | `sync_status` | The time of the last sync, and the changes not sent yet and conflicts. `local_only` gives the local counts (`projects`, `tasks`, `open_tasks`, `sending` for those being sent, `returned` for those recently back to local) |
 | `list_approvals` | AI's writes awaiting approval (awaiting, being sent, held, failed; with `all: true` also those sent or discarded), oldest first. Also with `--read-only` ([Awaiting approval](#awaiting-approval-write-approval)) |
 | `get_approval` | What one approval holds (each change's before and after, the values read back after it was sent, the record of the approval, the result). Also with `--read-only` |
-| `sync` | Sends the changes not sent yet and fetches Asana's changes (with `--read-only` it only fetches; nothing is sent) |
+| `sync` | Sends the changes not sent yet and fetches Asana's changes. With `pull_only: true` it only fetches: the changes not sent yet (also those the user queued in the TUI or the CLI) are left queued. How many were left is in `result.push.remaining` (Asana) and `result.providers[].push.remaining` (GitHub), and `note` says so. With `--read-only` it only fetches whatever it is asked (nothing of Asana's or GitHub's is sent; the same `note`) |
 
 The filters of `list_tasks`, `search_tasks` and `run_saved_search` make an error of a typo or a contradiction that could only give "0 tasks": a tag or custom field name the cache does not have (listing the near names, as for `assignee` and `project`), `overdue` with `completion: "completed"`, a `due_after` later than `due_before`, and a negative `limit` or `modified_within_days`. `limit` is at most 500 (a larger one is taken as 500). `overdue` with `due_before` keeps tasks due by the earlier of the two.
 
@@ -483,7 +483,7 @@ A refused call that would write to Asana or GitHub gets a `refused` line (`reaso
 | Prompts and instructions | Suggest only | Unchanged, written for writing; one paragraph says what is allowed ([instructions](#instructions)) |
 
 - They cannot be used together. Without `--allow-write`, every write is allowed as before.
-- **Sending is the same as when everything is allowed.** `sync` and the send right after a write send every change not sent yet, including the ones the user queued in the TUI or the CLI (the agent cannot choose what they are; `resolve_outbox`, which overwrites conflicts, is not listed unless allowed). Even when only local tools (`add_local_comment` and so on) are allowed, `sync` sends the changes not sent yet. To keep the user's changes from being sent, use `--read-only`.
+- **Sending is the same as when everything is allowed.** `sync` and the send right after a write send every change not sent yet, including the ones the user queued in the TUI or the CLI (the agent cannot choose what they are; `resolve_outbox`, which overwrites conflicts, is not listed unless allowed). Even when only local tools (`add_local_comment` and so on) are allowed, `sync` sends the changes not sent yet. To keep the user's changes from being sent, give `sync` `pull_only: true`, or use `--read-only`.
 - The CLI (the `asagao` commands) has nothing like this. Give an agent you want to narrow only the MCP server ([Using asagao from AI agents](agents.md#handing-it-to-an-agent-in-a-container)).
 
 ## Prefixing the tool names (`--tool-prefix`)

@@ -257,7 +257,8 @@ func (s *Server) sync(ctx context.Context, _ *mcp.CallToolRequest, in SyncInput)
 		return nil, out, err
 	}
 	var err error
-	if out.Result, err = remote.Sync(ctx, readmodel.SyncOptions{ForceFull: in.Full}); err != nil {
+	pullOnly := in.PullOnly || s.ReadOnly // (a read-only server's Remote only pulls whatever it is asked)
+	if out.Result, err = remote.Sync(ctx, readmodel.SyncOptions{ForceFull: in.Full, PullOnly: in.PullOnly}); err != nil {
 		if help := remote.Help(err); help != "" {
 			return nil, out, i18n.Errorf(tErrSyncNotLoggedIn, help)
 		}
@@ -268,6 +269,10 @@ func (s *Server) sync(ctx context.Context, _ *mcp.CallToolRequest, in SyncInput)
 			return nil, out, err
 		}
 		out.Note = tNoteSyncBusy.In(s.Lang)
+	}
+	// What a pull-only sync left queued, Asana's and the other places' (#272).
+	if n := out.Result.Remaining(); pullOnly && n > 0 {
+		out.Note = addNote(out.Note, tNoteSyncPullOnly.F(s.Lang, n))
 	}
 	// The projects this sync could not sync (#222): result.skipped has them, the note says so.
 	out.Note = addNote(out.Note, format.SkippedProjects(s.Lang, out.Result.Skipped))

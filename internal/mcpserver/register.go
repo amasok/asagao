@@ -132,10 +132,12 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 			"(pending, conflicts, failures), and what is local-only (local_only: projects, tasks, those being sent, those that came back)."}, s.syncStatus)
 	s.addApprovalReadTools(srv) // (read only: also with --read-only, Issue #246)
 	syncDesc := "Send queued local changes to Asana, then pull changes from Asana into the cache " +
-		"(incremental; full=true re-fetches everything and removes deleted tasks)."
+		"(incremental; full=true re-fetches everything and removes deleted tasks). " +
+		"pull_only=true only pulls: queued local changes, also the user's, are left for the user to send."
 	if s.ReadOnly {
 		syncDesc = "Pull changes from Asana into the cache (incremental; full=true re-fetches everything and removes deleted tasks). " +
-			"This server is read-only: queued local changes are not sent (the TUI or `asagao sync` sends them)."
+			"This server is read-only: queued local changes are not sent (the TUI or `asagao sync` sends them). " +
+			"pull_only has no effect: this server never sends."
 	}
 	addTool(s, srv, &mcp.Tool{Name: "sync", Annotations: &mcp.ToolAnnotations{IdempotentHint: true, OpenWorldHint: ptr(true)},
 		Description: syncDesc}, s.sync)

@@ -211,6 +211,15 @@ func (s *Store) PendingGitHubOps(ctx context.Context) ([]Op, error) {
 	return s.queryOps(ctx, "WHERE o.state = ? AND o.place = 'github'", OpPending)
 }
 
+// GitHubOutboxRemaining counts GitHub's entries a sync of the user still sends, as
+// AsanaOutboxCounts counts Asana's: pending or sending, not awaiting an approval
+// (what a pull-only sync leaves, Issue #272).
+func (s *Store) GitHubOutboxRemaining(ctx context.Context) (n int, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM outbox
+		WHERE place = 'github' AND state IN ('pending', 'sending') AND approval_id = ''`).Scan(&n)
+	return
+}
+
 // RecoverInterruptedGitHubOps queues again GitHub's entries left "sending" by a process
 // that died while sending them (setting a field again is harmless). Called by GitHub's
 // sender holding GitHub's sync lock.

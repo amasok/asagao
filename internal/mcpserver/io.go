@@ -246,7 +246,8 @@ type ProjectsOutput struct {
 }
 
 type SyncInput struct {
-	Full bool `json:"full,omitempty" jsonschema:"re-fetch everything and remove tasks deleted in Asana"`
+	Full     bool `json:"full,omitempty" jsonschema:"re-fetch everything and remove tasks deleted in Asana"`
+	PullOnly bool `json:"pull_only,omitempty" jsonschema:"Only pull: queued local changes (also those the user made in the TUI or the CLI) are not sent and stay queued."`
 }
 
 type SyncStatusOutput struct {

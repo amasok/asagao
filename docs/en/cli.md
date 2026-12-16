@@ -23,7 +23,7 @@ Arguments that name a task (`<gid>`, `--parent` and so on) or a project (`<proje
 | `auth migrate --to <store>` | Move the token to another store |
 | `auth login --provider github` / `auth logout --provider github` | Log in with a GitHub token / remove the token and the GitHub cache (links made by hand are kept; [GitHub PRs](github.md)) |
 | `auth status` | When GitHub is in use, also shows a GitHub line (`@login`, the number of watched repositories). The `github` key in `--json` |
-| `sync [--full]` | Sync from Asana to the local store (usually the changes since last time; everything once every 24 hours on its own) |
+| `sync [--full] [--pull-only]` | Sync from Asana to the local store (usually the changes since last time; everything once every 24 hours on its own). `--pull-only` only fetches: the changes not sent yet (Asana's and GitHub's) stay queued, and the first line says how many (`push.remaining` and `providers[].push.remaining` with `--json`) |
 | `sync status` | The state of the local store |
 
 ### Viewing and finding tasks

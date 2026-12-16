@@ -110,10 +110,11 @@ var (
 // `asagao mcp --allow-write` (Issue #188, allow.go): the values it refuses when the server
 // starts, and the refusal of a write it does not allow.
 var (
-	tErrAllowEmpty      = i18n.New("--allow-write %q: 空です。書き込みの道具の名前を書いてください", "--allow-write %q: empty; write the name of a write tool")
-	tErrAllowNotWrite   = i18n.New("--allow-write %q: 書き込みの道具ではありません。書ける道具: %s (%d 個)", "--allow-write %q: not a write tool. Write tools: %s (%d)")
-	tErrAllowRead       = i18n.New("--allow-write %q: 読み取りの道具です。読み取りの道具は許さなくても使えます", "--allow-write %q: a read tool; read tools can be used without being allowed")
-	tErrAllowSync       = i18n.New("--allow-write %q: sync (送るのと取り込むの) は許さなくても使えます", "--allow-write %q: sync (sending and fetching) can be used without being allowed")
+	tErrAllowEmpty    = i18n.New("--allow-write %q: 空です。書き込みの道具の名前を書いてください", "--allow-write %q: empty; write the name of a write tool")
+	tErrAllowNotWrite = i18n.New("--allow-write %q: 書き込みの道具ではありません。書ける道具: %s (%d 個)", "--allow-write %q: not a write tool. Write tools: %s (%d)")
+	tErrAllowRead     = i18n.New("--allow-write %q: 読み取りの道具です。読み取りの道具は許さなくても使えます", "--allow-write %q: a read tool; read tools can be used without being allowed")
+	tErrAllowSync     = i18n.New("--allow-write %q: sync (送るのと取り込むの) は許さなくても使えます。取り込むだけにするなら、sync の引数 pull_only を使ってください",
+		"--allow-write %q: sync (sending and fetching) can be used without being allowed; to only fetch, give sync pull_only")
 	tErrAllowGitHubOnly = i18n.New("--allow-write %q: GitHub の Item の欄 (gh:) を書けるのは custom_fields だけです",
 		"--allow-write %q: a GitHub item's field (gh:) can be given to custom_fields only")
 	tErrAllowUnknownArg = i18n.New("--allow-write %q: update_task に %q という引数はありません。指定できる引数: %s",

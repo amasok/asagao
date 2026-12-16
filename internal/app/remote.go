@@ -375,11 +375,11 @@ func placeErr(p gid.Place, err error) error {
 func (r *Remote) Sync(ctx context.Context, o readmodel.SyncOptions) (readmodel.SyncResult, error) {
 	var res readmodel.SyncResult
 	var find CustomIDFinder
+	if r.restricted() { // before connecting: GitHub gets o also when Asana cannot be reached (#272)
+		o.PullOnly = true
+	}
 	h, err := r.connect(ctx)
 	if err == nil {
-		if r.restricted() {
-			o.PullOnly = true
-		}
 		res, err = h.p.RunWith(ctx, o)
 		err = r.done(h, err)
 		if err == nil {
@@ -513,6 +513,9 @@ func (r *Remote) Ready(p gid.Place) AsanaOnline {
 // Pusher is what sends the outbox of place p now (PushNow), or why it cannot be had.
 func (r *Remote) Pusher(ctx context.Context, p gid.Place) (Pusher, error) {
 	if p == gid.PlaceGitHub && r.gh != nil {
+		if r.restricted() { // RestrictToPull: GitHub's outbox is not sent either (#272)
+			return nil, placeErr(p, readmodel.ErrPullOnly)
+		}
 		prov, err := r.gh.get(ctx, r.cfg.ConnectLimit)
 		if err != nil {
 			return nil, placeErr(p, err)

@@ -23,7 +23,7 @@
 | `auth migrate --to <store>` | トークンの保存先を移す |
 | `auth login --provider github` / `auth logout --provider github` | GitHub のトークンでログイン / トークンと GitHub のキャッシュを消す（手で結んだ結び付けは残す。[GitHub の PR](github.md)） |
 | `auth status` | GitHub を使っていれば、GitHub の行（`@login`・見るリポジトリの数）も出す。`--json` は `github` のキー |
-| `sync [--full]` | Asana からキャッシュへ同期（通常は前回以降の変更分。24 時間ごとに自動で全件） |
+| `sync [--full] [--pull-only]` | Asana からキャッシュへ同期（通常は前回以降の変更分。24 時間ごとに自動で全件）。`--pull-only` は取り込むだけで、未送信の変更（Asana・GitHub）は送らずに残し、残した数を 1 行目に出す（`--json` では `push.remaining`・`providers[].push.remaining`） |
 | `sync status` | キャッシュの状態 |
 
 ### タスクを見る・探す
