@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"github.com/amasok/asagao/internal/store"
 )
 
 // On a --pull-only server resolve_outbox's discard and keep_remote, which drop a queued
@@ -35,19 +37,28 @@ func TestPullOnlyResolveOutboxRefusesDrops(t *testing.T) {
 	if err := r.st.MarkOpConflict(ctx, id, map[string]any{"due_on": "2026-12-01"}); err != nil {
 		t.Fatal(err)
 	}
+	// keep_local and retry put the entry back in the queue, unsent
+	requeued := func(action string) {
+		t.Helper()
+		var out WriteOutput
+		mustCall(t, cs, "resolve_outbox", map[string]any{"id": id, "action": action}, &out)
+		if out.Sent {
+			t.Errorf("%s: sent: %+v", action, out)
+		}
+		if ops, err := r.st.ListOps(ctx); err != nil || len(ops) != 1 || ops[0].State != store.OpPending {
+			t.Fatalf("%s: not queued again: %+v %v", action, ops, err)
+		}
+	}
 	refused("keep_remote")
-	mustCall(t, cs, "resolve_outbox", map[string]any{"id": id, "action": "keep_local"}, nil)
+	requeued("keep_local")
 
 	// a failed entry: discard would drop it
 	if err := r.st.MarkOpFailed(ctx, id, errors.New("refused")); err != nil {
 		t.Fatal(err)
 	}
 	refused("discard")
-	mustCall(t, cs, "resolve_outbox", map[string]any{"id": id, "action": "retry"}, nil)
+	requeued("retry")
 
-	if ops, err := r.st.ListOps(ctx); err != nil || len(ops) != 1 {
-		t.Fatalf("the change is gone: %v %v", ops, err)
-	}
 	if w := r.writes(); len(w) != 0 {
 		t.Fatalf("reached Asana or GitHub: %v", w)
 	}

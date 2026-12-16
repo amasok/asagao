@@ -170,7 +170,7 @@ flowchart LR
 設定 `[audit] file` を書くと、道具が Asana と GitHub に書いた変更を 1 行 1 件の JSON で記録します（[書き込みを記録する](setup.md#書き込みを記録する任意)）。行の `by` は `mcp:<クライアントの名前>`、`tool` は道具の名前です。記録を読む道具はありません（エージェントに記録を返さないため）。
 
 - 記録が書けないとき（ファイルが使えない、`[audit]` の値が誤っている、設定が読めない）も、書き込みはそのまま進めます。そのことを、書き込みの道具の返事の `note` に出します（サーバーの起動のときに分かったことは、最初の書き込みの返事に 1 回）。`sync` で送った結果が書けないときは `sync` の返事の `note` に出ます。
-- Asana・GitHub に書く道具が何も書かずに断ったときは `refused` の行を書きます。`dry_run` を持つ道具の許可にある dry run と、ローカルだけの書き込みでは書きません（許可にない書き込みは `dry_run` でも記録します）。`asagao mcp --read-only` では書き込みの道具がないので、行は出ません。`--allow-write` で許していない書き込みを断ったときは、`reason.code` が `not_allowed` の `refused` の行です（[書き込みを絞る](#書き込みを絞るallow-write)）。`--pull-only` で、すぐ Asana に書く道具（隠した道具・ローカルのプロジェクトを送る `send_to_asana` など）を断ったときは、`reason.code` が `pull_only` の行です（[何も送らない](#何も送らないpull-only)）。
+- Asana・GitHub に書く道具が何も書かずに断ったときは `refused` の行を書きます。`dry_run` を持つ道具の許可にある dry run と、ローカルだけの書き込みでは書きません（許可にない書き込みは `dry_run` でも記録します）。`asagao mcp --read-only` では書き込みの道具がないので、行は出ません。`--allow-write` で許していない書き込みを断ったときは、`reason.code` が `not_allowed` の `refused` の行です（[書き込みを絞る](#書き込みを絞るallow-write)）。`--pull-only` で、すぐ Asana に書く道具（隠した道具・ローカルのプロジェクトを送る `send_to_asana` など）と、積まれた変更を捨てる `resolve_outbox` の `discard`・`keep_remote` を断ったときは、`reason.code` が `pull_only` の行です（[何も送らない](#何も送らないpull-only)）。
 - `save_view`・`delete_view` は、保存・削除したときに `place` が `local`、`target` の `kind` が `view`（`gid` がプロジェクト、`name` がビューの名前）の `result` の行を書きます（`changes` の `view` に前と後）。`--allow-write` で許していないときも含め、断ったときの行は書きません。
 
 ### 承認待ち（`[write] approval`）
@@ -504,7 +504,7 @@ claude mcp add -s user asana -- asagao mcp --pull-only --allow-write add_local_c
 - `--allow-write` と一緒に使えます。`--allow-write` で上の 3 つを名指しすると、起動のときに断ります（許しても使えないため）。`--read-only` と一緒には使えません（`--read-only` も何も送りません。書き込みの道具が要らなければ `--read-only` だけを付けます）。
 - エージェントの指示（instructions）と `sync` の説明は、このサーバーが送らないことを書いた形になります（[instructions](#instructions)）。
 - 書いたものは、利用者の同期で送られるまで Asana に届きません。**TUI を開いている間は、TUI の裏の同期（5 分ごと）と、TUI で書くたびの同期でも送られます。** 確かめてから送るなら、TUI を閉じて `asagao outbox list` で中身を見てから `asagao sync` します。1 件ずつ承認してから送りたいときは、`--require-approval` と一緒に使います（[承認待ち](#承認待ちwrite-approval)）。
-- **守るのは MCP の道具だけです。** エージェントにシェルを許していると、`asagao sync`・`asagao outbox`・書き込みのコマンドで送れてしまいます。Claude Code なら settings.json の `permissions.deny` に `Bash(asagao sync*)` などを入れてください（`Bash(asagao *)` ごと deny にすると確かです）。`--read-only` も同じです。
+- **守るのは MCP の道具だけです。** エージェントにシェルを許していると、`asagao sync`・`asagao outbox`・書き込みのコマンドで送れてしまいます。Claude Code なら settings.json の `permissions.deny` に `Bash(asagao sync*)` などを入れてください。ただし deny はコマンドの頭の文字を見るだけなので、絶対パスや `sh -c` を挟んだ呼び方は止まりません（誤って送るのを減らす手当てです）。確実に送らせたくないなら、エージェントにシェルを許さないか、サンドボックスで動かしてください。`--read-only` も同じです。
 
 ## 道具名に接頭辞を付ける（`--tool-prefix`）
 
