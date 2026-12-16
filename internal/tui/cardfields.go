@@ -665,8 +665,16 @@ func (m *Model) cardFieldsMoveKey(p *picker, d int) tea.Cmd {
 		m.status = tCardFieldsOrderShownOnly.In(m.lang)
 		return nil
 	}
-	to := from + d
-	if to < 0 || to >= len(shown) {
+	// past the next shown row (an item the chooser does not list, a field not fetched, is
+	// passed over with it)
+	to := -1
+	for i := p.cursor + d; i >= 0 && i < len(p.items); i += d {
+		if p.items[i].checked {
+			to = slices.Index(shown, p.items[i].value)
+			break
+		}
+	}
+	if to < 0 {
 		return nil
 	}
 	return m.cardFieldsMove(p, from, to)

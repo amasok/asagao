@@ -20,6 +20,9 @@ func cardModel(t *testing.T) (*harness, *Model) {
 	t.Helper()
 	h, _ := boardHarness(t)
 	h.m.board.lines = false
+	// the project's important fields (important() below), as a read of its fields brings
+	// them: the default shows them (#271 design.md 2 章); listed false leaves no field out
+	h.m.cardFieldsKnown = cardFieldsKnown{project: h.m.currentProject(), defaults: []string{"f-優先度", "f-x"}}
 	return h, h.m
 }
 

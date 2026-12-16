@@ -593,6 +593,30 @@ func TestCardFieldsOrderKeys(t *testing.T) {
 	}
 }
 
+// A shown field the chooser does not list (its fields not fetched) is passed over: K moves
+// past the next row seen.
+func TestCardFieldsOrderKeysPastUnlisted(t *testing.T) {
+	h, st := cardFieldHarness(t)
+	stored := cardChoice{items: []string{"due", "field:999", "tags"}}
+	h.run(h.m.setCardFields("p1", stored))
+	h.m.showCardFields(cardFieldsMsg{project: "p1", state: app.CardFieldsNotFetched, stored: stored, gen: h.m.cardFieldsGen})
+	if got := h.checkedCardFields(); !slices.Equal(got, []string{"due", "tags"}) {
+		t.Fatalf("checked %v", got)
+	}
+	h.cursorToCardField("tags")
+	h.key("K")
+	if got := h.checkedCardFields(); !slices.Equal(got, []string{"tags", "due"}) {
+		t.Fatalf("K: %v", got)
+	}
+	if got := storedCardFields(t, st, "p1"); got != storedChoice("tags", "due", "field:999") {
+		t.Fatalf("stored %s", got)
+	}
+	h.key("K") // at the top of what is seen
+	if got := storedCardFields(t, st, "p1"); got != storedChoice("tags", "due", "field:999") {
+		t.Fatalf("moved past the top: %s", got)
+	}
+}
+
 // J・K do nothing in another chooser.
 func TestCardFieldsOrderKeysOtherChooser(t *testing.T) {
 	h, st := cardFieldHarness(t)
