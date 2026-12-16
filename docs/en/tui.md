@@ -444,7 +444,7 @@ The screens where `tab` switches, and where the local task goes:
 | My Tasks, the inbox, recent changes | The local "Work notes" (made if there is none) |
 | A local project | No switch; the input starts with `⌂ Add locally ▸` only |
 
-After it is made, the bottom line says where it went (`⌂ Added to the local "Work notes" (not sent to Asana): …`). When it is not on the screen (Work notes, the calendar, a search), it says so and the selection does not move. In an Asana project made offline and not sent yet, and when local data cannot be used, there is no switch. If the screen changes while the input is open (another process removed the local project, say), nothing is made: it says `Not created: where it goes has changed` and keeps what you typed.
+After it is made, the bottom line says where it went (`⌂ Added to the local "Work notes" (not sent to Asana): …`). When it is not on the screen (Work notes, the calendar), it says so and the selection does not move (while searching the selection does not move either; it is shown if it matches the search). In an Asana project made offline and not sent yet, and when local data cannot be used, there is no switch. If the screen changes while the input is open (another process removed the local project, say), nothing is made: it says `Not created: where it goes has changed` and keeps what you typed. What was typed as local is not made in Asana after the input is reopened either (on a screen with no local place, it says `Not created: a local task cannot go here`).
 
 ### Board
 

@@ -77,6 +77,9 @@ type promptState struct {
 	// openScope is the screen promptCreate was opened on: a task is made only there (Issue #269)
 	openScope scopeKey
 	scoped    bool // openScope was set (a opened the prompt)
+	// mustLocal: what is typed was typed as local, and the screen it was reopened on has no
+	// local place: it is not made in Asana (Issue #269)
+	mustLocal bool
 }
 
 // localTarget is where a local-only task made with `a` / `S` and tab goes (Issue #269).
@@ -96,7 +99,13 @@ type scopeKey struct {
 	local   bool
 }
 
-func keyOf(sc scope) scopeKey { return scopeKey{kind: sc.kind, project: sc.project, local: sc.local} }
+func keyOf(sc scope) scopeKey {
+	k := sc.kind
+	if k == scopeRecent { // (the inbox's slot: one or the other, as the inbox can be read)
+		k = scopeInbox
+	}
+	return scopeKey{kind: k, project: sc.project, local: sc.local}
+}
 
 // offerLocal lets tab switch the open task prompt to the desk, to t; it starts on Asana.
 func (m *Model) offerLocal(t localTarget) {
@@ -645,6 +654,12 @@ func (m *Model) createTask(input string) tea.Cmd {
 		// nothing is made, not even in Asana; what was typed is kept (Issue #269).
 		return m.reopenCreate(input)
 	}
+	if m.prompt.mustLocal && !m.prompt.canLocal && (sc.kind != scopeProject || !sc.local) {
+		// typed as local, and no local place here: not made in Asana either (Issue #269)
+		cmd := m.reopenCreate(input)
+		m.prompt.notice = tLocalNoPlace.In(m.lang)
+		return cmd
+	}
 	var in app.CreateHereInput
 	if sc.kind == scopeProject {
 		in.Project = sc.project
@@ -666,8 +681,11 @@ func (m *Model) createTask(input string) tea.Cmd {
 		if !placeable(in.Section) { // a section made offline is not a place yet: the first one
 			in.Section = ""
 		}
-		if m.calendarActive() || m.search.query != "" { // (the calendar and a search show Asana's only)
+		if m.calendarActive() { // (the calendar shows Asana's only)
 			return m.quickCreate(input, now, in, defaultDue, markLocal+" "+tDeskAddedHidden.In(m.lang), true)
+		}
+		if m.search.query != "" { // (shown if it matches the search: the selection stays)
+			return m.quickCreate(input, now, in, defaultDue, m.deskAddedHere(), true)
 		}
 		return m.quickCreate(input, now, in, defaultDue, m.deskAddedHere(), false)
 	}
@@ -698,11 +716,18 @@ func (m *Model) createInDeskDefault(input string, now time.Time, defaultDue stri
 // reopenCreate opens the task prompt again for the screen now open, with what was typed,
 // and says the place changed.
 func (m *Model) reopenCreate(typed string) tea.Cmd {
-	wasLocal := m.prompt.local
+	// typed as local: tab chosen, opened in a local project, or so before
+	wasLocal := m.prompt.local || m.prompt.openScope.local || m.prompt.mustLocal
 	m.openCreate()
-	if wasLocal && m.prompt.canLocal { // (still local, as it was chosen)
-		m.prompt.local = true
-		m.setCreateHead()
+	if wasLocal {
+		sc := m.currentScope()
+		switch {
+		case m.prompt.canLocal: // (still local, as it was chosen)
+			m.prompt.local = true
+			m.setCreateHead()
+		case sc.kind != scopeProject || !sc.local: // no local place here: not made in Asana
+			m.prompt.mustLocal = true
+		}
 	}
 	m.prompt.input.SetValue(typed)
 	m.prompt.input.CursorEnd()

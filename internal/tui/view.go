@@ -409,7 +409,8 @@ func (m *Model) renderFooter() string {
 		if m.prompt.canLocal && (m.prompt.mode == promptCreate || m.prompt.mode == promptSubtask) {
 			above = append(above, ansi.Truncate(" "+m.createGuide(), m.width, "…")) // tab ⇄ local (Issue #269)
 		}
-		return strings.Join(append(above, m.prompt.input.View()), "\n")
+		// (textinput pads a placeholder of wide characters with NUL runes: spaces instead)
+		return strings.Join(append(above, strings.ReplaceAll(m.prompt.input.View(), "\x00", " ")), "\n")
 	}
 	if m.search.active {
 		m.search.input.SetWidth(max(10, m.width-4))

@@ -235,7 +235,8 @@ func TestLocalToggleProjectCalendarAndSearch(t *testing.T) {
 	h.key("tab")
 	h.typeText("検索から")
 	h.key("enter")
-	if !strings.Contains(h.m.status, "この画面には出ません") || len(h.ops()) != 0 {
+	// (a search reads the local tasks too: shown if it matches; the selection stays)
+	if !strings.Contains(h.m.status, "ローカルに追加しました（Asana には送りません）") || strings.Contains(h.m.status, "この画面には出ません") || len(h.ops()) != 0 {
 		t.Errorf("search: status %q ops %+v", h.m.status, h.ops())
 	}
 }
@@ -333,5 +334,40 @@ func TestLocalTogglePlaceChanged(t *testing.T) {
 	}
 	if h.m.prompt.mode != promptCreate || h.m.prompt.input.Value() != "ローカルのつもり" {
 		t.Errorf("typed text not kept: mode %v value %q", h.m.prompt.mode, h.m.prompt.input.Value())
+	}
+	// enter again: still local (typed in a local project), never Asana
+	if s := h.screen(); !strings.Contains(s, "⌂ ローカルに追加 ▸") {
+		t.Errorf("reopened not as local:\n%s", s)
+	}
+	h.key("enter")
+	if len(h.ops()) != 0 {
+		t.Errorf("second enter reached Asana: %+v", h.ops())
+	}
+}
+
+// Typed as local, and the screen it moves to has no local place (no desk now): enter
+// again makes nothing, in Asana neither.
+func TestLocalToggleTypedLocalNoPlace(t *testing.T) {
+	st := fixtureStore(t)
+	ai := newDeskWriter(t, st, "mcp:claude-code", testNow)
+	ai.project("メモ帳")
+	h := deskHarness(t, st, 160, 40)
+	h.openDeskProject("メモ帳")
+	h.key("a")
+	h.typeText("ローカルのつもり")
+	h.m.desk.on = false
+	for i, s := range h.m.scopes {
+		if s.project == "p1" {
+			h.m.scopeCursor = i
+		}
+	}
+	h.key("enter")
+	h.key("enter")
+	h.key("enter")
+	if len(h.ops()) != 0 {
+		t.Errorf("reached Asana: %+v", h.ops())
+	}
+	if !strings.Contains(h.screen(), "ここにはローカルのタスクを置けない") || h.m.prompt.input.Value() != "ローカルのつもり" {
+		t.Errorf("value %q\n%s", h.m.prompt.input.Value(), h.screen())
 	}
 }

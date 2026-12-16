@@ -102,6 +102,7 @@ var (
 	tDeskAddedHidden        = i18n.New("ローカルに追加しました（Asana には送りません。この画面には出ません。リストで見られます）: ",
 		"Added locally (not sent to Asana; not shown here, see the list): ")
 	tPlaceChanged       = i18n.New("置き先が変わったので作りませんでした（打った文は残しています）", "Not created: where it goes has changed (what you typed is kept)")
+	tLocalNoPlace       = i18n.New("ここにはローカルのタスクを置けないので作りませんでした（打った文は残しています）", "Not created: a local task cannot go here (what you typed is kept)")
 	tDeskAddedDefault   = i18n.New("ローカルの「%s」に追加しました（Asana には送りません）: ", "Added to the local \"%s\" (not sent to Asana): ")
 	tWriteCreated       = i18n.New("タスクを作成しました: ", "Created a task: ")
 	tDeskAddedHere      = i18n.New("ローカルに追加しました（Asana には送りません）: ", "Added locally (not sent to Asana): ")
