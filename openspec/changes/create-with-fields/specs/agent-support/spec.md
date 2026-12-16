@@ -23,3 +23,11 @@ CLI の `task create` は、`--type <種類>` と、繰り返せる `--field <�
 #### Scenario: 値の無い --field
 - **WHEN** `asagao task create 名前 --project P --field 優先度` を実行する
 - **THEN** 書き方の誤りとして断り、何も書かない
+
+### Requirement: 許可を絞ったサーバーの作成の種類とフィールド
+`asagao mcp --allow-write` で許可を絞ったサーバーでは、`create_task` の `custom_fields` と `resource_subtype` は、`update_task` の同じ引数の許可に従わなければならない (MUST)。許されていないフィールドや種類を渡した `create_task` は、何も書かずに断る。
+根拠: 実装で書く (design.md 1.4)
+
+#### Scenario: 許していないフィールド
+- **WHEN** `--allow-write create_task,update_task:custom_fields=Status` のサーバーで、`create_task` を `custom_fields: {"予算承認": "済"}` で呼ぶ
+- **THEN** 許されていないフィールドとして断り、タスクも outbox の行も作らない
