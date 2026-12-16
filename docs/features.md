@@ -75,13 +75,14 @@ asagao searches rm 今週
 
 ## プロジェクトの名前付きビュー
 
-Asana のプロジェクトごとに、表示形式・状態・タグ・カスタムフィールド・担当者・グループ分け・どのタスクを出すか（Asana のタスク・ローカルのタスク・両方）の組に名前を付けて保存します。TUI ではプロジェクトの見出しの下にタブとして並び、CLI・MCP からも保存・一覧・削除と、その条件での一覧ができます。保存先は `~/.config/asagao/views.toml` です。
+Asana のプロジェクトごとに、表示形式・状態・タグ・カスタムフィールド・担当者・グループ分け・どのタスクを出すか（Asana のタスク・ローカルのタスク・両方）・行に出す項目（列）の組に名前を付けて保存します。TUI ではプロジェクトの見出しの下にタブとして並び、CLI・MCP からも保存・一覧・削除と、その条件での一覧ができます。保存先は `~/.config/asagao/views.toml` です。
 
 ```sh
 asagao views save 担当者別 --project 新居 --group-by assignee,優先度
 asagao views save 期限切れボード --project 新居 --mode board --status overdue
 asagao views save 急ぎ --project 新居 --mode calendar --tag 急ぎ --field 優先度=高 --assignee me
 asagao views save 手元のメモ --project 新居 --mode board --where local   # ローカルのタスクだけ
+asagao views save 今日 --project 新居 --status due_week --assignee me --column tags --column field:見積もり
 asagao views list --project 新居                   # 一覧（--json も可）
 asagao task list --project 新居 --view 担当者別      # そのビューの条件で一覧
 asagao views rm 急ぎ --project 新居
@@ -107,9 +108,16 @@ project = "1209876543210"
 name = "手元のメモ"
 mode = "board"
 where = "local"
+
+[[view]]
+project = "1209876543210"
+name = "今日"
+status = "due_week"
+assignees = ["me"]
+columns = ["tags", "field:1209876543210"]   # 担当者と期日は出さない
 ```
 
-- キーは `project`（Asana のプロジェクトの gid）・`name`・`mode`（`list`・`board`・`timeline`・`calendar`）・`status`（`open`・`due_week`・`overdue`・`completed`・`all`）・`tags`・`tag_match`（`any`・`all`）・`fields`（`"<項目の gid>=<値>"` か `"<項目の gid>"`）・`assignees`（`"me"` か人の gid）・`group_by`（`assignee`・`field:<gid>` を `,` で 2 つまで。空はセクション）・`where`（`all`・`local`・`asana`）。既定の値（`list`・`open`・`any`・`all`・空）は書きません。
+- キーは `project`（Asana のプロジェクトの gid）・`name`・`mode`（`list`・`board`・`timeline`・`calendar`）・`status`（`open`・`due_week`・`overdue`・`completed`・`all`）・`tags`・`tag_match`（`any`・`all`）・`fields`（`"<項目の gid>=<値>"` か `"<項目の gid>"`）・`assignees`（`"me"` か人の gid）・`group_by`（`assignee`・`field:<gid>` を `,` で 2 つまで。空はセクション）・`where`（`all`・`local`・`asana`）・`columns`（下）。既定の値（`list`・`open`・`any`・`all`・空）は書きません。
 - 保存するときは、タグ・項目・人の名前をキャッシュで確かめて gid で書きます（名前が変わっても外れません）。手で書くときは名前も使えます。
 - 名前は 40 文字まで、1 つのプロジェクトに 20 個まで（ファイル全体で 500 個、1 つのビューは 16KB、ファイルは 1MiB まで）。同じプロジェクトに同じ名前は置けず、上書きは `--force`（MCP は `overwrite: true`）です。
 - 保存した検索（`searches.toml`）とは別のファイルで、役目も違います。保存した検索はプロジェクトをまたぐ絞り込み、ビューは 1 つのプロジェクトの見せ方です。
@@ -117,4 +125,6 @@ where = "local"
 - CLI（`views save --force`・`views rm`）と MCP（`save_view` の `overwrite: true`・`delete_view`）で上書き・削除しようとするビューは、先に `~/.local/share/asagao/backups/views-kept.jsonl` に 1 行ずつ残します（[置き場所](setup.md)）。どちらも書き込みの記録（`[audit] file`）に `place` が `local`、`target` の `kind` が `view` の行を書きます。
 - `where` は、どのタスクを出すかです。`all`（無いときも同じ）は Asana のタスクとプロジェクトに置いたローカルのタスクの両方、`local` はローカルのタスクだけ、`asana` は Asana のタスクだけ。ビューは Asana のプロジェクトのものなので、`github` は使えません。`where` の無い前からのファイルは、そのまま `all` として読みます。
 - `where` を書いたビューのあるファイルは、`where` を知らない前の版の asagao では「知らないキー」として読み込みのエラーになります（ファイルは書き換えません）。前の版の MCP サーバーが動いたままなら、起動し直してください。
-- `task list --view`（MCP は `list_tasks` の `view`）は、ビューの `group_by` が空なら平らな一覧です（TUI のセクションの見出しは出ません）。表示形式の `mode` は TUI だけで使います。
+- `columns` は、TUI のカードとリストの行に出す項目を、出す順に並べたものです。`assignee`（担当者）・`due`（期日）・`tags`（タグ）・`field:<項目の gid>`（カスタムフィールド。手で書くときは `field:<名前>` も使え、CLI・MCP から保存するときは gid にします）。何も出さないときは `["none"]`（`none` はほかと一緒に書けません）。`columns` の無いビューは列を決めず、プロジェクトの設定に従います。33 個（フィールドは 30 個）まで、1 つは 120 バイトまでで、同じ項目は 2 回書けません。
+- `columns` を書いたビューのあるファイルは、`columns` を知らない前の版の asagao では「知らないキー」として読み込みのエラーになります（ファイルは書き換えません）。
+- `task list --view`（MCP は `list_tasks` の `view`）は、ビューの `group_by` が空なら平らな一覧です（TUI のセクションの見出しは出ません）。表示形式の `mode` と `columns` は TUI だけで使います。

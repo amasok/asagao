@@ -29,6 +29,11 @@ type SavedView struct {
 	// Where is whose tasks the view shows (Issue #270): "" or "all" Asana's and the
 	// local-only ones, "local" the local-only ones, "asana" Asana's (ViewWheres).
 	Where string `toml:"where,omitempty" json:"where,omitempty"`
+	// Columns is what the TUI's cards and list rows show, in order (Issue #271):
+	// "assignee", "due", "tags" and "field:<gid>" (a hand-written file may name the
+	// field), or ["none"] for nothing. nil: the view does not choose (the project's
+	// choice). Older versions of asagao cannot read a file with this key.
+	Columns []string `toml:"columns,omitempty" json:"columns,omitempty"`
 }
 
 // The modes, statuses and wheres a view can have; the first of each is the default.
@@ -36,6 +41,8 @@ var (
 	ViewModes    = []string{"list", "board", "timeline", "calendar"}
 	ViewStatuses = []string{"open", "due_week", "overdue", "completed", "all"}
 	ViewWheres   = []string{"all", "local", "asana"}
+	// ViewColumnWords are the columns that are not a field ("field:<name or gid>").
+	ViewColumnWords = []string{"assignee", "due", "tags", "none"}
 )
 
 // MaxViewsFileSize is the largest views.toml asagao reads or writes (1 MiB).
@@ -49,7 +56,8 @@ var tViewsTooLarge = i18n.New("ビューのファイルは %d バイトまでで
 
 // Compact is v with the default values empty (Mode "list", Status "open", TagMatch "any")
 // and its lists without empty values and repeats, as FilterSpec.Normalize keeps them (nil
-// when none is left).
+// when none is left). Columns keeps its order and values (the order is what is shown
+// first); only an empty one becomes nil.
 func (v SavedView) Compact() SavedView {
 	if v.Mode == ViewModes[0] {
 		v.Mode = ""
@@ -65,6 +73,9 @@ func (v SavedView) Compact() SavedView {
 	}
 	s := FilterSpec{Tags: v.Tags, Fields: v.Fields, Assignees: v.Assignees}.Normalize()
 	v.Tags, v.Fields, v.Assignees = s.Tags, s.Fields, s.Assignees
+	if len(v.Columns) == 0 {
+		v.Columns = nil
+	}
 	return v
 }
 
@@ -100,13 +111,14 @@ func (v SavedView) Spec(today time.Time) FilterSpec {
 
 // Same reports whether v and w show the same: the same project, mode, status, conditions,
 // grouping and where, the defaults as their empty values, the lists as sets (their order and
-// repeats aside, custom fields as Normalize compares them). The names are not compared.
+// repeats aside, custom fields as Normalize compares them) and the same columns in the
+// same order. The names are not compared.
 func (v SavedView) Same(w SavedView) bool {
 	a, b := v.Compact(), w.Compact()
 	return a.Project == b.Project && a.Mode == b.Mode && a.Status == b.Status &&
 		a.TagMatch == b.TagMatch && a.GroupBy == b.GroupBy && a.Where == b.Where &&
 		sameSet(a.Tags, b.Tags, ident) && sameSet(a.Assignees, b.Assignees, ident) &&
-		sameSet(a.Fields, b.Fields, fieldKey)
+		sameSet(a.Fields, b.Fields, fieldKey) && slices.Equal(a.Columns, b.Columns)
 }
 
 func ident(s string) string { return s }
@@ -144,5 +156,6 @@ func (v SavedView) Conditions() []string {
 	add("assignees", strings.Join(c.Assignees, ","))
 	add("group_by", c.GroupBy)
 	add("where", c.Where)
+	add("columns", strings.Join(c.Columns, ","))
 	return out
 }

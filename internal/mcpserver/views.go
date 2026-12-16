@@ -37,6 +37,7 @@ type SaveViewInput struct {
 	Assignees []string `json:"assignees,omitempty" jsonschema:"assignees (each \"me\", a user gid or name); none: everyone"`
 	GroupBy   string   `json:"group_by,omitempty" jsonschema:"as list_tasks' group_by (\"assignee\", a single-choice field, or two joined by \",\"); none: by section"`
 	Where     string   `json:"where,omitempty" jsonschema:"whose tasks: \"all\" (default: Asana's and the local-only ones), \"local\" (the local-only ones) or \"asana\""`
+	Columns   []string `json:"columns,omitempty" jsonschema:"the columns the TUI's cards and list rows show, in order: \"assignee\", \"due\", \"tags\", \"field:<name or gid>\"; [\"none\"] for none; absent: the project's choice. Saved by the field's gid"`
 	Overwrite bool     `json:"overwrite,omitempty" jsonschema:"replace the project's view of the same name (in its place); without it a taken name is an error"`
 }
 
@@ -67,14 +68,14 @@ func (s *Server) writeViews(ctx context.Context) app.Views {
 func (s *Server) addViewTools(srv *mcp.Server) {
 	addTool(s, srv, &mcp.Tool{Name: "list_views", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true},
 		Description: "List the projects' named views (the TUI's tabs, kept in views.toml): project, project_name (empty and missing: true when the cache lacks the project), " +
-			"number (its place among the project's views), name, and what it sets (mode, status, tags, tag_match, fields, assignees, group_by, where; left out: the default). " +
+			"number (its place among the project's views), name, and what it sets (mode, status, tags, tag_match, fields, assignees, group_by, where, columns; left out: the default). " +
 			"list_tasks with project and view lists the tasks a view shows."}, s.listViews)
 	if s.ReadOnly {
 		return
 	}
 	addTool(s, srv, &mcp.Tool{Name: "save_view", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true), IdempotentHint: true, OpenWorldHint: ptr(false)},
-		Description: "Save a named view of an Asana project (a tab of the TUI, in views.toml on this computer; not in Asana): the mode, status, tags, custom fields, assignees, grouping and where (Asana's tasks, the local-only ones, or both: the default). " +
-			"Names of tags, fields and people are checked against the cache and saved as gids. At most 20 views per project. " +
+		Description: "Save a named view of an Asana project (a tab of the TUI, in views.toml on this computer; not in Asana): the mode, status, tags, custom fields, assignees, grouping and where (Asana's tasks, the local-only ones, or both: the default), and the columns the TUI shows (absent: the project's choice). " +
+			"Names of tags, fields, people and field columns are checked against the cache and saved as gids. At most 20 views per project. " +
 			"overwrite: true replaces the view of the same name. It changes no task, and is not sent anywhere."}, s.saveView)
 	addTool(s, srv, &mcp.Tool{Name: "delete_view", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true), OpenWorldHint: ptr(false)},
 		Description: "Delete a project's named view (views.toml on this computer). It changes no task."}, s.deleteView)
@@ -104,6 +105,7 @@ func (s *Server) saveView(ctx context.Context, _ *mcp.CallToolRequest, in SaveVi
 	v, err := s.query().ResolveView(ctx, readmodel.SavedView{
 		Project: in.Project, Name: in.Name, Mode: in.Mode, Status: in.Status,
 		Tags: in.Tags, TagMatch: in.TagMatch, Fields: in.Fields, Assignees: in.Assignees, Where: in.Where,
+		Columns: in.Columns,
 	}, in.GroupBy)
 	if err != nil {
 		return nil, SaveViewOutput{}, err

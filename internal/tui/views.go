@@ -750,6 +750,9 @@ func (m *Model) overwriteView(name string) tea.Cmd {
 	if v.GroupBy == lv.flow.GroupBy { // what could not be used of it stays
 		v.GroupBy = lv.saved.GroupBy
 	}
+	// The TUI does not choose a view's columns yet (Issue #271, stage 1): what the view
+	// keeps stays as it is.
+	v.Columns = lv.saved.Columns
 	views := m.viewsFile()
 	return func() tea.Msg {
 		return viewSavedMsg{project: project, name: name, kind: viewSaveOverwrite, err: views.Replace(v)}

@@ -4,12 +4,12 @@
 
 ## 1. ビューの `columns` (readmodel・app・CLI・MCP) (design-views.md 1・2・4 章)
 
-- [ ] 1.1 `internal/readmodel/views.go`: `SavedView.Columns`、`ViewColumnWords`、`Same` (順も比べる)、`Conditions` (`columns=`)。`Compact` は `Columns` の順と中身を変えず、長さ 0 を nil にする
-- [ ] 1.2 `internal/app/views.go`: `MaxViewColumns`、`ValidateView` の検査 (design-views.md 2.1 の表)、`parseViewColumns` (`ResolveView` で `ValidateView` の前、数の上限はキャッシュを読む前)、`ResolveView` で `field:<名前>` を `CardFieldChoices` の gid に (曖昧・見つからない・フィールドが取れない・gid にしたあとの重なり)、文言 (2.3)
-- [ ] 1.3 `internal/tui/views.go` `overwriteView`: `v.Columns = lv.saved.Columns` で上書きで残す (段 1 だけが入っても TUI の上書きで `columns` が消えないように)。段 1 では `flowViews` の `flow` に `Columns` を入れない (`currentView` がまだ nil なので `*` が付きっぱなしになる。入れるのは段 2)
-- [ ] 1.4 `internal/cli/views.go`: `views save --column` (繰り返し)、例と説明。`internal/mcpserver/views.go`: `SaveViewInput.Columns`、`save_view`・`list_views` の説明
-- [ ] 1.5 文書: `docs/features.md` (`columns` の鍵と例、前の版では読めないこと)、`docs/cli.md`、`docs/mcp.md` と `docs/en/` の同じもの
-- [ ] 1.6 テスト: design-views.md 5 章の `readmodel`・`app`・`config`・`cli`・`mcpserver`
+- [x] 1.1 `internal/readmodel/views.go`: `SavedView.Columns`、`ViewColumnWords`、`Same` (順も比べる)、`Conditions` (`columns=`)。`Compact` は `Columns` の順と中身を変えず、長さ 0 を nil にする
+- [x] 1.2 `internal/app/views.go`: `MaxViewColumns`、`ValidateView` の検査 (design-views.md 2.1 の表)、`parseViewColumns` (`ResolveView` で `ValidateView` の前、数の上限はキャッシュを読む前)、`ResolveView` で `field:<名前>` を `CardFieldChoices` の gid に (曖昧・見つからない・フィールドが取れない・gid にしたあとの重なり)、文言 (2.3)
+- [x] 1.3 `internal/tui/views.go` `overwriteView`: `v.Columns = lv.saved.Columns` で上書きで残す (段 1 だけが入っても TUI の上書きで `columns` が消えないように)。段 1 では `flowViews` の `flow` に `Columns` を入れない (`currentView` がまだ nil なので `*` が付きっぱなしになる。入れるのは段 2)
+- [x] 1.4 `internal/cli/views.go`: `views save --column` (繰り返し)、例と説明。`internal/mcpserver/views.go`: `SaveViewInput.Columns`、`save_view`・`list_views` の説明
+- [x] 1.5 文書: `docs/features.md` (`columns` の鍵と例、前の版では読めないこと)、`docs/cli.md`、`docs/mcp.md` と `docs/en/` の同じもの
+- [x] 1.6 テスト: design-views.md 5 章の `readmodel`・`app`・`config`・`cli`・`mcpserver`
 
 ## 2. 表示する項目と `"` の一覧 (キー) (design.md 2・3 章、design-picker.md 1・2・4 章、design-views.md 3 章)
 

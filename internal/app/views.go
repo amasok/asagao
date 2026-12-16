@@ -39,6 +39,17 @@ const (
 	MaxViewSize        = 16 << 10
 )
 
+// The limits of a view's columns (Issue #271, design-views.md 1 章): at most
+// MaxViewColumns of them (the three words and MaxViewColumnFields fields, as many as the
+// TUI's card settings keep), each at most MaxViewColumnLen bytes.
+const (
+	MaxViewColumns      = 33
+	MaxViewColumnFields = 30
+	MaxViewColumnLen    = 120
+	viewColumnField     = "field:"
+	viewColumnNone      = "none"
+)
+
 // The errors of the views, in a ViewError.
 var (
 	ErrViewNotFound  = i18n.Errorf(tViewNotFound)
@@ -66,6 +77,13 @@ var (
 	tGroupByForm   = i18n.New("%q は section・assignee・field:<gid> のどれかを , で 2 つまで並べてください (セクションだけなら空)", "%q: give up to two of section, assignee and field:<gid>, joined by , (empty for sections alone)")
 	tGroupByRepeat = i18n.New("%q は同じものを 2 回書いています", "%q names the same grouping twice")
 	tViewWhere     = i18n.New("ビューは Asana のプロジェクトのものなので、all・local・asana のどれかにしてください (%q)", "views are for Asana projects: all, local or asana (got %q)")
+
+	tViewColumnsMany    = i18n.New("列は %d 個まで (フィールドは %d 個まで) です", "at most %d columns (%d fields)")
+	tViewColumnLong     = i18n.New("列の名前は %d バイトまでです", "a column is at most %d bytes")
+	tViewColumnForm     = i18n.New("列は assignee・due・tags・none・field:<名前か gid> のどれかにしてください (%q)", "a column is assignee, due, tags, none or field:<name or gid> (got %q)")
+	tViewColumnNone     = i18n.New("none はほかの列と一緒に書けません", "none cannot be given with other columns")
+	tViewColumnTwice    = i18n.New("列 %q を 2 回書いています", "the column %q is given twice")
+	tViewColumnNoFields = i18n.New("このプロジェクトのフィールドはまだ取れていないので、列にフィールドを指定できません", "this project's fields are not fetched, so a column cannot name a field")
 )
 
 // maxViewWhereEcho is the most of a where given (by the CLI or MCP) that an error repeats.
@@ -350,6 +368,9 @@ func ValidateView(v readmodel.SavedView) error {
 	case !isNumericGID(v.Project):
 		return bad("project", i18n.Errorf(tViewProject))
 	}
+	if err := checkViewColumns(v.Columns, unsafe); err != nil {
+		return bad("columns", err)
+	}
 	if size := viewSize(v); size > MaxViewSize {
 		return bad("", i18n.Errorf(tViewTooLarge, MaxViewSize))
 	}
@@ -383,6 +404,119 @@ func ValidateView(v readmodel.SavedView) error {
 		return bad("group_by", err)
 	}
 	return nil
+}
+
+// checkViewColumns checks a view's columns (design-views.md 2.1): at most MaxViewColumns
+// (MaxViewColumnFields fields), each at most MaxViewColumnLen bytes, without control
+// characters (unsafe), one of readmodel.ViewColumnWords or "field:" and a name or gid
+// (not empty, no spaces around), "none" alone, none twice. A value an error repeats is
+// cut to maxViewWhereEcho bytes, its control characters removed.
+func checkViewColumns(cols []string, unsafe func(string) bool) error {
+	fields := 0
+	for _, c := range cols {
+		if strings.HasPrefix(c, viewColumnField) {
+			fields++
+		}
+	}
+	if len(cols) > MaxViewColumns || fields > MaxViewColumnFields {
+		return i18n.Errorf(tViewColumnsMany, MaxViewColumns, MaxViewColumnFields)
+	}
+	for i, c := range cols {
+		switch {
+		case len(c) > MaxViewColumnLen:
+			return i18n.Errorf(tViewColumnLong, MaxViewColumnLen)
+		case unsafe(c):
+			return i18n.Errorf(tViewControl)
+		case !viewColumnForm(c):
+			return i18n.Errorf(tViewColumnForm, echoViewColumn(c))
+		case c == viewColumnNone && len(cols) > 1:
+			return i18n.Errorf(tViewColumnNone)
+		case slices.Contains(cols[:i], c):
+			return i18n.Errorf(tViewColumnTwice, echoViewColumn(c))
+		}
+	}
+	return nil
+}
+
+// viewColumnForm reports whether c is one of readmodel.ViewColumnWords or "field:" and a
+// name or gid that is not empty and has no spaces around.
+func viewColumnForm(c string) bool {
+	if slices.Contains(readmodel.ViewColumnWords, c) {
+		return true
+	}
+	name, ok := strings.CutPrefix(c, viewColumnField)
+	return ok && name != "" && strings.TrimSpace(name) == name
+}
+
+// echoViewColumn is c as an error repeats it: at most maxViewWhereEcho bytes, without
+// control characters.
+func echoViewColumn(c string) string {
+	return termsafe.String(cutBytes(c, maxViewWhereEcho))
+}
+
+// parseViewColumns is cols (the CLI's --column, MCP's columns) as ValidateView takes them:
+// each without spaces around, its word ("assignee", "due", "tags", "none") and "field:"
+// in lower case (ASCII); nil for none. The rest is checked by ValidateView.
+func parseViewColumns(cols []string) []string {
+	if len(cols) == 0 {
+		return nil
+	}
+	out := make([]string, len(cols))
+	for i, c := range cols {
+		c = strings.TrimSpace(c)
+		low := asciiFold(c)
+		switch {
+		case slices.Contains(readmodel.ViewColumnWords, low):
+			c = low
+		case strings.HasPrefix(low, viewColumnField):
+			c = viewColumnField + c[len(viewColumnField):]
+		}
+		out[i] = c
+	}
+	return out
+}
+
+// viewColumnGIDs are cols (checked by ValidateView) with each "field:<name or gid>" as
+// "field:<gid>" of project's fields (CardFieldChoices): the gid, else the one field of the
+// name (ASCII case ignored). A name of several fields is an error naming their gids; a
+// project whose fields are not known cannot have field columns; a field named twice (by
+// its name and its gid) is an error.
+func (q Query) viewColumnGIDs(ctx context.Context, project string, cols []string) ([]string, error) {
+	if !slices.ContainsFunc(cols, func(c string) bool { return strings.HasPrefix(c, viewColumnField) }) {
+		return cols, nil
+	}
+	choices, state, err := q.CardFieldChoices(ctx, project)
+	if err != nil {
+		return nil, err
+	}
+	if state != CardFieldsListed {
+		return nil, i18n.Errorf(tViewColumnNoFields)
+	}
+	out := make([]string, 0, len(cols))
+	for _, c := range cols {
+		name, ok := strings.CutPrefix(c, viewColumnField)
+		if ok {
+			var byGID bool
+			var named []string
+			for _, f := range choices {
+				if f.ID == name {
+					byGID = true
+				} else if asciiFold(f.Name) == asciiFold(name) && !slices.Contains(named, f.ID) {
+					named = append(named, f.ID)
+				}
+			}
+			g, err := pickGID(name, byGID, named)
+			if err != nil {
+				return nil, err
+			}
+			c = viewColumnField + g
+		}
+		if slices.Contains(out, c) {
+			return nil, i18n.Errorf(tViewColumnTwice, echoViewColumn(c))
+		}
+		out = append(out, c)
+	}
+	return out, nil
 }
 
 // viewFilterError is err (of a FilterSpec's check) as a ViewError of views.toml's key.
@@ -457,8 +591,9 @@ func CheckStoredGroupBy(raw string) error {
 // (Issue #240: an unknown tag is an error naming the near ones), and groupBy (the CLI's
 // --group-by, MCP's group_by; in.GroupBy is not read) read as ParseGroupings reads it and
 // kept as Groupings.Stored, and its where read as ParseWhere reads it (Issue #270: spaces
-// and capitals allowed; github is not) and kept by its name. The result is Compact and
-// passes ValidateView.
+// and capitals allowed; github is not) and kept by its name, and its columns (Issue #271)
+// read as parseViewColumns reads them, with fields by gid (viewColumnGIDs). The result is
+// Compact and passes ValidateView.
 func (q Query) ResolveView(ctx context.Context, in readmodel.SavedView, groupBy string) (readmodel.SavedView, error) {
 	bad := func(field string, err error) error {
 		return &ViewError{Project: in.Project, Name: in.Name, Field: field, Err: err}
@@ -469,6 +604,10 @@ func (q Query) ResolveView(ctx context.Context, in readmodel.SavedView, groupBy 
 		return in, bad("where", err)
 	}
 	in.Where = w
+	if len(in.Columns) > MaxViewColumns { // before reading them or the cache
+		return in, bad("columns", i18n.Errorf(tViewColumnsMany, MaxViewColumns, MaxViewColumnFields))
+	}
+	in.Columns = parseViewColumns(in.Columns)
 	shape := in
 	shape.Project = "0" // (the project is resolved below)
 	if err := ValidateView(shape.Compact()); err != nil {
@@ -510,6 +649,9 @@ func (q Query) ResolveView(ctx context.Context, in readmodel.SavedView, groupBy 
 			return in, bad("group_by", err)
 		}
 		out.GroupBy = gs.Stored()
+	}
+	if out.Columns, err = q.viewColumnGIDs(ctx, pg, out.Columns); err != nil {
+		return in, bad("columns", err)
 	}
 	out = out.Compact()
 	return out, ValidateView(out)
