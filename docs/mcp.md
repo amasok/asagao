@@ -72,7 +72,7 @@ flowchart LR
 
 `list_tasks`・`search_tasks`・`run_saved_search` の絞り込みは、結果が「0 件」になるだけの書き間違いや矛盾をエラーにします: キャッシュにないタグ・カスタムフィールドの名前（`assignee`・`project` と同じく、近い名前を並べる）、`overdue` と `completion: "completed"`、`due_before` より後の `due_after`、負の `limit`・`modified_within_days`。`limit` は 500 まで（それより大きいと 500 にする）。`overdue` に `due_before` を添えると、早いほうの日までに絞ります。
 
-`list_tasks` の `view` は、`project` の保存したビューの `status`・タグ・項目・担当者・`group_by` で一覧を出します（`mode` は使いません。`group_by` が空なら平らな一覧）。`project` が要り、条件の引数（`assignee`・`tags`・`completion`・`group_by` など）・`include_subtasks`・`asana` 以外の `where` と一緒ならエラーです。`limit`・`type`・`out`・`redact` は使えます。キャッシュから消えたタグなどは外さずにエラーにします。
+`list_tasks` の `view` は、`project` の保存したビューの `status`・タグ・項目・担当者・`group_by`・`where` で一覧を出します（`mode` は使いません。`group_by` が空なら平らな一覧、`where` が無ければ Asana とローカルの両方）。`project` が要り、条件の引数（`assignee`・`tags`・`completion`・`group_by` など）・`include_subtasks`・`where`（値によらず）と一緒ならエラーです。`limit`・`type`・`out`・`redact` は使えます。キャッシュから消えたタグなどは外さずにエラーにします。
 
 `list_tasks`・`search_tasks` は、値を並びで渡す引数も受け付けます。単数の引数と一緒に書くと、単数を先頭にして 1 つの条件にまとめます（`tag: "A", tags: ["B"]` は A か B）。読み方は [CLI](cli.md) の `--tag` などの繰り返しと同じです。
 
@@ -120,7 +120,7 @@ flowchart LR
 | `link_pull_request` / `unlink_pull_request` | GitHub の PR をタスクに結ぶ / 結び付けを外す（`task`・`pull_request`）。`task` はローカルのタスクの `desk:…` も（上げている途中・上げ終えた・GitHub に送ったものは断る）。結べるのはキャッシュにある PR・見るリポジトリの PR・自分の PR だけ。TUI で決めた組はやり直さない。合わせて 1 時間に 60 回まで |
 | `add_time_entry` / `update_time_entry` / `delete_time_entry` | 作業時間を記録する / 直す / 削除する（削除は `dry_run` で確かめられる） |
 | `resolve_outbox` | 送れなかった変更を解決（こちらを採用 / Asana を採用 / 再送 / 取り消し） |
-| `save_view` / `delete_view` | プロジェクトの名前付きビューを保存 / 削除（`views.toml`、この PC だけ。Asana にも outbox にも書かない）。`save_view` は `project`・`name`・`mode`・`status`・`tags`・`tag_match`・`fields`・`assignees`・`group_by`。タグ・項目・人の名前はキャッシュで確かめて gid で書く。同じ名前は `overwrite: true` で置き換える。1 つのプロジェクトに 20 個まで（[名前付きビュー](features.md#プロジェクトの名前付きビュー)） |
+| `save_view` / `delete_view` | プロジェクトの名前付きビューを保存 / 削除（`views.toml`、この PC だけ。Asana にも outbox にも書かない）。`save_view` は `project`・`name`・`mode`・`status`・`tags`・`tag_match`・`fields`・`assignees`・`group_by`・`where`（`"all"`（既定。Asana とローカルの両方）・`"local"`・`"asana"`）。タグ・項目・人の名前はキャッシュで確かめて gid で書く。同じ名前は `overwrite: true` で置き換える。1 つのプロジェクトに 20 個まで（[名前付きビュー](features.md#プロジェクトの名前付きビュー)） |
 
 ### 削除の `dry_run`
 

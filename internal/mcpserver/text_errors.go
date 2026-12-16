@@ -27,7 +27,7 @@ var (
 	tErrViewProject        = i18n.New("project を渡してください (ビューはプロジェクトごと)", "project is required (views belong to a project)")
 	tErrViewWith           = i18n.New("view は %s と一緒には使えません (条件はビューのもの)", "view cannot be used with %s (the view has the conditions)")
 	tErrViewSubtasks       = i18n.New("view は include_subtasks と一緒には使えません", "view cannot be used with include_subtasks")
-	tErrViewWhere          = i18n.New(`view は Asana のタスクだけに使えます: where を外してください (または "asana")`, `view is for Asana's tasks only: leave where out (or "asana")`)
+	tErrViewWhere          = i18n.New(`view と where は一緒に使えません: どのタスクかはビューの where のものです (変えるには、ほかの条件もすべて付けて save_view の where と overwrite: true で保存し直します)`, `view cannot be used with where: the view's where says whose tasks (to change it, save the view again with save_view, all its conditions, where and overwrite: true)`)
 	tErrViewOverwrite      = i18n.New("%w (置き換えるには overwrite: true)", "%w (overwrite: true replaces it)")
 	tErrQueryRequired      = i18n.New("query を渡してください", "query is required")
 	tErrSubtasksGroupBy    = i18n.New("include_subtasks は group_by と一緒には使えません", "include_subtasks cannot be used with group_by")

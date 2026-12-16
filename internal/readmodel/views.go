@@ -26,12 +26,16 @@ type SavedView struct {
 	Fields    []string `toml:"fields,omitempty" json:"fields,omitempty"`
 	Assignees []string `toml:"assignees,omitempty" json:"assignees,omitempty"`
 	GroupBy   string   `toml:"group_by,omitempty" json:"group_by,omitempty"`
+	// Where is whose tasks the view shows (Issue #270): "" or "all" Asana's and the
+	// local-only ones, "local" the local-only ones, "asana" Asana's (ViewWheres).
+	Where string `toml:"where,omitempty" json:"where,omitempty"`
 }
 
-// The modes and statuses a view can have; the first of each is the default.
+// The modes, statuses and wheres a view can have; the first of each is the default.
 var (
 	ViewModes    = []string{"list", "board", "timeline", "calendar"}
 	ViewStatuses = []string{"open", "due_week", "overdue", "completed", "all"}
+	ViewWheres   = []string{"all", "local", "asana"}
 )
 
 // MaxViewsFileSize is the largest views.toml asagao reads or writes (1 MiB).
@@ -55,6 +59,9 @@ func (v SavedView) Compact() SavedView {
 	}
 	if v.TagMatch == "any" {
 		v.TagMatch = ""
+	}
+	if v.Where == ViewWheres[0] {
+		v.Where = ""
 	}
 	s := FilterSpec{Tags: v.Tags, Fields: v.Fields, Assignees: v.Assignees}.Normalize()
 	v.Tags, v.Fields, v.Assignees = s.Tags, s.Fields, s.Assignees
@@ -91,13 +98,13 @@ func (v SavedView) Spec(today time.Time) FilterSpec {
 	return s
 }
 
-// Same reports whether v and w show the same: the same project, mode, status, conditions
-// and grouping, the defaults as their empty values, the lists as sets (their order and
+// Same reports whether v and w show the same: the same project, mode, status, conditions,
+// grouping and where, the defaults as their empty values, the lists as sets (their order and
 // repeats aside, custom fields as Normalize compares them). The names are not compared.
 func (v SavedView) Same(w SavedView) bool {
 	a, b := v.Compact(), w.Compact()
 	return a.Project == b.Project && a.Mode == b.Mode && a.Status == b.Status &&
-		a.TagMatch == b.TagMatch && a.GroupBy == b.GroupBy &&
+		a.TagMatch == b.TagMatch && a.GroupBy == b.GroupBy && a.Where == b.Where &&
 		sameSet(a.Tags, b.Tags, ident) && sameSet(a.Assignees, b.Assignees, ident) &&
 		sameSet(a.Fields, b.Fields, fieldKey)
 }
@@ -136,5 +143,6 @@ func (v SavedView) Conditions() []string {
 	add("fields", strings.Join(c.Fields, ","))
 	add("assignees", strings.Join(c.Assignees, ","))
 	add("group_by", c.GroupBy)
+	add("where", c.Where)
 	return out
 }

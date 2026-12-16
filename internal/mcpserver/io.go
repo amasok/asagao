@@ -43,7 +43,7 @@ type ListTasksInput struct {
 	Out             string `json:"out,omitempty" jsonschema:"write the result to this file name (letters, digits, . _ -, ending in .json) in the folder asagao mcp --out-dir named, and return only count and path; limit is then up to 5000, and 5000 when left out"`
 	IncludeSubtasks bool   `json:"include_subtasks,omitempty" jsonschema:"also list, right after each task, the subtasks under it (and theirs, depth first, in Asana's order), as rows of the same shape with custom_fields, memberships and ancestors. The other filters choose the tasks only; completion applies to the subtasks too. limit counts the subtasks. Asana's tasks only (not with where local/github/all, nor group_by)"`
 	// Issue #242
-	View string `json:"view,omitempty" jsonschema:"the name of a saved view of project (list_views; requires project): its status, tags, fields, assignees and group_by (none: a flat list). Not with those filters, include_subtasks, or a where other than asana"`
+	View string `json:"view,omitempty" jsonschema:"the name of a saved view of project (list_views; requires project): its status, tags, fields, assignees, group_by (none: a flat list) and where (none: Asana's and the local-only tasks). Not with those filters, include_subtasks, or where"`
 }
 
 type SearchInput struct {

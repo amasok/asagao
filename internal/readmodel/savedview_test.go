@@ -50,6 +50,7 @@ func TestSavedViewSame(t *testing.T) {
 		"a field":   func(v *SavedView) { v.Fields = []string{"9=低", "8"} },
 		"a person":  func(v *SavedView) { v.Assignees = []string{"me", "6"} },
 		"group_by":  func(v *SavedView) { v.GroupBy = "assignee" },
+		"where":     func(v *SavedView) { v.Where = "local" },
 	} {
 		c := b
 		c.Tags, c.Fields, c.Assignees = slices.Clone(b.Tags), slices.Clone(b.Fields), slices.Clone(b.Assignees)
@@ -60,14 +61,40 @@ func TestSavedViewSame(t *testing.T) {
 	}
 }
 
+// Issue #270: where's default ("all") is not written, and is the same as none; "local"
+// and "asana" are neither none nor each other.
+func TestSavedViewWhere(t *testing.T) {
+	v := SavedView{Project: "1", Name: "x", Where: "all"}
+	if got := v.Compact().Where; got != "" {
+		t.Errorf("Compact kept where %q", got)
+	}
+	for _, w := range []string{"local", "asana"} {
+		if got := (SavedView{Project: "1", Name: "x", Where: w}).Compact().Where; got != w {
+			t.Errorf("Compact made %q %q", w, got)
+		}
+	}
+	none := SavedView{Project: "1", Name: "x"}
+	all := SavedView{Project: "1", Name: "y", Where: "all"}
+	local := SavedView{Project: "1", Name: "z", Where: "local"}
+	asana := SavedView{Project: "1", Name: "z", Where: "asana"}
+	switch {
+	case !none.Same(all) || !all.Same(none):
+		t.Error("none and all are not Same")
+	case none.Same(local) || local.Same(none):
+		t.Error("none and local are Same")
+	case local.Same(asana) || asana.Same(all):
+		t.Error("local, asana and all are Same")
+	}
+}
+
 func TestSavedViewConditions(t *testing.T) {
 	v := SavedView{Project: "1", Name: "x", Mode: "calendar", Status: "overdue", Tags: []string{"1", "2"},
-		TagMatch: "all", Fields: []string{"3=高"}, Assignees: []string{"me"}, GroupBy: "assignee"}
-	want := []string{"mode=calendar", "status=overdue", "tags=1,2", "tag_match=all", "fields=3=高", "assignees=me", "group_by=assignee"}
+		TagMatch: "all", Fields: []string{"3=高"}, Assignees: []string{"me"}, GroupBy: "assignee", Where: "local"}
+	want := []string{"mode=calendar", "status=overdue", "tags=1,2", "tag_match=all", "fields=3=高", "assignees=me", "group_by=assignee", "where=local"}
 	if got := v.Conditions(); !slices.Equal(got, want) {
 		t.Errorf("got %q", got)
 	}
-	if got := (SavedView{Project: "1", Name: "x", Mode: "list", Status: "open"}).Conditions(); got != nil {
+	if got := (SavedView{Project: "1", Name: "x", Mode: "list", Status: "open", Where: "all"}).Conditions(); got != nil {
 		t.Errorf("defaults: %q", got)
 	}
 }

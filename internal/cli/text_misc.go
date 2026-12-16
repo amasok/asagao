@@ -122,7 +122,7 @@ var (
 	tViewNeedProject  = i18n.New("--project を指定してください（ビューはプロジェクトごと）", "give --project (views belong to a project)")
 	tViewWithFilters  = i18n.New("--view は %s と一緒に使えません（条件はビューのもの）", "--view cannot be used with %s (the view has the conditions)")
 	tViewSubtasks     = i18n.New("--view と --include-subtasks は一緒に使えません", "--view and --include-subtasks cannot be used together")
-	tViewWhere        = i18n.New("--view は Asana のタスクだけ（--where asana）に使えます", "--view is for Asana tasks only (--where asana)")
+	tViewWhere        = i18n.New("--view と --where は一緒に使えません（どのタスクかはビューの where のもの。変えるには、ほかの条件もすべて付けて asagao views save <名前> --where … --force）", "--view cannot be used with --where (the view's where says whose tasks; to change it, save the view again with all its conditions: asagao views save <name> --where … --force)")
 	tContextNone      = i18n.New(".asana.json はありません（このフォルダから、リポジトリのルートまで）", "No .asana.json (from this folder up to the repository's root)")
 	tContextError     = i18n.New("%s: %s（%s）", "%s: %s (%s)")
 	tContextProject   = i18n.New("プロジェクト", "Project")

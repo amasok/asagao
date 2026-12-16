@@ -175,7 +175,7 @@ func flowViews(ctx context.Context, l i18n.Lang, st *app.UseCases, project strin
 	out := make([]loadedView, 0, len(vs))
 	for _, v := range vs {
 		lv := loadedView{saved: v}
-		f := readmodel.SavedView{Project: v.Project, Name: v.Name, Mode: v.Mode, Status: v.Status}
+		f := readmodel.SavedView{Project: v.Project, Name: v.Name, Mode: v.Mode, Status: v.Status, Where: v.Where}
 		for _, t := range v.Tags {
 			g, name, ok := findTag(tags, t)
 			if !ok {
@@ -745,6 +745,9 @@ func (m *Model) overwriteView(name string) tea.Cmd {
 	if v.GroupBy == lv.flow.GroupBy { // what could not be used of it stays
 		v.GroupBy = lv.saved.GroupBy
 	}
+	// The TUI does not switch where yet (Issue #270 段 1): the view's stays. 段 2 takes this
+	// out, as currentView then has the list's where.
+	v.Where = lv.saved.Where
 	views := m.viewsFile()
 	return func() tea.Msg {
 		return viewSavedMsg{project: project, name: name, kind: viewSaveOverwrite, err: views.Replace(v)}
