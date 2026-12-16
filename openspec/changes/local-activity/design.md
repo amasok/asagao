@@ -28,21 +28,24 @@
 - 各行に `seq` (= `id`) を付ける。
 - `--after <seq>` は `id > seq` の行を、`id` の古いほうから `limit` 行まで取り、新しい順に並べて返す。`next_after` は返した中の最大の `seq`。返す行が無ければ、渡した `after` をそのまま返す (ただし 2.4 の場合を除く)。
 - まだ続きがあれば `has_more: true`。見張る側は `has_more` が `false` になるまで `next_after` で呼び続ければ、取りこぼしも重なりも無い。
-- `--since <RFC3339>` は最初の 1 回のためのもの。残っている行のうち、`at` を**時刻として読んで** `since` より後のものを、`id` の古いほうから `limit` 行まで返す。`next_after` の決め方は `--after` と同じ。返す行が無ければ、そのときのいちばん新しい `seq` (行が無ければ 0) を返す。2 回目からは `--after` を使う。`since` の比べ方は時刻なので、同時に書いた別のプロセスの行の扱いは「だいたい」になる。これは文書に書く。
-- `--after` と `--since` は一緒に渡せない (どちらも無いのは 1 章の決めること 3)。
+- `--since <RFC3339>` は最初の 1 回のためのもの。残っている**全部の**行 (500 行と、残した送信の行。件数で切らない) のうち、`at` を**時刻として読んで** `since` より後のものを、`id` の古いほうから `limit` 行まで返す。`at` が空か読めない行は含めない。`has_more` なら `next_after` は返した中の最大の `seq`、`has_more` でなければ**読んだ時点の `MAX(id)`** (行が無ければ 0)。返した中の最大にすると、`at` が `since` 以前で後から書き終えた行が、次の `--after` で返ってしまうため。2 回目からは `--after` を使う。`since` の比べ方は時刻なので、同時に書いた別のプロセスの行の扱いは「だいたい」になる。これは文書に書く。
+- `--after` と `--since` は一緒に渡せない。
+- どちらも渡さないとき (1 章の決めること 3) は、新しい `limit` 行と、`next_after` = 読んだ時点の `MAX(id)`、`has_more: false`・`gap: false`。見張りはこの形で始める (`after=0` は、一度でも行が消えた store では毎回 `gap: true` になる)。
+- 「省いた」と「0」を分ける。MCP の入力は `After *int64`・`Since *string`、CLI は `cmd.Flags().Changed("after")` で見分ける。
+- 1 回の中は新しい順、続きは古いほうから進む。`has_more` のときの `items[0]` は全体でいちばん新しい行ではない (MCP の説明と docs/local.md に書く)。
 
 ### 2.3 読んでいない行が消えていた (`gap`)
 
 500 行より多く変わると、見張る側がまだ読んでいない行が消える。それを `gap: true` で知らせる (その時は見張る側が、気になるタスクを読み直す)。
 
-- `log` が行を消すとき、消した行の `id` の最大を `desk_meta` の `activity_dropped` に残す (今より大きいときだけ書く。同じトランザクション)。キーが無い古い store では、`MIN(id) - 1` を使う (今までに消した行のおおよそ。古い store で最初の 1 回だけ、ずれうる)。
+- `log` が行を消すとき、消した行の `id` の最大を `desk_meta` の `activity_dropped` に残す (今より大きいときだけ書く。同じトランザクション)。キーが無い古い store では、送信の行 (`send_comment_auto`) を除いた `MIN(id) - 1` を使う (残した送信の行が最小になって小さく出るのを避ける。それでも鍵ができるまでの間はおおよそ)。`activity_dropped` は下げない (残した送信の行が後で消えても、今より大きいときだけ書く)。
 - `--after` で `after < activity_dropped` なら `gap: true`。`--since` では `gap` を付けない (消した行の時刻は残っていないので、`since` より後の行が消えたかは分からない。最初の 1 回だけに使うため)。
 
 `activity_dropped` を足すのは `desk_meta` の行で、表は変えないので移行は要らない。
 
 ### 2.4 store を作り直したとき
 
-`after` が今のいちばん新しい `seq` より大きいときは、store が作り直されたとみなし、`after = 0` として読み、`gap: true` を付ける。作り直した後に `after` を超えるまで書かれていると気づけないが、利用者が store を消したときだけなので、文書に書くだけにする。
+`after` が今のいちばん新しい `seq` より大きいときは、store が作り直されたとみなし、`after = 0` として読み、`gap: true` を付ける。`next_after` はこの 0 からの結果で決める (行が無ければ 0)。渡された `after` は返さない (返すと毎回 `gap: true` になる)。作り直した後に `after` を超えるまで書かれていると気づけないが、利用者が store を消したときだけなので、文書に書くだけにする。
 
 ## 3. CLI `asagao local activity`
 
@@ -71,7 +74,7 @@ asagao local activity [--after <seq> | --since <RFC3339>] [--limit <n>] [--json]
 }
 ```
 
-- 行の項目は `seq`・`at` (記録のまま)・`by` (書き手。`tui`・`cli`・`cli:agent`・`mcp`・`mcp:<クライアントの名前>`・`system`)・`op`・対象の gid (5.1 の表で 1 つ) と `project_gid` (あれば)。
+- 行の項目は `seq`・`at` (記録のまま)・`by` (書き手。`tui`・`cli`・`cli:agent`・`mcp`・`mcp:<クライアントの名前>`・`system`。64 文字で切る、7 章)・`op`・対象の gid (5.1 の表で 1 つ) と `project_gid` (あれば)。
 - `name`・本文は返さない。空の項目は出さない。`items` は無いとき `[]`。
 
 ### 3.2 `--json` なし (画面のモック)
@@ -90,10 +93,10 @@ $ asagao local activity --after 1039
 
 ## 4. MCP `list_local_activity`
 
-- 引数: `after` (整数、0 以上)・`since` (RFC3339)・`limit` (1〜500、既定 100)。結果は CLI の `--json` と同じ形 (同じ型を返す)。
+- 引数: `after` (整数、0 以上。省いたのと 0 は違う、2.2)・`since` (RFC3339)・`limit` (1〜500、既定 100)。結果は CLI の `--json` と同じ形 (同じ型を返す)。
 - 注釈は `ReadOnlyHint: true`・`IdempotentHint: true`。説明: 「ローカルのデータ (この PC だけ) への変更を新しい順に。本文と名前は返さない。`next_after` を次の `after` に渡すと続きが読める。会話は `get_local_thread`、ローカルのタスクは `get_task` で読む」。
 - **`--read-only` でも出す。** 読むだけで、`get_local_thread` (いま `--read-only` で出している) が返す本文より少ないものしか返さない。`allow.go` の `readTools` に足す。
-- **`asagao hook allow-local-only` でいつも許す** (`desk.go` の `LocalOnlyHookRules` に `{Always: true}`)。ローカルのものだけを読む。
+- **`asagao hook allow-local-only` でいつも許す** (`desk.go` の `LocalOnlyHookRules` に `{Always: true}`)。ローカルのものだけを読む。`LocalOnlyHookRules` のコメント (「deskTools の道具だけ」) は、`list_local_activity` を deskTools に入れて保つ。`hook_prefix_test.go` の `hookPrefixInputs` にも 1 行。
 - `toolnames.go` の名前の一覧、`--tool-prefix` の名前の付け替えにも足す。
 
 ## 5. 層ごとの変え方
@@ -113,7 +116,7 @@ $ asagao local activity --after 1039
 
 ### 5.2 store (`internal/store/desk.go`)
 
-- `DeskActivityAfter(ctx, after int64, limit int) (readmodel.DeskActivityPage, error)`: 1 つの読み取りのトランザクションで、`id > after ORDER BY id ASC LIMIT limit+1` の行 (`has_more` のため 1 行多く)・`MAX(id)`・`activity_dropped` (無ければ `MIN(id) - 1`) を読む。`--since` は、同じ関数を `after = 0`・`limit` なしで呼んで残る行 (500 行と残した送信の行) を全部読み、app で時刻で絞る。
+- `DeskActivityAfter(ctx, after int64, limit int) (readmodel.DeskActivityPage, error)`: `s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})` の 1 つの読み取りのトランザクション (`s.tx` は `_txlock=immediate` で書き込みの錠を取るので使わない。`desk_rows.go` の前例のとおり) で、`id > after ORDER BY id ASC LIMIT limit+1` の行 (`has_more` のため 1 行多く)・`MAX(id)`・`activity_dropped` (無ければ `MIN(id) - 1`) を読む。`limit <= 0` は「件数で切らない」(今の `DeskActivity` の「0 は 500」とは違うので、関数のコメントとテストで固める)。`--since` は、同じ関数を `after = 0`・`limit = 0` で呼んで残る行 (500 行と残した送信の行) を全部読み、app で時刻で絞る。
 - `log` に `activity_dropped` の書き込み (2.3)。消す前に `SELECT MAX(id)` を、消す条件と同じ条件で取る。
 
 ### 5.3 app (`internal/app/desk_read.go`)
@@ -131,14 +134,14 @@ $ asagao local activity --after 1039
 
 - `docs/cli.md`: `local` の表に `local activity` の行。
 - `docs/mcp.md`: 道具の表に `list_local_activity`、`--read-only` で出る道具・フックでいつも許す道具の表に足す。
-- `docs/local.md`: 「⌂ ローカルの動き」の節に、外から読む方法と、見張り方 (`next_after` を渡し続ける、`gap` のときは読み直す、2 回目からは `--since` を使わない、本文は `local thread` で読む)。
+- `docs/local.md`: 「⌂ ローカルの動き」の節に、外から読む方法と、見張り方 (引数なしで始めて `next_after` を渡し続ける、`gap` のときは読み直す、2 回目からは `--since` を使わない、本文は `local thread` で読む、1 回の中の並びと続きの進み方)。`op` の一覧 (少なくとも会話の `add_comment`・`edit_comment`・`delete_comment`・`delete_anchored`・`send_comment`・`send_comment_auto`) と、`by` は名乗りであること。
 - `docs/agents.md`: ローカルの会話の節に 1 行 (人の書き込みに気づくには `list_local_activity` を `by` で選ぶ)。`internal/cli/agentguide.go` のガイドと MCP の instructions (`server.go`) にも 1 行。
 - 英語版 (`docs/en/` の同じファイル) も同じコミットで。
 
 ## 7. 安全
 
 - **本文と名前を返さない。** 行の `name` 列は読むが、出力の型に入れない (型に項目が無いことをテストで確かめる)。見張る側に渡るのは gid・時刻・書き手・操作だけ。
-- **書き手の名前**: `by` の `mcp:<名前>` は MCP のクライアントが名乗った名前 (`desk.ByMCPClient` で 1 行にし、制御文字を除いて保存したもの。長さは絞っていないので、出力では 64 文字で切る)。表示の CLI では writer の termsafe を通す。JSON でもそのまま出す (見張る側が自分の書き込みを外すのに使う)。名乗りなので、人 (`tui`) と区別する以上の信用には使わないことを `docs/local.md` に書く。`tui`・`cli` は入り口が決めるので、エージェントは名乗れない (今のまま)。
+- **書き手の名前**: `by` の `mcp:<名前>` は MCP のクライアントが名乗った名前 (`desk.ByMCPClient` で 1 行にし、制御文字を除いて保存したもの。長さは絞っていないので、出力では 64 文字で切る)。`LocalActivityItem` を作る app の 1 か所で、文字の境目を壊さずに 64 文字で切る (CLI の表示・`--json`・MCP のどれにも効く。64 文字以下の名前は変わらないので、見張る側が自分の書き込みを外す使い方はそのまま)。表示の CLI では、さらに writer の termsafe を通す。名乗りなので、人 (`tui`) と区別する以上の信用には使わないことを `docs/local.md` に書く。`tui`・`cli` は入り口が決めるので、エージェントは名乗れない (今のまま)。
 - **大きさ**: 1 回 500 行まで。`--since` で読む行も、残る行 (500 行と 1 時間の送信の行) だけ。
 - **`--read-only`**: 書かない。返す範囲は `get_local_thread` より狭い (どのタスクで動きがあったかは、`get_task` の `local_thread_total` でも分かる)。
 
@@ -152,9 +155,13 @@ $ asagao local activity --after 1039
 1. `--after n` は `seq > n` の行だけを、新しい順に返す。
 2. 2 つの書き手で、先に始めて後に書き終えた書き込み (`at` が古い) があっても、`next_after` を渡し続けると全部の行がちょうど 1 回ずつ返る (`at` を逆にした行を直に入れて確かめる)。
 3. 同じ `at` の行が 3 つあり、`limit 2` で読むと、2 回でちょうど 3 行 (`has_more` が 1 回目だけ `true`)。
+2b. 同じ store のファイルを 2 つの `Store` で開き、`deskTx` で同時に書き続ける間に、見張る側が `next_after` で読み続けると、どの `seq` もちょうど 1 回ずつ返る。
+3b. 残りがちょうど `limit` 行のときは `has_more: false`。
 4. 501 行書いてから古い `after` で読むと `gap: true`。読んでいない行が消えていなければ `false` (送信の行を残したための飛び番号でも `true` にならない)。
 5. `after` が今の最大より大きい → 最初から読み、`gap: true`。
-6. `--since` は末尾の 0 を省いた `at` (`…:00Z` と `…:00.5Z`) でも時刻で比べる。
+6. `--since` は末尾の 0 を省いた `at` (`…:00Z` と `…:00.5Z`) でも時刻で比べる。500 行と残した送信の行があり、`since` をいちばん新しい行の直前にすると、その行が返る。`since` の後に、`at` が `since` 以前で後から書き終えた行があっても、次の `--after` で返らない。
+6b. 引数なし・`after` を省いた MCP の呼び出しと `after: 0` は違う結果 (前者は `gap: false`)。store を作り直したときの `next_after` は 0 からの結果。鍵が無いときの代わりの値、`activity_dropped` が下がらないこと。
+6c. 長い `mcp:<名前>` の行は、JSON と表示の両方で `by` が 64 文字以下。
 7. 出力に `name`・本文が無い (名前に印を入れて、JSON と表示のどちらにも出ないことを確かめる)。
 8. 入力の誤り (`limit` 0・501、`after` -1、`since` が読めない、両方) はエラー。
 9. MCP: `--read-only` の `tools/list` に `list_local_activity` があり、CLI の `--json` と同じ結果を返す。
