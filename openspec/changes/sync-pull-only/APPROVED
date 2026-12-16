@@ -1,0 +1,1 @@
+2026-12-16 ユーザー承認 (#272。sync の引数 pull_only と起動の mcp --pull-only の両方、--pull-only の書き込みは outbox に積むだけで直接書く道具は出さない、sync の既定は今のまま、CLI に sync --pull-only を足す、--read-only でも GitHub の未送信が送られる不具合を段 1 で直す)
