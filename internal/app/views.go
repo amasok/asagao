@@ -362,7 +362,9 @@ func ValidateView(v readmodel.SavedView) error {
 	switch {
 	case v.Name == "" || strings.TrimSpace(v.Name) != v.Name:
 		return bad("name", i18n.Errorf(tViewNameRule))
-	case unsafe(v.Name):
+	case unsafe(v.Name) || strings.ContainsFunc(v.Name, isFormatRune):
+		// (Cf too, as a column's: two names that look the same would pick the wrong
+		// view by name, Issue #276)
 		return bad("name", i18n.Errorf(tViewControl))
 	case utf8.RuneCountInString(v.Name) > MaxViewNameLen:
 		return bad("name", i18n.Errorf(tViewNameLong, MaxViewNameLen))
@@ -440,7 +442,8 @@ func checkViewColumns(cols []string, unsafe func(string) bool) error {
 }
 
 // isFormatRune reports whether r is an invisible format character (Unicode Cf: zero-width
-// space and joiners, BOM, ...), which termsafe lets through but a column has no use for.
+// space and joiners, BOM, ...), which termsafe lets through but a view's name or column has
+// no use for.
 func isFormatRune(r rune) bool { return unicode.Is(unicode.Cf, r) }
 
 // viewColumnForm reports whether c is one of readmodel.ViewColumnWords or "field:" and a
