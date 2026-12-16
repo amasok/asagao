@@ -182,6 +182,11 @@ func dropQueuedOp(ctx context.Context, tx *sql.Tx, id int64) (*Op, error) {
 	if _, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", id); err != nil {
 		return nil, err
 	}
+	// A write that drops an entry (set back to its value, a discard) changed the cache and
+	// the unsent count: a running TUI reads them again (Asana's revision, Issue #283).
+	if err := bumpAsanaRevUnlessInternal(ctx, tx); err != nil {
+		return nil, err
+	}
 	if buf == nil || op == nil {
 		return op, nil
 	}

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/store"
 )
 
@@ -69,6 +70,37 @@ func TestAsanaRevOnceASync(t *testing.T) {
 	}
 	if got := asanaRev(t, st); got != before+1 {
 		t.Fatalf("a cancelled sync raised it %d times", got-before)
+	}
+}
+
+// A sync that sends what is queued first (pushLocked, its own rewrites of the outbox)
+// raises it once all the same.
+func TestAsanaRevOnceASyncThatSends(t *testing.T) {
+	fake := &fakeAsana{t: t, projectTasks: `[]`}
+	srv := fake.serve()
+	ctx := context.Background()
+	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	s := &Syncer{API: fakeClient(srv), Store: st, Cfg: Config{CompletedDays: 14}}
+	if _, err := s.Run(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertTasks(ctx, []asana.Task{{GID: "t9", Name: "T9", Workspace: &asana.Ref{GID: "w1"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateTaskLocal(ctx, "t9", map[string]any{"name": "送る"}, now); err != nil {
+		t.Fatal(err)
+	}
+	before := asanaRev(t, st)
+	res, err := s.Run(ctx, false)
+	if err != nil || res.Push.Sent != 1 || len(fake.puts) != 1 {
+		t.Fatalf("sync = %+v %v (puts %v)", res.Push, err, fake.puts)
+	}
+	if got := asanaRev(t, st); got != before+1 {
+		t.Fatalf("a sync that sent raised it %d times", got-before)
 	}
 }
 

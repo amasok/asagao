@@ -144,6 +144,30 @@ func TestAsanaRevOnOutboxWrites(t *testing.T) {
 	}
 }
 
+// A write that sets a field back to the value it had drops its entry, without saveOp: it
+// raises it all the same, unless it is a sync's or a send's own (audit.Internal).
+func TestAsanaRevWhenAWriteDropsItsEntry(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	orig, err := s.GetTask(ctx, "t1")
+	must(t, err)
+	must(t, s.UpdateTaskLocal(ctx, "t1", map[string]any{"due_on": "2026-12-31"}, testNow))
+	before := revs(t, s).Asana
+	must(t, s.UpdateTaskLocal(ctx, "t1", map[string]any{"due_on": orig.DueOn}, testNow))
+	if ops, _ := s.PendingOps(ctx); len(ops) != 0 {
+		t.Fatalf("the entry should be gone: %+v", ops)
+	}
+	if revs(t, s).Asana <= before {
+		t.Errorf("setting the value back dropped the entry without raising it")
+	}
+	must(t, s.UpdateTaskLocal(ctx, "t1", map[string]any{"due_on": "2026-12-31"}, testNow))
+	before = revs(t, s).Asana
+	must(t, s.UpdateTaskLocal(audit.Internal(ctx), "t1", map[string]any{"due_on": orig.DueOn}, testNow))
+	if got := revs(t, s).Asana; got != before {
+		t.Errorf("an internal write that dropped the entry raised it: %d -> %d", before, got)
+	}
+}
+
 // Discarding an approval goes through discardOpTx: it raises it.
 func TestAsanaRevOnDiscardApproval(t *testing.T) {
 	s := textFieldStore(t)

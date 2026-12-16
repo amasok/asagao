@@ -267,10 +267,7 @@ func discardOpTx(ctx context.Context, tx *sql.Tx, op *Op) error {
 			return err
 		}
 	}
-	if err := dropQueued(ctx, tx, op.ID); err != nil {
-		return err
-	}
-	return bumpAsanaRevUnlessInternal(ctx, tx)
+	return dropQueued(ctx, tx, op.ID) // (raises Asana's revision)
 }
 
 // discardLocalTask removes a task that was never sent, its local subtasks, and every
