@@ -115,9 +115,16 @@ func activityLine(l i18n.Lang, it usecase.LocalActivityItem, loc *time.Location)
 // widest of them (local activity, and each read of watch, Issue #279).
 func writeActivityLines(w io.Writer, l i18n.Lang, items []usecase.LocalActivityItem, loc *time.Location) error {
 	lines := make([]activityCells, len(items))
-	var widths [4]int
 	for i, it := range items {
 		lines[i] = activityLine(l, it, loc)
+	}
+	return writeCellLines(w, lines)
+}
+
+// writeCellLines writes lines in their order, the columns as wide as the widest of them.
+func writeCellLines(w io.Writer, lines []activityCells) error {
+	var widths [4]int
+	for i := range lines {
 		for j := range widths {
 			widths[j] = max(widths[j], runewidth.StringWidth(lines[i][j]))
 		}

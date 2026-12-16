@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"math"
 	"slices"
 
 	"github.com/amasok/asagao/internal/i18n"
@@ -36,7 +37,7 @@ type AsanaChangeItem struct {
 	At          string   `json:"at"`
 	Op          string   `json:"op"`
 	TaskGID     string   `json:"task_gid,omitempty"`
-	ProjectGIDs []string `json:"project_gids,omitempty"`
+	ProjectGIDs []string `json:"project_gids,omitzero"` // ([] for task_added・task_changed in no project)
 	Changed     []string `json:"changed,omitempty"`
 	ModifiedAt  string   `json:"modified_at,omitempty"`
 	WriteKind   string   `json:"write_kind,omitempty"`
@@ -102,8 +103,34 @@ func (q Query) AsanaChanges(ctx context.Context, in AsanaChangesInput) (AsanaCha
 	}
 	for _, c := range slices.Backward(rows) {
 		out.Items = append(out.Items, AsanaChangeItem{Seq: c.ID, At: c.At, Op: c.Op, TaskGID: c.TaskGID,
-			ProjectGIDs: c.ProjectGIDs, Changed: c.Changed, ModifiedAt: c.ModifiedAt, WriteKind: c.WriteKind,
+			ProjectGIDs: itemProjects(c), Changed: c.Changed, ModifiedAt: c.ModifiedAt, WriteKind: c.WriteKind,
 			DiscardID: c.DiscardID})
 	}
 	return out, nil
+}
+
+// itemProjects are c's project gids as AsanaChangeItem gives them: always there for
+// task_added・task_changed ([] for a task in no project, 3.1 章), only when there are some
+// for the other ops.
+func itemProjects(c readmodel.AsanaChange) []string {
+	switch {
+	case c.Op == readmodel.AsanaChangeTaskAdded || c.Op == readmodel.AsanaChangeTaskChanged:
+		if c.ProjectGIDs == nil {
+			return []string{}
+		}
+		return c.ProjectGIDs
+	case len(c.ProjectGIDs) == 0:
+		return nil
+	}
+	return c.ProjectGIDs
+}
+
+// AsanaChangesRev is the newest seq the record ever gave (0: none), to look cheaply for
+// new rows (watch, 3.2 章): it changes when a row is recorded.
+func (q Query) AsanaChangesRev(ctx context.Context) (int64, error) {
+	page, err := q.AsanaChangesAfter(ctx, math.MaxInt64, 1)
+	if err != nil {
+		return 0, err
+	}
+	return page.MaxID, nil
 }

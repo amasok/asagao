@@ -148,6 +148,36 @@ For `@assignee` and `#tag` in quick add, `task assign` and `task create --assign
 
 The diagrams of how it works are in [How it works](local.md#how-it-works), the sending flow in [The sending flow and matching](local.md#the-sending-flow-and-matching), and backups and exporting in [Keeping data safe](local.md#keeping-data-safe).
 
+## The record of the changes to my tasks
+
+When a sync's fetch finds that a task assigned to me changed, it records it (a task assigned to me before or after the change is recorded, so being taken off a task is recorded too). Writes to Asana that were dropped are recorded as well. Every sync records (the TUI's sync every 5 minutes, `asagao sync`, MCP's `sync`, `asagao watch --sync 5m`).
+
+Read the record with `asagao task changes --json` (MCP: `list_task_changes`); to get each change as it comes, use `asagao watch --jsonl` ([CLI](cli.md), [Watching with watch](local.md#watching-with-watch)). The result has the shape of `local activity` (`items` newest first, `next_after`, `has_more`, `gap`). Read first without arguments, then pass `next_after` as `--after` (`after`) each time: every row comes once, none missed.
+
+```jsonl
+{"source":"asana","seq":17,"at":"2026-12-16T09:05:01Z","op":"task_changed","task_gid":"1209876543210","project_gids":["1208000000000001"],"changed":["due","completed"],"modified_at":"2026-12-16T09:03:12.456Z"}
+{"source":"asana","seq":18,"at":"2026-12-16T09:05:01Z","op":"task_added","task_gid":"1209876543299","project_gids":[],"modified_at":"2026-12-16T09:04:00Z"}
+{"source":"asana","seq":19,"at":"2026-12-16T09:10:00Z","op":"write_dropped","task_gid":"1209876543210","write_kind":"update_task","discard_id":42}
+```
+
+- **`op`**: `task_added` (a task of mine that was not here came in; `project_gids`), `task_changed` (`changed` names what changed), `task_removed` (Asana said the task is gone or not shown to me, and it was removed here), `write_dropped` (a write to Asana was dropped; `write_kind`, and `discard_id`, the same as the `id` of `asagao outbox discarded`).
+- **The names in `changed`**: `name`, `notes`, `completed`, `assignee`, `due`, `start_on`, `resource_subtype`, `parent`, `projects` (projects and sections), `tags`, `custom_fields`, `other` (only Asana's `modified_at` moved: a comment, an attachment, ...). Followers, likes and dependencies are not compared.
+- The record has no names nor texts (gids, times and fixed names only). Read a task with `asagao task show <gid> --json` (`get_task`). Who changed it is not known. `at` is when it was recorded here, not Asana's `modified_at`.
+- The newest 1000 rows are kept. When rows were dropped before you read them, `gap` is `true` (in `watch`, a line with `op: "gap"`): read again the tasks you watch. A sync with another account (the record is emptied) and a store made again give `gap` too.
+- The first sync (also after a reset) records nothing. The clean-up of a full fetch (dropping completed tasks past the days kept, and so on) is not recorded. Writes dropped together by a reset, GitHub's and those dropped by an account change are not `write_dropped`.
+
+### Changes the record misses
+
+- When something other than a sync brings another person's change in first (opening a task, a search, the reread after a send), the sync finds no difference and records nothing.
+- Being taken off a task in a project that is not synced is not recorded (My Tasks fetches only the tasks assigned to me).
+- Right after you sent a comment or the like, a fetch where only `other` changed is not recorded (so that your own sends do not come back). Another person's comment in that same time is not recorded either.
+
+### `watch --sync` and sends delayed
+
+`asagao watch --sync 5m` runs a sync that only fetches (as `asagao sync --pull-only`: changes not sent stay queued) when it starts and every 5 minutes (5 minutes to 24 hours). Use it when the TUI is not open. The sync's result is not printed; a failure is one line on the standard error, and it tries again next time (offline, logged out, another asagao syncing). When the logged-in account is not the one the local data belongs to, watch stops with a code other than 0.
+
+While it fetches, it holds the sync's lock: sends by the TUI, `asagao sync` and MCP meanwhile are put off as "another asagao is syncing", and the TUI sends again a little later. They are delayed only while the fetch runs (seconds mostly; tens of seconds with many projects). That is why the shortest is 5 minutes.
+
 ## Syncing on a schedule and writing to a file
 
 An agent inside a sandbox (a container) touches neither Asana nor the token. If the host syncs on a schedule and writes a project's tasks out as JSON, the container side only has to read that file. asagao has no scheduler of its own, so run it with the OS's launchd (macOS) or cron (Linux and others).

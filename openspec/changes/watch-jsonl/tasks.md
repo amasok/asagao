@@ -22,9 +22,9 @@
 
 ## 3. 段 2b: 入り口と文書 (design-asana.md 3.1・3.2・4・6 章)
 
-- [ ] 3.1 `internal/cli/watch.go`: `--sync` (5 分〜24 時間)・`--source`・`--after-asana`、`--state` の `asana`、`asana_changes` の読み
-- [ ] 3.2 `internal/cli`: `task changes`
-- [ ] 3.3 `internal/mcpserver`: `list_task_changes` (`readTools`・`toolnames.go`・`hook_prefix_test.go`・instructions に 1 行。`LocalOnlyHookRules` には足さない)
-- [ ] 3.4 文書: `docs/sync.md` (記録・漏れる場合・送信の遅れ)・`docs/cli.md`・`docs/mcp.md`・`docs/agents.md` と `docs/en/`
-- [ ] 3.5 テスト: design-asana.md 10 章の 9・10
+- [x] 3.1 `internal/cli/watch.go`: `--sync` (5 分〜24 時間)・`--source`・`--after-asana`、`--state` の `asana`、`asana_changes` の読み
+- [x] 3.2 `internal/cli`: `task changes`
+- [x] 3.3 `internal/mcpserver`: `list_task_changes` (`readTools`・`toolnames.go`・`hook_prefix_test.go`・instructions に 1 行。`LocalOnlyHookRules` には足さない)
+- [x] 3.4 文書: `docs/sync.md` (記録・漏れる場合・送信の遅れ)・`docs/cli.md`・`docs/mcp.md`・`docs/agents.md` と `docs/en/`
+- [x] 3.5 テスト: design-asana.md 10 章の 9・10
 - [ ] 3.6 archive (`OPENSPEC_TELEMETRY=0 openspec archive watch-jsonl -y`)、触った領域の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする

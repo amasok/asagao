@@ -591,7 +591,7 @@ func TestWatchAttackStateModes(t *testing.T) {
 	must(t, os.Chmod(p, 0o644))
 	s, _, _, err := openWatchState(p)
 	must(t, err)
-	must(t, s.save(2))
+	must(t, s.save(map[string]int64{watchStateLocal: 2}))
 	s.close()
 	if fi, err := os.Stat(p); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Errorf("state mode %v %v", fi.Mode(), err)
@@ -604,7 +604,7 @@ func TestWatchAttackStateModes(t *testing.T) {
 	if err != nil || found {
 		t.Fatalf("new: %v %v", err, found)
 	}
-	must(t, s.save(1))
+	must(t, s.save(map[string]int64{watchStateLocal: 1}))
 	s.close()
 	if fi, _ := os.Stat(n); fi.Mode().Perm() != 0o600 {
 		t.Errorf("new state mode %v", fi.Mode())
@@ -621,7 +621,7 @@ func TestWatchAttackSaveThroughLink(t *testing.T) {
 	target := filepath.Join(dir, "target")
 	must(t, os.WriteFile(target, []byte("KEEP"), 0o600))
 	must(t, os.Symlink(target, p))
-	_ = s.save(5) // an error or a replaced link are both fine; the target must stay
+	_ = s.save(map[string]int64{watchStateLocal: 5}) // an error or a replaced link are both fine; the target must stay
 	if b, _ := os.ReadFile(target); string(b) != "KEEP" {
 		t.Errorf("target written: %q", b)
 	}

@@ -26,7 +26,7 @@ func (a *app) taskCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "task", Short: "List, show, create and complete tasks"}
 	cmd.AddCommand(a.taskListCmd(), a.taskShowCmd(), a.taskCreateCmd(),
 		a.taskCompleteCmd("complete", true), a.taskCompleteCmd("reopen", false), a.taskMoveCmd(), a.taskAssignCmd(), a.taskTagCmd(),
-		a.taskRemoveCmd(), a.taskParentCmd(), a.taskSendCmd(), a.taskCopyLocalCmd(), a.taskAskCmd())
+		a.taskRemoveCmd(), a.taskParentCmd(), a.taskSendCmd(), a.taskCopyLocalCmd(), a.taskAskCmd(), a.taskChangesCmd())
 	cmd.AddCommand(a.taskExtraCmds()...)
 	return cmd
 }

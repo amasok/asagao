@@ -228,7 +228,7 @@ func TestWatchStateFromNow(t *testing.T) {
 	if err != nil || out != "" {
 		t.Fatalf("from now: %v %q", err, out)
 	}
-	if b, err := os.ReadFile(state); err != nil || string(b) != `{"local":`+seqText(newest)+"}\n" {
+	if b, err := os.ReadFile(state); err != nil || string(b) != `{"asana":0,"local":`+seqText(newest)+"}\n" {
 		t.Fatalf("state %q %v", b, err)
 	}
 	if fi, _ := os.Stat(state); fi.Mode().Perm() != 0o600 {
@@ -239,7 +239,7 @@ func TestWatchStateFromNow(t *testing.T) {
 	if lines := watchLines(t, out); err != nil || len(lines) != 1 || lines[0].Seq != newest+1 {
 		t.Fatalf("go on: %v %+v", err, lines)
 	}
-	if b, _ := os.ReadFile(state); string(b) != `{"local":`+seqText(newest+1)+"}\n" {
+	if b, _ := os.ReadFile(state); string(b) != `{"asana":0,"local":`+seqText(newest+1)+"}\n" {
 		t.Fatalf("state %q", b)
 	}
 }
@@ -258,7 +258,7 @@ func TestWatchWriteFailedNotSaved(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, jsonl := range []bool{true, false} {
-		args := []string{"watch", "--once", "--state", state}
+		args := []string{"watch", "--once", "--source", "local", "--state", state}
 		if jsonl {
 			args = append(args, "--jsonl")
 		}
@@ -280,7 +280,7 @@ func TestWatchStateFiles(t *testing.T) {
 
 	bare := filepath.Join(dir, "bare")
 	must(t, os.WriteFile(bare, []byte(seqText(newest-1)+"\n"), 0o600))
-	out, _, err := runWatch(t, nil, nil, "watch", "--jsonl", "--once", "--state", bare)
+	out, _, err := runWatch(t, nil, nil, "watch", "--jsonl", "--once", "--source", "local", "--state", bare)
 	if lines := watchLines(t, out); err != nil || len(lines) != 1 || lines[0].Seq != newest {
 		t.Fatalf("bare: %v %+v", err, lines)
 	}
@@ -290,7 +290,7 @@ func TestWatchStateFiles(t *testing.T) {
 
 	keys := filepath.Join(dir, "keys")
 	must(t, os.WriteFile(keys, []byte(`{"local":`+seqText(newest-1)+`,"asana":17,"later":{"x":[1]}}`), 0o600))
-	if _, _, err := runWatch(t, nil, nil, "watch", "--jsonl", "--once", "--state", keys); err != nil {
+	if _, _, err := runWatch(t, nil, nil, "watch", "--jsonl", "--once", "--source", "local", "--state", keys); err != nil {
 		t.Fatal(err)
 	}
 	var got map[string]any
@@ -392,7 +392,7 @@ func TestWatchStateAfterAndRefusals(t *testing.T) {
 	dir := t.TempDir()
 	state := filepath.Join(dir, "w.json")
 	must(t, os.WriteFile(state, []byte(`{"local":0,"asana":17}`), 0o600))
-	out, _, err := runWatch(t, nil, nil, "watch", "--jsonl", "--once", "--after", seqText(newest-1), "--state", state)
+	out, _, err := runWatch(t, nil, nil, "watch", "--jsonl", "--once", "--source", "local", "--after", seqText(newest-1), "--state", state)
 	if lines := watchLines(t, out); err != nil || len(lines) != 1 || lines[0].Seq != newest {
 		t.Fatalf("--after over the file: %v %+v", err, lines)
 	}

@@ -14,7 +14,7 @@ import (
 )
 
 // The file of watch --state (Issue #279, design 4 章): where each source goes on from, as
-// JSON ({"local": 1045}; stage 2 adds "asana"), or a bare number (the local seq, as #278's
+// JSON ({"local": 1045, "asana": 19}), or a bare number (the local seq, as #278's
 // example keeps it). Keys it does not know are kept as they are.
 
 // watchStateMax is the most bytes a state file may have.
@@ -111,14 +111,27 @@ func parseWatchState(b []byte) (map[string]json.RawMessage, error) {
 	return keys, nil
 }
 
-// save writes local into the file, with the other keys as they were: whole, private (0600)
-// and never through a symbolic link (privfile).
-func (s *watchState) save(local int64) error {
-	keys := make(map[string]json.RawMessage, len(s.keys)+1)
+// asana is the file's asana seq, and whether it has one (design-asana.md 3.1).
+func (s *watchState) asana() (int64, bool) {
+	raw, ok := s.keys[watchStateAsana]
+	if !ok {
+		return 0, false
+	}
+	n, _ := strconv.ParseInt(string(raw), 10, 64) // (checked by parseWatchState)
+	return n, true
+}
+
+// save writes seqs (by the keys watchStateLocal・watchStateAsana) into the file, with the
+// other keys as they were: whole, private (0600) and never through a symbolic link
+// (privfile).
+func (s *watchState) save(seqs map[string]int64) error {
+	keys := make(map[string]json.RawMessage, len(s.keys)+len(seqs))
 	for k, v := range s.keys {
 		keys[k] = v
 	}
-	keys[watchStateLocal] = json.RawMessage(strconv.FormatInt(local, 10))
+	for k, n := range seqs {
+		keys[k] = json.RawMessage(strconv.FormatInt(n, 10))
+	}
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false) // (the unknown keys keep their size)
