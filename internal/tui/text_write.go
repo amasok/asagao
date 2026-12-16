@@ -86,10 +86,24 @@ var (
 	tPromptAskHint   = i18n.New("Enter で送る / Esc でやめる（%s）", "Enter: send / Esc: cancel (%s)")
 	tCreateHeadAsana = i18n.New("Asana に追加 ▸ ", "Add to Asana ▸ ")
 	tCreateHeadLocal = i18n.New("ローカルに追加 ▸ ", "Add locally ▸ ")
-	tCreateHintAsana = i18n.New("タスク名  （例: 牛乳を買う @me 明日 #買い物 / +3d / 2026-12-01）— tab でローカルに",
-		"Task name  (e.g. Buy milk @me tomorrow #shopping / +3d / 2026-12-01) — tab: locally")
-	tCreateHintLocal = i18n.New("タスク名  （例: 計測の手順を決める 明日）— Asana には送りません。tab で Asana に",
-		"Task name  (e.g. Decide how to measure tomorrow) — not sent to Asana. tab: to Asana")
+	tCreateHintAsana = i18n.New("タスク名  （例: 牛乳を買う @me 明日 #買い物 / +3d / 2026-12-01）",
+		"Task name  (e.g. Buy milk @me tomorrow #shopping / +3d / 2026-12-01)")
+	tCreateHintLocal = i18n.New("タスク名  （例: 計測の手順を決める 明日）— Asana には送りません",
+		"Task name  (e.g. Decide how to measure tomorrow) — not sent to Asana")
+	// the line above the task prompt when tab switches it (Issue #269)
+	tCreateGuideHere = i18n.New("tab ⇄ ⌂ ローカルに切り替え（Asana には送らず、このプロジェクトに置く）",
+		"tab ⇄ ⌂ switch to local (not sent to Asana; placed in this project)")
+	tCreateGuideDefault = i18n.New("tab ⇄ ⌂ ローカルに切り替え（Asana には送らず、ローカルの「%s」に置く）",
+		"tab ⇄ ⌂ switch to local (not sent to Asana; placed in the local \"%s\")")
+	tCreateGuideUnder = i18n.New("tab ⇄ ⌂ ローカルに切り替え（Asana には送らず、このタスクの下に置く）",
+		"tab ⇄ ⌂ switch to local (not sent to Asana; placed under this task)")
+	tCreateGuideBack        = i18n.New("tab ⇄ Asana に戻す（今はローカル: Asana には送りません）", "tab ⇄ back to Asana (local now: not sent to Asana)")
+	tCreateGuideBackDefault = i18n.New("tab ⇄ Asana に戻す（今はローカル: 「%s」に置きます）", "tab ⇄ back to Asana (local now: placed in \"%s\")")
+	tDeskAddedHidden        = i18n.New("ローカルに追加しました（Asana には送りません。この画面には出ません。リストで見られます）: ",
+		"Added locally (not sent to Asana; not shown here, see the list): ")
+	tPlaceChanged       = i18n.New("置き先が変わったので作りませんでした（打った文は残しています）", "Not created: where it goes has changed (what you typed is kept)")
+	tLocalNoPlace       = i18n.New("ここにはローカルのタスクを置けないので作りませんでした（打った文は残しています）", "Not created: a local task cannot go here (what you typed is kept)")
+	tDeskAddedDefault   = i18n.New("ローカルの「%s」に追加しました（Asana には送りません）: ", "Added to the local \"%s\" (not sent to Asana): ")
 	tWriteCreated       = i18n.New("タスクを作成しました: ", "Created a task: ")
 	tDeskAddedHere      = i18n.New("ローカルに追加しました（Asana には送りません）: ", "Added locally (not sent to Asana): ")
 	tWriteCommented     = i18n.New("コメントしました", "Commented")

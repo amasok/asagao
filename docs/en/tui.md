@@ -434,7 +434,17 @@ In the task list (and the timeline), you can apply the same action to several ta
 
 Add with `a` (subtasks with `S`). You can write the assignee, due date and tags at the end of the name ([Quick add](#quick-add)).
 
-In an Asana project, the input starts with `Add to Asana ▸`. Pressing `tab` switches it to `⌂ Add locally ▸` (blue), and the task is placed in that project's section as a local task (not sent to Asana; [Placing in an Asana project](local.md#placing-in-an-asana-project)). Pressing `S` on an Asana task also becomes a local subtask with `tab`. The default is always Asana, and the previous choice is not remembered. Locally, only the due date is read.
+In an Asana project, the input starts with `Add to Asana ▸`, and right above it is a guide line, `tab ⇄ ⌂ switch to local (not sent to Asana; placed in this project)` (it stays while you type). Pressing `tab` switches it to `⌂ Add locally ▸` (blue), and the guide becomes `tab ⇄ back to Asana`. The task is not sent to Asana and is placed as a local task ([Placing in an Asana project](local.md#placing-in-an-asana-project)). Pressing `S` on an Asana task also becomes a local subtask with `tab`. The default is always Asana, and the previous choice is not remembered. Locally, only the due date is read.
+
+The screens where `tab` switches, and where the local task goes:
+
+| Screen | Where the local task goes |
+|---|---|
+| An Asana project (list, board, calendar, while searching) | That project (the section is chosen as for Asana; in the calendar, the due date is the day selected) |
+| My Tasks, the inbox, recent changes | The local "Work notes" (made if there is none) |
+| A local project | No switch; the input starts with `⌂ Add locally ▸` only |
+
+After it is made, the bottom line says where it went (`⌂ Added to the local "Work notes" (not sent to Asana): …`). When it is not on the screen (Work notes, the calendar), it says so and the selection does not move (while searching the selection does not move either; it is shown if it matches the search). In an Asana project made offline and not sent yet, and when local data cannot be used, there is no switch. If the screen changes while the input is open (another process removed the local project, say), nothing is made: it says `Not created: where it goes has changed` and keeps what you typed. What was typed as local is not made in Asana after the input is reopened either (on a screen with no local place, it says `Not created: a local task cannot go here`).
 
 ### Board
 

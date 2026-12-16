@@ -223,7 +223,8 @@ func TestPlacedNoSwitchInLocalProject(t *testing.T) {
 	h := deskHarness(t, st, 160, 40)
 	h.openDeskProject("メモ帳")
 	h.key("a")
-	if s := h.screen(); strings.Contains(s, "▸") {
+	// (the head says local since Issue #269; no switch)
+	if s := h.screen(); !strings.Contains(s, "⌂ ローカルに追加 ▸") || strings.Contains(s, "Asana に追加") {
 		t.Errorf("a in a local project:\n%s", s)
 	}
 }
