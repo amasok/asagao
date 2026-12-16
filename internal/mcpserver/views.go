@@ -19,7 +19,7 @@ import (
 // are recorded (audit), and hidden by --read-only like every write.
 
 type ListViewsInput struct {
-	Project string `json:"project,omitempty" jsonschema:"only this project's views (gid or name; a gid the cache no longer has too)"`
+	Project string `json:"project,omitempty" jsonschema:"only this project's views (gid, a local project's desk:…, or name; a gid the cache or the desk no longer has too)"`
 }
 
 type ListViewsOutput struct {
@@ -27,17 +27,17 @@ type ListViewsOutput struct {
 }
 
 type SaveViewInput struct {
-	Project   string   `json:"project" jsonschema:"the Asana project (gid or name; partial match allowed)"`
+	Project   string   `json:"project" jsonschema:"the Asana project or local project (gid, desk:… or name; partial match allowed; a name both have is the Asana project's: give desk:… for the local one). A local project's view takes mode, status and columns \"due\" or \"none\" only"`
 	Name      string   `json:"name" jsonschema:"the view's name (its tab), at most 40 characters, unique in the project"`
 	Mode      string   `json:"mode,omitempty" jsonschema:"how the TUI shows it: \"list\" (default), \"board\", \"timeline\" or \"calendar\""`
 	Status    string   `json:"status,omitempty" jsonschema:"which tasks: \"open\" (default), \"due_week\" (open, due within 7 days), \"overdue\", \"completed\" or \"all\""`
-	Tags      []string `json:"tags,omitempty" jsonschema:"tags (names or gids): tasks with any of them, or all with tag_match \"all\"; saved as gids"`
-	TagMatch  string   `json:"tag_match,omitempty" jsonschema:"with several tags: \"any\" (default) or \"all\""`
-	Fields    []string `json:"fields,omitempty" jsonschema:"custom field filters, as list_tasks' fields (\"Priority=High\", or \"Priority\" for any value); saved by the field's gid"`
-	Assignees []string `json:"assignees,omitempty" jsonschema:"assignees (each \"me\", a user gid or name); none: everyone"`
-	GroupBy   string   `json:"group_by,omitempty" jsonschema:"as list_tasks' group_by (\"assignee\", a single-choice field, or two joined by \",\"); none: by section"`
-	Where     string   `json:"where,omitempty" jsonschema:"whose tasks: \"all\" (default: Asana's and the local-only ones), \"local\" (the local-only ones) or \"asana\""`
-	Columns   []string `json:"columns,omitempty" jsonschema:"the columns the TUI's cards and list rows show, in order: \"assignee\", \"due\", \"tags\", \"field:<name or gid>\"; [\"none\"] for none; absent: the project's choice. Saved by the field's gid"`
+	Tags      []string `json:"tags,omitempty" jsonschema:"tags (names or gids): tasks with any of them, or all with tag_match \"all\"; saved as gids. Not for a local project"`
+	TagMatch  string   `json:"tag_match,omitempty" jsonschema:"with several tags: \"any\" (default) or \"all\". Not for a local project"`
+	Fields    []string `json:"fields,omitempty" jsonschema:"custom field filters, as list_tasks' fields (\"Priority=High\", or \"Priority\" for any value); saved by the field's gid. Not for a local project"`
+	Assignees []string `json:"assignees,omitempty" jsonschema:"assignees (each \"me\", a user gid or name); none: everyone. Not for a local project"`
+	GroupBy   string   `json:"group_by,omitempty" jsonschema:"as list_tasks' group_by (\"assignee\", a single-choice field, or two joined by \",\"); none: by section. Not for a local project"`
+	Where     string   `json:"where,omitempty" jsonschema:"whose tasks: \"all\" (default: Asana's and the local-only ones), \"local\" (the local-only ones) or \"asana\". A local project's view always shows its local tasks: none or \"local\" (not written)"`
+	Columns   []string `json:"columns,omitempty" jsonschema:"the columns the TUI's cards and list rows show, in order: \"assignee\", \"due\", \"tags\", \"field:<name or gid>\"; [\"none\"] for none; absent: the project's choice. Saved by the field's gid. A local project: [\"due\"] or [\"none\"] only"`
 	Overwrite bool     `json:"overwrite,omitempty" jsonschema:"replace the project's view of the same name (in its place); without it a taken name is an error"`
 }
 
@@ -47,7 +47,7 @@ type SaveViewOutput struct {
 }
 
 type DeleteViewInput struct {
-	Project string `json:"project" jsonschema:"the project (gid or name; a gid the cache no longer has too)"`
+	Project string `json:"project" jsonschema:"the project (gid, a local project's desk:…, or name; a gid the cache or the desk no longer has too)"`
 	Name    string `json:"name" jsonschema:"the view's name, exactly as list_views shows it"`
 }
 
@@ -67,15 +67,15 @@ func (s *Server) writeViews(ctx context.Context) app.Views {
 
 func (s *Server) addViewTools(srv *mcp.Server) {
 	addTool(s, srv, &mcp.Tool{Name: "list_views", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true},
-		Description: "List the projects' named views (the TUI's tabs, kept in views.toml): project, project_name (empty and missing: true when the cache lacks the project), " +
+		Description: "List the projects' named views (the TUI's tabs, kept in views.toml): project, project_name (empty and missing: true when the cache lacks the project), local (a local project's view; missing: deleted, with sent: sent to Asana), " +
 			"number (its place among the project's views), name, and what it sets (mode, status, tags, tag_match, fields, assignees, group_by, where, columns; left out: the default). " +
 			"list_tasks with project and view lists the tasks a view shows."}, s.listViews)
 	if s.ReadOnly {
 		return
 	}
 	addTool(s, srv, &mcp.Tool{Name: "save_view", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true), IdempotentHint: true, OpenWorldHint: ptr(false)},
-		Description: "Save a named view of an Asana project (a tab of the TUI, in views.toml on this computer; not in Asana): the mode, status, tags, custom fields, assignees, grouping and where (Asana's tasks, the local-only ones, or both: the default), and the columns the TUI shows (absent: the project's choice). " +
-			"Names of tags, fields, people and field columns are checked against the cache and saved as gids. At most 20 views per project. " +
+		Description: "Save a named view of an Asana project or a local project (a tab of the TUI, in views.toml on this computer; not in Asana): the mode, status, tags, custom fields, assignees, grouping and where (Asana's tasks, the local-only ones, or both: the default), and the columns the TUI shows (absent: the project's choice). " +
+			"Names of tags, fields, people and field columns are checked against the cache and saved as gids. At most 20 views per project. A local project's view takes mode, status and columns due or none only. " +
 			"overwrite: true replaces the view of the same name. It changes no task, and is not sent anywhere."}, s.saveView)
 	addTool(s, srv, &mcp.Tool{Name: "delete_view", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true), OpenWorldHint: ptr(false)},
 		Description: "Delete a project's named view (views.toml on this computer). It changes no task."}, s.deleteView)

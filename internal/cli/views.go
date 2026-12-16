@@ -32,6 +32,7 @@ func (a *app) viewsCmd() *cobra.Command {
 		Short: "Save, list and delete the projects' named views (views.toml)",
 		Long: "A view is a project's tab in the TUI: how its tasks are shown (mode), which of them (status, tags, custom fields,\n" +
 			"assignees, and with where: Asana's, the local-only ones or both) and how they are grouped. They are saved in $XDG_CONFIG_HOME/asagao/views.toml, by gid.\n" +
+			"A local project (desk:…) has views too: its mode, status and columns due or none only.\n" +
 			"Saving rewrites the file: comments written in it by hand are lost.\n" +
 			"`asagao task list --project P --view <name>` lists the tasks of a view.",
 	}
@@ -69,7 +70,7 @@ func (a *app) viewsListCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&project, "project", "", "Only this project's views (gid or name; a gid the cache no longer has too)")
+	cmd.Flags().StringVar(&project, "project", "", "Only this project's views (gid, desk:… or name; a gid the cache or the desk no longer has too)")
 	return cmd
 }
 
@@ -83,8 +84,15 @@ func printViews(w io.Writer, l i18n.Lang, vs []usecase.ViewListing) {
 	rows := make([][]string, 0, len(vs))
 	for _, v := range vs {
 		project := v.ProjectName
-		if v.Missing {
+		switch {
+		case v.Missing && v.Sent:
+			project = v.Project + " " + tViewDeskSent.In(l)
+		case v.Missing && v.Local:
+			project = v.Project + " " + tViewDeskMissing.In(l)
+		case v.Missing:
 			project = v.Project + " " + tViewMissing.In(l)
+		case v.Local:
+			project += " " + tViewLocal.In(l)
 		}
 		cond := strings.Join(v.Conditions(), " ")
 		if cond == "" {
@@ -141,7 +149,7 @@ func (a *app) viewsSaveCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&project, "project", "", "The Asana project (gid or name; part of the name is enough)")
+	cmd.Flags().StringVar(&project, "project", "", "The Asana project or local project (gid, desk:… or name; part of the name is enough; a name of both is Asana's)")
 	cmd.Flags().StringVar(&mode, "mode", "", "How the TUI shows it: list (the default), board, timeline or calendar")
 	cmd.Flags().StringVar(&status, "status", "", "Which tasks: open (the default), due_week, overdue, completed or all")
 	cmd.Flags().StringArrayVar(&tags, "tag", nil, "Tag (name or gid); repeat for more (any of them, or all with --tag-match all)")
@@ -149,8 +157,8 @@ func (a *app) viewsSaveCmd() *cobra.Command {
 	cmd.Flags().StringArrayVar(&fields, "field", nil, `Custom field value: "Priority=High" ("Priority" alone: any value); repeat for more`)
 	cmd.Flags().StringArrayVar(&assignees, "assignee", nil, `Assignee: "me", or a user's gid or name; repeat for any of several people (none: everyone)`)
 	cmd.Flags().StringVar(&groupBy, "group-by", "", `Group by "assignee" or a single-select custom field (name or gid); two joined by "," (assignee,Priority). None: by section`)
-	cmd.Flags().StringVar(&where, "where", "", "Whose tasks: all (the default: Asana's and the local-only ones), local (the local-only ones) or asana")
-	cmd.Flags().StringArrayVar(&columns, "column", nil, "Column to show, in order: assignee, due, tags, field:<name or gid>; none for no column. None given: the project's choice")
+	cmd.Flags().StringVar(&where, "where", "", "Whose tasks: all (the default: Asana's and the local-only ones), local (the local-only ones) or asana. A local project's view always shows its local tasks (local only)")
+	cmd.Flags().StringArrayVar(&columns, "column", nil, "Column to show, in order: assignee, due, tags, field:<name or gid>; none for no column. None given: the project's choice. A local project's view: due or none only")
 	cmd.Flags().BoolVar(&force, "force", false, "Overwrite the project's view of the same name (in its place)")
 	return cmd
 }
@@ -185,6 +193,6 @@ func (a *app) viewsRmCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&project, "project", "", "The project (gid or name; a gid the cache no longer has too)")
+	cmd.Flags().StringVar(&project, "project", "", "The project (gid, desk:… or name; a gid the cache or the desk no longer has too)")
 	return cmd
 }

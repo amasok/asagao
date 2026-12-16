@@ -3,6 +3,10 @@
 ```sh
 asagao            # start the TUI (syncs in the background, and on its own every 5 minutes)
 asagao --offline  # start with the local store only, without syncing
+asagao --project "Front desk"                # start at the local project "Front desk"
+asagao --project 1203455468597469 --view "This week"  # open the project with the view "This week"
+asagao --project "Front desk" --view "This week"  # open the local project "Front desk" with its view "This week"
+asagao --task desk:3f9a0c1e7b2d4a68           # open the task's project and select it
 ```
 
 The same store can be used by two TUIs at once, or by the TUI with the CLI and the MCP server. When another process syncs, sends or queues a change, the sidebar, the list, the open detail and the count of unsent changes are read again within 2 seconds (without reaching Asana, and with nothing said on the bottom line). The TUI's own syncs and changes are read again right after them.
@@ -11,10 +15,38 @@ The same store can be used by two TUIs at once, or by the TUI with the CLI and t
 
 <sub>The projects, tasks and people's names on the screen are made up for explanation (made with [scripts/demodata](../../scripts/demodata/screenshot.sh)).</sub>
 
+- [Choosing where to start](#choosing-where-to-start)
 - [Screen layout](#screen-layout) / [Marks and colors](#marks-and-colors)
 - [Keys](#keys)
 - [Screen by screen](#screen-by-screen): [Task list](#task-list) / [Bulk actions](#bulk-actions) / [Adding tasks](#adding-tasks) / [Board](#board) / [Timeline](#timeline) / [Calendar](#calendar) / [Detail](#detail) / [Changes not sent yet and conflicts](#changes-not-sent-yet-and-conflicts) / [Inbox](#inbox) / [Recent changes](#recent-changes) / [Local projects](#local-projects) / [Local activity](#local-activity) / [The local screen](#the-local-screen) / [Progress and place not found](#progress-and-place-not-found) / [Awaiting reply](#awaiting-reply) / [GitHub Projects](#github-projects) / [Confirming send, copy and move](#confirming-send-copy-and-move) / [Project overview and brief](#project-overview-and-brief) / [Goals and portfolios](#goals-and-portfolios)
 - [Quick add](#quick-add) / [Editing in an editor](#editing-in-an-editor) / [Showing images](#showing-images) / [Appearance and key settings](#appearance-and-key-settings)
+
+## Choosing where to start
+
+With `--project`, `--view` and `--task` the TUI starts with that project, view and task open (to put "this task of this project" in a workspace of herdr and the like). They go with `--offline` too.
+
+| Flag | Takes |
+|---|---|
+| `--project <P>` | An Asana project's gid, name or URL; a local project's `desk:…` or name; a GitHub Project's `gh:PVT_…`, `owner/number` or title |
+| `--view <name>` | The name of a [named view](#named-views) of the project opened (the whole name) |
+| `--task <T>` | An Asana task's gid or URL, a local task's `desk:…`, a GitHub Project item's `gh:PVTI_…` |
+
+| Given | Starts at |
+|---|---|
+| `--project P` | P open, at the top of its list |
+| `--project P --view V` | P open with view V |
+| `--task T` | T's project open, T selected and its detail focused. A subtask, a task in no project, or one whose project is not in the sidebar opens in the full-screen detail |
+| `--task T --view V` | T's project open with V, T selected (the full-screen detail when V's conditions hide T) |
+| `--project P --task T` | P open, T selected; when P's list does not have T, T's full-screen detail over P |
+| `--view V` alone | An error at start (views belong to a project) |
+
+- The project is looked for among those in the sidebar: by its gid, then `owner/number`, its whole name, its whole name in any case, then a part of its name. The first step that finds one decides (with Asana's "Front desk revamp" and a local "Front desk", `--project "Front desk"` opens the local "Front desk").
+- When it matches more than one, the TUI stays at My Tasks and the status line shows up to 2 of them (name and gid): give the gid instead (`asagao project list --all` lists them).
+- What is not found is looked for once more after the sync at start ends; if still not found, the TUI opens at My Tasks and says so. A key or a click while it waits drops the start (nothing jumps later).
+- A GitHub Project (which has no named views), a view of another name, or `--view` when no project is opened, opens without a view, and the status line says so.
+- A GitHub Project item (`gh:PVTI_…`) is selected in the list `--project` opens when it is there, else shown in the full-screen detail (its Project is not looked for).
+- An empty value, one over 256 bytes, one with control characters, a line break or a tab, a name given to `--task` (it takes a gid or a URL: to find a task by name, open the TUI and press `/`), or `local:…` or `gh:new:…` given to `--task` (a temporary gid that changes once sent) is an error: the TUI does not open. The error does not show the value given.
+- `.asana.json` does not choose where it starts (only the flags do).
 
 ## Screen layout
 
@@ -245,7 +277,7 @@ The letters of the `space` menu are all taken, so send and copy use the symbol `
 | `/` | Open a saved search ([Saved searches](features.md#saved-searches); move in the sidebar or choose "(clear)" to go back) | |
 | `g` | Search Asana too (after entering words with `/`; [Finding tasks the cache lacks](sync.md#finding-tasks-the-cache-lacks)) | |
 | `v` / `z` | Switch the view (list → board → timeline → calendar) / detail full screen | `v` / `z` |
-| `` ` `` | The project's [named views](#named-views) (switch, save what is shown, overwrite, delete; Asana projects only; `shift+@` on a JIS keyboard) | `` ` `` |
+| `` ` `` | The project's [named views](#named-views) (switch, save what is shown, overwrite, delete; Asana and local projects; `shift+@` on a JIS keyboard) | `` ` `` |
 | `\|` | What to group by (section, a single-select custom field, assignee; up to two levels ([Two levels of grouping](#two-levels-of-grouping)); remembered per project; local projects by section only) | `\|` |
 | `'` | Show the board as cards / one line per task (board only; remembered; `shift+7` on a JIS keyboard) | `'` |
 | `"` | Choose and order [what is shown](#what-is-shown) on the cards and the list (with a project open; remembered per project or view; `shift+2` on a JIS keyboard) | `"` |
@@ -370,7 +402,7 @@ With tags set to "all" it is `#urgent&#waiting`. A label wider than a third of t
 
 ### Named views
 
-For each project you can save, under a name, a set of the mode (`v`), the status filter and the tasks shown (`f`), tags (`T`), custom fields (`space F`), assignees (`space %`) and grouping (`|`, up to two levels), and switch to it with one key (Asana projects only; not My Tasks, the inbox, local projects or GitHub Projects). They are kept in `views.toml` in the settings folder, the same file the CLI and MCP use ([Named views of a project](features.md#named-views-of-a-project)). Sort order, search words and collapsed groups are not part of a view.
+For each project you can save, under a name, a set of the mode (`v`), the status filter and the tasks shown (`f`), tags (`T`), custom fields (`space F`), assignees (`space %`) and grouping (`|`, up to two levels), and switch to it with one key (Asana and local projects; not My Tasks, the inbox or GitHub Projects). They are kept in `views.toml` in the settings folder, the same file the CLI and MCP use ([Named views of a project](features.md#named-views-of-a-project)). Sort order, search words and collapsed groups are not part of a view.
 
 A project with views shows a line of tabs under the header (a project without views does not, so the list moves by one line).
 
@@ -384,6 +416,7 @@ A project with views shows a line of tabs under the header (a project without vi
 - Tab names are cut at 12 columns (6 wide characters). When the tabs still do not fit, those around the current one are shown, with `‹` and `›` at the ends. While search words are typed or a saved search is shown, the tabs are not drawn (`1`-`9` still work).
 - When a view's tag was deleted, or a field or person is not found, only that value is left out, and the status line says so ("Left out what view “By assignee” has that is not found (1 tag(s))"). The file is not changed.
 - A digit with no views says "This project has no views"; one past the last view says "There is no view N".
+- A [local project](#local-projects)'s view keeps the mode, the status filter and the columns (the due date only; [Views of a local project](features.md#views-of-a-local-project)). Tags, fields, assignees, grouping and the tasks shown are not part of it, and are not saved even when set (a local project always lists its local tasks). Switching to a local project's view leaves the tasks shown that you chose in Asana projects ("Local only" and the like) as they are.
 
 **`` ` ``** opens the list of views (also in the View group of the `space` menu). `views.toml` is read again each time it opens and each time a digit is pressed, so views the CLI or MCP added show at once.
 
@@ -572,6 +605,7 @@ In a project's list, the items shown are columns after the name, in the order th
 - A row with columns does not put an important field's `[High]` or a GitHub item's assignees and labels after the name (the columns show them; nor those taken off). The iteration stays after the name unless it is a column. An outsider's item's `ext` and the other marks (an approval's mark, the pull requests' mark, `↑`, the number of subtasks and so on) stay as before. Who changed a local task and when is right after the name, before the columns.
 - In a narrow list the name keeps 20 and the last columns are left out. To keep the due date, put it first with `"`.
 - Only the lists of projects (Asana, a GitHub Project, a local project) show columns. My Tasks, Recent, the inbox, a saved search, typed search words and the timeline show the due date at the right and `[High]` after the name, as before.
+- In a [local project](#local-projects), `"` lists the due date only (its tasks have no assignee, tags or fields). Opening it does not rewrite the project's choice (an assignee or tags chosen before are just not shown; turning the due date on or off with `"` makes the choice the due date only).
 - When a [named view](#named-views) is chosen and has columns (`columns`), its items are shown. The chooser's title is "Shown · view "<name>"", and changing them with `"` puts `*` on the view's tab (they are not written to this computer's settings; "Overwrite" saves them in the view). "Follow the project's choice" at the top stops using the view's items. When the chosen view has no columns, `"` changes the project's choice (the title ends with "· view "<name>" follows the project"); "Give this view its own choice" at the top makes the items shown the view's.
 - Going back and forth with an older asagao: an older one reads only the chosen fields, so the order and the assignee, due date or tags taken off do not apply there. Using `"` in an older one brings the assignee, the due date and the tags back to the top in this one.
 

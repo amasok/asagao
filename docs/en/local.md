@@ -233,6 +233,7 @@ Local tasks placed in an Asana project, and local subtasks attached to an Asana 
 - Sending twice creates only one in Asana (the second time returns the result of the first).
 - Sending a local project works only online. asagao creates a project in Asana, creates sections with the same names, and sends the tasks one by one. If it stops partway, sending again continues from where it stopped. Comments, as with local tasks, are sent only when you choose "Send it with its N comments" in the confirmation.
 - Local comments are created in Asana as comments by you, at the time they are sent.
+- A local project's [named views](features.md#views-of-a-local-project) do not move to the Asana project it became (`views list` shows "(sent to Asana)"): a local view has few conditions, and in an Asana project it would mean "Asana's and the local ones". Save them again there if you need them.
 - Sending only a subtask leaves the parent local.
 - Its linked PRs move to the Asana task it became once it is sent (with who linked them, and what was unlinked). When it comes back unsent, they stay on the local-only task. While it is being sent, PRs cannot be linked to it or unlinked.
 
@@ -293,6 +294,7 @@ The proposals of an answer in a conversation with the agent (`task ask`, `projec
 - The TUI's "⌂ Local activity" shows the changes to local data, newest first (who, what, which, in which project). Delete lines have `(enter restores)`; pressing `enter` asks "Put back "Research notes" and 2 subtasks?", then puts them back with the same gids in the original project (the work notes project if it is gone). The count is the one from when that line's deletion was made. On a comment's delete line, the comment goes back to its task. Things AI deleted can be restored here too.
 - Linked PRs are not shown while the task is deleted, and show again when it is restored (the links are kept).
 - Things that include a task being sent cannot be deleted (the reason is shown).
+- A local project's [named views](features.md#views-of-a-local-project) are kept when it is deleted. Restored, it has the same gid, so they work as before. While it is deleted, `views list` shows "(not found)", and `views rm --project desk:… <name>` deletes them.
 
 ### Reading the local activity from outside
 

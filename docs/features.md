@@ -75,7 +75,7 @@ asagao searches rm 今週
 
 ## プロジェクトの名前付きビュー
 
-Asana のプロジェクトごとに、表示形式・状態・タグ・カスタムフィールド・担当者・グループ分け・どのタスクを出すか（Asana のタスク・ローカルのタスク・両方）・行に出す項目（列）の組に名前を付けて保存します。TUI ではプロジェクトの見出しの下にタブとして並び、CLI・MCP からも保存・一覧・削除と、その条件での一覧ができます。保存先は `~/.config/asagao/views.toml` です。
+Asana のプロジェクトと[ローカルのプロジェクト](#ローカルのプロジェクトのビュー)ごとに、表示形式・状態・タグ・カスタムフィールド・担当者・グループ分け・どのタスクを出すか（Asana のタスク・ローカルのタスク・両方）・行に出す項目（列）の組に名前を付けて保存します。TUI ではプロジェクトの見出しの下にタブとして並び、CLI・MCP からも保存・一覧・削除と、その条件での一覧ができます。保存先は `~/.config/asagao/views.toml` です。
 
 ```sh
 asagao views save 担当者別 --project 新居 --group-by assignee,優先度
@@ -117,15 +117,42 @@ assignees = ["me"]
 columns = ["tags", "field:1209876543211"]   # 担当者と期日は出さない
 ```
 
-- キーは `project`（Asana のプロジェクトの gid）・`name`・`mode`（`list`・`board`・`timeline`・`calendar`）・`status`（`open`・`due_week`・`overdue`・`completed`・`all`）・`tags`・`tag_match`（`any`・`all`）・`fields`（`"<項目の gid>=<値>"` か `"<項目の gid>"`）・`assignees`（`"me"` か人の gid）・`group_by`（`assignee`・`field:<gid>` を `,` で 2 つまで。空はセクション）・`where`（`all`・`local`・`asana`）・`columns`（下）。既定の値（`list`・`open`・`any`・`all`・空）は書きません。
+- キーは `project`（Asana のプロジェクトの gid か、ローカルのプロジェクトの `desk:` と 16 桁の 16 進数）・`name`・`mode`（`list`・`board`・`timeline`・`calendar`）・`status`（`open`・`due_week`・`overdue`・`completed`・`all`）・`tags`・`tag_match`（`any`・`all`）・`fields`（`"<項目の gid>=<値>"` か `"<項目の gid>"`）・`assignees`（`"me"` か人の gid）・`group_by`（`assignee`・`field:<gid>` を `,` で 2 つまで。空はセクション）・`where`（`all`・`local`・`asana`）・`columns`（下）。既定の値（`list`・`open`・`any`・`all`・空）は書きません。
 - 保存するときは、タグ・項目・人の名前をキャッシュで確かめて gid で書きます（名前が変わっても外れません）。手で書くときは名前も使えます。
 - 名前は 40 文字まで、1 つのプロジェクトに 20 個まで（ファイル全体で 500 個、1 つのビューは 16KB、ファイルは 1MiB まで）。同じプロジェクトに同じ名前は置けず、上書きは `--force`（MCP は `overwrite: true`）です。
 - 名前と列には、制御文字や見えない文字（ゼロ幅スペースなどの書式文字）を使えません。絵文字をつなぐゼロ幅接合子（家族の絵文字など）は使えますが、タグ文字を使う旗（イングランドの旗など）は使えません。前の版で保存した、見えない文字を含む名前のビューも、そのまま読めて消せます。
 - 保存した検索（`searches.toml`）とは別のファイルで、役目も違います。保存した検索はプロジェクトをまたぐ絞り込み、ビューは 1 つのプロジェクトの見せ方です。
 - 読めない内容や知らないキーがあるとエラーになり、ファイルは書き換えません。保存のたびにファイルを書き直すので、手で書いたコメントは消えます。
 - CLI（`views save --force`・`views rm`）と MCP（`save_view` の `overwrite: true`・`delete_view`）で上書き・削除しようとするビューは、先に `~/.local/share/asagao/backups/views-kept.jsonl` に 1 行ずつ残します（[置き場所](setup.md)）。どちらも書き込みの記録（`[audit] file`）に `place` が `local`、`target` の `kind` が `view` の行を書きます。
-- `where` は、どのタスクを出すかです。`all`（無いときも同じ）は Asana のタスクとプロジェクトに置いたローカルのタスクの両方、`local` はローカルのタスクだけ、`asana` は Asana のタスクだけ。ビューは Asana のプロジェクトのものなので、`github` は使えません。`where` の無い前からのファイルは、そのまま `all` として読みます。
+- `where` は、どのタスクを出すかです。`all`（無いときも同じ）は Asana のタスクとプロジェクトに置いたローカルのタスクの両方、`local` はローカルのタスクだけ、`asana` は Asana のタスクだけ。`github` は使えません（GitHub の Project にはビューを作れません）。`where` の無い前からのファイルは、そのまま `all` として読みます。
 - `where` を書いたビューのあるファイルは、`where` を知らない前の版の asagao では「知らないキー」として読み込みのエラーになります（ファイルは書き換えません）。前の版の MCP サーバーが動いたままなら、起動し直してください。
 - `columns` は、TUI のカードとリストの行に出す項目を、出す順に並べたものです。`assignee`（担当者）・`due`（期日）・`tags`（タグ）・`field:<項目の gid>`（カスタムフィールド。手で書くときは `field:<名前>` も使え、CLI・MCP から保存するときは gid にします）。何も出さないときは `["none"]`（`none` はほかと一緒に書けません）。`columns` の無いビューは列を決めず、プロジェクトの設定に従います。33 個（フィールドは 30 個）まで、1 つは 120 バイトまでで、同じ項目は 2 回書けません。
 - `columns` を書いたビューのあるファイルは、`columns` を知らない前の版の asagao では「知らないキー」として読み込みのエラーになります（ファイルは書き換えません）。
 - `task list --view`（MCP は `list_tasks` の `view`）は、ビューの `group_by` が空なら平らな一覧です（TUI のセクションの見出しは出ません）。表示形式の `mode` と `columns` は TUI だけで使います。
+
+### ローカルのプロジェクトのビュー
+
+[ローカルのプロジェクト](local.md)にも、名前付きビューを作れます。`project` はローカルのプロジェクトの gid（`desk:` と 16 桁の 16 進数）で、名前を変えてもビューは付いたままです。
+
+```sh
+asagao views save 今週 --project 調査メモ --mode calendar --status due_week --column due
+asagao views save 未完了のボード --project desk:8f3a1c0e5b7d2a94 --mode board
+asagao task list --project 調査メモ --view 今週
+```
+
+```toml
+[[view]]
+project = "desk:8f3a1c0e5b7d2a94"
+name = "今週"
+mode = "calendar"
+status = "due_week"
+columns = ["due"]
+```
+
+- 使えるのは `mode`（4 つとも）・`status`（5 つとも）・`columns` の `due` か `none` だけです。ローカルのタスクには担当者・タグ・カスタムフィールドが無いので、`tags`・`tag_match`・`assignees`・`fields`・`group_by` は書けません（CLI・MCP はエラーにして何も書きません）。
+- いつもローカルのタスクだけを出すので、`where` は書きません。CLI の `--where local`・MCP の `where: "local"` は受けて、書かずに保存します。`all`・`asana` はエラーです。
+- 手で書いたファイルに、ローカルのプロジェクトのビューで書けないキーがあると、既定の値（`tag_match = "any"`・`assignees = ["any"]`・`where = "all"`）でも、ファイル全体が読み込みのエラーになります（ファイルは書き換えません）。エラーにどのキーかが出るので、手で直してください。
+- 名前が Asana のプロジェクトとローカルのプロジェクトの両方に当たるときは、Asana のほうになります。ローカルのほうは `desk:…` の gid で指定してください。
+- 1 つのローカルのプロジェクトにも 20 個まで、ファイル全体の 500 個に数えます。
+- ローカルのプロジェクトを消しても、Asana に上げても、ビューは残します（[消す・戻す](local.md#消す戻す)・[上げる](local.md#上げるasana-に送る)）。`views list` では「(ありません)」「(上げました)」と出し（`--json` は `missing: true`、上げたものは `sent: true` も）、`views rm --project desk:… <名前>` で消せます。無いプロジェクトや上げたプロジェクトには、新しく保存できません。
+- ローカルのプロジェクトのビューのあるファイルは、前の版の asagao では `project` の誤りとして読み込みのエラーになります（ファイルは書き換えません）。

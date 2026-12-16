@@ -259,6 +259,12 @@ func (m *Model) shownItems() []string {
 		}
 		items = c.items
 	}
+	if m.localCards() { // only the due date has a value (#284 design.md 3.3; the choice stays)
+		if shows(items, cardItemDue) {
+			return []string{cardItemDue}
+		}
+		return []string{}
+	}
 	k := m.cardFieldsKnown
 	out := make([]string, 0, len(items))
 	for _, it := range items {
@@ -269,6 +275,10 @@ func (m *Model) shownItems() []string {
 	}
 	return out
 }
+
+// localCards reports whether the open project is a local one, whose cards and rows can
+// show only the due date (no assignee, tags or fields).
+func (m *Model) localCards() bool { return app.LocalOnly(m.currentProject()) }
 
 // defaultItems are what is shown when nothing is chosen: the three words, then the
 // project's important single / multi select fields (as they are known).
@@ -508,7 +518,11 @@ func (m *Model) refreshCardFields(p *picker) {
 	for _, it := range shown {
 		add(&on, it, true)
 	}
+	local := m.localCards()
 	for _, w := range cardItemWords {
+		if local && w != cardItemDue { // (a local project's tasks have no assignee or tags)
+			continue
+		}
 		if !shows(shown, w) {
 			add(&off, w, false)
 		}
@@ -548,6 +562,7 @@ func (m *Model) refreshCardFields(p *picker) {
 	items = append(items, on...)
 	items = append(items, off...)
 	switch {
+	case local: // (no fields to say anything of)
 	case p.cardState == app.CardFieldsPlan:
 		items = append(items, pickerItem{label: tFieldsPlan.In(l), disabled: true})
 	case p.cardState == app.CardFieldsNotFetched && app.OnGitHub(p.project):

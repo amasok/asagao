@@ -114,6 +114,8 @@ const (
 	viewsJustLoad viewsThen = iota
 	viewsThenDigit
 	viewsThenPicker
+	// viewsThenName applies the view named by --view where the TUI starts (start.go)
+	viewsThenName
 )
 
 type viewsLoadedMsg struct {
@@ -125,17 +127,28 @@ type viewsLoadedMsg struct {
 	digit   int
 }
 
-// viewsProject is the Asana project whose views can be used here ("" elsewhere: My Tasks,
-// the inbox, a local-only project, a GitHub Project), as long as the views' file is given.
+// viewsProject is the project whose views can be used here: an Asana project or a local
+// one (Issue #284; "" elsewhere: My Tasks, the inbox, a GitHub Project), as long as the
+// views' file is given.
 func (m *Model) viewsProject() string {
 	if m.deps.Views == nil || len(m.scopes) == 0 {
 		return ""
 	}
 	sc := m.currentScope()
-	if sc.kind != scopeProject || sc.local || sc.gh != nil || app.LocalOnly(sc.project) || app.OnGitHub(sc.project) {
+	if sc.kind != scopeProject || sc.gh != nil || app.OnGitHub(sc.project) {
+		return ""
+	}
+	if sc.local != app.LocalOnly(sc.project) { // (both or neither: a local project's)
 		return ""
 	}
 	return sc.project
+}
+
+// deskViews reports whether the views here are a local project's (design.md 2 章): no
+// tags, fields, assignees, grouping or where; of the columns only the due date.
+func (m *Model) deskViews() bool {
+	p := m.viewsProject()
+	return p != "" && app.LocalOnly(p)
 }
 
 // viewsReady reports whether ` can list the views here.
@@ -241,6 +254,9 @@ func flowViews(ctx context.Context, l i18n.Lang, st *app.UseCases, project strin
 	for _, v := range vs {
 		lv := loadedView{saved: v}
 		f := readmodel.SavedView{Project: v.Project, Name: v.Name, Mode: v.Mode, Status: v.Status, Where: v.Where}
+		if app.LocalOnly(project) { // (a local project's: always its local tasks, design.md 3.2)
+			f.Where = ""
+		}
 		f.Columns, lv.missing.columns = flowColumns(v.Columns, choices)
 		for _, t := range v.Tags {
 			g, name, ok := findTag(tags, t)
@@ -462,6 +478,9 @@ func (m *Model) onViewsLoaded(msg viewsLoadedMsg) tea.Cmd {
 		m.vw.loading = ""
 	}
 	if msg.project != m.viewsProject() { // moved to another project meanwhile
+		if msg.then == viewsThenName {
+			return m.startOnViews(msg) // (the start goes on without the view)
+		}
 		return nil
 	}
 	m.vw.project, m.vw.views, m.vw.err = msg.project, msg.views, msg.err
@@ -469,6 +488,9 @@ func (m *Model) onViewsLoaded(msg viewsLoadedMsg) tea.Cmd {
 		m.vw.me = msg.me
 	} else {
 		m.vw.views = nil
+	}
+	if msg.then == viewsThenName {
+		return m.startOnViews(msg)
 	}
 	if msg.err != nil && msg.then != viewsJustLoad {
 		m.status = tViewsLoadFailed.F(m.lang, termsafe.String(i18n.Message(m.lang, msg.err)))
@@ -526,7 +548,21 @@ func (m *Model) currentView() readmodel.SavedView {
 			v.Columns = []string{viewColumnNone}
 		}
 	}
+	if m.deskViews() { // only what a local project's view can have (#284 design.md 3.2)
+		v.Tags, v.Fields, v.Assignees, v.TagMatch, v.GroupBy, v.Where = nil, nil, nil, "", "", ""
+		if v.Columns != nil {
+			v.Columns = deskColumns(v.Columns)
+		}
+	}
 	return v.Compact()
+}
+
+// deskColumns are cols as a local project's view has them: the due date, or none.
+func deskColumns(cols []string) []string {
+	if slices.Contains(cols, cardItemDue) {
+		return []string{cardItemDue}
+	}
+	return []string{viewColumnNone}
 }
 
 // activeView is the view that is the list's now (design.md 3.1): the one last chosen in
@@ -576,7 +612,9 @@ func (m *Model) applyView(lv loadedView) tea.Cmd {
 	}
 	m.mode = viewMode(max(0, slices.Index(readmodel.ViewModes, orDefault(lv.flow.Mode, readmodel.ViewModes[0]))))
 	m.list.filter = filterMode(max(0, slices.Index(readmodel.ViewStatuses, orDefault(lv.flow.Status, readmodel.ViewStatuses[0]))))
-	m.list.where = whereOf(lv.flow.Where)
+	if !app.LocalOnly(project) { // (a local project's view leaves the Asana projects' where as it is)
+		m.list.where = whereOf(lv.flow.Where)
+	}
 	m.list.tagFilters = slices.Clone(lv.narrow.tags)
 	m.list.tagsAll = lv.narrow.tagsAll
 	m.list.fieldFilters = slices.Clone(lv.narrow.fields)
