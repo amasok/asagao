@@ -78,6 +78,7 @@ Issue #99。利用者向けの説明は [docs/local.md](../local.md)。コード
 | 書き手 | ローカルに書いた入り口: `tui`・`cli`・`cli:agent`・`mcp:<クライアント名>`・`system`。`mcp:*` と `cli:agent` が AI | `created_by`・`changed_by`, `desk.IsAI`, `ASAGAO_ACTOR` |
 | ローカルの動き | ローカルへの変更の記録 (新しい 500 件)。TUI の一覧と、消したものを戻す入口 | `desk_activity`, `desk.Action*` |
 | ローカルの版 | ローカルを変えるたびに 1 増える数。TUI が 2 秒ごとに読み、ほかのプロセスの変更に気づく | `desk_meta.rev`, `Query.DeskRev` |
+| Asana の版数 | Asana のキャッシュを変える処理 (同期・送信・outbox を変える書き込み・Asana に直に作る操作・初期化) ごとに上がる数と、最後に上げ始めたプロセス。TUI がローカルの版と一緒に読み、ほかのプロセスが上げていればキャッシュを読み直す (#283) | `desk_meta.asana_rev`・`asana_rev_by`, `Query.Revs`, `app.AsanaChangedElsewhere` |
 | 消したものの書き残し | ローカルを消す前に中身を書く `backups/desk-deleted.jsonl`。上書きした・保存できなかった内容は `desk-overwritten.jsonl` | `app.DeskDeletedFile`, `app.DeskOverwrittenFile` |
 
 ## 説明文 (rich text)

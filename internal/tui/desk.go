@@ -58,7 +58,11 @@ type deskState struct {
 	on       bool  // the desk can be read here: its section is shown
 	rev      int64 // its revision when last read (DeskRev)
 	revKnown bool
-	acts     []readmodel.DeskActivity // its activity, newest first (as kept)
+	// asanaRev is Asana's cache's revision when last read (Query.Revs, Issue #283): when
+	// another process raised it since, the cache is read again (reloadAsana).
+	asanaRev      int64
+	asanaRevKnown bool
+	acts          []readmodel.DeskActivity // its activity, newest first (as kept)
 	// defaultName is the local default project's name (作業メモ) as last read: the task
 	// prompt's guide line says it ("": not read, the default name)
 	defaultName string
@@ -77,9 +81,9 @@ type deskState struct {
 
 type (
 	deskTickMsg struct{}
-	deskRevMsg  struct {
-		rev int64
-		err error
+	revsMsg     struct {
+		revs readmodel.Revs
+		err  error
 	}
 	// deskTargetMsg: where an activity row of 手元の動き leads (enter).
 	deskTargetMsg struct {
@@ -99,11 +103,12 @@ func (m *Model) deskTick() tea.Cmd {
 	return tea.Tick(m.deps.DeskPoll, func(time.Time) tea.Msg { return deskTickMsg{} })
 }
 
-func (m *Model) readDeskRev() tea.Cmd {
+// readRevs reads the desk's revision and Asana's cache's, in one statement.
+func (m *Model) readRevs() tea.Cmd {
 	st := m.deps.App
 	return func() tea.Msg {
-		rev, err := st.Query().DeskRev(m.ctx)
-		return deskRevMsg{rev: rev, err: err}
+		revs, err := st.Query().Revs(m.ctx)
+		return revsMsg{revs: revs, err: err}
 	}
 }
 
@@ -130,17 +135,49 @@ func (m *Model) updateDesk(msg tea.Msg) (tea.Cmd, bool) {
 	case deskTickMsg:
 		m.expireDeskNotice()
 		// (the approvals an agent queued meanwhile are counted too: approval.go)
-		return tea.Batch(m.readDeskRev(), m.loadApprovals(), m.deskTick()), true
-	case deskRevMsg:
-		if msg.err != nil || (m.desk.revKnown && msg.rev == m.desk.rev) {
-			return nil, true // (an error: tried again at the next tick)
-		}
-		m.desk.rev, m.desk.revKnown = msg.rev, true
-		return m.reloadDesk(), true
+		return tea.Batch(m.readRevs(), m.loadApprovals(), m.deskTick()), true
+	case revsMsg:
+		return m.onRevs(msg), true
 	case deskTargetMsg:
 		return m.goToDeskTarget(msg), true
 	}
 	return nil, false
+}
+
+// onRevs takes the revisions just read: what another process changed is read again, the
+// desk's (reloadDesk) or Asana's cache's (reloadAsana), each once when both changed.
+func (m *Model) onRevs(msg revsMsg) tea.Cmd {
+	if msg.err != nil {
+		return nil // tried again at the next tick
+	}
+	desk := !m.desk.revKnown || msg.revs.Desk != m.desk.rev
+	m.desk.rev, m.desk.revKnown = msg.revs.Desk, true
+	asana := app.AsanaChangedElsewhere(m.desk.asanaRev, m.desk.asanaRevKnown, msg.revs)
+	m.desk.asanaRev, m.desk.asanaRevKnown = msg.revs.Asana, true
+	switch {
+	case asana && desk:
+		cmd := m.reloadAsana()
+		if m.showing(overlayAnchor) { // the rest of reloadDesk
+			cmd = tea.Batch(cmd, m.loadAnchor(m.anchorView.gid))
+		}
+		return cmd
+	case asana:
+		return m.reloadAsana()
+	case desk:
+		return m.reloadDesk()
+	}
+	return nil
+}
+
+// reloadAsana reads Asana's cache again after another process changed it (Issue #283), as
+// a sync's end does: the sidebar, the list, the open detail and the unsent count. Nothing
+// is asked of Asana, and nothing is said in the footer.
+func (m *Model) reloadAsana() tea.Cmd {
+	cmds := []tea.Cmd{m.loadScopes(), m.loadTasks(), m.loadOutbox()}
+	if g := m.detailGID(); g != "" {
+		cmds = append(cmds, m.loadDetail(g))
+	}
+	return tea.Batch(cmds...)
 }
 
 // reloadDesk reads again what shows the desk: the sidebar (with the activity), the list

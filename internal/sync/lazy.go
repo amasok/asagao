@@ -693,6 +693,9 @@ func (s *Puller) OpenProject(ctx context.Context, projectGID string, withComplet
 	}
 	pl := newPull(&res)
 	mode := s.Cfg.newMode(s.serverNow())
+	if (st != readmodel.TasksOpen && st != readmodel.TasksAll) || withCompleted {
+		defer bumpAsanaRev(ctx, s.Store) // it writes the cache (Issue #283)
+	}
 	if st != readmodel.TasksOpen && st != readmodel.TasksAll {
 		s.progress("Project %s", ref.Name)
 		if err := s.pullProject(ctx, pl, projectRef{ref.GID, ref.Name, ref.WorkspaceGID}, st, mode); err != nil {
@@ -731,6 +734,7 @@ func (s *Puller) FetchCompleted(ctx context.Context) (res Result, err error) {
 		return res, err
 	}
 	pl := newPull(&res)
+	defer bumpAsanaRev(ctx, s.Store) // it writes the cache (Issue #283)
 	err = s.pullCompleted(ctx, pl, s.Cfg.newMode(s.serverNow()), "")
 	res.Duration = s.clock().Sub(started)
 	return res, err

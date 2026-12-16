@@ -90,6 +90,9 @@ func (s *Pusher) Push(ctx context.Context) (res PushResult, err error) {
 		return res, err
 	}
 	defer unlock()
+	// Once, at the end, under the lock: also after an error, as part may have been sent
+	// or marked to be checked (Issue #283).
+	defer bumpAsanaRev(ctx, s.Store)
 	if err := s.checkPushAccount(ctx); err != nil {
 		res.Remaining, _, _, _ = s.Store.AsanaOutboxCounts(context.WithoutCancel(ctx))
 		return res, err

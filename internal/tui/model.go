@@ -1107,9 +1107,10 @@ func (m *Model) onSyncDone(msg syncDoneMsg) tea.Cmd {
 		if gid := m.detailGID(); gid != "" {
 			cmds = append(cmds, m.loadDetail(gid), m.debounceDetail(gid))
 		}
-	} else if githubSynced(msg.res) {
-		// Asana could not be reached, GitHub could: its marks and section are new.
-		cmds = append(cmds, m.loadTasks())
+	} else {
+		// A failed sync may have written part of the cache before it stopped, and GitHub
+		// may have been synced when Asana could not be reached (Issue #283): read it again.
+		cmds = append(cmds, m.loadScopes(), m.loadTasks())
 		if gid := m.detailGID(); gid != "" {
 			cmds = append(cmds, m.loadDetail(gid))
 		}

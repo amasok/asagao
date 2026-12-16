@@ -103,6 +103,10 @@ func (s *Store) ResetUpTo(ctx context.Context, upTo int64, now time.Time) (unsen
 		if err := deskSettleTx(ctx, tx, now); err != nil {
 			return err
 		}
+		// (a running TUI reads the emptied cache: Asana's revision, desk_asana_rev.go)
+		if err := bumpAsanaRev(ctx, tx); err != nil {
+			return err
+		}
 		idRows, err := tx.QueryContext(ctx, "SELECT id FROM outbox WHERE place = 'asana' ORDER BY id")
 		if err != nil {
 			return err

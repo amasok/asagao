@@ -205,6 +205,9 @@ func (s *Store) ResolveKeepLocal(ctx context.Context, id int64) error {
 		if err := saveOp(audit.Internal(ctx), tx, op); err != nil {
 			return err
 		}
+		if err := bumpAsanaRev(ctx, tx); err != nil {
+			return err
+		}
 		return requeuedLine(ctx, tx, op)
 	})
 }
@@ -232,6 +235,9 @@ func (s *Store) RetryOp(ctx context.Context, id int64) error {
 			return err
 		}
 		op.Attempts = 0
+		if err := bumpAsanaRev(ctx, tx); err != nil {
+			return err
+		}
 		return requeuedLine(ctx, tx, op)
 	})
 }
@@ -261,7 +267,10 @@ func discardOpTx(ctx context.Context, tx *sql.Tx, op *Op) error {
 			return err
 		}
 	}
-	return dropQueued(ctx, tx, op.ID)
+	if err := dropQueued(ctx, tx, op.ID); err != nil {
+		return err
+	}
+	return bumpAsanaRevUnlessInternal(ctx, tx)
 }
 
 // discardLocalTask removes a task that was never sent, its local subtasks, and every
@@ -506,14 +515,15 @@ func saveOp(ctx context.Context, tx *sql.Tx, op *Op) error {
 			return err
 		}
 		line.finish(tx, op)
-		return nil
+		return bumpAsanaRevUnlessInternal(ctx, tx)
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE outbox SET payload = ?, base = ?, base_modified_at = ?, state = ?, conflict = ?, last_error = ?
 		WHERE id = ?`, string(payload), string(base), op.BaseModifiedAt, op.State, string(conflict), op.LastError, op.ID); err != nil {
 		return err
 	}
 	line.finish(tx, op)
-	return nil
+	// (a running TUI reads the cache again: Asana's revision, desk_asana_rev.go)
+	return bumpAsanaRevUnlessInternal(ctx, tx)
 }
 
 // savePayload sets the payload of op to p, its kind's struct (outbox.SetPayload: the whole
