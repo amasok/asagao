@@ -42,6 +42,9 @@ var (
 	tBriefEmpty         = i18n.New("ブリーフのタイトルも本文も空です", "the brief's title and body are both empty")
 	tBriefNone          = i18n.New("このプロジェクトにはブリーフがありません", "this project has no brief")
 	tWhereOneOf         = i18n.New("asana, local, github, all のどれかです: %q", "one of asana, local, github, all: %q")
+	// awaiting reply (desk_awaiting.go, Issue #282)
+	tAwaitingGitHub   = i18n.New("返事待ちはローカルの会話だけで分かります", "awaiting reply is known only from local conversations")
+	tAwaitingModified = i18n.New("返事待ちは会話の時刻で並ぶので、--modified-within とは一緒に使えません", "--awaiting-reply cannot be used with --modified-within")
 
 	// the outbox (outbox.go)
 	tNotConflict = i18n.New("#%d は競合している変更ではありません（状態: %s）。%s は競合している変更にだけ使えます", "#%d is not a conflicting change (state: %s); %s works only on conflicting changes")

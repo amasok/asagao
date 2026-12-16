@@ -141,6 +141,15 @@ func deskAnchorSummaries(ctx context.Context, q dbQuerier) ([]readmodel.DeskAnch
 	if err := comments.Err(); err != nil {
 		return nil, err
 	}
+	awaiting, err := deskAwaitingReplies(ctx, q, "") // (the rule in one place: Issue #282)
+	if err != nil {
+		return nil, err
+	}
+	for _, w := range awaiting {
+		if a := byGID[w.TaskGID]; a != nil {
+			a.AwaitingReply, a.AwaitingAt = true, w.At
+		}
+	}
 	out := make([]readmodel.DeskAnchorSummary, 0, len(order))
 	for _, g := range order {
 		if a := byGID[g]; !a.Empty() {

@@ -44,6 +44,9 @@ type DeskQueryStore interface {
 	DeskPlacedOpen(ctx context.Context) (map[string]int, error)
 	// The descriptions of local-only tasks, for the material of a question (Issue #262).
 	DeskTaskNotes(ctx context.Context, gids []string) (map[string]readmodel.TaskNote, error)
+	// The tasks awaiting the user's reply, and whether one does (Issue #282).
+	DeskAwaitingReplies(ctx context.Context) ([]readmodel.AwaitingReply, error)
+	DeskAwaitingReplyOf(ctx context.Context, g string) (readmodel.AwaitingReply, bool, error)
 }
 
 // Where is the set of places whose tasks a list or a search reads: Asana's (the cache),
@@ -154,8 +157,18 @@ type TaskListResult struct {
 
 // ListTasksNoted is ListTasksWhere with the filters the items of GitHub's Projects were
 // left out for. GitHub's items come after the others (Asana's, then the desk's), unless
-// the filter sorts by change time.
+// the filter sorts by change time. The rows awaiting the user's reply are marked
+// (FillAwaitingReply); with Filter.AwaitingReply only those are listed (listAwaiting).
 func (q Query) ListTasksNoted(ctx context.Context, in TaskList) (TaskListResult, error) {
+	if in.Filter.AwaitingReply {
+		return q.listAwaiting(ctx, in)
+	}
+	return q.listNoted(ctx, in, nil)
+}
+
+// listNoted is ListTasksNoted; aw, when not nil, is the tasks awaiting a reply already
+// read (one read for a list).
+func (q Query) listNoted(ctx context.Context, in TaskList, aw []readmodel.AwaitingReply) (TaskListResult, error) {
 	var res TaskListResult
 	f, where := in.Filter, in.Where
 	if where.IsZero() {
@@ -200,8 +213,108 @@ func (q Query) ListTasksNoted(ctx context.Context, in TaskList) (TaskListResult,
 	if f.Limit > 0 && len(out) > f.Limit {
 		out = out[:f.Limit]
 	}
+	if aw != nil {
+		fillAwaiting(out, aw)
+	} else if len(asana)+len(local) > 0 {
+		if err := q.FillAwaitingReply(ctx, out); err != nil {
+			return res, err
+		}
+	}
 	res.Tasks = out
 	return res, nil
+}
+
+// listAwaiting is ListTasksNoted of the tasks awaiting the user's reply (Issue #282,
+// design 5.2): Asana's and the local-only ones (where not given), anyone's (an assignee
+// only defaulted filters neither), those of f.GIDs among them, the newest question first,
+// at most f.Limit. Not with a change time (ModifiedAfter, SortByModified), nor GitHub's
+// items only.
+func (q Query) listAwaiting(ctx context.Context, in TaskList) (TaskListResult, error) {
+	var res TaskListResult
+	f, where := in.Filter, in.Where
+	if f.ModifiedAfter != "" || f.SortByModified {
+		return res, i18n.Errorf(tAwaitingModified)
+	}
+	if where.IsZero() {
+		where = WhereWritable
+	}
+	if where = where.Without(WhereGitHub); where.IsZero() {
+		return res, i18n.Errorf(tAwaitingGitHub)
+	}
+	if q.Desk == nil {
+		res.Tasks = []readmodel.TaskSummary{}
+		return res, nil
+	}
+	aw, err := q.Desk.DeskAwaitingReplies(ctx)
+	if err != nil {
+		return res, err
+	}
+	gids := []string{} // (not nil: an empty list keeps none)
+	for _, a := range aw {
+		if f.GIDs == nil || slices.Contains(f.GIDs, a.TaskGID) {
+			gids = append(gids, a.TaskGID)
+		}
+	}
+	limit := f.Limit
+	f.AwaitingReply, f.GIDs, f.Limit = false, gids, 0 // (GIDs bound how many are read)
+	if in.AssigneeDefaulted {
+		f.AssigneeGIDs = nil // a thread is not only on my tasks
+	}
+	in.Filter, in.Where = f, where
+	r, err := q.listNoted(ctx, in, aw)
+	if err != nil {
+		return res, err
+	}
+	at := make(map[string]string, len(aw))
+	for _, a := range aw {
+		at[a.TaskGID] = a.At
+	}
+	out := r.Tasks
+	slices.SortStableFunc(out, func(a, b readmodel.TaskSummary) int {
+		return strings.Compare(at[b.GID], at[a.GID]) // newest first
+	})
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	if out == nil {
+		out = []readmodel.TaskSummary{}
+	}
+	res.Tasks, res.Unapplied = out, r.Unapplied
+	return res, nil
+}
+
+// FillAwaitingReply marks, among tasks, those awaiting the user's reply (Issue #282):
+// AwaitingReply, AwaitingReplyAt and AwaitingReplyBy, from one read of them all.
+func (q Query) FillAwaitingReply(ctx context.Context, tasks []readmodel.TaskSummary) error {
+	if q.Desk == nil || len(tasks) == 0 {
+		return nil
+	}
+	aw, err := q.Desk.DeskAwaitingReplies(ctx)
+	if err != nil {
+		return err
+	}
+	fillAwaiting(tasks, aw)
+	return nil
+}
+
+// fillAwaiting marks the tasks among tasks that are in aw.
+func fillAwaiting(tasks []readmodel.TaskSummary, aw []readmodel.AwaitingReply) {
+	if len(aw) == 0 {
+		return
+	}
+	by := make(map[string]readmodel.AwaitingReply, len(aw))
+	for _, a := range aw {
+		by[a.TaskGID] = a
+	}
+	for i := range tasks {
+		if a, ok := by[tasks[i].GID]; ok {
+			setAwaiting(&tasks[i], a)
+		}
+	}
+}
+
+func setAwaiting(t *readmodel.TaskSummary, a readmodel.AwaitingReply) {
+	t.AwaitingReply, t.AwaitingReplyAt, t.AwaitingReplyBy = true, a.At, a.By
 }
 
 // nonEmpty is how many of lists have something.
@@ -238,8 +351,24 @@ type TaskRead struct {
 }
 
 // ReadTask reads the task g. A desk: gid is read from the desk only (never asked of
-// Asana); one sent to Asana reads the Asana task it became, with a note.
+// Asana); one sent to Asana reads the Asana task it became, with a note. The task is
+// marked when it awaits the user's reply (Issue #282).
 func (q Query) ReadTask(ctx context.Context, g string) (TaskRead, error) {
+	r, err := q.readTask(ctx, g)
+	if err != nil || r.Task == nil || q.Desk == nil {
+		return r, err
+	}
+	a, ok, err := q.Desk.DeskAwaitingReplyOf(ctx, r.Task.GID)
+	if err != nil {
+		return TaskRead{}, err
+	}
+	if ok {
+		setAwaiting(&r.Task.TaskSummary, a)
+	}
+	return r, nil
+}
+
+func (q Query) readTask(ctx context.Context, g string) (TaskRead, error) {
 	if isGitHubID(g) { // an item of a GitHub Project is read by GitHubItem, never asked of Asana
 		return TaskRead{}, ErrNotAnItem
 	}

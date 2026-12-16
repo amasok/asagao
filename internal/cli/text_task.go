@@ -24,6 +24,7 @@ var (
 	tGitHubUnapplied     = i18n.New("注意: GitHub の Item には %s の絞り込みが効かないので出していません", "note: GitHub Items are left out, as the %s filter does not apply to them")
 	tSectionNeedsProject = i18n.New("--section は --project と一緒に指定してください", "--section goes with --project")
 	tTypeWhich           = i18n.New("--type には milestone・approval・task のどれかを指定してください", "--type takes milestone, approval or task")
+	tAwaitingWith        = i18n.New("--awaiting-reply と %s は一緒に使えません", "--awaiting-reply cannot be used with %s")
 	tSubtasksGroupBy     = i18n.New("--include-subtasks と --group-by は一緒に使えません", "--include-subtasks and --group-by cannot be used together")
 	tSubtasksAsanaWhere  = i18n.New("--include-subtasks は Asana のタスクだけで使えます（--where は asana か省く）", "--include-subtasks works on Asana tasks only (--where asana, or leave it out)")
 	tSubtasksAsanaPlace  = i18n.New("--include-subtasks は Asana のタスクだけで使えます（ローカルのプロジェクト・GitHub の Project には使えません）", "--include-subtasks works on Asana tasks only (not on a local project or a GitHub Project)")

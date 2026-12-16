@@ -142,6 +142,28 @@ func IsAI(by string) bool {
 	return by == ByCLIAgent || by == ByMCP || strings.HasPrefix(by, mcpPrefix)
 }
 
+// CountsForReply reports whether a comment counts when deciding whether a task awaits
+// the user's reply (Issue #282, design 2 章): not one copied from Asana (sourceBy, or copied:
+// written at the same time as its local-only task), nor one asagao wrote by itself.
+func CountsForReply(createdBy, sourceBy string, copied bool) bool {
+	return sourceBy == "" && createdBy != BySystem && !copied
+}
+
+// ReplyBy is who a comment counts as when deciding whether a task awaits the user's reply
+// (design 2 章 数える書き手): a thread comment sent to Asana (sending, done, maybe) counts as
+// whoever sent it (sentBy: the user who checked it, or the agent that sent it by itself);
+// otherwise (never sent, or it came back returned: sentBy "") as who wrote it.
+func ReplyBy(createdBy, sentBy string) string {
+	if sentBy != "" {
+		return sentBy
+	}
+	return createdBy
+}
+
+// AwaitsReply reports whether a task whose last counted comment is by lastBy (ReplyBy)
+// awaits the user's reply: an agent asked, and no one answered after it.
+func AwaitsReply(lastBy string) bool { return IsAI(lastBy) }
+
 // Action is what an activity row records.
 type Action string
 

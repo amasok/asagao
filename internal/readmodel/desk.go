@@ -264,6 +264,19 @@ type DeskAnchorSummary struct {
 	LastBy, LastAt string
 	// LastText is the text of the newest comment ("" for none), as kept: cut it to a line.
 	LastText string
+	// AwaitingReply: its thread awaits the user's reply (Issue #282), since AwaitingAt
+	// (the agent's last comment, RFC 3339).
+	AwaitingReply bool
+	AwaitingAt    string
+}
+
+// AwaitingReply is a task (local-only, or an Asana task's thread) that awaits the user's
+// reply (Issue #282, design 2 章): its last counted comment is an agent's.
+type AwaitingReply struct {
+	TaskGID string // desk:… or the Asana task's gid
+	At      string // when the agent's last comment was written
+	By      string // who it counts as (desk.ReplyBy), cut to a line of 64 characters
+	Text    string // its text, at most 400 characters (cut it to a line to show it)
 }
 
 // Empty reports whether nothing hangs on the task.
