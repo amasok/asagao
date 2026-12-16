@@ -457,15 +457,14 @@ const (
 	emojiZWJ       = rune(0x200d) // joins two symbols (a family, a profession)
 	emojiVS16      = rune(0xfe0f) // the emoji form of the symbol before
 	emojiBlackFlag = '\U0001f3f4' // starts a flag's tag sequence (England's, Scotland's)
-	emojiTagFirst  = '\U000e0020'
-	emojiTagLast   = '\U000e007e'
+	emojiTagBase   = '\U000e0000' // a tag character is this and an ASCII character
 	emojiCancelTag = '\U000e007f' // ends a flag's tag sequence
 )
 
 // viewTextUnsafe reports whether s (a view's name or column) has control characters
 // (unsafe) or, with invisible, invisible format characters (isFormatRune) but those of an
 // emoji: a U+200D after a symbol (or U+FE0F) and before a symbol, and the tag characters of
-// a flag's tag sequence (U+1F3F4, then U+E0020–U+E007E, then U+E007F). A U+200D at the
+// the flag tag sequences of emojiFlagTags (U+1F3F4, the tag characters, U+E007F). A U+200D at the
 // start or the end, two in a row, and a tag character elsewhere are refused (Issue #276).
 func viewTextUnsafe(s string, unsafe func(string) bool, invisible bool) bool {
 	if !utf8.ValidString(s) {
@@ -495,8 +494,14 @@ func viewTextUnsafe(s string, unsafe func(string) bool, invisible bool) bool {
 // tones), which a U+200D may follow.
 func isEmojiSymbol(r rune) bool { return unicode.Is(unicode.So, r) || unicode.Is(unicode.Sk, r) }
 
-// dropFlagTags is rs without the tag characters of flags' tag sequences (the black flag
-// stays); other tag characters are left, for the checks to refuse.
+// emojiFlagTags are the tags of the flags' tag sequences of Unicode's recommended emoji
+// (England, Scotland, Wales): only these pass, so no other text can be hidden in tag
+// characters (a name goes to an agent as it is, list_views).
+var emojiFlagTags = []string{"gbeng", "gbsct", "gbwls"}
+
+// dropFlagTags is rs without the tag characters of the flags' tag sequences of
+// emojiFlagTags (the black flag stays); other tag characters are left, for the checks to
+// refuse.
 func dropFlagTags(rs []rune) []rune {
 	out := make([]rune, 0, len(rs))
 	for i := 0; i < len(rs); i++ {
@@ -504,15 +509,27 @@ func dropFlagTags(rs []rune) []rune {
 		if rs[i] != emojiBlackFlag {
 			continue
 		}
-		j := i + 1
-		for j < len(rs) && rs[j] >= emojiTagFirst && rs[j] <= emojiTagLast {
-			j++
-		}
-		if j > i+1 && j < len(rs) && rs[j] == emojiCancelTag {
-			i = j
+		for _, tag := range emojiFlagTags {
+			if flagTagsAt(rs[i+1:], tag) {
+				i += len(tag) + 1
+				break
+			}
 		}
 	}
 	return out
+}
+
+// flagTagsAt reports whether rs starts with tag in tag characters and the cancel tag.
+func flagTagsAt(rs []rune, tag string) bool {
+	if len(rs) < len(tag)+1 || rs[len(tag)] != emojiCancelTag {
+		return false
+	}
+	for k := range len(tag) {
+		if rs[k] != emojiTagBase+rune(tag[k]) {
+			return false
+		}
+	}
+	return true
 }
 
 // viewColumnForm reports whether c is one of readmodel.ViewColumnWords or "field:" and a

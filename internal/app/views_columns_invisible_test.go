@@ -78,6 +78,11 @@ func TestValidateViewNameEmoji(t *testing.T) {
 		"flag only end": r(flag, 0xe007f),
 		"cancel alone":  "a" + r(0xe007f),
 		"language tag":  r(flag, 0xe0001, 0xe0067, 0xe007f),
+		// a flag of tags that is not England's, Scotland's nor Wales's: text hidden from
+		// the screen that would reach an agent as it is (list_views)
+		"hidden text":    r(flag, 0xe0068, 0xe0069, 0xe0020, 0xe0061, 0xe007f),
+		"other region":   r(flag, 0xe0075, 0xe0073, 0xe0074, 0xe0078, 0xe007f),
+		"england longer": r(flag, 0xe0067, 0xe0062, 0xe0065, 0xe006e, 0xe0067, 0xe0067, 0xe007f),
 	} {
 		if err := app.ValidateView(readmodel.SavedView{Project: "1", Name: n}); err == nil {
 			t.Errorf("%s: name %q accepted", name, n)
