@@ -23,4 +23,19 @@ func TestRunSavedSearchMarksAwaitingReply(t *testing.T) {
 		out.Tasks[0].AwaitingReplyBy != "mcp:claude-code" || out.Tasks[0].AwaitingReplyAt == "" {
 		t.Fatalf("run_saved_search = %+v", out.Tasks)
 	}
+	// list_tasks with include_subtasks (the rows with their subtasks) marks them too.
+	var tree TasksOutput
+	mustCall(t, cs, "list_tasks", map[string]any{"project": "p1", "include_subtasks": true}, &tree)
+	marked := 0
+	for _, x := range tree.Tasks {
+		if x.AwaitingReply != (x.GID == "1002") {
+			t.Errorf("include_subtasks: %s awaiting_reply %v", x.GID, x.AwaitingReply)
+		}
+		if x.AwaitingReply {
+			marked++
+		}
+	}
+	if marked != 1 {
+		t.Errorf("include_subtasks = %+v", tree.Tasks)
+	}
 }

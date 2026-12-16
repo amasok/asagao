@@ -52,7 +52,7 @@ Some marks mean different things depending on where they appear (`●` and other
 | `◷ Recent updates` | When notifications cannot be fetched, the tasks changed in the last 7 days ([Recent changes](#recent-changes)) |
 | `⌂ Local` (a blue bold heading) | The part for local-only data ([Local-only tasks](local.md)) |
 | `⌂ Local activity 3` | The list of changes to local data. The number (blue) is the AI changes not looked at yet ([Local activity](#local-activity)) |
-| `⌂ Awaiting reply  2` | The tasks where AI asked something in a local conversation and you have not replied yet. The number (blue) is those tasks. The line stays at 0 ([Awaiting reply](#awaiting-reply)) |
+| `⌂ Awaiting reply  2` | The tasks where AI asked something in a local conversation and you have not replied yet. The number is those tasks. The line stays at 0 ([Awaiting reply](#awaiting-reply)) |
 | `⌂ Progress  2` | The Asana tasks with local subtasks or a thread attached. The number is the incomplete tasks. Shown only when something is attached ([Progress](#progress-and-place-not-found)) |
 | `⌂ Not found  1` | Those whose Asana task is not in the cache. Shown only when there are some |
 | `⌂ Work notes  4` | A local project. The number on the right is its incomplete tasks |
@@ -1061,8 +1061,8 @@ Opened with `l` on the conversation screen (that one's conversations; `tab` for 
 
 - Rows: the task's name, where it is (the local project, or the Asana project and `⌂ thread`), who asked and when. The line below is the first line of the question.
 - `enter` opens a local task's detail, or [the local screen](#the-local-screen) of an Asana task. This list offers no task actions (`x`, `e` and so on): act where it opens.
-- Replying, completing the task or deleting AI's comment takes it off the list within 2 seconds. Opening it does not.
-- The heading of the conversation in the detail says "? Awaiting reply — c to reply" too (`;` for an Asana task's "⌂ Local thread").
+- Replying, completing the task or deleting AI's comment takes it off the list within 2 seconds (an Asana task completed in Asana or elsewhere: after the next sync). Opening it does not.
+- In a local task's detail, the conversation's heading says "? Awaiting reply — c to reply" on its right. In an Asana task's detail, "? Awaiting reply — ; to reply" is under the heading of "⌂ Local thread", and on the `;` screen "? Awaiting reply — c to reply" is on the right of the thread's heading.
 - With none: "Nothing awaits your reply".
 
 ### GitHub Projects

@@ -328,7 +328,7 @@ What an agent asked in a local conversation that you have not replied to yet is 
 - **How it goes away**: reply in the conversation, complete the task, or delete AI's comment. Opening it does not take it away. Editing a comment does not change it.
 - **TUI**: open "⌂ Awaiting reply" in the sidebar: the tasks, AI's last comment newest first, each with the first line of the question under it. `enter` opens a local task's detail, or an Asana task's `;` screen. The heading of the conversation in the detail says "? Awaiting reply — c to reply" too (`;` for an Asana task). Once you reply, it leaves the list within 2 seconds.
 - **CLI and MCP**: `asagao task list --awaiting-reply --json` (MCP: `list_tasks` with `awaiting_reply: true`). The rows carry `awaiting_reply`, `awaiting_reply_at` (when AI's last comment was written) and `awaiting_reply_by` (who asked). See [CLI](cli.md) and [MCP](mcp.md).
-- **What agents are told**: if notes that need no reply go into conversations, they all await a reply. Agents are told to write in a conversation only to ask or tell you something, and to put notes in the task's description ([Using asagao from AI agents](agents.md)). Complete the task, or reply briefly, to take away a comment that needs no reply.
+- **What agents are told**: if notes that need no reply go into conversations, they all await a reply. Agents are told to write in a conversation only to ask or tell you something, and to put notes in a local task's description (for an Asana task, a local subtask's attached to it, never the Asana task's description) ([Using asagao from AI agents](agents.md)). Complete the task, or reply briefly, to take away a comment that needs no reply.
 
 ## Keeping data safe
 

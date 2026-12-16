@@ -105,6 +105,10 @@ func (q Query) ListTasksTree(ctx context.Context, in TaskList) (TreeResult, erro
 	if f.Limit > 0 && len(out) > f.Limit {
 		out, res.Cut = out[:f.Limit], true
 	}
+	// (the rows awaiting the user's reply are marked, as every list marks them, Issue #282)
+	if err := q.FillAwaitingReply(ctx, out); err != nil {
+		return res, err
+	}
 	res.Tasks = out
 	return res, nil
 }
