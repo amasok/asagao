@@ -212,7 +212,7 @@ func TestViewColumnsDeletedView(t *testing.T) {
 		t.Fatalf("none: %v %v", got, ok)
 	}
 	h.run(h.m.deleteView("列"))
-	if h.m.list.viewCols.set {
+	if h.m.list.viewCols["1001"].set {
 		t.Fatal("still set")
 	}
 	if got := h.m.shownItems(); !slices.Equal(got, cardItemWords) {
@@ -240,7 +240,9 @@ func TestViewColumnsFullTakeOff(t *testing.T) {
 	for i := range 30 {
 		items = append(items, cardItemField+strings.Repeat("9", i+1))
 	}
-	h.m.list.viewCols.items = items
+	vc := h.m.list.viewCols["1001"]
+	vc.items = items
+	h.m.setViewCols(vc)
 	h.m.cardFieldsKnown.listed = false // (the fields are not known: none is left out)
 	h.key(`"`)
 	h.m.cardFieldsKnown.listed = false
@@ -266,5 +268,32 @@ func TestViewColumnsSaveNew(t *testing.T) {
 	}
 	if items, ok := h.m.viewItems(); !ok || !slices.Equal(items, []string{"due"}) || h.tabsChanged() {
 		t.Fatalf("the new view: %v %v", items, ok)
+	}
+}
+
+// Choosing a view in another project and coming back: the first project's view still
+// uses its columns (no *), and overwriting it keeps them.
+func TestViewColumnsPerProject(t *testing.T) {
+	st := viewsStore(t)
+	f := viewsFile(t,
+		readmodel.SavedView{Project: "1001", Name: "X", Columns: []string{"due"}},
+		readmodel.SavedView{Project: "1002", Name: "Y", Columns: []string{"assignee"}})
+	h := viewsHarness(t, st, f)
+	h.key("1")
+	h.openProject("1002")
+	h.key("1")
+	if items, ok := h.m.viewItems(); !ok || !slices.Equal(items, []string{"assignee"}) {
+		t.Fatalf("B's view: %v %v", items, ok)
+	}
+	h.openProject("1001")
+	if items, ok := h.m.viewItems(); !ok || !slices.Equal(items, []string{"due"}) || h.tabsChanged() {
+		t.Fatalf("back in A: %v %v (changed %v)", items, ok, h.tabsChanged())
+	}
+	h.chooseFilter(filterAll)
+	h.overwriteChosen()
+	for _, v := range loadedViews(t, f) {
+		if v.Name == "X" && !slices.Equal(v.Columns, []string{"due"}) {
+			t.Fatalf("X's columns after overwrite: %v", v.Columns)
+		}
 	}
 }

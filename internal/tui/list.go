@@ -38,5 +38,5 @@ type listState struct {
 	fieldFilters    []fieldFilter
 	assigneeFilters []namedGID             // not used on My Tasks
 	saved           *readmodel.SavedSearch // the saved search shown (searches.go)
-	viewCols        viewColumns            // what the chosen view shows (views.go, Issue #271)
+	viewCols        map[string]viewColumns // by project: what its chosen view shows (views.go, Issue #271)
 }

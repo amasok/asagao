@@ -57,6 +57,15 @@ type viewColumns struct {
 	set           bool
 }
 
+// setViewCols keeps vc as what vc.project's chosen view shows (kept per project, so that
+// coming back to a project uses its view's columns again).
+func (m *Model) setViewCols(vc viewColumns) {
+	if m.list.viewCols == nil {
+		m.list.viewCols = map[string]viewColumns{}
+	}
+	m.list.viewCols[vc.project] = vc
+}
+
 // chosenView is the view chosen in the project open while it is still there (not one
 // whose content only matches the list's).
 func (m *Model) chosenView() (loadedView, bool) {
@@ -76,7 +85,7 @@ func (m *Model) chosenView() (loadedView, bool) {
 // viewItems are the items the chosen view shows (ok false: no view is chosen, or it
 // follows the project's choice).
 func (m *Model) viewItems() ([]string, bool) {
-	vc := m.list.viewCols
+	vc := m.list.viewCols[m.currentProject()]
 	if !vc.set || vc.project == "" || vc.project != m.currentProject() {
 		return nil, false
 	}
@@ -582,11 +591,12 @@ func (m *Model) applyView(lv loadedView) tea.Cmd {
 	m.list.cursor, m.list.offset = 0, 0
 	m.board.col, m.board.row, m.board.colOffset = 0, 0, 0
 	m.chooseView(project, lv.saved.Name)
-	m.list.viewCols = viewColumns{project: project, view: lv.saved.Name}
+	vc := viewColumns{project: project, view: lv.saved.Name}
 	if cols := lv.flow.Columns; cols != nil {
-		m.list.viewCols.set = true
-		m.list.viewCols.items = slices.DeleteFunc(slices.Clone(cols), func(c string) bool { return c == viewColumnNone })
+		vc.set = true
+		vc.items = slices.DeleteFunc(slices.Clone(cols), func(c string) bool { return c == viewColumnNone })
 	}
+	m.setViewCols(vc)
 	name := termsafe.String(lv.saved.Name)
 	if n := lv.missing; n.count() > 0 {
 		m.status = tViewMissing.F(m.lang, name, missingSummary(m.lang, n))
@@ -946,8 +956,9 @@ func (m *Model) onViewSaved(msg viewSavedMsg) tea.Cmd {
 	}
 	switch msg.kind {
 	case viewSaveNew, viewSaveOverwrite:
-		if _, ok := m.viewItems(); ok && msg.project == m.list.viewCols.project { // (they are the saved view's now)
-			m.list.viewCols.view = msg.name
+		if vc, ok := m.list.viewCols[msg.project]; ok && vc.set && vc.view == m.vw.chosen[msg.project] { // (they are the saved view's now)
+			vc.view = msg.name
+			m.setViewCols(vc)
 		}
 		m.chooseView(msg.project, msg.name)
 		if msg.kind == viewSaveNew {
@@ -958,7 +969,7 @@ func (m *Model) onViewSaved(msg viewSavedMsg) tea.Cmd {
 	case viewSaveDelete:
 		if m.vw.chosen[msg.project] == msg.name {
 			delete(m.vw.chosen, msg.project)
-			m.list.viewCols.set = false
+			delete(m.list.viewCols, msg.project)
 		}
 		m.status = tViewDeleted.F(l, name)
 	}

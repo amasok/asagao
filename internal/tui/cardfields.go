@@ -608,10 +608,10 @@ func (m *Model) pickCardField(p *picker, item pickerItem) tea.Cmd {
 		m.board.colW = 0
 		cmd = m.saveLayout()
 	case cardFieldsFollowProject:
-		m.list.viewCols.set = false
+		delete(m.list.viewCols, p.project)
 	case cardFieldsOwnView:
 		if lv, ok := m.chosenView(); ok {
-			m.list.viewCols = viewColumns{project: p.project, view: lv.saved.Name, items: slices.Clone(m.shownItems()), set: true}
+			m.setViewCols(viewColumns{project: p.project, view: lv.saved.Name, items: slices.Clone(m.shownItems()), set: true})
 		}
 	default:
 		shown := m.cardFieldsShown(p)
@@ -638,7 +638,9 @@ func (m *Model) writeShownItems(p *picker, items []string) tea.Cmd {
 		items = []string{}
 	}
 	if _, ok := m.viewItems(); ok {
-		m.list.viewCols.items = items
+		vc := m.list.viewCols[m.currentProject()]
+		vc.items = items
+		m.setViewCols(vc)
 		return nil
 	}
 	return m.setCardFields(p.project, cardChoice{items: items})
