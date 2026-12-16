@@ -61,6 +61,18 @@ func (e *PullOnlyError) Localize(l i18n.Lang) string { return tErrPullOnlyHidden
 
 func (e *PullOnlyError) Unwrap() error { return readmodel.ErrPullOnly }
 
+// PullOnlyDropError is resolve_outbox's discard or keep_remote on a --pull-only server:
+// they would drop a queued change (maybe the user's) unsent, so the user decides them.
+// Nothing was changed. It is readmodel.ErrPullOnly (RefusalCode: pull_only).
+type PullOnlyDropError struct{ Action app.ResolveAction }
+
+func (e *PullOnlyDropError) Error() string { return e.Localize(i18n.Default()) }
+
+// Localize writes the error in l.
+func (e *PullOnlyDropError) Localize(l i18n.Lang) string { return tErrPullOnlyDrop.F(l, e.Action) }
+
+func (e *PullOnlyDropError) Unwrap() error { return readmodel.ErrPullOnly }
+
 // CheckPullOnlyAllow refuses --allow-write values that name a tool --pull-only hides
 // (values as given): allowed, it still could not be used (design.md 3.1).
 func CheckPullOnlyAllow(values []string) error {
