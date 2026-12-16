@@ -210,6 +210,7 @@ sequenceDiagram
 | Local-only (`desk:`) tasks and comments | never sent to Asana |
 | Fields of GitHub items | no `dry_run`; decided by GitHub's value before sending |
 | Other changes: name, notes, dates, completion and so on | widening it is for another issue |
+| `custom_fields` of `create_task` and `task create` (`--field`) | a task being created has no value before; a create is guarded by approval (`[write] approval`) |
 | `git scan`'s comments; the local values and comments `send_to_asana` (`task send`) brings up | the same |
 | The TUI | a person sees the before on screen |
 
@@ -252,6 +253,7 @@ With `[write] approval = "required"` ([Setup](setup.md#approve-ais-writes-before
 - There is no tool or command that approves, rejects or discards. Agents can only read, with `asagao approval list|show` ([Commands](cli.md#inbox-and-changes-not-sent-yet)) and MCP's `list_approvals` and `get_approval`. The `confirm` and `dry_run` tokens do not skip the approval, and while it is required, `resolve_outbox`, `outbox resolve|retry|discard`, `asagao api`'s writes, and creating or duplicating projects and templates are refused.
 - When the user approves, the values before are read again from Asana, and compared once more right before sending. When Asana's value changed after the approval, it is not sent but held. Rows that differ from what was approved, whose signature does not match, or of a revoked approval are not sent.
 - While an approval queued earlier on the same field is not decided, a later one cannot be approved.
+- To create a task with a type or custom fields, give them in the one call: `resource_subtype` and `custom_fields` of `create_task` (the CLI's `task create --type` and `--field`). They make one approval, and approving it creates the task at once (a custom type is the second entry of the same approval). Adding them afterwards with `update_task` is refused while the create awaits approval. For example, a milestone is `create_task {"name": "Beta release", "project": "Development", "due_on": "2026-12-25", "resource_subtype": "milestone"}` (without `start_on`).
 - `signature_checked` in `get_approval` is always `false`. The read path does not check signatures: do not take it as proof of an approval.
 - Besides the TUI, the user can approve in the browser with [asagao web](web.md) and a passkey (Touch ID and the like). The web is a human entry point, and approving needs the user's touch. Agents have no way to register a passkey, approve or remove a key. `web_path` in the lists marks the page the user opens with `asagao web open <id>`. Tell the user not to touch a Touch ID dialog they did not start.
 

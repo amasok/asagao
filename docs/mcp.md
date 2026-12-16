@@ -93,7 +93,7 @@ flowchart LR
 
 | ツール | 内容 |
 |--------|------|
-| `create_task` | タスクを作成（`start_on` で開始日も。`due_on` が要る）。`local_only: true` でローカルのタスク（[作り先](#作り先)） |
+| `create_task` | タスクを作成（`start_on` で開始日も。`due_on` が要る）。`resource_subtype`（種類）と `custom_fields`（プロジェクトのカスタムフィールド）も 1 回で決められる（[`create_task` の種類とカスタムフィールド](#create_task-の種類とカスタムフィールド)）。`local_only: true` でローカルのタスク（[作り先](#作り先)） |
 | `update_task` | 完了 / 未完了・名前・説明（マークダウン）・期日・開始日（`start_on`。期日が要り、期日より後にはできない）・担当者・タグ・フォロワー・いいね・所属プロジェクト・カスタムフィールド・種類（[カスタムタイプ](features.md#カスタムタイプ)とそのステータスも）を変更（`add_missing_options` で、選択式に無い選択肢を足して設定する。`append_custom_fields` でテキストに追記、`dry_run`・`confirm` で前と後を確かめてから書く。[カスタムフィールドの追記と確認札](#カスタムフィールドの追記と確認札)）。ローカルのタスクは `name`・`notes`・`completed`・`due_on`・`start_on` だけ。GitHub の Project の Item（`gh:PVTI_…`）は `custom_fields`（Project のフィールド）だけ（[GitHub の Project](#github-の-project)） |
 | `duplicate_task` / `upload_attachment` | 複製 / ファイルを添付（添付できるフォルダは[下記](#添付できるフォルダ)） |
 | `delete_attachment` | 添付ファイルを削除（送ったら取り消せない。`dry_run` で消える添付を見せ、利用者に聞いてから。[削除の `dry_run`](#削除の-dry_run)） |
@@ -164,6 +164,23 @@ flowchart LR
 - 断る組み合わせ: `dry_run` と `confirm` の両方、空の `confirm`（`""`・空白だけ）、`dry_run`・`confirm` とほかの引数（`name`・`completed` など。`custom_fields`・`append_custom_fields`・`append_separator`・`add_missing_options` だけと一緒に使えます）、GitHub の Item（`gh:PVTI_…`）への `dry_run`・`confirm`・`append_custom_fields`。
 - 確認札は前と後とタスク・アカウントから計算するハッシュ（20 字）で、期限はなく、サーバーにもストアにも置きません。利用者が承認した証ではありません（[考え方](agents.md#カスタムフィールドに追記する前と後を確かめてから書く)）。`send_to_github` の札（乱数・10 分で切れる・必須）とは意味が違います。
 - **必須にする**: `asagao mcp --require-confirm` か設定 `[write] require_confirm = true` のとき、Asana のタスクの `custom_fields`・`append_custom_fields` と、Asana のコメント（`add_comment`・`update_comment`・`delete_comment`）は、札なしの呼び出しを何も書かずに断ります。`update_task` で項目とほかの引数を一緒に渡すと、ほかの引数も書きません。対象と対象外は [確認札を必須にする](agents.md#確認札を必須にするwrite-require_confirm) にあります。
+
+### `create_task` の種類とカスタムフィールド
+
+```json
+{"name": "create_task", "arguments": {
+  "name": "β版リリース", "project": "開発", "due_on": "2026-12-25",
+  "resource_subtype": "milestone",
+  "custom_fields": {"優先度": "高", "見積もり": 3}
+}}
+```
+
+- `resource_subtype`: `default_task`・`milestone`・`approval`、または `project` の[カスタムタイプ](features.md#カスタムタイプ)の名前か gid。カスタムタイプは作成のすぐあとに付きます（`note` に「the custom type is set right after the create」）。マイルストーンに `start_on` は付けられません。カスタムタイプは `project` に作るときだけです。
+- `custom_fields`: `project` のカスタムフィールドを名前か gid で。値の書き方は `update_task` と同じです（選択式は選択肢の名前、複数選択は名前の配列、数、テキスト（1 KiB まで）、日付、人）。`null`・空の値は断ります（作るタスクに消す値はありません）。無い選択肢は候補を並べて断ります（`add_missing_options` はありません）。サブタスク（`parent`）と My Tasks には使えません。プロジェクトのフィールドをまだ同期で読んでいないときは「sync してから」と断ります。
+- 種類・フィールドのどれかが誤っていれば、何も書きません。種類とフィールドは作成と同じ 1 回の書き込みなので、[承認待ち](#承認待ちwrite-approval)では 1 件にまとまります（カスタムタイプを渡すと、その 1 件に作成とカスタムタイプの 2 行）。承認待ちの作成に、あとから別の呼び出しで種類やフィールドを足すことはできません。
+- [確認札](#カスタムフィールドの追記と確認札)は要りません（`require_confirm` が必須でも、作成のフィールドは対象外です）。
+- 送るときに Asana がフィールドを断ったら（プランに無い 402 なら全部、フィールドか選択肢を名指しした 400・403・422 ならそのフィールドだけ）、フィールドを外してタスクを作り、外したものを取りやめた変更として残します。402 のあとしばらくは、フィールド付きの作成を積む前に断ります。承認待ちの作成なら送らずに保留にするので、捨ててフィールドなしで作り直してください。
+- `local_only: true` では `resource_subtype` は断り、`custom_fields` は Asana のプロジェクトかタスクに置くときだけ、その置き先のフィールドのローカルの値として書きます（[ローカルのタスク](local.md#カスタムフィールドの値)）。
 
 ### 書き込みの記録
 
@@ -425,6 +442,7 @@ claude mcp add -s user asana -- asagao mcp --allow-write update_task:completed -
 - 何回でも書けて、足し合わせます。`update_task` と `update_task:completed` を両方書けば `update_task` を全部許し、`custom_fields=PR` と `custom_fields` を両方書けば欄を問わず許します。
 - 引数で絞れるのは `update_task` だけです。ほかの道具は道具ごとに許します。許した道具は、1 回で多くを書くもの（`duplicate_project` など）でも全部書けます。
 - `gid`・`dry_run`・`confirm` は、`update_task` を少しでも許せば使えます。`append_separator` は `append_custom_fields` を許せば使えます。`add_missing_options`（欄に選択肢を足す。プロジェクトの欄の定義を変える）は、`custom_fields` を許しただけでは使えず、`update_task:add_missing_options` と書いたときだけ使えます。
+- `create_task` を許しても、その `resource_subtype`・`custom_fields` は `update_task` の同じ引数の許可に従います（`update_task` を道具ごと許していれば全部）。`resource_subtype` には `update_task:resource_subtype`（カスタムタイプなら `update_task:custom_type` も）、フィールドには `update_task:custom_fields=<欄>` が要ります。許していなければ、何も作らずに `create_task: …` で断ります。
 - `custom_fields` と `append_custom_fields` は別々に許します。`append_custom_fields=PR` だけなら PR の欄に足せますが、上書きと消去はできません。
 - 欄は名前か gid で書き、カンマで区切ります（前後の空白は除きます）。名前にカンマを含む欄は gid で書きます。`--allow-write` の値そのものはカンマで割りません（1 つの値に 1 つの許可）。
 - 欄は、渡された文字列ではなく、解決した欄で比べます。解決した欄の gid か名前（前後の空白を除き、大文字小文字を区別しない）が許可の値と同じなら許します。gid や部分の名前で別の欄を指して抜けることはできません。
