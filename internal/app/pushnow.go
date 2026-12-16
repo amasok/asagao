@@ -83,6 +83,10 @@ type PushReport struct {
 	// written with a confirm token whose value in Asana was no longer the one confirmed
 	// (Issue #165), not a deletion in Asana.
 	BeforeChanged bool
+	// Withdrawn is set when a part of the change was taken out with its reason
+	// (readmodel.Discard.Withdrawn, Issue #285), e.g. a change into a milestone that would
+	// drop the task's start date in Asana. It does not set Dropped: nothing was deleted.
+	Withdrawn bool
 	// TaskGIDs, SectionGID and TimeEntryGID are the target's, with the Asana gid in place
 	// of a local one once it was created.
 	TaskGIDs     []string
@@ -224,6 +228,12 @@ func (r *PushReport) Drop(ds []readmodel.Discard) {
 		mine := slices.Contains(r.given, d.TaskGID)
 		if len(r.given) == 0 {
 			mine = d.TaskGID == ""
+		}
+		if mine && d.Withdrawn() {
+			// a part taken out with its reason (#285): nothing was deleted, and the rest
+			// of the change (if any) went as the push says
+			r.Withdrawn = true
+			continue
 		}
 		if mine {
 			r.Dropped, r.Sent = true, false
