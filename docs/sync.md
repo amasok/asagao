@@ -148,6 +148,36 @@ flowchart LR
 
 しくみの図は [仕組み](local.md#仕組み)、上げる流れは [上げる流れと照合](local.md#上げる流れと照合)、バックアップと書き出しは [データの安全](local.md#データの安全) にまとめています。
 
+## 自分のタスクの変更の記録
+
+同期の取り込みで、担当が自分のタスクに変わったことが分かると、その 1 件を記録します（変わる前か後のどちらかで担当が自分なら記録するので、担当を外されたことも残ります）。Asana への書き込みを取りやめたときも記録します。どの同期でも記録します（TUI の 5 分ごとの同期・`asagao sync`・MCP の `sync`・`asagao watch --sync 5m`）。
+
+記録は `asagao task changes --json`（MCP は `list_task_changes`）で読み、起きるたびに受け取るには `asagao watch --jsonl` を使います（[CLI](cli.md)・[watch で見張る](local.md#watch-で見張る)）。結果の形は `local activity` と同じです（`items` は新しい順・`next_after`・`has_more`・`gap`）。最初は引数なしで読み、次からは `next_after` を `--after`（`after`）に渡し続けると、1 件ずつ取りこぼさずに読めます。
+
+```jsonl
+{"source":"asana","seq":17,"at":"2026-12-16T09:05:01Z","op":"task_changed","task_gid":"1209876543210","project_gids":["1208000000000001"],"changed":["due","completed"],"modified_at":"2026-12-16T09:03:12.456Z"}
+{"source":"asana","seq":18,"at":"2026-12-16T09:05:01Z","op":"task_added","task_gid":"1209876543299","project_gids":[],"modified_at":"2026-12-16T09:04:00Z"}
+{"source":"asana","seq":19,"at":"2026-12-16T09:10:00Z","op":"write_dropped","task_gid":"1209876543210","write_kind":"update_task","discard_id":42}
+```
+
+- **`op`**: `task_added`（手元に無かった自分のタスクが入った。`project_gids`）・`task_changed`（`changed` に変わった項目の名前）・`task_removed`（Asana が「無い・見せない」と答えて手元から消した）・`write_dropped`（Asana への書き込みを取りやめた。`write_kind` と、`asagao outbox discarded` の `id` と同じ `discard_id`）。
+- **`changed`** の名前: `name`・`notes`・`completed`・`assignee`・`due`・`start_on`・`resource_subtype`・`parent`・`projects`（所属・セクション）・`tags`・`custom_fields`・`other`（Asana の `modified_at` だけが動いた。コメント・添付など）。フォロワー・いいね・依存は比べません。
+- 名前や本文は持ちません（gid・時刻・決まった名前だけ）。中身は `asagao task show <gid> --json`（`get_task`）で読みます。誰が変えたかは分かりません。`at` は手元で記録した時刻で、Asana の `modified_at` とは違います。
+- 残すのは新しい 1000 行です。読む前に消えた行があると `gap: true`（`watch` では `op: "gap"` の行）になるので、見張っているタスクを読み直してください。別のアカウントで同期したとき（記録は空になります）と、store を作り直したときも `gap` になります。
+- 初めての同期（初期化のあとも）では記録しません。全件を取り直したときの片付け（保つ期間を過ぎた完了済みのタスクを消すなど）も記録しません。初期化・GitHub の分・アカウントの変更でまとめて捨てた書き込みは `write_dropped` にしません。
+
+### 記録に出ない変更
+
+- 同期より先に、タスクを開いたときの取得・検索・送信のあとの読み直しが、ほかの人の変更を手元に入れると、同期では差が無いので記録されません。
+- 同期しないプロジェクトのタスクで担当を外されたことは出ません（My Tasks は担当が自分のものだけを取るため）。
+- 自分がコメントなどを送った直後の取り込みで、変わったのが `other` だけなら記録しません（自分の送信の跳ね返りを出さないため）。同じ間にほかの人が書いたコメントも出ません。
+
+### `watch --sync` と送信の遅れ
+
+`asagao watch --sync 5m` は、起動したときと 5 分ごと（5 分〜24 時間）に、取り込むだけの同期（`asagao sync --pull-only` と同じ。未送信の変更は送らない）を回します。TUI を開いていないときに使います（`--source local` とは一緒に使えません）。同期の結果は出さず、失敗は標準エラーに 1 行だけ出して、次の間にまた試します（オフライン・ログアウト・ほかの asagao が同期中）。ログインしているアカウントが手元のデータと違うときは、0 以外で終わります。
+
+取り込みの間は、同期の錠を持ちます。そのあいだ、TUI・`asagao sync`・MCP の送信は「ほかの asagao が同期中」で後回しになり、TUI は少しあとに送り直します。遅れるのは取り込みが続いている間（多くは数秒、プロジェクトが多いと数十秒）だけです。最短を 5 分にしているのはこのためです。
+
 ## 定期的に同期してファイルに書き出す
 
 サンドボックス（コンテナ）の中のエージェントは、Asana にもトークンにも触れません。ホストで定期的に同期して、プロジェクトのタスクを JSON に書き出せば、コンテナの側はそのファイルを読むだけで済みます。asagao には定期的に動かす仕組みがないので、OS の launchd（macOS）や cron（Linux など）で動かします。

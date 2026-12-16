@@ -146,7 +146,17 @@ func (s *Store) AsanaOutboxCounts(ctx context.Context) (pending, conflict, faile
 // CompleteOp removes a sent entry.
 func (s *Store) CompleteOp(ctx context.Context, id int64) error {
 	// an approval's entry is kept, sent, until its approval is done (approvals_send.go)
-	return s.tx(ctx, func(tx *sql.Tx) error { return finishSentTx(ctx, tx, id) })
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		// the sync's pull that follows does not record the send's echo (Issue #279)
+		var task string
+		if err := tx.QueryRowContext(ctx, "SELECT task_gid FROM outbox WHERE id = ?", id).Scan(&task); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if err := markSent(ctx, tx, task); err != nil {
+			return err
+		}
+		return finishSentTx(ctx, tx, id)
+	})
 }
 
 func (s *Store) MarkOpConflict(ctx context.Context, id int64, server map[string]any) error {

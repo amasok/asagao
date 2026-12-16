@@ -47,6 +47,7 @@ flowchart LR
 | `get_task` | タスク詳細。説明（`description_markdown`）とコメント（`comments[].markdown`）をマークダウンで 1 回ずつ返す（サブタスク・タグ・添付・カスタムタイプとその選択肢込み。オンラインなら最新を取得）。`task` には `notes`・`html_notes`・`stories` を入れない。コメント以外の履歴（プロジェクトに入った・期日が変わった など）は `include_activity: true` のときだけ `activity`（新しい順に 30 件まで。`type`・`created_at`・`author`・`text`）と `activity_total` で返す。ローカルのタスクは Asana に問い合わせず、`local_only: true`・`created_by`・`changed_by`・`changed_at` を返す。上げた後の古い `desk:` の gid なら上げた先と `moved_to`（[下の説明](#上げた後の古い-gid)）。GitHub を使っていれば、結び付いた PR を `pull_requests` で返す（[GitHub の PR](#github-の-pr)）。GitHub の Project の Item（`gh:PVTI_…`）なら本文・コメント・つながっている PR（[GitHub の Project](#github-の-project)） |
 | `get_local_thread` | Asana のタスクのローカルの会話（この PC だけ）を古い順に読む。1 回 50 件まで（`next_offset` で続き）、`full_text` で本文を切らずに（[ローカルのサブタスクと会話](#asana-のタスクに付けるローカルのサブタスクと会話)） |
 | `list_local_activity` | ローカルのデータ（この PC だけ）への変更を新しい順に（`seq`・`at`・`by`・`op`・対象の gid。名前と本文は返さない）。`next_after` を次の `after` に渡すと続きが読める。`since`（最初の 1 回だけ）・`limit`（1〜500、既定 100）。`--read-only` でも使える（[ローカルの動きを外から読む](local.md#ローカルの動きを外から読む)） |
+| `list_task_changes` | 同期で分かった自分の Asana のタスクの変更（`task_added`・`task_changed`・`task_removed`）と、取りやめた Asana への書き込み（`write_dropped`）を新しい順に（`seq`・`at`・`op`・`task_gid`、`changed`・`project_gids`・`write_kind`・`discard_id`。名前と本文は返さない）。`next_after` を次の `after` に渡すと続きが読める。`limit`（1〜500、既定 100）。`--read-only` でも使える。`asagao hook allow-local-only` では許可しない（Asana のタスクのことなので）（[自分のタスクの変更の記録](sync.md#自分のタスクの変更の記録)） |
 | `list_agent_chats` | TUI・CLI でエージェントに聞いた会話（この PC だけ、30 日・200 件まで）の一覧。新しい順に id・範囲（`task`・`tree`・`project`）・相手・回数・最初の質問の頭（200 文字）。`target`（相手の gid、ローカルのものも）・`scope`・`limit`（既定 50、200 まで）で絞る（[会話を読む・続ける](#会話を読む続ける)） |
 | `get_agent_chat` | 保存した会話（`chat`: `list_agent_chats` の id）の回を古い順に読む。1 回で返す質問と答えは合計 200,000 文字まで（`next_offset` で続き。そこで切った答えは `cut: true`）。各回に答えの案の一覧 `proposals`（番号・`kind`・`parent`/`target`・名前・本文・`source`・`placeable` と理由・置き先の `placed_on`・`place_name`・作った gid の `applied`・作っている途中の `applying`）と、`proposal_source`・読み飛ばした数の `proposals_left_out` |
 | `get_pull_request_reviews` | PR の人ごとのレビュー（本文付き）と未解決のスレッドのコメント。`task`（結び付いた PR すべて。ローカルのタスクの `desk:…` も）か `pull_request`（URL・`owner/name#番号`・`gh:` の id）のどちらか 1 つ。`include_resolved` で解決済みも。読めるのは asagao が取った PR だけ（[GitHub の PR](#github-の-pr)） |
@@ -582,6 +583,7 @@ Asana tasks from a local cache that asagao keeps in sync.
   list_tasks with awaiting_reply: true lists those not answered yet (awaiting_reply_by: who asked).
   To notice what the user (by "tui") or others wrote locally, call list_local_activity
   without after, then with the next_after it returned; read again on gap: true.
+  list_task_changes does the same for what the syncs found changed in my Asana tasks.
 - Writes to local-only tasks return local_only: true and sent: false; there is nothing to
   send, so do not retry or call `sync` for them.
 - Put a task in Asana only when other people should see it, or the user asks. send_to_asana
@@ -669,6 +671,7 @@ Asana tasks from a local cache that asagao keeps in sync.
   list_tasks with awaiting_reply: true lists those not answered yet (awaiting_reply_by: who asked).
   To notice what the user (by "tui") or others wrote locally, call list_local_activity
   without after, then with the next_after it returned; read again on gap: true.
+  list_task_changes does the same for what the syncs found changed in my Asana tasks.
 - Writes to local-only tasks return local_only: true and sent: false; there is nothing to
   send, so do not retry or call `sync` for them.
 - Put a task in Asana only when other people should see it, or the user asks. send_to_asana

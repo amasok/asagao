@@ -42,6 +42,16 @@ type pull struct {
 	unansweredInARow int
 	unanswered       error
 	res              *Result
+	// record: the changes to my tasks are recorded as the tasks are stored (Issue #279,
+	// design-asana.md 3 章); only Run's pull sets it, not OpenProject's nor
+	// FetchCompleted's. nil records nothing.
+	record *pullRecord
+}
+
+// pullRecord is what a pull records the changes to my tasks with (store.UpsertPulledTasks).
+type pullRecord struct {
+	me    string
+	since time.Time
 }
 
 func newPull(res *Result) *pull {
@@ -87,6 +97,9 @@ func (s *Puller) upsert(ctx context.Context, pl *pull, tasks []model.Task) error
 		}
 	}
 	pl.res.Tasks += len(tasks)
+	if pl.record != nil {
+		return s.Store.UpsertPulledTasks(ctx, tasks, pl.record.me, pl.record.since)
+	}
 	return s.Store.UpsertTasks(ctx, tasks)
 }
 

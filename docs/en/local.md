@@ -323,6 +323,31 @@ The record that "⌂ Local activity" shows can be read from outside asagao (by a
 - **`op`** is the kind of record as it is. For threads: `add_comment` (wrote), `edit_comment` (edited), `delete_comment` (deleted), `delete_anchored` (everything placed on an Asana task deleted at once), `send_comment` (sent to Asana as the user confirmed), `send_comment_auto` (an agent sent it by itself). For tasks: `create_task`, `update_task`, `complete_task`, `reopen_task`, `move_task`, `set_parent`, `delete_task`; and others such as `create_project`, `create_section`, `restore`, `send`, `return`.
 - **`by`** is `tui` (the user in the TUI), `cli`, `cli:agent`, `mcp`, `mcp:<client name>` or `system`. `mcp:<name>` is the name an MCP client gave itself (cut at 64 characters), not checked. Use it to tell the user (`tui`) from agents, not as a proof of which agent it was. To notice the user's writes, pick the rows whose `by` is `tui`.
 
+#### Watching with watch
+
+`asagao watch` prints a line each time the local-only data changes, until Ctrl-C. Every 2 seconds (`--interval`, 1 second to 1 minute) it reads the local revision, and reads the record only when it changed. The changes a sync found to my Asana tasks (lines with `source: "asana"`, [The record of the changes to my tasks](sync.md#the-record-of-the-changes-to-my-tasks)) come out the same way. `--source local` or `--source asana` prints one of them only (both by default). It reaches Asana only with `--sync <dur>` (a sync that only fetches, every 5 minutes to 24 hours; [`watch --sync` and sends delayed](sync.md#watch---sync-and-sends-delayed)).
+
+```sh
+# The watcher (keep it running, in a herdr workspace for example)
+asagao watch --jsonl --state ~/.local/state/asagao-watch.json >> ~/inbox/events.jsonl
+
+# The agent wakes on a new line, leaving out its own writes
+tail -n0 -F ~/inbox/events.jsonl | jq -cR --unbuffered 'fromjson? // empty | select(.by != "mcp:claude-code")'
+```
+
+```jsonl
+{"source":"local","seq":1043,"at":"2026-12-16T09:00:00.123Z","op":"add_comment","task_gid":"desk:8f3a1c0e5b7d2a94","project_gid":"desk:0b1c2d3e4f5a6b7c","by":"tui"}
+{"source":"local","op":"gap","at":"2026-12-16T09:30:00Z","after":1045}
+```
+
+- A line of `--jsonl` is an item of `local activity --json` with `source: "local"` added (no names nor bodies), oldest first. Without `--jsonl`, the lines are in the same words as `local activity`.
+- **Where it starts**: after `--after <seq>` (local) or `--after-asana <seq>` (Asana) when given, after the seq in the `--state` file when there is one, and otherwise from now (older rows are not printed). `--once` stops once it has caught up (for cron, or to check).
+- **At least once**: where to go on from is written to the `--state` file after the lines are out. If watch stops halfway, the next run may print the same lines again (none is missed). Drop the repeats by `source` and `seq`. `fromjson? // empty` skips a line written halfway. When the standard output cannot be written (its reader is gone), watch stops with a code other than 0 without writing where it was.
+- **A line with `op: "gap"`** says changes not read were dropped (more than 500 changes) or the store was made again; `after` is the seq it had then. Read again the tasks you watch.
+- **When the store is made again**, a running `watch` notices it within a minute and stops with a code other than 0. Started again, it begins with a `gap` line. It also stops after 30 failed reads in a row. Have the watcher start it again.
+- **The `--state` file** is JSON, `{"local": 1045, "asana": 19}` (the seq of a source not watched with `--source` is left as it is; a file with a bare number is read too; keys it does not know are kept). It is written 0600, replaced from a temporary file. A symbolic link, what is not a regular file, a file over 4 KiB, or contents it cannot read (another JSON file, say) are refused (it does not start from 0 silently; remove the file to start from now). It takes a lock on `<file>.lock`, so that two `watch` do not use the same file. Given with `--after` (`--after-asana`), the file's `local` (`asana`) seq is replaced by it.
+- `events.jsonl` keeps growing. When you rotate it (`mv` it and start a new one), `tail -F` follows the name again.
+
 ### Awaiting reply
 
 What an agent asked in a local conversation that you have not replied to yet is marked `?`. Both local tasks' conversations and the local threads of Asana tasks count.

@@ -27,6 +27,11 @@ func (f *fakeQueryStore) GitHubStatus(context.Context, []string) (*readmodel.Pro
 	return nil, f.err
 }
 
+func (f *fakeQueryStore) AsanaChangesAfter(_ context.Context, after int64, limit int) (readmodel.AsanaChangesPage, error) {
+	f.rec("AsanaChangesAfter", after, limit)
+	return readmodel.AsanaChangesPage{}, f.err
+}
+
 var (
 	qTasks      = []readmodel.TaskSummary{{GID: "t1"}}
 	qFilter     = readmodel.TaskFilter{ProjectGID: "p1"}

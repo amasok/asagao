@@ -63,6 +63,7 @@ const instructions = `Asana tasks from a local cache that asagao keeps in sync.
   list_tasks with awaiting_reply: true lists those not answered yet (awaiting_reply_by: who asked).
   To notice what the user (by "tui") or others wrote locally, call list_local_activity
   without after, then with the next_after it returned; read again on gap: true.
+  list_task_changes does the same for what the syncs found changed in my Asana tasks.
 - Writes to local-only tasks return local_only: true and sent: false; there is nothing to
   send, so do not retry or call ` + "`sync`" + ` for them.
 - Put a task in Asana only when other people should see it, or the user asks. send_to_asana

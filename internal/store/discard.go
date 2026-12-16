@@ -223,6 +223,9 @@ func (s *Store) recordDiscard(ctx context.Context, tx *sql.Tx, op *Op, reason st
 	if d.ID, err = res.LastInsertId(); err != nil {
 		return d, err
 	}
+	if err := noteDropped(ctx, tx, d, placeColumn(op)); err != nil { // (Issue #279)
+		return d, err
+	}
 	_, err = tx.ExecContext(ctx, `DELETE FROM discarded_changes WHERE notified = 1 AND id <=
 		(SELECT id FROM discarded_changes ORDER BY id DESC LIMIT 1 OFFSET ?)`, DiscardsKept)
 	return d, err

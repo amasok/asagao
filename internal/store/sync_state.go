@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"time"
 
@@ -139,9 +140,19 @@ func (s *Store) SyncedMeGID(ctx context.Context) (string, error) {
 	return s.SyncState(ctx, keyMeGID)
 }
 
-// SetMeGID records the Asana user GID that the local data belongs to.
+// SetMeGID records the Asana user GID that the local data belongs to. The record of the
+// changes to the Asana tasks (asana_changes) is emptied when it was of another account
+// (Issue #279; a reset keeps it, but not sync_state).
 func (s *Store) SetMeGID(ctx context.Context, gid string) error {
-	return s.SetSyncState(ctx, keyMeGID, gid)
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if err := setChangesAccountTx(ctx, tx, gid); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx,
+			"INSERT INTO sync_state(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+			keyMeGID, gid)
+		return err
+	})
 }
 
 func (s *Store) LastSyncAt(ctx context.Context) (time.Time, error) {

@@ -18,7 +18,7 @@ func hookPrefixInputs() []map[string]any {
 		{"gid": "1209", "dry_run": true, "confirm": "x"},
 		{"gid": "1209"},
 		{"name": "v", "overwrite": true},
-		{"after": 1042, "limit": 100}, // list_local_activity (Issue #267)
+		{"after": 1042, "limit": 100}, // list_local_activity (Issue #267), list_task_changes (#279: never allowed)
 		{},
 	}
 }

@@ -17,6 +17,9 @@ type QueryStore interface {
 	// GitHub (#104): its state, nil when it is not in use; the Projects (v2) counted among
 	// specs (Query.GitHubStatus gives those of the settings)
 	GitHubStatus(ctx context.Context, specs []string) (*readmodel.ProviderStatus, error)
+	// The record of the changes to my Asana tasks after an id, as one state of the store
+	// (Issue #279, AsanaChanges).
+	AsanaChangesAfter(ctx context.Context, after int64, limit int) (readmodel.AsanaChangesPage, error)
 	// tasks
 	ListTasks(ctx context.Context, f readmodel.TaskFilter) ([]readmodel.TaskSummary, error)
 	SubtaskTree(ctx context.Context, roots []string) ([]readmodel.SubtaskNode, bool, error)

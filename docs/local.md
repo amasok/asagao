@@ -319,6 +319,31 @@ flowchart TD
 - **`op`** は記録の種類のままです。会話では `add_comment`（書いた）・`edit_comment`（直した）・`delete_comment`（消した）・`delete_anchored`（Asana のタスクに付けたものをまとめて消した）・`send_comment`（利用者が確かめて Asana に送った）・`send_comment_auto`（エージェントが自分で送った）。タスクでは `create_task`・`update_task`・`complete_task`・`reopen_task`・`move_task`・`set_parent`・`delete_task`、ほかに `create_project`・`create_section`・`restore`・`send`・`return` など。
 - **`by`** は `tui`（TUI の利用者）・`cli`・`cli:agent`・`mcp`・`mcp:<クライアントの名前>`・`system`。`mcp:<名前>` は MCP のクライアントが名乗った名前（64 文字で切る）で、確かめたものではありません。利用者（`tui`）とエージェントを分けるのには使えますが、どのエージェントかの証しには使わないでください。利用者の書き込みに気づくには、`by` が `tui` の行を選びます。
 
+#### watch で見張る
+
+`asagao watch` は、ローカルへの変更が起きるたびに 1 行ずつ出し続けます（Ctrl-C で終わる）。2 秒ごと（`--interval`、1 秒〜1 分）にローカルの版数を 1 つ読み、変わったときだけ記録を読みます。同期で分かった自分の Asana のタスクの変更（`source: "asana"` の行。[自分のタスクの変更の記録](sync.md#自分のタスクの変更の記録)）も同じように出します。`--source local`・`--source asana` で片方だけにできます（既定は両方）。`--sync <間>` を付けたときだけ Asana につなぎます（取り込むだけの同期を 5 分〜24 時間ごとに回す。[`watch --sync` と送信の遅れ](sync.md#watch---sync-と送信の遅れ)）。
+
+```sh
+# 見回り (herdr の workspace などで動かしておく)
+asagao watch --jsonl --state ~/.local/state/asagao-watch.json >> ~/inbox/events.jsonl
+
+# エージェントは新しい行で起きる。自分の書き込みは外す
+tail -n0 -F ~/inbox/events.jsonl | jq -cR --unbuffered 'fromjson? // empty | select(.by != "mcp:claude-code")'
+```
+
+```jsonl
+{"source":"local","seq":1043,"at":"2026-12-16T09:00:00.123Z","op":"add_comment","task_gid":"desk:8f3a1c0e5b7d2a94","project_gid":"desk:0b1c2d3e4f5a6b7c","by":"tui"}
+{"source":"local","op":"gap","at":"2026-12-16T09:30:00Z","after":1045}
+```
+
+- `--jsonl` の 1 行は、`local activity --json` の 1 件に `source: "local"` を足したものです（名前と本文は出しません）。古い順に出します。`--jsonl` が無ければ `local activity` と同じ言葉の行を出します。
+- **始める位置**: ローカルは `--after <seq>`、Asana は `--after-asana <seq>` があればその後から、`--state` のファイルがあればそこに書いた番号の後から、どちらも無ければ今から（古い行は出しません）。`--once` は追いついたところで終わります（cron や確かめ用）。
+- **少なくとも 1 回**: 続きの番号は、行を出し終えてから `--state` のファイルに書きます。途中で落ちると、次の起動で同じ行がもう一度出ることがあります（取りこぼしはしません）。重なりは `source` と `seq` で除けます。半端に書かれた行は `fromjson? // empty` で飛ばします。標準出力に書けなくなったら（読み手が消えたなど）、続きを書かずに 0 以外で終わります。
+- **`op: "gap"`** の行は、読んでいない動きが消えていた（500 行より多く変わった）か、store を作り直したしるしです。`after` はその時に持っていた番号です。見張っているタスクを読み直してください。
+- **store を作り直したら**: 動いている `watch` は 1 分以内に気づき、0 以外で終わります。起動し直すと、`gap` の行から始まります。読むのに 30 回続けて失敗したときも終わります。見回りの仕組みで起動し直してください。
+- **`--state` のファイル**: `{"local": 1045, "asana": 19}` の JSON です（`--source` で見ない方の番号は書き換えません）（数字だけのファイルも読めます。知らない鍵はそのまま残します）。0600 で、一時ファイルから置き換えて書きます。シンボリックリンク・普通でないファイル・4 KiB を超えるもの・読めない中身（ほかの JSON など）は断ります（黙って 0 から読み直しません。ファイルを消すと今から始まります）。同じファイルを 2 つの `watch` で使わないよう、`<file>.lock` に錠を取ります。`--after`（`--after-asana`）と一緒に渡すと、ファイルの `local`（`asana`）の番号を置き換えて始めます。
+- `events.jsonl` は大きくなり続けます。回すとき（`mv` して新しいファイル）も、`tail -F` は名前で追い直します。
+
 ### 返事待ち
 
 エージェントがローカルの会話で聞いたことに、あなたがまだ返事していないものに `?` が付きます。ローカルのタスクの会話と、Asana のタスクに付けたローカルの会話の両方が対象です。
