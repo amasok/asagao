@@ -7,6 +7,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -54,6 +55,13 @@ func TestListRowColors(t *testing.T) {
 	line = m.taskLine(plainTask, 0, 60, cardToday, false)
 	if strings.Contains(line, gold) || strings.Contains(line, m.st.approval.Render("[承認待ち]")) {
 		t.Errorf("plain task's name colored: %q", line)
+	}
+
+	// A GitHub item's row is not colored as an approval (as its cards).
+	gh := &readmodel.TaskSummary{Name: "◆ [承認待ち]", ResourceSubtype: "approval", Place: gid.PlaceGitHub,
+		GitHub: &readmodel.GitHubItem{Type: "issue", Repo: "o/r", Number: 1}}
+	if line := m.taskLine(gh, 0, 70, cardToday, false); strings.Contains(line, m.st.approval.Render(mark)) {
+		t.Errorf("GitHub item's row colored as an approval: %q", line)
 	}
 
 	// A done task's due date and marks are muted.

@@ -895,7 +895,7 @@ func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, s
 		if milestone {
 			badges = strings.TrimSpace(strings.TrimPrefix(badges, markMilestone))
 		}
-		if i := strings.Index(badges, "]"); t.ResourceSubtype == "approval" && strings.HasPrefix(badges, "[") && i > 0 {
+		if i := strings.Index(badges, "]"); t.GitHub == nil && t.ResourceSubtype == "approval" && strings.HasPrefix(badges, "[") && i > 0 {
 			apStart, apEnd = 1, 1+i+1
 		}
 		if badges != "" {
