@@ -578,6 +578,9 @@ type pickerItem struct {
 	// strong: a part of the label shown bold, but on the selected row (narrow.go: the way
 	// the tags match)
 	strong string
+	// localMark: a part of the label shown in the local-only color, but on the selected row
+	// (the ⌂ of a local-only task in a day's list of the calendar, Issue #270)
+	localMark string
 	// header: a heading of the items below it; disabled: shown (with why, in hint) but not
 	// choosable. The cursor stops on neither.
 	header, disabled bool
@@ -880,10 +883,7 @@ func (m *Model) handlePickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			}
 			return m, m.setStart(p.task, item.value)
 		case pickFilter:
-			var f int
-			fmt.Sscan(item.value, &f)
-			m.list.filter = filterMode(f)
-			return m, m.loadTasks()
+			return m, m.chooseFilter(item.value)
 		case pickSection:
 			return m, m.moveTask(p.task, p.project, item.value, item.label)
 		case pickMySection:
@@ -958,6 +958,9 @@ func (m *Model) renderPicker(w, h int) string {
 		line := it.label
 		if it.strong != "" && i != p.cursor { // (plain on the selected row: Issue #118)
 			line = strings.Replace(line, it.strong, m.st.headerScope.Render(it.strong), 1)
+		}
+		if it.localMark != "" && i != p.cursor {
+			line = strings.Replace(line, it.localMark, m.st.localText.Render(it.localMark), 1)
 		}
 		switch {
 		case it.hint != "" && i == p.cursor:

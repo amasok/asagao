@@ -2,6 +2,8 @@ package tui
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -106,17 +108,58 @@ func (m *Model) submitDue(input string) tea.Cmd {
 
 // --- list filter ---
 
+// openFilterPicker lists the two things f chooses (design.md 1 章): the status, and whose
+// tasks are shown where Asana's and the local-only ones mix (disabled elsewhere, with why).
+// The cursor is on the status now (below the first heading).
 func (m *Model) openFilterPicker() tea.Cmd {
-	p := &picker{kind: pickFilter, title: tFilterPickTitle.In(m.lang), cursor: int(m.list.filter)}
+	l := m.lang
+	p := &picker{kind: pickFilter, title: tFilterPickTitle.In(l), cursor: 1 + int(m.list.filter)}
+	p.items = append(p.items, pickerItem{label: tFilterGroupStatus.In(l), header: true})
 	for f := range filterCount {
-		item := pickerItem{label: f.Label(m.lang), value: fmt.Sprint(int(f))}
+		item := pickerItem{label: f.Label(l), value: filterValueStatus + fmt.Sprint(int(f))}
 		if f == m.list.filter {
-			item.hint = tCurrent.In(m.lang)
+			item.hint = tCurrent.In(l)
+		}
+		p.items = append(p.items, item)
+	}
+	p.items = append(p.items, pickerItem{label: tFilterGroupWhere.In(l), header: true})
+	applies := m.whereApplies()
+	for w := range whereCount {
+		item := pickerItem{label: w.label(l), value: filterValueWhere + w.name()}
+		switch {
+		case !applies: // (why it cannot be chosen comes first: one hint)
+			item.disabled, item.hint = true, tWhereProjectsOnly.In(l)
+		case w == m.list.where:
+			item.hint = tCurrent.In(l)
 		}
 		p.items = append(p.items, item)
 	}
 	m.picker = p
 	return nil
+}
+
+// The prefixes of the values of f's chooser.
+const (
+	filterValueStatus = "status:"
+	filterValueWhere  = "where:"
+)
+
+// chooseFilter puts the item of f's chooser chosen into the list and reloads it.
+func (m *Model) chooseFilter(value string) tea.Cmd {
+	if s, ok := strings.CutPrefix(value, filterValueWhere); ok {
+		i := slices.Index(readmodel.ViewWheres, s)
+		if i < 0 {
+			return nil
+		}
+		m.list.where = listWhere(i)
+		return m.loadTasks()
+	}
+	var f int
+	if _, err := fmt.Sscan(strings.TrimPrefix(value, filterValueStatus), &f); err != nil || f < 0 || f >= int(filterCount) {
+		return nil
+	}
+	m.list.filter = filterMode(f)
+	return m.loadTasks()
 }
 
 // --- tags of a task (multi-select) ---

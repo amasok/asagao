@@ -301,6 +301,13 @@ func (m *Model) renderHeader() string {
 	}
 	l := m.lang
 	left := "  " + m.st.headerFilter.Render("["+m.list.filter.Label(l)+"]")
+	// whose tasks, only where it narrows them (Issue #270 design.md 3.1)
+	switch m.shownWhere() {
+	case whereLocal:
+		left += "  " + m.st.localHead.Render("["+whereLocal.label(l)+"]")
+	case whereAsana:
+		left += "  " + m.st.headerFilter.Render("["+whereAsana.label(l)+"]")
+	}
 	if l := m.savedSearchLabel(); l != "" {
 		left += "  " + m.st.headerFilter.Render(l)
 	}
@@ -783,6 +790,10 @@ func (m *Model) emptyListLines() []string {
 	default:
 		narrowed = true
 		say("filter", tEmptyFilter, m.list.filter.Label(m.lang))
+	}
+	if w := m.shownWhere(); w != whereAll { // (Issue #270 design.md 3.2)
+		narrowed = true
+		say("filter", tEmptyWhere, w.label(m.lang))
 	}
 	if !narrowed {
 		say("add_task", tEmptyAdd)

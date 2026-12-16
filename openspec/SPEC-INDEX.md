@@ -6,25 +6,25 @@
 
 | 領域 | 概要 | 要件数 |
 |---|---|---|
-| [agent-support](specs/agent-support/spec.md) | Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.js… | 27 |
+| [agent-support](specs/agent-support/spec.md) | Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.js… | 28 |
 | [ask-agent](specs/ask-agent/spec.md) | TUI・CLI・MCP から、タスク・木・プロジェクトの中身と質問を 1 つの文章にまとめて、設定 `[agent]` のエージェント (コマンドか共有フォルダ… | 15 |
 | [audit-log](specs/audit-log/spec.md) | Records the writes that the TUI, the CLI and the MCP server make to Asana and Gi… | 8 |
 | [auth-token](specs/auth-token/spec.md) | Asana にログインし、トークンを保存して使う振る舞いの基準。OAuth (PKCE) と Personal Access Token (PAT)、トークンの… | 13 |
 | [docs-and-help](specs/docs-and-help/spec.md) | How asagao's help and documents are written and kept true: the CLI help, the fir… | 3 |
 | [git-link](specs/git-link/spec.md) | コミットメッセージに書いたタスクの参照 (`#<gid>`、`asana#<gid か custom ID>`) を読み、そのタスクにコミットを記録するコメント… | 8 |
-| [github-pr-review](specs/github-pr-review/spec.md) | Asana のタスクとローカルのタスク (`desk:`、Issue #263) に結び付いた GitHub のプルリクエストを読み取りだけで取り、そのレビュー… | 23 |
+| [github-pr-review](specs/github-pr-review/spec.md) | Asana のタスクとローカルのタスク (`desk:`、Issue #263) に結び付いた GitHub のプルリクエストを読み取りだけで取り、そのレビュー… | 27 |
 | [github-projects](specs/github-projects/spec.md) | GitHub Projects (v2) を読み取りだけで扱う振る舞いの基準 (Issue #105)。設定 `[github] projects` に書いた … | 9 |
 | [github-write](specs/github-write/spec.md) | GitHub Projects (v2) の Item のフィールドを変えることと、ローカルのタスク (`desk:`) を Project の下書きか、設定 … | 14 |
-| [local-tasks](specs/local-tasks/spec.md) | この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人… | 44 |
+| [local-tasks](specs/local-tasks/spec.md) | この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人… | 48 |
 | [outbox-push](specs/outbox-push/spec.md) | ローカルの変更を outbox (送信待ちの操作) に積み、Asana に送り (push)、送れたか分からないときに Asana を見て照合する振る舞いの基準… | 78 |
 | [place-providers](specs/place-providers/spec.md) | TUI・CLI・MCP サーバーの 3 つの入り口が、置き場所のサービス (今は Asana) に `app.Remote` を通して届くときの基準。接続の持ち… | 7 |
-| [project-views](specs/project-views/spec.md) | プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身と置き場所、TUI の… | 6 |
+| [project-views](specs/project-views/spec.md) | プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身 (状態・タグ・項目・… | 7 |
 | [remote-search](specs/remote-search/spec.md) | キャッシュにないタスク・ユーザー・タグを Asana で探す振る舞いの基準 (Issue #36)。検索 API と typeahead (プランで使えなければ… | 9 |
 | [rich-text](specs/rich-text/spec.md) | Asana の rich text (`html_notes` / `html_text`) と、エディタで書く Markdown を相互に変換する振る舞いの基… | 29 |
 | [store-lifecycle](specs/store-lifecycle/spec.md) | キャッシュ (SQLite の `store.db`) を開く・移行する・排他する・初期化する振る舞いの基準。TUI・CLI・MCP サーバーの複数のプロセスが… | 11 |
 | [sync-pull](specs/sync-pull/spec.md) | Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つ… | 41 |
 | [task-export](specs/task-export/spec.md) | タスクの一覧の行の形 (親をたどった `ancestors`、種類の絞り込み、サブタスクを平らに並べること) と、一覧をホストのファイルに書き出す振る舞いの基準… | 14 |
-| [task-filter](specs/task-filter/spec.md) | タスクの絞り込みで、同じ軸に複数の値を指定する決まり (Issue #240)。同じ軸の値は OR、違う軸は AND、タグは「すべて付いている」も選べる。CLI… | 7 |
+| [task-filter](specs/task-filter/spec.md) | タスクの絞り込みの決まり。同じ軸に複数の値を指定するとき (Issue #240) は、同じ軸の値は OR、違う軸は AND、タグは「すべて付いている」も選べ、… | 8 |
 | [task-grouping](specs/task-grouping/spec.md) | タスクの一覧を 2 段までの基準でグループ分けする決まり (Issue #241)。TUI での選び方、入れ子の見出しとたたみ方、ボード・カレンダーでの扱い、記… | 5 |
 | [tui-bulk-edit](specs/tui-bulk-edit/spec.md) | TUI のタスク一覧 (とタイムライン) で、印を付けた複数のタスクに同じ変更をまとめてかける操作の基準。Asana の Web の複数選択の「フィールドを編集… | 8 |
 | [tui-layout](specs/tui-layout/spec.md) | TUI の画面の配置と、ボードの見せ方の決まり (Issue #243・#259・#268)。ボードの列幅 (段階と自動)、枠付きのカードと 1 行の表示、カー… | 12 |
@@ -65,6 +65,7 @@ Claude Code などの AI エージェントに asagao を使わせるための�
 - 接頭辞の形を起動のときに確かめる
 - 案内の文の道具名を見える名前に合わせる
 - ローカルへの書き込みを許すフックと接頭辞
+- list_local_activity は読むだけの道具として扱う
 
 詳細: [specs/agent-support/spec.md](specs/agent-support/spec.md)
 
@@ -152,7 +153,7 @@ How asagao's help and documents are written and kept true: the CLI help, the fir
 
 ## github-pr-review — github-pr-review (GitHub の PR のレビューの状態)
 
-Asana のタスクとローカルのタスク (`desk:`、Issue #263) に結び付いた GitHub のプルリクエストを読み取りだけで取り、そのレビューの状態を TUI・CLI・MCP に出す振る舞いの基準 (Issue #104)。PR の本文・ブランチ名から読んだ参照と手で結んだもので PR とタスクを結び、取る範囲と頻度を GitHub の上限の中に収め、GitHub から来た文字列を安全に出す。コンテキストは「GitHub 連携」と「GitHub の PR」(docs/design/context-map.md)、決めたことは ADR 0012。今の実装は `internal/github` (GraphQL のクライアント)、`internal/ghsync` (提供元)、`internal/domain/pullreq` (状態と印)、`internal/store/gh*.go`・`links*.go`、`internal/app/pull*.go`。利用者向けは docs/github.md。
+Asana のタスクとローカルのタスク (`desk:`、Issue #263) に結び付いた GitHub のプルリクエストを読み取りだけで取り、そのレビューの状態を TUI・CLI・MCP に出す振る舞いの基準 (Issue #104)。PR の本文・ブランチ名から読んだ参照と手で結んだもので PR とタスクを結び (その組はキャッシュからまとめても読める、Issue #266)、取る範囲と頻度を GitHub の上限の中に収め、GitHub から来た文字列を安全に出す。コンテキストは「GitHub 連携」と「GitHub の PR」(docs/design/context-map.md)、決めたことは ADR 0012。今の実装は `internal/github` (GraphQL のクライアント)、`internal/ghsync` (提供元)、`internal/domain/pullreq` (状態と印)、`internal/store/gh*.go`・`links*.go`、`internal/app/pull*.go`。利用者向けは docs/github.md。
 
 - GitHub を使わないときは何も変わらない
 - GitHub には読み取りだけ
@@ -177,6 +178,10 @@ Asana のタスクとローカルのタスク (`desk:`、Issue #263) に結び�
 - PR 欄の値の読み方
 - ローカルのタスクに PR を結び付ける
 - PR の本文・ブランチ名のローカルの id から結ぶ
+- 結び付けをまとめて読む
+- 結び付けの一覧をリポジトリで絞る
+- MCP の結び付けの一覧の大きさ
+- 結び付けの読み出しをそろえる
 
 詳細: [specs/github-pr-review/spec.md](specs/github-pr-review/spec.md)
 
@@ -219,7 +224,7 @@ GitHub Projects (v2) の Item のフィールドを変えることと、ロー�
 
 ## local-tasks — local-tasks (ローカルだけのプロジェクトとタスク)
 
-この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人に見せる前の下書きに使う。キャッシュとは別の `desk_*` の表と `desk:` の gid、同期・初期化・アカウントの切り替えで消えないこと、Asana に上げる (`send_to_asana`・`task send`・TUI の `~`) とローカルに写す・移す流れ、上げる途中で失敗したときにローカルに戻して照合すること、MCP・CLI・TUI の入り口と文書 (docs/local.md) を書く。ローカルのタスクに結んだ GitHub の PR を上げるときにどう扱うかもここで決め、PR の結び付け方と見せ方は github-pr-review が受け持つ。今の実装は `internal/store` (desk*.go)・`internal/app` (desk*.go)・`internal/domain/desk`・各入り口。変更の経緯は openspec/changes/archive/2026-12-01-local-tasks。
+この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人に見せる前の下書きに使う。キャッシュとは別の `desk_*` の表と `desk:` の gid、同期・初期化・アカウントの切り替えで消えないこと、Asana に上げる (`send_to_asana`・`task send`・TUI の `~`) とローカルに写す・移す流れ、上げる途中で失敗したときにローカルに戻して照合すること、ローカルへの変更の記録 (ローカルの動き) と、それを外から `seq` で取りこぼさずに読むこと (`local activity`・`list_local_activity`、Issue #267)、MCP・CLI・TUI の入り口と文書 (docs/local.md) を書く。ローカルのタスクに結んだ GitHub の PR を上げるときにどう扱うかもここで決め、PR の結び付け方と見せ方は github-pr-review が受け持つ。今の実装は `internal/store` (desk*.go)・`internal/app` (desk*.go)・`internal/domain/desk`・各入り口。変更の経緯は openspec/changes/archive/2026-12-01-local-tasks。
 
 - ローカルのデータの置き場所と ID
 - ローカルはオフラインでもログインなしでも使える
@@ -262,6 +267,10 @@ GitHub Projects (v2) の Item のフィールドを変えることと、ロー�
 - Asana に置いたローカルのものを消す・戻す・書き出す
 - agent だけで送るときの末尾の 1 行
 - 上げたら PR の結び付きを引き継ぐ
+- ローカルの動きを外から読む
+- ローカルの動きの読み方の指定
+- ローカルの動きの続きを取りこぼさない
+- 読んでいない動きが消えたら知らせる
 - TUI の a でローカルに切り替えられることを見せる
 - TUI の a はローカルの置き先がある画面ならどこでも切り替えられる
 - TUI の a は開いたときの置き先に作る
@@ -369,7 +378,7 @@ TUI・CLI・MCP サーバーの 3 つの入り口が、置き場所のサービ�
 
 ## project-views — project-views Specification
 
-プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身と置き場所、TUI のタブと一覧、CLI と MCP のビューの操作を書く。今の実装は `internal/config/views.go`、`internal/app/views.go`、`internal/tui/views.go`、`internal/cli/views.go`、`internal/mcpserver/views.go`。
+プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身 (状態・タグ・項目・担当者・グループ分け・表示形式と、ローカルだけ / Asana だけの `where`、Issue #270) と置き場所、TUI のタブと一覧、CLI と MCP のビューの操作を書く。ビューは Asana のプロジェクトだけのもので、保存した検索やマイタスクの表示は扱わない。今の実装は `internal/config/views.go`、`internal/app/views.go`、`internal/tui/views.go`、`internal/cli/views.go`、`internal/mcpserver/views.go`。
 
 - ビューの中身と置き場所
 - ビューの決まり
@@ -377,6 +386,7 @@ TUI・CLI・MCP サーバーの 3 つの入り口が、置き場所のサービ�
 - TUI のビューの一覧
 - CLI と MCP のビュー
 - ビューで一覧を取る
+- ビューの表示するタスクの置き場所
 
 詳細: [specs/project-views/spec.md](specs/project-views/spec.md)
 
@@ -521,7 +531,7 @@ Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。
 
 ## task-filter — task-filter Specification
 
-タスクの絞り込みで、同じ軸に複数の値を指定する決まり (Issue #240)。同じ軸の値は OR、違う軸は AND、タグは「すべて付いている」も選べる。CLI・MCP・保存した検索・TUI で同じに扱い、値の 1 つずつを検査する。今の実装は `internal/readmodel/filter.go`、`internal/store/filter.go`、`internal/app/searches.go`。
+タスクの絞り込みの決まり。同じ軸に複数の値を指定するとき (Issue #240) は、同じ軸の値は OR、違う軸は AND、タグは「すべて付いている」も選べ、CLI・MCP・保存した検索・TUI で同じに扱い、値の 1 つずつを検査する。TUI で Asana とローカルが混ざる画面 (Asana のプロジェクトと検索) を、ローカルだけ / Asana だけに切り替えることもここで決める (Issue #270)。CLI・MCP の `--where` の読み方そのものは local-tasks が受け持つ。今の実装は `internal/readmodel/filter.go`、`internal/store/filter.go`、`internal/app/searches.go`。
 
 - 同じ軸の複数の値は OR、違う軸は AND
 - タグは「すべて付いている」も選べる
@@ -530,6 +540,7 @@ Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。
 - 保存した検索の複数の鍵
 - TUI で条件を付け外しして見せる
 - ローカルだけのタスクと GitHub の Item
+- TUI で表示するタスクの置き場所を切り替える
 
 詳細: [specs/task-filter/spec.md](specs/task-filter/spec.md)
 

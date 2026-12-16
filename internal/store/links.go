@@ -425,8 +425,8 @@ func (s *Store) manualLinksKept(ctx context.Context) (bool, error) {
 // GitHubLinkedTasks are the tasks pull request pullID is linked to (shown), from its text
 // or by hand, each once: Asana tasks, and desk tasks on the desk (Issue #263).
 func (s *Store) GitHubLinkedTasks(ctx context.Context, pullID string) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT l.dst_id FROM item_links l WHERE l.src_id = ? AND l.dst_place IN ('asana', 'desk')
-		AND `+shownLink+` ORDER BY l.dst_id`, pullID)
+	rows, err := s.db.QueryContext(ctx, `SELECT x.task FROM (`+linkPairsSQL("l.src_id = ?")+`) x
+		WHERE x.removed = 0 ORDER BY x.task`, pullID)
 	if err != nil {
 		return nil, err
 	}

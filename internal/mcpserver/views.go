@@ -36,6 +36,7 @@ type SaveViewInput struct {
 	Fields    []string `json:"fields,omitempty" jsonschema:"custom field filters, as list_tasks' fields (\"Priority=High\", or \"Priority\" for any value); saved by the field's gid"`
 	Assignees []string `json:"assignees,omitempty" jsonschema:"assignees (each \"me\", a user gid or name); none: everyone"`
 	GroupBy   string   `json:"group_by,omitempty" jsonschema:"as list_tasks' group_by (\"assignee\", a single-choice field, or two joined by \",\"); none: by section"`
+	Where     string   `json:"where,omitempty" jsonschema:"whose tasks: \"all\" (default: Asana's and the local-only ones), \"local\" (the local-only ones) or \"asana\""`
 	Overwrite bool     `json:"overwrite,omitempty" jsonschema:"replace the project's view of the same name (in its place); without it a taken name is an error"`
 }
 
@@ -66,13 +67,13 @@ func (s *Server) writeViews(ctx context.Context) app.Views {
 func (s *Server) addViewTools(srv *mcp.Server) {
 	addTool(s, srv, &mcp.Tool{Name: "list_views", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true},
 		Description: "List the projects' named views (the TUI's tabs, kept in views.toml): project, project_name (empty and missing: true when the cache lacks the project), " +
-			"number (its place among the project's views), name, and what it sets (mode, status, tags, tag_match, fields, assignees, group_by; left out: the default). " +
+			"number (its place among the project's views), name, and what it sets (mode, status, tags, tag_match, fields, assignees, group_by, where; left out: the default). " +
 			"list_tasks with project and view lists the tasks a view shows."}, s.listViews)
 	if s.ReadOnly {
 		return
 	}
 	addTool(s, srv, &mcp.Tool{Name: "save_view", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true), IdempotentHint: true, OpenWorldHint: ptr(false)},
-		Description: "Save a named view of an Asana project (a tab of the TUI, in views.toml on this computer; not in Asana): the mode, status, tags, custom fields, assignees and grouping. " +
+		Description: "Save a named view of an Asana project (a tab of the TUI, in views.toml on this computer; not in Asana): the mode, status, tags, custom fields, assignees, grouping and where (Asana's tasks, the local-only ones, or both: the default). " +
 			"Names of tags, fields and people are checked against the cache and saved as gids. At most 20 views per project. " +
 			"overwrite: true replaces the view of the same name. It changes no task, and is not sent anywhere."}, s.saveView)
 	addTool(s, srv, &mcp.Tool{Name: "delete_view", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true), OpenWorldHint: ptr(false)},
@@ -102,7 +103,7 @@ func (s *Server) saveView(ctx context.Context, _ *mcp.CallToolRequest, in SaveVi
 	// the file is opened only after that (Views.Save).
 	v, err := s.query().ResolveView(ctx, readmodel.SavedView{
 		Project: in.Project, Name: in.Name, Mode: in.Mode, Status: in.Status,
-		Tags: in.Tags, TagMatch: in.TagMatch, Fields: in.Fields, Assignees: in.Assignees,
+		Tags: in.Tags, TagMatch: in.TagMatch, Fields: in.Fields, Assignees: in.Assignees, Where: in.Where,
 	}, in.GroupBy)
 	if err != nil {
 		return nil, SaveViewOutput{}, err
@@ -140,10 +141,11 @@ func (s *Server) deleteView(ctx context.Context, _ *mcp.CallToolRequest, in Dele
 }
 
 // viewInput puts the conditions of the view in.View names into in (design.md 5 章): the
-// view's project, status, tags, fields, assignees and grouping. The conditions given with
-// it, include_subtasks and a where other than asana are errors (which would win is not
-// clear); limit, type, out and redact are kept.
-func (s *Server) viewInput(ctx context.Context, in *ListTasksInput) error {
+// view's project, status, tags, fields, assignees and grouping; it returns whose tasks the
+// view reads (app.ViewWhere, Issue #270). The conditions given with it, include_subtasks
+// and a where are errors (which would win is not clear); limit, type, out and redact are
+// kept.
+func (s *Server) viewInput(ctx context.Context, in *ListTasksInput) (app.Where, error) {
 	f := in.TaskFilterInput
 	var with []string
 	for _, c := range []struct {
@@ -161,20 +163,20 @@ func (s *Server) viewInput(ctx context.Context, in *ListTasksInput) error {
 		}
 	}
 	if len(with) > 0 {
-		return i18n.Errorf(tErrViewWith, strings.Join(with, ", "))
+		return app.Where{}, i18n.Errorf(tErrViewWith, strings.Join(with, ", "))
 	}
 	if in.IncludeSubtasks {
-		return i18n.Errorf(tErrViewSubtasks)
+		return app.Where{}, i18n.Errorf(tErrViewSubtasks)
 	}
-	if where, err := app.ParseWhere(in.Where, app.WhereAsana); err != nil || where != app.WhereAsana {
-		return i18n.Errorf(tErrViewWhere)
+	if in.Where != "" {
+		return app.Where{}, i18n.Errorf(tErrViewWhere)
 	}
 	if in.Project == "" {
-		return i18n.Errorf(tErrViewProject)
+		return app.Where{}, i18n.Errorf(tErrViewProject)
 	}
-	spec, groupBy, err := s.query().ViewSpec(ctx, s.views(), in.Project, in.View, s.Now())
+	spec, where, groupBy, err := s.query().ViewSpec(ctx, s.views(), in.Project, in.View, s.Now())
 	if err != nil {
-		return err
+		return app.Where{}, err
 	}
 	in.Project, in.Tags, in.TagMatch, in.Fields = spec.Project, spec.Tags, spec.TagMatch, spec.Fields
 	in.Assignees = spec.Assignees
@@ -183,6 +185,5 @@ func (s *Server) viewInput(ctx context.Context, in *ListTasksInput) error {
 	}
 	in.Completion, in.DueBefore, in.Overdue = spec.Completion, spec.DueBefore, spec.Overdue
 	in.GroupBy = groupBy
-	in.Where = ""
-	return nil
+	return where, nil
 }

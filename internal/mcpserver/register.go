@@ -106,6 +106,7 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 			" An Asana task's local-only subtasks and local thread (kept on this computer, never in Asana) are apart: local_subtasks, " +
 			"local_thread (the newest 10; get_local_thread reads all) and local_thread_total." + outNote}, s.getTaskTool)
 	s.addThreadTools(srv)
+	s.addActivityTool(srv) // (read only: also with --read-only, Issue #267)
 	addTool(s, srv, &mcp.Tool{Name: "get_attachment", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 		Description: "Get an attachment of a task. Images are returned as image content so you can look at them " +
 			"(e.g. those referenced as ![画像](asana:<gid>) in a description); other files return their local path."}, s.getAttachment)
@@ -140,6 +141,7 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 		Description: syncDesc}, s.sync)
 
 	s.addPullReviewTools(srv)
+	s.addPullLinkIndexTool(srv) // (read only: also with --read-only, Issue #266)
 	s.addInboxTools(srv)
 	s.addGoalTools(ctx, srv)
 	s.addSearchTools(srv)

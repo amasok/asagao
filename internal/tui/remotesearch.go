@@ -55,6 +55,10 @@ func (m *Model) searchAsana() tea.Cmd {
 		m.status = tRemoteNeedQuery.In(m.lang)
 		return nil
 	}
+	if m.shownWhere() == whereLocal { // Asana's finds would not be shown (Issue #270)
+		m.status = tRemoteLocalOnly.F(m.lang, m.actionKey("filter"))
+		return nil
+	}
 	if m.asana() == nil && m.deps.Remote.NeverConnects() {
 		m.status = tRemoteOffline.In(m.lang)
 		return nil

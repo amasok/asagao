@@ -41,6 +41,31 @@ type PullSummary struct {
 	Viewer string `json:"-"`
 }
 
+// PullLinkPair is one pair of a pull request and a task, as `pr links` and
+// list_pull_request_links give it (Issue #266, design 2.1). Link is "manual" when it is
+// linked (or removed) by hand, else "text"; Actor who did it by hand.
+type PullLinkPair struct {
+	Pull    PullLinkPull `json:"pull"`
+	Task    string       `json:"task"`
+	Link    string       `json:"link"`
+	Actor   string       `json:"actor"`
+	Removed bool         `json:"removed"`
+}
+
+// PullLinkPull is the part of a PullSummary a PullLinkPair has.
+type PullLinkPull struct {
+	ID       string `json:"id"`
+	Repo     string `json:"repo,omitempty"`
+	Number   int    `json:"number,omitempty"`
+	Title    string `json:"title,omitempty"`
+	URL      string `json:"url,omitempty"`
+	State    string `json:"state"`
+	Author   string `json:"author"`
+	External bool   `json:"external"`
+	Missing  bool   `json:"missing"`
+	Pending  bool   `json:"pending,omitempty"`
+}
+
 // PullDetail is a pull request with its details (its comments), as `pr show` and
 // get_pull_request_reviews give it. Threads is nil until the details were fetched.
 type PullDetail struct {

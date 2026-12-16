@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/gid"
@@ -28,6 +29,52 @@ type PullQueryStore interface {
 	// pull requests GitHub's cache has, not missing, by pullreq.Key.ID (Issue #167).
 	PRFieldValues(ctx context.Context, taskGIDs []string, field string) (map[string]readmodel.PRFieldValue, error)
 	KeptPulls(ctx context.Context, keys []readmodel.PullSpec) (map[string]bool, error)
+	// PullLinkIndex is every pair of a pull request and a task, of repos (lower case) when
+	// given (Issue #266).
+	PullLinkIndex(ctx context.Context, repos []string) ([]readmodel.PullLinkPair, error)
+}
+
+// MaxPullLinkRepos is the most repositories PullLinkIndex takes (Issue #266).
+const MaxPullLinkRepos = 100
+
+// The errors of PullLinkIndex's repositories: the entry points say them in their words
+// (`--repo`, repos).
+var (
+	ErrPullLinkRepoForm  = i18n.Errorf(tPullLinkRepoForm)
+	ErrPullLinkRepoCount = i18n.Errorf(tPullLinkRepoCount, MaxPullLinkRepos)
+)
+
+// PullLinkIndex is every pair of a pull request and a task in the cache (`pr links`,
+// list_pull_request_links; Issue #266, design 4 章), removed ones too; with repos, only the
+// pull requests of those (owner/name, case ignored). It reads only the cache, and none
+// when GitHub is not in use. Repos of another form, or more than MaxPullLinkRepos, are an
+// error before anything is read.
+func (q Query) PullLinkIndex(ctx context.Context, repos []string) ([]readmodel.PullLinkPair, error) {
+	if len(repos) > MaxPullLinkRepos {
+		return nil, ErrPullLinkRepoCount
+	}
+	var want []string
+	for _, r := range repos {
+		if !pullreq.ValidRepo(r) {
+			return nil, ErrPullLinkRepoForm
+		}
+		if r = strings.ToLower(r); !slices.Contains(want, r) {
+			want = append(want, r)
+		}
+	}
+	out := []readmodel.PullLinkPair{}
+	if q.Pulls == nil {
+		return out, nil
+	}
+	v, err := q.GitHubView(ctx)
+	if err != nil || !v.InUse {
+		return out, err
+	}
+	got, err := q.Pulls.PullLinkIndex(ctx, want)
+	if err != nil || got == nil {
+		return out, err
+	}
+	return got, nil
 }
 
 // TaskPullsView is a task's pull requests (its section in the TUI's detail, `task show`):

@@ -64,6 +64,14 @@ var (
 	tDeskExported      = i18n.New("ローカルのデータを書き出しました: %s（プロジェクト %d 件・タスク %d 件・コメント %d 件）", "Exported the local data: %s (projects: %d, tasks: %d, comments: %d)")
 )
 
+// local activity (desk_activity.go, Issue #267).
+var (
+	tActivityGap  = i18n.New("%d 件より前の動きは残っていません。読んでいない動きがあります", "Activity older than the last %d entries is gone; some of it was not read")
+	tActivityMore = i18n.New("まだあります。続きは --after %d", "There is more: go on with --after %d")
+	tActivityNext = i18n.New("続きは --after %d", "Go on with --after %d")
+	tActivityNone = i18n.New("新しい動きはありません (続きは --after %d)", "No new activity (go on with --after %d)")
+)
+
 // local comment, thread and send (desk_thread.go).
 var (
 	tThreadWrote       = i18n.New("ローカルの会話に書きました", "Wrote in the local thread")

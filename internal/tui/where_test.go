@@ -1,0 +1,258 @@
+package tui
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/amasok/asagao/internal/config"
+	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/readmodel"
+)
+
+// The list shown as the local-only tasks or Asana's only (Issue #270 段 2).
+
+// whereHarness opens 新居 (1001) of viewsStore with a local-only task placed in it (手元の
+// メモ, due 2026-11-10: overdue on testNow) and the views of f.
+func whereHarness(t *testing.T, vs ...readmodel.SavedView) (*harness, config.ViewFile) {
+	t.Helper()
+	st := viewsStore(t)
+	w := newDeskWriter(t, st, desk.ByCLI, testNow.Add(-time.Hour))
+	w.task(desk.NewTask{Name: "手元のメモ", ProjectGID: "1001", SectionGID: "11", DueOn: "2026-11-10"})
+	f := viewsFile(t, vs...)
+	d := onStore(st, Deps{Now: func() time.Time { return testNow }, Views: f})
+	d.App = d.App.WithDesk(desk.ByTUI, t.TempDir())
+	testStores.Store(d.App, st)
+	h := &harness{t: t, m: New(context.Background(), d)}
+	h.send(tea.WindowSizeMsg{Width: 140, Height: 30})
+	h.run(h.m.Init())
+	h.openProject("1001")
+	return h, f
+}
+
+// chooseWhere picks w in f's chooser.
+func (h *harness) chooseWhere(w listWhere) {
+	h.t.Helper()
+	h.key("f")
+	p := h.m.picker
+	if p == nil || p.kind != pickFilter {
+		h.t.Fatal("f opened no filter chooser")
+	}
+	for i, it := range p.items {
+		if it.value == filterValueWhere+w.name() {
+			if it.disabled {
+				h.t.Fatalf("%s is disabled: %s", w.name(), it.hint)
+			}
+			p.cursor = i
+			h.key("enter")
+			return
+		}
+	}
+	h.t.Fatalf("no %s in %+v", w.name(), p.items)
+}
+
+// listedNames are the names of the tasks listed, local-only ones as "⌂ name".
+func (h *harness) listedNames() []string {
+	var out []string
+	for _, r := range h.m.list.all {
+		if r.task == nil {
+			continue
+		}
+		n := r.task.Name
+		if r.task.Place.IsDesk() {
+			n = markLocal + " " + n
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
+func hasName(names []string, n string) bool {
+	for _, x := range names {
+		if x == n {
+			return true
+		}
+	}
+	return false
+}
+
+func TestWhereInAsanaProject(t *testing.T) {
+	h, _ := whereHarness(t)
+	if got := h.listedNames(); !hasName(got, "⌂ 手元のメモ") || !hasName(got, "ソファを買う") {
+		t.Fatalf("all: %v", got)
+	}
+	h.chooseWhere(whereLocal)
+	if got := h.listedNames(); len(got) != 1 || got[0] != "⌂ 手元のメモ" {
+		t.Fatalf("local only: %v", got)
+	}
+	if s := h.screen(); !strings.Contains(s, "[⌂ ローカルだけ]") {
+		t.Errorf("no badge in the header:\n%s", s)
+	}
+	h.chooseWhere(whereAsana)
+	got := h.listedNames()
+	if hasName(got, "⌂ 手元のメモ") || !hasName(got, "ソファを買う") {
+		t.Fatalf("Asana only: %v", got)
+	}
+	if s := h.screen(); !strings.Contains(s, "[Asana だけ]") {
+		t.Errorf("no badge in the header:\n%s", s)
+	}
+
+	// with the status: 期限切れ and local only
+	h.chooseWhere(whereLocal)
+	h.chooseFilter(filterOverdue)
+	if got := h.listedNames(); len(got) != 1 || got[0] != "⌂ 手元のメモ" {
+		t.Fatalf("overdue local: %v", got)
+	}
+	// the board reads the same rows
+	h.m.mode = viewBoard
+	h.run(h.m.loadTasks())
+	if got := h.listedNames(); len(got) != 1 {
+		t.Fatalf("board: %v", got)
+	}
+}
+
+func TestWhereEmptyListSaysSo(t *testing.T) {
+	h, _ := whereHarness(t)
+	h.chooseWhere(whereLocal)
+	h.chooseFilter(filterCompleted)
+	s := h.screen()
+	if !strings.Contains(s, "⌂ ローカルだけ を表示しています (f で切り替え)") {
+		t.Errorf("no hint of where:\n%s", s)
+	}
+	if strings.Contains(s, "でタスクを追加") {
+		t.Errorf("an add hint while narrowed:\n%s", s)
+	}
+}
+
+func TestWhereNotOnMyTasksOrLocalProject(t *testing.T) {
+	h, _ := whereHarness(t)
+	h.chooseWhere(whereLocal)
+	h.key("h", "g", "l") // My Tasks
+	if h.m.whereApplies() {
+		t.Fatal("where applies on My Tasks")
+	}
+	if s := h.screen(); strings.Contains(s, "ローカルだけ]") {
+		t.Errorf("badge on My Tasks:\n%s", s)
+	}
+	if got := h.listedNames(); !hasName(got, "ソファを買う") {
+		t.Errorf("My Tasks narrowed: %v", got)
+	}
+	h.key("f")
+	for _, it := range h.m.picker.items {
+		if strings.HasPrefix(it.value, filterValueWhere) && (!it.disabled || it.hint != "プロジェクトと検索だけ") {
+			t.Errorf("not disabled on My Tasks: %+v", it)
+		}
+	}
+	// the cursor is on the status now, below the heading
+	if it := h.m.picker.items[h.m.picker.cursor]; it.value != filterValueStatus+"0" {
+		t.Errorf("cursor on %+v", it)
+	}
+	h.key("esc")
+	if h.m.list.where != whereLocal {
+		t.Error("where was forgotten")
+	}
+}
+
+func TestWhereSearchAndAsanaSearch(t *testing.T) {
+	h, _ := whereHarness(t)
+	h.key("h", "g", "l") // My Tasks: a search applies from anywhere
+	h.m.search.query = "の"
+	h.run(h.m.loadTasks())
+	if got := h.listedNames(); !hasName(got, "⌂ 手元のメモ") {
+		t.Fatalf("search all: %v", got)
+	}
+	h.chooseWhere(whereAsana)
+	if got := h.listedNames(); hasName(got, "⌂ 手元のメモ") {
+		t.Fatalf("search Asana only: %v", got)
+	}
+	h.chooseWhere(whereLocal)
+	if got := h.listedNames(); len(got) != 1 || got[0] != "⌂ 手元のメモ" {
+		t.Fatalf("search local only: %v", got)
+	}
+	if cmd := h.m.searchAsana(); cmd != nil || !strings.Contains(h.m.status, "ローカルだけを表示中です") {
+		t.Errorf("g searched Asana with local only: %q", h.m.status)
+	}
+	// Asana's finds are not added when only the local-only ones are shown
+	h.m.search.remote = remoteFound{query: h.m.search.query, gids: []string{"601"}}
+	h.run(h.m.loadTasks())
+	if got := h.listedNames(); hasName(got, "片付け") {
+		t.Errorf("found added with local only: %v", got)
+	}
+}
+
+func TestWhereCalendar(t *testing.T) {
+	h, _ := whereHarness(t)
+	h.m.mode = viewCalendar
+	h.m.cal.day = testNow
+	h.run(h.m.loadTasks())
+	day := func() []readmodel.TaskSummary { return h.m.cal.tasks["2026-11-10"] }
+	if ts := day(); len(ts) != 2 {
+		t.Fatalf("all on 11-10: %+v", ts)
+	}
+	if s := h.screen(); !strings.Contains(s, "⌂ 手元のメモ") {
+		t.Errorf("no ⌂ in the calendar:\n%s", s)
+	}
+	h.chooseWhere(whereLocal)
+	if ts := day(); len(ts) != 1 || !ts[0].Place.IsDesk() {
+		t.Fatalf("local on 11-10: %+v", ts)
+	}
+	h.chooseWhere(whereAsana)
+	if ts := day(); len(ts) != 1 || ts[0].Place.IsDesk() {
+		t.Fatalf("Asana on 11-10: %+v", ts)
+	}
+}
+
+func TestWhereViews(t *testing.T) {
+	h, f := whereHarness(t, readmodel.SavedView{Project: "1001", Name: "手元", Where: "local"})
+	h.key("1")
+	if h.m.list.where != whereLocal {
+		t.Fatalf("where not put in: %v", h.m.list.where)
+	}
+	if _, changed := h.m.activeView(); changed {
+		t.Error("* on a view just chosen")
+	}
+	if got := h.listedNames(); len(got) != 1 {
+		t.Errorf("view local: %v", got)
+	}
+	h.chooseWhere(whereAsana)
+	if _, changed := h.m.activeView(); !changed {
+		t.Error("no * after changing where")
+	}
+	h.chooseWhere(whereLocal)
+	if _, changed := h.m.activeView(); changed {
+		t.Error("* after changing where back")
+	}
+
+	// overwriting with another tag keeps where = "local"
+	h.m.list.tagFilters = []namedGID{{"2001", "急ぎ"}}
+	h.run(h.m.overwriteView("手元"))
+	if vs := loadedViews(t, f); len(vs) != 1 || vs[0].Where != "local" || len(vs[0].Tags) != 1 {
+		t.Fatalf("overwritten: %+v", vs)
+	}
+	// and with Asana only, it is written as such
+	h.chooseWhere(whereAsana)
+	h.run(h.m.overwriteView("手元"))
+	if vs := loadedViews(t, f); vs[0].Where != "asana" {
+		t.Fatalf("overwritten asana: %+v", vs)
+	}
+	// all is not written
+	h.chooseWhere(whereAll)
+	h.run(h.m.saveNewView("両方"))
+	for _, v := range loadedViews(t, f) {
+		if v.Name == "両方" && v.Where != "" {
+			t.Errorf("all written: %+v", v)
+		}
+	}
+}
+
+func TestWhereViewWithoutWhereIsAll(t *testing.T) {
+	h, _ := whereHarness(t, readmodel.SavedView{Project: "1001", Name: "ふつう"})
+	h.chooseWhere(whereLocal)
+	h.key("1")
+	if h.m.list.where != whereAll {
+		t.Fatalf("a view without where: %v", h.m.list.where)
+	}
+}

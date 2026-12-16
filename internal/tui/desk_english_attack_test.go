@@ -203,8 +203,8 @@ func TestAttackCollapseKeysSameInBothLanguages(t *testing.T) {
 	st := hs.m.deps.App
 	for _, filter := range []filterMode{filterAll, filterCompleted} {
 		sc := scope{kind: scopeMyTasks}
-		en, err1 := queryRows(ctx, i18n.En, st, sc, nil, "", filter, narrowing{}, testNow, nil)
-		ja, err2 := queryRows(ctx, i18n.Ja, st, sc, nil, "", filter, narrowing{}, testNow, nil)
+		en, err1 := queryRows(ctx, i18n.En, st, sc, nil, "", filter, whereAll, narrowing{}, testNow, nil)
+		ja, err2 := queryRows(ctx, i18n.Ja, st, sc, nil, "", filter, whereAll, narrowing{}, testNow, nil)
 		if err1 != nil || err2 != nil {
 			t.Fatalf("%v %v", err1, err2)
 		}
