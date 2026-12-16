@@ -6,7 +6,7 @@
 
 | 領域 | 概要 | 要件数 |
 |---|---|---|
-| [agent-support](specs/agent-support/spec.md) | Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.js… | 31 |
+| [agent-support](specs/agent-support/spec.md) | Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.js… | 34 |
 | [ask-agent](specs/ask-agent/spec.md) | TUI・CLI・MCP から、タスク・木・プロジェクトの中身と質問を 1 つの文章にまとめて、設定 `[agent]` のエージェント (コマンドか共有フォルダ… | 15 |
 | [audit-log](specs/audit-log/spec.md) | Records the writes that the TUI, the CLI and the MCP server make to Asana and Gi… | 8 |
 | [auth-token](specs/auth-token/spec.md) | Asana にログインし、トークンを保存して使う振る舞いの基準。OAuth (PKCE) と Personal Access Token (PAT)、トークンの… | 13 |
@@ -16,7 +16,7 @@
 | [github-projects](specs/github-projects/spec.md) | GitHub Projects (v2) を読み取りだけで扱う振る舞いの基準 (Issue #105)。設定 `[github] projects` に書いた … | 9 |
 | [github-write](specs/github-write/spec.md) | GitHub Projects (v2) の Item のフィールドを変えることと、ローカルのタスク (`desk:`) を Project の下書きか、設定 … | 14 |
 | [local-tasks](specs/local-tasks/spec.md) | この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人… | 48 |
-| [outbox-push](specs/outbox-push/spec.md) | ローカルの変更を outbox (送信待ちの操作) に積み、Asana に送り (push)、送れたか分からないときに Asana を見て照合する振る舞いの基準… | 78 |
+| [outbox-push](specs/outbox-push/spec.md) | ローカルの変更を outbox (送信待ちの操作) に積み、Asana に送り (push)、送れたか分からないときに Asana を見て照合する振る舞いの基準… | 79 |
 | [place-providers](specs/place-providers/spec.md) | TUI・CLI・MCP サーバーの 3 つの入り口が、置き場所のサービス (今は Asana) に `app.Remote` を通して届くときの基準。接続の持ち… | 7 |
 | [project-views](specs/project-views/spec.md) | プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身 (状態・タグ・項目・… | 9 |
 | [remote-search](specs/remote-search/spec.md) | キャッシュにないタスク・ユーザー・タグを Asana で探す振る舞いの基準 (Issue #36)。検索 API と typeahead (プランで使えなければ… | 9 |
@@ -32,7 +32,7 @@
 | [ui-language](specs/ui-language/spec.md) | TUI・CLI・MCP の表示を日本語と英語で出す。言語は `ASAGAO_LANG`、設定の `[ui] language`、ロケールの順に決め、3 つの入り… | 4 |
 | [web-approval](specs/web-approval/spec.md) | 承認待ちの書き込みを、TUI の外からブラウザで passkey (WebAuthn) を使って承認するための基準。`asagao web` は localho… | 6 |
 | [write-approval](specs/write-approval/spec.md) | エージェント (CLI と MCP) の書き込みを outbox に承認待ちとして積み、人が TUI (と web の passkey) で中身を見て承認したも… | 7 |
-| [write-flow](specs/write-flow/spec.md) | TUI・CLI・MCP サーバーの 3 つの入り口が、書き込みを受けてからローカルに反映し、outbox に積み、送り、結果を知らせるまでの流れの基準。入り口ご… | 46 |
+| [write-flow](specs/write-flow/spec.md) | TUI・CLI・MCP サーバーの 3 つの入り口が、書き込みを受けてからローカルに反映し、outbox に積み、送り、結果を知らせるまでの流れの基準。入り口ご… | 54 |
 
 ## agent-support — agent-support Specification
 
@@ -69,6 +69,9 @@ Claude Code などの AI エージェントに asagao を使わせるための�
 - MCP の sync を取り込むだけにする引数
 - 送らない MCP サーバー
 - 送らない MCP サーバーで隠す道具
+- MCP の create_task で種類とフィールドを渡す
+- CLI の task create で種類とフィールドを渡す
+- 許可を絞ったサーバーの作成の種類とフィールド
 
 詳細: [specs/agent-support/spec.md](specs/agent-support/spec.md)
 
@@ -362,6 +365,7 @@ GitHub Projects (v2) の Item のフィールドを変えることと、ロー�
 - 追記は送る直前の Asana の値に足す
 - 項目の変更の畳み込み
 - 追記の区切りを送るときも守る
+- 作成のカスタムフィールドを断られたらフィールドだけを取りやめる
 
 詳細: [specs/outbox-push/spec.md](specs/outbox-push/spec.md)
 
@@ -652,7 +656,7 @@ TUI・CLI・MCP の表示を日本語と英語で出す。言語は `ASAGAO_LANG
 
 ## write-flow — write-flow (入り口ごとの書き込みの流れ)
 
-TUI・CLI・MCP サーバーの 3 つの入り口が、書き込みを受けてからローカルに反映し、outbox に積み、送り、結果を知らせるまでの流れの基準。入り口ごとの違い (タスク作成の欄、名前の解決、期日の解釈、知らせ方) も、今の振る舞いとして書く。構成を移す段階 a (アプリケーション層) では、この仕様を変えずにユースケースを 1 か所にまとめる。今の実装は `internal/tui` (write.go、edit.go ほか)、`internal/cli` (write.go、project.go)、`internal/mcpserver` (server.go、upload.go)。
+TUI・CLI・MCP サーバーの 3 つの入り口が、書き込みを受けてからローカルに反映し、outbox に積み、送り、結果を知らせるまでの流れの基準。入り口ごとの違い (タスク作成の欄と、作るときに決める種類・カスタムフィールド、クイック追加の文法、名前の解決、期日と開始日の変え方、知らせ方) も、今の振る舞いとして書く。outbox に積んだあとの送り方と照合は outbox-push、承認は write-approval が扱う。今の実装は `internal/app` (tasks.go、create_fields.go、quickadd.go ほか)、`internal/tui` (write.go、quickadd.go ほか)、`internal/cli` (write.go、quickadd.go、project.go)、`internal/mcpserver` (server.go、upload.go)。
 
 - 書き込みはローカルが先
 - 入り口ごとの送り方
@@ -700,5 +704,13 @@ TUI・CLI・MCP サーバーの 3 つの入り口が、書き込みを受けて�
 - 送り手の名前の差し込み
 - 末尾の 1 行の見せ方と札
 - 末尾の 1 行の設定の検査
+- 作成の種類とフィールドは書く前に確かめる
+- 作成のカスタムタイプは作成のあとに付ける
+- ローカルだけのタスクの作成の種類とフィールド
+- 承認の画面に作成の種類とフィールドを出す
+- クイック追加の種類の読み方
+- クイック追加の種類を読まないとき
+- CLI で期日だけを変える
+- CLI で種類と開始日を一緒に変える
 
 詳細: [specs/write-flow/spec.md](specs/write-flow/spec.md)
