@@ -2,6 +2,8 @@ package mcpserver
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -33,6 +35,9 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 	text, fieldsNote, commentNote := instructions, "", ""
 	if required {
 		text, fieldsNote, commentNote = instructions+requiredInstructions, requiredFieldsDesc, requiredToolDesc
+	}
+	if s.PullOnly && !s.ReadOnly {
+		text = pullOnlyInstructions(text) // Issue #272: this server never sends
 	}
 	if !s.ReadOnly {
 		text += s.AllowWrite.allowInstructions() // Issue #188: what --allow-write allows
@@ -134,10 +139,15 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 	syncDesc := "Send queued local changes to Asana, then pull changes from Asana into the cache " +
 		"(incremental; full=true re-fetches everything and removes deleted tasks). " +
 		"pull_only=true only pulls: queued local changes, also the user's, are left for the user to send."
-	if s.ReadOnly {
+	switch {
+	case s.ReadOnly:
 		syncDesc = "Pull changes from Asana into the cache (incremental; full=true re-fetches everything and removes deleted tasks). " +
 			"This server is read-only: queued local changes are not sent (the TUI or `asagao sync` sends them). " +
 			"pull_only has no effect: this server never sends."
+	case s.PullOnly: // Issue #272 (design.md 3.4)
+		syncDesc = "Pull changes from Asana into the cache (incremental; full=true re-fetches everything and removes deleted tasks). " +
+			"This server does not send: queued local changes, also those this server's writes queued, are not sent " +
+			"(the TUI or `asagao sync` sends them). pull_only has no effect: this server never sends."
 	}
 	addTool(s, srv, &mcp.Tool{Name: "sync", Annotations: &mcp.ToolAnnotations{IdempotentHint: true, OpenWorldHint: ptr(true)},
 		Description: syncDesc}, s.sync)
@@ -236,6 +246,11 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 		// refuses them by name)
 		if s.AllowWrite != nil {
 			srv.RemoveTools(s.AllowWrite.refusedTools()...)
+		}
+		// Issue #272: the tools that write Asana at once are not listed (receive refuses
+		// them by name)
+		if s.PullOnly {
+			srv.RemoveTools(slices.Sorted(maps.Keys(pullOnlyHidden))...)
 		}
 	}
 	return srv

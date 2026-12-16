@@ -13,6 +13,10 @@ var (
 	tNoteSyncPullOnly = i18n.New(
 		"取り込むだけ: 積んである変更 %d 件は送っていません (TUI か `asagao sync` が送ります)。",
 		"pull only: %d queued change(s) were not sent (the TUI or `asagao sync` sends them).")
+	// a write on a server started with --pull-only (Issue #272, design.md 3.3)
+	tNoteQueuedPullOnly = i18n.New(
+		"積みました。このサーバーは送りません: 利用者が同期したとき (TUI か `asagao sync`) に送られます。",
+		"queued; this server does not send: it is sent when the user syncs (the TUI or `asagao sync`).")
 	tNoteAccountChanged = i18n.New(
 		"いまログインしている Asana のアカウントは、キャッシュを同期したアカウントと違うので、同期を止めています (前のアカウントの未送信の変更が %d 件)。利用者に伝えて、選んでもらってください: 変更を送るなら前のアカウントでログインし直す (`asagao auth login`)、新しいアカウントを使うならキャッシュを初期化する (`asagao reset`、または TUI のメニューの %q。未送信の変更は先に JSON ファイルに控えます)。この MCP サーバーはリセットできません。(%s)",
 		"the Asana account now logged in is not the one this local data was synced with, so syncing is stopped (%d unsent change(s) from the previous account). Tell the user, and let them choose: log in again with the previous account (`asagao auth login`) to send the changes, or reset the local data to use the new account (`asagao reset`, or %q in the TUI menu; unsent changes are backed up to a JSON file first). This MCP server cannot reset. (%s)")

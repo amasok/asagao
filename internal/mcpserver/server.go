@@ -12,6 +12,7 @@ package mcpserver
 import (
 	"context"
 	"reflect"
+	"strings"
 	stdsync "sync"
 	"sync/atomic"
 	"time"
@@ -96,6 +97,25 @@ const instructions = `Asana tasks from a local cache that asagao keeps in sync.
 - get_context returns the project and task of the repository the server runs in (.asana.json), if it has one.
   Prompts ` + "`standup`" + `, triage_overdue and weekly_review are the routine requests.`
 
+// The parts of the instructions `asagao mcp --pull-only` says otherwise (Issue #272,
+// design.md 3.4): its writes are queued and never sent by it. A test keeps them in the
+// instructions (a part missing would leave the server saying it sends).
+const (
+	writesSent = `- Writes to Asana tasks (create_task, update_task, add_comment) are applied to the cache
+  immediately and sent to Asana right away when online. If offline, they are queued and sent
+  on the next sync; the response says whether the change was sent.`
+	writesQueued = `- Writes are applied to the cache and queued; this server never sends them. They reach
+  Asana when the user syncs in the TUI or with ` + "`asagao sync`" + `. ` + "`sync`" + ` only pulls.`
+	localGIDSent   = `it WILL reach Asana on the next sync.`
+	localGIDQueued = `it WILL reach Asana when the user syncs.`
+)
+
+// pullOnlyInstructions is text (the instructions) as a --pull-only server says them.
+func pullOnlyInstructions(text string) string {
+	text = strings.Replace(text, writesSent, writesQueued, 1)
+	return strings.Replace(text, localGIDSent, localGIDQueued, 1)
+}
+
 // Server holds the dependencies of the MCP tools.
 type Server struct {
 	// App is the use cases over the local cache (internal/wire builds them): the tools
@@ -106,6 +126,10 @@ type Server struct {
 	Remote *app.Remote
 	// ReadOnly hides the write tools (create_task, update_task, add_comment, ...).
 	ReadOnly bool
+	// PullOnly is `asagao mcp --pull-only` (Issue #272): the write tools are listed (but
+	// pullOnlyHidden) and only queue; nothing is sent to Asana or GitHub, sync only pulls.
+	// The Remote is restricted (RestrictToPull), so a branch forgotten here sends nothing.
+	PullOnly bool
 	// ProbePlan is `asagao mcp` (Issue #239): when the cache does not know yet whether the
 	// plan offers goals and portfolios, New asks Asana (fetching them), and lists their tools
 	// only once Asana told it does. Without it they are listed unless a 402 refused them.
@@ -188,15 +212,18 @@ type Server struct {
 	Lang i18n.Lang
 }
 
+// sendsNothing reports whether the server never sends (--read-only or --pull-only).
+func (s *Server) sendsNothing() bool { return s.ReadOnly || s.PullOnly }
+
 // remote is how the tools reach Asana (Server.Remote, or one that never connects). The
-// read-only server only pulls: the outbox may hold changes the user queued in the TUI or
-// the CLI, which an agent must not be able to send.
+// read-only and the pull-only server only pull: the outbox may hold changes the user
+// queued in the TUI or the CLI, which an agent must not be able to send.
 func (s *Server) remote() *app.Remote {
 	s.once.Do(func() {
 		if s.Remote == nil {
 			s.Remote = app.NewRemote(app.RemoteConfig{})
 		}
-		if s.ReadOnly {
+		if s.sendsNothing() {
 			s.Remote.RestrictToPull()
 		}
 	})
@@ -257,8 +284,9 @@ func (s *Server) sync(ctx context.Context, _ *mcp.CallToolRequest, in SyncInput)
 		return nil, out, err
 	}
 	var err error
-	pullOnly := in.PullOnly || s.ReadOnly // (a read-only server's Remote only pulls whatever it is asked)
-	if out.Result, err = remote.Sync(ctx, readmodel.SyncOptions{ForceFull: in.Full, PullOnly: in.PullOnly}); err != nil {
+	// (a read-only or pull-only server's Remote only pulls whatever it is asked)
+	pullOnly := in.PullOnly || s.sendsNothing()
+	if out.Result, err = remote.Sync(ctx, readmodel.SyncOptions{ForceFull: in.Full, PullOnly: pullOnly}); err != nil {
 		if help := remote.Help(err); help != "" {
 			return nil, out, i18n.Errorf(tErrSyncNotLoggedIn, help)
 		}
@@ -317,6 +345,9 @@ func (s *Server) pushReport(ctx context.Context, t app.PushTarget) (WriteOutput,
 			gid = t.TaskGIDs[0]
 		}
 		return WriteOutput{TaskGID: gid}, app.PushReport{}
+	}
+	if s.PullOnly { // queued only: the user's sync sends it (design.md 3.3)
+		return s.queuedOutput(t), app.PushReport{}
 	}
 	pushNow := s.usecases(ctx).PushNow(s.remote().Help)
 	// Asana is reached before the push's timeout starts: the connection is kept for later
@@ -377,6 +408,17 @@ func (s *Server) pushReport(ctx context.Context, t app.PushTarget) (WriteOutput,
 		out.Note += tNoteDroppedDeleted.In(s.Lang)
 	}
 	return out, rep
+}
+
+// queuedOutput is the output of a write on a --pull-only server (design.md 3.3): queued,
+// not sent, the user's sync sends it. Nothing is asked of Asana or GitHub.
+func (s *Server) queuedOutput(t app.PushTarget) WriteOutput {
+	gid := ""
+	if len(t.TaskGIDs) > 0 {
+		gid = t.TaskGIDs[0]
+	}
+	// the local gids of what the write made: the later calls name it by them
+	return WriteOutput{TaskGID: gid, SectionGID: t.SectionGID, TimeEntryGID: t.TimeEntryGID, Note: tNoteQueuedPullOnly.In(s.Lang)}
 }
 
 func (s *Server) fetchDetails(ctx context.Context, gid string) error {

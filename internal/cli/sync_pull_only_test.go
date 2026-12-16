@@ -7,6 +7,18 @@ import (
 	"time"
 )
 
+// sync --pull-only with nothing queued says nothing of what it left (no first line).
+func TestSyncPullOnlyNothingQueued(t *testing.T) {
+	_, _, run := onlineDesk(t)
+	out, errOut, err := run("sync", "--pull-only")
+	if err != nil {
+		t.Fatalf("sync --pull-only: %v\n%s%s", err, out, errOut)
+	}
+	if strings.Contains(out+errOut, "Pull only") || strings.Contains(out+errOut, "not sent yet") {
+		t.Errorf("a line about what was left:\n%s%s", out, errOut)
+	}
+}
+
 // sync --pull-only (Issue #272) sends none of the changes not sent yet: they stay queued,
 // the first line says how many, and --json has them in push.remaining.
 func TestSyncPullOnlyLeavesQueued(t *testing.T) {

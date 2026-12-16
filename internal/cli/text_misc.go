@@ -9,7 +9,9 @@ import "github.com/amasok/asagao/internal/i18n"
 // mcp.go: --allow-write (Issue #188)
 var (
 	tMCPReadOnlyAllowWrite = i18n.New("--read-only と --allow-write は一緒に使えません", "--read-only and --allow-write cannot be used together")
-	tMCPUnknownFields      = i18n.New("注意: --allow-write の欄 %s は、キャッシュのどのプロジェクトにもありません (名前の書き間違いかもしれません。まだ取り込んでいないだけなら、そのままで構いません)",
+	tMCPReadOnlyPullOnly   = i18n.New("--read-only と --pull-only は一緒に使えません。--read-only も何も送りません。書き込みの道具が要るなら --pull-only だけを、要らないなら --read-only だけを付けてください",
+		"--read-only and --pull-only cannot be used together: --read-only sends nothing either. Give --pull-only alone to keep the write tools, or --read-only alone to have none")
+	tMCPUnknownFields = i18n.New("注意: --allow-write の欄 %s は、キャッシュのどのプロジェクトにもありません (名前の書き間違いかもしれません。まだ取り込んでいないだけなら、そのままで構いません)",
 		"warning: --allow-write names fields no project in the local data has: %s (a typo? if they are just not synced yet, this is fine)")
 	// --tool-prefix (Issue #258, design.md 1): said once when the server starts with it
 	tMCPToolPrefixNotice = i18n.New("asagao mcp: 道具の名前は %[1]s<道具> です (例: %[1]sadd_comment)。許可の決まり (allow・deny・ask) をこの名前に書き直し、asagao hook allow-local-only にも --tool-prefix を渡してください。",

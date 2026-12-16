@@ -43,6 +43,54 @@ var writeTools = map[string]bool{
 	"apply_agent_chat_proposals": true, // the desk, from a saved conversation's proposals (Issue #262)
 }
 
+// pullOnlyHidden are the write tools `asagao mcp --pull-only` hides (Issue #272, design.md
+// 3.2): they write Asana at once, not through the outbox, so the app layer refuses them
+// (readmodel.ErrPullOnly). They are not listed and are refused by name, writing nothing.
+var pullOnlyHidden = map[string]bool{
+	"create_task_from_template": true, "create_project_from_template": true, "duplicate_project": true,
+}
+
+// PullOnlyError is a call of a tool --pull-only hides (pullOnlyHidden): nothing was
+// written. It is readmodel.ErrPullOnly (RefusalCode: pull_only).
+type PullOnlyError struct{ Tool string }
+
+func (e *PullOnlyError) Error() string { return e.Localize(i18n.Default()) }
+
+// Localize is the error in l.
+func (e *PullOnlyError) Localize(l i18n.Lang) string { return tErrPullOnlyHidden.F(l, e.Tool) }
+
+func (e *PullOnlyError) Unwrap() error { return readmodel.ErrPullOnly }
+
+// CheckPullOnlyAllow refuses --allow-write values that name a tool --pull-only hides
+// (values as given): allowed, it still could not be used (design.md 3.1).
+func CheckPullOnlyAllow(values []string) error {
+	for _, raw := range values {
+		tool, _, _ := strings.Cut(strings.TrimSpace(raw), ":")
+		if tool = strings.TrimSpace(tool); pullOnlyHidden[tool] {
+			return i18n.Errorf(tErrAllowPullOnlyHidden, raw, tool)
+		}
+	}
+	return nil
+}
+
+// refusePullOnly is the answer to a call of a tool --pull-only hides, by name (design.md
+// 3.2): nothing is written, and its refused line has reason.code pull_only. nil: the call
+// goes on.
+func (s *Server) refusePullOnly(ctx context.Context, call *mcp.CallToolRequest) *mcp.CallToolResult {
+	if !s.PullOnly || s.ReadOnly || call.Params == nil || !pullOnlyHidden[call.Params.Name] {
+		return nil
+	}
+	tool := call.Params.Name
+	err := &PullOnlyError{Tool: tool}
+	notes := &auditNotes{}
+	ctx = s.auditCall(ctx, tool, notes)
+	text := err.Localize(s.Lang)
+	if note := s.auditDone(ctx, tool, call, nil, err, notes); note != "" {
+		text += "\n" + note
+	}
+	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: text}}}
+}
+
 // updateTaskAlways are the arguments of update_task any allowance of it brings: they
 // name the task or say how to write, not what changes.
 var updateTaskAlways = []string{"gid", "dry_run", "confirm"}

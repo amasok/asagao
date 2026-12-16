@@ -113,8 +113,14 @@ var (
 	tErrAllowEmpty    = i18n.New("--allow-write %q: 空です。書き込みの道具の名前を書いてください", "--allow-write %q: empty; write the name of a write tool")
 	tErrAllowNotWrite = i18n.New("--allow-write %q: 書き込みの道具ではありません。書ける道具: %s (%d 個)", "--allow-write %q: not a write tool. Write tools: %s (%d)")
 	tErrAllowRead     = i18n.New("--allow-write %q: 読み取りの道具です。読み取りの道具は許さなくても使えます", "--allow-write %q: a read tool; read tools can be used without being allowed")
-	tErrAllowSync     = i18n.New("--allow-write %q: sync (送るのと取り込むの) は許さなくても使えます。取り込むだけにするなら、sync の引数 pull_only を使ってください",
-		"--allow-write %q: sync (sending and fetching) can be used without being allowed; to only fetch, give sync pull_only")
+	tErrAllowSync     = i18n.New("--allow-write %q: sync (送るのと取り込むの) は許さなくても使えます。何も送らせないなら --pull-only で起動してください (呼ぶたびに決めるなら sync の引数 pull_only)",
+		"--allow-write %q: sync (sending and fetching) can be used without being allowed; to send nothing, start the server with --pull-only (or give sync pull_only on each call)")
+	// --pull-only (Issue #272, design.md 3.2)
+	tErrAllowPullOnlyHidden = i18n.New("--allow-write %q: %s は --pull-only では使えません (outbox を通らずにすぐ Asana に書くため)",
+		"--allow-write %q: %s cannot be used with --pull-only (it writes Asana at once, not through the outbox)")
+	tErrPullOnlyHidden = i18n.New(
+		"この MCP サーバー (--pull-only) では %s を使えません。outbox を通らずにすぐ Asana に書く道具で、このサーバーは何も送らないためです。何も書いていません。この変更が要るなら、利用者に頼んでください。",
+		"%s cannot be used on this server (--pull-only): it writes Asana at once, not through the outbox, and this server sends nothing. Nothing was written. Ask the user if this change is needed.")
 	tErrAllowGitHubOnly = i18n.New("--allow-write %q: GitHub の Item の欄 (gh:) を書けるのは custom_fields だけです",
 		"--allow-write %q: a GitHub item's field (gh:) can be given to custom_fields only")
 	tErrAllowUnknownArg = i18n.New("--allow-write %q: update_task に %q という引数はありません。指定できる引数: %s",

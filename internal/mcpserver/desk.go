@@ -85,8 +85,11 @@ func (s *Server) receive(next mcp.MethodHandler) mcp.MethodHandler {
 		}
 		by := clientActor(call.Session)
 		ctx = context.WithValue(ctx, actorKey{}, by)
-		s.Audit.SetEntry(by)      // the record's entry point: the client, as it named itself
-		asanaURLArgs(call.Params) // Asana URLs as gids, before anything reads the arguments (Issue #239)
+		s.Audit.SetEntry(by)                                // the record's entry point: the client, as it named itself
+		asanaURLArgs(call.Params)                           // Asana URLs as gids, before anything reads the arguments (Issue #239)
+		if res := s.refusePullOnly(ctx, call); res != nil { // Issue #272
+			return res, nil
+		}
 		if res := s.refuseNotAllowed(ctx, call); res != nil {
 			return res, nil
 		}
