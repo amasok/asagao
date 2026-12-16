@@ -21,6 +21,15 @@
 - `source_by <> ''` (Asana から写した発言。写した人の名前で `created_by` が入るので除く。`desk_copy.go`)。
 - ローカルのタスクの発言で、`created_at` がそのタスクの `created_at` と同じもの。写す・戻すは、タスクと発言を 1 つのトランザクションで同じ時刻 (`w.at`) に書くので、これで写した発言を外せる。`source_by` は、移行 35 より前に写したものと、Asana の書き手の名前が空のもの (`desk_copy.go` の `copyComments`) で `''` のままのため、`source_by` だけでは外しきれない。ふつうの書き込みでタスクと発言が同じ時刻になることは無い (別のトランザクションで、それぞれ `now` を取る)。
 
+**数える書き手** (承認のときに足した決まり): スレッドの発言は、Asana に送ったとき、送った人で数える。
+
+- 人が確かめて送ったもの (`DeskSendComment` で `in.Auto` が偽。送った記録 (`item_links` の `'sent'` 行) の `sent_values` の `by` が人) は、`sending`・`done`・`maybe` (送り中・送った・Asana にあるかもしれない) のあいだ、**人の発言**として数える。人が確かめて送ったのは、AI の問いを受け取ったしるしのため。
+- エージェントがひとりで送ったもの (`Auto`、`by` が AI) は、元のとおり AI の発言として数える。
+- 送るのを取りやめて戻った (`returned`) ものは、元の書き手 (`created_by`) で数える。
+- 並べる順番は発言の `created_at` のまま (送った時刻ではない)。
+
+SQL は「`sent` 行が `sending`・`done`・`maybe` で `by` が空でなければ `by`、そうでなければ `created_by`」を数える書き手として返し、Go はそれを `AwaitsReply` に渡す。`awaiting_reply_by` もこの書き手。
+
 - 人が返事する (会話に書く) と、最後の数える発言が人になり、外れる。
 - AI の発言を消すと、その前の発言で決め直す (状態を持たないので、読むたびに求める)。
 - 発言を直しても (`comment edit`)、書いた時刻と書き手は変わらないので、返事待ちは変わらない。
@@ -189,7 +198,7 @@ last AS (
            WHERE c.task_gid = cand.gid AND c.source_by = '' AND c.created_by <> ? AND c.created_at <> cand.born
            ORDER BY c.created_at DESC, c.rowid DESC LIMIT 1) AS rid
   FROM cand)
-SELECT c.task_gid, c.created_at, c.created_by, substr(c.text_md, 1, 400)
+SELECT c.task_gid, c.created_at, <数える書き手 (2 章)>, substr(c.text_md, 1, 400)
 FROM last JOIN desk_comments c ON c.rowid = last.rid
 ```
 
@@ -241,7 +250,7 @@ FROM last JOIN desk_comments c ON c.rowid = last.rid
 
 ## 8. テスト
 
-1. 決まり (store): AI → 返事待ち。AI → 人 → 外れる。人 → AI → 返事待ち。AI の発言を消す → 前の発言で決め直す。`system` と写した発言 (`source_by` あり、Asana の書き手の名前が空で `source_by` が空の写し、タスクと同じ時刻の発言) は数えない。同じ `created_at` は `rowid` で決める。
+1. 決まり (store): AI → 返事待ち。AI → 人 → 外れる。人 → AI → 返事待ち。AI の発言を消す → 前の発言で決め直す。`system` と写した発言 (`source_by` あり、Asana の書き手の名前が空で `source_by` が空の写し、タスクと同じ時刻の発言) は数えない。同じ `created_at` は `rowid` で決める。スレッドの AI の発言を人が確かめて送ると外れ (送り中・送った・あるかもしれない)、エージェントがひとりで送っても外れず、取りやめて戻るとまた返事待ちになる。
 2. 完了したタスク・上げたタスク・消したタスク・削除を積んだ Asana のタスク・キャッシュに無いスレッドは返事待ちにしない。完了を戻すと返事待ちに戻る。
 3. `CountsForReply` の SQL と Go の突き合わせ (書き手の表)。
 4. 速さ: 会話のあるタスク 2,000 件・発言 20,000 件で `DeskAwaitingReplies` の `EXPLAIN QUERY PLAN` が `desk_comments_task` を引き (SEARCH)、`desk_comments` を SCAN しない (時間では測らない)。
