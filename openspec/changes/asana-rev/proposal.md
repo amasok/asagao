@@ -10,7 +10,7 @@
 
 ## 何を変えるか
 
-- store に Asana の版数 `desk_meta.asana_rev` を足す。Asana のキャッシュを変える入口 (同期・送信・積む書き込み・初期化など) が、1 回の処理につき 1 回上げる (design.md 2 章)。
+- store に Asana の版数 `desk_meta.asana_rev` を足す。Asana のキャッシュを変える入口 (同期・送信・積む書き込み・直に作る操作・初期化など) が、1 回の処理につき 1 回上げる (design.md 2 章)。
 - 誰が上げたかも同じトランザクションで残し、TUI は自分のプロセスだけが上げた分では読み直さない (二重に読み直さない。design.md 3 章)。
 - TUI は今の 2 秒ごとの読みで、ローカルの版数と一緒に 1 回の `SELECT` で読む。ほかのプロセスが上げていたら、サイドバー・一覧・詳細・未送信の数を読み直す (Asana にはつながない。design.md 4 章)。
 - 文書: `docs/tui.md`・`docs/en/tui.md` の「同じ store に TUI を 2 つ」の記述、`docs/design/glossary.md`。
@@ -20,4 +20,4 @@
 - `desk_meta.rev` とローカルの読み直し (今のまま)。
 - 同期の間 (5 分)・錠・同期の中身。
 - CLI・MCP の出力 (版数は外に出さない)。`asagao watch --jsonl` (#279) はこの版数を使わない (design.md 5 章)。
-- GitHub の同期 (`ghsync`) の変更は、この版数を上げない (Issue の範囲外)。
+- GitHub の同期 (`ghsync` の取り込み) は、この版数を上げない (Issue の範囲外)。outbox の書き込みは GitHub の行でも上げる。
