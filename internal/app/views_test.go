@@ -14,6 +14,7 @@ import (
 	model "github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/wire"
 )
 
@@ -49,6 +50,21 @@ func TestValidateView(t *testing.T) {
 		"41 characters":    {readmodel.SavedView{Project: "1", Name: strings.Repeat("あ", 41)}, "name"},
 		"project name":     {readmodel.SavedView{Project: "新居", Name: "x"}, "project"},
 		"desk project":     {readmodel.SavedView{Project: "desk:1", Name: "x"}, "project"},
+		"desk 15 digits":   {readmodel.SavedView{Project: "desk:8f3a1c0e5b7d2a9", Name: "x"}, "project"},
+		"desk 17 digits":   {readmodel.SavedView{Project: "desk:8f3a1c0e5b7d2a940", Name: "x"}, "project"},
+		"desk upper case":  {readmodel.SavedView{Project: "desk:8F3A1C0E5B7D2A94", Name: "x"}, "project"},
+		"desk alone":       {readmodel.SavedView{Project: "desk:", Name: "x"}, "project"},
+		"desk path":        {readmodel.SavedView{Project: "desk:../x", Name: "x"}, "project"},
+		"desk control":     {readmodel.SavedView{Project: "desk:8f3a1c0e5b7d2a9\x1b", Name: "x"}, "project"},
+		"desk tags":        {readmodel.SavedView{Project: deskViewGID, Name: "x", Tags: []string{"1201"}}, "tags"},
+		"desk tag_match":   {readmodel.SavedView{Project: deskViewGID, Name: "x", TagMatch: "any"}, "tag_match"},
+		"desk assignees":   {readmodel.SavedView{Project: deskViewGID, Name: "x", Assignees: []string{"any"}}, "assignees"},
+		"desk fields":      {readmodel.SavedView{Project: deskViewGID, Name: "x", Fields: []string{"1203"}}, "fields"},
+		"desk group_by":    {readmodel.SavedView{Project: deskViewGID, Name: "x", GroupBy: "assignee"}, "group_by"},
+		"desk where all":   {readmodel.SavedView{Project: deskViewGID, Name: "x", Where: "all"}, "where"},
+		"desk where asana": {readmodel.SavedView{Project: deskViewGID, Name: "x", Where: "asana"}, "where"},
+		"desk tags column": {readmodel.SavedView{Project: deskViewGID, Name: "x", Columns: []string{"tags"}}, "columns"},
+		"desk field col":   {readmodel.SavedView{Project: deskViewGID, Name: "x", Columns: []string{"due", "field:1"}}, "columns"},
 		"no project":       {readmodel.SavedView{Name: "x"}, "project"},
 		"mode":             {readmodel.SavedView{Project: "1", Name: "x", Mode: "gantt"}, "mode"},
 		"status":           {readmodel.SavedView{Project: "1", Name: "x", Status: "late"}, "status"},
@@ -78,6 +94,8 @@ func TestValidateView(t *testing.T) {
 		{Project: "1", Name: "x", Mode: "calendar", Status: "due_week", Tags: many("t", 20), TagMatch: "all",
 			Fields: []string{"1203=高", "1204"}, Assignees: []string{"me", "1300"}, GroupBy: "assignee,field:1203"},
 		{Project: "1", Name: "名前で書いた", Tags: []string{"急ぎ"}, Fields: []string{"優先度=高"}, Assignees: []string{"田中"}},
+		{Project: deskViewGID, Name: "今週", Mode: "calendar", Status: "due_week", Columns: []string{"due"}},
+		{Project: deskViewGID, Name: "x", Where: "local", Columns: []string{"none"}},
 	} {
 		if err := app.ValidateView(v); err != nil {
 			t.Errorf("%+v: %v", v, err)
@@ -247,6 +265,7 @@ type viewEnv struct {
 	ctx context.Context
 	q   app.Query
 	uc  *app.UseCases
+	st  *store.Store
 }
 
 func newViewEnv(t *testing.T) viewEnv {
@@ -271,7 +290,7 @@ func newViewEnv(t *testing.T) viewEnv {
 		{CustomField: model.CustomField{GID: "1204", Name: "メモ", ResourceSubtype: "text"}},
 	}))
 	uc := wire.UseCases(st).WithDesk(deskBy, filepath.Join(t.TempDir(), "backups"))
-	return viewEnv{ctx: ctx, q: uc.Query(), uc: uc}
+	return viewEnv{ctx: ctx, q: uc.Query(), uc: uc, st: st}
 }
 
 func TestResolveView(t *testing.T) {
@@ -310,8 +329,8 @@ func TestResolveViewErrors(t *testing.T) {
 		"unknown field":          {readmodel.SavedView{Project: "1209", Name: "x", Fields: []string{"優先=高"}}, "", "fields", ""},
 		"unknown person":         {readmodel.SavedView{Project: "1209", Name: "x", Assignees: []string{"佐藤"}}, "", "assignees", ""},
 		"unknown project":        {readmodel.SavedView{Project: "999", Name: "x"}, "", "project", ""},
-		"local project":          {readmodel.SavedView{Project: lp, Name: "x"}, "", "project", ""},
-		"local project by name":  {readmodel.SavedView{Project: "手元", Name: "x"}, "", "project", ""},
+		"local project's tags":   {readmodel.SavedView{Project: lp, Name: "x", Tags: []string{"急ぎ"}}, "", "tags", ""},
+		"local project grouped":  {readmodel.SavedView{Project: "手元", Name: "x"}, "assignee", "group_by", ""},
 		"bad group_by":           {readmodel.SavedView{Project: "1209", Name: "x"}, "nothing", "group_by", ""},
 		"bad name first":         {readmodel.SavedView{Project: "nothing", Name: " x"}, "", "name", ""},
 	} {
@@ -327,8 +346,8 @@ func TestResolveViewErrors(t *testing.T) {
 		})
 	}
 	for _, p := range []string{lp, "手元"} {
-		if _, err := e.q.ResolveView(e.ctx, readmodel.SavedView{Project: p, Name: "x"}, ""); !errors.Is(err, app.ErrViewNotAsana) {
-			t.Errorf("%s: %v, want ErrViewNotAsana", p, err)
+		if v, err := e.q.ResolveView(e.ctx, readmodel.SavedView{Project: p, Name: "x"}, ""); err != nil || v.Project != lp {
+			t.Errorf("%s: %+v %v, want the local project's view", p, v, err)
 		}
 	}
 	if _, err := e.q.ResolveView(e.ctx, readmodel.SavedView{Project: "gh:PVT_x", Name: "x"}, ""); err == nil {

@@ -4,12 +4,12 @@
 
 ## 1. 決まりと CLI・MCP (app・cli・mcpserver)
 
-- [ ] 1.1 `internal/app/views.go`: `isDeskViewGID` (`desk:` + `[0-9a-f]{16}`)、`validateView` の `project` (数字かそれ)、`desk:` のビューで `tags`・`tag_match`・`assignees`・`fields`・`group_by`・`where` (`""`・`local` 以外)・`columns` (`due`・`none` 以外) を断る (design.md 1.2・1.3・2 章)。`tViewProject`・`tViewNotAsana` の文を変え、`tViewDeskOnly`・`tViewDeskWhere` を足す
-- [ ] 1.2 `internal/app/views.go`: `ViewProject` (`desk:` の形はそのまま、名前で `PlaceDesk` も受ける、GitHub だけ断る)、`ErrViewNotAsana` → `ErrViewOnGitHub`、`tViewWhere` の文、`ResolveView` (`desk:` の形と、store にあって上げていないことを確かめる (`tViewDeskGone`)。`PlaceDesk` なら引数の `groupBy` が空でなければ断り、 2 章の決まりで先に断り、`where` を空に、`columns` を `parseViewColumns` のあとで検査、タグ・フィールド・担当者の解決を通らない)
-- [ ] 1.3 `internal/app/views.go`: `ListViews` でローカルのプロジェクトの名前 (store の `DeskProject`)、`ViewListing.Local`・`Sent`。上げ済みは `Missing`・`Sent`、無い・`q.Desk == nil`・読めないときは `Missing` (一覧全体は失敗にしない)
-- [ ] 1.4 `internal/cli/views.go`: `--project`・`--where`・`--column` の説明、`printViews` の「(ローカル)」。`internal/mcpserver/views.go`: `save_view`・`list_views`・`delete_view` の引数の説明
-- [ ] 1.5 テスト (1): design.md 9 章の 1〜5・3b と 7
-- [ ] 1.6 文書: `docs/features.md` (ビューの節: ローカルのプロジェクト、使えるもの、名前が Asana と重なるときは `desk:…`、前の版で読めないこと)・`docs/local.md` (消す・上げるとビュー)・`docs/cli.md`・`docs/mcp.md` と `docs/en/` の同じもの
+- [x] 1.1 `internal/app/views.go`: `isDeskViewGID` (`desk:` + `[0-9a-f]{16}`)、`validateView` の `project` (数字かそれ)、`desk:` のビューで `tags`・`tag_match`・`assignees`・`fields`・`group_by`・`where` (`""`・`local` 以外)・`columns` (`due`・`none` 以外) を断る (design.md 1.2・1.3・2 章)。`tViewProject`・`tViewNotAsana` の文を変え、`tViewDeskOnly`・`tViewDeskWhere` を足す
+- [x] 1.2 `internal/app/views.go`: `ViewProject` (`desk:` の形はそのまま、名前で `PlaceDesk` も受ける、GitHub だけ断る)、`ErrViewNotAsana` → `ErrViewOnGitHub`、`tViewWhere` の文、`ResolveView` (`desk:` の形と、store にあって上げていないことを確かめる (`tViewDeskGone`)。`PlaceDesk` なら引数の `groupBy` が空でなければ断り、 2 章の決まりで先に断り、`where` を空に、`columns` を `parseViewColumns` のあとで検査、タグ・フィールド・担当者の解決を通らない)
+- [x] 1.3 `internal/app/views.go`: `ListViews` でローカルのプロジェクトの名前 (store の `DeskProject`)、`ViewListing.Local`・`Sent`。上げ済みは `Missing`・`Sent`、無い・`q.Desk == nil`・読めないときは `Missing` (一覧全体は失敗にしない)
+- [x] 1.4 `internal/cli/views.go`: `--project`・`--where`・`--column` の説明、`printViews` の「(ローカル)」。`internal/mcpserver/views.go`: `save_view`・`list_views`・`delete_view` の引数の説明
+- [x] 1.5 テスト (1): design.md 9 章の 1〜5・3b と 7
+- [x] 1.6 文書: `docs/features.md` (ビューの節: ローカルのプロジェクト、使えるもの、名前が Asana と重なるときは `desk:…`、前の版で読めないこと)・`docs/local.md` (消す・上げるとビュー)・`docs/cli.md`・`docs/mcp.md` と `docs/en/` の同じもの
 
 ## 2. TUI
 

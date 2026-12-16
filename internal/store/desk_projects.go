@@ -173,7 +173,7 @@ func (s *Store) DeskProjectOverview(ctx context.Context, g string) (readmodel.Pr
 func deskProjectView(ctx context.Context, q dbQuerier, p readmodel.DeskProjectRow) (readmodel.ProjectView, error) {
 	v := readmodel.ProjectView{GID: p.GID, Name: p.Name, IsMember: true, Archived: p.Archived,
 		Sections: []readmodel.SectionView{}, Place: gid.PlaceDesk,
-		CreatedBy: p.CreatedBy, ChangedBy: p.ChangedBy, ChangedAt: p.ChangedAt}
+		CreatedBy: p.CreatedBy, ChangedBy: p.ChangedBy, ChangedAt: p.ChangedAt, Sent: p.SentTo != ""}
 	secs, err := deskSections(ctx, q, p.GID)
 	if err != nil {
 		return v, err
