@@ -258,7 +258,7 @@ func (a *app) taskCreateCmd() *cobra.Command {
 	cmd.Flags().StringVar(&o.parent, "parent", "", "Parent task gid (create it as a subtask)")
 	cmd.Flags().StringVar(&o.subtype, "type", "", "Task type: default_task, milestone, approval, or a custom type of --project (by name or gid)")
 	cmd.Flags().StringArrayVar(&o.fields, "field", nil, "Custom field of --project to set, as name=value (repeatable; options and people of several separated by commas)")
-	cmd.Flags().BoolVar(&quick, "quick", false, "Read @assignee, a due date and #tags at the end of the name (e.g. Buy milk @me tomorrow #shopping)")
+	cmd.Flags().BoolVar(&quick, "quick", false, "Read @assignee, a due date, #tags and type:<type> at the end of the name (e.g. Buy milk @me tomorrow #shopping, Beta release +7d type:milestone)")
 	cmd.Flags().BoolVar(&o.localOnly, "local-only", false, "Create a local-only task that is never sent to Asana (--project looks in the local projects first, or else keeps it local in an Asana project, by gid or exact name; \"作業メモ\" or \"Work notes\" when omitted)")
 	return a.addDryRunFlag(cmd)
 }
@@ -316,7 +316,7 @@ func (a *app) writeCommand(use, short string, args cobra.PositionalArgs, run fun
 func (a *app) taskExtraCmds() []*cobra.Command {
 	return []*cobra.Command{a.taskLikeCmd(), a.taskFollowCmd(), a.taskProjectCmd(), a.taskDuplicateCmd(),
 		a.taskAttachCmd(), a.taskDetachCmd(), a.taskFieldCmd(), a.taskDependCmd(), a.taskTypeCmd(),
-		a.taskStatusCmd(), a.taskApproveCmd(), a.taskStartCmd()}
+		a.taskStatusCmd(), a.taskApproveCmd(), a.taskStartCmd(), a.taskDueCmd()}
 }
 
 func (a *app) taskLikeCmd() *cobra.Command {
@@ -521,21 +521,80 @@ func (a *app) taskDependCmd() *cobra.Command {
 	return depend
 }
 
+// taskTypeCmd is `task type`: the type of a task, with its start date if --start says
+// (Issue #280: a task with a start date becomes a milestone with --start "").
 func (a *app) taskTypeCmd() *cobra.Command {
-	return a.writeCommand("type <gid> <task|milestone|approval|custom-type-name>", "Change the task type (task / milestone / approval / a custom type of the project)", cobra.ExactArgs(2),
+	cmd := a.writeCommand("type <gid> <task|milestone|approval|custom-type-name>", "Change the task type (task / milestone / approval / a custom type of the project)", cobra.ExactArgs(2),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
+			in := usecase.UpdateTaskInput{Subtype: &args[1]}
+			if cmd.Flags().Changed("start") {
+				start, _ := cmd.Flags().GetString("start")
+				in.Start = &start
+			}
 			tasks := taskUseCases(st)
-			u, err := tasks.ResolveUpdateFor(cmd.Context(), args[0], usecase.UpdateTaskInput{Subtype: &args[1]})
+			u, res, err := tasks.Update(cmd.Context(), args[0], in)
 			if err != nil {
-				return writeResult{}, "", fieldErr(err)
+				return writeResult{}, "", datesErr(err, "start_on", "start")
 			}
 			label := task.SubtypeLabel(a.lang, *u.Subtype)
 			if u.CustomType != nil {
 				label = u.CustomTypeName
 			}
-			res, err := tasks.UpdateHere(cmd.Context(), args[0], u)
-			return taskWrite(args[0], res), tTypeSet.F(a.lang, label), err
+			return taskWrite(args[0], res), withStart(a.lang, tTypeSet.F(a.lang, label), u.Start), nil
 		})
+	cmd.Flags().String("start", "", `Change the start date too (YYYY-MM-DD / today / +Nd, "" clears it; a milestone has none)`)
+	cmd.Example = `  asagao task type 1203455468597469 approval
+  asagao task type 1203455468597469 milestone --start ""   # clear the start date and make it a milestone`
+	return cmd
+}
+
+// datesErr is the error of a date command (task start, task due, task type): the use
+// case's field flagField is the command's --flag; any other field is its positional
+// argument, without the field's name.
+func datesErr(err error, flagField, flag string) error {
+	if fe := (*usecase.FieldError)(nil); errors.As(err, &fe) && fe.Field != flagField {
+		return fe.Err // the positional argument
+	}
+	return flagErr(err, map[string]string{flagField: flag})
+}
+
+// withStart is msg with the start date --start changed (nil: not changed).
+func withStart(l i18n.Lang, msg string, start *string) string {
+	switch {
+	case start == nil:
+		return msg
+	case *start == "":
+		return tWithStartCleared.F(l, msg)
+	}
+	return tWithStart.F(l, msg, *start)
+}
+
+// taskDueCmd is `task due`: the due date of a task, with its start date if --start says
+// (Issue #280). The pair of task start.
+func (a *app) taskDueCmd() *cobra.Command {
+	cmd := a.writeCommand(`due <gid> <date|"">`, `Set the due date ("" clears it; a task with a start date keeps a due date)`, cobra.ExactArgs(2),
+		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
+			in := usecase.UpdateTaskInput{Due: &args[1]}
+			if cmd.Flags().Changed("start") {
+				start, _ := cmd.Flags().GetString("start")
+				in.Start = &start
+			}
+			tasks := taskUseCases(st)
+			u, res, err := tasks.Update(cmd.Context(), args[0], in)
+			if err != nil {
+				return writeResult{}, "", datesErr(err, "start_on", "start")
+			}
+			msg := tDueSet.F(a.lang, *u.Due)
+			if *u.Due == "" {
+				msg = tDueCleared.In(a.lang)
+			}
+			return taskWrite(args[0], res), withStart(a.lang, msg, u.Start), nil
+		})
+	cmd.Flags().String("start", "", `Change the start date too (YYYY-MM-DD / today / +Nd, "" clears it)`)
+	cmd.Example = `  asagao task due 1203455468597469 2026-12-10
+  asagao task due 1203455468597469 +7d --start today
+  asagao task due 1203455468597469 "" --start ""   # clear both dates`
+	return cmd
 }
 
 func (a *app) taskStatusCmd() *cobra.Command {

@@ -17,8 +17,9 @@
 
 ## 2. クイック追加の `type:`
 
-- [ ] 2.1 `internal/app/quickadd.go`: `type:<種類>` を読む、`QuickAddResult.Subtype`・`CustomType`、読めないときの理由 (design.md 6 章)
-- [ ] 2.2 `internal/app/tasks.go`: `CreateHereInput` の種類、`internal/tui/write.go`・`subtasks.go`: ステータス行に種類 (design.md 6 章)
-- [ ] 2.3 `internal/cli/write.go`: `--quick` の結果に種類
-- [ ] 2.4 文書: `docs/tui.md` (クイック追加)・`docs/cli.md` と `docs/en/` の同じもの
-- [ ] 2.5 テスト: design.md 7 章の段 2 の分
+- [x] 2.1 `internal/app/quickadd.go`: `type:<種類>` を読む、`QuickAddResult.Subtype`・`CustomType`、読めないときの理由 (design.md 6 章)
+- [x] 2.2 `internal/app/tasks.go`: `CreateHereInput` の種類、`internal/tui/write.go`・`subtasks.go`: ステータス行に種類 (design.md 6 章)
+- [x] 2.3 `internal/cli/write.go`: `--quick` の結果に種類
+- [x] 2.4 文書: `docs/tui.md` (クイック追加)・`docs/cli.md` と `docs/en/` の同じもの
+- [x] 2.5 テスト: design.md 7 章の段 2 の分
+- [x] 2.6 `internal/cli/write.go`: `task due <gid> <日付|"">` (`--start` も)・`task type` の `--start` (#278 で約束した、期日だけを変えるコマンド)。文書は `docs/cli.md`・`docs/en/cli.md`

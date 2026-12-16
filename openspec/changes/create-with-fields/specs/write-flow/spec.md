@@ -14,15 +14,15 @@
 
 ### Requirement: クイック追加の文法
 クイック追加の文法は、入力の末尾から語を 1 つずつ読み、`@名前` を担当、`#名前` を既存のタグ、期日の形 (`dates.Parse` が読むもの、または `due:<期日>`) を期日、`type:<種類>` (タスクの種類か、作る先のプロジェクトのカスタムタイプの空白を含まない名前) を種類にする (MUST)。それ以外の語 (日付として読めない `due:…`、種類として読めない `type:…` も) にぶつかったら止め、そこまでを名前にする (語の間の空白はそのまま)。最初の語はいつも名前。`\@` `\#` は記号をそのまま名前に入れる。全角の `＠` `＃` は半角と同じに読む。
-根拠: app/quickadd.go (ParseQuickAdd); TestParseQuickAdd; Issue #280 (design.md 6 章)
+根拠: app/quickadd.go (ParseQuickAdd, matchType); TestParseQuickAdd, TestParseQuickAddType; Issue #280 (design.md 6 章)
 
 #### Scenario: 名前の途中の語は読まない
 - **WHEN** TUI の作成で `明日の準備 #12 の件` と入力する
 - **THEN** 名前は「明日の準備 #12 の件」のままで、期日もタグも付かない
 
 #### Scenario: 種類を読む
-- **WHEN** TUI の作成で `β版リリース 12/25 type:milestone` と入力する
-- **THEN** 名前は「β版リリース」、期日は 12/25、種類はマイルストーンになり、ステータス行に種類が出る
+- **WHEN** TUI の作成で `β版リリース 明日 type:milestone` と入力する
+- **THEN** 名前は「β版リリース」、期日は明日、種類はマイルストーンになり、ステータス行に「期日: … / 種類: マイルストーン」が出る
 
 #### Scenario: 読めない種類
 - **WHEN** TUI の作成で `β版 type:foo` と入力し、foo がタスクの種類でもカスタムタイプでもない
@@ -69,3 +69,47 @@
 #### Scenario: 承認待ちのマイルストーン
 - **WHEN** 承認待ちに、優先度「高」のマイルストーンの作成がある
 - **THEN** 承認の画面の詳細に「種類: マイルストーン」と「優先度: 高」が出る
+
+### Requirement: クイック追加の種類の読み方
+クイック追加の `type:<種類>` は、タスクの種類 (`task`・`milestone`・`approval` と日本語の名前) をどこでも読み、カスタムタイプの名前は作る先の Asana のプロジェクトが決まっているときだけ、そのプロジェクトのものから読まなければならない (MUST)。サブタスクと My Tasks ではタスクの種類だけを読む。`type:` が 2 つあれば末尾に近いほうを使う。読んだ種類は、ステータス行 (CLI は出力と `--json` の `quick`) に出す。
+根拠: app/quickadd.go (loadQuickAddCandidates); app/usecases.go (QuickAdd.In); tui/quickadd.go; cli/quickadd.go; TestQuickAddInProject, TestCreateTaskQuickAddCustomType, TestCreateQuickCustomType
+
+#### Scenario: プロジェクトのカスタムタイプを読む
+- **WHEN** カスタムタイプ「バグ」のあるプロジェクトを TUI で見ていて、`直す type:バグ` と入力する
+- **THEN** 名前は「直す」で作られ、そのあとの `update_task` でカスタムタイプ「バグ」が付き、ステータス行に「種類: バグ」が出る
+
+#### Scenario: サブタスクではカスタムタイプの名前を読まない
+- **WHEN** `S` で `調べる type:バグ` と入力する
+- **THEN** 名前は「調べる type:バグ」のままで、ステータス行に読まなかったことが出る
+
+### Requirement: クイック追加の種類を読まないとき
+ローカルだけのタスクの作成では `type:` を読まずに名前に残し、ステータス行に種類を持たないことを出さなければならない (MUST)。CLI の `--quick` で `type:` と `--type` を一緒に渡したら、何も書かずに断る。
+根拠: app/quickadd.go (ParseQuickAddDates); tui/quickadd.go (quickCreateOnDesk); cli/quickadd.go (readQuickAdd); TestParseQuickAddDatesType, TestCreateTaskQuickAddTypeOnDesk, TestCreateQuickTypeAndFlag
+
+#### Scenario: ローカルのタスクの type:
+- **WHEN** ローカルのプロジェクトで `メモ 明日 type:milestone` と入力する
+- **THEN** 名前は「メモ type:milestone」、期日は明日になり、ステータス行に種類を持たないので名前に残したことが出る
+
+#### Scenario: CLI の type: と --type
+- **WHEN** `task create --quick "β版 type:milestone" --type approval` を実行する
+- **THEN** 種類が 2 か所で指定されているというエラーになり、outbox に積まない
+
+### Requirement: CLI で期日だけを変える
+CLI の `task due <gid> <日付|"">` は、タスクの期日を変え、`""` なら外さなければならない (MUST)。`--start <日付|"">` で開始日も同じ 1 回の変更で変える。開始日があるタスクの期日だけを外す・開始日が期日より後になる・期日なしに開始日を付けるときは、`task start` と同じ use case の検査で断り、何も積まない。日付として読めない値は、位置引数ならその値を、`--start` なら `--start:` を付けて断る。
+根拠: cli/write.go (taskDueCmd, datesErr, withStart); cli/text_task.go (tDueSet, tDueCleared, tWithStart, tWithStartCleared); TestTaskDueCommand, TestTaskDueRefused; Issue #280 (#278 で約束したもの)
+
+#### Scenario: 期日を変える
+- **WHEN** `task due t1 2026-12-10` を実行する
+- **THEN** 「期日を 2026-12-10 にしました」と出て、`update_task` に `due_on` が積まれる
+
+#### Scenario: 開始日のあるタスクの期日を外す
+- **WHEN** 開始日のあるタスクに `task due <gid> ""` を実行する
+- **THEN** 期日だけは消せないというエラーになり、何も積まない。`task due <gid> "" --start ""` なら両方を外す
+
+### Requirement: CLI で種類と開始日を一緒に変える
+CLI の `task type <gid> <種類>` は、`--start <日付|"">` を付けると、種類と開始日を同じ 1 回の変更で積まなければならない (MUST)。開始日のあるタスクは、`task type <gid> milestone --start ""` で 1 回でマイルストーンにできる。`--start` なしで開始日のあるタスクをマイルストーンにするのは、今どおり断る。
+根拠: cli/write.go (taskTypeCmd); TestTaskTypeWithStart; Issue #280
+
+#### Scenario: 開始日のあるタスクをマイルストーンにする
+- **WHEN** 開始日のあるタスクに `task type <gid> milestone --start ""` を実行する
+- **THEN** 種類はマイルストーン、開始日は空になり、「種類を「マイルストーン」にしました（開始日も外しました）」と出る

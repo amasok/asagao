@@ -139,6 +139,10 @@ var (
 	tStartCleared      = i18n.New("開始日を外しました", "Cleared the start date")
 	tWithDueCleared    = i18n.New("%s（期日も外しました）", "%s (and cleared the due date)")
 	tWithDue           = i18n.New("%s（期日 %s）", "%s (due %s)")
+	tDueSet            = i18n.New("期日を %s にしました", "Set the due date to %s")
+	tDueCleared        = i18n.New("期日を外しました", "Cleared the due date")
+	tWithStartCleared  = i18n.New("%s（開始日も外しました）", "%s (and cleared the start date)")
+	tWithStart         = i18n.New("%s（開始日 %s）", "%s (start %s)")
 )
 
 // What confirmDelete deletes, and its refusals.

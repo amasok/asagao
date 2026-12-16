@@ -193,6 +193,11 @@ type CreateHereInput struct {
 	Assignee *string
 	Tags     []task.TagRef
 
+	// Subtype is the type, as quick add's type: read it (Issue #280): "" (the default),
+	// default_task, milestone, approval, or task.SubtypeCustom with CustomType (the gid of
+	// a custom type of Project). A local-only task takes none.
+	Subtype, CustomType string
+
 	// Local makes a local-only task where the user is (Issue #151 段 2, the TUI's `a` / `S`
 	// switched with tab): in Asana project Project (and Section), or under Asana task
 	// Parent; never sent to Asana.
@@ -217,7 +222,7 @@ func (t *Tasks) CreateHere(ctx context.Context, in CreateHereInput) (string, err
 		return g, err
 	}
 	now := t.Clock()
-	nt := task.NewTask{Name: in.Name, DueOn: in.Due, ParentGID: in.Parent}
+	nt := task.NewTask{Name: in.Name, DueOn: in.Due, ParentGID: in.Parent, Subtype: in.Subtype, CustomType: in.CustomType}
 	var err error
 	switch {
 	case in.Parent != "":

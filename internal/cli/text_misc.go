@@ -164,6 +164,7 @@ var (
 	tRedactWith     = i18n.New("--redact は --json か --output と一緒に使ってください", "--redact goes with --json or --output")
 	tQuickDue       = i18n.New("--quick: 期日が --due と名前の両方で指定されています", "--quick: the due date is given both by --due and in the name")
 	tQuickAssignee  = i18n.New("--quick: 担当が --assignee と名前の両方で指定されています", "--quick: the assignee is given both by --assignee and in the name")
+	tQuickType      = i18n.New("--quick: 種類が --type と名前の両方で指定されています", "--quick: the type is given both by --type and in the name")
 	tQuickRead      = i18n.New("読み取り: %s", "Read: %s")
 	tPRLinked       = i18n.New("PR をタスクに結び付けました", "Linked the PR to the task")
 	tPRUnlinked     = i18n.New("PR とタスクの結び付けを外しました", "Unlinked the PR from the task")

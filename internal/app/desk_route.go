@@ -294,6 +294,9 @@ func (t *Tasks) createHereLocal(ctx context.Context, in CreateHereInput) (string
 	if len(in.Tags) > 0 {
 		unsupported = append(unsupported, "tags")
 	}
+	if in.Subtype != "" || in.CustomType != "" { // a local-only task has no type (Issue #280)
+		unsupported = append(unsupported, "resource_subtype")
+	}
 	if len(unsupported) > 0 {
 		return "", true, &DeskUnsupportedError{Msg: fmt.Sprintf("%s cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on); send_to_asana it first",
 			joinFields(unsupported)),
