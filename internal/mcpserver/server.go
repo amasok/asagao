@@ -111,8 +111,11 @@ const (
 )
 
 // pullOnlyToolNote ends the description of each tool that writes to Asana or GitHub on a
-// --pull-only server: what they say of sending (at once, now) does not hold there.
-const pullOnlyToolNote = " On this server (--pull-only) nothing is sent: the change is queued, and sent when the user syncs."
+// --pull-only server: what they say of sending (at once, now) does not hold there. The
+// descriptions are English, as the instructions are: addTool writes it in i18n.En.
+var pullOnlyToolNote = i18n.New(
+	" このサーバー (--pull-only) は何も送りません。変更は積まれ、利用者が同期したときに送られます。",
+	" On this server (--pull-only) nothing is sent: the change is queued, and sent when the user syncs.")
 
 // pullOnlyInstructions is text (the instructions) as a --pull-only server says them.
 func pullOnlyInstructions(text string) string {
