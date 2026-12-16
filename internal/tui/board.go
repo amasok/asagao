@@ -659,7 +659,7 @@ type picker struct {
 	// cardfields.go)
 	cardChoices []readmodel.CardFieldChoice
 	cardState   app.CardFieldsState
-	// drag: the shown item dragged with the mouse (pickCardFields; cardfields_mouse.go);
+	// drag: the shown item dragged with the mouse (pickCardFields; cardfields.go);
 	// area: where renderPicker drew the item rows on the screen, for the mouse
 	drag *cardFieldsDrag
 	area pickerArea
@@ -922,7 +922,10 @@ func (m *Model) handlePickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 func (m *Model) pickerHead(w, h int) []string {
 	p := m.picker
 	help := tPickerKeys.In(m.lang)
-	if p.note != "" {
+	switch {
+	case p.drag != nil: // (only esc while dragging: the note says it)
+		help = p.note
+	case p.note != "":
 		help = p.note + tPickerEsc.In(m.lang)
 	}
 	var lines []string

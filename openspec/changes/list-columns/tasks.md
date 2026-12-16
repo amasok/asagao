@@ -31,9 +31,9 @@
 
 ## 4. マウスのドラッグ (design-picker.md 3 章)
 
-- [ ] 4.1 `internal/tui/view.go` `View`: `"` の一覧のときだけ `MouseModeCellMotion`
-- [ ] 4.2 `internal/tui/board.go` `renderPicker` と一覧を重ねる所: `p.area` を覚える
-- [ ] 4.3 `internal/tui/model.go` `Update`: マウスの事件を `updateCardFieldsMouse` へ。`internal/tui/cardfields.go`: `updateCardFieldsMouse`・`p.drag` (押下・動き・離す・esc・閉じた・プロジェクトが変わった)、`note` の行の文言 (`tCardFieldsDragging`)
-- [ ] 4.4 テスト: design-picker.md 5 章の「マウス」
-- [ ] 4.5 文書: `docs/tui.md`・`docs/en/tui.md` の `"` の節にドラッグ (この一覧を開いているあいだだけマウスを受けること)
+- [x] 4.1 `internal/tui/view.go` `View`: `"` の一覧のときだけ `MouseModeCellMotion`
+- [x] 4.2 `internal/tui/board.go` `renderPicker` と一覧を重ねる所: `p.area` を覚える
+- [x] 4.3 `internal/tui/model.go` `Update`: マウスの事件を `updateCardFieldsMouse` へ。`internal/tui/cardfields.go`: `updateCardFieldsMouse`・`p.drag` (押下・動き・離す・esc・閉じた・プロジェクトが変わった)、`note` の行の文言 (`tCardFieldsDragging`)
+- [x] 4.4 テスト: design-picker.md 5 章の「マウス」
+- [x] 4.5 文書: `docs/tui.md`・`docs/en/tui.md` の `"` の節にドラッグ (この一覧を開いているあいだだけマウスを受けること)
 - [ ] 4.6 archive のとき: `openspec/specs/tui-layout/spec.md` の Purpose の「リストの行に出す中身そのものは扱わない」を直し、project-views の Purpose に列を足す

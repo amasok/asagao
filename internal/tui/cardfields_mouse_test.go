@@ -7,6 +7,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 // cellOf is the screen cell where text is drawn (it is drawn once), from the screen as
@@ -44,6 +46,32 @@ func (h *harness) release(x, y int) {
 	h.screen()
 }
 
+// writesOn sends msg and runs what it returns, counting the choices written.
+func (h *harness) writesOn(msg tea.Msg) int {
+	h.t.Helper()
+	n := 0
+	var run func(cmd tea.Cmd)
+	run = func(cmd tea.Cmd) {
+		if cmd == nil {
+			return
+		}
+		switch msg := cmd().(type) {
+		case tea.BatchMsg:
+			for _, c := range msg {
+				run(c)
+			}
+		case nil:
+		case cardFieldsSavedMsg:
+			n++
+			h.send(msg)
+		default:
+			h.send(msg)
+		}
+	}
+	run(h.sendCmd(msg))
+	return n
+}
+
 // The mouse is on only while the chooser of what is shown is open.
 func TestCardFieldsMouseMode(t *testing.T) {
 	h, _ := cardFieldHarness(t)
@@ -78,8 +106,8 @@ func TestCardFieldsMouseDrag(t *testing.T) {
 	if p := h.m.picker; p.drag == nil || p.items[p.cursor].value != "assignee" {
 		t.Fatal("the press did not start a drag on the item")
 	}
-	if !strings.Contains(h.screen(), "離すとここに置きます") {
-		t.Fatalf("note while dragging:\n%s", h.screen())
+	if s := h.screen(); !strings.Contains(s, "離すとここに置きます") || strings.Contains(s, "/ 絞る") {
+		t.Fatalf("note while dragging:\n%s", s)
 	}
 	if cmd := h.moveTo(x, y+1); cmd != nil {
 		t.Fatal("a move returned a write")
@@ -90,7 +118,10 @@ func TestCardFieldsMouseDrag(t *testing.T) {
 	if got := storedCardFields(t, st, "p1"); got != "" {
 		t.Fatalf("written while dragging: %s", got)
 	}
-	h.release(x+3, y+2)
+	if n := h.writesOn(tea.MouseReleaseMsg{X: x + 3, Y: y + 2, Button: tea.MouseLeft}); n != 1 {
+		t.Fatalf("written %d times", n)
+	}
+	h.screen()
 	want := []string{"due", "tags", "assignee", "field:101"}
 	if got := storedCardFields(t, st, "p1"); got != storedChoice(want...) {
 		t.Fatalf("stored %s", got)
@@ -226,5 +257,47 @@ func TestCardFieldsMouseProjectChanged(t *testing.T) {
 	}
 	if got := storedCardFields(t, st, "p-other"); got != "" {
 		t.Fatalf("written to the other project: %s", got)
+	}
+}
+
+// On a low screen the chooser scrolls to keep the cursor seen: a press finds the item
+// drawn under it, not the one that would be there unscrolled.
+func TestCardFieldsMouseScrolled(t *testing.T) {
+	h, _ := cardFieldHarness(t)
+	h.key(`"`)
+	h.cursorToCardField("field:103")
+	for height := 20; height > 5; height-- {
+		h.send(tea.WindowSizeMsg{Width: 100, Height: height})
+		if !strings.Contains(h.screen(), "担当者") {
+			break
+		}
+	}
+	if strings.Contains(h.screen(), "担当者") {
+		t.Fatalf("the chooser did not scroll:\n%s", h.screen())
+	}
+	x, y := h.cellOf("タグ")
+	h.press(x, y)
+	if d := h.m.picker.drag; d == nil || d.item != "tags" {
+		t.Fatalf("pressed tags, dragging %+v", d)
+	}
+}
+
+// With the views' tabs above the panes, the rows are found below them.
+func TestCardFieldsMouseUnderTabs(t *testing.T) {
+	st := viewsStore(t)
+	f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "全部", Status: "all"})
+	h := viewsHarness(t, st, f)
+	if !h.m.viewTabsShown() {
+		t.Fatal("no tabs")
+	}
+	h.key(`"`)
+	h.screen()
+	shown := slices.Clone(h.m.shownItems())
+	x, y := h.cellOf("担当者")
+	_, to := h.cellOf("期日")
+	h.press(x, y)
+	h.release(x, to)
+	if got := h.m.shownItems(); slices.Index(got, "assignee") != slices.Index(shown, "due") {
+		t.Fatalf("shown %v (before %v)", got, shown)
 	}
 }
