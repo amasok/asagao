@@ -151,11 +151,11 @@ func (m *Model) openDayPicker() {
 		return
 	}
 	p := &picker{kind: pickDayTask, title: tCalDayTasks.F(m.lang, longDue(m.lang, day, ""))}
-	local := !m.currentScope().local
+	markDesk := !m.currentScope().local // (a local project's are all local: no mark)
 	for _, t := range tasks {
 		name := t.Name
 		mark := ""
-		if local && t.Place.IsDesk() { // as in the list (Issue #270)
+		if markDesk && t.Place.IsDesk() { // as in the list (Issue #270)
 			name, mark = markLocal+" "+name, markLocal
 		}
 		label := "☐ " + name

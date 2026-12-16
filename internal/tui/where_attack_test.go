@@ -216,16 +216,30 @@ func TestWhereAttackCalendarScopes(t *testing.T) {
 		t.Errorf("⌂ in a local project's calendar:\n%s", s)
 	}
 	h.m.cal.day = time.Date(2026, 11, 10, 0, 0, 0, 0, testNow.Location())
-	if h.m.calendarActive() && len(h.m.cal.tasks["2026-11-10"]) > 0 {
-		h.m.openDayPicker()
-		if h.m.picker != nil {
-			for _, it := range h.m.picker.items {
-				if strings.Contains(it.label, markLocal) || it.localMark != "" {
-					t.Errorf("⌂ in a local project's day list: %+v", it)
-				}
-			}
-			h.key("esc")
+	if !h.m.calendarActive() || len(h.m.cal.tasks["2026-11-10"]) != 1 {
+		t.Fatalf("a local project's calendar: active %v, %+v", h.m.calendarActive(), h.m.cal.tasks)
+	}
+	h.m.openDayPicker()
+	if h.m.picker == nil || len(h.m.picker.items) != 1 {
+		t.Fatalf("a local project's day list: %+v", h.m.picker)
+	}
+	for _, it := range h.m.picker.items {
+		if strings.Contains(it.label, markLocal) || it.localMark != "" {
+			t.Errorf("⌂ in a local project's day list: %+v", it)
 		}
+	}
+	h.key("esc")
+}
+
+// With Asana only in a search, what Asana found is added (only local only leaves it out).
+func TestWhereAttackSearchAsanaOnlyAddsFound(t *testing.T) {
+	h, _ := whereAttackHarness(t, i18n.Ja)
+	h.m.search.query = "の"
+	h.chooseWhere(whereAsana)
+	h.m.search.remote = remoteFound{query: h.m.search.query, gids: []string{"601"}}
+	h.run(h.m.loadTasks())
+	if got := h.listedNames(); !hasName(got, "片付け") {
+		t.Errorf("found not added with Asana only: %v", got)
 	}
 }
 
