@@ -68,7 +68,7 @@ var (
 	tTooManyViews  = i18n.New("ビューは 1 つのプロジェクトに %d 個、全部で %d 個までです", "at most %d views per project and %d in all")
 	tViewNotAsana  = i18n.New("ビューは Asana のプロジェクトだけに作れます", "views are for Asana projects only")
 	tViewNameRule  = i18n.New("空にしたり、前後に空白を付けたりできません", "must not be empty or start or end with a space")
-	tViewControl   = i18n.New("制御文字を含められません", "must not contain control characters")
+	tViewControl   = i18n.New("制御文字や見えない文字を含められません", "must not contain control or invisible characters")
 	tViewNameLong  = i18n.New("%d 文字までです", "must be at most %d characters")
 	tViewProject   = i18n.New("Asana のプロジェクトの gid (数字) にしてください", "must be an Asana project's gid (digits)")
 	tViewOneOf     = i18n.New("%s のどれかにしてください (%q)", "must be one of %s (got %q)")
@@ -304,10 +304,11 @@ func (s Views) update(change func([]readmodel.SavedView) ([]readmodel.SavedView,
 	})
 }
 
-// viewNameShape reports whether a view of project and name could be saved (ValidateView of
-// those two): a name or project that could not is not looked for in the file.
+// viewNameShape reports whether a view of project and name could be in the file (as a kept
+// view: a name with invisible format characters saved before Issue #276 is looked for, to
+// be removed): a name or project that could not is not looked for.
 func viewNameShape(project, name string) bool {
-	return ValidateView(readmodel.SavedView{Project: project, Name: name}) == nil
+	return validateView(readmodel.SavedView{Project: project, Name: name}, true) == nil
 }
 
 func indexView(vs []readmodel.SavedView, project, name string) int {
@@ -320,7 +321,7 @@ func validateViews(vs []readmodel.SavedView) error {
 	type key struct{ project, name string }
 	seen := map[key]bool{}
 	for _, v := range vs {
-		if err := ValidateView(v); err != nil {
+		if err := validateView(v, true); err != nil {
 			return err
 		}
 		k := key{v.Project, v.Name}
@@ -352,7 +353,12 @@ func checkViewCounts(vs []readmodel.SavedView) error {
 // the mode, the status, the where, the conditions' shape and limits (Issue #240), the grouping's form
 // (CheckStoredGroupBy) and the view's size. Names of tags, fields and people are allowed
 // (a hand-written file); they are resolved when the view is used.
-func ValidateView(v readmodel.SavedView) error {
+func ValidateView(v readmodel.SavedView) error { return validateView(v, false) }
+
+// validateView is ValidateView; kept (a view already in the file, or a name looked for in
+// it) lets a name with invisible format characters through, which views saved before
+// Issue #276 may have: the file stays usable and such a view can still be removed.
+func validateView(v readmodel.SavedView, kept bool) error {
 	bad := func(field string, err error) error {
 		return &ViewError{Project: v.Project, Name: v.Name, Field: field, Err: err}
 	}
@@ -362,7 +368,9 @@ func ValidateView(v readmodel.SavedView) error {
 	switch {
 	case v.Name == "" || strings.TrimSpace(v.Name) != v.Name:
 		return bad("name", i18n.Errorf(tViewNameRule))
-	case unsafe(v.Name):
+	case viewTextUnsafe(v.Name, unsafe, !kept):
+		// (invisible characters too, as a column's: two names that look the same would
+		// pick the wrong view by name, Issue #276)
 		return bad("name", i18n.Errorf(tViewControl))
 	case utf8.RuneCountInString(v.Name) > MaxViewNameLen:
 		return bad("name", i18n.Errorf(tViewNameLong, MaxViewNameLen))
@@ -426,7 +434,7 @@ func checkViewColumns(cols []string, unsafe func(string) bool) error {
 		switch {
 		case len(c) > MaxViewColumnLen:
 			return i18n.Errorf(tViewColumnLong, MaxViewColumnLen)
-		case unsafe(c) || strings.ContainsFunc(c, isFormatRune):
+		case viewTextUnsafe(c, unsafe, true):
 			return i18n.Errorf(tViewControl)
 		case !viewColumnForm(c):
 			return i18n.Errorf(tViewColumnForm, echoViewColumn(c))
@@ -440,8 +448,46 @@ func checkViewColumns(cols []string, unsafe func(string) bool) error {
 }
 
 // isFormatRune reports whether r is an invisible format character (Unicode Cf: zero-width
-// space and joiners, BOM, ...), which termsafe lets through but a column has no use for.
+// space and joiners, BOM, ...), which termsafe lets through and a view's name or column has
+// no use for outside an emoji.
 func isFormatRune(r rune) bool { return unicode.Is(unicode.Cf, r) }
+
+// The runes of an emoji that are invisible on their own (Issue #276).
+const (
+	emojiZWJ  = rune(0x200d) // joins two symbols (a family, a profession)
+	emojiVS16 = rune(0xfe0f) // the emoji form of the symbol before
+)
+
+// viewTextUnsafe reports whether s (a view's name or column) has control characters
+// (unsafe: the tag characters too, even in a flag, which would hide text that reaches an
+// agent as it is and make flags look the same on the screens) or, with invisible,
+// invisible format characters (isFormatRune) but a U+200D of an emoji: after a symbol (or
+// U+FE0F) and before a symbol. A U+200D at the start or the end or two in a row is refused
+// (Issue #276).
+func viewTextUnsafe(s string, unsafe func(string) bool, invisible bool) bool {
+	if unsafe(s) {
+		return true
+	}
+	if !invisible {
+		return false
+	}
+	rs := []rune(s)
+	for i, r := range rs {
+		if !isFormatRune(r) {
+			continue
+		}
+		if r == emojiZWJ && i > 0 && i+1 < len(rs) &&
+			(isEmojiSymbol(rs[i-1]) || rs[i-1] == emojiVS16) && unicode.Is(unicode.So, rs[i+1]) {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+// isEmojiSymbol reports whether r is a symbol (So) or a modifier symbol (Sk: the skin
+// tones), which a U+200D may follow.
+func isEmojiSymbol(r rune) bool { return unicode.Is(unicode.So, r) || unicode.Is(unicode.Sk, r) }
 
 // viewColumnForm reports whether c is one of readmodel.ViewColumnWords or "field:" and a
 // name or gid that is not empty and has no spaces around.
