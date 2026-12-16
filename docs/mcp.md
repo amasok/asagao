@@ -494,7 +494,7 @@ claude mcp add -s user asana -- asagao mcp --pull-only
 claude mcp add -s user asana -- asagao mcp --pull-only --allow-write add_local_comment --allow-write create_task
 ```
 
-エージェントには書かせるが、Asana・GitHub に送るのは自分で決めたいときに使います。サーバーは何も送りません。
+エージェントには書かせるが、Asana・GitHub に送るのは利用者の同期（TUI・`asagao sync`）に任せたいときに使います。サーバーは何も送りません（利用者の未送信の変更も、エージェントが `sync` を呼んでも送りません）。
 
 - 書き込みの道具は今までどおり出し、キャッシュと未送信の変更に積むだけにします。返事は `sent: false` と、利用者が同期したとき（TUI か `asagao sync`）に送られる、という `note` です。`send_to_asana`（タスク）・`send_to_github`・`send_comment_to_asana` も積むだけで、送るのは利用者の同期です。
 - `sync` は、`pull_only` を付けなくても取り込むだけです。利用者が TUI・CLI で積んだ変更も、このサーバーの書き込みも送りません。残した数は `note` に出ます。
@@ -502,7 +502,7 @@ claude mcp add -s user asana -- asagao mcp --pull-only --allow-write add_local_c
 - 送らない守りは、Asana・GitHub への接続の側に置いています。返事を作る所の分かれ道を忘れても送られません。
 - `--allow-write` と一緒に使えます。`--allow-write` で上の 3 つを名指しすると、起動のときに断ります（許しても使えないため）。`--read-only` と一緒には使えません（`--read-only` も何も送りません。書き込みの道具が要らなければ `--read-only` だけを付けます）。
 - エージェントの指示（instructions）と `sync` の説明は、このサーバーが送らないことを書いた形になります（[instructions](#instructions)）。
-- 書いたものは、利用者が `asagao sync`（か TUI）で送るまで Asana に届きません。送る前に `asagao outbox list` で中身を確かめられます。
+- 書いたものは、利用者の同期で送られるまで Asana に届きません。**TUI を開いている間は、TUI の裏の同期（5 分ごと）と、TUI で書くたびの同期でも送られます。** 確かめてから送るなら、TUI を閉じて `asagao outbox list` で中身を見てから `asagao sync` します。1 件ずつ承認してから送りたいときは、`--require-approval` と一緒に使います（[承認待ち](#承認待ちwrite-approval)）。
 
 ## 道具名に接頭辞を付ける（`--tool-prefix`）
 

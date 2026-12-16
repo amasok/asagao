@@ -272,7 +272,7 @@ claude mcp add -s user asana -- asagao mcp --allow-write 'update_task:append_cus
 - **Hand it only the MCP server.** Do not give the container asagao's commands, the token, the data folder (`~/.local/share/asagao`) or the settings folder. `--allow-write` is a rule inside the MCP server: an agent that can run asagao's commands or `asagao api` can write outside it.
 - **The CLI has nothing like this.** The CLI's arguments are chosen by the agent that runs it, so they do not bind the agent. Settings in a file would not either: an agent that can run the CLI runs with the user's rights and can rewrite them.
 - Register the server in the user's settings (`-s user`): in a working folder's `.mcp.json` an agent can change the arguments.
-- `sync` sends every change not sent yet (the user's changes from the TUI and the CLI too). To keep them from being sent, use `--pull-only` to let it write (it only queues; your `asagao sync` sends; [Sending nothing](mcp.md#sending-nothing---pull-only)), or `--read-only` to let it write nothing.
+- `sync` sends every change not sent yet (the user's changes from the TUI and the CLI too). To keep them from being sent, use `--pull-only` to let it write (it only queues; your sync sends, the TUI's background sync too while it is open, so add `--require-approval` to check before sending; [Sending nothing](mcp.md#sending-nothing---pull-only)), or `--read-only` to let it write nothing.
 - To only read, use `--read-only`; to only hand over results, [hand files](#hand-files-to-an-agent-in-a-sandbox) instead.
 
 ## Hand files to an agent in a sandbox

@@ -110,6 +110,10 @@ const (
 	localGIDQueued = `it WILL reach Asana when the user syncs.`
 )
 
+// pullOnlyToolNote ends the description of each tool that writes to Asana or GitHub on a
+// --pull-only server: what they say of sending (at once, now) does not hold there.
+const pullOnlyToolNote = " On this server (--pull-only) nothing is sent: the change is queued, and sent when the user syncs."
+
 // pullOnlyInstructions is text (the instructions) as a --pull-only server says them.
 func pullOnlyInstructions(text string) string {
 	text = strings.Replace(text, writesSent, writesQueued, 1)

@@ -379,6 +379,10 @@ func TestPullOnlySyncSendsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tl := range tools.Tools {
+		// the descriptions that say a write is sent at once say it is not here
+		if _, remote := remoteWriteTools[tl.Name]; remote && !strings.HasSuffix(tl.Description, pullOnlyToolNote) {
+			t.Errorf("%s: %q", tl.Name, tl.Description)
+		}
 		if tl.Name == "sync" && (!strings.Contains(tl.Description, "This server does not send") || strings.Contains(tl.Description, "Send queued")) {
 			t.Errorf("sync: %q", tl.Description)
 		}

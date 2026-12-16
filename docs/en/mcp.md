@@ -495,7 +495,7 @@ claude mcp add -s user asana -- asagao mcp --pull-only
 claude mcp add -s user asana -- asagao mcp --pull-only --allow-write add_local_comment --allow-write create_task
 ```
 
-Use it to let an agent write while you decide when anything goes to Asana or GitHub. The server sends nothing.
+Use it to let an agent write while sending to Asana and GitHub is left to your sync (the TUI, `asagao sync`). The server sends nothing (neither your changes not sent yet, nor when the agent calls `sync`).
 
 - The write tools are listed as before, and only apply their changes to the cache and queue them. They return `sent: false` and a `note` saying the change is sent when the user syncs (the TUI or `asagao sync`). `send_to_asana` (a task), `send_to_github` and `send_comment_to_asana` also only queue; the user's sync sends.
 - `sync` only fetches, without `pull_only` too. Neither the changes the user queued in the TUI or the CLI nor this server's writes are sent. How many were left is in `note`.
@@ -503,7 +503,7 @@ Use it to let an agent write while you decide when anything goes to Asana or Git
 - What keeps it from sending is in the connection to Asana and GitHub: a branch forgotten where the answers are made still sends nothing.
 - It can be used with `--allow-write`. `--allow-write` naming one of the three tools above is refused when it starts (allowed, it could not be used). It cannot be used with `--read-only` (which sends nothing either: without write tools, give `--read-only` alone).
 - The instructions and the description of `sync` say that this server sends nothing ([instructions](#instructions)).
-- What is written reaches Asana only when the user sends it with `asagao sync` (or the TUI). `asagao outbox list` shows it before.
+- What is written reaches Asana only when the user's sync sends it. **While the TUI is open, its background sync (every 5 minutes) and the sync after each write in the TUI send it too.** To check before sending, close the TUI, look with `asagao outbox list`, then run `asagao sync`. To approve each write before it is sent, use it with `--require-approval` ([Awaiting approval](#awaiting-approval-write-approval)).
 
 ## Prefixing the tool names (`--tool-prefix`)
 
