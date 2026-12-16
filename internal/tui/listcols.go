@@ -13,7 +13,8 @@ import (
 // The widest a list column is (#271 design.md 4.2), and what is left for the name.
 const (
 	listColWhoMax   = 14
-	listColDueW     = 7
+	listColDueW     = 7 // at least (12/18, 今日); wider for Yesterday or a date of another year
+	listColDueMax   = 10
 	listColTagsMax  = 24
 	listColFieldMax = 16
 	listColGap      = 2  // spaces before each column
@@ -59,7 +60,7 @@ func (m *Model) listColumns(w int) *listCols {
 		case cardItemAssignee:
 			limit = listColWhoMax
 		case cardItemDue:
-			limit = listColDueW
+			limit = listColDueMax
 		case cardItemTags:
 			limit = listColTagsMax
 		}
@@ -73,7 +74,7 @@ func (m *Model) listColumns(w int) *listCols {
 			continue
 		}
 		if it == cardItemDue {
-			width = listColDueW
+			width = max(width, listColDueW)
 		}
 		cols.items = append(cols.items, it)
 		cols.widths = append(cols.widths, width)

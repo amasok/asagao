@@ -8,6 +8,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	ghmodel "github.com/amasok/asagao/internal/github/model"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -172,6 +173,27 @@ func TestListColumnsOnlyProjectList(t *testing.T) {
 	h.key("h", "g") // My Tasks
 	if h.m.currentScope().kind == scopeProject || h.m.listColumns(100) != nil {
 		t.Fatal("columns in My Tasks")
+	}
+}
+
+// The due column is as wide as its longest date (at least 7, at most 10): English's
+// Yesterday and a date of another year are not cut.
+func TestListColumnsDueWidth(t *testing.T) {
+	h := listColsHarness(t)
+	h.m.lang = i18n.En
+	listTask(h, "501").DueOn = "2026-11-12" // (testNow is 2026-11-13)
+	listTask(h, "502").DueOn = "2027-12-25"
+	h.m.list.colsCache = nil
+	lines := h.m.listLines(100, 20)
+	if s := rowOf(t, lines, "ソファを買う"); !strings.Contains(s, "Yesterday") {
+		t.Fatalf("row %s", s)
+	}
+	if s := rowOf(t, lines, "転居届を出す"); !strings.Contains(s, "27/12/25") {
+		t.Fatalf("row %s", s)
+	}
+	cols := h.m.listColumns(100)
+	if i := slices.Index(cols.items, cardItemDue); i < 0 || cols.widths[i] != len("Yesterday") {
+		t.Fatalf("columns %+v", cols)
 	}
 }
 

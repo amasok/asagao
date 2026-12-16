@@ -559,7 +559,7 @@ In a project's list, the items shown are columns after the name, in the order th
 ☑ Login screen                         @Sato      12/01   UI                             Estimate:1
 ```
 
-- The assignee is `@name` (a GitHub item's `@login`s) up to 14 wide, the due date 7 wide on the right, the tags as chips on one line up to 24 wide (`+n` for those that do not fit), and a field `[value]` or `name:value` up to 16 wide. Longer ones are cut with `…`.
+- The assignee is `@name` (a GitHub item's `@login`s) up to 14 wide, the due date 7 to 10 wide on the right, the tags as chips on one line up to 24 wide (`+n` for those that do not fit), and a field `[value]` or `name:value` up to 16 wide. Longer ones are cut with `…`.
 - A column is as wide as its longest value among the list's tasks (the tasks of folded sections count too, so opening one does not move the columns). A column no task has a value for is not shown.
 - Colors: the assignee teal; the due date green ahead, orange today, red past; the tags on their colors (gray for a tag without one and a GitHub label); the fields gray. A done task and a local task being sent have every column dim. On a terminal without colors the tags are `#urgent`. The selected row is reversed, its columns in the same places.
 - A row with columns does not put an important field's `[High]` or a GitHub item's assignees and labels after the name (the columns show them; nor those taken off). The iteration stays after the name unless it is a column. An outsider's item's `ext` and the other marks (an approval's mark, the pull requests' mark, `↑`, the number of subtasks and so on) stay as before. Who changed a local task and when is right after the name, before the columns.
