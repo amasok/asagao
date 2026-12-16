@@ -43,6 +43,9 @@ func (a *app) localActivityCmd() *cobra.Command {
 				}
 				in.Since = &t
 			}
+			if err := in.Check(); err != nil { // (before the store is opened)
+				return err
+			}
 			ctx := cmd.Context()
 			st, err := a.openStore(ctx)
 			if err != nil {

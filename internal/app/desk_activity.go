@@ -59,6 +59,21 @@ type LocalActivityPage struct {
 // errActivityBoth refuses after and since given together.
 var errActivityBoth = i18n.Errorf(tActivityBoth)
 
+// Check refuses what LocalActivity cannot read: a limit out of 1 to LocalActivityMaxLimit,
+// after and since together, a negative after. The entry points may call it before they
+// open the store.
+func (in LocalActivityInput) Check() error {
+	switch {
+	case in.Limit < 1 || in.Limit > LocalActivityMaxLimit:
+		return i18n.Errorf(tActivityLimit, LocalActivityMaxLimit, in.Limit)
+	case in.After != nil && in.Since != nil:
+		return errActivityBoth
+	case in.After != nil && *in.After < 0:
+		return i18n.Errorf(tActivityAfterNeg, *in.After)
+	}
+	return nil
+}
+
 // ParseLocalActivitySince reads since as LocalActivityInput.Since takes it: an RFC 3339 time.
 func ParseLocalActivitySince(s string) (time.Time, error) {
 	t, err := time.Parse(time.RFC3339Nano, s)
@@ -72,13 +87,8 @@ func ParseLocalActivitySince(s string) (time.Time, error) {
 // is wrong. Without the local-only data, there is no row and next_after is 0.
 func (q Query) LocalActivity(ctx context.Context, in LocalActivityInput) (LocalActivityPage, error) {
 	out := LocalActivityPage{Items: []LocalActivityItem{}}
-	switch {
-	case in.Limit < 1 || in.Limit > LocalActivityMaxLimit:
-		return out, i18n.Errorf(tActivityLimit, LocalActivityMaxLimit, in.Limit)
-	case in.After != nil && in.Since != nil:
-		return out, errActivityBoth
-	case in.After != nil && *in.After < 0:
-		return out, i18n.Errorf(tActivityAfterNeg, *in.After)
+	if err := in.Check(); err != nil {
+		return out, err
 	}
 	if q.Desk == nil {
 		return out, nil

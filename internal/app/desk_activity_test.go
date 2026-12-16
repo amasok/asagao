@@ -254,6 +254,37 @@ func TestLocalActivityGap(t *testing.T) {
 	}
 }
 
+// 6: since reads every row kept (the 500 and an agent's send kept), not only the oldest 500.
+func TestLocalActivitySinceReadsAllKept(t *testing.T) {
+	e := newActEnv(t)
+	now := time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)
+	g, err := e.st.DeskCreateTask(e.ctx, desk.NewTask{Name: "t"}, desk.ByTUI, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.put(now.Format(time.RFC3339Nano), desk.ActionSendCommentAuto, "mcp:x", "") // kept for an hour
+	var last time.Time
+	for i := range desk.ActivityKept + 1 {
+		n := fmt.Sprintf("t%d", i%2)
+		last = now.Add(time.Duration(i+1) * time.Millisecond)
+		if _, err := e.st.DeskUpdateTask(e.ctx, g, desk.TaskChanges{Name: &n}, desk.ByTUI, last, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var kept, newest int64
+	if err := e.db.QueryRow("SELECT count(*), MAX(id) FROM desk_activity").Scan(&kept, &newest); err != nil {
+		t.Fatal(err)
+	}
+	if kept != desk.ActivityKept+1 {
+		t.Fatalf("%d rows kept, want the 500 and the send", kept)
+	}
+	since := last.Add(-time.Nanosecond)
+	p := e.read(app.LocalActivityInput{Since: &since})
+	if !slices.Equal(seqs(p), []int64{newest}) || p.NextAfter != newest || p.HasMore {
+		t.Fatalf("since just before the newest: %+v", p)
+	}
+}
+
 // 5: an after beyond the newest seq (the store made again) reads from the start, with gap.
 func TestLocalActivityStoreMadeAgain(t *testing.T) {
 	e := newActEnv(t)
