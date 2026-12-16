@@ -13,11 +13,11 @@
 
 ## 2. TUI と文書 (design.md 4・6・7 章)
 
-- [ ] 2.1 `internal/tui/model.go`: `scopeDeskAwaiting` (`deskList()` に足す)。`desk.go`: 2 秒ごとの読み直しと、同期のあとの読み直し (`m.desk.anchors` と同じ時) で `DeskAwaitingReplies` を読み、`m.desk.awaiting` に持つ
-- [ ] 2.2 `internal/tui/view.go`: `sidebarLines` に「⌂ 返事待ち N」(ローカルの動きの下、いつも出す)。一覧の行の `?` (`deskTaskRight`・狭いとき・列のとき)
-- [ ] 2.3 `internal/tui/anchor.go`: `anchorMark` に `?` と最後の AI の発言の時刻。「⌂ 返事待ち」の一覧の行と `enter` (ローカルのタスクは詳細、スレッドは `;` の画面)、無いときの文言
-- [ ] 2.4 詳細の会話の見出しの「? 返事待ち — c で返事」(ローカルのタスク) と、スレッドの見出し
-- [ ] 2.5 `internal/cli/agentguide.go`・`internal/mcpserver/server.go` の instructions・`add_comment` の説明に 2.1 の案内を 1 行
-- [ ] 2.6 文書: `docs/local.md`・`docs/tui.md`・`docs/cli.md`・`docs/mcp.md`・`docs/agents.md` と `docs/en/` の同じファイル
-- [ ] 2.7 テスト: design.md 8 章の 7
+- [x] 2.1 `internal/tui/model.go`: `scopeDeskAwaiting` (`deskList()` に足す)。`desk.go`: 2 秒ごとの読み直しと、同期のあとの読み直し (`m.desk.anchors` と同じ時) で `DeskAwaitingReplies` を読み、`m.desk.awaiting` に持つ
+- [x] 2.2 `internal/tui/view.go`: `sidebarLines` に「⌂ 返事待ち N」(ローカルの動きの下、いつも出す)。一覧の行の `?` (`deskTaskRight`・狭いとき・列のとき)
+- [x] 2.3 `internal/tui/anchor.go`: `anchorMark` に `?` と最後の AI の発言の時刻。「⌂ 返事待ち」の一覧の行と `enter` (ローカルのタスクは詳細、スレッドは `;` の画面)、無いときの文言
+- [x] 2.4 詳細の会話の見出しの「? 返事待ち — c で返事」(ローカルのタスク) と、スレッドの見出し
+- [x] 2.5 `internal/cli/agentguide.go`・`internal/mcpserver/server.go` の instructions・`add_comment` の説明に 2.1 の案内を 1 行
+- [x] 2.6 文書: `docs/local.md`・`docs/tui.md`・`docs/cli.md`・`docs/mcp.md`・`docs/agents.md` と `docs/en/` の同じファイル
+- [x] 2.7 テスト: design.md 8 章の 7
 - [ ] 2.8 archive (`OPENSPEC_TELEMETRY=0 openspec archive desk-awaiting-reply -y`)、触った領域の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする

@@ -11,7 +11,7 @@ asagao --offline  # start with the local store only, without syncing
 
 - [Screen layout](#screen-layout) / [Marks and colors](#marks-and-colors)
 - [Keys](#keys)
-- [Screen by screen](#screen-by-screen): [Task list](#task-list) / [Bulk actions](#bulk-actions) / [Adding tasks](#adding-tasks) / [Board](#board) / [Timeline](#timeline) / [Calendar](#calendar) / [Detail](#detail) / [Changes not sent yet and conflicts](#changes-not-sent-yet-and-conflicts) / [Inbox](#inbox) / [Recent changes](#recent-changes) / [Local projects](#local-projects) / [Local activity](#local-activity) / [The local screen](#the-local-screen) / [Progress and place not found](#progress-and-place-not-found) / [GitHub Projects](#github-projects) / [Confirming send, copy and move](#confirming-send-copy-and-move) / [Project overview and brief](#project-overview-and-brief) / [Goals and portfolios](#goals-and-portfolios)
+- [Screen by screen](#screen-by-screen): [Task list](#task-list) / [Bulk actions](#bulk-actions) / [Adding tasks](#adding-tasks) / [Board](#board) / [Timeline](#timeline) / [Calendar](#calendar) / [Detail](#detail) / [Changes not sent yet and conflicts](#changes-not-sent-yet-and-conflicts) / [Inbox](#inbox) / [Recent changes](#recent-changes) / [Local projects](#local-projects) / [Local activity](#local-activity) / [The local screen](#the-local-screen) / [Progress and place not found](#progress-and-place-not-found) / [Awaiting reply](#awaiting-reply) / [GitHub Projects](#github-projects) / [Confirming send, copy and move](#confirming-send-copy-and-move) / [Project overview and brief](#project-overview-and-brief) / [Goals and portfolios](#goals-and-portfolios)
 - [Quick add](#quick-add) / [Editing in an editor](#editing-in-an-editor) / [Showing images](#showing-images) / [Appearance and key settings](#appearance-and-key-settings)
 
 ## Screen layout
@@ -52,6 +52,7 @@ Some marks mean different things depending on where they appear (`●` and other
 | `◷ Recent updates` | When notifications cannot be fetched, the tasks changed in the last 7 days ([Recent changes](#recent-changes)) |
 | `⌂ Local` (a blue bold heading) | The part for local-only data ([Local-only tasks](local.md)) |
 | `⌂ Local activity 3` | The list of changes to local data. The number (blue) is the AI changes not looked at yet ([Local activity](#local-activity)) |
+| `⌂ Awaiting reply  2` | The tasks where AI asked something in a local conversation and you have not replied yet. The number (blue) is those tasks. The line stays at 0 ([Awaiting reply](#awaiting-reply)) |
 | `⌂ Progress  2` | The Asana tasks with local subtasks or a thread attached. The number is the incomplete tasks. Shown only when something is attached ([Progress](#progress-and-place-not-found)) |
 | `⌂ Not found  1` | Those whose Asana task is not in the cache. Shown only when there are some |
 | `⌂ Work notes  4` | A local project. The number on the right is its incomplete tasks |
@@ -93,6 +94,8 @@ Some marks mean different things depending on where they appear (`●` and other
 | `◇ amasok/1` (dim) | In search, the Project of a GitHub Project Item |
 | `@amasok @bob +1  enhancement · Iteration 3  ext` | A GitHub Item's assignees (up to 2), labels (up to 2) and Iteration. `ext` is an Issue or PR by an outside person ([GitHub Projects](#github-projects)) |
 | `checking Asana` | When the width is narrow, shown here instead of in the right column (below) |
+| `?` (blue) | A local task's conversation [awaits your reply](#awaiting-reply). Put here when the list has no right column (narrower than 40 columns inside) or shows the columns (otherwise `? AI·2m` on the right, below) |
+| `⌂ thread 3 ? AI·2m` (blue) | An Asana task's local thread awaits your reply. The time is AI's last comment's |
 | `⌂ 2/4 AI·2m`, `⌂ thread 3` (blue) | Local things attached to an Asana task ([Local-only tasks](local.md#attaching-to-an-asana-task)). Local subtasks (direct) completed / all; with no subtasks, the number of messages in the thread. When AI or the CLI wrote last, who and when |
 
 ### Right of the list
@@ -100,6 +103,7 @@ Some marks mean different things depending on where they appear (`●` and other
 | What you see | Meaning |
 |---|---|
 | `AI·2m`, `CLI·1d` (AI, 2 min ago; CLI, yesterday) | When AI or the CLI last changed a local task. AI changes within 10 minutes are blue, others dim. Your (TUI) changes are not shown. Not shown when the inside of the list is narrower than 40 columns; shown in the detail instead |
+| `? AI·2m` (blue) | A local task's conversation [awaits your reply](#awaiting-reply). The time is AI's last comment's; it stays blue after 10 minutes |
 | `checking Asana` (dim) | A local task whose last send has an unknown result, being checked in Asana on the next sync ([Local-only tasks](local.md#it-cannot-be-sent-checking-asana)) |
 | Due date (`Today`, `Tomorrow`, `Fri`, `12/10`) | Red is overdue, orange is today |
 
@@ -1042,6 +1046,24 @@ Opened with `l` on the conversation screen (that one's conversations; `tab` for 
 - `enter` opens [the local screen](#the-local-screen). `space Z` removes the local subtasks and messages attached to that task together (with a confirmation; they can be restored together from the one row (`deleted all`) in "⌂ Local activity").
 
 "⌂ Not found" appears only when the Asana task things are attached to is not in the cache (deleted in Asana, permission lost, another account, a reset). They are listed by the last name seen with `(not found)`, and the actions are the same as "⌂ Progress".
+
+### Awaiting reply
+
+"⌂ Awaiting reply" in the sidebar lists the tasks where AI asked something in a local conversation (a local task's conversation, or the thread attached to an Asana task) and you have not replied yet, AI's last comment newest first (the rule is in [Local-only tasks](local.md#awaiting-reply)).
+
+```
+⌂ Awaiting reply (2)
+? API migration plan           ⌂ Work notes              AI claude·2m
+  │ Shall we split the migration in 2 steps? Or at once…
+? #124 Lazy-load images        Website redesign ⌂ thread  AI claude·1h
+  │ May the threshold be 200px?
+```
+
+- Rows: the task's name, where it is (the local project, or the Asana project and `⌂ thread`), who asked and when. The line below is the first line of the question.
+- `enter` opens a local task's detail, or [the local screen](#the-local-screen) of an Asana task. This list offers no task actions (`x`, `e` and so on): act where it opens.
+- Replying, completing the task or deleting AI's comment takes it off the list within 2 seconds. Opening it does not.
+- The heading of the conversation in the detail says "? Awaiting reply — c to reply" too (`;` for an Asana task's "⌂ Local thread").
+- With none: "Nothing awaits your reply".
 
 ### GitHub Projects
 

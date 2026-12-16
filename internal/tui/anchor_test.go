@@ -43,7 +43,7 @@ func TestAnchorRowDetailAndSidebar(t *testing.T) {
 			row = l
 		}
 	}
-	if !strings.Contains(row, "⌂ 1/2 AI·2分") {
+	if !strings.Contains(row, "⌂ 1/2 ? AI·2分") { // (the agent's comment last: awaiting a reply, Issue #282)
 		t.Errorf("the row of t1 lacks its mark: %q", row)
 	}
 	for _, l := range strings.Split(h.screen(), "\n") {

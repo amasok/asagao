@@ -64,6 +64,9 @@ type deskState struct {
 	defaultName string
 	// anchors: what hangs on each Asana task, newest change first (anchor.go)
 	anchors []readmodel.DeskAnchorSummary
+	// awaiting: the tasks whose local conversation awaits the user's reply, the newest
+	// question first (awaiting.go)
+	awaiting []readmodel.AwaitingReply
 	// seen is the newest activity seen in 手元の動き (kept with the layout): what is newer
 	// and by an agent is counted as unread in the sidebar.
 	seen int64
@@ -759,23 +762,28 @@ func sendingDestinations(ctx context.Context, l i18n.Lang, st *app.UseCases, row
 
 // deskTaskRight is what a local-only task's row shows on its right, before the due date:
 // that it is being looked for in Asana, or who last changed it (deskWho), styled, and its
-// width ("" and 0 for nothing, and in a list narrower than deskWhoMinWidth).
-func (m *Model) deskTaskRight(t *readmodel.TaskSummary, w int, selected bool) (string, int) {
+// width ("" and 0 for nothing, and in a list narrower than deskWhoMinWidth). With reply,
+// a task awaiting the user's reply shows "? AI·2分" (when the agent asked, Issue #282),
+// always in the local color; marked says it did.
+func (m *Model) deskTaskRight(t *readmodel.TaskSummary, w int, selected, reply bool) (text string, width int, marked bool) {
 	if !t.Place.IsDesk() || w < deskWhoMinWidth || t.SendingTo != "" {
-		return "", 0
+		return "", 0, false
 	}
-	text, recent := "", false
-	if t.MaybeInAsana {
+	recent := false
+	switch {
+	case t.MaybeInAsana:
 		text = tDeskMaybeRow.In(m.lang)
-	} else if t.MaybeOnGitHub {
+	case t.MaybeOnGitHub:
 		text = tDeskMaybeGitHubRow.In(m.lang)
-	} else {
+	case reply && t.AwaitingReply:
+		text, recent, marked = m.awaitingAgo(t.AwaitingReplyAt), true, true
+	default:
 		text, recent = deskWho(m.lang, t, m.deps.Now())
 	}
 	if text == "" {
-		return "", 0
+		return "", 0, false
 	}
-	width := ansi.StringWidth(text)
+	width = ansi.StringWidth(text)
 	switch {
 	case selected:
 	case recent:
@@ -783,7 +791,7 @@ func (m *Model) deskTaskRight(t *readmodel.TaskSummary, w int, selected bool) (s
 	default:
 		text = m.st.dim.Render(text)
 	}
-	return text, width
+	return text, width, marked
 }
 
 // deskDetailHead is the top of the detail of a local-only task: that it stays on this

@@ -286,6 +286,15 @@ func (q Query) listAwaiting(ctx context.Context, in TaskList) (TaskListResult, e
 	return res, nil
 }
 
+// AwaitingReplies are the tasks awaiting the user's reply (Issue #282), the newest
+// question first (none without the desk).
+func (q Query) AwaitingReplies(ctx context.Context) ([]readmodel.AwaitingReply, error) {
+	if q.Desk == nil {
+		return nil, nil
+	}
+	return q.Desk.DeskAwaitingReplies(ctx)
+}
+
 // FillAwaitingReply marks, among tasks, those awaiting the user's reply (Issue #282):
 // AwaitingReply, AwaitingReplyAt and AwaitingReplyBy, from one read of them all.
 func (q Query) FillAwaitingReply(ctx context.Context, tasks []readmodel.TaskSummary) error {

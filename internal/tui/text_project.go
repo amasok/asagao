@@ -123,8 +123,13 @@ var (
 var (
 	// tDeskNotSent is said of what is local only. (desk.go's deskNotSent is the same words,
 	// moved in 段 10.)
-	tDeskNotSent       = i18n.New("Asana には送りません", "not sent to Asana")
-	tAnchorProgress    = i18n.New("進み具合", "Progress")
+	tDeskNotSent    = i18n.New("Asana には送りません", "not sent to Asana")
+	tAnchorProgress = i18n.New("進み具合", "Progress")
+	// the local conversations awaiting the user's reply (awaiting.go, Issue #282)
+	tAwaitingScope     = i18n.New("返事待ち", "Awaiting reply")
+	tAwaitingNone      = i18n.New("返事待ちはありません", "Nothing awaits your reply")
+	tAwaitingHead      = i18n.New("? 返事待ち — %s で返事", "? Awaiting reply — %s to reply")
+	tAwaitingThread    = i18n.New("会話", "thread")
 	tAnchorMissing     = i18n.New("置き場所が見つからない", "Not found")
 	tAnchorMissingMark = i18n.New("(見つかりません)", "(not found)")
 	tAnchorTemplate    = i18n.New("<!-- asagao: ローカルの会話の発言をマークダウンで書いて保存してください（Asana には送りません）。空のまま閉じると取り消します。 -->",

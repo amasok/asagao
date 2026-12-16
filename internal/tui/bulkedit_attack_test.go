@@ -305,6 +305,6 @@ func TestBulkEditAttackMarkRangeEdges(t *testing.T) {
 	hi := &harness{t: t, m: m}
 	hi.send(tea.WindowSizeMsg{Width: 140, Height: 30})
 	hi.run(m.Init())
-	hi.key("h", "j", "j", "j") // wander; whichever scope it is, J must not panic
+	hi.key("h", "j", "j", "j", "j") // wander; whichever scope it is, J must not panic
 	hi.key("l", "J", "K")
 }

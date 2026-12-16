@@ -114,6 +114,9 @@ All the marks and colors are in [the TUI's marks and colors](tui.md#marks-and-co
 | `checking Asana` (dimmed) | The right of the list (on a board card, `checking` after the name) | Waiting to be matched. The reason shows at the top of the detail too |
 | `⌂ Local activity 13` | The sidebar | The number of AI changes not looked at yet. Gone when opened |
 | `⌂ 2/4 AI·2m`, `⌂ thread 3` (blue) | After the name of an Asana task's row | The local subtasks (completed / all) or thread attached to that task. Different from the `⌂` at the start of a row (a local task itself) |
+| `? AI·2m` (blue) | The right of a local task's row (` ?` after the name when the list has no right column, or shows the columns) | [Awaiting reply](#awaiting-reply): AI asked something in the conversation and you have not replied yet. The time is AI's last comment's |
+| `⌂ thread 3 ? AI·2m` (blue) | After the name of an Asana task's row | The task's local thread awaits your reply |
+| `⌂ Awaiting reply 2` | The sidebar (under "⌂ Local activity") | How many tasks await your reply (local tasks and Asana tasks' threads together). The line stays at 0 |
 | `⌂ Progress 2`, `⌂ Not found 1` | The sidebar | Asana tasks with local things attached / those of them not in the cache |
 | `⌂ AI 2m` (AI, 2 min ago) | The right of the header | When AI last changed local data. Blue within 10 minutes, dimmed within 24 hours |
 
@@ -316,6 +319,16 @@ The record that "⌂ Local activity" shows can be read from outside asagao (by a
 - `--limit` is 1 to 500 (default 100).
 - **`op`** is the kind of record as it is. For threads: `add_comment` (wrote), `edit_comment` (edited), `delete_comment` (deleted), `delete_anchored` (everything placed on an Asana task deleted at once), `send_comment` (sent to Asana as the user confirmed), `send_comment_auto` (an agent sent it by itself). For tasks: `create_task`, `update_task`, `complete_task`, `reopen_task`, `move_task`, `set_parent`, `delete_task`; and others such as `create_project`, `create_section`, `restore`, `send`, `return`.
 - **`by`** is `tui` (the user in the TUI), `cli`, `cli:agent`, `mcp`, `mcp:<client name>` or `system`. `mcp:<name>` is the name an MCP client gave itself (cut at 64 characters), not checked. Use it to tell the user (`tui`) from agents, not as a proof of which agent it was. To notice the user's writes, pick the rows whose `by` is `tui`.
+
+### Awaiting reply
+
+What an agent asked in a local conversation that you have not replied to yet is marked `?`. Both local tasks' conversations and the local threads of Asana tasks count.
+
+- **The rule**: the last comment of the conversation (not counting `system`'s comments and those copied from Asana) is by AI, and the task is not completed. An Asana task's thread counts only when the task is in the cache and not completed. AI's comment that you checked and sent to Asana counts as yours (one an agent sent by itself stays AI's).
+- **How it goes away**: reply in the conversation, complete the task, or delete AI's comment. Opening it does not take it away. Editing a comment does not change it.
+- **TUI**: open "⌂ Awaiting reply" in the sidebar: the tasks, AI's last comment newest first, each with the first line of the question under it. `enter` opens a local task's detail, or an Asana task's `;` screen. The heading of the conversation in the detail says "? Awaiting reply — c to reply" too (`;` for an Asana task). Once you reply, it leaves the list within 2 seconds.
+- **CLI and MCP**: `asagao task list --awaiting-reply --json` (MCP: `list_tasks` with `awaiting_reply: true`). The rows carry `awaiting_reply`, `awaiting_reply_at` (when AI's last comment was written) and `awaiting_reply_by` (who asked). See [CLI](cli.md) and [MCP](mcp.md).
+- **What agents are told**: if notes that need no reply go into conversations, they all await a reply. Agents are told to write in a conversation only to ask or tell you something, and to put notes in the task's description ([Using asagao from AI agents](agents.md)). Complete the task, or reply briefly, to take away a comment that needs no reply.
 
 ## Keeping data safe
 

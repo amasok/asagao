@@ -609,7 +609,7 @@ func (m *Model) sidebarLines(w, h int) []string {
 		case s.kind == scopeDeskActivity:
 			lines = append(lines, m.deskScopeLine(s.name, m.deskUnread(), false, w, selected))
 			continue
-		case s.kind == scopeDeskProgress || s.kind == scopeDeskMissing:
+		case s.kind == scopeDeskProgress || s.kind == scopeDeskMissing || s.kind == scopeDeskAwaiting:
 			lines = append(lines, m.deskScopeLine(s.name, s.open, true, w, selected))
 			continue
 		case s.local:
@@ -714,6 +714,9 @@ func (m *Model) listTitle() string {
 		return deskActivity(m.lang)
 	}
 	if t := m.anchorListTitle(); t != "" {
+		return t
+	}
+	if t := m.awaitingListTitle(); t != "" {
 		return t
 	}
 	if t := m.deskPaneTitle(); t != "" {
@@ -838,6 +841,10 @@ func (m *Model) listLines(w, h int) []string {
 			lines = append(lines, m.anchorLine(r, w, i == m.list.cursor))
 			continue
 		}
+		if r.awaiting != nil { // 返事待ち (awaiting.go)
+			lines = append(lines, m.awaitingLine(r, w, i == m.list.cursor))
+			continue
+		}
 		if r.note {
 			lines = append(lines, m.st.dim.Render(ansi.Truncate(r.header, w, "…")))
 			continue
@@ -877,7 +884,7 @@ func (m *Model) listOnlyHeaders() bool {
 		return false
 	}
 	for _, r := range m.list.all {
-		if r.task != nil || r.act != nil || r.anchor != nil || r.note || r.notif != nil {
+		if r.task != nil || r.act != nil || r.anchor != nil || r.awaiting != nil || r.note || r.notif != nil {
 			return false
 		}
 	}
@@ -990,12 +997,17 @@ func (m *Model) taskLineCols(t *readmodel.TaskSummary, depth, w int, today strin
 	if cols != nil {
 		deskW -= cols.width
 	}
-	right, rightW := m.deskTaskRight(t, deskW, selected)
+	// (with the columns, a task awaiting the user's reply is marked after the name: Issue #282)
+	right, rightW, replied := m.deskTaskRight(t, deskW, selected, cols == nil)
 	if t.MaybeInAsana && rightW == 0 { // narrow: after the name
 		extra += "  " + tDeskMaybeRow.In(m.lang)
 	}
 	if t.MaybeOnGitHub && rightW == 0 {
 		extra += "  " + tDeskMaybeGitHubRow.In(m.lang)
+	}
+	if t.AwaitingReply && t.Place.IsDesk() && !replied { // narrow, or the columns: after the name
+		anchor = " " + markReply // (last, in the local color, as the mark of an Asana task's thread)
+		extra += anchor
 	}
 	checkW := ansi.StringWidth(check)
 	rightCol := 0
@@ -1471,7 +1483,11 @@ func (m *Model) renderDetailComments(b *strings.Builder, d *readmodel.TaskDetail
 		if anchored {
 			heading = tDetailCommentsA.F(l, len(comments))
 		}
-		b.WriteString("\n" + m.st.sectionHeader.Render(heading) + "\n")
+		b.WriteString("\n" + m.st.sectionHeader.Render(heading))
+		if local && d.AwaitingReply { // its last comment is an agent's question (Issue #282)
+			b.WriteString("  " + m.st.localText.Render(tAwaitingHead.F(l, m.actionKey("comment"))))
+		}
+		b.WriteString("\n")
 		if active {
 			row(item(itemAddComment, 0), m.st.dim.Render(tDetailAddComment.In(l)))
 		}

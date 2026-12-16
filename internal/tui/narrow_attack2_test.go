@@ -220,7 +220,7 @@ func TestNarrowAttack2TagKeptAcrossScopes(t *testing.T) {
 	if got := listGIDs(h); !reflect.DeepEqual(got, []string{"t1"}) {
 		t.Fatalf("%v", got)
 	}
-	h.key("h", "k", "k", "k", "l")
+	h.key("h", "k", "k", "k", "k", "l")
 	if got := listGIDs(h); !reflect.DeepEqual(got, []string{"t1"}) {
 		t.Fatalf("back on My Tasks: %v", got)
 	}
