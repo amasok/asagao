@@ -28,7 +28,7 @@
 | [task-grouping](specs/task-grouping/spec.md) | タスクの一覧を 2 段までの基準でグループ分けする決まり (Issue #241)。TUI での選び方、入れ子の見出しとたたみ方、ボード・カレンダーでの扱い、記… | 5 |
 | [tui-bulk-edit](specs/tui-bulk-edit/spec.md) | TUI のタスク一覧 (とタイムライン) で、印を付けた複数のタスクに同じ変更をまとめてかける操作の基準。Asana の Web の複数選択の「フィールドを編集… | 8 |
 | [tui-layout](specs/tui-layout/spec.md) | TUI の画面の配置と、ボードとリストの見せ方の決まり (Issue #243・#259・#268・#271)。ボードの列幅 (段階と自動)、枠付きのカードと … | 16 |
-| [tui-navigation](specs/tui-navigation/spec.md) | TUI の移動のキーの決まり (Issue #244)。ページ移動のキーをどの画面でもそろえ、ボードの最初と最後の列、リストの次と前のグループへ跳ぶキーを持つ。… | 4 |
+| [tui-navigation](specs/tui-navigation/spec.md) | TUI の中をどう動くかの決まり。ページ移動のキーをどの画面でもそろえ、ボードの最初と最後の列、リストの次と前のグループへ跳ぶキーを持つ (Issue #244… | 7 |
 | [ui-language](specs/ui-language/spec.md) | TUI・CLI・MCP の表示を日本語と英語で出す。言語は `ASAGAO_LANG`、設定の `[ui] language`、ロケールの順に決め、3 つの入り… | 4 |
 | [web-approval](specs/web-approval/spec.md) | 承認待ちの書き込みを、TUI の外からブラウザで passkey (WebAuthn) を使って承認するための基準。`asagao web` は localho… | 6 |
 | [write-approval](specs/write-approval/spec.md) | エージェント (CLI と MCP) の書き込みを outbox に承認待ちとして積み、人が TUI (と web の passkey) で中身を見て承認したも… | 7 |
@@ -603,12 +603,15 @@ TUI の画面の配置と、ボードとリストの見せ方の決まり (Issue
 
 ## tui-navigation — tui-navigation Specification
 
-TUI の移動のキーの決まり (Issue #244)。ページ移動のキーをどの画面でもそろえ、ボードの最初と最後の列、リストの次と前のグループへ跳ぶキーを持つ。今の実装は `internal/tui/pagekeys.go`、`internal/tui/keymap.go`。
+TUI の中をどう動くかの決まり。ページ移動のキーをどの画面でもそろえ、ボードの最初と最後の列、リストの次と前のグループへ跳ぶキーを持つ (Issue #244)。起動の引数 `--project`・`--view`・`--task` で、始める場所 (プロジェクト・名前付きビュー・タスク) を決める (Issue #281)。キーの割り当ての変更 (`[keys]`) やビューの中身そのものは担わない。今の実装は `internal/tui/pagekeys.go`・`keymap.go`・`start.go` と `internal/cli/tui.go` の `startArgs`。
 
 - ページ移動のキーはどの画面でも同じ
 - ボードで最初と最後の列へ移る
 - リストで次と前のグループへ跳ぶ
 - 移動のキーをヘルプと文書に載せる
+- 起動の引数で始める場所を決める
+- 始める場所が見つからないときは開いて知らせる
+- 始める場所の引数の形を確かめる
 
 詳細: [specs/tui-navigation/spec.md](specs/tui-navigation/spec.md)
 
