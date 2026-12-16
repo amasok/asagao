@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -142,6 +143,38 @@ func TestCreateFieldsNamedRefusalWithdrawsThatOne(t *testing.T) {
 	}
 	if _, ok, _ := st.PlanRefusedAt(context.Background(), plan.CustomFields, "w1"); ok {
 		t.Fatal("a 400 must not be recorded as the plan's")
+	}
+}
+
+// Withdrawing records the value the create sent, and keeps a newer value the user set
+// meanwhile (its own entry) in the cache.
+func TestWithdrawCreateFieldsKeepsNewerValue(t *testing.T) {
+	ctx := context.Background()
+	var st *store.Store
+	var local string
+	f := &createFieldsAsana{}
+	f.refuse = func(map[string]any) (int, string) {
+		// While the create is being sent, the user sets 見積 to 7.
+		if _, err := st.SetCustomFieldLocal(ctx, local, "cf2", 7.0, now); err != nil {
+			t.Error(err)
+		}
+		return http.StatusPaymentRequired, "Custom fields are a premium feature"
+	}
+	s, st0 := setupCreateFields(t, f)
+	st = st0
+	ops, err := st.ListOps(ctx)
+	if err != nil || len(ops) != 1 {
+		t.Fatalf("ops = %v, %v", ops, err)
+	}
+	local = ops[0].TaskGID
+	res, err := s.Push(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range res.Discarded {
+		if strings.Contains(d.Summary, "7") {
+			t.Errorf("a dropped field is recorded with the user's newer value: %q", d.Summary)
+		}
 	}
 }
 

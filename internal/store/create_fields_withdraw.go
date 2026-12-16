@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"time"
 
@@ -111,9 +112,11 @@ func (s *Store) WithdrawCreateFields(ctx context.Context, id int64, fields []str
 			return fmt.Errorf("outbox entry %d is not a create: %w", id, ErrNotFound)
 		}
 		var taken []string
+		sent := map[string]any{} // the values Asana refused, as the create had them
 		if err := outbox.EditPayload(op, func(p *outbox.CreateTask) {
 			for _, f := range fields {
-				if _, ok := p.CustomFields[f]; ok {
+				if v, ok := p.CustomFields[f]; ok {
+					sent[f] = normalizeCFValue(v)
 					delete(p.CustomFields, f)
 					taken = append(taken, f)
 				}
@@ -125,18 +128,24 @@ func (s *Store) WithdrawCreateFields(ctx context.Context, id int64, fields []str
 			return err
 		}
 		for _, f := range taken {
-			w := outbox.SetCustomField{Field: f, FieldName: fieldName(ctx, tx, f)}
+			// The value recorded is the one sent; the cached one is that value only until the
+			// user changes the field again (that change is its own entry, and stays).
+			w := outbox.SetCustomField{Field: f, FieldName: fieldName(ctx, tx, f), Value: sent[f]}
 			var value, display string
 			err := tx.QueryRowContext(ctx, "SELECT value, display FROM task_custom_fields WHERE task_gid = ? AND field_gid = ?",
 				op.TaskGID, f).Scan(&value, &display)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
+			cached := false
 			if err == nil {
-				if w.Value, err = decodeCFValue(value); err != nil {
+				v, err := decodeCFValue(value)
+				if err != nil {
 					return err
 				}
-				w.Display = display
+				if cached = reflect.DeepEqual(v, sent[f]); cached {
+					w.Display = display
+				}
 			}
 			if d, err := getFieldDef(ctx, tx, f); err == nil {
 				w.Type = d.Type
@@ -150,6 +159,9 @@ func (s *Store) WithdrawCreateFields(ctx context.Context, id int64, fields []str
 				return err
 			}
 			ds = append(ds, d)
+			if !cached {
+				continue
+			}
 			if _, err := tx.ExecContext(ctx, "DELETE FROM task_custom_fields WHERE task_gid = ? AND field_gid = ?", op.TaskGID, f); err != nil {
 				return err
 			}

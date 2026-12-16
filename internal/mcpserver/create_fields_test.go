@@ -6,9 +6,11 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/domain/plan"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/wire"
 )
@@ -78,6 +80,41 @@ func TestCreateTaskWithFieldsRefusals(t *testing.T) {
 				t.Fatalf("nothing should be queued: %+v", ops)
 			}
 		})
+	}
+}
+
+// Fields are refused before anything is queued when the project's fields have not been
+// read yet (sync first), or when the workspace's plan refused custom fields lately (402).
+func TestCreateTaskFieldsRefusedBeforeQueueing(t *testing.T) {
+	ctx := context.Background()
+	st := seed(t) // p1's fields never read
+	cs := connect(t, &Server{App: wire.UseCases(st)})
+	res := call(t, cs, "create_task", map[string]any{"name": "作るもの", "project": "p1",
+		"custom_fields": map[string]any{"優先度": "高"}}, nil)
+	if msg := toolError(res); !strings.Contains(msg, "sync") {
+		t.Fatalf("want a sync-first refusal, got %q", msg)
+	}
+	if ops, _ := st.ListOps(ctx); len(ops) != 0 {
+		t.Fatalf("queued: %+v", ops)
+	}
+
+	st = seedFields(t)
+	if err := st.RecordPlanRefusal(ctx, plan.CustomFields, "w1", testNow.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	cs = connect(t, &Server{App: wire.UseCases(st)})
+	res = call(t, cs, "create_task", map[string]any{"name": "作るもの", "project": "p1",
+		"custom_fields": map[string]any{"優先度": "高"}}, nil)
+	if msg := toolError(res); msg == "" {
+		t.Fatal("a create with fields after the plan's 402 should be refused")
+	}
+	if ops, _ := st.ListOps(ctx); len(ops) != 0 {
+		t.Fatalf("queued: %+v", ops)
+	}
+	// Without fields it is still created.
+	call(t, cs, "create_task", map[string]any{"name": "作るもの", "project": "p1"}, nil)
+	if ops, _ := st.ListOps(ctx); len(ops) != 1 {
+		t.Fatalf("a create without fields: %+v", ops)
 	}
 }
 

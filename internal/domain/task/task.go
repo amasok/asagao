@@ -17,8 +17,8 @@ type NewTask struct {
 	AssigneeGID  string
 
 	// The task's type and custom fields, set when it is created (Issue #280): Subtype is
-	// "" or SubtypeDefault (not sent), SubtypeMilestone or SubtypeApproval, or
-	// SubtypeCustom with CustomType (the gid of a custom type, set after the create).
+	// "", "default_task" (not sent), "milestone" or "approval", or SubtypeCustom with
+	// CustomType (the gid of a custom type, set after the create).
 	// Fields are resolved values, in the stored form.
 	Subtype    string
 	CustomType string

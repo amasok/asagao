@@ -175,7 +175,7 @@ flowchart LR
 }}
 ```
 
-- `resource_subtype`: `default_task`・`milestone`・`approval`、または `project` の[カスタムタイプ](features.md#カスタムタイプ)の名前か gid。カスタムタイプは作成のすぐあとに付きます（`note` に「the custom type is set right after the create」）。マイルストーンに `start_on` は付けられません。カスタムタイプは `project` に作るときだけです。
+- `resource_subtype`: `default_task`・`milestone`・`approval`、または `project` の[カスタムタイプ](features.md#カスタムタイプ)の名前か gid。カスタムタイプは作成のすぐあとに付きます（`note` に「カスタムタイプは作成のあとに付けます。」）。マイルストーンに `start_on` は付けられません。カスタムタイプは `project` に作るときだけです。組み込みの種類の名前（「承認」「マイルストーン」など）と同じ名前のカスタムタイプは gid で渡します。
 - `custom_fields`: `project` のカスタムフィールドを名前か gid で。値の書き方は `update_task` と同じです（選択式は選択肢の名前、複数選択は名前の配列、数、テキスト（1 KiB まで）、日付、人）。`null`・空の値は断ります（作るタスクに消す値はありません）。無い選択肢は候補を並べて断ります（`add_missing_options` はありません）。サブタスク（`parent`）と My Tasks には使えません。プロジェクトのフィールドをまだ同期で読んでいないときは「sync してから」と断ります。
 - 種類・フィールドのどれかが誤っていれば、何も書きません。種類とフィールドは作成と同じ 1 回の書き込みなので、[承認待ち](#承認待ちwrite-approval)では 1 件にまとまります（カスタムタイプを渡すと、その 1 件に作成とカスタムタイプの 2 行）。承認待ちの作成に、あとから別の呼び出しで種類やフィールドを足すことはできません。
 - [確認札](#カスタムフィールドの追記と確認札)は要りません（`require_confirm` が必須でも、作成のフィールドは対象外です）。

@@ -311,6 +311,8 @@ func (w *auditedPushStore) WithdrawStartOn(ctx context.Context, id int64, reason
 func (w *auditedPushStore) WithdrawCreateFields(ctx context.Context, id int64, fields []string, reason string, now time.Time) (*outbox.Op, []readmodel.Discard, error) {
 	log, op := w.read(ctx, id)
 	rest, ds, err := w.PushStore.WithdrawCreateFields(ctx, id, fields, reason, now)
+	// The create stays (rest): withdrawn only notes it on the entry's next line, once for
+	// all the fields taken out (each is in the discards).
 	if len(ds) > 0 {
 		w.withdrawn(ctx, log, op, rest, false, ds[0], err, "the custom fields of the create were withdrawn")
 	}
