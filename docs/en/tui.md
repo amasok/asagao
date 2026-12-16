@@ -40,8 +40,9 @@ With `--project`, `--view` and `--task` the TUI starts with that project, view a
 - The project is looked for among those in the sidebar: by its gid, then `owner/number`, its whole name, its whole name in any case, then a part of its name. The first step that finds one decides (with Asana's "Front desk revamp" and a local "Front desk", `--project "Front desk"` opens the local "Front desk").
 - When it matches more than one, the TUI stays at My Tasks and the status line shows up to 2 of them (name and gid): give the gid instead (`asagao project list --all` lists them).
 - What is not found is looked for once more after the sync at start ends; if still not found, the TUI opens at My Tasks and says so. A key or a click while it waits drops the start (nothing jumps later).
-- A local project or a GitHub Project (which have no named views), or a view of another name, opens without a view, and the status line says so.
-- An empty value, one over 256 bytes, one with control characters, a line break or a tab, a name given to `--task` (it takes a gid or a URL: to find a task by name, open the TUI and press `/`), or `local:…` given to `--task` (a temporary gid that changes once sent) is an error: the TUI does not open. The error does not show the value given.
+- A local project or a GitHub Project (which have no named views), a view of another name, or `--view` when no project is opened, opens without a view, and the status line says so.
+- A GitHub Project item (`gh:PVTI_…`) is selected in the list `--project` opens when it is there, else shown in the full-screen detail (its Project is not looked for).
+- An empty value, one over 256 bytes, one with control characters, a line break or a tab, a name given to `--task` (it takes a gid or a URL: to find a task by name, open the TUI and press `/`), or `local:…` or `gh:new:…` given to `--task` (a temporary gid that changes once sent) is an error: the TUI does not open. The error does not show the value given.
 - `.asana.json` does not choose where it starts (only the flags do).
 
 ## Screen layout

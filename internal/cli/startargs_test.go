@@ -55,6 +55,9 @@ func TestStartArgsRefused(t *testing.T) {
 		{[]string{"--task", "SECRET見積もり"}, "--task"},
 		{[]string{"--task", "https://app.asana.com/0/1210000000000001/list"}, "--task"},
 		{[]string{"--task", "gh:new:SECRET"}, "--task"},
+		{[]string{"--task", "gh:new:abcdefghijklmnopqrstuv"}, "gh:new:"},
+		{[]string{"--task", "gh:PVT_SECRET"}, "--task"}, // a Project, not an item
+		{[]string{"--task", "gh:PR_SECRET"}, "--task"},
 		{[]string{"--task", "local:SECRET"}, "local:"},
 		{[]string{"--view", "SECRET"}, "--view"},
 	} {

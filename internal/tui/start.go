@@ -38,14 +38,15 @@ var (
 	tStartCacheOnly  = i18n.New("（同期できなかったため、キャッシュにあるものだけを探しました）", " (the sync failed: only the cache was looked in)")
 	tStartAmbiguous  = i18n.New("「%s」に当たるプロジェクトが %d つあります: %s。gid で書いてください (asagao project list --all)",
 		"%[2]d projects match “%[1]s”: %[3]s. Give its gid (asagao project list --all)")
-	tStartMore        = i18n.New("ほか %d 件", "%d more")
-	tStartNoView      = i18n.New("%s にビュー「%s」はありません。ビューなしで開きました (%s で一覧)", "%s has no view “%s”: opened without a view (%s lists them)")
-	tStartViewLocal   = i18n.New("%s はローカルのプロジェクトなので、名前付きビューを当てられません。ビューなしで開きました", "%s is a local project, which has no named views: opened without a view")
-	tStartViewGitHub  = i18n.New("%s は GitHub の Project なので、名前付きビューを当てられません。ビューなしで開きました", "%s is a GitHub Project, which has no named views: opened without a view")
-	tStartViewFailed  = i18n.New("ビューを読み込めませんでした: %s。ビューなしで開きました", "Could not read the views: %s. Opened without a view")
-	tStartNoTask      = i18n.New("タスク %s がキャッシュにありません。%s で開きました", "Task %s is not in the cache: opened %s")
-	tStartJoinNotes   = i18n.New(" ", " ")
-	tStartAfterStatus = i18n.New(" · ", " · ")
+	tStartMore          = i18n.New("ほか %d 件", "%d more")
+	tStartNoView        = i18n.New("%s にビュー「%s」はありません。ビューなしで開きました (%s で一覧)", "%s has no view “%s”: opened without a view (%s lists them)")
+	tStartViewLocal     = i18n.New("%s はローカルのプロジェクトなので、名前付きビューを当てられません。ビューなしで開きました", "%s is a local project, which has no named views: opened without a view")
+	tStartViewGitHub    = i18n.New("%s は GitHub の Project なので、名前付きビューを当てられません。ビューなしで開きました", "%s is a GitHub Project, which has no named views: opened without a view")
+	tStartViewFailed    = i18n.New("ビューを読み込めませんでした: %s。ビューなしで開きました", "Could not read the views: %s. Opened without a view")
+	tStartViewNoProject = i18n.New("ビュー「%s」を当てるプロジェクトを開けなかったため、ビューなしで開きました", "No project was opened to apply view “%s” in: opened without a view")
+	tStartNoTask        = i18n.New("タスク %s がキャッシュにありません。%s で開きました", "Task %s is not in the cache: opened %s")
+	tStartJoinNotes     = i18n.New(" ", " ")
+	tStartAfterStatus   = i18n.New(" · ", " · ")
 )
 
 // The widths a name is cut to in the status line (design.md 4 章).
@@ -67,7 +68,10 @@ const (
 type startRun struct {
 	want   StartAt
 	prefix string // the status line before (the keys in conflict): kept in front
-	stage  startStage
+	// other is what the status line said meanwhile (a sync's login help, a fetch that
+	// failed): kept after; waitText is the start's own while it waits (not kept)
+	other, waitText string
+	stage           startStage
 
 	scopesOK  bool // the scopes were read (at or after scopesSeq)
 	scopesSeq int
@@ -234,9 +238,12 @@ func (m *Model) startTry() tea.Cmd {
 		}
 	}
 	if s.want.Task != "" && s.target == "" {
-		notes = append(notes, tStartNoTask.F(m.lang, termsafe.String(s.want.Task), s.opened))
+		notes = append(notes, tStartNoTask.F(m.lang, startGID(s.want.Task), s.opened))
 	}
 	s.notes = notes
+	if idx < 0 && s.want.View != "" { // no project opened to apply it in
+		s.notes = append(s.notes, tStartViewNoProject.F(m.lang, startArg(s.want.View)))
+	}
 	if idx >= 0 && s.want.View != "" {
 		switch {
 		case where.local:
@@ -259,7 +266,17 @@ func (m *Model) startTry() tea.Cmd {
 func (m *Model) startWait(what string) tea.Cmd {
 	m.start.waitSync = true
 	m.status = m.startStatus(tStartWaiting.F(m.lang, startArg(what)))
+	m.start.waitText = m.status
 	return nil
+}
+
+// startKeepStatus keeps what the status line says now when it is not the start's own
+// (the sync's or the fetch's, set just before), to put it after the start's.
+func (m *Model) startKeepStatus() {
+	s := m.start
+	if st := m.status; st != "" && st != s.prefix && st != s.waitText {
+		s.other = st
+	}
 }
 
 // scopeOf is the place of project's scope in the sidebar (-1: not there).
@@ -378,6 +395,7 @@ func (m *Model) startOnOpened(msg projectOpenedMsg) tea.Cmd {
 	if s == nil || s.waitFetch != msg.gid {
 		return nil
 	}
+	m.startKeepStatus()
 	if msg.err == nil && msg.res.State == "" && (m.syncState.running || m.syncState.again) {
 		return nil
 	}
@@ -396,6 +414,7 @@ func (m *Model) startOnSync(err error, busy bool) tea.Cmd {
 	if s == nil || (!s.waitSync && s.waitFetch == "") {
 		return nil
 	}
+	m.startKeepStatus()
 	if busy {
 		if s.busy++; s.busy < 3 {
 			return nil
@@ -436,7 +455,11 @@ func (m *Model) startDone() {
 	if len(parts) == 0 {
 		parts = []string{tStartOpened.F(m.lang, s.opened)}
 	}
-	m.status = s.join(strings.Join(parts, tStartJoinNotes.In(m.lang)), m.lang)
+	text := strings.Join(parts, tStartJoinNotes.In(m.lang))
+	if s.other != "" { // (the sync's or the fetch's, said just before)
+		text += tStartAfterStatus.In(m.lang) + s.other
+	}
+	m.status = s.join(text, m.lang)
 }
 
 // startStatus is text after what the status line said first (the keys in conflict).
@@ -477,6 +500,12 @@ func (m *Model) startCandidates(cands []int) string {
 // startArg is a name the user gave, as the status line shows it.
 func startArg(s string) string {
 	return ansi.Truncate(termsafe.String(desk.OneLine(s)), startArgWidth, "…")
+}
+
+// startGID is a gid the user gave, as the status line shows it: on one line, without
+// control characters, whole as long as a gid is (desk: 31, gh: up to 103).
+func startGID(s string) string {
+	return ansi.Truncate(termsafe.String(desk.OneLine(s)), 104, "…")
 }
 
 // startName is a scope's name as the status line shows it ("⌂ " before a local project's).

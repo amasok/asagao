@@ -42,8 +42,8 @@ var (
 	tStartChars   = i18n.New("--%s に使えない文字があります", "--%s has characters that cannot be used")
 	tStartTaskArg = i18n.New("--task には gid か desk:… か gh:PVTI_… か Asana のタスクの URL を書いてください (名前で探すには、開いてから / で検索します)",
 		"--task takes a gid, desk:…, gh:PVTI_… or the URL of an Asana task (to find one by its name, search with / once it is open)")
-	tStartTaskLocal = i18n.New("--task の local:… は送ると変わる仮の gid です。送ったあとの gid を書いてください",
-		"--task's local:… is a temporary gid that changes once it is sent: give the gid it has after it was sent")
+	tStartTaskLocal = i18n.New("--task の local:…・gh:new:… は送ると変わる仮の gid です。送ったあとの gid を書いてください",
+		"--task's local:… or gh:new:… is a temporary gid that changes once it is sent: give the gid it has after it was sent")
 	tStartViewAlone = i18n.New("--view には --project か --task を付けてください (ビューはプロジェクトごとにあります)",
 		"--view needs --project or --task (views belong to a project)")
 )
@@ -70,9 +70,9 @@ func (a *app) startArgs(cmd *cobra.Command) (tui.StartAt, error) {
 	task := strings.TrimSpace(a.startTask)
 	switch {
 	case task == "":
-	case gid.IsLocal(task):
+	case gid.IsLocal(task) || gid.IsGitHubNew(task):
 		return tui.StartAt{}, i18n.Errorf(tStartTaskLocal)
-	case !gid.IsServer(task) && !usecase.LocalOnly(task) && !usecase.OnGitHub(task):
+	case !gid.IsServer(task) && !usecase.LocalOnly(task) && !usecase.IsGitHubItemID(task):
 		return tui.StartAt{}, i18n.Errorf(tStartTaskArg)
 	}
 	if a.startView != "" && a.startProject == "" && a.startTask == "" {

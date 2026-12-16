@@ -245,6 +245,27 @@ func TestStartSyncFailedOrBusy(t *testing.T) {
 	}
 }
 
+// What the fetch (or the sync) said while the start waited stays after the start's text;
+// a --view with no project opened is said too.
+func TestStartKeepsWhatTheFetchSaid(t *testing.T) {
+	st := viewsStore(t)
+	if err := st.SetProjectTaskState(context.Background(), "1002", ""); err != nil {
+		t.Fatal(err)
+	}
+	h := startHarness(t, st, StartAt{Task: "601"}, nil, true, nil)
+	if h.m.start == nil || h.m.start.waitFetch != "1002" {
+		t.Fatalf("not waiting for the fetch: %+v", h.m.start)
+	}
+	h.send(projectOpenedMsg{gid: "1002", err: errors.New("boom")})
+	if h.m.start != nil || !strings.Contains(h.m.status, "boom") || !strings.Contains(h.m.status, "取得できませんでした") {
+		t.Fatalf("start %+v status %q", h.m.start, h.m.status)
+	}
+	h = startHarness(t, st, StartAt{Project: "無い", View: "今週"}, nil, false, nil)
+	if !strings.Contains(h.m.status, "ビュー「今週」を当てるプロジェクトを開けなかった") {
+		t.Errorf("status %q", h.m.status)
+	}
+}
+
 // A key while it waits: the start is dropped, nothing jumps later.
 func TestStartDroppedByAKey(t *testing.T) {
 	st := viewsStore(t)
