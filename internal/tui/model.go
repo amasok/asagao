@@ -92,6 +92,9 @@ type Deps struct {
 	OpenLoopback func(url string) error
 	// WebSettle is how long after the browser was opened y is not taken (0: webSettle).
 	WebSettle time.Duration
+	// Start is where the TUI starts (asagao --project, --view, --task; start.go, Issue
+	// #281). The zero value: My Tasks.
+	Start StartAt
 }
 
 type pane int
@@ -369,6 +372,7 @@ type Model struct {
 	// writes
 	desk               deskState // the local-only data (desk.go)
 	selectProjectAfter string    // a project created: select it when the projects load
+	start              *startRun // where to start (Deps.Start, start.go): nil once decided
 
 	// what only Asana has: its sync, outbox, inbox, plan, templates and custom fields
 	asanaState
@@ -438,6 +442,7 @@ func New(ctx context.Context, deps Deps) *Model {
 	if c := KeyConflicts(m.lang, deps.KeyBindings); len(c) > 0 { // told once the screen is up
 		m.status = tKeyConflictPrefix.F(m.lang, strings.Join(c, tKeyConflictJoin.In(m.lang)))
 	}
+	m.start = newStart(deps.Start, m.status)
 	return m
 }
 
@@ -522,7 +527,7 @@ type (
 
 func (m *Model) Init() tea.Cmd {
 	return tea.Batch(tea.RequestBackgroundColor, m.loadLayout(), m.loadScopes(), m.loadTasks(), m.loadOutbox(), m.startSync(),
-		m.settleOffline(), m.deskTick())
+		m.settleOffline(), m.deskTick(), m.startInit())
 }
 
 // --- commands ---
@@ -765,6 +770,7 @@ func (m *Model) openURL(url string) tea.Cmd {
 // sends any inline images that need (re)sending.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	before := m.picker
+	m.startStop(msg) // a key or a click before the start is decided drops it
 	model, cmd := m.update(msg)
 	if p := m.picker; p != nil && p != before && len(p.body) > 0 {
 		// A confirmation (a picker with a body) is painted from a clear screen: the
@@ -902,9 +908,19 @@ func (m *Model) updateScreen(msg tea.Msg) (tea.Cmd, bool) {
 func (m *Model) updateLoaded(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case scopesLoadedMsg:
-		return m.onScopesLoaded(msg), true
+		cmd := m.onScopesLoaded(msg)
+		if msg.seq == m.scopesSeq && msg.err == nil {
+			cmd = tea.Batch(cmd, m.startOnScopes(msg.seq)) // where to start (start.go)
+		}
+		return cmd, true
 	case tasksLoadedMsg:
-		return m.onTasksLoaded(msg), true
+		cmd := m.onTasksLoaded(msg)
+		if msg.seq == m.list.seq {
+			cmd = tea.Batch(cmd, m.startOnTasks(msg.seq))
+		}
+		return cmd, true
+	case startTaskReadMsg:
+		return m.onStartTaskRead(msg), true
 	case detailLoadedMsg:
 		return m.onDetailLoaded(msg), true
 	case detailLoadSoonMsg:
@@ -1081,7 +1097,7 @@ func (m *Model) onSyncDone(msg syncDoneMsg) tea.Cmd {
 		m.syncState.again = false // the retry covers a sync requested meanwhile
 		delay := busyRetryDelay(m.syncState.busyRetries)
 		m.syncState.busyRetries++
-		return tea.Batch(m.retrySyncAfter(delay), m.loadOutbox())
+		return tea.Batch(m.retrySyncAfter(delay), m.loadOutbox(), m.startOnSync(msg.err, true))
 	}
 	m.syncState.busyRetries = 0
 	m.syncState.err = msg.err
@@ -1114,6 +1130,8 @@ func (m *Model) onSyncDone(msg syncDoneMsg) tea.Cmd {
 			cmds = append(cmds, m.loadDetail(gid))
 		}
 	}
+	// where to start, when it waited for this sync (start.go; after loadScopes above)
+	cmds = append(cmds, m.startOnSync(msg.err, false))
 	return tea.Batch(cmds...)
 }
 

@@ -91,6 +91,9 @@ func asanaURLArgs(cmd *cobra.Command, args []string) {
 		}
 	}
 	flags["parent"], flags["project"] = "parent-gid", "project"
+	if cmd == cmd.Root() { // the TUI's --task (Issue #281); chat's --task is a switch
+		flags["task"] = "task"
+	}
 	for name, p := range flags {
 		conv := urlConv(p)
 		f := cmd.Flags().Lookup(name)

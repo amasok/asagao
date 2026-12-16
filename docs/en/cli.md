@@ -8,6 +8,8 @@ With `--require-approval` (or the environment variable `ASAGAO_REQUIRE_APPROVAL=
 
 Arguments that name a task (`<gid>`, `--parent` and so on) or a project (`<project>`, `--project`) take the Asana URL opened in the browser as it is (`https://app.asana.com/0/<project>/<task>` and so on; `asagao task show https://app.asana.com/0/0/1204567890123456`). Only an argument that is wholly a URL of app.asana.com is read as its gid; names and the text of comments are kept as they are.
 
+`asagao` without a command starts the TUI. Besides `--offline` (no sync), `--project <P>`, `--view <name>` and `--task <T>` choose where it starts (a project, a named view, a task; [Choosing where to start](tui.md#choosing-where-to-start)). A `--project` written before a command (`asagao --project X task list`) is the command's, as before.
+
 ## Commands
 
 - [Logging in and syncing](#logging-in-and-syncing) / [Viewing and finding tasks](#viewing-and-finding-tasks) / [Changing tasks](#changing-tasks) / [Comments and time](#comments-and-time) / [Sections and tags](#sections-and-tags) / [Projects](#projects) / [Goals, portfolios and templates](#goals-portfolios-and-templates) / [Inbox and changes not sent yet](#inbox-and-changes-not-sent-yet) / [GitHub PRs](#github-prs) / [Other](#other)

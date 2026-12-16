@@ -3,16 +3,47 @@
 ```sh
 asagao            # start the TUI (syncs in the background, and on its own every 5 minutes)
 asagao --offline  # start with the local store only, without syncing
+asagao --project "Front desk"                # start at the local project "Front desk"
+asagao --project 1203455468597469 --view "This week"  # open the project with the view "This week"
+asagao --task desk:01JG…                      # open the task's project and select it
 ```
 
 ![asagao's TUI. On the left, the sidebar with My Tasks, recent changes, the blue "⌂ Local" part (local activity, work notes, blog drafts) and the projects under the "Asana" heading; in the middle, tasks by section; on the right, the detail of the selected task](../images/en/tui.png)
 
 <sub>The projects, tasks and people's names on the screen are made up for explanation (made with [scripts/demodata](../../scripts/demodata/screenshot.sh)).</sub>
 
+- [Choosing where to start](#choosing-where-to-start)
 - [Screen layout](#screen-layout) / [Marks and colors](#marks-and-colors)
 - [Keys](#keys)
 - [Screen by screen](#screen-by-screen): [Task list](#task-list) / [Bulk actions](#bulk-actions) / [Adding tasks](#adding-tasks) / [Board](#board) / [Timeline](#timeline) / [Calendar](#calendar) / [Detail](#detail) / [Changes not sent yet and conflicts](#changes-not-sent-yet-and-conflicts) / [Inbox](#inbox) / [Recent changes](#recent-changes) / [Local projects](#local-projects) / [Local activity](#local-activity) / [The local screen](#the-local-screen) / [Progress and place not found](#progress-and-place-not-found) / [GitHub Projects](#github-projects) / [Confirming send, copy and move](#confirming-send-copy-and-move) / [Project overview and brief](#project-overview-and-brief) / [Goals and portfolios](#goals-and-portfolios)
 - [Quick add](#quick-add) / [Editing in an editor](#editing-in-an-editor) / [Showing images](#showing-images) / [Appearance and key settings](#appearance-and-key-settings)
+
+## Choosing where to start
+
+With `--project`, `--view` and `--task` the TUI starts with that project, view and task open (to put "this task of this project" in a workspace of herdr and the like). They go with `--offline` too.
+
+| Flag | Takes |
+|---|---|
+| `--project <P>` | An Asana project's gid, name or URL; a local project's `desk:…` or name; a GitHub Project's `gh:PVT_…`, `owner/number` or title |
+| `--view <name>` | The name of a [named view](#named-views) of the project opened (the whole name) |
+| `--task <T>` | An Asana task's gid or URL, a local task's `desk:…`, a GitHub Project item's `gh:PVTI_…` |
+
+| Given | Starts at |
+|---|---|
+| `--project P` | P open, at the top of its list |
+| `--project P --view V` | P open with view V |
+| `--task T` | T's project open, T selected and its detail focused. A subtask, a task in no project, or one whose project is not in the sidebar opens in the full-screen detail |
+| `--task T --view V` | T's project open with V, T selected (the full-screen detail when V's conditions hide T) |
+| `--project P --task T` | P open, T selected; when P's list does not have T, T's full-screen detail over P |
+| `--view V` alone | An error at start (views belong to a project) |
+
+- The project is looked for among those in the sidebar: by its gid, then `owner/number`, its whole name, its whole name in any case, then a part of its name. The first step that finds one decides (with Asana's "Front desk revamp" and a local "Front desk", `--project "Front desk"` opens the local "Front desk").
+- When it matches more than one, the TUI stays at My Tasks and the status line shows up to 2 of them (name and gid): give the gid instead (`asagao project list --all` lists them).
+- What is not found is looked for once more after the sync at start ends; if still not found, the TUI opens at My Tasks and says so. A key or a click while it waits drops the start (nothing jumps later).
+- A local project or a GitHub Project (which have no named views), a view of another name, or `--view` when no project is opened, opens without a view, and the status line says so.
+- A GitHub Project item (`gh:PVTI_…`) is selected in the list `--project` opens when it is there, else shown in the full-screen detail (its Project is not looked for).
+- An empty value, one over 256 bytes, one with control characters, a line break or a tab, a name given to `--task` (it takes a gid or a URL: to find a task by name, open the TUI and press `/`), or `local:…` or `gh:new:…` given to `--task` (a temporary gid that changes once sent) is an error: the TUI does not open. The error does not show the value given.
+- `.asana.json` does not choose where it starts (only the flags do).
 
 ## Screen layout
 

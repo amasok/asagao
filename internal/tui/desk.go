@@ -670,18 +670,12 @@ func (m *Model) goToDeskTarget(msg deskTargetMsg) tea.Cmd {
 	case app.DeskKindProject:
 		return m.selectProjectScope(msg.act.TargetGID, "")
 	case app.DeskKindTask:
-		r := msg.read
-		switch {
-		case r.MovedTo != "": // sent to Asana: the Asana task it became
+		if r := msg.read; r.MovedTo != "" { // sent to Asana: the Asana task it became
 			return m.openTaskDetail(r.MovedTo)
-		case r.Task == nil:
-		case r.Task.ParentGID == "" && len(r.Task.Memberships) > 0:
-			if cmd, ok := m.selectProjectScopeOK(r.Task.Memberships[0].ProjectGID, r.Task.GID); ok {
-				return cmd
-			}
-			return m.openTaskDetail(r.Task.GID)
-		default: // a subtask
-			return m.openTaskDetail(r.Task.GID)
+		}
+		// (where the TUI starts at a task opens it the same way: start.go)
+		if cmd, ok := m.openTaskAt(msg.read); ok {
+			return cmd
 		}
 	}
 	if msg.act.ProjectGID != "" {
@@ -691,6 +685,22 @@ func (m *Model) goToDeskTarget(msg deskTargetMsg) tea.Cmd {
 	}
 	m.status = tDeskGoneNamed.F(m.lang, msg.act.Name)
 	return nil
+}
+
+// openTaskAt opens the task read where taskPlace says: selected in its project, else full
+// screen (false: nothing known to open).
+func (m *Model) openTaskAt(r app.TaskRead) (tea.Cmd, bool) {
+	target, project, detailOnly := taskPlace(r)
+	switch {
+	case target == "":
+		return nil, false
+	case detailOnly || project == "":
+		return m.openTaskDetail(target), true
+	}
+	if cmd, ok := m.selectProjectScopeOK(project, target); ok {
+		return cmd, true
+	}
+	return m.openTaskDetail(target), true
 }
 
 // selectProjectScope opens project (a scope of the sidebar) in the list, selecting task
