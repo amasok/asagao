@@ -207,10 +207,12 @@ func (w *watcher) run(ctx context.Context, found bool) error {
 		err := w.catchUp(ctx, &rev)
 		var we writeError
 		switch {
+		case errors.As(err, &we): // (before Ctrl-C: a reader gone is not a clean end)
+			return we.err
 		case ctx.Err() != nil:
 			return nil
-		case errors.As(err, &we):
-			return we.err
+		case err != nil && w.once: // (--once does not wait to try again)
+			return err
 		case err != nil:
 			fails++
 			if fails >= watchMaxFailures {
@@ -220,7 +222,7 @@ func (w *watcher) run(ctx context.Context, found bool) error {
 		default:
 			fails = 0
 		}
-		if w.once && err == nil {
+		if w.once {
 			return nil
 		}
 		if w.moved != nil && w.now().Sub(checked) >= watchStoreCheck {

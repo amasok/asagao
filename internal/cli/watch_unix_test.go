@@ -190,6 +190,31 @@ func TestWatchGap(t *testing.T) {
 	if last := lines[len(lines)-1].Seq; last != newestSeq(t) {
 		t.Errorf("last %d", last)
 	}
+
+	// pages of 100: has_more is read on (5 pages in one look), the gap first and once
+	src := &smallPages{limit: 100}
+	hooks := &watchHooks{source: func(s watchSource) watchSource { src.watchSource = s; return src }}
+	out2, errOut, err := runWatch(t, hooks, nil, "watch", "--jsonl", "--once", "--after", "1")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, errOut)
+	}
+	_, rest, _ := strings.Cut(out, "\n") // (the gap's at is the time it was seen)
+	first, rest2, _ := strings.Cut(out2, "\n")
+	if rest2 != rest || !strings.Contains(first, `"op":"gap"`) || strings.Count(out2, `"gap"`) != 1 || src.reads != 5 {
+		t.Errorf("pages of 100: %d reads, the same lines %v", src.reads, rest2 == rest)
+	}
+}
+
+// smallPages reads the activity in pages of limit, counting the reads.
+type smallPages struct {
+	watchSource
+	limit, reads int
+}
+
+func (s *smallPages) LocalActivity(ctx context.Context, in usecase.LocalActivityInput) (usecase.LocalActivityPage, error) {
+	s.reads++
+	in.Limit = min(in.Limit, s.limit)
+	return s.watchSource.LocalActivity(ctx, in)
 }
 
 // 4: without a state file, from now, the file written at once; the next run goes on from it.
@@ -277,7 +302,9 @@ func TestWatchStateFiles(t *testing.T) {
 
 	for name, body := range map[string]string{
 		"broken": `{"local":`, "neg": `{"local":-1}`, "negbare": "-3", "float": `{"local":1.5}`,
-		"str": `{"local":"1"}`, "array": `[1]`, "other": `{"model":"x"}`, "large": `{"local":1,"x":"` + strings.Repeat("a", watchStateMax) + `"}`,
+		"str": `{"local":"1"}`, "array": `[1]`, "other": `{"model":"x"}`,
+		"asanaobj": `{"asana":{"token":"secret"},"name":"my config"}`, "asanastr": `{"asana":"1"}`, "asananeg": `{"local":1,"asana":-2}`,
+		"large": `{"local":1,"x":"` + strings.Repeat("a", watchStateMax) + `"}`,
 	} {
 		p := filepath.Join(dir, name)
 		must(t, os.WriteFile(p, []byte(body), 0o600))
@@ -286,6 +313,18 @@ func TestWatchStateFiles(t *testing.T) {
 		}
 		if b, _ := os.ReadFile(p); string(b) != body {
 			t.Errorf("%s rewritten", name)
+		}
+		if _, err := os.Lstat(p + ".lock"); err == nil {
+			t.Errorf("%s: the lock file made for it is left", name)
+		}
+	}
+
+	// an unknown key with < > & keeps its size when written back (read again next time)
+	html := filepath.Join(dir, "html")
+	must(t, os.WriteFile(html, []byte(`{"local":`+seqText(newest-1)+`,"x":"`+strings.Repeat("<", watchStateMax-60)+`"}`), 0o600))
+	for range 2 {
+		if _, _, err := runWatch(t, nil, nil, "watch", "--jsonl", "--once", "--state", html); err != nil {
+			t.Fatalf("html: %v", err)
 		}
 	}
 }

@@ -40,12 +40,18 @@ type watchState struct {
 // is not a regular one (a symbolic link, a folder, a FIFO), is larger than watchStateMax
 // or cannot be read as a state is refused: it is not read from 0 again silently.
 func openWatchState(path string) (s *watchState, local int64, found bool, err error) {
-	lock, err := lockWatchState(path + ".lock")
+	lockPath := path + ".lock"
+	_, statErr := os.Lstat(lockPath)
+	made := errors.Is(statErr, fs.ErrNotExist)
+	lock, err := lockWatchState(lockPath)
 	if err != nil {
 		return nil, 0, false, err
 	}
 	defer func() {
 		if err != nil {
+			if made { // (a path refused keeps no lock file of this run)
+				_ = os.Remove(lockPath)
+			}
 			_ = lock.Close()
 		}
 	}()
@@ -87,15 +93,20 @@ func parseWatchState(b []byte) (map[string]json.RawMessage, error) {
 	if !hasLocal && !hasAsana {
 		return nil, i18n.Errorf(tWatchStateNoKey)
 	}
-	if hasLocal {
-		n, err := strconv.ParseInt(string(keys[watchStateLocal]), 10, 64)
+	// both are seqs: what has another value there is another file, not written over
+	for _, k := range []string{watchStateLocal, watchStateAsana} {
+		raw, ok := keys[k]
+		if !ok {
+			continue
+		}
+		n, err := strconv.ParseInt(string(raw), 10, 64)
 		if err != nil {
 			return nil, i18n.Errorf(tWatchStateNotJSON)
 		}
 		if n < 0 {
 			return nil, i18n.Errorf(tWatchStateNeg, n)
 		}
-		keys[watchStateLocal] = json.RawMessage(strconv.FormatInt(n, 10))
+		keys[k] = json.RawMessage(strconv.FormatInt(n, 10))
 	}
 	return keys, nil
 }
@@ -108,11 +119,16 @@ func (s *watchState) save(local int64) error {
 		keys[k] = v
 	}
 	keys[watchStateLocal] = json.RawMessage(strconv.FormatInt(local, 10))
-	b, err := json.Marshal(keys)
-	if err != nil {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false) // (the unknown keys keep their size)
+	if err := enc.Encode(keys); err != nil {
 		return err
 	}
-	if err := privfile.WriteFile(s.path, append(b, '\n')); err != nil {
+	if b.Len() > watchStateMax { // (the next run would refuse it)
+		return i18n.Errorf(tWatchStateLarge, s.path, watchStateMax)
+	}
+	if err := privfile.WriteFile(s.path, b.Bytes()); err != nil {
 		return err
 	}
 	s.keys = keys
