@@ -304,10 +304,11 @@ func (s Views) update(change func([]readmodel.SavedView) ([]readmodel.SavedView,
 	})
 }
 
-// viewNameShape reports whether a view of project and name could be saved (ValidateView of
-// those two): a name or project that could not is not looked for in the file.
+// viewNameShape reports whether a view of project and name could be in the file (as a kept
+// view: a name with invisible format characters saved before Issue #276 is looked for, to
+// be removed): a name or project that could not is not looked for.
 func viewNameShape(project, name string) bool {
-	return ValidateView(readmodel.SavedView{Project: project, Name: name}) == nil
+	return validateView(readmodel.SavedView{Project: project, Name: name}, true) == nil
 }
 
 func indexView(vs []readmodel.SavedView, project, name string) int {
@@ -320,7 +321,7 @@ func validateViews(vs []readmodel.SavedView) error {
 	type key struct{ project, name string }
 	seen := map[key]bool{}
 	for _, v := range vs {
-		if err := ValidateView(v); err != nil {
+		if err := validateView(v, true); err != nil {
 			return err
 		}
 		k := key{v.Project, v.Name}
@@ -352,7 +353,12 @@ func checkViewCounts(vs []readmodel.SavedView) error {
 // the mode, the status, the where, the conditions' shape and limits (Issue #240), the grouping's form
 // (CheckStoredGroupBy) and the view's size. Names of tags, fields and people are allowed
 // (a hand-written file); they are resolved when the view is used.
-func ValidateView(v readmodel.SavedView) error {
+func ValidateView(v readmodel.SavedView) error { return validateView(v, false) }
+
+// validateView is ValidateView; kept (a view already in the file, or a name looked for in
+// it) lets a name with invisible format characters through, which views saved before
+// Issue #276 may have: the file stays usable and such a view can still be removed.
+func validateView(v readmodel.SavedView, kept bool) error {
 	bad := func(field string, err error) error {
 		return &ViewError{Project: v.Project, Name: v.Name, Field: field, Err: err}
 	}
@@ -362,7 +368,7 @@ func ValidateView(v readmodel.SavedView) error {
 	switch {
 	case v.Name == "" || strings.TrimSpace(v.Name) != v.Name:
 		return bad("name", i18n.Errorf(tViewNameRule))
-	case unsafe(v.Name) || strings.ContainsFunc(v.Name, isFormatRune):
+	case unsafe(v.Name) || !kept && strings.ContainsFunc(v.Name, isFormatRune):
 		// (Cf too, as a column's: two names that look the same would pick the wrong
 		// view by name, Issue #276)
 		return bad("name", i18n.Errorf(tViewControl))
