@@ -368,14 +368,21 @@ func (s *Server) pushReport(ctx context.Context, t app.PushTarget) (WriteOutput,
 		out.Discarded = rep.Result.Discarded
 	}
 	if n := len(out.Discarded); n > 0 {
-		changed := 0 // confirmed custom field changes whose value changed in Asana (Issue #165)
+		changed := 0   // confirmed custom field changes whose value changed in Asana (Issue #165)
+		withdrawn := 0 // parts taken out with a reason, nothing deleted (Issue #285)
 		for _, d := range out.Discarded {
-			if d.ConfirmedBeforeChanged() {
+			switch {
+			case d.ConfirmedBeforeChanged():
 				changed++
+			case d.Withdrawn():
+				withdrawn++
 			}
 		}
-		if n > changed {
-			out.Note = tNoteDiscardedDeleted.F(s.Lang, n-changed)
+		if n > changed+withdrawn {
+			out.Note = tNoteDiscardedDeleted.F(s.Lang, n-changed-withdrawn)
+		}
+		if withdrawn > 0 {
+			out.Note += tNoteDiscardedWithdrawn.F(s.Lang, withdrawn)
 		}
 		if changed > 0 {
 			out.Note += tNoteDiscardedConfirmed.F(s.Lang, changed)
