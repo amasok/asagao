@@ -21,4 +21,4 @@
 ## 3. ほかの変更との取り込み
 
 - [x] 3.1 #281 (tui-start-args) と後に入るほうが、「ローカルのプロジェクトなので名前付きビューを当てられません」の文と、その docs・テストを外す。#281 の設計・docs の `desk:` の gid の例を 16 桁の 16 進数 (21 文字) に直す (design.md 6 章)
-- [ ] 3.2 アーカイブのとき、`openspec/specs/project-views/spec.md` の Purpose の「ビューは Asana のプロジェクトだけのもの」を直す
+- [x] 3.2 アーカイブのとき、`openspec/specs/project-views/spec.md` の Purpose の「ビューは Asana のプロジェクトだけのもの」を直す

@@ -18,7 +18,7 @@
 | [local-tasks](specs/local-tasks/spec.md) | この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人… | 48 |
 | [outbox-push](specs/outbox-push/spec.md) | ローカルの変更を outbox (送信待ちの操作) に積み、Asana に送り (push)、送れたか分からないときに Asana を見て照合する振る舞いの基準… | 78 |
 | [place-providers](specs/place-providers/spec.md) | TUI・CLI・MCP サーバーの 3 つの入り口が、置き場所のサービス (今は Asana) に `app.Remote` を通して届くときの基準。接続の持ち… | 7 |
-| [project-views](specs/project-views/spec.md) | プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身 (状態・タグ・項目・… | 9 |
+| [project-views](specs/project-views/spec.md) | プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身 (状態・タグ・項目・… | 12 |
 | [remote-search](specs/remote-search/spec.md) | キャッシュにないタスク・ユーザー・タグを Asana で探す振る舞いの基準 (Issue #36)。検索 API と typeahead (プランで使えなければ… | 9 |
 | [rich-text](specs/rich-text/spec.md) | Asana の rich text (`html_notes` / `html_text`) と、エディタで書く Markdown を相互に変換する振る舞いの基… | 29 |
 | [store-lifecycle](specs/store-lifecycle/spec.md) | キャッシュ (SQLite の `store.db`) を開く・移行する・排他する・初期化する振る舞いの基準。TUI・CLI・MCP サーバーの複数のプロセスが… | 11 |
@@ -381,7 +381,7 @@ TUI・CLI・MCP サーバーの 3 つの入り口が、置き場所のサービ�
 
 ## project-views — project-views Specification
 
-プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身 (状態・タグ・項目・担当者・グループ分け・表示形式と、ローカルだけ / Asana だけの `where`、Issue #270、リストの列とカードに出す項目、Issue #271) と置き場所、TUI のタブと一覧、CLI と MCP のビューの操作を書く。ビューは Asana のプロジェクトだけのもので、保存した検索やマイタスクの表示は扱わない。今の実装は `internal/config/views.go`、`internal/app/views.go`、`internal/tui/views.go`、`internal/cli/views.go`、`internal/mcpserver/views.go`。
+プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身 (状態・タグ・項目・担当者・グループ分け・表示形式と、ローカルだけ / Asana だけの `where`、Issue #270、リストの列とカードに出す項目、Issue #271) と置き場所、TUI のタブと一覧、CLI と MCP のビューの操作を書く。ビューは Asana のプロジェクトとローカルのプロジェクト (`desk:`、Issue #284。使えるのは表示形式・状態・期日の列だけ) のもので、GitHub の Project・保存した検索・マイタスクの表示は扱わない。今の実装は `internal/config/views.go`、`internal/app/views.go`、`internal/tui/views.go`、`internal/cli/views.go`、`internal/mcpserver/views.go`。
 
 - ビューの中身と置き場所
 - ビューの決まり
@@ -392,6 +392,9 @@ TUI・CLI・MCP サーバーの 3 つの入り口が、置き場所のサービ�
 - ビューの表示するタスクの置き場所
 - ビューの列
 - ビューの列の検査
+- ローカルのプロジェクトのビュー
+- ローカルのプロジェクトのビューと消す・上げる
+- ローカルのプロジェクトのビューを TUI と CLI・MCP で使う
 
 詳細: [specs/project-views/spec.md](specs/project-views/spec.md)
 

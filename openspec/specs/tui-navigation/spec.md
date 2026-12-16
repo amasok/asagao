@@ -111,8 +111,12 @@ TUI のリスト (タイムラインを含む)・詳細・ボード (今の列�
 - **THEN** 「開く場所を探しています」のまま止まらず、見つからないことを、同期できなかったことと一緒に知らせる
 
 #### Scenario: ローカルのプロジェクトにビュー
-- **WHEN** `asagao --project desk:… --view 今週` を起動する
-- **THEN** ローカルのプロジェクトがビューなしで開き、下の行で名前付きビューを当てられないことを知らせる
+- **WHEN** ローカルのプロジェクトにビュー「今週」がある状態で `asagao --project desk:… --view 今週` を起動する
+- **THEN** ローカルのプロジェクトが開き、ビュー「今週」の表示の形と状態が当たっている
+
+#### Scenario: GitHub の Project にビュー
+- **WHEN** `asagao --project gh:PVT_… --view 今週` を起動する
+- **THEN** GitHub の Project がビューなしで開き、下の行で名前付きビューを当てられないことを知らせる
 
 ### Requirement: 始める場所の引数の形を確かめる
 TUI を開く前に、`--project`・`--view`・`--task` の値の形を確かめ、外れたら TUI を開かずにエラーで終わらなければならない (MUST)。空・256 バイトを超える・端末の制御文字 (termsafe が取り除くもの)・改行・タブを含む値、gid・`desk:…`・GitHub の Project の Item の `gh:PVTI_…`・Asana のタスクの URL のどれでもない `--task`、`local:…` の `--task`、`--project` も `--task` も無い `--view` が対象。エラーの文には渡された値を出さない。
