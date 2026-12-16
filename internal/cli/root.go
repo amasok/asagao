@@ -61,6 +61,8 @@ type app struct {
 	// approval, as [write] approval = "required" does (Issue #250, audit.go).
 	requireApproval    bool
 	envRequireApproval bool
+	// watch replaces the waits and the clock of watch (tests; nil: the real ones).
+	watch *watchHooks
 }
 
 // decideLang decides the display language from the environment and the
@@ -147,7 +149,7 @@ func newRoot(a *app) *cobra.Command {
 	root.SetHelpTemplate(root.HelpTemplate() + "\nDocs: " + docsURL + "\n")
 	root.AddCommand(a.contextCmd(), a.agentGuideCmd())
 	root.AddCommand(a.authCmd(), a.syncCmd(), a.taskCmd(), a.searchCmd(), a.projectCmd(), a.commentCmd(), a.timeCmd(), a.outboxCmd(), a.mcpCmd(), a.tagCmd(), a.sectionCmd(), a.imageViewCmd(), a.keysCmd(), a.resetCmd(), a.inboxCmd(), a.searchesCmd(), a.viewsCmd(), a.apiCmd(), a.goalCmd(), a.portfolioCmd(), a.templateCmd())
-	root.AddCommand(a.gitCmd(), a.hookCmd(), a.localCmd(), a.prCmd(), a.approvalCmd(), a.webCmd(), a.chatCmd())
+	root.AddCommand(a.gitCmd(), a.hookCmd(), a.localCmd(), a.prCmd(), a.approvalCmd(), a.webCmd(), a.chatCmd(), a.watchCmd())
 	// The words typed first (Issue #232): tasks is task list, show is task show.
 	root.AddCommand(alias("tasks", "task list", a.taskListCmd()), alias("show", "task show", a.taskShowCmd()))
 	// A wrong flag says where the help is in the JSON of the error (design 4.3).

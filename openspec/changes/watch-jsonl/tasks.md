@@ -4,12 +4,12 @@
 
 ## 1. 段 1: `asagao watch` (ローカルの分) (design.md)
 
-- [ ] 1.1 `internal/cli/desk_activity.go`: `printLocalActivity` から 1 行を書く部分を `writeActivityLine` として分ける (`local activity` の出力は変えない)
-- [ ] 1.2 `internal/cli/watch_state.go` (新): `--state` の読み書き (design.md 4 章: JSON・数字だけのファイル・知らない鍵を残す・一時ファイルと rename・`0600`・4 KiB・`<file>.lock` の flock)
-- [ ] 1.3 `internal/cli/watch.go` (新)・`text_watch.go`・`root.go`: `watch` (`--jsonl`・`--after`・`--state`・`--interval`・`--once`)。待つ繰り返し (design.md 5 章、`Query.DeskRev`・`Query.LocalActivity`)、`gap` の行、signal、書けないときは保存しない、続けての失敗で終わる。待ちと時計はテストで差し替えられるように
-- [ ] 1.4 `internal/cli/agentguide.go`: 1 行
-- [ ] 1.5 文書: `docs/cli.md`・`docs/local.md`・`docs/agents.md` と `docs/en/` (design.md 7 章)
-- [ ] 1.6 テスト: design.md 10 章の 1〜9
+- [x] 1.1 `internal/cli/desk_activity.go`: `printLocalActivity` から 1 行を書く部分を `writeActivityLine` として分ける (`local activity` の出力は変えない)
+- [x] 1.2 `internal/cli/watch_state.go` (新): `--state` の読み書き (design.md 4 章: JSON・数字だけのファイル・知らない鍵を残す・一時ファイルと rename・`0600`・4 KiB・`<file>.lock` の flock)
+- [x] 1.3 `internal/cli/watch.go` (新)・`text_watch.go`・`root.go`: `watch` (`--jsonl`・`--after`・`--state`・`--interval`・`--once`)。待つ繰り返し (design.md 5 章、`Query.DeskRev`・`Query.LocalActivity`)、`gap` の行、signal、書けないときは保存しない、続けての失敗で終わる。待ちと時計はテストで差し替えられるように
+- [x] 1.4 `internal/cli/agentguide.go`: 1 行
+- [x] 1.5 文書: `docs/cli.md`・`docs/local.md`・`docs/agents.md` と `docs/en/` (design.md 7 章)
+- [x] 1.6 テスト: design.md 10 章の 1〜9
 
 ## 2. 段 2a: Asana の変更の記録 (design-asana.md 2・3 章)
 

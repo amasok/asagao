@@ -80,41 +80,65 @@ func printLocalActivity(w io.Writer, l i18n.Lang, page usecase.LocalActivityPage
 		fmt.Fprintln(w, tActivityNone.F(l, page.NextAfter))
 		return
 	}
-	type line struct{ when, seq, who, what, gid string }
-	lines := make([]line, len(page.Items))
-	var widths [4]int
-	for i, it := range page.Items {
-		when := it.At
-		if t, err := time.Parse(time.RFC3339Nano, it.At); err == nil {
-			when = t.In(loc).Format("01-02 15:04")
-		}
-		verb, note := format.DeskActivityVerb(l, it.Op)
-		if note != "" {
-			verb += " " + note
-		}
-		g := it.TaskGID
-		if g == "" {
-			g = it.SectionGID
-		}
-		if g == "" {
-			g = it.ProjectGID
-		}
-		lines[i] = line{when, fmt.Sprintf("#%d", it.Seq), format.DeskActor(l, it.By), verb, g}
-		for j, c := range []string{lines[i].when, lines[i].seq, lines[i].who, lines[i].what} {
-			widths[j] = max(widths[j], runewidth.StringWidth(c))
-		}
-	}
-	for _, ln := range lines {
-		var b strings.Builder
-		for j, c := range []string{ln.when, ln.seq, ln.who, ln.what} {
-			b.WriteString(c + strings.Repeat(" ", widths[j]-runewidth.StringWidth(c)+2))
-		}
-		b.WriteString(ln.gid)
-		fmt.Fprintln(w, b.String())
-	}
+	_ = writeActivityLines(w, l, page.Items, loc)
 	if page.HasMore {
 		fmt.Fprintln(w, tActivityMore.F(l, page.NextAfter))
 	} else {
 		fmt.Fprintln(w, tActivityNext.F(l, page.NextAfter))
 	}
+}
+
+// activityCells are the columns of an activity line: when (in loc), seq, who and what in
+// the TUI's words, then the gid it is about.
+type activityCells [5]string
+
+func activityLine(l i18n.Lang, it usecase.LocalActivityItem, loc *time.Location) activityCells {
+	when := it.At
+	if t, err := time.Parse(time.RFC3339Nano, it.At); err == nil {
+		when = t.In(loc).Format("01-02 15:04")
+	}
+	verb, note := format.DeskActivityVerb(l, it.Op)
+	if note != "" {
+		verb += " " + note
+	}
+	g := it.TaskGID
+	if g == "" {
+		g = it.SectionGID
+	}
+	if g == "" {
+		g = it.ProjectGID
+	}
+	return activityCells{when, fmt.Sprintf("#%d", it.Seq), format.DeskActor(l, it.By), verb, g}
+}
+
+// writeActivityLines writes items as lines, in their order, the columns as wide as the
+// widest of them (local activity, and each read of watch, Issue #279).
+func writeActivityLines(w io.Writer, l i18n.Lang, items []usecase.LocalActivityItem, loc *time.Location) error {
+	lines := make([]activityCells, len(items))
+	var widths [4]int
+	for i, it := range items {
+		lines[i] = activityLine(l, it, loc)
+		for j := range widths {
+			widths[j] = max(widths[j], runewidth.StringWidth(lines[i][j]))
+		}
+	}
+	for _, ln := range lines {
+		if err := writeActivityLine(w, ln, widths); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// writeActivityLine writes one activity line, its first four columns padded to widths, in
+// one Write.
+func writeActivityLine(w io.Writer, ln activityCells, widths [4]int) error {
+	var b strings.Builder
+	for j, c := range ln[:4] {
+		b.WriteString(c + strings.Repeat(" ", max(0, widths[j]-runewidth.StringWidth(c))+2))
+	}
+	b.WriteString(ln[4])
+	b.WriteByte('\n')
+	_, err := io.WriteString(w, b.String())
+	return err
 }
