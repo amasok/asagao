@@ -289,6 +289,33 @@ The proposals of an answer in a conversation with the agent (`task ask`, `projec
 - Linked PRs are not shown while the task is deleted, and show again when it is restored (the links are kept).
 - Things that include a task being sent cannot be deleted (the reason is shown).
 
+### Reading the local activity from outside
+
+The record that "⌂ Local activity" shows can be read from outside asagao (by another agent or a script). The CLI is `asagao local activity --json` (`--after`, `--since` and `--limit` choose what to read), and MCP is `list_local_activity` (`after`, `since`, `limit`). Both return the same shape.
+
+```json
+{
+  "items": [
+    {"seq": 1042, "at": "2026-12-15T00:50:00.123Z", "by": "tui", "op": "add_comment", "task_gid": "1209876543210"},
+    {"seq": 1041, "at": "2026-12-15T00:49:12Z", "by": "mcp:claude-code", "op": "complete_task",
+     "task_gid": "desk:8f3a1c0e5b7d2a94", "project_gid": "desk:0b1c2d3e4f5a6b7c"}
+  ],
+  "next_after": 1042,
+  "has_more": false,
+  "gap": false
+}
+```
+
+- Each row has `seq` (the record's number), `at` (when it was written, as recorded), `by` (who wrote), `op` (what was done), the gid it is about (one of `task_gid`, `section_gid`, `project_gid`) and `project_gid` when there is one. **No names nor bodies.** Read a thread's text with `asagao local thread <gid>` (MCP: `get_local_thread`), and a local task with `task show` (`get_task`).
+- **Watching**: read first without `--after` nor `--since` (the newest rows and `next_after` to go on from). From then on, pass the last result's `next_after` as `--after`. Every row comes exactly once, none missed and none twice (`seq` grows in the order the writes finished; `at` is not used to go on, as two processes writing at once may record it in the other order).
+- **`has_more: true`**: read again at once with `next_after`. Within one read the rows are newest first, but the reads go on from the older side, so the first row is then not the newest of all.
+- **`gap: true`** says rows you had not read were dropped (only the newest 500 are kept). Read again the tasks you watch. With old data (a store that dropped rows before this feature), `gap` may be `true` even when no row was dropped (it is approximate).
+- `--since <RFC3339>` is for the first read only (the rows written after that time; rows written at the same time by another process are approximate). `--since` never sets `gap`. Use `--after` from the second read on. `--after 0` reads from the oldest row kept, but on a store that ever dropped rows it returns `gap: true` every time: start without arguments instead.
+- When the store was made again (deleted), and the `--after` you pass is larger than the newest `seq`, it reads from the start and returns `gap: true`. But if more rows than your `--after` were written after it was made again, this is not noticed (the rows written since then are skipped).
+- `--limit` is 1 to 500 (default 100).
+- **`op`** is the kind of record as it is. For threads: `add_comment` (wrote), `edit_comment` (edited), `delete_comment` (deleted), `delete_anchored` (everything placed on an Asana task deleted at once), `send_comment` (sent to Asana as the user confirmed), `send_comment_auto` (an agent sent it by itself). For tasks: `create_task`, `update_task`, `complete_task`, `reopen_task`, `move_task`, `set_parent`, `delete_task`; and others such as `create_project`, `create_section`, `restore`, `send`, `return`.
+- **`by`** is `tui` (the user in the TUI), `cli`, `cli:agent`, `mcp`, `mcp:<client name>` or `system`. `mcp:<name>` is the name an MCP client gave itself (cut at 64 characters), not checked. Use it to tell the user (`tui`) from agents, not as a proof of which agent it was. To notice the user's writes, pick the rows whose `by` is `tui`.
+
 ## Keeping data safe
 
 ### What does not delete it, and when it is deleted

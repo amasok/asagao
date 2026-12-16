@@ -1,6 +1,6 @@
 # GitHub の PR
 
-Asana のタスクと[ローカルのタスク](local.md)（`desk:`）に結び付いた GitHub のプルリクエスト（PR）の、レビューの状態を asagao で見られます。TUI の一覧の印と詳細、CLI の `task show`・`pr show`、MCP の `get_task`・`get_pull_request_reviews` に出ます。
+Asana のタスクと[ローカルのタスク](local.md)（`desk:`）に結び付いた GitHub のプルリクエスト（PR）の、レビューの状態を asagao で見られます。TUI の一覧の印と詳細、CLI の `task show`・`pr show`、MCP の `get_task`・`get_pull_request_reviews` に出ます。PR とタスクの組をまとめて読むには、CLI の `pr links`・MCP の `list_pull_request_links` を使います。
 
 - **PR は読み取りだけです。** レビューの返事やマージはしません。asagao が GitHub に書くのは、[Projects](#projects) の Item のフィールドと、ローカルのタスクから作る下書き・Issue だけです。
 - **使わない人には何も変わりません。** GitHub にログインしておらず、`[github] token = "gh"` でもなければ、GitHub には問い合わせず、画面・CLI・MCP の出力も GitHub を使う前と同じです。
