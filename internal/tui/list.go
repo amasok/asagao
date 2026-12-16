@@ -32,6 +32,7 @@ type listState struct {
 	// what narrows the list
 	// (narrow.go: several of each, Issue #240; the tags and the assignees by gid)
 	filter          filterMode
+	where           listWhere // whose tasks: only where they mix (whereApplies, Issue #270)
 	tagFilters      []namedGID
 	tagsAll         bool // the tags all on a task, not any of them
 	fieldFilters    []fieldFilter

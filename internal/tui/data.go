@@ -15,8 +15,12 @@ import (
 //   - project: by section, in Asana's section order, or by what g says (grouping.go)
 //
 // found are the tasks Asana found for query (remotesearch.go): they are listed after the
-// cache's matches, when they pass the filter.
-func queryRows(ctx context.Context, l i18n.Lang, st *app.UseCases, sc scope, g groupings, query string, filter filterMode, n narrowing, now time.Time, found []string) ([]row, error) {
+// cache's matches, when they pass the filter and where reads Asana.
+//
+// where narrows a search and an Asana project's list to the local-only tasks or to Asana's
+// (Issue #270); the caller passes whereAll where it does not apply (whereApplies), so a
+// local project's list and the other lists are as before.
+func queryRows(ctx context.Context, l i18n.Lang, st *app.UseCases, sc scope, g groupings, query string, filter filterMode, where listWhere, n narrowing, now time.Time, found []string) ([]row, error) {
 	f := readmodel.TaskFilter{Query: query}
 	n.apply(&f) // (My Tasks: its assignee, me, set below)
 	today := now.Format(time.DateOnly)
@@ -38,12 +42,12 @@ func queryRows(ctx context.Context, l i18n.Lang, st *app.UseCases, sc scope, g g
 		}
 		// A search finds the local-only tasks too (marked ⌂ in the list), and the items of
 		// GitHub's Projects of the settings (their Project after the name, ghprojects.go).
-		tasks, err := st.Query().ListTasksWhere(ctx, app.TaskList{Filter: f, Where: app.SearchWhere})
+		tasks, err := st.Query().ListTasksWhere(ctx, app.TaskList{Filter: f, Where: where.places(true)})
 		if err != nil {
 			return nil, err
 		}
 		label := tSearchResults.F(l, len(tasks))
-		if found != nil {
+		if found != nil && where != whereLocal { // (Asana's finds are Asana's tasks)
 			if tasks, err = app.WithFound(ctx, st.Query(), f, tasks, found); err != nil {
 				return nil, err
 			}
@@ -90,7 +94,7 @@ func queryRows(ctx context.Context, l i18n.Lang, st *app.UseCases, sc scope, g g
 		f.ProjectGID = sc.project
 		// An Asana project's tasks, then the local-only ones placed in it (Issue #151 段 2);
 		// a local project's: the desk's.
-		tasks, err := st.Query().ListTasksWhere(ctx, app.TaskList{Filter: f, Where: app.WhereWritable})
+		tasks, err := st.Query().ListTasksWhere(ctx, app.TaskList{Filter: f, Where: where.places(false)})
 		if err != nil {
 			return nil, err
 		}

@@ -119,6 +119,69 @@ func (f filterMode) Label(l i18n.Lang) string {
 	return [...]i18n.Text{tFilterOpen, tFilterDueWeek, tFilterOverdue, tFilterCompleted, tFilterAll}[f].In(l)
 }
 
+// listWhere is whose tasks the list shows where Asana's and the local-only ones mix
+// (whereApplies; Issue #270): both, the local-only ones, or Asana's. It is chosen in f's
+// chooser and kept for the whole screen until asagao closes.
+type listWhere int
+
+const (
+	whereAll listWhere = iota
+	whereLocal
+	whereAsana
+	whereCount
+)
+
+// name is w as a view writes it (readmodel.ViewWheres).
+func (w listWhere) name() string { return readmodel.ViewWheres[w] }
+
+// label is w as f's chooser and the header write it.
+func (w listWhere) label(l i18n.Lang) string {
+	return [...]i18n.Text{tWhereAll, tWhereLocal, tWhereAsana}[w].In(l)
+}
+
+// places is the places w reads: in a search (Asana's, the local-only and GitHub's items
+// for all) or in an Asana project (Asana's and the local-only ones).
+func (w listWhere) places(search bool) app.Where {
+	switch w {
+	case whereLocal:
+		return app.WhereLocal
+	case whereAsana:
+		return app.WhereAsana
+	}
+	if search {
+		return app.SearchWhere
+	}
+	return app.WhereWritable
+}
+
+// whereOf is the listWhere of a view's where ("" and unknown values: all).
+func whereOf(name string) listWhere {
+	return listWhere(max(0, slices.Index(readmodel.ViewWheres, name)))
+}
+
+// mixedProject reports whether sc is an Asana project, whose list holds the local-only
+// tasks placed in it too (as viewsProject says).
+func mixedProject(sc scope) bool {
+	return sc.kind == scopeProject && !sc.local && sc.gh == nil && !app.LocalOnly(sc.project) && !app.OnGitHub(sc.project)
+}
+
+// whereApplies reports whether m.list.where narrows what is shown (design.md 2 章): a
+// search (not a saved search) or an Asana project. Elsewhere it is kept but not used.
+func (m *Model) whereApplies() bool {
+	if m.list.saved != nil || len(m.scopes) == 0 {
+		return false
+	}
+	return m.search.query != "" || mixedProject(m.currentScope())
+}
+
+// shownWhere is the where that narrows the list now (whereAll where it does not apply).
+func (m *Model) shownWhere() listWhere {
+	if m.whereApplies() {
+		return m.list.where
+	}
+	return whereAll
+}
+
 type scopeKind int
 
 const (
@@ -510,6 +573,7 @@ func (m *Model) loadTasks() tea.Cmd {
 func (m *Model) loadList() tea.Cmd {
 	m.list.seq++
 	seq, sc, query, filter, narrow, saved := m.list.seq, m.currentScope(), m.search.query, m.list.filter, m.narrowing(), m.list.saved
+	where := m.shownWhere()
 	found := m.search.remote.foundFor(query)
 	st, now, scopeKey := m.deps.App, m.deps.Now(), m.scopeKey()
 	cardFieldsGen := m.cardFieldsGen
@@ -536,7 +600,7 @@ func (m *Model) loadList() tea.Cmd {
 			if sc.kind == scopeProject && query == "" {
 				g = resolveGrouping(m.ctx, st, sc.project)
 			}
-			rows, err = queryRows(m.ctx, m.lang, st, sc, g, query, filter, narrow, now, found)
+			rows, err = queryRows(m.ctx, m.lang, st, sc, g, query, filter, where, narrow, now, found)
 		}
 		if err == nil {
 			rows, err = withSubtasks(m.ctx, st, rows, expanded, subCompleted)

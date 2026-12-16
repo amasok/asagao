@@ -62,6 +62,12 @@ func (m *Model) loadCalendar() tea.Cmd {
 		f.Completed = boolPtr(false)
 	}
 	sc, st := m.currentScope(), m.deps.App
+	// An Asana project's calendar shows the local-only tasks placed in it too, as its list
+	// does, narrowed by where (Issue #270); My Tasks' and a local project's are as before.
+	var where app.Where
+	if mixedProject(sc) {
+		where = m.shownWhere().places(false)
+	}
 	return func() tea.Msg {
 		if sc.kind == scopeProject {
 			f.ProjectGID = sc.project
@@ -72,7 +78,7 @@ func (m *Model) loadCalendar() tea.Cmd {
 			}
 			f.AssigneeGIDs = []string{me}
 		}
-		tasks, err := st.Query().ListTasksWhere(m.ctx, app.TaskList{Filter: f}) // (a local project: the desk's)
+		tasks, err := st.Query().ListTasksWhere(m.ctx, app.TaskList{Filter: f, Where: where}) // (a local project: the desk's)
 		byDay := map[string][]readmodel.TaskSummary{}
 		for _, t := range tasks {
 			byDay[t.DueOn] = append(byDay[t.DueOn], t)
@@ -145,16 +151,22 @@ func (m *Model) openDayPicker() {
 		return
 	}
 	p := &picker{kind: pickDayTask, title: tCalDayTasks.F(m.lang, longDue(m.lang, day, ""))}
+	local := !m.currentScope().local
 	for _, t := range tasks {
-		label := "☐ " + t.Name
+		name := t.Name
+		mark := ""
+		if local && t.Place.IsDesk() { // as in the list (Issue #270)
+			name, mark = markLocal+" "+name, markLocal
+		}
+		label := "☐ " + name
 		if t.Completed {
-			label = "☑ " + t.Name
+			label = "☑ " + name
 		}
 		hint := ""
 		if t.Assignee != nil {
 			hint = t.Assignee.Name
 		}
-		p.items = append(p.items, pickerItem{label: label, value: t.GID, hint: hint})
+		p.items = append(p.items, pickerItem{label: label, value: t.GID, hint: hint, localMark: mark})
 	}
 	m.picker = p
 }
@@ -193,6 +205,7 @@ func (m *Model) renderCalendar(w, h int) string {
 	cellH := max(2, (h-3-2-weeks)/max(1, weeks)) // title, weekday row, rules
 	today := m.deps.Now().Format(time.DateOnly)
 	selected := m.cal.day.Format(time.DateOnly)
+	sc := m.currentScope()
 
 	var lines []string
 	noDue := ""
@@ -238,7 +251,11 @@ func (m *Model) renderCalendar(w, h int) string {
 				if t.Completed {
 					name = "☑" + name
 				}
-				cell = append(cell, ansi.Truncate(name, cellW, "…"))
+				if t.Place.IsDesk() && !sc.local { // as in the list (Issue #270)
+					cell = append(cell, m.st.localText.Render(markLocal)+" "+ansi.Truncate(name, max(1, cellW-2), "…"))
+				} else {
+					cell = append(cell, ansi.Truncate(name, cellW, "…"))
+				}
 				if len(cell) >= cellH {
 					break
 				}

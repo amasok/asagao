@@ -71,7 +71,7 @@ Some marks mean different things depending on where they appear (`●` and other
 | `⇡` (the whole row dim) | A local task being sent to Asana. After the name, `→ destination (sending)` |
 | `└` | An opened subtask (opened with `l`) |
 | `●` | The mark of bulk actions ([Bulk actions](#bulk-actions)) |
-| `⌂` (blue) | A local task. Added only in lists where local and Asana are mixed, such as search (not inside local projects, where the title already tells) |
+| `⌂` (blue) | A local task. Added only in lists where local and Asana are mixed, such as search and Asana projects (their calendar too) (not inside local projects, where the title already tells) |
 | `▾` / `▸` | A section (group) heading. Open / collapsed (`▸` with the count) |
 | `●` (colored, before a heading) | The group's color (the color of the Asana project or option) |
 | `●` / `↑` (inbox) | Unread / a read or unread change not sent yet |
@@ -108,7 +108,7 @@ Some marks mean different things depending on where they appear (`●` and other
 | What you see | Meaning |
 |---|---|
 | `⌂ Work notes` (left, blue) | The open local project or local activity |
-| `[open]`, `[Board]`, `[No detail]`, `#tag` and so on (left) | The current filter and view (`[No detail]` while `\` hides the detail pane; the labels of tags, custom fields and assignees are in [Filtering](#filtering)) |
+| `[open]`, `[⌂ Local only]`, `[Board]`, `[No detail]`, `#tag` and so on (left) | The current filter and view (`[⌂ Local only]` (blue) and `[Asana only]` when "Show tasks" is changed, only on the screens where it applies; `[No detail]` while `\` hides the detail pane; the labels of tags, custom fields and assignees are in [Filtering](#filtering)) |
 | `⌂ AI 2m` (AI, 2 min ago) | When AI last changed local data. Blue within 10 minutes, dim within 24 hours, not shown before that |
 | `↑ Unsent 3` (orange) | Changes not sent yet |
 | `⚠ conflicts 1` (red) | Changes that also changed in Asana, where you choose which to take |
@@ -305,6 +305,30 @@ My Tasks is shown by due date, and projects by section.
 
 ### Filtering
 
+**`f`** opens a list to choose the status and which tasks to show. Choosing one closes the list and reloads (one change at a time). The current values are marked "current", and the cursor is on the current status.
+
+```
+┌ Filter ──────────────────────────┐
+│ Status                           │
+│ > Open                   current │
+│   Due in 7 days                  │
+│   Overdue                        │
+│   Completed                      │
+│   All                            │
+│ Show tasks                       │
+│   Asana and local        current │
+│   ⌂ Local only                   │
+│   Asana only                     │
+└──────────────────────────────────┘
+```
+
+- "Show tasks" applies only where Asana's tasks and local tasks are mixed: an Asana project's list, board, timeline and calendar, and a search (started from any screen). "⌂ Local only" shows only the [local tasks](local.md#placing-in-an-asana-project) placed there, "Asana only" only Asana's tasks (in a search, no GitHub items either). "Asana and local" shows both (GitHub items too in a search).
+- It applies together with the status ("Overdue" and "⌂ Local only").
+- It does not apply on My Tasks, the inbox, recent changes, saved searches, local projects and GitHub Projects; there the list shows it dimmed with "Projects and search only", and it cannot be chosen. The value is kept and applies again when you are back where it applies. It goes back to "Asana and local" when asagao closes.
+- While it applies, the header shows `[⌂ Local only]` (blue) or `[Asana only]`. An empty list says "Showing ⌂ Local only (f to change)".
+- An Asana project's calendar shows the local tasks placed in it too, with `⌂` (blue) (the day's list too).
+- With "⌂ Local only", `g` (search Asana too) does not search and says "Showing local tasks only (f to change)".
+
 You can filter the list by tag (`T`), custom field (`space F`) and assignee (`space %`; it has no direct key). Each lets you choose several from a list.
 
 ```
@@ -340,7 +364,7 @@ With tags set to "all" it is `#urgent&#waiting`. A label wider than a third of t
 
 ### Named views
 
-For each project you can save, under a name, a set of the mode (`v`), the status filter (`f`), tags (`T`), custom fields (`space F`), assignees (`space %`) and grouping (`|`, up to two levels), and switch to it with one key (Asana projects only; not My Tasks, the inbox, local projects or GitHub Projects). They are kept in `views.toml` in the settings folder, the same file the CLI and MCP use ([Named views of a project](features.md#named-views-of-a-project)). Sort order, search words and collapsed groups are not part of a view.
+For each project you can save, under a name, a set of the mode (`v`), the status filter and the tasks shown (`f`), tags (`T`), custom fields (`space F`), assignees (`space %`) and grouping (`|`, up to two levels), and switch to it with one key (Asana projects only; not My Tasks, the inbox, local projects or GitHub Projects). They are kept in `views.toml` in the settings folder, the same file the CLI and MCP use ([Named views of a project](features.md#named-views-of-a-project)). Sort order, search words and collapsed groups are not part of a view.
 
 A project with views shows a line of tabs under the header (a project without views does not, so the list moves by one line).
 
@@ -348,7 +372,7 @@ A project with views shows a line of tabs under the header (a project without vi
  [1 By assignee]  2 Overdue board  3 Urgent calendar                ` views
 ```
 
-- **`1`-`9`** switch to the N-th view (in the file's order; from the 10th on, choose it from the list). The mode, status, tags, fields, assignees and grouping all become the view's; the search words go and the cursor goes to the top. The grouping is remembered per project, as when chosen with `|`.
+- **`1`-`9`** switch to the N-th view (in the file's order; from the 10th on, choose it from the list). The mode, status, tasks shown, tags, fields, assignees and grouping all become the view's (a view without the tasks shown: "Asana and local"); the search words go and the cursor goes to the top. The grouping is remembered per project, as when chosen with `|`.
 - The highlighted tab is the current view. Changing what is shown after switching (`f`, `T`, `v`, `|`, ...) adds `*` (the view itself does not change). Pressing the same digit goes back to what was saved. Until you choose one, the first view whose content is what is shown is highlighted.
 - Opening a project puts nothing in (moving in the sidebar does not change the filters).
 - Tab names are cut at 12 columns (6 wide characters). When the tabs still do not fit, those around the current one are shown, with `‹` and `›` at the ends. While search words are typed or a saved search is shown, the tabs are not drawn (`1`-`9` still work).
