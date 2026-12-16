@@ -602,7 +602,7 @@ func TestWatchSyncAttackOnceOrder(t *testing.T) {
 	r2.w.asanaFound = true
 	r2.w.sync = func(context.Context) error { return readmodel.ErrPushBusy }
 	must(t, r2.w.run(context.Background(), false))
-	if len(seqsOf(t, r2.out.String())) != 2 || strings.Count(r2.errOut.String(), "\n") != 1 {
+	if len(seqsOf(t, r2.out.String())) != 2 || r2.errOut.String() != tWatchSyncBusy.F(i18n.Ja)+"\n" {
 		t.Errorf("busy: out %q err %q", r2.out.String(), r2.errOut.String())
 	}
 
