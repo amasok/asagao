@@ -107,5 +107,11 @@ func asanaChangeLine(l i18n.Lang, it usecase.AsanaChangeItem, loc *time.Location
 	default:
 		what = it.Op
 	}
-	return activityCells{when, fmt.Sprintf("#%d", it.Seq), tAsanaChangesActor.F(l), what, it.TaskGID}
+	return activityCells{oneLine(when), fmt.Sprintf("#%d", it.Seq), tAsanaChangesActor.F(l), oneLine(what), oneLine(it.TaskGID)}
+}
+
+// oneLine is s with its line breaks as spaces: a cell of a line never makes another line
+// (termsafe keeps \n).
+func oneLine(s string) string {
+	return strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ").Replace(s)
 }

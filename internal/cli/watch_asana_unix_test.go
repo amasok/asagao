@@ -222,7 +222,7 @@ func TestWatchAsanaFlagsRefused(t *testing.T) {
 	deskCLIEnv(t)
 	for _, args := range [][]string{
 		{"--sync", "4m59s"}, {"--sync", "25h"}, {"--sync", "0s"}, {"--source", "github"}, {"--source", "LOCAL"},
-		{"--after-asana", "-1"}, {"--source", "asana", "--after", "3"}, {"--source", "local", "--after-asana", "3"},
+		{"--after-asana", "-1"}, {"--source", "asana", "--after", "3"}, {"--source", "local", "--after-asana", "3"}, {"--source", "local", "--sync", "5m"},
 	} {
 		w := testWiring()
 		w.OpenStore = func(context.Context, string) (*Local, error) {

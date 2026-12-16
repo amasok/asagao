@@ -174,7 +174,7 @@ Read the record with `asagao task changes --json` (MCP: `list_task_changes`); to
 
 ### `watch --sync` and sends delayed
 
-`asagao watch --sync 5m` runs a sync that only fetches (as `asagao sync --pull-only`: changes not sent stay queued) when it starts and every 5 minutes (5 minutes to 24 hours). Use it when the TUI is not open. The sync's result is not printed; a failure is one line on the standard error, and it tries again next time (offline, logged out, another asagao syncing). When the logged-in account is not the one the local data belongs to, watch stops with a code other than 0.
+`asagao watch --sync 5m` runs a sync that only fetches (as `asagao sync --pull-only`: changes not sent stay queued) when it starts and every 5 minutes (5 minutes to 24 hours). Use it when the TUI is not open (not with `--source local`). The sync's result is not printed; a failure is one line on the standard error, and it tries again next time (offline, logged out, another asagao syncing). When the logged-in account is not the one the local data belongs to, watch stops with a code other than 0.
 
 While it fetches, it holds the sync's lock: sends by the TUI, `asagao sync` and MCP meanwhile are put off as "another asagao is syncing", and the TUI sends again a little later. They are delayed only while the fetch runs (seconds mostly; tens of seconds with many projects). That is why the shortest is 5 minutes.
 

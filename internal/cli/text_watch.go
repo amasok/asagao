@@ -22,7 +22,7 @@ var (
 	tWatchSyncBusy    = i18n.New("ほかの asagao が同期中なので、この回の同期は飛ばしました", "Another asagao is syncing: this sync was skipped")
 
 	tWatchStateBad     = i18n.New("--state のファイル %s を読めません: %v (消すと今から始めます)", "Cannot read the --state file %s: %v (remove it to start from now)")
-	tWatchStateNotJSON = i18n.New("watch の続きの番号 ({\"local\": <番号>} か数字だけ) ではありません", "not a watch state ({\"local\": <seq>} or a bare number)")
+	tWatchStateNotJSON = i18n.New("watch の続きの番号 ({\"local\": <番号>, \"asana\": <番号>} か数字だけ) ではありません", "not a watch state ({\"local\": <seq>, \"asana\": <seq>} or a bare number)")
 	tWatchStateNoKey   = i18n.New("JSON に local も asana もありません (ほかのファイルではありませんか)", "the JSON has neither local nor asana (is it another file?)")
 	tWatchStateNeg     = i18n.New("番号が負の数です: %d", "the seq is negative: %d")
 	tWatchStateLarge   = i18n.New("--state のファイル %s が %d バイトより大きいです", "The --state file %s is larger than %d bytes")

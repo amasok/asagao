@@ -131,6 +131,8 @@ func (a *app) watchCmd() *cobra.Command {
 				return i18n.Errorf(tWatchAfterSource, "--after-asana", watchSourceLocal)
 			case cmd.Flags().Changed("sync") && (syncEvery < watchSyncMin || syncEvery > watchSyncMax):
 				return i18n.Errorf(tWatchSyncRange, watchSyncMin, watchSyncMax, syncEvery)
+			case cmd.Flags().Changed("sync") && !watchAsana: // (it would hold the sync's lock for nothing)
+				return i18n.Errorf(tWatchAfterSource, "--sync", watchSourceLocal)
 			}
 			w := &watcher{
 				jsonl: jsonl, once: once, interval: interval, syncEvery: syncEvery,

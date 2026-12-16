@@ -396,10 +396,7 @@ func TestWatchAsanaAttackHostileText(t *testing.T) {
 		r.w.asanaFound = true
 		must(t, r.w.run(context.Background(), false))
 		out := r.out.String()
-		want := 2
-		if !jsonl {
-			want = 7 // (text keeps a newline in a gid: a low finding, see the report)
-		}
+		want := 2 // (a newline in a gid does not make a line of its own in text either)
 		if n := strings.Count(out, "\n"); n != want {
 			t.Fatalf("jsonl %v: %d newlines in %q", jsonl, n, out)
 		}
