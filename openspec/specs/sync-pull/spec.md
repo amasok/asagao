@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つの取り方の選び方、記録 (sync_state) を進める時機、失敗したときにキャッシュを壊さないこと、未送信のローカルの変更を上書きしないこと、消えたタスクの片付け (prune)、未送信の変更を送らずに取り込むだけの同期 (`pull_only`・`--pull-only`、Issue #272) を書く。コンテキストは「同期」(docs/design/context-map.md)。今の実装は `internal/sync` (sync.go の `Syncer.Run`、events.go、inbox.go) と、`internal/store` の upsert と prune。
+Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つの取り方の選び方、記録 (sync_state) を進める時機、失敗したときにキャッシュを壊さないこと、未送信のローカルの変更を上書きしないこと、消えたタスクの片付け (prune)、未送信の変更を送らずに取り込むだけの同期 (`pull_only`・`--pull-only`、Issue #272)、キャッシュを変えたことをほかのプロセスの TUI に知らせる Asana の版数 (`desk_meta.asana_rev`、Issue #283) を書く。GitHub の取り込みは扱わない。コンテキストは「同期」(docs/design/context-map.md)。今の実装は `internal/sync` (sync.go の `Syncer.Run`、events.go、inbox.go) と、`internal/store` の upsert と prune。
 
 ## Requirements
 
@@ -404,6 +404,26 @@ sync の入口 (`FetchDetails`・`OpenProject`・`WantProject` など) は、`gi
 #### Scenario: 取り込むだけ
 - **WHEN** 未送信の変更が 2 つある状態で `asagao sync --pull-only` を動かす
 - **THEN** 変更は送られずに残り、送らずに残した 2 つのことを 1 行で出し、Asana の変更は取り込まれる
+
+### Requirement: TUI はほかのプロセスの Asana の変更に気づく
+同期・送信・積む書き込み・Asana に直に作る操作・初期化が Asana のキャッシュを変えたら、store の Asana の版数 (`desk_meta.asana_rev`) を処理ごとに上げ (錠を取れた同期と送信は、失敗しても終わりに上げる)、上げたプロセスを同じトランザクションで残さなければならない (MUST)。TUI は 2 秒ごとにローカルの版数と一緒に 1 回で読み、前に見たあとにほかのプロセスが上げていたら、Asana につながずにサイドバー・一覧・開いている詳細・未送信の数を読み直す。自分のプロセスだけが上げた分では読み直さない (起動の最初の読みでは 1 回読み直す)。詳細を開いたときの 1 件の取得・リモート検索・GitHub の同期では上げない。
+根拠: Issue #283 (design.md 2〜4 章)
+
+#### Scenario: もう片方の TUI の同期
+- **WHEN** 同じ store を開いた TUI A が同期し、Asana で期日が変わったタスクを取り込む
+- **THEN** 同期していない TUI B の一覧に、2 秒ほどで新しい期日が出る
+
+#### Scenario: 自分の同期では二重に読まない
+- **WHEN** TUI A が自分で同期し、そのあいだにほかのプロセスが版数を上げない
+- **THEN** TUI A は同期の終わりの読み直しだけをし、2 秒後の読みでは読み直さない
+
+#### Scenario: MCP がオフラインで積んだ
+- **WHEN** オフラインで、MCP の `update_task` がタスクを完了にして outbox に積む
+- **THEN** TUI の一覧に 2 秒ほどで完了の印が出る
+
+#### Scenario: ほかの同期が錠で飛ばされた
+- **WHEN** 同期がほかのプロセスの錠のため何もせずに終わる
+- **THEN** 版数は上がらない
 
 ## 未確認
 
