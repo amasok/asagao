@@ -46,17 +46,18 @@ func TestValidateViewNameInvisible(t *testing.T) {
 	}
 }
 
-// The invisible characters of an emoji pass in a view's name and column: a U+200D joining
-// two symbols, a flag's tag sequence. Elsewhere they are refused (Issue #276).
+// A U+200D joining two symbols of an emoji passes in a view's name and column. Elsewhere it
+// is refused, and so are the tag characters, even of a flag: they would hide text that
+// reaches an agent as it is (list_views), and every such flag looks the same on the
+// screens, where termsafe drops them (Issue #276).
 func TestValidateViewNameEmoji(t *testing.T) {
 	r := func(cs ...rune) string { return string(cs) }
 	const zwj, zwsp, vs16 = 0x200d, 0x200b, 0xfe0f
 	man, woman, girl, laptop, flag := rune(0x1f468), rune(0x1f469), rune(0x1f467), rune(0x1f4bb), rune(0x1f3f4)
 	family := r(man, zwj, woman, zwj, girl)
-	england := r(flag, 0xe0067, 0xe0062, 0xe0065, 0xe006e, 0xe0067, 0xe007f)
 	rainbow := r(0x1f3f3, vs16, zwj, 0x1f308)
 	coder := r(woman, 0x1f3fd, zwj, laptop) // (with a skin tone)
-	for _, n := range []string{family, england, rainbow, coder, "家族 " + family + " " + england} {
+	for _, n := range []string{family, rainbow, coder, "家族 " + family + " " + r(flag)} {
 		if err := app.ValidateView(readmodel.SavedView{Project: "1", Name: n}); err != nil {
 			t.Errorf("%q refused: %v", n, err)
 		}
@@ -78,11 +79,9 @@ func TestValidateViewNameEmoji(t *testing.T) {
 		"flag only end": r(flag, 0xe007f),
 		"cancel alone":  "a" + r(0xe007f),
 		"language tag":  r(flag, 0xe0001, 0xe0067, 0xe007f),
-		// a flag of tags that is not England's, Scotland's nor Wales's: text hidden from
-		// the screen that would reach an agent as it is (list_views)
-		"hidden text":    r(flag, 0xe0068, 0xe0069, 0xe0020, 0xe0061, 0xe007f),
-		"other region":   r(flag, 0xe0075, 0xe0073, 0xe0074, 0xe0078, 0xe007f),
-		"england longer": r(flag, 0xe0067, 0xe0062, 0xe0065, 0xe006e, 0xe0067, 0xe0067, 0xe007f),
+		"england":       r(flag, 0xe0067, 0xe0062, 0xe0065, 0xe006e, 0xe0067, 0xe007f),
+		"scotland":      r(flag, 0xe0067, 0xe0062, 0xe0073, 0xe0063, 0xe0074, 0xe007f),
+		"hidden text":   r(flag, 0xe0068, 0xe0069, 0xe0020, 0xe0061, 0xe007f),
 	} {
 		if err := app.ValidateView(readmodel.SavedView{Project: "1", Name: n}); err == nil {
 			t.Errorf("%s: name %q accepted", name, n)

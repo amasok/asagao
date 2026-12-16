@@ -448,35 +448,30 @@ func checkViewColumns(cols []string, unsafe func(string) bool) error {
 }
 
 // isFormatRune reports whether r is an invisible format character (Unicode Cf: zero-width
-// space and joiners, BOM, tag characters, ...), which termsafe lets through (but the tag
-// characters) and a view's name or column has no use for outside an emoji.
+// space and joiners, BOM, ...), which termsafe lets through and a view's name or column has
+// no use for outside an emoji.
 func isFormatRune(r rune) bool { return unicode.Is(unicode.Cf, r) }
 
 // The runes of an emoji that are invisible on their own (Issue #276).
 const (
-	emojiZWJ       = rune(0x200d) // joins two symbols (a family, a profession)
-	emojiVS16      = rune(0xfe0f) // the emoji form of the symbol before
-	emojiBlackFlag = '\U0001f3f4' // starts a flag's tag sequence (England's, Scotland's)
-	emojiTagBase   = '\U000e0000' // a tag character is this and an ASCII character
-	emojiCancelTag = '\U000e007f' // ends a flag's tag sequence
+	emojiZWJ  = rune(0x200d) // joins two symbols (a family, a profession)
+	emojiVS16 = rune(0xfe0f) // the emoji form of the symbol before
 )
 
 // viewTextUnsafe reports whether s (a view's name or column) has control characters
-// (unsafe) or, with invisible, invisible format characters (isFormatRune) but those of an
-// emoji: a U+200D after a symbol (or U+FE0F) and before a symbol, and the tag characters of
-// the flag tag sequences of emojiFlagTags (U+1F3F4, the tag characters, U+E007F). A U+200D at the
-// start or the end, two in a row, and a tag character elsewhere are refused (Issue #276).
+// (unsafe: the tag characters too, even in a flag, which would hide text that reaches an
+// agent as it is and make flags look the same on the screens) or, with invisible,
+// invisible format characters (isFormatRune) but a U+200D of an emoji: after a symbol (or
+// U+FE0F) and before a symbol. A U+200D at the start or the end or two in a row is refused
+// (Issue #276).
 func viewTextUnsafe(s string, unsafe func(string) bool, invisible bool) bool {
-	if !utf8.ValidString(s) {
-		return true
-	}
-	rs := dropFlagTags([]rune(s))
-	if unsafe(string(rs)) {
+	if unsafe(s) {
 		return true
 	}
 	if !invisible {
 		return false
 	}
+	rs := []rune(s)
 	for i, r := range rs {
 		if !isFormatRune(r) {
 			continue
@@ -493,44 +488,6 @@ func viewTextUnsafe(s string, unsafe func(string) bool, invisible bool) bool {
 // isEmojiSymbol reports whether r is a symbol (So) or a modifier symbol (Sk: the skin
 // tones), which a U+200D may follow.
 func isEmojiSymbol(r rune) bool { return unicode.Is(unicode.So, r) || unicode.Is(unicode.Sk, r) }
-
-// emojiFlagTags are the tags of the flags' tag sequences of Unicode's recommended emoji
-// (England, Scotland, Wales): only these pass, so no other text can be hidden in tag
-// characters (a name goes to an agent as it is, list_views).
-var emojiFlagTags = []string{"gbeng", "gbsct", "gbwls"}
-
-// dropFlagTags is rs without the tag characters of the flags' tag sequences of
-// emojiFlagTags (the black flag stays); other tag characters are left, for the checks to
-// refuse.
-func dropFlagTags(rs []rune) []rune {
-	out := make([]rune, 0, len(rs))
-	for i := 0; i < len(rs); i++ {
-		out = append(out, rs[i])
-		if rs[i] != emojiBlackFlag {
-			continue
-		}
-		for _, tag := range emojiFlagTags {
-			if flagTagsAt(rs[i+1:], tag) {
-				i += len(tag) + 1
-				break
-			}
-		}
-	}
-	return out
-}
-
-// flagTagsAt reports whether rs starts with tag in tag characters and the cancel tag.
-func flagTagsAt(rs []rune, tag string) bool {
-	if len(rs) < len(tag)+1 || rs[len(tag)] != emojiCancelTag {
-		return false
-	}
-	for k := range len(tag) {
-		if rs[k] != emojiTagBase+rune(tag[k]) {
-			return false
-		}
-	}
-	return true
-}
 
 // viewColumnForm reports whether c is one of readmodel.ViewColumnWords or "field:" and a
 // name or gid that is not empty and has no spaces around.
