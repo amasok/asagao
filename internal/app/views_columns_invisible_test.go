@@ -46,6 +46,50 @@ func TestValidateViewNameInvisible(t *testing.T) {
 	}
 }
 
+// The invisible characters of an emoji pass in a view's name and column: a U+200D joining
+// two symbols, a flag's tag sequence. Elsewhere they are refused (Issue #276).
+func TestValidateViewNameEmoji(t *testing.T) {
+	r := func(cs ...rune) string { return string(cs) }
+	const zwj, zwsp, vs16 = 0x200d, 0x200b, 0xfe0f
+	man, woman, girl, laptop, flag := rune(0x1f468), rune(0x1f469), rune(0x1f467), rune(0x1f4bb), rune(0x1f3f4)
+	family := r(man, zwj, woman, zwj, girl)
+	england := r(flag, 0xe0067, 0xe0062, 0xe0065, 0xe006e, 0xe0067, 0xe007f)
+	rainbow := r(0x1f3f3, vs16, zwj, 0x1f308)
+	coder := r(woman, 0x1f3fd, zwj, laptop) // (with a skin tone)
+	for _, n := range []string{family, england, rainbow, coder, "家族 " + family + " " + england} {
+		if err := app.ValidateView(readmodel.SavedView{Project: "1", Name: n}); err != nil {
+			t.Errorf("%q refused: %v", n, err)
+		}
+		if err := app.ValidateView(readmodel.SavedView{Project: "1", Name: "x", Columns: []string{"field:" + n}}); err != nil {
+			t.Errorf("column %q refused: %v", n, err)
+		}
+	}
+	for name, n := range map[string]string{
+		"zwj first":     r(zwj, man),
+		"zwj last":      r(man, zwj),
+		"zwj twice":     r(man, zwj, zwj, woman),
+		"zwj letters":   "a" + r(zwj) + "b",
+		"zwj alone":     r(zwj),
+		"zwsp":          r(man, zwsp, woman),
+		"zwsp letters":  "a" + r(zwsp) + "b",
+		"tag alone":     "a" + r(0xe0067) + "b",
+		"tags no flag":  "a" + r(0xe0067, 0xe007f),
+		"flag no end":   r(flag, 0xe0067, 0xe0062),
+		"flag only end": r(flag, 0xe007f),
+		"cancel alone":  "a" + r(0xe007f),
+		"language tag":  r(flag, 0xe0001, 0xe0067, 0xe007f),
+	} {
+		if err := app.ValidateView(readmodel.SavedView{Project: "1", Name: n}); err == nil {
+			t.Errorf("%s: name %q accepted", name, n)
+		} else if !strings.Contains(err.Error(), "見えない文字") && !strings.Contains(err.Error(), "invisible") {
+			t.Errorf("%s: %v", name, err)
+		}
+		if err := app.ValidateView(readmodel.SavedView{Project: "1", Name: "x", Columns: []string{"field:" + n}}); err == nil {
+			t.Errorf("%s: column %q accepted", name, n)
+		}
+	}
+}
+
 // A field name not found is repeated in the error cut to 64 bytes, as ValidateView's.
 func TestResolveViewColumnsNotFoundCut(t *testing.T) {
 	e := newColumnsEnv(t)

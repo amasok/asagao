@@ -68,7 +68,7 @@ var (
 	tTooManyViews  = i18n.New("ビューは 1 つのプロジェクトに %d 個、全部で %d 個までです", "at most %d views per project and %d in all")
 	tViewNotAsana  = i18n.New("ビューは Asana のプロジェクトだけに作れます", "views are for Asana projects only")
 	tViewNameRule  = i18n.New("空にしたり、前後に空白を付けたりできません", "must not be empty or start or end with a space")
-	tViewControl   = i18n.New("制御文字を含められません", "must not contain control characters")
+	tViewControl   = i18n.New("制御文字や見えない文字を含められません", "must not contain control or invisible characters")
 	tViewNameLong  = i18n.New("%d 文字までです", "must be at most %d characters")
 	tViewProject   = i18n.New("Asana のプロジェクトの gid (数字) にしてください", "must be an Asana project's gid (digits)")
 	tViewOneOf     = i18n.New("%s のどれかにしてください (%q)", "must be one of %s (got %q)")
@@ -368,9 +368,9 @@ func validateView(v readmodel.SavedView, kept bool) error {
 	switch {
 	case v.Name == "" || strings.TrimSpace(v.Name) != v.Name:
 		return bad("name", i18n.Errorf(tViewNameRule))
-	case unsafe(v.Name) || !kept && strings.ContainsFunc(v.Name, isFormatRune):
-		// (Cf too, as a column's: two names that look the same would pick the wrong
-		// view by name, Issue #276)
+	case viewTextUnsafe(v.Name, unsafe, !kept):
+		// (invisible characters too, as a column's: two names that look the same would
+		// pick the wrong view by name, Issue #276)
 		return bad("name", i18n.Errorf(tViewControl))
 	case utf8.RuneCountInString(v.Name) > MaxViewNameLen:
 		return bad("name", i18n.Errorf(tViewNameLong, MaxViewNameLen))
@@ -434,7 +434,7 @@ func checkViewColumns(cols []string, unsafe func(string) bool) error {
 		switch {
 		case len(c) > MaxViewColumnLen:
 			return i18n.Errorf(tViewColumnLong, MaxViewColumnLen)
-		case unsafe(c) || strings.ContainsFunc(c, isFormatRune):
+		case viewTextUnsafe(c, unsafe, true):
 			return i18n.Errorf(tViewControl)
 		case !viewColumnForm(c):
 			return i18n.Errorf(tViewColumnForm, echoViewColumn(c))
@@ -448,9 +448,72 @@ func checkViewColumns(cols []string, unsafe func(string) bool) error {
 }
 
 // isFormatRune reports whether r is an invisible format character (Unicode Cf: zero-width
-// space and joiners, BOM, ...), which termsafe lets through but a view's name or column has
-// no use for.
+// space and joiners, BOM, tag characters, ...), which termsafe lets through (but the tag
+// characters) and a view's name or column has no use for outside an emoji.
 func isFormatRune(r rune) bool { return unicode.Is(unicode.Cf, r) }
+
+// The runes of an emoji that are invisible on their own (Issue #276).
+const (
+	emojiZWJ       = rune(0x200d) // joins two symbols (a family, a profession)
+	emojiVS16      = rune(0xfe0f) // the emoji form of the symbol before
+	emojiBlackFlag = '\U0001f3f4' // starts a flag's tag sequence (England's, Scotland's)
+	emojiTagFirst  = '\U000e0020'
+	emojiTagLast   = '\U000e007e'
+	emojiCancelTag = '\U000e007f' // ends a flag's tag sequence
+)
+
+// viewTextUnsafe reports whether s (a view's name or column) has control characters
+// (unsafe) or, with invisible, invisible format characters (isFormatRune) but those of an
+// emoji: a U+200D after a symbol (or U+FE0F) and before a symbol, and the tag characters of
+// a flag's tag sequence (U+1F3F4, then U+E0020–U+E007E, then U+E007F). A U+200D at the
+// start or the end, two in a row, and a tag character elsewhere are refused (Issue #276).
+func viewTextUnsafe(s string, unsafe func(string) bool, invisible bool) bool {
+	if !utf8.ValidString(s) {
+		return true
+	}
+	rs := dropFlagTags([]rune(s))
+	if unsafe(string(rs)) {
+		return true
+	}
+	if !invisible {
+		return false
+	}
+	for i, r := range rs {
+		if !isFormatRune(r) {
+			continue
+		}
+		if r == emojiZWJ && i > 0 && i+1 < len(rs) &&
+			(isEmojiSymbol(rs[i-1]) || rs[i-1] == emojiVS16) && unicode.Is(unicode.So, rs[i+1]) {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+// isEmojiSymbol reports whether r is a symbol (So) or a modifier symbol (Sk: the skin
+// tones), which a U+200D may follow.
+func isEmojiSymbol(r rune) bool { return unicode.Is(unicode.So, r) || unicode.Is(unicode.Sk, r) }
+
+// dropFlagTags is rs without the tag characters of flags' tag sequences (the black flag
+// stays); other tag characters are left, for the checks to refuse.
+func dropFlagTags(rs []rune) []rune {
+	out := make([]rune, 0, len(rs))
+	for i := 0; i < len(rs); i++ {
+		out = append(out, rs[i])
+		if rs[i] != emojiBlackFlag {
+			continue
+		}
+		j := i + 1
+		for j < len(rs) && rs[j] >= emojiTagFirst && rs[j] <= emojiTagLast {
+			j++
+		}
+		if j > i+1 && j < len(rs) && rs[j] == emojiCancelTag {
+			i = j
+		}
+	}
+	return out
+}
 
 // viewColumnForm reports whether c is one of readmodel.ViewColumnWords or "field:" and a
 // name or gid that is not empty and has no spaces around.

@@ -38,7 +38,7 @@ func TestValidateViewColumns(t *testing.T) {
 	const (
 		many    = "列は 33 個まで (フィールドは 30 個まで) です"
 		long    = "列の名前は 120 バイトまでです"
-		control = "制御文字を含められません"
+		control = "制御文字や見えない文字を含められません"
 		form    = "列は assignee・due・tags・none・field:<名前か gid> のどれかにしてください"
 		none    = "none はほかの列と一緒に書けません"
 		twice   = "を 2 回書いています"
