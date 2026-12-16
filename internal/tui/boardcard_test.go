@@ -77,7 +77,7 @@ func TestCardShapeHeights(t *testing.T) {
 	if !strings.HasPrefix(got[3], "│@山田") || !strings.HasSuffix(got[3], "11/20│") {
 		t.Errorf("assignee line %q", got[3])
 	}
-	if !strings.Contains(got[4], "#急ぎ #外部") || !strings.Contains(got[5], "[高]") {
+	if !strings.Contains(got[4], " 急ぎ   外部 ") || !strings.Contains(got[5], "[高]") {
 		t.Errorf("tags / fields:\n%s", strings.Join(got, "\n"))
 	}
 	if !strings.HasPrefix(got[2], "│  ") {
@@ -200,7 +200,7 @@ func TestCardGitHubItem(t *testing.T) {
 		CustomFields: []readmodel.CustomFieldView{important("x", "出さない")}}
 	got := boxText(m.cardBox(task, 40, 20, cardToday, false))
 	all := strings.Join(got, "\n")
-	for _, want := range []string{"repo#12 ログインを直す", "@alice @bob", "#bug #ui"} {
+	for _, want := range []string{"repo#12 ログインを直す", "@alice @bob", " bug   ui "} {
 		if !strings.Contains(all, want) {
 			t.Errorf("no %q:\n%s", want, all)
 		}

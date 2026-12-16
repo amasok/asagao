@@ -15,7 +15,7 @@
 | [github-pr-review](specs/github-pr-review/spec.md) | Asana のタスクとローカルのタスク (`desk:`、Issue #263) に結び付いた GitHub のプルリクエストを読み取りだけで取り、そのレビュー… | 27 |
 | [github-projects](specs/github-projects/spec.md) | GitHub Projects (v2) を読み取りだけで扱う振る舞いの基準 (Issue #105)。設定 `[github] projects` に書いた … | 9 |
 | [github-write](specs/github-write/spec.md) | GitHub Projects (v2) の Item のフィールドを変えることと、ローカルのタスク (`desk:`) を Project の下書きか、設定 … | 14 |
-| [local-tasks](specs/local-tasks/spec.md) | この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人… | 45 |
+| [local-tasks](specs/local-tasks/spec.md) | この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人… | 48 |
 | [outbox-push](specs/outbox-push/spec.md) | ローカルの変更を outbox (送信待ちの操作) に積み、Asana に送り (push)、送れたか分からないときに Asana を見て照合する振る舞いの基準… | 78 |
 | [place-providers](specs/place-providers/spec.md) | TUI・CLI・MCP サーバーの 3 つの入り口が、置き場所のサービス (今は Asana) に `app.Remote` を通して届くときの基準。接続の持ち… | 7 |
 | [project-views](specs/project-views/spec.md) | プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身と置き場所、TUI の… | 6 |
@@ -27,7 +27,7 @@
 | [task-filter](specs/task-filter/spec.md) | タスクの絞り込みで、同じ軸に複数の値を指定する決まり (Issue #240)。同じ軸の値は OR、違う軸は AND、タグは「すべて付いている」も選べる。CLI… | 7 |
 | [task-grouping](specs/task-grouping/spec.md) | タスクの一覧を 2 段までの基準でグループ分けする決まり (Issue #241)。TUI での選び方、入れ子の見出しとたたみ方、ボード・カレンダーでの扱い、記… | 5 |
 | [tui-bulk-edit](specs/tui-bulk-edit/spec.md) | TUI のタスク一覧 (とタイムライン) で、印を付けた複数のタスクに同じ変更をまとめてかける操作の基準。Asana の Web の複数選択の「フィールドを編集… | 8 |
-| [tui-layout](specs/tui-layout/spec.md) | TUI の画面の配置と、ボードの見せ方の決まり (Issue #243・#259)。ボードの列幅 (段階と自動)、枠付きのカードと 1 行の表示、カードに出すフ… | 8 |
+| [tui-layout](specs/tui-layout/spec.md) | TUI の画面の配置と、ボードの見せ方の決まり (Issue #243・#259・#268)。ボードの列幅 (段階と自動)、枠付きのカードと 1 行の表示、カー… | 12 |
 | [tui-navigation](specs/tui-navigation/spec.md) | TUI の移動のキーの決まり (Issue #244)。ページ移動のキーをどの画面でもそろえ、ボードの最初と最後の列、リストの次と前のグループへ跳ぶキーを持つ。… | 4 |
 | [ui-language](specs/ui-language/spec.md) | TUI・CLI・MCP の表示を日本語と英語で出す。言語は `ASAGAO_LANG`、設定の `[ui] language`、ロケールの順に決め、3 つの入り… | 4 |
 | [web-approval](specs/web-approval/spec.md) | 承認待ちの書き込みを、TUI の外からブラウザで passkey (WebAuthn) を使って承認するための基準。`asagao web` は localho… | 6 |
@@ -271,6 +271,9 @@ GitHub Projects (v2) の Item のフィールドを変えることと、ロー�
 - ローカルの動きの読み方の指定
 - ローカルの動きの続きを取りこぼさない
 - 読んでいない動きが消えたら知らせる
+- TUI の a でローカルに切り替えられることを見せる
+- TUI の a はローカルの置き先がある画面ならどこでも切り替えられる
+- TUI の a は開いたときの置き先に作る
 
 詳細: [specs/local-tasks/spec.md](specs/local-tasks/spec.md)
 
@@ -568,7 +571,7 @@ TUI のタスク一覧 (とタイムライン) で、印を付けた複数のタ
 
 ## tui-layout — tui-layout Specification
 
-TUI の画面の配置と、ボードの見せ方の決まり (Issue #243・#259)。ボードの列幅 (段階と自動)、枠付きのカードと 1 行の表示、カードに出すフィールドの選択 (プロジェクトごと)、リストの詳細ペインを隠すことと、それらを覚えることを担う。リストの行の中身や、タスクのデータそのものは扱わない。今の実装は `internal/tui/board.go`・`boardcard.go`・`cardfields.go`・`layout.go`。
+TUI の画面の配置と、ボードの見せ方の決まり (Issue #243・#259・#268)。ボードの列幅 (段階と自動)、枠付きのカードと 1 行の表示、カードに出すフィールドの選択 (プロジェクトごと)、リストの詳細ペインを隠すことと、それらを覚えることを担う。カードとリストの行の色分け (担当者・期日の色、タグの札、種類の枠、`◆`・承認の印の色、色の無い端末での出し方) もここで決める。リストの行に出す中身そのものや、タスクのデータは扱わない。今の実装は `internal/tui/board.go`・`boardcard.go`・`cardfields.go`・`layout.go`・`view.go` (`taskLine`)。
 
 - ボードの列幅を段階で変える
 - リストの詳細ペインを隠す
@@ -578,6 +581,10 @@ TUI の画面の配置と、ボードの見せ方の決まり (Issue #243・#259
 - ボードのカードと 1 行の表示を切り替える
 - カードに出すフィールドをプロジェクトごとに選ぶ
 - カードに出すフィールドを覚える
+- カードと一覧の文字を要素ごとの色で出す
+- タグを色の札で出す
+- カードの枠の色で種類を示す
+- 一覧の行でマイルストーンと承認を色で示す
 
 詳細: [specs/tui-layout/spec.md](specs/tui-layout/spec.md)
 

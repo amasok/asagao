@@ -14,6 +14,16 @@ type styles struct {
 	local color.Color
 	// github is the color of GitHub's Projects (Issue #105): always next to the mark ◇.
 	github color.Color
+	// milestone and approvalColor are the colors of a milestone's and an approval's card
+	// border and marks (◆, [承認待ち]; Issue #268 design 4 章).
+	milestone, approvalColor color.Color
+	// chipFg are the two text colors of a tag's chip: dark (on a light chip) and light.
+	chipFg struct{ dark, light color.Color }
+
+	// who (an assignee), due (a due date ahead) and approval (an approval's mark) are the
+	// card's and list's text colors (Issue #268 design 2 章); chipGray is the chip of a
+	// tag with no Asana color (or a GitHub label).
+	who, due, approval, chipGray lipgloss.Style
 
 	header, headerScope, headerFilter lipgloss.Style
 	paneTitle                         lipgloss.Style
@@ -66,5 +76,13 @@ func newStyles(dark bool, accent string) styles {
 	s.localHead = lipgloss.NewStyle().Bold(true).Foreground(s.local)
 	s.githubText = lipgloss.NewStyle().Foreground(s.github)
 	s.githubHead = lipgloss.NewStyle().Bold(true).Foreground(s.github)
+
+	s.milestone = ld(lipgloss.Color("#7a6a00"), lipgloss.Color("#f5d742"))
+	s.approvalColor = ld(lipgloss.Color("#8e24aa"), lipgloss.Color("#ce93d8"))
+	s.chipFg.dark, s.chipFg.light = lipgloss.Color("#1a1a1a"), lipgloss.Color("#ffffff")
+	s.who = lipgloss.NewStyle().Foreground(ld(lipgloss.Color("#00838f"), lipgloss.Color("#4dd0e1")))
+	s.due = lipgloss.NewStyle().Foreground(s.ok)
+	s.approval = lipgloss.NewStyle().Foreground(s.approvalColor)
+	s.chipGray = lipgloss.NewStyle().Foreground(fg).Background(ld(lipgloss.Color("#e0e0e0"), lipgloss.Color("#3a3a3a")))
 	return s
 }

@@ -83,8 +83,8 @@ Some marks mean different things depending on where they appear (`●` and other
 | `↑` | There are changes not sent to Asana yet (never on local tasks) |
 | `⏳` | An agent's change awaits your approval (approve or discard it under "Awaiting approval" in `!`; in the detail, on the fields it changes) |
 | `↳3` / `▾3` | The number of subtasks. Closed / opened below |
-| `◆` | A milestone |
-| `[Pending]` (waiting for approval), `[Bug: In progress]` | The approval state / the custom type and its status |
+| `◆` (gold) | A milestone (before the name) |
+| `[Pending]` (waiting for approval, purple), `[Bug: In progress]` | The approval state / the custom type and its status |
 | `[waits 2]` | The number of incomplete tasks it is waiting on (dependencies) |
 | `[High]` | The value of an important custom field (single or multi select) |
 | `[PR Changes 2 CI failed]`, `[PR In review +1]` | Of the linked GitHub PRs, the one that most needs attention ([GitHub PRs](github.md)). The state is `Changes` (changes requested; red), `Approved` (green), `In review` (yellow), `Open`, `Draft`, `Merged` (dim). The number is unresolved threads, `CI failed` is red, ` ext` is a PR by an outside person, `+1` is other PRs. All dim if the information was fetched more than an hour ago |
@@ -434,7 +434,17 @@ In the task list (and the timeline), you can apply the same action to several ta
 
 Add with `a` (subtasks with `S`). You can write the assignee, due date and tags at the end of the name ([Quick add](#quick-add)).
 
-In an Asana project, the input starts with `Add to Asana ▸`. Pressing `tab` switches it to `⌂ Add locally ▸` (blue), and the task is placed in that project's section as a local task (not sent to Asana; [Placing in an Asana project](local.md#placing-in-an-asana-project)). Pressing `S` on an Asana task also becomes a local subtask with `tab`. The default is always Asana, and the previous choice is not remembered. Locally, only the due date is read.
+In an Asana project, the input starts with `Add to Asana ▸`, and right above it is a guide line, `tab ⇄ ⌂ switch to local (not sent to Asana; placed in this project)` (it stays while you type). Pressing `tab` switches it to `⌂ Add locally ▸` (blue), and the guide becomes `tab ⇄ back to Asana`. The task is not sent to Asana and is placed as a local task ([Placing in an Asana project](local.md#placing-in-an-asana-project)). Pressing `S` on an Asana task also becomes a local subtask with `tab`. The default is always Asana, and the previous choice is not remembered. Locally, only the due date is read.
+
+The screens where `tab` switches, and where the local task goes:
+
+| Screen | Where the local task goes |
+|---|---|
+| An Asana project (list, board, calendar, while searching) | That project (the section is chosen as for Asana; in the calendar, the due date is the day selected) |
+| My Tasks, the inbox, recent changes | The local "Work notes" (made if there is none) |
+| A local project | No switch; the input starts with `⌂ Add locally ▸` only |
+
+After it is made, the bottom line says where it went (`⌂ Added to the local "Work notes" (not sent to Asana): …`). When it is not on the screen (Work notes, the calendar), it says so and the selection does not move (while searching the selection does not move either; it is shown if it matches the search). In an Asana project made offline and not sent yet, and when local data cannot be used, there is no switch. If the screen changes while the input is open (another process removed the local project, say), nothing is made: it says `Not created: where it goes has changed` and keeps what you typed. What was typed as local is not made in Asana after the input is reopened either (on a screen with no local place, it says `Not created: a local task cannot go here`).
 
 ### Board
 
@@ -442,20 +452,36 @@ In an Asana project, the input starts with `Add to Asana ▸`. Pressing `tab` sw
 
 Pressing `v` once in a project shows a board with sections as columns.
 
-Tasks line up as framed cards. A card holds, in this order: the name (wrapped onto a second line when it does not fit, and cut with `…` beyond that), the assignee and the due date (on the right), the tags, and the fields. Lines with nothing in them are left out, so a card is 3 to 7 lines high. The selected card has a bold border.
+Tasks line up as framed cards. A card holds, in this order: the name (wrapped onto a second line when it does not fit, and cut with `…` beyond that), the assignee and the due date (on the right), the tags (up to 2 lines), and the fields. Lines with nothing in them are left out, so a card is 3 to 8 lines high. The selected card has a bold border.
 
 ```
-╭──────────────────────────╮
-│☐ Send the estimate (for  │
-│  client A, and the extra…│
-│@Taro Yamada         12/18│
-│#urgent #external         │
-│[High] Estimate:3         │
-╰──────────────────────────╯
+┏━━━━━━━━━━━━━━━━━━━━━━━━┓  ← bold gold border (selected milestone)
+┃☐ ◆ Prepare and check   ┃
+┃  the first release     ┃
+┃@Taro Yamada       12/18┃  ← blue-green / green
+┃ urgent   external      ┃  ← tags as colored chips
+┃ review  +2             ┃
+┃[High] Estimate:3       ┃  ← gray
+┗━━━━━━━━━━━━━━━━━━━━━━━━┛
 ```
 
+Card colors:
+
+| Part | Color |
+|---|---|
+| Name | The terminal's text color |
+| Assignee (`@Taro`) | Blue-green |
+| Due date | Green ahead, orange today, red when overdue |
+| Fields (`[High] Estimate:3`) | Gray |
+| Tags | Chips on the tag's Asana color (` urgent `). Tags without a color and GitHub labels are gray chips |
+| Border | Gold for a milestone (`◆` before the name), purple for an approval task (its `[Pending]` mark too), blue for a local task among Asana tasks (`⌂` before the name), gray for others (GitHub items included) |
+
+- Completed tasks (`☑`) and tasks being sent (`⇡`) are dimmed (the assignee, due date, `◆` and approval mark are gray, and tags are gray chips). The border keeps its kind's color.
+- The selected card's bold border is in its kind's color. Only gray cards turn to the accent color when the board has the focus.
+- Tags are packed from the left and move to the next line when they do not fit (up to 2 lines). The count of tags that do not fit is shown at the end of the second line, like `+2`.
+- On terminals without colors (`NO_COLOR` and the like), tags are shown as `#urgent #external`. The kinds can be told by the marks `◆`, `[Pending]` and `⌂`.
 - Cards that do not fit in a column are not drawn; the column's title shows how many are hidden above and below (`In progress (12) ↑3↓4`). A page for `ctrl+f` and the like is the number of cards shown in the selected column.
-- When a column is too low, lines are left out from the bottom (fields → tags → assignee and due date → the name's second line). When the assignee and the due date do not fit side by side, only the due date is shown.
+- When a column is too low, lines are left out from the bottom (fields → the tags' second line → tags → assignee and due date → the name's second line). When the tags' second line is left out, `+n` is shown at the end of the first. When the assignee and the due date do not fit side by side, only the due date is shown.
 - When columns are too narrow (less than 8 characters inside) or the screen is too low (not even the 3 lines of a frame), the board is drawn one line per task. Widening the terminal brings the cards back without pressing anything.
 - Cards are the default. `'` switches back to one line per task (remembered).
 
