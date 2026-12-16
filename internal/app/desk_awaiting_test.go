@@ -81,6 +81,21 @@ func TestListAwaitingReply(t *testing.T) {
 	if _, err := awaiting(readmodel.TaskFilter{}, app.WhereGitHub); err == nil || !strings.Contains(i18n.Message(i18n.En, err), "local conversations") {
 		t.Errorf("where github: %v", err)
 	}
+	if _, err := awaiting(readmodel.TaskFilter{ProjectGID: "gh:PVT_x"}, app.Where{}); err == nil || !strings.Contains(i18n.Message(i18n.En, err), "local conversations") {
+		t.Errorf("a GitHub Project: %v", err)
+	}
+
+	// The same time: by gid, as the store orders them.
+	_, err = e.st.DeskAddComment(e.ctx, "t1", "同じ時刻", agent, e.now.Add(2*time.Minute))
+	e.must(err)
+	if got, err = awaiting(readmodel.TaskFilter{}, app.Where{}); err != nil || len(got) != 2 {
+		t.Fatalf("the same time = %s, %v", gids(got), err)
+	}
+	aw, err := e.st.DeskAwaitingReplies(e.ctx)
+	e.must(err)
+	if gids(got) != aw[0].TaskGID+","+aw[1].TaskGID {
+		t.Errorf("the same time = %s, the store's %+v", gids(got), aw)
+	}
 
 	// The other lists mark the rows (and leave the others as they were).
 	all, err := q.ListTasksWhere(e.ctx, app.TaskList{Where: app.WhereAll})

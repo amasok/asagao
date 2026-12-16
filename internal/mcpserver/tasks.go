@@ -153,6 +153,8 @@ func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.Cal
 		tasks, note = res.Tasks, addNote(note, unappliedNote(s.Lang, res.Unapplied))
 	} else if tasks, err = s.query().ListTasks(ctx, f); err != nil {
 		return nil, TasksOutput{}, err
+	} else if err = s.query().FillAwaitingReply(ctx, tasks); err != nil { // (ListTasksNoted marks them: Issue #282)
+		return nil, TasksOutput{}, err
 	}
 	if len(tasks) > limit {
 		tasks = tasks[:limit]

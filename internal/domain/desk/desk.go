@@ -149,19 +149,12 @@ func CountsForReply(createdBy, sourceBy string, copied bool) bool {
 	return sourceBy == "" && createdBy != BySystem && !copied
 }
 
-// ReplyBy is who a comment counts as when deciding whether a task awaits the user's reply
-// (design 2 章 数える書き手): a thread comment sent to Asana (sending, done, maybe) counts as
-// whoever sent it (sentBy: the user who checked it, or the agent that sent it by itself);
-// otherwise (never sent, or it came back returned: sentBy "") as who wrote it.
-func ReplyBy(createdBy, sentBy string) string {
-	if sentBy != "" {
-		return sentBy
-	}
-	return createdBy
-}
-
-// AwaitsReply reports whether a task whose last counted comment is by lastBy (ReplyBy)
-// awaits the user's reply: an agent asked, and no one answered after it.
+// AwaitsReply reports whether a task whose last counted comment is by lastBy awaits the
+// user's reply: an agent asked, and no one answered after it. lastBy is who the comment
+// counts as (design 2 章 数える書き手): a thread comment sent to Asana (sending, done,
+// maybe) as who sent it (the user who checked it, or the agent that sent it by itself);
+// otherwise (never sent, or it came back returned) as who wrote it. The store decides
+// that in its SQL.
 func AwaitsReply(lastBy string) bool { return IsAI(lastBy) }
 
 // Action is what an activity row records.

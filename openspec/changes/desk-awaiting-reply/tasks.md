@@ -4,12 +4,12 @@
 
 ## 1. 決まり・store・app・CLI・MCP (design.md 2・3・5 章)
 
-- [ ] 1.1 `internal/domain/desk/desk.go`: `CountsForReply`・`AwaitsReply` (design.md 2 章)
-- [ ] 1.2 `internal/readmodel/desk.go`: `AwaitingReply`。`DeskAnchorSummary` に `AwaitingReply`・`AwaitingAt`。`internal/readmodel/tasks.go`: `TaskSummary` に `AwaitingReply`・`AwaitingReplyAt`・`AwaitingReplyBy`、`TaskFilter` に `AwaitingReply` (`json:"-"`)
-- [ ] 1.3 `internal/store/desk_awaiting.go` (新しく): `DeskAwaitingReplies`・`DeskAwaitingReplyOf` (design.md 5.3 の SQL)。`desk_anchor_summary.go` の `deskAnchorSummaries` で付ける
-- [ ] 1.4 `internal/app/desk_query.go`: `DeskQuery` のポートに 2 つ足す。`ListTasksNoted` で 1 回読んで行に付ける、`AwaitingReply` のときの既定の `where`・両方の置き場所の担当者を外す・`GIDs` の積 (0 件は `[]string{}`)・Limit 0 で読んで並べてから切る・断り (design.md 5.2)。`get_task` の読み出し (`TaskDetail`) にも付ける
-- [ ] 1.5 `internal/cli/task.go`: `task list --awaiting-reply` (`--where` を渡したかは `Flags().Changed` で見る。`view`・`group-by`・`--include-subtasks`・`--modified-within` と一緒なら断る)。`internal/mcpserver/io.go`: `ListTasksInput.AwaitingReply`、`list_tasks` の処理
-- [ ] 1.6 テスト: design.md 8 章の 1〜6・8
+- [x] 1.1 `internal/domain/desk/desk.go`: `CountsForReply`・`AwaitsReply` (design.md 2 章)
+- [x] 1.2 `internal/readmodel/desk.go`: `AwaitingReply`。`DeskAnchorSummary` に `AwaitingReply`・`AwaitingAt`。`internal/readmodel/tasks.go`: `TaskSummary` に `AwaitingReply`・`AwaitingReplyAt`・`AwaitingReplyBy`、`TaskFilter` に `AwaitingReply` (`json:"-"`)
+- [x] 1.3 `internal/store/desk_awaiting.go` (新しく): `DeskAwaitingReplies`・`DeskAwaitingReplyOf` (design.md 5.3 の SQL)。`desk_anchor_summary.go` の `deskAnchorSummaries` で付ける
+- [x] 1.4 `internal/app/desk_query.go`: `DeskQuery` のポートに 2 つ足す。`ListTasksNoted` で 1 回読んで行に付ける、`AwaitingReply` のときの既定の `where`・両方の置き場所の担当者を外す・`GIDs` の積 (0 件は `[]string{}`)・Limit 0 で読んで並べてから切る・断り (design.md 5.2)。`get_task` の読み出し (`TaskDetail`) にも付ける
+- [x] 1.5 `internal/cli/task.go`: `task list --awaiting-reply` (`--where` を渡したかは `Flags().Changed` で見る。`view`・`group-by`・`--include-subtasks`・`--modified-within` と一緒なら断る)。`internal/mcpserver/io.go`: `ListTasksInput.AwaitingReply`、`list_tasks` の処理
+- [x] 1.6 テスト: design.md 8 章の 1〜6・8
 
 ## 2. TUI と文書 (design.md 4・6・7 章)
 

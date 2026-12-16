@@ -12,13 +12,13 @@ import (
 // The tasks awaiting the user's reply (Issue #282, design 2 章・5.3): the incomplete
 // local-only tasks shown, and the threads of the incomplete Asana tasks in the cache, whose
 // last counted comment (desk.CountsForReply, written in the SQL below) counts as an
-// agent's (desk.ReplyBy, desk.AwaitsReply). Nothing is kept: it is read from the comments
+// agent's (desk.AwaitsReply; who it counts as: replyByExpr). Nothing is kept: it is read from the comments
 // each time.
 
 // awaitingByMax is how much of who an awaiting comment counts as is kept (characters).
 const awaitingByMax = 64
 
-// replyByExpr is who desk comment c counts as (desk.ReplyBy): who sent it, while its send
+// replyByExpr is who desk comment c counts as (design 2 章 数える書き手): who sent it, while its send
 // to Asana is sending, done or maybe; who wrote it otherwise.
 var replyByExpr = "COALESCE(NULLIF(" + sentColumn("c",
 	"CASE WHEN sl.state IN ('sending', 'done', 'maybe') AND json_valid(sl.sent_values) THEN json_extract(sl.sent_values, '$.by') END",

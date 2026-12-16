@@ -275,7 +275,7 @@ type DeskAnchorSummary struct {
 type AwaitingReply struct {
 	TaskGID string // desk:… or the Asana task's gid
 	At      string // when the agent's last comment was written
-	By      string // who it counts as (desk.ReplyBy), cut to a line of 64 characters
+	By      string // who it counts as (who sent it to Asana, else who wrote it), cut to a line of 64 characters
 	Text    string // its text, at most 400 characters (cut it to a line to show it)
 }
 

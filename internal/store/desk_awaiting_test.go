@@ -205,9 +205,9 @@ func TestDeskAwaitingReplyByCut(t *testing.T) {
 	must(t, err)
 	c, err := s.DeskAddComment(ctx, g, "聞く", agentBy, testNow.Add(time.Minute))
 	must(t, err)
-	execT(t, s, "UPDATE desk_comments SET created_by = ? WHERE gid = ?", "mcp:"+strings.Repeat("x", 100)+"\x1b[31m", c)
+	execT(t, s, "UPDATE desk_comments SET created_by = ? WHERE gid = ?", "mcp:a\x1b[31mb\nc"+strings.Repeat("x", 100), c)
 	a := wantAwaiting(t, s, g, true, "a long name")
-	if n := len([]rune(a.By)); n != awaitingByMax || strings.ContainsRune(a.By, 0x1b) {
+	if n := len([]rune(a.By)); n != awaitingByMax || strings.ContainsAny(a.By, "\x1b\n") || !strings.HasPrefix(a.By, "mcp:a") {
 		t.Errorf("by = %q (%d)", a.By, n)
 	}
 }

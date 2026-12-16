@@ -238,7 +238,7 @@ func (q Query) listAwaiting(ctx context.Context, in TaskList) (TaskListResult, e
 	if where.IsZero() {
 		where = WhereWritable
 	}
-	if where = where.Without(WhereGitHub); where.IsZero() {
+	if where = where.Without(WhereGitHub); where.IsZero() || isGitHubID(f.ProjectGID) {
 		return res, i18n.Errorf(tAwaitingGitHub)
 	}
 	if q.Desk == nil {
@@ -271,7 +271,10 @@ func (q Query) listAwaiting(ctx context.Context, in TaskList) (TaskListResult, e
 	}
 	out := r.Tasks
 	slices.SortStableFunc(out, func(a, b readmodel.TaskSummary) int {
-		return strings.Compare(at[b.GID], at[a.GID]) // newest first
+		if c := strings.Compare(at[b.GID], at[a.GID]); c != 0 {
+			return c // newest first
+		}
+		return strings.Compare(a.GID, b.GID) // as the store orders them (the TUI's list)
 	})
 	if limit > 0 && len(out) > limit {
 		out = out[:limit]

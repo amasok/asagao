@@ -24,10 +24,6 @@ func TestAwaitingReplyRule(t *testing.T) {
 			t.Errorf("AwaitsReply(%q) = %v", by, !want)
 		}
 	}
-	// a sent comment counts as who sent it; one never sent (or returned) as its writer
-	if ReplyBy("mcp:x", ByTUI) != ByTUI || ReplyBy("mcp:x", "mcp:x") != "mcp:x" || ReplyBy("mcp:x", "") != "mcp:x" {
-		t.Error("ReplyBy")
-	}
 	// an MCP client cannot name itself the user (design 5.4)
 	if by := ByMCPClient("tui"); by != "mcp:tui" || !AwaitsReply(by) {
 		t.Errorf("ByMCPClient(tui) = %q", by)

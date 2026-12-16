@@ -81,6 +81,29 @@ func TestAwaitingReplyMCP(t *testing.T) {
 		t.Errorf("after a client named tui = %+v", list.Tasks)
 	}
 
+	// Grouped (Asana's tasks, read without the desk's): the rows are marked too.
+	if _, err := st.DeskAddComment(ctx, "t1", "スレッドで聞く", desk.ByMCPClient("claude-code"), testNow); err != nil {
+		t.Fatal(err)
+	}
+	var grouped struct {
+		Groups []struct {
+			Tasks []struct {
+				GID           string `json:"gid"`
+				AwaitingReply bool   `json:"awaiting_reply"`
+			} `json:"tasks"`
+		} `json:"groups"`
+	}
+	mustCall(t, agent, "list_tasks", map[string]any{"project": "p1", "group_by": "section"}, &grouped)
+	marked := map[string]bool{}
+	for _, g := range grouped.Groups {
+		for _, tk := range g.Tasks {
+			marked[tk.GID] = tk.AwaitingReply
+		}
+	}
+	if !marked["t1"] || marked["t2"] {
+		t.Errorf("group_by section: marked %v", marked)
+	}
+
 	for _, c := range []struct {
 		args map[string]any
 		want string
