@@ -25,7 +25,7 @@ func (a *app) localActivityCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "activity [--after <seq> | --since <RFC3339>] [--limit <n>]",
 		Short: "List the changes to the local-only data, newest first",
-		Long: "Show the changes to the local-only data (who did what to which gid), newest first, as the TUI's \"⌂ Local activity\" does. Names and texts are not shown.\n" +
+		Long: "Show the changes to the local-only data (who did what to which gid), newest first, as " + quoteBoth(tHelpLocalActivity) + " in the TUI does. Names and texts are not shown.\n" +
 			"To watch it, run it first without --after nor --since, then pass the --after <seq> the last line gives (next_after with --json): " +
 			"each change comes once, none missed. --since <RFC3339> is for the first read only.\n" +
 			fmt.Sprintf("With --json, gap: true says changes not read yet were dropped (only the newest %d are kept): read again the tasks you watch. "+
@@ -64,9 +64,9 @@ func (a *app) localActivityCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().Int64Var(&after, "after", 0, "Read the rows after this seq (next_after of the last read)")
-	cmd.Flags().StringVar(&since, "since", "", "Read the rows written after this time (RFC 3339; the first read only)")
-	cmd.Flags().IntVar(&limit, "limit", usecase.LocalActivityDefaultLimit, fmt.Sprintf("At most this many rows (1 to %d)", usecase.LocalActivityMaxLimit))
+	cmd.Flags().Int64Var(&after, "after", 0, "Show the changes after this seq (next_after of the last read)")
+	cmd.Flags().StringVar(&since, "since", "", "Show the changes made after this time (RFC 3339; the first read only)")
+	cmd.Flags().IntVar(&limit, "limit", usecase.LocalActivityDefaultLimit, fmt.Sprintf("At most this many changes (1 to %d)", usecase.LocalActivityMaxLimit))
 	return cmd
 }
 
