@@ -291,7 +291,7 @@ The proposals of an answer in a conversation with the agent (`task ask`, `projec
 
 ### Reading the local activity from outside
 
-The record that "⌂ Local activity" shows can be read from outside asagao (by another agent or a script). The CLI is `asagao local activity [--after <seq> | --since <RFC3339>] [--limit <n>] [--json]`, and MCP is `list_local_activity` (`after`, `since`, `limit`). Both return the same shape.
+The record that "⌂ Local activity" shows can be read from outside asagao (by another agent or a script). The CLI is `asagao local activity --json` (`--after`, `--since` and `--limit` choose what to read), and MCP is `list_local_activity` (`after`, `since`, `limit`). Both return the same shape.
 
 ```json
 {

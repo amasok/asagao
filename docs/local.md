@@ -287,7 +287,7 @@ flowchart TD
 
 ### ローカルの動きを外から読む
 
-「⌂ ローカルの動き」と同じ記録を、asagao の外（別のエージェントやスクリプト）から読めます。CLI は `asagao local activity [--after <seq> | --since <RFC3339>] [--limit <n>] [--json]`、MCP は `list_local_activity`（`after`・`since`・`limit`）。結果は同じ形です。
+「⌂ ローカルの動き」と同じ記録を、asagao の外（別のエージェントやスクリプト）から読めます。CLI は `asagao local activity --json`（`--after`・`--since`・`--limit` で読む範囲を選ぶ）、MCP は `list_local_activity`（`after`・`since`・`limit`）。結果は同じ形です。
 
 ```json
 {
