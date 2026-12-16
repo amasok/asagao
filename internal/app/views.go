@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/amasok/asagao/internal/audit"
@@ -425,7 +426,7 @@ func checkViewColumns(cols []string, unsafe func(string) bool) error {
 		switch {
 		case len(c) > MaxViewColumnLen:
 			return i18n.Errorf(tViewColumnLong, MaxViewColumnLen)
-		case unsafe(c):
+		case unsafe(c) || strings.ContainsFunc(c, isFormatRune):
 			return i18n.Errorf(tViewControl)
 		case !viewColumnForm(c):
 			return i18n.Errorf(tViewColumnForm, echoViewColumn(c))
@@ -437,6 +438,10 @@ func checkViewColumns(cols []string, unsafe func(string) bool) error {
 	}
 	return nil
 }
+
+// isFormatRune reports whether r is an invisible format character (Unicode Cf: zero-width
+// space and joiners, BOM, ...), which termsafe lets through but a column has no use for.
+func isFormatRune(r rune) bool { return unicode.Is(unicode.Cf, r) }
 
 // viewColumnForm reports whether c is one of readmodel.ViewColumnWords or "field:" and a
 // name or gid that is not empty and has no spaces around.
@@ -505,9 +510,12 @@ func (q Query) viewColumnGIDs(ctx context.Context, project string, cols []string
 					named = append(named, f.ID)
 				}
 			}
-			g, err := pickGID(name, byGID, named)
-			if err != nil {
-				return nil, err
+			g := name
+			if !byGID { // (the name is in an error cut, as ValidateView's errors)
+				var err error
+				if g, err = pickGID(cutBytes(name, maxViewWhereEcho), false, named); err != nil {
+					return nil, err
+				}
 			}
 			c = viewColumnField + g
 		}

@@ -114,10 +114,10 @@ project = "1209876543210"
 name = "today"
 status = "due_week"
 assignees = ["me"]
-columns = ["tags", "field:1209876543210"]   # no assignee, no due date
+columns = ["tags", "field:1209876543211"]   # no assignee, no due date
 ```
 
-- The keys are `project` (the Asana project's gid), `name`, `mode` (`list`, `board`, `timeline`, `calendar`), `status` (`open`, `due_week`, `overdue`, `completed`, `all`), `tags`, `tag_match` (`any`, `all`), `fields` (`"<field gid>=<value>"` or `"<field gid>"`), `assignees` (`"me"` or people's gids), `group_by` (up to two of `assignee` and `field:<gid>` joined by `,`; empty for sections) `where` (`all`, `local`, `asana`) and `columns` (below). The defaults (`list`, `open`, `any`, `all`, empty) are not written.
+- The keys are `project` (the Asana project's gid), `name`, `mode` (`list`, `board`, `timeline`, `calendar`), `status` (`open`, `due_week`, `overdue`, `completed`, `all`), `tags`, `tag_match` (`any`, `all`), `fields` (`"<field gid>=<value>"` or `"<field gid>"`), `assignees` (`"me"` or people's gids), `group_by` (up to two of `assignee` and `field:<gid>` joined by `,`; empty for sections), `where` (`all`, `local`, `asana`) and `columns` (below). The defaults (`list`, `open`, `any`, `all`, empty) are not written.
 - Saving checks the names of tags, fields and people against the cache and writes their gids (so a rename does not break a view). A file written by hand may use names.
 - A name is at most 40 characters, and a project has at most 20 views (500 in the file, 16KB a view, 1MiB the file). A project cannot have two views of the same name; `--force` (MCP: `overwrite: true`) overwrites.
 - It is a separate file from the saved searches (`searches.toml`), with another role: a saved search filters across projects, a view is how one project is shown.

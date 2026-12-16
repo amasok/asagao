@@ -114,7 +114,7 @@ project = "1209876543210"
 name = "今日"
 status = "due_week"
 assignees = ["me"]
-columns = ["tags", "field:1209876543210"]   # 担当者と期日は出さない
+columns = ["tags", "field:1209876543211"]   # 担当者と期日は出さない
 ```
 
 - キーは `project`（Asana のプロジェクトの gid）・`name`・`mode`（`list`・`board`・`timeline`・`calendar`）・`status`（`open`・`due_week`・`overdue`・`completed`・`all`）・`tags`・`tag_match`（`any`・`all`）・`fields`（`"<項目の gid>=<値>"` か `"<項目の gid>"`）・`assignees`（`"me"` か人の gid）・`group_by`（`assignee`・`field:<gid>` を `,` で 2 つまで。空はセクション）・`where`（`all`・`local`・`asana`）・`columns`（下）。既定の値（`list`・`open`・`any`・`all`・空）は書きません。
