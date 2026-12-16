@@ -135,16 +135,9 @@ func TestAttackTagColorsKeepIndexOverEmptyNames(t *testing.T) {
 	_, m := cardModel(t)
 	task := &readmodel.TaskSummary{Name: "x", Tags: []string{"", "aa", "", "bb"}, TagColors: []string{"red", "blue", "green", "yellow"}}
 	got := strings.Join(m.cardBox(task, 40, 20, cardToday, false), "\n")
-	for _, want := range []string{chipStyle("#4186e0", "#1a1a1a").Render(" aa "), chipStyle("#eec300", "#1a1a1a").Render(" bb ")} {
+	blue, _ := optionHex("blue")
+	for _, want := range []string{chipStyle(blue, "#1a1a1a").Render(" aa "), chipStyle("#eec300", "#1a1a1a").Render(" bb ")} {
 		if !strings.Contains(got, want) {
-			if want == chipStyle("#4186e0", "#1a1a1a").Render(" aa ") {
-				// blue's hex is read from the table, not guessed
-				hex, _ := optionHex("blue")
-				want = chipStyle(hex, "#1a1a1a").Render(" aa ")
-				if strings.Contains(got, want) {
-					continue
-				}
-			}
 			t.Errorf("chip %q missing in %q", want, got)
 		}
 	}
@@ -177,6 +170,21 @@ func TestAttackWideTagNames(t *testing.T) {
 }
 
 func (k cardRowKind) String() string { return fmt.Sprintf("kind%d", int(k)) }
+
+// Without colors a chip is #name (one wider than the name), so "#abc #def" (9) shares a
+// line in 9 columns, where colored chips (" abc " and " def ", 11) do not.
+func TestAttackNoColorPacksTighter(t *testing.T) {
+	_, m := cardModel(t)
+	task := &readmodel.TaskSummary{Name: "x", Tags: []string{"abc", "def"}}
+	m.noColor = true
+	if rows := m.cardTags(task, 9, 2); len(rows) != 1 || rows[0].text != "#abc #def" {
+		t.Errorf("noColor: %+v", rows)
+	}
+	m.noColor = false
+	if rows := m.cardTags(task, 9, 2); len(rows) != 2 {
+		t.Errorf("color: %+v", rows)
+	}
+}
 
 // The noColor view is the same size as the colored one in height only when the layout is
 // decided the same way; in any case both are correct: #names, one space apart, no color
