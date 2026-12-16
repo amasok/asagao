@@ -100,11 +100,16 @@ func TestStartAtLocalProject(t *testing.T) {
 	w := newDeskWriter(t, st, "cli:agent", testNow)
 	p := w.project("窓口")
 	w.task(desk.NewTask{Name: "見積もりの返事を待つ", ProjectGID: p})
-	h := startHarness(t, st, StartAt{Project: "窓口", View: "今週"}, nil, false, nil)
+	// a local project's named view is applied (#284)
+	f := viewsFile(t, readmodel.SavedView{Name: "今週", Project: p, Status: "due_week", Mode: "calendar"})
+	h := startHarness(t, st, StartAt{Project: "窓口", View: "今週"}, f, false, nil)
 	if h.m.currentProject() != p {
 		t.Fatalf("project %q", h.m.currentProject())
 	}
-	if !strings.Contains(h.m.status, "⌂ 窓口 はローカルのプロジェクトなので") {
+	if h.m.mode != viewCalendar || h.m.list.filter != filterDueWeek {
+		t.Errorf("mode %v filter %v", h.m.mode, h.m.list.filter)
+	}
+	if !strings.Contains(h.m.status, "ビュー「今週」を当てました") || strings.Contains(h.m.status, "当てられません") {
 		t.Errorf("status %q", h.m.status)
 	}
 }

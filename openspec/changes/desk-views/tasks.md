@@ -13,12 +13,12 @@
 
 ## 2. TUI
 
-- [ ] 2.1 `internal/tui/views.go`: `viewsProject` がローカルのプロジェクトの gid を返す。`flowViews` (`desk:` のビューは `Where` を空に)、`currentView` (`desk:` のとき条件・`where`・グループ分けを空に、列は `due`・`none` だけ)、`applyView` (`m.list.where` を変えない) (design.md 3.2)
-- [ ] 2.2 `internal/tui/cardfields.go`: `shownItems`・`refreshCardFields` でローカルのプロジェクトは期日だけ (3.3)
-- [ ] 2.3 テスト (2): design.md 9 章の 6。ローカルのプロジェクトでビューが無いとき見出しの高さが今と同じ。Asana のプロジェクトのビューの今のテストが通る
-- [ ] 2.4 文書: `docs/tui.md` (ローカルのプロジェクトでもタブ、`"` が期日だけ) と `docs/en/tui.md`
+- [x] 2.1 `internal/tui/views.go`: `viewsProject` がローカルのプロジェクトの gid を返す。`flowViews` (`desk:` のビューは `Where` を空に)、`currentView` (`desk:` のとき条件・`where`・グループ分けを空に、列は `due`・`none` だけ)、`applyView` (`m.list.where` を変えない) (design.md 3.2)
+- [x] 2.2 `internal/tui/cardfields.go`: `shownItems`・`refreshCardFields` でローカルのプロジェクトは期日だけ (3.3)
+- [x] 2.3 テスト (2): design.md 9 章の 6。ローカルのプロジェクトでビューが無いとき見出しの高さが今と同じ。Asana のプロジェクトのビューの今のテストが通る
+- [x] 2.4 文書: `docs/tui.md` (ローカルのプロジェクトでもタブ、`"` が期日だけ) と `docs/en/tui.md`
 
 ## 3. ほかの変更との取り込み
 
-- [ ] 3.1 #281 (tui-start-args) と後に入るほうが、「ローカルのプロジェクトなので名前付きビューを当てられません」の文と、その docs・テストを外す。#281 の設計・docs の `desk:` の gid の例を 16 桁の 16 進数 (21 文字) に直す (design.md 6 章)
+- [x] 3.1 #281 (tui-start-args) と後に入るほうが、「ローカルのプロジェクトなので名前付きビューを当てられません」の文と、その docs・テストを外す。#281 の設計・docs の `desk:` の gid の例を 16 桁の 16 進数 (21 文字) に直す (design.md 6 章)
 - [ ] 3.2 アーカイブのとき、`openspec/specs/project-views/spec.md` の Purpose の「ビューは Asana のプロジェクトだけのもの」を直す

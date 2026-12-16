@@ -40,7 +40,6 @@ var (
 		"%[2]d projects match “%[1]s”: %[3]s. Give its gid (asagao project list --all)")
 	tStartMore          = i18n.New("ほか %d 件", "%d more")
 	tStartNoView        = i18n.New("%s にビュー「%s」はありません。ビューなしで開きました (%s で一覧)", "%s has no view “%s”: opened without a view (%s lists them)")
-	tStartViewLocal     = i18n.New("%s はローカルのプロジェクトなので、名前付きビューを当てられません。ビューなしで開きました", "%s is a local project, which has no named views: opened without a view")
 	tStartViewGitHub    = i18n.New("%s は GitHub の Project なので、名前付きビューを当てられません。ビューなしで開きました", "%s is a GitHub Project, which has no named views: opened without a view")
 	tStartViewFailed    = i18n.New("ビューを読み込めませんでした: %s。ビューなしで開きました", "Could not read the views: %s. Opened without a view")
 	tStartViewNoProject = i18n.New("ビュー「%s」を当てるプロジェクトを開けなかったため、ビューなしで開きました", "No project was opened to apply view “%s” in: opened without a view")
@@ -246,8 +245,6 @@ func (m *Model) startTry() tea.Cmd {
 	}
 	if idx >= 0 && s.want.View != "" {
 		switch {
-		case where.local:
-			s.notes = append(s.notes, tStartViewLocal.F(m.lang, s.opened))
 		case where.gh != nil:
 			s.notes = append(s.notes, tStartViewGitHub.F(m.lang, s.opened))
 		case m.viewsProject() == "":

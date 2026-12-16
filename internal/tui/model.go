@@ -163,7 +163,7 @@ func whereOf(name string) listWhere {
 }
 
 // mixedProject reports whether sc is an Asana project, whose list holds the local-only
-// tasks placed in it too (as viewsProject says).
+// tasks placed in it too.
 func mixedProject(sc scope) bool {
 	return sc.kind == scopeProject && !sc.local && sc.gh == nil && !app.LocalOnly(sc.project) && !app.OnGitHub(sc.project)
 }
