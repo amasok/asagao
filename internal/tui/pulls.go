@@ -530,16 +530,6 @@ func (m *Model) githubLoginStatus(res readmodel.SyncResult) string {
 	return ""
 }
 
-// githubSynced reports whether a sync reached GitHub (its marks may have changed).
-func githubSynced(res readmodel.SyncResult) bool {
-	for _, p := range res.Providers {
-		if p.Place == gid.PlaceGitHub.String() && p.Skipped == "" && p.Error == "" {
-			return true
-		}
-	}
-	return false
-}
-
 func (m *Model) updatePulls(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case pullDetailsFetchedMsg:

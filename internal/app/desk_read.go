@@ -310,3 +310,39 @@ func (q Query) DeskRev(ctx context.Context) (int64, error) {
 	}
 	return q.Desk.DeskRev(ctx)
 }
+
+// RevsStore reads the store's revisions in one statement (Issue #283). *store.Store
+// satisfies it.
+type RevsStore interface {
+	Revs(ctx context.Context) (readmodel.Revs, error)
+}
+
+// Revs is the desk's revision and Asana's cache's, read together: the TUI reads them every
+// few seconds to know what another process changed. Without the desk, its revision is 0
+// and Asana's is still read; a store that cannot tell gives zeros.
+func (q Query) Revs(ctx context.Context) (readmodel.Revs, error) {
+	if r, ok := q.Desk.(RevsStore); ok && q.Desk != nil {
+		return r.Revs(ctx)
+	}
+	r, ok := q.QueryStore.(RevsStore)
+	if !ok || q.QueryStore == nil {
+		return readmodel.Revs{}, nil
+	}
+	revs, err := r.Revs(ctx)
+	revs.Desk = 0
+	return revs, err
+}
+
+// AsanaChangedElsewhere reports whether Asana's cache should be read again: revs were just
+// read, known is Asana's revision when last read (ok: read before). Only this process's
+// raises since known need nothing (it read the cache again after its own sync or write);
+// the first read, a lower revision (another store) and another process's raises do.
+func AsanaChangedElsewhere(known int64, ok bool, revs readmodel.Revs) bool {
+	switch {
+	case !ok || revs.Asana < known:
+		return true
+	case revs.Asana == known:
+		return false
+	}
+	return !(revs.AsanaMine && revs.AsanaStart <= known)
+}

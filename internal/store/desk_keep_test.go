@@ -43,6 +43,9 @@ func takeDeskSnapshot(t *testing.T, s *Store) deskSnapshot {
 	for rows.Next() {
 		var k, v string
 		must(t, rows.Scan(&k, &v))
+		if k == deskMetaAsanaRev || k == deskMetaAsanaRevBy {
+			continue // Asana's revision: the cache's, which these clear (Issue #283)
+		}
 		snap.Meta[k] = v
 	}
 	return snap

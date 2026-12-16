@@ -5,6 +5,8 @@ asagao            # start the TUI (syncs in the background, and on its own every
 asagao --offline  # start with the local store only, without syncing
 ```
 
+The same store can be used by two TUIs at once, or by the TUI with the CLI and the MCP server. When another process syncs, sends or queues a change, the sidebar, the list, the open detail and the count of unsent changes are read again within 2 seconds (without reaching Asana, and with nothing said on the bottom line). The TUI's own syncs and changes are read again right after them.
+
 ![asagao's TUI. On the left, the sidebar with My Tasks, recent changes, the blue "⌂ Local" part (local activity, work notes, blog drafts) and the projects under the "Asana" heading; in the middle, tasks by section; on the right, the detail of the selected task](../images/en/tui.png)
 
 <sub>The projects, tasks and people's names on the screen are made up for explanation (made with [scripts/demodata](../../scripts/demodata/screenshot.sh)).</sub>

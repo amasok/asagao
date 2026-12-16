@@ -371,6 +371,16 @@ func (e *DeskSentError) Error() string {
 
 func (e *DeskSentError) Unwrap() error { return ErrDeskSent }
 
+// Revs are the store's revisions, read in one statement (Issue #283): the desk's
+// (desk_meta.rev) and Asana's cache's (desk_meta.asana_rev). AsanaMine says the process
+// that last started raising Asana's is this one, from revision AsanaStart.
+type Revs struct {
+	Desk       int64
+	Asana      int64
+	AsanaMine  bool
+	AsanaStart int64
+}
+
 // DeskCounts is how much is on the desk (sync_status): the local-only projects and tasks
 // (Tasks, OpenTasks: not being sent), and the tasks being sent to Asana (Sending: queued
 // as an Asana task, not created there yet).

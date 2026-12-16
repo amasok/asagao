@@ -200,7 +200,4 @@ func TestGitHubLoginSaidOnce(t *testing.T) {
 	if got := h.m.githubLoginStatus(res); got != "" {
 		t.Fatalf("second = %q", got)
 	}
-	if githubSynced(res) || !githubSynced(readmodel.SyncResult{Providers: []readmodel.PlaceSyncResult{{Place: "github"}}}) {
-		t.Fatal("githubSynced")
-	}
 }

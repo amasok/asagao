@@ -257,6 +257,7 @@ func (s *Projects) keepNewProject(ctx context.Context, p *model.Project) error {
 	if err := saveProject(ctx, s.Store, p); err != nil {
 		return err
 	}
+	defer bumpAsanaRev(ctx, s.Store) // the cache has it (Issue #283)
 	if secs, err := s.API.Sections(ctx, p.GID); err == nil {
 		_ = s.Store.ReplaceSections(ctx, p.GID, secs)
 	}

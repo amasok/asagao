@@ -73,6 +73,7 @@ func (s *Projects) CreateProject(ctx context.Context, name, teamGID string) (*mo
 	if err := saveProject(ctx, s.Store, p); err != nil {
 		return nil, err
 	}
+	defer bumpAsanaRev(ctx, s.Store) // the cache has it (Issue #283)
 	if secs, err := s.API.Sections(ctx, p.GID); err == nil {
 		_ = s.Store.ReplaceSections(ctx, p.GID, secs)
 	}
@@ -146,7 +147,11 @@ func (s *Projects) SetProjectArchived(ctx context.Context, gid string, archived 
 	if _, err := s.API.SetProjectArchived(ctx, gid, archived); err != nil {
 		return err
 	}
-	return s.Store.SetProjectArchivedLocal(ctx, gid, archived)
+	if err := s.Store.SetProjectArchivedLocal(ctx, gid, archived); err != nil {
+		return err
+	}
+	bumpAsanaRev(ctx, s.Store) // (Issue #283)
+	return nil
 }
 
 // SetProjectMembers adds and removes project members.
@@ -174,7 +179,11 @@ func (s *Projects) SetProjectMembers(ctx context.Context, gid string, add, remov
 			return err
 		}
 	}
-	return saveProject(ctx, s.Store, p)
+	if err := saveProject(ctx, s.Store, p); err != nil {
+		return err
+	}
+	bumpAsanaRev(ctx, s.Store) // (Issue #283)
+	return nil
 }
 
 // FetchStatusUpdates refreshes a project's status updates.
