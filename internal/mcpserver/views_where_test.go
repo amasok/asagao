@@ -69,6 +69,12 @@ func TestViewWhere(t *testing.T) {
 		wantError(t, cs, "list_tasks", map[string]any{"project": "新居", "view": "手元", "where": w}, "where")
 	}
 	wantError(t, cs, "save_view", map[string]any{"project": "新居", "name": "gh", "where": "github"}, "where")
+
+	// Without a view, where local with group_by lists the local-only tasks only (as the CLI).
+	mustCall(t, cs, "list_tasks", map[string]any{"project": "新居", "where": "local", "group_by": "assignee"}, &tasks)
+	if tasks.Count != 1 {
+		t.Errorf("where local, grouped: %+v", tasks)
+	}
 	long := "x" + strings.Repeat("y", 5000)
 	if msg := wantError(t, cs, "save_view", map[string]any{"project": "新居", "name": "big", "where": long}, "where"); strings.Contains(msg, strings.Repeat("y", 64)) {
 		t.Errorf("the where given is not cut: %d bytes", len(msg))
