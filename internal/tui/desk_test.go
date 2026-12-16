@@ -154,6 +154,32 @@ func TestDeskSidebarSectionAndAsanaHeading(t *testing.T) {
 	}
 }
 
+// A local project's name with line breaks and a tab is on one line in the sidebar, and the
+// lines below it stay where they were (Issue #275).
+func TestDeskSidebarNameOnOneLine(t *testing.T) {
+	st := fixtureStore(t)
+	ai := newDeskWriter(t, st, "mcp:claude-code", testNow.Add(-2*time.Minute))
+	ai.project("一行目\n二行目\r\n三行目\tおわり")
+	h := deskHarness(t, st, 140, 30)
+
+	side := h.sidebar()
+	at := slices.IndexFunc(side, func(l string) bool { return strings.HasPrefix(l, "⌂ 一行目") })
+	if at < 0 {
+		t.Fatalf("no line for the local project:\n%s", strings.Join(side, "\n"))
+	}
+	if l := side[at]; !strings.HasPrefix(l, "⌂ 一行目 二行目 三行目") {
+		t.Errorf("the name should be on one line: %q", l)
+	}
+	if at+1 >= len(side) || side[at+1] != "Asana" {
+		t.Errorf("the Asana heading should follow the project's line:\n%s", strings.Join(side, "\n"))
+	}
+	for _, l := range side {
+		if strings.HasPrefix(l, "二行目") || strings.HasPrefix(l, "三行目") {
+			t.Errorf("a line of its own for a part of the name: %q", l)
+		}
+	}
+}
+
 func TestDeskSidebarWithoutLocalProjects(t *testing.T) {
 	h := deskHarness(t, fixtureStore(t), 140, 30)
 	side := strings.Join(h.sidebar(), "\n")

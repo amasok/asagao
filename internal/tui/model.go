@@ -1394,7 +1394,9 @@ func (m *Model) setProjects(ps, deskPs []readmodel.ProjectView, deskOn bool, ghP
 			if p.Archived { // (as Asana's archived projects are not listed)
 				continue
 			}
-			scopes = append(scopes, scope{kind: scopeProject, name: p.Name, project: p.GID, sections: p.Sections,
+			// (on one line: a local project's name may hold line breaks, which would break
+			// the sidebar's and the header's lines, Issue #275)
+			scopes = append(scopes, scope{kind: scopeProject, name: desk.OneLine(p.Name), project: p.GID, sections: p.Sections,
 				group: deskSectionTitle(m.lang), fetched: true, local: true, open: p.OpenTasks})
 		}
 	}
