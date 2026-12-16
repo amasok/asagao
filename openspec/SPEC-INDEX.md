@@ -18,13 +18,13 @@
 | [local-tasks](specs/local-tasks/spec.md) | この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人… | 48 |
 | [outbox-push](specs/outbox-push/spec.md) | ローカルの変更を outbox (送信待ちの操作) に積み、Asana に送り (push)、送れたか分からないときに Asana を見て照合する振る舞いの基準… | 78 |
 | [place-providers](specs/place-providers/spec.md) | TUI・CLI・MCP サーバーの 3 つの入り口が、置き場所のサービス (今は Asana) に `app.Remote` を通して届くときの基準。接続の持ち… | 7 |
-| [project-views](specs/project-views/spec.md) | プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身と置き場所、TUI の… | 6 |
+| [project-views](specs/project-views/spec.md) | プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身 (状態・タグ・項目・… | 7 |
 | [remote-search](specs/remote-search/spec.md) | キャッシュにないタスク・ユーザー・タグを Asana で探す振る舞いの基準 (Issue #36)。検索 API と typeahead (プランで使えなければ… | 9 |
 | [rich-text](specs/rich-text/spec.md) | Asana の rich text (`html_notes` / `html_text`) と、エディタで書く Markdown を相互に変換する振る舞いの基… | 29 |
 | [store-lifecycle](specs/store-lifecycle/spec.md) | キャッシュ (SQLite の `store.db`) を開く・移行する・排他する・初期化する振る舞いの基準。TUI・CLI・MCP サーバーの複数のプロセスが… | 11 |
 | [sync-pull](specs/sync-pull/spec.md) | Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つ… | 41 |
 | [task-export](specs/task-export/spec.md) | タスクの一覧の行の形 (親をたどった `ancestors`、種類の絞り込み、サブタスクを平らに並べること) と、一覧をホストのファイルに書き出す振る舞いの基準… | 14 |
-| [task-filter](specs/task-filter/spec.md) | タスクの絞り込みで、同じ軸に複数の値を指定する決まり (Issue #240)。同じ軸の値は OR、違う軸は AND、タグは「すべて付いている」も選べる。CLI… | 7 |
+| [task-filter](specs/task-filter/spec.md) | タスクの絞り込みの決まり。同じ軸に複数の値を指定するとき (Issue #240) は、同じ軸の値は OR、違う軸は AND、タグは「すべて付いている」も選べ、… | 8 |
 | [task-grouping](specs/task-grouping/spec.md) | タスクの一覧を 2 段までの基準でグループ分けする決まり (Issue #241)。TUI での選び方、入れ子の見出しとたたみ方、ボード・カレンダーでの扱い、記… | 5 |
 | [tui-bulk-edit](specs/tui-bulk-edit/spec.md) | TUI のタスク一覧 (とタイムライン) で、印を付けた複数のタスクに同じ変更をまとめてかける操作の基準。Asana の Web の複数選択の「フィールドを編集… | 8 |
 | [tui-layout](specs/tui-layout/spec.md) | TUI の画面の配置と、ボードの見せ方の決まり (Issue #243・#259・#268)。ボードの列幅 (段階と自動)、枠付きのカードと 1 行の表示、カー… | 12 |
@@ -378,7 +378,7 @@ TUI・CLI・MCP サーバーの 3 つの入り口が、置き場所のサービ�
 
 ## project-views — project-views Specification
 
-プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身と置き場所、TUI のタブと一覧、CLI と MCP のビューの操作を書く。今の実装は `internal/config/views.go`、`internal/app/views.go`、`internal/tui/views.go`、`internal/cli/views.go`、`internal/mcpserver/views.go`。
+プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身 (状態・タグ・項目・担当者・グループ分け・表示形式と、ローカルだけ / Asana だけの `where`、Issue #270) と置き場所、TUI のタブと一覧、CLI と MCP のビューの操作を書く。ビューは Asana のプロジェクトだけのもので、保存した検索やマイタスクの表示は扱わない。今の実装は `internal/config/views.go`、`internal/app/views.go`、`internal/tui/views.go`、`internal/cli/views.go`、`internal/mcpserver/views.go`。
 
 - ビューの中身と置き場所
 - ビューの決まり
@@ -386,6 +386,7 @@ TUI・CLI・MCP サーバーの 3 つの入り口が、置き場所のサービ�
 - TUI のビューの一覧
 - CLI と MCP のビュー
 - ビューで一覧を取る
+- ビューの表示するタスクの置き場所
 
 詳細: [specs/project-views/spec.md](specs/project-views/spec.md)
 
@@ -530,7 +531,7 @@ Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。
 
 ## task-filter — task-filter Specification
 
-タスクの絞り込みで、同じ軸に複数の値を指定する決まり (Issue #240)。同じ軸の値は OR、違う軸は AND、タグは「すべて付いている」も選べる。CLI・MCP・保存した検索・TUI で同じに扱い、値の 1 つずつを検査する。今の実装は `internal/readmodel/filter.go`、`internal/store/filter.go`、`internal/app/searches.go`。
+タスクの絞り込みの決まり。同じ軸に複数の値を指定するとき (Issue #240) は、同じ軸の値は OR、違う軸は AND、タグは「すべて付いている」も選べ、CLI・MCP・保存した検索・TUI で同じに扱い、値の 1 つずつを検査する。TUI で Asana とローカルが混ざる画面 (Asana のプロジェクトと検索) を、ローカルだけ / Asana だけに切り替えることもここで決める (Issue #270)。CLI・MCP の `--where` の読み方そのものは local-tasks が受け持つ。今の実装は `internal/readmodel/filter.go`、`internal/store/filter.go`、`internal/app/searches.go`。
 
 - 同じ軸の複数の値は OR、違う軸は AND
 - タグは「すべて付いている」も選べる
@@ -539,6 +540,7 @@ Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。
 - 保存した検索の複数の鍵
 - TUI で条件を付け外しして見せる
 - ローカルだけのタスクと GitHub の Item
+- TUI で表示するタスクの置き場所を切り替える
 
 詳細: [specs/task-filter/spec.md](specs/task-filter/spec.md)
 
