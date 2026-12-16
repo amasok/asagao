@@ -1,0 +1,13 @@
+# タスク
+
+設計のレビューと利用者の確認の後に実装する。1 段 (ブランチ `asana-rev`)。変えたパッケージの `go test -race` と `go build ./... && go vet ./...` が通る単位にする。
+
+## 1. Asana の版数
+
+- [ ] 1.1 `internal/store/desk.go` (か新しい `asana_rev.go`): プロセスのトークン、`bumpAsanaRev(ctx, tx)`、`Revs(ctx)` (`rev`・`asana_rev`・`asana_rev_by` を 1 文で) (design.md 3 章)
+- [ ] 1.2 `internal/store/outbox.go`・`reset.go`: `saveOp` (`audit.IsInternal` を除く)・`DiscardOp`・`ResolveKeepLocal`・`RetryOp`・`Reset`・`ResetUpTo` のトランザクションで上げる (design.md 2 章)
+- [ ] 1.3 `internal/sync/sync.go`・`push.go`・`lazy.go`: `Puller.run` の錠のあとの `defer`、`Pusher.Push` で 1 件以上扱ったとき、`FetchCompleted`・`OpenProject` で書いたとき (design.md 2 章)
+- [ ] 1.4 `internal/app/desk_read.go`・`desk_query.go`: `Query.Revs` (ローカルが無くても Asana の分を返す)、自分の分かどうかの判定 (design.md 3・4 章)
+- [ ] 1.5 `internal/tui/desk.go`・`model.go`: `readRevs`・`reloadAsana`、両方が変わったときにまとめる (design.md 4 章)
+- [ ] 1.6 文書: `docs/tui.md`・`docs/en/tui.md` (同じ store に TUI を 2 つ)、`docs/design/glossary.md` (Asana の版数)
+- [ ] 1.7 テスト (design.md 6 章)
