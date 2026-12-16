@@ -50,6 +50,7 @@ columns = ["due"]
 `validateView` は、`project` が `desk:` で始まるとき、2 章の「使えないもの」を **書いていない** ことも確かめる (キャッシュを見ずに、形だけで決まるため)。合わなければ、その鍵の欄のエラー (`tViewDeskOnly`「ローカルのプロジェクトのビューには書けません」)。
 
 - 手で書いたファイルにそれがあれば、今の決まりどおりファイル全体を読み込みのエラーにする (保存・削除もしない)。理由と鍵がエラーに出るので、手で直せる。
+- 手で書いた既定値 (`where = "all"`・`tag_match = "any"`・`assignees = ["any"]`) も、ローカルのプロジェクトのビューでは書けない鍵として断る (そのファイルは全体が読めなくなる)。厳しめだが、黙って受けると何を許すかが分かりにくい。docs/features.md に書く。
 - 「外して読む」案は選ばない: 黙って外すと、ファイルを書き直したときに値が消える (上書きで残す、という #242 の決まりと合わない)。
 
 数の上限 (1 プロジェクト 20 個・全体 500 個・16KB・1MiB) は今と同じで、ローカルのプロジェクトも 1 つのプロジェクトとして数える。
@@ -89,7 +90,7 @@ columns = ["due"]
 ```
 
 - `viewsProject` は、ローカルのプロジェクト (`sc.local`、`app.LocalOnly(sc.project)`) でもその gid を返す。GitHub の Project・My Tasks・ローカルの動き・受信箱では今と同じく `""`。
-- `1`〜`9`・`` ` `` (一覧・保存・上書き・削除) は、ローカルのプロジェクトでも同じに動く。keymap の `views` の `ready` を `viewsReady()` に合わせる。
+- `1`〜`9`・`` ` `` (一覧・保存・上書き・削除) は、ローカルのプロジェクトでも同じに動く。keymap の `views` の `ready` はもう `viewsReady` なので、`viewsProject` を変えるだけで出る。
 - オフラインでも使える (ビューは `views.toml`、タスクは store だけ)。
 
 ### 3.2 今の状態とビュー (`currentView`・`applyView`)
@@ -98,6 +99,7 @@ columns = ["due"]
 
 - `currentView`: `Tags`・`Fields`・`Assignees`・`TagMatch`・`GroupBy`・`Where` を空にする。`Columns` は `due` と `none` だけを残す (3.3)。こうして、保存するビューはいつも 1.3 を通る。
 - `applyView`: 表示形式・状態・列を流し込み、タグ・項目・担当者の条件を外す (今と同じ「軸ごとに置き換え、無ければ外す」)。**`m.list.where` は変えない** (ローカルのプロジェクトでは効かない値なので、ほかの Asana のプロジェクトへ移ったときの「すべて / ローカルだけ」を変えないため)。グループ分けの記憶は `SetGroupBy(project, "")` で今と同じ。
+- `flowViews`: ローカルのプロジェクトのビューは `f.Where = ""` にする (手で書いた `where = "local"` のビューも、`currentView` と同じ形にして `*` を付けないため)。
 - 比べ方 (`Same`) は今のまま。上の 2 つが同じ形を作るので、切り替えた直後に `*` は付かない。
 - ローカルのプロジェクトで `T` などでタグを付けた状態 (今も一覧は空になり「タグ・担当者はありません」と出る) は、ビューの比べ方には入らない (`*` も付かない)。
 
@@ -123,7 +125,13 @@ columns = ["due"]
 - `ViewProject(arg)`: 数字か `desk:` の 16 桁 (1.2) なら、そのまま受ける (store に無くても。消したプロジェクトのビューを一覧・削除できるように)。それ以外は `ResolveProjectAny` で探し、`PlaceAsana` か `PlaceDesk` なら gid、GitHub は `ErrViewNotAsana` (文を「ビューは Asana のプロジェクトとローカルのプロジェクトに作れます」に)。
   - `desk:` で始まるが形が合わない (`desk:XYZ`) ものは探さずに `project` のエラー (`tViewProject`)。
   - 名前が Asana のプロジェクトとローカルのプロジェクトの両方に当たるとき、`ResolveProjectAny` は今どおり Asana のほうを選ぶ。docs に「ローカルのほうは `desk:…` で」と書く。
+- `ResolveView` (保存の道) は、`desk:` のプロジェクトを store で確かめる。`ResolveProjectWhere` は `desk:` で始まる引数を store を見ずに返すので、ここで足す。
+  1. 引数が `desk:` で始まるなら、先に `isDeskViewGID` (1.2) を見る。合わなければ `project` のエラー。
+  2. `Desk.DeskProject` でプロジェクトがあり、上げ済み (上げた印) でないことを確かめる。無い・上げ済み・`q.Desk == nil` は `project` のエラー (`tViewDeskGone`「そのローカルのプロジェクトはありません (消したか、Asana に上げました)」)。
+  - こうして、エージェントが無い gid に 20 個ずつ保存して全体の上限 (500) を埋めることを防ぐ。store を見ずに受けるのは `ViewProject` (一覧・削除・`--view` の読み取り) だけ。
 - `ResolveView`: プロジェクトが `PlaceDesk` なら、1.3 と 2 章の決まりで先に断る (`tags`・`fields`・`assignees`・`group_by`・`where` の `all`/`asana`・`columns` の `assignee`/`tags`/`field:`)。タグ・フィールド・担当者を gid に直す道 (`BuildFilter`・`viewTagGIDs` など) は通らない。`columns` は今の `parseViewColumns` (大文字・前後の空白を許す) のあとで決める。
+  - `group_by` は、引数の `groupBy` (CLI の `--group-by`、MCP の `group_by`) が空でないときに断る (`ResolveView` は最初に `in.GroupBy` を空にするので、それを見ると黙って捨てることになる)。
+  - `where` の検査 (`parseViewWhere`) はプロジェクトを決める前に動くので、`github` などの文 `tViewWhere` から「ビューは Asana のプロジェクトのものなので」を外し、「all・local・asana のどれか」だけにする。`ErrViewNotAsana` は GitHub の Project だけを断るものになるので、名前を `ErrViewOnGitHub` に、文を「GitHub の Project にはビューを作れません」に変える。
   - 断るときのエラーは、どの鍵かと、使えるもの (`--mode`・`--status`・`--column due|none`) を挙げる。
 
 ```
@@ -139,7 +147,9 @@ $ asagao views list
 新居                  1  担当者別        group_by=assignee
 ```
 
-- `views list`・`list_views`: `ViewListing` に `local bool` (`json:"local,omitempty"`) を足し、表では名前のあとに「(ローカル)」。名前は store のローカルのプロジェクト (`DeskProject`) から読み、無ければ `missing` (5 章)。
+- `views list`・`list_views`: `ViewListing` に `local bool` (`json:"local,omitempty"`) と `sent bool` (`json:"sent,omitempty"`) を足し、表では名前のあとに「(ローカル)」。名前は store のローカルのプロジェクト (`DeskProject`) から読む。
+  - `DeskProject` は上げたプロジェクトの行も返すので、上げ済みなら `missing` と `sent` にする (表は `desk:… (上げました)`)。
+  - 無い (`ErrNotFound`)・`q.Desk == nil`・ほかのエラーは、一覧全体を失敗にせず `missing` にする (表は `desk:… (ありません)`)。
 - `task list --project <ローカル> --view <名前>`・`list_tasks {project, view}`: 今の `ViewSpec` の道のまま (`ViewProject` が広がるだけ)。
 - MCP の `save_view` の `project` の説明を「Asana のプロジェクトかローカルのプロジェクト (gid・名前・desk:…)」に、`where`・`tags` などに「ローカルのプロジェクトでは使えない」を足す。`allow.go`・`LocalOnlyHookRules` は変えない (`save_view` は今も `views.toml` だけを書く)。
 - 監査 (`[audit]`)・`views-kept.jsonl` は今と同じ (`project` に `desk:…` が入るだけ)。
@@ -159,12 +169,12 @@ $ asagao views list
 
 ローカルのプロジェクトを上げると (`project send`)、Asana に新しい gid のプロジェクトができ、`desk:` の gid は「上げた印」になる。
 
-- ビューは `desk:` の gid に残り、`views list` では `missing` (上げた印は一覧に出ないため) になる。
+- ビューは `desk:` の gid に残り、`views list` では `missing`・`sent` (「(上げました)」) になる。上げ済みの gid には新しく保存できない (4 章)。
 - 上げた先へ自動で移すことはしない: `where` を持たない・条件の少ないビューを Asana のプロジェクトに移すと、上げた先では「すべて (Asana とローカル)」の意味に変わる。必要なら、上げた先で保存し直す (docs/local.md に書く)。
 
 ## 6. #281・#282 との関係
 
-- **#281** (`asagao --project desk:… --view <名前>`): 起動の引数の設計 2.2 は「`viewsProject() != ""` ならビューを当てる」なので、3.1 で `viewsProject` が広がれば、そのまま効く。#281 の「ローカルのプロジェクトなので名前付きビューを当てられません」の文は、この変更が先に入れば使わなくなる。後に入るほうが、その文と docs を直す (tasks.md 3.1)。
+- **#281** (`asagao --project desk:… --view <名前>`): 起動の引数の設計 2.2 は「`viewsProject() != ""` ならビューを当てる」なので、3.1 で `viewsProject` が広がれば、そのまま効く。#281 の「ローカルのプロジェクトなので名前付きビューを当てられません」の文は、この変更が先に入れば使わなくなる。後に入るほうが、その文と docs を直す (tasks.md 3.1)。#281 の設計の `desk:` の gid の例 (`desk:01JF…`、31 文字) も、実際の形 (`desk:` と 16 桁の 16 進数、21 文字) に直す。
 - **#282** (返事待ち): 7 章。
 
 ## 7. 返事待ちを条件にするか (決めること 4)
@@ -179,11 +189,10 @@ $ asagao views list
 
 | 場所 | 変えること |
 |---|---|
-| `internal/app/views.go` | `isDeskViewGID`、`validateView` の `project` と `desk:` の決まり (1.2・1.3)、`tViewProject`・`tViewNotAsana` の文、`tViewDeskOnly`・`tViewDeskWhere`、`ViewProject`・`ResolveView` (4 章)、`ListViews` の名前と `Local` |
+| `internal/app/views.go` | `isDeskViewGID`、`validateView` の `project` と `desk:` の決まり (1.2・1.3)、`tViewProject`・`tViewNotAsana` の文、`tViewDeskOnly`・`tViewDeskWhere`・`tViewDeskGone`、`tViewWhere` の文、`ErrViewNotAsana` → `ErrViewOnGitHub`、`ViewProject`・`ResolveView` (4 章)、`ListViews` の名前と `Local` |
 | `internal/readmodel/views.go` | 変えない (`Compact` は `where = "local"` を落とさないので、`ResolveView` で `desk:` のときに空にする) |
-| `internal/tui/views.go` | `viewsProject`、`currentView`・`applyView` (3.2) |
+| `internal/tui/views.go` | `viewsProject`、`flowViews`・`currentView`・`applyView` (3.2) |
 | `internal/tui/cardfields.go` | `shownItems`・`refreshCardFields` でローカルのプロジェクトは期日だけ (3.3) |
-| `internal/tui/keymap.go` | `views` の `ready` |
 | `internal/cli/views.go`・`internal/mcpserver/views.go` | フラグ・引数の説明、`views list` の「(ローカル)」 |
 | docs | `features.md` (ビューの節: ローカルのプロジェクト、使えるもの、前の版で読めないこと)・`local.md` (消す・上げるとビュー)・`tui.md`・`cli.md`・`mcp.md` と `docs/en/` |
 
@@ -192,7 +201,8 @@ $ asagao views list
 1. `validateView`: `desk:` + 16 桁は通る。15・17 桁、大文字、`desk:`、`desk:../x`、制御文字はエラー。`desk:` のビューに `tags`・`assignees`・`fields`・`group_by`・`where = "asana"`/`"all"`・`columns = ["tags"]`/`["field:1"]` を書いたファイルは、その鍵のエラーで全体を読まず、保存も削除もしない。`where = "local"`・`columns = ["due"]`/`["none"]` は通る。
 2. 今のファイル (数字の gid だけ、`where`・`columns` あり) が、変わらず読めて同じ一覧になる。
 3. `ViewProject`: 消したローカルのプロジェクトの gid を受け、`views rm` で消せる。名前で探して `desk:` を返す。GitHub の Project はエラー。
-4. `ResolveView`: CLI の `--column Due` が `["due"]` で入る。`--where local` は書かれない。`--tag` などはエラーで何も書かない。
+4. `ResolveView`: CLI の `--column Due` が `["due"]` で入る。`--where local` は書かれない。`--tag`・`--group-by assignee` などはエラーで何も書かない。store に無い `desk:0000000000000000`・上げ済みの gid・`desk:XYZ` は `project` のエラー。
+3b. `ListViews`: 上げたプロジェクトのビューは `missing`・`sent`。`q.Desk` が無くても一覧は失敗しない。
 5. `task list --project <ローカル> --view 今週` が、そのプロジェクトの今週が期日の未完了のローカルのタスクを返す。
-6. TUI: ローカルのプロジェクトでタブの行が出て、`2` でカレンダーと `due_week` に変わり、`*` が付かない。`` ` `` で保存したビューが 1.3 を通る (タグを付けた状態からでも)。Asana のプロジェクトで「ローカルだけ」にしてからローカルのビューを当て、Asana のプロジェクトに戻ると「ローカルだけ」のまま。`"` が期日だけを出す。
+6. TUI: ローカルのプロジェクトでタブの行が出て、`2` でカレンダーと `due_week` に変わり、`*` が付かない。`` ` `` で保存したビューが 1.3 を通る (タグを付けた状態からでも)。手で書いた `where = "local"` のビューを当てても `*` が付かない。Asana のプロジェクトで「ローカルだけ」にしてからローカルのビューを当て、Asana のプロジェクトに戻ると「ローカルだけ」のまま。`"` が期日だけを出す。
 7. 1 つのローカルのプロジェクトで 21 個目はエラー。
