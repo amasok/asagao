@@ -142,7 +142,7 @@ func (m *Model) actions() []action {
 		{id: "group_by", key: "|", shortcut: []string{"|"}, group: groupView, label: tActGroupBy.In(l), ctx: ctxList | ctxBoard, needProject: true, run: (*Model).openGroupByPicker},
 		// ' : framed cards or one line on the board (boardcard.go, Issue #259)
 		{id: "board_cards", key: "'", shortcut: []string{"'"}, group: groupView, label: tActBoardCards.In(l), ctx: ctxBoard, run: (*Model).toggleBoardCards},
-		{id: "card_fields", key: `"`, shortcut: []string{`"`}, group: groupView, label: tActCardFields.In(l), ctx: ctxBoard, needProject: true, run: (*Model).openCardFields},
+		{id: "card_fields", key: `"`, shortcut: []string{`"`}, group: groupView, label: tActCardFields.In(l), ctx: ctxList | ctxBoard, needProject: true, run: (*Model).openCardFields},
 		{id: "collapse", key: "-", shortcut: []string{"-"}, group: groupView, label: tActCollapse.In(l), ctx: ctxList, run: (*Model).toggleGroup},
 		{id: "collapse_all", key: "_", shortcut: []string{"_"}, group: groupView, label: tActCollapseAll.In(l), ctx: ctxList, run: func(m *Model) tea.Cmd { return m.setAllGroups(true) }},
 		{id: "expand_all", key: "+", shortcut: []string{"+", "="}, group: groupView, label: tActExpandAll.In(l), ctx: ctxList, run: func(m *Model) tea.Cmd { return m.setAllGroups(false) }},
@@ -626,7 +626,7 @@ func (m *Model) contextNavHelp() [][2]string {
 			{tTlBothMarks.In(l), tNavDepBefore.In(l)}, {tTlWaiting.In(l), tNavDepWaiting.In(l)}}
 	}
 	return [][2]string{{"j / k", tNavTask.In(l)}, {"l / →", tNavOpenSubtasks.In(l)}, {"h / ←", tNavClose.In(l)},
-		{"enter", tNavOpenDetail.In(l)}, {"g / G", tNavFirstLast.In(l)}, page, half, group, {"tab", tNavSwitchPane.In(l)}}
+		{"enter", tNavOpenDetail.In(l)}, {"g / G", tNavFirstLast.In(l)}, page, half, group, {`"`, tNavCardFields.In(l)}, {"tab", tNavSwitchPane.In(l)}}
 }
 
 // keyClearSearch takes the search (/) off the list (back, model.go), after the marks if

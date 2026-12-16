@@ -39,9 +39,62 @@ type viewsState struct {
 // view is overwritten (design.md 3.3).
 type missingValues struct {
 	tags, fields, assignees []string
+	columns                 []string // "field:<name or gid>" of no field of the project
 }
 
-func (v missingValues) count() int { return len(v.tags) + len(v.fields) + len(v.assignees) }
+func (v missingValues) count() int {
+	return len(v.tags) + len(v.fields) + len(v.assignees) + len(v.columns)
+}
+
+// viewColumnNone is a view's columns' word for "nothing" (views.toml cannot keep []).
+const viewColumnNone = "none"
+
+// viewColumns are the items the chosen view shows (design-views.md 3.2), not stored until
+// the view is overwritten.
+type viewColumns struct {
+	project, view string   // the project and the view chosen when they were set
+	items         []string // empty: none
+	set           bool
+}
+
+// setViewCols keeps vc as what vc.project's chosen view shows (kept per project, so that
+// coming back to a project uses its view's columns again).
+func (m *Model) setViewCols(vc viewColumns) {
+	if m.list.viewCols == nil {
+		m.list.viewCols = map[string]viewColumns{}
+	}
+	m.list.viewCols[vc.project] = vc
+}
+
+// chosenView is the view chosen in the project open while it is still there (not one
+// whose content only matches the list's).
+func (m *Model) chosenView() (loadedView, bool) {
+	vs := m.viewsHere()
+	name, ok := m.vw.chosen[m.vw.project]
+	if !ok || len(vs) == 0 || m.list.saved != nil {
+		return loadedView{}, false
+	}
+	for _, v := range vs {
+		if v.saved.Name == name {
+			return v, true
+		}
+	}
+	return loadedView{}, false
+}
+
+// viewItems are the items the chosen view shows (ok false: no view is chosen, or it
+// follows the project's choice).
+func (m *Model) viewItems() ([]string, bool) {
+	vc := m.list.viewCols[m.currentProject()]
+	if !vc.set || vc.project == "" || vc.project != m.currentProject() {
+		return nil, false
+	}
+	lv, ok := m.chosenView()
+	if !ok || lv.saved.Name != vc.view {
+		return nil, false
+	}
+	return vc.items, true
+}
 
 // loadedView is a view as views.toml has it and as it is put into the list ("flowed",
 // design.md 3.3): gids, "me" as my gid, the values that are missing left out, the grouping
@@ -144,12 +197,15 @@ func flowViews(ctx context.Context, l i18n.Lang, st *app.UseCases, project strin
 		needField bool
 		needUsers bool
 		needGroup bool
+		needCols  bool
+		choices   []readmodel.CardFieldChoice
 	)
 	for _, v := range vs {
 		needTags = needTags || len(v.Tags) > 0
 		needField = needField || len(v.Fields) > 0
 		needUsers = needUsers || len(v.Assignees) > 0
 		needGroup = needGroup || strings.Contains(v.GroupBy, "field:")
+		needCols = needCols || slices.ContainsFunc(v.Columns, func(c string) bool { return strings.HasPrefix(c, cardItemField) })
 	}
 	var err error
 	if needTags {
@@ -172,10 +228,20 @@ func flowViews(ctx context.Context, l i18n.Lang, st *app.UseCases, project strin
 			return nil, me, err
 		}
 	}
+	if needCols {
+		cs, state, err := q.CardFieldChoices(ctx, project)
+		if err != nil {
+			return nil, me, err
+		}
+		if state == app.CardFieldsListed {
+			choices = cs
+		}
+	}
 	out := make([]loadedView, 0, len(vs))
 	for _, v := range vs {
 		lv := loadedView{saved: v}
 		f := readmodel.SavedView{Project: v.Project, Name: v.Name, Mode: v.Mode, Status: v.Status, Where: v.Where}
+		f.Columns, lv.missing.columns = flowColumns(v.Columns, choices)
 		for _, t := range v.Tags {
 			g, name, ok := findTag(tags, t)
 			if !ok {
@@ -220,6 +286,52 @@ func flowViews(ctx context.Context, l i18n.Lang, st *app.UseCases, project strin
 		out = append(out, lv)
 	}
 	return out, me, nil
+}
+
+// flowColumns are a view's columns as the TUI uses them (design-views.md 3.1): each
+// "field:<name or gid>" as "field:<gid>" of the project's fields (choices), a column
+// named twice once; the fields not found are missing. nil when none is left of columns
+// that were not "none" (the view follows the project's choice).
+func flowColumns(cols []string, choices []readmodel.CardFieldChoice) (flow, missing []string) {
+	if cols == nil {
+		return nil, nil
+	}
+	flow = []string{}
+	for _, c := range cols {
+		if name, ok := strings.CutPrefix(c, cardItemField); ok {
+			gid, found := findColumnField(choices, name)
+			if !found {
+				missing = append(missing, c)
+				continue
+			}
+			c = cardItemField + gid
+		}
+		if !slices.Contains(flow, c) {
+			flow = append(flow, c)
+		}
+	}
+	if len(flow) == 0 {
+		return nil, missing
+	}
+	return flow, missing
+}
+
+// findColumnField is the field of choices whose gid is arg, else the one whose name is
+// arg (ASCII case ignored); several of the name are none.
+func findColumnField(choices []readmodel.CardFieldChoice, arg string) (string, bool) {
+	var named []string
+	for _, c := range choices {
+		if c.ID == arg {
+			return c.ID, true
+		}
+		if asciiOnlyFold(c.Name) == asciiOnlyFold(arg) && !slices.Contains(named, c.ID) {
+			named = append(named, c.ID)
+		}
+	}
+	if len(named) != 1 {
+		return "", false
+	}
+	return named[0], true
 }
 
 // storedGroupings is raw (ViewState.GroupBy's form) as resolveGrouping reads it for a
@@ -408,6 +520,12 @@ func (m *Model) currentView() readmodel.SavedView {
 	if m.list.tagsAll && len(m.list.tagFilters) > 1 {
 		v.TagMatch = "all"
 	}
+	if items, ok := m.viewItems(); ok { // (design-views.md 3.4)
+		v.Columns = slices.Clone(items)
+		if len(items) == 0 {
+			v.Columns = []string{viewColumnNone}
+		}
+	}
 	return v.Compact()
 }
 
@@ -473,6 +591,12 @@ func (m *Model) applyView(lv loadedView) tea.Cmd {
 	m.list.cursor, m.list.offset = 0, 0
 	m.board.col, m.board.row, m.board.colOffset = 0, 0, 0
 	m.chooseView(project, lv.saved.Name)
+	vc := viewColumns{project: project, view: lv.saved.Name}
+	if cols := lv.flow.Columns; cols != nil {
+		vc.set = true
+		vc.items = slices.DeleteFunc(slices.Clone(cols), func(c string) bool { return c == viewColumnNone })
+	}
+	m.setViewCols(vc)
 	name := termsafe.String(lv.saved.Name)
 	if n := lv.missing; n.count() > 0 {
 		m.status = tViewMissing.F(m.lang, name, missingSummary(m.lang, n))
@@ -503,6 +627,9 @@ func missingSummary(l i18n.Lang, n missingValues) string {
 	}
 	if c := len(n.assignees); c > 0 {
 		parts = append(parts, tViewMissingPeople.F(l, c))
+	}
+	if c := len(n.columns); c > 0 {
+		parts = append(parts, tViewMissingColumns.F(l, c))
 	}
 	return strings.Join(parts, tViewMissingJoin.In(l))
 }
@@ -541,6 +668,13 @@ func (m *Model) viewSummary(lv loadedView) string {
 	parts = append(parts, lv.narrow.badges(m.width)...)
 	if gs := lv.groups; gs.Nested() || gs.First().Kind != groupSection {
 		parts = append(parts, gs.Label(l))
+	}
+	if cols := lv.flow.Columns; cols != nil {
+		n := len(cols)
+		if slices.Equal(cols, []string{viewColumnNone}) {
+			n = 0
+		}
+		parts = append(parts, tViewColumnsCount.F(l, n))
 	}
 	return strings.Join(parts, "  ")
 }
@@ -750,10 +884,36 @@ func (m *Model) overwriteView(name string) tea.Cmd {
 	if v.GroupBy == lv.flow.GroupBy { // what could not be used of it stays
 		v.GroupBy = lv.saved.GroupBy
 	}
+	v.Columns = overwriteColumns(v.Columns, *lv)
 	views := m.viewsFile()
 	return func() tea.Msg {
 		return viewSavedMsg{project: project, name: name, kind: viewSaveOverwrite, err: views.Replace(v)}
 	}
+}
+
+// overwriteColumns are the columns to write over lv (design-views.md 3.4): what the view
+// has (names and the columns not found too) when cols is still what it made of it; else
+// cols with the columns not found added back, "none" dropped when there are others, as
+// many as a view can have; nil (following the project's choice) as it is.
+func overwriteColumns(cols []string, lv loadedView) []string {
+	if slices.Equal(cols, lv.flow.Columns) {
+		return lv.saved.Columns
+	}
+	if cols == nil || len(lv.missing.columns) == 0 {
+		return cols
+	}
+	out := slices.DeleteFunc(slices.Clone(cols), func(c string) bool { return c == viewColumnNone })
+	for _, c := range lv.missing.columns {
+		if len(out) >= app.MaxViewColumns || slices.Contains(out, c) ||
+			strings.HasPrefix(c, cardItemField) && countCardFields(out) >= app.MaxViewColumnFields {
+			continue
+		}
+		out = append(out, c)
+	}
+	if len(out) == 0 {
+		return []string{viewColumnNone}
+	}
+	return out
 }
 
 func appendMissing(xs, missing []string) []string {
@@ -795,15 +955,21 @@ func (m *Model) onViewSaved(msg viewSavedMsg) tea.Cmd {
 		return m.loadViews(viewsJustLoad, 0)
 	}
 	switch msg.kind {
-	case viewSaveNew:
+	case viewSaveNew, viewSaveOverwrite:
+		if vc, ok := m.list.viewCols[msg.project]; ok && vc.set && vc.view == m.vw.chosen[msg.project] { // (they are the saved view's now)
+			vc.view = msg.name
+			m.setViewCols(vc)
+		}
 		m.chooseView(msg.project, msg.name)
-		m.status = tViewSaved.F(l, name)
-	case viewSaveOverwrite:
-		m.chooseView(msg.project, msg.name)
+		if msg.kind == viewSaveNew {
+			m.status = tViewSaved.F(l, name)
+			break
+		}
 		m.status = tViewOverwritten.F(l, name)
 	case viewSaveDelete:
 		if m.vw.chosen[msg.project] == msg.name {
 			delete(m.vw.chosen, msg.project)
+			delete(m.list.viewCols, msg.project)
 		}
 		m.status = tViewDeleted.F(l, name)
 	}

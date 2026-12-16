@@ -489,7 +489,7 @@ func TestAttackOneLevelNoIndentNoPin(t *testing.T) {
 	}
 	h.m.selectInList("x12")
 	lines := h.m.listLines(100, h.m.listHeight())
-	want := h.m.taskLine(h.m.list.rows[h.m.list.cursor].task, 0, 100, today, true)
+	want := h.m.taskLineCols(h.m.list.rows[h.m.list.cursor].task, 0, 100, today, true, h.m.listColumns(100))
 	if !slices.Contains(lines, want) {
 		t.Fatalf("the cursor's line should be taskLine as it is:\n%q\nin %q", want, lines)
 	}

@@ -127,6 +127,78 @@ func TestWhereEmptyListSaysSo(t *testing.T) {
 	}
 }
 
+// A task added with a where it is not shown in says so, and the selection stays (Issue
+// #274): an Asana task under "local only", a local-only one under "Asana only".
+func TestWhereAddedNotShownSaysSo(t *testing.T) {
+	h, _ := whereHarness(t)
+	h.chooseWhere(whereLocal)
+	before := h.m.selectedTask()
+	h.key("a")
+	if ls := h.promptLines(); !strings.Contains(ls[0], "tab ⇄ ⌂ ローカルに切り替え") {
+		t.Fatalf("a in an Asana project: %q", ls)
+	}
+	h.typeText("Asana に足す")
+	h.key("enter")
+	if !strings.Contains(h.m.status, "Asana に追加しました（今の表示では見えません）: Asana に足す") || len(h.ops()) != 1 {
+		t.Errorf("Asana task under local only: %q, %d ops", h.m.status, len(h.ops()))
+	}
+	if got := h.m.selectedTask(); before == nil || got == nil || got.GID != before.GID {
+		t.Errorf("the selection moved: %+v -> %+v", before, got)
+	}
+
+	h.chooseWhere(whereAsana)
+	before = h.m.selectedTask()
+	h.key("a")
+	h.key("tab")
+	h.typeText("ローカルに足す")
+	h.key("enter")
+	if !strings.Contains(h.m.status, "ローカルに追加しました（Asana には送りません。今の表示では見えません）: ローカルに足す") || len(h.ops()) != 1 {
+		t.Errorf("local task under Asana only: %q, %d ops", h.m.status, len(h.ops()))
+	}
+	if got := h.m.selectedTask(); before == nil || got == nil || got.GID != before.GID {
+		t.Errorf("the selection moved: %+v -> %+v", before, got)
+	}
+
+	// shown where it is made: the usual words
+	h.chooseWhere(whereAll)
+	h.key("a")
+	h.typeText("両方で足す")
+	h.key("enter")
+	if !strings.Contains(h.m.status, "タスクを作成しました: 両方で足す") {
+		t.Errorf("under all: %q", h.m.status)
+	}
+}
+
+// In a local project searched, a task added is a local-only one: never "added to Asana",
+// and not shown under "Asana only" (Issue #274).
+func TestWhereAddedInLocalProjectSearch(t *testing.T) {
+	st := fixtureStore(t)
+	w := newDeskWriter(t, st, desk.ByCLI, testNow.Add(-time.Hour))
+	memo := w.project("作業メモ")
+	w.task(desk.NewTask{ProjectGID: memo, Name: "メモを書く"})
+	h := deskHarness(t, st, 140, 30)
+	h.openDeskProject("作業メモ")
+	h.key("/")
+	h.typeText("メモ")
+	h.key("enter")
+
+	h.chooseWhere(whereLocal)
+	h.key("a")
+	h.typeText("メモの続き")
+	h.key("enter")
+	if strings.Contains(h.m.status, "Asana に追加しました") || len(h.ops()) != 0 {
+		t.Errorf("local only: %q, %d ops", h.m.status, len(h.ops()))
+	}
+
+	h.chooseWhere(whereAsana)
+	h.key("a")
+	h.typeText("メモの三つめ")
+	h.key("enter")
+	if !strings.Contains(h.m.status, "今の表示では見えません") || strings.Contains(h.m.status, "Asana に追加しました") || len(h.ops()) != 0 {
+		t.Errorf("Asana only: %q, %d ops", h.m.status, len(h.ops()))
+	}
+}
+
 func TestWhereNotOnMyTasksOrLocalProject(t *testing.T) {
 	h, _ := whereHarness(t)
 	h.chooseWhere(whereLocal)

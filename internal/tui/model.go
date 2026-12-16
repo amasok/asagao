@@ -484,11 +484,13 @@ type (
 		dest      map[string]string                      // where the local-only tasks being sent go (desk.go)
 		pulls     map[string]pullreq.Badge               // the marks of the tasks' pull requests (pulls.go)
 		anchors   map[string]readmodel.DeskAnchorSummary // what hangs on Asana tasks (anchor.go)
-		// cardFieldsFor: the project whose cards' fields cardFields are (nil: not chosen;
-		// cardfields.go), read when m.cardFieldsGen was cardFieldsGen
+		// cardFieldsFor: the project whose choice of what its cards show cardFields is
+		// (cardfields.go), read when m.cardFieldsGen was cardFieldsGen; cardKnown: the
+		// fields it has (nil: not read)
 		cardFieldsFor string
-		cardFields    []string
+		cardFields    cardChoice
 		cardFieldsGen int
+		cardKnown     *cardFieldsKnown
 	}
 	detailLoadedMsg struct {
 		seq int // as m.detail.seq when the read started: an older read is dropped
@@ -607,9 +609,10 @@ func (m *Model) loadList() tea.Cmd {
 		}
 		msg := tasksLoadedMsg{seq: seq, rows: rows, err: err, scope: scopeKey, grouping: g, cardFieldsGen: cardFieldsGen}
 		if sc.kind == scopeProject { // (a saved search's too: the board shows the project's cards)
-			if fields, ok := loadCardFields(m.ctx, st, sc.project); ok { // (not read: what is shown stays)
-				msg.cardFieldsFor, msg.cardFields = sc.project, fields
+			if c, ok := loadCardFields(m.ctx, st, sc.project); ok { // (not read: what is shown stays)
+				msg.cardFieldsFor, msg.cardFields = sc.project, c
 			}
+			msg.cardKnown = loadCardFieldsKnown(m.ctx, st, sc.project)
 		}
 		if err == nil {
 			msg.dest = sendingDestinations(m.ctx, m.lang, st, rows)
@@ -780,6 +783,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if cmd, ok := m.updateCardFieldsMouse(msg); ok { // (the mouse is on only for it: view.go)
+		return m, cmd
+	}
 	if cmd, ok := m.updateEdit(msg); ok {
 		return m, cmd
 	}
@@ -1391,7 +1397,9 @@ func (m *Model) setProjects(ps, deskPs []readmodel.ProjectView, deskOn bool, ghP
 			if p.Archived { // (as Asana's archived projects are not listed)
 				continue
 			}
-			scopes = append(scopes, scope{kind: scopeProject, name: p.Name, project: p.GID, sections: p.Sections,
+			// (on one line: a local project's name may hold line breaks, which would break
+			// the sidebar's and the header's lines, Issue #275)
+			scopes = append(scopes, scope{kind: scopeProject, name: desk.OneLine(p.Name), project: p.GID, sections: p.Sections,
 				group: deskSectionTitle(m.lang), fetched: true, local: true, open: p.OpenTasks})
 		}
 	}

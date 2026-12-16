@@ -75,13 +75,14 @@ asagao searches rm this-week
 
 ## Named views of a project
 
-For each Asana project, save a set of the mode, status, tags, custom fields, assignees, grouping and which tasks to show (Asana's, the local-only ones, or both) under a name. The TUI shows them as tabs under the project's heading; the CLI and MCP save, list and delete them, and list the tasks a view shows. They are saved in `~/.config/asagao/views.toml`.
+For each Asana project, save a set of the mode, status, tags, custom fields, assignees, grouping, which tasks to show (Asana's, the local-only ones, or both) and what a row shows (its columns) under a name. The TUI shows them as tabs under the project's heading; the CLI and MCP save, list and delete them, and list the tasks a view shows. They are saved in `~/.config/asagao/views.toml`.
 
 ```sh
 asagao views save by-assignee --project Home --group-by assignee,Priority
 asagao views save overdue-board --project Home --mode board --status overdue
 asagao views save urgent --project Home --mode calendar --tag urgent --field Priority=High --assignee me
 asagao views save notes --project Home --mode board --where local       # the local-only tasks
+asagao views save today --project Home --status due_week --assignee me --column tags --column field:Estimate
 asagao views list --project Home                     # the list (--json too)
 asagao task list --project Home --view by-assignee   # the tasks a view shows
 asagao views rm urgent --project Home
@@ -107,14 +108,24 @@ project = "1209876543210"
 name = "notes"
 mode = "board"
 where = "local"
+
+[[view]]
+project = "1209876543210"
+name = "today"
+status = "due_week"
+assignees = ["me"]
+columns = ["tags", "field:1209876543211"]   # no assignee, no due date
 ```
 
-- The keys are `project` (the Asana project's gid), `name`, `mode` (`list`, `board`, `timeline`, `calendar`), `status` (`open`, `due_week`, `overdue`, `completed`, `all`), `tags`, `tag_match` (`any`, `all`), `fields` (`"<field gid>=<value>"` or `"<field gid>"`), `assignees` (`"me"` or people's gids), `group_by` (up to two of `assignee` and `field:<gid>` joined by `,`; empty for sections) and `where` (`all`, `local`, `asana`). The defaults (`list`, `open`, `any`, `all`, empty) are not written.
+- The keys are `project` (the Asana project's gid), `name`, `mode` (`list`, `board`, `timeline`, `calendar`), `status` (`open`, `due_week`, `overdue`, `completed`, `all`), `tags`, `tag_match` (`any`, `all`), `fields` (`"<field gid>=<value>"` or `"<field gid>"`), `assignees` (`"me"` or people's gids), `group_by` (up to two of `assignee` and `field:<gid>` joined by `,`; empty for sections), `where` (`all`, `local`, `asana`) and `columns` (below). The defaults (`list`, `open`, `any`, `all`, empty) are not written.
 - Saving checks the names of tags, fields and people against the cache and writes their gids (so a rename does not break a view). A file written by hand may use names.
 - A name is at most 40 characters, and a project has at most 20 views (500 in the file, 16KB a view, 1MiB the file). A project cannot have two views of the same name; `--force` (MCP: `overwrite: true`) overwrites.
+- Names and columns cannot contain control or invisible characters (format characters such as a zero-width space). The zero-width joiner of an emoji (a family emoji, say) is allowed, but a flag made with tag characters (England's flag, say) is not. A view saved by an earlier version with invisible characters in its name is still read and can be removed.
 - It is a separate file from the saved searches (`searches.toml`), with another role: a saved search filters across projects, a view is how one project is shown.
 - Unreadable content or an unknown key is an error, and the file is not rewritten. Saving rewrites the file, so comments written by hand are lost.
 - A view to be overwritten or deleted through the CLI (`views save --force`, `views rm`) or MCP (`save_view` with `overwrite: true`, `delete_view`) is kept first, a line each, in `~/.local/share/asagao/backups/views-kept.jsonl` ([where things are](setup.md)). Both write a line of `place` `local` and `target` `kind` `view` in the record of the writes (`[audit] file`).
 - `where` is which tasks the view shows: `all` (also when it is missing) Asana's tasks and the local-only tasks placed in the project, `local` the local-only ones, `asana` Asana's. A view is of an Asana project, so `github` cannot be used. An older file without `where` is read as it is, as `all`.
 - A file with a view that has `where` is an error ("unknown key") for an asagao from before `where`; the file is not rewritten. If an older MCP server is still running, restart it.
-- `task list --view` (MCP: `list_tasks`' `view`) gives a flat list when the view's `group_by` is empty (the TUI's section headings are not shown). The `mode` is used by the TUI only.
+- `columns` is what the TUI's cards and list rows show, in the order shown: `assignee`, `due` (the due date), `tags` and `field:<field gid>` (a custom field; a hand-written file may give `field:<name>`, and the CLI and MCP save the gid). `["none"]` shows none of them (`none` goes alone). A view without `columns` does not choose: the project's choice is used. At most 33 columns (30 fields), each at most 120 bytes, none given twice.
+- A file with a view that has `columns` is an error ("unknown key") for an asagao from before `columns`; the file is not rewritten.
+- `task list --view` (MCP: `list_tasks`' `view`) gives a flat list when the view's `group_by` is empty (the TUI's section headings are not shown). The `mode` and `columns` are used by the TUI only.

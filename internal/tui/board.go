@@ -368,7 +368,10 @@ func (m *Model) cardLine(t *readmodel.TaskSummary, w int, today string, selected
 	if sending {
 		check = markSending
 	}
-	due := shortDue(m.lang, t.DueOn, m.deps.Now())
+	due := ""
+	if shows(m.shownItems(), cardItemDue) { // (#271)
+		due = shortDue(m.lang, t.DueOn, m.deps.Now())
+	}
 	// A local-only card among Asana's (placed in an Asana project) starts with ⌂.
 	local := ""
 	if t.Place.IsDesk() && !m.currentScope().local {
@@ -417,7 +420,7 @@ func (m *Model) cardLineName(t *readmodel.TaskSummary) (string, []span) {
 	}
 	milestone := t.GitHub == nil && t.ResourceSubtype == "milestone"
 	if t.GitHub != nil { // kind, number, title, assignees (ghprojects.go)
-		s = githubCardName(m.lang, t)
+		s = githubCardName(m.lang, t, shows(m.shownItems(), cardItemAssignee))
 	} else {
 		if milestone {
 			mark(markMilestone, spanMilestone)
@@ -656,6 +659,10 @@ type picker struct {
 	// cardfields.go)
 	cardChoices []readmodel.CardFieldChoice
 	cardState   app.CardFieldsState
+	// drag: the shown item dragged with the mouse (pickCardFields; cardfields.go);
+	// area: where renderPicker drew the item rows on the screen, for the mouse
+	drag *cardFieldsDrag
+	area pickerArea
 	// search: the words the items are narrowed by (pickersearch.go)
 	search pickerSearch
 }
@@ -727,6 +734,13 @@ func (m *Model) openSectionPicker() {
 
 func (m *Model) handlePickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	p := m.picker
+	if p.drag != nil { // while an item is dragged only esc, which puts it back (cardfields.go)
+		if msg.String() == "esc" {
+			m.endCardFieldsDrag(p)
+			m.refreshCardFields(p)
+		}
+		return m, nil
+	}
 	if p.search.typing && m.handlePickerTyping(p, msg) {
 		return m, nil
 	}
@@ -749,6 +763,14 @@ func (m *Model) handlePickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		p.cursor = p.next(0, 1)
 	case "G", "end":
 		p.cursor = p.next(len(p.items)-1, -1)
+	case "K", "shift+up", "J", "shift+down": // the shown items' order (cardfields.go)
+		if p.kind == pickCardFields {
+			d := 1
+			if key == "K" || key == "shift+up" {
+				d = -1
+			}
+			return m, m.cardFieldsMoveKey(p, d)
+		}
 	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "pgdown", "pgup":
 		page := m.pickerRows()
 		d, _ := pageDelta(key, page/2, page)
@@ -900,7 +922,10 @@ func (m *Model) handlePickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 func (m *Model) pickerHead(w, h int) []string {
 	p := m.picker
 	help := tPickerKeys.In(m.lang)
-	if p.note != "" {
+	switch {
+	case p.drag != nil: // (only esc while dragging: the note says it)
+		help = p.note
+	case p.note != "":
 		help = p.note + tPickerEsc.In(m.lang)
 	}
 	var lines []string
@@ -939,7 +964,8 @@ func (m *Model) renderPicker(w, h int) string {
 	p := m.picker
 	lines := m.pickerHead(w, h)
 	head := len(lines)
-	row := -1 // the cursor's row below the head
+	row := -1                            // the cursor's row below the head
+	at := slices.Repeat([]int{-1}, head) // the item on each line (-1: not an item)
 	for i, it := range p.items {
 		if !p.shown(i) {
 			continue
@@ -947,6 +973,7 @@ func (m *Model) renderPicker(w, h int) string {
 		if i == p.cursor {
 			row = len(lines) - head
 		}
+		at = append(at, i)
 		switch {
 		case it.header:
 			lines = append(lines, m.st.paneTitle.Render(it.label))
@@ -974,11 +1001,17 @@ func (m *Model) renderPicker(w, h int) string {
 	}
 	if p.search.query != "" && !p.matched() {
 		lines = append(lines, m.st.dim.Render("  "+tPickerNoMatch.In(m.lang)))
+		at = append(at, -1)
 	}
 	// keep the cursor visible
 	if extra := row - pickerItemRows(h, head); row >= 0 && extra > 0 && head+extra <= len(lines) {
 		lines = append(lines[:head], lines[head+extra:]...)
+		at = append(at[:head], at[head+extra:]...)
 	}
+	// where the lines are on the screen, for the mouse (design-picker.md 3.1): below the
+	// pane's top border and title, inside its border and padding (render adds the rows
+	// above the body)
+	p.area = pickerArea{top: 2, left: 2, right: w - 3, rows: at[:min(len(at), max(0, h-3))]}
 	return m.pane(p.title, lines, w, h, true)
 }
 
