@@ -120,6 +120,8 @@ var LocalOnlyHookRules = map[string]app.LocalOnlyRule{
 	// A local thread is on this computer only, whatever its arguments (Issue #151).
 	"add_local_comment": {Always: true},
 	"get_local_thread":  {Always: true},
+	// The activity of the local-only data: gids, when, who and what (Issue #267).
+	"list_local_activity": {Always: true},
 	// The conversations with the agent of [agent] are on this computer only (Issue #262).
 	"list_agent_chats": {Always: true},
 	"get_agent_chat":   {Always: true},
@@ -163,6 +165,8 @@ var deskTools = map[string]bool{
 	// and its pull requests' reviews are read (段 2); never in LocalOnlyHookRules: it
 	// fetches the details from GitHub.
 	"get_pull_request_reviews": true,
+	// It reads the local-only data's activity only (Issue #267).
+	"list_local_activity": true,
 }
 
 // deskTextArgs are the arguments of the tools that work on Asana only that hold text (a

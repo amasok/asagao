@@ -285,6 +285,33 @@ flowchart TD
 - 結び付いた PR は、消しているあいだは出ません。戻すと、また出ます（結び付きは消さずに残しています）。
 - 上げている途中のタスクを含むものは消せません（理由を出します）。
 
+### ローカルの動きを外から読む
+
+「⌂ ローカルの動き」と同じ記録を、asagao の外（別のエージェントやスクリプト）から読めます。CLI は `asagao local activity [--after <seq> | --since <RFC3339>] [--limit <n>] [--json]`、MCP は `list_local_activity`（`after`・`since`・`limit`）。結果は同じ形です。
+
+```json
+{
+  "items": [
+    {"seq": 1042, "at": "2026-12-15T00:50:00.123Z", "by": "tui", "op": "add_comment", "task_gid": "1209876543210"},
+    {"seq": 1041, "at": "2026-12-15T00:49:12Z", "by": "mcp:claude-code", "op": "complete_task",
+     "task_gid": "desk:8f3a1c0e5b7d2a94", "project_gid": "desk:0b1c2d3e4f5a6b7c"}
+  ],
+  "next_after": 1042,
+  "has_more": false,
+  "gap": false
+}
+```
+
+- 各行は `seq`（記録の番号）・`at`（書いた時刻、記録のまま）・`by`（書き手）・`op`（何をしたか）・対象の gid（`task_gid`・`section_gid`・`project_gid` のどれか 1 つ）と、あれば `project_gid`。**名前と本文は返しません。** 会話の本文は `asagao local thread <gid>`（MCP は `get_local_thread`）、ローカルのタスクは `task show`（`get_task`）で読みます。
+- **見張り方**: 最初は `--after`・`--since` を付けずに読みます（新しい行と、続きの `next_after`）。次からは、前の結果の `next_after` を `--after` に渡し続けます。どの行もちょうど 1 回ずつ返り、取りこぼしも重なりもありません（`seq` は書き終えた順に増えるため。時刻の `at` は、同時に書いた 2 つのプロセスで前後が逆になることがあるので、区切りに使いません）。
+- **`has_more: true`** なら、すぐ `next_after` でもう一度読みます。1 回の中は新しい順ですが、続きは古いほうから進むので、このときの先頭の行は全体でいちばん新しい行ではありません。
+- **`gap: true`** は、まだ読んでいない行が消えていたしるしです（記録は新しい 500 行だけを残します）。見張っているタスクを読み直してください。古いデータ（この機能より前に行が消えた store）では、消えた行がなくても `gap` が `true` になることがあります（おおよその値）。
+- `--since <RFC3339>` は最初の 1 回だけに使います（その時刻より後に書いた行。同時に書いた別のプロセスの行の扱いはおおよそです）。2 回目からは `--after` を使います。`--after 0` は残っている最も古い行から読みますが、一度でも行が消えた store では毎回 `gap: true` になるので、始めるときは引数なしにします。
+- store を作り直した（消した）ときは、渡した `--after` が今のいちばん新しい `seq` より大きくなるので、最初から読み直して `gap: true` を返します。
+- `--limit` は 1〜500（既定 100）。
+- **`op`** は記録の種類のままです。会話では `add_comment`（書いた）・`edit_comment`（直した）・`delete_comment`（消した）・`delete_anchored`（Asana のタスクに付けたものをまとめて消した）・`send_comment`（利用者が確かめて Asana に送った）・`send_comment_auto`（エージェントが自分で送った）。タスクでは `create_task`・`update_task`・`complete_task`・`reopen_task`・`move_task`・`set_parent`・`delete_task`、ほかに `create_project`・`create_section`・`restore`・`send`・`return` など。
+- **`by`** は `tui`（TUI の利用者）・`cli`・`cli:agent`・`mcp`・`mcp:<クライアントの名前>`・`system`。`mcp:<名前>` は MCP のクライアントが名乗った名前（64 文字で切る）で、確かめたものではありません。利用者（`tui`）とエージェントを分けるのには使えますが、どのエージェントかの証しには使わないでください。利用者の書き込みに気づくには、`by` が `tui` の行を選びます。
+
 ## データの安全
 
 ### 消えないことと、消える場合

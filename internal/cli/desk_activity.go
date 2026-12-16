@@ -24,11 +24,12 @@ func (a *app) localActivityCmd() *cobra.Command {
 	var limit int
 	cmd := &cobra.Command{
 		Use:   "activity [--after <seq> | --since <RFC3339>] [--limit <n>]",
-		Short: "List what was done to the local-only data, newest first (for watching it)",
-		Long: "List the changes to the local-only data (who did what to which gid), newest first, as the TUI's Local activity does. No names nor text.\n" +
-			"Each line has its seq. Pass next_after (the last line says it) as --after to read on: rows come once each, none missed. " +
-			"Without --after nor --since, the newest rows and where to go on from. --since <RFC3339> is for the first read only.\n" +
-			"gap: true (--json) says rows not read yet were dropped (only the newest 500 are kept): read again the tasks you watch.",
+		Short: "List the changes to the local-only data, newest first",
+		Long: "Show the changes to the local-only data (who did what to which gid), newest first, as the TUI's \"⌂ Local activity\" does. Names and texts are not shown.\n" +
+			"To watch it, run it first without --after nor --since, then pass the --after <seq> the last line gives (next_after with --json): " +
+			"each change comes once, none missed. --since <RFC3339> is for the first read only.\n" +
+			fmt.Sprintf("With --json, gap: true says changes not read yet were dropped (only the newest %d are kept): read again the tasks you watch. "+
+				"Read a thread's text with local thread.", desk.ActivityKept),
 		Example: "  asagao local activity --json\n  asagao local activity --after 1042 --json",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {

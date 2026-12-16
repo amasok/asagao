@@ -288,6 +288,7 @@ $ asagao task list --where github --project amasok/1
 | `local comment <Asana のタスクの gid> <本文>` | Asana のタスクのローカルの会話に書く（Asana に送らず、だれにも通知しない。[Asana のタスクに付ける](local.md#asana-のタスクに付ける)） |
 | `local thread <Asana のタスクの gid> [--all]` | ローカルの会話を読む（既定は新しい 50 件。`--json` は MCP の `get_local_thread` と同じ形）。Asana に送った発言は見出しの行に `→ Asana に送りました 15:06 (AI claude)` |
 | `local send <発言の desk: の gid> [--dry-run] [--yes --confirm <札>]` | 会話の発言を Asana のコメントとして送る。端末で動かすと中身を見せて `y/N`。端末でないとき・agent（`cli:agent`）は `--dry-run` で札を出し、`--yes --confirm <札>` で送る（agent だけで送る扱い: 自分の発言だけ、1 時間に 10 回まで、署名付き。[会話の発言を Asana のコメントにする](local.md#会話の発言を-asana-のコメントにする)） |
+| `local activity [--after <seq> \| --since <RFC3339>] [--limit <n>]` | ローカルのデータへの変更を新しい順に（`seq`・時刻・書き手・何をしたか・gid。名前と本文は出さない）。最後の行の `--after <seq>` で続きを読む（取りこぼしも重なりもない）。`--json` は MCP の `list_local_activity` と同じ形（`next_after`・`has_more`・`gap`）。`--limit` は 1〜500（既定 100）（[ローカルの動きを外から読む](local.md#ローカルの動きを外から読む)） |
 | `local export [--output <file>]` | ローカルだけのデータを JSON で書き出す（既定は標準出力。ファイルは 0600 で作り、シンボリックリンクには書かない。[データの安全](local.md#データの安全)） |
 | `reset [--yes]` | キャッシュ（Asana から取り込んだデータと未送信の変更）を初期化する。別の Asana アカウントで使うときや、キャッシュを作り直したいとき。ログイン情報と[ローカルだけのタスク](local.md)は消さない。未送信の変更があるときは `--yes`（`-y`。前からの `--force` も同じ）が要り、消す前に未送信の変更と破棄した変更の記録を `~/.local/share/asagao/backups/reset-<日時>-….json` に書き出す（書き出せなければ何も消さない）。次の `sync` で取り込み直す。TUI の `space I` と同じ |
 | `keys` | キー設定（`config.toml` の `[keys]`）で使える操作名の一覧。設定したキーがほかの操作と重なっていれば注意を出す（[見た目とキーの設定](tui.md#見た目とキーの設定)） |
