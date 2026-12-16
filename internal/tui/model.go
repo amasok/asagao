@@ -813,7 +813,7 @@ func (m *Model) updateScreen(msg tea.Msg) (tea.Cmd, bool) {
 		m.refreshDetailView()
 		return nil, true
 	case tea.ColorProfileMsg:
-		m.noColor = msg.Profile <= colorprofile.Ascii
+		m.noColor = msg.Profile == colorprofile.NoTTY || msg.Profile == colorprofile.Ascii
 		return nil, true
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
