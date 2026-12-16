@@ -452,20 +452,36 @@ After it is made, the bottom line says where it went (`⌂ Added to the local "W
 
 Pressing `v` once in a project shows a board with sections as columns.
 
-Tasks line up as framed cards. A card holds, in this order: the name (wrapped onto a second line when it does not fit, and cut with `…` beyond that), the assignee and the due date (on the right), the tags, and the fields. Lines with nothing in them are left out, so a card is 3 to 7 lines high. The selected card has a bold border.
+Tasks line up as framed cards. A card holds, in this order: the name (wrapped onto a second line when it does not fit, and cut with `…` beyond that), the assignee and the due date (on the right), the tags (up to 2 lines), and the fields. Lines with nothing in them are left out, so a card is 3 to 8 lines high. The selected card has a bold border.
 
 ```
-╭──────────────────────────╮
-│☐ Send the estimate (for  │
-│  client A, and the extra…│
-│@Taro Yamada         12/18│
-│#urgent #external         │
-│[High] Estimate:3         │
-╰──────────────────────────╯
+┏━━━━━━━━━━━━━━━━━━━━━━━━┓  ← bold gold border (selected milestone)
+┃☐ ◆ Prepare and check   ┃
+┃  the first release     ┃
+┃@Taro Yamada       12/18┃  ← blue-green / green
+┃ urgent   external      ┃  ← tags as colored chips
+┃ review  +2             ┃
+┃[High] Estimate:3       ┃  ← gray
+┗━━━━━━━━━━━━━━━━━━━━━━━━┛
 ```
 
+Card colors:
+
+| Part | Color |
+|---|---|
+| Name | The terminal's text color |
+| Assignee (`@Taro`) | Blue-green |
+| Due date | Green ahead, orange today, red when overdue |
+| Fields (`[High] Estimate:3`) | Gray |
+| Tags | Chips on the tag's Asana color (` urgent `). Tags without a color and GitHub labels are gray chips |
+| Border | Gold for a milestone (`◆` before the name), purple for an approval task (its `[Pending]` mark too), blue for a local task among Asana tasks (`⌂` before the name), gray for others (GitHub items included) |
+
+- Completed tasks (`☑`) and tasks being sent (`⇡`) are dimmed (the assignee, due date, `◆` and approval mark are gray, and tags are gray chips). The border keeps its kind's color.
+- The selected card's bold border is in its kind's color. Only gray cards turn to the accent color when the board has the focus.
+- Tags are packed from the left and move to the next line when they do not fit (up to 2 lines). The count of tags that do not fit is shown at the end of the second line, like `+2`.
+- On terminals without colors (`NO_COLOR` and the like), tags are shown as `#urgent #external`. The kinds can be told by the marks `◆`, `[Pending]` and `⌂`.
 - Cards that do not fit in a column are not drawn; the column's title shows how many are hidden above and below (`In progress (12) ↑3↓4`). A page for `ctrl+f` and the like is the number of cards shown in the selected column.
-- When a column is too low, lines are left out from the bottom (fields → tags → assignee and due date → the name's second line). When the assignee and the due date do not fit side by side, only the due date is shown.
+- When a column is too low, lines are left out from the bottom (fields → the tags' second line → tags → assignee and due date → the name's second line). When the tags' second line is left out, `+n` is shown at the end of the first. When the assignee and the due date do not fit side by side, only the due date is shown.
 - When columns are too narrow (less than 8 characters inside) or the screen is too low (not even the 3 lines of a frame), the board is drawn one line per task. Widening the terminal brings the cards back without pressing anything.
 - Cards are the default. `'` switches back to one line per task (remembered).
 

@@ -266,6 +266,7 @@ func (s *Store) fillRelations(ctx context.Context, tasks []TaskSummary) error {
 	for i := range tasks {
 		tasks[i].Memberships = []MembershipView{}
 		tasks[i].Tags = []string{}
+		tasks[i].TagColors = []string{}
 		idx[tasks[i].GID] = &tasks[i]
 		ids[i] = tasks[i].GID
 	}
@@ -431,18 +432,19 @@ func (s *Store) fillRelationsBatch(ctx context.Context, idx map[string]*TaskSumm
 		return err
 	}
 
-	rows, err = s.db.QueryContext(ctx, `SELECT tt.task_gid, g.name FROM task_tags tt JOIN tags g ON g.gid = tt.tag_gid
+	rows, err = s.db.QueryContext(ctx, `SELECT tt.task_gid, g.name, COALESCE(g.color, '') FROM task_tags tt JOIN tags g ON g.gid = tt.tag_gid
 		WHERE tt.task_gid IN `+in+` ORDER BY g.name`, ids...)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
-		var taskGID, name string
-		if err := rows.Scan(&taskGID, &name); err != nil {
+		var taskGID, name, color string
+		if err := rows.Scan(&taskGID, &name, &color); err != nil {
 			rows.Close()
 			return err
 		}
 		idx[taskGID].Tags = append(idx[taskGID].Tags, name)
+		idx[taskGID].TagColors = append(idx[taskGID].TagColors, color)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {

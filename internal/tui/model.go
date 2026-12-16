@@ -13,6 +13,7 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/audit"
@@ -225,8 +226,11 @@ type Model struct {
 	deps Deps
 	ctx  context.Context
 	st   styles
-	dark bool      // terminal background
-	lang i18n.Lang // display language (Deps.Lang)
+	dark bool // terminal background
+	// noColor: the terminal shows no colors (NO_COLOR, not a TTY; tea.ColorProfileMsg):
+	// the cards' tags are #name, not colored chips (Issue #268 design 7 章).
+	noColor bool
+	lang    i18n.Lang // display language (Deps.Lang)
 
 	width, height int
 	focus         pane
@@ -807,6 +811,9 @@ func (m *Model) updateScreen(msg tea.Msg) (tea.Cmd, bool) {
 		m.dark = msg.IsDark()
 		m.st = newStyles(m.dark, m.deps.Accent)
 		m.refreshDetailView()
+		return nil, true
+	case tea.ColorProfileMsg:
+		m.noColor = msg.Profile <= colorprofile.Ascii
 		return nil, true
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height

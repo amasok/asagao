@@ -43,8 +43,12 @@ type TaskSummary struct {
 	Assignee        *UserRef         `json:"assignee"`
 	Memberships     []MembershipView `json:"memberships"`
 	Tags            []string         `json:"tags"`
-	ParentGID       string           `json:"parent_gid,omitempty"`
-	ParentName      string           `json:"parent_name,omitempty"`
+	// TagColors[i] is the Asana color name of Tags[i] ("" for none; Issue #268). Not in
+	// the JSON: the CLI's and MCP's output stay the same. May be shorter than Tags when
+	// the summary is made elsewhere: the missing ones have no color.
+	TagColors  []string `json:"-"`
+	ParentGID  string   `json:"parent_gid,omitempty"`
+	ParentName string   `json:"parent_name,omitempty"`
 	// Ancestors are the task's parents in the cache, the root first and the parent last
 	// (#168); nil for a task with no parent, or whose parent is not in the cache.
 	// AncestorsPartial: the chain stops before the root (a parent not in the cache, a
