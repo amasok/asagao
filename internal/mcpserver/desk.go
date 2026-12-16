@@ -103,8 +103,9 @@ func (s *Server) receive(next mcp.MethodHandler) mcp.MethodHandler {
 // LocalOnlyHookRules are the tools `asagao hook allow-local-only` may allow, each with
 // the arguments that make a call of it work on the desk only (app.LocalOnlyRule). Only
 // tools of deskTools are here, and not every one of them: send_to_asana, copy_to_local and
-// delete_local_project are always asked. save_view is not of deskTools: it writes
-// views.toml only, whatever its arguments (Issue #242); delete_view is always asked.
+// delete_local_project are always asked. save_view is here whatever its project (Asana's
+// or a local one, Issue #284): it writes views.toml only (Issue #242); delete_view is
+// always asked.
 var LocalOnlyHookRules = map[string]app.LocalOnlyRule{
 	"create_task": {Flag: "local_only", Desk: []string{"parent"}},
 	// DryRun: their dry run writes nothing, wherever they work (Issue #189)
@@ -170,6 +171,9 @@ var deskTools = map[string]bool{
 	"get_pull_request_reviews": true,
 	// It reads the local-only data's activity only (Issue #267).
 	"list_local_activity": true,
+	// A local project has named views too (Issue #284): app.ViewProject and ResolveView
+	// check its desk: gid. save_view and delete_view write views.toml only.
+	"list_views": true, "save_view": true, "delete_view": true,
 }
 
 // deskTextArgs are the arguments of the tools that work on Asana only that hold text (a

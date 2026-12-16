@@ -107,7 +107,8 @@ func (e *ViewError) Error() string { return e.Localize(i18n.Default()) }
 
 // Localize writes the error in l (the error inside it too).
 func (e *ViewError) Localize(l i18n.Lang) string {
-	name, project := termsafe.String(e.Name), termsafe.String(e.Project)
+	// (the project as given may be long: a gid is at most 64 bytes)
+	name, project := termsafe.String(e.Name), termsafe.String(cutBytes(e.Project, maxViewWhereEcho))
 	if e.Field == "" {
 		return fmt.Sprintf("view %q of project %q: %s", name, project, i18n.Message(l, e.Err))
 	}
