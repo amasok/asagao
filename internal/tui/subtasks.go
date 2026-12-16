@@ -161,8 +161,8 @@ func (m *Model) startSubtask() tea.Cmd {
 	m.prompt.input.Prompt = tSubtaskPrompt.F(m.lang, truncateRunes(t.Name, 20))
 	m.prompt.subtaskParent = t.GID
 	// Under an Asana task, tab makes it a local-only subtask (Issue #151 段 2).
-	if !t.Place.IsDesk() && t.GitHub == nil && placeable(t.GID) {
-		m.offerLocal()
+	if m.desk.on && !t.Place.IsDesk() && t.GitHub == nil && placeable(t.GID) {
+		m.offerLocal(localUnder)
 	}
 	return m.prompt.input.Focus()
 }

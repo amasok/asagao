@@ -401,6 +401,7 @@ type (
 		rev          int64
 		anchors      []readmodel.DeskAnchorSummary // what hangs on Asana tasks (anchor.go)
 		placed       map[string]int                // incomplete local-only tasks in each Asana project
+		deskDefault  string                        // the local default project's name ("": not read)
 		// GitHub's Projects of the settings (ghprojects.go) and GitHub's state for the
 		// heading of their section
 		ghProjects []readmodel.ProjectView
@@ -459,7 +460,7 @@ func (m *Model) Init() tea.Cmd {
 
 func (m *Model) loadScopes() tea.Cmd {
 	m.scopesSeq++
-	st, seq := m.deps.App, m.scopesSeq
+	st, seq, l := m.deps.App, m.scopesSeq, m.lang
 	return func() tea.Msg {
 		q := st.Query()
 		msg := scopesLoadedMsg{seq: seq}
@@ -480,6 +481,8 @@ func (m *Model) loadScopes() tea.Cmd {
 			if msg.placed, msg.err = q.DeskPlacedOpen(m.ctx); msg.err != nil {
 				return msg
 			}
+			// (not read: the default name; the scopes are not lost for it, Issue #269)
+			msg.deskDefault, _ = q.DeskDefaultProjectName(m.ctx, l)
 		}
 		ps, err := q.ListProjects(m.ctx, true)
 		msg.projects, msg.err = ps, err

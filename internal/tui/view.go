@@ -402,10 +402,14 @@ func (m *Model) renderFooter() string {
 			above, below := m.appendPromptLines()
 			return strings.Join(append(above, m.prompt.input.View(), below), "\n")
 		}
-		if m.prompt.notice != "" { // (approval.go)
-			return ansi.Truncate(" "+m.st.today.Render(m.prompt.notice), m.width, "…") + "\n" + m.prompt.input.View()
+		var above []string
+		if m.prompt.notice != "" { // (approval.go; a task's place changed, write.go)
+			above = append(above, ansi.Truncate(" "+m.st.today.Render(m.prompt.notice), m.width, "…"))
 		}
-		return m.prompt.input.View()
+		if m.prompt.canLocal && (m.prompt.mode == promptCreate || m.prompt.mode == promptSubtask) {
+			above = append(above, ansi.Truncate(" "+m.createGuide(), m.width, "…")) // tab ⇄ local (Issue #269)
+		}
+		return strings.Join(append(above, m.prompt.input.View()), "\n")
 	}
 	if m.search.active {
 		m.search.input.SetWidth(max(10, m.width-4))

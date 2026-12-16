@@ -153,7 +153,7 @@ func TestPlacedAttackSubtaskEscResets(t *testing.T) {
 	}
 }
 
-// No switch: a subtask of a local-only task, a search.
+// No switch: a subtask of a local-only task. (A search switches since Issue #269.)
 func TestPlacedAttackNoSwitchElsewhere(t *testing.T) {
 	h, _, plan, _ := placedHarness(t)
 	h.m.selectInList(plan)
@@ -166,7 +166,7 @@ func TestPlacedAttackNoSwitchElsewhere(t *testing.T) {
 	h.typeText("ソファ")
 	h.key("enter")
 	h.key("a")
-	if s := h.screen(); strings.Contains(s, "▸") {
+	if s := h.screen(); !strings.Contains(s, "Asana に追加 ▸") {
 		t.Errorf("a while searching:\n%s", s)
 	}
 	h.key("tab")

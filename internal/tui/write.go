@@ -10,7 +10,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/domain/desk"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -70,11 +72,36 @@ type promptState struct {
 	// base is the prompt after the switch's head.
 	canLocal, local bool
 	base            string
+	// localTo is where tab puts the task (Issue #269): the guide line above the input says it
+	localTo localTarget
+	// openScope is the screen promptCreate was opened on: a task is made only there (Issue #269)
+	openScope scopeKey
+	scoped    bool // openScope was set (a opened the prompt)
 }
 
-// offerLocal lets tab switch the open task prompt to the desk; it starts on Asana.
-func (m *Model) offerLocal() {
+// localTarget is where a local-only task made with `a` / `S` and tab goes (Issue #269).
+type localTarget int
+
+const (
+	localNone    localTarget = iota // no switch
+	localHere                       // in the Asana project open
+	localDefault                    // in the local default project (作業メモ)
+	localUnder                      // under the Asana task (S)
+)
+
+// scopeKey is what identifies a screen for promptState.openScope.
+type scopeKey struct {
+	kind    scopeKind
+	project string
+	local   bool
+}
+
+func keyOf(sc scope) scopeKey { return scopeKey{kind: sc.kind, project: sc.project, local: sc.local} }
+
+// offerLocal lets tab switch the open task prompt to the desk, to t; it starts on Asana.
+func (m *Model) offerLocal(t localTarget) {
 	m.prompt.canLocal, m.prompt.local, m.prompt.base = true, false, m.prompt.input.Prompt
+	m.prompt.localTo = t
 	m.setCreateHead()
 }
 
@@ -89,13 +116,81 @@ func (m *Model) setCreateHead() {
 	m.prompt.input.Placeholder = tCreateHintAsana.In(m.lang)
 }
 
-// asanaPlaceHere reports whether a local-only task can be made where the user is: an Asana
-// project (not a local one, nor GitHub's) open, not searching.
-func (m *Model) asanaPlaceHere() bool {
-	sc := m.currentScope()
-	// (one made offline, local:…, is not in Asana yet: nothing is placed in it until it is)
-	return sc.kind == scopeProject && !sc.local && sc.gh == nil && placeable(sc.project) && m.search.query == ""
+// setLocalOnlyHead is the head in a local project: only local, no switch.
+func (m *Model) setLocalOnlyHead() {
+	m.prompt.input.Prompt = m.st.localText.Render(markLocal+" "+tCreateHeadLocal.In(m.lang)) + m.prompt.input.Prompt
+	m.prompt.input.Placeholder = tCreateHintLocal.In(m.lang)
 }
+
+// localPlace is where a local-only task made with `a` and tab goes from the screen open
+// (Issue #269): the Asana project open (its list, board or calendar, searching or not), or
+// the local default project from My Tasks, the inbox and the recent changes.
+func (m *Model) localPlace() localTarget {
+	if !m.desk.on {
+		return localNone
+	}
+	sc := m.currentScope()
+	switch {
+	case sc.kind == scopeProject && sc.local:
+		return localNone // (only local there: setLocalOnlyHead)
+	case sc.kind == scopeProject && sc.gh == nil:
+		// (one made offline, local:…, is not in Asana yet: nothing is placed in it until it is)
+		if placeable(sc.project) {
+			return localHere
+		}
+		return localNone
+	case sc.kind == scopeMyTasks || sc.kind == scopeInbox || sc.kind == scopeRecent:
+		return localDefault
+	}
+	return localNone
+}
+
+// openCreate opens the task prompt (a) for the screen open.
+func (m *Model) openCreate() {
+	m.openPrompt(promptCreate)
+	sc := m.currentScope()
+	m.prompt.openScope, m.prompt.scoped = keyOf(sc), true
+	if t := m.localPlace(); t != localNone {
+		m.offerLocal(t)
+	} else if m.desk.on && sc.kind == scopeProject && sc.local {
+		m.setLocalOnlyHead()
+	}
+}
+
+// createGuide is the line above the task prompt when tab switches it (Issue #269).
+func (m *Model) createGuide() string {
+	name := m.deskDefaultName()
+	var s string
+	switch {
+	case m.prompt.local && m.prompt.localTo == localDefault:
+		s = tCreateGuideBackDefault.F(m.lang, name)
+	case m.prompt.local:
+		s = tCreateGuideBack.In(m.lang)
+	case m.prompt.localTo == localDefault:
+		s = tCreateGuideDefault.F(m.lang, name)
+	case m.prompt.localTo == localUnder:
+		s = tCreateGuideUnder.In(m.lang)
+	default:
+		s = tCreateGuideHere.In(m.lang)
+	}
+	rest, ok := strings.CutPrefix(s, "tab")
+	if !ok {
+		return m.st.localText.Render(s)
+	}
+	return m.st.localText.Bold(true).Render("tab") + m.st.localText.Render(rest)
+}
+
+// deskDefaultName is the local default project's name as last read, made one short line
+// (local data is written by agents too).
+func (m *Model) deskDefaultName() string {
+	name := m.desk.defaultName
+	if name == "" {
+		name = desk.DefaultProjectName(m.lang)
+	}
+	return safeDeskName(name)
+}
+
+func safeDeskName(name string) string { return truncateRunes(oneline.String(name), 30) }
 
 // placeable reports whether a local-only task can be placed in, or under, Asana's g: one
 // in Asana (not local-only, not GitHub's, not made offline and unsent).
@@ -387,10 +482,7 @@ func (m *Model) writeKey(key string) tea.Cmd {
 		}
 		return m.editComment(t.GID)
 	case "a":
-		m.openPrompt(promptCreate)
-		if m.asanaPlaceHere() && !m.calendarActive() {
-			m.offerLocal()
-		}
+		m.openCreate()
 		return m.prompt.input.Focus()
 	case "c":
 		if t == nil || m.focus == paneSidebar {
@@ -548,6 +640,11 @@ func (m *Model) createTask(input string) tea.Cmd {
 		defaultDue = m.cal.day.Format(time.DateOnly) // the day selected in the calendar
 	}
 	sc := m.currentScope()
+	if m.prompt.scoped && keyOf(sc) != m.prompt.openScope {
+		// The screen changed while typing (a local project removed by another process, say):
+		// nothing is made, not even in Asana; what was typed is kept (Issue #269).
+		return m.reopenCreate(input)
+	}
 	var in app.CreateHereInput
 	if sc.kind == scopeProject {
 		in.Project = sc.project
@@ -561,14 +658,56 @@ func (m *Model) createTask(input string) tea.Cmd {
 			}
 		}
 	}
+	if m.prompt.canLocal && m.prompt.local && m.prompt.localTo == localDefault { // tab: in 作業メモ
+		return m.createInDeskDefault(input, now, defaultDue)
+	}
 	if m.prompt.canLocal && m.prompt.local { // tab: on the desk, in this Asana project
 		in.Local = true
 		if !placeable(in.Section) { // a section made offline is not a place yet: the first one
 			in.Section = ""
 		}
+		if m.calendarActive() || m.search.query != "" { // (the calendar and a search show Asana's only)
+			return m.quickCreate(input, now, in, defaultDue, markLocal+" "+tDeskAddedHidden.In(m.lang), true)
+		}
 		return m.quickCreate(input, now, in, defaultDue, m.deskAddedHere(), false)
 	}
 	return m.quickCreate(input, now, in, defaultDue, tWriteCreated.In(m.lang), false)
+}
+
+// createInDeskDefault makes a local-only task in the local default project (作業メモ, made
+// when there is none), from My Tasks and the like; the status line names it, read again
+// after the task is made, and the selection stays (the task is not on this screen).
+func (m *Model) createInDeskDefault(input string, now time.Time, defaultDue string) tea.Cmd {
+	cmd := m.quickCreateOnDesk(input, now, app.CreateHereInput{Local: true}, defaultDue, "", true)
+	ctx, st, l := m.ctx, m.deps.App, m.lang
+	return func() tea.Msg {
+		msg := cmd()
+		d, ok := msg.(writeDoneMsg)
+		if !ok || d.err != nil {
+			return msg
+		}
+		name, err := st.Query().DeskDefaultProjectName(ctx, l)
+		if err != nil || name == "" {
+			name = desk.DefaultProjectName(l)
+		}
+		d.status = markLocal + " " + tDeskAddedDefault.F(l, safeDeskName(name)) + d.status
+		return d
+	}
+}
+
+// reopenCreate opens the task prompt again for the screen now open, with what was typed,
+// and says the place changed.
+func (m *Model) reopenCreate(typed string) tea.Cmd {
+	wasLocal := m.prompt.local
+	m.openCreate()
+	if wasLocal && m.prompt.canLocal { // (still local, as it was chosen)
+		m.prompt.local = true
+		m.setCreateHead()
+	}
+	m.prompt.input.SetValue(typed)
+	m.prompt.input.CursorEnd()
+	m.prompt.notice = tPlaceChanged.In(m.lang)
+	return m.prompt.input.Focus()
 }
 
 // deskAddedHere is said when a local-only task was made in an Asana project, or under an

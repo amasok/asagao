@@ -59,6 +59,9 @@ type deskState struct {
 	rev      int64 // its revision when last read (DeskRev)
 	revKnown bool
 	acts     []readmodel.DeskActivity // its activity, newest first (as kept)
+	// defaultName is the local default project's name (作業メモ) as last read: the task
+	// prompt's guide line says it ("": not read, the default name)
+	defaultName string
 	// anchors: what hangs on each Asana task, newest change first (anchor.go)
 	anchors []readmodel.DeskAnchorSummary
 	// seen is the newest activity seen in 手元の動き (kept with the layout): what is newer
@@ -183,6 +186,7 @@ func (m *Model) deskListShown() bool {
 func (m *Model) applyDesk(msg scopesLoadedMsg) tea.Cmd {
 	m.desk.on = msg.deskOn
 	m.desk.acts = msg.acts
+	m.desk.defaultName = msg.deskDefault
 	if !m.desk.revKnown || msg.rev > m.desk.rev {
 		m.desk.rev, m.desk.revKnown = msg.rev, true
 	}
