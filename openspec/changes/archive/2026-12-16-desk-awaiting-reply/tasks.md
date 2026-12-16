@@ -20,4 +20,4 @@
 - [x] 2.5 `internal/cli/agentguide.go`・`internal/mcpserver/server.go` の instructions・`add_comment` の説明に 2.1 の案内を 1 行
 - [x] 2.6 文書: `docs/local.md`・`docs/tui.md`・`docs/cli.md`・`docs/mcp.md`・`docs/agents.md` と `docs/en/` の同じファイル
 - [x] 2.7 テスト: design.md 8 章の 7
-- [ ] 2.8 archive (`OPENSPEC_TELEMETRY=0 openspec archive desk-awaiting-reply -y`)、触った領域の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする
+- [x] 2.8 archive (`OPENSPEC_TELEMETRY=0 openspec archive desk-awaiting-reply -y`)、触った領域の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする
