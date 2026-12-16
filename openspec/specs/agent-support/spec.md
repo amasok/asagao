@@ -370,9 +370,13 @@ MCP の `sync` は引数 `pull_only` (既定 `false`) を持たなければな�
 - **THEN** ローカルのコメントが書け、`sync` は取り込むだけになる
 
 ### Requirement: 送らない MCP サーバーで隠す道具
-`--pull-only` の MCP サーバーは、outbox を通らずに Asana に書く道具 (テンプレートからの作成・プロジェクトの複製) を一覧に出してはならず (MUST NOT)、名前で呼ばれたら何も書かずに断り、断った記録の `reason.code` を `pull_only` にする。outbox に積む送る道具 (`send_to_asana` のタスク・`send_to_github`・`send_comment_to_asana`) は出し、積むだけにする。
+`--pull-only` の MCP サーバーは、outbox を通らずに Asana に書く道具 (テンプレートからの作成・プロジェクトの複製) を一覧に出してはならず (MUST NOT)、名前で呼ばれたら何も書かずに断り、断った記録の `reason.code` を `pull_only` にする。outbox に積む送る道具 (`send_to_asana` のタスク・`send_to_github`・`send_comment_to_asana`) は出し、積むだけにする。`resolve_outbox` の `discard`・`keep_remote` (積まれた変更を送らずに捨てる) は何も変えずに断り、記録の `reason.code` を `pull_only` にする (MUST)。`retry`・`keep_local` は積み直すだけなので通す。
 根拠: 実装で書く (design.md 3.2)
 
 #### Scenario: すぐ書く道具は出ない
 - **WHEN** `--pull-only` のサーバーで `tools/list` を読み、`duplicate_project` を名前で呼ぶ
 - **THEN** `duplicate_project` は一覧に無く、呼び出しは何も書かずに断られる
+
+#### Scenario: 積まれた変更を捨てさせない
+- **WHEN** `--pull-only` のサーバーで、失敗した outbox の行に `resolve_outbox` の `discard` を呼ぶ
+- **THEN** 行は残り、断った記録の `reason.code` は `pull_only`。同じ行への `retry` は通り、積み直すだけで送らない

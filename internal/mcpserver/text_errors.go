@@ -121,6 +121,9 @@ var (
 	tErrPullOnlyHidden = i18n.New(
 		"この MCP サーバー (--pull-only) では %s を使えません。outbox を通らずにすぐ Asana に書く道具で、このサーバーは何も送らないためです。何も書いていません。この変更が要るなら、利用者に頼んでください。",
 		"%s cannot be used on this server (--pull-only): it writes Asana at once, not through the outbox, and this server sends nothing. Nothing was written. Ask the user if this change is needed.")
+	tErrPullOnlyDrop = i18n.New(
+		"この MCP サーバー (--pull-only) では resolve_outbox の %s を使えません。積まれた変更を送らずに捨てるためです。何も変えていません。捨てるかどうかは、利用者が TUI か `asagao outbox` で決めます。",
+		"resolve_outbox's %s cannot be used on this server (--pull-only): it drops a queued change without sending it. Nothing was changed. The user decides whether to drop it, in the TUI or with `asagao outbox`.")
 	tErrAllowGitHubOnly = i18n.New("--allow-write %q: GitHub の Item の欄 (gh:) を書けるのは custom_fields だけです",
 		"--allow-write %q: a GitHub item's field (gh:) can be given to custom_fields only")
 	tErrAllowUnknownArg = i18n.New("--allow-write %q: update_task に %q という引数はありません。指定できる引数: %s",

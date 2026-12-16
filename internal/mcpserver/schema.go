@@ -43,7 +43,7 @@ func addTool[In, Out any](s *Server, srv *mcp.Server, t *mcp.Tool, h mcp.ToolHan
 		t.Description += approvalToolNote // Issue #246
 	}
 	if _, remote := remoteWriteTools[name]; remote && s.PullOnly && !s.ReadOnly {
-		t.Description += pullOnlyToolNote // Issue #272: "sent at once" above does not hold here
+		t.Description += pullOnlyToolNote.In(i18n.En) // Issue #272: "sent at once" above does not hold here
 	}
 	t.OutputSchema = nil
 	// Out is given to the SDK as any, so that it makes no schema of it (mcp.AddTool).

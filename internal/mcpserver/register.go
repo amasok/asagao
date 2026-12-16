@@ -221,10 +221,13 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 			Description: "Change a project's description (Markdown), owner, start / due dates or color (queued, sent now if Asana is reachable); " +
 				"archive / unarchive it or add / remove its members (needs Asana to be reachable). Ask before archiving. " +
 				"A local-only project takes name, notes, color and archived (changed on this computer only)."}, s.updateProject)
-		addTool(s, srv, &mcp.Tool{Name: "resolve_outbox", Annotations: write(true),
-			Description: "Resolve a local change that could not be sent (see sync_status.outbox): keep_local overwrites " +
-				"Asana with the local value, keep_remote drops the local change, retry resends a failed entry, discard drops it. " +
-				"Ask the user before choosing for a conflict."}, s.resolveOutbox)
+		resolveDesc := "Resolve a local change that could not be sent (see sync_status.outbox): keep_local overwrites " +
+			"Asana with the local value, keep_remote drops the local change, retry resends a failed entry, discard drops it. " +
+			"Ask the user before choosing for a conflict."
+		if s.PullOnly { // Issue #272: an agent does not drop a queued change unsent
+			resolveDesc += " On this server (--pull-only) keep_remote and discard are refused: the user decides them."
+		}
+		addTool(s, srv, &mcp.Tool{Name: "resolve_outbox", Annotations: write(true), Description: resolveDesc}, s.resolveOutbox)
 		addTool(s, srv, &mcp.Tool{Name: "add_comment", Annotations: write(false),
 			Description: "Add a comment to a task. dry_run: true writes nothing and returns the comment as it would be sent " +
 				"(html_text, each link's text and href, mentions) and a confirm token; show it to the user, then call again " +
