@@ -16,7 +16,7 @@
 | [github-projects](specs/github-projects/spec.md) | GitHub Projects (v2) を読み取りだけで扱う振る舞いの基準 (Issue #105)。設定 `[github] projects` に書いた … | 9 |
 | [github-write](specs/github-write/spec.md) | GitHub Projects (v2) の Item のフィールドを変えることと、ローカルのタスク (`desk:`) を Project の下書きか、設定 … | 14 |
 | [local-tasks](specs/local-tasks/spec.md) | この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人… | 48 |
-| [outbox-push](specs/outbox-push/spec.md) | ローカルの変更を outbox (送信待ちの操作) に積み、Asana に送り (push)、送れたか分からないときに Asana を見て照合する振る舞いの基準… | 78 |
+| [outbox-push](specs/outbox-push/spec.md) | ローカルの変更を outbox (送信待ちの操作) に積み、Asana に送り (push)、送れたか分からないときに Asana を見て照合する振る舞いの基準… | 79 |
 | [place-providers](specs/place-providers/spec.md) | TUI・CLI・MCP サーバーの 3 つの入り口が、置き場所のサービス (今は Asana) に `app.Remote` を通して届くときの基準。接続の持ち… | 7 |
 | [project-views](specs/project-views/spec.md) | プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身 (状態・タグ・項目・… | 9 |
 | [remote-search](specs/remote-search/spec.md) | キャッシュにないタスク・ユーザー・タグを Asana で探す振る舞いの基準 (Issue #36)。検索 API と typeahead (プランで使えなければ… | 9 |
@@ -311,6 +311,7 @@ GitHub Projects (v2) の Item のフィールドを変えることと、ロー�
 - 照合で同じとみなす条件
 - 利用者による解決
 - 自動で捨てた変更を残す
+- 取りやめた変更は削除と分けて理由付きで知らせる
 - 捨てた理由と要約には表示の文言を保存しない
 - 送った記録は使われている間残す
 - 送り先の制限は変換のときにかける

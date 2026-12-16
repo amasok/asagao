@@ -173,6 +173,7 @@ var (
 	tPushRefused   = i18n.New("%s。ただし Asana が受け付けなかったため、元に戻しました\n%s", "%s, but Asana refused it, so it was put back\n%s")
 	tPushAccount   = i18n.New("%s（まだ送っていません）\n%v", "%s (not sent yet)\n%v")
 	tPushBefore    = i18n.New("%s。ただし確かめたあとで Asana の値が変わっていたため、送らずに破棄しました", "%s, but Asana's value changed after it was checked, so it was discarded without sending")
+	tPushWithdrawn = i18n.New("%s。ただし変更の一部は、上の理由で取りやめました", "%s, but a part of the change was withdrawn, for the reason above")
 	tPushDropped   = i18n.New("%s。ただし対象のタスクが Asana で削除されていたため、変更は破棄されました", "%s, but the task was deleted in Asana, so the change was discarded")
 	tPushBusy      = i18n.New("%s（別の asagao が同期中です。取り込むだけの同期なら送られないので、少し後の sync で送ります）", "%s (another asagao is syncing; if that sync only pulls it does not send this change, so a sync in a moment sends it)")
 	tPushLogin     = i18n.New("%s（ログインが必要なため未送信。ログインしたあとの sync で送ります: %s）", "%s (not sent, as a login is needed; the sync after logging in sends it: %s)")

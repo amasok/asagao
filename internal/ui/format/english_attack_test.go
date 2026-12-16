@@ -104,6 +104,9 @@ func TestDiscardGroupAttack(t *testing.T) {
 		d    readmodel.Discard
 		want int
 	}{
+		{readmodel.Discard{Reason: readmodel.DiscardReasonDeletedInAsana(i18n.Ja, "404")}, 0},
+		{readmodel.Discard{Reason: readmodel.DiscardReasonDeletedInAsana(i18n.En, "404")}, 0},
+		{readmodel.Discard{Kind: outbox.KindUpdateTask, Reason: "start date withdrawn", Payload: map[string]any{"start_on": "2026-12-01"}}, 3},
 		{readmodel.Discard{Reason: "deleted"}, 0},
 		{readmodel.Discard{Kind: outbox.KindCreateTask, Reason: readmodel.DiscardReasonRejected}, 2},
 		{readmodel.Discard{Kind: outbox.KindCreateTask, Reason: readmodel.DiscardReasonResetReturned}, 2},
@@ -120,7 +123,7 @@ func TestDiscardGroupAttack(t *testing.T) {
 	}
 	for _, l := range []i18n.Lang{i18n.En, i18n.Ja} {
 		h := DiscardHeadings(l)
-		if len(h) != 3 || h[0] != DiscardNotice(l) || h[1] != DiscardChangedNotice(l) || h[2] != DiscardReturnedNotice(l) {
+		if len(h) != 4 || h[0] != DiscardNotice(l) || h[1] != DiscardChangedNotice(l) || h[2] != DiscardReturnedNotice(l) || h[3] != DiscardWithdrawnNotice(l) {
 			t.Errorf("headings in %v: %q", l, h)
 		}
 	}

@@ -794,7 +794,7 @@ func (s *Pusher) dropGone(ctx context.Context, op outbox.Op, cause error, st *dr
 		res.Failed++
 		return err // stop: every other change would hit the same problem
 	}
-	reason := kept(tDeletedInAsana, cause.Error())
+	reason := readmodel.DiscardReasonDeletedInAsana(i18n.Default(), cause.Error())
 	now := s.clock()
 	var discards []readmodel.Discard
 	var err error

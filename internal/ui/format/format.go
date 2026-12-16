@@ -109,21 +109,29 @@ func DiscardReturnedNotice(l i18n.Lang) string { return tDiscardReturned.In(l) }
 // token and dropped because Asana's value changed after it was confirmed (Issue #165).
 func DiscardChangedNotice(l i18n.Lang) string { return tDiscardChanged.In(l) }
 
+// DiscardWithdrawnNotice heads the notice about parts of changes taken out before they
+// were sent, or not kept by Asana, each with its reason (Discard.Withdrawn, Issue #285):
+// nothing was deleted.
+func DiscardWithdrawnNotice(l i18n.Lang) string { return tDiscardWithdrawn.In(l) }
+
 // DiscardHeadings are the headings, in the order they are told.
 func DiscardHeadings(l i18n.Lang) []string {
-	return []string{DiscardNotice(l), DiscardChangedNotice(l), DiscardReturnedNotice(l)}
+	return []string{DiscardNotice(l), DiscardChangedNotice(l), DiscardReturnedNotice(l), DiscardWithdrawnNotice(l)}
 }
 
 // DiscardGroup is which of DiscardHeadings a dropped change is told under (an index into
 // it): DiscardReturnedNotice for a send that went back to the desk, DiscardChangedNotice
-// for a confirmed custom field change whose value changed in Asana, DiscardNotice for the
-// others.
+// for a confirmed custom field change whose value changed in Asana,
+// DiscardWithdrawnNotice for a part of a change taken out with its reason, DiscardNotice
+// for the others.
 func DiscardGroup(d readmodel.Discard) int {
 	switch {
 	case d.ReturnedToDesk():
 		return 2
 	case d.ConfirmedBeforeChanged():
 		return 1
+	case d.Withdrawn():
+		return 3
 	}
 	return 0
 }
@@ -154,7 +162,7 @@ func DiscardLine(l i18n.Lang, d readmodel.Discard) string {
 		s = tParen.F(l, s, tRejectedReturned.In(l))
 	case d.IsReset():
 		s = tParen.F(l, s, tReset.In(l))
-	case d.ConfirmedBeforeChanged():
+	case d.ConfirmedBeforeChanged(), d.Withdrawn(): // why, as Asana's answer said it (#285)
 		s = tParen.F(l, s, d.Reason)
 	}
 	return termsafe.String(OneLineValue(s)) // Asana's value in the reason may have line breaks (Issue #187)

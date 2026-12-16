@@ -23,7 +23,6 @@ var (
 	tMilestoneStart     = i18n.New("マイルストーンには開始日を付けられないため、開始日 (%s) を外しました (Asana が 400 を返しました)", "a milestone cannot have a start date, so the start date (%s) was taken out (Asana answered 400)")
 	tStartOnIgnored     = i18n.New("%s (Asana が開始日 %s を付けませんでした)", "%s (Asana did not set the start date %s)")
 	tFailedAttempts     = i18n.New("%d 回送っても Asana がエラーを返しました: %w", "Asana answered with an error %d times: %w")
-	tDeletedInAsana     = i18n.New("Asana で削除されています (%s)", "deleted in Asana (%s)")
 	tTooManyDropped     = i18n.New("1回の同期で削除済みとして消すタスクの上限 (%d 件) を超えたため、残しました。Asana で確認してください: %w", "kept, as it would pass the limit of tasks one sync removes as deleted (%d); check in Asana: %w")
 	tSectionGone        = i18n.New("セクション (または位置の目印のタスク) が Asana で見つからないか、アクセスできません (%s)", "the section (or the task given as the position) is not found in Asana, or cannot be accessed (%s)")
 	tParentGone         = i18n.New("親タスク (または位置の目印のタスク) が Asana で見つからないか、アクセスできません (%s)", "the parent task (or the task given as the position) is not found in Asana, or cannot be accessed (%s)")

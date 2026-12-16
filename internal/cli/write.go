@@ -831,7 +831,7 @@ func (a *app) outboxCmd() *cobra.Command {
 	var limit int
 	discarded := &cobra.Command{
 		Use:   "discarded",
-		Short: "Show discarded changes (their target was deleted in Asana, or a reset cleared them) with the full text written, newest first",
+		Short: "Show discarded changes (their target was deleted in Asana, a reset cleared them, or a part was withdrawn with its reason) with the full text written, newest first",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			st, err := a.openStore(cmd.Context())

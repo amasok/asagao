@@ -242,6 +242,14 @@ TUI・CLI・MCP の解決は `app.Outbox.Resolve` を通す (MUST)。`keep_local
 - **WHEN** push が、Asana で消えたタスクへの変更を捨てる
 - **THEN** 次に入り口が結果を出すとき、捨てたことを 1 回だけ知らせる
 
+### Requirement: 取りやめた変更は削除と分けて理由付きで知らせる
+送る前に変更の一部を取りやめたもの (Asana に開始日があるのでマイルストーンにしない・プランや期日のために開始日を外す・Asana が受け付けないカスタムタイプを外す・Asana が開始日を付けなかった) は、「Asana で削除されたもの」とは別の見出しで知らせ、行に理由を出す (MUST, #285)。`outbox discarded` の文の出力と MCP の note でも、削除と分ける。見分けは、payload が開始日だけ、または種類とカスタムタイプだけの `update_task`・`update_project` で、理由がコードでも削除の文でもないこと。
+根拠: readmodel/discard.go (Withdrawn、DeletedInAsana); ui/format/format.go (DiscardGroup、DiscardLine); mcpserver/server.go; TestDiscardWithdrawnHeadingAndReason, TestDiscardWithdrawnExcludes
+
+#### Scenario: マイルストーンへの変更を取りやめた
+- **WHEN** Asana でタスクに開始日が付いていたので、push がマイルストーンへの変更を送らずに取りやめる
+- **THEN** sync のあとの知らせは取りやめの見出しの下に出し、行のかっこに理由を出す。「Asana で削除されたもの」の見出しには出さない
+
 ### Requirement: 捨てた理由と要約には表示の文言を保存しない
 捨てた理由は、初期化で消したものはコード `reset` (`readmodel.DiscardReasonReset`)、それ以外は Asana の応答を述べる文で保存する (MUST)。表示の文言は保存せず、#82 より前の日本語の文はマイグレーションで `reset` にする。CLI と MCP は `reason` を保存したまま返す。要約は `Store.SetDescribeChange` で渡された説明で記録し、なければ空にして、表示のときに種類と payload から作る。
 根拠: store/schema.go (最後のマイグレーション); readmodel/discard.go (DiscardReasonReset、IsReset); TestMigrateResetReasonToCode, TestResetDiscardReasonAndSummary, TestOpenStoreDescribesDroppedChanges

@@ -1,6 +1,7 @@
 package readmodel
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/amasok/asagao/internal/domain/outbox"
@@ -82,4 +83,68 @@ func (d Discard) ConfirmedBeforeChanged() bool {
 // desk when it was dropped (reset, or refused by Asana).
 func (d Discard) ReturnedToDesk() bool {
 	return d.Reason == DiscardReasonResetReturned || d.Reason == DiscardReasonRejected
+}
+
+// DiscardReasonDeletedInAsana is, in l (the language it is stored in), the Reason of a
+// change dropped because what it changes was deleted in Asana; cause is what Asana
+// answered.
+func DiscardReasonDeletedInAsana(l i18n.Lang, cause string) string {
+	return tDeletedInAsana.F(l, cause)
+}
+
+// DeletedInAsana reports whether d was dropped because what it changes was deleted in
+// Asana (its reason is DiscardReasonDeletedInAsana's, in either language).
+func (d Discard) DeletedInAsana() bool {
+	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
+		prefix, _, _ := strings.Cut(tDeletedInAsana.In(l), "%s")
+		if strings.HasPrefix(d.Reason, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// withdrawnFields are the fields a withdrawal takes out of a task's or project's update
+// (store's WithdrawStartOn, RecordStartOnIgnored, WithdrawMilestone, WithdrawCustomType):
+// a start date, or the kind of task and its custom type and status.
+var withdrawnFields = [][]string{
+	{"start_on"},
+	{"resource_subtype", "custom_type", "custom_type_status_option"},
+}
+
+// Withdrawn reports whether d is a part of a change to Asana that was taken out of it,
+// not sent or not kept by Asana, with its reason (a start date the plan or the due date
+// does not allow, a change into a milestone that would drop the start date, a custom
+// type Asana did not take; Issue #285): what it changes was not deleted, and the reason
+// says why. It is what a withdrawal records: an update_task or update_project with only
+// a start date, or only the kind of task and its custom type, dropped with a reason that
+// is not a code, nor the deletion in Asana.
+func (d Discard) Withdrawn() bool {
+	if d.Place == outbox.PlaceGitHub || d.Reason == "" || len(d.Payload) == 0 {
+		return false
+	}
+	if d.Kind != outbox.KindUpdateTask && d.Kind != outbox.KindUpdateProject {
+		return false
+	}
+	switch d.Reason {
+	case DiscardReasonReset, DiscardReasonResetReturned, DiscardReasonRejected,
+		DiscardReasonGitHubLoggedOut, DiscardReasonGitHubAccountChanged:
+		return false
+	}
+	if d.DeletedInAsana() {
+		return false
+	}
+	for _, fields := range withdrawnFields {
+		only := true
+		for k := range d.Payload {
+			if !slices.Contains(fields, k) {
+				only = false
+				break
+			}
+		}
+		if only {
+			return true
+		}
+	}
+	return false
 }
